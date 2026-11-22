@@ -8,6 +8,9 @@ webview-data/
 *.log
 startup-error.log
 
+# 发布产物
+dist/
+
 # 本地签名证书
 *.pfx
 *.cer
