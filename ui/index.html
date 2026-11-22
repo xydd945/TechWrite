@@ -673,6 +673,7 @@
     <label class="settings-check"><input type="checkbox" id="settings-tip-term"> 术语释义</label>
     <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 文内链接目标</label>
     <label class="settings-check"><input type="checkbox" id="settings-tip-note"> 笔记内容</label>
+    <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用内容</label>
     <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
   </div>
   <div class="annot-editor-btns">
@@ -684,7 +685,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.3</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.4</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -705,6 +706,22 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.4 · 2026-11-23</summary>
+        <ul>
+          <li>引用悬浮窗：鼠标悬停在文献上标上弹出该文献完整内容，单击跳到文末条目；可在设置中单独关闭。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.3 · 2026-11-23</summary>
+        <ul>
+          <li>导出 HTML 默认把本地图片内联为 base64，单文件可独立分发。</li>
+          <li>参考文献引用系统：选中文字插入上标，文末自动追加条目；侧栏显示引用位置，可单条删除引用。</li>
+          <li>应用图标改为 Typora 风格圆润设计。</li>
+          <li>侧栏拖拽：隔离重排、即时跟随，拖动期间正文不重排。</li>
+          <li>离线 Ed25519 许可证：机器绑定、时钟回拨检测、导出功能门禁。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.2 · 2026-11-23</summary>
         <ul>
           <li>新增「对齐表格」：一键补齐 Markdown 表格列宽，支持中英文混排与左/中/右对齐；工具栏按钮、斜杠命令、Alt+Shift+F 均可触发。</li>
@@ -757,6 +774,7 @@
 <div id="term-tip" role="tooltip"></div>
 <div id="link-tip" role="tooltip"></div>
 <div id="note-tip" role="tooltip"></div>
+<div id="cite-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input id="license-input" type="file" accept=".json,.lic,.txt" hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>

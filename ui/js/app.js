@@ -441,7 +441,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.3';
+  var appVersionLabel = 'v1.0.4';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -511,6 +511,8 @@
       });
     }
     bindNoteTips();
+    bindCiteTips();
+    bindCiteClick();
     applyViewChrome(view);
     syncJumpOffset();
     fetchDocCss();
@@ -737,18 +739,12 @@
     return html;
   }
 
-  /* 引用上标补上文献内容提示，便于正文中直接确认引的是哪条文献。 */
+  /* 引用上标不再使用原生 title（避免与自定义悬浮窗重复弹出），
+     悬浮内容由 bindCiteTips 统一渲染。 */
   function decorateCitations(root) {
     if (!root) return;
-    var entries = SF.markdown.parseReferences(markdownNow()).entries;
-    var texts = Object.create(null);
-    entries.forEach(function (entry) {
-      texts[SF.citations.cleanKey(entry.key)] = entry.text;
-    });
     SF.$$('sup.sf-cite', root).forEach(function (sup) {
-      var key = SF.citations.cleanKey(sup.getAttribute('data-cite-key'));
-      var text = texts[key];
-      if (text) sup.setAttribute('title', '[' + key + '] ' + text);
+      sup.removeAttribute('title');
     });
   }
 
@@ -3974,7 +3970,7 @@
   function openSettings() {
     var select = document.getElementById('settings-reg-split');
     if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
-    ['term', 'link', 'note'].forEach(function (kind) {
+    ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
     });
@@ -4066,7 +4062,7 @@
   function saveSettings() {
     var select = document.getElementById('settings-reg-split');
     var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
-    ['term', 'link', 'note'].forEach(function (kind) {
+    ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
     });
@@ -4693,7 +4689,88 @@
     if (!SF.links.jumpToId(doc, id)) SF.toast('未找到文内位置：' + id);
   }
 
-  /* 悬浮在笔记标记上时显示笔记内容；与链接提示各自独立，可同时出现。 */
+  /* 悬浮在引用上标上时显示该条文献内容，与术语/链接/笔记提示共用堆叠定位。 */
+  function bindCiteTips() {
+    var tipEl = document.getElementById('cite-tip');
+    if (!tipEl) return;
+    var roots = [doc, preview];
+    var timer = 0;
+    var active = null;
+
+    function supFrom(node) {
+      if (!node || !node.closest) return null;
+      var sup = node.closest('sup.sf-cite[data-cite-key]');
+      if (!sup) return null;
+      for (var i = 0; i < roots.length; i++) if (roots[i].contains(sup)) return sup;
+      return null;
+    }
+    function entryOf(key) {
+      var target = SF.citations.cleanKey(key);
+      var entries = SF.markdown.parseReferences(isEditable() ? markdownNow() : '').entries;
+      for (var i = 0; i < entries.length; i++) {
+        if (SF.citations.cleanKey(entries[i].key) === target) return entries[i];
+      }
+      return null;
+    }
+    function fill(entry, key) {
+      tipEl.innerHTML = '<span class="cite-tip-key">[' + SF.escapeHtml(key) + ']</span>' +
+        '<span class="cite-tip-body">' + SF.escapeHtml(entry ? entry.text : '未找到对应文献条目') + '</span>';
+    }
+    function hide() {
+      clearTimeout(timer);
+      active = null;
+      if (SF.tips) { SF.tips.hide('cite'); return; }
+      tipEl.classList.remove('show');
+    }
+    function place(target) {
+      if (SF.tips) SF.tips.place(tipEl, target);
+    }
+
+    document.addEventListener('mouseover', function (event) {
+      if (SF.tips && !SF.tips.enabled('cite')) { if (active) hide(); return; }
+      var sup = supFrom(event.target);
+      if (!sup) { if (active) hide(); return; }
+      if (active === sup) return;
+      active = sup;
+      var key = SF.citations.cleanKey(sup.getAttribute('data-cite-key'));
+      var entry = entryOf(key);
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        fill(entry, key);
+        tipEl.classList.add('show');
+        place(sup);
+      }, 60);
+    });
+    document.addEventListener('mouseout', function (event) {
+      var sup = supFrom(event.target);
+      if (!sup) return;
+      var related = event.relatedTarget;
+      if (related && sup.contains(related)) return;
+      hide();
+    });
+    window.addEventListener('scroll', hide, true);
+    document.addEventListener('mousedown', hide, true);
+  }
+
+  /* 单击引用上标：跳到文末对应的参考文献条目。 */
+  function bindCiteClick() {
+    var roots = [doc, preview];
+    document.addEventListener('click', function (event) {
+      var sup = event.target.closest ? event.target.closest('sup.sf-cite[data-cite-key]') : null;
+      if (!sup) return;
+      var inRoot = roots.some(function (root) { return root && root.contains(sup); });
+      if (!inRoot) return;
+      event.preventDefault();
+      var key = SF.citations.cleanKey(sup.getAttribute('data-cite-key'));
+      var entry = null;
+      SF.markdown.parseReferences(markdownNow()).entries.forEach(function (item) {
+        if (SF.citations.cleanKey(item.key) === key) entry = item;
+      });
+      if (!entry) { SF.toast('未找到文献条目 [' + key + ']'); return; }
+      showSidePanel('refs');
+      jumpToHeadingText('参考文献', entry.line);
+    }, true);
+  }
   function bindNoteTips() {
     var tipEl = document.getElementById('note-tip');
     if (!tipEl) return;

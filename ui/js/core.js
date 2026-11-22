@@ -173,7 +173,7 @@ window.SF = (function () {
   }
 
   /* ---------- 悬浮提示 ---------- */
-  var TIP_KINDS = { term: 'term-tip', link: 'link-tip', note: 'note-tip' };
+  var TIP_KINDS = { term: 'term-tip', link: 'link-tip', note: 'note-tip', cite: 'cite-tip' };
   var tipAnchor = { left: 0, right: 0, top: 0, bottom: 0 };
   var tipOrder = [];
 
