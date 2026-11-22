@@ -12,6 +12,8 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+mod license;
 struct AppState {
     workspace: Mutex<PathBuf>,
 }
@@ -570,6 +572,41 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/* ---------- 授权 ---------- */
+
+#[tauri::command]
+fn license_status() -> license::LicenseStatus {
+    license::load_status()
+}
+
+#[tauri::command]
+fn license_machine_id() -> String {
+    license::machine_fingerprint()
+}
+
+#[tauri::command]
+fn license_import(raw: String) -> Result<license::LicenseStatus, String> {
+    let status = license::import_license(&raw)?;
+    log_line(&format!("license import ok: tier={}", status.tier));
+    Ok(status)
+}
+
+#[tauri::command]
+fn license_remove() -> Result<license::LicenseStatus, String> {
+    license::remove_license()?;
+    Ok(license::load_status())
+}
+
+#[tauri::command]
+fn read_text_file(path: String, state: State<AppState>) -> Result<String, String> {
+    let file = ensure_inside(Path::new(&path), &state)?;
+    let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
+    if meta.len() > 1024 * 1024 {
+        return Err("许可证文件过大".to_string());
+    }
+    fs::read_to_string(&file).map_err(|e| format!("读取失败: {e}"))
+}
+
 #[tauri::command]
 fn render_markdown(markdown: String) -> String {
     let started = std::time::Instant::now();
@@ -805,7 +842,12 @@ fn main() {
             app_version,
             open_url,
             open_path,
-            pick_folder
+            pick_folder,
+            license_status,
+            license_machine_id,
+            license_import,
+            license_remove,
+            read_text_file
         ])
         .run(tauri::generate_context!());
     match result {

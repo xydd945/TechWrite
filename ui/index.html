@@ -352,6 +352,7 @@
       <button type="button" data-cmd="caption" title="为相邻的图片或表格添加题注">题注</button>
       <button type="button" data-cmd="math" title="插入 LaTeX 公式">∑</button>
       <button type="button" data-cmd="link" title="插入链接">↗</button>
+      <button type="button" data-cmd="cite" title="引用文献（选中文字后使用）">[n]</button>
       <button type="button" data-cmd="hr" title="分隔线">—</button>
       <span class="sep"></span>
       <button type="button" data-cmd="slash" class="slash-btn" title="斜杠命令">/ 命令</button>
@@ -433,6 +434,7 @@
   <button type="button" data-act="hl">高亮</button>
   <button type="button" data-act="note">笔记</button>
   <button type="button" data-act="term">加为术语</button>
+  <button type="button" data-act="cite">引用文献</button>
   <button type="button" data-act="anchor">锚点</button>
   <button type="button" data-act="link">链接</button>
 </div>
@@ -631,6 +633,27 @@
   </div>
 </div>
 
+<div id="cite-editor" class="reg-modal hidden" role="dialog" aria-label="添加文献引用">
+  <div class="annot-editor-title">添加文献引用</div>
+  <div class="annot-quote" id="cite-quote"></div>
+  <label class="field-label">引用已有文献
+    <select id="cite-existing"><option value="">（新建一条文献）</option></select>
+  </label>
+  <div class="cite-new-fields">
+    <label class="field-label">文献条目（可用于新建或修改）
+      <textarea id="cite-text" placeholder="例如：JESD204C, Serial Interface for Data Converters, JEDEC, 2021"></textarea>
+    </label>
+    <label class="field-label">文献编号 Key（留空自动分配）
+      <input id="cite-key" type="text" placeholder="例如 3">
+    </label>
+  </div>
+  <p class="settings-hint">选中文字后添加引用，会在文字右上角生成 <sup>[编号]</sup> 上标，并在文末「参考文献」追加对应条目；删除引用不会删除文献条目。</p>
+  <div class="annot-editor-btns">
+    <button id="cite-cancel" type="button">取消</button>
+    <button id="cite-save" type="button">插入引用</button>
+  </div>
+</div>
+
 <div id="settings-editor" class="reg-modal hidden" role="dialog" aria-label="设置">
   <div class="annot-editor-title">设置</div>
   <div class="settings-section">
@@ -661,7 +684,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.2</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.3</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -710,6 +733,19 @@
     </div>
   </div>
   <div class="settings-section">
+    <div class="settings-section-title">授权</div>
+    <p class="settings-hint" id="help-license-state">正在读取授权状态…</p>
+    <div class="license-row">
+      <span class="license-machine">机器码 <code id="help-machine">—</code></span>
+      <button id="license-copy" type="button" class="mini-btn">复制</button>
+    </div>
+    <div class="license-actions">
+      <button id="license-open" type="button" class="mini-btn">导入许可证…</button>
+      <button id="license-clear" type="button" class="mini-btn">清除授权</button>
+    </div>
+    <p class="settings-hint">许可证与本机机器码绑定，由供应商签名签发；更换硬件后需重新签发。</p>
+  </div>
+  <div class="settings-section">
     <div class="settings-section-title">项目主页</div>
     <p class="settings-hint">源码与问题反馈：<a id="help-repo" href="https://gitee.com/wymvelyaten/tech-writer">gitee.com/wymvelyaten/tech-writer</a></p>
   </div>
@@ -722,6 +758,7 @@
 <div id="link-tip" role="tooltip"></div>
 <div id="note-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<input id="license-input" type="file" accept=".json,.lic,.txt" hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 
 <script src="vendor/marked.min.js"></script>
@@ -731,6 +768,7 @@
 <script src="js/core.js"></script>
 <script src="js/api.js"></script>
 <script src="js/links.js"></script>
+<script src="js/citations.js"></script>
 <script src="js/math.js"></script>
 <script src="js/markdown.js"></script>
 <script src="js/regmap.js"></script>

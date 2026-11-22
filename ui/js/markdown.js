@@ -266,6 +266,7 @@ window.SF.markdown = (function () {
   function render(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.links) text = SF.links.preprocessMarkdown(text);
+    if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
     if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
     var html = marked.parse(text, { gfm: true, breaks: false });
@@ -281,6 +282,7 @@ window.SF.markdown = (function () {
   async function renderAsync(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.links) text = SF.links.preprocessMarkdown(text);
+    if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
     var api = window.SF.api;
     if (api && api.available && text.length >= 40000) {
@@ -474,6 +476,16 @@ window.SF.markdown = (function () {
           return '\n\n$$\n' + tex + '\n$$\n\n';
         }
         return '$' + tex + '$';
+      }
+    });
+    service.addRule('sfCite', {
+      filter: function (node) {
+        return node.nodeName === 'SUP' && node.classList.contains('sf-cite');
+      },
+      replacement: function (content, node) {
+        var key = node.getAttribute('data-cite-key') || '';
+        if (!key) return content;
+        return SF.citations ? SF.citations.marker(key) : content;
       }
     });
     service.addRule('sfAnchor', {

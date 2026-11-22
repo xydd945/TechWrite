@@ -761,6 +761,13 @@ window.SF.exporter = (function () {
     SF.$$('.regmap-wrap-toggle', holder).forEach(function (button) {
       if (button.parentNode) button.parentNode.removeChild(button);
     });
+    SF.$$('.term-off-marker, .term-off-marker-block', holder).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    SF.$$('sup.sf-cite', holder).forEach(function (sup) {
+      sup.removeAttribute('class');
+      sup.removeAttribute('data-cite-key');
+    });
     SF.$$('img[data-rel-src]', holder).forEach(function (img) {
       img.setAttribute('src', img.getAttribute('data-rel-src'));
       img.removeAttribute('data-rel-src');
@@ -786,7 +793,48 @@ window.SF.exporter = (function () {
     return { holder: holder, tocHtml: SF.outline.staticHtml(holder, true) };
   }
 
-  function buildHtml(options) {
+  function mimeOfPath(path) {
+    var ext = String(path || '').split('.').pop().toLowerCase();
+    if (ext === 'png') return 'image/png';
+    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+    if (ext === 'gif') return 'image/gif';
+    if (ext === 'webp') return 'image/webp';
+    if (ext === 'bmp') return 'image/bmp';
+    if (ext === 'svg') return 'image/svg+xml';
+    return 'application/octet-stream';
+  }
+
+  /* 导出默认把本地图片内联成 base64，生成的单文件 HTML 可独立分发或邮件发送，
+     不再依赖同级的 assets/ 目录。外部链接与已内联图片保持原样。 */
+  async function inlineLocalImages(holder, docPath) {
+    var api = window.SF && SF.api;
+    var images = SF.$$('img', holder);
+    var failed = 0;
+    for (var i = 0; i < images.length; i++) {
+      var img = images[i];
+      var src = img.getAttribute('src') || '';
+      if (!src || /^(https?:|data:|blob:)/i.test(src)) continue;
+      var rel = img.getAttribute('data-rel-src') || src;
+      if (/^(https?:|data:|blob:)/i.test(rel)) { img.setAttribute('src', rel); continue; }
+      rel = rel.replace(/^file:\/\/\//i, '').replace(/^asset:\/\/[^/]*\//i, '');
+      if (!api || !api.available || !docPath) { img.setAttribute('src', rel); continue; }
+      try {
+        var asset = await api.readAsset(docPath, rel);
+        if (asset && asset.data) {
+          img.setAttribute('src', 'data:' + (asset.mime || mimeOfPath(rel)) + ';base64,' + asset.data);
+        } else {
+          img.setAttribute('src', rel);
+          failed += 1;
+        }
+      } catch (e) {
+        img.setAttribute('src', rel);
+        failed += 1;
+      }
+    }
+    return failed;
+  }
+
+  async function buildHtml(options) {
     var title = options.title || '未命名文档';
     var theme = options.theme || 'paper';
     var termStyle = options.termStyle || {};
@@ -797,6 +845,10 @@ window.SF.exporter = (function () {
       termStyle,
       options.termTableName || ''
     );
+    var inlinedFailed = 0;
+    if (options.inlineImages !== false) {
+      inlinedFailed = await inlineLocalImages(prepared.holder, options.docPath || '');
+    }
     var body = prepared.holder.innerHTML;
     var seed = JSON.stringify(options.annotations || [])
       .replace(/</g, '\\u003c')
@@ -819,7 +871,7 @@ window.SF.exporter = (function () {
       termAttrs + '>\n' +
       '<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<meta name="generator" content="TechWriter">\n' +
-      '<!-- 图片使用相对路径（assets/...）；请将本文件与 assets 目录保持在同一层级。 -->\n' +
+      '<!-- 图片已内联为 base64，本文件可独立分发，无需附带 assets 目录。 -->\n' +
       '<title>' + SF.escapeHtml(title) + '</title>\n' +
       '<style>\n' + (options.docCss || '') + '\n' + EXPORT_CSS + '\n</style>\n</head>\n' +
       '<body>\n<div id="progress"></div>\n' +
@@ -850,5 +902,5 @@ window.SF.exporter = (function () {
       '\n</' + 'script>\n</body>\n</html>\n';
   }
 
-  return { buildHtml: buildHtml };
+  return { buildHtml: buildHtml, inlineLocalImages: inlineLocalImages };
 })();

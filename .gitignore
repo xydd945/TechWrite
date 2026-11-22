@@ -15,3 +15,6 @@ dist/
 *.pfx
 *.cer
 password.txt
+
+# lark-cli 本地凭据
+.larkhome/

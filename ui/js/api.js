@@ -42,6 +42,11 @@ window.SF.api = (function () {
       return invoke('render_markdown', { markdown: markdown });
     },
     appVersion: function () { return invoke('app_version'); },
+    licenseStatus: function () { return invoke('license_status'); },
+    licenseMachineId: function () { return invoke('license_machine_id'); },
+    licenseImport: function (raw) { return invoke('license_import', { raw: raw }); },
+    licenseRemove: function () { return invoke('license_remove'); },
+    readTextFile: function (path) { return invoke('read_text_file', { path: path }); },
     openUrl: function (url) { return invoke('open_url', { url: url }); },
     openPath: function (path) { return invoke('open_path', { path: path }); },
     pickFolder: function () { return invoke('pick_folder'); }

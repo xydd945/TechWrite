@@ -15,6 +15,7 @@ window.SF.createAnnotations = function (options) {
   var onTerm = options.onTerm || null;
   var onAnchor = options.onAnchor || null;
   var onLink = options.onLink || null;
+  var onCite = options.onCite || null;
   var BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote';
 
   var list = [];
@@ -342,7 +343,7 @@ window.SF.createAnnotations = function (options) {
 
   document.addEventListener('mouseup', function (event) {
     if (event.target && event.target.closest &&
-        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#sidebar,#rightbar,#activitybar,#appbar,#format-bar,#slash-menu')) return;
+        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#cite-editor,#sidebar,#rightbar,#activitybar,#appbar,#format-bar,#slash-menu')) return;
     setTimeout(function () {
       var sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideToolbar(); return; }
@@ -397,6 +398,13 @@ window.SF.createAnnotations = function (options) {
       pending = null;
       hideToolbar();
       if (onLink) onLink(linkPending);
+      return;
+    }
+    if (act === 'cite') {
+      var citePending = pending;
+      pending = null;
+      hideToolbar();
+      if (onCite) onCite(citePending || null);
       return;
     }
     if (act === 'hl' || act === 'note' || act === 'term') {

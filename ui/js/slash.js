@@ -25,6 +25,7 @@ window.SF.createSlashMenu = function (options) {
     { id: 'image', label: '图片', hint: 'IMG', icon: '▣', group: '插入', keywords: 'image 图片 照片 picture' },
     { id: 'caption', label: '题注', hint: '^', icon: '题注', group: '插入', keywords: 'caption 题注 图注 表注 figure' },
     { id: 'link', label: '链接', hint: 'URL', icon: '↗', group: '插入', keywords: 'link 链接 url 超链接' },
+    { id: 'cite', label: '引用文献', hint: '[n]', icon: '文', group: '插入', keywords: 'cite 引用 文献 参考文献 citation reference' },
     { id: 'hr', label: '分隔线', hint: '---', icon: '—', group: '插入', keywords: 'hr 分隔线 水平线 divider' },
     { id: 'bold', label: '加粗', hint: 'Ctrl+B', icon: 'B', group: '行内', keywords: 'bold 加粗 strong 粗体' },
     { id: 'italic', label: '斜体', hint: 'Ctrl+I', icon: 'I', group: '行内', keywords: 'italic 斜体 em' },
