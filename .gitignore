@@ -1,18 +1,14 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
+# 构建产物与本地数据
+src-tauri/target/
+src-tauri/gen/
+webview-data/
+.edge-profile/
 
-# Other files and folders
-.settings/
+# 日志与临时文件
+*.log
+startup-error.log
 
-# Executables
-*.swf
-*.air
-*.ipa
-*.apk
-
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# 本地签名证书
+*.pfx
+*.cer
+password.txt

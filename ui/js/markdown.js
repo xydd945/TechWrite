@@ -1,0 +1,374 @@
+/* Markdown rendering and HTML -> Markdown conversion. */
+window.SF = window.SF || {};
+window.SF.markdown = (function () {
+  'use strict';
+
+  var SF = window.SF;
+
+  function slugify(text) {
+    return String(text || '').trim().toLowerCase()
+      .replace(/[\s\u3000]+/g, '-')
+      .replace(/[^\w\u3400-\u9fff\uf900-\ufaff.\-]/g, '')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+
+  function ensureHeadingIds(root) {
+    var used = Object.create(null);
+    SF.$$('h1,h2,h3,h4,h5,h6', root).forEach(function (h, index) {
+      var id = h.id && h.id.trim();
+      var text = h.textContent.replace(/\{no-term\}|\{无术语\}/g, '').replace(/\s+/g, ' ').trim();
+      if (!id) id = slugify(text) || ('section-' + (index + 1));
+      var base = id, n = 2;
+      while (used[id]) { id = base + '-' + n; n += 1; }
+      used[id] = true;
+      h.id = id;
+    });
+  }
+
+  /* ---------- 题注（与图片/表格绑定） ---------- */
+  function captionOf(node) {
+    if (!node || node.nodeName !== 'P') return null;
+    var text = (node.textContent || '').trim();
+    var m = text.match(/^[\^＾]\s*(.+)$/);
+    return m ? m : null;
+  }
+  function stripCaret(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+    var first = walker.nextNode();
+    if (first) first.nodeValue = first.nodeValue.replace(/^\s*[\^＾]\s*/, '');
+  }
+  /* 把「图片段落 / 表格 + 紧随其后的 ^ 题注段落」包成 figure.sf-fig。 */
+  function buildFigures(root) {
+    var index = 0;
+    var counters = { image: 0, table: 0 };
+    var nodes = Array.prototype.slice.call(root.children);
+    nodes.forEach(function (node) {
+      var media = null;
+      var kind = 'image';
+      if (node.nodeName === 'P') {
+        var only = node.children.length === 1 ? node.firstElementChild : null;
+        if (only && only.nodeName === 'IMG' && !(node.textContent || '').trim()) media = only;
+      } else if (node.nodeName === 'TABLE') {
+        media = node;
+        kind = 'table';
+      }
+      if (!media) return;
+      var next = node.nextElementSibling;
+      var cap = captionOf(next);
+      var figure = document.createElement('figure');
+      figure.className = 'sf-fig';
+      figure.setAttribute('data-fig-index', String(index++));
+      figure.setAttribute('data-fig-kind', kind);
+      figure.setAttribute('data-fig-no', String(counters[kind] += 1));
+      root.insertBefore(figure, node);
+      figure.appendChild(media);
+      if (node !== media && node.parentNode === root) root.removeChild(node);
+      if (cap && next && next.parentNode === root) {
+        var caption = document.createElement('figcaption');
+        var clone = next.cloneNode(true);
+        stripCaret(clone);
+        caption.innerHTML = clone.innerHTML;
+        figure.appendChild(caption);
+        root.removeChild(next);
+      }
+    });
+  }
+
+  /* 扫描 Markdown 中的图片与表格（含可选题注），供管理侧栏使用。 */
+  function parseFigures(markdown) {
+    var lines = String(markdown || '').split('\n');
+    var fence = false;
+    var figures = [];
+    function captionAfter(start) {
+      for (var j = start + 1; j < lines.length; j++) {
+        if (!lines[j].trim()) continue;
+        var m = lines[j].match(/^\s*[\^＾]\s*(.+?)\s*$/);
+        return m ? { line: j, text: m[1] } : null;
+      }
+      return null;
+    }
+    for (var i = 0; i < lines.length; i++) {
+      if (/^\s*(```+|~~~+)/.test(lines[i])) { fence = !fence; continue; }
+      if (fence) continue;
+      var img = lines[i].match(/^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/);
+      if (img) {
+        var cap = captionAfter(i);
+        figures.push({
+          index: figures.length,
+          kind: 'image',
+          line: i,
+          endLine: i,
+          src: img[2],
+          alt: img[1],
+          captionLine: cap ? cap.line : -1,
+          caption: cap ? cap.text : ''
+        });
+        continue;
+      }
+      if (!/^\s*\|/.test(lines[i])) continue;
+      var j = i;
+      while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
+      if (j - i >= 2 && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+        var tcap = captionAfter(j - 1);
+        figures.push({
+          index: figures.length,
+          kind: 'table',
+          line: i,
+          endLine: j - 1,
+          src: '',
+          alt: '',
+          captionLine: tcap ? tcap.line : -1,
+          caption: tcap ? tcap.text : ''
+        });
+        i = j - 1;
+      }
+    }
+    return figures;
+  }
+
+  function render(source) {
+    var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
+    if (SF.links) text = SF.links.preprocessMarkdown(text);
+    if (SF.math) text = SF.math.protect(text);
+    if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
+    var html = marked.parse(text, { gfm: true, breaks: false });
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    if (SF.math) SF.math.renderIn(holder);
+    ensureHeadingIds(holder);
+    buildFigures(holder);
+    if (SF.regmap) SF.regmap.renderIn(holder);
+    return holder.innerHTML;
+  }
+
+  async function renderAsync(source) {
+    var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
+    if (SF.links) text = SF.links.preprocessMarkdown(text);
+    if (SF.math) text = SF.math.protect(text);
+    var api = window.SF.api;
+    if (api && api.available && text.length >= 40000) {
+      try {
+        var html = await api.renderMarkdown(text);
+        var holder = document.createElement('div');
+        holder.innerHTML = html;
+        if (SF.math) SF.math.renderIn(holder);
+        ensureHeadingIds(holder);
+        buildFigures(holder);
+        if (SF.regmap) SF.regmap.renderIn(holder);
+        return holder.innerHTML;
+      } catch (e) { /* fall back to marked */ }
+    }
+    return render(text);
+  }
+
+  function unwrapMarks(root) {
+    SF.$$('mark.annot', root).forEach(function (mark) {
+      var parent = mark.parentNode;
+      if (!parent) return;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    });
+  }
+
+  function unwrapTerms(root) {
+    SF.$$('span.term-mark', root).forEach(function (span) {
+      var parent = span.parentNode;
+      if (!parent) return;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+      parent.normalize();
+    });
+  }
+
+  /* ---------- annexes & references ---------- */
+  function scanLines(markdown) {
+    var fence = false;
+    return String(markdown || '').split('\n').map(function (line) {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      return { text: line, fence: fence };
+    });
+  }
+
+  function parseAnnexes(markdown) {
+    var lines = scanLines(markdown);
+    var annexes = [];
+    var current = null;
+    lines.forEach(function (item, i) {
+      var line = item.text;
+      if (item.fence) return;
+      var head = line.match(/^##\s+(?:附录|Annex)\s*([A-Z])(?:\s*[（(][^）)]*[）)])?\s*(.*)$/i);
+      if (head) {
+        current = {
+          letter: head[1].toUpperCase(),
+          title: (head[2] || '').trim(),
+          line: i,
+          children: []
+        };
+        annexes.push(current);
+        return;
+      }
+      if (/^#{1,2}\s+/.test(line)) { current = null; return; }
+      if (!current) return;
+      var sub = line.match(/^(#{3,4})\s+([A-Z])\.(\d+(?:\.\d+)*)\s*[.、]?\s*(.*)$/);
+      if (sub && sub[2].toUpperCase() === current.letter) {
+        current.children.push({
+          level: sub[1].length,
+          number: sub[2].toUpperCase() + '.' + sub[3],
+          title: (sub[4] || '').trim(),
+          line: i
+        });
+      }
+    });
+    return annexes;
+  }
+
+  function parseReferences(markdown) {
+    var lines = scanLines(markdown);
+    var start = -1;
+    lines.forEach(function (item, i) {
+      if (!item.fence && /^##\s+(?:参考文献|References)\s*$/i.test(item.text)) start = i;
+    });
+    if (start < 0) return { entries: [], start: -1 };
+    var entries = [];
+    for (var i = start + 1; i < lines.length; i++) {
+      if (lines[i].fence) continue;
+      if (/^#{1,6}\s+/.test(lines[i].text)) break;
+      var item = lines[i].text.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
+      if (!item) continue;
+      var text = item[1].trim();
+      var keyed = text.match(/^\[([^\]]+)\]\s*(.*)$/);
+      entries.push({
+        key: keyed ? keyed[1] : String(entries.length + 1),
+        text: keyed ? keyed[2] : text,
+        raw: text,
+        line: i
+      });
+    }
+    return { entries: entries, start: start };
+  }
+
+  function toMarkdown(source, options) {
+    var opts = options || {};
+    var holder;
+    if (typeof source === 'string') {
+      holder = document.createElement('div');
+      holder.innerHTML = source;
+    } else if (source && source.cloneNode) {
+      holder = document.createElement('div');
+      holder.appendChild(source.cloneNode(true));
+    } else {
+      return '';
+    }
+    SF.$$('.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
+    if (opts.unwrapAnnotations !== false) unwrapMarks(holder);
+    unwrapTerms(holder);
+    SF.$$('[contenteditable]', holder).forEach(function (el) { el.removeAttribute('contenteditable'); });
+
+    var service = new TurndownService({
+      headingStyle: 'atx',
+      hr: '---',
+      bulletListMarker: '-',
+      codeBlockStyle: 'fenced',
+      emDelimiter: '*',
+      strongDelimiter: '**'
+    });
+    if (window.turndownPluginGfm && turndownPluginGfm.gfm) {
+      service.use(turndownPluginGfm.gfm);
+    }
+
+    service.addRule('image', {
+      filter: 'img',
+      replacement: function (content, node) {
+        var src = node.getAttribute('data-rel-src') || node.getAttribute('src') || '';
+        var alt = (node.getAttribute('alt') || '').replace(/[\r\n]+/g, ' ').replace(/\]/g, '\\]');
+        var title = node.getAttribute('title');
+        if (!src) return '';
+        return '![' + alt + '](' + src + (title ? ' "' + title.replace(/"/g, '\\"') + '"' : '') + ')';
+      }
+    });
+    service.addRule('sfFigure', {
+      filter: function (node) {
+        return node.nodeName === 'FIGURE' && node.classList.contains('sf-fig');
+      },
+      replacement: function (content, node) {
+        var media = node.querySelector('img, table');
+        if (!media) return content;
+        var inner = service.turndown(media.outerHTML || '').trim();
+        var caption = node.querySelector('figcaption');
+        var text = caption ? caption.textContent.replace(/\s+/g, ' ').trim() : '';
+        return '\n\n' + inner + (text ? '\n\n^ ' + text : '') + '\n\n';
+      }
+    });
+    service.addRule('figcaption', {
+      filter: 'figcaption',
+      replacement: function (content) {
+        var text = content.trim().replace(/\s+/g, ' ');
+        return text ? '\n\n^ ' + text + '\n\n' : '';
+      }
+    });
+    service.addRule('noteBox', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('note');
+      },
+      replacement: function (content) {
+        var text = content.trim().replace(/\n+/g, '\n> ');
+        return text ? '\n\n> ' + text + '\n\n' : '';
+      }
+    });
+    service.addRule('regmap', {
+      filter: function (node) {
+        return node.nodeName === 'FIGURE' && node.classList.contains('regmap');
+      },
+      replacement: function (content, node) {
+        var source = node.getAttribute('data-regmap-src');
+        if (!source) return '\n\n';
+        return '\n\n~~~regmap\n' + source + '\n~~~\n\n';
+      }
+    });
+    service.addRule('sfMath', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && node.classList.contains('sf-math');
+      },
+      replacement: function (content, node) {
+        var tex = SF.math ? SF.math.decodeTex(node.getAttribute('data-tex')) : '';
+        if (!tex) return content;
+        if (node.getAttribute('data-display') === '1') {
+          return '\n\n$$\n' + tex + '\n$$\n\n';
+        }
+        return '$' + tex + '$';
+      }
+    });
+    service.addRule('sfAnchor', {
+      filter: function (node) {
+        return (node.nodeName === 'A' || node.nodeName === 'SPAN') &&
+          node.classList.contains('sf-anchor');
+      },
+      replacement: function (content, node) {
+        var id = node.getAttribute('data-anchor-id') || node.id || '';
+        if (!id) return content;
+        var label = node.getAttribute('data-anchor-label') || '';
+        return SF.links ? SF.links.marker(id, label) : '';
+      }
+    });
+
+    var markdown = service.turndown(holder).trim();
+    markdown = markdown.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
+    return markdown ? markdown + '\n' : '';
+  }
+
+  return {
+    render: render,
+    renderAsync: renderAsync,
+    ensureHeadingIds: ensureHeadingIds,
+    toMarkdown: toMarkdown,
+    unwrapMarks: unwrapMarks,
+    unwrapTerms: unwrapTerms,
+    parseAnnexes: parseAnnexes,
+    parseReferences: parseReferences,
+    parseFigures: parseFigures,
+    buildFigures: buildFigures,
+    slugify: slugify
+  };
+})();

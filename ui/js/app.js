@@ -1,0 +1,5750 @@
+/* TechWriter application wiring. */
+(function () {
+  'use strict';
+
+  var SF = window.SF;
+  var api = SF.api;
+  var $ = SF.$;
+  var $$ = SF.$$;
+
+  var doc = document.getElementById('doc');
+  var preview = document.getElementById('preview');
+  var source = document.getElementById('source');
+  var lineNumbers = document.getElementById('line-numbers');
+  var progress = document.getElementById('progress');
+  var docTitle = document.getElementById('doc-title');
+  var docPath = document.getElementById('doc-path');
+  var statusEl = document.getElementById('save-status');
+  var wordEl = document.getElementById('word-count');
+  var footLeft = document.getElementById('foot-left');
+  var themeSelect = document.getElementById('theme-select');
+  var imageInput = document.getElementById('image-input');
+
+  var VIEWS = ['wysiwyg', 'source', 'split'];
+  var VIEW_LABEL = { wysiwyg: '渲染视图', source: 'Markdown 源码', split: '并排视图' };
+  var TEXT_EXT = { md: 1, markdown: 1, mdown: 1, txt: 1 };
+  var IMAGE_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1 };
+  var CODE_EXT = { v: 1, vh: 1, sv: 1, svh: 1, c: 1, cpp: 1, h: 1 };
+  var BROWSER_EXT = { html: 1, htm: 1 };
+  var CODE_LABEL = {
+    v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
+    c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
+  };
+  var SIDE_VIEWS = ['files', 'outline', 'links', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
+  var SIDE_LABEL = {
+    files: '文件', outline: '大纲', links: '链接', figures: '图表', annot: '标注',
+    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', control: '控制'
+  };
+
+  var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
+  var tabs = [];
+  var docLoaded = false;
+  var view = 'wysiwyg';
+  var dirty = false;
+  var saving = false;
+  var saveQueued = false;
+  var lastRange = null;
+  var docCss = '';
+  var lastOutlineSig = '';
+  var mdDirty = false;
+  var renderedMd = null;
+  var previewMd = null;
+  var lineNumbersFor = '';
+  var mdHtmlCache = Object.create(null);
+  var mdHtmlCacheOrder = [];
+  var docRenderSeq = 0;
+  var previewRenderSeq = 0;
+  var viewSeq = 0;
+  var leftView = read('sf-desk-side-view');
+  if (SIDE_VIEWS.indexOf(leftView) < 0) leftView = 'files';
+  var rightView = read('sf-desk-rb-view') || 'control';
+  if (rightView !== 'control' && SIDE_VIEWS.indexOf(rightView) < 0) rightView = 'control';
+  if (leftView === rightView) rightView = 'control';
+  var sidebarHidden = read('sf-desk-sb-hidden') === '1';
+  var rightHidden = read('sf-desk-rb-hidden') === '1';
+  var annotations;
+  var outline;
+  var slash;
+  var workspace;
+  var tabsEl = document.getElementById('tabs');
+  var viewerPane = document.getElementById('viewer-pane');
+  var viewerBody = document.getElementById('viewer-body');
+  var viewerLabel = document.getElementById('viewer-label');
+  var viewerTools = document.getElementById('viewer-tools');
+  var codePane = document.getElementById('code-pane');
+  var codeSource = document.getElementById('code-source');
+  var codeHighlight = document.getElementById('code-highlight');
+  var codeLines = document.getElementById('code-lines');
+  var codeLabel = document.getElementById('code-label');
+  var imageZoom = 1;
+  var imageEl = null;
+  var terms = [];
+  var termTables = [];
+  var activeTermTableId = '';
+  var termUsage = Object.create(null);
+  var termNeedleCache = null;
+  var termPending = null;
+  var termFilter = '';
+  var termStyle = { font: 'sans', weight: 'bold', style: 'italic', size: 'md', color: 'accent', display: 'both' };
+  var regGroups = [];
+  var regParsedMd = null;
+  var regDrag = null;
+  var regDrop = null;
+  var regDragPoint = null;
+  var regDragRaf = 0;
+  var regDragEl = null;
+  var regJustDragged = false;
+  var regGroupPending = null;
+  var regTableEdit = null;
+  var regRegisterEdit = null;
+  var composing = false;
+  var linkEditing = null;
+  var savedDocRange = null;
+  var savedDocText = '';
+
+  var SAMPLE = [
+    '# TechWriter',
+    '',
+    '**Rust + Tauri 本地 Markdown 工作区编辑器**',
+    '',
+    '> 这是浏览器预览模式下的示例文档。通过 `cargo run --manifest-path desk/src-tauri/Cargo.toml` 启动桌面端后，可以打开任意文件夹作为工作区。',
+    '',
+    '## 快速开始',
+    '',
+    '1. 右侧控制面板「打开文件夹」选择工作区。',
+    '2. 在左侧文件树中点击 `.md` 文件开始编辑。',
+    '3. 在正文中另起一行输入 `/`，用上下键选择标题、表格、图片或代码块。',
+    '',
+    '## 三种视图',
+    '',
+    '| 视图 | 用途 |',
+    '| --- | --- |',
+    '| 渲染 | 所见即所得，支持高亮与笔记 |',
+    '| 源码 | 直接编辑 Markdown |',
+    '| 并排 | 左侧源码、右侧实时预览 |',
+    '',
+    '^ 表 1 三种编辑视图对比',
+    '',
+    '## 插入示例',
+    '',
+    '```rust',
+    'fn main() {',
+    '    println!("TechWriter");',
+    '}',
+    '```',
+    '',
+    '<div class="note"><span class="notelbl">注</span> 直接粘贴截图，会自动保存到文档同目录的 assets/ 并在光标处插入图片。</div>',
+    '',
+    '## 标注',
+    '',
+    '选中同一段落内的文字，可以添加高亮或笔记；左侧「标注」页可以跳回原文。标注保存在本机，不写入 Markdown 文件。',
+    '',
+    '## 链接与锚点',
+    '',
+    '[[anchor:tx-arch|发射通道架构]]',
+    '',
+    '点击 [查看发射通道](#tx-arch) 跳回本节的锚点；[失效示例](#not-exist) 会被归入「失配链接」分组。'
+  ].join('\n');
+
+  function read(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function store(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
+  function setStatus(text, isDirty) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('dirty', !!isDirty);
+  }
+  function markDirty() {
+    dirty = true;
+    if (isEditable() && view === 'wysiwyg') mdDirty = true;
+    var tab = findTab(current.path);
+    if (tab) tab.dirty = true;
+    var active = tabsEl.querySelector('.tab.active');
+    if (active) active.classList.add('dirty');
+    setStatus('未保存…', true);
+  }
+  function hasDoc() { return docLoaded; }
+  function setDocLoaded(value) {
+    docLoaded = !!value;
+    updateChrome();
+  }
+  function updateChrome() {
+    document.body.classList.toggle('has-doc', docLoaded || tabs.length > 0);
+  }
+
+  function cleanPath(path) {
+    var value = String(path || '');
+    if (/^\\\\\?\\UNC\\/i.test(value)) return '\\\\' + value.slice(8);
+    if (/^\\\\\?\\/i.test(value)) return value.slice(4);
+    return value;
+  }
+  function shortenPath(path, max) {
+    var value = cleanPath(path);
+    if (!value || value.length <= max) return value;
+    var tail = Math.floor(max * 0.55);
+    return value.slice(0, max - tail - 1) + '…' + value.slice(-tail);
+  }
+  function displayPath(path) {
+    var value = cleanPath(path);
+    var root = cleanPath(workspace ? workspace.getRoot() : '');
+    if (value && root) {
+      var base = root.replace(/[\\/]+$/, '');
+      if (value.toLowerCase().indexOf(base.toLowerCase()) === 0) {
+        var rel = value.slice(base.length).replace(/^[\\/]/, '').replace(/\\/g, '/');
+        value = SF.basename(base) + (rel ? '/' + rel : '');
+      }
+    }
+    return shortenPath(value, 76);
+  }
+  function kindOf(path) {
+    var ext = SF.extname(path);
+    if (BROWSER_EXT[ext]) return 'html';
+    if (CODE_EXT[ext]) return 'code';
+    if (ext === 'pdf') return 'pdf';
+    if (IMAGE_EXT[ext]) return 'image';
+    return 'md';
+  }
+  function isEditable() { return docLoaded && current.kind === 'md'; }
+  function isCodeDoc() { return docLoaded && current.kind === 'code'; }
+  function codeLangOf(path) {
+    var ext = SF.extname(path);
+    return ext === 'v' || ext === 'vh' ? 'verilog' :
+      ext === 'sv' || ext === 'svh' ? 'systemverilog' :
+        ext === 'c' || ext === 'h' ? 'c' : 'cpp';
+  }
+  function codeLabelOf(path) {
+    return CODE_LABEL[SF.extname(path)] || '代码';
+  }
+  /* 鼠标事件坐标是视觉像素；元素矩形是布局像素，比较前用实测比例换算。 */
+  function layoutPointerY(y) {
+    return SF.clientToRectY ? SF.clientToRectY(y) : y;
+  }
+
+  /* ---------- VS Code style view containers ---------- */
+  function panelEl(name) {
+    if (!name) return null;
+    if (name === 'control') return document.getElementById('control-panel');
+    return document.getElementById(name + '-panel');
+  }
+  function applyViews() {
+    var leftPanel = panelEl(leftView);
+    var rightPanel = panelEl(rightView);
+    var sideBody = document.getElementById('side-body');
+    var rbHost = document.getElementById('rb-panel-host');
+    var pool = document.getElementById('panel-pool');
+    if (!sideBody || !rbHost || !pool) return;
+    if (leftPanel) {
+      sideBody.appendChild(leftPanel);
+      leftPanel.classList.remove('hidden');
+    }
+    if (rightPanel) {
+      rbHost.appendChild(rightPanel);
+      rightPanel.classList.remove('hidden');
+    }
+    SIDE_VIEWS.forEach(function (name) {
+      if (name === leftView || name === rightView) return;
+      var panel = panelEl(name);
+      if (!panel) return;
+      panel.classList.add('hidden');
+      pool.appendChild(panel);
+    });
+    var control = panelEl('control');
+    if (control && rightView !== 'control') {
+      control.classList.add('hidden');
+      pool.appendChild(control);
+    }
+    var title = document.getElementById('side-title');
+    if (title) title.textContent = leftView ? SIDE_LABEL[leftView] : '主侧边栏';
+    $$('.activity[data-view]').forEach(function (button) {
+      var active = button.getAttribute('data-view') === leftView && !sidebarHidden;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    var select = document.getElementById('rb-view-select');
+    if (select) select.value = rightView;
+    document.body.classList.toggle('sb-hidden', sidebarHidden);
+  }
+  function applySidebar(hidden) {
+    sidebarHidden = !!hidden;
+    if (!sidebarHidden && !leftView) leftView = 'files';
+    var toggle = document.getElementById('sb-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', sidebarHidden ? 'false' : 'true');
+      toggle.setAttribute('aria-label', sidebarHidden ? '展开侧栏' : '收起侧栏');
+      toggle.title = sidebarHidden ? '展开侧栏' : '收起侧栏';
+    }
+    store('sf-desk-sb-hidden', sidebarHidden ? '1' : '0');
+    applyViews();
+  }
+  function applyRightbar(hidden) {
+    rightHidden = !!hidden;
+    var toggle = document.getElementById('rb-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', rightHidden ? 'false' : 'true');
+      toggle.setAttribute('aria-label', rightHidden ? '展开工具栏' : '收起工具栏');
+      toggle.title = rightHidden ? '展开工具栏' : '收起工具栏';
+    }
+    document.body.classList.toggle('rb-hidden', rightHidden);
+    store('sf-desk-rb-hidden', rightHidden ? '1' : '0');
+  }
+  function setLeftView(name) {
+    if (SIDE_VIEWS.indexOf(name) < 0) return;
+    if (rightView === name) rightView = 'control';
+    leftView = name;
+    sidebarHidden = false;
+    if (window.innerWidth <= 1000) document.body.classList.add('sb-open');
+    store('sf-desk-side-view', leftView);
+    store('sf-desk-rb-view', rightView);
+    store('sf-desk-sb-hidden', '0');
+    applyViews();
+    if (name === 'terms') renderTerms();
+    if (name === 'registers') renderRegisters();
+    if (name === 'links') renderLinks();
+    if (name === 'figures') renderFiguresPanel();
+    if (name === 'annex' || name === 'refs') renderSections();
+  }
+  function setRightView(name) {
+    if (name !== 'control' && SIDE_VIEWS.indexOf(name) < 0) name = 'control';
+    if (name !== 'control' && leftView === name) {
+      leftView = null;
+      sidebarHidden = true;
+      store('sf-desk-sb-hidden', '1');
+    }
+    rightView = name;
+    applyRightbar(false);
+    store('sf-desk-rb-view', rightView);
+    applyViews();
+    if (name === 'terms') renderTerms();
+    if (name === 'registers') renderRegisters();
+    if (name === 'links') renderLinks();
+    if (name === 'figures') renderFiguresPanel();
+    if (name === 'annex' || name === 'refs') renderSections();
+  }
+
+  /* ---------- boot ---------- */
+  var uiZoom = 1;
+  var nativeZoom = null;
+  var nativeWebview = null;
+  var zoomToastTimer = 0;
+
+  /* 顶部固定工具栏底边：窗口宽度或侧栏变化后实时测量，避免跳转偏移。 */
+  function chromeBottom() {
+    var bar = document.getElementById('format-bar');
+    if (bar && bar.offsetParent !== null) {
+      var bottom = bar.getBoundingClientRect().bottom;
+      if (bottom > 0) return Math.round(bottom);
+    }
+    var appbar = document.getElementById('appbar');
+    return appbar ? Math.round(appbar.getBoundingClientRect().bottom + 16) : 108;
+  }
+  function jumpOffset() {
+    return chromeBottom() + 14;
+  }
+  function syncJumpOffset() {
+    document.documentElement.style.setProperty('--sf-jump-offset', jumpOffset() + 'px');
+  }
+  function scrollToElement(el) {
+    if (!el) return;
+    syncJumpOffset();
+    var top = window.scrollY + el.getBoundingClientRect().top - jumpOffset();
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
+  function zoomTarget() {
+    if (nativeZoom === false) return null;
+    try {
+      if (!nativeWebview) {
+        var tauri = window.__TAURI__;
+        var webview = tauri && tauri.webview;
+        nativeWebview = webview && webview.getCurrentWebview ? webview.getCurrentWebview() : null;
+      }
+      if (nativeWebview && nativeWebview.setZoom) return nativeWebview;
+    } catch (e) {}
+    return null;
+  }
+  function applyCssZoom(value) {
+    document.documentElement.style.zoom = value === 1 ? '' : String(value);
+  }
+  /* 缩放或窗口变化后，所有浮层按当前选区/输入位置重新定位，而不是保留旧的屏幕坐标。 */
+  function relayoutFloatingUi() {
+    if (annotations && annotations.reposition) annotations.reposition();
+    if (slash && slash.reposition) slash.reposition();
+    if (SF.tips && SF.tips.hideAll) SF.tips.hideAll();
+    syncJumpOffset();
+  }
+  var floatingRaf = 0;
+  var floatingTimer = 0;
+  function relayoutFloatingUiSoon() {
+    if (floatingRaf) cancelAnimationFrame(floatingRaf);
+    floatingRaf = requestAnimationFrame(function () {
+      floatingRaf = 0;
+      relayoutFloatingUi();
+    });
+    clearTimeout(floatingTimer);
+    /* 原生 setZoom 是异步生效的，稍后再校正一次。 */
+    floatingTimer = setTimeout(function () {
+      floatingTimer = 0;
+      relayoutFloatingUi();
+    }, 180);
+  }
+  function applyUiZoom(value, notify) {
+    uiZoom = Math.max(0.5, Math.min(2, Math.round(value * 100) / 100));
+    var target = zoomTarget();
+    if (target) {
+      nativeZoom = true;
+      try {
+        var result = target.setZoom(uiZoom);
+        if (result && result.catch) {
+          result.catch(function () {
+            nativeZoom = false;
+            applyCssZoom(uiZoom);
+            relayoutFloatingUiSoon();
+          });
+        }
+      } catch (e) {
+        nativeZoom = false;
+        applyCssZoom(uiZoom);
+      }
+    } else {
+      nativeZoom = false;
+      applyCssZoom(uiZoom);
+    }
+    store('sf-desk-zoom', String(uiZoom));
+    relayoutFloatingUiSoon();
+    if (notify) {
+      clearTimeout(zoomToastTimer);
+      zoomToastTimer = setTimeout(function () {
+        SF.toast('缩放 ' + Math.round(uiZoom * 100) + '%');
+      }, 160);
+    }
+  }
+  function bindZoom() {
+    uiZoom = parseFloat(read('sf-desk-zoom'));
+    if (!isFinite(uiZoom)) uiZoom = 1;
+    uiZoom = Math.max(0.5, Math.min(2, uiZoom));
+    applyUiZoom(uiZoom, false);
+    window.addEventListener('wheel', function (event) {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      applyUiZoom(uiZoom + (event.deltaY > 0 ? -0.1 : 0.1), true);
+    }, { passive: false });
+  }
+
+  var appVersionLabel = 'v1.0.0';
+
+  function loadAppVersion() {
+    if (!api.available) return;
+    api.appVersion().then(function (version) {
+      if (!version) return;
+      appVersionLabel = 'v' + version;
+      var foot = document.getElementById('app-version');
+      if (foot) foot.textContent = appVersionLabel;
+      var modal = document.getElementById('help-version');
+      if (modal) modal.textContent = appVersionLabel;
+    }).catch(function () {});
+  }
+
+  function boot() {
+    var theme = read('sf-desk-theme') || 'paper';
+    SF.applyTheme(theme);
+    themeSelect.value = theme;
+    applyTermStyle();
+    bindZoom();
+    var savedView = read('sf-desk-view');
+    if (VIEWS.indexOf(savedView) >= 0) view = savedView;
+
+    outline = SF.outline.create({
+      nav: document.getElementById('toc'),
+      emptyEl: document.getElementById('outline-empty'),
+      onJump: jumpToHeading,
+      getOffsetTop: jumpOffset
+    });
+    annotations = SF.createAnnotations({
+      doc: doc,
+      listEl: document.getElementById('annot-list'),
+      emptyEl: document.getElementById('annot-empty'),
+      countEl: document.getElementById('annot-count'),
+      toolbar: document.getElementById('annot-toolbar'),
+      editorEl: document.getElementById('annot-editor'),
+      onChange: function () { saveAnnotations(); },
+      onBeforeJump: function () {
+        if (view !== 'wysiwyg') return setView('wysiwyg');
+      },
+      onTerm: onSelectionTerm,
+      onAnchor: createAnchorFromSelection,
+      onLink: openLinkFromSelection
+    });
+    slash = SF.createSlashMenu({
+      doc: doc,
+      menu: document.getElementById('slash-menu'),
+      itemsEl: document.getElementById('slash-items'),
+      onCommand: executeSlashCommand
+    });
+    workspace = SF.createWorkspace({
+      treeEl: document.getElementById('file-tree'),
+      emptyEl: document.getElementById('tree-empty'),
+      nameEl: document.getElementById('ws-name'),
+      pathEl: document.getElementById('ws-path'),
+      onOpen: openFile
+    });
+
+    bindUI();
+    loadAppVersion();
+    if (SF.links) {
+      SF.links.bindInteractions({
+        roots: [doc, preview],
+        tipEl: document.getElementById('link-tip'),
+        onExternal: openExternalUrl
+      });
+    }
+    bindNoteTips();
+    applyViewChrome(view);
+    syncJumpOffset();
+    fetchDocCss();
+    renderTabs();
+    renderTerms();
+    renderSections();
+
+    if (api.available) {
+      bootDesktop();
+    } else {
+      bootDemo();
+    }
+    window.addEventListener('scroll', function () {
+      if (view === 'wysiwyg') {
+        outline.updateActive();
+        updateProgress();
+      }
+    }, { passive: true });
+    window.addEventListener('resize', function () {
+      relayoutFloatingUiSoon();
+      if (view === 'wysiwyg') updateProgress();
+      if (window.innerWidth > 1000) {
+        document.body.classList.remove('sb-open');
+        document.body.classList.remove('rb-open');
+      }
+    });
+    /* 只用观察顶部工具条与正文区域尺寸变化，重算跳转偏移与大纲高亮。 */
+    if (window.ResizeObserver) {
+      var layoutRaf = 0;
+      var layoutObserver = new ResizeObserver(function () {
+        if (layoutRaf) return;
+        layoutRaf = requestAnimationFrame(function () {
+          layoutRaf = 0;
+          syncJumpOffset();
+          if (view === 'wysiwyg') outline.updateActive();
+        });
+      });
+      ['appbar', 'tabbar', 'format-bar', 'workspace'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) layoutObserver.observe(el);
+      });
+    }
+  }
+
+  function fetchDocCss() {
+    fetch('css/doc-theme.css')
+      .then(function (res) { return res.ok ? res.text() : ''; })
+      .then(function (css) { docCss = css || ''; })
+      .catch(function () { docCss = ''; });
+  }
+
+  async function ensureDocCss() {
+    if (docCss) return docCss;
+    try {
+      var res = await fetch('css/doc-theme.css');
+      if (res.ok) docCss = await res.text();
+    } catch (e) {}
+    return docCss;
+  }
+
+  function looksLikeSystemDir(path) {
+    var value = String(path || '').toLowerCase().replace(/\//g, '\\');
+    if (value.indexOf('\\\\?\\') === 0) value = value.slice(4);
+    return value.indexOf('c:\\windows') === 0 ||
+      value.indexOf('c:\\program files') === 0 ||
+      value === 'c:\\';
+  }
+
+  async function bootDesktop() {
+    try {
+      var cwd = await api.workspaceRoot();
+      var root = cwd;
+      var storedWorkspace = read('sf-desk-workspace');
+      if (storedWorkspace && !looksLikeSystemDir(storedWorkspace)) {
+        try { root = await api.setWorkspace(normalizeFolderPath(storedWorkspace)); }
+        catch (e) { root = await api.setWorkspace(cwd); }
+      } else {
+        root = await api.setWorkspace(cwd);
+      }
+      store('sf-desk-workspace', root);
+      await workspace.setRoot(root);
+      loadTermTables();
+      loadTermStyle();
+      applyTermStyle();
+      syncTermStyleControls();
+      renderTerms();
+      renderRegisters();
+      setStatus('就绪', false);
+      footLeft.textContent = VIEW_LABEL[view];
+
+      var last = read('sf-desk-last');
+      if (last && kindOf(last) !== 'html' &&
+          cleanPath(last).toLowerCase().indexOf(cleanPath(root).toLowerCase()) === 0) {
+        try { await openFile(last); } catch (e) { /* ignore stale path */ }
+      }
+    } catch (err) {
+      SF.toast('工作区初始化失败：' + (err && err.message ? err.message : err));
+      setStatus('工作区不可用', true);
+    }
+  }
+
+  function bootDemo() {
+    workspace.setUnavailable('浏览器预览模式：文件树与文件读写需要 Tauri 桌面端。');
+    current = {
+      path: '',
+      dir: '',
+      title: 'TechWriter 预览',
+      md: SAMPLE,
+      savedMd: SAMPLE,
+      kind: 'md'
+    };
+    setDocLoaded(true);
+    docTitle.textContent = current.title;
+    docPath.textContent = '浏览器演示 · 通过 cargo run 启动桌面端';
+    document.title = current.title + ' — TechWriter';
+    annotations.load(loadAnnotations());
+    loadTermTables();
+    loadTermStyle();
+    applyTermStyle();
+    syncTermStyleControls();
+    setView(view, { force: true });
+    renderTerms();
+    renderSections();
+    renderRegisters();
+    setStatus('演示模式', false);
+    footLeft.textContent = VIEW_LABEL[view] + ' · 演示';
+    updateCounts();
+    SF.toast('浏览器演示模式：文件读写不可用');
+  }
+
+  /* ---------- views ---------- */
+  function applyViewChrome(mode) {
+    document.body.classList.remove('view-wysiwyg', 'view-source', 'view-split');
+    document.body.classList.add('view-' + mode);
+    var ws = document.getElementById('workspace');
+    ws.className = 'mode-' + mode;
+    document.getElementById('wysiwyg-pane').classList.toggle('hidden', mode !== 'wysiwyg');
+    document.getElementById('source-pane').classList.toggle('hidden', mode === 'wysiwyg');
+    document.getElementById('preview-pane').classList.toggle('hidden', mode !== 'split');
+    $$('.view-switch button').forEach(function (button) {
+      var active = button.getAttribute('data-view') === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    footLeft.textContent = VIEW_LABEL[mode];
+    if (mode !== 'wysiwyg') progress.style.width = '0';
+  }
+
+  async function setView(mode, opts) {
+    opts = opts || {};
+    if (current.kind !== 'md') return;
+    if (VIEWS.indexOf(mode) < 0) mode = 'wysiwyg';
+    if (mode === view && !opts.force) {
+      applyViewChrome(mode);
+      return;
+    }
+    var seq = ++viewSeq;
+    if (!opts.force && view === 'wysiwyg' && docLoaded) {
+      renderedMd = markdownNow();
+      saveAnnotations();
+      slash.close();
+    }
+    view = mode;
+    store('sf-desk-view', view);
+    applyViewChrome(mode);
+    if (docLoaded) await syncViewContent(mode);
+    if (seq !== viewSeq) return;
+    if (mode === 'wysiwyg') updateProgress();
+  }
+
+  async function syncViewContent(mode) {
+    if (mode === 'wysiwyg') {
+      if (renderedMd !== current.md) await renderDoc();
+      if (view !== 'wysiwyg') return;
+      if (outline.getMode() !== 'root') {
+        outline.buildFromRoot(doc);
+        lastOutlineSig = outlineSignature();
+      }
+      updateCounts();
+    } else {
+      if (source.value !== current.md) source.value = current.md;
+      if (lineNumbersFor !== current.md) updateLineNumbers();
+      if (mode === 'split' && previewMd !== current.md) await renderPreview();
+      if (view !== mode) return;
+      if (outline.getMode() !== 'md') {
+        outline.buildFromMarkdown(current.md);
+        lastOutlineSig = outlineSignature();
+      }
+      updateCounts();
+    }
+  }
+
+  function markdownCacheKey(md) {
+    var reg = SF.regmap;
+    var mode = reg && reg.getWrapMode ? String(reg.getWrapMode()) : '';
+    var split = reg && reg.getDefaultSplitBytes ? reg.getDefaultSplitBytes() : '';
+    return md + '\u0000' + mode + ':' + split;
+  }
+  async function renderMarkdownCached(md) {
+    var key = markdownCacheKey(md);
+    if (Object.prototype.hasOwnProperty.call(mdHtmlCache, key)) return mdHtmlCache[key];
+    var html = await SF.markdown.renderAsync(md);
+    if (md.length <= 2 * 1024 * 1024) {
+      mdHtmlCache[key] = html;
+      mdHtmlCacheOrder.push(key);
+      while (mdHtmlCacheOrder.length > 6) {
+        delete mdHtmlCache[mdHtmlCacheOrder.shift()];
+      }
+    }
+    return html;
+  }
+
+  async function renderDoc() {
+    var seq = ++docRenderSeq;
+    var md = current.md;
+    var html = await renderMarkdownCached(md);
+    if (seq !== docRenderSeq || md !== current.md) return;
+    doc.innerHTML = html;
+    SF.markdown.ensureHeadingIds(doc);
+    rewriteImages(doc);
+    applyTermExclusions(doc);
+    renderedMd = md;
+    previewMd = null;
+    var failed = annotations.applyAll();
+    annotations.render();
+    renderSections();
+    refreshTermHighlights();
+    if (failed) SF.toast(failed + ' 条标注未能重新定位');
+  }
+
+  async function renderPreview() {
+    var seq = ++previewRenderSeq;
+    var md = current.md;
+    var html = await renderMarkdownCached(md);
+    if (seq !== previewRenderSeq || md !== current.md) return;
+    preview.innerHTML = html;
+    SF.markdown.ensureHeadingIds(preview);
+    rewriteImages(preview);
+    applyTermExclusions(preview);
+    previewMd = md;
+    refreshTermHighlights();
+  }
+
+  function assetUrl(rel) {
+    if (!rel) return rel;
+    if (/^(https?:|data:|blob:|asset:|file:)/i.test(rel)) return rel;
+    if (!api.available || !current.dir) return rel;
+    return api.convertFileSrc(SF.resolvePath(current.dir, rel));
+  }
+
+  function rewriteImages(root) {
+    $$('img', root).forEach(function (img) {
+      var src = img.getAttribute('src');
+      if (!src || /^(https?:|data:|blob:|asset:)/i.test(src)) return;
+      if (!img.getAttribute('data-rel-src')) img.setAttribute('data-rel-src', src);
+      img.setAttribute('src', assetUrl(img.getAttribute('data-rel-src')));
+      img.addEventListener('error', function () {
+        if (img.getAttribute('data-asset-fallback')) return;
+        img.setAttribute('data-asset-fallback', '1');
+        var rel = img.getAttribute('data-rel-src');
+        if (!rel || !api.available || !current.path) return;
+        api.readAsset(current.path, rel).then(function (result) {
+          if (result && result.data) {
+            img.src = 'data:' + result.mime + ';base64,' + result.data;
+          }
+        }).catch(function () {});
+      });
+    });
+  }
+
+  /* ---------- tabs ---------- */
+  function findTab(path) {
+    if (!path) return null;
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].path === path) return tabs[i];
+    }
+    return null;
+  }
+  function tabIndex(path) {
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].path === path) return i;
+    }
+    return -1;
+  }
+  function tabIcon(kind) {
+    if (kind === 'pdf') return 'PDF';
+    if (kind === 'image') return 'IMG';
+    if (kind === 'code') return 'SRC';
+    return 'MD';
+  }
+  function captureCurrent() {
+    if (!current.path || !docLoaded) return;
+    var tab = findTab(current.path);
+    if (!tab) return;
+    if (current.kind === 'code') {
+      tab.md = codeSource.value;
+      tab.title = current.title;
+      tab.savedMd = current.savedMd;
+      tab.dirty = dirty;
+      return;
+    }
+    if (current.kind !== 'md') return;
+    tab.md = markdownNow();
+    tab.title = current.title;
+    tab.savedMd = current.savedMd;
+    tab.dirty = dirty;
+  }
+  function renderTabs() {
+    tabsEl.innerHTML = '';
+    tabs.forEach(function (tab) {
+      var el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '');
+      el.setAttribute('role', 'tab');
+      el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
+      el.title = cleanPath(tab.path);
+      el.innerHTML =
+        '<span class="tab-kind">' + tabIcon(tab.kind) + '</span>' +
+        '<span class="tab-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
+        '<span class="tab-dot"></span>' +
+        '<span class="tab-close" role="button" title="关闭">×</span>';
+      el.addEventListener('click', function (event) {
+        if (event.target.closest('.tab-close')) return;
+        activateTab(tab.path);
+      });
+      el.addEventListener('auxclick', function (event) {
+        if (event.button === 1) { event.preventDefault(); closeTab(tab.path); }
+      });
+      var close = el.querySelector('.tab-close');
+      close.addEventListener('click', function (event) {
+        event.stopPropagation();
+        closeTab(tab.path);
+      });
+      tabsEl.appendChild(el);
+    });
+    updateChrome();
+  }
+  function viewChrome() {
+    var media = (current.kind === 'pdf' || current.kind === 'image') && !!current.path;
+    var code = current.kind === 'code' && !!current.path;
+    document.body.classList.toggle('kind-media', media);
+    document.body.classList.toggle('kind-code', code);
+    document.body.classList.toggle('kind-pdf', current.kind === 'pdf');
+    document.body.classList.toggle('kind-image', current.kind === 'image');
+    viewerPane.classList.toggle('hidden', !media);
+    var ws = document.getElementById('workspace');
+    codePane.classList.toggle('hidden', !code);
+    if (code) {
+      ws.className = 'mode-code';
+      document.getElementById('wysiwyg-pane').classList.add('hidden');
+      document.getElementById('source-pane').classList.add('hidden');
+      document.getElementById('preview-pane').classList.add('hidden');
+    } else {
+      ws.classList.toggle('hidden', media);
+      ws.classList.remove('mode-code');
+    }
+    refreshTermHighlights();
+    if (!isEditable()) updateRegistersFor(null);
+  }
+  async function showTab(tab) {
+    current = {
+      path: tab.path,
+      dir: SF.dirname(tab.path),
+      title: tab.title,
+      md: tab.md,
+      savedMd: tab.savedMd,
+      kind: tab.kind || 'md'
+    };
+    dirty = !!tab.dirty;
+    docTitle.textContent = current.title;
+    docPath.textContent = displayPath(current.path);
+    docPath.title = cleanPath(current.path);
+    document.title = current.title + ' — TechWriter';
+    workspace.reveal(current.path);
+    workspace.setActive(current.path);
+    store('sf-desk-last', current.path);
+    viewerBody.innerHTML = '';
+    imageEl = null;
+    if (current.kind === 'md') {
+      mdDirty = false;
+      renderedMd = null;
+      previewMd = null;
+      lineNumbersFor = '';
+      setDocLoaded(true);
+      annotations.load(loadAnnotations());
+      await setView(view, { force: true });
+      if (view === 'wysiwyg') outline.buildFromRoot(doc);
+      else outline.buildFromMarkdown(current.md);
+      lastOutlineSig = outlineSignature();
+      setStatus(dirty ? '未保存…' : '已保存', dirty);
+      if (view !== 'wysiwyg') renderSections();
+      slash.close();
+    } else if (current.kind === 'code') {
+      setDocLoaded(true);
+      annotations.load([]);
+      outline.clear();
+      slash.close();
+      codeLabel.textContent = codeLabelOf(current.path);
+      codeSource.value = current.md;
+      codeSource.scrollTop = 0;
+      codeSource.scrollLeft = 0;
+      renderCodeHighlight();
+      updateCodeCounts();
+      setStatus(dirty ? '未保存…' : '已保存', dirty);
+      footLeft.textContent = codeLabelOf(current.path) + ' · ' + SF.basename(current.path);
+    } else {
+      setDocLoaded(false);
+      annotations.load([]);
+      renderViewer(tab);
+      setStatus(current.kind === 'pdf' ? 'PDF 预览' : '图片预览', false);
+      footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : '图片') + ' · ' + SF.basename(current.path);
+      wordEl.textContent = '';
+    }
+    viewChrome();
+    renderTabs();
+  }
+  async function activateTab(path) {
+    if (path === current.path) return;
+    var tab = findTab(path);
+    if (!tab) return;
+    if (current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    captureCurrent();
+    saveAnnotations();
+    await showTab(tab);
+  }
+  async function openFile(path) {
+    if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
+    if (!path) return;
+    var kind = kindOf(path);
+    if (kind === 'html') {
+      try {
+        await api.openPath(path);
+        workspace.setActive(path);
+        SF.toast('已在浏览器中打开 ' + SF.basename(path));
+      } catch (err) {
+        SF.toast('打开失败：' + (err && err.message ? err.message : err));
+      }
+      return;
+    }
+    var existing = findTab(path);
+    if (existing) { await activateTab(path); return; }
+    if (current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    captureCurrent();
+    if (current.path) saveAnnotations();
+    try {
+      var tab = { path: path, title: SF.basename(path), kind: kind, md: '', savedMd: '', dirty: false };
+      if (kind === 'md' || kind === 'code') {
+        var md = await api.readDoc(path);
+        tab.md = md;
+        tab.savedMd = md;
+        if (kind === 'md') tab.title = titleFromMarkdown(md, path);
+      }
+      tabs.push(tab);
+      await showTab(tab);
+    } catch (err) {
+      SF.toast('打开失败：' + (err && err.message ? err.message : err));
+    }
+  }
+  async function closeTab(path) {
+    var index = tabIndex(path);
+    if (index < 0) return;
+    var tab = tabs[index];
+    if (tab.path === current.path) {
+      if ((tab.kind === 'md' || tab.kind === 'code') && dirty) await saveNow(true);
+      captureCurrent();
+      saveAnnotations();
+      tabs.splice(index, 1);
+      if (tabs.length) {
+        current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
+        dirty = false;
+        await showTab(tabs[Math.min(index, tabs.length - 1)]);
+      } else {
+        resetDocUI();
+        viewChrome();
+        renderTabs();
+      }
+    } else {
+      tabs.splice(index, 1);
+      renderTabs();
+    }
+  }
+  async function closeAllTabs() {
+    if ((current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    saveAnnotations();
+    tabs = [];
+    current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
+    dirty = false;
+    resetDocUI();
+    viewChrome();
+    renderTabs();
+  }
+  function resetDocUI() {
+    annotations.unwrapAllMarks();
+    annotations.load([]);
+    mdDirty = false;
+    renderedMd = null;
+    previewMd = null;
+    lineNumbersFor = '';
+    setDocLoaded(false);
+    doc.innerHTML = '';
+    source.value = '';
+    preview.innerHTML = '';
+    lineNumbers.textContent = '1';
+    docTitle.textContent = '未打开文档';
+    docPath.textContent = '打开文件夹或选择一份文档';
+    docPath.title = '';
+    document.title = 'TechWriter';
+    outline.clear();
+    setStatus('就绪', false);
+    footLeft.textContent = VIEW_LABEL[view];
+    wordEl.textContent = '';
+    viewerBody.innerHTML = '';
+    imageEl = null;
+    viewerPane.classList.add('hidden');
+    document.body.classList.remove('kind-media', 'kind-pdf', 'kind-image', 'kind-code');
+    document.getElementById('workspace').classList.remove('mode-code');
+    document.getElementById('code-pane').classList.add('hidden');
+    codeSource.value = '';
+    codeHighlight.innerHTML = '<code></code>';
+    codeLines.textContent = '1';
+    applyViewChrome(view);
+    renderSections();
+  }
+
+  function renderViewer(tab) {
+    viewerBody.innerHTML = '';
+    imageEl = null;
+    imageZoom = 1;
+    viewerTools.classList.add('hidden');
+    if (tab.kind === 'pdf') {
+      viewerLabel.textContent = 'PDF · ' + SF.basename(tab.path);
+      var frame = document.createElement('iframe');
+      frame.className = 'pdf-frame';
+      frame.title = SF.basename(tab.path);
+      frame.src = api.convertFileSrc(tab.path);
+      viewerBody.appendChild(frame);
+      var note = document.createElement('div');
+      note.className = 'viewer-note';
+      note.textContent = '若内嵌预览为空白，请确认系统默认 PDF 阅读器可用。';
+      viewerBody.appendChild(note);
+      return;
+    }
+    viewerLabel.textContent = '图片 · ' + SF.basename(tab.path);
+    viewerTools.classList.remove('hidden');
+    var stage = document.createElement('div');
+    stage.className = 'image-stage';
+    var img = document.createElement('img');
+    img.alt = SF.basename(tab.path);
+    img.src = api.convertFileSrc(tab.path);
+    stage.appendChild(img);
+    viewerBody.appendChild(stage);
+    imageEl = img;
+    setImageZoom(1);
+  }
+  function setImageZoom(value) {
+    if (!imageEl) return;
+    imageZoom = SF.clamp(value, 0.25, 4);
+    imageEl.style.width = (imageZoom * 100) + '%';
+    document.getElementById('img-zoom-reset').textContent = Math.round(imageZoom * 100) + '%';
+  }
+
+  function titleFromMarkdown(md, path) {
+    var match = String(md || '').match(/^#\s+(.+)$/m);
+    if (match) {
+      return match[1]
+        .replace(/[*_`]/g, '')
+        .replace(/\{no-term\}|\{无术语\}/g, '')
+        .trim();
+    }
+    return SF.basename(path).replace(/\.[^.]+$/, '');
+  }
+
+  function normalizeFolderPath(path) {
+    var value = String(path || '');
+    if (/^file:\/\//i.test(value)) {
+      value = decodeURIComponent(value.replace(/^file:\/\//i, ''));
+      value = value.replace(/^\/([a-zA-Z]:)/, '$1');
+    }
+    return value;
+  }
+
+  async function chooseFolder() {
+    if (!api.available) { SF.toast('请通过桌面端选择文件夹'); return; }
+    try {
+      if (current.path && dirty) await saveNow(true);
+      var picked = await api.pickFolder();
+      if (!picked) return;
+      picked = normalizeFolderPath(picked);
+      var root = await api.setWorkspace(picked);
+      store('sf-desk-workspace', root);
+      await workspace.setRoot(root);
+      await closeAllTabs();
+      loadTermTables();
+      loadTermStyle();
+      applyTermStyle();
+      syncTermStyleControls();
+      renderTerms();
+      renderRegisters();
+      SF.toast('工作区：' + displayPath(root));
+    } catch (err) {
+      SF.toast('打开文件夹失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function newFile() {
+    if (!api.available) { SF.toast('请通过桌面端新建文件'); return; }
+    var root = workspace.getRoot();
+    if (!root) {
+      await chooseFolder();
+      root = workspace.getRoot();
+      if (!root) return;
+    }
+    var dir = workspace.getActiveDir() || root;
+    var name = window.prompt('新建 Markdown 文件名', 'untitled.md');
+    if (!name) return;
+    try {
+      var path = await api.createDoc(dir, name);
+      await workspace.refresh();
+      await workspace.reveal(path);
+      await openFile(path);
+      SF.toast('已创建 ' + SF.basename(path));
+    } catch (err) {
+      SF.toast('新建失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function saveNow(force) {
+    if (!isEditable() && !isCodeDoc()) return;
+    if (!current.path || !api.available) {
+      dirty = false;
+      setStatus(api.available ? '就绪' : '演示模式', false);
+      return;
+    }
+    if (saving) { saveQueued = true; return; }
+    saving = true;
+    try {
+      var code = isCodeDoc();
+      var md = code ? codeSource.value : markdownNow();
+      current.md = md;
+      if (!force && md === current.savedMd) {
+        dirty = false;
+        setStatus('已保存', false);
+      } else {
+        setStatus('保存中…', false);
+        await api.writeDoc(current.path, md);
+        current.savedMd = md;
+        dirty = false;
+        setStatus('已保存', false);
+      }
+      if (!code) {
+        var title = titleFromMarkdown(md, current.path);
+        if (title && title !== current.title) {
+          current.title = title;
+          docTitle.textContent = title;
+          document.title = title + ' — TechWriter';
+        }
+      }
+      var tab = findTab(current.path);
+      if (tab) {
+        tab.md = md;
+        tab.savedMd = current.savedMd;
+        tab.dirty = false;
+        tab.title = current.title;
+      }
+      renderTabs();
+    } catch (err) {
+      setStatus('保存失败', true);
+      SF.toast('保存失败：' + (err && err.message ? err.message : err));
+    } finally {
+      saving = false;
+      if (saveQueued) { saveQueued = false; saveNow(false); }
+    }
+  }
+
+  function saveAnnotations() {
+    if (!isEditable()) return;
+    try {
+      localStorage.setItem(annKey(current.path), JSON.stringify(annotations.getList()));
+    } catch (e) {}
+  }
+  function annKey(path) { return 'sf-desk-annotations-v1:' + (path || 'demo'); }
+  function loadAnnotations() {
+    try {
+      var raw = localStorage.getItem(annKey(current.path));
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+
+  /* ---------- glossary (terms) ---------- */
+  function termTablesKey() {
+    var root = cleanPath(workspace ? workspace.getRoot() : '');
+    return 'sf-desk-term-tables-v1:' + (root || 'default');
+  }
+  function legacyTermKey() {
+    var root = cleanPath(workspace ? workspace.getRoot() : '');
+    return 'sf-desk-terms-v1:' + (root || 'default');
+  }
+  function newTermId() {
+    return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  function hasCjk(value) { return /[\u3400-\u9fff\uf900-\ufaff]/.test(String(value || '')); }
+  function normalizeTerm(raw) {
+    raw = raw || {};
+    var zh = String(raw.zh || raw.cn || raw.chinese || '').trim();
+    var en = String(raw.en || raw.english || '').trim();
+    var legacy = String(raw.term || raw.name || '').trim();
+    if (!zh && !en && legacy) {
+      if (hasCjk(legacy)) zh = legacy;
+      else en = legacy;
+    }
+    var aliases = raw.aliases;
+    if (typeof aliases === 'string') aliases = aliases.split(/[,，;；、\n]/);
+    if (!Array.isArray(aliases)) aliases = [];
+    var seen = Object.create(null);
+    aliases = aliases.map(function (value) {
+      return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    }).filter(function (value) {
+      if (!value) return false;
+      var key = value.toLowerCase();
+      if (key === zh.toLowerCase() || key === en.toLowerCase() || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+    return {
+      id: raw.id || newTermId(),
+      zh: zh,
+      en: en,
+      aliases: aliases,
+      def: String(raw.def || raw.definition || raw.description || raw.desc || '').trim(),
+      category: String(raw.category || raw.cat || raw.type || '').trim(),
+      source: String(raw.source || raw.src || raw.reference || '').trim(),
+      path: raw.path || '',
+      quote: raw.quote || '',
+      created: raw.created || Date.now()
+    };
+  }
+  function termHasName(term) {
+    return !!(term && (term.zh || term.en || (term.aliases && term.aliases.length)));
+  }
+  function termDisplay(term) {
+    if (!term) return '';
+    var zh = String(term.zh || '').trim();
+    var en = String(term.en || '').trim();
+    if (termStyle.display === 'zh') return zh || en;
+    if (termStyle.display === 'en') return en || zh;
+    if (zh && en) return zh + '（' + en + '）';
+    return zh || en;
+  }
+  function termTitle(term) {
+    var lines = [termDisplay(term)];
+    if (term.def) lines.push(term.def);
+    if (term.category) lines.push('分类：' + term.category);
+    if (term.source) lines.push('来源：' + term.source);
+    return lines.filter(Boolean).join('\n');
+  }
+  function termCompact(value) {
+    return String(value || '')
+      .replace(/[（）()\[\]【】\s]/g, '')
+      .toLowerCase();
+  }
+  function termInlineAlt(term, matched) {
+    if (!term || termStyle.display !== 'both') return '';
+    var zh = String(term.zh || '').trim();
+    var en = String(term.en || '').trim();
+    if (!zh || !en || termCompact(zh) === termCompact(en)) return '';
+    var isCjk = /[\u3400-\u9fff\uf900-\ufaff]/.test(matched);
+    return isCjk ? '（' + en + '）' : '（' + zh + '）';
+  }
+  function termAltAlreadyAround(text, start, end, alt) {
+    var key = termCompact(alt);
+    if (!key) return false;
+    var tail = termCompact(text.slice(end, end + alt.length + 8));
+    if (tail.indexOf(key) === 0) return true;
+    var head = termCompact(text.slice(Math.max(0, start - alt.length - 8), start));
+    return head.slice(-key.length) === key;
+  }
+  function activeTermTable() {
+    for (var i = 0; i < termTables.length; i++) {
+      if (termTables[i].id === activeTermTableId) return termTables[i];
+    }
+    return termTables[0] || null;
+  }
+  function syncActiveTerms() {
+    var table = activeTermTable();
+    terms = table ? table.terms : [];
+  }
+  function loadTermTables() {
+    termTables = [];
+    activeTermTableId = '';
+    var parsed = null;
+    try { parsed = JSON.parse(read(termTablesKey()) || 'null'); } catch (e) {}
+    if (parsed && Array.isArray(parsed.tables)) {
+      parsed.tables.forEach(function (table) {
+        if (!table) return;
+        termTables.push({
+          id: table.id || newTermId(),
+          name: String(table.name || '术语表').trim() || '术语表',
+          terms: Array.isArray(table.terms) ? table.terms.map(normalizeTerm) : []
+        });
+      });
+      activeTermTableId = String(parsed.activeId || '');
+    }
+    if (!termTables.length) {
+      var legacy = [];
+      try { legacy = JSON.parse(read(legacyTermKey()) || '[]'); } catch (e) {}
+      termTables.push({
+        id: 'default',
+        name: '默认术语表',
+        terms: Array.isArray(legacy) ? legacy.map(normalizeTerm) : []
+      });
+      activeTermTableId = 'default';
+    }
+    var found = false;
+    termTables.forEach(function (table) {
+      if (table.id === activeTermTableId) found = true;
+    });
+    if (!found) activeTermTableId = termTables[0].id;
+    syncActiveTerms();
+    invalidateTermNeedles();
+    saveTermTables();
+  }
+  function saveTermTables() {
+    store(termTablesKey(), JSON.stringify({ activeId: activeTermTableId, tables: termTables }));
+  }
+  function invalidateTermNeedles() { termNeedleCache = null; }
+  function renderTermTableSelect() {
+    var select = document.getElementById('term-table-select');
+    if (!select) return;
+    select.innerHTML = '';
+    termTables.forEach(function (table) {
+      var option = document.createElement('option');
+      option.value = table.id;
+      option.textContent = table.name + ' · ' + table.terms.length + ' 条';
+      select.appendChild(option);
+    });
+    select.value = activeTermTableId;
+  }
+  function setActiveTermTable(id) {
+    var found = false;
+    termTables.forEach(function (table) { if (table.id === id) found = true; });
+    if (!found) return;
+    activeTermTableId = id;
+    syncActiveTerms();
+    invalidateTermNeedles();
+    saveTermTables();
+    renderTermTableSelect();
+    renderTerms();
+    refreshTermHighlights();
+  }
+  function uniqueTableName(base, exceptId) {
+    var name = String(base || '术语表').trim() || '术语表';
+    var taken = Object.create(null);
+    termTables.forEach(function (table) {
+      if (table.id !== exceptId) taken[table.name] = true;
+    });
+    if (!taken[name]) return name;
+    var n = 2;
+    while (taken[name + ' ' + n]) n += 1;
+    return name + ' ' + n;
+  }
+  function addTermTable(name, tableTerms) {
+    var table = {
+      id: newTermId(),
+      name: uniqueTableName(name),
+      terms: (tableTerms || []).map(normalizeTerm).filter(termHasName)
+    };
+    termTables.push(table);
+    activeTermTableId = table.id;
+    syncActiveTerms();
+    invalidateTermNeedles();
+    saveTermTables();
+    renderTermTableSelect();
+    renderTerms();
+    refreshTermHighlights();
+    return table;
+  }
+  function promptTermTableName(message, value) {
+    var name = window.prompt(message, value || '');
+    if (name === null) return null;
+    name = name.trim();
+    return name || null;
+  }
+  function newTermTable() {
+    var name = promptTermTableName('新建术语表名称', '术语表 ' + (termTables.length + 1));
+    if (!name) return;
+    addTermTable(name, []);
+    SF.toast('已新建「' + name + '」');
+  }
+  function renameTermTable() {
+    var table = activeTermTable();
+    if (!table) return;
+    var name = promptTermTableName('重命名术语表', table.name);
+    if (!name || name === table.name) return;
+    table.name = uniqueTableName(name, table.id);
+    saveTermTables();
+    renderTermTableSelect();
+    SF.toast('已重命名为「' + table.name + '」');
+  }
+  function duplicateTermTable() {
+    var table = activeTermTable();
+    if (!table) return;
+    var copy = addTermTable(table.name + ' 副本', table.terms);
+    SF.toast('已复制为「' + copy.name + '」');
+  }
+  function deleteTermTable() {
+    var table = activeTermTable();
+    if (!table) return;
+    if (termTables.length === 1) { SF.toast('至少保留一个术语表'); return; }
+    if (!window.confirm('删除术语表「' + table.name + '」（' + table.terms.length + ' 条）？此操作不可撤销。')) return;
+    termTables = termTables.filter(function (item) { return item.id !== table.id; });
+    activeTermTableId = termTables[0].id;
+    syncActiveTerms();
+    invalidateTermNeedles();
+    saveTermTables();
+    renderTermTableSelect();
+    renderTerms();
+    refreshTermHighlights();
+    SF.toast('已删除「' + table.name + '」');
+  }
+  function termMergeKey(term) {
+    return (String(term.zh || '').trim() + '|' + String(term.en || '').trim()).toLowerCase() ||
+      (term.aliases && term.aliases.length ? term.aliases[0].toLowerCase() : '') ||
+      String(term.def || '').toLowerCase();
+  }
+  function mergeTermList(target, incoming) {
+    var added = 0, updated = 0;
+    var index = Object.create(null);
+    target.forEach(function (term, i) { index[termMergeKey(term)] = i; });
+    incoming.forEach(function (term) {
+      var key = termMergeKey(term);
+      var at = index[key];
+      if (at == null) {
+        target.push(term);
+        index[key] = target.length - 1;
+        added += 1;
+        return;
+      }
+      var current = target[at];
+      var changed = false;
+      ['zh', 'en', 'def', 'category', 'source'].forEach(function (field) {
+        if (term[field] && term[field] !== current[field]) {
+          current[field] = term[field];
+          changed = true;
+        }
+      });
+      if (term.aliases && term.aliases.length) {
+        var merged = current.aliases.slice();
+        term.aliases.forEach(function (alias) {
+          if (merged.indexOf(alias) < 0) { merged.push(alias); changed = true; }
+        });
+        current.aliases = merged;
+      }
+      if (!current.path && term.path) { current.path = term.path; changed = true; }
+      if (!current.quote && term.quote) { current.quote = term.quote; changed = true; }
+      if (changed) updated += 1;
+    });
+    return { added: added, updated: updated };
+  }
+  function splitCsvRows(text) {
+    var rows = [], row = [], field = '', quoted = false;
+    var source = String(text || '');
+    for (var i = 0; i < source.length; i++) {
+      var ch = source.charAt(i);
+      if (quoted) {
+        if (ch === '"') {
+          if (source.charAt(i + 1) === '"') { field += '"'; i += 1; }
+          else quoted = false;
+        } else {
+          field += ch;
+        }
+        continue;
+      }
+      if (ch === '"') { quoted = true; }
+      else if (ch === ',') { row.push(field); field = ''; }
+      else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (ch !== '\r') { field += ch; }
+    }
+    if (field.length || row.length) { row.push(field); rows.push(row); }
+    return rows.filter(function (cells) {
+      return cells.some(function (cell) { return String(cell == null ? '' : cell).trim() !== ''; });
+    });
+  }
+  function splitMarkdownRow(line) {
+    var text = String(line || '').trim();
+    if (text.charAt(0) === '|') text = text.slice(1);
+    if (text.charAt(text.length - 1) === '|') text = text.slice(0, -1);
+    var cells = [], value = '', escaped = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (escaped) { value += ch; escaped = false; continue; }
+      if (ch === '\\') { escaped = true; continue; }
+      if (ch === '|') { cells.push(value.trim()); value = ''; continue; }
+      value += ch;
+    }
+    cells.push(value.trim());
+    return cells;
+  }
+  function isSeparatorRow(cells) {
+    return cells.length > 0 && cells.every(function (cell) {
+      return /^:?-{2,}:?$/.test(String(cell || '').replace(/\s+/g, ''));
+    });
+  }
+  function termHeaderKey(cell) {
+    return String(cell || '').trim().toLowerCase().replace(/[\s_\-()（）/]/g, '');
+  }
+  function isTermHeader(cells) {
+    var known = {
+      '中文名': 1, '中文': 1, '中文术语': 1, '术语名': 1, '词条': 1,
+      'zh': 1, 'cn': 1, 'chinese': 1,
+      '英文名': 1, '英文': 1, 'english': 1, 'englishname': 1, 'en': 1, 'eng': 1,
+      '术语': 1, 'term': 1, 'glossary': 1, 'name': 1,
+      '别名': 1, '缩写': 1, '同义词': 1, 'alias': 1, 'aliases': 1, 'abbr': 1, 'abbreviation': 1,
+      '释义': 1, '定义': 1, '说明': 1, '描述': 1, 'definition': 1, 'def': 1, 'desc': 1,
+      'description': 1,
+      '分类': 1, '类别': 1, '类型': 1, 'category': 1, 'type': 1,
+      '来源': 1, '出处': 1, 'source': 1
+    };
+    var hits = 0;
+    cells.forEach(function (cell) { if (known[termHeaderKey(cell)]) hits += 1; });
+    return hits >= Math.min(2, cells.length);
+  }
+  function termColumnMap(header) {
+    var map = { zh: -1, en: -1, aliases: -1, def: -1, category: -1, source: -1, generic: -1 };
+    header.forEach(function (cell, index) {
+      var key = termHeaderKey(cell);
+      if (key === '中文名' || key === '中文' || key === '中文术语' || key === '术语名' || key === '词条' ||
+        key === 'zh' || key === 'cn' || key === 'chinese') map.zh = index;
+      else if (key === '英文名' || key === '英文' || key === 'english' || key === 'englishname' ||
+        key === 'en' || key === 'eng') map.en = index;
+      else if (key === '别名' || key === '缩写' || key === '同义词' || key === 'alias' || key === 'aliases' || key === 'abbr' || key === 'abbreviation') map.aliases = index;
+      else if (key === '释义' || key === '定义' || key === '说明' || key === '描述' || key === 'definition' || key === 'def' || key === 'desc' || key === 'description') map.def = index;
+      else if (key === '分类' || key === '类别' || key === '类型' || key === 'category' || key === 'type') map.category = index;
+      else if (key === '来源' || key === '出处' || key === 'source') map.source = index;
+      else if (key === '术语' || key === 'term' || key === 'glossary' || key === 'name') map.generic = index;
+      else if (map.zh < 0 && hasCjk(cell)) map.zh = index;
+      else if (map.en < 0) map.en = index;
+    });
+    return map;
+  }
+  function rowsToTerms(rows, useHeader) {
+    if (!rows.length) return [];
+    var header = useHeader ? rows[0] : null;
+    var data = useHeader ? rows.slice(1) : rows;
+    var map = header ? termColumnMap(header) : null;
+    var out = [];
+    data.forEach(function (cells) {
+      if (!cells || !cells.length) return;
+      var zh = '', en = '', aliases = '', def = '', category = '', source = '';
+      if (map && (map.zh >= 0 || map.en >= 0 || map.generic >= 0 || map.def >= 0 || map.aliases >= 0)) {
+        zh = map.zh >= 0 ? cells[map.zh] || '' : '';
+        en = map.en >= 0 ? cells[map.en] || '' : '';
+        aliases = map.aliases >= 0 ? cells[map.aliases] || '' : '';
+        def = map.def >= 0 ? cells[map.def] || '' : '';
+        category = map.category >= 0 ? cells[map.category] || '' : '';
+        source = map.source >= 0 ? cells[map.source] || '' : '';
+        if (map.generic >= 0 && !zh && !en) {
+          var generic = String(cells[map.generic] || '').trim();
+          if (hasCjk(generic)) zh = generic; else en = generic;
+        }
+        if (map.generic >= 0 && zh && !en && map.en < 0 && !hasCjk(zh)) {
+          en = zh;
+          zh = '';
+        }
+      } else {
+        var list = cells.map(function (cell) { return String(cell == null ? '' : cell).trim(); });
+        if (list.length <= 2) {
+          zh = list[0] || '';
+          def = list[1] || '';
+        } else {
+          zh = list[0] || '';
+          en = list[1] || '';
+          aliases = list[2] || '';
+          def = list[3] || '';
+          category = list[4] || '';
+          source = list[5] || '';
+          if (!hasCjk(zh) && hasCjk(en)) { var swap = zh; zh = en; en = swap; }
+        }
+      }
+      var term = normalizeTerm({
+        zh: zh, en: en, aliases: aliases, def: def, category: category, source: source
+      });
+      if (termHasName(term)) out.push(term);
+    });
+    return out;
+  }
+  function parseTermJson(text) {
+    var parsed = JSON.parse(text);
+    var list = [];
+    var name = '';
+    if (Array.isArray(parsed)) list = parsed;
+    else if (parsed && typeof parsed === 'object') {
+      name = String(parsed.name || parsed.table || parsed.title || '').trim();
+      if (Array.isArray(parsed.terms)) list = parsed.terms;
+      else if (Array.isArray(parsed.glossary)) list = parsed.glossary;
+      else if (Array.isArray(parsed.entries)) list = parsed.entries;
+    }
+    return { name: name, terms: list.map(normalizeTerm).filter(termHasName) };
+  }
+  function parseTermImport(text, filename) {
+    var trimmed = String(text || '').replace(/^\uFEFF/, '').trim();
+    if (!trimmed) return { name: '', terms: [] };
+    var ext = SF.extname(filename || '');
+    if (ext === 'json' || trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[') {
+      return parseTermJson(trimmed);
+    }
+    var lines = trimmed.split(/\r?\n/);
+    var mdRows = [];
+    lines.forEach(function (line) {
+      if (/^\s*\|.*\|\s*$/.test(line)) mdRows.push(splitMarkdownRow(line));
+    });
+    if (mdRows.length >= 2) {
+      var header = mdRows[0];
+      var body = mdRows.slice(1).filter(function (cells) { return !isSeparatorRow(cells); });
+      var useHeader = isTermHeader(header);
+      return {
+        name: '',
+        terms: rowsToTerms(useHeader ? [header].concat(body) : body, useHeader)
+      };
+    }
+    var csvRows = splitCsvRows(trimmed);
+    if (!csvRows.length) return { name: '', terms: [] };
+    return { name: '', terms: rowsToTerms(csvRows, isTermHeader(csvRows[0])) };
+  }
+  function applyTermImport(text, filename) {
+    var parsed;
+    try { parsed = parseTermImport(text, filename); }
+    catch (e) { SF.toast('导入失败：' + (e && e.message ? e.message : e)); return; }
+    if (!parsed.terms.length) { SF.toast('未在文件中识别到术语条目'); return; }
+    var name = String(parsed.name || '').trim() ||
+      String(filename || '').replace(/\.[^.]+$/, '').trim() || '导入术语表';
+    var existing = null;
+    termTables.forEach(function (table) { if (table.name === name) existing = table; });
+    if (existing) {
+      var stats = mergeTermList(existing.terms, parsed.terms);
+      activeTermTableId = existing.id;
+      syncActiveTerms();
+      invalidateTermNeedles();
+      saveTermTables();
+      renderTermTableSelect();
+      renderTerms();
+      refreshTermHighlights();
+      SF.toast('已合并到「' + name + '」：新增 ' + stats.added + ' 条，更新 ' + stats.updated + ' 条');
+    } else {
+      var table = addTermTable(name, parsed.terms);
+      SF.toast('已导入术语表「' + table.name + '」：' + table.terms.length + ' 条');
+    }
+    showSidePanel('terms');
+  }
+  function importTermFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { applyTermImport(String(reader.result || ''), file.name); };
+    reader.onerror = function () { SF.toast('读取文件失败'); };
+    reader.readAsText(file, 'utf-8');
+  }
+  function renderTerms() {
+    var listEl = document.getElementById('term-list');
+    var emptyEl = document.getElementById('terms-empty');
+    var countEl = document.getElementById('term-count');
+    if (!listEl) return;
+    renderTermTableSelect();
+    listEl.innerHTML = '';
+    if (countEl) countEl.textContent = String(terms.length);
+    var query = termFilter.trim().toLowerCase();
+    var visible = terms.filter(function (term) {
+      if (!query) return true;
+      var haystack = [term.zh, term.en, term.def, term.category, term.source]
+        .concat(term.aliases || []).join(' ').toLowerCase();
+      return haystack.indexOf(query) >= 0;
+    }).sort(function (a, b) {
+      return termDisplay(a).localeCompare(termDisplay(b), 'zh');
+    });
+    if (emptyEl) {
+      emptyEl.style.display = visible.length ? 'none' : 'block';
+      emptyEl.textContent = terms.length ? '没有匹配的术语' : '当前术语表为空，可新增或导入';
+    }
+    visible.forEach(function (term) {
+      var li = document.createElement('li');
+      li.className = 'term-item';
+      li.setAttribute('data-term-id', term.id);
+      var name = document.createElement('div');
+      name.className = 'term-name';
+      name.textContent = termDisplay(term);
+      li.appendChild(name);
+      var meta = document.createElement('div');
+      meta.className = 'term-meta';
+      if (term.category) {
+        var cat = document.createElement('span');
+        cat.className = 'term-cat';
+        cat.textContent = term.category;
+        meta.appendChild(cat);
+      }
+      var use = document.createElement('span');
+      use.className = 'term-use';
+      use.textContent = '正文 ' + (termUsage[term.id] || 0) + ' 处';
+      meta.appendChild(use);
+      li.appendChild(meta);
+      if (term.aliases && term.aliases.length) {
+        var alias = document.createElement('div');
+        alias.className = 'term-alias';
+        alias.textContent = '别名：' + term.aliases.join('、');
+        li.appendChild(alias);
+      }
+      if (term.def) {
+        var def = document.createElement('div');
+        def.className = 'term-def';
+        def.textContent = term.def;
+        li.appendChild(def);
+      }
+      if (term.source) {
+        var src = document.createElement('div');
+        src.className = 'term-src';
+        src.textContent = '来源：' + term.source;
+        src.title = term.source;
+        li.appendChild(src);
+      }
+      if (term.quote) {
+        var origin = document.createElement('div');
+        origin.className = 'term-src';
+        origin.textContent = '出处：' + term.quote;
+        origin.title = term.quote;
+        li.appendChild(origin);
+      }
+      var actions = document.createElement('div');
+      actions.className = 'term-actions';
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'term-act';
+      edit.textContent = '✎';
+      edit.title = '编辑该术语';
+      edit.addEventListener('click', function (event) {
+        event.stopPropagation();
+        editTerm(term);
+      });
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'term-act';
+      del.textContent = '×';
+      del.title = '删除该术语';
+      del.addEventListener('click', function (event) {
+        event.stopPropagation();
+        var table = activeTermTable();
+        if (table) table.terms = table.terms.filter(function (t) { return t.id !== term.id; });
+        terms = terms.filter(function (t) { return t.id !== term.id; });
+        invalidateTermNeedles();
+        saveTermTables();
+        renderTermTableSelect();
+        renderTerms();
+        refreshTermHighlights();
+        SF.toast('已删除术语');
+      });
+      actions.appendChild(edit);
+      actions.appendChild(del);
+      li.appendChild(actions);
+      li.addEventListener('click', function () { jumpToTerm(term); });
+      listEl.appendChild(li);
+    });
+  }
+  function updateTermUsageLabels() {
+    SF.$$('#term-list .term-item', document).forEach(function (item) {
+      var id = item.getAttribute('data-term-id');
+      var el = item.querySelector('.term-use');
+      if (el) el.textContent = '正文 ' + (termUsage[id] || 0) + ' 处';
+    });
+  }
+  function editTerm(term) {
+    openTermEditor({
+      id: term.id,
+      zh: term.zh || '',
+      en: term.en || '',
+      aliases: term.aliases || [],
+      def: term.def || '',
+      category: term.category || '',
+      source: term.source || '',
+      quote: term.quote || '',
+      path: term.path || ''
+    });
+  }
+  function openTermEditor(initial) {
+    termPending = initial || {};
+    var quoteEl = document.getElementById('term-quote');
+    var quote = String(termPending.quote || '');
+    quoteEl.textContent = quote
+      ? '“' + (quote.length > 110 ? quote.slice(0, 110) + '…' : quote) + '”'
+      : '手动添加术语';
+    var guess = quote ? quote.replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+    var zh = termPending.zh || '';
+    var en = termPending.en || '';
+    if (!zh && !en && guess) {
+      if (hasCjk(guess)) zh = guess;
+      else en = guess;
+    }
+    document.getElementById('term-zh').value = zh;
+    document.getElementById('term-en').value = en;
+    document.getElementById('term-aliases').value = (termPending.aliases || []).join('，');
+    document.getElementById('term-def').value = termPending.def || '';
+    document.getElementById('term-category').value = termPending.category || '';
+    document.getElementById('term-source').value = termPending.source || '';
+    var titleEl = document.querySelector('#term-editor .annot-editor-title');
+    if (titleEl) titleEl.textContent = termPending.id ? '编辑术语' : '添加术语';
+    document.getElementById('term-editor').classList.remove('hidden');
+    var focusEl = zh ? document.getElementById('term-zh') : document.getElementById('term-en');
+    focusEl.focus();
+    focusEl.select();
+  }
+  function closeTermEditor() {
+    document.getElementById('term-editor').classList.add('hidden');
+    termPending = null;
+  }
+  function splitAliases(value) {
+    return String(value || '').split(/[,，;；、\n]/).map(function (item) {
+      return item.replace(/\s+/g, ' ').trim();
+    }).filter(Boolean);
+  }
+  function saveTermFromEditor() {
+    var zhEl = document.getElementById('term-zh');
+    var zh = zhEl.value.replace(/\s+/g, ' ').trim();
+    var en = document.getElementById('term-en').value.replace(/\s+/g, ' ').trim();
+    var aliases = splitAliases(document.getElementById('term-aliases').value);
+    if (!zh && !en && !aliases.length) {
+      SF.toast('请至少填写中文名、英文名或别名');
+      zhEl.focus();
+      return;
+    }
+    var base = termPending || {};
+    var payload = {
+      zh: zh,
+      en: en,
+      aliases: aliases,
+      def: document.getElementById('term-def').value.trim(),
+      category: document.getElementById('term-category').value.trim(),
+      source: document.getElementById('term-source').value.trim()
+    };
+    var key = (zh || en || aliases[0] || '').toLowerCase();
+    var duplicate = null;
+    terms.forEach(function (term) {
+      if (term.id === base.id) return;
+      var other = (term.zh || term.en || (term.aliases && term.aliases[0]) || '').toLowerCase();
+      if (other === key) duplicate = term;
+    });
+    if (duplicate) {
+      SF.toast('该术语已存在：' + termDisplay(duplicate));
+      return;
+    }
+    var label = termDisplay(normalizeTerm(payload));
+    if (base.id) {
+      for (var i = 0; i < terms.length; i++) {
+        if (terms[i].id !== base.id) continue;
+        terms[i].zh = payload.zh;
+        terms[i].en = payload.en;
+        terms[i].aliases = payload.aliases;
+        terms[i].def = payload.def;
+        terms[i].category = payload.category;
+        terms[i].source = payload.source;
+        break;
+      }
+      invalidateTermNeedles();
+      saveTermTables();
+      renderTermTableSelect();
+      renderTerms();
+      refreshTermHighlights();
+      closeTermEditor();
+      SF.toast('已更新术语「' + label + '」');
+      return;
+    }
+    terms.push(normalizeTerm({
+      id: newTermId(),
+      zh: payload.zh,
+      en: payload.en,
+      aliases: payload.aliases,
+      def: payload.def,
+      category: payload.category,
+      source: payload.source,
+      path: base.path || '',
+      quote: base.quote || '',
+      created: Date.now()
+    }));
+    invalidateTermNeedles();
+    saveTermTables();
+    renderTermTableSelect();
+    renderTerms();
+    refreshTermHighlights();
+    closeTermEditor();
+    SF.toast('已添加术语「' + label + '」');
+  }
+  function bindTermEditor() {
+    var editor = document.getElementById('term-editor');
+    document.getElementById('term-save').addEventListener('click', saveTermFromEditor);
+    document.getElementById('term-cancel').addEventListener('click', closeTermEditor);
+    editor.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') { event.stopPropagation(); closeTermEditor(); }
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) saveTermFromEditor();
+    });
+    document.addEventListener('mousedown', function (event) {
+      if (editor.classList.contains('hidden')) return;
+      if (event.target.closest && event.target.closest('#term-editor')) return;
+      closeTermEditor();
+    });
+  }
+  function bindTermTables() {
+    var select = document.getElementById('term-table-select');
+    if (select) {
+      select.addEventListener('change', function (event) { setActiveTermTable(event.target.value); });
+    }
+    var addButton = document.getElementById('term-table-new');
+    if (addButton) addButton.addEventListener('click', newTermTable);
+    var importButton = document.getElementById('term-table-import');
+    if (importButton) {
+      importButton.addEventListener('click', function () {
+        var input = document.getElementById('term-import-file');
+        if (!input) return;
+        input.value = '';
+        input.click();
+      });
+    }
+    var fileInput = document.getElementById('term-import-file');
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        importTermFile(file);
+      });
+    }
+    function closeMenu() {
+      var details = document.querySelector('.term-table-more');
+      if (details) details.removeAttribute('open');
+    }
+    [
+      ['term-table-rename', renameTermTable],
+      ['term-table-dup', duplicateTermTable],
+      ['term-table-del', deleteTermTable],
+      ['term-table-json', exportTermTableJson],
+      ['term-table-template', downloadTermTemplate],
+      ['term-glossary-insert', insertGlossaryIntoDoc]
+    ].forEach(function (pair) {
+      var button = document.getElementById(pair[0]);
+      if (!button) return;
+      button.addEventListener('click', function () {
+        closeMenu();
+        pair[1]();
+      });
+    });
+  }
+
+  /* ---------- term typography (font/weight/style/colour) ---------- */
+  function termStyleKey() {
+    var root = cleanPath(workspace ? workspace.getRoot() : '');
+    return 'sf-desk-term-style-v1:' + (root || 'default');
+  }
+  function loadTermStyle() {
+    var defaults = { font: 'sans', weight: 'bold', style: 'italic', size: 'md', color: 'accent', display: 'both' };
+    var parsed = null;
+    try { parsed = JSON.parse(read(termStyleKey()) || 'null'); } catch (e) {}
+    termStyle = {
+      font: ['serif', 'sans', 'mono', 'kai'].indexOf(parsed && parsed.font) >= 0 ? parsed.font : defaults.font,
+      weight: ['normal', 'medium', 'bold'].indexOf(parsed && parsed.weight) >= 0 ? parsed.weight : defaults.weight,
+      style: ['normal', 'italic'].indexOf(parsed && parsed.style) >= 0 ? parsed.style : defaults.style,
+      size: ['sm', 'md', 'lg'].indexOf(parsed && parsed.size) >= 0 ? parsed.size : defaults.size,
+      color: ['accent', 'red', 'blue', 'green', 'purple', 'ochre', 'slate', 'ink']
+        .indexOf(parsed && parsed.color) >= 0 ? parsed.color : defaults.color,
+      display: ['both', 'zh', 'en'].indexOf(parsed && parsed.display) >= 0 ? parsed.display : defaults.display
+    };
+  }
+  function saveTermStyle() { store(termStyleKey(), JSON.stringify(termStyle)); }
+  function applyTermStyle() {
+    var root = document.documentElement;
+    root.setAttribute('data-term-font', termStyle.font);
+    root.setAttribute('data-term-weight', termStyle.weight);
+    root.setAttribute('data-term-style', termStyle.style);
+    root.setAttribute('data-term-size', termStyle.size);
+    root.setAttribute('data-term-display', termStyle.display);
+    if (termStyle.color === 'accent') root.removeAttribute('data-term-color');
+    else root.setAttribute('data-term-color', termStyle.color);
+  }
+  function bindTermStyle() {
+    var fontEl = document.getElementById('term-font');
+    var weightEl = document.getElementById('term-weight');
+    var styleEl = document.getElementById('term-style');
+    var sizeEl = document.getElementById('term-size');
+    var colorEl = document.getElementById('term-color');
+    var displayEl = document.getElementById('term-display');
+    if (!fontEl || !weightEl || !styleEl || !sizeEl || !colorEl || !displayEl) return;
+    syncTermStyleControls();
+    function update() {
+      termStyle.font = fontEl.value;
+      termStyle.weight = weightEl.value;
+      termStyle.style = styleEl.value;
+      termStyle.size = sizeEl.value;
+      termStyle.color = colorEl.value;
+      termStyle.display = displayEl.value;
+      saveTermStyle();
+      applyTermStyle();
+      renderTerms();
+      refreshTermHighlights();
+    }
+    [fontEl, weightEl, styleEl, sizeEl, colorEl, displayEl].forEach(function (el) {
+      el.addEventListener('change', update);
+    });
+  }
+  function syncTermStyleControls() {
+    var values = {
+      'term-font': termStyle.font,
+      'term-weight': termStyle.weight,
+      'term-style': termStyle.style,
+      'term-size': termStyle.size,
+      'term-color': termStyle.color,
+      'term-display': termStyle.display
+    };
+    Object.keys(values).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = values[id];
+    });
+  }
+
+  /* ---------- term marks (real DOM, stripped before save/export) ---------- */
+  var termSegmenter = null;
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      termSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+    }
+  } catch (e) {}
+  function termSegmentBoundaries(text) {
+    if (!termSegmenter) return null;
+    var bounds = Object.create(null);
+    try {
+      Array.from(termSegmenter.segment(text)).forEach(function (part) {
+        bounds[part.index] = true;
+        bounds[part.index + part.segment.length] = true;
+      });
+    } catch (e) {
+      return null;
+    }
+    return bounds;
+  }
+  function termBoundaryOk(text, start, length) {
+    var before = start > 0 ? text.charAt(start - 1) : '';
+    var after = text.charAt(start + length);
+    return !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after);
+  }
+  function termSingleCjkOk(text, start, end) {
+    var before = start > 0 ? text.charAt(start - 1) : '';
+    var after = text.charAt(end) || '';
+    return !/[\u3400-\u9fff\uf900-\ufaff]/.test(before) &&
+      !/[\u3400-\u9fff\uf900-\ufaff]/.test(after);
+  }
+  function termInsideParens(text, start, end) {
+    var open = -1;
+    var backLimit = Math.max(0, start - 160);
+    for (var i = start - 1; i >= backLimit; i--) {
+      var ch = text.charAt(i);
+      if (ch === '）' || ch === ')') return false;
+      if (ch === '\n') return false;
+      if (ch === '（' || ch === '(') { open = i; break; }
+    }
+    if (open < 0) return false;
+    var forwardLimit = Math.min(text.length, end + 160);
+    for (var j = end; j < forwardLimit; j++) {
+      var after = text.charAt(j);
+      if (after === '（' || after === '(') return false;
+      if (after === '\n') return false;
+      if (after === '）' || after === ')') return true;
+    }
+    return false;
+  }
+  var TERM_OFF_MARKERS = ['{no-term}', '{无术语}'];
+  function termOffMarkerMatch(text) {
+    var value = String(text || '');
+    for (var i = 0; i < TERM_OFF_MARKERS.length; i++) {
+      var index = value.indexOf(TERM_OFF_MARKERS[i]);
+      if (index >= 0) return { marker: TERM_OFF_MARKERS[i], index: index };
+    }
+    return null;
+  }
+  function termOffBlockOf(node) {
+    var el = node && node.nodeType === 3 ? node.parentElement : node;
+    return el && el.closest
+      ? el.closest('h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote,pre,figcaption')
+      : null;
+  }
+  function termOffNextBlock(el) {
+    var node = el ? el.nextElementSibling : null;
+    while (node && node.classList && node.classList.contains('term-off-marker-block')) {
+      node = node.nextElementSibling;
+    }
+    return node;
+  }
+  function termOffWrapMarker(textNode, marker) {
+    if (!textNode || !textNode.parentNode) return;
+    if (textNode.parentElement && textNode.parentElement.closest('.term-off-marker')) return;
+    var index = textNode.nodeValue.indexOf(marker);
+    if (index < 0) return;
+    if (index + marker.length < textNode.nodeValue.length) {
+      textNode.splitText(index + marker.length);
+    }
+    var middle = index > 0 ? textNode.splitText(index) : textNode;
+    var span = document.createElement('span');
+    span.className = 'term-off-marker';
+    span.textContent = marker;
+    middle.parentNode.insertBefore(span, middle);
+    span.appendChild(middle);
+  }
+  function termOffMark(target, scope) {
+    if (!target || target.nodeType !== 1) return;
+    target.setAttribute('data-term-off', '1');
+    if (scope !== 'section' || !/^H[1-6]$/.test(target.tagName)) return;
+    var level = parseInt(target.tagName.charAt(1), 10);
+    var node = target.nextElementSibling;
+    while (node) {
+      if (/^H[1-6]$/.test(node.tagName) && parseInt(node.tagName.charAt(1), 10) <= level) break;
+      if (node.nodeType === 1) node.setAttribute('data-term-off', '1');
+      node = node.nextElementSibling;
+    }
+  }
+  function applyTermExclusions(root) {
+    if (!root) return;
+    SF.$$('[data-term-off]', root).forEach(function (el) {
+      el.removeAttribute('data-term-off');
+    });
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+        var parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        if (parent.closest('script,style,textarea')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var found = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      var hit = termOffMarkerMatch(node.nodeValue);
+      if (hit) found.push({ node: node, marker: hit.marker });
+    }
+    found.forEach(function (item) {
+      var block = termOffBlockOf(item.node);
+      if (!block) return;
+      var target = null;
+      var scope = 'block';
+      var standalone = false;
+      if (block.tagName === 'TD' || block.tagName === 'TH') {
+        var row = block.closest('tr');
+        target = row || block.closest('table') || block;
+        scope = row ? 'row' : 'block';
+      } else {
+        standalone = block.textContent.replace(/\s+/g, ' ').trim() === item.marker;
+        if (standalone) {
+          block.classList.add('term-off-marker-block');
+          block.setAttribute('data-term-off-marker', '1');
+          target = termOffNextBlock(block);
+          if (target) {
+            if (/^H[1-6]$/.test(target.tagName)) scope = 'section';
+            else if (target.tagName === 'TABLE') scope = 'table';
+            else if (target.tagName === 'TR') scope = 'row';
+            else scope = 'block';
+          }
+        } else {
+          target = block;
+          if (/^H[1-6]$/.test(block.tagName)) scope = 'section';
+          else if (block.tagName === 'TABLE') scope = 'table';
+        }
+      }
+      if (target) termOffMark(target, scope);
+      if (!standalone) termOffWrapMarker(item.node, item.marker);
+    });
+  }
+  function termNormalizeText(text, stripAllWhitespace) {
+    var source = String(text || '');
+    var norm = '';
+    var starts = [];
+    var ends = [];
+    var i = 0;
+    while (i < source.length) {
+      var ch = source.charAt(i);
+      if (/[\s\u200B\uFEFF]/.test(ch)) {
+        var spaceStart = i;
+        while (i < source.length && /[\s\u200B\uFEFF]/.test(source.charAt(i))) i += 1;
+        if (!stripAllWhitespace && norm && i < source.length) {
+          norm += ' ';
+          starts.push(spaceStart);
+          ends.push(i);
+        }
+        continue;
+      }
+      var lower = ch.toLowerCase();
+      if (lower.length !== 1) lower = ch;
+      norm += lower;
+      starts.push(i);
+      ends.push(i + 1);
+      i += 1;
+    }
+    return { text: norm, starts: starts, ends: ends };
+  }
+  function termTrieNode() {
+    return { next: Object.create(null), fail: null, out: [] };
+  }
+  function termBuildFailLinks(root) {
+    var queue = [];
+    Object.keys(root.next).forEach(function (ch) {
+      var child = root.next[ch];
+      child.fail = root;
+      queue.push(child);
+    });
+    while (queue.length) {
+      var node = queue.shift();
+      Object.keys(node.next).forEach(function (ch) {
+        var child = node.next[ch];
+        var fail = node.fail;
+        while (fail && !fail.next[ch]) fail = fail.fail;
+        child.fail = fail && fail.next[ch] ? fail.next[ch] : root;
+        queue.push(child);
+      });
+    }
+  }
+  function buildTermNeedles() {
+    var cjkRoot = termTrieNode();
+    var latinRoot = termTrieNode();
+    var cjkCount = 0;
+    var latinCount = 0;
+    var needsSegments = false;
+    terms.forEach(function (term) {
+      var values = [term.zh, term.en].concat(term.aliases || []);
+      var seen = Object.create(null);
+      values.forEach(function (value) {
+        var needle = String(value || '').replace(/\s+/g, ' ').trim();
+        if (!needle) return;
+        var hasCjk = /[\u3400-\u9fff\uf900-\ufaff]/.test(needle);
+        var norm = hasCjk
+          ? needle.toLowerCase().replace(/[\s\u200B\uFEFF]/g, '')
+          : needle.toLowerCase();
+        if (!norm) return;
+        var key = (hasCjk ? 'c' : 'l') + ':' + norm;
+        if (seen[key]) return;
+        seen[key] = true;
+        var root = hasCjk ? cjkRoot : latinRoot;
+        var node = root;
+        for (var i = 0; i < norm.length; i++) {
+          var ch = norm.charAt(i);
+          if (!node.next[ch]) node.next[ch] = termTrieNode();
+          node = node.next[ch];
+        }
+        var entry = {
+          needle: needle,
+          norm: norm,
+          term: term,
+          hasCjk: hasCjk,
+          latinOnly: !hasCjk && /^[\x20-\x7e]+$/.test(needle),
+          singleCjk: /^[\u3400-\u9fff\uf900-\ufaff]$/.test(needle),
+          cjkShort: hasCjk && needle.length === 2
+        };
+        if (entry.cjkShort) needsSegments = true;
+        node.out.push(entry);
+        if (hasCjk) cjkCount += 1;
+        else latinCount += 1;
+      });
+    });
+    termBuildFailLinks(cjkRoot);
+    termBuildFailLinks(latinRoot);
+    return {
+      cjk: { root: cjkRoot, entries: cjkCount },
+      latin: { root: latinRoot, entries: latinCount },
+      entries: cjkCount + latinCount,
+      needsSegments: needsSegments
+    };
+  }
+  function getTermNeedles() {
+    if (!termNeedleCache) termNeedleCache = buildTermNeedles();
+    return termNeedleCache;
+  }
+  function termMatches(text, automaton, boundaries, stripAllWhitespace) {
+    var out = [];
+    if (!text || !automaton || !automaton.entries) return out;
+    var normalized = termNormalizeText(text, stripAllWhitespace);
+    var norm = normalized.text;
+    var starts = normalized.starts;
+    var ends = normalized.ends;
+    var root = automaton.root;
+    var state = root;
+    for (var i = 0; i < norm.length; i++) {
+      var ch = norm.charAt(i);
+      while (state && state !== root && !state.next[ch]) state = state.fail;
+      state = state.next[ch] || root;
+      var node = state;
+      while (node && node !== root) {
+        for (var o = 0; o < node.out.length; o++) {
+          var entry = node.out[o];
+          var normStart = i - entry.norm.length + 1;
+          if (normStart < 0) continue;
+          var start = starts[normStart];
+          var end = ends[i];
+          var ok = true;
+          if (entry.latinOnly && !termBoundaryOk(text, start, end - start)) ok = false;
+          if (ok && entry.singleCjk && !termSingleCjkOk(text, start, end)) ok = false;
+          if (ok && entry.cjkShort && boundaries && (!boundaries[start] || !boundaries[end])) ok = false;
+          if (ok) {
+            out.push({
+              start: start,
+              end: end,
+              term: entry.term,
+              needle: entry.needle,
+              hasCjk: entry.hasCjk,
+              matched: text.slice(start, end)
+            });
+          }
+        }
+        node = node.fail;
+      }
+    }
+    return out;
+  }
+  function unwrapTermMarksIn(root) {
+    SF.$$('span.term-mark', root).forEach(function (span) {
+      var parent = span.parentNode;
+      if (!parent) return;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+      parent.normalize();
+    });
+  }
+  var TERM_BLOCKS = 'p,li,td,th,caption,dt,dd,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote,pre';
+  function nearestTermBlock(node) {
+    var el = node && node.parentElement;
+    return el && el.closest ? el.closest(TERM_BLOCKS) : null;
+  }
+  function wrapTermsIn(root) {
+    if (!root) return;
+    var automaton = getTermNeedles();
+    if (!automaton.entries) return;
+    SF.$$(TERM_BLOCKS, root).forEach(function (block) {
+      if (block.closest('[data-term-off]')) return;
+      var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (node) {
+          if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+          var parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('script,style,textarea,.term-off-marker')) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('[data-term-off]')) return NodeFilter.FILTER_REJECT;
+          if (nearestTermBlock(node) !== block) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      var nodes = [];
+      var node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      if (!nodes.length) return;
+      var spans = [];
+      var text = '';
+      nodes.forEach(function (textNode) {
+        spans.push({
+          node: textNode,
+          start: text.length,
+          end: text.length + textNode.nodeValue.length
+        });
+        text += textNode.nodeValue;
+      });
+      var boundaries = automaton.needsSegments ? termSegmentBoundaries(text) : null;
+      var matches = termMatches(text, automaton.cjk, boundaries, true)
+        .concat(termMatches(text, automaton.latin, boundaries, false));
+      if (!matches.length) return;
+      matches.sort(function (a, b) {
+        return a.start - b.start || (b.end - b.start) - (a.end - a.start);
+      });
+      var accepted = [];
+      var cursor = 0;
+      matches.forEach(function (m) {
+        if (m.start < cursor) return;
+        m.secondary = !m.hasCjk && termInsideParens(text, m.start, m.end);
+        var alt = termInlineAlt(m.term, m.matched || m.needle || '');
+        m.alt = !m.secondary && alt && !termAltAlreadyAround(text, m.start, m.end, alt) ? alt : '';
+        accepted.push(m);
+        cursor = m.end;
+      });
+      if (!accepted.length) return;
+      if (root === doc) {
+        accepted.forEach(function (m) {
+          termUsage[m.term.id] = (termUsage[m.term.id] || 0) + 1;
+        });
+      }
+      var groups = [];
+      accepted.forEach(function (m) {
+        spans.forEach(function (span) {
+          var start = Math.max(m.start, span.start) - span.start;
+          var end = Math.min(m.end, span.end) - span.start;
+          if (end <= start) return;
+          var group = null;
+          for (var i = 0; i < groups.length; i++) {
+            if (groups[i].node === span.node) { group = groups[i]; break; }
+          }
+          if (!group) {
+            group = { node: span.node, ops: [] };
+            groups.push(group);
+          }
+          var isLastFragment = Math.min(m.end, span.end) === m.end;
+          group.ops.push({
+            start: start,
+            end: end,
+            term: m.term,
+            secondary: m.secondary,
+            alt: isLastFragment ? m.alt : ''
+          });
+        });
+      });
+      groups.forEach(function (group) {
+        group.ops.sort(function (a, b) { return b.start - a.start; });
+        group.ops.forEach(function (op) {
+          var textNode = group.node;
+          if (!textNode.parentNode) return;
+          if (op.end < textNode.nodeValue.length) textNode.splitText(op.end);
+          var middle = op.start > 0 ? textNode.splitText(op.start) : textNode;
+          var mark = document.createElement('span');
+          mark.className = 'term-mark' + (op.secondary ? ' term-mark-alt' : '');
+          mark.setAttribute('data-term-id', op.term.id);
+          mark.setAttribute('data-term', termDisplay(op.term));
+          if (op.alt) mark.setAttribute('data-term-alt', op.alt);
+          var title = termTitle(op.term);
+          if (title) mark.setAttribute('data-term-tip', title);
+          middle.parentNode.insertBefore(mark, middle);
+          mark.appendChild(middle);
+        });
+      });
+    });
+  }
+  function termBlockOf(node) {
+    var el = node && node.nodeType === 3 ? node.parentNode : node;
+    if (!el || el.nodeType !== 1) el = el ? el.parentNode : null;
+    var block = el && el.closest
+      ? el.closest('p,li,td,th,caption,dt,dd,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote,pre') : null;
+    return block && doc.contains(block) ? block : null;
+  }
+  function termOffsetIn(block, node, offset) {
+    var range = document.createRange();
+    range.selectNodeContents(block);
+    try { range.setEnd(node, offset); } catch (e) { return 0; }
+    return range.toString().length;
+  }
+  function termPathOf(el) {
+    var path = [];
+    while (el && el !== doc) {
+      var parent = el.parentNode;
+      if (!parent) return null;
+      path.unshift(Array.prototype.indexOf.call(parent.children, el));
+      el = parent;
+    }
+    return el === doc ? path : null;
+  }
+  function termAtPath(path) {
+    if (!path) return null;
+    var el = doc;
+    for (var i = 0; i < path.length; i++) el = el && el.children[path[i]];
+    return el || null;
+  }
+  function saveTextSelection() {
+    if (document.activeElement !== doc) return null;
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    var range = sel.getRangeAt(0);
+    if (!doc.contains(range.startContainer) || !doc.contains(range.endContainer)) return null;
+    var block = termBlockOf(range.startContainer);
+    if (!block || block !== termBlockOf(range.endContainer)) return null;
+    return {
+      path: termPathOf(block),
+      start: termOffsetIn(block, range.startContainer, range.startOffset),
+      end: termOffsetIn(block, range.endContainer, range.endOffset)
+    };
+  }
+  function restoreTextSelection(saved) {
+    if (!saved) return;
+    var block = termAtPath(saved.path);
+    if (!block) return;
+    var range = rangeFromOffsets(block, saved.start, saved.end);
+    if (!range) return;
+    var sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function applyTermMarksTo(root, preserve) {
+    if (!root) return;
+    var saved = preserve && root === doc ? saveTextSelection() : null;
+    unwrapTermMarksIn(root);
+    if (terms.length) wrapTermsIn(root);
+    if (saved) restoreTextSelection(saved);
+  }
+  function refreshTermHighlights() {
+    if (composing) return;
+    termUsage = Object.create(null);
+    if (!isEditable()) {
+      unwrapTermMarksIn(doc);
+      unwrapTermMarksIn(preview);
+      updateTermUsageLabels();
+      return;
+    }
+    var saved = saveTextSelection();
+    applyTermExclusions(doc);
+    if (view === 'split') applyTermExclusions(preview);
+    if (saved) restoreTextSelection(saved);
+    applyTermMarksTo(doc, true);
+    if (view === 'split') applyTermMarksTo(preview, false);
+    updateTermUsageLabels();
+  }
+
+  var termTipEl = document.getElementById('term-tip');
+  var termTipTimer = 0;
+  function hideTermTip() {
+    clearTimeout(termTipTimer);
+    if (SF.tips) { SF.tips.hide('term'); return; }
+    if (termTipEl) termTipEl.classList.remove('show');
+  }
+  function placeTermTip(target) {
+    if (!termTipEl) return;
+    if (SF.tips) SF.tips.place(termTipEl, target);
+  }
+  function bindTermTip() {
+    if (!termTipEl || termTipEl.__bound) return;
+    termTipEl.__bound = true;
+    document.addEventListener('mouseover', function (event) {
+      if (SF.tips && !SF.tips.enabled('term')) return;
+      var mark = event.target.closest ? event.target.closest('.term-mark') : null;
+      if (!mark) return;
+      var text = mark.getAttribute('data-term-tip') || '';
+      if (!text) return;
+      clearTimeout(termTipTimer);
+      termTipTimer = setTimeout(function () {
+        termTipEl.textContent = text;
+        termTipEl.classList.add('show');
+        placeTermTip(mark);
+      }, 40);
+    });
+    document.addEventListener('mouseout', function (event) {
+      var mark = event.target.closest ? event.target.closest('.term-mark') : null;
+      if (!mark) return;
+      var related = event.relatedTarget;
+      if (related && mark.contains(related)) return;
+      hideTermTip();
+    });
+    window.addEventListener('scroll', hideTermTip, true);
+    document.addEventListener('mousedown', hideTermTip, true);
+  }
+
+  /* ---------- term export ---------- */
+  function termRows() {
+    return terms.slice().sort(function (a, b) {
+      return termDisplay(a).localeCompare(termDisplay(b), 'zh');
+    }).map(function (term) {
+      return {
+        display: termDisplay(term),
+        zh: term.zh || '',
+        en: term.en || '',
+        aliases: (term.aliases || []).join('、'),
+        def: term.def || '',
+        category: term.category || '',
+        source: term.source || '',
+        quote: term.quote || '',
+        doc: term.path ? displayPath(term.path) : '',
+        created: term.created ? new Date(term.created).toLocaleString('zh-CN') : ''
+      };
+    });
+  }
+  function mdCell(value) {
+    return String(value == null ? '' : value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+  }
+  function csvCell(value) {
+    var text = String(value == null ? '' : value).replace(/\r?\n/g, ' ');
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+  function buildTermsMarkdown(rows) {
+    var lines = ['# 术语表', '',
+      '| 术语 | 中文名 | 英文名 | 别名 | 释义 | 分类 | 来源 | 原文 | 来源文档 |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+    rows.forEach(function (row) {
+      lines.push('| ' + [row.display, row.zh, row.en, row.aliases, row.def, row.category,
+        row.source, row.quote, row.doc].map(mdCell).join(' | ') + ' |');
+    });
+    return lines.join('\n') + '\n';
+  }
+  function buildTermsCsv(rows) {
+    var lines = ['术语,中文名,英文名,别名,释义,分类,来源,原文,来源文档,创建时间'];
+    rows.forEach(function (row) {
+      lines.push([row.display, row.zh, row.en, row.aliases, row.def, row.category,
+        row.source, row.quote, row.doc, row.created].map(csvCell).join(','));
+    });
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+  function buildTermsHtml(rows) {
+    var body = rows.map(function (row) {
+      return '<tr><td class="term">' + SF.escapeHtml(row.display) + '</td>' +
+        '<td>' + SF.escapeHtml(row.zh) + '</td>' +
+        '<td>' + SF.escapeHtml(row.en) + '</td>' +
+        '<td>' + SF.escapeHtml(row.aliases) + '</td>' +
+        '<td>' + SF.escapeHtml(row.def) + '</td>' +
+        '<td>' + SF.escapeHtml(row.category) + '</td>' +
+        '<td>' + SF.escapeHtml(row.source) + '</td>' +
+        '<td>' + SF.escapeHtml(row.quote) + '</td>' +
+        '<td>' + SF.escapeHtml(row.doc) + '</td>' +
+        '<td>' + SF.escapeHtml(row.created) + '</td></tr>';
+    }).join('');
+    return '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>术语表</title><style>' +
+      'body{margin:0;padding:48px 40px;background:#fbf9f4;color:#1d1c19;' +
+      'font:15px/1.8 "Noto Serif SC","Songti SC",serif}' +
+      'h1{margin:0 0 .2em;font-size:28px;color:#6f1d1b}' +
+      '.meta{margin:0 0 1.6em;color:#837d72;font-size:12px}' +
+      'table{width:100%;border-collapse:collapse;font-size:13px}' +
+      'th,td{border:1px solid #cfc7b8;padding:8px 10px;text-align:left;vertical-align:top}' +
+      'th{background:#f4f0e6;font-weight:700}' +
+      'td.term{font-weight:700;color:#6f1d1b;white-space:nowrap}' +
+      '@media print{body{padding:0;background:#fff}}' +
+      '</style></head><body><h1>术语表</h1>' +
+      '<p class="meta">共 ' + rows.length + ' 条 · 导出于 ' +
+      SF.escapeHtml(new Date().toLocaleString('zh-CN')) + '</p>' +
+      '<table><thead><tr><th>术语</th><th>中文名</th><th>英文名</th><th>别名</th>' +
+      '<th>释义</th><th>分类</th><th>来源</th><th>原文</th><th>来源文档</th><th>创建时间</th>' +
+      '</tr></thead><tbody>' + body + '</tbody></table></body></html>\n';
+  }
+  function buildTermTableJson() {
+    var table = activeTermTable();
+    return JSON.stringify({
+      format: 'spacefibre-glossary',
+      version: 1,
+      name: table ? table.name : '术语表',
+      exported: new Date().toISOString(),
+      terms: terms.map(function (term) {
+        return {
+          zh: term.zh || '',
+          en: term.en || '',
+          aliases: term.aliases || [],
+          definition: term.def || '',
+          category: term.category || '',
+          source: term.source || ''
+        };
+      })
+    }, null, 2) + '\n';
+  }
+  function termTableFileName(extension) {
+    var table = activeTermTable();
+    var name = (table ? table.name : '术语表').replace(/[\\/:*?"<>|]/g, '_');
+    return name + '.' + extension;
+  }
+  function downloadText(name, content, mime) {
+    try {
+      var blob = new Blob([content], { type: mime + ';charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
+    } catch (e) {
+      SF.toast('下载失败：' + (e && e.message ? e.message : e));
+    }
+  }
+  function writeExportFile(name, content, mime) {
+    if (api.available) {
+      var root = workspace.getRoot();
+      if (!root) { SF.toast('请先打开工作区'); return; }
+      api.exportFile(root, name, content).then(function (out) {
+        SF.toast('已导出：' + displayPath(out));
+      }).catch(function (err) {
+        SF.toast('导出失败：' + (err && err.message ? err.message : err));
+      });
+      return;
+    }
+    downloadText(name, content, mime);
+    SF.toast('已下载 ' + name);
+  }
+  function exportTerms(format) {
+    if (!terms.length) { SF.toast('术语表为空，无法导出'); return; }
+    var rows = termRows();
+    if (format === 'md') {
+      writeExportFile(termTableFileName('md'), buildTermsMarkdown(rows), 'text/markdown');
+    } else if (format === 'csv') {
+      writeExportFile(termTableFileName('csv'), buildTermsCsv(rows), 'text/csv');
+    } else if (format === 'html') {
+      writeExportFile(termTableFileName('html'), buildTermsHtml(rows), 'text/html');
+    } else if (format === 'json') {
+      exportTermTableJson();
+    }
+  }
+  function exportTermTableJson() {
+    if (!terms.length) { SF.toast('术语表为空，无法导出'); return; }
+    writeExportFile(termTableFileName('json'), buildTermTableJson(), 'application/json');
+  }
+  function downloadTermTemplate() {
+    var sample = {
+      format: 'spacefibre-glossary',
+      version: 1,
+      name: '示例术语表',
+      terms: [
+        {
+          zh: '空分复用',
+          en: 'Space Division Multiplexing',
+          aliases: ['SDM', '空分多址'],
+          definition: '把同一物理链路按空间分隔为多条逻辑通道的复用方式。',
+          category: '复用技术',
+          source: 'ECSS-E-ST-50-11C'
+        }
+      ]
+    };
+    writeExportFile('术语表模板.json', JSON.stringify(sample, null, 2) + '\n', 'application/json');
+  }
+  function buildGlossaryMarkdown() {
+    var lines = ['| 术语 | 释义 | 分类 | 来源 |', '| --- | --- | --- | --- |'];
+    terms.slice().sort(function (a, b) {
+      return termDisplay(a).localeCompare(termDisplay(b), 'zh');
+    }).forEach(function (term) {
+      lines.push('| ' + [termDisplay(term), term.def || '', term.category || '', term.source || '']
+        .map(mdCell).join(' | ') + ' |');
+    });
+    return lines.join('\n');
+  }
+  function insertGlossaryIntoDoc() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (!terms.length) { SF.toast('当前术语表为空'); return; }
+    var md = markdownNow();
+    if (/^##\s+术语表\s*$/m.test(md)) {
+      SF.toast('文档中已有「## 术语表」章节，未重复插入');
+      return;
+    }
+    insertMarkdownAtEnd('## 术语表\n\n' + buildGlossaryMarkdown());
+    SF.toast('已插入术语表（' + terms.length + ' 条）');
+  }
+
+  /* ---------- registers ---------- */
+  function regEl(tag, cls, content) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (content != null) node.textContent = content;
+    return node;
+  }
+  var REG_ACCESS_OPTIONS = ['RW', 'RO', 'WO', 'W1C', 'W1S', 'RC', 'RS', 'WS'];
+  function setSelectValue(select, value) {
+    value = String(value || '').trim();
+    var found = false;
+    for (var i = 0; i < select.options.length; i++) {
+      if (select.options[i].value === value) { found = true; break; }
+    }
+    if (!found && value) {
+      var option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+    select.value = value || (select.options[0] ? select.options[0].value : 'RW');
+  }
+  function regAccessSelect(value, key) {
+    var select = document.createElement('select');
+    select.setAttribute('data-k', key || 'access');
+    REG_ACCESS_OPTIONS.forEach(function (item) {
+      var option = document.createElement('option');
+      option.value = item;
+      option.textContent = item;
+      select.appendChild(option);
+    });
+    setSelectValue(select, value || 'RW');
+    return select;
+  }
+  function bitRangeLabel(high, low) {
+    return high === low ? String(high) : high + ':' + low;
+  }
+  function computeFieldRanges(width, fields) {
+    var cursor = width - 1;
+    var total = 0;
+    fields.forEach(function (field) {
+      var fieldWidth = parseInt(field.width, 10);
+      if (!isFinite(fieldWidth) || fieldWidth < 1) fieldWidth = 1;
+      if (fieldWidth > 128) fieldWidth = 128;
+      field.width = fieldWidth;
+      total += fieldWidth;
+      var high = cursor;
+      var low = cursor - fieldWidth + 1;
+      field.bits = low < 0 ? '' : bitRangeLabel(high, low);
+      cursor = low - 1;
+    });
+    return {
+      width: width,
+      fields: fields,
+      total: total,
+      remaining: Math.max(0, width - total),
+      overflow: Math.max(0, total - width)
+    };
+  }
+  function registersVisible() {
+    return (leftView === 'registers' && !sidebarHidden) ||
+      (rightView === 'registers' && !rightHidden);
+  }
+  function updateRegBadge() {
+    var countEl = document.getElementById('reg-count');
+    if (countEl) countEl.textContent = String(SF.regmap.countRegisters(regGroups));
+  }
+  function updateRegistersFor(md) {
+    if (md == null) {
+      regGroups = [];
+      regParsedMd = '';
+      updateRegBadge();
+      if (registersVisible()) renderRegTree();
+      return;
+    }
+    if (regParsedMd !== md) {
+      regParsedMd = md;
+      regGroups = SF.regmap.load(md);
+    }
+    updateRegBadge();
+    if (registersVisible()) renderRegTree();
+  }
+  function refreshRegisterData() {
+    if (!isEditable()) {
+      regGroups = [];
+      regParsedMd = '';
+      updateRegBadge();
+      return regGroups;
+    }
+    var md = markdownNow();
+    if (regParsedMd !== md) {
+      regParsedMd = md;
+      regGroups = SF.regmap.load(md);
+    }
+    updateRegBadge();
+    return regGroups;
+  }
+  function renderRegisters() {
+    refreshRegisterData();
+    renderRegTree();
+  }
+  function findRegGroup(groupId) {
+    for (var i = 0; i < regGroups.length; i++) {
+      if (regGroups[i].id === groupId) return regGroups[i];
+    }
+    return null;
+  }
+  function findRegTable(groupId, tableId) {
+    var group = findRegGroup(groupId);
+    if (!group) return null;
+    for (var i = 0; i < group.tables.length; i++) {
+      if (group.tables[i].id === tableId) return group.tables[i];
+    }
+    return null;
+  }
+  function regAction(label, title, action, groupId, tableId) {
+    var button = regEl('button', 'reg-act', label);
+    button.type = 'button';
+    button.title = title;
+    button.setAttribute('data-reg-action', action);
+    button.setAttribute('data-group-id', groupId);
+    if (tableId) button.setAttribute('data-table-id', tableId);
+    return button;
+  }
+  function regGroupNode(group) {
+    var box = regEl('div', 'reg-group');
+    box.setAttribute('data-group-id', group.id);
+    var head = regEl('div', 'reg-group-head');
+    head.draggable = true;
+    head.setAttribute('draggable', 'true');
+    head.setAttribute('data-group-id', group.id);
+    head.appendChild(regEl('span', 'reg-drag', '⋮⋮'));
+    head.appendChild(regEl('span', 'reg-group-name', group.name));
+    var actions = regEl('div', 'reg-group-actions');
+    actions.appendChild(regAction('＋', '新建寄存器表', 'table-add', group.id, ''));
+    actions.appendChild(regAction('✎', '编辑寄存器组', 'group-edit', group.id, ''));
+    actions.appendChild(regAction('×', '删除寄存器组', 'group-del', group.id, ''));
+    head.appendChild(actions);
+    box.appendChild(head);
+
+    var sub = regEl('div', 'reg-group-sub');
+    var baseInput = document.createElement('input');
+    baseInput.type = 'text';
+    baseInput.className = 'reg-group-base';
+    baseInput.value = group.base || '';
+    baseInput.placeholder = '基地址';
+    baseInput.title = '基地址，可直接编辑后按 Enter';
+    baseInput.setAttribute('data-reg-group-base', group.id);
+    sub.appendChild(baseInput);
+    var widthEl = regEl('span', 'reg-group-width', (group.width || 32) + ' 位');
+    widthEl.title = '组默认位宽';
+    sub.appendChild(widthEl);
+    sub.appendChild(regEl('span', 'reg-group-meta',
+      group.tables.length + ' 表 · ' + SF.regmap.countRegisters([group]) + ' 寄存器'));
+    box.appendChild(sub);
+
+    var list = regEl('ul', 'reg-tables');
+    if (!group.tables.length) {
+      list.appendChild(regEl('li', 'reg-empty-group', '空组，可拖入寄存器表'));
+    } else {
+      group.tables.forEach(function (table) {
+        var item = regEl('li', 'reg-table-item');
+        item.draggable = true;
+        item.setAttribute('draggable', 'true');
+        item.setAttribute('data-group-id', group.id);
+        item.setAttribute('data-table-id', table.id);
+        item.appendChild(regEl('span', 'reg-drag', '⋮'));
+        item.appendChild(regEl('span', 'reg-table-name', table.name));
+        var address = table.base || group.base;
+        var meta = (address ? address + ' · ' : '') + table.registers.length + ' 项';
+        var metaEl = regEl('span', 'reg-table-meta', meta);
+        metaEl.title = address ? '表地址 ' + address : '';
+        item.appendChild(metaEl);
+        var acts = regEl('div', 'reg-table-actions');
+        acts.appendChild(regAction('✎', '编辑寄存器表', 'table-edit', group.id, table.id));
+        acts.appendChild(regAction('×', '删除寄存器表', 'table-del', group.id, table.id));
+        item.appendChild(acts);
+        list.appendChild(item);
+      });
+    }
+    box.appendChild(list);
+    return box;
+  }
+  function renderRegTree() {
+    var tree = document.getElementById('reg-tree');
+    var empty = document.getElementById('registers-empty');
+    if (!tree) return;
+    tree.innerHTML = '';
+    if (!isEditable()) {
+      if (empty) {
+        empty.style.display = 'block';
+        empty.textContent = '请先打开一份 Markdown 文档';
+      }
+      return;
+    }
+    if (!regGroups.length) {
+      if (empty) {
+        empty.style.display = 'block';
+        empty.textContent = '当前文档还没有寄存器组，点击「+ 组」创建';
+      }
+      return;
+    }
+    if (empty) empty.style.display = 'none';
+    var fragment = document.createDocumentFragment();
+    regGroups.forEach(function (group) {
+      fragment.appendChild(regGroupNode(group));
+    });
+    tree.appendChild(fragment);
+  }
+  function commitRegisters(message) {
+    if (!isEditable()) return;
+    var next = SF.regmap.rewrite(markdownNow(), regGroups);
+    regParsedMd = next;
+    replaceMarkdown(next);
+    renderRegTree();
+    updateRegBadge();
+    if (message) SF.toast(message);
+  }
+  async function jumpToRegister(groupId, tableId) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view !== 'wysiwyg') await setView('wysiwyg');
+    var figures = SF.$$('[data-regmap-group-id]', doc);
+    var figure = null;
+    for (var i = 0; i < figures.length; i++) {
+      if (figures[i].getAttribute('data-regmap-group-id') === groupId) { figure = figures[i]; break; }
+    }
+    if (!figure) { SF.toast('未在正文中找到该寄存器组'); return; }
+    var target = figure;
+    if (tableId) {
+      var tables = SF.$$('[data-regmap-table-id]', figure);
+      for (var j = 0; j < tables.length; j++) {
+        if (tables[j].getAttribute('data-regmap-table-id') === tableId) { target = tables[j]; break; }
+      }
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    figure.classList.remove('regmap-flash');
+    void figure.offsetWidth;
+    figure.classList.add('regmap-flash');
+    setTimeout(function () { figure.classList.remove('regmap-flash'); }, 1400);
+  }
+
+  function onRegTreeClick(event) {
+    if (regJustDragged) return;
+    if (event.target.closest && event.target.closest('input,select,textarea')) return;
+    var action = event.target.closest ? event.target.closest('[data-reg-action]') : null;
+    if (action) {
+      event.stopPropagation();
+      var kind = action.getAttribute('data-reg-action');
+      var groupId = action.getAttribute('data-group-id');
+      var tableId = action.getAttribute('data-table-id') || '';
+      var group = findRegGroup(groupId);
+      if (!group) return;
+      if (kind === 'table-add') openRegTableEditor(groupId, null);
+      else if (kind === 'group-edit') openRegGroupEditor(group);
+      else if (kind === 'group-del') {
+        if (!window.confirm('删除寄存器组「' + group.name + '」及其全部寄存器表？')) return;
+        regGroups = regGroups.filter(function (item) { return item.id !== group.id; });
+        commitRegisters('已删除寄存器组');
+      } else if (kind === 'table-edit') openRegTableEditor(groupId, tableId);
+      else if (kind === 'table-del') {
+        var table = findRegTable(groupId, tableId);
+        if (!table) return;
+        if (!window.confirm('删除寄存器表「' + table.name + '」（' + table.registers.length + ' 项）？')) return;
+        group.tables = group.tables.filter(function (item) { return item.id !== tableId; });
+        commitRegisters('已删除寄存器表');
+      }
+      return;
+    }
+    var item = event.target.closest ? event.target.closest('.reg-table-item') : null;
+    if (item) {
+      jumpToRegister(item.getAttribute('data-group-id'), item.getAttribute('data-table-id'));
+      return;
+    }
+    var head = event.target.closest ? event.target.closest('.reg-group-head') : null;
+    if (head) jumpToRegister(head.getAttribute('data-group-id'), null);
+  }
+  function onRegTreeDblClick(event) {
+    if (event.target.closest && event.target.closest('input,select,textarea')) return;
+    var item = event.target.closest ? event.target.closest('.reg-table-item') : null;
+    if (item) {
+      openRegTableEditor(item.getAttribute('data-group-id'), item.getAttribute('data-table-id'));
+      return;
+    }
+    var head = event.target.closest ? event.target.closest('.reg-group-head') : null;
+    if (head) {
+      var group = findRegGroup(head.getAttribute('data-group-id'));
+      if (group) openRegGroupEditor(group);
+    }
+  }
+
+  function onRegTreeChange(event) {
+    var input = event.target.closest ? event.target.closest('[data-reg-group-base]') : null;
+    if (!input) return;
+    var group = findRegGroup(input.getAttribute('data-reg-group-base'));
+    if (!group) return;
+    var value = input.value.trim();
+    if (value === group.base) return;
+    group.base = value;
+    commitRegisters('已更新基地址');
+  }
+
+  function clearRegDropMarks() {
+    SF.$$('#reg-tree .drop-before, #reg-tree .drop-after, #reg-tree .drop-inside').forEach(function (node) {
+      node.classList.remove('drop-before', 'drop-after', 'drop-inside');
+    });
+  }
+  function clearRegDrag() {
+    if (regDragEl) regDragEl.classList.remove('reg-drag-src');
+    document.body.classList.remove('reg-dragging');
+    clearRegDropMarks();
+    regDrag = null;
+    regDrop = null;
+    regDragPoint = null;
+    regDragEl = null;
+    regDragRaf = 0;
+  }
+  function onRegDragStart(event) {
+    if (event.target.closest && event.target.closest('.reg-act,input,select,textarea')) return;
+    var item = event.target.closest ? event.target.closest('.reg-table-item') : null;
+    var head = event.target.closest ? event.target.closest('.reg-group-head') : null;
+    if (item) {
+      regDrag = {
+        type: 'table',
+        groupId: item.getAttribute('data-group-id'),
+        tableId: item.getAttribute('data-table-id')
+      };
+      regDragEl = item;
+    } else if (head) {
+      regDrag = { type: 'group', groupId: head.getAttribute('data-group-id'), tableId: '' };
+      regDragEl = head;
+    } else {
+      return;
+    }
+    regJustDragged = false;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      try { event.dataTransfer.setData('text/plain', JSON.stringify(regDrag)); } catch (e) {}
+    }
+    regDragEl.classList.add('reg-drag-src');
+    document.body.classList.add('reg-dragging');
+    event.stopPropagation();
+  }
+  function updateRegDrop() {
+    clearRegDropMarks();
+    regDrop = null;
+    if (!regDrag || !regDragPoint) return;
+    var tree = document.getElementById('reg-tree');
+    if (!tree || !tree.contains(regDragPoint.target)) return;
+    var item = regDragPoint.target.closest ? regDragPoint.target.closest('.reg-table-item') : null;
+    var head = regDragPoint.target.closest ? regDragPoint.target.closest('.reg-group-head') : null;
+    var groupEl = regDragPoint.target.closest ? regDragPoint.target.closest('.reg-group') : null;
+    if (item) {
+      if (regDrag.type === 'table' &&
+        item.getAttribute('data-group-id') === regDrag.groupId &&
+        item.getAttribute('data-table-id') === regDrag.tableId) return;
+      var itemRect = item.getBoundingClientRect();
+      var before = layoutPointerY(regDragPoint.clientY) < itemRect.top + itemRect.height / 2;
+      item.classList.add(before ? 'drop-before' : 'drop-after');
+      regDrop = {
+        type: 'table',
+        groupId: item.getAttribute('data-group-id'),
+        tableId: item.getAttribute('data-table-id'),
+        position: before ? 'before' : 'after'
+      };
+      return;
+    }
+    if (head) {
+      var groupId = head.getAttribute('data-group-id');
+      if (regDrag.type === 'group') {
+        if (groupId === regDrag.groupId) return;
+        var headRect = head.getBoundingClientRect();
+        var insertBefore = layoutPointerY(regDragPoint.clientY) < headRect.top + headRect.height / 2;
+        head.classList.add(insertBefore ? 'drop-before' : 'drop-after');
+        regDrop = { type: 'group', groupId: groupId, position: insertBefore ? 'before' : 'after' };
+      } else if (groupEl) {
+        groupEl.classList.add('drop-inside');
+        regDrop = { type: 'table-to-group', groupId: groupId, position: 'end' };
+      }
+      return;
+    }
+    if (groupEl && regDrag.type === 'table') {
+      groupEl.classList.add('drop-inside');
+      regDrop = { type: 'table-to-group', groupId: groupEl.getAttribute('data-group-id'), position: 'end' };
+    }
+  }
+  function onRegDragOver(event) {
+    if (!regDrag) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    regDragPoint = { target: event.target, clientY: event.clientY };
+    if (regDragRaf) return;
+    regDragRaf = requestAnimationFrame(function () {
+      regDragRaf = 0;
+      updateRegDrop();
+    });
+  }
+  function applyRegDrop() {
+    if (!regDrag || !regDrop) return;
+    if (regDrag.type === 'group' && regDrop.type === 'group') {
+      var sourceGroup = findRegGroup(regDrag.groupId);
+      var targetGroup = findRegGroup(regDrop.groupId);
+      if (!sourceGroup || !targetGroup || sourceGroup === targetGroup) return;
+      regGroups = regGroups.filter(function (item) { return item.id !== sourceGroup.id; });
+      var targetIndex = regGroups.indexOf(targetGroup);
+      var insertIndex = regDrop.position === 'before' ? targetIndex : targetIndex + 1;
+      regGroups.splice(insertIndex, 0, sourceGroup);
+      commitRegisters('已调整寄存器组顺序');
+      return;
+    }
+    if (regDrag.type !== 'table') return;
+    var fromGroup = findRegGroup(regDrag.groupId);
+    if (!fromGroup) return;
+    var fromIndex = -1;
+    for (var i = 0; i < fromGroup.tables.length; i++) {
+      if (fromGroup.tables[i].id === regDrag.tableId) { fromIndex = i; break; }
+    }
+    if (fromIndex < 0) return;
+    var table = fromGroup.tables.splice(fromIndex, 1)[0];
+    if (regDrop.type === 'table-to-group') {
+      var toGroup = findRegGroup(regDrop.groupId);
+      if (!toGroup) { fromGroup.tables.splice(fromIndex, 0, table); return; }
+      toGroup.tables.push(table);
+      commitRegisters('已移动寄存器表');
+      return;
+    }
+    var targetGroup = findRegGroup(regDrop.groupId);
+    if (!targetGroup) { fromGroup.tables.splice(fromIndex, 0, table); return; }
+    var targetIndex2 = -1;
+    for (var j = 0; j < targetGroup.tables.length; j++) {
+      if (targetGroup.tables[j].id === regDrop.tableId) { targetIndex2 = j; break; }
+    }
+    if (targetIndex2 < 0) { targetGroup.tables.push(table); }
+    else {
+      targetGroup.tables.splice(regDrop.position === 'before' ? targetIndex2 : targetIndex2 + 1, 0, table);
+    }
+    commitRegisters('已移动寄存器表');
+  }
+  function onRegDrop(event) {
+    if (!regDrag) return;
+    event.preventDefault();
+    updateRegDrop();
+    if (regDrop) applyRegDrop();
+    regJustDragged = true;
+    clearRegDrag();
+    setTimeout(function () { regJustDragged = false; }, 260);
+  }
+
+  function cloneJson(value) {
+    return value == null ? value : JSON.parse(JSON.stringify(value));
+  }
+  function showRegModal(id) {
+    var modal = document.getElementById(id);
+    if (modal) modal.classList.remove('hidden');
+  }
+  function hideRegModal(id) {
+    var modal = document.getElementById(id);
+    if (modal) modal.classList.add('hidden');
+  }
+  function regModalOpen(id) {
+    var modal = document.getElementById(id);
+    return !!(modal && !modal.classList.contains('hidden'));
+  }
+
+  function openRegGroupEditor(group) {
+    refreshRegisterData();
+    var draft;
+    if (group) {
+      draft = SF.regmap.serializeGroup(group);
+      regGroupPending = { id: group.id, isNew: false };
+    } else {
+      draft = {
+        id: '',
+        name: '寄存器组 ' + (regGroups.length + 1),
+        base: '',
+        size: '',
+        width: 32,
+        description: ''
+      };
+      regGroupPending = { id: '', isNew: true };
+    }
+    document.getElementById('reggroup-title').textContent = group ? '编辑寄存器组' : '新建寄存器组';
+    document.getElementById('reggroup-name').value = draft.name || '';
+    document.getElementById('reggroup-base').value = draft.base || '';
+    document.getElementById('reggroup-size').value = draft.size || '';
+    document.getElementById('reggroup-width').value = String(draft.width || 32);
+    document.getElementById('reggroup-desc').value = draft.description || '';
+    showRegModal('reggroup-editor');
+    var nameEl = document.getElementById('reggroup-name');
+    nameEl.focus();
+    nameEl.select();
+  }
+  function closeRegGroupEditor() {
+    hideRegModal('reggroup-editor');
+    regGroupPending = null;
+  }
+  function saveRegGroupEditor() {
+    if (!regGroupPending) return;
+    var name = document.getElementById('reggroup-name').value.trim() || '寄存器组';
+    var base = document.getElementById('reggroup-base').value.trim();
+    var size = document.getElementById('reggroup-size').value.trim();
+    var width = parseInt(document.getElementById('reggroup-width').value, 10) || 32;
+    var description = document.getElementById('reggroup-desc').value.trim();
+    if (regGroupPending.isNew) {
+      var created = SF.regmap.newGroup(name);
+      created.base = base;
+      created.size = size;
+      created.width = width;
+      created.description = description;
+      regGroups.push(created);
+      closeRegGroupEditor();
+      commitRegisters('已新建寄存器组「' + name + '」');
+      return;
+    }
+    var group = findRegGroup(regGroupPending.id);
+    if (!group) { closeRegGroupEditor(); return; }
+    group.name = name;
+    group.base = base;
+    group.size = size;
+    group.width = width;
+    group.description = description;
+    closeRegGroupEditor();
+    commitRegisters('已更新寄存器组');
+  }
+
+  function openRegTableEditor(groupId, tableId) {
+    refreshRegisterData();
+    var group = findRegGroup(groupId);
+    if (!group) { SF.toast('寄存器组不存在'); return; }
+    var table = tableId ? findRegTable(groupId, tableId) : null;
+    var draft = table ? SF.regmap.normalizeTable(cloneJson(table)) :
+      SF.regmap.newTable('寄存器表 ' + (group.tables.length + 1));
+    if (!table) draft.base = group.base || '';
+    regTableEdit = {
+      groupId: groupId,
+      tableId: table ? table.id : '',
+      isNew: !table,
+      draft: draft
+    };
+    document.getElementById('regtable-title').textContent = table ? '编辑寄存器表' : '新建寄存器表';
+    document.getElementById('regtable-name').value = draft.name || '';
+    var baseInput = document.getElementById('regtable-base');
+    baseInput.value = draft.base || '';
+    baseInput.placeholder = group.base ? '默认：' + group.base : '例如：0x40000000';
+    document.getElementById('regtable-desc').value = draft.description || '';
+    var splitSelect = document.getElementById('regtable-split');
+    if (splitSelect) {
+      var currentSplit = parseInt(draft.splitBytes, 10) || 0;
+      splitSelect.value = String(currentSplit);
+    }
+    renderRegTableRows();
+    showRegModal('regtable-editor');
+    var nameEl = document.getElementById('regtable-name');
+    nameEl.focus();
+    nameEl.select();
+  }
+  function closeRegTableEditor() {
+    hideRegModal('regtable-editor');
+    regTableEdit = null;
+    regRegisterEdit = null;
+  }
+  function renderRegTableRows() {
+    var host = document.getElementById('regtable-rows');
+    if (!host || !regTableEdit) return;
+    host.innerHTML = '';
+    var draft = regTableEdit.draft;
+    var countEl = document.getElementById('regtable-count');
+    if (countEl) countEl.textContent = draft.registers.length + ' 个寄存器';
+    if (!draft.registers.length) {
+      host.appendChild(regEl('div', 'reg-empty-group', '还没有表项，点击「＋ 寄存器」添加。'));
+      return;
+    }
+    draft.registers.forEach(function (register, index) {
+      var row = regEl('div', 'regrow');
+      row.appendChild(regEl('span', 'regrow-offset', register.offset || '—'));
+      row.appendChild(regEl('span', 'regrow-name', register.name || '未命名寄存器'));
+      var meta = [];
+      meta.push((register.width || 32) + ' 位');
+      if (register.access) meta.push(register.access);
+      if (register.reset) meta.push('复位 ' + register.reset);
+      if (register.fields && register.fields.length) meta.push(register.fields.length + ' 位域');
+      row.appendChild(regEl('span', 'regrow-meta', meta.join(' · ')));
+      var actions = regEl('div', 'regrow-actions');
+      var edit = regEl('button', 'reg-act', '✎');
+      edit.type = 'button';
+      edit.title = '编辑表项';
+      edit.addEventListener('click', function (event) {
+        event.stopPropagation();
+        openRegisterEditor(index);
+      });
+      var del = regEl('button', 'reg-act', '×');
+      del.type = 'button';
+      del.title = '删除表项';
+      del.addEventListener('click', function (event) {
+        event.stopPropagation();
+        draft.registers.splice(index, 1);
+        renderRegTableRows();
+      });
+      actions.appendChild(edit);
+      actions.appendChild(del);
+      row.appendChild(actions);
+      row.addEventListener('click', function () { openRegisterEditor(index); });
+      host.appendChild(row);
+    });
+  }
+  function saveRegTableEditor() {
+    if (!regTableEdit) return;
+    var name = document.getElementById('regtable-name').value.trim() || '寄存器表';
+    regTableEdit.draft.name = name;
+    regTableEdit.draft.base = document.getElementById('regtable-base').value.trim();
+    regTableEdit.draft.description = document.getElementById('regtable-desc').value.trim();
+    var splitSelect = document.getElementById('regtable-split');
+    var splitBytes = splitSelect ? parseInt(splitSelect.value, 10) || 0 : 0;
+    if ([1, 2, 4, 8].indexOf(splitBytes) < 0) splitBytes = 0;
+    regTableEdit.draft.splitBytes = splitBytes;
+    var seenOffsets = Object.create(null);
+    var duplicateOffset = '';
+    regTableEdit.draft.registers.forEach(function (register) {
+      var key = String(register.offset || '').trim().toLowerCase();
+      if (!key) return;
+      if (seenOffsets[key]) duplicateOffset = register.offset;
+      seenOffsets[key] = true;
+    });
+    if (duplicateOffset) {
+      SF.toast('寄存器偏移重复：' + duplicateOffset + '，请先修改');
+      return;
+    }
+    var group = findRegGroup(regTableEdit.groupId);
+    if (!group) { closeRegTableEditor(); return; }
+    if (regTableEdit.isNew) {
+      group.tables.push(regTableEdit.draft);
+    } else {
+      for (var i = 0; i < group.tables.length; i++) {
+        if (group.tables[i].id !== regTableEdit.tableId) continue;
+        group.tables[i] = regTableEdit.draft;
+        break;
+      }
+    }
+    closeRegTableEditor();
+    commitRegisters('已保存寄存器表「' + name + '」');
+  }
+
+  function fieldInput(key, value, placeholder, type) {
+    var input = document.createElement('input');
+    input.type = type || 'text';
+    input.setAttribute('data-k', key);
+    input.placeholder = placeholder || '';
+    input.value = value == null ? '' : value;
+    if (type === 'number') {
+      input.min = '1';
+      input.max = '128';
+      input.step = '1';
+    }
+    return input;
+  }
+  function addRegFieldRow(field, defaultWidth) {
+    var host = document.getElementById('regfield-rows');
+    if (!host) return;
+    field = field || {};
+    var row = regEl('div', 'regfield-row');
+    row.draggable = true;
+    row.setAttribute('draggable', 'true');
+    var handle = regEl('span', 'regfield-drag', '⋮⋮');
+    handle.title = '拖动调整位域顺序（上=高位）';
+    row.appendChild(handle);
+    row.appendChild(fieldInput('width', field.width || defaultWidth || 1, '位宽', 'number'));
+    row.appendChild(fieldInput('name', field.name, '位域名'));
+    row.appendChild(regAccessSelect(field.access || 'RW'));
+    row.appendChild(fieldInput('reset', field.reset, '复位值'));
+    row.appendChild(fieldInput('description', field.description, '描述'));
+    var bits = regEl('span', 'regfield-bits', '—');
+    row.appendChild(bits);
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '×';
+    del.title = '删除该位域';
+    del.addEventListener('click', function () {
+      if (row.parentNode) row.parentNode.removeChild(row);
+      updateRegFieldRanges();
+    });
+    row.appendChild(del);
+    host.appendChild(row);
+  }
+  function renderRegFieldRows(fields, defaultWidth) {
+    var host = document.getElementById('regfield-rows');
+    if (!host) return;
+    host.innerHTML = '';
+    var list = fields && fields.length ? fields : [{ width: defaultWidth || 1 }];
+    list.forEach(function (field) {
+      addRegFieldRow(field, defaultWidth);
+    });
+  }
+  function readRegFieldRow(row) {
+    function get(key) {
+      var input = row.querySelector('[data-k="' + key + '"]');
+      return input ? input.value : '';
+    }
+    return {
+      width: get('width'),
+      name: get('name').trim(),
+      access: get('access').trim(),
+      reset: get('reset').trim(),
+      description: get('description').trim()
+    };
+  }
+  function collectRegFields() {
+    var fields = [];
+    SF.$$('#regfield-rows .regfield-row').forEach(function (row) {
+      var field = readRegFieldRow(row);
+      if (!field.name && !field.description) return;
+      fields.push(field);
+    });
+    return fields;
+  }
+  function updateRegFieldRanges() {
+    var widthEl = document.getElementById('register-width');
+    var width = parseInt(widthEl ? widthEl.value : '32', 10);
+    if (!isFinite(width) || width < 1) width = 32;
+    if (width > 128) width = 128;
+    var entries = [];
+    SF.$$('#regfield-rows .regfield-row').forEach(function (row) {
+      var field = readRegFieldRow(row);
+      var bitsEl = row.querySelector('.regfield-bits');
+      if (!field.name && !field.description) {
+        if (bitsEl) bitsEl.textContent = '—';
+        return;
+      }
+      entries.push({ row: row, field: field, bitsEl: bitsEl });
+    });
+    var computed = computeFieldRanges(width, entries.map(function (entry) { return entry.field; }));
+    entries.forEach(function (entry, index) {
+      var field = computed.fields[index];
+      if (!entry.bitsEl) return;
+      entry.bitsEl.textContent = field.bits || '—';
+      entry.bitsEl.classList.toggle('is-invalid', !field.bits);
+      entry.bitsEl.title = field.bits ? '自动计算位域：' + field.bits : '超出寄存器位宽';
+    });
+    var hint = document.getElementById('register-preview-hint');
+    if (hint) {
+      var message;
+      if (computed.overflow) {
+        message = '位域总宽 ' + computed.total + ' / ' + width + ' 位，超出 ' + computed.overflow + ' 位';
+      } else if (computed.remaining) {
+        message = '已分配 ' + computed.total + ' / ' + width + ' 位，剩余 ' + computed.remaining + ' 位显示为保留';
+      } else {
+        message = '已分配 ' + computed.total + ' / ' + width + ' 位';
+      }
+      hint.textContent = message;
+      hint.classList.toggle('warn', !!computed.overflow);
+    }
+    var wrapButton = document.getElementById('register-preview-wrap');
+    if (wrapButton) {
+      wrapButton.textContent = SF.regmap.shouldWrap(width) ? '单行显示' : '折行显示';
+    }
+    updateRegPreview(width, computed.fields);
+  }
+  var regPreviewRaf = 0;
+  var regFieldDragRow = null;
+  var regFieldDrop = null;
+  var regFieldPointerOnInput = false;
+  function clearRegFieldMarks() {
+    SF.$$('#regfield-rows .regfield-row').forEach(function (row) {
+      row.classList.remove('drop-before', 'drop-after');
+    });
+  }
+  function bindRegFieldDrag() {
+    var host = document.getElementById('regfield-rows');
+    if (!host) return;
+    host.addEventListener('pointerdown', function (event) {
+      regFieldPointerOnInput = !!(event.target.closest &&
+        event.target.closest('input,select,textarea,button'));
+    });
+    host.addEventListener('pointerup', function () {
+      setTimeout(function () { regFieldPointerOnInput = false; }, 0);
+    });
+    host.addEventListener('dragstart', function (event) {
+      var row = event.target.closest ? event.target.closest('.regfield-row') : null;
+      if (!row) return;
+      if (regFieldPointerOnInput) {
+        event.preventDefault();
+        return;
+      }
+      regFieldDragRow = row;
+      row.classList.add('regfield-dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        try { event.dataTransfer.setData('text/plain', 'regfield'); } catch (e) {}
+      }
+      event.stopPropagation();
+    });
+    host.addEventListener('dragover', function (event) {
+      if (!regFieldDragRow) return;
+      event.preventDefault();
+      var row = event.target.closest ? event.target.closest('.regfield-row') : null;
+      clearRegFieldMarks();
+      regFieldDrop = null;
+      if (!row || row === regFieldDragRow) return;
+      var rect = row.getBoundingClientRect();
+      var before = layoutPointerY(event.clientY) < rect.top + rect.height / 2;
+      row.classList.add(before ? 'drop-before' : 'drop-after');
+      regFieldDrop = { row: row, before: before };
+    });
+    host.addEventListener('drop', function (event) {
+      if (!regFieldDragRow) return;
+      event.preventDefault();
+      if (regFieldDrop && regFieldDrop.row !== regFieldDragRow) {
+        if (regFieldDrop.before) host.insertBefore(regFieldDragRow, regFieldDrop.row);
+        else host.insertBefore(regFieldDragRow, regFieldDrop.row.nextSibling);
+      }
+      if (regFieldDragRow) regFieldDragRow.classList.remove('regfield-dragging');
+      clearRegFieldMarks();
+      regFieldDragRow = null;
+      regFieldDrop = null;
+      updateRegFieldRanges();
+    });
+    host.addEventListener('dragend', function () {
+      if (regFieldDragRow) regFieldDragRow.classList.remove('regfield-dragging');
+      clearRegFieldMarks();
+      regFieldDragRow = null;
+      regFieldDrop = null;
+      regFieldPointerOnInput = false;
+    });
+  }
+  function scheduleRegPreview() {
+    if (regPreviewRaf) return;
+    regPreviewRaf = requestAnimationFrame(function () {
+      regPreviewRaf = 0;
+      updateRegFieldRanges();
+    });
+  }
+  function updateRegPreview(width, fields) {
+    var host = document.getElementById('register-preview');
+    if (!host) return;
+    var register = SF.regmap.normalizeRegister({
+      name: document.getElementById('register-name').value.trim() || '新寄存器',
+      offset: document.getElementById('register-offset').value.trim(),
+      width: width,
+      access: document.getElementById('register-access').value,
+      reset: document.getElementById('register-reset').value.trim(),
+      description: document.getElementById('register-desc').value.trim(),
+      fields: fields.map(function (field) {
+        return {
+          bits: field.bits,
+          width: field.width,
+          name: field.name,
+          access: field.access,
+          reset: field.reset,
+          description: field.description
+        };
+      })
+    });
+    host.innerHTML = '';
+    var splitBits = SF.regmap.tableSplitBytes(regTableEdit && regTableEdit.draft) * 8;
+    host.appendChild(SF.regmap.renderRegisterGraphic(register, { splitBits: splitBits }));
+  }
+  function sortRegFields(fields) {
+    return (fields || []).slice().sort(function (a, b) {
+      var ra = SF.regmap.bitsRange(a.bits);
+      var rb = SF.regmap.bitsRange(b.bits);
+      if (ra && rb) return rb.high - ra.high || rb.low - ra.low;
+      if (ra) return -1;
+      if (rb) return 1;
+      return 0;
+    });
+  }
+  function openRegisterEditor(index) {
+    if (!regTableEdit) return;
+    var draft = index >= 0 ?
+      SF.regmap.normalizeRegister(cloneJson(regTableEdit.draft.registers[index])) :
+      SF.regmap.newRegister();
+    var group = findRegGroup(regTableEdit.groupId);
+    if (index < 0 && group && group.width) draft.width = group.width;
+    draft.fields = sortRegFields(draft.fields);
+    draft.fields.forEach(function (field) {
+      if (!field.width) {
+        var range = SF.regmap.bitsRange(field.bits);
+        if (range) field.width = range.high - range.low + 1;
+      }
+    });
+    regRegisterEdit = { index: index, draft: draft };
+    document.getElementById('register-title').textContent =
+      index >= 0 ? '编辑寄存器表项' : '新建寄存器表项';
+    document.getElementById('register-name').value = draft.name || '';
+    document.getElementById('register-offset').value =
+      draft.range || draft.offset || '';
+    var widthEl = document.getElementById('register-width');
+    widthEl.value = String(draft.width || 32);
+    setSelectValue(document.getElementById('register-access'), draft.access || 'RW');
+    document.getElementById('register-reset').value = draft.reset || '';
+    document.getElementById('register-desc').value = draft.description || '';
+    renderRegFieldRows(draft.fields, (group && group.width) || draft.width || 32);
+    showRegModal('register-editor');
+    updateRegFieldRanges();
+    var nameEl = document.getElementById('register-name');
+    nameEl.focus();
+    nameEl.select();
+  }
+  function closeRegisterEditor() {
+    hideRegModal('register-editor');
+    regRegisterEdit = null;
+  }
+  function saveRegisterEditor() {
+    if (!regRegisterEdit || !regTableEdit) return;
+    var name = document.getElementById('register-name').value.trim();
+    var offset = document.getElementById('register-offset').value.trim();
+    if (!name && !offset) {
+      SF.toast('请填写寄存器名称或偏移地址');
+      document.getElementById('register-name').focus();
+      return;
+    }
+    var width = parseInt(document.getElementById('register-width').value, 10) || 32;
+    if (width < 1) width = 1;
+    if (width > 128) width = 128;
+    var fields = collectRegFields();
+    var computed = computeFieldRanges(width, fields);
+    if (computed.overflow) {
+      SF.toast('位域总宽 ' + computed.total + ' 位，超过寄存器位宽 ' + width + ' 位');
+      return;
+    }
+    var draft = SF.regmap.normalizeRegister({
+      name: name,
+      offset: offset,
+      width: width,
+      access: document.getElementById('register-access').value,
+      reset: document.getElementById('register-reset').value,
+      description: document.getElementById('register-desc').value,
+      fields: computed.fields
+    });
+    if (regRegisterEdit.index >= 0) {
+      regTableEdit.draft.registers[regRegisterEdit.index] = draft;
+    } else {
+      regTableEdit.draft.registers.push(draft);
+    }
+    closeRegisterEditor();
+    renderRegTableRows();
+  }
+
+  function populateRegImportGroups() {
+    var select = document.getElementById('regimport-group');
+    if (!select) return;
+    select.innerHTML = '';
+    regGroups.forEach(function (group) {
+      var option = document.createElement('option');
+      option.value = group.id;
+      option.textContent = group.name;
+      select.appendChild(option);
+    });
+    var option = document.createElement('option');
+    option.value = '__new__';
+    option.textContent = '＋ 新建寄存器组';
+    select.appendChild(option);
+    select.value = regGroups.length ? regGroups[0].id : '__new__';
+  }
+  function openRegImport() {
+    refreshRegisterData();
+    populateRegImportGroups();
+    document.getElementById('regimport-name').value = '导入寄存器表 ' + (regGroups.length + 1);
+    showRegModal('regimport-editor');
+    var textEl = document.getElementById('regimport-text');
+    textEl.focus();
+    textEl.select();
+  }
+  function closeRegImport() {
+    hideRegModal('regimport-editor');
+  }
+  function runRegImport() {
+    var source = document.getElementById('regimport-text').value;
+    if (!source.trim()) { SF.toast('请先粘贴寄存器表或代码'); return; }
+    var registers = SF.regmap.parseRegisterText(source);
+    if (!registers.length) {
+      SF.toast('未识别到寄存器，请检查格式');
+      return;
+    }
+    var groupId = document.getElementById('regimport-group').value;
+    var group = findRegGroup(groupId);
+    if (!group) {
+      group = SF.regmap.newGroup('导入寄存器组');
+      regGroups.push(group);
+    }
+    var tableName = document.getElementById('regimport-name').value.trim() || '导入寄存器表';
+    var used = Object.create(null);
+    group.tables.forEach(function (table) { used[table.name] = true; });
+    if (used[tableName]) {
+      var baseName = tableName;
+      var n = 2;
+      while (used[baseName + ' ' + n]) n += 1;
+      tableName = baseName + ' ' + n;
+    }
+    var table = SF.regmap.newTable(tableName);
+    table.registers = registers;
+    group.tables.push(table);
+    closeRegImport();
+    commitRegisters('已识别 ' + registers.length + ' 个寄存器并插入「' + tableName + '」');
+  }
+
+  function exportRegisters(format) {
+    var groups = refreshRegisterData();
+    if (!groups.length) { SF.toast('当前文档还没有寄存器定义'); return; }
+    var base = String(current.title || '寄存器').replace(/\.[^.]+$/, '');
+    var stem = base.replace(/[\\/:*?"<>|]/g, '_') + '-寄存器';
+    if (format === 'md') {
+      writeExportFile(stem + '.md',
+        SF.regmap.toMarkdown(groups, { title: base + ' 寄存器手册' }),
+        'text/markdown');
+      return;
+    }
+    if (format === 'html') {
+      ensureDocCss().then(function () {
+        var html = SF.regmap.toHtml(groups, {
+          title: base + ' 寄存器手册',
+          css: docCss,
+          theme: read('sf-desk-theme') || 'paper'
+        });
+        writeExportFile(stem + '.html', html, 'text/html');
+      });
+      return;
+    }
+    if (format === 'xlsx') {
+      if (!api.available) { SF.toast('Excel 导出需要桌面端'); return; }
+      var root = workspace.getRoot();
+      if (!root) { SF.toast('请先打开工作区'); return; }
+      api.exportRegmapXlsx(root, stem + '.xlsx', JSON.stringify({ groups: groups }))
+        .then(function (out) { SF.toast('已导出：' + displayPath(out)); })
+        .catch(function (err) {
+          SF.toast('导出失败：' + (err && err.message ? err.message : err));
+        });
+      return;
+    }
+    var codeSpec = {
+      'c-struct': { ext: '-C结构体.h', mime: 'text/x-c' },
+      'c-macro': { ext: '-C宏.h', mime: 'text/x-c' },
+      'v-struct': { ext: '-Verilog结构体.sv', mime: 'text/x-verilog' },
+      'v-macro': { ext: '-Verilog宏.vh', mime: 'text/x-verilog' }
+    }[format];
+    if (codeSpec) {
+      writeExportFile(stem + codeSpec.ext, SF.regmap.toCode(groups, format), codeSpec.mime);
+    }
+  }
+
+  function bindRegisters() {
+    var tree = document.getElementById('reg-tree');
+    if (!tree) return;
+    tree.addEventListener('click', onRegTreeClick);
+    tree.addEventListener('dblclick', onRegTreeDblClick);
+    tree.addEventListener('change', onRegTreeChange);
+    tree.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      var input = event.target.closest ? event.target.closest('[data-reg-group-base]') : null;
+      if (!input) return;
+      event.preventDefault();
+      input.blur();
+    });
+    tree.addEventListener('dragstart', onRegDragStart);
+    tree.addEventListener('dragend', clearRegDrag);
+    tree.addEventListener('dragover', onRegDragOver);
+    tree.addEventListener('dragleave', function (event) {
+      if (!event.relatedTarget || !tree.contains(event.relatedTarget)) {
+        clearRegDropMarks();
+        regDrop = null;
+      }
+    });
+    tree.addEventListener('drop', onRegDrop);
+    document.getElementById('btn-reg-group-add').addEventListener('click', function () {
+      openRegGroupEditor(null);
+    });
+    document.getElementById('btn-reg-import').addEventListener('click', openRegImport);
+    $$('#registers-panel .reg-export button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        exportRegisters(button.getAttribute('data-format'));
+      });
+    });
+    $$('#registers-panel [data-code-format]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var more = button.closest('.reg-code-more');
+        if (more) more.removeAttribute('open');
+        exportRegisters(button.getAttribute('data-code-format'));
+      });
+    });
+    document.getElementById('reggroup-save').addEventListener('click', saveRegGroupEditor);
+    document.getElementById('reggroup-cancel').addEventListener('click', closeRegGroupEditor);
+    document.getElementById('regtable-save').addEventListener('click', saveRegTableEditor);
+    document.getElementById('regtable-cancel').addEventListener('click', closeRegTableEditor);
+    document.getElementById('regtable-add-reg').addEventListener('click', function () {
+      openRegisterEditor(-1);
+    });
+    document.getElementById('register-save').addEventListener('click', saveRegisterEditor);
+    document.getElementById('register-cancel').addEventListener('click', closeRegisterEditor);
+    document.getElementById('regfield-add').addEventListener('click', function () {
+      addRegFieldRow({ width: 1 }, 1);
+      updateRegFieldRanges();
+    });
+    document.getElementById('regimport-run').addEventListener('click', runRegImport);
+    document.getElementById('regimport-cancel').addEventListener('click', closeRegImport);
+    var settingsButton = document.getElementById('btn-settings');
+    if (settingsButton) settingsButton.addEventListener('click', openSettings);
+    var helpButton = document.getElementById('btn-help');
+    if (helpButton) helpButton.addEventListener('click', openHelp);
+    var helpClose = document.getElementById('help-close');
+    if (helpClose) helpClose.addEventListener('click', closeHelp);
+    var helpRepo = document.getElementById('help-repo');
+    if (helpRepo) {
+      helpRepo.addEventListener('click', function (event) {
+        event.preventDefault();
+        api.openUrl('https://gitee.com/wymvelyaten/tech-writer');
+      });
+    }
+    document.getElementById('settings-save').addEventListener('click', saveSettings);
+    document.getElementById('settings-cancel').addEventListener('click', closeSettings);
+    var regEditor = document.getElementById('register-editor');
+    regEditor.addEventListener('input', scheduleRegPreview);
+    regEditor.addEventListener('change', updateRegFieldRanges);
+    document.getElementById('register-preview-wrap').addEventListener('click', function () {
+      var width = parseInt(document.getElementById('register-width').value, 10) || 32;
+      var effective = SF.regmap.shouldWrap(width);
+      SF.regmap.setWrapMode(!effective);
+      updateRegFieldRanges();
+      SF.regmap.refreshFigures(doc);
+    });
+    bindRegFieldDrag();
+    if (SF.regmap.bindHover) SF.regmap.bindHover();
+    doc.addEventListener('click', function (event) {
+      var toggle = event.target.closest ? event.target.closest('[data-regmap-wrap-toggle]') : null;
+      if (!toggle || !doc.contains(toggle)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      var wrapped = SF.regmap.toggleWrap(doc);
+      if (regModalOpen('register-editor')) updateRegFieldRanges();
+      SF.toast(wrapped ? '位号已改为折行显示' : '位号已改为单行显示');
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      if (regModalOpen('register-editor')) {
+        event.stopPropagation();
+        closeRegisterEditor();
+      } else if (regModalOpen('regtable-editor')) {
+        event.stopPropagation();
+        closeRegTableEditor();
+      } else if (regModalOpen('reggroup-editor')) {
+        event.stopPropagation();
+        closeRegGroupEditor();
+      } else if (regModalOpen('regimport-editor')) {
+        event.stopPropagation();
+        closeRegImport();
+      } else if (regModalOpen('settings-editor')) {
+        event.stopPropagation();
+        closeSettings();
+      } else if (regModalOpen('help-editor')) {
+        event.stopPropagation();
+        closeHelp();
+      }
+    });
+  }
+
+  function openSettings() {
+    var select = document.getElementById('settings-reg-split');
+    if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
+    ['term', 'link', 'note'].forEach(function (kind) {
+      var box = document.getElementById('settings-tip-' + kind);
+      if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
+    });
+    showRegModal('settings-editor');
+  }
+  function closeSettings() {
+    hideRegModal('settings-editor');
+  }
+  function openHelp() {
+    var versionEl = document.getElementById('help-version');
+    if (versionEl) versionEl.textContent = appVersionLabel;
+    showRegModal('help-editor');
+  }
+  function closeHelp() {
+    hideRegModal('help-editor');
+  }
+  function saveSettings() {
+    var select = document.getElementById('settings-reg-split');
+    var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
+    ['term', 'link', 'note'].forEach(function (kind) {
+      var box = document.getElementById('settings-tip-' + kind);
+      if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
+    });
+    closeSettings();
+    SF.regmap.refreshFigures(doc);
+    SF.regmap.refreshFigures(preview);
+    if (regModalOpen('register-editor')) updateRegFieldRanges();
+    SF.toast('设置已保存：默认拆分单位每 ' + applied + ' 字节');
+  }
+
+  function onSelectionTerm(pending) {
+    if (!pending || !pending.quote) return;
+    openTermEditor({
+      quote: pending.quote,
+      path: current.path
+    });
+    var sel = window.getSelection();
+    if (sel) { try { sel.removeAllRanges(); } catch (e) {} }
+  }
+  async function jumpToTerm(term) {
+    if (!term) return;
+    if (term.path && term.quote) {
+      await openFile(term.path);
+      if (!isEditable()) return;
+      if (view !== 'wysiwyg') await setView('wysiwyg');
+      selectQuote(term.quote);
+      return;
+    }
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view !== 'wysiwyg') await setView('wysiwyg');
+    var marks = SF.$$('span.term-mark', doc);
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].getAttribute('data-term-id') !== term.id) continue;
+      marks[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      marks[i].classList.add('term-flash');
+      (function (mark) {
+        setTimeout(function () { mark.classList.remove('term-flash'); }, 1400);
+      })(marks[i]);
+      return;
+    }
+    SF.toast('当前文档中没有找到该术语');
+  }
+  function rangeFromOffsets(block, start, end) {
+    var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null, false);
+    var pos = 0, startNode = null, startOff = 0, endNode = null, endOff = 0, node;
+    while ((node = walker.nextNode())) {
+      var len = node.nodeValue.length;
+      if (!startNode && start <= pos + len) {
+        startNode = node;
+        startOff = Math.max(0, start - pos);
+      }
+      if (startNode && end <= pos + len) {
+        endNode = node;
+        endOff = Math.max(0, end - pos);
+        break;
+      }
+      pos += len;
+    }
+    if (!startNode || !endNode) return null;
+    var range = document.createRange();
+    range.setStart(startNode, startOff);
+    range.setEnd(endNode, endOff);
+    return range;
+  }
+  function selectQuote(quote) {
+    if (!quote) return false;
+    var selector = 'p,li,td,th,caption,dt,dd,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote,pre';
+    var blocks = SF.$$(selector, doc);
+    for (var i = 0; i < blocks.length; i++) {
+      var index = blocks[i].textContent.indexOf(quote);
+      if (index < 0) continue;
+      var range = rangeFromOffsets(blocks[i], index, index + quote.length);
+      if (!range) continue;
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      doc.focus();
+      var host = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
+      if (host && host.scrollIntoView) host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return true;
+    }
+    SF.toast('未在当前文档中找到该术语的原文');
+    return false;
+  }
+
+  /* ---------- annexes & references ---------- */
+  function markdownNow() {
+    if (!isEditable()) return current.md;
+    if (view === 'wysiwyg' && mdDirty) {
+      current.md = SF.markdown.toMarkdown(doc);
+      mdDirty = false;
+    }
+    return current.md;
+  }
+  function showSidePanel(name) {
+    if (SIDE_VIEWS.indexOf(name) < 0) return;
+    applySidebar(false);
+    setLeftView(name);
+  }
+  function renderSections() {
+    var md = isEditable() ? markdownNow() : null;
+    renderAnnexPanel(md);
+    renderRefPanel(md);
+    renderLinks(md);
+    renderFiguresPanel(md);
+    updateRegistersFor(md);
+  }
+  function renderAnnexPanel(md) {
+    var listEl = document.getElementById('annex-list');
+    var emptyEl = document.getElementById('annex-empty');
+    var countEl = document.getElementById('annex-count');
+    if (!listEl) return;
+    var annexes = md == null ? [] : SF.markdown.parseAnnexes(md);
+    listEl.innerHTML = '';
+    if (countEl) countEl.textContent = String(annexes.length);
+    if (emptyEl) emptyEl.style.display = annexes.length ? 'none' : 'block';
+    annexes.forEach(function (annex) {
+      var item = document.createElement('div');
+      item.className = 'annex-item';
+      var line = document.createElement('div');
+      line.className = 'annex-line';
+      line.innerHTML =
+        '<span class="annex-letter">' + SF.escapeHtml(annex.letter) + '</span>' +
+        '<span class="annex-title">' + SF.escapeHtml(annex.title || '（未命名附录）') + '</span>';
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'annex-add';
+      add.textContent = '+ 小节';
+      add.title = '在附录 ' + annex.letter + ' 中新增小节';
+      add.addEventListener('click', function (event) {
+        event.stopPropagation();
+        addAnnexSub(annex);
+      });
+      line.appendChild(add);
+      line.addEventListener('click', function () {
+        jumpToHeadingText(annex.title || ('附录 ' + annex.letter), annex.line);
+      });
+      item.appendChild(line);
+      annex.children.forEach(function (child) {
+        var sub = document.createElement('div');
+        sub.className = 'annex-sub';
+        sub.innerHTML = '<span class="no">' + SF.escapeHtml(child.number) + '</span>' +
+          SF.escapeHtml(child.title || '（未命名小节）');
+        sub.addEventListener('click', function () {
+          jumpToHeadingText(child.title || child.number, child.line);
+        });
+        item.appendChild(sub);
+      });
+      listEl.appendChild(item);
+    });
+  }
+  function renderRefPanel(md) {
+    var listEl = document.getElementById('ref-list');
+    var emptyEl = document.getElementById('refs-empty');
+    var countEl = document.getElementById('ref-count');
+    if (!listEl) return;
+    var parsed = md == null ? { entries: [], start: -1 } : SF.markdown.parseReferences(md);
+    var entries = parsed.entries;
+    listEl.innerHTML = '';
+    if (countEl) countEl.textContent = String(entries.length);
+    if (emptyEl) emptyEl.style.display = entries.length ? 'none' : 'block';
+    entries.forEach(function (entry) {
+      var li = document.createElement('li');
+      li.className = 'ref-item';
+      li.innerHTML =
+        '<span class="ref-key">[' + SF.escapeHtml(entry.key) + ']</span>' +
+        '<span class="ref-text">' + SF.escapeHtml(entry.text) + '</span>';
+      var ins = document.createElement('button');
+      ins.type = 'button';
+      ins.className = 'ref-ins';
+      ins.textContent = '插入';
+      ins.title = '在光标处插入引用 [' + entry.key + ']';
+      ins.addEventListener('click', function (event) {
+        event.stopPropagation();
+        insertCitation(entry.key);
+      });
+      li.appendChild(ins);
+      li.addEventListener('click', function () {
+        jumpToHeadingText('参考文献', entry.line);
+      });
+      listEl.appendChild(li);
+    });
+  }
+  /* ---------- anchors & links ---------- */
+  var LINK_GROUPS_KEY = 'sf-desk-link-groups';
+  var linkGroupState = null;
+  function linkGroups() {
+    if (!linkGroupState) {
+      try { linkGroupState = JSON.parse(read(LINK_GROUPS_KEY) || '{}') || {}; }
+      catch (e) { linkGroupState = {}; }
+    }
+    return linkGroupState;
+  }
+  function linkGroupOpen(kind) {
+    return linkGroups()[kind] !== false;
+  }
+  function toggleLinkGroup(kind) {
+    var state = linkGroups();
+    state[kind] = !linkGroupOpen(kind);
+    store(LINK_GROUPS_KEY, JSON.stringify(state));
+    refreshLinksPanel();
+  }
+
+  function renderLinks(md) {
+    var listEl = document.getElementById('link-list');
+    var emptyEl = document.getElementById('links-empty');
+    var countEl = document.getElementById('link-count');
+    var badgeEl = document.getElementById('link-badge');
+    if (!listEl) return;
+    var markdown = md !== undefined ? md : (isEditable() ? markdownNow() : null);
+    var anchors = markdown == null ? [] : SF.links.parseAnchors(markdown);
+    var links = markdown == null ? [] : SF.links.parseLinks(markdown);
+    var ids = Object.create(null);
+    if (markdown != null) {
+      SF.links.collectHeadings(markdown).forEach(function (h) { ids[h.id] = true; });
+      anchors.forEach(function (a) { ids[a.id] = true; });
+    }
+    function internalId(link) {
+      var id = String(link.target || '').replace(/^#/, '');
+      try { id = decodeURIComponent(id); } catch (e) {}
+      return id;
+    }
+    var broken = links.filter(function (link) {
+      return link.kind === 'internal' && !ids[internalId(link)];
+    });
+    var normalLinks = links.filter(function (link) {
+      return !(link.kind === 'internal' && !ids[internalId(link)]);
+    });
+    var total = anchors.length + links.length;
+    listEl.innerHTML = '';
+    var countText = anchors.length + ' 个锚点 · ' + links.length + ' 个链接';
+    if (broken.length) countText += ' · ' + broken.length + ' 个失配';
+    if (countEl) countEl.textContent = countText;
+    if (badgeEl) badgeEl.textContent = String(total);
+    if (emptyEl) emptyEl.style.display = total ? 'none' : 'block';
+    if (!total) return;
+
+    function group(kind, title, count) {
+      var open = linkGroupOpen(kind);
+      var sec = document.createElement('section');
+      sec.className = 'link-group' + (open ? '' : ' collapsed');
+      sec.setAttribute('data-group', kind);
+      var head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'link-group-title';
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      head.innerHTML = '<span class="caret"></span><span class="gttl">' +
+        SF.escapeHtml(title) + '</span><em>' + count + '</em>';
+      head.addEventListener('click', function () { toggleLinkGroup(kind); });
+      var body = document.createElement('ul');
+      body.className = 'link-group-body';
+      sec.appendChild(head);
+      sec.appendChild(body);
+      listEl.appendChild(sec);
+      return body;
+    }
+
+    if (anchors.length) {
+      var anchorBody = group('anchor', '锚点', anchors.length);
+      anchors.forEach(function (anchor) {
+        var li = document.createElement('li');
+        li.className = 'link-item';
+        li.title = '跳转到锚点';
+        var main = document.createElement('div');
+        main.className = 'link-item-main';
+        main.innerHTML = '<div class="link-item-label">' + SF.escapeHtml(anchor.label) + '</div>' +
+          '<div class="link-item-id">#' + SF.escapeHtml(anchor.id) + '</div>';
+        var actions = document.createElement('div');
+        actions.className = 'link-item-actions';
+        var linkBtn = document.createElement('button');
+        linkBtn.type = 'button';
+        linkBtn.textContent = '链接';
+        linkBtn.title = '创建指向此锚点的引用';
+        linkBtn.addEventListener('click', function (event) {
+          event.stopPropagation();
+          openLinkEditor({ internal: anchor.id, text: savedDocText || anchor.label });
+        });
+        var delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.textContent = '删除';
+        delBtn.title = '删除此锚点';
+        delBtn.addEventListener('click', function (event) {
+          event.stopPropagation();
+          deleteAnchor(anchor);
+        });
+        actions.appendChild(linkBtn);
+        actions.appendChild(delBtn);
+        li.appendChild(main);
+        li.appendChild(actions);
+        li.addEventListener('click', function () { jumpToAnchor(anchor); });
+        anchorBody.appendChild(li);
+      });
+    }
+
+    function linkItem(link, isBroken) {
+      var internal = link.kind === 'internal';
+      var li = document.createElement('li');
+      li.className = 'link-item' + (isBroken ? ' is-broken' : '');
+      li.title = isBroken ? '目标不存在：' + link.target :
+        (internal ? '跳转到文内位置' : '在浏览器中打开');
+      var main = document.createElement('div');
+      main.className = 'link-item-main';
+      main.innerHTML = '<div class="link-item-label">' + SF.escapeHtml(link.text) +
+        (isBroken ? '<span class="link-broken-tag">失配</span>' : '') + '</div>' +
+        '<div class="link-item-id">' + SF.escapeHtml(link.target) + '</div>';
+      var actions = document.createElement('div');
+      actions.className = 'link-item-actions';
+      var openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.textContent = isBroken ? '检查' : (internal ? '定位' : '打开');
+      openBtn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (isBroken) SF.toast('目标不存在：' + link.target + '，请检查锚点或标题');
+        else followLink(link);
+      });
+      actions.appendChild(openBtn);
+      li.appendChild(main);
+      li.appendChild(actions);
+      li.addEventListener('click', function () {
+        if (isBroken) SF.toast('目标不存在：' + link.target + '，请检查锚点或标题');
+        else followLink(link);
+      });
+      return li;
+    }
+
+    if (normalLinks.length) {
+      var linkBody = group('link', '链接', normalLinks.length);
+      normalLinks.forEach(function (link) { linkBody.appendChild(linkItem(link, false)); });
+    }
+    if (broken.length) {
+      var brokenBody = group('broken', '失配链接', broken.length);
+      broken.forEach(function (link) { brokenBody.appendChild(linkItem(link, true)); });
+    }
+  }
+
+  /* ---------- 图片与表格：题注 ---------- */
+  var figFocusIndex = -1;
+
+  function figureOrdinals(figs) {
+    var counters = { image: 0, table: 0 };
+    figs.forEach(function (fig) {
+      counters[fig.kind] = (counters[fig.kind] || 0) + 1;
+      fig.ordinal = counters[fig.kind];
+    });
+    return figs;
+  }
+
+  function renderFiguresPanel(md) {
+    var listEl = document.getElementById('fig-list');
+    var emptyEl = document.getElementById('figures-empty');
+    var countEl = document.getElementById('fig-count');
+    if (!listEl) return;
+    var markdown = md !== undefined ? md : (isEditable() ? markdownNow() : null);
+    var figs = markdown == null ? [] : figureOrdinals(SF.markdown.parseFigures(markdown));
+    listEl.innerHTML = '';
+    if (countEl) countEl.textContent = String(figs.length);
+    if (emptyEl) emptyEl.style.display = figs.length ? 'none' : 'block';
+    figs.forEach(function (fig) {
+      var isImage = fig.kind === 'image';
+      var item = document.createElement('div');
+      item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
+      item.title = isImage ? (fig.src || '图片') : '表格 ' + fig.ordinal;
+
+      var media = document.createElement('div');
+      media.className = 'fig-thumb' + (isImage ? '' : ' is-table');
+      if (isImage && fig.src) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = assetUrl(fig.src);
+        img.addEventListener('error', function () { img.remove(); });
+        media.appendChild(img);
+      } else {
+        media.innerHTML = '<span class="fig-thumb-icon">▦</span>';
+      }
+
+      var body = document.createElement('div');
+      body.className = 'fig-item-body';
+      body.innerHTML =
+        '<div class="fig-item-head"><span class="fig-no">' + (isImage ? '图 ' : '表 ') + fig.ordinal +
+        '</span><span class="fig-src">' + SF.escapeHtml(isImage ? SF.basename(fig.src || '') : 'Markdown 表格') +
+        '</span></div>' +
+        '<div class="fig-item-caption' + (fig.caption ? '' : ' empty') + '">' +
+        SF.escapeHtml(fig.caption || '（无题注，点击「题注」添加）') + '</div>';
+
+      var actions = document.createElement('div');
+      actions.className = 'fig-item-actions';
+      var capBtn = document.createElement('button');
+      capBtn.type = 'button';
+      capBtn.textContent = fig.caption ? '改题注' : '加题注';
+      capBtn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        editFigureCaption(fig);
+      });
+      actions.appendChild(capBtn);
+
+      item.appendChild(media);
+      item.appendChild(body);
+      item.appendChild(actions);
+      item.addEventListener('click', function () { jumpToFigure(fig); });
+      listEl.appendChild(item);
+    });
+  }
+
+  function refreshFiguresPanel() {
+    renderFiguresPanel(isEditable() ? markdownNow() : null);
+  }
+
+  /* 在渲染视图中按「同类型序号 / 题注文本」找回对应的 figure 元素。 */
+  function findFigureElement(fig) {
+    var all = $$('figure.sf-fig', doc);
+    var same = all.filter(function (el) {
+      return el.getAttribute('data-fig-kind') === fig.kind;
+    });
+    if (fig.caption) {
+      for (var i = 0; i < same.length; i++) {
+        var cap = same[i].querySelector('figcaption');
+        if (cap && cap.textContent.trim() === fig.caption.trim()) return same[i];
+      }
+    }
+    return same[fig.ordinal - 1] || null;
+  }
+
+  function flashElement(el) {
+    if (!el) return;
+    el.classList.remove('sf-fig-flash');
+    void el.offsetWidth;
+    el.classList.add('sf-fig-flash');
+    setTimeout(function () { el.classList.remove('sf-fig-flash'); }, 1200);
+  }
+
+  async function jumpToFigure(fig) {
+    if (!fig) return;
+    figFocusIndex = fig.index;
+    refreshFiguresPanel();
+    if (view === 'wysiwyg') {
+      var el = findFigureElement(fig);
+      if (el) { scrollToElement(el); flashElement(el); return; }
+    }
+    await setView('source');
+    jumpToLine(fig.line);
+  }
+
+  function currentFigure() {
+    if (!isEditable()) return null;
+    var figs = figureOrdinals(SF.markdown.parseFigures(markdownNow()));
+    if (!figs.length) return null;
+    if (view === 'wysiwyg') {
+      var sel = window.getSelection();
+      var node = sel && sel.rangeCount ? sel.anchorNode : null;
+      var host = node && node.nodeType === 3 ? node.parentNode : node;
+      var figure = host && host.closest ? host.closest('figure.sf-fig') : null;
+      if (figure) {
+        var kind = figure.getAttribute('data-fig-kind') || 'image';
+        var sameKind = $$('figure.sf-fig', doc).filter(function (el) {
+          return el.getAttribute('data-fig-kind') === kind;
+        });
+        var ordinal = sameKind.indexOf(figure) + 1;
+        for (var i = 0; i < figs.length; i++) {
+          if (figs[i].kind === kind && figs[i].ordinal === ordinal) return figs[i];
+        }
+      }
+    } else {
+      var pos = source.selectionStart || 0;
+      var caretLine = source.value.slice(0, pos).split('\n').length - 1;
+      for (var j = 0; j < figs.length; j++) {
+        if (caretLine >= figs[j].line && caretLine <= figs[j].endLine + 2) return figs[j];
+      }
+    }
+    for (var k = 0; k < figs.length; k++) if (figs[k].index === figFocusIndex) return figs[k];
+    return figs.length === 1 ? figs[0] : null;
+  }
+
+  function editFigureCaption(fig) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (!fig) { SF.toast('请先把光标放在图片或表格上，或在「图表」侧栏选择一项'); return; }
+    var input = window.prompt('题注文字（留空则删除题注）', fig.caption || '');
+    if (input === null) return;
+    var text = input.replace(/\s+/g, ' ').trim();
+    var lines = markdownNow().split('\n');
+    if (fig.captionLine >= 0 && fig.captionLine < lines.length) {
+      lines.splice(fig.captionLine, 1);
+    }
+    if (text) {
+      var at = fig.endLine + 1;
+      if (lines[at] !== undefined && !lines[at].trim()) at += 1;
+      lines.splice(at, 0, '^ ' + text);
+    }
+    figFocusIndex = typeof fig.index === 'number' ? fig.index : figFocusIndex;
+    replaceMarkdown(lines.join('\n'));
+    SF.toast(text ? '题注已更新，与' + (fig.kind === 'image' ? '图片' : '表格') + '绑定' : '题注已删除');
+  }
+
+  function insertCaption() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var fig = currentFigure();
+    if (!fig) { SF.toast('未找到可绑定的图片或表格：请把光标放在图片/表格上，或先在「图表」侧栏选择一项'); return; }
+    editFigureCaption(fig);
+  }
+
+  async function followLink(link) {
+    if (!link) return;
+    if (link.kind !== 'internal') { openExternalUrl(link.target); return; }
+    var id = link.target.replace(/^#/, '');
+    try { id = decodeURIComponent(id); } catch (e) {}
+    if (view !== 'wysiwyg') await setView('wysiwyg');
+    if (!SF.links.jumpToId(doc, id)) SF.toast('未找到文内位置：' + id);
+  }
+
+  /* 悬浮在笔记标记上时显示笔记内容；与链接提示各自独立，可同时出现。 */
+  function bindNoteTips() {
+    var tipEl = document.getElementById('note-tip');
+    if (!tipEl) return;
+    var roots = [doc, preview];
+    var timer = 0;
+    var active = null;
+
+    function annOf(id) {
+      var items = annotations ? annotations.getList() : [];
+      for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i];
+      return null;
+    }
+    function markFrom(node) {
+      if (!node || !node.closest) return null;
+      var mark = node.closest('mark.annot[data-annot-id]');
+      if (!mark) return null;
+      for (var i = 0; i < roots.length; i++) if (roots[i].contains(mark)) return mark;
+      return null;
+    }
+    function hide() {
+      clearTimeout(timer);
+      active = null;
+      if (SF.tips) { SF.tips.hide('note'); return; }
+      tipEl.classList.remove('show');
+    }
+    function place(target) {
+      if (SF.tips) SF.tips.place(tipEl, target);
+    }
+
+    document.addEventListener('mouseover', function (event) {
+      if (SF.tips && !SF.tips.enabled('note')) { if (active) hide(); return; }
+      var mark = markFrom(event.target);
+      if (!mark) { if (active) hide(); return; }
+      var ann = annOf(mark.getAttribute('data-annot-id'));
+      if (!ann || !ann.note) { hide(); return; }
+      active = mark;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        tipEl.textContent = '笔记：' + ann.note;
+        tipEl.classList.add('show');
+        place(mark);
+      }, 60);
+    });
+    document.addEventListener('mouseout', function (event) {
+      var mark = markFrom(event.target);
+      if (!mark) return;
+      var related = event.relatedTarget;
+      if (related && mark.contains(related)) return;
+      hide();
+    });
+    window.addEventListener('scroll', hide, true);
+    document.addEventListener('mousedown', hide, true);
+  }
+
+  function refreshLinksPanel() {
+    renderLinks(isEditable() ? markdownNow() : null);
+  }
+
+  function createAnchorFromSelection(payload) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view !== 'wysiwyg') { SF.toast('请在渲染视图中选择内容后再创建锚点'); return; }
+    if (!payload || !payload.quote) { SF.toast('请先选中一段内容'); return; }
+    var label = SF.links.cleanLabel(payload.quote, 60);
+    var added = SF.links.insertAnchor(payload, label);
+    if (!added) { SF.toast('无法在此处创建锚点'); return; }
+    markDirty();
+    refreshLinksPanel();
+    scheduleSave();
+    SF.toast('已创建锚点「' + label + '」，可在「链接」侧栏管理');
+  }
+
+  function addAnchorFromSidebar() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view === 'wysiwyg') {
+      var payload = SF.links.selectionPayload(doc);
+      if (payload) { createAnchorFromSelection(payload); return; }
+    }
+    var label = window.prompt('新锚点名称', '');
+    if (label === null) return;
+    label = SF.links.cleanLabel(label, 60);
+    var id = SF.links.newAnchorId();
+    insertMarkdownAtEnd(SF.links.marker(id, label));
+    SF.toast('已在文末创建锚点「' + label + '」');
+  }
+
+  function normalizeUrl(value) {
+    var url = String(value || '').trim();
+    if (!url) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    if (/^mailto:/i.test(url)) return url;
+    if (/^www\./i.test(url)) return 'https://' + url;
+    if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(url)) return 'https://' + url;
+    return '';
+  }
+
+  function fillLinkTargets(markdown, selectedId) {
+    var select = document.getElementById('link-target');
+    if (!select) return;
+    select.innerHTML = '';
+    var none = document.createElement('option');
+    none.value = '';
+    none.textContent = '（不使用文内位置）';
+    select.appendChild(none);
+    var anchors = SF.links.parseAnchors(markdown);
+    var headings = SF.links.collectHeadings(markdown);
+    if (anchors.length) {
+      var ag = document.createElement('optgroup');
+      ag.label = '锚点';
+      anchors.forEach(function (anchor) {
+        var opt = document.createElement('option');
+        opt.value = '#' + anchor.id;
+        opt.textContent = anchor.label + '（#' + anchor.id + '）';
+        ag.appendChild(opt);
+      });
+      select.appendChild(ag);
+    }
+    if (headings.length) {
+      var hg = document.createElement('optgroup');
+      hg.label = '标题';
+      headings.forEach(function (heading) {
+        var opt = document.createElement('option');
+        opt.value = '#' + heading.id;
+        opt.textContent = new Array(heading.level + 1).join('　') + heading.text;
+        hg.appendChild(opt);
+      });
+      select.appendChild(hg);
+    }
+    if (selectedId) select.value = '#' + selectedId;
+  }
+
+  function openLinkFromSelection(payload) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    openLinkEditor({
+      text: payload ? payload.quote : '',
+      quote: payload ? payload.quote : '',
+      range: payload ? payload.range : null
+    });
+  }
+
+  function openLinkEditor(opts) {
+    opts = opts || {};
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var modal = document.getElementById('link-editor');
+    var textEl = document.getElementById('link-text');
+    var urlEl = document.getElementById('link-url');
+    var quoteEl = document.getElementById('link-quote');
+    var targetEl = document.getElementById('link-target');
+    if (!modal || !textEl || !urlEl || !quoteEl || !targetEl) return;
+    var markdown = markdownNow();
+    var text = opts.text || '';
+    if (view === 'wysiwyg') {
+      var range = opts.range || null;
+      if (!range) {
+        var sel = window.getSelection();
+        if (sel && sel.rangeCount && doc.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+          range = sel.getRangeAt(0).cloneRange();
+        } else if (savedDocRange && doc.contains(savedDocRange.commonAncestorContainer)) {
+          range = savedDocRange.cloneRange();
+        }
+      }
+      if (!text && range && !range.collapsed) text = range.toString();
+      if (!text && savedDocText) text = savedDocText;
+      linkEditing = { mode: 'wysiwyg', range: range };
+    } else {
+      var start = source.selectionStart;
+      var end = source.selectionEnd;
+      if (!text && end > start) text = source.value.slice(start, end);
+      linkEditing = { mode: 'source', start: start, end: end };
+    }
+    textEl.value = text;
+    urlEl.value = '';
+    quoteEl.textContent = text ? '「' + text + '」' : '（未选择文字，将插入新的链接文字）';
+    fillLinkTargets(markdown, opts.internal || '');
+    modal.classList.remove('hidden');
+    targetEl.focus();
+  }
+
+  function closeLinkEditor() {
+    var modal = document.getElementById('link-editor');
+    if (modal) modal.classList.add('hidden');
+    linkEditing = null;
+  }
+
+  function saveLinkEditor() {
+    if (!linkEditing) return;
+    var textEl = document.getElementById('link-text');
+    var urlEl = document.getElementById('link-url');
+    var targetEl = document.getElementById('link-target');
+    var text = (textEl.value || '').trim() || '链接文字';
+    var url = (urlEl.value || '').trim();
+    var href = targetEl.value || '';
+    if (!href && url) {
+      href = normalizeUrl(url);
+      if (!href) { SF.toast('网址需以 http://、https:// 或 mailto: 开头'); return; }
+    }
+    if (!href) { SF.toast('请填写网址或选择文内位置'); return; }
+    if (href.charAt(0) === '#' && textEl.value.trim() === '') text = '链接';
+    if (linkEditing.mode === 'wysiwyg') {
+      var range = linkEditing.range;
+      if (!range || !doc.contains(range.commonAncestorContainer)) {
+        range = document.createRange();
+        range.selectNodeContents(doc);
+        range.collapse(false);
+      }
+      var startNode = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
+      var endNode = range.endContainer.nodeType === 3 ? range.endContainer.parentNode : range.endContainer;
+      var blockSel = 'p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,div.note';
+      var sb = startNode.closest ? startNode.closest(blockSel) : null;
+      var eb = endNode.closest ? endNode.closest(blockSel) : null;
+      if (range.collapsed || sb === eb) range.deleteContents();
+      else { range = range.cloneRange(); range.collapse(true); }
+      var link = document.createElement('a');
+      link.setAttribute('href', href);
+      link.textContent = text;
+      range.insertNode(link);
+      var after = document.createRange();
+      after.setStartAfter(link);
+      after.collapse(true);
+      var sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(after); }
+      markDirty();
+    } else {
+      var start = linkEditing.start;
+      var end = linkEditing.end;
+      var markdownLink = '[' + text.replace(/\]/g, '\\]') + '](' + href + ')';
+      source.setRangeText(markdownLink, start, end, 'end');
+      current.md = source.value;
+      mdDirty = false;
+      markDirty();
+      if (view === 'split') renderPreview();
+      scheduleSave();
+    }
+    closeLinkEditor();
+    refreshLinksPanel();
+    renderSections();
+    SF.toast('已插入链接');
+  }
+
+  async function jumpToAnchor(anchor) {
+    if (!isEditable()) return;
+    if (view !== 'wysiwyg') await setView('wysiwyg');
+    if (!SF.links.jumpToId(doc, anchor.id)) SF.toast('未找到锚点「' + anchor.label + '」');
+  }
+
+  function deleteAnchor(anchor) {
+    if (!isEditable()) return;
+    if (!window.confirm('删除锚点「' + anchor.label + '」？指向它的链接会变为普通文字。')) return;
+    if (view === 'wysiwyg') {
+      if (SF.links.removeAnchorDom(doc, anchor.id)) markDirty();
+      refreshLinksPanel();
+      scheduleSave();
+    } else {
+      replaceMarkdown(SF.links.removeAnchorMarkdown(markdownNow(), anchor.id));
+    }
+    SF.toast('已删除锚点');
+  }
+
+  function openExternalUrl(url) {
+    var value = normalizeUrl(url) || url;
+    if (api && api.available && api.openUrl) {
+      api.openUrl(value).catch(function () { SF.toast('无法打开链接'); });
+      return;
+    }
+    window.open(value, '_blank', 'noopener');
+  }
+
+  function jumpToHeadingText(text, line) {
+    if (view === 'wysiwyg' && text) {
+      var heads = SF.$$('h1,h2,h3,h4', doc);
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].textContent.indexOf(text) >= 0) {
+          heads[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
+          heads[i].classList.remove('section-flash');
+          void heads[i].offsetWidth;
+          heads[i].classList.add('section-flash');
+          return;
+        }
+      }
+    }
+    if (view === 'wysiwyg') setView('source');
+    jumpToLine(line);
+  }
+  function jumpToLine(line) {
+    if (line == null || line < 0) return;
+    var lines = source.value.split('\n');
+    if (line >= lines.length) return;
+    var offset = 0;
+    for (var i = 0; i < line; i++) offset += lines[i].length + 1;
+    source.focus();
+    source.setSelectionRange(offset, offset + lines[line].length);
+    var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+    source.scrollTop = Math.max(0, line * lineHeight - source.clientHeight / 3);
+  }
+  async function replaceMarkdown(md) {
+    current.md = md;
+    mdDirty = false;
+    saveAnnotations();
+    if (view === 'wysiwyg') {
+      await renderDoc();
+      outline.buildFromRoot(doc);
+    } else {
+      source.value = md;
+      updateLineNumbers();
+      if (view === 'split') await renderPreview();
+      outline.buildFromMarkdown(md);
+    }
+    lastOutlineSig = outlineSignature();
+    markDirty();
+    mdDirty = false;
+    scheduleSave();
+    scheduleCount();
+    renderSections();
+  }
+  function insertMarkdownAtEnd(block) {
+    var md = markdownNow().replace(/\s+$/, '');
+    replaceMarkdown(md + '\n\n' + block.replace(/\s+$/, '') + '\n');
+  }
+  function addAnnex() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var title = window.prompt('附录标题（可留空）', '');
+    if (title === null) return;
+    var annexes = SF.markdown.parseAnnexes(markdownNow());
+    var used = Object.create(null);
+    annexes.forEach(function (a) { used[a.letter] = true; });
+    var letter = 'A';
+    for (var c = 65; c <= 90; c++) {
+      var candidate = String.fromCharCode(c);
+      if (!used[candidate]) { letter = candidate; break; }
+    }
+    var heading = '## 附录 ' + letter + (title.trim() ? '　' + title.trim() : '');
+    insertMarkdownAtEnd(heading + '\n\n');
+    showSidePanel('annex');
+    SF.toast('已添加附录 ' + letter);
+  }
+  function addAnnexSub(annex) {
+    if (!isEditable()) return;
+    var title = window.prompt('附录 ' + annex.letter + ' 的小节标题', '');
+    if (title === null) return;
+    var lines = markdownNow().split('\n');
+    var number = annex.letter + '.' + (annex.children.length + 1);
+    var insertAt = annex.line + 1;
+    for (var i = annex.line + 1; i < lines.length; i++) {
+      if (/^##\s+/.test(lines[i])) { insertAt = i; break; }
+      insertAt = i + 1;
+    }
+    while (insertAt > annex.line + 1 && lines[insertAt - 1].trim() === '') insertAt--;
+    var block = ['', '### ' + number + (title.trim() ? '　' + title.trim() : ''), ''];
+    lines.splice.apply(lines, [insertAt, 0].concat(block));
+    replaceMarkdown(lines.join('\n'));
+    showSidePanel('annex');
+    SF.toast('已添加 ' + number);
+  }
+  function addReference() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var text = window.prompt('文献条目（可带 [编号] 前缀）', '');
+    if (text === null || !text.trim()) return;
+    var md = markdownNow();
+    var parsed = SF.markdown.parseReferences(md);
+    var body = text.trim();
+    if (!/^\[[^\]]+\]/.test(body)) body = '[' + (parsed.entries.length + 1) + '] ' + body;
+    if (parsed.start < 0) {
+      replaceMarkdown(md.replace(/\s+$/, '') + '\n\n## 参考文献\n\n- ' + body + '\n');
+    } else {
+      var lines = md.split('\n');
+      var at = parsed.entries.length ? parsed.entries[parsed.entries.length - 1].line + 1 : parsed.start + 1;
+      lines.splice(at, 0, '- ' + body);
+      replaceMarkdown(lines.join('\n'));
+    }
+    showSidePanel('refs');
+    SF.toast('已添加文献');
+  }
+  function insertCitation(key) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view === 'wysiwyg') {
+      doc.focus();
+      if (lastRange && doc.contains(lastRange.startContainer)) restoreCaret();
+      document.execCommand('insertText', false, '[' + key + ']');
+      markDirty();
+      scheduleSave();
+      scheduleCount();
+    } else {
+      insertSourceText('[' + key + ']');
+    }
+    SF.toast('已插入引用 [' + key + ']');
+  }
+
+  /* ---------- editing / autosave ---------- */
+  var scheduleSave = SF.debounce(function () { saveNow(false); }, 1400);
+  var schedulePreview = SF.debounce(function () { if (view === 'split') renderPreview(); }, 120);
+  var scheduleOutline = SF.debounce(function () { refreshOutline(); }, 500);
+  var scheduleCount = SF.debounce(updateCounts, 350);
+  var scheduleSections = SF.debounce(renderSections, 900);
+  var scheduleTermMarks = SF.debounce(refreshTermHighlights, 450);
+
+  doc.addEventListener('input', function () {
+    if (!isEditable()) return;
+    markDirty();
+    scheduleSave();
+    scheduleOutline();
+    scheduleCount();
+    scheduleSections();
+    scheduleTermMarks();
+    if (view === 'wysiwyg') {
+      slash.onInput();
+      scheduleProgress();
+    }
+  });
+
+  source.addEventListener('input', function () {
+    if (!isEditable()) return;
+    current.md = source.value;
+    mdDirty = false;
+    markDirty();
+    scheduleSave();
+    schedulePreview();
+    scheduleOutline();
+    scheduleCount();
+    scheduleSections();
+    updateLineNumbers();
+  });
+
+  doc.addEventListener('blur', function () { if (dirty) saveNow(false); });
+  source.addEventListener('blur', function () { if (dirty) saveNow(false); });
+  doc.addEventListener('compositionstart', function () { composing = true; });
+  doc.addEventListener('compositionend', function () {
+    composing = false;
+    scheduleTermMarks();
+  });
+
+  function outlineSignature() {
+    var heads = view === 'wysiwyg'
+      ? $$('h1,h2,h3,h4', doc)
+      : SF.outline.collectMarkdown(current.md);
+    return heads.map(function (h) {
+      var text = h.text || h.textContent;
+      return (h.level || h.tagName) + '|' +
+        String(text || '').replace(/\{no-term\}|\{无术语\}/g, '').trim();
+    }).join('\n');
+  }
+
+  function refreshOutline() {
+    if (!isEditable()) { outline.clear(); lastOutlineSig = ''; return; }
+    var sig = outlineSignature();
+    if (sig === lastOutlineSig) return;
+    lastOutlineSig = sig;
+    if (view === 'wysiwyg') outline.buildFromRoot(doc);
+    else outline.buildFromMarkdown(current.md);
+  }
+
+  function jumpToHeading(heading, mode) {
+    if (view === 'wysiwyg' && heading.el) {
+      scrollToElement(heading.el);
+      return;
+    }
+    if (heading.line == null) return;
+    var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+    source.scrollTo({ top: Math.max(0, heading.line * lineHeight - lineHeight * 2), behavior: 'smooth' });
+    var offset = 0;
+    var lines = source.value.split('\n');
+    for (var i = 0; i < heading.line; i++) offset += lines[i].length + 1;
+    source.focus();
+    source.setSelectionRange(offset, offset + (lines[heading.line] || '').length);
+    if (view === 'split') {
+      var heads = $$('h1,h2,h3,h4', preview);
+      var el = heads[heading.index];
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function updateLineNumbers() {
+    var count = source.value.split('\n').length;
+    var text = '';
+    for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
+    lineNumbers.textContent = text;
+    lineNumbers.scrollTop = source.scrollTop;
+    lineNumbersFor = source.value;
+  }
+  source.addEventListener('scroll', function () {
+    lineNumbers.scrollTop = source.scrollTop;
+    if (view === 'split') syncPreviewScroll('source');
+  });
+  document.getElementById('preview-pane').addEventListener('scroll', function () {
+    if (view === 'split') syncPreviewScroll('preview');
+  });
+  var syncing = false;
+  function syncPreviewScroll(from) {
+    if (syncing) return;
+    syncing = true;
+    var previewPane = document.getElementById('preview-pane');
+    var src = from === 'source' ? source : previewPane;
+    var dst = from === 'source' ? previewPane : source;
+    var srcMax = src.scrollHeight - src.clientHeight;
+    var dstMax = dst.scrollHeight - dst.clientHeight;
+    if (srcMax > 0 && dstMax > 0) {
+      dst.scrollTop = (src.scrollTop / srcMax) * dstMax;
+    }
+    setTimeout(function () { syncing = false; }, 30);
+  }
+
+  function updateCounts() {
+    if (!isEditable()) { wordEl.textContent = ''; return; }
+    var text = view === 'wysiwyg' ? doc.textContent : source.value;
+    wordEl.textContent = '约 ' + SF.countWords(text).toLocaleString() + ' 字';
+    if (current.path) {
+      var lines = view === 'wysiwyg' ? null : source.value.split('\n').length;
+      footLeft.textContent = VIEW_LABEL[view] + ' · ' + SF.basename(current.path) +
+        (lines ? ' · ' + lines + ' 行' : '');
+    }
+  }
+
+  /* ---------- 代码文件编辑（Verilog / SystemVerilog / C / C++） ---------- */
+  function renderCodeHighlight() {
+    if (current.kind !== 'code') return;
+    var codeEl = codeHighlight.querySelector('code');
+    if (!codeEl) {
+      codeEl = document.createElement('code');
+      codeHighlight.appendChild(codeEl);
+    }
+    codeEl.innerHTML = SF.highlightCode(codeSource.value, codeLangOf(current.path)) + '\n';
+    updateCodeLines();
+    syncCodeScroll();
+  }
+  function updateCodeLines() {
+    var count = codeSource.value.split('\n').length;
+    var text = '';
+    for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
+    codeLines.textContent = text;
+    codeLines.scrollTop = codeSource.scrollTop;
+  }
+  function syncCodeScroll() {
+    codeHighlight.scrollTop = codeSource.scrollTop;
+    codeHighlight.scrollLeft = codeSource.scrollLeft;
+  }
+  function updateCodeCounts() {
+    if (!isCodeDoc()) return;
+    wordEl.textContent = codeSource.value.split('\n').length + ' 行';
+  }
+  var scheduleCodeHighlight = SF.debounce(renderCodeHighlight, 60);
+
+  codeSource.addEventListener('input', function () {
+    if (!isCodeDoc()) return;
+    current.md = codeSource.value;
+    markDirty();
+    scheduleSave();
+    scheduleCodeHighlight();
+    updateCodeCounts();
+  });
+  codeSource.addEventListener('scroll', function () {
+    if (!isCodeDoc()) return;
+    codeLines.scrollTop = codeSource.scrollTop;
+    syncCodeScroll();
+  });
+  codeSource.addEventListener('blur', function () {
+    if (dirty) saveNow(false);
+  });
+  codeSource.addEventListener('keydown', function (event) {
+    if (event.key !== 'Tab') return;
+    event.preventDefault();
+    var start = codeSource.selectionStart;
+    var end = codeSource.selectionEnd;
+    codeSource.setRangeText('  ', start, end, 'end');
+    codeSource.dispatchEvent(new Event('input'));
+  });
+
+  var progressTicking = false;
+  function scheduleProgress() {
+    if (progressTicking) return;
+    progressTicking = true;
+    requestAnimationFrame(function () {
+      progressTicking = false;
+      updateProgress();
+    });
+  }
+  function updateProgress() {
+    if (view !== 'wysiwyg' || !isEditable()) { progress.style.width = '0'; return; }
+    var root = document.documentElement;
+    var max = root.scrollHeight - root.clientHeight;
+    var y = window.scrollY || root.scrollTop || 0;
+    progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0).toFixed(1) + '%';
+  }
+
+  /* ---------- formatting toolbar ---------- */
+  function bindUI() {
+    $$('.view-switch button').forEach(function (button) {
+      button.addEventListener('click', function () { setView(button.getAttribute('data-view')); });
+    });
+    themeSelect.addEventListener('change', function () {
+      var theme = SF.applyTheme(themeSelect.value);
+      store('sf-desk-theme', theme);
+    });
+    document.getElementById('btn-open-folder').addEventListener('click', chooseFolder);
+    document.getElementById('btn-empty-open').addEventListener('click', chooseFolder);
+    document.getElementById('btn-new').addEventListener('click', newFile);
+    document.getElementById('btn-empty-new').addEventListener('click', newFile);
+    document.getElementById('btn-refresh').addEventListener('click', async function () {
+      await workspace.refresh();
+      if (current.path) { await workspace.reveal(current.path); }
+    });
+    document.getElementById('btn-export-html').addEventListener('click', exportHtml);
+    var anchorBtn = document.getElementById('btn-link-anchor');
+    if (anchorBtn) anchorBtn.addEventListener('click', addAnchorFromSidebar);
+    var linkNewBtn = document.getElementById('btn-link-new');
+    if (linkNewBtn) linkNewBtn.addEventListener('click', function () { openLinkEditor({}); });
+    var linkSave = document.getElementById('link-save');
+    if (linkSave) linkSave.addEventListener('click', saveLinkEditor);
+    var linkCancel = document.getElementById('link-cancel');
+    if (linkCancel) linkCancel.addEventListener('click', closeLinkEditor);
+    var linkTarget = document.getElementById('link-target');
+    var linkUrl = document.getElementById('link-url');
+    if (linkTarget && linkUrl) {
+      linkTarget.addEventListener('change', function () {
+        if (linkTarget.value) linkUrl.value = '';
+      });
+      linkUrl.addEventListener('input', function () {
+        if (linkUrl.value.trim()) linkTarget.value = '';
+      });
+    }
+    document.addEventListener('selectionchange', function () {
+      var sel = window.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+      var range = sel.getRangeAt(0);
+      if (!doc.contains(range.commonAncestorContainer)) return;
+      savedDocRange = range.cloneRange();
+      savedDocText = sel.toString();
+    });
+    document.addEventListener('keydown', function (event) {
+      var modal = document.getElementById('link-editor');
+      if (event.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+        closeLinkEditor();
+        return;
+      }
+      if (event.key === 'Enter' && modal && !modal.classList.contains('hidden') &&
+          event.target && event.target.id === 'link-url') {
+        event.preventDefault();
+        saveLinkEditor();
+      }
+    });
+    imageInput.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(imageInput.files || []);
+      imageInput.value = '';
+      if (files.length) insertImages(files);
+    });
+
+    var formatBar = document.getElementById('format-bar');
+    formatBar.addEventListener('mousedown', function (event) {
+      if (event.target.closest('button')) event.preventDefault();
+    });
+    formatBar.addEventListener('click', function (event) {
+      var button = event.target.closest('button');
+      if (!button) return;
+      runCommand(button.getAttribute('data-cmd'));
+    });
+
+    $$('.activity[data-view]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var name = button.getAttribute('data-view');
+        if (leftView === name && !sidebarHidden) {
+          applySidebar(true);
+          return;
+        }
+        if (window.innerWidth <= 1000) document.body.classList.add('sb-open');
+        setLeftView(name);
+        applySidebar(false);
+      });
+    });
+    document.getElementById('activity-controls').addEventListener('click', function () {
+      if (window.innerWidth <= 1000) document.body.classList.add('rb-open');
+      applyRightbar(false);
+      setRightView('control');
+    });
+    document.getElementById('side-collapse').addEventListener('click', function () {
+      applySidebar(true);
+    });
+    document.getElementById('sb-toggle').addEventListener('click', function () {
+      if (window.innerWidth <= 1000) {
+        var opening = !document.body.classList.contains('sb-open');
+        document.body.classList.toggle('sb-open', opening);
+        if (opening) applySidebar(false);
+        return;
+      }
+      applySidebar(!sidebarHidden);
+    });
+    document.getElementById('rb-collapse').addEventListener('click', function () {
+      document.body.classList.remove('rb-open');
+      applyRightbar(true);
+    });
+    document.getElementById('rb-view-select').addEventListener('change', function (event) {
+      setRightView(event.target.value);
+    });
+
+    var handle = document.getElementById('sb-resize');
+    var MIN = 220, MAX = 520, DEFAULT = 286;
+    var width = DEFAULT;
+    var savedWidth = parseInt(read('sf-desk-sbw'), 10);
+    if (savedWidth >= MIN && savedWidth <= MAX) width = savedWidth;
+    function setSidebarVar(name, value) {
+      document.documentElement.style.setProperty(name, value + 'px');
+    }
+    /* live 为真时只更新侧栏自身宽度，正文让位宽度留给松手后统一更新，避免大文档连续重排。 */
+    function setWidth(value, live) {
+      width = SF.clamp(value | 0, MIN, MAX);
+      setSidebarVar('--sbw', width);
+      if (!live) setSidebarVar('--sboff', width);
+    }
+    setWidth(width);
+    var dragTarget = width;
+    var dragRaf = 0;
+    handle.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      event.preventDefault();
+      try { handle.setPointerCapture(event.pointerId); } catch (e) {}
+      var startX = event.clientX;
+      var startW = width;
+      dragTarget = startW;
+      document.body.classList.add('sb-resizing');
+      function move(ev) {
+        dragTarget = SF.clamp(startW + ev.clientX - startX, MIN, MAX);
+        if (dragRaf) return;
+        dragRaf = requestAnimationFrame(function () {
+          dragRaf = 0;
+          setWidth(dragTarget, true);
+        });
+      }
+      function up(ev) {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+        if (ev && ev.type === 'pointerup') {
+          dragTarget = SF.clamp(startW + ev.clientX - startX, MIN, MAX);
+        }
+        setWidth(dragTarget);
+        store('sf-desk-sbw', String(width));
+        /* 延迟两帧再恢复让位动画，确保本次定宽不触发平滑过渡。 */
+        requestAnimationFrame(function () {
+          syncJumpOffset();
+          if (view === 'wysiwyg') outline.updateActive();
+          requestAnimationFrame(function () {
+            document.body.classList.remove('sb-resizing');
+          });
+        });
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
+    handle.addEventListener('dblclick', function () {
+      /* 双击复位同样跳过让位动画，避免大文档再经历一次 0.22s 的逐帧重排。 */
+      document.body.classList.add('sb-resizing');
+      setWidth(DEFAULT);
+      store('sf-desk-sbw', String(DEFAULT));
+      requestAnimationFrame(function () {
+        syncJumpOffset();
+        if (view === 'wysiwyg') outline.updateActive();
+        requestAnimationFrame(function () {
+          document.body.classList.remove('sb-resizing');
+        });
+      });
+    });
+
+    var rbToggle = document.getElementById('rb-toggle');
+    rbToggle.addEventListener('click', function () {
+      if (window.innerWidth <= 1000) {
+        var opening = !document.body.classList.contains('rb-open');
+        document.body.classList.toggle('rb-open', opening);
+        if (opening) {
+          applyRightbar(false);
+        } else {
+          applyRightbar(true);
+        }
+        return;
+      }
+      applyRightbar(!rightHidden);
+    });
+    applyRightbar(rightHidden);
+    applySidebar(sidebarHidden);
+
+    document.getElementById('img-zoom-in').addEventListener('click', function () {
+      setImageZoom(imageZoom + 0.25);
+    });
+    document.getElementById('img-zoom-out').addEventListener('click', function () {
+      setImageZoom(imageZoom - 0.25);
+    });
+    document.getElementById('img-zoom-reset').addEventListener('click', function () {
+      setImageZoom(1);
+    });
+
+    document.getElementById('btn-term-add').addEventListener('click', function () {
+      openTermEditor({ term: '', def: '', quote: '', path: '' });
+    });
+    document.getElementById('term-filter').addEventListener('input', function (event) {
+      termFilter = event.target.value || '';
+      renderTerms();
+    });
+    $$('#terms-panel .term-export button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        exportTerms(button.getAttribute('data-format'));
+      });
+    });
+    document.getElementById('btn-annex-add').addEventListener('click', addAnnex);
+    document.getElementById('btn-ref-add').addEventListener('click', addReference);
+    var figCaptionBtn = document.getElementById('btn-fig-caption');
+    if (figCaptionBtn) figCaptionBtn.addEventListener('click', insertCaption);
+    bindTermEditor();
+    bindTermStyle();
+    bindTermTables();
+    bindTermTip();
+    bindRegisters();
+
+    document.addEventListener('keydown', function (event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        saveNow(true);
+        if (isEditable() || isCodeDoc()) SF.toast('已保存');
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+        if (!current.path) return;
+        event.preventDefault();
+        closeTab(current.path);
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === '0') {
+        event.preventDefault();
+        applyUiZoom(1, true);
+      }
+      if ((event.ctrlKey || event.metaKey) && (event.key === '=' || event.key === '+')) {
+        event.preventDefault();
+        applyUiZoom(uiZoom + 0.1, true);
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === '-') {
+        event.preventDefault();
+        applyUiZoom(uiZoom - 0.1, true);
+      }
+    });
+  }
+
+  function runCommand(cmd) {
+    if (!cmd) return;
+    if (cmd === 'image') { pickImage(); return; }
+    if (cmd === 'slash') { insertSlashTrigger(); return; }
+    if (cmd === 'math') { insertMathFormula(); return; }
+    if (cmd === 'caption') { insertCaption(); return; }
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view === 'wysiwyg') runWysiwygCommand(cmd);
+    else runSourceCommand(cmd);
+    markDirty();
+    scheduleSave();
+    scheduleOutline();
+    scheduleCount();
+  }
+
+  function runWysiwygCommand(cmd) {
+    doc.focus();
+    if (cmd === 'bold' || cmd === 'italic') {
+      document.execCommand(cmd);
+    } else if (cmd === 'code') {
+      var sel = window.getSelection();
+      if (!sel || sel.isCollapsed) { SF.toast('请先选中要设为代码的文字'); return; }
+      document.execCommand('insertHTML', false, '<code>' + SF.escapeHtml(sel.toString()) + '</code>');
+    } else if (cmd === 'h1' || cmd === 'h2' || cmd === 'h3' || cmd === 'h4' || cmd === 'p' || cmd === 'quote') {
+      document.execCommand('formatBlock', false, cmd === 'quote' ? 'blockquote' : cmd);
+    } else if (cmd === 'ul') {
+      document.execCommand('insertUnorderedList');
+    } else if (cmd === 'ol') {
+      document.execCommand('insertOrderedList');
+    } else if (cmd === 'table') {
+      insertTableHtml();
+    } else if (cmd === 'codeblock') {
+      insertCodeBlockHtml();
+    } else if (cmd === 'link') {
+      openLinkEditor({});
+    } else if (cmd === 'hr') {
+      document.execCommand('insertHTML', false, '<hr><p><br></p>');
+    }
+  }
+
+  function runSourceCommand(cmd) {
+    if (cmd === 'bold') wrapSourceSelection('**');
+    else if (cmd === 'italic') wrapSourceSelection('*');
+    else if (cmd === 'code') wrapSourceSelection('`');
+    else if (cmd === 'h1') toggleHeading(1);
+    else if (cmd === 'h2') toggleHeading(2);
+    else if (cmd === 'h3') toggleHeading(3);
+    else if (cmd === 'h4') toggleHeading(4);
+    else if (cmd === 'p') stripHeading();
+    else if (cmd === 'quote') prefixLines('quote');
+    else if (cmd === 'ul') prefixLines('ul');
+    else if (cmd === 'ol') prefixLines('ol');
+    else if (cmd === 'table') insertSourceText('\n\n| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n');
+    else if (cmd === 'codeblock') insertSourceText('\n\n```text\n代码\n```\n');
+    else if (cmd === 'link') openLinkEditor({});
+    else if (cmd === 'hr') insertSourceText('\n\n---\n\n');
+  }
+
+  function insertTableHtml() {
+    var rows = '';
+    for (var i = 0; i < 2; i++) rows += '<tr><td></td><td></td><td></td></tr>';
+    document.execCommand('insertHTML', false,
+      '<table><thead><tr><th>列 1</th><th>列 2</th><th>列 3</th></tr></thead><tbody>' +
+      rows + '</tbody></table><p><br></p>');
+    var th = doc.querySelector('table th');
+    if (th) selectElementContents(th);
+  }
+
+  function insertCodeBlockHtml() {
+    document.execCommand('insertHTML', false, '<pre><code>代码</code></pre><p><br></p>');
+    var code = doc.querySelector('pre code');
+    if (code) selectElementContents(code);
+  }
+
+  function insertMathFormula() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    rememberCaret();
+    var input = window.prompt('输入 LaTeX 公式（行内）；用 $$…$$ 包裹可插入独立公式', '');
+    if (input === null) return;
+    var tex = input.trim();
+    if (!tex) return;
+    var display = false;
+    if (/^\$\$[\s\S]*\$\$$/.test(tex)) {
+      display = true;
+      tex = tex.slice(2, -2).trim();
+    }
+    if (!tex) return;
+    if (view === 'wysiwyg') {
+      restoreCaret();
+      var html = '<span class="sf-math" contenteditable="false" data-tex="' +
+        SF.math.encodeTex(tex) + '" data-display="' + (display ? '1' : '0') + '"></span>';
+      document.execCommand('insertHTML', false, html);
+      if (SF.math) SF.math.renderIn(doc);
+    } else {
+      insertSourceText(display ? '\n\n$$\n' + tex + '\n$$\n\n' : '$' + tex + '$');
+    }
+    markDirty();
+    scheduleSave();
+    SF.toast(display ? '已插入独立公式' : '已插入行内公式');
+  }
+
+  function pickImage() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    rememberCaret();
+    imageInput.value = '';
+    imageInput.click();
+  }
+
+  function rememberCaret() {
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount && sel.anchorNode && doc.contains(sel.anchorNode)) {
+      lastRange = sel.getRangeAt(0).cloneRange();
+    }
+  }
+  function restoreCaret() {
+    if (lastRange && doc.contains(lastRange.startContainer)) {
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(lastRange);
+    } else {
+      doc.focus();
+    }
+  }
+
+  function imageFiles(data) {
+    var files = [];
+    if (!data) return files;
+    if (data.items) {
+      for (var i = 0; i < data.items.length; i++) {
+        var item = data.items[i];
+        if (item.kind === 'file' && /^image\//.test(item.type)) {
+          var file = item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+    }
+    if (!files.length && data.files) {
+      for (var j = 0; j < data.files.length; j++) {
+        if (/^image\//.test(data.files[j].type)) files.push(data.files[j]);
+      }
+    }
+    return files;
+  }
+
+  function readDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('读取图片失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function persistImage(file) {
+    var dataUrl = await readDataUrl(file);
+    if (api.available && current.path) {
+      var ext = (file.type.split('/')[1] || 'png').toLowerCase();
+      if (ext === 'jpeg') ext = 'jpg';
+      if (ext === 'svg+xml') ext = 'svg';
+      var base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      return api.saveAsset(current.path, 'image.' + ext, base64);
+    }
+    return dataUrl;
+  }
+
+  async function insertImages(files) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var rels = [];
+    for (var i = 0; i < files.length; i++) {
+      try { rels.push(await persistImage(files[i])); }
+      catch (err) { SF.toast('图片保存失败：' + (err && err.message ? err.message : err)); }
+    }
+    if (!rels.length) return;
+    if (view === 'wysiwyg') {
+      doc.focus();
+      restoreCaret();
+      var html = rels.map(function (rel) {
+        var src = /^data:/.test(rel) ? rel : assetUrl(rel);
+        return '<img src="' + SF.escapeHtml(src) + '" data-rel-src="' + SF.escapeHtml(rel) + '" alt="图片">';
+      }).join('<br>');
+      document.execCommand('insertHTML', false, html + '<p><br></p>');
+      var paragraphs = $$('p', doc);
+      var last = paragraphs[paragraphs.length - 1];
+      if (last) focusEnd(last);
+    } else {
+      var text = rels.map(function (rel) { return '![](' + rel + ')'; }).join('\n\n');
+      insertSourceText('\n\n' + text + '\n');
+    }
+    markDirty();
+    scheduleSave();
+    scheduleOutline();
+    SF.toast('图片已保存到 assets/');
+  }
+
+  doc.addEventListener('paste', function (event) {
+    var files = imageFiles(event.clipboardData);
+    if (files.length) {
+      event.preventDefault();
+      rememberCaret();
+      insertImages(files);
+      return;
+    }
+    var text = event.clipboardData && event.clipboardData.getData('text/plain');
+    if (text) {
+      event.preventDefault();
+      document.execCommand('insertText', false, text);
+    }
+  });
+  source.addEventListener('paste', function (event) {
+    var files = imageFiles(event.clipboardData);
+    if (!files.length) return;
+    event.preventDefault();
+    insertImages(files);
+  });
+  doc.addEventListener('dragover', function (event) {
+    if (event.dataTransfer && imageFiles(event.dataTransfer).length) event.preventDefault();
+  });
+  doc.addEventListener('drop', function (event) {
+    var files = imageFiles(event.dataTransfer);
+    if (!files.length) return;
+    event.preventDefault();
+    if (document.caretRangeFromPoint) {
+      var range = document.caretRangeFromPoint(event.clientX, event.clientY);
+      if (range) {
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+    rememberCaret();
+    insertImages(files);
+  });
+  source.addEventListener('dragover', function (event) {
+    if (event.dataTransfer && imageFiles(event.dataTransfer).length) event.preventDefault();
+  });
+  source.addEventListener('drop', function (event) {
+    var files = imageFiles(event.dataTransfer);
+    if (!files.length) return;
+    event.preventDefault();
+    insertImages(files);
+  });
+
+  /* ---------- source helpers ---------- */
+  function insertSourceText(text) {
+    source.focus();
+    var start = source.selectionStart;
+    var end = source.selectionEnd;
+    source.setRangeText(text, start, end, 'end');
+    source.dispatchEvent(new Event('input'));
+  }
+  function wrapSourceSelection(marker) {
+    source.focus();
+    var start = source.selectionStart;
+    var end = source.selectionEnd;
+    var value = source.value;
+    if (start === end) {
+      source.setRangeText(marker + marker, start, end, 'start');
+      source.setSelectionRange(start + marker.length, start + marker.length);
+    } else {
+      var selected = value.slice(start, end);
+      source.setRangeText(marker + selected + marker, start, end, 'select');
+      source.setSelectionRange(start + marker.length, end + marker.length);
+    }
+    source.dispatchEvent(new Event('input'));
+  }
+  function lineRange() {
+    var value = source.value;
+    var start = source.selectionStart;
+    var end = source.selectionEnd;
+    var lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    var lineEnd = value.indexOf('\n', end);
+    if (lineEnd < 0) lineEnd = value.length;
+    return { start: lineStart, end: lineEnd, value: value };
+  }
+  function applyLines(transform) {
+    source.focus();
+    var r = lineRange();
+    var lines = r.value.slice(r.start, r.end).split('\n');
+    var changed = lines.map(function (line, i) { return transform(line, i, lines); }).join('\n');
+    source.setRangeText(changed, r.start, r.end, 'select');
+    source.dispatchEvent(new Event('input'));
+  }
+  function toggleHeading(level) {
+    var prefix = new Array(level + 1).join('#');
+    applyLines(function (line) {
+      var match = line.match(/^(#{1,6})\s+/);
+      if (match && match[1].length === level) return line.replace(/^#{1,6}\s+/, '');
+      return prefix + ' ' + line.replace(/^#{1,6}\s+/, '');
+    });
+  }
+  function stripHeading() {
+    applyLines(function (line) { return line.replace(/^#{1,6}\s+/, ''); });
+  }
+  function prefixLines(kind) {
+    applyLines(function (line, index) {
+      if (kind === 'quote') {
+        return /^>\s?/.test(line) ? line.replace(/^>\s?/, '') : '> ' + line;
+      }
+      var clean = line.replace(/^([-*+]\s+|\d+\.\s+)/, '');
+      if (kind === 'ul') return /^[-*+]\s+/.test(line) ? clean : '- ' + clean;
+      return /^\d+\.\s+/.test(line) ? clean : (index + 1) + '. ' + clean;
+    });
+  }
+  source.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      insertSourceText('  ');
+    }
+  });
+
+  /* ---------- slash commands ---------- */
+  function currentBlockEl() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    var node = sel.getRangeAt(0).startContainer;
+    var el = node && node.nodeType === 3 ? node.parentNode : node;
+    var block = el && el.closest ? el.closest('p,div,h1,h2,h3,h4,li,blockquote,td,th') : null;
+    return block && doc.contains(block) ? block : null;
+  }
+  function focusEnd(el) {
+    if (!el) return;
+    doc.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function selectElementContents(el) {
+    doc.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function replaceBlock(block, html) {
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    var first = holder.firstElementChild;
+    var fragment = document.createDocumentFragment();
+    while (holder.firstChild) fragment.appendChild(holder.firstChild);
+    block.parentNode.replaceChild(fragment, block);
+    return first;
+  }
+  function setBlockTag(block, tag) {
+    doc.focus();
+    var sel = window.getSelection();
+    var range = document.createRange();
+    range.selectNodeContents(block);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand('formatBlock', false, tag);
+    var now = currentBlockEl();
+    if (!now || now.tagName.toLowerCase() !== tag) {
+      var el = document.createElement(tag === 'p' ? 'p' : tag);
+      el.innerHTML = '<br>';
+      block.parentNode.replaceChild(el, block);
+      focusEnd(el);
+    }
+  }
+  function insertStyled(block, tag, text) {
+    block.innerHTML = '';
+    var el = document.createElement(tag);
+    el.textContent = text;
+    block.appendChild(el);
+    selectElementContents(el);
+  }
+  function tableHtml() {
+    var rows = '';
+    for (var i = 0; i < 2; i++) rows += '<tr><td></td><td></td><td></td></tr>';
+    return '<table><thead><tr><th>列 1</th><th>列 2</th><th>列 3</th></tr></thead><tbody>' +
+      rows + '</tbody></table><p><br></p>';
+  }
+  function executeSlashCommand(id, block) {
+    if (!block) return;
+    if (id === 'h1' || id === 'h2' || id === 'h3' || id === 'h4') {
+      setBlockTag(block, id);
+    } else if (id === 'p' || id === 'quote') {
+      setBlockTag(block, id === 'p' ? 'p' : 'blockquote');
+    } else if (id === 'ul' || id === 'ol') {
+      focusEnd(block);
+      document.execCommand(id === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
+    } else if (id === 'bold') {
+      insertStyled(block, 'strong', '文本');
+    } else if (id === 'italic') {
+      insertStyled(block, 'em', '文本');
+    } else if (id === 'code') {
+      insertStyled(block, 'code', '代码');
+    } else if (id === 'codeblock') {
+      var pre = replaceBlock(block, '<pre><code>代码</code></pre><p><br></p>');
+      var code = pre && pre.querySelector('code');
+      if (code) selectElementContents(code);
+    } else if (id === 'table') {
+      var table = replaceBlock(block, tableHtml());
+      var th = table && table.querySelector('th');
+      if (th) selectElementContents(th);
+    } else if (id === 'image') {
+      pickImage();
+      return;
+    } else if (id === 'caption') {
+      insertCaption();
+      return;
+    } else if (id === 'link') {
+      openLinkEditor({});
+      return;
+    } else if (id === 'hr') {
+      var hr = replaceBlock(block, '<hr><p><br></p>');
+      var p = doc.querySelector('p:last-of-type');
+      if (p) focusEnd(p);
+    }
+    markDirty();
+    scheduleSave();
+    scheduleOutline();
+    scheduleCount();
+  }
+  function insertSlashTrigger() {
+    if (view !== 'wysiwyg') { SF.toast('斜杠命令请在渲染视图中使用'); return; }
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    doc.focus();
+    var block = currentBlockEl();
+    if (!block) {
+      document.execCommand('insertHTML', false, '<p>/</p>');
+      block = currentBlockEl();
+    } else if (block.textContent.trim() !== '') {
+      var p = document.createElement('p');
+      p.textContent = '/';
+      block.parentNode.insertBefore(p, block.nextSibling);
+      block = p;
+    } else {
+      block.textContent = '/';
+    }
+    focusEnd(block);
+    slash.onInput();
+  }
+
+  /* ---------- table / code keyboard ---------- */
+  doc.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab') {
+      var cell = event.target.closest ? event.target.closest('td,th') : null;
+      if (cell) {
+        event.preventDefault();
+        var cells = $$('td,th', cell.closest('table'));
+        var index = cells.indexOf(cell);
+        var next = cells[index + (event.shiftKey ? -1 : 1)];
+        if (next) selectElementContents(next);
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      var pre = event.target.closest ? event.target.closest('pre') : null;
+      if (pre && !event.shiftKey) {
+        event.preventDefault();
+        document.execCommand('insertText', false, '\n');
+      }
+    }
+  });
+
+  /* ---------- export ---------- */
+  async function exportHtml() {
+    if (!isEditable() || !current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (!api.available) { SF.toast('导出需要桌面端'); return; }
+    await saveNow(true);
+    await ensureDocCss();
+    var articleHtml;
+    var anns = [];
+    if (view === 'wysiwyg') {
+      refreshTermHighlights();
+      articleHtml = doc.innerHTML;
+      anns = annotations.getList();
+    } else {
+      var holder = document.createElement('div');
+      holder.innerHTML = SF.markdown.render(current.md);
+      SF.markdown.ensureHeadingIds(holder);
+      rewriteImages(holder);
+      wrapTermsIn(holder);
+      articleHtml = holder.innerHTML;
+    }
+    var table = activeTermTable();
+    var html = SF.exporter.buildHtml({
+      title: current.title,
+      html: articleHtml,
+      annotations: anns,
+      terms: terms,
+      termStyle: termStyle,
+      termTableName: table ? table.name : '',
+      theme: read('sf-desk-theme') || 'paper',
+      docCss: docCss
+    });
+    try {
+      var out = await api.exportHtml(current.path, html);
+      SF.toast('已导出：' + displayPath(out));
+    } catch (err) {
+      SF.toast('导出失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  boot();
+})();
