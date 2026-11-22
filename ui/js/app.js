@@ -50,6 +50,12 @@
   var renderedMd = null;
   var previewMd = null;
   var lineNumbersFor = '';
+  var lineNumberCount = 0;
+  var codeLineCount = 0;
+  var stickyHead = document.getElementById('sticky-head');
+  var stickyInner = document.getElementById('sticky-inner');
+  var stickyHeadings = null;
+  var stickySig = '';
   var mdHtmlCache = Object.create(null);
   var mdHtmlCacheOrder = [];
   var docRenderSeq = 0;
@@ -343,7 +349,9 @@
     return chromeBottom() + 14;
   }
   function syncJumpOffset() {
-    document.documentElement.style.setProperty('--sf-jump-offset', jumpOffset() + 'px');
+    var bottom = chromeBottom();
+    document.documentElement.style.setProperty('--sf-jump-offset', (bottom + 14) + 'px');
+    document.documentElement.style.setProperty('--sf-sticky-top', bottom + 'px');
   }
   function scrollToElement(el) {
     if (!el) return;
@@ -432,7 +440,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.0';
+  var appVersionLabel = 'v1.0.1';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -505,22 +513,28 @@
     fetchDocCss();
     renderTabs();
     renderTerms();
-    renderSections();
+    renderSections(true);
 
     if (api.available) {
       bootDesktop();
     } else {
       bootDemo();
     }
-    window.addEventListener('scroll', function () {
-      if (view === 'wysiwyg') {
+    var chromeRaf = 0;
+    function scheduleChromeUpdate() {
+      if (chromeRaf) return;
+      chromeRaf = requestAnimationFrame(function () {
+        chromeRaf = 0;
+        if (view !== 'wysiwyg') return;
         outline.updateActive();
+        updateStickyHead();
         updateProgress();
-      }
-    }, { passive: true });
+      });
+    }
+    window.addEventListener('scroll', scheduleChromeUpdate, { passive: true });
     window.addEventListener('resize', function () {
       relayoutFloatingUiSoon();
-      if (view === 'wysiwyg') updateProgress();
+      if (view === 'wysiwyg') scheduleChromeUpdate();
       if (window.innerWidth > 1000) {
         document.body.classList.remove('sb-open');
         document.body.classList.remove('rb-open');
@@ -622,7 +636,7 @@
     syncTermStyleControls();
     setView(view, { force: true });
     renderTerms();
-    renderSections();
+    renderSections(true);
     renderRegisters();
     setStatus('演示模式', false);
     footLeft.textContent = VIEW_LABEL[view] + ' · 演示';
@@ -645,7 +659,7 @@
       button.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     footLeft.textContent = VIEW_LABEL[mode];
-    if (mode !== 'wysiwyg') progress.style.width = '0';
+    if (mode !== 'wysiwyg') { progress.style.width = '0'; hideStickyHead(); }
   }
 
   async function setView(mode, opts) {
@@ -725,8 +739,10 @@
     previewMd = null;
     var failed = annotations.applyAll();
     annotations.render();
-    renderSections();
+    renderSections(true);
     refreshTermHighlights();
+    invalidateStickyHeadings();
+    updateStickyHead();
     if (failed) SF.toast(failed + ' 条标注未能重新定位');
   }
 
@@ -857,6 +873,7 @@
       ws.classList.remove('mode-code');
     }
     refreshTermHighlights();
+    if (!isEditable()) hideStickyHead();
     if (!isEditable()) updateRegistersFor(null);
   }
   async function showTab(tab) {
@@ -890,7 +907,7 @@
       else outline.buildFromMarkdown(current.md);
       lastOutlineSig = outlineSignature();
       setStatus(dirty ? '未保存…' : '已保存', dirty);
-      if (view !== 'wysiwyg') renderSections();
+      if (view !== 'wysiwyg') renderSections(true);
       slash.close();
     } else if (current.kind === 'code') {
       setDocLoaded(true);
@@ -915,6 +932,7 @@
     }
     viewChrome();
     renderTabs();
+    updateSelectionCount();
   }
   async function activateTab(path) {
     if (path === current.path) return;
@@ -998,6 +1016,8 @@
     renderedMd = null;
     previewMd = null;
     lineNumbersFor = '';
+    lineNumberCount = 0;
+    codeLineCount = 0;
     setDocLoaded(false);
     doc.innerHTML = '';
     source.value = '';
@@ -1008,6 +1028,9 @@
     docPath.title = '';
     document.title = 'TechWriter';
     outline.clear();
+    hideStickyHead();
+    invalidateStickyHeadings();
+    updateSelectionCount();
     setStatus('就绪', false);
     footLeft.textContent = VIEW_LABEL[view];
     wordEl.textContent = '';
@@ -1021,7 +1044,7 @@
     codeHighlight.innerHTML = '<code></code>';
     codeLines.textContent = '1';
     applyViewChrome(view);
-    renderSections();
+    renderSections(true);
   }
 
   function renderViewer(tab) {
@@ -4002,13 +4025,22 @@
     applySidebar(false);
     setLeftView(name);
   }
-  function renderSections() {
+  function panelVisible(name) {
+    var panel = panelEl(name);
+    return !!(panel && !panel.classList.contains('hidden') && !panel.closest('#panel-pool'));
+  }
+  function renderSections(force) {
+    var targets = ['annex', 'refs', 'links', 'figures', 'registers'];
+    var any = !!force;
+    for (var i = 0; i < targets.length && !any; i++) any = panelVisible(targets[i]);
+    /* 所有相关侧栏都收起时无需把整篇文档转成 Markdown，避免键入停顿时的整页重建。 */
+    if (!any) return;
     var md = isEditable() ? markdownNow() : null;
-    renderAnnexPanel(md);
-    renderRefPanel(md);
-    renderLinks(md);
-    renderFiguresPanel(md);
-    updateRegistersFor(md);
+    if (force || panelVisible('annex')) renderAnnexPanel(md);
+    if (force || panelVisible('refs')) renderRefPanel(md);
+    if (force || panelVisible('links')) renderLinks(md);
+    if (force || panelVisible('figures')) renderFiguresPanel(md);
+    if (force || panelVisible('registers')) updateRegistersFor(md);
   }
   function renderAnnexPanel(md) {
     var listEl = document.getElementById('annex-list');
@@ -4646,7 +4678,7 @@
     }
     closeLinkEditor();
     refreshLinksPanel();
-    renderSections();
+    renderSections(true);
     SF.toast('已插入链接');
   }
 
@@ -4723,7 +4755,7 @@
     mdDirty = false;
     scheduleSave();
     scheduleCount();
-    renderSections();
+    renderSections(true);
   }
   function insertMarkdownAtEnd(block) {
     var md = markdownNow().replace(/\s+$/, '');
@@ -4803,8 +4835,8 @@
   var schedulePreview = SF.debounce(function () { if (view === 'split') renderPreview(); }, 120);
   var scheduleOutline = SF.debounce(function () { refreshOutline(); }, 500);
   var scheduleCount = SF.debounce(updateCounts, 350);
-  var scheduleSections = SF.debounce(renderSections, 900);
-  var scheduleTermMarks = SF.debounce(refreshTermHighlights, 450);
+  var scheduleSections = SF.idleDebounce(function () { renderSections(); }, 900);
+  var scheduleTermMarks = SF.idleDebounce(refreshTermHighlights, 450);
 
   doc.addEventListener('input', function () {
     if (!isEditable()) return;
@@ -4859,6 +4891,8 @@
     lastOutlineSig = sig;
     if (view === 'wysiwyg') outline.buildFromRoot(doc);
     else outline.buildFromMarkdown(current.md);
+    invalidateStickyHeadings();
+    updateStickyHead();
   }
 
   function jumpToHeading(heading, mode) {
@@ -4883,9 +4917,12 @@
 
   function updateLineNumbers() {
     var count = source.value.split('\n').length;
-    var text = '';
-    for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
-    lineNumbers.textContent = text;
+    if (count !== lineNumberCount) {
+      var text = '';
+      for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
+      lineNumbers.textContent = text;
+      lineNumberCount = count;
+    }
     lineNumbers.scrollTop = source.scrollTop;
     lineNumbersFor = source.value;
   }
@@ -4897,7 +4934,17 @@
     if (view === 'split') syncPreviewScroll('preview');
   });
   var syncing = false;
+  var syncScrollRaf = 0;
+  var syncScrollFrom = '';
   function syncPreviewScroll(from) {
+    syncScrollFrom = from;
+    if (syncScrollRaf) return;
+    syncScrollRaf = requestAnimationFrame(function () {
+      syncScrollRaf = 0;
+      applyPreviewScroll(syncScrollFrom);
+    });
+  }
+  function applyPreviewScroll(from) {
     if (syncing) return;
     syncing = true;
     var previewPane = document.getElementById('preview-pane');
@@ -4922,6 +4969,116 @@
     }
   }
 
+  /* ---------- 选中内容字数（状态栏） ---------- */
+  var selCountEl = document.getElementById('sel-count');
+  var selCountRaf = 0;
+  function updateSelectionCount() {
+    if (!selCountEl) return;
+    if (!isEditable()) { selCountEl.textContent = ''; return; }
+    var text = '';
+    var active = document.activeElement;
+    if (view === 'wysiwyg') {
+      if (active === doc || (active && doc.contains(active))) {
+        var sel = window.getSelection();
+        if (sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode)) {
+          text = sel.toString();
+        }
+      }
+    } else if (active === source) {
+      var start = source.selectionStart;
+      var end = source.selectionEnd;
+      if (end > start) text = source.value.slice(start, end);
+    }
+    var count = text ? SF.countWords(text) : 0;
+    selCountEl.textContent = count ? '选中 ' + count.toLocaleString() + ' 字' : '';
+  }
+  document.addEventListener('selectionchange', function () {
+    if (selCountRaf) return;
+    selCountRaf = requestAnimationFrame(function () {
+      selCountRaf = 0;
+      updateSelectionCount();
+    });
+  });
+
+  /* ---------- 粘性章节标题（Sticky Scroll） ---------- */
+  function invalidateStickyHeadings() { stickyHeadings = null; }
+  function getStickyHeadings() {
+    if (stickyHeadings) return stickyHeadings;
+    stickyHeadings = $$('h1,h2,h3', doc).map(function (el, index) {
+      return {
+        index: index,
+        level: parseInt(el.tagName.charAt(1), 10),
+        text: el.textContent
+          .replace(/\{no-term\}|\{无术语\}/g, '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+        el: el
+      };
+    });
+    return stickyHeadings;
+  }
+  function hideStickyHead() {
+    stickyHead.classList.add('hidden');
+    stickyHead.setAttribute('aria-hidden', 'true');
+    stickySig = '';
+  }
+  function updateStickyHead() {
+    if (view !== 'wysiwyg' || !isEditable() || !doc.textContent.trim()) { hideStickyHead(); return; }
+    var headings = getStickyHeadings();
+    if (!headings.length) { hideStickyHead(); return; }
+    var offset = jumpOffset();
+    var idx = -1;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].el.getBoundingClientRect().top <= offset + 4) idx = i;
+      else break;
+    }
+    if (idx < 0) { hideStickyHead(); return; }
+    var chain = [headings[idx]];
+    var want = headings[idx].level - 1;
+    for (var j = idx - 1; j >= 0 && want >= 1; j--) {
+      if (headings[j].level <= want) {
+        chain.unshift(headings[j]);
+        want = headings[j].level - 1;
+      }
+    }
+    if (chain.length > 2) chain = chain.slice(-2);
+    var sig = chain.map(function (h) { return h.index + ':' + h.level; }).join('|');
+    if (sig !== stickySig) {
+      stickySig = sig;
+      stickyInner.innerHTML = '';
+      chain.forEach(function (h, k) {
+        if (k) {
+          var sep = document.createElement('span');
+          sep.className = 'sticky-sep';
+          sep.textContent = '›';
+          stickyInner.appendChild(sep);
+        }
+        var crumb = document.createElement('button');
+        crumb.type = 'button';
+        crumb.className = 'sticky-crumb';
+        crumb.setAttribute('data-index', String(h.index));
+        crumb.title = h.text || '（无标题）';
+        var lvl = document.createElement('span');
+        lvl.className = 'sticky-lvl';
+        lvl.textContent = 'H' + h.level;
+        var label = document.createElement('span');
+        label.className = 'sticky-text';
+        label.textContent = h.text || '（无标题）';
+        crumb.appendChild(lvl);
+        crumb.appendChild(label);
+        stickyInner.appendChild(crumb);
+      });
+    }
+    stickyHead.classList.remove('hidden');
+    stickyHead.removeAttribute('aria-hidden');
+  }
+  stickyInner.addEventListener('click', function (event) {
+    var crumb = event.target.closest ? event.target.closest('.sticky-crumb') : null;
+    if (!crumb) return;
+    var heading = getStickyHeadings()[parseInt(crumb.getAttribute('data-index'), 10)];
+    if (heading) scrollToElement(heading.el);
+  });
+
   /* ---------- 代码文件编辑（Verilog / SystemVerilog / C / C++） ---------- */
   function renderCodeHighlight() {
     if (current.kind !== 'code') return;
@@ -4936,9 +5093,12 @@
   }
   function updateCodeLines() {
     var count = codeSource.value.split('\n').length;
-    var text = '';
-    for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
-    codeLines.textContent = text;
+    if (count !== codeLineCount) {
+      var text = '';
+      for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
+      codeLines.textContent = text;
+      codeLineCount = count;
+    }
     codeLines.scrollTop = codeSource.scrollTop;
   }
   function syncCodeScroll() {

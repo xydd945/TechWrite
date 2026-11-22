@@ -554,6 +554,24 @@ body.rb-hidden #main{margin-right:0}
 .doc-foot{display:flex;justify-content:space-between;gap:12px;max-width:none;margin:0;
   padding:10px clamp(24px,3.2vw,64px) 18px;color:var(--ink-faint);font-size:10.5px;line-height:1.6;
   box-sizing:border-box}
+.foot-right{display:inline-flex;align-items:baseline;gap:12px;white-space:nowrap}
+#sel-count{color:var(--accent)}
+
+/* 粘性章节标题（Sticky Scroll）：仅占用 0 高度，不参与正文排版 */
+#sticky-head{position:sticky;top:var(--sf-sticky-top,134px);height:0;z-index:52;pointer-events:none}
+.sticky-inner{display:inline-flex;align-items:center;gap:7px;
+  max-width:min(76ch,calc(100% - 2*clamp(24px,3.2vw,64px)));
+  margin-left:clamp(24px,3.2vw,64px);padding:3px 10px 3px 8px;
+  background:var(--paper);border:1px solid var(--line-soft);border-radius:3px;
+  box-shadow:0 2px 10px var(--shadow);font:600 11px/1.6 var(--font-serif);color:var(--ink-soft);
+  pointer-events:auto;white-space:nowrap;overflow:hidden;cursor:default}
+.sticky-inner:empty{display:none}
+.sticky-crumb{display:inline-flex;align-items:baseline;gap:5px;min-width:0;border:0;background:none;
+  padding:0;color:inherit;font:inherit;cursor:pointer}
+.sticky-crumb:hover{color:var(--accent)}
+.sticky-lvl{flex:0 0 auto;font-size:9px;letter-spacing:.06em;color:var(--accent);opacity:.85}
+.sticky-text{min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:28ch}
+.sticky-sep{flex:0 0 auto;color:var(--ink-faint);opacity:.6;font-size:9px}
 
 /* ---------- view modes ---------- */
 #workspace.mode-source,#workspace.mode-split{display:flex;height:calc(100vh - 134px);min-height:0}
@@ -796,12 +814,12 @@ body.has-doc #empty-state{display:none}
   #doc-path{display:none}
 }
 @media (max-width:1000px){
-  #sidebar{transform:translateX(-100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:95}
+  #sidebar{transform:translateX(-100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:95;pointer-events:none}
   body.sb-hidden #sidebar{transform:translateX(-100%)}
-  body.sb-open #sidebar{transform:none}
+  body.sb-open #sidebar{transform:none;pointer-events:auto}
   #sb-resize{display:none}
-  #rightbar{transform:translateX(100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:96}
-  body.rb-open #rightbar{transform:none}
+  #rightbar{transform:translateX(100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:96;pointer-events:none}
+  body.rb-open #rightbar{transform:none;pointer-events:auto}
   body.rb-hidden #rightbar{transform:translateX(100%)}
   #main,body.sb-hidden #main{margin-left:var(--abw)}
   #main,body.rb-hidden #main{margin-right:0}

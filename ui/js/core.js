@@ -25,6 +25,30 @@ window.SF = (function () {
       timer = setTimeout(function () { fn.apply(self, args); }, wait);
     };
   }
+  /* 空闲调度防抖：先等待用户停止输入，再在浏览器空闲时执行重活，
+     避免整页重排/重建与键入、滚动抢主线程。 */
+  function idleDebounce(fn, wait, timeout) {
+    var timer = 0;
+    var idle = 0;
+    var cancelIdle = window.cancelIdleCallback;
+    var requestIdle = window.requestIdleCallback;
+    return function () {
+      var args = arguments, self = this;
+      clearTimeout(timer);
+      if (idle && cancelIdle) { cancelIdle(idle); idle = 0; }
+      timer = setTimeout(function () {
+        timer = 0;
+        if (requestIdle) {
+          idle = requestIdle(function () {
+            idle = 0;
+            fn.apply(self, args);
+          }, { timeout: timeout || 1200 });
+        } else {
+          fn.apply(self, args);
+        }
+      }, wait);
+    };
+  }
   function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
   /* ---------- 界面缩放与浮层坐标 ----------
@@ -441,6 +465,7 @@ window.SF = (function () {
     escapeHtml: escapeHtml,
     highlightCode: highlightCode,
     debounce: debounce,
+    idleDebounce: idleDebounce,
     clamp: clamp,
     toast: toast,
     basename: basename,
