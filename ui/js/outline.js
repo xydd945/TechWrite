@@ -101,8 +101,23 @@ window.SF.outline = (function () {
     var mode = 'md';
     var collapsed = Object.create(null);
     var activeIndex = -1;
+    var positions = null;
+
+    /* 标题的文档绝对偏移只在内容或尺寸变化后重算一次，滚动时用二分查找，
+       避免每帧对每个标题调用 getBoundingClientRect。 */
+    function invalidatePositions() { positions = null; }
+    function scrollTop() {
+      return window.scrollY || document.documentElement.scrollTop || 0;
+    }
+    function computePositions() {
+      var y = scrollTop();
+      positions = headings.map(function (heading) {
+        return heading.el ? heading.el.getBoundingClientRect().top + y : Infinity;
+      });
+    }
 
     function render() {
+      invalidatePositions();
       var saved = Object.create(null);
       SF.$$('.node.collapsed', nav).forEach(function (node) {
         saved[node.getAttribute('data-index')] = true;
@@ -162,16 +177,16 @@ window.SF.outline = (function () {
     }
 
     function updateActive() {
-      if (mode !== 'root') return;
-      var offset = getOffsetTop();
-      var current = null;
-      for (var i = 0; i < headings.length; i++) {
-        var el = headings[i].el;
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= offset) current = headings[i];
-        else break;
+      if (mode !== 'root' || !headings.length) return;
+      if (!positions || positions.length !== headings.length) computePositions();
+      var target = scrollTop() + getOffsetTop();
+      var lo = 0, hi = positions.length - 1, found = -1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (positions[mid] <= target) { found = mid; lo = mid + 1; }
+        else hi = mid - 1;
       }
-      if (current) setActive(current.index);
+      if (found >= 0 && headings[found]) setActive(headings[found].index);
     }
 
     nav.addEventListener('click', function (event) {
@@ -198,6 +213,7 @@ window.SF.outline = (function () {
       buildFromMarkdown: buildFromMarkdown,
       clear: clear,
       updateActive: updateActive,
+      invalidatePositions: invalidatePositions,
       setActive: setActive,
       getMode: function () { return mode; },
       getHeadings: function () { return headings; }

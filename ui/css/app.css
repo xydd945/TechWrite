@@ -125,6 +125,14 @@ body.rb-hidden #rightbar{transform:translateX(100%)}
 .help-table td{padding:3px 6px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 .help-table td:first-child{white-space:nowrap;font-weight:700;color:var(--ink)}
 .help-table tr:last-child td{border-bottom:0}
+.release-log{margin-top:8px;font-size:11.5px;color:var(--ink-soft)}
+.release-item{border-bottom:1px solid var(--line-soft);padding:4px 0}
+.release-item:last-child{border-bottom:0}
+.release-item summary{cursor:pointer;font-weight:700;color:var(--ink);padding:3px 0;
+  list-style-position:inside}
+.release-item summary:hover{color:var(--accent)}
+.release-item ul{margin:2px 0 6px;padding-left:18px}
+.release-item li{margin:2px 0;line-height:1.65}
 #help-editor a{color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
 
 /* ---------- tab bar ---------- */

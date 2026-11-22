@@ -127,6 +127,142 @@ window.SF.markdown = (function () {
     return figures;
   }
 
+  /* ---------- Markdown 表格对齐（参考 VS Code Markdown All in One 的表格格式化） ---------- */
+  function splitTableRow(line) {
+    var text = String(line == null ? '' : line).trim();
+    if (text.charAt(0) === '|') text = text.slice(1);
+    if (text.charAt(text.length - 1) === '|') text = text.slice(0, -1);
+    var cells = [];
+    var current = '';
+    var inCode = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch === '\\' && i + 1 < text.length) {
+        current += ch + text.charAt(i + 1);
+        i += 1;
+        continue;
+      }
+      if (ch === '`') { inCode = !inCode; current += ch; continue; }
+      if (ch === '|' && !inCode) { cells.push(current.trim()); current = ''; continue; }
+      current += ch;
+    }
+    cells.push(current.trim());
+    return cells;
+  }
+
+  function isTableSeparator(line) {
+    if (String(line || '').indexOf('-') < 0) return false;
+    var cells = splitTableRow(line);
+    if (!cells.length) return false;
+    return cells.every(function (cell) { return /^:?-+:?$/.test(cell); });
+  }
+
+  /* 中日韩字符按 2 列宽计算，保证等宽字体下管道符对齐。 */
+  function displayWidth(text) {
+    var width = 0;
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code >= 0x1100 && (
+        code <= 0x115f ||
+        code === 0x2329 || code === 0x232a ||
+        (code >= 0x2e80 && code <= 0xa4cf && code !== 0x303f) ||
+        (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0xf900 && code <= 0xfaff) ||
+        (code >= 0xfe10 && code <= 0xfe19) ||
+        (code >= 0xfe30 && code <= 0xfe6f) ||
+        (code >= 0xff00 && code <= 0xff60) ||
+        (code >= 0xffe0 && code <= 0xffe6) ||
+        (code >= 0x20000 && code <= 0x2fffd)
+      )) width += 2;
+      else width += 1;
+    }
+    return width;
+  }
+
+  function spaces(count) {
+    var out = '';
+    for (var i = 0; i < count; i++) out += ' ';
+    return out;
+  }
+
+  function padCell(text, width, align) {
+    var gap = Math.max(0, width - displayWidth(text));
+    if (align === 'right') return spaces(gap) + text;
+    if (align === 'center') {
+      var left = Math.floor(gap / 2);
+      return spaces(left) + text + spaces(gap - left);
+    }
+    return text + spaces(gap);
+  }
+
+  function alignOf(separatorCell) {
+    var left = separatorCell.charAt(0) === ':';
+    var right = separatorCell.charAt(separatorCell.length - 1) === ':';
+    if (left && right) return 'center';
+    if (right) return 'right';
+    return 'left';
+  }
+
+  /* 把文档中所有 GFM 表格的列宽补齐；返回 { markdown, count, changed }。 */
+  function formatTables(markdown) {
+    var lines = String(markdown == null ? '' : markdown).split('\n');
+    var fence = false;
+    var count = 0;
+    for (var i = 0; i < lines.length; i++) {
+      if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
+      if (fence) continue;
+      if (lines[i].indexOf('|') < 0 || i + 1 >= lines.length || !isTableSeparator(lines[i + 1])) continue;
+      var header = splitTableRow(lines[i]);
+      var sep = splitTableRow(lines[i + 1]);
+      var rows = [];
+      var j = i + 2;
+      while (j < lines.length && lines[j].trim() !== '' && lines[j].indexOf('|') >= 0 &&
+             !/^\s*(```|~~~)/.test(lines[j])) {
+        rows.push(splitTableRow(lines[j]));
+        j += 1;
+      }
+      var columns = Math.max(header.length, sep.length);
+      rows.forEach(function (row) { columns = Math.max(columns, row.length); });
+      if (columns < 1) continue;
+      while (header.length < columns) header.push('');
+      while (sep.length < columns) sep.push('---');
+      var aligns = sep.map(alignOf);
+      var widths = [];
+      for (var c = 0; c < columns; c++) {
+        var width = Math.max(3, displayWidth(header[c]));
+        rows.forEach(function (row) {
+          width = Math.max(width, displayWidth(row[c] || ''));
+        });
+        widths.push(width);
+      }
+      var indent = (lines[i].match(/^\s*/) || [''])[0];
+      var formatted = [];
+      function buildRow(cells) {
+        var out = [];
+        for (var k = 0; k < columns; k++) out.push(padCell(cells[k] == null ? '' : cells[k], widths[k], aligns[k]));
+        return indent + '| ' + out.join(' | ') + ' |';
+      }
+      formatted.push(buildRow(header));
+      var sepCells = [];
+      for (var s = 0; s < columns; s++) {
+        var width = widths[s];
+        if (aligns[s] === 'center') sepCells.push(':' + new Array(Math.max(1, width - 2) + 1).join('-') + ':');
+        else if (aligns[s] === 'right') sepCells.push(new Array(Math.max(2, width - 1) + 1).join('-') + ':');
+        else sepCells.push(new Array(Math.max(3, width) + 1).join('-'));
+      }
+      formatted.push(indent + '| ' + sepCells.join(' | ') + ' |');
+      rows.forEach(function (row) {
+        while (row.length < columns) row.push('');
+        formatted.push(buildRow(row));
+      });
+      lines.splice.apply(lines, [i, j - i].concat(formatted));
+      count += 1;
+      i += formatted.length - 1;
+    }
+    var result = lines.join('\n');
+    return { markdown: result, count: count, changed: result !== String(markdown == null ? '' : markdown) };
+  }
+
   function render(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.links) text = SF.links.preprocessMarkdown(text);
@@ -369,6 +505,7 @@ window.SF.markdown = (function () {
     parseReferences: parseReferences,
     parseFigures: parseFigures,
     buildFigures: buildFigures,
+    formatTables: formatTables,
     slugify: slugify
   };
 })();

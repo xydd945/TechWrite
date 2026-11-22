@@ -152,11 +152,40 @@
 - [ ] 界面缩放 50%–200%、窄屏（≤ 1000 px）侧栏与活动栏可操作
 - [ ] 单实例启动、重复启动聚焦已有窗口
 - [ ] 崩溃/强退后文档与标注数据可恢复
+- [ ] 表格对齐：中英文混排等宽、左/中/右对齐标记保留、围栏代码块不动、行内代码中的 `\|` 不拆列、重复执行幂等
+- [ ] 长文档（≥ 300 个标题）连续滚动：粘性面包屑与大纲高亮跟随正确，布局位移后仍正确，无 > 50 ms 长任务
+- [ ] 输入法组合输入（中文/日文）靠近窗口右边缘时，候选/组合预览不被裁切
 
-## 7. 参考来源
+## 7. 2026-11-23 增补
+
+### 7.1 新技术与方法
+
+| 方向 | 要点 | 落地建议 |
+| --- | --- | --- |
+| 意图式 / 自愈测试 | Autosana 等工具按业务意图生成流程，UI 改版后自动重定位元素；Maestro 内置抖动容忍，减少 sleep 与脆弱选择器 | 用例描述写「用户意图 + 可观察结果」，选择器集中维护；核心旅程优先声明式 |
+| 性能左移 | INP 与 presentation delay 进入 CI；长列表/长文档用 `content-visibility: auto` 跳过屏外渲染 | 性能门槛按版本存档；滚动/输入采集长任务与帧间隔 |
+| 失败证据包 | 日志、截图、录屏、设备信息、网络状态随失败归档 | 每条用例定义「证据」字段，失败即上传 |
+| 查找交互收敛 | VS Code 1.112 支持命中后自动关闭查找框（`editor.find.closeOnResult`） | 文档内查找落地时提供「回车跳转后自动收起」选项 |
+| 编辑器增量计算 | Neovim 0.12 的缓存/增量思路（LSP、LPeg、Markdown Tree-sitter） | 标题偏移、行号、词数等重活改为「变更后计算一次 + 滚动时 O(log n)」 |
+
+### 7.2 新增用例
+
+| ID | 优先级 | 用例 | 预期 |
+| --- | --- | --- | --- |
+| LONGDOC-001 | P1 | 400 个标题的长文档，连续滚动 60 帧并记录性能 | 面包屑/大纲正确；标题 `getBoundingClientRect` 每帧 0 次；无 > 50 ms 长任务 |
+| LONGDOC-002 | P1 | 在正文顶部插入 600 px 内容造成整体位移，再滚动到原章节 | 缓存自动失效，面包屑与大纲仍指向正确章节 |
+| FORMAT-001 | P1 | 含中文、空单元格、左/中/右对齐、代码块与 `\|` 的混合文档执行表格对齐 | 管道符等宽、内容不变、代码块不动、二次执行无变化 |
+| IME-001 | P1 | 中文输入法在窗口右边缘连续输入 200 字 | 组合预览不溢出、不丢字、光标不跳动 |
+| EVID-001 | P1 | 任一条 E2E 用例失败 | 自动附带日志、截图、录屏、设备与网络信息 |
+
+## 8. 参考来源
 
 - Neovim 0.11 News：<https://neovim.io/doc/user/news-0.11.html>
-- VS Code 1.112 Release Notes：<https://code.visualstudio.com/updates/v1_112>
+- Neovim 0.12 News：<https://neovim.io/doc/user/news-0.12/>
+- Maestro Self-Healing Tests：<https://maestro.dev/insights/self-healing-tests-fixing-flaky-ui-automation>
+- Autosana Best Mobile Testing Tools 2026：<https://autosana.ai/blogs/best-mobile-testing-tools>
+- Chrome content-visibility 指南：<https://developer.chrome.com/docs/modern-web-guidance/use-cases>
+- Core Web Vitals INP Presentation Delay：<https://www.corewebvitals.io/core-web-vitals/interaction-to-next-paint/presentation-delay>
 - VS Code Sticky Scroll 文档：<https://code.visualstudio.com/docs/editing/getting-started/userinterface>
 - GNU Emacs 31.1：<https://www.gnu.org/software/emacs/>
 - Maestro vs Appium Benchmark (2026)：<https://maestro.dev/blog/maestro-vs-appium-the-benchmark>

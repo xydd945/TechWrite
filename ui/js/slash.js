@@ -21,6 +21,7 @@ window.SF.createSlashMenu = function (options) {
     { id: 'quote', label: '引用', hint: '❝', icon: '❝', group: '块', keywords: 'quote 引用 blockquote' },
     { id: 'codeblock', label: '代码块', hint: '```', icon: '{ }', group: '块', keywords: 'code 代码 代码块 fence pre' },
     { id: 'table', label: '表格', hint: '3×3', icon: '▦', group: '插入', keywords: 'table 表格 grid' },
+    { id: 'fmt-table', label: '对齐表格', hint: 'Alt+Shift+F', icon: '▤', group: '插入', keywords: 'table 表格 对齐 format align 格式化' },
     { id: 'image', label: '图片', hint: 'IMG', icon: '▣', group: '插入', keywords: 'image 图片 照片 picture' },
     { id: 'caption', label: '题注', hint: '^', icon: '题注', group: '插入', keywords: 'caption 题注 图注 表注 figure' },
     { id: 'link', label: '链接', hint: 'URL', icon: '↗', group: '插入', keywords: 'link 链接 url 超链接' },

@@ -55,6 +55,7 @@
   var stickyHead = document.getElementById('sticky-head');
   var stickyInner = document.getElementById('sticky-inner');
   var stickyHeadings = null;
+  var stickyPositions = null;
   var stickySig = '';
   var mdHtmlCache = Object.create(null);
   var mdHtmlCacheOrder = [];
@@ -440,7 +441,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.1';
+  var appVersionLabel = 'v1.0.2';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -555,6 +556,14 @@
         var el = document.getElementById(id);
         if (el) layoutObserver.observe(el);
       });
+    }
+    /* 正文高度变化（输入、标注、术语高亮、窗口缩放）后失效标题偏移缓存。 */
+    if (window.ResizeObserver) {
+      var contentObserver = new ResizeObserver(function () {
+        outline.invalidatePositions();
+        invalidateStickyPositions();
+      });
+      contentObserver.observe(doc);
     }
   }
 
@@ -4840,6 +4849,8 @@
 
   doc.addEventListener('input', function () {
     if (!isEditable()) return;
+    outline.invalidatePositions();
+    invalidateStickyPositions();
     markDirty();
     scheduleSave();
     scheduleOutline();
@@ -5001,7 +5012,11 @@
   });
 
   /* ---------- 粘性章节标题（Sticky Scroll） ---------- */
-  function invalidateStickyHeadings() { stickyHeadings = null; }
+  function invalidateStickyHeadings() {
+    stickyHeadings = null;
+    stickyPositions = null;
+  }
+  function invalidateStickyPositions() { stickyPositions = null; }
   function getStickyHeadings() {
     if (stickyHeadings) return stickyHeadings;
     stickyHeadings = $$('h1,h2,h3', doc).map(function (el, index) {
@@ -5027,10 +5042,20 @@
     var headings = getStickyHeadings();
     if (!headings.length) { hideStickyHead(); return; }
     var offset = jumpOffset();
+    if (!stickyPositions || stickyPositions.length !== headings.length) {
+      var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      stickyPositions = headings.map(function (heading) {
+        return heading.el.getBoundingClientRect().top + scrollY;
+      });
+    }
+    var viewY = window.scrollY || document.documentElement.scrollTop || 0;
+    var target = viewY + offset + 4;
     var idx = -1;
-    for (var i = 0; i < headings.length; i++) {
-      if (headings[i].el.getBoundingClientRect().top <= offset + 4) idx = i;
-      else break;
+    var lo = 0, hi = stickyPositions.length - 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (stickyPositions[mid] <= target) { idx = mid; lo = mid + 1; }
+      else hi = mid - 1;
     }
     if (idx < 0) { hideStickyHead(); return; }
     var chain = [headings[idx]];
@@ -5404,11 +5429,29 @@
         event.preventDefault();
         applyUiZoom(uiZoom - 0.1, true);
       }
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        alignTables();
+      }
     });
+  }
+
+  /* 对齐文档内所有 Markdown 表格的列宽，等价于 VS Code Markdown All in One 的表格格式化。 */
+  async function alignTables() {
+    if (!isEditable() || current.kind !== 'md') { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var md = markdownNow();
+    var result = SF.markdown.formatTables(md);
+    if (!result.count) { SF.toast('当前文档没有可对齐的表格'); return; }
+    if (!result.changed) { SF.toast('表格已对齐，无需调整'); return; }
+    var keepScroll = view === 'source' ? source.scrollTop : 0;
+    await replaceMarkdown(result.markdown);
+    if (view === 'source') source.scrollTop = keepScroll;
+    SF.toast('已对齐 ' + result.count + ' 张表格');
   }
 
   function runCommand(cmd) {
     if (!cmd) return;
+    if (cmd === 'fmt-table') { alignTables(); return; }
     if (cmd === 'image') { pickImage(); return; }
     if (cmd === 'slash') { insertSlashTrigger(); return; }
     if (cmd === 'math') { insertMathFormula(); return; }
@@ -5806,6 +5849,9 @@
       var table = replaceBlock(block, tableHtml());
       var th = table && table.querySelector('th');
       if (th) selectElementContents(th);
+    } else if (id === 'fmt-table') {
+      alignTables();
+      return;
     } else if (id === 'image') {
       pickImage();
       return;

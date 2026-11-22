@@ -346,6 +346,7 @@
       <button type="button" data-cmd="ul" title="无序列表">•</button>
       <button type="button" data-cmd="ol" title="有序列表">1.</button>
       <button type="button" data-cmd="table" title="插入表格">▦</button>
+        <button type="button" data-cmd="fmt-table" title="对齐表格 (Alt+Shift+F)">▤</button>
       <button type="button" data-cmd="image" title="插入图片">▣</button>
       <button type="button" data-cmd="codeblock" title="插入代码块">{ }</button>
       <button type="button" data-cmd="caption" title="为相邻的图片或表格添加题注">题注</button>
@@ -660,7 +661,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.1</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.2</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -673,8 +674,40 @@
       <tr><td>Ctrl + 滚轮</td><td>缩放界面</td></tr>
       <tr><td>/</td><td>在正文新行输入，调出命令面板</td></tr>
       <tr><td>Ctrl + V</td><td>粘贴截图，自动保存到 assets/</td></tr>
+      <tr><td>Alt + Shift + F</td><td>对齐文档中的 Markdown 表格列宽</td></tr>
       <tr><td>Esc</td><td>关闭当前对话框</td></tr>
     </table>
+  </div>
+  <div class="settings-section">
+    <div class="settings-section-title">更新日志</div>
+    <div class="release-log">
+      <details class="release-item" open>
+        <summary>v1.0.2 · 2026-11-23</summary>
+        <ul>
+          <li>新增「对齐表格」：一键补齐 Markdown 表格列宽，支持中英文混排与左/中/右对齐；工具栏按钮、斜杠命令、Alt+Shift+F 均可触发。</li>
+          <li>流畅性：章节标题与粘性标题改用缓存偏移 + 二分查找，滚动时不再逐帧遍历全部标题测量位置。</li>
+          <li>测试：新增可复用测试清单更新（AI 自愈、Maestro、性能左移与失败证据包）。</li>
+          <li>发布：提供 .msi 安装包与 portable 便携版。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.1 · 2026-11-23</summary>
+        <ul>
+          <li>粘性章节标题：滚动长文档时在顶部显示当前章节面包屑，点击可跳回标题。</li>
+          <li>选中字数统计：选中正文或源码后状态栏显示「选中 N 字」。</li>
+          <li>修复窄屏（≤1000px）收起侧栏仍覆盖活动栏、图标无法点击的问题。</li>
+          <li>侧栏重渲染按需执行，术语高亮与侧栏刷新改为空闲调度，滚动路径合帧。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.0 · 2026-11-23</summary>
+        <ul>
+          <li>首个版本：本地 Markdown 工作区编辑器，渲染/源码/并排三视图。</li>
+          <li>标注笔记、术语表、寄存器图、链接与参考文献面板、HTML/Excel 导出。</li>
+          <li>Tauri 桌面端单实例、文件夹工作区、自动保存与截图粘贴。</li>
+        </ul>
+      </details>
+    </div>
   </div>
   <div class="settings-section">
     <div class="settings-section-title">项目主页</div>
