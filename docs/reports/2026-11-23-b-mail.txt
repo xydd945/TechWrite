@@ -1,0 +1,152 @@
+技术日报 2026-11-23（第 2 期）　UVM/SV 技巧 + 数字前沿
+（第 1 期已于今日 05:42 发出，本期为补发，内容与第 1 期完全不重复）
+
+一、UVM / SystemVerilog 编码技巧
+
+技巧 1｜uvm_config_db 的三重匹配：路径、类型、时序
+- 三个条件必须同时满足才生效：路径匹配、类型完全匹配、set 早于 get。任一错位，get() 只返回 0 并打一条 warning，不会报错。
+- set()/get() 的相对路径都取自调用者自身的层次。在 test 里 set("a.*") 与在 env 里 get("a.*") 指向不同实例，这是最常见的静默失效。
+- 跨编译单元传同名结构体会踩作用域问题：test::item_cfg 与 seq::item_cfg 是两个不同类型，函数签名不同，get 必然失败。配置类要抽到公共 package 统一定义。
+- uvm_config_db 优于 uvm_resource_db 的唯一刚需是层次可见性。纯全局单例用 resource_db 更轻，但两种混用是长期维护灾难，建议统一 config_db。
+
+  // tb_top：绝对路径 + 顶层句柄，最稳
+  initial begin
+    cfg = bus_cfg::type_id::create("cfg");
+    uvm_config_db#(bus_cfg)::set(null, "uvm_test_top.env.agent", "cfg", cfg);
+  end
+
+  // agent：相对路径由 agent 自己出发，切勿照抄 tb_top 的写法
+  function void build_phase(uvm_phase phase);
+    if (!uvm_config_db#(bus_cfg)::get(this, "", "cfg", cfg))
+      `uvm_fatal("NOCFG", "bus_cfg not set for this agent")
+  endfunction
+
+三种失败模式：set 晚于 get（返回 0）、路径不匹配（warning 打印实际匹配 scope）、类型不匹配（#(T) 必须逐字一致）。
+注意：get 在 build_phase 之后仍可用，但不要指望在 connect_phase 里补 set — 时序问题只会被推迟，不会被解决。
+
+
+技巧 2｜objection 与 drain time：让最后一拍事务走完
+- drop_objection() 后环境不会立刻进入下一个 phase：UVM 等到 objection 计数归零，再等 drain time，才触发 phase_done。drain time 吸收"驱动已放完最后一笔、但 monitor/scoreboard 仍在管道里跑"的滞后。
+- 它不是延迟投放 objection 的替代品。若 sequence 还会再发事务，必须重新 raise_objection()；drain 只在计数为零后生效，中途有新 objection 会立即中止。
+- 组件级 set_drain_time(this, t) 与 phase 级设置是"取最大值作为下限"的关系，不是覆盖。想缩短整体 drain，必须把所有相关组件的值都调小。
+- 代价直接：每个 runtime phase 都被拖长 drain 时长，回归时间线性增加。调到"刚好清空管道"的最小值，通常是一个最坏响应延迟量级。
+
+  class my_test extends uvm_test;
+    task main_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      phase.phase_done.set_drain_time(this, 200ns);  // 计数归零后再等 200ns
+      seq.start(env.agent.sqr);
+      phase.drop_objection(this);
+    endtask
+  endclass
+
+反模式：在 run_phase 里 raise、在 main_phase 里 drop。run_phase 与 12 个 runtime phase 并行运行，跨 phase 的 objection 会让 main_phase 永远等不到零。
+
+
+技巧 3｜analysis_port 是非阻塞广播，反压要自己搭
+- analysis_port::write() 是 function，必须零耗时返回。它同一时刻向所有 subscriber 广播，没有握手、没有 wait_for_ready，因此天然不支持反压。在 write() 里做耗时操作会直接卡死整个仿真时间轴。
+- 需要消费者按自己节奏处理（如 scoreboard 跨多笔事务比对），就在中间插 uvm_tlm_analysis_fifo：monitor 非阻塞 write() 进去，scoreboard 在自己的线程里阻塞 get() 出来。这是"非阻塞生产者 → 阻塞消费者"的标准桥。
+- analysis_fifo 内部是无界队列。生产速率长期高于消费速率时内存会一直涨，直到仿真 OOM — 这是覆盖率回归里典型的"跑得越久越慢"的隐形原因。给关键路径加水位监控。
+- 多 subscriber 时 write() 的调用顺序不保证（取决于 connect 顺序）。不要在 subscriber 之间依赖执行次序传递状态。
+
+  class scoreboard extends uvm_scoreboard;
+    `uvm_component_utils(scoreboard)
+    uvm_tlm_analysis_fifo #(bus_item) act_fifo, exp_fifo;
+
+    function void build_phase(uvm_phase phase);
+      act_fifo = new("act_fifo", this);
+      exp_fifo = new("exp_fifo", this);
+    endfunction
+
+    task run_phase(uvm_phase phase);
+      bus_item act, exp;
+      forever begin
+        act_fifo.get(act);   // 阻塞，按 scoreboard 自己的节奏
+        exp_fifo.get(exp);
+        if (!act.compare(exp)) `uvm_error("MISMATCH", act.sprint())
+      end
+    endtask
+  endclass
+
+
+巧妙小设计｜轮询优先级仲裁器：用 grant mask 实现无饥饿轮转
+
+要解决的问题：固定优先级仲裁（casez / 最低位优先）只需一行，但低位请求者会饿死高位。真正的轮转仲裁通常要维护指针 + 两段比较，面积和时序都不理想。
+
+机制：只保留一个 mask 寄存器，记录"上次授权的下一位及其低位"。授权时先在高位子集里找最低有效请求，找不到再回到低位子集：
+  req_hi   = req & ~mask         只看到 mask 之上的请求
+  grant_hi = onehot_lowest(req_hi)
+  grant    = grant_hi ? grant_hi : onehot_lowest(req & mask)
+  mask     = (grant << 1) - 1     把本轮授权位及以下全部屏蔽
+
+综合出来是"一个与门树 + 两级优先编码器 + 一个 mask 寄存器"，深度与固定优先级仲裁几乎一致，但每个请求者都能在有限拍内获得授权。
+
+  module rr_arb #(parameter int N = 8) (
+    input  logic         clk, rst_n,
+    input  logic [N-1:0] req,
+    output logic [N-1:0] gnt,
+    output logic         valid
+  );
+    logic [N-1:0] mask_q, hi_req, lo_req, hi_gnt, lo_gnt;
+
+    assign hi_req = req & ~mask_q;
+    assign lo_req = req &  mask_q;
+
+    // 低位优先编码：a & (~a + 1)
+    assign hi_gnt = hi_req & (~hi_req + 1'b1);
+    assign lo_gnt = lo_req & (~lo_req + 1'b1);
+
+    assign gnt   = |hi_gnt ? hi_gnt : lo_gnt;
+    assign valid = |req;
+
+    always_ff @(posedge clk or negedge rst_n)
+      if (!rst_n)     mask_q <= '0;
+      else if (valid) mask_q <= (gnt << 1) - 1'b1;
+  endmodule
+
+验证结果（N=8，穷举全部 255 种请求向量，各跑 24 个周期）：
+- 合法性：0 次违例 — grant 始终是 req 的单比特子集（不授权未请求者，不同时授权两位）。
+- 无饥饿：每个持续请求的位都被服务过。
+- 公平性上界：最坏等待间隔 8 个周期（请求全 1 时 bit0 相邻两次授权间隔 8），即最坏等待 = N 拍。
+
+边界与坑：
+1. mask_q 复位为全 0 时首轮仲裁退化为固定优先级。要求上电即完全公平，复位值应设全 1。
+2. (gnt << 1) - 1 在 gnt == 0 时得到全 1，但因已用 valid 门控，实际不会写入。
+3. 该结构不做记忆：撤掉的请求会排到队尾，符合轮转语义但不满足"服务最久未服务者"（LRU 式）语义。
+4. FPGA 上优先编码器建议映射到器件原语；纯 LUT 实现 N=32 会有 3～4 级级联，必要时拆成四级 pipeline。
+
+
+二、前沿数字电路算法与 CPU 设计
+
+1. Titan-I：把 RVV 向量核做成乱序，同时把面积压到 GA102 的 40%
+来源：Titan-I: An Open-Source, High Performance RISC-V Vector Core
+https://dl.acm.org/doi/full/10.1145/3725843.3756059
+（MICRO '25，pp. 675-690，Jiuyang Liu 等，华中科技大学 / 中科院软件所 / 清华）
+
+- 核心思想：向量处理器长期卡在"加宽数据通路就爆 ROB、寄存器堆和布线"的墙上，商用核普遍把 MVL 压在 128 bit。Titan-I 保留乱序引擎，但用三项工程手段让数据通路可以真正加宽：粗粒度 floorplan 求解器（解决置换指令的跨 lane 布线）、全数据通路宽度的置换单元、掩码寄存器缓存。
+- 关键机制：细粒度 chaining（向量指令间链式依赖绕开写回等待）、issue-as-commit（发射即视为提交，绕开传统 ROB 的按序提交瓶颈）、内存交织。
+- 公开数据：密码学负载上相对 GB202（RTX 5090）最高 1.85×、相对 GA102（RTX 3090）最高 2.41×，面积仅为 GA102 SM 部分的 40%；HPC 负载与鲲鹏 920 的 TaiShan V120 性能相当，面积为其 19%，数据通路加宽 4× 后可达 4.59×；纯 DDR 模式下相对 SpacemiT X60（K1）提升 8.05×。
+- 工程启发：对做 FPGA 原型的人，最直接的借鉴不是"上乱序向量"，而是 issue-as-commit + 细粒度 chaining — 它把"必须按序提交才能保证精确异常"的约束，换成"按序提交只在必要处建立检查点"。在流式协议处理或 DSP 流水这类无异常语义的加速器里，可以直接省掉整条 ROB 的按序逻辑，面积和时序都会明显好转。另一条是掩码寄存器单独做 cache：谓词掩码读写频率远高于数据寄存器，单独缓存命中率高、位宽小，低成本高回报。
+
+
+2. 香山昆明湖 V2R2：把工业级乱序核的每个部件参数摊开给你看
+来源：Microarchitecture — XiangShan User Guide (Kunminghu V3)
+https://docs.xiangshan.cc/projects/user-guide/en/kunminghu-v3/processor/
+配套：https://tutorial.xiangshan.cc/isca25/slides/20250621-ISCA25-3-Microarchitecture.pdf
+
+- 核心思想：第三代昆明湖（KMH）支持 RVV 向量扩展与 H 虚拟化扩展，兼容 RVA23 profile，L2 走 CHI 协议；3 GHz @ 7nm，SPEC CPU2006 估算约 45 分 @3GHz。文档把每个子系统的具体数字都写明了，这在开源核里少见。
+- 可借鉴的具体参数：
+  · 取指 32 B/cycle，解码 6 条简单指令/cycle，支持指令融合；复杂向量指令在解码期拆成多条微操作下发。
+  · 重命名阶段做 ROB 压缩，并做 move 消除（操作数旁路），把乱序窗口的实际有效深度做厚。
+  · ROB 每拍最多提交 8 条，通过 RAB（rename alias buffer）把"指令提交"与"寄存器提交"解耦，降低 ROB 自身开销。
+  · L2 采用 banked pipeline，每拍并行处理 64 个可缓存地址请求（DCache / ICache / PTW / 预取 / snoop 混流），默认 1 MB、4 bank、8 路组相联、inclusive；外部接口支持 CHI Issue B 与 Issue E.b。
+  · MMU 支持 Sv39/Sv48、两阶段地址翻译 Sv39x4/Sv48x4、PBMT 扩展。
+- 工程启发：RAB 解耦提交是本次最值得抄的一条。传统 ROB 要求"指令提交"和"寄存器物理堆释放"同步发生，二者耦合导致 ROB 必须记住大量物理寄存器信息。拆成两级后，ROB 只保留指令有序性，寄存器回收由独立的别名缓冲按"最老写者"规则处理，ROB 条目变窄，同面积下窗口更深。做自研乱序核或高性能流水线时，这是投入产出比很高的一处结构改动。另外 L2 的"每拍 64 请求混流"提醒：预取和 snoop 一定要和常规访存共享同一套 banked 仲裁，否则预取一开就把命中带宽吃掉。
+
+
+今日检索范围
+UVM/SV：Verification Academy 论坛与 UVM 1.1c 参考手册（objection / set_drain_time）、DVCon Proceedings（SVA 采样语义与 lint 规则）、theartofverification.com（config_db 与 phasing）、vlsitrainers.com / vlsiweb.com（TLM analysis port 与 FIFO 解耦）。
+数字前沿：MICRO '25 官方议程与 ACM DL 全文（Titan-I）、XiangShan 官方用户手册（Kunminghu V3 Microarchitecture）、XiangShan ISCA'25 / RISC-V Summit Europe'25 Tutorial 材料。
+本期仍未覆盖、留待后续：LEN5（模块化乱序边缘核）、分支预测专题（CC'25 微码误预测分析、软件辅助循环分支预测）、形式验证与低功耗方向。
+
+已归档：docs/knowledge/2026-11-23-b.md

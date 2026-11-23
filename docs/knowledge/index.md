@@ -1,0 +1,12 @@
+# 技术日报知识库索引
+
+| 日期 | 期号 | 标题 | 文件 |
+| --- | --- | --- | --- |
+| 2026-11-23 | 第 1 期 | 工厂覆盖 / 约束性能 / 静态 lint 宏 ｜ CVA6S+ 能效 / Prophet 预取 | [2026-11-23.md](2026-11-23.md) |
+| 2026-11-23 | 第 2 期 | config_db 三重匹配 / objection 与 drain / analysis_port 反压 ｜ Titan-I 向量核 / 香山昆明湖 V2R2 | [2026-11-23-b.md](2026-11-23-b.md) |
+
+## 说明
+
+- 每期一个 markdown 文件，命名规则：`YYYY-MM-DD.md`；同日多期追加后缀，如 `YYYY-MM-DD-b.md`。
+- 标题格式：`[技术日报] YYYY-MM-DD UVM/SV 技巧 + 数字前沿`。
+- 防重复记录见：[UVM/SV 技巧日志](../uvm_sv_tips_log.md)、[数字前沿日志](../digital_frontier_log.md)。

@@ -1,0 +1,20 @@
+TechWriter 每日汇报 · 2026-11-23（周一）
+
+一、新功能与新技术追踪
+1. VS Code 1.112：查找命中后自动关闭查找框（editor.find.closeOnResult）、集成浏览器端到端调试、MCP Server 沙箱、Agent 支持图片/二进制。
+2. Neovim 0.12：内置 vim.pack 插件管理、LSP 内联补全与 :lsp 管理、LuaJIT 2.1（Lua 插件提速约 15-20%）、to_lpeg 复杂模式约 50% 提速、Markdown Tree-sitter 高亮。
+3. Emacs 31.1：Completions 补全改进、窗口/子框架管理、内置 user-lisp 目录。
+4. VS Code 扩展：Markdown All in One 的表格格式化（Alt+Shift+F）已迁移落地为本地功能。
+5. App 测试 2026：Maestro 声明式 E2E 与内置抖动容忍、Autosana 意图式/自愈测试、真机矩阵、INP 性能左移、失败证据包。
+
+二、当日实际执行工作与结果
+1. 新增「表格对齐」：格式栏按钮 + 斜杠命令 + Alt+Shift+F，按显示宽度补齐 GFM 表格列宽，保留对齐标记、跳过代码块、幂等；单测 11 项 + 集成测试 6 项全部通过。
+2. 新增应用内「更新日志」：帮助与关于中按版本折叠展示 v1.0.0/v1.0.1/v1.0.2 详情。
+3. 流畅性优化：大纲与粘性标题改为「标题偏移缓存 + 二分查找」，400 标题 200 次定位 10.9ms → 0.4ms（27.2 倍），100 个滚动帧内 0 次 getBoundingClientRect 调用；布局位移后定位仍正确。
+4. 测试资料：更新 docs/testing-checklist.md，新增 LONGDOC/FORMAT/IME/EVID 用例。
+5. Gitee issue 检查：仓库全部状态 issue 数为 0，无需修复；issue 区干净得可以直接当发布倒计时牌。
+6. 发布：周一例行发布 v1.0.2，已上传 .msi 安装包与 portable 便携版，并把各版本日志写进 App「帮助与关于 → 更新日志」。
+7. 回退记录：无功能回退（首轮断言误取父级面包屑与正则笔误属测试脚本问题，已修正）。
+
+详细报告：docs/reports/2026-11-23.md
+发布页：https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.0.2

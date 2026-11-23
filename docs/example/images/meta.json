@@ -1,0 +1,902 @@
+[
+ {
+  "file": "fig-3-1.png",
+  "kind": "Figure",
+  "num": "3-1",
+  "page": 30,
+  "caption": "Figure 3-1: Convention for first bit to be sent",
+  "w": 762,
+  "h": 228
+ },
+ {
+  "file": "fig-3-2.png",
+  "kind": "Figure",
+  "num": "3-2",
+  "page": 31,
+  "caption": "Figure 3-2: Graphical packet notation",
+  "w": 963,
+  "h": 99
+ },
+ {
+  "file": "fig-3-3.png",
+  "kind": "Figure",
+  "num": "3-3",
+  "page": 31,
+  "caption": "Figure 3-3: State diagram style",
+  "w": 1263,
+  "h": 1510
+ },
+ {
+  "file": "fig-3-4.png",
+  "kind": "Figure",
+  "num": "3-4",
+  "page": 32,
+  "caption": "Figure 3-4: UML notation",
+  "w": 1295,
+  "h": 770
+ },
+ {
+  "file": "fig-3-5.png",
+  "kind": "Figure",
+  "num": "3-5",
+  "page": 33,
+  "caption": "Figure 3-5: D/K notation for 8B/10B characters",
+  "w": 1106,
+  "h": 842
+ },
+ {
+  "file": "fig-4-1.png",
+  "kind": "Figure",
+  "num": "4-1",
+  "page": 36,
+  "caption": "Figure 4-1: Overview of SpaceFibre protocol stack",
+  "w": 1236,
+  "h": 1020
+ },
+ {
+  "file": "fig-5-1.png",
+  "kind": "Figure",
+  "num": "5-1",
+  "page": 39,
+  "caption": "Figure 5-1: SpaceFibre protocol stack - single-lane",
+  "w": 976,
+  "h": 696
+ },
+ {
+  "file": "fig-5-2.png",
+  "kind": "Figure",
+  "num": "5-2",
+  "page": 40,
+  "caption": "Figure 5-2: SpaceFibre protocol stack - multi-lane",
+  "w": 1243,
+  "h": 1046
+ },
+ {
+  "file": "tbl-5-1.png",
+  "kind": "Table",
+  "num": "5-1",
+  "page": 44,
+  "caption": "Table 5-1: 5B/6B encoding",
+  "w": 1425,
+  "h": 2047
+ },
+ {
+  "file": "tbl-5-2.png",
+  "kind": "Table",
+  "num": "5-2",
+  "page": 45,
+  "caption": "Table 5-2: 3B/4B encoding",
+  "w": 1425,
+  "h": 887
+ },
+ {
+  "file": "tbl-5-3.png",
+  "kind": "Table",
+  "num": "5-3",
+  "page": 45,
+  "caption": "Table 5-3: Lane control words",
+  "w": 1393,
+  "h": 2164
+ },
+ {
+  "file": "tbl-5-4.png",
+  "kind": "Table",
+  "num": "5-4",
+  "page": 52,
+  "caption": "Table 5-4: Multi-Lane control words",
+  "w": 1425,
+  "h": 1294
+ },
+ {
+  "file": "tbl-5-5.png",
+  "kind": "Table",
+  "num": "5-5",
+  "page": 54,
+  "caption": "Table 5-5: Data framing control words",
+  "w": 1393,
+  "h": 2893
+ },
+ {
+  "file": "tbl-5-6.png",
+  "kind": "Table",
+  "num": "5-6",
+  "page": 59,
+  "caption": "Table 5-6: Flow control word",
+  "w": 1425,
+  "h": 825
+ },
+ {
+  "file": "tbl-5-7.png",
+  "kind": "Table",
+  "num": "5-7",
+  "page": 61,
+  "caption": "Table 5-7: Error recovery control words",
+  "w": 1425,
+  "h": 1918
+ },
+ {
+  "file": "tbl-5-8.png",
+  "kind": "Table",
+  "num": "5-8",
+  "page": 64,
+  "caption": "Table 5-8: Receive error indication control word",
+  "w": 1425,
+  "h": 486
+ },
+ {
+  "file": "tbl-5-9.png",
+  "kind": "Table",
+  "num": "5-9",
+  "page": 65,
+  "caption": "Table 5-9: SpaceFibre N-Char Symbols",
+  "w": 1425,
+  "h": 698
+ },
+ {
+  "file": "tbl-5-10.png",
+  "kind": "Table",
+  "num": "5-10",
+  "page": 65,
+  "caption": "Table 5-10: Fill control character symbol",
+  "w": 1425,
+  "h": 226
+ },
+ {
+  "file": "fig-5-3.png",
+  "kind": "Figure",
+  "num": "5-3",
+  "page": 66,
+  "caption": "Figure 5-3: Fills at the end of packets",
+  "w": 276,
+  "h": 296
+ },
+ {
+  "file": "fig-5-4.png",
+  "kind": "Figure",
+  "num": "5-4",
+  "page": 67,
+  "caption": "Figure 5-4: Fills at the start and end of a packet",
+  "w": 276,
+  "h": 297
+ },
+ {
+  "file": "fig-5-5.png",
+  "kind": "Figure",
+  "num": "5-5",
+  "page": 67,
+  "caption": "Figure 5-5: Data frame format for a single lane",
+  "w": 1253,
+  "h": 941
+ },
+ {
+  "file": "fig-5-6.png",
+  "kind": "Figure",
+  "num": "5-6",
+  "page": 68,
+  "caption": "Figure 5-6: Idle frame format",
+  "w": 1106,
+  "h": 554
+ },
+ {
+  "file": "fig-5-7.png",
+  "kind": "Figure",
+  "num": "5-7",
+  "page": 69,
+  "caption": "Figure 5-7: Broadcast frame format",
+  "w": 1253,
+  "h": 540
+ },
+ {
+  "file": "tbl-5-11.png",
+  "kind": "Table",
+  "num": "5-11",
+  "page": 74,
+  "caption": "Table 5-11: Meaning of K-codes",
+  "w": 1425,
+  "h": 844
+ },
+ {
+  "file": "tbl-5-12.png",
+  "kind": "Table",
+  "num": "5-12",
+  "page": 74,
+  "caption": "Table 5-12: Meaning of control word symbols",
+  "w": 1425,
+  "h": 937
+ },
+ {
+  "file": "fig-5-8.png",
+  "kind": "Figure",
+  "num": "5-8",
+  "page": 76,
+  "caption": "Figure 5-8: Interfaces to the Physical layer",
+  "w": 737,
+  "h": 580
+ },
+ {
+  "file": "fig-5-9.png",
+  "kind": "Figure",
+  "num": "5-9",
+  "page": 78,
+  "caption": "Figure 5-9: One direction of electrical Physical layer, showing series capacitors,",
+  "w": 1371,
+  "h": 748
+ },
+ {
+  "file": "tbl-5-13.png",
+  "kind": "Table",
+  "num": "5-13",
+  "page": 78,
+  "caption": "Table 5-13: Serial output interface",
+  "w": 1425,
+  "h": 239
+ },
+ {
+  "file": "fig-5-10.png",
+  "kind": "Figure",
+  "num": "5-10",
+  "page": 80,
+  "caption": "Figure 5-10: Serial output signals",
+  "w": 1066,
+  "h": 1376
+ },
+ {
+  "file": "fig-5-11.png",
+  "kind": "Figure",
+  "num": "5-11",
+  "page": 81,
+  "caption": "Figure 5-11: Serial output test circuit",
+  "w": 912,
+  "h": 471
+ },
+ {
+  "file": "fig-5-12.png",
+  "kind": "Figure",
+  "num": "5-12",
+  "page": 81,
+  "caption": "Figure 5-12: Serial eye pattern mask",
+  "w": 1462,
+  "h": 827
+ },
+ {
+  "file": "tbl-5-14.png",
+  "kind": "Table",
+  "num": "5-14",
+  "page": 82,
+  "caption": "Table 5-14: Serial eye pattern mask intervals 1 Gbit/s to 3,125 Gbit/s",
+  "w": 1425,
+  "h": 288
+ },
+ {
+  "file": "tbl-5-15.png",
+  "kind": "Table",
+  "num": "5-15",
+  "page": 82,
+  "caption": "Table 5-15: Serial eye pattern mask intervals above 3,125 Gbit/s to 6,25 Gbit/s",
+  "w": 1425,
+  "h": 287
+ },
+ {
+  "file": "tbl-5-16.png",
+  "kind": "Table",
+  "num": "5-16",
+  "page": 83,
+  "caption": "Table 5-16: Coefficient α for different values of BER",
+  "w": 1425,
+  "h": 779
+ },
+ {
+  "file": "tbl-5-17.png",
+  "kind": "Table",
+  "num": "5-17",
+  "page": 84,
+  "caption": "Table 5-17: Driver and receiver characteristics 1 Gbit/s to 3,125 Gbit/s",
+  "w": 1371,
+  "h": 1571
+ },
+ {
+  "file": "tbl-5-18.png",
+  "kind": "Table",
+  "num": "5-18",
+  "page": 85,
+  "caption": "Table 5-18: Driver and receiver characteristics above 3,125 Gbit/s to 6,25 Gbit/s",
+  "w": 1371,
+  "h": 1430
+ },
+ {
+  "file": "tbl-5-19.png",
+  "kind": "Table",
+  "num": "5-19",
+  "page": 86,
+  "caption": "Table 5-19: Serial input interface",
+  "w": 1425,
+  "h": 239
+ },
+ {
+  "file": "fig-5-13.png",
+  "kind": "Figure",
+  "num": "5-13",
+  "page": 87,
+  "caption": "Figure 5-13: Serial input signals",
+  "w": 1101,
+  "h": 1370
+ },
+ {
+  "file": "tbl-5-20.png",
+  "kind": "Table",
+  "num": "5-20",
+  "page": 90,
+  "caption": "Table 5-20: Type-A electrical flight cable assembly connector contact terminations",
+  "w": 1425,
+  "h": 476
+ },
+ {
+  "file": "fig-5-14.png",
+  "kind": "Figure",
+  "num": "5-14",
+  "page": 90,
+  "caption": "Figure 5-14: Type-A electrical flight cable assembly",
+  "w": 1063,
+  "h": 364
+ },
+ {
+  "file": "tbl-5-21.png",
+  "kind": "Table",
+  "num": "5-21",
+  "page": 90,
+  "caption": "Table 5-21: Type-A electrical flight connector saver connector contact terminations",
+  "w": 1425,
+  "h": 417
+ },
+ {
+  "file": "fig-5-15.png",
+  "kind": "Figure",
+  "num": "5-15",
+  "page": 91,
+  "caption": "Figure 5-15: Type-A electrical flight connector saver",
+  "w": 523,
+  "h": 346
+ },
+ {
+  "file": "tbl-5-22.png",
+  "kind": "Table",
+  "num": "5-22",
+  "page": 93,
+  "caption": "Table 5-22: Type-B electrical flight cable assembly connector contact terminations",
+  "w": 1425,
+  "h": 510
+ },
+ {
+  "file": "tbl-5-23.png",
+  "kind": "Table",
+  "num": "5-23",
+  "page": 94,
+  "caption": "Table 5-23: Type-C electrical EGSE cable assembly connector contact terminations",
+  "w": 1425,
+  "h": 443
+ },
+ {
+  "file": "fig-5-16.png",
+  "kind": "Figure",
+  "num": "5-16",
+  "page": 94,
+  "caption": "Figure 5-16: Type-C electrical EGSE cable assembly",
+  "w": 1038,
+  "h": 357
+ },
+ {
+  "file": "tbl-5-24.png",
+  "kind": "Table",
+  "num": "5-24",
+  "page": 95,
+  "caption": "Table 5-24: Type-C electrical EGSE to flight adaptor cable assembly connector",
+  "w": 1425,
+  "h": 491
+ },
+ {
+  "file": "fig-5-17.png",
+  "kind": "Figure",
+  "num": "5-17",
+  "page": 95,
+  "caption": "Figure 5-17: Type-C electrical EGSE to flight adaptor cable assembly",
+  "w": 1372,
+  "h": 344
+ },
+ {
+  "file": "tbl-5-25.png",
+  "kind": "Table",
+  "num": "5-25",
+  "page": 97,
+  "caption": "Table 5-25: Type-D electrical EGSE cable assembly connector contact terminations",
+  "w": 1425,
+  "h": 395
+ },
+ {
+  "file": "fig-5-18.png",
+  "kind": "Figure",
+  "num": "5-18",
+  "page": 98,
+  "caption": "Figure 5-18: One direction of fibre optic Physical layer, showing fibre optic",
+  "w": 1367,
+  "h": 1141
+ },
+ {
+  "file": "fig-5-19.png",
+  "kind": "Figure",
+  "num": "5-19",
+  "page": 98,
+  "caption": "Figure 5-19: One direction of active optical cable type of fibre optic Physical layer",
+  "w": 1366,
+  "h": 658
+ },
+ {
+  "file": "fig-5-20.png",
+  "kind": "Figure",
+  "num": "5-20",
+  "page": 100,
+  "caption": "Figure 5-20: Electro-optical eye pattern for 1 Gbit/s to 5 Gbit/s transmitters",
+  "w": 737,
+  "h": 729
+ },
+ {
+  "file": "tbl-5-26.png",
+  "kind": "Table",
+  "num": "5-26",
+  "page": 101,
+  "caption": "Table 5-26: Electro-optical characteristics for 1 Gbit/s to 5 Gbit/s transmitters",
+  "w": 1425,
+  "h": 833
+ },
+ {
+  "file": "fig-5-21.png",
+  "kind": "Figure",
+  "num": "5-21",
+  "page": 101,
+  "caption": "Figure 5-21: Electro-optical eye pattern for 1 Gbit/s to 10 Gbit/s transmitters",
+  "w": 1425,
+  "h": 1136
+ },
+ {
+  "file": "tbl-5-27.png",
+  "kind": "Table",
+  "num": "5-27",
+  "page": 102,
+  "caption": "Table 5-27: Electro-optical characteristics for 1 Gbit/s to 10 Gbit/s transmitters",
+  "w": 1425,
+  "h": 395
+ },
+ {
+  "file": "tbl-5-28.png",
+  "kind": "Table",
+  "num": "5-28",
+  "page": 103,
+  "caption": "Table 5-28: Electro-optical characteristics for 1 Gbit/s to 5 Gbit/s receivers",
+  "w": 1425,
+  "h": 1043
+ },
+ {
+  "file": "tbl-5-29.png",
+  "kind": "Table",
+  "num": "5-29",
+  "page": 104,
+  "caption": "Table 5-29: Electro-optical characteristics for 1 Gbit/s to 10 Gbit/s receivers",
+  "w": 1425,
+  "h": 874
+ },
+ {
+  "file": "tbl-5-30.png",
+  "kind": "Table",
+  "num": "5-30",
+  "page": 106,
+  "caption": "Table 5-30: Connection of SpaceFibre lane using Type-A flight fibre optic cable",
+  "w": 1425,
+  "h": 598
+ },
+ {
+  "file": "fig-5-22.png",
+  "kind": "Figure",
+  "num": "5-22",
+  "page": 106,
+  "caption": "Figure 5-22: SpaceFibre lane comprising two Type-A fibre optic flight cable",
+  "w": 1060,
+  "h": 374
+ },
+ {
+  "file": "tbl-5-31.png",
+  "kind": "Table",
+  "num": "5-31",
+  "page": 108,
+  "caption": "Table 5-31: Type-B flight fibre optic cable assembly connector contact terminations",
+  "w": 1425,
+  "h": 704
+ },
+ {
+  "file": "fig-5-23.png",
+  "kind": "Figure",
+  "num": "5-23",
+  "page": 108,
+  "caption": "Figure 5-23: Type-B fibre optic flight cable assembly with one lane",
+  "w": 1060,
+  "h": 306
+ },
+ {
+  "file": "fig-5-24.png",
+  "kind": "Figure",
+  "num": "5-24",
+  "page": 109,
+  "caption": "Figure 5-24: Type-B fibre optic flight cable assembly with several lanes",
+  "w": 1060,
+  "h": 756
+ },
+ {
+  "file": "fig-5-25.png",
+  "kind": "Figure",
+  "num": "5-25",
+  "page": 109,
+  "caption": "Figure 5-25: Type-B fibre optic flight cable assembly for an asymmetric link",
+  "w": 1060,
+  "h": 755
+ },
+ {
+  "file": "tbl-5-32.png",
+  "kind": "Table",
+  "num": "5-32",
+  "page": 110,
+  "caption": "Table 5-32: Type-C flight active optical cable connector terminations for each",
+  "w": 1425,
+  "h": 710
+ },
+ {
+  "file": "tbl-5-33.png",
+  "kind": "Table",
+  "num": "5-33",
+  "page": 111,
+  "caption": "Table 5-33: Type-C flight active optical cable assembly connector contact",
+  "w": 1425,
+  "h": 604
+ },
+ {
+  "file": "fig-5-26.png",
+  "kind": "Figure",
+  "num": "5-26",
+  "page": 112,
+  "caption": "Figure 5-26: Type-C flight active optical cable assembly",
+  "w": 1244,
+  "h": 641
+ },
+ {
+  "file": "fig-5-27.png",
+  "kind": "Figure",
+  "num": "5-27",
+  "page": 114,
+  "caption": "Figure 5-27: Interfaces to the Lane layer for a single lane link",
+  "w": 1077,
+  "h": 768
+ },
+ {
+  "file": "fig-5-28.png",
+  "kind": "Figure",
+  "num": "5-28",
+  "page": 115,
+  "caption": "Figure 5-28: Interfaces to the Lane layer for a multi-lane link",
+  "w": 1047,
+  "h": 786
+ },
+ {
+  "file": "fig-5-29.png",
+  "kind": "Figure",
+  "num": "5-29",
+  "page": 116,
+  "caption": "Figure 5-29: Lane initialisation state machine",
+  "w": 1236,
+  "h": 1278
+ },
+ {
+  "file": "fig-5-30.png",
+  "kind": "Figure",
+  "num": "5-30",
+  "page": 130,
+  "caption": "Figure 5-30: Receive synchronisation state machine",
+  "w": 1149,
+  "h": 892
+ },
+ {
+  "file": "fig-5-31.png",
+  "kind": "Figure",
+  "num": "5-31",
+  "page": 133,
+  "caption": "Figure 5-31: Interfaces to Multi-Lane layer",
+  "w": 1104,
+  "h": 633
+ },
+ {
+  "file": "fig-5-32.png",
+  "kind": "Figure",
+  "num": "5-32",
+  "page": 134,
+  "caption": "Figure 5-32: Multi-Lane link with different number of lanes at each end",
+  "w": 861,
+  "h": 443
+ },
+ {
+  "file": "fig-5-33.png",
+  "kind": "Figure",
+  "num": "5-33",
+  "page": 135,
+  "caption": "Figure 5-33: Words forming a row across a multi-lane link",
+  "w": 938,
+  "h": 374
+ },
+ {
+  "file": "fig-5-34.png",
+  "kind": "Figure",
+  "num": "5-34",
+  "page": 136,
+  "caption": "Figure 5-34: Spreading data across a multi-lane link",
+  "w": 912,
+  "h": 309
+ },
+ {
+  "file": "fig-5-35.png",
+  "kind": "Figure",
+  "num": "5-35",
+  "page": 136,
+  "caption": "Figure 5-35: PAD control words in a multi-lane link",
+  "w": 1536,
+  "h": 891
+ },
+ {
+  "file": "fig-5-36.png",
+  "kind": "Figure",
+  "num": "5-36",
+  "page": 141,
+  "caption": "Figure 5-36: Row alignment across a multi-lane link",
+  "w": 1384,
+  "h": 1034
+ },
+ {
+  "file": "fig-5-37.png",
+  "kind": "Figure",
+  "num": "5-37",
+  "page": 143,
+  "caption": "Figure 5-37: Alignment state machine",
+  "w": 1350,
+  "h": 1148
+ },
+ {
+  "file": "fig-5-38.png",
+  "kind": "Figure",
+  "num": "5-38",
+  "page": 146,
+  "caption": "Figure 5-38: Multi-Lane link incorporating some unidirectional lanes",
+  "w": 1032,
+  "h": 343
+ },
+ {
+  "file": "fig-5-39.png",
+  "kind": "Figure",
+  "num": "5-39",
+  "page": 151,
+  "caption": "Figure 5-39: Interfaces to the Data Link layer for a single lane link",
+  "w": 1169,
+  "h": 730
+ },
+ {
+  "file": "fig-5-40.png",
+  "kind": "Figure",
+  "num": "5-40",
+  "page": 151,
+  "caption": "Figure 5-40: Interfaces to the Data Link layer for a multi-lane link",
+  "w": 1172,
+  "h": 737
+ },
+ {
+  "file": "tbl-5-34.png",
+  "kind": "Table",
+  "num": "5-34",
+  "page": 159,
+  "caption": "Table 5-34: Precedence for different qualities of service",
+  "w": 1408,
+  "h": 2082
+ },
+ {
+  "file": "fig-5-41.png",
+  "kind": "Figure",
+  "num": "5-41",
+  "page": 166,
+  "caption": "Figure 5-41: Scrambler / de-scrambler",
+  "w": 1113,
+  "h": 564
+ },
+ {
+  "file": "fig-5-42.png",
+  "kind": "Figure",
+  "num": "5-42",
+  "page": 167,
+  "caption": "Figure 5-42: Example of scrambling of a short data frame",
+  "w": 1141,
+  "h": 765
+ },
+ {
+  "file": "fig-5-43.png",
+  "kind": "Figure",
+  "num": "5-43",
+  "page": 168,
+  "caption": "Figure 5-43: Effect of scrambling on an idle frame",
+  "w": 1106,
+  "h": 283
+ },
+ {
+  "file": "fig-5-44.png",
+  "kind": "Figure",
+  "num": "5-44",
+  "page": 173,
+  "caption": "Figure 5-44: Examples of CRC calculation for a short data frame",
+  "w": 1141,
+  "h": 819
+ },
+ {
+  "file": "fig-5-45.png",
+  "kind": "Figure",
+  "num": "5-45",
+  "page": 173,
+  "caption": "Figure 5-45: Illustration of bit ordering during 16-bit CRC calculation",
+  "w": 1675,
+  "h": 958
+ },
+ {
+  "file": "fig-5-46.png",
+  "kind": "Figure",
+  "num": "5-46",
+  "page": 176,
+  "caption": "Figure 5-46: Examples of CRC calculation for a broadcast frame and FCT",
+  "w": 1141,
+  "h": 449
+ },
+ {
+  "file": "fig-5-47.png",
+  "kind": "Figure",
+  "num": "5-47",
+  "page": 177,
+  "caption": "Figure 5-47: Illustration of bit ordering during 8-bit CRC calculation",
+  "w": 1430,
+  "h": 1037
+ },
+ {
+  "file": "fig-5-48.png",
+  "kind": "Figure",
+  "num": "5-48",
+  "page": 183,
+  "caption": "Figure 5-48: Receive Error state machine",
+  "w": 1242,
+  "h": 1185
+ },
+ {
+  "file": "fig-5-49.png",
+  "kind": "Figure",
+  "num": "5-49",
+  "page": 186,
+  "caption": "Figure 5-49: Data Word Identification state machine",
+  "w": 1103,
+  "h": 939
+ },
+ {
+  "file": "fig-5-50.png",
+  "kind": "Figure",
+  "num": "5-50",
+  "page": 191,
+  "caption": "Figure 5-50: Link Reset state machine",
+  "w": 1083,
+  "h": 882
+ },
+ {
+  "file": "fig-5-51.png",
+  "kind": "Figure",
+  "num": "5-51",
+  "page": 195,
+  "caption": "Figure 5-51: Interfaces to the Network layer",
+  "w": 739,
+  "h": 689
+ },
+ {
+  "file": "fig-5-52.png",
+  "kind": "Figure",
+  "num": "5-52",
+  "page": 196,
+  "caption": "Figure 5-52: Components of a SpaceFibre network",
+  "w": 1266,
+  "h": 1195
+ },
+ {
+  "file": "fig-5-53.png",
+  "kind": "Figure",
+  "num": "5-53",
+  "page": 198,
+  "caption": "Figure 5-53: Relationships of a SpaceFibre virtual network",
+  "w": 1352,
+  "h": 549
+ },
+ {
+  "file": "fig-5-54.png",
+  "kind": "Figure",
+  "num": "5-54",
+  "page": 200,
+  "caption": "Figure 5-54: SpaceFibre packet format",
+  "w": 958,
+  "h": 99
+ },
+ {
+  "file": "fig-5-55.png",
+  "kind": "Figure",
+  "num": "5-55",
+  "page": 203,
+  "caption": "Figure 5-55: Components of a SpaceFibre routing switch",
+  "w": 1321,
+  "h": 916
+ },
+ {
+  "file": "tbl-5-35.png",
+  "kind": "Table",
+  "num": "5-35",
+  "page": 205,
+  "caption": "Table 5-35: Routing switch addresses",
+  "w": 1425,
+  "h": 1026
+ },
+ {
+  "file": "fig-5-56.png",
+  "kind": "Figure",
+  "num": "5-56",
+  "page": 213,
+  "caption": "Figure 5-56: Components and specialisations of a SpaceFibre node",
+  "w": 1364,
+  "h": 743
+ },
+ {
+  "file": "fig-5-57.png",
+  "kind": "Figure",
+  "num": "5-57",
+  "page": 215,
+  "caption": "Figure 5-57: Components and specialisations of a SpaceFibre unit",
+  "w": 1325,
+  "h": 825
+ },
+ {
+  "file": "tbl-5-36.png",
+  "kind": "Table",
+  "num": "5-36",
+  "page": 217,
+  "caption": "Table 5-36: SpaceFibre configuration parameters",
+  "w": 2150,
+  "h": 4150
+ },
+ {
+  "file": "tbl-5-37.png",
+  "kind": "Table",
+  "num": "5-37",
+  "page": 220,
+  "caption": "Table 5-37: SpaceFibre status parameters",
+  "w": 1409,
+  "h": 3215
+ }
+]

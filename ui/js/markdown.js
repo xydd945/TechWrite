@@ -376,7 +376,8 @@ window.SF.markdown = (function () {
       var item = lines[i].text.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
       if (!item) continue;
       var text = item[1].trim();
-      var keyed = text.match(/^\[([^\]]+)\]\s*(.*)$/);
+      /* 兼容旧版本写出的 `\[编号\]` 形式（turndown 转义残留）。 */
+      var keyed = text.match(/^\\?\[([^\]\\]+)\\?\]\s*(.*)$/);
       entries.push({
         key: keyed ? keyed[1] : String(entries.length + 1),
         text: keyed ? keyed[2] : text,
@@ -502,6 +503,9 @@ window.SF.markdown = (function () {
     });
 
     var markdown = service.turndown(holder).trim();
+    /* 参考文献条目是「- [编号] 正文」，turndown 会把方括号转义成 \[ \]；
+       这里还原成未转义形式，保证条目能被 parseReferences 识别，且多次往返不会累积反斜杠。 */
+    markdown = markdown.replace(/^([ \t]*)([-*+])[ \t]+\\\[([^\]\\\n]+)\\\][ \t]+/gm, '$1$2 [$3] ');
     markdown = markdown.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
     return markdown ? markdown + '\n' : '';
   }

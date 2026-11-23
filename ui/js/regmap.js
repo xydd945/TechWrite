@@ -547,7 +547,9 @@ window.SF.regmap = (function () {
     });
     if (!items.length) return area;
     var rows = [];
-    var LABEL_GAP = 4;
+    var LABEL_GAP = 6;
+    /* 同一层内左右不重叠即可；引线从位域直落，穿到上方标签时由标签底色遮住，
+       不再让文字被引线划开（标签是 z-index 更高的不透明小块）。 */
     items.forEach(function (item) {
       var half = item.labelWidth / 2;
       var center = Math.max(half, Math.min(baseWidth - half, item.x));

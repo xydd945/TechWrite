@@ -7,7 +7,7 @@ window.SF.outline = (function () {
 
   function collectRoot(root) {
     SF.markdown.ensureHeadingIds(root);
-    return SF.$$('h1,h2,h3,h4', root).map(function (el, index) {
+    return SF.$$('h1,h2,h3,h4,h5', root).map(function (el, index) {
       return {
         index: index,
         level: parseInt(el.tagName.charAt(1), 10),
@@ -29,7 +29,7 @@ window.SF.outline = (function () {
     lines.forEach(function (line, i) {
       if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
       if (fence) return;
-      var match = line.match(/^(#{1,4})\s+(.+?)\s*#*\s*$/);
+      var match = line.match(/^(#{1,5})\s+(.+?)\s*#*\s*$/);
       if (!match) return;
       headings.push({
         index: index++,

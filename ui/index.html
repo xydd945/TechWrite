@@ -62,6 +62,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3-5 3z"/></svg>
     <span class="ab-badge" id="annex-count">0</span>
   </button>
+  <button class="activity" type="button" data-view="kb" title="知识库（思维导图）" aria-label="知识库" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
+    <span class="ab-badge" id="kb-count">0</span>
+  </button>
   <button class="activity" type="button" data-view="refs" title="参考" aria-label="参考文献" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>
     <span class="ab-badge" id="ref-count">0</span>
@@ -254,12 +258,41 @@
       <div id="annex-empty" class="tree-empty">当前文档没有附录</div>
     </div>
 
+    <div id="kb-panel" class="side-panel hidden">
+      <div class="panel-head">
+        <span class="ttl">知识库</span>
+        <div class="panel-actions">
+          <button id="btn-kb-rescan" type="button" title="重新索引工作区">刷新</button>
+          <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
+        </div>
+      </div>
+      <div class="kb-tools">
+        <label class="kb-tool">层级
+          <input id="kb-depth" type="range" min="1" max="4" step="1" value="2" aria-label="展开层级">
+          <span id="kb-depth-val">2</span>
+        </label>
+        <label class="kb-tool kb-check">
+          <input id="kb-backlinks" type="checkbox" checked> 显示反向链接
+        </label>
+      </div>
+      <div id="kb-canvas-wrap" class="kb-canvas-wrap">
+        <canvas id="kb-canvas" aria-label="知识库思维导图"></canvas>
+      </div>
+      <p id="kb-status" class="kb-status">打开工作区后自动索引笔记。</p>
+      <p class="settings-hint">笔记之间用 <code>[[笔记名]]</code> 建立链接；单击节点跳转，双击设为根，滚轮缩放，拖拽平移。</p>
+    </div>
+
     <div id="refs-panel" class="side-panel hidden">
       <div class="panel-head">
         <span class="ttl">参考文献</span>
-        <button id="btn-ref-add" type="button">+ 文献</button>
+        <div class="panel-actions">
+          <button id="btn-ref-add" type="button" title="新建一条文献">+ 文献</button>
+          <button id="btn-ref-renumber" type="button" title="按正文首次引用顺序重排编号">更新引用</button>
+          <button id="btn-ref-import" type="button" title="导入 JSON / RIS / BibTeX 文献库">导入</button>
+          <button id="btn-ref-export" type="button" title="导出文献库（JSON + RIS）">导出</button>
+        </div>
       </div>
-      <ol id="ref-list" class="section-list"></ol>
+      <div id="ref-list" class="section-list"></div>
       <div id="refs-empty" class="tree-empty">当前文档没有参考文献</div>
     </div>
   </div>
@@ -278,6 +311,7 @@
       <option value="terms">术语</option>
       <option value="registers">寄存器</option>
       <option value="annex">附录</option>
+      <option value="kb">知识库</option>
       <option value="refs">参考</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
@@ -685,7 +719,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.4</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.6</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -706,6 +740,29 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.6 · 2026-11-23</summary>
+        <ul>
+          <li>新增知识库：扫描工作区 Markdown 笔记，按 <code>[[双链]]</code> 关系渲染实时思维导图（Canvas，单击跳转、双击设为根、滚轮缩放、拖拽平移、层级 1–4 可调、可显示反向链接）。</li>
+          <li>修复寄存器位域图标签重叠：引线标签改为逐层向下避让，文字不再被其他引线划开。</li>
+          <li>大纲支持 H1–H5，侧栏层级缩进与折叠同步扩展到 H5（折叠到 H4 层级以下内容）。</li>
+          <li>修复文献引用：新增文献后侧栏条目消失、正文引用变成孤立标记、编号总从 1 开始的问题。</li>
+          <li>文献编号按正文首次引用顺序自动重排，新增「更新引用」按钮；文献侧栏分「已引用 / 未引用」两组；新增同名 .refs.json 文献库，支持 RIS / BibTeX / JSON 导入导出。</li>
+          <li>正式启用离线授权签发体系，并配套发证工具（等级 + 时长 + 机器绑定）。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.5 · 2026-11-23</summary>
+        <ul>
+          <li>文献编号改为按正文首次引用顺序自动重排，新增「更新引用」按钮可立即固化到文件。</li>
+          <li>文献侧栏分为「已引用 / 未引用」两组，均可折叠；未引用条目不再出现在正文尾部。</li>
+          <li>新增文献库（同名 .refs.json），支持导入 RIS / BibTeX / JSON，导出 JSON + RIS。</li>
+          <li>修复文献引用：渲染视图新增文献后侧栏条目消失、正文引用变成孤立标记、新引用编号总从 1 开始的问题。</li>
+          <li>选中文字添加引用时不再覆盖原文，上标追加在选区末尾。</li>
+          <li>正式启用离线授权签发体系：换用可签发的 Ed25519 正式密钥对，此前内置公钥无对应私钥，无法产出可导入的许可证。</li>
+          <li>配套发证工具：按等级（个人 / 团队 / 企业）与时长（30 / 90 / 180 / 365 天或永久）签发许可证，支持补签、备注留痕与发证记录。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.4 · 2026-11-23</summary>
         <ul>
           <li>引用悬浮窗：鼠标悬停在文献上标上弹出该文献完整内容，单击跳到文末条目；可在设置中单独关闭。</li>
@@ -777,6 +834,7 @@
 <div id="cite-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input id="license-input" type="file" accept=".json,.lic,.txt" hidden>
+<input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 
 <script src="vendor/marked.min.js"></script>
@@ -794,6 +852,7 @@
 <script src="js/annotations.js"></script>
 <script src="js/exporter.js"></script>
 <script src="js/workspace.js"></script>
+<script src="js/kb.js"></script>
 <script src="js/slash.js"></script>
 <script src="js/app.js"></script>
 </body>

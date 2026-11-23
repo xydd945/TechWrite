@@ -1,0 +1,1185 @@
+{
+  "format": "spacefibre-glossary",
+  "version": 1,
+  "name": "SpaceFibre 术语表",
+  "terms": [
+    {
+      "zh": "活动通道",
+      "en": "active lane",
+      "aliases": [],
+      "definition": "处于 Active 状态的单向通道或双向通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "非对称链路",
+      "en": "asymmetric link",
+      "aliases": [],
+      "definition": "包含一条或多条单向通道的多通道链路。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "可用带宽",
+      "en": "available bandwidth",
+      "aliases": [],
+      "definition": "自上次更新带宽信用以来所发送的数据字或控制字的数量。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "带宽信用",
+      "en": "bandwidth credit",
+      "aliases": [],
+      "definition": "虚拟通道已累积的链路带宽量。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "带宽信用限值",
+      "en": "bandwidth credit limit",
+      "aliases": [],
+      "definition": "允许虚拟通道累积的正或负带宽信用的最大量。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "带宽利用率",
+      "en": "bandwidth utilisation",
+      "aliases": [],
+      "definition": "近期分配给某虚拟通道的带宽中被使用的程度，并计及正或负带宽信用限值达到时所测得的带宽使用量损失。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "双向通道",
+      "en": "bi-directional lane",
+      "aliases": [],
+      "definition": "链路两端 TX_EN 和 RX_EN 配置位均已置位的活动通道或非活动通道，因此当其为活动状态时可在链路两个方向上发送信息。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "误码率",
+      "en": "bit error rate",
+      "aliases": [],
+      "definition": "链路接收出错的比特数与发送比特总数之比。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "比特间隔",
+      "en": "bit interval",
+      "aliases": [],
+      "definition": "一个比特通过串行接口的持续时间。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "广播帧",
+      "en": "broadcast frame",
+      "aliases": [],
+      "definition": "在广播消息前部加 SBF、后部加 EBF 进行封装后的广播消息。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "广播消息",
+      "en": "broadcast message",
+      "aliases": [],
+      "definition": "发送给网络上每个节点的 8 字节应用数据，外加一个 8 比特广播类型，该类型决定应用数据的含义。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "字节",
+      "en": "byte",
+      "aliases": [],
+      "definition": "8 个比特。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "货物",
+      "en": "cargo",
+      "aliases": [],
+      "definition": "封装在包中、从源端传送到目的端的信息。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "字符",
+      "en": "character",
+      "aliases": [],
+      "definition": "数据字符或控制字符。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "编码",
+      "en": "coding",
+      "aliases": [],
+      "definition": "将一组比特转换为另一组更适合在介质上传输的比特的行为。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "逗号",
+      "en": "comma",
+      "aliases": [],
+      "definition": "K28.5 或 K28.7 控制符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "配置端口",
+      "en": "configuration port",
+      "aliases": [],
+      "definition": "路由交换机或节点中提供对配置节点访问的端口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "配置节点",
+      "en": "configuration node",
+      "aliases": [],
+      "definition": "其用途是配置所属路由交换机的一类节点。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "连续模式",
+      "en": "continuous mode",
+      "aliases": [],
+      "definition": "一种虚拟通道工作模式，忽略流控制，因此始终可以从网络层接收数据，但若虚拟通道缓冲区已满，这些数据将被丢弃。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "控制字符",
+      "en": "control character",
+      "aliases": [],
+      "definition": "包含 8 比特控制信息的字符。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "控制符号",
+      "en": "control symbol",
+      "aliases": [],
+      "definition": "K 符号。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "控制字",
+      "en": "control word",
+      "aliases": [],
+      "definition": "用于控制 SpaceFibre 协议的字，由一个逗号或 EBF、EDF、FCT、RXERR 的 K 码，后接三个数据字符或填充字符组成。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "当前运行不一致性",
+      "en": "current running disparity",
+      "aliases": [],
+      "definition": "比特流从开始到当前时刻累积的不一致性。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据字符",
+      "en": "data character",
+      "aliases": [],
+      "definition": "包含 8 比特数据信息的字符。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据帧",
+      "en": "data frame",
+      "aliases": [],
+      "definition": "来自一个或多个包的 N 字符与填充字符片段：每个通道在该片段前部加 SDF、后部加 EDF 进行封装。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据链路层",
+      "en": "Data Link layer",
+      "aliases": [],
+      "definition": "负责在链路上传输包和广播消息、负责链路服务质量并负责链路错误恢复的协议层。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据链路层控制字",
+      "en": "Data Link layer control word",
+      "aliases": [],
+      "definition": "ACK、NACK、FULL、RETRY、SDF、EDF、SBF、EBF、SIF 或 FCT 控制字。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据速率",
+      "en": "data rate",
+      "aliases": [],
+      "definition": "应用数据通过链路传输的速率。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据接收通道",
+      "en": "data-receiving lane",
+      "aliases": [],
+      "definition": "处于活动状态、接收使能的通道，它与数据发送通道相连，从而可以接收数据链路层的字。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据段",
+      "en": "data segment",
+      "aliases": [
+        "段"
+      ],
+      "definition": "来自一个或多个包的、最多 N×64 个连续数据字的组，其中 N 为小于或等于“最大数据发送通道数”参数的整数。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据发送通道",
+      "en": "data-sending lane",
+      "aliases": [],
+      "definition": "处于活动状态、发送使能的通道，它在获得数据链路层的字时，将这些字发送给链路远端的数据接收通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据信号速率",
+      "en": "data signalling rate",
+      "aliases": [],
+      "definition": "构成控制符号和数据符号的比特通过链路传输的速率。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据符号",
+      "en": "data symbol",
+      "aliases": [],
+      "definition": "D 符号。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "数据字",
+      "en": "data word",
+      "aliases": [],
+      "definition": "由四个 SpaceFibre N 字符或填充字符组成的数据字。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "解码",
+      "en": "decoding",
+      "aliases": [],
+      "definition": "将已编码的一组比特还原为编码前原始比特组的行为。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "设备",
+      "en": "device",
+      "aliases": [],
+      "definition": "节点或路由交换机。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "解串",
+      "en": "deserialisation",
+      "aliases": [],
+      "definition": "将串行比特流转换为并行数据。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "解串器",
+      "en": "deserialiser",
+      "aliases": [],
+      "definition": "将串行比特流中的比特序列转换为并行数据的电路。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "目的端",
+      "en": "destination",
+      "aliases": [],
+      "definition": "包所发往的端点。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "目的地址",
+      "en": "destination address",
+      "aliases": [],
+      "definition": "包从源端移动到目的端时所采用的路由，或指定目的端的标识符。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "目的节点",
+      "en": "destination node",
+      "aliases": [],
+      "definition": "作为一个或多个 SpaceFibre 包目的地的节点。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "不一致性",
+      "en": "disparity",
+      "aliases": [],
+      "definition": "比特流中 1 的个数减去 0 的个数。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "驱动器",
+      "en": "driver",
+      "aliases": [],
+      "definition": "在特定传输介质上发送信号的电子电路。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "D 码",
+      "en": "D-code",
+      "aliases": [],
+      "definition": "采用 8B/10B 编码传输的 8 比特数据字符的 9 比特表示，由置零的 D/K 标志和 8 比特数据字符组成。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "D 符号",
+      "en": "D-symbol",
+      "aliases": [],
+      "definition": "由 D 码经 8B/10B 编码形成的 10 比特符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "D/K 标志",
+      "en": "D/K flag",
+      "aliases": [],
+      "definition": "构成 D 码或 K 码一部分的 1 比特标志，置零表示该码为 D 码，置一表示该码为 K 码。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "包结束标记",
+      "en": "End of Packet",
+      "aliases": [
+        "EOP"
+      ],
+      "definition": "指示包结束的 N 字符。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "端点",
+      "en": "end-point",
+      "aliases": [],
+      "definition": "网络与宿主系统之间的接口，提供进入网络的单一端口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "错误包结束标记",
+      "en": "Erroneous End of Packet",
+      "aliases": [
+        "EEP"
+      ],
+      "definition": "指示发生错误的包结束的 N 字符。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "远端活动指示",
+      "en": "FarEndActive",
+      "aliases": [],
+      "definition": "表示通道远端处于 Active 状态的指示，该指示通过任一构成多通道链路的通道上的 ACTIVE 控制字发送。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "填充",
+      "en": "Fill",
+      "aliases": [],
+      "definition": "用于 PAD 控制字或用于字对齐的字符，可出现在数据帧中一个包结束与下一个包开始之间，或在复位后、第一个包开始之前。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "流控制令牌",
+      "en": "Flow Control Token",
+      "aliases": [
+        "FCT"
+      ],
+      "definition": "用于管理链路数据流的控制字，按每 M×64 个数据字交换一次，M 为 1 至 8 的整数。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "帧",
+      "en": "frame",
+      "aliases": [],
+      "definition": "数据帧、广播帧或空闲帧。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "首部删除",
+      "en": "header deletion",
+      "aliases": [],
+      "definition": "路由交换机在利用包的前导数据字符确定包的输出端口之后、在包被交换到该输出端口之前，删除该前导数据字符，并用填充字符替代。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "宿主接口",
+      "en": "host interface",
+      "aliases": [],
+      "definition": "与宿主系统之间的接口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "宿主系统",
+      "en": "host system",
+      "aliases": [],
+      "definition": "通过端点连接到 SpaceFibre 网络并使用该网络服务的系统。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "热冗余通道",
+      "en": "hot redundant lane",
+      "aliases": [],
+      "definition": "处于活动状态、发送使能、且不是数据发送通道的通道，随时准备替代失效的数据发送通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "空闲帧",
+      "en": "idle frame",
+      "aliases": [],
+      "definition": "在无数据帧或广播帧发送时发送的伪随机数据帧。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "非活动通道",
+      "en": "inactive lane",
+      "aliases": [],
+      "definition": "不处于 Active 状态的单向通道或双向通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "初始化逗号",
+      "en": "Initialisation comma",
+      "aliases": [],
+      "definition": "K28.5 控制符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "输入端口",
+      "en": "input port",
+      "aliases": [],
+      "definition": "端口的接收侧。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "无效符号",
+      "en": "invalid symbol",
+      "aliases": [],
+      "definition": "未出现在 8B/10B 解码表中的符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "抖动",
+      "en": "jitter",
+      "aliases": [],
+      "definition": "标称周期信号偏离其真实周期性的程度。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "K 码",
+      "en": "K-code",
+      "aliases": [],
+      "definition": "采用 8B/10B 编码传输的 8 比特控制字符的 9 比特表示，由置一的 D/K 标志和 8 比特控制字符组成，该控制字符取值于 12 个可能有效值之一。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "K 符号",
+      "en": "K-symbol",
+      "aliases": [],
+      "definition": "由 K 码经 8B/10B 编码形成的 10 比特符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "通道",
+      "en": "lane",
+      "aliases": [],
+      "definition": "两个设备之间的 SpaceFibre 物理连接。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "通道层控制字",
+      "en": "Lane layer control word",
+      "aliases": [],
+      "definition": "SKIP、IDLE、INIT1、iINIT1、INIT2、iINIT2、INIT3、STANDBY 或 LOST_SIGNAL 控制字。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "通道复位",
+      "en": "LaneReset",
+      "aliases": [],
+      "definition": "对 SpaceFibre 链路通道层的复位，不复位数据链路层。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "通道启动",
+      "en": "LaneStart",
+      "aliases": [],
+      "definition": "由硬件或软件设置的管理参数，置位时使 SpaceFibre 通道通过发送 INIT1 开始初始化。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "前导数据字符",
+      "en": "leading data character",
+      "aliases": [],
+      "definition": "链路上发送的第一个数据字符，或终止前一个 SpaceFibre 包的 EOP 或 EEP 之后的第一个数据字符。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "线路",
+      "en": "line",
+      "aliases": [],
+      "definition": "驱动器与接收器之间的介质。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "线路驱动器",
+      "en": "line driver",
+      "aliases": [],
+      "definition": "在特定传输介质上驱动信号的电子电路。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "线路接收器",
+      "en": "line receiver",
+      "aliases": [],
+      "definition": "接收通过特定传输介质发送的信号的电子电路。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "链路",
+      "en": "link",
+      "aliases": [],
+      "definition": "两个端口之间的双向连接，包含一条或多条通道，用于在两个端口之间传输包和广播消息。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "链路带宽",
+      "en": "link bandwidth",
+      "aliases": [],
+      "definition": "一秒内可通过 SpaceFibre 链路发送的数据字和控制字数量。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "链路复位",
+      "en": "link reset",
+      "aliases": [],
+      "definition": "对 SpaceFibre 链路数据链路层及其以下各层的复位。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "逻辑地址",
+      "en": "logical address",
+      "aliases": [],
+      "definition": "标识包目的地的数据字符。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "管理参数",
+      "en": "management parameter",
+      "aliases": [],
+      "definition": "用于管理 SpaceFibre 节点或路由交换机运行的配置参数、控制参数或状态值。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "多通道层控制字",
+      "en": "Multi-Lane layer control word",
+      "aliases": [],
+      "definition": "ACTIVE 或 ALIGN 控制字。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "多通道链路",
+      "en": "multi-lane link",
+      "aliases": [],
+      "definition": "包含两条或多条通道的链路。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "N 字符",
+      "en": "N-Char",
+      "aliases": [],
+      "definition": "SpaceFibre 数据字符、EOP 或 EEP。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "负带宽信用限值",
+      "en": "negative bandwidth credit limit",
+      "aliases": [],
+      "definition": "允许虚拟通道下降到的带宽信用最小值。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "负不一致性",
+      "en": "negative disparity",
+      "aliases": [],
+      "definition": "比特流中 0 多于 1。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "网络",
+      "en": "network",
+      "aliases": [],
+      "definition": "通过一条或多条链路以及零个或多个路由交换机连接在一起的两个或多个节点。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "网络管理器",
+      "en": "network manager",
+      "aliases": [],
+      "definition": "配置、控制并监视 SpaceFibre 网络状态的节点。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "中性不一致性",
+      "en": "neutral disparity",
+      "aliases": [],
+      "definition": "比特流中 1 与 0 数量相同。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "节点",
+      "en": "node",
+      "aliases": [],
+      "definition": "SpaceFibre 包和广播消息的源或目的地，由一个或多个端点组成，每个端点提供端口与宿主系统之间的接口。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "归一化预期带宽",
+      "en": "normalised expected bandwidth",
+      "aliases": [],
+      "definition": "虚拟通道预期使用的链路带宽占整体链路带宽的比例。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "无信号",
+      "en": "NoSignal",
+      "aliases": [
+        "NO SIG"
+      ],
+      "definition": "表示接收器输入端低于正确工作所需电平的信号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "输出端口",
+      "en": "output port",
+      "aliases": [],
+      "definition": "端口的发送侧。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "包",
+      "en": "packet",
+      "aliases": [],
+      "definition": "由目的地址、货物和包结束标记组成的 N 字符序列。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "填充控制字",
+      "en": "PAD",
+      "aliases": [],
+      "definition": "由 K28.7 逗号后接三个填充字符组成的控制字，用于多通道链路中对一行中未使用的字进行填充。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "并行接口",
+      "en": "parallel interface",
+      "aliases": [],
+      "definition": "同时传输多个比特的接口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "路径地址",
+      "en": "path address",
+      "aliases": [],
+      "definition": "包开头的一个或多个数据字符序列，定义从源端到目的端穿越 SpaceFibre 网络所走的路由。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "永久错误",
+      "en": "permanent error",
+      "aliases": [],
+      "definition": "通道上不可恢复的错误。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "持久错误",
+      "en": "persistent error",
+      "aliases": [],
+      "definition": "通道上只能通过重新初始化故障通道并重发数据才能恢复的错误。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "物理层",
+      "en": "Physical layer",
+      "aliases": [],
+      "definition": "规定电缆、连接器、电缆组件、线路驱动器、线路接收器、串行化与解串的协议层。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "点对点链路",
+      "en": "point to point link",
+      "aliases": [],
+      "definition": "连接两个节点的链路。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "端口",
+      "en": "port",
+      "aliases": [],
+      "definition": "由输入端口和输出端口组成的 SpaceFibre 接口或并行接口。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "到达端口",
+      "en": "port of arrival",
+      "aliases": [],
+      "definition": "包或广播消息到达的端口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "正带宽信用限值",
+      "en": "positive bandwidth credit limit",
+      "aliases": [],
+      "definition": "允许虚拟通道达到的带宽信用最大值。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "正不一致性",
+      "en": "positive disparity",
+      "aliases": [],
+      "definition": "比特流中 1 多于 0。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "前一到达端口",
+      "en": "previous port of arrival",
+      "aliases": [],
+      "definition": "在同一广播通道中，当前广播消息到达之前广播消息所到达的端口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "优先级优先次序",
+      "en": "priority precedence",
+      "aliases": [],
+      "definition": "由虚拟通道的优先级服务质量参数设置导出的静态优先次序值。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "就绪虚拟通道",
+      "en": "ready virtual channel",
+      "aliases": [],
+      "definition": "有数据待发送、且链路远端输入虚拟通道缓冲区有空闲空间的虚拟通道。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "接收错误指示控制字",
+      "en": "Receive Error",
+      "aliases": [
+        "RXERR"
+      ],
+      "definition": "通道层在检测到通过 SpaceFibre 链路接收的信息存在错误时生成的控制字，传给数据链路层以指示已发生错误。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "仅接收通道",
+      "en": "receive only lane",
+      "aliases": [],
+      "definition": "链路近端 TX_EN 配置位已复位、RX_EN 位已置位的活动或非活动通道，构成单向通道的接收端。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "接收器",
+      "en": "receiver",
+      "aliases": [],
+      "definition": "SpaceFibre 通道或链路的接收端。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "接收行",
+      "en": "receiving row",
+      "aliases": [],
+      "definition": "大约在同一时间从所有数据接收通道并行接收到的一组字，即在一个通道接收一个字所需时间内（比特周期乘以 40）。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "预留带宽",
+      "en": "reserved bandwidth",
+      "aliases": [],
+      "definition": "为特定虚拟通道预留使用的链路带宽部分。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "复位",
+      "en": "reset",
+      "aliases": [],
+      "definition": "上电复位、其他硬件复位或软件命令复位。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "回波损耗",
+      "en": "return loss",
+      "aliases": [],
+      "definition": "10log10(Pi/Pr) = -10log10(Pr/Pi) = -20log10(Vr/Vi)，其中 Pi 为入射功率、Pr 为反射功率、Vi 为入射电压、Vr 为反射电压；当反射信号小于入射信号时取正值。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "路由器",
+      "en": "router",
+      "aliases": [
+        "路由交换机"
+      ],
+      "definition": "见“路由交换机”。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "路由交换机",
+      "en": "routing switch",
+      "aliases": [
+        "路由器"
+      ],
+      "definition": "由多个 SpaceFibre 端口和一个交换矩阵组成的设备，交换矩阵根据包的目的地址和路由表内容，将到达某端口的包从另一端口输出；它校验广播消息并将其从除到达端口之外的所有端口广播出去；它还包含一个用于配置各端口及路由交换机本身的配置端口。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "路由表",
+      "en": "routing table",
+      "aliases": [],
+      "definition": "路由交换机中用于查找发送包所用输出端口的表，以包的前导数据字符作为该表的索引。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "行",
+      "en": "row",
+      "aliases": [],
+      "definition": "发送行或接收行。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "调度表",
+      "en": "schedule",
+      "aliases": [],
+      "definition": "允许虚拟通道发送数据帧的时隙列表。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "段",
+      "en": "segment",
+      "aliases": [
+        "数据段"
+      ],
+      "definition": "见“数据段”。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "发送行",
+      "en": "sending row",
+      "aliases": [],
+      "definition": "所有数据发送通道大约在同一时间并行发送的一组字。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "串行化",
+      "en": "serialisation",
+      "aliases": [],
+      "definition": "将控制符号或数据符号序列转换为串行比特流。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "串行器",
+      "en": "serialiser",
+      "aliases": [],
+      "definition": "将并行数据转换为串行比特流中比特序列的电路。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "信号",
+      "en": "signal",
+      "aliases": [],
+      "definition": "随时间变化并沿传输介质传播、以在该介质上传递信息的可测量量。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "偏斜",
+      "en": "skew",
+      "aliases": [],
+      "definition": "信号上升沿或下降沿的预期位置与实际位置之间的时间差。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "源",
+      "en": "source",
+      "aliases": [],
+      "definition": "包、信号或其他形式信息的发起者。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "源节点",
+      "en": "source node",
+      "aliases": [],
+      "definition": "作为一个或多个 SpaceFibre 包源的节点。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "SpaceFibre 接口",
+      "en": "SpaceFibre interface",
+      "aliases": [],
+      "definition": "能够通过 SpaceFibre 链路发送信息并从该链路接收信息的接口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "SpaceFibre 端口",
+      "en": "SpaceFibre port",
+      "aliases": [],
+      "definition": "具有 SpaceFibre 接口的端口。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "交换矩阵",
+      "en": "switch matrix",
+      "aliases": [],
+      "definition": "将到达路由交换机输入端口的包无阻塞地传送到相应输出端口的交换结构。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "符号",
+      "en": "symbol",
+      "aliases": [],
+      "definition": "D 符号或 K 符号。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "符号速率",
+      "en": "symbol rate",
+      "aliases": [],
+      "definition": "发射器和接收器能处理符号的速率。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "符号字",
+      "en": "symbol word",
+      "aliases": [],
+      "definition": "四个连续符号组成的组，解码后形成一个数据字或控制字。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "时隙",
+      "en": "time-slot",
+      "aliases": [],
+      "definition": "用于调度数据帧传输的确定时间间隔。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "瞬态错误",
+      "en": "transient error",
+      "aliases": [],
+      "definition": "可通过重发数据、无需重新初始化链路即可从链路恢复的错误。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "传输介质",
+      "en": "transmission medium",
+      "aliases": [],
+      "definition": "传输数据所经过的介质。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "仅发送通道",
+      "en": "transmit only lane",
+      "aliases": [],
+      "definition": "链路近端 TX_EN 配置位置位、RX_EN 配置位复位的活动或非活动通道，构成单向通道的发送端。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "发射器",
+      "en": "transmitter",
+      "aliases": [],
+      "definition": "SpaceFibre 通道或链路的发送端。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "发送通道",
+      "en": "transmitting lane",
+      "aliases": [],
+      "definition": "链路近端 TX_EN 配置位置位的活动或非活动通道，可充当数据发送通道或热冗余通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "单向通道",
+      "en": "unidirectional lane",
+      "aliases": [],
+      "definition": "仅在一个方向上发送信息的通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "单元",
+      "en": "unit",
+      "aliases": [],
+      "definition": "包含零个或多个节点及零个或多个路由交换机、且至少包含一个节点或一个路由交换机的实体。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "不可识别符号",
+      "en": "unrecognised symbol",
+      "aliases": [],
+      "definition": "未出现在 8B/10B 符号表中的符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "已用带宽",
+      "en": "used bandwidth",
+      "aliases": [],
+      "definition": "特定虚拟通道在最近一个数据帧中发送的数据量；除发送最近一个数据帧的虚拟通道外，其余虚拟通道该值为零。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "有效符号",
+      "en": "valid symbol",
+      "aliases": [],
+      "definition": "不产生不一致性错误且存在于 8B/10B 解码表中的符号。",
+      "category": "明确定义",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "虚拟通道",
+      "en": "virtual channel",
+      "aliases": [],
+      "definition": "可在单条链路上与其他独立的信息承载通道并行承载信息的独立通道。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "虚拟网络",
+      "en": "virtual network",
+      "aliases": [],
+      "definition": "在单一物理网络上与其他逻辑网络并行运行的逻辑网络。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    },
+    {
+      "zh": "字",
+      "en": "word",
+      "aliases": [],
+      "definition": "数据字或控制字。",
+      "category": "协议框架",
+      "source": "ECSS-E-ST-50-11C"
+    }
+  ]
+}

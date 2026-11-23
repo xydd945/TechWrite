@@ -18,3 +18,17 @@ password.txt
 
 # lark-cli 本地凭据
 .larkhome/
+
+# 发证工具私钥与发证记录（私钥绝不入库）
+tools/license-issuer/keys/
+tools/license-issuer/target/
+
+# 本地临时测试产物
+.tmp-*/
+
+# 分享/测试产物
+.trae-html-share-packages/
+tools/license-issuer/license-*.json
+
+# 受版权保护的参考标准原件（本地保留，不入库）
+docs/example/ECSS-*.pdf

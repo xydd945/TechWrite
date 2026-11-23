@@ -21,12 +21,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// 发证端公钥（Ed25519，32 字节 hex）。发布前替换为正式密钥。
+/// 正式发证公钥（Ed25519，32 字节 hex），与 tools/license-issuer 的发证私钥配对。
+/// 换密钥后需执行 `license-issuer patch` 回写此处并重新编译，否则新许可证验签不通过。
 /// 拆成多段拼接，避免完整常量在二进制里一眼可搜。
 fn vendor_public_key() -> Option<VerifyingKey> {
     let parts = [
-        "3f9c1a7d5b2e48c6", "0d7a1f92c48e6b35",
-        "7a2d90e13f6c5b84", "e19d0a27b56c83f4",
+        "d1c1af33095350c6", "3b912fe1f46327a1",
+        "e3c0d4beea96d44c", "fc9d4d26dbe2e78f",
     ];
     let hex: String = parts.concat();
     let mut bytes = [0u8; 32];
@@ -115,7 +116,7 @@ struct LicenseFile {
     signature: String,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct LicenseStatus {
     pub state: String,
     pub tier: String,
@@ -337,6 +338,14 @@ pub fn remove_license() -> Result<(), String> {
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
+    use std::sync::{Mutex, MutexGuard};
+
+    /// 三个联调测试都会写同一份 license.json，串行化避免互相覆盖。
+    static LICENSE_FILE_LOCK: Mutex<()> = Mutex::new(());
+
+    fn license_file_guard() -> MutexGuard<'static, ()> {
+        LICENSE_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     #[test]
     fn fingerprint_is_stable_and_32_chars() {
@@ -394,6 +403,59 @@ mod tests {
         let decoded = decode_payload(&encoded).unwrap();
         assert_eq!(decoded.id, "LIC-001");
         assert_eq!(decoded.features, vec!["export".to_string()]);
+    }
+
+    /// 可选的真实发证端联调测试：把环境变量 TECHWRITER_TEST_LICENSE 指向
+    /// `tools/license-issuer` 产出的许可证文件后运行 `cargo test`，即可用 App 的
+    /// 真实导入路径（验签 + 机器绑定 + 落盘）验证整条发证链路。
+    #[test]
+    fn real_license_from_env_imports_and_clears() {
+        let Ok(path) = std::env::var("TECHWRITER_TEST_LICENSE") else {
+            return;
+        };
+        let _guard = license_file_guard();
+        let raw = fs::read_to_string(&path).expect("读取许可证文件失败");
+        let status = import_license(&raw).expect("导入许可证失败");
+        assert_eq!(status.state, "licensed");
+        assert!(status.can_export);
+        assert!(status.days_left > 0);
+        assert!(!status.tier.is_empty());
+        remove_license().expect("清除许可证失败");
+        assert_ne!(load_status().state, "licensed");
+        // 篡改一个字符必须验签失败
+        let mut tampered = raw.clone();
+        if let Some(index) = tampered.find("\"payload\": \"").map(|i| i + 12) {
+            let ch = tampered.as_bytes()[index];
+            let replacement = if ch == b'A' { 'B' } else { 'A' };
+            tampered.replace_range(index..index + 1, &replacement.to_string());
+            assert!(import_license(&tampered).is_err());
+        }
+    }
+
+    /// 可选：一张「签名合法但机器不匹配」的许可证必须被 App 拒绝导入。
+    #[test]
+    fn real_license_for_other_machine_is_rejected() {
+        let Ok(path) = std::env::var("TECHWRITER_TEST_LICENSE_REJECT") else {
+            return;
+        };
+        let _guard = license_file_guard();
+        let raw = fs::read_to_string(&path).expect("读取许可证文件失败");
+        let err = import_license(&raw).expect_err("机器不匹配的许可证必须被拒绝");
+        assert!(err.contains("不匹配"), "错误信息应提示机器不匹配：{err}");
+    }
+
+    /// 可选：过期的许可证可以落盘，但状态必须是 expired 且不允许导出。
+    #[test]
+    fn real_expired_license_reports_expired() {
+        let Ok(path) = std::env::var("TECHWRITER_TEST_LICENSE_EXPIRED") else {
+            return;
+        };
+        let _guard = license_file_guard();
+        let raw = fs::read_to_string(&path).expect("读取许可证文件失败");
+        let status = import_license(&raw).expect("过期许可证应可写入，仅状态为过期");
+        assert_eq!(status.state, "expired");
+        assert!(!status.can_export);
+        remove_license().ok();
     }
 
     #[test]
