@@ -469,7 +469,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.6';
+  var appVersionLabel = 'v1.0.7';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -754,10 +754,8 @@
   }
 
   function markdownCacheKey(md) {
-    var reg = SF.regmap;
-    var mode = reg && reg.getWrapMode ? String(reg.getWrapMode()) : '';
-    var split = reg && reg.getDefaultSplitBytes ? reg.getDefaultSplitBytes() : '';
-    return md + '\u0000' + mode + ':' + split;
+    var split = SF.regmap && SF.regmap.getDefaultSplitBytes ? SF.regmap.getDefaultSplitBytes() : '';
+    return md + '\u0000' + split;
   }
   async function renderMarkdownCached(md) {
     var key = markdownCacheKey(md);
@@ -3575,10 +3573,6 @@
       hint.textContent = message;
       hint.classList.toggle('warn', !!computed.overflow);
     }
-    var wrapButton = document.getElementById('register-preview-wrap');
-    if (wrapButton) {
-      wrapButton.textContent = SF.regmap.shouldWrap(width) ? '单行显示' : '折行显示';
-    }
     updateRegPreview(width, computed.fields);
   }
   var regPreviewRaf = 0;
@@ -3974,24 +3968,8 @@
     var regEditor = document.getElementById('register-editor');
     regEditor.addEventListener('input', scheduleRegPreview);
     regEditor.addEventListener('change', updateRegFieldRanges);
-    document.getElementById('register-preview-wrap').addEventListener('click', function () {
-      var width = parseInt(document.getElementById('register-width').value, 10) || 32;
-      var effective = SF.regmap.shouldWrap(width);
-      SF.regmap.setWrapMode(!effective);
-      updateRegFieldRanges();
-      SF.regmap.refreshFigures(doc);
-    });
     bindRegFieldDrag();
     if (SF.regmap.bindHover) SF.regmap.bindHover();
-    doc.addEventListener('click', function (event) {
-      var toggle = event.target.closest ? event.target.closest('[data-regmap-wrap-toggle]') : null;
-      if (!toggle || !doc.contains(toggle)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      var wrapped = SF.regmap.toggleWrap(doc);
-      if (regModalOpen('register-editor')) updateRegFieldRanges();
-      SF.toast(wrapped ? '位号已改为折行显示' : '位号已改为单行显示');
-    });
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       if (regModalOpen('register-editor')) {

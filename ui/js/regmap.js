@@ -342,15 +342,10 @@ window.SF.regmap = (function () {
     return high === low ? String(high) : high + ':' + low;
   }
 
-  var WRAP_KEY = 'sf-desk-regmap-wrap-v1';
   var SPLIT_KEY = 'sf-desk-regmap-split-v1';
   var SPLIT_CHOICES = [1, 2, 4, 8];
-  var wrapMode = null;
   var defaultSplitBytes = 4;
   try {
-    var storedWrap = localStorage.getItem(WRAP_KEY);
-    if (storedWrap === '1') wrapMode = true;
-    else if (storedWrap === '0') wrapMode = false;
     var storedSplit = parseInt(localStorage.getItem(SPLIT_KEY), 10);
     if (SPLIT_CHOICES.indexOf(storedSplit) >= 0) defaultSplitBytes = storedSplit;
   } catch (e) {}
@@ -367,29 +362,6 @@ window.SF.regmap = (function () {
     var value = table && parseInt(table.splitBytes, 10);
     if (SPLIT_CHOICES.indexOf(value) >= 0) return value;
     return defaultSplitBytes;
-  }
-
-  function getWrapMode() { return wrapMode; }
-  function shouldWrap(width) {
-    if (wrapMode === true) return true;
-    if (wrapMode === false) return false;
-    return true;
-  }
-  function setWrapMode(mode) {
-    wrapMode = mode === true ? true : (mode === false ? false : null);
-    try {
-      if (wrapMode == null) localStorage.removeItem(WRAP_KEY);
-      else localStorage.setItem(WRAP_KEY, wrapMode ? '1' : '0');
-    } catch (e) {}
-  }
-  function maxRegisterWidth(group) {
-    var max = 1;
-    (group.tables || []).forEach(function (table) {
-      (table.registers || []).forEach(function (register) {
-        max = Math.max(max, integer(register.width, 32, 1, 128));
-      });
-    });
-    return max;
   }
   function fieldSegments(register, width) {
     var fields = [];
@@ -439,45 +411,40 @@ window.SF.regmap = (function () {
     }
     return ruler;
   }
-  function segmentNode(segment, compact, offset) {
+  function segmentNode(segment, offset) {
     var span = el('div', 'regmap-seg');
     span.style.flex = String(segment.high - segment.low + 1);
     var shift = offset || 0;
     var bits = bitLabel(segment.high + shift, segment.low + shift);
+    var name = '';
     var title;
     if (segment.type === 'field') {
       var field = segment.field;
       span.classList.add('acc-' + accessClass(field.access));
       if (segment.index != null) span.setAttribute('data-reg-field', String(segment.index));
-      var name = field.name || '未命名';
+      name = field.name || '未命名';
       var pieces = [name + ' [' + bits + ']'];
       if (field.access) pieces.push('访问：' + field.access);
       if (field.reset) pieces.push('复位：' + field.reset);
       if (field.description) pieces.push(field.description);
       title = pieces.join('\n');
-      if (compact) {
-        span.appendChild(el('span', 'regmap-seg-name', name));
-        span.appendChild(el('span', 'regmap-seg-bits', bits));
-      }
     } else if (segment.type === 'empty') {
       span.classList.add('acc-empty');
+      name = '未定义';
       title = '未定义位域 [' + bits + ']';
-      if (compact) {
-        span.appendChild(el('span', 'regmap-seg-name', '未定义'));
-        span.appendChild(el('span', 'regmap-seg-bits', bits));
-      }
     } else {
       span.classList.add('acc-rsvd');
+      name = 'RSVD';
       title = '保留位 [' + bits + ']';
-      if (compact) {
-        span.appendChild(el('span', 'regmap-seg-name', 'RSVD'));
-        span.appendChild(el('span', 'regmap-seg-bits', bits));
-      }
     }
+    /* 名称默认画在位域框内；鼠标悬浮时另用折线引出完整名称（见 bindRegmapHoverGlobal）。 */
+    span.setAttribute('data-reg-full', name + ' [' + bits + ']');
+    span.appendChild(el('span', 'regmap-seg-name', name));
+    span.appendChild(el('span', 'regmap-seg-bits', bits));
     span.title = title;
     return span;
   }
-  function lanesForRange(segments, high, low, compact, offset) {
+  function lanesForRange(segments, high, low, offset) {
     var lanes = el('div', 'regmap-lanes');
     segments.forEach(function (segment) {
       var top = Math.min(segment.high, high);
@@ -489,138 +456,34 @@ window.SF.regmap = (function () {
         low: bottom,
         field: segment.field,
         index: segment.index
-      }, compact, offset));
+      }, offset));
     });
     if (!lanes.childNodes.length) {
-      lanes.appendChild(segmentNode({ type: 'empty', high: high, low: low }, compact, offset));
+      lanes.appendChild(segmentNode({ type: 'empty', high: high, low: low }, offset));
     }
     return lanes;
   }
-  var labelMeasureContext = null;
-  var labelMeasureElement = null;
-  function measureLabelText(value) {
-    var text = String(value || '');
-    if (document.body) {
-      if (!labelMeasureElement) {
-        labelMeasureElement = document.createElement('span');
-        labelMeasureElement.className = 'regmap-label-measure';
-        labelMeasureElement.style.cssText =
-          'position:absolute;left:-10000px;top:-10000px;visibility:hidden;pointer-events:none;';
-        document.body.appendChild(labelMeasureElement);
-      }
-      labelMeasureElement.textContent = text;
-      return Math.ceil(labelMeasureElement.getBoundingClientRect().width + 4);
-    }
-    if (!labelMeasureContext) {
-      try {
-        var canvas = document.createElement('canvas');
-        labelMeasureContext = canvas.getContext('2d');
-      } catch (e) {}
-    }
-    var width = 60;
-    if (labelMeasureContext) {
-      labelMeasureContext.font = '600 10px "Segoe UI","Microsoft YaHei",sans-serif';
-      width = labelMeasureContext.measureText(text).width;
-    }
-    return Math.ceil(width + 14);
-  }
-  function leaderLabels(width, segments, baseWidth, offset) {
-    var LABEL_ROW = 20;
-    var area = el('div', 'regmap-label-area');
-    var bitWidth = baseWidth / width;
-    var shift = offset || 0;
-    var items = [];
-    segments.forEach(function (segment) {
-      if (segment.type !== 'field' || !segment.field) return;
-      var centerBit = (segment.high + segment.low) / 2;
-      var x = (width - 0.5 - centerBit) * bitWidth;
-      var name = segment.field.name || '未命名';
-      var bits = bitLabel(segment.high + shift, segment.low + shift);
-      items.push({
-        segment: segment,
-        index: segment.index,
-        x: x,
-        name: name,
-        bits: bits,
-        labelWidth: measureLabelText(name + ' ' + bits)
-      });
-    });
-    if (!items.length) return area;
-    var rows = [];
-    var LABEL_GAP = 6;
-    /* 同一层内左右不重叠即可；引线从位域直落，穿到上方标签时由标签底色遮住，
-       不再让文字被引线划开（标签是 z-index 更高的不透明小块）。 */
-    items.forEach(function (item) {
-      var half = item.labelWidth / 2;
-      var center = Math.max(half, Math.min(baseWidth - half, item.x));
-      var left = center - half;
-      var right = center + half;
-      var row = 0;
-      while (true) {
-        if (!rows[row]) rows[row] = [];
-        var fits = rows[row].every(function (other) {
-          return right + LABEL_GAP < other.left || left - LABEL_GAP > other.right;
-        });
-        if (fits) break;
-        row += 1;
-      }
-      rows[row].push({ left: left, right: right });
-      item.center = center;
-      item.row = row;
-    });
-    var height = rows.length * LABEL_ROW + 3;
-    area.style.height = height + 'px';
+
+  /* 悬浮引出层：默认不占版面，只有悬浮某个位域时绘制「竖线 + 横线」折线并显示完整名称。 */
+  function fieldCallout() {
+    var box = el('div', 'regmap-callout');
     var svgNS = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('class', 'regmap-leaders');
-    svg.setAttribute('viewBox', '0 0 ' + baseWidth + ' ' + height);
-    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('class', 'regmap-callout-line');
     svg.setAttribute('width', '100%');
-    svg.setAttribute('height', String(height));
-    items.forEach(function (item) {
-      var top = item.row * LABEL_ROW + 4;
-      var cls = 'acc-' + accessClass(item.segment.field.access);
-      var d = 'M' + item.x.toFixed(1) + ',0 V' + Math.max(1, top - 1);
-      var hit = document.createElementNS(svgNS, 'path');
-      hit.setAttribute('d', d);
-      hit.setAttribute('class', 'regmap-leader-hit');
-      if (item.index != null) hit.setAttribute('data-reg-field', String(item.index));
-      svg.appendChild(hit);
-      var path = document.createElementNS(svgNS, 'path');
-      path.setAttribute('d', d);
-      path.setAttribute('class', 'regmap-leader ' + cls);
-      if (item.index != null) path.setAttribute('data-reg-field', String(item.index));
-      svg.appendChild(path);
-      var dot = document.createElementNS(svgNS, 'circle');
-      dot.setAttribute('cx', item.x.toFixed(1));
-      dot.setAttribute('cy', '1');
-      dot.setAttribute('r', '1.5');
-      dot.setAttribute('class', 'regmap-leader-dot ' + cls);
-      if (item.index != null) dot.setAttribute('data-reg-field', String(item.index));
-      svg.appendChild(dot);
-    });
-    area.appendChild(svg);
-    items.forEach(function (item) {
-      var label = el('div', 'regmap-label');
-      label.style.left = (item.center / baseWidth * 100) + '%';
-      label.style.top = (item.row * LABEL_ROW + 4) + 'px';
-      if (item.index != null) label.setAttribute('data-reg-field', String(item.index));
-      label.appendChild(el('span', 'regmap-label-name', item.name));
-      label.appendChild(el('span', 'regmap-label-bits', item.bits));
-      var title = item.name + ' [' + item.bits + ']';
-      if (item.segment.field.access) title += '\n访问：' + item.segment.field.access;
-      if (item.segment.field.reset) title += '\n复位：' + item.segment.field.reset;
-      if (item.segment.field.description) title += '\n' + item.segment.field.description;
-      label.title = title;
-      area.appendChild(label);
-    });
-    return area;
+    svg.setAttribute('height', '26');
+    var path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('class', 'regmap-callout-path');
+    path.setAttribute('d', '');
+    svg.appendChild(path);
+    box.appendChild(svg);
+    box.appendChild(el('div', 'regmap-callout-label'));
+    return box;
   }
   function splitRegisterGraphic(register, width, options) {
     var chunkBits = options.splitBits || getDefaultSplitBytes() * 8;
     if (chunkBits < 8 || chunkBits > 64) chunkBits = 32;
-    var wrap = options.wrap == null ? shouldWrap(width) : !!options.wrap;
-    var wrapper = el('div', 'regmap-graphic regmap-split-graphic' + (wrap ? ' has-labels' : ''));
+    var wrapper = el('div', 'regmap-graphic regmap-split-graphic');
     var head = el('div', 'regmap-graphic-head');
     head.appendChild(el('span', 'regmap-graphic-name', register.name || '未命名寄存器'));
     var position = register.range || register.offset || '';
@@ -685,9 +548,7 @@ window.SF.regmap = (function () {
     var width = parsed.width;
     var segments = parsed.segments;
     var bitOffset = options.bitOffset || 0;
-    var wrap = options.wrap == null ? shouldWrap(width) : !!options.wrap;
-    var compact = !wrap;
-    var wrapper = el('div', 'regmap-graphic' + (wrap ? ' has-labels' : ''));
+    var wrapper = el('div', 'regmap-graphic');
     if (!options.hideHead) {
       var head = el('div', 'regmap-graphic-head');
       head.appendChild(el('span', 'regmap-graphic-name', register.name || '未命名寄存器'));
@@ -699,12 +560,12 @@ window.SF.regmap = (function () {
 
     var scroll = el('div', 'regmap-bit-scroll');
     var inner = el('div', 'regmap-bit-inner');
-    var baseWidth = compact ? Math.max(360, width * 18) :
-      Math.max(360, Math.min(900, width * (width > 32 ? 14 : 18)));
+    /* 名称直接画在位域框内，位宽再窄也只显示截断名；完整名称由悬浮折线引出。 */
+    var baseWidth = Math.max(360, Math.min(900, width * (width > 32 ? 14 : 18)));
     inner.style.minWidth = baseWidth + 'px';
     inner.appendChild(rulerNode(width - 1, 0, bitOffset));
-    inner.appendChild(lanesForRange(segments, width - 1, 0, compact, bitOffset));
-    if (!compact) inner.appendChild(leaderLabels(width, segments, baseWidth, bitOffset));
+    inner.appendChild(lanesForRange(segments, width - 1, 0, bitOffset));
+    inner.appendChild(fieldCallout());
     scroll.appendChild(inner);
     wrapper.appendChild(scroll);
     return wrapper;
@@ -761,7 +622,6 @@ window.SF.regmap = (function () {
     figure.id = 'regmap-group-' + domId(group.id);
     figure.setAttribute('data-regmap-group-id', group.id);
     figure.setAttribute('data-regmap-src', JSON.stringify(serializeGroup(group), null, 2));
-    figure.setAttribute('data-regmap-max-width', String(maxRegisterWidth(group)));
     figure.setAttribute('contenteditable', 'false');
 
     var head = el('div', 'regmap-head');
@@ -776,13 +636,6 @@ window.SF.regmap = (function () {
     meta.appendChild(el('span', 'regmap-meta-item',
       group.tables.length + ' 个表 · ' + countRegisters([group]) + ' 个寄存器'));
     head.appendChild(meta);
-    var maxWidth = maxRegisterWidth(group);
-    var wrapToggle = el('button', 'regmap-wrap-toggle',
-      shouldWrap(maxWidth) ? '单行显示' : '折行显示');
-    wrapToggle.type = 'button';
-    wrapToggle.title = '切换位域名称折行/单行显示';
-    wrapToggle.setAttribute('data-regmap-wrap-toggle', '1');
-    head.appendChild(wrapToggle);
     figure.appendChild(head);
 
     if (group.description) figure.appendChild(el('p', 'regmap-desc', group.description));
@@ -872,22 +725,9 @@ window.SF.regmap = (function () {
     });
   }
 
-  function toggleWrap(root) {
-    var scope = root || document;
-    var figure = scope.querySelector ? scope.querySelector('figure.regmap') : null;
-    var width = figure ? parseInt(figure.getAttribute('data-regmap-max-width'), 10) || 32 : 32;
-    var effective = shouldWrap(width);
-    setWrapMode(!effective);
-    refreshFigures(scope);
-    return !effective;
-  }
-
   function renderGroupHtml(group, keepSource) {
     var holder = document.createElement('div');
     var figure = renderFigure(group);
-    SF.$$('.regmap-wrap-toggle', figure).forEach(function (button) {
-      if (button.parentNode) button.parentNode.removeChild(button);
-    });
     if (!keepSource) figure.removeAttribute('data-regmap-src');
     holder.appendChild(figure);
     return holder.innerHTML;
@@ -1740,6 +1580,58 @@ window.SF.regmap = (function () {
     if (window.__regmapHoverBound) return;
     window.__regmapHoverBound = true;
 
+    /* 悬浮引出：竖线落到固定高度，第二段始终水平指向完整名称。
+       标签宽度用实际排版测量，放不下就换到另一侧，两端都贴边时收缩横段长度。 */
+    function updateCallout(graphic, index) {
+      var box = graphic.querySelector('.regmap-callout');
+      if (!box) return;
+      var label = box.querySelector('.regmap-callout-label');
+      var path = box.querySelector('.regmap-callout-path');
+      if (!label || !path) return;
+      if (index == null) {
+        box.classList.remove('is-on');
+        path.setAttribute('d', '');
+        return;
+      }
+      var list = graphic.querySelectorAll('.regmap-seg[data-reg-field]');
+      var seg = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].getAttribute('data-reg-field') === index) { seg = list[i]; break; }
+      }
+      var inner = graphic.querySelector('.regmap-bit-inner');
+      if (!seg || !inner) { box.classList.remove('is-on'); path.setAttribute('d', ''); return; }
+      var full = seg.getAttribute('data-reg-full') || '';
+      var accMatch = String(seg.className).match(/\bacc-[a-z]+\b/);
+      var acc = accMatch ? ' ' + accMatch[0] : '';
+
+      box.classList.add('is-on');
+      label.textContent = full;
+      label.style.visibility = 'hidden';
+      label.style.left = '0px';
+      label.style.top = '0px';
+      label.className = 'regmap-callout-label is-on' + acc;
+
+      var innerRect = inner.getBoundingClientRect();
+      var segRect = seg.getBoundingClientRect();
+      var boxWidth = innerRect.width || 1;
+      var x0 = segRect.left + segRect.width / 2 - innerRect.left;
+      var labelWidth = label.getBoundingClientRect().width || 90;
+      var labelHeight = label.getBoundingClientRect().height || 18;
+      var RUN = 22;
+      var LINE_Y = 13;
+      var dir = (x0 + RUN + labelWidth + 6 <= boxWidth) ? 1
+        : ((x0 - RUN - labelWidth - 6 >= 0) ? -1 : (x0 < boxWidth / 2 ? 1 : -1));
+      var left = dir > 0 ? x0 + RUN + 4 : x0 - RUN - 4 - labelWidth;
+      left = Math.max(0, Math.min(boxWidth - labelWidth, left));
+      var xEnd = dir > 0 ? left - 4 : left + labelWidth + 4;
+
+      label.style.left = left + 'px';
+      label.style.top = Math.max(0, LINE_Y - labelHeight / 2) + 'px';
+      label.style.visibility = '';
+      path.setAttribute('class', 'regmap-callout-path' + acc);
+      path.setAttribute('d', 'M' + x0.toFixed(1) + ',0 V' + LINE_Y + ' H' + xEnd.toFixed(1));
+    }
+
     function setFocus(graphic, index) {
       if (!graphic) return;
       var normalized = index == null ? null : String(index);
@@ -1751,6 +1643,7 @@ window.SF.regmap = (function () {
         nodes[i].classList.toggle('is-active',
           normalized != null && nodes[i].getAttribute('data-reg-field') === normalized);
       }
+      updateCallout(graphic, normalized);
     }
     function closestNode(node, selector) {
       return node && node.closest ? node.closest(selector) : null;
@@ -1807,14 +1700,9 @@ window.SF.regmap = (function () {
     toVerilogStruct: toVerilogStruct,
     toVerilogMacros: toVerilogMacros,
     refreshFigures: refreshFigures,
-    toggleWrap: toggleWrap,
-    shouldWrap: shouldWrap,
-    getWrapMode: getWrapMode,
-    setWrapMode: setWrapMode,
     getDefaultSplitBytes: getDefaultSplitBytes,
     setDefaultSplitBytes: setDefaultSplitBytes,
     tableSplitBytes: tableSplitBytes,
-    maxRegisterWidth: maxRegisterWidth,
     countRegisters: countRegisters,
     toMarkdown: toMarkdown,
     toHtml: toHtml,

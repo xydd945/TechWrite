@@ -614,7 +614,6 @@
     <span>实时图形预览</span>
     <span class="register-preview-actions">
       <span id="register-preview-hint" class="register-preview-hint"></span>
-      <button id="register-preview-wrap" class="regmap-wrap-toggle" type="button">折行显示</button>
     </span>
   </div>
   <div id="register-preview" class="register-preview"></div>
@@ -719,7 +718,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.6</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.7</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -740,6 +739,12 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.7 · 2026-11-23</summary>
+        <ul>
+          <li>寄存器位域图改为「名称内嵌 + 悬浮引出」：名称默认画在位域框内，悬浮时才用竖直+水平折线引出完整名称，第二段始终水平指向标签，左右边界自动翻边。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.6 · 2026-11-23</summary>
         <ul>
           <li>新增知识库：扫描工作区 Markdown 笔记，按 <code>[[双链]]</code> 关系渲染实时思维导图（Canvas，单击跳转、双击设为根、滚轮缩放、拖拽平移、层级 1–4 可调、可显示反向链接）。</li>

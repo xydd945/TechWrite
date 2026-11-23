@@ -758,9 +758,6 @@ window.SF.exporter = (function () {
       }
     });
     SF.markdown.unwrapMarks(holder);
-    SF.$$('.regmap-wrap-toggle', holder).forEach(function (button) {
-      if (button.parentNode) button.parentNode.removeChild(button);
-    });
     SF.$$('.term-off-marker, .term-off-marker-block', holder).forEach(function (el) {
       if (el.parentNode) el.parentNode.removeChild(el);
     });
