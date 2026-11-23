@@ -469,7 +469,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.7';
+  var appVersionLabel = 'v1.0.8';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -932,16 +932,35 @@
     if (!isEditable()) hideStickyHead();
     if (!isEditable()) updateRegistersFor(null);
   }
+  var showTabSeq = 0;
   async function showTab(tab) {
+    var tabSeq = ++showTabSeq;
+    /* 文献库与编号整理放在切换状态之前完成：
+       否则文件读取期间标题已更新、正文还是上一标签的内容，出现「标题与正文不一致」的闪现。 */
+    var resolved = { md: tab.md, dirty: !!tab.dirty, entries: null, fromFile: false };
+    if ((tab.kind || 'md') === 'md') {
+      var lib = await loadRefLibrary(tab.path, tab.md);
+      if (tabSeq !== showTabSeq) return;
+      var canonical = SF.citations.normalize(tab.md, lib.entries);
+      resolved.entries = canonical.entries;
+      resolved.fromFile = lib.fromFile;
+      if (canonical.markdown !== tab.md) {
+        resolved.md = canonical.markdown;
+        resolved.dirty = true;
+        tab.md = canonical.markdown;
+        tab.dirty = true;
+      }
+    }
+
     current = {
       path: tab.path,
       dir: SF.dirname(tab.path),
       title: tab.title,
-      md: tab.md,
+      md: resolved.md,
       savedMd: tab.savedMd,
       kind: tab.kind || 'md'
     };
-    dirty = !!tab.dirty;
+    dirty = resolved.dirty;
     docTitle.textContent = current.title;
     docPath.textContent = displayPath(current.path);
     docPath.title = cleanPath(current.path);
@@ -958,15 +977,12 @@
       lineNumbersFor = '';
       setDocLoaded(true);
       annotations.load(loadAnnotations());
-      /* 打开文档：载入文献库，并把正文尾部整理成「只含被引用、按引用顺序编号」。 */
-      await loadRefLibrary(current.path, current.md);
-      var canonical = SF.citations.normalize(current.md, refLib.entries);
-      refLib.entries = canonical.entries;
-      if (canonical.markdown !== current.md) {
-        current.md = canonical.markdown;
-        tab.md = canonical.markdown;
-        tab.dirty = true;
+      /* 文献库已在切换标签前载入，这里只接回结果并决定是否落盘。 */
+      if (resolved.entries) refLib.entries = resolved.entries;
+      refLib.fromFile = resolved.fromFile;
+      if (resolved.md !== tab.savedMd) {
         dirty = true;
+        tab.dirty = true;
         saveRefLibrary();
         scheduleSave();
       } else if (refLib.entries.length && !refLib.fromFile) {
@@ -974,6 +990,7 @@
         saveRefLibrary();
       }
       await setView(view, { force: true });
+      if (tabSeq !== showTabSeq) return;
       if (kbMap && panelVisible('kb')) kbMap.setRoot(current.path);
       if (view === 'wysiwyg') outline.buildFromRoot(doc);
       else outline.buildFromMarkdown(current.md);
@@ -5318,28 +5335,35 @@
     var index = refEntryIndex(key);
     if (index >= 0) refLib.entries.splice(index, 1);
   }
+  /* 读取某篇文档的文献库，返回独立对象（不直接改全局 refLib，避免并发切换标签时互相覆盖）。 */
   async function loadRefLibrary(docPath, md) {
-    refLib = { path: refLibSidecar(docPath), entries: [], loaded: true, fromFile: false };
-    if (!api.available || !refLib.path) return refLib;
+    var lib = { path: refLibSidecar(docPath), entries: [], loaded: true, fromFile: false };
+    if (!api.available || !lib.path) return lib;
+    function indexOfKey(key) {
+      for (var i = 0; i < lib.entries.length; i++) {
+        if (lib.entries[i].key === key) return i;
+      }
+      return -1;
+    }
     var raw = '';
-    try { raw = await api.readTextFile(refLib.path); } catch (e) { raw = ''; }
-    refLib.fromFile = !!raw;
+    try { raw = await api.readTextFile(lib.path); } catch (e) { raw = ''; }
+    lib.fromFile = !!raw;
     if (raw) {
       SF.citations.parseLibrary(raw).forEach(function (entry) {
         var key = SF.citations.cleanKey(entry.key);
-        if (!key || refEntryIndex(key) >= 0) return;
-        refLib.entries.push({ key: key, text: entry.text });
+        if (!key || indexOfKey(key) >= 0) return;
+        lib.entries.push({ key: key, text: entry.text });
       });
     }
     /* 老文档条目只写在正文尾部，这里迁移进库；已引用条目的正文文本优先（用户在源码视图改过的以文件为准）。 */
     SF.markdown.parseReferences(md || '').entries.forEach(function (entry) {
       var key = SF.citations.cleanKey(entry.key);
       if (!key) return;
-      var index = refEntryIndex(key);
-      if (index >= 0) refLib.entries[index].text = entry.text;
-      else refLib.entries.push({ key: key, text: entry.text });
+      var index = indexOfKey(key);
+      if (index >= 0) lib.entries[index].text = entry.text;
+      else lib.entries.push({ key: key, text: entry.text });
     });
-    return refLib;
+    return lib;
   }
   async function saveRefLibrary() {
     if (!api.available || !refLib.path) return;
@@ -5883,6 +5907,8 @@
   function invalidateStickyHeadings() {
     stickyHeadings = null;
     stickyPositions = null;
+    /* 切换文档后标题链的「索引:层级」可能完全一致，清空签名才能强制重建面包屑。 */
+    stickySig = '';
   }
   function invalidateStickyPositions() { stickyPositions = null; }
   function getStickyHeadings() {
@@ -5935,7 +5961,7 @@
       }
     }
     if (chain.length > 2) chain = chain.slice(-2);
-    var sig = chain.map(function (h) { return h.index + ':' + h.level; }).join('|');
+    var sig = chain.map(function (h) { return h.index + ':' + h.level + ':' + h.text; }).join('|');
     if (sig !== stickySig) {
       stickySig = sig;
       stickyInner.innerHTML = '';
@@ -6406,10 +6432,14 @@
       document.execCommand('insertHTML', false, '<code>' + SF.escapeHtml(sel.toString()) + '</code>');
     } else if (cmd === 'h1' || cmd === 'h2' || cmd === 'h3' || cmd === 'h4' || cmd === 'p' || cmd === 'quote') {
       document.execCommand('formatBlock', false, cmd === 'quote' ? 'blockquote' : cmd);
-    } else if (cmd === 'ul') {
-      document.execCommand('insertUnorderedList');
-    } else if (cmd === 'ol') {
-      document.execCommand('insertOrderedList');
+    } else if (cmd === 'ul' || cmd === 'ol') {
+      /* 直接对标题执行列表命令会把标题拆成「空标题 + 列表」，标题文字随之丢失；
+         先把当前标题块降为正文，再插入列表。 */
+      var block = currentBlockEl();
+      if (block && /^H[1-6]$/.test(block.tagName)) {
+        document.execCommand('formatBlock', false, 'p');
+      }
+      document.execCommand(cmd === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
     } else if (cmd === 'table') {
       insertTableHtml();
     } else if (cmd === 'codeblock') {

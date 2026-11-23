@@ -417,31 +417,23 @@ window.SF.regmap = (function () {
     var shift = offset || 0;
     var bits = bitLabel(segment.high + shift, segment.low + shift);
     var name = '';
-    var title;
     if (segment.type === 'field') {
       var field = segment.field;
       span.classList.add('acc-' + accessClass(field.access));
       if (segment.index != null) span.setAttribute('data-reg-field', String(segment.index));
       name = field.name || '未命名';
-      var pieces = [name + ' [' + bits + ']'];
-      if (field.access) pieces.push('访问：' + field.access);
-      if (field.reset) pieces.push('复位：' + field.reset);
-      if (field.description) pieces.push(field.description);
-      title = pieces.join('\n');
     } else if (segment.type === 'empty') {
       span.classList.add('acc-empty');
       name = '未定义';
-      title = '未定义位域 [' + bits + ']';
     } else {
       span.classList.add('acc-rsvd');
       name = 'RSVD';
-      title = '保留位 [' + bits + ']';
     }
-    /* 名称默认画在位域框内；鼠标悬浮时另用折线引出完整名称（见 bindRegmapHoverGlobal）。 */
+    /* 名称默认画在位域框内；鼠标悬浮时另用折线引出完整名称（见 bindRegmapHoverGlobal）。
+       不再设置原生 title，避免系统提示框盖住折线标注。 */
     span.setAttribute('data-reg-full', name + ' [' + bits + ']');
     span.appendChild(el('span', 'regmap-seg-name', name));
     span.appendChild(el('span', 'regmap-seg-bits', bits));
-    span.title = title;
     return span;
   }
   function lanesForRange(segments, high, low, offset) {
@@ -524,7 +516,6 @@ window.SF.regmap = (function () {
         });
       });
       chunk.appendChild(registerGraphic(sub, {
-        wrap: wrap,
         noSplit: true,
         hideHead: true,
         bitOffset: low
@@ -540,7 +531,6 @@ window.SF.regmap = (function () {
     var splitBits = options.splitBits != null ? options.splitBits : getDefaultSplitBytes() * 8;
     if (registerWidth > splitBits && !options.noSplit) {
       return splitRegisterGraphic(register, registerWidth, {
-        wrap: options.wrap,
         splitBits: splitBits
       });
     }

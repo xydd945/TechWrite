@@ -401,6 +401,13 @@ window.SF.markdown = (function () {
       return '';
     }
     SF.$$('.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
+    /* 空标题只会写成孤零零的 `#`，一旦落盘就丢了标题文字；序列化前直接丢弃。 */
+    SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
+      if (!heading.textContent.replace(/\u200b/g, '').trim() &&
+          !heading.querySelector('img,table,figure')) {
+        heading.parentNode.removeChild(heading);
+      }
+    });
     if (opts.unwrapAnnotations !== false) unwrapMarks(holder);
     unwrapTerms(holder);
     SF.$$('[contenteditable]', holder).forEach(function (el) { el.removeAttribute('contenteditable'); });

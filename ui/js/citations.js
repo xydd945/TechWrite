@@ -146,6 +146,40 @@ window.SF.citations = (function () {
     return lines.join('\n');
   }
 
+  /* 取出现有「参考文献」小节的完整行（含标题），用于判断是否需要重写，避免无谓改动空白。 */
+  function tailBlock(markdown) {
+    var lines = String(markdown || '').split('\n');
+    var start = -1;
+    var fence = false;
+    for (var i = 0; i < lines.length; i++) {
+      if (FENCE_RE.test(lines[i])) { fence = !fence; continue; }
+      if (!fence && REF_HEADING_RE.test(lines[i])) start = i;
+    }
+    if (start < 0) return [];
+    var end = lines.length;
+    fence = false;
+    for (var j = start + 1; j < lines.length; j++) {
+      if (FENCE_RE.test(lines[j])) { fence = !fence; continue; }
+      if (!fence && /^#{1,6}\s+/.test(lines[j])) { end = j; break; }
+    }
+    var block = lines.slice(start, end);
+    while (block.length && block[block.length - 1].trim() === '') block.pop();
+    return block;
+  }
+
+  /* 只有「纯列表」形式的参考文献小节才由程序托管（可以重排、裁剪）。
+     含表格或正文段落的小节视为手工维护，程序一律不改写，避免覆盖用户原有内容。 */
+  function tailIsManaged(markdown) {
+    var block = tailBlock(markdown);
+    for (var i = 1; i < block.length; i++) {
+      var line = block[i];
+      if (!line.trim()) continue;
+      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) continue;
+      return false;
+    }
+    return true;
+  }
+
   /* 生成文末「参考文献」小节的行（只含被引用条目，已按引用顺序编号）。 */
   function buildTail(cited) {
     if (!cited || !cited.length) return [];
@@ -206,12 +240,20 @@ window.SF.citations = (function () {
 
   /* 规范化：正文标记与文末条目按引用顺序重排编号，未引用条目从正文尾部移除。
      返回 { markdown, entries, keyMap, citedCount }，entries 含已引用（1..K）与未引用（K+1..）。
-     这是唯一会改动 Markdown 的引用操作，只在「插入/删除引用」「手动更新」「打开文档」时调用。 */
+     这是唯一会改动 Markdown 的引用操作，只在「插入/删除引用」「手动更新」「打开文档」时调用。
+     孤立引用（有标记但没有条目）只保留标记、不编造条目文本，避免把占位内容写进用户文件。 */
   function normalize(source, entries) {
     var md = String(source || '');
     var lib = normalizeEntries(entries);
     var byKey = Object.create(null);
     lib.forEach(function (entry) { byKey[entry.key] = entry.text; });
+
+    /* 旧文档的条目可能还写在正文尾部，作为文本兜底来源。 */
+    var tailText = Object.create(null);
+    SF.markdown.parseReferences(md).entries.forEach(function (entry) {
+      var key = cleanKey(entry.key);
+      if (key && tailText[key] == null) tailText[key] = entry.text;
+    });
 
     var order = citationOrder(md);
     var keyMap = Object.create(null);
@@ -219,11 +261,12 @@ window.SF.citations = (function () {
 
     var nextMd = rewriteMarkers(md, function (key) { return keyMap[key] || key; });
 
-    var cited = order.map(function (key) {
-      return {
-        key: keyMap[key],
-        text: byKey[key] != null ? byKey[key] : '（未填写文献内容）'
-      };
+    var cited = [];
+    order.forEach(function (key) {
+      var text = byKey[key];
+      if (text == null) text = tailText[key];
+      if (text == null) return;
+      cited.push({ key: keyMap[key], text: text });
     });
 
     var used = Object.create(null);
@@ -240,8 +283,22 @@ window.SF.citations = (function () {
       uncited.push({ key: key, text: entry.text });
     });
 
+    /* 手工维护的小节（表格 / 段落）不参与自动重排，保持原样。 */
+    if (!tailIsManaged(nextMd)) {
+      return {
+        markdown: nextMd,
+        entries: cited.concat(uncited),
+        keyMap: keyMap,
+        citedCount: cited.length
+      };
+    }
+    var block = buildTail(cited);
+    var existing = tailBlock(nextMd);
+    var same = existing.length === block.length && existing.every(function (line, i) {
+      return line === block[i];
+    });
     return {
-      markdown: replaceTailSection(nextMd, buildTail(cited)),
+      markdown: same ? nextMd : replaceTailSection(nextMd, block),
       entries: cited.concat(uncited),
       keyMap: keyMap,
       citedCount: cited.length

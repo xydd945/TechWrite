@@ -718,7 +718,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.7</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.8</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -739,6 +739,15 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.8 · 2026-11-23</summary>
+        <ul>
+          <li>修复打开含 64/128 位寄存器的文档时报 <code>wrap is not defined</code>、位域图无法显示的问题。</li>
+          <li>位域悬浮标注改为自绘折线标签，移除浏览器原生提示框，避免提示框遮住图形与折线。</li>
+          <li>修复切换标签后顶部章节面包屑仍显示上一份文档标题的问题。</li>
+          <li>修复对标题执行列表命令会把标题拆成「空标题 + 列表」导致标题文字丢失的问题；序列化时丢弃空标题，杜绝写坏文件。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.7 · 2026-11-23</summary>
         <ul>
           <li>寄存器位域图改为「名称内嵌 + 悬浮引出」：名称默认画在位域框内，悬浮时才用竖直+水平折线引出完整名称，第二段始终水平指向标签，左右边界自动翻边。</li>
