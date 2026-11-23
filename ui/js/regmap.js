@@ -405,7 +405,8 @@ window.SF.regmap = (function () {
     var ruler = el('div', 'regmap-ruler');
     var count = high - low + 1;
     var shift = offset || 0;
-    ruler.style.gridTemplateColumns = 'repeat(' + count + ', minmax(12px, 1fr))';
+    /* 0 最小宽度的等分列：标尺与位域行必须使用同一套列定义。 */
+    ruler.style.gridTemplateColumns = 'repeat(' + count + ', minmax(0, 1fr))';
     for (var bit = high; bit >= low; bit--) {
       ruler.appendChild(el('span', 'regmap-bitnum', String(bit + shift)));
     }
@@ -413,7 +414,8 @@ window.SF.regmap = (function () {
   }
   function segmentNode(segment, offset) {
     var span = el('div', 'regmap-seg');
-    span.style.flex = String(segment.high - segment.low + 1);
+    /* 位域段跨过的列数等于位宽，与标尺逐位对齐（不要用 flex 比例）。 */
+    span.style.gridColumn = 'span ' + (segment.high - segment.low + 1);
     var shift = offset || 0;
     var bits = bitLabel(segment.high + shift, segment.low + shift);
     var name = '';
@@ -438,6 +440,9 @@ window.SF.regmap = (function () {
   }
   function lanesForRange(segments, high, low, offset) {
     var lanes = el('div', 'regmap-lanes');
+    var count = high - low + 1;
+    /* 与标尺共用同一套等分列，位域边界严格落在刻度分隔线上。 */
+    lanes.style.gridTemplateColumns = 'repeat(' + count + ', minmax(0, 1fr))';
     segments.forEach(function (segment) {
       var top = Math.min(segment.high, high);
       var bottom = Math.max(segment.low, low);
@@ -1571,7 +1576,9 @@ window.SF.regmap = (function () {
     window.__regmapHoverBound = true;
 
     /* 悬浮引出：竖线落到固定高度，第二段始终水平指向完整名称。
-       标签宽度用实际排版测量，放不下就换到另一侧，两端都贴边时收缩横段长度。 */
+       标签宽度用实际排版测量，放不下就换到另一侧，两端都贴边时收缩横段长度。
+       所有坐标都取布局像素（offsetLeft/offsetWidth、scrollLeft/clientWidth），
+       这样即使界面被 CSS zoom 或原生缩放放大，也不会出现「再放大一次」的偏移。 */
     function updateCallout(graphic, index) {
       var box = graphic.querySelector('.regmap-callout');
       if (!box) return;
@@ -1589,7 +1596,8 @@ window.SF.regmap = (function () {
         if (list[i].getAttribute('data-reg-field') === index) { seg = list[i]; break; }
       }
       var inner = graphic.querySelector('.regmap-bit-inner');
-      if (!seg || !inner) { box.classList.remove('is-on'); path.setAttribute('d', ''); return; }
+      var scroll = graphic.querySelector('.regmap-bit-scroll');
+      if (!seg || !inner || !scroll) { box.classList.remove('is-on'); path.setAttribute('d', ''); return; }
       var full = seg.getAttribute('data-reg-full') || '';
       var accMatch = String(seg.className).match(/\bacc-[a-z]+\b/);
       var acc = accMatch ? ' ' + accMatch[0] : '';
@@ -1601,25 +1609,44 @@ window.SF.regmap = (function () {
       label.style.top = '0px';
       label.className = 'regmap-callout-label is-on' + acc;
 
-      var innerRect = inner.getBoundingClientRect();
-      var segRect = seg.getBoundingClientRect();
-      var boxWidth = innerRect.width || 1;
-      var x0 = segRect.left + segRect.width / 2 - innerRect.left;
-      var labelWidth = label.getBoundingClientRect().width || 90;
-      var labelHeight = label.getBoundingClientRect().height || 18;
+      var labelWidth = label.offsetWidth || 90;
+      var labelHeight = label.offsetHeight || 18;
       var RUN = 22;
       var LINE_Y = 13;
-      var dir = (x0 + RUN + labelWidth + 6 <= boxWidth) ? 1
-        : ((x0 - RUN - labelWidth - 6 >= 0) ? -1 : (x0 < boxWidth / 2 ? 1 : -1));
-      var left = dir > 0 ? x0 + RUN + 4 : x0 - RUN - 4 - labelWidth;
-      left = Math.max(0, Math.min(boxWidth - labelWidth, left));
+
+      /* 位域在 .regmap-bit-inner 中的布局坐标（不受滚动与缩放影响）。 */
+      var segLeft = seg.offsetLeft;
+      var segWidth = seg.offsetWidth;
+      var segCenter = segLeft + segWidth / 2;
+      /* 可见窗口：位域图在窄容器里会横向滚动，标注必须留在可见区域内。 */
+      var viewLeft = scroll.scrollLeft;
+      var viewWidth = scroll.clientWidth || scroll.offsetWidth || inner.offsetWidth;
+      var viewRight = viewLeft + viewWidth;
+      var anchor = segCenter;
+      if (anchor < viewLeft + 2) anchor = viewLeft + 2;
+      if (anchor > viewRight - 2) anchor = viewRight - 2;
+
+      var dir = (anchor + RUN + labelWidth + 6 <= viewRight) ? 1
+        : ((anchor - RUN - labelWidth - 6 >= viewLeft) ? -1
+          : (anchor < viewLeft + viewWidth / 2 ? 1 : -1));
+      var left = dir > 0 ? anchor + RUN + 4 : anchor - RUN - 4 - labelWidth;
+      var minLeft = viewLeft + 2;
+      var maxLeft = viewRight - labelWidth - 2;
+      if (maxLeft < minLeft) {
+        /* 标签比可见区域还宽时贴住可见区左侧，先保证名称开头可见。 */
+        minLeft = maxLeft = viewLeft + 2;
+      }
+      left = Math.max(minLeft, Math.min(maxLeft, left));
       var xEnd = dir > 0 ? left - 4 : left + labelWidth + 4;
+      /* 横段终点也不能越过可见区域，避免折线被滚动容器裁掉。 */
+      if (xEnd < viewLeft + 2) xEnd = viewLeft + 2;
+      if (xEnd > viewRight - 2) xEnd = viewRight - 2;
 
       label.style.left = left + 'px';
       label.style.top = Math.max(0, LINE_Y - labelHeight / 2) + 'px';
       label.style.visibility = '';
       path.setAttribute('class', 'regmap-callout-path' + acc);
-      path.setAttribute('d', 'M' + x0.toFixed(1) + ',0 V' + LINE_Y + ' H' + xEnd.toFixed(1));
+      path.setAttribute('d', 'M' + anchor.toFixed(1) + ',0 V' + LINE_Y + ' H' + xEnd.toFixed(1));
     }
 
     function setFocus(graphic, index) {
@@ -1655,6 +1682,15 @@ window.SF.regmap = (function () {
         setFocus(graphic, null);
       }
     });
+    /* 位域图横向滚动后，正在显示的引出标注要重新贴着可见区域定位，
+       否则标签会被滚动容器裁到视口外（放大界面后位域图变窄时最常见）。 */
+    document.addEventListener('scroll', function (event) {
+      var scroller = event.target;
+      if (!scroller || !scroller.classList || !scroller.classList.contains('regmap-bit-scroll')) return;
+      var graphic = closestNode(scroller, '.regmap-graphic');
+      if (!graphic || graphic.__regFocus == null) return;
+      updateCallout(graphic, graphic.__regFocus);
+    }, true);
   }
 
   function bindHover() {

@@ -276,10 +276,10 @@ tr.acc-rsvd .regmap-field-bits{border-left-color:var(--reg-rsvd)!important}
 .regmap-callout-label.acc-special{border-color:var(--reg-special)}
 .regmap-callout-label.acc-rsvd{border-color:var(--reg-rsvd)}
 .regmap-ruler{display:grid;font:8.5px/1.5 var(--font-mono);color:var(--ink-faint);
-  text-align:center;user-select:none;margin-bottom:1px}
+  text-align:center;user-select:none;margin-bottom:1px;padding:0 1px}
 .regmap-bitnum{border-left:1px dotted var(--line-soft);padding:0}
 .regmap-bitnum:last-child{border-right:1px dotted var(--line-soft)}
-.regmap-lanes{display:flex;height:30px;border:1px solid var(--line);border-radius:2px;
+.regmap-lanes{display:grid;height:30px;border:1px solid var(--line);border-radius:2px;
   overflow:hidden;background:var(--paper-2)}
 .regmap-seg{display:flex;flex-direction:column;align-items:center;justify-content:center;
   min-width:0;padding:0 2px;border-right:1px solid var(--paper);color:var(--paper);

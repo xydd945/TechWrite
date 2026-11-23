@@ -513,7 +513,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.9';
+  var appVersionLabel = 'v1.0.10';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -5000,7 +5000,9 @@
     if (!tipEl) return;
     var roots = [doc, preview];
     var timer = 0;
+    var hideTimer = 0;
     var active = null;
+    var overTip = false;
 
     function annOf(id) {
       var items = annotations ? annotations.getList() : [];
@@ -5016,37 +5018,126 @@
     }
     function hide() {
       clearTimeout(timer);
+      clearTimeout(hideTimer);
       active = null;
       if (SF.tips) { SF.tips.hide('note'); return; }
       tipEl.classList.remove('show');
     }
+    function scheduleHide() {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () {
+        if (!overTip) hide();
+      }, 180);
+    }
     function place(target) {
       if (SF.tips) SF.tips.place(tipEl, target);
     }
+    function show(mark, ann) {
+      active = mark;
+      tipEl.innerHTML = '';
+      var body = document.createElement('div');
+      body.className = 'note-tip-text';
+      body.textContent = '笔记：' + ann.note;
+      var actions = document.createElement('div');
+      actions.className = 'note-tip-actions';
+      [['anchor', '设为锚点'], ['link', '设置链接']].forEach(function (item) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('data-note-act', item[0]);
+        button.textContent = item[1];
+        actions.appendChild(button);
+      });
+      tipEl.appendChild(body);
+      tipEl.appendChild(actions);
+      tipEl.classList.add('show');
+      place(mark);
+    }
+
+    /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接侧栏会同步收录。 */
+    function noteAsAnchor(mark, ann) {
+      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+      if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
+      var host = mark.parentNode;
+      if (!host) return;
+      var label = SF.links.cleanLabel(ann.note, 60);
+      var anchor = document.createElement('a');
+      anchor.className = 'sf-anchor';
+      anchor.setAttribute('contenteditable', 'false');
+      var id = SF.links.newAnchorId();
+      anchor.id = id;
+      anchor.setAttribute('data-anchor-id', id);
+      anchor.setAttribute('data-anchor-label', label);
+      host.insertBefore(anchor, mark);
+      markDirty();
+      refreshLinksPanel();
+      scheduleSave();
+      SF.toast('已把笔记设为锚点「' + label + '」');
+    }
+
+    /* 笔记 → 链接：选中笔记文字，复用现有链接编辑器选择文内位置或网址。 */
+    function noteAsLink(mark, ann) {
+      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+      if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
+      var range = document.createRange();
+      range.selectNodeContents(mark);
+      var sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      openLinkFromSelection({
+        quote: String(ann.note || range.toString() || '').trim() || range.toString(),
+        range: range.cloneRange()
+      });
+    }
 
     document.addEventListener('mouseover', function (event) {
+      if (tipEl.contains(event.target)) { clearTimeout(hideTimer); return; }
       if (SF.tips && !SF.tips.enabled('note')) { if (active) hide(); return; }
       var mark = markFrom(event.target);
-      if (!mark) { if (active) hide(); return; }
+      if (!mark) return;
       var ann = annOf(mark.getAttribute('data-annot-id'));
-      if (!ann || !ann.note) { hide(); return; }
-      active = mark;
+      if (!ann || !ann.note) return;
+      clearTimeout(hideTimer);
+      if (active === mark) return;
       clearTimeout(timer);
-      timer = setTimeout(function () {
-        tipEl.textContent = '笔记：' + ann.note;
-        tipEl.classList.add('show');
-        place(mark);
-      }, 60);
+      timer = setTimeout(function () { show(mark, ann); }, 60);
     });
     document.addEventListener('mouseout', function (event) {
+      if (tipEl.contains(event.target)) return;
       var mark = markFrom(event.target);
       if (!mark) return;
       var related = event.relatedTarget;
-      if (related && mark.contains(related)) return;
+      if (related && (mark.contains(related) || tipEl.contains(related))) return;
+      scheduleHide();
+    });
+    tipEl.addEventListener('mouseenter', function () {
+      overTip = true;
+      clearTimeout(hideTimer);
+    });
+    tipEl.addEventListener('mouseleave', function () {
+      overTip = false;
+      scheduleHide();
+    });
+    tipEl.addEventListener('mousedown', function (event) { event.stopPropagation(); });
+    tipEl.addEventListener('click', function (event) {
+      var button = event.target.closest ? event.target.closest('[data-note-act]') : null;
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      var mark = active;
+      var ann = mark ? annOf(mark.getAttribute('data-annot-id')) : null;
+      var act = button.getAttribute('data-note-act');
       hide();
+      if (!mark || !ann) return;
+      if (act === 'anchor') noteAsAnchor(mark, ann);
+      else if (act === 'link') noteAsLink(mark, ann);
     });
     window.addEventListener('scroll', hide, true);
-    document.addEventListener('mousedown', hide, true);
+    document.addEventListener('mousedown', function (event) {
+      if (tipEl.contains(event.target)) return;
+      hide();
+    }, true);
   }
 
   function refreshLinksPanel() {

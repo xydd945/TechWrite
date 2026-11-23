@@ -729,7 +729,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.9</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.10</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -750,6 +750,16 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.10 · 2026-11-23</summary>
+        <ul>
+          <li>修复缩放后寄存器位域图与位刻度错位：位域行改用与标尺相同的网格列，8/16/32/64/128 位（含拆分）逐位对齐。</li>
+          <li>修复缩放后位域悬浮名称跑出可视区：引出线与标签夹在当前可见区域内，位域图横向滚动时跟随重定位；寄存器侧栏预览的悬浮名称不再被裁。</li>
+          <li>大纲按章节号自动嵌套：5.3.3.1 会收进 5.3.3，5.3.3.1.2 继续向下一级，支持任意深度折叠；无编号标题仍按 Markdown 层级排列。</li>
+          <li>大纲支持 H6，缩进改为按树深度计算，深层章节不再与父级平铺。</li>
+          <li>笔记悬浮窗升级为可操作浮动面板：悬浮带笔记的标注即可「设为锚点」或「设置链接」，弹窗可停留点击。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.9 · 2026-11-23</summary>
         <ul>
           <li>侧栏图标下方新增中文标签（文件 / 大纲 / 链接 / 图表 / 标注 / 术语 / 寄存器 / 附录 / 知识库 / 参考 / 控制），活动栏加宽到 58px。</li>

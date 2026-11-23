@@ -5,16 +5,33 @@ window.SF.outline = (function () {
 
   var SF = window.SF;
 
+  /* 章节号（如 5.3.3.1）决定层级：文档里同级标题常常都是 ####，
+     仅靠 Markdown 层级无法把 5.3.3.1 收进 5.3.3。 */
+  function sectionNumber(text) {
+    var match = String(text || '').match(/^(\d+(?:\.\d+)*)\.?(?=\s|$)/);
+    if (!match) return null;
+    return match[1].split('.').map(function (part) { return parseInt(part, 10); });
+  }
+  function isSameOrPrefix(prefix, value) {
+    if (!prefix || !value || prefix.length >= value.length) return false;
+    for (var i = 0; i < prefix.length; i++) {
+      if (prefix[i] !== value[i]) return false;
+    }
+    return true;
+  }
+
   function collectRoot(root) {
     SF.markdown.ensureHeadingIds(root);
-    return SF.$$('h1,h2,h3,h4,h5', root).map(function (el, index) {
+    return SF.$$('h1,h2,h3,h4,h5,h6', root).map(function (el, index) {
+      var text = el.textContent
+        .replace(/\{no-term\}|\{无术语\}/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
       return {
         index: index,
         level: parseInt(el.tagName.charAt(1), 10),
-        text: el.textContent
-          .replace(/\{no-term\}|\{无术语\}/g, '')
-          .replace(/\s+/g, ' ')
-          .trim(),
+        text: text,
+        sections: sectionNumber(text),
         id: el.id,
         el: el
       };
@@ -29,15 +46,17 @@ window.SF.outline = (function () {
     lines.forEach(function (line, i) {
       if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
       if (fence) return;
-      var match = line.match(/^(#{1,5})\s+(.+?)\s*#*\s*$/);
+      var match = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
       if (!match) return;
+      var text = match[2]
+        .replace(/[*_`~]/g, '')
+        .replace(/\{no-term\}|\{无术语\}/g, '')
+        .trim();
       headings.push({
         index: index++,
         level: match[1].length,
-        text: match[2]
-          .replace(/[*_`~]/g, '')
-          .replace(/\{no-term\}|\{无术语\}/g, '')
-          .trim(),
+        text: text,
+        sections: sectionNumber(text),
         line: i,
         id: null,
         el: null
@@ -54,21 +73,46 @@ window.SF.outline = (function () {
         index: h.index,
         level: h.level,
         text: h.text,
+        sections: h.sections || null,
         line: h.line,
         id: h.id,
         el: h.el,
+        depth: 0,
         children: []
       };
-      while (stack.length && stack[stack.length - 1].level >= node.level) stack.pop();
+      if (node.sections) {
+        var parentAt = -1;
+        for (var i = stack.length - 1; i >= 0; i--) {
+          if (stack[i].sections && isSameOrPrefix(stack[i].sections, node.sections)) {
+            parentAt = i;
+            break;
+          }
+        }
+        if (parentAt >= 0) {
+          /* 编号父级优先；中间夹着的无编号标题自动变成它的同级兄弟。 */
+          stack.length = parentAt + 1;
+        } else {
+          while (stack.length && stack[stack.length - 1].level >= node.level) stack.pop();
+        }
+      } else {
+        while (stack.length && stack[stack.length - 1].level >= node.level) stack.pop();
+      }
       if (stack.length) stack[stack.length - 1].children.push(node);
       else roots.push(node);
       stack.push(node);
     });
+    (function assignDepth(list, depth) {
+      list.forEach(function (node) {
+        node.depth = depth;
+        assignDepth(node.children, depth + 1);
+      });
+    })(roots, 0);
     return roots;
   }
 
-  function renderNodes(nodes, opts) {
+  function renderNodes(nodes, opts, depth) {
     var anchors = !!(opts && opts.anchors);
+    var d = depth || 0;
     return nodes.map(function (node) {
       var hasKids = node.children.length > 0;
       var cls = 'node lvl' + node.level + (hasKids ? '' : ' leaf');
@@ -76,11 +120,11 @@ window.SF.outline = (function () {
         ? '<button class="tg" type="button" aria-label="展开或收起" aria-expanded="true"></button>'
         : '<span class="tg"></span>';
       var kids = hasKids
-        ? '<div class="kids"><div class="kids-inner">' + renderNodes(node.children, opts) + '</div></div>'
+        ? '<div class="kids"><div class="kids-inner">' + renderNodes(node.children, opts, d + 1) + '</div></div>'
         : '';
       var href = anchors && node.id ? '#' + SF.escapeHtml(node.id) : '#';
       return '<div class="' + cls + '" data-index="' + node.index + '">' +
-        '<div class="row">' + toggle +
+        '<div class="row" style="--d:' + d + '">' + toggle +
         '<a class="lvl' + node.level + '" data-index="' + node.index + '" href="' + href + '">' +
         SF.escapeHtml(node.text) + '</a></div>' + kids + '</div>';
     }).join('');
