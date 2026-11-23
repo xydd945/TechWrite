@@ -242,6 +242,51 @@
     if (name === 'control') return document.getElementById('control-panel');
     return document.getElementById(name + '-panel');
   }
+  /* 活动栏角标：数字改为安静的灰色小字，数量同时显示在侧栏标题里。
+     角标由多个模块分别写入，这里用观察器统一处理 0 值隐藏与标题同步。 */
+  var BADGE_VIEW = {
+    'link-badge': 'links',
+    'fig-count': 'figures',
+    'annot-count': 'annot',
+    'term-count': 'terms',
+    'reg-count': 'registers',
+    'annex-count': 'annex',
+    'kb-count': 'kb',
+    'ref-count': 'refs'
+  };
+  function parseCount(el) {
+    var n = parseInt(String(el && el.textContent || '').trim(), 10);
+    return n > 0 ? n : 0;
+  }
+  function viewCount(name) {
+    for (var id in BADGE_VIEW) {
+      if (BADGE_VIEW[id] !== name) continue;
+      return parseCount(document.getElementById(id));
+    }
+    return 0;
+  }
+  function updateSideTitle() {
+    var title = document.getElementById('side-title');
+    if (!title) return;
+    var label = leftView ? (SIDE_LABEL[leftView] || '主侧边栏') : '主侧边栏';
+    var count = leftView ? viewCount(leftView) : 0;
+    title.textContent = count ? label + ' · ' + count : label;
+  }
+  function initActivityBadges() {
+    Object.keys(BADGE_VIEW).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var sync = function () {
+        var count = parseCount(el);
+        el.classList.toggle('is-empty', !count);
+        if (BADGE_VIEW[id] === leftView) updateSideTitle();
+      };
+      sync();
+      if (!window.MutationObserver) return;
+      new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  }
+  initActivityBadges();
   function applyViews() {
     var leftPanel = panelEl(leftView);
     var rightPanel = panelEl(rightView);
@@ -269,8 +314,7 @@
       control.classList.add('hidden');
       pool.appendChild(control);
     }
-    var title = document.getElementById('side-title');
-    if (title) title.textContent = leftView ? SIDE_LABEL[leftView] : '主侧边栏';
+    updateSideTitle();
     $$('.activity[data-view]').forEach(function (button) {
       var active = button.getAttribute('data-view') === leftView && !sidebarHidden;
       button.classList.toggle('active', active);
@@ -469,7 +513,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.8';
+  var appVersionLabel = 'v1.0.9';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -996,7 +1040,12 @@
       else outline.buildFromMarkdown(current.md);
       lastOutlineSig = outlineSignature();
       setStatus(dirty ? '未保存…' : '已保存', dirty);
-      if (view !== 'wysiwyg') renderSections(true);
+      if (view !== 'wysiwyg') {
+        renderSections(true);
+      } else {
+        /* 计数与侧栏列表用刚读入的源码重新统计，避免沿用上一篇文档的数字。 */
+        renderSections(true, current.md);
+      }
       slash.close();
     } else if (current.kind === 'code') {
       setDocLoaded(true);
@@ -4213,13 +4262,14 @@
     var panel = panelEl(name);
     return !!(panel && !panel.classList.contains('hidden') && !panel.closest('#panel-pool'));
   }
-  function renderSections(force) {
+  function renderSections(force, sourceMd) {
     var targets = ['annex', 'refs', 'links', 'figures', 'registers'];
     var any = !!force;
     for (var i = 0; i < targets.length && !any; i++) any = panelVisible(targets[i]);
     /* 所有相关侧栏都收起时无需把整篇文档转成 Markdown，避免键入停顿时的整页重建。 */
     if (!any) return;
-    var md = isEditable() ? markdownNow() : null;
+    /* 切换文档时正文就是刚读入的源码，直接用它统计各面板数量，省掉一次整页 DOM→Markdown。 */
+    var md = isEditable() ? (sourceMd != null ? sourceMd : markdownNow()) : null;
     if (force || panelVisible('annex')) renderAnnexPanel(md);
     if (force || panelVisible('refs')) renderRefPanel(md);
     if (force || panelVisible('links')) renderLinks(md);
