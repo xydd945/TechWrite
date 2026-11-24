@@ -4,14 +4,14 @@ window.SF.links = (function () {
   'use strict';
 
   var SF = window.SF;
-  var MARKER_RE = /\[\[anchor:([A-Za-z0-9_-]+)\|([^\]]*)\]\]/g;
+  var MARKER_RE = /\[\[(anchor|n):([A-Za-z0-9_-]+)\|([^\]]*)\]\]/g;
   var BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote';
 
   function cleanLabel(value, max) {
     var text = String(value || '').replace(/\s+/g, ' ').replace(/[|\]]/g, ' ').trim();
     var limit = max || 80;
     if (text.length > limit) text = text.slice(0, limit - 1) + '…';
-    return text || '锚点';
+    return text || '节点';
   }
 
   function newAnchorId() {
@@ -26,15 +26,22 @@ window.SF.links = (function () {
   }
 
   function marker(id, label) {
-    return '[[anchor:' + id + '|' + cleanLabel(label, 120) + ']]';
+    return '[[n:' + id + '|' + cleanLabel(label, 120) + ']]';
+  }
+
+  function staticSpan(id, label) {
+    return '<a class="sf-anchor sf-static" id="' + SF.escapeHtml(id) + '"' +
+      ' data-anchor-id="' + SF.escapeHtml(id) + '"' +
+      ' data-anchor-label="' + SF.escapeHtml(label || '') + '"' +
+      ' contenteditable="false">' + SF.escapeHtml(label || id) + '</a>';
   }
 
   /* ---------- markdown preprocess / parse ---------- */
   function replaceInLine(line) {
     var parts = line.split(/(`+[^`]*`+)/);
     for (var i = 0; i < parts.length; i += 2) {
-      parts[i] = parts[i].replace(MARKER_RE, function (match, id, label) {
-        return anchorSpan(id, label);
+      parts[i] = parts[i].replace(MARKER_RE, function (match, kind, id, label) {
+        return kind === 'n' ? staticSpan(id, label) : anchorSpan(id, label);
       });
     }
     return parts.join('');
@@ -59,7 +66,7 @@ window.SF.links = (function () {
 
   function preprocessMarkdown(source) {
     var text = String(source || '');
-    if (text.indexOf('[[anchor:') < 0) return text;
+    if (text.indexOf('[[anchor:') < 0 && text.indexOf('[[n:') < 0) return text;
     var lines = text.split('\n');
     var fence = false;
     var fenceChar = '';
@@ -72,7 +79,7 @@ window.SF.links = (function () {
         continue;
       }
       if (fence) continue;
-      if (lines[i].indexOf('[[anchor:') >= 0) lines[i] = replaceInLine(lines[i]);
+      if (lines[i].indexOf('[[anchor:') >= 0 || lines[i].indexOf('[[n:') >= 0) lines[i] = replaceInLine(lines[i]);
     }
     return lines.join('\n');
   }
@@ -86,10 +93,11 @@ window.SF.links = (function () {
         MARKER_RE.lastIndex = 0;
         var match;
         while ((match = MARKER_RE.exec(parts[i]))) {
-          var id = match[1];
+          var kind = match[1];
+          var id = match[2];
           if (seen[id]) continue;
           seen[id] = true;
-          anchors.push({ id: id, label: cleanLabel(match[2], 120), line: index });
+          anchors.push({ id: id, label: cleanLabel(match[3], 120), line: index, static: kind === 'n' });
         }
       }
     });
@@ -195,13 +203,27 @@ window.SF.links = (function () {
     span.setAttribute('data-anchor-label', cleanLabel(label, 120));
     if (!payload.multi && payload.range) {
       var range = payload.range.cloneRange();
-      range.collapse(true);
-      try {
-        range.insertNode(span);
-      } catch (e) {
-        var host = placeholderHost(payload.blockEl);
-        if (!host) return null;
-        host.parent.insertBefore(span, host.before);
+      if (range.toString().trim()) {
+        span.className = 'sf-anchor sf-static';
+        span.setAttribute('data-anchor-label', cleanLabel(range.toString(), 120));
+        span.textContent = range.toString();
+        try {
+          range.deleteContents();
+          range.insertNode(span);
+        } catch (e) {
+          var host0 = placeholderHost(payload.blockEl);
+          if (!host0) return null;
+          host0.parent.insertBefore(span, host0.before);
+        }
+      } else {
+        range.collapse(true);
+        try {
+          range.insertNode(span);
+        } catch (e) {
+          var host = placeholderHost(payload.blockEl);
+          if (!host) return null;
+          host.parent.insertBefore(span, host.before);
+        }
       }
     } else {
       var target = placeholderHost(payload.blockEl);
@@ -223,17 +245,29 @@ window.SF.links = (function () {
     var removed = false;
     SF.$$('a.sf-anchor', root).forEach(function (span) {
       if (span.getAttribute('data-anchor-id') !== id && span.id !== id) return;
-      if (span.parentNode) { span.parentNode.removeChild(span); removed = true; }
+      if (span.parentNode) {
+        var parent = span.parentNode;
+        if (span.classList.contains('sf-static')) {
+          while (span.firstChild) parent.insertBefore(span.firstChild, span);
+          parent.removeChild(span);
+          parent.normalize();
+        } else {
+          parent.removeChild(span);
+        }
+        removed = true;
+      }
     });
     SF.$$('a[href="#' + id + '"]', root).forEach(unwrapAnchorLink);
     return removed;
   }
 
   function removeAnchorMarkdown(markdown, id) {
-    var markerRe = new RegExp('\\[\\[anchor:' + id + '\\|[^\\]]*\\]\\]', 'g');
+    var staticRe = new RegExp('\\[\\[n:' + id + '\\|([^\\]]*)\\]\\]', 'g');
+    var legacyRe = new RegExp('\\[\\[anchor:' + id + '\\|[^\\]]*\\]\\]', 'g');
     var linkRe = new RegExp('\\[([^\\]]*)\\]\\(#' + id + '\\)', 'g');
     return String(markdown || '')
-      .replace(markerRe, '')
+      .replace(staticRe, '$1')
+      .replace(legacyRe, '')
       .replace(linkRe, '$1')
       .replace(/[ \t]+\n/g, '\n');
   }
@@ -259,7 +293,7 @@ window.SF.links = (function () {
     var target = targetOf(root, id);
     if (!target) return '';
     if (target.classList && target.classList.contains('sf-anchor')) {
-      return target.getAttribute('data-anchor-label') || '锚点';
+      return target.getAttribute('data-anchor-label') || target.textContent || '节点';
     }
     return cleanLabel(target.textContent, 160);
   }
@@ -288,7 +322,7 @@ window.SF.links = (function () {
   function jumpToId(root, id) {
     var target = targetOf(root, id);
     if (!target) return false;
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
     flashTarget(target);
     return true;
   }

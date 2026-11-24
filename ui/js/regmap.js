@@ -1575,7 +1575,19 @@ window.SF.regmap = (function () {
     if (window.__regmapHoverBound) return;
     window.__regmapHoverBound = true;
 
-    /* 悬浮引出：竖线落到固定高度，第二段始终水平指向完整名称。
+    /* 鼠标位置换算到 .regmap-bit-inner 的布局坐标：rect 在 CSS zoom 下是缩放后的，
+       除以「rect 宽 / offsetWidth」得到与 style 像素一致的位置。 */
+    function pointerLayoutX(graphic, clientX) {
+      var inner = graphic.querySelector('.regmap-bit-inner');
+      if (!inner || clientX == null || !isFinite(clientX)) return null;
+      var rect = inner.getBoundingClientRect();
+      var width = inner.offsetWidth;
+      var scale = width > 0 ? rect.width / width : 1;
+      if (!isFinite(scale) || scale <= 0.01) scale = 1;
+      return (clientX - rect.left) / scale;
+    }
+
+    /* 悬浮引出：从鼠标所在的「位」向下引一小段折线，再根据左右空间水平指向完整名称。
        标签宽度用实际排版测量，放不下就换到另一侧，两端都贴边时收缩横段长度。
        所有坐标都取布局像素（offsetLeft/offsetWidth、scrollLeft/clientWidth），
        这样即使界面被 CSS zoom 或原生缩放放大，也不会出现「再放大一次」的偏移。 */
@@ -1618,11 +1630,17 @@ window.SF.regmap = (function () {
       var segLeft = seg.offsetLeft;
       var segWidth = seg.offsetWidth;
       var segCenter = segLeft + segWidth / 2;
+      /* 锚点优先取鼠标所在的位；键盘/程序触发时退回位域中心。 */
+      var anchor = segCenter;
+      if (graphic.__regPointerX != null && isFinite(graphic.__regPointerX)) {
+        anchor = graphic.__regPointerX;
+      }
+      if (anchor < segLeft + 1) anchor = segLeft + 1;
+      if (anchor > segLeft + segWidth - 1) anchor = segLeft + segWidth - 1;
       /* 可见窗口：位域图在窄容器里会横向滚动，标注必须留在可见区域内。 */
       var viewLeft = scroll.scrollLeft;
       var viewWidth = scroll.clientWidth || scroll.offsetWidth || inner.offsetWidth;
       var viewRight = viewLeft + viewWidth;
-      var anchor = segCenter;
       if (anchor < viewLeft + 2) anchor = viewLeft + 2;
       if (anchor > viewRight - 2) anchor = viewRight - 2;
 
@@ -1649,10 +1667,14 @@ window.SF.regmap = (function () {
       path.setAttribute('d', 'M' + anchor.toFixed(1) + ',0 V' + LINE_Y + ' H' + xEnd.toFixed(1));
     }
 
-    function setFocus(graphic, index) {
+    function setFocus(graphic, index, clientX) {
       if (!graphic) return;
+      graphic.__regPointerX = pointerLayoutX(graphic, clientX);
       var normalized = index == null ? null : String(index);
-      if (graphic.__regFocus === normalized) return;
+      if (graphic.__regFocus === normalized) {
+        updateCallout(graphic, normalized);
+        return;
+      }
       graphic.__regFocus = normalized;
       graphic.classList.toggle('has-focus', normalized != null);
       var nodes = graphic.querySelectorAll('[data-reg-field]');
@@ -1669,7 +1691,23 @@ window.SF.regmap = (function () {
       var graphic = closestNode(event.target, '.regmap-graphic');
       if (!graphic) return;
       var field = closestNode(event.target, '[data-reg-field]');
-      setFocus(graphic, field ? field.getAttribute('data-reg-field') : null);
+      setFocus(graphic, field ? field.getAttribute('data-reg-field') : null, event.clientX);
+    });
+    /* 在宽位域里左右移动时，引出线跟着鼠标所在的那一位走。 */
+    var pointerRaf = 0;
+    document.addEventListener('mousemove', function (event) {
+      var graphic = closestNode(event.target, '.regmap-graphic');
+      if (!graphic) return;
+      var field = closestNode(event.target, '[data-reg-field]');
+      if (!field) return;
+      var index = field.getAttribute('data-reg-field');
+      graphic.__regPointerX = pointerLayoutX(graphic, event.clientX);
+      if (graphic.__regFocus !== index) return;
+      if (pointerRaf) return;
+      pointerRaf = requestAnimationFrame(function () {
+        pointerRaf = 0;
+        if (graphic.__regFocus != null) updateCallout(graphic, graphic.__regFocus);
+      });
     });
     document.addEventListener('mouseout', function (event) {
       var graphic = closestNode(event.target, '.regmap-graphic');
@@ -1677,9 +1715,9 @@ window.SF.regmap = (function () {
       var related = event.relatedTarget;
       if (related && graphic.contains(related)) {
         var field = closestNode(related, '[data-reg-field]');
-        setFocus(graphic, field ? field.getAttribute('data-reg-field') : null);
+        setFocus(graphic, field ? field.getAttribute('data-reg-field') : null, event.clientX);
       } else {
-        setFocus(graphic, null);
+        setFocus(graphic, null, null);
       }
     });
     /* 位域图横向滚动后，正在显示的引出标注要重新贴着可见区域定位，

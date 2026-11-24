@@ -265,6 +265,7 @@ window.SF.markdown = (function () {
 
   function render(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
+    if (SF.notes) text = SF.notes.preprocessMarkdown(text);
     if (SF.links) text = SF.links.preprocessMarkdown(text);
     if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
@@ -281,6 +282,7 @@ window.SF.markdown = (function () {
 
   async function renderAsync(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
+    if (SF.notes) text = SF.notes.preprocessMarkdown(text);
     if (SF.links) text = SF.links.preprocessMarkdown(text);
     if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
@@ -302,6 +304,7 @@ window.SF.markdown = (function () {
 
   function unwrapMarks(root) {
     SF.$$('mark.annot', root).forEach(function (mark) {
+      if (mark.classList.contains('annot-note') || mark.classList.contains('sf-dynamic')) return;
       var parent = mark.parentNode;
       if (!parent) return;
       while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
@@ -424,6 +427,65 @@ window.SF.markdown = (function () {
       service.use(turndownPluginGfm.gfm);
     }
 
+    /* GFM 插件的表格规则遇到空单元格/<br> 会输出断行（| / | / ...），
+       把一张空表格写成多行伪表格。这里用明确的 GFM 表格规则接管：
+       每格先转成行内 Markdown、压成一行、转义竖线，空单元格就是空格。 */
+    service.addRule('sfTable', {
+      filter: 'table',
+      replacement: function (content, node) {
+        var trs = node.querySelectorAll('tr');
+        var rows = [];
+        for (var r = 0; r < trs.length; r++) {
+          var cells = trs[r].querySelectorAll('th,td');
+          if (!cells.length) continue;
+          var vals = [];
+          for (var c = 0; c < cells.length; c++) {
+            var cellMd = service.turndown(cells[c].innerHTML || '').trim();
+            cellMd = cellMd.replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|');
+            vals.push(cellMd);
+          }
+          if (vals.length) rows.push(vals);
+        }
+        if (!rows.length) return '';
+        var cols = rows[0].length;
+        function line(vals) {
+          var out = '';
+          for (var i = 0; i < cols; i++) out += '| ' + (vals[i] || '') + ' ';
+          return out + '|';
+        }
+        var firstCells = trs[0].querySelectorAll('th,td');
+        var sep = [];
+        for (var k = 0; k < cols; k++) {
+          var align = '';
+          if (firstCells[k]) {
+            align = (firstCells[k].style && firstCells[k].style.textAlign) ||
+              firstCells[k].getAttribute('align') || '';
+          }
+          align = String(align).toLowerCase();
+          sep.push(align === 'center' ? ':---:' : (align === 'right' ? '---:' : (align === 'left' ? ':---' : '---')));
+        }
+        var out = line(rows[0]) + '\n' + line(sep);
+        for (var b = 1; b < rows.length; b++) out += '\n' + line(rows[b]);
+        return '\n\n' + out + '\n\n';
+      }
+    });
+
+    service.addRule('mdLiteral', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && node.classList.contains('md-literal');
+      },
+      replacement: function (content, node) {
+        return '\\' + (node.getAttribute('data-md-char') || content);
+      }
+    });
+
+    service.addRule('underline', {
+      filter: ['u'],
+      replacement: function (content) {
+        return '<u>' + content + '</u>';
+      }
+    });
+
     service.addRule('image', {
       filter: 'img',
       replacement: function (content, node) {
@@ -458,9 +520,12 @@ window.SF.markdown = (function () {
       filter: function (node) {
         return node.nodeName === 'DIV' && node.classList.contains('note');
       },
-      replacement: function (content) {
-        var text = content.trim().replace(/\n+/g, '\n> ');
-        return text ? '\n\n> ' + text + '\n\n' : '';
+      replacement: function (content, node) {
+        /* 注释框是文档里的原生 HTML，不是引用：保留 <div class="note"> 结构，
+           否则 DOM→Markdown 往返会把它改写成 blockquote，渲染样式随之丢失。 */
+        var inner = (node.innerHTML || '').trim();
+        if (!inner) return '';
+        return '\n\n<div class="note">' + inner + '</div>\n\n';
       }
     });
     service.addRule('regmap', {
@@ -504,16 +569,40 @@ window.SF.markdown = (function () {
       replacement: function (content, node) {
         var id = node.getAttribute('data-anchor-id') || node.id || '';
         if (!id) return content;
-        var label = node.getAttribute('data-anchor-label') || '';
-        return SF.links ? SF.links.marker(id, label) : '';
+        var label = node.classList.contains('sf-static') ? (node.textContent || '') :
+          (node.getAttribute('data-anchor-label') || '');
+        return SF.links ? SF.links.marker(id, label) : content;
       }
     });
 
+    service.addRule('sfDynamic', {
+      filter: function (node) {
+        return node.nodeName === 'MARK' && node.classList.contains('annot-note') &&
+          node.hasAttribute('data-annot-id');
+      },
+      replacement: function (content, node) {
+        var id = node.getAttribute('data-dynamic-id') ||
+          String(node.getAttribute('data-annot-id') || '').replace(/^d:/, '');
+        if (!id) return content;
+        return '[[d:' + id + '|' + String(content || '').replace(/[|\]]/g, ' ').replace(/\s+/g, ' ').trim() + ']]';
+      }
+    });
     var markdown = service.turndown(holder).trim();
+    /* turndown 默认在有序列表标记后留两个空格（1.  ），会让每次 DOM→Markdown
+       往返都改写源码；统一回一个空格，代码围栏内部不动。 */
+    var fence = false;
+    markdown = markdown.split('\n').map(function (line) {
+      if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return line; }
+      if (fence) return line;
+      return line.replace(/^(\s*)(\d+)\.\s{2,}/, '$1$2. ');
+    }).join('\n');
     /* 参考文献条目是「- [编号] 正文」，turndown 会把方括号转义成 \[ \]；
        这里还原成未转义形式，保证条目能被 parseReferences 识别，且多次往返不会累积反斜杠。 */
     markdown = markdown.replace(/^([ \t]*)([-*+])[ \t]+\\\[([^\]\\\n]+)\\\][ \t]+/gm, '$1$2 [$3] ');
     markdown = markdown.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
+    var noteItems = opts.notes;
+    if (noteItems === undefined && SF.notes) noteItems = SF.notes.fromDom(holder);
+    if (noteItems && noteItems.length && SF.notes) return SF.notes.appendBlock(markdown, noteItems);
     return markdown ? markdown + '\n' : '';
   }
 

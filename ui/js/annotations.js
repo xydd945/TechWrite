@@ -16,6 +16,7 @@ window.SF.createAnnotations = function (options) {
   var onAnchor = options.onAnchor || null;
   var onLink = options.onLink || null;
   var onCite = options.onCite || null;
+  var onFormat = options.onFormat || null;
   var BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,figcaption,div.note,div.term,blockquote';
 
   var list = [];
@@ -188,6 +189,7 @@ window.SF.createAnnotations = function (options) {
       note: note || '',
       created: Date.now()
     };
+    dropOverlaps(annotation.path, annotation.start, annotation.end, annotation.type === 'note' ? ['hl', 'note'] : ['hl']);
     if (!applyAnn(annotation)) {
       SF.toast('无法定位所选文字，请重新选择');
       return;
@@ -199,6 +201,93 @@ window.SF.createAnnotations = function (options) {
     onChange(getList());
     SF.toast(type === 'note' ? '笔记已保存' : '已添加高亮');
   }
+  function samePath(a, b) {
+    var pa = a || [], pb = b || [];
+    if (pa.length !== pb.length) return false;
+    for (var i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) return false;
+    return true;
+  }
+  function unwrapMarksOfId(id) {
+    marksOf(id).forEach(function (mark) {
+      var parent = mark.parentNode;
+      if (!parent) return;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    });
+  }
+  /* 新标注覆盖旧标注时先移除重叠项，避免高亮和笔记叠在一起。 */
+  function dropOverlaps(path, start, end, types) {
+    var removed = false;
+    list = list.filter(function (a) {
+      if (!samePath(a.path, path)) return true;
+      if (types && types.indexOf(a.type) < 0) return true;
+      if (a.end <= start || a.start >= end) return true;
+      unwrapMarksOfId(a.id);
+      removed = true;
+      return false;
+    });
+    if (removed) refreshNoteIcons();
+    return removed;
+  }
+  function highlightCoverage(path, start, end) {
+    var intervals = [];
+    list.forEach(function (a) {
+      if (a.type !== 'hl' || !samePath(a.path, path)) return;
+      if (a.end <= start || a.start >= end) return;
+      intervals.push([Math.max(start, a.start), Math.min(end, a.end)]);
+    });
+    intervals.sort(function (a, b) { return a[0] - b[0]; });
+    var cursor = start;
+    for (var i = 0; i < intervals.length; i++) {
+      if (intervals[i][0] > cursor) return false;
+      if (intervals[i][1] > cursor) cursor = intervals[i][1];
+      if (cursor >= end) return true;
+    }
+    return cursor >= end;
+  }
+  function removeHighlightsIn(path, start, end) {
+    var removed = false;
+    list = list.filter(function (a) {
+      if (a.type !== 'hl' || !samePath(a.path, path)) return true;
+      if (a.end <= start || a.start >= end) return true;
+      unwrapMarksOfId(a.id);
+      removed = true;
+      return false;
+    });
+    if (removed) refreshNoteIcons();
+    return removed;
+  }
+  function toggleHighlightFromInfo(info) {
+    if (!info || info.multi) { SF.toast('高亮请在同一段落内选择'); return; }
+    if (highlightCoverage(info.path, info.start, info.end)) {
+      removeHighlightsIn(info.path, info.start, info.end);
+      render();
+      onChange(getList());
+      SF.toast('已取消高亮');
+      return;
+    }
+    pending = info;
+    add('hl', '');
+  }
+  function toggleHighlightSelection() {
+    if (!doc || !doc.contains(window.getSelection().anchorNode)) {
+      SF.toast('请先在正文中选中文字');
+      return;
+    }
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) { SF.toast('请先选中文字'); return; }
+    var info = rangeInfo(sel.getRangeAt(0));
+    if (!info) { SF.toast('高亮需要选择同一段落内的文字'); return; }
+    toggleHighlightFromInfo(info);
+  }
+  function isHighlightSelection() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed || !doc.contains(sel.anchorNode)) return false;
+    var info = rangeInfo(sel.getRangeAt(0));
+    return !!(info && !info.multi && highlightCoverage(info.path, info.start, info.end));
+  }
+
   function clearSelection() {
     var sel = window.getSelection();
     if (sel) { try { sel.removeAllRanges(); } catch (e) {} }
@@ -308,7 +397,7 @@ window.SF.createAnnotations = function (options) {
       if (target && applyAnn(target)) marks = marksOf(id);
     }
     if (!marks.length) { SF.toast('未能在正文中定位该标注'); return; }
-    marks[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    marks[0].scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
     marks.forEach(function (mark) {
       mark.classList.remove('annot-flash');
       void mark.offsetWidth;
@@ -343,7 +432,7 @@ window.SF.createAnnotations = function (options) {
 
   document.addEventListener('mouseup', function (event) {
     if (event.target && event.target.closest &&
-        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#cite-editor,#sidebar,#rightbar,#activitybar,#appbar,#format-bar,#slash-menu')) return;
+        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#cite-editor,#sidebar,#rightbar,#activitybar,#appbar,#slash-menu')) return;
     setTimeout(function () {
       var sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideToolbar(); return; }
@@ -383,6 +472,15 @@ window.SF.createAnnotations = function (options) {
     var button = event.target.closest ? event.target.closest('button') : null;
     if (!button) return;
     var act = button.getAttribute('data-act');
+    /* 行内格式：保留选区，交给应用层执行，避免静态格式栏移除后功能丢失。 */
+    if (act === 'bold' || act === 'italic' || act === 'underline' || act === 'code') {
+      if (!pending) return;
+      if (act === 'code' && pending.multi) { SF.toast('行内代码请在同一段落内选择'); return; }
+      pending = null;
+      hideToolbar();
+      if (onFormat) onFormat(act);
+      return;
+    }
     if (act === 'anchor') {
       if (!pending) return;
       var anchorPending = pending;
@@ -411,7 +509,10 @@ window.SF.createAnnotations = function (options) {
       if (!pending) return;
       if (pending.multi) { SF.toast('高亮、笔记与术语请在同一段落内选择'); return; }
     }
-    if (act === 'hl') add('hl', '');
+    if (act === 'hl') {
+      var hlInfo = pending; pending = null; hideToolbar();
+      if (hlInfo) toggleHighlightFromInfo(hlInfo);
+    }
     else if (act === 'note') openEditor(null);
     else if (act === 'term') {
       var captured = { path: pending.path, start: pending.start, end: pending.end, quote: pending.quote };
@@ -437,6 +538,7 @@ window.SF.createAnnotations = function (options) {
       marksOf(editing.id).forEach(function (mark) {
         mark.classList.toggle('annot-note', !!value);
         mark.classList.toggle('annot-hl', !value);
+        if (mark.classList.contains('annot-note')) mark.setAttribute('data-note', value);
       });
       refreshNoteIcons();
       render();
@@ -459,6 +561,60 @@ window.SF.createAnnotations = function (options) {
     SF.toast('已清除全部标注');
   });
 
+  /* 供斜杠命令等入口复用：把 DOM Range 转成标注所需的位置信息。 */
+  function rangeInfo(range) {
+    if (!range || range.collapsed) return null;
+    var b1 = blockOf(range.startContainer);
+    var b2 = blockOf(range.endContainer);
+    if (!b1 || !b2 || b1 !== b2) return null;
+    var path = pathOf(b1);
+    if (!path) return null;
+    var start = offsetIn(b1, range.startContainer, range.startOffset);
+    var quote = range.toString();
+    if (!quote || !quote.trim()) return null;
+    return {
+      path: path, start: start, end: start + quote.length,
+      quote: quote, multi: false, blockEl: b1, range: range.cloneRange()
+    };
+  }
+  function beginSelection(range, kind) {
+    var info = rangeInfo(range);
+    if (!info) {
+      SF.toast('请在同一个段落内选择文字');
+      return false;
+    }
+    if (kind === 'hl') { toggleHighlightFromInfo(info); return true; }
+    pending = info;
+    openEditor(null);
+    return true;
+  }
+  /* 供节点图谱等入口直接创建一条带内容的笔记，不经过编辑器。 */
+  function addFromRange(range, type, note) {
+    var info = rangeInfo(range);
+    if (!info) {
+      SF.toast('请在同一个段落内选择文字');
+      return null;
+    }
+    var annotation = {
+      id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      path: info.path, start: info.start, end: info.end, quote: info.quote,
+      type: type === 'note' ? 'note' : 'hl', note: note || '', created: Date.now()
+    };
+    dropOverlaps(annotation.path, annotation.start, annotation.end, annotation.type === 'note' ? ['hl', 'note'] : ['hl']);
+    if (!applyAnn(annotation)) {
+      SF.toast('无法定位所选文字，请重新选择');
+      return null;
+    }
+    list.push(annotation);
+    if (annotation.type === 'note') {
+      marksOf(annotation.id).forEach(function (mark) { mark.setAttribute('data-note', annotation.note); });
+    }
+    render();
+    refreshNoteIcons();
+    onChange(getList());
+    return annotation.id;
+  }
+
   function getList() {
     return list.map(function (a) {
       return {
@@ -473,9 +629,40 @@ window.SF.createAnnotations = function (options) {
     }) : [];
     render();
   }
+  function loadFromDom() {
+    var seen = Object.create(null);
+    list = [];
+    SF.$$('mark.annot-note[data-annot-id]', doc).forEach(function (mark) {
+      var id = mark.getAttribute('data-annot-id');
+      if (!id || seen[id]) return;
+      var block = blockOf(mark);
+      if (!block) return;
+      var path = pathOf(block);
+      if (!path) return;
+      var before = document.createRange();
+      before.selectNodeContents(block);
+      try { before.setEndBefore(mark); } catch (e) { return; }
+      var start = before.toString().length;
+      var quote = mark.textContent || '';
+      seen[id] = true;
+      list.push({
+        id: id, path: path, start: start, end: start + quote.length,
+        quote: quote, type: 'note', note: mark.getAttribute('data-note') || '',
+        dynamic: mark.classList.contains('sf-dynamic'), created: Date.now()
+      });
+    });
+    render();
+    refreshNoteIcons();
+  }
   function applyAll() {
     var failed = 0;
-    list.forEach(function (a) { if (!applyAnn(a)) failed += 1; });
+    list.forEach(function (a) {
+      if (a.dynamic || SF.$$('mark.annot[data-annot-id="' + a.id + '"]', doc).length) return;
+      if (!applyAnn(a)) failed += 1;
+      else if (a.type === 'note') {
+        marksOf(a.id).forEach(function (mark) { mark.setAttribute('data-note', a.note || ''); });
+      }
+    });
     refreshNoteIcons();
     return failed;
   }
@@ -492,12 +679,19 @@ window.SF.createAnnotations = function (options) {
 
   return {
     load: load,
+    loadFromDom: loadFromDom,
     applyAll: applyAll,
     getList: getList,
     render: render,
     jump: jump,
     unwrapAllMarks: unwrapAllMarks,
     openEditor: openEditor,
+    rangeInfo: rangeInfo,
+    beginSelection: beginSelection,
+    addFromRange: addFromRange,
+    toggleHighlightSelection: toggleHighlightSelection,
+    isHighlightSelection: isHighlightSelection,
+    remove: removeAnn,
     hideToolbar: hideToolbar,
     reposition: reposition,
     closeEditor: closeEditor

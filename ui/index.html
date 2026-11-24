@@ -24,7 +24,7 @@
 
   <div class="spacer"></div>
 
-  <button id="rb-toggle" type="button" aria-expanded="true" aria-label="收起工具栏" title="收起工具栏"></button>
+  <button id="rb-toggle" type="button" aria-expanded="true" aria-label="收起次级侧栏" title="收起次级侧栏"></button>
 </header>
 
 <div id="tabbar" role="tablist" aria-label="打开的文件">
@@ -40,10 +40,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h10M5 18h7"/></svg>
     <span class="ab-label">大纲</span>
   </button>
-  <button class="activity" type="button" data-view="links" title="链接" aria-label="链接" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.4"/><path d="M9.4 12h5.2M14.6 10.5v3M17 12h.1"/><path d="M17.4 6.5l3 5.5-3 5.5"/></svg>
-    <span class="ab-badge" id="link-badge">0</span>
-    <span class="ab-label">链接</span>
+  <button class="activity" type="button" data-view="kb" title="节点图谱" aria-label="节点图谱" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
+    <span class="ab-badge" id="kb-count">0</span>
+    <span class="ab-label">节点</span>
   </button>
   <button class="activity" type="button" data-view="figures" title="图表" aria-label="图表" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M3.5 12.5l4-3.5 3.5 3 3.5-2.5 5 4"/><circle cx="9" cy="8.4" r="1.3"/><path d="M8 19h8"/></svg>
@@ -69,11 +69,6 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3-5 3z"/></svg>
     <span class="ab-badge" id="annex-count">0</span>
     <span class="ab-label">附录</span>
-  </button>
-  <button class="activity" type="button" data-view="kb" title="知识库（思维导图）" aria-label="知识库" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
-    <span class="ab-badge" id="kb-count">0</span>
-    <span class="ab-label">知识库</span>
   </button>
   <button class="activity" type="button" data-view="refs" title="参考" aria-label="参考文献" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>
@@ -108,20 +103,6 @@
     <div id="outline-panel" class="side-panel hidden">
       <nav id="toc"></nav>
       <div id="outline-empty" class="tree-empty">当前文档没有标题</div>
-    </div>
-
-    <div id="links-panel" class="side-panel hidden">
-      <div class="panel-head">
-        <span class="ttl">链接</span>
-        <button id="btn-link-anchor" type="button">+ 锚点</button>
-      </div>
-      <div class="annot-tip">正文中的锚点与链接会自动扫描到这里。「+ 锚点」创建新锚点，条目点「链接」可创建指向该锚点的引用。</div>
-      <div class="link-tools">
-        <button id="btn-link-new" type="button">+ 插入链接</button>
-        <span id="link-count" class="link-count">0 个锚点 · 0 个链接</span>
-      </div>
-      <div id="link-list" class="link-list"></div>
-      <div id="links-empty" class="tree-empty">还没有锚点或链接。选中一段内容创建第一个锚点。</div>
     </div>
 
     <div id="figures-panel" class="side-panel hidden">
@@ -271,26 +252,34 @@
 
     <div id="kb-panel" class="side-panel hidden">
       <div class="panel-head">
-        <span class="ttl">知识库</span>
+        <span class="ttl">节点图谱</span>
         <div class="panel-actions">
-          <button id="btn-kb-rescan" type="button" title="重新索引工作区">刷新</button>
+          <button id="btn-kb-rescan" type="button" title="重新读取正文节点与连接">刷新</button>
           <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
         </div>
       </div>
       <div class="kb-tools">
-        <label class="kb-tool">层级
-          <input id="kb-depth" type="range" min="1" max="4" step="1" value="2" aria-label="展开层级">
-          <span id="kb-depth-val">2</span>
-        </label>
-        <label class="kb-tool kb-check">
-          <input id="kb-backlinks" type="checkbox" checked> 显示反向链接
-        </label>
+        <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">⚓</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
+        <span class="kb-levels" role="group" aria-label="显示节点">
+          <label class="kb-tool kb-check"><input id="kb-static" type="checkbox" checked>静态</label>
+          <label class="kb-tool kb-check"><input id="kb-dynamic" type="checkbox" checked>动态</label>
+          <label class="kb-tool kb-check"><input id="kb-focus-only" type="checkbox">仅高亮选中</label>
+        </span>
+        <span class="kb-levels" role="group" aria-label="显示标题层级">
+          <span class="kb-levels-label">标题</span>
+          <label class="kb-tool kb-check"><input id="kb-h1" type="checkbox" data-level="1" checked>H1</label>
+          <label class="kb-tool kb-check"><input id="kb-h2" type="checkbox" data-level="2" checked>H2</label>
+          <label class="kb-tool kb-check"><input id="kb-h3" type="checkbox" data-level="3" checked>H3</label>
+          <label class="kb-tool kb-check"><input id="kb-h4" type="checkbox" data-level="4" checked>H4</label>
+          <label class="kb-tool kb-check"><input id="kb-h5" type="checkbox" data-level="5" checked>H5</label>
+          <label class="kb-tool kb-check"><input id="kb-h6" type="checkbox" data-level="6" checked>H6</label>
+        </span>
       </div>
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
-        <canvas id="kb-canvas" aria-label="知识库思维导图"></canvas>
+        <canvas id="kb-canvas" aria-label="节点图谱"></canvas>
       </div>
-      <p id="kb-status" class="kb-status">打开工作区后自动索引笔记。</p>
-      <p class="settings-hint">笔记之间用 <code>[[笔记名]]</code> 建立链接；单击节点跳转，双击设为根，滚轮缩放，拖拽平移。</p>
+      <p id="kb-status" class="kb-status">打开文档后生成节点图谱。</p>
+      <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
     </div>
 
     <div id="refs-panel" class="side-panel hidden">
@@ -322,7 +311,7 @@
       <option value="terms">术语</option>
       <option value="registers">寄存器</option>
       <option value="annex">附录</option>
-      <option value="kb">知识库</option>
+      <option value="kb">节点图谱</option>
       <option value="refs">参考</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
@@ -368,7 +357,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.0.1</em></span>
+    <span>TechWriter <em id="app-version">v1.0.15</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
 </aside>
@@ -376,34 +365,6 @@
 <div id="panel-pool" class="hidden" aria-hidden="true"></div>
 
 <main id="main">
-  <div id="format-bar" role="toolbar" aria-label="格式与插入">
-    <div class="format-inner">
-      <button type="button" data-cmd="bold" title="加粗 (Ctrl+B)"><b>B</b></button>
-      <button type="button" data-cmd="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
-      <button type="button" data-cmd="code" title="行内代码">&lt;/&gt;</button>
-      <span class="sep"></span>
-      <button type="button" data-cmd="h1" title="一级标题">H1</button>
-      <button type="button" data-cmd="h2" title="二级标题">H2</button>
-      <button type="button" data-cmd="h3" title="三级标题">H3</button>
-      <button type="button" data-cmd="p" title="正文">¶</button>
-      <button type="button" data-cmd="quote" title="引用">❝</button>
-      <span class="sep"></span>
-      <button type="button" data-cmd="ul" title="无序列表">•</button>
-      <button type="button" data-cmd="ol" title="有序列表">1.</button>
-      <button type="button" data-cmd="table" title="插入表格">▦</button>
-        <button type="button" data-cmd="fmt-table" title="对齐表格 (Alt+Shift+F)">▤</button>
-      <button type="button" data-cmd="image" title="插入图片">▣</button>
-      <button type="button" data-cmd="codeblock" title="插入代码块">{ }</button>
-      <button type="button" data-cmd="caption" title="为相邻的图片或表格添加题注">题注</button>
-      <button type="button" data-cmd="math" title="插入 LaTeX 公式">∑</button>
-      <button type="button" data-cmd="link" title="插入链接">↗</button>
-      <button type="button" data-cmd="cite" title="引用文献（选中文字后使用）">[n]</button>
-      <button type="button" data-cmd="hr" title="分隔线">—</button>
-      <span class="sep"></span>
-      <button type="button" data-cmd="slash" class="slash-btn" title="斜杠命令">/ 命令</button>
-    </div>
-  </div>
-
   <div id="workspace" class="mode-wysiwyg">
     <section id="wysiwyg-pane" class="pane">
       <div id="sticky-head" class="hidden" aria-hidden="true"><div id="sticky-inner" class="sticky-inner"></div></div>
@@ -475,12 +436,17 @@
   <div class="slash-foot"><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>Enter</kbd> 执行 <kbd>Esc</kbd> 关闭</div>
 </div>
 
-<div id="annot-toolbar" class="hidden" role="toolbar" aria-label="标注工具">
+<div id="annot-toolbar" class="hidden" role="toolbar" aria-label="格式与标注">
+  <button type="button" data-act="bold" title="加粗 (Ctrl+B)" aria-label="加粗"><b>B</b></button>
+  <button type="button" data-act="italic" title="斜体 (Ctrl+I)" aria-label="斜体"><i>I</i></button>
+  <button type="button" data-act="underline" title="下划线 (Ctrl+U)" aria-label="下划线"><u>U</u></button>
+  <button type="button" data-act="code" title="行内代码" aria-label="行内代码">&lt;/&gt;</button>
+  <span class="tb-sep" aria-hidden="true"></span>
   <button type="button" data-act="hl">高亮</button>
   <button type="button" data-act="note">笔记</button>
   <button type="button" data-act="term">加为术语</button>
   <button type="button" data-act="cite">引用文献</button>
-  <button type="button" data-act="anchor">锚点</button>
+  <button type="button" data-act="anchor">节点</button>
   <button type="button" data-act="link">链接</button>
 </div>
 
@@ -672,8 +638,64 @@
   </label>
   <p class="settings-hint">网址与文内位置二选一：填写网址会在浏览器中打开；选择文内位置会跳到文中该处。</p>
   <div class="annot-editor-btns">
+    <button id="link-remove" type="button" class="danger">移除链接</button>
     <button id="link-cancel" type="button">取消</button>
     <button id="link-save" type="button">插入</button>
+  </div>
+</div>
+
+<div id="table-editor" class="reg-modal hidden" role="dialog" aria-label="插入表格">
+  <div class="annot-editor-title">插入表格</div>
+  <p class="settings-hint">与 Typora 的「插入表格」一致：先选行列，再在单元格中填写。</p>
+  <div class="table-size-row">
+    <label class="field-label">列数
+      <input id="table-cols" type="number" min="1" max="12" value="3">
+    </label>
+    <label class="field-label">行数
+      <input id="table-rows" type="number" min="1" max="30" value="4">
+    </label>
+  </div>
+  <div class="annot-editor-btns">
+    <button id="table-cancel" type="button">取消</button>
+    <button id="table-save" type="button">插入</button>
+  </div>
+</div>
+
+<div id="node-delete-editor" class="reg-modal hidden" role="dialog" aria-label="删除节点">
+  <div class="annot-editor-title">删除节点</div>
+  <p id="node-delete-text" class="settings-hint">确定删除这个节点？</p>
+  <div class="annot-editor-btns">
+    <button id="node-delete-cancel" type="button">取消</button>
+    <button id="node-delete-confirm" type="button" class="danger-btn">删除</button>
+  </div>
+</div>
+
+<div id="node-link-editor" class="reg-modal hidden" role="dialog" aria-label="节点连接">
+  <div class="annot-editor-title" id="node-link-title">节点连接</div>
+  <div class="annot-quote" id="node-link-source"></div>
+  <div class="node-new-row">
+    <button id="node-new-note" type="button">+ 笔记节点</button>
+    <button id="node-new-anchor" type="button">+ 节点</button>
+  </div>
+  <div id="node-link-list" class="node-link-list"></div>
+  <div class="node-link-form">
+    <label class="field-label">连接类型
+      <select id="node-link-kind">
+        <option value="node">本文档节点</option>
+        <option value="url">网址</option>
+        <option value="doc">其他文档根节点</option>
+      </select>
+    </label>
+    <label class="field-label" id="node-link-target-wrap">目标
+      <select id="node-link-target"></select>
+    </label>
+    <label class="field-label hidden" id="node-link-url-wrap">网址
+      <input id="node-link-url" type="text" placeholder="https://…">
+    </label>
+  </div>
+  <div class="annot-editor-btns">
+    <button id="node-link-cancel" type="button">关闭</button>
+    <button id="node-link-add" type="button">+ 添加连接</button>
   </div>
 </div>
 
@@ -699,26 +721,49 @@
 </div>
 
 <div id="settings-editor" class="reg-modal hidden" role="dialog" aria-label="设置">
-  <div class="annot-editor-title">设置</div>
-  <div class="settings-section">
-    <div class="settings-section-title">寄存器图形</div>
-    <label class="field-label">默认拆分单位
-      <select id="settings-reg-split" title="寄存器位宽超过该单位时，图形自动拆成多行">
-        <option value="1">每 1 字节（8 位）</option>
-        <option value="2">每 2 字节（16 位）</option>
-        <option value="4">每 4 字节（32 位）</option>
-        <option value="8">每 8 字节（64 位）</option>
-      </select>
-    </label>
-    <p class="settings-hint">默认超过 4 字节（32 位）拆行；单张寄存器表可在编辑器中单独覆盖。</p>
+  <div class="settings-head">
+    <div class="annot-editor-title">设置</div>
+    <button id="settings-close" class="settings-close" type="button" aria-label="关闭设置" title="关闭">×</button>
   </div>
-  <div class="settings-section">
-    <div class="settings-section-title">悬浮提示</div>
-    <label class="settings-check"><input type="checkbox" id="settings-tip-term"> 术语释义</label>
-    <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 文内链接目标</label>
-    <label class="settings-check"><input type="checkbox" id="settings-tip-note"> 笔记内容</label>
-    <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用内容</label>
-    <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
+  <div class="settings-body">
+    <details class="settings-section" open>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>寄存器图形</summary>
+      <div class="settings-section-body">
+        <label class="field-label">默认拆分单位
+          <select id="settings-reg-split" title="寄存器位宽超过该单位时，图形自动拆成多行">
+            <option value="1">每 1 字节（8 位）</option>
+            <option value="2">每 2 字节（16 位）</option>
+            <option value="4">每 4 字节（32 位）</option>
+            <option value="8">每 8 字节（64 位）</option>
+          </select>
+        </label>
+        <p class="settings-hint">默认超过 4 字节（32 位）拆行；单张寄存器表可在编辑器中单独覆盖。</p>
+      </div>
+    </details>
+    <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>界面</summary>
+      <div class="settings-section-body">
+        <label class="settings-check"><input type="checkbox" id="settings-motion"> 过渡动画</label>
+        <p class="settings-hint">关闭后，侧栏、面板、提示、闪烁反馈与滚动跳转全部立即完成。</p>
+      </div>
+    </details>
+    <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>侧边栏顺序</summary>
+      <div class="settings-section-body">
+        <p class="settings-hint">节点默认在大纲下面；用 ↑/↓ 调整活动栏顺序，立即生效并记住。</p>
+        <div id="settings-side-order" class="settings-order"></div>
+      </div>
+    </details>
+    <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>悬浮提示</summary>
+      <div class="settings-section-body">
+        <label class="settings-check"><input type="checkbox" id="settings-tip-term"> 术语释义</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 文内链接目标</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-note"> 笔记内容</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用内容</label>
+        <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
+      </div>
+    </details>
   </div>
   <div class="annot-editor-btns">
     <button id="settings-cancel" type="button">取消</button>
@@ -729,7 +774,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.10</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.15</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -741,6 +786,7 @@
       <tr><td>Ctrl + = / −</td><td>放大 / 缩小界面</td></tr>
       <tr><td>Ctrl + 滚轮</td><td>缩放界面</td></tr>
       <tr><td>/</td><td>在正文新行输入，调出命令面板</td></tr>
+      <tr><td>Ctrl + B / I / U</td><td>加粗 / 斜体 / 下划线（渲染、源码、并排视图）</td></tr>
       <tr><td>Ctrl + V</td><td>粘贴截图，自动保存到 assets/</td></tr>
       <tr><td>Alt + Shift + F</td><td>对齐文档中的 Markdown 表格列宽</td></tr>
       <tr><td>Esc</td><td>关闭当前对话框</td></tr>
@@ -750,6 +796,60 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.15 · 2026-11-24</summary>
+        <ul>
+          <li>设置对话框改为分组折叠：寄存器图形、界面、侧边栏顺序、悬浮提示四个分组点击标题展开/收起，打开时默认展开「寄存器图形」。</li>
+          <li>右上角新增固定关闭按钮；滚动设置内容时，标题栏、关闭按钮和底部「取消/保存」保持不动。</li>
+          <li>设置对话框最大高度改为窗口高度减去 96px，上下各留出 48px 间距，不再贴着窗口边缘。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.14 · 2026-11-24</summary>
+        <ul>
+          <li>设置新增「界面 → 过渡动画」：关闭后停用全部 CSS 过渡、闪烁动画与平滑滚动，侧栏、面板、提示和跳转立即完成；状态保存在本机。</li>
+          <li>取消正文上方的常驻格式栏：加粗、斜体、下划线、行内代码移入划词浮动工具条；标题、列表、表格、图片、题注、公式等继续通过斜杠命令完成。</li>
+          <li><code>Ctrl+B / I / U</code> 修正为真正执行加粗 / 斜体 / 下划线，并在源码、并排视图同样可用。</li>
+          <li>下划线在 Markdown 往返中保留为 <code>&lt;u&gt;</code>，保存后重新打开不丢失。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.13 · 2026-11-23</summary>
+        <ul>
+          <li>链接系统重构为有向图：被动节点（标题层级）/主动节点（静态划词、动态笔记）；被动边、主动边分开建模，悬浮节点或边高亮完整有向通路。</li>
+          <li>节点/边删除语义分离：删节点级联删边且不留孤立边；删主动边只删连接、不删节点；目标文档不存在时显示可删除的虚节点/虚边。</li>
+          <li>H1–H3 默认展开、H4–H6 折叠，标题可逐级展开；静态/动态节点独立开关；隐藏层级用虚线挂到最近可见父节点，恢复时还原。</li>
+          <li>静态节点标记简化为 [[n:id|文字]]；动态笔记使用 [[d:id|文字]] + 文末 sf-notes 块，一个 Markdown 恢复全部节点。</li>
+          <li>取消侧边栏「链接」面板；图谱采用技术风冷色配色、点阵画布；文字与节点框同比缩放。</li>
+          <li>边绘制在节点之后并裁剪在节点轮廓外，不被节点遮挡；同一对节点的多条边使用不同端口车道和弯曲偏移；新增节点保持当前视图；静态/动态节点共用同一悬浮窗与工具窗。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.12 · 2026-11-23</summary>
+        <ul>
+          <li>统一节点图谱：当前文档根、节点（原锚点）、笔记、H1–H6 全部标题都是节点；图片不参与；每篇 Markdown 默认一个以文件名为标题的根节点，一个节点可连接任意多个本文节点、网址或其他文档根节点。</li>
+          <li>节点悬浮出现 + / ×：+ 打开连接弹窗，可连接本文节点、网址、其他文档根，也可直接新建并连接笔记/锚点节点；× 删除节点并同步删除笔记、锚点或标题内容。</li>
+          <li>显式连接保存到文档旁 &lt;文档名&gt;.nodes.json，不污染 Markdown；主动连接为橙色箭头实线，自动/被动连接为灰蓝虚线，并按两端位置自动选边画弧。</li>
+          <li>旧知识库思维导图面板由节点图谱取代；H1–H6 标题默认作为节点，可按层级分别勾选、不同层级不同样式；节点名完整显示、外框自适应，文字与节点框同比缩放；隐藏层级用虚线挂到最近可见父节点；主动连接橙色箭头实线、自动连接灰蓝虚线；画布占满侧栏；悬浮节点同时显示全部连接。</li>
+          <li>斜杠命令可在任意行触发，只删除 /query 并保留该行其余文字；选中文字按 / 不破坏选区，命令作用于所选文字。</li>
+          <li>渲染视图支持常用 Typora 输入即渲染：标题、列表、引用、代码块、加粗、斜体、行内代码、删除线、链接；反斜杠转义保留字面量。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.0.11 · 2026-11-23</summary>
+        <ul>
+          <li>知识库链接身份改为文件名 / 路径 / 别名：<code>[[文件名]]</code>、<code>[[文件夹/文件名]]</code>、同级相对路径与 frontmatter <code>aliases</code> 都可链接；H1 只在全库唯一时兼容旧链接。</li>
+          <li>未创建的链接显示为虚线节点，不再被丢弃；新增「仅显示存在的笔记」过滤（对应 Obsidian 的 Existing files only）。</li>
+          <li>局部图谱按出链 + 反链无向展开，层级语义与 Obsidian local graph 一致；关闭「显示反向链接」才退化为只沿出链展开。</li>
+          <li>保存文档后立即刷新图；重新打开面板增量重扫，按文件修改时间复用索引；<code>[[目标#小节]]</code>、<code>[[目标#^块]]</code>、<code>![[目标]]</code> 都指向同一篇。</li>
+          <li>代码块与行内代码里的链接、标签忽略；<code>[[#小节]]</code> 不再被误判为 #标签。</li>
+          <li>粘性章节标题固定在格式栏下方：缩放后不再偏移；窗口/缩放变化时重算位置，窄窗口或高缩放自动收紧字号与间距。</li>
+          <li>大纲每层缩进 8px 并加浅色引导线，层级更清楚；知识库空图时在画布上提示写 <code>[[文件名]]</code> 与基本操作。</li>
+          <li>寄存器悬浮引出线改为从鼠标所在的位开始，向下引一小段后再按左右空间水平指向名称。</li>
+          <li>笔记加链接/移除链接改为保留原文字与格式；Markdown 往返不再改写注释框、有序列表和空表格。</li>
+          <li>斜杠命令按 Typora 调整：表格先选行列，代码块为空块，新增公式；源码与渲染切换按章节位置对应。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.10 · 2026-11-23</summary>
         <ul>
           <li>修复缩放后寄存器位域图与位刻度错位：位域行改用与标尺相同的网格列，8/16/32/64/128 位（含拆分）逐位对齐。</li>
@@ -871,6 +971,7 @@
   </div>
 </div>
 
+<div id="editor-node-popover" class="node-popover hidden" role="dialog" aria-label="节点连接"></div>
 <div id="term-tip" role="tooltip"></div>
 <div id="link-tip" role="tooltip"></div>
 <div id="note-tip" role="tooltip"></div>
@@ -886,6 +987,7 @@
 <script src="vendor/katex.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/api.js"></script>
+<script src="js/notes.js"></script>
 <script src="js/links.js"></script>
 <script src="js/citations.js"></script>
 <script src="js/math.js"></script>
@@ -895,7 +997,8 @@
 <script src="js/annotations.js"></script>
 <script src="js/exporter.js"></script>
 <script src="js/workspace.js"></script>
-<script src="js/kb.js"></script>
+<script src="js/nodegraph.js"></script>
+<script src="js/automd.js"></script>
 <script src="js/slash.js"></script>
 <script src="js/app.js"></script>
 </body>

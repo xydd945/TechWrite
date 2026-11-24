@@ -165,6 +165,26 @@ window.SF = (function () {
     return theme;
   }
 
+  /* ---------- 界面动画开关 ---------- */
+  var MOTION_KEY = 'sf-desk-motion';
+  function motionEnabled() {
+    var saved = null;
+    try { saved = localStorage.getItem(MOTION_KEY); } catch (e) { saved = null; }
+    return saved !== '0';
+  }
+  function applyMotion(enabled) {
+    var on = enabled !== false;
+    document.documentElement.classList.toggle('reduce-motion', !on);
+    return on;
+  }
+  function setMotionEnabled(enabled) {
+    try { localStorage.setItem(MOTION_KEY, enabled ? '1' : '0'); } catch (e) {}
+    return applyMotion(enabled);
+  }
+  function scrollBehavior() { return motionEnabled() ? 'smooth' : 'auto'; }
+  /* 脚本在 index.html 末尾、应用启动前加载，这里先应用一次避免闪烁。 */
+  applyMotion(motionEnabled());
+
   function countWords(text) {
     var s = String(text || '');
     var cjk = (s.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
@@ -474,6 +494,13 @@ window.SF = (function () {
     resolvePath: resolvePath,
     applyTheme: applyTheme,
     countWords: countWords,
+    motion: {
+      key: MOTION_KEY,
+      enabled: motionEnabled,
+      setEnabled: setMotionEnabled,
+      apply: applyMotion,
+      behavior: scrollBehavior
+    },
     uiZoomFactor: uiZoomFactor,
     layoutViewport: layoutViewport,
     clientToRectX: clientToRectX,

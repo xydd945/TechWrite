@@ -24,6 +24,7 @@ struct Entry {
     path: String,
     is_dir: bool,
     ext: String,
+    mtime: u64,
 }
 
 const TEXT_EXTENSIONS: [&str; 11] = [
@@ -160,11 +161,19 @@ fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> 
         if !is_dir && !VISIBLE_EXTENSIONS.contains(&ext.as_str()) {
             continue;
         }
+        let mtime = item
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
         entries.push(Entry {
             name,
             path: display_path(&item_path),
             is_dir,
             ext,
+            mtime,
         });
     }
     entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
