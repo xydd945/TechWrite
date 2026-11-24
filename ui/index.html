@@ -357,7 +357,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.0.15</em></span>
+    <span>TechWriter <em id="app-version">v1.0.16</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
 </aside>
@@ -435,6 +435,8 @@
   <div id="slash-items"></div>
   <div class="slash-foot"><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>Enter</kbd> 执行 <kbd>Esc</kbd> 关闭</div>
 </div>
+
+<div id="context-menu" class="hidden" role="menu" aria-label="上下文菜单"></div>
 
 <div id="annot-toolbar" class="hidden" role="toolbar" aria-label="格式与标注">
   <button type="button" data-act="bold" title="加粗 (Ctrl+B)" aria-label="加粗"><b>B</b></button>
@@ -727,6 +729,21 @@
   </div>
   <div class="settings-body">
     <details class="settings-section" open>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>授权</summary>
+      <div class="settings-section-body">
+        <p class="settings-hint" id="settings-license-state">正在读取授权状态…</p>
+        <div class="license-row">
+          <span class="license-machine">机器码 <code id="settings-machine">—</code></span>
+          <button id="license-copy" type="button" class="mini-btn">复制</button>
+        </div>
+        <div class="license-actions">
+          <button id="license-open" type="button" class="mini-btn">导入许可证…</button>
+          <button id="license-clear" type="button" class="mini-btn">清除授权</button>
+        </div>
+        <p class="settings-hint">许可证与本机机器码绑定，由供应商签名签发；更换硬件后需重新签发。</p>
+      </div>
+    </details>
+    <details class="settings-section" open>
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>寄存器图形</summary>
       <div class="settings-section-body">
         <label class="field-label">默认拆分单位
@@ -774,7 +791,7 @@
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="annot-editor-title">帮助与关于</div>
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.15</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.16</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -796,6 +813,15 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.0.16 · 2026-11-24</summary>
+        <ul>
+          <li>新增按区域变化的右键上下文菜单：标签栏、侧栏各面板、编辑区、源码/预览/媒体、右侧栏和空白区各自显示可用操作，替换 WebView 默认菜单。</li>
+          <li>授权面板移入「设置 → 授权」，直接显示本机机器码，可复制后交给发证工具；导入失败时错误信息包含完整许可证路径。</li>
+          <li>新增独立的 Python/Tkinter 发证台，支持填入本机机器码、三档授权、签发与校验许可证，并提供单文件 exe。</li>
+          <li>修复发证工具与文档中的授权入口文案，统一指向「设置 → 授权」。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.0.15 · 2026-11-24</summary>
         <ul>
           <li>设置对话框改为分组折叠：寄存器图形、界面、侧边栏顺序、悬浮提示四个分组点击标题展开/收起，打开时默认展开「寄存器图形」。</li>
@@ -948,19 +974,6 @@
         </ul>
       </details>
     </div>
-  </div>
-  <div class="settings-section">
-    <div class="settings-section-title">授权</div>
-    <p class="settings-hint" id="help-license-state">正在读取授权状态…</p>
-    <div class="license-row">
-      <span class="license-machine">机器码 <code id="help-machine">—</code></span>
-      <button id="license-copy" type="button" class="mini-btn">复制</button>
-    </div>
-    <div class="license-actions">
-      <button id="license-open" type="button" class="mini-btn">导入许可证…</button>
-      <button id="license-clear" type="button" class="mini-btn">清除授权</button>
-    </div>
-    <p class="settings-hint">许可证与本机机器码绑定，由供应商签名签发；更换硬件后需重新签发。</p>
   </div>
   <div class="settings-section">
     <div class="settings-section-title">项目主页</div>

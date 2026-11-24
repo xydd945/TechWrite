@@ -4156,7 +4156,7 @@ dependencies = [
 
 [[package]]
 name = "tech-writer"
-version = "1.0.15"
+version = "1.0.16"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",

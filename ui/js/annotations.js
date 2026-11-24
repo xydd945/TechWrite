@@ -153,6 +153,7 @@ window.SF.createAnnotations = function (options) {
     list.slice().sort(compare).forEach(function (a) {
       var li = document.createElement('li');
       li.className = 'annot-item ' + (a.type === 'note' ? 'is-note' : 'is-hl');
+      li.setAttribute('data-annot-id', a.id);
       var quote = document.createElement('div');
       quote.className = 'annot-item-quote';
       quote.textContent = '“' + shorten(a.quote, 70) + '”';

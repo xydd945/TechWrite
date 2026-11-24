@@ -676,7 +676,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.15';
+  var appVersionLabel = 'v1.0.16';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -1241,6 +1241,7 @@
       var el = document.createElement('button');
       el.type = 'button';
       el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '');
+      el.setAttribute('data-path', tab.path);
       el.setAttribute('role', 'tab');
       el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
       el.title = cleanPath(tab.path);
@@ -2133,6 +2134,18 @@
     reader.onerror = function () { SF.toast('读取文件失败'); };
     reader.readAsText(file, 'utf-8');
   }
+  function deleteTerm(term) {
+    if (!term) return;
+    var table = activeTermTable();
+    if (table) table.terms = table.terms.filter(function (t) { return t.id !== term.id; });
+    terms = terms.filter(function (t) { return t.id !== term.id; });
+    invalidateTermNeedles();
+    saveTermTables();
+    renderTermTableSelect();
+    renderTerms();
+    refreshTermHighlights();
+    SF.toast('已删除术语');
+  }
   function renderTerms() {
     var listEl = document.getElementById('term-list');
     var emptyEl = document.getElementById('terms-empty');
@@ -2219,15 +2232,7 @@
       del.title = '删除该术语';
       del.addEventListener('click', function (event) {
         event.stopPropagation();
-        var table = activeTermTable();
-        if (table) table.terms = table.terms.filter(function (t) { return t.id !== term.id; });
-        terms = terms.filter(function (t) { return t.id !== term.id; });
-        invalidateTermNeedles();
-        saveTermTables();
-        renderTermTableSelect();
-        renderTerms();
-        refreshTermHighlights();
-        SF.toast('已删除术语');
+        deleteTerm(term);
       });
       actions.appendChild(edit);
       actions.appendChild(del);
@@ -3445,6 +3450,18 @@
     setTimeout(function () { figure.classList.remove('regmap-flash'); }, 1400);
   }
 
+  function deleteRegGroup(group) {
+    if (!group) return;
+    if (!window.confirm('删除寄存器组「' + group.name + '」及其全部寄存器表？')) return;
+    regGroups = regGroups.filter(function (item) { return item.id !== group.id; });
+    commitRegisters('已删除寄存器组');
+  }
+  function deleteRegTable(group, table) {
+    if (!group || !table) return;
+    if (!window.confirm('删除寄存器表「' + table.name + '」（' + table.registers.length + ' 项）？')) return;
+    group.tables = group.tables.filter(function (item) { return item.id !== table.id; });
+    commitRegisters('已删除寄存器表');
+  }
   function onRegTreeClick(event) {
     if (regJustDragged) return;
     if (event.target.closest && event.target.closest('input,select,textarea')) return;
@@ -3458,18 +3475,9 @@
       if (!group) return;
       if (kind === 'table-add') openRegTableEditor(groupId, null);
       else if (kind === 'group-edit') openRegGroupEditor(group);
-      else if (kind === 'group-del') {
-        if (!window.confirm('删除寄存器组「' + group.name + '」及其全部寄存器表？')) return;
-        regGroups = regGroups.filter(function (item) { return item.id !== group.id; });
-        commitRegisters('已删除寄存器组');
-      } else if (kind === 'table-edit') openRegTableEditor(groupId, tableId);
-      else if (kind === 'table-del') {
-        var table = findRegTable(groupId, tableId);
-        if (!table) return;
-        if (!window.confirm('删除寄存器表「' + table.name + '」（' + table.registers.length + ' 项）？')) return;
-        group.tables = group.tables.filter(function (item) { return item.id !== tableId; });
-        commitRegisters('已删除寄存器表');
-      }
+      else if (kind === 'group-del') deleteRegGroup(group);
+      else if (kind === 'table-edit') openRegTableEditor(groupId, tableId);
+      else if (kind === 'table-del') deleteRegTable(group, findRegTable(groupId, tableId));
       return;
     }
     var item = event.target.closest ? event.target.closest('.reg-table-item') : null;
@@ -4390,6 +4398,7 @@
     var motionBox = document.getElementById('settings-motion');
     if (motionBox) motionBox.checked = SF.motion ? SF.motion.enabled() : true;
     showRegModal('settings-editor');
+    refreshLicenseUi();
   }
   function closeSettings() {
     hideRegModal('settings-editor');
@@ -4398,7 +4407,6 @@
     var versionEl = document.getElementById('help-version');
     if (versionEl) versionEl.textContent = appVersionLabel;
     showRegModal('help-editor');
-    refreshLicenseUi();
   }
   function closeHelp() {
     hideRegModal('help-editor');
@@ -4425,8 +4433,8 @@
   }
   function applyLicenseUi(status) {
     licenseInfo = status || null;
-    var stateEl = document.getElementById('help-license-state');
-    var machineEl = document.getElementById('help-machine');
+    var stateEl = document.getElementById('settings-license-state');
+    var machineEl = document.getElementById('settings-machine');
     if (machineEl) machineEl.textContent = status ? status.machine : '—';
     if (stateEl) {
       var bad = status && ['expired', 'invalid', 'machine_mismatch', 'clock_rollback', 'trial_expired'].indexOf(status.state) >= 0;
@@ -4612,6 +4620,7 @@
     annexes.forEach(function (annex) {
       var item = document.createElement('div');
       item.className = 'annex-item';
+      item.setAttribute('data-annex-letter', annex.letter);
       var line = document.createElement('div');
       line.className = 'annex-line';
       line.innerHTML =
@@ -4634,6 +4643,8 @@
       annex.children.forEach(function (child) {
         var sub = document.createElement('div');
         sub.className = 'annex-sub';
+        sub.setAttribute('data-annex-letter', annex.letter);
+        sub.setAttribute('data-annex-number', child.number);
         sub.innerHTML = '<span class="no">' + SF.escapeHtml(child.number) + '</span>' +
           SF.escapeHtml(child.title || '（未命名小节）');
         sub.addEventListener('click', function () {
@@ -4740,6 +4751,8 @@
   function refItemEl(entry, isUncited) {
     var li = document.createElement('div');
     li.className = 'ref-item' + (isUncited ? ' is-uncited' : '');
+    li.setAttribute('data-ref-key', entry.key);
+    li.setAttribute('data-uncited', isUncited ? '1' : '0');
     var head = document.createElement('div');
     head.className = 'ref-head';
     var keyEl = document.createElement('span');
@@ -4803,6 +4816,9 @@
       entry.occurrences.forEach(function (occ, index) {
         var row = document.createElement('div');
         row.className = 'ref-usage-row';
+        row.setAttribute('data-ref-key', entry.key);
+        row.setAttribute('data-cite-index', String(index));
+        row.setAttribute('data-cite-line', String(occ.line));
         var label = document.createElement('button');
         label.type = 'button';
         label.className = 'ref-usage-jump';
@@ -5088,6 +5104,7 @@
       var isImage = fig.kind === 'image';
       var item = document.createElement('div');
       item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
+      item.setAttribute('data-fig-index', String(fig.index));
       item.title = isImage ? (fig.src || '图片') : '表格 ' + fig.ordinal;
 
       var media = document.createElement('div');
@@ -6797,7 +6814,812 @@
     window.addEventListener('resize', scheduleHideEditorNodePopover);
   }
 
+  /* ---------- context menu ---------- */
+  var ctxMenuEl = document.getElementById('context-menu');
+  var ctxMenuBound = false;
+  var ctxMenuOpen = false;
+  var CTX_GLYPHS = {
+    '打开': '↗', '打开链接': '↗', '关闭': '×', '关闭标签': '×', '关闭全部标签': '×',
+    '复制': '⧉', '复制路径': '⧉', '复制链接地址': '⧉', '复制标题': '⧉', '复制全部大纲': '⧉',
+    '剪切': '✂', '粘贴': '⇩', '全选': '▣', '保存': '⤓', '导出': '⇩',
+    '刷新': '⟳', '在文件树中显示': '⌖', '定位': '⌖',
+    '编辑': '✎', '编辑标注': '✎', '编辑术语': '✎', '编辑文献': '✎', '编辑链接': '✎',
+    '删除': '⌫', '删除标注': '⌫', '删除术语': '⌫', '删除文献': '⌫', '删除引用': '⌫',
+    '新建文档': '+', '新建术语': '+', '新增小节': '+', '新增附录': '+',
+    '加粗': 'B', '斜体': 'I', '下划线': 'U', '行内代码': '</>', '高亮': '▮',
+    '笔记': '✎', '术语': 'T', '引用文献': '[ ]', '链接': '↗', '锚点': '◈',
+    '表格': '▦', '图片': '▣', '代码块': '{ }', '水平线': '—', '题注': '№',
+    '切换源码': '⌨', '切换渲染': '◉', '对齐表格': '⇥',
+    '打开文件夹': '▤', '设置': '⚙', '帮助': '?', '收起侧栏': '«', '打开侧栏': '»',
+    '新建笔记节点': '◇', '新建锚点节点': '◈', '重新扫描图谱': '⟳', '适应窗口': '⤢'
+  };
+  function ctxGlyph(label) {
+    return CTX_GLYPHS[String(label || '').replace(/…$/, '')] || '·';
+  }
+  function ctxItem(label, action, opts) {
+    opts = opts || {};
+    return {
+      label: label,
+      action: action,
+      icon: opts.icon != null ? opts.icon : ctxGlyph(label),
+      hint: opts.hint || '',
+      disabled: !!opts.disabled,
+      danger: !!opts.danger
+    };
+  }
+  function ctxGroup(title, items) {
+    return { title: title || '', items: (items || []).filter(function (item) { return !!item; }) };
+  }
+  function ctxShorten(text, max) {
+    var value = String(text || '').replace(/\s+/g, ' ').trim();
+    return value.length > max ? value.slice(0, max - 1) + '…' : value;
+  }
+  function copyText(text, message) {
+    var value = String(text == null ? '' : text);
+    if (!value) { SF.toast('没有可复制的内容'); return; }
+    function fallback() {
+      var previous = document.activeElement;
+      var area = document.createElement('textarea');
+      area.value = value;
+      area.setAttribute('aria-hidden', 'true');
+      area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(area);
+      if (previous && previous.focus) { try { previous.focus(); } catch (e2) {} }
+      SF.toast(ok ? (message || '已复制') : '复制失败');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(function () {
+        SF.toast(message || '已复制');
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  function ctxReadClipboard(callback) {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (text) {
+        if (text) callback(text);
+      }, function () { SF.toast('无法读取剪贴板'); });
+    } else {
+      SF.toast('无法读取剪贴板');
+    }
+  }
+  function ctxInputSelection(el) {
+    if (!el || typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') return null;
+    return {
+      start: el.selectionStart,
+      end: el.selectionEnd,
+      text: el.value.slice(el.selectionStart, el.selectionEnd)
+    };
+  }
+  function ctxPasteInput(el, selection) {
+    ctxReadClipboard(function (text) {
+      el.focus();
+      var start = selection ? selection.start : el.value.length;
+      var end = selection ? selection.end : el.value.length;
+      if (typeof el.setRangeText === 'function') {
+        el.setRangeText(text, start, end, 'end');
+      } else {
+        el.value = el.value.slice(0, start) + text + el.value.slice(end);
+      }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  function ctxCutInput(el, selection) {
+    if (!selection || selection.end <= selection.start) return;
+    copyText(selection.text, '已剪切');
+    el.focus();
+    if (typeof el.setRangeText === 'function') {
+      el.setRangeText('', selection.start, selection.end, 'end');
+    } else {
+      el.value = el.value.slice(0, selection.start) + el.value.slice(selection.end);
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function ctxInputContextGroups(target) {
+    var tag = target.tagName;
+    if (tag === 'SELECT' || /^(checkbox|radio|range|color|file)$/.test(target.type || '')) {
+      return ctxAppContextGroups();
+    }
+    var selection = ctxInputSelection(target);
+    var hasSelection = !!(selection && selection.end > selection.start);
+    var editable = !target.disabled && !target.readOnly;
+    return [
+      ctxGroup('编辑', [
+        ctxItem('剪切', function () { ctxCutInput(target, selection); }, { icon: '✂', disabled: !editable || !hasSelection }),
+        ctxItem('复制', function () { copyText(hasSelection ? selection.text : target.value); }, { icon: '⧉', disabled: !(selection ? selection.text : target.value) }),
+        ctxItem('粘贴', function () { ctxPasteInput(target, selection); }, { icon: '⇩', disabled: !editable }),
+        ctxItem('全选', function () { target.focus(); if (target.select) target.select(); }, { icon: '▣', disabled: !editable })
+      ])
+    ];
+  }
+
+  function ctxAppContextGroups() {
+    return [
+      ctxGroup('工作区', [
+        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
+        ctxItem('新建文档…', newFile, { icon: '+' }),
+        ctxItem('刷新文件树', function () { workspace.refresh(); }, { icon: '⟳' })
+      ]),
+      ctxGroup('视图', [
+        ctxItem('显示/隐藏侧栏', function () { applySidebar(!sidebarHidden); }, { icon: '«' }),
+        ctxItem('显示/隐藏右侧栏', function () { applyRightbar(!rightHidden); }, { icon: '»' }),
+        ctxItem('切换源码/渲染', function () { setView(view === 'source' ? 'wysiwyg' : 'source'); }, { icon: '⇄', disabled: !current.path })
+      ]),
+      ctxGroup('应用', [
+        ctxItem('设置…', openSettings, { icon: '⚙' }),
+        ctxItem('帮助与关于…', openHelp, { icon: '?' }),
+        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path })
+      ])
+    ];
+  }
+
+  function ctxTabContextGroups(tab) {
+    var path = tab.getAttribute('data-path');
+    var info = findTab(path);
+    return [
+      ctxGroup('标签', [
+        ctxItem('切换到此标签', function () { activateTab(path); }, { icon: '↗', disabled: path === current.path }),
+        ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { icon: '⤓' }),
+        ctxItem('关闭标签', function () { closeTab(path); }, { icon: '×' }),
+        ctxItem('关闭全部标签', closeAllTabs, { icon: '×' })
+      ]),
+      ctxGroup('文件', [
+        ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
+        ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' })
+      ])
+    ];
+  }
+  function ctxTabbarContextGroups() {
+    return [
+      ctxGroup('标签栏', [
+        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
+        ctxItem('新建文档…', newFile, { icon: '+' }),
+        ctxItem('关闭全部标签', closeAllTabs, { icon: '×' })
+      ])
+    ];
+  }
+
+  var CTX_SIDE_LABELS = {
+    files: '文件', outline: '大纲', figures: '图表', annot: '标注',
+    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '节点图谱'
+  };
+  function ctxSidebarTail(name) {
+    var label = CTX_SIDE_LABELS[name] || '侧栏';
+    return ctxGroup('侧栏', [
+      ctxItem('打开「' + label + '」', function () { setLeftView(name); applySidebar(false); }, { icon: '»', disabled: leftView === name && !sidebarHidden }),
+      ctxItem('收起侧栏', function () { applySidebar(true); }, { icon: '«' })
+    ]);
+  }
+  function ctxFileTreeGroups(target) {
+    var row = target.closest('#file-tree .tree-row');
+    var path = row ? row.getAttribute('data-path') : '';
+    var isDir = !!(row && row.getAttribute('data-dir') === '1');
+    var groups = [];
+    if (row && path) {
+      groups.push(ctxGroup(isDir ? '文件夹' : '文件', [
+        isDir
+          ? ctxItem('在此新建文档…', function () { workspace.setActive(path); newFile(); }, { icon: '+' })
+          : ctxItem('打开文档', function () { openFile(path); }, { icon: '↗' }),
+        isDir
+          ? ctxItem('设为当前目录', function () { workspace.setActive(path); }, { icon: '⌖' })
+          : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
+        ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' }),
+        !isDir ? ctxItem('关闭此文档', function () { closeTab(path); }, { icon: '×' }) : null
+      ]));
+    }
+    groups.push(ctxGroup('文件面板', [
+      ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
+      ctxItem('新建文档…', newFile, { icon: '+' }),
+      ctxItem('刷新文件树', function () { workspace.refresh(); }, { icon: '⟳' })
+    ]));
+    return groups;
+  }
+  function ctxOutlineGroups(target) {
+    var link = target.closest('#toc [data-index]');
+    var headings = outline.getHeadings();
+    var groups = [];
+    if (link) {
+      var index = parseInt(link.getAttribute('data-index'), 10);
+      var heading = headings[index];
+      if (heading) {
+        groups.push(ctxGroup('标题', [
+          ctxItem('跳转到此标题', function () { jumpToHeading(heading, outline.getMode()); }, { icon: '↓' }),
+          ctxItem('复制标题', function () { copyText(heading.text || ''); }, { icon: '⧉' })
+        ]));
+      }
+    }
+    groups.push(ctxGroup('大纲', [
+      ctxItem('复制全部大纲', function () {
+        copyText(headings.map(function (h) {
+          var pad = '';
+          for (var i = 1; i < (h.level || 1); i++) pad += '  ';
+          return pad + (h.text || '');
+        }).join('\n'));
+      }, { icon: '⧉', disabled: !headings.length }),
+      ctxItem('刷新大纲', function () { scheduleOutline(); }, { icon: '⟳' })
+    ]));
+    return groups;
+  }
+  function ctxFigureGroups(target) {
+    var item = target.closest('#fig-list .fig-item');
+    var groups = [];
+    if (item) {
+      var index = parseInt(item.getAttribute('data-fig-index'), 10);
+      var figs = figureOrdinals(SF.markdown.parseFigures(markdownNow()));
+      var fig = null;
+      for (var i = 0; i < figs.length; i++) {
+        if (figs[i] && figs[i].index === index) { fig = figs[i]; break; }
+      }
+      if (!fig && figs[index]) fig = figs[index];
+      if (fig) {
+        groups.push(ctxGroup('图表', [
+          ctxItem('跳转到图表', function () { jumpToFigure(fig); }, { icon: '↓' }),
+          ctxItem('编辑题注…', function () { editFigureCaption(fig); }, { icon: '✎' }),
+          ctxItem('复制题注', function () { copyText(fig.caption || ''); }, { icon: '⧉', disabled: !fig.caption })
+        ]));
+      }
+    }
+    groups.push(ctxGroup('图表面板', [
+      ctxItem('插入题注…', insertCaption, { icon: '+' }),
+      ctxItem('刷新图表列表', function () { renderFiguresPanel(markdownNow()); }, { icon: '⟳' })
+    ]));
+    return groups;
+  }
+  function ctxAnnotationGroups(target) {
+    var item = target.closest('#annot-list .annot-item');
+    if (!item) item = target.closest('#doc mark.annot');
+    var id = item ? item.getAttribute('data-annot-id') : '';
+    var list = annotations.getList();
+    var ann = null;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) { ann = list[i]; break; }
+    }
+    var groups = [];
+    if (ann) {
+      groups.push(ctxGroup('标注', [
+        ctxItem('跳转到标注', function () { annotations.jump(ann.id); }, { icon: '↓' }),
+        ctxItem('编辑标注…', function () { annotations.openEditor(ann); }, { icon: '✎' }),
+        ctxItem('复制引文', function () { copyText(ann.quote || ''); }, { icon: '⧉', disabled: !ann.quote }),
+        ctxItem('删除标注', function () { annotations.remove(ann.id); }, { icon: '⌫', danger: true })
+      ]));
+    }
+    groups.push(ctxGroup('标注面板', [
+      ctxItem('刷新标注列表', function () { annotations.render(); }, { icon: '⟳' })
+    ]));
+    return groups;
+  }
+  function ctxTermGroups(target) {
+    var item = target.closest('#term-list .term-item');
+    var id = item ? item.getAttribute('data-term-id') : '';
+    var term = null;
+    for (var i = 0; i < terms.length; i++) {
+      if (String(terms[i].id) === String(id)) { term = terms[i]; break; }
+    }
+    var groups = [];
+    if (term) {
+      groups.push(ctxGroup('术语', [
+        ctxItem('跳转到术语', function () { jumpToTerm(term); }, { icon: '↓' }),
+        ctxItem('编辑术语…', function () { editTerm(term); }, { icon: '✎' }),
+        ctxItem('复制术语', function () { copyText(termDisplay(term)); }, { icon: '⧉' }),
+        ctxItem('删除术语', function () { deleteTerm(term); }, { icon: '⌫', danger: true })
+      ]));
+    }
+    groups.push(ctxGroup('术语表', [
+      ctxItem('新增术语…', function () { openTermEditor({}); }, { icon: '+' }),
+      ctxItem('新建术语表…', newTermTable, { icon: '+' })
+    ]));
+    return groups;
+  }
+  function ctxRegisterGroups(target) {
+    var groups = [];
+    var head = target.closest('#reg-tree .reg-group-head');
+    var tableItem = target.closest('#reg-tree .reg-table-item');
+    var gid = head ? head.getAttribute('data-group-id') : (tableItem ? tableItem.getAttribute('data-group-id') : '');
+    var group = gid ? findRegGroup(gid) : null;
+    if (head && group) {
+      groups.push(ctxGroup('寄存器组', [
+        ctxItem('编辑寄存器组…', function () { openRegGroupEditor(group); }, { icon: '✎' }),
+        ctxItem('复制组名', function () { copyText(group.name || ''); }, { icon: '⧉' }),
+        ctxItem('删除寄存器组', function () { deleteRegGroup(group); }, { icon: '⌫', danger: true })
+      ]));
+    }
+    if (tableItem && group) {
+      var tid = tableItem.getAttribute('data-table-id');
+      var table = findRegTable(gid, tid);
+      if (table) {
+        groups.push(ctxGroup('寄存器表', [
+          ctxItem('跳转到寄存器表', function () { jumpToRegister(gid, tid); }, { icon: '↓' }),
+          ctxItem('编辑寄存器表…', function () { openRegTableEditor(gid, tid); }, { icon: '✎' }),
+          ctxItem('复制表名', function () { copyText(table.name || ''); }, { icon: '⧉' }),
+          ctxItem('删除寄存器表', function () { deleteRegTable(group, table); }, { icon: '⌫', danger: true })
+        ]));
+      }
+    }
+    groups.push(ctxGroup('寄存器面板', [
+      ctxItem('导入寄存器…', openRegImport, { icon: '⇩' }),
+      ctxItem('导出 CSV…', function () { exportRegisters('csv'); }, { icon: '⇪' }),
+      ctxItem('导出 JSON…', function () { exportRegisters('json'); }, { icon: '⇪' })
+    ]));
+    return groups;
+  }
+  function ctxAnnexGroups(target) {
+    var item = target.closest('#annex-list .annex-item, #annex-list .annex-sub');
+    var groups = [];
+    if (item) {
+      var letter = item.getAttribute('data-annex-letter');
+      var number = item.getAttribute('data-annex-number');
+      var annexes = SF.markdown.parseAnnexes(markdownNow());
+      var annex = null;
+      var sub = null;
+      annexes.forEach(function (a) {
+        if (a.letter !== letter) return;
+        annex = a;
+        if (!number) return;
+        a.children.forEach(function (child) { if (String(child.number) === String(number)) sub = child; });
+      });
+      if (annex) {
+        groups.push(ctxGroup(number ? '附录小节' : '附录', [
+          ctxItem('跳转到此处', function () {
+            if (sub) jumpToHeadingText(sub.title || sub.number, sub.line);
+            else jumpToHeadingText(annex.title || ('附录 ' + annex.letter), annex.line);
+          }, { icon: '↓' }),
+          !number ? ctxItem('新增小节…', function () { addAnnexSub(annex); }, { icon: '+' }) : null,
+          ctxItem('复制标题', function () { copyText((sub || annex).title || ''); }, { icon: '⧉', disabled: !(sub || annex).title })
+        ]));
+      }
+    }
+    groups.push(ctxGroup('附录面板', [
+      ctxItem('新增附录…', addAnnex, { icon: '+' })
+    ]));
+    return groups;
+  }
+  function ctxRefGroups(target) {
+    var groups = [];
+    var usage = target.closest('#ref-list .ref-usage-row');
+    if (usage) {
+      var uKey = usage.getAttribute('data-ref-key');
+      var uIndex = parseInt(usage.getAttribute('data-cite-index'), 10) || 0;
+      var uLine = parseInt(usage.getAttribute('data-cite-line'), 10) || 0;
+      groups.push(ctxGroup('引用', [
+        ctxItem('跳转到此引用', function () { jumpToCitation(uKey, uIndex, { line: uLine }); }, { icon: '↓' }),
+        ctxItem('删除此引用', function () { removeCitation(uKey, uIndex); }, { icon: '⌫', danger: true })
+      ]));
+    }
+    var item = target.closest('#ref-list .ref-item');
+    if (item) {
+      var key = item.getAttribute('data-ref-key');
+      groups.push(ctxGroup('文献条目', [
+        ctxItem('插入引用', function () { insertCitation(key); }, { icon: '[ ]' }),
+        ctxItem('编辑文献…', function () { editRefEntry(key); }, { icon: '✎' }),
+        ctxItem('复制文献 key', function () { copyText(key); }, { icon: '⧉' }),
+        ctxItem('删除文献', function () { removeRefEntry(key); }, { icon: '⌫', danger: true })
+      ]));
+    }
+    groups.push(ctxGroup('参考面板', [
+      ctxItem('新增文献…', addReference, { icon: '+' }),
+      ctxItem('重新编号引用', renumberCitations, { icon: '⟳' }),
+      ctxItem('导出文献库…', exportRefLibrary, { icon: '⇪' })
+    ]));
+    return groups;
+  }
+  function ctxKbGroups() {
+    return [
+      ctxGroup('节点图谱', [
+        ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { icon: '⟳' }),
+        ctxItem('复位视图', function () { kbMap.resetView(); }, { icon: '⤢' }),
+        ctxItem('新建笔记节点…', function () { createGraphNode('note'); }, { icon: '◇', disabled: !isEditable() }),
+        ctxItem('新建锚点节点…', function () { createGraphNode('anchor'); }, { icon: '◈', disabled: !isEditable() }),
+        ctxItem('打开知识库文件…', openKnowledgeBase, { icon: '↗' })
+      ])
+    ];
+  }
+  function ctxPanelCommonGroups(name) {
+    if (name === 'files') return ctxFileTreeGroups(document.createElement('div')).slice(-1);
+    if (name === 'outline') return ctxOutlineGroups(document.createElement('div')).slice(-1);
+    if (name === 'figures') return ctxFigureGroups(document.createElement('div')).slice(-1);
+    if (name === 'annot') return ctxAnnotationGroups(document.createElement('div')).slice(-1);
+    if (name === 'terms') return ctxTermGroups(document.createElement('div')).slice(-1);
+    if (name === 'registers') return ctxRegisterGroups(document.createElement('div')).slice(-1);
+    if (name === 'annex') return ctxAnnexGroups(document.createElement('div')).slice(-1);
+    if (name === 'refs') return ctxRefGroups(document.createElement('div')).slice(-1);
+    if (name === 'kb') return ctxKbGroups();
+    return ctxAppContextGroups();
+  }
+  function ctxSidebarContextGroups(target) {
+    if (target.closest('#files-panel')) return ctxFileTreeGroups(target).concat(ctxSidebarTail('files'));
+    if (target.closest('#outline-panel')) return ctxOutlineGroups(target).concat(ctxSidebarTail('outline'));
+    if (target.closest('#figures-panel')) return ctxFigureGroups(target).concat(ctxSidebarTail('figures'));
+    if (target.closest('#annot-panel')) return ctxAnnotationGroups(target).concat(ctxSidebarTail('annot'));
+    if (target.closest('#terms-panel')) return ctxTermGroups(target).concat(ctxSidebarTail('terms'));
+    if (target.closest('#registers-panel')) return ctxRegisterGroups(target).concat(ctxSidebarTail('registers'));
+    if (target.closest('#annex-panel')) return ctxAnnexGroups(target).concat(ctxSidebarTail('annex'));
+    if (target.closest('#refs-panel')) return ctxRefGroups(target).concat(ctxSidebarTail('refs'));
+    if (target.closest('#kb-panel')) return ctxKbGroups().concat(ctxSidebarTail('kb'));
+    var active = leftView || 'files';
+    return [ctxSidebarTail(active)].concat(ctxPanelCommonGroups(active));
+  }
+  function ctxActivityContextGroups(target) {
+    if (target.closest('#activity-controls')) return ctxRightbarContextGroups(target);
+    var activity = target.closest('.activity[data-view]');
+    if (!activity) return ctxAppContextGroups();
+    var name = activity.getAttribute('data-view');
+    var groups = [ctxSidebarTail(name)].concat(ctxPanelCommonGroups(name));
+    return groups;
+  }
+  function ctxRightbarContextGroups() {
+    return [
+      ctxGroup('工作区', [
+        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
+        ctxItem('新建文档…', newFile, { icon: '+' }),
+        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path })
+      ]),
+      ctxGroup('面板', [
+        ctxItem('设置…', openSettings, { icon: '⚙' }),
+        ctxItem('帮助与关于…', openHelp, { icon: '?' }),
+        ctxItem('收起右侧栏', function () { applyRightbar(true); }, { icon: '»' })
+      ])
+    ];
+  }
+
+  function ctxDocRange() {
+    var sel = window.getSelection();
+    var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (range && doc.contains(range.commonAncestorContainer)) return range.cloneRange();
+    if (savedDocRange && doc.contains(savedDocRange.commonAncestorContainer)) return savedDocRange.cloneRange();
+    return null;
+  }
+  function ctxRestoreDocRange(range) {
+    doc.focus();
+    if (!range) return;
+    if (!doc.contains(range.commonAncestorContainer)) return;
+    var sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function ctxDocCommand(cmd, range) {
+    return function () {
+      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+      ctxRestoreDocRange(range);
+      runCommand(cmd);
+    };
+  }
+  function ctxDocAction(action, range) {
+    return function () {
+      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+      ctxRestoreDocRange(range);
+      action();
+    };
+  }
+  function ctxDocumentGroups(sourceMode) {
+    return [
+      ctxGroup('文档', [
+        ctxItem('保存', function () { saveNow(true); }, { icon: '⤓', disabled: !current.path }),
+        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path }),
+        ctxItem(sourceMode ? '切换到渲染视图' : '切换到源码视图', function () {
+          setView(sourceMode ? 'wysiwyg' : 'source');
+        }, { icon: '⇄' }),
+        ctxItem('对齐表格', alignTables, { icon: '⇥', disabled: !current.path })
+      ])
+    ];
+  }
+  function ctxDocContextGroups() {
+    var range = ctxDocRange();
+    var text = range ? range.toString() : '';
+    var hasSelection = !!(range && !range.collapsed && text);
+    var groups = [
+      ctxGroup('格式', [
+        ctxItem('加粗', ctxDocCommand('bold', range), { disabled: !isEditable(), hint: 'Ctrl+B' }),
+        ctxItem('斜体', ctxDocCommand('italic', range), { disabled: !isEditable(), hint: 'Ctrl+I' }),
+        ctxItem('下划线', ctxDocCommand('underline', range), { disabled: !isEditable(), hint: 'Ctrl+U' }),
+        ctxItem('行内代码', ctxDocCommand('code', range), { disabled: !hasSelection }),
+        ctxItem('高亮', ctxDocCommand('hl', range), { disabled: !hasSelection })
+      ]),
+      ctxGroup('选中文字', [
+        ctxItem('笔记…', ctxDocAction(function () { annotations.beginSelection(range, 'note'); }, range), { disabled: !hasSelection }),
+        ctxItem('加为术语…', ctxDocAction(function () { onSelectionTerm({ quote: text, path: current.path }); }, range), { disabled: !hasSelection }),
+        ctxItem('引用文献…', ctxDocAction(function () { onSelectionCite({ range: range, quote: text }); }, range), { disabled: !hasSelection }),
+        ctxItem('创建锚点', ctxDocAction(function () { createAnchorFromSelection(SF.links.selectionPayload(doc)); }, range), { disabled: !hasSelection }),
+        ctxItem('加链接…', ctxDocAction(function () {
+          openLinkFromSelection({ text: text, quote: text, range: range });
+        }, range), { disabled: !hasSelection })
+      ]),
+      ctxGroup('插入', [
+        ctxItem('表格…', ctxDocCommand('table', range)),
+        ctxItem('链接…', ctxDocCommand('link', range)),
+        ctxItem('图片…', ctxDocCommand('image', range)),
+        ctxItem('代码块', ctxDocCommand('codeblock', range)),
+        ctxItem('题注…', ctxDocCommand('caption', range)),
+        ctxItem('公式…', ctxDocCommand('math', range)),
+        ctxItem('水平线', ctxDocCommand('hr', range))
+      ]),
+      ctxGroup('段落', [
+        ctxItem('标题 1', ctxDocCommand('h1', range)),
+        ctxItem('标题 2', ctxDocCommand('h2', range)),
+        ctxItem('引用', ctxDocCommand('quote', range)),
+        ctxItem('无序列表', ctxDocCommand('ul', range)),
+        ctxItem('有序列表', ctxDocCommand('ol', range))
+      ]),
+      ctxGroup('剪贴板', [
+        ctxItem('剪切', function () {
+          if (!hasSelection) return;
+          ctxRestoreDocRange(range);
+          document.execCommand('cut');
+        }, { icon: '✂', disabled: !hasSelection }),
+        ctxItem('复制', function () { copyText(text); }, { icon: '⧉', disabled: !hasSelection }),
+        ctxItem('粘贴', function () {
+          ctxReadClipboard(function (value) {
+            ctxRestoreDocRange(range);
+            document.execCommand('insertText', false, value);
+          });
+        }, { icon: '⇩', disabled: !isEditable() }),
+        ctxItem('全选', function () { doc.focus(); selectElementContents(doc); }, { icon: '▣' })
+      ])
+    ];
+    return groups.concat(ctxDocumentGroups(false));
+  }
+  function ctxSourceCommand(cmd, selection) {
+    return function () {
+      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+      source.focus();
+      if (selection) source.setSelectionRange(selection.start, selection.end);
+      runCommand(cmd);
+    };
+  }
+  function ctxSourceContextGroups() {
+    var selection = ctxInputSelection(source);
+    var hasSelection = !!(selection && selection.end > selection.start);
+    var groups = [
+      ctxGroup('格式', [
+        ctxItem('加粗', ctxSourceCommand('bold', selection)),
+        ctxItem('斜体', ctxSourceCommand('italic', selection)),
+        ctxItem('下划线', ctxSourceCommand('underline', selection)),
+        ctxItem('行内代码', ctxSourceCommand('code', selection), { disabled: !hasSelection }),
+        ctxItem('高亮', ctxSourceCommand('hl', selection), { disabled: true, hint: '仅渲染' })
+      ]),
+      ctxGroup('插入', [
+        ctxItem('表格…', ctxSourceCommand('table', selection)),
+        ctxItem('链接…', ctxSourceCommand('link', selection)),
+        ctxItem('图片…', ctxSourceCommand('image', selection)),
+        ctxItem('代码块', ctxSourceCommand('codeblock', selection)),
+        ctxItem('题注…', ctxSourceCommand('caption', selection)),
+        ctxItem('公式…', ctxSourceCommand('math', selection)),
+        ctxItem('水平线', ctxSourceCommand('hr', selection))
+      ]),
+      ctxGroup('段落', [
+        ctxItem('标题 1', ctxSourceCommand('h1', selection)),
+        ctxItem('标题 2', ctxSourceCommand('h2', selection)),
+        ctxItem('引用', ctxSourceCommand('quote', selection)),
+        ctxItem('无序列表', ctxSourceCommand('ul', selection)),
+        ctxItem('有序列表', ctxSourceCommand('ol', selection))
+      ]),
+      ctxGroup('剪贴板', [
+        ctxItem('剪切', function () { ctxCutInput(source, selection); }, { icon: '✂', disabled: !hasSelection }),
+        ctxItem('复制', function () { copyText(hasSelection ? selection.text : source.value); }, { icon: '⧉' }),
+        ctxItem('粘贴', function () { ctxPasteInput(source, selection); }, { icon: '⇩' }),
+        ctxItem('全选', function () { source.focus(); source.select(); }, { icon: '▣' })
+      ])
+    ];
+    return groups.concat(ctxDocumentGroups(true));
+  }
+  function ctxCodeContextGroups() {
+    var codeEl = document.getElementById('code-source');
+    return ctxInputContextGroups(codeEl).concat(ctxDocumentGroups(true));
+  }
+  function ctxPreviewContextGroups(target) {
+    var sel = window.getSelection();
+    var hasSelection = !!(sel && !sel.isCollapsed && sel.anchorNode && document.getElementById('preview').contains(sel.anchorNode));
+    var text = hasSelection ? sel.toString() : '';
+    var groups = [
+      ctxGroup('预览', [
+        ctxItem('复制选中文字', function () { copyText(text); }, { icon: '⧉', disabled: !hasSelection }),
+        ctxItem('复制全文', function () { copyText(document.getElementById('preview').innerText || ''); }, { icon: '⧉' }),
+        ctxItem('全选', function () { selectElementContents(document.getElementById('preview')); }, { icon: '▣' }),
+        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path }),
+        ctxItem('切换到渲染视图', function () { setView('wysiwyg'); }, { icon: '◉' })
+      ])
+    ];
+    var link = target.closest('a[href]');
+    if (link) {
+      groups.unshift(ctxGroup('链接', [
+        ctxItem('复制链接地址', function () { copyText(link.getAttribute('href') || link.href || ''); }, { icon: '⧉' })
+      ]));
+    }
+    return groups;
+  }
+  function ctxMediaContextGroups() {
+    var groups = [];
+    var path = current.path || '';
+    if (current.kind === 'image' && imageEl) {
+      groups.push(ctxGroup('图片', [
+        ctxItem('放大', function () { setImageZoom(imageZoom * 1.2); }, { icon: '＋' }),
+        ctxItem('缩小', function () { setImageZoom(imageZoom / 1.2); }, { icon: '－' }),
+        ctxItem('原始大小', function () { setImageZoom(1); }, { icon: '◻' })
+      ]));
+    }
+    groups.push(ctxGroup('文件', [
+      ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉', disabled: !path }),
+      ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖', disabled: !path }),
+      ctxItem('关闭此文件', function () { closeTab(path); }, { icon: '×', disabled: !path })
+    ]));
+    return groups;
+  }
+
+  function renderContextMenu(groups) {
+    if (!ctxMenuEl) return false;
+    ctxMenuEl.innerHTML = '';
+    var rendered = 0;
+    (groups || []).forEach(function (group) {
+      if (!group || !group.items || !group.items.length) return;
+      var box = document.createElement('div');
+      box.className = 'ctx-group';
+      if (group.title) {
+        var title = document.createElement('div');
+        title.className = 'ctx-label';
+        title.textContent = group.title;
+        box.appendChild(title);
+      }
+      group.items.forEach(function (item) {
+        if (!item) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ctx-item' + (item.danger ? ' danger' : '');
+        btn.setAttribute('role', 'menuitem');
+        btn.disabled = !!item.disabled;
+        var icon = document.createElement('span');
+        icon.className = 'ctx-ic';
+        icon.textContent = item.icon || '·';
+        var text = document.createElement('span');
+        text.className = 'ctx-text';
+        text.textContent = item.label;
+        btn.appendChild(icon);
+        btn.appendChild(text);
+        if (item.hint) {
+          var hint = document.createElement('span');
+          hint.className = 'ctx-hint';
+          hint.textContent = item.hint;
+          btn.appendChild(hint);
+        }
+        btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        btn.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (btn.disabled) return;
+          closeContextMenu();
+          try {
+            var result = item.action && item.action();
+            if (result && typeof result.catch === 'function') {
+              result.catch(function (err) { console.error(err); SF.toast('操作失败'); });
+            }
+          } catch (err) {
+            console.error(err);
+            SF.toast('操作失败');
+          }
+        });
+        box.appendChild(btn);
+        rendered++;
+      });
+      if (box.querySelector('.ctx-item')) ctxMenuEl.appendChild(box);
+    });
+    return rendered > 0;
+  }
+  function openContextMenu(groups, x, y) {
+    if (!ctxMenuEl) return;
+    closeContextMenu();
+    ctxMenuEl.classList.remove('hidden');
+    ctxMenuEl.style.left = '0px';
+    ctxMenuEl.style.top = '0px';
+    ctxMenuEl.style.maxHeight = '';
+    if (!renderContextMenu(groups)) {
+      ctxMenuEl.classList.add('hidden');
+      return;
+    }
+    var vp = SF.layoutViewport ? SF.layoutViewport() : null;
+    var sx = vp && vp.rectScaleX ? vp.rectScaleX : 1;
+    var sy = vp && vp.rectScaleY ? vp.rectScaleY : 1;
+    var viewportWidth = vp && vp.width ? vp.width : (document.documentElement.clientWidth || window.innerWidth);
+    var viewportHeight = vp && vp.height ? vp.height : (document.documentElement.clientHeight || window.innerHeight);
+    var rect = ctxMenuEl.getBoundingClientRect();
+
+    // clientX/clientY 是视觉像素，#context-menu 的 left/top 是 style 像素。
+    // 界面缩放时两者不一致，必须先换算，否则菜单会离鼠标越来越远。
+    var width = Math.ceil((rect.width || ctxMenuEl.offsetWidth) / sx);
+    var height = Math.ceil((rect.height || ctxMenuEl.offsetHeight) / sy);
+    var left = x / sx;
+    var top = y / sy;
+
+    // 菜单左上角直接贴住鼠标；只有对应方向放不下时才翻转，不再做视口夹取。
+    if (left + width > viewportWidth && width <= left) {
+      left = left - width;
+    }
+    if (left < 0) left = 0;
+
+    if (top + height > viewportHeight) {
+      if (height <= top) {
+        top = top - height;
+      } else {
+        // 上方也放不下：保持菜单上边贴鼠标，限制高度并内部滚动。
+        ctxMenuEl.style.maxHeight = Math.max(96, viewportHeight - top) + 'px';
+      }
+    }
+    if (top < 0) top = 0;
+
+    ctxMenuEl.style.left = left + 'px';
+    ctxMenuEl.style.top = top + 'px';
+    ctxMenuOpen = true;
+  }
+  function closeContextMenu() {
+    if (!ctxMenuEl) return;
+    ctxMenuEl.classList.add('hidden');
+    ctxMenuEl.innerHTML = '';
+    ctxMenuOpen = false;
+  }
+  function ctxBuildGroups(target) {
+    if (!target || !target.closest) return ctxAppContextGroups();
+    if (target.closest('#context-menu')) return null;
+    var modal = target.closest('#settings-editor, #annot-editor, #term-editor, #link-editor, #cite-editor');
+    if (modal) {
+      var field = target.closest('input, textarea, select');
+      return field ? ctxInputContextGroups(field) : ctxAppContextGroups();
+    }
+    if (target.closest('#tabs .tab')) return ctxTabContextGroups(target.closest('#tabs .tab'));
+    if (target.closest('#tabbar')) return ctxTabbarContextGroups();
+    if (target.closest('#activitybar')) return ctxActivityContextGroups(target);
+    if (target.closest('#sidebar')) return ctxSidebarContextGroups(target);
+    if (target.closest('#rightbar')) return ctxRightbarContextGroups();
+    if (target.closest('#viewer-pane')) return ctxMediaContextGroups();
+    if (target.closest('#code-source')) return ctxCodeContextGroups();
+    if (target.closest('#source')) return ctxSourceContextGroups();
+    if (target.closest('#preview')) return ctxPreviewContextGroups(target);
+    if (target.closest('#doc mark.annot')) return ctxAnnotationGroups(target);
+    if (target.closest('#doc')) return ctxDocContextGroups();
+    var field = target.closest('input, textarea, select');
+    if (field) return ctxInputContextGroups(field);
+    return ctxAppContextGroups();
+  }
+  function onContextMenu(event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#context-menu')) return;
+    event.preventDefault();
+    var groups = ctxBuildGroups(target);
+    if (!groups || !groups.length) { closeContextMenu(); return; }
+    openContextMenu(groups, event.clientX, event.clientY);
+  }
+  function bindContextMenu() {
+    if (ctxMenuBound) return;
+    ctxMenuBound = true;
+    document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('pointerdown', function (event) {
+      if (!ctxMenuOpen || !ctxMenuEl) return;
+      if (!ctxMenuEl.contains(event.target)) closeContextMenu();
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if (!ctxMenuOpen) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeContextMenu();
+      }
+    }, true);
+    window.addEventListener('scroll', function () {
+      if (ctxMenuOpen) closeContextMenu();
+    }, true);
+    window.addEventListener('resize', function () {
+      if (ctxMenuOpen) closeContextMenu();
+    });
+    window.addEventListener('blur', function () {
+      if (ctxMenuOpen) closeContextMenu();
+    });
+  }
+
   function bindUI() {
+    bindContextMenu();
     applyActivityOrder();
     bindEditorNodePopover();
     $$('.view-switch button').forEach(function (button) {
@@ -7804,7 +8626,7 @@
   async function exportHtml() {
     if (!isEditable() || !current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (!api.available) { SF.toast('导出需要桌面端'); return; }
-    if (!licenseAllows('export')) { SF.toast('导出功能需要有效许可证，请在「帮助与关于 → 授权」中导入'); return; }
+    if (!licenseAllows('export')) { SF.toast('导出功能需要有效许可证，请在「设置 → 授权」中导入'); return; }
     await saveNow(true);
     await ensureDocCss();
     var articleHtml;

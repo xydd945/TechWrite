@@ -319,9 +319,9 @@ pub fn import_license(raw: &str) -> Result<LicenseStatus, String> {
         return Err("许可证与本机不匹配，请联系供应商重新签发".to_string());
     }
     let dir = license_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("无法创建许可目录：{e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建许可目录 {}：{e}", dir.display()))?;
     fs::write(dir.join("license.json"), raw.as_bytes())
-        .map_err(|e| format!("无法写入许可证：{e}"))?;
+        .map_err(|e| format!("无法写入许可证 {}：{e}", dir.join("license.json").display()))?;
     let _ = fs::write(timestamp_path(), now_secs().to_string());
     Ok(load_status())
 }

@@ -509,7 +509,7 @@ fn cmd_issue(args: &Args, interactive: bool) -> i32 {
 
     let mut machine = args.get("machine").unwrap_or_default();
     if machine.is_empty() && interactive {
-        println!("（机器码可在 App「帮助与关于 → 授权」中复制）");
+        println!("（机器码可在 App「设置 → 授权」中复制）");
         machine = ask("机器码", None);
     }
     let machine = match normalize_machine(&machine) {
@@ -707,7 +707,7 @@ fn cmd_issue(args: &Args, interactive: bool) -> i32 {
         println!("  ⚠ 公钥未匹配 App，导入前请先 patch 并重新编译 App。");
     }
     println!();
-    println!("把该 JSON 文件发给用户，在 App「帮助与关于 → 导入许可证」中导入即可。");
+    println!("把该 JSON 文件发给用户，在 App「设置 → 授权 → 导入许可证」中导入即可。");
 
     if !args.has("no-log") {
         let log = key_file

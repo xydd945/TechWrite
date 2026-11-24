@@ -32,3 +32,14 @@ tools/license-issuer/license-*.json
 
 # 受版权保护的参考标准原件（本地保留，不入库）
 docs/example/ECSS-*.pdf
+
+# 发证 GUI 构建产物
+tools/license-issuer-py/__pycache__/
+tools/license-issuer-py/*.pyc
+tools/license-issuer-py/*-key.json
+tools/license-issuer-py/license-*.json
+tools/license-issuer-py/build/
+tools/license-issuer-py/dist/
+tools/license-issuer-py/runtime/
+tools/license-issuer-py/*.spec
+tools/license-issuer-py/dist-*/
