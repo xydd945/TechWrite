@@ -67,10 +67,17 @@ window.SF.nodegraph = (function () {
       }
     } catch (e3) {}
     var FORCE_FRICTION = 0.9;
+    /* 力场数值上限：0.9 阻尼会把持续力放大 10 倍，必须同时限制净力、
+       速度和单帧位移，否则近距离斥力会累积成“弹飞”。 */
+    var FORCE_NET_LIMIT = 5;
+    var FORCE_SPEED_LIMIT = 8;
+    var FORCE_STEP_LIMIT = 10;
+    var REPEL_STEP_LIMIT = 4.5;
     var NODE_COLLISION_GAP = 5;
     var forceMotion = null;
     var forceMotionRaf = 0;
     var dragForceRaf = 0;
+    var forceFrameId = 0;
     var initialSettleRaf = 0;
     var initialSettleTick = 0;
     var initialSettleActive = false;
@@ -1394,8 +1401,13 @@ window.SF.nodegraph = (function () {
               dy = Math.sin(angle) * 0.1;
               d = 0.1;
             }
-            if (d > radius) continue;
-            var ratio = radius / Math.max(d, 8);
+            /* 初始松弛也要按边界间隙判定：宽标签左右紧贴时，
+               两个节点的中心距可能已经超过 radius，但视觉边缘仍然重叠。 */
+            var half = (Math.max(Number(n.w) || 0, Number(n.h) || 0) +
+                        Math.max(Number(other.w) || 0, Number(other.h) || 0)) / 2;
+            var gap = Math.max(0, d - half);
+            if (gap > radius) continue;
+            var ratio = radius / Math.max(gap, 8);
             var step = Math.min(8, repelStrength * ratio * ratio * 1.15);
             fx -= (dx / d) * step;
             fy -= (dy / d) * step;
@@ -1516,9 +1528,22 @@ window.SF.nodegraph = (function () {
         kids.forEach(function (k) { total += subtreeLeaves(k); });
         total = Math.max(1, total);
         var need = 0;
-        kids.forEach(function (k) { need += (Number(k.w) || 80) + 54; });
+        var totalLeaves = 0;
+        kids.forEach(function (k) {
+          need += (Number(k.w) || 80) + 54;
+          totalLeaves += subtreeLeaves(k);
+        });
+        totalLeaves = Math.max(1, totalLeaves);
         var ring = Math.max(132, need / (Math.PI * 2), ((Number(parent.w) || 80) + 120) / 2 + 70);
-        ring = Math.min(620, ring);
+        /* 每个子节点分到的角度按子树叶子数分配；这里再按“该子节点
+           自己的宽度 / 分到的角度”反推最小半径，避免宽标签被挤到
+           相邻分支上。不再用 620 硬上限，否则子节点多时必然重叠。 */
+        kids.forEach(function (k) {
+          var share = (Math.PI * 2) * subtreeLeaves(k) / totalLeaves;
+          if (share > 0.0001) {
+            ring = Math.max(ring, ((Number(k.w) || 80) + 54) / share);
+          }
+        });
         var cursor = startAngle;
         kids.forEach(function (child) {
           var share = span * subtreeLeaves(child) / total;
@@ -1538,7 +1563,14 @@ window.SF.nodegraph = (function () {
         });
       }
       placeChildren(root, root.x, root.y, -Math.PI / 2, Math.PI * 2, 1);
+      /* 星形布局是直接改坐标，可能仍有分支边缘重叠；先重建索引，
+         再做两轮碰撞分离，确保“展开即不重叠”。 */
       pixiSpatialDirty = true;
+      try { pixiSpatialBuild(); } catch (err) { /* Canvas 回退不需要索引 */ }
+      resolveNodeOverlaps(nodes, null);
+      resolveNodeOverlaps(nodes, null);
+      pixiSpatialDirty = true;
+      nodes.forEach(rememberNodePosition);
       fit();
       scheduleDraw();
       saveSidecar();
@@ -3185,9 +3217,8 @@ window.SF.nodegraph = (function () {
       });
     }
     function nodeIsRendered(n) {
-      if (!n) return false;
-      if (pixiReady && pixiSpatial && pixiVisibleNodeIds) return !!pixiVisibleNodeIds[n.id];
-      return true;
+      /* 视口裁剪已移除：当前文档里所有节点都参与力场与碰撞。 */
+      return !!n;
     }
     function nodeCollisionBox(n) {
       return {
@@ -3265,14 +3296,68 @@ window.SF.nodegraph = (function () {
         unique = Object.create(null);
       }
     }
+    function addNodeForce(n, fx, fy) {
+      if (!n || !isFinite(fx) || !isFinite(fy)) return;
+      if (n._forceFrame !== forceFrameId) {
+        n._forceFrame = forceFrameId;
+        n._forceX = 0;
+        n._forceY = 0;
+      }
+      n._forceX += fx;
+      n._forceY += fy;
+    }
+    function nodeForceX(n) {
+      return n && n._forceFrame === forceFrameId ? (Number(n._forceX) || 0) : 0;
+    }
+    function nodeForceY(n) {
+      return n && n._forceFrame === forceFrameId ? (Number(n._forceY) || 0) : 0;
+    }
+    function integrateForces(list, dragged) {
+      if (!list || !list.length) return;
+      var seen = Object.create(null);
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n || n === dragged || seen[n.id]) continue;
+        seen[n.id] = true;
+        var fx = nodeForceX(n);
+        var fy = nodeForceY(n);
+        var fLen = Math.sqrt(fx * fx + fy * fy);
+        if (fLen > FORCE_NET_LIMIT) {
+          fx = fx / fLen * FORCE_NET_LIMIT;
+          fy = fy / fLen * FORCE_NET_LIMIT;
+        }
+        var vx = (Number(n._fvx) || 0) * FORCE_FRICTION + fx;
+        var vy = (Number(n._fvy) || 0) * FORCE_FRICTION + fy;
+        if (Math.abs(vx) + Math.abs(vy) < 0.02) {
+          n._fvx = 0;
+          n._fvy = 0;
+          continue;
+        }
+        var vLen = Math.sqrt(vx * vx + vy * vy);
+        if (vLen > FORCE_SPEED_LIMIT) {
+          vx = vx / vLen * FORCE_SPEED_LIMIT;
+          vy = vy / vLen * FORCE_SPEED_LIMIT;
+        }
+        vx = Math.max(-FORCE_STEP_LIMIT, Math.min(FORCE_STEP_LIMIT, vx));
+        vy = Math.max(-FORCE_STEP_LIMIT, Math.min(FORCE_STEP_LIMIT, vy));
+        n._fvx = vx;
+        n._fvy = vy;
+        n.x += vx;
+        n.y += vy;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+    }
     function applyRepulsionForce(nodeDrag) {
       if (!repelEnabled || pixiSpatialSuspended) return;
       var dragged = nodeDrag.node;
       var radius = repelRadius;
       if (!(radius > 1)) return;
+      /* 半径按“节点边界间隙”计算，而不是只看中心距：
+         两节点视觉上贴边时，中心距可能大于半径。查询框按半个节点外扩。 */
+      var pad = Math.max(Number(dragged.w) || 0, Number(dragged.h) || 0) / 2;
       var list = pixiSpatial ? pixiSpatialQueryNodes({
-        x0: dragged.x - radius, y0: dragged.y - radius,
-        x1: dragged.x + radius, y1: dragged.y + radius
+        x0: dragged.x - radius - pad, y0: dragged.y - radius - pad,
+        x1: dragged.x + radius + pad, y1: dragged.y + radius + pad
       }) : nodes;
       if (!list.length) return;
       for (var i = 0; i < list.length; i++) {
@@ -3280,18 +3365,21 @@ window.SF.nodegraph = (function () {
         if (!n || n === dragged || !nodeIsRendered(n)) continue;
         var dx = n.x - dragged.x, dy = n.y - dragged.y;
         var d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 1 || d > radius) continue;
-        /* 磁力近似：平方反比，距离越近斥力越强；限幅避免数值爆炸。 */
-        var ratio = radius / Math.max(d, 8);
-        var step = Math.min(28, repelStrength * ratio * ratio * 1.6);
+        var half = (Math.max(Number(n.w) || 0, Number(n.h) || 0) +
+                    Math.max(Number(dragged.w) || 0, Number(dragged.h) || 0)) / 2;
+        var gap = Math.max(0, d - half);
+        if (gap > radius) continue;
+        /* 磁力近似：平方反比，边界间隙越近斥力越强；限幅避免数值爆炸。 */
+        var ratio = radius / Math.max(gap, 8);
+        var step = Math.min(REPEL_STEP_LIMIT, repelStrength * ratio * ratio * 1.6);
         if (step < 0.2) continue;
         var ux = dx / d, uy = dy / d;
-        n.x += ux * step;
-        n.y += uy * step;
-        n._fvx = ux * step * inertiaGain;
-        n._fvy = uy * step * inertiaGain;
+        if (!isFinite(ux) || !isFinite(uy) || (Math.abs(ux) + Math.abs(uy) < 0.001)) {
+          /* 中心重合时仍需给出确定的分离方向。 */
+          ux = 1; uy = 0;
+        }
+        addNodeForce(n, ux * step, uy * step);
         rememberForcedNode(nodeDrag, n);
-        if (pixiSpatial) pixiSpatialReindexNode(n);
       }
     }
     function applyElasticityForce(nodeDrag) {
@@ -3318,17 +3406,26 @@ window.SF.nodegraph = (function () {
           var dx = other.x - item.node.x, dy = other.y - item.node.y;
           var d = Math.sqrt(dx * dx + dy * dy);
           if (!isFinite(Number(e._elasticBase))) e._elasticBase = d;
+          var ux = d > 0.001 ? dx / d : 1;
+          var uy = d > 0.001 ? dy / d : 0;
+          /* 短边刚性：距离小于最小边长时，用二次势垒把两端推开。 */
+          var minEdge = Math.max(40, Math.min(110, elasticRest * 0.38));
+          if (d < minEdge) {
+            var penetration = (minEdge - d) / minEdge;
+            var push = Math.min(12, 18 * penetration * penetration);
+            if (push < 0.08) continue;
+            addNodeForce(other, ux * push, uy * push);
+            rememberForcedNode(nodeDrag, other);
+            seen[other.id] = true;
+            movedCount++;
+            continue;
+          }
           var threshold = Math.max(elasticRest, Number(e._elasticBase) * 1.45);
-          if (d < 0.001 || d <= threshold) continue;
+          if (d <= threshold) continue;
           var step = Math.min(18, (d - threshold) * elasticStrength * 0.22 / (item.depth + 1));
           if (step < 0.2) continue;
-          var ux = dx / d, uy = dy / d;
-          other.x -= ux * step;
-          other.y -= uy * step;
-          other._fvx = -ux * step * inertiaGain;
-          other._fvy = -uy * step * inertiaGain;
+          addNodeForce(other, -ux * step, -uy * step);
           rememberForcedNode(nodeDrag, other);
-          if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(other);
           seen[other.id] = true;
           movedCount++;
           if (item.depth + 1 < elasticHops) queue.push({ node: other, depth: item.depth + 1 });
@@ -3348,15 +3445,18 @@ window.SF.nodegraph = (function () {
         var dx = parent.x - n.x, dy = parent.y - n.y;
         var d = Math.sqrt(dx * dx + dy * dy);
         if (!(d > 0.5)) continue;
-        var step = Math.min(4.5, d * attractStrength * 0.11);
+        /* 近距离保留斥力/碰撞的分离区，避免吸引力把节点重新拉进重叠。 */
+        var minAttract = Math.max(48, ((n.w || 120) + (parent.w || 120)) * 0.5 + 16);
+        if (d <= minAttract) continue;
+        /* 平滑起步、饱和的弱吸引：远处才生效，近处接近 0。 */
+        var span = 220;
+        var t = Math.min(1, Math.max(0, (d - minAttract) / span));
+        t = t * t * (3 - 2 * t);
+        var step = Math.min(1.5, attractStrength * 0.9 * t);
         if (step < 0.08) continue;
         var ux = dx / d, uy = dy / d;
-        n.x += ux * step;
-        n.y += uy * step;
-        n._fvx = (Number(n._fvx) || 0) + ux * step * 0.2;
-        n._fvy = (Number(n._fvy) || 0) + uy * step * 0.2;
+        addNodeForce(n, ux * step, uy * step);
         if (nodeDrag) rememberForcedNode(nodeDrag, n);
-        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
       }
     }
     function dragAffectedList(nodeDrag) {
@@ -3369,34 +3469,21 @@ window.SF.nodegraph = (function () {
       }
       (nodeDrag.followers || []).forEach(add);
       Object.keys(nodeDrag.forced || {}).forEach(function (id) { add(nodeDrag.forced[id]); });
+      /* 保险：本帧只要有净力的节点都必须进入积分列表，
+         避免某个力忘了 rememberForcedNode 时节点被静默跳过。 */
+      nodes.forEach(function (n) {
+        if (n && n._forceFrame === forceFrameId) add(n);
+      });
       return out;
     }
     function applyDragForces(nodeDrag) {
       if (!interactionEnabled || !nodeDrag || !nodeDrag.node) return;
-      applyRepulsionForce(nodeDrag);
-      applyElasticityForce(nodeDrag);
+      forceFrameId++;
+      /* 三种力只累加净力，不直接改坐标；最后统一积分得到轨迹。 */
       applyAttractionForce(dragAffectedList(nodeDrag), nodeDrag);
-    }
-    function applyDragInertia(nodeDrag) {
-      if (!interactionEnabled || !nodeDrag || !nodeDrag.node) return;
-      var seen = Object.create(null);
-      var list = [nodeDrag.node].concat(nodeDrag.followers || []);
-      Object.keys(nodeDrag.forced || {}).forEach(function (id) {
-        if (nodeDrag.forced[id]) list.push(nodeDrag.forced[id]);
-      });
-      list.forEach(function (n) {
-        if (!n || n === nodeDrag.node || seen[n.id]) return;
-        seen[n.id] = true;
-        var vx = Number(n._fvx) || 0;
-        var vy = Number(n._fvy) || 0;
-        if (Math.abs(vx) + Math.abs(vy) < 0.02) return;
-        n.x += vx;
-        n.y += vy;
-        n._fvx = vx * FORCE_FRICTION;
-        n._fvy = vy * FORCE_FRICTION;
-        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
-        rememberForcedNode(nodeDrag, n);
-      });
+      applyElasticityForce(nodeDrag);
+      applyRepulsionForce(nodeDrag);
+      integrateForces(dragAffectedList(nodeDrag), nodeDrag.node);
     }
     function forceMotionFrame() {
       forceMotionRaf = 0;
@@ -3404,25 +3491,13 @@ window.SF.nodegraph = (function () {
       forceMotion.frames = (forceMotion.frames || 0) + 1;
       var moving = false;
       var list = forceMotion.nodes;
+      forceFrameId++;
       applyAttractionForce(list, null);
+      integrateForces(list, null);
       for (var i = 0; i < list.length; i++) {
         var n = list[i];
         if (!n) continue;
-        var vx = Number(n._fvx) || 0;
-        var vy = Number(n._fvy) || 0;
-        if (Math.abs(vx) + Math.abs(vy) < 0.02) {
-          n._fvx = 0;
-          n._fvy = 0;
-          continue;
-        }
-        n.x += vx;
-        n.y += vy;
-        vx *= FORCE_FRICTION;
-        vy *= FORCE_FRICTION;
-        n._fvx = vx;
-        n._fvy = vy;
-        if (Math.abs(vx) + Math.abs(vy) > 0.02) moving = true;
-        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+        if (Math.abs(Number(n._fvx) || 0) + Math.abs(Number(n._fvy) || 0) > 0.02) moving = true;
       }
       var extra = [];
       resolveNodeOverlaps(list, null, extra);
@@ -3468,7 +3543,6 @@ window.SF.nodegraph = (function () {
       dragForceRaf = 0;
       if (!nodeDrag || !moved) return;
       applyDragForces(nodeDrag);
-      applyDragInertia(nodeDrag);
       var colliding = [nodeDrag.node].concat(nodeDrag.followers || []);
       Object.keys(nodeDrag.forced || {}).forEach(function (id) {
         var forcedNode = nodeDrag.forced[id];

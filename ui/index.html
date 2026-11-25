@@ -79,6 +79,10 @@
     <span class="ab-badge" id="ref-count">0</span>
     <span class="ab-label">参考</span>
   </button>
+  <button class="activity" type="button" data-view="info" title="信息" aria-label="信息" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.5v6M12 7.5v.2"/></svg>
+    <span class="ab-label">信息</span>
+  </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -298,19 +302,16 @@
       <div id="ref-list" class="section-list"></div>
       <div id="refs-empty" class="tree-empty">文献库为空。点击「+ 文献」新建，或从文献库文件导入。</div>
     </div>
+
+    <div id="info-panel" class="side-panel hidden">
+      <div class="info-panel">
+        <div id="info-empty" class="info-empty">悬浮链接、笔记、术语或引用查看详情</div>
+        <div id="info-content" class="info-content hidden"></div>
+      </div>
+    </div>
   </div>
 </aside>
 <div id="sb-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"></div>
-
-<div id="if-resize" role="separator" aria-orientation="vertical" aria-label="调整信息栏宽度" tabindex="0"></div>
-
-<aside id="infobar" aria-label="信息侧边栏">
-  <div class="if-head">信息</div>
-  <div id="info-panel" class="info-panel">
-    <div id="info-empty" class="info-empty">悬浮链接、笔记、术语或引用查看详情</div>
-    <div id="info-content" class="info-content hidden"></div>
-  </div>
-</aside>
 
 <div id="rb-resize" role="separator" aria-orientation="vertical" aria-label="调整右侧栏宽度" tabindex="0"></div>
 
@@ -328,6 +329,7 @@
       <option value="annex">附录</option>
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
+      <option value="info">信息</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
   </div>
@@ -840,18 +842,10 @@
   </div>
   <div class="settings-body">
     <details class="settings-section" open>
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>授权</summary>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>支持 TechWriter</summary>
       <div class="settings-section-body">
-        <p class="settings-hint" id="settings-license-state">正在读取授权状态…</p>
-        <div class="license-row">
-          <span class="license-machine">机器码 <code id="settings-machine">—</code></span>
-          <button id="license-copy" type="button" class="mini-btn">复制</button>
-        </div>
-        <div class="license-actions">
-          <button id="license-open" type="button" class="mini-btn">导入许可证…</button>
-          <button id="license-clear" type="button" class="mini-btn">清除授权</button>
-        </div>
-        <p class="settings-hint">许可证与本机机器码绑定，由供应商签名签发；更换硬件后需重新签发。</p>
+        <p class="settings-hint">完全免费，没有授权码，也没有功能限制。大肥鱼每周定时更新，如果它帮到你，欢迎打赏一点 Token。</p>
+        <button id="btn-donate" type="button" class="mini-btn donate-settings-btn">支持作者 / 打赏 Token</button>
       </div>
     </details>
     <details class="settings-section" open>
@@ -995,6 +989,34 @@
     <div class="settings-section-title">TechWriter <span id="help-version">v1.1.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
+  <div id="donate-editor" class="settings-section donate-in-help">
+    <div class="settings-section-title">支持 TechWriter</div>
+    <div class="donate-hero">
+      <div class="donate-hero-copy">
+        <div class="donate-kicker">OPEN SOURCE · WEEKLY UPDATE</div>
+        <h2>让好工具继续长大</h2>
+        <p>TechWriter 完全免费。没有授权码，没有试用期，也没有功能锁。<br>如果它替我省下了一点时间，就请大肥鱼喝杯咖啡。</p>
+        <div class="donate-token"><span>打赏</span><strong>Token</strong><span>· 金额随意</span></div>
+      </div>
+      <img class="donate-mascot" src="assets/donate/fatfish.png" alt="大肥鱼">
+    </div>
+    <div class="donate-codes">
+      <figure class="donate-code is-missing">
+        <img src="assets/donate/wechat.png" alt="微信收款码" data-donate-code="wechat" onload="this.parentNode.classList.remove('is-missing')" onerror="this.style.display='none';this.parentNode.classList.add('is-missing')">
+        <div class="donate-code-placeholder">微信<br><small>将金额随意的收款码放到<br>assets/donate/wechat.png</small></div>
+        <figcaption>微信 · WeChat</figcaption>
+      </figure>
+      <figure class="donate-code is-missing">
+        <img src="assets/donate/alipay.png" alt="支付宝收款码" data-donate-code="alipay" onload="this.parentNode.classList.remove('is-missing')" onerror="this.style.display='none';this.parentNode.classList.add('is-missing')">
+        <div class="donate-code-placeholder">支付宝<br><small>将金额随意的收款码放到<br>assets/donate/alipay.png</small></div>
+        <figcaption>支付宝 · Alipay</figcaption>
+      </figure>
+    </div>
+    <div class="donate-foot">
+      <span>大肥鱼 · 每周定时更新</span>
+      <a href="https://gitee.com/wymvelyaten/tech-writer" id="donate-repo">Gitee 源码与更新</a>
+    </div>
+  </div>
   <div class="settings-section">
     <div class="settings-section-title">键盘与操作</div>
     <table class="help-table">
@@ -1021,7 +1043,7 @@
           <li><b>知识图谱升级：</b>图谱数据迁移到工作区统一存储，跨文档链接、单文档枢纽、展开邻居、8 锚点边界、边弯曲方向/曲率右键菜单、自环、边拖动惯性。</li>
           <li><b>布局与力场：</b>新增节点排斥、节点吸引、边弹性、惯性、碰撞分离、加载初始松弛与「重置布局」；支持子节点星形散布、父节点拖动跟随开关。</li>
           <li><b>渲染：</b>图谱改用 PixiJS/WebGL 渲染，保留 Canvas2D 交互层与几何/锚点缓存；普通文档与图谱交互更流畅。</li>
-          <li><b>侧边栏：</b>新增独立「信息」栏，集中显示术语、链接、笔记、文献和节点链接信息；信息栏与右侧控制栏均可拖拽调宽，右栏收起时信息栏保留。</li>
+          <li><b>侧边栏：</b>新增「信息」侧栏视图，集中显示术语、链接、笔记、文献和节点链接信息；信息与文件、大纲等共用侧栏空间。</li>
           <li><b>阅读与编辑：</b>标签页缓存、打开大文档进度、独立编辑区滚动条、思维导图全屏、标题展开/折叠、寄存器地址排序与重叠提示、设置中的知识图谱分区。</li>
         </ul>
       </details>
@@ -1195,7 +1217,6 @@
 <div id="note-tip" role="tooltip"></div>
 <div id="cite-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<input id="license-input" type="file" accept=".json,.lic,.txt" hidden>
 <input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 

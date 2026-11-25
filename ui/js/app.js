@@ -89,8 +89,8 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'info'];
+  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'info'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var activityOrder = (function () {
@@ -150,7 +150,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', info: '信息', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -860,7 +860,6 @@
 
     bindUI();
     loadAppVersion();
-    refreshLicenseUi();
     if (SF.links) {
       SF.links.bindInteractions({
         roots: [doc, preview],
@@ -4758,42 +4757,13 @@
     if (settingsButton) settingsButton.addEventListener('click', openSettings);
     var helpButton = document.getElementById('btn-help');
     if (helpButton) helpButton.addEventListener('click', openHelp);
-    var licenseInput = document.getElementById('license-input');
-    var licenseOpen = document.getElementById('license-open');
-    if (licenseOpen && licenseInput) {
-      licenseOpen.addEventListener('click', function () { licenseInput.click(); });
-      licenseInput.addEventListener('change', function () {
-        var file = licenseInput.files && licenseInput.files[0];
-        licenseInput.value = '';
-        if (file) importLicenseFile(file);
-      });
-    }
-    var licenseCopy = document.getElementById('license-copy');
-    if (licenseCopy) {
-      licenseCopy.addEventListener('click', function () {
-        var text = licenseInfo ? licenseInfo.machine : '';
-        if (!text) { SF.toast('机器码尚未加载'); return; }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            SF.toast('机器码已复制');
-          }).catch(function () { SF.toast('复制失败，请手动选择'); });
-        } else {
-          SF.toast('机器码：' + text);
-        }
-      });
-    }
-    var licenseClear = document.getElementById('license-clear');
-    if (licenseClear) {
-      licenseClear.addEventListener('click', async function () {
-        if (!api.available) { SF.toast('授权管理需要桌面端'); return; }
-        if (!confirm('清除本机许可证后将回到试用状态，确定继续？')) return;
-        try {
-          var status = await api.licenseRemove();
-          applyLicenseUi(status);
-          SF.toast('已清除许可证');
-        } catch (err) {
-          SF.toast('清除失败：' + (err && err.message ? err.message : err));
-        }
+    var donateButton = document.getElementById('btn-donate');
+    if (donateButton) donateButton.addEventListener('click', openDonate);
+    var donateRepo = document.getElementById('donate-repo');
+    if (donateRepo) {
+      donateRepo.addEventListener('click', function (event) {
+        event.preventDefault();
+        api.openUrl('https://gitee.com/wymvelyaten/tech-writer');
       });
     }
     var helpClose = document.getElementById('help-close');
@@ -4963,7 +4933,6 @@
     var motionBox = document.getElementById('settings-motion');
     if (motionBox) motionBox.checked = SF.motion ? SF.motion.enabled() : true;
     showRegModal('settings-editor');
-    refreshLicenseUi();
   }
   function closeSettings() {
     hideRegModal('settings-editor');
@@ -4977,75 +4946,14 @@
     hideRegModal('help-editor');
   }
 
-  /* ---------- 授权（离线许可证） ---------- */
-  var licenseInfo = null;
-
-  function licenseStateText(status) {
-    if (!status) return '浏览器预览模式：授权校验仅在桌面端可用。';
-    var tierLabel = {
-      trial: '试用版', personal: '个人版', team: '团队版', enterprise: '企业版'
-    }[status.tier] || status.tier;
-    var map = {
-      licensed: '已激活 · ' + tierLabel,
-      trial: '试用中 · 剩余 ' + status.days_left + ' 天',
-      trial_expired: '试用已结束',
-      expired: '授权已过期',
-      invalid: '许可证无效',
-      machine_mismatch: '许可证与当前机器不匹配',
-      clock_rollback: '系统时间异常'
-    };
-    return (map[status.state] || '未授权') + (status.holder ? ' · ' + status.holder : '');
-  }
-  function applyLicenseUi(status) {
-    licenseInfo = status || null;
-    var stateEl = document.getElementById('settings-license-state');
-    var machineEl = document.getElementById('settings-machine');
-    if (machineEl) machineEl.textContent = status ? status.machine : '—';
-    if (stateEl) {
-      var bad = status && ['expired', 'invalid', 'machine_mismatch', 'clock_rollback', 'trial_expired'].indexOf(status.state) >= 0;
-      stateEl.classList.toggle('is-bad', !!bad);
-      var text = licenseStateText(status);
-      stateEl.innerHTML = text.indexOf(' · ') > 0
-        ? '<strong>' + SF.escapeHtml(text.split(' · ')[0]) + '</strong> · ' + SF.escapeHtml(text.split(' · ').slice(1).join(' · '))
-        : SF.escapeHtml(text);
-      if (status && status.message) stateEl.title = status.message;
-    }
-  }
-  async function refreshLicenseUi() {
-    if (!api.available) { applyLicenseUi(null); return null; }
-    try {
-      var status = await api.licenseStatus();
-      applyLicenseUi(status);
-      return status;
-    } catch (e) {
-      applyLicenseUi(null);
-      return null;
-    }
-  }
-  async function importLicenseFile(file) {
-    if (!file) return;
-    var text;
-    try {
-      text = await file.text();
-    } catch (e) {
-      SF.toast('无法读取许可证文件');
-      return;
-    }
-    try {
-      var status = await api.licenseImport(text);
-      applyLicenseUi(status);
-      SF.toast('许可证已导入：' + licenseStateText(status));
-    } catch (err) {
-      SF.toast('导入失败：' + (err && err.message ? err.message : err));
-    }
-  }
-  /* 功能门禁：导出等付费能力由 license 决定，前端只是展示，判定在 Rust 侧。 */
-  function licenseAllows(feature) {
-    if (!licenseInfo) return true;
-    if (licenseInfo.can_export === false && feature === 'export') return false;
-    if (licenseInfo.features && licenseInfo.features.length &&
-        licenseInfo.features.indexOf(feature) >= 0) return true;
-    return true;
+  /* ---------- 打赏支持 ---------- */
+  function openDonate() {
+    closeSettings();
+    openHelp();
+    window.setTimeout(function () {
+      var section = document.getElementById('donate-editor');
+      if (section) section.scrollIntoView({ block: 'start' });
+    }, 30);
   }
   function saveSettings() {
     var oldHeadingNumbering = headingNumbering;
@@ -8274,7 +8182,7 @@
 
   var CTX_SIDE_LABELS = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '图谱'
+    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '图谱', info: '信息'
   };
   function ctxSidebarTail(name) {
     var label = CTX_SIDE_LABELS[name] || '侧栏';
@@ -9327,74 +9235,6 @@
       });
     }
 
-    var ifHandle = document.getElementById('if-resize');
-    var IF_MIN = 220, IF_MAX = 520, IF_DEFAULT = 300;
-    var ifWidth = IF_DEFAULT;
-    var savedIfWidth = parseInt(read('sf-desk-ifw'), 10);
-    if (savedIfWidth >= IF_MIN && savedIfWidth <= IF_MAX) ifWidth = savedIfWidth;
-    function setInfoWidth(value) {
-      ifWidth = SF.clamp(value | 0, IF_MIN, IF_MAX);
-      if (ifHandle) {
-        ifHandle.style.transform = '';
-        ifHandle.style.right = '';
-      }
-      document.documentElement.style.setProperty('--ifw', ifWidth + 'px');
-    }
-    setInfoWidth(ifWidth);
-    if (ifHandle) {
-      ifHandle.addEventListener('pointerdown', function (event) {
-        if (event.button !== 0 && event.pointerType === 'mouse') return;
-        event.preventDefault();
-        try { ifHandle.setPointerCapture(event.pointerId); } catch (e) {}
-        var startX = event.clientX;
-        var startW = ifWidth;
-        var pendingX = startX;
-        var dragRaf = 0;
-        var dragW = startW;
-        document.body.classList.add('if-resizing');
-        function applyDrag() {
-          dragRaf = 0;
-          dragW = SF.clamp(startW + startX - pendingX, IF_MIN, IF_MAX);
-          ifHandle.style.transform = 'translateX(' + (startW - dragW) + 'px)';
-        }
-        function move(ev) {
-          pendingX = ev.clientX;
-          if (dragRaf) return;
-          dragRaf = requestAnimationFrame(applyDrag);
-        }
-        function up(ev) {
-          ifHandle.removeEventListener('pointermove', move);
-          ifHandle.removeEventListener('pointerup', up);
-          ifHandle.removeEventListener('pointercancel', up);
-          if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
-          if (ev && ev.type === 'pointerup') pendingX = ev.clientX;
-          dragW = SF.clamp(startW + startX - pendingX, IF_MIN, IF_MAX);
-          setInfoWidth(dragW);
-          void document.body.offsetWidth;
-          document.body.classList.remove('if-resizing');
-          store('sf-desk-ifw', String(ifWidth));
-          requestAnimationFrame(function () {
-            syncEditorScrollbar();
-            if (view === 'wysiwyg') outline.updateActive();
-          });
-        }
-        ifHandle.addEventListener('pointermove', move);
-        ifHandle.addEventListener('pointerup', up);
-        ifHandle.addEventListener('pointercancel', up);
-      });
-      ifHandle.addEventListener('dblclick', function () {
-        document.body.classList.add('if-resizing');
-        setInfoWidth(IF_DEFAULT);
-        void document.body.offsetWidth;
-        document.body.classList.remove('if-resizing');
-        store('sf-desk-ifw', String(IF_DEFAULT));
-        requestAnimationFrame(function () {
-          syncEditorScrollbar();
-          if (view === 'wysiwyg') outline.updateActive();
-        });
-      });
-    }
-
     var rbToggle = document.getElementById('rb-toggle');
     rbToggle.addEventListener('click', function () {
       if (window.innerWidth <= 1000) {
@@ -10287,7 +10127,6 @@
   async function exportHtml() {
     if (!isEditable() || !current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (!api.available) { SF.toast('导出需要桌面端'); return; }
-    if (!licenseAllows('export')) { SF.toast('导出功能需要有效许可证，请在「设置 → 授权」中导入'); return; }
     await saveNow(true);
     await ensureDocCss();
     var articleHtml;
