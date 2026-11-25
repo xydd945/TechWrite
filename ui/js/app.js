@@ -12,6 +12,11 @@
   var source = document.getElementById('source');
   var lineNumbers = document.getElementById('line-numbers');
   var progress = document.getElementById('progress');
+  var openProgressEl = document.getElementById('open-progress');
+  var openProgressLabel = document.getElementById('open-progress-label');
+  var openProgressFill = document.getElementById('open-progress-fill');
+  var editorScrollbarEl = document.getElementById('editor-scrollbar');
+  var editorScrollThumb = document.getElementById('editor-scrollbar-thumb');
   var docTitle = document.getElementById('doc-title');
   var docPath = document.getElementById('doc-path');
   var statusEl = document.getElementById('save-status');
@@ -19,6 +24,60 @@
   var footLeft = document.getElementById('foot-left');
   var themeSelect = document.getElementById('theme-select');
   var imageInput = document.getElementById('image-input');
+  var infoPanelEl = document.getElementById('info-panel');
+  var infoEmptyEl = document.getElementById('info-empty');
+  var infoContentEl = document.getElementById('info-content');
+
+  /* 统一的信息侧栏：术语/链接/笔记/引用/节点链接信息都只更新这一处。 */
+  function infoRender(kind, build) {
+    if (!infoContentEl || !infoEmptyEl) return;
+    infoContentEl.innerHTML = '';
+    if (kind) {
+      var kindEl = document.createElement('div');
+      kindEl.className = 'info-kind';
+      kindEl.textContent = kind;
+      infoContentEl.appendChild(kindEl);
+    }
+    var body = document.createElement('div');
+    body.className = 'info-body';
+    infoContentEl.appendChild(body);
+    if (typeof build === 'string') body.innerHTML = build;
+    else if (build && build.nodeType === 11) body.appendChild(build);
+    else if (build && build.nodeType === 1) body.appendChild(build);
+    else if (typeof build === 'function') build(body);
+    infoEmptyEl.classList.add('hidden');
+    infoContentEl.classList.remove('hidden');
+  }
+  function infoText(kind, text, meta) {
+    infoRender(kind, function (body) {
+      var p = document.createElement('div');
+      p.className = 'info-text';
+      p.textContent = String(text == null ? '' : text);
+      body.appendChild(p);
+      if (meta) {
+        var m = document.createElement('div');
+        m.className = 'info-meta';
+        m.textContent = String(meta);
+        body.appendChild(m);
+      }
+    });
+  }
+  function infoHtml(kind, html) { infoRender(kind, String(html || '')); }
+  function infoNodes(kind, nodes) { infoRender(kind, nodes); }
+  function infoClear() {
+    if (!infoContentEl || !infoEmptyEl) return;
+    infoContentEl.innerHTML = '';
+    infoContentEl.classList.add('hidden');
+    infoEmptyEl.classList.remove('hidden');
+  }
+  SF.info = { text: infoText, html: infoHtml, nodes: infoNodes, clear: infoClear, render: infoRender };
+
+  function showLinkInfo(info) {
+    if (!info) return;
+    var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
+    var meta = info.href || '';
+    infoText('链接', label, meta);
+  }
 
   var VIEWS = ['wysiwyg', 'source', 'split'];
   var VIEW_LABEL = { wysiwyg: '渲染视图', source: 'Markdown 源码', split: '并排视图' };
@@ -33,6 +92,7 @@
   var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs'];
   var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
+  var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var activityOrder = (function () {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(ACTIVITY_ORDER_KEY) || 'null'); } catch (e) {}
@@ -90,7 +150,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '节点图谱', refs: '参考', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -128,6 +188,7 @@
   if (leftView === rightView) rightView = 'control';
   var sidebarHidden = read('sf-desk-sb-hidden') === '1';
   var rightHidden = read('sf-desk-rb-hidden') === '1';
+  var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
   var annotations;
   var outline;
   var slash;
@@ -238,6 +299,15 @@
     var active = tabsEl.querySelector('.tab.active');
     if (active) active.classList.add('dirty');
     setStatus('未保存…', true);
+  }
+  function markSaved() {
+    dirty = false;
+    mdDirty = false;
+    var tab = findTab(current.path);
+    if (tab) tab.dirty = false;
+    var active = tabsEl.querySelector('.tab.active');
+    if (active) active.classList.remove('dirty');
+    setStatus('已保存', false);
   }
   function hasDoc() { return docLoaded; }
   function setDocLoaded(value) {
@@ -445,10 +515,17 @@
   /* ---------- 节点图谱 ---------- */
   var nodeGraphTimer = 0;
   function openKnowledgeBase() {
-    if (!kbMap) return;
-    kbMap.load(current.path || '').then(function () {
+    if (!kbMap) return Promise.resolve();
+    return kbMap.load(current.path || '').then(function () {
       kbMap.resize();
     });
+  }
+  function locateNodeInGraph(id) {
+    if (!kbMap) return;
+    if (!panelVisible('kb')) setLeftView('kb');
+    setTimeout(function () {
+      if (kbMap && kbMap.focusNode) kbMap.focusNode(id);
+    }, 120);
   }
   function openNodeGraph() { openKnowledgeBase(); }
   function scheduleNodeGraph(delay, preserveView) {
@@ -676,7 +753,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.0.16';
+  var appVersionLabel = 'v1.1.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -747,6 +824,7 @@
     });
     kbMap = SF.nodegraph.init({
       canvas: document.getElementById('kb-canvas'),
+      webglCanvas: document.getElementById('kb-webgl'),
       wrap: document.getElementById('kb-canvas-wrap'),
       statusEl: document.getElementById('kb-status'),
       badgeEl: document.getElementById('kb-count'),
@@ -756,19 +834,20 @@
       getCurrentPath: function () { return current.path; },
       getRoot: function () { return workspace.getRoot(); },
       openDoc: function (path) { openFile(path); },
+      openFile: openFile,
       openExternal: openExternalUrl,
       jumpNote: function (id) {
-        if (view !== 'wysiwyg') setView('wysiwyg').then(function () { annotations.jump(id); });
-        else annotations.jump(id);
+        if (view !== 'wysiwyg') { jumpToSourceNote(id); return; }
+        annotations.jump(id);
       },
       jumpAnchor: function (id) {
-        if (view !== 'wysiwyg') setView('wysiwyg').then(function () { SF.links.jumpToId(doc, id); });
-        else SF.links.jumpToId(doc, id);
+        if (view !== 'wysiwyg') { jumpToSourceAnchor(id); return; }
+        SF.links.jumpToId(doc, id);
       },
       jumpHeading: function (el) {
         if (!el) return;
-        if (view !== 'wysiwyg') setView('wysiwyg').then(function () { el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' }); });
-        else el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
+        if (view !== 'wysiwyg') { jumpToSourceHeading(el); return; }
+        el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
       },
       jumpImage: function (img) {
         if (!img) return;
@@ -786,7 +865,8 @@
       SF.links.bindInteractions({
         roots: [doc, preview],
         tipEl: document.getElementById('link-tip'),
-        onExternal: openExternalUrl
+        onExternal: openExternalUrl,
+        onInfo: showLinkInfo
       });
     }
     bindNoteTips();
@@ -817,6 +897,8 @@
       });
     }
     window.addEventListener('scroll', scheduleChromeUpdate, { passive: true });
+    window.addEventListener('scroll', scheduleEditorScrollbar, { passive: true });
+    window.addEventListener('resize', scheduleEditorScrollbar);
     window.addEventListener('resize', function () {
       relayoutFloatingUiSoon();
       if (view === 'wysiwyg') scheduleChromeUpdate();
@@ -837,6 +919,7 @@
           stickyFitDirty = true;
           if (view === 'wysiwyg') updateStickyHead();
           if (view === 'wysiwyg') outline.updateActive();
+          scheduleEditorScrollbar();
         });
       });
       ['appbar', 'tabbar', 'workspace'].forEach(function (id) {
@@ -849,6 +932,7 @@
       var contentObserver = new ResizeObserver(function () {
         outline.invalidatePositions();
         invalidateStickyPositions();
+        scheduleEditorScrollbar();
       });
       contentObserver.observe(doc);
     }
@@ -1107,12 +1191,19 @@
 
   function markdownCacheKey(md) {
     var split = SF.regmap && SF.regmap.getDefaultSplitBytes ? SF.regmap.getDefaultSplitBytes() : '';
-    return md + '\u0000' + split;
+    var refs = SF.refs && SF.refs.cacheToken ? SF.refs.cacheToken() : '';
+    return md + '\u0000' + split + '\u0000' + refs;
   }
   async function renderMarkdownCached(md) {
     var key = markdownCacheKey(md);
     if (Object.prototype.hasOwnProperty.call(mdHtmlCache, key)) return mdHtmlCache[key];
-    var html = await SF.markdown.renderAsync(md);
+    var html = '';
+    try {
+      html = SF.refs ? await SF.refs.renderMarkdown(md) : await SF.markdown.renderAsync(md);
+    } catch (err) {
+      console.warn('参考文献渲染失败，回退到普通 Markdown', err);
+      html = await SF.markdown.renderAsync(md);
+    }
     if (md.length <= 2 * 1024 * 1024) {
       mdHtmlCache[key] = html;
       mdHtmlCacheOrder.push(key);
@@ -1132,6 +1223,145 @@
     });
   }
 
+  /* ---------- 标题层级编号 ---------- */
+  var HEADING_NUMBER_STYLES = ['none', 'decimal', 'decimal-dot', 'chinese', 'roman'];
+  var ROMAN_TABLE = [
+    [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+  ];
+  var CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  var HEADING_NUMBER_PATTERNS = [
+    /^\s*\d+(?:\.\d+)+[.、．)）]?\s*/,
+    /^\s*\d+[.、．)）]\s*/,
+    /^\s*[（(]\d+[）)]\s*/,
+    /^\s*[一二三四五六七八九十百千]+[、.．]\s*/,
+    /^\s*[（(][一二三四五六七八九十百千]+[）)]\s*/,
+    /^\s*[IVXLCDMivxlcdm]+[.、)）．]\s*(?=\S)/,
+    /^\s*[A-Za-z][.、)）．]\s*(?=\S)/
+  ];
+
+  function normalizeHeadingNumbering(value) {
+    return HEADING_NUMBER_STYLES.indexOf(value) >= 0 ? value : 'none';
+  }
+  function romanNumber(value) {
+    var n = Math.floor(value || 0);
+    if (n <= 0) return 'I';
+    if (n > 3999) return String(n);
+    var out = '';
+    ROMAN_TABLE.forEach(function (pair) {
+      while (n >= pair[0]) { out += pair[1]; n -= pair[0]; }
+    });
+    return out;
+  }
+  function chineseNumber(value) {
+    var n = Math.floor(value || 0);
+    if (n <= 0) return '零';
+    if (n < 10) return CN_DIGITS[n];
+    if (n < 20) return '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
+    if (n < 100) return CN_DIGITS[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
+    return String(n);
+  }
+  function alphaNumber(value) {
+    var n = Math.floor(value || 1);
+    var out = '';
+    while (n > 0) {
+      var r = (n - 1) % 26;
+      out = String.fromCharCode(65 + r) + out;
+      n = Math.floor((n - 1) / 26);
+    }
+    return out || 'A';
+  }
+  function formatHeadingNumber(style, path) {
+    if (style === 'decimal') return path.join('.');
+    if (style === 'decimal-dot') return path.join('.') + '.';
+    if (style === 'chinese') {
+      return path.map(function (n, i) {
+        if (i === 0) return chineseNumber(n) + '、';
+        if (i === 1) return '（' + chineseNumber(n) + '）';
+        if (i === 2) return n + '.';
+        return '（' + n + '）';
+      }).join('');
+    }
+    if (style === 'roman') {
+      return path.map(function (n, i) {
+        if (i === 0) return romanNumber(n) + '.';
+        if (i === 1) return alphaNumber(n) + '.';
+        return n + '.';
+      }).join('');
+    }
+    return path.join('.');
+  }
+  function firstHeadingTextNode(heading) {
+    if (!heading) return null;
+    var walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT, null, false);
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      if (node.nodeValue && node.nodeValue.trim()) return node;
+    }
+    return null;
+  }
+  function stripHeadingNumber(heading) {
+    var node = firstHeadingTextNode(heading);
+    if (!node) return;
+    var text = node.nodeValue;
+    for (var i = 0; i < HEADING_NUMBER_PATTERNS.length; i++) {
+      var next = text.replace(HEADING_NUMBER_PATTERNS[i], '');
+      if (next !== text) {
+        if (!heading._sfManualHeadingPrefix) {
+          heading._sfManualHeadingPrefix = text.slice(0, text.length - next.length);
+        }
+        node.nodeValue = next;
+        return;
+      }
+    }
+  }
+  function clearHeadingNumbers(root) {
+    if (!root) return;
+    $$('.sf-heading-no', root).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    $$('h1,h2,h3,h4,h5,h6', root).forEach(function (heading) {
+      if (!heading._sfManualHeadingPrefix) return;
+      var node = firstHeadingTextNode(heading);
+      if (node) node.nodeValue = heading._sfManualHeadingPrefix + node.nodeValue;
+      heading._sfManualHeadingPrefix = '';
+    });
+  }
+  function numberHeadings(root, style) {
+    if (!root) return;
+    clearHeadingNumbers(root);
+    style = normalizeHeadingNumbering(style);
+    if (style === 'none') return;
+    var headings = $$('h1,h2,h3,h4,h5,h6', root);
+    if (!headings.length) return;
+    var stack = [];
+    var topCount = 0;
+    headings.forEach(function (heading) {
+      var level = parseInt(heading.tagName.charAt(1), 10) || 1;
+      while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+      var current;
+      if (!stack.length) {
+        topCount += 1;
+        current = topCount;
+      } else {
+        var parent = stack[stack.length - 1];
+        parent.children += 1;
+        current = parent.children;
+      }
+      var path = stack.map(function (entry) { return entry.count; });
+      path.push(current);
+      stripHeadingNumber(heading);
+      var numberText = formatHeadingNumber(style, path);
+      if (style !== 'chinese') numberText += ' ';
+      var label = document.createElement('span');
+      label.className = 'sf-heading-no';
+      label.textContent = numberText;
+      heading.insertBefore(label, heading.firstChild);
+      stack.push({ level: level, count: current, children: 0 });
+    });
+  }
+
   async function renderDoc() {
     var seq = ++docRenderSeq;
     var md = current.md;
@@ -1139,6 +1369,7 @@
     if (seq !== docRenderSeq || md !== current.md) return;
     doc.innerHTML = html;
     SF.markdown.ensureHeadingIds(doc);
+    numberHeadings(doc, headingNumbering);
     rewriteImages(doc);
     applyTermExclusions(doc);
     decorateCitations(doc);
@@ -1153,6 +1384,7 @@
     refreshTermHighlights();
     invalidateStickyHeadings();
     updateStickyHead();
+    scheduleEditorScrollbar();
     if (kbMap) scheduleNodeGraph(80);
     if (failed) SF.toast(failed + ' 条标注未能重新定位');
   }
@@ -1164,11 +1396,13 @@
     if (seq !== previewRenderSeq || md !== current.md) return;
     preview.innerHTML = html;
     SF.markdown.ensureHeadingIds(preview);
+    numberHeadings(preview, headingNumbering);
     rewriteImages(preview);
     applyTermExclusions(preview);
     decorateCitations(preview);
     previewMd = md;
     refreshTermHighlights();
+    scheduleEditorScrollbar();
   }
 
   function assetUrl(rel) {
@@ -1235,6 +1469,88 @@
     tab.savedMd = current.savedMd;
     tab.dirty = dirty;
   }
+  /* 记录当前标签的视图和滚动位置，切换回来后原位恢复。 */
+  function captureTabState() {
+    if (!current.path) return null;
+    var tab = findTab(current.path);
+    if (!tab) return null;
+    tab.view = view;
+    if (current.kind === 'md') {
+      tab.scrollY = view === 'wysiwyg' ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+      tab.sourceScroll = source.scrollTop;
+      tab.sourceScrollLeft = source.scrollLeft;
+      try { tab.sourceSelection = [source.selectionStart, source.selectionEnd]; } catch (e) { tab.sourceSelection = null; }
+      var pv = document.getElementById('preview-pane');
+      tab.previewScroll = pv ? pv.scrollTop : 0;
+    } else if (current.kind === 'code') {
+      tab.codeScroll = codeSource.scrollTop;
+      tab.codeScrollLeft = codeSource.scrollLeft;
+    } else {
+      tab.viewerScroll = viewerBody.scrollTop;
+    }
+    return tab;
+  }
+  /* 只缓存当前 DOM 的节点（DocumentFragment），不重新解析 Markdown。 */
+  function detachTabDom(tab) {
+    if (!tab || current.kind !== 'md') return;
+    if (view === 'wysiwyg' || (view === 'split' && renderedMd === current.md)) {
+      if (doc.firstChild) {
+        var frag = document.createDocumentFragment();
+        while (doc.firstChild) frag.appendChild(doc.firstChild);
+        tab.domCache = frag;
+        tab.domCacheMd = current.md;
+      } else {
+        tab.domCache = null;
+        tab.domCacheMd = '';
+      }
+    }
+    if (view === 'split' && previewMd === current.md) {
+      if (preview.firstChild) {
+        var pf = document.createDocumentFragment();
+        while (preview.firstChild) pf.appendChild(preview.firstChild);
+        tab.previewCache = pf;
+        tab.previewCacheMd = current.md;
+      } else {
+        tab.previewCache = null;
+        tab.previewCacheMd = '';
+      }
+    }
+  }
+  function cachePreviousTab(nextTab) {
+    if (!current.path || current.path === nextTab.path) return;
+    var prev = findTab(current.path);
+    if (!prev) return;
+    captureTabState();
+    detachTabDom(prev);
+  }
+  function restoreTabScroll(tab, mode, seq) {
+    requestAnimationFrame(function () {
+      if (seq !== showTabSeq) return;
+      if (current.kind === 'code') {
+        codeSource.scrollTop = tab.codeScroll || 0;
+        codeSource.scrollLeft = tab.codeScrollLeft || 0;
+        codeLines.scrollTop = codeSource.scrollTop;
+      } else if (current.kind !== 'md') {
+        viewerBody.scrollTop = tab.viewerScroll || 0;
+      } else if (mode === 'wysiwyg') {
+        scrollWindowTo(tab.scrollY || 0);
+      } else if (mode === 'source' || mode === 'split') {
+        /* 先恢复选区再恢复滚动：setSelectionRange 可能把 textarea 自动滚到光标处。 */
+        if (tab.sourceSelection) {
+          try { source.setSelectionRange(tab.sourceSelection[0], tab.sourceSelection[1]); } catch (e) {}
+        }
+        source.scrollTop = tab.sourceScroll || 0;
+        source.scrollLeft = tab.sourceScrollLeft || 0;
+        lineNumbers.scrollTop = source.scrollTop;
+        if (mode === 'split') {
+          var pv = document.getElementById('preview-pane');
+          if (pv) pv.scrollTop = tab.previewScroll || 0;
+        }
+      }
+      if (mode === 'wysiwyg') updateProgress();
+      syncEditorScrollbar();
+    });
+  }
   function renderTabs() {
     tabsEl.innerHTML = '';
     tabs.forEach(function (tab) {
@@ -1288,6 +1604,7 @@
     refreshTermHighlights();
     if (!isEditable()) hideStickyHead();
     if (!isEditable()) updateRegistersFor(null);
+    scheduleEditorScrollbar();
   }
   var showTabSeq = 0;
   async function showTab(tab) {
@@ -1295,20 +1612,16 @@
     /* 文献库与编号整理放在切换状态之前完成：
        否则文件读取期间标题已更新、正文还是上一标签的内容，出现「标题与正文不一致」的闪现。 */
     var resolved = { md: tab.md, dirty: !!tab.dirty, entries: null, fromFile: false };
-    if ((tab.kind || 'md') === 'md') {
-      var lib = await loadRefLibrary(tab.path, tab.md);
-      if (tabSeq !== showTabSeq) return;
-      var canonical = SF.citations.normalize(tab.md, lib.entries);
-      resolved.entries = canonical.entries;
-      resolved.fromFile = lib.fromFile;
-      if (canonical.markdown !== tab.md) {
-        resolved.md = canonical.markdown;
-        resolved.dirty = true;
-        tab.md = canonical.markdown;
-        tab.dirty = true;
-      }
-    }
+    /* P1 文献库已迁移到全局 SQLite；旧 .refs.json 只在显式兼容路径中读取，
+       切换标签时不再做 [[cite:]] 重编号或改造正文。 */
 
+    var restoreView = VIEWS.indexOf(tab.view) >= 0 ? tab.view : view;
+    var useDocCache = (restoreView === 'wysiwyg' || restoreView === 'split') &&
+      !!tab.domCache && tab.domCacheMd === tab.md;
+    var usePreviewCache = restoreView === 'split' &&
+      !!tab.previewCache && tab.previewCacheMd === tab.md;
+    cachePreviousTab(tab);
+    view = restoreView;
     current = {
       path: tab.path,
       dir: SF.dirname(tab.path),
@@ -1326,12 +1639,24 @@
     workspace.setActive(current.path);
     store('sf-desk-last', current.path);
     viewerBody.innerHTML = '';
+    doc.innerHTML = '';
+    preview.innerHTML = '';
     imageEl = null;
     if (current.kind === 'md') {
       mdDirty = false;
-      renderedMd = null;
-      previewMd = null;
+      renderedMd = useDocCache ? tab.md : null;
+      previewMd = usePreviewCache ? tab.md : null;
       lineNumbersFor = '';
+      if (useDocCache) {
+        doc.appendChild(tab.domCache);
+        tab.domCache = null;
+        tab.domCacheMd = '';
+      }
+      if (usePreviewCache) {
+        preview.appendChild(tab.previewCache);
+        tab.previewCache = null;
+        tab.previewCacheMd = '';
+      }
       setDocLoaded(true);
       annotations.load(loadAnnotations());
       /* 文献库已在切换标签前载入，这里只接回结果并决定是否落盘。 */
@@ -1346,7 +1671,7 @@
         /* 旧文档首次迁移：把从正文尾部读到的条目落盘成 .refs.json。 */
         saveRefLibrary();
       }
-      await setView(view, { force: true });
+      await setView(restoreView, { force: true });
       if (tabSeq !== showTabSeq) return;
       if (kbMap) {
         kbMap.load(current.path || '');
@@ -1383,9 +1708,16 @@
       footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : '图片') + ' · ' + SF.basename(current.path);
       wordEl.textContent = '';
     }
+    tab.view = restoreView;
     viewChrome();
     renderTabs();
     updateSelectionCount();
+    restoreTabScroll(tab, restoreView, tabSeq);
+    setTimeout(function () {
+      if (SF.refs && current.path) {
+        SF.refs.ensureLoaded().then(syncGraphCitations).catch(function () {});
+      }
+    }, 300);
   }
   async function activateTab(path) {
     if (path === current.path) return;
@@ -1415,17 +1747,22 @@
     if (current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
     captureCurrent();
     if (current.path) saveAnnotations();
+    var openSeq = beginOpenProgress('正在打开 ' + SF.basename(path) + '…');
     try {
       var tab = { path: path, title: SF.basename(path), kind: kind, md: '', savedMd: '', dirty: false };
       if (kind === 'md' || kind === 'code') {
         var md = await api.readDoc(path);
+        updateOpenProgress(openSeq, '正在解析文档…', 42);
         tab.md = md;
         tab.savedMd = md;
         if (kind === 'md') tab.title = titleFromMarkdown(md, path);
       }
+      updateOpenProgress(openSeq, '正在渲染…', 72);
       tabs.push(tab);
       await showTab(tab);
+      finishOpenProgress(openSeq);
     } catch (err) {
+      finishOpenProgress(openSeq);
       SF.toast('打开失败：' + (err && err.message ? err.message : err));
     }
   }
@@ -3001,15 +3338,14 @@
     termTipEl.__bound = true;
     document.addEventListener('mouseover', function (event) {
       if (SF.tips && !SF.tips.enabled('term')) return;
+      if (event.target.closest && event.target.closest('a[href]')) return;
       var mark = event.target.closest ? event.target.closest('.term-mark') : null;
       if (!mark) return;
       var text = mark.getAttribute('data-term-tip') || '';
       if (!text) return;
       clearTimeout(termTipTimer);
       termTipTimer = setTimeout(function () {
-        termTipEl.textContent = text;
-        termTipEl.classList.add('show');
-        placeTermTip(mark);
+        infoText('术语', text);
       }, 40);
     });
     document.addEventListener('mouseout', function (event) {
@@ -3333,8 +3669,8 @@
     if (tableId) button.setAttribute('data-table-id', tableId);
     return button;
   }
-  function regGroupNode(group) {
-    var box = regEl('div', 'reg-group');
+  function regGroupNode(group, overlap) {
+    var box = regEl('div', 'reg-group' + (overlap ? ' reg-overlap' : ''));
     box.setAttribute('data-group-id', group.id);
     var head = regEl('div', 'reg-group-head');
     head.draggable = true;
@@ -3363,6 +3699,11 @@
     sub.appendChild(widthEl);
     sub.appendChild(regEl('span', 'reg-group-meta',
       group.tables.length + ' 表 · ' + SF.regmap.countRegisters([group]) + ' 寄存器'));
+    if (overlap) {
+      var overlapEl = regEl('span', 'reg-overlap-badge', '地址重叠');
+      overlapEl.title = '这个组的地址范围与其他组重叠';
+      sub.appendChild(overlapEl);
+    }
     box.appendChild(sub);
 
     var list = regEl('ul', 'reg-tables');
@@ -3413,8 +3754,24 @@
     }
     if (empty) empty.style.display = 'none';
     var fragment = document.createDocumentFragment();
-    regGroups.forEach(function (group) {
-      fragment.appendChild(regGroupNode(group));
+    var entries = regGroups.map(function (group, index) {
+      return { group: group, index: index, interval: regGroupAddressInterval(group) };
+    });
+    entries.sort(function (a, b) {
+      return compareRegIntervals(a.interval, b.interval) || (a.index - b.index);
+    });
+    var overlaps = entries.map(function () { return false; });
+    entries.forEach(function (entry, i) {
+      entries.forEach(function (other, j) {
+        if (j <= i) return;
+        if (regIntervalsOverlap(entry.interval, other.interval)) {
+          overlaps[i] = true;
+          overlaps[j] = true;
+        }
+      });
+    });
+    entries.forEach(function (entry, index) {
+      fragment.appendChild(regGroupNode(entry.group, overlaps[index]));
     });
     tree.appendChild(fragment);
   }
@@ -3772,6 +4129,89 @@
     regTableEdit = null;
     regRegisterEdit = null;
   }
+  function regAddressNumber(value) {
+    var textValue = String(value == null ? '' : value).trim().replace(/_/g, '')
+      .replace(/[–—−]/g, '-');
+    if (!textValue) return NaN;
+    var hex = /^(-?)0x([0-9a-f]+)$/i.exec(textValue);
+    if (hex) return (hex[1] ? -1 : 1) * parseInt(hex[2], 16);
+    if (/^-?\d+$/.test(textValue)) return parseInt(textValue, 10);
+    return NaN;
+  }
+  function regAddressSpan(value) {
+    var textValue = String(value == null ? '' : value).trim().replace(/_/g, '')
+      .replace(/[–—−]/g, '-');
+    var pair = /^(-?(?:0x[0-9a-f]+|\d+))\s*-\s*(-?(?:0x[0-9a-f]+|\d+))$/i.exec(textValue);
+    if (pair) {
+      var first = regAddressNumber(pair[1]);
+      var second = regAddressNumber(pair[2]);
+      if (isFinite(first) && isFinite(second)) {
+        return { start: Math.min(first, second), end: Math.max(first, second) };
+      }
+    }
+    var single = regAddressNumber(textValue);
+    return isFinite(single) ? { start: single, end: single } : null;
+  }
+  function registerAddressInterval(register, base) {
+    if (!register) return null;
+    var offset = regAddressNumber(register.offset);
+    if (!isFinite(offset) && register.range) {
+      var fallbackRange = regAddressSpan(register.range);
+      if (fallbackRange) offset = fallbackRange.start;
+    }
+    if (!isFinite(offset)) return null;
+    var add = isFinite(base) ? base : 0;
+    var start = offset, end = offset;
+    if (register.range) {
+      var range = regAddressSpan(register.range);
+      if (range) { start = range.start; end = range.end; }
+    }
+    if (start === end && !register.range) {
+      var bytes = Math.max(1, Math.ceil((parseInt(register.width, 10) || 32) / 8));
+      end = offset + bytes - 1;
+    }
+    return { start: add + Math.min(start, end), end: add + Math.max(start, end) };
+  }
+  function regIntervalsOverlap(a, b) {
+    return !!(a && b && a.start <= b.end && b.start <= a.end);
+  }
+  function regGroupAddressInterval(group) {
+    if (!group) return null;
+    var base = regAddressNumber(group.base);
+    var start = Infinity, end = -Infinity;
+    (group.tables || []).forEach(function (table) {
+      var tableBase = regAddressNumber(table.base);
+      if (!isFinite(tableBase)) tableBase = isFinite(base) ? base : 0;
+      (table.registers || []).forEach(function (register) {
+        var interval = registerAddressInterval(register, tableBase);
+        if (!interval) return;
+        start = Math.min(start, interval.start);
+        end = Math.max(end, interval.end);
+      });
+    });
+    if (group.size) {
+      var size = regAddressNumber(group.size);
+      if (isFinite(size) && isFinite(base)) {
+        start = Math.min(start, base);
+        end = Math.max(end, base + Math.max(0, size) - 1);
+      }
+    }
+    if (!isFinite(start) || !isFinite(end)) {
+      return isFinite(base) ? { start: base, end: base } : null;
+    }
+    if (isFinite(base)) start = Math.min(start, base);
+    return { start: start, end: end };
+  }
+  function compareRegIntervals(a, b) {
+    if (a && b) {
+      if (a.start !== b.start) return a.start - b.start;
+      if (a.end !== b.end) return a.end - b.end;
+      return 0;
+    }
+    if (a) return -1;
+    if (b) return 1;
+    return 0;
+  }
   function renderRegTableRows() {
     var host = document.getElementById('regtable-rows');
     if (!host || !regTableEdit) return;
@@ -3783,8 +4223,26 @@
       host.appendChild(regEl('div', 'reg-empty-group', '还没有表项，点击「＋ 寄存器」添加。'));
       return;
     }
-    draft.registers.forEach(function (register, index) {
-      var row = regEl('div', 'regrow');
+    var entries = draft.registers.map(function (register, index) {
+      return { register: register, index: index, interval: registerAddressInterval(register, 0) };
+    });
+    entries.sort(function (a, b) {
+      return compareRegIntervals(a.interval, b.interval) || (a.index - b.index);
+    });
+    var overlaps = entries.map(function () { return false; });
+    entries.forEach(function (entry, i) {
+      entries.forEach(function (other, j) {
+        if (j <= i) return;
+        if (regIntervalsOverlap(entry.interval, other.interval)) {
+          overlaps[i] = true;
+          overlaps[j] = true;
+        }
+      });
+    });
+    entries.forEach(function (entry, listIndex) {
+      var register = entry.register;
+      var index = entry.index;
+      var row = regEl('div', 'regrow' + (overlaps[listIndex] ? ' reg-overlap' : ''));
       row.appendChild(regEl('span', 'regrow-offset', register.offset || '—'));
       row.appendChild(regEl('span', 'regrow-name', register.name || '未命名寄存器'));
       var meta = [];
@@ -3793,6 +4251,11 @@
       if (register.reset) meta.push('复位 ' + register.reset);
       if (register.fields && register.fields.length) meta.push(register.fields.length + ' 位域');
       row.appendChild(regEl('span', 'regrow-meta', meta.join(' · ')));
+      if (overlaps[listIndex]) {
+        var overlap = regEl('span', 'regrow-overlap', '地址重叠');
+        overlap.title = '这个寄存器的地址范围与其他寄存器重叠';
+        row.appendChild(overlap);
+      }
       var actions = regEl('div', 'regrow-actions');
       var edit = regEl('button', 'reg-act', '✎');
       edit.type = 'button';
@@ -3826,18 +4289,9 @@
     var splitBytes = splitSelect ? parseInt(splitSelect.value, 10) || 0 : 0;
     if ([1, 2, 4, 8].indexOf(splitBytes) < 0) splitBytes = 0;
     regTableEdit.draft.splitBytes = splitBytes;
-    var seenOffsets = Object.create(null);
-    var duplicateOffset = '';
-    regTableEdit.draft.registers.forEach(function (register) {
-      var key = String(register.offset || '').trim().toLowerCase();
-      if (!key) return;
-      if (seenOffsets[key]) duplicateOffset = register.offset;
-      seenOffsets[key] = true;
+    regTableEdit.draft.registers.sort(function (a, b) {
+      return compareRegIntervals(registerAddressInterval(a, 0), registerAddressInterval(b, 0));
     });
-    if (duplicateOffset) {
-      SF.toast('寄存器偏移重复：' + duplicateOffset + '，请先修改');
-      return;
-    }
     var group = findRegGroup(regTableEdit.groupId);
     if (!group) { closeRegTableEditor(); return; }
     if (regTableEdit.isNew) {
@@ -4344,6 +4798,8 @@
     }
     var helpClose = document.getElementById('help-close');
     if (helpClose) helpClose.addEventListener('click', closeHelp);
+    var helpCloseTop = document.getElementById('help-close-top');
+    if (helpCloseTop) helpCloseTop.addEventListener('click', closeHelp);
     var helpRepo = document.getElementById('help-repo');
     if (helpRepo) {
       helpRepo.addEventListener('click', function (event) {
@@ -4362,7 +4818,10 @@
     if (SF.regmap.bindHover) SF.regmap.bindHover();
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      if (regModalOpen('register-editor')) {
+      if (regModalOpen('node-file-editor')) {
+        event.stopPropagation();
+        if (kbMap && kbMap.closeFilePicker) kbMap.closeFilePicker();
+      } else if (regModalOpen('register-editor')) {
         event.stopPropagation();
         closeRegisterEditor();
       } else if (regModalOpen('regtable-editor')) {
@@ -4387,10 +4846,116 @@
     });
   }
 
+  function syncGraphSettingsControls() {
+    if (!kbMap) return;
+    var staticBox = document.getElementById('kb-static');
+    if (staticBox && kbMap.staticVisible) staticBox.checked = !!kbMap.staticVisible();
+    var dynamicBox = document.getElementById('kb-dynamic');
+    if (dynamicBox && kbMap.dynamicVisible) dynamicBox.checked = !!kbMap.dynamicVisible();
+    var focusBox = document.getElementById('kb-focus-only');
+    if (focusBox && kbMap.focusOnly) focusBox.checked = !!kbMap.focusOnly();
+    $$('#settings-editor input[data-level]').forEach(function (box) {
+      var level = parseInt(box.getAttribute('data-level'), 10);
+      if (kbMap.headingLevelVisible) box.checked = !!kbMap.headingLevelVisible(level);
+    });
+    var fileLayout = document.getElementById('kb-file-layout');
+    if (fileLayout && kbMap.fileLayout) fileLayout.value = kbMap.fileLayout();
+    var followBox = document.getElementById('settings-graph-children-follow');
+    if (followBox && kbMap.childrenFollow) followBox.checked = !!kbMap.childrenFollow();
+    var interactionBox = document.getElementById('kb-interaction-enabled');
+    var force = kbMap.forceSettings ? kbMap.forceSettings() : null;
+    if (interactionBox && force) interactionBox.checked = force.interactionEnabled !== false;
+    syncGraphInteractionControls();
+    if (force) {
+      var repelBox = document.getElementById('kb-repel-enabled');
+      if (repelBox) repelBox.checked = !!force.repelEnabled;
+      var repelStrength = document.getElementById('kb-repel-strength');
+      if (repelStrength) repelStrength.value = String(force.repelStrength);
+      var repelRadius = document.getElementById('kb-repel-radius');
+      if (repelRadius) repelRadius.value = String(force.repelRadius);
+      var elasticBox = document.getElementById('kb-elastic-enabled');
+      if (elasticBox) elasticBox.checked = !!force.elasticEnabled;
+      var elasticStrength = document.getElementById('kb-elastic-strength');
+      if (elasticStrength) elasticStrength.value = String(force.elasticStrength);
+      var elasticRest = document.getElementById('kb-elastic-rest');
+      if (elasticRest) elasticRest.value = String(force.elasticRest);
+      var elasticHops = document.getElementById('kb-elastic-hops');
+      if (elasticHops) elasticHops.value = String(force.elasticHops);
+      var inertia = document.getElementById('kb-inertia');
+      if (inertia && typeof force.inertiaGain === 'number') inertia.value = String(force.inertiaGain);
+      var attract = document.getElementById('kb-attract');
+      if (attract && typeof force.attractStrength === 'number') attract.value = String(force.attractStrength);
+      syncGraphForceOutputs();
+    }
+  }
+  function syncGraphInteractionControls() {
+    var interactionBox = document.getElementById('kb-interaction-enabled');
+    var followBox = document.getElementById('settings-graph-children-follow');
+    var followRow = document.getElementById('settings-graph-children-follow-row');
+    if (!interactionBox || !followBox) return;
+    var on = !!interactionBox.checked;
+    followBox.disabled = on;
+    if (followRow) followRow.classList.toggle('is-disabled', on);
+    followBox.title = on ? '相互作用开启时，父子跟随暂时由节点间作用力替代' : '';
+  }
+  function syncGraphForceOutputs() {
+    ['kb-repel-strength', 'kb-repel-radius', 'kb-elastic-strength', 'kb-elastic-rest', 'kb-inertia', 'kb-attract'].forEach(function (id) {
+      var input = document.getElementById(id);
+      var output = document.getElementById(id + '-value');
+      if (input && output) output.textContent = input.value;
+    });
+  }
+  function graphNumberControl(id, fallback) {
+    var el = document.getElementById(id);
+    var num = el ? parseFloat(el.value) : NaN;
+    return isFinite(num) ? num : fallback;
+  }
+  function applyGraphSettingsFromControls() {
+    var staticBox = document.getElementById('kb-static');
+    var dynamicBox = document.getElementById('kb-dynamic');
+    var focusBox = document.getElementById('kb-focus-only');
+    var fileLayout = document.getElementById('kb-file-layout');
+    var followBox = document.getElementById('settings-graph-children-follow');
+    var interactionBox = document.getElementById('kb-interaction-enabled');
+    var repelBox = document.getElementById('kb-repel-enabled');
+    var elasticBox = document.getElementById('kb-elastic-enabled');
+    var levels = {};
+    $$('#settings-editor input[data-level]').forEach(function (box) {
+      levels[parseInt(box.getAttribute('data-level'), 10)] = !!box.checked;
+    });
+    if (kbMap && kbMap.applySettings) {
+      kbMap.applySettings({
+        staticVisible: staticBox ? staticBox.checked : true,
+        dynamicVisible: dynamicBox ? dynamicBox.checked : true,
+        focusOnly: focusBox ? focusBox.checked : false,
+        headingLevels: levels,
+        fileLayout: fileLayout ? fileLayout.value : 'left',
+        childrenFollow: followBox ? followBox.checked : true,
+        interactionEnabled: interactionBox ? interactionBox.checked : true,
+        repelEnabled: repelBox ? repelBox.checked : true,
+        repelStrength: graphNumberControl('kb-repel-strength', 0.6),
+        repelRadius: graphNumberControl('kb-repel-radius', 160),
+        elasticEnabled: elasticBox ? elasticBox.checked : true,
+        elasticStrength: graphNumberControl('kb-elastic-strength', 0.55),
+        elasticRest: graphNumberControl('kb-elastic-rest', 180),
+        elasticHops: graphNumberControl('kb-elastic-hops', 2),
+        inertiaGain: graphNumberControl('kb-inertia', 0.45),
+        attractStrength: graphNumberControl('kb-attract', 0.18)
+      });
+    } else if (followBox) {
+      try { localStorage.setItem('sf-nodegraph-children-follow', followBox.checked ? '1' : '0'); } catch (e) {}
+      if (interactionBox) {
+        try { localStorage.setItem('sf-nodegraph-interaction', interactionBox.checked ? '1' : '0'); } catch (e) {}
+      }
+    }
+  }
   function openSettings() {
     renderActivityOrder();
+    syncGraphSettingsControls();
     var select = document.getElementById('settings-reg-split');
     if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
+    var numberingSelect = document.getElementById('settings-heading-numbering');
+    if (numberingSelect) numberingSelect.value = normalizeHeadingNumbering(headingNumbering);
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
@@ -4483,8 +5048,12 @@
     return true;
   }
   function saveSettings() {
+    var oldHeadingNumbering = headingNumbering;
     var select = document.getElementById('settings-reg-split');
     var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
+    var numberingSelect = document.getElementById('settings-heading-numbering');
+    headingNumbering = normalizeHeadingNumbering(numberingSelect ? numberingSelect.value : headingNumbering);
+    store(HEADING_NUMBERING_KEY, headingNumbering);
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
@@ -4492,12 +5061,20 @@
     var motionBox = document.getElementById('settings-motion');
     var motionOn = motionBox ? motionBox.checked : (SF.motion ? SF.motion.enabled() : true);
     if (SF.motion) SF.motion.setEnabled(motionOn);
+    var followBox = document.getElementById('settings-graph-children-follow');
+    var childrenFollow = followBox ? followBox.checked : true;
+    applyGraphSettingsFromControls();
     closeSettings();
     SF.regmap.refreshFigures(doc);
     SF.regmap.refreshFigures(preview);
     if (regModalOpen('register-editor')) updateRegFieldRanges();
+    if (headingNumbering !== oldHeadingNumbering && docLoaded) {
+      if (view === 'wysiwyg') renderDoc();
+      else if (view === 'split') renderPreview();
+    }
     SF.toast('设置已保存：默认拆分单位每 ' + applied + ' 字节' +
-      (motionOn ? '' : '；过渡动画已关闭'));
+      (motionOn ? '' : '；过渡动画已关闭') +
+      (childrenFollow ? '；拖动父节点时子节点跟随' : '；拖动仅移动当前节点'));
   }
 
   function onSelectionTerm(pending) {
@@ -4655,53 +5232,344 @@
       listEl.appendChild(item);
     });
   }
-  /* 文献侧栏：已引用 / 未引用两组，均可折叠；条目以文献库为准，编号按正文出现顺序。 */
+  /* P1 参考文献侧栏：工作区全局库，搜索/样式切换/插入/编辑/删除。 */
+  var refPanelTab = 'current';
   function renderRefPanel(md) {
     var listEl = document.getElementById('ref-list');
     var emptyEl = document.getElementById('refs-empty');
-    var countEl = document.getElementById('ref-count');
     if (!listEl) return;
-    var source = md == null ? '' : String(md);
-    var numbers = md == null ? {} : SF.citations.numbering(source);
-    var cites = md == null ? [] : SF.citations.parseCitations(source);
-    var byKey = Object.create(null);
-    cites.forEach(function (cite) {
-      if (!byKey[cite.key]) byKey[cite.key] = [];
-      byKey[cite.key].push(cite);
+    if (!SF.refs) {
+      if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = '参考文献模块未加载'; }
+      return;
+    }
+    SF.refs.ensureLoaded().then(function () {
+      renderRefTabs();
+      if (refPanelTab === 'current') renderCurrentRefs();
+      else renderGlobalRefList();
+      syncGraphCitations();
     });
-    var tailText = Object.create(null);
-    if (md != null) {
-      SF.markdown.parseReferences(source).entries.forEach(function (entry) {
-        var key = SF.citations.cleanKey(entry.key);
-        if (key && tailText[key] == null) tailText[key] = entry.text;
+  }
+
+  function renderRefTabs() {
+    var tabsEl = document.getElementById('ref-library-tabs');
+    if (!tabsEl || !SF.refs) return;
+    tabsEl.innerHTML = '';
+    var currentBtn = document.createElement('button');
+    currentBtn.type = 'button';
+    currentBtn.textContent = '当前引用';
+    currentBtn.className = refPanelTab === 'current' ? 'on' : '';
+    currentBtn.addEventListener('click', function () {
+      refPanelTab = 'current';
+      renderRefTabs();
+      renderCurrentRefs();
+    });
+    tabsEl.appendChild(currentBtn);
+    SF.refs.libraries().forEach(function (lib) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = (lib.name || lib.id) + (lib.count != null ? ' · ' + lib.count : '');
+      btn.title = lib.name || lib.id;
+      btn.className = refPanelTab === lib.id ? 'on' : '';
+      btn.addEventListener('click', function () {
+        SF.refs.setActiveLibrary(lib.id).then(function () {
+          refPanelTab = lib.id;
+          renderRefTabs();
+          renderGlobalRefList();
+        });
+      });
+      btn.addEventListener('contextmenu', function (event) {
+        event.preventDefault();
+        if (lib.id === 'default') return;
+        openContextMenu([ctxGroup('文献库', [
+          ctxItem('重命名文献库…', async function () {
+            var name = window.prompt('文献库名称', lib.name || lib.id);
+            if (!name || !String(name).trim()) return;
+            try {
+              await SF.api.refsLibraryRename(lib.id, String(name).trim());
+              await SF.refs.ensureLoaded(true);
+              renderRefTabs();
+              SF.toast('文献库已重命名');
+            } catch (err) { SF.toast('重命名失败：' + (err && err.message ? err.message : err)); }
+          }),
+          ctxItem('删除文献库', async function () {
+            if (!window.confirm('删除文献库「' + (lib.name || lib.id) + '」？库必须为空。')) return;
+            try {
+              await SF.refs.removeLibrary(lib.id);
+              refPanelTab = 'current';
+              renderRefTabs();
+              renderCurrentRefs();
+              SF.toast('文献库已删除');
+            } catch (err) { SF.toast('删除失败：' + (err && err.message ? err.message : err)); }
+          }, { danger: true })
+        ])], event.clientX, event.clientY);
+      });
+      tabsEl.appendChild(btn);
+    });
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ref-tab-new';
+    addBtn.textContent = '+ 新建库';
+    addBtn.addEventListener('click', async function () {
+      var name = window.prompt('新文献库名称', '新文献库');
+      if (!name || !String(name).trim()) return;
+      try {
+        await SF.refs.createLibrary(String(name).trim());
+        renderRefTabs();
+        renderGlobalRefList();
+      } catch (err) {
+        SF.toast('新建文献库失败：' + (err && err.message ? err.message : err));
+      }
+    });
+    tabsEl.appendChild(addBtn);
+  }
+
+  function currentRefMarkdown() {
+    if (view === 'wysiwyg' && isEditable()) {
+      try { return SF.markdown.toMarkdown(doc); } catch (e) {}
+    }
+    return current.md || '';
+  }
+
+  function syncGraphCitations() {
+    if (!kbMap || !kbMap.setCitations || !SF.refs) return;
+    var cites = SF.refs.citationsInMarkdown(currentRefMarkdown());
+    var seen = Object.create(null);
+    var list = [];
+    var sourceByKey = Object.create(null);
+    if (view === 'wysiwyg' && isEditable()) {
+      var headings = Array.prototype.slice.call(doc.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+      Array.prototype.forEach.call(doc.querySelectorAll('.sf-pandoc-cite'), function (span) {
+        var heading = null;
+        headings.forEach(function (h) {
+          if (h.compareDocumentPosition(span) & Node.DOCUMENT_POSITION_FOLLOWING) heading = h;
+        });
+        if (!heading || !heading.id) return;
+        SF.refs.citationsInMarkdown(citeSpanRaw(span)).forEach(function (cite) {
+          sourceByKey[String(cite.key).toLowerCase()] = 'heading:' + heading.id;
+        });
       });
     }
-
-    var citedKeys = Object.create(null);
-    var cited = [];
-    Object.keys(numbers).sort(function (a, b) { return numbers[a] - numbers[b]; }).forEach(function (key) {
-      citedKeys[key] = true;
-      cited.push({
-        key: key,
-        number: numbers[key],
-        text: refEntryText(key) || tailText[key] || '（缺少条目内容）',
-        occurrences: byKey[key] || []
+    cites.forEach(function (cite) {
+      var lower = String(cite.key).toLowerCase();
+      if (seen[lower]) return;
+      seen[lower] = true;
+      var item = SF.refs.itemByKey(cite.key);
+      list.push({
+        key: cite.key,
+        id: item && item.id ? item.id : 'key:' + lower,
+        title: item ? (SF.refs.itemTitle(item) || '') : '缺失文献',
+        source: sourceByKey[lower] || ''
       });
     });
-    var uncited = [];
-    (md == null ? [] : refLib.entries).forEach(function (entry) {
-      var key = SF.citations.cleanKey(entry.key);
-      if (!key || citedKeys[key]) return;
-      uncited.push({ key: key, number: 0, text: entry.text, occurrences: [] });
-    });
+    kbMap.setCitations(list);
+  }
 
+  function renderCurrentRefs() {
+    var listEl = document.getElementById('ref-list');
+    var emptyEl = document.getElementById('refs-empty');
+    if (!listEl || !SF.refs) return;
+    var citations = SF.refs.citationsInMarkdown(currentRefMarkdown());
     listEl.innerHTML = '';
-    var total = cited.length + uncited.length;
-    if (countEl) countEl.textContent = String(total);
-    if (emptyEl) emptyEl.style.display = total ? 'none' : 'block';
-    if (!total) return;
-    listEl.appendChild(refGroupEl('cited', '已引用', cited, false));
-    listEl.appendChild(refGroupEl('uncited', '未引用', uncited, true));
+    if (emptyEl) {
+      emptyEl.style.display = citations.length ? 'none' : 'block';
+      emptyEl.textContent = citations.length ? '' : '当前文档没有 Pandoc 引用。';
+    }
+    var actions = document.createElement('div');
+    actions.className = 'ref-current-actions';
+    var allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.textContent = '移除全部引用';
+    allBtn.disabled = !citations.length;
+    allBtn.addEventListener('click', function () { removeAllCurrentCitations(); });
+    actions.appendChild(allBtn);
+    listEl.appendChild(actions);
+    citations.forEach(function (cite) {
+      var item = SF.refs.itemByKey(cite.key);
+      var row = document.createElement('div');
+      row.className = 'ref-item';
+      var head = document.createElement('div');
+      head.className = 'ref-head';
+      var key = document.createElement('span');
+      key.className = 'ref-key';
+      key.textContent = '[@' + cite.key + ']';
+      var title = document.createElement('span');
+      title.className = 'ref-title';
+      title.textContent = item ? (SF.refs.itemTitle(item) || '（无标题）') : '缺失文献';
+      head.appendChild(key);
+      head.appendChild(title);
+      var meta = document.createElement('div');
+      meta.className = 'ref-meta';
+      meta.textContent = (item ? (SF.refs.itemMeta(item) || '') : '文献库中找不到此 key') + ' · 引用 ' + cite.count + ' 次';
+      var rowActions = document.createElement('div');
+      rowActions.className = 'ref-actions';
+      var jump = document.createElement('button');
+      jump.type = 'button';
+      jump.textContent = '定位';
+      jump.addEventListener('click', function () { jumpToCitation(cite.key); });
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '解除引用';
+      remove.addEventListener('click', function () { removeCitationKey(cite.key); });
+      rowActions.appendChild(jump);
+      rowActions.appendChild(remove);
+      row.appendChild(head);
+      row.appendChild(meta);
+      row.appendChild(rowActions);
+      listEl.appendChild(row);
+    });
+  }
+
+  function citeSpanRaw(span) {
+    return span && span.getAttribute ? (span.getAttribute('data-cite-raw') || span.textContent || '') : '';
+  }
+
+  function keyInCitationRaw(raw, key) {
+    var re = /-?@([A-Za-z0-9_:.\-\u4e00-\u9fff]+)/g;
+    var m;
+    while ((m = re.exec(String(raw || '')))) {
+      if (m[1].toLowerCase() === String(key || '').toLowerCase()) return true;
+    }
+    return false;
+  }
+
+  function jumpToCitation(key) {
+    if (!isEditable()) return;
+    var spans = Array.prototype.slice.call(doc.querySelectorAll('.sf-pandoc-cite'));
+    for (var i = 0; i < spans.length; i++) {
+      if (keyInCitationRaw(citeSpanRaw(spans[i]), key)) {
+        spans[i].scrollIntoView({ block: 'center' });
+        var range = document.createRange();
+        range.selectNodeContents(spans[i]);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+    }
+    SF.toast('当前视图没有找到该引用');
+  }
+
+  async function removeCitationKey(key) {
+    if (!isEditable()) return;
+    if (view === 'wysiwyg') {
+      var spans = Array.prototype.slice.call(doc.querySelectorAll('.sf-pandoc-cite'));
+      var removed = 0;
+      spans.forEach(function (span) {
+        if (!keyInCitationRaw(citeSpanRaw(span), key)) return;
+        span.remove();
+        removed++;
+      });
+      if (!removed) { SF.toast('当前视图没有找到该引用'); return; }
+      current.md = SF.markdown.toMarkdown(doc);
+      renderDoc();
+      renderPreview();
+      markDirty();
+    } else {
+      var text = current.md || '';
+      var re = /\[([^\]\n]*@[^\]\n]*)\]/g;
+      var changed = false;
+      text = text.replace(re, function (whole, inner) {
+        if (!keyInCitationRaw(inner, key)) return whole;
+        changed = true;
+        return '';
+      });
+      if (!changed) { SF.toast('当前视图没有找到该引用'); return; }
+      current.md = text;
+      if (source) source.value = text;
+      renderPreview();
+      markDirty();
+    }
+    renderCurrentRefs();
+    rerenderReferenceViews();
+    syncGraphCitations();
+    SF.toast('已解除引用（文献库条目未删除）');
+  }
+
+  async function removeAllCurrentCitations() {
+    if (!isEditable()) return;
+    if (!window.confirm('移除当前文档中的全部 Pandoc 引用？文献库条目不会删除。')) return;
+    if (view === 'wysiwyg') {
+      doc.querySelectorAll('.sf-pandoc-cite').forEach(function (span) { span.remove(); });
+      current.md = SF.markdown.toMarkdown(doc);
+      renderDoc();
+      renderPreview();
+      markDirty();
+    } else {
+      current.md = String(current.md || '').replace(/\[([^\]\n]*@[^\]\n]*)\]/g, '');
+      if (source) source.value = current.md;
+      renderPreview();
+      markDirty();
+    }
+    renderCurrentRefs();
+    rerenderReferenceViews();
+    syncGraphCitations();
+    SF.toast('已移除当前文档全部引用');
+  }
+
+  function renderGlobalRefList() {
+    var listEl = document.getElementById('ref-list');
+    var emptyEl = document.getElementById('refs-empty');
+    var countEl = document.getElementById('ref-count');
+    if (!listEl || !SF.refs) return;
+    var search = document.getElementById('ref-search');
+    var query = search ? String(search.value || '').trim().toLowerCase() : '';
+    var all = SF.refs.items();
+    var shown = all.filter(function (item) {
+      if (!query) return true;
+      var hay = [
+        item.citationKey, item.title, SF.refs.authorText(item),
+        item['container-title'], item.DOI
+      ].join(' ').toLowerCase();
+      return hay.indexOf(query) >= 0;
+    });
+    if (countEl) countEl.textContent = String(all.length);
+    if (emptyEl) {
+      emptyEl.style.display = all.length ? 'none' : 'block';
+      emptyEl.textContent = all.length
+        ? '没有匹配的文献'
+        : '文献库为空。点击「+ 文献」新建，或从文献库文件导入。';
+    }
+    listEl.innerHTML = '';
+    shown.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'ref-item';
+      row.setAttribute('data-ref-id', item.id || '');
+      var head = document.createElement('div');
+      head.className = 'ref-head';
+      var key = document.createElement('span');
+      key.className = 'ref-key';
+      key.textContent = '[' + (item.citationKey || '') + ']';
+      var title = document.createElement('span');
+      title.className = 'ref-title';
+      title.textContent = SF.refs.itemTitle(item) || '（无标题）';
+      head.appendChild(key);
+      head.appendChild(title);
+      var meta = document.createElement('div');
+      meta.className = 'ref-meta';
+      meta.textContent = SF.refs.itemMeta(item) || '（无作者/年份）';
+      var actions = document.createElement('div');
+      actions.className = 'ref-actions';
+      var insert = document.createElement('button');
+      insert.type = 'button';
+      insert.textContent = '插入';
+      insert.addEventListener('click', function () { insertCitation(item.citationKey); });
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = '编辑';
+      edit.addEventListener('click', function () { openRefItemEditor(item.id); });
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.textContent = '删除';
+      del.className = 'danger';
+      del.addEventListener('click', function () { deleteRefItem(item); });
+      actions.appendChild(insert);
+      actions.appendChild(edit);
+      actions.appendChild(del);
+      row.appendChild(head);
+      row.appendChild(meta);
+      row.appendChild(actions);
+      listEl.appendChild(row);
+    });
   }
 
   function refGroupEl(name, label, entries, isUncited) {
@@ -5248,7 +6116,10 @@
     if (link.kind !== 'internal') { openExternalUrl(link.target); return; }
     var id = link.target.replace(/^#/, '');
     try { id = decodeURIComponent(id); } catch (e) {}
-    if (view !== 'wysiwyg') await setView('wysiwyg');
+    if (view !== 'wysiwyg') {
+      if (link.line != null) jumpToLine(link.line);
+      return;
+    }
     if (!SF.links.jumpToId(doc, id)) SF.toast('未找到文内位置：' + id);
   }
 
@@ -5260,12 +6131,46 @@
     var timer = 0;
     var active = null;
 
-    function supFrom(node) {
+    function targetFrom(node) {
       if (!node || !node.closest) return null;
-      var sup = node.closest('sup.sf-cite[data-cite-key]');
-      if (!sup) return null;
-      for (var i = 0; i < roots.length; i++) if (roots[i].contains(sup)) return sup;
+      var target = node.closest('sup.sf-cite[data-cite-key], .sf-pandoc-cite[data-cite-raw]');
+      if (!target) return null;
+      for (var i = 0; i < roots.length; i++) if (roots[i].contains(target)) return target;
       return null;
+    }
+    function pandocCites(target) {
+      if (!target || !SF.refs || !SF.refs.citationsInMarkdown) return [];
+      return SF.refs.citationsInMarkdown(target.getAttribute('data-cite-raw') || target.textContent || '');
+    }
+    function pandocDetailHtml(target) {
+      var cites = pandocCites(target);
+      if (!cites.length) return '<span class="cite-tip-body">未解析出引用条目</span>';
+      return cites.map(function (cite) {
+        var item = SF.refs.itemByKey(cite.key);
+        if (!item) {
+          return '<div class="cite-tip-entry"><div class="cite-tip-key">[@' + SF.escapeHtml(cite.key) + ']</div>' +
+            '<div class="cite-tip-body">文献库中未找到该条目</div></div>';
+        }
+        var title = SF.refs.itemTitle(item);
+        var authors = SF.refs.authorText(item);
+        var year = SF.refs.itemYear(item);
+        var container = item['container-title'] || item.container || '';
+        var publisher = item.publisher || '';
+        var doi = item.DOI || '';
+        var url = item.URL || '';
+        var lines = [];
+        if (authors) lines.push(SF.escapeHtml(authors));
+        if (year) lines.push(SF.escapeHtml(year));
+        if (container) lines.push(SF.escapeHtml(container));
+        if (publisher) lines.push(SF.escapeHtml(publisher));
+        if (doi) lines.push('DOI: ' + SF.escapeHtml(doi));
+        if (url) lines.push(SF.escapeHtml(url));
+        return '<div class="cite-tip-entry">' +
+          '<div class="cite-tip-key">[@' + SF.escapeHtml(cite.key) + ']</div>' +
+          '<div class="cite-tip-title">' + SF.escapeHtml(title || '(无标题)') + '</div>' +
+          (lines.length ? '<div class="cite-tip-meta">' + lines.join('<br>') + '</div>' : '') +
+          '</div>';
+      }).join('');
     }
     function entryOf(key) {
       var target = SF.citations.cleanKey(key);
@@ -5293,21 +6198,33 @@
 
     document.addEventListener('mouseover', function (event) {
       if (SF.tips && !SF.tips.enabled('cite')) { if (active) hide(); return; }
-      var sup = supFrom(event.target);
-      if (!sup) { if (active) hide(); return; }
-      if (active === sup) return;
-      active = sup;
-      var key = SF.citations.cleanKey(sup.getAttribute('data-cite-key'));
-      var entry = entryOf(key);
+      var target = targetFrom(event.target);
+      if (!target) { if (active) hide(); return; }
+      if (active === target) return;
+      active = target;
       clearTimeout(timer);
+      var isPandoc = target.classList.contains('sf-pandoc-cite');
+      if (isPandoc) {
+        SF.refs.ensureLoaded().then(function () {
+          if (active !== target) return;
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            if (active !== target) return;
+            infoHtml('文献', pandocDetailHtml(target));
+          }, 60);
+        }).catch(function () {});
+        return;
+      }
+      var key = SF.citations.cleanKey(target.getAttribute('data-cite-key'));
+      var entry = entryOf(key);
       timer = setTimeout(function () {
-        fill(entry, key);
-        tipEl.classList.add('show');
-        place(sup);
+        var html = '<span class="cite-tip-key">[' + SF.escapeHtml(key) + ']</span>' +
+          '<span class="cite-tip-body">' + SF.escapeHtml(entry ? entry.text : '未找到对应文献条目') + '</span>';
+        infoHtml('文献', html);
       }, 60);
     });
     document.addEventListener('mouseout', function (event) {
-      var sup = supFrom(event.target);
+      var sup = targetFrom(event.target);
       if (!sup) return;
       var related = event.relatedTarget;
       if (related && sup.contains(related)) return;
@@ -5375,13 +6292,7 @@
     }
     function show(mark, ann) {
       active = mark;
-      tipEl.innerHTML = '';
-      var body = document.createElement('div');
-      body.className = 'note-tip-text';
-      body.textContent = '笔记：' + ann.note;
-      tipEl.appendChild(body);
-      tipEl.classList.add('show');
-      place(mark);
+      infoText('笔记', ann.note, ann.type === 'anchor' ? '锚点笔记' : '');
     }
 
     /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接侧栏会同步收录。 */
@@ -5427,6 +6338,7 @@
     document.addEventListener('mouseover', function (event) {
       if (tipEl.contains(event.target)) { clearTimeout(hideTimer); return; }
       if (SF.tips && !SF.tips.enabled('note')) { if (active) hide(); return; }
+      if (event.target.closest && event.target.closest('a[href]')) return;
       var mark = markFrom(event.target);
       if (!mark) return;
       var ann = annOf(mark.getAttribute('data-annot-id'));
@@ -5743,7 +6655,12 @@
 
   async function jumpToAnchor(anchor) {
     if (!isEditable()) return;
-    if (view !== 'wysiwyg') await setView('wysiwyg');
+    if (view !== 'wysiwyg') {
+      var sourceLine = findSourceAnchorLine(anchor.id);
+      if (sourceLine >= 0) jumpToLine(sourceLine);
+      else SF.toast('未在源码中找到锚点「' + anchor.label + '」');
+      return;
+    }
     if (!SF.links.jumpToId(doc, anchor.id)) SF.toast('未找到锚点「' + anchor.label + '」');
   }
 
@@ -5796,6 +6713,73 @@
     source.setSelectionRange(offset, offset + lines[line].length);
     var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
     source.scrollTop = Math.max(0, line * lineHeight - source.clientHeight / 3);
+  }
+  /* 源码/并排视图里从节点图谱或侧栏跳转时，只定位源码行，不把视图切回渲染。 */
+  function sourcePlainText(value) {
+    return String(value || '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_~`]/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function findSourceHeadingLine(title, level) {
+    var target = sourcePlainText(title);
+    if (!target) return -1;
+    var lines = source.value.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var match = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+      if (!match) continue;
+      if (level && match[1].length !== level) continue;
+      if (sourcePlainText(match[2]) === target) return i;
+    }
+    return -1;
+  }
+  function findSourceAnchorLine(id) {
+    if (!id) return -1;
+    var needles = ['[[anchor:' + id, '[[n:' + id];
+    var lines = source.value.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      for (var n = 0; n < needles.length; n++) {
+        if (lines[i].indexOf(needles[n]) >= 0) return i;
+      }
+    }
+    return -1;
+  }
+  function findSourceNoteLine(id) {
+    var list = annotations ? annotations.getList() : [];
+    var quote = '';
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) { quote = list[i].quote || ''; break; }
+    }
+    if (!quote) return -1;
+    var index = source.value.indexOf(quote);
+    if (index >= 0) return source.value.slice(0, index).split('\n').length - 1;
+    var target = sourcePlainText(quote);
+    if (!target) return -1;
+    var lines = source.value.split('\n');
+    for (var j = 0; j < lines.length; j++) {
+      if (sourcePlainText(lines[j]).indexOf(target) >= 0) return j;
+    }
+    return -1;
+  }
+  function jumpToSourceHeading(el) {
+    var level = parseInt(String(el.tagName || '').charAt(1), 10) || 0;
+    var line = findSourceHeadingLine(el.textContent, level);
+    if (line < 0) line = findSourceHeadingLine(el.textContent, 0);
+    if (line >= 0) jumpToLine(line);
+    else SF.toast('未在源码中找到标题「' + String(el.textContent || '').trim() + '」');
+  }
+  function jumpToSourceAnchor(id) {
+    var line = findSourceAnchorLine(id);
+    if (line >= 0) jumpToLine(line);
+    else SF.toast('未在源码中找到锚点');
+  }
+  function jumpToSourceNote(id) {
+    var line = findSourceNoteLine(id);
+    if (line >= 0) jumpToLine(line);
+    else SF.toast('未在源码中找到笔记引文');
   }
   async function replaceMarkdown(md) {
     current.md = md;
@@ -6033,22 +7017,11 @@
 
   function fillCiteTargets() {
     var select = document.getElementById('cite-existing');
-    if (!select) return;
-    var numbers = SF.citations.numbering(markdownNow());
-    var entries = refLib.entries.slice().sort(function (a, b) {
-      var na = numbers[a.key] || 9999;
-      var nb = numbers[b.key] || 9999;
-      if (na !== nb) return na - nb;
-      return String(a.text).localeCompare(String(b.text));
-    });
-    select.innerHTML = '<option value="">（新建一条文献）</option>';
-    entries.forEach(function (entry) {
-      var option = document.createElement('option');
-      option.value = entry.key;
-      var num = numbers[entry.key];
-      var label = (num ? '[' + num + '] ' : '[未引用] ') + entry.text;
-      option.textContent = label.length > 70 ? label.slice(0, 69) + '…' : label;
-      select.appendChild(option);
+    if (!select) return Promise.resolve();
+    if (!SF.refs) return Promise.resolve();
+    return SF.refs.ensureLoaded().then(function () {
+      SF.refs.fillSelect(select);
+      select.value = '';
     });
   }
   function onSelectionCite(pending) {
@@ -6056,7 +7029,7 @@
     citeScopedText = pending && pending.quote ? pending.quote : '';
     openCiteEditor({ mode: pending ? 'selection' : 'manual' });
   }
-  function openCiteEditor(opts) {
+  async function openCiteEditor(opts) {
     opts = opts || {};
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (view !== 'wysiwyg') {
@@ -6084,22 +7057,19 @@
         rsel.addRange(citeScopedRange);
       }
     }
-    var md = markdownNow();
-    fillCiteTargets();
+    await fillCiteTargets();
     var quoteEl = document.getElementById('cite-quote');
     if (quoteEl) {
       quoteEl.textContent = citeScopedText
         ? '「' + citeScopedText + '」'
         : '（未选择文字，引用将插入到光标处）';
     }
+    var locator = document.getElementById('cite-locator');
+    if (locator) locator.value = '';
     var select = document.getElementById('cite-existing');
     if (select) select.value = '';
-    var textEl = document.getElementById('cite-text');
-    if (textEl) textEl.value = '';
-    var keyEl = document.getElementById('cite-key');
-    if (keyEl) keyEl.value = SF.citations.nextKeyFrom(refLib.entries);
     showRegModal('cite-editor');
-    if (textEl) textEl.focus();
+    if (select) select.focus();
   }
   function closeCiteEditor() {
     hideRegModal('cite-editor');
@@ -6145,48 +7115,15 @@
   }
   async function saveCiteEditor() {
     var select = document.getElementById('cite-existing');
-    var textEl = document.getElementById('cite-text');
-    var keyEl = document.getElementById('cite-key');
-    var pickedKey = select ? select.value : '';
-    var typedText = (textEl ? textEl.value : '').trim();
-    if (!pickedKey && !typedText) { SF.toast('请填写文献条目内容'); return; }
-    var key = pickedKey || SF.citations.cleanKey(keyEl ? keyEl.value : '') ||
-      SF.citations.nextKeyFrom(refLib.entries);
-
-    /* 先把条目写进文献库（引用已有文献时也允许顺手改文本），再插标记。 */
-    if (typedText) upsertRefEntry(key, typedText);
-
-    var occurrence = countCiteOccurrences(key);
-    var sourceSpan = citeSourceRange;
-    var nextMd = null;
-    if (view === 'wysiwyg') {
-      var beforeCount = (SF.markdown.toMarkdown(doc).match(/\[\[cite:/g) || []).length;
-      insertCiteMarker(key, '');
-      /* 上标已进 DOM，以其为基准重建 Markdown，随后统一规范化并整页重绘。 */
-      nextMd = SF.markdown.toMarkdown(doc);
-      if ((nextMd.match(/\[\[cite:/g) || []).length <= beforeCount) {
-        SF.toast('请先在正文中放置光标，再添加引用');
-        return;
-      }
-    } else {
-      var md = markdownNow();
-      var span = sourceSpan || { start: source.selectionStart, end: source.selectionEnd };
-      var start = Math.min(span.start, md.length);
-      var end = Math.min(Math.max(span.end, start), md.length);
-      nextMd = md.slice(0, start) + SF.citations.marker(key) + md.slice(end);
-    }
-    citeSourceRange = null;
-    closeCiteEditor();
-    var result = await normalizeCitations(nextMd, key, occurrence);
-    showSidePanel('refs');
-    markDirty();
-    scheduleSave();
-    refreshOutline();
-    var finalKey = result.keyMap[SF.citations.cleanKey(key)] || SF.citations.cleanKey(key);
-    SF.toast('已添加引用 [' + finalKey + ']');
+    var locator = document.getElementById('cite-locator');
+    var key = select ? select.value : '';
+    if (!key) { SF.toast('请选择一条文献'); return; }
+    var loc = locator ? String(locator.value || '').trim() : '';
+    hideRegModal('cite-editor');
+    await insertCitation(key, loc);
   }
   function addReference() {
-    openCiteEditor({ mode: 'manual' });
+    openRefItemEditor('');
   }
   async function insertCitation(key) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
@@ -6288,6 +7225,225 @@
     await normalizeCitations(markdownNow());
     showSidePanel('refs');
     SF.toast('已导入 ' + added + ' 条文献');
+  }
+
+  /* ---------- P1 文献库条目 / Pandoc 引用 ---------- */
+  function rerenderReferenceViews() {
+    renderedMd = null;
+    previewMd = null;
+    if (!current.path || current.kind !== 'md') return;
+    if (view === 'wysiwyg') { renderDoc(); return; }
+    if (view === 'split') { renderDoc(); renderPreview(); }
+  }
+
+  function openRefItemEditor(id) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var item = id && SF.refs ? SF.refs.itemById(id) : null;
+    document.getElementById('ref-item-id').value = item ? (item.id || '') : '';
+    document.getElementById('ref-item-heading').textContent = item ? '编辑文献' : '新建文献';
+    document.getElementById('ref-item-type').value = (item && item.type) || 'document';
+    document.getElementById('ref-item-title').value = item ? (item.title || '') : '';
+    document.getElementById('ref-item-authors').value = item ? SF.refs.authorText(item) : '';
+    document.getElementById('ref-item-year').value = item ? (SF.refs.itemYear(item) || '') : '';
+    document.getElementById('ref-item-container').value = item ? (item['container-title'] || '') : '';
+    document.getElementById('ref-item-publisher').value = item ? (item.publisher || '') : '';
+    document.getElementById('ref-item-doi').value = item ? (item.DOI || '') : '';
+    document.getElementById('ref-item-url').value = item ? (item.URL || '') : '';
+    document.getElementById('ref-item-key').value = item ? (item.citationKey || '') : '';
+    document.getElementById('ref-item-tags').value = item && Array.isArray(item.tags) ? item.tags.join(', ') : '';
+    showRegModal('ref-item-editor');
+    var titleEl = document.getElementById('ref-item-title');
+    if (titleEl) titleEl.focus();
+  }
+
+  function closeRefItemEditor() {
+    hideRegModal('ref-item-editor');
+  }
+
+  async function saveRefItemFromEditor() {
+    var id = document.getElementById('ref-item-id').value;
+    var existing = id && SF.refs ? SF.refs.itemById(id) : null;
+    var title = String(document.getElementById('ref-item-title').value || '').trim();
+    if (!title) { SF.toast('请填写文献标题'); return; }
+    var item = {};
+    if (existing) Object.keys(existing).forEach(function (k) { item[k] = existing[k]; });
+    item.type = document.getElementById('ref-item-type').value || 'document';
+    item.title = title;
+    var authors = SF.refs.parseAuthors(document.getElementById('ref-item-authors').value);
+    item.author = authors;
+    var year = SF.refs.issueYear(document.getElementById('ref-item-year').value);
+    if (year) item.issued = year;
+    else delete item.issued;
+    var container = String(document.getElementById('ref-item-container').value || '').trim();
+    if (container) item['container-title'] = container;
+    else delete item['container-title'];
+    var publisher = String(document.getElementById('ref-item-publisher').value || '').trim();
+    if (publisher) item.publisher = publisher;
+    else delete item.publisher;
+    var doi = String(document.getElementById('ref-item-doi').value || '').trim();
+    if (doi) item.DOI = doi;
+    else delete item.DOI;
+    var url = String(document.getElementById('ref-item-url').value || '').trim();
+    if (url) item.URL = url;
+    else delete item.URL;
+    var tags = SF.refs.splitTags(document.getElementById('ref-item-tags').value);
+    if (tags.length) item.tags = tags;
+    else delete item.tags;
+    var key = String(document.getElementById('ref-item-key').value || '').trim();
+    item.citationKey = key || SF.refs.makeKey(item, existing ? existing.id : '');
+    try {
+      await SF.refs.saveItem(item);
+      await SF.refs.ensureLoaded(true);
+      closeRefItemEditor();
+      refPanelTab = SF.refs.activeLibraryId();
+      renderRefTabs();
+      renderGlobalRefList();
+      syncGraphCitations();
+      rerenderReferenceViews();
+      SF.toast(existing ? '文献已更新' : '文献已添加');
+    } catch (err) {
+      SF.toast('保存失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function deleteRefItem(item) {
+    if (!item) return;
+    var key = item.citationKey || '';
+    var citations = SF.refs.citationsInMarkdown(currentRefMarkdown());
+    var count = 0;
+    citations.forEach(function (cite) {
+      if (cite.key.toLowerCase() === String(key).toLowerCase()) count += cite.count;
+    });
+    var message = '从文献库删除「' + (SF.refs.itemTitle(item) || key) + '」？';
+    if (count) message += '\n\n当前文档中有 ' + count + ' 处引用。';
+    message += '\n\n删除后，将在整个工作区的 Markdown 中解除该文献的全部引用（不可撤销）。';
+    if (!window.confirm(message)) return;
+    try {
+      var removal = await SF.api.refsRemoveCitations(key);
+      if (count || (removal && removal.removed)) await reloadCurrentAfterCitationEdit();
+      await SF.refs.removeItem(item.id);
+      await SF.refs.ensureLoaded(true);
+      renderRefTabs();
+      renderGlobalRefList();
+      rerenderReferenceViews();
+      syncGraphCitations();
+      SF.toast('文献已删除' + (removal && removal.removed ? '，并解除 ' + removal.removed + ' 处引用' : ''));
+    } catch (err) {
+      SF.toast('删除失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function reloadCurrentAfterCitationEdit() {
+    if (!current.path) return;
+    try {
+      var text = await SF.api.readDoc(current.path);
+      var md = Array.isArray(text) ? text[0] : text;
+      current.md = String(md || '');
+      current.savedMd = current.md;
+      if (source) source.value = current.md;
+      renderDoc();
+      renderPreview();
+      markSaved();
+    } catch (e) {}
+  }
+
+  function insertPandocMarker(marker) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var nextMd = '';
+    if (view === 'wysiwyg') {
+      var range = citeScopedRange && doc.contains(citeScopedRange.commonAncestorContainer)
+        ? citeScopedRange.cloneRange()
+        : (savedDocRange && doc.contains(savedDocRange.commonAncestorContainer) ? savedDocRange.cloneRange() : null);
+      if (!range) {
+        SF.toast('请先在正文中放置光标');
+        return;
+      }
+      range.collapse(false);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      doc.focus();
+      var escaped = SF.escapeHtml(marker);
+      var html = '<span class="sf-pandoc-cite" data-cite-raw="' + escaped + '">' + escaped + '</span>';
+      var inserted = false;
+      try { inserted = document.execCommand('insertHTML', false, html); } catch (e) { inserted = false; }
+      if (!inserted) {
+        range = window.getSelection().getRangeAt(0);
+        range.deleteContents();
+        var span = document.createElement('span');
+        span.className = 'sf-pandoc-cite';
+        span.setAttribute('data-cite-raw', marker);
+        span.textContent = marker;
+        range.insertNode(span);
+        range.setStartAfter(span);
+        range.collapse(true);
+      }
+      nextMd = SF.markdown.toMarkdown(doc);
+    } else {
+      var span = citeSourceRange || { start: source.selectionStart, end: source.selectionEnd };
+      var md = source.value;
+      var at = span.end;
+      nextMd = md.slice(0, at) + marker + md.slice(at);
+      source.value = nextMd;
+      source.selectionStart = source.selectionEnd = at + marker.length;
+    }
+    citeScopedRange = null;
+    citeScopedText = '';
+    citeSourceRange = null;
+    savedDocRange = null;
+    current.md = nextMd;
+    renderedMd = null;
+    previewMd = null;
+    if (view === 'wysiwyg' || view === 'split') renderDoc();
+    if (view === 'split') renderPreview();
+    markDirty();
+    scheduleSave();
+    refreshOutline();
+    showSidePanel('refs');
+  }
+
+  async function insertCitation(key, locator) {
+    if (!key) { SF.toast('请选择一条文献'); return; }
+    insertPandocMarker(SF.refs.citationMarker(key, locator));
+    SF.toast('已插入引用 [' + key + ']');
+  }
+
+  async function exportRefLibraryP1() {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    await SF.refs.ensureLoaded();
+    var items = SF.refs.items();
+    if (!items.length) { SF.toast('文献库为空'); return; }
+    if (!api.available) { SF.toast('请在桌面端导出'); return; }
+    var dir = SF.dirname(current.path);
+    var base = SF.basename(current.path).replace(/\.[^.]+$/, '') || 'document';
+    try {
+      var jsonPath = await api.exportFile(dir, base + '-文献库.json', SF.refs.exportJson());
+      await api.exportFile(dir, base + '-文献库.ris', SF.refs.exportRis());
+      await api.exportFile(dir, base + '-文献库.bib', SF.refs.exportBibtex());
+      SF.toast('已导出文献库：' + displayPath(jsonPath));
+    } catch (err) {
+      SF.toast('导出失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function onRefImportP1(event) {
+    var input = event && event.target ? event.target : null;
+    var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+    if (input) input.value = '';
+    if (!files.length) return;
+    var added = 0;
+    var failures = [];
+    for (var i = 0; i < files.length; i++) {
+      var raw = '';
+      try { raw = await files[i].text(); } catch (e) { failures.push(files[i].name); continue; }
+      var result = await SF.refs.importText(raw, files[i].name);
+      added += result.added || 0;
+      if (result.errors && result.errors.length) failures = failures.concat(result.errors);
+    }
+    renderGlobalRefList();
+    rerenderReferenceViews();
+    if (added) SF.toast('已导入 ' + added + ' 条文献' + (failures.length ? '，' + failures.length + ' 条失败' : ''));
+    else SF.toast('没有新增文献' + (failures.length ? '（格式不支持或 citation key 冲突）' : ''));
   }
 
   /* ---------- editing / autosave ---------- */
@@ -6671,6 +7827,123 @@
     progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0).toFixed(1) + '%';
   }
 
+  /* ---------- open progress ---------- */
+  var openProgressSeq = 0;
+  var openProgressTimer = 0;
+  function beginOpenProgress(label) {
+    var seq = ++openProgressSeq;
+    clearTimeout(openProgressTimer);
+    if (!openProgressEl) return seq;
+    openProgressEl.classList.add('hidden');
+    openProgressEl.classList.remove('is-indeterminate');
+    openProgressLabel.textContent = label;
+    openProgressFill.style.width = '4%';
+    openProgressTimer = setTimeout(function () {
+      if (seq !== openProgressSeq) return;
+      openProgressEl.classList.remove('hidden');
+      openProgressEl.classList.add('is-indeterminate');
+      openProgressFill.style.width = '34%';
+    }, 120);
+    return seq;
+  }
+  function updateOpenProgress(seq, label, percent) {
+    if (seq !== openProgressSeq || !openProgressEl) return;
+    if (label) openProgressLabel.textContent = label;
+    if (typeof percent === 'number') {
+      openProgressEl.classList.remove('is-indeterminate');
+      openProgressFill.style.width = Math.max(0, Math.min(100, percent)).toFixed(1) + '%';
+      clearTimeout(openProgressTimer);
+      openProgressEl.classList.remove('hidden');
+    }
+  }
+  function finishOpenProgress(seq) {
+    if (seq !== openProgressSeq) return;
+    clearTimeout(openProgressTimer);
+    if (!openProgressEl || openProgressEl.classList.contains('hidden')) return;
+    openProgressEl.classList.remove('is-indeterminate');
+    openProgressFill.style.width = '100%';
+    setTimeout(function () {
+      if (seq === openProgressSeq) openProgressEl.classList.add('hidden');
+    }, 180);
+  }
+
+  /* ---------- editor scrollbar ---------- */
+  var editorScrollRaf = 0;
+  function scrollWindowTo(y) {
+    var root = document.documentElement;
+    var previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, y);
+    root.style.scrollBehavior = previous;
+  }
+  function syncEditorScrollbar() {
+    if (!editorScrollbarEl || !editorScrollThumb) return;
+    editorScrollbarEl.classList.remove('is-empty');
+    var root = document.documentElement;
+    var max = root.scrollHeight - window.innerHeight;
+    var trackH = editorScrollbarEl.clientHeight;
+    if (!docLoaded || current.kind !== 'md' || view !== 'wysiwyg' || max <= 0 || trackH <= 0) {
+      editorScrollbarEl.classList.add('is-empty');
+      return;
+    }
+    var thumbH = Math.max(36, Math.round(trackH * window.innerHeight / root.scrollHeight));
+    thumbH = Math.min(trackH, thumbH);
+    var travel = Math.max(1, trackH - thumbH);
+    var y = window.scrollY || root.scrollTop || 0;
+    var top = (y / max) * travel;
+    editorScrollThumb.style.height = thumbH + 'px';
+    editorScrollThumb.style.transform = 'translateY(' + Math.max(0, Math.min(travel, top)) + 'px)';
+    editorScrollbarEl.setAttribute('aria-valuenow', String(Math.round((y / max) * 100)));
+  }
+  function scheduleEditorScrollbar() {
+    if (editorScrollRaf) return;
+    editorScrollRaf = requestAnimationFrame(function () {
+      editorScrollRaf = 0;
+      syncEditorScrollbar();
+    });
+  }
+  function bindEditorScrollbar() {
+    if (!editorScrollbarEl || !editorScrollThumb || editorScrollbarEl.getAttribute('data-bound')) return;
+    editorScrollbarEl.setAttribute('data-bound', '1');
+    var dragging = false, startY = 0, startScroll = 0;
+    function metrics() {
+      var root = document.documentElement;
+      var max = Math.max(0, root.scrollHeight - window.innerHeight);
+      var trackH = editorScrollbarEl.clientHeight;
+      var thumbH = editorScrollThumb.offsetHeight;
+      return { max: max, travel: Math.max(1, trackH - thumbH) };
+    }
+    editorScrollThumb.addEventListener('pointerdown', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      dragging = true;
+      startY = event.clientY;
+      startScroll = window.scrollY || document.documentElement.scrollTop || 0;
+      try { editorScrollThumb.setPointerCapture(event.pointerId); } catch (e) {}
+    });
+    window.addEventListener('pointermove', function (event) {
+      if (!dragging) return;
+      var m = metrics();
+      if (m.max <= 0) return;
+      scrollWindowTo(startScroll + ((event.clientY - startY) / m.travel) * m.max);
+    }, { passive: true });
+    window.addEventListener('pointerup', function () {
+      dragging = false;
+    }, { passive: true });
+    editorScrollbarEl.addEventListener('pointerdown', function (event) {
+      if (event.target === editorScrollThumb) return;
+      var rect = editorScrollbarEl.getBoundingClientRect();
+      var m = metrics();
+      if (m.max <= 0) return;
+      var target = Math.max(0, Math.min(m.travel, event.clientY - rect.top - editorScrollThumb.offsetHeight / 2));
+      scrollWindowTo((target / m.travel) * m.max);
+    });
+    editorScrollbarEl.addEventListener('wheel', function (event) {
+      event.preventDefault();
+      scrollWindowTo((window.scrollY || document.documentElement.scrollTop || 0) + event.deltaY);
+    }, { passive: false });
+  }
+
   /* ---------- formatting toolbar ---------- */
   var editorPopoverTimer = 0;
   var editorPopoverNodeId = '';
@@ -6698,6 +7971,32 @@
     editorPopoverTimer = setTimeout(hideEditorNodePopover, 220);
   }
 
+  /* 链接信息浮窗跟随被悬浮的词，优先放在其上方；放不下时翻到下方，并限制在视口内。 */
+  function placeEditorNodePopover(pop, anchorEl) {
+    if (!pop || !anchorEl || !anchorEl.isConnected) return;
+    var anchor = anchorEl.getBoundingClientRect();
+    if (!anchor.width && !anchor.height) return;
+    pop.classList.remove('hidden');
+    pop.style.right = 'auto';
+    pop.style.visibility = 'hidden';
+    var box = pop.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    var margin = 8;
+    var gap = 8;
+    var left = anchor.left + anchor.width / 2 - box.width / 2;
+    left = Math.max(margin, Math.min(left, vw - box.width - margin));
+    var above = anchor.top - box.height - gap;
+    var below = anchor.bottom + gap;
+    var top;
+    if (above >= margin) top = above;
+    else if (below + box.height <= vh - margin) top = below;
+    else top = Math.max(margin, Math.min(vh - box.height - margin, below));
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(Math.max(margin, top)) + 'px';
+    pop.style.visibility = '';
+  }
+
   function showEditorNodePopover(id, anchorEl) {
     if (!kbMap || !kbMap.getNodeDetails) return;
     var pop = document.getElementById('editor-node-popover');
@@ -6719,7 +8018,10 @@
     var close = document.createElement('button');
     close.type = 'button'; close.className = 'node-popover-close'; close.textContent = '×';
     close.title = '关闭';
-    close.addEventListener('click', hideEditorNodePopover);
+    close.addEventListener('click', function () {
+      SF.info.clear();
+      hideEditorNodePopover();
+    });
     head.appendChild(type); head.appendChild(title); head.appendChild(close);
     pop.appendChild(head);
 
@@ -6749,17 +8051,6 @@
         name.className = 'node-popover-name';
         name.textContent = link.otherTitle || link.otherId;
         row.appendChild(name);
-        if (link.deletable) {
-          var del = document.createElement('button');
-          del.type = 'button'; del.textContent = '×';
-          del.title = '取消这条链接';
-          del.addEventListener('click', function () {
-            if (!kbMap.removeEdgeById) return;
-            kbMap.removeEdgeById(link.edgeId);
-            showEditorNodePopover(id, anchorEl);
-          });
-          row.appendChild(del);
-        }
         sec.appendChild(row);
       });
       return sec;
@@ -6773,22 +8064,16 @@
     add.type = 'button'; add.textContent = '+ 添加链接';
     add.addEventListener('click', function () {
       if (kbMap && kbMap.openLinkEditorById) kbMap.openLinkEditorById(id);
+      SF.info.clear();
       hideEditorNodePopover();
     });
-    var delNode = document.createElement('button');
-    delNode.type = 'button'; delNode.className = 'danger'; delNode.textContent = '删除标记';
-    delNode.addEventListener('click', function () {
-      if (!window.confirm('删除这个标记？所选文字和笔记内容会保留。')) return;
-      if (kbMap && kbMap.deleteNodeById) kbMap.deleteNodeById(id);
-      hideEditorNodePopover();
-    });
-    actions.appendChild(add); actions.appendChild(delNode);
+    actions.appendChild(add);
     pop.appendChild(actions);
 
-    /* 固定放在顶部（tab 标签上方的空白区），不跟随文字移动。 */
-    pop.style.left = '';
-    pop.style.top = '';
-    pop.classList.remove('hidden');
+    var fragment = document.createDocumentFragment();
+    while (pop.firstChild) fragment.appendChild(pop.firstChild);
+    pop.classList.add('hidden');
+    infoNodes('节点', fragment);
   }
 
   function bindEditorNodePopover() {
@@ -6797,8 +8082,10 @@
     pop.addEventListener('mouseenter', function () { clearTimeout(editorPopoverTimer); });
     pop.addEventListener('mouseleave', function () { scheduleHideEditorNodePopover(); });
     doc.addEventListener('mouseover', function (event) {
+      if (event.target.closest && event.target.closest('a[href]:not(.sf-anchor)')) return;
       var found = editorNodeFromTarget(event.target);
       if (!found) return;
+      if (found.id.indexOf('note:') === 0) return;
       clearTimeout(editorPopoverTimer);
       if (editorPopoverNodeId === found.id && editorPopoverAnchor === found.el) return;
       editorPopoverTimer = setTimeout(function () { showEditorNodePopover(found.id, found.el); }, 60);
@@ -6831,7 +8118,8 @@
     '表格': '▦', '图片': '▣', '代码块': '{ }', '水平线': '—', '题注': '№',
     '切换源码': '⌨', '切换渲染': '◉', '对齐表格': '⇥',
     '打开文件夹': '▤', '设置': '⚙', '帮助': '?', '收起侧栏': '«', '打开侧栏': '»',
-    '新建笔记节点': '◇', '新建锚点节点': '◈', '重新扫描图谱': '⟳', '适应窗口': '⤢'
+    '新建笔记节点': '◇', '新建锚点节点': '◈', '重新扫描图谱': '⟳', '适应窗口': '⤢',
+    '复制链接路径': '⧉', '当前节点指向剪贴板': '↗', '从剪贴板链出': '↙', '删除链接（置空）': '⌫', '定位到思维导图': '⌖', '子节点星形散布': '✳'
   };
   function ctxGlyph(label) {
     return CTX_GLYPHS[String(label || '').replace(/…$/, '')] || '·';
@@ -6879,10 +8167,10 @@
       fallback();
     }
   }
-  function ctxReadClipboard(callback) {
+  function ctxReadClipboard(callback, allowEmpty) {
     if (navigator.clipboard && navigator.clipboard.readText) {
       navigator.clipboard.readText().then(function (text) {
-        if (text) callback(text);
+        if (text || allowEmpty) callback(text || '');
       }, function () { SF.toast('无法读取剪贴板'); });
     } else {
       SF.toast('无法读取剪贴板');
@@ -6986,7 +8274,7 @@
 
   var CTX_SIDE_LABELS = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '节点图谱'
+    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '图谱'
   };
   function ctxSidebarTail(name) {
     var label = CTX_SIDE_LABELS[name] || '侧栏';
@@ -7069,6 +8357,20 @@
       ctxItem('刷新图表列表', function () { renderFiguresPanel(markdownNow()); }, { icon: '⟳' })
     ]));
     return groups;
+  }
+  function ctxEditorNodeGroups(found) {
+    var id = found.id;
+    return [ctxGroup('节点', [
+      ctxItem('编辑链接…', function () {
+        if (kbMap && kbMap.openLinkEditorById) kbMap.openLinkEditorById(id);
+      }, { icon: '✎' }),
+      ctxItem('删除链接（置空）', function () {
+        if (kbMap && kbMap.clearNodeLinks) {
+          kbMap.clearNodeLinks(id).then(function () { hideEditorNodePopover(); });
+        }
+      }, { icon: '⌫', danger: true }),
+      ctxItem('定位到思维导图', function () { locateNodeInGraph(id); }, { icon: '⌖' })
+    ])];
   }
   function ctxAnnotationGroups(target) {
     var item = target.closest('#annot-list .annot-item');
@@ -7190,33 +8492,100 @@
         ctxItem('删除此引用', function () { removeCitation(uKey, uIndex); }, { icon: '⌫', danger: true })
       ]));
     }
-    var item = target.closest('#ref-list .ref-item');
-    if (item) {
-      var key = item.getAttribute('data-ref-key');
+    var itemEl = target.closest('#ref-list .ref-item');
+    var refItem = itemEl && SF.refs ? SF.refs.itemById(itemEl.getAttribute('data-ref-id')) : null;
+    if (refItem) {
       groups.push(ctxGroup('文献条目', [
-        ctxItem('插入引用', function () { insertCitation(key); }, { icon: '[ ]' }),
-        ctxItem('编辑文献…', function () { editRefEntry(key); }, { icon: '✎' }),
-        ctxItem('复制文献 key', function () { copyText(key); }, { icon: '⧉' }),
-        ctxItem('删除文献', function () { removeRefEntry(key); }, { icon: '⌫', danger: true })
+        ctxItem('插入引用', function () { insertCitation(refItem.citationKey); }, { icon: '[ ]' }),
+        ctxItem('编辑文献…', function () { openRefItemEditor(refItem.id); }, { icon: '✎' }),
+        ctxItem('复制文献 key', function () { copyText(refItem.citationKey); }, { icon: '⧉' }),
+        ctxItem('删除文献', function () { deleteRefItem(refItem); }, { icon: '⌫', danger: true })
       ]));
     }
     groups.push(ctxGroup('参考面板', [
       ctxItem('新增文献…', addReference, { icon: '+' }),
-      ctxItem('重新编号引用', renumberCitations, { icon: '⟳' }),
-      ctxItem('导出文献库…', exportRefLibrary, { icon: '⇪' })
+      ctxItem('导出文献库…', exportRefLibraryP1, { icon: '⇪' })
     ]));
     return groups;
   }
-  function ctxKbGroups() {
-    return [
-      ctxGroup('节点图谱', [
-        ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { icon: '⟳' }),
-        ctxItem('复位视图', function () { kbMap.resetView(); }, { icon: '⤢' }),
-        ctxItem('新建笔记节点…', function () { createGraphNode('note'); }, { icon: '◇', disabled: !isEditable() }),
-        ctxItem('新建锚点节点…', function () { createGraphNode('anchor'); }, { icon: '◈', disabled: !isEditable() }),
-        ctxItem('打开知识库文件…', openKnowledgeBase, { icon: '↗' })
-      ])
-    ];
+  function ctxKbEdgeGroups(edge) {
+    if (!edge) return [];
+    var editable = !!edge.explicit;
+    var items = [];
+    if (editable) {
+      items.push(ctxItem('切换弯曲方向', function () {
+        if (kbMap && kbMap.flipEdgeBend) kbMap.flipEdgeBend(edge.id);
+      }, { icon: '↶', hint: '同一对节点之间反转弧线的弯曲侧' }));
+      items.push(ctxItem('调整曲率…', function () {
+        var current = (edge.curvature && isFinite(edge.curvature)) ? edge.curvature : 40;
+        var input = window.prompt('曲率（8–240，数值越大弧线越弯）', String(current));
+        if (input == null) return;
+        var value = parseFloat(input);
+        if (!isFinite(value)) { SF.toast('请输入有效数字'); return; }
+        if (kbMap && kbMap.setEdgeCurvature) kbMap.setEdgeCurvature(edge.id, value);
+      }, { icon: '◠', hint: '调整这条边的弯曲程度' }));
+    }
+    items.push(ctxItem('删除边', function () {
+      if (kbMap && kbMap.removeEdgeById) kbMap.removeEdgeById(edge.id);
+    }, {
+      icon: '⌫', danger: true, disabled: !editable,
+      hint: editable ? '删除这条手动连接' : '自动/层级连接由文档结构决定'
+    }));
+    return [ctxGroup('边', items)];
+  }
+  function ctxKbGroups(node) {
+    var groups = [];
+    if (node) {
+      var nodeItems = [];
+      var ref = '';
+      try { ref = kbMap && kbMap.nodeRef ? kbMap.nodeRef(node.id) : ''; } catch (e) { ref = ''; }
+      if (ref) {
+        nodeItems.push(ctxItem('复制链接路径', function () {
+          copyText(ref, '链接路径已复制，可粘贴到其他文档的节点连接中');
+        }, { icon: '⧉' }));
+      }
+      nodeItems.push(ctxItem('当前节点指向剪贴板', function () {
+        if (!kbMap || !kbMap.addLinkFromText) return;
+        ctxReadClipboard(function (text) { kbMap.addLinkFromText(node.id, text); }, true);
+      }, { icon: '↗', hint: '把当前节点连接到剪贴板中的节点路径或网址' }));
+      nodeItems.push(ctxItem('从剪贴板链出', function () {
+        if (!kbMap || !kbMap.addLinkFromTextToNode) return;
+        ctxReadClipboard(function (text) { kbMap.addLinkFromTextToNode(node.id, text); }, true);
+      }, { icon: '↙', hint: '把剪贴板中的节点路径或网址连接到当前节点' }));
+      nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { icon: '↗' }));
+      nodeItems.push(ctxItem('子节点星形散布', function () {
+        if (kbMap && kbMap.starBurstChildren) kbMap.starBurstChildren(node.id);
+      }, {
+        icon: '✳',
+        disabled: !(node.children && node.children.length),
+        hint: '所有后代按层级径向展开成爆炸图'
+      }));
+      var headingInfo = null;
+      try { headingInfo = kbMap && kbMap.headingExpandInfo ? kbMap.headingExpandInfo(node.id) : null; } catch (e) { headingInfo = null; }
+      if (headingInfo && headingInfo.hasChildren) {
+        nodeItems.push(ctxItem(headingInfo.collapsed ? '展开子标题' : '收起子标题', function () {
+          if (kbMap && kbMap.toggleHeadingExpanded) kbMap.toggleHeadingExpanded(node.id);
+        }, { icon: headingInfo.collapsed ? '▸' : '▾' }));
+      }
+      var expanded = false;
+      try { expanded = !!(kbMap && kbMap.isNodeExpanded && kbMap.isNodeExpanded(node.id)); } catch (e) { expanded = false; }
+      nodeItems.push(ctxItem(expanded ? '收起邻居' : '展开邻居', function () {
+        if (kbMap && kbMap.toggleNodeExpanded) kbMap.toggleNodeExpanded(node.id);
+      }, { icon: expanded ? '⊟' : '⊞' }));
+      if (node.type === 'file' || (node.type === 'doc' && !node.root)) {
+        nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { icon: '⌫', danger: true }));
+      }
+      groups.push(ctxGroup('节点', nodeItems));
+    }
+    groups.push(ctxGroup('图谱', [
+      ctxItem('添加工作区文件/文档节点…', function () { kbMap.openFilePicker(); }, { icon: '+' }),
+      ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { icon: '⟳' }),
+      ctxItem('复位视图', function () { kbMap.resetView(); }, { icon: '⤢' }),
+      ctxItem('新建笔记节点…', function () { createGraphNode('note'); }, { icon: '◇', disabled: !isEditable() }),
+      ctxItem('新建锚点节点…', function () { createGraphNode('anchor'); }, { icon: '◈', disabled: !isEditable() }),
+      ctxItem('打开知识库文件…', openKnowledgeBase, { icon: '↗' })
+    ]));
+    return groups;
   }
   function ctxPanelCommonGroups(name) {
     if (name === 'files') return ctxFileTreeGroups(document.createElement('div')).slice(-1);
@@ -7559,6 +8928,23 @@
     ctxMenuEl.innerHTML = '';
     ctxMenuOpen = false;
   }
+  function ctxCiteGroups(span) {
+    return [ctxGroup('引用', [
+      ctxItem('删除引用（解除引用）', function () {
+        if (!span || !span.parentNode) return;
+        var raw = citeSpanRaw(span);
+        span.remove();
+        current.md = SF.markdown.toMarkdown(doc);
+        renderDoc();
+        renderPreview();
+        markDirty();
+        renderCurrentRefs();
+        rerenderReferenceViews();
+        SF.toast('已解除引用 ' + raw);
+      }, { glyph: '×' })
+    ])];
+  }
+
   function ctxBuildGroups(target) {
     if (!target || !target.closest) return ctxAppContextGroups();
     if (target.closest('#context-menu')) return null;
@@ -7576,6 +8962,14 @@
     if (target.closest('#code-source')) return ctxCodeContextGroups();
     if (target.closest('#source')) return ctxSourceContextGroups();
     if (target.closest('#preview')) return ctxPreviewContextGroups(target);
+    var citeSpan = target.closest('#doc .sf-pandoc-cite');
+    if (citeSpan) return ctxCiteGroups(citeSpan);
+    var editorNode = editorNodeFromTarget(target);
+    if (editorNode) {
+      var nodeGroups = ctxEditorNodeGroups(editorNode);
+      if (editorNode.id.indexOf('note:') === 0) nodeGroups = nodeGroups.concat(ctxAnnotationGroups(target));
+      return nodeGroups;
+    }
     if (target.closest('#doc mark.annot')) return ctxAnnotationGroups(target);
     if (target.closest('#doc')) return ctxDocContextGroups();
     var field = target.closest('input, textarea, select');
@@ -7587,6 +8981,16 @@
     if (!target || !target.closest) return;
     if (target.closest('#context-menu')) return;
     event.preventDefault();
+    if (target.closest('#kb-canvas')) {
+      var graphEdge = kbMap && kbMap.edgeContextMenuAt ? kbMap.edgeContextMenuAt(event) : null;
+      if (graphEdge) {
+        openContextMenu(ctxKbEdgeGroups(graphEdge), event.clientX, event.clientY);
+        return;
+      }
+      var graphNode = kbMap && kbMap.contextMenuAt ? kbMap.contextMenuAt(event) : null;
+      openContextMenu(ctxKbGroups(graphNode), event.clientX, event.clientY);
+      return;
+    }
     var groups = ctxBuildGroups(target);
     if (!groups || !groups.length) { closeContextMenu(); return; }
     openContextMenu(groups, event.clientX, event.clientY);
@@ -7607,9 +9011,6 @@
         closeContextMenu();
       }
     }, true);
-    window.addEventListener('scroll', function () {
-      if (ctxMenuOpen) closeContextMenu();
-    }, true);
     window.addEventListener('resize', function () {
       if (ctxMenuOpen) closeContextMenu();
     });
@@ -7618,8 +9019,37 @@
     });
   }
 
+  function updateKbFullscreenButton() {
+    var button = document.getElementById('btn-kb-fullscreen');
+    if (!button) return;
+    var active = !!(document.fullscreenElement && document.fullscreenElement.id === 'kb-panel');
+    button.textContent = active ? '退出全屏' : '全屏';
+    button.title = active ? '退出全屏显示思维导图' : '全屏显示思维导图';
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+  function toggleKbFullscreen() {
+    var panel = document.getElementById('kb-panel');
+    if (!panel) return;
+    try {
+      if (document.fullscreenElement === panel) {
+        if (document.exitFullscreen) document.exitFullscreen();
+        return;
+      }
+      if (panel.requestFullscreen) {
+        var request = panel.requestFullscreen();
+        if (request && request.catch) {
+          request.catch(function () { SF.toast('当前环境无法进入全屏'); });
+        }
+      } else {
+        SF.toast('当前环境不支持全屏');
+      }
+    } catch (err) {
+      SF.toast('无法切换全屏');
+    }
+  }
   function bindUI() {
     bindContextMenu();
+    bindEditorScrollbar();
     applyActivityOrder();
     bindEditorNodePopover();
     $$('.view-switch button').forEach(function (button) {
@@ -7679,11 +9109,11 @@
     }
     document.addEventListener('selectionchange', function () {
       var sel = window.getSelection();
-      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+      if (!sel || !sel.rangeCount) return;
       var range = sel.getRangeAt(0);
       if (!doc.contains(range.commonAncestorContainer)) return;
       savedDocRange = range.cloneRange();
-      savedDocText = sel.toString();
+      savedDocText = sel.isCollapsed ? '' : sel.toString();
     });
     document.addEventListener('keydown', function (event) {
       var tableModal = document.getElementById('table-editor');
@@ -7829,6 +9259,142 @@
       });
     });
 
+    var rbHandle = document.getElementById('rb-resize');
+    var RB_MIN = 210, RB_MAX = 520, RB_DEFAULT = 232;
+    var rbWidth = RB_DEFAULT;
+    var savedRbWidth = parseInt(read('sf-desk-rbw'), 10);
+    if (savedRbWidth >= RB_MIN && savedRbWidth <= RB_MAX) rbWidth = savedRbWidth;
+    function setRightWidth(value) {
+      rbWidth = SF.clamp(value | 0, RB_MIN, RB_MAX);
+      if (rbHandle) {
+        rbHandle.style.transform = '';
+        rbHandle.style.right = '';
+      }
+      document.documentElement.style.setProperty('--rbw', rbWidth + 'px');
+    }
+    setRightWidth(rbWidth);
+    if (rbHandle) {
+      rbHandle.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0 && event.pointerType === 'mouse') return;
+        event.preventDefault();
+        try { rbHandle.setPointerCapture(event.pointerId); } catch (e) {}
+        var startX = event.clientX;
+        var startW = rbWidth;
+        var pendingX = startX;
+        var dragRaf = 0;
+        var dragW = startW;
+        document.body.classList.add('rb-resizing');
+        function applyDrag() {
+          dragRaf = 0;
+          dragW = SF.clamp(startW + startX - pendingX, RB_MIN, RB_MAX);
+          rbHandle.style.transform = 'translateX(' + (startW - dragW) + 'px)';
+        }
+        function move(ev) {
+          pendingX = ev.clientX;
+          if (dragRaf) return;
+          dragRaf = requestAnimationFrame(applyDrag);
+        }
+        function up(ev) {
+          rbHandle.removeEventListener('pointermove', move);
+          rbHandle.removeEventListener('pointerup', up);
+          rbHandle.removeEventListener('pointercancel', up);
+          if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+          if (ev && ev.type === 'pointerup') pendingX = ev.clientX;
+          dragW = SF.clamp(startW + startX - pendingX, RB_MIN, RB_MAX);
+          setRightWidth(dragW);
+          void document.body.offsetWidth;
+          document.body.classList.remove('rb-resizing');
+          store('sf-desk-rbw', String(rbWidth));
+          requestAnimationFrame(function () {
+            syncEditorScrollbar();
+            if (view === 'wysiwyg') outline.updateActive();
+          });
+        }
+        rbHandle.addEventListener('pointermove', move);
+        rbHandle.addEventListener('pointerup', up);
+        rbHandle.addEventListener('pointercancel', up);
+      });
+      rbHandle.addEventListener('dblclick', function () {
+        document.body.classList.add('rb-resizing');
+        setRightWidth(RB_DEFAULT);
+        void document.body.offsetWidth;
+        document.body.classList.remove('rb-resizing');
+        store('sf-desk-rbw', String(RB_DEFAULT));
+        requestAnimationFrame(function () {
+          syncEditorScrollbar();
+          if (view === 'wysiwyg') outline.updateActive();
+        });
+      });
+    }
+
+    var ifHandle = document.getElementById('if-resize');
+    var IF_MIN = 220, IF_MAX = 520, IF_DEFAULT = 300;
+    var ifWidth = IF_DEFAULT;
+    var savedIfWidth = parseInt(read('sf-desk-ifw'), 10);
+    if (savedIfWidth >= IF_MIN && savedIfWidth <= IF_MAX) ifWidth = savedIfWidth;
+    function setInfoWidth(value) {
+      ifWidth = SF.clamp(value | 0, IF_MIN, IF_MAX);
+      if (ifHandle) {
+        ifHandle.style.transform = '';
+        ifHandle.style.right = '';
+      }
+      document.documentElement.style.setProperty('--ifw', ifWidth + 'px');
+    }
+    setInfoWidth(ifWidth);
+    if (ifHandle) {
+      ifHandle.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0 && event.pointerType === 'mouse') return;
+        event.preventDefault();
+        try { ifHandle.setPointerCapture(event.pointerId); } catch (e) {}
+        var startX = event.clientX;
+        var startW = ifWidth;
+        var pendingX = startX;
+        var dragRaf = 0;
+        var dragW = startW;
+        document.body.classList.add('if-resizing');
+        function applyDrag() {
+          dragRaf = 0;
+          dragW = SF.clamp(startW + startX - pendingX, IF_MIN, IF_MAX);
+          ifHandle.style.transform = 'translateX(' + (startW - dragW) + 'px)';
+        }
+        function move(ev) {
+          pendingX = ev.clientX;
+          if (dragRaf) return;
+          dragRaf = requestAnimationFrame(applyDrag);
+        }
+        function up(ev) {
+          ifHandle.removeEventListener('pointermove', move);
+          ifHandle.removeEventListener('pointerup', up);
+          ifHandle.removeEventListener('pointercancel', up);
+          if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+          if (ev && ev.type === 'pointerup') pendingX = ev.clientX;
+          dragW = SF.clamp(startW + startX - pendingX, IF_MIN, IF_MAX);
+          setInfoWidth(dragW);
+          void document.body.offsetWidth;
+          document.body.classList.remove('if-resizing');
+          store('sf-desk-ifw', String(ifWidth));
+          requestAnimationFrame(function () {
+            syncEditorScrollbar();
+            if (view === 'wysiwyg') outline.updateActive();
+          });
+        }
+        ifHandle.addEventListener('pointermove', move);
+        ifHandle.addEventListener('pointerup', up);
+        ifHandle.addEventListener('pointercancel', up);
+      });
+      ifHandle.addEventListener('dblclick', function () {
+        document.body.classList.add('if-resizing');
+        setInfoWidth(IF_DEFAULT);
+        void document.body.offsetWidth;
+        document.body.classList.remove('if-resizing');
+        store('sf-desk-ifw', String(IF_DEFAULT));
+        requestAnimationFrame(function () {
+          syncEditorScrollbar();
+          if (view === 'wysiwyg') outline.updateActive();
+        });
+      });
+    }
+
     var rbToggle = document.getElementById('rb-toggle');
     rbToggle.addEventListener('click', function () {
       if (window.innerWidth <= 1000) {
@@ -7869,17 +9435,46 @@
       });
     });
     document.getElementById('btn-annex-add').addEventListener('click', addAnnex);
-    document.getElementById('btn-ref-add').addEventListener('click', addReference);
-    document.getElementById('btn-ref-renumber').addEventListener('click', renumberCitations);
+    var refAddBtn = document.getElementById('btn-ref-add');
+    if (refAddBtn) refAddBtn.addEventListener('click', addReference);
     (function () {
       var refImportInput = document.getElementById('ref-import-input');
       var refImportBtn = document.getElementById('btn-ref-import');
       if (refImportBtn && refImportInput) {
         refImportBtn.addEventListener('click', function () { refImportInput.click(); });
-        refImportInput.addEventListener('change', onRefImport);
+        refImportInput.addEventListener('change', onRefImportP1);
       }
       var refExportBtn = document.getElementById('btn-ref-export');
-      if (refExportBtn) refExportBtn.addEventListener('click', exportRefLibrary);
+      if (refExportBtn) refExportBtn.addEventListener('click', exportRefLibraryP1);
+      var refSearch = document.getElementById('ref-search');
+      if (refSearch) refSearch.addEventListener('input', function () {
+        if (refPanelTab === 'current') renderCurrentRefs();
+        else renderGlobalRefList();
+      });
+      var refStyle = document.getElementById('ref-style');
+      if (refStyle) {
+        if (SF.refs) {
+          refStyle.innerHTML = '';
+          SF.refs.styleOptions().forEach(function (opt) {
+            var option = document.createElement('option');
+            option.value = opt.id;
+            option.textContent = opt.label;
+            refStyle.appendChild(option);
+          });
+          refStyle.value = SF.refs.styleId();
+        }
+        refStyle.addEventListener('change', function () {
+          if (!SF.refs) return;
+          SF.refs.setStyle(refStyle.value);
+          rerenderReferenceViews();
+        });
+      }
+      var itemSave = document.getElementById('ref-item-save');
+      if (itemSave) itemSave.addEventListener('click', saveRefItemFromEditor);
+      var itemCancel = document.getElementById('ref-item-cancel');
+      if (itemCancel) itemCancel.addEventListener('click', closeRefItemEditor);
+      var itemClose = document.getElementById('ref-item-close');
+      if (itemClose) itemClose.addEventListener('click', closeRefItemEditor);
     })();
     (function () {
       var rescan = document.getElementById('btn-kb-rescan');
@@ -7895,29 +9490,95 @@
           if (kbMap) kbMap.resetView();
         });
       }
-      var levelBoxes = $$('#kb-panel input[data-level]');
+      var resetLayout = document.getElementById('btn-kb-reset-layout');
+      if (resetLayout) {
+        resetLayout.addEventListener('click', function () {
+          if (kbMap && typeof kbMap.resetLayoutAndSettle === 'function') {
+            kbMap.resetLayoutAndSettle();
+          }
+        });
+      }
+      var fullscreenBtn = document.getElementById('btn-kb-fullscreen');
+      if (fullscreenBtn) fullscreenBtn.addEventListener('click', toggleKbFullscreen);
+      updateKbFullscreenButton();
+      document.addEventListener('fullscreenchange', function () {
+        updateKbFullscreenButton();
+        if (kbMap && typeof kbMap.resize === 'function') {
+          setTimeout(function () { kbMap.resize(); }, 40);
+        }
+        scheduleEditorScrollbar();
+      });
+      var levelBoxes = $$('#settings-editor input[data-level]');
       levelBoxes.forEach(function (box) {
         var level = parseInt(box.getAttribute('data-level'), 10);
         if (kbMap && kbMap.headingLevelVisible) box.checked = kbMap.headingLevelVisible(level);
-        box.addEventListener('change', function () {
-          if (kbMap && kbMap.setHeadingLevel) kbMap.setHeadingLevel(level, box.checked);
-        });
       });
       var staticBox = document.getElementById('kb-static');
-      if (staticBox && kbMap) {
-        staticBox.checked = kbMap.staticVisible();
-        staticBox.addEventListener('change', function () { kbMap.setStaticVisible(staticBox.checked); });
-      }
+      if (staticBox && kbMap) staticBox.checked = kbMap.staticVisible();
       var dynamicBox = document.getElementById('kb-dynamic');
-      if (dynamicBox && kbMap) {
-        dynamicBox.checked = kbMap.dynamicVisible();
-        dynamicBox.addEventListener('change', function () { kbMap.setDynamicVisible(dynamicBox.checked); });
-      }
+      if (dynamicBox && kbMap) dynamicBox.checked = kbMap.dynamicVisible();
       var focusBox = document.getElementById('kb-focus-only');
-      if (focusBox && kbMap) {
-        focusBox.checked = kbMap.focusOnly();
-        focusBox.addEventListener('change', function () { kbMap.setFocusOnly(focusBox.checked); });
+      if (focusBox && kbMap) focusBox.checked = kbMap.focusOnly();
+      var fileLayout = document.getElementById('kb-file-layout');
+      if (fileLayout && kbMap && kbMap.fileLayout) fileLayout.value = kbMap.fileLayout();
+      ['kb-repel-strength', 'kb-repel-radius', 'kb-elastic-strength', 'kb-elastic-rest', 'kb-inertia', 'kb-attract'].forEach(function (id) {
+        var input = document.getElementById(id);
+        if (!input) return;
+        input.addEventListener('input', function () {
+          var output = document.getElementById(id + '-value');
+          if (output) output.textContent = input.value;
+        });
+      });
+      var graphForceLiveTimer = 0;
+      function applyGraphForceLive() {
+        clearTimeout(graphForceLiveTimer);
+        graphForceLiveTimer = setTimeout(function () {
+          applyGraphSettingsFromControls();
+          if (kbMap && kbMap.startInteraction) kbMap.startInteraction();
+        }, 140);
       }
+      ['kb-repel-enabled', 'kb-repel-strength', 'kb-repel-radius',
+       'kb-elastic-enabled', 'kb-elastic-strength', 'kb-elastic-rest', 'kb-elastic-hops',
+       'kb-inertia', 'kb-attract', 'kb-interaction-enabled'].forEach(function (id) {
+        var input = document.getElementById(id);
+        if (!input) return;
+        input.addEventListener('input', applyGraphForceLive);
+        input.addEventListener('change', applyGraphForceLive);
+      });
+      var interactionBox = document.getElementById('kb-interaction-enabled');
+      if (interactionBox) interactionBox.addEventListener('change', syncGraphInteractionControls);
+      syncGraphInteractionControls();
+      syncGraphForceOutputs();
+    })();
+    (function () {
+      var el = document.getElementById('kb-fps');
+      if (!el || el.getAttribute('data-fps-bound')) return;
+      el.setAttribute('data-fps-bound', '1');
+      var frames = 0;
+      var last = 0;
+      function tick(now) {
+        if (!last) last = now;
+        frames++;
+        var elapsed = now - last;
+        if (elapsed >= 500) {
+          var rafFps = Math.round(frames * 1000 / elapsed);
+          var stats = kbMap && kbMap.perfStats ? kbMap.perfStats() : null;
+          /* 静态画面下 rAF 仍是 60，但实际绘制耗时可能只有 30fps；
+             用最近一次 draw 耗时估算可达到的帧率，避免“60fps · 28ms”的矛盾显示。 */
+          var fps = rafFps;
+          if (stats && stats.drawMs > 0) {
+            fps = Math.min(rafFps, Math.round(1000 / stats.drawMs));
+          }
+          var text = 'FPS ' + fps;
+          if (stats && stats.drawMs > 0) text += ' · ' + stats.drawMs.toFixed(1) + 'ms';
+          el.textContent = text;
+          el.classList.toggle('warn', fps < 45 || (stats && stats.drawMs > 16));
+          frames = 0;
+          last = now;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
     })();
     var figCaptionBtn = document.getElementById('btn-fig-caption');
     if (figCaptionBtn) figCaptionBtn.addEventListener('click', insertCaption);
@@ -8639,6 +10300,7 @@
       var holder = document.createElement('div');
       holder.innerHTML = SF.markdown.render(current.md);
       SF.markdown.ensureHeadingIds(holder);
+      numberHeadings(holder, headingNumbering);
       rewriteImages(holder);
       wrapTermsIn(holder);
       articleHtml = holder.innerHTML;

@@ -4,8 +4,9 @@ window.SF = window.SF || {};
 window.SF.nodegraph = (function () {
   'use strict';
   var SF = window.SF;
-  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址' };
-  var TYPE_COLOR = { doc: '#12333f', anchor: '#0f766e', note: '#1d4ed8', heading: '#415a77', url: '#0e7490' };
+  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址', file: '文件' };
+  var TYPE_COLOR = { doc: '#12333f', anchor: '#0f766e', note: '#1d4ed8', heading: '#415a77', url: '#0e7490', file: '#6b5b45', cite: '#7c3aed' };
+  var FILE_SKIP_DIRS = { '.git': 1, '.svn': 1, 'node_modules': 1, '__pycache__': 1, target: 1, dist: 1, build: 1, '.tmp': 1, '.venv': 1, venv: 1 };
 
   function init(options) {
     var canvas = options.canvas;
@@ -14,6 +15,7 @@ window.SF.nodegraph = (function () {
     var badgeEl = options.badgeEl;
     var api = options.api || SF.api;
     var ctx = canvas.getContext('2d');
+    var webglCanvas = options.webglCanvas || document.getElementById('kb-webgl');
 
     var nodes = [];
     var nodeMap = Object.create(null);
@@ -21,19 +23,89 @@ window.SF.nodegraph = (function () {
     var rootId = '';
     var docPath = '';
     var sidecarPath = '';
-    var sidecar = { version: 1, links: [] };
+    var sidecar = { version: 1, links: [], files: [], positions: {}, hidden: [], hiddenEdges: [], expandedNodes: [] };
+    var sidecarDoc = '';
     var loadSeq = 0;
+    var workspaceGraph = null;
+    var workspaceGraphLoading = null;
+    var workspaceGraphLoadingPath = '';
+    var workspaceGraphPath = '';
+    var viewBaseLinks = [];
     var view = { x: 0, y: 0, scale: 1 };
     var width = 0, height = 0, dpr = 1;
     var hover = null;
     var buttons = [];
     var pressed = null;
     var drag = null;
+    var nodeDrag = null;
+    var childrenFollow = true;
+    try {
+      var savedChildrenFollow = localStorage.getItem('sf-nodegraph-children-follow');
+      if (savedChildrenFollow === '0') childrenFollow = false;
+      else if (savedChildrenFollow === '1') childrenFollow = true;
+    } catch (e) {}
+    var interactionEnabled = true;
+    try {
+      var savedInteraction = localStorage.getItem('sf-nodegraph-interaction');
+      if (savedInteraction === '0') interactionEnabled = false;
+      else if (savedInteraction === '1') interactionEnabled = true;
+    } catch (e2) {}
+    var repelEnabled = true;
+    var repelStrength = 0.6;
+    var repelRadius = 160;
+    var elasticEnabled = true;
+    var elasticStrength = 0.55;
+    var elasticRest = 180;
+    var elasticHops = 2;
+    var edgeElasticVersion = 0;
+    var inertiaGain = 0.45;
+    var attractStrength = 0.18;
+    try {
+      var savedAttract = localStorage.getItem('sf-nodegraph-attract');
+      if (savedAttract !== null && savedAttract !== '') {
+        attractStrength = forceNumberOr(savedAttract, attractStrength, 0, 1);
+      }
+    } catch (e3) {}
+    var FORCE_FRICTION = 0.9;
+    var NODE_COLLISION_GAP = 5;
+    var forceMotion = null;
+    var forceMotionRaf = 0;
+    var dragForceRaf = 0;
+    var initialSettleRaf = 0;
+    var initialSettleTick = 0;
+    var initialSettleActive = false;
+    var initialSettleView = null;
+    function forceNumberOr(value, fallback, min, max) {
+      if (value === null || typeof value === 'undefined' || value === '') return fallback;
+      var num = Number(value);
+      if (!isFinite(num)) return fallback;
+      return Math.max(min, Math.min(max, num));
+    }
+    try {
+      repelEnabled = localStorage.getItem('sf-nodegraph-repel-enabled') !== '0';
+      repelStrength = forceNumberOr(localStorage.getItem('sf-nodegraph-repel-strength'), repelStrength, 0.1, 2);
+      repelRadius = forceNumberOr(localStorage.getItem('sf-nodegraph-repel-radius'), repelRadius, 60, 400);
+      elasticEnabled = localStorage.getItem('sf-nodegraph-elastic-enabled') !== '0';
+      elasticStrength = forceNumberOr(localStorage.getItem('sf-nodegraph-elastic-strength'), elasticStrength, 0.05, 2);
+      elasticRest = forceNumberOr(localStorage.getItem('sf-nodegraph-elastic-rest'), elasticRest, 40, 600);
+      elasticHops = Math.round(forceNumberOr(localStorage.getItem('sf-nodegraph-elastic-hops'), elasticHops, 1, 3));
+      inertiaGain = forceNumberOr(localStorage.getItem('sf-nodegraph-inertia'), inertiaGain, 0, 1);
+    } catch (e) {}
     var moved = false;
     var lastPointer = { x: 0, y: 0 };
     var docsCache = null;
+    var sharedXrefs = [];
+    var sharedLinks = [];
+    var sharedXrefSeq = 0;
+    var edgeDeleteTarget = null;
     var linkNode = null;
     var headingLevels = { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true };
+    var FILE_LAYOUTS = { left: 1, right: 1, bottom: 1, orbit: 1 };
+    var fileLayout = 'left';
+    try {
+      var savedFileLayout = localStorage.getItem('sf-nodegraph-file-layout');
+      if (savedFileLayout && FILE_LAYOUTS[savedFileLayout]) fileLayout = savedFileLayout;
+    } catch (e) {}
     try {
       var savedLevels = JSON.parse(localStorage.getItem('sf-nodegraph-heading-levels-v2') || 'null');
       if (savedLevels && typeof savedLevels === 'object') {
@@ -44,12 +116,14 @@ window.SF.nodegraph = (function () {
     } catch (e) {}
     var headingByDomId = Object.create(null);
     var expanded = Object.create(null);
+    var collapsedHeadings = Object.create(null);
     var showStatic = true;
     var showDynamic = true;
     var focusOnly = false;
     var outAdj = Object.create(null);
     var inAdj = Object.create(null);
     var focusNodes = Object.create(null);
+    var focusKey = '';
     var focusEdges = Object.create(null);
     var hoverEdge = null;
     var pressedEdge = null;
@@ -101,12 +175,47 @@ window.SF.nodegraph = (function () {
     }
     function headingVisible(desc) {
       if (!desc || !desc.visible) return false;
+      /* H1–H2 默认展开，但允许在节点悬浮按钮/右键菜单中显式折叠。
+         折叠某个标题后，它下面的所有标题都隐藏；标题本身仍可见。
+         H3–H6 仍按原来的“父标题展开后才显示”规则。 */
+      var ancestorId = desc.parentId;
+      while (ancestorId && ancestorId !== rootId) {
+        var ancestor = headingByDomId[ancestorId.indexOf('heading:') === 0 ? ancestorId.slice(8) : ancestorId];
+        if (!ancestor) break;
+        if (collapsedHeadings[ancestor.domId]) return false;
+        ancestorId = ancestor.parentId;
+      }
       if (desc.level <= 3) return true;
       var pid = desc.parentId;
       if (!pid || pid === rootId) return false;
       var parent = headingByDomId[pid.indexOf('heading:') === 0 ? pid.slice(8) : pid];
       if (!parent || !headingVisible(parent)) return false;
       return !!expanded[parent.domId];
+    }
+    function headingHasChild(desc) {
+      if (!desc) return false;
+      var ids = Object.keys(headingByDomId);
+      for (var i = 0; i < ids.length; i++) {
+        var child = headingByDomId[ids[i]];
+        if (child.parentId === desc.id) return true;
+      }
+      return false;
+    }
+    function headingIsCollapsed(desc) {
+      if (!desc) return false;
+      if (desc.level <= 2) return !!collapsedHeadings[desc.domId];
+      return !expanded[desc.domId];
+    }
+    function toggleHeadingExpanded(id) {
+      var n = nodeById(id);
+      var desc = n && n.type === 'heading' ? headingByDomId[n.heading] : null;
+      if (!desc) { toast('这不是标题节点'); return false; }
+      if (!headingHasChild(desc)) { toast('这个标题没有子标题'); return false; }
+      if (desc.level <= 2) collapsedHeadings[desc.domId] = !collapsedHeadings[desc.domId];
+      else expanded[desc.domId] = !expanded[desc.domId];
+      refresh(false, true);
+      toast(headingIsCollapsed(desc) ? '已收起子标题' : '已展开子标题');
+      return true;
     }
     function buildContentNodes() {
       var path = options.getCurrentPath();
@@ -157,6 +266,326 @@ window.SF.nodegraph = (function () {
           quote: a.quote || '', level: 1, x: 0, y: 0, links: []
         });
       });
+      buildFileNodes();
+    }
+    function filePath(path) {
+      return String(path || '').replace(/\\/g, '/');
+    }
+    function tidyWorkspacePath(path) {
+      return filePath(path).replace(/\/+/g, '/');
+    }
+    function workspaceRootPath() {
+      return tidyWorkspacePath(options.getRoot ? options.getRoot() : '').replace(/\/+$/, '');
+    }
+    function workspaceRelative(path) {
+      var p = tidyWorkspacePath(path);
+      var root = workspaceRootPath();
+      if (root && p.toLowerCase().indexOf(root.toLowerCase() + '/') === 0) {
+        return p.slice(root.length + 1);
+      }
+      return p;
+    }
+    function resolveWorkspacePath(path) {
+      var p = tidyWorkspacePath(path);
+      if (/^[A-Za-z]:\//.test(p) || p.charAt(0) === '/') return p;
+      var root = workspaceRootPath();
+      if (!root) return p;
+      var parts = (root + '/' + p).split('/');
+      var out = [];
+      parts.forEach(function (part) {
+        if (!part || part === '.') return;
+        if (part === '..') out.pop();
+        else out.push(part);
+      });
+      return out.join('/');
+    }
+    function canonicalRefPath(path) {
+      return workspaceRelative(resolveWorkspacePath(path));
+    }
+    function isHiddenNodeId(id) {
+      return !!(id && Array.isArray(sidecar.hidden) && sidecar.hidden.indexOf(id) >= 0);
+    }
+    function hideNodeId(id) {
+      if (!id) return;
+      if (!Array.isArray(sidecar.hidden)) sidecar.hidden = [];
+      if (sidecar.hidden.indexOf(id) < 0) sidecar.hidden.push(id);
+    }
+    function unhideNodeId(id) {
+      if (!id || !Array.isArray(sidecar.hidden)) return;
+      sidecar.hidden = sidecar.hidden.filter(function (x) { return x !== id; });
+    }
+    function parseXrefId(id) {
+      id = String(id || '');
+      if (id.indexOf('xref:') !== 0) return null;
+      var rest = id.slice(5);
+      var cut = rest.indexOf('#');
+      if (cut <= 0 || cut >= rest.length - 1) return null;
+      return { path: rest.slice(0, cut), nodeId: rest.slice(cut + 1) };
+    }
+    function xrefNodeLabel(path, nodeId) {
+      var base = basename(path);
+      var tail = nodeId && nodeId.indexOf(':') >= 0 ? nodeId.slice(nodeId.indexOf(':') + 1) : '';
+      if (nodeId.indexOf('note:') === 0) {
+        return base + ' › 笔记 ' + shortText(tail, 18);
+      }
+      if (nodeId.indexOf('anchor:') === 0) {
+        return base + ' › 锚点 ' + shortText(tail, 18);
+      }
+      /* 标题目标必须把标题文本放出来，否则同一文档的两个标题会显示成
+         两个完全相同的“文档名 · 标题”节点。 */
+      return tail ? base + ' › ' + shortText(tail, 30) : base + ' · 标题';
+    }
+    function docNodeForPath(absPath) {
+      var rel = canonicalRefPath(absPath).toLowerCase();
+      if (!rel) return null;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (!n || n.type !== 'doc' || n.xref || !n.path) continue;
+        if (canonicalRefPath(n.path).toLowerCase() === rel) return n;
+      }
+      return null;
+    }
+    function addXrefNode(refPath, nodeId) {
+      if (!refPath || !nodeId) return null;
+      var abs = resolveWorkspacePath(refPath);
+      /* 指向当前文档自身的 xref 应落到本文档节点上，而不是造一个
+         指向本文档根节点的占位节点；这样也能正确形成自环。 */
+      var currentRel = canonicalRefPath(docPath).toLowerCase();
+      if (currentRel && canonicalRefPath(abs).toLowerCase() === currentRel) {
+        var local = nodeById(nodeId);
+        if (!local && nodeId.indexOf('heading:') === 0) {
+          var desc = headingByDomId[nodeId.slice(8)];
+          if (desc) {
+            var visible = nearestVisibleAncestor(desc);
+            if (visible) local = nodeById(visible);
+          }
+        }
+        if (local) return local;
+        var root = nodeById(rootId);
+        if (root) return root;
+      }
+      /* 外部文档根只保留一个 hub；但链接实际指向非根目标时，
+         该目标必须有独立节点，并由一条结构边挂到文档根 hub 上。 */
+      return addExternalTargetNode(refPath, nodeId);
+    }
+    function externalTargetNodeId(abs, nodeId) {
+      var rel = workspaceRelative(abs) || canonicalRefPath(abs);
+      return rel && nodeId ? 'xref:' + rel + '#' + nodeId : '';
+    }
+    function addExternalTargetNode(refPath, nodeId) {
+      var abs = resolveWorkspacePath(refPath);
+      if (!abs || !nodeId) return null;
+      /* 目标节点必须能连到文档根；如果旧 sidecar 把这个 hub 隐藏了，
+         不能因此让目标节点也消失。 */
+      if (isHiddenNodeId('doc:' + abs)) unhideNodeId('doc:' + abs);
+      var hub = addDocNode(abs);
+      if (!hub) return null;
+      var id = externalTargetNodeId(abs, nodeId);
+      if (!id || isHiddenNodeId(id)) return null;
+      if (nodeMap[id]) {
+        addEdge({
+          id: 'struct:' + id,
+          from: hub.id,
+          to: { kind: 'node', id: id },
+          auto: true, structural: true, active: true
+        });
+        return nodeMap[id];
+      }
+      var n = addNode({
+        id: id, type: 'doc', title: xrefNodeLabel(abs, nodeId),
+        path: abs, xref: true, xrefNodeId: nodeId, target: true,
+        attachTo: hub.id, passive: true, missing: false,
+        level: 3, x: hub.x + 220, y: hub.y, links: []
+      });
+      /* 目标节点到所属文档根的结构边；不属于正文 sidecar，不参与删除。 */
+      addEdge({
+        id: 'struct:' + id,
+        from: hub.id,
+        to: { kind: 'node', id: id },
+        auto: true, structural: true, active: true
+      });
+      return n;
+    }
+    function nodeRefOf(n) {
+      if (!n) return '';
+      if (n.type === 'url') return n.url;
+      if (n.type === 'file') return workspaceRelative(n.path);
+      var path = n.type === 'doc' ? (n.path || docPath) : docPath;
+      var rel = workspaceRelative(path);
+      if (!rel) return '';
+      var nodeId = '';
+      if (n.type === 'note') nodeId = 'note:' + n.annotId;
+      else if (n.type === 'anchor') nodeId = 'anchor:' + n.anchorId;
+      else if (n.type === 'heading') nodeId = 'heading:' + n.heading;
+      else if (n.type === 'doc' && n.xrefNodeId) nodeId = n.xrefNodeId;
+      return nodeId ? rel + '#' + nodeId : rel;
+    }
+    function parseNodeReference(text) {
+      text = String(text || '').trim();
+      if (!text) return null;
+      if (/^https?:|^mailto:/i.test(text)) return null;
+      var refPath = text;
+      var nodeId = '';
+      var cut = text.indexOf('#');
+      if (cut >= 0) {
+        refPath = text.slice(0, cut);
+        nodeId = text.slice(cut + 1);
+      }
+      try {
+        refPath = decodeURIComponent(refPath);
+        nodeId = decodeURIComponent(nodeId);
+      } catch (e) {}
+      if (nodeId && !/^(note|anchor|heading):/.test(nodeId)) return null;
+      var abs = refPath ? resolveWorkspacePath(refPath) : filePath(docPath);
+      if (!abs) return null;
+      return { path: abs, nodeId: nodeId };
+    }
+    /* ---------- workspace-shared cross-document nodes ---------- */
+
+    function addSharedXrefNodes() {
+      var currentRel = canonicalRefPath(docPath).toLowerCase();
+      sharedXrefs.forEach(function (ref) {
+        if (!ref || !ref.path || !ref.nodeId) return;
+        /* 当前文档自己的目标节点已经由正文构建；不要再造一个同名的
+           跨文档占位节点，否则目标文档会同时出现本地节点和占位节点。 */
+        if (currentRel && canonicalRefPath(ref.path).toLowerCase() === currentRel) return;
+        addXrefNode(ref.path, ref.nodeId);
+      });
+    }
+    function collectSharedRefs(raw, ownerPath, found, links, linkSeen) {
+      var data;
+      try { data = JSON.parse(raw); } catch (e) { return; }
+      if (!data || typeof data !== 'object') return;
+      var ownerRel = canonicalRefPath(ownerPath);
+      if (!ownerRel) return;
+      /* 旧版本或手动拖动过的跨文档占位节点可能只留下 positions，没有
+         对应的 links 记录。仍把它们汇总为共享节点，避免升级后节点消失；
+         它们没有来源边，只作为可点击的跨文档引用显示。 */
+      if (data.positions && typeof data.positions === 'object') {
+        Object.keys(data.positions).forEach(function (id) {
+          var xr = parseXrefId(id);
+          if (!xr) return;
+          var xrPath = canonicalRefPath(xr.path);
+          if (!xrPath || xrPath.toLowerCase() === ownerRel.toLowerCase()) return;
+          found['xref:' + xrPath + '#' + xr.nodeId] = { path: xrPath, nodeId: xr.nodeId, orphan: true };
+        });
+      }
+      if (!Array.isArray(data.links)) return;
+      data.links.forEach(function (link) {
+        if (!link) return;
+        /* 先把 from 里可能存在的 xref 也加入共享节点集合（用于跨文档
+           双向/链式连接）；正常本应用只会在 to 上写 xref。 */
+        var fromXref = parseXrefId(link.from);
+        if (fromXref) {
+          var fromPath = canonicalRefPath(fromXref.path);
+          if (fromPath && fromXref.nodeId) {
+            found['xref:' + fromPath + '#' + fromXref.nodeId] = { path: fromPath, nodeId: fromXref.nodeId };
+          }
+        }
+        if (!link.to || !link.from) return;
+        var targetPath = '';
+        var targetNodeId = '';
+        if (link.to.kind === 'node') {
+          var xr = parseXrefId(link.to.id);
+          if (xr) {
+            targetPath = canonicalRefPath(xr.path);
+            targetNodeId = xr.nodeId;
+          } else if (String(link.to.id || '').indexOf('doc:') === 0) {
+            /* 选择“本文档节点列表”里的外部文档节点时，to 会写成
+               {kind:'node', id:'doc:<绝对路径>'}；要和 kind:'doc' 一样
+               算作跨文档连接。 */
+            targetPath = canonicalRefPath(link.to.id.slice(4));
+          } else {
+            return;
+          }
+        } else if (link.to.kind === 'doc') {
+          targetPath = canonicalRefPath(link.to.path);
+        } else {
+          return;
+        }
+        if (!targetPath) return;
+        /* 指向本文档内部的连接不是跨文档连接，仍由 addExplicitLinks 处理。 */
+        if (targetPath.toLowerCase() === ownerRel.toLowerCase()) return;
+        if (targetNodeId) {
+          found['xref:' + targetPath + '#' + targetNodeId] = { path: targetPath, nodeId: targetNodeId };
+        }
+        var key = ownerRel.toLowerCase() + '|' + String(link.id || hash(JSON.stringify(link)));
+        if (linkSeen[key]) return;
+        linkSeen[key] = true;
+        links.push({
+          key: key, owner: ownerRel, from: link.from,
+          targetPath: targetPath, targetNodeId: targetNodeId
+        });
+      });
+    }
+    function scanSharedXrefs() {
+      var seq = ++sharedXrefSeq;
+      var scanApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      if (!scanApi || !scanApi.readTextFile) return Promise.resolve(sharedXrefs);
+      /* nodes.json 不是可见文件类型，listDir 不会返回它；从所有 Markdown
+         文档推导 sidecar 路径，这样不依赖文件树是否展示 JSON 文件。 */
+      return scanDocs(true).then(function (docs) {
+        var paths = [];
+        var seen = Object.create(null);
+        function add(path) {
+          if (!path) return;
+          var normalized = filePath(path);
+          var key = normalized.toLowerCase();
+          if (seen[key]) return;
+          seen[key] = true;
+          paths.push(normalized);
+        }
+        add(docPath);
+        (docs || []).forEach(function (doc) { if (doc && doc.path) add(doc.path); });
+        var found = Object.create(null);
+        var links = [];
+        var linkSeen = Object.create(null);
+        return Promise.all(paths.map(function (path) {
+          var sidecar = sidecarPathFor(path);
+          if (!sidecar) return Promise.resolve();
+          return Promise.resolve(scanApi.readTextFile(sidecar)).then(function (raw) {
+            if (raw) collectSharedRefs(raw, path, found, links, linkSeen);
+          }).catch(function () {});
+        })).then(function () {
+          if (seq !== sharedXrefSeq) return { refs: sharedXrefs, links: sharedLinks };
+          sharedXrefs = Object.keys(found).map(function (id) { return found[id]; });
+          sharedLinks = links;
+          return { refs: sharedXrefs, links: sharedLinks };
+        });
+      }).catch(function () { return { refs: sharedXrefs, links: sharedLinks }; });
+    }
+
+    function addFileNode(path) {
+      path = filePath(path);
+      if (!path) return null;
+      /* Markdown 始终是外部文档节点，不能因为入口是“文件”就退化成
+         file 节点，否则同一文档会出现 doc/file 两个节点。 */
+      if (/\.(md|markdown)$/i.test(path)) return addDocNode(path);
+      var id = 'file:' + path;
+      if (isHiddenNodeId(id)) return null;
+      if (nodeMap[id]) return nodeMap[id];
+      return addNode({
+        id: id, type: 'file', title: basename(path), path: path,
+        passive: true, level: 2, x: 0, y: 0, links: []
+      });
+    }
+    function buildFileNodes() {
+      (sidecar.files || []).forEach(function (path) {
+        /* Markdown 文件在语义上是“外部文档节点”，和通过“建立链接”
+           自动生成的文档节点保持同一种类型、样式和布局。非 Markdown
+           文件仍是文件节点。 */
+        if (/\.(md|markdown)$/i.test(String(path || ''))) {
+          var abs = resolveWorkspacePath(path);
+          if (abs) unhideNodeId('doc:' + abs);
+          addDocNode(filePath(path));
+        } else {
+          unhideNodeId('file:' + filePath(path));
+          addFileNode(path);
+        }
+      });
+    }
+    function isDetachedNode(n) {
+      return !!n && (n.type === 'file' || (n.type === 'doc' && !n.root));
     }
 
     function resolveHref(href) {
@@ -176,8 +605,13 @@ window.SF.nodegraph = (function () {
         return null;
       }
       if (/\.md(?:#|$)/i.test(href)) {
-        var clean = href.split('#')[0];
-        try { clean = decodeURIComponent(clean); } catch (e) {}
+        var hashAt = href.indexOf('#');
+        var clean = hashAt >= 0 ? href.slice(0, hashAt) : href;
+        var frag = hashAt >= 0 ? href.slice(hashAt + 1) : '';
+        try {
+          clean = decodeURIComponent(clean);
+          frag = decodeURIComponent(frag);
+        } catch (e) {}
         var base = dirname(docPath).replace(/\\/g, '/');
         var parts = (base + '/' + clean).replace(/\\/g, '/').split('/');
         var out = [];
@@ -186,6 +620,9 @@ window.SF.nodegraph = (function () {
           if (part === '..') out.pop();
           else out.push(part);
         });
+        if (/^(note|anchor|heading):/.test(frag)) {
+          return { kind: 'xref', path: out.join('/'), nodeId: frag };
+        }
         return { kind: 'doc', path: out.join('/') };
       }
       return null;
@@ -201,23 +638,42 @@ window.SF.nodegraph = (function () {
       edges.push(edge);
     }
     function addDocNode(path) {
-      path = String(path || '').replace(/\\/g, '/');
-      if (!path) return null;
-      var id = 'doc:' + path;
+      var abs = resolveWorkspacePath(path);
+      if (!abs) return null;
+      /* 当前文档始终是根节点，不再为它造一个外部文档节点。 */
+      if (canonicalRefPath(abs).toLowerCase() === canonicalRefPath(docPath).toLowerCase()) {
+        return nodeById(rootId);
+      }
+      /* 同一文档根只复用一个 doc 节点；具体 xref 目标另有独立身份。 */
+      var existing = docNodeForPath(abs);
+      if (existing) return existing;
+      var id = 'doc:' + abs;
+      if (isHiddenNodeId(id)) return null;
       if (nodeMap[id]) return nodeMap[id];
       var missing = false;
-      if (docsCache) {
-        missing = !docsCache.some(function (d) {
-          return String(d.path || '').replace(/\\/g, '/') === path;
-        });
+      if (docsCache || workspaceGraph) {
+        var targetKey = canonicalRefPath(abs).toLowerCase();
+        var known = false;
+        if (docsCache) {
+          known = docsCache.some(function (d) {
+            return canonicalRefPath(d.path).toLowerCase() === targetKey;
+          });
+        }
+        if (!known && workspaceGraph && workspaceGraph.docs) {
+          known = Object.keys(workspaceGraph.docs).some(function (key) {
+            return canonicalRefPath(key).toLowerCase() === targetKey;
+          });
+        }
+        missing = !known;
       }
       return addNode({
-        id: id, type: 'doc', title: basename(path), path: path,
+        id: id, type: 'doc', title: basename(abs), path: abs,
         passive: true, missing: missing, level: 2, x: 0, y: 0, links: []
       });
     }
     function addUrlNode(url) {
       var id = 'url:' + url;
+      if (isHiddenNodeId(id)) return null;
       if (nodeMap[id]) return nodeMap[id];
       var label = url.replace(/^mailto:/i, '').replace(/^https?:\/\//i, '');
       return addNode({ id: id, type: 'url', title: shortText(label, 28), url: url, level: 2, x: 0, y: 0, links: [] });
@@ -237,15 +693,19 @@ window.SF.nodegraph = (function () {
             var target = resolveHref(link.getAttribute('href'));
             if (!target) return;
             var to = target;
-            if (target.kind === 'doc') {
+            if (target.kind === 'xref') {
+              var xn = addXrefNode(target.path, target.nodeId);
+              if (!xn) return;
+              to = { kind: 'node', id: xn.id };
+            } else if (target.kind === 'doc') {
               var dn = addDocNode(target.path);
               if (!dn) return;
               to = { kind: 'node', id: dn.id };
             } else if (target.kind === 'url') {
               var un = addUrlNode(target.url);
+              if (!un) return;
               to = { kind: 'node', id: un.id };
             }
-            if (to.kind === 'node' && to.id === 'note:' + a.id) return;
             addEdge({ id: 'auto:' + a.id + ':' + hash(JSON.stringify(to)), from: 'note:' + a.id, to: to, auto: true, active: true, promoted: !!target.promoted });
           });
         });
@@ -255,16 +715,58 @@ window.SF.nodegraph = (function () {
       (sidecar.links || []).forEach(function (link) {
         if (!link || !link.from || !link.to) return;
         var promoted = false;
-        var fromId = link.from;
-        if (!nodeById(fromId) && fromId.indexOf('heading:') === 0) {
-          var fromDesc = headingByDomId[fromId.slice(8)];
-          if (fromDesc) { fromId = nearestVisibleAncestor(fromDesc); promoted = true; }
+        var fromId = canonicalNodeId(link.from);
+        if (!nodeById(fromId)) {
+          /* 显式连接的来源也可能是 doc/xref/file/url 节点；旧数据里这些
+             id 可能带相对路径，按规范身份重建。隐藏节点保持隐藏，
+             只有用户新加连接时才通过 addExplicitLink() 恢复。 */
+          if (fromId.indexOf('doc:') === 0) {
+            var fromDoc = addDocNode(fromId.slice(4));
+            if (fromDoc) fromId = fromDoc.id;
+          } else if (fromId.indexOf('xref:') === 0) {
+            var fromXr = parseXrefId(fromId);
+            if (fromXr) {
+              var fromXn = addXrefNode(fromXr.path, fromXr.nodeId);
+              if (fromXn) fromId = fromXn.id;
+            }
+          } else if (fromId.indexOf('file:') === 0) {
+            var fromFile = addFileNode(fromId.slice(5));
+            if (fromFile) fromId = fromFile.id;
+          } else if (fromId.indexOf('url:') === 0) {
+            var fromUrl = addUrlNode(fromId.slice(4));
+            if (fromUrl) fromId = fromUrl.id;
+          } else if (fromId.indexOf('heading:') === 0) {
+            var fromDesc = headingByDomId[fromId.slice(8)];
+            if (fromDesc) { fromId = nearestVisibleAncestor(fromDesc); promoted = true; }
+          }
         }
         if (!nodeById(fromId)) return;
         var to = link.to;
+        if (to.kind === 'node' && to.id && String(to.id).indexOf('doc:') === 0) {
+          /* 外部 doc 目标可能带 #heading/#note；先切到当前视图身份，
+             否则 addDocNode 会把 "#target" 当成路径的一部分。 */
+          to = { kind: 'node', id: viewNodeIdFromGlobal(to.id, docPath) };
+        }
         if (to.kind === 'node' && !nodeById(to.id)) {
-          if (to.id && to.id.indexOf('doc:') === 0) addDocNode(to.id.slice(4));
-          else if (to.id && to.id.indexOf('heading:') === 0) {
+          if (to.id && to.id.indexOf('doc:') === 0) {
+            var toDoc = addDocNode(to.id.slice(4));
+            if (!toDoc) return;
+            to = { kind: 'node', id: toDoc.id };
+          } else if (to.id && to.id.indexOf('xref:') === 0) {
+            var xr = parseXrefId(to.id);
+            if (!xr) return;
+            var xrn = addXrefNode(xr.path, xr.nodeId);
+            if (!xrn) return;
+            to = { kind: 'node', id: xrn.id };
+          } else if (to.id && to.id.indexOf('file:') === 0) {
+            var toFile = addFileNode(to.id.slice(5));
+            if (!toFile) return;
+            to = { kind: 'node', id: toFile.id };
+          } else if (to.id && to.id.indexOf('url:') === 0) {
+            var toUrl = addUrlNode(to.id.slice(4));
+            if (!toUrl) return;
+            to = { kind: 'node', id: toUrl.id };
+          } else if (to.id && to.id.indexOf('heading:') === 0) {
             var toDesc = headingByDomId[to.id.slice(8)];
             if (!toDesc) return;
             to = { kind: 'node', id: nearestVisibleAncestor(toDesc) };
@@ -278,9 +780,79 @@ window.SF.nodegraph = (function () {
           to = { kind: 'node', id: dn.id };
         } else if (to.kind === 'url') {
           var un = addUrlNode(to.url);
+          if (!un) return;
           to = { kind: 'node', id: un.id };
         }
-        addEdge({ id: link.id || ('link:' + hash(JSON.stringify(link))), from: fromId, to: to, auto: false, explicit: true, active: true, promoted: promoted });
+        var linkId = link.id || ('link:' + hash(JSON.stringify(link)));
+        var edgeData = { id: linkId, linkId: linkId, from: fromId, to: to, auto: false, explicit: true, active: true, promoted: promoted };
+        if (link.bend === 1 || link.bend === -1) edgeData.bend = link.bend;
+        if (isFinite(link.curvature) && Number(link.curvature) > 0) edgeData.curvature = Number(link.curvature);
+        addEdge(edgeData);
+      });
+    }
+    function sharedLinkNode(path, nodeId, allowLocalRootFallback) {
+      var rel = canonicalRefPath(path);
+      if (!rel) return null;
+      nodeId = String(nodeId || '');
+      if (nodeId.indexOf('xref:') === 0) {
+        var xr = parseXrefId(nodeId);
+        if (!xr) return null;
+        return sharedLinkNode(xr.path, xr.nodeId, allowLocalRootFallback);
+      }
+      if (nodeId.indexOf('doc:') === 0) {
+        return sharedLinkNode(nodeId.slice(4), '', allowLocalRootFallback);
+      }
+      var currentRel = canonicalRefPath(docPath).toLowerCase();
+      var local = rel.toLowerCase() === currentRel;
+      if (local) {
+        if (!nodeId) return rootId;
+        var n = nodeById(nodeId);
+        if (!n && nodeId.indexOf('heading:') === 0) {
+          var desc = headingByDomId[nodeId.slice(8)];
+          if (desc) {
+            var visible = nearestVisibleAncestor(desc);
+            if (visible && nodeById(visible)) return visible;
+          }
+        }
+        if (n) return n.id;
+        return allowLocalRootFallback ? rootId : null;
+      }
+      if (!nodeId) {
+        var absDoc = resolveWorkspacePath(rel);
+        if (!absDoc || isHiddenNodeId('doc:' + absDoc)) return null;
+        var dn = addDocNode(absDoc);
+        return dn ? dn.id : null;
+      }
+      if (nodeId.indexOf('file:') === 0) {
+        var absFile = resolveWorkspacePath(nodeId.slice(5));
+        if (!absFile || isHiddenNodeId('file:' + filePath(absFile))) return null;
+        var fn = addFileNode(absFile);
+        return fn ? fn.id : null;
+      }
+      if (!/^(note|anchor|heading):/.test(nodeId)) return null;
+      var absXref = resolveWorkspacePath(rel);
+      if (!absXref || isHiddenNodeId('xref:' + (canonicalRefPath(absXref) || filePath(rel)) + '#' + nodeId)) return null;
+      var xn = addXrefNode(rel, nodeId);
+      return xn ? xn.id : null;
+    }
+    /* 跨文档连接不仅要在来源文档出现；在每个文档里都画出同一条连接。
+       来源文档已经有 addExplicitLinks 建立的显式边，这里按端点查重。 */
+    function addSharedXrefEdges() {
+      if (!sharedLinks.length) return;
+      sharedLinks.forEach(function (link) {
+        if (!link || !link.owner || !link.targetPath) return;
+        var fromId = sharedLinkNode(link.owner, link.from, false);
+        var toId = sharedLinkNode(link.targetPath, link.targetNodeId, true);
+        if (!fromId || !toId) return;
+        var duplicate = edges.some(function (e) {
+          return e.from === fromId && e.to && e.to.id === toId;
+        });
+        if (duplicate) return;
+        addEdge({
+          id: 'shared:' + hash(link.key + '|' + fromId + '|' + toId),
+          from: fromId, to: { kind: 'node', id: toId },
+          auto: true, shared: true, active: true
+        });
       });
     }
     function nearestVisibleAncestor(desc) {
@@ -341,16 +913,37 @@ window.SF.nodegraph = (function () {
       }
       nodes.forEach(function (n) {
         if (n.id === rootId) return;
+        if (n.type === 'file') {
+          /* 文件节点始终独立，不挂到文档根节点；需要时由显式连接建立边。 */
+          n.parentId = null;
+          n.promoted = false;
+          return;
+        }
+        if (n.type === 'doc' && !n.root) {
+          /* 外部文档节点只通过用户主动建立的显式连接与本文档相连；
+             不能自动挂到根节点/标题层级上，否则会凭空生成树边。 */
+          n.parentId = null;
+          n.promoted = false;
+          return;
+        }
+        if (n.type === 'cite') {
+          n.parentId = null;
+          n.promoted = false;
+          return;
+        }
         if (!n.parentId || !nodeById(n.parentId)) n.parentId = rootId;
         if (typeof n.promoted !== 'boolean') n.promoted = false;
       });
-      /* 其他文档根 / 网址节点挂在第一个指向它的节点下面。 */
+      /* 网址节点挂在第一个指向它的节点下面。 */
       nodes.forEach(function (n) {
         if (n.id === rootId) return;
-        if (n.type !== 'url' && !(n.type === 'doc' && !n.root)) return;
+        if (n.type !== 'url') return;
         var incoming = null;
         for (var i = 0; i < edges.length; i++) {
           var e = edges[i];
+          /* 跨文档连接只负责“画出来”，不能拿它当树层级，否则会额外生成
+             一条重复的 root→占位节点树边。 */
+          if (e.shared) continue;
           if (e.to && e.to.id === n.id && e.from !== n.id) { incoming = e; break; }
         }
         n.parentId = incoming && nodeById(incoming.from) ? incoming.from : rootId;
@@ -365,6 +958,22 @@ window.SF.nodegraph = (function () {
         var parent = nodeById(n.parentId);
         if (parent && parent !== n) parent.children.push(n);
       });
+    }
+    /* 拖动父节点时，收集它当前可见的全部后代；按层展开后的子节点也一起移动。 */
+    function descendantsOf(n) {
+      var out = [];
+      var seen = Object.create(null);
+      var stack = n && n.children ? n.children.slice() : [];
+      while (stack.length) {
+        var child = stack.pop();
+        if (!child || seen[child.id]) continue;
+        seen[child.id] = true;
+        out.push(child);
+        if (child.children && child.children.length) {
+          stack = stack.concat(child.children);
+        }
+      }
+      return out;
     }
     function addTreeEdges() {
       buildChildren();
@@ -390,12 +999,55 @@ window.SF.nodegraph = (function () {
         n.children.forEach(function (k) { paint(k, color); });
       }
     }
+    var citationContext = [];
+    function setCitations(list) {
+      citationContext = Array.isArray(list) ? list.slice() : [];
+      if (!nodes.length) return;
+      build();
+      resize();
+      draw();
+    }
+    function addCitationNodes() {
+      if (!citationContext.length) return;
+      var root = nodeById(rootId);
+      if (!root) return;
+      var seen = Object.create(null);
+      citationContext.forEach(function (cite) {
+        if (!cite || !cite.key) return;
+        var key = String(cite.key);
+        var lower = key.toLowerCase();
+        if (seen[lower]) return;
+        seen[lower] = true;
+        var id = 'ref:' + (cite.id || key);
+        if (isHiddenNodeId(id)) return;
+        var node = nodeMap[id] || addNode({
+          id: id, type: 'cite', title: '[@' + key + '] ' + (cite.title || ''),
+          passive: true, level: 2, x: 0, y: 0, links: [], citationKey: key
+        });
+        if (!node) return;
+        node.parentId = null;
+        var from = cite.source && nodeById(cite.source) ? cite.source : root.id;
+        node.citationSource = from;
+        addEdge({
+          id: 'citation:' + id,
+          from: from,
+          to: { kind: 'node', id: id },
+          auto: true,
+          citation: true,
+          active: true
+        });
+      });
+    }
+
     function build() {
+      stopInitialSettle(false);
       nodes = []; nodeMap = Object.create(null); edges = [];
+      focusKey = '';
       docPath = options.getCurrentPath() || '';
       buildContentNodes();
       addAutoLinks();
       addExplicitLinks();
+      addCitationNodes();
       assignTreeParents();
       addTreeEdges();
       assignBranches();
@@ -426,7 +1078,8 @@ window.SF.nodegraph = (function () {
       /* 给非树边一个稳定的弯曲偏移，避免不同端点、同一端口的边局部重合。 */
       edges.forEach(function (e) {
         if (e.tree) return;
-        e._bow = ((hash(String(e.id || '')) % 9) - 4) * 5;
+        var edgeHash = parseInt(hash(String(e.id || '')), 36);
+        e._bow = ((edgeHash % 9) - 4) * 5;
       });
       if (badgeEl) badgeEl.textContent = String(nodes.length);
       if (statusEl) {
@@ -441,11 +1094,23 @@ window.SF.nodegraph = (function () {
 
     function nodeIcon(n) {
       if (n.missing) return '⚠ ';
+      if (n.type === 'file') {
+        var ext = (String(n.path || '').split('.').pop() || '').toLowerCase();
+        if (ext === 'md' || ext === 'markdown') return 'M ';
+        if (ext === 'pdf') return 'P ';
+        if (/^(png|jpe?g|gif|svg|webp|bmp)$/.test(ext)) return '▧ ';
+        if (/^(csv|xlsx?|ods)$/.test(ext)) return '▦ ';
+        if (/^(json|ya?ml|toml|ini)$/.test(ext)) return '{} ';
+        if (/^(c|h|cpp|hpp|rs|js|ts|py|java|go|cs|sh|ps1)$/.test(ext)) return '</> ';
+        return '▤ ';
+      }
+      if (n.type === 'cite') return '❝ ';
       return n.type === 'note' ? '✎ ' : (n.type === 'anchor' ? '⚓ ' :
         (n.type === 'heading' ? ('H' + (n.headingLevel || 1) + ' ') : (n.type === 'url' ? '↗ ' : '')));
     }
     function nodeStyle(n) {
-      if (n.type === 'doc' && n.root) {
+      if (n.type === 'doc') {
+        /* 其他文档节点与本文档根节点保持同一形状/尺寸，只通过填充色区分类别。 */
         return { font: 14, weight: 700, h: 48, radius: 9, border: 0, bar: 0 };
       }
       if (n.type === 'heading') {
@@ -461,6 +1126,9 @@ window.SF.nodegraph = (function () {
           level: level
         };
       }
+      if (n.type === 'cite') {
+        return { font: 11, weight: 600, h: 34, radius: 8, border: 1.2, bar: 3, cite: true };
+      }
       return { font: 11, weight: 600, h: 34, radius: 7, border: 1, bar: 3 };
     }
     function measureNode(n) {
@@ -473,6 +1141,127 @@ window.SF.nodegraph = (function () {
       n.h = n.style.h;
       ctx.restore();
     }
+    function layoutFileNodes() {
+      var detached = nodes.filter(isDetachedNode);
+      if (!detached.length) return;
+      var gap = 18;
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      nodes.forEach(function (n) {
+        if (isDetachedNode(n)) return;
+        minX = Math.min(minX, n.x - n.w / 2);
+        maxX = Math.max(maxX, n.x + n.w / 2);
+        minY = Math.min(minY, n.y - n.h / 2);
+        maxY = Math.max(maxY, n.y + n.h / 2);
+      });
+      if (!isFinite(minX) || !isFinite(maxX)) return;
+      var maxW = 0, maxH = 0;
+      detached.forEach(function (n) {
+        maxW = Math.max(maxW, n.w);
+        maxH = Math.max(maxH, n.h);
+      });
+      if (fileLayout === 'left' || fileLayout === 'right') {
+        var totalH = 0;
+        detached.forEach(function (n) { totalH += n.h; });
+        totalH += gap * (detached.length - 1);
+        var cursorY = -totalH / 2;
+        detached.forEach(function (n) {
+          if (fileLayout === 'left') n.x = minX - 42 - n.w / 2;
+          else n.x = maxX + 42 + n.w / 2;
+          n.y = cursorY + n.h / 2;
+          cursorY += n.h + gap;
+        });
+        return;
+      }
+      if (fileLayout === 'bottom') {
+        var cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(detached.length))));
+        var cellW = maxW + 34, cellH = maxH + 24;
+        var gridW = cols * cellW - 34;
+        var startX = -gridW / 2 + cellW / 2;
+        var startY = maxY + 46 + cellH / 2;
+        detached.forEach(function (n, i) {
+          var col = i % cols, row = Math.floor(i / cols);
+          n.x = startX + col * cellW;
+          n.y = startY + row * cellH;
+        });
+        return;
+      }
+      /* orbit：以根节点为中心环绕，半径避开树布局范围。 */
+      var extent = Math.max(
+        Math.abs(minX), Math.abs(maxX), Math.abs(minY), Math.abs(maxY),
+        Math.max(maxW, maxH) / 2
+      );
+      var radius = Math.max(190, extent + Math.max(maxW, maxH) / 2 + 56);
+      detached.forEach(function (n, i) {
+        var angle = -Math.PI / 2 + (i * Math.PI * 2) / detached.length;
+        n.x = Math.cos(angle) * radius;
+        n.y = Math.sin(angle) * radius;
+      });
+    }
+    function applyNodePositions() {
+      var positions = sidecar && sidecar.positions;
+      if (!positions) return;
+      nodes.forEach(function (n) {
+        var p = positions[n.id];
+        if (p && isFinite(p.x) && isFinite(p.y)) {
+          n.x = Number(p.x);
+          n.y = Number(p.y);
+        }
+      });
+    }
+    function layoutTargetNodes() {
+      var groups = Object.create(null);
+      nodes.forEach(function (n) {
+        if (!n.target || !n.attachTo || !nodeById(n.attachTo)) return;
+        if (!groups[n.attachTo]) groups[n.attachTo] = [];
+        groups[n.attachTo].push(n);
+      });
+      Object.keys(groups).forEach(function (hubId) {
+        var hub = nodeById(hubId);
+        if (!hub) return;
+        var list = groups[hubId].sort(function (a, b) {
+          return String(a.title || '').localeCompare(String(b.title || ''));
+        });
+        var gap = 16;
+        var totalH = 0;
+        list.forEach(function (n) { totalH += n.h; });
+        totalH += gap * (list.length - 1);
+        /* 外部文档 hub 通常在正文左侧；目标节点放在 hub 的外侧，
+           并保留结构边 hub → target。 */
+        var outward = hub.x <= 0 ? -1 : 1;
+        var x = hub.x + outward * (hub.w / 2 + 54 + Math.max.apply(null, list.map(function (n) { return n.w / 2; })));
+        var cursorY = hub.y - totalH / 2;
+        list.forEach(function (n) {
+          n.x = x;
+          n.y = cursorY + n.h / 2;
+          cursorY += n.h + gap;
+        });
+      });
+    }
+    function layoutCitationNodes() {
+      var groups = Object.create(null);
+      nodes.forEach(function (n) {
+        if (n.type !== 'cite') return;
+        var src = n.citationSource && nodeById(n.citationSource) ? n.citationSource : rootId;
+        (groups[src] = groups[src] || []).push(n);
+      });
+      Object.keys(groups).forEach(function (srcId) {
+        var src = nodeById(srcId);
+        if (!src) return;
+        var list = groups[srcId].sort(function (a, b) {
+          return String(a.title || '').localeCompare(String(b.title || ''));
+        });
+        var x = src.x + src.w / 2 + 80;
+        var total = 0;
+        list.forEach(function (n) { total += n.h + 14; });
+        var y = src.y - total / 2 + 8;
+        list.forEach(function (n) {
+          n.x = x;
+          n.y = y + n.h / 2;
+          y += n.h + 14;
+        });
+      });
+    }
+
     function layout() {
       width = wrap.clientWidth || canvas.clientWidth || 300;
       height = wrap.clientHeight || canvas.clientHeight || 300;
@@ -515,6 +1304,16 @@ window.SF.nodegraph = (function () {
       root.x = 0;
       root.y = 0;
       root.children.forEach(place);
+      layoutFileNodes();
+      layoutTargetNodes();
+      layoutCitationNodes();
+      /* 记录树形布局的基准位置。手动拖动/初始松弛会覆盖 n.x/n.y，
+         但重置布局应回到这里，而不是回到被保存的拖动位置。 */
+      nodes.forEach(function (n) {
+        n._layoutX = n.x;
+        n._layoutY = n.y;
+      });
+      applyNodePositions();
       fit();
     }
     function fit() {
@@ -532,10 +1331,218 @@ window.SF.nodegraph = (function () {
       var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
       var scale = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh, 1.15) * 0.95;
       scale = Math.max(0.08, Math.min(1.6, scale));
+      if (nodes.length <= 200) scale = Math.max(scale, 0.24);
       view.scale = scale;
       view.x = width / 2 - ((minX + maxX) / 2) * scale;
       view.y = height / 2 - ((minY + maxY) / 2) * scale;
       draw();
+    }
+    function stopInitialSettle(save) {
+      if (initialSettleRaf) cancelAnimationFrame(initialSettleRaf);
+      initialSettleRaf = 0;
+      if (!initialSettleActive) return;
+      initialSettleActive = false;
+      nodes.forEach(function (n) {
+        n._settleVX = 0;
+        n._settleVY = 0;
+      });
+      if (save) {
+        nodes.forEach(rememberNodePosition);
+        saveSidecar();
+      }
+    }
+    function applyInitialElasticity() {
+      if (!elasticEnabled) return;
+      var rest = Math.max(40, Number(elasticRest) || 180);
+      for (var i = 0; i < edges.length; i++) {
+        var e = edges[i];
+        if (!e || !e.active || e.treeDuplicate) continue;
+        var a = nodeById(e.from);
+        var b = e.to ? nodeById(e.to.id) : null;
+        if (!a || !b || a === b) continue;
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= rest * 1.02 || d < 0.001) continue;
+        var step = Math.min(3.2, (d - rest) * elasticStrength * 0.11);
+        if (step < 0.05) continue;
+        var ux = dx / d, uy = dy / d;
+        a.x += ux * step;
+        a.y += uy * step;
+        b.x -= ux * step;
+        b.y -= uy * step;
+      }
+    }
+    function initialSettleStep() {
+      initialSettleRaf = 0;
+      if (!initialSettleActive) return;
+      initialSettleTick++;
+      var radius = Math.max(60, Math.min(repelRadius, 180));
+      var maxSpeed = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        var fx = (n._settleX - n.x) * 0.018;
+        var fy = (n._settleY - n.y) * 0.018;
+        if (repelEnabled && repelStrength > 0) {
+          for (var j = 0; j < nodes.length; j++) {
+            var other = nodes[j];
+            if (!other || other === n) continue;
+            var dx = other.x - n.x, dy = other.y - n.y;
+            var d = Math.sqrt(dx * dx + dy * dy);
+            if (d < 0.001) {
+              var angle = (i * 2.399963) % (Math.PI * 2);
+              dx = Math.cos(angle) * 0.1;
+              dy = Math.sin(angle) * 0.1;
+              d = 0.1;
+            }
+            if (d > radius) continue;
+            var ratio = radius / Math.max(d, 8);
+            var step = Math.min(8, repelStrength * ratio * ratio * 1.15);
+            fx -= (dx / d) * step;
+            fy -= (dy / d) * step;
+          }
+        }
+        var forceMag = Math.sqrt(fx * fx + fy * fy);
+        if (forceMag > 24) {
+          fx *= 24 / forceMag;
+          fy *= 24 / forceMag;
+        }
+        /* 初次松弛不使用速度积分，避免子节点在“斥力—弹性—碰撞”之间来回震荡。 */
+        var settleDX = fx * 0.55;
+        var settleDY = fy * 0.55;
+        var settleMove = Math.abs(settleDX) + Math.abs(settleDY);
+        if (settleMove > 4) {
+          settleDX *= 4 / settleMove;
+          settleDY *= 4 / settleMove;
+          settleMove = 4;
+        }
+        n.x += settleDX;
+        n.y += settleDY;
+        n._settleVX = settleDX;
+        n._settleVY = settleDY;
+        var speed = settleMove;
+        if (speed > maxSpeed) maxSpeed = speed;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+      applyInitialElasticity();
+      for (var si = 0; si < nodes.length; si++) {
+        var sn = nodes[si];
+        var sv = Math.abs(Number(sn._settleVX) || 0) + Math.abs(Number(sn._settleVY) || 0);
+        if (sv > maxSpeed) maxSpeed = sv;
+      }
+      if (nodes.length <= 500) resolveNodeOverlaps(nodes, null);
+      scheduleDraw();
+      if (maxSpeed > 0.05 && initialSettleTick < 300) {
+        initialSettleRaf = requestAnimationFrame(initialSettleStep);
+        return;
+      }
+      stopInitialSettle(true);
+      if (initialSettleView) {
+        view.x = initialSettleView.x;
+        view.y = initialSettleView.y;
+        view.scale = initialSettleView.scale;
+        initialSettleView = null;
+      }
+      draw();
+    }
+    function startInitialSettle(force) {
+      stopInitialSettle(false);
+      if (!interactionEnabled && !force) return;
+      if (nodes.length < 2 || nodes.length > 2000) return;
+      if (!repelEnabled && !elasticEnabled) return;
+      if (!pixiSpatial || pixiSpatialDirty) {
+        try { pixiSpatialBuild(); } catch (err) { /* Canvas 回退不需要索引 */ }
+      }
+      initialSettleActive = true;
+      initialSettleTick = 0;
+      initialSettleView = { x: view.x, y: view.y, scale: view.scale };
+      nodes.forEach(function (n) {
+        n._settleX = n.x;
+        n._settleY = n.y;
+        n._settleVX = 0;
+        n._settleVY = 0;
+      });
+      initialSettleRaf = requestAnimationFrame(initialSettleStep);
+    }
+    function resetLayoutAndSettle() {
+      stopDragForceLoop();
+      stopForceMotion(true);
+      stopInitialSettle(false);
+      if (!nodes.length) {
+        toast('当前没有可重置的节点');
+        return;
+      }
+      nodes.forEach(function (n) {
+        if (isFinite(Number(n._layoutX))) n.x = Number(n._layoutX);
+        if (isFinite(Number(n._layoutY))) n.y = Number(n._layoutY);
+        n._fvx = 0;
+        n._fvy = 0;
+        n._settleVX = 0;
+        n._settleVY = 0;
+        forgetNodePosition(n.id);
+      });
+      pixiSpatialDirty = true;
+      fit();
+      /* 用户主动要求重置后直接开始相互作用；即使全局开关关闭，
+         这一次显式动作也应执行。 */
+      startInitialSettle(true);
+    }
+    function starBurstChildren(id) {
+      var root = nodeById(id);
+      if (!root) return;
+      buildChildren();
+      if (!root.children || !root.children.length) {
+        toast('该节点没有子节点');
+        return;
+      }
+      var descendants = descendantsOf(root);
+      if (!descendants.length) {
+        toast('该节点没有子节点');
+        return;
+      }
+      stopDragForceLoop();
+      stopForceMotion(false);
+      stopInitialSettle(false);
+
+      function subtreeLeaves(n) {
+        if (!n.children || !n.children.length) return 1;
+        var sum = 0;
+        n.children.forEach(function (k) { sum += subtreeLeaves(k); });
+        return Math.max(1, sum);
+      }
+      function placeChildren(parent, px, py, startAngle, span, depth) {
+        var kids = parent.children || [];
+        if (!kids.length) return;
+        var total = 0;
+        kids.forEach(function (k) { total += subtreeLeaves(k); });
+        total = Math.max(1, total);
+        var need = 0;
+        kids.forEach(function (k) { need += (Number(k.w) || 80) + 54; });
+        var ring = Math.max(132, need / (Math.PI * 2), ((Number(parent.w) || 80) + 120) / 2 + 70);
+        ring = Math.min(620, ring);
+        var cursor = startAngle;
+        kids.forEach(function (child) {
+          var share = span * subtreeLeaves(child) / total;
+          var angle = cursor + share / 2;
+          child.x = px + Math.cos(angle) * ring;
+          child.y = py + Math.sin(angle) * ring;
+          child._fvx = 0;
+          child._fvy = 0;
+          child._settleVX = 0;
+          child._settleVY = 0;
+          rememberNodePosition(child);
+          if (depth < 64) {
+            /* 只让后代继续向外展开，避免递归回到中心。 */
+            placeChildren(child, child.x, child.y, angle - share * 0.46, share * 0.92, depth + 1);
+          }
+          cursor += share;
+        });
+      }
+      placeChildren(root, root.x, root.y, -Math.PI / 2, Math.PI * 2, 1);
+      pixiSpatialDirty = true;
+      fit();
+      scheduleDraw();
+      saveSidecar();
+      toast('已按星形展开 ' + descendants.length + ' 个后代节点');
     }
     function toScreen(n) {
       return {
@@ -565,6 +1572,127 @@ window.SF.nodegraph = (function () {
       }
       return pts;
     }
+    function nodeScreenBox(n) {
+      var hw = Math.max(6, n.w * view.scale / 2);
+      var hh = Math.max(6, n.h * view.scale / 2);
+      var radius = n.style && n.style.radius ? n.style.radius : 0;
+      return {
+        x: view.x + n.x * view.scale,
+        y: view.y + n.y * view.scale,
+        hw: hw, hh: hh,
+        r: Math.max(0, Math.min(radius, hw, hh))
+      };
+    }
+    function roundedBoxSdf(px, py, hw, hh, r) {
+      var qx = Math.abs(px) - (hw - r);
+      var qy = Math.abs(py) - (hh - r);
+      var outside = Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0));
+      return Math.min(Math.max(qx, qy), 0) + outside - r;
+    }
+    function nodeBoundaryPoint(n, towardX, towardY) {
+      var box = nodeScreenBox(n);
+      var dx = towardX - box.x, dy = towardY - box.y;
+      var len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 0.01) return { x: box.x + box.hw, y: box.y };
+      var ux = dx / len, uy = dy / len;
+      /* 圆角矩形是凸形：从中心出发的射线只会穿过一次边界，用二分求
+         交点即可，不需要把节点当成四个边的固定端口。 */
+      var lo = 0;
+      var hi = Math.max(box.hw, box.hh) * 2 + 12;
+      for (var i = 0; i < 24; i++) {
+        var mid = (lo + hi) / 2;
+        var d = roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r);
+        if (d <= 0) lo = mid;
+        else hi = mid;
+      }
+      var t = (lo + hi) / 2 + 0.6;
+      return { x: box.x + ux * t, y: box.y + uy * t };
+    }
+    /* 边端点只允许落在节点边界的 8 个锚点上；这里按 45° 等角划分。
+       端点取“节点中心 → 对端中心”方向最近的锚点，节点移动时按阈值跳点。 */
+    var NODE_ANCHOR_COUNT = 8;
+    function nodeAnchorPoint(n, towardX, towardY) {
+      var box = nodeScreenBox(n);
+      var angle = Math.atan2(towardY - box.y, towardX - box.x);
+      var step = Math.PI * 2 / NODE_ANCHOR_COUNT;
+      var index = Math.round(angle / step);
+      index = ((index % NODE_ANCHOR_COUNT) + NODE_ANCHOR_COUNT) % NODE_ANCHOR_COUNT;
+      var a = index * step;
+      var reach = Math.max(box.hw, box.hh) + 40;
+      var p = nodeBoundaryPoint(n, box.x + Math.cos(a) * reach, box.y + Math.sin(a) * reach);
+      return { x: p.x, y: p.y, index: index };
+    }
+    function edgeBendSign(e) {
+      return e && e.bend === -1 ? -1 : 1;
+    }
+    function cubicPoint(p0, p1, p2, p3, t) {
+      var u = 1 - t;
+      return {
+        x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
+        y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y
+      };
+    }
+    function splitCubic(p0, p1, p2, p3, t) {
+      function lerp(a, b) {
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+      var a = lerp(p0, p1);
+      var b = lerp(p1, p2);
+      var c = lerp(p2, p3);
+      var d = lerp(a, b);
+      var e = lerp(b, c);
+      var f = lerp(d, e);
+      return {
+        left: [p0, a, d, f],
+        right: [f, e, c, p3]
+      };
+    }
+    function insideNodeBox(box, p) {
+      /* 留 0.8px 余量，端点略在描边外，避免箭头/线条被节点填充盖住。 */
+      return roundedBoxSdf(p.x - box.x, p.y - box.y, box.hw, box.hh, box.r) <= 0.8;
+    }
+    /* 贝塞尔两端都从节点中心附近开始；先采样找到曲线第一次离开源节点、
+       最后一次进入目标节点的参数 t，再用 de Casteljau 裁出中间段。 */
+    function clipCubicToNodes(a, b, p0, p1, p2, p3) {
+      var boxA = nodeScreenBox(a);
+      var boxB = nodeScreenBox(b);
+      var steps = 24;
+      var t0 = null, t1 = null;
+      for (var i = 1; i <= steps; i++) {
+        var t = i / steps;
+        var p = cubicPoint(p0, p1, p2, p3, t);
+        if (!insideNodeBox(boxA, p)) {
+          var lo = (i - 1) / steps, hi = t;
+          for (var j = 0; j < 18; j++) {
+            var mid = (lo + hi) / 2;
+            if (insideNodeBox(boxA, cubicPoint(p0, p1, p2, p3, mid))) lo = mid;
+            else hi = mid;
+          }
+          t0 = hi;
+          break;
+        }
+      }
+      for (var k = steps - 1; k >= 0; k--) {
+        var u = k / steps;
+        var q = cubicPoint(p0, p1, p2, p3, u);
+        if (!insideNodeBox(boxB, q)) {
+          var lo2 = u, hi2 = (k + 1) / steps;
+          for (var m = 0; m < 18; m++) {
+            var mid2 = (lo2 + hi2) / 2;
+            if (insideNodeBox(boxB, cubicPoint(p0, p1, p2, p3, mid2))) hi2 = mid2;
+            else lo2 = mid2;
+          }
+          t1 = hi2;
+          break;
+        }
+      }
+      if (t0 === null || t1 === null || !(t0 < t1) || t1 <= 0.0001) return null;
+      var byEnd = splitCubic(p0, p1, p2, p3, t1);
+      var left = byEnd.left;
+      var ratio = t0 / t1;
+      var clipped = splitCubic(left[0], left[1], left[2], left[3], ratio).right;
+      return { p0: clipped[0], p1: clipped[1], p2: clipped[2], p3: clipped[3] };
+    }
     function edgeAt(p) {
       var best = null, bestDist = 6;
       edges.forEach(function (e) {
@@ -582,6 +1710,17 @@ window.SF.nodegraph = (function () {
       });
       return best;
     }
+    function edgeElasticStraighten(e, a, b) {
+      if (!elasticEnabled || !e || e.tree || a === b) return 0;
+      var base = Number(e._elasticBase);
+      if (!isFinite(base) || base <= 0) return 0;
+      var dx = b.x - a.x, dy = b.y - a.y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      var start = base * 1.02;
+      var end = base * 1.45;
+      if (end <= start || dist <= start) return 0;
+      return Math.max(0, Math.min(1, (dist - start) / (end - start)));
+    }
     function drawEdge(e) {
       var a = nodeById(e.from), b = nodeById(e.to && e.to.id);
       if (!a || !b) return;
@@ -589,79 +1728,97 @@ window.SF.nodegraph = (function () {
       var tx = view.x + b.x * view.scale, ty = view.y + b.y * view.scale;
       var active = focusEdges[e.id] === true;
       var dimmed = hover && !active;
-      if (e.tree) {
-        /* 树形主干：从父节点右侧到子节点左侧的平滑贝塞尔曲线。 */
-        var sx0 = sx + a.w * view.scale / 2;
-        var tx0 = tx - b.w * view.scale / 2;
-        var mid = (sx0 + tx0) / 2;
+      if (a === b) {
+        /* 自环边：普通两节点曲线在 from === to 时退化到节点边框上，必须
+           单独画一段从节点右侧绕出的回环，否则“指向自己的边”不可见。 */
+        var hw = Math.max(12, a.w * view.scale / 2);
+        var hh = Math.max(10, a.h * view.scale / 2);
+        var lane = (e._lane || 0) * 9;
+        var out = Math.max(34, Math.min(150, (hw + hh) * 0.72 + 28)) + Math.abs(lane) * 0.8;
+        var x0 = sx + hw + 1;
+        var yA = sy - hh * 0.34;
+        var yB = sy + hh * 0.34;
+        var c1x = x0 + out, c1y = sy - hh - out * 0.92;
+        var c2x = x0 + out, c2y = sy + hh + out * 0.92;
         ctx.save();
-        ctx.strokeStyle = e.promoted ? '#9a7b4f' : (b.branchColor || TYPE_COLOR[b.type] || '#7a7264');
-        ctx.globalAlpha = dimmed ? 0.16 : (e.promoted ? 0.9 : 0.9);
-        ctx.lineWidth = active ? 3 : (e.promoted ? 1.4 : Math.max(1.2, 1.9 * Math.min(1, view.scale + 0.35)));
-        if (e.promoted) ctx.setLineDash([5, 4]);
+        ctx.globalAlpha = dimmed ? 0.14 : 1;
+        ctx.strokeStyle = e.explicit ? '#d97706' : (e.auto ? 'rgba(217,119,6,.58)' : 'rgba(94,108,128,.55)');
+        ctx.lineWidth = active ? 2.6 : (e.explicit ? 1.9 : 1.1);
+        ctx.setLineDash(e.explicit ? [] : [4, 4]);
         ctx.beginPath();
-        ctx.moveTo(sx0, sy);
-        ctx.bezierCurveTo(mid, sy, mid, ty, tx0, ty);
+        ctx.moveTo(x0, yA);
+        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x0, yB);
         ctx.stroke();
-        e._pts = sampleCubic(sx0, sy, mid, sy, mid, ty, tx0, ty, 14);
+        e._pts = sampleCubic(x0, yA, c1x, c1y, c2x, c2y, x0, yB, 18);
+        ctx.setLineDash([]);
+        if (e.explicit || e.auto) {
+          var loopAngle = Math.atan2(yB - c2y, x0 - c2x);
+          ctx.fillStyle = e.explicit ? '#d97706' : 'rgba(217,119,6,.65)';
+          ctx.beginPath();
+          ctx.moveTo(x0, yB);
+          ctx.lineTo(x0 - Math.cos(loopAngle - 0.42) * 8, yB - Math.sin(loopAngle - 0.42) * 8);
+          ctx.lineTo(x0 - Math.cos(loopAngle + 0.42) * 8, yB - Math.sin(loopAngle + 0.42) * 8);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
         return;
       }
-      /* 非树连接：主动连接使用独立配色 + 箭头；自动/被动链接保持低调虚线。 */
-      var ra = { x: view.x + a.x * view.scale, y: view.y + a.y * view.scale,
-        w: a.w * view.scale, h: a.h * view.scale };
-      var rb = { x: view.x + b.x * view.scale, y: view.y + b.y * view.scale,
-        w: b.w * view.scale, h: b.h * view.scale };
-      var dx = rb.x - ra.x, dy = rb.y - ra.y;
-      var horizontal = Math.abs(dx) >= Math.abs(dy);
-      var sx1, sy1, tx1, ty1, c1x, c1y, c2x, c2y, dir;
-      var laneOff = (e._lane || 0) * 11;
-      /* 静态/动态节点发出的主动边：两端都固定在节点右侧。被动树边不受影响。 */
-      var forceRight = !e.tree && a && a.active;
-      if (forceRight) {
-        sx1 = ra.x + ra.w / 2;
-        sy1 = ra.y + laneOff;
-        tx1 = rb.x + rb.w / 2;
-        ty1 = rb.y + laneOff;
-        var dist = Math.sqrt((tx1 - sx1) * (tx1 - sx1) + (ty1 - sy1) * (ty1 - sy1));
-        var kr = Math.max(38, Math.min(260, dist * 0.30)) + Math.abs(laneOff) * 0.35;
-        c1x = sx1 + kr;
-        c1y = sy1 + (e._bow || 0) + (ty1 - sy1) * 0.08;
-        /* 控制点保持在目标右侧，从右侧绕入；节点越远弧度越大。 */
-        c2x = tx1 + kr;
-        c2y = ty1 - (e._bow || 0) - (ty1 - sy1) * 0.08;
-      } else if (horizontal) {
-        dir = dx >= 0 ? 1 : -1;
-        sx1 = ra.x + dir * ra.w / 2;
-        tx1 = rb.x - dir * rb.w / 2;
-        sy1 = ra.y + laneOff;
-        ty1 = rb.y + laneOff;
-        var distH = Math.sqrt((tx1 - sx1) * (tx1 - sx1) + (ty1 - sy1) * (ty1 - sy1));
-        var k = Math.max(30, Math.min(280, distH * 0.32)) + Math.abs(laneOff) * 0.35;
-        c1x = sx1 + dir * k; c1y = sy1 + (e._bow || 0);
-        c2x = tx1 - dir * k; c2y = ty1 - (e._bow || 0);
+      /* 端点吸附到节点边界的 8 个锚点：节点移动时按阈值跳点，不做连续滑动。 */
+      var isTreeEdge = !!e.tree;
+      var pa = nodeAnchorPoint(a, tx, ty);
+      var pb = nodeAnchorPoint(b, sx, sy);
+      var sx1 = pa.x, sy1 = pa.y;
+      var tx1 = pb.x, ty1 = pb.y;
+      var dx = tx1 - sx1, dy = ty1 - sy1;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      var ux = dist > 0.001 ? dx / dist : 1;
+      var uy = dist > 0.001 ? dy / dist : 0;
+      var lane = (e._lane || 0) * 9;
+      var c1x, c1y, c2x, c2y;
+      if (isTreeEdge) {
+        /* 树边保留“中间竖直、两端水平”的 S 形走线。 */
+        var midx = (sx1 + tx1) / 2;
+        c1x = midx; c1y = sy1;
+        c2x = midx; c2y = ty1;
       } else {
-        dir = dy >= 0 ? 1 : -1;
-        sx1 = ra.x + laneOff; tx1 = rb.x + laneOff;
-        sy1 = ra.y + dir * ra.h / 2;
-        ty1 = rb.y - dir * rb.h / 2;
-        var distV = Math.sqrt((tx1 - sx1) * (tx1 - sx1) + (ty1 - sy1) * (ty1 - sy1));
-        var k2 = Math.max(30, Math.min(280, distV * 0.32)) + Math.abs(laneOff) * 0.35;
-        c1x = sx1 + (e._bow || 0); c1y = sy1 + dir * k2;
-        c2x = tx1 - (e._bow || 0); c2y = ty1 - dir * k2;
+        var bow = isFinite(e._bow) ? Number(e._bow) : 0;
+        if (e.explicit) {
+          /* 手动连接默认有可见弯曲；右键可翻转方向、调整曲率。 */
+          var base = (isFinite(e.curvature) && Number(e.curvature) > 0)
+            ? Number(e.curvature)
+            : Math.max(20, Math.min(52, dist * 0.12));
+          bow = edgeBendSign(e) * base;
+        }
+        bow *= 1 - edgeElasticStraighten(e, a, b);
+        var offset = lane + bow;
+        var k = Math.max(12, Math.min(220, dist * 0.32));
+        c1x = sx1 + ux * k - uy * offset;
+        c1y = sy1 + uy * k + ux * offset;
+        c2x = tx1 - ux * k - uy * offset;
+        c2y = ty1 - uy * k + ux * offset;
       }
       ctx.save();
-      ctx.globalAlpha = dimmed ? 0.14 : 1;
-      ctx.strokeStyle = e.explicit ? '#d97706' : (e.auto ? 'rgba(217,119,6,.58)' : 'rgba(94,108,128,.55)');
-      ctx.lineWidth = active ? 2.6 : (e.explicit ? 1.9 : 1.1);
-      ctx.setLineDash(e.explicit ? [] : [4, 4]);
+      ctx.globalAlpha = dimmed ? (isTreeEdge ? 0.16 : 0.14) : (isTreeEdge ? 0.9 : 1);
+      ctx.strokeStyle = isTreeEdge
+        ? (e.promoted ? '#9a7b4f' : (b.branchColor || TYPE_COLOR[b.type] || '#7a7264'))
+        : (e.explicit ? '#d97706' : (e.auto ? 'rgba(217,119,6,.58)' : 'rgba(94,108,128,.55)'));
+      ctx.lineWidth = isTreeEdge
+        ? (active ? 3 : (e.promoted ? 1.4 : Math.max(1.2, 1.9 * Math.min(1, view.scale + 0.35))))
+        : (active ? 2.6 : (e.explicit ? 1.9 : 1.1));
+      if (isTreeEdge) {
+        if (e.promoted) ctx.setLineDash([5, 4]);
+        else ctx.setLineDash([]);
+      } else {
+        ctx.setLineDash(e.explicit ? [] : [4, 4]);
+      }
       ctx.beginPath();
       ctx.moveTo(sx1, sy1);
       ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx1, ty1);
       ctx.stroke();
-      e._pts = sampleCubic(sx1, sy1, c1x, c1y, c2x, c2y, tx1, ty1, 14);
+      e._pts = sampleCubic(sx1, sy1, c1x, c1y, c2x, c2y, tx1, ty1, 16);
       ctx.setLineDash([]);
-      if (e.explicit || e.auto) {
+      if (!isTreeEdge && (e.explicit || e.auto)) {
         var angle = Math.atan2(ty1 - c2y, tx1 - c2x);
         ctx.fillStyle = e.explicit ? '#d97706' : 'rgba(217,119,6,.65)';
         ctx.beginPath();
@@ -673,14 +1830,722 @@ window.SF.nodegraph = (function () {
       }
       ctx.restore();
     }
+    /* ---------- PixiJS / WebGL renderer ---------- */
+    var pixiApp = null;
+    var pixiWorld = null;
+    var pixiBg = null;
+    var pixiEdgeLayer = null;
+    var pixiNodeLayer = null;
+    var pixiNodeViews = Object.create(null);
+    var pixiEdgeViews = Object.create(null);
+    var pixiReady = false;
+    var pixiFailed = false;
+    var pixiScreenSig = '';
+    var pixiOverlaySig = '';
+    var pixiScreenDirty = true;
+    /* 65536 专用空间索引已停用；保留空占位让旧路径安全退化到全量遍历。 */
+    var pixiFrameBounds = null;
+    var pixiSpatial = null;
+    var pixiSpatialDirty = false;
+    var pixiSpatialSuspended = false;
+    var pixiVisibleNodeIds = null;
+    var pixiVisibleEdgeIds = null;
+    var pixiVisibleEdges = null;
+    var pixiQuerySeq = 0;
+    var PIXI_SPATIAL_CELL = 512;
+
+    function pixiColor(value, fallback, fallbackAlpha) {
+      var color = fallback == null ? 0x415a77 : fallback;
+      var alpha = fallbackAlpha == null ? 1 : fallbackAlpha;
+      var text = String(value == null ? '' : value).trim();
+      if (text.charAt(0) === '#') {
+        var hex = text.slice(1);
+        if (hex.length === 3) hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+        if (/^[0-9a-f]{6}$/i.test(hex)) color = parseInt(hex, 16);
+        return { color: color, alpha: alpha };
+      }
+      var m = text.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+      if (m) {
+        color = (parseInt(m[1], 10) << 16) | (parseInt(m[2], 10) << 8) | parseInt(m[3], 10);
+        if (m[4] != null) alpha = Number(m[4]);
+      }
+      return { color: color, alpha: alpha };
+    }
+
+    function pixiInit() {
+      if (pixiReady || pixiFailed) return pixiReady;
+      if (!window.PIXI || !webglCanvas) { pixiFailed = true; return false; }
+      try {
+        var pw = Math.max(1, width || wrap.clientWidth || 1);
+        var ph = Math.max(1, height || wrap.clientHeight || 1);
+        dpr = window.devicePixelRatio || 1;
+        pixiApp = new PIXI.Application({
+          view: webglCanvas,
+          width: pw,
+          height: ph,
+          backgroundAlpha: 0,
+          antialias: true,
+          autoDensity: true,
+          resolution: Math.max(1, dpr),
+          autoStart: false,
+          powerPreference: 'high-performance'
+        });
+        pixiApp.ticker.stop();
+        pixiApp.stage.eventMode = 'none';
+        pixiBg = new PIXI.Graphics();
+        pixiWorld = new PIXI.Container();
+        pixiEdgeLayer = new PIXI.Container();
+        pixiNodeLayer = new PIXI.Container();
+        pixiWorld.addChild(pixiEdgeLayer);
+        pixiWorld.addChild(pixiNodeLayer);
+        pixiApp.stage.addChild(pixiBg);
+        pixiApp.stage.addChild(pixiWorld);
+        pixiApp.renderer.resize(pw, ph);
+        pixiReady = true;
+        webglCanvas.style.display = 'block';
+        return true;
+      } catch (err) {
+        pixiReady = false;
+        pixiFailed = true;
+        if (webglCanvas) webglCanvas.style.display = 'none';
+        if (pixiApp) {
+          try { pixiApp.destroy(true); } catch (e) {}
+        }
+        pixiApp = null;
+        return false;
+      }
+    }
+
+    function pixiDpr() {
+      /* 图谱全屏时视口像素翻倍，继续按系统 DPR 渲染只会增加 GPU 填充压力；
+         全屏下用 1x 渲染，文本仍由 Pixi 纹理缩放，视觉损失很小。 */
+      if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel') return 1;
+      return Math.max(1, window.devicePixelRatio || 1);
+    }
+    function pixiResize() {
+      if (!pixiReady) return;
+      try {
+        var w = Math.max(1, width || wrap.clientWidth || 1);
+        var h = Math.max(1, height || wrap.clientHeight || 1);
+        var nextDpr = pixiDpr();
+        if (pixiApp.renderer.resolution !== nextDpr) pixiApp.renderer.resolution = nextDpr;
+        pixiApp.renderer.resize(w, h);
+      } catch (e) {}
+    }
+
+    function pixiGraphBox(n) {
+      var hw = Math.max(6, n.w / 2);
+      var hh = Math.max(6, n.h / 2);
+      var radius = n.style && n.style.radius ? n.style.radius : 0;
+      return { x: n.x, y: n.y, hw: hw, hh: hh, r: Math.max(0, Math.min(radius, hw, hh)) };
+    }
+
+    function pixiGraphBoundary(n, towardX, towardY) {
+      var box = pixiGraphBox(n);
+      var dx = towardX - box.x, dy = towardY - box.y;
+      var len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 0.01) return { x: box.x + box.hw, y: box.y };
+      var ux = dx / len, uy = dy / len;
+      var lo = 0;
+      var hi = Math.max(box.hw, box.hh) * 2 + 12;
+      for (var i = 0; i < 24; i++) {
+        var mid = (lo + hi) / 2;
+        var d = roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r);
+        if (d <= 0) lo = mid;
+        else hi = mid;
+      }
+      var t = (lo + hi) / 2 + 0.6;
+      return { x: box.x + ux * t, y: box.y + uy * t };
+    }
+
+    function pixiGraphAnchor(n, towardX, towardY) {
+      var box = pixiGraphBox(n);
+      var key = box.hw + '|' + box.hh + '|' + box.r;
+      if (n._pixiAnchorKey !== key || !n._pixiAnchorOffsets) {
+        var offsets = [];
+        var step0 = Math.PI * 2 / NODE_ANCHOR_COUNT;
+        for (var ai = 0; ai < NODE_ANCHOR_COUNT; ai++) {
+          var a0 = ai * step0;
+          var ux = Math.cos(a0), uy = Math.sin(a0);
+          var lo = 0;
+          var hi = Math.max(box.hw, box.hh) * 2 + 12;
+          for (var bi = 0; bi < 24; bi++) {
+            var mid = (lo + hi) / 2;
+            if (roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r) <= 0) lo = mid;
+            else hi = mid;
+          }
+          var t = (lo + hi) / 2 + 0.6;
+          offsets.push({ x: ux * t, y: uy * t });
+        }
+        n._pixiAnchorKey = key;
+        n._pixiAnchorOffsets = offsets;
+      }
+      var angle = Math.atan2(towardY - box.y, towardX - box.x);
+      var step = Math.PI * 2 / NODE_ANCHOR_COUNT;
+      var index = Math.round(angle / step);
+      index = ((index % NODE_ANCHOR_COUNT) + NODE_ANCHOR_COUNT) % NODE_ANCHOR_COUNT;
+      var off = n._pixiAnchorOffsets[index];
+      return { x: box.x + off.x, y: box.y + off.y, index: index };
+    }
+
+    function pixiViewportGraphBounds(marginPx) {
+      var scale = Math.max(0.01, view.scale || 1);
+      var m = (marginPx == null ? 140 : marginPx) / scale;
+      return {
+        x0: (-view.x) / scale - m,
+        y0: (-view.y) / scale - m,
+        x1: (width - view.x) / scale + m,
+        y1: (height - view.y) / scale + m
+      };
+    }
+
+    function pixiSpatialKeys(minX, minY, maxX, maxY) {
+      var cell = PIXI_SPATIAL_CELL;
+      var x0 = Math.floor(minX / cell);
+      var y0 = Math.floor(minY / cell);
+      var x1 = Math.floor(maxX / cell);
+      var y1 = Math.floor(maxY / cell);
+      var keys = [];
+      for (var x = x0; x <= x1; x++) {
+        for (var y = y0; y <= y1; y++) keys.push(x + ',' + y);
+      }
+      return keys;
+    }
+
+    function pixiSpatialAddNode(n) {
+      if (!pixiSpatial) return;
+      var keys = pixiSpatialKeys(
+        n.x - n.w / 2, n.y - n.h / 2, n.x + n.w / 2, n.y + n.h / 2
+      );
+      keys.forEach(function (key) {
+        var arr = pixiSpatial.nodes.get(key);
+        if (!arr) { arr = []; pixiSpatial.nodes.set(key, arr); }
+        arr.push(n);
+      });
+      n._pixiSpatialCells = keys;
+    }
+
+    function pixiSpatialRemoveNode(n) {
+      if (!pixiSpatial || !n._pixiSpatialCells) return;
+      n._pixiSpatialCells.forEach(function (key) {
+        var arr = pixiSpatial.nodes.get(key);
+        if (!arr) return;
+        var at = arr.indexOf(n);
+        if (at >= 0) arr.splice(at, 1);
+        if (!arr.length) pixiSpatial.nodes.delete(key);
+      });
+      n._pixiSpatialCells = null;
+    }
+
+    function pixiSpatialReindexNode(n) {
+      if (!pixiSpatial) return;
+      pixiSpatialRemoveNode(n);
+      pixiSpatialAddNode(n);
+    }
+
+    function pixiSpatialBuild() {
+      return;
+      var spatial = {
+        nodes: new Map(),
+        adjacency: Object.create(null),
+        explicitEdges: []
+      };
+      pixiSpatial = spatial;
+      nodes.forEach(function (n) { pixiSpatialAddNode(n); });
+      edges.forEach(function (e) {
+        var a = nodeById(e.from), b = nodeById(e.to && e.to.id);
+        if (!a || !b) return;
+        (spatial.adjacency[a.id] = spatial.adjacency[a.id] || []).push(e);
+        if (b !== a) (spatial.adjacency[b.id] = spatial.adjacency[b.id] || []).push(e);
+        if (e.explicit) spatial.explicitEdges.push(e);
+      });
+      pixiSpatialDirty = false;
+    }
+
+    function pixiUseSpatial() {
+      return !!(pixiSpatial && !pixiSpatialSuspended && nodes.length > 200);
+    }
+
+    function pixiSpatialQueryNodes(bounds) {
+      var out = [];
+      var token = ++pixiQuerySeq;
+      var cell = PIXI_SPATIAL_CELL;
+      var x0 = Math.floor(bounds.x0 / cell);
+      var y0 = Math.floor(bounds.y0 / cell);
+      var x1 = Math.floor(bounds.x1 / cell);
+      var y1 = Math.floor(bounds.y1 / cell);
+      for (var x = x0; x <= x1; x++) {
+        for (var y = y0; y <= y1; y++) {
+          var arr = pixiSpatial.nodes.get(x + ',' + y);
+          if (!arr) continue;
+          for (var i = 0; i < arr.length; i++) {
+            var n = arr[i];
+            if (n._pixiQueryToken === token) continue;
+            n._pixiQueryToken = token;
+            out.push(n);
+          }
+        }
+      }
+      return out;
+    }
+
+    function pixiEdgeInViewport(e, a, b, bounds) {
+      var pad = Math.max(a.w || 0, b.w || 0, a.h || 0, b.h || 0) / 2 + 220;
+      pad += Math.abs(Number(e._lane) || 0) * 9;
+      pad += Math.abs(Number(e._bow) || 0);
+      pad += Math.abs(Number(e.curvature) || 0);
+      var minX = Math.min(a.x, b.x) - pad;
+      var maxX = Math.max(a.x, b.x) + pad;
+      var minY = Math.min(a.y, b.y) - pad;
+      var maxY = Math.max(a.y, b.y) + pad;
+      return !(maxX < bounds.x0 || minX > bounds.x1 || maxY < bounds.y0 || minY > bounds.y1);
+    }
+
+    function pixiNodeGeomKey(n) {
+      return [n.x, n.y, n.w, n.h, n.style && n.style.radius ? n.style.radius : 0].join('|');
+    }
+
+    function pixiEdgeGeom(e) {
+      var a = nodeById(e.from), b = nodeById(e.to && e.to.id);
+      if (!a || !b) return null;
+      if (a === b) {
+        var hw = Math.max(12, a.w / 2);
+        var hh = Math.max(10, a.h / 2);
+        var lane = (e._lane || 0) * 9;
+        var out = Math.max(34, Math.min(150, (hw + hh) * 0.72 + 28)) + Math.abs(lane) * 0.8;
+        var x0 = a.x + hw + 1;
+        var yA = a.y - hh * 0.34;
+        var yB = a.y + hh * 0.34;
+        var c1x = x0 + out, c1y = a.y - hh - out * 0.92;
+        var c2x = x0 + out, c2y = a.y + hh + out * 0.92;
+        return {
+          selfLoop: true,
+          isTree: false,
+          pts: sampleCubic(x0, yA, c1x, c1y, c2x, c2y, x0, yB, 18),
+          p0: { x: x0, y: yA }, p1: { x: c1x, y: c1y },
+          p2: { x: c2x, y: c2y }, p3: { x: x0, y: yB },
+          arrowPoint: { x: x0, y: yB },
+          arrowAngle: Math.atan2(yB - c2y, x0 - c2x)
+        };
+      }
+      var isTreeEdge = !!e.tree;
+      var pa = pixiGraphAnchor(a, b.x, b.y);
+      var pb = pixiGraphAnchor(b, a.x, a.y);
+      var sx1 = pa.x, sy1 = pa.y;
+      var tx1 = pb.x, ty1 = pb.y;
+      var dx = tx1 - sx1, dy = ty1 - sy1;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      var ux = dist > 0.001 ? dx / dist : 1;
+      var uy = dist > 0.001 ? dy / dist : 0;
+      var lane = (e._lane || 0) * 9;
+      var c1x, c1y, c2x, c2y;
+      if (isTreeEdge) {
+        var midx = (sx1 + tx1) / 2;
+        c1x = midx; c1y = sy1;
+        c2x = midx; c2y = ty1;
+      } else {
+        var bow = isFinite(e._bow) ? Number(e._bow) : 0;
+        if (e.explicit) {
+          var base = (isFinite(e.curvature) && Number(e.curvature) > 0)
+            ? Number(e.curvature)
+            : Math.max(20, Math.min(52, dist * 0.12));
+          bow = edgeBendSign(e) * base;
+        }
+        bow *= 1 - edgeElasticStraighten(e, a, b);
+        var offset = lane + bow;
+        var k = Math.max(12, Math.min(220, dist * 0.32));
+        c1x = sx1 + ux * k - uy * offset;
+        c1y = sy1 + uy * k + ux * offset;
+        c2x = tx1 - ux * k - uy * offset;
+        c2y = ty1 - uy * k + ux * offset;
+      }
+      return {
+        selfLoop: false,
+        isTree: isTreeEdge,
+        pts: sampleCubic(sx1, sy1, c1x, c1y, c2x, c2y, tx1, ty1, 16),
+        p0: { x: sx1, y: sy1 }, p1: { x: c1x, y: c1y },
+        p2: { x: c2x, y: c2y }, p3: { x: tx1, y: ty1 },
+        arrowPoint: { x: tx1, y: ty1 },
+        arrowAngle: Math.atan2(ty1 - c2y, tx1 - c2x)
+      };
+    }
+
+    function pixiDashedPolyline(g, pts, dash, gap, width, color, alpha) {
+      if (!pts || pts.length < 2) return;
+      dash = Math.max(0.5, dash);
+      gap = Math.max(0.5, gap);
+      var drawing = false;
+      var dashLeft = dash, gapLeft = gap;
+      for (var i = 1; i < pts.length; i++) {
+        var ax = pts[i - 1].x, ay = pts[i - 1].y;
+        var bx = pts[i].x, by = pts[i].y;
+        var dx = bx - ax, dy = by - ay;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 0.0001) continue;
+        var pos = 0;
+        while (pos < len) {
+          if (drawing) {
+            var take = Math.min(dashLeft, len - pos);
+            var x1 = ax + dx * (pos / len);
+            var y1 = ay + dy * (pos / len);
+            var x2 = ax + dx * ((pos + take) / len);
+            var y2 = ay + dy * ((pos + take) / len);
+            g.moveTo(x1, y1);
+            g.lineTo(x2, y2);
+            pos += take;
+            dashLeft -= take;
+            if (dashLeft <= 0.0001) { drawing = false; gapLeft = gap; }
+          } else {
+            var skip = Math.min(gapLeft, len - pos);
+            pos += skip;
+            gapLeft -= skip;
+            if (gapLeft <= 0.0001) { drawing = true; dashLeft = dash; }
+          }
+        }
+      }
+    }
+
+    function pixiArrow(g, point, angle, color, alpha, size) {
+      var c = Math.cos(angle), s = Math.sin(angle);
+      g.beginFill(color, alpha);
+      g.drawPolygon([
+        point.x, point.y,
+        point.x - c * size - s * size * 0.42, point.y - s * size + c * size * 0.42,
+        point.x - c * size + s * size * 0.42, point.y - s * size - c * size * 0.42
+      ]);
+      g.endFill();
+    }
+
+    function pixiEdgeStyle(e, geom) {
+      var isTree = !!e.tree;
+      var active = focusEdges[e.id] === true;
+      var b = nodeById(e.to && e.to.id);
+      var color, alpha, width, dash, gap;
+      if (isTree) {
+        color = e.promoted ? '#9a7b4f' : (b && b.branchColor ? b.branchColor : ((b && TYPE_COLOR[b.type]) || '#7a7264'));
+        alpha = 0.9;
+        width = active ? 3 : (e.promoted ? 1.4 : Math.max(1.2, 1.9 * Math.min(1, view.scale + 0.35)));
+        dash = e.promoted ? 5 : 0;
+        gap = e.promoted ? 4 : 0;
+      } else if (e.explicit) {
+        color = '#d97706';
+        alpha = 1;
+        width = active ? 2.6 : 1.9;
+      } else if (e.auto) {
+        color = 'rgba(217,119,6,.58)';
+        alpha = 1;
+        width = active ? 2.6 : 1.1;
+        dash = 4;
+        gap = 4;
+      } else {
+        color = 'rgba(94,108,128,.55)';
+        alpha = 1;
+        width = active ? 2.6 : 1.1;
+        dash = 4;
+        gap = 4;
+      }
+      var paint = pixiColor(color, 0x5e6c80, 1);
+      var scale = Math.max(0.01, view.scale);
+      return {
+        color: paint.color,
+        alpha: alpha * paint.alpha,
+        width: Math.max(0.35, width / scale),
+        dash: dash ? dash / scale : 0,
+        gap: gap ? gap / scale : 0,
+        arrow: !isTree && (e.explicit || e.auto),
+        arrowSize: 8 / scale
+      };
+    }
+
+    function pixiDrawEdge(e, g, geom) {
+      if (!geom) return;
+      var st = pixiEdgeStyle(e, geom);
+      g.clear();
+      g.lineStyle({ width: st.width, color: st.color, alpha: st.alpha, cap: 'round', join: 'round' });
+      if (st.dash) {
+        pixiDashedPolyline(g, geom.pts, st.dash, st.gap, st.width, st.color, st.alpha);
+      } else {
+        g.moveTo(geom.p0.x, geom.p0.y);
+        g.bezierCurveTo(geom.p1.x, geom.p1.y, geom.p2.x, geom.p2.y, geom.p3.x, geom.p3.y);
+      }
+      if (st.arrow) pixiArrow(g, geom.arrowPoint, geom.arrowAngle, st.color, st.alpha, st.arrowSize);
+    }
+
+    function pixiEnsureNode(n) {
+      var p = pixiNodeViews[n.id];
+      if (p) return p;
+      var container = new PIXI.Container();
+      var bg = new PIXI.Graphics();
+      var label = new PIXI.Text('', {
+        fontFamily: '"Segoe UI","Microsoft YaHei",sans-serif',
+        fontSize: 12,
+        fontWeight: '600',
+        fill: 0xffffff,
+        align: 'center'
+      });
+      label.anchor.set(0.5);
+      label.resolution = Math.min(3, Math.max(1.5, (window.devicePixelRatio || 1) * 2));
+      container.addChild(bg);
+      container.addChild(label);
+      pixiNodeLayer.addChild(container);
+      p = { container: container, bg: bg, label: label, sig: '', labelSig: '' };
+      pixiNodeViews[n.id] = p;
+      return p;
+    }
+
+    function pixiNodeStyle(n, p) {
+      var isRoot = n.id === rootId;
+      var isDoc = n.type === 'doc';
+      var color = n.missing ? '#9f1239' : (n.branchColor || TYPE_COLOR[n.type] || '#7a7264');
+      var style = n.style || nodeStyle(n);
+      var fill = n.missing ? '#fbecef' : (isDoc ? (isRoot ? '#12333f' : '#1b4b57') :
+        (n.type === 'anchor' ? '#e6f4f1' : (n.type === 'note' ? '#e8eefc' :
+        (n.type === 'heading' && style.level <= 2 ? '#f1f6f8' : '#fbfcfc'))));
+      var textColor = n.missing ? color : (isDoc ? '#fffaf0' : color);
+      var borderAlpha = n.type === 'heading' && style.level <= 2 ? 0.72 : 0.45;
+      return {
+        isRoot: isRoot, isDoc: isDoc, color: color, fill: fill, textColor: textColor,
+        style: style, borderAlpha: borderAlpha
+      };
+    }
+
+    function pixiDrawNodeBg(n, p, st) {
+      var g = p.bg;
+      var style = st.style;
+      var w = n.w, h = n.h, r = Math.max(0, style.radius || 0);
+      g.clear();
+      if (!st.isDoc) {
+        g.beginFill(0x3c2d1e, 0.10);
+        g.drawRoundedRect(-w / 2 + 1, -h / 2 + 2, w, h, r);
+        g.endFill();
+      }
+      g.beginFill(pixiColor(st.fill, 0xfbfcfc, 1).color, 1);
+      g.drawRoundedRect(-w / 2, -h / 2, w, h, r);
+      g.endFill();
+      if (!st.isDoc && style.border) {
+        g.lineStyle({ width: Math.max(0.4, style.border / Math.max(0.01, view.scale)), color: pixiColor(st.color, 0x415a77, 1).color, alpha: st.borderAlpha, join: 'round' });
+        g.drawRoundedRect(-w / 2, -h / 2, w, h, r);
+      }
+      if (!st.isDoc && style.bar) {
+        g.beginFill(pixiColor(st.color, 0x415a77, 1).color, 1);
+        g.drawRoundedRect(-w / 2 + 3, -h / 2 + 4, style.bar, Math.max(2, h - 8), 1.5);
+        g.endFill();
+      }
+      if (hover === n) {
+        g.lineStyle({ width: 2 / Math.max(0.01, view.scale), color: pixiColor(st.color, 0x415a77, 1).color, alpha: 1, join: 'round' });
+        g.drawRoundedRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, r + 2);
+      }
+    }
+
+    function pixiUpdateNode(n) {
+      var s = toScreen(n);
+      n._s = s;
+      var existing = pixiNodeViews[n.id];
+      var p = existing || pixiEnsureNode(n);
+      var st = pixiNodeStyle(n, p);
+      var sig = [
+        n.id, n.title, n.icon, n.missing ? 1 : 0, n.w, n.h,
+        st.style.font, st.style.weight, st.style.radius, st.style.border, st.style.bar,
+        st.color, st.fill, st.textColor, hover === n ? 1 : 0,
+        Math.round(view.scale * 1000)
+      ].join('|');
+      if (p.sig !== sig) {
+        pixiDrawNodeBg(n, p, st);
+        p.sig = sig;
+      }
+      var labelSig = [n.icon, n.label, st.style.font, st.style.weight, st.textColor].join('|');
+      if (p.labelSig !== labelSig) {
+        p.label.text = String(n.icon || '') + String(n.label || '');
+        p.label.style.fontSize = Math.max(1, st.style.font);
+        p.label.style.fontWeight = String(st.style.weight);
+        p.label.style.fill = pixiColor(st.textColor, 0x415a77, 1).color;
+        p.labelSig = labelSig;
+      }
+      p.label.visible = true;
+      p.container.position.set(n.x, n.y);
+      p.container.alpha = (hover && !focusNodes[n.id]) ? 0.18 : 1;
+      p.container.visible = true;
+    }
+
+    function pixiEnsureEdge(e) {
+      var p = pixiEdgeViews[e.id];
+      if (p) return p;
+      var g = new PIXI.Graphics();
+      pixiEdgeLayer.addChild(g);
+      p = { g: g, sig: '', geom: null, geomSig: '' };
+      pixiEdgeViews[e.id] = p;
+      return p;
+    }
+
+    function pixiUpdateEdge(e) {
+      var p = pixiEdgeViews[e.id] || null;
+      if (e.treeDuplicate) {
+        if (e._gpts) pixiScreenDirty = true;
+        if (p) { p.g.visible = false; p.sig = ''; }
+        e._gpts = null;
+        e._pts = null;
+        return;
+      }
+      var a = nodeById(e.from), b = nodeById(e.to && e.to.id);
+      if (!a || !b) {
+        if (e._gpts) pixiScreenDirty = true;
+        if (p) { p.g.visible = false; p.sig = ''; }
+        e._gpts = null;
+        e._pts = null;
+        return;
+      }
+      if (!p) p = pixiEnsureEdge(e);
+      var geomSig = [
+        e.from, e.to && e.to.id, e.tree ? 1 : 0, e.explicit ? 1 : 0, e.auto ? 1 : 0,
+        e._lane, e._bow, e.curvature, e.bend, edgeElasticVersion,
+        pixiNodeGeomKey(a), pixiNodeGeomKey(b)
+      ].join('|');
+      var geom;
+      if (p.geom && p.geomSig === geomSig) {
+        geom = p.geom;
+      } else {
+        geom = pixiEdgeGeom(e);
+        p.geom = geom;
+        p.geomSig = geomSig;
+        pixiScreenDirty = true;
+      }
+      if (!geom) {
+        if (p) { p.g.visible = false; p.sig = ''; }
+        e._gpts = null;
+        e._pts = null;
+        pixiScreenDirty = true;
+        return;
+      }
+      var sig = [
+        e.id, e.from, e.to && e.to.id, e.tree ? 1 : 0, e.promoted ? 1 : 0,
+        e.explicit ? 1 : 0, e.auto ? 1 : 0, e._lane, e._bow, e.curvature, e.bend,
+        edgeElasticVersion,
+        a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h,
+        b.branchColor || b.type || '', b.missing ? 1 : 0,
+        Math.round(view.scale * 1000), focusEdges[e.id] ? 1 : 0
+      ].join('|');
+      if (p.sig !== sig) {
+        pixiDrawEdge(e, p.g, geom);
+        p.sig = sig;
+      }
+      e._gpts = geom.pts;
+      if (!e._pts) pixiScreenDirty = true;
+      p.g.alpha = (hover && !focusEdges[e.id]) ? 0.16 : 1;
+      p.g.visible = true;
+    }
+
+    function pixiRefreshScreenPoints() {
+      var scale = view.scale;
+      var vx = view.x, vy = view.y;
+      var screenSig = [vx, vy, scale, width, height].join('|');
+      if (!pixiScreenDirty && screenSig === pixiScreenSig) return;
+      edges.forEach(function (e) {
+        if (!e._gpts) { e._pts = null; return; }
+        var pts = [];
+        for (var i = 0; i < e._gpts.length; i++) {
+          var p = e._gpts[i];
+          pts.push({ x: vx + p.x * scale, y: vy + p.y * scale });
+        }
+        e._pts = pts;
+      });
+      pixiScreenSig = screenSig;
+      pixiScreenDirty = false;
+    }
+
+    function pixiSyncNodes() {
+      var alive = Object.create(null);
+      nodes.forEach(function (n) {
+        alive[n.id] = true;
+        pixiUpdateNode(n);
+      });
+      var changed = false;
+      Object.keys(pixiNodeViews).forEach(function (id) {
+        if (alive[id]) return;
+        changed = true;
+        var p = pixiNodeViews[id];
+        if (p && p.container) p.container.visible = false;
+      });
+      if (changed) pixiScreenDirty = true;
+    }
+
+    function pixiSyncEdges() {
+      var alive = Object.create(null);
+      edges.forEach(function (e) {
+        if (!e) return;
+        alive[e.id] = true;
+        pixiUpdateEdge(e);
+      });
+      var changed = false;
+      Object.keys(pixiEdgeViews).forEach(function (id) {
+        if (alive[id]) return;
+        changed = true;
+        var p = pixiEdgeViews[id];
+        if (p && p.g) p.g.visible = false;
+      });
+      if (changed) pixiScreenDirty = true;
+    }
+
+    function pixiDrawOverlay() {
+      dpr = pixiDpr();
+      var hs = hover ? (hover.id + ':' + hover.x + ',' + hover.y + ',' + hover.w + ',' + hover.h) : '';
+      var sig = [width, height, dpr, view.x, view.y, view.scale, hs,
+        nodes.length, document.body.className].join('|');
+      if (sig === pixiOverlaySig) return;
+      pixiOverlaySig = sig;
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      buttons = [];
+      if (!nodes.length) { drawEmpty(); return; }
+      drawToolbar();
+      drawEmpty();
+    }
+
+    function drawPixi() {
+      if (!pixiReady || !width || !height) return;
+      if (!pixiApp) return;
+      if (pixiApp.renderer.screen.width !== Math.round(width) ||
+          pixiApp.renderer.screen.height !== Math.round(height) ||
+          pixiApp.renderer.resolution !== pixiDpr()) {
+        pixiResize();
+      }
+      var paper = pixiColor(currentThemeColor('--paper', '#fbf8f1'), 0xfbf8f1, 1);
+      pixiBg.clear();
+      pixiBg.beginFill(paper.color, 1);
+      pixiBg.drawRect(0, 0, width, height);
+      pixiBg.endFill();
+      computeFocus();
+      pixiSyncNodes();
+      pixiSyncEdges();
+      pixiWorld.position.set(view.x, view.y);
+      pixiWorld.scale.set(view.scale);
+      pixiRefreshScreenPoints();
+      try {
+        pixiApp.render();
+      } catch (e) {
+        pixiReady = false;
+        pixiFailed = true;
+        if (webglCanvas) webglCanvas.style.display = 'none';
+        drawCanvas();
+        return;
+      }
+      pixiDrawOverlay();
+    }
+
     function drawNode(n) {
       var s = toScreen(n);
       var color = n.missing ? '#9f1239' : (n.branchColor || TYPE_COLOR[n.type] || '#7a7264');
       var isRoot = n.id === rootId;
+      var isDoc = n.type === 'doc';
       var style = n.style || nodeStyle(n);
       var nodeDimmed = hover && !focusNodes[n.id];
       var baseAlpha = nodeDimmed ? 0.18 : 1;
-      var fill = n.missing ? '#fbecef' : (isRoot ? '#12333f' :
+      var fill = n.missing ? '#fbecef' : (isDoc ? (isRoot ? '#12333f' : '#1b4b57') :
         (n.type === 'anchor' ? '#e6f4f1' : (n.type === 'note' ? '#e8eefc' :
         (n.type === 'heading' && style.level <= 2 ? '#f1f6f8' : '#fbfcfc'))));
       ctx.save();
@@ -692,16 +2557,16 @@ window.SF.nodegraph = (function () {
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.shadowColor = 'transparent';
-      ctx.lineWidth = isRoot ? 0 : (style.border || 1);
-      ctx.strokeStyle = isRoot ? 'transparent' : color;
-      ctx.globalAlpha = baseAlpha * (isRoot ? 1 : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.45));
-      if (!isRoot && style.border) {
+      ctx.lineWidth = isDoc ? 0 : (style.border || 1);
+      ctx.strokeStyle = isDoc ? 'transparent' : color;
+      ctx.globalAlpha = baseAlpha * (isDoc ? 1 : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.45));
+      if (!isDoc && style.border) {
         if (n.missing) ctx.setLineDash([5, 3]);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       ctx.globalAlpha = baseAlpha;
-      if (!isRoot && style.bar) {
+      if (!isDoc && style.bar) {
         ctx.fillStyle = color;
         roundRect(s.x - s.w / 2 + 3, s.y - s.h / 2 + 4, style.bar, s.h - 8, 1.5);
         ctx.fill();
@@ -712,7 +2577,7 @@ window.SF.nodegraph = (function () {
         roundRect(s.x - s.w / 2 - 2, s.y - s.h / 2 - 2, s.w + 4, s.h + 4, style.radius + 2);
         ctx.stroke();
       }
-      ctx.fillStyle = isRoot ? '#fffaf0' : color;
+      ctx.fillStyle = n.missing ? color : (isDoc ? '#fffaf0' : color);
       /* 文字与节点框使用同一个 view.scale，保证缩放时比例锁定。 */
       var fontSize = Math.max(0.1, style.font * view.scale);
       ctx.font = style.weight + ' ' + fontSize + 'px "Segoe UI","Microsoft YaHei",sans-serif';
@@ -750,15 +2615,11 @@ window.SF.nodegraph = (function () {
       var headingDesc = hover.type === 'heading' ? headingByDomId[hover.heading] : null;
       var hasChildHeadings = false;
       if (headingDesc) {
-        Object.keys(headingByDomId).forEach(function (key) {
-          var child = headingByDomId[key];
-          if (child.parentId !== headingDesc.id) return;
-          if (expanded[headingDesc.domId] || !headingVisible(child)) hasChildHeadings = true;
-        });
+        hasChildHeadings = headingHasChild(headingDesc);
       }
       var x = bx - 24;
       if (headingDesc && hasChildHeadings) {
-        button(expanded[headingDesc.domId] ? '▾' : '▸', x, 'expand', false);
+        button(headingIsCollapsed(headingDesc) ? '▸' : '▾', x, 'expand', false);
         x -= 24;
       }
       if (canLink) {
@@ -791,6 +2652,7 @@ window.SF.nodegraph = (function () {
           lines.push((e.from === hover.id ? '→ ' : '← ') + other.title);
         });
         if (hover.type === 'doc' && hover.path && !hover.root) lines.push(hover.path);
+        if (hover.type === 'file' && hover.path) lines.push(hover.path);
         if (hover.type === 'url') lines.push(hover.url);
       }
       if (lines.length > 9) {
@@ -832,6 +2694,9 @@ window.SF.nodegraph = (function () {
       ctx.restore();
     }
     function computeFocus() {
+      var key = (hoverEdge ? 'e:' + hoverEdge.id : (hover ? 'n:' + hover.id : '')) + '|' + (focusOnly ? 1 : 0);
+      if (focusKey === key) return;
+      focusKey = key;
       focusNodes = Object.create(null);
       focusEdges = Object.create(null);
       if (hoverEdge) {
@@ -866,7 +2731,25 @@ window.SF.nodegraph = (function () {
       walk(hover.id, outAdj);
       walk(hover.id, inAdj);
     }
+    var perfLastDrawMs = 0;
+    function perfNow() {
+      return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+    }
     function draw() {
+      if (!width || !height) return;
+      var drawStarted = perfNow();
+      try {
+        if (!pixiReady && !pixiFailed) {
+          pixiInit();
+          if (pixiReady) pixiResize();
+        }
+        if (pixiReady) { drawPixi(); return; }
+        drawCanvas();
+      } finally {
+        perfLastDrawMs = perfNow() - drawStarted;
+      }
+    }
+    function drawCanvas() {
       if (!width || !height) return;
       edges.forEach(function (e) { e._pts = null; });
       dpr = window.devicePixelRatio || 1;
@@ -949,6 +2832,18 @@ window.SF.nodegraph = (function () {
       });
       return count;
     }
+    function rememberNodePosition(n) {
+      if (!n) return;
+      if (!sidecar.positions || typeof sidecar.positions !== 'object') sidecar.positions = {};
+      sidecar.positions[n.id] = {
+        x: Math.round((Number(n.x) || 0) * 100) / 100,
+        y: Math.round((Number(n.y) || 0) * 100) / 100
+      };
+    }
+    function forgetNodePosition(id) {
+      if (!sidecar.positions || !id) return;
+      delete sidecar.positions[id];
+    }
 
     function activate(n) {
       if (!n) return;
@@ -956,24 +2851,90 @@ window.SF.nodegraph = (function () {
       if (n.type === 'anchor') { if (options.jumpAnchor) options.jumpAnchor(n.anchorId); return; }
       if (n.type === 'heading') { if (options.jumpHeading) options.jumpHeading(n.el); else if (n.el) n.el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' }); return; }
       if (n.type === 'url') { if (options.openExternal) options.openExternal(n.url); return; }
+      if (n.type === 'file') {
+        if (n.missing) { toast('文件不存在：' + n.path); return; }
+        if (options.openFile) options.openFile(n.path);
+        else if (options.openDoc && /\.md$/i.test(n.path)) options.openDoc(n.path);
+        return;
+      }
       if (n.type === 'doc' && !n.root) {
         if (n.missing) { toast('文档不存在：' + n.path); return; }
         if (options.openDoc) options.openDoc(n.path);
       }
     }
+    function edgePointsIntoCurrentDoc(edge) {
+      if (!edge || !edge.from) return false;
+      /* 只有“来源是本文档”的连接才是全局删除；来源在外部的边（包括
+         外部文档之间的边）都只影响当前视图，按隐藏处理。 */
+      var sourceGlobal = globalNodeIdFromView(edge.from, docPath);
+      var sourceDoc = graphDocOfGlobal(sourceGlobal);
+      if (!sourceDoc) {
+        var sourceNode = nodeById(edge.from);
+        if (sourceNode && (sourceNode.type === 'file' || sourceNode.type === 'url')) {
+          return false;
+        }
+        return true;
+      }
+      return !sameDocPath(sourceDoc, docPath);
+    }
+    function centralLinkForEdge(edge) {
+      if (!workspaceGraph || !edge) return null;
+      if (edge.linkId) {
+        for (var i = 0; i < workspaceGraph.links.length; i++) {
+          if (workspaceGraph.links[i] && workspaceGraph.links[i].id === edge.linkId) return workspaceGraph.links[i];
+        }
+      }
+      var toId = edge.to && edge.to.id ? String(edge.to.id).toLowerCase() : '';
+      for (var j = 0; j < workspaceGraph.links.length; j++) {
+        var view = graphViewLink(workspaceGraph.links[j], docPath);
+        if (!view) continue;
+        var viewTo = view.to && view.to.id ? String(view.to.id).toLowerCase() : '';
+        if (String(view.from || '').toLowerCase() === String(edge.from || '').toLowerCase() && viewTo === toId) {
+          return workspaceGraph.links[j];
+        }
+      }
+      return null;
+    }
     function removeEdge(edge) {
       if (!edge || !edge.explicit) return;
-      (sidecar.links || []).forEach(function (link) {
-        if (!link || link.from !== edge.from || !link.to) return;
-        if (link.to.kind === 'node' && edge.to.kind === 'node' && link.to.id === edge.to.id) link.__remove = true;
-        if (link.to.kind === 'url' && edge.to.id === 'url:' + link.to.url) link.__remove = true;
-        if (link.to.kind === 'doc' && edge.to.id === 'doc:' + String(link.to.path || '').replace(/\\/g, '/')) link.__remove = true;
-      });
+      var hideOnly = edgePointsIntoCurrentDoc(edge);
+      var linkId = edge.linkId || '';
+      var graphLink = centralLinkForEdge(edge);
+      var entry = graphViewFor(workspaceGraph, docPath, true);
+      var graphLinkId = graphLink ? graphLink.id : linkId;
+      if (graphLinkId && entry) {
+        if (hideOnly) {
+          if (entry.view.hiddenEdges.indexOf(graphLinkId) < 0) entry.view.hiddenEdges.push(graphLinkId);
+        } else if (graphLink) {
+          workspaceGraph.links = workspaceGraph.links.filter(function (item) { return item !== graphLink; });
+          entry.view.hiddenEdges = entry.view.hiddenEdges.filter(function (id) { return id !== graphLinkId; });
+        }
+      }
       var before = sidecar.links.length;
+      (sidecar.links || []).forEach(function (link) {
+        if (!link) return;
+        if (linkId) {
+          if (link.id === linkId) { link.__remove = true; return; }
+          /* 有 id 的新数据只按 id 精确删除；没有 id 的旧数据才继续按端点
+             回退，否则同端点有多条连接时可能误删。 */
+          if (link.id) return;
+        }
+        /* 兼容旧边/旧数据：按解析后的源/目标节点身份比较，而不是拼字符串。 */
+        var linkFrom = linkFromNodeId(link);
+        if (linkFrom.indexOf('heading:') === 0 && !nodeById(linkFrom)) {
+          var fromDesc = headingByDomId[linkFrom.slice(8)];
+          if (fromDesc) linkFrom = nearestVisibleAncestor(fromDesc);
+        }
+        var fromMatches = linkFrom === edge.from ||
+          linkFrom.toLowerCase() === String(edge.from || '').toLowerCase();
+        var toId = edge.to && edge.to.id ? edge.to.id : '';
+        var targetMatches = !toId || linkTargetNodeId(link).toLowerCase() === String(toId).toLowerCase();
+        if (fromMatches && targetMatches) link.__remove = true;
+      });
       sidecar.links = sidecar.links.filter(function (link) { return !link.__remove; });
       if (sidecar.links.length === before) { toast('没有找到对应的连接记录'); return; }
       saveSidecar();
-      toast('连接已删除，节点保留');
+      toast(hideOnly ? '已从当前视图隐藏这条入边，不会修改来源文档' : '连接已全局删除，节点保留');
       refresh(false, true);
     }
     function askDeleteNode(n) {
@@ -981,7 +2942,12 @@ window.SF.nodegraph = (function () {
       if (n.id === rootId) { toast('不能删除当前文档根节点'); return; }
       deleteTargetId = n.id;
       var text = document.getElementById('node-delete-text');
-      if (text) text.textContent = '确定删除「' + (n.title || n.id) + '」？删除后相关链接会一起移除。';
+      var sharedOnly = (n.type === 'file' || n.type === 'doc' || n.type === 'url') && !nodeIsDeclared(n);
+      if (text) {
+        text.textContent = sharedOnly
+          ? '确定隐藏「' + (n.title || n.id) + '」？只影响当前文档图谱，不会修改其他文档或正文链接。'
+          : '确定删除「' + (n.title || n.id) + '」？删除后相关链接会一起移除。';
+      }
       var modal = document.getElementById('node-delete-editor');
       if (modal) modal.classList.remove('hidden');
     }
@@ -995,22 +2961,192 @@ window.SF.nodegraph = (function () {
       closeDeleteNode();
       if (n) deleteNode(n);
     }
+    function askDeleteEdge(edge) {
+      if (!edge || !edge.explicit) return;
+      edgeDeleteTarget = edge;
+      var hideOnly = edgePointsIntoCurrentDoc(edge);
+      var text = document.getElementById('edge-delete-text');
+      if (text) {
+        text.textContent = hideOnly
+          ? '这条边由其他文档指向本文档。确定只在当前文档隐藏它？不会修改来源文档。'
+          : '确定删除这条连接？从本文档指出的连接会从工作区图中全局删除。';
+      }
+      var modal = document.getElementById('edge-delete-editor');
+      if (modal) modal.classList.remove('hidden');
+    }
+    function closeDeleteEdge() {
+      edgeDeleteTarget = null;
+      var modal = document.getElementById('edge-delete-editor');
+      if (modal) modal.classList.add('hidden');
+    }
+    function confirmDeleteEdge() {
+      var edge = edgeDeleteTarget;
+      closeDeleteEdge();
+      if (edge) removeEdge(edge);
+    }
+    function explicitEdgeById(id) {
+      var wanted = String(id || '');
+      var found = null;
+      edges.forEach(function (e) {
+        if (!found && e.explicit && String(e.id) === wanted) found = e;
+      });
+      return found;
+    }
+    function edgeGeometryLink(e) {
+      if (!e) return null;
+      var link = null;
+      (sidecar.links || []).forEach(function (item) {
+        if (!link && item && String(item.id) === String(e.id)) link = item;
+      });
+      return link;
+    }
+    function persistEdgeGeometry(e) {
+      var link = edgeGeometryLink(e);
+      if (!link) return false;
+      if (e.bend === 1 || e.bend === -1) link.bend = e.bend;
+      if (isFinite(e.curvature) && Number(e.curvature) > 0) link.curvature = Number(e.curvature);
+      saveSidecar();
+      draw();
+      return true;
+    }
+    function flipEdgeBend(id) {
+      var e = explicitEdgeById(id);
+      if (!e) return false;
+      var current = e.bend === -1 ? -1 : 1;
+      e.bend = -current;
+      if (!(isFinite(e.curvature) && Number(e.curvature) > 0)) e.curvature = 40;
+      return persistEdgeGeometry(e);
+    }
+    function setEdgeCurvature(id, value) {
+      var e = explicitEdgeById(id);
+      if (!e) return false;
+      var n = Number(value);
+      if (!isFinite(n)) return false;
+      e.curvature = Math.max(8, Math.min(240, n));
+      if (e.bend !== 1 && e.bend !== -1) e.bend = 1;
+      return persistEdgeGeometry(e);
+    }
+    function sameNodeIdentity(a, b) {
+      return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+    }
+    function linkTouchesNode(link, id) {
+      if (!link || !id) return false;
+      return sameNodeIdentity(linkFromNodeId(link), id) ||
+        sameNodeIdentity(linkTargetNodeId(link), id);
+    }
+    function linkOwnedLocally(link) {
+      if (!link || !link.id || !workspaceGraph) return true;
+      for (var i = 0; i < workspaceGraph.links.length; i++) {
+        var g = workspaceGraph.links[i];
+        if (g && g.id === link.id) return sameDocPath(g.owner, docPath);
+      }
+      return true;
+    }
+    function hasLocalLink(n) {
+      return (sidecar.links || []).some(function (link) {
+        return link && linkTouchesNode(link, n.id) && linkOwnedLocally(link);
+      });
+    }
+    function nodeIsDeclared(n) {
+      if (!n) return false;
+      if (n.id === rootId) return true;
+      if (n.type === 'file') {
+        var fp = canonicalRefPath(n.path).toLowerCase();
+        if ((sidecar.files || []).some(function (path) {
+          return canonicalRefPath(path).toLowerCase() === fp;
+        })) return true;
+        return hasLocalLink(n);
+      }
+      if (n.type === 'doc') {
+        if (!n.xref) {
+          var dp = canonicalRefPath(n.path).toLowerCase();
+          if ((sidecar.files || []).some(function (path) { return canonicalRefPath(path).toLowerCase() === dp; })) return true;
+        }
+        return hasLocalLink(n);
+      }
+      if (n.type === 'url') return hasLocalLink(n);
+      return true;
+    }
+    function removeSidecarLinksForNode(n) {
+      var removedIds = Object.create(null);
+      sidecar.links = (sidecar.links || []).filter(function (link) {
+        if (!linkTouchesNode(link, n.id)) return true;
+        /* 自指连接不在删除节点时顺带处理，避免误伤本文档中的自指关系；
+           需要删除时由用户直接点这条边确认。 */
+        if (sameNodeIdentity(linkFromNodeId(link), linkTargetNodeId(link))) return true;
+        if (link.id) removedIds[link.id] = true;
+        return false;
+      });
+      if (!workspaceGraph) return;
+      var entry = graphViewFor(workspaceGraph, docPath, true);
+      workspaceGraph.links = (workspaceGraph.links || []).filter(function (link) {
+        if (!link) return false;
+        if (removedIds[link.id]) return false;
+        var view = graphViewLink(link, docPath);
+        if (!view) return true;
+        var from = String(view.from || '').toLowerCase();
+        var to = view.to && view.to.id ? String(view.to.id).toLowerCase() : '';
+        var node = String(n.id || '').toLowerCase();
+        return !(from === node || to === node);
+      });
+      if (entry) {
+        entry.view.hiddenEdges = (entry.view.hiddenEdges || []).filter(function (id) {
+          return !removedIds[id];
+        });
+      }
+    }
     function deleteNode(n) {
       if (!n) return;
       if (n.id === rootId) { toast('不能删除当前文档根节点'); return; }
-      if (n.type === 'doc' || n.type === 'url') {
-        sidecar.links = (sidecar.links || []).filter(function (link) {
-          if (n.type === 'url') return !(link.to && link.to.kind === 'url' && link.to.url === n.url);
-          return !(link.to && link.to.kind === 'doc' && link.to.path === n.path);
+      /* 只由其他文档的共享连接生成的占位节点，不在当前文档的 sidecar 中
+         声明；删除时只记录本地隐藏，不修改来源文档。自动 Markdown 链接
+         同理，不改正文。 */
+      if ((n.type === 'file' || n.type === 'doc' || n.type === 'url') && !nodeIsDeclared(n)) {
+        hideNodeId(n.id);
+        saveSidecar();
+        refresh(false, true);
+        toast('已从当前图谱隐藏；不会修改其他文档或正文链接');
+        return;
+      }
+      if (n.type === 'file') {
+        sidecar.files = (sidecar.files || []).filter(function (path) {
+          return canonicalRefPath(path).toLowerCase() !== canonicalRefPath(n.path).toLowerCase();
         });
+        removeSidecarLinksForNode(n);
+        hideNodeId(n.id);
+        forgetNodePosition(n.id);
+        saveSidecar();
+        return refresh(false, true);
+      }
+      if (n.type === 'doc' && n.xref) {
+        removeSidecarLinksForNode(n);
+        hideNodeId(n.id);
+        forgetNodePosition(n.id);
+        saveSidecar();
+        return refresh(false, true);
+      }
+      if (n.type === 'doc' && !n.root) {
+        if (/\.(md|markdown)$/i.test(String(n.path || ''))) {
+          sidecar.files = (sidecar.files || []).filter(function (path) {
+            return canonicalRefPath(path).toLowerCase() !== canonicalRefPath(n.path).toLowerCase();
+          });
+        }
+        removeSidecarLinksForNode(n);
+        hideNodeId(n.id);
+        forgetNodePosition(n.id);
+        saveSidecar();
+        return refresh(false, true);
+      }
+      if (n.type === 'url') {
+        removeSidecarLinksForNode(n);
+        hideNodeId(n.id);
+        forgetNodePosition(n.id);
         saveSidecar();
         return refresh(false, true);
       }
       if (options.deleteNode && options.deleteNode(n)) {
-        sidecar.links = (sidecar.links || []).filter(function (link) {
-          if (link.from === n.id) return false;
-          return !(link.to && link.to.kind === 'node' && link.to.id === n.id);
-        });
+        removeSidecarLinksForNode(n);
+        forgetNodePosition(n.id);
         saveSidecar();
         refresh(false, true);
         return;
@@ -1021,10 +3157,365 @@ window.SF.nodegraph = (function () {
       if (SF.toast) SF.toast(text);
     }
 
+    function rememberForcedNode(nodeDrag, n) {
+      if (!nodeDrag || !n) return;
+      if (!nodeDrag.forced) nodeDrag.forced = Object.create(null);
+      nodeDrag.forced[n.id] = n;
+    }
+    function adjacencyForNode(id) {
+      if (pixiSpatial && pixiSpatial.adjacency && pixiSpatial.adjacency[id]) return pixiSpatial.adjacency[id];
+      var out = [];
+      edges.forEach(function (e) {
+        if (e.from === id || (e.to && e.to.id === id)) out.push(e);
+      });
+      return out;
+    }
+    function otherNodeOfEdge(e, id) {
+      var otherId = e.from === id ? (e.to && e.to.id) : e.from;
+      return otherId ? nodeById(otherId) : null;
+    }
+    function seedElasticBases(node) {
+      if (!elasticEnabled || !node) return;
+      adjacencyForNode(node.id).forEach(function (e) {
+        if (isFinite(Number(e._elasticBase))) return;
+        var other = otherNodeOfEdge(e, node.id);
+        if (!other) return;
+        var dx = other.x - node.x, dy = other.y - node.y;
+        e._elasticBase = Math.sqrt(dx * dx + dy * dy);
+      });
+    }
+    function nodeIsRendered(n) {
+      if (!n) return false;
+      if (pixiReady && pixiSpatial && pixiVisibleNodeIds) return !!pixiVisibleNodeIds[n.id];
+      return true;
+    }
+    function nodeCollisionBox(n) {
+      return {
+        x: n.x, y: n.y,
+        hw: Math.max(6, Number(n.w) || 12) / 2,
+        hh: Math.max(6, Number(n.h) || 12) / 2
+      };
+    }
+    function nodeCollisionCandidates(n) {
+      if (pixiSpatial && !pixiSpatialSuspended) {
+        return pixiSpatialQueryNodes({
+          x0: n.x - 700, y0: n.y - 300,
+          x1: n.x + 700, y1: n.y + 300
+        });
+      }
+      return nodes;
+    }
+    function rememberCollisionNode(n, nodeDrag, extra) {
+      rememberForcedNode(nodeDrag, n);
+      if (extra && extra.indexOf(n) < 0) extra.push(n);
+      if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+    }
+    function separateNodePair(a, b, nodeDrag, extra) {
+      if (!a || !b || a === b) return false;
+      var ab = nodeCollisionBox(a), bb = nodeCollisionBox(b);
+      var dx = b.x - a.x, dy = b.y - a.y;
+      var overlapX = ab.hw + bb.hw + NODE_COLLISION_GAP - Math.abs(dx);
+      var overlapY = ab.hh + bb.hh + NODE_COLLISION_GAP - Math.abs(dy);
+      if (overlapX <= 0 || overlapY <= 0) return false;
+      var fixedA = !!(nodeDrag && nodeDrag.node === a);
+      var fixedB = !!(nodeDrag && nodeDrag.node === b);
+      if (fixedA && fixedB) return false;
+      var sx = dx === 0 ? (a.id < b.id ? 1 : -1) : (dx > 0 ? 1 : -1);
+      var sy = dy === 0 ? (a.id < b.id ? 1 : -1) : (dy > 0 ? 1 : -1);
+      if (overlapX < overlapY) {
+        var mx = overlapX + 0.1;
+        if (fixedA) b.x += sx * mx;
+        else if (fixedB) a.x -= sx * mx;
+        else { a.x -= sx * mx / 2; b.x += sx * mx / 2; }
+      } else {
+        var my = overlapY + 0.1;
+        if (fixedA) b.y += sy * my;
+        else if (fixedB) a.y -= sy * my;
+        else { a.y -= sy * my / 2; b.y += sy * my / 2; }
+      }
+      if (!fixedA) rememberCollisionNode(a, nodeDrag, extra);
+      if (!fixedB) rememberCollisionNode(b, nodeDrag, extra);
+      return true;
+    }
+    function resolveNodeOverlaps(moving, nodeDrag, extra) {
+      if (!moving || !moving.length) return;
+      var working = moving.slice();
+      var unique = Object.create(null);
+      for (var pass = 0; pass < 4; pass++) {
+        var seen = Object.create(null);
+        for (var i = 0; i < working.length; i++) {
+          var a = working[i];
+          if (!a || unique[a.id] || !nodeIsRendered(a)) continue;
+          unique[a.id] = true;
+          var list = nodeCollisionCandidates(a);
+          for (var j = 0; j < list.length; j++) {
+            var b = list[j];
+            if (!b || b === a || !nodeIsRendered(b)) continue;
+            var pair = a.id < b.id ? a.id + '\u0000' + b.id : b.id + '\u0000' + a.id;
+            if (seen[pair]) continue;
+            seen[pair] = true;
+            separateNodePair(a, b, nodeDrag, extra);
+          }
+        }
+        if (extra) {
+          for (var k = 0; k < extra.length && working.length < 256; k++) {
+            if (extra[k] && working.indexOf(extra[k]) < 0) working.push(extra[k]);
+          }
+        }
+        unique = Object.create(null);
+      }
+    }
+    function applyRepulsionForce(nodeDrag) {
+      if (!repelEnabled || pixiSpatialSuspended) return;
+      var dragged = nodeDrag.node;
+      var radius = repelRadius;
+      if (!(radius > 1)) return;
+      var list = pixiSpatial ? pixiSpatialQueryNodes({
+        x0: dragged.x - radius, y0: dragged.y - radius,
+        x1: dragged.x + radius, y1: dragged.y + radius
+      }) : nodes;
+      if (!list.length) return;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n || n === dragged || !nodeIsRendered(n)) continue;
+        var dx = n.x - dragged.x, dy = n.y - dragged.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 1 || d > radius) continue;
+        /* 磁力近似：平方反比，距离越近斥力越强；限幅避免数值爆炸。 */
+        var ratio = radius / Math.max(d, 8);
+        var step = Math.min(28, repelStrength * ratio * ratio * 1.6);
+        if (step < 0.2) continue;
+        var ux = dx / d, uy = dy / d;
+        n.x += ux * step;
+        n.y += uy * step;
+        n._fvx = ux * step * inertiaGain;
+        n._fvy = uy * step * inertiaGain;
+        rememberForcedNode(nodeDrag, n);
+        if (pixiSpatial) pixiSpatialReindexNode(n);
+      }
+    }
+    function applyElasticityForce(nodeDrag) {
+      if (!elasticEnabled) return;
+      var dragged = nodeDrag.node;
+      if (!dragged) return;
+      var maxMoved = 100000;
+      var maxScanned = 100000;
+      var perNodeLimit = 100000;
+      var queue = [{ node: dragged, depth: 0 }];
+      var seen = Object.create(null);
+      seen[dragged.id] = true;
+      var movedCount = 0, scanned = 0;
+      while (queue.length && movedCount < maxMoved && scanned < maxScanned) {
+        var item = queue.shift();
+        if (!item || item.depth >= elasticHops) continue;
+        var list = adjacencyForNode(item.node.id);
+        for (var i = 0; i < list.length && i < perNodeLimit && movedCount < maxMoved && scanned < maxScanned; i++) {
+          var e = list[i];
+          scanned++;
+          var other = otherNodeOfEdge(e, item.node.id);
+          if (!other || other === item.node) continue;
+          if (seen[other.id] || !nodeIsRendered(other)) continue;
+          var dx = other.x - item.node.x, dy = other.y - item.node.y;
+          var d = Math.sqrt(dx * dx + dy * dy);
+          if (!isFinite(Number(e._elasticBase))) e._elasticBase = d;
+          var threshold = Math.max(elasticRest, Number(e._elasticBase) * 1.45);
+          if (d < 0.001 || d <= threshold) continue;
+          var step = Math.min(18, (d - threshold) * elasticStrength * 0.22 / (item.depth + 1));
+          if (step < 0.2) continue;
+          var ux = dx / d, uy = dy / d;
+          other.x -= ux * step;
+          other.y -= uy * step;
+          other._fvx = -ux * step * inertiaGain;
+          other._fvy = -uy * step * inertiaGain;
+          rememberForcedNode(nodeDrag, other);
+          if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(other);
+          seen[other.id] = true;
+          movedCount++;
+          if (item.depth + 1 < elasticHops) queue.push({ node: other, depth: item.depth + 1 });
+        }
+      }
+    }
+    function applyAttractionForce(list, nodeDrag) {
+      if (!interactionEnabled || !(attractStrength > 0) || !list || !list.length) return;
+      var seen = Object.create(null);
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n || seen[n.id] || !n.parentId) continue;
+        if (nodeDrag && n === nodeDrag.node) continue;
+        var parent = nodeById(n.parentId);
+        if (!parent || parent === n) continue;
+        seen[n.id] = true;
+        var dx = parent.x - n.x, dy = parent.y - n.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (!(d > 0.5)) continue;
+        var step = Math.min(4.5, d * attractStrength * 0.11);
+        if (step < 0.08) continue;
+        var ux = dx / d, uy = dy / d;
+        n.x += ux * step;
+        n.y += uy * step;
+        n._fvx = (Number(n._fvx) || 0) + ux * step * 0.2;
+        n._fvy = (Number(n._fvy) || 0) + uy * step * 0.2;
+        if (nodeDrag) rememberForcedNode(nodeDrag, n);
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+    }
+    function dragAffectedList(nodeDrag) {
+      var out = [];
+      var seen = Object.create(null);
+      function add(n) {
+        if (!n || seen[n.id]) return;
+        seen[n.id] = true;
+        out.push(n);
+      }
+      (nodeDrag.followers || []).forEach(add);
+      Object.keys(nodeDrag.forced || {}).forEach(function (id) { add(nodeDrag.forced[id]); });
+      return out;
+    }
+    function applyDragForces(nodeDrag) {
+      if (!interactionEnabled || !nodeDrag || !nodeDrag.node) return;
+      applyRepulsionForce(nodeDrag);
+      applyElasticityForce(nodeDrag);
+      applyAttractionForce(dragAffectedList(nodeDrag), nodeDrag);
+    }
+    function applyDragInertia(nodeDrag) {
+      if (!interactionEnabled || !nodeDrag || !nodeDrag.node) return;
+      var seen = Object.create(null);
+      var list = [nodeDrag.node].concat(nodeDrag.followers || []);
+      Object.keys(nodeDrag.forced || {}).forEach(function (id) {
+        if (nodeDrag.forced[id]) list.push(nodeDrag.forced[id]);
+      });
+      list.forEach(function (n) {
+        if (!n || n === nodeDrag.node || seen[n.id]) return;
+        seen[n.id] = true;
+        var vx = Number(n._fvx) || 0;
+        var vy = Number(n._fvy) || 0;
+        if (Math.abs(vx) + Math.abs(vy) < 0.02) return;
+        n.x += vx;
+        n.y += vy;
+        n._fvx = vx * FORCE_FRICTION;
+        n._fvy = vy * FORCE_FRICTION;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+        rememberForcedNode(nodeDrag, n);
+      });
+    }
+    function forceMotionFrame() {
+      forceMotionRaf = 0;
+      if (!forceMotion || !forceMotion.nodes) return;
+      forceMotion.frames = (forceMotion.frames || 0) + 1;
+      var moving = false;
+      var list = forceMotion.nodes;
+      applyAttractionForce(list, null);
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n) continue;
+        var vx = Number(n._fvx) || 0;
+        var vy = Number(n._fvy) || 0;
+        if (Math.abs(vx) + Math.abs(vy) < 0.02) {
+          n._fvx = 0;
+          n._fvy = 0;
+          continue;
+        }
+        n.x += vx;
+        n.y += vy;
+        vx *= FORCE_FRICTION;
+        vy *= FORCE_FRICTION;
+        n._fvx = vx;
+        n._fvy = vy;
+        if (Math.abs(vx) + Math.abs(vy) > 0.02) moving = true;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+      var extra = [];
+      resolveNodeOverlaps(list, null, extra);
+      extra.forEach(function (n) {
+        if (list.indexOf(n) < 0) list.push(n);
+      });
+      if (extra.length) moving = true;
+      if (forceMotion.frames > 1200) moving = false;
+      scheduleDraw();
+      if (moving) {
+        forceMotionRaf = requestAnimationFrame(forceMotionFrame);
+        return;
+      }
+      list.forEach(rememberNodePosition);
+      saveSidecar();
+      forceMotion = null;
+      if (pixiSpatialSuspended) pixiSpatialDirty = true;
+    }
+    function startForceMotion(list) {
+      if (!interactionEnabled || !list || !list.length) return;
+      if (!repelEnabled && !elasticEnabled) return;
+      if (forceMotionRaf) cancelAnimationFrame(forceMotionRaf);
+      forceMotionRaf = 0;
+      forceMotion = { nodes: list.slice() };
+      forceMotionRaf = requestAnimationFrame(forceMotionFrame);
+    }
+    function stopForceMotion(save) {
+      if (forceMotionRaf) cancelAnimationFrame(forceMotionRaf);
+      forceMotionRaf = 0;
+      if (forceMotion && forceMotion.nodes) {
+        if (save) {
+          forceMotion.nodes.forEach(rememberNodePosition);
+          saveSidecar();
+        }
+        forceMotion.nodes.forEach(function (n) {
+          if (n) { n._fvx = 0; n._fvy = 0; }
+        });
+      }
+      forceMotion = null;
+      if (pixiSpatialSuspended) pixiSpatialDirty = true;
+    }
+    function dragForceStep() {
+      dragForceRaf = 0;
+      if (!nodeDrag || !moved) return;
+      applyDragForces(nodeDrag);
+      applyDragInertia(nodeDrag);
+      var colliding = [nodeDrag.node].concat(nodeDrag.followers || []);
+      Object.keys(nodeDrag.forced || {}).forEach(function (id) {
+        var forcedNode = nodeDrag.forced[id];
+        if (forcedNode && colliding.indexOf(forcedNode) < 0) colliding.push(forcedNode);
+      });
+      resolveNodeOverlaps(colliding, nodeDrag);
+      scheduleDraw();
+      dragForceRaf = requestAnimationFrame(dragForceStep);
+    }
+    function startDragForceLoop() {
+      if (!dragForceRaf) dragForceRaf = requestAnimationFrame(dragForceStep);
+    }
+    function stopDragForceLoop() {
+      if (dragForceRaf) cancelAnimationFrame(dragForceRaf);
+      dragForceRaf = 0;
+    }
+
     function bindEvents() {
       canvas.addEventListener('mousemove', function (event) {
         var p = localPoint(event);
         lastPointer = p;
+        if (nodeDrag) {
+          var ndx = p.x - drag.x, ndy = p.y - drag.y;
+          if (Math.abs(p.x - nodeDrag.startX) + Math.abs(p.y - nodeDrag.startY) > 2) moved = true;
+          var scale = view.scale || 1;
+          var gdx = ndx / scale, gdy = ndy / scale;
+          nodeDrag.node.x += gdx;
+          nodeDrag.node.y += gdy;
+          (nodeDrag.followers || []).forEach(function (child) {
+            child.x += gdx;
+            child.y += gdy;
+          });
+          var movedCount = 1 + (nodeDrag.followers ? nodeDrag.followers.length : 0);
+          if (pixiSpatial && !pixiSpatialSuspended) {
+            if (movedCount <= 600) {
+              pixiSpatialReindexNode(nodeDrag.node);
+              (nodeDrag.followers || []).forEach(pixiSpatialReindexNode);
+            } else {
+              pixiSpatialSuspended = true;
+            }
+          }
+          startDragForceLoop();
+          drag = { x: p.x, y: p.y };
+          hover = nodeDrag.node;
+          scheduleDraw();
+          return;
+        }
         if (drag) {
           var dx = p.x - drag.x, dy = p.y - drag.y;
           if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
@@ -1035,35 +3526,38 @@ window.SF.nodegraph = (function () {
         }
         var bh = buttonAt(p);
         var n = nodeAt(p);
-        var ed = n ? null : edgeAt(p);
-        if (bh || n || ed) canvas.style.cursor = 'pointer';
+        /* 悬浮按钮所在的“节点到按钮”区域优先于边命中：否则一条穿过
+           按钮区域的边会把 hover 清掉，标题的展开/折叠按钮刚出现就消失。 */
+        var inHoverZone = insideHoverZone(p);
+        var ed = (n || inHoverZone) ? null : edgeAt(p);
+        if (bh || ed) canvas.style.cursor = 'pointer';
+        else if (n) canvas.style.cursor = 'grab';
         else canvas.style.cursor = 'grab';
         if (bh) {
-          if (hoverEdge) { hoverEdge = null; draw(); }
+          if (hoverEdge) { hoverEdge = null; scheduleDraw(); }
           return;
         }
         if (ed) {
-          hover = null; hoverEdge = ed; draw();
+          hover = null; hoverEdge = ed; scheduleDraw();
           return;
         }
         hoverEdge = null;
-        var next = n || (insideHoverZone(p) ? hover : null);
-        if (next !== hover) { hover = next; draw(); }
-        else if (n) { hover = n; draw(); }
+        var next = n || (inHoverZone ? hover : null);
+        if (next !== hover) { hover = next; scheduleDraw(); }
+        else if (n) { hover = n; scheduleDraw(); }
       });
       canvas.addEventListener('mousedown', function (event) {
         if (event.button !== 0) return;
+        stopInitialSettle(true);
+        stopForceMotion(true);
+        stopDragForceLoop();
         var p = localPoint(event);
         var bh = buttonAt(p);
         if (bh) {
           event.preventDefault();
           if (bh.action === 'add') openLinkEditor(hover);
           else if (bh.action === 'expand') {
-            var desc = hover && hover.type === 'heading' ? headingByDomId[hover.heading] : null;
-            if (desc) {
-              expanded[desc.domId] = !expanded[desc.domId];
-              refresh();
-            }
+            if (hover) toggleHeadingExpanded(hover.id);
           } else if (bh.action === 'delete') {
             askDeleteNode(hover);
           }
@@ -1071,6 +3565,29 @@ window.SF.nodegraph = (function () {
         }
         var n = nodeAt(p);
         pressed = n;
+        var followers = n && childrenFollow && !interactionEnabled ? descendantsOf(n) : [];
+        var followerSet = Object.create(null);
+        followers.forEach(function (child) { followerSet[child.id] = true; });
+        var directSet = Object.create(null);
+        if (n) {
+          var directEdges = adjacencyForNode(n.id);
+          if (directEdges.length <= 2000) {
+            directEdges.forEach(function (e) {
+              var other = otherNodeOfEdge(e, n.id);
+              if (other) directSet[other.id] = true;
+            });
+          }
+        }
+        nodeDrag = n ? {
+          node: n,
+          followers: followers,
+          followerSet: followerSet,
+          directSet: directSet,
+          forced: Object.create(null),
+          startX: p.x,
+          startY: p.y
+        } : null;
+        seedElasticBases(n);
         pressedEdge = n ? null : edgeAt(p);
         moved = false;
         drag = { x: p.x, y: p.y };
@@ -1080,20 +3597,67 @@ window.SF.nodegraph = (function () {
       });
       window.addEventListener('mouseup', function (event) {
         if (!drag) return;
+        stopDragForceLoop();
         var p = localPoint(event);
         var n = pressed;
         var ed = pressedEdge;
+        var draggedNode = nodeDrag && nodeDrag.node;
+        if (moved && nodeDrag && nodeDrag.node) {
+          var finishList = [nodeDrag.node].concat(nodeDrag.followers || []);
+          Object.keys(nodeDrag.forced || {}).forEach(function (id) {
+            var forcedNode = nodeDrag.forced[id];
+            if (forcedNode && finishList.indexOf(forcedNode) < 0) finishList.push(forcedNode);
+          });
+          var finishExtra = [];
+          resolveNodeOverlaps(finishList, nodeDrag, finishExtra);
+          finishExtra.forEach(function (forcedNode) {
+            if (forcedNode) rememberForcedNode(nodeDrag, forcedNode);
+          });
+        }
+        var draggedFollowers = nodeDrag && nodeDrag.followers ? nodeDrag.followers.slice() : [];
+        var draggedForced = nodeDrag && nodeDrag.forced ? Object.keys(nodeDrag.forced).map(function (id) {
+          return nodeDrag.forced[id];
+        }) : [];
         var wasMoved = moved;
-        drag = null; pressed = null; pressedEdge = null; moved = false;
-        canvas.style.cursor = n ? 'pointer' : 'grab';
-        if (!wasMoved && n) activate(n);
+        drag = null; nodeDrag = null; pressed = null; pressedEdge = null; moved = false;
+        canvas.style.cursor = n ? 'grab' : 'grab';
+        if (wasMoved && draggedNode) {
+          rememberNodePosition(draggedNode);
+          draggedFollowers.forEach(rememberNodePosition);
+          draggedForced.forEach(rememberNodePosition);
+          saveSidecar();
+          if (interactionEnabled) {
+            var motionSet = [];
+            var motionSeen = Object.create(null);
+            function addMotion(node) {
+              if (!node || motionSeen[node.id]) return;
+              motionSeen[node.id] = true;
+              motionSet.push(node);
+            }
+            addMotion(draggedNode);
+            draggedFollowers.forEach(addMotion);
+            draggedForced.forEach(addMotion);
+            nodes.forEach(function (item) {
+              if (Math.abs(Number(item._fvx) || 0) + Math.abs(Number(item._fvy) || 0) > 0.01) addMotion(item);
+            });
+            startForceMotion(motionSet);
+          }
+        } else if (!wasMoved && n) activate(n);
         else if (!wasMoved && ed) {
-          if (ed.explicit) {
-            if (window.confirm('删除这条连接？只删除边，不删除两端节点。')) removeEdge(ed);
+          if (ed.citation) {
+            toast('引用关系不能直接删除，请在正文或“当前引用”中解除');
+          } else if (ed.explicit) {
+            askDeleteEdge(ed);
+          } else if (ed.shared) {
+            toast('这是其他文档建立的跨文档连接，请在来源文档中删除');
           } else {
             toast(ed.tree ? '层级连接由文档结构决定，删除标题才会删除这条边' : '自动连接请修改正文中的链接');
           }
         } else if (!wasMoved && !n) hover = null;
+        if (pixiSpatialSuspended) {
+          pixiSpatialSuspended = false;
+          pixiSpatialDirty = true;
+        }
         draw();
       });
       canvas.addEventListener('mouseleave', function () {
@@ -1119,44 +3683,699 @@ window.SF.nodegraph = (function () {
       if (!path) return '';
       return String(path).replace(/\.[^./\\]+$/, '') + '.nodes.json';
     }
-    function loadSidecar(path) {
-      sidecarPath = sidecarPathFor(path);
-      sidecar = { version: 1, links: [] };
-      if (!sidecarPath || !api || !api.available || !api.readTextFile) return Promise.resolve();
-      return api.readTextFile(sidecarPath).then(function (raw) {
-        if (!raw) return;
-        var data = JSON.parse(raw);
-        if (data && Array.isArray(data.links)) {
-          sidecar = { version: 1, links: data.links.filter(function (link) {
-            return link && link.from && link.to && (link.to.kind === 'node' || link.to.kind === 'url' || link.to.kind === 'doc');
-          }) };
-        }
-      }).catch(function () { sidecar = { version: 1, links: [] }; });
+    function workspaceGraphFile() {
+      var root = workspaceRootPath();
+      return root ? root + '/.techwriter/graph.json' : '';
     }
-    function saveSidecar() {
-      if (!sidecarPath || !api || !api.available || !api.writeDoc) return;
-      api.writeDoc(sidecarPath, JSON.stringify(sidecar, null, 2) + '\n').catch(function (err) {
-        toast('节点连接保存失败：' + (err && err.message ? err.message : err));
+    function emptyWorkspaceGraph() {
+      return { version: 2, docs: {}, links: [], views: {} };
+    }
+    function graphDocAbs(path) {
+      var abs = resolveWorkspacePath(path);
+      return abs ? filePath(abs) : '';
+    }
+    function sameDocPath(a, b) {
+      var ra = canonicalRefPath(a).toLowerCase();
+      var rb = canonicalRefPath(b).toLowerCase();
+      return !!ra && ra === rb;
+    }
+    function graphFindKey(map, path) {
+      if (!map || !path) return '';
+      var wanted = canonicalRefPath(path).toLowerCase();
+      var keys = Object.keys(map);
+      for (var i = 0; i < keys.length; i++) {
+        if (canonicalRefPath(keys[i]).toLowerCase() === wanted) return keys[i];
+      }
+      return '';
+    }
+    function graphDocOfGlobal(id) {
+      id = String(id || '');
+      if (id.indexOf('doc:') !== 0) return '';
+      var rest = id.slice(4);
+      var cut = rest.indexOf('#');
+      return cut >= 0 ? rest.slice(0, cut) : rest;
+    }
+    function graphViewFor(graph, path, create) {
+      var key = graphFindKey(graph.views || {}, path) || graphDocAbs(path);
+      if (!key) return null;
+      var view = graph.views[key];
+      if (!view && create) {
+        view = { positions: {}, hidden: [], hiddenEdges: [], files: [], expandedNodes: [] };
+        graph.views[key] = view;
+      }
+      if (!view) return null;
+      if (!view.positions || typeof view.positions !== 'object') view.positions = {};
+      if (!Array.isArray(view.hidden)) view.hidden = [];
+      if (!Array.isArray(view.hiddenEdges)) view.hiddenEdges = [];
+      if (!Array.isArray(view.files)) view.files = [];
+      if (!Array.isArray(view.expandedNodes)) view.expandedNodes = [];
+      return { key: key, view: view };
+    }
+    function graphAddDoc(graph, path) {
+      var abs = graphDocAbs(path);
+      if (!abs) return '';
+      if (!graph.docs[abs]) graph.docs[abs] = { path: abs, title: basename(abs) };
+      return abs;
+    }
+    function graphAddLink(graph, link, owner) {
+      if (!graph || !link || !link.from || !link.to) return null;
+      var id = link.id || ('l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      var from = link.from;
+      var to = link.to;
+      var graphLink = { id: id, owner: owner || '', from: from, to: to };
+      if (link.bend === 1 || link.bend === -1) graphLink.bend = link.bend;
+      if (isFinite(link.curvature) && Number(link.curvature) > 0) graphLink.curvature = Number(link.curvature);
+      for (var i = 0; i < graph.links.length; i++) {
+        var old = graph.links[i];
+        if (!old) continue;
+        if (old.id && id && old.id === id) {
+          if (link.bend === 1 || link.bend === -1) old.bend = link.bend;
+          if (isFinite(link.curvature) && Number(link.curvature) > 0) old.curvature = Number(link.curvature);
+          return old;
+        }
+        var oldTo = old.to && (old.to.kind === 'url' ? 'url:' + old.to.url : old.to.id);
+        var newTo = to && (to.kind === 'url' ? 'url:' + to.url : to.id);
+        if (old.from === from && oldTo === newTo) return old;
+      }
+      graph.links.push(graphLink);
+      return graphLink;
+    }
+    function migrateLegacyNodeId(id, ownerPath) {
+      id = String(id || '');
+      if (!id) return '';
+      var ownerAbs = graphDocAbs(ownerPath);
+      if (id.indexOf('doc:') === 0) {
+        var docRest = id.slice(4);
+        var docCut = docRest.indexOf('#');
+        var absDoc = resolveWorkspacePath(docCut >= 0 ? docRest.slice(0, docCut) : docRest);
+        if (!absDoc) return id;
+        var docHash = docCut >= 0 ? docRest.slice(docCut + 1) : '';
+        return 'doc:' + filePath(absDoc) + (docHash ? '#' + docHash : '');
+      }
+      if (id.indexOf('xref:') === 0) {
+        var xr = parseXrefId(id);
+        if (!xr) return id;
+        var absX = resolveWorkspacePath(xr.path);
+        if (!absX) return id;
+        if (sameDocPath(absX, ownerAbs)) return 'doc:' + ownerAbs + '#' + xr.nodeId;
+        /* 外部非根目标保留精确身份；同文档根 hub 只用于指向文档根的链接。 */
+        return 'doc:' + filePath(absX) + '#' + xr.nodeId;
+      }
+      if (id.indexOf('file:') === 0) {
+        var absFile = resolveWorkspacePath(id.slice(5));
+        if (absFile && /\.(md|markdown)$/i.test(absFile)) return 'doc:' + filePath(absFile);
+        return absFile ? 'file:' + filePath(absFile) : id;
+      }
+      if (/^(heading|note|anchor):/.test(id)) return ownerAbs ? 'doc:' + ownerAbs + '#' + id : id;
+      return id;
+    }
+    function migrateLegacyTarget(to, ownerPath) {
+      if (!to) return null;
+      if (to.kind === 'url') return { kind: 'url', url: to.url };
+      if (to.kind === 'doc') {
+        var abs = resolveWorkspacePath(to.path);
+        return abs ? { kind: 'node', id: 'doc:' + filePath(abs) } : null;
+      }
+      if (to.kind !== 'node') return null;
+      var id = migrateLegacyNodeId(to.id, ownerPath);
+      return id ? { kind: 'node', id: id } : null;
+    }
+    function normalizeWorkspaceGraph(data) {
+      var graph = emptyWorkspaceGraph();
+      if (!data || typeof data !== 'object') return graph;
+      if (data.docs && typeof data.docs === 'object' && !Array.isArray(data.docs)) {
+        Object.keys(data.docs).forEach(function (key) {
+          var item = data.docs[key];
+          var abs = graphDocAbs(item && item.path ? item.path : key);
+          if (abs) graph.docs[abs] = { path: abs, title: (item && item.title) || basename(abs) };
+        });
+      }
+      if (Array.isArray(data.links)) {
+        data.links.forEach(function (link) {
+          if (!link || !link.from || !link.to) return;
+          graphAddLink(graph, { id: link.id, from: link.from, to: link.to, bend: link.bend, curvature: link.curvature }, link.owner || '');
+        });
+      }
+      if (data.views && typeof data.views === 'object' && !Array.isArray(data.views)) {
+        Object.keys(data.views).forEach(function (key) {
+          var abs = graphDocAbs(key);
+          var view = data.views[key];
+          if (!abs || !view) return;
+          graph.views[abs] = {
+            positions: view.positions && typeof view.positions === 'object' ? view.positions : {},
+            hidden: Array.isArray(view.hidden) ? view.hidden : [],
+            hiddenEdges: Array.isArray(view.hiddenEdges) ? view.hiddenEdges : [],
+            files: Array.isArray(view.files) ? view.files : [],
+            expandedNodes: Array.isArray(view.expandedNodes) ? view.expandedNodes : []
+          };
+        });
+      }
+      return graph;
+    }
+    function readLegacySidecar(path) {
+      var readApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      var legacyPath = sidecarPathFor(path);
+      if (!legacyPath || !readApi || !readApi.readTextFile) return Promise.resolve(null);
+      return Promise.resolve(readApi.readTextFile(legacyPath)).then(function (raw) {
+        if (!raw) return null;
+        var data = JSON.parse(raw);
+        return data && typeof data === 'object' ? data : null;
+      }).catch(function () { return null; });
+    }
+    function migrateWorkspaceGraph() {
+      return scanDocs(true).then(function (docs) {
+        var paths = [];
+        var seen = Object.create(null);
+        function add(path) {
+          var abs = graphDocAbs(path);
+          if (!abs) return;
+          var key = canonicalRefPath(abs).toLowerCase();
+          if (seen[key]) return;
+          seen[key] = true;
+          paths.push(abs);
+        }
+        add(docPath);
+        (docs || []).forEach(function (doc) { if (doc && doc.path) add(doc.path); });
+        return Promise.all(paths.map(function (owner) {
+          return readLegacySidecar(owner).then(function (data) { return { owner: owner, data: data }; });
+        }));
+      }).then(function (rows) {
+        var graph = emptyWorkspaceGraph();
+        rows.forEach(function (row) {
+          var owner = row.owner;
+          var data = row.data;
+          graphAddDoc(graph, owner);
+          var view = graphViewFor(graph, owner, true).view;
+          if (!data) return;
+          (data.files || []).forEach(function (path) {
+            var abs = resolveWorkspacePath(path);
+            if (!abs) return;
+            if (/\.(md|markdown)$/i.test(abs)) graphAddDoc(graph, abs);
+            var stored = filePath(abs);
+            if (view.files.indexOf(stored) < 0) view.files.push(stored);
+          });
+          (data.links || []).forEach(function (link) {
+            if (!link || !link.from || !link.to) return;
+            var from = migrateLegacyNodeId(link.from, owner);
+            var to = migrateLegacyTarget(link.to, owner);
+            if (from) graphAddDoc(graph, graphDocOfGlobal(from));
+            if (to && to.kind === 'node') graphAddDoc(graph, graphDocOfGlobal(to.id));
+            if (from && to) graphAddLink(graph, { id: link.id, from: from, to: to }, owner);
+          });
+          if (data.positions && typeof data.positions === 'object') {
+            Object.keys(data.positions).forEach(function (id) {
+              var pos = data.positions[id];
+              if (!pos || !isFinite(pos.x) || !isFinite(pos.y)) return;
+              var mapped = id;
+              if (id.indexOf('xref:') === 0) {
+                var xr = parseXrefId(id);
+                var xrAbs = xr ? resolveWorkspacePath(xr.path) : '';
+                mapped = xrAbs ? externalTargetNodeId(xrAbs, xr.nodeId) : id;
+              } else if (id.indexOf('file:') === 0 && /\.(md|markdown)$/i.test(id)) {
+                mapped = 'doc:' + filePath(resolveWorkspacePath(id.slice(5)));
+              }
+              if (mapped && !view.positions[mapped]) view.positions[mapped] = { x: Number(pos.x), y: Number(pos.y) };
+            });
+          }
+          (data.hidden || []).forEach(function (id) {
+            if (typeof id !== 'string' || !id) return;
+            var mapped = id;
+            if (id.indexOf('xref:') === 0) {
+              var xr2 = parseXrefId(id);
+              var xr2Abs = xr2 ? resolveWorkspacePath(xr2.path) : '';
+              mapped = xr2Abs ? externalTargetNodeId(xr2Abs, xr2.nodeId) : id;
+            } else if (id.indexOf('file:') === 0 && /\.(md|markdown)$/i.test(id)) {
+              mapped = 'doc:' + filePath(resolveWorkspacePath(id.slice(5)));
+            }
+            /* 旧数据里隐藏的 doc/xref 往往是“同一外部文档的重复占位”。
+               迁移到单 hub 后不能再把整个外部文档隐藏，否则该文档的
+               入边/出边会一起消失；外部 hub 迁移时恢复显示。 */
+            if (mapped.indexOf('doc:') === 0) {
+              var mappedDoc = graphDocOfGlobal(mapped);
+              if (mappedDoc && !sameDocPath(mappedDoc, owner)) return;
+            }
+            if (view.hidden.indexOf(mapped) < 0) view.hidden.push(mapped);
+          });
+        });
+        workspaceGraph = graph;
+        return writeWorkspaceGraph(graph).then(function () { return graph; });
+      }).catch(function () { return emptyWorkspaceGraph(); });
+    }
+    function loadWorkspaceGraph(force) {
+      var file = workspaceGraphFile();
+      if (!file) return Promise.resolve(emptyWorkspaceGraph());
+      if (workspaceGraph && !force && workspaceGraphPath && workspaceGraphPath.toLowerCase() === file.toLowerCase()) {
+        return Promise.resolve(workspaceGraph);
+      }
+      if (workspaceGraphLoading && !force) {
+        if (workspaceGraphLoadingPath === file) return workspaceGraphLoading;
+        return workspaceGraphLoading.then(function () { return loadWorkspaceGraph(true); });
+      }
+      workspaceGraphLoadingPath = file;
+      workspaceGraphLoading = Promise.resolve().then(function () {
+        var readApi = (window.SF && window.SF.api) ? window.SF.api : api;
+        if (!readApi || !readApi.readTextFile) return null;
+        return Promise.resolve(readApi.readTextFile(file)).then(function (raw) {
+          if (!raw) return null;
+          try { return normalizeWorkspaceGraph(JSON.parse(raw)); } catch (e) { return null; }
+        }).catch(function () { return null; });
+      }).then(function (graph) {
+        if (graph) return graph;
+        return migrateWorkspaceGraph();
+      }).then(function (graph) {
+        workspaceGraph = graph && graph.version ? graph : emptyWorkspaceGraph();
+        workspaceGraphPath = file;
+        docsCache = Object.keys(workspaceGraph.docs).map(function (key) {
+          return { path: key, title: basename(key) };
+        });
+        workspaceGraphLoading = null;
+        workspaceGraphLoadingPath = '';
+        return workspaceGraph;
+      }, function () {
+        workspaceGraphLoading = null;
+        workspaceGraphLoadingPath = '';
+        workspaceGraph = emptyWorkspaceGraph();
+        workspaceGraphPath = file;
+        return workspaceGraph;
+      });
+      return workspaceGraphLoading;
+    }
+    function writeWorkspaceGraph(graph) {
+      var writeApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      var file = workspaceGraphFile();
+      if (!file || !writeApi || !writeApi.writeDoc) return Promise.resolve(false);
+      workspaceGraphPath = file;
+      var backup = file + '.bak';
+      var readApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      function writeMain() {
+        return Promise.resolve(writeApi.writeDoc(file, JSON.stringify(graph, null, 2) + '\n')).then(function () {
+          return true;
+        });
+      }
+      function writeBackupThenMain() {
+        if (!readApi || !readApi.readTextFile) return writeMain();
+        return Promise.resolve(readApi.readTextFile(file)).then(function (raw) {
+          if (!raw) return null;
+          return Promise.resolve(writeApi.writeDoc(backup, raw)).catch(function () { return null; });
+        }).catch(function () { return null; }).then(writeMain);
+      }
+      return writeBackupThenMain().catch(function (err) {
+        toast('工作区图保存失败：' + (err && err.message ? err.message : err));
+        return false;
       });
     }
+    function viewNodeIdFromGlobal(id, currentPath) {
+      id = String(id || '');
+      if (!id) return '';
+      if (id.indexOf('doc:') === 0) {
+        var rest = id.slice(4);
+        var cut = rest.indexOf('#');
+        var abs = cut >= 0 ? rest.slice(0, cut) : rest;
+        var nodeId = cut >= 0 ? rest.slice(cut + 1) : '';
+        if (sameDocPath(abs, currentPath)) return nodeId || rootId;
+        if (nodeId) {
+          var rel = workspaceRelative(abs) || canonicalRefPath(abs);
+          if (rel) return 'xref:' + rel + '#' + nodeId;
+        }
+        return 'doc:' + abs;
+      }
+      return id;
+    }
+    function globalNodeIdFromView(id, ownerPath) {
+      id = String(id || '');
+      if (!id) return '';
+      var ownerAbs = graphDocAbs(ownerPath);
+      if (id.indexOf('doc:') === 0) {
+        var docRest = id.slice(4);
+        var docCut = docRest.indexOf('#');
+        var absDoc = resolveWorkspacePath(docCut >= 0 ? docRest.slice(0, docCut) : docRest);
+        var docNodeId = docCut >= 0 ? docRest.slice(docCut + 1) : '';
+        if (absDoc && sameDocPath(absDoc, ownerAbs)) {
+          return 'doc:' + ownerAbs + (docNodeId ? '#' + docNodeId : '');
+        }
+        return absDoc ? 'doc:' + filePath(absDoc) + (docNodeId ? '#' + docNodeId : '') : id;
+      }
+      if (id.indexOf('xref:') === 0) {
+        var xr = parseXrefId(id);
+        if (!xr) return '';
+        var absX = resolveWorkspacePath(xr.path);
+        if (!absX) return '';
+        if (sameDocPath(absX, ownerAbs)) return 'doc:' + ownerAbs + '#' + xr.nodeId;
+        /* 外部非根目标保留精确身份；同文档根 hub 只用于指向文档根的链接。 */
+        return 'doc:' + filePath(absX) + '#' + xr.nodeId;
+      }
+      if (id.indexOf('file:') === 0) {
+        var absFile = resolveWorkspacePath(id.slice(5));
+        if (absFile && /\.(md|markdown)$/i.test(absFile)) return 'doc:' + filePath(absFile);
+        return absFile ? 'file:' + filePath(absFile) : id;
+      }
+      if (/^(heading|note|anchor):/.test(id)) return 'doc:' + ownerAbs + '#' + id;
+      return id;
+    }
+    function viewTargetFromGlobal(to, currentPath) {
+      if (!to) return null;
+      if (to.kind === 'url') return { kind: 'url', url: to.url };
+      if (to.kind !== 'node') return null;
+      var id = viewNodeIdFromGlobal(to.id, currentPath);
+      return id ? { kind: 'node', id: id } : null;
+    }
+    function graphViewLink(link, currentPath) {
+      if (!link || !link.from || !link.to) return null;
+      var from = viewNodeIdFromGlobal(link.from, currentPath);
+      var to = viewTargetFromGlobal(link.to, currentPath);
+      if (!from || !to) return null;
+      var viewLink = { id: link.id, from: from, to: to };
+      if (link.bend === 1 || link.bend === -1) viewLink.bend = link.bend;
+      if (isFinite(link.curvature) && Number(link.curvature) > 0) viewLink.curvature = Number(link.curvature);
+      return viewLink;
+    }
+    function graphLinkTouchesDoc(link, path) {
+      if (!link) return false;
+      return sameDocPath(graphDocOfGlobal(link.from), path) ||
+        (link.to && link.to.kind === 'node' && sameDocPath(graphDocOfGlobal(link.to.id), path));
+    }
+    function graphLinkShouldHide(link, currentPath) {
+      if (!link || !link.to) return false;
+      var fromDoc = graphDocOfGlobal(link.from);
+      var toDoc = graphDocOfGlobal(link.to.id);
+      /* 指向本文档的边：只在本视图中隐藏；从本文档指出去的边：全局删除。
+         外部文档之间的边不删除来源，仅在当前视图隐藏。 */
+      if (toDoc && sameDocPath(toDoc, currentPath)) return true;
+      if (fromDoc) return !sameDocPath(fromDoc, currentPath);
+      /* URL/file 之类没有所属文档的 source：按边的 owner 判断。
+         当前文档创建的连接仍然是“指出去”，不能误降级为只隐藏。 */
+      return !sameDocPath(link.owner, currentPath);
+    }
+    function buildViewSidecar(graph, path) {
+      var currentPath = graphDocAbs(path);
+      var entry = graphViewFor(graph, currentPath, true);
+      var view = entry ? entry.view : { positions: {}, hidden: [], hiddenEdges: [] };
+      var hiddenEdges = Object.create(null);
+      (view.hiddenEdges || []).forEach(function (id) { if (id) hiddenEdges[id] = true; });
+      var links = [];
+      var linkIds = Object.create(null);
+      function addViewLink(link) {
+        if (!link || hiddenEdges[link.id] || linkIds[link.id]) return;
+        var viewLink = graphViewLink(link, currentPath);
+        if (!viewLink) return;
+        linkIds[link.id] = true;
+        links.push(viewLink);
+      }
+      graph.links.forEach(function (link) {
+        if (graphLinkTouchesDoc(link, currentPath)) addViewLink(link);
+      });
+      /* 右键“展开邻居”只展开被点中的节点，而不是整张图多一跳。 */
+      var expanded = Object.create(null);
+      (view.expandedNodes || []).forEach(function (id) {
+        if (id) expanded[id] = true;
+      });
+      /* 展开文档 hub 时，该文档内的具体目标节点是 hub 的邻居：只按
+         节点 id 匹配会漏掉这些“目标 → 目标”的边，所以额外按所属文档
+         展开；展开某个目标节点时仍只展开它自己的边。 */
+      var expandedHubs = Object.create(null);
+      Object.keys(expanded).forEach(function (id) {
+        var global = globalNodeIdFromView(id, currentPath);
+        if (/^doc:[^#]+$/.test(global)) expandedHubs[global] = true;
+      });
+      if (Object.keys(expanded).length) {
+        graph.links.forEach(function (link) {
+          if (!link || linkIds[link.id]) return;
+          var fromView = viewNodeIdFromGlobal(link.from, currentPath);
+          var toView = link.to && link.to.kind === 'node'
+            ? viewNodeIdFromGlobal(link.to.id, currentPath) : '';
+          var fromDoc = 'doc:' + graphDocOfGlobal(link.from);
+          var toDoc = link.to && link.to.kind === 'node'
+            ? 'doc:' + graphDocOfGlobal(link.to.id) : '';
+          if (expanded[fromView] || (toView && expanded[toView]) ||
+              expandedHubs[fromDoc] || (toDoc && expandedHubs[toDoc])) {
+            addViewLink(link);
+          }
+        });
+      }
+      var positions = {};
+      Object.keys(view.positions || {}).forEach(function (id) {
+        var pos = view.positions[id];
+        if (pos && isFinite(pos.x) && isFinite(pos.y)) positions[id] = { x: Number(pos.x), y: Number(pos.y) };
+      });
+      return {
+        version: 1,
+        links: links,
+        files: (view.files || []).slice(),
+        positions: positions,
+        hidden: (view.hidden || []).slice(),
+        hiddenEdges: (view.hiddenEdges || []).slice(),
+        expandedNodes: (view.expandedNodes || []).slice()
+      };
+    }
+    function loadSidecar(path) {
+      sidecarDoc = path || '';
+      sidecarPath = sidecarPathFor(path);
+      return loadWorkspaceGraph().then(function (graph) {
+        sidecar = buildViewSidecar(graph || emptyWorkspaceGraph(), path || '');
+        viewBaseLinks = (sidecar.links || []).map(function (link) {
+          return { id: link.id, from: link.from, to: link.to && { kind: link.to.kind, id: link.to.id, url: link.to.url } };
+        });
+      });
+    }
+    function saveSidecar() {
+      if (!workspaceGraph) return;
+      var currentPath = graphDocAbs(docPath);
+      var entry = graphViewFor(workspaceGraph, currentPath, true);
+      if (!entry) return;
+      var view = entry.view;
+      var current = sidecar.links || [];
+      current.forEach(function (link) {
+        if (!link) return;
+        if (!link.id) link.id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      });
+      current.forEach(function (link) {
+        if (!link || !link.from || !link.to) return;
+        var from = globalNodeIdFromView(link.from, currentPath);
+        var to = link.to.kind === 'url'
+          ? { kind: 'url', url: link.to.url }
+          : { kind: 'node', id: globalNodeIdFromView(link.to.id, currentPath) };
+        if (!from || !to || (to.kind === 'node' && !to.id)) return;
+        graphAddDoc(workspaceGraph, graphDocOfGlobal(from));
+        if (to.kind === 'node') graphAddDoc(workspaceGraph, graphDocOfGlobal(to.id));
+        var existing = null;
+        for (var i = 0; i < workspaceGraph.links.length; i++) {
+          if (workspaceGraph.links[i] && workspaceGraph.links[i].id === link.id) { existing = workspaceGraph.links[i]; break; }
+        }
+        if (existing) {
+          /* 继承进来的共享边只更新端点；owner 仍属于最初声明它的文档，
+             否则保存别的视图会把入边的归属改掉。 */
+          existing.from = from;
+          existing.to = to;
+          if (link.bend === 1 || link.bend === -1) existing.bend = link.bend;
+          if (isFinite(link.curvature) && Number(link.curvature) > 0) existing.curvature = Number(link.curvature);
+        } else {
+          var added = { id: link.id, owner: currentPath, from: from, to: to };
+          if (link.bend === 1 || link.bend === -1) added.bend = link.bend;
+          if (isFinite(link.curvature) && Number(link.curvature) > 0) added.curvature = Number(link.curvature);
+          workspaceGraph.links.push(added);
+        }
+      });
+      view.hidden = (sidecar.hidden || []).slice();
+      view.expandedNodes = (sidecar.expandedNodes || []).slice();
+      var positions = {};
+      Object.keys(sidecar.positions || {}).forEach(function (id) {
+        var pos = sidecar.positions[id];
+        if (pos && isFinite(pos.x) && isFinite(pos.y)) positions[id] = { x: Number(pos.x), y: Number(pos.y) };
+      });
+      view.positions = positions;
+      view.files = (sidecar.files || []).map(function (path) { return filePath(path); }).filter(Boolean);
+      workspaceGraph.views[entry.key] = view;
+      viewBaseLinks = current.map(function (link) {
+        return { id: link.id, from: link.from, to: link.to && { kind: link.to.kind, id: link.to.id, url: link.to.url } };
+      });
+      writeWorkspaceGraph(workspaceGraph);
+    }
     function addExplicitLink(fromId, target) {
+      unhideLinkTarget(target);
       var link = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from: fromId, to: target };
       sidecar.links.push(link);
       saveSidecar();
       return refresh(false, true);
     }
+    function addLinkFromText(fromId, text) {
+      var from = nodeById(fromId);
+      if (!from) { toast('节点不存在'); return Promise.resolve(false); }
+      text = String(text == null ? '' : text).trim();
+      if (!text) { toast('剪贴板为空'); return Promise.resolve(false); }
+      var target = null;
+      if (/^(https?:|mailto:)/i.test(text)) {
+        target = { kind: 'url', url: text };
+      } else {
+        var parsed = parseNodeReference(text);
+        if (!parsed) { toast('剪贴板中没有可识别的节点链接路径'); return Promise.resolve(false); }
+        var targetNode = parsed.nodeId
+          ? addXrefNode(parsed.path, parsed.nodeId)
+          : (/\.(md|markdown)$/i.test(parsed.path) ? addDocNode(parsed.path) : addFileNode(parsed.path));
+        if (!targetNode) { toast('无法解析剪贴板中的文档路径'); return Promise.resolve(false); }
+        target = { kind: 'node', id: targetNode.id };
+      }
+      var fromCanon = canonicalNodeId(fromId);
+      var toCanon = target.kind === 'node' ? canonicalNodeId(target.id) : 'url:' + target.url;
+      if (target.kind === 'node' && sameNodeIdentity(fromCanon, toCanon)) {
+        toast('不能连接到自身');
+        return Promise.resolve(false);
+      }
+      var duplicate = (sidecar.links || []).some(function (link) {
+        if (!link || !sameNodeIdentity(linkFromNodeId(link), fromCanon)) return false;
+        if (target.kind === 'url') return link.to && link.to.kind === 'url' && link.to.url === target.url;
+        return sameNodeIdentity(canonicalNodeId(linkTargetNodeId(link)), toCanon);
+      });
+      if (duplicate) { toast('已存在相同的链接'); return Promise.resolve(false); }
+      return addExplicitLink(fromId, target).then(function () {
+        toast('已从当前节点链接到剪贴板内容');
+        return true;
+      });
+    }
+    /* 反向：剪贴板中的节点/网址作为起点，链入当前节点。 */
+    function addLinkFromTextToNode(toId, text) {
+      var to = nodeById(toId);
+      if (!to) { toast('节点不存在'); return Promise.resolve(false); }
+      text = String(text == null ? '' : text).trim();
+      if (!text) { toast('剪贴板为空'); return Promise.resolve(false); }
+      var sourceNode = null;
+      if (/^(https?:|mailto:)/i.test(text)) {
+        sourceNode = addUrlNode(text);
+      } else {
+        var parsed = parseNodeReference(text);
+        if (!parsed) { toast('剪贴板中没有可识别的节点链接路径'); return Promise.resolve(false); }
+        sourceNode = parsed.nodeId
+          ? addXrefNode(parsed.path, parsed.nodeId)
+          : (/\.(md|markdown)$/i.test(parsed.path) ? addDocNode(parsed.path) : addFileNode(parsed.path));
+      }
+      if (!sourceNode) { toast('无法解析剪贴板中的文档路径'); return Promise.resolve(false); }
+      var fromCanon = canonicalNodeId(sourceNode.id);
+      var toCanon = canonicalNodeId(toId);
+      if (sameNodeIdentity(fromCanon, toCanon)) {
+        toast('不能连接到自身');
+        return Promise.resolve(false);
+      }
+      var duplicate = (sidecar.links || []).some(function (link) {
+        if (!link || !sameNodeIdentity(linkFromNodeId(link), fromCanon)) return false;
+        return sameNodeIdentity(canonicalNodeId(linkTargetNodeId(link)), toCanon);
+      });
+      if (duplicate) { toast('已存在相同的链接'); return Promise.resolve(false); }
+      return addExplicitLink(sourceNode.id, { kind: 'node', id: toId }).then(function () {
+        toast('已从剪贴板链入当前节点');
+        return true;
+      });
+    }
+    function nodeIdForTarget(to) {
+      if (!to) return '';
+      if (to.kind === 'url') return 'url:' + to.url;
+      if (to.kind === 'doc') {
+        var absDoc = resolveWorkspacePath(to.path);
+        if (!absDoc) return '';
+        if (canonicalRefPath(absDoc).toLowerCase() === canonicalRefPath(docPath).toLowerCase()) return rootId;
+        return 'doc:' + absDoc;
+      }
+      if (to.kind !== 'node') return '';
+      var id = String(to.id || '');
+      if (!id) return '';
+      if (id.indexOf('doc:') === 0) {
+        /* 全局 doc id 可能带 #heading/note/anchor；外部目标必须保留目标身份，
+           不能无条件折叠成 doc hub。 */
+        return viewNodeIdFromGlobal(id, docPath);
+      }
+      if (id.indexOf('file:') === 0) {
+        var absFile = resolveWorkspacePath(id.slice(5));
+        if (absFile && /\.(md|markdown)$/i.test(absFile)) {
+          if (canonicalRefPath(absFile).toLowerCase() === canonicalRefPath(docPath).toLowerCase()) return rootId;
+          return 'doc:' + absFile;
+        }
+        return id;
+      }
+      if (id.indexOf('xref:') === 0) {
+        var xr = parseXrefId(id);
+        if (!xr) return id;
+        var absX = resolveWorkspacePath(xr.path);
+        if (!absX) return id;
+        var relX = canonicalRefPath(absX);
+        /* 指向当前文档的 xref 在图中落到本地节点上。 */
+        if (relX.toLowerCase() === canonicalRefPath(docPath).toLowerCase()) {
+          var local = nodeById(xr.nodeId);
+          if (local) return local.id;
+          if (xr.nodeId.indexOf('heading:') === 0) {
+            var desc = headingByDomId[xr.nodeId.slice(8)];
+            if (desc) {
+              var visible = nearestVisibleAncestor(desc);
+              if (visible) return visible;
+            }
+          }
+          return rootId;
+        }
+        /* 外部文档根仍是单 hub，但具体非根目标要有独立节点。 */
+        return externalTargetNodeId(absX, xr.nodeId) || id;
+      }
+      return id;
+    }
+    function linkTargetNodeId(link) {
+      return link ? nodeIdForTarget(link.to) : '';
+    }
+    /* 旧版 sidecar 可能把 doc/xref/file 的 id 存成不同大小写或相对路径；
+       删除节点/旧边时统一换算成当前图中的规范身份，避免“找不到”。 */
+    function canonicalNodeId(id) {
+      id = String(id || '');
+      if (id.indexOf('doc:') === 0) {
+        return viewNodeIdFromGlobal(id, docPath);
+      }
+      if (id.indexOf('file:') === 0) {
+        var absFile = resolveWorkspacePath(id.slice(5));
+        if (absFile && /\.(md|markdown)$/i.test(absFile)) {
+          if (canonicalRefPath(absFile).toLowerCase() === canonicalRefPath(docPath).toLowerCase()) return rootId;
+          return 'doc:' + absFile;
+        }
+        return id;
+      }
+      if (id.indexOf('xref:') === 0) {
+        /* 旧的 xref 边在中央图中归一到 doc hub；当前文档 xref 落到本地节点。 */
+        return nodeIdForTarget({ kind: 'node', id: id });
+      }
+      /* 非 Markdown 文件节点的 id 仍按 sidecar 里保存的路径原样使用；
+         Markdown 统一换算成 doc 身份，避免旧 file: 链接和 doc 节点脱节。 */
+      return id;
+    }
+    function linkFromNodeId(link) {
+      return link ? canonicalNodeId(link.from) : '';
+    }
+    function unhideLinkTarget(to) {
+      if (!to) return;
+      unhideNodeId(nodeIdForTarget(to));
+      if (to.kind === 'node' && to.id && to.id.indexOf('xref:') === 0) {
+        var xr = parseXrefId(to.id);
+        if (xr) {
+          var abs = resolveWorkspacePath(xr.path);
+          if (abs) unhideNodeId('xref:' + canonicalRefPath(abs) + '#' + xr.nodeId);
+        }
+        unhideNodeId(String(to.id));
+      } else if (to.kind === 'doc') {
+        var absDoc = resolveWorkspacePath(to.path);
+        if (absDoc) unhideNodeId('doc:' + absDoc);
+      }
+    }
     function linkTargetText(link) {
       if (!link || !link.to) return '';
       if (link.to.kind === 'url') return link.to.url;
+      var n = nodeById(linkTargetNodeId(link));
+      if (n) return n.title;
       if (link.to.kind === 'doc') return basename(link.to.path);
-      var n = nodeById(link.to.id);
-      return n ? n.title : link.to.id;
+      if (link.to.kind === 'node' && link.to.id && link.to.id.indexOf('xref:') === 0) {
+        var xr = parseXrefId(link.to.id);
+        if (xr) return xrefNodeLabel(xr.path, xr.nodeId);
+      }
+      return link.to.id || '';
     }
     function explicitLinksOf(n) {
+      if (!n) return [];
+      var nodeId = canonicalNodeId(n.id);
       return (sidecar.links || []).filter(function (link) {
-        if (link.from === n.id) return true;
-        if (link.to && link.to.kind === 'node' && link.to.id === n.id) return true;
-        return false;
+        if (!link) return false;
+        return sameNodeIdentity(canonicalNodeId(link.from), nodeId) ||
+          sameNodeIdentity(linkTargetNodeId(link), nodeId);
       });
     }
     function refreshLinkList() {
@@ -1173,7 +4392,8 @@ window.SF.nodegraph = (function () {
       links.forEach(function (link) {
         var row = document.createElement('div');
         row.className = 'node-link-row';
-        var dir = link.from === linkNode.id ? '→ ' : '← ';
+        var linkNodeId = canonicalNodeId(linkNode.id);
+        var dir = sameNodeIdentity(canonicalNodeId(link.from), linkNodeId) ? '→ ' : '← ';
         var label = document.createElement('span');
         label.textContent = dir + linkTargetText(link);
         row.appendChild(label);
@@ -1190,48 +4410,376 @@ window.SF.nodegraph = (function () {
         listEl.appendChild(row);
       });
     }
-    function scanDocs() {
-      if (docsCache) return Promise.resolve(docsCache);
+    function scanDocs(force) {
+      if (docsCache && !force) return Promise.resolve(docsCache);
+      /* 初始化时保存的 api 可能还没有 workspace；改用实时 api，并允许从
+         workspaceRoot() 补取根目录，否则“其他文档”会一直显示为空。 */
+      var scanApi = (window.SF && window.SF.api) ? window.SF.api : api;
       var root = options.getRoot ? options.getRoot() : '';
-      if (!root || !api || !api.available || !api.listDir) return Promise.resolve([]);
+      if (!root && scanApi && scanApi.workspaceRoot) root = scanApi.workspaceRoot();
+      if (!root || !scanApi || !scanApi.listDir) return Promise.resolve([]);
       var out = [];
       var queue = [root];
       function step() {
         if (!queue.length || out.length > 240) {
-          docsCache = out;
+          /* 空结果不缓存：工作区可能刚打开，下次打开链接编辑器要重新扫描。 */
+          if (out.length) docsCache = out;
           return Promise.resolve(out);
         }
         var dir = queue.shift();
-        return api.listDir(dir).then(function (entries) {
+        var request;
+        try { request = scanApi.listDir(dir); } catch (e) { return Promise.resolve(out); }
+        return Promise.resolve(request).then(function (entries) {
           (entries || []).forEach(function (entry) {
             if (entry.is_dir) queue.push(entry.path);
             else if (/\.md$/i.test(entry.name)) out.push({ path: entry.path, title: entry.name });
           });
           return step();
-        }).catch(function () { docsCache = out; return out; });
+        }).catch(function () { return out; });
       }
       return step();
+    }
+    function contextMenuAt(event) {
+      var n = event ? nodeAt(localPoint(event)) : null;
+      hover = n;
+      draw();
+      return n;
+    }
+    function edgeContextMenuAt(event) {
+      var edge = event ? edgeAt(localPoint(event)) : null;
+      if (!edge) return null;
+      hover = null;
+      hoverEdge = edge;
+      draw();
+      return edge;
+    }
+
+    /* ---------- workspace file picker ---------- */
+    var filePickerFiles = [];
+    var filePickerSelected = Object.create(null);
+    var filePickerSeq = 0;
+    var filePickerState = 'idle';
+    var filePickerError = '';
+    var filePickerTruncated = false;
+    var filePickerRoot = '';
+    var filePickerSearchTimer = null;
+    var FILE_PICKER_LIMIT = 4000;
+
+    function scanWorkspaceFiles(knownRoot) {
+      var root = filePath(knownRoot || (options.getRoot ? options.getRoot() : '')).replace(/\/+$/, '');
+      var scanApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      if (!root || !scanApi || !scanApi.listDir) {
+        return Promise.resolve({ files: [], truncated: false, errors: [] });
+      }
+      var out = [];
+      var queue = [root];
+      var errors = [];
+      var truncated = false;
+      function step() {
+        if (out.length >= FILE_PICKER_LIMIT) {
+          truncated = true;
+          return Promise.resolve({ files: out, truncated: truncated, errors: errors });
+        }
+        if (!queue.length) return Promise.resolve({ files: out, truncated: truncated, errors: errors });
+        var dir = queue.shift();
+        var request;
+        try {
+          request = scanApi.listDir(dir);
+        } catch (err) {
+          errors.push(dir);
+          return step();
+        }
+        return Promise.resolve(request).then(function (entries) {
+          var entriesList = entries || [];
+          for (var i = 0; i < entriesList.length; i += 1) {
+            var entry = entriesList[i];
+            if (!entry || !entry.path) continue;
+            if (entry.is_dir) {
+              var name = String(entry.name || '').toLowerCase();
+              if (!FILE_SKIP_DIRS[name]) queue.push(filePath(entry.path).replace(/\/+$/, ''));
+              continue;
+            }
+            if (/\.nodes\.json$/i.test(entry.name || '')) continue;
+            out.push({ path: filePath(entry.path), name: entry.name || basename(entry.path) });
+            if (out.length >= FILE_PICKER_LIMIT) {
+              truncated = true;
+              break;
+            }
+          }
+          return step();
+        }).catch(function () {
+          errors.push(dir);
+          return step();
+        });
+      }
+      return step();
+    }
+    function filePickerRelative(path) {
+      var p = filePath(path);
+      var root = filePickerRoot;
+      if (root) {
+        var prefix = root.charAt(root.length - 1) === '/' ? root : root + '/';
+        if (p.toLowerCase() === root.toLowerCase()) return basename(p);
+        if (p.toLowerCase().indexOf(prefix.toLowerCase()) === 0) return p.slice(prefix.length);
+      }
+      return p;
+    }
+    function updateFilePickerFooter(shown, visibleSelected) {
+      var statusEl = document.getElementById('node-file-status');
+      var addEl = document.getElementById('node-file-add');
+      var retryEl = document.getElementById('node-file-retry');
+      var count = Object.keys(filePickerSelected).length;
+      var retryable = filePickerState === 'error' || (filePickerState === 'ready' && !!filePickerError);
+      if (retryEl) retryEl.classList.toggle('hidden', !retryable);
+      if (statusEl) {
+        if (filePickerState === 'scanning') {
+          statusEl.textContent = '正在扫描工作区…';
+        } else if (filePickerState === 'error') {
+          statusEl.textContent = '扫描失败：' + (filePickerError || '无法读取工作区');
+        } else {
+          var text = shown + ' / ' + filePickerFiles.length + ' 个文件 · 已选 ' + count;
+          if (count > (visibleSelected || 0)) text += '（含筛选外）';
+          if (filePickerTruncated) text += ' · 已达 ' + FILE_PICKER_LIMIT + ' 个上限';
+          if (filePickerError) text += ' · ' + filePickerError;
+          statusEl.textContent = text;
+        }
+      }
+      if (addEl) {
+        addEl.disabled = filePickerState !== 'ready' || !count;
+        addEl.textContent = filePickerState === 'scanning' ? '扫描中…' : (count ? '添加 ' + count + ' 个节点' : '添加节点');
+      }
+    }
+    function renderFilePicker() {
+      var listEl = document.getElementById('node-file-list');
+      var input = document.getElementById('node-file-search');
+      var modal = document.getElementById('node-file-editor');
+      if (modal) modal.setAttribute('aria-busy', filePickerState === 'scanning' ? 'true' : 'false');
+      if (!listEl) return;
+      var query = (input ? input.value : '').trim().toLowerCase();
+      var shown = 0;
+      var visibleSelected = 0;
+      var fragment = document.createDocumentFragment();
+      filePickerFiles.forEach(function (item) {
+        if (query && item.path.toLowerCase().indexOf(query) < 0) return;
+        shown += 1;
+        var row = document.createElement('label');
+        row.className = 'graph-file-row';
+        row.title = item.path;
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = !!filePickerSelected[item.path];
+        box.setAttribute('aria-label', item.path);
+        if (box.checked) visibleSelected += 1;
+        box.addEventListener('change', function () {
+          if (box.checked) {
+            filePickerSelected[item.path] = true;
+            visibleSelected += 1;
+          } else {
+            delete filePickerSelected[item.path];
+            visibleSelected = Math.max(0, visibleSelected - 1);
+          }
+          updateFilePickerFooter(shown, visibleSelected);
+        });
+        var name = document.createElement('span');
+        name.className = 'graph-file-name';
+        name.textContent = item.name;
+        name.title = item.path;
+        var dir = document.createElement('span');
+        dir.className = 'graph-file-dir';
+        var rel = filePickerRelative(item.path);
+        dir.textContent = dirname(rel) || '.';
+        dir.title = item.path;
+        row.appendChild(box);
+        row.appendChild(name);
+        row.appendChild(dir);
+        fragment.appendChild(row);
+      });
+      if (!shown) {
+        var empty = document.createElement('div');
+        empty.className = 'graph-file-empty';
+        if (filePickerState === 'scanning') empty.textContent = '正在扫描工作区…';
+        else if (filePickerState === 'error') empty.textContent = '扫描失败：' + (filePickerError || '无法读取工作区');
+        else if (query) empty.textContent = '没有匹配的文件';
+        else empty.textContent = '工作区里没有可添加的文件';
+        fragment.appendChild(empty);
+      }
+      listEl.innerHTML = '';
+      listEl.appendChild(fragment);
+      updateFilePickerFooter(shown, visibleSelected);
+    }
+    function startFilePickerScan() {
+      var seq = ++filePickerSeq;
+      filePickerState = 'scanning';
+      filePickerError = '';
+      filePickerTruncated = false;
+      filePickerRoot = '';
+      filePickerFiles = [];
+      renderFilePicker();
+      var knownRoot = options.getRoot ? options.getRoot() : '';
+      var liveApi = (window.SF && window.SF.api) ? window.SF.api : api;
+      var start;
+      try {
+        start = knownRoot ? Promise.resolve(knownRoot) : (liveApi && liveApi.workspaceRoot ? Promise.resolve(liveApi.workspaceRoot()) : Promise.resolve(''));
+      } catch (err) {
+        start = Promise.reject(err);
+      }
+      start.then(function (root) {
+        if (seq !== filePickerSeq) return null;
+        root = filePath(root || '').replace(/\/+$/, '');
+        if (!root) {
+          filePickerState = 'error';
+          filePickerError = '未找到工作区目录';
+          renderFilePicker();
+          return null;
+        }
+        filePickerRoot = root;
+        return scanWorkspaceFiles(root).then(function (result) {
+          if (seq !== filePickerSeq) return;
+          filePickerFiles = (result.files || []).sort(function (a, b) { return a.path.localeCompare(b.path); });
+          filePickerTruncated = !!result.truncated;
+          if (result.errors && result.errors.length) {
+            filePickerError = filePickerFiles.length ? '部分目录读取失败' : '无法读取工作区目录';
+          } else {
+            filePickerError = '';
+          }
+          filePickerState = (!filePickerFiles.length && filePickerError) ? 'error' : 'ready';
+          renderFilePicker();
+        });
+      }).catch(function (err) {
+        if (seq !== filePickerSeq) return;
+        filePickerState = 'error';
+        filePickerError = String((err && err.message) || err || '未知错误');
+        renderFilePicker();
+      });
+    }
+    function openFilePicker() {
+      if (!docPath) { toast('请先打开一个 Markdown 文档'); return; }
+      var modal = document.getElementById('node-file-editor');
+      if (!modal) return;
+      var input = document.getElementById('node-file-search');
+      if (input) input.value = '';
+      filePickerSelected = Object.create(null);
+      filePickerFiles = [];
+      filePickerRoot = '';
+      filePickerState = 'scanning';
+      filePickerError = '';
+      filePickerTruncated = false;
+      var backdrop = document.getElementById('node-file-backdrop');
+      if (backdrop) backdrop.classList.remove('hidden');
+      modal.classList.remove('hidden');
+      if (input) input.focus();
+      startFilePickerScan();
+    }
+    function closeFilePicker() {
+      filePickerSeq += 1;
+      if (filePickerSearchTimer) {
+        clearTimeout(filePickerSearchTimer);
+        filePickerSearchTimer = null;
+      }
+      var modal = document.getElementById('node-file-editor');
+      if (modal) modal.classList.add('hidden');
+      var backdrop = document.getElementById('node-file-backdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+    function addFileNodes(paths) {
+      var added = [];
+      (paths || []).forEach(function (path) {
+        path = filePath(path);
+        if (!path) return;
+        if (!Array.isArray(sidecar.files)) sidecar.files = [];
+        if (sidecar.files.indexOf(path) < 0) {
+          sidecar.files.push(path);
+          added.push(path);
+          if (workspaceGraph && /\.(md|markdown)$/i.test(path)) {
+            graphAddDoc(workspaceGraph, path);
+            if (docsCache && !docsCache.some(function (d) { return sameDocPath(d.path, path); })) {
+              docsCache.push({ path: path, title: basename(path) });
+            }
+          }
+        }
+      });
+      if (!added.length) { toast('选中的文件已经在图谱中'); return; }
+      saveSidecar();
+      return refresh().then(function () {
+        toast('已添加 ' + added.length + ' 个节点');
+      });
+    }
+    function addSelectedFileNodes() {
+      var paths = Object.keys(filePickerSelected);
+      if (!paths.length) return;
+      closeFilePicker();
+      addFileNodes(paths);
+    }
+    function bindFilePicker() {
+      var modal = document.getElementById('node-file-editor');
+      if (!modal) return;
+      var closeBtn = document.getElementById('node-file-close');
+      var cancelBtn = document.getElementById('node-file-cancel');
+      var addBtn = document.getElementById('node-file-add');
+      var retryBtn = document.getElementById('node-file-retry');
+      var search = document.getElementById('node-file-search');
+      var backdrop = document.getElementById('node-file-backdrop');
+      if (closeBtn) closeBtn.addEventListener('click', closeFilePicker);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeFilePicker);
+      if (addBtn) addBtn.addEventListener('click', addSelectedFileNodes);
+      if (retryBtn) retryBtn.addEventListener('click', startFilePickerScan);
+      if (backdrop) backdrop.addEventListener('click', closeFilePicker);
+      if (search) search.addEventListener('input', function () {
+        if (filePickerSearchTimer) clearTimeout(filePickerSearchTimer);
+        filePickerSearchTimer = setTimeout(function () {
+          filePickerSearchTimer = null;
+          renderFilePicker();
+        }, 120);
+      });
+      modal.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          closeFilePicker();
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        var focusables = modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
+        if (!focusables.length) return;
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === modal)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
     }
     function populateTargets() {
       if (!linkNode) return;
       var kindEl = document.getElementById('node-link-kind');
       var targetEl = document.getElementById('node-link-target');
       var urlEl = document.getElementById('node-link-url');
+      var refEl = document.getElementById('node-link-ref');
       if (!kindEl || !targetEl || !urlEl) return;
       var kind = kindEl.value;
       targetEl.innerHTML = '';
       var targetWrap = document.getElementById('node-link-target-wrap');
       var urlWrap = document.getElementById('node-link-url-wrap');
-      if (targetWrap) targetWrap.classList.toggle('hidden', kind === 'url');
+      var refWrap = document.getElementById('node-link-ref-wrap');
+      if (targetWrap) targetWrap.classList.toggle('hidden', kind === 'url' || kind === 'ref');
       if (urlWrap) urlWrap.classList.toggle('hidden', kind !== 'url');
+      if (refWrap) refWrap.classList.toggle('hidden', kind !== 'ref');
       targetEl.classList.remove('hidden');
       urlEl.classList.remove('hidden');
       if (kind === 'url') return;
+      if (kind === 'ref') {
+        if (refEl) refEl.value = '';
+        return;
+      }
       if (kind === 'doc') {
         targetEl.innerHTML = '<option value="">加载文档列表…</option>';
         scanDocs().then(function (docs) {
+          if (kindEl.value !== 'doc') return;
           targetEl.innerHTML = '';
-          docs.filter(function (d) { return d.path !== docPath; }).forEach(function (d) {
+          var current = canonicalRefPath(docPath);
+          docs.filter(function (d) { return canonicalRefPath(d.path) !== current; }).forEach(function (d) {
             var opt = document.createElement('option');
             opt.value = d.path;
             opt.textContent = d.title;
@@ -1288,12 +4836,19 @@ window.SF.nodegraph = (function () {
       var kindEl = document.getElementById('node-link-kind');
       var targetEl = document.getElementById('node-link-target');
       var urlEl = document.getElementById('node-link-url');
+      var refEl = document.getElementById('node-link-ref');
       var kind = kindEl ? kindEl.value : 'node';
       var target = null;
       if (kind === 'url') {
         var url = (urlEl && urlEl.value || '').trim();
         if (!/^(https?:|mailto:)/i.test(url)) { toast('网址需以 http://、https:// 或 mailto: 开头'); return; }
         target = { kind: 'url', url: url };
+      } else if (kind === 'ref') {
+        var parsed = parseNodeReference(refEl && refEl.value);
+        if (!parsed) { toast('请粘贴有效的节点链接路径'); return; }
+        var refNode = parsed.nodeId ? addXrefNode(parsed.path, parsed.nodeId) : addDocNode(parsed.path);
+        if (!refNode) { toast('无法解析该文档路径'); return; }
+        target = { kind: 'node', id: refNode.id };
       } else if (kind === 'doc') {
         if (!targetEl || !targetEl.value) { toast('请选择其他文档'); return; }
         target = { kind: 'doc', path: targetEl.value };
@@ -1305,6 +4860,7 @@ window.SF.nodegraph = (function () {
       addExplicitLink(linkNode.id, target).then(function () {
         refreshLinkList();
         if (urlEl) urlEl.value = '';
+        if (refEl) refEl.value = '';
       });
     }
 
@@ -1328,30 +4884,32 @@ window.SF.nodegraph = (function () {
       dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
+      if (pixiReady) pixiResize();
       if (nodes.length) fit();
       else draw();
     }
     function load(path) {
+      stopInitialSettle(false);
       docPath = path || '';
+      rootId = 'doc:' + docPath;
       var seq = ++loadSeq;
       return loadSidecar(docPath).then(function () {
         if (seq !== loadSeq) return;
+        sidecarDoc = docPath;
         build();
         resize();
         draw();
-        /* 工作区扫描只用于标记指向不存在文档的虚边，放到后台，避免阻塞图谱打开。 */
-        scanDocs().then(function () {
-          if (seq !== loadSeq) return;
-          build();
-          resize();
-          draw();
-        });
+        startInitialSettle();
+      }).catch(function (err) {
+        if (window.console && console.error) console.error('nodegraph load failed', err);
+        throw err;
       });
     }
     function resetView() { fit(); }
 
     canvas.style.cursor = 'grab';
     bindEvents();
+    bindFilePicker();
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
       if (canvas.offsetParent === null) return;
       resize();
@@ -1365,6 +4923,10 @@ window.SF.nodegraph = (function () {
       if (deleteCancel) deleteCancel.addEventListener('click', closeDeleteNode);
       var deleteConfirm = document.getElementById('node-delete-confirm');
       if (deleteConfirm) deleteConfirm.addEventListener('click', confirmDeleteNode);
+      var edgeCancel = document.getElementById('edge-delete-cancel');
+      if (edgeCancel) edgeCancel.addEventListener('click', closeDeleteEdge);
+      var edgeConfirm = document.getElementById('edge-delete-confirm');
+      if (edgeConfirm) edgeConfirm.addEventListener('click', confirmDeleteEdge);
       var close = document.getElementById('node-link-cancel');
       if (close) close.addEventListener('click', closeLinkEditor);
       var add = document.getElementById('node-link-add');
@@ -1380,22 +4942,268 @@ window.SF.nodegraph = (function () {
         if (event.key === 'Escape') {
           var delModal = document.getElementById('node-delete-editor');
           if (delModal && !delModal.classList.contains('hidden')) { closeDeleteNode(); return; }
+          var edgeModal = document.getElementById('edge-delete-editor');
+          if (edgeModal && !edgeModal.classList.contains('hidden')) { closeDeleteEdge(); return; }
         }
         if (event.key === 'Escape' && modal && !modal.classList.contains('hidden')) closeLinkEditor();
       });
     })();
 
+    function ensureGraphForCurrentDoc() {
+      var path = options.getCurrentPath() || '';
+      if (path !== docPath || !nodes.length || sidecarDoc !== path) return load(path);
+      return Promise.resolve();
+    }
+    function enableNodeType(id) {
+      if (id.indexOf('note:') === 0) {
+        showDynamic = true;
+        try { localStorage.setItem('sf-graph-show-dynamic', '1'); } catch (e) {}
+      } else if (id.indexOf('anchor:') === 0) {
+        showStatic = true;
+        try { localStorage.setItem('sf-graph-show-static', '1'); } catch (e) {}
+      } else if (id.indexOf('heading:') === 0) {
+        var el = document.getElementById(id.slice(8));
+        var level = el ? parseInt(el.tagName.slice(1), 10) : 0;
+        if (level >= 1 && level <= 6) headingLevels[level] = true;
+      }
+    }
+    function focusNode(id, attempt) {
+      attempt = attempt || 0;
+      return ensureGraphForCurrentDoc().then(function () {
+        var n = nodeById(id);
+        if (!n) {
+          enableNodeType(id);
+          build();
+          n = nodeById(id);
+        }
+        if (!n && attempt < 8) {
+          return new Promise(function (resolve) {
+            setTimeout(function () { resolve(focusNode(id, attempt + 1)); }, 120);
+          });
+        }
+        if (!n) { toast('思维导图中没有这个节点'); return false; }
+        resize();
+        var scale = Math.max(0.85, Math.min(1.2, view.scale || 1));
+        view.scale = scale;
+        view.x = width / 2 - n.x * scale;
+        view.y = height / 2 - n.y * scale;
+        hover = n;
+        draw();
+        return true;
+      });
+    }
+    function clearNodeLinks(id) {
+      return ensureGraphForCurrentDoc().then(function () {
+        var before = (sidecar.links || []).length;
+        sidecar.links = (sidecar.links || []).filter(function (link) {
+          if (!link) return false;
+          /* 自指连接不属于“清空这个节点的连接”的范围。 */
+          if (sameNodeIdentity(linkFromNodeId(link), linkTargetNodeId(link))) return true;
+          if (link.from === id) return false;
+          return linkTargetNodeId(link) !== id;
+        });
+        if (sidecar.links.length === before) {
+          toast('这个节点还没有可删除的连接');
+          return false;
+        }
+        saveSidecar();
+        return refresh(false, true).then(function () {
+          toast('已清空这个节点的连接');
+          return true;
+        });
+      });
+    }
+
+    function isNodeExpanded(id) {
+      var key = canonicalNodeId(id) || id;
+      return !!(sidecar && Array.isArray(sidecar.expandedNodes) && sidecar.expandedNodes.indexOf(key) >= 0);
+    }
+    function toggleNodeExpanded(id) {
+      var key = canonicalNodeId(id) || id;
+      return loadWorkspaceGraph().then(function () {
+        if (sidecarDoc !== docPath) return loadSidecar(docPath);
+      }).then(function () {
+        var entry = graphViewFor(workspaceGraph, docPath, true);
+        if (!entry) return false;
+        var list = entry.view.expandedNodes || [];
+        var at = list.indexOf(key);
+        if (at >= 0) list.splice(at, 1);
+        else list.push(key);
+        entry.view.expandedNodes = list;
+        return writeWorkspaceGraph(workspaceGraph).then(function (ok) {
+          if (!ok) return false;
+          return loadSidecar(docPath).then(function () { return refresh(false, true); });
+        });
+      });
+    }
+    function headingExpandInfo(id) {
+      var n = nodeById(id);
+      var desc = n && n.type === 'heading' ? headingByDomId[n.heading] : null;
+      if (!desc) return null;
+      return { hasChildren: headingHasChild(desc), collapsed: headingIsCollapsed(desc) };
+    }
+    function clearDetachedPositions() {
+      if (!sidecar.positions) return;
+      Object.keys(sidecar.positions).forEach(function (id) {
+        if (id.indexOf('file:') === 0) delete sidecar.positions[id];
+        else if (id.indexOf('doc:') === 0 && id !== rootId) delete sidecar.positions[id];
+        else if (id.indexOf('xref:') === 0) delete sidecar.positions[id];
+      });
+    }
+    function applySettings(options) {
+      options = options || {};
+      var visibilityChanged = false, headingChanged = false, layoutChanged = false, focusChanged = false;
+      if (typeof options.staticVisible === 'boolean' && options.staticVisible !== showStatic) {
+        showStatic = options.staticVisible;
+        try { localStorage.setItem('sf-graph-show-static', showStatic ? '1' : '0'); } catch (e) {}
+        visibilityChanged = true;
+      }
+      if (typeof options.dynamicVisible === 'boolean' && options.dynamicVisible !== showDynamic) {
+        showDynamic = options.dynamicVisible;
+        try { localStorage.setItem('sf-graph-show-dynamic', showDynamic ? '1' : '0'); } catch (e) {}
+        visibilityChanged = true;
+      }
+      if (options.headingLevels) {
+        for (var lv = 1; lv <= 6; lv++) {
+          if (typeof options.headingLevels[lv] !== 'boolean') continue;
+          var current = headingLevels[lv] !== false;
+          if (options.headingLevels[lv] !== current) {
+            headingLevels[lv] = options.headingLevels[lv];
+            headingChanged = true;
+          }
+        }
+        if (headingChanged) {
+          try { localStorage.setItem('sf-nodegraph-heading-levels-v2', JSON.stringify(headingLevels)); } catch (e) {}
+        }
+      }
+      if (options.fileLayout && FILE_LAYOUTS[options.fileLayout] && options.fileLayout !== fileLayout) {
+        fileLayout = options.fileLayout;
+        try { localStorage.setItem('sf-nodegraph-file-layout', fileLayout); } catch (e) {}
+        clearDetachedPositions();
+        layoutChanged = true;
+      }
+      if (typeof options.focusOnly === 'boolean' && options.focusOnly !== focusOnly) {
+        focusOnly = options.focusOnly;
+        try { localStorage.setItem('sf-graph-focus-only', focusOnly ? '1' : '0'); } catch (e) {}
+        focusChanged = true;
+      }
+      if (typeof options.childrenFollow === 'boolean' && options.childrenFollow !== childrenFollow) {
+        childrenFollow = options.childrenFollow;
+        try { localStorage.setItem('sf-nodegraph-children-follow', childrenFollow ? '1' : '0'); } catch (e) {}
+      }
+      if (typeof options.interactionEnabled === 'boolean' && options.interactionEnabled !== interactionEnabled) {
+        interactionEnabled = options.interactionEnabled;
+        try { localStorage.setItem('sf-nodegraph-interaction', interactionEnabled ? '1' : '0'); } catch (e) {}
+        if (!interactionEnabled) {
+          stopInitialSettle(true);
+          stopForceMotion(true);
+          stopDragForceLoop();
+        }
+      }
+      var forceChanged = false;
+      if (typeof options.repelEnabled === 'boolean' && options.repelEnabled !== repelEnabled) {
+        repelEnabled = options.repelEnabled;
+        try { localStorage.setItem('sf-nodegraph-repel-enabled', repelEnabled ? '1' : '0'); } catch (e) {}
+      }
+      if (isFinite(Number(options.repelStrength))) {
+        repelStrength = forceNumberOr(options.repelStrength, repelStrength, 0.1, 2);
+        try { localStorage.setItem('sf-nodegraph-repel-strength', String(repelStrength)); } catch (e) {}
+      }
+      if (isFinite(Number(options.repelRadius))) {
+        repelRadius = forceNumberOr(options.repelRadius, repelRadius, 60, 400);
+        try { localStorage.setItem('sf-nodegraph-repel-radius', String(repelRadius)); } catch (e) {}
+      }
+      if (typeof options.elasticEnabled === 'boolean' && options.elasticEnabled !== elasticEnabled) {
+        elasticEnabled = options.elasticEnabled;
+        try { localStorage.setItem('sf-nodegraph-elastic-enabled', elasticEnabled ? '1' : '0'); } catch (e) {}
+        edgeElasticVersion++;
+        forceChanged = true;
+      }
+      if (isFinite(Number(options.elasticStrength))) {
+        elasticStrength = forceNumberOr(options.elasticStrength, elasticStrength, 0.05, 2);
+        try { localStorage.setItem('sf-nodegraph-elastic-strength', String(elasticStrength)); } catch (e) {}
+      }
+      if (isFinite(Number(options.elasticRest))) {
+        var nextRest = forceNumberOr(options.elasticRest, elasticRest, 40, 600);
+        if (nextRest !== elasticRest) {
+          elasticRest = nextRest;
+          edgeElasticVersion++;
+          forceChanged = true;
+        }
+        try { localStorage.setItem('sf-nodegraph-elastic-rest', String(elasticRest)); } catch (e) {}
+      }
+      if (isFinite(Number(options.elasticHops))) {
+        elasticHops = Math.round(forceNumberOr(options.elasticHops, elasticHops, 1, 3));
+        try { localStorage.setItem('sf-nodegraph-elastic-hops', String(elasticHops)); } catch (e) {}
+      }
+      if (isFinite(Number(options.inertiaGain))) {
+        inertiaGain = forceNumberOr(options.inertiaGain, inertiaGain, 0, 1);
+        try { localStorage.setItem('sf-nodegraph-inertia', String(inertiaGain)); } catch (e) {}
+      }
+      if (isFinite(Number(options.attractStrength))) {
+        attractStrength = forceNumberOr(options.attractStrength, attractStrength, 0, 1);
+        try { localStorage.setItem('sf-nodegraph-attract', String(attractStrength)); } catch (e) {}
+      }
+      if (options.repelEnabled === false && options.elasticEnabled === false) stopForceMotion(true);
+      if (layoutChanged) saveSidecar();
+      if (visibilityChanged || headingChanged || layoutChanged) return refresh();
+      if (focusChanged || forceChanged) draw();
+      return true;
+    }
     var api = {
       load: load,
       refresh: refresh,
       resize: resize,
       resetView: resetView,
+      resetLayoutAndSettle: resetLayoutAndSettle,
+      setCitations: setCitations,
+      starBurstChildren: starBurstChildren,
+      headingExpandInfo: headingExpandInfo,
+      toggleHeadingExpanded: toggleHeadingExpanded,
+      isNodeExpanded: isNodeExpanded,
+      toggleNodeExpanded: toggleNodeExpanded,
       setHeadingLevel: function (level, value) {
         headingLevels[level] = !!value;
         try { localStorage.setItem('sf-nodegraph-heading-levels-v2', JSON.stringify(headingLevels)); } catch (e) {}
         return refresh();
       },
+      applySettings: applySettings,
+      forceSettings: function () {
+        return {
+          interactionEnabled: interactionEnabled,
+          repelEnabled: repelEnabled,
+          repelStrength: repelStrength,
+          repelRadius: repelRadius,
+          elasticEnabled: elasticEnabled,
+          elasticStrength: elasticStrength,
+          elasticRest: elasticRest,
+          elasticHops: elasticHops,
+          inertiaGain: inertiaGain,
+          attractStrength: attractStrength
+        };
+      },
+      startInteraction: function () {
+        if (!interactionEnabled) return false;
+        stopForceMotion(true);
+        startInitialSettle();
+        return true;
+      },
       headingLevelVisible: function (level) { return headingLevels[level] !== false; },
+      fileLayout: function () { return fileLayout; },
+      childrenFollow: function () { return childrenFollow; },
+      setChildrenFollow: function (value) {
+        childrenFollow = !!value;
+        try { localStorage.setItem('sf-nodegraph-children-follow', childrenFollow ? '1' : '0'); } catch (e) {}
+        return childrenFollow;
+      },
+      setFileLayout: function (value) {
+        if (!FILE_LAYOUTS[value]) value = 'left';
+        fileLayout = value;
+        try { localStorage.setItem('sf-nodegraph-file-layout', fileLayout); } catch (e) {}
+        clearDetachedPositions();
+        saveSidecar();
+        return refresh();
+      },
       staticVisible: function () { return showStatic; },
       dynamicVisible: function () { return showDynamic; },
       focusOnly: function () { return focusOnly; },
@@ -1454,10 +5262,16 @@ window.SF.nodegraph = (function () {
         };
       },
       openLinkEditorById: function (id) {
-        var n = nodeById(id);
-        if (!n) { build(); n = nodeById(id); }
-        if (n) openLinkEditor(n);
+        return ensureGraphForCurrentDoc().then(function () {
+          var n = nodeById(id);
+          if (!n) { enableNodeType(id); build(); n = nodeById(id); }
+          if (n) openLinkEditor(n);
+        });
       },
+      focusNode: focusNode,
+      clearNodeLinks: clearNodeLinks,
+      addLinkFromText: addLinkFromText,
+      addLinkFromTextToNode: addLinkFromTextToNode,
       removeEdgeById: function (edgeId) {
         var e = null;
         edges.forEach(function (item) { if (item.id === edgeId) e = item; });
@@ -1465,6 +5279,9 @@ window.SF.nodegraph = (function () {
         removeEdge(e);
         return true;
       },
+      flipEdgeBend: flipEdgeBend,
+      setEdgeCurvature: setEdgeCurvature,
+      edgeContextMenuAt: edgeContextMenuAt,
       deleteNodeById: function (id) {
         var n = nodeById(id);
         if (!n) { build(); n = nodeById(id); }
@@ -1472,18 +5289,32 @@ window.SF.nodegraph = (function () {
         deleteNode(n);
         return true;
       },
+      contextMenuAt: contextMenuAt,
+      nodeRef: function (id) {
+        var n = nodeById(id);
+        if (!n && docPath !== (options.getCurrentPath() || '')) build();
+        n = nodeById(id);
+        return n ? nodeRefOf(n) : '';
+      },
+      openFilePicker: openFilePicker,
+      closeFilePicker: closeFilePicker,
+      addFileNodes: addFileNodes,
       openLinkEditor: openLinkEditor,
       closeLinkEditor: closeLinkEditor,
       scanDocs: scanDocs,
       isVisible: function () { return canvas.offsetParent !== null; },
+      perfStats: function () {
+        return { drawMs: perfLastDrawMs };
+      },
       debugState: function () {
         return {
           nodes: nodes.map(function (n) {
             return { id: n.id, type: n.type, title: n.title, x: n.x, y: n.y,
               w: n.w, h: n.h, screen: toScreen(n), links: (n.links || []).length };
           }),
-          edges: edges.map(function (e) { return { from: e.from, to: e.to, auto: !!e.auto, contain: !!e.contain }; }),
-          view: { x: view.x, y: view.y, scale: view.scale }
+          edges: edges.map(function (e) { return { from: e.from, to: e.to, auto: !!e.auto, contain: !!e.contain, tree: !!e.tree }; }),
+          view: { x: view.x, y: view.y, scale: view.scale },
+          fileLayout: fileLayout
         };
       }
     };

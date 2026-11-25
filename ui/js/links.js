@@ -332,6 +332,7 @@ window.SF.links = (function () {
     var opts = options || {};
     var roots = (opts.roots || []).filter(Boolean);
     var tip = opts.tipEl;
+    var onInfo = opts.onInfo;
     var timer = 0;
 
     function linkFrom(node) {
@@ -362,15 +363,22 @@ window.SF.links = (function () {
     document.addEventListener('mouseover', function (event) {
       if (SF.tips && !SF.tips.enabled('link')) { hideTip(); return; }
       var link = linkFrom(event.target);
-      if (!link || !tip) { hideTip(); return; }
+      if (!link) { hideTip(); return; }
+      if (link.classList.contains('sf-anchor')) { hideTip(); return; }
       var href = link.getAttribute('href') || '';
-      if (href.charAt(0) !== '#') { hideTip(); return; }
-      var root = rootOf(link);
-      if (!root) { hideTip(); return; }
-      var text = targetText(root, href.slice(1));
-      if (!text) { hideTip(); return; }
+      if (!href) { hideTip(); return; }
+      var internal = href.charAt(0) === '#';
+      var root = internal ? rootOf(link) : null;
+      if (internal && !root) { hideTip(); return; }
+      var text = internal ? targetText(root, href.slice(1)) : (link.textContent || '').trim();
+      if (!text && internal) { hideTip(); return; }
       clearTimeout(timer);
       timer = setTimeout(function () {
+        if (onInfo) {
+          onInfo({ href: href, text: text, target: link, internal: internal });
+          return;
+        }
+        if (!tip || !internal) return;
         tip.textContent = '链接到：' + text;
         tip.classList.add('show');
         placeTip(link);

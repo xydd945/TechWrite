@@ -14,6 +14,7 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod license;
+mod refs;
 struct AppState {
     workspace: Mutex<PathBuf>,
 }
@@ -115,6 +116,66 @@ fn workspace_root(state: State<AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn refs_bootstrap(state: State<AppState>) -> Result<Value, String> {
+    refs::bootstrap(&canonical_workspace(&state)?)
+}
+
+#[tauri::command]
+fn refs_list(
+    query: Option<String>,
+    collection_id: Option<String>,
+    library_id: Option<String>,
+    state: State<AppState>,
+) -> Result<Value, String> {
+    refs::list(
+        &canonical_workspace(&state)?,
+        &query.unwrap_or_default(),
+        &collection_id.unwrap_or_default(),
+        &library_id.unwrap_or_default(),
+    )
+}
+
+#[tauri::command]
+fn refs_upsert(item: Value, state: State<AppState>) -> Result<Value, String> {
+    refs::upsert(&canonical_workspace(&state)?, item)
+}
+
+#[tauri::command]
+fn refs_delete(id: String, state: State<AppState>) -> Result<(), String> {
+    refs::delete(&canonical_workspace(&state)?, &id)
+}
+
+#[tauri::command]
+fn refs_collections(state: State<AppState>) -> Result<Value, String> {
+    refs::collections(&canonical_workspace(&state)?)
+}
+
+#[tauri::command]
+fn refs_libraries(state: State<AppState>) -> Result<Value, String> {
+    refs::libraries(&canonical_workspace(&state)?)
+}
+
+#[tauri::command]
+fn refs_library_create(name: String, state: State<AppState>) -> Result<Value, String> {
+    refs::library_create(&canonical_workspace(&state)?, &name)
+}
+
+#[tauri::command]
+fn refs_library_rename(id: String, name: String, state: State<AppState>) -> Result<(), String> {
+    refs::library_rename(&canonical_workspace(&state)?, &id, &name)
+}
+
+#[tauri::command]
+fn refs_library_delete(id: String, state: State<AppState>) -> Result<(), String> {
+    refs::library_delete(&canonical_workspace(&state)?, &id)
+}
+
+#[tauri::command]
+fn refs_remove_citations(key: String, state: State<AppState>) -> Result<Value, String> {
+    refs::remove_citations(&canonical_workspace(&state)?, &key)
+}
+
+#[tauri::command]
 fn set_workspace(
     path: String,
     app: tauri::AppHandle,
@@ -204,14 +265,35 @@ fn read_doc(path: String, state: State<AppState>) -> Result<String, String> {
     fs::read_to_string(&file).map_err(|e| format!("读取失败（需为 UTF-8 文本）: {e}"))
 }
 
+fn ensure_writable_parent(path: &Path, state: &AppState) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err("文件路径无效".to_string());
+    }
+    if path
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err("文件路径无效".to_string());
+    }
+    let mut existing = path.to_path_buf();
+    while !existing.exists() {
+        if !existing.pop() {
+            return Err("文件路径无效".to_string());
+        }
+    }
+    ensure_inside(&existing, state)?;
+    Ok(())
+}
+
 #[tauri::command]
 fn write_doc(path: String, content: String, state: State<AppState>) -> Result<(), String> {
     let file = PathBuf::from(&path);
     let parent = file.parent().ok_or("文件路径无效")?;
-    ensure_inside(parent, &state)?;
+    ensure_writable_parent(parent, &state)?;
     if !parent.exists() {
-        return Err("目标目录不存在".to_string());
+        fs::create_dir_all(parent).map_err(|e| format!("无法创建目录: {e}"))?;
     }
+    ensure_inside(parent, &state)?;
     write_text_atomic(&file, &content)
 }
 
@@ -838,6 +920,16 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             workspace_root,
             set_workspace,
+            refs_bootstrap,
+            refs_list,
+            refs_upsert,
+            refs_delete,
+            refs_collections,
+            refs_libraries,
+            refs_library_create,
+            refs_library_rename,
+            refs_library_delete,
+            refs_remove_citations,
             list_dir,
             read_doc,
             write_doc,

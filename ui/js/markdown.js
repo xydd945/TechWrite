@@ -403,6 +403,9 @@ window.SF.markdown = (function () {
     } else {
       return '';
     }
+    /* 参考文献是 citeproc 根据引用动态生成的展示层，不属于 Markdown 正文；
+       序列化回 Markdown 前必须丢掉，否则每次保存都会把旧列表固化进正文。 */
+    SF.$$('[data-sf-bib]', holder).forEach(function (el) { el.parentNode.removeChild(el); });
     SF.$$('.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
     /* 空标题只会写成孤零零的 `#`，一旦落盘就丢了标题文字；序列化前直接丢弃。 */
     SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
@@ -549,6 +552,15 @@ window.SF.markdown = (function () {
           return '\n\n$$\n' + tex + '\n$$\n\n';
         }
         return '$' + tex + '$';
+      }
+    });
+    service.addRule('sfPandocCite', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && node.classList.contains('sf-pandoc-cite');
+      },
+      replacement: function (content, node) {
+        var raw = node.getAttribute('data-cite-raw') || '';
+        return raw || content;
       }
     });
     service.addRule('sfCite', {

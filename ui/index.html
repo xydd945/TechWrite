@@ -9,6 +9,10 @@
 </head>
 <body>
 <div id="progress"></div>
+<div id="open-progress" class="hidden" role="status" aria-live="polite" aria-atomic="true">
+  <div id="open-progress-label">正在打开文档…</div>
+  <div class="open-progress-track"><span id="open-progress-fill"></span></div>
+</div>
 
 <header id="appbar">
   <button id="sb-toggle" type="button" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"></button>
@@ -40,10 +44,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h10M5 18h7"/></svg>
     <span class="ab-label">大纲</span>
   </button>
-  <button class="activity" type="button" data-view="kb" title="节点图谱" aria-label="节点图谱" aria-pressed="false">
+  <button class="activity" type="button" data-view="kb" title="图谱" aria-label="图谱" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
     <span class="ab-badge" id="kb-count">0</span>
-    <span class="ab-label">节点</span>
+    <span class="ab-label">图谱</span>
   </button>
   <button class="activity" type="button" data-view="figures" title="图表" aria-label="图表" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M3.5 12.5l4-3.5 3.5 3 3.5-2.5 5 4"/><circle cx="9" cy="8.4" r="1.3"/><path d="M8 19h8"/></svg>
@@ -252,34 +256,25 @@
 
     <div id="kb-panel" class="side-panel hidden">
       <div class="panel-head">
-        <span class="ttl">节点图谱</span>
+        <span class="ttl">图谱</span>
         <div class="panel-actions">
+          <span id="kb-fps" class="kb-fps" title="屏幕刷新率 · 上次图谱绘制耗时">FPS --</span>
           <button id="btn-kb-rescan" type="button" title="重新读取正文节点与连接">刷新</button>
           <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
+          <button id="btn-kb-reset-layout" type="button" title="按初始树形排列，然后运行相互作用直到全部静止">重置布局</button>
+          <button id="btn-kb-fullscreen" type="button" title="全屏显示思维导图" aria-pressed="false">全屏</button>
         </div>
       </div>
       <div class="kb-tools">
         <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">⚓</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
-        <span class="kb-levels" role="group" aria-label="显示节点">
-          <label class="kb-tool kb-check"><input id="kb-static" type="checkbox" checked>静态</label>
-          <label class="kb-tool kb-check"><input id="kb-dynamic" type="checkbox" checked>动态</label>
-          <label class="kb-tool kb-check"><input id="kb-focus-only" type="checkbox">仅高亮选中</label>
-        </span>
-        <span class="kb-levels" role="group" aria-label="显示标题层级">
-          <span class="kb-levels-label">标题</span>
-          <label class="kb-tool kb-check"><input id="kb-h1" type="checkbox" data-level="1" checked>H1</label>
-          <label class="kb-tool kb-check"><input id="kb-h2" type="checkbox" data-level="2" checked>H2</label>
-          <label class="kb-tool kb-check"><input id="kb-h3" type="checkbox" data-level="3" checked>H3</label>
-          <label class="kb-tool kb-check"><input id="kb-h4" type="checkbox" data-level="4" checked>H4</label>
-          <label class="kb-tool kb-check"><input id="kb-h5" type="checkbox" data-level="5" checked>H5</label>
-          <label class="kb-tool kb-check"><input id="kb-h6" type="checkbox" data-level="6" checked>H6</label>
-        </span>
+        <span class="kb-settings-hint">显示与布局在「设置 → 知识图谱」中调整</span>
       </div>
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
-        <canvas id="kb-canvas" aria-label="节点图谱"></canvas>
+        <canvas id="kb-webgl" aria-hidden="true"></canvas>
+        <canvas id="kb-canvas" aria-label="图谱"></canvas>
       </div>
-      <p id="kb-status" class="kb-status">打开文档后生成节点图谱。</p>
-      <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
+      <p id="kb-status" class="kb-status">打开文档后生成图谱。</p>
+      <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。文件节点和外部文档节点独立显示，可用“独立节点”选择相对根节点的排列；只有主动建立连接时才与当前文档层级连线，显式连接可删除。所有节点可拖动，位置会按文档保存。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
     </div>
 
     <div id="refs-panel" class="side-panel hidden">
@@ -287,17 +282,37 @@
         <span class="ttl">参考文献</span>
         <div class="panel-actions">
           <button id="btn-ref-add" type="button" title="新建一条文献">+ 文献</button>
-          <button id="btn-ref-renumber" type="button" title="按正文首次引用顺序重排编号">更新引用</button>
-          <button id="btn-ref-import" type="button" title="导入 JSON / RIS / BibTeX 文献库">导入</button>
-          <button id="btn-ref-export" type="button" title="导出文献库（JSON + RIS）">导出</button>
+          <button id="btn-ref-import" type="button" title="导入 CSL JSON / RIS / BibTeX">导入</button>
+          <button id="btn-ref-export" type="button" title="导出文献库（CSL JSON + RIS）">导出</button>
         </div>
       </div>
+      <div id="ref-library-tabs" class="ref-tabs" role="tablist" aria-label="参考文献库"></div>
+      <div class="ref-toolbar">
+        <input id="ref-search" class="ref-search" type="search" placeholder="搜索标题、作者、key…" aria-label="搜索文献">
+        <select id="ref-style" class="ref-style" aria-label="参考文献样式">
+          <option value="gb-t-7714-2015-numeric">GB/T 7714</option>
+          <option value="ieee">IEEE</option>
+          <option value="apa">APA 7</option>
+        </select>
+      </div>
       <div id="ref-list" class="section-list"></div>
-      <div id="refs-empty" class="tree-empty">当前文档没有参考文献</div>
+      <div id="refs-empty" class="tree-empty">文献库为空。点击「+ 文献」新建，或从文献库文件导入。</div>
     </div>
   </div>
 </aside>
 <div id="sb-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"></div>
+
+<div id="if-resize" role="separator" aria-orientation="vertical" aria-label="调整信息栏宽度" tabindex="0"></div>
+
+<aside id="infobar" aria-label="信息侧边栏">
+  <div class="if-head">信息</div>
+  <div id="info-panel" class="info-panel">
+    <div id="info-empty" class="info-empty">悬浮链接、笔记、术语或引用查看详情</div>
+    <div id="info-content" class="info-content hidden"></div>
+  </div>
+</aside>
+
+<div id="rb-resize" role="separator" aria-orientation="vertical" aria-label="调整右侧栏宽度" tabindex="0"></div>
 
 <aside id="rightbar" aria-label="次级侧边栏">
   <div class="rb-head">
@@ -311,7 +326,7 @@
       <option value="terms">术语</option>
       <option value="registers">寄存器</option>
       <option value="annex">附录</option>
-      <option value="kb">节点图谱</option>
+      <option value="kb">图谱</option>
       <option value="refs">参考</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
@@ -357,7 +372,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.0.16</em></span>
+    <span>TechWriter <em id="app-version">v1.1.0</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
 </aside>
@@ -429,6 +444,10 @@
     <span class="foot-right"><span id="sel-count"></span><span id="word-count"></span></span>
   </footer>
 </main>
+
+<div id="editor-scrollbar" class="is-empty" role="scrollbar" aria-controls="main" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <div id="editor-scrollbar-thumb"></div>
+</div>
 
 <div id="slash-menu" class="hidden" role="listbox" aria-label="斜杠命令">
   <div class="slash-head">插入块或样式</div>
@@ -672,6 +691,15 @@
   </div>
 </div>
 
+<div id="edge-delete-editor" class="reg-modal hidden" role="dialog" aria-label="删除连接">
+  <div class="annot-editor-title">删除连接</div>
+  <p id="edge-delete-text" class="settings-hint">确定删除这条连接？只删除边，不删除两端节点。</p>
+  <div class="annot-editor-btns">
+    <button id="edge-delete-cancel" type="button">取消</button>
+    <button id="edge-delete-confirm" type="button" class="danger-btn">删除连接</button>
+  </div>
+</div>
+
 <div id="node-link-editor" class="reg-modal hidden" role="dialog" aria-label="节点连接">
   <div class="annot-editor-title" id="node-link-title">节点连接</div>
   <div class="annot-quote" id="node-link-source"></div>
@@ -684,12 +712,16 @@
     <label class="field-label">连接类型
       <select id="node-link-kind">
         <option value="node">本文档节点</option>
+        <option value="ref">其他文档节点（粘贴路径）</option>
         <option value="url">网址</option>
         <option value="doc">其他文档根节点</option>
       </select>
     </label>
     <label class="field-label" id="node-link-target-wrap">目标
       <select id="node-link-target"></select>
+    </label>
+    <label class="field-label hidden" id="node-link-ref-wrap">节点路径
+      <input id="node-link-ref" type="text" placeholder="docs/其他文档.md#anchor:id" autocomplete="off">
     </label>
     <label class="field-label hidden" id="node-link-url-wrap">网址
       <input id="node-link-url" type="text" placeholder="https://…">
@@ -701,24 +733,103 @@
   </div>
 </div>
 
+<div id="node-file-backdrop" class="graph-file-backdrop hidden"></div>
+<div id="node-file-editor" class="reg-modal hidden" role="dialog" aria-modal="true" aria-label="添加工作区文件/文档节点" tabindex="-1">
+  <div class="graph-file-head">
+    <div class="annot-editor-title">添加文件/文档节点</div>
+    <button id="node-file-close" class="settings-close" type="button" aria-label="关闭文件选择" title="关闭">×</button>
+  </div>
+  <div class="graph-file-body">
+    <p class="settings-hint">选择工作区里的文件加入当前文档的图谱；Markdown 会作为外部文档节点（与建立连接时自动添加的节点一致），其他文件作为文件节点。Markdown 节点点击后在标签页打开，其他文件交给系统或内置查看器。</p>
+    <input id="node-file-search" type="text" placeholder="按文件名或路径筛选…" autocomplete="off">
+    <div class="graph-file-status-row">
+      <div id="node-file-status" aria-live="polite">正在扫描工作区…</div>
+      <button id="node-file-retry" class="graph-file-retry hidden" type="button">重试</button>
+    </div>
+    <div id="node-file-list" class="graph-file-list"></div>
+  </div>
+  <div class="annot-editor-btns">
+    <button id="node-file-cancel" type="button">取消</button>
+    <button id="node-file-add" type="button" disabled>添加节点</button>
+  </div>
+</div>
+
 <div id="cite-editor" class="reg-modal hidden" role="dialog" aria-label="添加文献引用">
   <div class="annot-editor-title">添加文献引用</div>
   <div class="annot-quote" id="cite-quote"></div>
-  <label class="field-label">引用已有文献
-    <select id="cite-existing"><option value="">（新建一条文献）</option></select>
+  <label class="field-label">引用文献
+    <select id="cite-existing"><option value="">（请选择文献）</option></select>
   </label>
-  <div class="cite-new-fields">
-    <label class="field-label">文献条目（可用于新建或修改）
-      <textarea id="cite-text" placeholder="例如：JESD204C, Serial Interface for Data Converters, JEDEC, 2021"></textarea>
-    </label>
-    <label class="field-label">文献编号 Key（留空自动分配）
-      <input id="cite-key" type="text" placeholder="例如 3">
-    </label>
-  </div>
-  <p class="settings-hint">选中文字后添加引用，会在文字右上角生成 <sup>[编号]</sup> 上标，并在文末「参考文献」追加对应条目；删除引用不会删除文献条目。</p>
+  <label class="field-label">页码 / 章节（可选）
+    <input id="cite-locator" type="text" placeholder="例如 12、p. 12、ch. 3">
+  </label>
+  <p class="settings-hint">插入 Pandoc 引用，如 <code>[@key]</code> 或 <code>[@key, p. 12]</code>；预览/导出时按当前样式生成引用和参考文献，不改写 Markdown。</p>
   <div class="annot-editor-btns">
     <button id="cite-cancel" type="button">取消</button>
     <button id="cite-save" type="button">插入引用</button>
+  </div>
+</div>
+
+<div id="ref-item-editor" class="reg-modal hidden" role="dialog" aria-label="文献条目">
+  <div class="settings-head">
+    <div class="annot-editor-title" id="ref-item-heading">新建文献</div>
+    <button id="ref-item-close" class="settings-close" type="button" aria-label="关闭" title="关闭">×</button>
+  </div>
+  <input id="ref-item-id" type="hidden">
+  <div class="ref-item-fields">
+    <div class="ref-item-row">
+      <label class="field-label">类型
+        <select id="ref-item-type">
+          <option value="article-journal">期刊论文</option>
+          <option value="article">文章</option>
+          <option value="paper-conference">会议论文</option>
+          <option value="book">图书</option>
+          <option value="chapter">图书章节</option>
+          <option value="thesis">学位论文</option>
+          <option value="report">报告</option>
+          <option value="standard">标准</option>
+          <option value="webpage">网页</option>
+          <option value="document">其他</option>
+        </select>
+      </label>
+      <label class="field-label">年份
+        <input id="ref-item-year" type="number" min="0" max="3000" placeholder="2024">
+      </label>
+    </div>
+    <label class="field-label">标题
+      <input id="ref-item-title" type="text" placeholder="文献标题">
+    </label>
+    <label class="field-label">作者（分号分隔，格式：姓, 名）
+      <input id="ref-item-authors" type="text" placeholder="张三; 李四, Wei">
+    </label>
+    <div class="ref-item-row">
+      <label class="field-label">期刊 / 书名 / 会议
+        <input id="ref-item-container" type="text">
+      </label>
+      <label class="field-label">出版者
+        <input id="ref-item-publisher" type="text">
+      </label>
+    </div>
+    <div class="ref-item-row">
+      <label class="field-label">DOI
+        <input id="ref-item-doi" type="text" placeholder="10.xxxx/...">
+      </label>
+      <label class="field-label">URL
+        <input id="ref-item-url" type="url" placeholder="https://">
+      </label>
+    </div>
+    <div class="ref-item-row">
+      <label class="field-label">citation key
+        <input id="ref-item-key" type="text" placeholder="例如 zhang2024">
+      </label>
+      <label class="field-label">标签（逗号分隔）
+        <input id="ref-item-tags" type="text">
+      </label>
+    </div>
+  </div>
+  <div class="annot-editor-btns">
+    <button id="ref-item-cancel" type="button">取消</button>
+    <button id="ref-item-save" type="button" class="primary">保存</button>
   </div>
 </div>
 
@@ -757,11 +868,97 @@
         <p class="settings-hint">默认超过 4 字节（32 位）拆行；单张寄存器表可在编辑器中单独覆盖。</p>
       </div>
     </details>
+    <details class="settings-section" open>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>知识图谱</summary>
+      <div class="settings-section-body">
+        <div class="settings-kb-grid">
+          <label class="settings-check"><input type="checkbox" id="kb-static" checked> 显示静态节点</label>
+          <label class="settings-check"><input type="checkbox" id="kb-dynamic" checked> 显示动态节点</label>
+          <label class="settings-check"><input type="checkbox" id="kb-focus-only"> 仅高亮选中</label>
+        </div>
+        <div class="settings-kb-levels" role="group" aria-label="显示标题层级">
+          <span class="settings-kb-label">显示标题层级</span>
+          <label class="settings-check"><input id="kb-h1" type="checkbox" data-level="1" checked>H1</label>
+          <label class="settings-check"><input id="kb-h2" type="checkbox" data-level="2" checked>H2</label>
+          <label class="settings-check"><input id="kb-h3" type="checkbox" data-level="3" checked>H3</label>
+          <label class="settings-check"><input id="kb-h4" type="checkbox" data-level="4" checked>H4</label>
+          <label class="settings-check"><input id="kb-h5" type="checkbox" data-level="5" checked>H5</label>
+          <label class="settings-check"><input id="kb-h6" type="checkbox" data-level="6" checked>H6</label>
+        </div>
+        <label class="field-label">独立节点排列
+          <select id="kb-file-layout" title="文件/外部文档节点相对根节点的排列方式">
+            <option value="left">左侧纵列</option>
+            <option value="right">右侧纵列</option>
+            <option value="bottom">下方网格</option>
+            <option value="orbit">环绕根节点</option>
+          </select>
+        </label>
+        <label class="settings-check"><input type="checkbox" id="kb-interaction-enabled" checked> 相互作用（开启时用节点间作用力替代父子跟随）</label>
+        <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
+        <fieldset class="settings-kb-force">
+          <legend>拖动时的力场</legend>
+          <div class="settings-kb-force-grid">
+            <label class="settings-check"><input type="checkbox" id="kb-repel-enabled" checked> 节点排斥力</label>
+            <label class="settings-kb-range">强度
+              <input type="range" id="kb-repel-strength" min="0.1" max="2" step="0.05" value="0.6">
+              <output id="kb-repel-strength-value">0.6</output>
+            </label>
+            <label class="settings-kb-range">半径
+              <input type="range" id="kb-repel-radius" min="60" max="400" step="10" value="160">
+              <output id="kb-repel-radius-value">160</output>
+            </label>
+          </div>
+          <div class="settings-kb-force-grid">
+            <label class="settings-check"><input type="checkbox" id="kb-elastic-enabled" checked> 边弹性</label>
+            <label class="settings-kb-range">强度
+              <input type="range" id="kb-elastic-strength" min="0.05" max="2" step="0.05" value="0.55">
+              <output id="kb-elastic-strength-value">0.55</output>
+            </label>
+            <label class="settings-kb-range">自然长度
+              <input type="range" id="kb-elastic-rest" min="40" max="600" step="10" value="180">
+              <output id="kb-elastic-rest-value">180</output>
+            </label>
+            <label class="settings-kb-range">传导层级
+              <select id="kb-elastic-hops">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            <label class="settings-kb-range">惯性
+              <input type="range" id="kb-inertia" min="0" max="1" step="0.05" value="0.45">
+              <output id="kb-inertia-value">0.45</output>
+            </label>
+            <label class="settings-kb-range">吸引力
+              <input type="range" id="kb-attract" min="0" max="1" step="0.02" value="0.18">
+              <output id="kb-attract-value">0.18</output>
+            </label>
+          </div>
+          <p class="settings-hint">排斥力按平方反比推开半径内所有已渲染节点，节点之间保持间距、不会重叠；边弹性对当前图谱所有连接生效，距离超过自然长度时先拉直曲线，再带动相邻节点；惯性与吸引力共同决定松手后的续动和回稳程度。</p>
+        </fieldset>
+        <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；相互作用开启时，拖动父节点会由斥力/弹性带动子节点，父子跟随规则暂时停用；关闭后可恢复父子跟随。</p>
+      </div>
+    </details>
     <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>界面</summary>
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-motion"> 过渡动画</label>
         <p class="settings-hint">关闭后，侧栏、面板、提示、闪烁反馈与滚动跳转全部立即完成。</p>
+      </div>
+    </details>
+    <details class="settings-section" open>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>标题编号</summary>
+      <div class="settings-section-body">
+        <label class="field-label">层级编号类型
+          <select id="settings-heading-numbering">
+            <option value="none">不编号</option>
+            <option value="decimal">数字：1 / 1.1 / 1.1.1</option>
+            <option value="decimal-dot">数字加点：1. / 1.1. / 1.1.1.</option>
+            <option value="chinese">中文：一、/（一）/ 1.</option>
+            <option value="roman">罗马：I. / I.A. / 1.</option>
+          </select>
+        </label>
+        <p class="settings-hint">只影响渲染、并排预览和 HTML 导出，不修改 Markdown 源码；标题前已有的手工编号会自动去掉。</p>
       </div>
     </details>
     <details class="settings-section">
@@ -789,9 +986,13 @@
 </div>
 
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
-  <div class="annot-editor-title">帮助与关于</div>
+  <div class="settings-head help-head">
+    <div class="annot-editor-title">帮助与关于</div>
+    <button id="help-close-top" class="settings-close" type="button" aria-label="关闭帮助" title="关闭">×</button>
+  </div>
+  <div class="help-body">
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.0.16</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.1.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div class="settings-section">
@@ -813,12 +1014,15 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
-        <summary>v1.0.16 · 2026-11-24</summary>
+        <summary>v1.1.0 · 2026-11-25</summary>
         <ul>
-          <li>新增按区域变化的右键上下文菜单：标签栏、侧栏各面板、编辑区、源码/预览/媒体、右侧栏和空白区各自显示可用操作，替换 WebView 默认菜单。</li>
-          <li>授权面板移入「设置 → 授权」，直接显示本机机器码，可复制后交给发证工具；导入失败时错误信息包含完整许可证路径。</li>
-          <li>新增独立的 Python/Tkinter 发证台，支持填入本机机器码、三档授权、签发与校验许可证，并提供单文件 exe。</li>
-          <li>修复发证工具与文档中的授权入口文案，统一指向「设置 → 授权」。</li>
+          <li><b>参考文献升级：</b>新增工作区级文献库，支持多库切换、CSL 元数据、Pandoc 引用 <code>[@key]</code>、GB/T 7714—2015 / IEEE / APA 样式、文末自动参考文献、RIS/BibTeX/CSL JSON 导入导出。</li>
+          <li><b>引用与图谱联动：</b>当前文档引用可从侧栏集中查看和解除；右击正文引用可解除引用；被引用文献在图谱中生成引用节点和不可直接删除的引用边。</li>
+          <li><b>知识图谱升级：</b>图谱数据迁移到工作区统一存储，跨文档链接、单文档枢纽、展开邻居、8 锚点边界、边弯曲方向/曲率右键菜单、自环、边拖动惯性。</li>
+          <li><b>布局与力场：</b>新增节点排斥、节点吸引、边弹性、惯性、碰撞分离、加载初始松弛与「重置布局」；支持子节点星形散布、父节点拖动跟随开关。</li>
+          <li><b>渲染：</b>图谱改用 PixiJS/WebGL 渲染，保留 Canvas2D 交互层与几何/锚点缓存；普通文档与图谱交互更流畅。</li>
+          <li><b>侧边栏：</b>新增独立「信息」栏，集中显示术语、链接、笔记、文献和节点链接信息；信息栏与右侧控制栏均可拖拽调宽，右栏收起时信息栏保留。</li>
+          <li><b>阅读与编辑：</b>标签页缓存、打开大文档进度、独立编辑区滚动条、思维导图全屏、标题展开/折叠、寄存器地址排序与重叠提示、设置中的知识图谱分区。</li>
         </ul>
       </details>
       <details class="release-item">
@@ -979,6 +1183,7 @@
     <div class="settings-section-title">项目主页</div>
     <p class="settings-hint">源码与问题反馈：<a id="help-repo" href="https://gitee.com/wymvelyaten/tech-writer">gitee.com/wymvelyaten/tech-writer</a></p>
   </div>
+  </div>
   <div class="annot-editor-btns">
     <button id="help-close" type="button">关闭</button>
   </div>
@@ -998,6 +1203,8 @@
 <script src="vendor/turndown.js"></script>
 <script src="vendor/turndown-plugin-gfm.js"></script>
 <script src="vendor/katex.min.js"></script>
+<script src="vendor/citeproc.js"></script>
+<script src="vendor/pixi.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/api.js"></script>
 <script src="js/notes.js"></script>
@@ -1005,6 +1212,7 @@
 <script src="js/citations.js"></script>
 <script src="js/math.js"></script>
 <script src="js/markdown.js"></script>
+<script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
 <script src="js/outline.js"></script>
 <script src="js/annotations.js"></script>

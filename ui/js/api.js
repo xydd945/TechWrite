@@ -23,6 +23,22 @@ window.SF.api = (function () {
     convertFileSrc: convertFileSrc,
     workspaceRoot: function () { return invoke('workspace_root'); },
     setWorkspace: function (path) { return invoke('set_workspace', { path: path }); },
+    refsBootstrap: function () { return invoke('refs_bootstrap'); },
+    refsList: function (query, collectionId, libraryId) {
+      return invoke('refs_list', {
+        query: query || '',
+        collectionId: collectionId || '',
+        libraryId: libraryId || ''
+      });
+    },
+    refsUpsert: function (item) { return invoke('refs_upsert', { item: item }); },
+    refsDelete: function (id) { return invoke('refs_delete', { id: id }); },
+    refsCollections: function () { return invoke('refs_collections'); },
+    refsLibraries: function () { return invoke('refs_libraries'); },
+    refsLibraryCreate: function (name) { return invoke('refs_library_create', { name: name }); },
+    refsLibraryRename: function (id, name) { return invoke('refs_library_rename', { id: id, name: name }); },
+    refsLibraryDelete: function (id) { return invoke('refs_library_delete', { id: id }); },
+    refsRemoveCitations: function (key) { return invoke('refs_remove_citations', { key: key }); },
     listDir: function (path) { return invoke('list_dir', { path: path }); },
     readDoc: function (path) { return invoke('read_doc', { path: path }); },
     writeDoc: function (path, content) { return invoke('write_doc', { path: path, content: content }); },
