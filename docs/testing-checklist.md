@@ -193,3 +193,40 @@
 - App Testing and QA Guide 2026：<https://codeminer.co/blog/app-testing-qa-automation-guide-2026>
 - How to Test Mobile Applications (2026)：<https://www.pcloudy.com/blogs/how-to-test-mobile-applications/>
 - Microsoft Well-Architected Testing Guide：<https://learn.microsoft.com/en-gb/azure/well-architected/design-guides/testing>
+
+## 9. 2026-11-26 增补：可量化基线（CDP + Playwright）
+
+动机：第 6 节是「人工能感觉到」的清单；而流畅性优化要按「>20% 提升才保留」做决策，必须有可复现的数字。WebView2 支持 `--remote-debugging-port`，Playwright 用 `connectOverCDP` 可直连真实窗口，无需改造应用代码。
+
+### 9.1 启动与连接
+
+```
+set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
+tech-writer.exe
+```
+
+```js
+// baseline.mjs —— 依赖：npm i -D playwright
+import { chromium } from 'playwright';
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222');
+const page = browser.contexts()[0].pages()[0];
+```
+
+### 9.2 基线指标（首轮只记录，二轮起设门槛）
+
+| ID | 指标 | 方法 | 门槛 |
+| --- | --- | --- | --- |
+| PERF-START-01 | 冷启动到可输入 | 进程启动打点 → 编辑区 `document.activeElement` 就绪 | 首轮记录 |
+| PERF-INPUT-01 | 10k 行文档输入 P95 延迟 | 连续输入 100 字符，`performance.now()` 包住 input 处理 | P95 < 50 ms |
+| PERF-SCROLL-01 | 长文档滚动掉帧率 | 5 s 滚动，rAF 间隔 > 20 ms 计为掉帧 | < 5% |
+| PERF-GRAPH-01 | 200 节点图谱帧率 | 拖拽 + 缩放 5 s | > 50 fps |
+| MEM-01 | 30 min 会话内存增长 | `performance.memory` / 进程 RSS | < 20% |
+| AI-FIRST-01 | AI 面板首字延迟 | 发送固定 prompt → 首 token 渲染 | 首轮记录 |
+| EXPORT-01 | 500 页导出耗时与一致性 | 导出 HTML，校验字数与代码块数 | < 10 s，无丢块 |
+| VIS-01 | 主题 × 视图截图回归 | 明 / 暗 × 渲染 / 源码 / 并排 = 6 张，`toHaveScreenshot()` | 首轮生成基线 |
+
+### 9.3 判定规则
+
+- 每轮优化前后各跑一次，同机同负载，取 5 次中位数。
+- 只有「目标指标改善 ≥ 20% 且其他指标退化 ≤ 5%」才保留改动；否则回退，并在 CHANGELOG 记录回退原因。
+- 截图回归允许 1% 像素差异（字体抗锯齿），超过即视为回归。
