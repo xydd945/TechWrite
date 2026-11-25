@@ -1297,6 +1297,12 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 #help-editor .help-body>.settings-section:first-child{border-top:0}
 #help-editor .annot-editor-btns{flex:0 0 auto;margin-top:0;padding:12px 18px 16px;
   border-top:1px solid var(--line-soft)}
+#settings-editor,#help-editor{top:56px;bottom:56px;max-height:none;transform:translateX(-50%)}
+#settings-editor .settings-head,#help-editor .help-head{position:sticky;top:0;z-index:2;
+  background:var(--paper)}
+@media (max-height:700px){
+  #settings-editor,#help-editor{top:24px;bottom:24px}
+}
 
 /* 图谱文件选择器 */
 #node-file-backdrop{position:fixed;inset:0;z-index:125;background:rgba(30,26,21,.28)}

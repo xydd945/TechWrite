@@ -183,11 +183,19 @@
   var viewSeq = 0;
   var leftView = read('sf-desk-side-view');
   if (SIDE_VIEWS.indexOf(leftView) < 0) leftView = 'files';
-  var rightView = read('sf-desk-rb-view') || 'control';
-  if (rightView !== 'control' && SIDE_VIEWS.indexOf(rightView) < 0) rightView = 'control';
+  var rightDefaultInfo = read('sf-desk-rb-info-default') === '1';
+  var rightView = read('sf-desk-rb-view') || 'info';
+  if (!rightDefaultInfo) rightView = 'info';
+  if (rightView !== 'control' && SIDE_VIEWS.indexOf(rightView) < 0) rightView = 'info';
   if (leftView === rightView) rightView = 'control';
   var sidebarHidden = read('sf-desk-sb-hidden') === '1';
   var rightHidden = read('sf-desk-rb-hidden') === '1';
+  if (!rightDefaultInfo) {
+    rightHidden = false;
+    store('sf-desk-rb-info-default', '1');
+    store('sf-desk-rb-view', 'info');
+    store('sf-desk-rb-hidden', '0');
+  }
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
   var annotations;
   var outline;
@@ -753,7 +761,7 @@
     }, { passive: false });
   }
 
-  var appVersionLabel = 'v1.1.0';
+  var appVersionLabel = 'v1.2.1';
 
   function loadAppVersion() {
     if (!api.available) return;
