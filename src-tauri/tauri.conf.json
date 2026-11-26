@@ -19,7 +19,28 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["msi", "nsis"],
-    "icon": ["icons/icon.ico"]
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "publisher": "wymvelyaten",
+    "copyright": "Copyright (C) 2026 wymvelyaten",
+    "category": "Productivity",
+    "shortDescription": "Markdown 技术写作工作台",
+    "longDescription": "TechWriter 是面向长篇技术文档的 Markdown 工作台：文档、知识图谱、参考文献、时序图与导出在同一窗口内协作。",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/installer-header.bmp",
+        "sidebarImage": "icons/installer-sidebar.bmp",
+        "startMenuFolder": "TechWriter",
+        "compression": "lzma"
+      }
+    }
   }
 }

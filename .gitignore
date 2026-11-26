@@ -68,3 +68,4 @@ logs/
 tech-writer.exe
 *.tgz
 *.zip
+.npm-cache2/
