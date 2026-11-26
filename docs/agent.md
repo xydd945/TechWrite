@@ -157,6 +157,8 @@ TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读
 
 当前 DSH profile 使用 `sandbox-policy: danger-full-access`：这是为了让 Windows 上的 Git Bash/持久 shell 能正常启动（`workspace-write` 下 PTY 会以 `STARTUP_EXITED` 退出）。因此模型不仅能读写当前工作区，也能访问工作区外的文件；系统提示词要求它只操作当前工作区，但这不是强制隔离。请只接入可信模型，并在共享/生产环境自行评估风险。DSH 发出审批请求时，面板会显示确认卡片；但不要把它当成 `workspace-write` 级别的强制沙箱。DSH 子进程的 `PATH` 会优先使用 DeepSeek Harness 自带的 Python。API Key 只经环境变量传给 DSH 子进程，不写进 profile；本地 `agent-config.json` 中会保存一份明文配置，方便下次启动，敏感环境请自行保护应用数据目录。MCP server 的 `env` 也会进入 profile patch，不要把密钥写进不需要它的 MCP 配置。
 
+AI 设置中可以开启「自动允许工具调用（跳过审批）」。开启后，宿主会直接向 DSH 的 `approval/request` 回 `allowed-once`，不再显示确认卡片；它不会改变 DSH 的 sandbox 等级，也不会把拒绝变成允许，只是省掉人工点击。请只在信任当前模型、工作区和 MCP 工具时开启；默认关闭。
+
 ## 5. 当前限制
 
 - DSH SDK 不发送逐 token 的实时增量；`assistant/message` 在一步完成后整条到达，因此界面是整段出现，而不是打字机效果。

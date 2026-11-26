@@ -19,6 +19,7 @@
     contextWindow: 1048576,
     maxTokens: 8192,
     systemPrompt: '你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。',
+    autoApprove: false,
     mcpServers: []
   };
 
@@ -279,6 +280,19 @@
     body.appendChild(field('agent-system-prompt', '系统提示词', 'textarea', '', '留空则使用内置的文档助手 persona。', true));
     body.appendChild(field('agent-dsh-path', 'DSH 可执行文件（可选）', 'text', '',
       '留空会自动查找 DeepSeek Harness 安装目录，也可填写 dsh / dsh.cmd 的完整路径。'));
+
+    var autoWrap = node('div', 'agent-field agent-field-check');
+    var autoLabel = node('label', '');
+    var autoBox = document.createElement('input');
+    autoBox.type = 'checkbox';
+    autoBox.id = 'agent-auto-approve';
+    autoLabel.appendChild(autoBox);
+    autoLabel.appendChild(document.createTextNode(' 自动允许工具调用（跳过审批，风险较高）'));
+    autoWrap.appendChild(autoLabel);
+    autoWrap.appendChild(node('small', '',
+      '开启后助手执行写文件、shell 等敏感操作时不再弹出确认，而是自动允许。仅在你信任当前模型与工作区时使用；默认关闭。'));
+    el.autoApprove = autoBox;
+    body.appendChild(autoWrap);
 
     var mcpWrap = node('div', 'agent-field');
     var mcpLabel = node('label', '', 'MCP Servers（JSON 数组）');
@@ -566,6 +580,7 @@
       contextWindow: Number(raw.contextWindow) > 0 ? Number(raw.contextWindow) : DEFAULT_CONFIG.contextWindow,
       maxTokens: Number(raw.maxTokens) > 0 ? Number(raw.maxTokens) : DEFAULT_CONFIG.maxTokens,
       systemPrompt: raw.systemPrompt || DEFAULT_CONFIG.systemPrompt,
+      autoApprove: !!raw.autoApprove,
       mcpServers: Array.isArray(raw.mcpServers) ? raw.mcpServers.filter(function (item) {
         return item && typeof item === 'object' && item.name;
       }) : []
@@ -582,6 +597,7 @@
     document.getElementById('agent-max-tokens').value = String(config.maxTokens);
     document.getElementById('agent-system-prompt').value = config.systemPrompt;
     document.getElementById('agent-dsh-path').value = config.dshPath;
+    el.autoApprove.checked = !!config.autoApprove;
     el.mcpInput.value = JSON.stringify(config.mcpServers || [], null, 2);
     el.settingsError.textContent = '';
   }
@@ -623,6 +639,7 @@
       contextWindow: isFinite(contextWindow) && contextWindow > 0 ? contextWindow : DEFAULT_CONFIG.contextWindow,
       maxTokens: isFinite(maxTokens) && maxTokens > 0 ? maxTokens : DEFAULT_CONFIG.maxTokens,
       systemPrompt: document.getElementById('agent-system-prompt').value.trim(),
+      autoApprove: !!(el.autoApprove && el.autoApprove.checked),
       mcpServers: mcpServers
     };
   }
@@ -645,6 +662,10 @@
     } catch (err) {
       el.settingsError.textContent = err.message || String(err);
       return;
+    }
+    if (config.autoApprove && !(state.config && state.config.autoApprove)) {
+      var ok = window.confirm('开启后，助手执行写文件、运行 shell/Python 等敏感操作时会自动允许，不再弹出确认。\n\n这会显著降低安全边界，确定开启吗？');
+      if (!ok) return;
     }
     el.saveButton.disabled = true;
     el.settingsError.textContent = '';

@@ -67,6 +67,10 @@ pub struct AgentConfig {
     pub context_window: u64,
     pub max_tokens: u64,
     pub system_prompt: String,
+    /// Automatically answer DSH approval requests with `allowed-once`.
+    /// This disables the approval UI, not the tool itself; keep it off by default.
+    #[serde(default)]
+    pub auto_approve: bool,
     /// MCP servers, each registered with a DSH `mcp-client` plugin instance.
     pub mcp_servers: Vec<McpServerConfig>,
 }
@@ -82,6 +86,7 @@ impl Default for AgentConfig {
             context_window: 1_048_576,
             max_tokens: 8_192,
             system_prompt: DEFAULT_SYSTEM_PROMPT.to_string(),
+            auto_approve: false,
             mcp_servers: Vec::new(),
         }
     }
@@ -1022,18 +1027,21 @@ impl AgentState {
 
         let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
         let stderr_tail: StderrTail = Arc::new(Mutex::new(VecDeque::new()));
+        let stdin = Arc::new(Mutex::new(stdin));
 
         let reader = tokio::spawn(read_stdout(
             stdout,
+            stdin.clone(),
             pending.clone(),
             stderr_tail.clone(),
             app.clone(),
+            config.auto_approve,
         ));
         let stderr_reader = tokio::spawn(read_stderr(stderr, stderr_tail));
 
         let runtime = Arc::new(AgentRuntime {
             child: Mutex::new(child),
-            stdin: Arc::new(Mutex::new(stdin)),
+            stdin,
             pending,
             next_id: AtomicU64::new(1),
             reader,
@@ -1074,9 +1082,11 @@ impl AgentState {
 
 async fn read_stdout(
     stdout: ChildStdout,
+    stdin: Arc<Mutex<ChildStdin>>,
     pending: PendingMap,
     stderr_tail: StderrTail,
     app: tauri::AppHandle,
+    auto_approve: bool,
 ) {
     let mut lines = BufReader::new(stdout).lines();
     loop {
@@ -1128,13 +1138,60 @@ async fn read_stdout(
                         "sessionId": params.get("sessionId").cloned().unwrap_or(Value::Null),
                         "status": params.get("status").cloned().unwrap_or(Value::Null),
                     })),
-                    "approval/request" => Some(json!({
-                        "type": "approval",
-                        "requestId": request_id,
-                        "sessionId": params.get("sessionId").cloned().unwrap_or(Value::Null),
-                        "toolName": params.get("toolName").cloned().unwrap_or(Value::Null),
-                        "reason": params.get("reason").cloned().unwrap_or(Value::Null),
-                    })),
+                    "approval/request" => {
+                        let tool_name = params
+                            .get("toolName")
+                            .cloned()
+                            .unwrap_or(Value::Null);
+                        let mut auto_approved = false;
+                        if auto_approve {
+                            if let Some(rpc_id) = id {
+                                let response = json!({
+                                    "jsonrpc": "2.0",
+                                    "id": rpc_id,
+                                    "result": { "outcome": "allowed-once" },
+                                });
+                                let mut line = serde_json::to_string(&response)
+                                    .unwrap_or_else(|_| String::new());
+                                line.push('\n');
+                                let mut writer = stdin.lock().await;
+                                match writer.write_all(line.as_bytes()).await {
+                                    Ok(()) => {
+                                        let _ = writer.flush().await;
+                                        auto_approved = true;
+                                        eprintln!(
+                                            "[agent] auto-approved approval request for {}",
+                                            tool_name
+                                                .as_str()
+                                                .unwrap_or("unknown tool")
+                                        );
+                                    }
+                                    Err(err) => {
+                                        eprintln!(
+                                            "[agent] auto-approve write failed: {err}"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        if auto_approved {
+                            None
+                        } else {
+                            Some(json!({
+                                "type": "approval",
+                                "requestId": request_id,
+                                "sessionId": params
+                                    .get("sessionId")
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                                "toolName": tool_name,
+                                "reason": params
+                                    .get("reason")
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                            }))
+                        }
+                    }
                     "user-question/ask" => Some(json!({
                         "type": "question",
                         "requestId": request_id,
@@ -1736,6 +1793,11 @@ pub fn agent_workspace_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_approve_defaults_off() {
+        assert!(!AgentConfig::default().auto_approve);
+    }
 
     fn temp_root(name: &str) -> PathBuf {
         let project = Path::new(env!("CARGO_MANIFEST_DIR"))
