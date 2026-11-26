@@ -965,7 +965,13 @@ fn main() {
             agent::agent_prompt,
             agent::agent_new_session,
             agent::agent_approve,
-            agent::agent_answer
+            agent::agent_answer,
+            agent::agent_workspace_context,
+            agent::skill_list,
+            agent::skill_read,
+            agent::skill_save,
+            agent::skill_delete,
+            agent::skill_restore_builtin
         ])
         .run(tauri::generate_context!());
     match result {

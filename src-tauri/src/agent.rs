@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -26,6 +26,35 @@ const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮�
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct McpServerConfig {
+    pub name: String,
+    /// `stdio` or `streamable-http`.
+    pub transport: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub url: String,
+    pub headers: BTreeMap<String, String>,
+    pub enabled: bool,
+}
+
+impl Default for McpServerConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            transport: "streamable-http".to_string(),
+            command: String::new(),
+            args: Vec::new(),
+            env: BTreeMap::new(),
+            url: String::new(),
+            headers: BTreeMap::new(),
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AgentConfig {
     /// Optional explicit path to `dsh` / `dsh.cmd`. Empty means auto-detect.
     pub dsh_path: String,
@@ -37,6 +66,8 @@ pub struct AgentConfig {
     pub context_window: u64,
     pub max_tokens: u64,
     pub system_prompt: String,
+    /// MCP servers, each registered with a DSH `mcp-client` plugin instance.
+    pub mcp_servers: Vec<McpServerConfig>,
 }
 
 impl Default for AgentConfig {
@@ -50,6 +81,7 @@ impl Default for AgentConfig {
             context_window: 131_072,
             max_tokens: 8_192,
             system_prompt: DEFAULT_SYSTEM_PROMPT.to_string(),
+            mcp_servers: Vec::new(),
         }
     }
 }
@@ -80,8 +112,256 @@ impl AgentConfig {
         if self.max_tokens == 0 {
             return Err("最大输出 tokens 必须大于 0".to_string());
         }
+        let mut seen = BTreeSet::new();
+        for server in &self.mcp_servers {
+            if !server.enabled {
+                continue;
+            }
+            let name = server.name.trim();
+            if name.is_empty() {
+                return Err("MCP server 名称不能为空".to_string());
+            }
+            if name.len() > 32 {
+                return Err(format!("MCP server 名称不能超过 32 个字符：{name}"));
+            }
+            if !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Err(format!("MCP server 名称只能包含字母、数字、- 和 _：{name}"));
+            }
+            if !seen.insert(name.to_string()) {
+                return Err(format!("MCP server 名称重复：{name}"));
+            }
+            match server.transport.trim() {
+                "stdio" => {
+                    if server.command.trim().is_empty() {
+                        return Err(format!("MCP server {name} 使用 stdio，必须填写 command"));
+                    }
+                }
+                "streamable-http" => {
+                    if server.url.trim().is_empty() {
+                        return Err(format!("MCP server {name} 使用 HTTP，必须填写 url"));
+                    }
+                }
+                other => {
+                    return Err(format!(
+                        "MCP server {name} 的 transport 必须是 stdio 或 streamable-http，当前为 {other}"
+                    ))
+                }
+            }
+        }
         Ok(())
     }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillInfo {
+    pub name: String,
+    pub description: String,
+    pub builtin: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillDetail {
+    pub name: String,
+    pub description: String,
+    pub body: String,
+    pub builtin: bool,
+}
+
+const TECHWRITER_GUIDE_NAME: &str = "techwriter-guide";
+const WORKSPACE_GRAPH_NAME: &str = "workspace-graph";
+
+const TECHWRITER_GUIDE: &str = r#"---
+name: techwriter-guide
+description: TechWriter 全部功能的操作指南。用户询问某个功能怎么用、按钮在哪里、快捷键是什么、如何导出/引用/建图谱时使用。
+---
+
+# TechWriter 使用指南
+
+TechWriter 是本地优先的 Markdown 工作区编辑器。所有文件读写都限制在当前工作区内。
+
+## 工作区与文件
+- 打开工作区：顶部「打开文件夹」或右侧控制面板的「打开文件夹」。上次工作区会被记住。
+- 文件树：左侧活动栏「文件」；单击打开，文件夹可展开。
+- 支持 Markdown/纯文本编辑、PDF 预览、图片查看（png/jpg/jpeg/gif/webp/bmp/svg）。
+- 多标签：同时打开多个文件；`Ctrl+W` 关闭当前标签。
+- 新建文档：文件树中「新建文档」，创建在当前选中目录；未选中时为工作区根目录。
+- 自动保存：编辑后约 1.4 秒自动保存；`Ctrl+S` 立即保存。标题/标签上的圆点表示未保存。
+
+## 三种视图
+- 渲染：所见即所得，划词工具条和斜杠命令直接作用于正文。
+- 源码：直接编辑 Markdown，带行号。
+- 并排：左侧源码、右侧实时预览，滚动联动。
+顶部栏或控制面板切换；选择会被记住。源码/渲染切换会按「最近的标题 + 标题内位置」恢复滚动位置。
+
+## 编辑与格式
+- 划词工具条：加粗、斜体、下划线、行内代码、高亮、笔记、加为术语、引用文献、节点、链接。
+- `Ctrl+B` / `Ctrl+I` / `Ctrl+U`：加粗/斜体/下划线（三种视图都可用）。
+- 斜杠命令：渲染视图任意一行输入 `/` 弹出命令菜单，`↑/↓` 选择，`Enter` 执行，`Esc` 关闭；支持按名称或拼音过滤（如 `/题注`、`/biaoge`）。
+- 可插入标题、列表、引用、表格、图片、代码块、公式、链接、分隔线、题注、锚点、参考文献等。
+- 输入即渲染：行首 `# `、`> `、`- `、`1. `，以及 `**粗体**`、`*斜体*`、`` `代码` ``、`[文字](网址)` 等闭合后自动转换。
+- 粘贴截图：自动保存到文档同目录 `assets/`，并在光标处插入引用。
+- 缩放：`Ctrl+滚轮`、`Ctrl+=`、`Ctrl+-`、`Ctrl+0`，范围 50%–200%。
+- 表格对齐：`/对齐表格` 或 `Alt+Shift+F`，按中英文列宽补齐 GFM 表格。
+
+## 大纲、链接与锚点
+- 左侧活动栏「大纲」：按标题层级导航，点击跳转。
+- 文内链接：`[文字](#标题或锚点)`；外部链接在浏览器打开。
+- 锚点：`[[anchor:id|显示名]]`，渲染视图不可见；链接侧栏可创建/引用/删除。
+- 插入链接：`/链接` 或链接侧栏「插入链接」，可填链接文字、文内位置或网址。
+- 题注：图片或表格下一行以 `^`（或全角 `＾`）开头，如 `^ 图 3-1 总体结构`；必须紧邻图片段落或 GFM 表格。`/题注` 或图表侧栏可添加/修改，留空删除。
+- 图表侧栏：扫描独立图片行与表格，显示序号、文件名/类型、题注与缩略图，点击定位。
+
+## 参考文献
+- 采用 CSL 文献库 + Pandoc 引用：正文写 `[@key]` 或 `[@key, p. 12]`，渲染为引用。
+- 左侧「参考文献」管理条目、集合、标签、附件；引用键 `citationKey` 必填且唯一。
+- 划词工具条「引用文献」可插入引用；`refs_*` 数据保存在本地 SQLite。
+- 文献库可导入/导出（以界面实际按钮为准）。
+
+## 节点图谱
+- 左侧「节点」或图谱面板：把文档、文件、图片、表格、锚点、外部链接等显示为节点，自动/手动边表示引用关系。
+- 当前文档是根节点；可拖动、缩放、隐藏自动边、固定布局。
+- 图谱由前端根据 Markdown 链接、锚点、题注、附件等生成；不等于参考文献库。
+
+## 导出
+- 右侧控制面板「导出 HTML」：生成可独立打开的单文件 HTML，保留题注/引用/样式。
+- `export_file` 还可导出其他文本文件；`export_regmap_xlsx` 导出寄存器表 Excel（如界面提供入口）。
+- 导出文件仍在工作区内，遵循工作区安全边界。
+
+## AI 助手
+- 右下角「AI」打开面板；首次使用在 ⚙ 设置中填 Base URL、API Key、模型 ID、上下文窗口、最大输出。
+- 发送消息时默认附带当前文档（源码优先，其次渲染文本），超过约 30000 字会截断。
+- 需要工作区上下文时，点面板顶部的「◎ 工作区」按钮扫描并附加到下一次消息。
+- 面板支持新会话、停止、设置；没有逐 token 流式输出，助手消息在一步完成后整条显示。
+- 「技能」按钮管理本地 Skill；「MCP」在设置里配置，工具名形如 `mcp__server__tool`。
+
+## 常用快捷键
+- `Ctrl+S` 保存；`Ctrl+W` 关闭标签；`Ctrl+B/I/U` 粗体/斜体/下划线。
+- `Ctrl+=` / `Ctrl+-` / `Ctrl+0` 缩放；`Alt+Shift+F` 对齐表格；`Esc` 关闭弹层。
+- 其他快捷键以界面提示为准，不要编造不存在的快捷键。
+
+## 回答要求
+- 先确认用户当前视图（渲染/源码/并排）和是否已打开文档，再给步骤。
+- 只描述 TechWriter 真实存在的入口；不确定时说“界面上以实际按钮为准”，不要编造菜单。
+- 涉及文件操作时提醒：所有读写都限制在当前工作区。
+"#;
+
+const WORKSPACE_GRAPH: &str = r#"---
+name: workspace-graph
+description: 理解 TechWriter 工作区的文档图谱与引用关系。用户问“哪些文档相关/谁引用了这篇/工作区结构/下一步读什么”时使用。
+---
+
+# 工作区图谱
+
+当用户询问工作区结构、文档关系、引用/被引用、主题聚类或阅读顺序时，使用本技能。
+
+## 数据来源
+- 用户消息中可能带有 `【工作区图谱开始】…【工作区图谱结束】` 块，由 TechWriter 的「工作区」按钮生成。
+- 快照包含：根目录、文档数、每篇文档的标题/标题列表/出链/被引用数，以及 `源 -> 目标` 关系边。
+- 快照是生成时刻的静态切片；用户编辑后可能过期。需要最新数据时，请让用户点击 AI 面板的「工作区」按钮重新附加。
+- 外部 AMD/Xilinx 文档问题可调用 `mcp__amd-doc-search__*` 工具（若会话中可用）。
+
+## 回答方法
+1. 先给一句话结论（例如“这 3 篇文档围绕 AXI 带宽展开”）。
+2. 引用快照中的**确切路径**和标题；不要用文件名猜内容。
+3. 区分：
+   - 出链：本文档引用了谁；
+   - 被引用：谁引用了本文档；
+   - 仅目录相邻：没有引用关系，不要当成语义关系。
+4. 给阅读顺序时说明理由（入口文档 → 细节 → 参考/寄存器）。
+5. 快照没有覆盖的文档，明确说“未在快照中”，不要编造。
+6. 若用户问“为什么图里没有某条边”，解释：只有 Markdown 链接/锚点/题注等可解析关系才会成为边；纯文本提及不算。
+
+## 快照格式
+```text
+# TechWriter 工作区快照
+根目录: ...
+文档数: N
+## 文档索引
+### relative/path.md
+- 标题: ...
+- 标题列表: ...
+- 出链: ...
+- 被引用: ...
+## 关系边
+a.md -> b.md
+```
+
+## 边界
+- 不要修改文件；本助手默认没有写文件/shell 工具。
+- 不要声称自己扫描了磁盘；你只能看到消息中附带的快照或工具返回。
+"#;
+
+fn builtin_skills() -> [(&'static str, &'static str); 2] {
+    [
+        (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
+        (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
+    ]
+}
+
+fn ensure_builtin_skills(skills_dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(skills_dir)
+        .map_err(|e| format!("无法创建技能目录 {}: {e}", skills_dir.display()))?;
+    for (name, content) in builtin_skills() {
+        let dir = skills_dir.join(name);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("无法创建内置技能目录 {}: {e}", dir.display()))?;
+        let file = dir.join("SKILL.md");
+        if !file.exists() {
+            std::fs::write(&file, content)
+                .map_err(|e| format!("写入内置技能 {} 失败: {e}", file.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn is_valid_skill_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+}
+
+fn parse_frontmatter_value(value: &str) -> String {
+    let value = value.trim();
+    if value.starts_with('"') {
+        if let Ok(parsed) = serde_json::from_str::<String>(value) {
+            return parsed;
+        }
+    }
+    if value.starts_with('\'') && value.ends_with('\'') && value.len() >= 2 {
+        return value[1..value.len() - 1].replace("''", "'");
+    }
+    value.to_string()
+}
+
+fn parse_skill(text: &str) -> (String, String, String) {
+    let normalized = text.replace("\r\n", "\n");
+    if let Some(rest) = normalized.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---") {
+            let header = &rest[..end];
+            let body = rest[end + 4..].trim_start_matches('\n').to_string();
+            let mut name = String::new();
+            let mut description = String::new();
+            for line in header.lines() {
+                if let Some(value) = line.strip_prefix("name:") {
+                    name = parse_frontmatter_value(value);
+                } else if let Some(value) = line.strip_prefix("description:") {
+                    description = parse_frontmatter_value(value);
+                }
+            }
+            if !name.is_empty() {
+                return (name, description, body);
+            }
+        }
+    }
+    (String::new(), String::new(), normalized)
 }
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
@@ -177,6 +457,7 @@ pub struct AgentState {
     profile_dir: PathBuf,
     dsh_home: PathBuf,
     work_dir: PathBuf,
+    skills_dir: PathBuf,
 }
 
 impl AgentState {
@@ -191,6 +472,10 @@ impl AgentState {
         std::fs::create_dir_all(&dsh_home)
             .map_err(|e| format!("无法创建 DSH_HOME {}: {e}", dsh_home.display()))?;
         let profile_dir = dsh_home.join("profiles").join(PROFILE_NAME);
+        let skills_dir = app_data.join("skills");
+        if let Err(err) = ensure_builtin_skills(&skills_dir) {
+            eprintln!("[agent] 初始化内置技能失败: {err}");
+        }
         Ok(Self {
             runtime: Mutex::new(None),
             start_lock: Mutex::new(()),
@@ -198,6 +483,7 @@ impl AgentState {
             profile_dir,
             dsh_home,
             work_dir: app_data,
+            skills_dir,
         })
     }
 
@@ -270,8 +556,8 @@ impl AgentState {
         )
         .map_err(|e| format!("写入 pnpm-workspace.yaml 失败: {e}"))?;
 
-        let patch = format!(
-            "- insert:\n    - id: llm-pi-ai\n      name: '@deepseek-ai/dsh-llm-pi-ai'\n      config:\n        providers:\n          {provider}:\n            apiKeyEnv: {api_key_env}\n            displayName: {display_name}\n            api: openai-completions\n            baseURL: {base_url}\n            models:\n              - id: {model_id}\n                name: {model_name}\n                contextWindow: {context_window}\n                maxTokens: {max_tokens}\n- id: persistent-pwsh\n  disabled: true\n- id: persistent-bash\n  disabled: true\n- id: terminal-pwsh\n  disabled: true\n- id: terminal-bash\n  disabled: true\n",
+        let mut patch = format!(
+            "- insert:\n    - id: llm-pi-ai\n      name: '@deepseek-ai/dsh-llm-pi-ai'\n      config:\n        providers:\n          {provider}:\n            apiKeyEnv: {api_key_env}\n            displayName: {display_name}\n            api: openai-completions\n            baseURL: {base_url}\n            models:\n              - id: {model_id}\n                name: {model_name}\n                contextWindow: {context_window}\n                maxTokens: {max_tokens}\n",
             provider = PROVIDER_ID,
             api_key_env = yaml_string(API_KEY_ENV),
             display_name = yaml_string("TechWriter"),
@@ -284,6 +570,73 @@ impl AgentState {
             }),
             context_window = config.context_window,
             max_tokens = config.max_tokens,
+        );
+
+        patch.push_str("    - id: skill\n      name: '@deepseek-ai/dsh-skill'\n");
+        patch.push_str(&format!(
+            "    - id: skill-filesystem\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: {provider}\n        includeDefaultRoots: false\n        dshHome: {dsh_home}\n        agentsHome: {agents_home}\n        customSkillDirs:\n          - {skills_dir}\n        watch: true\n    - id: tool-skill\n      name: '@deepseek-ai/dsh-tool-skill'\n      config:\n        catalogDescriptionMaxLength: 300\n",
+            provider = yaml_string("techwriter"),
+            dsh_home = yaml_string(&self.dsh_home.to_string_lossy()),
+            agents_home = yaml_string(&self.work_dir.join("agents-home").to_string_lossy()),
+            skills_dir = yaml_string(&self.skills_dir.to_string_lossy()),
+        ));
+
+        let servers = config
+            .mcp_servers
+            .iter()
+            .filter(|server| server.enabled && !server.name.trim().is_empty())
+            .collect::<Vec<_>>();
+        for server in servers {
+            let name = server.name.trim();
+            let id = format!("mcp-{name}");
+            patch.push_str(&format!(
+                "    - id: {id}\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: {name}\n",
+                id = yaml_string(&id),
+                name = yaml_string(name),
+            ));
+            if server.transport.trim() == "stdio" {
+                patch.push_str(&format!(
+                    "        transport: stdio\n        command: {}\n",
+                    yaml_string(server.command.trim())
+                ));
+                if server.args.is_empty() {
+                    patch.push_str("        args: []\n");
+                } else {
+                    patch.push_str("        args:\n");
+                    for arg in &server.args {
+                        patch.push_str(&format!("          - {}\n", yaml_string(arg)));
+                    }
+                }
+                if !server.env.is_empty() {
+                    patch.push_str("        env:\n");
+                    for (key, value) in &server.env {
+                        patch.push_str(&format!(
+                            "          {}: {}\n",
+                            yaml_string(key),
+                            yaml_string(value)
+                        ));
+                    }
+                }
+            } else {
+                patch.push_str(&format!(
+                    "        transport: streamable-http\n        url: {}\n        startupTimeoutMs: 15000\n",
+                    yaml_string(server.url.trim())
+                ));
+                if !server.headers.is_empty() {
+                    patch.push_str("        headers:\n");
+                    for (key, value) in &server.headers {
+                        patch.push_str(&format!(
+                            "          {}: {}\n",
+                            yaml_string(key),
+                            yaml_string(value)
+                        ));
+                    }
+                }
+            }
+        }
+
+        patch.push_str(
+            "- id: persistent-pwsh\n  disabled: true\n- id: persistent-bash\n  disabled: true\n- id: terminal-pwsh\n  disabled: true\n- id: terminal-bash\n  disabled: true\n",
         );
         std::fs::write(self.profile_dir.join("cordis.patch.yml"), patch)
             .map_err(|e| format!("写入 profile patch 失败: {e}"))?;
@@ -618,6 +971,473 @@ fn normalize_dsh_path(path: PathBuf) -> Result<PathBuf, String> {
         return Err(format!("找不到 dsh 可执行文件: {}", path.display()));
     }
     Ok(path)
+}
+
+fn skill_file(skills_dir: &Path, name: &str) -> PathBuf {
+    skills_dir.join(name).join("SKILL.md")
+}
+
+fn boxed_skill(name: &str, description: String, body: String) -> SkillDetail {
+    SkillDetail {
+        name: name.to_string(),
+        description,
+        body,
+        builtin: name == TECHWRITER_GUIDE_NAME || name == WORKSPACE_GRAPH_NAME,
+    }
+}
+
+fn read_skill(skills_dir: &Path, name: &str) -> Result<SkillDetail, String> {
+    if !is_valid_skill_name(name) {
+        return Err(format!("无效的技能名: {name}"));
+    }
+    let path = skill_file(skills_dir, name);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("读取技能 {} 失败: {e}", path.display()))?;
+    let (parsed_name, description, body) = parse_skill(&text);
+    Ok(boxed_skill(
+        if parsed_name.is_empty() {
+            name
+        } else {
+            &parsed_name
+        },
+        description,
+        body,
+    ))
+}
+
+#[tauri::command]
+pub fn skill_list(state: State<'_, AgentState>) -> Result<Vec<SkillInfo>, String> {
+    let mut out = Vec::new();
+    let entries =
+        std::fs::read_dir(&state.skills_dir).map_err(|e| format!("读取技能目录失败: {e}"))?;
+    for entry in entries.flatten() {
+        if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !is_valid_skill_name(&name) {
+            continue;
+        }
+        if let Ok(detail) = read_skill(&state.skills_dir, &name) {
+            out.push(SkillInfo {
+                name: detail.name,
+                description: detail.description,
+                builtin: detail.builtin,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.builtin.cmp(&a.builtin).then_with(|| a.name.cmp(&b.name)));
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn skill_read(state: State<'_, AgentState>, name: String) -> Result<SkillDetail, String> {
+    read_skill(&state.skills_dir, name.trim())
+}
+
+#[tauri::command]
+pub fn skill_save(
+    state: State<'_, AgentState>,
+    name: String,
+    description: String,
+    body: String,
+) -> Result<SkillDetail, String> {
+    let name = name.trim().to_string();
+    if !is_valid_skill_name(&name) {
+        return Err("技能名只能使用小写字母、数字和连字符，例如 workspace-graph".to_string());
+    }
+    let description = description
+        .trim()
+        .replace('\n', " ")
+        .replace('\r', " ")
+        .to_string();
+    if description.is_empty() {
+        return Err("请填写技能描述".to_string());
+    }
+    if body.trim().is_empty() {
+        return Err("技能内容不能为空".to_string());
+    }
+    let dir = state.skills_dir.join(&name);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建技能目录失败: {e}"))?;
+    let text = format!(
+        "---\nname: {}\ndescription: {}\n---\n\n{}\n",
+        yaml_string(&name),
+        yaml_string(&description),
+        body.trim()
+    );
+    std::fs::write(dir.join("SKILL.md"), text).map_err(|e| format!("保存技能失败: {e}"))?;
+    read_skill(&state.skills_dir, &name)
+}
+
+#[tauri::command]
+pub fn skill_delete(state: State<'_, AgentState>, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if name == TECHWRITER_GUIDE_NAME || name == WORKSPACE_GRAPH_NAME {
+        return Err("内置技能不能删除；可修改内容，或使用“恢复内置技能”还原。".to_string());
+    }
+    if !is_valid_skill_name(name) {
+        return Err(format!("无效的技能名: {name}"));
+    }
+    let dir = state.skills_dir.join(name);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("删除技能失败: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn skill_restore_builtin(state: State<'_, AgentState>) -> Result<(), String> {
+    ensure_builtin_skills(&state.skills_dir)
+}
+
+fn normalize_rel(from_rel: &str, target: &str) -> Option<String> {
+    let target = target.trim().split('#').next().unwrap_or("").trim();
+    if target.is_empty()
+        || target.starts_with("http://")
+        || target.starts_with("https://")
+        || target.starts_with("mailto:")
+        || target.starts_with("data:")
+    {
+        return None;
+    }
+    let target = target.replace('\\', "/");
+    let mut parts: Vec<String> = if let Some(rest) = target.strip_prefix('/') {
+        rest.split('/').map(|part| part.to_string()).collect()
+    } else {
+        let parent = Path::new(from_rel)
+            .parent()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let mut parts: Vec<String> = if parent.is_empty() {
+            Vec::new()
+        } else {
+            parent.split('/').map(|part| part.to_string()).collect()
+        };
+        parts.extend(target.split('/').map(|part| part.to_string()));
+        parts
+    };
+    let mut out = Vec::new();
+    for part in parts.drain(..) {
+        match part.as_str() {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            _ => out.push(part),
+        }
+    }
+    if out.is_empty() {
+        return None;
+    }
+    let rel = out.join("/");
+    if !rel.to_ascii_lowercase().ends_with(".md") {
+        return None;
+    }
+    Some(rel)
+}
+
+fn extract_links(source: &str) -> Vec<String> {
+    let bytes = source.as_bytes();
+    let mut links = Vec::new();
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b']' && bytes[i + 1] == b'(' {
+            let image = i > 0 && bytes[i - 1] == b'!';
+            let start = i + 2;
+            let mut end = start;
+            while end < bytes.len() && bytes[end] != b')' {
+                end += 1;
+            }
+            if end < bytes.len() {
+                let raw = String::from_utf8_lossy(&bytes[start..end]).to_string();
+                let target = raw
+                    .trim()
+                    .trim_start_matches('<')
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches('>')
+                    .to_string();
+                if !image && !target.is_empty() {
+                    links.push(target.replace("%20", " "));
+                }
+                i = end;
+            }
+        }
+        i += 1;
+    }
+    links
+}
+
+fn collect_docs(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    if depth > 12 || out.len() >= 500 {
+        return;
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            if matches!(
+                name.as_str(),
+                "node_modules" | "target" | "dist" | "assets" | "vendor"
+            ) {
+                continue;
+            }
+            collect_docs(&path, out, depth + 1);
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+            .unwrap_or(false)
+        {
+            out.push(path);
+        }
+        if out.len() >= 500 {
+            return;
+        }
+    }
+}
+
+fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, String> {
+    if !workspace.is_dir() {
+        return Err(format!("工作区不存在或不是目录: {}", workspace.display()));
+    }
+    let mut files = Vec::new();
+    collect_docs(workspace, &mut files, 0);
+    files.sort();
+    files.truncate(max_docs.clamp(1, 300));
+
+    let mut docs: Vec<(String, String, Vec<String>, Vec<String>)> = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(workspace)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| path.to_string_lossy().to_string());
+        let source = match std::fs::read_to_string(&path) {
+            Ok(source) => source,
+            Err(_) => continue,
+        };
+        let mut title = String::new();
+        let mut headings = Vec::new();
+        for line in source.lines() {
+            let trimmed = line.trim_start();
+            if !trimmed.starts_with('#') {
+                continue;
+            }
+            let level = trimmed.chars().take_while(|c| *c == '#').count();
+            if level == 0 || level > 6 {
+                continue;
+            }
+            let text = trimmed[level..].trim().trim_end_matches('#').trim();
+            if text.is_empty() {
+                continue;
+            }
+            if title.is_empty() && level == 1 {
+                title = text.to_string();
+            }
+            if headings.len() < 16 {
+                headings.push(text.to_string());
+            }
+        }
+        if title.is_empty() {
+            title = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+        }
+        let mut links = Vec::new();
+        for target in extract_links(&source) {
+            if let Some(rel) = normalize_rel(&rel, &target) {
+                if !links.contains(&rel) {
+                    links.push(rel);
+                }
+            }
+        }
+        docs.push((rel, title, headings, links));
+    }
+
+    let by_rel: BTreeMap<String, usize> = docs
+        .iter()
+        .enumerate()
+        .map(|(index, (rel, ..))| (rel.clone(), index))
+        .collect();
+    let mut edges = BTreeSet::new();
+    let mut backlinks: Vec<Vec<String>> = vec![Vec::new(); docs.len()];
+    for (rel, _, _, links) in &docs {
+        for target in links {
+            if target == rel {
+                continue;
+            }
+            if let Some(&target_index) = by_rel.get(target) {
+                edges.insert((rel.clone(), target.clone()));
+                backlinks[target_index].push(rel.clone());
+            }
+        }
+    }
+
+    let mut out = String::new();
+    out.push_str("# TechWriter 工作区快照\n\n");
+    out.push_str(&format!("根目录: {}\n", workspace.display()));
+    out.push_str(&format!("文档数: {}\n\n", docs.len()));
+    out.push_str("## 文档索引\n\n");
+    for (index, (rel, title, headings, links)) in docs.iter().enumerate() {
+        out.push_str(&format!("### {rel}\n"));
+        out.push_str(&format!("- 标题: {title}\n"));
+        if headings.len() > 1 {
+            out.push_str(&format!(
+                "- 标题列表: {}\n",
+                headings
+                    .iter()
+                    .take(12)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            ));
+        }
+        if links.is_empty() {
+            out.push_str("- 出链: 无\n");
+        } else {
+            out.push_str(&format!(
+                "- 出链: {}\n",
+                links
+                    .iter()
+                    .take(20)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        out.push_str(&format!("- 被引用: {}\n\n", backlinks[index].len()));
+    }
+    out.push_str("## 关系边\n\n");
+    if edges.is_empty() {
+        out.push_str("（无 Markdown 链接关系）\n");
+    } else {
+        for (from, to) in &edges {
+            out.push_str(&format!("{from} -> {to}\n"));
+        }
+    }
+    out.push_str("\n## 说明\n\n");
+    out.push_str("只包含 Markdown 链接可解析的文档关系；纯文本提及不算边。编辑后需要重新生成。\n");
+
+    const MAX_CHARS: usize = 90_000;
+    if out.chars().count() > MAX_CHARS {
+        let mut truncated = String::new();
+        for ch in out.chars().take(MAX_CHARS) {
+            truncated.push(ch);
+        }
+        truncated.push_str("\n\n（快照过长，已截断；可减少工作区文档数量或使用更精确的提问。）\n");
+        return Ok(truncated);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn agent_workspace_context(
+    workspace: String,
+    max_docs: Option<usize>,
+) -> Result<String, String> {
+    let path = PathBuf::from(workspace.trim());
+    workspace_snapshot(&path, max_docs.unwrap_or(120))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(name: &str) -> PathBuf {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("src-tauri should have a parent");
+        let root = project.join(".tmp-dsh-test").join(name);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("dsh-home").join("profiles")).unwrap();
+        root
+    }
+
+    fn test_state(root: &Path) -> AgentState {
+        AgentState {
+            runtime: Mutex::new(None),
+            start_lock: Mutex::new(()),
+            config_path: root.join("agent-config.json"),
+            profile_dir: root.join("dsh-home").join("profiles").join(PROFILE_NAME),
+            dsh_home: root.join("dsh-home"),
+            work_dir: root.to_path_buf(),
+            skills_dir: root.join("skills"),
+        }
+    }
+
+    #[test]
+    fn normalize_rel_handles_relative_and_fragment_links() {
+        assert_eq!(
+            normalize_rel("guide/intro.md", "../refs/api.md"),
+            Some("refs/api.md".to_string())
+        );
+        assert_eq!(
+            normalize_rel("guide/intro.md", "next.md#section"),
+            Some("guide/next.md".to_string())
+        );
+        assert_eq!(
+            normalize_rel("guide/intro.md", "https://example.com/a.md"),
+            None
+        );
+        assert_eq!(normalize_rel("guide/intro.md", "image.png"), None);
+    }
+
+    #[test]
+    fn workspace_snapshot_finds_links_and_backlinks() {
+        let root = temp_root("workspace-snapshot");
+        std::fs::write(root.join("a.md"), "# A\n\n见 [B](b.md)。\n").unwrap();
+        std::fs::write(root.join("b.md"), "# B\n\n## Details\n\n[back](a.md)\n").unwrap();
+        let snapshot = workspace_snapshot(&root, 20).unwrap();
+        assert!(snapshot.contains("文档数: 2"));
+        assert!(snapshot.contains("a.md -> b.md"));
+        assert!(snapshot.contains("b.md -> a.md"));
+        assert!(snapshot.contains("### a.md"));
+        assert!(snapshot.contains("标题: A"));
+    }
+
+    #[test]
+    fn skill_frontmatter_handles_quoted_values() {
+        let text = "---\nname: \"demo-skill\"\ndescription: \"a: b \\\"c\\\"\"\n---\n\nBody\n";
+        let (name, description, body) = parse_skill(text);
+        assert_eq!(name, "demo-skill");
+        assert_eq!(description, "a: b \"c\"");
+        assert_eq!(body, "Body\n");
+    }
+
+    #[test]
+    fn ensure_profile_writes_skill_and_mcp_plugins() {
+        let root = temp_root("profile-plugins");
+        let state = test_state(&root);
+        let config = AgentConfig {
+            base_url: "http://127.0.0.1:18765/v1".to_string(),
+            model_id: "test-model".to_string(),
+            mcp_servers: vec![McpServerConfig {
+                name: "amd-doc-search".to_string(),
+                transport: "streamable-http".to_string(),
+                url: "https://ross.amd.com/mcp/doc-search".to_string(),
+                ..McpServerConfig::default()
+            }],
+            ..AgentConfig::default()
+        };
+        state.ensure_profile(&config).unwrap();
+        let patch = std::fs::read_to_string(state.profile_dir.join("cordis.patch.yml")).unwrap();
+        assert!(patch.contains("skill-filesystem"));
+        assert!(patch.contains("tool-skill"));
+        assert!(patch.contains("dsh-mcp-client"));
+        assert!(patch.contains("serverName"));
+        assert!(patch.contains("amd-doc-search"));
+        assert!(patch.contains("includeDefaultRoots: false"));
+        assert!(patch.contains("disabled: true"));
+    }
 }
 
 #[tauri::command]

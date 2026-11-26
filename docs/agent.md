@@ -49,14 +49,52 @@ Ollama 示例：
 - 面板顶部可以新建会话、停止本地 DSH 进程、打开设置。
 - 文档内容只作为材料发送，助手不会自动改写当前编辑器里的文件。
 
+### 3.1 技能库
+
+面板头部的 `S` 按钮打开技能库。技能是放在应用数据目录 `skills/<name>/SKILL.md` 的 Markdown 指令包，frontmatter 包含 `name`、`description`；助手会在需要时通过 DSH 的 `skill` 工具加载。
+
+- 内置 `techwriter-guide`（TechWriter 功能与工作流）和 `workspace-graph`（如何读写工作区图谱快照）。
+- 可以新建、编辑、删除自定义技能；内置技能可以恢复默认内容，但不会被删除。
+- 技能文件在应用数据目录，不进入当前工作区，也不会被 Git 跟踪。
+
+### 3.2 工作区图谱
+
+面板头部的 `◎` 按钮打开工作区图谱。点击「重新扫描」后，TechWriter 会扫描当前工作区的 Markdown 文档，生成一份包含标题、出链、被引用次数和 `from -> to` 关系的 Markdown 快照；点击「附加到下一次消息」后，快照只随下一条消息发送一次。
+
+快照有文档数量和 90,000 字符上限，适合让助手理解「这个工作区有哪些文档、它们如何互相引用」，而不是替代全文阅读。扫描不修改任何文件。
+
+### 3.3 MCP 服务器
+
+「AI 设置」里的 `MCP Servers` 是一个 JSON 数组，每个条目对应一个 DSH `mcp-client` 实例：
+
+```json
+[
+  {
+    "name": "amd-doc-search",
+    "transport": "streamable-http",
+    "url": "https://ross.amd.com/mcp/doc-search",
+    "headers": {},
+    "enabled": true
+  }
+]
+```
+
+- `transport` 支持 `streamable-http` 和 `stdio`。
+- `stdio` 需要 `command`，可选 `args`、`env`；`streamable-http` 需要 `url`，可选 `headers`。
+- 设置页的「填入 AMD 文档搜索」按钮会写入上面的 AMD doc search 预设，无需本地包。
+- 保存后重启 DSH；工具会以 `mcp__<serverName>__<tool>` 出现在模型工具列表中。
+
 ## 4. 安全边界
 
-TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久 shell 和 terminal 工具。当前模型可见的工具只有：
+TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久 shell 和 terminal 工具。当前模型可见的工具包括：
 
 - `read_image`：读取图片；
-- `working_directory`：读取/切换工作目录。
+- `working_directory`：读取/切换工作目录；
+- `skill`：按需加载技能说明；
+- `mcp__<serverName>__<tool>`：已启用的 MCP 工具，例如 AMD doc search；
+- MCP resource 读取工具。
 
-没有文件写入、shell 执行、网页访问或子代理工具。API Key 只经环境变量传给 DSH 子进程，不写进 profile；本地 `agent-config.json` 中会保存一份明文配置，方便下次启动，敏感环境请自行保护应用数据目录。
+没有文件写入、shell 执行、网页抓取或子代理工具。API Key 只经环境变量传给 DSH 子进程，不写进 profile；本地 `agent-config.json` 中会保存一份明文配置，方便下次启动，敏感环境请自行保护应用数据目录。MCP server 的 `env` 也会进入 profile patch，不要把密钥写进不需要它的 MCP 配置。
 
 ## 5. 当前限制
 
@@ -65,10 +103,12 @@ TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久
 - SDK 没有取消单次请求的接口；面板上的「停止」会终止本地 DSH 进程，再发消息时重新启动。
 - 首版在 Windows 上验证了编译、mock 端到端和 profile 生成；Linux 走同一套 Rust 代码，但尚未在 Linux 实机跑通。
 - 本机沙箱下 WebView2 无法创建窗口，因此界面只做了静态/语法检查，未做真实点击验证。
+- skills 插件启用后，DSH 的 Windows sandbox 还会注册一个 `diagnose-windows-sandbox-acl` 内置技能；它不属于 TechWriter 技能库，但会出现在模型技能目录里。
+- MCP 工具在 DSH 启动时注册；修改 MCP 配置后需要停止并重新发送消息。AMD 端点不可达时会启动失败，当前没有自动降级。
 
 ## 6. 代码位置
 
-- `src-tauri/src/agent.rs`：配置、profile 生成、DSH 进程、JSON-RPC、事件与命令。
-- `ui/js/agent.js`、`ui/css/agent.css`：浮层面板、设置、事件渲染。
-- `src-tauri/src/main.rs`：注册 `AgentState` 与 8 个 `agent_*` 命令。
+- `src-tauri/src/agent.rs`：配置、profile 生成、DSH 进程、JSON-RPC、技能/MCP/工作区快照与命令。
+- `ui/js/agent.js`、`ui/css/agent.css`：浮层面板、设置、技能库、工作区图谱、事件渲染。
+- `src-tauri/src/main.rs`：注册 `AgentState` 与 `agent_*` / `skill_*` 命令。
 - `ui/index.html`：加载 agent 样式与脚本。
