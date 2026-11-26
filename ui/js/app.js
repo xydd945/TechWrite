@@ -151,7 +151,7 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'agent'];
   var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
@@ -213,7 +213,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', agent: 'AI 助手', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -250,6 +250,7 @@
   var rightView = read('sf-desk-rb-view') || 'control';
   if (rightView !== 'control' && SIDE_VIEWS.indexOf(rightView) < 0) rightView = 'control';
   if (leftView === rightView) rightView = 'control';
+  var agentRestoreWidth = 0;
   var sidebarHidden = read('sf-desk-sb-hidden') === '1';
   var rightHidden = read('sf-desk-rb-hidden') === '1';
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
@@ -543,7 +544,13 @@
       toggle.title = rightHidden ? '展开次级侧栏' : '收起次级侧栏';
     }
     document.body.classList.toggle('rb-hidden', rightHidden);
+    if (rightHidden && window.innerWidth <= 1000) document.body.classList.remove('rb-open');
     store('sf-desk-rb-hidden', rightHidden ? '1' : '0');
+    if (window.SF && SF.agent) {
+      if (rightHidden) SF.agent.deactivate();
+      else if (rightView === 'agent') SF.agent.activate();
+    }
+    if (!rightHidden) applyViews();
   }
   function setLeftView(name) {
     if (SIDE_VIEWS.indexOf(name) < 0) return;
@@ -570,10 +577,32 @@
       sidebarHidden = true;
       store('sf-desk-sb-hidden', '1');
     }
+    var previous = rightView;
+    var previousWidth = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--rbw')
+    ) || 0;
+    if (previous === 'agent' && name !== 'agent' && window.SF && SF.agent) {
+      SF.agent.deactivate();
+    }
+    if (name === 'agent' && previous !== 'agent') {
+      var savedBase = parseInt(read('sf-desk-rbw'), 10);
+      var baseWidth = savedBase >= 210 && savedBase <= 520 ? savedBase : previousWidth;
+      agentRestoreWidth = baseWidth >= 210 && baseWidth <= 520 ? baseWidth : 232;
+      if (SF.appActions && SF.appActions.setRightWidth) {
+        SF.appActions.setRightWidth(Math.max(420, previousWidth || 0));
+      }
+    } else if (previous === 'agent' && name !== 'agent' && agentRestoreWidth) {
+      if (SF.appActions && SF.appActions.setRightWidth) {
+        SF.appActions.setRightWidth(agentRestoreWidth);
+      }
+      agentRestoreWidth = 0;
+    }
     rightView = name;
+    if (name === 'agent' && window.innerWidth <= 1000) document.body.classList.add('rb-open');
     applyRightbar(false);
     store('sf-desk-rb-view', rightView);
     applyViews();
+    if (name === 'agent' && window.SF && SF.agent) SF.agent.activate();
     if (name === 'terms') renderTerms();
     if (name === 'registers') renderRegisters();
     if (name === 'links') renderLinks();
@@ -10673,7 +10702,13 @@
       }
       document.documentElement.style.setProperty('--rbw', rbWidth + 'px');
     }
-    setRightWidth(rbWidth);
+    if (rightView === 'agent') agentRestoreWidth = rbWidth;
+    setRightWidth(rightView === 'agent' ? Math.max(rbWidth, 420) : rbWidth);
+    if (window.SF) {
+      SF.appActions = SF.appActions || {};
+      SF.appActions.setRightWidth = setRightWidth;
+      SF.appActions.getRightWidth = function () { return rbWidth; };
+    }
     if (rbHandle) {
       rbHandle.addEventListener('pointerdown', function (event) {
         if (event.button !== 0 && event.pointerType === 'mouse') return;
@@ -11738,6 +11773,8 @@
   }
 
   window.SF.appActions = {
+    setRightView: function (name) { setRightView(name); },
+    hideRightbar: function () { applyRightbar(true); },
     prepareGitSwitch: async function () {
       if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {
         await saveNow(true);

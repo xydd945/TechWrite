@@ -550,6 +550,27 @@ body.agent-open #agent-launcher { display: none; }
 #agent-panel.agent-resizing * { cursor: var(--agent-resize-cursor, nwse-resize) !important; }
 #agent-panel.agent-moving, #agent-panel.agent-moving * { cursor: grabbing !important; user-select: none; }
 
+/* Docked in the secondary sidebar: fill the panel host, never float. */
+#rightbar #agent-panel {
+  position: static;
+  inset: auto;
+  left: auto;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: auto;
+}
+#rightbar #agent-panel .agent-head { cursor: default; }
+#rightbar #agent-panel #agent-resize { display: none; }
+
 @keyframes agent-pulse { 0%, 100% { opacity: .45; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
 @keyframes agent-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 

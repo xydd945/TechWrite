@@ -31,6 +31,8 @@
     { label: '检查结构', text: '请检查当前文档的结构和逻辑，指出可以改进的地方。' }
   ];
 
+  var docked = false;
+
   var state = {
     config: null,
     loaded: false,
@@ -505,10 +507,18 @@
   }
 
   function open() {
+    if (window.SF && SF.appActions && SF.appActions.setRightView) {
+      SF.appActions.setRightView('agent');
+      return;
+    }
+    activate();
+  }
+
+  function activate() {
+    docked = true;
     state.open = true;
     el.panel.classList.remove('hidden');
     document.body.classList.add('agent-open');
-    clampPanel();
     if (!state.loaded) loadConfig();
     updateStats();
     updateSendState();
@@ -516,10 +526,19 @@
     scrollToBottom();
   }
 
-  function close() {
+  function deactivate() {
     state.open = false;
+    docked = false;
     el.panel.classList.add('hidden');
     document.body.classList.remove('agent-open');
+  }
+
+  function close() {
+    if (window.SF && SF.appActions && SF.appActions.hideRightbar) {
+      SF.appActions.hideRightbar();
+      return;
+    }
+    deactivate();
   }
 
   function loadConfig() {
@@ -1324,6 +1343,7 @@
   }
 
   function startMove(event) {
+    if (docked) return;
     if (event.button !== undefined && event.button !== 0) return;
     var target = event.target;
     if (target && target.closest && target.closest('button, input, textarea, select, a')) return;
@@ -1332,6 +1352,7 @@
   }
 
   function startResize(event) {
+    if (docked) return;
     if (event.button !== undefined && event.button !== 0) return;
     event.preventDefault();
     var dir = (event.currentTarget && event.currentTarget.dataset.dir) || 'sw';
@@ -1340,7 +1361,7 @@
 
   function clampPanel() {
     if (!el.panel || el.panel.classList.contains('hidden')) return;
-    if (geometry) return;
+    if (docked || geometry) return;
     applyGeometry(clampGeometry(panelBox()));
   }
 
@@ -1377,6 +1398,7 @@
   }
 
   function applySavedSize() {
+    if (docked) return;
     try {
       var raw = localStorage.getItem('techwriter.agent.size');
       if (!raw) return;
@@ -2098,7 +2120,27 @@
     build();
     listenEvents();
     loadConfig();
-    window.SF.agent = { open: open, close: close, newSession: newSession };
+    window.SF.agent = {
+      open: open,
+      close: close,
+      activate: activate,
+      deactivate: deactivate,
+      newSession: newSession
+    };
+    var restoreTries = 0;
+    function restoreRightView() {
+      try {
+        if (localStorage.getItem('sf-desk-rb-view') !== 'agent') return;
+        if (localStorage.getItem('sf-desk-rb-hidden') === '1') return;
+        if (window.SF.appActions && SF.appActions.setRightView &&
+            SF.appActions.setRightWidth) {
+          SF.appActions.setRightView('agent');
+          return;
+        }
+      } catch (err) { /* ignore */ }
+      if (restoreTries++ < 100) setTimeout(restoreRightView, 50);
+    }
+    restoreRightView();
   }
 
   if (document.readyState === 'loading') {
