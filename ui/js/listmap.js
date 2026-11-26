@@ -124,6 +124,12 @@ window.SF.listmap = (function () {
     button.setAttribute('aria-pressed', 'false');
   }
 
+  function selectionInside(el) {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.anchorNode) return false;
+    return el.contains(sel.anchorNode);
+  }
+
   function wrapList(list) {
     var parent = list.parentNode;
     if (!parent) return;
@@ -155,7 +161,9 @@ window.SF.listmap = (function () {
     var lists = root.querySelectorAll('ul,ol');
     var top = [];
     for (var i = 0; i < lists.length; i++) {
-      if (isTopLevelList(lists[i])) top.push(lists[i]);
+      if (!isTopLevelList(lists[i])) continue;
+      if (selectionInside(lists[i]) || lists[i].contains(document.activeElement)) continue;
+      top.push(lists[i]);
     }
     top.forEach(wrapList);
   }

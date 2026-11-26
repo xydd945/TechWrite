@@ -8696,6 +8696,8 @@
     }
   });
 
+  doc.addEventListener('focusout', function () { scheduleListmap(); });
+
   source.addEventListener('input', function () {
     if (!isEditable()) return;
     current.md = source.value;
