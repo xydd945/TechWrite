@@ -554,7 +554,9 @@ body.agent-open #agent-launcher { display: none; }
 
 @media (max-width: 720px) {
   #agent-launcher { right: 14px; bottom: 14px; }
-  #agent-panel { right: 8px; left: 8px; bottom: 8px; width: auto !important; height: calc(100vh - 20px) !important; max-height: none; }
+  /* 只在 JS 还没有写入内联几何时提供窄屏默认值；不要用 !important，
+     否则拖动/缩放时内联 width/height 会被这里的全屏规则覆盖，表现为“一拖就放大”。 */
+  #agent-panel { right: 8px; left: 8px; bottom: 8px; width: auto; height: calc(100vh - 20px); max-height: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
