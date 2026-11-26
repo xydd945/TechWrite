@@ -18,6 +18,7 @@
     modelName: 'DeepSeek Chat',
     contextWindow: 1048576,
     maxTokens: 8192,
+    reasoningEffort: '',
     systemPrompt: '你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。',
     autoApprove: false,
     mcpServers: []
@@ -189,11 +190,29 @@
     el.input.placeholder = '问点什么，或让我总结当前文档…';
     el.input.setAttribute('aria-label', '给 AI 助手发消息');
     var bar = node('div', 'agent-composer-bar');
+    el.reasoning = node('select', 'agent-reasoning');
+    el.reasoning.id = 'agent-reasoning';
+    el.reasoning.title = '推理强度';
+    el.reasoning.setAttribute('aria-label', '推理强度');
+    [
+      ['', '推理 · 自动'],
+      ['low', '推理 · 低'],
+      ['medium', '推理 · 中'],
+      ['high', '推理 · 高'],
+      ['max', '推理 · Max'],
+      ['off', '推理 · 关闭']
+    ].forEach(function (item) {
+      var option = node('option', '', item[1]);
+      option.value = item[0];
+      el.reasoning.appendChild(option);
+    });
+    el.reasoning.addEventListener('change', changeReasoning);
     el.hint = node('span', 'agent-hint', '当前文档会随消息发送');
     el.hint.id = 'agent-hint';
     el.sendButton = node('button', 'agent-send', '发送');
     el.sendButton.type = 'button';
     el.sendButton.id = 'agent-send';
+    bar.appendChild(el.reasoning);
     bar.appendChild(el.hint);
     bar.appendChild(el.sendButton);
     composer.appendChild(el.selection);
@@ -590,12 +609,71 @@
     return api.invoke('agent_config_get').then(function (raw) {
       state.config = normalizeConfig(raw);
       state.contextWindow = state.contextWindow || state.config.contextWindow;
+      syncReasoningSelect();
       updateStats();
       return state.config;
     }).catch(function (err) {
       state.config = normalizeConfig(null);
       if (state.open) appendSystem('无法读取 AI 配置：' + errorText(err));
       return state.config;
+    });
+  }
+
+  function reasoningValue(value) {
+    var v = String(value == null ? '' : value).trim().toLowerCase();
+    if (v === 'auto' || v === 'default') return '';
+    return ['', 'off', 'low', 'medium', 'high', 'max'].indexOf(v) >= 0 ? v : '';
+  }
+
+  function syncReasoningSelect() {
+    if (!el.reasoning) return;
+    el.reasoning.value = reasoningValue(state.config && state.config.reasoningEffort);
+  }
+
+  function changeReasoning() {
+    if (!el.reasoning) return;
+    var next = reasoningValue(el.reasoning.value);
+    var prev = reasoningValue(state.config && state.config.reasoningEffort);
+    if (next === prev) return;
+    if (!state.config) {
+      syncReasoningSelect();
+      return;
+    }
+    if (state.busy) {
+      syncReasoningSelect();
+      appendSystem('请等待当前回答结束后再切换推理强度。');
+      return;
+    }
+    var config = normalizeConfig(Object.assign({}, state.config, { reasoningEffort: next }));
+    var wasStarted = !!state.started;
+    var sid = state.sessionId;
+    el.reasoning.disabled = true;
+    api.invoke('agent_config_set', { config: config }).then(function (saved) {
+      state.config = normalizeConfig(saved);
+      state.started = false;
+      syncReasoningSelect();
+      if (!wasStarted || !sid) {
+        appendSystem('推理强度已保存，下一次发送生效。');
+        return null;
+      }
+      var startedNow = false;
+      return api.invoke('agent_start').then(function () {
+        startedNow = true;
+        return api.invoke('agent_session_resume', { sessionId: sid });
+      }).then(function () {
+        state.started = true;
+        state.sessionId = sid;
+        appendSystem('推理强度已切换，当前会话已恢复。');
+      }).catch(function (err) {
+        state.started = startedNow;
+        state.sessionId = null;
+        appendSystem('推理强度已切换，但当前会话未能恢复：' + errorText(err) + '。下一次发送会新建会话。');
+      });
+    }).catch(function (err) {
+      syncReasoningSelect();
+      appendSystem('切换推理强度失败：' + errorText(err));
+    }).then(function () {
+      el.reasoning.disabled = false;
     });
   }
 
@@ -609,6 +687,7 @@
       modelName: raw.modelName || DEFAULT_CONFIG.modelName,
       contextWindow: Number(raw.contextWindow) > 0 ? Number(raw.contextWindow) : DEFAULT_CONFIG.contextWindow,
       maxTokens: Number(raw.maxTokens) > 0 ? Number(raw.maxTokens) : DEFAULT_CONFIG.maxTokens,
+      reasoningEffort: reasoningValue(raw.reasoningEffort),
       systemPrompt: raw.systemPrompt || DEFAULT_CONFIG.systemPrompt,
       autoApprove: !!raw.autoApprove,
       mcpServers: Array.isArray(raw.mcpServers) ? raw.mcpServers.filter(function (item) {
@@ -668,6 +747,7 @@
       modelName: document.getElementById('agent-model-name').value.trim(),
       contextWindow: isFinite(contextWindow) && contextWindow > 0 ? contextWindow : DEFAULT_CONFIG.contextWindow,
       maxTokens: isFinite(maxTokens) && maxTokens > 0 ? maxTokens : DEFAULT_CONFIG.maxTokens,
+      reasoningEffort: reasoningValue(state.config && state.config.reasoningEffort),
       systemPrompt: document.getElementById('agent-system-prompt').value.trim(),
       autoApprove: !!(el.autoApprove && el.autoApprove.checked),
       mcpServers: mcpServers
@@ -701,6 +781,7 @@
     el.settingsError.textContent = '';
     api.invoke('agent_config_set', { config: config }).then(function (saved) {
       state.config = normalizeConfig(saved);
+      syncReasoningSelect();
       state.started = false;
       state.sessionId = null;
       state.rendered = Object.create(null);

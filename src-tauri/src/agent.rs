@@ -66,6 +66,10 @@ pub struct AgentConfig {
     pub model_name: String,
     pub context_window: u64,
     pub max_tokens: u64,
+    /// DSH/pi-ai reasoning effort: empty means the provider default.
+    /// Known DeepSeek levels are off/low/high/max.
+    #[serde(default)]
+    pub reasoning_effort: String,
     pub system_prompt: String,
     /// Automatically answer DSH approval requests with `allowed-once`.
     /// This disables the approval UI, not the tool itself; keep it off by default.
@@ -85,6 +89,7 @@ impl Default for AgentConfig {
             model_name: "DeepSeek Chat".to_string(),
             context_window: 1_048_576,
             max_tokens: 8_192,
+            reasoning_effort: String::new(),
             system_prompt: DEFAULT_SYSTEM_PROMPT.to_string(),
             auto_approve: false,
             mcp_servers: Vec::new(),
@@ -117,6 +122,12 @@ impl AgentConfig {
         }
         if self.max_tokens == 0 {
             return Err("最大输出 tokens 必须大于 0".to_string());
+        }
+        let effort = self.reasoning_effort.trim();
+        if !effort.is_empty() && !matches!(effort, "off" | "low" | "medium" | "high" | "max") {
+            return Err(format!(
+                "推理强度必须是 off/low/medium/high/max 之一，当前为 {effort}"
+            ));
         }
         let mut seen = BTreeSet::new();
         for server in &self.mcp_servers {
@@ -871,6 +882,14 @@ impl AgentState {
             max_tokens = config.max_tokens,
         );
 
+        // Hand-declared pi-ai models need an explicit level -> wire-value map;
+        // without it DSH rejects the initialize reasoningEffort.
+        if !config.reasoning_effort.trim().is_empty() {
+            patch.push_str(
+                "                reasoningEfforts:\n                  off:\n                  low: low\n                  medium: medium\n                  high: high\n                  max: max\n",
+            );
+        }
+
         patch.push_str(
             "    - id: commands\n      name: '@deepseek-ai/dsh-commands'\n    - id: subagent\n      name: '@deepseek-ai/dsh-subagent'\n    - id: agent-team\n      name: '@deepseek-ai/dsh-agent-team'\n      config:\n        maxTasks: 256\n    - id: tool-agent-team\n      name: '@deepseek-ai/dsh-tool-agent-team'\n    - id: subagent-spawn-in-process\n      name: '@deepseek-ai/dsh-subagent-spawn-in-process'\n      config:\n        providerName: spawn\n    - id: subagent-fork-in-process\n      name: '@deepseek-ai/dsh-subagent-fork-in-process'\n      config:\n        providerName: fork\n    - id: tool-subagent-control\n      name: '@deepseek-ai/dsh-tool-subagent-control'\n      config:\n        interrupt: false\n    - id: tool-subagent\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: spawn\n        toolName: subagent\n    - id: tool-subagent-fork\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: fork\n        toolName: subagent_fork\n",
         );
@@ -1049,20 +1068,18 @@ impl AgentState {
             workspace: workspace.clone(),
         });
 
-        let init = runtime
-            .request(
-                "initialize",
-                json!({
-                    "cwd": workspace.to_string_lossy(),
-                    "approvalRequests": true,
-                    "provider": PROVIDER_ID,
-                    "model": config.model_id.trim(),
-                    "maxTokens": config.max_tokens,
-                    "capabilities": { "userQuestions": true },
-                }),
-                60,
-            )
-            .await;
+        let mut init_params = json!({
+            "cwd": workspace.to_string_lossy(),
+            "approvalRequests": true,
+            "provider": PROVIDER_ID,
+            "model": config.model_id.trim(),
+            "maxTokens": config.max_tokens,
+            "capabilities": { "userQuestions": true },
+        });
+        if !config.reasoning_effort.trim().is_empty() {
+            init_params["reasoningEffort"] = json!(config.reasoning_effort.trim());
+        }
+        let init = runtime.request("initialize", init_params, 60).await;
 
         if let Err(err) = init {
             runtime.stop().await;
@@ -1139,10 +1156,7 @@ async fn read_stdout(
                         "status": params.get("status").cloned().unwrap_or(Value::Null),
                     })),
                     "approval/request" => {
-                        let tool_name = params
-                            .get("toolName")
-                            .cloned()
-                            .unwrap_or(Value::Null);
+                        let tool_name = params.get("toolName").cloned().unwrap_or(Value::Null);
                         let mut auto_approved = false;
                         if auto_approve {
                             if let Some(rpc_id) = id {
@@ -1161,15 +1175,11 @@ async fn read_stdout(
                                         auto_approved = true;
                                         eprintln!(
                                             "[agent] auto-approved approval request for {}",
-                                            tool_name
-                                                .as_str()
-                                                .unwrap_or("unknown tool")
+                                            tool_name.as_str().unwrap_or("unknown tool")
                                         );
                                     }
                                     Err(err) => {
-                                        eprintln!(
-                                            "[agent] auto-approve write failed: {err}"
-                                        );
+                                        eprintln!("[agent] auto-approve write failed: {err}");
                                     }
                                 }
                             }
@@ -1906,6 +1916,7 @@ mod tests {
         let config = AgentConfig {
             base_url: "http://127.0.0.1:18765/v1".to_string(),
             model_id: "test-model".to_string(),
+            reasoning_effort: "max".to_string(),
             mcp_servers: vec![McpServerConfig {
                 name: "amd-doc-search".to_string(),
                 transport: "streamable-http".to_string(),
@@ -1928,6 +1939,8 @@ mod tests {
         assert!(patch.contains("id: commands"));
         assert!(patch.contains("id: subagent"));
         assert!(patch.contains("tool-subagent-fork"));
+        assert!(patch.contains("reasoningEfforts:"));
+        assert!(patch.contains("max: max"));
         #[cfg(windows)]
         {
             assert!(patch.contains("id: terminal-pwsh"));
