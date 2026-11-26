@@ -31,8 +31,8 @@ body.agent-open #agent-launcher { display: none; }
   z-index: 95;
   width: 440px;
   max-width: calc(100vw - 32px);
-  height: min(640px, calc(100vh - 96px));
-  min-height: 360px;
+  height: min(640px, calc(100vh - 32px));
+  min-height: min(360px, calc(100vh - 32px));
   display: flex;
   flex-direction: column;
   overflow: hidden;

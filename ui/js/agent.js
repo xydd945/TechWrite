@@ -239,6 +239,7 @@
     });
 
     window.addEventListener('resize', clampPanel);
+    watchViewport();
     applySavedSize();
     renderEmpty();
     updateSendState();
@@ -1125,6 +1126,33 @@
     return 'nwse-resize';
   }
 
+  function viewportSize() {
+    return {
+      w: Math.max(1, window.innerWidth || document.documentElement.clientWidth || 0),
+      h: Math.max(1, window.innerHeight || document.documentElement.clientHeight || 0)
+    };
+  }
+
+  function minPanelWidth() {
+    var v = viewportSize();
+    return Math.max(1, Math.min(RESIZE_MIN_W, v.w - RESIZE_MARGIN * 2));
+  }
+
+  function minPanelHeight() {
+    var v = viewportSize();
+    return Math.max(1, Math.min(RESIZE_MIN_H, v.h - RESIZE_MARGIN * 2));
+  }
+
+  function maxPanelWidth() {
+    var v = viewportSize();
+    return Math.max(1, v.w - RESIZE_MARGIN * 2);
+  }
+
+  function maxPanelHeight() {
+    var v = viewportSize();
+    return Math.max(1, v.h - RESIZE_MARGIN * 2);
+  }
+
   function saveGeometry() {
     try {
       localStorage.setItem('techwriter.agent.size', JSON.stringify({
@@ -1138,10 +1166,11 @@
 
   function centerPanel() {
     var rect = el.panel.getBoundingClientRect();
-    var width = Math.max(RESIZE_MIN_W, Math.min(rect.width, window.innerWidth - RESIZE_MARGIN * 2));
-    var height = Math.max(RESIZE_MIN_H, Math.min(rect.height, window.innerHeight - RESIZE_MARGIN * 2));
-    el.panel.style.left = Math.max(RESIZE_MARGIN, (window.innerWidth - width) / 2) + 'px';
-    el.panel.style.top = Math.max(RESIZE_MARGIN, (window.innerHeight - height) / 2) + 'px';
+    var v = viewportSize();
+    var width = Math.max(minPanelWidth(), Math.min(rect.width, maxPanelWidth()));
+    var height = Math.max(minPanelHeight(), Math.min(rect.height, maxPanelHeight()));
+    el.panel.style.left = Math.max(RESIZE_MARGIN, (v.w - width) / 2) + 'px';
+    el.panel.style.top = Math.max(RESIZE_MARGIN, (v.h - height) / 2) + 'px';
     el.panel.style.right = 'auto';
     el.panel.style.bottom = 'auto';
     el.panel.style.maxWidth = 'none';
@@ -1167,8 +1196,8 @@
     var startY = event.clientY;
     var startLeft = rect.left;
     var startTop = rect.top;
-    var width = rect.width;
-    var height = rect.height;
+    var width = Math.min(rect.width, maxPanelWidth());
+    var height = Math.min(rect.height, maxPanelHeight());
     el.panel.classList.add('agent-moving');
     el.panel.style.left = startLeft + 'px';
     el.panel.style.top = startTop + 'px';
@@ -1179,8 +1208,9 @@
     el.panel.style.height = height + 'px';
 
     function move(ev) {
-      var left = Math.max(RESIZE_MARGIN, Math.min(startLeft + ev.clientX - startX, window.innerWidth - RESIZE_MARGIN - width));
-      var top = Math.max(RESIZE_MARGIN, Math.min(startTop + ev.clientY - startY, window.innerHeight - RESIZE_MARGIN - height));
+      var v = viewportSize();
+      var left = Math.max(RESIZE_MARGIN, Math.min(startLeft + ev.clientX - startX, v.w - RESIZE_MARGIN - width));
+      var top = Math.max(RESIZE_MARGIN, Math.min(startTop + ev.clientY - startY, v.h - RESIZE_MARGIN - height));
       el.panel.style.left = left + 'px';
       el.panel.style.top = top + 'px';
     }
@@ -1207,8 +1237,6 @@
     var startTop = rect.top;
     var startW = rect.width;
     var startH = rect.height;
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
     el.panel.classList.add('agent-resizing');
     el.panel.style.setProperty('--agent-resize-cursor', resizeCursor(dir));
     el.panel.style.left = startLeft + 'px';
@@ -1222,32 +1250,37 @@
     function move(ev) {
       var dx = ev.clientX - startX;
       var dy = ev.clientY - startY;
+      var v = viewportSize();
+      var minW = minPanelWidth();
+      var minH = minPanelHeight();
+      var maxW = maxPanelWidth();
+      var maxH = maxPanelHeight();
       var left = startLeft;
       var top = startTop;
       var width = startW;
       var height = startH;
       if (dir.indexOf('w') !== -1) {
-        left = Math.max(RESIZE_MARGIN, Math.min(startLeft + dx, startLeft + startW - RESIZE_MIN_W));
+        left = Math.max(RESIZE_MARGIN, Math.min(startLeft + dx, startLeft + startW - minW));
         width = startLeft + startW - left;
       } else if (dir.indexOf('e') !== -1) {
-        var maxW = Math.max(RESIZE_MIN_W, vw - RESIZE_MARGIN * 2);
-        width = Math.max(RESIZE_MIN_W, Math.min(startW + dx, maxW));
-        if (startLeft + width > vw - RESIZE_MARGIN) {
-          left = Math.max(RESIZE_MARGIN, vw - RESIZE_MARGIN - width);
+        width = Math.max(minW, Math.min(startW + dx, maxW));
+        if (startLeft + width > v.w - RESIZE_MARGIN) {
+          left = Math.max(RESIZE_MARGIN, v.w - RESIZE_MARGIN - width);
         }
       }
       if (dir.indexOf('n') !== -1) {
-        top = Math.max(RESIZE_MARGIN, Math.min(startTop + dy, startTop + startH - RESIZE_MIN_H));
+        top = Math.max(RESIZE_MARGIN, Math.min(startTop + dy, startTop + startH - minH));
         height = startTop + startH - top;
       } else if (dir.indexOf('s') !== -1) {
-        var maxH = Math.max(RESIZE_MIN_H, vh - RESIZE_MARGIN * 2);
-        height = Math.max(RESIZE_MIN_H, Math.min(startH + dy, maxH));
-        if (startTop + height > vh - RESIZE_MARGIN) {
-          top = Math.max(RESIZE_MARGIN, vh - RESIZE_MARGIN - height);
+        height = Math.max(minH, Math.min(startH + dy, maxH));
+        if (startTop + height > v.h - RESIZE_MARGIN) {
+          top = Math.max(RESIZE_MARGIN, v.h - RESIZE_MARGIN - height);
         }
       }
-      width = Math.max(RESIZE_MIN_W, Math.min(width, vw - RESIZE_MARGIN - left));
-      height = Math.max(RESIZE_MIN_H, Math.min(height, vh - RESIZE_MARGIN - top));
+      width = Math.max(minW, Math.min(width, maxW));
+      height = Math.max(minH, Math.min(height, maxH));
+      left = Math.max(RESIZE_MARGIN, Math.min(left, v.w - RESIZE_MARGIN - width));
+      top = Math.max(RESIZE_MARGIN, Math.min(top, v.h - RESIZE_MARGIN - height));
       el.panel.style.left = left + 'px';
       el.panel.style.top = top + 'px';
       el.panel.style.width = width + 'px';
@@ -1268,19 +1301,20 @@
 
   function clampPanel() {
     if (!el.panel || el.panel.classList.contains('hidden')) return;
-    if (!el.panel.style.left) return;
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    var maxW = Math.max(RESIZE_MIN_W, vw - RESIZE_MARGIN * 2);
-    var maxH = Math.max(RESIZE_MIN_H, vh - RESIZE_MARGIN * 2);
-    var width = Math.min(el.panel.offsetWidth || 440, maxW);
-    var height = Math.min(el.panel.offsetHeight || 640, maxH);
-    var left = parseFloat(el.panel.style.left);
-    var top = parseFloat(el.panel.style.top);
+    var v = viewportSize();
+    var minW = minPanelWidth();
+    var minH = minPanelHeight();
+    var maxW = maxPanelWidth();
+    var maxH = maxPanelHeight();
+    var rect = el.panel.getBoundingClientRect();
+    var width = Math.min(Math.max(rect.width || 440, minW), maxW);
+    var height = Math.min(Math.max(rect.height || 640, minH), maxH);
+    var left = rect.left;
+    var top = rect.top;
     if (!isFinite(left)) left = RESIZE_MARGIN;
     if (!isFinite(top)) top = RESIZE_MARGIN;
-    left = Math.max(RESIZE_MARGIN, Math.min(left, vw - RESIZE_MARGIN - width));
-    top = Math.max(RESIZE_MARGIN, Math.min(top, vh - RESIZE_MARGIN - height));
+    left = Math.max(RESIZE_MARGIN, Math.min(left, v.w - RESIZE_MARGIN - width));
+    top = Math.max(RESIZE_MARGIN, Math.min(top, v.h - RESIZE_MARGIN - height));
     el.panel.style.width = width + 'px';
     el.panel.style.height = height + 'px';
     el.panel.style.left = left + 'px';
@@ -1288,6 +1322,38 @@
     el.panel.style.right = 'auto';
     el.panel.style.bottom = 'auto';
     el.panel.style.maxWidth = 'none';
+  }
+
+  function watchViewport() {
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', clampPanel);
+      window.visualViewport.addEventListener('scroll', clampPanel);
+    }
+    if (window.ResizeObserver) {
+      try {
+        var observer = new ResizeObserver(function () {
+          if (state.open) clampPanel();
+        });
+        observer.observe(document.documentElement);
+      } catch (err) { /* ignore */ }
+    }
+    var dprQuery = null;
+    function onDprChange() {
+      clampPanel();
+      bindDpr();
+    }
+    function bindDpr() {
+      try {
+        if (dprQuery) {
+          if (dprQuery.removeEventListener) dprQuery.removeEventListener('change', onDprChange);
+          else if (dprQuery.removeListener) dprQuery.removeListener(onDprChange);
+        }
+        dprQuery = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+        if (dprQuery.addEventListener) dprQuery.addEventListener('change', onDprChange);
+        else if (dprQuery.addListener) dprQuery.addListener(onDprChange);
+      } catch (err) { /* ignore */ }
+    }
+    bindDpr();
   }
 
   function applySavedSize() {
