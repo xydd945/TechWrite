@@ -25,7 +25,7 @@ TechWriter 的 AI 助手是一个停靠在右侧栏的 AI 视图，默认使用 
 | API Key | 上游接口密钥；通过子进程环境变量传入，不写入 DSH profile |
 | 模型 ID | 上游接口使用的模型名，例如 `deepseek-chat` |
 | 显示名称 | 仅用于界面显示，可留空 |
-| 上下文窗口 | 按模型实际能力填写，默认 131072 |
+| 上下文窗口 | 按模型实际能力填写，默认 1048576（1M） |
 | 最大输出 | 单次回复的 token 上限，默认 8192 |
 | 系统提示词 | 文档助手 persona，留空使用内置中文提示词 |
 | dsh 路径 | 可选；留空自动查找 |
@@ -109,7 +109,8 @@ Ollama 示例：
 
 - 助手返回的 reasoning/thinking 内容会折叠在「思考过程」中，默认收起，可点击展开。
 - 「压缩上下文」会让模型把当前对话总结成一份 800 字以内的摘要，然后新建一个会话并发送摘要；原会话仍保留在会话列表中，可随时恢复。
-- 这不是 `billion-context` 插件的原生压缩实现，而是不依赖额外插件的等价工作流；`billion-context` 的代理/检索工具目前没有随 TechWriter 打包。
+- TechWriter 已随包接入 `billion-context` 插件（v0.1.216），模型可使用 `compress`、`decompress`、`search_context`、`acp_status` 等工具做分层压缩与检索；DSH 自动压缩由 `bili-compaction-gate` 接管，`compaction-basic.auto` 关闭。
+- 手动「压缩上下文」仍保留，作为不依赖插件代理的快捷工作流；两者可以并存。
 
 ### 3.7 信息浮窗
 
@@ -135,6 +136,12 @@ Ollama 示例：
 - 在渲染视图中选中文字后右键「创建链接…」，或使用「插入 → 链接…」，会先调用 `createGraphNode` 创建静态锚点节点，再调用 `openLinkEditorById` 打开节点连接弹窗；与划词悬浮条的「链接」入口完全共用。
 - 选区跨多个段落、无法建立单个锚点时，退化为普通 Markdown 链接弹窗；源码视图仍保留原来的链接命令。
 
+### 3.11 子代理协同
+
+- profile 已启用 DSH 的 `subagent`、`subagent_fork`、`agent-team` 与 `tool-subagent-control`；模型可以通过 `subagent`、`subagent_fork` 启动子代理，并用 `list_agents`、`send_message`、`wait_agent` 管理和等待它们。
+- 子代理共享同一工作区与模型配置；长任务可拆成多个子任务并行处理。子代理产生的会话也会出现在会话列表中。
+- 子代理工具由 DSH 的 in-process provider 提供，不额外启动 Node 进程；`agent-team.maxTasks` 为 256。
+
 ## 4. 安全边界
 
 TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读写和持久 shell 工具，并启用其 PTY 后端。当前模型可见的工具包括：
@@ -143,6 +150,8 @@ TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读
 - `bash`（Windows 优先使用 Git Bash；Linux/macOS 使用系统 bash）/ `pwsh`（Windows 没有 Git Bash 时的回退）：持久 shell，可运行 Python 和项目命令；
 - `working_directory`：读取/切换工作目录；
 - `skill`：按需加载技能说明；
+- `compress` / `decompress` / `search_context` / `acp_status`：`billion-context` 的分层压缩与检索工具；
+- `subagent` / `subagent_fork` / `list_agents` / `send_message` / `wait_agent`：子代理与协同工具；
 - `mcp__<serverName>__<tool>`：已启用的 MCP 工具，例如 AMD doc search；
 - MCP resource 读取工具。
 
@@ -157,7 +166,8 @@ TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读
 - 本机沙箱下 WebView2 无法创建窗口，因此界面只做了静态/语法检查，未做真实点击验证。
 - skills 插件启用后，DSH 的 Windows sandbox 还会注册一个 `diagnose-windows-sandbox-acl` 内置技能；它不属于 TechWriter 技能库，但会出现在模型技能目录里。
 - MCP 工具在 DSH 启动时注册；修改 MCP 配置后需要停止并重新发送消息。AMD 端点不可达时会启动失败，当前没有自动降级。
-- `billion-context` 插件本身没有随 TechWriter 打包；需要它的代理/检索/自动压缩行为时，应在 DSH profile 里单独安装。TechWriter 当前提供等价的统计和「摘要后新会话」工作流。
+- `billion-context` 以完整包（约 53MB）随安装包分发；首次启动会复制到 `DSH_HOME/profiles/techwriter/node_modules/billion-context`，因此首次启动会多花一点时间。它的 ACP proxy 会额外启动一个 Node 进程，端口默认 18787；若该端口被占用，压缩代理可能不可用。
+- 模型上下文窗口默认 1M，但实际可用上下文仍取决于上游模型；`billion-context` 会依据 DSH 的 `contextWindow` 做分层压缩。
 - 会话恢复不会回放历史消息；`session/resume` 只恢复模型上下文，界面从空日志开始。
 - 侧栏停靠、宽度恢复和窄屏覆盖层只做了 JS/编译检查和 headless DOM 验证；本机 WebView2 无法建窗，尚未做真实点击验证。
 - 信息浮窗的停留时间/关闭按钮只做了静态/语法检查；本机 WebView2 无法建窗，未做真实点击验证。

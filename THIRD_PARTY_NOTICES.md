@@ -39,3 +39,11 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
   `WaveDrom.RenderWaveForm`、主题切换时保持可读皮肤并重渲染、保存源码用于 Markdown 回写），不属于 WaveDrom 项目。
 
 上述副本保留了原始版权与 MIT 许可声明，未修改 WaveDrom 的算法与皮肤内容。
+
+## billion-context
+
+- 来源：`billion-context` v0.1.216（DSH 插件，随应用资源分发）
+- 作者：ranxianglei
+- 许可：MIT
+- 许可全文：安装包内 `billion-context/LICENSE`；源码树中为 `src-tauri/resources/billion-context/LICENSE`
+- 说明：用于分层上下文压缩与检索；其依赖 `zod` 亦为 MIT，许可证见包内 `node_modules/zod/LICENSE`。

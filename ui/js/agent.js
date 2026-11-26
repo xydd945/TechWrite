@@ -16,7 +16,7 @@
     apiKey: '',
     modelId: 'deepseek-chat',
     modelName: 'DeepSeek Chat',
-    contextWindow: 131072,
+    contextWindow: 1048576,
     maxTokens: 8192,
     systemPrompt: '你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。',
     mcpServers: []
@@ -272,7 +272,7 @@
     body.appendChild(modelRow);
 
     var tokenRow = node('div', 'agent-field-row');
-    tokenRow.appendChild(field('agent-context-window', '上下文窗口', 'number', '131072', 'tokens；按模型实际能力填写。'));
+    tokenRow.appendChild(field('agent-context-window', '上下文窗口', 'number', '1048576', 'tokens；按模型实际能力填写。'));
     tokenRow.appendChild(field('agent-max-tokens', '最大输出', 'number', '8192', 'tokens。'));
     body.appendChild(tokenRow);
 

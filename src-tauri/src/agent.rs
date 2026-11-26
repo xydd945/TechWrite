@@ -23,7 +23,7 @@ const PROFILE_NAME: &str = "techwriter";
 const PROVIDER_ID: &str = "techwriter";
 const API_KEY_ENV: &str = "TECHWRITER_LLM_API_KEY";
 
-const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。你可以使用 read/write/edit/apply_patch 读写当前工作区内的文件，也可以使用 pwsh/bash 运行命令和 Python。所有路径都相对当前工作区；不要访问工作区外的文件。修改文件前先读取相关文件；只有用户明确要求时才修改文件，并在回答中说明改了哪些文件。运行命令要简洁，不要安装全局依赖或执行危险操作。";
+const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。你可以使用 read/write/edit/apply_patch 读写当前工作区内的文件，也可以使用 pwsh/bash 运行命令和 Python。所有路径都相对当前工作区；不要访问工作区外的文件。修改文件前先读取相关文件；只有用户明确要求时才修改文件，并在回答中说明改了哪些文件。复杂任务可以用 subagent 或 subagent_fork 把工作拆给子代理协同处理；长上下文可用 compress、decompress、search_context、acp_status 系列工具压缩和检索。运行命令要简洁，不要安装全局依赖或执行危险操作。";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -79,7 +79,7 @@ impl Default for AgentConfig {
             api_key: String::new(),
             model_id: "deepseek-chat".to_string(),
             model_name: "DeepSeek Chat".to_string(),
-            context_window: 131_072,
+            context_window: 1_048_576,
             max_tokens: 8_192,
             system_prompt: DEFAULT_SYSTEM_PROMPT.to_string(),
             mcp_servers: Vec::new(),
@@ -461,6 +461,7 @@ pub struct AgentState {
     dsh_home: PathBuf,
     work_dir: PathBuf,
     skills_dir: PathBuf,
+    bili_src: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -511,6 +512,23 @@ impl AgentState {
         if let Err(err) = ensure_builtin_skills(&skills_dir) {
             eprintln!("[agent] 初始化内置技能失败: {err}");
         }
+        let bili_src = app
+            .path()
+            .resource_dir()
+            .ok()
+            .and_then(|dir| {
+                [
+                    dir.join("billion-context"),
+                    dir.join("resources").join("billion-context"),
+                ]
+                .into_iter()
+                .find(|path| path.join("package.json").is_file())
+            })
+            .or_else(|| {
+                std::env::var_os("TECHWRITER_BILI_DIR")
+                    .map(PathBuf::from)
+                    .filter(|path| path.join("package.json").is_file())
+            });
         Ok(Self {
             runtime: Mutex::new(None),
             start_lock: Mutex::new(()),
@@ -519,6 +537,7 @@ impl AgentState {
             dsh_home,
             work_dir: app_data,
             skills_dir,
+            bili_src,
         })
     }
 
@@ -528,7 +547,13 @@ impl AgentState {
         }
         let text = std::fs::read_to_string(&self.config_path)
             .map_err(|e| format!("读取 AI 配置失败: {e}"))?;
-        serde_json::from_str(&text).map_err(|e| format!("解析 AI 配置失败: {e}"))
+        let mut config: AgentConfig =
+            serde_json::from_str(&text).map_err(|e| format!("解析 AI 配置失败: {e}"))?;
+        if config.context_window == 131_072 {
+            config.context_window = 1_048_576;
+            let _ = self.write_config(&config);
+        }
+        Ok(config)
     }
 
     fn write_config(&self, config: &AgentConfig) -> Result<(), String> {
@@ -735,6 +760,24 @@ impl AgentState {
                 .with_file_name(format!("{PROFILE_NAME}.old-{}", Uuid::new_v4()));
             match std::fs::rename(&self.profile_dir, &backup) {
                 Ok(()) => {
+                    std::fs::create_dir_all(&self.profile_dir).map_err(|e| {
+                        format!(
+                            "无法创建 DSH profile 目录 {}: {e}",
+                            self.profile_dir.display()
+                        )
+                    })?;
+                    let old_modules = backup.join("node_modules");
+                    if old_modules.is_dir() {
+                        let new_modules = self.profile_dir.join("node_modules");
+                        if std::fs::rename(&old_modules, &new_modules).is_err() {
+                            copy_dir_all(&old_modules, &new_modules).map_err(|e| {
+                                format!(
+                                    "无法保留 DSH profile node_modules {}: {e}",
+                                    self.profile_dir.display()
+                                )
+                            })?;
+                        }
+                    }
                     let _ = std::fs::remove_dir_all(&backup);
                 }
                 Err(rename_error) => {
@@ -755,8 +798,33 @@ impl AgentState {
         })
     }
 
+    fn ensure_billion_context(&self) -> Result<bool, String> {
+        let Some(src) = self.bili_src.as_deref() else {
+            return Ok(false);
+        };
+        let dest = self
+            .profile_dir
+            .join("node_modules")
+            .join("billion-context");
+        if dest.join("package.json").is_file() {
+            return Ok(true);
+        }
+        if dest.exists() {
+            std::fs::remove_dir_all(&dest)
+                .map_err(|e| format!("清理旧 billion-context 副本失败: {e}"))?;
+        }
+        copy_dir_all(src, &dest)
+            .map_err(|e| format!("复制 billion-context 到 profile 失败: {e}"))?;
+        Ok(true)
+    }
+
     fn ensure_profile(&self, config: &AgentConfig) -> Result<(), String> {
         self.reset_profile_dir()?;
+        let bili_ready = self.ensure_billion_context()?;
+        let mut bundles = vec!["@deepseek-ai/dsh-sdk-minimal"];
+        if bili_ready {
+            bundles.push("billion-context");
+        }
 
         let package_json = json!({
             "name": format!("dsh-profile-{PROFILE_NAME}"),
@@ -764,7 +832,7 @@ impl AgentState {
             "dependencies": {},
             "dsh": {
                 "profile": {
-                    "bundles": ["@deepseek-ai/dsh-sdk-minimal"]
+                    "bundles": bundles
                 }
             }
         });
@@ -796,6 +864,10 @@ impl AgentState {
             }),
             context_window = config.context_window,
             max_tokens = config.max_tokens,
+        );
+
+        patch.push_str(
+            "    - id: commands\n      name: '@deepseek-ai/dsh-commands'\n    - id: subagent\n      name: '@deepseek-ai/dsh-subagent'\n    - id: agent-team\n      name: '@deepseek-ai/dsh-agent-team'\n      config:\n        maxTasks: 256\n    - id: tool-agent-team\n      name: '@deepseek-ai/dsh-tool-agent-team'\n    - id: subagent-spawn-in-process\n      name: '@deepseek-ai/dsh-subagent-spawn-in-process'\n      config:\n        providerName: spawn\n    - id: subagent-fork-in-process\n      name: '@deepseek-ai/dsh-subagent-fork-in-process'\n      config:\n        providerName: fork\n    - id: tool-subagent-control\n      name: '@deepseek-ai/dsh-tool-subagent-control'\n      config:\n        interrupt: false\n    - id: tool-subagent\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: spawn\n        toolName: subagent\n    - id: tool-subagent-fork\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: fork\n        toolName: subagent_fork\n",
         );
 
         patch.push_str("    - id: skill\n      name: '@deepseek-ai/dsh-skill'\n");
@@ -871,7 +943,8 @@ impl AgentState {
         #[cfg(windows)]
         {
             let git_bash = PathBuf::from(r"C:\Program Files\Git\bin\bash.exe");
-            let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+            let system_root =
+                std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
             let powershell = PathBuf::from(system_root)
                 .join("System32")
                 .join("WindowsPowerShell")
@@ -1123,6 +1196,21 @@ fn yaml_string(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
 }
 
+fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let target = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_all(&entry.path(), &target)?;
+        } else if ty.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 fn build_command(dsh: &Path, profile: &str) -> tokio::process::Command {
     #[cfg(windows)]
     {
@@ -1156,7 +1244,11 @@ fn bundled_python_dir(dsh: &Path) -> Option<PathBuf> {
     let candidates = ["python", "python/bin"];
     for relative in candidates {
         let dir = deps.join(relative);
-        let executable = dir.join(if cfg!(windows) { "python.exe" } else { "python3" });
+        let executable = dir.join(if cfg!(windows) {
+            "python.exe"
+        } else {
+            "python3"
+        });
         if executable.exists() {
             return Some(dir);
         }
@@ -1664,6 +1756,7 @@ mod tests {
             dsh_home: root.join("dsh-home"),
             work_dir: root.to_path_buf(),
             skills_dir: root.join("skills"),
+            bili_src: None,
         }
     }
 
@@ -1770,11 +1863,42 @@ mod tests {
         assert!(patch.contains("read: true"));
         assert!(patch.contains("applyPatch: true"));
         assert!(patch.contains("mode: danger-full-access"));
+        assert!(patch.contains("id: commands"));
+        assert!(patch.contains("id: subagent"));
+        assert!(patch.contains("tool-subagent-fork"));
         #[cfg(windows)]
         {
             assert!(patch.contains("id: terminal-pwsh"));
             assert!(patch.contains("shellPath:"));
         }
+    }
+
+    #[test]
+    fn ensure_profile_copies_billion_context_bundle() {
+        let root = temp_root("profile-bili-unit");
+        let mut state = test_state(&root);
+        let source = root.join("bili-src");
+        std::fs::create_dir_all(source.join("dist").join("agent")).unwrap();
+        std::fs::write(
+            source.join("package.json"),
+            "{\"name\":\"billion-context\"}",
+        )
+        .unwrap();
+        std::fs::write(source.join("dist").join("agent").join("dsh-native.js"), "x").unwrap();
+        state.bili_src = Some(source);
+        state.ensure_profile(&AgentConfig::default()).unwrap();
+        let package = std::fs::read_to_string(state.profile_dir.join("package.json")).unwrap();
+        assert!(package.contains("billion-context"));
+        assert!(state
+            .profile_dir
+            .join("node_modules")
+            .join("billion-context")
+            .join("package.json")
+            .is_file());
+        let patch = std::fs::read_to_string(state.profile_dir.join("cordis.patch.yml")).unwrap();
+        assert!(patch.contains("contextWindow: 1048576"));
+        assert!(patch.contains("id: commands"));
+        assert!(patch.contains("id: subagent"));
     }
 }
 
