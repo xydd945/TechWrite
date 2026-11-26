@@ -2307,6 +2307,111 @@
     scrollToBottom();
   }
 
+  var CHAT_ALLOWED = {
+    P: 1, BR: 1, STRONG: 1, EM: 1, DEL: 1, CODE: 1, PRE: 1,
+    UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, H1: 1, H2: 1, H3: 1,
+    H4: 1, H5: 1, H6: 1, A: 1, HR: 1,
+    TABLE: 1, THEAD: 1, TBODY: 1, TR: 1, TH: 1, TD: 1
+  };
+  var CHAT_DROP = {
+    SCRIPT: 1, STYLE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, LINK: 1,
+    META: 1, FORM: 1, INPUT: 1, BUTTON: 1, TEXTAREA: 1, SELECT: 1,
+    SVG: 1, MATH: 1, IMG: 1
+  };
+
+  function safeChatHref(href) {
+    var value = String(href == null ? '' : href).trim();
+    return /^(https?:|mailto:)/i.test(value) ? value : '';
+  }
+
+  function sanitizeChatNode(source, target) {
+    if (source.nodeType === 3) {
+      target.appendChild(document.createTextNode(source.nodeValue));
+      return;
+    }
+    if (source.nodeType !== 1) return;
+    var tag = String(source.tagName || '').toUpperCase();
+    if (CHAT_DROP[tag]) {
+      if (tag === 'IMG' && source.getAttribute('alt')) {
+        target.appendChild(document.createTextNode('[图片：' + source.getAttribute('alt') + ']'));
+      }
+      return;
+    }
+    if (!CHAT_ALLOWED[tag]) {
+      for (var c = source.firstChild; c; c = c.nextSibling) sanitizeChatNode(c, target);
+      return;
+    }
+    var el;
+    if (tag === 'A') {
+      var href = safeChatHref(source.getAttribute('href'));
+      if (!href) {
+        el = document.createElement('span');
+      } else {
+        el = document.createElement('a');
+        el.setAttribute('href', href);
+        el.setAttribute('data-chat-link', '1');
+        el.setAttribute('rel', 'noreferrer noopener');
+      }
+    } else {
+      el = document.createElement(tag.toLowerCase());
+    }
+    if (tag === 'CODE') {
+      var cls = source.getAttribute('class') || '';
+      if (/^language-[A-Za-z0-9_+-]+$/.test(cls)) el.className = cls;
+    }
+    if (tag === 'TH' || tag === 'TD') {
+      var align = String(source.getAttribute('align') || '').toLowerCase();
+      if (align === 'left' || align === 'center' || align === 'right') el.setAttribute('align', align);
+    }
+    for (var child = source.firstChild; child; child = child.nextSibling) {
+      sanitizeChatNode(child, el);
+    }
+    target.appendChild(el);
+  }
+
+  function renderChatMarkdown(text) {
+    var host = node('div', 'agent-text agent-markdown');
+    var raw = String(text == null ? '' : text);
+    if (!raw) return host;
+    var html = '';
+    try {
+      if (window.marked && typeof window.marked.parse === 'function') {
+        html = window.marked.parse(raw, { gfm: true, breaks: true });
+      }
+    } catch (e) {
+      html = '';
+    }
+    if (!html) {
+      host.textContent = raw;
+      return host;
+    }
+    var tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    for (var child = tpl.content.firstChild; child; child = child.nextSibling) {
+      sanitizeChatNode(child, host);
+    }
+    var tables = host.querySelectorAll('table');
+    for (var i = 0; i < tables.length; i++) {
+      var table = tables[i];
+      if (!table.parentNode) continue;
+      var wrap = document.createElement('div');
+      wrap.className = 'agent-table-wrap';
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    }
+    host.addEventListener('click', function (event) {
+      var link = event.target && event.target.closest ? event.target.closest('a[data-chat-link]') : null;
+      if (!link) return;
+      event.preventDefault();
+      var href = link.getAttribute('href');
+      if (!href) return;
+      api.openUrl(href).catch(function (err) {
+        appendSystem('打开链接失败：' + errorText(err));
+      });
+    });
+    return host;
+  }
+
   function appendMessage(text, reasoning) {
     removeEmpty();
     if (reasoning && reasoning.trim()) {
@@ -2325,7 +2430,7 @@
     var wrap = node('div', 'agent-msg assistant');
     wrap.appendChild(node('div', 'agent-msg-meta', '助手'));
     var bubble = node('div', 'agent-bubble');
-    bubble.appendChild(node('div', 'agent-text', text));
+    bubble.appendChild(renderChatMarkdown(text));
     wrap.appendChild(bubble);
     el.log.appendChild(wrap);
     scrollToBottom();

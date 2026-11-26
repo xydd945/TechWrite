@@ -167,6 +167,13 @@ Ollama 示例：
   - `techwriter-pdf`：PDF 提取流程；
   - `techwriter-media`：图片/截图识别流程。
 
+### 3.14 助手消息的 Markdown 渲染
+
+- 助手回复由 `ui/js/agent.js` 的 `renderChatMarkdown()` 用已随包加载的 `marked` 解析，再用白名单清洗后插入聊天区；不经过完整文档渲染管线，不加载 KaTeX/WaveDrom/寄存器图等重组件。
+- 支持段落、标题、粗体/斜体/删除线、行内代码、代码块、有序/无序列表、引用、链接、分隔线和表格；原始 HTML 被转义或移除，`script`/`style`/`iframe`/`img` 等节点被丢弃。
+- 链接只允许 `http:`/`https:`/`mailto:`，点击后交给系统浏览器打开；不支持 `javascript:`、`data:` 等协议。
+- 用户消息、系统消息、工具轨迹仍按纯文本显示，避免把用户输入当 HTML 执行。
+
 ## 4. 安全边界
 
 TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读写和持久 shell 工具，并启用其 PTY 后端。当前模型可见的工具包括：
