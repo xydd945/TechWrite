@@ -240,6 +240,12 @@
 }
 .git-commit:hover { background: var(--accent-bg); border-left-color: var(--accent); }
 .git-commit-graph { flex: 0 0 auto; font: 10px/1.4 var(--font-mono); color: var(--ink-faint); white-space: pre; }
+.git-graph-svg { display: block; overflow: visible; }
+.git-edge { stroke: var(--line); stroke-width: 1.4; fill: none; }
+.git-edge.active { stroke: var(--accent); }
+.git-edge.merge { stroke-dasharray: 2 2; opacity: .8; }
+.git-node { fill: var(--paper); stroke: var(--accent); stroke-width: 1.5; }
+.git-node.merge { fill: var(--accent); }
 .git-commit-main { flex: 1; min-width: 0; }
 .git-commit-subject {
   display: block;

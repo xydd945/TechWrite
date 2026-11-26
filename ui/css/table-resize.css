@@ -1,0 +1,43 @@
+/* Rendered Markdown table column resizing. */
+#doc table.sf-resizable,
+#preview table.sf-resizable {
+  table-layout: fixed;
+  width: 100%;
+}
+#doc table.sf-resizable th,
+#preview table.sf-resizable th {
+  position: relative;
+}
+.sf-col-resize {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.sf-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 15%;
+  bottom: 15%;
+  left: 3px;
+  width: 1px;
+  background: var(--line, #d8d8d8);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.sf-col-resize:hover::after,
+table.sf-resizing .sf-col-resize::after {
+  opacity: 1;
+  background: var(--accent, #3b82f6);
+}
+body.sf-col-resizing {
+  cursor: col-resize !important;
+  user-select: none;
+}
+body.sf-col-resizing * {
+  cursor: col-resize !important;
+}

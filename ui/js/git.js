@@ -220,6 +220,52 @@ window.SF.git = (function () {
     });
   }
 
+  function buildGraphRows(commits) {
+    var lanes = [];
+    return commits.map(function (commit) {
+      var lane = lanes.indexOf(commit.hash);
+      if (lane < 0) {
+        lane = 0;
+        while (lane < lanes.length && lanes[lane]) lane += 1;
+        lanes[lane] = commit.hash;
+      }
+      var before = lanes.slice();
+      var parents = commit.parents || [];
+      lanes[lane] = parents[0] || null;
+      parents.slice(1).forEach(function (parent) {
+        if (lanes.indexOf(parent) >= 0) return;
+        var free = lanes.indexOf(null);
+        if (free < 0) { lanes.push(parent); free = lanes.length - 1; }
+        lanes[free] = parent;
+      });
+      while (lanes.length && !lanes[lanes.length - 1]) lanes.pop();
+      return { lane: lane, before: before, after: lanes.slice(), parents: parents };
+    });
+  }
+
+  function graphSvg(row) {
+    var laneCount = Math.max(row.before.length, row.after.length, row.lane + 1, 1);
+    var x = function (i) { return 8 + i * 11; };
+    var width = Math.max(18, 8 + laneCount * 11);
+    var parts = [];
+    for (var i = 0; i < laneCount; i += 1) {
+      var hasBefore = !!row.before[i];
+      var hasAfter = !!row.after[i];
+      if (!hasBefore && !hasAfter) continue;
+      var active = i === row.lane;
+      parts.push('<line x1="' + x(i) + '" y1="0" x2="' + x(i) + '" y2="20" class="' +
+        (active ? 'git-edge active' : 'git-edge') + '"/>');
+    }
+    for (var p = 1; p < row.parents.length; p += 1) {
+      var target = row.after.indexOf(row.parents[p]);
+      if (target < 0) continue;
+      parts.push('<path d="M' + x(row.lane) + ' 10 C' + x(row.lane) + ' 16 ' + x(target) + ' 14 ' + x(target) + ' 20" class="git-edge merge"/>');
+    }
+    parts.push('<circle cx="' + x(row.lane) + '" cy="10" r="3.2" class="git-node' +
+      (row.parents.length > 1 ? ' merge' : '') + '"/>');
+    return '<svg class="git-graph-svg" width="' + width + '" height="20" viewBox="0 0 ' + width + ' 20" aria-hidden="true">' + parts.join('') + '</svg>';
+  }
+
   function renderLog() {
     var box = $('git-log');
     if (!box) return;
@@ -228,14 +274,15 @@ window.SF.git = (function () {
       box.innerHTML = '<div class="git-empty-line">当前分支还没有提交。</div>';
       return;
     }
-    state.log.forEach(function (commit) {
+    var graphRows = buildGraphRows(state.log);
+    state.log.forEach(function (commit, index) {
       var row = document.createElement('div');
       row.className = 'git-commit';
       var refs = (commit.refs || []).map(function (ref) {
         return '<span class="git-ref' + (ref.indexOf('HEAD') === 0 ? ' head' : '') + '">' + escapeHtml(ref) + '</span>';
       }).join('');
       row.innerHTML =
-        '<span class="git-commit-graph">●</span>' +
+        '<span class="git-commit-graph">' + graphSvg(graphRows[index]) + '</span>' +
         '<span class="git-commit-main">' +
         '<span class="git-commit-subject">' + escapeHtml(commit.subject || '(无提交说明)') + '</span>' +
         '<span class="git-commit-meta">' + escapeHtml(commit.short) + ' · ' + escapeHtml(commit.author) + ' · ' + fmtTime(commit.time) + '</span>' +

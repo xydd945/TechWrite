@@ -4090,7 +4090,7 @@ dependencies = [
 
 [[package]]
 name = "tech-writer"
-version = "1.15.0-beta.25"
+version = "1.15.0-beta.26"
 dependencies = [
  "base64 0.22.1",
  "pulldown-cmark",

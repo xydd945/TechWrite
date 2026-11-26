@@ -123,7 +123,6 @@
     el.sessionButton = iconButton('agent-sessions-open', '▤', '会话管理');
     el.statsButton = iconButton('agent-stats-open', '％', '上下文统计');
     el.settingsButton = iconButton('agent-settings-open', '⚙', 'AI 设置');
-    el.closeButton = iconButton('agent-close', '×', '关闭');
     actions.appendChild(el.newButton);
     actions.appendChild(el.stopButton);
     actions.appendChild(el.skillsButton);
@@ -131,7 +130,6 @@
     actions.appendChild(el.sessionButton);
     actions.appendChild(el.statsButton);
     actions.appendChild(el.settingsButton);
-    actions.appendChild(el.closeButton);
     head.appendChild(el.dot);
     head.appendChild(headTitle);
     head.appendChild(actions);
@@ -252,7 +250,6 @@
     document.body.appendChild(el.panel);
 
     el.launcher.addEventListener('click', open);
-    el.closeButton.addEventListener('click', close);
     el.newButton.addEventListener('click', newSession);
     el.stopButton.addEventListener('click', stop);
     el.skillsButton.addEventListener('click', openSkills);
