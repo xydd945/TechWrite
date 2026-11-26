@@ -521,19 +521,29 @@ body.agent-open #agent-launcher { display: none; }
   overflow-y: auto;
 }
 
+.agent-resize-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
 .agent-resize {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 16px;
-  height: 16px;
-  z-index: 30;
-  cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 46%, var(--line) 47%, var(--line) 55%, transparent 56%);
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
 }
-.agent-resize:hover { background: linear-gradient(135deg, transparent 46%, var(--accent) 47%, var(--accent) 55%, transparent 56%); }
-#agent-panel.agent-resizing { user-select: none; }
-#agent-panel.agent-resizing * { cursor: nwse-resize !important; }
+.agent-resize:hover { background: var(--accent-bg); }
+.agent-resize-n { top: 0; left: 12px; right: 12px; height: 7px; cursor: ns-resize; }
+.agent-resize-s { bottom: 0; left: 12px; right: 12px; height: 7px; cursor: ns-resize; }
+.agent-resize-e { right: 0; top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+.agent-resize-w { left: 0; top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+.agent-resize-ne { top: 0; right: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+.agent-resize-nw { top: 0; left: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.agent-resize-se { bottom: 0; right: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.agent-resize-sw { bottom: 0; left: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+#agent-panel.agent-resizing { user-select: none; cursor: var(--agent-resize-cursor, nwse-resize); }
+#agent-panel.agent-resizing * { cursor: var(--agent-resize-cursor, nwse-resize) !important; }
 
 @keyframes agent-pulse { 0%, 100% { opacity: .45; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
 @keyframes agent-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }

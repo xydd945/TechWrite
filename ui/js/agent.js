@@ -164,10 +164,16 @@
     composer.appendChild(el.input);
     composer.appendChild(bar);
 
-    el.resize = node('div', 'agent-resize');
+    el.resize = node('div', 'agent-resize-handles');
     el.resize.id = 'agent-resize';
-    el.resize.title = '拖动调整大小';
     el.resize.setAttribute('aria-hidden', 'true');
+    ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'].forEach(function (dir) {
+      var handle = node('div', 'agent-resize agent-resize-' + dir);
+      handle.dataset.dir = dir;
+      handle.title = '拖动调整大小';
+      handle.addEventListener('pointerdown', startResize);
+      el.resize.appendChild(handle);
+    });
 
     el.settings = buildSettings();
     el.skills = buildSkills();
@@ -198,7 +204,6 @@
     el.sessionButton.addEventListener('click', openSessions);
     el.statsButton.addEventListener('click', openStats);
     el.settingsButton.addEventListener('click', openSettings);
-    el.resize.addEventListener('pointerdown', startResize);
     el.sendButton.addEventListener('click', send);
     el.selectionClear.addEventListener('click', clearSelection);
     el.input.addEventListener('input', updateSendState);
@@ -230,6 +235,7 @@
       }
     });
 
+    window.addEventListener('resize', clampPanel);
     applySavedSize();
     renderEmpty();
     updateSendState();
@@ -498,6 +504,7 @@
     state.open = true;
     el.panel.classList.remove('hidden');
     document.body.classList.add('agent-open');
+    clampPanel();
     if (!state.loaded) loadConfig();
     updateStats();
     updateSendState();
@@ -1104,34 +1111,108 @@
     }
   }
 
+  var RESIZE_MIN_W = 360;
+  var RESIZE_MIN_H = 360;
+  var RESIZE_MARGIN = 8;
+
+  function resizeCursor(dir) {
+    if (dir === 'n' || dir === 's') return 'ns-resize';
+    if (dir === 'e' || dir === 'w') return 'ew-resize';
+    if (dir === 'ne' || dir === 'sw') return 'nesw-resize';
+    return 'nwse-resize';
+  }
+
   function startResize(event) {
     if (event.button !== undefined && event.button !== 0) return;
     event.preventDefault();
+    var dir = (event.currentTarget && event.currentTarget.dataset.dir) || 'sw';
     var rect = el.panel.getBoundingClientRect();
     var startX = event.clientX;
     var startY = event.clientY;
+    var startLeft = rect.left;
+    var startTop = rect.top;
     var startW = rect.width;
     var startH = rect.height;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
     el.panel.classList.add('agent-resizing');
+    el.panel.style.setProperty('--agent-resize-cursor', resizeCursor(dir));
+    el.panel.style.left = startLeft + 'px';
+    el.panel.style.top = startTop + 'px';
+    el.panel.style.right = 'auto';
+    el.panel.style.bottom = 'auto';
+    el.panel.style.maxWidth = 'none';
+    el.panel.style.width = startW + 'px';
+    el.panel.style.height = startH + 'px';
 
     function move(ev) {
-      var width = Math.max(360, Math.min(window.innerWidth - 48, startW + startX - ev.clientX));
-      var height = Math.max(360, Math.min(window.innerHeight - 48, startH + startY - ev.clientY));
+      var dx = ev.clientX - startX;
+      var dy = ev.clientY - startY;
+      var left = startLeft;
+      var top = startTop;
+      var width = startW;
+      var height = startH;
+      if (dir.indexOf('w') !== -1) {
+        left = Math.max(RESIZE_MARGIN, Math.min(startLeft + dx, startLeft + startW - RESIZE_MIN_W));
+        width = startLeft + startW - left;
+      } else if (dir.indexOf('e') !== -1) {
+        width = Math.max(RESIZE_MIN_W, Math.min(startW + dx, vw - RESIZE_MARGIN - startLeft));
+      }
+      if (dir.indexOf('n') !== -1) {
+        top = Math.max(RESIZE_MARGIN, Math.min(startTop + dy, startTop + startH - RESIZE_MIN_H));
+        height = startTop + startH - top;
+      } else if (dir.indexOf('s') !== -1) {
+        height = Math.max(RESIZE_MIN_H, Math.min(startH + dy, vh - RESIZE_MARGIN - startTop));
+      }
+      width = Math.max(RESIZE_MIN_W, Math.min(width, vw - RESIZE_MARGIN - left));
+      height = Math.max(RESIZE_MIN_H, Math.min(height, vh - RESIZE_MARGIN - top));
+      el.panel.style.left = left + 'px';
+      el.panel.style.top = top + 'px';
       el.panel.style.width = width + 'px';
       el.panel.style.height = height + 'px';
     }
     function up() {
       el.panel.classList.remove('agent-resizing');
+      el.panel.style.removeProperty('--agent-resize-cursor');
       window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       try {
         localStorage.setItem('techwriter.agent.size', JSON.stringify({
           w: el.panel.offsetWidth,
-          h: el.panel.offsetHeight
+          h: el.panel.offsetHeight,
+          left: parseFloat(el.panel.style.left) || 0,
+          top: parseFloat(el.panel.style.top) || 0
         }));
       } catch (err) { /* ignore */ }
     }
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
+    window.addEventListener('pointercancel', up, { once: true });
+  }
+
+  function clampPanel() {
+    if (!el.panel || el.panel.classList.contains('hidden')) return;
+    if (!el.panel.style.left) return;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var maxW = Math.max(RESIZE_MIN_W, vw - RESIZE_MARGIN * 2);
+    var maxH = Math.max(RESIZE_MIN_H, vh - RESIZE_MARGIN * 2);
+    var width = Math.min(el.panel.offsetWidth || 440, maxW);
+    var height = Math.min(el.panel.offsetHeight || 640, maxH);
+    var left = parseFloat(el.panel.style.left);
+    var top = parseFloat(el.panel.style.top);
+    if (!isFinite(left)) left = RESIZE_MARGIN;
+    if (!isFinite(top)) top = RESIZE_MARGIN;
+    left = Math.max(RESIZE_MARGIN, Math.min(left, vw - RESIZE_MARGIN - width));
+    top = Math.max(RESIZE_MARGIN, Math.min(top, vh - RESIZE_MARGIN - height));
+    el.panel.style.width = width + 'px';
+    el.panel.style.height = height + 'px';
+    el.panel.style.left = left + 'px';
+    el.panel.style.top = top + 'px';
+    el.panel.style.right = 'auto';
+    el.panel.style.bottom = 'auto';
+    el.panel.style.maxWidth = 'none';
   }
 
   function applySavedSize() {
@@ -1139,8 +1220,16 @@
       var raw = localStorage.getItem('techwriter.agent.size');
       if (!raw) return;
       var size = JSON.parse(raw);
-      if (size && size.w >= 360) el.panel.style.width = Math.min(window.innerWidth - 48, size.w) + 'px';
-      if (size && size.h >= 360) el.panel.style.height = Math.min(window.innerHeight - 48, size.h) + 'px';
+      if (size && size.w >= RESIZE_MIN_W) el.panel.style.width = size.w + 'px';
+      if (size && size.h >= RESIZE_MIN_H) el.panel.style.height = size.h + 'px';
+      if (size && typeof size.left === 'number' && typeof size.top === 'number') {
+        el.panel.style.left = Math.max(RESIZE_MARGIN, size.left) + 'px';
+        el.panel.style.top = Math.max(RESIZE_MARGIN, size.top) + 'px';
+        el.panel.style.right = 'auto';
+        el.panel.style.bottom = 'auto';
+        el.panel.style.maxWidth = 'none';
+      }
+      clampPanel();
     } catch (err) { /* ignore */ }
   }
 
