@@ -314,10 +314,171 @@ a.md -> b.md
 - 不要声称自己扫描了磁盘；只依据实际读取的文件或工具返回。
 "#;
 
-fn builtin_skills() -> [(&'static str, &'static str); 2] {
+const MARKDOWN_SKILL_NAME: &str = "techwriter-markdown";
+const OPERATIONS_SKILL_NAME: &str = "techwriter-operations";
+const PDF_SKILL_NAME: &str = "techwriter-pdf";
+const MEDIA_SKILL_NAME: &str = "techwriter-media";
+
+const TECHWRITER_MARKDOWN: &str = r#"---
+name: techwriter-markdown
+description: TechWriter 支持的 Markdown 与扩展格式速查。用户要写时序图、寄存器图、题注、公式、表格、导图或问“这种格式能不能渲染”时使用。
+---
+
+# TechWriter Markdown 与扩展格式
+
+TechWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；不支持的语法会原样显示，不要编造 mermaid/PlantUML/sequenceDiagram 支持。
+
+## 基础
+- 标题 `#`…`######`；粗体 `**x**`、斜体 `*x*`、删除线 `~~x~~`、行内代码 `` `x` ``。
+- 有序/无序列表；嵌套用缩进；列表在渲染视图会生成导图按钮（只读预览，可切回列表）。
+- GFM 表格：`| 列 | 列 |` + 分隔行 `| --- | --- |`；支持对齐 `:---`/`:---:`/`---:`。
+- 引用 `> `、代码围栏 ```（可带语言）、分隔线 `---`。
+- 链接 `[文字](https://...)`；文内链接 `[文字](#标题或锚点)`。
+- 图片 `![说明](assets/xxx.png)`；图片下一行以 `^` 开头写题注：`^ 图 3-1 总体结构`。
+- 表格下一行同样可写 `^ 表 2-1 寄存器概览`。
+
+## 公式
+- 行内 `$E=mc^2$`；块级：
+  ```tex
+  $$
+  \int_0^1 x^2 dx
+  $$
+  ```
+- 由 `ui/js/math.js`（KaTeX）渲染；复杂宏不保证支持。
+
+## 时序图（WaveDrom）
+用 `wavedrom` 围栏，内容是 WaveJSON（JSON5）：
+```wavedrom
+{ signal: [
+  { name: "clk", wave: "p...." },
+  { name: "req", wave: "0.1.." },
+  { name: "ack", wave: "..1.0" }
+]}
+```
+- 顶层必须是 `{signal:[...]}` 或 `{assign:[...]}`；`wave` 字符串用 `0/1/.` 等。
+- 不是 mermaid 时序图；不要写 `sequenceDiagram`。
+
+## 寄存器图（regmap）
+用 `~~~regmap` 围栏，内容是 JSON：
+~~~regmap
+{
+  "id": "spi0",
+  "name": "SPI",
+  "base": "0x40000000",
+  "width": 32,
+  "tables": [
+    {
+      "name": "控制",
+      "registers": [
+        { "name": "CTRL", "offset": "0x00", "width": 32, "access": "RW" }
+      ]
+    }
+  ]
+}
+~~~
+- 由 `ui/js/regmap.js` 解析/渲染；字段可用 `name/base/width/description/tables`，table 用 `name/base/description/registers`，register 用 `name/offset/width/access/reset/description/fields`。
+- 也可以让用户用 `/寄存器组`、`/寄存器表`、`/寄存器` 或右键「插入寄存器」生成，不要手写错 JSON。
+
+## 其他
+- 锚点 `[[anchor:id|显示名]]`；锚点在渲染视图不可见，可被 `[文字](#id)` 链接。
+- 文献引用 `[@key]` 或 `[@key, p. 12]`，依赖参考文献库；不要假设 key 存在。
+- 节点/链接/笔记由编辑器生成；手工 Markdown 不一定能完整表达图谱。
+- 列表导图只覆盖当前打开文档，不写入全局图谱。
+"#;
+
+const TECHWRITER_OPERATIONS: &str = r#"---
+name: techwriter-operations
+description: TechWriter 的操作 API 与能力清单。用户问“AI 能不能直接操作界面/调用某个功能/导出/打开文件”时使用。
+---
+
+# TechWriter 操作 API 清单
+
+## 重要边界
+TechWriter 的 `SF.api`、`SF.appActions` 等是**浏览器 UI 的 JavaScript 接口**。DSH 助手运行在独立 sidecar 中，**不能直接调用它们**；助手能直接使用的是文件读写、shell/Python、Git 命令和 MCP 工具。需要界面动作时，先告诉用户在界面哪里操作，或让用户授权后用文件/shell 完成。
+
+## 文件与工作区（SF.api）
+- `workspaceRoot()` / `setWorkspace(path)`
+- `listDir(path)` / `readDoc(path)` / `writeDoc(path, text)` / `createDoc(dir, name)`
+- `readTextFile(path)` / `writeTextFile(path, text)` / `importFileBytes(dir, name, base64)`
+- `saveAsset` / `readAsset`；`pickFolder()`
+- `exportHtml` / `exportFile` / `exportRegmapXlsx`
+- `renderMarkdown(text)`、`appVersion()`
+- 参考文献：`refs_bootstrap/list/upsert/delete/collections/libraries/...`
+- Git：`gitRepoInfo/status/stage/commit/diff/show/log/branches/checkoutCommit/switchBranch/fetch/pull/push/stash*/fileAuthor/cleanCheck`
+- 用户：`profileGet/profileSet/profilePublish/profileUsers`
+
+## 前端动作（SF.appActions 等）
+- `setRightView(name)` / `hideRightbar()` / `prepareGitSwitch()` / `reloadAfterGitChange()`
+- `SF.regmap` 寄存器组/表/寄存器编辑器
+- `SF.links` 选区锚点/链接
+- `SF.nodegraph` 节点图谱、`openLinkEditorById`
+- `SF.info` 信息卡、`SF.profile` 用户资料、`SF.collab` 作者/标注存储
+
+## 给用户的回答方式
+- 能通过文件/shell 完成的，直接做并说明改了哪些文件。
+- 必须点界面时，给准确入口（左侧/右侧/顶部、按钮名），不要声称自己点了按钮。
+- 不要伪造快捷键；不确定时让用户以界面为准。
+"#;
+
+const TECHWRITER_PDF: &str = r#"---
+name: techwriter-pdf
+description: 从 PDF 提取文本。用户给 PDF、要总结论文/手册/规格书，或问能否读 PDF 时使用。
+---
+
+# PDF 文本提取
+
+TechWriter 随包提供 `pypdf` 和 `pdf_extract.py`，通过 shell/Python 调用。
+
+## 找到工具
+环境变量 `TECHWRITER_AI_TOOLS` 指向工具目录：
+- PowerShell：`python "$env:TECHWRITER_AI_TOOLS\pdf_extract.py" "文件.pdf"`
+- bash：`python "$TECHWRITER_AI_TOOLS/pdf_extract.py" "文件.pdf"`
+
+可选页范围：`--pages 1-3,5`。
+
+## 工作流
+1. 先确认 PDF 路径在工作区内；用 `read`/`ls` 检查文件存在。
+2. 运行提取，把输出保存为工作区里的 `.txt`（或直接读 stdout）。
+3. 大文件分段处理：先看目录/前几页，再按页范围提取。
+4. 引用时写页码，例如“第 12 页”；不要编造未提取到的内容。
+5. 扫描版 PDF 没有文本层时，提取结果可能为空；这时说明需要用支持视觉的模型对页面截图做识别，不要假装读到了。
+
+## 注意
+- 不要把整个 PDF 的 base64 塞进对话；先落盘再提取。
+- 不要安装新的 Python 包；使用随包 `pypdf`。
+"#;
+
+const TECHWRITER_MEDIA: &str = r#"---
+name: techwriter-media
+description: 图片/截图识别。用户发图片、要读图表、看界面截图，或问 AI 能不能看图时使用。
+---
+
+# 图片识别
+
+## 能力
+- 会话中可用 `read_image` 工具读取工作区内的图片（png/jpg/jpeg/gif/webp/bmp/svg）。
+- 能否真正“看懂”取决于当前模型是否支持视觉输入；纯文本模型只能看到文件信息。
+- 支持用 `read` 查看图片尺寸/路径，用 `read_image` 把图片交给模型。
+
+## 工作流
+1. 确认图片在工作区内，路径正确。
+2. 调用 `read_image`；一次一张，避免超大图。
+3. 对截图先描述界面区域/文字，再回答用户问题；看不清就说看不清。
+4. 需要 OCR 时，只有模型视觉或系统已有 OCR 工具才能做；不要编造识别结果。
+
+## 边界
+- 不要读取工作区外的图片。
+- 不要修改图片；需要标注时让用户操作。
+"#;
+
+fn builtin_skills() -> [(&'static str, &'static str); 6] {
     [
         (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
         (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
+        (MARKDOWN_SKILL_NAME, TECHWRITER_MARKDOWN),
+        (OPERATIONS_SKILL_NAME, TECHWRITER_OPERATIONS),
+        (PDF_SKILL_NAME, TECHWRITER_PDF),
+        (MEDIA_SKILL_NAME, TECHWRITER_MEDIA),
     ]
 }
 
@@ -478,6 +639,7 @@ pub struct AgentState {
     work_dir: PathBuf,
     skills_dir: PathBuf,
     bili_src: Option<PathBuf>,
+    ai_tools_src: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -545,6 +707,23 @@ impl AgentState {
                     .map(PathBuf::from)
                     .filter(|path| path.join("package.json").is_file())
             });
+        let ai_tools_src = app
+            .path()
+            .resource_dir()
+            .ok()
+            .and_then(|dir| {
+                [
+                    dir.join("ai-tools"),
+                    dir.join("resources").join("ai-tools"),
+                ]
+                .into_iter()
+                .find(|path| path.join("pdf_extract.py").is_file())
+            })
+            .or_else(|| {
+                std::env::var_os("TECHWRITER_AI_TOOLS_SRC")
+                    .map(PathBuf::from)
+                    .filter(|path| path.join("pdf_extract.py").is_file())
+            });
         Ok(Self {
             runtime: Mutex::new(None),
             start_lock: Mutex::new(()),
@@ -554,6 +733,7 @@ impl AgentState {
             work_dir: app_data,
             skills_dir,
             bili_src,
+            ai_tools_src,
         })
     }
 
@@ -834,9 +1014,33 @@ impl AgentState {
         Ok(true)
     }
 
+    fn ai_tools_dir(&self) -> PathBuf {
+        self.dsh_home.join("ai-tools")
+    }
+
+    fn ensure_ai_tools(&self) -> Result<(), String> {
+        let Some(src) = self.ai_tools_src.as_deref() else {
+            return Ok(());
+        };
+        let dest = self.ai_tools_dir();
+        if dest.join("pdf_extract.py").is_file() && dest.join("pypdf").is_dir() {
+            return Ok(());
+        }
+        if dest.exists() {
+            std::fs::remove_dir_all(&dest)
+                .map_err(|e| format!("清理旧 AI 工具目录失败: {e}"))?;
+        }
+        copy_dir_all(src, &dest).map_err(|e| format!("复制 AI 工具目录失败: {e}"))?;
+        Ok(())
+    }
+
     fn ensure_profile(&self, config: &AgentConfig) -> Result<(), String> {
         self.reset_profile_dir()?;
+        ensure_builtin_skills(&self.skills_dir)?;
         let bili_ready = self.ensure_billion_context()?;
+        if let Err(err) = self.ensure_ai_tools() {
+            eprintln!("[agent] 准备 PDF 工具失败: {err}");
+        }
         let mut bundles = vec!["@deepseek-ai/dsh-sdk-minimal"];
         if bili_ready {
             bundles.push("billion-context");
@@ -895,6 +1099,9 @@ impl AgentState {
         );
 
         patch.push_str("    - id: skill\n      name: '@deepseek-ai/dsh-skill'\n");
+        patch.push_str(
+            "    - id: user-questions\n      name: '@deepseek-ai/dsh-user-questions'\n    - id: tool-ask-user\n      name: '@deepseek-ai/dsh-tool-ask-user'\n",
+        );
         patch.push_str(&format!(
             "    - id: skill-filesystem\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: {provider}\n        includeDefaultRoots: false\n        dshHome: {dsh_home}\n        agentsHome: {agents_home}\n        customSkillDirs:\n          - {skills_dir}\n        watch: true\n    - id: tool-skill\n      name: '@deepseek-ai/dsh-tool-skill'\n      config:\n        catalogDescriptionMaxLength: 300\n",
             provider = yaml_string("techwriter"),
@@ -1017,9 +1224,18 @@ impl AgentState {
 
         let mut command = build_command(&dsh, PROFILE_NAME);
         prepend_python_path(&mut command, &dsh);
+        let tools_dir = self.ai_tools_dir();
+        let mut system_prompt = config.effective_system_prompt().to_string();
+        system_prompt.push_str(&format!(
+            "\n\n工作区文件读写和 shell/Python 已开启。需要用户选择时调用 ask_user_question 工具。\
+             \nPDF 提取工具目录：{}；脚本 pdf_extract.py。\
+             \n图片识别使用 read_image；仅当模型支持视觉输入时有效。",
+            tools_dir.display()
+        ));
         command
             .env("DSH_HOME", &self.dsh_home)
-            .env("DSH_SYSTEM_PROMPT", config.effective_system_prompt())
+            .env("DSH_SYSTEM_PROMPT", system_prompt)
+            .env("TECHWRITER_AI_TOOLS", &tools_dir)
             .env(API_KEY_ENV, &config.api_key)
             .current_dir(&workspace)
             .stdin(std::process::Stdio::piped())
@@ -1425,6 +1641,10 @@ fn normalize_dsh_path(path: PathBuf) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn is_builtin_skill(name: &str) -> bool {
+    builtin_skills().iter().any(|(builtin, _)| *builtin == name)
+}
+
 fn skill_file(skills_dir: &Path, name: &str) -> PathBuf {
     skills_dir.join(name).join("SKILL.md")
 }
@@ -1434,7 +1654,7 @@ fn boxed_skill(name: &str, description: String, body: String) -> SkillDetail {
         name: name.to_string(),
         description,
         body,
-        builtin: name == TECHWRITER_GUIDE_NAME || name == WORKSPACE_GRAPH_NAME,
+        builtin: is_builtin_skill(name),
     }
 }
 
@@ -1829,6 +2049,7 @@ mod tests {
             work_dir: root.to_path_buf(),
             skills_dir: root.join("skills"),
             bili_src: None,
+            ai_tools_src: None,
         }
     }
 
@@ -1939,8 +2160,13 @@ mod tests {
         assert!(patch.contains("id: commands"));
         assert!(patch.contains("id: subagent"));
         assert!(patch.contains("tool-subagent-fork"));
+        assert!(patch.contains("id: user-questions"));
+        assert!(patch.contains("id: tool-ask-user"));
         assert!(patch.contains("reasoningEfforts:"));
         assert!(patch.contains("max: max"));
+        for name in [MARKDOWN_SKILL_NAME, OPERATIONS_SKILL_NAME, PDF_SKILL_NAME, MEDIA_SKILL_NAME] {
+            assert!(state.skills_dir.join(name).join("SKILL.md").is_file());
+        }
         #[cfg(windows)]
         {
             assert!(patch.contains("id: terminal-pwsh"));

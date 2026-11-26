@@ -535,6 +535,8 @@ body.agent-open #agent-launcher { display: none; }
 .agent-trace-status.running { color: var(--accent); }
 .agent-trace-status.done { color: var(--ink-faint); }
 .agent-trace-status.error { color: #b25b5b; }
+.agent-trace-item.agent-thinking-live .agent-trace-text { color: var(--accent); }
+.agent-trace-item.agent-thinking-live .agent-trace-icon { color: var(--accent); }
 .agent-trace-body { padding: 2px 0 6px 20px; }
 .agent-trace-detail {
   margin: 0;

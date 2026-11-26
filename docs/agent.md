@@ -112,6 +112,7 @@ Ollama 示例：
 - 每轮开始后，日志里会出现「执行了命令」轨迹卡，默认展开；其中的「上下文注入」「思考」「运行命令/读写文件/子代理」行都可单独折叠查看详情。
 - 工具行在 DSH 发出 `tool/call` 时立即出现，状态从「运行中…」变为「完成」或「失败」，结果附在行内；不再等整轮结束才显示。
 - 助手返回的 reasoning/thinking 内容会作为轨迹中的「思考」行，默认折叠。
+- 由于 DSH SDK 不发送 reasoning 增量，`step/start` 时会先插入「思考中…」占位；完整 `assistant/message` 到达后替换为实际思考内容，或在模型没有返回 reasoning 时标记「模型未返回思考内容」。这不是逐 token 实时文本。
 - 输入框按 Enter 直接发送；Shift+Enter 换行。
 - 「压缩上下文」会让模型把当前对话总结成一份 800 字以内的摘要，然后新建一个会话并发送摘要；原会话仍保留在会话列表中，可随时恢复。
 - TechWriter 已随包接入 `billion-context` 插件（v0.1.216），模型可使用 `compress`、`decompress`、`search_context`、`acp_status` 等工具做分层压缩与检索；DSH 自动压缩由 `bili-compaction-gate` 接管，`compaction-basic.auto` 关闭。
@@ -154,6 +155,17 @@ Ollama 示例：
 - 创建者/最近编辑来自 `.techwriter` 的作者字段；旧数据没有作者时显示「未标注」。
 - 信息卡只展示信息，不提供任何操作按钮；需要操作时请使用右键菜单或对应编辑入口。
 - 信息卡不是常驻面板：指针离开图谱/编辑区、进入卡片后再离开、窗口失焦或页面隐藏都会自动收起；图谱 canvas 的 `mouseleave` 会强制通知清空 hover，避免拖拽/移出窗口时残留。
+
+### 3.13 PDF、图片、选择框与内置技能
+
+- 模型可通过 `ask_user_question` 向用户发起单选/多选/自定义回答的选择框；面板会显示为卡片，回答后继续当前轮。
+- PDF 文本提取使用随包的 `pypdf`：环境变量 `TECHWRITER_AI_TOOLS` 指向工具目录，执行 `python "$env:TECHWRITER_AI_TOOLS\pdf_extract.py" file.pdf`（bash 用 `$TECHWRITER_AI_TOOLS/pdf_extract.py`）。扫描版没有文本层时需要视觉模型。
+- 图片识别使用 `read_image` 工具；能否识别取决于当前模型是否支持视觉输入。
+- 内置技能新增：
+  - `techwriter-markdown`：支持的 Markdown/扩展格式（WaveDrom 时序图、`~~~regmap` 寄存器图、题注、公式、表格等）；
+  - `techwriter-operations`：`SF.api`/`SF.appActions` 等操作清单，以及 AI 不能直接调用 UI JS 的边界；
+  - `techwriter-pdf`：PDF 提取流程；
+  - `techwriter-media`：图片/截图识别流程。
 
 ## 4. 安全边界
 

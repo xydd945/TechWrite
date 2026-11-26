@@ -67,6 +67,7 @@
     activeTrace: null,
     pendingTraceContext: '',
     traceRows: Object.create(null),
+    liveThinking: null,
     totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 0,
     provider: '',
@@ -1592,6 +1593,7 @@
       state.pendingTraceContext = '';
       state.activeTrace = null;
       state.traceRows = Object.create(null);
+      state.liveThinking = null;
       el.log.textContent = '';
       state.title = '';
       resetStats();
@@ -1630,6 +1632,7 @@
     state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
     state.activeTrace = null;
     state.traceRows = Object.create(null);
+    state.liveThinking = null;
     state.requestStartedAt = Date.now();
     state.stepStartedAt = Date.now();
     setBusy(true);
@@ -1986,6 +1989,7 @@
       state.steps = Number(stepData.step) || (state.steps + 1);
       state.totalSteps += 1;
       state.stepStartedAt = Date.now();
+      beginThinkingStep();
       updateStats();
       return;
     }
@@ -2027,6 +2031,7 @@
       return;
     }
     if (event.type === 'turn/end') {
+      finishLiveThinking('', true);
       setBusy(false);
       if (!state.activeTrace) state.pendingTraceContext = '';
       var turn = event.data || {};
@@ -2239,6 +2244,35 @@
     return addTraceRow(kind, label, preview, detail);
   }
 
+  function beginThinkingStep() {
+    if (state.liveThinking && state.liveThinking.row.parentNode) {
+      finishLiveThinking('', true);
+    }
+    var item = appendTraceRow('thought', '思考', '思考中…', '等待模型返回思考内容…');
+    item.row.classList.add('agent-thinking-live');
+    state.liveThinking = item;
+  }
+
+  function finishLiveThinking(reasoning, missing) {
+    var item = state.liveThinking;
+    if (!item || !item.row.parentNode) {
+      state.liveThinking = null;
+      return;
+    }
+    var text = String(reasoning || '').trim();
+    var preview = item.row.querySelector('.agent-trace-text');
+    item.row.classList.remove('agent-thinking-live');
+    item.row.classList.toggle('is-error', !text && !!missing);
+    if (text) {
+      if (preview) preview.textContent = truncate(text.replace(/\s+/g, ' ').trim(), 120);
+      item.detail.textContent = text;
+    } else if (missing) {
+      if (preview) preview.textContent = '模型未返回思考内容';
+      item.detail.textContent = '当前模型/接口没有返回 reasoning 内容，或该请求没有启用推理强度。';
+    }
+    state.liveThinking = null;
+  }
+
   function onToolCall(data) {
     var args = toolArguments(data || {});
     var name = String((data && data.name) || '');
@@ -2279,7 +2313,13 @@
   function appendMessage(text, reasoning) {
     removeEmpty();
     if (reasoning && reasoning.trim()) {
-      appendTraceRow('thought', '思考', truncate(reasoning.replace(/\s+/g, ' ').trim(), 120), reasoning);
+      if (state.liveThinking) {
+        finishLiveThinking(reasoning, false);
+      } else {
+        appendTraceRow('thought', '思考', truncate(reasoning.replace(/\s+/g, ' ').trim(), 120), reasoning);
+      }
+    } else if (state.liveThinking) {
+      finishLiveThinking('', true);
     }
     if (!text || !text.trim()) {
       scrollToBottom();

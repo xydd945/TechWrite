@@ -47,3 +47,11 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可：MIT
 - 许可全文：安装包内 `billion-context/LICENSE`；源码树中为 `src-tauri/resources/billion-context/LICENSE`
 - 说明：用于分层上下文压缩与检索；其依赖 `zod` 亦为 MIT，许可证见包内 `node_modules/zod/LICENSE`。
+
+## pypdf
+
+- 来源：`pypdf` 7.2.0（Python PDF 库，随 `ai-tools` 资源分发）
+- 作者：Mathieu Fenniak 等
+- 许可：BSD-3-Clause
+- 许可全文：安装包内 `ai-tools/pypdf/LICENSE`；源码树中为 `src-tauri/resources/ai-tools/pypdf/LICENSE`
+- 说明：仅用于 `pdf_extract.py` 读取 PDF 文本；不修改库代码。
