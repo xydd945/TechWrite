@@ -86,14 +86,14 @@ Ollama 示例：
 - 设置页的「填入 AMD 文档搜索」按钮会写入上面的 AMD doc search 预设，无需本地包。
 - 保存后重启 DSH；工具会以 `mcp__<serverName>__<tool>` 出现在模型工具列表中。
 
-### 3.4 上下文统计
+### 3.4 上下文与性能统计
 
-面板底部有一条「轮 · 步 · 上下文」状态条，点击打开上下文详情：
+面板底部是一条三段式状态条，点击打开上下文详情：
 
-- 模型与上下文窗口来自 DSH 的 `request/context` 事件；
-- 轮次/步数来自 `turn/start`、`step/start`；
-- 本次用量、缓存读取来自 `assistant/message.usage`；缓存命中率 = `cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens)`；
-- 上下文占用按 `inputTokens + cacheReadTokens + cacheWriteTokens` / contextWindow 估算；
+- 左段：轮次/步数 + 最近一步的输出速度（`outputTokens / 耗时`，tok/s）；
+- 中段：累计 token 总量 + 缓存命中率；缓存命中率 = `cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens)`；
+- 右段：上下文占用 donut + 百分比；上下文占用按 `inputTokens + cacheReadTokens + cacheWriteTokens` / contextWindow 估算；
+- 模型与上下文窗口来自 DSH 的 `request/context` 事件；轮次/步数来自 `turn/start`、`step/start`；token 来自 `assistant/message.usage`；
 - DSH 自动压缩事件 `compaction/start|end` 会显示为「压缩中」和压缩次数。
 
 ### 3.5 会话管理
@@ -105,9 +105,12 @@ Ollama 示例：
 - 自定义名称保存在 `DSH_HOME/session-names.json`，按会话 ID 持久化；删除会话时会一并清理。
 - 恢复只加载会话的模型上下文，**不会回放历史聊天记录**；当前窗口从空日志开始，继续发送的消息会追加到该会话。
 
-### 3.6 思考过程与压缩
+### 3.6 执行轨迹与压缩
 
-- 助手返回的 reasoning/thinking 内容会折叠在「思考过程」中，默认收起，可点击展开。
+- 每轮开始后，日志里会出现「执行了命令」轨迹卡，默认展开；其中的「上下文注入」「思考」「运行命令/读写文件/子代理」行都可单独折叠查看详情。
+- 工具行在 DSH 发出 `tool/call` 时立即出现，状态从「运行中…」变为「完成」或「失败」，结果附在行内；不再等整轮结束才显示。
+- 助手返回的 reasoning/thinking 内容会作为轨迹中的「思考」行，默认折叠。
+- 输入框按 Enter 直接发送；Shift+Enter 换行。
 - 「压缩上下文」会让模型把当前对话总结成一份 800 字以内的摘要，然后新建一个会话并发送摘要；原会话仍保留在会话列表中，可随时恢复。
 - TechWriter 已随包接入 `billion-context` 插件（v0.1.216），模型可使用 `compress`、`decompress`、`search_context`、`acp_status` 等工具做分层压缩与检索；DSH 自动压缩由 `bili-compaction-gate` 接管，`compaction-basic.auto` 关闭。
 - 手动「压缩上下文」仍保留，作为不依赖插件代理的快捷工作流；两者可以并存。
@@ -141,6 +144,12 @@ Ollama 示例：
 - profile 已启用 DSH 的 `subagent`、`subagent_fork`、`agent-team` 与 `tool-subagent-control`；模型可以通过 `subagent`、`subagent_fork` 启动子代理，并用 `list_agents`、`send_message`、`wait_agent` 管理和等待它们。
 - 子代理共享同一工作区与模型配置；长任务可拆成多个子任务并行处理。子代理产生的会话也会出现在会话列表中。
 - 子代理工具由 DSH 的 in-process provider 提供，不额外启动 Node 进程；`agent-team.maxTasks` 为 256。
+
+### 3.12 节点/笔记信息卡
+
+- 在编辑窗或图谱中悬停节点/笔记时，底部信息卡显示类型、标题、连接关系，以及「创建：X · 最近编辑：Y」。
+- 创建者/最近编辑来自 `.techwriter` 的作者字段；旧数据没有作者时显示「未标注」。
+- 信息卡只展示信息，不提供任何操作按钮；需要操作时请使用右键菜单或对应编辑入口。
 
 ## 4. 安全边界
 

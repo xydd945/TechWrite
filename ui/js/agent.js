@@ -59,6 +59,13 @@
     steps: 0,
     totalSteps: 0,
     lastUsage: null,
+    stepStartedAt: 0,
+    requestStartedAt: 0,
+    totalTokens: 0,
+    tokensPerSec: 0,
+    activeTrace: null,
+    pendingTraceContext: '',
+    traceRows: Object.create(null),
     totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 0,
     provider: '',
@@ -139,7 +146,30 @@
     el.statsBar.type = 'button';
     el.statsBar.id = 'agent-stats-bar';
     el.statsBar.title = '查看上下文统计';
+    el.statsBar.setAttribute('aria-label', '上下文统计');
     el.statsBar.addEventListener('click', openStats);
+
+    var statsMain = node('span', 'agent-stat-seg');
+    el.statsTurns = node('b', 'agent-stat-strong', '0 轮 0 步');
+    el.statsRate = node('span', 'agent-stat-muted', ' · — tok/s');
+    statsMain.appendChild(el.statsTurns);
+    statsMain.appendChild(el.statsRate);
+
+    var statsTokens = node('span', 'agent-stat-seg');
+    el.statsTotal = node('b', 'agent-stat-strong', '0 tok');
+    el.statsCache = node('span', 'agent-stat-muted', ' · 缓存 —');
+    statsTokens.appendChild(el.statsTotal);
+    statsTokens.appendChild(el.statsCache);
+
+    var statsContext = node('span', 'agent-stat-seg agent-stat-context');
+    el.statsDonut = node('span', 'agent-stat-donut');
+    el.statsPercent = node('b', 'agent-stat-strong', '—');
+    statsContext.appendChild(el.statsDonut);
+    statsContext.appendChild(el.statsPercent);
+
+    el.statsBar.appendChild(statsMain);
+    el.statsBar.appendChild(statsTokens);
+    el.statsBar.appendChild(statsContext);
 
     var composer = node('div', 'agent-composer');
     el.selection = node('div', 'agent-selection hidden');
@@ -214,10 +244,10 @@
     el.selectionClear.addEventListener('click', clearSelection);
     el.input.addEventListener('input', updateSendState);
     el.input.addEventListener('keydown', function (event) {
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-        event.preventDefault();
-        send();
-      }
+      if (event.key !== 'Enter' || event.isComposing) return;
+      if (event.shiftKey) return;
+      event.preventDefault();
+      send();
     });
     document.addEventListener('mouseup', onEditorPointerUp);
     document.addEventListener('keyup', onEditorKeyUp);
@@ -1043,6 +1073,10 @@
     state.steps = 0;
     state.totalSteps = 0;
     state.lastUsage = null;
+    state.stepStartedAt = 0;
+    state.requestStartedAt = 0;
+    state.totalTokens = 0;
+    state.tokensPerSec = 0;
     state.totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     state.compactions = 0;
     state.compacting = false;
@@ -1096,10 +1130,22 @@
   function updateUsage(usage) {
     if (!usage || typeof usage !== 'object') return;
     state.lastUsage = usage;
-    state.totals.input += Number(usage.inputTokens) || 0;
-    state.totals.output += Number(usage.outputTokens) || 0;
-    state.totals.cacheRead += Number(usage.cacheReadTokens) || 0;
-    state.totals.cacheWrite += Number(usage.cacheWriteTokens) || 0;
+    var input = Number(usage.inputTokens) || 0;
+    var output = Number(usage.outputTokens) || 0;
+    var cacheRead = Number(usage.cacheReadTokens) || 0;
+    var cacheWrite = Number(usage.cacheWriteTokens) || 0;
+    state.totals.input += input;
+    state.totals.output += output;
+    state.totals.cacheRead += cacheRead;
+    state.totals.cacheWrite += cacheWrite;
+    var total = Number(usage.totalTokens);
+    if (!isFinite(total) || total <= 0) total = input + output + cacheRead + cacheWrite;
+    state.totalTokens += total;
+    var started = state.stepStartedAt || state.requestStartedAt;
+    if (started && output > 0) {
+      var seconds = (Date.now() - started) / 1000;
+      if (seconds > 0.15) state.tokensPerSec = output / seconds;
+    }
     updateStats();
   }
 
@@ -1116,7 +1162,19 @@
     var cacheBase = input + cacheRead + cacheWrite;
     var cacheRate = cacheBase > 0 ? cacheRead / cacheBase * 100 : 0;
 
-    if (el.statsBar) {
+    if (el.statsTurns) {
+      el.statsTurns.textContent = (state.totalTurns || 0) + ' 轮 ' + (state.totalSteps || 0) + ' 步';
+      el.statsRate.textContent = ' · ' + (state.tokensPerSec > 0 ? Math.round(state.tokensPerSec) + ' tok/s' : '— tok/s');
+      el.statsTotal.textContent = formatNumber(state.totalTokens) + ' tok';
+      el.statsCache.textContent = ' · 缓存命中 ' + (cacheBase > 0 ? cacheRate.toFixed(0) + '%' : '—');
+      el.statsPercent.textContent = contextUsed > 0 ? Math.round(percent) + '%' : '—';
+      if (el.statsDonut) el.statsDonut.style.setProperty('--pct', percent.toFixed(1) + '%');
+      el.statsBar.title = '轮次 ' + (state.totalTurns || 0) + ' · 步数 ' + (state.totalSteps || 0) +
+        '\nToken/s ' + (state.tokensPerSec > 0 ? Math.round(state.tokensPerSec) : 0) +
+        '\n总 token ' + formatNumber(state.totalTokens) +
+        '\n缓存命中 ' + (cacheBase > 0 ? cacheRate.toFixed(1) + '%' : '—') +
+        '\n上下文 ' + (contextUsed > 0 ? percent.toFixed(1) + '%' : '—');
+    } else if (el.statsBar) {
       el.statsBar.textContent = '轮 ' + (state.totalTurns || 0) +
         ' · 步 ' + (state.totalSteps || 0) +
         ' · 上下文 ' + (contextUsed > 0 ? percent.toFixed(1) + '%' : '—');
@@ -1127,7 +1185,8 @@
         ' 轮 / 总 ' + (state.totalSteps || 0) + ' 步 · 当前第 ' + (state.steps || 0) + ' 步';
       el.statUsage.textContent = '输入 ' + formatNumber(state.totals.input) +
         ' · 输出 ' + formatNumber(state.totals.output) +
-        ' · 缓存读 ' + formatNumber(state.totals.cacheRead);
+        ' · 缓存读 ' + formatNumber(state.totals.cacheRead) +
+        ' · 总 ' + formatNumber(state.totalTokens);
       el.statCache.textContent = cacheBase > 0 ? cacheRate.toFixed(1) + '%' : '—';
       el.statContext.textContent = contextUsed > 0
         ? formatNumber(contextUsed) + ' / ' + formatNumber(windowSize) + ' (' + percent.toFixed(1) + '%)'
@@ -1141,9 +1200,15 @@
 
   function formatNumber(value) {
     value = Number(value) || 0;
-    if (value >= 1000000) return (value / 1000000).toFixed(2) + 'M';
-    if (value >= 1000) return (value / 1000).toFixed(1) + 'k';
-    return String(value);
+    if (value >= 1000000000) return trimZero(value / 1000000000) + 'B';
+    if (value >= 1000000) return trimZero(value / 1000000) + 'M';
+    if (value >= 1000) return trimZero(value / 1000) + 'k';
+    return String(Math.round(value));
+  }
+
+  function trimZero(n) {
+    var text = n >= 100 ? n.toFixed(0) : (n >= 10 ? n.toFixed(1) : n.toFixed(2));
+    return text.replace(/\.0+$/, '').replace(/(\.\d)0$/, '$1');
   }
 
   function formatTime(ms) {
@@ -1443,6 +1508,9 @@
       state.sessionId = id;
       state.rendered = Object.create(null);
       state.pendingCompact = null;
+      state.pendingTraceContext = '';
+      state.activeTrace = null;
+      state.traceRows = Object.create(null);
       el.log.textContent = '';
       state.title = '';
       resetStats();
@@ -1474,11 +1542,17 @@
     var text = typed || (selection ? '请解释这段选中内容。' : '');
     if (!text || state.busy) return;
     var workspace = state.workspaceText;
+    var doc = readDocument();
     el.input.value = '';
     updateSendState();
     append('user', text, selection ? truncate(selection, 300) : '');
+    state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
+    state.activeTrace = null;
+    state.traceRows = Object.create(null);
+    state.requestStartedAt = Date.now();
+    state.stepStartedAt = Date.now();
     setBusy(true);
-    var prompt = buildPrompt(text, readDocument(), workspace, selection);
+    var prompt = buildPrompt(text, doc, workspace, selection);
     ensureStarted().then(function () {
       if (state.sessionId) return null;
       return api.invoke('agent_new_session').then(function (id) {
@@ -1689,7 +1763,7 @@
     var empty = node('div', 'agent-empty');
     empty.appendChild(node('div', 'agent-empty-mark', 'AI'));
     empty.appendChild(node('h3', '', '让 AI 读懂当前文档'));
-    empty.appendChild(node('p', '', '总结、列计划、整理提纲，或直接提问。当前编辑器内容会随消息发送，AI 不会自动修改文件。'));
+    empty.appendChild(node('p', '', '总结、列计划、整理提纲，或直接提问。当前编辑器内容会随消息发送；AI 可读写当前工作区并运行命令，改动会显示在对话里。'));
     var quick = node('div', 'agent-quick');
     QUICK_PROMPTS.forEach(function (item) {
       var button = node('button', '', item.label);
@@ -1821,6 +1895,8 @@
       state.turns = Number(turnData.turn) || state.turns;
       state.totalTurns = Math.max(state.totalTurns, state.turns);
       state.steps = 0;
+      state.requestStartedAt = Date.now();
+      state.stepStartedAt = Date.now();
       updateStats();
       return;
     }
@@ -1828,6 +1904,7 @@
       var stepData = event.data || {};
       state.steps = Number(stepData.step) || (state.steps + 1);
       state.totalSteps += 1;
+      state.stepStartedAt = Date.now();
       updateStats();
       return;
     }
@@ -1860,13 +1937,17 @@
       }
       return;
     }
+    if (event.type === 'tool/call') {
+      onToolCall(event.data || {});
+      return;
+    }
     if (event.type === 'tool/result') {
-      var result = event.data || {};
-      if (result.error) appendSystem('工具返回错误：' + errorText(result.error));
+      onToolResult(event.data || {});
       return;
     }
     if (event.type === 'turn/end') {
       setBusy(false);
+      if (!state.activeTrace) state.pendingTraceContext = '';
       var turn = event.data || {};
       var reason = turn.reason;
       var kind = typeof reason === 'string' ? reason : (reason && reason.kind) || '';
@@ -1946,21 +2027,187 @@
     return contentParts(content).text;
   }
 
+  function traceContextDetail(doc, workspace, selection) {
+    var lines = [];
+    if (doc && doc.title) lines.push('文档：' + doc.title);
+    if (doc && doc.path) lines.push('路径：' + doc.path);
+    if (doc && doc.text) lines.push('正文：' + doc.text.length + ' 字');
+    if (selection) lines.push('选中文本：' + selection.length + ' 字');
+    if (workspace) lines.push('工作区图谱：' + workspace.length + ' 字');
+    return lines.join('\n') || '当前没有打开文档';
+  }
+
+  function ensureTrace() {
+    if (state.activeTrace && state.activeTrace.parentNode) return state.activeTrace;
+    removeEmpty();
+    var trace = node('details', 'agent-trace');
+    trace.open = true;
+    var summary = node('summary', 'agent-trace-head');
+    summary.appendChild(node('span', 'agent-trace-title', '执行了命令'));
+    state.traceCountEl = node('span', 'agent-trace-count', '');
+    summary.appendChild(state.traceCountEl);
+    trace.appendChild(summary);
+    state.traceList = node('div', 'agent-trace-list');
+    trace.appendChild(state.traceList);
+    el.log.appendChild(trace);
+    state.activeTrace = trace;
+    updateTraceCount();
+    scrollToBottom();
+    return trace;
+  }
+
+  function updateTraceCount() {
+    if (!state.traceList || !state.traceCountEl) return;
+    var count = state.traceList.querySelectorAll('.agent-trace-item').length;
+    state.traceCountEl.textContent = count ? ' · ' + count : '';
+  }
+
+  function traceIcon(kind) {
+    if (kind === 'context') return '⌁';
+    if (kind === 'thought') return '✎';
+    if (kind === 'tool') return '›_';
+    return '·';
+  }
+
+  function traceToolLabel(name) {
+    name = String(name || '');
+    if (name === 'pwsh' || name === 'bash') return '运行命令';
+    if (name === 'grep' || name === 'search') return '搜索';
+    if (name === 'read' || name === 'read_image') return '读取文件';
+    if (name === 'write') return '写入文件';
+    if (name === 'edit' || name === 'apply_patch') return '编辑文件';
+    if (name === 'subagent' || name === 'subagent_fork') return '子代理';
+    if (name === 'skill') return '技能';
+    if (name === 'compress' || name === 'decompress') return '上下文压缩';
+    if (name === 'search_context') return '检索上下文';
+    return '工具 · ' + (name || '未知');
+  }
+
+  function toolArguments(data) {
+    var raw = data && data.arguments;
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw !== 'string' || !raw.trim()) return {};
+    try {
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function toolPreview(args, raw) {
+    var value = '';
+    if (args && typeof args === 'object') {
+      value = args.command || args.file_path || args.filePath || args.path || '';
+      if (!value && args.pattern) value = args.pattern;
+      if (!value && args.query) value = args.query;
+      if (!value && args.description) value = args.description;
+      if (!value && args.prompt) value = args.prompt;
+    }
+    if (!value && typeof raw === 'string') value = raw;
+    value = String(value || '').replace(/\s+/g, ' ').trim();
+    return truncate(value, 140);
+  }
+
+  function toolDetail(args, raw) {
+    if (args && typeof args === 'object' && Object.keys(args).length) {
+      var text = '';
+      if (args.command) text += '$ ' + String(args.command) + '\n\n';
+      try {
+        text += JSON.stringify(args, null, 2);
+      } catch (err) {
+        text += String(raw || '');
+      }
+      return text;
+    }
+    return String(raw || '');
+  }
+
+  function addTraceRow(kind, label, preview, detail) {
+    ensureTrace();
+    var row = node('details', 'agent-trace-item agent-trace-' + kind);
+    var summary = node('summary', 'agent-trace-row');
+    summary.appendChild(node('span', 'agent-trace-icon', traceIcon(kind)));
+    summary.appendChild(node('span', 'agent-trace-label', label));
+    summary.appendChild(node('span', 'agent-trace-text', preview || ''));
+    var status = null;
+    if (kind === 'tool') {
+      status = node('span', 'agent-trace-status running', '运行中…');
+      summary.appendChild(status);
+    }
+    row.appendChild(summary);
+    var body = node('div', 'agent-trace-body');
+    var pre = node('pre', 'agent-trace-detail', detail || preview || '');
+    body.appendChild(pre);
+    var result = node('div', 'agent-trace-result hidden');
+    body.appendChild(result);
+    row.appendChild(body);
+    state.traceList.appendChild(row);
+    updateTraceCount();
+    scrollToBottom();
+    return { row: row, body: body, detail: pre, result: result, status: status };
+  }
+
+  function appendTraceRow(kind, label, preview, detail) {
+    ensureTrace();
+    if (state.pendingTraceContext) {
+      var context = state.pendingTraceContext;
+      state.pendingTraceContext = '';
+      addTraceRow('context', '上下文注入', 'time-context · 当前文档', context);
+    }
+    return addTraceRow(kind, label, preview, detail);
+  }
+
+  function onToolCall(data) {
+    var args = toolArguments(data || {});
+    var name = String((data && data.name) || '');
+    var label = traceToolLabel(name);
+    var item = appendTraceRow('tool', label, toolPreview(args, data && data.arguments), toolDetail(args, data && data.arguments));
+    var callId = String((data && data.callId) || '');
+    item.row.setAttribute('data-call-id', callId);
+    item.row.setAttribute('data-tool', name);
+    if (callId) state.traceRows[callId] = item;
+    state.lastTraceTool = item;
+  }
+
+  function onToolResult(data) {
+    var info = data || {};
+    var message = info.message || {};
+    var callId = String(message.toolCallId ||
+      (message.source && message.source.callId) ||
+      info.callId || '');
+    var item = callId ? state.traceRows[callId] : state.lastTraceTool;
+    var isError = !!info.error || !!message.isError;
+    var text = message.content ? contentText(message.content) : '';
+    if (!text && info.error) text = errorText(info.error);
+    if (!item) {
+      if (isError) appendSystem('工具返回错误：' + errorText(info.error || text));
+      return;
+    }
+    if (item.status) {
+      item.status.className = 'agent-trace-status ' + (isError ? 'error' : 'done');
+      item.status.textContent = isError ? '失败' : '完成';
+    }
+    item.row.classList.toggle('is-error', isError);
+    item.result.classList.remove('hidden');
+    item.result.classList.toggle('is-error', isError);
+    item.result.textContent = text ? truncate(text, 4000) : '（无输出）';
+    scrollToBottom();
+  }
+
   function appendMessage(text, reasoning) {
     removeEmpty();
+    if (reasoning && reasoning.trim()) {
+      appendTraceRow('thought', '思考', truncate(reasoning.replace(/\s+/g, ' ').trim(), 120), reasoning);
+    }
+    if (!text || !text.trim()) {
+      scrollToBottom();
+      return null;
+    }
     var wrap = node('div', 'agent-msg assistant');
     wrap.appendChild(node('div', 'agent-msg-meta', '助手'));
     var bubble = node('div', 'agent-bubble');
-    if (reasoning && reasoning.trim()) {
-      var details = node('details', 'agent-thinking');
-      var summary = node('summary', '', '思考过程 · ' + reasoning.length + ' 字');
-      details.appendChild(summary);
-      details.appendChild(node('pre', 'agent-thinking-body', reasoning));
-      bubble.appendChild(details);
-    }
-    if (text && text.trim()) {
-      bubble.appendChild(node('div', 'agent-text', text));
-    }
+    bubble.appendChild(node('div', 'agent-text', text));
     wrap.appendChild(bubble);
     el.log.appendChild(wrap);
     scrollToBottom();

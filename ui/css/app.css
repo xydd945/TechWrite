@@ -1459,13 +1459,15 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 .hover-card-body .info-meta{margin-top:4px;font-size:11px;color:#8a8272}
 .hover-card-body a{color:#0f5f6e;text-decoration:underline;text-underline-offset:2px}
 .hover-card-detail{white-space:normal;display:flex;flex-direction:column;gap:4px}
+.hover-card-author{display:flex;align-items:center;gap:6px;color:#7c6a4a;font-size:11.5px;margin-bottom:2px}
+.hover-card-author .sf-avatar{width:16px;height:16px;font-size:8px;flex:0 0 16px}
+.hover-card-author-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hover-card-note{color:#3a4448;margin-bottom:2px}
 .hover-card-sec{margin-top:2px}
 .hover-card-sec-title{font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#7c6a4a;margin-bottom:1px}
 .hover-card-link{display:block;width:100%;text-align:left;border:none;background:none;padding:1px 2px;
-  border-radius:4px;font:inherit;font-size:12px;color:#0f5f6e;cursor:pointer;
+  border-radius:4px;font:inherit;font-size:12px;color:#0f5f6e;cursor:default;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hover-card-link:hover{background:rgba(15,95,110,.08);text-decoration:underline;text-underline-offset:2px}
 .hover-card-empty{color:#9a9280;font-size:11.5px}
 .hover-card-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:2px}
 .hover-card-actions:empty{display:none}

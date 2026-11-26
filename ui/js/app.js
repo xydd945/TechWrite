@@ -69,18 +69,7 @@
     hoverCardFillBody(payload.body);
     if (hoverCardActionsEl) {
       hoverCardActionsEl.innerHTML = '';
-      (payload.actions || []).forEach(function (action) {
-        if (!action || !action.label) return;
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = action.label;
-        if (action.title) button.title = action.title;
-        button.addEventListener('click', function (event) {
-          event.stopPropagation();
-          if (typeof action.onClick === 'function') action.onClick(event);
-        });
-        hoverCardActionsEl.appendChild(button);
-      });
+      hoverCardActionsEl.style.display = 'none';
     }
     hoverCardEl.classList.add('is-open');
     hoverCardEl.setAttribute('aria-hidden', 'false');
@@ -7453,14 +7442,20 @@
         var linkBox = nodeCardBody(details, true);
         while (linkBox.firstChild) body.appendChild(linkBox.firstChild);
       } else {
-        body = String(ann.note || '');
+        body = document.createElement('div');
+        body.className = 'hover-card-detail';
+        var author = hoverAuthorLine(ann);
+        if (author) body.appendChild(author);
+        var plainNote = document.createElement('div');
+        plainNote.className = 'hover-card-note';
+        plainNote.textContent = String(ann.note || '');
+        body.appendChild(plainNote);
       }
       hoverCardShow({
         kind: '笔记',
         meta: details ? nodeCardMeta(details) : (ann.type === 'anchor' ? '锚点笔记' : '动态笔记'),
         body: body,
-        owner: 'note',
-        actions: actions
+        owner: 'note'
       });
     }
 
@@ -9229,9 +9224,32 @@
 
   /* 节点详情卡：编辑窗悬浮和图谱悬浮共用同一套结构与内容，避免两处格式不一致。 */
   var NODE_TYPE_LABEL = { doc: '文档', heading: '标题', note: '笔记', anchor: '锚点', cite: '引用', file: '文件', url: '链接', misc: '节点' };
+  function hoverAuthorLine(info) {
+    if (!info) return null;
+    var wrap = document.createElement('div');
+    wrap.className = 'hover-card-author';
+    if (SF.profile && SF.profile.avatarHtml && info.authorName) {
+      var holder = document.createElement('span');
+      holder.innerHTML = SF.profile.avatarHtml({
+        name: info.authorName,
+        initials: info.authorInitials,
+        color: info.authorColor
+      });
+      if (holder.firstChild) wrap.appendChild(holder.firstChild);
+    }
+    var text = document.createElement('span');
+    text.className = 'hover-card-author-text';
+    var creator = info.authorName || '未标注';
+    var editor = info.lastEditorName || '';
+    text.textContent = '创建：' + creator + (editor && editor !== creator ? ' · 最近编辑：' + editor : '');
+    wrap.appendChild(text);
+    return wrap;
+  }
   function nodeCardBody(info, skipNote) {
     var wrap = document.createElement('div');
     wrap.className = 'hover-card-detail';
+    var author = hoverAuthorLine(info);
+    if (author) wrap.appendChild(author);
     if (info && info.note && !skipNote) {
       var note = document.createElement('div');
       note.className = 'hover-card-note';
@@ -9254,15 +9272,9 @@
         sec.appendChild(empty);
       } else {
         rows.slice(0, 8).forEach(function (row) {
-          var line = document.createElement('button');
-          line.type = 'button';
+          var line = document.createElement('div');
           line.className = 'hover-card-link';
           line.textContent = (pair[0] === 'out' ? '→ ' : '← ') + (row.otherTitle || row.otherId || '');
-          line.title = '在编辑器中定位到这项连接的另一端';
-          line.addEventListener('click', function (event) {
-            event.stopPropagation();
-            revealGraphNode(row.otherId);
-          });
           sec.appendChild(line);
         });
       }

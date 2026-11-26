@@ -7568,7 +7568,13 @@ window.SF.nodegraph = (function () {
           docLabel: n.docLabel || '',
           isXref: !!n.xref,
           displayTitle: n.type === 'note' ? (n.quote || n.title) : n.title,
-          active: !!n.active, note: n.note || '', edges: rows
+          active: !!n.active, note: n.note || '', edges: rows,
+          authorId: n.authorId || '', authorName: n.authorName || '',
+          authorInitials: n.authorInitials || '', authorColor: n.authorColor || '',
+          createdAt: n.createdAt || 0,
+          lastEditorId: n.lastEditorId || '', lastEditorName: n.lastEditorName || '',
+          lastEditorInitials: n.lastEditorInitials || '', lastEditorColor: n.lastEditorColor || '',
+          updatedAt: n.updatedAt || 0
         };
       },
       openLinkEditorById: function (id) {
