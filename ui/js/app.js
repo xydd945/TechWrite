@@ -10029,13 +10029,20 @@
         ctxItem('加为术语…', ctxDocAction(function () { onSelectionTerm({ quote: text, path: current.path }); }, range), { disabled: !hasSelection }),
         ctxItem('引用文献…', ctxDocAction(function () { onSelectionCite({ range: range, quote: text }); }, range), { disabled: !hasSelection }),
         ctxItem('创建锚点', ctxDocAction(function () { createAnchorFromSelection(SF.links.selectionPayload(doc)); }, range), { disabled: !hasSelection }),
-        ctxItem('加链接…', ctxDocAction(function () {
+        ctxItem('创建链接…', ctxDocAction(function () {
+          var payload = SF.links.selectionPayload(doc);
+          if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
         }, range), { disabled: !hasSelection })
       ]),
       ctxGroup('插入', [
         ctxItem('表格…', ctxDocCommand('table', range)),
-        ctxItem('链接…', ctxDocCommand('link', range)),
+        ctxItem('链接…', ctxDocAction(function () {
+          if (!hasSelection) { runCommand('link'); return; }
+          var payload = SF.links.selectionPayload(doc);
+          if (payload) { openGraphLinkFromSelection(payload); return; }
+          openLinkFromSelection({ text: text, quote: text, range: range });
+        }, range), { disabled: !isEditable() }),
         ctxItem('图片…', ctxDocCommand('image', range)),
         ctxItem('代码块', ctxDocCommand('codeblock', range)),
         ctxItem('题注…', ctxDocCommand('caption', range)),
