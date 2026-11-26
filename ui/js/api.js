@@ -59,6 +59,9 @@ window.SF.api = (function () {
     },
     appVersion: function () { return invoke('app_version'); },
     readTextFile: function (path) { return invoke('read_text_file', { path: path }); },
+    importFileBytes: function (dir, name, data) {
+      return invoke('import_file_bytes', { dir: dir, name: name, data: data });
+    },
     openUrl: function (url) { return invoke('open_url', { url: url }); },
     openPath: function (path) { return invoke('open_path', { path: path }); },
     pickFolder: function () { return invoke('pick_folder'); }

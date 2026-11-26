@@ -244,6 +244,11 @@ body.rb-hidden #tabbar{right:0}
   color:var(--ink-faint);font-size:13px;visibility:hidden}
 .tab:hover .tab-close,.tab.active .tab-close{visibility:visible}
 .tab-close:hover{background:var(--accent-bg);color:var(--accent)}
+.tab-temp-badge{flex:0 0 auto;padding:1px 4px;border:1px solid rgba(183,121,31,.55);border-radius:2px;
+  color:#b7791f;background:rgba(183,121,31,.12);font:600 8.5px/1.25 var(--font-serif);letter-spacing:.04em}
+.tab.temp .tab-title{font-style:italic}
+.tab.temp.active{border-bottom-color:#b7791f}
+.tab.temp.active .tab-title,.tab.temp.active .tab-kind{color:#b7791f}
 
 /* ---------- sidebar ---------- */
 #sidebar{position:fixed;top:56px;left:var(--abw);bottom:0;width:var(--sbw);z-index:80;display:flex;

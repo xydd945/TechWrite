@@ -154,6 +154,7 @@
   var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
+  var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
   var activityOrder = (function () {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(ACTIVITY_ORDER_KEY) || 'null'); } catch (e) {}
@@ -221,6 +222,7 @@
   var dirty = false;
   var saving = false;
   var saveQueued = false;
+  var tempSeq = 0;
   var lastRange = null;
   var docCss = '';
   var lastOutlineSig = '';
@@ -413,6 +415,8 @@
   }
   function isEditable() { return docLoaded && current.kind === 'md'; }
   function isCodeDoc() { return docLoaded && current.kind === 'code'; }
+  function isTempDoc() { return !!current.temp; }
+  function autoAddTemp() { return read(AUTO_ADD_TEMP_KEY) === '1'; }
   function codeLangOf(path) {
     var ext = SF.extname(path);
     return ext === 'v' || ext === 'vh' ? 'verilog' :
@@ -1548,6 +1552,7 @@
   function tabIcon(kind) {
     if (kind === 'pdf') return 'PDF';
     if (kind === 'image') return 'IMG';
+    if (kind === 'binary') return 'BIN';
     if (kind === 'code') return 'SRC';
     return 'MD';
   }
@@ -1655,14 +1660,15 @@
     tabs.forEach(function (tab) {
       var el = document.createElement('button');
       el.type = 'button';
-      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '');
+      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '') + (tab.temp ? ' temp' : '');
       el.setAttribute('data-path', tab.path);
       el.setAttribute('role', 'tab');
       el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
-      el.title = cleanPath(tab.path);
+      el.title = tab.temp ? ('临时文件 · ' + (tab.fileName || tab.title || '')) : cleanPath(tab.path);
       el.innerHTML =
         '<span class="tab-kind">' + tabIcon(tab.kind) + '</span>' +
         '<span class="tab-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
+        (tab.temp ? '<span class="tab-temp-badge">临时</span>' : '') +
         '<span class="tab-dot"></span>' +
         '<span class="tab-close" role="button" title="关闭">×</span>';
       el.addEventListener('click', function (event) {
@@ -1682,7 +1688,7 @@
     updateChrome();
   }
   function viewChrome() {
-    var media = (current.kind === 'pdf' || current.kind === 'image') && !!current.path;
+    var media = (current.kind === 'pdf' || current.kind === 'image' || current.kind === 'binary') && !!current.path;
     var code = current.kind === 'code' && !!current.path;
     document.body.classList.toggle('kind-media', media);
     document.body.classList.toggle('kind-code', code);
@@ -1727,16 +1733,21 @@
       title: tab.title,
       md: resolved.md,
       savedMd: tab.savedMd,
-      kind: tab.kind || 'md'
+      kind: tab.kind || 'md',
+      temp: !!tab.temp,
+      fileName: tab.fileName || '',
+      file: tab.file || null
     };
     dirty = resolved.dirty;
     docTitle.textContent = current.title;
-    docPath.textContent = displayPath(current.path);
-    docPath.title = cleanPath(current.path);
+    docPath.textContent = current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path);
+    docPath.title = current.temp ? (current.fileName || current.title) : cleanPath(current.path);
     document.title = current.title + ' — TechWriter';
-    workspace.reveal(current.path);
-    workspace.setActive(current.path);
-    store('sf-desk-last', current.path);
+    if (!current.temp) {
+      workspace.reveal(current.path);
+      workspace.setActive(current.path);
+      store('sf-desk-last', current.path);
+    }
     viewerBody.innerHTML = '';
     doc.innerHTML = '';
     preview.innerHTML = '';
@@ -1772,7 +1783,7 @@
       }
       await setView(restoreView, { force: true });
       if (tabSeq !== showTabSeq) return;
-      if (kbMap) {
+      if (kbMap && !current.temp) {
         kbMap.load(current.path || '');
       }
       if (view === 'wysiwyg') outline.buildFromRoot(doc);
@@ -1798,13 +1809,13 @@
       renderCodeHighlight();
       updateCodeCounts();
       setStatus(dirty ? '未保存…' : '已保存', dirty);
-      footLeft.textContent = codeLabelOf(current.path) + ' · ' + SF.basename(current.path);
+      footLeft.textContent = codeLabelOf(current.path) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
     } else {
       setDocLoaded(false);
       annotations.load([]);
       renderViewer(tab);
-      setStatus(current.kind === 'pdf' ? 'PDF 预览' : '图片预览', false);
-      footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : '图片') + ' · ' + SF.basename(current.path);
+      setStatus(current.kind === 'pdf' ? 'PDF 预览' : (current.kind === 'binary' ? '临时文件（不可预览）' : '图片预览'), false);
+      footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : (current.kind === 'binary' ? '临时文件' : '图片')) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
       wordEl.textContent = '';
     }
     tab.view = restoreView;
@@ -1813,7 +1824,7 @@
     updateSelectionCount();
     restoreTabScroll(tab, restoreView, tabSeq);
     setTimeout(function () {
-      if (SF.refs && current.path) {
+      if (SF.refs && current.path && !current.temp) {
         SF.refs.ensureLoaded().then(syncGraphCitations).catch(function () {});
       }
     }, 300);
@@ -1822,7 +1833,7 @@
     if (path === current.path) return;
     var tab = findTab(path);
     if (!tab) return;
-    if (current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    if (!current.temp && current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
     captureCurrent();
     saveAnnotations();
     await showTab(tab);
@@ -1843,7 +1854,7 @@
     }
     var existing = findTab(path);
     if (existing) { await activateTab(path); return; }
-    if (current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    if (!current.temp && current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
     captureCurrent();
     if (current.path) saveAnnotations();
     var openSeq = beginOpenProgress('正在打开 ' + SF.basename(path) + '…');
@@ -1869,6 +1880,36 @@
     var index = tabIndex(path);
     if (index < 0) return;
     var tab = tabs[index];
+    if (tab.temp) {
+      if (tab.path === current.path) captureCurrent();
+      var action = await askTempImport(tab);
+      if (action === 'cancel') return;
+      if (action === 'add') {
+        try {
+          var importedPath = await addTempTabToWorkspace(tab, tab.md);
+          if (!importedPath) return;
+        } catch (err) {
+          SF.toast('添加到工作区失败：' + (err && err.message ? err.message : err));
+          return;
+        }
+      }
+      if (tab.blobUrl) { try { URL.revokeObjectURL(tab.blobUrl); } catch (e) {} tab.blobUrl = ''; }
+      tabs.splice(index, 1);
+      if (tab.path === current.path) {
+        current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false };
+        dirty = false;
+        if (tabs.length) {
+          await showTab(tabs[Math.min(index, tabs.length - 1)]);
+        } else {
+          resetDocUI();
+          viewChrome();
+          renderTabs();
+        }
+      } else {
+        renderTabs();
+      }
+      return;
+    }
     if (tab.path === current.path) {
       if ((tab.kind === 'md' || tab.kind === 'code') && dirty) await saveNow(true);
       captureCurrent();
@@ -1889,7 +1930,24 @@
     }
   }
   async function closeAllTabs() {
-    if ((current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    var tempTabs = tabs.filter(function (tab) { return tab.temp; });
+    for (var i = 0; i < tempTabs.length; i++) {
+      var tempTab = tempTabs[i];
+      if (tempTab.path === current.path) captureCurrent();
+      var tempAction = await askTempImport(tempTab);
+      if (tempAction === 'cancel') return;
+      if (tempAction === 'add') {
+        try {
+          var importedTempPath = await addTempTabToWorkspace(tempTab, tempTab.md);
+          if (!importedTempPath) return;
+        } catch (err) {
+          SF.toast('添加到工作区失败：' + (err && err.message ? err.message : err));
+          return;
+        }
+      }
+      if (tempTab.blobUrl) { try { URL.revokeObjectURL(tempTab.blobUrl); } catch (e) {} tempTab.blobUrl = ''; }
+    }
+    if (current && !current.temp && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
     saveAnnotations();
     tabs = [];
     current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -1942,12 +2000,20 @@
     imageEl = null;
     imageZoom = 1;
     viewerTools.classList.add('hidden');
+    if (tab.kind === 'binary') {
+      viewerLabel.textContent = '临时文件 · ' + (tab.fileName || SF.basename(tab.path));
+      var placeholder = document.createElement('div');
+      placeholder.className = 'viewer-note';
+      placeholder.textContent = '该文件类型暂不支持预览。关闭临时标签时可选择把它复制到工作区。';
+      viewerBody.appendChild(placeholder);
+      return;
+    }
     if (tab.kind === 'pdf') {
-      viewerLabel.textContent = 'PDF · ' + SF.basename(tab.path);
+      viewerLabel.textContent = 'PDF · ' + (tab.fileName || SF.basename(tab.path));
       var frame = document.createElement('iframe');
       frame.className = 'pdf-frame';
-      frame.title = SF.basename(tab.path);
-      frame.src = api.convertFileSrc(tab.path);
+      frame.title = tab.fileName || SF.basename(tab.path);
+      frame.src = tab.blobUrl || api.convertFileSrc(tab.path);
       viewerBody.appendChild(frame);
       var note = document.createElement('div');
       note.className = 'viewer-note';
@@ -1955,13 +2021,13 @@
       viewerBody.appendChild(note);
       return;
     }
-    viewerLabel.textContent = '图片 · ' + SF.basename(tab.path);
+    viewerLabel.textContent = '图片 · ' + (tab.fileName || SF.basename(tab.path));
     viewerTools.classList.remove('hidden');
     var stage = document.createElement('div');
     stage.className = 'image-stage';
     var img = document.createElement('img');
-    img.alt = SF.basename(tab.path);
-    img.src = api.convertFileSrc(tab.path);
+    img.alt = tab.fileName || SF.basename(tab.path);
+    img.src = tab.blobUrl || api.convertFileSrc(tab.path);
     stage.appendChild(img);
     viewerBody.appendChild(stage);
     imageEl = img;
@@ -2110,12 +2176,178 @@
       event.preventDefault();
       hideOverlay();
       var files = Array.prototype.slice.call((event.dataTransfer && event.dataTransfer.files) || []);
-      if (files.length) importDroppedFiles(files);
+      if (!files.length) return;
+      if (isEditorDropTarget(event.target)) {
+        if (imageFiles(event.dataTransfer).length) return;
+        openTempFiles(files);
+        return;
+      }
+      importDroppedFiles(files);
+    });
+    document.addEventListener('paste', function (event) {
+      var files = Array.prototype.slice.call((event.clipboardData && event.clipboardData.files) || []);
+      if (!files.length) return;
+      if (isEditorDropTarget(event.target)) return;
+      event.preventDefault();
+      importDroppedFiles(files);
     });
     window.addEventListener('blur', hideOverlay);
   }
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var value = String(reader.result || '');
+        var comma = value.indexOf(',');
+        resolve(comma >= 0 ? value.slice(comma + 1) : value);
+      };
+      reader.onerror = function () { reject(new Error('读取文件失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+  function textToBase64(text) {
+    var bytes = new TextEncoder().encode(String(text || ''));
+    var binary = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+  async function fileLooksText(file) {
+    try {
+      var head = await file.slice(0, 4096).arrayBuffer();
+      var bytes = new Uint8Array(head);
+      if (!bytes.length) return true;
+      var nul = 0;
+      var control = 0;
+      for (var i = 0; i < bytes.length; i++) {
+        if (bytes[i] === 0) nul++;
+        else if (bytes[i] < 9 || (bytes[i] > 13 && bytes[i] < 32)) control++;
+      }
+      return nul === 0 && control < bytes.length * 0.02;
+    } catch (err) {
+      return false;
+    }
+  }
+  async function openTempFiles(files) {
+    if (!api.available) { SF.toast('浏览器演示模式无法预览临时文件，请用桌面端'); return; }
+    if (current.path && !current.temp && (current.kind === 'md' || current.kind === 'code') && dirty) {
+      await saveNow(true);
+    }
+    var opened = 0;
+    for (var i = 0; i < files.length; i++) {
+      var file = files[i];
+      var name = String((file && file.name) || '未命名文件');
+      var ext = SF.extname(name);
+      var kind = 'code';
+      var tab = {
+        path: 'temp://' + (++tempSeq) + '/' + encodeURIComponent(name),
+        fileName: name,
+        title: name,
+        kind: kind,
+        md: '',
+        savedMd: '',
+        dirty: false,
+        temp: true,
+        file: file,
+        blobUrl: ''
+      };
+      try {
+        if (IMAGE_EXT[ext]) {
+          tab.kind = 'image';
+          tab.blobUrl = URL.createObjectURL(file);
+        } else if (ext === 'pdf') {
+          tab.kind = 'pdf';
+          tab.blobUrl = URL.createObjectURL(file);
+        } else if (ext === 'md' || ext === 'markdown' || ext === 'mdown') {
+          var mdText = await file.text();
+          tab.kind = 'md';
+          tab.md = mdText;
+          tab.savedMd = mdText;
+          tab.title = titleFromMarkdown(mdText, name);
+        } else if (await fileLooksText(file)) {
+          var text = await file.text();
+          tab.kind = 'code';
+          tab.md = text;
+          tab.savedMd = text;
+        } else {
+          tab.kind = 'binary';
+        }
+      } catch (err) {
+        tab.kind = 'binary';
+      }
+      tabs.push(tab);
+      opened++;
+      await showTab(tab);
+    }
+    if (opened) {
+      SF.toast(opened === 1
+        ? '临时打开 ' + (files[0].name || '文件') + '；关闭时可加入工作区'
+        : '临时打开 ' + opened + ' 个文件；关闭时可加入工作区');
+    }
+  }
+  function isEditorDropTarget(node) {
+    return !!(node && node.closest && (node.closest('#doc') || node.closest('#source')));
+  }
+  async function addTempTabToWorkspace(tab, contentOverride) {
+    if (!tab || !tab.file) return '';
+    if (!api.available) { SF.toast('浏览器演示模式无法写入工作区'); return ''; }
+    var root = workspace.getRoot();
+    if (!root) {
+      await chooseFolder();
+      root = workspace.getRoot();
+      if (!root) return '';
+    }
+    var dir = workspace.getActiveDir() || root;
+    var data;
+    if (tab.kind === 'md' || tab.kind === 'code') {
+      var text = contentOverride != null
+        ? String(contentOverride)
+        : (tab.path === current.path
+          ? (tab.kind === 'code' ? codeSource.value : markdownNow())
+          : String(tab.md || ''));
+      data = textToBase64(text);
+    } else {
+      if (tab.file.size > 128 * 1024 * 1024) throw new Error('文件超过 128 MB，已拒绝导入');
+      data = await fileToBase64(tab.file);
+    }
+    var path = await api.importFileBytes(dir, tab.fileName || tab.title || 'imported-file', data);
+    try { await workspace.refresh(); } catch (err) {}
+    try { await workspace.reveal(path); } catch (err) {}
+    return path;
+  }
+  function askTempImport(tab) {
+    if (autoAddTemp()) return Promise.resolve('add');
+    return new Promise(function (resolve) {
+      var modal = document.getElementById('temp-import-editor');
+      var textEl = document.getElementById('temp-import-text');
+      var noask = document.getElementById('temp-import-noask');
+      var cancelBtn = document.getElementById('temp-import-cancel');
+      var skipBtn = document.getElementById('temp-import-skip');
+      var addBtn = document.getElementById('temp-import-add');
+      if (!modal || !textEl || !noask || !cancelBtn || !skipBtn || !addBtn) {
+        resolve(window.confirm('将“' + (tab.fileName || tab.title || '文件') + '”添加到工作区？') ? 'add' : 'skip');
+        return;
+      }
+      textEl.textContent = '将“' + (tab.fileName || tab.title || '文件') + '”添加到工作区？不添加时临时标签会关闭，未保存的修改将丢弃。';
+      noask.checked = false;
+      var finished = false;
+      function finish(action) {
+        if (finished) return;
+        finished = true;
+        if (action === 'add' && noask.checked) store(AUTO_ADD_TEMP_KEY, '1');
+        hideRegModal('temp-import-editor');
+        resolve(action);
+      }
+      cancelBtn.onclick = function () { finish('cancel'); };
+      skipBtn.onclick = function () { finish('skip'); };
+      addBtn.onclick = function () { finish('add'); };
+      modal.onclick = function (event) { if (event.target === modal) finish('cancel'); };
+      showRegModal('temp-import-editor');
+    });
+  }
   async function importDroppedFiles(files) {
-    if (!api.available) { SF.toast('浏览器演示模式无法导入文档，请用桌面端'); return; }
+    if (!api.available) { SF.toast('浏览器演示模式无法导入文件，请用桌面端'); return; }
     var root = workspace.getRoot();
     if (!root) {
       await chooseFolder();
@@ -2127,14 +2359,14 @@
     var failed = [];
     for (var i = 0; i < files.length; i++) {
       var file = files[i];
-      var name = String((file && file.name) || '未命名.md');
-      if (!/\.(md|markdown|txt)$/i.test(name)) {
-        failed.push(name + '（只支持 Markdown / 文本）');
+      var name = String((file && file.name) || '未命名文件');
+      if (file.size > 128 * 1024 * 1024) {
+        failed.push(name + '（超过 128 MB）');
         continue;
       }
       try {
-        var text = await readDroppedText(file);
-        var path = await createImportedDoc(dir, name, text);
+        var data = await fileToBase64(file);
+        var path = await api.importFileBytes(dir, name, data);
         imported.push(path);
       } catch (err) {
         failed.push(name + '：' + ((err && err.message) || err));
@@ -2143,10 +2375,13 @@
     if (imported.length) {
       try { await workspace.refresh(); } catch (err) {}
       try { await workspace.reveal(imported[0]); } catch (err) {}
-      await openFile(imported[0]);
+      var firstKind = kindOf(imported[0]);
+      if (firstKind === 'md' || firstKind === 'code' || firstKind === 'pdf' || firstKind === 'image') {
+        await openFile(imported[0]);
+      }
       SF.toast(imported.length === 1
         ? '已导入 ' + SF.basename(imported[0])
-        : '已导入 ' + imported.length + ' 个文档');
+        : '已导入 ' + imported.length + ' 个文件');
     }
     if (failed.length) SF.toast('部分未导入：' + failed.slice(0, 3).join('；'));
   }
@@ -2156,6 +2391,46 @@
     if (!current.path || !api.available) {
       dirty = false;
       setStatus(api.available ? '就绪' : '演示模式', false);
+      return;
+    }
+    if (current.temp) {
+      var tempTab = findTab(current.path);
+      var tempMd = isCodeDoc() ? codeSource.value : markdownNow();
+      if (tempTab) { tempTab.md = tempMd; tempTab.dirty = dirty; }
+      var importedPath;
+      try {
+        importedPath = await addTempTabToWorkspace(tempTab, tempMd);
+      } catch (err) {
+        SF.toast('添加到工作区失败：' + (err && err.message ? err.message : err));
+        return;
+      }
+      if (!importedPath) return;
+      current.path = importedPath;
+      current.dir = SF.dirname(importedPath);
+      current.savedMd = tempMd;
+      current.temp = false;
+      current.file = null;
+      current.fileName = '';
+      if (tempTab) {
+        tempTab.path = importedPath;
+        tempTab.temp = false;
+        tempTab.file = null;
+        tempTab.fileName = '';
+        tempTab.savedMd = tempMd;
+        tempTab.dirty = false;
+        tempTab.title = tempTab.kind === 'code' ? SF.basename(importedPath) : titleFromMarkdown(tempMd, importedPath);
+        current.title = tempTab.title;
+        if (tempTab.blobUrl) { try { URL.revokeObjectURL(tempTab.blobUrl); } catch (e) {} tempTab.blobUrl = ''; }
+      }
+      dirty = false;
+      docTitle.textContent = current.title;
+      docPath.textContent = displayPath(importedPath);
+      docPath.title = cleanPath(importedPath);
+      document.title = current.title + ' — TechWriter';
+      store('sf-desk-last', importedPath);
+      if (!isCodeDoc()) refreshKbAfterSave(importedPath, tempMd);
+      setStatus('已保存', false);
+      renderTabs();
       return;
     }
     if (saving) { saveQueued = true; return; }
@@ -2201,7 +2476,7 @@
   }
 
   function saveAnnotations() {
-    if (!isEditable()) return;
+    if (!isEditable() || current.temp) return;
     try {
       localStorage.setItem(annKey(current.path), JSON.stringify(annotations.getList()));
     } catch (e) {}
@@ -5630,6 +5905,8 @@
     });
     var motionBox = document.getElementById('settings-motion');
     if (motionBox) motionBox.checked = SF.motion ? SF.motion.enabled() : true;
+    var autoTempBox = document.getElementById('settings-auto-add-temp');
+    if (autoTempBox) autoTempBox.checked = autoAddTemp();
     showRegModal('settings-editor');
   }
   function closeSettings() {
@@ -5667,6 +5944,8 @@
     var motionBox = document.getElementById('settings-motion');
     var motionOn = motionBox ? motionBox.checked : (SF.motion ? SF.motion.enabled() : true);
     if (SF.motion) SF.motion.setEnabled(motionOn);
+    var autoTempBox = document.getElementById('settings-auto-add-temp');
+    if (autoTempBox) store(AUTO_ADD_TEMP_KEY, autoTempBox.checked ? '1' : '0');
     var followBox = document.getElementById('settings-graph-children-follow');
     var childrenFollow = followBox ? followBox.checked : true;
     var modeSelect = document.getElementById('kb-motion-mode');
@@ -8141,7 +8420,10 @@
   }
 
   /* ---------- editing / autosave ---------- */
-  var scheduleSave = SF.debounce(function () { saveNow(false); }, 1400);
+  var scheduleSave = SF.debounce(function () {
+    if (current && current.temp) return; /* 临时文件不自动落盘，关闭时再询问是否导入工作区。 */
+    saveNow(false);
+  }, 1400);
   var schedulePreview = SF.debounce(function () { if (view === 'split') renderPreview(); }, 120);
   var scheduleOutline = SF.debounce(function () { refreshOutline(); }, 500);
   var scheduleCount = SF.debounce(updateCounts, 350);
@@ -8178,8 +8460,8 @@
     updateLineNumbers();
   });
 
-  doc.addEventListener('blur', function () { if (dirty) saveNow(false); });
-  source.addEventListener('blur', function () { if (dirty) saveNow(false); });
+  doc.addEventListener('blur', function () { if (dirty && !(current && current.temp)) saveNow(false); });
+  source.addEventListener('blur', function () { if (dirty && !(current && current.temp)) saveNow(false); });
   doc.addEventListener('compositionstart', function () { composing = true; });
   doc.addEventListener('compositionend', function () {
     composing = false;
@@ -8493,7 +8775,7 @@
     syncCodeScroll();
   });
   codeSource.addEventListener('blur', function () {
-    if (dirty) saveNow(false);
+    if (dirty && !(current && current.temp)) saveNow(false);
   });
   codeSource.addEventListener('keydown', function (event) {
     if (event.key !== 'Tab') return;

@@ -694,6 +694,17 @@
   </div>
 </div>
 
+<div id="temp-import-editor" class="reg-modal hidden" role="dialog" aria-label="临时文件">
+  <div class="annot-editor-title">临时文件</div>
+  <p id="temp-import-text" class="settings-hint">将这个临时文件添加到工作区？</p>
+  <label class="settings-check"><input type="checkbox" id="temp-import-noask"> 以后默认添加，不再询问</label>
+  <div class="annot-editor-btns">
+    <button id="temp-import-cancel" type="button">取消</button>
+    <button id="temp-import-skip" type="button">不添加，关闭</button>
+    <button id="temp-import-add" type="button">添加并关闭</button>
+  </div>
+</div>
+
 <div id="edge-delete-editor" class="reg-modal hidden" role="dialog" aria-label="删除连接">
   <div class="annot-editor-title">删除连接</div>
   <p id="edge-delete-text" class="settings-hint">确定删除这条连接？只删除边，不删除两端节点。</p>
@@ -999,6 +1010,13 @@
           <p class="settings-hint">矩阵的行表示施力分组、列表示受力分组：红色为排斥、青色为吸引，颜色越深作用越强，行列可以不对称（例如“捕食环”会让分组循环追逐）。点选单元格后用下方滑杆调整，选中后左右拖动可以连续改值；切换预设会同时更新矩阵和四个参数。分组按节点类型自动生成（文档、标题、锚点、笔记、引用、文件、链接）。作用半径按节点间距计算（1 表示刚好相切）；锚点强度决定节点被拉回原位的力度；呼吸幅度会按缩放自动减弱，放大阅读时几乎静止，悬停的节点也会安静下来。</p>
         </fieldset>
         <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；粒子力场开启时拖动父节点会带动周围节点，父子跟随只在静止状态可用。</p>
+      </div>
+    </details>
+    <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>文件</summary>
+      <div class="settings-section-body">
+        <label class="settings-check"><input type="checkbox" id="settings-auto-add-temp"> 临时文件关闭时默认添加到工作区（不再询问）</label>
+        <p class="settings-hint">拖到编辑区外侧的文件会直接复制进工作区；拖到编辑区内的文件先以临时标签打开，关闭时再决定是否复制。</p>
       </div>
     </details>
     <details class="settings-section">

@@ -33,11 +33,7 @@ const TEXT_EXTENSIONS: [&str; 11] = [
     "v", "sv", "vh", "svh",
     "c", "cpp", "h",
 ];
-/// 文件树只展示这些类型；其余文件不在列表中显示。
-const VISIBLE_EXTENSIONS: [&str; 17] = [
-    "md", "html", "v", "sv", "c", "cpp", "vh", "h", "svh",
-    "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
-];
+/// 文件树展示工作区里的所有普通文件；能否打开由前端按类型判断。
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
 const IGNORED_DIRS: [&str; 7] = ["node_modules", "target", "dist", "__pycache__", "gen", "build", "vendor"];
 
@@ -219,9 +215,6 @@ fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> 
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        if !is_dir && !VISIBLE_EXTENSIONS.contains(&ext.as_str()) {
-            continue;
-        }
         let mtime = item
             .metadata()
             .ok()
@@ -673,6 +666,91 @@ fn read_text_file(path: String, state: State<AppState>) -> Result<String, String
     fs::read_to_string(&file).map_err(|e| format!("读取失败: {e}"))
 }
 
+fn safe_import_name(name: &str) -> String {
+    let mut value = String::new();
+    for ch in name.chars() {
+        if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            value.push('-');
+        } else {
+            value.push(ch);
+        }
+    }
+    let value = value.trim().trim_end_matches(['.', ' ']).to_string();
+    if value.is_empty() || value == "." || value == ".." {
+        return "imported-file".to_string();
+    }
+    let reserved = value
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        reserved.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6"
+            | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6"
+            | "LPT7" | "LPT8" | "LPT9"
+    );
+    if reserved {
+        return format!("_{value}");
+    }
+    if value.chars().count() > 180 {
+        let ext = Path::new(&value)
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
+        let stem_len = 180usize.saturating_sub(ext.chars().count());
+        let stem: String = value.chars().take(stem_len).collect();
+        return format!("{}{}", stem.trim_end_matches(['.', ' ']), ext);
+    }
+    value
+}
+
+fn unique_import_path(dir: &Path, name: &str) -> PathBuf {
+    let safe = safe_import_name(name);
+    let first = dir.join(&safe);
+    if !first.exists() {
+        return first;
+    }
+    let path = Path::new(&safe);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "imported-file".to_string());
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    for index in 2..10000 {
+        let candidate = dir.join(format!("{stem} ({index}){ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{stem}-{}{ext}", timestamp_ms()))
+}
+
+#[tauri::command]
+fn import_file_bytes(
+    dir: String,
+    name: String,
+    data: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let dir = ensure_inside(Path::new(&dir), &state)?;
+    if !dir.is_dir() {
+        return Err("导入目标不是文件夹".to_string());
+    }
+    let bytes = STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| format!("文件内容无效: {e}"))?;
+    if bytes.len() > 128 * 1024 * 1024 {
+        return Err("文件超过 128 MB，已拒绝导入".to_string());
+    }
+    let target = unique_import_path(&dir, &name);
+    fs::write(&target, bytes).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(display_path(&target))
+}
+
 #[tauri::command]
 fn render_markdown(markdown: String) -> String {
     let started = std::time::Instant::now();
@@ -958,6 +1036,7 @@ fn main() {
             open_path,
             pick_folder,
             read_text_file,
+            import_file_bytes,
             agent::agent_config_get,
             agent::agent_config_set,
             agent::agent_start,
@@ -1080,5 +1159,24 @@ mod tests {
         assert_ne!(first, second);
         assert!(first.chars().count() <= 31);
         assert!(second.chars().count() <= 31);
+    }
+
+    #[test]
+    fn import_names_are_sanitized_and_capped() {
+        assert_eq!(safe_import_name("a/b:c*?.txt"), "a-b-c--.txt");
+        assert_eq!(safe_import_name("   "), "imported-file");
+        assert_eq!(safe_import_name("CON.txt"), "_CON.txt");
+        let long = "中".repeat(300);
+        assert!(safe_import_name(&long).chars().count() <= 180);
+        assert!(safe_import_name(&long).chars().count() > 100);
+    }
+
+    #[test]
+    fn duplicate_imports_get_numbered_suffix() {
+        let dir = temp_dir("import-name");
+        fs::write(dir.join("notes.md"), "x").unwrap();
+        let next = unique_import_path(&dir, "notes.md");
+        assert_eq!(next.file_name().unwrap().to_string_lossy(), "notes (2).md");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
