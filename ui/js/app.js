@@ -11565,6 +11565,14 @@
       return /^\d+\.\s+/.test(line) ? clean : (index + 1) + '. ' + clean;
     });
   }
+  function listIndentUnit(value, lineStart) {
+    var before = value.slice(0, lineStart).replace(/\s+$/, '');
+    var nl = before.lastIndexOf('\n');
+    var prev = nl >= 0 ? before.slice(nl + 1) : before;
+    var match = prev.match(/^[ \t]*((?:[-*+]|\d+[.)]))[ \t]+/);
+    if (!match) return 2;
+    return match[1].length + 1;
+  }
   function indentSourceListLine(event) {
     var value = source.value;
     var start = source.selectionStart;
@@ -11574,17 +11582,19 @@
     if (lineEnd < 0) lineEnd = value.length;
     var line = value.slice(lineStart, lineEnd);
     if (!/^[ \t]*(?:[-*+]|\d+[.)])\s+/.test(line)) return false;
+    var unit = listIndentUnit(value, lineStart);
     if (event.shiftKey) {
       var leading = line.match(/^[ \t]+/);
       if (!leading) return true;
-      var remove = Math.min(2, leading[0].length);
+      var remove = leading[0].charAt(0) === '\t' ? 1 : Math.min(unit, leading[0].length);
       source.setRangeText('', lineStart, lineStart + remove, 'preserve');
       start = Math.max(lineStart, start - remove);
       end = Math.max(lineStart, end - remove);
     } else {
-      source.setRangeText('  ', lineStart, lineStart, 'preserve');
-      start += 2;
-      end += 2;
+      var pad = new Array(unit + 1).join(' ');
+      source.setRangeText(pad, lineStart, lineStart, 'preserve');
+      start += unit;
+      end += unit;
     }
     source.setSelectionRange(start, end);
     source.dispatchEvent(new Event('input'));
