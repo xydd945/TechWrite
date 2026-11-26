@@ -333,6 +333,7 @@ window.SF.links = (function () {
     var roots = (opts.roots || []).filter(Boolean);
     var tip = opts.tipEl;
     var onInfo = opts.onInfo;
+    var onHide = opts.onInfoHide;
     var timer = 0;
 
     function linkFrom(node) {
@@ -352,6 +353,7 @@ window.SF.links = (function () {
     }
     function hideTip() {
       clearTimeout(timer);
+      if (onHide && !(SF.info && SF.info.hovered && SF.info.hovered())) onHide();
       if (SF.tips) { SF.tips.hide('link'); return; }
       if (tip) tip.classList.remove('show');
     }

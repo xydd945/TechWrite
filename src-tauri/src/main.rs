@@ -866,24 +866,59 @@ fn main() {
                 }
             }
             let data_dir = chosen.ok_or("无法创建 WebView 数据目录")?;
-            let window = tauri::WebviewWindowBuilder::new(
-                app,
-                "main",
-                tauri::WebviewUrl::App("index.html".into()),
-            )
-            .title("TechWriter")
-            .inner_size(1440.0, 940.0)
-            .min_inner_size(940.0, 600.0)
-            .center()
-            .data_directory(data_dir)
-            .disable_drag_drop_handler()
-            .build();
-            match window {
-                Ok(_) => log_line("window created"),
-                Err(err) => {
-                    log_line(&format!("window creation failed: {err}"));
-                    return Err(err.into());
+            /* 旧 profile 目录可能被残留的 WebView2 进程占用（ERROR_BUSY 0x800700AA），
+               创建窗口失败时换一个全新的临时数据目录重试一次。 */
+            let mut attempts: Vec<PathBuf> = vec![data_dir];
+            attempts.push(std::env::temp_dir().join(format!(
+                "techwriter-webview-{}",
+                std::process::id()
+            )));
+            let mut last_error: Option<tauri::Error> = None;
+            let mut window_ready = false;
+            for (index, dir) in attempts.iter().enumerate() {
+                if index > 0 {
+                    if let Err(err) = fs::create_dir_all(dir) {
+                        log_line(&format!(
+                            "cannot create fallback {}: {err}",
+                            dir.display()
+                        ));
+                        continue;
+                    }
+                    log_line(&format!("retry webview data dir: {}", dir.display()));
                 }
+                let window = tauri::WebviewWindowBuilder::new(
+                    app,
+                    "main",
+                    tauri::WebviewUrl::App("index.html".into()),
+                )
+                .title("TechWriter")
+                .inner_size(1440.0, 940.0)
+                .min_inner_size(940.0, 600.0)
+                .center()
+                .data_directory(dir.clone())
+                .disable_drag_drop_handler()
+                .build();
+                match window {
+                    Ok(_) => {
+                        log_line(&format!("window created (data dir: {})", dir.display()));
+                        window_ready = true;
+                        break;
+                    }
+                    Err(err) => {
+                        log_line(&format!(
+                            "window creation failed ({}): {err}",
+                            dir.display()
+                        ));
+                        last_error = Some(err);
+                    }
+                }
+            }
+            if !window_ready {
+                let err: Box<dyn std::error::Error> = match last_error {
+                    Some(err) => Box::new(err),
+                    None => "无法创建 WebView 数据目录".into(),
+                };
+                return Err(err);
             }
             log_line("setup ok");
             Ok(())

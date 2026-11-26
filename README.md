@@ -609,6 +609,18 @@ $$
 
 ---
 
+## 二十三、许可证
+
+本项目以 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，完整条款见根目录 `LICENSE`。
+
+- 图谱粒子力场部分移植自 [SandboxScience](https://github.com/DicSo92/SandboxScience)，同样按 AGPL-3.0 授权；
+- 时序图渲染以 MIT 许可内置 WaveDrom 3.8.0 的打包产物。
+
+第三方代码的版权与许可说明见 `THIRD_PARTY_NOTICES.md` 与 `licenses/`。通过网络使用本软件时，
+如需修改版本，请按 AGPL-3.0 的要求向用户提供对应源码。
+
+---
+
 ## 二十二、版本与反馈
 
 - 每个版本的更新内容见应用内「帮助与关于 → 更新日志」，历史变更记录在仓库的 `CHANGELOG.md`。

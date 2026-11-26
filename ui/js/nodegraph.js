@@ -5,7 +5,153 @@ window.SF.nodegraph = (function () {
   'use strict';
   var SF = window.SF;
   var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址', file: '文件' };
-  var TYPE_COLOR = { doc: '#12333f', anchor: '#0f766e', note: '#1d4ed8', heading: '#415a77', url: '#0e7490', file: '#6b5b45', cite: '#7c3aed' };
+  /* 图谱配色方案：节点/连线的类型色统一从这里取，并同步写入 CSS 变量，
+     外部样式和主题只要覆盖 --graph-type-* 就能接管实际渲染颜色。 */
+  /* 配色按语义角色区分：层级节点（文档/标题）跟随主题的专属色系，
+     笔记蓝、引用紫、锚点青、文件灰蓝、链接湖蓝彼此拉开；六套主题各有一套
+     层级分支色，换主题时层级节点也会明显变色。 */
+  var GRAPH_PALETTES = {
+    paper: {
+      label: '纸墨', types: {
+        doc: '#12333f', heading: '#7a5a38', anchor: '#0f766e', note: '#1d4ed8',
+        cite: '#7c3aed', file: '#475569', url: '#0e7490', misc: '#64748b'
+      },
+      branch: ['#8a5a2b', '#96652f', '#7a5a38', '#a3703c', '#6f5230', '#8f6a3a', '#7d4f2a', '#9c7440']
+    },
+    ocean: {
+      label: '深海', types: {
+        doc: '#0b3954', heading: '#2f5d7c', anchor: '#0d9488', note: '#2563eb',
+        cite: '#6d28d9', file: '#486581', url: '#0284c7', misc: '#64748b'
+      },
+      branch: ['#2f5d7c', '#366a8b', '#274e6b', '#3d7799', '#22445f', '#4a83a2', '#1d3d55', '#568ea9']
+    },
+    neon: {
+      label: '霓虹', types: {
+        doc: '#1e1b4b', heading: '#c026d3', anchor: '#10b981', note: '#3b82f6',
+        cite: '#a855f7', file: '#64748b', url: '#06b6d4', misc: '#94a3b8'
+      },
+      branch: ['#c026d3', '#a21caf', '#db2777', '#9333ea', '#e11d48', '#7c3aed', '#f43f5e', '#6d28d9']
+    },
+    forest: {
+      label: '森林', types: {
+        doc: '#14342b', heading: '#2f6b3f', anchor: '#0f766e', note: '#1d4ed8',
+        cite: '#7c3aed', file: '#52606d', url: '#0e7490', misc: '#6b7280'
+      },
+      branch: ['#2f6b3f', '#357a46', '#285c37', '#3f8a50', '#224d2f', '#4a9a5c', '#1c4228', '#5aa96b']
+    },
+    ember: {
+      label: '余烬', types: {
+        doc: '#431407', heading: '#b45309', anchor: '#0d9488', note: '#1d4ed8',
+        cite: '#a21caf', file: '#57534e', url: '#0891b2', misc: '#78716c'
+      },
+      branch: ['#b45309', '#c2410c', '#9a3412', '#d97706', '#a16207', '#92400e', '#7c2d12', '#ea580c']
+    },
+    graphite: {
+      label: '石墨', types: {
+        doc: '#1f2937', heading: '#4b5563', anchor: '#0d9488', note: '#2563eb',
+        cite: '#8b5cf6', file: '#64748b', url: '#0891b2', misc: '#71717a'
+      },
+      branch: ['#4b5563', '#374151', '#6b7280', '#334155', '#52525b', '#71717a', '#3f3f46', '#94a3b8']
+    }
+  };
+  var NODE_SHAPE_NAMES = ['rect', 'diamond', 'circle', 'triangle'];
+  var nodeShapeSettings = { note: 'diamond', cite: 'circle', basic: 'triangle' };
+  var edgeMatrixCustom = false;
+  var edgeColorScheme = 'semantic';
+  var EDGE_COLOR_SCHEMES = [
+    { key: 'semantic', label: '语义跟随' },
+    { key: 'hierarchy', label: '层级暖冷' },
+    { key: 'cool', label: '冷色系' },
+    { key: 'mono', label: '单色梯度' },
+    { key: 'vivid', label: '高对比' },
+    { key: 'muted', label: '柔雾低饱和' }
+  ];
+  function normalizeEdgeSchemeName(value) {
+    var name = String(value || '');
+    for (var i = 0; i < EDGE_COLOR_SCHEMES.length; i++) {
+      if (EDGE_COLOR_SCHEMES[i].key === name) return name;
+    }
+    return 'semantic';
+  }
+  var graphPalette = 'paper';
+  function paletteSpec() {
+    return GRAPH_PALETTES[graphPalette] || GRAPH_PALETTES.paper;
+  }
+  function paletteTypeColor(type) {
+    var types = paletteSpec().types;
+    return types[type] || types.misc || '#6b7280';
+  }
+  function applyPaletteVars() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    var types = paletteSpec().types;
+    var style = document.documentElement.style;
+    if (!style || typeof style.setProperty !== 'function') return;
+    Object.keys(types).forEach(function (key) {
+      style.setProperty('--graph-type-' + key, types[key]);
+    });
+    style.setProperty('--graph-branch-1', paletteSpec().branch[0]);
+  }
+  function mixHex(a, b, t) {
+    function parse(hex) {
+      var s = String(hex || '').replace('#', '');
+      if (s.length === 3) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+      var num = parseInt(s, 16);
+      return isFinite(num) ? [(num >> 16) & 255, (num >> 8) & 255, num & 255] : [128, 128, 128];
+    }
+    var ca = parse(a), cb = parse(b);
+    var out = '#';
+    for (var i = 0; i < 3; i += 1) {
+      var v = Math.round(ca[i] + (cb[i] - ca[i]) * Math.max(0, Math.min(1, t)));
+      out += (v < 16 ? '0' : '') + v.toString(16);
+    }
+    return out;
+  }
+  function normalizeShapeName(value, fallback) {
+    return NODE_SHAPE_NAMES.indexOf(value) >= 0 ? value : fallback;
+  }
+  function normalizeHexColor(value) {
+    var text = String(value == null ? '' : value).trim();
+    if (/^#[0-9a-f]{6}$/i.test(text)) return text.toLowerCase();
+    if (/^#[0-9a-f]{3}$/i.test(text)) {
+      return ('#' + text.charAt(1) + text.charAt(1) + text.charAt(2) + text.charAt(2) + text.charAt(3) + text.charAt(3)).toLowerCase();
+    }
+    return '#64748b';
+  }
+  function displayNodeType(n) {
+    if (!n) return '';
+    if (n.type === 'doc' && n.xref && n.xrefTargetType) return n.xrefTargetType;
+    return n.type;
+  }
+  function nodeShapeOf(n) {
+    if (!n) return 'rect';
+    var type = displayNodeType(n);
+    if (type === 'doc' || type === 'heading') return 'rect';
+    if (type === 'note') return normalizeShapeName(nodeShapeSettings.note, 'diamond');
+    if (type === 'cite') return normalizeShapeName(nodeShapeSettings.cite, 'circle');
+    return normalizeShapeName(nodeShapeSettings.basic, 'triangle');
+  }
+  function nodeColor(n) {
+    if (!n) return '#7a7264';
+    if (n.missing) return '#9f1239';
+    /* 跨文档目标节点按目标类型取色：标题目标用主题的标题色（没有分支），
+       笔记/锚点/引用等用各自的类型色，不再一律冒充文档。 */
+    if (n.type === 'heading' && n.branchColor) return n.branchColor;
+    if (n.type === 'doc' && n.xref) return paletteTypeColor(displayNodeType(n));
+    return paletteTypeColor(n.type);
+  }
+  function nodeFillColor(n, isDoc, isRoot) {
+    if (!n) return '#fbfcfc';
+    if (n.missing) return '#fbecef';
+    var base = nodeColor(n);
+    /* 其他文档节点：透明纸色 + 虚线边框，与当前文档根节点明确区分。 */
+    if (isDoc) return isRoot ? base : mixHex(base, '#ffffff', 0.1);
+    if (n.type === 'heading') {
+      var headingTint = Number(n.headingLevel) <= 2 ? 0.82 : 0.87;
+      return mixHex(base, '#fbf8f1', headingTint);
+    }
+    /* 非层级节点：更高饱和的类型色，和暖色标题一眼分开。 */
+    return mixHex(base, '#ffffff', 0.72);
+  }
   var FILE_SKIP_DIRS = { '.git': 1, '.svn': 1, 'node_modules': 1, '__pycache__': 1, target: 1, dist: 1, build: 1, '.tmp': 1, '.venv': 1, venv: 1 };
 
   function init(options) {
@@ -16,6 +162,8 @@ window.SF.nodegraph = (function () {
     var api = options.api || SF.api;
     var ctx = canvas.getContext('2d');
     var webglCanvas = options.webglCanvas || document.getElementById('kb-webgl');
+    var minimapCanvas = document.getElementById('kb-minimap');
+    var minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
     var nodes = [];
     var nodeMap = Object.create(null);
@@ -50,6 +198,18 @@ window.SF.nodegraph = (function () {
       if (savedInteraction === '0') interactionEnabled = false;
       else if (savedInteraction === '1') interactionEnabled = true;
     } catch (e2) {}
+    /* 图谱运动只有两种状态：field=粒子力场常驻微动，still=完全静止。
+       旧版本用 interactionEnabled / fieldEnabled 两个开关表达，这里做一次迁移。 */
+    var motionMode = 'field';
+    try {
+      var savedMotion = localStorage.getItem('sf-nodegraph-motion-mode');
+      if (savedMotion === 'still' || savedMotion === 'field') {
+        motionMode = savedMotion;
+      } else if (localStorage.getItem('sf-nodegraph-field-enabled') === '0' ||
+                 savedInteraction === '0') {
+        motionMode = 'still';
+      }
+    } catch (e4) {}
     var repelEnabled = true;
     var repelStrength = 0.6;
     var repelRadius = 160;
@@ -82,6 +242,53 @@ window.SF.nodegraph = (function () {
     var initialSettleTick = 0;
     var initialSettleActive = false;
     var initialSettleView = null;
+    /* 星形展开后的自由松弛：不锚定旧坐标，让全图在力场里跑到静止。 */
+    var FREE_SETTLE_MAX_FRAMES = 600;
+    var FREE_SETTLE_STABLE_SPEED = 0.06;
+    var FREE_SETTLE_STABLE_FRAMES = 14;
+    var FREE_SETTLE_NET_LIMIT = 18;
+    var FREE_SETTLE_GAIN = 0.6;
+    var FREE_SETTLE_STEP_LIMIT = 7;
+    var freeSettleRaf = 0;
+    var freeSettleState = null;
+    /* 粒子力场（常驻微动）：力核与邻域网格移植自 SandboxScience 的 ParticleLifeCpu.vue。 */
+    var FIELD_GAIN = 0.9;
+    var FIELD_MAX_SPEED = 3.2;
+    var FIELD_MAX_STEP = 5;
+    var FIELD_MAX_ACCEL = 1.6;
+    var FIELD_MAX_ANCHOR_OFFSET = 150;
+    var FIELD_STEP_MS = 33;
+    var fieldEnabled = true;
+    var fieldPreset = 'balanced';
+    var fieldSame = 0.35;
+    var fieldCross = -0.05;
+    var fieldReach = 3.2;
+    var fieldFriction = 0.35;
+    var fieldAnchor = 0.012;
+    var fieldBreath = 12;
+    var fieldState = null;
+    var fieldRaf = 0;
+    var fieldRetry = 0;
+    var fieldLastTime = 0;
+    /* 分组作用矩阵：行=施力方分组，列=受力方分组。矩阵可以非对称，
+       这样“捕食链”一类预设才能让生态持续流动。 */
+    var FIELD_PRESET_NAMES = ['balanced', 'cohesive', 'dispersed', 'hierarchy', 'rings',
+      'checker', 'chain', 'predator', 'mosaic', 'quiet'];
+    var fieldMatrixPreset = 'balanced';
+    var fieldMatrixKeys = [];
+    var fieldMatrix = null;
+    /* 层级连线样式：taper=线宽随层级递减，uniform=粗细一致。 */
+    var edgeStyle = 'taper';
+    var minimapEnabled = true;
+    var minimapMap = null;
+    var minimapDragging = false;
+    /* 层级边宽度：基础线宽可配，每深一层按 ratio 做指数衰减。 */
+    var edgeBaseWidth = 3.8;
+    var edgeTaperRatio = 0.6;
+    /* 连线关系矩阵：行=起点节点类型，列=终点节点类型；值=这条边的颜色。 */
+    var edgeMatrixKeys = [];
+    var edgeMatrixColors = null;
+    var edgeMatrixVersion = 0;
     function forceNumberOr(value, fallback, min, max) {
       if (value === null || typeof value === 'undefined' || value === '') return fallback;
       var num = Number(value);
@@ -97,7 +304,73 @@ window.SF.nodegraph = (function () {
       elasticRest = forceNumberOr(localStorage.getItem('sf-nodegraph-elastic-rest'), elasticRest, 40, 600);
       elasticHops = Math.round(forceNumberOr(localStorage.getItem('sf-nodegraph-elastic-hops'), elasticHops, 1, 3));
       inertiaGain = forceNumberOr(localStorage.getItem('sf-nodegraph-inertia'), inertiaGain, 0, 1);
+      fieldEnabled = localStorage.getItem('sf-nodegraph-field-enabled') !== '0';
+      fieldPreset = localStorage.getItem('sf-nodegraph-field-preset') || fieldPreset;
+      fieldSame = forceNumberOr(localStorage.getItem('sf-nodegraph-field-same'), fieldSame, 0, 1);
+      fieldCross = forceNumberOr(localStorage.getItem('sf-nodegraph-field-cross'), fieldCross, -0.6, 0.6);
+      fieldReach = forceNumberOr(localStorage.getItem('sf-nodegraph-field-reach'), fieldReach, 2, 6);
+      fieldFriction = forceNumberOr(localStorage.getItem('sf-nodegraph-field-friction'), fieldFriction, 0.1, 0.8);
+      fieldAnchor = forceNumberOr(localStorage.getItem('sf-nodegraph-field-anchor'), fieldAnchor, 0, 0.08);
+      fieldBreath = forceNumberOr(localStorage.getItem('sf-nodegraph-field-breath'), fieldBreath, 0, 30);
+      var savedEdgeStyle = localStorage.getItem('sf-nodegraph-edge-style');
+      if (savedEdgeStyle === 'uniform' || savedEdgeStyle === 'taper') edgeStyle = savedEdgeStyle;
+      var savedMinimap = localStorage.getItem('sf-nodegraph-minimap');
+      if (savedMinimap === '0') minimapEnabled = false;
+      else if (savedMinimap === '1') minimapEnabled = true;
+      edgeBaseWidth = forceNumberOr(localStorage.getItem('sf-nodegraph-edge-width'), edgeBaseWidth, 1.2, 8);
+      edgeTaperRatio = forceNumberOr(localStorage.getItem('sf-nodegraph-edge-decay'), edgeTaperRatio, 0.3, 0.95);
+      var savedPalette = localStorage.getItem('sf-nodegraph-palette');
+      if (savedPalette && GRAPH_PALETTES[savedPalette]) graphPalette = savedPalette;
+      var shapeText = localStorage.getItem('sf-nodegraph-node-shapes');
+      if (shapeText) {
+        try {
+          var shapeData = JSON.parse(shapeText);
+          if (shapeData) {
+            nodeShapeSettings.note = normalizeShapeName(shapeData.note, nodeShapeSettings.note);
+            nodeShapeSettings.cite = normalizeShapeName(shapeData.cite, nodeShapeSettings.cite);
+            nodeShapeSettings.basic = normalizeShapeName(shapeData.basic, nodeShapeSettings.basic);
+          }
+        } catch (eShape) {}
+      }
+      var savedScheme = null;
+      try { savedScheme = localStorage.getItem('sf-nodegraph-edge-scheme'); } catch (e3b) { savedScheme = null; }
+      if (savedScheme) edgeColorScheme = normalizeEdgeSchemeName(savedScheme);
+      var rawEdgeMatrix = null;
+      try { rawEdgeMatrix = JSON.parse(localStorage.getItem('sf-nodegraph-edge-matrix-colors') || 'null'); } catch (e6) { rawEdgeMatrix = null; }
+      if (rawEdgeMatrix && Array.isArray(rawEdgeMatrix.keys) && Array.isArray(rawEdgeMatrix.colors) &&
+          rawEdgeMatrix.colors.length === rawEdgeMatrix.keys.length && rawEdgeMatrix.colors.every(function (row) {
+            return Array.isArray(row) && row.length === rawEdgeMatrix.keys.length;
+          })) {
+        edgeMatrixKeys = rawEdgeMatrix.keys.map(String);
+        edgeMatrixColors = rawEdgeMatrix.colors.map(function (row) { return row.map(normalizeHexColor); });
+        edgeMatrixCustom = rawEdgeMatrix.custom === true;
+      } else {
+        try {
+          var legacyMatrix = JSON.parse(localStorage.getItem('sf-nodegraph-edge-matrix') || 'null');
+          if (legacyMatrix && Array.isArray(legacyMatrix.keys)) {
+            edgeMatrixKeys = legacyMatrix.keys.map(String);
+            edgeMatrixCustom = false;
+          }
+        } catch (e7) {}
+      }
+      var savedMatrixPreset = localStorage.getItem('sf-nodegraph-field-matrix-preset');
+      if (savedMatrixPreset && FIELD_PRESET_NAMES.indexOf(savedMatrixPreset) >= 0) {
+        fieldMatrixPreset = savedMatrixPreset;
+      }
+      var rawMatrix = null;
+      try { rawMatrix = JSON.parse(localStorage.getItem('sf-nodegraph-field-matrix') || 'null'); } catch (e5) { rawMatrix = null; }
+      if (rawMatrix && Array.isArray(rawMatrix.keys) && Array.isArray(rawMatrix.values) &&
+          rawMatrix.values.length === rawMatrix.keys.length * rawMatrix.keys.length) {
+        fieldMatrixKeys = rawMatrix.keys.map(String);
+        fieldMatrix = new Float32Array(rawMatrix.values.map(function (v) {
+          var num = Number(v);
+          return isFinite(num) ? Math.max(-1.2, Math.min(1.2, num)) : 0;
+        }));
+      }
+      interactionEnabled = motionMode === 'field';
+      fieldEnabled = motionMode === 'field';
     } catch (e) {}
+    applyPaletteVars();
     var moved = false;
     var lastPointer = { x: 0, y: 0 };
     var docsCache = null;
@@ -240,6 +513,9 @@ window.SF.nodegraph = (function () {
       var headStack = [];
       SF.$$('h1,h2,h3,h4,h5,h6', doc).forEach(function (h, index) {
         var id = h.id || ('h-' + hash((h.textContent || '') + ':' + index));
+        /* 标题原本可能没有 id：补上稳定 id，图谱里的“到源节点/到目的节点”
+           才能用 getElementById 在正文里定位。 */
+        if (!h.id) h.id = id;
         var title = String(h.textContent || '').replace(/\s+/g, ' ').replace(/\{no-term\}|\{无术语\}/g, '').trim();
         if (!title) return;
         var level = parseInt(h.tagName.charAt(1), 10);
@@ -342,6 +618,25 @@ window.SF.nodegraph = (function () {
          两个完全相同的“文档名 · 标题”节点。 */
       return tail ? base + ' › ' + shortText(tail, 30) : base + ' · 标题';
     }
+    function xrefTargetTypeOf(nodeId) {
+      var s = String(nodeId || '');
+      if (s.indexOf('note:') === 0) return 'note';
+      if (s.indexOf('anchor:') === 0) return 'anchor';
+      if (s.indexOf('heading:') === 0) return 'heading';
+      if (s.indexOf('cite:') === 0) return 'cite';
+      if (s.indexOf('file:') === 0) return 'file';
+      return 'doc';
+    }
+    function xrefTargetTitle(nodeId) {
+      var s = String(nodeId || '');
+      var tail = s.indexOf(':') >= 0 ? s.slice(s.indexOf(':') + 1) : s;
+      if (!tail) return '外部目标';
+      if (s.indexOf('note:') === 0) return '笔记 ' + shortText(tail, 20);
+      if (s.indexOf('anchor:') === 0) return '锚点 ' + shortText(tail, 20);
+      if (s.indexOf('cite:') === 0) return '引用 ' + shortText(tail, 20);
+      if (s.indexOf('file:') === 0) return shortText(tail, 28);
+      return shortText(tail, 30);
+    }
     function docNodeForPath(absPath) {
       var rel = canonicalRefPath(absPath).toLowerCase();
       if (!rel) return null;
@@ -398,10 +693,12 @@ window.SF.nodegraph = (function () {
         });
         return nodeMap[id];
       }
+      var targetType = xrefTargetTypeOf(nodeId);
       var n = addNode({
-        id: id, type: 'doc', title: xrefNodeLabel(abs, nodeId),
-        path: abs, xref: true, xrefNodeId: nodeId, target: true,
-        attachTo: hub.id, passive: true, missing: false,
+        id: id, type: 'doc', title: xrefTargetTitle(nodeId),
+        path: abs, xref: true, xrefNodeId: nodeId, xrefTargetType: targetType,
+        docLabel: basename(abs), headingLevel: targetType === 'heading' ? 2 : 1,
+        target: true, attachTo: hub.id, passive: true, missing: false,
         level: 3, x: hub.x + 220, y: hub.y, links: []
       });
       /* 目标节点到所属文档根的结构边；不属于正文 sidecar，不参与删除。 */
@@ -636,6 +933,8 @@ window.SF.nodegraph = (function () {
     }
     function addEdge(edge) {
       if (!edge || !edge.from || !edge.to) return;
+      /* 用户在图谱里手动隐藏的自动/引用边：重建时不再出现，但正文不受影响。 */
+      if (edge.id && sidecar.hiddenEdges && sidecar.hiddenEdges.indexOf(edge.id) >= 0) return;
       var key = edge.from + '|' + edge.to.kind + '|' +
         (edge.to.id || edge.to.url || edge.to.path || '');
       for (var i = 0; i < edges.length; i++) {
@@ -685,6 +984,25 @@ window.SF.nodegraph = (function () {
       var label = url.replace(/^mailto:/i, '').replace(/^https?:\/\//i, '');
       return addNode({ id: id, type: 'url', title: shortText(label, 28), url: url, level: 2, x: 0, y: 0, links: [] });
     }
+    /* 划词直接建立的 <a> 链接不在笔记 mark 内，也要派生为图谱边：
+       源优先取链接所在/之前最近的标题节点，否则回到文档根。 */
+    function nearestHeadingForLink(link, doc) {
+      var h = link.closest ? link.closest('h1,h2,h3,h4,h5,h6') : null;
+      if (!h) {
+        var headings = doc.querySelectorAll('h1,h2,h3,h4,h5,h6');
+        for (var i = 0; i < headings.length; i++) {
+          var cand = headings[i];
+          if (cand.compareDocumentPosition(link) & 4) h = cand;
+        }
+      }
+      if (!h || !h.id) return rootId;
+      var desc = headingByDomId[h.id];
+      var id = desc ? desc.id : 'heading:' + h.id;
+      if (!nodeById(id)) return rootId;
+      if (desc && desc.visible === false) return nearestVisibleAncestor(desc) || rootId;
+      return id;
+    }
+
     function addAutoLinks() {
       var anns = options.getAnnotations ? options.getAnnotations() : [];
       var doc = options.getDoc();
@@ -716,6 +1034,29 @@ window.SF.nodegraph = (function () {
             addEdge({ id: 'auto:' + a.id + ':' + hash(JSON.stringify(to)), from: 'note:' + a.id, to: to, auto: true, active: true, promoted: !!target.promoted });
           });
         });
+      });
+      /* 划词工具条直接生成的普通链接（不在笔记 mark 内）。 */
+      SF.$$('a[href]', doc).forEach(function (link) {
+        if (link.closest && link.closest('mark.annot')) return;
+        var target = resolveHref(link.getAttribute('href'));
+        if (!target) return;
+        var from = nearestHeadingForLink(link, doc);
+        if (!from) return;
+        var to = target;
+        if (target.kind === 'xref') {
+          var xn = addXrefNode(target.path, target.nodeId);
+          if (!xn) return;
+          to = { kind: 'node', id: xn.id };
+        } else if (target.kind === 'doc') {
+          var dn = addDocNode(target.path);
+          if (!dn) return;
+          to = { kind: 'node', id: dn.id };
+        } else if (target.kind === 'url') {
+          var un = addUrlNode(target.url);
+          if (!un) return;
+          to = { kind: 'node', id: un.id };
+        }
+        addEdge({ id: 'auto-link:' + hash(from + '|' + JSON.stringify(to)), from: from, to: to, auto: true, active: true, promoted: !!target.promoted });
       });
     }
     function addExplicitLinks() {
@@ -994,12 +1335,12 @@ window.SF.nodegraph = (function () {
       });
     }
     function assignBranches() {
-      var palette = ['#0f6b7a', '#1f5f99', '#4b6b8a', '#2f7a6a', '#6a5f9a', '#8a5f2f', '#0e7490', '#3f6f8a'];
+      var branchPalette = paletteSpec().branch;
       var root = nodeById(rootId);
       if (!root) return;
-      root.branchColor = '#12333f';
+      root.branchColor = paletteTypeColor('doc');
       root.children.forEach(function (n, i) {
-        paint(n, palette[i % palette.length]);
+        paint(n, branchPalette[i % branchPalette.length]);
       });
       function paint(n, color) {
         n.branchColor = color;
@@ -1007,9 +1348,26 @@ window.SF.nodegraph = (function () {
       }
     }
     var citationContext = [];
+    var citationSignature = '';
+    function citationSignatureOf(list) {
+      return list.map(function (cite) {
+        return cite && cite.key
+          ? [cite.key, cite.id || '', cite.title || '', cite.source || ''].join('\u001f')
+          : '';
+      }).join('\u001e');
+    }
+    function graphVisible() {
+      return canvas.clientWidth > 0 && canvas.clientHeight > 0;
+    }
+    /* 引用上下文未变化时不重建整张图谱；图谱面板收起时只记录上下文，
+       等下次 load()/显示时再重建，避免打开参考文献侧栏时白做一次全图布局与重绘。 */
     function setCitations(list) {
-      citationContext = Array.isArray(list) ? list.slice() : [];
-      if (!nodes.length) return;
+      var next = Array.isArray(list) ? list.slice() : [];
+      var signature = citationSignatureOf(next);
+      citationContext = next;
+      if (signature === citationSignature) return;
+      citationSignature = signature;
+      if (!nodes.length || !graphVisible()) return;
       build();
       resize();
       draw();
@@ -1047,7 +1405,9 @@ window.SF.nodegraph = (function () {
     }
 
     function build() {
+      stopFreeSettle(false);
       stopInitialSettle(false);
+      stopField(false);
       nodes = []; nodeMap = Object.create(null); edges = [];
       focusKey = '';
       docPath = options.getCurrentPath() || '';
@@ -1095,13 +1455,16 @@ window.SF.nodegraph = (function () {
           (nodeById(rootId) ? nodeById(rootId).title : '—');
       }
       layout();
+      fieldRebuild();
+      startField();
     }
 
     /* ---------- layout / draw ---------- */
 
     function nodeIcon(n) {
       if (n.missing) return '⚠ ';
-      if (n.type === 'file') {
+      var type = displayNodeType(n);
+      if (type === 'file') {
         var ext = (String(n.path || '').split('.').pop() || '').toLowerCase();
         if (ext === 'md' || ext === 'markdown') return 'M ';
         if (ext === 'pdf') return 'P ';
@@ -1111,16 +1474,17 @@ window.SF.nodegraph = (function () {
         if (/^(c|h|cpp|hpp|rs|js|ts|py|java|go|cs|sh|ps1)$/.test(ext)) return '</> ';
         return '▤ ';
       }
-      if (n.type === 'cite') return '❝ ';
-      return n.type === 'note' ? '✎ ' : (n.type === 'anchor' ? '⚓ ' :
-        (n.type === 'heading' ? ('H' + (n.headingLevel || 1) + ' ') : (n.type === 'url' ? '↗ ' : '')));
+      if (type === 'cite') return '❝ ';
+      return type === 'note' ? '✎ ' : (type === 'anchor' ? '⚓ ' :
+        (type === 'heading' ? ('H' + (n.headingLevel || 1) + ' ') : (type === 'url' ? '↗ ' : '')));
     }
     function nodeStyle(n) {
-      if (n.type === 'doc') {
+      var type = displayNodeType(n);
+      if (type === 'doc') {
         /* 其他文档节点与本文档根节点保持同一形状/尺寸，只通过填充色区分类别。 */
         return { font: 14, weight: 700, h: 48, radius: 9, border: 0, bar: 0 };
       }
-      if (n.type === 'heading') {
+      if (type === 'heading') {
         var level = Math.max(1, Math.min(6, n.headingLevel || 1));
         var fonts = [0, 13.5, 12.5, 11.8, 11.2, 10.8, 10.4];
         var weights = [0, 700, 600, 600, 500, 500, 500];
@@ -1140,11 +1504,21 @@ window.SF.nodegraph = (function () {
     }
     function measureNode(n) {
       n.style = nodeStyle(n);
+      n.style.shape = nodeShapeOf(n);
       n.icon = nodeIcon(n);
       n.label = String(n.title || '').replace(/\s+/g, ' ');
+      var shape = n.style.shape;
+      if (shape !== 'rect') {
+        /* 菱形/圆形/三角形只显示类型图标，固定外框尺寸，避免被文字宽度拉成横条。 */
+        if (shape === 'diamond') { n.w = 44; n.h = 44; }
+        else if (shape === 'circle') { n.w = 40; n.h = 40; }
+        else { n.w = 50; n.h = 46; }
+        return;
+      }
       ctx.save();
       ctx.font = n.style.weight + ' ' + n.style.font + 'px "Segoe UI","Microsoft YaHei",sans-serif';
-      n.w = Math.max(74, ctx.measureText(n.icon + n.label).width + 30);
+      var labelWidth = ctx.measureText(n.icon + n.label).width + 30;
+      n.w = Math.max(74, labelWidth);
       n.h = n.style.h;
       ctx.restore();
     }
@@ -1458,6 +1832,9 @@ window.SF.nodegraph = (function () {
     }
     function startInitialSettle(force) {
       stopInitialSettle(false);
+      stopFreeSettle(false);
+      if (fieldActive()) return;
+      if (motionMode !== 'field' && !force) return;
       if (!interactionEnabled && !force) return;
       if (nodes.length < 2 || nodes.length > 2000) return;
       if (!repelEnabled && !elasticEnabled) return;
@@ -1479,6 +1856,7 @@ window.SF.nodegraph = (function () {
       stopDragForceLoop();
       stopForceMotion(true);
       stopInitialSettle(false);
+      stopFreeSettle(false);
       if (!nodes.length) {
         toast('当前没有可重置的节点');
         return;
@@ -1494,11 +1872,13 @@ window.SF.nodegraph = (function () {
       });
       pixiSpatialDirty = true;
       fit();
-      /* 用户主动要求重置后直接开始相互作用；即使全局开关关闭，
-         这一次显式动作也应执行。 */
-      startInitialSettle(true);
+      /* 粒子力场模式下重置后直接开始相互作用；静止模式只做一次静态落位。 */
+      if (fieldActive()) {
+        fieldRebuild();
+        startField();
+      }
     }
-    function starBurstChildren(id) {
+    function starBurstChildren(id, mode) {
       var root = nodeById(id);
       if (!root) return;
       buildChildren();
@@ -1514,6 +1894,8 @@ window.SF.nodegraph = (function () {
       stopDragForceLoop();
       stopForceMotion(false);
       stopInitialSettle(false);
+      stopFreeSettle(false);
+      stopField(false);
 
       function subtreeLeaves(n) {
         if (!n.children || !n.children.length) return 1;
@@ -1562,7 +1944,92 @@ window.SF.nodegraph = (function () {
           cursor += share;
         });
       }
-      placeChildren(root, root.x, root.y, -Math.PI / 2, Math.PI * 2, 1);
+      function subtreeExtent(n, down) {
+        var own = down ? (Number(n.w) || 74) : (Number(n.h) || 30);
+        var kids = n.children || [];
+        if (!kids.length) return own + 30;
+        var sum = 0;
+        kids.forEach(function (k) { sum += subtreeExtent(k, down); });
+        return Math.max(own + 30, sum);
+      }
+      function placeTree(parent, down, depth) {
+        var kids = parent.children || [];
+        if (!kids.length || depth > 64) return;
+        var total = 0;
+        kids.forEach(function (k) { total += subtreeExtent(k, down); });
+        var cursor = (down ? parent.x : parent.y) - total / 2;
+        kids.forEach(function (k) {
+          var extent = subtreeExtent(k, down);
+          var mid = cursor + extent / 2;
+          if (down) {
+            k.x = mid;
+            k.y = parent.y + (Number(parent.h) || 30) / 2 + (Number(k.h) || 30) / 2 + 88;
+          } else {
+            k.x = parent.x + (Number(parent.w) || 74) / 2 + (Number(k.w) || 74) / 2 + 96;
+            k.y = mid;
+          }
+          k._fvx = 0;
+          k._fvy = 0;
+          k._settleVX = 0;
+          k._settleVY = 0;
+          rememberNodePosition(k);
+          placeTree(k, down, depth + 1);
+          cursor += extent;
+        });
+      }
+      function placeGrid(gridRoot, list) {
+        var items = list.slice().sort(function (a, b) {
+          var da = Number(a.depth) || 0, db = Number(b.depth) || 0;
+          if (da !== db) return da - db;
+          return String(a.id).localeCompare(String(b.id));
+        });
+        var maxW = 74, maxH = 30;
+        items.forEach(function (n) {
+          maxW = Math.max(maxW, Number(n.w) || 74);
+          maxH = Math.max(maxH, Number(n.h) || 30);
+        });
+        /* 棋盘展开：按正方形方阵排列，行列间距取同一格边长。 */
+        var cols = Math.max(1, Math.ceil(Math.sqrt(items.length)));
+        var cell = Math.max(maxW, maxH) + 46;
+        var x0 = gridRoot.x - (cols - 1) * cell / 2;
+        var y0 = gridRoot.y + (Number(gridRoot.h) || 30) / 2 + 120;
+        items.forEach(function (n, i) {
+          n.x = x0 + (i % cols) * cell;
+          n.y = y0 + Math.floor(i / cols) * cell;
+          n._fvx = 0;
+          n._fvy = 0;
+          n._settleVX = 0;
+          n._settleVY = 0;
+          rememberNodePosition(n);
+        });
+      }
+      function placeSpiral(spiralRoot, list) {
+        var maxDim = 74;
+        list.forEach(function (n) { maxDim = Math.max(maxDim, Number(n.w) || 74, Number(n.h) || 30); });
+        var spacing = maxDim * 0.92 + 26;
+        list.forEach(function (n, i) {
+          var radius = spacing * Math.sqrt(i + 1);
+          var angle = i * 2.399963229728653 - Math.PI / 2;
+          n.x = spiralRoot.x + Math.cos(angle) * radius;
+          n.y = spiralRoot.y + Math.sin(angle) * radius;
+          n._fvx = 0;
+          n._fvy = 0;
+          n._settleVX = 0;
+          n._settleVY = 0;
+          rememberNodePosition(n);
+        });
+      }
+      var burstMode = String(mode || 'star');
+      if (burstMode === 'tree' || burstMode === 'treeDown') {
+        placeTree(root, burstMode === 'treeDown', 1);
+      } else if (burstMode === 'grid') {
+        placeGrid(root, descendants);
+      } else if (burstMode === 'spiral') {
+        placeSpiral(root, descendants);
+      } else {
+        burstMode = 'star';
+        placeChildren(root, root.x, root.y, -Math.PI / 2, Math.PI * 2, 1);
+      }
       /* 星形布局是直接改坐标，可能仍有分支边缘重叠；先重建索引，
          再做两轮碰撞分离，确保“展开即不重叠”。 */
       pixiSpatialDirty = true;
@@ -1574,7 +2041,1085 @@ window.SF.nodegraph = (function () {
       fit();
       scheduleDraw();
       saveSidecar();
-      toast('已按星形展开 ' + descendants.length + ' 个后代节点');
+      var burstLabels = { star: '星形', tree: '向右树形', treeDown: '向下树形', grid: '棋盘', spiral: '螺旋' };
+      toast('已按' + (burstLabels[burstMode] || '星形') + '展开 ' + descendants.length + ' 个后代节点');
+      /* 粒子力场接管后所有节点继续自由作用；静止模式到此为止，
+         只保留静态落位和重新取景。 */
+      if (fieldActive()) {
+        fieldRebaseAnchors();
+        startField();
+      }
+    }
+
+    function freeSettleBuckets(cell) {
+      /* 每帧临时建一张均匀网格：斥力只检查相邻 3×3 格，
+         节点较多时避免每帧做全量两两比较。 */
+      var map = Object.create(null);
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (!n) continue;
+        var key = Math.floor((Number(n.x) || 0) / cell) + ':' + Math.floor((Number(n.y) || 0) / cell);
+        var bucket = map[key];
+        if (!bucket) bucket = map[key] = [];
+        bucket.push(n);
+      }
+      return map;
+    }
+
+    function freeSettleRepulsion() {
+      var radius = Math.max(60, Math.min(Number(repelRadius) || 160, 400));
+      if (!(radius > 1) || !(repelStrength > 0)) return;
+      var maxHalf = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        if (!node) continue;
+        var half = Math.max(Number(node.w) || 0, Number(node.h) || 0) / 2;
+        if (half > maxHalf) maxHalf = half;
+      }
+      /* 格子边长覆盖“斥力半径 + 两个最大节点半宽”，
+         这样任意一对可能互相排斥的节点一定落在 3×3 邻域内。 */
+      var cell = radius + maxHalf * 2 + NODE_COLLISION_GAP;
+      var buckets = freeSettleBuckets(cell);
+      for (var a = 0; a < nodes.length; a++) {
+        var first = nodes[a];
+        if (!first) continue;
+        var cx = Math.floor((Number(first.x) || 0) / cell);
+        var cy = Math.floor((Number(first.y) || 0) / cell);
+        for (var ox = -1; ox <= 1; ox++) {
+          for (var oy = -1; oy <= 1; oy++) {
+            var bucket = buckets[(cx + ox) + ':' + (cy + oy)];
+            if (!bucket) continue;
+            for (var bi = 0; bi < bucket.length; bi++) {
+              var second = bucket[bi];
+              if (!second || second === first) continue;
+              /* 无序对只处理一次：两端各承受一半斥力，动量对称。 */
+              if (first.id >= second.id) continue;
+              var dx = second.x - first.x, dy = second.y - first.y;
+              var d = Math.sqrt(dx * dx + dy * dy);
+              var bounds = (Math.max(Number(first.w) || 0, Number(first.h) || 0) +
+                            Math.max(Number(second.w) || 0, Number(second.h) || 0)) / 2;
+              var gap = Math.max(0, d - bounds);
+              if (gap > radius) continue;
+              var ux, uy;
+              if (d < 0.001) {
+                /* 中心完全重合时也要有确定方向，避免除零和随机抖动。 */
+                var angle = ((first.id + '|' + second.id).length % 24) / 24 * Math.PI * 2;
+                ux = Math.cos(angle);
+                uy = Math.sin(angle);
+              } else {
+                ux = dx / d;
+                uy = dy / d;
+              }
+              var ratio = radius / Math.max(gap, 8);
+              var step = Math.min(REPEL_STEP_LIMIT, repelStrength * ratio * ratio * 1.6);
+              if (step < 0.2) continue;
+              var share = step * 0.5;
+              addNodeForce(first, -ux * share, -uy * share);
+              addNodeForce(second, ux * share, uy * share);
+            }
+          }
+        }
+      }
+    }
+
+    function freeSettleSprings() {
+      var rest = Math.max(40, Math.min(600, Number(elasticRest) || 180));
+      var minEdge = Math.max(40, Math.min(110, rest * 0.38));
+      var maxEdge = rest * 1.45;
+      var seen = Object.create(null);
+      for (var i = 0; i < edges.length; i++) {
+        var e = edges[i];
+        if (!e) continue;
+        var a = nodeById(e.from);
+        var b = e.to && e.to.id ? nodeById(e.to.id) : null;
+        if (!a || !b || a === b) continue;
+        /* 同一对节点可能既有层级边又有自动边，只保留一份弹力。 */
+        var key = a.id < b.id ? a.id + '\u0000' + b.id : b.id + '\u0000' + a.id;
+        if (seen[key]) continue;
+        seen[key] = true;
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        var ux = d > 0.001 ? dx / d : 1;
+        var uy = d > 0.001 ? dy / d : 0;
+        var pull = 0;
+        if (d < minEdge) {
+          /* 短边被压扁时用二次势垒把两端推开。 */
+          var penetration = (minEdge - d) / minEdge;
+          pull = -Math.min(10, 16 * penetration * penetration);
+        } else if (d > maxEdge) {
+          /* 长边像弹簧一样拉回；上限避免“一步跨屏”。 */
+          pull = Math.min(24, (d - maxEdge) * Math.max(0.05, elasticStrength) * 0.34);
+        }
+        if (Math.abs(pull) < 0.08) continue;
+        var share = pull * 0.5;
+        addNodeForce(a, ux * share, uy * share);
+        addNodeForce(b, -ux * share, -uy * share);
+      }
+    }
+
+    function finishFreeSettle() {
+      freeSettleState = null;
+      nodes.forEach(function (n) {
+        if (!n) return;
+        n._fvx = 0;
+        n._fvy = 0;
+        n._fsx = 0;
+        n._fsy = 0;
+        n._spx = 0;
+        n._spy = 0;
+        rememberNodePosition(n);
+      });
+      /* 松弛把图撑开后重新取景，避免节点停在视口外。 */
+      fit();
+      scheduleDraw();
+      saveSidecar();
+      if (pixiSpatialSuspended) pixiSpatialDirty = true;
+    }
+
+    /* 位移松弛后再做一次有上限的重叠分离，并按单帧总位移统一限幅，
+       既能把重叠推干净，也不会在最后一帧跳一大步。 */
+    function freeSettlePostStep() {
+      var maxHalf = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var n0 = nodes[i];
+        if (n0) maxHalf = Math.max(maxHalf, Math.max(Number(n0.w) || 0, Number(n0.h) || 0) / 2);
+      }
+      var cell = Math.max(48, maxHalf * 2 + NODE_COLLISION_GAP + 2);
+      var buckets = freeSettleBuckets(cell);
+      for (var i2 = 0; i2 < nodes.length; i2++) {
+        var a = nodes[i2];
+        if (!a) continue;
+        var bx = Math.floor(a.x / cell);
+        var by = Math.floor(a.y / cell);
+        for (var gx = bx - 1; gx <= bx + 1; gx++) {
+          for (var gy = by - 1; gy <= by + 1; gy++) {
+            var list = buckets[gx + ':' + gy];
+            if (!list) continue;
+            for (var k = 0; k < list.length; k++) {
+              var b = list[k];
+              if (!b || a.id >= b.id) continue;
+              var ox = (a.w + b.w) / 2 + NODE_COLLISION_GAP - Math.abs(a.x - b.x);
+              var oy = (a.h + b.h) / 2 + NODE_COLLISION_GAP - Math.abs(a.y - b.y);
+              if (ox <= 0 || oy <= 0) continue;
+              var push = Math.min(1.2, Math.min(ox, oy) * 0.35);
+              if (ox < oy) {
+                var dirx = a.x < b.x ? -1 : 1;
+                a._spx = (a._spx || 0) + dirx * push;
+                b._spx = (b._spx || 0) - dirx * push;
+              } else {
+                var diry = a.y < b.y ? -1 : 1;
+                a._spy = (a._spy || 0) + diry * push;
+                b._spy = (b._spy || 0) - diry * push;
+              }
+            }
+          }
+        }
+      }
+      var maxSpeed = 0;
+      for (var i3 = 0; i3 < nodes.length; i3++) {
+        var n = nodes[i3];
+        if (!n) continue;
+        var dx = (n._fsx || 0) + (n._spx || 0);
+        var dy = (n._fsy || 0) + (n._spy || 0);
+        var move = Math.abs(dx) + Math.abs(dy);
+        if (move > FREE_SETTLE_STEP_LIMIT) {
+          var scale = FREE_SETTLE_STEP_LIMIT / move;
+          dx *= scale;
+          dy *= scale;
+          move = FREE_SETTLE_STEP_LIMIT;
+        }
+        n.x += dx - (n._fsx || 0);
+        n.y += dy - (n._fsy || 0);
+        n._fvx = dx;
+        n._fvy = dy;
+        n._fsx = 0;
+        n._fsy = 0;
+        n._spx = 0;
+        n._spy = 0;
+        if (move > maxSpeed) maxSpeed = move;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+      return maxSpeed;
+    }
+
+    function freeSettleStep() {
+      freeSettleRaf = 0;
+      var state = freeSettleState;
+      if (!state) return;
+      state.frames += 1;
+      forceFrameId += 1;
+      if (repelEnabled) freeSettleRepulsion();
+      if (elasticEnabled) freeSettleSprings();
+      /* 最后 90 帧逐步收力，让动画平滑停住而不是被硬上限突然截断。 */
+      var ease = Math.min(1, Math.max(0, (FREE_SETTLE_MAX_FRAMES - state.frames) / 90));
+      var maxSpeed = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (!n) continue;
+        var fx = nodeForceX(n), fy = nodeForceY(n);
+        var forceLen = Math.sqrt(fx * fx + fy * fy);
+        if (forceLen > FREE_SETTLE_NET_LIMIT) {
+          fx = fx / forceLen * FREE_SETTLE_NET_LIMIT;
+          fy = fy / forceLen * FREE_SETTLE_NET_LIMIT;
+        }
+        /* 用位移松弛而不是速度积分：没有惯性，天然不会在平衡点来回震荡。 */
+        var dx = fx * FREE_SETTLE_GAIN;
+        var dy = fy * FREE_SETTLE_GAIN;
+        var move = Math.abs(dx) + Math.abs(dy);
+        if (move > FREE_SETTLE_STEP_LIMIT) {
+          dx *= FREE_SETTLE_STEP_LIMIT / move;
+          dy *= FREE_SETTLE_STEP_LIMIT / move;
+          move = FREE_SETTLE_STEP_LIMIT;
+        }
+        dx *= ease;
+        dy *= ease;
+        move *= ease;
+        n._fsx = dx;
+        n._fsy = dy;
+        n.x += dx;
+        n.y += dy;
+        n._fvx = dx;
+        n._fvy = dy;
+        if (move > maxSpeed) maxSpeed = move;
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(n);
+      }
+      maxSpeed = Math.max(maxSpeed, freeSettlePostStep());
+      if (maxSpeed > FREE_SETTLE_STABLE_SPEED) state.still = 0;
+      else state.still += 1;
+      scheduleDraw();
+      if (state.frames < FREE_SETTLE_MAX_FRAMES && state.still < FREE_SETTLE_STABLE_FRAMES) {
+        freeSettleRaf = requestAnimationFrame(freeSettleStep);
+        return;
+      }
+      finishFreeSettle();
+    }
+
+    function startFreeSettle() {
+      stopFreeSettle(false);
+      if (!nodes.length || nodes.length > 2000) return false;
+      if (!repelEnabled && !elasticEnabled) return false;
+      if (!(repelStrength > 0) && !(elasticStrength > 0)) return false;
+      stopInitialSettle(false);
+      stopForceMotion(false);
+      stopDragForceLoop();
+      forceFrameId += 1;
+      nodes.forEach(function (n) {
+        if (!n) return;
+        n._fvx = 0;
+        n._fvy = 0;
+      });
+      freeSettleState = { frames: 0, still: 0 };
+      freeSettleRaf = requestAnimationFrame(freeSettleStep);
+      return true;
+    }
+
+    function stopFreeSettle(save) {
+      if (freeSettleRaf) cancelAnimationFrame(freeSettleRaf);
+      freeSettleRaf = 0;
+      if (!freeSettleState) return;
+      freeSettleState = null;
+      nodes.forEach(function (n) {
+        if (!n) return;
+        n._fvx = 0;
+        n._fvy = 0;
+      });
+      if (save) {
+        nodes.forEach(rememberNodePosition);
+        saveSidecar();
+      }
+    }
+    /* ---------- 粒子力场：常驻微动（力核移植自 SandboxScience，AGPL-3.0） ---------- */
+
+    function fieldActive() {
+      return fieldEnabled && interactionEnabled &&
+        !!(typeof window !== 'undefined' && window.SF && window.SF.particleField);
+    }
+
+    /* 分组维度：按节点类型，而不是按章节。
+       这样矩阵的每一行/列对应一类节点，所有节点都被覆盖；
+       章节归属仍由分支色体现，互不干扰。 */
+    var FIELD_GROUP_ORDER = ['doc', 'heading', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
+
+    function fieldGroupKey(node) {
+      if (!node) return 'misc';
+      var type = node.type;
+      if (type === 'doc' || type === 'heading' || type === 'anchor' ||
+        type === 'note' || type === 'cite' || type === 'file' || type === 'url') return type;
+      return 'misc';
+    }
+
+    function fieldGroupLabel(key) {
+      if (key === 'doc') return '文档';
+      if (key === 'heading') return '标题';
+      if (key === 'anchor') return '锚点';
+      if (key === 'note') return '笔记';
+      if (key === 'cite') return '引用';
+      if (key === 'file') return '文件';
+      if (key === 'url') return '链接';
+      return '其他';
+    }
+
+    function fieldGroups() {
+      var counts = Object.create(null);
+      nodes.forEach(function (n) {
+        var key = fieldGroupKey(n);
+        counts[key] = (counts[key] || 0) + 1;
+      });
+      var out = [];
+      FIELD_GROUP_ORDER.forEach(function (key) {
+        if (!counts[key]) return;
+        out.push({ key: key, label: fieldGroupLabel(key), count: counts[key] });
+      });
+      return out;
+    }
+
+    /* 预设矩阵：i=施力方分组，j=受力方分组，g=分组数。返回值可非对称。 */
+    function fieldPresetValue(name, i, j, g) {
+      var diag = i === j;
+      if (name === 'cohesive') return diag ? 0.55 : 0.06;
+      if (name === 'dispersed') return diag ? 0.16 : -0.32;
+      if (name === 'hierarchy') return diag ? 0.42 : (Math.abs(i - j) === 1 ? 0.12 : -0.18);
+      if (name === 'rings') return diag ? 0.45 : (Math.abs(i - j) === 1 ? 0.14 : -0.2);
+      if (name === 'checker') return diag ? 0.35 : ((i + j) % 2 ? 0.16 : -0.16);
+      if (name === 'chain') {
+        if (diag) return 0.3;
+        if (j === i + 1) return 0.28;
+        if (j === i - 1) return 0.05;
+        return -0.12;
+      }
+      if (name === 'predator') {
+        if (diag) return 0.3;
+        if (j === (i + 1) % g) return 0.32;
+        if (j === (i - 1 + g) % g) return -0.28;
+        return -0.04;
+      }
+      if (name === 'mosaic') {
+        if (diag) return 0.34;
+        var seed = (((i + 1) * 73856093) ^ ((j + 1) * 19349663)) >>> 0;
+        return (seed % 1000) / 1000 * 0.75 - 0.3;
+      }
+      if (name === 'quiet') return diag ? 0.18 : -0.02;
+      return diag ? 0.35 : -0.05;
+    }
+
+    function fieldBuildPreset(name, keys) {
+      var g = keys.length;
+      var out = new Float32Array(g * g);
+      for (var i = 0; i < g; i++) {
+        for (var j = 0; j < g; j++) {
+          out[i * g + j] = Math.max(-1.2, Math.min(1.2, fieldPresetValue(name, i, j, g)));
+        }
+      }
+      return out;
+    }
+
+    /* 每个预设同时给出矩阵与四项物理参数，切换预设时滑杆跟着回填，避免两套数值打架。 */
+    var FIELD_PRESET_PARAMS = {
+      balanced: { reach: 3.2, friction: 0.35, anchor: 0.012, breath: 12 },
+      cohesive: { reach: 2.9, friction: 0.42, anchor: 0.014, breath: 12 },
+      dispersed: { reach: 3.6, friction: 0.32, anchor: 0.01, breath: 16 },
+      hierarchy: { reach: 3.0, friction: 0.38, anchor: 0.02, breath: 9 },
+      rings: { reach: 3.1, friction: 0.36, anchor: 0.014, breath: 13 },
+      checker: { reach: 3.2, friction: 0.34, anchor: 0.012, breath: 14 },
+      chain: { reach: 2.9, friction: 0.4, anchor: 0.02, breath: 10 },
+      predator: { reach: 3.5, friction: 0.3, anchor: 0.01, breath: 18 },
+      mosaic: { reach: 3.2, friction: 0.35, anchor: 0.012, breath: 15 },
+      quiet: { reach: 3.0, friction: 0.55, anchor: 0.03, breath: 4 }
+    };
+
+    function fieldApplyParams(params, persist) {
+      if (!params) return false;
+      var changed = false;
+      if (isFinite(Number(params.reach))) {
+        var reach = forceNumberOr(params.reach, fieldReach, 2, 6);
+        if (reach !== fieldReach) { fieldReach = reach; changed = true; }
+      }
+      if (isFinite(Number(params.friction))) {
+        var friction = forceNumberOr(params.friction, fieldFriction, 0.1, 0.8);
+        if (friction !== fieldFriction) { fieldFriction = friction; changed = true; }
+      }
+      if (isFinite(Number(params.anchor))) {
+        var anchor = forceNumberOr(params.anchor, fieldAnchor, 0, 0.08);
+        if (anchor !== fieldAnchor) { fieldAnchor = anchor; changed = true; }
+      }
+      if (isFinite(Number(params.breath))) {
+        var breath = forceNumberOr(params.breath, fieldBreath, 0, 30);
+        if (breath !== fieldBreath) { fieldBreath = breath; changed = true; }
+      }
+      if (persist) {
+        try {
+          localStorage.setItem('sf-nodegraph-field-reach', String(fieldReach));
+          localStorage.setItem('sf-nodegraph-field-friction', String(fieldFriction));
+          localStorage.setItem('sf-nodegraph-field-anchor', String(fieldAnchor));
+          localStorage.setItem('sf-nodegraph-field-breath', String(fieldBreath));
+        } catch (err) { /* 存储不可用时只影响下次启动 */ }
+      }
+      return changed;
+    }
+
+    function fieldParamsInfo() {
+      return {
+        reach: fieldReach,
+        friction: fieldFriction,
+        anchor: fieldAnchor,
+        breath: fieldBreath
+      };
+    }
+
+    function fieldSaveMatrix() {
+      try {
+        localStorage.setItem('sf-nodegraph-field-matrix-preset', fieldMatrixPreset);
+        localStorage.setItem('sf-nodegraph-field-matrix', JSON.stringify({
+          keys: fieldMatrixKeys,
+          values: fieldMatrix ? Array.prototype.slice.call(fieldMatrix) : []
+        }));
+      } catch (err) { /* 存储不可用时只影响下次启动的矩阵 */ }
+    }
+
+    function fieldEnsureMatrix(keys) {
+      var g = keys.length;
+      var same = !!fieldMatrix && fieldMatrix.length === g * g && fieldMatrixKeys.length === g;
+      if (same) {
+        for (var i = 0; i < g; i++) {
+          if (fieldMatrixKeys[i] !== keys[i]) { same = false; break; }
+        }
+      }
+      if (!same) {
+        fieldMatrixKeys = keys.slice();
+        /* 分组变化后自定义矩阵的键无法对应，退回一个稳定的内置预设。 */
+        if (FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) < 0) fieldMatrixPreset = 'balanced';
+        fieldMatrix = fieldBuildPreset(fieldMatrixPreset, keys);
+        fieldSaveMatrix();
+      }
+    }
+
+    function fieldMatrixInfo() {
+      var groups = fieldGroups();
+      var keys = groups.map(function (item) { return item.key; });
+      fieldEnsureMatrix(keys);
+      var g = keys.length;
+      var rows = [];
+      for (var i = 0; i < g; i++) {
+        var row = [];
+        for (var j = 0; j < g; j++) row.push(Math.round(fieldMatrix[i * g + j] * 1000) / 1000);
+        rows.push(row);
+      }
+      return { preset: fieldMatrixPreset, groups: groups, keys: keys, values: rows, params: fieldParamsInfo() };
+    }
+
+    function fieldSetPreset(name) {
+      if (FIELD_PRESET_NAMES.indexOf(name) < 0) return false;
+      fieldMatrixPreset = name;
+      fieldApplyParams(FIELD_PRESET_PARAMS[name], true);
+      var current = fieldGroups().map(function (item) { return item.key; });
+      var keys = current.length ? current : fieldMatrixKeys.slice();
+      if (keys.length) {
+        fieldMatrixKeys = keys;
+        fieldMatrix = fieldBuildPreset(name, keys);
+      }
+      fieldSaveMatrix();
+      if (fieldState) fieldUpdateMatrix();
+      if (fieldActive()) startField();
+      return true;
+    }
+
+    function fieldSetMatrix(values, keys) {
+      if (!Array.isArray(values) || !values.length) return false;
+      var incomingKeys = Array.isArray(keys) && keys.length ? keys.map(String) : fieldMatrixKeys.slice();
+      if (!incomingKeys.length) return false;
+      var g = incomingKeys.length;
+      if (values.length !== g) return false;
+      var flat = new Float32Array(g * g);
+      for (var i = 0; i < g; i++) {
+        var row = values[i];
+        if (!Array.isArray(row) || row.length !== g) return false;
+        for (var j = 0; j < g; j++) {
+          var num = Number(row[j]);
+          if (!isFinite(num)) return false;
+          flat[i * g + j] = Math.max(-1.2, Math.min(1.2, num));
+        }
+      }
+      fieldMatrixKeys = incomingKeys;
+      fieldMatrix = flat;
+      fieldMatrixPreset = 'custom';
+      fieldSaveMatrix();
+      if (fieldState) fieldUpdateMatrix();
+      if (fieldActive()) startField();
+      return true;
+    }
+
+    /* 默认边色：起点色与终点色各取一半，同级取本类型色；树边略微压暗。 */
+    function edgeDefaultColor(fromType, toType) {
+      var a = paletteTypeColor(fromType);
+      var b = paletteTypeColor(toType);
+      var base = fromType === toType ? a : mixHex(a, b, 0.55);
+      return mixHex(base, '#1f2937', 0.08);
+    }
+    /* 边色方案：由当前主题派生，避免死色值；每格按起点/终点类型取样。 */
+    function edgeSchemeColor(name, fromType, toType) {
+      var a = paletteTypeColor(fromType);
+      var b = paletteTypeColor(toType);
+      var fi = Math.max(0, FIELD_GROUP_ORDER.indexOf(fromType));
+      var ti = Math.max(0, FIELD_GROUP_ORDER.indexOf(toType));
+      if (name === 'hierarchy') {
+        var warm = mixHex(a, '#b45309', (fromType === 'heading' || fromType === 'doc') ? 0.5 : 0.14);
+        return mixHex(warm, b, 0.34);
+      }
+      if (name === 'cool') {
+        var coolA = mixHex(a, '#0e7490', 0.55);
+        var coolB = mixHex(b, '#0369a1', 0.45);
+        return mixHex(coolA, coolB, 0.5);
+      }
+      if (name === 'mono') {
+        var baseMono = paletteTypeColor('heading');
+        var t = 0.12 + 0.62 * (ti / 7);
+        return mixHex(baseMono, mixHex(paletteTypeColor('doc'), '#ffffff', t), 0.5);
+      }
+      if (name === 'vivid') {
+        var vivid = ['#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777'];
+        return mixHex(vivid[fi % vivid.length], vivid[ti % vivid.length], 0.42);
+      }
+      if (name === 'muted') {
+        return mixHex(edgeDefaultColor(fromType, toType), '#efe9df', 0.5);
+      }
+      return edgeDefaultColor(fromType, toType);
+    }
+    function edgeColorMatrixBuild(keys, oldKeys, oldColors) {
+      var g = keys.length;
+      var colors = [];
+      for (var i = 0; i < g; i++) {
+        var row = [];
+        for (var j = 0; j < g; j++) {
+          var color = '';
+          if (oldColors && oldKeys && oldKeys.length) {
+            var oi = oldKeys.indexOf(keys[i]);
+            var oj = oldKeys.indexOf(keys[j]);
+            if (oi >= 0 && oj >= 0 && oldColors[oi] && oldColors[oi][oj]) color = oldColors[oi][oj];
+          }
+          row.push(normalizeHexColor(color || edgeSchemeColor(edgeColorScheme, keys[i], keys[j])));
+        }
+        colors.push(row);
+      }
+      return colors;
+    }
+    function edgeColorMatrixFresh(keys) {
+      return keys.map(function (fromType) {
+        return keys.map(function (toType) { return edgeSchemeColor(edgeColorScheme, fromType, toType); });
+      });
+    }
+    function edgeMatrixSave() {
+      try {
+        localStorage.setItem('sf-nodegraph-edge-matrix-colors', JSON.stringify({
+          keys: edgeMatrixKeys,
+          colors: edgeMatrixColors || [],
+          custom: edgeMatrixCustom === true
+        }));
+      } catch (e) {}
+    }
+    function edgeMatrixEnsure(keys) {
+      var next = (keys || []).slice();
+      if (!next.length) return;
+      var same = edgeMatrixKeys.length === next.length;
+      if (same) {
+        for (var k = 0; k < next.length; k++) { if (edgeMatrixKeys[k] !== next[k]) { same = false; break; } }
+      }
+      if (same && edgeMatrixColors) return;
+      var oldKeys = edgeMatrixKeys.slice();
+      var oldColors = edgeMatrixColors;
+      edgeMatrixKeys = next;
+      edgeMatrixColors = edgeColorMatrixBuild(next, oldKeys, oldColors);
+      edgeMatrixVersion++;
+      edgeMatrixSave();
+    }
+    function edgeMatrixCurrentKeys() {
+      return fieldGroups().map(function (item) { return item.key; });
+    }
+    function edgeMatrixInfo() {
+      var keys = edgeMatrixCurrentKeys();
+      if (keys.length) edgeMatrixEnsure(keys);
+      if (!edgeMatrixColors || !edgeMatrixKeys.length) {
+        return { groups: fieldGroups(), keys: edgeMatrixKeys.slice(), colors: [], custom: edgeMatrixCustom === true };
+      }
+      return {
+        groups: fieldGroups(),
+        keys: edgeMatrixKeys.slice(),
+        colors: edgeMatrixColors.map(function (row) { return row.slice(); }),
+        custom: edgeMatrixCustom === true
+      };
+    }
+    function edgeMatrixSet(colors, keys) {
+      if (!Array.isArray(colors) || !colors.length) return false;
+      var incoming = Array.isArray(keys) && keys.length ? keys.map(String) : edgeMatrixKeys.slice();
+      var g = incoming.length;
+      if (!g || colors.length !== g) return false;
+      var next = [];
+      for (var i = 0; i < g; i++) {
+        var row = colors[i];
+        if (!Array.isArray(row) || row.length !== g) return false;
+        next.push(row.map(normalizeHexColor));
+      }
+      edgeMatrixKeys = incoming;
+      edgeMatrixColors = next;
+      edgeMatrixCustom = true;
+      edgeMatrixVersion++;
+      edgeMatrixSave();
+      draw();
+      return true;
+    }
+    function edgeMatrixReset() {
+      var keys = edgeMatrixCurrentKeys();
+      edgeMatrixColors = keys.length ? edgeColorMatrixFresh(keys) : null;
+      edgeMatrixCustom = false;
+      edgeMatrixVersion++;
+      edgeMatrixSave();
+      draw();
+      return true;
+    }
+    function edgeSchemeInfo() {
+      return {
+        current: edgeColorScheme,
+        list: EDGE_COLOR_SCHEMES.map(function (item) { return { key: item.key, label: item.label }; })
+      };
+    }
+    function setEdgeColorScheme(name) {
+      var next = normalizeEdgeSchemeName(name);
+      var changed = next !== edgeColorScheme;
+      edgeColorScheme = next;
+      try { localStorage.setItem('sf-nodegraph-edge-scheme', edgeColorScheme); } catch (e) {}
+      var keys = edgeMatrixCurrentKeys();
+      if (keys.length) {
+        edgeMatrixColors = edgeColorMatrixFresh(keys);
+        edgeMatrixCustom = false;
+        edgeMatrixVersion++;
+        edgeMatrixSave();
+      }
+      if (changed) draw();
+      return true;
+    }
+    function edgeColorFor(e) {
+      if (!e) return '#64748b';
+      var a = nodeById(e.from);
+      var b = e.to && e.to.id ? nodeById(e.to.id) : null;
+      var fromType = edgeMatrixTypeOf(a);
+      var toType = edgeMatrixTypeOf(b);
+      if (edgeMatrixColors && edgeMatrixKeys.length) {
+        var i = edgeMatrixKeys.indexOf(fromType);
+        var j = edgeMatrixKeys.indexOf(toType);
+        if (i >= 0 && j >= 0 && edgeMatrixColors[i] && edgeMatrixColors[i][j]) return edgeMatrixColors[i][j];
+      }
+      return edgeDefaultColor(fromType, toType);
+    }
+    function graphPaletteInfo() {
+      var list = Object.keys(GRAPH_PALETTES).map(function (key) {
+        return { key: key, label: GRAPH_PALETTES[key].label };
+      });
+      return { current: graphPalette, list: list };
+    }
+    function graphSetPalette(name) {
+      if (!GRAPH_PALETTES[name]) return false;
+      graphPalette = name;
+      try { localStorage.setItem('sf-nodegraph-palette', graphPalette); } catch (e) {}
+      assignBranches();
+      applyPaletteVars();
+      /* 未手动改过边色时，跟随当前边色方案与主题重新生成默认矩阵。 */
+      if (!edgeMatrixCustom) {
+        var schemeKeys = edgeMatrixCurrentKeys();
+        edgeMatrixColors = schemeKeys.length ? edgeColorMatrixFresh(schemeKeys) : null;
+        edgeMatrixVersion++;
+        edgeMatrixSave();
+      }
+      draw();
+      return true;
+    }
+    function fieldUpdateMatrix() {
+      var st = fieldState;
+      if (!st) return;
+      var G = st.keys.length;
+      fieldEnsureMatrix(st.keys);
+      var base = (fieldMatrix && fieldMatrix.length === G * G) ? fieldMatrix : fieldBuildPreset(fieldMatrixPreset, st.keys);
+      var matrix = new Float32Array(G * G);
+      matrix.set(base);
+      var boosts = st.boosts;
+      Object.keys(boosts).forEach(function (pair) {
+        var parts = pair.split('>');
+        var ga = Number(parts[0]), gb = Number(parts[1]);
+        if (!isFinite(ga) || !isFinite(gb) || ga === gb) return;
+        var value = matrix[ga * G + gb] + boosts[pair];
+        matrix[ga * G + gb] = Math.max(-1.2, Math.min(1.2, value));
+      });
+      st.matrix = matrix;
+    }
+
+    function fieldRebuild() {
+      stopField(false);
+      fieldState = null;
+      if (!nodes.length) return;
+      var count = nodes.length;
+      var st = {
+        count: count,
+        list: nodes,
+        x: new Float32Array(count),
+        y: new Float32Array(count),
+        vx: new Float32Array(count),
+        vy: new Float32Array(count),
+        ax: new Float32Array(count),
+        ay: new Float32Array(count),
+        anchorX: new Float32Array(count),
+        anchorY: new Float32Array(count),
+        hw: new Float32Array(count),
+        hh: new Float32Array(count),
+        radius: new Float32Array(count),
+        group: new Int32Array(count),
+        keys: [],
+        boosts: Object.create(null),
+        phase: null,
+        matrix: null,
+        groups: 0,
+        time: 0,
+        maxRadius: 0,
+        index: Object.create(null),
+        edgeA: [],
+        edgeB: [],
+        edgeRest: [],
+        adj: []
+      };
+      var present = Object.create(null);
+      for (var i = 0; i < count; i++) {
+        var node = nodes[i];
+        st.index[node.id] = i;
+        st.x[i] = node.x;
+        st.y[i] = node.y;
+        st.anchorX[i] = node.x;
+        st.anchorY[i] = node.y;
+        st.hw[i] = Math.max(10, node.w || 74) * 0.5;
+        st.hh[i] = Math.max(8, node.h || 30) * 0.5;
+        var radius = Math.max(st.hw[i], st.hh[i]);
+        st.radius[i] = radius;
+        if (radius > st.maxRadius) st.maxRadius = radius;
+        present[fieldGroupKey(node)] = true;
+      }
+      FIELD_GROUP_ORDER.forEach(function (key) {
+        if (present[key]) st.keys.push(key);
+      });
+      var keyIndex = Object.create(null);
+      for (var ki = 0; ki < st.keys.length; ki++) keyIndex[st.keys[ki]] = ki;
+      for (var ni = 0; ni < count; ni++) {
+        st.group[ni] = keyIndex[fieldGroupKey(nodes[ni])];
+      }
+      var G = st.keys.length;
+      var phase = new Float32Array(G);
+      for (var g = 0; g < G; g++) {
+        var key = st.keys[g], h = 0;
+        for (var c = 0; c < key.length; c++) h = (h * 33 + key.charCodeAt(c)) % 10000;
+        phase[g] = (h / 10000) * Math.PI * 2;
+      }
+      st.phase = phase;
+      st.groups = G;
+      for (var ai0 = 0; ai0 < count; ai0++) st.adj.push([]);
+      var seenPair = Object.create(null);
+      edges.forEach(function (edge) {
+        if (!edge || !edge.to || edge.to.kind !== 'node') return;
+        var fromId = typeof edge.from === 'string' ? edge.from : (edge.from && edge.from.id);
+        var toId = edge.to.id;
+        var a = st.index[fromId], b = st.index[toId];
+        if (a == null || b == null || a === b) return;
+        var ga = st.group[a], gb = st.group[b];
+        if (ga !== gb) {
+          var pairKey = ga + '>' + gb;
+          st.boosts[pairKey] = Math.min(0.3, (st.boosts[pairKey] || 0) + 0.12);
+        }
+        var lo = Math.min(a, b), hi = Math.max(a, b);
+        var pair = lo + ':' + hi;
+        if (seenPair[pair]) return;
+        seenPair[pair] = 1;
+        var ei = st.edgeA.length;
+        st.edgeA.push(a);
+        st.edgeB.push(b);
+        st.edgeRest.push((st.radius[a] + st.radius[b] + NODE_COLLISION_GAP) * 1.5);
+        st.adj[a].push(ei);
+        st.adj[b].push(ei);
+      });
+      fieldState = st;
+      fieldUpdateMatrix();
+    }
+
+    /* 拖动开始时记下每条边当时的长度，作为“橡皮筋”的自然长度：
+       之后节点被拖开多少，边的另一端就先跟多少，而不是等超过静止边长才受力。 */
+    function captureTetherBase() {
+      var st = fieldState;
+      if (!nodeDrag || !st) return;
+      var base = new Float32Array(st.edgeA.length);
+      for (var i = 0; i < st.edgeA.length; i++) {
+        var a = nodes[st.edgeA[i]], b = nodes[st.edgeB[i]];
+        var dx = b.x - a.x, dy = b.y - a.y;
+        base[i] = Math.sqrt(dx * dx + dy * dy);
+      }
+      nodeDrag.tetherBase = base;
+    }
+
+    function fieldStep(dt) {
+      var st = fieldState;
+      if (!st || !st.count) return;
+      var count = st.count;
+      var x = st.x, y = st.y, vx = st.vx, vy = st.vy, ax = st.ax, ay = st.ay;
+      var i;
+      for (i = 0; i < count; i++) { ax[i] = 0; ay[i] = 0; }
+
+      var pinned = null;
+      if (nodeDrag && nodeDrag.node) {
+        pinned = Object.create(null);
+        var pinNode = function (node) {
+          if (!node) return;
+          var idx = st.index[node.id];
+          if (idx != null) pinned[idx] = true;
+        };
+        pinNode(nodeDrag.node);
+        (nodeDrag.followers || []).forEach(pinNode);
+        var forced = nodeDrag.forced || {};
+        Object.keys(forced).forEach(function (id) { pinNode(forced[id]); });
+        for (i = 0; i < count; i++) {
+          if (!pinned[i]) continue;
+          st.x[i] = nodes[i].x;
+          st.y[i] = nodes[i].y;
+          st.anchorX[i] = nodes[i].x;
+          st.anchorY[i] = nodes[i].y;
+          vx[i] = 0;
+          vy[i] = 0;
+        }
+      }
+
+      st.time += dt;
+      var t = st.time;
+      var G = st.groups, matrix = st.matrix, phase = st.phase;
+      var breathAmp = fieldBreath / 100;
+      var zoom = view.scale || 1;
+      var breathScale = zoom < 0.9 ? 1 : Math.max(0.15, 1 - (zoom - 0.9) * 3);
+      var cell = (st.maxRadius * 2 + NODE_COLLISION_GAP) * Math.max(2, fieldReach);
+
+      SF.particleField.forEachPair(x, y, cell, count, function (a, b) {
+        var dx = x[b] - x[a];
+        var dy = y[b] - y[a];
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        var contact = st.radius[a] + st.radius[b] + NODE_COLLISION_GAP;
+        var rmax = contact * fieldReach;
+        if (dist > rmax) return;
+        var ux, uy;
+        if (dist < 0.001) {
+          var angle = ((a * 37 + b * 61) % 628) / 100;
+          ux = Math.cos(angle);
+          uy = Math.sin(angle);
+          dist = 0.001;
+        } else {
+          ux = dx / dist;
+          uy = dy / dist;
+        }
+        var ga = st.group[a], gb = st.group[b];
+        var breath = 1 + breathAmp * breathScale * Math.sin(t * 0.035 + (phase[ga] + phase[gb]) * 0.5);
+        var fa = SF.particleField.getForce(matrix[ga * G + gb] * breath, contact, rmax, dist) * FIELD_GAIN;
+        var fb = SF.particleField.getForce(matrix[gb * G + ga] * breath, contact, rmax, dist) * FIELD_GAIN;
+        ax[a] += ux * fa;
+        ay[a] += uy * fa;
+        ax[b] -= ux * fb;
+        ay[b] -= uy * fb;
+      });
+
+      for (i = 0; i < st.edgeA.length; i++) {
+        var ai = st.edgeA[i], bi = st.edgeB[i];
+        var ex = x[bi] - x[ai], ey = y[bi] - y[ai];
+        var ed = Math.sqrt(ex * ex + ey * ey);
+        if (ed < 0.001) continue;
+        var spring = (ed - st.edgeRest[i]) * 0.012;
+        if (spring > 0.45) spring = 0.45;
+        else if (spring < -0.45) spring = -0.45;
+        var uex = ex / ed, uey = ey / ed;
+        ax[ai] += uex * spring;
+        ay[ai] += uey * spring;
+        ax[bi] -= uex * spring;
+        ay[bi] -= uey * spring;
+      }
+
+      /* 拖动节点时，沿相连的边把拖拽力传给邻近节点（BFS，按层衰减）。
+         参考 demos/energy-link 的“能量连线”关系与 force-graph 的 link force：
+         被拖的一端固定，另一端按边的伸长量受力，于是整条连接像橡皮筋一样被拽动。 */
+      if (pinned) {
+        /* 以抓取瞬间的边长作为“自然长度”：拖动多少，邻近节点先跟多少，
+           再靠弹簧系数与限幅形成橡皮筋式的滞后，而不是等到超过静止边长才受力。 */
+        if (!nodeDrag.tetherBase || nodeDrag.tetherBase.length !== st.edgeA.length) {
+          nodeDrag.tetherBase = new Float32Array(st.edgeA.length);
+          for (i = 0; i < st.edgeA.length; i++) {
+            var ba = st.edgeA[i], bb = st.edgeB[i];
+            var bdx = x[bb] - x[ba], bdy = y[bb] - y[ba];
+            nodeDrag.tetherBase[i] = Math.sqrt(bdx * bdx + bdy * bdy);
+          }
+        }
+        var tetherHops = Math.max(1, Math.round(elasticHops || 2));
+        var tetherDepth = Object.create(null);
+        var tetherQueue = [];
+        Object.keys(pinned).forEach(function (id) {
+          tetherDepth[id] = 0;
+          tetherQueue.push(Number(id));
+        });
+        for (var tq = 0; tq < tetherQueue.length; tq++) {
+          var cur = tetherQueue[tq];
+          var curDepth = tetherDepth[cur];
+          if (curDepth >= tetherHops) continue;
+          var inc = st.adj[cur] || [];
+          for (var qi = 0; qi < inc.length; qi++) {
+            var ei = inc[qi];
+            var ea = st.edgeA[ei], eb = st.edgeB[ei];
+            var other = ea === cur ? eb : (eb === cur ? ea : -1);
+            if (other < 0 || tetherDepth[other] != null) continue;
+            tetherDepth[other] = curDepth + 1;
+            tetherQueue.push(other);
+            if (pinned[other]) continue;
+            var rx = x[other] - x[cur], ry = y[other] - y[cur];
+            var rd = Math.sqrt(rx * rx + ry * ry);
+            if (rd < 0.001) continue;
+            var stretch = rd - nodeDrag.tetherBase[ei];
+            if (stretch > -0.5 && stretch < 0.5) continue;
+            var tetherPull = stretch * 0.26 / (curDepth + 1);
+            if (tetherPull > 1.5) tetherPull = 1.5;
+            else if (tetherPull < -1.5) tetherPull = -1.5;
+            var tux = rx / rd, tuy = ry / rd;
+            ax[other] -= tux * tetherPull;
+            ay[other] -= tuy * tetherPull;
+          }
+        }
+      }
+
+      for (i = 0; i < count; i++) {
+        if (pinned && pinned[i]) continue;
+        var ox = st.anchorX[i] - x[i];
+        var oy = st.anchorY[i] - y[i];
+        var offset = Math.sqrt(ox * ox + oy * oy);
+        if (offset > FIELD_MAX_ANCHOR_OFFSET) {
+          var extra = (offset - FIELD_MAX_ANCHOR_OFFSET) * 0.06;
+          ax[i] += ox / offset * extra;
+          ay[i] += oy / offset * extra;
+        }
+        ax[i] += ox * fieldAnchor;
+        ay[i] += oy * fieldAnchor;
+      }
+      if (hover) {
+        var hoverIndex = st.index[hover.id];
+        if (hoverIndex != null) {
+          ax[hoverIndex] *= 0.35;
+          ay[hoverIndex] *= 0.35;
+        }
+      }
+
+      var damp = Math.pow(1 - fieldFriction, dt);
+      for (i = 0; i < count; i++) {
+        if (pinned && pinned[i]) continue;
+        var fx = ax[i], fy = ay[i];
+        var fmag = Math.sqrt(fx * fx + fy * fy);
+        if (fmag > FIELD_MAX_ACCEL) { fx = fx / fmag * FIELD_MAX_ACCEL; fy = fy / fmag * FIELD_MAX_ACCEL; }
+        var nvx = (vx[i] + fx * dt) * damp;
+        var nvy = (vy[i] + fy * dt) * damp;
+        var speed = Math.sqrt(nvx * nvx + nvy * nvy);
+        if (speed > FIELD_MAX_SPEED) { nvx = nvx / speed * FIELD_MAX_SPEED; nvy = nvy / speed * FIELD_MAX_SPEED; }
+        var sdx = nvx * dt, sdy = nvy * dt;
+        var step = Math.abs(sdx) + Math.abs(sdy);
+        if (step > FIELD_MAX_STEP) { sdx *= FIELD_MAX_STEP / step; sdy *= FIELD_MAX_STEP / step; nvx = sdx / dt; nvy = sdy / dt; }
+        vx[i] = nvx; vy[i] = nvy;
+        x[i] += sdx; y[i] += sdy;
+      }
+
+      var collisionCell = st.maxRadius * 2 + NODE_COLLISION_GAP;
+      SF.particleField.forEachPair(x, y, collisionCell, count, function (a, b) {
+        var dx = x[b] - x[a], dy = y[b] - y[a];
+        var ox = (st.hw[a] + st.hw[b] + NODE_COLLISION_GAP) - Math.abs(dx);
+        if (ox <= 0) return;
+        var oy = (st.hh[a] + st.hh[b] + NODE_COLLISION_GAP) - Math.abs(dy);
+        if (oy <= 0) return;
+        var push = Math.min(1.1, Math.min(ox, oy) * 0.3);
+        if (ox < oy) {
+          var px = push * 0.5 * (dx < 0 ? -1 : 1);
+          if (!pinned || !pinned[a]) x[a] -= px;
+          if (!pinned || !pinned[b]) x[b] += px;
+        } else {
+          var py = push * 0.5 * (dy < 0 ? -1 : 1);
+          if (!pinned || !pinned[a]) y[a] -= py;
+          if (!pinned || !pinned[b]) y[b] += py;
+        }
+      });
+
+      for (i = 0; i < count; i++) {
+        var item = nodes[i];
+        item.x = x[i];
+        item.y = y[i];
+        item._fvx = vx[i];
+        item._fvy = vy[i];
+        if (pixiSpatial && !pixiSpatialSuspended) pixiSpatialReindexNode(item);
+      }
+    }
+
+    function scheduleFieldRetry() {
+      if (fieldRetry) return;
+      fieldRetry = setTimeout(function () {
+        fieldRetry = 0;
+        startField();
+      }, 700);
+    }
+
+    function fieldFrame(now) {
+      fieldRaf = 0;
+      if (!fieldActive() || !fieldState) return;
+      if (!canvas.clientWidth || !canvas.clientHeight || document.hidden) {
+        scheduleFieldRetry();
+        return;
+      }
+      if (!fieldLastTime) fieldLastTime = now;
+      var dtMs = now - fieldLastTime;
+      if (dtMs < FIELD_STEP_MS) {
+        fieldRaf = requestAnimationFrame(fieldFrame);
+        return;
+      }
+      fieldLastTime = now;
+      fieldStep(Math.max(0.5, Math.min(2, dtMs / 16.667)));
+      scheduleDraw();
+      fieldRaf = requestAnimationFrame(fieldFrame);
+    }
+
+    function startField() {
+      if (!fieldActive() || !fieldState) return false;
+      if (!canvas.clientWidth || !canvas.clientHeight) {
+        scheduleFieldRetry();
+        return false;
+      }
+      if (fieldRaf) return true;
+      fieldLastTime = 0;
+      fieldRaf = requestAnimationFrame(fieldFrame);
+      return true;
+    }
+
+    function stopField(save) {
+      if (fieldRaf) cancelAnimationFrame(fieldRaf);
+      fieldRaf = 0;
+      if (fieldRetry) { clearTimeout(fieldRetry); fieldRetry = 0; }
+      if (!fieldState) return;
+      for (var i = 0; i < fieldState.count; i++) {
+        fieldState.vx[i] = 0;
+        fieldState.vy[i] = 0;
+      }
+      if (save) {
+        nodes.forEach(rememberNodePosition);
+        saveSidecar();
+      }
+    }
+
+    function fieldRebaseAnchors() {
+      var st = fieldState;
+      if (!st || st.count !== nodes.length) return;
+      for (var i = 0; i < st.count; i++) {
+        var node = nodes[i];
+        st.x[i] = node.x;
+        st.y[i] = node.y;
+        st.anchorX[i] = node.x;
+        st.anchorY[i] = node.y;
+        st.vx[i] = 0;
+        st.vy[i] = 0;
+      }
     }
     function toScreen(n) {
       return {
@@ -1591,6 +3136,46 @@ window.SF.nodegraph = (function () {
       ctx.arcTo(x + w, y + h, x, y + h, r);
       ctx.arcTo(x, y + h, x, y, r);
       ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    /* 按节点形状追加子路径（不 beginPath）；供 even-odd 裁剪收集轮廓。 */
+    function shapeSubpath(shape, cx, cy, w, h, r) {
+      var hw = w / 2, hh = h / 2;
+      if (shape === 'diamond') {
+        ctx.moveTo(cx, cy - hh);
+        ctx.lineTo(cx + hw, cy);
+        ctx.lineTo(cx, cy + hh);
+        ctx.lineTo(cx - hw, cy);
+        ctx.closePath();
+        return;
+      }
+      if (shape === 'circle') {
+        ctx.moveTo(cx + hw, cy);
+        ctx.ellipse(cx, cy, hw, hh, 0, 0, Math.PI * 2);
+        ctx.closePath();
+        return;
+      }
+      if (shape === 'triangle') {
+        ctx.moveTo(cx, cy - hh);
+        ctx.lineTo(cx + hw, cy + hh);
+        ctx.lineTo(cx - hw, cy + hh);
+        ctx.closePath();
+        return;
+      }
+      roundRectSubpath(cx - hw, cy - hh, w, h, r);
+    }
+    function shapePath(shape, cx, cy, w, h, r) {
+      ctx.beginPath();
+      shapeSubpath(shape, cx, cy, w, h, r);
+    }
+    /* 只追加子路径、不重置当前路径；供 even-odd 裁剪一次收集所有节点轮廓。 */
+    function roundRectSubpath(x, y, w, h, r) {
+      var rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
       ctx.closePath();
     }
     function sampleCubic(x0, y0, x1, y1, x2, y2, x3, y3, steps) {
@@ -1621,38 +3206,52 @@ window.SF.nodegraph = (function () {
       var outside = Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0));
       return Math.min(Math.max(qx, qy), 0) + outside - r;
     }
-    function nodeBoundaryPoint(n, towardX, towardY) {
-      var box = nodeScreenBox(n);
+    /* 节点形状的隐式方程：<0 在内部，0 是边界；用于命中测试和边锚点求交。 */
+    function shapeSdf(shape, px, py, hw, hh, r) {
+      if (shape === 'diamond') return Math.abs(px) / hw + Math.abs(py) / hh - 1;
+      if (shape === 'circle') return Math.sqrt((px / hw) * (px / hw) + (py / hh) * (py / hh)) - 1;
+      if (shape === 'triangle') {
+        var norm = Math.sqrt(4 * hh * hh + hw * hw);
+        /* 顶点朝上：(0,-hh)、(hw,hh)、(-hw,hh)；两条斜边方程取负号保证内部 < 0。 */
+        return Math.max(
+          (2 * hh * px - hw * py - hw * hh) / norm,
+          (-2 * hh * px - hw * py - hw * hh) / norm,
+          py - hh
+        );
+      }
+      return roundedBoxSdf(px, py, hw, hh, r);
+    }
+    /* 以节点中心为起点朝对端作射线，二分找到形状边界，再沿法线外移 gap。 */
+    function shapeBoundaryPoint(shape, box, towardX, towardY, gap) {
       var dx = towardX - box.x, dy = towardY - box.y;
       var len = Math.sqrt(dx * dx + dy * dy);
-      if (len < 0.01) return { x: box.x + box.hw, y: box.y };
-      var ux = dx / len, uy = dy / len;
-      /* 圆角矩形是凸形：从中心出发的射线只会穿过一次边界，用二分求
-         交点即可，不需要把节点当成四个边的固定端口。 */
+      var ux = len > 0.01 ? dx / len : 1;
+      var uy = len > 0.01 ? dy / len : 0;
       var lo = 0;
-      var hi = Math.max(box.hw, box.hh) * 2 + 12;
-      for (var i = 0; i < 24; i++) {
+      var hi = Math.max(box.hw, box.hh) * 2 + 60;
+      for (var i = 0; i < 32; i++) {
         var mid = (lo + hi) / 2;
-        var d = roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r);
-        if (d <= 0) lo = mid;
+        if (shapeSdf(shape, ux * mid, uy * mid, box.hw, box.hh, box.r) < 0) lo = mid;
         else hi = mid;
       }
-      var t = (lo + hi) / 2 + 0.6;
-      return { x: box.x + ux * t, y: box.y + uy * t };
+      var bx = ux * (lo + hi) / 2, by = uy * (lo + hi) / 2;
+      var eps = Math.max(0.5, Math.sqrt(bx * bx + by * by) * 0.01);
+      var gx = shapeSdf(shape, bx + eps, by, box.hw, box.hh, box.r) -
+               shapeSdf(shape, bx - eps, by, box.hw, box.hh, box.r);
+      var gy = shapeSdf(shape, bx, by + eps, box.hw, box.hh, box.r) -
+               shapeSdf(shape, bx, by - eps, box.hw, box.hh, box.r);
+      var gl = Math.sqrt(gx * gx + gy * gy);
+      if (gl > 1e-6) { gx /= gl; gy /= gl; } else { gx = ux; gy = uy; }
+      return { x: box.x + bx + gx * gap, y: box.y + by + gy * gap };
     }
-    /* 边端点只允许落在节点边界的 8 个锚点上；这里按 45° 等角划分。
-       端点取“节点中心 → 对端中心”方向最近的锚点，节点移动时按阈值跳点。 */
-    var NODE_ANCHOR_COUNT = 8;
+    function nodeContainsPoint(shape, sx, sy, w, h, r, px, py) {
+      return shapeSdf(shape, px - sx, py - sy, Math.max(4, w / 2), Math.max(4, h / 2), r) <= 0;
+    }
+    /* 边端点贴着节点边框滑动：按节点形状求交，再沿法线外移 gap。 */
+    var EDGE_ANCHOR_GAP = 3;
     function nodeAnchorPoint(n, towardX, towardY) {
       var box = nodeScreenBox(n);
-      var angle = Math.atan2(towardY - box.y, towardX - box.x);
-      var step = Math.PI * 2 / NODE_ANCHOR_COUNT;
-      var index = Math.round(angle / step);
-      index = ((index % NODE_ANCHOR_COUNT) + NODE_ANCHOR_COUNT) % NODE_ANCHOR_COUNT;
-      var a = index * step;
-      var reach = Math.max(box.hw, box.hh) + 40;
-      var p = nodeBoundaryPoint(n, box.x + Math.cos(a) * reach, box.y + Math.sin(a) * reach);
-      return { x: p.x, y: p.y, index: index };
+      return shapeBoundaryPoint(nodeShapeOf(n), box, towardX, towardY, EDGE_ANCHOR_GAP);
     }
     function edgeBendSign(e) {
       return e && e.bend === -1 ? -1 : 1;
@@ -1753,6 +3352,25 @@ window.SF.nodegraph = (function () {
       if (end <= start || dist <= start) return 0;
       return Math.max(0, Math.min(1, (dist - start) / (end - start)));
     }
+    function edgeMatrixTypeOf(node) {
+      var type = displayNodeType(node);
+      return type || 'misc';
+    }
+    function edgeTaperFactor(n) {
+      if (edgeStyle !== 'taper' || !n) return 1;
+      var depth = Number(n.depth);
+      if (!isFinite(depth) || depth <= 0) depth = Number(n.headingLevel) || 1;
+      /* 指数衰减：每深一层乘以 edgeTaperRatio（默认 0.6），下限 12%。 */
+      return Math.max(0.12, Math.pow(edgeTaperRatio, Math.max(0, depth - 1)));
+    }
+    function edgeWidthFor(e, active, b) {
+      var base = edgeBaseWidth;
+      var w = active
+        ? base * 1.5
+        : (e.promoted ? base * 0.75 : Math.max(0.9, base * Math.min(1, view.scale + 0.35)));
+      w *= edgeTaperFactor(b);
+      return Math.max(0.35, w);
+    }
     function drawEdge(e) {
       var a = nodeById(e.from), b = nodeById(e.to && e.to.id);
       if (!a || !b) return;
@@ -1773,8 +3391,8 @@ window.SF.nodegraph = (function () {
         var c1x = x0 + out, c1y = sy - hh - out * 0.92;
         var c2x = x0 + out, c2y = sy + hh + out * 0.92;
         ctx.save();
-        ctx.globalAlpha = dimmed ? 0.14 : 1;
-        ctx.strokeStyle = e.explicit ? '#d97706' : (e.auto ? 'rgba(217,119,6,.58)' : 'rgba(94,108,128,.55)');
+        ctx.globalAlpha = dimmed ? 0.14 : (e.explicit ? 1 : 0.72);
+        ctx.strokeStyle = edgeColorFor(e);
         ctx.lineWidth = active ? 2.6 : (e.explicit ? 1.9 : 1.1);
         ctx.setLineDash(e.explicit ? [] : [4, 4]);
         ctx.beginPath();
@@ -1785,7 +3403,7 @@ window.SF.nodegraph = (function () {
         ctx.setLineDash([]);
         if (e.explicit || e.auto) {
           var loopAngle = Math.atan2(yB - c2y, x0 - c2x);
-          ctx.fillStyle = e.explicit ? '#d97706' : 'rgba(217,119,6,.65)';
+          ctx.fillStyle = edgeColorFor(e);
           ctx.beginPath();
           ctx.moveTo(x0, yB);
           ctx.lineTo(x0 - Math.cos(loopAngle - 0.42) * 8, yB - Math.sin(loopAngle - 0.42) * 8);
@@ -1796,12 +3414,11 @@ window.SF.nodegraph = (function () {
         ctx.restore();
         return;
       }
-      /* 端点吸附到节点边界的 8 个锚点：节点移动时按阈值跳点，不做连续滑动。 */
+      /* 所有边都从节点边框出发，端点随两节点相对位置沿圆角边框滑动。 */
       var isTreeEdge = !!e.tree;
       var pa = nodeAnchorPoint(a, tx, ty);
       var pb = nodeAnchorPoint(b, sx, sy);
-      var sx1 = pa.x, sy1 = pa.y;
-      var tx1 = pb.x, ty1 = pb.y;
+      var sx1 = pa.x, sy1 = pa.y, tx1 = pb.x, ty1 = pb.y;
       var dx = tx1 - sx1, dy = ty1 - sy1;
       var dist = Math.sqrt(dx * dx + dy * dy);
       var ux = dist > 0.001 ? dx / dist : 1;
@@ -1832,12 +3449,11 @@ window.SF.nodegraph = (function () {
       }
       ctx.save();
       ctx.globalAlpha = dimmed ? (isTreeEdge ? 0.16 : 0.14) : (isTreeEdge ? 0.9 : 1);
-      ctx.strokeStyle = isTreeEdge
-        ? (e.promoted ? '#9a7b4f' : (b.branchColor || TYPE_COLOR[b.type] || '#7a7264'))
-        : (e.explicit ? '#d97706' : (e.auto ? 'rgba(217,119,6,.58)' : 'rgba(94,108,128,.55)'));
+      /* 边色统一由连线关系矩阵决定；虚线/透明只表达连接类型。 */
+      ctx.strokeStyle = edgeColorFor(e);
       ctx.lineWidth = isTreeEdge
-        ? (active ? 3 : (e.promoted ? 1.4 : Math.max(1.2, 1.9 * Math.min(1, view.scale + 0.35))))
-        : (active ? 2.6 : (e.explicit ? 1.9 : 1.1));
+        ? edgeWidthFor(e, active, b)
+        : Math.max(0.4, active ? 2.6 : (e.explicit ? 1.9 : 1.1));
       if (isTreeEdge) {
         if (e.promoted) ctx.setLineDash([5, 4]);
         else ctx.setLineDash([]);
@@ -1852,7 +3468,7 @@ window.SF.nodegraph = (function () {
       ctx.setLineDash([]);
       if (!isTreeEdge && (e.explicit || e.auto)) {
         var angle = Math.atan2(ty1 - c2y, tx1 - c2x);
-        ctx.fillStyle = e.explicit ? '#d97706' : 'rgba(217,119,6,.65)';
+        ctx.fillStyle = edgeColorFor(e);
         ctx.beginPath();
         ctx.moveTo(tx1, ty1);
         ctx.lineTo(tx1 - Math.cos(angle - 0.42) * 8, ty1 - Math.sin(angle - 0.42) * 8);
@@ -1951,7 +3567,15 @@ window.SF.nodegraph = (function () {
     function pixiDpr() {
       /* 图谱全屏时视口像素翻倍，继续按系统 DPR 渲染只会增加 GPU 填充压力；
          全屏下用 1x 渲染，文本仍由 Pixi 纹理缩放，视觉损失很小。 */
-      if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel') return 1;
+      if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel') {
+        /* 4K 全屏时 WebGL + 透明 overlay 两层 3840x2400 画布的合成成本很高；
+           只在大面积全屏下再降到 0.75x，CJK 标签仍清晰，滚动/拖动明显更稳。 */
+        var area = Math.max(0, width) * Math.max(0, height);
+        /* 4096+ 节点总览时所有标签/边都已隐藏，只剩节点框；再降一档分辨率
+           换取 60fps，节点框在全屏尺寸下仍足够辨认。 */
+        if (area > 7000000 && nodes.length >= 1200) return 0.5;
+        return area > 7000000 ? 0.75 : 1;
+      }
       return Math.max(1, window.devicePixelRatio || 1);
     }
     function pixiResize() {
@@ -1972,52 +3596,10 @@ window.SF.nodegraph = (function () {
       return { x: n.x, y: n.y, hw: hw, hh: hh, r: Math.max(0, Math.min(radius, hw, hh)) };
     }
 
-    function pixiGraphBoundary(n, towardX, towardY) {
-      var box = pixiGraphBox(n);
-      var dx = towardX - box.x, dy = towardY - box.y;
-      var len = Math.sqrt(dx * dx + dy * dy);
-      if (len < 0.01) return { x: box.x + box.hw, y: box.y };
-      var ux = dx / len, uy = dy / len;
-      var lo = 0;
-      var hi = Math.max(box.hw, box.hh) * 2 + 12;
-      for (var i = 0; i < 24; i++) {
-        var mid = (lo + hi) / 2;
-        var d = roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r);
-        if (d <= 0) lo = mid;
-        else hi = mid;
-      }
-      var t = (lo + hi) / 2 + 0.6;
-      return { x: box.x + ux * t, y: box.y + uy * t };
-    }
-
     function pixiGraphAnchor(n, towardX, towardY) {
       var box = pixiGraphBox(n);
-      var key = box.hw + '|' + box.hh + '|' + box.r;
-      if (n._pixiAnchorKey !== key || !n._pixiAnchorOffsets) {
-        var offsets = [];
-        var step0 = Math.PI * 2 / NODE_ANCHOR_COUNT;
-        for (var ai = 0; ai < NODE_ANCHOR_COUNT; ai++) {
-          var a0 = ai * step0;
-          var ux = Math.cos(a0), uy = Math.sin(a0);
-          var lo = 0;
-          var hi = Math.max(box.hw, box.hh) * 2 + 12;
-          for (var bi = 0; bi < 24; bi++) {
-            var mid = (lo + hi) / 2;
-            if (roundedBoxSdf(ux * mid, uy * mid, box.hw, box.hh, box.r) <= 0) lo = mid;
-            else hi = mid;
-          }
-          var t = (lo + hi) / 2 + 0.6;
-          offsets.push({ x: ux * t, y: uy * t });
-        }
-        n._pixiAnchorKey = key;
-        n._pixiAnchorOffsets = offsets;
-      }
-      var angle = Math.atan2(towardY - box.y, towardX - box.x);
-      var step = Math.PI * 2 / NODE_ANCHOR_COUNT;
-      var index = Math.round(angle / step);
-      index = ((index % NODE_ANCHOR_COUNT) + NODE_ANCHOR_COUNT) % NODE_ANCHOR_COUNT;
-      var off = n._pixiAnchorOffsets[index];
-      return { x: box.x + off.x, y: box.y + off.y, index: index };
+      var gap = EDGE_ANCHOR_GAP / Math.max(0.2, view.scale || 1);
+      return shapeBoundaryPoint(nodeShapeOf(n), box, towardX, towardY, gap);
     }
 
     function pixiViewportGraphBounds(marginPx) {
@@ -2163,8 +3745,8 @@ window.SF.nodegraph = (function () {
       var isTreeEdge = !!e.tree;
       var pa = pixiGraphAnchor(a, b.x, b.y);
       var pb = pixiGraphAnchor(b, a.x, a.y);
-      var sx1 = pa.x, sy1 = pa.y;
-      var tx1 = pb.x, ty1 = pb.y;
+      /* 与 Canvas 渲染保持一致：所有边都从节点边框出发。 */
+      var sx1 = pa.x, sy1 = pa.y, tx1 = pb.x, ty1 = pb.y;
       var dx = tx1 - sx1, dy = ty1 - sy1;
       var dist = Math.sqrt(dx * dx + dy * dy);
       var ux = dist > 0.001 ? dx / dist : 1;
@@ -2254,27 +3836,16 @@ window.SF.nodegraph = (function () {
       var b = nodeById(e.to && e.to.id);
       var color, alpha, width, dash, gap;
       if (isTree) {
-        color = e.promoted ? '#9a7b4f' : (b && b.branchColor ? b.branchColor : ((b && TYPE_COLOR[b.type]) || '#7a7264'));
+        color = edgeColorFor(e);
         alpha = 0.9;
-        width = active ? 3 : (e.promoted ? 1.4 : Math.max(1.2, 1.9 * Math.min(1, view.scale + 0.35)));
+        width = edgeWidthFor(e, active, b);
         dash = e.promoted ? 5 : 0;
         gap = e.promoted ? 4 : 0;
-      } else if (e.explicit) {
-        color = '#d97706';
-        alpha = 1;
-        width = active ? 2.6 : 1.9;
-      } else if (e.auto) {
-        color = 'rgba(217,119,6,.58)';
-        alpha = 1;
-        width = active ? 2.6 : 1.1;
-        dash = 4;
-        gap = 4;
       } else {
-        color = 'rgba(94,108,128,.55)';
-        alpha = 1;
-        width = active ? 2.6 : 1.1;
-        dash = 4;
-        gap = 4;
+        color = edgeColorFor(e);
+        alpha = e.explicit ? 1 : 0.72;
+        width = Math.max(0.4, active ? 2.6 : (e.explicit ? 1.9 : 1.1));
+        if (!e.explicit) { dash = 4; gap = 4; }
       }
       var paint = pixiColor(color, 0x5e6c80, 1);
       var scale = Math.max(0.01, view.scale);
@@ -2327,45 +3898,61 @@ window.SF.nodegraph = (function () {
 
     function pixiNodeStyle(n, p) {
       var isRoot = n.id === rootId;
-      var isDoc = n.type === 'doc';
-      var color = n.missing ? '#9f1239' : (n.branchColor || TYPE_COLOR[n.type] || '#7a7264');
+      var isXref = !!n.xref;
+      var isDoc = displayNodeType(n) === 'doc';
+      var color = nodeColor(n);
       var style = n.style || nodeStyle(n);
-      var fill = n.missing ? '#fbecef' : (isDoc ? (isRoot ? '#12333f' : '#1b4b57') :
-        (n.type === 'anchor' ? '#e6f4f1' : (n.type === 'note' ? '#e8eefc' :
-        (n.type === 'heading' && style.level <= 2 ? '#f1f6f8' : '#fbfcfc'))));
-      var textColor = n.missing ? color : (isDoc ? '#fffaf0' : color);
-      var borderAlpha = n.type === 'heading' && style.level <= 2 ? 0.72 : 0.45;
+      var fill = nodeFillColor(n, isDoc, isRoot);
+      var textColor = n.missing ? color : (isRoot ? '#fffaf0' : color);
+      var borderAlpha = n.type === 'heading' && style.level <= 2 ? 0.72 : (isDoc && !isRoot ? 0.62 : 0.5);
       return {
-        isRoot: isRoot, isDoc: isDoc, color: color, fill: fill, textColor: textColor,
+        isRoot: isRoot, isDoc: isDoc, isXref: isXref, color: color, fill: fill, textColor: textColor,
         style: style, borderAlpha: borderAlpha
       };
     }
 
+    function pixiShapePath(g, shape, w, h, r) {
+      if (shape === 'diamond') g.drawPolygon([0, -h / 2, w / 2, 0, 0, h / 2, -w / 2, 0]);
+      else if (shape === 'circle') g.drawEllipse(0, 0, w / 2, h / 2);
+      else if (shape === 'triangle') g.drawPolygon([0, -h / 2, w / 2, h / 2, -w / 2, h / 2]);
+      else g.drawRoundedRect(-w / 2, -h / 2, w, h, r);
+    }
     function pixiDrawNodeBg(n, p, st) {
       var g = p.bg;
       var style = st.style;
       var w = n.w, h = n.h, r = Math.max(0, style.radius || 0);
+      var shape = style.shape || nodeShapeOf(n);
+      var color = pixiColor(st.color, 0x415a77, 1).color;
       g.clear();
       if (!st.isDoc) {
         g.beginFill(0x3c2d1e, 0.10);
-        g.drawRoundedRect(-w / 2 + 1, -h / 2 + 2, w, h, r);
+        pixiShapePath(g, shape, w, h, r);
         g.endFill();
       }
       g.beginFill(pixiColor(st.fill, 0xfbfcfc, 1).color, 1);
-      g.drawRoundedRect(-w / 2, -h / 2, w, h, r);
+      pixiShapePath(g, shape, w, h, r);
       g.endFill();
       if (!st.isDoc && style.border) {
-        g.lineStyle({ width: Math.max(0.4, style.border / Math.max(0.01, view.scale)), color: pixiColor(st.color, 0x415a77, 1).color, alpha: st.borderAlpha, join: 'round' });
-        g.drawRoundedRect(-w / 2, -h / 2, w, h, r);
+        g.lineStyle({ width: Math.max(0.4, style.border / Math.max(0.01, view.scale)), color: color, alpha: st.borderAlpha, join: 'round' });
+        pixiShapePath(g, shape, w, h, r);
+      } else if (st.isDoc && !st.isRoot) {
+        g.lineStyle({ width: Math.max(0.5, 1.2 / Math.max(0.01, view.scale)), color: color, alpha: 0.62 });
+        pixiShapePath(g, shape, w, h, r);
       }
-      if (!st.isDoc && style.bar) {
-        g.beginFill(pixiColor(st.color, 0x415a77, 1).color, 1);
+      if (st.isXref) {
+        /* 来自其他文档的节点：右上角加一个小角标，弥补 Pixi 不能用虚线边框。 */
+        g.beginFill(color, 0.82);
+        g.drawCircle(w / 2 - 4 / Math.max(0.4, view.scale), -h / 2 + 4 / Math.max(0.4, view.scale), Math.max(1.6, 2.4 / Math.max(0.4, view.scale)));
+        g.endFill();
+      }
+      if (!st.isDoc && style.bar && shape === 'rect') {
+        g.beginFill(color, 1);
         g.drawRoundedRect(-w / 2 + 3, -h / 2 + 4, style.bar, Math.max(2, h - 8), 1.5);
         g.endFill();
       }
       if (hover === n) {
-        g.lineStyle({ width: 2 / Math.max(0.01, view.scale), color: pixiColor(st.color, 0x415a77, 1).color, alpha: 1, join: 'round' });
-        g.drawRoundedRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, r + 2);
+        g.lineStyle({ width: 2 / Math.max(0.01, view.scale), color: color, alpha: 1, join: 'round' });
+        pixiShapePath(g, shape, w + 4, h + 4, r + 2);
       }
     }
 
@@ -2375,8 +3962,9 @@ window.SF.nodegraph = (function () {
       var existing = pixiNodeViews[n.id];
       var p = existing || pixiEnsureNode(n);
       var st = pixiNodeStyle(n, p);
+      var shape = st.style.shape || nodeShapeOf(n);
       var sig = [
-        n.id, n.title, n.icon, n.missing ? 1 : 0, n.w, n.h,
+        n.id, n.title, n.icon, n.missing ? 1 : 0, n.w, n.h, shape,
         st.style.font, st.style.weight, st.style.radius, st.style.border, st.style.bar,
         st.color, st.fill, st.textColor, hover === n ? 1 : 0,
         Math.round(view.scale * 1000)
@@ -2385,15 +3973,26 @@ window.SF.nodegraph = (function () {
         pixiDrawNodeBg(n, p, st);
         p.sig = sig;
       }
-      var labelSig = [n.icon, n.label, st.style.font, st.style.weight, st.textColor].join('|');
+      var labelSig = [n.icon, n.label, st.style.font, st.style.weight, st.textColor, shape, n.w, n.h].join('|');
       if (p.labelSig !== labelSig) {
-        p.label.text = String(n.icon || '') + String(n.label || '');
-        p.label.style.fontSize = Math.max(1, st.style.font);
-        p.label.style.fontWeight = String(st.style.weight);
+        if (shape !== 'rect') {
+          /* 非矩形节点只保留类型图标，避免文字把图形撑变形。 */
+          p.label.text = String(n.icon || '•').trim() || '•';
+          p.label.style.fontSize = Math.max(1, Math.min(n.w, n.h) * 0.4);
+          p.label.style.fontWeight = '600';
+          p.label.y = shape === 'triangle' ? n.h * 0.08 : 0;
+        } else {
+          p.label.text = String(n.icon || '') + String(n.label || '');
+          p.label.style.fontSize = Math.max(1, st.style.font);
+          p.label.style.fontWeight = String(st.style.weight);
+          p.label.y = 0;
+        }
         p.label.style.fill = pixiColor(st.textColor, 0x415a77, 1).color;
         p.labelSig = labelSig;
       }
-      p.label.visible = true;
+      /* 大图缩到全屏总览时，上千个文字精灵是主要开销；文字在这个比例下
+         已经不可读，只在悬停/聚焦节点上保留，放大后自动恢复。 */
+      p.label.visible = !(nodes.length >= 1200 && view.scale < 0.18 && hover !== n);
       p.container.position.set(n.x, n.y);
       p.container.alpha = (hover && !focusNodes[n.id]) ? 0.18 : 1;
       p.container.visible = true;
@@ -2427,6 +4026,14 @@ window.SF.nodegraph = (function () {
         return;
       }
       if (!p) p = pixiEnsureEdge(e);
+      /* 同一总览比例下，上千条边会退化成一条粗线；隐藏非聚焦边以保住交互帧率。 */
+      if (nodes.length >= 1200 && view.scale < 0.09 && !focusEdges[e.id]) {
+        if (p.g.visible !== false) pixiScreenDirty = true;
+        p.g.visible = false;
+        p.sig = '';
+        e._gpts = null;
+        return;
+      }
       var geomSig = [
         e.from, e.to && e.to.id, e.tree ? 1 : 0, e.explicit ? 1 : 0, e.auto ? 1 : 0,
         e._lane, e._bow, e.curvature, e.bend, edgeElasticVersion,
@@ -2453,7 +4060,8 @@ window.SF.nodegraph = (function () {
         e.explicit ? 1 : 0, e.auto ? 1 : 0, e._lane, e._bow, e.curvature, e.bend,
         edgeElasticVersion,
         a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h,
-        b.branchColor || b.type || '', b.missing ? 1 : 0,
+        b.branchColor || b.type || '', b.depth || b.headingLevel || 0, edgeStyle, b.missing ? 1 : 0,
+        edgeBaseWidth, edgeTaperRatio, edgeMatrixVersion, graphPalette,
         Math.round(view.scale * 1000), focusEdges[e.id] ? 1 : 0
       ].join('|');
       if (p.sig !== sig) {
@@ -2571,45 +4179,71 @@ window.SF.nodegraph = (function () {
 
     function drawNode(n) {
       var s = toScreen(n);
-      var color = n.missing ? '#9f1239' : (n.branchColor || TYPE_COLOR[n.type] || '#7a7264');
+      var color = nodeColor(n);
       var isRoot = n.id === rootId;
-      var isDoc = n.type === 'doc';
+      var isXref = !!n.xref;
+      var isDoc = displayNodeType(n) === 'doc';
       var style = n.style || nodeStyle(n);
+      var shape = nodeShapeOf(n);
+      var radius = Math.max(0, style.radius || 0);
       var nodeDimmed = hover && !focusNodes[n.id];
       var baseAlpha = nodeDimmed ? 0.18 : 1;
-      var fill = n.missing ? '#fbecef' : (isDoc ? (isRoot ? '#12333f' : '#1b4b57') :
-        (n.type === 'anchor' ? '#e6f4f1' : (n.type === 'note' ? '#e8eefc' :
-        (n.type === 'heading' && style.level <= 2 ? '#f1f6f8' : '#fbfcfc'))));
+      var fill = nodeFillColor(n, isDoc, isRoot);
       ctx.save();
       ctx.globalAlpha = baseAlpha;
       ctx.shadowColor = 'rgba(60,45,30,.12)';
       ctx.shadowBlur = 8;
       ctx.shadowOffsetY = 2;
-      roundRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h, style.radius);
+      shapePath(shape, s.x, s.y, s.w, s.h, radius);
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.shadowColor = 'transparent';
-      ctx.lineWidth = isDoc ? 0 : (style.border || 1);
-      ctx.strokeStyle = isDoc ? 'transparent' : color;
-      ctx.globalAlpha = baseAlpha * (isDoc ? 1 : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.45));
-      if (!isDoc && style.border) {
-        if (n.missing) ctx.setLineDash([5, 3]);
+      var border = isDoc ? (isRoot ? 0 : 1.2) : (style.border || 1);
+      ctx.lineWidth = border;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = baseAlpha * (isDoc ? (isRoot ? 1 : 0.6) : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.5));
+      if (border) {
+        var dashed = n.missing || isXref || (isDoc && !isRoot);
+        if (dashed) ctx.setLineDash(n.missing && !isDoc ? [5, 3] : [5, 4]);
+        shapePath(shape, s.x, s.y, s.w, s.h, radius);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       ctx.globalAlpha = baseAlpha;
-      if (!isDoc && style.bar) {
+      if (!isDoc && style.bar && shape === 'rect') {
         ctx.fillStyle = color;
         roundRect(s.x - s.w / 2 + 3, s.y - s.h / 2 + 4, style.bar, s.h - 8, 1.5);
         ctx.fill();
       }
+      if (isXref) {
+        /* 右上角小角标：提示这个节点来自其他文档。 */
+        ctx.globalAlpha = baseAlpha * 0.82;
+        ctx.fillStyle = color;
+        ctx.font = '700 ' + Math.max(6, 10 * view.scale) + 'px "Segoe UI","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText('↗', s.x + s.w / 2 - 3, s.y - s.h / 2 + 2);
+        ctx.globalAlpha = baseAlpha;
+      }
       if (hover === n) {
         ctx.lineWidth = 2;
         ctx.strokeStyle = color;
-        roundRect(s.x - s.w / 2 - 2, s.y - s.h / 2 - 2, s.w + 4, s.h + 4, style.radius + 2);
+        shapePath(shape, s.x, s.y, s.w + 4, s.h + 4, radius + 2);
         ctx.stroke();
       }
-      ctx.fillStyle = n.missing ? color : (isDoc ? '#fffaf0' : color);
+      ctx.fillStyle = n.missing ? color : (isRoot ? '#fffaf0' : color);
+      if (shape !== 'rect') {
+        /* 非矩形节点只画类型图标，不放标题文字，保证图形比例稳定。 */
+        var glyph = String(n.icon || '•').trim() || '•';
+        var glyphSize = Math.max(0.1, Math.min(s.w, s.h) * 0.4 * view.scale);
+        ctx.font = '600 ' + glyphSize + 'px "Segoe UI","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, s.x, s.y + (shape === 'triangle' ? s.h * 0.08 : 0));
+        ctx.restore();
+        n._s = s;
+        return;
+      }
       /* 文字与节点框使用同一个 view.scale，保证缩放时比例锁定。 */
       var fontSize = Math.max(0.1, style.font * view.scale);
       ctx.font = style.weight + ' ' + fontSize + 'px "Segoe UI","Microsoft YaHei",sans-serif';
@@ -2775,11 +4409,139 @@ window.SF.nodegraph = (function () {
           pixiInit();
           if (pixiReady) pixiResize();
         }
-        if (pixiReady) { drawPixi(); return; }
+        if (pixiReady) { drawPixi(); drawMinimap(); return; }
         drawCanvas();
+        drawMinimap();
       } finally {
         perfLastDrawMs = perfNow() - drawStarted;
       }
+    }
+    function minimapBounds() {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      nodes.forEach(function (n) {
+        var hw = (Number(n.w) || 74) / 2, hh = (Number(n.h) || 30) / 2;
+        if (n.x - hw < minX) minX = n.x - hw;
+        if (n.y - hh < minY) minY = n.y - hh;
+        if (n.x + hw > maxX) maxX = n.x + hw;
+        if (n.y + hh > maxY) maxY = n.y + hh;
+      });
+      if (!isFinite(minX) || !isFinite(minY)) return null;
+      return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    }
+    function drawMinimap() {
+      if (!minimapCanvas || !minimapCtx) return;
+      if (!minimapEnabled || nodes.length < 2) {
+        minimapCanvas.style.display = 'none';
+        minimapMap = null;
+        return;
+      }
+      minimapCanvas.style.display = 'block';
+      var mw = minimapCanvas.clientWidth || 176;
+      var mh = minimapCanvas.clientHeight || 122;
+      var mdpr = window.devicePixelRatio || 1;
+      var pw = Math.round(mw * mdpr), ph = Math.round(mh * mdpr);
+      if (minimapCanvas.width !== pw || minimapCanvas.height !== ph) {
+        minimapCanvas.width = pw;
+        minimapCanvas.height = ph;
+      }
+      var c = minimapCtx;
+      c.setTransform(mdpr, 0, 0, mdpr, 0, 0);
+      c.clearRect(0, 0, mw, mh);
+      var bounds = minimapBounds();
+      if (!bounds) return;
+      var pad = 10;
+      var bw = Math.max(1, bounds.maxX - bounds.minX);
+      var bh = Math.max(1, bounds.maxY - bounds.minY);
+      var s = Math.min((mw - pad * 2) / bw, (mh - pad * 2) / bh);
+      if (!isFinite(s) || s <= 0) s = 0.01;
+      var ox = (mw - bw * s) / 2 - bounds.minX * s;
+      var oy = (mh - bh * s) / 2 - bounds.minY * s;
+      c.beginPath();
+      if (c.roundRect) c.roundRect(0.5, 0.5, mw - 1, mh - 1, 9);
+      else c.rect(0.5, 0.5, mw - 1, mh - 1);
+      c.fillStyle = 'rgba(251,248,241,.72)';
+      c.fill();
+      c.strokeStyle = 'rgba(18,51,63,.22)';
+      c.lineWidth = 1;
+      c.stroke();
+      c.save();
+      c.beginPath();
+      if (c.roundRect) c.roundRect(0.5, 0.5, mw - 1, mh - 1, 9);
+      else c.rect(0.5, 0.5, mw - 1, mh - 1);
+      c.clip();
+      /* 连线：先画一层很淡的骨架，树边略深，让缩略图能看出结构 */
+      c.lineWidth = 0.7;
+      edges.forEach(function (e) {
+        if (!e || !e.to || e.to.kind !== 'node') return;
+        var a = nodeById(e.from), b = nodeById(e.to.id);
+        if (!a || !b || a === b) return;
+        c.strokeStyle = e.tree ? 'rgba(65,90,119,.34)' : (e.promoted ? 'rgba(154,123,79,.3)' : 'rgba(110,104,90,.2)');
+        c.beginPath();
+        c.moveTo(a.x * s + ox, a.y * s + oy);
+        c.lineTo(b.x * s + ox, b.y * s + oy);
+        c.stroke();
+      });
+      /* 节点：给一个最小尺寸，缩小后仍能看出分布 */
+      nodes.forEach(function (n) {
+        var w = Math.max(2.4, (Number(n.w) || 74) * s);
+        var h = Math.max(2, (Number(n.h) || 30) * s);
+        c.fillStyle = nodeColor(n);
+        c.globalAlpha = n.type === 'doc' ? 0.9 : 0.78;
+        c.fillRect(n.x * s + ox - w / 2, n.y * s + oy - h / 2, w, h);
+      });
+      c.globalAlpha = 1;
+      /* 视口：淡填充 + 细边，裁剪到地图范围内，避免只剩两条竖线 */
+      var wx = (-view.x / view.scale) * s + ox;
+      var wy = (-view.y / view.scale) * s + oy;
+      var ww = (width / view.scale) * s;
+      var wh = (height / view.scale) * s;
+      var vx0 = Math.max(1.5, wx);
+      var vy0 = Math.max(1.5, wy);
+      var vx1 = Math.min(mw - 1.5, wx + ww);
+      var vy1 = Math.min(mh - 1.5, wy + wh);
+      if (vx1 - vx0 > 3 && vy1 - vy0 > 3) {
+        c.fillStyle = 'rgba(18,51,63,.06)';
+        c.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
+        c.strokeStyle = 'rgba(18,51,63,.58)';
+        c.lineWidth = 1.2;
+        c.strokeRect(vx0 + 0.5, vy0 + 0.5, Math.max(0, vx1 - vx0 - 1), Math.max(0, vy1 - vy0 - 1));
+      }
+      c.restore();
+      minimapMap = { s: s, ox: ox, oy: oy, mw: mw, mh: mh };
+    }
+    function minimapPanTo(clientX, clientY) {
+      if (!minimapMap || !minimapCanvas) return;
+      var r = minimapCanvas.getBoundingClientRect();
+      var mx = (clientX - r.left) * (minimapMap.mw / (r.width || minimapMap.mw));
+      var my = (clientY - r.top) * (minimapMap.mh / (r.height || minimapMap.mh));
+      var worldX = (mx - minimapMap.ox) / minimapMap.s;
+      var worldY = (my - minimapMap.oy) / minimapMap.s;
+      view.x = width / 2 - worldX * view.scale;
+      view.y = height / 2 - worldY * view.scale;
+      scheduleDraw();
+    }
+    function bindMinimap() {
+      if (!minimapCanvas) return;
+      minimapCanvas.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        minimapDragging = true;
+        try { minimapCanvas.setPointerCapture(ev.pointerId); } catch (e) {}
+        minimapPanTo(ev.clientX, ev.clientY);
+      });
+      minimapCanvas.addEventListener('pointermove', function (ev) {
+        if (!minimapDragging) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        minimapPanTo(ev.clientX, ev.clientY);
+      });
+      var endDrag = function (ev) {
+        minimapDragging = false;
+        try { minimapCanvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+      };
+      minimapCanvas.addEventListener('pointerup', endDrag);
+      minimapCanvas.addEventListener('pointercancel', endDrag);
+      minimapCanvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     }
     function drawCanvas() {
       if (!width || !height) return;
@@ -2803,7 +4565,8 @@ window.SF.nodegraph = (function () {
       ctx.rect(0, 0, width, height);
       nodes.forEach(function (n) {
         var s = n._s || toScreen(n);
-        ctx.rect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h);
+        var sr = (n.style && n.style.radius ? n.style.radius : 0) * view.scale;
+        shapeSubpath(nodeShapeOf(n), s.x, s.y, s.w, s.h, sr);
       });
       ctx.clip('evenodd');
       edges.forEach(function (e) { if (!e.tree && !e.explicit && !e.treeDuplicate) drawEdge(e); });
@@ -2828,11 +4591,32 @@ window.SF.nodegraph = (function () {
     }
     function nodeAt(p) {
       for (var i = nodes.length - 1; i >= 0; i--) {
-        var s = nodes[i]._s || toScreen(nodes[i]);
-        if (p.x >= s.x - s.w / 2 && p.x <= s.x + s.w / 2 &&
-            p.y >= s.y - s.h / 2 && p.y <= s.y + s.h / 2) return nodes[i];
+        var n = nodes[i];
+        var s = n._s || toScreen(n);
+        var shape = nodeShapeOf(n);
+        if (p.x < s.x - s.w / 2 || p.x > s.x + s.w / 2 ||
+            p.y < s.y - s.h / 2 || p.y > s.y + s.h / 2) continue;
+        if (shape === 'rect') return n;
+        var radius = (n.style && n.style.radius ? n.style.radius : 0) * view.scale;
+        if (nodeContainsPoint(shape, s.x, s.y, s.w, s.h, Math.max(0, radius), p.x, p.y)) return n;
       }
       return null;
+    }
+    var hoverNotifyId = '';
+    function notifyNodeHover(node) {
+      if (typeof options.onNodeHover !== 'function') return;
+      var template = node ? {
+        id: node.id,
+        type: node.type,
+        title: node.title,
+        headingLevel: node.headingLevel,
+        path: node.path || '',
+        url: node.url || ''
+      } : null;
+      var nextId = template ? template.id : '';
+      if (nextId === hoverNotifyId) return;
+      hoverNotifyId = nextId;
+      try { options.onNodeHover(template); } catch (e) {}
     }
     function buttonAt(p) {
       for (var i = buttons.length - 1; i >= 0; i--) {
@@ -2937,9 +4721,14 @@ window.SF.nodegraph = (function () {
       if (graphLinkId && entry) {
         if (hideOnly) {
           if (entry.view.hiddenEdges.indexOf(graphLinkId) < 0) entry.view.hiddenEdges.push(graphLinkId);
+          if (!Array.isArray(sidecar.hiddenEdges)) sidecar.hiddenEdges = [];
+          if (sidecar.hiddenEdges.indexOf(graphLinkId) < 0) sidecar.hiddenEdges.push(graphLinkId);
         } else if (graphLink) {
           workspaceGraph.links = workspaceGraph.links.filter(function (item) { return item !== graphLink; });
           entry.view.hiddenEdges = entry.view.hiddenEdges.filter(function (id) { return id !== graphLinkId; });
+          if (Array.isArray(sidecar.hiddenEdges)) {
+            sidecar.hiddenEdges = sidecar.hiddenEdges.filter(function (id) { return id !== graphLinkId; });
+          }
         }
       }
       var before = sidecar.links.length;
@@ -2968,6 +4757,125 @@ window.SF.nodegraph = (function () {
       saveSidecar();
       toast(hideOnly ? '已从当前视图隐藏这条入边，不会修改来源文档' : '连接已全局删除，节点保留');
       refresh(false, true);
+    }
+    function edgeKindOf(e) {
+      if (!e) return '';
+      if (e.tree) return 'tree';
+      if (e.citation) return 'citation';
+      if (e.structural) return 'structural';
+      if (e.shared) return 'shared';
+      if (e.explicit) return 'explicit';
+      return 'auto';
+    }
+    function edgeInfoById(edgeId) {
+      var e = null;
+      edges.forEach(function (item) { if (item.id === edgeId) e = item; });
+      if (!e) return null;
+      var a = nodeById(e.from);
+      var b = e.to && e.to.id ? nodeById(e.to.id) : null;
+      var kind = edgeKindOf(e);
+      return {
+        id: e.id,
+        kind: kind,
+        tree: kind === 'tree',
+        explicit: kind === 'explicit',
+        auto: !!e.auto,
+        citation: kind === 'citation',
+        shared: kind === 'shared',
+        from: e.from,
+        fromTitle: a ? a.title : e.from,
+        to: (e.to && e.to.id) || '',
+        toTitle: b ? b.title : '',
+        deletable: kind !== 'tree' && kind !== 'structural'
+      };
+    }
+    function hideEdgeById(edgeId) {
+      var e = null;
+      edges.forEach(function (item) { if (item.id === edgeId) e = item; });
+      if (!e || e.tree || e.structural) return false;
+      if (!Array.isArray(sidecar.hiddenEdges)) sidecar.hiddenEdges = [];
+      if (sidecar.hiddenEdges.indexOf(e.id) < 0) sidecar.hiddenEdges.push(e.id);
+      saveSidecar();
+      build();
+      resize();
+      draw();
+      toast('已从图谱隐藏这条连接，正文内容不变');
+      return true;
+    }
+    function restoreHiddenEdges() {
+      if (!Array.isArray(sidecar.hiddenEdges) || !sidecar.hiddenEdges.length) return 0;
+      var count = sidecar.hiddenEdges.length;
+      sidecar.hiddenEdges = [];
+      saveSidecar();
+      build();
+      resize();
+      draw();
+      return count;
+    }
+    function hiddenEdgeCount() {
+      return Array.isArray(sidecar.hiddenEdges) ? sidecar.hiddenEdges.length : 0;
+    }
+    function hiddenNodeCount() {
+      return Array.isArray(sidecar.hidden) ? sidecar.hidden.length : 0;
+    }
+    /* 批量清理只改图谱可见性，不动正文；被隐藏的节点/连接会记在 sidecar 里。 */
+    function bulkHideNodes(types) {
+      if (!Array.isArray(types)) types = [types];
+      var count = 0;
+      nodes.forEach(function (n) {
+        if (!n || n.id === rootId) return;
+        if (types.indexOf(n.type) < 0) return;
+        if (isHiddenNodeId(n.id)) return;
+        hideNodeId(n.id);
+        count++;
+      });
+      if (!count) return 0;
+      saveSidecar();
+      build();
+      resize();
+      draw();
+      return count;
+    }
+    function bulkHideEdges(kinds) {
+      if (!Array.isArray(kinds)) kinds = [kinds];
+      if (!Array.isArray(sidecar.hiddenEdges)) sidecar.hiddenEdges = [];
+      var count = 0;
+      edges.forEach(function (e) {
+        if (!e || e.tree || e.structural) return;
+        if (kinds.indexOf(edgeKindOf(e)) < 0) return;
+        if (sidecar.hiddenEdges.indexOf(e.id) >= 0) return;
+        sidecar.hiddenEdges.push(e.id);
+        count++;
+      });
+      if (!count) return 0;
+      saveSidecar();
+      build();
+      resize();
+      draw();
+      return count;
+    }
+    function restoreHiddenNodes() {
+      if (!Array.isArray(sidecar.hidden) || !sidecar.hidden.length) return 0;
+      var count = sidecar.hidden.length;
+      sidecar.hidden = [];
+      saveSidecar();
+      build();
+      resize();
+      draw();
+      return count;
+    }
+    function graphBulkStats() {
+      var stats = { notes: 0, cites: 0, links: 0, hiddenNodes: hiddenNodeCount(), hiddenEdges: hiddenEdgeCount() };
+      nodes.forEach(function (n) {
+        if (n.type === 'note') stats.notes++;
+        else if (n.type === 'cite') stats.cites++;
+      });
+      edges.forEach(function (e) {
+        if (e.tree || e.structural) return;
+        var kind = edgeKindOf(e);
+        if (kind === 'auto' || kind === 'explicit' || kind === 'shared') stats.links++;
+      });
+      return stats;
     }
     function askDeleteNode(n) {
       if (!n) return;
@@ -3517,6 +5425,7 @@ window.SF.nodegraph = (function () {
       if (pixiSpatialSuspended) pixiSpatialDirty = true;
     }
     function startForceMotion(list) {
+      if (fieldActive()) return;
       if (!interactionEnabled || !list || !list.length) return;
       if (!repelEnabled && !elasticEnabled) return;
       if (forceMotionRaf) cancelAnimationFrame(forceMotionRaf);
@@ -3553,6 +5462,7 @@ window.SF.nodegraph = (function () {
       dragForceRaf = requestAnimationFrame(dragForceStep);
     }
     function startDragForceLoop() {
+      if (fieldActive()) { startField(); return; }
       if (!dragForceRaf) dragForceRaf = requestAnimationFrame(dragForceStep);
     }
     function stopDragForceLoop() {
@@ -3587,6 +5497,7 @@ window.SF.nodegraph = (function () {
           startDragForceLoop();
           drag = { x: p.x, y: p.y };
           hover = nodeDrag.node;
+          notifyNodeHover(null);
           scheduleDraw();
           return;
         }
@@ -3612,19 +5523,22 @@ window.SF.nodegraph = (function () {
           return;
         }
         if (ed) {
-          hover = null; hoverEdge = ed; scheduleDraw();
+          hover = null; hoverEdge = ed; notifyNodeHover(null); scheduleDraw();
           return;
         }
         hoverEdge = null;
         var next = n || (inHoverZone ? hover : null);
         if (next !== hover) { hover = next; scheduleDraw(); }
         else if (n) { hover = n; scheduleDraw(); }
+        notifyNodeHover(hover);
       });
       canvas.addEventListener('mousedown', function (event) {
         if (event.button !== 0) return;
+        stopFreeSettle(true);
         stopInitialSettle(true);
         stopForceMotion(true);
         stopDragForceLoop();
+        if (fieldActive()) startField();
         var p = localPoint(event);
         var bh = buttonAt(p);
         if (bh) {
@@ -3661,12 +5575,13 @@ window.SF.nodegraph = (function () {
           startX: p.x,
           startY: p.y
         } : null;
+        if (nodeDrag && fieldActive()) captureTetherBase();
         seedElasticBases(n);
         pressedEdge = n ? null : edgeAt(p);
         moved = false;
         drag = { x: p.x, y: p.y };
         canvas.style.cursor = 'grabbing';
-        if (!n) hover = null;
+        if (!n) { hover = null; notifyNodeHover(null); }
         draw();
       });
       window.addEventListener('mouseup', function (event) {
@@ -3700,7 +5615,11 @@ window.SF.nodegraph = (function () {
           draggedFollowers.forEach(rememberNodePosition);
           draggedForced.forEach(rememberNodePosition);
           saveSidecar();
-          if (interactionEnabled) {
+          if (fieldActive()) {
+            /* 粒子力场接管：松手后节点回到力场里继续作用。 */
+            fieldRebaseAnchors();
+            startField();
+          } else if (interactionEnabled) {
             var motionSet = [];
             var motionSeen = Object.create(null);
             function addMotion(node) {
@@ -3718,7 +5637,9 @@ window.SF.nodegraph = (function () {
           }
         } else if (!wasMoved && n) activate(n);
         else if (!wasMoved && ed) {
-          if (ed.citation) {
+          if (typeof options.onEdgeClick === 'function') {
+            options.onEdgeClick(ed, event);
+          } else if (ed.citation) {
             toast('引用关系不能直接删除，请在正文或“当前引用”中解除');
           } else if (ed.explicit) {
             askDeleteEdge(ed);
@@ -3727,7 +5648,7 @@ window.SF.nodegraph = (function () {
           } else {
             toast(ed.tree ? '层级连接由文档结构决定，删除标题才会删除这条边' : '自动连接请修改正文中的链接');
           }
-        } else if (!wasMoved && !n) hover = null;
+        } else if (!wasMoved && !n) { hover = null; notifyNodeHover(null); }
         if (pixiSpatialSuspended) {
           pixiSpatialSuspended = false;
           pixiSpatialDirty = true;
@@ -3735,7 +5656,7 @@ window.SF.nodegraph = (function () {
         draw();
       });
       canvas.addEventListener('mouseleave', function () {
-        if (!drag) { hover = null; hoverEdge = null; draw(); }
+        if (!drag) { hover = null; hoverEdge = null; notifyNodeHover(null); draw(); }
       });
       canvas.addEventListener('wheel', function (event) {
         event.preventDefault();
@@ -4250,6 +6171,7 @@ window.SF.nodegraph = (function () {
         }
       });
       view.hidden = (sidecar.hidden || []).slice();
+      view.hiddenEdges = (sidecar.hiddenEdges || []).slice();
       view.expandedNodes = (sidecar.expandedNodes || []).slice();
       var positions = {};
       Object.keys(sidecar.positions || {}).forEach(function (id) {
@@ -4516,6 +6438,7 @@ window.SF.nodegraph = (function () {
     function contextMenuAt(event) {
       var n = event ? nodeAt(localPoint(event)) : null;
       hover = n;
+      notifyNodeHover(n);
       draw();
       return n;
     }
@@ -4524,6 +6447,7 @@ window.SF.nodegraph = (function () {
       if (!edge) return null;
       hover = null;
       hoverEdge = edge;
+      notifyNodeHover(null);
       draw();
       return edge;
     }
@@ -4951,19 +6875,43 @@ window.SF.nodegraph = (function () {
       }
       return Promise.resolve();
     }
-    function resize() {
+    var resizeRaf = 0;
+    var resizeFitPending = false;
+    function resize(forceFit) {
+      var oldW = width, oldH = height;
       width = wrap.clientWidth || canvas.clientWidth || 0;
       height = wrap.clientHeight || canvas.clientHeight || 0;
       if (!width || !height) return;
-      dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      /* 全屏切换时 WebView 会在极短时间内连续触发 resize；
+         每次都重建 4K canvas 并 fit() 会造成明显卡顿。只在尺寸真正变化时重建，
+         并把 ResizeObserver 的连续回调合并到下一帧。 */
+      dpr = pixiReady ? pixiDpr() : (window.devicePixelRatio || 1);
+      var cw = Math.round(width * dpr);
+      var ch = Math.round(height * dpr);
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
       if (pixiReady) pixiResize();
-      if (nodes.length) fit();
+      if (!nodes.length) { draw(); return; }
+      if (forceFit || oldW !== width || oldH !== height) fit();
       else draw();
+      if (fieldActive()) startField();
+    }
+    function scheduleResize(forceFit) {
+      if (forceFit) resizeFitPending = true;
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(function () {
+        resizeRaf = 0;
+        var shouldFit = resizeFitPending;
+        resizeFitPending = false;
+        resize(shouldFit);
+      });
     }
     function load(path) {
+      stopFreeSettle(false);
       stopInitialSettle(false);
+      stopField(false);
       docPath = path || '';
       rootId = 'doc:' + docPath;
       var seq = ++loadSeq;
@@ -4973,7 +6921,7 @@ window.SF.nodegraph = (function () {
         build();
         resize();
         draw();
-        startInitialSettle();
+        if (fieldActive()) startField();
       }).catch(function (err) {
         if (window.console && console.error) console.error('nodegraph load failed', err);
         throw err;
@@ -4983,14 +6931,15 @@ window.SF.nodegraph = (function () {
 
     canvas.style.cursor = 'grab';
     bindEvents();
+    bindMinimap();
     bindFilePicker();
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
       if (canvas.offsetParent === null) return;
-      resize();
+      scheduleResize(true);
     }) : null;
     if (ro) ro.observe(wrap);
     window.addEventListener('resize', function () {
-      if (canvas.offsetParent !== null) { resize(); fit(); }
+      if (canvas.offsetParent !== null) scheduleResize(true);
     });
     (function bindModal() {
       var deleteCancel = document.getElementById('node-delete-cancel');
@@ -5062,6 +7011,7 @@ window.SF.nodegraph = (function () {
         view.x = width / 2 - n.x * scale;
         view.y = height / 2 - n.y * scale;
         hover = n;
+        notifyNodeHover(n);
         draw();
         return true;
       });
@@ -5116,16 +7066,57 @@ window.SF.nodegraph = (function () {
       if (!desc) return null;
       return { hasChildren: headingHasChild(desc), collapsed: headingIsCollapsed(desc) };
     }
-    function clearDetachedPositions() {
-      if (!sidecar.positions) return;
+    function clearDetachedPositions() {      if (!sidecar.positions) return;
       Object.keys(sidecar.positions).forEach(function (id) {
         if (id.indexOf('file:') === 0) delete sidecar.positions[id];
         else if (id.indexOf('doc:') === 0 && id !== rootId) delete sidecar.positions[id];
         else if (id.indexOf('xref:') === 0) delete sidecar.positions[id];
       });
     }
+    function nodeShapeInfo() {
+      return {
+        note: nodeShapeSettings.note,
+        cite: nodeShapeSettings.cite,
+        basic: nodeShapeSettings.basic,
+        options: NODE_SHAPE_NAMES.slice()
+      };
+    }
+    function nodeShapesSave() {
+      try { localStorage.setItem('sf-nodegraph-node-shapes', JSON.stringify(nodeShapeSettings)); } catch (e) {}
+    }
+    function setNodeShapes(next) {
+      if (!next || typeof next !== 'object') return false;
+      var changed = false;
+      ['note', 'cite', 'basic'].forEach(function (key) {
+        if (typeof next[key] !== 'string') return;
+        var shape = normalizeShapeName(next[key], nodeShapeSettings[key]);
+        if (shape !== nodeShapeSettings[key]) { nodeShapeSettings[key] = shape; changed = true; }
+      });
+      if (!changed) return true;
+      nodeShapesSave();
+      nodes.forEach(function (n) {
+        n.style.shape = nodeShapeOf(n);
+        measureNode(n);
+      });
+      draw();
+      return true;
+    }
     function applySettings(options) {
       options = options || {};
+      var motionChanged = false;
+      var motionTarget = null;
+      if (options.motionMode === 'field' || options.motionMode === 'still') motionTarget = options.motionMode;
+      else if (options.fieldEnabled === false || options.interactionEnabled === false) motionTarget = 'still';
+      else if (options.fieldEnabled === true) motionTarget = 'field';
+      if (motionTarget && motionTarget !== motionMode) {
+        motionMode = motionTarget;
+        interactionEnabled = motionMode === 'field';
+        fieldEnabled = motionMode === 'field';
+        try { localStorage.setItem('sf-nodegraph-motion-mode', motionMode); } catch (e0) {}
+        try { localStorage.setItem('sf-nodegraph-interaction', interactionEnabled ? '1' : '0'); } catch (e0) {}
+        try { localStorage.setItem('sf-nodegraph-field-enabled', fieldEnabled ? '1' : '0'); } catch (e0) {}
+        motionChanged = true;
+      }
       var visibilityChanged = false, headingChanged = false, layoutChanged = false, focusChanged = false;
       if (typeof options.staticVisible === 'boolean' && options.staticVisible !== showStatic) {
         showStatic = options.staticVisible;
@@ -5165,13 +7156,15 @@ window.SF.nodegraph = (function () {
         childrenFollow = options.childrenFollow;
         try { localStorage.setItem('sf-nodegraph-children-follow', childrenFollow ? '1' : '0'); } catch (e) {}
       }
-      if (typeof options.interactionEnabled === 'boolean' && options.interactionEnabled !== interactionEnabled) {
+      if (!motionChanged && typeof options.interactionEnabled === 'boolean' && options.interactionEnabled !== interactionEnabled) {
         interactionEnabled = options.interactionEnabled;
         try { localStorage.setItem('sf-nodegraph-interaction', interactionEnabled ? '1' : '0'); } catch (e) {}
         if (!interactionEnabled) {
+          stopFreeSettle(true);
           stopInitialSettle(true);
           stopForceMotion(true);
           stopDragForceLoop();
+          stopField(true);
         }
       }
       var forceChanged = false;
@@ -5218,10 +7211,130 @@ window.SF.nodegraph = (function () {
         attractStrength = forceNumberOr(options.attractStrength, attractStrength, 0, 1);
         try { localStorage.setItem('sf-nodegraph-attract', String(attractStrength)); } catch (e) {}
       }
-      if (options.repelEnabled === false && options.elasticEnabled === false) stopForceMotion(true);
+      var fieldChanged = false;
+      if (!motionChanged && typeof options.fieldEnabled === 'boolean' && options.fieldEnabled !== fieldEnabled) {
+        fieldEnabled = options.fieldEnabled;
+        try { localStorage.setItem('sf-nodegraph-field-enabled', fieldEnabled ? '1' : '0'); } catch (e) {}
+        fieldChanged = true;
+      }
+      var presetName = typeof options.fieldPreset === 'string' ? options.fieldPreset : '';
+      var usePresetParams = FIELD_PRESET_NAMES.indexOf(presetName) >= 0;
+      if (presetName && presetName !== fieldPreset) {
+        fieldPreset = presetName;
+        try { localStorage.setItem('sf-nodegraph-field-preset', fieldPreset); } catch (e) {}
+      }
+      /* 内置预设同时决定矩阵与四个参数；只有“自定义”才读取滑杆值，避免两套数字互相覆盖。 */
+      if (!usePresetParams) {
+        var sliderBase = [fieldReach, fieldFriction, fieldAnchor, fieldBreath];
+        if (isFinite(Number(options.fieldSame))) {
+          fieldSame = forceNumberOr(options.fieldSame, fieldSame, 0, 1);
+          try { localStorage.setItem('sf-nodegraph-field-same', String(fieldSame)); } catch (e) {}
+        }
+        if (isFinite(Number(options.fieldCross))) {
+          fieldCross = forceNumberOr(options.fieldCross, fieldCross, -0.6, 0.6);
+          try { localStorage.setItem('sf-nodegraph-field-cross', String(fieldCross)); } catch (e) {}
+        }
+        if (isFinite(Number(options.fieldReach))) {
+          fieldReach = forceNumberOr(options.fieldReach, fieldReach, 2, 6);
+          try { localStorage.setItem('sf-nodegraph-field-reach', String(fieldReach)); } catch (e) {}
+        }
+        if (isFinite(Number(options.fieldFriction))) {
+          fieldFriction = forceNumberOr(options.fieldFriction, fieldFriction, 0.1, 0.8);
+          try { localStorage.setItem('sf-nodegraph-field-friction', String(fieldFriction)); } catch (e) {}
+        }
+        if (isFinite(Number(options.fieldAnchor))) {
+          fieldAnchor = forceNumberOr(options.fieldAnchor, fieldAnchor, 0, 0.08);
+          try { localStorage.setItem('sf-nodegraph-field-anchor', String(fieldAnchor)); } catch (e) {}
+        }
+        if (isFinite(Number(options.fieldBreath))) {
+          fieldBreath = forceNumberOr(options.fieldBreath, fieldBreath, 0, 30);
+          try { localStorage.setItem('sf-nodegraph-field-breath', String(fieldBreath)); } catch (e) {}
+        }
+        if (sliderBase[0] !== fieldReach || sliderBase[1] !== fieldFriction ||
+            sliderBase[2] !== fieldAnchor || sliderBase[3] !== fieldBreath) {
+          fieldChanged = true;
+          fieldMatrixPreset = 'custom';
+          fieldSaveMatrix();
+        }
+      }
+      var matrixChanged = false;
+      if (usePresetParams) {
+        matrixChanged = fieldSetPreset(presetName);
+      } else if (Array.isArray(options.fieldMatrix) && options.fieldMatrix.length) {
+        matrixChanged = fieldSetMatrix(options.fieldMatrix, options.fieldMatrixKeys);
+      } else if (presetName === 'custom' && fieldMatrixPreset !== 'custom' && fieldMatrix) {
+        fieldMatrixPreset = 'custom';
+        fieldSaveMatrix();
+        matrixChanged = true;
+      }
+      var styleChanged = false;
+      if (options.edgeStyle === 'taper' || options.edgeStyle === 'uniform') {
+        if (options.edgeStyle !== edgeStyle) { edgeStyle = options.edgeStyle; styleChanged = true; }
+        try { localStorage.setItem('sf-nodegraph-edge-style', edgeStyle); } catch (e) {}
+      }
+      if (typeof options.minimapEnabled === 'boolean') {
+        if (options.minimapEnabled !== minimapEnabled) { minimapEnabled = options.minimapEnabled; styleChanged = true; }
+        try { localStorage.setItem('sf-nodegraph-minimap', minimapEnabled ? '1' : '0'); } catch (e) {}
+      }
+      if (typeof options.edgeWidth === 'number' && isFinite(options.edgeWidth)) {
+        var nextEdgeWidth = Math.max(1.2, Math.min(8, options.edgeWidth));
+        if (nextEdgeWidth !== edgeBaseWidth) { edgeBaseWidth = nextEdgeWidth; styleChanged = true; }
+        try { localStorage.setItem('sf-nodegraph-edge-width', String(edgeBaseWidth)); } catch (e) {}
+      }
+      if (typeof options.edgeDecay === 'number' && isFinite(options.edgeDecay)) {
+        var nextEdgeDecay = Math.max(0.3, Math.min(0.95, options.edgeDecay));
+        if (nextEdgeDecay !== edgeTaperRatio) { edgeTaperRatio = nextEdgeDecay; styleChanged = true; }
+        try { localStorage.setItem('sf-nodegraph-edge-decay', String(edgeTaperRatio)); } catch (e) {}
+      }
+      if (typeof options.palette === 'string' && GRAPH_PALETTES[options.palette] && options.palette !== graphPalette) {
+        graphPalette = options.palette;
+        try { localStorage.setItem('sf-nodegraph-palette', graphPalette); } catch (e) {}
+        assignBranches();
+        applyPaletteVars();
+        /* 未手改过边色时，换配色后默认边色一起更新。 */
+        if (!edgeMatrixCustom) {
+          var paletteKeys = edgeMatrixCurrentKeys();
+          edgeMatrixColors = paletteKeys.length ? edgeColorMatrixFresh(paletteKeys) : null;
+          edgeMatrixVersion++;
+          edgeMatrixSave();
+        }
+        styleChanged = true;
+      }
+      var edgeColors = options.edgeMatrixColors || (Array.isArray(options.edgeMatrix) ? options.edgeMatrix : null);
+      if (Array.isArray(edgeColors) && edgeColors.length) {
+        if (edgeMatrixSet(edgeColors, options.edgeMatrixKeys)) styleChanged = true;
+      }
+      if (options.nodeShapes && typeof options.nodeShapes === 'object') {
+        if (setNodeShapes(options.nodeShapes)) styleChanged = true;
+      }
+      if (typeof options.edgeScheme === 'string' && options.edgeScheme) {
+        if (setEdgeColorScheme(options.edgeScheme)) styleChanged = true;
+      }
+      if (fieldChanged) {
+        if (fieldActive()) {
+          fieldUpdateMatrix();
+          startField();
+        } else {
+          stopField(true);
+        }
+      }
+      if (motionChanged) {
+        if (motionMode === 'still') {
+          stopField(true);
+          stopFreeSettle(true);
+          stopInitialSettle(true);
+          stopForceMotion(true);
+          stopDragForceLoop();
+        } else if (nodes.length) {
+          fieldRebuild();
+          startField();
+        }
+        draw();
+      }
+      if (options.repelEnabled === false && options.elasticEnabled === false) { stopForceMotion(true); stopFreeSettle(true); }
       if (layoutChanged) saveSidecar();
       if (visibilityChanged || headingChanged || layoutChanged) return refresh();
-      if (focusChanged || forceChanged) draw();
+      if (focusChanged || forceChanged || styleChanged || matrixChanged) draw();
       return true;
     }
     var api = {
@@ -5244,6 +7357,7 @@ window.SF.nodegraph = (function () {
       applySettings: applySettings,
       forceSettings: function () {
         return {
+          motionMode: motionMode,
           interactionEnabled: interactionEnabled,
           repelEnabled: repelEnabled,
           repelStrength: repelStrength,
@@ -5253,14 +7367,76 @@ window.SF.nodegraph = (function () {
           elasticRest: elasticRest,
           elasticHops: elasticHops,
           inertiaGain: inertiaGain,
-          attractStrength: attractStrength
+          attractStrength: attractStrength,
+          fieldEnabled: fieldEnabled,
+          fieldPreset: fieldPreset,
+          fieldSame: fieldSame,
+          fieldCross: fieldCross,
+          fieldReach: fieldReach,
+          fieldFriction: fieldFriction,
+          fieldAnchor: fieldAnchor,
+          fieldBreath: fieldBreath,
+          fieldMatrixPreset: fieldMatrixPreset,
+          edgeStyle: edgeStyle,
+          edgeWidth: edgeBaseWidth,
+          edgeDecay: edgeTaperRatio,
+          edgeMatrix: edgeMatrixInfo(),
+          palette: graphPalette,
+          palettes: graphPaletteInfo().list,
+          nodeShapes: nodeShapeInfo(),
+          edgeScheme: edgeSchemeInfo(),
+          minimapEnabled: minimapEnabled
         };
       },
-      startInteraction: function () {
-        if (!interactionEnabled) return false;
-        stopForceMotion(true);
-        startInitialSettle();
+      fieldGroups: fieldGroups,
+      fieldMatrixInfo: fieldMatrixInfo,
+      setFieldPreset: fieldSetPreset,
+      setFieldMatrix: fieldSetMatrix,
+      edgeMatrixInfo: edgeMatrixInfo,
+      setEdgeMatrix: edgeMatrixSet,
+      edgeMatrixReset: edgeMatrixReset,
+      nodeShapesInfo: nodeShapeInfo,
+      setNodeShapes: setNodeShapes,
+      edgeSchemeInfo: edgeSchemeInfo,
+      setEdgeColorScheme: setEdgeColorScheme,
+      paletteInfo: graphPaletteInfo,
+      setPalette: graphSetPalette,
+      setEdgeWidth: function (value) {
+        var num = Number(value);
+        if (!isFinite(num)) return false;
+        edgeBaseWidth = Math.max(1.2, Math.min(8, num));
+        try { localStorage.setItem('sf-nodegraph-edge-width', String(edgeBaseWidth)); } catch (e) {}
+        draw();
         return true;
+      },
+      setEdgeDecay: function (value) {
+        var num = Number(value);
+        if (!isFinite(num)) return false;
+        edgeTaperRatio = Math.max(0.3, Math.min(0.95, num));
+        try { localStorage.setItem('sf-nodegraph-edge-decay', String(edgeTaperRatio)); } catch (e) {}
+        draw();
+        return true;
+      },
+      setEdgeStyle: function (value) {
+        if (value !== 'taper' && value !== 'uniform') return false;
+        edgeStyle = value;
+        try { localStorage.setItem('sf-nodegraph-edge-style', edgeStyle); } catch (e) {}
+        draw();
+        return true;
+      },
+      setMinimapEnabled: function (value) {
+        minimapEnabled = !!value;
+        try { localStorage.setItem('sf-nodegraph-minimap', minimapEnabled ? '1' : '0'); } catch (e) {}
+        draw();
+        return minimapEnabled;
+      },
+      startInteraction: function () {
+        if (motionMode !== 'field') return false;
+        if (fieldActive()) {
+          startField();
+          return true;
+        }
+        return false;
       },
       headingLevelVisible: function (level) { return headingLevels[level] !== false; },
       fileLayout: function () { return fileLayout; },
@@ -5331,6 +7507,10 @@ window.SF.nodegraph = (function () {
         rows.sort(function (a, b) { return a.direction === b.direction ? 0 : (a.direction === 'out' ? -1 : 1); });
         return {
           id: n.id, type: n.type, title: n.title,
+          displayType: displayNodeType(n),
+          xrefTargetType: n.xrefTargetType || '',
+          docLabel: n.docLabel || '',
+          isXref: !!n.xref,
           displayTitle: n.type === 'note' ? (n.quote || n.title) : n.title,
           active: !!n.active, note: n.note || '', edges: rows
         };
@@ -5349,10 +7529,22 @@ window.SF.nodegraph = (function () {
       removeEdgeById: function (edgeId) {
         var e = null;
         edges.forEach(function (item) { if (item.id === edgeId) e = item; });
-        if (!e || !e.explicit) return false;
-        removeEdge(e);
-        return true;
+        if (!e) return false;
+        if (e.explicit) {
+          removeEdge(e);
+          return true;
+        }
+        if (e.tree || e.structural) return false;
+        return hideEdgeById(edgeId);
       },
+      edgeInfoById: edgeInfoById,
+      restoreHiddenEdges: restoreHiddenEdges,
+      hiddenEdgeCount: hiddenEdgeCount,
+      hiddenNodeCount: hiddenNodeCount,
+      bulkHideNodes: bulkHideNodes,
+      bulkHideEdges: bulkHideEdges,
+      restoreHiddenNodes: restoreHiddenNodes,
+      graphBulkStats: graphBulkStats,
       flipEdgeBend: flipEdgeBend,
       setEdgeCurvature: setEdgeCurvature,
       edgeContextMenuAt: edgeContextMenuAt,
@@ -5384,9 +7576,13 @@ window.SF.nodegraph = (function () {
         return {
           nodes: nodes.map(function (n) {
             return { id: n.id, type: n.type, title: n.title, x: n.x, y: n.y,
-              w: n.w, h: n.h, screen: toScreen(n), links: (n.links || []).length };
+              w: n.w, h: n.h, r: (n.style && n.style.radius) || 0,
+              screen: toScreen(n), links: (n.links || []).length };
           }),
-          edges: edges.map(function (e) { return { from: e.from, to: e.to, auto: !!e.auto, contain: !!e.contain, tree: !!e.tree }; }),
+          edges: edges.map(function (e) {
+            return { id: e.id, from: e.from, to: e.to, auto: !!e.auto, contain: !!e.contain, tree: !!e.tree,
+              pts: e._pts ? e._pts.map(function (p) { return { x: p.x, y: p.y }; }) : null };
+          }),
           view: { x: view.x, y: view.y, scale: view.scale },
           fileLayout: fileLayout
         };

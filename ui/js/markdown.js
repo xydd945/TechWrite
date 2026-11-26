@@ -277,6 +277,7 @@ window.SF.markdown = (function () {
     ensureHeadingIds(holder);
     buildFigures(holder);
     if (SF.regmap) SF.regmap.renderIn(holder);
+    if (SF.wavedrom) SF.wavedrom.renderIn(holder);
     return holder.innerHTML;
   }
 
@@ -296,6 +297,7 @@ window.SF.markdown = (function () {
         ensureHeadingIds(holder);
         buildFigures(holder);
         if (SF.regmap) SF.regmap.renderIn(holder);
+        if (SF.wavedrom) SF.wavedrom.renderIn(holder);
         return holder.innerHTML;
       } catch (e) { /* fall back to marked */ }
     }
@@ -406,6 +408,10 @@ window.SF.markdown = (function () {
     /* 参考文献是 citeproc 根据引用动态生成的展示层，不属于 Markdown 正文；
        序列化回 Markdown 前必须丢掉，否则每次保存都会把旧列表固化进正文。 */
     SF.$$('[data-sf-bib]', holder).forEach(function (el) { el.parentNode.removeChild(el); });
+    /* 自动标题编号是渲染层装饰，不能写进 Markdown，否则下次渲染会叠加。 */
+    SF.$$('.sf-heading-no', holder).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
     SF.$$('.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
     /* 空标题只会写成孤零零的 `#`，一旦落盘就丢了标题文字；序列化前直接丢弃。 */
     SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
@@ -541,6 +547,17 @@ window.SF.markdown = (function () {
         return '\n\n~~~regmap\n' + source + '\n~~~\n\n';
       }
     });
+    service.addRule('sfWavedrom', {
+      filter: function (node) {
+        return node.nodeName === 'FIGURE' && node.classList.contains('sf-wavedrom');
+      },
+      replacement: function (content, node) {
+        /* 时序图以源码为准：回写围栏代码块，图形只是渲染层。 */
+        var source = node.getAttribute('data-sf-wave-src');
+        if (!source) return '';
+        return '\n\n~~~wavedrom\n' + source + '\n~~~\n\n';
+      }
+    });
     service.addRule('sfMath', {
       filter: function (node) {
         return node.nodeName === 'SPAN' && node.classList.contains('sf-math');
@@ -556,7 +573,8 @@ window.SF.markdown = (function () {
     });
     service.addRule('sfPandocCite', {
       filter: function (node) {
-        return node.nodeName === 'SPAN' && node.classList.contains('sf-pandoc-cite');
+        /* 浏览器或旧版本可能洗掉 class，只要还留着原始标记就按引用回写。 */
+        return node.getAttribute && node.getAttribute('data-cite-raw') !== null;
       },
       replacement: function (content, node) {
         var raw = node.getAttribute('data-cite-raw') || '';

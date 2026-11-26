@@ -1,0 +1,41 @@
+# 第三方代码声明
+
+TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其二进制产物时，请同时遵守相应许可证。
+
+## SandboxScience
+
+- 来源：<https://github.com/DicSo92/SandboxScience>（<https://sandbox-science.com>）
+- 作者：Charly Luzzi (DicSo92)
+- 许可证：GNU Affero General Public License v3.0（AGPL-3.0）
+- 许可证全文：[`licenses/SandboxScience-AGPL-3.0.txt`](licenses/SandboxScience-AGPL-3.0.txt)
+
+移植到本仓库的部分：
+
+- `ui/js/particle-field.js`：`getForce` 力核、`buildBuckets` / `forEachPair` 3×3 邻域网格。
+  改写自 `components/particle-life/ParticleLifeCpu.vue`，移除了 Vue、GPU 与粒子生命周期相关代码，
+  并把“粒子”换成 TechWriter 的图谱节点。
+- `ui/js/nodegraph.js` 中的 `field*` 函数：把力核接到矩形节点、H1 分组矩阵、父子边弹簧、
+  锚点回拉与常驻微动循环上。这些接线代码为本仓库原创。
+
+由于上述代码以 AGPL-3.0 授权，TechWriter 作为包含它的组合作品按 AGPL-3.0 分发：仓库根目录的
+`LICENSE` 已改为 GNU Affero General Public License v3.0。分发本仓库或其二进制产物时，请一并保留
+`LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并提供完整对应源码。
+
+## WaveDrom
+
+- 来源：<https://github.com/wavedrom/wavedrom>（v3.8.0）
+- 作者：Aliaksei Chapyzhenka
+- 许可证：MIT
+- 许可证全文：[`licenses/wavedrom-MIT.txt`](licenses/wavedrom-MIT.txt)
+
+内置到本仓库的部分：
+
+- `ui/vendor/wavedrom.js`：用 esbuild 把 `wavedrom-trunk/lib/wave-drom.js` 及其依赖
+  （`onml`、`tspan`、`logidrom`、`bit-field`、`json5`）打成一个 IIFE 包，
+  并把 `json5` 暴露为 `window.JSON5`，以便安全解析时序图源码（不调用 WaveDrom 的 `eva`）。
+  构建入口为 `wavedrom-trunk/build-entry.js`。
+- `ui/vendor/wavedrom-skin-default.js`：原样复制的官方默认皮肤（WaveDrom 的 SVG 自带白色背景，深色皮肤为浅色线条，白底上不可见，因此只内置 default）。
+- `ui/js/wavedrom.js`：本仓库原创的接入层（扫描 `~~~wavedrom` 围栏、调用
+  `WaveDrom.RenderWaveForm`、主题切换时保持可读皮肤并重渲染、保存源码用于 Markdown 回写），不属于 WaveDrom 项目。
+
+上述副本保留了原始版权与 MIT 许可声明，未修改 WaveDrom 的算法与皮肤内容。

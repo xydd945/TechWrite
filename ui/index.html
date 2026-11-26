@@ -79,10 +79,6 @@
     <span class="ab-badge" id="ref-count">0</span>
     <span class="ab-label">参考</span>
   </button>
-  <button class="activity" type="button" data-view="info" title="信息" aria-label="信息" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.5v6M12 7.5v.2"/></svg>
-    <span class="ab-label">信息</span>
-  </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -265,7 +261,7 @@
           <span id="kb-fps" class="kb-fps" title="屏幕刷新率 · 上次图谱绘制耗时">FPS --</span>
           <button id="btn-kb-rescan" type="button" title="重新读取正文节点与连接">刷新</button>
           <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
-          <button id="btn-kb-reset-layout" type="button" title="按初始树形排列，然后运行相互作用直到全部静止">重置布局</button>
+          <button id="btn-kb-reset-layout" type="button" title="按初始树形排列，粒子力场下重新稳定">重置布局</button>
           <button id="btn-kb-fullscreen" type="button" title="全屏显示思维导图" aria-pressed="false">全屏</button>
         </div>
       </div>
@@ -276,6 +272,7 @@
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
         <canvas id="kb-webgl" aria-hidden="true"></canvas>
         <canvas id="kb-canvas" aria-label="图谱"></canvas>
+        <canvas id="kb-minimap" class="kb-minimap" aria-label="全局预览小地图" title="点击或拖动定位视口"></canvas>
       </div>
       <p id="kb-status" class="kb-status">打开文档后生成图谱。</p>
       <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。文件节点和外部文档节点独立显示，可用“独立节点”选择相对根节点的排列；只有主动建立连接时才与当前文档层级连线，显式连接可删除。所有节点可拖动，位置会按文档保存。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
@@ -303,12 +300,6 @@
       <div id="refs-empty" class="tree-empty">文献库为空。点击「+ 文献」新建，或从文献库文件导入。</div>
     </div>
 
-    <div id="info-panel" class="side-panel hidden">
-      <div class="info-panel">
-        <div id="info-empty" class="info-empty">悬浮链接、笔记、术语或引用查看详情</div>
-        <div id="info-content" class="info-content hidden"></div>
-      </div>
-    </div>
   </div>
 </aside>
 <div id="sb-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"></div>
@@ -329,7 +320,6 @@
       <option value="annex">附录</option>
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
-      <option value="info">信息</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
   </div>
@@ -374,7 +364,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.2.1</em></span>
+    <span>TechWriter <em id="app-version">v1.14.1</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
 </aside>
@@ -449,6 +439,16 @@
 
 <div id="editor-scrollbar" class="is-empty" role="scrollbar" aria-controls="main" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
   <div id="editor-scrollbar-thumb"></div>
+</div>
+
+<div id="hover-card" class="hover-card" role="status" aria-live="polite" aria-hidden="true">
+  <div class="hover-card-head">
+    <span id="hover-card-kind" class="hover-card-kind"></span>
+    <span id="hover-card-title" class="hover-card-title"></span>
+    <span id="hover-card-meta" class="hover-card-meta"></span>
+  </div>
+  <div id="hover-card-body" class="hover-card-body"></div>
+  <div id="hover-card-actions" class="hover-card-actions"></div>
 </div>
 
 <div id="slash-menu" class="hidden" role="listbox" aria-label="斜杠命令">
@@ -841,14 +841,7 @@
     <button id="settings-close" class="settings-close" type="button" aria-label="关闭设置" title="关闭">×</button>
   </div>
   <div class="settings-body">
-    <details class="settings-section" open>
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>支持 TechWriter</summary>
-      <div class="settings-section-body">
-        <p class="settings-hint">完全免费，没有授权码，也没有功能限制。大肥鱼每周定时更新，如果它帮到你，欢迎打赏一点 Token。</p>
-        <button id="btn-donate" type="button" class="mini-btn donate-settings-btn">支持作者 / 打赏 Token</button>
-      </div>
-    </details>
-    <details class="settings-section" open>
+    <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>寄存器图形</summary>
       <div class="settings-section-body">
         <label class="field-label">默认拆分单位
@@ -862,7 +855,7 @@
         <p class="settings-hint">默认超过 4 字节（32 位）拆行；单张寄存器表可在编辑器中单独覆盖。</p>
       </div>
     </details>
-    <details class="settings-section" open>
+    <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>知识图谱</summary>
       <div class="settings-section-body">
         <div class="settings-kb-grid">
@@ -887,50 +880,124 @@
             <option value="orbit">环绕根节点</option>
           </select>
         </label>
-        <label class="settings-check"><input type="checkbox" id="kb-interaction-enabled" checked> 相互作用（开启时用节点间作用力替代父子跟随）</label>
-        <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
-        <fieldset class="settings-kb-force">
-          <legend>拖动时的力场</legend>
+        <label class="field-label">图谱运动
+          <select id="kb-motion-mode">
+            <option value="field" selected>粒子力场（常驻微动）</option>
+            <option value="still">静止（拖动只做刚性移动）</option>
+          </select>
+        </label>
+        <p class="settings-hint">粒子力场让节点按一级标题分组持续轻微相互作用；静止模式关闭全部物理动画。</p>
+        <label class="field-label">层级连线
+          <select id="kb-edge-style">
+            <option value="taper">线宽逐层递减</option>
+            <option value="uniform">粗细一致</option>
+          </select>
+        </label>
+        <div class="settings-kb-force-grid">
+          <label class="settings-kb-range">层级线宽
+            <input type="range" id="kb-edge-width" min="1.5" max="7" step="0.1" value="3.8">
+            <output id="kb-edge-width-value">3.8</output>
+          </label>
+          <label class="settings-kb-range">层级衰减
+            <input type="range" id="kb-edge-decay" min="0.35" max="0.9" step="0.01" value="0.6">
+            <output id="kb-edge-decay-value">0.60</output>
+          </label>
+        </div>
+        <p class="settings-hint">层级边从文档根开始逐层变细：每深一层乘以「层级衰减」，线宽按指数递减；基础线宽决定最上层连线的粗细。</p>
+        <div class="settings-subgroup">
+          <div class="settings-subtitle">节点形状</div>
           <div class="settings-kb-force-grid">
-            <label class="settings-check"><input type="checkbox" id="kb-repel-enabled" checked> 节点排斥力</label>
-            <label class="settings-kb-range">强度
-              <input type="range" id="kb-repel-strength" min="0.1" max="2" step="0.05" value="0.6">
-              <output id="kb-repel-strength-value">0.6</output>
-            </label>
-            <label class="settings-kb-range">半径
-              <input type="range" id="kb-repel-radius" min="60" max="400" step="10" value="160">
-              <output id="kb-repel-radius-value">160</output>
-            </label>
-          </div>
-          <div class="settings-kb-force-grid">
-            <label class="settings-check"><input type="checkbox" id="kb-elastic-enabled" checked> 边弹性</label>
-            <label class="settings-kb-range">强度
-              <input type="range" id="kb-elastic-strength" min="0.05" max="2" step="0.05" value="0.55">
-              <output id="kb-elastic-strength-value">0.55</output>
-            </label>
-            <label class="settings-kb-range">自然长度
-              <input type="range" id="kb-elastic-rest" min="40" max="600" step="10" value="180">
-              <output id="kb-elastic-rest-value">180</output>
-            </label>
-            <label class="settings-kb-range">传导层级
-              <select id="kb-elastic-hops">
-                <option value="1">1</option>
-                <option value="2" selected>2</option>
-                <option value="3">3</option>
+            <label class="settings-kb-range">笔记
+              <select id="kb-shape-note">
+                <option value="rect">圆角矩形</option>
+                <option value="diamond" selected>菱形</option>
+                <option value="circle">圆形</option>
+                <option value="triangle">三角形</option>
               </select>
             </label>
-            <label class="settings-kb-range">惯性
-              <input type="range" id="kb-inertia" min="0" max="1" step="0.05" value="0.45">
-              <output id="kb-inertia-value">0.45</output>
+            <label class="settings-kb-range">引用
+              <select id="kb-shape-cite">
+                <option value="rect">圆角矩形</option>
+                <option value="diamond">菱形</option>
+                <option value="circle" selected>圆形</option>
+                <option value="triangle">三角形</option>
+              </select>
             </label>
-            <label class="settings-kb-range">吸引力
-              <input type="range" id="kb-attract" min="0" max="1" step="0.02" value="0.18">
-              <output id="kb-attract-value">0.18</output>
+            <label class="settings-kb-range">其他节点
+              <select id="kb-shape-basic">
+                <option value="rect">圆角矩形</option>
+                <option value="diamond">菱形</option>
+                <option value="circle">圆形</option>
+                <option value="triangle" selected>三角形</option>
+              </select>
             </label>
           </div>
-          <p class="settings-hint">排斥力按平方反比推开半径内所有已渲染节点，节点之间保持间距、不会重叠；边弹性对当前图谱所有连接生效，距离超过自然长度时先拉直曲线，再带动相邻节点；惯性与吸引力共同决定松手后的续动和回稳程度。</p>
+          <p class="settings-hint">标题、文档和锚点保持圆角矩形以保证可读性；笔记、引用和其他节点可以换成菱形、圆形或三角形。</p>
+        </div>
+        <label class="field-label">图谱配色
+          <select id="kb-graph-palette"></select>
+        </label>
+        <label class="settings-check"><input type="checkbox" id="kb-minimap-enabled" checked> 显示全局小地图</label>
+        <p class="settings-hint">小地图里的方框表示当前视口，点击或拖动小地图可以直接定位。</p>
+        <div class="settings-subgroup">
+          <div class="settings-subtitle">连线关系矩阵</div>
+          <label class="field-label">边色方案
+            <select id="kb-edge-matrix-preset"></select>
+          </label>
+          <div id="kb-edge-matrix" class="kb-field-matrix kb-edge-matrix" aria-label="连线关系矩阵"></div>
+          <div class="kb-matrix-swatches" id="kb-edge-matrix-swatches" aria-label="连线颜色"></div>
+          <div class="kb-matrix-value-row">
+            <span class="kb-matrix-pair" id="kb-edge-matrix-pair">点击矩阵中的单元格</span>
+            <button id="kb-edge-matrix-reset" type="button" class="mini-btn">恢复方案取色</button>
+          </div>
+          <p class="settings-hint">行 = 起点节点类型，列 = 终点节点类型；每个格子直接是连线颜色。先选一套边色方案，再点选单元格用下方色板微调；改动后方案变为「自定义」，「恢复方案取色」回到所选方案的默认颜色。</p>
+        </div>
+        <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
+        <fieldset class="settings-kb-force" id="settings-kb-field-block">
+          <legend>粒子力场参数</legend>
+          <p class="settings-hint">移植自 SandboxScience 的粒子生命内核。节点按所属一级标题分组，同组相吸、异组相斥，层级边拉住结构，锚点让整张图不会漂走；空闲时按呼吸幅度轻微往复。</p>
+          <label class="settings-kb-range">预设
+            <select id="kb-field-preset">
+              <option value="balanced" selected>均衡</option>
+              <option value="cohesive">聚合</option>
+              <option value="dispersed">分散</option>
+              <option value="hierarchy">层级邻接</option>
+              <option value="rings">圈层</option>
+              <option value="checker">棋盘</option>
+              <option value="chain">单向链</option>
+              <option value="predator">捕食环</option>
+              <option value="mosaic">拼贴生态</option>
+              <option value="quiet">低相互作用</option>
+              <option value="custom" disabled>自定义</option>
+            </select>
+          </label>
+          <div id="kb-field-matrix" class="kb-field-matrix" aria-label="分组作用矩阵"></div>
+          <div class="kb-matrix-value-row">
+            <span class="kb-matrix-pair" id="kb-matrix-pair">点击矩阵中的单元格</span>
+            <input type="range" id="kb-matrix-value" min="-1.2" max="1.2" step="0.05" value="0" disabled aria-label="选中单元格的作用值">
+            <output id="kb-matrix-value-value">0</output>
+          </div>
+          <div class="settings-kb-force-grid">
+            <label class="settings-kb-range">作用半径
+              <input type="range" id="kb-field-reach" min="2" max="6" step="0.1" value="3.2">
+              <output id="kb-field-reach-value">3.2</output>
+            </label>
+            <label class="settings-kb-range">摩擦
+              <input type="range" id="kb-field-friction" min="0.1" max="0.8" step="0.05" value="0.35">
+              <output id="kb-field-friction-value">0.35</output>
+            </label>
+            <label class="settings-kb-range">锚点强度
+              <input type="range" id="kb-field-anchor" min="0" max="0.04" step="0.002" value="0.012">
+              <output id="kb-field-anchor-value">0.012</output>
+            </label>
+            <label class="settings-kb-range">呼吸幅度
+              <input type="range" id="kb-field-breath" min="0" max="30" step="1" value="12">
+              <output id="kb-field-breath-value">12</output>
+            </label>
+          </div>
+          <p class="settings-hint">矩阵的行表示施力分组、列表示受力分组：红色为排斥、青色为吸引，颜色越深作用越强，行列可以不对称（例如“捕食环”会让分组循环追逐）。点选单元格后用下方滑杆调整，选中后左右拖动可以连续改值；切换预设会同时更新矩阵和四个参数。分组按节点类型自动生成（文档、标题、锚点、笔记、引用、文件、链接）。作用半径按节点间距计算（1 表示刚好相切）；锚点强度决定节点被拉回原位的力度；呼吸幅度会按缩放自动减弱，放大阅读时几乎静止，悬停的节点也会安静下来。</p>
         </fieldset>
-        <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；相互作用开启时，拖动父节点会由斥力/弹性带动子节点，父子跟随规则暂时停用；关闭后可恢复父子跟随。</p>
+        <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；粒子力场开启时拖动父节点会带动周围节点，父子跟随只在静止状态可用。</p>
       </div>
     </details>
     <details class="settings-section">
@@ -940,7 +1007,7 @@
         <p class="settings-hint">关闭后，侧栏、面板、提示、闪烁反馈与滚动跳转全部立即完成。</p>
       </div>
     </details>
-    <details class="settings-section" open>
+    <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>标题编号</summary>
       <div class="settings-section-body">
         <label class="field-label">层级编号类型
@@ -986,7 +1053,7 @@
   </div>
   <div class="help-body">
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.2.1</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.14.1</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div id="donate-editor" class="settings-section donate-in-help">
@@ -1036,6 +1103,190 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.14.1 · 2026-11-26</summary>
+        <ul>
+          <li><b>移除 AI 助手：</b>撤下右侧 AI 面板、OpenCode 运行时与相关设置，应用回到不含 AI 的轻量版本；图谱、拖拽、时序图、引用与导出等功能保持不变。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.13.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>聊天窗口内嵌官方界面：</b>右侧 AI 面板改为加载本机 <code>dsh web</code> 托管的 DSH 官方聊天前端，插件、技能、MCP 与会话列表全部与 DSH 桌面端一致。</li>
+          <li><b>插件随应用可用：</b>复用已配置的 <code>web</code> profile（含插件市场、上下文插件与 AMD 文档 MCP），无需在应用内重复安装。</li>
+          <li><b>启动与重载：</b>面板启动时自动拉起本地服务（首次较慢），顶部 <code>↻ 重载</code> 可重启界面；失败时显示原因与修复提示。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.12.2 · 2026-11-26</summary>
+        <ul>
+          <li><b>停止不再报错：</b>点「停止」时先向运行时发送 <code>shutdown</code>，超时后再兜底结束进程；主动停止不再显示「stdout 已关闭」。</li>
+          <li><b>会话续接：</b>重新打开 AI 面板时先 <code>session/resume</code> 恢复已落盘的会话；若仍报 <code>already exists</code>，自动换新会话重试一次。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.12.1 · 2026-11-26</summary>
+        <ul>
+          <li><b>AI 面板连接修复：</b>DSH SDK 的 <code>initialize</code> 必须带 <code>cwd</code> / <code>provider</code> / <code>model</code>，此前缺失导致启动即报错。现在默认使用登录账号路由 <code>deepseek-account</code> 与 <code>deepseek-flash</code>，并在设置里可改。</li>
+          <li><b>实测通过：</b>本机 <code>dsh --profile sdk</code> 已完成初始化、发送 prompt、收到流式回复与 <code>turn/end</code>，面板事件映射与真实协议一致。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.12.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>AI 助手面板：</b>右侧栏新增 AI 对话，直接驱动本机 DeepSeek Harness（<code>dsh --profile sdk</code>），模型、插件、技能与 MCP 全部沿用 DSH 配置。</li>
+          <li><b>上下文与授权：</b>对话可选附带当前文档、选中内容与知识图谱摘要；DSH 的工具调用、审批与提问都在这一个面板里处理，支持新开对话与停止。</li>
+          <li><b>本地保存与设置：</b>对话记录保存在本机；可在设置 →「AI 助手（DSH）」中配置 dsh 路径、profile 与附加参数。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.11.2 · 2026-11-26</summary>
+        <ul>
+          <li><b>引用角标修复：</b>旧文件里被 Turndown 转义的 <code>[@key\]</code> / <code>\[@key\]</code> 会自动还原为标准引用再渲染；即使浏览器洗掉 <code>sf-pandoc-cite</code> 类名，只要还留着 <code>data-cite-raw</code> 也按引用回写，不再出现 <code>[1\]</code> 这类残字。</li>
+          <li><b>标题编号修复：</b>自动编号不再写进 Markdown；旧文件里已经多出来的“1 1 标题”会在重新渲染时纠正为“1 标题”，保存后也保持干净。</li>
+          <li><b>时序图留白：</b>按实际内容包围盒裁剪 SVG，并收紧图卡内外边距，顶部标题带不再留下大块空白。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.11.1 · 2026-11-26</summary>
+        <ul>
+          <li><b>时序图皮肤修复：</b>WaveDrom 的 SVG 自带白色背景，官方深色皮肤又是浅色线条，深色主题下波形会“隐形”。现在统一使用浅底黑线的 default 皮肤，深色/浅色主题下时序图都清晰可见。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.11.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>时序图：</b>Markdown 里的 <code>wavedrom</code> / <code>wavejson</code> 围栏代码块会直接渲染为 WaveDrom 内联 SVG，支持 signal / assign、head / foot 与 JSON5 写法。</li>
+          <li><b>往返无损：</b>图形始终保留原始源码，导出 Markdown 或保存时回写为围栏代码块；源码写错时显示错误提示与原文，不影响继续编辑。</li>
+          <li><b>导出与许可：</b>HTML / PDF 导出内置时序图样式；第三方声明新增 WaveDrom 3.8.0（MIT）的许可证与来源。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.10.1 · 2026-11-26</summary>
+        <ul>
+          <li><b>三角形锚点修复：</b>修正三角形隐式方程两斜边的符号，边的端点现在准确贴在三角边框外侧，并随连接方向沿边滑动；菱形与圆继续共用同一套形状求交。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.10.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>图谱清理：</b>图谱右键菜单新增「删除所有笔记 / 所有链接 / 所有引用」，批量从图谱隐藏对应节点与连接，正文内容不变；「恢复全部隐藏内容」可一键找回。</li>
+          <li><b>拖拽导入：</b>把 .md / .markdown / .txt 文件从资源管理器拖进窗口，即导入当前文件夹并打开，重名自动编号。</li>
+          <li><b>边跳转修复：</b>标题节点补齐 DOM id，左击边选「到源节点 / 到目的节点」能正确滚到正文；跨文档节点会先打开目标文档再定位。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.9.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>统一节点卡片：</b>编辑窗与思维导图的悬浮信息窗共用同一张卡片，都显示类型、标题、「链接到 / 被链接自」明细和定位、聚焦、添加链接按钮。</li>
+          <li><b>跨文档节点：</b>指向其他文档标题/笔记/锚点的节点按目标类型显示形状和颜色，虚线边框加 ↗ 角标表示“来自其他文档”；设置里的六套配色真正作用于层级分支。</li>
+          <li><b>引用侧栏：</b>去掉多余按钮——双击文献库条目直接编辑，单击当前引用跳到正文；插入、编辑、删除、解除引用与“移除全部引用”收进右键菜单。</li>
+          <li><b>悬浮修复：</b>卡片按来源归属，笔记收起时不再把刚悬浮出的引用卡片带走。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.8.0 · 2026-11-26</summary>
+        <ul>
+          <li><b>边色方案：</b>取消跨文档流光，连线矩阵新增六套随主题联动的边色方案（语义跟随、层级暖冷、冷色系、单色梯度、高对比、柔雾低饱和），方案可直接恢复，手改后变自定义。</li>
+          <li><b>节点图形：</b>笔记、引用与普通节点内部不再排文字，只保留类型图标并按形状固定尺寸，菱形、圆形、三角形不再被长标题拉长；文字仍在悬浮信息窗里。</li>
+          <li><b>底部信息窗：</b>移除右侧「信息」栏，改为编辑窗底部上滑的信息卡；悬浮正文里的笔记/锚点/引用/链接或思维导图节点即滑出，移开滑走，卡片本身可悬停查看，全屏时居中显示。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.7.0 · 2026-11-25</summary>
+        <ul>
+          <li><b>连线颜色矩阵：</b>连线关系矩阵改为直接控制边的颜色，格子就是最终颜色；点选单元格后用色板或取色器调整，「跟随配色方案」可恢复默认取色。</li>
+          <li><b>节点形状：</b>笔记改为菱形、引用改为圆形、其他节点改为三角形；标题、文档、锚点保持圆角矩形，三类形状都可以在设置里换回矩形。</li>
+          <li><b>跨文档流光：</b>指向其他文档或外部文件的连线会出现若隐若现的能量流，强度可调，缩小时自动淡出。</li>
+          <li><b>配色语义：</b>六套主题统一角色色，标题与分支保持暖色，笔记、引用、链接、文件用各自冷色；其他文档的节点也遵循同一规则，并用虚线边框区分。</li>
+          <li><b>设置整理：</b>设置分类改为互斥手风琴、默认折叠；移除设置页的打赏入口（帮助页保留）。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.6.0 · 2026-11-25</summary>
+        <ul>
+          <li><b>层级线宽：</b>层级边改为指数递减，新增「层级线宽」与「层级衰减」两个滑杆；默认基础线宽 3.8，每深一层乘以 0.6，层级差比之前更醒目。</li>
+          <li><b>棋盘展开：</b>网格展开改为真正的正方形方阵（列数取节点数的平方根），行列等距，适用于扁平清单；菜单与提示同步改名。</li>
+          <li><b>边菜单：</b>「到源节点 / 到目的节点」改为在编辑器里定位对应标题、锚点、笔记或文件，而不是平移图谱视图。</li>
+          <li><b>连线矩阵：</b>新增按节点类型的“起点 × 终点”线宽倍率矩阵，直接作用于实际连线渲染，可逐格拖动或用滑杆调整。</li>
+          <li><b>配色方案：</b>新增纸墨、深海、霓虹、森林、余烬、石墨六套配色，节点类型色同时写入 CSS 变量，便于主题接管。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.5.4 · 2026-11-25</summary>
+        <ul>
+          <li><b>作用矩阵：</b>重做为参考例程的深色色块网格：中性近黑，负值烧红、正值亮青，数值越大颜色越满；表头改为类型色点 + 名称，单元格更紧凑，选中时白圈高亮。</li>
+          <li><b>排版：</b>去掉浅色药丸和粗边框，行列表头左对齐、列头居中，整体作为一块深色面板嵌在设置里。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.5.3 · 2026-11-25</summary>
+        <ul>
+          <li><b>连线端点：</b>所有边都改为贴着节点圆角边框滑动（含层级边），不再从节点中心出发；端点按方向实时求交并外移一点。</li>
+          <li><b>箭头：</b>连线裁剪改用节点圆角轮廓，箭头不再被节点矩形裁掉，任意角度、任意缩放都能看见箭头。</li>
+          <li><b>兼容：</b>Canvas 与 Pixi 两条渲染路径使用同一套边框锚点算法，移动和缩放时不会出现两种走线。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.5.2 · 2026-11-25</summary>
+        <ul>
+          <li><b>小地图：</b>改成半透明纸色底、带轻微模糊，补画连接线骨架；视口方框与地图边界求交，不再在缩小视图时只剩两条竖线。</li>
+          <li><b>作用矩阵：</b>分组改为按节点类型（文档、标题、锚点、笔记、引用、文件、链接）生成，覆盖所有节点，不再只按一级标题分组。</li>
+          <li><b>设置：</b>移除矩阵下方没有实际作用的「排斥 / 吸引」色带。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.5.1 · 2026-11-25</summary>
+        <ul>
+          <li><b>拖拽传导：</b>粒子力场下拖动节点时，相连的节点会被边以橡皮筋方式拽着走（按抓取瞬间的边长计算受力，沿连接最多传导两层），松手后回稳。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.5.0 · 2026-11-25</summary>
+        <ul>
+          <li><b>作用矩阵：</b>矩阵改成例程式的色块网格，点选单元格后用一条滑杆调整，拖动可连续改值；十个预设同时给出矩阵与半径/摩擦/锚点/呼吸，参数不再各调各的。</li>
+          <li><b>连线：</b>层级边从节点中心出发，线宽按层级明显递减；层级节点用暖色分支、笔记/链接/引用等节点改用冷色，色彩一眼可辨。</li>
+          <li><b>连接操作：</b>左击任一连接弹出「到源节点 / 到目的节点」菜单；右击笔记、链接、引用等连接可直接删除（只从图谱隐藏，正文不变），图谱菜单可一键恢复隐藏连接。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.4.0 · 2026-11-25</summary>
+        <ul>
+          <li><b>分组作用矩阵：</b>设置里可以直接编辑分组×分组的作用矩阵（行施力、列受力、可不对称），并新增层级邻接、圈层、棋盘、单向链、捕食环、拼贴生态、低相互作用等预设；分组按文档一级标题自动生成。</li>
+          <li><b>多种展开：</b>右键子节点可选择星形、向右树形、向下树形、网格与螺旋五种展开；层级连线可切成线宽逐层递减或粗细一致。</li>
+          <li><b>全局小地图：</b>图谱右下角常驻小地图，方框标出当前视口，点击或拖动即可快速定位。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.3.1 · 2026-11-25</summary>
+        <ul>
+          <li><b>设置：</b>「相互作用」改为「图谱运动」两态选择——粒子力场（常驻微动）或静止；移除架空已久的经典力场参数，父子跟随只在静止状态显示。</li>
+          <li><b>静止模式：</b>关闭全部物理动画，星形散布只做静态落位并重新取景，拖动仅移动节点本身。</li>
+          <li><b>粒子力场：</b>常驻微动在缩放、隐藏、切换文档时会自动暂停或重启，设置滑杆即时生效。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.3.0 · 2026-11-25</summary>
+        <ul>
+          <li><b>知识图谱：</b>新增「粒子力场」，移植 SandboxScience 的粒子生命内核：节点按一级标题分组，同组相吸、异组相斥，边拉住结构，锚点防止漂移；图谱打开后常驻微动，并随缩放自动减弱。</li>
+          <li><b>设置：</b>可切换预设（均衡/聚合/分离/静息）并调整同类吸引、异类作用、作用半径、摩擦、锚点强度与呼吸幅度。</li>
+          <li><b>星形散布：</b>展开后由粒子力场接管，所有节点继续自由作用；静止模式下只做静态落位。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.2.3 · 2026-11-25</summary>
+        <ul>
+          <li><b>参考文献侧栏：</b>打开时不再重建整张知识图谱，引用未变化时直接复用；侧栏渲染复用已生成的 Markdown，响应更快。</li>
+          <li><b>启动：</b>WebView2 数据目录被占用时改用全新的临时目录重试，不再直接闪退。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.2.2 · 2026-11-25</summary>
+        <ul>
+          <li><b>知识图谱：</b>「子节点星形散布」后所有节点在力场中自由作用，直到全部静止；结束时自动重新取景并保存位置。</li>
+          <li><b>力场动画：</b>后段平滑收力；点击画布、切换设置或加载文档会立即中断并保存。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.2.1 · 2026-11-25</summary>
         <ul>
           <li><b>信息栏：</b>「信息」成为右侧默认显示的栏，仍可从右侧栏下拉切换到控制等视图。</li>
@@ -1048,7 +1299,7 @@
           <li><b>完全免费：</b>移除客户端授权码、机器码绑定、试用期和导出功能限制；设置中的授权区改为打赏。</li>
           <li><b>打赏：</b>支持作者移入「帮助与关于」，微信/支付宝金额随意，大肥鱼每周更新。</li>
           <li><b>信息栏：</b>改为侧栏的一种视图，不再占用独立列。</li>
-          <li><b>力场：</b>三力共同累加、边界间隙斥力、限幅与星形散布碰撞修复。</li>
+          <li><b>力场：</b>粒子力场按一级标题分组，同组相吸、异组相斥，边弹簧与锚点维持结构；可切换粒子力场与静止两种模式。</li>
         </ul>
       </details>
       <details class="release-item">
@@ -1233,6 +1484,13 @@
 <div id="note-tip" role="tooltip"></div>
 <div id="cite-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+  <div class="drop-overlay-card">
+    <div class="drop-overlay-icon" aria-hidden="true">⇩</div>
+    <div class="drop-overlay-title">松开以导入文档</div>
+    <div class="drop-overlay-hint">Markdown / 纯文本会导入当前文件夹并打开，图片等素材请用编辑器内的插入功能</div>
+  </div>
+</div>
 <input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 
@@ -1242,6 +1500,8 @@
 <script src="vendor/katex.min.js"></script>
 <script src="vendor/citeproc.js"></script>
 <script src="vendor/pixi.min.js"></script>
+<script src="vendor/wavedrom.js"></script>
+<script src="vendor/wavedrom-skin-default.js"></script>
 <script src="js/core.js"></script>
 <script src="js/api.js"></script>
 <script src="js/notes.js"></script>
@@ -1251,10 +1511,12 @@
 <script src="js/markdown.js"></script>
 <script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
+<script src="js/wavedrom.js"></script>
 <script src="js/outline.js"></script>
 <script src="js/annotations.js"></script>
 <script src="js/exporter.js"></script>
 <script src="js/workspace.js"></script>
+<script src="js/particle-field.js"></script>
 <script src="js/nodegraph.js"></script>
 <script src="js/automd.js"></script>
 <script src="js/slash.js"></script>

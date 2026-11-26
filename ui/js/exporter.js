@@ -146,6 +146,12 @@ window.SF.exporter = (function () {
     '#note-tip.show{opacity:1;transform:none}',
     '.sf-math[data-display="1"]{display:block;text-align:center;margin:.9em 0}',
     '.sf-math math{font-size:1.06em}',
+    'article figure.sf-wavedrom{margin:.85em 0;overflow-x:auto;text-align:center}',
+    'figure.sf-wavedrom .sf-wavedrom-canvas{display:inline-block;background:#fff;padding:4px 6px;border-radius:7px}',
+    'figure.sf-wavedrom svg{max-width:100%;height:auto}',
+    'figure.sf-wavedrom-invalid .sf-wavedrom-error{color:#b42318;font-size:12.5px;margin-bottom:6px}',
+    '.sf-wavedrom-source{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:4px;',
+    '  font-size:12px;line-height:1.6;white-space:pre;overflow:auto}',
     '@media print{#sidebar,#sb-toggle,.theme-switch,#ann-toolbar,#ann-editor,#link-tip,#note-tip{display:none!important}',
     '  main{margin:0!important}.doc-wrap{max-width:none;padding:0}}'
   ].join('\n');

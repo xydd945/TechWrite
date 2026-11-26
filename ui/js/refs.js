@@ -362,6 +362,15 @@
     return out;
   }
 
+  /* 旧版把引用标记当作普通文本写回时，Turndown 会把方括号转义：
+     \[@key\] 或 [@key\]。这里先还原成标准 [@key]，再交给 transformInline。 */
+  function unescapeCitationMarkers(line) {
+    return String(line == null ? '' : line)
+      .replace(/\\\[(@[^\\\]\n]*?)\\\]/g, '[$1]')
+      .replace(/(^|[^\\])\[(@[^\\\]\n]*?)\\\]/g, '$1[$2]')
+      .replace(/\\\[(@[^\\\]\n]*?)\]/g, '[$1]');
+  }
+
   function preprocess(md) {
     var clusters = [];
     var lines = String(md == null ? '' : md).split('\n');
@@ -373,7 +382,7 @@
         out.push(line);
         return;
       }
-      out.push(inFence ? line : transformInline(line, clusters));
+      out.push(inFence ? line : transformInline(unescapeCitationMarkers(line), clusters));
     });
     return { md: out.join('\n'), clusters: clusters };
   }
