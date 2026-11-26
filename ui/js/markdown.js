@@ -547,6 +547,24 @@ window.SF.markdown = (function () {
         return '\n\n~~~regmap\n' + source + '\n~~~\n\n';
       }
     });
+    service.addRule('sfListmapToggle', {
+      filter: function (node) {
+        return node.nodeName === 'BUTTON' && node.classList.contains('sf-mm-toggle');
+      },
+      replacement: function () { return ''; }
+    });
+    service.addRule('sfListmap', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('sf-mindmap');
+      },
+      replacement: function () { return ''; }
+    });
+    service.addRule('sfListmapWrap', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('sf-list-wrap');
+      },
+      replacement: function (content) { return content; }
+    });
     service.addRule('sfWavedrom', {
       filter: function (node) {
         return node.nodeName === 'FIGURE' && node.classList.contains('sf-wavedrom');

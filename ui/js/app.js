@@ -290,6 +290,8 @@
   var regGroupPending = null;
   var regTableEdit = null;
   var regRegisterEdit = null;
+  var regInsertPending = null;
+  var regInsertFinishing = false;
   var composing = false;
   var linkEditing = null;
   var savedDocRange = null;
@@ -1510,6 +1512,7 @@
     invalidateStickyHeadings();
     updateStickyHead();
     scheduleEditorScrollbar();
+    if (SF.listmap) SF.listmap.enhance(doc);
     if (kbMap) scheduleNodeGraph(80);
     if (failed) SF.toast(failed + ' 条标注未能重新定位');
   }
@@ -4207,6 +4210,9 @@
       regParsedMd = md;
       regGroups = SF.regmap.load(md);
     }
+    if (regInsertPending && regInsertPending.group && !findRegGroup(regInsertPending.group.id)) {
+      regGroups.push(regInsertPending.group);
+    }
     updateRegBadge();
     return regGroups;
   }
@@ -4352,6 +4358,119 @@
     updateRegBadge();
     if (message) SF.toast(message);
   }
+  function captureRegInsertPoint() {
+    var sel = window.getSelection();
+    var node = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    var el = node && node.nodeType === 3 ? node.parentNode : node;
+    var block = el && el.closest
+      ? el.closest('p,div,h1,h2,h3,h4,h5,h6,li,blockquote,td,th,pre,figure,table')
+      : null;
+    if (!block || block === doc || !doc.contains(block)) block = doc.lastElementChild;
+    if (block && block.closest) {
+      var cell = block.closest('li,td,th');
+      if (cell) block = cell.closest('ul,ol,table') || cell;
+    }
+    return { anchor: block || null };
+  }
+
+  function regGroupAtSelection() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.anchorNode || !doc.contains(sel.anchorNode)) return null;
+    var node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentNode : sel.anchorNode;
+    var figure = node && node.closest ? node.closest('figure.regmap') : null;
+    if (!figure) return null;
+    refreshRegisterData();
+    return findRegGroup(figure.getAttribute('data-regmap-group-id'));
+  }
+
+  function regInsertTarget(group) {
+    var figure = SF.regmap.renderFigure(group);
+    var point = regInsertPending && regInsertPending.point;
+    var anchor = point && point.anchor;
+    if (anchor && anchor.parentNode && doc.contains(anchor)) {
+      anchor.parentNode.insertBefore(figure, anchor.nextSibling);
+    } else {
+      doc.appendChild(figure);
+    }
+    return figure;
+  }
+
+  function finishRegInsert(group, message) {
+    if (!group) return;
+    if (!findRegGroup(group.id)) regGroups.push(group);
+    regInsertTarget(group);
+    mdDirty = true;
+    current.md = markdownNow();
+    regParsedMd = current.md;
+    markDirty();
+    scheduleSave();
+    renderRegTree();
+    updateRegBadge();
+    regInsertPending = null;
+    if (message) SF.toast(message);
+  }
+
+  function cancelRegInsert() {
+    var pending = regInsertPending;
+    if (!pending) return;
+    if (pending.group) {
+      regGroups = regGroups.filter(function (item) { return item.id !== pending.group.id; });
+    }
+    regInsertPending = null;
+    renderRegTree();
+    updateRegBadge();
+  }
+
+  function beginRegInsert(kind) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    refreshRegisterData();
+    var groupAtCursor = regGroupAtSelection();
+    var point = captureRegInsertPoint();
+    if (kind === 'group' || !groupAtCursor) {
+      var group = SF.regmap.newGroup('默认寄存器组');
+      var table = null;
+      if (kind === 'table') {
+        table = SF.regmap.newTable('默认寄存器表');
+        group.tables.push(table);
+      } else if (kind === 'register') {
+        table = SF.regmap.newTable('默认寄存器表');
+        group.tables.push(table);
+      }
+      regInsertPending = { kind: kind, point: point, group: group, table: table };
+      regGroups.push(group);
+      if (kind === 'group') {
+        openRegGroupEditor(group);
+      } else if (kind === 'table') {
+        openRegTableEditor(group.id, table.id);
+      } else {
+        regTableEdit = { groupId: group.id, tableId: table.id, isNew: false, draft: table };
+        openRegisterEditor(-1);
+      }
+      return;
+    }
+    if (kind === 'table') {
+      openRegTableEditor(groupAtCursor.id, '', '默认寄存器表');
+      return;
+    }
+    var lastTable = groupAtCursor.tables.length
+      ? groupAtCursor.tables[groupAtCursor.tables.length - 1] : null;
+    var tempTable = false;
+    if (!lastTable) {
+      lastTable = SF.regmap.newTable('默认寄存器表');
+      groupAtCursor.tables.push(lastTable);
+      tempTable = true;
+    }
+    regInsertPending = {
+      kind: 'register', inside: true, point: null,
+      group: groupAtCursor, table: lastTable, tempTable: tempTable
+    };
+    regTableEdit = {
+      groupId: groupAtCursor.id, tableId: lastTable.id,
+      isNew: false, draft: lastTable
+    };
+    openRegisterEditor(-1);
+  }
+
   async function jumpToRegister(groupId, tableId) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (view !== 'wysiwyg') await setView('wysiwyg');
@@ -4629,6 +4748,7 @@
     nameEl.select();
   }
   function closeRegGroupEditor() {
+    if (regInsertPending && regInsertPending.kind === 'group' && !regInsertFinishing) cancelRegInsert();
     hideRegModal('reggroup-editor');
     regGroupPending = null;
   }
@@ -4657,17 +4777,21 @@
     group.size = size;
     group.width = width;
     group.description = description;
+    var wasInsert = !!(regInsertPending && regInsertPending.kind === 'group');
+    regInsertFinishing = wasInsert;
     closeRegGroupEditor();
-    commitRegisters('已更新寄存器组');
+    regInsertFinishing = false;
+    if (wasInsert) finishRegInsert(group, '已插入寄存器组「' + name + '」');
+    else commitRegisters('已更新寄存器组');
   }
 
-  function openRegTableEditor(groupId, tableId) {
+  function openRegTableEditor(groupId, tableId, defaultName) {
     refreshRegisterData();
     var group = findRegGroup(groupId);
     if (!group) { SF.toast('寄存器组不存在'); return; }
     var table = tableId ? findRegTable(groupId, tableId) : null;
     var draft = table ? SF.regmap.normalizeTable(cloneJson(table)) :
-      SF.regmap.newTable('寄存器表 ' + (group.tables.length + 1));
+      SF.regmap.newTable(defaultName || ('寄存器表 ' + (group.tables.length + 1)));
     if (!table) draft.base = group.base || '';
     regTableEdit = {
       groupId: groupId,
@@ -4693,6 +4817,7 @@
     nameEl.select();
   }
   function closeRegTableEditor() {
+    if (regInsertPending && regInsertPending.kind === 'table' && !regInsertFinishing) cancelRegInsert();
     hideRegModal('regtable-editor');
     regTableEdit = null;
     regRegisterEdit = null;
@@ -4871,8 +4996,12 @@
         break;
       }
     }
+    var wasInsert = !!(regInsertPending && regInsertPending.kind === 'table');
+    regInsertFinishing = wasInsert;
     closeRegTableEditor();
-    commitRegisters('已保存寄存器表「' + name + '」');
+    regInsertFinishing = false;
+    if (wasInsert) finishRegInsert(group, '已插入寄存器表「' + name + '」');
+    else commitRegisters('已保存寄存器表「' + name + '」');
   }
 
   function fieldInput(key, value, placeholder, type) {
@@ -5127,6 +5256,18 @@
     nameEl.select();
   }
   function closeRegisterEditor() {
+    if (regInsertPending && regInsertPending.kind === 'register' && !regInsertFinishing) {
+      if (regInsertPending.inside) {
+        if (regInsertPending.tempTable && regInsertPending.group) {
+          regInsertPending.group.tables = regInsertPending.group.tables.filter(function (table) {
+            return table.id !== regInsertPending.table.id;
+          });
+        }
+        regInsertPending = null;
+      } else {
+        cancelRegInsert();
+      }
+    }
     hideRegModal('register-editor');
     regRegisterEdit = null;
   }
@@ -5162,7 +5303,19 @@
     } else {
       regTableEdit.draft.registers.push(draft);
     }
+    var pending = regInsertPending && regInsertPending.kind === 'register' ? regInsertPending : null;
+    regInsertFinishing = !!pending;
     closeRegisterEditor();
+    regInsertFinishing = false;
+    if (pending) {
+      if (pending.inside) {
+        regInsertPending = null;
+        commitRegisters('已插入寄存器「' + (draft.name || draft.offset) + '」');
+      } else {
+        finishRegInsert(pending.group, '已插入寄存器「' + (draft.name || draft.offset) + '」');
+      }
+      return;
+    }
     renderRegTableRows();
   }
 
@@ -8523,6 +8676,7 @@
   var scheduleCount = SF.debounce(updateCounts, 350);
   var scheduleSections = SF.idleDebounce(function () { renderSections(); }, 900);
   var scheduleTermMarks = SF.idleDebounce(refreshTermHighlights, 450);
+  var scheduleListmap = SF.debounce(function () { if (SF.listmap) SF.listmap.enhance(doc); }, 260);
 
   doc.addEventListener('input', function (event) {
     if (!isEditable()) return;
@@ -8535,6 +8689,7 @@
     scheduleCount();
     scheduleSections();
     scheduleTermMarks();
+    scheduleListmap();
     if (view === 'wysiwyg') {
       slash.onInput();
       scheduleProgress();
@@ -9170,7 +9325,8 @@
       icon: opts.icon != null ? opts.icon : ctxGlyph(label),
       hint: opts.hint || '',
       disabled: !!opts.disabled,
-      danger: !!opts.danger
+      danger: !!opts.danger,
+      children: opts.children || null
     };
   }
   function ctxGroup(title, items) {
@@ -9853,7 +10009,15 @@
         ctxItem('代码块', ctxDocCommand('codeblock', range)),
         ctxItem('题注…', ctxDocCommand('caption', range)),
         ctxItem('公式…', ctxDocCommand('math', range)),
-        ctxItem('水平线', ctxDocCommand('hr', range))
+        ctxItem('水平线', ctxDocCommand('hr', range)),
+        ctxItem('插入寄存器', null, {
+          icon: '▦',
+          children: [
+            ctxItem('寄存器组…', ctxDocAction(function () { beginRegInsert('group'); }, range)),
+            ctxItem('寄存器表…', ctxDocAction(function () { beginRegInsert('table'); }, range)),
+            ctxItem('寄存器…', ctxDocAction(function () { beginRegInsert('register'); }, range))
+          ]
+        })
       ]),
       ctxGroup('段落', [
         ctxItem('标题 1', ctxDocCommand('h1', range)),
@@ -9967,9 +10131,106 @@
     return groups;
   }
 
+  var ctxSubEl = null;
+  function ensureCtxSubmenu() {
+    if (!ctxSubEl) {
+      ctxSubEl = document.createElement('div');
+      ctxSubEl.id = 'ctx-submenu';
+      ctxSubEl.className = 'hidden';
+      ctxSubEl.setAttribute('role', 'menu');
+      document.body.appendChild(ctxSubEl);
+    }
+    return ctxSubEl;
+  }
+  function hideCtxSubmenu() {
+    if (ctxSubEl) {
+      ctxSubEl.classList.add('hidden');
+      ctxSubEl.innerHTML = '';
+    }
+  }
+  function showCtxSubmenu(button, items) {
+    var sub = ensureCtxSubmenu();
+    sub.innerHTML = '';
+    (items || []).forEach(function (item) {
+      if (item) sub.appendChild(createCtxButton(item));
+    });
+    sub.classList.remove('hidden');
+    var vp = SF.layoutViewport ? SF.layoutViewport() : null;
+    var sx = vp && vp.rectScaleX ? vp.rectScaleX : 1;
+    var sy = vp && vp.rectScaleY ? vp.rectScaleY : 1;
+    var viewportWidth = vp && vp.width ? vp.width : (document.documentElement.clientWidth || window.innerWidth);
+    var viewportHeight = vp && vp.height ? vp.height : (document.documentElement.clientHeight || window.innerHeight);
+    sub.style.left = '0px';
+    sub.style.top = '0px';
+    sub.style.maxHeight = '';
+    var br = button.getBoundingClientRect();
+    var sr = sub.getBoundingClientRect();
+    var width = Math.ceil((sr.width || sub.offsetWidth) / sx);
+    var height = Math.ceil((sr.height || sub.offsetHeight) / sy);
+    var left = br.right / sx;
+    var top = br.top / sy;
+    if (left + width > viewportWidth) left = Math.max(0, br.left / sx - width);
+    if (top + height > viewportHeight) top = Math.max(0, viewportHeight - height);
+    sub.style.left = left + 'px';
+    sub.style.top = top + 'px';
+  }
+  function createCtxButton(item) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ctx-item' + (item.danger ? ' danger' : '') +
+      (item.children && item.children.length ? ' has-sub' : '');
+    btn.setAttribute('role', 'menuitem');
+    btn.disabled = !!item.disabled;
+    var icon = document.createElement('span');
+    icon.className = 'ctx-ic';
+    icon.textContent = item.icon || '·';
+    var text = document.createElement('span');
+    text.className = 'ctx-text';
+    text.textContent = item.label;
+    btn.appendChild(icon);
+    btn.appendChild(text);
+    if (item.hint) {
+      var hint = document.createElement('span');
+      hint.className = 'ctx-hint';
+      hint.textContent = item.hint;
+      btn.appendChild(hint);
+    }
+    if (item.children && item.children.length) {
+      var arrow = document.createElement('span');
+      arrow.className = 'ctx-arrow';
+      arrow.textContent = '›';
+      btn.appendChild(arrow);
+      btn.addEventListener('mouseenter', function () { showCtxSubmenu(btn, item.children); });
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!btn.disabled) showCtxSubmenu(btn, item.children);
+      });
+      return btn;
+    }
+    btn.addEventListener('mouseenter', hideCtxSubmenu);
+    btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
+    btn.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (btn.disabled) return;
+      closeContextMenu();
+      try {
+        var result = item.action && item.action();
+        if (result && typeof result.catch === 'function') {
+          result.catch(function (err) { console.error(err); SF.toast('操作失败'); });
+        }
+      } catch (err) {
+        console.error(err);
+        SF.toast('操作失败');
+      }
+    });
+    return btn;
+  }
   function renderContextMenu(groups) {
     if (!ctxMenuEl) return false;
     ctxMenuEl.innerHTML = '';
+    hideCtxSubmenu();
     var rendered = 0;
     (groups || []).forEach(function (group) {
       if (!group || !group.items || !group.items.length) return;
@@ -9983,42 +10244,7 @@
       }
       group.items.forEach(function (item) {
         if (!item) return;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ctx-item' + (item.danger ? ' danger' : '');
-        btn.setAttribute('role', 'menuitem');
-        btn.disabled = !!item.disabled;
-        var icon = document.createElement('span');
-        icon.className = 'ctx-ic';
-        icon.textContent = item.icon || '·';
-        var text = document.createElement('span');
-        text.className = 'ctx-text';
-        text.textContent = item.label;
-        btn.appendChild(icon);
-        btn.appendChild(text);
-        if (item.hint) {
-          var hint = document.createElement('span');
-          hint.className = 'ctx-hint';
-          hint.textContent = item.hint;
-          btn.appendChild(hint);
-        }
-        btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
-        btn.addEventListener('click', function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (btn.disabled) return;
-          closeContextMenu();
-          try {
-            var result = item.action && item.action();
-            if (result && typeof result.catch === 'function') {
-              result.catch(function (err) { console.error(err); SF.toast('操作失败'); });
-            }
-          } catch (err) {
-            console.error(err);
-            SF.toast('操作失败');
-          }
-        });
-        box.appendChild(btn);
+        box.appendChild(createCtxButton(item));
         rendered++;
       });
       if (box.querySelector('.ctx-item')) ctxMenuEl.appendChild(box);
@@ -10071,6 +10297,7 @@
     ctxMenuOpen = true;
   }
   function closeContextMenu() {
+    hideCtxSubmenu();
     if (!ctxMenuEl) return;
     ctxMenuEl.classList.add('hidden');
     ctxMenuEl.innerHTML = '';
@@ -10127,7 +10354,7 @@
   function onContextMenu(event) {
     var target = event.target;
     if (!target || !target.closest) return;
-    if (target.closest('#context-menu')) return;
+    if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
     event.preventDefault();
     if (target.closest('#kb-canvas')) {
       var graphEdge = kbMap && kbMap.edgeContextMenuAt ? kbMap.edgeContextMenuAt(event) : null;
@@ -10149,7 +10376,7 @@
     document.addEventListener('contextmenu', onContextMenu, true);
     document.addEventListener('pointerdown', function (event) {
       if (!ctxMenuOpen || !ctxMenuEl) return;
-      if (!ctxMenuEl.contains(event.target)) closeContextMenu();
+      if (!ctxMenuEl.contains(event.target) && !(ctxSubEl && ctxSubEl.contains(event.target))) closeContextMenu();
     }, true);
     document.addEventListener('keydown', function (event) {
       if (!ctxMenuOpen) return;
@@ -11348,6 +11575,10 @@
       ? context.selection.cloneRange() : null;
     var hasSelection = !!(selection && !selection.collapsed);
     var targetRange = selection || blockTextRange(block);
+    if (id === 'reggroup' || id === 'regtable' || id === 'reg') {
+      beginRegInsert(id === 'reggroup' ? 'group' : (id === 'regtable' ? 'table' : 'register'));
+      return;
+    }
     if (id === 'h1' || id === 'h2' || id === 'h3' || id === 'h4') {
       setBlockTag(block, id);
     } else if (id === 'p' || id === 'quote') {
