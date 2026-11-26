@@ -472,6 +472,26 @@ pub struct SessionInfo {
     pub size: u64,
 }
 
+fn clean_session_title(title: &str) -> String {
+    let text = title
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    text.chars().take(80).collect()
+}
+
+fn first_question_title(text: &str) -> String {
+    let marker = "【用户请求】";
+    let question = text
+        .rsplit_once(marker)
+        .map(|(_, value)| value)
+        .unwrap_or(text);
+    clean_session_title(question)
+}
+
 impl AgentState {
     pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
         let app_data = app
@@ -518,7 +538,60 @@ impl AgentState {
         self.dsh_home.join("sessions")
     }
 
+    fn session_names_path(&self) -> PathBuf {
+        self.dsh_home.join("session-names.json")
+    }
+
+    fn read_session_names(&self) -> BTreeMap<String, String> {
+        let Ok(text) = std::fs::read_to_string(self.session_names_path()) else {
+            return BTreeMap::new();
+        };
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    fn write_session_names(&self, names: &BTreeMap<String, String>) -> Result<(), String> {
+        let text =
+            serde_json::to_string_pretty(names).map_err(|e| format!("序列化会话名称失败: {e}"))?;
+        std::fs::write(self.session_names_path(), text)
+            .map_err(|e| format!("保存会话名称失败: {e}"))
+    }
+
+    fn find_session_dir(&self, session_id: &str) -> Option<PathBuf> {
+        let root = self.sessions_root();
+        let cwd_dirs = std::fs::read_dir(root).ok()?;
+        for cwd_dir in cwd_dirs.flatten() {
+            let candidate = cwd_dir.path().join(session_id);
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    fn rename_session(&self, session_id: &str, title: &str) -> Result<String, String> {
+        if session_id.is_empty()
+            || !session_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            return Err("无效的会话 ID".to_string());
+        }
+        if self.find_session_dir(session_id).is_none() {
+            return Err("未找到该会话".to_string());
+        }
+        let cleaned = clean_session_title(title);
+        let mut names = self.read_session_names();
+        if cleaned.is_empty() {
+            names.remove(session_id);
+        } else {
+            names.insert(session_id.to_string(), cleaned.clone());
+        }
+        self.write_session_names(&names)?;
+        Ok(cleaned)
+    }
+
     fn list_sessions(&self) -> Vec<SessionInfo> {
+        let names = self.read_session_names();
         let root = self.sessions_root();
         let mut sessions = Vec::new();
         let Ok(cwd_dirs) = std::fs::read_dir(&root) else {
@@ -604,13 +677,19 @@ impl AgentState {
                 let updated_at = modified.max(created_at);
                 let size = metadata.map(|m| m.len()).unwrap_or(0);
                 let id = session_dir.file_name().to_string_lossy().to_string();
-                if title.is_empty() {
-                    title = first_user;
-                }
-                if title.is_empty() {
-                    title = format!("会话 {}", &id[..id.len().min(8)]);
-                }
-                title = title.chars().take(60).collect();
+                let custom = names.get(&id).cloned().unwrap_or_default();
+                let default_title = if !first_user.is_empty() {
+                    first_question_title(&first_user)
+                } else {
+                    clean_session_title(&title)
+                };
+                let title = if !custom.is_empty() {
+                    clean_session_title(&custom)
+                } else if !default_title.is_empty() {
+                    default_title
+                } else {
+                    format!("会话 {}", &id[..id.len().min(8)])
+                };
                 sessions.push(SessionInfo {
                     id,
                     title,
@@ -635,18 +714,15 @@ impl AgentState {
         {
             return Err("无效的会话 ID".to_string());
         }
-        let root = self.sessions_root();
-        let Ok(cwd_dirs) = std::fs::read_dir(&root) else {
-            return Err("尚无会话记录".to_string());
+        let Some(session_dir) = self.find_session_dir(session_id) else {
+            return Err("未找到该会话".to_string());
         };
-        for cwd_dir in cwd_dirs.flatten() {
-            let candidate = cwd_dir.path().join(session_id);
-            if candidate.is_dir() {
-                std::fs::remove_dir_all(&candidate).map_err(|e| format!("删除会话失败: {e}"))?;
-                return Ok(());
-            }
+        std::fs::remove_dir_all(&session_dir).map_err(|e| format!("删除会话失败: {e}"))?;
+        let mut names = self.read_session_names();
+        if names.remove(session_id).is_some() {
+            let _ = self.write_session_names(&names);
         }
-        Err("未找到该会话".to_string())
+        Ok(())
     }
 
     fn reset_profile_dir(&self) -> Result<(), String> {
@@ -1565,7 +1641,7 @@ mod tests {
             session_dir.join("session.v4.jsonl"),
             concat!(
                 "{\"type\":\"session\",\"version\":4,\"id\":\"11111111-1111-1111-1111-111111111111\",\"createdAt\":1700000000000,\"cwd\":\"C:/work\"}\n",
-                "{\"type\":\"agent/inbox/spliced\",\"seq\":1,\"time\":1,\"data\":{\"inserted\":[{\"content\":[{\"type\":\"text\",\"text\":\"first question\"}]}]}}\n",
+                "{\"type\":\"agent/inbox/spliced\",\"seq\":1,\"time\":1,\"data\":{\"inserted\":[{\"content\":[{\"type\":\"text\",\"text\":\"【用户请求】请总结这一章\"}]}]}}\n",
                 "{\"type\":\"turn/end\",\"seq\":2,\"time\":2,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}\n",
                 "{\"type\":\"session/title\",\"seq\":3,\"time\":3,\"data\":{\"title\":\"session title\"}}\n"
             ),
@@ -1573,10 +1649,20 @@ mod tests {
         .unwrap();
         let sessions = state.list_sessions();
         assert_eq!(sessions.len(), 1);
-        assert_eq!(sessions[0].title, "session title");
+        assert_eq!(sessions[0].title, "请总结这一章");
         assert_eq!(sessions[0].cwd, "C:/work");
         assert_eq!(sessions[0].created_at, 1700000000000);
         assert_eq!(sessions[0].turns, 1);
+
+        let saved = state
+            .rename_session("11111111-1111-1111-1111-111111111111", "我的会话")
+            .unwrap();
+        assert_eq!(saved, "我的会话");
+        assert_eq!(state.list_sessions()[0].title, "我的会话");
+        state
+            .rename_session("11111111-1111-1111-1111-111111111111", "")
+            .unwrap();
+        assert_eq!(state.list_sessions()[0].title, "请总结这一章");
     }
 
     #[test]
@@ -1703,6 +1789,15 @@ pub fn agent_session_delete(
     session_id: String,
 ) -> Result<(), String> {
     state.delete_session(&session_id)
+}
+
+#[tauri::command]
+pub fn agent_session_rename(
+    state: State<'_, AgentState>,
+    session_id: String,
+    title: String,
+) -> Result<String, String> {
+    state.rename_session(&session_id, &title)
 }
 
 #[tauri::command]

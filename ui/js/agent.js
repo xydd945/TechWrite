@@ -843,6 +843,14 @@
     api.invoke('agent_session_list').then(function (items) {
       state.sessions = Array.isArray(items) ? items : [];
       renderSessions();
+      if (state.sessionId) {
+        state.sessions.forEach(function (session) {
+          if (session.id === state.sessionId) {
+            state.title = session.title;
+            updateHeader();
+          }
+        });
+      }
     }).catch(function (err) {
       el.sessionsError.textContent = '读取会话失败：' + errorText(err);
     }).then(function () {
@@ -859,11 +867,19 @@
     state.sessions.forEach(function (item) {
       var row = node('div', 'agent-session-item');
       var main = node('div', 'agent-session-main');
-      main.appendChild(node('strong', '', item.title || item.id));
+      var title = node('strong', '', item.title || item.id);
+      title.title = '双击重命名';
+      title.addEventListener('dblclick', function () { startRenameSession(item, title); });
+      main.appendChild(title);
       main.appendChild(node('span', '', '轮 ' + (item.turns || 0) + ' · ' + formatTime(item.updatedAt)));
       row.appendChild(main);
 
       var actions = node('div', 'agent-session-actions');
+      var rename = node('button', 'agent-icon-btn', '✎');
+      rename.type = 'button';
+      rename.title = '重命名会话';
+      rename.addEventListener('click', function () { startRenameSession(item, title); });
+      actions.appendChild(rename);
       var openBtn = node('button', 'agent-btn primary', item.id === state.sessionId ? '当前' : '打开');
       openBtn.type = 'button';
       openBtn.disabled = item.id === state.sessionId;
@@ -878,6 +894,46 @@
       row.appendChild(actions);
       el.sessionList.appendChild(row);
     });
+  }
+
+  function startRenameSession(item, titleEl) {
+    if (!item || !titleEl) return;
+    var input = node('input', 'agent-session-rename');
+    input.type = 'text';
+    input.value = item.title || '';
+    input.maxLength = 80;
+    input.placeholder = '留空恢复默认名称';
+    input.title = '输入名称后回车；Esc 取消；留空恢复默认';
+    titleEl.replaceWith(input);
+    input.focus();
+    input.select();
+    var finished = false;
+    function finish(save) {
+      if (finished) return;
+      finished = true;
+      if (!save) {
+        input.replaceWith(titleEl);
+        return;
+      }
+      var name = input.value.trim();
+      api.invoke('agent_session_rename', { sessionId: item.id, title: name }).then(function () {
+        loadSessions();
+        appendSystem('会话名称已更新。');
+      }).catch(function (err) {
+        el.sessionsError.textContent = '重命名失败：' + errorText(err);
+        input.replaceWith(titleEl);
+      });
+    }
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finish(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', function () { finish(true); });
   }
 
   function resumeSession(id) {

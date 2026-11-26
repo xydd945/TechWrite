@@ -967,6 +967,7 @@ fn main() {
             agent::agent_session_list,
             agent::agent_session_resume,
             agent::agent_session_delete,
+            agent::agent_session_rename,
             agent::agent_approve,
             agent::agent_answer,
             agent::agent_workspace_context,
