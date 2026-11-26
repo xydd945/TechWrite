@@ -599,10 +599,11 @@
     scheduleNodeGraph(60, true);
   }
   /* 从节点图谱的“新建笔记/锚点节点”入口创建内容，并返回新节点 id。 */
-  function createGraphNode(type) {
+  function createGraphNode(type, opts) {
+    opts = opts || {};
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return null; }
-    var range = null;
-    if (savedDocRange && doc.contains(savedDocRange.startContainer)) range = savedDocRange.cloneRange();
+    var range = opts.range ? opts.range.cloneRange() : null;
+    if (!range && savedDocRange && doc.contains(savedDocRange.startContainer)) range = savedDocRange.cloneRange();
     if (!range || range.collapsed) {
       var sel = window.getSelection();
       if (sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.anchorNode)) range = sel.getRangeAt(0).cloneRange();
@@ -617,7 +618,7 @@
       return 'note:' + id;
     }
     if (type === 'anchor') {
-      var label = window.prompt('节点名称', '');
+      var label = opts.label != null ? opts.label : window.prompt('节点名称', '');
       if (label === null) return null;
       var info = annotations && annotations.rangeInfo ? annotations.rangeInfo(range) : null;
       if (!info) { SF.toast('节点需要选择同一段落内的文字'); return null; }
@@ -630,6 +631,22 @@
       return 'anchor:' + added.id;
     }
     return null;
+  }
+
+  /* 划词悬浮条里的「链接」：先把选区变成图谱节点，再复用节点连接弹窗。 */
+  function openGraphLinkFromSelection(payload) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var range = payload && payload.range ? payload.range : null;
+    var text = payload && (payload.text || payload.quote);
+    if ((!text || !String(text).trim()) && range) text = range.toString();
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!text) { SF.toast('请先选择一段文字'); return; }
+    var label = text.length > 60 ? text.slice(0, 59) + '…' : text;
+    var nodeId = createGraphNode('anchor', { range: range, label: label });
+    if (!nodeId) return;
+    setTimeout(function () {
+      if (kbMap && kbMap.openLinkEditorById) kbMap.openLinkEditorById(nodeId);
+    }, 80);
   }
 
   function deleteGraphNode(node) {
@@ -856,7 +873,7 @@
       },
       onTerm: onSelectionTerm,
       onAnchor: createAnchorFromSelection,
-      onLink: openLinkFromSelection,
+      onLink: openGraphLinkFromSelection,
       onCite: onSelectionCite,
       onFormat: function (cmd) { runCommand(cmd); }
     });
@@ -9014,6 +9031,9 @@
           kbMap.clearNodeLinks(id).then(function () { hideEditorNodePopover(); });
         }
       }, { icon: '⌫', danger: true }),
+      ctxItem('删除节点…', function () {
+        if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(id);
+      }, { icon: '⌫', danger: true }),
       ctxItem('定位到思维导图', function () { locateNodeInGraph(id); }, { icon: '⌖' })
     ])];
   }
@@ -9281,6 +9301,10 @@
       }, { icon: expanded ? '⊟' : '⊞' }));
       if (node.type === 'file' || (node.type === 'doc' && !node.root)) {
         nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { icon: '⌫', danger: true }));
+      } else if (!node.root) {
+        nodeItems.push(ctxItem('删除节点…', function () {
+          if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
+        }, { icon: '⌫', danger: true, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该节点' }));
       }
       groups.push(ctxGroup('节点', nodeItems));
     }

@@ -7555,6 +7555,15 @@ window.SF.nodegraph = (function () {
         deleteNode(n);
         return true;
       },
+      askDeleteNodeById: function (id) {
+        return ensureGraphForCurrentDoc().then(function () {
+          var n = nodeById(id);
+          if (!n) { enableNodeType(id); build(); n = nodeById(id); }
+          if (!n) return false;
+          askDeleteNode(n);
+          return true;
+        });
+      },
       contextMenuAt: contextMenuAt,
       nodeRef: function (id) {
         var n = nodeById(id);
