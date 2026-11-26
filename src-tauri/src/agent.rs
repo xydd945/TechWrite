@@ -3,7 +3,8 @@
 //! The app talks to a local `dsh` process over its newline-delimited JSON-RPC
 //! SDK protocol. A dedicated DSH profile (`techwriter`) is generated from the
 //! `sdk-minimal` bundle plus an `llm-pi-ai` provider, so the assistant can use
-//! any OpenAI-compatible endpoint without exposing DSH's file/shell tools.
+//! any OpenAI-compatible endpoint. The assistant can read and write files in
+//! the current workspace and run Python/shell commands through DSH's tools.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -22,7 +23,7 @@ const PROFILE_NAME: &str = "techwriter";
 const PROVIDER_ID: &str = "techwriter";
 const API_KEY_ENV: &str = "TECHWRITER_LLM_API_KEY";
 
-const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。";
+const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。你可以使用 read/write/edit/apply_patch 读写当前工作区内的文件，也可以使用 pwsh/bash 运行命令和 Python。所有路径都相对当前工作区；不要访问工作区外的文件。修改文件前先读取相关文件；只有用户明确要求时才修改文件，并在回答中说明改了哪些文件。运行命令要简洁，不要安装全局依赖或执行危险操作。";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -292,8 +293,9 @@ a.md -> b.md
 ```
 
 ## 边界
-- 不要修改文件；本助手默认没有写文件/shell 工具。
-- 不要声称自己扫描了磁盘；你只能看到消息中附带的快照或工具返回。
+- 你可以读写当前工作区文件，并运行 pwsh/bash/Python；路径都相对当前工作区，不要访问工作区外文件。
+- 修改前先读取相关文件；只有用户明确要求时才改动文件，并在回答中说明改了哪些文件。
+- 不要声称自己扫描了磁盘；只依据实际读取的文件或工具返回。
 "#;
 
 fn builtin_skills() -> [(&'static str, &'static str); 2] {
@@ -374,6 +376,7 @@ struct AgentRuntime {
     next_id: AtomicU64,
     reader: tokio::task::JoinHandle<()>,
     stderr_reader: tokio::task::JoinHandle<()>,
+    workspace: PathBuf,
 }
 
 impl AgentRuntime {
@@ -859,18 +862,56 @@ impl AgentState {
         }
 
         patch.push_str(
-            "- id: persistent-pwsh\n  disabled: true\n- id: persistent-bash\n  disabled: true\n- id: terminal-pwsh\n  disabled: true\n- id: terminal-bash\n  disabled: true\n",
+            "- id: tool-fs\n  config:\n    read: true\n    readImage: true\n    write: true\n    edit: true\n    applyPatch: true\n",
         );
+        patch.push_str(
+            "- id: sandbox-policy\n  config:\n    mode: danger-full-access\n    workspaceRoot: !!js process.cwd()\n",
+        );
+
+        #[cfg(windows)]
+        {
+            let git_bash = PathBuf::from(r"C:\Program Files\Git\bin\bash.exe");
+            let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+            let powershell = PathBuf::from(system_root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe");
+            if git_bash.is_file() {
+                patch.push_str(&format!(
+                    "- id: terminal-pwsh\n  config:\n    shellDialect: bash\n    shellPath: {}\n    shellArgs:\n      - --noprofile\n      - --norc\n      - -i\n- id: persistent-pwsh\n  disabled: true\n- id: persistent-bash\n  disabled: false\n",
+                    yaml_string(&git_bash.to_string_lossy())
+                ));
+            } else if powershell.is_file() {
+                patch.push_str(&format!(
+                    "- id: terminal-pwsh\n  config:\n    shellDialect: pwsh\n    shellPath: {}\n    shellArgs:\n      - -NoLogo\n      - -NoProfile\n- id: persistent-bash\n  disabled: true\n- id: persistent-pwsh\n  disabled: false\n",
+                    yaml_string(&powershell.to_string_lossy())
+                ));
+            }
+        }
+
         std::fs::write(self.profile_dir.join("cordis.patch.yml"), patch)
             .map_err(|e| format!("写入 profile patch 失败: {e}"))?;
         Ok(())
     }
 
-    async fn ensure_started(&self, app: &tauri::AppHandle) -> Result<(), String> {
+    async fn ensure_started(
+        &self,
+        app: &tauri::AppHandle,
+        workspace: PathBuf,
+    ) -> Result<(), String> {
         let _guard = self.start_lock.lock().await;
-        if self.runtime.lock().await.is_some() {
+        let same_workspace = self
+            .runtime
+            .lock()
+            .await
+            .as_ref()
+            .map(|runtime| runtime.workspace == workspace)
+            .unwrap_or(false);
+        if same_workspace {
             return Ok(());
         }
+        self.stop().await;
 
         let config = self.read_config()?;
         config.validate()?;
@@ -878,11 +919,12 @@ impl AgentState {
         let dsh = resolve_dsh_path(&config)?;
 
         let mut command = build_command(&dsh, PROFILE_NAME);
+        prepend_python_path(&mut command, &dsh);
         command
             .env("DSH_HOME", &self.dsh_home)
             .env("DSH_SYSTEM_PROMPT", config.effective_system_prompt())
             .env(API_KEY_ENV, &config.api_key)
-            .current_dir(&self.work_dir)
+            .current_dir(&workspace)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -923,13 +965,14 @@ impl AgentState {
             next_id: AtomicU64::new(1),
             reader,
             stderr_reader,
+            workspace: workspace.clone(),
         });
 
         let init = runtime
             .request(
                 "initialize",
                 json!({
-                    "cwd": self.work_dir.to_string_lossy(),
+                    "cwd": workspace.to_string_lossy(),
                     "approvalRequests": true,
                     "provider": PROVIDER_ID,
                     "model": config.model_id.trim(),
@@ -1105,6 +1148,33 @@ fn build_command(dsh: &Path, profile: &str) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(dsh);
     command.arg("--profile").arg(profile);
     command
+}
+
+fn bundled_python_dir(dsh: &Path) -> Option<PathBuf> {
+    let runtime = dsh.parent()?.parent()?.parent()?;
+    let deps = runtime.join("primary-runtime").join("dependencies");
+    let candidates = ["python", "python/bin"];
+    for relative in candidates {
+        let dir = deps.join(relative);
+        let executable = dir.join(if cfg!(windows) { "python.exe" } else { "python3" });
+        if executable.exists() {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+fn prepend_python_path(command: &mut tokio::process::Command, dsh: &Path) {
+    let mut dirs = Vec::new();
+    if let Some(python) = bundled_python_dir(dsh) {
+        dirs.push(python);
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path));
+    }
+    if let Ok(joined) = std::env::join_paths(dirs) {
+        command.env("PATH", joined);
+    }
 }
 
 fn resolve_dsh_path(config: &AgentConfig) -> Result<PathBuf, String> {
@@ -1697,8 +1767,23 @@ mod tests {
         assert!(patch.contains("serverName"));
         assert!(patch.contains("amd-doc-search"));
         assert!(patch.contains("includeDefaultRoots: false"));
-        assert!(patch.contains("disabled: true"));
+        assert!(patch.contains("read: true"));
+        assert!(patch.contains("applyPatch: true"));
+        assert!(patch.contains("mode: danger-full-access"));
+        #[cfg(windows)]
+        {
+            assert!(patch.contains("id: terminal-pwsh"));
+            assert!(patch.contains("shellPath:"));
+        }
     }
+}
+
+fn workspace_of(state: &State<'_, crate::AppState>) -> Result<PathBuf, String> {
+    state
+        .workspace
+        .lock()
+        .map(|path| path.clone())
+        .map_err(|_| "工作区状态锁定失败".to_string())
 }
 
 #[tauri::command]
@@ -1721,8 +1806,9 @@ pub async fn agent_config_set(
 pub async fn agent_start(
     app: tauri::AppHandle,
     state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
 ) -> Result<(), String> {
-    state.ensure_started(&app).await
+    state.ensure_started(&app, workspace_of(&workspace)?).await
 }
 
 #[tauri::command]
@@ -1735,6 +1821,7 @@ pub async fn agent_stop(state: State<'_, AgentState>) -> Result<(), String> {
 pub async fn agent_prompt(
     app: tauri::AppHandle,
     state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
     session_id: String,
     text: String,
     time_zone: Option<String>,
@@ -1742,7 +1829,9 @@ pub async fn agent_prompt(
     if text.trim().is_empty() {
         return Err("消息内容为空".to_string());
     }
-    state.ensure_started(&app).await?;
+    state
+        .ensure_started(&app, workspace_of(&workspace)?)
+        .await?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     let mut params = json!({
         "sessionId": session_id,
@@ -1770,12 +1859,15 @@ pub fn agent_session_list(state: State<'_, AgentState>) -> Vec<SessionInfo> {
 pub async fn agent_session_resume(
     app: tauri::AppHandle,
     state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
     session_id: String,
 ) -> Result<(), String> {
     if session_id.trim().is_empty() {
         return Err("会话 ID 为空".to_string());
     }
-    state.ensure_started(&app).await?;
+    state
+        .ensure_started(&app, workspace_of(&workspace)?)
+        .await?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     runtime
         .request("session/resume", json!({ "sessionId": session_id }), 60)

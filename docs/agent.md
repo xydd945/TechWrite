@@ -49,7 +49,7 @@ Ollama 示例：
 - 在正文或源码编辑区划词后，输入框上方会出现「引用选区」条，可点 × 取消。发送时选区会作为独立材料随消息发给 AI；如果只想解释选中内容，可以不输入问题直接发送。
 - 侧栏顶部可以新建会话、停止本地 DSH 进程、打开设置。
 - AI 面板占满右侧栏，不再浮动。进入 AI 时右栏自动加宽到至少 420px，离开时恢复原宽度；右栏宽度仍可用左边缘拖动调整（210–520px）。关闭 × 收起右栏，左下角 AI 按钮可重新打开；窄屏下右栏以覆盖层出现。
-- 文档内容只作为材料发送，助手不会自动改写当前编辑器里的文件。
+- 文档内容只作为材料发送；助手可以按你的要求读写工作区文件，但不会自动改写当前编辑器缓冲区。
 
 ### 3.1 技能库
 
@@ -137,15 +137,16 @@ Ollama 示例：
 
 ## 4. 安全边界
 
-TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久 shell 和 terminal 工具。当前模型可见的工具包括：
+TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读写和持久 shell 工具，并启用其 PTY 后端。当前模型可见的工具包括：
 
-- `read_image`：读取图片；
+- `read` / `read_image` / `write` / `edit` / `apply_patch`：读写当前工作区文件，路径相对 DSH 会话工作目录；
+- `bash`（Windows 优先使用 Git Bash；Linux/macOS 使用系统 bash）/ `pwsh`（Windows 没有 Git Bash 时的回退）：持久 shell，可运行 Python 和项目命令；
 - `working_directory`：读取/切换工作目录；
 - `skill`：按需加载技能说明；
 - `mcp__<serverName>__<tool>`：已启用的 MCP 工具，例如 AMD doc search；
 - MCP resource 读取工具。
 
-没有文件写入、shell 执行、网页抓取或子代理工具。API Key 只经环境变量传给 DSH 子进程，不写进 profile；本地 `agent-config.json` 中会保存一份明文配置，方便下次启动，敏感环境请自行保护应用数据目录。MCP server 的 `env` 也会进入 profile patch，不要把密钥写进不需要它的 MCP 配置。
+当前 DSH profile 使用 `sandbox-policy: danger-full-access`：这是为了让 Windows 上的 Git Bash/持久 shell 能正常启动（`workspace-write` 下 PTY 会以 `STARTUP_EXITED` 退出）。因此模型不仅能读写当前工作区，也能访问工作区外的文件；系统提示词要求它只操作当前工作区，但这不是强制隔离。请只接入可信模型，并在共享/生产环境自行评估风险。DSH 发出审批请求时，面板会显示确认卡片；但不要把它当成 `workspace-write` 级别的强制沙箱。DSH 子进程的 `PATH` 会优先使用 DeepSeek Harness 自带的 Python。API Key 只经环境变量传给 DSH 子进程，不写进 profile；本地 `agent-config.json` 中会保存一份明文配置，方便下次启动，敏感环境请自行保护应用数据目录。MCP server 的 `env` 也会进入 profile patch，不要把密钥写进不需要它的 MCP 配置。
 
 ## 5. 当前限制
 

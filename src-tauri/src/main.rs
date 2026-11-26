@@ -17,8 +17,8 @@ mod agent;
 mod git;
 mod profile;
 mod refs;
-struct AppState {
-    workspace: Mutex<PathBuf>,
+pub struct AppState {
+    pub workspace: Mutex<PathBuf>,
 }
 
 #[derive(Serialize)]
