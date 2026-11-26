@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+/* Markdown 渲染扩展回归测试（脚注 / 提示块 / 高亮 / 任务列表 / DOM→Markdown 往返）。
+   用法：
+     npm install --no-save jsdom
+     node tools/test-markdown-ext.js
+   jsdom 仅测试使用，不随应用发布。 */
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { JSDOM } = require('jsdom');
+
+const root = path.resolve(__dirname, '..');
+const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+  url: 'https://techwriter.test/doc',
+  runScripts: 'outside-only'
+});
+const window = dom.window;
+const document = window.document;
+
+window.SF = {
+  $$: function (selector, scope) {
+    return Array.prototype.slice.call((scope || document).querySelectorAll(selector));
+  }
+};
+
+function load(rel) {
+  window.eval(fs.readFileSync(path.join(root, rel), 'utf8'));
+}
+load('ui/vendor/marked.min.js');
+load('ui/vendor/turndown.js');
+load('ui/vendor/turndown-plugin-gfm.js');
+load('ui/js/markdown.js');
+
+const md = window.SF.markdown;
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log('  ok   ' + name);
+  } catch (err) {
+    failed += 1;
+    console.error('  FAIL ' + name);
+    console.error('       ' + (err && err.message ? err.message : String(err)));
+  }
+}
+
+function renderDiv(src) {
+  const div = document.createElement('div');
+  div.innerHTML = md.render(src);
+  return div;
+}
+function count(div, sel) { return div.querySelectorAll(sel).length; }
+
+test('脚注：引用编号与文末列表', function () {
+  const div = renderDiv('正文[^a] 与[^b]。\n\n[^a]: 第一条 **加粗**。\n[^b]: 第二条。\n');
+  assert.equal(count(div, 'sup.md-fn-ref'), 2);
+  const section = div.querySelector('section.md-footnotes');
+  assert.ok(section, '缺少脚注区');
+  assert.equal(section.querySelectorAll('li').length, 2);
+  assert.equal(section.querySelector('li#fn-a').textContent.indexOf('加粗') >= 0, true);
+  assert.equal(div.textContent.indexOf('[^a]:'), -1);
+  assert.equal(div.querySelector('sup.md-fn-ref a').getAttribute('href'), '#fn-a');
+  assert.equal(section.querySelector('li#fn-b .md-fn-back').getAttribute('href'), '#fnref-b');
+});
+
+test('脚注：围栏代码里的定义与引用不处理', function () {
+  const div = renderDiv('```\n[^x]: 代码里的定义\n[^x]\n```\n');
+  assert.equal(count(div, 'sup.md-fn-ref'), 0);
+  assert.equal(count(div, '.md-footnotes'), 0);
+  assert.equal(div.querySelector('code').textContent.indexOf('[^x]: 代码里的定义') >= 0, true);
+});
+
+test('脚注：行内代码里的引用不识别，未引用定义往返不丢', function () {
+  const div = renderDiv('`[^k]` 文本\n\n[^k]: 定义 K\n');
+  assert.equal(count(div, 'sup.md-fn-ref'), 0);
+  assert.equal(count(div, '.md-footnotes'), 0);
+  assert.ok(div.querySelector('.md-footnotes-src'), '缺少隐藏定义缓存');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('[^k]: 定义 K') >= 0, '往返后定义丢失：\n' + back);
+});
+
+test('脚注：多行定义合并', function () {
+  const div = renderDiv('正文[^m]。\n\n[^m]: 第一行\n  第二行\n');
+  const li = div.querySelector('section.md-footnotes li');
+  assert.ok(li);
+  assert.equal(li.textContent.indexOf('第一行 第二行') >= 0, true);
+});
+
+test('提示块：五种类型', function () {
+  ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].forEach(function (type) {
+    const div = renderDiv('> [!' + type + ']\n> 内容 ' + type + '\n');
+    const quote = div.querySelector('blockquote.md-alert');
+    assert.ok(quote, type + ' 未生成 md-alert');
+    assert.equal(quote.getAttribute('data-alert'), type.toLowerCase());
+    assert.ok(quote.querySelector('.md-alert-title').textContent.length > 0);
+    assert.equal(quote.textContent.indexOf('[!' + type + ']'), -1, type + ' 标记未移除');
+    assert.equal(quote.textContent.indexOf('内容 ' + type) >= 0, true);
+  });
+});
+
+test('提示块：普通引用不受影响', function () {
+  const div = renderDiv('> 普通引用\n');
+  assert.equal(count(div, 'blockquote.md-alert'), 0);
+  assert.equal(div.querySelector('blockquote').textContent.indexOf('普通引用') >= 0, true);
+});
+
+test('高亮：==x== 生效，代码与比较式不动', function () {
+  const div = renderDiv('前 ==重点== 后，`==代码==`，a == b。\n');
+  assert.equal(count(div, 'mark.md-hl'), 1);
+  assert.equal(div.querySelector('mark.md-hl').textContent, '重点');
+  assert.equal(div.querySelector('code').textContent, '==代码==');
+  assert.equal(div.textContent.indexOf('a == b') >= 0, true);
+});
+
+test('任务列表：类名与勾选状态', function () {
+  const div = renderDiv('- [ ] 未完成\n- [x] 已完成\n');
+  assert.equal(count(div, 'li.task-list-item'), 2);
+  assert.equal(count(div, 'ul.contains-task-list'), 1);
+  const boxes = div.querySelectorAll('input[type="checkbox"]');
+  assert.equal(boxes.length, 2);
+  assert.equal(boxes[0].hasAttribute('checked'), false);
+  assert.equal(boxes[1].hasAttribute('checked'), true);
+});
+
+test('任务列表：有序列表同样补类名', function () {
+  const div = renderDiv('1. [ ] 一\n2. [x] 二\n');
+  assert.equal(count(div, 'li.task-list-item'), 2);
+  assert.equal(count(div, 'ol.contains-task-list'), 1);
+});
+
+test('往返：脚注 / 提示块 / 高亮 / 任务列表', function () {
+  const src = '正文[^a]。\n\n> [!TIP]\n> 提示 ==高亮==\n\n- [x] 完成\n\n[^a]: 脚注 **重点**。\n';
+  const back = md.toMarkdown(md.render(src));
+  assert.ok(back.indexOf('[^a]: 脚注') >= 0, '脚注定义丢失：\n' + back);
+  assert.ok(back.indexOf('==高亮==') >= 0, '高亮丢失：\n' + back);
+  assert.ok(/\[!TIP\]/.test(back), '提示块标记丢失：\n' + back);
+  assert.ok(/- \[x\] 完成/.test(back), '任务列表丢失：\n' + back);
+  const again = renderDiv(back);
+  assert.equal(count(again, 'sup.md-fn-ref'), 1);
+  assert.equal(count(again, 'blockquote.md-alert-tip'), 1);
+  assert.equal(count(again, 'mark.md-hl'), 1);
+  assert.equal(count(again, 'li.task-list-item'), 1);
+});
+
+test('往返：再次序列化不重复脚注定义', function () {
+  const src = '正文[^a]。\n\n[^a]: 脚注。\n';
+  const once = md.toMarkdown(md.render(src));
+  const twice = md.toMarkdown(md.render(once));
+  assert.equal((twice.match(/\[\^a\]:/g) || []).length, 1, twice);
+  assert.equal(twice.indexOf('正文'), 0, twice);
+});
+
+test('基线：标题 slug 仍生效', function () {
+  const div = renderDiv('# 标题一\n\n## 标题一\n');
+  assert.equal(div.querySelector('h1').id, '标题一');
+  assert.equal(div.querySelectorAll('h2')[0].id, '标题一-2');
+});
+
+console.log('\n通过 ' + passed + '，失败 ' + failed);
+if (failed) process.exitCode = 1;
