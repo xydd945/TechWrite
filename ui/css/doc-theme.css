@@ -86,6 +86,41 @@ article pre code{background:none;border:0;padding:0;font-size:.86em}
 article blockquote{margin:1.1em 0;padding:.5em 1em;border-left:3px solid var(--line);
   background:var(--paper-2);color:var(--ink-soft);font-size:.97em}
 article blockquote p{margin:.3em 0}
+/* ---------- 扩展 Markdown：提示块 / 高亮 / 脚注 / 任务列表 ---------- */
+article .md-alert{--md-alert-line:var(--term-slate);margin:1.15em 0;padding:.55em .95em .6em;
+  border-left:3px solid var(--md-alert-line);background:var(--paper-2);color:var(--ink);
+  font-size:.97em;border-radius:2px;orphans:3;widows:3}
+@supports (background:color-mix(in srgb,red 10%,transparent)){
+  article .md-alert{background:color-mix(in srgb,var(--md-alert-line) 9%,transparent)}
+}
+article .md-alert>p{margin:.25em 0}
+article .md-alert>.md-alert-title{margin:0 0 .3em;font:700 .78em/1.5 var(--font-mono);
+  letter-spacing:.09em;text-transform:uppercase;color:var(--md-alert-line)}
+article .md-alert-note{--md-alert-line:var(--term-blue)}
+article .md-alert-tip{--md-alert-line:var(--term-green)}
+article .md-alert-important{--md-alert-line:var(--term-purple)}
+article .md-alert-warning{--md-alert-line:var(--term-ochre)}
+article .md-alert-caution{--md-alert-line:var(--term-red)}
+article mark.md-hl{background:var(--hl-bg);color:inherit;border-radius:2px;padding:0 .12em;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone}
+article .md-footnotes{margin:2.2em 0 0;padding-top:1em;border-top:1px solid var(--line-soft);
+  font-size:.9em;color:var(--ink-soft)}
+article .md-footnotes-title{margin:0 0 .5em;font:700 .78em/1.5 var(--font-mono);letter-spacing:.12em;
+  text-transform:uppercase;color:var(--ink-faint)}
+article .md-footnotes ol{margin:0;padding-left:1.55em}
+article .md-footnotes li{margin:.35em 0;line-height:1.75}
+article .md-footnotes li:target{background:var(--accent-bg)}
+article .md-fn-ref{font-size:.72em;line-height:0;vertical-align:super}
+article .md-fn-ref a{color:var(--accent-link);text-decoration:none;padding:0 .1em}
+article .md-fn-back{color:var(--ink-faint);text-decoration:none;margin-left:.25em}
+article sup.footnote-reference{font-size:.72em;line-height:0;vertical-align:super}
+article sup.footnote-reference a{color:var(--accent-link);text-decoration:none}
+article .footnote-definition{font-size:.9em;color:var(--ink-soft);margin:.35em 0}
+article .footnote-definition sup{font-weight:700;margin-right:.35em;color:var(--accent)}
+article li.task-list-item{list-style:none;margin-left:-1.15em}
+article li.task-list-item>input[type="checkbox"]{margin:0 .45em 0 0;vertical-align:-.08em;
+  accent-color:var(--accent)}
+article ul.contains-task-list,article ol.contains-task-list{padding-left:1.2em}
 article table{width:100%;border-collapse:collapse;margin:1em 0 1.4em;font-size:14px;line-height:1.7}
 article th,article td{border:1px solid var(--line);padding:7px 10px;vertical-align:top;text-align:left}
 article th{background:var(--paper-2);font-weight:700}

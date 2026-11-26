@@ -263,19 +263,304 @@ window.SF.markdown = (function () {
     return { markdown: result, count: count, changed: result !== String(markdown == null ? '' : markdown) };
   }
 
+  /* ---------- 扩展语法：脚注 / 提示块 / 高亮 / 任务列表 ---------- */
+  var ALERT_LABELS = { note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心' };
+  var FN_DEF_RE = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
+  var FN_REF_RE = /^\[\^([^\]\s]+)\]/;
+
+  function escapeAttr(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
+      if (ch === '&') return '&amp;';
+      if (ch === '<') return '&lt;';
+      if (ch === '>') return '&gt;';
+      if (ch === '"') return '&quot;';
+      return '&#39;';
+    });
+  }
+
+  /* 抽出脚注定义行，正文里只保留引用占位。 */
+  function preprocessFootnotes(source) {
+    var lines = String(source || '').split('\n');
+    var state = { defs: Object.create(null), defOrder: [], numbers: Object.create(null), order: [] };
+    var kept = [];
+    var fence = '';
+    var i;
+    for (i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var fm = line.match(/^\s*(`{3,}|~{3,})/);
+      if (fm) {
+        var ch = fm[1].charAt(0);
+        if (!fence) fence = ch;
+        else if (fence === ch) fence = '';
+        kept.push(line);
+        continue;
+      }
+      if (fence) { kept.push(line); continue; }
+      var dm = line.match(FN_DEF_RE);
+      if (dm) {
+        var id = dm[1];
+        var body = dm[2] || '';
+        var j = i + 1;
+        while (j < lines.length && lines[j].trim() && /^(?: {2,}|\t)/.test(lines[j])) {
+          body += (body ? ' ' : '') + lines[j].replace(/^(?: {2,}|\t)+/, '');
+          j += 1;
+        }
+        if (!(id in state.defs)) {
+          state.defs[id] = body;
+          state.defOrder.push(id);
+        }
+        kept.push('');
+        i = j - 1;
+        continue;
+      }
+      kept.push(line);
+    }
+    fence = '';
+    for (var k = 0; k < kept.length; k += 1) {
+      var ln = kept[k];
+      var f2 = ln.match(/^\s*(`{3,}|~{3,})/);
+      if (f2) {
+        var c2 = f2[1].charAt(0);
+        if (!fence) fence = c2;
+        else if (fence === c2) fence = '';
+        continue;
+      }
+      if (fence) continue;
+      kept[k] = replaceFootnoteRefs(ln, state);
+    }
+    state.text = kept.join('\n');
+    return state;
+  }
+
+  /* 行内替换 [^id]；跳过行内代码、原始 HTML 标签与反斜杠转义。 */
+  function replaceFootnoteRefs(line, state) {
+    var out = '';
+    var i = 0;
+    while (i < line.length) {
+      var ch = line.charAt(i);
+      if (ch === '\\') { out += line.substr(i, 2); i += 2; continue; }
+      if (ch === '`') {
+        var run = 1;
+        while (line.charAt(i + run) === '`') run += 1;
+        var close = line.indexOf(new Array(run + 1).join('`'), i + run);
+        if (close < 0) { out += line.slice(i); break; }
+        out += line.slice(i, close + run);
+        i = close + run;
+        continue;
+      }
+      if (ch === '<') {
+        var tagEnd = line.indexOf('>', i);
+        if (tagEnd > i) { out += line.slice(i, tagEnd + 1); i = tagEnd + 1; continue; }
+      }
+      if (ch === '[' && line.charAt(i + 1) === '^') {
+        var m = FN_REF_RE.exec(line.slice(i));
+        if (m && (m[1] in state.defs)) {
+          var id = m[1];
+          if (!(id in state.numbers)) {
+            state.numbers[id] = state.order.length + 1;
+            state.order.push(id);
+          }
+          var safe = escapeAttr(id);
+          out += '<sup class="md-fn-ref" id="fnref-' + safe + '">' +
+            '<a href="#fn-' + safe + '" role="doc-noteref">' + state.numbers[id] + '</a></sup>';
+          i += m[0].length;
+          continue;
+        }
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+
+  /* 文末渲染脚注正文（按首次引用顺序编号）；未引用定义存在隐藏节点里，保存时不丢。 */
+  function appendFootnotes(root, state) {
+    if (!state || !state.defOrder.length) return;
+    var defsJson = JSON.stringify(state.defOrder.map(function (id) {
+      return { id: id, body: state.defs[id] };
+    }));
+    if (!state.order.length) {
+      var cache = document.createElement('div');
+      cache.className = 'md-footnotes-src';
+      cache.setAttribute('hidden', 'hidden');
+      cache.setAttribute('data-sf-fn-src', defsJson);
+      root.appendChild(cache);
+      return;
+    }
+    var section = document.createElement('section');
+    section.className = 'md-footnotes';
+    section.setAttribute('role', 'doc-endnotes');
+    section.setAttribute('data-sf-fn-src', defsJson);
+    var title = document.createElement('p');
+    title.className = 'md-footnotes-title';
+    title.textContent = '脚注';
+    var list = document.createElement('ol');
+    state.order.forEach(function (id) {
+      var li = document.createElement('li');
+      li.id = 'fn-' + id;
+      var body = state.defs[id] || '';
+      if (typeof marked !== 'undefined' && marked.parseInline) {
+        try { li.innerHTML = marked.parseInline(body); } catch (e) { li.textContent = body; }
+      } else {
+        li.textContent = body;
+      }
+      var back = document.createElement('a');
+      back.className = 'md-fn-back';
+      back.setAttribute('href', '#fnref-' + id);
+      back.setAttribute('role', 'doc-backlink');
+      back.setAttribute('aria-label', '返回正文');
+      back.textContent = '↩';
+      li.appendChild(document.createTextNode(' '));
+      li.appendChild(back);
+      list.appendChild(li);
+    });
+    section.appendChild(title);
+    section.appendChild(list);
+    root.appendChild(section);
+  }
+
+  /* DOM -> Markdown 前收集展示层数据；语法还原交给 turndown 自定义规则，
+     避免先把语法替换成文本、再被 turndown 转义成 \[^a\] 之类的形式。 */
+  function collectExtensions(holder) {
+    var result = { order: [], raw: Object.create(null), edited: Object.create(null) };
+    var section = holder.querySelector('section.md-footnotes, .md-footnotes-src');
+    if (section) {
+      try {
+        JSON.parse(section.getAttribute('data-sf-fn-src') || '[]').forEach(function (item) {
+          if (!item || !item.id) return;
+          result.order.push(item.id);
+          result.raw[item.id] = item.body || '';
+        });
+      } catch (e) { /* ignore malformed cache */ }
+    }
+    /* 提示块的类型标题是渲染层装饰，不属于 Markdown 正文。 */
+    Array.prototype.forEach.call(holder.querySelectorAll('blockquote.md-alert .md-alert-title'), function (title) {
+      if (title.parentNode) title.parentNode.removeChild(title);
+    });
+    if (section) {
+      Array.prototype.forEach.call(section.querySelectorAll('li'), function (li) {
+        var id = String(li.id || '').replace(/^fn-/, '');
+        if (!id) return;
+        var back = li.querySelector('.md-fn-back');
+        if (back && back.parentNode) back.parentNode.removeChild(back);
+        if (result.order.indexOf(id) < 0) result.order.push(id);
+        result.edited[id] = li.innerHTML;
+      });
+    }
+    return result;
+  }
+
+  function removePrefix(el, count) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    var left = count;
+    while (left > 0 && (node = walker.nextNode())) {
+      var value = node.nodeValue || '';
+      var take = Math.min(left, value.length);
+      node.nodeValue = value.slice(take);
+      left -= take;
+    }
+    return left === 0;
+  }
+
+  /* > [!NOTE] 等 GitHub 风格提示块。 */
+  function applyAlerts(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('blockquote'), function (quote) {
+      var first = quote.firstElementChild;
+      while (first && first.nodeName !== 'P') first = first.nextElementSibling;
+      if (!first) return;
+      var raw = first.textContent || '';
+      var trimmed = raw.replace(/^\s+/, '');
+      var m = trimmed.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i);
+      if (!m) return;
+      if (!removePrefix(first, (raw.length - trimmed.length) + m[0].length)) return;
+      var type = m[1].toLowerCase();
+      quote.classList.add('md-alert', 'md-alert-' + type);
+      quote.setAttribute('data-alert', type);
+      var label = document.createElement('p');
+      label.className = 'md-alert-title';
+      label.textContent = ALERT_LABELS[type] || type.toUpperCase();
+      quote.insertBefore(label, first);
+      if (!(first.textContent || '').trim() && !first.children.length) quote.removeChild(first);
+    });
+  }
+
+  /* ==高亮==（不处理行内代码与已有 mark）。 */
+  function markTextNode(node) {
+    var text = node.nodeValue || '';
+    var re = /==([^=\n]+)==/g;
+    var match;
+    var last = 0;
+    var frag = null;
+    while ((match = re.exec(text))) {
+      var inner = match[1];
+      if (!/^[^=\s](?:[^=\n]*[^=\s])?$/.test(inner)) continue;
+      if (!frag) frag = document.createDocumentFragment();
+      if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+      var mark = document.createElement('mark');
+      mark.className = 'md-hl';
+      mark.textContent = inner;
+      frag.appendChild(mark);
+      last = match.index + match[0].length;
+    }
+    if (!frag) return;
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+
+  function applyHighlights(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var parent = node.parentNode;
+        var value = node.nodeValue || '';
+        if (!parent || value.indexOf('==') < 0) return NodeFilter.FILTER_REJECT;
+        if (parent.closest && parent.closest('pre,code,kbd,samp,mark,script,style,.md-alert-title')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    }, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    nodes.forEach(markTextNode);
+  }
+
+  /* marked 只输出裸 checkbox，这里补上 GitHub 风格的类名。 */
+  function applyTaskLists(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('li > input[type="checkbox"]'), function (box) {
+      var li = box.parentNode;
+      if (!li || li.nodeName !== 'LI') return;
+      li.classList.add('task-list-item');
+      var list = li.parentNode;
+      if (list && (list.nodeName === 'UL' || list.nodeName === 'OL')) list.classList.add('contains-task-list');
+    });
+  }
+
+  /* 对 marked 与 Rust 两条渲染路径统一做后处理。 */
+  function postProcess(root) {
+    applyAlerts(root);
+    applyHighlights(root);
+    applyTaskLists(root);
+  }
+
   function render(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.notes) text = SF.notes.preprocessMarkdown(text);
     if (SF.links) text = SF.links.preprocessMarkdown(text);
     if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
+    var footnotes = preprocessFootnotes(text);
+    text = footnotes.text;
     if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
     var html = marked.parse(text, { gfm: true, breaks: false });
     var holder = document.createElement('div');
     holder.innerHTML = html;
+    appendFootnotes(holder, footnotes);
     if (SF.math) SF.math.renderIn(holder);
     ensureHeadingIds(holder);
     buildFigures(holder);
+    postProcess(holder);
     if (SF.regmap) SF.regmap.renderIn(holder);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
     return holder.innerHTML;
@@ -287,21 +572,27 @@ window.SF.markdown = (function () {
     if (SF.links) text = SF.links.preprocessMarkdown(text);
     if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
+    /* Rust 快路径同样先抽脚注，避免大文档走 pulldown 原生脚注、小文档走 JS
+       脚注造成两种 DOM 结构与保存行为不一致。 */
+    var footnotes = preprocessFootnotes(text);
+    text = footnotes.text;
     var api = window.SF.api;
     if (api && api.available && text.length >= 40000) {
       try {
         var html = await api.renderMarkdown(text);
         var holder = document.createElement('div');
         holder.innerHTML = html;
+        appendFootnotes(holder, footnotes);
         if (SF.math) SF.math.renderIn(holder);
         ensureHeadingIds(holder);
         buildFigures(holder);
+        postProcess(holder);
         if (SF.regmap) SF.regmap.renderIn(holder);
         if (SF.wavedrom) SF.wavedrom.renderIn(holder);
         return holder.innerHTML;
       } catch (e) { /* fall back to marked */ }
     }
-    return render(text);
+    return render(source);
   }
 
   function unwrapMarks(root) {
@@ -405,6 +696,7 @@ window.SF.markdown = (function () {
     } else {
       return '';
     }
+    var footnoteDefs = collectExtensions(holder);
     /* 参考文献是 citeproc 根据引用动态生成的展示层，不属于 Markdown 正文；
        序列化回 Markdown 前必须丢掉，否则每次保存都会把旧列表固化进正文。 */
     SF.$$('[data-sf-bib]', holder).forEach(function (el) { el.parentNode.removeChild(el); });
@@ -435,6 +727,50 @@ window.SF.markdown = (function () {
     if (window.turndownPluginGfm && turndownPluginGfm.gfm) {
       service.use(turndownPluginGfm.gfm);
     }
+
+    /* 渲染扩展在 DOM 里是展示结构（sup/mark/blockquote.md-alert），直接交给
+       turndown 会输出 \[^a\]、\==x\== 这类转义文本，保存后语法失效。
+       这里用显式规则输出原始语法，保证 DOM→Markdown 无损往返。 */
+    service.addRule('sfFootnoteRef', {
+      filter: function (node) {
+        return node.nodeName === 'SUP' && node.classList.contains('md-fn-ref');
+      },
+      replacement: function (content, node) {
+        var id = String(node.getAttribute('id') || '').replace(/^fnref-/, '');
+        return id ? '[^' + id + ']' : content;
+      }
+    });
+    service.addRule('sfMark', {
+      filter: function (node) {
+        return node.nodeName === 'MARK' && node.classList.contains('md-hl');
+      },
+      replacement: function (content) { return '==' + content + '=='; }
+    });
+    service.addRule('sfAlert', {
+      filter: function (node) {
+        return node.nodeName === 'BLOCKQUOTE' && node.classList.contains('md-alert');
+      },
+      replacement: function (content, node) {
+        var type = (node.getAttribute('data-alert') || 'note').toUpperCase();
+        var body = String(content || '').replace(/^\n+|\n+$/g, '');
+        var lines = body ? body.split('\n') : [''];
+        return '> [!' + type + ']' + '\n' + lines.map(function (line) {
+          return line ? '> ' + line : '>';
+        }).join('\n') + '\n\n';
+      }
+    });
+    service.addRule('sfFootnotes', {
+      filter: function (node) {
+        return node.nodeName === 'SECTION' && node.classList.contains('md-footnotes');
+      },
+      replacement: function () { return ''; }
+    });
+    service.addRule('sfFootnotesCache', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('md-footnotes-src');
+      },
+      replacement: function () { return ''; }
+    });
 
     /* GFM 插件的表格规则遇到空单元格/<br> 会输出断行（| / | / ...），
        把一张空表格写成多行伪表格。这里用明确的 GFM 表格规则接管：
@@ -642,12 +978,27 @@ window.SF.markdown = (function () {
     markdown = markdown.split('\n').map(function (line) {
       if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return line; }
       if (fence) return line;
-      return line.replace(/^(\s*)(\d+)\.\s{2,}/, '$1$2. ');
+      return line.replace(/^(\s*)(\d+)\.\s{2,}/, '$1$2. ')
+        /* turndown 会在任务列表复选框前后补空格（-   [x]  完成），统一成一行。 */
+        .replace(/^(\s*)([-*+])\s{2,}(\[[ xX]\])\s{2,}/, '$1$2 $3 ');
     }).join('\n');
     /* 参考文献条目是「- [编号] 正文」，turndown 会把方括号转义成 \[ \]；
        这里还原成未转义形式，保证条目能被 parseReferences 识别，且多次往返不会累积反斜杠。 */
     markdown = markdown.replace(/^([ \t]*)([-*+])[ \t]+\\\[([^\]\\\n]+)\\\][ \t]+/gm, '$1$2 [$3] ');
     markdown = markdown.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
+    if (footnoteDefs.order.length) {
+      var defLines = footnoteDefs.order.map(function (id) {
+        var body = footnoteDefs.edited[id] !== undefined ?
+          service.turndown(footnoteDefs.edited[id]) : footnoteDefs.raw[id];
+        var rows = String(body || '').replace(/\r/g, '').split('\n')
+          .map(function (line) { return line.trim(); })
+          .filter(function (line) { return line; });
+        if (!rows.length) rows = [''];
+        return '[^' + id + ']: ' + rows[0] +
+          (rows.length > 1 ? '\n' + rows.slice(1).map(function (line) { return '  ' + line; }).join('\n') : '');
+      });
+      markdown = markdown ? markdown + '\n\n' + defLines.join('\n') : defLines.join('\n');
+    }
     var noteItems = opts.notes;
     if (noteItems === undefined && SF.notes) noteItems = SF.notes.fromDom(holder);
     if (noteItems && noteItems.length && SF.notes) return SF.notes.appendBlock(markdown, noteItems);
