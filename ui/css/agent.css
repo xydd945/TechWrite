@@ -53,7 +53,10 @@ body.agent-open #agent-launcher { display: none; }
   padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--line-soft);
   background: var(--paper);
+  cursor: grab;
+  user-select: none;
 }
+.agent-head button, .agent-head input, .agent-head textarea, .agent-head select, .agent-head a { cursor: pointer; }
 .agent-head-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .agent-head-title strong { font-size: 13px; letter-spacing: .03em; white-space: nowrap; }
 .agent-head-title span { font-size: 10.5px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -544,6 +547,7 @@ body.agent-open #agent-launcher { display: none; }
 .agent-resize-sw { bottom: 0; left: 0; width: 14px; height: 14px; cursor: nesw-resize; }
 #agent-panel.agent-resizing { user-select: none; cursor: var(--agent-resize-cursor, nwse-resize); }
 #agent-panel.agent-resizing * { cursor: var(--agent-resize-cursor, nwse-resize) !important; }
+#agent-panel.agent-moving, #agent-panel.agent-moving * { cursor: grabbing !important; user-select: none; }
 
 @keyframes agent-pulse { 0%, 100% { opacity: .45; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
 @keyframes agent-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
