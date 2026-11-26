@@ -6,6 +6,7 @@
 <title>TechWriter</title>
 <link rel="stylesheet" href="css/doc-theme.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/git.css">
 <link rel="stylesheet" href="css/agent.css">
 </head>
 <body>
@@ -23,6 +24,7 @@
     <div class="doc-line">
       <span id="doc-title">未打开文档</span>
       <span id="save-status" role="status" aria-live="polite">就绪</span>
+      <span id="doc-author" class="doc-author" title="文档作者"></span>
     </div>
     <div id="doc-path" class="doc-path">打开文件夹或选择一份文档</div>
   </div>
@@ -79,6 +81,11 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></svg>
     <span class="ab-badge" id="ref-count">0</span>
     <span class="ab-label">参考</span>
+  </button>
+  <button class="activity" type="button" data-view="git" title="Git" aria-label="Git 版本控制" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M8.2 6.8L15.8 7.7M6 16c4-1 6-4 7.5-6.2"/></svg>
+    <span class="ab-badge" id="git-count">0</span>
+    <span class="ab-label">Git</span>
   </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
@@ -301,6 +308,55 @@
       <div id="refs-empty" class="tree-empty">文献库为空。点击「+ 文献」新建，或从文献库文件导入。</div>
     </div>
 
+    <div id="git-panel" class="side-panel hidden">
+      <div class="git-repo-head">
+        <div class="git-repo-meta">
+          <span id="git-repo-name">未检测到仓库</span>
+          <small id="git-repo-path">—</small>
+        </div>
+        <button id="git-refresh" type="button" title="刷新 Git 状态" aria-label="刷新 Git 状态">⟳</button>
+      </div>
+      <div id="git-empty" class="tree-empty">当前工作区不在 Git 仓库内。<br>把工作区放进一个 Git 仓库后即可查看版本轨迹。</div>
+      <div id="git-content" class="hidden">
+        <div class="git-branch-row">
+          <span class="git-branch-name" id="git-branch-name">—</span>
+          <span class="git-sync-pill" id="git-sync-pill">同步</span>
+        </div>
+        <div class="git-toolbar">
+          <button id="git-fetch" type="button" title="git fetch --prune">获取</button>
+          <button id="git-pull" type="button" title="git pull --ff-only">拉取</button>
+          <button id="git-push" type="button" title="git push">推送</button>
+        </div>
+        <div id="git-notice" class="git-notice hidden"></div>
+
+        <details class="git-section" open>
+          <summary>变更 <span id="git-change-count" class="git-count">0</span></summary>
+          <div id="git-changes" class="git-changes"></div>
+          <textarea id="git-message" class="git-message" rows="3" placeholder="提交说明（必填）" aria-label="提交说明"></textarea>
+          <div class="git-actions">
+            <button id="git-commit" type="button" class="git-primary">提交所选</button>
+            <button id="git-stash" type="button">暂存全部</button>
+          </div>
+        </details>
+
+        <details class="git-section">
+          <summary>历史</summary>
+          <label class="git-check"><input type="checkbox" id="git-log-all"> 所有分支与标签</label>
+          <div id="git-log" class="git-log"></div>
+        </details>
+
+        <details class="git-section">
+          <summary>分支</summary>
+          <div id="git-branches" class="git-branches"></div>
+        </details>
+
+        <details class="git-section">
+          <summary>暂存</summary>
+          <div id="git-stashes" class="git-stashes"></div>
+        </details>
+      </div>
+    </div>
+
   </div>
 </aside>
 <div id="sb-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"></div>
@@ -321,6 +377,7 @@
       <option value="annex">附录</option>
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
+      <option value="git">Git</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
   </div>
@@ -1497,6 +1554,32 @@
       </details>
     </div>
   </div>
+  <details class="settings-section">
+    <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>用户与 Git</summary>
+    <div class="settings-section-body">
+      <div class="settings-profile-row">
+        <div id="settings-profile-preview" class="settings-profile-preview"></div>
+        <div class="settings-profile-fields">
+          <label class="field-label">名字
+            <input id="settings-profile-name" type="text" maxlength="40" placeholder="用于提交作者和标注标签">
+          </label>
+          <label class="field-label">邮箱
+            <input id="settings-profile-email" type="email" placeholder="用于 Git 提交作者">
+          </label>
+        </div>
+      </div>
+      <div class="settings-profile-row">
+        <label class="field-label">首字母
+          <input id="settings-profile-initials" type="text" maxlength="3" placeholder="自动">
+        </label>
+        <label class="field-label">头像颜色
+          <input id="settings-profile-color" type="color" value="#61afef">
+        </label>
+      </div>
+      <label class="settings-check"><input type="checkbox" id="settings-git-autopull"> 打开工作区后自动拉取（仅在干净且仅落后时执行）</label>
+      <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.techwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
+    </div>
+  </details>
   <div class="settings-section">
     <div class="settings-section-title">项目主页</div>
     <p class="settings-hint">源码与问题反馈：<a id="help-repo" href="https://gitee.com/wymvelyaten/tech-writer">gitee.com/wymvelyaten/tech-writer</a></p>
@@ -1504,6 +1587,38 @@
   </div>
   <div class="annot-editor-btns">
     <button id="help-close" type="button">关闭</button>
+  </div>
+</div>
+
+<div id="git-diff-modal" class="git-modal hidden" role="dialog" aria-modal="true" aria-labelledby="git-diff-title">
+  <div class="git-modal-card">
+    <div class="git-modal-head">
+      <span id="git-diff-title">提交差异</span>
+      <button id="git-diff-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <pre id="git-diff-body" class="git-diff-body"></pre>
+    <div class="git-modal-actions">
+      <button id="git-diff-switch" type="button" class="git-primary hidden">切换到此提交</button>
+      <button id="git-diff-cancel" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="git-dirty-modal" class="git-modal hidden" role="dialog" aria-modal="true" aria-labelledby="git-dirty-title">
+  <div class="git-modal-card git-modal-small">
+    <div class="git-modal-head">
+      <span id="git-dirty-title">工作区有未提交修改</span>
+      <button id="git-dirty-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="git-dirty-body">
+      <p id="git-dirty-text">切换分支或提交前需要先处理这些修改。</p>
+      <p class="settings-hint">选择「去提交」会关闭本提示并聚焦提交说明；「暂存并切换」会执行 git stash（包含未跟踪文件）。</p>
+    </div>
+    <div class="git-modal-actions">
+      <button id="git-dirty-commit" type="button">去提交</button>
+      <button id="git-dirty-stash" type="button" class="git-primary">暂存并切换</button>
+      <button id="git-dirty-cancel" type="button">取消</button>
+    </div>
   </div>
 </div>
 
@@ -1533,6 +1648,9 @@
 <script src="vendor/wavedrom-skin-default.js"></script>
 <script src="js/core.js"></script>
 <script src="js/api.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/collab.js"></script>
+<script src="js/git.js"></script>
 <script src="js/notes.js"></script>
 <script src="js/links.js"></script>
 <script src="js/citations.js"></script>

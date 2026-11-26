@@ -138,6 +138,14 @@ window.SF.createAnnotations = function (options) {
   function marksOf(id) {
     return SF.$$('mark.annot[data-annot-id="' + id + '"]', doc);
   }
+  function stampAuthor(item) {
+    if (window.SF.collab) window.SF.collab.stamp(item);
+    return item;
+  }
+  function touchEditor(item) {
+    if (window.SF.collab) window.SF.collab.touch(item);
+    return item;
+  }
   function compare(a, b) {
     var pa = a.path || [], pb = b.path || [];
     for (var i = 0; i < Math.min(pa.length, pb.length); i++) {
@@ -158,6 +166,22 @@ window.SF.createAnnotations = function (options) {
       quote.className = 'annot-item-quote';
       quote.textContent = '“' + shorten(a.quote, 70) + '”';
       li.appendChild(quote);
+      var author = window.SF.collab ? window.SF.collab.authorOf(a) : null;
+      if (author) {
+        var authorEl = document.createElement('div');
+        authorEl.className = 'annot-item-author';
+        if (window.SF.profile) authorEl.innerHTML = window.SF.profile.avatarHtml(author);
+        var authorName = document.createElement('span');
+        authorName.textContent = author.name;
+        authorEl.appendChild(authorName);
+        if (a.lastEditorName && a.lastEditorName !== author.name) {
+          var edited = document.createElement('span');
+          edited.className = 'annot-item-edited';
+          edited.textContent = '最近编辑：' + a.lastEditorName;
+          authorEl.appendChild(edited);
+        }
+        li.appendChild(authorEl);
+      }
       if (a.note) {
         var note = document.createElement('div');
         note.className = 'annot-item-note';
@@ -190,6 +214,7 @@ window.SF.createAnnotations = function (options) {
       note: note || '',
       created: Date.now()
     };
+    stampAuthor(annotation);
     dropOverlaps(annotation.path, annotation.start, annotation.end, annotation.type === 'note' ? ['hl', 'note'] : ['hl']);
     if (!applyAnn(annotation)) {
       SF.toast('无法定位所选文字，请重新选择');
@@ -536,6 +561,7 @@ window.SF.createAnnotations = function (options) {
     if (editing) {
       editing.note = value;
       editing.type = value ? 'note' : 'hl';
+      touchEditor(editing);
       marksOf(editing.id).forEach(function (mark) {
         mark.classList.toggle('annot-note', !!value);
         mark.classList.toggle('annot-hl', !value);
@@ -601,6 +627,7 @@ window.SF.createAnnotations = function (options) {
       path: info.path, start: info.start, end: info.end, quote: info.quote,
       type: type === 'note' ? 'note' : 'hl', note: note || '', created: Date.now()
     };
+    stampAuthor(annotation);
     dropOverlaps(annotation.path, annotation.start, annotation.end, annotation.type === 'note' ? ['hl', 'note'] : ['hl']);
     if (!applyAnn(annotation)) {
       SF.toast('无法定位所选文字，请重新选择');
@@ -620,7 +647,12 @@ window.SF.createAnnotations = function (options) {
     return list.map(function (a) {
       return {
         id: a.id, path: a.path, start: a.start, end: a.end,
-        quote: a.quote, type: a.type, note: a.note, created: a.created
+        quote: a.quote, type: a.type, note: a.note, created: a.created,
+        authorId: a.authorId, authorName: a.authorName,
+        authorInitials: a.authorInitials, authorColor: a.authorColor,
+        lastEditorId: a.lastEditorId, lastEditorName: a.lastEditorName,
+        lastEditorInitials: a.lastEditorInitials, lastEditorColor: a.lastEditorColor,
+        updatedAt: a.updatedAt
       };
     });
   }

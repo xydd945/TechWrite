@@ -19,6 +19,7 @@
   var editorScrollThumb = document.getElementById('editor-scrollbar-thumb');
   var docTitle = document.getElementById('doc-title');
   var docPath = document.getElementById('doc-path');
+  var docAuthor = document.getElementById('doc-author');
   var statusEl = document.getElementById('save-status');
   var wordEl = document.getElementById('word-count');
   var footLeft = document.getElementById('foot-left');
@@ -150,8 +151,8 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git'];
+  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
@@ -212,7 +213,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -446,7 +447,8 @@
     'reg-count': 'registers',
     'annex-count': 'annex',
     'kb-count': 'kb',
-    'ref-count': 'refs'
+    'ref-count': 'refs',
+    'git-count': 'git'
   };
   function parseCount(el) {
     var n = parseInt(String(el && el.textContent || '').trim(), 10);
@@ -557,6 +559,7 @@
     if (name === 'figures') renderFiguresPanel();
     if (name === 'annex' || name === 'refs') renderSections();
     if (name === 'kb') openKnowledgeBase();
+    if (name === 'git' && SF.git) SF.git.refresh();
   }
   function setRightView(name) {
     if (name !== 'control' && SIDE_VIEWS.indexOf(name) < 0) name = 'control';
@@ -575,6 +578,7 @@
     if (name === 'figures') renderFiguresPanel();
     if (name === 'annex' || name === 'refs') renderSections();
     if (name === 'kb') openKnowledgeBase();
+    if (name === 'git' && SF.git) SF.git.refresh();
   }
 
   /* ---------- 节点图谱 ---------- */
@@ -628,10 +632,21 @@
       if (!info) { SF.toast('节点需要选择同一段落内的文字'); return null; }
       var added = SF.links.insertAnchor(info, label || '锚点');
       if (!added) { SF.toast('无法在此处创建锚点'); return null; }
+      if (window.SF.collab && added.el) {
+        var author = SF.collab.currentAuthor();
+        if (author) {
+          added.el.setAttribute('data-author-id', author.id);
+          added.el.setAttribute('data-author-name', author.name);
+          added.el.setAttribute('data-author-initials', author.initials || '');
+          added.el.setAttribute('data-author-color', author.color || '');
+          added.el.setAttribute('data-author-created', String(Date.now()));
+        }
+      }
       markDirty();
       refreshLinksPanel();
       scheduleSave();
       scheduleNodeGraph(30, true);
+      setTimeout(function () { if (kbMap && kbMap.saveView) kbMap.saveView(); }, 160);
       return 'anchor:' + added.id;
     }
     return null;
@@ -914,6 +929,7 @@
       getDoc: function () { return doc; },
       getAnnotations: function () { return annotations ? annotations.getList() : []; },
       getCurrentPath: function () { return current.path; },
+      getDocMeta: function () { return current.docMeta || null; },
       getRoot: function () { return workspace.getRoot(); },
       openDoc: function (path) { openFile(path); },
       openFile: openFile,
@@ -1066,6 +1082,12 @@
       }
       store('sf-desk-workspace', root);
       await workspace.setRoot(root);
+      if (SF.collab) SF.collab.resetRoot();
+      if (SF.profile) {
+        await SF.profile.load();
+        await SF.profile.publish();
+      }
+      if (SF.git) SF.git.onWorkspaceChanged();
       loadTermTables();
       loadTermStyle();
       applyTermStyle();
@@ -1768,7 +1790,23 @@
         tab.previewCacheMd = '';
       }
       setDocLoaded(true);
-      annotations.load(loadAnnotations());
+      var annotationItems = await loadAnnotationsFor(current.path);
+      if (tabSeq !== showTabSeq) return;
+      annotations.load(annotationItems);
+      if (SF.collab && !current.temp) {
+        try {
+          var meta = await SF.collab.ensureDocMeta(current.path);
+          if (tabSeq !== showTabSeq || current.path !== tab.path) return;
+          current.docMeta = meta;
+          renderDocMeta(meta);
+        } catch (err) {
+          current.docMeta = null;
+          renderDocMeta(null);
+        }
+      } else {
+        current.docMeta = null;
+        renderDocMeta(null);
+      }
       /* 文献库已在切换标签前载入，这里只接回结果并决定是否落盘。 */
       if (resolved.entries) refLib.entries = resolved.entries;
       refLib.fromFile = resolved.fromFile;
@@ -1800,6 +1838,8 @@
     } else if (current.kind === 'code') {
       setDocLoaded(true);
       annotations.load([]);
+      current.docMeta = null;
+      renderDocMeta(null);
       outline.clear();
       slash.close();
       codeLabel.textContent = codeLabelOf(current.path);
@@ -1813,6 +1853,8 @@
     } else {
       setDocLoaded(false);
       annotations.load([]);
+      current.docMeta = null;
+      renderDocMeta(null);
       renderViewer(tab);
       setStatus(current.kind === 'pdf' ? 'PDF 预览' : (current.kind === 'binary' ? '临时文件（不可预览）' : '图片预览'), false);
       footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : (current.kind === 'binary' ? '临时文件' : '图片')) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
@@ -2070,6 +2112,12 @@
       var root = await api.setWorkspace(picked);
       store('sf-desk-workspace', root);
       await workspace.setRoot(root);
+      if (SF.collab) SF.collab.resetRoot();
+      if (SF.profile) {
+        await SF.profile.load();
+        await SF.profile.publish();
+      }
+      if (SF.git) SF.git.onWorkspaceChanged();
       await closeAllTabs();
       loadTermTables();
       loadTermStyle();
@@ -2465,6 +2513,12 @@
         tab.title = current.title;
       }
       if (!code) refreshKbAfterSave(current.path, md);
+      if (!code && SF.collab && current.path) {
+        SF.collab.touchDocMeta(current.path).then(function (meta) {
+          current.docMeta = meta;
+          renderDocMeta(meta);
+        }).catch(function () {});
+      }
       renderTabs();
     } catch (err) {
       setStatus('保存失败', true);
@@ -2475,19 +2529,45 @@
     }
   }
 
+  function renderDocMeta(meta) {
+    if (!docAuthor) return;
+    if (!meta || !meta.createdBy) { docAuthor.innerHTML = ''; docAuthor.removeAttribute('title'); return; }
+    var created = meta.createdBy || {};
+    var last = meta.lastEditor || created;
+    var who = window.SF.profile ? window.SF.profile.avatarHtml(created) : '';
+    var label = '创建：' + (created.name || '未标注');
+    if (last && last.name && last.name !== created.name) {
+      who += window.SF.profile ? window.SF.profile.avatarHtml(last) : '';
+      label += ' · 最近编辑：' + last.name;
+    }
+    docAuthor.innerHTML = who + '<span>' + label + '</span>';
+    docAuthor.title = label;
+  }
   function saveAnnotations() {
     if (!isEditable() || current.temp) return;
+    var list = annotations.getList();
+    if (window.SF.collab) {
+      try { window.SF.collab.saveAnnotations(current.path, list); } catch (e) {}
+      return;
+    }
     try {
-      localStorage.setItem(annKey(current.path), JSON.stringify(annotations.getList()));
+      localStorage.setItem(annKey(current.path), JSON.stringify(list));
     } catch (e) {}
   }
   function annKey(path) { return 'sf-desk-annotations-v1:' + (path || 'demo'); }
-  function loadAnnotations() {
+  function loadLegacyAnnotations(path) {
     try {
-      var raw = localStorage.getItem(annKey(current.path));
+      var raw = localStorage.getItem(annKey(path));
       var parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) { return []; }
+  }
+  function loadAnnotations() { return loadLegacyAnnotations(current.path); }
+  async function loadAnnotationsFor(path) {
+    if (window.SF.collab) {
+      try { return await window.SF.collab.loadAnnotations(path); } catch (e) {}
+    }
+    return loadLegacyAnnotations(path);
   }
 
   /* ---------- glossary (terms) ---------- */
@@ -5913,6 +5993,9 @@
       if ([3000, 5000, 10000, 30000, 0].indexOf(toastMs) < 0) toastMs = 5000;
       toastSelect.value = String(toastMs);
     }
+    if (SF.profile) SF.profile.fillSettings();
+    var autoPull = document.getElementById('settings-git-autopull');
+    if (autoPull && SF.git) autoPull.checked = SF.git.autoPullEnabled();
     showRegModal('settings-editor');
   }
   function closeSettings() {
@@ -5954,6 +6037,9 @@
     if (autoTempBox) store(AUTO_ADD_TEMP_KEY, autoTempBox.checked ? '1' : '0');
     var toastSelect = document.getElementById('settings-toast-duration');
     if (toastSelect && SF.setToastDuration) SF.setToastDuration(parseInt(toastSelect.value, 10));
+    if (SF.profile) SF.profile.saveFromSettings();
+    var autoPullBox = document.getElementById('settings-git-autopull');
+    if (autoPullBox && SF.git) SF.git.setAutoPull(!!autoPullBox.checked);
     var followBox = document.getElementById('settings-graph-children-follow');
     var childrenFollow = followBox ? followBox.checked : true;
     var modeSelect = document.getElementById('kb-motion-mode');
@@ -11417,6 +11503,43 @@
       SF.toast('导出失败：' + (err && err.message ? err.message : err));
     }
   }
+
+  window.SF.appActions = {
+    prepareGitSwitch: async function () {
+      if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {
+        await saveNow(true);
+      }
+    },
+    reloadAfterGitChange: async function () {
+      var list = tabs.slice();
+      for (var i = 0; i < list.length; i++) {
+        var tab = list[i];
+        if (tab.temp || (tab.kind !== 'md' && tab.kind !== 'code')) continue;
+        try {
+          var md = await api.readDoc(tab.path);
+          tab.md = md;
+          tab.savedMd = md;
+          tab.dirty = false;
+          if (tab.kind === 'md') tab.title = titleFromMarkdown(md, tab.path);
+        } catch (err) {
+          var at = tabIndex(tab.path);
+          if (at >= 0) tabs.splice(at, 1);
+        }
+      }
+      if (current.path && findTab(current.path)) {
+        await showTab(findTab(current.path));
+      } else if (tabs.length) {
+        await showTab(tabs[0]);
+      } else if (current.path) {
+        resetDocUI();
+        viewChrome();
+        renderTabs();
+      } else {
+        renderTabs();
+      }
+      if (SF.git) SF.git.refresh({ force: true });
+    }
+  };
 
   boot();
 })();

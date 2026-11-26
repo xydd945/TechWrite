@@ -14,6 +14,8 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod agent;
+mod git;
+mod profile;
 mod refs;
 struct AppState {
     workspace: Mutex<PathBuf>,
@@ -666,6 +668,16 @@ fn read_text_file(path: String, state: State<AppState>) -> Result<String, String
     fs::read_to_string(&file).map_err(|e| format!("读取失败: {e}"))
 }
 
+#[tauri::command]
+fn write_text_file(path: String, content: String, state: State<AppState>) -> Result<(), String> {
+    if content.len() > 16 * 1024 * 1024 {
+        return Err("内容过大".to_string());
+    }
+    let file = ensure_inside(Path::new(&path), &state)?;
+    ensure_writable_parent(&file, &state)?;
+    write_text_atomic(&file, &content)
+}
+
 fn safe_import_name(name: &str) -> String {
     let mut value = String::new();
     for ch in name.chars() {
@@ -1002,6 +1014,9 @@ fn main() {
             let agent_state = agent::AgentState::new(app.handle())
                 .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
             app.manage(agent_state);
+            let profile_state = profile::ProfileState::new(app.handle())
+                .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
+            app.manage(profile_state);
             log_line("setup ok");
             Ok(())
         })
@@ -1036,6 +1051,7 @@ fn main() {
             open_path,
             pick_folder,
             read_text_file,
+            write_text_file,
             import_file_bytes,
             agent::agent_config_get,
             agent::agent_config_set,
@@ -1054,7 +1070,30 @@ fn main() {
             agent::skill_read,
             agent::skill_save,
             agent::skill_delete,
-            agent::skill_restore_builtin
+            agent::skill_restore_builtin,
+            git::git_repo_info,
+            git::git_status,
+            git::git_stage,
+            git::git_commit,
+            git::git_diff,
+            git::git_show,
+            git::git_log,
+            git::git_branches,
+            git::git_checkout_commit,
+            git::git_switch_branch,
+            git::git_fetch,
+            git::git_pull,
+            git::git_push,
+            git::git_stash_list,
+            git::git_stash_push,
+            git::git_stash_apply,
+            git::git_stash_drop,
+            git::git_file_author,
+            git::git_clean_check,
+            profile::profile_get,
+            profile::profile_set,
+            profile::profile_publish,
+            profile::profile_users
         ])
         .run(tauri::generate_context!());
     match result {

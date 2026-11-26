@@ -45,7 +45,13 @@ tools/license-issuer-py/*.spec
 tools/license-issuer-py/dist-*/
 
 # 本机素材 / 第三方源码 / 构建产物（不入库）
-.techwriter/
+.techwriter/*
+!.techwriter/annotations/
+!.techwriter/annotations/**
+!.techwriter/docs/
+!.techwriter/docs/**
+!.techwriter/users.json
+!.techwriter/graph.json
 .ux-review/
 .deepseek-harness/
 .dshhome/

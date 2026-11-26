@@ -4,7 +4,7 @@ window.SF = window.SF || {};
 window.SF.nodegraph = (function () {
   'use strict';
   var SF = window.SF;
-  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', list: '列表', url: '网址', file: '文件' };
+  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址', file: '文件' };
   /* 图谱配色方案：节点/连线的类型色统一从这里取，并同步写入 CSS 变量，
      外部样式和主题只要覆盖 --graph-type-* 就能接管实际渲染颜色。 */
   /* 配色按语义角色区分：层级节点（文档/标题）跟随主题的专属色系，
@@ -171,7 +171,7 @@ window.SF.nodegraph = (function () {
     var rootId = '';
     var docPath = '';
     var sidecarPath = '';
-    var sidecar = { version: 1, links: [], files: [], positions: {}, hidden: [], hiddenEdges: [], expandedNodes: [] };
+    var sidecar = { version: 1, links: [], files: [], positions: {}, hidden: [], hiddenEdges: [], expandedNodes: [], authors: {} };
     var sidecarDoc = '';
     var loadSeq = 0;
     var workspaceGraph = null;
@@ -497,70 +497,18 @@ window.SF.nodegraph = (function () {
       toast(headingIsCollapsed(desc) ? '已收起子标题' : '已展开子标题');
       return true;
     }
-    function listItemDepth(li, doc) {
-      var depth = 0;
-      var el = li ? li.parentElement : null;
-      while (el && el !== doc) {
-        if (el.tagName === 'UL' || el.tagName === 'OL') depth += 1;
-        el = el.parentElement;
-      }
-      return Math.max(1, depth);
-    }
-    function listItemText(li) {
-      if (!li) return '';
-      var clone = li.cloneNode(true);
-      Array.prototype.forEach.call(clone.querySelectorAll('ul,ol'), function (list) {
-        if (list.parentNode) list.parentNode.removeChild(list);
-      });
-      Array.prototype.forEach.call(clone.querySelectorAll('input'), function (input) {
-        if (input.parentNode) input.parentNode.removeChild(input);
-      });
-      return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
-    }
-    /* 列表项作为轻量层级节点：顶层项挂到最近的可见标题，子项挂到外层列表项。
-       与标题一样是 passive 节点，树边由 parentId 自动生成。 */
-    function buildListNodes(doc) {
-      var currentHeading = rootId;
-      var stack = [];
-      var seq = 0;
-      SF.$$('h1,h2,h3,h4,h5,h6,li', doc).forEach(function (el) {
-        if (/^H[1-6]$/.test(el.tagName)) {
-          stack = [];
-          var desc = headingByDomId[el.id];
-          if (desc) {
-            currentHeading = desc.visible && headingVisible(desc) && nodeById(desc.id)
-              ? desc.id : nearestVisibleAncestor(desc);
-          }
-          return;
-        }
-        if (el.tagName !== 'LI') return;
-        if (el.closest && el.closest('mark.annot')) return;
-        var title = listItemText(el);
-        if (!title) return;
-        var depth = listItemDepth(el, doc);
-        var parentId = depth > 1 && stack[depth - 2] ? stack[depth - 2] : currentHeading;
-        if (!parentId || !nodeById(parentId)) parentId = rootId;
-        var listId = hash(title + '|' + seq + '|' + (docPath || ''));
-        var node = addNode({
-          id: 'list:' + listId, type: 'list', title: title, listId: listId,
-          listDepth: depth, listKind: el.parentElement && el.parentElement.tagName === 'OL' ? 'ordered' : 'unordered',
-          el: el, passive: true, level: 1, x: 0, y: 0, links: []
-        });
-        if (!node) return;
-        node.parentId = parentId;
-        stack[depth - 1] = node.id;
-        stack.length = depth;
-        seq += 1;
-      });
-    }
     function buildContentNodes() {
       var path = options.getCurrentPath();
       docPath = path || '';
       var rootTitle = basename(path) || '未命名文档';
       rootId = 'doc:' + (path || 'untitled');
+      var docMeta = options.getDocMeta ? options.getDocMeta() : null;
+      var docAuthor = docMeta && (docMeta.lastEditor || docMeta.createdBy);
       addNode({
         id: rootId, type: 'doc', title: rootTitle, path: path || '',
-        root: true, passive: true, level: 0, x: 0, y: 0, links: []
+        root: true, passive: true, level: 0, x: 0, y: 0, links: [],
+        authorId: docAuthor ? docAuthor.id : '', authorName: docAuthor ? docAuthor.name : '',
+        authorInitials: docAuthor ? docAuthor.initials : '', authorColor: docAuthor ? docAuthor.color : ''
       });
 
       var doc = options.getDoc();
@@ -589,13 +537,30 @@ window.SF.nodegraph = (function () {
           headingLevel: level, el: h, level: 1, x: 0, y: 0, links: []
         });
       });
-      buildListNodes(doc);
       if (showStatic) SF.$$('a.sf-anchor[data-anchor-id]', doc).forEach(function (a) {
         var id = a.getAttribute('data-anchor-id') || a.id;
         if (!id) return;
+        var key = 'anchor:' + id;
+        var stored = sidecar.authors && sidecar.authors[key] ? sidecar.authors[key] : {};
+        var author = {
+          id: a.getAttribute('data-author-id') || stored.id || '',
+          name: a.getAttribute('data-author-name') || stored.name || '',
+          initials: a.getAttribute('data-author-initials') || stored.initials || '',
+          color: a.getAttribute('data-author-color') || stored.color || '',
+          createdAt: Number(a.getAttribute('data-author-created')) || Number(stored.createdAt) || 0
+        };
+        if (author.id) {
+          if (!sidecar.authors) sidecar.authors = {};
+          sidecar.authors[key] = author;
+        }
         addNode({
-          id: 'anchor:' + id, type: 'anchor', title: a.getAttribute('data-anchor-label') || id,
-          anchorId: id, anchor: id, el: a, active: true, level: 1, x: 0, y: 0, links: []
+          id: key, type: 'anchor', title: a.getAttribute('data-anchor-label') || id,
+          anchorId: id, anchor: id, el: a, active: true, level: 1, x: 0, y: 0, links: [],
+          authorId: author.id,
+          authorName: author.name,
+          authorInitials: author.initials,
+          authorColor: author.color,
+          createdAt: author.createdAt
         });
       });
       var anns = options.getAnnotations ? options.getAnnotations() : [];
@@ -603,7 +568,11 @@ window.SF.nodegraph = (function () {
         if (!a || a.type !== 'note' || !a.note || !a.note.trim()) return;
         addNode({
           id: 'note:' + a.id, type: 'note', title: a.quote || a.note, quote: a.quote || '', note: a.note, annotId: a.id, active: true,
-          quote: a.quote || '', level: 1, x: 0, y: 0, links: []
+          quote: a.quote || '', level: 1, x: 0, y: 0, links: [],
+          authorId: a.authorId || '', authorName: a.authorName || '',
+          authorInitials: a.authorInitials || '', authorColor: a.authorColor || '',
+          createdAt: a.created || 0,
+          lastEditorId: a.lastEditorId || '', lastEditorName: a.lastEditorName || ''
         });
       });
       buildFileNodes();
@@ -778,7 +747,6 @@ window.SF.nodegraph = (function () {
       if (n.type === 'note') nodeId = 'note:' + n.annotId;
       else if (n.type === 'anchor') nodeId = 'anchor:' + n.anchorId;
       else if (n.type === 'heading') nodeId = 'heading:' + n.heading;
-      else if (n.type === 'list') nodeId = 'list:' + n.listId;
       else if (n.type === 'doc' && n.xrefNodeId) nodeId = n.xrefNodeId;
       return nodeId ? rel + '#' + nodeId : rel;
     }
@@ -797,7 +765,7 @@ window.SF.nodegraph = (function () {
         refPath = decodeURIComponent(refPath);
         nodeId = decodeURIComponent(nodeId);
       } catch (e) {}
-      if (nodeId && !/^(note|anchor|heading|list):/.test(nodeId)) return null;
+      if (nodeId && !/^(note|anchor|heading):/.test(nodeId)) return null;
       var abs = refPath ? resolveWorkspacePath(refPath) : filePath(docPath);
       if (!abs) return null;
       return { path: abs, nodeId: nodeId };
@@ -2396,12 +2364,12 @@ window.SF.nodegraph = (function () {
     /* 分组维度：按节点类型，而不是按章节。
        这样矩阵的每一行/列对应一类节点，所有节点都被覆盖；
        章节归属仍由分支色体现，互不干扰。 */
-    var FIELD_GROUP_ORDER = ['doc', 'heading', 'list', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
+    var FIELD_GROUP_ORDER = ['doc', 'heading', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
 
     function fieldGroupKey(node) {
       if (!node) return 'misc';
       var type = node.type;
-      if (type === 'doc' || type === 'heading' || type === 'list' || type === 'anchor' ||
+      if (type === 'doc' || type === 'heading' || type === 'anchor' ||
         type === 'note' || type === 'cite' || type === 'file' || type === 'url') return type;
       return 'misc';
     }
@@ -2409,7 +2377,6 @@ window.SF.nodegraph = (function () {
     function fieldGroupLabel(key) {
       if (key === 'doc') return '文档';
       if (key === 'heading') return '标题';
-      if (key === 'list') return '列表';
       if (key === 'anchor') return '锚点';
       if (key === 'note') return '笔记';
       if (key === 'cite') return '引用';
@@ -4290,6 +4257,21 @@ window.SF.nodegraph = (function () {
         shapePath(shape, s.x, s.y, s.w + 4, s.h + 4, radius + 2);
         ctx.stroke();
       }
+      if (n.authorInitials) {
+        var badge = Math.max(7, 13 * view.scale);
+        var bx = s.x + s.w / 2 - badge * 0.9;
+        var by = s.y - s.h / 2 + badge * 0.9;
+        ctx.globalAlpha = baseAlpha;
+        ctx.beginPath();
+        ctx.arc(bx, by, badge, 0, Math.PI * 2);
+        ctx.fillStyle = n.authorColor || '#8b8b8b';
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = '600 ' + Math.max(5, badge) + 'px "Segoe UI","Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(n.authorInitials).slice(0, 2), bx, by + 0.5);
+      }
       ctx.fillStyle = n.missing ? color : (isRoot ? '#fffaf0' : color);
       if (shape !== 'rect') {
         /* 非矩形节点只画类型图标，不放标题文字，保证图形比例稳定。 */
@@ -5783,6 +5765,7 @@ window.SF.nodegraph = (function () {
       if (!Array.isArray(view.hiddenEdges)) view.hiddenEdges = [];
       if (!Array.isArray(view.files)) view.files = [];
       if (!Array.isArray(view.expandedNodes)) view.expandedNodes = [];
+      if (!view.authors || typeof view.authors !== 'object' || Array.isArray(view.authors)) view.authors = {};
       return { key: key, view: view };
     }
     function graphAddDoc(graph, path) {
@@ -5797,6 +5780,11 @@ window.SF.nodegraph = (function () {
       var from = link.from;
       var to = link.to;
       var graphLink = { id: id, owner: owner || '', from: from, to: to };
+      ['authorId', 'authorName', 'authorInitials', 'authorColor', 'createdAt',
+        'lastEditorId', 'lastEditorName', 'lastEditorInitials', 'lastEditorColor', 'updatedAt'
+      ].forEach(function (key) {
+        if (link[key] != null) graphLink[key] = link[key];
+      });
       if (link.bend === 1 || link.bend === -1) graphLink.bend = link.bend;
       if (isFinite(link.curvature) && Number(link.curvature) > 0) graphLink.curvature = Number(link.curvature);
       for (var i = 0; i < graph.links.length; i++) {
@@ -6178,7 +6166,8 @@ window.SF.nodegraph = (function () {
         positions: positions,
         hidden: (view.hidden || []).slice(),
         hiddenEdges: (view.hiddenEdges || []).slice(),
-        expandedNodes: (view.expandedNodes || []).slice()
+        expandedNodes: (view.expandedNodes || []).slice(),
+        authors: Object.assign({}, view.authors || {})
       };
     }
     function loadSidecar(path) {
@@ -6239,6 +6228,7 @@ window.SF.nodegraph = (function () {
       });
       view.positions = positions;
       view.files = (sidecar.files || []).map(function (path) { return filePath(path); }).filter(Boolean);
+      view.authors = Object.assign({}, sidecar.authors || {});
       workspaceGraph.views[entry.key] = view;
       viewBaseLinks = current.map(function (link) {
         return { id: link.id, from: link.from, to: link.to && { kind: link.to.kind, id: link.to.id, url: link.to.url } };
@@ -6248,6 +6238,7 @@ window.SF.nodegraph = (function () {
     function addExplicitLink(fromId, target) {
       unhideLinkTarget(target);
       var link = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from: fromId, to: target };
+      if (window.SF.collab) window.SF.collab.stamp(link);
       sidecar.links.push(link);
       saveSidecar();
       return refresh(false, true);
@@ -6452,6 +6443,12 @@ window.SF.nodegraph = (function () {
         var label = document.createElement('span');
         label.textContent = dir + linkTargetText(link);
         row.appendChild(label);
+        if (link.authorName) {
+          var authorEl = document.createElement('span');
+          authorEl.className = 'node-link-author';
+          authorEl.textContent = link.authorName;
+          row.appendChild(authorEl);
+        }
         var del = document.createElement('button');
         del.type = 'button';
         del.textContent = '×';
@@ -7633,6 +7630,7 @@ window.SF.nodegraph = (function () {
       openFilePicker: openFilePicker,
       closeFilePicker: closeFilePicker,
       addFileNodes: addFileNodes,
+      saveView: saveSidecar,
       openLinkEditor: openLinkEditor,
       closeLinkEditor: closeLinkEditor,
       scanDocs: scanDocs,
