@@ -47,6 +47,7 @@ Ollama 示例：
 - 点击右下角圆形按钮打开面板，输入问题后按「发送」或 `Ctrl/Cmd+Enter`。
 - 当前文档会随消息一起发送，因此可以直接说「总结当前文档」「列出修改计划」「整理成提纲」。
 - 面板顶部可以新建会话、停止本地 DSH 进程、打开设置。
+- 拖动面板左下角的斜纹手柄可以调整宽高，尺寸会记在浏览器本地存储。
 - 文档内容只作为材料发送，助手不会自动改写当前编辑器里的文件。
 
 ### 3.1 技能库
@@ -84,6 +85,26 @@ Ollama 示例：
 - 设置页的「填入 AMD 文档搜索」按钮会写入上面的 AMD doc search 预设，无需本地包。
 - 保存后重启 DSH；工具会以 `mcp__<serverName>__<tool>` 出现在模型工具列表中。
 
+### 3.4 上下文统计
+
+面板底部有一条「轮 · 步 · 上下文」状态条，点击打开上下文详情：
+
+- 模型与上下文窗口来自 DSH 的 `request/context` 事件；
+- 轮次/步数来自 `turn/start`、`step/start`；
+- 本次用量、缓存读取来自 `assistant/message.usage`；缓存命中率 = `cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens)`；
+- 上下文占用按 `inputTokens + cacheReadTokens + cacheWriteTokens` / contextWindow 估算；
+- DSH 自动压缩事件 `compaction/start|end` 会显示为「压缩中」和压缩次数。
+
+### 3.5 会话管理
+
+头部的 `▤` 按钮打开会话列表。列表来自本机 `DSH_HOME/sessions` 下的 `session.v4.jsonl`，显示标题、轮数和更新时间，可以恢复或删除。恢复只加载会话的模型上下文，**不会回放历史聊天记录**；当前窗口从空日志开始，继续发送的消息会追加到该会话。
+
+### 3.6 思考过程与压缩
+
+- 助手返回的 reasoning/thinking 内容会折叠在「思考过程」中，默认收起，可点击展开。
+- 「压缩上下文」会让模型把当前对话总结成一份 800 字以内的摘要，然后新建一个会话并发送摘要；原会话仍保留在会话列表中，可随时恢复。
+- 这不是 `billion-context` 插件的原生压缩实现，而是不依赖额外插件的等价工作流；`billion-context` 的代理/检索工具目前没有随 TechWriter 打包。
+
 ## 4. 安全边界
 
 TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久 shell 和 terminal 工具。当前模型可见的工具包括：
@@ -105,10 +126,13 @@ TechWriter 生成的 DSH profile 基于 `sdk-minimal`，并显式关闭了持久
 - 本机沙箱下 WebView2 无法创建窗口，因此界面只做了静态/语法检查，未做真实点击验证。
 - skills 插件启用后，DSH 的 Windows sandbox 还会注册一个 `diagnose-windows-sandbox-acl` 内置技能；它不属于 TechWriter 技能库，但会出现在模型技能目录里。
 - MCP 工具在 DSH 启动时注册；修改 MCP 配置后需要停止并重新发送消息。AMD 端点不可达时会启动失败，当前没有自动降级。
+- `billion-context` 插件本身没有随 TechWriter 打包；需要它的代理/检索/自动压缩行为时，应在 DSH profile 里单独安装。TechWriter 当前提供等价的统计和「摘要后新会话」工作流。
+- 会话恢复不会回放历史消息；`session/resume` 只恢复模型上下文，界面从空日志开始。
+- 面板缩放、会话列表和思考折叠只做了 JS/编译检查；本机 WebView2 无法建窗，尚未做真实点击验证。
 
 ## 6. 代码位置
 
 - `src-tauri/src/agent.rs`：配置、profile 生成、DSH 进程、JSON-RPC、技能/MCP/工作区快照与命令。
-- `ui/js/agent.js`、`ui/css/agent.css`：浮层面板、设置、技能库、工作区图谱、事件渲染。
+- `ui/js/agent.js`、`ui/css/agent.css`：浮层面板、拖拽缩放、设置、技能库、工作区图谱、会话列表、上下文统计、思考折叠与事件渲染。
 - `src-tauri/src/main.rs`：注册 `AgentState` 与 `agent_*` / `skill_*` 命令。
 - `ui/index.html`：加载 agent 样式与脚本。

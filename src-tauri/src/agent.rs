@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
@@ -460,6 +460,18 @@ pub struct AgentState {
     skills_dir: PathBuf,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfo {
+    pub id: String,
+    pub title: String,
+    pub cwd: String,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub turns: u64,
+    pub size: u64,
+}
+
 impl AgentState {
     pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
         let app_data = app
@@ -500,6 +512,141 @@ impl AgentState {
         let text =
             serde_json::to_string_pretty(config).map_err(|e| format!("序列化 AI 配置失败: {e}"))?;
         std::fs::write(&self.config_path, text).map_err(|e| format!("保存 AI 配置失败: {e}"))
+    }
+
+    fn sessions_root(&self) -> PathBuf {
+        self.dsh_home.join("sessions")
+    }
+
+    fn list_sessions(&self) -> Vec<SessionInfo> {
+        let root = self.sessions_root();
+        let mut sessions = Vec::new();
+        let Ok(cwd_dirs) = std::fs::read_dir(&root) else {
+            return sessions;
+        };
+        for cwd_dir in cwd_dirs.flatten() {
+            let Ok(session_dirs) = std::fs::read_dir(cwd_dir.path()) else {
+                continue;
+            };
+            for session_dir in session_dirs.flatten() {
+                let file = session_dir.path().join("session.v4.jsonl");
+                if !file.is_file() {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    continue;
+                };
+                let mut created_at = 0u64;
+                let mut cwd = String::new();
+                let mut title = String::new();
+                let mut first_user = String::new();
+                let mut turns = 0u64;
+                for line in text.lines() {
+                    let Ok(value) = serde_json::from_str::<Value>(line) else {
+                        continue;
+                    };
+                    let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+                    let data = value.get("data").unwrap_or(&Value::Null);
+                    match kind {
+                        "session" => {
+                            // Session metadata is stored on the top-level object,
+                            // unlike ordinary events which carry a `data` field.
+                            created_at =
+                                value.get("createdAt").and_then(Value::as_u64).unwrap_or(0);
+                            cwd = value
+                                .get("cwd")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                        }
+                        "session/title" => {
+                            if let Some(value) = data.get("title").and_then(Value::as_str) {
+                                if !value.trim().is_empty() {
+                                    title = value.trim().to_string();
+                                }
+                            }
+                        }
+                        "agent/inbox/spliced" => {
+                            if first_user.is_empty() {
+                                if let Some(inserted) =
+                                    data.get("inserted").and_then(Value::as_array)
+                                {
+                                    'inserted: for item in inserted {
+                                        if let Some(blocks) =
+                                            item.get("content").and_then(Value::as_array)
+                                        {
+                                            for block in blocks {
+                                                if let Some(text) =
+                                                    block.get("text").and_then(Value::as_str)
+                                                {
+                                                    if !text.trim().is_empty() {
+                                                        first_user = text.trim().to_string();
+                                                        break 'inserted;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "turn/end" => turns += 1,
+                        _ => {}
+                    }
+                }
+                let metadata = std::fs::metadata(&file).ok();
+                let modified = metadata
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                let updated_at = modified.max(created_at);
+                let size = metadata.map(|m| m.len()).unwrap_or(0);
+                let id = session_dir.file_name().to_string_lossy().to_string();
+                if title.is_empty() {
+                    title = first_user;
+                }
+                if title.is_empty() {
+                    title = format!("会话 {}", &id[..id.len().min(8)]);
+                }
+                title = title.chars().take(60).collect();
+                sessions.push(SessionInfo {
+                    id,
+                    title,
+                    cwd,
+                    created_at,
+                    updated_at,
+                    turns,
+                    size,
+                });
+            }
+        }
+        sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        sessions.truncate(50);
+        sessions
+    }
+
+    fn delete_session(&self, session_id: &str) -> Result<(), String> {
+        if session_id.is_empty()
+            || !session_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            return Err("无效的会话 ID".to_string());
+        }
+        let root = self.sessions_root();
+        let Ok(cwd_dirs) = std::fs::read_dir(&root) else {
+            return Err("尚无会话记录".to_string());
+        };
+        for cwd_dir in cwd_dirs.flatten() {
+            let candidate = cwd_dir.path().join(session_id);
+            if candidate.is_dir() {
+                std::fs::remove_dir_all(&candidate).map_err(|e| format!("删除会话失败: {e}"))?;
+                return Ok(());
+            }
+        }
+        Err("未找到该会话".to_string())
     }
 
     fn reset_profile_dir(&self) -> Result<(), String> {
@@ -1405,6 +1552,34 @@ mod tests {
     }
 
     #[test]
+    fn list_sessions_reads_metadata_and_turns() {
+        let root = temp_root("session-list");
+        let state = test_state(&root);
+        let session_dir = root
+            .join("dsh-home")
+            .join("sessions")
+            .join("cwd-key")
+            .join("11111111-1111-1111-1111-111111111111");
+        std::fs::create_dir_all(&session_dir).unwrap();
+        std::fs::write(
+            session_dir.join("session.v4.jsonl"),
+            concat!(
+                "{\"type\":\"session\",\"version\":4,\"id\":\"11111111-1111-1111-1111-111111111111\",\"createdAt\":1700000000000,\"cwd\":\"C:/work\"}\n",
+                "{\"type\":\"agent/inbox/spliced\",\"seq\":1,\"time\":1,\"data\":{\"inserted\":[{\"content\":[{\"type\":\"text\",\"text\":\"first question\"}]}]}}\n",
+                "{\"type\":\"turn/end\",\"seq\":2,\"time\":2,\"data\":{\"turn\":1,\"reason\":{\"kind\":\"completed\"}}}\n",
+                "{\"type\":\"session/title\",\"seq\":3,\"time\":3,\"data\":{\"title\":\"session title\"}}\n"
+            ),
+        )
+        .unwrap();
+        let sessions = state.list_sessions();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].title, "session title");
+        assert_eq!(sessions[0].cwd, "C:/work");
+        assert_eq!(sessions[0].created_at, 1700000000000);
+        assert_eq!(sessions[0].turns, 1);
+    }
+
+    #[test]
     fn skill_frontmatter_handles_quoted_values() {
         let text = "---\nname: \"demo-skill\"\ndescription: \"a: b \\\"c\\\"\"\n---\n\nBody\n";
         let (name, description, body) = parse_skill(text);
@@ -1498,6 +1673,36 @@ pub async fn agent_prompt(
 #[tauri::command]
 pub fn agent_new_session() -> String {
     Uuid::new_v4().to_string()
+}
+
+#[tauri::command]
+pub fn agent_session_list(state: State<'_, AgentState>) -> Vec<SessionInfo> {
+    state.list_sessions()
+}
+
+#[tauri::command]
+pub async fn agent_session_resume(
+    app: tauri::AppHandle,
+    state: State<'_, AgentState>,
+    session_id: String,
+) -> Result<(), String> {
+    if session_id.trim().is_empty() {
+        return Err("会话 ID 为空".to_string());
+    }
+    state.ensure_started(&app).await?;
+    let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
+    runtime
+        .request("session/resume", json!({ "sessionId": session_id }), 60)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn agent_session_delete(
+    state: State<'_, AgentState>,
+    session_id: String,
+) -> Result<(), String> {
+    state.delete_session(&session_id)
 }
 
 #[tauri::command]

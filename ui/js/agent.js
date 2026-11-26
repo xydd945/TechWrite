@@ -22,6 +22,8 @@
     mcpServers: []
   };
 
+  var COMPACT_PROMPT = '请把到目前为止的完整对话压缩成一份不超过 800 字的上下文摘要，保留用户目标、关键事实、已做决定、未完成事项和重要约束。不要输出寒暄，不要调用工具，只输出摘要正文。';
+
   var QUICK_PROMPTS = [
     { label: '总结当前文档', text: '请总结当前文档的核心内容，并列出关键要点。' },
     { label: '列出写作计划', text: '请为当前文档制定一个清晰的写作或修改计划。' },
@@ -44,7 +46,23 @@
     workspaceOpen: false,
     editingSkill: null,
     workspaceText: '',
-    workspacePath: ''
+    workspacePath: '',
+    sessionsOpen: false,
+    statsOpen: false,
+    sessions: [],
+    turns: 0,
+    totalTurns: 0,
+    steps: 0,
+    totalSteps: 0,
+    lastUsage: null,
+    totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 0,
+    provider: '',
+    model: '',
+    compacting: false,
+    compactions: 0,
+    pendingCompact: null,
+    size: null
   };
   var el = {};
 
@@ -89,12 +107,16 @@
     el.stopButton = iconButton('agent-stop', '■', '停止本地助手');
     el.skillsButton = iconButton('agent-skills-open', 'S', '技能库');
     el.workspaceButton = iconButton('agent-workspace-open', '◎', '工作区图谱');
+    el.sessionButton = iconButton('agent-sessions-open', '▤', '会话管理');
+    el.statsButton = iconButton('agent-stats-open', '％', '上下文统计');
     el.settingsButton = iconButton('agent-settings-open', '⚙', 'AI 设置');
     el.closeButton = iconButton('agent-close', '×', '关闭');
     actions.appendChild(el.newButton);
     actions.appendChild(el.stopButton);
     actions.appendChild(el.skillsButton);
     actions.appendChild(el.workspaceButton);
+    actions.appendChild(el.sessionButton);
+    actions.appendChild(el.statsButton);
     actions.appendChild(el.settingsButton);
     actions.appendChild(el.closeButton);
     head.appendChild(el.dot);
@@ -105,6 +127,12 @@
     el.log.id = 'agent-log';
     el.log.setAttribute('role', 'log');
     el.log.setAttribute('aria-live', 'polite');
+
+    el.statsBar = node('button', 'agent-stats-bar');
+    el.statsBar.type = 'button';
+    el.statsBar.id = 'agent-stats-bar';
+    el.statsBar.title = '查看上下文统计';
+    el.statsBar.addEventListener('click', openStats);
 
     var composer = node('div', 'agent-composer');
     el.input = node('textarea');
@@ -123,16 +151,27 @@
     composer.appendChild(el.input);
     composer.appendChild(bar);
 
+    el.resize = node('div', 'agent-resize');
+    el.resize.id = 'agent-resize';
+    el.resize.title = '拖动调整大小';
+    el.resize.setAttribute('aria-hidden', 'true');
+
     el.settings = buildSettings();
     el.skills = buildSkills();
     el.workspace = buildWorkspace();
+    el.sessions = buildSessions();
+    el.stats = buildStats();
 
     el.panel.appendChild(head);
     el.panel.appendChild(el.log);
+    el.panel.appendChild(el.statsBar);
     el.panel.appendChild(composer);
     el.panel.appendChild(el.settings);
     el.panel.appendChild(el.skills);
     el.panel.appendChild(el.workspace);
+    el.panel.appendChild(el.sessions);
+    el.panel.appendChild(el.stats);
+    el.panel.appendChild(el.resize);
 
     document.body.appendChild(el.launcher);
     document.body.appendChild(el.panel);
@@ -143,7 +182,10 @@
     el.stopButton.addEventListener('click', stop);
     el.skillsButton.addEventListener('click', openSkills);
     el.workspaceButton.addEventListener('click', openWorkspace);
+    el.sessionButton.addEventListener('click', openSessions);
+    el.statsButton.addEventListener('click', openStats);
     el.settingsButton.addEventListener('click', openSettings);
+    el.resize.addEventListener('pointerdown', startResize);
     el.sendButton.addEventListener('click', send);
     el.input.addEventListener('input', updateSendState);
     el.input.addEventListener('keydown', function (event) {
@@ -160,13 +202,19 @@
         closeSkills();
       } else if (state.workspaceOpen) {
         closeWorkspace();
+      } else if (state.sessionsOpen) {
+        closeSessions();
+      } else if (state.statsOpen) {
+        closeStats();
       } else if (state.open) {
         close();
       }
     });
 
+    applySavedSize();
     renderEmpty();
     updateSendState();
+    updateStats();
   }
 
   function buildSettings() {
@@ -330,6 +378,84 @@
     return box;
   }
 
+  function buildSessions() {
+    var box = node('div', 'agent-sessions hidden');
+    box.id = 'agent-sessions';
+    box.setAttribute('aria-label', '会话管理');
+
+    var head = node('div', 'agent-settings-head');
+    head.appendChild(node('strong', '', '会话'));
+    var closeButton = iconButton('agent-sessions-close', '×', '关闭会话列表');
+    closeButton.addEventListener('click', closeSessions);
+    head.appendChild(closeButton);
+
+    var body = node('div', 'agent-sessions-body');
+    body.appendChild(node('p', 'agent-settings-note',
+      '会话保存在本机 DSH_HOME。可以恢复旧会话继续聊，或删除不需要的记录。'));
+    el.sessionList = node('div', 'agent-session-list');
+    body.appendChild(el.sessionList);
+    el.sessionsError = node('p', 'agent-settings-error');
+    body.appendChild(el.sessionsError);
+
+    var actions = node('div', 'agent-settings-actions');
+    el.sessionsRefresh = node('button', 'agent-btn', '刷新');
+    el.sessionsRefresh.type = 'button';
+    el.sessionsRefresh.addEventListener('click', loadSessions);
+    actions.appendChild(el.sessionsRefresh);
+    body.appendChild(actions);
+
+    box.appendChild(head);
+    box.appendChild(body);
+    return box;
+  }
+
+  function buildStats() {
+    var box = node('div', 'agent-stats hidden');
+    box.id = 'agent-context';
+    box.setAttribute('aria-label', '上下文统计');
+
+    var head = node('div', 'agent-settings-head');
+    head.appendChild(node('strong', '', '上下文'));
+    var closeButton = iconButton('agent-context-close', '×', '关闭上下文统计');
+    closeButton.addEventListener('click', closeStats);
+    head.appendChild(closeButton);
+
+    var body = node('div', 'agent-stats-body');
+    el.statModel = statRow(body, '模型', '—');
+    el.statTurns = statRow(body, '轮次 / 步数', '—');
+    el.statUsage = statRow(body, '本次用量', '—');
+    el.statCache = statRow(body, '缓存命中', '—');
+    el.statContext = statRow(body, '上下文占用', '—');
+    el.statCompact = statRow(body, '压缩状态', '自动');
+    body.appendChild(node('p', 'agent-settings-note',
+      '用量来自 DSH 的 usage 事件；上下文占用按 input + cacheRead + cacheWrite 估算。「压缩上下文」会生成摘要并新建会话，原会话仍可在会话管理中恢复。'));
+
+    var actions = node('div', 'agent-settings-actions');
+    el.compactButton = node('button', 'agent-btn primary', '压缩上下文');
+    el.compactButton.type = 'button';
+    el.compactButton.title = '让 AI 生成对话摘要，并在新会话中继续；原会话仍保留';
+    el.compactButton.addEventListener('click', startCompact);
+    actions.appendChild(el.compactButton);
+    var reset = node('button', 'agent-btn', '重置本会话统计');
+    reset.type = 'button';
+    reset.addEventListener('click', resetStats);
+    actions.appendChild(reset);
+    body.appendChild(actions);
+
+    box.appendChild(head);
+    box.appendChild(body);
+    return box;
+  }
+
+  function statRow(parent, label, value) {
+    var row = node('div', 'agent-stat-row');
+    row.appendChild(node('span', 'agent-stat-label', label));
+    var valueEl = node('strong', 'agent-stat-value', value);
+    row.appendChild(valueEl);
+    parent.appendChild(row);
+    return valueEl;
+  }
+
   function field(id, label, type, placeholder, hint, multiline) {
     var wrap = node('div', 'agent-field');
     var labelEl = node('label', '', label);
@@ -354,6 +480,7 @@
     el.panel.classList.remove('hidden');
     document.body.classList.add('agent-open');
     if (!state.loaded) loadConfig();
+    updateStats();
     updateSendState();
     setTimeout(function () { el.input.focus(); }, 30);
     scrollToBottom();
@@ -369,6 +496,8 @@
     state.loaded = true;
     return api.invoke('agent_config_get').then(function (raw) {
       state.config = normalizeConfig(raw);
+      state.contextWindow = state.contextWindow || state.config.contextWindow;
+      updateStats();
       return state.config;
     }).catch(function (err) {
       state.config = normalizeConfig(null);
@@ -412,6 +541,8 @@
     if (state.busy) return;
     if (state.skillsOpen) closeSkills();
     if (state.workspaceOpen) closeWorkspace();
+    if (state.sessionsOpen) closeSessions();
+    if (state.statsOpen) closeStats();
     fillSettings();
     state.settingsOpen = true;
     el.settings.classList.remove('hidden');
@@ -473,7 +604,9 @@
       state.started = false;
       state.sessionId = null;
       state.rendered = Object.create(null);
+      state.pendingCompact = null;
       state.title = '';
+      resetStats();
       setBusy(false);
       el.saveButton.disabled = false;
       closeSettings();
@@ -488,6 +621,8 @@
     if (state.busy) return;
     if (state.settingsOpen) closeSettings();
     if (state.workspaceOpen) closeWorkspace();
+    if (state.sessionsOpen) closeSessions();
+    if (state.statsOpen) closeStats();
     state.skillsOpen = true;
     el.skills.classList.remove('hidden');
     el.skillsError.textContent = '';
@@ -609,6 +744,8 @@
   function openWorkspace() {
     if (state.settingsOpen) closeSettings();
     if (state.skillsOpen) closeSkills();
+    if (state.sessionsOpen) closeSessions();
+    if (state.statsOpen) closeStats();
     state.workspaceOpen = true;
     el.workspace.classList.remove('hidden');
     el.workspaceError.textContent = '';
@@ -661,13 +798,283 @@
     }
   }
 
+  function openSessions() {
+    if (state.busy) return;
+    if (state.settingsOpen) closeSettings();
+    if (state.skillsOpen) closeSkills();
+    if (state.workspaceOpen) closeWorkspace();
+    if (state.statsOpen) closeStats();
+    state.sessionsOpen = true;
+    el.sessions.classList.remove('hidden');
+    el.sessionsError.textContent = '';
+    loadSessions();
+  }
+
+  function closeSessions() {
+    state.sessionsOpen = false;
+    el.sessions.classList.add('hidden');
+    el.sessionsError.textContent = '';
+  }
+
+  function loadSessions() {
+    el.sessionsRefresh.disabled = true;
+    api.invoke('agent_session_list').then(function (items) {
+      state.sessions = Array.isArray(items) ? items : [];
+      renderSessions();
+    }).catch(function (err) {
+      el.sessionsError.textContent = '读取会话失败：' + errorText(err);
+    }).then(function () {
+      el.sessionsRefresh.disabled = false;
+    });
+  }
+
+  function renderSessions() {
+    el.sessionList.textContent = '';
+    if (!state.sessions.length) {
+      el.sessionList.appendChild(node('p', 'agent-settings-note', '还没有会话记录。'));
+      return;
+    }
+    state.sessions.forEach(function (item) {
+      var row = node('div', 'agent-session-item');
+      var main = node('div', 'agent-session-main');
+      main.appendChild(node('strong', '', item.title || item.id));
+      main.appendChild(node('span', '', '轮 ' + (item.turns || 0) + ' · ' + formatTime(item.updatedAt)));
+      row.appendChild(main);
+
+      var actions = node('div', 'agent-session-actions');
+      var openBtn = node('button', 'agent-btn primary', item.id === state.sessionId ? '当前' : '打开');
+      openBtn.type = 'button';
+      openBtn.disabled = item.id === state.sessionId;
+      openBtn.addEventListener('click', function () { resumeSession(item.id); });
+      actions.appendChild(openBtn);
+      var del = node('button', 'agent-icon-btn', '×');
+      del.type = 'button';
+      del.title = '删除会话';
+      del.disabled = item.id === state.sessionId;
+      del.addEventListener('click', function () { deleteSession(item.id); });
+      actions.appendChild(del);
+      row.appendChild(actions);
+      el.sessionList.appendChild(row);
+    });
+  }
+
+  function resumeSession(id) {
+    if (!id || state.busy) return;
+    var item = null;
+    state.sessions.forEach(function (session) {
+      if (session.id === id) item = session;
+    });
+    api.invoke('agent_session_resume', { sessionId: id }).then(function () {
+      state.sessionId = id;
+      state.started = true;
+      state.rendered = Object.create(null);
+      state.pendingCompact = null;
+      state.title = item && item.title ? item.title : '';
+      resetStats();
+      el.log.textContent = '';
+      renderEmpty();
+      appendSystem('已恢复会话。发送新消息会继续追加到该会话。');
+      updateHeader();
+      closeSessions();
+      updateSendState();
+    }).catch(function (err) {
+      el.sessionsError.textContent = '恢复会话失败：' + errorText(err);
+    });
+  }
+
+  function deleteSession(id) {
+    if (!id || state.busy) return;
+    if (!window.confirm('删除这个会话记录？此操作不可恢复。')) return;
+    api.invoke('agent_session_delete', { sessionId: id }).then(function () {
+      appendSystem('会话记录已删除。');
+      loadSessions();
+    }).catch(function (err) {
+      el.sessionsError.textContent = '删除会话失败：' + errorText(err);
+    });
+  }
+
+  function openStats() {
+    if (state.settingsOpen) closeSettings();
+    if (state.skillsOpen) closeSkills();
+    if (state.workspaceOpen) closeWorkspace();
+    if (state.sessionsOpen) closeSessions();
+    state.statsOpen = true;
+    el.stats.classList.remove('hidden');
+    updateStats();
+  }
+
+  function closeStats() {
+    state.statsOpen = false;
+    el.stats.classList.add('hidden');
+  }
+
+  function resetStats() {
+    state.turns = 0;
+    state.totalTurns = 0;
+    state.steps = 0;
+    state.totalSteps = 0;
+    state.lastUsage = null;
+    state.totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    state.compactions = 0;
+    state.compacting = false;
+    updateStats();
+  }
+
+  function startCompact() {
+    if (state.busy || !state.sessionId) return;
+    if (!window.confirm('将让 AI 把当前对话压缩成摘要，并在新会话中继续。原会话仍保留在会话列表中。继续？')) return;
+    state.pendingCompact = { stage: 'summarize' };
+    setBusy(true);
+    appendSystem('正在生成上下文摘要…');
+    api.invoke('agent_prompt', {
+      sessionId: state.sessionId,
+      text: COMPACT_PROMPT,
+      timeZone: timeZone()
+    }).catch(function (err) {
+      state.pendingCompact = null;
+      setBusy(false);
+      append('error', '压缩失败：' + errorText(err));
+    });
+  }
+
+  function beginCompactedSession(summary) {
+    api.invoke('agent_new_session').then(function (id) {
+      state.sessionId = id;
+      state.rendered = Object.create(null);
+      state.title = '';
+      el.log.textContent = '';
+      resetStats();
+      state.compactions = 1;
+      updateStats();
+      renderEmpty();
+      appendSystem('已生成上下文摘要，并开始新会话。原会话仍保留在会话管理中。');
+      appendSystem('摘要：\n' + truncate(summary, 4000));
+      setBusy(true);
+      return api.invoke('agent_prompt', {
+        sessionId: id,
+        text: '【上一段对话的压缩摘要】\n' + summary + '\n\n请简要确认你已理解这份摘要，然后等待我的下一个请求。',
+        timeZone: timeZone()
+      });
+    }).then(function () {
+      state.pendingCompact = null;
+    }).catch(function (err) {
+      state.pendingCompact = null;
+      setBusy(false);
+      append('error', '压缩后启动新会话失败：' + errorText(err));
+    });
+  }
+
+  function updateUsage(usage) {
+    if (!usage || typeof usage !== 'object') return;
+    state.lastUsage = usage;
+    state.totals.input += Number(usage.inputTokens) || 0;
+    state.totals.output += Number(usage.outputTokens) || 0;
+    state.totals.cacheRead += Number(usage.cacheReadTokens) || 0;
+    state.totals.cacheWrite += Number(usage.cacheWriteTokens) || 0;
+    updateStats();
+  }
+
+  function updateStats() {
+    var config = state.config || normalizeConfig(null);
+    var windowSize = Number(state.contextWindow) || Number(config.contextWindow) || 0;
+    var usage = state.lastUsage || {};
+    var input = Number(usage.inputTokens) || 0;
+    var output = Number(usage.outputTokens) || 0;
+    var cacheRead = Number(usage.cacheReadTokens) || 0;
+    var cacheWrite = Number(usage.cacheWriteTokens) || 0;
+    var contextUsed = input + cacheRead + cacheWrite;
+    var percent = windowSize > 0 && contextUsed > 0 ? Math.min(100, contextUsed / windowSize * 100) : 0;
+    var cacheBase = input + cacheRead + cacheWrite;
+    var cacheRate = cacheBase > 0 ? cacheRead / cacheBase * 100 : 0;
+
+    if (el.statsBar) {
+      el.statsBar.textContent = '轮 ' + (state.totalTurns || 0) +
+        ' · 步 ' + (state.totalSteps || 0) +
+        ' · 上下文 ' + (contextUsed > 0 ? percent.toFixed(1) + '%' : '—');
+    }
+    if (el.statModel) {
+      el.statModel.textContent = (state.provider || '—') + ' / ' + (state.model || config.modelId || '—');
+      el.statTurns.textContent = '总 ' + (state.totalTurns || 0) + ' 轮 · 当前第 ' + (state.turns || 0) +
+        ' 轮 / 总 ' + (state.totalSteps || 0) + ' 步 · 当前第 ' + (state.steps || 0) + ' 步';
+      el.statUsage.textContent = '输入 ' + formatNumber(state.totals.input) +
+        ' · 输出 ' + formatNumber(state.totals.output) +
+        ' · 缓存读 ' + formatNumber(state.totals.cacheRead);
+      el.statCache.textContent = cacheBase > 0 ? cacheRate.toFixed(1) + '%' : '—';
+      el.statContext.textContent = contextUsed > 0
+        ? formatNumber(contextUsed) + ' / ' + formatNumber(windowSize) + ' (' + percent.toFixed(1) + '%)'
+        : '等待首个回复';
+      el.statCompact.textContent = state.compacting ? '压缩中…' : (state.compactions ? '已压缩 ' + state.compactions + ' 次' : '自动 / 未触发');
+    }
+    if (el.compactButton) {
+      el.compactButton.disabled = !state.sessionId || state.busy || !!state.pendingCompact;
+    }
+  }
+
+  function formatNumber(value) {
+    value = Number(value) || 0;
+    if (value >= 1000000) return (value / 1000000).toFixed(2) + 'M';
+    if (value >= 1000) return (value / 1000).toFixed(1) + 'k';
+    return String(value);
+  }
+
+  function formatTime(ms) {
+    if (!ms) return '';
+    try {
+      return new Date(Number(ms)).toLocaleString('zh-CN', { hour12: false });
+    } catch (err) {
+      return '';
+    }
+  }
+
+  function startResize(event) {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    var rect = el.panel.getBoundingClientRect();
+    var startX = event.clientX;
+    var startY = event.clientY;
+    var startW = rect.width;
+    var startH = rect.height;
+    el.panel.classList.add('agent-resizing');
+
+    function move(ev) {
+      var width = Math.max(360, Math.min(window.innerWidth - 48, startW + startX - ev.clientX));
+      var height = Math.max(360, Math.min(window.innerHeight - 48, startH + startY - ev.clientY));
+      el.panel.style.width = width + 'px';
+      el.panel.style.height = height + 'px';
+    }
+    function up() {
+      el.panel.classList.remove('agent-resizing');
+      window.removeEventListener('pointermove', move);
+      try {
+        localStorage.setItem('techwriter.agent.size', JSON.stringify({
+          w: el.panel.offsetWidth,
+          h: el.panel.offsetHeight
+        }));
+      } catch (err) { /* ignore */ }
+    }
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  }
+
+  function applySavedSize() {
+    try {
+      var raw = localStorage.getItem('techwriter.agent.size');
+      if (!raw) return;
+      var size = JSON.parse(raw);
+      if (size && size.w >= 360) el.panel.style.width = Math.min(window.innerWidth - 48, size.w) + 'px';
+      if (size && size.h >= 360) el.panel.style.height = Math.min(window.innerHeight - 48, size.h) + 'px';
+    } catch (err) { /* ignore */ }
+  }
+
   function newSession() {
     if (state.busy) return;
     api.invoke('agent_new_session').then(function (id) {
       state.sessionId = id;
       state.rendered = Object.create(null);
+      state.pendingCompact = null;
       el.log.textContent = '';
       state.title = '';
+      resetStats();
       renderEmpty();
       updateHeader();
       appendSystem('已开始新会话。');
@@ -682,6 +1089,7 @@
       state.started = false;
       state.sessionId = null;
       state.rendered = Object.create(null);
+      state.pendingCompact = null;
       setBusy(false);
       appendSystem('已停止本地助手。下一次发送会重新启动。');
     }).catch(function (err) {
@@ -838,6 +1246,7 @@
     updateHint();
     updateHeader();
     updateSendState();
+    updateStats();
     if (state.busy) {
       clearTimeout(state.watchdog);
       state.watchdog = setTimeout(function () {
@@ -870,6 +1279,7 @@
     el.settingsButton.disabled = state.busy;
     el.skillsButton.disabled = state.busy;
     el.workspaceButton.disabled = state.busy;
+    el.sessionButton.disabled = state.busy;
   }
 
   function handleEvent(payload) {
@@ -896,6 +1306,7 @@
       state.started = false;
       state.sessionId = null;
       state.rendered = Object.create(null);
+      state.pendingCompact = null;
       setBusy(false);
       append('error', '本地助手已退出。' + (payload.message ? '\n' + payload.message : ''));
       return;
@@ -905,6 +1316,39 @@
 
   function handleSessionEvent(event) {
     if (!event || !event.type) return;
+    if (event.type === 'turn/start') {
+      var turnData = event.data || {};
+      state.turns = Number(turnData.turn) || state.turns;
+      state.totalTurns = Math.max(state.totalTurns, state.turns);
+      state.steps = 0;
+      updateStats();
+      return;
+    }
+    if (event.type === 'step/start') {
+      var stepData = event.data || {};
+      state.steps = Number(stepData.step) || (state.steps + 1);
+      state.totalSteps += 1;
+      updateStats();
+      return;
+    }
+    if (event.type === 'request/context') {
+      var contextData = event.data || {};
+      if (contextData.provider) state.provider = String(contextData.provider);
+      if (contextData.model) state.model = String(contextData.model);
+      if (Number(contextData.contextWindow) > 0) state.contextWindow = Number(contextData.contextWindow);
+      updateStats();
+      return;
+    }
+    if (event.type.indexOf('compaction/') === 0) {
+      if (event.type === 'compaction/start') {
+        state.compacting = true;
+      } else if (event.type === 'compaction/end') {
+        state.compacting = false;
+        state.compactions += 1;
+      }
+      updateStats();
+      return;
+    }
     if (event.type === 'assistant/message') {
       onAssistantMessage(event.data);
       return;
@@ -951,20 +1395,76 @@
     var key = message.id || data.messageId;
     if (key && state.rendered[key]) return;
     if (key) state.rendered[key] = true;
-    var text = contentText(message.content);
-    if (!text.trim()) return;
-    append('assistant', text);
+    if (data.usage) updateUsage(data.usage);
+    var parts = contentParts(message.content);
+    if (!parts.text.trim() && !parts.reasoning.trim()) return;
+    if (state.pendingCompact && state.pendingCompact.stage === 'summarize') {
+      var summary = parts.text.trim();
+      if (!summary) {
+        state.pendingCompact = null;
+        setBusy(false);
+        appendSystem('摘要为空，已取消压缩。');
+        return;
+      }
+      state.pendingCompact = { stage: 'new-session' };
+      beginCompactedSession(summary);
+      return;
+    }
+    appendMessage(parts.text, parts.reasoning);
+  }
+
+  function contentParts(content) {
+    var result = { text: '', reasoning: '' };
+    if (typeof content === 'string') {
+      result.text = content;
+      return result;
+    }
+    if (!Array.isArray(content)) return result;
+    var texts = [];
+    var thoughts = [];
+    content.forEach(function (block) {
+      if (!block) return;
+      if (block.type === 'text' && typeof block.text === 'string') {
+        texts.push(block.text);
+        return;
+      }
+      if (block.type === 'reasoning' || block.type === 'thinking') {
+        var thought = block.text || block.thinking || block.summary || '';
+        if (thought) thoughts.push(String(thought));
+        return;
+      }
+      if (block.type === 'redacted-reasoning') {
+        thoughts.push('[模型未公开这段思考内容]');
+      }
+    });
+    result.text = texts.join('\n');
+    result.reasoning = thoughts.join('\n\n');
+    return result;
   }
 
   function contentText(content) {
-    if (typeof content === 'string') return content;
-    if (!Array.isArray(content)) return '';
-    var parts = [];
-    content.forEach(function (block) {
-      if (!block) return;
-      if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
-    });
-    return parts.join('\n');
+    return contentParts(content).text;
+  }
+
+  function appendMessage(text, reasoning) {
+    removeEmpty();
+    var wrap = node('div', 'agent-msg assistant');
+    wrap.appendChild(node('div', 'agent-msg-meta', '助手'));
+    var bubble = node('div', 'agent-bubble');
+    if (reasoning && reasoning.trim()) {
+      var details = node('details', 'agent-thinking');
+      var summary = node('summary', '', '思考过程 · ' + reasoning.length + ' 字');
+      details.appendChild(summary);
+      details.appendChild(node('pre', 'agent-thinking-body', reasoning));
+      bubble.appendChild(details);
+    }
+    if (text && text.trim()) {
+      bubble.appendChild(node('div', 'agent-text', text));
+    }
+    wrap.appendChild(bubble);
+    el.log.appendChild(wrap);
+    scrollToBottom();
+    return wrap;
   }
 
   function showApproval(payload) {
