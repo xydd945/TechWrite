@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+mod agent;
 mod refs;
 struct AppState {
     workspace: Mutex<PathBuf>,
@@ -920,6 +921,9 @@ fn main() {
                 };
                 return Err(err);
             }
+            let agent_state = agent::AgentState::new(app.handle())
+                .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
+            app.manage(agent_state);
             log_line("setup ok");
             Ok(())
         })
@@ -953,7 +957,15 @@ fn main() {
             open_url,
             open_path,
             pick_folder,
-            read_text_file
+            read_text_file,
+            agent::agent_config_get,
+            agent::agent_config_set,
+            agent::agent_start,
+            agent::agent_stop,
+            agent::agent_prompt,
+            agent::agent_new_session,
+            agent::agent_approve,
+            agent::agent_answer
         ])
         .run(tauri::generate_context!());
     match result {
