@@ -1179,9 +1179,14 @@ figure.sf-wavedrom-invalid .sf-wavedrom-source{margin:0;padding:8px 10px;backgro
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:130;
   background:var(--ink);color:var(--paper);font:12.5px/1.4 var(--font-serif);
-  padding:10px 15px;border-radius:3px;opacity:0;pointer-events:none;transition:opacity .18s;
-  box-shadow:0 6px 22px var(--shadow);max-width:calc(100vw - 40px)}
-#toast.show{opacity:.96}
+  padding:10px 12px 10px 15px;border-radius:3px;opacity:0;pointer-events:none;transition:opacity .18s;
+  box-shadow:0 6px 22px var(--shadow);max-width:calc(100vw - 40px);
+  display:flex;align-items:flex-start;gap:10px}
+#toast.show{opacity:.96;pointer-events:auto}
+#toast .toast-text{white-space:pre-wrap;word-break:break-word}
+#toast .toast-close{flex:0 0 auto;border:0;background:none;color:inherit;font:16px/1 var(--font-serif);
+  padding:0;margin-top:-1px;cursor:pointer;opacity:.65}
+#toast .toast-close:hover{opacity:1}
 
 /* ---------- open progress ---------- */
 #open-progress{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:140;

@@ -1024,6 +1024,16 @@
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-motion"> 过渡动画</label>
         <p class="settings-hint">关闭后，侧栏、面板、提示、闪烁反馈与滚动跳转全部立即完成。</p>
+        <label class="field-label">提示浮窗停留时间
+          <select id="settings-toast-duration">
+            <option value="3000">3 秒</option>
+            <option value="5000" selected>5 秒</option>
+            <option value="10000">10 秒</option>
+            <option value="30000">30 秒</option>
+            <option value="0">常驻，手动关闭</option>
+          </select>
+        </label>
+        <p class="settings-hint">所有底部提示共用这个时长；提示右侧有 × 可以立即关闭。</p>
       </div>
     </details>
     <details class="settings-section">

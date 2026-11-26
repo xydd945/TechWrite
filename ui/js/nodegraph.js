@@ -4,7 +4,7 @@ window.SF = window.SF || {};
 window.SF.nodegraph = (function () {
   'use strict';
   var SF = window.SF;
-  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址', file: '文件' };
+  var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', list: '列表', url: '网址', file: '文件' };
   /* 图谱配色方案：节点/连线的类型色统一从这里取，并同步写入 CSS 变量，
      外部样式和主题只要覆盖 --graph-type-* 就能接管实际渲染颜色。 */
   /* 配色按语义角色区分：层级节点（文档/标题）跟随主题的专属色系，
@@ -14,42 +14,42 @@ window.SF.nodegraph = (function () {
     paper: {
       label: '纸墨', types: {
         doc: '#12333f', heading: '#7a5a38', anchor: '#0f766e', note: '#1d4ed8',
-        cite: '#7c3aed', file: '#475569', url: '#0e7490', misc: '#64748b'
+        cite: '#7c3aed', file: '#475569', url: '#0e7490', list: '#5f6f52', misc: '#64748b'
       },
       branch: ['#8a5a2b', '#96652f', '#7a5a38', '#a3703c', '#6f5230', '#8f6a3a', '#7d4f2a', '#9c7440']
     },
     ocean: {
       label: '深海', types: {
         doc: '#0b3954', heading: '#2f5d7c', anchor: '#0d9488', note: '#2563eb',
-        cite: '#6d28d9', file: '#486581', url: '#0284c7', misc: '#64748b'
+        cite: '#6d28d9', file: '#486581', url: '#0284c7', list: '#52796f', misc: '#64748b'
       },
       branch: ['#2f5d7c', '#366a8b', '#274e6b', '#3d7799', '#22445f', '#4a83a2', '#1d3d55', '#568ea9']
     },
     neon: {
       label: '霓虹', types: {
         doc: '#1e1b4b', heading: '#c026d3', anchor: '#10b981', note: '#3b82f6',
-        cite: '#a855f7', file: '#64748b', url: '#06b6d4', misc: '#94a3b8'
+        cite: '#a855f7', file: '#64748b', url: '#06b6d4', list: '#84cc16', misc: '#94a3b8'
       },
       branch: ['#c026d3', '#a21caf', '#db2777', '#9333ea', '#e11d48', '#7c3aed', '#f43f5e', '#6d28d9']
     },
     forest: {
       label: '森林', types: {
         doc: '#14342b', heading: '#2f6b3f', anchor: '#0f766e', note: '#1d4ed8',
-        cite: '#7c3aed', file: '#52606d', url: '#0e7490', misc: '#6b7280'
+        cite: '#7c3aed', file: '#52606d', url: '#0e7490', list: '#4d7c0f', misc: '#6b7280'
       },
       branch: ['#2f6b3f', '#357a46', '#285c37', '#3f8a50', '#224d2f', '#4a9a5c', '#1c4228', '#5aa96b']
     },
     ember: {
       label: '余烬', types: {
         doc: '#431407', heading: '#b45309', anchor: '#0d9488', note: '#1d4ed8',
-        cite: '#a21caf', file: '#57534e', url: '#0891b2', misc: '#78716c'
+        cite: '#a21caf', file: '#57534e', url: '#0891b2', list: '#ca8a04', misc: '#78716c'
       },
       branch: ['#b45309', '#c2410c', '#9a3412', '#d97706', '#a16207', '#92400e', '#7c2d12', '#ea580c']
     },
     graphite: {
       label: '石墨', types: {
         doc: '#1f2937', heading: '#4b5563', anchor: '#0d9488', note: '#2563eb',
-        cite: '#8b5cf6', file: '#64748b', url: '#0891b2', misc: '#71717a'
+        cite: '#8b5cf6', file: '#64748b', url: '#0891b2', list: '#6b7280', misc: '#71717a'
       },
       branch: ['#4b5563', '#374151', '#6b7280', '#334155', '#52525b', '#71717a', '#3f3f46', '#94a3b8']
     }
@@ -497,6 +497,62 @@ window.SF.nodegraph = (function () {
       toast(headingIsCollapsed(desc) ? '已收起子标题' : '已展开子标题');
       return true;
     }
+    function listItemDepth(li, doc) {
+      var depth = 0;
+      var el = li ? li.parentElement : null;
+      while (el && el !== doc) {
+        if (el.tagName === 'UL' || el.tagName === 'OL') depth += 1;
+        el = el.parentElement;
+      }
+      return Math.max(1, depth);
+    }
+    function listItemText(li) {
+      if (!li) return '';
+      var clone = li.cloneNode(true);
+      Array.prototype.forEach.call(clone.querySelectorAll('ul,ol'), function (list) {
+        if (list.parentNode) list.parentNode.removeChild(list);
+      });
+      Array.prototype.forEach.call(clone.querySelectorAll('input'), function (input) {
+        if (input.parentNode) input.parentNode.removeChild(input);
+      });
+      return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    /* 列表项作为轻量层级节点：顶层项挂到最近的可见标题，子项挂到外层列表项。
+       与标题一样是 passive 节点，树边由 parentId 自动生成。 */
+    function buildListNodes(doc) {
+      var currentHeading = rootId;
+      var stack = [];
+      var seq = 0;
+      SF.$$('h1,h2,h3,h4,h5,h6,li', doc).forEach(function (el) {
+        if (/^H[1-6]$/.test(el.tagName)) {
+          stack = [];
+          var desc = headingByDomId[el.id];
+          if (desc) {
+            currentHeading = desc.visible && headingVisible(desc) && nodeById(desc.id)
+              ? desc.id : nearestVisibleAncestor(desc);
+          }
+          return;
+        }
+        if (el.tagName !== 'LI') return;
+        if (el.closest && el.closest('mark.annot')) return;
+        var title = listItemText(el);
+        if (!title) return;
+        var depth = listItemDepth(el, doc);
+        var parentId = depth > 1 && stack[depth - 2] ? stack[depth - 2] : currentHeading;
+        if (!parentId || !nodeById(parentId)) parentId = rootId;
+        var listId = hash(title + '|' + seq + '|' + (docPath || ''));
+        var node = addNode({
+          id: 'list:' + listId, type: 'list', title: title, listId: listId,
+          listDepth: depth, listKind: el.parentElement && el.parentElement.tagName === 'OL' ? 'ordered' : 'unordered',
+          el: el, passive: true, level: 1, x: 0, y: 0, links: []
+        });
+        if (!node) return;
+        node.parentId = parentId;
+        stack[depth - 1] = node.id;
+        stack.length = depth;
+        seq += 1;
+      });
+    }
     function buildContentNodes() {
       var path = options.getCurrentPath();
       docPath = path || '';
@@ -533,6 +589,7 @@ window.SF.nodegraph = (function () {
           headingLevel: level, el: h, level: 1, x: 0, y: 0, links: []
         });
       });
+      buildListNodes(doc);
       if (showStatic) SF.$$('a.sf-anchor[data-anchor-id]', doc).forEach(function (a) {
         var id = a.getAttribute('data-anchor-id') || a.id;
         if (!id) return;
@@ -721,6 +778,7 @@ window.SF.nodegraph = (function () {
       if (n.type === 'note') nodeId = 'note:' + n.annotId;
       else if (n.type === 'anchor') nodeId = 'anchor:' + n.anchorId;
       else if (n.type === 'heading') nodeId = 'heading:' + n.heading;
+      else if (n.type === 'list') nodeId = 'list:' + n.listId;
       else if (n.type === 'doc' && n.xrefNodeId) nodeId = n.xrefNodeId;
       return nodeId ? rel + '#' + nodeId : rel;
     }
@@ -739,7 +797,7 @@ window.SF.nodegraph = (function () {
         refPath = decodeURIComponent(refPath);
         nodeId = decodeURIComponent(nodeId);
       } catch (e) {}
-      if (nodeId && !/^(note|anchor|heading):/.test(nodeId)) return null;
+      if (nodeId && !/^(note|anchor|heading|list):/.test(nodeId)) return null;
       var abs = refPath ? resolveWorkspacePath(refPath) : filePath(docPath);
       if (!abs) return null;
       return { path: abs, nodeId: nodeId };
@@ -2338,12 +2396,12 @@ window.SF.nodegraph = (function () {
     /* 分组维度：按节点类型，而不是按章节。
        这样矩阵的每一行/列对应一类节点，所有节点都被覆盖；
        章节归属仍由分支色体现，互不干扰。 */
-    var FIELD_GROUP_ORDER = ['doc', 'heading', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
+    var FIELD_GROUP_ORDER = ['doc', 'heading', 'list', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
 
     function fieldGroupKey(node) {
       if (!node) return 'misc';
       var type = node.type;
-      if (type === 'doc' || type === 'heading' || type === 'anchor' ||
+      if (type === 'doc' || type === 'heading' || type === 'list' || type === 'anchor' ||
         type === 'note' || type === 'cite' || type === 'file' || type === 'url') return type;
       return 'misc';
     }
@@ -2351,6 +2409,7 @@ window.SF.nodegraph = (function () {
     function fieldGroupLabel(key) {
       if (key === 'doc') return '文档';
       if (key === 'heading') return '标题';
+      if (key === 'list') return '列表';
       if (key === 'anchor') return '锚点';
       if (key === 'note') return '笔记';
       if (key === 'cite') return '引用';
@@ -2572,7 +2631,7 @@ window.SF.nodegraph = (function () {
       }
       if (name === 'mono') {
         var baseMono = paletteTypeColor('heading');
-        var t = 0.12 + 0.62 * (ti / 7);
+        var t = 0.12 + 0.62 * (ti / Math.max(1, FIELD_GROUP_ORDER.length - 1));
         return mixHex(baseMono, mixHex(paletteTypeColor('doc'), '#ffffff', t), 0.5);
       }
       if (name === 'vivid') {

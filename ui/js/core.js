@@ -111,14 +111,56 @@ window.SF = (function () {
     return window.innerHeight ? y * pr.height / window.innerHeight : y;
   }
 
+  var TOAST_DURATION_KEY = 'sf-desk-toast-duration';
+  var TOAST_DEFAULT_DURATION = 5000;
   var toastTimer = null;
+
+  function toastDuration() {
+    var value = NaN;
+    try { value = parseInt(localStorage.getItem(TOAST_DURATION_KEY), 10); } catch (e) {}
+    if (!isFinite(value) || value < 0) value = TOAST_DEFAULT_DURATION;
+    return value;
+  }
+
+  function setToastDuration(ms) {
+    var value = parseInt(ms, 10);
+    if (!isFinite(value) || value < 0) value = TOAST_DEFAULT_DURATION;
+    try { localStorage.setItem(TOAST_DURATION_KEY, String(value)); } catch (e) {}
+  }
+
+  function hideToast(el) {
+    el = el || document.getElementById('toast');
+    if (!el) return;
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    el.classList.remove('show');
+  }
+
   function toast(message) {
     var el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = message;
+    if (!el.querySelector('.toast-text')) {
+      el.textContent = '';
+      var text = document.createElement('span');
+      text.className = 'toast-text';
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'toast-close';
+      close.setAttribute('aria-label', '关闭提示');
+      close.title = '关闭提示';
+      close.textContent = '×';
+      close.addEventListener('click', function () { hideToast(el); });
+      el.appendChild(text);
+      el.appendChild(close);
+    }
+    var label = el.querySelector('.toast-text');
+    label.textContent = message == null ? '' : String(message);
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+    var duration = toastDuration();
+    if (duration > 0) {
+      toastTimer = setTimeout(function () { hideToast(el); }, duration);
+    }
   }
 
   function basename(path) {
@@ -488,6 +530,8 @@ window.SF = (function () {
     idleDebounce: idleDebounce,
     clamp: clamp,
     toast: toast,
+    toastDuration: toastDuration,
+    setToastDuration: setToastDuration,
     basename: basename,
     dirname: dirname,
     extname: extname,

@@ -5907,6 +5907,12 @@
     if (motionBox) motionBox.checked = SF.motion ? SF.motion.enabled() : true;
     var autoTempBox = document.getElementById('settings-auto-add-temp');
     if (autoTempBox) autoTempBox.checked = autoAddTemp();
+    var toastSelect = document.getElementById('settings-toast-duration');
+    if (toastSelect) {
+      var toastMs = SF.toastDuration ? SF.toastDuration() : 5000;
+      if ([3000, 5000, 10000, 30000, 0].indexOf(toastMs) < 0) toastMs = 5000;
+      toastSelect.value = String(toastMs);
+    }
     showRegModal('settings-editor');
   }
   function closeSettings() {
@@ -5946,6 +5952,8 @@
     if (SF.motion) SF.motion.setEnabled(motionOn);
     var autoTempBox = document.getElementById('settings-auto-add-temp');
     if (autoTempBox) store(AUTO_ADD_TEMP_KEY, autoTempBox.checked ? '1' : '0');
+    var toastSelect = document.getElementById('settings-toast-duration');
+    if (toastSelect && SF.setToastDuration) SF.setToastDuration(parseInt(toastSelect.value, 10));
     var followBox = document.getElementById('settings-graph-children-follow');
     var childrenFollow = followBox ? followBox.checked : true;
     var modeSelect = document.getElementById('kb-motion-mode');
