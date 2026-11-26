@@ -4644,7 +4644,7 @@ window.SF.nodegraph = (function () {
       return null;
     }
     var hoverNotifyId = '';
-    function notifyNodeHover(node) {
+    function notifyNodeHover(node, force) {
       if (typeof options.onNodeHover !== 'function') return;
       var template = node ? {
         id: node.id,
@@ -4655,7 +4655,7 @@ window.SF.nodegraph = (function () {
         url: node.url || ''
       } : null;
       var nextId = template ? template.id : '';
-      if (nextId === hoverNotifyId) return;
+      if (!force && nextId === hoverNotifyId) return;
       hoverNotifyId = nextId;
       try { options.onNodeHover(template); } catch (e) {}
     }
@@ -5697,7 +5697,10 @@ window.SF.nodegraph = (function () {
         draw();
       });
       canvas.addEventListener('mouseleave', function () {
-        if (!drag) { hover = null; hoverEdge = null; notifyNodeHover(null); draw(); }
+        hover = null;
+        hoverEdge = null;
+        notifyNodeHover(null, true);
+        draw();
       });
       canvas.addEventListener('wheel', function (event) {
         event.preventDefault();
@@ -6243,7 +6246,31 @@ window.SF.nodegraph = (function () {
       saveSidecar();
       return refresh(false, true);
     }
+    /* 只校验剪贴板文本能否作为链接目标，不创建节点/边。 */
+    function inspectLinkText(text) {
+      text = String(text == null ? '' : text).trim();
+      if (!text) return { ok: false, reason: '剪贴板为空' };
+      if (/^(https?:|mailto:)/i.test(text)) {
+        return { ok: true, kind: 'url', label: text };
+      }
+      var parsed = parseNodeReference(text);
+      if (!parsed || !parsed.path) {
+        return { ok: false, reason: '剪贴板中没有可识别的节点链接路径' };
+      }
+      return {
+        ok: true,
+        kind: parsed.nodeId ? 'node' : 'file',
+        label: parsed.nodeId || parsed.path,
+        path: parsed.path,
+        nodeId: parsed.nodeId || ''
+      };
+    }
     function addLinkFromText(fromId, text) {
+      return ensureGraphForCurrentDoc().then(function () {
+        return addLinkFromTextNow(fromId, text);
+      });
+    }
+    function addLinkFromTextNow(fromId, text) {
       var from = nodeById(fromId);
       if (!from) { toast('节点不存在'); return Promise.resolve(false); }
       text = String(text == null ? '' : text).trim();
@@ -6279,6 +6306,11 @@ window.SF.nodegraph = (function () {
     }
     /* 反向：剪贴板中的节点/网址作为起点，链入当前节点。 */
     function addLinkFromTextToNode(toId, text) {
+      return ensureGraphForCurrentDoc().then(function () {
+        return addLinkFromTextToNodeNow(toId, text);
+      });
+    }
+    function addLinkFromTextToNodeNow(toId, text) {
       var to = nodeById(toId);
       if (!to) { toast('节点不存在'); return Promise.resolve(false); }
       text = String(text == null ? '' : text).trim();
@@ -7586,6 +7618,7 @@ window.SF.nodegraph = (function () {
       },
       focusNode: focusNode,
       clearNodeLinks: clearNodeLinks,
+      inspectLinkText: inspectLinkText,
       addLinkFromText: addLinkFromText,
       addLinkFromTextToNode: addLinkFromTextToNode,
       removeEdgeById: function (edgeId) {

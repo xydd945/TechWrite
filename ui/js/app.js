@@ -123,6 +123,21 @@
     hovered: hoverCardHovered, ownedBy: hoverCardOwnedBy
   };
 
+  /* 信息卡没有“常驻”状态：指针离开图谱/卡片、窗口失焦或页面隐藏都应收起。
+     图谱节点 hover 回调只负责显示；这里的兜底避免 canvas mouseleave 丢失。 */
+  var kbPanelEl = document.getElementById('kb-panel');
+  if (kbPanelEl) {
+    kbPanelEl.addEventListener('mouseleave', function (event) {
+      if (event.relatedTarget && kbPanelEl.contains(event.relatedTarget)) return;
+      SF.info.hideSoon(120, 'graph');
+    });
+  }
+  document.documentElement.addEventListener('mouseleave', function () { hoverCardHide(); });
+  window.addEventListener('blur', function () { hoverCardHide(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) hoverCardHide();
+  });
+
   function showLinkInfo(info) {
     if (!info) return;
     var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
@@ -686,6 +701,40 @@
     setTimeout(function () {
       if (kbMap && kbMap.openLinkEditorById) kbMap.openLinkEditorById(nodeId);
     }, 80);
+  }
+
+  /* 选区创建锚点后，把剪贴板中的节点/链接接到它上面：
+     'to' = 选中节点 -> 剪贴板目标；'from' = 剪贴板目标 -> 选中节点。 */
+  function linkSelectionToClipboard(direction, range) {
+    if (!kbMap || !kbMap.inspectLinkText || !kbMap.addLinkFromText) {
+      SF.toast('图谱尚未就绪');
+      return;
+    }
+    var quote = range ? range.toString() : '';
+    if (!quote || !quote.trim()) { SF.toast('请先选择一段文字'); return; }
+    ctxReadClipboard(function (raw) {
+      var value = String(raw == null ? '' : raw).trim();
+      if (!value) { SF.toast('剪贴板为空'); return; }
+      var info = kbMap.inspectLinkText(value);
+      if (!info || !info.ok) {
+        SF.toast((info && info.reason) || '剪贴板中没有可识别的节点链接路径');
+        return;
+      }
+      var label = quote.replace(/\s+/g, ' ').trim();
+      if (label.length > 60) label = label.slice(0, 59) + '…';
+      var nodeId = createGraphNode('anchor', { range: range, label: label });
+      if (!nodeId) return;
+      var anchorId = nodeId.indexOf('anchor:') === 0 ? nodeId.slice(7) : '';
+      /* 图谱面板可能没打开；先显式 load 当前文档，保证锚点已进入 nodes 再建边。 */
+      Promise.resolve(kbMap.load ? kbMap.load(current.path || '') : null).then(function () {
+        var pending = direction === 'to'
+          ? kbMap.addLinkFromText(nodeId, value)
+          : kbMap.addLinkFromTextToNode(nodeId, value);
+        return Promise.resolve(pending).then(function (ok) {
+          if (!ok && anchorId) deleteGraphNode({ type: 'anchor', anchorId: anchorId });
+        });
+      });
+    }, true);
   }
 
   function deleteGraphNode(node) {
@@ -10045,7 +10094,9 @@
           var payload = SF.links.selectionPayload(doc);
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
-        }, range), { disabled: !hasSelection })
+        }, range), { disabled: !hasSelection }),
+        ctxItem('链接到剪切板', ctxDocAction(function () { linkSelectionToClipboard('to', range); }, range), { icon: '↗', disabled: !hasSelection }),
+        ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { icon: '↙', disabled: !hasSelection })
       ]),
       ctxGroup('插入', [
         ctxItem('表格…', ctxDocCommand('table', range)),
