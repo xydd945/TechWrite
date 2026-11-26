@@ -216,13 +216,35 @@ impl AgentState {
         std::fs::write(&self.config_path, text).map_err(|e| format!("保存 AI 配置失败: {e}"))
     }
 
-    fn ensure_profile(&self, config: &AgentConfig) -> Result<(), String> {
+    fn reset_profile_dir(&self) -> Result<(), String> {
+        if self.profile_dir.exists() {
+            let backup = self
+                .profile_dir
+                .with_file_name(format!("{PROFILE_NAME}.old-{}", Uuid::new_v4()));
+            match std::fs::rename(&self.profile_dir, &backup) {
+                Ok(()) => {
+                    let _ = std::fs::remove_dir_all(&backup);
+                }
+                Err(rename_error) => {
+                    std::fs::remove_dir_all(&self.profile_dir).map_err(|remove_error| {
+                        format!(
+                            "无法重建 DSH profile 目录 {}（rename: {rename_error}; remove: {remove_error}）",
+                            self.profile_dir.display()
+                        )
+                    })?;
+                }
+            }
+        }
         std::fs::create_dir_all(&self.profile_dir).map_err(|e| {
             format!(
                 "无法创建 DSH profile 目录 {}: {e}",
                 self.profile_dir.display()
             )
-        })?;
+        })
+    }
+
+    fn ensure_profile(&self, config: &AgentConfig) -> Result<(), String> {
+        self.reset_profile_dir()?;
 
         let package_json = json!({
             "name": format!("dsh-profile-{PROFILE_NAME}"),
@@ -491,12 +513,15 @@ fn build_command(dsh: &Path, profile: &str) -> tokio::process::Command {
             .unwrap_or("")
             .to_ascii_lowercase();
         if extension == "cmd" || extension == "bat" {
+            use std::os::windows::process::CommandExt;
+
             let mut command = tokio::process::Command::new("cmd.exe");
+            command.arg("/d").arg("/s").arg("/c");
+            // `Command::arg` would quote the embedded quotes again (cmd.exe then
+            // sees \"...\" literally). Pass the pre-quoted command line verbatim.
             command
-                .arg("/d")
-                .arg("/s")
-                .arg("/c")
-                .arg(format!("\"{}\" --profile {profile}", dsh.display()));
+                .as_std_mut()
+                .raw_arg(format!("\"\"{}\" --profile {profile}\"", dsh.display()));
             return command;
         }
     }
