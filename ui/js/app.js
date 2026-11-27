@@ -11876,10 +11876,19 @@
       var p = hr && hr.nextElementSibling;
       if (p) focusEnd(p);
     }
+    refreshDocDecorations();
     markDirty();
     scheduleSave();
     scheduleOutline();
     scheduleCount();
+  }
+  function refreshDocDecorations() {
+    if (!doc) return;
+    numberHeadings(doc, headingNumbering, headingSkipH1);
+    if (SF.tableResize) SF.tableResize.enhance(doc);
+    if (SF.listmap) SF.listmap.enhance(doc);
+    if (view === 'split') schedulePreview();
+    if (kbMap) scheduleNodeGraph(40, true);
   }
   function insertSlashTrigger() {
     if (view !== 'wysiwyg') { SF.toast('斜杠命令请在渲染视图中使用'); return; }

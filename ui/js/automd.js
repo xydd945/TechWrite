@@ -8,6 +8,7 @@ window.SF.createAutoMarkdown = function (options) {
   var onChange = options.onChange || function () {};
   var composing = false;
   var BLOCK = 'p,div,h1,h2,h3,h4,h5,h6,li,blockquote,td,th';
+  var BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|THEAD|TBODY|TR|TD|TH|FIGURE|FIGCAPTION|HR|SECTION|ARTICLE|DETAILS|SUMMARY|DL|DT|DD|ADDRESS)$/;
   var SKIP = 'pre,code,a,mark.annot,span.term-mark,.md-literal';
 
   function insideSkipped(node) {
@@ -17,7 +18,46 @@ window.SF.createAutoMarkdown = function (options) {
   function blockOf(node) {
     var el = node && node.nodeType === 3 ? node.parentNode : node;
     var block = el && el.closest ? el.closest(BLOCK) : null;
-    return block && doc.contains(block) ? block : null;
+    if (!block || block === doc) return null;
+    return doc.contains(block) ? block : null;
+  }
+  /* contenteditable 在空 article 中会先产生裸文本节点；
+     先把它包进段落，块级输入规则才能识别 "- " / "1. "。 */
+  function ensureRootBlocks() {
+    var sel = window.getSelection();
+    var caretRange = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    var caretNode = caretRange && caretRange.startContainer;
+    var caretOffset = caretRange && caretRange.startOffset;
+    var parent = caretNode && (caretNode.nodeType === 3 ? caretNode.parentNode : caretNode);
+    if (!parent || parent !== doc) return;
+    var nodes = Array.prototype.slice.call(doc.childNodes);
+    var paragraph = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (node.nodeType === 1 && BLOCK_TAGS.test(node.tagName)) {
+        paragraph = null;
+        continue;
+      }
+      if (node.nodeType === 3 && !node.nodeValue) {
+        doc.removeChild(node);
+        continue;
+      }
+      if (!paragraph) {
+        paragraph = document.createElement('p');
+        doc.insertBefore(paragraph, node);
+      }
+      paragraph.appendChild(node);
+    }
+    /* 移动文本节点后浏览器可能把选区收回到 article，显式恢复到原文本节点。 */
+    if (caretNode && caretNode.nodeType === 3 && doc.contains(caretNode)) {
+      try {
+        var restored = document.createRange();
+        restored.setStart(caretNode, Math.min(caretOffset, caretNode.nodeValue.length));
+        restored.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(restored);
+      } catch (e) {}
+    }
   }
   function caret() {
     var sel = window.getSelection();
@@ -188,6 +228,7 @@ window.SF.createAutoMarkdown = function (options) {
     if (composing) return;
     var inputType = event && event.inputType;
     if (inputType && inputType.indexOf('insert') !== 0) return;
+    ensureRootBlocks();
     if (convertEscape()) return;
     if (convertInline()) return;
     convertBlock();
