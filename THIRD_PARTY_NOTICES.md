@@ -48,16 +48,6 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可全文：安装包内 `billion-context/LICENSE`；源码树中为 `src-tauri/resources/billion-context/LICENSE`
 - 说明：用于分层上下文压缩与检索；其依赖 `zod` 亦为 MIT，许可证见包内 `node_modules/zod/LICENSE`。
 
-## js-yaml
-
-- 来源：<https://github.com/nodeca/js-yaml>（v4.1.0）
-- 作者：Vladimir Zapparov 等
-- 许可证：MIT
-- 许可证全文：[`licenses/js-yaml-MIT.txt`](licenses/js-yaml-MIT.txt)
-- 内置到本仓库的部分：
-  - `ui/vendor/js-yaml.min.js`：官方 4.1.0 浏览器构建，用于解析 `~~~circuit` 围栏里的完整 YAML。
-  - `ui/js/circuit.js`：本仓库原创的电路图接入层（校验、布局、SVG 渲染），不属于 js-yaml 项目。
-
 ## pypdf
 
 - 来源：`pypdf` 7.2.0（Python PDF 库，随 `ai-tools` 资源分发）

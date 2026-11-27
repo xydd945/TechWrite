@@ -182,15 +182,6 @@ Ollama 示例：
 - 选区在装饰刷新期间使用 live `Range` 保存/恢复；插入编号 span 或表格手柄后，浏览器会自动调整边界。
 - `automd` 识别 `- ` / `1. ` 前会归一化零宽字符和 NBSP，并允许多个尾随空白；根节点裸文本会先包进 `<p>`，避免空文档中不触发列表/标题转换。
 
-### 3.16 数字电路图
-
-- 在 Markdown 中写 `~~~circuit` 围栏，内容为完整 YAML；编辑区渲染成静态 SVG，不做仿真，也不支持拖拽编辑。
-- 顶层支持 `canvas`、`modules`、`groups`、`bundles`、`instances`、`ports`、`nets`；自定义模块的 `size`/`ports` 可复用，`group` 内坐标相对组原点。
-- 内置 `and2/or2/xor2/nand2/nor2/not`、`mux2/mux4`、`adder`、`multiplier`、`dff`；加法器/乘法器画成圆圈内 `+`/`×`。
-- `nets` 端点写 `实例.端口`、顶层 port id 或 bundle id；`route` 可手写中间折点，未写时自动正交走线。
-- 解析失败会显示带错误信息的占位图并保留源码；保存时由 Turndown 写回 `~~~circuit`。
-- `/电路` 斜杠命令插入模板；`SF.circuit.renderFigure/renderIn/template` 是公开入口。
-
 ## 4. 安全边界
 
 TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读写和持久 shell 工具，并启用其 PTY 后端。当前模型可见的工具包括：
