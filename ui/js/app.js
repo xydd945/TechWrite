@@ -26,7 +26,7 @@
   var themeSelect = document.getElementById('theme-select');
   var imageInput = document.getElementById('image-input');
 
-  /* 跟随触发源的信息卡：靠近指针/锚点出现；允许移入卡片继续阅读；离开触发源或卡片后按设置延迟收起。 */
+  /* 底部固定信息卡：始终贴住视口底边；允许移入卡片继续阅读；离开触发源或卡片后按设置延迟收起。 */
   var HOVER_CARD_DELAY_KEY = 'sf-desk-hover-delay';
   var HOVER_CARD_DELAY_DEFAULT = 300;
   var hoverCardEl = document.getElementById('hover-card');
@@ -38,7 +38,6 @@
   var hoverCardHideTimer = 0;
   var hoverCardOwner = '';
   var hoverCardToken = 0;
-  var hoverCardPoint = { x: 0, y: 0, valid: false };
   var hoverCardDelay = readHoverCardDelay();
 
   function readHoverCardDelay() {
@@ -58,12 +57,6 @@
   if (hoverCardEl && hoverCardEl.parentNode !== document.body) {
     document.body.appendChild(hoverCardEl);
   }
-  document.addEventListener('pointermove', function (event) {
-    if (event.pointerType === 'touch') return;
-    hoverCardPoint.x = event.clientX;
-    hoverCardPoint.y = event.clientY;
-    hoverCardPoint.valid = true;
-  }, true);
 
   function hoverCardFillBody(build) {
     if (!hoverCardBodyEl) return;
@@ -78,35 +71,13 @@
       hoverCardBodyEl.appendChild(box);
     }
   }
-  function hoverCardAnchorPoint(payload) {
-    var anchor = payload && payload.anchor;
-    if (anchor) {
-      var rect = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
-      if (rect && isFinite(rect.left) && isFinite(rect.top)) {
-        return { x: rect.left + (rect.width || 0) / 2, y: rect.top + (rect.height || 0) / 2 };
-      }
-    }
-    if (hoverCardPoint.valid) return { x: hoverCardPoint.x, y: hoverCardPoint.y };
-    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  }
-  function hoverCardPlace(payload) {
+  function hoverCardPlace() {
     if (!hoverCardEl) return;
-    var point = hoverCardAnchorPoint(payload);
-    var margin = 10;
-    var gap = 14;
-    hoverCardEl.style.left = '0px';
-    hoverCardEl.style.top = '0px';
-    var rect = hoverCardEl.getBoundingClientRect();
-    var w = rect.width || 320;
-    var h = rect.height || 120;
-    var left = point.x + gap;
-    var top = point.y + gap;
-    if (left + w > window.innerWidth - margin) left = point.x - w - gap;
-    if (top + h > window.innerHeight - margin) top = point.y - h - gap;
-    left = Math.max(margin, Math.min(left, window.innerWidth - w - margin));
-    top = Math.max(margin, Math.min(top, window.innerHeight - h - margin));
-    hoverCardEl.style.left = left + 'px';
-    hoverCardEl.style.top = top + 'px';
+    /* 固定贴底：不跟随指针/锚点；清掉旧版本可能残留的内联定位。 */
+    hoverCardEl.style.left = '50%';
+    hoverCardEl.style.top = 'auto';
+    hoverCardEl.style.bottom = '16px';
+    hoverCardEl.style.transform = 'translateX(-50%)';
   }
   function hoverCardShow(payload) {
     if (!hoverCardEl) return;
@@ -133,7 +104,7 @@
     }
     hoverCardEl.classList.add('is-open');
     hoverCardEl.setAttribute('aria-hidden', 'false');
-    hoverCardPlace(payload);
+    hoverCardPlace();
   }
   function hoverCardHide(owner) {
     if (!hoverCardEl) return;
