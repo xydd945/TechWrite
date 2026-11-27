@@ -1433,17 +1433,16 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 .kb-matrix-swatch:hover{transform:scale(1.1)}
 .kb-matrix-swatch-picker{width:30px;height:24px;padding:0;border:none;background:none;cursor:pointer}
 
-/* 底部悬浮信息窗：从编辑窗底部上滑出现，离开后下滑收起。 */
-.hover-card{position:fixed;left:calc(var(--abw) + var(--sboff) + 28px);
-  right:calc(var(--rbw) + 28px);bottom:40px;z-index:60;
-  display:flex;flex-direction:column;gap:6px;padding:12px 16px 13px;max-height:42vh;
+/* 跟随触发源的信息卡：靠近指针/锚点出现，可移入卡片阅读，离开后延迟收起。 */
+.hover-card{position:fixed;left:8px;top:8px;right:auto;bottom:auto;z-index:60;
+  width:min(420px,calc(100vw - 20px));max-height:min(60vh,520px);
+  display:flex;flex-direction:column;gap:6px;padding:12px 16px 13px;
   background:rgba(252,250,245,.94);border:1px solid rgba(120,110,92,.22);border-radius:14px;
   box-shadow:0 18px 46px -18px rgba(30,35,40,.45),0 2px 8px rgba(30,35,40,.08);
   backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);
-  transform:translateY(calc(100% + 26px));opacity:0;pointer-events:none;
-  transition:transform .32s cubic-bezier(.16,1,.3,1),opacity .2s ease-out;
-  will-change:transform,opacity;overflow:hidden}
-.hover-card.is-open{transform:translateY(0);opacity:1;pointer-events:auto}
+  opacity:0;pointer-events:none;overflow:hidden;
+  transition:opacity .14s ease-out}
+.hover-card.is-open{opacity:1;pointer-events:auto}
 .hover-card-head{display:flex;align-items:baseline;gap:9px;min-width:0}
 .hover-card-kind{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#7c5a2b;
   background:rgba(160,120,60,.12);border:1px solid rgba(160,120,60,.22);border-radius:999px;
@@ -1474,11 +1473,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 .hover-card-actions button{font:inherit;font-size:11.5px;padding:4px 10px;border-radius:8px;
   border:1px solid rgba(120,110,92,.3);background:rgba(255,255,255,.7);color:#4a4436;cursor:pointer}
 .hover-card-actions button:hover{background:#fff;border-color:rgba(120,110,92,.55)}
-#kb-panel > #hover-card{left:50%;right:auto;bottom:26px;width:min(620px,calc(100vw - 64px));
-  transform:translate(-50%,calc(100% + 26px))}
-#kb-panel > #hover-card.is-open{transform:translate(-50%,0)}
-@media (prefers-reduced-motion:reduce){.hover-card{transition:opacity .12s linear;transform:none}
-  .hover-card.is-open{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hover-card{transition:none}}
 
 
 /* 外部文档拖拽导入遮罩 */
