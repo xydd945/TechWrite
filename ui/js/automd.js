@@ -180,12 +180,16 @@ window.SF.createAutoMarkdown = function (options) {
 
   function blockPrefix(block) {
     if (!block || block.querySelector && block.querySelector('.md-literal')) return null;
-    var text = block.textContent;
+    /* contenteditable 可能在行尾留下零宽字符或 NBSP；先归一化，否则
+       "- " / "1. " 看起来一样却匹配不到。 */
+    var text = String(block.textContent || '')
+      .replace(/\u200b/g, '')
+      .replace(/\u00a0/g, ' ');
     var m;
-    if ((m = text.match(/^(#{1,6})\s$/))) return { type: 'heading', level: m[1].length };
-    if (/^>\s$/.test(text)) return { type: 'quote' };
-    if (/^[-*+]\s$/.test(text)) return { type: 'ul' };
-    if (/^\d+\.\s$/.test(text)) return { type: 'ol' };
+    if ((m = text.match(/^(#{1,6})\s+$/))) return { type: 'heading', level: m[1].length };
+    if (/^>\s+$/.test(text)) return { type: 'quote' };
+    if (/^[-*+]\s+$/.test(text)) return { type: 'ul' };
+    if (/^\d+\.\s+$/.test(text)) return { type: 'ol' };
     return null;
   }
 

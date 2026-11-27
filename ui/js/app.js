@@ -1502,6 +1502,7 @@
     [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
   ];
   var CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  var lastHeadingDecorSig = null;
   var HEADING_NUMBER_PATTERNS = [
     /^\s*\d+(?:\.\d+)+[.、．)）]?\s*/,
     /^\s*\d+[.、．)）]\s*/,
@@ -1650,6 +1651,19 @@
     });
   }
 
+  function headingDecorSignature(root) {
+    var parts = [headingNumbering, headingSkipH1 ? '1' : '0'];
+    var headings = root ? root.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
+    for (var i = 0; i < headings.length; i++) {
+      parts.push(headings[i].tagName + (headings[i].querySelector('.sf-heading-no') ? '#' : ''));
+    }
+    return parts.join('|');
+  }
+  function applyDocHeadingNumbers() {
+    numberHeadings(doc, headingNumbering, headingSkipH1);
+    lastHeadingDecorSig = headingDecorSignature(doc);
+  }
+
   async function renderDoc() {
     var seq = ++docRenderSeq;
     var md = current.md;
@@ -1657,7 +1671,7 @@
     if (seq !== docRenderSeq || md !== current.md) return;
     doc.innerHTML = html;
     SF.markdown.ensureHeadingIds(doc);
-    numberHeadings(doc, headingNumbering, headingSkipH1);
+    applyDocHeadingNumbers();
     if (SF.tableResize) SF.tableResize.enhance(doc);
     rewriteImages(doc);
     applyTermExclusions(doc);
@@ -8860,6 +8874,17 @@
   var scheduleSections = SF.idleDebounce(function () { renderSections(); }, 900);
   var scheduleTermMarks = SF.idleDebounce(refreshTermHighlights, 450);
   var scheduleListmap = SF.debounce(function () { if (SF.listmap) SF.listmap.enhance(doc); }, 260);
+  /* 输入时同步刷新「渲染层装饰」：标题编号、表格列手柄。
+     这些装饰不在 Markdown 源里，必须在编辑后即时补齐；listmap 仍单独 debounce。 */
+  var scheduleLiveDecorations = SF.debounce(function () {
+    if (!isEditable() || view !== 'wysiwyg' || composing) return;
+    withDocSelection(function () {
+      /* 只在标题层级/数量/已有编号发生变化时重编号，避免用户正在输入标题时
+         每一帧都清空并重建编号，导致文字被误判为手动编号或光标跳动。 */
+      if (headingDecorSignature(doc) !== lastHeadingDecorSig) applyDocHeadingNumbers();
+      if (SF.tableResize) SF.tableResize.enhance(doc);
+    });
+  }, 160);
 
   doc.addEventListener('input', function (event) {
     if (!isEditable()) return;
@@ -8872,6 +8897,7 @@
     scheduleCount();
     scheduleSections();
     scheduleTermMarks();
+    scheduleLiveDecorations();
     scheduleListmap();
     if (view === 'wysiwyg') {
       slash.onInput();
@@ -11979,11 +12005,40 @@
     scheduleOutline();
     scheduleCount();
   }
+  function captureDocSelection() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    var range = sel.getRangeAt(0);
+    if (!range || !doc.contains(range.startContainer) || !doc.contains(range.endContainer)) return null;
+    /* 使用 live Range 而不是记录 offset：后续插入/删除编号 span、表格手柄时，
+       Range 会随 DOM 变化自动调整边界，避免光标跳到标题编号前面。 */
+    return range.cloneRange();
+  }
+  function restoreDocSelection(snapshot) {
+    if (!snapshot || !doc) return false;
+    if (!doc.contains(snapshot.startContainer) || !doc.contains(snapshot.endContainer)) return false;
+    try {
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(snapshot);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function withDocSelection(fn) {
+    var snapshot = captureDocSelection();
+    try { fn(); }
+    finally { if (snapshot) restoreDocSelection(snapshot); }
+  }
+
   function refreshDocDecorations() {
     if (!doc) return;
-    numberHeadings(doc, headingNumbering, headingSkipH1);
-    if (SF.tableResize) SF.tableResize.enhance(doc);
-    if (SF.listmap) SF.listmap.enhance(doc);
+    withDocSelection(function () {
+      applyDocHeadingNumbers();
+      if (SF.tableResize) SF.tableResize.enhance(doc);
+      if (SF.listmap) SF.listmap.enhance(doc);
+    });
     if (view === 'split') schedulePreview();
     if (kbMap) scheduleNodeGraph(40, true);
   }
