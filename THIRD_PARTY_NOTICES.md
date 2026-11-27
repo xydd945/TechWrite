@@ -55,3 +55,12 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可：BSD-3-Clause
 - 许可全文：安装包内 `ai-tools/pypdf/LICENSE`；源码树中为 `src-tauri/resources/ai-tools/pypdf/LICENSE`
 - 说明：仅用于 `pdf_extract.py` 读取 PDF 文本；不修改库代码。
+
+## CircuitJS
+
+- 来源：<https://github.com/pfalstad/circuitjs1>（Web 构建：<https://www.falstad.com/circuit/>）
+- 版本：5.0.6ts
+- 许可证：GNU General Public License v2.0 or later（GPL-2.0-or-later）
+- 许可证全文：[licenses/circuitjs-GPL-2.0.txt](licenses/circuitjs-GPL-2.0.txt)
+- 本地副本：ui/circuitjs/
+- 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；未修改编译后的 CircuitJS JavaScript/CSS。详见 ui/circuitjs/SOURCE.txt。

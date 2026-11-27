@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/listmap.css">
 <link rel="stylesheet" href="css/table-resize.css">
 <link rel="stylesheet" href="css/git.css">
+<link rel="stylesheet" href="css/circuitlab.css">
 <link rel="stylesheet" href="css/agent.css">
 </head>
 <body>
@@ -390,6 +391,7 @@
       <div class="rb-title">工作区</div>
       <button id="btn-open-folder" class="rb-btn" type="button" title="选择工作区文件夹">打开文件夹</button>
       <button id="btn-new" class="rb-btn" type="button" title="新建 Markdown 文件">新建文档</button>
+      <button id="btn-circuit-new" class="rb-btn" type="button" title="打开 CircuitJS 电路仿真">电路仿真</button>
     </div>
 
     <div class="rb-section">
@@ -751,6 +753,24 @@
   <div class="annot-editor-btns">
     <button id="node-delete-cancel" type="button">取消</button>
     <button id="node-delete-confirm" type="button" class="danger-btn">删除</button>
+  </div>
+</div>
+
+<div id="circuit-lab" class="circuit-lab hidden" role="dialog" aria-modal="true" aria-label="电路仿真">
+  <div class="circuit-lab-card">
+    <div class="circuit-lab-head">
+      <div class="circuit-lab-title">
+        <strong>电路仿真</strong>
+        <span id="circuit-lab-path">未命名.cir</span>
+      </div>
+      <div class="circuit-lab-actions">
+        <button id="circuit-lab-save" type="button">保存</button>
+        <button id="circuit-lab-saveas" type="button">另存为…</button>
+        <button id="circuit-lab-snapshot" type="button">快照 SVG</button>
+        <button id="circuit-lab-close" type="button" aria-label="关闭电路仿真" title="关闭">×</button>
+      </div>
+    </div>
+    <iframe id="circuit-lab-frame" src="about:blank" data-src="circuitjs/circuitjs.html" title="CircuitJS 电路仿真"></iframe>
   </div>
 </div>
 
@@ -1673,6 +1693,7 @@
 <script src="js/citations.js"></script>
 <script src="js/math.js"></script>
 <script src="js/markdown.js"></script>
+<script src="js/circuitlab.js"></script>
 <script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
 <script src="js/wavedrom.js"></script>

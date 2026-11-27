@@ -182,6 +182,13 @@ Ollama 示例：
 - 选区在装饰刷新期间使用 live `Range` 保存/恢复；插入编号 span 或表格手柄后，浏览器会自动调整边界。
 - `automd` 识别 `- ` / `1. ` 前会归一化零宽字符和 NBSP，并允许多个尾随空白；根节点裸文本会先包进 `<p>`，避免空文档中不触发列表/标题转换。
 
+### 3.16 电路仿真
+
+- 右侧「电路仿真」按钮打开应用内 CircuitJS 全屏面板；文件树中的 `.cir` 文件直接进入电路仿真，不占用 Markdown 标签页。
+- 支持载入 `.cir`、保存、另存为和导出同名 `.svg` 快照；保存走工作区文件 API，`.cir` 是纯文本电路格式。
+- CircuitJS 以离线静态资源内嵌在 `ui/circuitjs/`，版本 5.0.6ts；许可证与本地修改见 `licenses/circuitjs-GPL-2.0.txt` 与 `ui/circuitjs/SOURCE.txt`。
+- 第一阶段只做 load/save/snapshot，不接节点电压、AI 分析或画布内拖拽。
+
 ## 4. 安全边界
 
 TechWriter 生成的 DSH profile 基于 `sdk-minimal`，开启工作区文件读写和持久 shell 工具，并启用其 PTY 后端。当前模型可见的工具包括：

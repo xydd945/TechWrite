@@ -1,0 +1,10 @@
+CircuitJS1 web build
+Version: 5.0.6ts
+Upstream: https://github.com/pfalstad/circuitjs1
+Web build fetched from: https://www.falstad.com/circuit/circuitjs117/
+License: GPL-2.0-or-later (see COPYING.txt)
+
+Local modifications:
+- Removed the Dropbox dropins script and the web app manifest link from circuitjs.html.
+- Added the missing locale, setuplist.txt, iframe.html and font/image assets needed for offline use.
+- No changes to the compiled CircuitJS JavaScript or CSS.

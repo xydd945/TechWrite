@@ -1,0 +1,94 @@
+.circuit-lab {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper, #fbf8f1);
+  padding: 0;
+}
+
+.circuit-lab.hidden { display: none; }
+
+.circuit-lab-card {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper, #fbf8f1);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.circuit-lab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line, #d8d0c2);
+  background: var(--paper-2, #f3eee4);
+  flex: 0 0 auto;
+}
+
+.circuit-lab-title {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.circuit-lab-title strong {
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+#circuit-lab-path {
+  color: var(--muted, #7a7165);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.circuit-lab-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.circuit-lab-actions button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line, #d8d0c2);
+  border-radius: 6px;
+  background: var(--paper, #fbf8f1);
+  color: var(--ink, #2b2722);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.circuit-lab-actions button:hover {
+  border-color: var(--accent, #a33a2b);
+  color: var(--accent, #a33a2b);
+}
+
+#circuit-lab-close {
+  width: 30px;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1;
+}
+
+#circuit-lab-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  background: #000;
+}

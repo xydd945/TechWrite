@@ -2076,6 +2076,11 @@
   async function openFile(path) {
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
+    if (/\.cir$/i.test(path)) {
+      if (SF.circuitLab) SF.circuitLab.open(path);
+      else SF.toast('电路仿真组件未加载');
+      return;
+    }
     var kind = kindOf(path);
     if (kind === 'html') {
       try {
@@ -12291,6 +12296,8 @@
   window.SF.appActions = {
     setRightView: function (name) { setRightView(name); },
     hideRightbar: function () { applyRightbar(true); },
+    getWorkspaceRoot: function () { return workspace.getRoot(); },
+    refreshWorkspace: function () { return workspace.refresh(); },
     prepareGitSwitch: async function () {
       if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {
         await saveNow(true);
