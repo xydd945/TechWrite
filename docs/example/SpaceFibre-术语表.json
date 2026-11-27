@@ -7,7 +7,7 @@
       "zh": "活动通道",
       "en": "active lane",
       "aliases": [],
-      "definition": "处于 Active 状态的单向通道或双向通道。",
+      "definition": "处于活动状态的单向通道或双向通道。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -79,7 +79,7 @@
       "zh": "广播帧",
       "en": "broadcast frame",
       "aliases": [],
-      "definition": "在广播消息前部加 SBF、后部加 EBF 进行封装后的广播消息。",
+      "definition": "在广播消息前部加SBF、后部加 EBF 进行封装后的广播消息。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -175,7 +175,7 @@
       "zh": "控制字",
       "en": "control word",
       "aliases": [],
-      "definition": "用于控制 SpaceFibre 协议的字，由一个逗号或 EBF、EDF、FCT、RXERR 的 K 码，后接三个数据字符或填充字符组成。",
+      "definition": "用于控制 SpaceFibre 协议的字，由一个逗号或EBF、EDF、FCT、RXERR 的 K 码，后接三个数据字符或填充字符组成。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -199,7 +199,7 @@
       "zh": "数据帧",
       "en": "data frame",
       "aliases": [],
-      "definition": "来自一个或多个包的 N 字符与填充字符片段：每个通道在该片段前部加 SDF、后部加 EDF 进行封装。",
+      "definition": "来自一个或多个包的 N 字符与填充字符片段：每个通道在该片段前部加SDF、后部加 EDF 进行封装。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -375,7 +375,7 @@
     },
     {
       "zh": "包结束标记",
-      "en": "End of Packet",
+      "en": "end of packet marker",
       "aliases": [
         "EOP"
       ],
@@ -393,7 +393,7 @@
     },
     {
       "zh": "错误包结束标记",
-      "en": "Erroneous End of Packet",
+      "en": "error end of packet marker",
       "aliases": [
         "EEP"
       ],
@@ -405,7 +405,7 @@
       "zh": "远端活动指示",
       "en": "FarEndActive",
       "aliases": [],
-      "definition": "表示通道远端处于 Active 状态的指示，该指示通过任一构成多通道链路的通道上的 ACTIVE 控制字发送。",
+      "definition": "表示通道远端处于活动状态的指示，该指示通过任一构成多通道链路的通道上的 ACTIVE 控制字发送。",
       "category": "明确定义",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -419,7 +419,7 @@
     },
     {
       "zh": "流控制令牌",
-      "en": "Flow Control Token",
+      "en": "flow control token",
       "aliases": [
         "FCT"
       ],
@@ -479,7 +479,7 @@
       "zh": "非活动通道",
       "en": "inactive lane",
       "aliases": [],
-      "definition": "不处于 Active 状态的单向通道或双向通道。",
+      "definition": "不处于活动状态的单向通道或双向通道。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -655,7 +655,7 @@
       "zh": "N 字符",
       "en": "N-Char",
       "aliases": [],
-      "definition": "SpaceFibre 数据字符、EOP 或 EEP。",
+      "definition": "SpaceFibre 数据字符、EOP 或EEP。",
       "category": "协议框架",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -716,12 +716,12 @@
       "source": "ECSS-E-ST-50-11C"
     },
     {
-      "zh": "无信号",
+      "zh": "无信号指示",
       "en": "NoSignal",
       "aliases": [
         "NO SIG"
       ],
-      "definition": "表示接收器输入端低于正确工作所需电平的信号。",
+      "definition": "表示接收器输入端的信号电平低于正确工作所需电平的指示。",
       "category": "明确定义",
       "source": "ECSS-E-ST-50-11C"
     },
@@ -855,7 +855,7 @@
     },
     {
       "zh": "接收错误指示控制字",
-      "en": "Receive Error",
+      "en": "receive error indication control word",
       "aliases": [
         "RXERR"
       ],
