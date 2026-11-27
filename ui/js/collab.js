@@ -108,9 +108,12 @@ window.SF.collab = (function () {
   }
 
   async function flushAnnotations(docPath, list) {
+    /* Resolve the workspace before deriving the relative path; otherwise an
+       immediate save during workspace boot would concatenate an absolute
+       path onto the workspace root. */
+    await root();
     var rel = annFile(docPath);
     if (!rel) return false;
-    await root();
     return writeJson(rel, {
       version: 1,
       path: relative(docPath),

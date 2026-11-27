@@ -1039,6 +1039,7 @@
         scheduleOutline();
         scheduleCount();
         scheduleSections();
+        if (scheduleLiveDecorations) scheduleLiveDecorations();
       }
     });
     workspace = SF.createWorkspace({
@@ -1616,6 +1617,9 @@
       stripHeadingNumber(heading, numberText);
       var label = document.createElement('span');
       label.className = 'sf-heading-no';
+      label.setAttribute('contenteditable', 'false');
+      label.setAttribute('spellcheck', 'false');
+      label.setAttribute('aria-hidden', 'true');
       label.textContent = numberText;
       heading.insertBefore(label, heading.firstChild);
       stack.push({ level: level, count: current, children: 0 });
@@ -1626,7 +1630,8 @@
     var parts = [headingNumbering, headingSkipH1 ? '1' : '0'];
     var headings = root ? root.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
     for (var i = 0; i < headings.length; i++) {
-      parts.push(headings[i].tagName + (headings[i].querySelector('.sf-heading-no') ? '#' : ''));
+      var label = headings[i].querySelector('.sf-heading-no');
+      parts.push(headings[i].tagName + (label ? '#' + label.textContent : ''));
     }
     return parts.join('|');
   }
@@ -9696,18 +9701,30 @@
   }
   function isPathUnder(child, parent, isDir) {
     if (!child || !parent) return false;
-    if (!isDir) return child === parent;
-    return child === parent || child.indexOf(parent + '\\') === 0 || child.indexOf(parent + '/') === 0;
+    /* Windows paths are case-insensitive; tab paths may differ from the
+       file-tree path in drive-letter casing. */
+    var c = String(child).toLowerCase();
+    var p = String(parent).toLowerCase();
+    if (!isDir) return c === p;
+    return c === p || c.indexOf(p + '\\') === 0 || c.indexOf(p + '/') === 0;
   }
   function retargetTabPaths(oldPath, newPath, isDir) {
+    var oldBase = SF.basename(oldPath);
+    var newBase = SF.basename(newPath);
     tabs.forEach(function (tab) {
       if (isPathUnder(tab.path, oldPath, isDir)) {
+        var wasBaseTitle = !tab.title || tab.title === oldBase;
         tab.path = newPath + tab.path.slice(oldPath.length);
+        if (!isDir && wasBaseTitle) tab.title = newBase;
       }
     });
     if (isPathUnder(current.path, oldPath, isDir)) {
+      var currentWasBaseTitle = !current.title || current.title === oldBase;
       current.path = newPath + current.path.slice(oldPath.length);
       current.dir = SF.dirname(current.path);
+      if (!isDir && currentWasBaseTitle) current.title = newBase;
+      docTitle.textContent = current.title;
+      document.title = current.title + ' — TechWriter';
       docPath.textContent = displayPath(current.path);
       docPath.title = cleanPath(current.path);
       store('sf-desk-last', current.path);
