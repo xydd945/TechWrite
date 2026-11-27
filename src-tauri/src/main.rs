@@ -292,18 +292,22 @@ fn write_doc(path: String, content: String, state: State<AppState>) -> Result<()
     write_text_atomic(&file, &content)
 }
 
-fn write_text_atomic(file: &Path, content: &str) -> Result<(), String> {
+fn write_bytes_atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = file.with_extension(format!(
         "{}.tmp",
         file.extension()
             .map(|e| e.to_string_lossy().to_string())
             .unwrap_or_else(|| "md".to_string())
     ));
-    fs::write(&tmp, content.as_bytes()).map_err(|e| format!("写入失败: {e}"))?;
+    fs::write(&tmp, bytes).map_err(|e| format!("写入失败: {e}"))?;
     fs::rename(&tmp, file).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("保存失败: {e}")
     })
+}
+
+fn write_text_atomic(file: &Path, content: &str) -> Result<(), String> {
+    write_bytes_atomic(file, content.as_bytes())
 }
 
 #[tauri::command]
@@ -682,6 +686,25 @@ fn write_text_file(path: String, content: String, state: State<AppState>) -> Res
     let parent = ensure_inside(parent, &state)?;
     let name = requested.file_name().ok_or("文件路径无效")?;
     write_text_atomic(&parent.join(name), &content)
+}
+
+#[tauri::command]
+fn write_binary_file(path: String, data: String, state: State<AppState>) -> Result<(), String> {
+    let bytes = STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| format!("二进制内容无效: {e}"))?;
+    if bytes.len() > 24 * 1024 * 1024 {
+        return Err("二进制内容超过 24 MB".to_string());
+    }
+    let requested = PathBuf::from(&path);
+    let parent = requested.parent().ok_or("文件路径无效")?;
+    ensure_writable_parent(parent, &state)?;
+    if !parent.exists() {
+        fs::create_dir_all(parent).map_err(|e| format!("无法创建目录: {e}"))?;
+    }
+    let parent = ensure_inside(parent, &state)?;
+    let name = requested.file_name().ok_or("文件路径无效")?;
+    write_bytes_atomic(&parent.join(name), &bytes)
 }
 
 fn validate_entry_name(name: &str) -> Result<String, String> {
@@ -1131,6 +1154,7 @@ fn main() {
             pick_folder,
             read_text_file,
             write_text_file,
+            write_binary_file,
             rename_path,
             delete_path,
             import_file_bytes,

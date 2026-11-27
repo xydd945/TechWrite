@@ -8034,12 +8034,114 @@
   }
 
   function openExternalUrl(url) {
+    var raw = String(url || '');
+    if (/\.cir(?:[?#].*)?$/i.test(raw) && SF.circuitLab) {
+      var target = /^[a-z]+:/i.test(raw) ? raw : SF.resolvePath(current.dir, raw);
+      SF.circuitLab.open(target);
+      return;
+    }
     var value = normalizeUrl(url) || url;
     if (api && api.available && api.openUrl) {
       api.openUrl(value).catch(function () { SF.toast('无法打开链接'); });
       return;
     }
     window.open(value, '_blank', 'noopener');
+  }
+
+  function docRelativePath(target) {
+    var from = String(current.dir || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    var to = String(target || '').replace(/\\/g, '/');
+    if (!from) return to;
+    var f = from.split('/');
+    var t = to.split('/');
+    var i = 0;
+    while (i < f.length && i < t.length && f[i].toLowerCase() === t[i].toLowerCase()) i++;
+    var out = [];
+    for (var j = i; j < f.length; j++) out.push('..');
+    return out.concat(t.slice(i)).join('/');
+  }
+
+  function circuitCardNode(target) {
+    var rel = docRelativePath(target);
+    var label = SF.basename(target).replace(/\.cir$/i, '');
+    var svg = rel.replace(/\.cir$/i, '.svg');
+    var a = document.createElement('a');
+    a.className = 'sf-circuit-card';
+    a.setAttribute('href', rel);
+    a.setAttribute('data-cir-src', rel);
+    a.innerHTML = '<span class="sf-circuit-thumb"><img alt="" loading="lazy"></span>' +
+      '<span class="sf-circuit-meta"><strong></strong><small></small></span>';
+    a.querySelector('strong').textContent = label;
+    a.querySelector('small').textContent = '电路仿真 · ' + rel;
+    var img = a.querySelector('img');
+    img.setAttribute('src', svg);
+    img.setAttribute('data-rel-src', svg);
+    img.addEventListener('error', function () {
+      img.remove();
+      a.classList.add('no-preview');
+    });
+    rewriteImages(a);
+    return a;
+  }
+
+  function insertCircuitCard(target) {
+    if (!target || !current.path || current.temp || current.kind !== 'md') {
+      SF.toast('请先打开一个 Markdown 文档');
+      return;
+    }
+    var rel = docRelativePath(target);
+    var label = SF.basename(target).replace(/\.cir$/i, '');
+    if (view !== 'wysiwyg') {
+      var snippet = '[' + label + '](' + rel + ')\n';
+      var start = source.selectionStart || 0;
+      var end = source.selectionEnd || 0;
+      source.setRangeText(snippet, start, end, 'end');
+      source.dispatchEvent(new Event('input', { bubbles: true }));
+      source.focus();
+      SF.toast('已插入电路卡片');
+      return;
+    }
+    var range = ctxDocRange();
+    if (!range) {
+      range = document.createRange();
+      range.selectNodeContents(doc);
+      range.collapse(false);
+    }
+    var card = circuitCardNode(target);
+    var spacer = document.createElement('p');
+    spacer.appendChild(document.createElement('br'));
+    range.deleteContents();
+    range.insertNode(card);
+    range.setStartAfter(card);
+    range.insertNode(spacer);
+    range.setStart(spacer, 0);
+    range.collapse(true);
+    ctxRestoreDocRange(range);
+    markDirty();
+    scheduleSave();
+    if (SF.toast) SF.toast('已插入电路卡片');
+  }
+
+  function refreshCircuitCard(target) {
+    if (!current.path || !target) return;
+    var rel = docRelativePath(target);
+    var png = rel.replace(/\.cir$/i, '.png');
+    var svg = rel.replace(/\.cir$/i, '.svg');
+    var url = assetUrl(png) + '?t=' + Date.now();
+    $$('.sf-circuit-card', doc).forEach(function (card) {
+      var src = card.getAttribute('data-cir-src') || card.getAttribute('href') || '';
+      if (src.replace(/\\/g, '/').toLowerCase() !== rel.toLowerCase()) return;
+      card.classList.remove('no-preview');
+      var img = card.querySelector('img');
+      if (!img) {
+        img = document.createElement('img');
+        img.alt = '';
+        card.querySelector('.sf-circuit-thumb').appendChild(img);
+      }
+      img.setAttribute('data-rel-src', png);
+      img.setAttribute('data-fallback', svg);
+      img.setAttribute('src', url);
+    });
   }
 
   function jumpToHeadingText(text, line) {
@@ -9821,6 +9923,8 @@
           : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
         ctxItem('重命名…', function () { renameWorkspaceEntry(path, isDir); }, { icon: '✎' }),
         ctxItem('删除…', function () { deleteWorkspaceEntry(path, isDir); }, { icon: '×' }),
+        !isDir && /\.cir$/i.test(path) ? ctxItem('插入电路卡片', function () { insertCircuitCard(path); }, { icon: '▣' }) : null,
+        !isDir && /\.cir$/i.test(path) ? ctxItem('打开电路仿真', function () { SF.circuitLab.open(path); }, { icon: '▶' }) : null,
         ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' }),
         !isDir ? ctxItem('关闭此文档', function () { closeTab(path); }, { icon: '×' }) : null
       ]));
@@ -12298,6 +12402,8 @@
     hideRightbar: function () { applyRightbar(true); },
     getWorkspaceRoot: function () { return workspace.getRoot(); },
     refreshWorkspace: function () { return workspace.refresh(); },
+    insertCircuitCard: function (path) { insertCircuitCard(path); },
+    refreshCircuitCard: function (path) { refreshCircuitCard(path); },
     prepareGitSwitch: async function () {
       if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {
         await saveNow(true);

@@ -62,6 +62,18 @@
   flex: 0 0 auto;
 }
 
+.circuit-lab-actions select {
+  height: 30px;
+  max-width: 150px;
+  padding: 0 6px;
+  border: 1px solid var(--line, #d8d0c2);
+  border-radius: 6px;
+  background: var(--paper, #fbf8f1);
+  color: var(--ink, #2b2722);
+  font: inherit;
+  font-size: 12px;
+}
+
 .circuit-lab-actions button {
   height: 30px;
   padding: 0 10px;
@@ -91,4 +103,65 @@
   width: 100%;
   border: 0;
   background: #000;
+}
+
+.sf-circuit-card {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 10px;
+  max-width: 760px;
+  border: 1px solid var(--line, #d8d0c2);
+  border-radius: 8px;
+  background: var(--paper-2, #f3eee4);
+  color: var(--ink, #2b2722);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sf-circuit-card:hover {
+  border-color: var(--accent, #a33a2b);
+}
+
+.sf-circuit-thumb {
+  flex: 0 0 220px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.sf-circuit-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sf-circuit-card.no-preview .sf-circuit-thumb {
+  background: repeating-linear-gradient(45deg, #171717, #171717 8px, #222 8px, #222 16px);
+}
+
+.sf-circuit-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.sf-circuit-meta strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.sf-circuit-meta small {
+  color: var(--muted, #7a7165);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

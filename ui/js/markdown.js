@@ -542,11 +542,47 @@ window.SF.markdown = (function () {
     });
   }
 
+  /* 把 [名称](foo.cir) 变成可点击的电路卡片，缩略图默认取同名 .svg。 */
+  function applyCircuitCards(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('a[href]'), function (a) {
+      var href = a.getAttribute('href') || '';
+      if (!/\.cir(?:[?#].*)?$/i.test(href)) return;
+      if (a.closest('.sf-circuit-card')) return;
+      var label = (a.textContent || '').trim() || href.split(/[\\/]/).pop();
+      var svg = href.replace(/\.cir(?:[?#].*)?$/i, '.svg');
+      var png = href.replace(/\.cir(?:[?#].*)?$/i, '.png');
+      var card = document.createElement('a');
+      card.className = 'sf-circuit-card';
+      card.href = href;
+      card.setAttribute('data-cir-src', href);
+      card.innerHTML = '<span class="sf-circuit-thumb"><img alt="" loading="lazy"></span>' +
+        '<span class="sf-circuit-meta"><strong></strong><small></small></span>';
+      card.querySelector('strong').textContent = label;
+      card.querySelector('small').textContent = '电路仿真 · ' + href;
+      var img = card.querySelector('img');
+      img.setAttribute('src', png);
+      img.setAttribute('data-rel-src', png);
+      img.setAttribute('data-fallback', svg);
+      img.addEventListener('error', function () {
+        var fallback = img.getAttribute('data-fallback');
+        if (fallback && img.getAttribute('src') !== fallback) {
+          img.setAttribute('src', fallback);
+          img.setAttribute('data-rel-src', fallback);
+          return;
+        }
+        img.remove();
+        card.classList.add('no-preview');
+      });
+      a.parentNode.replaceChild(card, a);
+    });
+  }
+
   /* 对 marked 与 Rust 两条渲染路径统一做后处理。 */
   function postProcess(root) {
     applyAlerts(root);
     applyHighlights(root);
     applyTaskLists(root);
+    applyCircuitCards(root);
   }
 
   function render(source) {
@@ -842,6 +878,17 @@ window.SF.markdown = (function () {
       filter: ['u'],
       replacement: function (content) {
         return '<u>' + content + '</u>';
+      }
+    });
+
+    service.addRule('sfCircuitCard', {
+      filter: function (node) {
+        return node.nodeName === 'A' && node.classList && node.classList.contains('sf-circuit-card');
+      },
+      replacement: function (content, node) {
+        var href = node.getAttribute('data-cir-src') || node.getAttribute('href') || '';
+        var label = (node.querySelector('strong') || {}).textContent || href.split(/[\\/]/).pop();
+        return '[' + String(label).replace(/\]/g, '\\]') + '](' + href + ')';
       }
     });
 

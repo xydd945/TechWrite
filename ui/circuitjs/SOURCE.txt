@@ -7,4 +7,6 @@ License: GPL-2.0-or-later (see COPYING.txt)
 Local modifications:
 - Removed the Dropbox dropins script and the web app manifest link from circuitjs.html.
 - Added the missing locale, setuplist.txt, iframe.html and font/image assets needed for offline use.
-- No changes to the compiled CircuitJS JavaScript or CSS.
+- Added a read-only getSelectedElement() method to setupJSInterface in
+  circuitjs117/circuitjs-DVDxoNUg.js. It only reads the current selection;
+  simulation behavior is unchanged.

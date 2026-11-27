@@ -9,6 +9,7 @@
   var readyWaiters = [];
   var pendingText = null;
   var opening = 0;
+  var exampleEl = null;
 
   function el(id) { return document.getElementById(id); }
 
@@ -138,6 +139,17 @@
     return String(sim.exportCircuit() || '');
   }
 
+  function afterSave() {
+    writeAnalysis().catch(function (err) {
+      if (SF.toast) SF.toast('分析数据生成失败：' + (err && err.message ? err.message : err));
+    });
+    return writeArtifacts().catch(function (err) {
+      /* 预览失败不阻断 .cir 保存 */
+      if (SF.toast) SF.toast('预览生成失败：' + (err && err.message ? err.message : err));
+      return false;
+    });
+  }
+
   function saveAs() {
     var text;
     try { text = exportText(); } catch (err) {
@@ -152,7 +164,7 @@
     SF.api.writeTextFile(target, text).then(function () {
       setPath(target);
       if (SF.toast) SF.toast('已保存 ' + target);
-      if (SF.appActions && SF.appActions.refreshWorkspace) SF.appActions.refreshWorkspace();
+      return afterSave();
     }).catch(function (err) {
       if (SF.toast) SF.toast('保存失败：' + (err && err.message ? err.message : err));
     });
@@ -167,6 +179,7 @@
     }
     SF.api.writeTextFile(currentPath, text).then(function () {
       if (SF.toast) SF.toast('电路已保存');
+      return afterSave();
     }).catch(function (err) {
       if (SF.toast) SF.toast('保存失败：' + (err && err.message ? err.message : err));
     });
@@ -198,18 +211,199 @@
     });
   }
 
+  function previewPath(ext) {
+    if (!currentPath) return '';
+    return currentPath.replace(/\.cir$/i, '') + '.' + ext;
+  }
+
+  function lightSvg(svg) {
+    // CircuitJS exports the dark canvas background; previews should sit on paper.
+    return String(svg || '')
+      .replace(/fill="#ffffff"/g, 'fill="#111111"')
+      .replace(/stroke="#ffffff"/g, 'stroke="#111111"')
+      .replace(/<rect fill="#000000"/g, '<rect fill="#ffffff"');
+  }
+
+  function svgToPng(svg) {
+    return new Promise(function (resolve, reject) {
+      var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = Math.max(320, img.naturalWidth || 1200);
+          var h = Math.max(200, img.naturalHeight || 800);
+          var scale = Math.min(2, 2400 / Math.max(w, h));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/png').split(',')[1]);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('PNG 渲染失败'));
+      };
+      img.src = url;
+    });
+  }
+
+  function refreshCards() {
+    if (SF.appActions && SF.appActions.refreshCircuitCard) {
+      try { SF.appActions.refreshCircuitCard(currentPath); } catch (e) {}
+    }
+    if (SF.appActions && SF.appActions.refreshWorkspace) {
+      try { SF.appActions.refreshWorkspace(); } catch (e) {}
+    }
+  }
+
+  function writeArtifacts() {
+    if (!currentPath || !SF.api || !SF.api.writeTextFile) return Promise.resolve();
+    var svgPath = previewPath('svg');
+    var pngPath = previewPath('png');
+    var svgText = '';
+    return getSvg().then(function (svg) {
+      svgText = lightSvg(svg);
+      if (!svgText) throw new Error('SVG 内容为空');
+      return SF.api.writeTextFile(svgPath, svgText);
+    }).then(function () {
+      return svgToPng(svgText);
+    }).then(function (data) {
+      if (!SF.api.writeBinaryFile) throw new Error('当前版本不支持 PNG 写入');
+      return SF.api.writeBinaryFile(pngPath, data);
+    }).then(function () {
+      refreshCards();
+      return true;
+    }).catch(function (err) {
+      if (SF.toast) SF.toast('预览生成失败：' + (err && err.message ? err.message : err));
+      refreshCards();
+      return false;
+    });
+  }
+
+  function elementSnapshot(item) {
+    try {
+      return {
+        type: typeof item.getType === 'function' ? String(item.getType()) : null,
+        info: Array.prototype.slice.call(item.getInfo() || []),
+        voltageDiff: Number(item.getVoltageDiff()),
+        current: Number(item.getCurrent()),
+        posts: typeof item.getPostCount === 'function' ? Number(item.getPostCount()) : null
+      };
+    } catch (err) {
+      return { error: String(err && err.message ? err.message : err) };
+    }
+  }
+
+  function analysis() {
+    if (!sim) return null;
+    var elements = [];
+    var nodes = [];
+    var seen = {};
+    try {
+      var list = sim.getElements() || [];
+      for (var i = 0; i < list.length && i < 3000; i++) {
+        var item = list[i];
+        var snap = elementSnapshot(item);
+        elements.push(snap);
+        try {
+          if (item.getLabelName) {
+            var name = item.getLabelName();
+            if (name && !seen[name]) {
+              seen[name] = 1;
+              nodes.push({ name: String(name), voltage: Number(sim.getNodeVoltage(name)) });
+            }
+          }
+        } catch (e) {}
+      }
+    } catch (err) {}
+    var selected = null;
+    try {
+      var sel = sim.getSelectedElement ? sim.getSelectedElement() : null;
+      if (!sel) {
+        var all = sim.getElements() || [];
+        for (var k = 0; k < all.length; k++) {
+          if (all[k].selected) { sel = all[k]; break; }
+        }
+      }
+      if (sel) selected = elementSnapshot(sel);
+    } catch (e) {}
+    var running = false;
+    try { running = !!sim.isSimRunning(); } catch (e) {}
+    return {
+      path: currentPath,
+      generatedAt: new Date().toISOString(),
+      running: running,
+      elements: elements,
+      nodes: nodes,
+      selected: selected
+    };
+  }
+
+  function writeAnalysis() {
+    if (!currentPath || !SF.api || !SF.api.writeTextFile) return Promise.resolve(false);
+    var data = analysis();
+    if (!data) return Promise.resolve(false);
+    var target = currentPath.replace(/\.cir$/i, '') + '.analysis.json';
+    return SF.api.writeTextFile(target, JSON.stringify(data, null, 2)).then(function () {
+      return true;
+    }).catch(function (err) {
+      if (SF.toast) SF.toast('分析数据写入失败：' + (err && err.message ? err.message : err));
+      return false;
+    });
+  }
+
+  function insertCard() {
+    if (!currentPath) {
+      if (SF.toast) SF.toast('请先保存电路，再插入文档');
+      return;
+    }
+    if (!SF.appActions || !SF.appActions.insertCircuitCard) {
+      if (SF.toast) SF.toast('当前文档不支持插入电路卡片');
+      return;
+    }
+    SF.appActions.insertCircuitCard(currentPath);
+    hide();
+  }
+
+  function loadExample(name) {
+    if (!name) return;
+    if (currentPath && !window.confirm('载入示例会替换当前电路，未保存的修改将丢失。继续？')) {
+      if (exampleEl) exampleEl.value = '';
+      return;
+    }
+    show();
+    ensureFrame();
+    fetch('circuitjs/circuitjs117/circuits/' + encodeURIComponent(name)).then(function (res) {
+      if (!res.ok) throw new Error('示例文件不存在');
+      return res.text();
+    }).then(function (text) {
+      setPath('');
+      if (exampleEl) exampleEl.value = '';
+      return importText(text);
+    }).then(function () {
+      if (SF.toast) SF.toast('已载入示例：' + name);
+    }).catch(function (err) {
+      if (SF.toast) SF.toast('载入示例失败：' + (err && err.message ? err.message : err));
+    });
+  }
+
   function snapshot() {
     if (!sim) return;
-    getSvg().then(function (svg) {
-      var target;
-      if (currentPath) target = currentPath.replace(/\.cir$/i, '') + '.svg';
-      else target = resolvePath('circuits/circuit-' + Date.now() + '.svg');
-      return SF.api.writeTextFile(target, svg).then(function () {
-        if (SF.toast) SF.toast('快照已保存 ' + target);
-        if (SF.appActions && SF.appActions.refreshWorkspace) SF.appActions.refreshWorkspace();
-      });
-    }).catch(function (err) {
-      if (SF.toast) SF.toast('快照失败：' + (err && err.message ? err.message : err));
+    if (!currentPath) {
+      if (SF.toast) SF.toast('请先保存电路，再生成预览');
+      return;
+    }
+    writeArtifacts().then(function (ok) {
+      if (ok && SF.toast) SF.toast('预览已保存');
     });
   }
 
@@ -224,18 +418,40 @@
     var saveasBtn = el('circuit-lab-saveas');
     var snapBtn = el('circuit-lab-snapshot');
     var newBtn = el('btn-circuit-new');
+    var insertBtn = el('circuit-lab-insert');
+    var analysisBtn = el('circuit-lab-analysis');
+    exampleEl = el('circuit-lab-example');
 
     if (close) close.addEventListener('click', hide);
     if (saveBtn) saveBtn.addEventListener('click', save);
     if (saveasBtn) saveasBtn.addEventListener('click', saveAs);
     if (snapBtn) snapBtn.addEventListener('click', snapshot);
     if (newBtn) newBtn.addEventListener('click', openNew);
+    if (insertBtn) insertBtn.addEventListener('click', insertCard);
+    if (analysisBtn) analysisBtn.addEventListener('click', function () {
+      writeAnalysis().then(function (ok) {
+        if (!ok) return;
+        if (SF.toast) SF.toast('分析数据已写入 .analysis.json');
+      });
+    });
+    if (exampleEl) exampleEl.addEventListener('change', function () {
+      loadExample(exampleEl.value);
+    });
     modal.addEventListener('click', function (event) {
       if (event.target === modal) hide();
     });
 
     window.SF = window.SF || {};
-    SF.circuitLab = { open: open, openNew: openNew, close: hide, save: save, saveAs: saveAs, snapshot: snapshot };
+    SF.circuitLab = {
+      open: open,
+      openNew: openNew,
+      close: hide,
+      save: save,
+      saveAs: saveAs,
+      snapshot: snapshot,
+      analysis: analysis,
+      insertCard: insertCard
+    };
   }
 
   if (document.readyState === 'loading') {

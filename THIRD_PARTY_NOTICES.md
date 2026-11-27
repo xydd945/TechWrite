@@ -63,4 +63,4 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可证：GNU General Public License v2.0 or later（GPL-2.0-or-later）
 - 许可证全文：[licenses/circuitjs-GPL-2.0.txt](licenses/circuitjs-GPL-2.0.txt)
 - 本地副本：ui/circuitjs/
-- 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；未修改编译后的 CircuitJS JavaScript/CSS。详见 ui/circuitjs/SOURCE.txt。
+- 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；在编译后的 `circuitjs117/circuitjs-DVDxoNUg.js` 的 `setupJSInterface` 中增加只读 `getSelectedElement` 方法，用于读取当前选中元件，不修改仿真逻辑。详见 ui/circuitjs/SOURCE.txt。
