@@ -233,6 +233,11 @@ window.SF.createSlashMenu = function (options) {
       /* 只删掉 /query，不碰这一行其余文字。 */
       var slashRange = rangeForOffsets(block, current.slashStart, current.caret);
       if (slashRange) slashRange.deleteContents();
+      /* 空行只有 /query 时，删掉后必须留一个 <br>，否则块会塌成 0 高。 */
+      if (!block.textContent.trim() &&
+          !block.querySelector('br,img,hr,table,pre,figure')) {
+        block.appendChild(document.createElement('br'));
+      }
       var caretRange = rangeForOffsets(block, current.slashStart, current.slashStart);
       if (caretRange) {
         caretRange.collapse(true);
