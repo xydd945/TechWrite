@@ -1634,6 +1634,27 @@
     numberHeadings(doc, headingNumbering, headingSkipH1);
     lastHeadingDecorSig = headingDecorSignature(doc);
   }
+  /* 编号 span 插在标题最前面时，contenteditable 的光标可能停在它前面；
+     把光标移到编号之后，避免后续输入跑到编号前面、甚至被当成标题内容。 */
+  function placeCaretAfterHeadingNumber() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+    var range = sel.getRangeAt(0);
+    if (!doc.contains(range.startContainer)) return;
+    var node = range.startContainer;
+    var host = node.nodeType === 3 ? node.parentNode : node;
+    var heading = host && host.closest ? host.closest('h1,h2,h3,h4,h5,h6') : null;
+    if (!heading || !doc.contains(heading)) return;
+    var label = heading.querySelector('.sf-heading-no');
+    if (!label) return;
+    if (node === heading && range.startOffset === 0) {
+      var after = document.createRange();
+      after.setStartAfter(label);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    }
+  }
 
   async function renderDoc() {
     var seq = ++docRenderSeq;
@@ -8855,6 +8876,7 @@
       if (headingDecorSignature(doc) !== lastHeadingDecorSig) applyDocHeadingNumbers();
       if (SF.tableResize) SF.tableResize.enhance(doc);
     });
+    placeCaretAfterHeadingNumber();
   }, 160);
 
   doc.addEventListener('input', function (event) {
@@ -12010,6 +12032,7 @@
       if (SF.tableResize) SF.tableResize.enhance(doc);
       if (SF.listmap) SF.listmap.enhance(doc);
     });
+    placeCaretAfterHeadingNumber();
     if (view === 'split') schedulePreview();
     if (kbMap) scheduleNodeGraph(40, true);
   }

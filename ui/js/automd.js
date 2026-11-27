@@ -245,6 +245,29 @@ window.SF.createAutoMarkdown = function (options) {
     if (!range) return false;
     var block = blockOf(range.startContainer);
     if (!block) return false;
+    /* 标题末尾回车：退出标题，进入普通段落；否则 contenteditable 会继续生成
+       同级别标题，后续文字一直沿用标题颜色/字号。 */
+    if (/^H[1-6]$/.test(block.tagName)) {
+      var headerPlain = block.cloneNode(true);
+      var headerNo = headerPlain.querySelector('.sf-heading-no');
+      if (headerNo) headerNo.parentNode.removeChild(headerNo);
+      var headerText = String(headerPlain.textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
+      var headerEmbedded = headerPlain.querySelector('img,hr,table,pre,figure,video,audio,ul,ol');
+      var tail = range.cloneRange();
+      tail.selectNodeContents(block);
+      tail.setStart(range.startContainer, range.startOffset);
+      var tailText = String(tail.cloneContents().textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
+      if (!headerText || !tailText) {
+        var paragraph = document.createElement('p');
+        paragraph.innerHTML = '<br>';
+        if (!headerText && !headerEmbedded) block.parentNode.replaceChild(paragraph, block);
+        else block.parentNode.insertBefore(paragraph, block.nextSibling);
+        placeCaret(paragraph, 0);
+        onChange('block');
+        event.preventDefault();
+        return true;
+      }
+    }
     var text = block.textContent.trim();
     var fence = text.match(/^(```+|~~~+)\s*([A-Za-z0-9_+#.-]*)$/);
     if (!fence) return false;
