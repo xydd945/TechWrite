@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-11-28（周六）· v1.14.3
+
+- Markdown 上下标：支持 Pandoc 风格 `H~2~O`、`E = mc^2^`，由 `postProcess()` 统一处理，marked 与 Rust 快路径输出一致；编辑往返由 Turndown 规则 `sfSubscript` / `sfSuperscript` 还原，代码与公式内不生效。
+- 删除线收紧：单个 `~文本~` 不再被 marked 当作删除线（`~~文本~~` 仍生效），避免与上下标语法冲突；`marked.__sfDelTightened` 保证重复加载只注册一次。
+- 协作标注合并：`flushAnnotations()` 写前读取远端，按标注 id 合并（本地删除优先、双方新增取并集、同 id 取 `updatedAt` 较新者），合并后提示一次；降低多人同时标注时整文件覆盖丢数据的风险（Etherpad 思路的轻量实现，无需新增服务）。
+- 内置技能新增 `fpga-development`：覆盖 RTL 设计、验证、时序/CDC 与 TechWriter 文档约定的工作流；`markdown` 内置技能补充扩展语法说明；恢复内置技能的确认文案不再硬编码技能名。
+- 测试：`tools/test-markdown-ext.js` 扩到 15 项，新增 `tools/test-collab-merge.js` 5 项，全部通过。
+- 性能：35 KB 普通文档渲染 +0.3 ms，9 KB 扩展语法文档 +0.8 ms（jsdom 中位，仍远低于一帧预算）。
+
 ## 2026-11-27（周五）· v1.14.2
 
 - Markdown 渲染扩展：支持 GitHub 提示块（`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]`）、脚注（`正文[^1]` + `[^1]: 说明`，带编号与回链）、`==高亮==` 与任务列表样式（含有序列表）。

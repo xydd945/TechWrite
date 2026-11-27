@@ -911,7 +911,7 @@
   }
 
   function restoreBuiltinSkills() {
-    if (!window.confirm('恢复内置技能会覆盖你对 techwriter-guide 和 workspace-graph 的修改。继续？')) return;
+    if (!window.confirm('恢复内置技能会覆盖你对内置技能的修改。继续？')) return;
     api.invoke('skill_restore_builtin').then(function () {
       refreshSkills('');
       appendSystem('内置技能已恢复。');

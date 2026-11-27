@@ -6,6 +6,7 @@
 | 2026-11-23 | 第 2 期 | config_db 三重匹配 / objection 与 drain / analysis_port 反压 ｜ Titan-I 向量核 / 香山昆明湖 V2R2 | [2026-11-23-b.md](2026-11-23-b.md) |
 | 2026-11-26 | 第 3 期 | 编辑器新功能（VS Code 1.148 / Neovim 0.12 / Emacs 31.1 / Zed）｜ App 测试（Tauri CDP + Playwright / 视觉回归） | [2026-11-26.md](2026-11-26.md) |
 | 2026-11-27 | 第 4 期 | Markdown 扩展生态（GitHub alerts / 脚注 / 高亮）｜ FPGA Agent Skills | [2026-11-27.md](2026-11-27.md) |
+| 2026-11-28 | 第 5 期 | Markdown 上下标标准 ｜ Etherpad OT 协作模型 ｜ VS Code 1.148 | [2026-11-28.md](2026-11-28.md) |
 
 ## 说明
 

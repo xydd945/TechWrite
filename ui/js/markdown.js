@@ -5,6 +5,20 @@ window.SF.markdown = (function () {
 
   var SF = window.SF;
 
+  /* marked 默认把单个 ~ 也当删除线（GFM 标准只认 ~~），会和下标 H~2~O 冲突。
+     这里把 del 收紧为双波浪线，单波浪线留给上下标扩展；重复加载时只生效一次。 */
+  if (typeof marked !== 'undefined' && marked.use && !marked.__sfDelTightened) {
+    marked.__sfDelTightened = true;
+    marked.use({
+      tokenizer: {
+        del: function (src) {
+          var match = /^~~(?=\S)([\s\S]*?\S)~~/.exec(src);
+          if (!match) return;
+          return { type: 'del', raw: match[0], text: match[1], tokens: this.lexer.inlineTokens(match[1]) };
+        }
+      }
+    });
+  }
   function slugify(text) {
     return String(text || '').trim().toLowerCase()
       .replace(/[\s\u3000]+/g, '-')
@@ -557,6 +571,53 @@ window.SF.markdown = (function () {
     });
   }
 
+  /* Pandoc 风格上下标：H~2~O、x^2^（不跨空白），跳过代码与已有上下标。 */
+  function scriptTextNode(node) {
+    var text = node.nodeValue || '';
+    var frag = null;
+    var last = 0;
+    var i = 0;
+    while (i < text.length) {
+      var ch = text.charAt(i);
+      if (ch !== '~' && ch !== '^') { i += 1; continue; }
+      if (i > 0 && text.charAt(i - 1) === '\\') { i += 1; continue; }
+      if (ch === '~' && text.charAt(i + 1) === '~') { i += 2; continue; }
+      if (ch === '^' && text.charAt(i + 1) === '^') { i += 2; continue; }
+      var end = text.indexOf(ch, i + 1);
+      var inner = end > i + 1 ? text.slice(i + 1, end) : '';
+      var valid = !!inner && !/\s/.test(inner) && inner.indexOf('~') < 0 && inner.indexOf('^') < 0
+        && text.charAt(end - 1) !== '\\';
+      if (!valid) { i += 1; continue; }
+      if (!frag) frag = document.createDocumentFragment();
+      if (i > last) frag.appendChild(document.createTextNode(text.slice(last, i)));
+      var el = document.createElement(ch === '~' ? 'sub' : 'sup');
+      el.textContent = inner;
+      frag.appendChild(el);
+      last = end + 1;
+      i = last;
+    }
+    if (!frag) return;
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+
+  function applyScripts(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var parent = node.parentNode;
+        var value = node.nodeValue || '';
+        if (!parent || (value.indexOf('~') < 0 && value.indexOf('^') < 0)) return NodeFilter.FILTER_REJECT;
+        if (parent.closest && parent.closest('pre,code,kbd,samp,mark,sub,sup,script,style,.md-alert-title,math,.katex,.math-inline')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    }, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    nodes.forEach(scriptTextNode);
+  }
   /* 把 [名称](foo.cir) 变成与图片同构的 figure：直接展示电路预览，
      缩略图默认取同名 .png，缺失时回退 .svg；紧随其后的 ^ 段落作为题注。 */
   function applyCircuitFigures(root) {
@@ -603,6 +664,7 @@ window.SF.markdown = (function () {
     applyAlerts(root);
     applyHighlights(root);
     applyTaskLists(root);
+    applyScripts(root);
     applyCircuitFigures(root);
   }
 
@@ -821,6 +883,16 @@ window.SF.markdown = (function () {
       service.use(turndownPluginGfm.gfm);
     }
 
+    service.addRule('sfSubscript', {
+      filter: 'sub',
+      replacement: function (content) { return '~' + content + '~'; }
+    });
+    service.addRule('sfSuperscript', {
+      filter: function (node) {
+        return node.nodeName === 'SUP' && !node.classList.contains('md-fn-ref');
+      },
+      replacement: function (content) { return '^' + content + '^'; }
+    });
     /* 渲染扩展在 DOM 里是展示结构（sup/mark/blockquote.md-alert），直接交给
        turndown 会输出 \[^a\]、\==x\== 这类转义文本，保存后语法失效。
        这里用显式规则输出原始语法，保证 DOM→Markdown 无损往返。 */

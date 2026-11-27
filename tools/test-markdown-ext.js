@@ -165,5 +165,25 @@ test('高亮：无效对不吞掉后面的有效对', function () {
   assert.equal(count(div, 'mark.md-hl'), 1);
   assert.equal(div.querySelector('mark.md-hl').textContent, 'ok');
 });
+test('上下标：~sub~ 与 ^sup^ 生效，代码内不动', function () {
+  const div = renderDiv('水 H~2~O，能量 E=mc^2^，代码 `a~b~c` 保持原样。\n');
+  assert.equal(count(div, 'sub'), 1);
+  assert.equal(div.querySelector('sub').textContent, '2');
+  assert.equal(count(div, 'sup'), 1);
+  assert.equal(div.querySelector('sup').textContent, '2');
+  assert.equal(div.querySelector('code').textContent.indexOf('a~b~c') >= 0, true);
+  assert.equal(count(div, 'del'), 0);
+  assert.equal(count(renderDiv('a ~~删除~~ b\n'), 'del'), 1);
+});
+
+test('往返：上下标序列化不丢', function () {
+  const src = '水 H~2~O 与 E=mc^2^。\n';
+  const back = md.toMarkdown(md.render(src));
+  assert.ok(back.indexOf('H~2~O') >= 0, '下标丢失：\n' + back);
+  assert.ok(back.indexOf('mc^2^') >= 0, '上标丢失：\n' + back);
+  const again = renderDiv(back);
+  assert.equal(count(again, 'sub'), 1);
+  assert.equal(count(again, 'sup'), 1);
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

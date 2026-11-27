@@ -314,6 +314,70 @@ a.md -> b.md
 - 不要声称自己扫描了磁盘；只依据实际读取的文件或工具返回。
 "#;
 
+const FPGA_SKILL_NAME: &str = "fpga-development";
+
+const FPGA_DEVELOPMENT: &str = r#"---
+name: fpga-development
+description: FPGA/数字前端开发方法论：RTL 设计、验证、时序约束、CDC、综合与上板调试。用户要写或改 Verilog/SystemVerilog、搭 testbench、看时序或做设计评审时使用。
+---
+
+# FPGA 开发技能
+
+面向 FPGA/ASIC 数字前端，强调“先证据、后结论”。适用于 TechWriter 工作区里的 RTL、TB、约束与设计文档。
+
+## 使用场景
+- 设计新模块、修改现有 RTL、增加 AXI-Stream / AXI4-Lite 接口；
+- 编写或修改 testbench、跑仿真、补覆盖率与回归；
+- 评审时钟、复位与 CDC 方案；
+- 编写时序约束（XDC/SDC）、定位时序违例；
+- 评估综合资源、制定上板调试计划；
+- 把设计决策写成可评审的 Markdown 文档。
+
+## 核心原则
+1. 不编造器件型号、引脚、时钟频率、IP 版本；缺信息就写进“待确认”。
+2. 结论必须能被证据支撑：RTL 行号、仿真日志、时序报告、数据手册章节。
+3. 先读现有代码与约束，再给方案；改动保持最小 diff，不做无关重构。
+4. 区分“可综合”与“仅仿真”代码；仿真专用结构不要进入综合路径。
+5. 每个方案都给出代价：资源、延迟、吞吐、功耗与验证成本。
+
+## 工作流
+1. 明确目标与边界：器件/板卡、时钟、复位极性、接口协议、吞吐/延迟目标、已有约束。
+2. 读上下文：顶层端口、时钟树、已有 CDC、约束文件、仿真环境与现有测试。
+3. 设计：先定模块边界与握手时序（可用 wavedrom 记录），再定 FSM 与流水级，最后写 RTL。
+4. 实现：同步设计；单时钟域内组合逻辑不成环；跨域只走显式同步器或异步 FIFO。
+5. 验证：定向用例 + 随机 + 断言；优先覆盖空/满、复位中、背压、错误注入。
+6. 约束与实现：时钟、生成时钟、IO 延迟、false path/multicycle 必须写明理由。
+7. 评审：对照下方检查单，把风险写成“问题-证据-建议”三段。
+
+## RTL 检查单
+- [ ] 所有时序逻辑使用同一时钟边沿；无组合环、无锁存器（if/case 全覆盖）。
+- [ ] 复位策略统一：同步或异步复位与释放方式一致；复位值完整。
+- [ ] 位宽与符号扩展显式；无隐式截断、无有符号/无符号比较陷阱。
+- [ ] 握手：valid/ready 不反向依赖；背压时数据保持稳定。
+- [ ] 跨时钟域信号全部经同步器；多 bit 用格雷码或异步 FIFO。
+- [ ] 无 latch、无多驱动、无未驱动输出；参数化边界（深度 0/1）可用。
+
+## 验证检查单
+- [ ] TB 与 DUT 端口一一对应；时钟/复位时序与约束一致。
+- [ ] 覆盖复位、空闲、满/空、背压、错误注入与随机回环。
+- [ ] 有 scoreboard 或断言，失败能定位到具体事务。
+- [ ] 仿真可复现；种子与时序参数记录在案。
+
+## 时序与 CDC
+- 约束覆盖所有时钟与生成时钟；跨域路径要么已同步，要么有充分理由的例外。
+- 先看 WNS/TNS 与违例路径的公共源头，再决定改逻辑、加流水或调约束。
+- 不用 false_path 掩盖真实跨域；CDC 工具报告与 waiver 都要留档。
+
+## 文档约定（TechWriter）
+- 寄存器用 regmap 围栏；接口时序用 wavedrom 围栏；引用文献用 [@key]。
+- 设计决策写“背景-选项-取舍-结论”，方便后续评审。
+
+## 参考（外部方法论，非本仓库代码）
+- magnus919/agent-skills 的 fpga-development：RTL、算术、TB、时钟复位、约束、资源权衡检查单。
+- ru551n/vhdl-skills：vhdesign（架构）与 vhfill（RTL 实现与编译测试）的分工。
+- zesun33/hw-agent-tooling：mcp-verilog / mcp-yosys 等 EDA MCP 工具思路。
+"#;
+
 const MARKDOWN_SKILL_NAME: &str = "techwriter-markdown";
 const OPERATIONS_SKILL_NAME: &str = "techwriter-operations";
 const PDF_SKILL_NAME: &str = "techwriter-pdf";
@@ -336,6 +400,13 @@ TechWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；�
 - 链接 `[文字](https://...)`；文内链接 `[文字](#标题或锚点)`。
 - 图片 `![说明](assets/xxx.png)`；图片下一行以 `^` 开头写题注：`^ 图 3-1 总体结构`。
 - 表格下一行同样可写 `^ 表 2-1 寄存器概览`。
+
+## 扩展语法
+- 脚注：正文写 `[^1]`，文末写 `[^1]: 说明`；渲染为编号上标与文末列表（带回链）。
+- 提示块：`> [!NOTE]`、`> [!TIP]`、`> [!IMPORTANT]`、`> [!WARNING]`、`> [!CAUTION]`，渲染为带标题的彩色块。
+- 高亮：`==重点==`；首尾带空格的 `a == b` 保持为普通比较式。
+- 上下标：`H~2~O`、`x^2^`；删除线仍是 `~~x~~`（单波浪线不再当删除线）。
+- 任务列表：`- [x] 已完成`、`- [ ] 待办`，渲染为勾选框。
 
 ## 公式
 - 行内 `$E=mc^2$`；块级：
@@ -471,7 +542,7 @@ description: 图片/截图识别。用户发图片、要读图表、看界面截
 - 不要修改图片；需要标注时让用户操作。
 "#;
 
-fn builtin_skills() -> [(&'static str, &'static str); 6] {
+fn builtin_skills() -> [(&'static str, &'static str); 7] {
     [
         (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
         (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
@@ -479,6 +550,7 @@ fn builtin_skills() -> [(&'static str, &'static str); 6] {
         (OPERATIONS_SKILL_NAME, TECHWRITER_OPERATIONS),
         (PDF_SKILL_NAME, TECHWRITER_PDF),
         (MEDIA_SKILL_NAME, TECHWRITER_MEDIA),
+        (FPGA_SKILL_NAME, FPGA_DEVELOPMENT),
     ]
 }
 

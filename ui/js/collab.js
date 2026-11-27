@@ -8,6 +8,8 @@ window.SF.collab = (function () {
   var rootPromise = null;
   var annotationTimers = Object.create(null);
   var annotationPending = Object.create(null);
+  /* 每篇文档最后读到的远端版本，用于写入前检测他人改动并做标注级合并。 */
+  var annotationBase = Object.create(null);
 
   function available() { return !!(api && api.available && api.readTextFile && api.writeTextFile); }
 
@@ -87,9 +89,13 @@ window.SF.collab = (function () {
     await root();
     var file = annFile(docPath);
     var data = await readJson(file);
-    if (data && Array.isArray(data.annotations)) return data.annotations;
+    if (data && Array.isArray(data.annotations)) {
+      annotationBase[docPath] = { rev: Number(data.updatedAt || 0), list: data.annotations.slice() };
+      return data.annotations;
+    }
     var legacy = legacyLoad(docPath);
     if (legacy.length) {
+      annotationBase[docPath] = { rev: 0, list: legacy.slice() };
       await saveAnnotations(docPath, legacy, { immediate: true });
       return legacy;
     }
@@ -107,6 +113,41 @@ window.SF.collab = (function () {
     }, 250);
   }
 
+  /* 远端文件在本次保存前被其他协作者改过：按 annotation id 做合并，
+     而不是整文件覆盖。base 是本端上次读到的列表，local 是本端当前列表，
+     remote 是磁盘上的最新列表；本地删除优先，同 id 取 updatedAt 较新者。 */
+  function mergeAnnotationLists(base, local, remote) {
+    var byId = function (list) {
+      var map = Object.create(null);
+      (Array.isArray(list) ? list : []).forEach(function (item) {
+        if (item && item.id) map[item.id] = item;
+      });
+      return map;
+    };
+    var baseMap = byId(base);
+    var localMap = byId(local);
+    var remoteMap = byId(remote);
+    var removed = Object.create(null);
+    Object.keys(baseMap).forEach(function (id) {
+      if (!(id in localMap)) removed[id] = true;
+    });
+    var result = [];
+    var seen = Object.create(null);
+    (Array.isArray(local) ? local : []).forEach(function (item) {
+      if (!item || !item.id || seen[item.id]) return;
+      seen[item.id] = true;
+      var other = remoteMap[item.id];
+      if (other && Number(other.updatedAt || 0) > Number(item.updatedAt || 0)) result.push(other);
+      else result.push(item);
+    });
+    (Array.isArray(remote) ? remote : []).forEach(function (item) {
+      if (!item || !item.id || seen[item.id] || removed[item.id]) return;
+      seen[item.id] = true;
+      result.push(item);
+    });
+    return result;
+  }
+
   async function flushAnnotations(docPath, list) {
     /* Resolve the workspace before deriving the relative path; otherwise an
        immediate save during workspace boot would concatenate an absolute
@@ -114,12 +155,24 @@ window.SF.collab = (function () {
     await root();
     var rel = annFile(docPath);
     if (!rel) return false;
-    return writeJson(rel, {
+    var existing = await readJson(rel);
+    var base = annotationBase[docPath];
+    var merged = list;
+    if (existing && Array.isArray(existing.annotations) && base
+        && Number(existing.updatedAt || 0) > Number(base.rev || 0)) {
+      merged = mergeAnnotationLists(base.list, list, existing.annotations);
+      if (merged.length !== list.length && window.SF.toast) {
+        window.SF.toast('已合并其他协作者新增的标注');
+      }
+    }
+    var ok = await writeJson(rel, {
       version: 1,
       path: relative(docPath),
       updatedAt: Date.now(),
-      annotations: list
+      annotations: merged
     });
+    if (ok) annotationBase[docPath] = { rev: Date.now(), list: merged.slice() };
+    return ok;
   }
 
   function saveAnnotations(docPath, list, options) {
@@ -250,6 +303,8 @@ window.SF.collab = (function () {
     relative: relative,
     loadAnnotations: loadAnnotations,
     saveAnnotations: saveAnnotations,
+    mergeAnnotationLists: mergeAnnotationLists,
+    flushAnnotations: flushAnnotations,
     ensureDocMeta: ensureDocMeta,
     touchDocMeta: touchDocMeta,
     stamp: stamp,
