@@ -1652,9 +1652,25 @@
     if (!heading || !doc.contains(heading)) return;
     var label = heading.querySelector('.sf-heading-no');
     if (!label) return;
-    if (node === heading && range.startOffset === 0) {
+    var caret = document.createRange();
+    caret.setStart(range.startContainer, range.startOffset);
+    caret.collapse(true);
+    var labelStart = document.createRange();
+    labelStart.selectNode(label);
+    /* 光标在编号之前或编号内部（常见于 /h1 转块、formatBlock 把光标放到标题开头）
+       时，后续输入会写进不可编辑的编号 span，下一次重编号可能把它清掉。
+       必须把光标放进编号后的可编辑文本节点；直接 setStartAfter(label) 会被
+       浏览器归一化成编号文本节点的末尾，仍然落在 contenteditable=false 里。 */
+    var insideLabel = label.contains(range.startContainer);
+    if (insideLabel || caret.compareBoundaryPoints(Range.START_TO_START, labelStart) <= 0) {
+      var next = label.nextSibling;
+      if (!next || next.nodeType !== 3) {
+        next = document.createTextNode('\u200b');
+        label.parentNode.insertBefore(next, label.nextSibling);
+      }
+      if (!next.nodeValue) next.nodeValue = '\u200b';
       var after = document.createRange();
-      after.setStartAfter(label);
+      after.setStart(next, next.nodeValue === '\u200b' ? 1 : 0);
       after.collapse(true);
       sel.removeAllRanges();
       sel.addRange(after);
@@ -11857,6 +11873,28 @@
     sel.addRange(range);
     document.execCommand('formatBlock', false, tag);
     var now = currentBlockEl();
+    if (now) {
+      doc.focus();
+      if (/^H[1-6]$/.test(now.tagName)) applyDocHeadingNumbers();
+      var label = now.querySelector('.sf-heading-no');
+      if (/^H[1-6]$/.test(now.tagName) && label) {
+        var anchor = label.nextSibling;
+        if (!anchor || anchor.nodeType !== 3) {
+          anchor = document.createTextNode('\u200b');
+          now.insertBefore(anchor, label.nextSibling);
+        }
+        if (!anchor.nodeValue) anchor.nodeValue = '\u200b';
+        var headingCaret = document.createRange();
+        headingCaret.setStart(anchor, anchor.nodeValue === '\u200b' ? 1 : 0);
+        headingCaret.collapse(true);
+        var live = window.getSelection();
+        live.removeAllRanges();
+        live.addRange(headingCaret);
+      } else {
+        focusEnd(now);
+      }
+      placeCaretAfterHeadingNumber();
+    }
     if (!now || now.tagName.toLowerCase() !== tag) {
       /* 极端情况下 formatBlock 不生效：保留原内容换标签，不能把文字清空。 */
       var el = document.createElement(tag === 'p' ? 'p' : tag);
@@ -12092,6 +12130,12 @@
     if (!li || li.tagName !== 'LI') return false;
     var list = li.parentElement;
     if (!list || (list.tagName !== 'UL' && list.tagName !== 'OL')) return false;
+    /* 列表项已经由浏览器自动编号，手写的 “2. ” 只是用户按 Markdown 习惯打进来的；
+       缩进前去掉，避免出现“1. xxx / 2. 2. xxx”的重复编号。 */
+    var firstText = li.firstChild;
+    if (firstText && firstText.nodeType === 3) {
+      firstText.nodeValue = firstText.nodeValue.replace(/^\s*\d+[.)]\s+/, '');
+    }
     if (outdent) {
       var parentLi = list.parentElement;
       if (!parentLi || parentLi.tagName !== 'LI') return false;
@@ -12120,6 +12164,14 @@
     if (automd && automd.handleKeyDown(event)) return;
     if (event.key === 'Tab') {
       var listItem = event.target.closest ? event.target.closest('li') : null;
+      /* 某些 WebView2/contenteditable 组合下 keydown 的 target 是正文根节点而不是 li，
+         此时按当前选区反查 li，避免 Tab 被浏览器当成焦点切换。 */
+      if (!listItem) {
+        var tabSel = window.getSelection();
+        var tabNode = tabSel && tabSel.anchorNode;
+        var tabEl = tabNode && (tabNode.nodeType === 3 ? tabNode.parentNode : tabNode);
+        listItem = tabEl && tabEl.closest ? tabEl.closest('li') : null;
+      }
       if (listItem && doc.contains(listItem) && !(event.target.closest && event.target.closest('td,th'))) {
         event.preventDefault();
         indentListItem(listItem, event.shiftKey);

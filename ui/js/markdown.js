@@ -710,6 +710,15 @@ window.SF.markdown = (function () {
       if (el.parentNode) el.parentNode.removeChild(el);
     });
     SF.$$('.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
+    /* 空标题的占位零宽字符只用于保住可编辑光标，不能写进 Markdown。 */
+    SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
+      var walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT, null);
+      var textNodes = [];
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+      textNodes.forEach(function (node) {
+        node.nodeValue = node.nodeValue.replace(/\u200b/g, '');
+      });
+    });
     /* 空标题只会写成孤零零的 `#`，一旦落盘就丢了标题文字；序列化前直接丢弃。 */
     SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
       if (!heading.textContent.replace(/\u200b/g, '').trim() &&

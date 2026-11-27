@@ -673,9 +673,15 @@ fn write_text_file(path: String, content: String, state: State<AppState>) -> Res
     if content.len() > 16 * 1024 * 1024 {
         return Err("内容过大".to_string());
     }
-    let file = ensure_inside(Path::new(&path), &state)?;
-    ensure_writable_parent(&file, &state)?;
-    write_text_atomic(&file, &content)
+    let requested = PathBuf::from(&path);
+    let parent = requested.parent().ok_or("文件路径无效")?;
+    ensure_writable_parent(parent, &state)?;
+    if !parent.exists() {
+        fs::create_dir_all(parent).map_err(|e| format!("无法创建目录: {e}"))?;
+    }
+    let parent = ensure_inside(parent, &state)?;
+    let name = requested.file_name().ok_or("文件路径无效")?;
+    write_text_atomic(&parent.join(name), &content)
 }
 
 fn validate_entry_name(name: &str) -> Result<String, String> {
