@@ -488,20 +488,25 @@ window.SF.markdown = (function () {
   /* ==高亮==（不处理行内代码与已有 mark）。 */
   function markTextNode(node) {
     var text = node.nodeValue || '';
-    var re = /==([^=\n]+)==/g;
-    var match;
     var last = 0;
+    var cursor = 0;
     var frag = null;
-    while ((match = re.exec(text))) {
-      var inner = match[1];
-      if (!/^[^=\s](?:[^=\n]*[^=\s])?$/.test(inner)) continue;
+    while (cursor < text.length) {
+      var start = text.indexOf('==', cursor);
+      if (start < 0) break;
+      var end = text.indexOf('==', start + 2);
+      if (end < 0) break;
+      var inner = text.slice(start + 2, end);
+      /* 无效对（含空格、换行或 =）只跳过起点，避免吞掉后面的有效高亮。 */
+      if (!/^[^=\s](?:[^=\n]*[^=\s])?$/.test(inner)) { cursor = start + 2; continue; }
       if (!frag) frag = document.createDocumentFragment();
-      if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+      if (start > last) frag.appendChild(document.createTextNode(text.slice(last, start)));
       var mark = document.createElement('mark');
       mark.className = 'md-hl';
       mark.textContent = inner;
       frag.appendChild(mark);
-      last = match.index + match[0].length;
+      last = end + 2;
+      cursor = last;
     }
     if (!frag) return;
     if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));

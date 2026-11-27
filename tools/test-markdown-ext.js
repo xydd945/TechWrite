@@ -160,5 +160,10 @@ test('基线：标题 slug 仍生效', function () {
   assert.equal(div.querySelectorAll('h2')[0].id, '标题一-2');
 });
 
+test('高亮：无效对不吞掉后面的有效对', function () {
+  const div = renderDiv('公式 $a == b$ 与 ==ok== 。\n');
+  assert.equal(count(div, 'mark.md-hl'), 1);
+  assert.equal(div.querySelector('mark.md-hl').textContent, 'ok');
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;
