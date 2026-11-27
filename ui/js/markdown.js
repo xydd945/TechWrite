@@ -568,6 +568,7 @@ window.SF.markdown = (function () {
     postProcess(holder);
     if (SF.regmap) SF.regmap.renderIn(holder);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+    if (SF.circuit) SF.circuit.renderIn(holder);
     return holder.innerHTML;
   }
 
@@ -594,6 +595,7 @@ window.SF.markdown = (function () {
         postProcess(holder);
         if (SF.regmap) SF.regmap.renderIn(holder);
         if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+        if (SF.circuit) SF.circuit.renderIn(holder);
         return holder.innerHTML;
       } catch (e) { /* fall back to marked */ }
     }
@@ -784,6 +786,17 @@ window.SF.markdown = (function () {
         return node.nodeName === 'DIV' && node.classList.contains('md-footnotes-src');
       },
       replacement: function () { return ''; }
+    });
+
+    service.addRule('sfCircuit', {
+      filter: function (node) {
+        return node.nodeName === 'FIGURE' && node.classList.contains('circuit');
+      },
+      replacement: function (content, node) {
+        var source = node.getAttribute('data-circuit-src');
+        if (!source) return content;
+        return '~~~circuit\n' + String(source).replace(/\s+$/, '') + '\n~~~\n\n';
+      }
     });
 
     /* GFM 插件的表格规则遇到空单元格/<br> 会输出断行（| / | / ...），

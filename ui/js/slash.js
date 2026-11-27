@@ -21,6 +21,7 @@ window.SF.createSlashMenu = function (options) {
     { id: 'quote', label: '引用', hint: '❝', icon: '❝', group: '块', keywords: 'quote 引用 blockquote yinyong' },
     { id: 'codeblock', label: '代码块', hint: '```', icon: '{ }', group: '块', keywords: 'code 代码 代码块 fence pre daima' },
     { id: 'table', label: '表格', hint: '行×列', icon: '▦', group: '插入', keywords: 'table 表格 grid biaoge 行 列' },
+    { id: 'circuit', label: '电路图…', hint: 'YAML', icon: '⌁', group: '插入', keywords: 'circuit 电路 电路图 原理图 schematic yaml 数字电路' },
     { id: 'reggroup', label: '寄存器组…', hint: 'REGMAP', icon: '▦', group: '插入', keywords: '寄存器 寄存器组 regmap register group' },
     { id: 'regtable', label: '寄存器表…', hint: 'REGMAP', icon: '▤', group: '插入', keywords: '寄存器 寄存器表 regmap register table' },
     { id: 'reg', label: '寄存器…', hint: 'REGMAP', icon: '▥', group: '插入', keywords: '寄存器 regmap register' },

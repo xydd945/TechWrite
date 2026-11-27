@@ -1,0 +1,128 @@
+/* Static digital-circuit schematics rendered from ~~~circuit YAML. */
+figure.circuit {
+  margin: 18px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d9d2c5);
+  border-radius: 8px;
+  background: var(--paper, #fbf9f4);
+  overflow: auto;
+}
+
+figure.circuit svg.circuit-svg {
+  display: block;
+  width: 100%;
+  min-width: 480px;
+  height: auto;
+  color: var(--ink, #2b2925);
+}
+
+figure.circuit .circuit-inst path,
+figure.circuit .circuit-inst rect,
+figure.circuit .circuit-inst circle {
+  fill: var(--paper, #fbf9f4);
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+figure.circuit .circuit-inst .circuit-bubble,
+figure.circuit .circuit-inst .circuit-clock,
+figure.circuit .circuit-inst .circuit-mark {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+figure.circuit .circuit-inst .circuit-mark {
+  fill: none;
+  stroke-width: 2;
+}
+
+figure.circuit .circuit-xor-back {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+figure.circuit .circuit-pin,
+figure.circuit .circuit-wire,
+figure.circuit .circuit-bus-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+figure.circuit .circuit-wire.circuit-bus,
+figure.circuit .circuit-pin.circuit-bus,
+figure.circuit .circuit-bus-line {
+  stroke-width: 3;
+}
+
+figure.circuit .circuit-junction {
+  fill: currentColor;
+  stroke: none;
+}
+
+figure.circuit .circuit-port-dot {
+  fill: var(--paper, #fbf9f4);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+figure.circuit .circuit-group-box {
+  fill: none;
+  stroke: var(--line, #d9d2c5);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+figure.circuit text {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11px;
+}
+
+figure.circuit .circuit-name,
+figure.circuit .circuit-group-label {
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+figure.circuit .circuit-port-label,
+figure.circuit .circuit-net-label {
+  font-size: 10px;
+}
+
+figure.circuit.circuit-error {
+  border-color: #c56a5a;
+  background: color-mix(in srgb, #c56a5a 7%, var(--paper, #fbf9f4));
+}
+
+figure.circuit .circuit-error-message {
+  margin: 2px 0 8px;
+  color: #a84434;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 12px;
+}
+
+figure.circuit .circuit-source {
+  margin: 0;
+  padding: 8px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+@media (max-width: 720px) {
+  figure.circuit { padding: 8px; }
+  figure.circuit svg.circuit-svg { min-width: 420px; }
+}

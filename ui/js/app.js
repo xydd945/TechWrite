@@ -12014,6 +12014,15 @@
       var codePre = block.textContent.trim() ? insertHtmlAfter(block, codeHtml) : replaceBlock(block, codeHtml);
       var code = codePre && codePre.querySelector('code');
       if (code) selectElementContents(code);
+    } else if (id === 'circuit') {
+      if (!SF.circuit) { SF.toast('电路渲染模块未就绪'); return; }
+      var circuitFigure = SF.circuit.renderFigure(SF.circuit.template());
+      var circuitHtml = circuitFigure.outerHTML + '<p><br></p>';
+      var circuitNode = block.textContent.trim()
+        ? insertHtmlAfter(block, circuitHtml)
+        : replaceBlock(block, circuitHtml);
+      var circuitNext = circuitNode && circuitNode.nextElementSibling;
+      if (circuitNext) focusEnd(circuitNext);
     } else if (id === 'table') {
       openTableEditor(block, 'slash');
       return;
