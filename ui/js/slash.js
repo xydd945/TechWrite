@@ -53,12 +53,21 @@ window.SF.createSlashMenu = function (options) {
   }
 
   function currentBlock() {
-    var sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return null;
-    var node = sel.getRangeAt(0).startContainer;
-    var el = node && node.nodeType === 3 ? node.parentNode : node;
-    var block = el && el.closest ? el.closest(BLOCK) : null;
-    return block && doc.contains(block) ? block : null;
+    function read() {
+      var sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return null;
+      var node = sel.getRangeAt(0).startContainer;
+      var el = node && node.nodeType === 3 ? node.parentNode : node;
+      var block = el && el.closest ? el.closest(BLOCK) : null;
+      return block && block !== doc && doc.contains(block) ? block : null;
+    }
+    var block = read();
+    /* 空 article / 根节点裸文本时先补一个段落，再重新取块。 */
+    if (!block && options.ensureBlock) {
+      options.ensureBlock();
+      block = read();
+    }
+    return block;
   }
 
   function isEscaped(text, index) {
@@ -216,6 +225,9 @@ window.SF.createSlashMenu = function (options) {
     var current = state;
     var block = current && current.block;
     close();
+    if ((!block || !block.isConnected) && options.resolveBlock) {
+      block = options.resolveBlock();
+    }
     if (!block || !block.isConnected) return;
     if (current.mode === 'inline') {
       /* 只删掉 /query，不碰这一行其余文字。 */
@@ -275,7 +287,16 @@ window.SF.createSlashMenu = function (options) {
         var node = range.startContainer;
         var el = node && node.nodeType === 3 ? node.parentNode : node;
         var block = el && el.closest ? el.closest(BLOCK) : null;
-        if (!block || !doc.contains(block)) return;
+        if (!block && options.ensureBlock) {
+          options.ensureBlock();
+          var sel2 = window.getSelection();
+          if (sel2 && sel2.rangeCount) {
+            var n2 = sel2.getRangeAt(0).startContainer;
+            var e2 = n2 && n2.nodeType === 3 ? n2.parentNode : n2;
+            block = e2 && e2.closest ? e2.closest(BLOCK) : null;
+          }
+        }
+        if (!block || block === doc || !doc.contains(block)) return;
         event.preventDefault();
         event.stopPropagation();
         openMenu({ mode: 'selection', block: block, query: '', selection: range });

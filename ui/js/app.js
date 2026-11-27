@@ -971,7 +971,9 @@
       doc: doc,
       menu: document.getElementById('slash-menu'),
       itemsEl: document.getElementById('slash-items'),
-      onCommand: executeSlashCommand
+      onCommand: executeSlashCommand,
+      ensureBlock: function () { if (automd) automd.ensureRootBlocks(); },
+      resolveBlock: function () { return currentBlockEl(); }
     });
     automd = SF.createAutoMarkdown({
       doc: doc,
@@ -11804,7 +11806,13 @@
   }
 
   function executeSlashCommand(id, block, context) {
-    if (!block) return;
+    if (!block || !block.isConnected || block === doc) {
+      block = currentBlockEl();
+      if (!block) {
+        SF.toast('请把光标放在正文段落内再使用 / 命令');
+        return;
+      }
+    }
     var selection = context && context.selection && doc.contains(context.selection.startContainer)
       ? context.selection.cloneRange() : null;
     var hasSelection = !!(selection && !selection.collapsed);
@@ -11876,7 +11884,7 @@
       var p = hr && hr.nextElementSibling;
       if (p) focusEnd(p);
     }
-    refreshDocDecorations();
+    try { refreshDocDecorations(); } catch (e) { console.error('refreshDocDecorations', e); }
     markDirty();
     scheduleSave();
     scheduleOutline();

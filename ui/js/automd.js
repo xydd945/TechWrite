@@ -265,6 +265,7 @@ window.SF.createAutoMarkdown = function (options) {
 
   return {
     handleInput: handleInput,
-    handleKeyDown: handleKeyDown
+    handleKeyDown: handleKeyDown,
+    ensureRootBlocks: ensureRootBlocks
   };
 };
