@@ -1735,7 +1735,17 @@
       var src = img.getAttribute('src');
       if (!src || /^(https?:|data:|blob:|asset:)/i.test(src)) return;
       if (!img.getAttribute('data-rel-src')) img.setAttribute('data-rel-src', src);
+      var circuitFallback = img.closest && img.closest('figure.sf-circuit-fig')
+        ? img.getAttribute('data-fallback') : '';
       img.setAttribute('src', assetUrl(img.getAttribute('data-rel-src')));
+      if (circuitFallback) {
+        img.addEventListener('error', function () {
+          if (img.getAttribute('data-circuit-fallback')) return;
+          img.setAttribute('data-circuit-fallback', '1');
+          img.setAttribute('data-rel-src', circuitFallback);
+          img.src = assetUrl(circuitFallback);
+        });
+      }
       img.addEventListener('error', function () {
         if (img.getAttribute('data-asset-fallback')) return;
         img.setAttribute('data-asset-fallback', '1');
@@ -7262,16 +7272,22 @@
     }
   }
 
-  /* ---------- 图片与表格：题注 ---------- */
+  /* ---------- 图片、电路与表格：题注 ---------- */
   var figFocusIndex = -1;
+  var figureFilter = 'all';
+  var figTabsBound = false;
 
   function figureOrdinals(figs) {
-    var counters = { image: 0, table: 0 };
+    var counters = { image: 0, table: 0, circuit: 0 };
     figs.forEach(function (fig) {
       counters[fig.kind] = (counters[fig.kind] || 0) + 1;
       fig.ordinal = counters[fig.kind];
     });
     return figs;
+  }
+
+  function figureKindLabel(kind) {
+    return kind === 'image' ? '图片' : (kind === 'circuit' ? '电路' : '表格');
   }
 
   function renderFiguresPanel(md) {
@@ -7280,20 +7296,62 @@
     var countEl = document.getElementById('fig-count');
     if (!listEl) return;
     var markdown = md !== undefined ? md : (isEditable() ? markdownNow() : null);
-    var figs = markdown == null ? [] : figureOrdinals(SF.markdown.parseFigures(markdown));
+    var allFigs = markdown == null ? [] : figureOrdinals(SF.markdown.parseFigures(markdown));
+    var figs = figureFilter === 'all' ? allFigs : allFigs.filter(function (fig) { return fig.kind === figureFilter; });
+
+    var tabs = document.querySelectorAll('#fig-tabs [data-fig-filter]');
+    if (!figTabsBound) {
+      figTabsBound = true;
+      Array.prototype.forEach.call(tabs, function (tab) {
+        tab.addEventListener('click', function () {
+          figureFilter = tab.getAttribute('data-fig-filter') || 'all';
+          figFocusIndex = -1;
+          renderFiguresPanel();
+        });
+      });
+    }
+    Array.prototype.forEach.call(tabs, function (tab) {
+      var filter = tab.getAttribute('data-fig-filter') || 'all';
+      var total = filter === 'all' ? allFigs.length : allFigs.filter(function (fig) { return fig.kind === filter; }).length;
+      tab.classList.toggle('active', filter === figureFilter);
+      tab.textContent = ({ all: '全部', image: '图片', circuit: '电路', table: '表格' })[filter] + ' ' + total;
+    });
+
     listEl.innerHTML = '';
-    if (countEl) countEl.textContent = String(figs.length);
-    if (emptyEl) emptyEl.style.display = figs.length ? 'none' : 'block';
+    if (countEl) countEl.textContent = String(allFigs.length);
+    if (emptyEl) {
+      emptyEl.style.display = figs.length ? 'none' : 'block';
+      emptyEl.textContent = figureFilter === 'all'
+        ? '当前文档还没有图片、电路或表格'
+        : '当前文档还没有' + figureKindLabel(figureFilter);
+    }
     figs.forEach(function (fig) {
       var isImage = fig.kind === 'image';
+      var isCircuit = fig.kind === 'circuit';
       var item = document.createElement('div');
       item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
       item.setAttribute('data-fig-index', String(fig.index));
-      item.title = isImage ? (fig.src || '图片') : '表格 ' + fig.ordinal;
+      item.title = fig.kind === 'image' ? (fig.src || '图片') : (isCircuit ? (fig.src || '电路') : '表格 ' + fig.ordinal);
 
       var media = document.createElement('div');
-      media.className = 'fig-thumb' + (isImage ? '' : ' is-table');
-      if (isImage && fig.src) {
+      media.className = 'fig-thumb' + (isImage ? '' : (isCircuit ? ' is-circuit' : ' is-table'));
+      if (isCircuit && fig.src) {
+        var cimg = document.createElement('img');
+        cimg.alt = '';
+        var cpng = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.png');
+        var csvg = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.svg');
+        cimg.src = assetUrl(cpng);
+        cimg.setAttribute('data-fallback', assetUrl(csvg));
+        cimg.addEventListener('error', function () {
+          var fallback = cimg.getAttribute('data-fallback');
+          if (fallback && cimg.getAttribute('src') !== fallback) {
+            cimg.setAttribute('src', fallback);
+            return;
+          }
+          cimg.remove();
+        });
+        media.appendChild(cimg);
+      } else if (isImage && fig.src) {
         var img = document.createElement('img');
         img.alt = '';
         img.src = assetUrl(fig.src);
@@ -7306,8 +7364,8 @@
       var body = document.createElement('div');
       body.className = 'fig-item-body';
       body.innerHTML =
-        '<div class="fig-item-head"><span class="fig-no">' + (isImage ? '图 ' : '表 ') + fig.ordinal +
-        '</span><span class="fig-src">' + SF.escapeHtml(isImage ? SF.basename(fig.src || '') : 'Markdown 表格') +
+        '<div class="fig-item-head"><span class="fig-no">' + (isImage || isCircuit ? '图 ' : '表 ') + fig.ordinal +
+        '</span><span class="fig-src">' + SF.escapeHtml(isCircuit ? SF.basename(fig.src || '') : (isImage ? SF.basename(fig.src || '') : 'Markdown 表格')) +
         '</span></div>' +
         '<div class="fig-item-caption' + (fig.caption ? '' : ' empty') + '">' +
         SF.escapeHtml(fig.caption || '（无题注，点击「题注」添加）') + '</div>';
@@ -7402,7 +7460,7 @@
 
   function editFigureCaption(fig) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
-    if (!fig) { SF.toast('请先把光标放在图片或表格上，或在「图表」侧栏选择一项'); return; }
+    if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」侧栏选择一项'); return; }
     var input = window.prompt('题注文字（留空则删除题注）', fig.caption || '');
     if (input === null) return;
     var text = input.replace(/\s+/g, ' ').trim();
@@ -7417,13 +7475,13 @@
     }
     figFocusIndex = typeof fig.index === 'number' ? fig.index : figFocusIndex;
     replaceMarkdown(lines.join('\n'));
-    SF.toast(text ? '题注已更新，与' + (fig.kind === 'image' ? '图片' : '表格') + '绑定' : '题注已删除');
+    SF.toast(text ? '题注已更新，与' + figureKindLabel(fig.kind) + '绑定' : '题注已删除');
   }
 
   function insertCaption() {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     var fig = currentFigure();
-    if (!fig) { SF.toast('未找到可绑定的图片或表格：请把光标放在图片/表格上，或先在「图表」侧栏选择一项'); return; }
+    if (!fig) { SF.toast('未找到可绑定的图表：请把光标放在图片、电路或表格上，或先在「图表」侧栏选择一项'); return; }
     editFigureCaption(fig);
   }
 
@@ -8061,27 +8119,28 @@
     return out.concat(t.slice(i)).join('/');
   }
 
-  function circuitCardNode(target) {
+  function circuitFigureNode(target) {
     var rel = docRelativePath(target);
     var label = SF.basename(target).replace(/\.cir$/i, '');
+    var png = rel.replace(/\.cir$/i, '.png');
     var svg = rel.replace(/\.cir$/i, '.svg');
-    var a = document.createElement('a');
-    a.className = 'sf-circuit-card';
-    a.setAttribute('href', rel);
-    a.setAttribute('data-cir-src', rel);
-    a.innerHTML = '<span class="sf-circuit-thumb"><img alt="" loading="lazy"></span>' +
-      '<span class="sf-circuit-meta"><strong></strong><small></small></span>';
-    a.querySelector('strong').textContent = label;
-    a.querySelector('small').textContent = '电路仿真 · ' + rel;
-    var img = a.querySelector('img');
-    img.setAttribute('src', svg);
-    img.setAttribute('data-rel-src', svg);
-    img.addEventListener('error', function () {
-      img.remove();
-      a.classList.add('no-preview');
-    });
-    rewriteImages(a);
-    return a;
+    var figure = document.createElement('figure');
+    figure.className = 'sf-fig sf-circuit-fig';
+    figure.setAttribute('data-fig-kind', 'circuit');
+    figure.setAttribute('data-fig-src', rel);
+    figure.setAttribute('data-cir-src', rel);
+    figure.setAttribute('data-label', label);
+    figure.setAttribute('data-fig-no', String($$('figure.sf-fig[data-fig-kind="circuit"]', doc).length + 1));
+    figure.title = '点击打开电路仿真';
+    var img = document.createElement('img');
+    img.alt = label;
+    img.loading = 'lazy';
+    img.setAttribute('src', png);
+    img.setAttribute('data-rel-src', png);
+    img.setAttribute('data-fallback', svg);
+    figure.appendChild(img);
+    rewriteImages(figure);
+    return figure;
   }
 
   function insertCircuitCard(target) {
@@ -8098,7 +8157,7 @@
       source.setRangeText(snippet, start, end, 'end');
       source.dispatchEvent(new Event('input', { bubbles: true }));
       source.focus();
-      SF.toast('已插入电路卡片');
+      SF.toast('已插入电路图');
       return;
     }
     var range = ctxDocRange();
@@ -8107,19 +8166,19 @@
       range.selectNodeContents(doc);
       range.collapse(false);
     }
-    var card = circuitCardNode(target);
+    var figure = circuitFigureNode(target);
     var spacer = document.createElement('p');
     spacer.appendChild(document.createElement('br'));
     range.deleteContents();
-    range.insertNode(card);
-    range.setStartAfter(card);
+    range.insertNode(figure);
+    range.setStartAfter(figure);
     range.insertNode(spacer);
     range.setStart(spacer, 0);
     range.collapse(true);
     ctxRestoreDocRange(range);
     markDirty();
     scheduleSave();
-    if (SF.toast) SF.toast('已插入电路卡片');
+    if (SF.toast) SF.toast('已插入电路图');
   }
 
   function refreshCircuitCard(target) {
@@ -8128,15 +8187,16 @@
     var png = rel.replace(/\.cir$/i, '.png');
     var svg = rel.replace(/\.cir$/i, '.svg');
     var url = assetUrl(png) + '?t=' + Date.now();
-    $$('.sf-circuit-card', doc).forEach(function (card) {
-      var src = card.getAttribute('data-cir-src') || card.getAttribute('href') || '';
+    $$('figure.sf-circuit-fig', doc).forEach(function (figure) {
+      var src = figure.getAttribute('data-cir-src') || figure.getAttribute('data-fig-src') || '';
       if (src.replace(/\\/g, '/').toLowerCase() !== rel.toLowerCase()) return;
-      card.classList.remove('no-preview');
-      var img = card.querySelector('img');
+      figure.classList.remove('no-preview');
+      var img = figure.querySelector('img');
       if (!img) {
         img = document.createElement('img');
-        img.alt = '';
-        card.querySelector('.sf-circuit-thumb').appendChild(img);
+        img.alt = figure.getAttribute('data-label') || '';
+        img.loading = 'lazy';
+        figure.appendChild(img);
       }
       img.setAttribute('data-rel-src', png);
       img.setAttribute('data-fallback', svg);
@@ -9006,6 +9066,16 @@
     });
     placeCaretAfterHeadingNumber();
   }, 160);
+
+  doc.addEventListener('click', function (event) {
+    var figure = event.target.closest ? event.target.closest('figure.sf-circuit-fig') : null;
+    if (!figure || !isEditable() || !SF.circuitLab) return;
+    var src = figure.getAttribute('data-cir-src') || figure.getAttribute('data-fig-src') || '';
+    if (!src) return;
+    event.preventDefault();
+    var target = /^[a-z]+:/i.test(src) ? src : SF.resolvePath(current.dir, src);
+    SF.circuitLab.open(target);
+  });
 
   doc.addEventListener('input', function (event) {
     if (!isEditable()) return;
@@ -9923,7 +9993,7 @@
           : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
         ctxItem('重命名…', function () { renameWorkspaceEntry(path, isDir); }, { icon: '✎' }),
         ctxItem('删除…', function () { deleteWorkspaceEntry(path, isDir); }, { icon: '×' }),
-        !isDir && /\.cir$/i.test(path) ? ctxItem('插入电路卡片', function () { insertCircuitCard(path); }, { icon: '▣' }) : null,
+        !isDir && /\.cir$/i.test(path) ? ctxItem('插入电路图', function () { insertCircuitCard(path); }, { icon: '▣' }) : null,
         !isDir && /\.cir$/i.test(path) ? ctxItem('打开电路仿真', function () { SF.circuitLab.open(path); }, { icon: '▶' }) : null,
         ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' }),
         !isDir ? ctxItem('关闭此文档', function () { closeTab(path); }, { icon: '×' }) : null

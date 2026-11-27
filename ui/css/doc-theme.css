@@ -135,6 +135,13 @@ article figure.sf-fig::after{content:"图片";position:absolute;left:0;top:0;
 article figure.sf-fig{transition:background .18s ease,box-shadow .18s ease}
 article figure.sf-fig:hover::after{opacity:.9}
 article figure.sf-fig[data-fig-kind="table"]::after{content:"表格"}
+article figure.sf-circuit-fig::after{content:"电路"}
+article figure.sf-circuit-fig{cursor:pointer}
+article figure.sf-circuit-fig img{background:#fff;border:1px solid var(--line);
+  border-radius:3px;padding:4px;box-sizing:border-box}
+article figure.sf-circuit-fig.no-preview{padding:1.4em 1em;border:1px dashed var(--line);
+  color:var(--ink-faint);font-size:12px}
+article figure.sf-circuit-fig.no-preview::before{content:"电路预览不可用，点击打开仿真";display:block}
 article .sf-fig-flash{box-shadow:0 0 0 2px var(--accent);background:var(--accent-bg)}
 article p.req{background:var(--accent-bg);border-left:3px solid var(--accent);
   padding:.65em .9em;margin:1.1em 0;font-size:.98em}

@@ -18,7 +18,7 @@ window.SF.createWorkspace = function (options) {
   var supported = {
     md: 1, html: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
-    c: 1, cpp: 1, h: 1,
+    c: 1, cpp: 1, h: 1, cir: 1,
     pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1
   };
 

@@ -91,6 +91,21 @@ window.SF.markdown = (function () {
     for (var i = 0; i < lines.length; i++) {
       if (/^\s*(```+|~~~+)/.test(lines[i])) { fence = !fence; continue; }
       if (fence) continue;
+      var cir = lines[i].match(/^\s*\[([^\]]*)\]\(\s*<?([^)\s>]+\.cir(?:[?#][^)\s>]*)?)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/);
+      if (cir) {
+        var ccap = captionAfter(i);
+        figures.push({
+          index: figures.length,
+          kind: 'circuit',
+          line: i,
+          endLine: ccap ? ccap.line : i,
+          src: cir[2],
+          alt: cir[1],
+          captionLine: ccap ? ccap.line : -1,
+          caption: ccap ? ccap.text : ''
+        });
+        continue;
+      }
       var img = lines[i].match(/^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/);
       if (img) {
         var cap = captionAfter(i);
@@ -542,38 +557,44 @@ window.SF.markdown = (function () {
     });
   }
 
-  /* 把 [名称](foo.cir) 变成可点击的电路卡片，缩略图默认取同名 .svg。 */
-  function applyCircuitCards(root) {
+  /* 把 [名称](foo.cir) 变成与图片同构的 figure：直接展示电路预览，
+     缩略图默认取同名 .png，缺失时回退 .svg；紧随其后的 ^ 段落作为题注。 */
+  function applyCircuitFigures(root) {
+    var circuitNo = 0;
     Array.prototype.forEach.call(root.querySelectorAll('a[href]'), function (a) {
       var href = a.getAttribute('href') || '';
       if (!/\.cir(?:[?#].*)?$/i.test(href)) return;
-      if (a.closest('.sf-circuit-card')) return;
+      var p = a.closest('p');
+      if (!p || p.querySelectorAll('a[href]').length !== 1) return;
       var label = (a.textContent || '').trim() || href.split(/[\\/]/).pop();
       var svg = href.replace(/\.cir(?:[?#].*)?$/i, '.svg');
       var png = href.replace(/\.cir(?:[?#].*)?$/i, '.png');
-      var card = document.createElement('a');
-      card.className = 'sf-circuit-card';
-      card.href = href;
-      card.setAttribute('data-cir-src', href);
-      card.innerHTML = '<span class="sf-circuit-thumb"><img alt="" loading="lazy"></span>' +
-        '<span class="sf-circuit-meta"><strong></strong><small></small></span>';
-      card.querySelector('strong').textContent = label;
-      card.querySelector('small').textContent = '电路仿真 · ' + href;
-      var img = card.querySelector('img');
+      var next = p.nextElementSibling;
+      var cap = captionOf(next);
+      var figure = document.createElement('figure');
+      figure.className = 'sf-fig sf-circuit-fig';
+      figure.setAttribute('data-fig-kind', 'circuit');
+      figure.setAttribute('data-fig-no', String(++circuitNo));
+      figure.setAttribute('data-fig-src', href);
+      figure.setAttribute('data-cir-src', href);
+      figure.setAttribute('data-label', label);
+      figure.title = '点击打开电路仿真';
+      var img = document.createElement('img');
+      img.alt = label;
+      img.loading = 'lazy';
       img.setAttribute('src', png);
       img.setAttribute('data-rel-src', png);
       img.setAttribute('data-fallback', svg);
-      img.addEventListener('error', function () {
-        var fallback = img.getAttribute('data-fallback');
-        if (fallback && img.getAttribute('src') !== fallback) {
-          img.setAttribute('src', fallback);
-          img.setAttribute('data-rel-src', fallback);
-          return;
-        }
-        img.remove();
-        card.classList.add('no-preview');
-      });
-      a.parentNode.replaceChild(card, a);
+      figure.appendChild(img);
+      if (cap) {
+        var caption = document.createElement('figcaption');
+        var clone = next.cloneNode(true);
+        stripCaret(clone);
+        caption.innerHTML = clone.innerHTML;
+        figure.appendChild(caption);
+        next.parentNode.removeChild(next);
+      }
+      p.parentNode.replaceChild(figure, p);
     });
   }
 
@@ -582,7 +603,7 @@ window.SF.markdown = (function () {
     applyAlerts(root);
     applyHighlights(root);
     applyTaskLists(root);
-    applyCircuitCards(root);
+    applyCircuitFigures(root);
   }
 
   function render(source) {
@@ -765,6 +786,28 @@ window.SF.markdown = (function () {
     if (opts.unwrapAnnotations !== false) unwrapMarks(holder);
     unwrapTerms(holder);
     SF.$$('[contenteditable]', holder).forEach(function (el) { el.removeAttribute('contenteditable'); });
+    /* Turndown 把 figure 当行内结构，规则会先落到内部 img 上；先把它还原成
+       「链接 + 题注段落」，再走普通 Markdown 规则，避免电路图变成 ![png]。 */
+    SF.$$('figure.sf-circuit-fig', holder).forEach(function (figure) {
+      var src = figure.getAttribute('data-cir-src') || figure.getAttribute('data-fig-src') || '';
+      if (!src) return;
+      var label = figure.getAttribute('data-label') || src.split(/[\\/]/).pop().replace(/\.cir$/i, '');
+      var p = document.createElement('p');
+      var a = document.createElement('a');
+      a.setAttribute('href', src);
+      a.textContent = label;
+      p.appendChild(a);
+      var caption = figure.querySelector('figcaption');
+      var replacement = [p];
+      if (caption && caption.textContent.trim()) {
+        var cap = document.createElement('p');
+        cap.textContent = '^ ' + caption.textContent.replace(/\s+/g, ' ').trim();
+        replacement.push(cap);
+      }
+      figure.parentNode.insertBefore(p, figure);
+      replacement.slice(1).forEach(function (node) { figure.parentNode.insertBefore(node, figure); });
+      figure.parentNode.removeChild(figure);
+    });
 
     var service = new TurndownService({
       headingStyle: 'atx',
@@ -881,20 +924,30 @@ window.SF.markdown = (function () {
       }
     });
 
-    service.addRule('sfCircuitCard', {
+    service.addRule('sfCircuitFigure', {
       filter: function (node) {
-        return node.nodeName === 'A' && node.classList && node.classList.contains('sf-circuit-card');
+        return node.nodeName === 'FIGURE' && node.classList && node.classList.contains('sf-circuit-fig');
       },
       replacement: function (content, node) {
-        var href = node.getAttribute('data-cir-src') || node.getAttribute('href') || '';
-        var label = (node.querySelector('strong') || {}).textContent || href.split(/[\\/]/).pop();
-        return '[' + String(label).replace(/\]/g, '\\]') + '](' + href + ')';
+        var href = node.getAttribute('data-cir-src') || node.getAttribute('data-fig-src') || '';
+        var label = node.getAttribute('data-label') || href.split(/[\\/]/).pop();
+        var cap = node.querySelector('figcaption');
+        var out = '[' + String(label).replace(/\]/g, '\\]') + '](' + href + ')';
+        if (cap && cap.textContent.trim()) out += '\n\n^ ' + cap.textContent.trim();
+        return '\n\n' + out + '\n\n';
       }
     });
 
     service.addRule('image', {
       filter: 'img',
       replacement: function (content, node) {
+        var figure = node.closest ? node.closest('figure.sf-circuit-fig') : null;
+        if (figure) {
+          var cir = figure.getAttribute('data-cir-src') || figure.getAttribute('data-fig-src') || '';
+          var label = figure.getAttribute('data-label') || (node.getAttribute('alt') || '').trim() ||
+            cir.split(/[\\/]/).pop().replace(/\.cir$/i, '');
+          return '[' + label.replace(/\]/g, '\\]') + '](' + cir + ')';
+        }
         var src = node.getAttribute('data-rel-src') || node.getAttribute('src') || '';
         var alt = (node.getAttribute('alt') || '').replace(/[\r\n]+/g, ' ').replace(/\]/g, '\\]');
         var title = node.getAttribute('title');

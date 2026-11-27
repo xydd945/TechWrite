@@ -125,9 +125,15 @@
         <span class="ttl">图表</span>
         <button id="btn-fig-caption" type="button">+ 题注</button>
       </div>
-      <div class="annot-tip">图片与表格会自动收录到这里。题注与图片/表格绑定，在正文中紧随其后、以 <code>^</code> 开头。</div>
+      <div class="fig-tabs" id="fig-tabs">
+        <button type="button" data-fig-filter="all" class="active">全部</button>
+        <button type="button" data-fig-filter="image">图片</button>
+        <button type="button" data-fig-filter="circuit">电路</button>
+        <button type="button" data-fig-filter="table">表格</button>
+      </div>
+      <div class="annot-tip">图片、电路与表格会自动收录到这里。题注与图表绑定，在正文中紧随其后、以 <code>^</code> 开头。</div>
       <div id="fig-list" class="fig-list"></div>
-      <div id="figures-empty" class="tree-empty">当前文档还没有图片或表格</div>
+      <div id="figures-empty" class="tree-empty">当前文档还没有图片、电路或表格</div>
     </div>
 
     <div id="annot-panel" class="side-panel hidden">
