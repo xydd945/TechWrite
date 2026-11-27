@@ -12126,7 +12126,51 @@
     sel.removeAllRanges();
     sel.addRange(range);
   }
-  function indentListItem(li, outdent) {
+  function findListItem(event) {
+    var li = event.target.closest ? event.target.closest('li') : null;
+    if (li) return li;
+    var sel = window.getSelection();
+    var node = sel && sel.anchorNode;
+    var el = node && (node.nodeType === 3 ? node.parentNode : node);
+    return el && el.closest ? el.closest('li') : null;
+  }
+  function contentStartRange(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var first = null;
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      var holder = node.parentElement;
+      var nearestList = holder && holder.closest ? holder.closest('ul,ol') : null;
+      if (nearestList && nearestList !== el.parentElement) continue;
+      first = node;
+      break;
+    }
+    var range = document.createRange();
+    if (first) {
+      range.setStart(first, 0);
+    } else {
+      range.selectNodeContents(el);
+    }
+    range.collapse(true);
+    return range;
+  }
+  function caretAtListItemStart(li) {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    var caret = sel.getRangeAt(0);
+    if (!li.contains(caret.startContainer)) return false;
+    var start = contentStartRange(li);
+    return caret.compareBoundaryPoints(Range.START_TO_START, start) <= 0;
+  }
+  function focusStartOf(el) {
+    doc.focus();
+    var range = contentStartRange(el);
+    var sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  function indentListItem(li, outdent, atStart) {
     if (!li || li.tagName !== 'LI') return false;
     var list = li.parentElement;
     if (!list || (list.tagName !== 'UL' && list.tagName !== 'OL')) return false;
@@ -12156,22 +12200,16 @@
     markDirty();
     scheduleSave();
     scheduleNodeGraph(40, true);
-    focusEndOf(li);
+    if (atStart) focusStartOf(li); else focusEndOf(li);
     return true;
   }
   /* ---------- table / code keyboard ---------- */
   doc.addEventListener('keydown', function (event) {
     if (automd && automd.handleKeyDown(event)) return;
     if (event.key === 'Tab') {
-      var listItem = event.target.closest ? event.target.closest('li') : null;
       /* 某些 WebView2/contenteditable 组合下 keydown 的 target 是正文根节点而不是 li，
          此时按当前选区反查 li，避免 Tab 被浏览器当成焦点切换。 */
-      if (!listItem) {
-        var tabSel = window.getSelection();
-        var tabNode = tabSel && tabSel.anchorNode;
-        var tabEl = tabNode && (tabNode.nodeType === 3 ? tabNode.parentNode : tabNode);
-        listItem = tabEl && tabEl.closest ? tabEl.closest('li') : null;
-      }
+      var listItem = findListItem(event);
       if (listItem && doc.contains(listItem) && !(event.target.closest && event.target.closest('td,th'))) {
         event.preventDefault();
         indentListItem(listItem, event.shiftKey);
@@ -12186,6 +12224,19 @@
         if (next) selectElementContents(next);
       }
       return;
+    }
+    if (event.key === 'Backspace' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.isComposing) {
+      var bsItem = findListItem(event);
+      if (bsItem && doc.contains(bsItem) && !(event.target.closest && event.target.closest('td,th')) && caretAtListItemStart(bsItem)) {
+        var bsList = bsItem.parentElement;
+        var parentLi = bsList && bsList.parentElement;
+        /* 子列表项开头按 Backspace：提升一级，而不是和上一项合并。 */
+        if (parentLi && parentLi.tagName === 'LI') {
+          event.preventDefault();
+          indentListItem(bsItem, true, true);
+          return;
+        }
+      }
     }
     if (event.key === 'Enter') {
       var pre = event.target.closest ? event.target.closest('pre') : null;
