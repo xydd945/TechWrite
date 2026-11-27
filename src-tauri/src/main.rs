@@ -678,6 +678,79 @@ fn write_text_file(path: String, content: String, state: State<AppState>) -> Res
     write_text_atomic(&file, &content)
 }
 
+fn validate_entry_name(name: &str) -> Result<String, String> {
+    let value = name.trim();
+    if value.is_empty() || value == "." || value == ".." {
+        return Err("名称不能为空".to_string());
+    }
+    if value.chars().any(|ch| {
+        ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    }) {
+        return Err("名称不能包含路径分隔符或 Windows 非法字符".to_string());
+    }
+    if value.ends_with('.') || value.ends_with(' ') {
+        return Err("名称不能以点或空格结尾".to_string());
+    }
+    let stem = value.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6"
+            | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6"
+            | "LPT7" | "LPT8" | "LPT9"
+    );
+    if reserved {
+        return Err("该名称是 Windows 保留名".to_string());
+    }
+    if value.chars().count() > 180 {
+        return Err("名称过长".to_string());
+    }
+    Ok(value.to_string())
+}
+
+fn rename_entry(source: &Path, new_name: &str) -> Result<PathBuf, String> {
+    let name = validate_entry_name(new_name)?;
+    let parent = source.parent().ok_or_else(|| "无法确定所在目录".to_string())?;
+    let target = parent.join(&name);
+    if target == source {
+        return Ok(target);
+    }
+    if target.exists() {
+        return Err("同名文件或文件夹已存在".to_string());
+    }
+    fs::rename(source, &target).map_err(|e| format!("重命名失败: {e}"))?;
+    Ok(target)
+}
+
+fn delete_entry(path: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("读取路径失败: {e}"))?;
+    if meta.file_type().is_dir() {
+        fs::remove_dir_all(path).map_err(|e| format!("删除文件夹失败: {e}"))
+    } else {
+        fs::remove_file(path).map_err(|e| format!("删除文件失败: {e}"))
+    }
+}
+
+#[tauri::command]
+fn rename_path(path: String, new_name: String, state: State<AppState>) -> Result<String, String> {
+    let source = ensure_inside(Path::new(&path), &state)?;
+    let workspace = canonical_workspace(&state)?;
+    if source == workspace {
+        return Err("不能重命名工作区根目录".to_string());
+    }
+    let target = rename_entry(&source, &new_name)?;
+    Ok(display_path(&target))
+}
+
+#[tauri::command]
+fn delete_path(path: String, state: State<AppState>) -> Result<(), String> {
+    let source = ensure_inside(Path::new(&path), &state)?;
+    let workspace = canonical_workspace(&state)?;
+    if source == workspace {
+        return Err("不能删除工作区根目录".to_string());
+    }
+    delete_entry(&source)
+}
+
 fn safe_import_name(name: &str) -> String {
     let mut value = String::new();
     for ch in name.chars() {
@@ -1052,6 +1125,8 @@ fn main() {
             pick_folder,
             read_text_file,
             write_text_file,
+            rename_path,
+            delete_path,
             import_file_bytes,
             agent::agent_config_get,
             agent::agent_config_set,
@@ -1216,6 +1291,33 @@ mod tests {
         fs::write(dir.join("notes.md"), "x").unwrap();
         let next = unique_import_path(&dir, "notes.md");
         assert_eq!(next.file_name().unwrap().to_string_lossy(), "notes (2).md");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_and_delete_entries() {
+        let dir = temp_dir("entry-ops");
+        let source = dir.join("old.md");
+        fs::write(&source, "# hi").unwrap();
+        let renamed = rename_entry(&source, "new.md").unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read_to_string(&renamed).unwrap(), "# hi");
+
+        let folder = dir.join("folder");
+        fs::create_dir_all(folder.join("child")).unwrap();
+        let renamed_folder = rename_entry(&folder, "renamed-folder").unwrap();
+        assert!(!folder.exists());
+        assert!(renamed_folder.join("child").is_dir());
+
+        assert!(rename_entry(&renamed, "../escape.md").is_err());
+        assert!(rename_entry(&renamed, "CON.md").is_err());
+        fs::write(dir.join("exists.md"), "x").unwrap();
+        assert!(rename_entry(&renamed, "exists.md").is_err());
+
+        delete_entry(&renamed).unwrap();
+        assert!(!renamed.exists());
+        delete_entry(&renamed_folder).unwrap();
+        assert!(!renamed_folder.exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

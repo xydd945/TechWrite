@@ -9584,6 +9584,80 @@
       ctxItem('收起侧栏', function () { applySidebar(true); }, { icon: '«' })
     ]);
   }
+  function isPathUnder(child, parent, isDir) {
+    if (!child || !parent) return false;
+    if (!isDir) return child === parent;
+    return child === parent || child.indexOf(parent + '\\') === 0 || child.indexOf(parent + '/') === 0;
+  }
+  function retargetTabPaths(oldPath, newPath, isDir) {
+    tabs.forEach(function (tab) {
+      if (isPathUnder(tab.path, oldPath, isDir)) {
+        tab.path = newPath + tab.path.slice(oldPath.length);
+      }
+    });
+    if (isPathUnder(current.path, oldPath, isDir)) {
+      current.path = newPath + current.path.slice(oldPath.length);
+      current.dir = SF.dirname(current.path);
+      docPath.textContent = displayPath(current.path);
+      docPath.title = cleanPath(current.path);
+      store('sf-desk-last', current.path);
+      workspace.setActive(current.path);
+      workspace.reveal(current.path);
+    }
+    renderTabs();
+  }
+  async function removeTabsUnder(path, isDir) {
+    var focusIndex = tabIndex(current.path);
+    var currentRemoved = isPathUnder(current.path, path, isDir);
+    tabs = tabs.filter(function (tab) {
+      if (!isPathUnder(tab.path, path, isDir)) return true;
+      if (tab.blobUrl) { try { URL.revokeObjectURL(tab.blobUrl); } catch (e) {} tab.blobUrl = ''; }
+      return false;
+    });
+    if (currentRemoved) {
+      current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
+      dirty = false;
+      if (tabs.length) await showTab(tabs[Math.min(Math.max(focusIndex, 0), tabs.length - 1)]);
+      else {
+        resetDocUI();
+        viewChrome();
+        renderTabs();
+      }
+    } else {
+      renderTabs();
+    }
+  }
+  async function renameWorkspaceEntry(path, isDir) {
+    if (!api.available) { SF.toast('请通过桌面端重命名'); return; }
+    var oldName = SF.basename(path);
+    var input = window.prompt(isDir ? '重命名文件夹' : '重命名文件', oldName);
+    if (input === null) return;
+    var name = String(input).trim();
+    if (!name || name === oldName) return;
+    try {
+      var newPath = await api.renamePath(path, name);
+      retargetTabPaths(path, newPath, isDir);
+      await workspace.refresh();
+      workspace.setActive(newPath);
+      workspace.reveal(newPath);
+      SF.toast('已重命名为 ' + SF.basename(newPath));
+    } catch (err) {
+      SF.toast('重命名失败：' + (err && err.message ? err.message : err));
+    }
+  }
+  async function deleteWorkspaceEntry(path, isDir) {
+    if (!api.available) { SF.toast('请通过桌面端删除'); return; }
+    var label = isDir ? '文件夹「' + SF.basename(path) + '」及其全部内容' : '文件「' + SF.basename(path) + '」';
+    if (!window.confirm('确定删除' + label + '？此操作不可撤销，未保存的修改将丢失。')) return;
+    try {
+      await api.deletePath(path);
+      await removeTabsUnder(path, isDir);
+      await workspace.refresh();
+      SF.toast('已删除 ' + SF.basename(path));
+    } catch (err) {
+      SF.toast('删除失败：' + (err && err.message ? err.message : err));
+    }
+  }
   function ctxFileTreeGroups(target) {
     var row = target.closest('#file-tree .tree-row');
     var path = row ? row.getAttribute('data-path') : '';
@@ -9597,6 +9671,8 @@
         isDir
           ? ctxItem('设为当前目录', function () { workspace.setActive(path); }, { icon: '⌖' })
           : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
+        ctxItem('重命名…', function () { renameWorkspaceEntry(path, isDir); }, { icon: '✎' }),
+        ctxItem('删除…', function () { deleteWorkspaceEntry(path, isDir); }, { icon: '×' }),
         ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' }),
         !isDir ? ctxItem('关闭此文档', function () { closeTab(path); }, { icon: '×' }) : null
       ]));

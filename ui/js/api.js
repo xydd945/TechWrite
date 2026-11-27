@@ -60,6 +60,8 @@ window.SF.api = (function () {
     appVersion: function () { return invoke('app_version'); },
     readTextFile: function (path) { return invoke('read_text_file', { path: path }); },
     writeTextFile: function (path, content) { return invoke('write_text_file', { path: path, content: content }); },
+    renamePath: function (path, newName) { return invoke('rename_path', { path: path, newName: newName }); },
+    deletePath: function (path) { return invoke('delete_path', { path: path }); },
     importFileBytes: function (dir, name, data) {
       return invoke('import_file_bytes', { dir: dir, name: name, data: data });
     },
