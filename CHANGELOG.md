@@ -6,6 +6,7 @@
 - 删除线收紧：单个 `~文本~` 不再被 marked 当作删除线（`~~文本~~` 仍生效），避免与上下标语法冲突；`marked.__sfDelTightened` 保证重复加载只注册一次。
 - 协作标注合并：`flushAnnotations()` 写前读取远端，按标注 id 合并（本地删除优先、双方新增取并集、同 id 取 `updatedAt` 较新者），合并后提示一次；降低多人同时标注时整文件覆盖丢数据的风险（Etherpad 思路的轻量实现，无需新增服务）。
 - 内置技能新增 `fpga-development`：覆盖 RTL 设计、验证、时序/CDC 与 TechWriter 文档约定的工作流；`markdown` 内置技能补充扩展语法说明；恢复内置技能的确认文案不再硬编码技能名。
+- 标签栏「+」新建按钮（VS Code 1.148 标签栏「+」菜单的轻量落地）：标签栏右侧一键新建 Markdown 文档，复用 `newFile()`，与菜单「新建文档」行为一致，减少一次菜单查找。
 - 测试：`tools/test-markdown-ext.js` 扩到 15 项，新增 `tools/test-collab-merge.js` 5 项，全部通过。
 - 性能：35 KB 普通文档渲染 +0.3 ms，9 KB 扩展语法文档 +0.8 ms（jsdom 中位，仍远低于一帧预算）。
 

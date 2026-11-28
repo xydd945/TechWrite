@@ -10975,6 +10975,8 @@
     document.getElementById('btn-open-folder').addEventListener('click', chooseFolder);
     document.getElementById('btn-empty-open').addEventListener('click', chooseFolder);
     document.getElementById('btn-new').addEventListener('click', newFile);
+  var btnTabNew = document.getElementById('btn-tab-new');
+  if (btnTabNew) btnTabNew.addEventListener('click', newFile);
     document.getElementById('btn-empty-new').addEventListener('click', newFile);
     document.getElementById('btn-refresh').addEventListener('click', async function () {
       await workspace.refresh();

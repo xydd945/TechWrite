@@ -248,6 +248,10 @@ body.rb-hidden #tabbar{right:0}
   color:var(--ink-faint);font-size:13px;visibility:hidden}
 .tab:hover .tab-close,.tab.active .tab-close{visibility:visible}
 .tab-close:hover{background:var(--accent-bg);color:var(--accent)}
+.tab-new{flex:0 0 34px;height:100%;border:0;border-right:1px solid var(--line-soft);background:var(--paper-2);
+  color:var(--ink-faint);font:400 19px/34px var(--font-serif);cursor:pointer;padding:0}
+.tab-new:hover{background:var(--paper);color:var(--accent)}
+.tab-new:active{background:var(--accent-bg)}
 .tab-temp-badge{flex:0 0 auto;padding:1px 4px;border:1px solid rgba(183,121,31,.55);border-radius:2px;
   color:#b7791f;background:rgba(183,121,31,.12);font:600 8.5px/1.25 var(--font-serif);letter-spacing:.04em}
 .tab.temp .tab-title{font-style:italic}
