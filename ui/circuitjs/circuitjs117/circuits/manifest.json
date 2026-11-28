@@ -1,0 +1,1579 @@
+{
+ "version": 1,
+ "groups": [
+  {
+   "title": "基础电路",
+   "items": [
+    {
+     "file": "ohms.txt",
+     "label": "欧姆定律"
+    },
+    {
+     "file": "resistors.txt",
+     "label": "Resistors"
+    },
+    {
+     "file": "cap.txt",
+     "label": "RC 充电"
+    },
+    {
+     "file": "induct.txt",
+     "label": "Inductor"
+    },
+    {
+     "file": "lrc.txt",
+     "label": "LRC Circuit"
+    },
+    {
+     "file": "voltdivide.txt",
+     "label": "分压器"
+    },
+    {
+     "file": "pot.txt",
+     "label": "Potentiometer"
+    },
+    {
+     "file": "potdivide.txt",
+     "label": "Potentiometer Divider"
+    },
+    {
+     "file": "thevenin.txt",
+     "label": "Thevenin's Theorem"
+    },
+    {
+     "file": "norton.txt",
+     "label": "Norton's Theorem"
+    }
+   ]
+  },
+  {
+   "title": "交流电路",
+   "items": [
+    {
+     "file": "capac.txt",
+     "label": "Capacitor"
+    },
+    {
+     "file": "inductac.txt",
+     "label": "Inductor"
+    },
+    {
+     "file": "capmultcaps.txt",
+     "label": "Caps of Various Capacitances"
+    },
+    {
+     "file": "capmultfreq.txt",
+     "label": "Caps w/ Various Frequencies"
+    },
+    {
+     "file": "indmultind.txt",
+     "label": "Inductors of Various Inductances"
+    },
+    {
+     "file": "indmultfreq.txt",
+     "label": "Inductors w/ Various Frequencies"
+    },
+    {
+     "file": "impedance.txt",
+     "label": "Impedances of Same Magnitude"
+    },
+    {
+     "file": "res-series.txt",
+     "label": "Series Resonance"
+    },
+    {
+     "file": "res-par.txt",
+     "label": "Parallel Resonance"
+    }
+   ]
+  },
+  {
+   "title": "无源滤波器",
+   "items": [
+    {
+     "file": "filt-hipass.txt",
+     "label": "High-Pass Filter (RC)"
+    },
+    {
+     "file": "filt-lopass.txt",
+     "label": "RC 低通"
+    },
+    {
+     "file": "filt-hipass-l.txt",
+     "label": "High-Pass Filter (RL)"
+    },
+    {
+     "file": "filt-lopass-l.txt",
+     "label": "Low-Pass Filter (RL)"
+    },
+    {
+     "file": "bandpass.txt",
+     "label": "Band-pass Filter"
+    },
+    {
+     "file": "bandnoise.txt",
+     "label": "Band-pass w/ Noise"
+    },
+    {
+     "file": "notch.txt",
+     "label": "Notch Filter"
+    },
+    {
+     "file": "twint.txt",
+     "label": "Twin-T Filter"
+    },
+    {
+     "file": "crossover.txt",
+     "label": "Crossover"
+    },
+    {
+     "file": "butter10lo.txt",
+     "label": "Butterworth Low-Pass (10 pole)"
+    },
+    {
+     "file": "butter10hi.txt",
+     "label": "Butterworth High-Pass (10 pole)"
+    },
+    {
+     "file": "butter10loaud.txt",
+     "label": "Butterworth Low-Pass w/ Noise"
+    },
+    {
+     "file": "butter10hiaud.txt",
+     "label": "Butterworth High-Pass w/ Noise"
+    },
+    {
+     "file": "butterbandstop.txt",
+     "label": "Butterworth Band-Stop"
+    },
+    {
+     "file": "besselbutter.txt",
+     "label": "Bessel vs Butterworth"
+    },
+    {
+     "file": "ringing.txt",
+     "label": "Band-pass with Ringing"
+    },
+    {
+     "file": "comb.txt",
+     "label": "Comb Filter"
+    }
+   ]
+  },
+  {
+   "title": "其他无源电路",
+   "items": [
+    {
+     "file": "indseries.txt",
+     "label": "串并联 · Inductors in Series"
+    },
+    {
+     "file": "indpar.txt",
+     "label": "串并联 · Inductors in Parallel"
+    },
+    {
+     "file": "capseries.txt",
+     "label": "串并联 · Caps in Series"
+    },
+    {
+     "file": "cappar.txt",
+     "label": "串并联 · Caps in Parallel"
+    },
+    {
+     "file": "transformer.txt",
+     "label": "变压器 · Transformer"
+    },
+    {
+     "file": "transformerdc.txt",
+     "label": "变压器 · Transformer w/ DC"
+    },
+    {
+     "file": "transformerup.txt",
+     "label": "变压器 · Step-Up Transformer"
+    },
+    {
+     "file": "transformerdown.txt",
+     "label": "变压器 · Step-Down Transformer"
+    },
+    {
+     "file": "longdist.txt",
+     "label": "变压器 · Long-Distance Power Transmission"
+    },
+    {
+     "file": "satcore-inductor.txt",
+     "label": "可饱和磁芯 · Saturable vs Linear Inductor (DC)"
+    },
+    {
+     "file": "satcore-comparison.txt",
+     "label": "可饱和磁芯 · Low vs High Drive (AC Saturation)"
+    },
+    {
+     "file": "satcore-transformer.txt",
+     "label": "可饱和磁芯 · Transformer with Saturable Core"
+    },
+    {
+     "file": "relay.txt",
+     "label": "继电器 · Relay"
+    },
+    {
+     "file": "relayand.txt",
+     "label": "继电器 · Relay AND"
+    },
+    {
+     "file": "relayor.txt",
+     "label": "继电器 · Relay OR"
+    },
+    {
+     "file": "relayxor.txt",
+     "label": "继电器 · Relay XOR"
+    },
+    {
+     "file": "relaymux.txt",
+     "label": "继电器 · Relay Mux"
+    },
+    {
+     "file": "relayff.txt",
+     "label": "继电器 · Relay Flip-Flop"
+    },
+    {
+     "file": "relaytff.txt",
+     "label": "继电器 · Relay Toggle Flip-Flop"
+    },
+    {
+     "file": "relayosc.txt",
+     "label": "继电器 · Relay Oscillator"
+    },
+    {
+     "file": "relayctr.txt",
+     "label": "继电器 · Relay Counter"
+    },
+    {
+     "file": "3way.txt",
+     "label": "3-Way Light Switches"
+    },
+    {
+     "file": "4way.txt",
+     "label": "3- and 4-Way Light Switches"
+    },
+    {
+     "file": "diff.txt",
+     "label": "Differentiator"
+    },
+    {
+     "file": "wheatstone.txt",
+     "label": "Wheatstone Bridge"
+    },
+    {
+     "file": "lrc-critical.txt",
+     "label": "Critically Damped LRC"
+    },
+    {
+     "file": "currentsrcelm.txt",
+     "label": "Current Source"
+    },
+    {
+     "file": "inductkick.txt",
+     "label": "Inductive Kickback"
+    },
+    {
+     "file": "inductkick-snub.txt",
+     "label": "Blocking Inductive Kickback"
+    },
+    {
+     "file": "powerfactor1.txt",
+     "label": "Power Factor"
+    },
+    {
+     "file": "powerfactor2.txt",
+     "label": "Power Factor Correction"
+    },
+    {
+     "file": "grid.txt",
+     "label": "Resistor Grid"
+    },
+    {
+     "file": "grid2.txt",
+     "label": "Resistor Grid 2"
+    },
+    {
+     "file": "cube.txt",
+     "label": "Resistor Cube"
+    },
+    {
+     "file": "coupled1.txt",
+     "label": "耦合 LC · LC Modes (2)"
+    },
+    {
+     "file": "coupled2.txt",
+     "label": "耦合 LC · Weak Coupling"
+    },
+    {
+     "file": "coupled3.txt",
+     "label": "耦合 LC · LC Modes (3)"
+    },
+    {
+     "file": "ladder.txt",
+     "label": "耦合 LC · LC Ladder"
+    },
+    {
+     "file": "phaseseq.txt",
+     "label": "Phase-Sequence Network"
+    },
+    {
+     "file": "3phasewye.txt",
+     "label": "3-Phase Wye-Wye Balanced Load"
+    }
+   ]
+  },
+  {
+   "title": "二极管",
+   "items": [
+    {
+     "file": "diodevar.txt",
+     "label": "Diode"
+    },
+    {
+     "file": "diodecurve.txt",
+     "label": "Diode I/V Curve"
+    },
+    {
+     "file": "rectify.txt",
+     "label": "Half-Wave Rectifier"
+    },
+    {
+     "file": "fullrect.txt",
+     "label": "Full-Wave Rectifier"
+    },
+    {
+     "file": "fullrectf.txt",
+     "label": "Full-Wave Rectifier w/ Filter"
+    },
+    {
+     "file": "diodelimit.txt",
+     "label": "Diode Limiter"
+    },
+    {
+     "file": "zeneriv.txt",
+     "label": "稳压二极管 · I/V Curve"
+    },
+    {
+     "file": "zenerref.txt",
+     "label": "稳压二极管 · Voltage Reference"
+    },
+    {
+     "file": "zenerreffollow.txt",
+     "label": "稳压二极管 · Voltage Reference w/ Follower"
+    },
+    {
+     "file": "dcrestoration.txt",
+     "label": "DC Restoration"
+    },
+    {
+     "file": "inductkick-block.txt",
+     "label": "Blocking Inductive Kickback"
+    },
+    {
+     "file": "spikegen.txt",
+     "label": "Spike Generator"
+    },
+    {
+     "file": "voltdouble.txt",
+     "label": "倍压电路 · Voltage Doubler"
+    },
+    {
+     "file": "voltdouble2.txt",
+     "label": "倍压电路 · Voltage Doubler 2"
+    },
+    {
+     "file": "volttriple.txt",
+     "label": "倍压电路 · Voltage Tripler"
+    },
+    {
+     "file": "voltquad.txt",
+     "label": "倍压电路 · Voltage Quadrupler"
+    },
+    {
+     "file": "amdetect.txt",
+     "label": "AM Detector"
+    },
+    {
+     "file": "diodeclip.txt",
+     "label": "Waveform Clipper"
+    },
+    {
+     "file": "sinediode.txt",
+     "label": "Triangle-to-Sine Converter"
+    },
+    {
+     "file": "ringmod.txt",
+     "label": "Ring Modulator"
+    }
+   ]
+  },
+  {
+   "title": "运算放大器",
+   "items": [
+    {
+     "file": "opamp.txt",
+     "label": "运放跟随器"
+    },
+    {
+     "file": "opampfeedback.txt",
+     "label": "Op-Amp Feedback"
+    },
+    {
+     "file": "amp-invert.txt",
+     "label": "放大器 · Inverting Amplifier"
+    },
+    {
+     "file": "amp-noninvert.txt",
+     "label": "放大器 · Noninverting Amplifier"
+    },
+    {
+     "file": "amp-follower.txt",
+     "label": "放大器 · Follower"
+    },
+    {
+     "file": "amp-diff.txt",
+     "label": "放大器 · Differential Amplifier"
+    },
+    {
+     "file": "amp-sum.txt",
+     "label": "放大器 · Summing Amplifier"
+    },
+    {
+     "file": "logconvert.txt",
+     "label": "放大器 · Log Amplifier"
+    },
+    {
+     "file": "classd.txt",
+     "label": "放大器 · Class-D Amplifier"
+    },
+    {
+     "file": "relaxosc.txt",
+     "label": "振荡器 · Relaxation Oscillator"
+    },
+    {
+     "file": "phaseshiftosc.txt",
+     "label": "振荡器 · Phase-Shift Oscillator"
+    },
+    {
+     "file": "triangle.txt",
+     "label": "振荡器 · Triangle Wave Generator"
+    },
+    {
+     "file": "sine.txt",
+     "label": "振荡器 · Sine Wave Generator"
+    },
+    {
+     "file": "sawtooth.txt",
+     "label": "振荡器 · Sawtooth Wave Generator"
+    },
+    {
+     "file": "vco.txt",
+     "label": "振荡器 · Voltage-Controlled Oscillator"
+    },
+    {
+     "file": "trianglevco.txt",
+     "label": "振荡器 · Triangle VCO"
+    },
+    {
+     "file": "amp-rect.txt",
+     "label": "Half-Wave Rectifier (inverting)"
+    },
+    {
+     "file": "amp-fullrect.txt",
+     "label": "Full-Wave Rectifier"
+    },
+    {
+     "file": "peak-detect.txt",
+     "label": "Peak Detector"
+    },
+    {
+     "file": "amp-integ.txt",
+     "label": "Integrator"
+    },
+    {
+     "file": "amp-dfdx.txt",
+     "label": "Differentiator (inverting)"
+    },
+    {
+     "file": "amp-schmitt.txt",
+     "label": "Schmitt Trigger"
+    },
+    {
+     "file": "nic-r.txt",
+     "label": "Negative Impedance Converter"
+    },
+    {
+     "file": "gyrator.txt",
+     "label": "Gyrator"
+    },
+    {
+     "file": "capmult.txt",
+     "label": "Capacitance Multiplier"
+    },
+    {
+     "file": "howland.txt",
+     "label": "Howland Current Source"
+    },
+    {
+     "file": "itov.txt",
+     "label": "I-to-V Converter"
+    },
+    {
+     "file": "delta-pwm.txt",
+     "label": "Delta PWM Encoder"
+    },
+    {
+     "file": "opamp-regulator.txt",
+     "label": "Voltage Regulator"
+    },
+    {
+     "file": "opint.txt",
+     "label": "741 Internals"
+    },
+    {
+     "file": "opint-invert-amp.txt",
+     "label": "741 (inverting amplifier)"
+    },
+    {
+     "file": "opint-slew.txt",
+     "label": "741 Slew Rate"
+    },
+    {
+     "file": "opint-current.txt",
+     "label": "741 Current Limits"
+    },
+    {
+     "file": "rossler.txt",
+     "label": "混沌电路 · Rossler"
+    },
+    {
+     "file": "vilnius.txt",
+     "label": "混沌电路 · Vilnius"
+    },
+    {
+     "file": "chua.txt",
+     "label": "混沌电路 · Chua"
+    },
+    {
+     "file": "chaos1.txt",
+     "label": "混沌电路 · Chaos 1"
+    },
+    {
+     "file": "chaos2.txt",
+     "label": "混沌电路 · Chaos 2"
+    },
+    {
+     "file": "jerk.txt",
+     "label": "混沌电路 · Jerk"
+    }
+   ]
+  },
+  {
+   "title": "晶体管",
+   "items": [
+    {
+     "file": "npn.txt",
+     "label": "NPN Transistor"
+    },
+    {
+     "file": "pnp.txt",
+     "label": "PNP Transistor"
+    },
+    {
+     "file": "transswitch.txt",
+     "label": "Switch"
+    },
+    {
+     "file": "follower.txt",
+     "label": "Emitter Follower"
+    },
+    {
+     "file": "multivib-a.txt",
+     "label": "多谐振荡器 · Astable Multivib"
+    },
+    {
+     "file": "multivib-bi.txt",
+     "label": "多谐振荡器 · Bistable Multivib (Flip-Flop)"
+    },
+    {
+     "file": "multivib-mono.txt",
+     "label": "多谐振荡器 · Monostable Multivib (One-Shot)"
+    },
+    {
+     "file": "ceamp.txt",
+     "label": "Common-Emitter Amplifier"
+    },
+    {
+     "file": "phasesplit.txt",
+     "label": "Unity-Gain Phase Splitter"
+    },
+    {
+     "file": "schmitt.txt",
+     "label": "Schmitt Trigger"
+    },
+    {
+     "file": "currentsrc.txt",
+     "label": "Current Source"
+    },
+    {
+     "file": "currentsrcramp.txt",
+     "label": "Current Source Ramp"
+    },
+    {
+     "file": "mirror.txt",
+     "label": "Current Mirror"
+    },
+    {
+     "file": "darlington.txt",
+     "label": "Darlington Pair"
+    },
+    {
+     "file": "trans-diffamp.txt",
+     "label": "差分放大器 · Differential Input"
+    },
+    {
+     "file": "trans-diffamp-common.txt",
+     "label": "差分放大器 · Common-Mode Input"
+    },
+    {
+     "file": "trans-diffamp-cursrc.txt",
+     "label": "差分放大器 · Common-Mode w/Current Source"
+    },
+    {
+     "file": "pushpullxover.txt",
+     "label": "推挽跟随器 · Simple, with distortion"
+    },
+    {
+     "file": "pushpull.txt",
+     "label": "推挽跟随器 · Improved"
+    },
+    {
+     "file": "colpitts.txt",
+     "label": "振荡器 · Colpitts Oscillator"
+    },
+    {
+     "file": "hartley.txt",
+     "label": "振荡器 · Hartley Oscillator"
+    },
+    {
+     "file": "eclosc.txt",
+     "label": "振荡器 · Emitter-Coupled LC Oscillator"
+    },
+    {
+     "file": "crystalosc2.txt",
+     "label": "振荡器 · Crystal Oscillator"
+    },
+    {
+     "file": "gilbertcell.txt",
+     "label": "Gilbert Cell Multiplier"
+    },
+    {
+     "file": "rmsconverter.txt",
+     "label": "True RMS Converter"
+    },
+    {
+     "file": "joule-thief.txt",
+     "label": "Joule Thief"
+    },
+    {
+     "file": "transrectifier.txt",
+     "label": "Full-Wave Rectifier"
+    },
+    {
+     "file": "early.txt",
+     "label": "Early Effect"
+    }
+   ]
+  },
+  {
+   "title": "MOSFET",
+   "items": [
+    {
+     "file": "nmosfet.txt",
+     "label": "n-MOSFET"
+    },
+    {
+     "file": "pmosfet.txt",
+     "label": "p-MOSFET"
+    },
+    {
+     "file": "mosswitch.txt",
+     "label": "Switch"
+    },
+    {
+     "file": "mosfollower.txt",
+     "label": "Source Follower"
+    },
+    {
+     "file": "moscurrentsrc.txt",
+     "label": "Current Source"
+    },
+    {
+     "file": "moscurrentramp.txt",
+     "label": "Current Ramp"
+    },
+    {
+     "file": "mosmirror.txt",
+     "label": "Current Mirror"
+    },
+    {
+     "file": "mosfetamp.txt",
+     "label": "Common-Source Amplifier"
+    },
+    {
+     "file": "cmosinverter.txt",
+     "label": "CMOS Inverter"
+    },
+    {
+     "file": "cmosinvertercap.txt",
+     "label": "CMOS Inverter (w/capacitance)"
+    },
+    {
+     "file": "cmosinverterslow.txt",
+     "label": "CMOS Inverter (slow transition)"
+    },
+    {
+     "file": "cmostransgate.txt",
+     "label": "CMOS Transmission Gate"
+    },
+    {
+     "file": "mux.txt",
+     "label": "CMOS Multiplexer"
+    },
+    {
+     "file": "samplenhold.txt",
+     "label": "Sample-and-Hold"
+    },
+    {
+     "file": "delayrc.txt",
+     "label": "Delayed Buffer"
+    },
+    {
+     "file": "leadingedge.txt",
+     "label": "Leading-Edge Detector"
+    },
+    {
+     "file": "switchfilter.txt",
+     "label": "Switchable Filter"
+    },
+    {
+     "file": "voltinvert.txt",
+     "label": "Voltage Inverter"
+    },
+    {
+     "file": "invertamp.txt",
+     "label": "Inverter Amplifier"
+    },
+    {
+     "file": "inv-osc.txt",
+     "label": "Inverter Oscillator"
+    },
+    {
+     "file": "crystalosc.txt",
+     "label": "CMOS Crystal Oscillator"
+    }
+   ]
+  },
+  {
+   "title": "555 定时器",
+   "items": [
+    {
+     "file": "555square.txt",
+     "label": "Square Wave Generator"
+    },
+    {
+     "file": "555int.txt",
+     "label": "Internals"
+    },
+    {
+     "file": "555saw.txt",
+     "label": "Sawtooth Oscillator"
+    },
+    {
+     "file": "555lowduty.txt",
+     "label": "Low-duty-cycle Oscillator"
+    },
+    {
+     "file": "555monostable.txt",
+     "label": "Monostable Multivibrator"
+    },
+    {
+     "file": "555pulsemod.txt",
+     "label": "Pulse Width Modulator"
+    },
+    {
+     "file": "555sequencer.txt",
+     "label": "Pulse Sequencer"
+    },
+    {
+     "file": "555schmitt.txt",
+     "label": "Schmitt Trigger (inverting)"
+    },
+    {
+     "file": "555missing.txt",
+     "label": "Missing Pulse Detector"
+    },
+    {
+     "file": "555dutycycle.txt",
+     "label": "Adjustable Duty Cycle Oscillator"
+    }
+   ]
+  },
+  {
+   "title": "有源滤波器",
+   "items": [
+    {
+     "file": "filt-vcvs-lopass.txt",
+     "label": "VCVS Low-Pass Filter"
+    },
+    {
+     "file": "filt-vcvs-hipass.txt",
+     "label": "VCVS High-Pass Filter"
+    },
+    {
+     "file": "switchedcap.txt",
+     "label": "Switched-Capacitor Filter"
+    },
+    {
+     "file": "allpass1.txt",
+     "label": "Allpass"
+    },
+    {
+     "file": "allpass2.txt",
+     "label": "Allpass w/ Square"
+    },
+    {
+     "file": "actbutterlo.txt",
+     "label": "Butterworth Low-Pass"
+    },
+    {
+     "file": "actbutterhi.txt",
+     "label": "Butterworth High-Pass"
+    },
+    {
+     "file": "actbutterband.txt",
+     "label": "Butterworth Band-Pass"
+    }
+   ]
+  },
+  {
+   "title": "逻辑门",
+   "items": [
+    {
+     "file": "rtlinverter.txt",
+     "label": "RTL · RTL Inverter"
+    },
+    {
+     "file": "rtlnor.txt",
+     "label": "RTL · RTL NOR"
+    },
+    {
+     "file": "rtlnand.txt",
+     "label": "RTL · RTL NAND"
+    },
+    {
+     "file": "dtlinverter.txt",
+     "label": "DTL · DTL Inverter"
+    },
+    {
+     "file": "dtlnand.txt",
+     "label": "DTL · DTL NAND"
+    },
+    {
+     "file": "dtlnor.txt",
+     "label": "DTL · DTL NOR"
+    },
+    {
+     "file": "ttlinverter.txt",
+     "label": "TTL · TTL Inverter"
+    },
+    {
+     "file": "ttlnand.txt",
+     "label": "TTL · TTL NAND"
+    },
+    {
+     "file": "ttlnor.txt",
+     "label": "TTL · TTL NOR"
+    },
+    {
+     "file": "fanout.txt",
+     "label": "TTL · Fan-Out"
+    },
+    {
+     "file": "nmosinverter.txt",
+     "label": "NMOS · NMOS Inverter"
+    },
+    {
+     "file": "nmosinverter2.txt",
+     "label": "NMOS · Inverter with only MOSFETs"
+    },
+    {
+     "file": "nmosinverter3.txt",
+     "label": "NMOS · Depletion-load NMOS Inverter"
+    },
+    {
+     "file": "nmosnand.txt",
+     "label": "NMOS · NMOS NAND"
+    },
+    {
+     "file": "cmosnand.txt",
+     "label": "CMOS · CMOS NAND"
+    },
+    {
+     "file": "cmosnor.txt",
+     "label": "CMOS · CMOS NOR"
+    },
+    {
+     "file": "cmosxor.txt",
+     "label": "CMOS · CMOS XOR"
+    },
+    {
+     "file": "cmosff.txt",
+     "label": "CMOS · CMOS Flip-Flop"
+    },
+    {
+     "file": "cmosmsff.txt",
+     "label": "CMOS · CMOS Master-Slave Flip-Flop"
+    },
+    {
+     "file": "eclnor.txt",
+     "label": "ECL · ECL NOR/OR"
+    },
+    {
+     "file": "3-cgand.txt",
+     "label": "三值逻辑 · CGAND"
+    },
+    {
+     "file": "3-cgor.txt",
+     "label": "三值逻辑 · CGOR"
+    },
+    {
+     "file": "3-invert.txt",
+     "label": "三值逻辑 · Complement (F210)"
+    },
+    {
+     "file": "3-f211.txt",
+     "label": "三值逻辑 · F211"
+    },
+    {
+     "file": "3-f220.txt",
+     "label": "三值逻辑 · F220"
+    },
+    {
+     "file": "3-f221.txt",
+     "label": "三值逻辑 · F221"
+    }
+   ]
+  },
+  {
+   "title": "组合逻辑",
+   "items": [
+    {
+     "file": "xor.txt",
+     "label": "Exclusive OR"
+    },
+    {
+     "file": "halfadd.txt",
+     "label": "Half Adder"
+    },
+    {
+     "file": "fulladd.txt",
+     "label": "Full Adder"
+    },
+    {
+     "file": "decoder.txt",
+     "label": "1-of-4 Decoder"
+    },
+    {
+     "file": "priencoder.txt",
+     "label": "Priority Encoder"
+    },
+    {
+     "file": "mux3state.txt",
+     "label": "2-to-1 Mux"
+    },
+    {
+     "file": "majority.txt",
+     "label": "Majority Logic"
+    },
+    {
+     "file": "digcompare.txt",
+     "label": "2-Bit Comparator"
+    },
+    {
+     "file": "7segdecoder.txt",
+     "label": "7-Segment LED Decoder"
+    },
+    {
+     "file": "brentkung.txt",
+     "label": "Brent-Kung Adder"
+    },
+    {
+     "file": "alu74181.txt",
+     "label": "74181 ALU"
+    }
+   ]
+  },
+  {
+   "title": "时序逻辑",
+   "items": [
+    {
+     "file": "nandff.txt",
+     "label": "触发器 · SR Flip-Flop"
+    },
+    {
+     "file": "clockedsrff.txt",
+     "label": "触发器 · Clocked SR Flip-Flop"
+    },
+    {
+     "file": "masterslaveff.txt",
+     "label": "触发器 · Master-Slave Flip-Flop"
+    },
+    {
+     "file": "edgedff.txt",
+     "label": "触发器 · Edge-Triggered D Flip-Flop"
+    },
+    {
+     "file": "jkff.txt",
+     "label": "触发器 · JK Flip-Flop"
+    },
+    {
+     "file": "counter.txt",
+     "label": "计数器 · 4-Bit Ripple Counter"
+    },
+    {
+     "file": "counter8.txt",
+     "label": "计数器 · 8-Bit Ripple Counter"
+    },
+    {
+     "file": "synccounter.txt",
+     "label": "计数器 · Synchronous Counter"
+    },
+    {
+     "file": "updownctr.txt",
+     "label": "计数器 · Up/Down Counter"
+    },
+    {
+     "file": "deccounter.txt",
+     "label": "计数器 · Decimal Counter"
+    },
+    {
+     "file": "graycode.txt",
+     "label": "计数器 · Gray Code Counter"
+    },
+    {
+     "file": "johnsonctr.txt",
+     "label": "计数器 · Johnson Counter"
+    },
+    {
+     "file": "ringcascade.txt",
+     "label": "计数器 · Cascading Ring Counters"
+    },
+    {
+     "file": "sipo-sr.txt",
+     "label": "移位寄存器 · Serial-In Parallel-Out"
+    },
+    {
+     "file": "piso-sr.txt",
+     "label": "移位寄存器 · Parallel-In Serial-Out"
+    },
+    {
+     "file": "unishiftreg.txt",
+     "label": "移位寄存器 · Universal"
+    },
+    {
+     "file": "divideby2.txt",
+     "label": "Divide-by-2"
+    },
+    {
+     "file": "divideby3.txt",
+     "label": "Divide-by-3"
+    },
+    {
+     "file": "ledflasher.txt",
+     "label": "LED Flasher"
+    },
+    {
+     "file": "traffic.txt",
+     "label": "Traffic Light"
+    },
+    {
+     "file": "sram.txt",
+     "label": "Static RAM"
+    },
+    {
+     "file": "dram.txt",
+     "label": "Dynamic RAM"
+    },
+    {
+     "file": "td4.txt",
+     "label": "TD4 CPU · TD4 LED Strobe"
+    },
+    {
+     "file": "td4-ctr.txt",
+     "label": "TD4 CPU · TD4 Counter"
+    },
+    {
+     "file": "td4-ctr-dn.txt",
+     "label": "TD4 CPU · TD4 Down Counter"
+    },
+    {
+     "file": "td4-ctr-up-dn.txt",
+     "label": "TD4 CPU · TD4 Up-Down Counter"
+    },
+    {
+     "file": "td4-add2.txt",
+     "label": "TD4 CPU · TD4 Add 2"
+    }
+   ]
+  },
+  {
+   "title": "模数与数模",
+   "items": [
+    {
+     "file": "flashadc.txt",
+     "label": "Flash ADC"
+    },
+    {
+     "file": "deltasigma.txt",
+     "label": "Delta-Sigma ADC"
+    },
+    {
+     "file": "hfadc.txt",
+     "label": "Half-Flash (Subranging) ADC"
+    },
+    {
+     "file": "dac.txt",
+     "label": "Binary-Weighted DAC"
+    },
+    {
+     "file": "r2rladder.txt",
+     "label": "R-2R Ladder DAC"
+    },
+    {
+     "file": "swtreedac.txt",
+     "label": "Switch-Tree DAC"
+    },
+    {
+     "file": "digsine.txt",
+     "label": "Digital Sine Wave"
+    },
+    {
+     "file": "qam-256.txt",
+     "label": "QAM-256 Modulator/Demodulator"
+    }
+   ]
+  },
+  {
+   "title": "电源变换",
+   "items": [
+    {
+     "file": "conv-boost.txt",
+     "label": "Boost Converter"
+    },
+    {
+     "file": "conv-buck.txt",
+     "label": "Buck Converter"
+    },
+    {
+     "file": "conv-buckboost.txt",
+     "label": "Buck-Boost Converter"
+    },
+    {
+     "file": "conv-cuk.txt",
+     "label": "Ćuk Converter"
+    },
+    {
+     "file": "conv-sepic.txt",
+     "label": "SEPIC Converter"
+    }
+   ]
+  },
+  {
+   "title": "锁相环",
+   "items": [
+    {
+     "file": "xorphasedet.txt",
+     "label": "XOR Phase Detector"
+    },
+    {
+     "file": "pll.txt",
+     "label": "Type I PLL"
+    },
+    {
+     "file": "phasecomp.txt",
+     "label": "Phase Comparator (Type II)"
+    },
+    {
+     "file": "phasecompint.txt",
+     "label": "Phase Comparator Internals"
+    },
+    {
+     "file": "pll2.txt",
+     "label": "Type II PLL"
+    },
+    {
+     "file": "pll2a.txt",
+     "label": "Type II PLL (fast)"
+    },
+    {
+     "file": "freqdouble.txt",
+     "label": "Frequency Doubler"
+    }
+   ]
+  },
+  {
+   "title": "传输线",
+   "items": [
+    {
+     "file": "tl.txt",
+     "label": "Simple TL"
+    },
+    {
+     "file": "tlstand.txt",
+     "label": "Standing Wave"
+    },
+    {
+     "file": "tlterm.txt",
+     "label": "Termination"
+    },
+    {
+     "file": "tlmismatch.txt",
+     "label": "Mismatched lines (Pulse)"
+    },
+    {
+     "file": "tlmis1.txt",
+     "label": "Mismatched lines (Standing Wave)"
+    },
+    {
+     "file": "tlmatch1.txt",
+     "label": "Impedance Matching (L-Section)"
+    },
+    {
+     "file": "tlmatch2.txt",
+     "label": "Impedance Matching (Shunt Stub)"
+    },
+    {
+     "file": "tlfreq.txt",
+     "label": "Stub Frequency Response"
+    },
+    {
+     "file": "tllopass.txt",
+     "label": "Low-Pass Filter"
+    },
+    {
+     "file": "tllight.txt",
+     "label": "Light Switch"
+    }
+   ]
+  },
+  {
+   "title": "受控源",
+   "items": [
+    {
+     "file": "cs-resistor.txt",
+     "label": "CCS Resistor"
+    },
+    {
+     "file": "cs-varyresistor.txt",
+     "label": "CCS Varying Resistor"
+    },
+    {
+     "file": "cs-opamp.txt",
+     "label": "CVS Op-Amp"
+    },
+    {
+     "file": "cs-opamprail.txt",
+     "label": "VCVS Op-Amp With Rails"
+    },
+    {
+     "file": "cs-multiplier.txt",
+     "label": "VCVS Multiplier"
+    },
+    {
+     "file": "cs-fullrectifier.txt",
+     "label": "CVS Full Rectifier"
+    },
+    {
+     "file": "cs-ramp.txt",
+     "label": "CVS Voltage Ramp"
+    },
+    {
+     "file": "cs-currentadder.txt",
+     "label": "CCS Current Adder"
+    },
+    {
+     "file": "cs-integrator.txt",
+     "label": "CVS Integrator"
+    },
+    {
+     "file": "cs-diff.txt",
+     "label": "CVS Differentiator"
+    },
+    {
+     "file": "cs-varinduct.txt",
+     "label": "CCS Variable Inductor"
+    },
+    {
+     "file": "cs-varicap.txt",
+     "label": "CCS Variable Capacitor"
+    }
+   ]
+  },
+  {
+   "title": "子电路",
+   "items": [
+    {
+     "file": "fullrect-sc.txt",
+     "label": "Full Rectifier"
+    },
+    {
+     "file": "adder4-sc.txt",
+     "label": "Full Adder (nested)"
+    }
+   ]
+  },
+  {
+   "title": "其他器件",
+   "items": [
+    {
+     "file": "jfetcurrentsrc.txt",
+     "label": "JFET · JFET Current Source"
+    },
+    {
+     "file": "jfetfollower.txt",
+     "label": "JFET · JFET Follower"
+    },
+    {
+     "file": "jfetfollower-nooff.txt",
+     "label": "JFET · JFET Follower w/zero offset"
+    },
+    {
+     "file": "jfetamp.txt",
+     "label": "JFET · Common-Source Amplifier"
+    },
+    {
+     "file": "volume.txt",
+     "label": "JFET · Volume Control"
+    },
+    {
+     "file": "lambda-diode.txt",
+     "label": "JFET · Lambda Diode"
+    },
+    {
+     "file": "lambda-diode-osc.txt",
+     "label": "JFET · Lambda Diode Oscillator"
+    },
+    {
+     "file": "tdiode.txt",
+     "label": "隧道二极管 · I/V Curve"
+    },
+    {
+     "file": "tdosc.txt",
+     "label": "隧道二极管 · LC Oscillator"
+    },
+    {
+     "file": "tdrelax.txt",
+     "label": "隧道二极管 · Relaxation Oscillator"
+    },
+    {
+     "file": "mr.txt",
+     "label": "忆阻器 · Memristor"
+    },
+    {
+     "file": "mr-sine.txt",
+     "label": "忆阻器 · Sine Wave"
+    },
+    {
+     "file": "mr-square.txt",
+     "label": "忆阻器 · Square Wave"
+    },
+    {
+     "file": "mr-triangle.txt",
+     "label": "忆阻器 · Triangle Wave"
+    },
+    {
+     "file": "mr-sine2.txt",
+     "label": "忆阻器 · Hard-Switching 1"
+    },
+    {
+     "file": "mr-sine3.txt",
+     "label": "忆阻器 · Hard-Switching 2"
+    },
+    {
+     "file": "mr-crossbar.txt",
+     "label": "忆阻器 · Crossbar Memory"
+    },
+    {
+     "file": "triode.txt",
+     "label": "三极管 · Triode"
+    },
+    {
+     "file": "triodeamp.txt",
+     "label": "三极管 · Amplifier"
+    },
+    {
+     "file": "scr.txt",
+     "label": "可控硅 · SCR"
+    },
+    {
+     "file": "scractrig.txt",
+     "label": "可控硅 · AC Trigger"
+    },
+    {
+     "file": "cc2.txt",
+     "label": "电流传送器 · CCII+"
+    },
+    {
+     "file": "cc2n.txt",
+     "label": "电流传送器 · CCII-"
+    },
+    {
+     "file": "ccinductor.txt",
+     "label": "电流传送器 · Inductor Simulator"
+    },
+    {
+     "file": "cc2imp.txt",
+     "label": "电流传送器 · CCII+ Implementation"
+    },
+    {
+     "file": "cc2impn.txt",
+     "label": "电流传送器 · CCII- Implementation"
+    },
+    {
+     "file": "cciamp.txt",
+     "label": "电流传送器 · Current Amplifier"
+    },
+    {
+     "file": "ccvccs.txt",
+     "label": "电流传送器 · VCCS"
+    },
+    {
+     "file": "ccdiff.txt",
+     "label": "电流传送器 · Current Differentiator"
+    },
+    {
+     "file": "ccint.txt",
+     "label": "电流传送器 · Current Integrator"
+    },
+    {
+     "file": "ccitov.txt",
+     "label": "电流传送器 · Current-Controlled Voltage Source"
+    },
+    {
+     "file": "spark-sawtooth.txt",
+     "label": "火花隙 · Sawtooth Generator"
+    },
+    {
+     "file": "tesla.txt",
+     "label": "火花隙 · Tesla Coil"
+    },
+    {
+     "file": "spark-marx.txt",
+     "label": "火花隙 · Marx Generator"
+    },
+    {
+     "file": "ota-vca.txt",
+     "label": "OTA · OTA Voltage Controlled Amplifier (VCA)"
+    },
+    {
+     "file": "ota-vcf-single.txt",
+     "label": "OTA · OTA Single Stage VCF (low pass)"
+    },
+    {
+     "file": "ota-ringmod.txt",
+     "label": "OTA · OTA Ring Modulator"
+    },
+    {
+     "file": "ota-gain.txt",
+     "label": "OTA · LM137000 Gain Oddity"
+    },
+    {
+     "file": "lightbulb.txt",
+     "label": "灯泡 · Light Bulb"
+    },
+    {
+     "file": "wienbridge.txt",
+     "label": "灯泡 · Wien Bridge Oscillator"
+    },
+    {
+     "file": "varactor.txt",
+     "label": "变容二极管 · Varactor"
+    },
+    {
+     "file": "varactorvco.txt",
+     "label": "变容二极管 · VCO"
+    },
+    {
+     "file": "norton-invert.txt",
+     "label": "诺顿放大器 · Norton Inverting Amplifier"
+    },
+    {
+     "file": "norton-noninvert.txt",
+     "label": "诺顿放大器 · Norton Noninverting Amplifier"
+    },
+    {
+     "file": "norton-saw.txt",
+     "label": "诺顿放大器 · Norton Sawtooth Oscillator"
+    },
+    {
+     "file": "ledarray.txt",
+     "label": "LED Array"
+    },
+    {
+     "file": "triacdimmer.txt",
+     "label": "DIAC/TRIAC Dimmer"
+    },
+    {
+     "file": "ujtosc.txt",
+     "label": "Unijunction Oscillator"
+    },
+    {
+     "file": "3motor.txt",
+     "label": "3-Phase Motor"
+    },
+    {
+     "file": "latchingrelay.txt",
+     "label": "Latching Relay"
+    },
+    {
+     "file": "gyratorelm.txt",
+     "label": "Gyrator"
+    }
+   ]
+  },
+  {
+   "title": "二维示波",
+   "items": [
+    {
+     "file": "lissa.txt",
+     "label": "Lissajous Figures"
+    },
+    {
+     "file": "plot2d-checker.txt",
+     "label": "Checkerboard"
+    },
+    {
+     "file": "plot2d-color.txt",
+     "label": "Color Checkerboard"
+    },
+    {
+     "file": "plot2d-smile.txt",
+     "label": "Smiley"
+    }
+   ]
+  },
+  {
+   "title": "其他",
+   "items": [
+    {
+     "file": "blank.txt",
+     "label": "Blank Circuit"
+    }
+   ]
+  }
+ ]
+}

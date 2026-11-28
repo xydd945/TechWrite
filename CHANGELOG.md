@@ -1,4 +1,9 @@
 # 变更记录
+## 2026-11-28 · 未发布（电路示例库补全）
+
+- 电路示例库从 5 个扩展到 366 个（来自 CircuitJS 官方 `circuits/` 发行资源，22 个分组），实验室示例菜单改为 `manifest.json` 驱动的分组下拉；欧姆定律、RC 充电、分压器、RC 低通、运放跟随器保留中文名称。
+- 新增 `tools/test-circuit-examples.js`（9 项断言：清单结构、文件齐全、DOM 分组与占位）；jsdom 与真实 Edge 加载均通过，`node --check ui/js/circuitlab.js` 通过。
+
 ## 2026-11-28 · v1.15.0（稳定发行版）
 
 - 首个稳定发行版，汇总 v1.14.3 的全部内容：Markdown 扩展语法（提示块/脚注/高亮/上下标/任务列表）、标注写前合并、标签栏「+」新建、内置 `fpga-development` 技能，以及 README/开发文档全面重写。

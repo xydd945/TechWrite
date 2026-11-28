@@ -10,6 +10,7 @@
   var pendingText = null;
   var opening = 0;
   var exampleEl = null;
+  var exampleIndexLoaded = false;
 
   function el(id) { return document.getElementById(id); }
 
@@ -374,6 +375,41 @@
     hide();
   }
 
+  function buildExampleMenu(groups) {
+    if (!exampleEl || !groups || !groups.length) return;
+    exampleEl.innerHTML = '';
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '示例电路…';
+    exampleEl.appendChild(placeholder);
+    groups.forEach(function (group) {
+      var optgroup = document.createElement('optgroup');
+      optgroup.label = group.title || '';
+      (group.items || []).forEach(function (item) {
+        if (!item || !item.file) return;
+        var option = document.createElement('option');
+        option.value = item.file;
+        option.textContent = item.label || item.file;
+        option.title = item.file;
+        optgroup.appendChild(option);
+      });
+      exampleEl.appendChild(optgroup);
+    });
+  }
+
+  function loadExampleIndex() {
+    if (!exampleEl || exampleIndexLoaded) return;
+    exampleIndexLoaded = true;
+    fetch('circuitjs/circuitjs117/circuits/manifest.json').then(function (res) {
+      if (!res.ok) throw new Error('示例索引不存在');
+      return res.json();
+    }).then(function (data) {
+      if (data && data.groups) buildExampleMenu(data.groups);
+    }).catch(function () {
+      exampleIndexLoaded = false;
+    });
+  }
+
   function loadExample(name) {
     if (!name) return;
     if (currentPath && !window.confirm('载入示例会替换当前电路，未保存的修改将丢失。继续？')) {
@@ -437,6 +473,7 @@
     if (exampleEl) exampleEl.addEventListener('change', function () {
       loadExample(exampleEl.value);
     });
+    loadExampleIndex();
     modal.addEventListener('click', function (event) {
       if (event.target === modal) hide();
     });
@@ -450,7 +487,9 @@
       saveAs: saveAs,
       snapshot: snapshot,
       analysis: analysis,
-      insertCard: insertCard
+      insertCard: insertCard,
+      buildExampleMenu: buildExampleMenu,
+      loadExampleIndex: loadExampleIndex
     };
   }
 
