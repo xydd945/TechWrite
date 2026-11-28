@@ -62,7 +62,13 @@ TechWriter 1.15.0-beta.10 增加了基于系统 `git` 命令的版本管理侧�
 
 注意：`graph.json` 是单一文件，多人同时修改同一条图谱时可能产生 Git 冲突；按文档拆分的标注和文档元数据冲突面更小。
 
-## 7. 当前限制
+## 7. 标注合并
+
+保存标注时先读远端 `.techwriter/annotations/<doc>.json`：若远端 `updatedAt` 晚于本机上次读到的版本，则按 `id` 合并——本地删除优先、双方新增取并集、同 `id` 取 `updatedAt` 较新者——合并后提示一次「已合并其他协作者新增的标注」。实现见 `ui/js/collab.js`，测试见 `tools/test-collab-merge.js`。
+
+文档元数据 `.techwriter/docs/<doc>.json` 同样按文件 updatedAt 判断是否需要先合并再写。
+
+## 8. 当前限制
 
 - 没有 clone / init / 图形化合并冲突解决。
 - 没有 amend、GPG 签名、force push。
