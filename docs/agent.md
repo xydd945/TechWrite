@@ -57,7 +57,7 @@ Ollama 示例：
 
 面板头部的 `S` 按钮打开技能库。技能是放在应用数据目录 `skills/<name>/SKILL.md` 的 Markdown 指令包，frontmatter 包含 `name`、`description`；助手会在需要时通过 DSH 的 `skill` 工具加载。
 
-- 内置 7 个技能：`techwriter-guide`（功能与工作流）、`workspace-graph`（图谱快照）、`techwriter-markdown`（渲染扩展）、`techwriter-operations`（`SF.api` 操作清单）、`techwriter-pdf`（PDF 提取）、`techwriter-media`（图片识别）、`fpga-development`（FPGA RTL/验证工作流）。
+- 内置 8 个技能：`techwriter-guide`（功能与工作流）、`workspace-graph`（图谱快照）、`techwriter-markdown`（渲染扩展）、`techwriter-operations`（`SF.api` 操作清单）、`techwriter-pdf`（PDF 提取）、`techwriter-media`（图片识别）、`fpga-development`（FPGA RTL/验证工作流）、`fpga-verification`（testbench、仿真与覆盖率、SVA/形式验证）。
 - 可以新建、编辑、删除自定义技能；内置技能可以恢复默认内容，但不会被删除。
 - 技能文件在应用数据目录，不进入当前工作区，也不会被 Git 跟踪。
 
@@ -168,6 +168,7 @@ Ollama 示例：
   - `techwriter-pdf`：PDF 提取流程；
   - `techwriter-media`：图片/截图识别流程；
   - `fpga-development`：FPGA 开发的 RTL 设计、验证、时序约束与 CDC 检查单，以及 TechWriter 文档约定。
+- `fpga-verification`：testbench 结构、UVM / cocotb / Verilator 选型、覆盖率与回归、SVA 与形式验证的检查单。
 
 ### 3.14 助手消息的 Markdown 渲染
 

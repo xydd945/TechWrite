@@ -7,6 +7,7 @@
 | 2026-11-26 | 第 3 期 | 编辑器新功能（VS Code 1.148 / Neovim 0.12 / Emacs 31.1 / Zed）｜ App 测试（Tauri CDP + Playwright / 视觉回归） | [2026-11-26.md](2026-11-26.md) |
 | 2026-11-27 | 第 4 期 | Markdown 扩展生态（GitHub alerts / 脚注 / 高亮）｜ FPGA Agent Skills | [2026-11-27.md](2026-11-27.md) |
 | 2026-11-28 | 第 5 期 | Markdown 上下标标准 ｜ Etherpad OT 协作模型 ｜ VS Code 1.148 | [2026-11-28.md](2026-11-28.md) |
+| 2026-11-29 | 第 6 期 | Pandoc 定义列表标准 ｜ 保存冲突检测（read-before-write）｜ FPGA 验证技能来源 | [2026-11-29.md](2026-11-29.md) |
 
 ## 说明
 
