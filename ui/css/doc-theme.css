@@ -117,6 +117,11 @@ article sup.footnote-reference{font-size:.72em;line-height:0;vertical-align:supe
 article sup.footnote-reference a{color:var(--accent-link);text-decoration:none}
 article .footnote-definition{font-size:.9em;color:var(--ink-soft);margin:.35em 0}
 article .footnote-definition sup{font-weight:700;margin-right:.35em;color:var(--accent)}
+/* Pandoc 风格定义列表 */
+article dl.sf-dl { margin: .8em 0 1em; }
+article dl.sf-dl dt { font-weight: 600; margin-top: .55em; }
+article dl.sf-dl dd { margin: .15em 0 .15em 1.6em; color: var(--ink-soft); }
+article dl.sf-dl dd + dd { margin-top: .15em; }
 article li.task-list-item{list-style:none;margin-left:-1.15em}
 article li.task-list-item>input[type="checkbox"]{margin:0 .45em 0 0;vertical-align:-.08em;
   accent-color:var(--accent)}

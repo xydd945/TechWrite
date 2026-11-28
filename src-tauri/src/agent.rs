@@ -378,6 +378,68 @@ description: FPGA/数字前端开发方法论：RTL 设计、验证、时序约�
 - zesun33/hw-agent-tooling：mcp-verilog / mcp-yosys 等 EDA MCP 工具思路。
 "#;
 
+const FPGA_VERIFICATION_NAME: &str = "fpga-verification";
+
+const FPGA_VERIFICATION: &str = r#"---
+name: fpga-verification
+description: FPGA/ASIC 验证方法论：testbench 结构、UVM/cocotb 选择、覆盖率、回归与形式验证。用户要搭仿真环境、写用例、补覆盖率或分析回归失败时使用。
+---
+
+# FPGA 验证技能
+
+面向数字前端的验证工作流，目标是"失败可定位、通过有证据"。与 `fpga-development` 配合使用：设计技能负责 RTL 与约束，本技能负责证明它正确。
+
+## 使用场景
+- 从零搭 testbench（纯 SV、UVM 或 cocotb）；
+- 为已有模块补定向用例、随机用例与断言；
+- 设计覆盖率模型（功能、代码、断言、跨覆盖）；
+- 组织回归、分析失败、判断是否可签核；
+- 写好可复现的验证记录与签核文档。
+
+## 核心原则
+1. 先问"要证明什么"：列出待验证特性与失败模式，再选用例，不按模板堆代码。
+2. 每个用例都能独立失败：断言与 scoreboard 给出具体事务、时刻与期望值。
+3. 随机必须可复现：种子、约束、迭代次数写入日志与文档。
+4. 覆盖率是证据不是目标：未覆盖的 bin 要么补用例，要么书面说明为何不验。
+5. 区分仿真专用代码与可综合 RTL；TB 不得依赖 DUT 内部层次以外的实现细节（除非白盒用例并注明）。
+
+## 环境选择
+| 场景 | 建议 | 说明 |
+| --- | --- | --- |
+| 小模块、快速迭代 | 纯 SV TB + Verilator/Icarus | 启动快，适合定向用例 |
+| 接口/协议、事务级 | UVM（或轻量 SV 事务层） | 复用 driver/monitor/scoreboard |
+| Python 生态、算法模型 | cocotb + 现有仿真器 | 便于与 numpy/参考模型对齐 |
+| 控制逻辑、边界性质 | SVA + 形式验证 | 补随机难触发的角落 |
+
+## TB 结构清单
+- [ ] 时钟/复位生成与约束一致；复位释放时刻固定可配。
+- [ ] driver 遵守握手协议；monitor 只观察不复用 driver 状态。
+- [ ] scoreboard 用参考模型或队列比对，失败打印事务全文。
+- [ ] 用例有超时与看门狗；挂死时能 dump 波形与状态。
+- [ ] 编译与运行脚本一条命令可复现（含仿真器版本）。
+
+## 覆盖率与回归
+- 功能覆盖按特性分组，避免"为凑数"的 bin；
+- 代码覆盖关注未命中分支，区分不可达与漏测；
+- 回归按"冒烟 / 全量 / 长随机"分层，记录通过率与新增失败；
+- 失败先复现再定位：保留种子、波形与版本号。
+
+## 断言与形式
+- 协议断言写成"永远成立"的性质，而不是复述 RTL 实现；
+- 形式验证先限定边界（复位、参数、深度），再逐步放宽；
+- 证明失败时给出反例波形，并判断是设计问题还是约束过强。
+
+## 文档约定（TechWriter）
+- 验证计划用表格列出特性、用例、覆盖点与状态；
+- 失败记录写"现象-复现-根因-修复-回归结果"；
+- 签核结论必须引用覆盖率数字与回归通过率。
+
+## 参考（外部方法论，非本仓库代码）
+- UVM 1.2 用户指南与 IEEE 1800.2 的 phase/objection 语义；
+- cocotb 文档的 coroutine 与 runner 用法；
+- 形式验证工具（JasperGold/SymbiYosys）的 property 组织方式。
+"#;
+
 const MARKDOWN_SKILL_NAME: &str = "techwriter-markdown";
 const OPERATIONS_SKILL_NAME: &str = "techwriter-operations";
 const PDF_SKILL_NAME: &str = "techwriter-pdf";
@@ -407,6 +469,7 @@ TechWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；�
 - 高亮：`==重点==`；首尾带空格的 `a == b` 保持为普通比较式。
 - 上下标：`H~2~O`、`x^2^`；删除线仍是 `~~x~~`（单波浪线不再当删除线）。
 - 任务列表：`- [x] 已完成`、`- [ ] 待办`，渲染为勾选框。
+- 定义列表：术语独占一行，定义行以 `: ` 开头，可跟多条定义；Markdown 源码保持原样。
 
 ## 公式
 - 行内 `$E=mc^2$`；块级：
@@ -542,7 +605,7 @@ description: 图片/截图识别。用户发图片、要读图表、看界面截
 - 不要修改图片；需要标注时让用户操作。
 "#;
 
-fn builtin_skills() -> [(&'static str, &'static str); 7] {
+fn builtin_skills() -> [(&'static str, &'static str); 8] {
     [
         (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
         (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
@@ -551,6 +614,7 @@ fn builtin_skills() -> [(&'static str, &'static str); 7] {
         (PDF_SKILL_NAME, TECHWRITER_PDF),
         (MEDIA_SKILL_NAME, TECHWRITER_MEDIA),
         (FPGA_SKILL_NAME, FPGA_DEVELOPMENT),
+        (FPGA_VERIFICATION_NAME, FPGA_VERIFICATION),
     ]
 }
 

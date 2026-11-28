@@ -2699,6 +2699,16 @@
         dirty = false;
         setStatus('已保存', false);
       } else {
+        /* 保存前确认磁盘内容仍是本端最后读到的版本：另一个窗口、协作者或
+           外部编辑器改过文件时，直接覆盖会静默丢失对方改动。 */
+        var disk = null;
+        try { disk = await api.readDoc(current.path); } catch (e) { disk = null; }
+        var conflict = disk != null && current.savedMd != null && disk !== current.savedMd && md !== disk;
+        if (conflict && !window.confirm('该文件已被其他窗口、协作者或外部编辑器修改。\n覆盖会丢失对方刚写入的内容，仍要保存吗？')) {
+          saveQueued = false;
+          setStatus('已取消保存（磁盘有更新）', true);
+          return;
+        }
         setStatus('保存中…', false);
         await api.writeDoc(current.path, md);
         current.savedMd = md;

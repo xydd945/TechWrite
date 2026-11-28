@@ -659,11 +659,55 @@ window.SF.markdown = (function () {
     });
   }
 
+  /* Pandoc 风格定义列表：段落里「术语」后跟以「: 」开头的行。
+     在 DOM 层转换，marked 与 Rust 两条路径共用；术语/定义里的行内格式原样保留。 */
+  function applyDefinitionLists(root) {
+    var paragraphs = SF.$$('p', root);
+    paragraphs.forEach(function (p) {
+      if (p.closest && p.closest('.md-alert-title')) return;
+      var html = p.innerHTML;
+      if (html.indexOf('\n') < 0) return;
+      var parts = html.split('\n');
+      var first = -1;
+      for (var i = 1; i < parts.length; i += 1) {
+        var plain = parts[i].replace(/<[^>]+>/g, '');
+        if (/^:[ \t]+\S/.test(plain)) { first = i; break; }
+        if (plain.trim()) return;
+      }
+      if (first < 1) return;
+      var terms = parts.slice(0, first).map(function (line) { return line.trim(); }).filter(Boolean);
+      if (!terms.length) return;
+      var defs = [];
+      for (var j = first; j < parts.length; j += 1) {
+        var raw = parts[j].replace(/<[^>]+>/g, '');
+        if (!/^:[ \t]+\S/.test(raw)) return;
+        var defHtml = parts[j].replace(/^\s*:[ \t]+/, '').trim();
+        if (!defHtml) return;
+        defs.push(defHtml);
+      }
+      if (!defs.length) return;
+      var dl = document.createElement('dl');
+      dl.className = 'sf-dl';
+      terms.forEach(function (term) {
+        var dt = document.createElement('dt');
+        dt.innerHTML = term;
+        dl.appendChild(dt);
+      });
+      defs.forEach(function (def) {
+        var dd = document.createElement('dd');
+        dd.innerHTML = def;
+        dl.appendChild(dd);
+      });
+      p.parentNode.replaceChild(dl, p);
+    });
+  }
+
   /* 对 marked 与 Rust 两条渲染路径统一做后处理。 */
   function postProcess(root) {
     applyAlerts(root);
     applyHighlights(root);
     applyTaskLists(root);
+    applyDefinitionLists(root);
     applyScripts(root);
     applyCircuitFigures(root);
   }
@@ -940,7 +984,20 @@ window.SF.markdown = (function () {
     /* GFM 插件的表格规则遇到空单元格/<br> 会输出断行（| / | / ...），
        把一张空表格写成多行伪表格。这里用明确的 GFM 表格规则接管：
        每格先转成行内 Markdown、压成一行、转义竖线，空单元格就是空格。 */
-    service.addRule('sfTable', {
+    service.addRule('sfDefinitionList', {
+    filter: 'dl',
+    replacement: function (content, node) {
+      var lines = [];
+      Array.prototype.forEach.call(node.children, function (child) {
+        var text = service.turndown(child.innerHTML || '').trim();
+        if (child.nodeName === 'DT') lines.push(text);
+        else lines.push(': ' + text);
+      });
+      return '\n\n' + lines.join('\n') + '\n\n';
+    }
+  });
+
+  service.addRule('sfTable', {
       filter: 'table',
       replacement: function (content, node) {
         var trs = node.querySelectorAll('tr');

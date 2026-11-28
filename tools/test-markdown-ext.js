@@ -132,6 +132,29 @@ test('任务列表：有序列表同样补类名', function () {
   assert.equal(count(div, 'ol.contains-task-list'), 1);
 });
 
+test('定义列表：术语与多条定义', function () {
+  const div = renderDiv('寄存器\n: 保存当前状态的存储单元\n: 复位后清零\n');
+  const dl = div.querySelector('dl.sf-dl');
+  assert.ok(dl, '未生成 dl');
+  assert.equal(dl.querySelectorAll('dt').length, 1);
+  assert.equal(dl.querySelectorAll('dd').length, 2);
+  assert.equal(dl.querySelector('dt').textContent, '寄存器');
+  assert.equal(dl.querySelectorAll('dd')[1].textContent, '复位后清零');
+});
+
+test('定义列表：普通段落与冒号句不误伤', function () {
+  const div = renderDiv('第一行\n第二行\n\n说明: 这里不是定义列表\n');
+  assert.equal(count(div, 'dl.sf-dl'), 0);
+  assert.ok(div.textContent.indexOf('第一行') >= 0);
+});
+
+test('往返：定义列表', function () {
+  const div = renderDiv('术语甲\n: 解释一\n: 解释二\n');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('术语甲') >= 0, '术语丢失：' + back);
+  assert.ok(/^: 解释一$/m.test(back), '定义一未还原：\n' + back);
+  assert.ok(/^: 解释二$/m.test(back), '定义二未还原：\n' + back);
+});
 test('往返：脚注 / 提示块 / 高亮 / 任务列表', function () {
   const src = '正文[^a]。\n\n> [!TIP]\n> 提示 ==高亮==\n\n- [x] 完成\n\n[^a]: 脚注 **重点**。\n';
   const back = md.toMarkdown(md.render(src));
