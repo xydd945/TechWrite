@@ -10615,7 +10615,12 @@
       ctxItem('删除节点…', function () {
         if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(id);
       }, { icon: '⌫', danger: true }),
-      ctxItem('定位到思维导图', function () { locateNodeInGraph(id); }, { icon: '⌖' })
+      ctxItem('定位到思维导图', function () { locateNodeInGraph(id); }, { icon: '⌖' }),
+      ctxItem('插入时序图模板', function () { insertTimingTemplate(); }, {
+        id: 'doc.node.timing',
+        icon: '⌁',
+        hint: '在光标处插入 WaveDrom 时钟/握手时序模板'
+      })
     ])];
   }
   function ctxAnnotationGroups(target) {
