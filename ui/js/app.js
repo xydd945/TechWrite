@@ -902,6 +902,15 @@
       if (kbMap && kbMap.importViewState && entry.sidecar) {
         await Promise.resolve(kbMap.importViewState(entry.sidecar));
       }
+      /* 图片改名不是 Markdown 状态，撤销时把文件也改回旧名。 */
+      if (entry.fileOps && api.available) {
+        for (var fi = entry.fileOps.length - 1; fi >= 0; fi--) {
+          var op = entry.fileOps[fi];
+          try {
+            await api.renamePath(op.to, op.from.replace(/\\/g, '/').split('/').pop());
+          } catch (e) { /* 文件已不在或被占用时保留现状 */ }
+        }
+      }
       scheduleNodeGraph(40, true);
       SF.toast('已撤销' + (entry.label || '上一步操作'));
       return true;
@@ -7870,6 +7879,11 @@
       }
     }
     if (!newAbs) return;
+    var lastEntry = appUndoStack[appUndoStack.length - 1];
+    if (lastEntry && lastEntry.path === current.path) {
+      lastEntry.fileOps = lastEntry.fileOps || [];
+      lastEntry.fileOps.push({ from: abs, to: newAbs });
+    }
     var newRel = oldRel.slice(0, oldRel.lastIndexOf('/') + 1) + newAbs.replace(/\\/g, '/').split('/').pop();
     if (newRel === oldRel) return;
     var markdown = markdownNow();
