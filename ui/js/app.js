@@ -311,6 +311,7 @@
   }, true);
 
 
+  function showLinkInfo(info) {
     if (!info) return;
     var figure = null;
     if (info.internal && info.href && info.href.charAt(0) === '#') {
@@ -342,7 +343,6 @@
       }, 'link', info.target);
       return;
     }
-  function showLinkInfo(info) {
     var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
     var meta = info.href || '';
     infoText('链接', label, meta, 'link');
