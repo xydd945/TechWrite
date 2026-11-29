@@ -11151,6 +11151,9 @@
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
         }, range), { id: 'doc.link' }),
+        ctxItem('链接到图表…', ctxDocAction(function () {
+          openLinkEditor({ text: text, quote: text, range: range });
+        }, range), { id: 'doc.figure-link', icon: '▣', hint: '链接到图片或时序图，点击跳转、悬停预览' }),
         ctxItem('链接到剪切板', ctxDocAction(function () { linkSelectionToClipboard('to', range); }, range), { id: 'doc.link-to-clip', icon: '↗' }),
         ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { id: 'doc.link-from-clip', icon: '↙' })
       ], selWhen)),
@@ -11163,6 +11166,9 @@
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
         }, range), { id: 'doc.insert-link', disabled: !isEditable(), rank: insertRank }),
+        ctxItem('链接到图表…', ctxDocAction(function () {
+          openLinkEditor({ text: text, quote: text, range: range });
+        }, range), { id: 'doc.insert-figure-link', icon: '▣', rank: insertRank, disabled: !isEditable(), hint: '图片或时序图（不进入节点图谱）' }),
         ctxItem('图片…', ctxDocCommand('image', range), { id: 'doc.image', rank: insertRank }),
         ctxItem('代码块', ctxDocCommand('codeblock', range), { id: 'doc.codeblock', rank: insertRank }),
         ctxItem('题注…', ctxDocCommand('caption', range), { id: 'doc.caption', rank: insertRank }),
@@ -11229,6 +11235,7 @@
         ctxItem('时序图模板', ctxSourceCommand('timing', selection), { id: 'source.timing', icon: '⌁', rank: 1, hint: '插入 WaveDrom 时钟/握手时序模板' }),
         ctxItem('表格…', ctxSourceCommand('table', selection), { id: 'source.table', rank: insertRank }),
         ctxItem('链接…', ctxSourceCommand('link', selection), { id: 'source.link', rank: insertRank }),
+        ctxItem('链接到图表…', ctxSourceCommand('link', selection), { id: 'source.figure-link', icon: '▣', rank: insertRank, hint: '图片或时序图（不进入节点图谱）' }),
         ctxItem('图片…', ctxSourceCommand('image', selection), { id: 'source.image', rank: insertRank }),
         ctxItem('代码块', ctxSourceCommand('codeblock', selection), { id: 'source.codeblock', rank: insertRank }),
         ctxItem('题注…', ctxSourceCommand('caption', selection), { id: 'source.caption', rank: insertRank }),
