@@ -19,6 +19,25 @@
 - Git 侧栏：分支、变更、提交、历史、暂存；
 - 单文件 HTML 导出，图片可内联。
 
+## 界面预览
+
+下面截图都来自实际运行的 TechWriter，不是设计稿。
+
+<p align="center">
+  <img src="docs/images/editor-render.png" alt="TechWriter 渲染编辑视图：标题层级、表格与自动保存状态" width="100%">
+</p>
+<p align="center"><sub>渲染编辑视图：标题层级、表格、引用块；顶部显示保存状态与自动保存提示</sub></p>
+
+<p align="center">
+  <img src="docs/images/node-graph.png" alt="节点图谱：H1/H2/H3 层级与分支连接" width="100%">
+</p>
+<p align="center"><sub>节点图谱：标题节点按层级带竖条，分支连接与散布布局可调</sub></p>
+
+<p align="center">
+  <img src="docs/images/settings-heading-colors.png" alt="设置里的 H1–H6 标题层级配色" width="100%">
+</p>
+<p align="center"><sub>设置 → 知识图谱 → 标题层级配色：H1–H6 分别设色，附整套方案</sub></p>
+
 目录：
 
 1. 安装与启动
@@ -64,8 +83,13 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 
 ### 1.2 安装 TechWriter
 
-- **安装版**：运行 `TechWriter_x.y.z_x64_en-US.msi`，按提示完成安装，从开始菜单启动。
-- **便携版**：解压 `TechWriter_x.y.z_portable_x64.zip`，直接双击 `tech-writer.exe`，不写注册表、不装服务。
+从发行页下载对应包：
+
+- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases>
+- GitHub：<https://github.com/xydd945/TechWrite/releases>
+
+- **安装版**：运行 `TechWriter_1.15.5_x64-setup.exe`，按提示完成安装，从开始菜单启动。
+- **便携版**：解压 `TechWriter_1.15.5_x64-portable.zip`，直接双击其中的 `tech-writer.exe`，不写注册表、不装服务。
 
 首次启动会创建本地配置目录，不需要联网注册。
 
@@ -140,6 +164,11 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 | 并排 | 左侧源码、右侧实时预览，滚动联动 |
 
 顶部栏或控制面板可切换，选择会被记住。源码与渲染来回切换时，会按「最近的标题 + 标题内位置」恢复到对应的滚动位置，而不是沿用另一个视图的滚动条。大纲、链接、图表、附录、参考文献在两种视图中都可用；如果目标只存在于渲染视图，跳转会自动切换。
+
+<p align="center">
+  <img src="docs/images/editor-split.png" alt="并排视图：左侧 Markdown 源码，右侧实时预览" width="100%">
+</p>
+<p align="center"><sub>并排视图：左侧源码带行号，右侧实时预览；滚动与标题定位联动</sub></p>
 
 ---
 
@@ -246,6 +275,15 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 ### 6.4 电路图
 
 在正文里写 `[收发链路的均衡器](demo.cir)`，渲染视图会把它变成与图片同构的电路图卡片：缩略图优先使用同名 `.png`，没有时回退 `.svg`；点击卡片打开电路仿真。紧随其后的 `^ 题注` 会绑定为图注，可在图表侧栏编辑。详见第七章。
+
+### 6.5 时序图与寄存器表
+
+正文、源码或编辑窗节点右键 → **插入 → 时序图模板**，会插入一个 WaveDrom 时钟/握手模板：`clk`、`req`、`ack`、`data` 四路信号。渲染视图直接出图，源码视图对应 `~~~wavedrom` 围栏，改 JSON 即可改波形；保存与导出 HTML 都保留。
+
+<p align="center">
+  <img src="docs/images/timing-waveform.png" alt="渲染视图里的 WaveDrom 时序图与寄存器映射表" width="100%">
+</p>
+<p align="center"><sub>实际渲染：握手时序图 + 寄存器映射表 + C 代码块，同一篇 Markdown 里混排</sub></p>
 
 ---
 
@@ -716,9 +754,15 @@ TechWriter 的 AI 助手停靠在右侧栏，运行时是 **DeepSeek Harness（D
 | 标题编号 | 层级编号类型 | 在渲染/并排预览和 HTML 导出中给标题自动编号；可选不编号、数字、数字加点、中文、罗马，不修改 Markdown 源码 |
 | 侧边栏顺序 | 活动栏排序 | 用 ↑/↓ 调整文件、大纲、图谱等入口的顺序 |
 | 悬浮提示 | 术语释义 / 文内链接目标 / 笔记内容 / 文献引用内容 | 分别控制四类提示 |
+| 知识图谱 | 显示/动效、粒子力场、标题层级配色 | 力场矩阵可存为自定义预设；H1–H6 可分别设色并套用方案 |
 | AI 助手 | 模型、技能、MCP 与审批 | 见第十七章 |
 
 各分组均可点击标题折叠/展开；右上角的关闭按钮固定在标题栏，设置内容滚动时不会消失；窗口上下保留 48px 边距，不会贴住窗口边缘。
+
+<p align="center">
+  <img src="docs/images/settings-field-preset.png" alt="粒子力场设置：基础矩阵、分支加成与自定义预设" width="100%">
+</p>
+<p align="center"><sub>知识图谱 → 粒子力场：点选矩阵单元格后调滑杆；当前矩阵、分支加成与四项参数可整体存为预设</sub></p>
 
 保存后立即生效，并记住在本机。
 
