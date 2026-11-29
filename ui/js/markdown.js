@@ -94,7 +94,7 @@ window.SF.markdown = (function () {
           a.className = 'sf-ref';
           a.setAttribute('href', '#' + entry.id);
           a.setAttribute('data-ref-key', key);
-          a.textContent = entry.prefix + ' ' + entry.number;
+          a.textContent = entry.text || (entry.prefix + ' ' + entry.number);
           frag.appendChild(a);
         } else {
           var broken = document.createElement('span');
@@ -150,6 +150,28 @@ window.SF.markdown = (function () {
       }
       /* 方便直接写题注名：不在多个图重名时可用；稳定引用仍推荐 {#fig:xxx}。 */
       if (info.title && !map[info.title]) map[info.title] = entry;
+    });
+    /* 寄存器组/表/寄存器也作为 /ref 目标，但不参与图号编号。 */
+    SF.$$('[data-regmap-register-key], [data-regmap-table-key], [data-regmap-group-key]', root).forEach(function (el) {
+      var key = el.getAttribute('data-regmap-register-key') ||
+        el.getAttribute('data-regmap-table-key') || el.getAttribute('data-regmap-group-key');
+      if (!key || map[key]) return;
+      var isReg = el.hasAttribute('data-regmap-register-key');
+      var isTable = el.hasAttribute('data-regmap-table-key');
+      var label = el.getAttribute('data-regmap-register-name') || '';
+      if (!label) {
+        label = isTable ? String(el.getAttribute('data-regmap-table-key') || '').replace(/^regtab:/, '').split('/').pop()
+          : String(key).replace(/^(reggroup|regtab|reg):/, '');
+      }
+      var prefix = isReg ? '寄存器' : (isTable ? '寄存器表' : '寄存器组');
+      map[key] = {
+        id: el.id,
+        prefix: prefix,
+        number: label,
+        text: prefix + ' ' + label,
+        title: label,
+        kind: isReg ? 'register' : (isTable ? 'regtable' : 'reggroup')
+      };
     });
     return map;
   }

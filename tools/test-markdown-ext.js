@@ -260,5 +260,22 @@ test('图表：标签可被 /ref 使用，往返保留标签', function () {
   assert.ok(back.indexOf('{#fig:arch} 总体') >= 0, '标签丢失：\n' + back);
   assert.ok(back.indexOf('/ref{fig:arch}') >= 0, '引用丢失：\n' + back);
 });
+
+test('图表：寄存器引用显示寄存器名而不是图号', function () {
+  const div = document.createElement('div');
+  const reg = document.createElement('div');
+  reg.id = 'regmap-reg-rg1-rt1-1';
+  reg.className = 'regmap-register';
+  reg.setAttribute('data-regmap-register-key', 'reg:CTRL');
+  reg.setAttribute('data-regmap-register-name', 'CTRL');
+  reg.textContent = 'CTRL';
+  div.appendChild(reg);
+  div.appendChild(document.createTextNode('见 /ref{reg:CTRL}。'));
+  md.numberFigures(div);
+  const a = div.querySelector('a.sf-ref');
+  assert.ok(a);
+  assert.equal(a.textContent, '寄存器 CTRL');
+  assert.equal(a.getAttribute('href'), '#regmap-reg-rg1-rt1-1');
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

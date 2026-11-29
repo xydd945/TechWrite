@@ -302,6 +302,10 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 
 在渲染视图里输入 `/ref{...}` 时，敲下最后一个 `}` 就会变成原子引用；双击引用可改 key，`Ctrl+Z` 恢复 `/ref{...}` 原文，`Backspace` 删除整个引用。
 
+图、表、时序图、电路图和寄存器支持右键 →「复制引用」：可复制 `fig:...` / `reg:...` key，或复制完整 `/ref{...}` 直接粘贴。寄存器引用显示为「寄存器 名称」，不占图号。
+
+通过表格编辑器新插入的表格会自动带题注「表 N 数据表」；右键表格可以添加、编辑或删除题注。手写或粘贴的已有表格不会被自动修改。
+
 <p align="center">
   <img src="docs/images/timing-waveform.png" alt="渲染视图里的 WaveDrom 时序图与寄存器映射表" width="100%">
 </p>

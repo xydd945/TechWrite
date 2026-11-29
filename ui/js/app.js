@@ -219,7 +219,7 @@
     atom.setAttribute('data-ref-key', key);
     if (entry) {
       atom.setAttribute('href', '#' + entry.id);
-      atom.textContent = entry.prefix + ' ' + entry.number;
+      atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
     } else {
       atom.textContent = '图 ?';
       atom.title = '未找到图表引用：' + key;
@@ -251,7 +251,7 @@
       var entry = map[key] || map[key.replace(/^fig:/, '')];
       if (entry) {
         atom.setAttribute('href', '#' + entry.id);
-        atom.textContent = entry.prefix + ' ' + entry.number;
+        atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
         atom.classList.remove('sf-ref-broken');
         atom.removeAttribute('title');
       } else {
@@ -265,6 +265,10 @@
 
   doc.addEventListener('input', function (event) {
     if (!event.data || event.data !== '}') return;
+    setTimeout(convertLiveFigureRef, 0);
+  });
+
+  doc.addEventListener('paste', function () {
     setTimeout(convertLiveFigureRef, 0);
   });
 
@@ -340,6 +344,17 @@
           title.textContent = figTitle;
           box.appendChild(title);
         }
+      }, 'link', info.target);
+      return;
+    }
+    if (target && target.classList && (target.classList.contains('regmap-register') ||
+        target.classList.contains('regmap-table') || target.classList.contains('regmap'))) {
+      SF.info.render('寄存器', function (box) {
+        box.className = 'sf-link-fig-preview sf-link-reg-preview';
+        var clone = target.cloneNode(true);
+        clone.removeAttribute('id');
+        Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
+        box.appendChild(clone);
       }, 'link', info.target);
       return;
     }
@@ -8009,6 +8024,32 @@
     SF.toast('图片已按题注重命名');
   }
 
+  function figureFromDom(el) {
+    if (!el) return null;
+    var figs = figureOrdinals(SF.markdown.parseFigures(markdownNow()));
+    var kind = el.getAttribute('data-fig-kind') || 'image';
+    var sameKind = $$('figure.sf-fig, figure.sf-wavedrom', doc).filter(function (item) {
+      return (item.getAttribute('data-fig-kind') || 'image') === kind;
+    });
+    var ordinal = sameKind.indexOf(el) + 1;
+    for (var i = 0; i < figs.length; i++) {
+      if (figs[i].kind === kind && figs[i].ordinal === ordinal) return figs[i];
+    }
+    var targetId = el.id || '';
+    for (var j = 0; j < figs.length; j++) if (figs[j].id === targetId) return figs[j];
+    return null;
+  }
+
+  function removeFigureCaption(fig) {
+    if (!fig || fig.captionLine == null || fig.captionLine < 0) return;
+    captureAppUndo('删除题注');
+    var lines = markdownNow().split('\n');
+    lines.splice(fig.captionLine, 1);
+    replaceMarkdown(lines.join('\n'));
+    appUndoArmed = true;
+    SF.toast('题注已删除');
+  }
+
   function editFigureCaption(fig) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」侧栏选择一项'); return; }
@@ -10884,9 +10925,66 @@
     ])));
     return groups;
   }
+  function figureReferenceKey(source) {
+    if (!source) return '';
+    if (typeof source === 'string') return source;
+    if (source.nodeType === 1) {
+      var explicit = source.getAttribute('data-sf-fig-label') || '';
+      if (explicit) return explicit;
+      var cap = source.querySelector('figcaption');
+      var m = cap ? String(cap.textContent || '').match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/) : null;
+      if (m) return m[1];
+      return source.id || '';
+    }
+    if (source.id) {
+      var label = source.label || '';
+      var mm = String(source.caption || '').match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
+      return mm ? mm[1] : source.id;
+    }
+    return '';
+  }
+  function copyRefItem(key, label) {
+    if (!key) return null;
+    return ctxItem('复制引用', null, {
+      icon: '⧉',
+      hint: label || key,
+      children: [
+        ctxItem('复制 key：' + key, function () { copyText(key, '已复制引用 key'); }, { icon: '⧉' }),
+        ctxItem('复制完整引用：/ref{' + key + '}', function () { copyText('/ref{' + key + '}', '已复制完整引用'); }, { icon: '↗' })
+      ]
+    });
+  }
+  function ctxTableGroups(target) {
+    var table = target.closest && target.closest('#doc table');
+    if (!table || (table.parentNode && table.parentNode.classList && table.parentNode.classList.contains('sf-fig'))) return [];
+    return [ctxGroup('表格', [
+      ctxItem('添加题注…', function () {
+        captureAppUndo('添加表题注');
+        var figure = ensureTableFigureCaption(table);
+        var fig = figureFromDom(figure);
+        appUndoArmed = true;
+        if (fig) editFigureCaption(fig);
+      }, { icon: '✎' })
+    ])];
+  }
+
   function ctxFigureGroups(target) {
     var item = target.closest('#fig-list .fig-item');
+    var figEl = target.closest && target.closest('figure.sf-fig, figure.sf-wavedrom');
     var groups = [];
+    if (figEl) {
+      var refKey = figureReferenceKey(figEl);
+      var docFig = figureFromDom(figEl);
+      var hasCaption = !!figEl.querySelector('figcaption');
+      var figItems = [];
+      var copyItem = copyRefItem(refKey, '当前图表');
+      if (copyItem) figItems.push(copyItem);
+      if (docFig) {
+        figItems.push(ctxItem(hasCaption ? '编辑题注…' : '添加题注…', function () { editFigureCaption(docFig); }, { icon: '✎' }));
+        if (hasCaption) figItems.push(ctxItem('删除题注', function () { removeFigureCaption(docFig); }, { icon: '⌫', danger: true }));
+      }
+      if (figItems.length) groups.push(ctxGroup('图表', figItems));
+    }
     if (item) {
       var index = parseInt(item.getAttribute('data-fig-index'), 10);
       var figs = figureOrdinals(SF.markdown.parseFigures(markdownNow()));
@@ -10899,7 +10997,9 @@
         groups.push(ctxGroup('图表', [
           ctxItem('跳转到图表', function () { jumpToFigure(fig); }, { icon: '↓' }),
           ctxItem('编辑题注…', function () { editFigureCaption(fig); }, { icon: '✎' }),
-          ctxItem('复制题注', function () { copyText(fig.caption || ''); }, { icon: '⧉', disabled: !fig.caption })
+          ctxItem('复制题注', function () { copyText(fig.caption || ''); }, { icon: '⧉', disabled: !fig.caption }),
+          copyRefItem(figureReferenceKey(fig), fig.caption || fig.id),
+          ctxItem('删除题注', function () { removeFigureCaption(fig); }, { icon: '⌫', danger: true, disabled: !fig.caption })
         ]));
       }
     }
@@ -10978,6 +11078,19 @@
   }
   function ctxRegisterGroups(target) {
     var groups = [];
+    var regEl = target.closest ? target.closest('.regmap-register') : null;
+    var regTableEl = target.closest ? target.closest('[data-regmap-table-key]') : null;
+    var regFigEl = target.closest ? target.closest('figure.regmap') : null;
+    if (regEl) {
+      var regItem = copyRefItem(regEl.getAttribute('data-regmap-register-key'), '当前寄存器');
+      if (regItem) groups.push(ctxGroup('寄存器引用', [regItem]));
+    } else if (regTableEl) {
+      var tableItem = copyRefItem(regTableEl.getAttribute('data-regmap-table-key'), '当前寄存器表');
+      if (tableItem) groups.push(ctxGroup('寄存器表引用', [tableItem]));
+    } else if (regFigEl) {
+      var groupItem = copyRefItem(regFigEl.getAttribute('data-regmap-group-key'), '当前寄存器组');
+      if (groupItem) groups.push(ctxGroup('寄存器组引用', [groupItem]));
+    }
     var head = target.closest('#reg-tree .reg-group-head');
     var tableItem = target.closest('#reg-tree .reg-table-item');
     var gid = head ? head.getAttribute('data-group-id') : (tableItem ? tableItem.getAttribute('data-group-id') : '');
@@ -10986,6 +11099,7 @@
       groups.push(ctxGroup('寄存器组', [
         ctxItem('编辑寄存器组…', function () { openRegGroupEditor(group); }, { icon: '✎' }),
         ctxItem('复制组名', function () { copyText(group.name || ''); }, { icon: '⧉' }),
+        copyRefItem('reggroup:' + String(group.name || '').replace(/[{}]/g, ''), group.name),
         ctxItem('删除寄存器组', function () { deleteRegGroup(group); }, { icon: '⌫', danger: true })
       ]));
     }
@@ -10997,6 +11111,7 @@
           ctxItem('跳转到寄存器表', function () { jumpToRegister(gid, tid); }, { icon: '↓' }),
           ctxItem('编辑寄存器表…', function () { openRegTableEditor(gid, tid); }, { icon: '✎' }),
           ctxItem('复制表名', function () { copyText(table.name || ''); }, { icon: '⧉' }),
+          copyRefItem('regtab:' + String(group.name || '') + '/' + String(table.name || '').replace(/[{}]/g, ''), table.name),
           ctxItem('删除寄存器表', function () { deleteRegTable(group, table); }, { icon: '⌫', danger: true })
         ]));
       }
@@ -11409,9 +11524,6 @@
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
         }, range), { id: 'doc.link' }),
-        ctxItem('链接到图表…', ctxDocAction(function () {
-          openLinkEditor({ text: text, quote: text, range: range });
-        }, range), { id: 'doc.figure-link', icon: '▣', hint: '链接到图片或时序图，点击跳转、悬停预览' }),
         ctxItem('链接到剪切板', ctxDocAction(function () { linkSelectionToClipboard('to', range); }, range), { id: 'doc.link-to-clip', icon: '↗' }),
         ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { id: 'doc.link-from-clip', icon: '↙' })
       ], selWhen)),
@@ -11424,9 +11536,6 @@
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
         }, range), { id: 'doc.insert-link', disabled: !isEditable(), rank: insertRank }),
-        ctxItem('链接到图表…', ctxDocAction(function () {
-          openLinkEditor({ text: text, quote: text, range: range });
-        }, range), { id: 'doc.insert-figure-link', icon: '▣', rank: insertRank, disabled: !isEditable(), hint: '图片或时序图（不进入节点图谱）' }),
         ctxItem('图片…', ctxDocCommand('image', range), { id: 'doc.image', rank: insertRank }),
         ctxItem('代码块', ctxDocCommand('codeblock', range), { id: 'doc.codeblock', rank: insertRank }),
         ctxItem('题注…', ctxDocCommand('caption', range), { id: 'doc.caption', rank: insertRank }),
@@ -11493,7 +11602,6 @@
         ctxItem('时序图模板', ctxSourceCommand('timing', selection), { id: 'source.timing', icon: '⌁', rank: 1, hint: '插入 WaveDrom 时钟/握手时序模板' }),
         ctxItem('表格…', ctxSourceCommand('table', selection), { id: 'source.table', rank: insertRank }),
         ctxItem('链接…', ctxSourceCommand('link', selection), { id: 'source.link', rank: insertRank }),
-        ctxItem('链接到图表…', ctxSourceCommand('link', selection), { id: 'source.figure-link', icon: '▣', rank: insertRank, hint: '图片或时序图（不进入节点图谱）' }),
         ctxItem('图片…', ctxSourceCommand('image', selection), { id: 'source.image', rank: insertRank }),
         ctxItem('代码块', ctxSourceCommand('codeblock', selection), { id: 'source.codeblock', rank: insertRank }),
         ctxItem('题注…', ctxSourceCommand('caption', selection), { id: 'source.caption', rank: insertRank }),
@@ -11831,6 +11939,15 @@
     }
     var citeSpan = target.closest('#doc .sf-pandoc-cite');
     if (citeSpan) return { zone: 'doc:cite', groups: ctxCiteGroups(citeSpan), ctx: ctx };
+    if (target.closest('#doc figure.sf-fig, #doc figure.sf-wavedrom')) {
+      return { zone: 'doc:figure', groups: ctxFigureGroups(target), ctx: ctx };
+    }
+    if (target.closest('#doc table') && !target.closest('figure')) {
+      return { zone: 'doc:table', groups: ctxTableGroups(target), ctx: ctx };
+    }
+    if (target.closest('#doc figure.regmap, #doc .regmap-register')) {
+      return { zone: 'doc:register', groups: ctxRegisterGroups(target), ctx: ctx };
+    }
     var editorNode = editorNodeFromTarget(target);
     if (editorNode) {
       var nodeGroups = ctxEditorNodeGroups(editorNode);
@@ -12725,6 +12842,22 @@
     if (modal) modal.classList.add('hidden');
     tablePending = null;
   }
+  function ensureTableFigureCaption(table) {
+    if (!table || table.nodeName !== 'TABLE' || !table.parentNode) return null;
+    var parent = table.parentNode;
+    if (parent.classList && parent.classList.contains('sf-fig')) return parent;
+    var figure = document.createElement('figure');
+    figure.className = 'sf-fig';
+    figure.setAttribute('data-fig-kind', 'table');
+    parent.insertBefore(figure, table);
+    figure.appendChild(table);
+    var caption = document.createElement('figcaption');
+    caption.textContent = '数据表';
+    figure.appendChild(caption);
+    if (SF.markdown && SF.markdown.numberFigures) SF.markdown.numberFigures(doc);
+    return figure;
+  }
+
   function saveTableEditor() {
     if (!tablePending) return;
     captureAppUndo('插入/编辑表格');
@@ -12735,7 +12868,7 @@
     var modal = document.getElementById('table-editor');
     if (modal) modal.classList.add('hidden');
     if (pending.mode === 'source') {
-      source.setRangeText(buildTableMarkdown(cols, rows), pending.start, pending.end, 'end');
+      source.setRangeText(buildTableMarkdown(cols, rows) + '\n\n^ 表 数据表\n', pending.start, pending.end, 'end');
       current.md = source.value;
       mdDirty = false;
       markDirty();
@@ -12747,6 +12880,7 @@
       var table = pending.after
         ? insertHtmlAfter(pending.block, buildTableHtml(cols, rows))
         : replaceBlock(pending.block, buildTableHtml(cols, rows));
+      ensureTableFigureCaption(table);
       var th = table && table.querySelector('th');
       if (th) selectElementContents(th);
       markDirty();
@@ -12759,6 +12893,7 @@
       document.execCommand('insertHTML', false, buildTableHtml(cols, rows));
       var tables = doc.querySelectorAll('table');
       var inserted = tables[Math.min(tableCount, tables.length - 1)];
+      ensureTableFigureCaption(inserted);
       var th2 = inserted ? inserted.querySelector('th') : null;
       if (th2) selectElementContents(th2);
       markDirty();

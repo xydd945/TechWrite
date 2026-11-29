@@ -616,6 +616,7 @@ window.SF.regmap = (function () {
     figure.className = 'regmap';
     figure.id = 'regmap-group-' + domId(group.id);
     figure.setAttribute('data-regmap-group-id', group.id);
+    figure.setAttribute('data-regmap-group-key', 'reggroup:' + String(group.name || '寄存器组').replace(/[{}]/g, ''));
     figure.setAttribute('data-regmap-src', JSON.stringify(serializeGroup(group), null, 2));
     figure.setAttribute('contenteditable', 'false');
 
@@ -654,6 +655,7 @@ window.SF.regmap = (function () {
       var section = el('section', 'regmap-table');
       section.id = 'regmap-table-' + domId(table.id);
       section.setAttribute('data-regmap-table-id', table.id);
+      section.setAttribute('data-regmap-table-key', 'regtab:' + String(group.name || '') + '/' + String(table.name || '').replace(/[{}]/g, ''));
       var tableHead = el('div', 'regmap-table-head');
       tableHead.appendChild(el('h4', '', table.name));
       var tableAddress = table.base || group.base;
@@ -669,8 +671,20 @@ window.SF.regmap = (function () {
         section.appendChild(el('div', 'regmap-empty', '该表还没有寄存器。'));
       } else {
         var splitBits = tableSplitBytes(table) * 8;
+        var registerNameCounts = Object.create(null);
+        var registerIndex = 0;
         table.registers.forEach(function (register) {
-          section.appendChild(registerNode(register, table.id, splitBits));
+          registerIndex += 1;
+          var baseName = String(register.name || '未命名寄存器').replace(/[{}]/g, '');
+          registerNameCounts[baseName] = (registerNameCounts[baseName] || 0) + 1;
+          var suffix = registerNameCounts[baseName] > 1 ? '-' + registerNameCounts[baseName] : '';
+          var block = registerNode(register, table.id, splitBits);
+          block.id = 'regmap-reg-' + domId(group.id) + '-' + domId(table.id) + '-' + registerIndex;
+          block.setAttribute('data-regmap-register-key', 'reg:' + baseName + suffix);
+          block.setAttribute('data-regmap-register-name', baseName);
+          block.setAttribute('data-regmap-group-id', group.id);
+          block.setAttribute('data-regmap-table-id', table.id);
+          section.appendChild(block);
         });
       }
       figure.appendChild(section);
