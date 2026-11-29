@@ -7,6 +7,7 @@
 - 新增：电路仿真由模态框改为「电路」标签页，示例下拉、保存、另存为、快照 SVG、分析、插入文档移入右侧栏「电路」面板；新建电路会先写入空白 `.cir` 再打开。
 - 修复：文件树不支持 drawio/dio，点击 `.drawio` 被提示「暂不支持该文件类型」。
 - 测试：`tools/test-circuit-examples.js` 12 项检查通过；drawio 标签页在 headless 下验证原生界面可见、画布铺满（1096×808，左 232 / 右 240）、自动保存写盘 895–1333 B。
+- 修复：drawio 标签页两处黑框——① 顶栏右侧：`#tabbar` 在 drawio 模式仍保留 `var(--rbw)` 的 232 px 缺口（右栏已隐藏），补 `body.kind-drawio #tabbar{right:0}`；② 正文区底部空带：画布面板改为直接钉住视口 `body.kind-drawio #drawio-pane{position:fixed;top:92px;left:calc(var(--abw) + var(--sboff));right:0;bottom:0;height:auto}`，不再依赖 `calc(100vh - 92px)` 与页脚高度；`body.kind-drawio` 背景补 `var(--paper)`，任何残留也不再露出 `--bg` 的黑色。1596×1042 headless 实测 `#tabbar` right 1364 → 1596、`#drawio-pane` bottom 1042，截图无黑框。
 
 ## 2026-11-29 · v1.15.1
 - 修复：drawio 标签页底部残留黑色空带——该模式隐藏文档页脚、取消 `#main` 高度溢出（`scrollHeight` 由 1087 收到 1042），并给 `html` 补 `var(--paper)` 背景。

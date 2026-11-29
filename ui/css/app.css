@@ -1502,5 +1502,11 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 body.kind-drawio #workspace{display:none}
 body.kind-drawio #rightbar{display:none}
 body.kind-drawio #main{margin-right:0!important}
-body.kind-drawio{overflow:hidden}
+body.kind-drawio{overflow:hidden;background:var(--paper)}
 body.kind-drawio .doc-foot{display:none}
+/* drawio 标签占满整个正文区：右栏隐去，顶栏不再为它留出 --rbw 的空白 */
+body.kind-drawio #tabbar{right:0}
+/* 直接钉在视口上，避免 100vh 偏差、页脚高度或滚动残留把画布挤短，露出底部黑框 */
+body.kind-drawio #drawio-pane{position:fixed;top:92px;left:calc(var(--abw) + var(--sboff));right:0;bottom:0;
+  height:auto;max-height:none;z-index:60}
+body.sb-hidden.kind-drawio #drawio-pane{left:var(--abw)}
