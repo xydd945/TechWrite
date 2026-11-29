@@ -90,8 +90,8 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 - Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases>
 - GitHub：<https://github.com/xydd945/TechWrite/releases>
 
-- **安装版**：运行 `TechWriter_1.15.5_x64-setup.exe`，按提示完成安装，从开始菜单启动。
-- **便携版**：解压 `TechWriter_1.15.5_x64-portable.zip`，直接双击其中的 `tech-writer.exe`，不写注册表、不装服务。
+- **安装版**：运行 `TechWriter_1.15.6_x64-setup.exe`，按提示完成安装，从开始菜单启动。
+- **便携版**：解压 `TechWriter_1.15.6_x64-portable.zip`，直接双击其中的 `tech-writer.exe`，不写注册表、不装服务。
 
 首次启动会创建本地配置目录，不需要联网注册。
 
