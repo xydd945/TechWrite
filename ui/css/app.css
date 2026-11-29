@@ -1505,3 +1505,19 @@ body.kind-drawio #workspace{display:none}
 #drawio-panel .rb-field{display:flex;align-items:center;justify-content:space-between;gap:6px;font:12px/1.6 var(--font-serif);color:var(--ink-soft);margin:6px 0}
 #drawio-panel .rb-field input,#drawio-panel .rb-field select{width:86px;padding:4px 6px;border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);font:12px var(--font-serif)}
 #dw-zoom-label{font:600 11px/1 var(--font-mono);color:var(--ink-faint);letter-spacing:.04em}
+
+/* drawio 形状面板：数值取自 drawio grapheditor.css 的 .geSidebar/.geItem */
+#shapes-panel{padding:6px 8px 14px}
+#shapes-panel .panel-head{margin:2px 0 6px}
+#shapes-panel .shape-filter{width:104px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);font:11px var(--font-sans);outline:none}
+#shapes-panel .shape-filter:focus{border-color:var(--accent)}
+#shapes-panel .shape-groups{display:flex;flex-direction:column;gap:10px}
+#shapes-panel .shape-group{border-top:1px solid var(--line);padding-top:6px}
+#shapes-panel .shape-group:first-child{border-top:0;padding-top:0}
+#shapes-panel .shape-group-title{font:11px/1.5 var(--font-sans);color:var(--ink-faint);margin:0 0 4px 2px;letter-spacing:.04em}
+#shapes-panel .shape-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+#shapes-panel .shape-item{height:34px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--ink-soft);padding:2px;opacity:.75;cursor:pointer;transition:transform 100ms ease-out,opacity 100ms,background 100ms}
+#shapes-panel .shape-item:hover{opacity:1;background:var(--sidebar-hover,#f0efec);border-color:var(--line)}
+#shapes-panel .shape-item:active{transform:scale(.86,.86)}
+#shapes-panel .shape-item svg{width:26px;height:26px;display:block}
+#shapes-panel .shape-hint{padding:10px 2px 0;color:var(--ink-faint);font:11px/1.7 var(--font-serif)}

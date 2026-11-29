@@ -57,7 +57,7 @@ window.SF.drawio = (function () {
       style.textContent = [
         '.geMenubarContainer,.geToolbarContainer{display:none!important}',
         'body.geEditor{padding-top:0!important}',
-        '.geSidebarContainer{width:216px!important}',
+        '.geSidebarContainer,.geFormatContainer{display:none!important}',
         'body{background:#fff}',
         '.geTitle{font-size:11px}'
       ].join('\n');
@@ -85,6 +85,7 @@ window.SF.drawio = (function () {
       injectChromeFix();
       if (pendingLoad !== null) applyLoad(pendingLoad);
       updateZoomLabel();
+      syncStyleToggles();
       return;
     }
     if (data.event === 'autosave' || data.event === 'save') {
@@ -295,11 +296,124 @@ window.SF.drawio = (function () {
     Object.keys(formatActions).forEach(function (id) {
       on(id, function () { act(formatActions[id]); });
     });
+    var styleToggles = { 'dw-page-view': 'pageView', 'dw-arrows': 'connectionArrows', 'dw-conn-points': 'connectionPoints', 'dw-guides': 'guides' };
+    Object.keys(styleToggles).forEach(function (id) {
+      var box = document.getElementById(id);
+      if (box) box.addEventListener('change', function () { act(styleToggles[id]); });
+    });
+    on('dw-background', function () { act('backgroundColor'); });
+    on('dw-edit-data', function () { act('editData'); });
+    on('dw-clear-style', function () { act('clearDefaultStyle'); });
+  }
+
+  var PALETTE = [
+    { title: '通用', items: [
+      { label: '矩形', style: 'rounded=0;whiteSpace=wrap;html=1;', w: 120, h: 60, svg: '<rect x="4" y="7" width="18" height="12" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '圆角矩形', style: 'rounded=1;whiteSpace=wrap;html=1;arcSize=20;', w: 120, h: 60, svg: '<rect x="4" y="7" width="18" height="12" rx="3" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '椭圆', style: 'ellipse;whiteSpace=wrap;html=1;', w: 120, h: 70, svg: '<ellipse cx="13" cy="13" rx="9" ry="6.5" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '菱形', style: 'rhombus;whiteSpace=wrap;html=1;', w: 120, h: 80, svg: '<path d="M13 5l8 8-8 8-8-8z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '三角形', style: 'triangle;whiteSpace=wrap;html=1;', w: 100, h: 90, svg: '<path d="M13 5l9 16H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '圆柱', style: 'shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;', w: 100, h: 90, svg: '<path d="M6 8v10c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5V8" fill="#fff" stroke="currentColor" stroke-width="1.4"/><ellipse cx="13" cy="8" rx="7" ry="3.5" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '文档', style: 'shape=document;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=0.2;', w: 120, h: 80, svg: '<path d="M6 5h14v12l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '云', style: 'ellipse;shape=cloud;whiteSpace=wrap;html=1;', w: 140, h: 90, svg: '<path d="M8 18a3.6 3.6 0 0 1 .4-7.2 4.6 4.6 0 0 1 8.8-1.1A3.5 3.5 0 0 1 18.4 18z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '六边形', style: 'shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;fixedSize=1;', w: 120, h: 80, svg: '<path d="M8 6h10l4 7-4 7H8l-4-7z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '平行四边形', style: 'shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;', w: 130, h: 70, svg: '<path d="M8 7h15l-4 12H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '注释', style: 'shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;darkOpacity=0.05;size=14;', w: 110, h: 80, svg: '<path d="M6 5h10l4 4v12H6z" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M16 5v4h4" fill="none" stroke="currentColor" stroke-width="1.4"/>' }
+    ]},
+    { title: '箭头', items: [
+      { label: '箭头', style: 'shape=arrow;whiteSpace=wrap;html=1;', w: 110, h: 60, svg: '<path d="M4 13h11V8l7 5-7 5v-5z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '双向箭头', style: 'shape=doubleArrow;whiteSpace=wrap;html=1;', w: 130, h: 60, svg: '<path d="M3 13l5-5v3h10V8l5 5-5 5v-3H8v3z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '粗箭头', style: 'shape=flexArrow;endArrow=classic;html=1;', w: 120, h: 60, svg: '<path d="M4 10h11V5l8 8-8 8v-5H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '连接线', style: 'endArrow=classic;html=1;rounded=0;', w: 120, h: 60, svg: '<path d="M4 19L22 7M16 7h6v6" fill="none" stroke="currentColor" stroke-width="1.4"/>' }
+    ]},
+    { title: '流程图', items: [
+      { label: '处理', style: 'rounded=0;whiteSpace=wrap;html=1;', w: 140, h: 70, svg: '<rect x="4" y="8" width="18" height="10" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '判断', style: 'rhombus;whiteSpace=wrap;html=1;', w: 130, h: 90, svg: '<path d="M13 5l8 8-8 8-8-8z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '开始/结束', style: 'ellipse;whiteSpace=wrap;html=1;', w: 130, h: 60, svg: '<ellipse cx="13" cy="13" rx="9.5" ry="5.5" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '数据', style: 'shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;', w: 140, h: 70, svg: '<path d="M8 7h15l-4 12H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '数据库', style: 'shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;', w: 110, h: 100, svg: '<path d="M6 8v10c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5V8" fill="#fff" stroke="currentColor" stroke-width="1.4"/><ellipse cx="13" cy="8" rx="7" ry="3.5" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '预定义处理', style: 'shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;', w: 140, h: 70, svg: '<rect x="4" y="8" width="18" height="10" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M8 8v10M18 8v10" fill="none" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '手动输入', style: 'shape=manualInput;whiteSpace=wrap;html=1;', w: 140, h: 70, svg: '<path d="M4 11l18-5v14H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '延时', style: 'shape=delay;whiteSpace=wrap;html=1;', w: 120, h: 70, svg: '<path d="M6 7h7a6 6 0 0 1 0 12H6z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '连接点', style: 'ellipse;whiteSpace=wrap;html=1;aspect=fixed;', w: 40, h: 40, svg: '<circle cx="13" cy="13" r="6" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' }
+    ]},
+    { title: 'UML', items: [
+      { label: '类', style: 'swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;', w: 160, h: 120, svg: '<rect x="4" y="6" width="18" height="14" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M4 10h18M4 15h18" fill="none" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '用例', style: 'ellipse;whiteSpace=wrap;html=1;', w: 140, h: 70, svg: '<ellipse cx="13" cy="13" rx="9.5" ry="5.5" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '参与者', style: 'shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;', w: 50, h: 100, svg: '<circle cx="13" cy="7" r="2.6" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M13 10v6M9 12h8M13 16l-3 5M13 16l3 5" fill="none" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '包', style: 'shape=folder;whiteSpace=wrap;html=1;', w: 150, h: 100, svg: '<path d="M4 8h6l2 2h10v11H4z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '节点', style: 'shape=cube;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;darkOpacity=0.05;darkOpacity2=0.1;size=12;', w: 130, h: 100, svg: '<path d="M13 5l8 4v8l-8 4-8-4V9z" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M5 9l8 4 8-4M13 13v8" fill="none" stroke="currentColor" stroke-width="1.2"/>' },
+      { label: '接口', style: 'ellipse;whiteSpace=wrap;html=1;', w: 120, h: 60, svg: '<circle cx="13" cy="13" r="7" fill="#fff" stroke="currentColor" stroke-width="1.4"/><path d="M6 13h14" fill="none" stroke="currentColor" stroke-width="1.2"/>' }
+    ]},
+    { title: '实体关系', items: [
+      { label: '实体', style: 'rounded=0;whiteSpace=wrap;html=1;', w: 140, h: 70, svg: '<rect x="4" y="8" width="18" height="10" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '弱实体', style: 'rounded=0;whiteSpace=wrap;html=1;', w: 140, h: 70, svg: '<rect x="4" y="6" width="18" height="14" fill="#fff" stroke="currentColor" stroke-width="1.4"/><rect x="7" y="9" width="12" height="8" fill="none" stroke="currentColor" stroke-width="1.2"/>' },
+      { label: '关系', style: 'rhombus;whiteSpace=wrap;html=1;', w: 120, h: 80, svg: '<path d="M13 5l8 8-8 8-8-8z" fill="#fff" stroke="currentColor" stroke-width="1.4"/>' },
+      { label: '属性', style: 'ellipse;whiteSpace=wrap;html=1;', w: 120, h: 60, svg: '<ellipse cx="13" cy="13" rx="9" ry="5.5" fill="#fff" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2"/>' }
+    ]}
+  ];
+
+  function renderPalette() {
+    var host = document.getElementById('shape-groups');
+    if (!host || host.getAttribute('data-rendered') === '1') return;
+    var html = '';
+    PALETTE.forEach(function (group, gi) {
+      html += '<div class="shape-group"><div class="shape-group-title">' + group.title + '</div><div class="shape-grid">';
+      group.items.forEach(function (item, ii) {
+        html += '<button type="button" class="shape-item" data-g="' + gi + '" data-i="' + ii + '" title="' + item.label + '" aria-label="' + item.label + '"><svg viewBox="0 0 26 26" aria-hidden="true">' + item.svg + '</svg></button>';
+      });
+      html += '</div></div>';
+    });
+    host.innerHTML = html;
+    host.setAttribute('data-rendered', '1');
+    host.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('.shape-item') : null;
+      if (!btn) return;
+      var group = PALETTE[+btn.getAttribute('data-g')];
+      var item = group && group.items[+btn.getAttribute('data-i')];
+      if (item) insertShape(item);
+    });
+    var filter = document.getElementById('shape-filter');
+    if (filter) {
+      filter.addEventListener('input', function () {
+        var q = String(filter.value || '').trim().toLowerCase();
+        SF.$$('.shape-group', host).forEach(function (group) {
+          var any = false;
+          SF.$$('.shape-item', group).forEach(function (btn) {
+            var show = !q || String(btn.getAttribute('title') || '').toLowerCase().indexOf(q) >= 0;
+            btn.classList.toggle('hidden', !show);
+            if (show) any = true;
+          });
+          group.classList.toggle('hidden', !any);
+        });
+      });
+    }
+  }
+
+  function insertShape(item) {
+    if (!ready || !editorUi()) {
+      SF.toast('请先打开一个 drawio 文件');
+      return;
+    }
+    send({ action: 'sf-insert', style: item.style, w: item.w || 120, h: item.h || 60, label: item.label || '' });
+  }
+
+  function syncStyleToggles() {
+    var ui = editorUi();
+    if (!ui || !ui.actions) return;
+    var map = { 'dw-page-view': 'pageView', 'dw-arrows': 'connectionArrows', 'dw-conn-points': 'connectionPoints', 'dw-guides': 'guides' };
+    Object.keys(map).forEach(function (id) {
+      var box = document.getElementById(id);
+      var action = ui.actions.get(map[id]);
+      if (!box || !action || typeof action.isSelected !== 'function') return;
+      try { box.checked = !!action.isSelected(); } catch (err) {}
+    });
   }
 
   function init() {
     bindFrame();
     bindControls();
+    renderPalette();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -25,3 +25,29 @@ window.ICON_SERVICE_PATH = null;
   var n = 0, t = setInterval(function () { n++; if (patch() || n > 600) clearInterval(t); }, 10);
   window.addEventListener('load', patch);
 })();
+/* TechWriter: insert a shape sent from the app sidebar palette. */
+(function () {
+  function insertShape(m) {
+    var ui = window.__sfUi;
+    if (!ui || !ui.editor || !ui.editor.graph) return;
+    var graph = ui.editor.graph;
+    var scale = graph.view.scale || 1;
+    var tr = graph.view.translate;
+    var box = graph.container.getBoundingClientRect();
+    var w = m.w || 120, h = m.h || 60;
+    var x = (graph.container.scrollLeft + box.width / 2) / scale - tr.x - w / 2;
+    var y = (graph.container.scrollTop + box.height / 2) / scale - tr.y - h / 2;
+    try {
+      var cell = graph.insertVertex(graph.getDefaultParent(), null, m.label || '', x, y, w, h, m.style || 'rounded=0;whiteSpace=wrap;html=1;');
+      graph.setSelectionCell(cell);
+      ui.editor.setModified(true);
+    } catch (err) { console.error('sf-insert failed', err); }
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (typeof data !== 'string' || data.indexOf('sf-insert') < 0) return;
+    var msg;
+    try { msg = JSON.parse(data); } catch (e) { return; }
+    if (msg && msg.action === 'sf-insert') insertShape(msg);
+  });
+})();

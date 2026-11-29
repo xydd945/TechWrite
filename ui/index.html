@@ -51,6 +51,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h10M5 18h7"/></svg>
     <span class="ab-label">大纲</span>
   </button>
+  <button class="activity" type="button" data-view="shapes" title="形状" aria-label="形状" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="7" rx="1.2"/><circle cx="17" cy="8" r="3.4"/><path d="M4 15h7v5H4zM17 13l3.6 6h-7.2z"/></svg>
+    <span class="ab-label">形状</span>
+  </button>
   <button class="activity" type="button" data-view="kb" title="图谱" aria-label="图谱" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
     <span class="ab-badge" id="kb-count">0</span>
@@ -114,6 +118,15 @@
       </div>
       <div id="file-tree" class="file-tree"></div>
       <div id="tree-empty" class="tree-empty">尚未打开工作区</div>
+    </div>
+
+    <div id="shapes-panel" class="side-panel hidden">
+      <div class="panel-head">
+        <span class="ttl">形状</span>
+        <input id="shape-filter" class="shape-filter" type="search" placeholder="筛选形状" aria-label="筛选形状">
+      </div>
+      <div id="shape-groups" class="shape-groups"></div>
+      <div class="shape-hint">点击形状插入到画布中心；仅在 drawio 标签页可用。</div>
     </div>
 
     <div id="outline-panel" class="side-panel hidden">
@@ -509,9 +522,21 @@
         <button id="dw-zoom-in" class="rb-btn" type="button" title="放大">＋</button>
       </div>
       <button id="dw-fit" class="rb-btn" type="button">适应页面</button>
+    </div>
+    <div class="rb-section">
+      <div class="rb-title">样式</div>
       <label class="rb-check"><input type="checkbox" id="dw-grid" checked> 显示网格</label>
       <label class="rb-field">网格 <input type="number" id="dw-grid-size" min="2" max="100" step="1" value="10"></label>
       <label class="rb-field">页面 <select id="dw-page-size"><option value="a4">A4 纵向</option><option value="letter">Letter</option><option value="a3">A3 纵向</option><option value="a5">A5 纵向</option></select></label>
+      <label class="rb-check"><input type="checkbox" id="dw-page-view" checked> 页面视图</label>
+      <label class="rb-check"><input type="checkbox" id="dw-arrows" checked> 连接箭头</label>
+      <label class="rb-check"><input type="checkbox" id="dw-conn-points" checked> 连接点</label>
+      <label class="rb-check"><input type="checkbox" id="dw-guides" checked> 参考线</label>
+      <div class="rb-row">
+        <button id="dw-background" class="rb-btn" type="button">背景…</button>
+        <button id="dw-edit-data" class="rb-btn" type="button">编辑数据…</button>
+      </div>
+      <button id="dw-clear-style" class="rb-btn" type="button">清除默认样式</button>
     </div>
     <div class="rb-section">
       <div class="rb-title">导出</div>
