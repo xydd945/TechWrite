@@ -463,6 +463,10 @@
   var tabs = [];
   var docLoaded = false;
   var view = 'wysiwyg';
+  var navHistory = [];
+  var navHistoryRestoring = false;
+  var navHistoryHideTimer = 0;
+  var NAV_HISTORY_LIMIT = 30;
   var dirty = false;
   var saving = false;
   var saveQueued = false;
@@ -1383,11 +1387,16 @@
 
     bindUI();
     loadAppVersion();
+    bindNavHistory();
     if (SF.links) {
       SF.links.bindInteractions({
         roots: [doc, preview],
         tipEl: document.getElementById('link-tip'),
         onExternal: openExternalUrl,
+        onInternal: function (id, root) {
+          captureNavLocation();
+          if (!SF.links.jumpToId(root, id)) SF.toast('未找到链接目标');
+        },
         onInfo: showLinkInfo,
         onInfoHide: function () { SF.info.hideSoon(SF.info.delay(), 'link'); }
       });
@@ -5106,6 +5115,7 @@
 
   async function jumpToRegister(groupId, tableId) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureNavLocation();
     if (view !== 'wysiwyg') await setView('wysiwyg');
     var figures = SF.$$('[data-regmap-group-id]', doc);
     var figure = null;
@@ -7005,6 +7015,7 @@
   }
   async function jumpToTerm(term) {
     if (!term) return;
+    captureNavLocation();
     if (term.path && term.quote) {
       await openFile(term.path);
       if (!isEditable()) return;
@@ -7341,6 +7352,7 @@
 
   function jumpToCitation(key) {
     if (!isEditable()) return;
+    captureNavLocation();
     var spans = Array.prototype.slice.call(doc.querySelectorAll('.sf-pandoc-cite'));
     for (var i = 0; i < spans.length; i++) {
       if (keyInCitationRaw(citeSpanRaw(spans[i]), key)) {
@@ -7659,6 +7671,7 @@
   }
   async function jumpToCitation(key, index, occ) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureNavLocation();
     if (view === 'wysiwyg') {
       var sups = SF.$$('sup.sf-cite', doc).filter(function (sup) {
         return sup.getAttribute('data-cite-key') === SF.citations.cleanKey(key);
@@ -7989,6 +8002,7 @@
 
   async function jumpToFigure(fig) {
     if (!fig) return;
+    captureNavLocation();
     figFocusIndex = fig.index;
     refreshFiguresPanel();
     if (view === 'wysiwyg') {
@@ -8158,6 +8172,7 @@
   async function followLink(link) {
     if (!link) return;
     if (link.kind !== 'internal') { openExternalUrl(link.target); return; }
+    captureNavLocation();
     var id = link.target.replace(/^#/, '');
     try { id = decodeURIComponent(id); } catch (e) {}
     if (view !== 'wysiwyg') {
@@ -8760,6 +8775,7 @@
 
   async function jumpToAnchor(anchor) {
     if (!isEditable()) return;
+    captureNavLocation();
     if (view !== 'wysiwyg') {
       var sourceLine = findSourceAnchorLine(anchor.id);
       if (sourceLine >= 0) jumpToLine(sourceLine);
@@ -8897,6 +8913,7 @@
   }
 
   function jumpToHeadingText(text, line) {
+    captureNavLocation();
     if (view === 'wysiwyg' && text) {
       var heads = SF.$$('h1,h2,h3,h4,h5', doc);
       for (var i = 0; i < heads.length; i++) {
@@ -8923,6 +8940,219 @@
     var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
     source.scrollTop = Math.max(0, line * lineHeight - source.clientHeight / 3);
   }
+
+  /* ---------- 浏览跳转回退栈 ---------- */
+  function navHeadingText(heading) {
+    if (!heading) return '';
+    var clone = heading.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function navSourceHeading(line) {
+    var lines = source.value.split('\n');
+    var start = Math.min(Math.max(0, line || 0), lines.length - 1);
+    for (var i = start; i >= 0; i--) {
+      var match = String(lines[i] || '').match(/^#{1,6}\s+(.+?)\s*$/);
+      if (match) return match[1].replace(/^\s*\d+(?:\.\d+)*[.、．)）]?\s+/, '').trim();
+    }
+    return '';
+  }
+
+  function navSnapshot() {
+    if (!current.path || current.kind !== 'md' || navHistoryRestoring) return null;
+    var snapshot = {
+      path: current.path,
+      title: current.title || SF.basename(current.path),
+      view: view,
+      y: 0,
+      line: 0,
+      previewScroll: 0,
+      section: '',
+      at: Date.now()
+    };
+    if (view === 'wysiwyg') {
+      snapshot.y = window.scrollY || document.documentElement.scrollTop || 0;
+      var heads = doc ? doc.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
+      var best = null;
+      for (var i = 0; i < heads.length; i++) {
+        var top = heads[i].getBoundingClientRect().top;
+        if (top <= 130) best = heads[i];
+        else break;
+      }
+      snapshot.section = navHeadingText(best);
+    } else {
+      var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+      snapshot.line = Math.max(0, Math.round(source.scrollTop / lineHeight));
+      snapshot.section = navSourceHeading(snapshot.line);
+      snapshot.previewScroll = preview ? preview.scrollTop : 0;
+    }
+    return snapshot;
+  }
+
+  function sameNavPlace(a, b) {
+    if (!a || !b || a.path !== b.path || a.view !== b.view) return false;
+    if (a.view === 'wysiwyg') return Math.abs((a.y || 0) - (b.y || 0)) < 28;
+    return Math.abs((a.line || 0) - (b.line || 0)) <= 1;
+  }
+
+  function captureNavLocation() {
+    if (navHistoryRestoring || !current.path || current.kind !== 'md') return;
+    var snapshot = navSnapshot();
+    if (!snapshot) return;
+    if (sameNavPlace(navHistory[0], snapshot)) return;
+    navHistory.unshift(snapshot);
+    if (navHistory.length > NAV_HISTORY_LIMIT) navHistory.length = NAV_HISTORY_LIMIT;
+    updateNavHistoryUI();
+  }
+
+  function navEntryMeta(entry) {
+    if (entry.section) return entry.section;
+    if (entry.view === 'source') return '第 ' + ((entry.line || 0) + 1) + ' 行';
+    return '当前位置';
+  }
+
+  function navViewLabel(entry) {
+    return entry.view === 'source' ? '源码' : (entry.view === 'split' ? '并排' : '渲染');
+  }
+
+  function updateNavHistoryUI() {
+    var count = document.getElementById('nav-history-count');
+    var button = document.getElementById('btn-nav-history');
+    if (count) count.textContent = String(navHistory.length);
+    if (button) button.classList.toggle('has-history', navHistory.length > 0);
+    if (!document.getElementById('nav-history-pop').classList.contains('hidden')) renderNavHistoryPop();
+  }
+
+  function renderNavHistoryPop() {
+    var pop = document.getElementById('nav-history-pop');
+    if (!pop) return;
+    pop.innerHTML = '';
+    if (!navHistory.length) {
+      var empty = document.createElement('div');
+      empty.className = 'nav-history-empty';
+      empty.textContent = '还没有可回退的跳转';
+      pop.appendChild(empty);
+      return;
+    }
+    var hint = document.createElement('div');
+    hint.className = 'nav-history-hint';
+    hint.textContent = '返回之前的浏览位置；点击较早条目会清掉它上面的记录';
+    pop.appendChild(hint);
+    navHistory.forEach(function (entry, index) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'nav-history-item';
+      item.setAttribute('role', 'menuitem');
+      item.title = entry.title + ' · ' + navEntryMeta(entry);
+      var title = document.createElement('span');
+      title.className = 'nav-history-title';
+      title.textContent = entry.title;
+      var meta = document.createElement('span');
+      meta.className = 'nav-history-meta';
+      meta.textContent = navEntryMeta(entry);
+      var tag = document.createElement('span');
+      tag.className = 'nav-history-view';
+      tag.textContent = navViewLabel(entry) + (index === 0 ? ' · 最近' : '');
+      item.appendChild(title);
+      item.appendChild(meta);
+      item.appendChild(tag);
+      item.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        goToNavHistory(index);
+      });
+      pop.appendChild(item);
+    });
+  }
+
+  function showNavHistory() {
+    clearTimeout(navHistoryHideTimer);
+    var pop = document.getElementById('nav-history-pop');
+    var button = document.getElementById('btn-nav-history');
+    if (!pop) return;
+    renderNavHistoryPop();
+    pop.classList.remove('hidden');
+    if (button) button.setAttribute('aria-expanded', 'true');
+  }
+
+  function hideNavHistorySoon() {
+    clearTimeout(navHistoryHideTimer);
+    navHistoryHideTimer = setTimeout(function () {
+      var pop = document.getElementById('nav-history-pop');
+      var button = document.getElementById('btn-nav-history');
+      if (pop) pop.classList.add('hidden');
+      if (button) button.setAttribute('aria-expanded', 'false');
+    }, 420);
+  }
+
+  async function restoreNavHistory(entry) {
+    if (!entry) return;
+    navHistoryRestoring = true;
+    try {
+      if (!current.path || entry.path !== current.path) await openFile(entry.path);
+      if (!current.path || entry.path !== current.path) return;
+      if (entry.view === 'source' || entry.view === 'split') {
+        await setView(entry.view);
+        var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+        source.scrollTop = Math.max(0, (entry.line || 0) * lineHeight - lineHeight * 2);
+        if (entry.view === 'split' && preview) preview.scrollTop = entry.previewScroll || 0;
+      } else {
+        if (view !== 'wysiwyg') await setView('wysiwyg');
+        await new Promise(function (resolve) {
+          requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+        });
+        window.scrollTo({ top: entry.y || 0, behavior: 'auto' });
+      }
+    } finally {
+      navHistoryRestoring = false;
+      updateNavHistoryUI();
+    }
+  }
+
+  async function goToNavHistory(index) {
+    var target = navHistory[index];
+    if (!target) return;
+    var realIndex = navHistory.indexOf(target);
+    if (realIndex < 0) return;
+    /* 点击较早条目时，清空它上面的所有记录；条目本身也视为已消费。 */
+    navHistory.splice(0, realIndex + 1);
+    updateNavHistoryUI();
+    hideNavHistorySoon();
+    await restoreNavHistory(target);
+  }
+
+  function bindNavHistory() {
+    var wrap = document.getElementById('nav-history');
+    var button = document.getElementById('btn-nav-history');
+    var pop = document.getElementById('nav-history-pop');
+    if (!wrap || !button || !pop || wrap.getAttribute('data-bound') === '1') return;
+    wrap.setAttribute('data-bound', '1');
+    wrap.addEventListener('mouseenter', showNavHistory);
+    wrap.addEventListener('mouseleave', hideNavHistorySoon);
+    button.addEventListener('focus', showNavHistory);
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (pop.classList.contains('hidden')) showNavHistory();
+      else hideNavHistorySoon();
+    });
+    pop.addEventListener('mouseenter', function () { clearTimeout(navHistoryHideTimer); });
+    pop.addEventListener('mouseleave', hideNavHistorySoon);
+    document.addEventListener('pointerdown', function (event) {
+      if (!wrap.contains(event.target)) hideNavHistorySoon();
+    });
+    window.addEventListener('keydown', function (event) {
+      if (!event.altKey || event.key !== 'ArrowLeft') return;
+      if (!navHistory.length) return;
+      event.preventDefault();
+      goToNavHistory(0);
+    });
+    updateNavHistoryUI();
+  }
+
   /* 源码/并排视图里从节点图谱或侧栏跳转时，只定位源码行，不把视图切回渲染。 */
   function sourcePlainText(value) {
     return String(value || '')
@@ -8974,6 +9204,7 @@
     return -1;
   }
   function jumpToSourceHeading(el) {
+    captureNavLocation();
     var level = parseInt(String(el.tagName || '').charAt(1), 10) || 0;
     var line = findSourceHeadingLine(el.textContent, level);
     if (line < 0) line = findSourceHeadingLine(el.textContent, 0);
@@ -8981,11 +9212,13 @@
     else SF.toast('未在源码中找到标题「' + String(el.textContent || '').trim() + '」');
   }
   function jumpToSourceAnchor(id) {
+    captureNavLocation();
     var line = findSourceAnchorLine(id);
     if (line >= 0) jumpToLine(line);
     else SF.toast('未在源码中找到锚点');
   }
   function jumpToSourceNote(id) {
+    captureNavLocation();
     var line = findSourceNoteLine(id);
     if (line >= 0) jumpToLine(line);
     else SF.toast('未在源码中找到笔记引文');
@@ -9835,6 +10068,7 @@
   }
 
   function jumpToHeading(heading, mode) {
+    captureNavLocation();
     if (view === 'wysiwyg' && heading.el) {
       scrollToElement(heading.el);
       return;

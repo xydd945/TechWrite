@@ -59,6 +59,27 @@ body.sb-hidden #sb-toggle::before{transform:rotate(-135deg);left:12px}
 #rb-toggle:hover{color:var(--accent);border-color:var(--accent)}
 #rb-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 body.rb-hidden #rb-toggle{color:var(--ink-faint)}
+.nav-history{position:relative;display:flex;align-items:center;flex:0 0 auto}
+#btn-nav-history{height:30px;min-width:42px;padding:0 7px;border:1px solid var(--line);border-radius:3px;
+  background:var(--paper);color:var(--ink-soft);cursor:pointer;display:inline-flex;align-items:center;gap:4px;
+  font:600 12px/1 var(--font-serif)}
+#btn-nav-history:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+#btn-nav-history:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-history-icon{font-size:16px;line-height:1}
+.nav-history-count{font-size:10.5px;color:var(--ink-faint);min-width:9px;text-align:center}
+#btn-nav-history.has-history .nav-history-count{color:var(--accent)}
+.nav-history-pop{position:absolute;right:0;top:100%;width:min(370px,calc(100vw - 36px));
+  max-height:min(440px,70vh);overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:5px;
+  box-shadow:0 12px 34px rgba(45,37,24,.2);z-index:120;padding:5px}
+.nav-history-hint{padding:5px 8px 7px;font:10.5px/1.45 var(--font-serif);color:var(--ink-faint);border-bottom:1px solid var(--line);margin-bottom:3px}
+.nav-history-empty{padding:18px 10px;text-align:center;font:12px/1.4 var(--font-serif);color:var(--ink-faint)}
+.nav-history-item{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:10px;
+  width:100%;border:0;background:transparent;text-align:left;padding:7px 8px;border-radius:3px;cursor:pointer;
+  font-family:var(--font-serif);color:var(--ink)}
+.nav-history-item:hover{background:var(--accent-bg)}
+.nav-history-title{grid-column:1;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-history-meta{grid-column:1;font-size:10.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.nav-history-view{grid-column:2;grid-row:1 / span 2;align-self:center;font-size:10px;color:var(--ink-faint);white-space:nowrap}
 .actions{display:flex;align-items:center;gap:6px}
 .btn{border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);cursor:pointer;
   font:600 12px/1 var(--font-serif);padding:8px 10px;border-radius:3px;white-space:nowrap;
