@@ -2,6 +2,7 @@
    TechWriter application chrome.
    ========================================================================== */
 html,body{height:100%}
+html{background:var(--paper)}
 /* --sbw 侧栏自身宽度（拖拽时实时变化）；--sboff 正文让位宽度（松手后才更新，避免大文档连续重排） */
 :root{--rbw:232px;--abw:58px;--sboff:288px}
 body{overflow-x:hidden}
@@ -1501,3 +1502,5 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 body.kind-drawio #workspace{display:none}
 body.kind-drawio #rightbar{display:none}
 body.kind-drawio #main{margin-right:0!important}
+body.kind-drawio{overflow:hidden}
+body.kind-drawio .doc-foot{display:none}

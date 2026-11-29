@@ -9,6 +9,7 @@
 - 测试：`tools/test-circuit-examples.js` 12 项检查通过；drawio 标签页在 headless 下验证原生界面可见、画布铺满（1096×808，左 232 / 右 240）、自动保存写盘 895–1333 B。
 
 ## 2026-11-29 · v1.15.1
+- 修复：drawio 标签页底部残留黑色空带——该模式隐藏文档页脚、取消 `#main` 高度溢出（`scrollHeight` 由 1087 收到 1042），并给 `html` 补 `var(--paper)` 背景。
 
 - 电路示例修复：补齐 CircuitJS 懒加载元素类分块（140 个 `*Elm-*.js`，约 1.1 MB），修复 33 个 XML 格式示例载入时报 `Cannot read properties of null (reading 'undumpXml')` 的问题；366 个示例（`blank.txt` 为空电路）现已全部离线可载入，`opamp.txt` 替换为官方最新版本，菜单名改为「运算放大器」。
 - Markdown 定义列表：术语一行、定义行以 `: ` 开头（同一术语可跟多条定义），渲染为 `dl.sf-dl`；Turndown 规则 `sfDefinitionList` 保证保存时原样写回，测试扩到 18 项。
