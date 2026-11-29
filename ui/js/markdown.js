@@ -72,9 +72,12 @@ window.SF.markdown = (function () {
       var cap = captionOf(next);
       var figure = document.createElement('figure');
       figure.className = 'sf-fig';
+      var figNo = counters[kind] += 1;
+      figure.id = 'fig-' + kind + '-' + figNo;
       figure.setAttribute('data-fig-index', String(index++));
       figure.setAttribute('data-fig-kind', kind);
-      figure.setAttribute('data-fig-no', String(counters[kind] += 1));
+      figure.setAttribute('data-fig-no', String(figNo));
+      figure.setAttribute('data-fig-id', figure.id);
       root.insertBefore(figure, node);
       figure.appendChild(media);
       if (node !== media && node.parentNode === root) root.removeChild(node);
@@ -94,6 +97,8 @@ window.SF.markdown = (function () {
     var lines = String(markdown || '').split('\n');
     var fence = false;
     var figures = [];
+    var counters = { image: 0, table: 0, timing: 0, circuit: 0 };
+    function nextId(kind) { return 'fig-' + kind + '-' + (++counters[kind]); }
     function captionAfter(start) {
       for (var j = start + 1; j < lines.length; j++) {
         if (!lines[j].trim()) continue;
@@ -103,6 +108,30 @@ window.SF.markdown = (function () {
       return null;
     }
     for (var i = 0; i < lines.length; i++) {
+      /* WaveDrom 围栏也属于「图」：它没有图片路径，但可以有题注、可被文内链接命中。 */
+      var wave = lines[i].match(/^\s*(```+|~~~+)\s*(?:wavedrom|wavejson|wavedrom-json)\s*$/i);
+      if (wave) {
+        var close = -1;
+        for (var w = i + 1; w < lines.length; w++) {
+          if (/^\s*(?:```+|~~~+)\s*$/.test(lines[w])) { close = w; break; }
+        }
+        if (close < 0) break;
+        var wcap = captionAfter(close);
+        figures.push({
+          index: figures.length,
+          id: nextId('timing'),
+          kind: 'timing',
+          line: i,
+          endLine: wcap ? wcap.line : close,
+          src: '',
+          alt: '',
+          source: lines.slice(i + 1, close).join('\n'),
+          captionLine: wcap ? wcap.line : -1,
+          caption: wcap ? wcap.text : ''
+        });
+        i = close;
+        continue;
+      }
       if (/^\s*(```+|~~~+)/.test(lines[i])) { fence = !fence; continue; }
       if (fence) continue;
       var cir = lines[i].match(/^\s*\[([^\]]*)\]\(\s*<?([^)\s>]+\.cir(?:[?#][^)\s>]*)?)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/);
@@ -110,6 +139,7 @@ window.SF.markdown = (function () {
         var ccap = captionAfter(i);
         figures.push({
           index: figures.length,
+          id: nextId('circuit'),
           kind: 'circuit',
           line: i,
           endLine: ccap ? ccap.line : i,
@@ -125,6 +155,7 @@ window.SF.markdown = (function () {
         var cap = captionAfter(i);
         figures.push({
           index: figures.length,
+          id: nextId('image'),
           kind: 'image',
           line: i,
           endLine: i,
@@ -142,6 +173,7 @@ window.SF.markdown = (function () {
         var tcap = captionAfter(j - 1);
         figures.push({
           index: figures.length,
+          id: nextId('table'),
           kind: 'table',
           line: i,
           endLine: j - 1,
@@ -1152,7 +1184,10 @@ window.SF.markdown = (function () {
         /* 时序图以源码为准：回写围栏代码块，图形只是渲染层。 */
         var source = node.getAttribute('data-sf-wave-src');
         if (!source) return '';
-        return '\n\n~~~wavedrom\n' + source + '\n~~~\n\n';
+        var caption = node.querySelector('figcaption');
+        var capText = caption ? String(caption.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        return '\n\n~~~wavedrom\n' + source + '\n~~~\n\n' +
+          (capText ? '^ ' + capText + '\n\n' : '');
       }
     });
     service.addRule('sfMath', {

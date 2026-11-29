@@ -208,5 +208,31 @@ test('往返：上下标序列化不丢', function () {
   assert.equal(count(again, 'sub'), 1);
   assert.equal(count(again, 'sup'), 1);
 });
+test('图表：图片/时序图有稳定锚点，题注可解析', function () {
+  const src = '![框图](assets/a.png)\n\n^ 图 1 总体结构\n\n~~~wavedrom\n{"signal":[{"name":"clk","wave":"p..."}]}\n~~~\n\n^ 图 2 握手时序\n';
+  const figs = md.parseFigures(src);
+  assert.equal(figs.length, 2);
+  assert.equal(figs[0].kind, 'image');
+  assert.equal(figs[0].id, 'fig-image-1');
+  assert.equal(figs[0].caption, '图 1 总体结构');
+  assert.equal(figs[1].kind, 'timing');
+  assert.equal(figs[1].id, 'fig-timing-1');
+  assert.equal(figs[1].caption, '图 2 握手时序');
+});
+
+test('图表：时序图围栏里的内容不当作其他围栏吞掉', function () {
+  const figs = md.parseFigures('~~~wavedrom\n{"signal":[]}\n~~~\n\n```js\nconst x = 1;\n```\n\n![图](b.png)\n');
+  assert.equal(figs.length, 2);
+  assert.equal(figs[0].kind, 'timing');
+  assert.equal(figs[1].kind, 'image');
+});
+
+test('图表：带题注的时序图回写围栏和题注', function () {
+  const html = '<figure class="sf-wavedrom" data-sf-wave-src="{&quot;signal&quot;:[]}">' +
+    '<div class="sf-wavedrom-canvas"></div><figcaption>图 1 握手时序</figcaption></figure>';
+  const back = md.toMarkdown(html);
+  assert.ok(back.indexOf('~~~wavedrom') >= 0, '缺少 wavedrom 围栏：\n' + back);
+  assert.ok(back.indexOf('^ 图 1 握手时序') >= 0, '缺少题注：\n' + back);
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

@@ -196,6 +196,36 @@
 
   function showLinkInfo(info) {
     if (!info) return;
+    var figure = null;
+    if (info.internal && info.href && info.href.charAt(0) === '#') {
+      var figId = info.href.slice(1);
+      try { figId = decodeURIComponent(figId); } catch (e) {}
+      var root = info.target && info.target.closest ? (info.target.closest('#doc') || info.target.closest('#preview')) : doc;
+      if (root) {
+        var target = root.querySelector('[id="' + figId.replace(/"/g, '\\"') + '"]');
+        if (target && target.nodeName === 'FIGURE') figure = target;
+      }
+    }
+    if (figure) {
+      var captionEl = figure.querySelector('figcaption');
+      var figTitle = captionEl ? String(captionEl.textContent || '').replace(/\s+/g, ' ').trim() : (info.text || '图表');
+      SF.info.render('图表', function (box) {
+        box.className = 'sf-link-fig-preview';
+        var clone = figure.cloneNode(true);
+        clone.removeAttribute('id');
+        Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
+        var cloneCaption = clone.querySelector('figcaption');
+        if (cloneCaption && cloneCaption.parentNode) cloneCaption.parentNode.removeChild(cloneCaption);
+        box.appendChild(clone);
+        if (figTitle) {
+          var title = document.createElement('div');
+          title.className = 'sf-link-fig-caption';
+          title.textContent = figTitle;
+          box.appendChild(title);
+        }
+      }, 'link', info.target);
+      return;
+    }
     var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
     var meta = info.href || '';
     infoText('链接', label, meta, 'link');
@@ -7422,6 +7452,10 @@
     if (markdown != null) {
       SF.links.collectHeadings(markdown).forEach(function (h) { ids[h.id] = true; });
       anchors.forEach(function (a) { ids[a.id] = true; });
+      /* 图片/时序图的文内锚点只用于跳转与预览，不进入节点图谱，但不应被判成失配。 */
+      SF.markdown.parseFigures(markdown).forEach(function (fig) {
+        if (fig && fig.id && (fig.kind === 'image' || fig.kind === 'timing')) ids[fig.id] = true;
+      });
     }
     function internalId(link) {
       var id = String(link.target || '').replace(/^#/, '');
@@ -7547,7 +7581,7 @@
   var figTabsBound = false;
 
   function figureOrdinals(figs) {
-    var counters = { image: 0, table: 0, circuit: 0 };
+    var counters = { image: 0, table: 0, circuit: 0, timing: 0 };
     figs.forEach(function (fig) {
       counters[fig.kind] = (counters[fig.kind] || 0) + 1;
       fig.ordinal = counters[fig.kind];
@@ -7556,7 +7590,7 @@
   }
 
   function figureKindLabel(kind) {
-    return kind === 'image' ? '图片' : (kind === 'circuit' ? '电路' : '表格');
+    return kind === 'image' ? '图片' : (kind === 'circuit' ? '电路' : (kind === 'timing' ? '时序图' : '表格'));
   }
 
   function renderFiguresPanel(md) {
@@ -8140,6 +8174,22 @@
         hg.appendChild(opt);
       });
       select.appendChild(hg);
+    }
+    /* 图片和时序图只作为文内跳转目标与悬浮预览，不进入节点图谱。 */
+    var figures = SF.markdown.parseFigures(markdown).filter(function (fig) {
+      return fig && fig.id && (fig.kind === 'image' || fig.kind === 'timing');
+    });
+    if (figures.length) {
+      var fg = document.createElement('optgroup');
+      fg.label = '图表';
+      figures.forEach(function (fig) {
+        var opt = document.createElement('option');
+        var label = fig.caption || fig.alt || (fig.kind === 'timing' ? '时序图' : fig.src) || '图';
+        opt.value = '#' + fig.id;
+        opt.textContent = (fig.kind === 'timing' ? '时序图' : '图片') + ' · ' + label;
+        fg.appendChild(opt);
+      });
+      select.appendChild(fg);
     }
     if (selectedId) select.value = '#' + selectedId;
   }
@@ -12469,11 +12519,26 @@
       '  ]',
       '}'
     ].join('\n');
+    var captionText = '';
+    try {
+      var figureNo = SF.markdown.parseFigures(markdownNow()).length + 1;
+      captionText = '图 ' + figureNo + ' 握手时序';
+    } catch (e) { captionText = '图 握手时序'; }
     if (view === 'wysiwyg') {
       /* 直接插入已渲染的 figure：避免 contentEditable 把 code 块的首字符挪到块外。 */
       var sel = window.getSelection();
       var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
       var fig = SF.wavedrom && SF.wavedrom.renderFigure ? SF.wavedrom.renderFigure(body) : null;
+      if (fig) {
+        fig.classList.add('sf-fig');
+        fig.setAttribute('data-fig-kind', 'timing');
+        var timingNo = $$('figure.sf-wavedrom', doc).length + 1;
+        fig.id = 'fig-timing-' + timingNo;
+        fig.setAttribute('data-fig-no', String(timingNo));
+        var caption = document.createElement('figcaption');
+        caption.textContent = captionText;
+        fig.appendChild(caption);
+      }
       if (fig && range && doc.contains(range.commonAncestorContainer)) {
         range.deleteContents();
         range.insertNode(fig);
@@ -12491,11 +12556,11 @@
         doc.appendChild(tail);
       }
     } else {
-      insertSourceText('\n\n~~~wavedrom\n' + body + '\n~~~\n\n');
+      insertSourceText('\n\n~~~wavedrom\n' + body + '\n~~~\n\n^ ' + captionText + '\n\n');
     }
     markDirty();
     scheduleSave();
-    SF.toast('已插入时序图模板');
+    SF.toast('已插入时序图模板与题注');
   }
 
   function insertMathFormula() {

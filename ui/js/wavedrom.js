@@ -129,6 +129,36 @@ window.SF.wavedrom = (function () {
     }
   }
 
+  /* 把渲染后的时序图与紧随其后的 ^ 题注段落绑定，并给图一个稳定的文内锚点。
+     锚点只用于跳转/悬浮预览，不进入节点图谱。 */
+  function bindTimingCaptions(root) {
+    var timingNo = 0;
+    SF.$$('figure.sf-wavedrom', root).forEach(function (figure) {
+      timingNo += 1;
+      figure.setAttribute('data-fig-kind', 'timing');
+      figure.setAttribute('data-fig-no', String(timingNo));
+      figure.id = 'fig-timing-' + timingNo;
+      figure.setAttribute('data-fig-id', figure.id);
+      figure.classList.add('sf-timing-fig');
+      figure.classList.add('sf-fig');
+      var caption = figure.querySelector('figcaption');
+      if (!caption) {
+        var next = figure.nextElementSibling;
+        if (next && next.nodeName === 'P') {
+          var text = String(next.textContent || '').trim();
+          var m = text.match(/^[\^＾]\s*(.+)$/);
+          if (m) {
+            caption = document.createElement('figcaption');
+            caption.textContent = m[1];
+            figure.appendChild(caption);
+            next.parentNode.removeChild(next);
+          }
+        }
+      }
+      if (caption) caption.classList.add('sf-wavedrom-caption');
+    });
+  }
+
   /* 把渲染结果中的 ```wavedrom 代码块替换成图形。可对游离的 DOM 片段调用。 */
   function renderIn(root) {
     if (!root || !available()) return;
@@ -142,6 +172,7 @@ window.SF.wavedrom = (function () {
       var figure = renderFigure(code.textContent || '');
       pre.parentNode.replaceChild(figure, pre);
     });
+    bindTimingCaptions(root);
   }
 
   function refresh(root) {
