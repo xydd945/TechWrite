@@ -2459,12 +2459,20 @@
     scrollToBottom();
   }
 
+  function requestIdOf(payload) {
+    if (!payload) return null;
+    if (payload.requestId != null) return payload.requestId;
+    if (payload.request_id != null) return payload.request_id;
+    return null;
+  }
+
   function respondApproval(payload, card, allowed) {
-    if (payload.requestId == null) {
+    var requestId = requestIdOf(payload);
+    if (requestId == null) {
       appendSystem('审批请求缺少 ID，已忽略。');
       return;
     }
-    api.invoke('agent_approve', { requestId: String(payload.requestId), allowed: allowed }).then(function () {
+    api.invoke('agent_approve', { requestId: String(requestId), allowed: allowed }).then(function () {
       if (card.parentNode) card.parentNode.removeChild(card);
       appendSystem(allowed ? '已允许本次工具调用。' : '已拒绝本次工具调用。');
     }).catch(function (err) {
@@ -2562,12 +2570,13 @@
   }
 
   function respondQuestion(payload, card, answers, cancelled) {
-    if (payload.requestId == null) {
+    var requestId = requestIdOf(payload);
+    if (requestId == null) {
       appendSystem('提问请求缺少 ID，已忽略。');
       return;
     }
     api.invoke('agent_answer', {
-      requestId: String(payload.requestId),
+      requestId: String(requestId),
       answers: answers,
       cancelled: !!cancelled
     }).then(function () {

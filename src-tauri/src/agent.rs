@@ -682,6 +682,27 @@ fn parse_skill(text: &str) -> (String, String, String) {
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 type StderrTail = Arc<Mutex<VecDeque<String>>>;
 
+/// JSON-RPC ids may be numbers or strings; keep the original type so responses
+/// are accepted by whichever DSH version is running.
+fn rpc_id(value: &Value) -> Option<Value> {
+    match value {
+        Value::Number(_) | Value::String(_) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+/// The UI sends the id back as a string. Preserve a numeric id when possible;
+/// otherwise echo it as a string to match a string-id DSH runtime.
+fn parse_rpc_id(raw: &str) -> Result<Value, String> {
+    if raw.is_empty() {
+        return Err("请求 ID 为空".to_string());
+    }
+    if let Ok(number) = raw.parse::<u64>() {
+        return Ok(json!(number));
+    }
+    Ok(json!(raw))
+}
+
 struct AgentRuntime {
     child: Mutex<Child>,
     stdin: Arc<Mutex<ChildStdin>>,
@@ -735,7 +756,7 @@ impl AgentRuntime {
         }
     }
 
-    async fn respond(&self, id: u64, result: Value) -> Result<(), String> {
+    async fn respond(&self, id: Value, result: Value) -> Result<(), String> {
         let message = json!({
             "jsonrpc": "2.0",
             "id": id,
@@ -1330,6 +1351,20 @@ impl AgentState {
             }
         }
 
+        #[cfg(unix)]
+        {
+            /* Linux/macOS 没有 PowerShell：把默认的 terminal-pwsh 指到系统 bash，
+               并打开 persistent-bash，与 Windows 下 Git Bash 分支保持同一套写法。
+               `-l` 让子进程读到 /etc/profile，保证 PATH 与用户环境一致。 */
+            let bash = PathBuf::from("/bin/bash");
+            if bash.is_file() {
+                patch.push_str(&format!(
+                    "- id: terminal-pwsh\n  config:\n    shellDialect: bash\n    shellPath: {}\n    shellArgs:\n      - -l\n- id: persistent-pwsh\n  disabled: true\n- id: persistent-bash\n  disabled: false\n",
+                    yaml_string(&bash.to_string_lossy())
+                ));
+            }
+        }
+
         std::fs::write(self.profile_dir.join("cordis.patch.yml"), patch)
             .map_err(|e| format!("写入 profile patch 失败: {e}"))?;
         Ok(())
@@ -1474,7 +1509,8 @@ async fn read_stdout(
                 };
 
                 let method = value.get("method").and_then(Value::as_str).unwrap_or("");
-                let id = value.get("id").and_then(Value::as_u64);
+                let rpc_id_value = value.get("id").and_then(rpc_id);
+                let id = rpc_id_value.as_ref().and_then(Value::as_u64);
 
                 // A message without a method is a response to one of our requests.
                 if method.is_empty() {
@@ -1495,7 +1531,8 @@ async fn read_stdout(
                 }
 
                 let params = value.get("params").cloned().unwrap_or(Value::Null);
-                let request_id = id.or_else(|| params.get("requestId").and_then(Value::as_u64));
+                let request_id = rpc_id_value
+                    .or_else(|| params.get("requestId").and_then(rpc_id));
                 let payload = match method {
                     "session.event" => Some(json!({
                         "type": "event",
@@ -1511,7 +1548,7 @@ async fn read_stdout(
                         let tool_name = params.get("toolName").cloned().unwrap_or(Value::Null);
                         let mut auto_approved = false;
                         if auto_approve {
-                            if let Some(rpc_id) = id {
+                            if let Some(rpc_id) = request_id.clone() {
                                 let response = json!({
                                     "jsonrpc": "2.0",
                                     "id": rpc_id,
@@ -2165,6 +2202,16 @@ mod tests {
         assert!(!AgentConfig::default().auto_approve);
     }
 
+    #[test]
+    fn rpc_ids_preserve_string_and_number_types() {
+        assert_eq!(rpc_id(&json!("question-42")), Some(json!("question-42")));
+        assert_eq!(rpc_id(&json!(42)), Some(json!(42)));
+        assert_eq!(rpc_id(&json!(null)), None);
+        assert_eq!(parse_rpc_id("42").unwrap(), json!(42));
+        assert_eq!(parse_rpc_id("question-42").unwrap(), json!("question-42"));
+        assert!(parse_rpc_id("").is_err());
+    }
+
     fn temp_root(name: &str) -> PathBuf {
         let project = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -2459,9 +2506,7 @@ pub async fn agent_approve(
     request_id: String,
     allowed: bool,
 ) -> Result<(), String> {
-    let id = request_id
-        .parse::<u64>()
-        .map_err(|_| format!("无效的审批请求 ID: {request_id}"))?;
+    let id = parse_rpc_id(&request_id)?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     runtime
         .respond(
@@ -2478,9 +2523,7 @@ pub async fn agent_answer(
     answers: Vec<Value>,
     cancelled: Option<bool>,
 ) -> Result<(), String> {
-    let id = request_id
-        .parse::<u64>()
-        .map_err(|_| format!("无效的提问请求 ID: {request_id}"))?;
+    let id = parse_rpc_id(&request_id)?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     let result = if cancelled.unwrap_or(false) {
         json!({ "cancelled": true })
