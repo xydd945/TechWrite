@@ -388,7 +388,6 @@
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
       <option value="git">Git</option>
-      <option value="circuit">电路</option>
       <option value="agent">AI 助手</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
@@ -399,7 +398,6 @@
       <div class="rb-title">工作区</div>
       <button id="btn-open-folder" class="rb-btn" type="button" title="选择工作区文件夹">打开文件夹</button>
       <button id="btn-new" class="rb-btn" type="button" title="新建 Markdown 文件">新建文档</button>
-      <button id="btn-circuit-new" class="rb-btn" type="button" title="打开 CircuitJS 电路仿真">电路仿真</button>
     </div>
 
     <div class="rb-section">
@@ -441,29 +439,6 @@
 </aside>
 
 <div id="panel-pool" class="hidden" aria-hidden="true">
-  <div id="circuit-panel" class="hidden">
-    <div class="panel-head"><span class="ttl">电路</span><span id="circuit-lab-path">未命名.cir</span></div>
-    <div class="rb-section">
-      <div class="rb-title">示例</div>
-      <div class="rb-row">
-        <select id="circuit-lab-example" title="示例电路">
-          <option value="">示例电路…</option>
-        </select>
-      </div>
-    </div>
-    <div class="rb-section">
-      <div class="rb-title">操作</div>
-      <div class="rb-row">
-        <button id="circuit-lab-save" class="rb-btn" type="button">保存</button>
-        <button id="circuit-lab-saveas" class="rb-btn" type="button">另存为…</button>
-      </div>
-      <div class="rb-row">
-        <button id="circuit-lab-snapshot" class="rb-btn" type="button">快照 SVG</button>
-        <button id="circuit-lab-analysis" class="rb-btn" type="button">分析</button>
-      </div>
-      <button id="circuit-lab-insert" class="rb-btn" type="button">插入文档</button>
-    </div>
-  </div>
 </div>
 
 <main id="main">

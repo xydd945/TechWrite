@@ -11,6 +11,9 @@
   var opening = 0;
   var exampleEl = null;
   var exampleIndexLoaded = false;
+  var savedText = '';
+  var writing = false;
+  var saveTimer = null;
 
   function el(id) { return document.getElementById(id); }
 
@@ -22,6 +25,8 @@
 
   function hide() {
     if (!modal) return;
+    /* 关闭前补一次静默保存，避免丢掉最后一次修改。 */
+    autosaveTick();
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
     try { if (sim) sim.setSimRunning(false); } catch (e) {}
@@ -111,6 +116,9 @@
       var text = path ? result[1] : '';
       pendingText = null;
       return importText(text).then(function () {
+        /* 以导入后的网表作为自动保存基线，刚打开时不会回写文件。 */
+        savedText = path ? safeExport() : '';
+        if (path) startAutosave(); else stopAutosave();
         if (path) SF.toast('已载入 ' + path.split(/[\\/]/).pop());
       });
     }).catch(function (err) {
@@ -140,6 +148,34 @@
     return String(sim.exportCircuit() || '');
   }
 
+  function safeExport() {
+    try { return exportText(); } catch (err) { return ''; }
+  }
+
+  /* 侧栏里的「保存」按钮已随电路面板一起移除，这里做静默自动保存：
+     只在网表内容变化时写回 .cir，不重写分析/预览产物（那些仍由显式保存触发）。 */
+  function autosaveTick() {
+    if (!currentPath || !sim || writing || !SF.api || !SF.api.writeTextFile) return;
+    var text = safeExport();
+    if (!text || text === savedText) return;
+    writing = true;
+    SF.api.writeTextFile(currentPath, text).then(function () {
+      writing = false;
+      savedText = text;
+    }).catch(function () {
+      writing = false;
+    });
+  }
+
+  function startAutosave() {
+    if (saveTimer) clearInterval(saveTimer);
+    saveTimer = setInterval(autosaveTick, 2000);
+  }
+
+  function stopAutosave() {
+    if (saveTimer) { clearInterval(saveTimer); saveTimer = null; }
+  }
+
   function afterSave() {
     writeAnalysis().catch(function (err) {
       if (SF.toast) SF.toast('分析数据生成失败：' + (err && err.message ? err.message : err));
@@ -164,6 +200,8 @@
     if (!/\.cir$/i.test(target)) target += '.cir';
     SF.api.writeTextFile(target, text).then(function () {
       setPath(target);
+      savedText = text;
+      startAutosave();
       if (SF.toast) SF.toast('已保存 ' + target);
       return afterSave();
     }).catch(function (err) {
@@ -179,6 +217,7 @@
       return;
     }
     return SF.api.writeTextFile(currentPath, text).then(function () {
+      savedText = text;
       if (!silent && SF.toast) SF.toast('电路已保存');
       return afterSave();
     }).catch(function (err) {

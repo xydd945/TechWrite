@@ -8,6 +8,10 @@
 - 修复：文件树不支持 drawio/dio，点击 `.drawio` 被提示「暂不支持该文件类型」。
 - 测试：`tools/test-circuit-examples.js` 12 项检查通过；drawio 标签页在 headless 下验证原生界面可见、画布铺满（1096×808，左 232 / 右 240）、自动保存写盘 895–1333 B。
 - 修复：drawio 标签页两处黑框——① 顶栏右侧：`#tabbar` 在 drawio 模式仍保留 `var(--rbw)` 的 232 px 缺口（右栏已隐藏），补 `body.kind-drawio #tabbar{right:0}`；② 正文区底部空带：画布面板改为直接钉住视口 `body.kind-drawio #drawio-pane{position:fixed;top:92px;left:calc(var(--abw) + var(--sboff));right:0;bottom:0;height:auto}`，不再依赖 `calc(100vh - 92px)` 与页脚高度；`body.kind-drawio` 背景补 `var(--paper)`，任何残留也不再露出 `--bg` 的黑色。1596×1042 headless 实测 `#tabbar` right 1364 → 1596、`#drawio-pane` bottom 1042，截图无黑框。
+- 调整：电路仿真入口从右侧栏移到文件树右键——删除右侧栏「电路」面板 `#circuit-panel` 与控制面板「电路仿真」按钮 `#btn-circuit-new`，右键菜单「文件面板」组新增「新建电路…」「新建 drawio…」，文件夹行另有「在此新建电路…」「在此新建 drawio…」；新建时先写空白 `.cir`（`$ 1 5.0E-6 10 50 5.0 50`）或空白 `.drawio`（`SF.drawio.BLANK`）再打开标签页。右侧栏 `circuit` 视图与 `SIDE_VIEWS` 中的 `circuit` 一并移除。
+- 新增：电路网表静默自动保存——`circuitlab.js` 每 2 s 比较 `exportCircuit()` 与打开时的基线，只在内容变化时回写 `.cir`（不重写 `.svg`/`.png`/`.analysis.json`，避免频繁重算），切换/关闭标签时仍走 `save(true)` 全量落盘并刷新产物。
+- 修复：电路标签页同样有两处黑框，与 drawio 同因同解——`#circuit-pane` 由 `calc(100vh - 92px)` 改为钉住视口 `position:fixed;top:92px;bottom:0`，`body.kind-circuit` 时 `#tabbar{right:0}`、隐藏 `#rightbar` 与文档页脚、背景补 `var(--paper)`。1596×1042 headless 实测 `#circuit-pane` bottom 1042、`#tabbar` right 1596、`scrollHeight` 1042。
+- 测试：headless 全链路（打开文件夹 → 文件面板右键 → 新建 drawio / 新建电路）通过：分别写入 `probe-drawio.drawio`（以 `<mxfile host="TechWriter">` 开头）与 `probe-circuit.cir`，标签页显示 `DWG probe-drawio.drawio` / `CIR probe-circuit.cir`，`body` 类分别为 `kind-drawio` / `kind-circuit`，面板均铺到 y=1042。
 
 ## 2026-11-29 · v1.15.1
 - 修复：drawio 标签页底部残留黑色空带——该模式隐藏文档页脚、取消 `#main` 高度溢出（`scrollHeight` 由 1087 收到 1042），并给 `html` 补 `var(--paper)` 背景。

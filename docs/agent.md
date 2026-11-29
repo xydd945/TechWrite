@@ -186,10 +186,10 @@ Ollama 示例：
 
 ### 3.16 电路仿真
 
-- 右侧「电路仿真」按钮打开应用内 CircuitJS 全屏面板；文件树中的 `.cir` 文件直接进入电路仿真，不占用 Markdown 标签页。
+- 文件树右键「新建电路…」写一个空白 `.cir` 并打开 CircuitJS 全屏标签页（同一菜单的「新建 drawio…」新建空白 drawio）；文件树中的 `.cir` 文件直接进入电路仿真，不占用 Markdown 标签页。右侧栏不再有「电路」面板。
 - Markdown 写 `[名称](foo.cir)` 会直接渲染成与图片同构的电路图（`figure.sf-circuit-fig`），缩略图优先用同名 `.png`，缺失时回退 `.svg`；点击图打开仿真。紧随其后的 `^ 题注` 段落作为图注，可在「图表」侧栏编辑。
 - 「图表」侧栏支持「全部 / 图片 / 电路 / 表格」切换；题注插入、跳转和刷新对三种图表类型通用。模态头「插入文档」和文件树右键可插入电路图。
-- 保存/另存为 `.cir` 时自动生成同名 `.svg`、`.png` 和 `.analysis.json`；`快照 SVG` 也可手动重生成。预览失败不阻断 `.cir` 保存。
+- 网表每 2 秒静默自动保存；切换/关闭标签时全量落盘 `.cir` 并生成同名 `.svg`、`.png` 和 `.analysis.json`。预览失败不阻断 `.cir` 保存。
 - `.analysis.json` 只读记录元件列表（类型/信息/压差/电流/引脚数）、带标签节点电压和当前选中元件；AI 可读取它解释电路，但不能通过它修改仿真状态。
 - 模态内示例库包含欧姆定律、RC 充电、分压器、RC 低通、运放；载入前应提示未保存改动。
 - CircuitJS 以离线静态资源内嵌在 `ui/circuitjs/`，版本 5.0.6ts；为读取选中元件在 `circuitjs117/circuitjs-DVDxoNUg.js` 的 `setupJSInterface` 增加了只读 `getSelectedElement`，不改仿真逻辑。许可证与本地修改见 `licenses/circuitjs-GPL-2.0.txt` 与 `ui/circuitjs/SOURCE.txt`。

@@ -301,5 +301,6 @@ const page = browser.contexts()[0].pages()[0];
 | DRAWIO-05 | 关闭标签 | 点标签页 × | drawio 关闭，切回 Markdown 后右栏恢复 |
 | DRAWIO-06 | 新建空白 | 文件菜单新建 drawio | 生成空白 `.drawio` 并打开可编辑 |
 | DRAWIO-07 | 多标签切换 | drawio ↔ Markdown 来回切换 | 切回 drawio 时内容保留且已保存 |
-| CIRCUIT-07 | 电路标签页 | 文件树单击 `.cir` | 打开「电路」标签页，右栏自动切到「电路」，画布可交互 |
-| CIRCUIT-08 | 新建电路 | 控制面板点「电路仿真」并输入文件名 | 生成空白 `.cir` 并打开标签页，保存后写回 |
+| CIRCUIT-07 | 电路标签页 | 文件树单击 `.cir` | 打开「电路」标签页，画布铺满、无黑带，可交互 |
+| CIRCUIT-08 | 新建电路 | 文件树右键「新建电路…」并输入文件名 | 生成空白 `.cir` 并打开标签页，编辑后 2 秒内静默写回 |
+| CIRCUIT-09 | 新建 drawio | 文件树右键「新建 drawio…」并输入文件名 | 生成空白 `.drawio` 并打开 drawio 标签页，可编辑 |

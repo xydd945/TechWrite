@@ -211,7 +211,7 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'circuit', 'agent'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'agent'];
   var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
@@ -274,7 +274,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', circuit: '电路', agent: 'AI 助手', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', agent: 'AI 助手', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -1929,9 +1929,9 @@
     document.body.classList.toggle('kind-drawio', drawio);
     var drawioPane = document.getElementById('drawio-pane');
     if (drawioPane) drawioPane.classList.toggle('hidden', !drawio);
-    /* drawio 需要整页宽度：右栏隐藏的同时用 inline 样式清零 margin，避免 #main 的 id 规则或过渡覆盖。 */
+    /* drawio / 电路需要整页宽度：右栏隐藏的同时用 inline 样式清零 margin，避免 #main 的 id 规则或过渡覆盖。 */
     var mainEl = document.getElementById('main');
-    if (mainEl) mainEl.style.marginRight = drawio ? '0px' : '';
+    if (mainEl) mainEl.style.marginRight = (drawio || circuit) ? '0px' : '';
     document.body.classList.toggle('kind-circuit', circuit);
     var circuitPane = document.getElementById('circuit-pane');
     if (circuitPane) circuitPane.classList.toggle('hidden', !circuit);
@@ -2124,11 +2124,6 @@
     }
     tab.view = restoreView;
     viewChrome();
-    if (current.kind === 'circuit') {
-      if (rightView !== 'circuit') setRightView('circuit');
-    } else if (rightView === 'circuit') {
-      setRightView('control');
-    }
     renderTabs();
     updateSelectionCount();
     restoreTabScroll(tab, restoreView, tabSeq);
@@ -2403,7 +2398,7 @@
     }
   }
 
-  async function newFile() {
+  async function newFile(dirOverride) {
     if (!api.available) { SF.toast('请通过桌面端新建文件'); return; }
     var root = workspace.getRoot();
     if (!root) {
@@ -2411,7 +2406,7 @@
       root = workspace.getRoot();
       if (!root) return;
     }
-    var dir = workspace.getActiveDir() || root;
+    var dir = (typeof dirOverride === 'string' && dirOverride) || workspace.getActiveDir() || root;
     var name = window.prompt('新建 Markdown 文件名', 'untitled.md');
     if (!name) return;
     try {
@@ -2424,6 +2419,42 @@
       SF.toast('新建失败：' + (err && err.message ? err.message : err));
     }
   }
+
+  /* 电路仿真 / drawio 图表没有独立的入口按钮，统一从文件树右键新建实体文件再打开。 */
+  var STARTER_FILES = {
+    circuit: { label: '电路', ext: '.cir', name: 'untitled.cir', content: '$ 1 5.0E-6 10 50 5.0 50\n' },
+    drawio: { label: 'drawio 图表', ext: '.drawio', name: 'untitled.drawio', getContent: function () { return SF.drawio ? SF.drawio.BLANK : ''; } }
+  };
+  async function newStarterFile(kind, dirOverride) {
+    var spec = STARTER_FILES[kind];
+    if (!spec) return;
+    if (!api.available) { SF.toast('请通过桌面端新建' + spec.label); return; }
+    var root = workspace.getRoot();
+    if (!root) {
+      await chooseFolder();
+      root = workspace.getRoot();
+      if (!root) return;
+    }
+    var dir = (typeof dirOverride === 'string' && dirOverride) || workspace.getActiveDir() || root;
+    var name = window.prompt('新建' + spec.label + '文件名', spec.name);
+    if (name == null) return;
+    name = String(name).trim();
+    if (!name) return;
+    if (name.slice(-spec.ext.length).toLowerCase() !== spec.ext) name += spec.ext;
+    var target = String(dir).replace(/[\\/]+$/, '') + '/' + name;
+    try {
+      var content = spec.getContent ? spec.getContent() : spec.content;
+      await api.writeTextFile(target, content || '');
+      await workspace.refresh();
+      await workspace.reveal(target);
+      await openFile(target);
+      SF.toast('已创建 ' + SF.basename(target));
+    } catch (err) {
+      SF.toast('新建失败：' + (err && err.message ? err.message : err));
+    }
+  }
+  function newCircuit(dir) { return newStarterFile('circuit', dir); }
+  function newDrawio(dir) { return newStarterFile('drawio', dir); }
 
   function readDroppedText(file) {
     if (file && typeof file.text === 'function') return file.text();
@@ -10068,8 +10099,14 @@
     if (row && path) {
       groups.push(ctxGroup(isDir ? '文件夹' : '文件', [
         isDir
-          ? ctxItem('在此新建文档…', function () { workspace.setActive(path); newFile(); }, { icon: '+' })
+          ? ctxItem('在此新建文档…', function () { newFile(path); }, { icon: '+' })
           : ctxItem('打开文档', function () { openFile(path); }, { icon: '↗' }),
+        isDir
+          ? ctxItem('在此新建电路…', function () { newCircuit(path); }, { icon: '▣' })
+          : null,
+        isDir
+          ? ctxItem('在此新建 drawio…', function () { newDrawio(path); }, { icon: '◇' })
+          : null,
         isDir
           ? ctxItem('设为当前目录', function () { workspace.setActive(path); }, { icon: '⌖' })
           : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
@@ -10084,6 +10121,8 @@
     groups.push(ctxGroup('文件面板', [
       ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
       ctxItem('新建文档…', newFile, { icon: '+' }),
+      ctxItem('新建电路…', newCircuit, { icon: '▣' }),
+      ctxItem('新建 drawio…', newDrawio, { icon: '◇' }),
       ctxItem('刷新文件树', function () { workspace.refresh(); }, { icon: '⟳' })
     ]));
     return groups;
@@ -11056,32 +11095,10 @@
     });
     document.getElementById('btn-open-folder').addEventListener('click', chooseFolder);
     document.getElementById('btn-empty-open').addEventListener('click', chooseFolder);
-  
-  async function newCircuit() {
-    if (!api.available) { SF.toast('请通过桌面端新建电路'); return; }
-    var root = workspace.getRoot();
-    if (!root) { await chooseFolder(); root = workspace.getRoot(); if (!root) return; }
-    var dir = workspace.getActiveDir() || root;
-    var name = window.prompt('新建电路文件名', 'untitled.cir');
-    if (!name) return;
-    if (!/\.cir$/i.test(name)) name += '.cir';
-    var target = dir.replace(/[\\/]+$/, '') + '/' + name;
-    try {
-      await api.writeTextFile(target, '$ 1 5.0E-6 10 50 5.0 50\n');
-      await workspace.refresh();
-      await workspace.reveal(target);
-      await openFile(target);
-      SF.toast('已创建 ' + SF.basename(target));
-    } catch (err) {
-      SF.toast('新建失败：' + (err && err.message ? err.message : err));
-    }
-  }
-  document.getElementById('btn-new').addEventListener('click', newFile);
-  var btnCircuitNew = document.getElementById('btn-circuit-new');
-  if (btnCircuitNew) btnCircuitNew.addEventListener('click', newCircuit);
+  document.getElementById('btn-new').addEventListener('click', function () { newFile(); });
   var btnTabNew = document.getElementById('btn-tab-new');
-  if (btnTabNew) btnTabNew.addEventListener('click', newFile);
-    document.getElementById('btn-empty-new').addEventListener('click', newFile);
+  if (btnTabNew) btnTabNew.addEventListener('click', function () { newFile(); });
+    document.getElementById('btn-empty-new').addEventListener('click', function () { newFile(); });
     document.getElementById('btn-refresh').addEventListener('click', async function () {
       await workspace.refresh();
       if (current.path) { await workspace.reveal(current.path); }
