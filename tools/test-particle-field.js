@@ -165,5 +165,32 @@ test('migrateBaseMatrix：非法输入返回 null 格', function () {
   assert.strictEqual(bad[0][0], null);
 });
 
+test('branchKeyOf：指定分支层级时按同级标题分岛', function () {
+  const get = makeMap([
+    { id: 'root', type: 'doc', parentId: null },
+    { id: 'h1', type: 'heading', headingLevel: 1, parentId: 'root' },
+    { id: 'h2a', type: 'heading', headingLevel: 2, parentId: 'h1' },
+    { id: 'h2b', type: 'heading', headingLevel: 2, parentId: 'h1' },
+    { id: 'h3a', type: 'heading', headingLevel: 3, parentId: 'h2a' },
+    { id: 'note1', type: 'note', parentId: 'h3a' }
+  ]);
+  assert.strictEqual(pf.branchKeyOf(get('h2a'), get, 'root', 2), 'h2a');
+  assert.strictEqual(pf.branchKeyOf(get('h2b'), get, 'root', 2), 'h2b');
+  assert.strictEqual(pf.branchKeyOf(get('h3a'), get, 'root', 2), 'h2a');
+  assert.strictEqual(pf.branchKeyOf(get('note1'), get, 'root', 2), 'h2a');
+  /* H1 本身不在 H2 层级下，归文档分支 */
+  assert.strictEqual(pf.branchKeyOf(get('h1'), get, 'root', 2), 'doc');
+});
+
+test('clusterRadius：目标盘随节点数与节点大小增长并限幅', function () {
+  const one = pf.clusterRadius(1, 50, 12);
+  assert.ok(one >= 70 && one <= 420);
+  const nine = pf.clusterRadius(9, 50, 0);
+  assert.ok(Math.abs(nine - 210) < 1e-9);
+  const hundred = pf.clusterRadius(100, 50, 12);
+  assert.strictEqual(hundred, 420);
+  assert.strictEqual(pf.clusterRadius(0, 0, 0), 70);
+});
+
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 process.exit(failed ? 1 : 0);

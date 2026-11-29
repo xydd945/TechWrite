@@ -2424,11 +2424,29 @@ window.SF.nodegraph = (function () {
         return { key: key, label: group ? group.label : key, count: counts[key] || 0 };
       });
     }
-    function fieldBranchOf(node) {
+    function fieldBranchOf(node, branchLevel) {
       if (SF.particleField && SF.particleField.branchKeyOf) {
-        return SF.particleField.branchKeyOf(node, nodeById, rootId);
+        return SF.particleField.branchKeyOf(node, nodeById, rootId, branchLevel);
       }
       return 'doc';
+    }
+    /* 分支层级自适应：取最浅的、至少出现两个标题的层级。
+       例如一个 H1 下多个 H2 按 H2 分（A/B/C 各一岛），多个 H1 的文档按 H1 分。 */
+    function fieldBranchLevel() {
+      var counts = [0, 0, 0, 0, 0, 0, 0];
+      var maxLevel = 0;
+      var maxCount = 0;
+      nodes.forEach(function (n) {
+        if (!n || n.type !== 'heading') return;
+        var lv = parseInt(n.headingLevel, 10);
+        if (!isFinite(lv) || lv < 1 || lv > 6) return;
+        counts[lv] += 1;
+        if (counts[lv] > maxCount) { maxCount = counts[lv]; maxLevel = lv; }
+      });
+      for (var lv0 = 1; lv0 <= 6; lv0++) {
+        if (counts[lv0] >= 2) return lv0;
+      }
+      return maxLevel || 1;
     }
 
     /* 基础矩阵预设：8 组（文档/层级/锚点/笔记/引用/文件/链接/其他），i=施力，j=受力。 */
@@ -2973,9 +2991,11 @@ window.SF.nodegraph = (function () {
       for (var ki = 0; ki < st.keys.length; ki++) groupIndex[st.keys[ki]] = ki;
       var branchIndex = Object.create(null);
       var branchKeys = [];
+      var branchLevel = fieldBranchLevel();
+      st.branchLevel = branchLevel;
       for (var ni = 0; ni < count; ni++) {
         st.group[ni] = groupIndex[fieldForceKey(nodes[ni])] || 0;
-        var branchKey = fieldBranchOf(nodes[ni]);
+        var branchKey = fieldBranchOf(nodes[ni], branchLevel);
         if (branchIndex[branchKey] == null) {
           branchIndex[branchKey] = branchKeys.length;
           branchKeys.push(branchKey);
@@ -2983,6 +3003,31 @@ window.SF.nodegraph = (function () {
         st.branch[ni] = branchIndex[branchKey];
       }
       var G = Math.max(1, branchKeys.length);
+      /* 每个分支的目标区域：初始布局质心 + 由节点数/大小估算的目标半径。
+         节点只在超出目标盘时被拉回，盘内交给局部排斥，避免塌成一个点。 */
+      st.branchHomeX = new Float32Array(G);
+      st.branchHomeY = new Float32Array(G);
+      st.branchRadius = new Float32Array(G);
+      var branchCounts = new Float64Array(G);
+      var branchSumX = new Float64Array(G);
+      var branchSumY = new Float64Array(G);
+      var branchSumR = new Float64Array(G);
+      for (var bi0 = 0; bi0 < count; bi0++) {
+        var bb0 = st.branch[bi0];
+        branchCounts[bb0] += 1;
+        branchSumX[bb0] += st.x[bi0];
+        branchSumY[bb0] += st.y[bi0];
+        branchSumR[bb0] += st.radius[bi0];
+      }
+      for (var bg0 = 0; bg0 < G; bg0++) {
+        var bn0 = branchCounts[bg0] || 1;
+        st.branchHomeX[bg0] = branchSumX[bg0] / bn0;
+        st.branchHomeY[bg0] = branchSumY[bg0] / bn0;
+        var avgR0 = branchSumR[bg0] / bn0;
+        st.branchRadius[bg0] = (SF.particleField && SF.particleField.clusterRadius)
+          ? SF.particleField.clusterRadius(branchCounts[bg0], avgR0, NODE_COLLISION_GAP)
+          : Math.max(70, Math.sqrt(bn0) * (avgR0 * 1.4 + NODE_COLLISION_GAP));
+      }
       var phase = new Float32Array(G);
       for (var g = 0; g < G; g++) {
         var key = branchKeys[g] || 'doc', h = 0;
@@ -3085,9 +3130,9 @@ window.SF.nodegraph = (function () {
           uy = dy / dist;
         }
         var ga = st.group[a], gb = st.group[b];
-        /* 作用 = 基础矩阵[类型a][类型b] + 分支叠加（同分支/异分支）。 */
+        /* 基础矩阵仍按类型作用；同分支不再两两吸引，改由下面的分支质心弹簧负责。 */
         var same = st.branch[a] === st.branch[b];
-        var overlay = branchMatrix ? branchMatrix[same ? 0 : 1] : 0;
+        var overlay = branchMatrix ? (same ? 0 : branchMatrix[1]) : 0;
         var ruleAB = Math.max(-1.2, Math.min(1.2, (matrix ? matrix[ga * G + gb] : 0) + overlay));
         var ruleBA = Math.max(-1.2, Math.min(1.2, (matrix ? matrix[gb * G + ga] : 0) + overlay));
         var birthPhase = phase ? (phase[st.branch[a]] || 0) + (phase[st.branch[b]] || 0) : 0;
@@ -3113,6 +3158,25 @@ window.SF.nodegraph = (function () {
         ay[ai] += uey * spring;
         ax[bi] -= uex * spring;
         ay[bi] -= uey * spring;
+      }
+
+      /* 分支质心弹簧：节点超出本分支目标盘才被拉回，盘内保持自由排布。
+         力有上限，避免节点多的分支产生无限大的向心合力。 */
+      if (branchMatrix && branchMatrix[0] > 0.001 && st.branchHomeX) {
+        var centerPull = Math.max(0, branchMatrix[0]);
+        for (i = 0; i < count; i++) {
+          if (pinned && pinned[i]) continue;
+          var br = st.branch[i];
+          var targetR = st.branchRadius[br] || 120;
+          var hx = st.branchHomeX[br], hy = st.branchHomeY[br];
+          var cdx = hx - x[i], cdy = hy - y[i];
+          var cd = Math.sqrt(cdx * cdx + cdy * cdy);
+          if (cd <= targetR) continue;
+          var centerForce = (cd - targetR) * (0.0015 + centerPull * 0.006);
+          if (centerForce > 0.4) centerForce = 0.4;
+          ax[i] += cdx / cd * centerForce;
+          ay[i] += cdy / cd * centerForce;
+        }
       }
 
       /* 拖动节点时，沿相连的边把拖拽力传给邻近节点（BFS，按层衰减）。

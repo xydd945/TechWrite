@@ -92,15 +92,37 @@
     return 'misc';
   }
 
+  /* 分支质心聚落：一个分支的目标区域半径。
+     节点越多、单个节点越大，目标盘越大；避免所有节点被拉到一个点。 */
+  function clusterRadius(count, avgRadius, gap) {
+    var n = Math.max(1, Number(count) || 1);
+    var r = Math.max(10, Number(avgRadius) || 10);
+    var g = Math.max(0, Number(gap) || 0);
+    return Math.max(70, Math.min(420, Math.sqrt(n) * (r * 1.4 + g)));
+  }
+
   /* 分支作用叠加层：同分支 / 异分支两个加成值，叠在基础矩阵之上。 */
   var FIELD_RELATIONS = [
     { key: 'same', label: '同分支' },
     { key: 'diff', label: '异分支' }
   ];
 
-  function branchKeyOf(node, getNode, rootId) {
+  function branchKeyOf(node, getNode, rootId, branchLevel) {
     if (!node) return 'doc';
     if (node.type === 'doc' || node.type === 'file' || node.type === 'url') return 'doc';
+    var target = parseInt(branchLevel, 10);
+    if (isFinite(target) && target >= 1) {
+      /* 自适应分支层级：找到最近的同级标题作为分支根；不在该层级下的节点归文档。 */
+      var hit = node;
+      var hop = 0;
+      while (hit) {
+        if (hit.type === 'heading' && parseInt(hit.headingLevel, 10) === target) return hit.id;
+        if (!hit.parentId || hit.parentId === rootId) break;
+        hit = getNode ? getNode(hit.parentId) : null;
+        if (++hop > 64) break;
+      }
+      return 'doc';
+    }
     var cur = node;
     var guard = 0;
     while (cur && cur.parentId && cur.parentId !== rootId) {
@@ -205,6 +227,7 @@
     baseGroupOf: baseGroupOf,
     FIELD_RELATIONS: FIELD_RELATIONS,
     branchKeyOf: branchKeyOf,
+    clusterRadius: clusterRadius,
     migrateBaseMatrix: migrateBaseMatrix,
     migrateRelationMatrix: migrateRelationMatrix
   };
