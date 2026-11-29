@@ -532,6 +532,11 @@ window.SF.markdown = (function () {
   var ALERT_LABELS = { note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心' };
   var FN_DEF_RE = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
   var FN_REF_RE = /^\[\^([^\]\s]+)\]/;
+  /* 默认就近显示；可在设置里切回文末汇总。 */
+  var footnoteMode = 'local';
+  function setFootnoteMode(mode) {
+    footnoteMode = mode === 'end' ? 'end' : 'local';
+  }
 
   function escapeAttr(text) {
     return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
@@ -621,12 +626,14 @@ window.SF.markdown = (function () {
         var m = FN_REF_RE.exec(line.slice(i));
         if (m && (m[1] in state.defs)) {
           var id = m[1];
-          if (!(id in state.numbers)) {
+          var firstRef = !(id in state.numbers);
+          if (firstRef) {
             state.numbers[id] = state.order.length + 1;
             state.order.push(id);
           }
           var safe = escapeAttr(id);
-          out += '<sup class="md-fn-ref" id="fnref-' + safe + '">' +
+          out += '<sup class="md-fn-ref" data-fn-id="' + safe + '"' +
+            (firstRef ? ' id="fnref-' + safe + '"' : '') + '>' +
             '<a href="#fn-' + safe + '" role="doc-noteref">' + state.numbers[id] + '</a></sup>';
           i += m[0].length;
           continue;
@@ -638,7 +645,108 @@ window.SF.markdown = (function () {
     return out;
   }
 
-  /* 文末渲染脚注正文（按首次引用顺序编号）；未引用定义存在隐藏节点里，保存时不丢。 */
+  /* 文末渲染脚注正文（按首次引用顺序编号）；未引用定义存在隐藏节点里，保存时不丢。
+     默认按引用所在块就近显示；设置可切回文末模式。 */
+  function footnoteBodyHtml(body) {
+    if (typeof marked !== 'undefined' && marked.parseInline) {
+      try { return marked.parseInline(body); } catch (e) { return escapeAttr(body); }
+    }
+    return escapeAttr(body);
+  }
+
+  function footnoteReferenceBlock(ref) {
+    if (!ref || !ref.closest) return ref ? ref.parentNode : null;
+    var table = ref.closest('table');
+    if (table) {
+      var tableFigure = table.closest('figure.sf-fig');
+      return tableFigure || table;
+    }
+    var li = ref.closest('li');
+    if (li) return li.parentElement || li;
+    var quote = ref.closest('blockquote');
+    if (quote) return quote;
+    var p = ref.closest('p');
+    if (p) return p;
+    var heading = ref.closest('h1,h2,h3,h4,h5,h6');
+    if (heading) return heading;
+    return ref.closest('figure') || ref.parentNode;
+  }
+
+  function appendLocalFootnotes(root, state, defsJson) {
+    var refs = Object.create(null);
+    root.querySelectorAll('sup.md-fn-ref[data-fn-id]').forEach(function (ref) {
+      var id = ref.getAttribute('data-fn-id');
+      if (!id) return;
+      if (!refs[id]) refs[id] = ref;
+    });
+    var groups = [];
+    state.order.forEach(function (id) {
+      var ref = refs[id];
+      if (!ref) return;
+      var block = footnoteReferenceBlock(ref);
+      if (!block) return;
+      var group = null;
+      for (var i = 0; i < groups.length; i++) {
+        if (groups[i].block === block) { group = groups[i]; break; }
+      }
+      if (!group) {
+        group = { block: block, ids: [] };
+        groups.push(group);
+      }
+      group.ids.push(id);
+    });
+    groups.forEach(function (group) {
+      var box = document.createElement('div');
+      box.className = 'md-footnotes-local';
+      box.setAttribute('contenteditable', 'false');
+      box.setAttribute('role', 'doc-endnotes');
+      box.setAttribute('data-sf-fn-src', defsJson);
+      group.ids.forEach(function (id) {
+        var item = document.createElement('div');
+        item.className = 'md-fn-item';
+        item.id = 'fn-' + id;
+        item.setAttribute('data-fn-id', id);
+        var no = document.createElement('span');
+        no.className = 'md-fn-no';
+        no.textContent = String(state.numbers[id]);
+        var body = document.createElement('div');
+        body.className = 'md-fn-body';
+        body.innerHTML = footnoteBodyHtml(state.defs[id] || '');
+        if (String(body.textContent || '').trim().length > 180) item.classList.add('is-long');
+        var edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'md-fn-edit';
+        edit.textContent = '编辑';
+        edit.title = '在源码中编辑这条脚注';
+        edit.setAttribute('data-fn-id', id);
+        var toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'md-fn-toggle';
+        toggle.textContent = '展开';
+        toggle.setAttribute('data-fn-id', id);
+        toggle.setAttribute('aria-expanded', 'false');
+        var back = document.createElement('a');
+        back.className = 'md-fn-back';
+        back.setAttribute('href', '#fnref-' + id);
+        back.setAttribute('role', 'doc-backlink');
+        back.setAttribute('aria-label', '返回正文');
+        back.textContent = '↩';
+        item.appendChild(no);
+        item.appendChild(body);
+        item.appendChild(toggle);
+        item.appendChild(edit);
+        item.appendChild(back);
+        box.appendChild(item);
+      });
+      if (group.block.parentNode) group.block.parentNode.insertBefore(box, group.block.nextSibling);
+    });
+    var cache = document.createElement('div');
+    cache.className = 'md-footnotes-src';
+    cache.setAttribute('hidden', 'hidden');
+    cache.setAttribute('data-sf-fn-src', defsJson);
+    root.appendChild(cache);
+  }
+
   function appendFootnotes(root, state) {
     if (!state || !state.defOrder.length) return;
     var defsJson = JSON.stringify(state.defOrder.map(function (id) {
@@ -652,6 +760,10 @@ window.SF.markdown = (function () {
       root.appendChild(cache);
       return;
     }
+    if (footnoteMode === 'local') {
+      appendLocalFootnotes(root, state, defsJson);
+      return;
+    }
     var section = document.createElement('section');
     section.className = 'md-footnotes';
     section.setAttribute('role', 'doc-endnotes');
@@ -663,12 +775,8 @@ window.SF.markdown = (function () {
     state.order.forEach(function (id) {
       var li = document.createElement('li');
       li.id = 'fn-' + id;
-      var body = state.defs[id] || '';
-      if (typeof marked !== 'undefined' && marked.parseInline) {
-        try { li.innerHTML = marked.parseInline(body); } catch (e) { li.textContent = body; }
-      } else {
-        li.textContent = body;
-      }
+      li.setAttribute('data-fn-id', id);
+      li.innerHTML = footnoteBodyHtml(state.defs[id] || '');
       var back = document.createElement('a');
       back.className = 'md-fn-back';
       back.setAttribute('href', '#fnref-' + id);
@@ -1189,7 +1297,7 @@ window.SF.markdown = (function () {
         return node.nodeName === 'SUP' && node.classList.contains('md-fn-ref');
       },
       replacement: function (content, node) {
-        var id = String(node.getAttribute('id') || '').replace(/^fnref-/, '');
+        var id = String(node.getAttribute('data-fn-id') || node.getAttribute('id') || '').replace(/^fnref-/, '');
         return id ? '[^' + id + ']' : content;
       }
     });
@@ -1215,6 +1323,12 @@ window.SF.markdown = (function () {
     service.addRule('sfFootnotes', {
       filter: function (node) {
         return node.nodeName === 'SECTION' && node.classList.contains('md-footnotes');
+      },
+      replacement: function () { return ''; }
+    });
+    service.addRule('sfFootnotesLocal', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('md-footnotes-local');
       },
       replacement: function () { return ''; }
     });
@@ -1537,6 +1651,7 @@ window.SF.markdown = (function () {
     parseFigures: parseFigures,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
+    setFootnoteMode: setFootnoteMode,
     buildFigures: buildFigures,
     formatTables: formatTables,
     slugify: slugify

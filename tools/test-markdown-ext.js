@@ -55,16 +55,28 @@ function renderDiv(src) {
 }
 function count(div, sel) { return div.querySelectorAll(sel).length; }
 
-test('脚注：引用编号与文末列表', function () {
+test('脚注：默认就近显示，同一块合并', function () {
   const div = renderDiv('正文[^a] 与[^b]。\n\n[^a]: 第一条 **加粗**。\n[^b]: 第二条。\n');
   assert.equal(count(div, 'sup.md-fn-ref'), 2);
-  const section = div.querySelector('section.md-footnotes');
-  assert.ok(section, '缺少脚注区');
-  assert.equal(section.querySelectorAll('li').length, 2);
-  assert.equal(section.querySelector('li#fn-a').textContent.indexOf('加粗') >= 0, true);
+  assert.equal(count(div, 'section.md-footnotes'), 0, '默认不应生成文末脚注区');
+  const box = div.querySelector('.md-footnotes-local');
+  assert.ok(box, '缺少就近脚注块');
+  assert.equal(box.querySelectorAll('.md-fn-item').length, 2);
+  assert.equal(box.querySelector('.md-fn-item#fn-a .md-fn-body').textContent.indexOf('加粗') >= 0, true);
   assert.equal(div.textContent.indexOf('[^a]:'), -1);
   assert.equal(div.querySelector('sup.md-fn-ref a').getAttribute('href'), '#fn-a');
-  assert.equal(section.querySelector('li#fn-b .md-fn-back').getAttribute('href'), '#fnref-b');
+  assert.equal(box.querySelector('.md-fn-item#fn-b .md-fn-back').getAttribute('href'), '#fnref-b');
+  assert.equal(box.getAttribute('contenteditable'), 'false');
+});
+
+test('脚注：文末模式仍可用', function () {
+  md.setFootnoteMode('end');
+  const div = renderDiv('正文[^a]。\n\n[^a]: 文末脚注。\n');
+  const section = div.querySelector('section.md-footnotes');
+  assert.ok(section, '缺少文末脚注区');
+  assert.equal(section.querySelectorAll('li').length, 1);
+  assert.equal(div.querySelector('.md-footnotes-local'), null);
+  md.setFootnoteMode('local');
 });
 
 test('脚注：围栏代码里的定义与引用不处理', function () {
@@ -85,9 +97,9 @@ test('脚注：行内代码里的引用不识别，未引用定义往返不丢',
 
 test('脚注：多行定义合并', function () {
   const div = renderDiv('正文[^m]。\n\n[^m]: 第一行\n  第二行\n');
-  const li = div.querySelector('section.md-footnotes li');
-  assert.ok(li);
-  assert.equal(li.textContent.indexOf('第一行 第二行') >= 0, true);
+  const item = div.querySelector('.md-footnotes-local .md-fn-item');
+  assert.ok(item);
+  assert.equal(item.querySelector('.md-fn-body').textContent.indexOf('第一行 第二行') >= 0, true);
 });
 
 test('提示块：五种类型', function () {

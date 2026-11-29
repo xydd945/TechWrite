@@ -272,6 +272,26 @@
     setTimeout(convertLiveFigureRef, 0);
   });
 
+  doc.addEventListener('click', function (event) {
+    var toggle = event.target && event.target.closest ? event.target.closest('.md-fn-toggle') : null;
+    if (toggle) {
+      event.preventDefault();
+      event.stopPropagation();
+      var item = toggle.closest('.md-fn-item');
+      if (item) {
+        var open = item.classList.toggle('md-fn-open');
+        toggle.textContent = open ? '收起' : '展开';
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      return;
+    }
+    var edit = event.target && event.target.closest ? event.target.closest('.md-fn-edit') : null;
+    if (!edit) return;
+    event.preventDefault();
+    event.stopPropagation();
+    jumpToFootnoteSource(edit.getAttribute('data-fn-id') || '');
+  });
+
   doc.addEventListener('dblclick', function (event) {
     var atom = event.target && event.target.closest ? event.target.closest('a.sf-ref, .sf-ref-broken') : null;
     if (!atom) return;
@@ -378,6 +398,7 @@
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
+  var FOOTNOTE_MODE_KEY = 'sf-desk-footnote-mode';
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
   var activityOrder = (function () {
     var saved = null;
@@ -479,6 +500,8 @@
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
   /* H1 是全文标题，默认不编层级号；只有显式存过 0 的用户保持原设置。 */
   var headingSkipH1 = read(HEADING_SKIP_H1_KEY) !== '0';
+  var footnoteMode = read(FOOTNOTE_MODE_KEY) === 'end' ? 'end' : 'local';
+  if (SF.markdown && SF.markdown.setFootnoteMode) SF.markdown.setFootnoteMode(footnoteMode);
   var annotations;
   var outline;
   var slash;
@@ -6879,6 +6902,8 @@
     if (numberingSelect) numberingSelect.value = normalizeHeadingNumbering(headingNumbering);
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     if (skipH1Box) skipH1Box.checked = headingSkipH1;
+    var footnoteSelect = document.getElementById('settings-footnote-mode');
+    if (footnoteSelect) footnoteSelect.value = footnoteMode;
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
@@ -6928,6 +6953,7 @@
   function saveSettings() {
     var oldHeadingNumbering = headingNumbering;
     var oldHeadingSkipH1 = headingSkipH1;
+    var oldFootnoteMode = footnoteMode;
     var select = document.getElementById('settings-reg-split');
     var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
     var numberingSelect = document.getElementById('settings-heading-numbering');
@@ -6936,6 +6962,10 @@
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     headingSkipH1 = !!(skipH1Box && skipH1Box.checked);
     store(HEADING_SKIP_H1_KEY, headingSkipH1 ? '1' : '0');
+    var footnoteSelect = document.getElementById('settings-footnote-mode');
+    footnoteMode = footnoteSelect && footnoteSelect.value === 'end' ? 'end' : 'local';
+    store(FOOTNOTE_MODE_KEY, footnoteMode);
+    if (SF.markdown && SF.markdown.setFootnoteMode) SF.markdown.setFootnoteMode(footnoteMode);
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
@@ -6965,7 +6995,12 @@
     SF.regmap.refreshFigures(doc);
     SF.regmap.refreshFigures(preview);
     if (regModalOpen('register-editor')) updateRegFieldRanges();
-    if ((headingNumbering !== oldHeadingNumbering || headingSkipH1 !== oldHeadingSkipH1) && docLoaded) {
+    if ((headingNumbering !== oldHeadingNumbering || headingSkipH1 !== oldHeadingSkipH1 ||
+         footnoteMode !== oldFootnoteMode) && docLoaded) {
+      if (footnoteMode !== oldFootnoteMode) {
+        mdHtmlCache = Object.create(null);
+        mdHtmlCacheOrder = [];
+      }
       if (view === 'wysiwyg') renderDoc();
       else if (view === 'split') renderPreview();
     }
@@ -8062,6 +8097,19 @@
     var targetId = el.id || '';
     for (var j = 0; j < figs.length; j++) if (figs[j].id === targetId) return figs[j];
     return null;
+  }
+
+  async function jumpToFootnoteSource(id) {
+    if (!id || !isEditable()) return;
+    var lines = markdownNow().split('\n');
+    var needle = '[^' + id + ']';
+    var line = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].replace(/^\s+/, '').indexOf(needle + ':') === 0) { line = i; break; }
+    }
+    if (line < 0) { SF.toast('未找到脚注定义：' + id); return; }
+    if (view !== 'source') await setView('source');
+    jumpToLine(line);
   }
 
   function removeFigureCaption(fig) {
