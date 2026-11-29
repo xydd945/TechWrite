@@ -37,15 +37,15 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.15.6
+### 2. TechWriter v1.15.7
 
-- **安装版**：运行 `TechWriter_1.15.6_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.15.6_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.15.7_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.15.7_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
 下载：
 
-- GitHub：<https://github.com/xydd945/TechWrite/releases/tag/v1.15.6>
-- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.15.6>
+- GitHub：<https://github.com/xydd945/TechWrite/releases/tag/v1.15.7>
+- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.15.7>
 
 ## 十分钟上手 FPGA 文档
 
@@ -359,7 +359,7 @@ TechWriter 按技术文档方式编号：
 
 ## 版本与反馈
 
-当前版本 **v1.15.6**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.15.7**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
