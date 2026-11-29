@@ -797,14 +797,54 @@
     }, true);
   }
 
+  /* 图谱删除的撤销栈：删除标题/锚点/笔记/图片前记录 Markdown 与标注快照。
+     只覆盖图谱触发的删除，不介入源码/渲染编辑器的原生撤销。 */
+  var graphUndoStack = [];
+  var GRAPH_UNDO_LIMIT = 20;
+  function captureGraphUndo(label) {
+    if (!current.path || !isEditable() || current.kind !== 'md') return;
+    try {
+      graphUndoStack.push({
+        path: current.path,
+        md: markdownNow(),
+        annotations: annotations ? JSON.parse(JSON.stringify(annotations.getList())) : [],
+        label: label || '删除节点',
+        at: Date.now()
+      });
+      if (graphUndoStack.length > GRAPH_UNDO_LIMIT) graphUndoStack.shift();
+    } catch (e) { /* 快照失败不影响删除本身 */ }
+  }
+  async function undoGraphEdit() {
+    if (!graphUndoStack.length) return false;
+    if (!current.path || !isEditable() || current.kind !== 'md') return false;
+    var entry = graphUndoStack[graphUndoStack.length - 1];
+    if (entry.path !== current.path) {
+      SF.toast('最近的图谱删除不属于当前文档，无法撤销');
+      return false;
+    }
+    graphUndoStack.pop();
+    if (annotations) annotations.load(JSON.parse(JSON.stringify(entry.annotations || [])));
+    await replaceMarkdown(entry.md);
+    scheduleNodeGraph(30, true);
+    SF.toast('已撤销' + entry.label);
+    return true;
+  }
+  function isTextEditingFocus() {
+    var ae = document.activeElement;
+    if (!ae) return false;
+    if (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') return true;
+    return !!ae.isContentEditable;
+  }
   function deleteGraphNode(node) {
     if (!node) return false;
     if (node.type === 'note') {
+      captureGraphUndo('删除笔记');
       if (annotations && annotations.remove) annotations.remove(node.annotId);
       scheduleNodeGraph(30, true);
       return true;
     }
     if (node.type === 'anchor') {
+      captureGraphUndo('删除锚点');
       if (view === 'wysiwyg') {
         if (SF.links.removeAnchorDom(doc, node.anchorId)) markDirty();
         refreshLinksPanel();
@@ -818,6 +858,7 @@
     if (node.type === 'heading') {
       var heading = node.el;
       if (!heading || !heading.parentNode) return false;
+      captureGraphUndo('删除层级');
       heading.parentNode.removeChild(heading);
       markDirty();
       scheduleSave();
@@ -827,6 +868,7 @@
     if (node.type === 'image') {
       var img = node.el;
       if (!img || !img.parentNode) return false;
+      captureGraphUndo('删除图片');
       var fig = img.closest ? img.closest('figure.sf-fig') : null;
       if (fig && fig.querySelectorAll('img').length <= 1) fig.parentNode.removeChild(fig);
       else img.parentNode.removeChild(img);
@@ -12054,6 +12096,13 @@
     bindRegisters();
 
     document.addEventListener('keydown', function (event) {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+        /* 焦点在源码/渲染编辑器时交给原生撤销；在画布/侧栏时撤销最近的图谱删除。 */
+        if (!isTextEditingFocus() && graphUndoStack.length) {
+          event.preventDefault();
+          undoGraphEdit();
+        }
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
         saveNow(true);
