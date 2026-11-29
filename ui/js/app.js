@@ -827,38 +827,114 @@
     }, true);
   }
 
-  /* 图谱删除的撤销栈：删除标题/锚点/笔记/图片前记录 Markdown 与标注快照。
-     只覆盖图谱触发的删除，不介入源码/渲染编辑器的原生撤销。 */
-  var graphUndoStack = [];
-  var GRAPH_UNDO_LIMIT = 20;
-  function captureGraphUndo(label) {
-    if (!current.path || !isEditable() || current.kind !== 'md') return;
-    try {
-      graphUndoStack.push({
-        path: current.path,
-        md: markdownNow(),
-        annotations: annotations ? JSON.parse(JSON.stringify(annotations.getList())) : [],
-        label: label || '删除节点',
-        at: Date.now()
-      });
-      if (graphUndoStack.length > GRAPH_UNDO_LIMIT) graphUndoStack.shift();
-    } catch (e) { /* 快照失败不影响删除本身 */ }
+  /* 文档级统一撤销：Markdown + 标注 + 图谱 sidecar。
+     文字输入仍走原生撤销；应用命令/图谱操作前压栈。 */
+  var appUndoStack = [];
+  var APP_UNDO_LIMIT = 40;
+  var appUndoSuppress = false;
+  var appUndoArmed = false;
+
+  function cloneJson(value) {
+    try { return value == null ? value : JSON.parse(JSON.stringify(value)); } catch (e) { return null; }
   }
-  async function undoGraphEdit() {
-    if (!graphUndoStack.length) return false;
-    if (!current.path || !isEditable() || current.kind !== 'md') return false;
-    var entry = graphUndoStack[graphUndoStack.length - 1];
-    if (entry.path !== current.path) {
-      SF.toast('最近的图谱删除不属于当前文档，无法撤销');
-      return false;
+
+  function snapshotDocumentState() {
+    if (!current.path || !isEditable() || current.kind !== 'md') return null;
+    var state = {
+      path: current.path,
+      md: markdownNow(),
+      annotations: annotations ? cloneJson(annotations.getList()) : [],
+      terms: typeof termTables !== 'undefined' ? cloneJson(termTables) : null,
+      activeTermTableId: typeof activeTermTableId !== 'undefined' ? activeTermTableId : '',
+      sidecar: kbMap && kbMap.exportViewState ? kbMap.exportViewState() : null
+    };
+    return state;
+  }
+
+  function sameSnapshot(a, b) {
+    if (!a || !b) return false;
+    return a.path === b.path && a.md === b.md &&
+      JSON.stringify(a.annotations || []) === JSON.stringify(b.annotations || []) &&
+      JSON.stringify(a.terms || []) === JSON.stringify(b.terms || []) &&
+      JSON.stringify(a.sidecar || {}) === JSON.stringify(b.sidecar || {});
+  }
+
+  function captureAppUndo(label) {
+    if (appUndoSuppress) return false;
+    var state = snapshotDocumentState();
+    if (!state) return false;
+    var top = appUndoStack[appUndoStack.length - 1];
+    if (sameSnapshot(top, state)) {
+      if (label) top.label = label;
+      appUndoArmed = true;
+      return true;
     }
-    graphUndoStack.pop();
-    if (annotations) annotations.load(JSON.parse(JSON.stringify(entry.annotations || [])));
-    await replaceMarkdown(entry.md);
-    scheduleNodeGraph(30, true);
-    SF.toast('已撤销' + entry.label);
+    state.label = label || '编辑';
+    state.at = Date.now();
+    appUndoStack.push(state);
+    if (appUndoStack.length > APP_UNDO_LIMIT) appUndoStack.shift();
+    appUndoArmed = true;
     return true;
   }
+
+  async function undoAppEdit() {
+    if (!appUndoStack.length) return false;
+    if (!current.path || !isEditable() || current.kind !== 'md') return false;
+    var entry = appUndoStack[appUndoStack.length - 1];
+    if (entry.path !== current.path) {
+      SF.toast('最近的撤销记录不属于当前文档');
+      return false;
+    }
+    appUndoStack.pop();
+    appUndoArmed = false;
+    appUndoSuppress = true;
+    try {
+      if (annotations && entry.annotations) annotations.load(cloneJson(entry.annotations));
+      if (entry.terms) {
+        termTables = cloneJson(entry.terms);
+        activeTermTableId = entry.activeTermTableId || (termTables[0] && termTables[0].id) || '';
+        saveTermTables();
+        renderTermTableSelect();
+        renderTerms();
+        refreshTermHighlights();
+      }
+      await replaceMarkdown(entry.md);
+      if (kbMap && kbMap.importViewState && entry.sidecar) {
+        await Promise.resolve(kbMap.importViewState(entry.sidecar));
+      }
+      scheduleNodeGraph(40, true);
+      SF.toast('已撤销' + (entry.label || '上一步操作'));
+      return true;
+    } finally {
+      appUndoSuppress = false;
+      appUndoArmed = appUndoStack.length > 0;
+    }
+  }
+
+  function captureGraphUndo(label) { return captureAppUndo(label || '图谱操作'); }
+  function undoGraphEdit() { return undoAppEdit(); }
+
+  if (doc) doc.addEventListener('beforeinput', function () { appUndoArmed = false; });
+  if (source) source.addEventListener('beforeinput', function () { appUndoArmed = false; });
+  document.addEventListener('beforeinput', function () { appUndoArmed = false; }, true);
+  /* 标注/术语/图表侧栏的操作入口在调用各自模块前统一压栈；
+     这些模块的回调只能拿到“已修改”状态，拿不到修改前快照。 */
+  document.addEventListener('pointerdown', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#annot-list, #annot-toolbar, #annot-editor, #term-list, #term-toolbar, #term-editor, #fig-list, #fig-toolbar, #kb-panel, #kb-canvas-wrap')) {
+      captureAppUndo('标注/术语/图表/图谱');
+    } else if (target.closest('#settings-kb-node-colors, #settings-kb-force, #settings-kb-edge-matrix')) {
+      captureAppUndo('图谱设置');
+    }
+  }, true);
+  document.addEventListener('change', function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    if (target.closest('#settings-kb-node-colors, #settings-kb-force, #settings-kb-edge-matrix')) {
+      captureAppUndo('图谱设置');
+    }
+  }, true);
   function isTextEditingFocus() {
     var ae = document.activeElement;
     if (!ae) return false;
@@ -1061,7 +1137,7 @@
       countEl: document.getElementById('annot-count'),
       toolbar: document.getElementById('annot-toolbar'),
       editorEl: document.getElementById('annot-editor'),
-      onChange: function () { saveAnnotations(); markDirty(); scheduleSave(); if (kbMap) scheduleNodeGraph(40, true); },
+      onChange: function () { saveAnnotations(); markDirty(); scheduleSave(); appUndoArmed = true; if (kbMap) scheduleNodeGraph(40, true); },
       onBeforeJump: function () {
         if (view !== 'wysiwyg') return setView('wysiwyg');
       },
@@ -3114,6 +3190,7 @@
     return name + ' ' + n;
   }
   function addTermTable(name, tableTerms) {
+    captureAppUndo('新建术语表');
     var table = {
       id: newTermId(),
       name: uniqueTableName(name),
@@ -3146,6 +3223,7 @@
     if (!table) return;
     var name = promptTermTableName('重命名术语表', table.name);
     if (!name || name === table.name) return;
+    captureAppUndo('重命名术语表');
     table.name = uniqueTableName(name, table.id);
     saveTermTables();
     renderTermTableSelect();
@@ -3161,7 +3239,8 @@
     var table = activeTermTable();
     if (!table) return;
     if (termTables.length === 1) { SF.toast('至少保留一个术语表'); return; }
-    if (!window.confirm('删除术语表「' + table.name + '」（' + table.terms.length + ' 条）？此操作不可撤销。')) return;
+    if (!window.confirm('删除术语表「' + table.name + '」（' + table.terms.length + ' 条）？')) return;
+    captureAppUndo('删除术语表');
     termTables = termTables.filter(function (item) { return item.id !== table.id; });
     activeTermTableId = termTables[0].id;
     syncActiveTerms();
@@ -3410,6 +3489,7 @@
   }
   function deleteTerm(term) {
     if (!term) return;
+    captureAppUndo('删除术语');
     var table = activeTermTable();
     if (table) table.terms = table.terms.filter(function (t) { return t.id !== term.id; });
     terms = terms.filter(function (t) { return t.id !== term.id; });
@@ -3536,6 +3616,7 @@
     });
   }
   function openTermEditor(initial) {
+    captureAppUndo('编辑术语');
     termPending = initial || {};
     var quoteEl = document.getElementById('term-quote');
     var quote = String(termPending.quote || '');
@@ -3619,6 +3700,7 @@
       renderTerms();
       refreshTermHighlights();
       closeTermEditor();
+      appUndoArmed = true;
       SF.toast('已更新术语「' + label + '」');
       return;
     }
@@ -3641,6 +3723,7 @@
     refreshTermHighlights();
     closeTermEditor();
     SF.toast('已添加术语「' + label + '」');
+    appUndoArmed = true;
   }
   function bindTermEditor() {
     var editor = document.getElementById('term-editor');
@@ -7800,6 +7883,7 @@
     if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」侧栏选择一项'); return; }
     var input = window.prompt('题注文字（留空则删除题注）', fig.caption || '');
     if (input === null) return;
+    captureAppUndo('修改题注');
     var text = input.replace(/\s+/g, ' ').trim();
     var lines = markdownNow().split('\n');
     if (fig.captionLine >= 0 && fig.captionLine < lines.length) {
@@ -7813,6 +7897,7 @@
     figFocusIndex = typeof fig.index === 'number' ? fig.index : figFocusIndex;
     replaceMarkdown(lines.join('\n'));
     if (text && fig.kind === 'image') renamePastedImageByCaption(fig, text);
+    appUndoArmed = true;
     SF.toast(text ? '题注已更新，与' + figureKindLabel(fig.kind) + '绑定' : '题注已删除');
   }
 
@@ -8144,6 +8229,7 @@
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (view !== 'wysiwyg') { SF.toast('请在渲染视图中选择内容后再创建锚点'); return; }
     if (!payload || !payload.quote) { SF.toast('请先选中一段内容'); return; }
+    captureAppUndo('创建锚点');
     var label = SF.links.cleanLabel(payload.quote, 60);
     var added = SF.links.insertAnchor(payload, label);
     if (!added) { SF.toast('无法在此处创建锚点'); return; }
@@ -8162,6 +8248,7 @@
     }
     var label = window.prompt('新锚点名称', '');
     if (label === null) return;
+    captureAppUndo('创建锚点');
     label = SF.links.cleanLabel(label, 60);
     var id = SF.links.newAnchorId();
     insertMarkdownAtEnd(SF.links.marker(id, label));
@@ -8327,6 +8414,7 @@
   function removeLinkFromEditor() {
     var link = linkEditing && linkEditing.existing;
     if (!link || !doc.contains(link)) { closeLinkEditor(); return; }
+    captureAppUndo('移除链接');
     var parent = link.parentNode;
     while (link.firstChild) parent.insertBefore(link.firstChild, link);
     parent.removeChild(link);
@@ -8337,6 +8425,7 @@
     refreshLinksPanel();
     renderSections(true);
     if (kbMap) scheduleNodeGraph(40, true);
+    appUndoArmed = true;
     SF.toast('已移除链接');
   }
 
@@ -8353,6 +8442,7 @@
       if (!href) { SF.toast('网址需以 http://、https:// 或 mailto: 开头'); return; }
     }
     if (!href) { SF.toast('请填写网址或选择文内位置'); return; }
+    captureAppUndo('编辑链接');
     if (href.charAt(0) === '#' && textEl.value.trim() === '') text = '链接';
     if (linkEditing.mode === 'wysiwyg') {
       /* 选区已经在链接里：只更新 href/文字，绝不重复套 <a>。 */
@@ -8417,6 +8507,7 @@
     refreshLinksPanel();
     renderSections(true);
     if (kbMap) scheduleNodeGraph(40, true);
+    appUndoArmed = true;
     SF.toast('已插入链接');
   }
 
@@ -8733,6 +8824,7 @@
     return false;
   }
   async function replaceMarkdown(md) {
+    if (!appUndoSuppress && md !== current.md) captureAppUndo('编辑');
     current.md = md;
     mdDirty = false;
     saveAnnotations();
@@ -12324,10 +12416,10 @@
 
     document.addEventListener('keydown', function (event) {
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
-        /* 焦点在源码/渲染编辑器时交给原生撤销；在画布/侧栏时撤销最近的图谱删除。 */
-        if (!isTextEditingFocus() && graphUndoStack.length) {
+        /* 文字输入交给原生撤销；应用命令后即使焦点回到编辑器，也优先撤销应用操作。 */
+        if ((!isTextEditingFocus() || appUndoArmed) && appUndoStack.length) {
           event.preventDefault();
-          undoGraphEdit();
+          undoAppEdit();
         }
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -12394,8 +12486,10 @@
     if (cmd === 'link') { openLinkEditor({}); return; }
     if (cmd === 'table') { openTableEditor(null, view === 'wysiwyg' ? 'caret' : 'source'); return; }
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureAppUndo('编辑');
     if (view === 'wysiwyg') runWysiwygCommand(cmd);
     else runSourceCommand(cmd);
+    appUndoArmed = true;
     markDirty();
     scheduleSave();
     scheduleOutline();
@@ -12502,6 +12596,7 @@
   }
   function saveTableEditor() {
     if (!tablePending) return;
+    captureAppUndo('插入/编辑表格');
     var cols = Math.max(1, Math.min(12, parseInt(document.getElementById('table-cols').value, 10) || 3));
     var rows = Math.max(1, Math.min(30, parseInt(document.getElementById('table-rows').value, 10) || 4));
     var pending = tablePending;
@@ -12541,6 +12636,7 @@
       scheduleCount();
     }
     SF.toast('已插入 ' + rows + '×' + cols + ' 表格');
+    appUndoArmed = true;
   }
 
   function insertCodeBlockHtml() {
@@ -12551,6 +12647,7 @@
 
   function insertTimingTemplate() {
     if (!isEditable() || current.kind !== 'md') { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureAppUndo('插入时序图');
     var body = [
       '{',
       '  "signal": [',
@@ -12602,6 +12699,7 @@
     }
     markDirty();
     scheduleSave();
+    appUndoArmed = true;
     SF.toast('已插入时序图模板与题注');
   }
 
@@ -12618,6 +12716,7 @@
       tex = tex.slice(2, -2).trim();
     }
     if (!tex) return;
+    captureAppUndo('插入公式');
     if (view === 'wysiwyg') {
       restoreCaret();
       var html = '<span class="sf-math" contenteditable="false" data-tex="' +
@@ -12697,6 +12796,7 @@
 
   async function insertImages(files) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureAppUndo('插入图片');
     var rels = [];
     for (var i = 0; i < files.length; i++) {
       try { rels.push(await persistImage(files[i])); }
@@ -12724,6 +12824,7 @@
     markDirty();
     scheduleSave();
     scheduleOutline();
+    appUndoArmed = true;
     SF.toast('图片已保存到 assets/');
   }
 

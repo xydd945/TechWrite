@@ -6585,6 +6585,22 @@ window.SF.nodegraph = (function () {
         });
       });
     }
+    function exportViewState() {
+      try { return JSON.parse(JSON.stringify(sidecar || {})); } catch (e) { return null; }
+    }
+    function importViewState(state) {
+      if (!state || typeof state !== 'object') return false;
+      try {
+        sidecar = JSON.parse(JSON.stringify(state));
+        nodeColorOverrides = Object.assign(Object.create(null), sidecar.colors || {});
+        viewBaseLinks = (sidecar.links || []).map(function (link) {
+          return { id: link.id, from: link.from, to: link.to && { kind: link.to.kind, id: link.to.id, url: link.to.url } };
+        });
+        saveSidecar();
+        return refresh(false, true);
+      } catch (e) { return false; }
+    }
+
     function saveSidecar() {
       if (!workspaceGraph) return;
       var currentPath = graphDocAbs(docPath);
@@ -7892,6 +7908,8 @@ window.SF.nodegraph = (function () {
       saveUserFieldPreset: fieldSaveUserPreset,
       applyUserFieldPreset: fieldApplyUserPreset,
       deleteUserFieldPreset: fieldDeleteUserPreset,
+      exportViewState: exportViewState,
+      importViewState: importViewState,
       headingColorSchemes: headingColorSchemes,
       headingColorEntries: headingColorEntries,
       setHeadingColor: setHeadingColor,
