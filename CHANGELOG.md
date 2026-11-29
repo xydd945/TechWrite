@@ -1,5 +1,5 @@
 # 变更记录
-## 2026-11-29（周日）· 未发布
+## 2026-11-29 · v1.15.1
 
 - 电路示例修复：补齐 CircuitJS 懒加载元素类分块（140 个 `*Elm-*.js`，约 1.1 MB），修复 33 个 XML 格式示例载入时报 `Cannot read properties of null (reading 'undumpXml')` 的问题；366 个示例（`blank.txt` 为空电路）现已全部离线可载入，`opamp.txt` 替换为官方最新版本，菜单名改为「运算放大器」。
 - Markdown 定义列表：术语一行、定义行以 `: ` 开头（同一术语可跟多条定义），渲染为 `dl.sf-dl`；Turndown 规则 `sfDefinitionList` 保证保存时原样写回，测试扩到 18 项。

@@ -1243,6 +1243,17 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.15.1 · 2026-11-29</summary>
+        <ul>
+          <li><b>电路示例修复：</b>补齐 CircuitJS 元素类分块，XML 格式示例（如 Full Adder (nested)、Crystal Oscillator）不再载入失败。</li>
+          <li><b>示例对齐官方：</b>opamp.txt 换为官方版本，366 个示例与 falstad.com/circuit 一致，离线可用。</li>
+          <li><b>Markdown 定义列表：</b>术语行 + 以 <code>: </code> 开头的定义行，渲染为定义列表，保存时原样写回。</li>
+          <li><b>保存冲突保护：</b>保存前发现磁盘被其他窗口、协作者或外部编辑器修改时先确认，取消则保留对方内容。</li>
+          <li><b>FPGA 验证技能：</b>内置技能新增 <code>fpga-verification</code>（TB 结构、UVM/cocotb/Verilator 选型、覆盖率与回归、SVA/形式验证）。</li>
+          <li><b>发行包：</b>NSIS 安装器、MSI 与 portable 重新构建。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.15.0 · 2026-11-28</summary>
         <ul>
           <li><b>Markdown 扩展语法：</b>提示块、脚注、<code>==高亮==</code>、上下标与任务列表，渲染视图保存时原样写回，大小文档表现一致。</li>
