@@ -95,6 +95,8 @@ window.SF.createSlashMenu = function (options) {
     var query = text.slice(slashStart + 1, offset);
     if (query.length > 24) return null;
     if (/\s/.test(query)) return null;
+    /* /ref{...} 是正文交叉引用，不是斜杠命令；输入到 { 时让菜单退出。 */
+    if (/^ref\{/i.test(query)) return null;
     /* http:// 里的斜杠不是命令触发。 */
     if (text.charAt(slashStart - 1) === ':' || text.charAt(slashStart + 1) === '/') return null;
     return { mode: 'inline', block: block, slashStart: slashStart, caret: offset, query: query, selection: null };

@@ -194,7 +194,123 @@
     if (document.hidden) hoverCardHide();
   });
 
-  function showLinkInfo(info) {
+  /* 在渲染视图里输入完 /ref{...} 的 } 后立即转成原子引用。
+     源码视图不转换；转换前的 Markdown 快照支持 Ctrl+Z 还原 token。 */
+  function convertLiveFigureRef() {
+    if (view !== 'wysiwyg' || !doc || appUndoSuppress) return;
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+    var range = sel.getRangeAt(0);
+    var node = range.startContainer;
+    if (!node || node.nodeType !== 3) return;
+    var host = node.parentNode;
+    if (!host || !host.closest || host.closest('pre,code,a,figcaption,script,style')) return;
+    var before = node.nodeValue.slice(0, range.startOffset);
+    var match = before.match(/\/ref\{([^{}]+)\}$/);
+    if (!match) return;
+    var key = match[1].trim();
+    if (!key) return;
+    captureAppUndo('插入图表引用');
+    var map = SF.markdown && SF.markdown.figureRefMap ? SF.markdown.figureRefMap(doc) : {};
+    var entry = map[key] || map[key.replace(/^fig:/, '')];
+    var atom = document.createElement(entry ? 'a' : 'span');
+    atom.className = entry ? 'sf-ref' : 'sf-ref sf-ref-broken';
+    atom.setAttribute('contenteditable', 'false');
+    atom.setAttribute('data-ref-key', key);
+    if (entry) {
+      atom.setAttribute('href', '#' + entry.id);
+      atom.textContent = entry.prefix + ' ' + entry.number;
+    } else {
+      atom.textContent = '图 ?';
+      atom.title = '未找到图表引用：' + key;
+    }
+    var start = range.startOffset - match[0].length;
+    var frag = document.createDocumentFragment();
+    if (start > 0) frag.appendChild(document.createTextNode(node.nodeValue.slice(0, start)));
+    frag.appendChild(atom);
+    if (range.startOffset < node.nodeValue.length) {
+      frag.appendChild(document.createTextNode(node.nodeValue.slice(range.startOffset)));
+    }
+    node.parentNode.replaceChild(frag, node);
+    var nextRange = document.createRange();
+    nextRange.setStartAfter(atom);
+    nextRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+    appUndoArmed = true;
+    markDirty();
+    scheduleSave();
+  }
+
+  function refreshLiveFigureRefs(root) {
+    if (!root || !SF.markdown || !SF.markdown.figureRefMap) return;
+    var map = SF.markdown.figureRefMap(root);
+    if (!map) return;
+    Array.prototype.forEach.call(root.querySelectorAll('.sf-ref[data-ref-key], .sf-ref-broken[data-ref-key]'), function (atom) {
+      var key = atom.getAttribute('data-ref-key') || '';
+      var entry = map[key] || map[key.replace(/^fig:/, '')];
+      if (entry) {
+        atom.setAttribute('href', '#' + entry.id);
+        atom.textContent = entry.prefix + ' ' + entry.number;
+        atom.classList.remove('sf-ref-broken');
+        atom.removeAttribute('title');
+      } else {
+        atom.removeAttribute('href');
+        atom.textContent = '图 ?';
+        atom.classList.add('sf-ref-broken');
+        atom.title = '未找到图表引用：' + key;
+      }
+    });
+  }
+
+  doc.addEventListener('input', function (event) {
+    if (!event.data || event.data !== '}') return;
+    setTimeout(convertLiveFigureRef, 0);
+  });
+
+  doc.addEventListener('dblclick', function (event) {
+    var atom = event.target && event.target.closest ? event.target.closest('a.sf-ref, .sf-ref-broken') : null;
+    if (!atom) return;
+    event.preventDefault();
+    var oldKey = atom.getAttribute('data-ref-key') || '';
+    var input = window.prompt('修改图表引用 key（如 fig:handshake）', oldKey);
+    if (input === null) return;
+    var key = String(input).trim();
+    if (!key || key === oldKey) return;
+    captureAppUndo('修改图表引用');
+    var map = SF.markdown && SF.markdown.figureRefMap ? SF.markdown.figureRefMap(doc) : {};
+    var entry = map[key] || map[key.replace(/^fig:/, '')];
+    atom.setAttribute('data-ref-key', key);
+    atom.classList.toggle('sf-ref-broken', !entry);
+    if (entry) {
+      atom.setAttribute('href', '#' + entry.id);
+      atom.textContent = entry.prefix + ' ' + entry.number;
+      atom.removeAttribute('title');
+    } else {
+      atom.removeAttribute('href');
+      atom.textContent = '图 ?';
+      atom.title = '未找到图表引用：' + key;
+    }
+    appUndoArmed = true;
+    markDirty();
+    scheduleSave();
+  });
+
+  /* 原子引用被 Backspace/Delete 删除前先压栈，保证删除也能 Ctrl+Z。 */
+  doc.addEventListener('keydown', function (event) {
+    if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+    var range = sel.getRangeAt(0);
+    var node = range.startContainer;
+    if (!node || node.nodeType !== 3 || !node.parentNode) return;
+    var atom = event.key === 'Backspace' ? node.previousSibling : node.nextSibling;
+    if (!atom || !atom.classList || !atom.classList.contains('sf-ref')) return;
+    captureAppUndo('删除图表引用');
+    setTimeout(function () { markDirty(); scheduleSave(); }, 0);
+  }, true);
+
+
     if (!info) return;
     var figure = null;
     if (info.internal && info.href && info.href.charAt(0) === '#') {
@@ -226,6 +342,7 @@
       }, 'link', info.target);
       return;
     }
+  function showLinkInfo(info) {
     var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
     var meta = info.href || '';
     infoText('链接', label, meta, 'link');
@@ -12651,6 +12768,7 @@
     }
     SF.toast('已插入 ' + rows + '×' + cols + ' 表格');
     appUndoArmed = true;
+    refreshLiveFigureRefs(doc);
   }
 
   function insertCodeBlockHtml() {
@@ -12714,6 +12832,7 @@
     markDirty();
     scheduleSave();
     appUndoArmed = true;
+    refreshLiveFigureRefs(doc);
     SF.toast('已插入时序图模板与题注');
   }
 
@@ -12828,6 +12947,7 @@
       }).join('');
       document.execCommand('insertHTML', false, html + '<p><br></p>');
       if (SF.markdown && SF.markdown.numberFigures) SF.markdown.numberFigures(doc);
+      refreshLiveFigureRefs(doc);
       var paragraphs = $$('p', doc);
       var last = paragraphs[paragraphs.length - 1];
       if (last) focusEnd(last);

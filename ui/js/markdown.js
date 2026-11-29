@@ -110,7 +110,7 @@ window.SF.markdown = (function () {
     });
   }
 
-  function numberFigures(root) {
+  function collectFigureRefs(root) {
     if (!root) return {};
     var figures = [];
     SF.$$('figure', root).forEach(function (figure) {
@@ -151,6 +151,11 @@ window.SF.markdown = (function () {
       /* 方便直接写题注名：不在多个图重名时可用；稳定引用仍推荐 {#fig:xxx}。 */
       if (info.title && !map[info.title]) map[info.title] = entry;
     });
+    return map;
+  }
+
+  function numberFigures(root) {
+    var map = collectFigureRefs(root);
     replaceFigureRefs(root, map);
     return map;
   }
@@ -1428,6 +1433,7 @@ window.SF.markdown = (function () {
     parseReferences: parseReferences,
     parseFigures: parseFigures,
     numberFigures: numberFigures,
+    figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,
     formatTables: formatTables,
     slugify: slugify

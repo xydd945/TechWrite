@@ -300,6 +300,8 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 
 `/ref{fig:arch}` 会渲染成可点击的「图 1」，悬停显示图片预览；标签本身不会出现在题注里。未写 `{#fig:...}` 时可用自动 ID（如 `/ref{fig-image-1}`、`/ref{fig-timing-1}`），也可以直接写题注文字；长期文档建议用稳定标签。引用和图表锚点都不进入节点图谱。
 
+在渲染视图里输入 `/ref{...}` 时，敲下最后一个 `}` 就会变成原子引用；双击引用可改 key，`Ctrl+Z` 恢复 `/ref{...}` 原文，`Backspace` 删除整个引用。
+
 <p align="center">
   <img src="docs/images/timing-waveform.png" alt="渲染视图里的 WaveDrom 时序图与寄存器映射表" width="100%">
 </p>
