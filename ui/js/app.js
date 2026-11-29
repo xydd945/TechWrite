@@ -272,7 +272,22 @@
     setTimeout(convertLiveFigureRef, 0);
   });
 
+  function toggleSpoiler(el) {
+    if (!el) return;
+    var revealed = !el.classList.contains('revealed');
+    el.classList.toggle('revealed', revealed);
+    el.setAttribute('aria-expanded', revealed ? 'true' : 'false');
+    el.setAttribute('title', revealed ? '点击隐藏剧透' : '点击显示剧透');
+  }
+
   doc.addEventListener('click', function (event) {
+    var spoiler = event.target && event.target.closest ? event.target.closest('.md-spoiler') : null;
+    if (spoiler) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSpoiler(spoiler);
+      return;
+    }
     var toggle = event.target && event.target.closest ? event.target.closest('.md-fn-toggle') : null;
     if (toggle) {
       event.preventDefault();
@@ -290,6 +305,23 @@
     event.preventDefault();
     event.stopPropagation();
     jumpToFootnoteSource(edit.getAttribute('data-fn-id') || '');
+  });
+
+  if (preview) {
+    preview.addEventListener('click', function (event) {
+      var spoiler = event.target && event.target.closest ? event.target.closest('.md-spoiler') : null;
+      if (!spoiler) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleSpoiler(spoiler);
+    });
+  }
+  document.addEventListener('keydown', function (event) {
+    var target = event.target;
+    if (!target || !target.classList || !target.classList.contains('md-spoiler')) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleSpoiler(target);
   });
 
   doc.addEventListener('dblclick', function (event) {

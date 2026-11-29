@@ -55,6 +55,19 @@ function renderDiv(src) {
 }
 function count(div, sel) { return div.querySelectorAll(sel).length; }
 
+test('剧透：||文字|| 渲染为可揭示节点，代码内不处理', function () {
+  const div = renderDiv('普通 ||秘密内容|| 与 `||代码||`。\n');
+  const spoilers = div.querySelectorAll('.md-spoiler');
+  assert.equal(spoilers.length, 1);
+  assert.equal(spoilers[0].textContent, '秘密内容');
+  assert.equal(spoilers[0].getAttribute('role'), 'button');
+  assert.equal(spoilers[0].getAttribute('aria-expanded'), 'false');
+  assert.ok(div.querySelector('code'));
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('||秘密内容||') >= 0, '剧透往返丢失：\n' + back);
+  assert.ok(back.indexOf('`||代码||`') >= 0, '代码里的竖线被改坏：\n' + back);
+});
+
 test('脚注：定义写在哪里就在哪里显示', function () {
   const div = renderDiv('正文[^a] 与[^b]。\n\n[^a]: 第一条 **加粗**。\n[^b]: 第二条。\n');
   assert.equal(count(div, 'sup.md-fn-ref'), 2);

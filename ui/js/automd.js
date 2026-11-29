@@ -117,6 +117,7 @@ window.SF.createAutoMarkdown = function (options) {
       { re: /\*\*([^*\n]+)\*\*$/, tag: 'strong', inner: 1 },
       { re: /__([^_\n]+)__$/, tag: 'strong', inner: 1 },
       { re: /~~([^~\n]+)~~$/, tag: 'del', inner: 1 },
+      { re: /\|\|([^|\n]+)\|\|$/, tag: 'span', inner: 1, attrs: { 'class': 'md-spoiler', 'role': 'button', 'tabindex': '0', 'aria-expanded': 'false', 'title': '点击显示剧透' } },
       { re: /`([^`\n]+)`$/, tag: 'code', inner: 1 },
       { re: /\[([^\]\n]+)\]\(([^)\s]+)\)$/, tag: 'a', link: true }
     ];
@@ -141,7 +142,7 @@ window.SF.createAutoMarkdown = function (options) {
         var href = match[2];
         el = makeElement('a', match[1], { href: href });
       } else {
-        el = makeElement(rule.tag, match[rule.inner]);
+        el = makeElement(rule.tag, match[rule.inner], rule.attrs);
       }
       replaceTextNodeRange(info.node, start, text.length, el);
       onChange('inline');

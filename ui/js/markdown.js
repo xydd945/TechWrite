@@ -846,6 +846,58 @@ window.SF.markdown = (function () {
     nodes.forEach(markTextNode);
   }
 
+  /* ||剧透||：默认遮挡，点击/Enter/空格揭示；不处理代码与已有剧透。 */
+  function spoilerTextNode(node) {
+    var text = node.nodeValue || '';
+    var last = 0;
+    var cursor = 0;
+    var frag = null;
+    while (cursor < text.length) {
+      var start = text.indexOf('||', cursor);
+      if (start < 0) break;
+      var end = text.indexOf('||', start + 2);
+      if (end < 0) break;
+      var inner = text.slice(start + 2, end);
+      if (!inner.trim() || /[|\n]/.test(inner)) { cursor = start + 2; continue; }
+      var escaped = 0;
+      for (var e = start - 1; e >= 0 && text.charAt(e) === '\\'; e--) escaped += 1;
+      if (escaped % 2 === 1) { cursor = start + 2; continue; }
+      if (!frag) frag = document.createDocumentFragment();
+      if (start > last) frag.appendChild(document.createTextNode(text.slice(last, start)));
+      var spoiler = document.createElement('span');
+      spoiler.className = 'md-spoiler';
+      spoiler.setAttribute('role', 'button');
+      spoiler.setAttribute('tabindex', '0');
+      spoiler.setAttribute('aria-expanded', 'false');
+      spoiler.setAttribute('title', '点击显示剧透');
+      spoiler.textContent = inner;
+      frag.appendChild(spoiler);
+      last = end + 2;
+      cursor = last;
+    }
+    if (!frag) return;
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    if (node.parentNode) node.parentNode.replaceChild(frag, node);
+  }
+
+  function applySpoilers(root) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var parent = node.parentNode;
+        var value = node.nodeValue || '';
+        if (!parent || value.indexOf('||') < 0) return NodeFilter.FILTER_REJECT;
+        if (parent.closest && parent.closest('pre,code,kbd,samp,mark,script,style,.md-alert-title,.md-spoiler,math,.katex,.math-inline')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    }, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    nodes.forEach(spoilerTextNode);
+  }
+
   /* marked 只输出裸 checkbox，这里补上 GitHub 风格的类名。 */
   function applyTaskLists(root) {
     Array.prototype.forEach.call(root.querySelectorAll('li > input[type="checkbox"]'), function (box) {
@@ -992,6 +1044,7 @@ window.SF.markdown = (function () {
   function postProcess(root) {
     applyAlerts(root);
     applyHighlights(root);
+    applySpoilers(root);
     applyTaskLists(root);
     applyDefinitionLists(root);
     applyScripts(root);
@@ -1248,6 +1301,14 @@ window.SF.markdown = (function () {
         return node.nodeName === 'MARK' && node.classList.contains('md-hl');
       },
       replacement: function (content) { return '==' + content + '=='; }
+    });
+    service.addRule('sfSpoiler', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && node.classList.contains('md-spoiler');
+      },
+      replacement: function (content, node) {
+        return '||' + String(node.textContent || '') + '||';
+      }
     });
     service.addRule('sfAlert', {
       filter: function (node) {

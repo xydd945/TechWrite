@@ -1619,3 +1619,12 @@ body.kind-drawio #tabbar,body.kind-circuit #tabbar{right:0}
 /* 画布面板直接钉在视口上，避免 100vh 偏差、页脚高度或滚动残留把画布挤短，露出底部黑框 */
 body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top:92px;
   left:var(--pane-l);right:0;bottom:0;height:auto;max-height:none;z-index:60}
+
+/* ||剧透||：默认遮挡，点击后揭示；打印时直接可读。 */
+.md-spoiler{background:#554b3d;color:transparent;border-radius:3px;padding:0 .2em;cursor:pointer;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;transition:background .12s,color .12s}
+.md-spoiler:hover{background:#665a49}
+.md-spoiler.revealed{background:transparent;color:inherit;cursor:text;padding:0;border-radius:0}
+.md-spoiler:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.md-spoiler.revealed:focus-visible{outline-offset:1px}
+@media print{.md-spoiler{background:transparent!important;color:inherit!important;padding:0!important}}
