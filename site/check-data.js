@@ -8,10 +8,13 @@
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
  *   3. v1.16.0 条目存在，构建状态与发布说明一致（已构建），产物哈希与体积必须来自真实测量；
+ *      已上传的产物，其下载直链必须是该 tag 下的正式资产地址，且 published 托管入口与版本号一致；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
  *   6. references 里登记的文件在仓库中真实存在；
- *   7. site/ 下的 html/css/js 不含任何外部资源引用与网络地址（离线可用）。
+ *   7. site/ 下的 html/css/js 不含任何外部资源引用与网络地址（离线可用）；
+ *      例外：<a> 超链接与发布数据快照里的 Release 下载地址属于「点击后才离开页面」的链接，
+ *      不参与页面加载，不计为外部资源。
  */
 'use strict';
 
@@ -144,8 +147,28 @@ if (data) {
           if (typeof asset.sizeBytes !== 'number' || !isFinite(asset.sizeBytes) || asset.sizeBytes <= 0) {
             fail(id + ' 已构建必须给出正整数体积', asset.kind);
           }
-          if (asset.url !== null && asset.url !== undefined) fail(id + ' 未上传远端时不应给下载直链', asset.kind);
+          if (asset.url !== null && asset.url !== undefined) {
+            const expected =
+              'https://github.com/xydd945/TechWrite/releases/download/v' + release.version + '/' + asset.fileName;
+            if (String(asset.url) !== expected) {
+              fail(id + ' 下载直链不是该 tag 下的正式资产地址', asset.kind + ' → ' + asset.url);
+            }
+          }
         });
+        /* 有直链就必须登记托管入口，且入口地址必须与版本号对得上，避免编造发布页。 */
+        if (release.assets.some((asset) => asset.url)) {
+          const published = release.published;
+          const tagUrl = 'https://github.com/xydd945/TechWrite/releases/tag/v' + release.version;
+          if (!published) {
+            fail(id + ' 有下载直链却缺少 published 托管信息');
+          } else {
+            if (published.github !== tagUrl) fail(id + ' published.github 与版本号不一致', String(published.github));
+            if (published.gitee === undefined) fail(id + ' published 缺少 gitee 字段（无 Release 时应显式写 null）');
+            if (published.gitee && published.gitee !== 'https://gitee.com/wymvelyaten/tech-writer/releases/tag/v' + release.version) {
+              fail(id + ' published.gitee 与版本号不一致', String(published.gitee));
+            }
+          }
+        }
       } else if (release.assets.length) {
         fail(id + ' 历史版本不应登记未核实产物');
       }
@@ -175,7 +198,7 @@ if (data) {
     } else if (current.assets.some((a) => !SHA256.test(String(a.sha256)) || !(a.sizeBytes > 0))) {
       fail('v1.16.0 产物缺少实测 SHA256 或体积');
     } else {
-      pass('v1.16.0 构建状态', '已构建（3 项产物均有实测 SHA256 与体积，url 为空）');
+      pass('v1.16.0 构建状态', '已构建（3 项产物均有实测 SHA256 与体积；安装版/便携版带 Release 直链）');
     }
 
     /* 4. 全局哈希与体积纪律 */
@@ -242,9 +265,17 @@ const files = fs
   .readdirSync(siteDir)
   .filter((name) => /\.(html|css|js)$/i.test(name) && name !== path.basename(__filename));
 
+/* 剔除 <a> 超链接与发布数据快照：它们是用户点击后才跳转的链接，不参与页面加载。 */
+function linkFreeText(name, source) {
+  if (!/\.html$/i.test(name)) return source;
+  return source
+    .replace(/<script type="application\/json" id="releases-inline">[\s\S]*?<\/script>/gi, '')
+    .replace(/<a\b[^>]*>/gi, '<a>');
+}
+
 let external = [];
 files.forEach((name) => {
-  const text = readSite(name);
+  const text = linkFreeText(name, readSite(name));
   const lower = text.toLowerCase();
   if (lower.indexOf(NEEDLE) !== -1) external.push(name + ' 含网络地址片段');
   const urlRef = /url\s*\(\s*['"]?(?!data:)[^)]*\)/gi;

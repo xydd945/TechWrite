@@ -130,7 +130,7 @@
 
     var thead = el('thead');
     var headRow = el('tr');
-    ['产物', '文件名', '状态', 'SHA256', '体积'].forEach(function (name) {
+    ['产物', '文件名', '下载', '状态', 'SHA256', '体积'].forEach(function (name) {
       headRow.appendChild(el('th', null, name));
     });
     append(thead, headRow);
@@ -148,6 +148,20 @@
       }
       if (asset.note) nameCell.appendChild(el('span', 'cell-note', asset.note));
       row.appendChild(nameCell);
+
+      /* 只有登记了真实托管地址（url）才渲染下载链接；未上传的产物显示占位文字，
+         避免页面给出不存在的直链。 */
+      var linkCell = el('td', 'cell-download');
+      if (asset.url) {
+        var link = el('a', 'asset-link', '下载');
+        link.setAttribute('href', asset.url);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noreferrer noopener');
+        linkCell.appendChild(link);
+      } else {
+        linkCell.appendChild(el('span', 'muted', asset.status === 'pending-build' ? '待构建' : '未上传'));
+      }
+      row.appendChild(linkCell);
 
       var statusCell = el('td');
       statusCell.appendChild(badge(asset.status, asset.statusLabel));

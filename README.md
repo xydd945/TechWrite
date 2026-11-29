@@ -42,15 +42,18 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 - **安装版**：运行 `TechWriter_1.16.0_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.16.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.16.0 已在本机构建完成（2026-11-30），校验值如下；**尚未上传 Releases，因此暂无下载直链**，上传后从 Releases 页取上面两个同名文件：
+v1.16.0 已构建并发布（2026-11-30）。校验值如下，直链取自 GitHub Release `v1.16.0`，三条均经 HTTP 200 实测：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
 | `TechWriter_1.16.0_x64-setup.exe` | 26,233,715 B（25.02 MiB） | `a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988` |
 | `TechWriter_1.16.0_x64-portable.zip` | 28,306,315 B（27.00 MiB） | `23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6` |
 
-- GitHub：<https://github.com/xydd945/TechWrite/releases>
-- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/SHA256SUMS-v1.16.0.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.16.0>
+- Gitee：<https://gitee.com/wymvelyaten/tech-writer/tree/v1.16.0>（已推送 tag，暂未创建 Release 资产）
 
 ## 十分钟上手 FPGA 文档
 

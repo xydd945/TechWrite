@@ -457,6 +457,29 @@ table.assets tbody tr:last-child td {
   font-size: 12px;
 }
 
+/* 下载列：只有登记了真实托管地址（url）的产物才出现链接 */
+.cell-download {
+  white-space: nowrap;
+}
+
+.asset-link {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.asset-link:hover,
+.asset-link:focus-visible {
+  background: var(--accent);
+  color: #fff;
+}
+
 .muted {
   color: var(--ink-3);
 }

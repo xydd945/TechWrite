@@ -26,9 +26,9 @@
     "conventions": {
       "hashPolicy": "哈希与体积只写真实测量值；未构建或未测量时字段留空（null），页面显示「待构建后计算 / 待构建后测量」，不写估算值。",
       "fileNamePolicy": "fileNameConfidence 为 expected 的文件名按既有打包命名规则给出，构建后以实际输出为准。",
-      "offlinePolicy": "页面不加载任何外部脚本、样式、字体或图片，可直接用浏览器打开本地文件。",
+      "offlinePolicy": "页面不加载任何外部脚本、样式、字体或图片，可直接用浏览器打开本地文件；<a> 超链接与数据快照中的 Release 下载地址属于点击后才跳转的链接，不参与页面加载。",
       "statusPolicy": "pending-build = 待构建；available = 本机已构建并实测 SHA256/体积（尚未上传远端时 url 为空）；tagged = 仓库已打 tag，但本机未保留可分发产物；untagged = 只有变更记录、无对应 tag。",
-      "availablePolicy": "available 的产物必须有真实 fileName（fileNameConfidence = confirmed）、64 位小写 SHA256 与正整数体积；未上传远端时 url 必须为 null，页面不显示下载直链。"
+      "availablePolicy": "available 的产物必须有真实 fileName（fileNameConfidence = confirmed）、64 位小写 SHA256 与正整数体积；已上传的直链必须是该 tag 下的 releases/download 地址（由 check-data.js 比对），未上传时 url 必须为 null。"
     }
   },
   "releases": [
@@ -57,7 +57,7 @@
           "statusLabel": "已构建",
           "sha256": "a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988",
           "sizeBytes": 26233715,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe",
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.16.0_x64-setup.exe",
           "note": "tauri build（makensis）产出，FileVersion 1.16.0；本机路径，未上传远端。"
         },
@@ -70,7 +70,7 @@
           "statusLabel": "已构建",
           "sha256": "23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6",
           "sizeBytes": 28306315,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip",
           "localPath": "src-tauri/target/release/bundle/portable/TechWriter_1.16.0_x64-portable.zip",
           "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；本机路径，未上传远端。"
         },
@@ -88,7 +88,16 @@
           "note": "cargo build --release 后经 tauri build 打 bundle 信息，FileVersion / ProductVersion 均为 1.16.0。"
         }
       ],
-      "assetNote": "v1.16.0 已在本机构建并实测 SHA256 与体积（2026-11-30，产物位于 src-tauri/target/release/ 与 bundle/ 下）。本轮未打 tag、未 push、未上传 GitHub/Gitee Releases，因此 url 为空、不提供远端下载直链；需要直链时必须先完成打 tag 与上传。",
+      "assetNote": "v1.16.0 已构建并发布：安装版与便携版已上传 GitHub Release（tag v1.16.0），直链为 releases/download/v1.16.0/ 下同名文件，三条链接均经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。Gitee 侧仅推送了 main 与 tag（https://gitee.com/wymvelyaten/tech-writer/tree/v1.16.0），未创建 Release 对象、无资产直链。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.16.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/",
+        "gitee": null,
+        "giteeNote": "Gitee 仓库已推送 main 分支与 v1.16.0 tag，但未创建 Release 对象（上传资产需要访问令牌，本轮未读取凭据目录），因此没有 Gitee 资产直链。",
+        "publishedAt": "2026-11-30",
+        "verifiedAt": "2026-11-30",
+        "verifyMethod": "gh release view 列出 3 个资产；对每条资产 URL 发 HEAD 请求，均返回 HTTP 200 且 Content-Length 与本机文件一致。"
+      },
       "verification": [
         { "label": "独立验收", "value": "verdict = pass（1 条非阻断缺陷 F-1）" },
         { "label": "Node 回归", "value": "49/49 通过（markdown-ext 32、collab-merge 5、circuit-examples 12）" },
