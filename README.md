@@ -53,7 +53,9 @@ v1.16.0 已构建并发布（2026-11-30）。校验值如下，直链取自 GitH
 - 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip>
 - 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/SHA256SUMS-v1.16.0.txt>
 - GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.16.0>
-- Gitee：<https://gitee.com/wymvelyaten/tech-writer/tree/v1.16.0>（已推送 tag，暂未创建 Release 资产）
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.16.0>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip>
 
 ## 十分钟上手 FPGA 文档
 

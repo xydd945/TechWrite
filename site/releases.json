@@ -58,6 +58,7 @@
           "sha256": "a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988",
           "sizeBytes": 26233715,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe",
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.16.0_x64-setup.exe",
           "note": "tauri build（makensis）产出，FileVersion 1.16.0；本机路径，未上传远端。"
         },
@@ -71,6 +72,7 @@
           "sha256": "23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6",
           "sizeBytes": 28306315,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip",
           "localPath": "src-tauri/target/release/bundle/portable/TechWriter_1.16.0_x64-portable.zip",
           "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；本机路径，未上传远端。"
         },
@@ -88,15 +90,16 @@
           "note": "cargo build --release 后经 tauri build 打 bundle 信息，FileVersion / ProductVersion 均为 1.16.0。"
         }
       ],
-      "assetNote": "v1.16.0 已构建并发布：安装版与便携版已上传 GitHub Release（tag v1.16.0），直链为 releases/download/v1.16.0/ 下同名文件，三条链接均经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。Gitee 侧仅推送了 main 与 tag（https://gitee.com/wymvelyaten/tech-writer/tree/v1.16.0），未创建 Release 对象、无资产直链。",
+      "assetNote": "v1.16.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.16.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/",
-        "gitee": null,
-        "giteeNote": "Gitee 仓库已推送 main 分支与 v1.16.0 tag，但未创建 Release 对象（上传资产需要访问令牌，本轮未读取凭据目录），因此没有 Gitee 资产直链。",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.16.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/",
+        "giteeNote": "Gitee Release 已创建（release id 1385157），三个资产上传返回 HTTP 201，回读地址实测 HTTP 200。",
         "publishedAt": "2026-11-30",
         "verifiedAt": "2026-11-30",
-        "verifyMethod": "gh release view 列出 3 个资产；对每条资产 URL 发 HEAD 请求，均返回 HTTP 200 且 Content-Length 与本机文件一致。"
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产并对每条 URL 发 HEAD；Gitee：GET 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
       },
       "verification": [
         { "label": "独立验收", "value": "verdict = pass（1 条非阻断缺陷 F-1）" },

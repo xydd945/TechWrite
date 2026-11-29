@@ -158,7 +158,16 @@
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noreferrer noopener');
         linkCell.appendChild(link);
-      } else {
+      }
+      if (asset.giteeUrl) {
+        var gitee = el('a', 'asset-link', 'Gitee');
+        gitee.setAttribute('href', asset.giteeUrl);
+        gitee.setAttribute('target', '_blank');
+        gitee.setAttribute('rel', 'noreferrer noopener');
+        linkCell.appendChild(document.createTextNode(' '));
+        linkCell.appendChild(gitee);
+      }
+      if (!asset.url && !asset.giteeUrl) {
         linkCell.appendChild(el('span', 'muted', asset.status === 'pending-build' ? '待构建' : '未上传'));
       }
       row.appendChild(linkCell);

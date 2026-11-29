@@ -154,6 +154,13 @@ if (data) {
               fail(id + ' 下载直链不是该 tag 下的正式资产地址', asset.kind + ' → ' + asset.url);
             }
           }
+          if (asset.giteeUrl !== null && asset.giteeUrl !== undefined) {
+            const expectedGitee =
+              'https://gitee.com/wymvelyaten/tech-writer/releases/download/v' + release.version + '/' + asset.fileName;
+            if (String(asset.giteeUrl) !== expectedGitee) {
+              fail(id + ' Gitee 直链不是该 tag 下的正式资产地址', asset.kind + ' → ' + asset.giteeUrl);
+            }
+          }
         });
         /* 有直链就必须登记托管入口，且入口地址必须与版本号对得上，避免编造发布页。 */
         if (release.assets.some((asset) => asset.url)) {
