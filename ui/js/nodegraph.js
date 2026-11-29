@@ -1516,11 +1516,14 @@ window.SF.nodegraph = (function () {
         var fonts = [0, 13.5, 12.5, 11.8, 11.2, 10.8, 10.4];
         var weights = [0, 700, 600, 600, 500, 500, 500];
         var heights = [0, 40, 38, 36, 34, 33, 32];
+        /* 层级用左侧竖条表达：H1 最粗、H6 最细；H6 不再画外框。 */
+        var bars = [0, 6, 5, 4, 3, 2, 1.5];
+        var borders = [0, 2, 1.7, 1.4, 1.1, 0.9, 0];
         return {
           font: fonts[level], weight: weights[level], h: heights[level],
           radius: level <= 2 ? 8 : 6,
-          border: level <= 2 ? 1.4 : 1,
-          bar: level <= 2 ? 4 : 3,
+          border: borders[level],
+          bar: bars[level],
           level: level
         };
       }
@@ -4458,7 +4461,7 @@ window.SF.nodegraph = (function () {
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.shadowColor = 'transparent';
-      var border = isDoc ? (isRoot ? 0 : 1.2) : (style.border || 1);
+      var border = isDoc ? (isRoot ? 0 : 1.2) : (style.border != null ? style.border : 1);
       ctx.lineWidth = border;
       ctx.strokeStyle = color;
       ctx.globalAlpha = baseAlpha * (isDoc ? (isRoot ? 1 : 0.6) : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.5));
