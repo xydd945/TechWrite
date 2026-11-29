@@ -189,8 +189,9 @@ article header.cover .meta{font-size:12.5px;color:var(--ink-faint);line-height:1
 #toc .lvl3 a{font-size:12.8px}
 #toc .lvl4 a{font-size:12.2px;color:var(--ink-faint)}
 #toc .lvl4 a.active{color:var(--accent)}
-#toc .lvl3>.row{padding-left:10px}
-#toc .lvl4>.row{padding-left:22px}
+/* 缩进跟随树深度（--d），不能按 Markdown 的 H 级别写死：
+   同一份文档里 5.5.2.1 可能仍是 H3，但编号层级决定了它应缩进到 5.5.2 下面。 */
+#toc .row{padding-left:calc(2px + var(--d,0) * 12px)}
 #toc .kids{display:grid;grid-template-rows:1fr;transition:grid-template-rows .2s ease}
 #toc .node.collapsed>.kids{grid-template-rows:0fr}
 #toc .kids-inner{overflow:hidden;min-height:0}
