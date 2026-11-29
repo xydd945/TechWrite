@@ -19,9 +19,10 @@ password.txt
 # lark-cli 本地凭据
 .larkhome/
 
-# 发证工具私钥与发证记录（私钥绝不入库）
-tools/license-issuer/keys/
-tools/license-issuer/target/
+# 发证工具私钥与发证记录（私钥绝不入库；工具已归档到 tools/legacy）
+tools/legacy/license-issuer/keys/
+tools/legacy/license-issuer/target/
+tools/legacy/license-issuer/license-*.json
 
 # 本地临时测试产物
 .tmp-*/
@@ -33,16 +34,16 @@ tools/license-issuer/license-*.json
 # 受版权保护的参考标准原件（本地保留，不入库）
 docs/example/ECSS-*.pdf
 
-# 发证 GUI 构建产物
-tools/license-issuer-py/__pycache__/
-tools/license-issuer-py/*.pyc
-tools/license-issuer-py/*-key.json
-tools/license-issuer-py/license-*.json
-tools/license-issuer-py/build/
-tools/license-issuer-py/dist/
-tools/license-issuer-py/runtime/
-tools/license-issuer-py/*.spec
-tools/license-issuer-py/dist-*/
+# 发证 GUI 构建产物（归档目录）
+tools/legacy/license-issuer-py/__pycache__/
+tools/legacy/license-issuer-py/*.pyc
+tools/legacy/license-issuer-py/*-key.json
+tools/legacy/license-issuer-py/license-*.json
+tools/legacy/license-issuer-py/build/
+tools/legacy/license-issuer-py/dist/
+tools/legacy/license-issuer-py/runtime/
+tools/legacy/license-issuer-py/*.spec
+tools/legacy/license-issuer-py/dist-*/
 
 # 本机素材 / 第三方源码 / 构建产物（不入库）
 .techwriter/*

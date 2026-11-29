@@ -1,0 +1,28 @@
+# tools — 开发辅助脚本
+
+本目录存放本地开发与回归用的脚本，不参与应用运行时分发。
+
+## 测试脚本
+
+| 脚本 | 覆盖内容 | 用例数 |
+| --- | --- | --- |
+| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表 | 18 |
+| `test-collab-merge.js` | 协作标注合并：并集、删除优先、`updatedAt` 冲突、写前合并 | 5 |
+| `test-circuit-examples.js` | 电路示例清单、文件存在性、元素类分块齐全性 | 12 |
+
+运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
+
+```powershell
+npm i jsdom@24 --cache "$env:TEMP\npm-cache"
+$env:NODE_PATH = "$env:TEMP\tw-verify\node_modules"
+node tools\test-markdown-ext.js
+node tools\test-collab-merge.js
+node tools\test-circuit-examples.js
+```
+
+## legacy/
+
+- `license-issuer/`：Rust 实现的历史离线发证 CLI（Ed25519 许可证），随许可证功能移除而归档。
+- `license-issuer-py/`：对应的 Python 发证 GUI。
+
+两者仅作存档，不参与构建与发布；私钥位于 `license-issuer/keys/`，不入库。
