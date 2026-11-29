@@ -283,3 +283,10 @@ const page = browser.contexts()[0].pages()[0];
 | SAVE-01 | 外部修改后保存 | 应用内打开文档，外部编辑器改同一文件并保存，再在应用内保存 | 弹确认框；取消后磁盘内容不变、正文保留 |
 | SAVE-02 | 确认覆盖 | 同 SAVE-01，选择确定 | 磁盘改为应用内版本 |
 | AGENT-03 | 内置技能数量 | 打开技能库或恢复内置技能 | 8 个内置技能，含 fpga-development 与 fpga-verification |
+
+## 12. 2026-11-29 电路示例修复回归
+
+| ID | 用例 | 步骤 | 期望 |
+| --- | --- | --- | --- |
+| CIRCUIT-05 | XML 格式示例 | 示例菜单选「时序逻辑 → Full Adder (nested)」（`adder4-sc.txt`） | 正常载入，无 `undumpXml` 报错 |
+| CIRCUIT-06 | 元素类分块完整 | 检查 `ui/circuitjs/circuitjs117/*Elm-*.js` 数量 | 140 个分块齐全，离线载入不请求网络 |
