@@ -2,9 +2,15 @@
    TechWriter application chrome.
    ========================================================================== */
 html,body{height:100%}
-html{background:var(--paper)}
+html{background:var(--bg)}
 /* --sbw 侧栏自身宽度（拖拽时实时变化）；--sboff 正文让位宽度（松手后才更新，避免大文档连续重排） */
-:root{--rbw:232px;--abw:58px;--sboff:288px}
+:root{--rbw:232px;--abw:58px;--sboff:288px;
+  /* 贴边面板的左右让位：与 #main 的 margin 同源。用 position:fixed + 四边定位而不是
+     100vh 计算高，CSS zoom（界面缩放回退路径）下才是对的：zoom 会把 vh 长度一起缩小，
+     面板就短一截，底部露出窗口底色。 */
+  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:calc(var(--rbw) + 12px)}
+body.sb-hidden{--pane-l:var(--abw)}
+body.rb-hidden{--pane-r:12px}
 body{overflow-x:hidden}
 /* 正文滚动条由 #editor-scrollbar 接管，窗口原生条不再占位。 */
 html{scrollbar-width:none}
@@ -682,7 +688,8 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
 #kb-panel:fullscreen .kb-canvas-wrap{background-color:#f7fafb}
 
 /* ---------- media viewer ---------- */
-#viewer-pane{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:0}
+#viewer-pane{position:fixed;top:92px;left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;
+  display:flex;flex-direction:column;min-height:0}
 .viewer-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:8px 16px;border-bottom:1px solid var(--line-soft);background:var(--paper-2);
   font:600 11px/1.4 var(--font-serif);letter-spacing:.12em;color:var(--ink-faint);text-transform:uppercase}
@@ -868,7 +875,8 @@ body.rb-hidden #main{margin-right:12px}
   overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- view modes ---------- */
-#workspace.mode-source,#workspace.mode-split{display:flex;height:calc(100vh - 92px);min-height:0}
+#workspace.mode-source,#workspace.mode-split,#workspace.mode-code{display:flex;position:fixed;top:92px;
+  left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;min-height:0}
 #workspace.mode-wysiwyg{display:block}
 .pane{min-width:0;min-height:0}
 #workspace.mode-wysiwyg .pane{overflow:visible}
@@ -898,7 +906,6 @@ body.view-source #progress,body.view-split #progress{opacity:0}
 body.kind-code .doc-foot{display:none}
 body.kind-code #progress{opacity:0}
 body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
-#workspace.mode-code{display:flex;height:calc(100vh - 92px);min-height:0}
 #workspace.mode-code #code-pane{flex:1;display:flex;flex-direction:column;overflow:hidden}
 #workspace.mode-code .source-wrap{flex:1;display:flex;min-height:0;background:var(--paper)}
 .code-host{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--paper)}
@@ -1259,6 +1266,8 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
   body.rb-hidden #editor-scrollbar{right:0}
 }
 @media (max-width:1000px){
+  /* 侧栏改为抽屉：正文贴到活动栏，贴边面板同步 */
+  body{--pane-l:var(--abw);--pane-r:12px}
   #sidebar{transform:translateX(-100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:95;pointer-events:none}
   body.sb-hidden #sidebar{transform:translateX(-100%)}
   body.sb-open #sidebar{transform:none;pointer-events:auto}
@@ -1293,6 +1302,9 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
   #term-editor,#viewer-pane,#toast,.doc-foot,#empty-state,#slash-menu,#context-menu,#progress,
   #open-progress,#editor-scrollbar{display:none!important}
   #main{margin:0;padding-top:0}
+  /* 贴边面板在纸面上回到普通流 */
+  #workspace{position:static!important;top:auto!important;left:auto!important;right:auto!important;
+    bottom:auto!important;height:auto!important}
   .doc-wrap{max-width:none;padding:0}
   body{background:#fff}
 }
@@ -1508,5 +1520,4 @@ body.kind-drawio .doc-foot,body.kind-circuit .doc-foot{display:none}
 body.kind-drawio #tabbar,body.kind-circuit #tabbar{right:0}
 /* 画布面板直接钉在视口上，避免 100vh 偏差、页脚高度或滚动残留把画布挤短，露出底部黑框 */
 body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top:92px;
-  left:calc(var(--abw) + var(--sboff));right:0;bottom:0;height:auto;max-height:none;z-index:60}
-body.sb-hidden.kind-drawio #drawio-pane,body.sb-hidden.kind-circuit #circuit-pane{left:var(--abw)}
+  left:var(--pane-l);right:0;bottom:0;height:auto;max-height:none;z-index:60}

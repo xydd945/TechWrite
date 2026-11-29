@@ -13,6 +13,8 @@
 - 修复：电路标签页同样有两处黑框，与 drawio 同因同解——`#circuit-pane` 由 `calc(100vh - 92px)` 改为钉住视口 `position:fixed;top:92px;bottom:0`，`body.kind-circuit` 时 `#tabbar{right:0}`、隐藏 `#rightbar` 与文档页脚、背景补 `var(--paper)`。1596×1042 headless 实测 `#circuit-pane` bottom 1042、`#tabbar` right 1596、`scrollHeight` 1042。
 - 测试：headless 全链路（打开文件夹 → 文件面板右键 → 新建 drawio / 新建电路）通过：分别写入 `probe-drawio.drawio`（以 `<mxfile host="TechWriter">` 开头）与 `probe-circuit.cir`，标签页显示 `DWG probe-drawio.drawio` / `CIR probe-circuit.cir`，`body` 类分别为 `kind-drawio` / `kind-circuit`，面板均铺到 y=1042。
 
+- 修复：调整界面缩放（Ctrl+滚轮 / Ctrl+= / 视图菜单）后，源码、并排、代码、PDF/图片等视图底部露出一条窗口底色（暗色主题下即黑框）——这些视图靠 `height:calc(100vh - 92px)` 铺满，而缩放的 CSS 回退路径是给 `html` 加 `zoom`，`vh` 长度会随缩放一起缩小（90% 时面板只到 938 px，露出 104 px）。改为钉住视口四边 `position:fixed;top:92px;bottom:0`（`0` 边距不受 zoom 影响），左右让位抽成 `--pane-l/--pane-r` 并与 `#main` 的 margin 同源（侧栏收起、≤1000 px 抽屉模式各自覆盖），drawio/电路面板复用同一组变量；`html` 背景改回 `var(--bg)`；打印样式把贴边面板还原为普通流。headless 实测 90%/110%/100% 三档缩放 × 1596×1042、1280×800、980×760 三种窗口，`#source` / `#code-source` / `#drawio-frame` / `#circuit-lab-frame` 均铺到视口底边，`scrollHeight` 等于视口高度。
+
 ## 2026-11-29 · v1.15.1
 - 修复：drawio 标签页底部残留黑色空带——该模式隐藏文档页脚、取消 `#main` 高度溢出（`scrollHeight` 由 1087 收到 1042），并给 `html` 补 `var(--paper)` 背景。
 
