@@ -2938,6 +2938,32 @@ window.SF.nodegraph = (function () {
       st.branchMatrix = new Float32Array(fieldBranchMatrix);
     }
 
+    function fieldRecalcBranchHomes(st, fromAnchors) {
+      if (!st || !st.branch || !st.branchHomeX) return;
+      var G = st.branchHomeX.length;
+      if (!G) return;
+      var counts = new Float64Array(G);
+      var sumX = new Float64Array(G);
+      var sumY = new Float64Array(G);
+      var sumR = new Float64Array(G);
+      for (var i = 0; i < st.count; i++) {
+        var b = st.branch[i];
+        counts[b] += 1;
+        sumX[b] += fromAnchors ? st.anchorX[i] : st.x[i];
+        sumY[b] += fromAnchors ? st.anchorY[i] : st.y[i];
+        sumR[b] += st.radius[i];
+      }
+      for (var g = 0; g < G; g++) {
+        var n = counts[g] || 1;
+        st.branchHomeX[g] = sumX[g] / n;
+        st.branchHomeY[g] = sumY[g] / n;
+        var avgR = sumR[g] / n;
+        st.branchRadius[g] = (SF.particleField && SF.particleField.clusterRadius)
+          ? SF.particleField.clusterRadius(counts[g], avgR, NODE_COLLISION_GAP)
+          : Math.max(70, Math.sqrt(n) * (avgR * 1.4 + NODE_COLLISION_GAP));
+      }
+    }
+
     function fieldRebuild() {
       stopField(false);
       fieldState = null;
@@ -3008,26 +3034,7 @@ window.SF.nodegraph = (function () {
       st.branchHomeX = new Float32Array(G);
       st.branchHomeY = new Float32Array(G);
       st.branchRadius = new Float32Array(G);
-      var branchCounts = new Float64Array(G);
-      var branchSumX = new Float64Array(G);
-      var branchSumY = new Float64Array(G);
-      var branchSumR = new Float64Array(G);
-      for (var bi0 = 0; bi0 < count; bi0++) {
-        var bb0 = st.branch[bi0];
-        branchCounts[bb0] += 1;
-        branchSumX[bb0] += st.x[bi0];
-        branchSumY[bb0] += st.y[bi0];
-        branchSumR[bb0] += st.radius[bi0];
-      }
-      for (var bg0 = 0; bg0 < G; bg0++) {
-        var bn0 = branchCounts[bg0] || 1;
-        st.branchHomeX[bg0] = branchSumX[bg0] / bn0;
-        st.branchHomeY[bg0] = branchSumY[bg0] / bn0;
-        var avgR0 = branchSumR[bg0] / bn0;
-        st.branchRadius[bg0] = (SF.particleField && SF.particleField.clusterRadius)
-          ? SF.particleField.clusterRadius(branchCounts[bg0], avgR0, NODE_COLLISION_GAP)
-          : Math.max(70, Math.sqrt(bn0) * (avgR0 * 1.4 + NODE_COLLISION_GAP));
-      }
+      fieldRecalcBranchHomes(st, false);
       var phase = new Float32Array(G);
       for (var g = 0; g < G; g++) {
         var key = branchKeys[g] || 'doc', h = 0;
@@ -3349,18 +3356,30 @@ window.SF.nodegraph = (function () {
       }
     }
 
-    function fieldRebaseAnchors() {
+    function fieldRebaseAnchors(onlyNodes) {
       var st = fieldState;
       if (!st || st.count !== nodes.length) return;
+      var only = null;
+      if (Array.isArray(onlyNodes)) {
+        only = Object.create(null);
+        onlyNodes.forEach(function (node) {
+          if (node) only[node.id] = true;
+        });
+      }
       for (var i = 0; i < st.count; i++) {
         var node = nodes[i];
         st.x[i] = node.x;
         st.y[i] = node.y;
-        st.anchorX[i] = node.x;
-        st.anchorY[i] = node.y;
         st.vx[i] = 0;
         st.vy[i] = 0;
+        /* 只有用户真正拖动/跟随的节点才重设锚点；被橡皮筋带动的邻居保留旧锚点，
+           松手后回弹，避免一次次拖动把整棵树越拉越紧。 */
+        if (!only || only[node.id]) {
+          st.anchorX[i] = node.x;
+          st.anchorY[i] = node.y;
+        }
       }
+      fieldRecalcBranchHomes(st, true);
     }
     function toScreen(n) {
       return {
@@ -5873,7 +5892,7 @@ window.SF.nodegraph = (function () {
           saveSidecar();
           if (fieldActive()) {
             /* 粒子力场接管：松手后节点回到力场里继续作用。 */
-            fieldRebaseAnchors();
+            fieldRebaseAnchors([draggedNode].concat(draggedFollowers));
             startField();
           } else if (interactionEnabled) {
             var motionSet = [];
