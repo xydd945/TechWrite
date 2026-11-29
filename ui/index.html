@@ -51,10 +51,6 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h10M5 18h7"/></svg>
     <span class="ab-label">大纲</span>
   </button>
-  <button class="activity" type="button" data-view="shapes" title="形状" aria-label="形状" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="7" rx="1.2"/><circle cx="17" cy="8" r="3.4"/><path d="M4 15h7v5H4zM17 13l3.6 6h-7.2z"/></svg>
-    <span class="ab-label">形状</span>
-  </button>
   <button class="activity" type="button" data-view="kb" title="图谱" aria-label="图谱" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.9"/><circle cx="19" cy="6" r="1.9"/><circle cx="5" cy="18" r="1.9"/><circle cx="19" cy="18" r="1.9"/><path d="M10.2 10.4L6.4 7.4M13.8 10.4l3.8-3M10.2 13.6l-3.8 3M13.8 13.6l3.8 3"/></svg>
     <span class="ab-badge" id="kb-count">0</span>
@@ -118,15 +114,6 @@
       </div>
       <div id="file-tree" class="file-tree"></div>
       <div id="tree-empty" class="tree-empty">尚未打开工作区</div>
-    </div>
-
-    <div id="shapes-panel" class="side-panel hidden">
-      <div class="panel-head">
-        <span class="ttl">形状</span>
-        <input id="shape-filter" class="shape-filter" type="search" placeholder="筛选形状" aria-label="筛选形状">
-      </div>
-      <div id="shape-groups" class="shape-groups"></div>
-      <div class="shape-hint">点击形状插入到画布中心；仅在 drawio 标签页可用。</div>
     </div>
 
     <div id="outline-panel" class="side-panel hidden">
@@ -401,7 +388,6 @@
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
       <option value="git">Git</option>
-      <option value="drawio">drawio</option>
       <option value="circuit">电路</option>
       <option value="agent">AI 助手</option>
     </select>
@@ -478,71 +464,6 @@
       <button id="circuit-lab-insert" class="rb-btn" type="button">插入文档</button>
     </div>
   </div>
-  <div id="drawio-panel" class="hidden">
-    <div class="panel-head"><span class="ttl">drawio</span><span id="dw-zoom-label">100%</span></div>
-    <div class="rb-section">
-      <div class="rb-title">编辑</div>
-      <div class="rb-row">
-        <button id="dw-undo" class="rb-btn" type="button" title="撤销 (Ctrl+Z)">撤销</button>
-        <button id="dw-redo" class="rb-btn" type="button" title="重做 (Ctrl+Shift+Z)">重做</button>
-      </div>
-      <button id="dw-save" class="rb-btn" type="button" title="保存到磁盘 (Ctrl+S)">保存</button>
-    </div>
-    <div class="rb-section">
-      <div class="rb-title">格式</div>
-      <div class="rb-row">
-        <button id="dw-bold" class="rb-btn" type="button" title="粗体">B</button>
-        <button id="dw-italic" class="rb-btn" type="button" title="斜体"><i>I</i></button>
-        <button id="dw-underline" class="rb-btn" type="button" title="下划线"><u>U</u></button>
-      </div>
-      <div class="rb-row">
-        <button id="dw-align-left" class="rb-btn" type="button" title="左对齐">左对齐</button>
-        <button id="dw-align-center" class="rb-btn" type="button" title="居中">居中</button>
-        <button id="dw-align-right" class="rb-btn" type="button" title="右对齐">右对齐</button>
-      </div>
-      <div class="rb-row">
-        <button id="dw-fill" class="rb-btn" type="button" title="填充颜色">填充</button>
-        <button id="dw-stroke" class="rb-btn" type="button" title="描边颜色">描边</button>
-      </div>
-      <div class="rb-row">
-        <button id="dw-front" class="rb-btn" type="button" title="置于顶层">置顶</button>
-        <button id="dw-back" class="rb-btn" type="button" title="置于底层">置底</button>
-        <button id="dw-delete" class="rb-btn" type="button" title="删除所选">删除</button>
-      </div>
-      <div class="rb-row">
-        <button id="dw-group" class="rb-btn" type="button" title="组合所选">分组</button>
-        <button id="dw-ungroup" class="rb-btn" type="button" title="取消组合">解组</button>
-      </div>
-    </div>
-    <div class="rb-section">
-      <div class="rb-title">视图</div>
-      <div class="rb-row">
-        <button id="dw-zoom-out" class="rb-btn" type="button" title="缩小">−</button>
-        <button id="dw-zoom-100" class="rb-btn" type="button" title="实际大小">100%</button>
-        <button id="dw-zoom-in" class="rb-btn" type="button" title="放大">＋</button>
-      </div>
-      <button id="dw-fit" class="rb-btn" type="button">适应页面</button>
-    </div>
-    <div class="rb-section">
-      <div class="rb-title">样式</div>
-      <label class="rb-check"><input type="checkbox" id="dw-grid" checked> 显示网格</label>
-      <label class="rb-field">网格 <input type="number" id="dw-grid-size" min="2" max="100" step="1" value="10"></label>
-      <label class="rb-field">页面 <select id="dw-page-size"><option value="a4">A4 纵向</option><option value="letter">Letter</option><option value="a3">A3 纵向</option><option value="a5">A5 纵向</option></select></label>
-      <label class="rb-check"><input type="checkbox" id="dw-page-view" checked> 页面视图</label>
-      <label class="rb-check"><input type="checkbox" id="dw-arrows" checked> 连接箭头</label>
-      <label class="rb-check"><input type="checkbox" id="dw-conn-points" checked> 连接点</label>
-      <label class="rb-check"><input type="checkbox" id="dw-guides" checked> 参考线</label>
-      <div class="rb-row">
-        <button id="dw-background" class="rb-btn" type="button">背景…</button>
-        <button id="dw-edit-data" class="rb-btn" type="button">编辑数据…</button>
-      </div>
-      <button id="dw-clear-style" class="rb-btn" type="button">清除默认样式</button>
-    </div>
-    <div class="rb-section">
-      <div class="rb-title">导出</div>
-      <button id="dw-export-svg" class="rb-btn" type="button">导出 SVG</button>
-    </div>
-  </div>
 </div>
 
 <main id="main">
@@ -597,7 +518,7 @@
     <iframe id="circuit-lab-frame" src="about:blank" data-src="circuitjs/circuitjs.html" title="CircuitJS 电路仿真"></iframe>
   </section>
   <section id="drawio-pane" class="pane hidden" aria-label="drawio 图表">
-    <iframe id="drawio-frame" title="drawio 图表编辑" src="vendor/drawio/index.html?embed=1&amp;proto=json&amp;spin=0&amp;noSaveBtn=1&amp;noExitBtn=1&amp;modified=1&amp;libraries=1&amp;noAnalytics=1&amp;grid=1&amp;noTitle=1&amp;lang=zh"></iframe>
+    <iframe id="drawio-frame" title="drawio 图表编辑" src="about:blank" data-src="vendor/drawio/index.html?lang=zh&amp;noSaveBtn=1&amp;noExitBtn=1&amp;noAnalytics=1&amp;spin=0"></iframe>
   </section>
   <div id="empty-state" class="empty-state">
     <div class="empty-card">

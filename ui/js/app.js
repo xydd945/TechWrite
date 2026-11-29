@@ -211,8 +211,8 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'shapes', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'circuit', 'drawio', 'agent'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'shapes', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'circuit', 'agent'];
+  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
@@ -274,7 +274,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', circuit: '电路', drawio: 'drawio', shapes: '形状', agent: 'AI 助手', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', circuit: '电路', agent: 'AI 助手', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -1929,6 +1929,9 @@
     document.body.classList.toggle('kind-drawio', drawio);
     var drawioPane = document.getElementById('drawio-pane');
     if (drawioPane) drawioPane.classList.toggle('hidden', !drawio);
+    /* drawio 需要整页宽度：右栏隐藏的同时用 inline 样式清零 margin，避免 #main 的 id 规则或过渡覆盖。 */
+    var mainEl = document.getElementById('main');
+    if (mainEl) mainEl.style.marginRight = drawio ? '0px' : '';
     document.body.classList.toggle('kind-circuit', circuit);
     var circuitPane = document.getElementById('circuit-pane');
     if (circuitPane) circuitPane.classList.toggle('hidden', !circuit);
@@ -2121,15 +2124,10 @@
     }
     tab.view = restoreView;
     viewChrome();
-    if (current.kind === 'drawio') {
-      if (rightView !== 'drawio') setRightView('drawio');
-      if (leftView !== 'shapes') setLeftView('shapes');
-    } else if (current.kind === 'circuit') {
+    if (current.kind === 'circuit') {
       if (rightView !== 'circuit') setRightView('circuit');
-      if (leftView === 'shapes') setLeftView('files');
-    } else {
-      if (rightView === 'drawio' || rightView === 'circuit') setRightView('control');
-      if (leftView === 'shapes') setLeftView('files');
+    } else if (rightView === 'circuit') {
+      setRightView('control');
     }
     renderTabs();
     updateSelectionCount();
