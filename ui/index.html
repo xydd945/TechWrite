@@ -1221,6 +1221,16 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.15.2 · 2026-11-29</summary>
+        <ul>
+          <li><b>界面缩放：</b>缩放只作用于编辑区（源码/代码视图改字号，渲染视图按比例缩正文字号），顶栏、标签栏、侧栏保持 100%；源码视图改为软换行，行号按折行后的视觉行对齐。</li>
+          <li><b>画布黑框：</b>drawio / 电路标签页与源码、并排、代码、PDF/图片视图改为钉住视口四边，缩放、侧栏收起、窗口变窄都不会在底部或右侧露出窗口底色。</li>
+          <li><b>滚动条：</b>编辑区滚动条跟随主题（细轨道 + 主题色滑杆），删掉它与右栏之间那条 12 px 窗口底色黑带。</li>
+          <li><b>电路与绘图入口：</b>右侧栏不再有「电路」面板，改到文件树右键「新建电路…」「新建 drawio…」；电路网表每 2 s 静默自动保存。</li>
+          <li><b>发行包：</b>NSIS 安装器与 portable 重新构建。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.15.1 · 2026-11-29</summary>
         <ul>
           <li><b>电路示例修复：</b>补齐 CircuitJS 元素类分块，XML 格式示例（如 Full Adder (nested)、Crystal Oscillator）不再载入失败。</li>
