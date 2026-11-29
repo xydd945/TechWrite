@@ -165,3 +165,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 电路仿真以 tab 内嵌，操作按钮放在右侧栏。 */
+#circuit-pane{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:0;background:#fff;padding:0 12px 12px}
+#circuit-pane.hidden{display:none}
+#circuit-lab-frame{flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:4px;background:#fff;display:block}
+body.kind-circuit #workspace{display:none}
+#circuit-panel .rb-row{display:flex;gap:4px;margin:4px 0}
+#circuit-panel .rb-row .rb-btn{flex:1;min-width:0}
+#circuit-panel .rb-row select{flex:1;min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);font:12px var(--font-serif)}

@@ -26,9 +26,12 @@ ok(chunkRefs.length>=140,'lazy chunk refs found: '+chunkRefs.length);
 ok(missingChunks.length===0,'element chunks present, missing: '+missingChunks.slice(0,5).join(','));
 
 const dom=new JSDOM(`<!doctype html><body>
-<div id="circuit-lab" class="hidden"><div id="circuit-lab-path"></div>
+<div id="circuit-panel"><div id="circuit-lab-path"></div>
 <select id="circuit-lab-example"><option value="">示例电路…</option><option value="ohms.txt">欧姆定律</option></select>
-<iframe id="circuit-lab-frame" src="about:blank"></iframe></div></body>`, {url:'http://localhost/', runScripts:'outside-only'});
+<button id="circuit-lab-save"></button><button id="circuit-lab-saveas"></button>
+<button id="circuit-lab-snapshot"></button><button id="circuit-lab-analysis"></button>
+<button id="circuit-lab-insert"></button></div>
+<section id="circuit-pane" class="pane hidden"><iframe id="circuit-lab-frame" src="about:blank" data-src="circuitjs/circuitjs.html"></iframe></section></body>`, {url:'http://localhost/', runScripts:'outside-only'});
 const w=dom.window;
 w.SF={ toast(){}, api:{}, appActions:{} };
 w.fetch=function(){ return Promise.resolve({ ok:true, json:()=>Promise.resolve(manifest) }); };

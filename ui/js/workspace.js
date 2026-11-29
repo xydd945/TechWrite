@@ -18,7 +18,7 @@ window.SF.createWorkspace = function (options) {
   var supported = {
     md: 1, html: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
-    c: 1, cpp: 1, h: 1, cir: 1,
+    c: 1, cpp: 1, h: 1, cir: 1, drawio: 1, dio: 1,
     pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1
   };
 
@@ -56,6 +56,7 @@ window.SF.createWorkspace = function (options) {
     if (ext === 'html' || ext === 'htm') return 'H';
     if (ext === 'v' || ext === 'sv' || ext === 'vh' || ext === 'svh') return 'V';
     if (ext === 'c' || ext === 'cpp' || ext === 'h') return 'C';
+    if (ext === 'drawio' || ext === 'dio') return 'D';
     if (ext === 'pdf') return '▥';
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].indexOf(ext) >= 0) return '▣';
     return '·';

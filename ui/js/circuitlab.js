@@ -171,15 +171,15 @@
     });
   }
 
-  function save() {
-    if (!currentPath) { saveAs(); return; }
+  function save(silent) {
+    if (!currentPath) { if (!silent) saveAs(); return; }
     var text;
     try { text = exportText(); } catch (err) {
       if (SF.toast) SF.toast(err.message);
       return;
     }
-    SF.api.writeTextFile(currentPath, text).then(function () {
-      if (SF.toast) SF.toast('电路已保存');
+    return SF.api.writeTextFile(currentPath, text).then(function () {
+      if (!silent && SF.toast) SF.toast('电路已保存');
       return afterSave();
     }).catch(function (err) {
       if (SF.toast) SF.toast('保存失败：' + (err && err.message ? err.message : err));
@@ -444,25 +444,21 @@
   }
 
   function init() {
-    modal = el('circuit-lab');
+    modal = el('circuit-pane');
     frame = el('circuit-lab-frame');
     pathEl = el('circuit-lab-path');
     if (!modal || !frame) return;
 
-    var close = el('circuit-lab-close');
     var saveBtn = el('circuit-lab-save');
     var saveasBtn = el('circuit-lab-saveas');
     var snapBtn = el('circuit-lab-snapshot');
-    var newBtn = el('btn-circuit-new');
     var insertBtn = el('circuit-lab-insert');
     var analysisBtn = el('circuit-lab-analysis');
     exampleEl = el('circuit-lab-example');
 
-    if (close) close.addEventListener('click', hide);
     if (saveBtn) saveBtn.addEventListener('click', save);
     if (saveasBtn) saveasBtn.addEventListener('click', saveAs);
     if (snapBtn) snapBtn.addEventListener('click', snapshot);
-    if (newBtn) newBtn.addEventListener('click', openNew);
     if (insertBtn) insertBtn.addEventListener('click', insertCard);
     if (analysisBtn) analysisBtn.addEventListener('click', function () {
       writeAnalysis().then(function (ok) {
@@ -474,9 +470,6 @@
       loadExample(exampleEl.value);
     });
     loadExampleIndex();
-    modal.addEventListener('click', function (event) {
-      if (event.target === modal) hide();
-    });
 
     window.SF = window.SF || {};
     SF.circuitLab = {

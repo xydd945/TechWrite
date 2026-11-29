@@ -388,6 +388,8 @@
       <option value="kb">图谱</option>
       <option value="refs">参考</option>
       <option value="git">Git</option>
+      <option value="drawio">drawio</option>
+      <option value="circuit">电路</option>
       <option value="agent">AI 助手</option>
     </select>
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
@@ -439,7 +441,84 @@
   </div>
 </aside>
 
-<div id="panel-pool" class="hidden" aria-hidden="true"></div>
+<div id="panel-pool" class="hidden" aria-hidden="true">
+  <div id="circuit-panel" class="hidden">
+    <div class="panel-head"><span class="ttl">电路</span><span id="circuit-lab-path">未命名.cir</span></div>
+    <div class="rb-section">
+      <div class="rb-title">示例</div>
+      <div class="rb-row">
+        <select id="circuit-lab-example" title="示例电路">
+          <option value="">示例电路…</option>
+        </select>
+      </div>
+    </div>
+    <div class="rb-section">
+      <div class="rb-title">操作</div>
+      <div class="rb-row">
+        <button id="circuit-lab-save" class="rb-btn" type="button">保存</button>
+        <button id="circuit-lab-saveas" class="rb-btn" type="button">另存为…</button>
+      </div>
+      <div class="rb-row">
+        <button id="circuit-lab-snapshot" class="rb-btn" type="button">快照 SVG</button>
+        <button id="circuit-lab-analysis" class="rb-btn" type="button">分析</button>
+      </div>
+      <button id="circuit-lab-insert" class="rb-btn" type="button">插入文档</button>
+    </div>
+  </div>
+  <div id="drawio-panel" class="hidden">
+    <div class="panel-head"><span class="ttl">drawio</span><span id="dw-zoom-label">100%</span></div>
+    <div class="rb-section">
+      <div class="rb-title">编辑</div>
+      <div class="rb-row">
+        <button id="dw-undo" class="rb-btn" type="button" title="撤销 (Ctrl+Z)">撤销</button>
+        <button id="dw-redo" class="rb-btn" type="button" title="重做 (Ctrl+Shift+Z)">重做</button>
+      </div>
+      <button id="dw-save" class="rb-btn" type="button" title="保存到磁盘 (Ctrl+S)">保存</button>
+    </div>
+    <div class="rb-section">
+      <div class="rb-title">格式</div>
+      <div class="rb-row">
+        <button id="dw-bold" class="rb-btn" type="button" title="粗体">B</button>
+        <button id="dw-italic" class="rb-btn" type="button" title="斜体"><i>I</i></button>
+        <button id="dw-underline" class="rb-btn" type="button" title="下划线"><u>U</u></button>
+      </div>
+      <div class="rb-row">
+        <button id="dw-align-left" class="rb-btn" type="button" title="左对齐">左对齐</button>
+        <button id="dw-align-center" class="rb-btn" type="button" title="居中">居中</button>
+        <button id="dw-align-right" class="rb-btn" type="button" title="右对齐">右对齐</button>
+      </div>
+      <div class="rb-row">
+        <button id="dw-fill" class="rb-btn" type="button" title="填充颜色">填充</button>
+        <button id="dw-stroke" class="rb-btn" type="button" title="描边颜色">描边</button>
+      </div>
+      <div class="rb-row">
+        <button id="dw-front" class="rb-btn" type="button" title="置于顶层">置顶</button>
+        <button id="dw-back" class="rb-btn" type="button" title="置于底层">置底</button>
+        <button id="dw-delete" class="rb-btn" type="button" title="删除所选">删除</button>
+      </div>
+      <div class="rb-row">
+        <button id="dw-group" class="rb-btn" type="button" title="组合所选">分组</button>
+        <button id="dw-ungroup" class="rb-btn" type="button" title="取消组合">解组</button>
+      </div>
+    </div>
+    <div class="rb-section">
+      <div class="rb-title">视图</div>
+      <div class="rb-row">
+        <button id="dw-zoom-out" class="rb-btn" type="button" title="缩小">−</button>
+        <button id="dw-zoom-100" class="rb-btn" type="button" title="实际大小">100%</button>
+        <button id="dw-zoom-in" class="rb-btn" type="button" title="放大">＋</button>
+      </div>
+      <button id="dw-fit" class="rb-btn" type="button">适应页面</button>
+      <label class="rb-check"><input type="checkbox" id="dw-grid" checked> 显示网格</label>
+      <label class="rb-field">网格 <input type="number" id="dw-grid-size" min="2" max="100" step="1" value="10"></label>
+      <label class="rb-field">页面 <select id="dw-page-size"><option value="a4">A4 纵向</option><option value="letter">Letter</option><option value="a3">A3 纵向</option><option value="a5">A5 纵向</option></select></label>
+    </div>
+    <div class="rb-section">
+      <div class="rb-title">导出</div>
+      <button id="dw-export-svg" class="rb-btn" type="button">导出 SVG</button>
+    </div>
+  </div>
+</div>
 
 <main id="main">
   <div id="workspace" class="mode-wysiwyg">
@@ -489,6 +568,12 @@
     <div id="viewer-body" class="viewer-body"></div>
   </section>
 
+    <section id="circuit-pane" class="pane hidden" aria-label="电路仿真">
+    <iframe id="circuit-lab-frame" src="about:blank" data-src="circuitjs/circuitjs.html" title="CircuitJS 电路仿真"></iframe>
+  </section>
+  <section id="drawio-pane" class="pane hidden" aria-label="drawio 图表">
+    <iframe id="drawio-frame" title="drawio 图表编辑" src="vendor/drawio/index.html?embed=1&amp;proto=json&amp;spin=0&amp;noSaveBtn=1&amp;noExitBtn=1&amp;modified=1&amp;libraries=1&amp;noAnalytics=1&amp;grid=1&amp;noTitle=1&amp;lang=zh"></iframe>
+  </section>
   <div id="empty-state" class="empty-state">
     <div class="empty-card">
       <h2>TechWriter</h2>
@@ -760,34 +845,6 @@
   <div class="annot-editor-btns">
     <button id="node-delete-cancel" type="button">取消</button>
     <button id="node-delete-confirm" type="button" class="danger-btn">删除</button>
-  </div>
-</div>
-
-<div id="circuit-lab" class="circuit-lab hidden" role="dialog" aria-modal="true" aria-label="电路仿真">
-  <div class="circuit-lab-card">
-    <div class="circuit-lab-head">
-      <div class="circuit-lab-title">
-        <strong>电路仿真</strong>
-        <span id="circuit-lab-path">未命名.cir</span>
-      </div>
-      <div class="circuit-lab-actions">
-        <select id="circuit-lab-example" title="示例电路">
-          <option value="">示例电路…</option>
-          <option value="ohms.txt">欧姆定律</option>
-          <option value="cap.txt">RC 充电</option>
-          <option value="voltdivide.txt">分压器</option>
-          <option value="filt-lopass.txt">RC 低通</option>
-          <option value="opamp.txt">运放</option>
-        </select>
-        <button id="circuit-lab-insert" type="button">插入文档</button>
-        <button id="circuit-lab-analysis" type="button">分析</button>
-        <button id="circuit-lab-save" type="button">保存</button>
-        <button id="circuit-lab-saveas" type="button">另存为…</button>
-        <button id="circuit-lab-snapshot" type="button">快照 SVG</button>
-        <button id="circuit-lab-close" type="button" aria-label="关闭电路仿真" title="关闭">×</button>
-      </div>
-    </div>
-    <iframe id="circuit-lab-frame" src="about:blank" data-src="circuitjs/circuitjs.html" title="CircuitJS 电路仿真"></iframe>
   </div>
 </div>
 
@@ -1733,6 +1790,7 @@
 <script src="js/math.js"></script>
 <script src="js/markdown.js"></script>
 <script src="js/circuitlab.js"></script>
+<script src="js/drawio.js"></script>
 <script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
 <script src="js/wavedrom.js"></script>
