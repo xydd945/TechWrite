@@ -1168,6 +1168,9 @@ body.has-doc #empty-state{display:none}
 .settings-kb-force-grid{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:4px}
 .settings-kb-branch-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin:2px 0 4px;
   padding:4px 6px;border:1px dashed rgba(148,163,184,.4);border-radius:5px}
+.kb-field-preset-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.kb-field-preset-name{width:110px;padding:3px 6px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink);font:11px/1.4 var(--font-serif)}
 .settings-kb-range{display:flex;align-items:center;gap:6px;font:11px/1.4 var(--font-serif);color:var(--ink-soft)}
 .settings-kb-range input[type="range"]{width:88px;accent-color:var(--accent)}
 .settings-kb-range output{min-width:26px;font:10px/1 var(--font-mono);color:var(--ink-faint)}

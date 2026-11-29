@@ -5874,6 +5874,23 @@
     });
   }
 
+  function refreshFieldPresetOptions() {
+    var select = document.getElementById('kb-field-preset');
+    if (!select) return;
+    Array.prototype.slice.call(select.querySelectorAll('option[data-user-preset]')).forEach(function (option) {
+      option.parentNode.removeChild(option);
+    });
+    var list = kbMap && kbMap.userFieldPresets ? kbMap.userFieldPresets() : [];
+    var custom = select.querySelector('option[value="custom"]');
+    list.forEach(function (preset) {
+      var option = document.createElement('option');
+      option.value = preset.id;
+      option.textContent = '★ ' + preset.name;
+      option.setAttribute('data-user-preset', '1');
+      if (custom) select.insertBefore(option, custom);
+      else select.appendChild(option);
+    });
+  }
   function syncGraphSettingsControls() {
     if (!kbMap) return;
     var staticBox = document.getElementById('kb-static');
@@ -5913,8 +5930,15 @@
       fieldMatrixState.preset = force.fieldMatrixPreset || 'balanced';
       fieldMatrixState.keys = [];
       fieldMatrixState.values = null;
+      refreshFieldPresetOptions();
       var fieldPreset = document.getElementById('kb-field-preset');
-      if (fieldPreset && force.fieldMatrixPreset) fieldPreset.value = String(force.fieldMatrixPreset);
+      if (fieldPreset) {
+        var desired = String(force.fieldMatrixPreset || 'clusters');
+        var hasOption = Array.prototype.some.call(fieldPreset.options, function (option) {
+          return option.value === desired;
+        });
+        fieldPreset.value = hasOption ? desired : 'custom';
+      }
       var fieldNumbers = {
         'kb-field-reach': force.fieldReach,
         'kb-field-friction': force.fieldFriction,
@@ -6248,7 +6272,14 @@
     updateMatrixSlider();
   }
   function applyFieldPreset(name) {
-    if (kbMap && kbMap.setFieldPreset) kbMap.setFieldPreset(name);
+    if (name && name.indexOf('user:') === 0) {
+      if (!kbMap || !kbMap.applyUserFieldPreset || !kbMap.applyUserFieldPreset(name)) {
+        SF.toast('自定义预设已失效');
+        return;
+      }
+    } else if (kbMap && kbMap.setFieldPreset) {
+      kbMap.setFieldPreset(name);
+    }
     fieldMatrixState.preset = name;
     /* 预设同时带四个参数：统一从力场回填，避免滑杆与矩阵两套数值。 */
     syncGraphSettingsControls();
@@ -10748,6 +10779,29 @@
     var y = event && isFinite(event.clientY) ? event.clientY : 0;
     openContextMenu(groups, x, y);
   }
+  function pickNodeColor(nodeId) {
+    if (!nodeId || !kbMap || !kbMap.setNodeColor) return;
+    var input = document.createElement('input');
+    input.type = 'color';
+    input.value = (kbMap.nodeColorInfo && kbMap.nodeColorInfo(nodeId)) || '#7a5a38';
+    input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    var done = function () {
+      if (input.parentNode) input.parentNode.removeChild(input);
+    };
+    input.addEventListener('change', function () {
+      if (kbMap.setNodeColor(nodeId, input.value)) SF.toast('已设置节点颜色');
+      done();
+    });
+    input.addEventListener('cancel', done);
+    input.click();
+  }
+  async function applyNodeColorSchemeWithConfirm(name, label) {
+    if (!kbMap || !kbMap.applyNodeColorScheme) return;
+    if (!(await confirmDangerAction('将「' + label + '」应用到全部节点？当前单节点配色会被覆盖。', '应用配色方案'))) return;
+    kbMap.applyNodeColorScheme(name);
+    SF.toast('已应用节点配色：' + label);
+  }
   function ctxKbGroups(node) {
     var groups = [];
     if (node) {
@@ -10822,6 +10876,37 @@
           hint: item.hint
         }));
       });
+      var colorChildren = [
+        ctxItem('默认（跟随分支）', function () {
+          if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '');
+        }, { icon: '◌' }),
+        ctxItem('蓝色 #2563eb', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#2563eb'); }, { icon: '■' }),
+        ctxItem('青色 #0e7490', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#0e7490'); }, { icon: '■' }),
+        ctxItem('绿色 #0f766e', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#0f766e'); }, { icon: '■' }),
+        ctxItem('琥珀 #b45309', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#b45309'); }, { icon: '■' }),
+        ctxItem('橙色 #c2410c', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#c2410c'); }, { icon: '■' }),
+        ctxItem('红色 #b91c1c', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#b91c1c'); }, { icon: '■' }),
+        ctxItem('紫色 #7c3aed', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#7c3aed'); }, { icon: '■' }),
+        ctxItem('粉色 #db2777', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#db2777'); }, { icon: '■' }),
+        ctxItem('灰色 #64748b', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#64748b'); }, { icon: '■' }),
+        ctxItem('自定义颜色…', function () { pickNodeColor(node.id); }, { icon: '◐' })
+      ];
+      var schemes = (kbMap && kbMap.nodeColorSchemes) ? kbMap.nodeColorSchemes() : [];
+      schemes.forEach(function (scheme) {
+        if (scheme.id === 'branch') return;
+        colorChildren.push(ctxItem('全部：' + scheme.label, function () {
+          applyNodeColorSchemeWithConfirm(scheme.id, scheme.label);
+        }, { icon: '▦' }));
+      });
+      colorChildren.push(ctxItem('全部：清除单节点配色', function () {
+        applyNodeColorSchemeWithConfirm('branch', '跟随分支/类型');
+      }, { icon: '◌' }));
+      nodeItems.push(ctxItem('节点配色', null, {
+        id: 'graph.node-colors',
+        icon: '◐',
+        hint: '为当前节点选色，或把配色方案应用到全部节点',
+        children: colorChildren
+      }));
       groups.push(ctxGroup('节点', nodeItems));
       /* 散布方式是一级菜单：节点有子节点时直接展示 5 种布局，不埋进「更多操作」。 */
       if (layoutItems.length) groups.push(ctxGroup('散布方式', layoutItems));
@@ -12039,6 +12124,47 @@
         fieldPresetSelect.addEventListener('change', function () {
           applyFieldPreset(fieldPresetSelect.value);
           applyGraphForceLive();
+        });
+      }
+      var saveFieldPresetBtn = document.getElementById('kb-field-preset-save');
+      if (saveFieldPresetBtn) {
+        saveFieldPresetBtn.addEventListener('click', async function () {
+          if (!kbMap || !kbMap.saveUserFieldPreset) { SF.toast('力场尚未初始化'); return; }
+          var nameInput = document.getElementById('kb-field-preset-name');
+          var name = nameInput ? String(nameInput.value || '').trim() : '';
+          if (!name) {
+            SF.toast('先填写预设名称');
+            if (nameInput) nameInput.focus();
+            return;
+          }
+          var exists = (kbMap.userFieldPresets ? kbMap.userFieldPresets() : []).some(function (preset) {
+            return preset.name === name;
+          });
+          if (exists && !(await confirmDangerAction('已有同名预设「' + name + '」，覆盖吗？', '覆盖预设'))) return;
+          var id = kbMap.saveUserFieldPreset(name);
+          if (!id) { SF.toast('保存预设失败'); return; }
+          fieldMatrixState.preset = id;
+          refreshFieldPresetOptions();
+          if (fieldPresetSelect) fieldPresetSelect.value = id;
+          if (nameInput) nameInput.value = '';
+          syncGraphSettingsControls();
+          applyGraphForceLive();
+          SF.toast('已保存力场预设「' + name + '」');
+        });
+      }
+      var deleteFieldPresetBtn = document.getElementById('kb-field-preset-delete');
+      if (deleteFieldPresetBtn) {
+        deleteFieldPresetBtn.addEventListener('click', async function () {
+          var current = fieldPresetSelect ? fieldPresetSelect.value : '';
+          if (!current || current.indexOf('user:') !== 0) { SF.toast('只有自定义预设可以删除'); return; }
+          if (!(await confirmDangerAction('删除这个自定义力场预设？', '删除预设'))) return;
+          if (kbMap && kbMap.deleteUserFieldPreset) kbMap.deleteUserFieldPreset(current);
+          fieldMatrixState.preset = 'clusters';
+          refreshFieldPresetOptions();
+          if (fieldPresetSelect) fieldPresetSelect.value = 'clusters';
+          syncGraphSettingsControls();
+          applyGraphForceLive();
+          SF.toast('已删除自定义预设');
         });
       }
       var modeSelect = document.getElementById('kb-motion-mode');

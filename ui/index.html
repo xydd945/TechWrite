@@ -1043,22 +1043,27 @@
         <fieldset class="settings-kb-force" id="settings-kb-field-block">
           <legend>粒子力场参数</legend>
           <p class="settings-hint">移植自 SandboxScience 的粒子生命内核。节点按所属分支分组：分支 = 文档下的一级标题，子标题、锚点、笔记等沿父级上溯到所属分支；同一分支内相吸，不同分支之间相斥，文档/文件/URL 跟随文档分支。</p>
-          <label class="settings-kb-range">预设
-            <select id="kb-field-preset">
-              <option value="clusters" selected>层级聚落</option>
-              <option value="balanced">均衡</option>
-              <option value="cohesive">聚合</option>
-              <option value="dispersed">分散</option>
-              <option value="hierarchy">层级邻接</option>
-              <option value="rings">圈层</option>
-              <option value="checker">棋盘</option>
-              <option value="chain">单向链</option>
-              <option value="predator">捕食环</option>
-              <option value="mosaic">拼贴生态</option>
-              <option value="quiet">低相互作用</option>
-              <option value="custom" disabled>自定义</option>
-            </select>
-          </label>
+          <div class="kb-field-preset-row">
+            <label class="settings-kb-range">预设
+              <select id="kb-field-preset">
+                <option value="clusters" selected>层级聚落</option>
+                <option value="balanced">均衡</option>
+                <option value="cohesive">聚合</option>
+                <option value="dispersed">分散</option>
+                <option value="hierarchy">层级邻接</option>
+                <option value="rings">圈层</option>
+                <option value="checker">棋盘</option>
+                <option value="chain">单向链</option>
+                <option value="predator">捕食环</option>
+                <option value="mosaic">拼贴生态</option>
+                <option value="quiet">低相互作用</option>
+                <option value="custom" disabled>自定义</option>
+              </select>
+            </label>
+            <input id="kb-field-preset-name" type="text" maxlength="40" placeholder="预设名称" class="kb-field-preset-name" aria-label="自定义力场预设名称">
+            <button id="kb-field-preset-save" type="button" class="mini-btn">存为预设…</button>
+            <button id="kb-field-preset-delete" type="button" class="mini-btn">删除预设</button>
+          </div>
           <div id="kb-field-matrix" class="kb-field-matrix" aria-label="分组作用矩阵"></div>
           <div class="kb-matrix-value-row">
             <span class="kb-matrix-pair" id="kb-matrix-pair">点击矩阵中的单元格</span>

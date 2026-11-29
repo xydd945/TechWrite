@@ -74,6 +74,8 @@ window.SF.nodegraph = (function () {
     return 'semantic';
   }
   var graphPalette = 'paper';
+  /* 每个节点的自定义颜色：node id -> #rrggbb；持久化在文档 sidecar 的 colors 里。 */
+  var nodeColorOverrides = Object.create(null);
   function paletteSpec() {
     return GRAPH_PALETTES[graphPalette] || GRAPH_PALETTES.paper;
   }
@@ -133,6 +135,7 @@ window.SF.nodegraph = (function () {
   function nodeColor(n) {
     if (!n) return '#7a7264';
     if (n.missing) return '#9f1239';
+    if (nodeColorOverrides[n.id]) return nodeColorOverrides[n.id];
     /* 跨文档目标节点按目标类型取色：标题目标用主题的标题色（没有分支），
        笔记/锚点/引用等用各自的类型色，不再一律冒充文档。 */
     if (n.type === 'heading' && n.branchColor) return n.branchColor;
@@ -143,14 +146,15 @@ window.SF.nodegraph = (function () {
     if (!n) return '#fbfcfc';
     if (n.missing) return '#fbecef';
     var base = nodeColor(n);
+    var custom = !!nodeColorOverrides[n.id];
     /* 其他文档节点：透明纸色 + 虚线边框，与当前文档根节点明确区分。 */
     if (isDoc) return isRoot ? base : mixHex(base, '#ffffff', 0.1);
     if (n.type === 'heading') {
-      var headingTint = Number(n.headingLevel) <= 2 ? 0.82 : 0.87;
+      var headingTint = custom ? 0.45 : (Number(n.headingLevel) <= 2 ? 0.82 : 0.87);
       return mixHex(base, '#fbf8f1', headingTint);
     }
     /* 非层级节点：更高饱和的类型色，和暖色标题一眼分开。 */
-    return mixHex(base, '#ffffff', 0.72);
+    return mixHex(base, '#ffffff', custom ? 0.35 : 0.72);
   }
   var FILE_SKIP_DIRS = { '.git': 1, '.svn': 1, 'node_modules': 1, '__pycache__': 1, target: 1, dist: 1, build: 1, '.tmp': 1, '.venv': 1, venv: 1 };
 
@@ -171,7 +175,7 @@ window.SF.nodegraph = (function () {
     var rootId = '';
     var docPath = '';
     var sidecarPath = '';
-    var sidecar = { version: 1, links: [], files: [], positions: {}, hidden: [], hiddenEdges: [], expandedNodes: [], authors: {} };
+    var sidecar = { version: 1, links: [], files: [], positions: {}, colors: {}, hidden: [], hiddenEdges: [], expandedNodes: [], authors: {} };
     var sidecarDoc = '';
     var loadSeq = 0;
     var workspaceGraph = null;
@@ -275,6 +279,7 @@ window.SF.nodegraph = (function () {
     var FIELD_PRESET_NAMES = ['clusters', 'balanced', 'cohesive', 'dispersed', 'hierarchy', 'rings',
       'checker', 'chain', 'predator', 'mosaic', 'quiet'];
     var fieldMatrixPreset = 'clusters';
+    var FIELD_USER_PRESET_KEY = 'sf-nodegraph-field-presets-v1';
     var fieldMatrixKeys = [];
     var fieldMatrix = null;
     /* 分支叠加层：same/diff 两个加成值，叠在基础矩阵的作用值上。 */
@@ -357,7 +362,7 @@ window.SF.nodegraph = (function () {
       }
       var savedMatrixPreset = localStorage.getItem('sf-nodegraph-field-matrix-preset');
       var hasSavedMatrixPreset = savedMatrixPreset === 'custom' ||
-        (!!savedMatrixPreset && FIELD_PRESET_NAMES.indexOf(savedMatrixPreset) >= 0);
+        (!!savedMatrixPreset && (FIELD_PRESET_NAMES.indexOf(savedMatrixPreset) >= 0 || !!fieldGetUserPreset(savedMatrixPreset)));
       fieldMatrixPreset = hasSavedMatrixPreset ? savedMatrixPreset : 'clusters';
       var rawMatrix = null;
       try { rawMatrix = JSON.parse(localStorage.getItem('sf-nodegraph-field-matrix') || 'null'); } catch (e5) { rawMatrix = null; }
@@ -2497,6 +2502,94 @@ window.SF.nodegraph = (function () {
       return [0, 0];
     }
 
+    /* 用户自定义力场预设：矩阵、分支叠加、四个参数一起快照。 */
+    function fieldReadUserPresets() {
+      try {
+        var data = JSON.parse(localStorage.getItem(FIELD_USER_PRESET_KEY) || '{}');
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+        return data;
+      } catch (e) { return {}; }
+    }
+    function fieldWriteUserPresets(map) {
+      try { localStorage.setItem(FIELD_USER_PRESET_KEY, JSON.stringify(map || {})); } catch (e) {}
+    }
+    function fieldUserPresetId(name) {
+      return 'user:' + encodeURIComponent(String(name || '').trim());
+    }
+    function fieldGetUserPreset(id) {
+      if (!id || String(id).indexOf('user:') !== 0) return null;
+      return fieldReadUserPresets()[id] || null;
+    }
+    function fieldPresetExists(name) {
+      if (!name) return false;
+      if (name === 'custom') return true;
+      if (FIELD_PRESET_NAMES.indexOf(name) >= 0) return true;
+      return !!fieldGetUserPreset(name);
+    }
+    function fieldListUserPresets() {
+      var map = fieldReadUserPresets();
+      return Object.keys(map).map(function (id) {
+        return { id: id, name: String(map[id].name || id), createdAt: Number(map[id].createdAt) || 0 };
+      }).sort(function (a, b) { return a.createdAt - b.createdAt; });
+    }
+    function fieldSaveUserPreset(name) {
+      var label = String(name || '').trim().slice(0, 40);
+      if (!label) return '';
+      var id = fieldUserPresetId(label);
+      var map = fieldReadUserPresets();
+      map[id] = {
+        name: label,
+        keys: fieldMatrixKeys.slice(),
+        matrix: fieldMatrix ? Array.prototype.slice.call(fieldMatrix) : [],
+        branch: [fieldBranchMatrix[0], fieldBranchMatrix[1]],
+        params: fieldParamsInfo(),
+        createdAt: Date.now()
+      };
+      fieldWriteUserPresets(map);
+      fieldMatrixPreset = id;
+      fieldSaveMatrix();
+      return id;
+    }
+    function fieldApplyUserPreset(id) {
+      var preset = fieldGetUserPreset(id);
+      if (!preset) return false;
+      var keys = Array.isArray(preset.keys) && preset.keys.length ? preset.keys.slice() : FIELD_BASE_KEYS.slice();
+      var g = keys.length;
+      if (!Array.isArray(preset.matrix) || preset.matrix.length !== g * g) return false;
+      fieldMatrixKeys = keys;
+      fieldMatrix = new Float32Array(g * g);
+      for (var i = 0; i < g * g; i++) {
+        var n = Number(preset.matrix[i]);
+        fieldMatrix[i] = isFinite(n) ? Math.max(-1.2, Math.min(1.2, n)) : 0;
+      }
+      var branch = Array.isArray(preset.branch) ? preset.branch : [0, 0];
+      fieldBranchMatrix = new Float32Array([
+        isFinite(Number(branch[0])) ? Math.max(-1.2, Math.min(1.2, Number(branch[0]))) : 0,
+        isFinite(Number(branch[1])) ? Math.max(-1.2, Math.min(1.2, Number(branch[1]))) : 0
+      ]);
+      fieldApplyParams(preset.params, true);
+      fieldMatrixPreset = id;
+      fieldSaveMatrix();
+      if (fieldState) fieldUpdateMatrix();
+      if (fieldActive()) startField();
+      return true;
+    }
+    function fieldDeleteUserPreset(id) {
+      var map = fieldReadUserPresets();
+      if (!map[id]) return false;
+      delete map[id];
+      fieldWriteUserPresets(map);
+      if (fieldMatrixPreset === id) {
+        fieldMatrixPreset = 'clusters';
+        fieldMatrixKeys = FIELD_BASE_KEYS.slice();
+        fieldMatrix = fieldBuildPreset('clusters', fieldMatrixKeys);
+        fieldBranchMatrix = new Float32Array([0.45, -0.25]);
+        fieldSaveMatrix();
+        if (fieldState) fieldUpdateMatrix();
+      }
+      return true;
+    }
+
     function fieldBuildPreset(name, keys) {
       var g = keys.length;
       var out = new Float32Array(g * g);
@@ -2512,9 +2605,14 @@ window.SF.nodegraph = (function () {
        中间版本的 2×2 关系矩阵只迁到分支叠加层，基础矩阵回到预设。 */
     function fieldLoadMatrix(raw, keys) {
       var preset = FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) >= 0 ? fieldMatrixPreset : 'clusters';
-      var base = fieldBuildPreset(preset, keys);
-      var branchPreset = fieldPresetBranch(preset);
-      fieldBranchMatrix = new Float32Array([branchPreset[0], branchPreset[1]]);
+      var userPreset = fieldGetUserPreset(fieldMatrixPreset);
+      var base = (userPreset && Array.isArray(userPreset.matrix) && userPreset.matrix.length === keys.length * keys.length)
+        ? new Float32Array(userPreset.matrix)
+        : fieldBuildPreset(preset, keys);
+      var branchPreset = userPreset && Array.isArray(userPreset.branch)
+        ? userPreset.branch
+        : fieldPresetBranch(preset);
+      fieldBranchMatrix = new Float32Array([Number(branchPreset[0]) || 0, Number(branchPreset[1]) || 0]);
       if (!raw || !Array.isArray(raw.keys) || !Array.isArray(raw.values)) return base;
       var rawKeys = raw.keys.map(String);
       var isRelationOnly = rawKeys.length === 2 && rawKeys[0] === 'same' && rawKeys[1] === 'diff';
@@ -2646,7 +2744,7 @@ window.SF.nodegraph = (function () {
       }
       if (!same) {
         fieldMatrixKeys = keys.slice();
-        if (FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) < 0) fieldMatrixPreset = 'clusters';
+        if (!fieldPresetExists(fieldMatrixPreset)) fieldMatrixPreset = 'clusters';
         fieldMatrix = fieldBuildPreset(fieldMatrixPreset, keys);
         fieldSaveMatrix();
       }
@@ -2815,6 +2913,73 @@ window.SF.nodegraph = (function () {
         }));
       } catch (e) {}
     }
+    /* 节点配色预设：单节点自定义颜色 + 一键应用到全部节点。 */
+    var NODE_COLOR_SCHEMES = [
+      { id: 'branch', label: '跟随分支/类型' },
+      { id: 'level', label: '按层级暖冷' },
+      { id: 'cool', label: '冷色' },
+      { id: 'warm', label: '暖色' },
+      { id: 'morandi', label: '莫兰迪' },
+      { id: 'vivid', label: '高对比' }
+    ];
+    var NODE_LEVEL_COLORS = ['', '#5a3a1e', '#7a5a38', '#8f6f4c', '#a18563', '#b39a7a', '#c2ab8d'];
+    var NODE_TYPE_SCHEME_COLORS = {
+      cool: { doc: '#1e3a5f', heading: '#2f6f8f', anchor: '#0f766e', note: '#2563eb', cite: '#6d28d9', file: '#475569', url: '#0e7490', misc: '#64748b' },
+      warm: { doc: '#5c2e16', heading: '#b45309', anchor: '#b7791f', note: '#c2410c', cite: '#a21caf', file: '#7c2d12', url: '#0e7490', misc: '#78716c' },
+      morandi: { doc: '#4b5563', heading: '#8a7a66', anchor: '#6b8e7b', note: '#7c8aa0', cite: '#8b7c94', file: '#6b7280', url: '#6f8f96', misc: '#9ca3af' },
+      vivid: { doc: '#0f172a', heading: '#d97706', anchor: '#059669', note: '#2563eb', cite: '#7c3aed', file: '#64748b', url: '#0891b2', misc: '#64748b' }
+    };
+    function nodeColorForScheme(name, n) {
+      if (!n || !name || name === 'branch') return '';
+      if (name === 'level') {
+        if (n.type === 'heading') return NODE_LEVEL_COLORS[Math.max(1, Math.min(6, Number(n.headingLevel) || 1))] || '';
+        var lv = NODE_TYPE_SCHEME_COLORS.cool[n.type] || NODE_TYPE_SCHEME_COLORS.cool.misc;
+        return lv || '';
+      }
+      var map = NODE_TYPE_SCHEME_COLORS[name];
+      if (!map) return '';
+      return map[n.type] || map.misc || '';
+    }
+    function setNodeColor(id, color) {
+      if (!id) return false;
+      var hex = String(color || '').trim();
+      if (hex && !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+      if (!sidecar.colors || typeof sidecar.colors !== 'object') sidecar.colors = {};
+      if (hex) {
+        nodeColorOverrides[id] = hex.toLowerCase();
+        sidecar.colors[id] = hex.toLowerCase();
+      } else {
+        delete nodeColorOverrides[id];
+        delete sidecar.colors[id];
+      }
+      saveSidecar();
+      if (sidecar.colors && !Object.keys(sidecar.colors).length && sidecar.colors) { /* keep empty object */ }
+      scheduleDraw();
+      return true;
+    }
+    function applyNodeColorScheme(name) {
+      nodeColorOverrides = Object.create(null);
+      sidecar.colors = {};
+      if (name && name !== 'branch') {
+        nodes.forEach(function (n) {
+          var color = nodeColorForScheme(name, n);
+          if (color) {
+            nodeColorOverrides[n.id] = color;
+            sidecar.colors[n.id] = color;
+          }
+        });
+      }
+      saveSidecar();
+      scheduleDraw();
+      return true;
+    }
+    function nodeColorInfo(id) {
+      return nodeColorOverrides[id] || '';
+    }
+    function nodeColorSchemes() {
+      return NODE_COLOR_SCHEMES.slice();
+    }
+
     function edgeMatrixEnsure(keys) {
       var next = (keys || []).slice();
       if (!next.length) return;
@@ -6404,6 +6569,7 @@ window.SF.nodegraph = (function () {
         links: links,
         files: (view.files || []).slice(),
         positions: positions,
+        colors: Object.assign({}, view.colors || {}),
         hidden: (view.hidden || []).slice(),
         hiddenEdges: (view.hiddenEdges || []).slice(),
         expandedNodes: (view.expandedNodes || []).slice(),
@@ -6415,6 +6581,7 @@ window.SF.nodegraph = (function () {
       sidecarPath = sidecarPathFor(path);
       return loadWorkspaceGraph().then(function (graph) {
         sidecar = buildViewSidecar(graph || emptyWorkspaceGraph(), path || '');
+        nodeColorOverrides = Object.assign(Object.create(null), sidecar.colors || {});
         viewBaseLinks = (sidecar.links || []).map(function (link) {
           return { id: link.id, from: link.from, to: link.to && { kind: link.to.kind, id: link.to.id, url: link.to.url } };
         });
@@ -6461,6 +6628,7 @@ window.SF.nodegraph = (function () {
       view.hidden = (sidecar.hidden || []).slice();
       view.hiddenEdges = (sidecar.hiddenEdges || []).slice();
       view.expandedNodes = (sidecar.expandedNodes || []).slice();
+      view.colors = Object.assign({}, sidecar.colors || {});
       var positions = {};
       Object.keys(sidecar.positions || {}).forEach(function (id) {
         var pos = sidecar.positions[id];
@@ -7722,6 +7890,14 @@ window.SF.nodegraph = (function () {
       setFieldPreset: fieldSetPreset,
       setFieldMatrix: fieldSetMatrix,
       setFieldBranch: fieldSetBranch,
+      userFieldPresets: fieldListUserPresets,
+      saveUserFieldPreset: fieldSaveUserPreset,
+      applyUserFieldPreset: fieldApplyUserPreset,
+      deleteUserFieldPreset: fieldDeleteUserPreset,
+      nodeColorSchemes: nodeColorSchemes,
+      setNodeColor: setNodeColor,
+      applyNodeColorScheme: applyNodeColorScheme,
+      nodeColorInfo: nodeColorInfo,
       edgeMatrixInfo: edgeMatrixInfo,
       setEdgeMatrix: edgeMatrixSet,
       edgeMatrixReset: edgeMatrixReset,
