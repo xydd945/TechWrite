@@ -469,6 +469,7 @@
   var navScrollTimer = 0;
   var navBaselineTimer = 0;
   var navEditingUntil = 0;
+  var navProgrammaticUntil = 0;
   var lastNavPosition = null;
   var NAV_HISTORY_LIMIT = 40;
   var dirty = false;
@@ -9013,6 +9014,7 @@
     var snapshot = navSnapshot();
     if (!snapshot) return;
     pushNavPosition(snapshot);
+    navProgrammaticUntil = Date.now() + 900;
     scheduleNavBaseline();
   }
 
@@ -9064,6 +9066,10 @@
 
   function scheduleNavScrollCapture() {
     if (navHistoryRestoring) return;
+    if (Date.now() < navProgrammaticUntil) {
+      navSyncBaseline();
+      return;
+    }
     clearTimeout(navScrollTimer);
     navScrollTimer = setTimeout(commitNavScrollPosition, 450);
   }
@@ -9168,6 +9174,7 @@
       }
     } finally {
       navHistoryRestoring = false;
+      navProgrammaticUntil = Date.now() + 400;
       lastNavPosition = navSnapshot();
       updateNavHistoryUI();
     }
