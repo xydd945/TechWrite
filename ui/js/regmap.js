@@ -401,6 +401,74 @@ window.SF.regmap = (function () {
     if (!segments.length) segments.push({ type: 'empty', high: width - 1, low: 0 });
     return { width: width, segments: segments };
   }
+
+  /* ---------- D2：位域重叠 / 超宽校验（只读） ----------
+     独立于 fieldSegments()/fieldCoverage() 的裁剪结果，仅新增提示：
+     1) 重叠：两个字段位域相交 → 报出交集范围（同一对字段只报一次）；
+     2) 超宽：字段位高 >= 寄存器 width → 越过最高位 width-1。
+     返回按字段声明顺序排列的问题列表；无问题时 issues 为空数组。 */
+  function fieldIssues(register) {
+    var width = integer(register && register.width, 32, 1, 128);
+    var items = [];
+    ((register && register.fields) || []).forEach(function (field, fieldIndex) {
+      var range = bitsRange(field.bits);
+      if (!range) return;
+      items.push({ high: range.high, low: range.low, field: field, index: fieldIndex });
+    });
+    var issues = [];
+    items.forEach(function (item, position) {
+      if (item.high >= width) {
+        issues.push({
+          type: 'overflow', field: item.field,
+          high: item.high, low: item.low, width: width
+        });
+      }
+      for (var next = position + 1; next < items.length; next++) {
+        var other = items[next];
+        var high = Math.min(item.high, other.high);
+        var low = Math.max(item.low, other.low);
+        if (low <= high) {
+          issues.push({
+            type: 'overlap', field: item.field, other: other.field,
+            high: high, low: low
+          });
+        }
+      }
+    });
+    return { width: width, issues: issues };
+  }
+
+  function fieldIssueText(issue) {
+    var name = text(issue.field.name, 80) || '未命名字段';
+    if (issue.type === 'overflow') {
+      return '字段 ' + name + ' 的 bit[' + bitLabel(issue.high, issue.low) +
+        '] 超出寄存器宽度 ' + issue.width;
+    }
+    var other = text(issue.other.name, 80) || '未命名字段';
+    return '字段 ' + name + ' 与 ' + other + ' 重叠于 bit[' +
+      bitLabel(issue.high, issue.low) + ']';
+  }
+
+  /* 一条徽标汇总该寄存器的全部问题：最多展开 3 条，其余以「等 N 处」收尾。
+     无问题时返回 null（不产生任何 DOM，零视觉变化）。 */
+  function warnBadge(register) {
+    var report = fieldIssues(register);
+    if (!report.issues.length) return null;
+    var types = [];
+    report.issues.forEach(function (issue) {
+      if (types.indexOf(issue.type) < 0) types.push(issue.type);
+    });
+    var badge = el('div', 'regmap-warn');
+    /* 空格分隔的类型列表：纯重叠 = "overlap"，纯超宽 = "overflow"，混合则两者都有。 */
+    badge.setAttribute('data-sf-regmap-warn', types.join(' '));
+    badge.setAttribute('data-sf-regmap-warn-count', String(report.issues.length));
+    badge.appendChild(el('span', 'regmap-warn-label', '位域警告'));
+    var shown = report.issues.slice(0, 3).map(fieldIssueText);
+    if (report.issues.length > 3) shown.push('等 ' + (report.issues.length - 3) + ' 处');
+    badge.appendChild(el('span', 'regmap-warn-text', shown.join('；')));
+    return badge;
+  }
+
   function rulerNode(high, low, offset) {
     var ruler = el('div', 'regmap-ruler');
     var count = high - low + 1;
@@ -606,6 +674,9 @@ window.SF.regmap = (function () {
     } else {
       block.appendChild(el('div', 'regmap-no-fields', '未定义位域，可在侧栏编辑寄存器表补充。'));
     }
+    /* D2：位域重叠/超宽徽标，位于寄存器标题与位域条之间；无问题时没有这个节点。 */
+    var warning = warnBadge(register);
+    if (warning) block.appendChild(warning);
     block.appendChild(registerGraphic(register, { splitBits: splitBits }));
     return block;
   }
@@ -1785,6 +1856,7 @@ window.SF.regmap = (function () {
     toMarkdown: toMarkdown,
     toHtml: toHtml,
     parseRegisterText: parseRegisterText,
-    bitsRange: bitsRange
+    bitsRange: bitsRange,
+    fieldIssues: fieldIssues
   };
 })();

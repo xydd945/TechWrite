@@ -54,10 +54,16 @@ window.SF.tableResize = (function () {
     return row ? Array.prototype.slice.call(row.cells) : [];
   }
 
+  function colgroupOf(table) {
+    return table.querySelector(':scope > colgroup');
+  }
+
   function ensureColgroup(table, count) {
-    var group = table.querySelector(':scope > colgroup');
+    var group = colgroupOf(table);
     if (!group) {
       group = document.createElement('colgroup');
+      /* 打标记：复位时只移除本模块创建的 colgroup，文档自带的保留。 */
+      group.setAttribute('data-sf-colgroup', '1');
       table.insertBefore(group, table.firstChild);
     }
     while (group.children.length < count) group.appendChild(document.createElement('col'));
@@ -70,6 +76,8 @@ window.SF.tableResize = (function () {
     var sum = ratios.reduce(function (a, b) { return a + b; }, 0);
     if (!sum) return;
     table.classList.add('sf-resizable');
+    /* 固定布局只在写入了列宽时启用，双击复位后移除，回到自动列宽。 */
+    table.classList.add('sf-colwidths');
     table.style.tableLayout = 'fixed';
     var group = ensureColgroup(table, ratios.length);
     ratios.forEach(function (ratio, i) {
@@ -84,6 +92,30 @@ window.SF.tableResize = (function () {
     });
   }
 
+  /* 双击手柄：该表格恢复自动列宽，并删掉记忆值（刷新后仍是自动列宽）。
+     只清理本模块写下的痕迹（colgroup 列宽、sf-colwidths 固定布局、内联 tableLayout），
+     手柄本身与其定位类 sf-resizable 保留，复位后仍可再次拖动。 */
+  function resetTable(table) {
+    if (!table || table.nodeName !== 'TABLE') return;
+    try { localStorage.removeItem(storageKey(table)); } catch (e) {}
+    var group = colgroupOf(table);
+    if (group) {
+      Array.prototype.forEach.call(group.children, function (col) { col.style.width = ''; });
+      if (group.getAttribute('data-sf-colgroup') === '1' && group.parentNode) {
+        group.parentNode.removeChild(group);
+      }
+    }
+    table.style.tableLayout = '';
+    table.classList.remove('sf-colwidths');
+    table.classList.remove('sf-resizing');
+    document.body.classList.remove('sf-col-resizing');
+    if (dragging && dragging.table === table) dragging = null;
+    /* 读一次布局强制重排，保证紧接着的拖动按“自动列宽”后的真实宽度计算。 */
+    void table.offsetWidth;
+    table.classList.add('sf-resetting');
+    window.setTimeout(function () { table.classList.remove('sf-resetting'); }, 520);
+  }
+
   function startDrag(event, table, index, handle) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -93,7 +125,7 @@ window.SF.tableResize = (function () {
     var widths = currentWidths(cells);
     dragging = {
       table: table, index: index, startX: event.clientX,
-      widths: widths, handle: handle, pointerId: event.pointerId
+      widths: widths, handle: handle, pointerId: event.pointerId, moved: false
     };
     table.classList.add('sf-resizing');
     document.body.classList.add('sf-col-resizing');
@@ -106,6 +138,7 @@ window.SF.tableResize = (function () {
   function onMove(event) {
     if (!dragging) return;
     var delta = event.clientX - dragging.startX;
+    if (delta) dragging.moved = true;
     var widths = dragging.widths.slice();
     var a = widths[dragging.index] + delta;
     var b = widths[dragging.index + 1] - delta;
@@ -120,12 +153,15 @@ window.SF.tableResize = (function () {
     if (!dragging) return;
     var table = dragging.table;
     var handle = dragging.handle;
+    var moved = dragging.moved;
     try { handle.releasePointerCapture(dragging.pointerId); } catch (e) {}
     handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', onEnd);
     handle.removeEventListener('pointercancel', onEnd);
-    var widths = headerCells(table).map(function (cell) { return cell.getBoundingClientRect().width; });
-    writeWidths(table, widths);
+    if (moved) {
+      var widths = headerCells(table).map(function (cell) { return cell.getBoundingClientRect().width; });
+      writeWidths(table, widths);
+    }
     table.classList.remove('sf-resizing');
     document.body.classList.remove('sf-col-resizing');
     dragging = null;
@@ -141,10 +177,16 @@ window.SF.tableResize = (function () {
       if (cell.querySelector('.sf-col-resize')) return;
       var handle = document.createElement('span');
       handle.className = 'sf-col-resize';
-      handle.setAttribute('aria-hidden', 'true');
-      handle.title = '拖动调整列宽';
+      handle.setAttribute('role', 'separator');
+      handle.setAttribute('aria-label', '拖动调整列宽；双击恢复自动列宽');
+      handle.title = '拖动调整列宽；双击恢复自动';
       handle.addEventListener('pointerdown', function (event) {
         startDrag(event, table, index, handle);
+      });
+      handle.addEventListener('dblclick', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetTable(table);
       });
       cell.appendChild(handle);
     });
@@ -157,5 +199,5 @@ window.SF.tableResize = (function () {
     Array.prototype.forEach.call(root.querySelectorAll('table'), addHandles);
   }
 
-  return { enhance: enhance };
+  return { enhance: enhance, reset: resetTable };
 })();

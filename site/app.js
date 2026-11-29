@@ -1,0 +1,425 @@
+/*
+ * TechWriter 发布页渲染脚本（纯本地，无外部依赖）
+ *
+ * 数据来源优先级：
+ *   1) 非 file:// 打开时：直接读取同目录 releases.json（唯一数据源）；
+ *   2) file:// 打开时：浏览器安全策略禁止脚本读取本地 JSON，改用 index.html 内的同源快照；
+ *      快照与 releases.json 内容一致，由 site/check-data.js 校验。
+ *
+ * 约束：不打印致命错误到控制台，任何失败都以页面内提示呈现；不加载任何外部资源。
+ */
+(function () {
+  'use strict';
+
+  var DATA_FILE = 'releases.json';
+  var INLINE_ID = 'releases-inline';
+
+  var state = {
+    source: 'none',
+    latestVersion: null,
+    versionCount: 0,
+    status: 'loading',
+    rendered: false,
+    problems: []
+  };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function clear(node) {
+    if (!node) return;
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function el(tag, className, value) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined && value !== null) node.textContent = String(value);
+    return node;
+  }
+
+  function append(parent) {
+    for (var i = 1; i < arguments.length; i += 1) {
+      var child = arguments[i];
+      if (child) parent.appendChild(child);
+    }
+    return parent;
+  }
+
+  function badge(status, label) {
+    return el('span', 'badge badge-' + (status || 'unknown'), label || status || '未知');
+  }
+
+  function formatSize(bytes) {
+    if (typeof bytes !== 'number' || !isFinite(bytes) || bytes <= 0) return null;
+    if (bytes < 1024) return bytes + ' B';
+    var kb = bytes / 1024;
+    if (kb < 1024) return kb.toFixed(1) + ' KB';
+    return (kb / 1024).toFixed(2) + ' MB';
+  }
+
+  function readInlineSnapshot() {
+    var holder = byId(INLINE_ID);
+    if (!holder) return null;
+    try {
+      return JSON.parse(holder.textContent);
+    } catch (err) {
+      state.problems.push('内嵌快照解析失败');
+      return null;
+    }
+  }
+
+  function loadFromJsonFile() {
+    return fetch(DATA_FILE, { cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('状态码 ' + res.status);
+      return res.json();
+    });
+  }
+
+  function renderNotice(message, tone) {
+    var box = byId('notice');
+    if (!box) return;
+    clear(box);
+    if (!message) {
+      box.hidden = true;
+      return;
+    }
+    box.className = 'notice notice-' + (tone || 'info');
+    box.appendChild(el('span', 'notice-icon', tone === 'warn' ? '!' : 'i'));
+    box.appendChild(el('span', 'notice-text', message));
+    box.hidden = false;
+  }
+
+  function renderChips(data) {
+    var latest = data.meta && data.meta.latest;
+    var latestRelease = findRelease(data.releases, latest);
+    var chipLatest = byId('chip-latest');
+    if (chipLatest) {
+      chipLatest.textContent = '最新版本 v' + latest + (latestRelease ? ' · ' + latestRelease.statusLabel : '');
+      chipLatest.className = 'chip chip-strong';
+    }
+    var chipCount = byId('chip-count');
+    if (chipCount) chipCount.textContent = '共 ' + data.releases.length + ' 个版本';
+    var chipSource = byId('chip-source');
+    if (chipSource) {
+      chipSource.textContent = state.source === 'file'
+        ? '数据源：releases.json'
+        : '数据源：内嵌同源快照（file:// 限制）';
+    }
+  }
+
+  function findRelease(list, version) {
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].version === version) return list[i];
+    }
+    return null;
+  }
+
+  function metaLine(release) {
+    var parts = ['发布日期 ' + release.date];
+    if (release.channel) parts.push(release.channel === 'stable' ? '稳定渠道' : release.channel);
+    parts.push(release.gitTag ? 'git tag ' + release.gitTag : '尚无 git tag');
+    return parts.join(' · ');
+  }
+
+  function assetTable(release) {
+    var table = el('table', 'assets');
+    var caption = el('caption', 'sr-only', 'v' + release.version + ' 产物清单');
+    append(table, caption);
+
+    var thead = el('thead');
+    var headRow = el('tr');
+    ['产物', '文件名', '状态', 'SHA256', '体积'].forEach(function (name) {
+      headRow.appendChild(el('th', null, name));
+    });
+    append(thead, headRow);
+    append(table, thead);
+
+    var tbody = el('tbody');
+    (release.assets || []).forEach(function (asset) {
+      var row = el('tr');
+      row.appendChild(el('td', 'cell-kind', asset.label || asset.kind));
+
+      var nameCell = el('td', 'cell-file');
+      nameCell.appendChild(el('code', null, asset.fileName || '—'));
+      if (asset.fileNameConfidence === 'expected') {
+        nameCell.appendChild(el('span', 'hint-inline', '（文件名按既有命名规则预期，构建后以实际输出为准）'));
+      }
+      if (asset.note) nameCell.appendChild(el('span', 'cell-note', asset.note));
+      row.appendChild(nameCell);
+
+      var statusCell = el('td');
+      statusCell.appendChild(badge(asset.status, asset.statusLabel));
+      row.appendChild(statusCell);
+
+      var hashCell = el('td', 'cell-mono');
+      if (asset.sha256) {
+        hashCell.appendChild(el('code', 'hash', asset.sha256));
+      } else if (asset.status === 'pending-build') {
+        hashCell.appendChild(el('span', 'muted', '待构建后计算'));
+      } else {
+        hashCell.appendChild(el('span', 'muted', '未记录'));
+      }
+      row.appendChild(hashCell);
+
+      var sizeCell = el('td', 'cell-mono');
+      var size = formatSize(asset.sizeBytes);
+      if (size) {
+        sizeCell.appendChild(el('span', null, size));
+      } else if (asset.status === 'pending-build') {
+        sizeCell.appendChild(el('span', 'muted', '待构建后测量'));
+      } else {
+        sizeCell.appendChild(el('span', 'muted', '未记录'));
+      }
+      row.appendChild(sizeCell);
+
+      append(tbody, row);
+    });
+    append(table, tbody);
+    return table;
+  }
+
+  function definitionList(items) {
+    var dl = el('dl', 'facts');
+    items.forEach(function (item) {
+      append(dl, el('dt', null, item.label), el('dd', null, item.value));
+    });
+    return dl;
+  }
+
+  function renderLatest(data, release) {
+    var host = byId('latest-body');
+    if (!host) return;
+    clear(host);
+    host.className = '';
+
+    var card = el('article', 'card card-latest');
+
+    var head = el('div', 'card-head');
+    var titleWrap = el('div');
+    append(titleWrap,
+      el('p', 'kicker', '最新版本'),
+      append(el('h3', 'card-title'),
+        el('span', 'version', 'v' + release.version),
+        badge(release.status, release.statusLabel)),
+      el('p', 'meta-line', metaLine(release)));
+    append(head, titleWrap);
+    append(card, head);
+
+    append(card, el('p', 'summary', release.summary));
+
+    if (release.highlights && release.highlights.length) {
+      append(card, el('h4', null, '变更摘要'));
+      var ul = el('ul', 'highlights');
+      release.highlights.forEach(function (line) {
+        ul.appendChild(el('li', null, line));
+      });
+      append(card, ul);
+    }
+
+    append(card, el('h4', null, '产物与校验值'));
+    if (release.assets && release.assets.length) {
+      var tableWrap = el('div', 'table-wrap');
+      tableWrap.appendChild(assetTable(release));
+      append(card, tableWrap);
+    } else {
+      append(card, el('p', 'hint', '本版本没有登记的产物条目。'));
+    }
+    if (release.assetNote) append(card, el('p', 'hint', release.assetNote));
+
+    if (release.verification && release.verification.length) {
+      append(card, el('h4', null, '验收与验证'));
+      append(card, definitionList(release.verification.map(function (item) {
+        return { label: item.label, value: item.value };
+      })));
+    }
+
+    if (release.knownIssues && release.knownIssues.length) {
+      append(card, el('h4', null, '已知问题'));
+      var issueList = el('ul', 'issues');
+      release.knownIssues.forEach(function (issue) {
+        var li = el('li');
+        append(li,
+          el('span', 'issue-id', issue.id),
+          el('span', 'issue-sev', '严重度：' + issue.severity),
+          el('span', 'issue-block', issue.blocking ? '阻断' : '非阻断'),
+          el('span', 'issue-loc', issue.location),
+          el('p', 'issue-text', issue.summary));
+        issueList.appendChild(li);
+      });
+      append(card, issueList);
+    }
+
+    if (release.references && release.references.length) {
+      append(card, el('h4', null, '可核对文件'));
+      var refs = el('ul', 'refs');
+      release.references.forEach(function (ref) {
+        var li = el('li');
+        append(li, el('span', 'ref-label', ref.label + '：'), el('code', null, ref.path));
+        refs.appendChild(li);
+      });
+      append(card, refs);
+    }
+
+    append(host, card);
+  }
+
+  function renderHistory(data) {
+    var host = byId('history-body');
+    if (!host) return;
+    clear(host);
+
+    var latest = data.meta && data.meta.latest;
+    var seen = 0;
+    data.releases.forEach(function (release) {
+      if (release.version === latest) return;
+      seen += 1;
+
+      var card = el('article', 'card rel');
+      var head = el('header', 'rel-head');
+      var left = el('div', 'rel-title');
+      append(left, el('h3', null, 'v' + release.version), badge(release.status, release.statusLabel));
+      var right = el('div', 'rel-side');
+      append(right, el('span', 'rel-date', release.date));
+      if (release.gitTag) append(right, el('code', 'rel-tag', release.gitTag));
+      append(head, left, right);
+      append(card, head);
+
+      append(card, el('p', 'summary', release.summary));
+
+      if (release.highlights && release.highlights.length) {
+        var ul = el('ul', 'highlights compact');
+        release.highlights.forEach(function (line) {
+          ul.appendChild(el('li', null, line));
+        });
+        append(card, ul);
+      }
+      if (release.assetNote) append(card, el('p', 'hint', release.assetNote));
+      append(host, card);
+    });
+
+    if (!seen) {
+      append(host, el('p', 'hint', '没有历史版本记录。'));
+    }
+  }
+
+  function renderAbout(data) {
+    var host = byId('about-body');
+    if (!host) return;
+    clear(host);
+
+    var meta = data.meta || {};
+    var conventions = meta.conventions || {};
+
+    var grid = el('div', 'about-grid');
+
+    var sourceCard = el('article', 'card');
+    append(sourceCard, el('h3', null, '数据来源'));
+    var list = el('ul', 'sources');
+    (meta.dataSources || []).forEach(function (item) {
+      var li = el('li');
+      append(li, el('code', 'source-name', item.name), el('span', 'source-use', item.use));
+      list.appendChild(li);
+    });
+    append(sourceCard, list);
+    append(sourceCard, el('p', 'hint', '数据文件：site/' + DATA_FILE + ' · 生成日期：' + (meta.generatedAt || '未记录')));
+
+    var ruleCard = el('article', 'card');
+    append(ruleCard, el('h3', null, '填写约定'));
+    var rules = [
+      { label: '哈希与体积', value: conventions.hashPolicy },
+      { label: '文件名', value: conventions.fileNamePolicy },
+      { label: '离线', value: conventions.offlinePolicy },
+      { label: '状态含义', value: conventions.statusPolicy }
+    ].filter(function (rule) {
+      return rule.value;
+    });
+    append(ruleCard, definitionList(rules));
+
+    append(grid, sourceCard, ruleCard);
+    append(host, grid);
+  }
+
+  function render(data) {
+    var releases = (data && data.releases) || [];
+    var latestVersion = (data.meta && data.meta.latest) || (releases[0] && releases[0].version);
+    var latestRelease = findRelease(releases, latestVersion);
+
+    renderChips(data);
+    if (latestRelease) {
+      renderLatest(data, latestRelease);
+    } else {
+      var host = byId('latest-body');
+      if (host) {
+        clear(host);
+        host.appendChild(el('p', 'hint', '数据中未找到 meta.latest 对应的版本条目。'));
+      }
+    }
+    renderHistory(data);
+    renderAbout(data);
+
+    state.latestVersion = latestVersion;
+    state.versionCount = releases.length;
+    state.status = 'ready';
+    state.rendered = true;
+    document.documentElement.setAttribute('data-data-source', state.source);
+    document.documentElement.setAttribute('data-rendered', 'true');
+    window.__TW_SITE__ = state;
+  }
+
+  function fail(message) {
+    state.status = 'error';
+    state.problems.push(message);
+    var host = byId('latest-body');
+    if (host) {
+      clear(host);
+      host.appendChild(el('p', 'hint', '未能渲染发布数据。'));
+    }
+    renderNotice(message, 'warn');
+    document.documentElement.setAttribute('data-rendered', 'false');
+    window.__TW_SITE__ = state;
+  }
+
+  function start() {
+    var inline = readInlineSnapshot();
+    var isFile = window.location && window.location.protocol === 'file:';
+
+    if (isFile) {
+      state.source = 'inline-file';
+      if (!inline) {
+        fail('以 file:// 打开，但内嵌快照不可用；无法渲染发布数据。');
+        return;
+      }
+      render(inline);
+      renderNotice(
+        '当前以 file:// 直接打开：浏览器安全策略禁止脚本读取本地 JSON，页面改用与 ' + DATA_FILE +
+        ' 内容一致的内嵌同源快照（可用 node site/check-data.js 复核两者是否一致）。' +
+        '把 site/ 交给任意静态站点服务后，本页会直接读取 ' + DATA_FILE + '。',
+        'info'
+      );
+      return;
+    }
+
+    state.source = 'file';
+    loadFromJsonFile().then(function (data) {
+      render(data);
+      renderNotice('', 'info');
+    }).catch(function (err) {
+      if (inline) {
+        state.source = 'inline-fallback';
+        render(inline);
+        renderNotice('读取 ' + DATA_FILE + ' 失败（' + (err && err.message ? err.message : '未知原因') +
+          '），已回退到内嵌同源快照。', 'warn');
+      } else {
+        fail('读取 ' + DATA_FILE + ' 失败，且没有可用的内嵌快照。');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();

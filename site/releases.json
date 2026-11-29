@@ -1,0 +1,309 @@
+{
+  "schema": "techwriter-releases/v1",
+  "meta": {
+    "product": "TechWriter",
+    "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
+    "generatedAt": "2026-11-30",
+    "latest": "1.16.0",
+    "dataSources": [
+      {
+        "name": "CHANGELOG.md",
+        "use": "各版本版本号、发布日期与变更摘要"
+      },
+      {
+        "name": "docs/reports/2026-11-30-1.16.0-发布说明.md",
+        "use": "v1.16.0 构建状态与产物清单（§4、§5）、验收结论（§3）与已知问题（§7）"
+      },
+      {
+        "name": "docs/reports/2026-11-30-1.16.0-测试报告.md",
+        "use": "v1.16.0 独立验收 verdict = pass 与各项测试计数"
+      },
+      {
+        "name": "git tag -l",
+        "use": "历史版本是否存在对应 git tag"
+      }
+    ],
+    "conventions": {
+      "hashPolicy": "哈希与体积只写真实测量值；未构建或未测量时字段留空（null），页面显示「待构建后计算 / 待构建后测量」，不写估算值。",
+      "fileNamePolicy": "fileNameConfidence 为 expected 的文件名按既有打包命名规则给出，构建后以实际输出为准。",
+      "offlinePolicy": "页面不加载任何外部脚本、样式、字体或图片，可直接用浏览器打开本地文件。",
+      "statusPolicy": "pending-build = 待构建；available = 本机已构建并实测 SHA256/体积（尚未上传远端时 url 为空）；tagged = 仓库已打 tag，但本机未保留可分发产物；untagged = 只有变更记录、无对应 tag。",
+      "availablePolicy": "available 的产物必须有真实 fileName（fileNameConfidence = confirmed）、64 位小写 SHA256 与正整数体积；未上传远端时 url 必须为 null，页面不显示下载直链。"
+    }
+  },
+  "releases": [
+    {
+      "version": "1.16.0",
+      "date": "2026-11-30",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": null,
+      "summary": "FPGA 长文档可读性：长表表头吸附、位域声明错误显式化、列宽可复位、大文档单波浪线不再变删除线。前端 3 项（D1/D2/D3）+ 后端 Rust 内部改进 1 项（D4），独立 QA verdict = pass，1 条非阻断缺陷 F-1。",
+      "highlights": [
+        "长表格表头吸附：渲染视图滚动长表格时表头停在标题栏下方（92px）不再滚走；并排/源码视图贴在预览面板顶部。只作用于应用内渲染视图，单文件导出与打印不吸附，寄存器位域图内部的字段表不受影响。",
+        "寄存器位域重叠/超宽警告：位域图上方一条只读徽标，逐条说明「字段 A 与 字段 B 重叠于 bit[5:4]」「字段 X 的 bit[35] 超出寄存器宽度 32」；最多展开 3 条、其余合并为「等 N 处」，有重叠时转为告警红；无问题时零 DOM，位域裁剪结果与导出内容不变。",
+        "表格列宽双击手柄恢复自动列宽：删除该表的列宽记忆、移除本模块创建的 colgroup 与固定布局，刷新后仍是自动列宽；手柄补 role=\"separator\" 与 aria-label。顺带修复「未拖动也写记忆值」的旧副作用。",
+        "大文档渲染路径：孤立单波浪线 ~ 不再被当成删除线（~2~、a ~b~ c 保留字面量并由前端转成下标），~~待删除~~ 仍照常变删除线；围栏代码块、行内代码与已反斜杠转义的字符不受影响。",
+        "后端抽出 markdown_to_html() 公共渲染路径（先转义孤立单波浪线，再交给 pulldown-cmark）；render_markdown 签名、四个扩展选项、40,000 阈值与日志格式均未变，未新增命令、未新增依赖。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.16.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988",
+          "sizeBytes": 26233715,
+          "url": null,
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.16.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion 1.16.0；本机路径，未上传远端。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.16.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6",
+          "sizeBytes": 28306315,
+          "url": null,
+          "localPath": "src-tauri/target/release/bundle/portable/TechWriter_1.16.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；本机路径，未上传远端。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "55604ebd92c4ac2f11a9559f3af344ae88a01679da42d0996d159942f2015641",
+          "sizeBytes": 32454144,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 打 bundle 信息，FileVersion / ProductVersion 均为 1.16.0。"
+        }
+      ],
+      "assetNote": "v1.16.0 已在本机构建并实测 SHA256 与体积（2026-11-30，产物位于 src-tauri/target/release/ 与 bundle/ 下）。本轮未打 tag、未 push、未上传 GitHub/Gitee Releases，因此 url 为空、不提供远端下载直链；需要直链时必须先完成打 tag 与上传。",
+      "verification": [
+        { "label": "独立验收", "value": "verdict = pass（1 条非阻断缺陷 F-1）" },
+        { "label": "Node 回归", "value": "49/49 通过（markdown-ext 32、collab-merge 5、circuit-examples 12）" },
+        { "label": "node --check", "value": "29 个 ui/js/*.js，失败 0" },
+        { "label": "cargo check", "value": "exit 0，无 warning" },
+        { "label": "cargo test", "value": "31 passed / 0 failed" }
+      ],
+      "knownIssues": [
+        {
+          "id": "F-1",
+          "severity": "中",
+          "blocking": false,
+          "location": "src-tauri/src/main.rs:1037-1048",
+          "summary": "单波浪线预处理不识别 raw HTML 块与行内 HTML 标签，HTML 内不做反斜杠转义，\\~ 会原样留在输出里。触发需同时满足「文档 ≥ 40,000 字符 + 含 raw HTML + HTML 内含 ~」，仓库自带两篇示例零影响。"
+        }
+      ],
+      "references": [
+        { "label": "需求规格", "path": "docs/reports/2026-11-30-1.16.0-需求规格.md" },
+        { "label": "测试报告", "path": "docs/reports/2026-11-30-1.16.0-测试报告.md" },
+        { "label": "发布说明", "path": "docs/reports/2026-11-30-1.16.0-发布说明.md" }
+      ]
+    },
+    {
+      "version": "1.15.7",
+      "date": "2026-11-30",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.7",
+      "summary": "AI 助手请求 ID 兼容字符串 JSON-RPC ID；大纲缩进改为按实际树深度计算。",
+      "highlights": [
+        "修复：AI 助手的提问与审批请求 ID 兼容字符串 JSON-RPC ID；此前会重复显示「提问请求缺少 ID，已忽略」，现在提交/跳过都能正常回传 DSH。",
+        "修复：大纲缩进按实际树深度计算，不再按 Markdown 的 H3/H4 级别写死；5.5.2.1 这类编号子节会正确缩进到 5.5.2 下面。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.6",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.6",
+      "summary": "剧透语法、浏览位置回退栈、脚注原地显示、完整 Mermaid 支持、/ref 交叉引用与统一撤销栈。",
+      "highlights": [
+        "新增剧透语法 ||文字||：渲染视图默认遮挡，点击或 Enter/空格揭示；支持输入时即时转换、保存/导出往返，代码块中不生效。",
+        "新增浏览位置回退栈：滚动停稳且移动约 1/3 视口或跨章节时记录位置，Alt+← 返回上一处，超过 40 条自动淘汰最旧记录。",
+        "脚注定义写在哪里，渲染的脚注卡片就显示在哪里；长脚注可折叠，卡片可「编辑」跳到源码定义。",
+        "完整支持 Mermaid 图表（离线内置 Mermaid 11），图表题注改为技术文档章编号，支持 /ref 交叉引用与「复制引用」。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.5",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.5",
+      "summary": "图谱删除可 Ctrl+Z 撤销、粒子力场自定义预设、标题层级配色与一键插入时序图模板。",
+      "highlights": [
+        "新增：在图谱中删除标题层级、锚点、笔记或图片后，焦点不在编辑器时按 Ctrl+Z 可撤销，恢复 Markdown 与标注。",
+        "新增：粒子力场设置可「存为预设」，支持同名覆盖与删除，重启后仍出现在预设下拉。",
+        "新增：设置 → 知识图谱 →「标题层级配色」，H1–H6 各自指定颜色，提供多套预设并跨文档保留。",
+        "新增：右键菜单「插入 → 时序图模板」，一键插入 WaveDrom 时钟/握手模板。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.4",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.4",
+      "summary": "图谱标题层级改用左侧竖条表达；粒子力场改为分支质心模型，修复拖拽后节点越堆越紧。",
+      "highlights": [
+        "调整：图谱标题层级改用左侧竖条表达，H1 最粗（6px）到 H6 最细（1.5px），外框同步递减。",
+        "修复：粒子力场的分支作用从「同一分支两两吸引」改为分支质心模型，按节点数与节点大小生成目标盘。",
+        "修复：反复拖动根节点后节点越堆越紧——松手时不再把所有节点锚点重置到当前位置。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.3",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.3",
+      "summary": "智能右键菜单按场景裁剪、粒子力场「基础矩阵 + 分支叠加层」、文件删除改用原生确认对话框。",
+      "highlights": [
+        "新增：右键菜单按场景裁剪，主菜单只保留当前最可能用到的操作，其余收进「更多操作 ▸」；设置 → 界面新增「智能右键菜单」开关。",
+        "调整：粒子力场改为「基础矩阵 + 分支叠加层」，设置里新增「同分支加成 / 异分支加成」两个滑杆。",
+        "修复：文件/文件夹「删除…」在 WebView2 里未显示确认就执行——改用 Tauri 原生确认对话框。",
+        "修复：打开 .cir 后选择示例电路，关闭再打开会恢复默认网表。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.2",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.2",
+      "summary": ".drawio 独立标签页（内置 drawio v32.7.7 离线包）、电路仿真改为标签页、电路网表静默自动保存。",
+      "highlights": [
+        "新增：.drawio / .dio 打开为独立标签页，内置 drawio v32.7.7 离线包（裁剪后 45.7 MB / 2529 文件），保留原生完整界面。",
+        "新增：电路仿真由模态框改为「电路」标签页，分析工具移入右侧栏面板。",
+        "新增：电路网表静默自动保存——每 2 s 比较导出内容与基线，只在内容变化时回写 .cir。",
+        "修复：drawio 与电路标签页的顶栏缺口、底部黑框。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.1",
+      "date": "2026-11-29",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.1",
+      "summary": "drawio 标签页底部黑带修复、电路示例库 366 个全部离线可载入、定义列表与保存冲突保护。",
+      "highlights": [
+        "修复：drawio 标签页底部残留黑色空带（该模式隐藏文档页脚并补 var(--paper) 背景）。",
+        "修复：补齐 CircuitJS 懒加载元素类分块（140 个 *Elm-*.js），366 个示例全部离线可载入。",
+        "Markdown 定义列表：术语一行、定义行以「: 」开头，渲染为 dl.sf-dl，保存时原样写回。",
+        "保存冲突保护：写盘前对比磁盘内容，检测到其他窗口/协作者/外部编辑器修改时弹确认框。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.15.0",
+      "date": "2026-11-28",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.15.0",
+      "summary": "首个稳定发行版：汇总 v1.14.3 的全部内容，发行包含 NSIS 安装器、MSI 安装包与 portable 版。",
+      "highlights": [
+        "首个稳定发行版，汇总 v1.14.3 的全部内容：Markdown 扩展语法（提示块/脚注/高亮/上下标/任务列表）、标注写前合并、标签栏「+」新建、内置 fpga-development 技能。",
+        "发行包：NSIS 安装器、MSI 安装包与 portable 版（含 billion-context 与 ai-tools 资源）。",
+        "版本线说明：应用版本由 1.15.0-beta.50 提升为 1.15.0。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留该版本的发行包，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.14.3",
+      "date": "2026-11-28",
+      "channel": "stable",
+      "status": "untagged",
+      "statusLabel": "无 tag（仅变更记录）",
+      "gitTag": null,
+      "summary": "Markdown 上下标、删除线收紧、协作标注写前合并、内置 fpga-development 技能与标签栏「+」新建。",
+      "highlights": [
+        "Markdown 上下标：支持 Pandoc 风格 H~2~O、E = mc^2^，marked 与 Rust 快路径输出一致。",
+        "删除线收紧：单个 ~文本~ 不再被 marked 当作删除线（~~文本~~ 仍生效），避免与上下标语法冲突。",
+        "协作标注合并：写前读取远端按标注 id 合并（本地删除优先、双方新增取并集、同 id 取较新者）。",
+        "标签栏「+」新建按钮：一键新建 Markdown 文档，复用 newFile()。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.14.2",
+      "date": "2026-11-27",
+      "channel": "stable",
+      "status": "untagged",
+      "statusLabel": "无 tag（仅变更记录）",
+      "gitTag": null,
+      "summary": "GitHub 提示块、脚注、高亮与任务列表；统一后处理 postProcess()，大文档不再缺脚注。",
+      "highlights": [
+        "Markdown 渲染扩展：支持 GitHub 提示块、脚注、==高亮== 与任务列表样式。",
+        "渲染一致：新增统一后处理 postProcess()，render()（marked）与 renderAsync()（≥40000 字符走 Rust）共用。",
+        "编辑无损：Turndown 增加脚注/提示块/高亮自定义规则，渲染视图修改后保存不丢语法。",
+        "测试：新增 tools/test-markdown-ext.js，12 项渲染与往返用例全部通过。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    },
+    {
+      "version": "1.14.1",
+      "date": "2026-11-26",
+      "channel": "stable",
+      "status": "tagged",
+      "statusLabel": "已打 tag",
+      "gitTag": "v1.14.1",
+      "summary": "撤下右侧 AI 面板恢复轻量版本；安装包改为按用户安装，许可证改为 AGPL-3.0。",
+      "highlights": [
+        "移除 AI 助手：撤下右侧 AI 面板、OpenCode / DSH 子进程命令与 ui/js/ai.js（该能力已由 v1.14.3 恢复的 DSH 助手覆盖，界面与文档以当前功能为准）。",
+        "不再随安装包附带 opencode.exe；图谱、拖拽、时序图、引用、导出等功能保持不变。",
+        "安装包改为按用户安装（%LOCALAPPDATA%\\TechWriter，无需管理员权限），NSIS 安装器与便携包同时提供。",
+        "许可证改为 AGPL-3.0。"
+      ],
+      "assets": [],
+      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+    }
+  ]
+}

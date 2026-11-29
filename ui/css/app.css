@@ -1224,6 +1224,20 @@ body.has-doc #empty-state{display:none}
 .register-preview .regmap-graphic-head{margin-bottom:5px}
 .register-preview .regmap-bit-scroll{padding-bottom:26px}
 
+/* ---------- 寄存器位域警告徽标（v1.16.0 / D2） ---------- */
+/* 重叠/超宽提示：一行徽标，位于寄存器标题与位域条之间；不参与 hover 高亮与位域指针事件。 */
+.regmap-warn{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:7px 0 1px;
+  padding:4px 8px 4px 7px;border:1px solid var(--line-soft);border-left:3px solid var(--term-ochre);
+  border-radius:3px;background:var(--accent-bg);color:var(--ink);font-size:11px;line-height:1.65;
+  text-align:left;overflow-wrap:anywhere}
+.regmap-warn-label{flex:0 0 auto;font:700 9.5px/1.5 var(--font-mono);letter-spacing:.08em;
+  color:var(--term-ochre);white-space:nowrap}
+.regmap-warn-label::before{content:"⚠";margin-right:4px;font-size:10px;letter-spacing:0}
+.regmap-warn-text{flex:1 1 220px;min-width:0;color:var(--ink-soft)}
+/* 重叠比超宽更危险：有重叠时整条徽标改用告警红（仍保持三主题变量）。 */
+.regmap-warn[data-sf-regmap-warn~="overlap"]{border-left-color:var(--term-red)}
+.regmap-warn[data-sf-regmap-warn~="overlap"] .regmap-warn-label{color:var(--term-red)}
+
 /* ---------- term tooltip ---------- */
 #term-tip,#link-tip,#note-tip,#cite-tip,#editor-node-popover{display:none!important}
 #term-tip,#link-tip,#note-tip,#cite-tip{position:fixed;left:0;top:0;z-index:200;max-width:360px;padding:8px 10px;

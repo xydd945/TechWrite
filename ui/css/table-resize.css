@@ -1,8 +1,13 @@
 /* Rendered Markdown table column resizing. */
 #doc table.sf-resizable,
 #preview table.sf-resizable {
-  table-layout: fixed;
   width: 100%;
+}
+/* 只有真正写过列宽（拖动过或读到了记忆值）的表格才固定布局。
+   双击手柄复位后本类被移除，表格回到浏览器自动列宽（tableLayout 计算值为 auto）。 */
+#doc table.sf-resizable.sf-colwidths,
+#preview table.sf-resizable.sf-colwidths {
+  table-layout: fixed;
 }
 #doc table.sf-resizable th,
 #preview table.sf-resizable th {
@@ -40,4 +45,15 @@ body.sf-col-resizing {
 }
 body.sf-col-resizing * {
   cursor: col-resize !important;
+}
+/* 双击复位后的轻量反馈：表头底色闪一下，表明该表已回到自动列宽。 */
+table.sf-resetting th {
+  animation: sf-col-reset-flash 0.5s ease;
+}
+@keyframes sf-col-reset-flash {
+  0% { background: var(--accent-bg, #efe4d6); }
+  100% { background: var(--paper-2, #f4f0e6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  table.sf-resetting th { animation: none; }
 }

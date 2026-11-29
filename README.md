@@ -37,15 +37,20 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.15.7
+### 2. TechWriter v1.16.0
 
-- **安装版**：运行 `TechWriter_1.15.7_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.15.7_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.16.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.16.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-下载：
+v1.16.0 已在本机构建完成（2026-11-30），校验值如下；**尚未上传 Releases，因此暂无下载直链**，上传后从 Releases 页取上面两个同名文件：
 
-- GitHub：<https://github.com/xydd945/TechWrite/releases/tag/v1.15.7>
-- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.15.7>
+| 产物 | 体积 | SHA256 |
+| --- | --- | --- |
+| `TechWriter_1.16.0_x64-setup.exe` | 26,233,715 B（25.02 MiB） | `a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988` |
+| `TechWriter_1.16.0_x64-portable.zip` | 28,306,315 B（27.00 MiB） | `23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6` |
+
+- GitHub：<https://github.com/xydd945/TechWrite/releases>
+- Gitee：<https://gitee.com/wymvelyaten/tech-writer/releases>
 
 ## 十分钟上手 FPGA 文档
 
@@ -145,6 +150,18 @@ flowchart LR
 - 右侧「寄存器」面板可编辑组、表、寄存器
 - 「识别代码」可从 C / Verilog 中提取寄存器定义
 - 导出 Markdown、HTML、Excel、C 头文件、Verilog
+
+从 Markdown 到交付物的路径：
+
+```mermaid
+flowchart LR
+  A["regmap 代码块<br/>或从 C / Verilog 识别"] --> B["右侧寄存器面板<br/>组 / 表 / 寄存器"]
+  B --> C["位域图<br/>重叠与超宽警告"]
+  C --> D["Markdown / 单文件 HTML"]
+  C --> E["Excel / C 头文件 / Verilog"]
+```
+
+位域声明写错时不再静默裁剪：位域互相重叠、或高位超出寄存器宽度，位域图上方会出现一条只读警告徽标，写明重叠/超宽的字段名与位号（最多展开 3 条，其余显示「等 N 处」；有重叠时整条转告警红）。位域裁剪结果、图号与导出内容都不受影响。
 
 寄存器本身也可以被 `/ref{reg:CTRL}` 引用；渲染成「寄存器 CTRL」，不占图号。
 
@@ -318,6 +335,8 @@ TechWriter 按技术文档方式编号：
 ## 界面与编辑
 
 - **三种视图**：渲染 / 源码 / 并排；滚动位置按标题恢复
+- **长表格表头**：正文数据表滚动时表头吸附在标题栏下方，百行长表也不会读错列；单文件导出和打印不吸附
+- **表格列宽**：拖动列表头的手柄调列宽，双击手柄恢复自动列宽并清掉该表的记忆；复位后手柄仍在，可再次拖动
 - **标题编号**：H1 默认不编号，H2 为章；设置里可选数字、中文、罗马数字
 - **浏览位置栈**：滚动停稳、跨章节或跳转时记录；历史按钮悬浮查看，点击回到某处并清掉更新的记录
 - **节点图谱**：把 H1–H6 标题、锚点、笔记节点和跨文档根节点连成可拖拽、可缩放的动态图谱；图片不参与
@@ -359,7 +378,7 @@ TechWriter 按技术文档方式编号：
 
 ## 版本与反馈
 
-当前版本 **v1.15.7**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.16.0**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

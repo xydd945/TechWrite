@@ -5,6 +5,7 @@ use pulldown_cmark::{html as md_html, Options, Parser};
 use rust_xlsxwriter::{Format, Workbook, Worksheet};
 use serde::Serialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -865,17 +866,212 @@ fn import_file_bytes(
     Ok(display_path(&target))
 }
 
-#[tauri::command]
-fn render_markdown(markdown: String) -> String {
-    let started = std::time::Instant::now();
+/// 从 `start` 起数连续相同字节的个数，最多数到 `end`（不含）。
+fn run_len(bytes: &[u8], start: usize, end: usize, target: u8) -> usize {
+    let mut n = 0;
+    while start + n < end && bytes[start + n] == target {
+        n += 1;
+    }
+    n
+}
+
+/// `start` 处若是围栏代码块的行首，返回整块结束后的字节位置（含结束围栏行）。
+///
+/// 支持 ``` 与 ~~~ 两种围栏（后者含 `~~~regmap` 这类自定义块），起始缩进最多 3 空格，
+/// 结束围栏长度不短于起始且其行尾只允许空白；找不到结束围栏时按 CommonMark
+/// 视为延伸到文末。
+fn fenced_code_block_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let total = bytes.len();
+    let mut p = start;
+    let mut spaces = 0;
+    while p < total && bytes[p] == b' ' && spaces < 4 {
+        p += 1;
+        spaces += 1;
+    }
+    if spaces > 3 || p >= total {
+        return None;
+    }
+    let fence = bytes[p];
+    if fence != b'`' && fence != b'~' {
+        return None;
+    }
+    let len = run_len(bytes, p, total, fence);
+    if len < 3 {
+        return None;
+    }
+    // 起始行（info 串）范围：``` 围栏的 info 串里不允许出现反引号
+    let mut opening_end = p + len;
+    while opening_end < total && bytes[opening_end] != b'\n' {
+        if fence == b'`' && bytes[opening_end] == b'`' {
+            return None;
+        }
+        opening_end += 1;
+    }
+    let mut line = if opening_end < total {
+        opening_end + 1
+    } else {
+        opening_end
+    };
+    loop {
+        let mut line_end = line;
+        while line_end < total && bytes[line_end] != b'\n' {
+            line_end += 1;
+        }
+        let mut q = line;
+        let mut indent = 0;
+        while q < line_end && bytes[q] == b' ' && indent < 4 {
+            q += 1;
+            indent += 1;
+        }
+        if indent <= 3 && q < line_end && bytes[q] == fence {
+            let closing = run_len(bytes, q, line_end, fence);
+            if closing >= len {
+                let mut after = q + closing;
+                let mut blank = true;
+                while after < line_end {
+                    let c = bytes[after];
+                    if c != b' ' && c != b'\t' && c != b'\r' {
+                        blank = false;
+                        break;
+                    }
+                    after += 1;
+                }
+                if blank {
+                    return Some(if line_end < total { line_end + 1 } else { line_end });
+                }
+            }
+        }
+        if line_end >= total {
+            return Some(total);
+        }
+        line = line_end + 1;
+    }
+}
+
+/// 行内代码：从 `start` 起找长度恰为 `run` 的反引号串作为收尾，返回收尾之后的位置。
+///
+/// 代码片段不跨空行（CommonMark）；找不到收尾时返回 `None`，反引号按字面量处理。
+fn inline_code_span_end(bytes: &[u8], start: usize, run: usize) -> Option<usize> {
+    let total = bytes.len();
+    let mut i = start;
+    while i < total {
+        let c = bytes[i];
+        if c == b'`' {
+            let n = run_len(bytes, i, total, b'`');
+            if n == run {
+                return Some(i + n);
+            }
+            i += n;
+            continue;
+        }
+        if c == b'\n' {
+            let mut j = i + 1;
+            while j < total && (bytes[j] == b' ' || bytes[j] == b'\t' || bytes[j] == b'\r') {
+                j += 1;
+            }
+            if j >= total || bytes[j] == b'\n' {
+                return None;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// 把 Markdown 里**孤立的单波浪线**（`~`，即 Pandoc 风格下标 `V~CCINT~` 的定界符）
+/// 转义成 `\~`，让 pulldown-cmark 输出字面量 `~`，再由前端 `applyScripts()`
+/// 统一转成 `<sub>`（`ui/js/markdown.js:912-958`）。
+///
+/// 背景：pulldown-cmark 0.12.2 把**单**波浪线也当删除线（自带用例
+/// `tests/suite/strikethrough.rs:57-61` 断言 `~x~` → `<del>x</del>`），而前端特意把
+/// 删除线收紧为 `~~`、把单波浪线留给上下标（`ui/js/markdown.js:8-21`）。转义是无损的：
+/// pulldown 对 `\~` 与 `~` 输出同一个字面量，只有"两个单波浪线被误配成 `<del>`"这一种
+/// 情况结果才不同——而这正是要消除的行为（`~a~~b~` 也因此与前端一致）。
+/// 长度 ≥ 2 的波浪线串保持原样，`~~删除线~~` 仍交由 pulldown 处理。
+///
+/// 跳过：围栏代码块（``` / ~~~，含 `~~~regmap`）、行内代码（反引号）、已用反斜杠
+/// 转义的字符。输入里没有 `~` 时直接借用原文，保证零改动、零额外开销；有 `~` 时
+/// 只按字节线性扫描一遍、按整段切片拷贝，非 `~` 位置不做任何逐字符处理。
+fn escape_lone_tildes(markdown: &str) -> Cow<'_, str> {
+    if !markdown.contains('~') {
+        return Cow::Borrowed(markdown);
+    }
+    let bytes = markdown.as_bytes();
+    let total = bytes.len();
+    let mut out = String::with_capacity(markdown.len() + 16);
+    // 已落到 out 的位置；只有真要插入 `\` 时才推进，其余片段最后整段拷贝
+    let mut copied = 0;
+    let mut i = 0;
+    let mut line_start = true;
+    while i < total {
+        if line_start {
+            line_start = false;
+            if let Some(end) = fenced_code_block_end(bytes, i) {
+                i = end;
+                line_start = true;
+                continue;
+            }
+        }
+        match bytes[i] {
+            b'\n' => {
+                i += 1;
+                line_start = true;
+            }
+            b'`' => {
+                let run = run_len(bytes, i, total, b'`');
+                match inline_code_span_end(bytes, i + run, run) {
+                    Some(end) => i = end,
+                    None => i += run,
+                }
+            }
+            b'\\' => {
+                // 已转义的字符原样保留，避免把 `\~` 变成 `\\~`
+                i += 1;
+                if i < total {
+                    if bytes[i] == b'\n' {
+                        line_start = true;
+                    }
+                    i += 1;
+                }
+            }
+            b'~' => {
+                let run = run_len(bytes, i, total, b'~');
+                if run >= 2 {
+                    // `~~删除线~~`：整段波浪线原样交给 pulldown
+                    i += run;
+                } else {
+                    out.push_str(&markdown[copied..i]);
+                    out.push_str("\\~");
+                    i += 1;
+                    copied = i;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&markdown[copied..]);
+    Cow::Owned(out)
+}
+
+/// 大文档渲染的公共路径（前端在 ≥ 40,000 字符时改走 Rust，见 `ui/js/markdown.js:1089`）。
+/// 渲染前先对齐行内语法约定（`escape_lone_tildes`）；扩展选项与改动前一致。
+fn markdown_to_html(markdown: &str) -> String {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
     options.insert(Options::ENABLE_TASKLISTS);
     options.insert(Options::ENABLE_FOOTNOTES);
-    let parser = Parser::new_ext(&markdown, options);
+    let source = escape_lone_tildes(markdown);
+    let parser = Parser::new_ext(source.as_ref(), options);
     let mut output = String::with_capacity(markdown.len() * 2);
     md_html::push_html(&mut output, parser);
+    output
+}
+
+#[tauri::command]
+fn render_markdown(markdown: String) -> String {
+    let started = std::time::Instant::now();
+    let output = markdown_to_html(&markdown);
     if markdown.len() >= 40_000 {
         log_line(&format!(
             "render_markdown: input={} output={} elapsed={}ms",
@@ -1349,5 +1545,171 @@ mod tests {
         delete_entry(&renamed_folder).unwrap();
         assert!(!renamed_folder.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    // ---- v1.16.0 D4：大文档渲染路径与前端行内语法约定对齐 ----
+
+    /* D4-①a：单波浪线是下标定界符，Rust 侧不能再产出 <del> */
+    #[test]
+    fn single_tilde_is_not_strikethrough() {
+        let html = markdown_to_html("H~2~O");
+        assert!(html.contains("~2~"), "html = {html}");
+        assert!(!html.contains("<del>"), "html = {html}");
+
+        let html = markdown_to_html("V~CCINT~ = 0.85 V");
+        assert!(html.contains("V~CCINT~"), "html = {html}");
+        assert!(!html.contains("<del>"), "html = {html}");
+    }
+
+    /* D4-①b：双波浪线仍是删除线 */
+    #[test]
+    fn double_tilde_still_strikethrough() {
+        let html = markdown_to_html("~~已废弃~~");
+        assert!(html.contains("<del>已废弃</del>"), "html = {html}");
+    }
+
+    /* D4-①c：行内代码里的 `~` 原样保留，不出现反斜杠 */
+    #[test]
+    fn tilde_inside_inline_code_is_untouched() {
+        let html = markdown_to_html("`V~CCINT~`");
+        assert!(html.contains("<code>V~CCINT~</code>"), "html = {html}");
+        assert!(!html.contains('\\'), "html = {html}");
+    }
+
+    /* D4-①d：围栏代码块里的 `~x~` 原样保留（含 `~~~regmap` 自定义围栏） */
+    #[test]
+    fn tilde_inside_fenced_code_is_untouched() {
+        let html = markdown_to_html("```verilog\nassign v = ~sig;\n```\n");
+        assert!(html.contains("~sig"), "html = {html}");
+        assert!(!html.contains('\\'), "html = {html}");
+
+        let html = markdown_to_html("~~~regmap\n{\"bits\": \"~x~\"}\n~~~\n");
+        assert!(html.contains("~x~"), "html = {html}");
+        assert!(!html.contains('\\'), "html = {html}");
+
+        // 反引号围栏的 info 串里出现反引号时不是围栏，内部 `~` 仍按下标处理
+        let html = markdown_to_html("```a`b\nH~2~O\n```\n");
+        assert!(!html.contains("\\\\~"), "html = {html}");
+    }
+
+    /* D4-①e：`a ~ b` 不构成下标，输出不变且无 <del> */
+    #[test]
+    fn lone_tilde_with_spaces_stays_literal() {
+        let html = markdown_to_html("a ~ b");
+        assert!(html.contains("a ~ b"), "html = {html}");
+        assert!(!html.contains("<del>"), "html = {html}");
+    }
+
+    /* D4-测试点(f)：混排、错位波浪线、跨行波浪线的组合边界 */
+    #[test]
+    fn tilde_combinations_align_with_frontend() {
+        let html = markdown_to_html("~~a~~ ~b~");
+        assert!(html.contains("<del>a</del>"), "html = {html}");
+        assert!(html.contains("~b~"), "html = {html}");
+        assert_eq!(html.matches("<del>").count(), 1, "html = {html}");
+
+        let html = markdown_to_html("~a~~b~");
+        assert!(!html.contains("<del>"), "html = {html}");
+        assert!(html.contains("~a~~b~"), "html = {html}");
+
+        let html = markdown_to_html("~a\nb~");
+        assert!(!html.contains("<del>"), "html = {html}");
+        assert!(html.contains("~a\nb~"), "html = {html}");
+    }
+
+    /* D4-目标行为 4)：输入里没有 `~` 时输出与改动前逐字节一致 */
+    #[test]
+    fn markdown_without_tilde_is_byte_identical() {
+        let source = "# 标题\n\n| 列 A | 列 B |\n| --- | --- |\n| 1 | 2 |\n\n- [x] 完成\n\n脚注[^1]\n\n[^1]: 说明\n\n**粗体** 与 `code`\n";
+        let mut options = Options::empty();
+        options.insert(Options::ENABLE_TABLES);
+        options.insert(Options::ENABLE_STRIKETHROUGH);
+        options.insert(Options::ENABLE_TASKLISTS);
+        options.insert(Options::ENABLE_FOOTNOTES);
+        let mut baseline = String::new();
+        md_html::push_html(&mut baseline, Parser::new_ext(source, options));
+        assert_eq!(markdown_to_html(source), baseline);
+        assert!(matches!(escape_lone_tildes(source), Cow::Borrowed(_)));
+    }
+
+    /* 已转义的单波浪线不会被再次转义；链接目标里的 `~` 不破坏 href */
+    #[test]
+    fn pre_escaped_tilde_and_link_are_safe() {
+        let html = markdown_to_html("\\~not sub\\~");
+        assert!(!html.contains("\\\\~"), "html = {html}");
+        assert!(!html.contains("<del>"), "html = {html}");
+
+        let html = markdown_to_html("[手册](a~b~c.html)");
+        assert!(html.contains("href=\"a~b~c.html\""), "html = {html}");
+    }
+
+    /* 改动前 pulldown 会把这些写法渲染成 <del>（空格/标点分隔的单波浪线对），
+       改动后必须是字面量，等前端 applyScripts() 转成 <sub> */
+    #[test]
+    fn space_delimited_tilde_pairs_are_not_strikethrough() {
+        for source in ["~2~", "~CO~", "a ~b~ c", "~a~ ~b~", "电容 C~1~ 与 R~2~"] {
+            let html = markdown_to_html(source);
+            assert!(!html.contains("<del>"), "{source} -> {html}");
+        }
+        // 行内紧贴的写法（改动前本就不产生 <del>）也不能回归
+        for source in ["H~2~O", "V~CCINT~ = 0.85 V", "（V~CCINT~）"] {
+            let html = markdown_to_html(source);
+            assert!(html.contains('~'), "{source} -> {html}");
+            assert!(!html.contains("<del>"), "{source} -> {html}");
+        }
+    }
+
+    /* 改动前的等价渲染路径（不加预处理），只用于对比回归 */
+    fn baseline_html(source: &str) -> String {
+        let mut options = Options::empty();
+        options.insert(Options::ENABLE_TABLES);
+        options.insert(Options::ENABLE_STRIKETHROUGH);
+        options.insert(Options::ENABLE_TASKLISTS);
+        options.insert(Options::ENABLE_FOOTNOTES);
+        let mut output = String::new();
+        md_html::push_html(&mut output, Parser::new_ext(source, options));
+        output
+    }
+
+    fn example_large_doc() -> String {
+        fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("docs/example/SpaceFibre-ECSS-E-ST-50-11C-中文版.md"),
+        )
+        .expect("缺少示例文档 docs/example/SpaceFibre-ECSS-E-ST-50-11C-中文版.md")
+    }
+
+    /* 真实大文档（188,374 字符、0 个 `~`）：输出与改动前逐字节一致（D4-目标行为 4） */
+    #[test]
+    fn real_large_doc_is_byte_identical() {
+        let doc = example_large_doc();
+        assert!(doc.chars().count() > 180_000, "示例文档规模变了");
+        assert_eq!(doc.matches('~').count(), 0);
+        assert_eq!(markdown_to_html(&doc), baseline_html(&doc));
+    }
+
+    /* 端到端（D4-验收④⑤）：大文档插入下标/删除线/行内代码/自定义围栏后的整段对比 */
+    #[test]
+    fn large_doc_end_to_end_tilde_handling() {
+        let doc = example_large_doc();
+        let big = format!(
+            "{doc}\n\n下标写法：H~2~O 与 ~2~，句中 a ~b~ c；电源 V~CCINT~ = 0.85 V。\n\n\
+             ~~待删除~~ 保留删除线。\n\n行内代码 `V~CCINT~` 与围栏：\n\n\
+             ~~~regmap\n{{\"bits\": \"~x~\"}}\n~~~\n"
+        );
+        let before = baseline_html(&big);
+        let after = markdown_to_html(&big);
+        // 改动前：`~2~` 与 `a ~b~ c` 各被误判成删除线，加上真正的 ~~待删除~~ 共 3 个
+        assert_eq!(before.matches("<del>").count(), 3);
+        // 改动后：只剩真正的删除线
+        assert_eq!(after.matches("<del>").count(), 1);
+        assert!(after.contains("<del>待删除</del>"));
+        assert!(!after.contains("<del>2</del>"));
+        assert!(!after.contains("<del>b</del>"));
+        assert!(after.contains("~2~"));
+        assert!(after.contains("a ~b~ c"));
+        assert!(after.contains("V~CCINT~"));
+        assert!(after.contains("<code>V~CCINT~</code>"));
     }
 }
