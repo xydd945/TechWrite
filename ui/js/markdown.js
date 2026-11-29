@@ -112,14 +112,22 @@ window.SF.markdown = (function () {
 
   function collectFigureRefs(root) {
     if (!root) return {};
-    var figures = [];
-    SF.$$('figure', root).forEach(function (figure) {
-      if (figure.classList.contains('sf-fig') || figure.classList.contains('sf-wavedrom') ||
-          figure.classList.contains('sf-circuit-fig')) figures.push(figure);
-    });
     var kinds = Object.create(null);
+    var figureCounters = Object.create(null);
+    var tableCounters = Object.create(null);
     var map = Object.create(null);
-    figures.forEach(function (figure, index) {
+    var chapterNumber = 0;
+    var chapterKey = '0';
+
+    function headingText(heading) {
+      var clone = heading.cloneNode(true);
+      Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+      return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function processFigure(figure) {
       var kind = figure.getAttribute('data-fig-kind') || 'image';
       kinds[kind] = (kinds[kind] || 0) + 1;
       if (!figure.id) figure.id = 'fig-' + kind + '-' + kinds[kind];
@@ -127,12 +135,16 @@ window.SF.markdown = (function () {
       if (info.title) figure.setAttribute('data-sf-fig-title', info.title);
       if (info.label) figure.setAttribute('data-sf-fig-label', info.label);
       var prefix = kind === 'table' ? '表' : '图';
+      var counters = prefix === '表' ? tableCounters : figureCounters;
+      var key = chapterKey || '0';
+      counters[key] = (counters[key] || 0) + 1;
+      var displayNumber = key + '-' + counters[key];
       var caption = figure.querySelector('figcaption');
       if (caption) {
         caption.innerHTML = '';
         var no = document.createElement('span');
         no.className = 'sf-fig-number';
-        no.textContent = prefix + ' ' + (index + 1);
+        no.textContent = prefix + ' ' + displayNumber;
         caption.appendChild(no);
         if (info.title) {
           caption.appendChild(document.createTextNode(' '));
@@ -142,7 +154,7 @@ window.SF.markdown = (function () {
           caption.appendChild(title);
         }
       }
-      var entry = { id: figure.id, number: index + 1, prefix: prefix, title: info.title };
+      var entry = { id: figure.id, number: displayNumber, prefix: prefix, title: info.title };
       map[figure.id] = entry;
       if (info.label) {
         map[info.label] = entry;
@@ -150,7 +162,35 @@ window.SF.markdown = (function () {
       }
       /* 方便直接写题注名：不在多个图重名时可用；稳定引用仍推荐 {#fig:xxx}。 */
       if (info.title && !map[info.title]) map[info.title] = entry;
-    });
+    }
+
+    function walk(node) {
+      if (!node) return;
+      var children = node.children || [];
+      for (var i = 0; i < children.length; i++) {
+        var child = children[i];
+        if (child.tagName === 'H2') {
+          var text = headingText(child);
+          var letter = text.match(/^\s*(?:附录|Appendix)\s*([A-Z])\b/i);
+          if (letter) {
+            chapterKey = letter[1].toUpperCase();
+          } else {
+            chapterNumber += 1;
+            chapterKey = String(chapterNumber);
+          }
+          continue;
+        }
+        if (child.tagName === 'FIGURE' &&
+            (child.classList.contains('sf-fig') || child.classList.contains('sf-wavedrom') ||
+             child.classList.contains('sf-circuit-fig'))) {
+          processFigure(child);
+          continue;
+        }
+        walk(child);
+      }
+    }
+    walk(root);
+
     /* 寄存器组/表/寄存器也作为 /ref 目标，但不参与图号编号。 */
     SF.$$('[data-regmap-register-key], [data-regmap-table-key], [data-regmap-group-key]', root).forEach(function (el) {
       var key = el.getAttribute('data-regmap-register-key') ||

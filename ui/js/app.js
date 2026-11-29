@@ -477,7 +477,8 @@
   var sidebarHidden = read('sf-desk-sb-hidden') === '1';
   var rightHidden = read('sf-desk-rb-hidden') === '1';
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
-  var headingSkipH1 = read(HEADING_SKIP_H1_KEY) === '1';
+  /* H1 是全文标题，默认不编层级号；只有显式存过 0 的用户保持原设置。 */
+  var headingSkipH1 = read(HEADING_SKIP_H1_KEY) !== '0';
   var annotations;
   var outline;
   var slash;
@@ -1850,6 +1851,16 @@
       heading._sfManualHeadingPrefix = '';
     });
   }
+  function appendixHeadingLetter(heading) {
+    if (!heading) return '';
+    var clone = heading.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    var text = String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    var match = text.match(/^\s*(?:附录|Appendix)\s*([A-Z])\b/i);
+    return match ? match[1].toUpperCase() : '';
+  }
   function numberHeadings(root, style, skipH1) {
     if (!root) return;
     clearHeadingNumbers(root);
@@ -1866,11 +1877,16 @@
     var topCount = 0;
     headings.forEach(function (heading) {
       var level = parseInt(heading.tagName.charAt(1), 10) || 1;
+      var appendix = appendixHeadingLetter(heading);
       while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
       var current;
       if (!stack.length) {
-        topCount += 1;
-        current = topCount;
+        if (appendix) {
+          current = appendix;
+        } else {
+          topCount += 1;
+          current = topCount;
+        }
       } else {
         var parent = stack[stack.length - 1];
         parent.children += 1;
@@ -1880,14 +1896,19 @@
       path.push(current);
       var numberText = formatHeadingNumber(style, path);
       if (style !== 'chinese') numberText += ' ';
-      stripHeadingNumber(heading, numberText);
-      var label = document.createElement('span');
-      label.className = 'sf-heading-no';
-      label.setAttribute('contenteditable', 'false');
-      label.setAttribute('spellcheck', 'false');
-      label.setAttribute('aria-hidden', 'true');
-      label.textContent = numberText;
-      heading.insertBefore(label, heading.firstChild);
+      /* 附录标题本身已经含“附录 A”，不再重复插一个 A。 */
+      var appendixHeading = !!appendix && level === 2 && !stack.length;
+      if (appendixHeading) numberText = '';
+      if (numberText) stripHeadingNumber(heading, numberText);
+      if (numberText) {
+        var label = document.createElement('span');
+        label.className = 'sf-heading-no';
+        label.setAttribute('contenteditable', 'false');
+        label.setAttribute('spellcheck', 'false');
+        label.setAttribute('aria-hidden', 'true');
+        label.textContent = numberText;
+        heading.insertBefore(label, heading.firstChild);
+      }
       stack.push({ level: level, count: current, children: 0 });
     });
   }

@@ -234,28 +234,51 @@ test('图表：带题注的时序图回写围栏和题注', function () {
   assert.ok(back.indexOf('~~~wavedrom') >= 0, '缺少 wavedrom 围栏：\n' + back);
   assert.ok(back.indexOf('^ 图 1 握手时序') >= 0, '缺少题注：\n' + back);
 });
+test('图表：按 H2 章分开编号，图/表分别计数', function () {
+  const src = '![A](a.png)\n\n^ 图 章前\n\n## 第一章\n\n![B](b.png)\n\n^ 图 总览\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 默认值\n\n## 第二章\n\n![C](c.png)\n\n^ 图 数据流\n\n见 /ref{fig-image-1}、/ref{fig-image-2}、/ref{fig-table-1}。\n';
+  const div = renderDiv(src);
+  const caps = div.querySelectorAll('figure.sf-fig figcaption');
+  assert.equal(caps.length, 4);
+  assert.equal(caps[0].textContent.trim(), '图 0-1 章前');
+  assert.equal(caps[1].textContent.trim(), '图 1-1 总览');
+  assert.equal(caps[2].textContent.trim(), '表 1-1 默认值');
+  assert.equal(caps[3].textContent.trim(), '图 2-1 数据流');
+  const refs = div.querySelectorAll('a.sf-ref');
+  assert.equal(refs[0].textContent, '图 0-1');
+  assert.equal(refs[1].textContent, '图 1-1');
+  assert.equal(refs[2].textContent, '表 1-1');
+});
+
+test('图表：附录按字母编号', function () {
+  const src = '# 文档\n\n## 附录 A\n\n![A](a.png)\n\n^ 图 测试拓扑\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 测试数据\n';
+  const div = renderDiv(src);
+  const caps = div.querySelectorAll('figure.sf-fig figcaption');
+  assert.equal(caps[0].textContent.trim(), '图 A-1 测试拓扑');
+  assert.equal(caps[1].textContent.trim(), '表 A-1 测试数据');
+});
+
 test('图表：全局自动编号与 /ref 引用', function () {
   const src = '![A](a.png)\n\n^ 图 3-1 总体\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 2 数据\n\n见 /ref{fig-image-1} 与 /ref{fig-table-1}。\n';
   const div = renderDiv(src);
   const caps = div.querySelectorAll('figure.sf-fig figcaption');
   assert.equal(caps.length, 2);
-  assert.equal(caps[0].textContent.trim(), '图 1 总体');
-  assert.equal(caps[1].textContent.trim(), '表 2 数据');
+  assert.equal(caps[0].textContent.trim(), '图 0-1 总体');
+  assert.equal(caps[1].textContent.trim(), '表 0-1 数据');
   const refs = div.querySelectorAll('a.sf-ref');
   assert.equal(refs.length, 2);
-  assert.equal(refs[0].textContent, '图 1');
+  assert.equal(refs[0].textContent, '图 0-1');
   assert.equal(refs[0].getAttribute('href'), '#fig-image-1');
-  assert.equal(refs[1].textContent, '表 2');
+  assert.equal(refs[1].textContent, '表 0-1');
   assert.equal(refs[1].getAttribute('href'), '#fig-table-1');
 });
 
 test('图表：标签可被 /ref 使用，往返保留标签', function () {
   const src = '![A](a.png)\n\n^ 图 {#fig:arch} 总体\n\n见 /ref{fig:arch}。\n';
   const div = renderDiv(src);
-  assert.equal(div.querySelector('figure.sf-fig figcaption').textContent.trim(), '图 1 总体');
+  assert.equal(div.querySelector('figure.sf-fig figcaption').textContent.trim(), '图 0-1 总体');
   const a = div.querySelector('a.sf-ref');
   assert.ok(a);
-  assert.equal(a.textContent, '图 1');
+  assert.equal(a.textContent, '图 0-1');
   const back = md.toMarkdown(div.innerHTML);
   assert.ok(back.indexOf('{#fig:arch} 总体') >= 0, '标签丢失：\n' + back);
   assert.ok(back.indexOf('/ref{fig:arch}') >= 0, '引用丢失：\n' + back);
