@@ -11014,6 +11014,7 @@
         ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { id: 'doc.link-from-clip', icon: '↙' })
       ], selWhen)),
       ctxGroup('插入', [
+        ctxItem('时序图模板', ctxDocCommand('timing', range), { id: 'doc.timing', icon: '⌁', rank: 1, hint: '插入 WaveDrom 时钟/握手时序模板' }),
         ctxItem('表格…', ctxDocCommand('table', range), { id: 'doc.table', rank: insertRank }),
         ctxItem('链接…', ctxDocAction(function () {
           if (!hasSelection) { runCommand('link'); return; }
@@ -11084,6 +11085,7 @@
         ctxItem('行内代码', ctxSourceCommand('code', selection), { id: 'source.code', when: selWhen })
       ]),
       ctxGroup('插入', [
+        ctxItem('时序图模板', ctxSourceCommand('timing', selection), { id: 'source.timing', icon: '⌁', rank: 1, hint: '插入 WaveDrom 时钟/握手时序模板' }),
         ctxItem('表格…', ctxSourceCommand('table', selection), { id: 'source.table', rank: insertRank }),
         ctxItem('链接…', ctxSourceCommand('link', selection), { id: 'source.link', rank: insertRank }),
         ctxItem('图片…', ctxSourceCommand('image', selection), { id: 'source.image', rank: insertRank }),
@@ -12162,6 +12164,7 @@
     if (cmd === 'slash') { insertSlashTrigger(); return; }
     if (cmd === 'math') { insertMathFormula(); return; }
     if (cmd === 'caption') { insertCaption(); return; }
+    if (cmd === 'timing') { insertTimingTemplate(); return; }
     /* 只打开弹窗的命令不能先 markDirty，否则用户还没确认就触发 DOM→Markdown 保存。 */
     if (cmd === 'link') { openLinkEditor({}); return; }
     if (cmd === 'table') { openTableEditor(null, view === 'wysiwyg' ? 'caret' : 'source'); return; }
@@ -12319,6 +12322,47 @@
     document.execCommand('insertHTML', false, '<pre><code></code></pre><p><br></p>');
     var code = doc.querySelector('pre code');
     if (code) selectElementContents(code);
+  }
+
+  function insertTimingTemplate() {
+    if (!isEditable() || current.kind !== 'md') { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var body = [
+      '{',
+      '  "signal": [',
+      '    {"name": "clk",  "wave": "p......."},',
+      '    {"name": "req",  "wave": "0.1...0."},',
+      '    {"name": "ack",  "wave": "0...1.0."},',
+      '    {"name": "data", "wave": "x..=.=.x", "data": ["D0", "D1"]}',
+      '  ]',
+      '}'
+    ].join('\n');
+    if (view === 'wysiwyg') {
+      /* 直接插入已渲染的 figure：避免 contentEditable 把 code 块的首字符挪到块外。 */
+      var sel = window.getSelection();
+      var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      var fig = SF.wavedrom && SF.wavedrom.renderFigure ? SF.wavedrom.renderFigure(body) : null;
+      if (fig && range && doc.contains(range.commonAncestorContainer)) {
+        range.deleteContents();
+        range.insertNode(fig);
+        var spacer = document.createElement('p');
+        spacer.innerHTML = '<br>';
+        if (fig.parentNode) fig.parentNode.insertBefore(spacer, fig.nextSibling);
+        range.setStart(spacer, 0);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } else if (fig) {
+        doc.appendChild(fig);
+        var tail = document.createElement('p');
+        tail.innerHTML = '<br>';
+        doc.appendChild(tail);
+      }
+    } else {
+      insertSourceText('\n\n~~~wavedrom\n' + body + '\n~~~\n\n');
+    }
+    markDirty();
+    scheduleSave();
+    SF.toast('已插入时序图模板');
   }
 
   function insertMathFormula() {
