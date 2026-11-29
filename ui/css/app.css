@@ -8,11 +8,11 @@ html{background:var(--bg)}
   /* 贴边面板的左右让位：与 #main 的 margin 同源。用 position:fixed + 四边定位而不是
      100vh 计算高，CSS zoom（界面缩放回退路径）下才是对的：zoom 会把 vh 长度一起缩小，
      面板就短一截，底部露出窗口底色。 */
-  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:calc(var(--rbw) + 12px);
+  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:var(--rbw);
   /* 编辑区缩放比例（Ctrl+滚轮 / Ctrl+= / Ctrl+-）：只作用于源码/代码字号，界面框架不缩放。 */
   --editor-scale:1}
 body.sb-hidden{--pane-l:var(--abw)}
-body.rb-hidden{--pane-r:12px}
+body.rb-hidden{--pane-r:0}
 body{overflow-x:hidden}
 /* 正文滚动条由 #editor-scrollbar 接管，窗口原生条不再占位。 */
 html{scrollbar-width:none}
@@ -896,6 +896,13 @@ body.rb-hidden #main{margin-right:12px}
   font:calc(13.5px * var(--editor-scale))/1.75 var(--font-mono);color:var(--ink-faint);
   user-select:none;box-sizing:border-box}
 .line-numbers>.ln-inner{position:absolute;top:0;left:0;right:0;bottom:0;will-change:transform}
+/* 编辑区滚动条跟随主题：细轨、圆角滑杆，暗色主题不再出现系统浅灰条。 */
+#source,#code-source,.doc-wrap,#preview-pane,.source-wrap{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#source::-webkit-scrollbar,#code-source::-webkit-scrollbar,.doc-wrap::-webkit-scrollbar,#preview-pane::-webkit-scrollbar{width:10px;height:10px}
+#source::-webkit-scrollbar-track,#code-source::-webkit-scrollbar-track,.doc-wrap::-webkit-scrollbar-track,#preview-pane::-webkit-scrollbar-track{background:transparent}
+#source::-webkit-scrollbar-thumb,#code-source::-webkit-scrollbar-thumb,.doc-wrap::-webkit-scrollbar-thumb,#preview-pane::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px;border:2px solid var(--paper);background-clip:padding-box}
+#source::-webkit-scrollbar-thumb:hover,#code-source::-webkit-scrollbar-thumb:hover,.doc-wrap::-webkit-scrollbar-thumb:hover,#preview-pane::-webkit-scrollbar-thumb:hover{background:var(--ink-faint)}
+
 .line-numbers .ln-num{position:absolute;right:8px;top:0;white-space:pre}
 #source{flex:1;min-width:0;height:100%;resize:none;border:0;outline:none;background:var(--paper);
   color:var(--ink);padding:14px 22px 40px;font-family:var(--font-mono);
@@ -1278,7 +1285,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 }
 @media (max-width:1000px){
   /* 侧栏改为抽屉：正文贴到活动栏，贴边面板同步 */
-  body{--pane-l:var(--abw);--pane-r:12px}
+  body{--pane-l:var(--abw);--pane-r:0}
   #sidebar{transform:translateX(-100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:95;pointer-events:none}
   body.sb-hidden #sidebar{transform:translateX(-100%)}
   body.sb-open #sidebar{transform:none;pointer-events:auto}
