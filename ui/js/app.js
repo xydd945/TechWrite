@@ -5952,7 +5952,7 @@
       syncGraphForceOutputs();
       renderFieldMatrix();
       renderEdgeMatrix();
-      renderNodeColorSettings();
+      renderHeadingColorSettings();
     }
     syncGraphInteractionControls();
   }
@@ -6272,12 +6272,11 @@
     }
     updateMatrixSlider();
   }
-  function renderNodeColorSettings() {
-    var presetHost = document.getElementById('kb-node-color-presets');
-    var listHost = document.getElementById('kb-node-color-list');
+  function renderHeadingColorSettings() {
+    var presetHost = document.getElementById('kb-heading-color-presets');
+    var listHost = document.getElementById('kb-heading-color-list');
     if (!presetHost || !listHost) return;
-    var scrollTop = listHost.scrollTop;
-    var schemes = kbMap && kbMap.nodeColorSchemes ? kbMap.nodeColorSchemes() : [];
+    var schemes = kbMap && kbMap.headingColorSchemes ? kbMap.headingColorSchemes() : [];
     presetHost.textContent = '';
     schemes.forEach(function (scheme) {
       var button = document.createElement('button');
@@ -6286,44 +6285,31 @@
       button.textContent = scheme.label;
       button.addEventListener('click', async function () {
         var message = scheme.id === 'branch'
-          ? '清除全部单节点配色，恢复跟随分支/类型？'
-          : '将「' + scheme.label + '」应用到全部节点？当前单节点配色会被覆盖。';
-        if (!(await confirmDangerAction(message, scheme.label))) return;
-        if (kbMap && kbMap.applyNodeColorScheme) kbMap.applyNodeColorScheme(scheme.id);
-        renderNodeColorSettings();
-        SF.toast('已应用节点配色：' + scheme.label);
+          ? '清除 H1–H6 的自定义颜色，恢复跟随分支色？'
+          : '将「' + scheme.label + '」应用到 H1–H6？';
+        if (!(await confirmDangerAction(message, '标题层级配色'))) return;
+        if (kbMap && kbMap.applyHeadingColorScheme) kbMap.applyHeadingColorScheme(scheme.id);
+        renderHeadingColorSettings();
+        SF.toast('已应用标题层级配色：' + scheme.label);
       });
       presetHost.appendChild(button);
     });
     listHost.textContent = '';
-    var entries = kbMap && kbMap.nodeColorEntries ? kbMap.nodeColorEntries() : [];
-    if (!entries.length) {
-      var empty = document.createElement('p');
-      empty.className = 'settings-hint';
-      empty.textContent = '打开文档并加载图谱后，这里会列出当前文档的节点。';
-      listHost.appendChild(empty);
-      return;
-    }
-    var typeLabels = {
-      doc: '文档', heading: '标题', anchor: '锚点', note: '笔记',
-      cite: '引用', file: '文件', url: '链接', image: '图片', misc: '其他'
-    };
+    var entries = kbMap && kbMap.headingColorEntries ? kbMap.headingColorEntries() : [];
     entries.forEach(function (entry) {
       var row = document.createElement('div');
       row.className = 'kb-node-color-row';
       var input = document.createElement('input');
       input.type = 'color';
       input.value = entry.color || entry.defaultColor || '#7a5a38';
-      input.title = '选择节点颜色';
+      input.title = '选择 ' + entry.label + ' 的颜色';
       input.addEventListener('change', function () {
-        if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(entry.id, input.value);
-        renderNodeColorSettings();
+        if (kbMap && kbMap.setHeadingColor) kbMap.setHeadingColor(entry.level, input.value);
+        renderHeadingColorSettings();
       });
       var label = document.createElement('span');
       label.className = 'kb-node-color-label';
-      var prefix = entry.type === 'heading' && entry.level ? 'H' + entry.level + ' ' : '';
-      label.textContent = prefix + (entry.label || entry.id);
-      label.title = label.textContent;
+      label.textContent = entry.label + ' 标题';
       row.appendChild(input);
       row.appendChild(label);
       if (entry.color) {
@@ -6332,21 +6318,13 @@
         reset.className = 'kb-node-color-reset';
         reset.textContent = '默认';
         reset.addEventListener('click', function () {
-          if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(entry.id, '');
-          renderNodeColorSettings();
+          if (kbMap && kbMap.setHeadingColor) kbMap.setHeadingColor(entry.level, '');
+          renderHeadingColorSettings();
         });
         row.appendChild(reset);
-      } else {
-        var type = document.createElement('span');
-        type.className = 'kb-node-color-label';
-        type.style.flex = '0 0 auto';
-        type.style.color = 'var(--ink-faint)';
-        type.textContent = typeLabels[entry.type] || entry.type || '';
-        row.appendChild(type);
       }
       listHost.appendChild(row);
     });
-    listHost.scrollTop = scrollTop;
   }
   function applyFieldPreset(name) {
     if (name && name.indexOf('user:') === 0) {
@@ -12207,7 +12185,7 @@
       syncGraphForceOutputs();
       renderFieldMatrix();
       renderEdgeMatrix();
-      renderNodeColorSettings();
+      renderHeadingColorSettings();
     })();
     (function () {
       var el = document.getElementById('kb-fps');

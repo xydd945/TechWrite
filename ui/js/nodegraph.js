@@ -76,6 +76,9 @@ window.SF.nodegraph = (function () {
   var graphPalette = 'paper';
   /* 每个节点的自定义颜色：node id -> #rrggbb；持久化在文档 sidecar 的 colors 里。 */
   var nodeColorOverrides = Object.create(null);
+  /* 标题层级配色：H1–H6 全局覆盖；未设置时跟随分支色。 */
+  var headingLevelColors = Object.create(null);
+  var HEADING_COLOR_KEY = 'sf-nodegraph-heading-colors';
   function paletteSpec() {
     return GRAPH_PALETTES[graphPalette] || GRAPH_PALETTES.paper;
   }
@@ -135,7 +138,7 @@ window.SF.nodegraph = (function () {
   function nodeColor(n) {
     if (!n) return '#7a7264';
     if (n.missing) return '#9f1239';
-    if (nodeColorOverrides[n.id]) return nodeColorOverrides[n.id];
+    if (n.type === 'heading' && headingLevelColors[n.headingLevel]) return headingLevelColors[n.headingLevel];
     /* 跨文档目标节点按目标类型取色：标题目标用主题的标题色（没有分支），
        笔记/锚点/引用等用各自的类型色，不再一律冒充文档。 */
     if (n.type === 'heading' && n.branchColor) return n.branchColor;
@@ -146,7 +149,7 @@ window.SF.nodegraph = (function () {
     if (!n) return '#fbfcfc';
     if (n.missing) return '#fbecef';
     var base = nodeColor(n);
-    var custom = !!nodeColorOverrides[n.id];
+    var custom = n.type === 'heading' && !!headingLevelColors[n.headingLevel];
     /* 其他文档节点：透明纸色 + 虚线边框，与当前文档根节点明确区分。 */
     if (isDoc) return isRoot ? base : mixHex(base, '#ffffff', 0.1);
     if (n.type === 'heading') {
@@ -154,7 +157,7 @@ window.SF.nodegraph = (function () {
       return mixHex(base, '#fbf8f1', headingTint);
     }
     /* 非层级节点：更高饱和的类型色，和暖色标题一眼分开。 */
-    return mixHex(base, '#ffffff', custom ? 0.35 : 0.72);
+    return mixHex(base, '#ffffff', 0.72);
   }
   var FILE_SKIP_DIRS = { '.git': 1, '.svn': 1, 'node_modules': 1, '__pycache__': 1, target: 1, dist: 1, build: 1, '.tmp': 1, '.venv': 1, venv: 1 };
 
@@ -328,6 +331,14 @@ window.SF.nodegraph = (function () {
       edgeTaperRatio = forceNumberOr(localStorage.getItem('sf-nodegraph-edge-decay'), edgeTaperRatio, 0.3, 0.95);
       var savedPalette = localStorage.getItem('sf-nodegraph-palette');
       if (savedPalette && GRAPH_PALETTES[savedPalette]) graphPalette = savedPalette;
+      try {
+        var headingColorData = JSON.parse(localStorage.getItem(HEADING_COLOR_KEY) || '{}');
+        for (var hc = 1; hc <= 6; hc++) {
+          if (headingColorData && /^#[0-9a-f]{6}$/i.test(String(headingColorData[hc] || ''))) {
+            headingLevelColors[hc] = String(headingColorData[hc]).toLowerCase();
+          }
+        }
+      } catch (eHc) { /* 忽略损坏的层级配色 */ }
       var shapeText = localStorage.getItem('sf-nodegraph-node-shapes');
       if (shapeText) {
         try {
@@ -2913,92 +2924,58 @@ window.SF.nodegraph = (function () {
         }));
       } catch (e) {}
     }
-    /* 节点配色预设：单节点自定义颜色 + 一键应用到全部节点。 */
-    var NODE_COLOR_SCHEMES = [
-      { id: 'branch', label: '跟随分支/类型' },
-      { id: 'level', label: '按层级暖冷' },
-      { id: 'cool', label: '冷色' },
-      { id: 'warm', label: '暖色' },
-      { id: 'morandi', label: '莫兰迪' },
-      { id: 'vivid', label: '高对比' }
+    /* 标题层级配色：H1–H6 六个颜色，全局覆盖；未设置时跟随分支色。 */
+    var HEADING_COLOR_SCHEMES = [
+      { id: 'branch', label: '跟随分支色', colors: [] },
+      { id: 'level', label: '层级暖冷', colors: ['', '#5a3a1e', '#7a5a38', '#8f6f4c', '#a18563', '#b39a7a', '#c2ab8d'] },
+      { id: 'cool', label: '冷色', colors: ['', '#1e3a5f', '#2f5d7c', '#3d7799', '#5b93b0', '#7aabc3', '#9bc3d5'] },
+      { id: 'warm', label: '暖色', colors: ['', '#5c2e16', '#8a4b24', '#b45309', '#c2711c', '#d18b3a', '#dfa65c'] },
+      { id: 'morandi', label: '莫兰迪', colors: ['', '#5b5f66', '#7b7a70', '#8f8a7c', '#9a9488', '#aaa396', '#b8b1a3'] },
+      { id: 'vivid', label: '高对比', colors: ['', '#7f1d1d', '#b45309', '#ca8a04', '#15803d', '#0e7490', '#6d28d9'] }
     ];
-    var NODE_LEVEL_COLORS = ['', '#5a3a1e', '#7a5a38', '#8f6f4c', '#a18563', '#b39a7a', '#c2ab8d'];
-    var NODE_TYPE_SCHEME_COLORS = {
-      cool: { doc: '#1e3a5f', heading: '#2f6f8f', anchor: '#0f766e', note: '#2563eb', cite: '#6d28d9', file: '#475569', url: '#0e7490', misc: '#64748b' },
-      warm: { doc: '#5c2e16', heading: '#b45309', anchor: '#b7791f', note: '#c2410c', cite: '#a21caf', file: '#7c2d12', url: '#0e7490', misc: '#78716c' },
-      morandi: { doc: '#4b5563', heading: '#8a7a66', anchor: '#6b8e7b', note: '#7c8aa0', cite: '#8b7c94', file: '#6b7280', url: '#6f8f96', misc: '#9ca3af' },
-      vivid: { doc: '#0f172a', heading: '#d97706', anchor: '#059669', note: '#2563eb', cite: '#7c3aed', file: '#64748b', url: '#0891b2', misc: '#64748b' }
-    };
-    function nodeColorForScheme(name, n) {
-      if (!n || !name || name === 'branch') return '';
-      if (name === 'level') {
-        if (n.type === 'heading') return NODE_LEVEL_COLORS[Math.max(1, Math.min(6, Number(n.headingLevel) || 1))] || '';
-        var lv = NODE_TYPE_SCHEME_COLORS.cool[n.type] || NODE_TYPE_SCHEME_COLORS.cool.misc;
-        return lv || '';
-      }
-      var map = NODE_TYPE_SCHEME_COLORS[name];
-      if (!map) return '';
-      return map[n.type] || map.misc || '';
+    function headingColorsSave() {
+      try { localStorage.setItem(HEADING_COLOR_KEY, JSON.stringify(headingLevelColors)); } catch (e) {}
     }
-    function setNodeColor(id, color) {
-      if (!id) return false;
-      var hex = String(color || '').trim();
-      if (hex && !/^#[0-9a-f]{6}$/i.test(hex)) return false;
-      if (!sidecar.colors || typeof sidecar.colors !== 'object') sidecar.colors = {};
-      if (hex) {
-        nodeColorOverrides[id] = hex.toLowerCase();
-        sidecar.colors[id] = hex.toLowerCase();
-      } else {
-        delete nodeColorOverrides[id];
-        delete sidecar.colors[id];
-      }
-      saveSidecar();
-      if (sidecar.colors && !Object.keys(sidecar.colors).length && sidecar.colors) { /* keep empty object */ }
-      scheduleDraw();
-      return true;
-    }
-    function applyNodeColorScheme(name) {
-      nodeColorOverrides = Object.create(null);
-      sidecar.colors = {};
-      if (name && name !== 'branch') {
-        nodes.forEach(function (n) {
-          var color = nodeColorForScheme(name, n);
-          if (color) {
-            nodeColorOverrides[n.id] = color;
-            sidecar.colors[n.id] = color;
-          }
+    function headingColorEntries() {
+      var out = [];
+      for (var level = 1; level <= 6; level++) {
+        out.push({
+          level: level,
+          label: 'H' + level,
+          color: headingLevelColors[level] || '',
+          defaultColor: paletteTypeColor('heading')
         });
       }
-      saveSidecar();
+      return out;
+    }
+    function setHeadingColor(level, color) {
+      var lv = Math.max(1, Math.min(6, parseInt(level, 10) || 1));
+      var hex = String(color || '').trim();
+      if (hex && !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+      if (hex) headingLevelColors[lv] = hex.toLowerCase();
+      else delete headingLevelColors[lv];
+      headingColorsSave();
       scheduleDraw();
       return true;
     }
-    function nodeColorInfo(id) {
-      return nodeColorOverrides[id] || '';
+    function applyHeadingColorScheme(name) {
+      var scheme = null;
+      for (var i = 0; i < HEADING_COLOR_SCHEMES.length; i++) {
+        if (HEADING_COLOR_SCHEMES[i].id === name) { scheme = HEADING_COLOR_SCHEMES[i]; break; }
+      }
+      if (!scheme) return false;
+      headingLevelColors = Object.create(null);
+      if (scheme.colors.length) {
+        for (var level = 1; level <= 6; level++) {
+          if (scheme.colors[level]) headingLevelColors[level] = scheme.colors[level];
+        }
+      }
+      headingColorsSave();
+      scheduleDraw();
+      return true;
     }
-    function nodeDefaultColor(id) {
-      var n = nodeById(id);
-      if (!n) return '#7a5a38';
-      var saved = nodeColorOverrides[id];
-      delete nodeColorOverrides[id];
-      var color = nodeColor(n);
-      if (saved) nodeColorOverrides[id] = saved;
-      return color;
-    }
-    function nodeColorEntries() {
-      return nodes.map(function (n) {
-        return {
-          id: n.id,
-          label: String(n.title || n.label || n.id),
-          type: n.type,
-          level: Number(n.headingLevel) || 0,
-          color: nodeColorOverrides[n.id] || '',
-          defaultColor: nodeDefaultColor(n.id)
-        };
-      });
-    }
-    function nodeColorSchemes() {
-      return NODE_COLOR_SCHEMES.slice();
+    function headingColorSchemes() {
+      return HEADING_COLOR_SCHEMES.slice();
     }
 
     function edgeMatrixEnsure(keys) {
@@ -7915,11 +7892,10 @@ window.SF.nodegraph = (function () {
       saveUserFieldPreset: fieldSaveUserPreset,
       applyUserFieldPreset: fieldApplyUserPreset,
       deleteUserFieldPreset: fieldDeleteUserPreset,
-      nodeColorSchemes: nodeColorSchemes,
-      setNodeColor: setNodeColor,
-      applyNodeColorScheme: applyNodeColorScheme,
-      nodeColorInfo: nodeColorInfo,
-      nodeColorEntries: nodeColorEntries,
+      headingColorSchemes: headingColorSchemes,
+      headingColorEntries: headingColorEntries,
+      setHeadingColor: setHeadingColor,
+      applyHeadingColorScheme: applyHeadingColorScheme,
       edgeMatrixInfo: edgeMatrixInfo,
       setEdgeMatrix: edgeMatrixSet,
       edgeMatrixReset: edgeMatrixReset,
