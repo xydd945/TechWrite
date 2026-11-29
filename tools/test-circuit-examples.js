@@ -1,4 +1,4 @@
-﻿const fs=require('fs'), path=require('path');
+const fs=require('fs'), path=require('path');
 const { JSDOM } = require('jsdom');
 const root=process.cwd();
 const circuits=path.join(root,'ui/circuitjs/circuitjs117/circuits');
@@ -13,6 +13,17 @@ for(const it of items){ if(seen.has(it.file)) console.error('dup',it.file); seen
 ok(missing.length===0,'all files exist, missing: '+missing.slice(0,5).join(','));
 ok(items.find(i=>i.file==='ohms.txt').label==='欧姆定律','ohms label localized');
 ok(items.find(i=>i.file==='555square.txt'),'555 example included');
+ok(items.some(i=>i.file==='adder4-sc.txt'),'XML-format example included');
+const bundleDir=path.join(root,'ui/circuitjs/circuitjs117');
+const chunkRefs=[...new Set([
+  ...[...fs.readFileSync(path.join(bundleDir,'circuitjs-DVDxoNUg.js'),'utf8')
+    .matchAll(/["'`]\.\/([A-Za-z0-9_$\-]+-[A-Za-z0-9_\-]{8,}\.js)["'`]/g)].map(m=>m[1]),
+  ...[...fs.readFileSync(path.join(bundleDir,'circuitjs-Be1vqlxU.js'),'utf8')
+    .matchAll(/"\.\/([A-Za-z0-9_$\-]+-[A-Za-z0-9_\-]{8,}\.js)"/g)].map(m=>m[1])
+])];
+const missingChunks=chunkRefs.filter(n=>!fs.existsSync(path.join(bundleDir,n)));
+ok(chunkRefs.length>=140,'lazy chunk refs found: '+chunkRefs.length);
+ok(missingChunks.length===0,'element chunks present, missing: '+missingChunks.slice(0,5).join(','));
 
 const dom=new JSDOM(`<!doctype html><body>
 <div id="circuit-lab" class="hidden"><div id="circuit-lab-path"></div>
