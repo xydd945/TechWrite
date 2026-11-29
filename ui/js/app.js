@@ -5939,7 +5939,7 @@
     var edgeDecayValue = document.getElementById('kb-edge-decay-value');
     if (edgeDecay && edgeDecayValue) edgeDecayValue.textContent = Number(edgeDecay.value).toFixed(2);
   }
-  var fieldMatrixState = { preset: 'balanced', keys: [], values: null, groups: [] };
+  var fieldMatrixState = { preset: 'balanced', keys: [], values: null, groups: [], relation: false, branch: null };
   var fieldMatrixApplyTimer = 0;
   var fieldMatrixSelection = { row: -1, col: -1 };
   var fieldMatrixDrag = null;
@@ -5982,7 +5982,9 @@
     name.textContent = group.label;
     head.appendChild(dot);
     head.appendChild(name);
-    head.title = group.label + '（' + group.count + ' 个节点）';
+    head.title = typeof group.count === 'number'
+      ? group.label + '（' + group.count + ' 个节点）'
+      : group.label;
     return head;
   }
   function markMatrixCustom() {
@@ -5997,6 +5999,7 @@
     var row = fieldMatrixSelection.row;
     var col = fieldMatrixSelection.col;
     var has = row >= 0 && col >= 0 && fieldMatrixState.values && fieldMatrixState.values[row];
+    if (fieldMatrixState.relation && row !== col) has = false;
     if (slider) {
       slider.disabled = !has;
       if (has) slider.value = String(fieldMatrixState.values[row][col]);
@@ -6007,7 +6010,7 @@
       var colGroup = has ? fieldMatrixState.groups[col] : null;
       label.textContent = has && rowGroup && colGroup
         ? (rowGroup.label + ' → ' + colGroup.label)
-        : '点击矩阵中的单元格';
+        : (fieldMatrixState.relation ? '点击对角线单元格（同分支 / 异分支）' : '点击矩阵中的单元格');
     }
   }
   function scheduleFieldMatrixApply() {
@@ -6019,6 +6022,7 @@
   }
   function setMatrixCell(row, col, value, apply) {
     if (!fieldMatrixState.values || !fieldMatrixState.values[row]) return;
+    if (fieldMatrixState.relation && row !== col) return;
     var v = Math.max(-1.2, Math.min(1.2, Number(value) || 0));
     fieldMatrixState.values[row][col] = v;
     var host = document.getElementById('kb-field-matrix');
@@ -6048,6 +6052,7 @@
         var row = parseInt(cell.getAttribute('data-row'), 10);
         var col = parseInt(cell.getAttribute('data-col'), 10);
         if (!isFinite(row) || !isFinite(col)) return;
+        if (cell.classList.contains('kb-matrix-unused')) return;
         fieldMatrixSelection.row = row;
         fieldMatrixSelection.col = col;
         Array.prototype.forEach.call(host.querySelectorAll('.kb-matrix-cell'), function (el) {
@@ -6090,6 +6095,28 @@
         if (fieldMatrixSelection.row >= 0 && fieldMatrixSelection.col >= 0) scheduleFieldMatrixApply();
       });
     }
+    /* 分支是叠加层：两个滑杆直接写同分支/异分支加成，不覆盖基础矩阵。 */
+    [
+      { id: 'kb-branch-same', out: 'kb-branch-same-value' },
+      { id: 'kb-branch-diff', out: 'kb-branch-diff-value' }
+    ].forEach(function (item) {
+      var input = document.getElementById(item.id);
+      if (!input) return;
+      input.addEventListener('input', function () {
+        var out = document.getElementById(item.out);
+        if (out) out.textContent = matrixNumber(Number(input.value) || 0);
+      });
+      input.addEventListener('change', function () {
+        var same = document.getElementById('kb-branch-same');
+        var diff = document.getElementById('kb-branch-diff');
+        if (kbMap && kbMap.setFieldBranch) {
+          kbMap.setFieldBranch(
+            Number(same && same.value) || 0,
+            Number(diff && diff.value) || 0
+          );
+        }
+      });
+    });
   }
   function renderFieldMatrix() {
     var host = document.getElementById('kb-field-matrix');
@@ -6101,7 +6128,7 @@
     if (!info || !info.keys || !info.keys.length) {
       var empty = document.createElement('p');
       empty.className = 'kb-matrix-empty';
-      empty.textContent = '打开文档后，这里会按节点类型生成作用矩阵。';
+      empty.textContent = '打开文档并加载图谱后，这里会生成同分支 / 异分支作用矩阵。';
       host.appendChild(empty);
       fieldMatrixState.keys = [];
       fieldMatrixState.values = null;
@@ -6116,6 +6143,8 @@
     fieldMatrixState.keys = info.keys.slice();
     fieldMatrixState.values = info.values.map(function (row) { return row.slice(); });
     fieldMatrixState.groups = groups;
+    fieldMatrixState.relation = !!info.relation;
+    fieldMatrixState.branch = info.branch || null;
     if (fieldMatrixSelection.row < 0 || fieldMatrixSelection.row >= groups.length ||
         fieldMatrixSelection.col < 0 || fieldMatrixSelection.col >= groups.length) {
       fieldMatrixSelection.row = 0;
@@ -6135,22 +6164,39 @@
     groups.forEach(function (rowGroup, rowIndex) {
       grid.appendChild(matrixHead(rowGroup, 'kb-matrix-rowhead'));
       groups.forEach(function (colGroup, colIndex) {
+        var unused = !!info.relation && rowIndex !== colIndex;
         var value = Number(fieldMatrixState.values[rowIndex][colIndex]);
         if (!isFinite(value)) value = 0;
         var tint = matrixCellColor(value);
         var cell = document.createElement('div');
         cell.className = 'kb-matrix-cell' + (rowIndex === colIndex ? ' kb-matrix-self' : '') +
+          (unused ? ' kb-matrix-unused' : '') +
           (rowIndex === fieldMatrixSelection.row && colIndex === fieldMatrixSelection.col ? ' kb-matrix-selected' : '');
         cell.setAttribute('data-row', String(rowIndex));
         cell.setAttribute('data-col', String(colIndex));
-        cell.style.background = tint.bg;
-        cell.style.color = tint.fg;
-        cell.textContent = matrixNumber(value);
-        cell.title = rowGroup.label + ' → ' + colGroup.label + '：' + matrixNumber(value);
+        if (unused) {
+          cell.textContent = '—';
+          cell.title = '同分支 / 异分支矩阵只使用对角线';
+        } else {
+          cell.style.background = tint.bg;
+          cell.style.color = tint.fg;
+          cell.textContent = matrixNumber(value);
+          cell.title = rowGroup.label + ' → ' + colGroup.label + '：' + matrixNumber(value);
+        }
         grid.appendChild(cell);
       });
     });
     host.appendChild(grid);
+    if (info.branch) {
+      var bSame = document.getElementById('kb-branch-same');
+      var bDiff = document.getElementById('kb-branch-diff');
+      var bSameOut = document.getElementById('kb-branch-same-value');
+      var bDiffOut = document.getElementById('kb-branch-diff-value');
+      if (bSame) bSame.value = String(info.branch.same);
+      if (bDiff) bDiff.value = String(info.branch.diff);
+      if (bSameOut) bSameOut.textContent = matrixNumber(Number(info.branch.same) || 0);
+      if (bDiffOut) bDiffOut.textContent = matrixNumber(Number(info.branch.diff) || 0);
+    }
     if (info.keys.length > groups.length) {
       var more = document.createElement('p');
       more.className = 'kb-matrix-empty';
@@ -6393,10 +6439,10 @@
         fieldPreset: customMatrix ? 'custom' : (fieldMatrixState.preset || (fieldPreset ? fieldPreset.value : 'balanced')),
         fieldMatrix: customMatrix,
         fieldMatrixKeys: customKeys,
-        fieldReach: graphNumberControl('kb-field-reach', 3.2),
-        fieldFriction: graphNumberControl('kb-field-friction', 0.35),
-        fieldAnchor: graphNumberControl('kb-field-anchor', 0.012),
-        fieldBreath: graphNumberControl('kb-field-breath', 12)
+        fieldReach: graphNumberControl('kb-field-reach', 3.4),
+        fieldFriction: graphNumberControl('kb-field-friction', 0.42),
+        fieldAnchor: graphNumberControl('kb-field-anchor', 0.014),
+        fieldBreath: graphNumberControl('kb-field-breath', 8)
       });
     } else if (followBox) {
       try { localStorage.setItem('sf-nodegraph-children-follow', followBox.checked ? '1' : '0'); } catch (e) {}
@@ -6436,6 +6482,8 @@
     });
     var motionBox = document.getElementById('settings-motion');
     if (motionBox) motionBox.checked = SF.motion ? SF.motion.enabled() : true;
+    var smartCtxBox = document.getElementById('settings-smart-ctx');
+    if (smartCtxBox && SF.ctxmenu) smartCtxBox.checked = SF.ctxmenu.smartEnabled();
     var autoTempBox = document.getElementById('settings-auto-add-temp');
     if (autoTempBox) autoTempBox.checked = autoAddTemp();
     var toastSelect = document.getElementById('settings-toast-duration');
@@ -6492,6 +6540,8 @@
     var motionBox = document.getElementById('settings-motion');
     var motionOn = motionBox ? motionBox.checked : (SF.motion ? SF.motion.enabled() : true);
     if (SF.motion) SF.motion.setEnabled(motionOn);
+    var smartCtxBox = document.getElementById('settings-smart-ctx');
+    if (smartCtxBox && SF.ctxmenu) SF.ctxmenu.setSmartEnabled(!!smartCtxBox.checked);
     var autoTempBox = document.getElementById('settings-auto-add-temp');
     if (autoTempBox) store(AUTO_ADD_TEMP_KEY, autoTempBox.checked ? '1' : '0');
     var toastSelect = document.getElementById('settings-toast-duration');
@@ -9887,6 +9937,7 @@
   var ctxMenuEl = document.getElementById('context-menu');
   var ctxMenuBound = false;
   var ctxMenuOpen = false;
+  var ctxZone = '';
   var CTX_GLYPHS = {
     '打开': '↗', '打开链接': '↗', '关闭': '×', '关闭标签': '×', '关闭全部标签': '×',
     '复制': '⧉', '复制路径': '⧉', '复制链接地址': '⧉', '复制标题': '⧉', '复制全部大纲': '⧉',
@@ -9915,11 +9966,135 @@
       hint: opts.hint || '',
       disabled: !!opts.disabled,
       danger: !!opts.danger,
-      children: opts.children || null
+      children: opts.children || null,
+      id: opts.id || '',
+      when: typeof opts.when === 'function' ? opts.when : null,
+      rank: opts.rank == null ? 1 : opts.rank,
+      keep: !!opts.keep
     };
   }
   function ctxGroup(title, items) {
     return { title: title || '', items: (items || []).filter(function (item) { return !!item; }) };
+  }
+  /* 把整组标记为“更多操作”里的次要项（rank=2）。 */
+  function ctxSecondary(group) {
+    if (group && group.items) {
+      group.items.forEach(function (item) { if (item) item.rank = 2; });
+    }
+    return group;
+  }
+  /* 给一组条目统一加 when 条件（条目自身已有 when 时不覆盖）。 */
+  function ctxOnlyWhen(items, predicate) {
+    (items || []).forEach(function (item) {
+      if (item && !item.when) item.when = predicate;
+    });
+    return items;
+  }
+  /* 空白面板右键时，面板级操作就是主操作（item 行右键时才降到“更多”）。 */
+  function ctxPromote(group) {
+    if (group && group.items) {
+      group.items.forEach(function (item) { if (item) item.rank = 1; });
+    }
+    return group;
+  }
+  function ctxFileKind(path) {
+    var p = String(path || '').toLowerCase();
+    if (/\.(md|markdown|mdown)$/.test(p)) return 'md';
+    if (/\.txt$/.test(p)) return 'text';
+    if (/\.cir$/.test(p)) return 'cir';
+    if (/\.(drawio|dio)$/.test(p)) return 'drawio';
+    if (/\.pdf$/.test(p)) return 'pdf';
+    if (/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(p)) return 'image';
+    return 'other';
+  }
+  function ctxCollectContext(target) {
+    var ctx = {
+      target: target || null,
+      zone: '',
+      path: '',
+      isDir: false,
+      fileKind: 'other',
+      tab: null,
+      tabActive: false,
+      tabDirty: false,
+      docLoaded: !!docLoaded,
+      editable: false,
+      view: view || '',
+      inLink: false,
+      inCode: false,
+      inTable: false,
+      inCaption: false,
+      inCite: false,
+      editorNode: null,
+      panel: '',
+      panelItem: '',
+      node: null,
+      edge: null,
+      hasSelection: false,
+      selectionText: '',
+      hasWorkspace: !!(api && api.available)
+    };
+    try { ctx.editable = !!isEditable(); } catch (e) { ctx.editable = false; }
+    if (current && current.path) {
+      ctx.path = current.path;
+      ctx.fileKind = current.kind === 'md' ? ctxFileKind(current.path) : (current.kind || ctxFileKind(current.path));
+      if (ctx.fileKind === 'image' || ctx.fileKind === 'pdf') { /* 保持媒体类型 */ }
+    }
+    if (!target || !target.closest) return ctx;
+    try {
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount && !sel.isCollapsed && sel.toString()) {
+        ctx.hasSelection = true;
+        ctx.selectionText = sel.toString();
+      }
+    } catch (e) {}
+    var row = target.closest('#file-tree .tree-row');
+    if (row) {
+      ctx.path = row.getAttribute('data-path') || '';
+      ctx.isDir = row.getAttribute('data-dir') === '1';
+      ctx.fileKind = ctx.isDir ? 'dir' : ctxFileKind(ctx.path);
+      ctx.tab = findTab(ctx.path);
+      ctx.tabActive = !!(ctx.tab && ctx.path === current.path);
+      ctx.tabDirty = !!(ctx.tab && ctx.tab.dirty);
+    }
+    var tabEl = target.closest('#tabs .tab');
+    if (tabEl) {
+      ctx.path = tabEl.getAttribute('data-path') || '';
+      ctx.fileKind = ctxFileKind(ctx.path);
+      ctx.tab = findTab(ctx.path);
+      ctx.tabActive = ctx.path === current.path;
+      ctx.tabDirty = !!(ctx.tab && ctx.tab.dirty);
+    }
+    ctx.inCite = !!target.closest('#doc .sf-pandoc-cite');
+    ctx.inLink = !!target.closest('#doc a[href]');
+    ctx.inCode = !!target.closest('#doc pre, #doc code');
+    ctx.inTable = !!target.closest('#doc table');
+    ctx.inCaption = !!target.closest('#doc figure');
+    try { ctx.editorNode = editorNodeFromTarget(target) || null; } catch (e) { ctx.editorNode = null; }
+    var panels = [
+      ['files', '#files-panel'], ['outline', '#outline-panel'], ['figures', '#figures-panel'],
+      ['annot', '#annot-panel'], ['terms', '#terms-panel'], ['registers', '#registers-panel'],
+      ['annex', '#annex-panel'], ['refs', '#refs-panel'], ['kb', '#kb-panel']
+    ];
+    for (var i = 0; i < panels.length; i++) {
+      if (target.closest(panels[i][1])) { ctx.panel = panels[i][0]; break; }
+    }
+    if (ctx.panel === 'outline') ctx.panelItem = target.closest('#toc [data-index]') ? 'heading' : '';
+    else if (ctx.panel === 'figures') ctx.panelItem = target.closest('#fig-list .fig-item') ? 'figure' : '';
+    else if (ctx.panel === 'annot') ctx.panelItem = target.closest('#annot-list .annot-item') ? 'annotation' : '';
+    else if (ctx.panel === 'terms') ctx.panelItem = target.closest('#term-list .term-item') ? 'term' : '';
+    else if (ctx.panel === 'registers') {
+      if (target.closest('#reg-tree .reg-group-head')) ctx.panelItem = 'group';
+      else if (target.closest('#reg-tree .reg-table-item')) ctx.panelItem = 'table';
+    } else if (ctx.panel === 'annex') {
+      if (target.closest('#annex-list .annex-sub')) ctx.panelItem = 'annex-sub';
+      else if (target.closest('#annex-list .annex-item')) ctx.panelItem = 'annex';
+    } else if (ctx.panel === 'refs') {
+      if (target.closest('#ref-list .ref-usage-row')) ctx.panelItem = 'usage';
+      else if (target.closest('#ref-list .ref-current-item')) ctx.panelItem = 'current';
+      else if (target.closest('#ref-list .ref-item[data-ref-id]')) ctx.panelItem = 'item';
+    }
+    return ctx;
   }
   function ctxShorten(text, max) {
     var value = String(text || '').replace(/\s+/g, ' ').trim();
@@ -9998,13 +10173,14 @@
     }
     var selection = ctxInputSelection(target);
     var hasSelection = !!(selection && selection.end > selection.start);
+    var hasText = !!(selection ? selection.text : target.value);
     var editable = !target.disabled && !target.readOnly;
     return [
       ctxGroup('编辑', [
-        ctxItem('剪切', function () { ctxCutInput(target, selection); }, { icon: '✂', disabled: !editable || !hasSelection }),
-        ctxItem('复制', function () { copyText(hasSelection ? selection.text : target.value); }, { icon: '⧉', disabled: !(selection ? selection.text : target.value) }),
-        ctxItem('粘贴', function () { ctxPasteInput(target, selection); }, { icon: '⇩', disabled: !editable }),
-        ctxItem('全选', function () { target.focus(); if (target.select) target.select(); }, { icon: '▣', disabled: !editable })
+        ctxItem('剪切', function () { ctxCutInput(target, selection); }, { id: 'input.cut', icon: '✂', disabled: !editable, when: function () { return hasSelection; } }),
+        ctxItem('复制', function () { copyText(hasSelection ? selection.text : target.value); }, { id: 'input.copy', icon: '⧉', when: function () { return hasText; } }),
+        ctxItem('粘贴', function () { ctxPasteInput(target, selection); }, { id: 'input.paste', icon: '⇩', disabled: !editable }),
+        ctxItem('全选', function () { target.focus(); if (target.select) target.select(); }, { id: 'input.select-all', icon: '▣', disabled: !editable })
       ])
     ];
   }
@@ -10012,45 +10188,58 @@
   function ctxAppContextGroups() {
     return [
       ctxGroup('工作区', [
-        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
-        ctxItem('新建文档…', newFile, { icon: '+' }),
-        ctxItem('刷新文件树', function () { workspace.refresh(); }, { icon: '⟳' })
+        ctxItem('打开文件夹…', chooseFolder, { id: 'app.open-folder', icon: '▤' }),
+        ctxItem('新建文档…', newFile, { id: 'app.new-doc', icon: '+' }),
+        ctxItem('刷新文件树', function () { workspace.refresh(); }, { id: 'app.refresh', icon: '⟳', rank: 2 })
       ]),
-      ctxGroup('视图', [
-        ctxItem('显示/隐藏侧栏', function () { applySidebar(!sidebarHidden); }, { icon: '«' }),
-        ctxItem('显示/隐藏右侧栏', function () { applyRightbar(!rightHidden); }, { icon: '»' }),
-        ctxItem('切换源码/渲染', function () { setView(view === 'source' ? 'wysiwyg' : 'source'); }, { icon: '⇄', disabled: !current.path })
-      ]),
+      ctxSecondary(ctxGroup('视图', [
+        ctxItem('显示/隐藏侧栏', function () { applySidebar(!sidebarHidden); }, { id: 'app.toggle-sidebar', icon: '«' }),
+        ctxItem('显示/隐藏右侧栏', function () { applyRightbar(!rightHidden); }, { id: 'app.toggle-rightbar', icon: '»' }),
+        ctxItem('切换源码/渲染', function () { setView(view === 'source' ? 'wysiwyg' : 'source'); }, { id: 'app.toggle-view', icon: '⇄', disabled: !current.path })
+      ])),
       ctxGroup('应用', [
-        ctxItem('设置…', openSettings, { icon: '⚙' }),
-        ctxItem('帮助与关于…', openHelp, { icon: '?' }),
-        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path })
+        ctxItem('设置…', openSettings, { id: 'app.settings', icon: '⚙' }),
+        ctxItem('帮助与关于…', openHelp, { id: 'app.help', icon: '?', rank: 2 }),
+        ctxItem('导出 HTML…', exportHtml, { id: 'app.export', icon: '⇩', rank: 2, disabled: !current.path })
       ])
     ];
   }
 
   function ctxTabContextGroups(tab) {
     var path = tab.getAttribute('data-path');
-    var info = findTab(path);
+    var active = path === current.path;
+    if (active) {
+      return [
+        ctxGroup('标签', [
+          ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { id: 'tab.save', icon: '⤓' }),
+          ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' }),
+          ctxItem('关闭全部标签', closeAllTabs, { id: 'tab.close-all', icon: '×' })
+        ]),
+        ctxSecondary(ctxGroup('文件', [
+          ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'tab.reveal', icon: '⌖' }),
+          ctxItem('复制路径', function () { copyText(path); }, { id: 'tab.copy-path', icon: '⧉' })
+        ]))
+      ];
+    }
     return [
       ctxGroup('标签', [
-        ctxItem('切换到此标签', function () { activateTab(path); }, { icon: '↗', disabled: path === current.path }),
-        ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { icon: '⤓' }),
-        ctxItem('关闭标签', function () { closeTab(path); }, { icon: '×' }),
-        ctxItem('关闭全部标签', closeAllTabs, { icon: '×' })
+        ctxItem('切换到此标签', function () { activateTab(path); }, { id: 'tab.activate', icon: '↗' }),
+        ctxItem('关闭标签', function () { closeTab(path); }, { id: 'tab.close', icon: '×' })
       ]),
-      ctxGroup('文件', [
-        ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
-        ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' })
-      ])
+      ctxSecondary(ctxGroup('文件', [
+        ctxItem('保存', function () { activateTab(path).then(function () { saveNow(true); }); }, { id: 'tab.save', icon: '⤓' }),
+        ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'tab.reveal', icon: '⌖' }),
+        ctxItem('复制路径', function () { copyText(path); }, { id: 'tab.copy-path', icon: '⧉' }),
+        ctxItem('关闭全部标签', closeAllTabs, { id: 'tab.close-all', icon: '×' })
+      ]))
     ];
   }
   function ctxTabbarContextGroups() {
     return [
       ctxGroup('标签栏', [
-        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
-        ctxItem('新建文档…', newFile, { icon: '+' }),
-        ctxItem('关闭全部标签', closeAllTabs, { icon: '×' })
+        ctxItem('打开文件夹…', chooseFolder, { id: 'tabbar.open-folder', icon: '▤' }),
+        ctxItem('新建文档…', newFile, { id: 'tabbar.new-doc', icon: '+' }),
+        ctxItem('关闭全部标签', closeAllTabs, { id: 'tabbar.close-all', icon: '×', rank: 2 })
       ])
     ];
   }
@@ -10061,10 +10250,10 @@
   };
   function ctxSidebarTail(name) {
     var label = CTX_SIDE_LABELS[name] || '侧栏';
-    return ctxGroup('侧栏', [
-      ctxItem('打开「' + label + '」', function () { setLeftView(name); applySidebar(false); }, { icon: '»', disabled: leftView === name && !sidebarHidden }),
-      ctxItem('收起侧栏', function () { applySidebar(true); }, { icon: '«' })
-    ]);
+    return ctxSecondary(ctxGroup('侧栏', [
+      ctxItem('打开「' + label + '」', function () { setLeftView(name); applySidebar(false); }, { id: 'sidebar.open-' + name, icon: '»', disabled: leftView === name && !sidebarHidden }),
+      ctxItem('收起侧栏', function () { applySidebar(true); }, { id: 'sidebar.collapse', icon: '«' })
+    ]));
   }
   function isPathUnder(child, parent, isDir) {
     if (!child || !parent) return false;
@@ -10139,10 +10328,25 @@
       SF.toast('重命名失败：' + (err && err.message ? err.message : err));
     }
   }
+  /* 删除文件/文件夹用原生对话框确认：WebView2 里 window.confirm 可能被静默放行，
+     原生 dialog 能保证用户真的看到确认按钮。 */
+  async function confirmDangerAction(message, title) {
+    try {
+      var dlg = window.__TAURI__ && window.__TAURI__.dialog;
+      if (dlg && typeof dlg.confirm === 'function') {
+        return await dlg.confirm(message, { title: title || '确认删除', kind: 'warning' });
+      }
+    } catch (e) { /* 权限/插件不可用时不要静默放行 */ }
+    if (window.__TAURI__) {
+      if (SF.toast) SF.toast('删除确认对话框不可用，已取消删除');
+      return false;
+    }
+    return window.confirm(message);
+  }
   async function deleteWorkspaceEntry(path, isDir) {
     if (!api.available) { SF.toast('请通过桌面端删除'); return; }
     var label = isDir ? '文件夹「' + SF.basename(path) + '」及其全部内容' : '文件「' + SF.basename(path) + '」';
-    if (!window.confirm('确定删除' + label + '？此操作不可撤销，未保存的修改将丢失。')) return;
+    if (!(await confirmDangerAction('确定删除' + label + '？此操作不可撤销，未保存的修改将丢失。'))) return;
     try {
       await api.deletePath(path);
       await removeTabsUnder(path, isDir);
@@ -10152,40 +10356,70 @@
       SF.toast('删除失败：' + (err && err.message ? err.message : err));
     }
   }
-  function ctxFileTreeGroups(target) {
+  function ctxFileItemGroup(target) {
     var row = target.closest('#file-tree .tree-row');
-    var path = row ? row.getAttribute('data-path') : '';
-    var isDir = !!(row && row.getAttribute('data-dir') === '1');
-    var groups = [];
-    if (row && path) {
-      groups.push(ctxGroup(isDir ? '文件夹' : '文件', [
-        isDir
-          ? ctxItem('在此新建文档…', function () { newFile(path); }, { icon: '+' })
-          : ctxItem('打开文档', function () { openFile(path); }, { icon: '↗' }),
-        isDir
-          ? ctxItem('在此新建电路…', function () { newCircuit(path); }, { icon: '▣' })
-          : null,
-        isDir
-          ? ctxItem('在此新建 drawio…', function () { newDrawio(path); }, { icon: '◇' })
-          : null,
-        isDir
-          ? ctxItem('设为当前目录', function () { workspace.setActive(path); }, { icon: '⌖' })
-          : ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖' }),
-        ctxItem('重命名…', function () { renameWorkspaceEntry(path, isDir); }, { icon: '✎' }),
-        ctxItem('删除…', function () { deleteWorkspaceEntry(path, isDir); }, { icon: '×' }),
-        !isDir && /\.cir$/i.test(path) ? ctxItem('插入电路图', function () { insertCircuitCard(path); }, { icon: '▣' }) : null,
-        !isDir && /\.cir$/i.test(path) ? ctxItem('打开电路仿真', function () { SF.circuitLab.open(path); }, { icon: '▶' }) : null,
-        ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉' }),
-        !isDir ? ctxItem('关闭此文档', function () { closeTab(path); }, { icon: '×' }) : null
-      ]));
+    if (!row) return null;
+    var path = row.getAttribute('data-path') || '';
+    if (!path) return null;
+    var isDir = row.getAttribute('data-dir') === '1';
+    var tab = findTab(path);
+    var items = [];
+    function add(label, action, opts) { items.push(ctxItem(label, action, opts)); }
+    if (isDir) {
+      add('新建文档…', function () { newFile(path); }, { id: 'file.new-doc', icon: '+' });
+      add('在此新建电路…', function () { newCircuit(path); }, { id: 'file.new-circuit', icon: '▣' });
+      add('在此新建 drawio…', function () { newDrawio(path); }, { id: 'file.new-drawio', icon: '◇' });
+      add('设为当前目录', function () { workspace.setActive(path); }, { id: 'file.set-active', icon: '⌖' });
+      add('重命名…', function () { renameWorkspaceEntry(path, true); }, { id: 'file.rename', icon: '✎', rank: 2 });
+      add('删除…', function () { deleteWorkspaceEntry(path, true); }, { id: 'file.delete', icon: '⌫', rank: 2, danger: true });
+      add('复制路径', function () { copyText(path); }, { id: 'file.copy-path', icon: '⧉', rank: 2 });
+      return ctxGroup('文件夹', items);
     }
-    groups.push(ctxGroup('文件面板', [
-      ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
-      ctxItem('新建文档…', newFile, { icon: '+' }),
-      ctxItem('新建电路…', newCircuit, { icon: '▣' }),
-      ctxItem('新建 drawio…', newDrawio, { icon: '◇' }),
-      ctxItem('刷新文件树', function () { workspace.refresh(); }, { icon: '⟳' })
-    ]));
+    var kind = ctxFileKind(path);
+    if (kind === 'cir') {
+      add('打开电路仿真', function () { SF.circuitLab.open(path); }, { id: 'file.open-circuit', icon: '▶' });
+      add('插入电路图', function () { insertCircuitCard(path); }, { id: 'file.insert-circuit', icon: '▣' });
+      add('在文件树中显示', function () { workspace.reveal(path); }, { id: 'file.reveal', icon: '⌖' });
+      add('复制路径', function () { copyText(path); }, { id: 'file.copy-path', icon: '⧉', rank: 2 });
+      add('重命名…', function () { renameWorkspaceEntry(path, false); }, { id: 'file.rename', icon: '✎', rank: 2 });
+      add('删除…', function () { deleteWorkspaceEntry(path, false); }, { id: 'file.delete', icon: '⌫', rank: 2, danger: true });
+      return ctxGroup('电路', items);
+    }
+    if (kind === 'drawio') {
+      add(tab ? '切换到 drawio 标签' : '打开 drawio', function () { openFile(path); }, { id: 'file.open-drawio', icon: '◇' });
+      add('在文件树中显示', function () { workspace.reveal(path); }, { id: 'file.reveal', icon: '⌖' });
+      add('复制路径', function () { copyText(path); }, { id: 'file.copy-path', icon: '⧉', rank: 2 });
+      add('重命名…', function () { renameWorkspaceEntry(path, false); }, { id: 'file.rename', icon: '✎', rank: 2 });
+      add('删除…', function () { deleteWorkspaceEntry(path, false); }, { id: 'file.delete', icon: '⌫', rank: 2, danger: true });
+      return ctxGroup('drawio 图表', items);
+    }
+    var isMedia = kind === 'image' || kind === 'pdf';
+    add(tab ? '切换到已打开标签' : (isMedia ? '打开预览' : '打开文档'), function () { openFile(path); }, { id: 'file.open', icon: '↗' });
+    add('在文件树中显示', function () { workspace.reveal(path); }, { id: 'file.reveal', icon: '⌖' });
+    add('复制路径', function () { copyText(path); }, { id: 'file.copy-path', icon: '⧉' });
+    add('重命名…', function () { renameWorkspaceEntry(path, false); }, { id: 'file.rename', icon: '✎', rank: 2 });
+    add('删除…', function () { deleteWorkspaceEntry(path, false); }, { id: 'file.delete', icon: '⌫', rank: 2, danger: true });
+    if (tab) add('关闭此文档', function () { closeTab(path); }, { id: 'file.close', icon: '×', rank: 2 });
+    return ctxGroup(isMedia ? '媒体文件' : (kind === 'md' ? '文档' : '文件'), items);
+  }
+  function ctxFilePanelGroup() {
+    return ctxGroup('文件面板', [
+      ctxItem('新建文档…', newFile, { id: 'files.new-doc', icon: '+' }),
+      ctxItem('打开文件夹…', chooseFolder, { id: 'files.open-folder', icon: '▤' }),
+      ctxItem('刷新文件树', function () { workspace.refresh(); }, { id: 'files.refresh', icon: '⟳' }),
+      ctxItem('新建电路…', newCircuit, { id: 'files.new-circuit', icon: '▣', rank: 2 }),
+      ctxItem('新建 drawio…', newDrawio, { id: 'files.new-drawio', icon: '◇', rank: 2 })
+    ]);
+  }
+  function ctxFileTreeGroups(target) {
+    var groups = [];
+    var itemGroup = ctxFileItemGroup(target);
+    if (itemGroup) {
+      groups.push(itemGroup);
+      groups.push(ctxSecondary(ctxFilePanelGroup()));
+    } else {
+      groups.push(ctxFilePanelGroup());
+    }
     return groups;
   }
   function ctxOutlineGroups(target) {
@@ -10202,16 +10436,16 @@
         ]));
       }
     }
-    groups.push(ctxGroup('大纲', [
+    groups.push(ctxSecondary(ctxGroup('大纲', [
       ctxItem('复制全部大纲', function () {
         copyText(headings.map(function (h) {
           var pad = '';
           for (var i = 1; i < (h.level || 1); i++) pad += '  ';
           return pad + (h.text || '');
         }).join('\n'));
-      }, { icon: '⧉', disabled: !headings.length }),
-      ctxItem('刷新大纲', function () { scheduleOutline(); }, { icon: '⟳' })
-    ]));
+      }, { id: 'outline.copy-all', icon: '⧉', disabled: !headings.length }),
+      ctxItem('刷新大纲', function () { scheduleOutline(); }, { id: 'outline.refresh', icon: '⟳' })
+    ])));
     return groups;
   }
   function ctxFigureGroups(target) {
@@ -10233,10 +10467,10 @@
         ]));
       }
     }
-    groups.push(ctxGroup('图表面板', [
-      ctxItem('插入题注…', insertCaption, { icon: '+' }),
-      ctxItem('刷新图表列表', function () { renderFiguresPanel(markdownNow()); }, { icon: '⟳' })
-    ]));
+    groups.push(ctxSecondary(ctxGroup('图表面板', [
+      ctxItem('插入题注…', insertCaption, { id: 'figures.insert-caption', icon: '+' }),
+      ctxItem('刷新图表列表', function () { renderFiguresPanel(markdownNow()); }, { id: 'figures.refresh', icon: '⟳' })
+    ])));
     return groups;
   }
   function ctxEditorNodeGroups(found) {
@@ -10274,9 +10508,9 @@
         ctxItem('删除标注', function () { annotations.remove(ann.id); }, { icon: '⌫', danger: true })
       ]));
     }
-    groups.push(ctxGroup('标注面板', [
-      ctxItem('刷新标注列表', function () { annotations.render(); }, { icon: '⟳' })
-    ]));
+    groups.push(ctxSecondary(ctxGroup('标注面板', [
+      ctxItem('刷新标注列表', function () { annotations.render(); }, { id: 'annot.refresh', icon: '⟳' })
+    ])));
     return groups;
   }
   function ctxTermGroups(target) {
@@ -10295,10 +10529,10 @@
         ctxItem('删除术语', function () { deleteTerm(term); }, { icon: '⌫', danger: true })
       ]));
     }
-    groups.push(ctxGroup('术语表', [
-      ctxItem('新增术语…', function () { openTermEditor({}); }, { icon: '+' }),
-      ctxItem('新建术语表…', newTermTable, { icon: '+' })
-    ]));
+    groups.push(ctxSecondary(ctxGroup('术语表', [
+      ctxItem('新增术语…', function () { openTermEditor({}); }, { id: 'terms.new', icon: '+' }),
+      ctxItem('新建术语表…', newTermTable, { id: 'terms.new-table', icon: '+' })
+    ])));
     return groups;
   }
   function ctxRegisterGroups(target) {
@@ -10326,11 +10560,11 @@
         ]));
       }
     }
-    groups.push(ctxGroup('寄存器面板', [
-      ctxItem('导入寄存器…', openRegImport, { icon: '⇩' }),
-      ctxItem('导出 CSV…', function () { exportRegisters('csv'); }, { icon: '⇪' }),
-      ctxItem('导出 JSON…', function () { exportRegisters('json'); }, { icon: '⇪' })
-    ]));
+    groups.push(ctxSecondary(ctxGroup('寄存器面板', [
+      ctxItem('导入寄存器…', openRegImport, { id: 'registers.import', icon: '⇩' }),
+      ctxItem('导出 CSV…', function () { exportRegisters('csv'); }, { id: 'registers.export-csv', icon: '⇪' }),
+      ctxItem('导出 JSON…', function () { exportRegisters('json'); }, { id: 'registers.export-json', icon: '⇪' })
+    ])));
     return groups;
   }
   function ctxAnnexGroups(target) {
@@ -10359,9 +10593,9 @@
         ]));
       }
     }
-    groups.push(ctxGroup('附录面板', [
-      ctxItem('新增附录…', addAnnex, { icon: '+' })
-    ]));
+    groups.push(ctxSecondary(ctxGroup('附录面板', [
+      ctxItem('新增附录…', addAnnex, { id: 'annex.new', icon: '+' })
+    ])));
     return groups;
   }
   function ctxRefGroups(target) {
@@ -10398,13 +10632,13 @@
     var hasCitations = false;
     try { hasCitations = SF.refs && SF.refs.citationsInMarkdown(currentRefMarkdown()).length > 0; } catch (e) { hasCitations = false; }
     var panelItems = [
-      ctxItem('新增文献…', addReference, { icon: '+' }),
-      ctxItem('导出文献库…', exportRefLibraryP1, { icon: '⇪' })
+      ctxItem('新增文献…', addReference, { id: 'refs.new', icon: '+' }),
+      ctxItem('导出文献库…', exportRefLibraryP1, { id: 'refs.export', icon: '⇪' })
     ];
     if (hasCitations) {
-      panelItems.push(ctxItem('移除当前文档全部引用', function () { removeAllCurrentCitations(); }, { icon: '⌫', danger: true }));
+      panelItems.push(ctxItem('移除当前文档全部引用', function () { removeAllCurrentCitations(); }, { id: 'refs.remove-all', icon: '⌫', danger: true }));
     }
-    groups.push(ctxGroup('参考面板', panelItems));
+    groups.push(ctxSecondary(ctxGroup('参考面板', panelItems)));
     return groups;
   }
   function edgeMenuGroups(edge) {
@@ -10450,7 +10684,9 @@
     items.push(ctxItem(deleteLabel, function () {
       if (kbMap && kbMap.removeEdgeById) kbMap.removeEdgeById(info.id);
     }, {
-      icon: '⌫', danger: true, disabled: !info.deletable,
+      id: 'graph-edge.delete',
+      icon: '⌫', danger: true, disabled: !info.deletable, rank: 2,
+      when: function () { return !!info.deletable; },
       hint: info.deletable
         ? (info.explicit ? '删除这条手动连接' : '只从图谱隐藏这条连接，正文内容不变')
         : '层级连接由文档结构决定，删除标题才会删除这条边'
@@ -10474,23 +10710,60 @@
     var groups = [];
     if (node) {
       var nodeItems = [];
+      var type = node.type;
       var ref = '';
       try { ref = kbMap && kbMap.nodeRef ? kbMap.nodeRef(node.id) : ''; } catch (e) { ref = ''; }
-      if (ref) {
-        nodeItems.push(ctxItem('复制链接路径', function () {
-          copyText(ref, '链接路径已复制，可粘贴到其他文档的节点连接中');
-        }, { icon: '⧉' }));
+      var canBurst = !!(node.children && node.children.length);
+      var headingInfo = null;
+      try { headingInfo = (type === 'heading' && kbMap && kbMap.headingExpandInfo) ? kbMap.headingExpandInfo(node.id) : null; } catch (e) { headingInfo = null; }
+      var expanded = false;
+      try { expanded = !!(kbMap && kbMap.isNodeExpanded && kbMap.isNodeExpanded(node.id)); } catch (e) { expanded = false; }
+
+      if (type === 'heading') {
+        if (headingInfo && headingInfo.hasChildren) {
+          nodeItems.push(ctxItem(headingInfo.collapsed ? '展开子标题' : '收起子标题', function () {
+            if (kbMap && kbMap.toggleHeadingExpanded) kbMap.toggleHeadingExpanded(node.id);
+          }, { id: 'graph.toggle-heading', icon: headingInfo.collapsed ? '▸' : '▾' }));
+        }
+        nodeItems.push(ctxItem('定位到思维导图', function () { locateNodeInGraph(node.id); }, { id: 'graph.locate', icon: '⌖' }));
+        if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉', rank: 2 }));
+        nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { id: 'graph.link', icon: '↗', rank: 2 }));
+        nodeItems.push(ctxItem('删除节点…', function () {
+          if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
+        }, { id: 'graph.delete-node', icon: '⌫', danger: true, rank: 2, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该标题节点' }));
+      } else if (type === 'file') {
+        nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉', rank: 2 }));
+        nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
+      } else if (type === 'doc') {
+        if (!node.root) nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉' }));
+        nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { id: 'graph.link', icon: '↗' }));
+        if (!node.root) nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
+      } else if (type === 'url') {
+        if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉' }));
+        nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
+      } else {
+        nodeItems.push(ctxItem('编辑链接…', function () { kbMap.openLinkEditorById(node.id); }, { id: 'graph.edit-link', icon: '✎' }));
+        nodeItems.push(ctxItem('定位到思维导图', function () { locateNodeInGraph(node.id); }, { id: 'graph.locate', icon: '⌖' }));
+        nodeItems.push(ctxItem('删除节点…', function () {
+          if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
+        }, { id: 'graph.delete-node', icon: '⌫', danger: true, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该节点' }));
+        if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉', rank: 2 }));
       }
+
       nodeItems.push(ctxItem('当前节点指向剪贴板', function () {
         if (!kbMap || !kbMap.addLinkFromText) return;
         ctxReadClipboard(function (text) { kbMap.addLinkFromText(node.id, text); }, true);
-      }, { icon: '↗', hint: '把当前节点连接到剪贴板中的节点路径或网址' }));
+      }, { id: 'graph.link-to-clip', icon: '↗', hint: '把当前节点连接到剪贴板中的节点路径或网址', rank: 2 }));
       nodeItems.push(ctxItem('从剪贴板链出', function () {
         if (!kbMap || !kbMap.addLinkFromTextToNode) return;
         ctxReadClipboard(function (text) { kbMap.addLinkFromTextToNode(node.id, text); }, true);
-      }, { icon: '↙', hint: '把剪贴板中的节点路径或网址连接到当前节点' }));
-      nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { icon: '↗' }));
-      var canBurst = !!(node.children && node.children.length);
+      }, { id: 'graph.link-from-clip', icon: '↙', hint: '把剪贴板中的节点路径或网址连接到当前节点', rank: 2 }));
+      nodeItems.push(ctxItem(expanded ? '收起邻居' : '展开邻居', function () {
+        if (kbMap && kbMap.toggleNodeExpanded) kbMap.toggleNodeExpanded(node.id);
+      }, { id: 'graph.toggle-neighbors', icon: expanded ? '⊟' : '⊞', rank: 2 }));
+      var layoutItems = [];
       [
         { mode: 'star', label: '子节点星形散布', icon: '✳', hint: '所有后代按层级径向展开成爆炸图' },
         { mode: 'tree', label: '子节点向右树形', icon: '⇥', hint: '按上下层级向右排成树，适合读层级' },
@@ -10498,84 +10771,77 @@
         { mode: 'grid', label: '子节点棋盘展开', icon: '▦', hint: '按正方形方阵铺开，行列等距，适合扁平清单' },
         { mode: 'spiral', label: '子节点螺旋展开', icon: '✺', hint: '按黄金角螺旋铺开，避免环上拥挤' }
       ].forEach(function (item) {
-        nodeItems.push(ctxItem(item.label, function () {
+        layoutItems.push(ctxItem(item.label, function () {
           if (kbMap && kbMap.starBurstChildren) kbMap.starBurstChildren(node.id, item.mode);
         }, {
+          id: 'graph.layout-' + item.mode,
           icon: item.icon,
-          disabled: !canBurst,
+          when: function () { return canBurst; },
           hint: item.hint
         }));
       });
-      var headingInfo = null;
-      try { headingInfo = kbMap && kbMap.headingExpandInfo ? kbMap.headingExpandInfo(node.id) : null; } catch (e) { headingInfo = null; }
-      if (headingInfo && headingInfo.hasChildren) {
-        nodeItems.push(ctxItem(headingInfo.collapsed ? '展开子标题' : '收起子标题', function () {
-          if (kbMap && kbMap.toggleHeadingExpanded) kbMap.toggleHeadingExpanded(node.id);
-        }, { icon: headingInfo.collapsed ? '▸' : '▾' }));
-      }
-      var expanded = false;
-      try { expanded = !!(kbMap && kbMap.isNodeExpanded && kbMap.isNodeExpanded(node.id)); } catch (e) { expanded = false; }
-      nodeItems.push(ctxItem(expanded ? '收起邻居' : '展开邻居', function () {
-        if (kbMap && kbMap.toggleNodeExpanded) kbMap.toggleNodeExpanded(node.id);
-      }, { icon: expanded ? '⊟' : '⊞' }));
-      if (node.type === 'file' || (node.type === 'doc' && !node.root)) {
-        nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { icon: '⌫', danger: true }));
-      } else if (!node.root) {
-        nodeItems.push(ctxItem('删除节点…', function () {
-          if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
-        }, { icon: '⌫', danger: true, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该节点' }));
-      }
       groups.push(ctxGroup('节点', nodeItems));
+      /* 散布方式是一级菜单：节点有子节点时直接展示 5 种布局，不埋进「更多操作」。 */
+      if (layoutItems.length) groups.push(ctxGroup('散布方式', layoutItems));
     }
-    groups.push(ctxGroup('图谱', [
-      ctxItem('添加工作区文件/文档节点…', function () { kbMap.openFilePicker(); }, { icon: '+' }),
-      ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { icon: '⟳' }),
+
+    var graphGroup = ctxGroup('图谱', [
+      ctxItem('添加工作区文件/文档节点…', function () { kbMap.openFilePicker(); }, { id: 'graph.add-file', icon: '+' }),
+      ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { id: 'graph.refresh', icon: '⟳' }),
       ctxItem('恢复隐藏连接', function () {
         if (!kbMap || !kbMap.restoreHiddenEdges) return;
         var count = kbMap.restoreHiddenEdges();
         if (count) SF.toast('已恢复 ' + count + ' 条隐藏连接');
       }, {
+        id: 'graph.restore-edges',
         icon: '↺',
+        rank: 2,
         disabled: !(kbMap && kbMap.hiddenEdgeCount && kbMap.hiddenEdgeCount() > 0),
         hint: '把手动从图谱隐藏的连接重新显示出来'
       }),
-      ctxItem('复位视图', function () { kbMap.resetView(); }, { icon: '⤢' }),
-      ctxItem('新建笔记节点…', function () { createGraphNode('note'); }, { icon: '◇', disabled: !isEditable() }),
-      ctxItem('新建锚点节点…', function () { createGraphNode('anchor'); }, { icon: '◈', disabled: !isEditable() }),
-      ctxItem('打开知识库文件…', openKnowledgeBase, { icon: '↗' })
-    ]));
+      ctxItem('复位视图', function () { kbMap.resetView(); }, { id: 'graph.reset', icon: '⤢' }),
+      ctxItem('新建笔记节点…', function () { createGraphNode('note'); }, { id: 'graph.new-note', icon: '◇', disabled: !isEditable() }),
+      ctxItem('新建锚点节点…', function () { createGraphNode('anchor'); }, { id: 'graph.new-anchor', icon: '◈', disabled: !isEditable() }),
+      ctxItem('打开知识库文件…', openKnowledgeBase, { id: 'graph.open-kb', icon: '↗', rank: 2 })
+    ]);
+    groups.push(node ? ctxSecondary(graphGroup) : graphGroup);
+
     var bulk = null;
     try { bulk = kbMap && kbMap.graphBulkStats ? kbMap.graphBulkStats() : null; } catch (e) { bulk = null; }
     bulk = bulk || { notes: 0, cites: 0, links: 0, hiddenNodes: 0, hiddenEdges: 0 };
-    groups.push(ctxGroup('图谱清理', [
-      ctxItem('删除所有笔记', function () {
+    var cleanup = [];
+    if (bulk.notes) {
+      cleanup.push(ctxItem('删除所有笔记', function () {
         if (!bulk.notes) return;
         if (!window.confirm('将从图谱隐藏 ' + bulk.notes + ' 个笔记节点，正文内容不会被修改。继续？')) return;
         var count = kbMap.bulkHideNodes(['note']);
         SF.toast(count ? '已从图谱隐藏 ' + count + ' 个笔记节点' : '没有可隐藏的笔记节点');
-      }, { icon: '✎', danger: true, disabled: !bulk.notes, hint: '只从图谱隐藏，正文里的笔记仍然保留' }),
-      ctxItem('删除所有链接', function () {
+      }, { id: 'graph.hide-notes', icon: '✎', danger: true, hint: '只从图谱隐藏，正文里的笔记仍然保留' }));
+    }
+    if (bulk.links) {
+      cleanup.push(ctxItem('删除所有链接', function () {
         if (!bulk.links) return;
         if (!window.confirm('将从图谱隐藏 ' + bulk.links + ' 条链接连接（自动/手动/跨文档），正文和链接文字不会被修改。继续？')) return;
         var count = kbMap.bulkHideEdges(['auto', 'explicit', 'shared']);
         SF.toast(count ? '已从图谱隐藏 ' + count + ' 条链接连接' : '没有可隐藏的链接连接');
-      }, { icon: '↗', danger: true, disabled: !bulk.links, hint: '只从图谱隐藏连接，正文里的链接保持不变' }),
-      ctxItem('删除所有引用', function () {
+      }, { id: 'graph.hide-links', icon: '↗', danger: true, hint: '只从图谱隐藏连接，正文里的链接保持不变' }));
+    }
+    if (bulk.cites) {
+      cleanup.push(ctxItem('删除所有引用', function () {
         if (!bulk.cites) return;
         if (!window.confirm('将从图谱隐藏 ' + bulk.cites + ' 个引用节点及其连接，正文引用不会被移除。继续？')) return;
         var count = kbMap.bulkHideNodes(['cite']);
         SF.toast(count ? '已从图谱隐藏 ' + count + ' 个引用节点' : '没有可隐藏的引用节点');
-      }, { icon: '❝', danger: true, disabled: !bulk.cites, hint: '只从图谱隐藏，正文中的引用标记保持不变' }),
-      ctxItem('恢复全部隐藏内容', function () {
+      }, { id: 'graph.hide-cites', icon: '❝', danger: true, hint: '只从图谱隐藏，正文中的引用标记保持不变' }));
+    }
+    if (bulk.hiddenNodes || bulk.hiddenEdges) {
+      cleanup.push(ctxItem('恢复全部隐藏内容', function () {
         var nodeCount = kbMap.restoreHiddenNodes ? kbMap.restoreHiddenNodes() : 0;
         var edgeCount = kbMap.restoreHiddenEdges ? kbMap.restoreHiddenEdges() : 0;
         SF.toast('已恢复 ' + nodeCount + ' 个节点、' + edgeCount + ' 条连接');
-      }, {
-        icon: '↺',
-        disabled: !(bulk.hiddenNodes || bulk.hiddenEdges),
-        hint: '恢复之前从图谱隐藏的节点和连接'
-      })
-    ]));
+      }, { id: 'graph.restore-all', icon: '↺', hint: '恢复之前从图谱隐藏的节点和连接' }));
+    }
+    if (cleanup.length) groups.push(ctxSecondary(ctxGroup('图谱清理', cleanup)));
     return groups;
   }
   function ctxPanelCommonGroups(name) {
@@ -10591,37 +10857,46 @@
     return ctxAppContextGroups();
   }
   function ctxSidebarContextGroups(target) {
+    function build(groups, name) {
+      if (groups.length === 1 && groups[0]) ctxPromote(groups[0]);
+      return groups.concat(ctxSidebarTail(name));
+    }
     if (target.closest('#files-panel')) return ctxFileTreeGroups(target).concat(ctxSidebarTail('files'));
-    if (target.closest('#outline-panel')) return ctxOutlineGroups(target).concat(ctxSidebarTail('outline'));
-    if (target.closest('#figures-panel')) return ctxFigureGroups(target).concat(ctxSidebarTail('figures'));
-    if (target.closest('#annot-panel')) return ctxAnnotationGroups(target).concat(ctxSidebarTail('annot'));
-    if (target.closest('#terms-panel')) return ctxTermGroups(target).concat(ctxSidebarTail('terms'));
-    if (target.closest('#registers-panel')) return ctxRegisterGroups(target).concat(ctxSidebarTail('registers'));
-    if (target.closest('#annex-panel')) return ctxAnnexGroups(target).concat(ctxSidebarTail('annex'));
-    if (target.closest('#refs-panel')) return ctxRefGroups(target).concat(ctxSidebarTail('refs'));
-    if (target.closest('#kb-panel')) return ctxKbGroups().concat(ctxSidebarTail('kb'));
+    if (target.closest('#outline-panel')) return build(ctxOutlineGroups(target), 'outline');
+    if (target.closest('#figures-panel')) return build(ctxFigureGroups(target), 'figures');
+    if (target.closest('#annot-panel')) return build(ctxAnnotationGroups(target), 'annot');
+    if (target.closest('#terms-panel')) return build(ctxTermGroups(target), 'terms');
+    if (target.closest('#registers-panel')) return build(ctxRegisterGroups(target), 'registers');
+    if (target.closest('#annex-panel')) return build(ctxAnnexGroups(target), 'annex');
+    if (target.closest('#refs-panel')) return build(ctxRefGroups(target), 'refs');
+    if (target.closest('#kb-panel')) return build(ctxKbGroups(), 'kb');
     var active = leftView || 'files';
-    return [ctxSidebarTail(active)].concat(ctxPanelCommonGroups(active));
+    var panelGroups = ctxPanelCommonGroups(active);
+    if (panelGroups.length === 1 && panelGroups[0]) ctxPromote(panelGroups[0]);
+    return [ctxSidebarTail(active)].concat(panelGroups);
   }
   function ctxActivityContextGroups(target) {
     if (target.closest('#activity-controls')) return ctxRightbarContextGroups(target);
     var activity = target.closest('.activity[data-view]');
     if (!activity) return ctxAppContextGroups();
     var name = activity.getAttribute('data-view');
-    var groups = [ctxSidebarTail(name)].concat(ctxPanelCommonGroups(name));
-    return groups;
+    var tail = ctxSidebarTail(name);
+    tail.items.forEach(function (item) { if (item) item.rank = 1; });
+    var panelGroups = ctxPanelCommonGroups(name);
+    panelGroups.forEach(function (group) { ctxSecondary(group); });
+    return [tail].concat(panelGroups);
   }
   function ctxRightbarContextGroups() {
     return [
-      ctxGroup('工作区', [
-        ctxItem('打开文件夹…', chooseFolder, { icon: '▤' }),
-        ctxItem('新建文档…', newFile, { icon: '+' }),
-        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path })
-      ]),
+      ctxSecondary(ctxGroup('工作区', [
+        ctxItem('打开文件夹…', chooseFolder, { id: 'rightbar.open-folder', icon: '▤' }),
+        ctxItem('新建文档…', newFile, { id: 'rightbar.new-doc', icon: '+' }),
+        ctxItem('导出 HTML…', exportHtml, { id: 'rightbar.export', icon: '⇩', disabled: !current.path })
+      ])),
       ctxGroup('面板', [
-        ctxItem('设置…', openSettings, { icon: '⚙' }),
-        ctxItem('帮助与关于…', openHelp, { icon: '?' }),
-        ctxItem('收起右侧栏', function () { applyRightbar(true); }, { icon: '»' })
+        ctxItem('设置…', openSettings, { id: 'rightbar.settings', icon: '⚙' }),
+        ctxItem('帮助与关于…', openHelp, { id: 'rightbar.help', icon: '?' }),
+        ctxItem('收起右侧栏', function () { applyRightbar(true); }, { id: 'rightbar.collapse', icon: '»' })
       ])
     ];
   }
@@ -10658,56 +10933,61 @@
   }
   function ctxDocumentGroups(sourceMode) {
     return [
-      ctxGroup('文档', [
-        ctxItem('保存', function () { saveNow(true); }, { icon: '⤓', disabled: !current.path }),
-        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path }),
+      ctxSecondary(ctxGroup('文档', [
+        ctxItem('保存', function () { saveNow(true); }, { id: 'doc.save', icon: '⤓', disabled: !current.path }),
+        ctxItem('导出 HTML…', exportHtml, { id: 'doc.export', icon: '⇩', disabled: !current.path }),
         ctxItem(sourceMode ? '切换到渲染视图' : '切换到源码视图', function () {
           setView(sourceMode ? 'wysiwyg' : 'source');
-        }, { icon: '⇄' }),
-        ctxItem('对齐表格', alignTables, { icon: '⇥', disabled: !current.path })
-      ])
+        }, { id: 'doc.toggle-view', icon: '⇄' }),
+        ctxItem('对齐表格', alignTables, { id: 'doc.align-tables', icon: '⇥', disabled: !current.path })
+      ]))
     ];
   }
   function ctxDocContextGroups() {
     var range = ctxDocRange();
     var text = range ? range.toString() : '';
     var hasSelection = !!(range && !range.collapsed && text);
+    var formatRank = hasSelection ? 1 : 2;
+    var insertRank = hasSelection ? 2 : 1;
+    var selWhen = SF.ctxmenu && SF.ctxmenu.when ? SF.ctxmenu.when.hasSelection : function () { return hasSelection; };
     var groups = [
       ctxGroup('格式', [
-        ctxItem('加粗', ctxDocCommand('bold', range), { disabled: !isEditable(), hint: 'Ctrl+B' }),
-        ctxItem('斜体', ctxDocCommand('italic', range), { disabled: !isEditable(), hint: 'Ctrl+I' }),
-        ctxItem('下划线', ctxDocCommand('underline', range), { disabled: !isEditable(), hint: 'Ctrl+U' }),
-        ctxItem('行内代码', ctxDocCommand('code', range), { disabled: !hasSelection }),
-        ctxItem('高亮', ctxDocCommand('hl', range), { disabled: !hasSelection })
+        ctxItem('加粗', ctxDocCommand('bold', range), { id: 'doc.bold', disabled: !isEditable(), hint: 'Ctrl+B', rank: formatRank }),
+        ctxItem('斜体', ctxDocCommand('italic', range), { id: 'doc.italic', disabled: !isEditable(), hint: 'Ctrl+I', rank: formatRank }),
+        ctxItem('下划线', ctxDocCommand('underline', range), { id: 'doc.underline', disabled: !isEditable(), hint: 'Ctrl+U', rank: formatRank }),
+        ctxItem('行内代码', ctxDocCommand('code', range), { id: 'doc.inline-code', when: selWhen }),
+        ctxItem('高亮', ctxDocCommand('hl', range), { id: 'doc.highlight', when: selWhen })
       ]),
-      ctxGroup('选中文字', [
-        ctxItem('笔记…', ctxDocAction(function () { annotations.beginSelection(range, 'note'); }, range), { disabled: !hasSelection }),
-        ctxItem('加为术语…', ctxDocAction(function () { onSelectionTerm({ quote: text, path: current.path }); }, range), { disabled: !hasSelection }),
-        ctxItem('引用文献…', ctxDocAction(function () { onSelectionCite({ range: range, quote: text }); }, range), { disabled: !hasSelection }),
-        ctxItem('创建锚点', ctxDocAction(function () { createAnchorFromSelection(SF.links.selectionPayload(doc)); }, range), { disabled: !hasSelection }),
+      ctxGroup('选中文字', ctxOnlyWhen([
+        ctxItem('笔记…', ctxDocAction(function () { annotations.beginSelection(range, 'note'); }, range), { id: 'doc.note' }),
+        ctxItem('加为术语…', ctxDocAction(function () { onSelectionTerm({ quote: text, path: current.path }); }, range), { id: 'doc.term' }),
+        ctxItem('引用文献…', ctxDocAction(function () { onSelectionCite({ range: range, quote: text }); }, range), { id: 'doc.cite' }),
+        ctxItem('创建锚点', ctxDocAction(function () { createAnchorFromSelection(SF.links.selectionPayload(doc)); }, range), { id: 'doc.anchor' }),
         ctxItem('创建链接…', ctxDocAction(function () {
           var payload = SF.links.selectionPayload(doc);
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
-        }, range), { disabled: !hasSelection }),
-        ctxItem('链接到剪切板', ctxDocAction(function () { linkSelectionToClipboard('to', range); }, range), { icon: '↗', disabled: !hasSelection }),
-        ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { icon: '↙', disabled: !hasSelection })
-      ]),
+        }, range), { id: 'doc.link' }),
+        ctxItem('链接到剪切板', ctxDocAction(function () { linkSelectionToClipboard('to', range); }, range), { id: 'doc.link-to-clip', icon: '↗' }),
+        ctxItem('从剪切板链入', ctxDocAction(function () { linkSelectionToClipboard('from', range); }, range), { id: 'doc.link-from-clip', icon: '↙' })
+      ], selWhen)),
       ctxGroup('插入', [
-        ctxItem('表格…', ctxDocCommand('table', range)),
+        ctxItem('表格…', ctxDocCommand('table', range), { id: 'doc.table', rank: insertRank }),
         ctxItem('链接…', ctxDocAction(function () {
           if (!hasSelection) { runCommand('link'); return; }
           var payload = SF.links.selectionPayload(doc);
           if (payload) { openGraphLinkFromSelection(payload); return; }
           openLinkFromSelection({ text: text, quote: text, range: range });
-        }, range), { disabled: !isEditable() }),
-        ctxItem('图片…', ctxDocCommand('image', range)),
-        ctxItem('代码块', ctxDocCommand('codeblock', range)),
-        ctxItem('题注…', ctxDocCommand('caption', range)),
-        ctxItem('公式…', ctxDocCommand('math', range)),
-        ctxItem('水平线', ctxDocCommand('hr', range)),
+        }, range), { id: 'doc.insert-link', disabled: !isEditable(), rank: insertRank }),
+        ctxItem('图片…', ctxDocCommand('image', range), { id: 'doc.image', rank: insertRank }),
+        ctxItem('代码块', ctxDocCommand('codeblock', range), { id: 'doc.codeblock', rank: insertRank }),
+        ctxItem('题注…', ctxDocCommand('caption', range), { id: 'doc.caption', rank: insertRank }),
+        ctxItem('公式…', ctxDocCommand('math', range), { id: 'doc.math', rank: insertRank }),
+        ctxItem('水平线', ctxDocCommand('hr', range), { id: 'doc.hr', rank: insertRank }),
         ctxItem('插入寄存器', null, {
+          id: 'doc.register',
           icon: '▦',
+          rank: insertRank,
           children: [
             ctxItem('寄存器组…', ctxDocAction(function () { beginRegInsert('group'); }, range)),
             ctxItem('寄存器表…', ctxDocAction(function () { beginRegInsert('table'); }, range)),
@@ -10716,26 +10996,26 @@
         })
       ]),
       ctxGroup('段落', [
-        ctxItem('标题 1', ctxDocCommand('h1', range)),
-        ctxItem('标题 2', ctxDocCommand('h2', range)),
-        ctxItem('引用', ctxDocCommand('quote', range)),
-        ctxItem('无序列表', ctxDocCommand('ul', range)),
-        ctxItem('有序列表', ctxDocCommand('ol', range))
+        ctxItem('标题 1', ctxDocCommand('h1', range), { id: 'doc.h1', rank: insertRank }),
+        ctxItem('标题 2', ctxDocCommand('h2', range), { id: 'doc.h2', rank: insertRank }),
+        ctxItem('引用', ctxDocCommand('quote', range), { id: 'doc.quote', rank: insertRank }),
+        ctxItem('无序列表', ctxDocCommand('ul', range), { id: 'doc.ul', rank: insertRank }),
+        ctxItem('有序列表', ctxDocCommand('ol', range), { id: 'doc.ol', rank: insertRank })
       ]),
       ctxGroup('剪贴板', [
         ctxItem('剪切', function () {
           if (!hasSelection) return;
           ctxRestoreDocRange(range);
           document.execCommand('cut');
-        }, { icon: '✂', disabled: !hasSelection }),
-        ctxItem('复制', function () { copyText(text); }, { icon: '⧉', disabled: !hasSelection }),
+        }, { id: 'doc.cut', icon: '✂', when: selWhen }),
+        ctxItem('复制', function () { copyText(text); }, { id: 'doc.copy', icon: '⧉', when: selWhen }),
         ctxItem('粘贴', function () {
           ctxReadClipboard(function (value) {
             ctxRestoreDocRange(range);
             document.execCommand('insertText', false, value);
           });
-        }, { icon: '⇩', disabled: !isEditable() }),
-        ctxItem('全选', function () { doc.focus(); selectElementContents(doc); }, { icon: '▣' })
+        }, { id: 'doc.paste', icon: '⇩', disabled: !isEditable() }),
+        ctxItem('全选', function () { doc.focus(); selectElementContents(doc); }, { id: 'doc.select-all', icon: '▣' })
       ])
     ];
     return groups.concat(ctxDocumentGroups(false));
@@ -10751,35 +11031,37 @@
   function ctxSourceContextGroups() {
     var selection = ctxInputSelection(source);
     var hasSelection = !!(selection && selection.end > selection.start);
+    var selWhen = function () { return hasSelection; };
+    var formatRank = hasSelection ? 1 : 2;
+    var insertRank = hasSelection ? 2 : 1;
     var groups = [
       ctxGroup('格式', [
-        ctxItem('加粗', ctxSourceCommand('bold', selection)),
-        ctxItem('斜体', ctxSourceCommand('italic', selection)),
-        ctxItem('下划线', ctxSourceCommand('underline', selection)),
-        ctxItem('行内代码', ctxSourceCommand('code', selection), { disabled: !hasSelection }),
-        ctxItem('高亮', ctxSourceCommand('hl', selection), { disabled: true, hint: '仅渲染' })
+        ctxItem('加粗', ctxSourceCommand('bold', selection), { id: 'source.bold', rank: formatRank }),
+        ctxItem('斜体', ctxSourceCommand('italic', selection), { id: 'source.italic', rank: formatRank }),
+        ctxItem('下划线', ctxSourceCommand('underline', selection), { id: 'source.underline', rank: formatRank }),
+        ctxItem('行内代码', ctxSourceCommand('code', selection), { id: 'source.code', when: selWhen })
       ]),
       ctxGroup('插入', [
-        ctxItem('表格…', ctxSourceCommand('table', selection)),
-        ctxItem('链接…', ctxSourceCommand('link', selection)),
-        ctxItem('图片…', ctxSourceCommand('image', selection)),
-        ctxItem('代码块', ctxSourceCommand('codeblock', selection)),
-        ctxItem('题注…', ctxSourceCommand('caption', selection)),
-        ctxItem('公式…', ctxSourceCommand('math', selection)),
-        ctxItem('水平线', ctxSourceCommand('hr', selection))
+        ctxItem('表格…', ctxSourceCommand('table', selection), { id: 'source.table', rank: insertRank }),
+        ctxItem('链接…', ctxSourceCommand('link', selection), { id: 'source.link', rank: insertRank }),
+        ctxItem('图片…', ctxSourceCommand('image', selection), { id: 'source.image', rank: insertRank }),
+        ctxItem('代码块', ctxSourceCommand('codeblock', selection), { id: 'source.codeblock', rank: insertRank }),
+        ctxItem('题注…', ctxSourceCommand('caption', selection), { id: 'source.caption', rank: insertRank }),
+        ctxItem('公式…', ctxSourceCommand('math', selection), { id: 'source.math', rank: insertRank }),
+        ctxItem('水平线', ctxSourceCommand('hr', selection), { id: 'source.hr', rank: insertRank })
       ]),
       ctxGroup('段落', [
-        ctxItem('标题 1', ctxSourceCommand('h1', selection)),
-        ctxItem('标题 2', ctxSourceCommand('h2', selection)),
-        ctxItem('引用', ctxSourceCommand('quote', selection)),
-        ctxItem('无序列表', ctxSourceCommand('ul', selection)),
-        ctxItem('有序列表', ctxSourceCommand('ol', selection))
+        ctxItem('标题 1', ctxSourceCommand('h1', selection), { id: 'source.h1', rank: insertRank }),
+        ctxItem('标题 2', ctxSourceCommand('h2', selection), { id: 'source.h2', rank: insertRank }),
+        ctxItem('引用', ctxSourceCommand('quote', selection), { id: 'source.quote', rank: insertRank }),
+        ctxItem('无序列表', ctxSourceCommand('ul', selection), { id: 'source.ul', rank: insertRank }),
+        ctxItem('有序列表', ctxSourceCommand('ol', selection), { id: 'source.ol', rank: insertRank })
       ]),
       ctxGroup('剪贴板', [
-        ctxItem('剪切', function () { ctxCutInput(source, selection); }, { icon: '✂', disabled: !hasSelection }),
-        ctxItem('复制', function () { copyText(hasSelection ? selection.text : source.value); }, { icon: '⧉' }),
-        ctxItem('粘贴', function () { ctxPasteInput(source, selection); }, { icon: '⇩' }),
-        ctxItem('全选', function () { source.focus(); source.select(); }, { icon: '▣' })
+        ctxItem('剪切', function () { ctxCutInput(source, selection); }, { id: 'source.cut', icon: '✂', when: selWhen }),
+        ctxItem('复制', function () { copyText(hasSelection ? selection.text : source.value); }, { id: 'source.copy', icon: '⧉', when: function () { return hasSelection || !!source.value; } }),
+        ctxItem('粘贴', function () { ctxPasteInput(source, selection); }, { id: 'source.paste', icon: '⇩' }),
+        ctxItem('全选', function () { source.focus(); source.select(); }, { id: 'source.select-all', icon: '▣' })
       ])
     ];
     return groups.concat(ctxDocumentGroups(true));
@@ -10792,38 +11074,42 @@
     var sel = window.getSelection();
     var hasSelection = !!(sel && !sel.isCollapsed && sel.anchorNode && document.getElementById('preview').contains(sel.anchorNode));
     var text = hasSelection ? sel.toString() : '';
-    var groups = [
-      ctxGroup('预览', [
-        ctxItem('复制选中文字', function () { copyText(text); }, { icon: '⧉', disabled: !hasSelection }),
-        ctxItem('复制全文', function () { copyText(document.getElementById('preview').innerText || ''); }, { icon: '⧉' }),
-        ctxItem('全选', function () { selectElementContents(document.getElementById('preview')); }, { icon: '▣' }),
-        ctxItem('导出 HTML…', exportHtml, { icon: '⇩', disabled: !current.path }),
-        ctxItem('切换到渲染视图', function () { setView('wysiwyg'); }, { icon: '◉' })
-      ])
-    ];
+    var secondaryRank = hasSelection ? 2 : 1;
+    var groups = [];
     var link = target.closest('a[href]');
     if (link) {
-      groups.unshift(ctxGroup('链接', [
-        ctxItem('复制链接地址', function () { copyText(link.getAttribute('href') || link.href || ''); }, { icon: '⧉' })
+      groups.push(ctxGroup('链接', [
+        ctxItem('复制链接地址', function () { copyText(link.getAttribute('href') || link.href || ''); }, { id: 'preview.copy-link', icon: '⧉' })
       ]));
     }
+    groups.push(ctxGroup('预览', [
+      ctxItem('复制选中文字', function () { copyText(text); }, { id: 'preview.copy-selection', icon: '⧉', when: function () { return hasSelection; } }),
+      ctxItem('复制全文', function () { copyText(document.getElementById('preview').innerText || ''); }, { id: 'preview.copy-all', icon: '⧉' }),
+      ctxItem('全选', function () { selectElementContents(document.getElementById('preview')); }, { id: 'preview.select-all', icon: '▣' }),
+      ctxItem('导出 HTML…', exportHtml, { id: 'preview.export', icon: '⇩', disabled: !current.path, rank: secondaryRank }),
+      ctxItem('切换到渲染视图', function () { setView('wysiwyg'); }, { id: 'preview.to-wysiwyg', icon: '◉', rank: secondaryRank })
+    ]));
     return groups;
   }
   function ctxMediaContextGroups() {
     var groups = [];
     var path = current.path || '';
-    if (current.kind === 'image' && imageEl) {
+    var hasImage = current.kind === 'image' && !!imageEl;
+    var fileGroup = ctxGroup('文件', [
+      ctxItem('复制路径', function () { copyText(path); }, { id: 'media.copy-path', icon: '⧉', disabled: !path }),
+      ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'media.reveal', icon: '⌖', disabled: !path }),
+      ctxItem('关闭此文件', function () { closeTab(path); }, { id: 'media.close', icon: '×', disabled: !path })
+    ]);
+    if (hasImage) {
       groups.push(ctxGroup('图片', [
-        ctxItem('放大', function () { setImageZoom(imageZoom * 1.2); }, { icon: '＋' }),
-        ctxItem('缩小', function () { setImageZoom(imageZoom / 1.2); }, { icon: '－' }),
-        ctxItem('原始大小', function () { setImageZoom(1); }, { icon: '◻' })
+        ctxItem('放大', function () { setImageZoom(imageZoom * 1.2); }, { id: 'media.zoom-in', icon: '＋' }),
+        ctxItem('缩小', function () { setImageZoom(imageZoom / 1.2); }, { id: 'media.zoom-out', icon: '－' }),
+        ctxItem('原始大小', function () { setImageZoom(1); }, { id: 'media.zoom-reset', icon: '◻' })
       ]));
+      groups.push(ctxSecondary(fileGroup));
+    } else {
+      groups.push(fileGroup);
     }
-    groups.push(ctxGroup('文件', [
-      ctxItem('复制路径', function () { copyText(path); }, { icon: '⧉', disabled: !path }),
-      ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { icon: '⌖', disabled: !path }),
-      ctxItem('关闭此文件', function () { closeTab(path); }, { icon: '×', disabled: !path })
-    ]));
     return groups;
   }
 
@@ -10844,11 +11130,26 @@
       ctxSubEl.innerHTML = '';
     }
   }
-  function showCtxSubmenu(button, items) {
+  function showCtxSubmenu(button, payload) {
     var sub = ensureCtxSubmenu();
     sub.innerHTML = '';
-    (items || []).forEach(function (item) {
-      if (item) sub.appendChild(createCtxButton(item));
+    var groups = payload && payload.groups
+      ? payload.groups
+      : [{ title: '', items: (payload && payload.items) || payload || [] }];
+    groups.forEach(function (group) {
+      if (!group || !group.items || !group.items.length) return;
+      var box = document.createElement('div');
+      box.className = 'ctx-group';
+      if (group.title) {
+        var label = document.createElement('div');
+        label.className = 'ctx-label';
+        label.textContent = group.title;
+        box.appendChild(label);
+      }
+      group.items.forEach(function (item) {
+        if (item) box.appendChild(createCtxButton(item, true));
+      });
+      if (box.querySelector('.ctx-item')) sub.appendChild(box);
     });
     sub.classList.remove('hidden');
     var vp = SF.layoutViewport ? SF.layoutViewport() : null;
@@ -10866,15 +11167,20 @@
     var left = br.right / sx;
     var top = br.top / sy;
     if (left + width > viewportWidth) left = Math.max(0, br.left / sx - width);
+    if (height > viewportHeight - 8) {
+      height = Math.max(96, viewportHeight - 8);
+      sub.style.maxHeight = height + 'px';
+    }
     if (top + height > viewportHeight) top = Math.max(0, viewportHeight - height);
+    if (top < 0) top = 0;
     sub.style.left = left + 'px';
     sub.style.top = top + 'px';
   }
-  function createCtxButton(item) {
+  function createCtxButton(item, inSubmenu) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ctx-item' + (item.danger ? ' danger' : '') +
-      (item.children && item.children.length ? ' has-sub' : '');
+      ((item.children && item.children.length) || (item.childrenGroups && item.childrenGroups.length) ? ' has-sub' : '');
     btn.setAttribute('role', 'menuitem');
     btn.disabled = !!item.disabled;
     var icon = document.createElement('span');
@@ -10891,25 +11197,31 @@
       hint.textContent = item.hint;
       btn.appendChild(hint);
     }
-    if (item.children && item.children.length) {
+    if ((item.childrenGroups && item.childrenGroups.length) || (item.children && item.children.length)) {
       var arrow = document.createElement('span');
       arrow.className = 'ctx-arrow';
       arrow.textContent = '›';
       btn.appendChild(arrow);
-      btn.addEventListener('mouseenter', function () { showCtxSubmenu(btn, item.children); });
+      var openSub = function () {
+        if (item.childrenGroups && item.childrenGroups.length) showCtxSubmenu(btn, { groups: item.childrenGroups });
+        else showCtxSubmenu(btn, { items: item.children });
+      };
+      btn.addEventListener('mouseenter', openSub);
       btn.addEventListener('click', function (event) {
         event.preventDefault();
         event.stopPropagation();
-        if (!btn.disabled) showCtxSubmenu(btn, item.children);
+        if (!btn.disabled) openSub();
       });
       return btn;
     }
-    btn.addEventListener('mouseenter', hideCtxSubmenu);
+    /* 子菜单里的叶子项不能把自己所在的子菜单关掉——只有主菜单里的叶子项负责收起子菜单。 */
+    if (!inSubmenu) btn.addEventListener('mouseenter', hideCtxSubmenu);
     btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
     btn.addEventListener('click', function (event) {
       event.preventDefault();
       event.stopPropagation();
       if (btn.disabled) return;
+      if (SF.ctxmenu && ctxZone && item.id && SF.ctxmenu.smartEnabled()) SF.ctxmenu.noteUse(ctxZone, item.id);
       closeContextMenu();
       try {
         var result = item.action && item.action();
@@ -10923,12 +11235,14 @@
     });
     return btn;
   }
-  function renderContextMenu(groups) {
+  function renderContextMenu(result) {
     if (!ctxMenuEl) return false;
     ctxMenuEl.innerHTML = '';
     hideCtxSubmenu();
+    var main = (result && result.main) || [];
+    var more = (result && result.more) || [];
     var rendered = 0;
-    (groups || []).forEach(function (group) {
+    main.forEach(function (group) {
       if (!group || !group.items || !group.items.length) return;
       var box = document.createElement('div');
       box.className = 'ctx-group';
@@ -10945,16 +11259,39 @@
       });
       if (box.querySelector('.ctx-item')) ctxMenuEl.appendChild(box);
     });
+    if (more.length) {
+      var boxMore = document.createElement('div');
+      boxMore.className = 'ctx-group';
+      boxMore.appendChild(createCtxButton({
+        id: '__more',
+        label: '更多操作',
+        icon: '⋯',
+        action: null,
+        childrenGroups: more
+      }));
+      ctxMenuEl.appendChild(boxMore);
+      rendered += 1;
+    }
     return rendered > 0;
   }
-  function openContextMenu(groups, x, y) {
+  function openContextMenu(payload, x, y) {
     if (!ctxMenuEl) return;
+    var state = (payload && payload.groups) ? payload : { zone: 'app', groups: payload || [], ctx: {} };
+    var ctx = state.ctx || {};
+    ctx.zone = ctx.zone || state.zone || 'app';
+    var result = SF.ctxmenu ? SF.ctxmenu.apply(state.groups, ctx) : { main: state.groups, more: [] };
+    /* 智能裁剪后主菜单为空（例如全部条目此刻不可用）：回退到应用菜单，避免空白。 */
+    if ((!result.main || !result.main.length) && state.zone && state.zone !== 'app') {
+      result = SF.ctxmenu ? SF.ctxmenu.apply(ctxAppContextGroups(), { zone: 'app' }) : { main: ctxAppContextGroups(), more: [] };
+    }
     closeContextMenu();
+    ctxZone = state.zone || 'app';
+    if (!result.main || !result.main.length) return;
     ctxMenuEl.classList.remove('hidden');
     ctxMenuEl.style.left = '0px';
     ctxMenuEl.style.top = '0px';
     ctxMenuEl.style.maxHeight = '';
-    if (!renderContextMenu(groups)) {
+    if (!renderContextMenu(result)) {
       ctxMenuEl.classList.add('hidden');
       return;
     }
@@ -11012,40 +11349,52 @@
         renderCurrentRefs();
         rerenderReferenceViews();
         SF.toast('已解除引用 ' + raw);
-      }, { glyph: '×' })
+      }, { id: 'doc.remove-cite', icon: '×' })
     ])];
   }
 
   function ctxBuildGroups(target) {
-    if (!target || !target.closest) return ctxAppContextGroups();
-    if (target.closest('#context-menu')) return null;
+    if (!target || !target.closest) return { zone: 'app', groups: ctxAppContextGroups(), ctx: ctxCollectContext(null) };
+    if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return null;
+    var ctx = ctxCollectContext(target);
     var modal = target.closest('#settings-editor, #annot-editor, #term-editor, #link-editor, #cite-editor');
     if (modal) {
-      var field = target.closest('input, textarea, select');
-      return field ? ctxInputContextGroups(field) : ctxAppContextGroups();
+      var modalField = target.closest('input, textarea, select');
+      return modalField
+        ? { zone: 'input', groups: ctxInputContextGroups(modalField), ctx: ctx }
+        : { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
     }
-    if (target.closest('#tabs .tab')) return ctxTabContextGroups(target.closest('#tabs .tab'));
-    if (target.closest('#tabbar')) return ctxTabbarContextGroups();
-    if (target.closest('#activitybar')) return ctxActivityContextGroups(target);
-    if (target.closest('#sidebar')) return ctxSidebarContextGroups(target);
-    if (target.closest('#rightbar')) return ctxRightbarContextGroups();
-    if (target.closest('#viewer-pane')) return ctxMediaContextGroups();
-    if (target.closest('#code-source')) return ctxCodeContextGroups();
-    if (target.closest('#source')) return ctxSourceContextGroups();
-    if (target.closest('#preview')) return ctxPreviewContextGroups(target);
+    if (target.closest('#tabs .tab')) return { zone: 'tab', groups: ctxTabContextGroups(target.closest('#tabs .tab')), ctx: ctx };
+    if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
+    if (target.closest('#activitybar')) return { zone: 'activity', groups: ctxActivityContextGroups(target), ctx: ctx };
+    if (target.closest('#sidebar')) return { zone: 'sidebar', groups: ctxSidebarContextGroups(target), ctx: ctx };
+    if (target.closest('#rightbar')) return { zone: 'rightbar', groups: ctxRightbarContextGroups(), ctx: ctx };
+    if (target.closest('#viewer-pane')) return { zone: 'media', groups: ctxMediaContextGroups(), ctx: ctx };
+    if (target.closest('#code-source')) return { zone: 'code', groups: ctxCodeContextGroups(), ctx: ctx };
+    if (target.closest('#source')) {
+      ctx.zone = ctx.hasSelection ? 'source:selection' : 'source:caret';
+      return { zone: ctx.zone, groups: ctxSourceContextGroups(), ctx: ctx };
+    }
+    if (target.closest('#preview')) {
+      ctx.zone = target.closest('a[href]') ? 'preview:link' : (ctx.hasSelection ? 'preview:selection' : 'preview');
+      return { zone: ctx.zone, groups: ctxPreviewContextGroups(target), ctx: ctx };
+    }
     var citeSpan = target.closest('#doc .sf-pandoc-cite');
-    if (citeSpan) return ctxCiteGroups(citeSpan);
+    if (citeSpan) return { zone: 'doc:cite', groups: ctxCiteGroups(citeSpan), ctx: ctx };
     var editorNode = editorNodeFromTarget(target);
     if (editorNode) {
       var nodeGroups = ctxEditorNodeGroups(editorNode);
       if (editorNode.id.indexOf('note:') === 0) nodeGroups = nodeGroups.concat(ctxAnnotationGroups(target));
-      return nodeGroups;
+      return { zone: 'doc:node', groups: nodeGroups, ctx: ctx };
     }
-    if (target.closest('#doc mark.annot')) return ctxAnnotationGroups(target);
-    if (target.closest('#doc')) return ctxDocContextGroups();
+    if (target.closest('#doc mark.annot')) return { zone: 'doc:annotation', groups: ctxAnnotationGroups(target), ctx: ctx };
+    if (target.closest('#doc')) {
+      ctx.zone = ctx.hasSelection ? 'doc:selection' : 'doc:caret';
+      return { zone: ctx.zone, groups: ctxDocContextGroups(), ctx: ctx };
+    }
     var field = target.closest('input, textarea, select');
-    if (field) return ctxInputContextGroups(field);
-    return ctxAppContextGroups();
+    if (field) return { zone: 'input', groups: ctxInputContextGroups(field), ctx: ctx };
+    return { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
   }
   function onContextMenu(event) {
     var target = event.target;
@@ -11053,18 +11402,23 @@
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
     event.preventDefault();
     if (target.closest('#kb-canvas')) {
+      var graphCtx = ctxCollectContext(target);
       var graphEdge = kbMap && kbMap.edgeContextMenuAt ? kbMap.edgeContextMenuAt(event) : null;
       if (graphEdge) {
-        openContextMenu(ctxKbEdgeGroups(graphEdge), event.clientX, event.clientY);
+        graphCtx.edge = graphEdge;
+        graphCtx.zone = 'graph-edge';
+        openContextMenu({ zone: 'graph-edge', groups: ctxKbEdgeGroups(graphEdge), ctx: graphCtx }, event.clientX, event.clientY);
         return;
       }
       var graphNode = kbMap && kbMap.contextMenuAt ? kbMap.contextMenuAt(event) : null;
-      openContextMenu(ctxKbGroups(graphNode), event.clientX, event.clientY);
+      graphCtx.node = graphNode;
+      graphCtx.zone = graphNode ? 'graph-node' : 'graph';
+      openContextMenu({ zone: graphCtx.zone, groups: ctxKbGroups(graphNode), ctx: graphCtx }, event.clientX, event.clientY);
       return;
     }
-    var groups = ctxBuildGroups(target);
-    if (!groups || !groups.length) { closeContextMenu(); return; }
-    openContextMenu(groups, event.clientX, event.clientY);
+    var built = ctxBuildGroups(target);
+    if (!built || !built.groups || !built.groups.length) { closeContextMenu(); return; }
+    openContextMenu(built, event.clientX, event.clientY);
   }
   function bindContextMenu() {
     if (ctxMenuBound) return;

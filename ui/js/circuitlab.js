@@ -451,7 +451,8 @@
 
   function loadExample(name) {
     if (!name) return;
-    if (currentPath && !window.confirm('载入示例会替换当前电路，未保存的修改将丢失。继续？')) {
+    var targetPath = currentPath;
+    if (targetPath && !window.confirm('载入示例会替换当前电路，未保存的修改将丢失。继续？')) {
       if (exampleEl) exampleEl.value = '';
       return;
     }
@@ -461,11 +462,22 @@
       if (!res.ok) throw new Error('示例文件不存在');
       return res.text();
     }).then(function (text) {
-      setPath('');
       if (exampleEl) exampleEl.value = '';
-      return importText(text);
-    }).then(function () {
-      if (SF.toast) SF.toast('已载入示例：' + name);
+      return importText(text).then(function () {
+        /* 已经打开 .cir 时，示例必须写回原文件；否则关闭再打开会回到旧网表。 */
+        if (!targetPath) {
+          setPath('');
+          stopAutosave();
+          if (SF.toast) SF.toast('已载入示例：' + name);
+          return;
+        }
+        var next = safeExport();
+        return SF.api.writeTextFile(targetPath, next).then(function () {
+          savedText = next;
+          startAutosave();
+          if (SF.toast) SF.toast('已载入示例并写入 ' + targetPath.split(/[\\/]/).pop());
+        });
+      });
     }).catch(function (err) {
       if (SF.toast) SF.toast('载入示例失败：' + (err && err.message ? err.message : err));
     });

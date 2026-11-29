@@ -259,24 +259,26 @@ window.SF.nodegraph = (function () {
     var FIELD_MAX_ANCHOR_OFFSET = 150;
     var FIELD_STEP_MS = 33;
     var fieldEnabled = true;
-    var fieldPreset = 'balanced';
+    var fieldPreset = 'clusters';
     var fieldSame = 0.35;
     var fieldCross = -0.05;
-    var fieldReach = 3.2;
-    var fieldFriction = 0.35;
-    var fieldAnchor = 0.012;
-    var fieldBreath = 12;
+    var fieldReach = 3.4;
+    var fieldFriction = 0.42;
+    var fieldAnchor = 0.014;
+    var fieldBreath = 8;
     var fieldState = null;
     var fieldRaf = 0;
     var fieldRetry = 0;
     var fieldLastTime = 0;
     /* 分组作用矩阵：行=施力方分组，列=受力方分组。矩阵可以非对称，
        这样“捕食链”一类预设才能让生态持续流动。 */
-    var FIELD_PRESET_NAMES = ['balanced', 'cohesive', 'dispersed', 'hierarchy', 'rings',
+    var FIELD_PRESET_NAMES = ['clusters', 'balanced', 'cohesive', 'dispersed', 'hierarchy', 'rings',
       'checker', 'chain', 'predator', 'mosaic', 'quiet'];
-    var fieldMatrixPreset = 'balanced';
+    var fieldMatrixPreset = 'clusters';
     var fieldMatrixKeys = [];
     var fieldMatrix = null;
+    /* 分支叠加层：same/diff 两个加成值，叠在基础矩阵的作用值上。 */
+    var fieldBranchMatrix = new Float32Array(2);
     /* 层级连线样式：taper=线宽随层级递减，uniform=粗细一致。 */
     var edgeStyle = 'taper';
     var minimapEnabled = true;
@@ -354,19 +356,18 @@ window.SF.nodegraph = (function () {
         } catch (e7) {}
       }
       var savedMatrixPreset = localStorage.getItem('sf-nodegraph-field-matrix-preset');
-      if (savedMatrixPreset && FIELD_PRESET_NAMES.indexOf(savedMatrixPreset) >= 0) {
-        fieldMatrixPreset = savedMatrixPreset;
-      }
+      var hasSavedMatrixPreset = savedMatrixPreset === 'custom' ||
+        (!!savedMatrixPreset && FIELD_PRESET_NAMES.indexOf(savedMatrixPreset) >= 0);
+      fieldMatrixPreset = hasSavedMatrixPreset ? savedMatrixPreset : 'clusters';
       var rawMatrix = null;
       try { rawMatrix = JSON.parse(localStorage.getItem('sf-nodegraph-field-matrix') || 'null'); } catch (e5) { rawMatrix = null; }
-      if (rawMatrix && Array.isArray(rawMatrix.keys) && Array.isArray(rawMatrix.values) &&
-          rawMatrix.values.length === rawMatrix.keys.length * rawMatrix.keys.length) {
-        fieldMatrixKeys = rawMatrix.keys.map(String);
-        fieldMatrix = new Float32Array(rawMatrix.values.map(function (v) {
-          var num = Number(v);
-          return isFinite(num) ? Math.max(-1.2, Math.min(1.2, num)) : 0;
-        }));
-      }
+      var baseKeys = (SF.particleField && SF.particleField.FIELD_BASE_GROUPS)
+        ? SF.particleField.FIELD_BASE_GROUPS.map(function (group) { return group.key; })
+        : ['doc', 'heading', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
+      fieldMatrixKeys = baseKeys.slice();
+      /* 没有保存过预设的用户按新的默认“层级聚落”重建，避免继续沿用旧默认矩阵。 */
+      fieldMatrix = fieldLoadMatrix(hasSavedMatrixPreset ? rawMatrix : null, baseKeys);
+      try { fieldSaveMatrix(); } catch (e6) {}
       interactionEnabled = motionMode === 'field';
       fieldEnabled = motionMode === 'field';
     } catch (e) {}
@@ -2399,13 +2400,54 @@ window.SF.nodegraph = (function () {
       return out;
     }
 
-    /* 预设矩阵：i=施力方分组，j=受力方分组，g=分组数。返回值可非对称。 */
+    /* 基础矩阵：按节点类型（标题层级合并为「层级」一组），固定 8 组。
+       分支（同分支/异分支）是叠加在基础矩阵上的一层加成，不替换基础矩阵。 */
+    var FIELD_BASE_KEYS = (window.SF && SF.particleField && SF.particleField.FIELD_BASE_GROUPS)
+      ? SF.particleField.FIELD_BASE_GROUPS.map(function (group) { return group.key; })
+      : ['doc', 'heading', 'anchor', 'note', 'cite', 'file', 'url', 'misc'];
+    var FIELD_RELATION_KEYS = (window.SF && SF.particleField && SF.particleField.FIELD_RELATIONS)
+      ? SF.particleField.FIELD_RELATIONS.map(function (rel) { return rel.key; })
+      : ['same', 'diff'];
+
+    function fieldForceKey(node) {
+      if (SF.particleField && SF.particleField.baseGroupOf) return SF.particleField.baseGroupOf(node);
+      return 'misc';
+    }
+    function fieldForceGroups() {
+      var counts = Object.create(null);
+      nodes.forEach(function (n) {
+        var key = fieldForceKey(n);
+        counts[key] = (counts[key] || 0) + 1;
+      });
+      return FIELD_BASE_KEYS.map(function (key) {
+        var group = (SF.particleField && SF.particleField.FIELD_BASE_GROUPS || []).filter(function (g) { return g.key === key; })[0];
+        return { key: key, label: group ? group.label : key, count: counts[key] || 0 };
+      });
+    }
+    function fieldBranchOf(node) {
+      if (SF.particleField && SF.particleField.branchKeyOf) {
+        return SF.particleField.branchKeyOf(node, nodeById, rootId);
+      }
+      return 'doc';
+    }
+
+    /* 基础矩阵预设：8 组（文档/层级/锚点/笔记/引用/文件/链接/其他），i=施力，j=受力。 */
     function fieldPresetValue(name, i, j, g) {
       var diag = i === j;
+      var dist = Math.abs(i - j);
+      if (name === 'clusters') return diag ? 0.1 : 0;
+      if (name === 'balanced') return diag ? 0.35 : -0.05;
       if (name === 'cohesive') return diag ? 0.55 : 0.06;
       if (name === 'dispersed') return diag ? 0.16 : -0.32;
-      if (name === 'hierarchy') return diag ? 0.42 : (Math.abs(i - j) === 1 ? 0.12 : -0.18);
-      if (name === 'rings') return diag ? 0.45 : (Math.abs(i - j) === 1 ? 0.14 : -0.2);
+      if (name === 'hierarchy') {
+        if (diag) return 0.42;
+        if (i === 0 && j === 1) return 0.25;
+        if (i === 1 && j === 0) return 0.15;
+        if (i === 1 && j >= 2 && j <= 6) return 0.16;
+        if (j === 1 && i >= 2 && i <= 6) return 0.1;
+        return -0.18;
+      }
+      if (name === 'rings') return diag ? 0.45 : (dist === 1 ? 0.14 : -0.2);
       if (name === 'checker') return diag ? 0.35 : ((i + j) % 2 ? 0.16 : -0.16);
       if (name === 'chain') {
         if (diag) return 0.3;
@@ -2428,6 +2470,12 @@ window.SF.nodegraph = (function () {
       return diag ? 0.35 : -0.05;
     }
 
+    /* 分支叠加层预设：同分支 / 异分支的加成；非聚落预设不加成。 */
+    function fieldPresetBranch(name) {
+      if (name === 'clusters') return [0.45, -0.25];
+      return [0, 0];
+    }
+
     function fieldBuildPreset(name, keys) {
       var g = keys.length;
       var out = new Float32Array(g * g);
@@ -2439,8 +2487,71 @@ window.SF.nodegraph = (function () {
       return out;
     }
 
+    /* 载入矩阵：v4 基础矩阵 + 分支叠加；旧版矩阵由 migrateBaseMatrix 折叠迁移，
+       中间版本的 2×2 关系矩阵只迁到分支叠加层，基础矩阵回到预设。 */
+    function fieldLoadMatrix(raw, keys) {
+      var preset = FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) >= 0 ? fieldMatrixPreset : 'clusters';
+      var base = fieldBuildPreset(preset, keys);
+      var branchPreset = fieldPresetBranch(preset);
+      fieldBranchMatrix = new Float32Array([branchPreset[0], branchPreset[1]]);
+      if (!raw || !Array.isArray(raw.keys) || !Array.isArray(raw.values)) return base;
+      var rawKeys = raw.keys.map(String);
+      var isRelationOnly = rawKeys.length === 2 && rawKeys[0] === 'same' && rawKeys[1] === 'diff';
+      if (isRelationOnly) {
+        /* 中间版本的 2×2 只在自定义时迁到叠加层；内置预设用预设分支值，
+           避免把旧版本里同分支/异分支都写成 0.55 的错误矩阵带进来。 */
+        if (fieldMatrixPreset === 'custom') {
+          var overlay = (SF.particleField && SF.particleField.migrateRelationMatrix)
+            ? SF.particleField.migrateRelationMatrix(rawKeys, raw.values)
+            : null;
+          if (overlay) {
+            if (isFinite(Number(overlay.same))) fieldBranchMatrix[0] = Math.max(-1.2, Math.min(1.2, Number(overlay.same)));
+            if (isFinite(Number(overlay.diff))) fieldBranchMatrix[1] = Math.max(-1.2, Math.min(1.2, Number(overlay.diff)));
+          }
+        }
+        return base;
+      }
+      var g = keys.length;
+      var same = raw.v === 4 && raw.keys.length === g;
+      if (same) {
+        for (var k = 0; k < g; k++) {
+          if (String(raw.keys[k]) !== keys[k]) { same = false; break; }
+        }
+      }
+      if (same && raw.values.length === g * g) {
+        var out = new Float32Array(g * g);
+        for (var i = 0; i < g * g; i++) {
+          var num = Number(raw.values[i]);
+          out[i] = isFinite(num) ? Math.max(-1.2, Math.min(1.2, num)) : base[i];
+        }
+        if (raw.branch && typeof raw.branch === 'object') {
+          var bs = Number(raw.branch.same), bd = Number(raw.branch.diff);
+          if (isFinite(bs)) fieldBranchMatrix[0] = Math.max(-1.2, Math.min(1.2, bs));
+          if (isFinite(bd)) fieldBranchMatrix[1] = Math.max(-1.2, Math.min(1.2, bd));
+        }
+        return out;
+      }
+      if (fieldMatrixPreset !== 'custom') return base;
+      var migrated = (SF.particleField && SF.particleField.migrateBaseMatrix)
+        ? SF.particleField.migrateBaseMatrix(rawKeys, raw.values, keys)
+        : null;
+      if (!migrated) return base;
+      var legacy = new Float32Array(g * g);
+      for (var r = 0; r < g; r++) {
+        for (var c = 0; c < g; c++) {
+          var value = migrated[r][c];
+          var n = Number(value);
+          legacy[r * g + c] = (value == null || !isFinite(n))
+            ? base[r * g + c]
+            : Math.max(-1.2, Math.min(1.2, n));
+        }
+      }
+      return legacy;
+    }
+
     /* 每个预设同时给出矩阵与四项物理参数，切换预设时滑杆跟着回填，避免两套数值打架。 */
     var FIELD_PRESET_PARAMS = {
+      clusters: { reach: 3.4, friction: 0.42, anchor: 0.014, breath: 8 },
       balanced: { reach: 3.2, friction: 0.35, anchor: 0.012, breath: 12 },
       cohesive: { reach: 2.9, friction: 0.42, anchor: 0.014, breath: 12 },
       dispersed: { reach: 3.6, friction: 0.32, anchor: 0.01, breath: 16 },
@@ -2496,8 +2607,10 @@ window.SF.nodegraph = (function () {
       try {
         localStorage.setItem('sf-nodegraph-field-matrix-preset', fieldMatrixPreset);
         localStorage.setItem('sf-nodegraph-field-matrix', JSON.stringify({
+          v: 4,
           keys: fieldMatrixKeys,
-          values: fieldMatrix ? Array.prototype.slice.call(fieldMatrix) : []
+          values: fieldMatrix ? Array.prototype.slice.call(fieldMatrix) : [],
+          branch: { same: fieldBranchMatrix[0], diff: fieldBranchMatrix[1] }
         }));
       } catch (err) { /* 存储不可用时只影响下次启动的矩阵 */ }
     }
@@ -2512,17 +2625,22 @@ window.SF.nodegraph = (function () {
       }
       if (!same) {
         fieldMatrixKeys = keys.slice();
-        /* 分组变化后自定义矩阵的键无法对应，退回一个稳定的内置预设。 */
-        if (FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) < 0) fieldMatrixPreset = 'balanced';
+        if (FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) < 0) fieldMatrixPreset = 'clusters';
         fieldMatrix = fieldBuildPreset(fieldMatrixPreset, keys);
         fieldSaveMatrix();
       }
     }
 
     function fieldMatrixInfo() {
-      var groups = fieldGroups();
-      var keys = groups.map(function (item) { return item.key; });
+      if (!nodes.length) {
+        return {
+          preset: fieldMatrixPreset, groups: [], keys: [], values: [],
+          params: fieldParamsInfo(), totalNodes: 0, relation: true
+        };
+      }
+      var keys = FIELD_BASE_KEYS.slice();
       fieldEnsureMatrix(keys);
+      var groups = fieldForceGroups();
       var g = keys.length;
       var rows = [];
       for (var i = 0; i < g; i++) {
@@ -2530,19 +2648,22 @@ window.SF.nodegraph = (function () {
         for (var j = 0; j < g; j++) row.push(Math.round(fieldMatrix[i * g + j] * 1000) / 1000);
         rows.push(row);
       }
-      return { preset: fieldMatrixPreset, groups: groups, keys: keys, values: rows, params: fieldParamsInfo() };
+      return {
+        preset: fieldMatrixPreset, groups: groups, keys: keys, values: rows,
+        branch: { same: Math.round(fieldBranchMatrix[0] * 1000) / 1000, diff: Math.round(fieldBranchMatrix[1] * 1000) / 1000 },
+        branchGroups: FIELD_RELATION_KEYS.map(function (key) { return { key: key, label: key === 'same' ? '同分支' : '异分支' }; }),
+        params: fieldParamsInfo(), totalNodes: nodes.length, relation: false
+      };
     }
 
     function fieldSetPreset(name) {
       if (FIELD_PRESET_NAMES.indexOf(name) < 0) return false;
       fieldMatrixPreset = name;
       fieldApplyParams(FIELD_PRESET_PARAMS[name], true);
-      var current = fieldGroups().map(function (item) { return item.key; });
-      var keys = current.length ? current : fieldMatrixKeys.slice();
-      if (keys.length) {
-        fieldMatrixKeys = keys;
-        fieldMatrix = fieldBuildPreset(name, keys);
-      }
+      fieldMatrixKeys = FIELD_BASE_KEYS.slice();
+      fieldMatrix = fieldBuildPreset(name, fieldMatrixKeys);
+      var overlay = fieldPresetBranch(name);
+      fieldBranchMatrix = new Float32Array([overlay[0], overlay[1]]);
       fieldSaveMatrix();
       if (fieldState) fieldUpdateMatrix();
       if (fieldActive()) startField();
@@ -2551,23 +2672,54 @@ window.SF.nodegraph = (function () {
 
     function fieldSetMatrix(values, keys) {
       if (!Array.isArray(values) || !values.length) return false;
-      var incomingKeys = Array.isArray(keys) && keys.length ? keys.map(String) : fieldMatrixKeys.slice();
-      if (!incomingKeys.length) return false;
-      var g = incomingKeys.length;
-      if (values.length !== g) return false;
-      var flat = new Float32Array(g * g);
-      for (var i = 0; i < g; i++) {
-        var row = values[i];
-        if (!Array.isArray(row) || row.length !== g) return false;
-        for (var j = 0; j < g; j++) {
-          var num = Number(row[j]);
-          if (!isFinite(num)) return false;
-          flat[i * g + j] = Math.max(-1.2, Math.min(1.2, num));
+      var baseKeys = FIELD_BASE_KEYS.slice();
+      var g = baseKeys.length;
+      var incomingKeys = Array.isArray(keys) && keys.length ? keys.map(String) : [];
+      var fixedRows = values.length === g;
+      if (fixedRows) {
+        for (var r0 = 0; r0 < g; r0++) {
+          if (!Array.isArray(values[r0]) || values[r0].length !== g) { fixedRows = false; break; }
         }
       }
-      fieldMatrixKeys = incomingKeys;
+      var rows;
+      if (fixedRows) {
+        rows = values;
+      } else {
+        var migrated = (SF.particleField && SF.particleField.migrateBaseMatrix)
+          ? SF.particleField.migrateBaseMatrix(incomingKeys, values, baseKeys)
+          : null;
+        if (!migrated) return false;
+        rows = migrated;
+      }
+      var preset = FIELD_PRESET_NAMES.indexOf(fieldMatrixPreset) >= 0 ? fieldMatrixPreset : 'clusters';
+      var base = fieldBuildPreset(preset, baseKeys);
+      var flat = new Float32Array(g * g);
+      for (var i = 0; i < g; i++) {
+        var row = rows[i];
+        for (var j = 0; j < g; j++) {
+          var raw = Array.isArray(row) ? row[j] : null;
+          var num = Number(raw);
+          flat[i * g + j] = (raw == null || !isFinite(num))
+            ? base[i * g + j]
+            : Math.max(-1.2, Math.min(1.2, num));
+        }
+      }
+      fieldMatrixKeys = baseKeys;
       fieldMatrix = flat;
       fieldMatrixPreset = 'custom';
+      fieldSaveMatrix();
+      if (fieldState) fieldUpdateMatrix();
+      if (fieldActive()) startField();
+      return true;
+    }
+
+    function fieldSetBranch(same, diff) {
+      var s = Number(same);
+      var d = Number(diff);
+      fieldBranchMatrix = new Float32Array([
+        isFinite(s) ? Math.max(-1.2, Math.min(1.2, s)) : 0,
+        isFinite(d) ? Math.max(-1.2, Math.min(1.2, d)) : 0
+      ]);
       fieldSaveMatrix();
       if (fieldState) fieldUpdateMatrix();
       if (fieldActive()) startField();
@@ -2762,18 +2914,10 @@ window.SF.nodegraph = (function () {
       if (!st) return;
       var G = st.keys.length;
       fieldEnsureMatrix(st.keys);
-      var base = (fieldMatrix && fieldMatrix.length === G * G) ? fieldMatrix : fieldBuildPreset(fieldMatrixPreset, st.keys);
-      var matrix = new Float32Array(G * G);
-      matrix.set(base);
-      var boosts = st.boosts;
-      Object.keys(boosts).forEach(function (pair) {
-        var parts = pair.split('>');
-        var ga = Number(parts[0]), gb = Number(parts[1]);
-        if (!isFinite(ga) || !isFinite(gb) || ga === gb) return;
-        var value = matrix[ga * G + gb] + boosts[pair];
-        matrix[ga * G + gb] = Math.max(-1.2, Math.min(1.2, value));
-      });
-      st.matrix = matrix;
+      st.matrix = (fieldMatrix && fieldMatrix.length === G * G)
+        ? new Float32Array(fieldMatrix)
+        : fieldBuildPreset(fieldMatrixPreset, st.keys);
+      st.branchMatrix = new Float32Array(fieldBranchMatrix);
     }
 
     function fieldRebuild() {
@@ -2796,10 +2940,11 @@ window.SF.nodegraph = (function () {
         hh: new Float32Array(count),
         radius: new Float32Array(count),
         group: new Int32Array(count),
+        branch: new Int32Array(count),
         keys: [],
-        boosts: Object.create(null),
         phase: null,
         matrix: null,
+        branchMatrix: null,
         groups: 0,
         time: 0,
         maxRadius: 0,
@@ -2809,7 +2954,6 @@ window.SF.nodegraph = (function () {
         edgeRest: [],
         adj: []
       };
-      var present = Object.create(null);
       for (var i = 0; i < count; i++) {
         var node = nodes[i];
         st.index[node.id] = i;
@@ -2822,20 +2966,26 @@ window.SF.nodegraph = (function () {
         var radius = Math.max(st.hw[i], st.hh[i]);
         st.radius[i] = radius;
         if (radius > st.maxRadius) st.maxRadius = radius;
-        present[fieldGroupKey(node)] = true;
       }
-      FIELD_GROUP_ORDER.forEach(function (key) {
-        if (present[key]) st.keys.push(key);
-      });
-      var keyIndex = Object.create(null);
-      for (var ki = 0; ki < st.keys.length; ki++) keyIndex[st.keys[ki]] = ki;
+      /* 基础矩阵按类型（标题层级合并为「层级」）；分支只作为叠加层。 */
+      st.keys = FIELD_BASE_KEYS.slice();
+      var groupIndex = Object.create(null);
+      for (var ki = 0; ki < st.keys.length; ki++) groupIndex[st.keys[ki]] = ki;
+      var branchIndex = Object.create(null);
+      var branchKeys = [];
       for (var ni = 0; ni < count; ni++) {
-        st.group[ni] = keyIndex[fieldGroupKey(nodes[ni])];
+        st.group[ni] = groupIndex[fieldForceKey(nodes[ni])] || 0;
+        var branchKey = fieldBranchOf(nodes[ni]);
+        if (branchIndex[branchKey] == null) {
+          branchIndex[branchKey] = branchKeys.length;
+          branchKeys.push(branchKey);
+        }
+        st.branch[ni] = branchIndex[branchKey];
       }
-      var G = st.keys.length;
+      var G = Math.max(1, branchKeys.length);
       var phase = new Float32Array(G);
       for (var g = 0; g < G; g++) {
-        var key = st.keys[g], h = 0;
+        var key = branchKeys[g] || 'doc', h = 0;
         for (var c = 0; c < key.length; c++) h = (h * 33 + key.charCodeAt(c)) % 10000;
         phase[g] = (h / 10000) * Math.PI * 2;
       }
@@ -2849,11 +2999,6 @@ window.SF.nodegraph = (function () {
         var toId = edge.to.id;
         var a = st.index[fromId], b = st.index[toId];
         if (a == null || b == null || a === b) return;
-        var ga = st.group[a], gb = st.group[b];
-        if (ga !== gb) {
-          var pairKey = ga + '>' + gb;
-          st.boosts[pairKey] = Math.min(0.3, (st.boosts[pairKey] || 0) + 0.12);
-        }
         var lo = Math.min(a, b), hi = Math.max(a, b);
         var pair = lo + ':' + hi;
         if (seenPair[pair]) return;
@@ -2916,7 +3061,7 @@ window.SF.nodegraph = (function () {
 
       st.time += dt;
       var t = st.time;
-      var G = st.groups, matrix = st.matrix, phase = st.phase;
+      var G = st.keys.length, matrix = st.matrix, phase = st.phase, branchMatrix = st.branchMatrix;
       var breathAmp = fieldBreath / 100;
       var zoom = view.scale || 1;
       var breathScale = zoom < 0.9 ? 1 : Math.max(0.15, 1 - (zoom - 0.9) * 3);
@@ -2940,13 +3085,19 @@ window.SF.nodegraph = (function () {
           uy = dy / dist;
         }
         var ga = st.group[a], gb = st.group[b];
-        var breath = 1 + breathAmp * breathScale * Math.sin(t * 0.035 + (phase[ga] + phase[gb]) * 0.5);
-        var fa = SF.particleField.getForce(matrix[ga * G + gb] * breath, contact, rmax, dist) * FIELD_GAIN;
-        var fb = SF.particleField.getForce(matrix[gb * G + ga] * breath, contact, rmax, dist) * FIELD_GAIN;
-        ax[a] += ux * fa;
-        ay[a] += uy * fa;
-        ax[b] -= ux * fb;
-        ay[b] -= uy * fb;
+        /* 作用 = 基础矩阵[类型a][类型b] + 分支叠加（同分支/异分支）。 */
+        var same = st.branch[a] === st.branch[b];
+        var overlay = branchMatrix ? branchMatrix[same ? 0 : 1] : 0;
+        var ruleAB = Math.max(-1.2, Math.min(1.2, (matrix ? matrix[ga * G + gb] : 0) + overlay));
+        var ruleBA = Math.max(-1.2, Math.min(1.2, (matrix ? matrix[gb * G + ga] : 0) + overlay));
+        var birthPhase = phase ? (phase[st.branch[a]] || 0) + (phase[st.branch[b]] || 0) : 0;
+        var breath = 1 + breathAmp * breathScale * Math.sin(t * 0.035 + birthPhase * 0.5);
+        var forceA = SF.particleField.getForce(ruleAB * breath, contact, rmax, dist) * FIELD_GAIN;
+        var forceB = SF.particleField.getForce(ruleBA * breath, contact, rmax, dist) * FIELD_GAIN;
+        ax[a] += ux * forceA;
+        ay[a] += uy * forceA;
+        ax[b] -= ux * forceB;
+        ay[b] -= uy * forceB;
       });
 
       for (i = 0; i < st.edgeA.length; i++) {
@@ -7307,53 +7458,55 @@ window.SF.nodegraph = (function () {
       }
       var presetName = typeof options.fieldPreset === 'string' ? options.fieldPreset : '';
       var usePresetParams = FIELD_PRESET_NAMES.indexOf(presetName) >= 0;
+      var presetChanged = usePresetParams && presetName !== fieldMatrixPreset;
       if (presetName && presetName !== fieldPreset) {
         fieldPreset = presetName;
         try { localStorage.setItem('sf-nodegraph-field-preset', fieldPreset); } catch (e) {}
       }
-      /* 内置预设同时决定矩阵与四个参数；只有“自定义”才读取滑杆值，避免两套数字互相覆盖。 */
-      if (!usePresetParams) {
-        var sliderBase = [fieldReach, fieldFriction, fieldAnchor, fieldBreath];
-        if (isFinite(Number(options.fieldSame))) {
-          fieldSame = forceNumberOr(options.fieldSame, fieldSame, 0, 1);
-          try { localStorage.setItem('sf-nodegraph-field-same', String(fieldSame)); } catch (e) {}
-        }
-        if (isFinite(Number(options.fieldCross))) {
-          fieldCross = forceNumberOr(options.fieldCross, fieldCross, -0.6, 0.6);
-          try { localStorage.setItem('sf-nodegraph-field-cross', String(fieldCross)); } catch (e) {}
-        }
-        if (isFinite(Number(options.fieldReach))) {
-          fieldReach = forceNumberOr(options.fieldReach, fieldReach, 2, 6);
-          try { localStorage.setItem('sf-nodegraph-field-reach', String(fieldReach)); } catch (e) {}
-        }
-        if (isFinite(Number(options.fieldFriction))) {
-          fieldFriction = forceNumberOr(options.fieldFriction, fieldFriction, 0.1, 0.8);
-          try { localStorage.setItem('sf-nodegraph-field-friction', String(fieldFriction)); } catch (e) {}
-        }
-        if (isFinite(Number(options.fieldAnchor))) {
-          fieldAnchor = forceNumberOr(options.fieldAnchor, fieldAnchor, 0, 0.08);
-          try { localStorage.setItem('sf-nodegraph-field-anchor', String(fieldAnchor)); } catch (e) {}
-        }
-        if (isFinite(Number(options.fieldBreath))) {
-          fieldBreath = forceNumberOr(options.fieldBreath, fieldBreath, 0, 30);
-          try { localStorage.setItem('sf-nodegraph-field-breath', String(fieldBreath)); } catch (e) {}
-        }
-        if (sliderBase[0] !== fieldReach || sliderBase[1] !== fieldFriction ||
-            sliderBase[2] !== fieldAnchor || sliderBase[3] !== fieldBreath) {
-          fieldChanged = true;
+      /* 预设切换才回填默认参数；之后滑杆值始终覆盖并持久化。
+         之前这里用 usePresetParams 跳过滑杆，导致改完参数点保存又被预设重置。 */
+      var matrixChanged = false;
+      if (presetChanged) {
+        matrixChanged = fieldSetPreset(presetName);
+        fieldChanged = true;
+      }
+      var sliderBase = [fieldReach, fieldFriction, fieldAnchor, fieldBreath];
+      if (isFinite(Number(options.fieldSame))) {
+        fieldSame = forceNumberOr(options.fieldSame, fieldSame, 0, 1);
+        try { localStorage.setItem('sf-nodegraph-field-same', String(fieldSame)); } catch (e) {}
+      }
+      if (isFinite(Number(options.fieldCross))) {
+        fieldCross = forceNumberOr(options.fieldCross, fieldCross, -0.6, 0.6);
+        try { localStorage.setItem('sf-nodegraph-field-cross', String(fieldCross)); } catch (e) {}
+      }
+      if (isFinite(Number(options.fieldReach))) {
+        fieldReach = forceNumberOr(options.fieldReach, fieldReach, 2, 6);
+        try { localStorage.setItem('sf-nodegraph-field-reach', String(fieldReach)); } catch (e) {}
+      }
+      if (isFinite(Number(options.fieldFriction))) {
+        fieldFriction = forceNumberOr(options.fieldFriction, fieldFriction, 0.1, 0.8);
+        try { localStorage.setItem('sf-nodegraph-field-friction', String(fieldFriction)); } catch (e) {}
+      }
+      if (isFinite(Number(options.fieldAnchor))) {
+        fieldAnchor = forceNumberOr(options.fieldAnchor, fieldAnchor, 0, 0.08);
+        try { localStorage.setItem('sf-nodegraph-field-anchor', String(fieldAnchor)); } catch (e) {}
+      }
+      if (isFinite(Number(options.fieldBreath))) {
+        fieldBreath = forceNumberOr(options.fieldBreath, fieldBreath, 0, 30);
+        try { localStorage.setItem('sf-nodegraph-field-breath', String(fieldBreath)); } catch (e) {}
+      }
+      if (sliderBase[0] !== fieldReach || sliderBase[1] !== fieldFriction ||
+          sliderBase[2] !== fieldAnchor || sliderBase[3] !== fieldBreath) {
+        fieldChanged = true;
+      }
+      if (!presetChanged) {
+        if (Array.isArray(options.fieldMatrix) && options.fieldMatrix.length) {
+          matrixChanged = fieldSetMatrix(options.fieldMatrix, options.fieldMatrixKeys);
+        } else if (presetName === 'custom' && fieldMatrixPreset !== 'custom' && fieldMatrix) {
           fieldMatrixPreset = 'custom';
           fieldSaveMatrix();
+          matrixChanged = true;
         }
-      }
-      var matrixChanged = false;
-      if (usePresetParams) {
-        matrixChanged = fieldSetPreset(presetName);
-      } else if (Array.isArray(options.fieldMatrix) && options.fieldMatrix.length) {
-        matrixChanged = fieldSetMatrix(options.fieldMatrix, options.fieldMatrixKeys);
-      } else if (presetName === 'custom' && fieldMatrixPreset !== 'custom' && fieldMatrix) {
-        fieldMatrixPreset = 'custom';
-        fieldSaveMatrix();
-        matrixChanged = true;
       }
       var styleChanged = false;
       if (options.edgeStyle === 'taper' || options.edgeStyle === 'uniform') {
@@ -7477,9 +7630,12 @@ window.SF.nodegraph = (function () {
         };
       },
       fieldGroups: fieldGroups,
+      fieldForceGroups: fieldForceGroups,
+      fieldForceKeys: FIELD_BASE_KEYS,
       fieldMatrixInfo: fieldMatrixInfo,
       setFieldPreset: fieldSetPreset,
       setFieldMatrix: fieldSetMatrix,
+      setFieldBranch: fieldSetBranch,
       edgeMatrixInfo: edgeMatrixInfo,
       setEdgeMatrix: edgeMatrixSet,
       edgeMatrixReset: edgeMatrixReset,

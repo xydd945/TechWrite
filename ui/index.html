@@ -1042,10 +1042,11 @@
         <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
         <fieldset class="settings-kb-force" id="settings-kb-field-block">
           <legend>粒子力场参数</legend>
-          <p class="settings-hint">移植自 SandboxScience 的粒子生命内核。节点按所属一级标题分组，同组相吸、异组相斥，层级边拉住结构，锚点让整张图不会漂走；空闲时按呼吸幅度轻微往复。</p>
+          <p class="settings-hint">移植自 SandboxScience 的粒子生命内核。节点按所属分支分组：分支 = 文档下的一级标题，子标题、锚点、笔记等沿父级上溯到所属分支；同一分支内相吸，不同分支之间相斥，文档/文件/URL 跟随文档分支。</p>
           <label class="settings-kb-range">预设
             <select id="kb-field-preset">
-              <option value="balanced" selected>均衡</option>
+              <option value="clusters" selected>层级聚落</option>
+              <option value="balanced">均衡</option>
               <option value="cohesive">聚合</option>
               <option value="dispersed">分散</option>
               <option value="hierarchy">层级邻接</option>
@@ -1064,25 +1065,35 @@
             <input type="range" id="kb-matrix-value" min="-1.2" max="1.2" step="0.05" value="0" disabled aria-label="选中单元格的作用值">
             <output id="kb-matrix-value-value">0</output>
           </div>
-          <div class="settings-kb-force-grid">
-            <label class="settings-kb-range">作用半径
-              <input type="range" id="kb-field-reach" min="2" max="6" step="0.1" value="3.2">
-              <output id="kb-field-reach-value">3.2</output>
+          <div class="settings-kb-branch-row">
+            <label class="settings-kb-range">同分支加成
+              <input type="range" id="kb-branch-same" min="-1.2" max="1.2" step="0.05" value="0.45">
+              <output id="kb-branch-same-value">0.45</output>
             </label>
-            <label class="settings-kb-range">摩擦
-              <input type="range" id="kb-field-friction" min="0.1" max="0.8" step="0.05" value="0.35">
-              <output id="kb-field-friction-value">0.35</output>
-            </label>
-            <label class="settings-kb-range">锚点强度
-              <input type="range" id="kb-field-anchor" min="0" max="0.04" step="0.002" value="0.012">
-              <output id="kb-field-anchor-value">0.012</output>
-            </label>
-            <label class="settings-kb-range">呼吸幅度
-              <input type="range" id="kb-field-breath" min="0" max="30" step="1" value="12">
-              <output id="kb-field-breath-value">12</output>
+            <label class="settings-kb-range">异分支加成
+              <input type="range" id="kb-branch-diff" min="-1.2" max="1.2" step="0.05" value="-0.25">
+              <output id="kb-branch-diff-value">-0.25</output>
             </label>
           </div>
-          <p class="settings-hint">矩阵的行表示施力分组、列表示受力分组：红色为排斥、青色为吸引，颜色越深作用越强，行列可以不对称（例如“捕食环”会让分组循环追逐）。点选单元格后用下方滑杆调整，选中后左右拖动可以连续改值；切换预设会同时更新矩阵和四个参数。分组按节点类型自动生成（文档、标题、锚点、笔记、引用、文件、链接）。作用半径按节点间距计算（1 表示刚好相切）；锚点强度决定节点被拉回原位的力度；呼吸幅度会按缩放自动减弱，放大阅读时几乎静止，悬停的节点也会安静下来。</p>
+          <div class="settings-kb-force-grid">
+            <label class="settings-kb-range">作用半径
+              <input type="range" id="kb-field-reach" min="2" max="6" step="0.1" value="3.4">
+              <output id="kb-field-reach-value">3.4</output>
+            </label>
+            <label class="settings-kb-range">摩擦
+              <input type="range" id="kb-field-friction" min="0.1" max="0.8" step="0.05" value="0.42">
+              <output id="kb-field-friction-value">0.42</output>
+            </label>
+            <label class="settings-kb-range">锚点强度
+              <input type="range" id="kb-field-anchor" min="0" max="0.04" step="0.002" value="0.014">
+              <output id="kb-field-anchor-value">0.014</output>
+            </label>
+            <label class="settings-kb-range">呼吸幅度
+              <input type="range" id="kb-field-breath" min="0" max="30" step="1" value="8">
+              <output id="kb-field-breath-value">8</output>
+            </label>
+          </div>
+          <p class="settings-hint">基础矩阵按节点类型分组（标题层级合并为「层级」一组）：行列分别表示施力/受力分组，红色为排斥、青色为吸引，可非对称。分支是叠加在基础矩阵上的一层加成：同一分支额外加「同分支加成」，不同分支额外加「异分支加成」。默认「层级聚落」基础矩阵同类型轻微吸引（0.1），同分支 +0.45、异分支 −0.25，让父节点、子节点和兄弟节点抱团，不同分支互相排斥。点选矩阵单元格后用滑杆调整，选中后左右拖动可以连续改值；切换预设会同时更新基础矩阵、分支加成和四个参数。作用半径按节点间距计算（1 表示刚好相切）；锚点强度决定节点被拉回原位的力度；呼吸幅度会按缩放自动减弱，放大阅读时几乎静止，悬停的节点也会安静下来。</p>
         </fieldset>
         <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；粒子力场开启时拖动父节点会带动周围节点，父子跟随只在静止状态可用。</p>
       </div>
@@ -1099,6 +1110,8 @@
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-motion"> 过渡动画</label>
         <p class="settings-hint">关闭后，侧栏、面板、提示、闪烁反馈与滚动跳转全部立即完成。</p>
+        <label class="settings-check"><input type="checkbox" id="settings-smart-ctx"> 智能右键菜单</label>
+        <p class="settings-hint">开启后，右键菜单只显示当前场景可能用到的操作，其余收进「更多操作」；关闭则恢复完整列表（含置灰项）。</p>
         <label class="field-label">提示浮窗停留时间
           <select id="settings-toast-duration">
             <option value="3000">3 秒</option>
@@ -1221,6 +1234,17 @@
     <div class="settings-section-title">更新日志</div>
     <div class="release-log">
       <details class="release-item" open>
+        <summary>v1.15.3 · 2026-11-29</summary>
+        <ul>
+          <li><b>智能右键菜单：</b>按场景只保留当前可用操作，其余收进「更多操作」；设置 → 界面可关闭，关闭后恢复完整列表。</li>
+          <li><b>右键与散布：</b>修复「更多操作」子菜单悬停即消失；图谱 5 种散布方式提升为一级「散布方式」组。</li>
+          <li><b>粒子力场：</b>基础矩阵 + 同分支/异分支叠加层，默认「层级聚落」；修复四项物理参数保存不生效。</li>
+          <li><b>删除确认：</b>文件/文件夹删除改用原生确认对话框，未确认不会删除。</li>
+          <li><b>电路：</b>载入示例后立即写回当前 <code>.cir</code>，关闭再打开不再恢复默认网表。</li>
+          <li><b>发行包：</b>NSIS 安装器与 portable 重新构建。</li>
+        </ul>
+      </details>
+      <details class="release-item">
         <summary>v1.15.2 · 2026-11-29</summary>
         <ul>
           <li><b>界面缩放：</b>缩放只作用于编辑区（源码/代码视图改字号，渲染视图按比例缩正文字号），顶栏、标签栏、侧栏保持 100%；源码视图改为软换行，行号按折行后的视觉行对齐。</li>
@@ -1711,6 +1735,7 @@
 <script src="vendor/wavedrom.js"></script>
 <script src="vendor/wavedrom-skin-default.js"></script>
 <script src="js/core.js"></script>
+<script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/collab.js"></script>

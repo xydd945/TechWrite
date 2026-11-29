@@ -69,10 +69,143 @@
     });
   }
 
+  /* 基础矩阵分组：类型（标题层级合并为「层级」一组），作为原有作用矩阵。 */
+  var FIELD_BASE_GROUPS = [
+    { key: 'doc', label: '文档', baseType: 'doc' },
+    { key: 'heading', label: '层级', baseType: 'heading' },
+    { key: 'anchor', label: '锚点', baseType: 'anchor' },
+    { key: 'note', label: '笔记', baseType: 'note' },
+    { key: 'cite', label: '引用', baseType: 'cite' },
+    { key: 'file', label: '文件', baseType: 'file' },
+    { key: 'url', label: '链接', baseType: 'url' },
+    { key: 'misc', label: '其他', baseType: 'misc' }
+  ];
+  var FIELD_BASE_MAP = Object.create(null);
+  FIELD_BASE_GROUPS.forEach(function (group) { FIELD_BASE_MAP[group.key] = group; });
+
+  function baseGroupOf(node) {
+    if (!node) return 'misc';
+    var type = node.type;
+    if (type === 'heading') return 'heading';
+    if (type === 'doc' || type === 'anchor' || type === 'note' ||
+        type === 'cite' || type === 'file' || type === 'url') return type;
+    return 'misc';
+  }
+
+  /* 分支作用叠加层：同分支 / 异分支两个加成值，叠在基础矩阵之上。 */
+  var FIELD_RELATIONS = [
+    { key: 'same', label: '同分支' },
+    { key: 'diff', label: '异分支' }
+  ];
+
+  function branchKeyOf(node, getNode, rootId) {
+    if (!node) return 'doc';
+    if (node.type === 'doc' || node.type === 'file' || node.type === 'url') return 'doc';
+    var cur = node;
+    var guard = 0;
+    while (cur && cur.parentId && cur.parentId !== rootId) {
+      var parent = getNode ? getNode(cur.parentId) : null;
+      if (!parent) break;
+      cur = parent;
+      if (++guard > 64) break;
+    }
+    if (!cur || !cur.id) return 'doc';
+    if (cur === node && node.type !== 'heading') return 'doc';
+    return cur.id;
+  }
+
+  /* 旧基础矩阵 → 8 组类型矩阵：标题层级带（h12/h34/h56）折叠到 heading，
+     同一目标格取所有来源格的平均值；无法映射的格子返回 null 交给调用方补默认值。 */
+  function migrateBaseMatrix(oldKeys, oldValues, baseKeys) {
+    var groups = Array.isArray(baseKeys) && baseKeys.length ? baseKeys : FIELD_BASE_GROUPS.map(function (g) { return g.key; });
+    var rows = [];
+    var i, j;
+    for (i = 0; i < groups.length; i++) rows.push(new Array(groups.length).fill(null));
+    if (!Array.isArray(oldKeys) || !oldKeys.length || !Array.isArray(oldValues) || !oldValues.length) return rows;
+    var n = oldKeys.length;
+    var flat = null;
+    if (Array.isArray(oldValues[0])) {
+      if (oldValues.length !== n) return rows;
+      flat = [];
+      for (i = 0; i < n; i++) {
+        if (!Array.isArray(oldValues[i]) || oldValues[i].length !== n) return rows;
+        for (j = 0; j < n; j++) flat.push(oldValues[i][j]);
+      }
+    } else {
+      if (oldValues.length !== n * n) return rows;
+      flat = oldValues;
+    }
+    var sums = [], counts = [];
+    for (i = 0; i < groups.length; i++) { sums.push(new Array(groups.length).fill(0)); counts.push(new Array(groups.length).fill(0)); }
+    var oldToBase = Object.create(null);
+    for (i = 0; i < n; i++) {
+      var key = String(oldKeys[i]);
+      if (key === 'h12' || key === 'h34' || key === 'h56') key = 'heading';
+      oldToBase[i] = groups.indexOf(key) >= 0 ? groups.indexOf(key) : groups.indexOf('misc');
+    }
+    for (i = 0; i < n; i++) {
+      for (j = 0; j < n; j++) {
+        var value = Number(flat[i * n + j]);
+        if (!isFinite(value)) continue;
+        var bi = oldToBase[i], bj = oldToBase[j];
+        if (bi < 0 || bj < 0) continue;
+        sums[bi][bj] += value;
+        counts[bi][bj] += 1;
+      }
+    }
+    for (i = 0; i < groups.length; i++) {
+      for (j = 0; j < groups.length; j++) {
+        if (counts[i][j]) rows[i][j] = sums[i][j] / counts[i][j];
+      }
+    }
+    return rows;
+  }
+
+  /* 旧矩阵 → 分支叠加：已是 2×2 关系矩阵时取对角线；旧层级/类型矩阵取对角/非对角均值。 */
+  function migrateRelationMatrix(oldKeys, oldValues) {
+    if (!Array.isArray(oldKeys) || !oldKeys.length || !Array.isArray(oldValues) || !oldValues.length) return null;
+    var n = oldKeys.length;
+    var flat = null;
+    var i, j;
+    if (Array.isArray(oldValues[0])) {
+      if (oldValues.length !== n) return null;
+      flat = [];
+      for (i = 0; i < n; i++) {
+        if (!Array.isArray(oldValues[i]) || oldValues[i].length !== n) return null;
+        for (j = 0; j < n; j++) flat.push(oldValues[i][j]);
+      }
+    } else {
+      if (oldValues.length !== n * n) return null;
+      flat = oldValues;
+    }
+    if (n === 2 && String(oldKeys[0]) === 'same' && String(oldKeys[1]) === 'diff') {
+      return { same: Number(flat[0]), diff: Number(flat[3]) };
+    }
+    var diag = 0, diagCount = 0, off = 0, offCount = 0;
+    for (i = 0; i < n; i++) {
+      for (j = 0; j < n; j++) {
+        var value = Number(flat[i * n + j]);
+        if (!isFinite(value)) continue;
+        if (i === j) { diag += value; diagCount++; }
+        else { off += value; offCount++; }
+      }
+    }
+    return {
+      same: diagCount ? diag / diagCount : null,
+      diff: offCount ? off / offCount : null
+    };
+  }
+
   SF.particleField = {
     REPEL: REPEL,
     getForce: getForce,
     buildBuckets: buildBuckets,
-    forEachPair: forEachPair
+    forEachPair: forEachPair,
+    FIELD_BASE_GROUPS: FIELD_BASE_GROUPS,
+    baseGroupOf: baseGroupOf,
+    FIELD_RELATIONS: FIELD_RELATIONS,
+    branchKeyOf: branchKeyOf,
+    migrateBaseMatrix: migrateBaseMatrix,
+    migrateRelationMatrix: migrateRelationMatrix
   };
 })();
