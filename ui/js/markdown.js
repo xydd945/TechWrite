@@ -532,11 +532,6 @@ window.SF.markdown = (function () {
   var ALERT_LABELS = { note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心' };
   var FN_DEF_RE = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
   var FN_REF_RE = /^\[\^([^\]\s]+)\]/;
-  /* 默认就近显示；可在设置里切回文末汇总。 */
-  var footnoteMode = 'local';
-  function setFootnoteMode(mode) {
-    footnoteMode = mode === 'end' ? 'end' : 'local';
-  }
 
   function escapeAttr(text) {
     return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
@@ -578,8 +573,11 @@ window.SF.markdown = (function () {
         if (!(id in state.defs)) {
           state.defs[id] = body;
           state.defOrder.push(id);
+          /* 定义位置保留占位符，渲染后在这里显示脚注内容。 */
+          kept.push('<!--sf-fn-def:' + encodeURIComponent(id) + '-->');
+        } else {
+          kept.push('');
         }
-        kept.push('');
         i = j - 1;
         continue;
       }
@@ -645,8 +643,7 @@ window.SF.markdown = (function () {
     return out;
   }
 
-  /* 文末渲染脚注正文（按首次引用顺序编号）；未引用定义存在隐藏节点里，保存时不丢。
-     默认按引用所在块就近显示；设置可切回文末模式。 */
+  /* 脚注定义写在文档哪里，就渲染在哪里；不再把定义搬到文末。 */
   function footnoteBodyHtml(body) {
     if (typeof marked !== 'undefined' && marked.parseInline) {
       try { return marked.parseInline(body); } catch (e) { return escapeAttr(body); }
@@ -654,142 +651,87 @@ window.SF.markdown = (function () {
     return escapeAttr(body);
   }
 
-  function footnoteReferenceBlock(ref) {
-    if (!ref || !ref.closest) return ref ? ref.parentNode : null;
-    var table = ref.closest('table');
-    if (table) {
-      var tableFigure = table.closest('figure.sf-fig');
-      return tableFigure || table;
-    }
-    var li = ref.closest('li');
-    if (li) return li.parentElement || li;
-    var quote = ref.closest('blockquote');
-    if (quote) return quote;
-    var p = ref.closest('p');
-    if (p) return p;
-    var heading = ref.closest('h1,h2,h3,h4,h5,h6');
-    if (heading) return heading;
-    return ref.closest('figure') || ref.parentNode;
-  }
-
-  function appendLocalFootnotes(root, state, defsJson) {
-    var refs = Object.create(null);
-    root.querySelectorAll('sup.md-fn-ref[data-fn-id]').forEach(function (ref) {
-      var id = ref.getAttribute('data-fn-id');
-      if (!id) return;
-      if (!refs[id]) refs[id] = ref;
-    });
-    var groups = [];
-    state.order.forEach(function (id) {
-      var ref = refs[id];
-      if (!ref) return;
-      var block = footnoteReferenceBlock(ref);
-      if (!block) return;
-      var group = null;
-      for (var i = 0; i < groups.length; i++) {
-        if (groups[i].block === block) { group = groups[i]; break; }
-      }
-      if (!group) {
-        group = { block: block, ids: [] };
-        groups.push(group);
-      }
-      group.ids.push(id);
-    });
-    groups.forEach(function (group) {
-      var box = document.createElement('div');
-      box.className = 'md-footnotes-local';
-      box.setAttribute('contenteditable', 'false');
-      box.setAttribute('role', 'doc-endnotes');
-      box.setAttribute('data-sf-fn-src', defsJson);
-      group.ids.forEach(function (id) {
-        var item = document.createElement('div');
-        item.className = 'md-fn-item';
-        item.id = 'fn-' + id;
-        item.setAttribute('data-fn-id', id);
-        var no = document.createElement('span');
-        no.className = 'md-fn-no';
-        no.textContent = String(state.numbers[id]);
-        var body = document.createElement('div');
-        body.className = 'md-fn-body';
-        body.innerHTML = footnoteBodyHtml(state.defs[id] || '');
-        if (String(body.textContent || '').trim().length > 180) item.classList.add('is-long');
-        var edit = document.createElement('button');
-        edit.type = 'button';
-        edit.className = 'md-fn-edit';
-        edit.textContent = '编辑';
-        edit.title = '在源码中编辑这条脚注';
-        edit.setAttribute('data-fn-id', id);
-        var toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'md-fn-toggle';
-        toggle.textContent = '展开';
-        toggle.setAttribute('data-fn-id', id);
-        toggle.setAttribute('aria-expanded', 'false');
-        var back = document.createElement('a');
-        back.className = 'md-fn-back';
-        back.setAttribute('href', '#fnref-' + id);
-        back.setAttribute('role', 'doc-backlink');
-        back.setAttribute('aria-label', '返回正文');
-        back.textContent = '↩';
-        item.appendChild(no);
-        item.appendChild(body);
-        item.appendChild(toggle);
-        item.appendChild(edit);
-        item.appendChild(back);
-        box.appendChild(item);
-      });
-      if (group.block.parentNode) group.block.parentNode.insertBefore(box, group.block.nextSibling);
-    });
-    var cache = document.createElement('div');
-    cache.className = 'md-footnotes-src';
-    cache.setAttribute('hidden', 'hidden');
-    cache.setAttribute('data-sf-fn-src', defsJson);
-    root.appendChild(cache);
-  }
-
-  function appendFootnotes(root, state) {
-    if (!state || !state.defOrder.length) return;
-    var defsJson = JSON.stringify(state.defOrder.map(function (id) {
-      return { id: id, body: state.defs[id] };
-    }));
-    if (!state.order.length) {
-      var cache = document.createElement('div');
-      cache.className = 'md-footnotes-src';
-      cache.setAttribute('hidden', 'hidden');
-      cache.setAttribute('data-sf-fn-src', defsJson);
-      root.appendChild(cache);
-      return;
-    }
-    if (footnoteMode === 'local') {
-      appendLocalFootnotes(root, state, defsJson);
-      return;
-    }
-    var section = document.createElement('section');
-    section.className = 'md-footnotes';
-    section.setAttribute('role', 'doc-endnotes');
-    section.setAttribute('data-sf-fn-src', defsJson);
-    var title = document.createElement('p');
-    title.className = 'md-footnotes-title';
-    title.textContent = '脚注';
-    var list = document.createElement('ol');
-    state.order.forEach(function (id) {
-      var li = document.createElement('li');
-      li.id = 'fn-' + id;
-      li.setAttribute('data-fn-id', id);
-      li.innerHTML = footnoteBodyHtml(state.defs[id] || '');
+  function makeLocalFootnote(id, body, number) {
+    var item = document.createElement('div');
+    item.className = 'md-footnote-def';
+    item.id = 'fn-' + id;
+    item.setAttribute('data-fn-id', id);
+    item.setAttribute('data-sf-fn-body', body || '');
+    item.setAttribute('contenteditable', 'false');
+    item.setAttribute('role', 'doc-footnote');
+    var no = document.createElement('span');
+    no.className = 'md-fn-no';
+    no.textContent = number ? String(number) : '注';
+    if (!number) no.title = '未被正文引用：' + id;
+    var content = document.createElement('div');
+    content.className = 'md-fn-body';
+    content.innerHTML = footnoteBodyHtml(body || '');
+    if (String(content.textContent || '').trim().length > 180) item.classList.add('is-long');
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'md-fn-toggle';
+    toggle.textContent = '展开';
+    toggle.setAttribute('data-fn-id', id);
+    toggle.setAttribute('aria-expanded', 'false');
+    var edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'md-fn-edit';
+    edit.textContent = '编辑';
+    edit.title = '在源码中编辑这条脚注';
+    edit.setAttribute('data-fn-id', id);
+    item.appendChild(no);
+    item.appendChild(content);
+    item.appendChild(toggle);
+    item.appendChild(edit);
+    if (number) {
       var back = document.createElement('a');
       back.className = 'md-fn-back';
       back.setAttribute('href', '#fnref-' + id);
       back.setAttribute('role', 'doc-backlink');
       back.setAttribute('aria-label', '返回正文');
       back.textContent = '↩';
-      li.appendChild(document.createTextNode(' '));
-      li.appendChild(back);
-      list.appendChild(li);
+      item.appendChild(back);
+    }
+    return item;
+  }
+
+  function appendFootnotes(root, state) {
+    if (!state || !state.defOrder.length) return;
+    var comments = [];
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT, null, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (/^\s*sf-fn-def:[^\s]+\s*$/.test(node.nodeValue || '')) comments.push(node);
+    }
+    comments.forEach(function (comment) {
+      var match = /^\s*sf-fn-def:([^\s]+)\s*$/.exec(comment.nodeValue || '');
+      if (!match) return;
+      var id = match[1];
+      try { id = decodeURIComponent(id); } catch (e) {}
+      if (!(id in state.defs)) return;
+      var item = makeLocalFootnote(id, state.defs[id], state.numbers[id]);
+      var parent = comment.parentNode;
+      if (!parent) return;
+      if (parent.nodeName === 'P' && !String(parent.textContent || '').trim()) {
+        parent.parentNode.replaceChild(item, parent);
+      } else if (parent.nodeName === 'P') {
+        parent.parentNode.insertBefore(item, parent.nextSibling);
+        parent.removeChild(comment);
+      } else {
+        parent.replaceChild(item, comment);
+      }
     });
-    section.appendChild(title);
-    section.appendChild(list);
-    root.appendChild(section);
+    /* 如果占位符被清洗掉，保留原始定义，避免保存时丢脚注。 */
+    var placed = root.querySelectorAll('.md-footnote-def').length;
+    if (placed < state.defOrder.length) {
+      var cache = document.createElement('div');
+      cache.className = 'md-footnotes-src';
+      cache.setAttribute('hidden', 'hidden');
+      cache.setAttribute('data-sf-fn-src', JSON.stringify(state.defOrder.map(function (id) {
+        return { id: id, body: state.defs[id] };
+      })));
+      root.appendChild(cache);
+    }
   }
 
   /* DOM -> Markdown 前收集展示层数据；语法还原交给 turndown 自定义规则，
@@ -1332,6 +1274,21 @@ window.SF.markdown = (function () {
       },
       replacement: function () { return ''; }
     });
+    service.addRule('sfFootnoteDef', {
+      filter: function (node) {
+        return node.nodeName === 'DIV' && node.classList.contains('md-footnote-def');
+      },
+      replacement: function (content, node) {
+        var id = node.getAttribute('data-fn-id') || String(node.id || '').replace(/^fn-/, '');
+        var body = node.getAttribute('data-sf-fn-body') || '';
+        if (!id) return '';
+        var rows = String(body).replace(/\r/g, '').split('\n');
+        if (!rows.length) rows = [''];
+        var out = '[^' + id + ']: ' + rows[0].trim();
+        for (var i = 1; i < rows.length; i++) out += '\n  ' + rows[i].replace(/\s+$/, '');
+        return '\n\n' + out + '\n\n';
+      }
+    });
     service.addRule('sfFootnotesCache', {
       filter: function (node) {
         return node.nodeName === 'DIV' && node.classList.contains('md-footnotes-src');
@@ -1651,7 +1608,6 @@ window.SF.markdown = (function () {
     parseFigures: parseFigures,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
-    setFootnoteMode: setFootnoteMode,
     buildFigures: buildFigures,
     formatTables: formatTables,
     slugify: slugify

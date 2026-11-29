@@ -277,7 +277,7 @@
     if (toggle) {
       event.preventDefault();
       event.stopPropagation();
-      var item = toggle.closest('.md-fn-item');
+      var item = toggle.closest('.md-fn-item, .md-footnote-def');
       if (item) {
         var open = item.classList.toggle('md-fn-open');
         toggle.textContent = open ? '收起' : '展开';
@@ -398,7 +398,6 @@
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
-  var FOOTNOTE_MODE_KEY = 'sf-desk-footnote-mode';
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
   var activityOrder = (function () {
     var saved = null;
@@ -500,8 +499,6 @@
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
   /* H1 是全文标题，默认不编层级号；只有显式存过 0 的用户保持原设置。 */
   var headingSkipH1 = read(HEADING_SKIP_H1_KEY) !== '0';
-  var footnoteMode = read(FOOTNOTE_MODE_KEY) === 'end' ? 'end' : 'local';
-  if (SF.markdown && SF.markdown.setFootnoteMode) SF.markdown.setFootnoteMode(footnoteMode);
   var annotations;
   var outline;
   var slash;
@@ -6902,8 +6899,6 @@
     if (numberingSelect) numberingSelect.value = normalizeHeadingNumbering(headingNumbering);
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     if (skipH1Box) skipH1Box.checked = headingSkipH1;
-    var footnoteSelect = document.getElementById('settings-footnote-mode');
-    if (footnoteSelect) footnoteSelect.value = footnoteMode;
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
@@ -6953,7 +6948,6 @@
   function saveSettings() {
     var oldHeadingNumbering = headingNumbering;
     var oldHeadingSkipH1 = headingSkipH1;
-    var oldFootnoteMode = footnoteMode;
     var select = document.getElementById('settings-reg-split');
     var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
     var numberingSelect = document.getElementById('settings-heading-numbering');
@@ -6962,10 +6956,6 @@
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     headingSkipH1 = !!(skipH1Box && skipH1Box.checked);
     store(HEADING_SKIP_H1_KEY, headingSkipH1 ? '1' : '0');
-    var footnoteSelect = document.getElementById('settings-footnote-mode');
-    footnoteMode = footnoteSelect && footnoteSelect.value === 'end' ? 'end' : 'local';
-    store(FOOTNOTE_MODE_KEY, footnoteMode);
-    if (SF.markdown && SF.markdown.setFootnoteMode) SF.markdown.setFootnoteMode(footnoteMode);
     ['term', 'link', 'note', 'cite'].forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
@@ -6995,12 +6985,7 @@
     SF.regmap.refreshFigures(doc);
     SF.regmap.refreshFigures(preview);
     if (regModalOpen('register-editor')) updateRegFieldRanges();
-    if ((headingNumbering !== oldHeadingNumbering || headingSkipH1 !== oldHeadingSkipH1 ||
-         footnoteMode !== oldFootnoteMode) && docLoaded) {
-      if (footnoteMode !== oldFootnoteMode) {
-        mdHtmlCache = Object.create(null);
-        mdHtmlCacheOrder = [];
-      }
+    if ((headingNumbering !== oldHeadingNumbering || headingSkipH1 !== oldHeadingSkipH1) && docLoaded) {
       if (view === 'wysiwyg') renderDoc();
       else if (view === 'split') renderPreview();
     }

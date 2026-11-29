@@ -55,28 +55,49 @@ function renderDiv(src) {
 }
 function count(div, sel) { return div.querySelectorAll(sel).length; }
 
-test('脚注：默认就近显示，同一块合并', function () {
+test('脚注：定义写在哪里就在哪里显示', function () {
   const div = renderDiv('正文[^a] 与[^b]。\n\n[^a]: 第一条 **加粗**。\n[^b]: 第二条。\n');
   assert.equal(count(div, 'sup.md-fn-ref'), 2);
-  assert.equal(count(div, 'section.md-footnotes'), 0, '默认不应生成文末脚注区');
-  const box = div.querySelector('.md-footnotes-local');
-  assert.ok(box, '缺少就近脚注块');
-  assert.equal(box.querySelectorAll('.md-fn-item').length, 2);
-  assert.equal(box.querySelector('.md-fn-item#fn-a .md-fn-body').textContent.indexOf('加粗') >= 0, true);
-  assert.equal(div.textContent.indexOf('[^a]:'), -1);
+  assert.equal(count(div, 'section.md-footnotes'), 0, '不应生成文末脚注区');
+  assert.equal(count(div, '.md-footnotes-local'), 0, '不应生成引用处卡片');
+  const defs = div.querySelectorAll('.md-footnote-def');
+  assert.equal(defs.length, 2);
+  assert.equal(defs[0].id, 'fn-a');
+  assert.equal(defs[0].querySelector('.md-fn-body').textContent.indexOf('加粗') >= 0, true);
+  assert.equal(defs[0].getAttribute('contenteditable'), 'false');
   assert.equal(div.querySelector('sup.md-fn-ref a').getAttribute('href'), '#fn-a');
-  assert.equal(box.querySelector('.md-fn-item#fn-b .md-fn-back').getAttribute('href'), '#fnref-b');
-  assert.equal(box.getAttribute('contenteditable'), 'false');
+  assert.equal(defs[1].querySelector('.md-fn-back').getAttribute('href'), '#fnref-b');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('[^a]: 第一条') >= 0, '定义位置回写丢失：\n' + back);
 });
 
-test('脚注：文末模式仍可用', function () {
-  md.setFootnoteMode('end');
-  const div = renderDiv('正文[^a]。\n\n[^a]: 文末脚注。\n');
-  const section = div.querySelector('section.md-footnotes');
-  assert.ok(section, '缺少文末脚注区');
-  assert.equal(section.querySelectorAll('li').length, 1);
-  assert.equal(div.querySelector('.md-footnotes-local'), null);
-  md.setFootnoteMode('local');
+test('脚注：重复引用只显示一张定义卡片', function () {
+  const div = renderDiv('第一次[^a]，第二次[^a]。\n\n[^a]: 只显示一次。\n');
+  assert.equal(count(div, '.md-footnote-def'), 1);
+  const refs = div.querySelectorAll('sup.md-fn-ref');
+  assert.equal(refs.length, 2);
+  assert.equal(refs[0].id, 'fnref-a');
+  assert.equal(refs[1].id, '');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.equal((back.match(/\[\^a\]/g) || []).length, 3, back);
+  assert.equal((back.match(/\[\^a\]:/g) || []).length, 1, back);
+});
+
+test('脚注：定义在引用之前也能显示', function () {
+  const div = renderDiv('[^a]: 定义在前。\n\n正文[^a]。\n');
+  const item = div.querySelector('.md-footnote-def');
+  assert.ok(item);
+  assert.equal(item.querySelector('.md-fn-no').textContent, '1');
+  assert.equal(div.querySelector('sup.md-fn-ref a').getAttribute('href'), '#fn-a');
+});
+
+test('脚注：往返保留定义所在位置', function () {
+  const src = '第一段[^a]。\n\n[^a]: 中间定义。\n\n第二段。\n';
+  const back = md.toMarkdown(md.render(src));
+  const first = back.indexOf('第一段');
+  const def = back.indexOf('[^a]: 中间定义');
+  const second = back.indexOf('第二段');
+  assert.ok(first >= 0 && def > first && second > def, '定义被搬到错误位置：\n' + back);
 });
 
 test('脚注：围栏代码里的定义与引用不处理', function () {
@@ -86,18 +107,21 @@ test('脚注：围栏代码里的定义与引用不处理', function () {
   assert.equal(div.querySelector('code').textContent.indexOf('[^x]: 代码里的定义') >= 0, true);
 });
 
-test('脚注：行内代码里的引用不识别，未引用定义往返不丢', function () {
+test('脚注：行内代码里的引用不识别，未引用定义也显示并往返保留', function () {
   const div = renderDiv('`[^k]` 文本\n\n[^k]: 定义 K\n');
   assert.equal(count(div, 'sup.md-fn-ref'), 0);
-  assert.equal(count(div, '.md-footnotes'), 0);
-  assert.ok(div.querySelector('.md-footnotes-src'), '缺少隐藏定义缓存');
+  assert.equal(count(div, 'section.md-footnotes'), 0);
+  const def = div.querySelector('.md-footnote-def');
+  assert.ok(def, '缺少定义处卡片');
+  assert.equal(def.querySelector('.md-fn-no').textContent, '注');
+  assert.equal(def.querySelector('.md-fn-back'), null);
   const back = md.toMarkdown(div.innerHTML);
   assert.ok(back.indexOf('[^k]: 定义 K') >= 0, '往返后定义丢失：\n' + back);
 });
 
 test('脚注：多行定义合并', function () {
   const div = renderDiv('正文[^m]。\n\n[^m]: 第一行\n  第二行\n');
-  const item = div.querySelector('.md-footnotes-local .md-fn-item');
+  const item = div.querySelector('.md-footnote-def');
   assert.ok(item);
   assert.equal(item.querySelector('.md-fn-body').textContent.indexOf('第一行 第二行') >= 0, true);
 });
