@@ -2976,6 +2976,27 @@ window.SF.nodegraph = (function () {
     function nodeColorInfo(id) {
       return nodeColorOverrides[id] || '';
     }
+    function nodeDefaultColor(id) {
+      var n = nodeById(id);
+      if (!n) return '#7a5a38';
+      var saved = nodeColorOverrides[id];
+      delete nodeColorOverrides[id];
+      var color = nodeColor(n);
+      if (saved) nodeColorOverrides[id] = saved;
+      return color;
+    }
+    function nodeColorEntries() {
+      return nodes.map(function (n) {
+        return {
+          id: n.id,
+          label: String(n.title || n.label || n.id),
+          type: n.type,
+          level: Number(n.headingLevel) || 0,
+          color: nodeColorOverrides[n.id] || '',
+          defaultColor: nodeDefaultColor(n.id)
+        };
+      });
+    }
     function nodeColorSchemes() {
       return NODE_COLOR_SCHEMES.slice();
     }
@@ -7898,6 +7919,7 @@ window.SF.nodegraph = (function () {
       setNodeColor: setNodeColor,
       applyNodeColorScheme: applyNodeColorScheme,
       nodeColorInfo: nodeColorInfo,
+      nodeColorEntries: nodeColorEntries,
       edgeMatrixInfo: edgeMatrixInfo,
       setEdgeMatrix: edgeMatrixSet,
       edgeMatrixReset: edgeMatrixReset,

@@ -5952,6 +5952,7 @@
       syncGraphForceOutputs();
       renderFieldMatrix();
       renderEdgeMatrix();
+      renderNodeColorSettings();
     }
     syncGraphInteractionControls();
   }
@@ -6270,6 +6271,82 @@
       host.appendChild(more);
     }
     updateMatrixSlider();
+  }
+  function renderNodeColorSettings() {
+    var presetHost = document.getElementById('kb-node-color-presets');
+    var listHost = document.getElementById('kb-node-color-list');
+    if (!presetHost || !listHost) return;
+    var scrollTop = listHost.scrollTop;
+    var schemes = kbMap && kbMap.nodeColorSchemes ? kbMap.nodeColorSchemes() : [];
+    presetHost.textContent = '';
+    schemes.forEach(function (scheme) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mini-btn';
+      button.textContent = scheme.label;
+      button.addEventListener('click', async function () {
+        var message = scheme.id === 'branch'
+          ? '清除全部单节点配色，恢复跟随分支/类型？'
+          : '将「' + scheme.label + '」应用到全部节点？当前单节点配色会被覆盖。';
+        if (!(await confirmDangerAction(message, scheme.label))) return;
+        if (kbMap && kbMap.applyNodeColorScheme) kbMap.applyNodeColorScheme(scheme.id);
+        renderNodeColorSettings();
+        SF.toast('已应用节点配色：' + scheme.label);
+      });
+      presetHost.appendChild(button);
+    });
+    listHost.textContent = '';
+    var entries = kbMap && kbMap.nodeColorEntries ? kbMap.nodeColorEntries() : [];
+    if (!entries.length) {
+      var empty = document.createElement('p');
+      empty.className = 'settings-hint';
+      empty.textContent = '打开文档并加载图谱后，这里会列出当前文档的节点。';
+      listHost.appendChild(empty);
+      return;
+    }
+    var typeLabels = {
+      doc: '文档', heading: '标题', anchor: '锚点', note: '笔记',
+      cite: '引用', file: '文件', url: '链接', image: '图片', misc: '其他'
+    };
+    entries.forEach(function (entry) {
+      var row = document.createElement('div');
+      row.className = 'kb-node-color-row';
+      var input = document.createElement('input');
+      input.type = 'color';
+      input.value = entry.color || entry.defaultColor || '#7a5a38';
+      input.title = '选择节点颜色';
+      input.addEventListener('change', function () {
+        if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(entry.id, input.value);
+        renderNodeColorSettings();
+      });
+      var label = document.createElement('span');
+      label.className = 'kb-node-color-label';
+      var prefix = entry.type === 'heading' && entry.level ? 'H' + entry.level + ' ' : '';
+      label.textContent = prefix + (entry.label || entry.id);
+      label.title = label.textContent;
+      row.appendChild(input);
+      row.appendChild(label);
+      if (entry.color) {
+        var reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'kb-node-color-reset';
+        reset.textContent = '默认';
+        reset.addEventListener('click', function () {
+          if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(entry.id, '');
+          renderNodeColorSettings();
+        });
+        row.appendChild(reset);
+      } else {
+        var type = document.createElement('span');
+        type.className = 'kb-node-color-label';
+        type.style.flex = '0 0 auto';
+        type.style.color = 'var(--ink-faint)';
+        type.textContent = typeLabels[entry.type] || entry.type || '';
+        row.appendChild(type);
+      }
+      listHost.appendChild(row);
+    });
+    listHost.scrollTop = scrollTop;
   }
   function applyFieldPreset(name) {
     if (name && name.indexOf('user:') === 0) {
@@ -10779,29 +10856,6 @@
     var y = event && isFinite(event.clientY) ? event.clientY : 0;
     openContextMenu(groups, x, y);
   }
-  function pickNodeColor(nodeId) {
-    if (!nodeId || !kbMap || !kbMap.setNodeColor) return;
-    var input = document.createElement('input');
-    input.type = 'color';
-    input.value = (kbMap.nodeColorInfo && kbMap.nodeColorInfo(nodeId)) || '#7a5a38';
-    input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0';
-    document.body.appendChild(input);
-    var done = function () {
-      if (input.parentNode) input.parentNode.removeChild(input);
-    };
-    input.addEventListener('change', function () {
-      if (kbMap.setNodeColor(nodeId, input.value)) SF.toast('已设置节点颜色');
-      done();
-    });
-    input.addEventListener('cancel', done);
-    input.click();
-  }
-  async function applyNodeColorSchemeWithConfirm(name, label) {
-    if (!kbMap || !kbMap.applyNodeColorScheme) return;
-    if (!(await confirmDangerAction('将「' + label + '」应用到全部节点？当前单节点配色会被覆盖。', '应用配色方案'))) return;
-    kbMap.applyNodeColorScheme(name);
-    SF.toast('已应用节点配色：' + label);
-  }
   function ctxKbGroups(node) {
     var groups = [];
     if (node) {
@@ -10876,37 +10930,6 @@
           hint: item.hint
         }));
       });
-      var colorChildren = [
-        ctxItem('默认（跟随分支）', function () {
-          if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '');
-        }, { icon: '◌' }),
-        ctxItem('蓝色 #2563eb', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#2563eb'); }, { icon: '■' }),
-        ctxItem('青色 #0e7490', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#0e7490'); }, { icon: '■' }),
-        ctxItem('绿色 #0f766e', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#0f766e'); }, { icon: '■' }),
-        ctxItem('琥珀 #b45309', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#b45309'); }, { icon: '■' }),
-        ctxItem('橙色 #c2410c', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#c2410c'); }, { icon: '■' }),
-        ctxItem('红色 #b91c1c', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#b91c1c'); }, { icon: '■' }),
-        ctxItem('紫色 #7c3aed', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#7c3aed'); }, { icon: '■' }),
-        ctxItem('粉色 #db2777', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#db2777'); }, { icon: '■' }),
-        ctxItem('灰色 #64748b', function () { if (kbMap && kbMap.setNodeColor) kbMap.setNodeColor(node.id, '#64748b'); }, { icon: '■' }),
-        ctxItem('自定义颜色…', function () { pickNodeColor(node.id); }, { icon: '◐' })
-      ];
-      var schemes = (kbMap && kbMap.nodeColorSchemes) ? kbMap.nodeColorSchemes() : [];
-      schemes.forEach(function (scheme) {
-        if (scheme.id === 'branch') return;
-        colorChildren.push(ctxItem('全部：' + scheme.label, function () {
-          applyNodeColorSchemeWithConfirm(scheme.id, scheme.label);
-        }, { icon: '▦' }));
-      });
-      colorChildren.push(ctxItem('全部：清除单节点配色', function () {
-        applyNodeColorSchemeWithConfirm('branch', '跟随分支/类型');
-      }, { icon: '◌' }));
-      nodeItems.push(ctxItem('节点配色', null, {
-        id: 'graph.node-colors',
-        icon: '◐',
-        hint: '为当前节点选色，或把配色方案应用到全部节点',
-        children: colorChildren
-      }));
       groups.push(ctxGroup('节点', nodeItems));
       /* 散布方式是一级菜单：节点有子节点时直接展示 5 种布局，不埋进「更多操作」。 */
       if (layoutItems.length) groups.push(ctxGroup('散布方式', layoutItems));
@@ -12184,6 +12207,7 @@
       syncGraphForceOutputs();
       renderFieldMatrix();
       renderEdgeMatrix();
+      renderNodeColorSettings();
     })();
     (function () {
       var el = document.getElementById('kb-fps');
