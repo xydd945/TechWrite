@@ -191,14 +191,16 @@ if (data) {
     const current = releases.filter((item) => item.version === '1.16.0')[0];
     if (!current) {
       fail('缺少 v1.16.0 条目');
-    } else if (current.status !== 'available' || current.statusLabel !== '已构建') {
+    } else if (current.status !== 'available' || current.statusLabel !== '已发布') {
       fail('v1.16.0 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
+    } else if (current.gitTag !== 'v' + current.version) {
+      fail('v1.16.0 已发布却未登记正确的 gitTag', String(current.gitTag));
     } else if (!current.assets || current.assets.length !== 3) {
       fail('v1.16.0 产物条数异常', String(current.assets && current.assets.length));
     } else if (current.assets.some((a) => !SHA256.test(String(a.sha256)) || !(a.sizeBytes > 0))) {
       fail('v1.16.0 产物缺少实测 SHA256 或体积');
     } else {
-      pass('v1.16.0 构建状态', '已构建（3 项产物均有实测 SHA256 与体积；安装版/便携版带 Release 直链）');
+      pass('v1.16.0 发布状态', '已发布（tag v1.16.0；3 项产物均有实测 SHA256 与体积；安装版/便携版带 Release 直链）');
     }
 
     /* 4. 全局哈希与体积纪律 */
