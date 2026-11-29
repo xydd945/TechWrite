@@ -52,7 +52,121 @@ window.SF.markdown = (function () {
     var first = walker.nextNode();
     if (first) first.nodeValue = first.nodeValue.replace(/^\s*[\^＾]\s*/, '');
   }
-  /* 把「图片段落 / 表格 + 紧随其后的 ^ 题注段落」包成 figure.sf-fig。 */
+  /* 全局图号与 /ref{...} 交叉引用：图片、时序图、电路图、表格共用一套序号。
+     图号只在渲染层生成，源码题注不被改写；标签 {#fig:xxx} 不显示。 */
+  function figureCaptionInfo(figure) {
+    var label = figure.getAttribute('data-sf-fig-label') || '';
+    var raw = '';
+    var cap = figure.querySelector('figcaption');
+    if (cap) raw = String(cap.textContent || '').replace(/\s+/g, ' ').trim();
+    var m = raw.match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
+    if (m) {
+      if (!label) label = m[1];
+      raw = raw.replace(m[0], ' ');
+    }
+    raw = raw.replace(/^\s*[图表]\s+(?:[\d.]+(?:[-–—][\d.]+)*\s+)?/, '');
+    return { label: label, title: raw.replace(/\s+/g, ' ').trim(), hasCaption: !!cap };
+  }
+
+  function replaceFigureRefs(root, map) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!/\/ref\{/.test(node.nodeValue || '')) continue;
+      var host = node.parentNode;
+      if (host && host.closest && host.closest('a,pre,code,script,style,figcaption')) continue;
+      nodes.push(node);
+    }
+    nodes.forEach(function (textNode) {
+      var text = textNode.nodeValue || '';
+      var frag = document.createDocumentFragment();
+      var last = 0;
+      var re = /\/ref\{([^{}]+)\}/g;
+      var match;
+      while ((match = re.exec(text))) {
+        if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+        var key = match[1].trim();
+        var lookup = key.charAt(0) === '#' ? key.slice(1) : key;
+        var entry = map[lookup] || map[lookup.replace(/^fig:/, '')];
+        if (entry) {
+          var a = document.createElement('a');
+          a.className = 'sf-ref';
+          a.setAttribute('href', '#' + entry.id);
+          a.setAttribute('data-ref-key', key);
+          a.textContent = entry.prefix + ' ' + entry.number;
+          frag.appendChild(a);
+        } else {
+          var broken = document.createElement('span');
+          broken.className = 'sf-ref sf-ref-broken';
+          broken.setAttribute('data-ref-key', key);
+          broken.textContent = '图 ?';
+          frag.appendChild(broken);
+        }
+        last = match.index + match[0].length;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
+    });
+  }
+
+  function numberFigures(root) {
+    if (!root) return {};
+    var figures = [];
+    SF.$$('figure', root).forEach(function (figure) {
+      if (figure.classList.contains('sf-fig') || figure.classList.contains('sf-wavedrom') ||
+          figure.classList.contains('sf-circuit-fig')) figures.push(figure);
+    });
+    var kinds = Object.create(null);
+    var map = Object.create(null);
+    figures.forEach(function (figure, index) {
+      var kind = figure.getAttribute('data-fig-kind') || 'image';
+      kinds[kind] = (kinds[kind] || 0) + 1;
+      if (!figure.id) figure.id = 'fig-' + kind + '-' + kinds[kind];
+      var info = figureCaptionInfo(figure);
+      if (info.title) figure.setAttribute('data-sf-fig-title', info.title);
+      if (info.label) figure.setAttribute('data-sf-fig-label', info.label);
+      var prefix = kind === 'table' ? '表' : '图';
+      var caption = figure.querySelector('figcaption');
+      if (caption) {
+        caption.innerHTML = '';
+        var no = document.createElement('span');
+        no.className = 'sf-fig-number';
+        no.textContent = prefix + ' ' + (index + 1);
+        caption.appendChild(no);
+        if (info.title) {
+          caption.appendChild(document.createTextNode(' '));
+          var title = document.createElement('span');
+          title.className = 'sf-fig-title';
+          title.textContent = info.title;
+          caption.appendChild(title);
+        }
+      }
+      var entry = { id: figure.id, number: index + 1, prefix: prefix, title: info.title };
+      map[figure.id] = entry;
+      if (info.label) {
+        map[info.label] = entry;
+        map[info.label.replace(/^fig:/, '')] = entry;
+      }
+      /* 方便直接写题注名：不在多个图重名时可用；稳定引用仍推荐 {#fig:xxx}。 */
+      if (info.title && !map[info.title]) map[info.title] = entry;
+    });
+    replaceFigureRefs(root, map);
+    return map;
+  }
+
+  function figureSourceCaption(figure) {
+    var label = figure.getAttribute('data-sf-fig-label') || '';
+    var title = figure.getAttribute('data-sf-fig-title');
+    if (title == null) {
+      var cap = figure.querySelector('figcaption');
+      title = cap ? String(cap.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    }
+    title = String(title || '').trim();
+    if (!title && !label) return '';
+    return (label ? '{#' + label + '} ' : '') + title;
+  }
+
   function buildFigures(root) {
     var index = 0;
     var counters = { image: 0, table: 0 };
@@ -763,6 +877,7 @@ window.SF.markdown = (function () {
     postProcess(holder);
     if (SF.regmap) SF.regmap.renderIn(holder);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+    numberFigures(holder);
     return holder.innerHTML;
   }
 
@@ -789,6 +904,7 @@ window.SF.markdown = (function () {
         postProcess(holder);
         if (SF.regmap) SF.regmap.renderIn(holder);
         if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+        numberFigures(holder);
         return holder.innerHTML;
       } catch (e) { /* fall back to marked */ }
     }
@@ -1116,6 +1232,26 @@ window.SF.markdown = (function () {
         return '![' + alt + '](' + src + (title ? ' "' + title.replace(/"/g, '\\"') + '"' : '') + ')';
       }
     });
+    service.addRule('sfRef', {
+      filter: function (node) {
+        return node.nodeName === 'A' && node.classList.contains('sf-ref');
+      },
+      replacement: function (content, node) {
+        var key = node.getAttribute('data-ref-key') || '';
+        return key ? '/ref{' + key + '}' : content;
+      }
+    });
+
+    service.addRule('sfRefBroken', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && node.classList.contains('sf-ref-broken');
+      },
+      replacement: function (content, node) {
+        var key = node.getAttribute('data-ref-key') || '';
+        return key ? '/ref{' + key + '}' : content;
+      }
+    });
+
     service.addRule('sfFigure', {
       filter: function (node) {
         return node.nodeName === 'FIGURE' && node.classList.contains('sf-fig');
@@ -1124,8 +1260,7 @@ window.SF.markdown = (function () {
         var media = node.querySelector('img, table');
         if (!media) return content;
         var inner = service.turndown(media.outerHTML || '').trim();
-        var caption = node.querySelector('figcaption');
-        var text = caption ? caption.textContent.replace(/\s+/g, ' ').trim() : '';
+        var text = figureSourceCaption(node);
         return '\n\n' + inner + (text ? '\n\n^ ' + text : '') + '\n\n';
       }
     });
@@ -1184,8 +1319,7 @@ window.SF.markdown = (function () {
         /* 时序图以源码为准：回写围栏代码块，图形只是渲染层。 */
         var source = node.getAttribute('data-sf-wave-src');
         if (!source) return '';
-        var caption = node.querySelector('figcaption');
-        var capText = caption ? String(caption.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        var capText = figureSourceCaption(node);
         return '\n\n~~~wavedrom\n' + source + '\n~~~\n\n' +
           (capText ? '^ ' + capText + '\n\n' : '');
       }
@@ -1293,6 +1427,7 @@ window.SF.markdown = (function () {
     parseAnnexes: parseAnnexes,
     parseReferences: parseReferences,
     parseFigures: parseFigures,
+    numberFigures: numberFigures,
     buildFigures: buildFigures,
     formatTables: formatTables,
     slugify: slugify

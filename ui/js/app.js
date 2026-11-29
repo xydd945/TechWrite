@@ -7761,6 +7761,40 @@
     return figs.length === 1 ? figs[0] : null;
   }
 
+  async function renamePastedImageByCaption(fig, caption) {
+    if (!api.available || !current.path || !fig || fig.kind !== 'image') return;
+    var oldRel = String(fig.src || '');
+    if (!/^assets\/image-/i.test(oldRel)) return;
+    var extMatch = oldRel.match(/\.([a-z0-9]+)(?:[?#].*)?$/i);
+    var ext = extMatch ? extMatch[1].toLowerCase() : 'png';
+    var base = String(caption || '')
+      .replace(/\{#fig:[^}]+\}/g, '')
+      .replace(/^\s*[图表]\s*(?:[\d.]+(?:[-–—][\d.]+)*\s*)?/, '')
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .replace(/\s+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+    if (!base) base = '图片';
+    var dir = current.path.replace(/[\\/][^\\/]+$/, '');
+    var abs = dir + '\\' + oldRel.replace(/\//g, '\\');
+    var targetName = base + '.' + ext;
+    var newAbs = '';
+    for (var n = 0; n < 20 && !newAbs; n++) {
+      try {
+        newAbs = await api.renamePath(abs, n ? base + '-' + (n + 1) + '.' + ext : targetName);
+      } catch (e) {
+        if (String(e && e.message || e).indexOf('已存在') < 0) break;
+      }
+    }
+    if (!newAbs) return;
+    var newRel = oldRel.slice(0, oldRel.lastIndexOf('/') + 1) + newAbs.replace(/\\/g, '/').split('/').pop();
+    if (newRel === oldRel) return;
+    var markdown = markdownNow();
+    if (markdown.indexOf(oldRel) < 0) return;
+    replaceMarkdown(markdown.split(oldRel).join(newRel));
+    SF.toast('图片已按题注重命名');
+  }
+
   function editFigureCaption(fig) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」侧栏选择一项'); return; }
@@ -7778,6 +7812,7 @@
     }
     figFocusIndex = typeof fig.index === 'number' ? fig.index : figFocusIndex;
     replaceMarkdown(lines.join('\n'));
+    if (text && fig.kind === 'image') renamePastedImageByCaption(fig, text);
     SF.toast(text ? '题注已更新，与' + figureKindLabel(fig.kind) + '绑定' : '题注已删除');
   }
 
@@ -12673,15 +12708,18 @@
       restoreCaret();
       var html = rels.map(function (rel) {
         var src = /^data:/.test(rel) ? rel : assetUrl(rel);
-        return '<img src="' + SF.escapeHtml(src) + '" data-rel-src="' + SF.escapeHtml(rel) + '" alt="图片">';
-      }).join('<br>');
+        return '<figure class="sf-fig" data-fig-kind="image">' +
+          '<img src="' + SF.escapeHtml(src) + '" data-rel-src="' + SF.escapeHtml(rel) + '" alt="图片">' +
+          '<figcaption>图片</figcaption></figure>';
+      }).join('');
       document.execCommand('insertHTML', false, html + '<p><br></p>');
+      if (SF.markdown && SF.markdown.numberFigures) SF.markdown.numberFigures(doc);
       var paragraphs = $$('p', doc);
       var last = paragraphs[paragraphs.length - 1];
       if (last) focusEnd(last);
     } else {
-      var text = rels.map(function (rel) { return '![](' + rel + ')'; }).join('\n\n');
-      insertSourceText('\n\n' + text + '\n');
+      var text = rels.map(function (rel) { return '![图片](' + rel + ')\n\n^ 图片'; }).join('\n\n');
+      insertSourceText('\n\n' + text + '\n\n');
     }
     markDirty();
     scheduleSave();

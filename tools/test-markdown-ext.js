@@ -234,5 +234,31 @@ test('图表：带题注的时序图回写围栏和题注', function () {
   assert.ok(back.indexOf('~~~wavedrom') >= 0, '缺少 wavedrom 围栏：\n' + back);
   assert.ok(back.indexOf('^ 图 1 握手时序') >= 0, '缺少题注：\n' + back);
 });
+test('图表：全局自动编号与 /ref 引用', function () {
+  const src = '![A](a.png)\n\n^ 图 3-1 总体\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 2 数据\n\n见 /ref{fig-image-1} 与 /ref{fig-table-1}。\n';
+  const div = renderDiv(src);
+  const caps = div.querySelectorAll('figure.sf-fig figcaption');
+  assert.equal(caps.length, 2);
+  assert.equal(caps[0].textContent.trim(), '图 1 总体');
+  assert.equal(caps[1].textContent.trim(), '表 2 数据');
+  const refs = div.querySelectorAll('a.sf-ref');
+  assert.equal(refs.length, 2);
+  assert.equal(refs[0].textContent, '图 1');
+  assert.equal(refs[0].getAttribute('href'), '#fig-image-1');
+  assert.equal(refs[1].textContent, '表 2');
+  assert.equal(refs[1].getAttribute('href'), '#fig-table-1');
+});
+
+test('图表：标签可被 /ref 使用，往返保留标签', function () {
+  const src = '![A](a.png)\n\n^ 图 {#fig:arch} 总体\n\n见 /ref{fig:arch}。\n';
+  const div = renderDiv(src);
+  assert.equal(div.querySelector('figure.sf-fig figcaption').textContent.trim(), '图 1 总体');
+  const a = div.querySelector('a.sf-ref');
+  assert.ok(a);
+  assert.equal(a.textContent, '图 1');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('{#fig:arch} 总体') >= 0, '标签丢失：\n' + back);
+  assert.ok(back.indexOf('/ref{fig:arch}') >= 0, '引用丢失：\n' + back);
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

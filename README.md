@@ -282,6 +282,24 @@ TechWriter 使用系统自带的 Microsoft Edge WebView2 作为界面容器。�
 
 图片和时序图都可以作为文内链接目标：插入/编辑链接时在「图表」分组选择；点击跳到对应图并高亮，鼠标悬停显示带预览的信息悬浮窗。它们不会进入节点图谱，只承担跳转与预览，不生成节点或连线。
 
+图号由渲染层全局自动排序（图片、时序图、电路图、表格共用一套；表格显示「表 N」）。需要正文交叉引用时，在图题注里写稳定标签，再用 `/ref{}` 引用：
+
+```markdown
+![总体结构](assets/arch.png)
+
+^ 图 {#fig:arch} 总体结构
+
+~~~wavedrom
+{ "signal": [...] }
+~~~
+
+^ 图 {#fig:hs} 握手时序
+
+见 /ref{fig:arch} 与 /ref{fig:hs}。
+```
+
+`/ref{fig:arch}` 会渲染成可点击的「图 1」，悬停显示图片预览；标签本身不会出现在题注里。未写 `{#fig:...}` 时可用自动 ID（如 `/ref{fig-image-1}`、`/ref{fig-timing-1}`），也可以直接写题注文字；长期文档建议用稳定标签。引用和图表锚点都不进入节点图谱。
+
 <p align="center">
   <img src="docs/images/timing-waveform.png" alt="渲染视图里的 WaveDrom 时序图与寄存器映射表" width="100%">
 </p>
