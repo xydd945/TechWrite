@@ -8,7 +8,9 @@ html{background:var(--bg)}
   /* 贴边面板的左右让位：与 #main 的 margin 同源。用 position:fixed + 四边定位而不是
      100vh 计算高，CSS zoom（界面缩放回退路径）下才是对的：zoom 会把 vh 长度一起缩小，
      面板就短一截，底部露出窗口底色。 */
-  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:calc(var(--rbw) + 12px)}
+  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:calc(var(--rbw) + 12px);
+  /* 编辑区缩放比例（Ctrl+滚轮 / Ctrl+= / Ctrl+-）：只作用于源码/代码字号，界面框架不缩放。 */
+  --editor-scale:1}
 body.sb-hidden{--pane-l:var(--abw)}
 body.rb-hidden{--pane-r:12px}
 body{overflow-x:hidden}
@@ -888,13 +890,21 @@ body.rb-hidden #main{margin-right:12px}
   border-bottom:1px solid var(--line-soft);font:600 10px/1.4 var(--font-serif);letter-spacing:.16em;
   color:var(--ink-faint);text-transform:uppercase}
 .source-wrap{flex:1;display:flex;min-height:0;background:var(--paper)}
-.line-numbers{flex:0 0 auto;width:3.6em;padding:14px 8px 40px 0;text-align:right;overflow:hidden;
+/* 源码软换行后，行号按「视觉行」绝对定位（逻辑行首行显示号码，续行留白）——与 VS Code 一致。 */
+.line-numbers{flex:0 0 auto;position:relative;width:3.6em;overflow:hidden;
   background:var(--paper-2);border-right:1px solid var(--line-soft);
-  font:13.5px/1.75 var(--font-mono);color:var(--ink-faint);user-select:none;white-space:pre;
-  box-sizing:border-box}
+  font:calc(13.5px * var(--editor-scale))/1.75 var(--font-mono);color:var(--ink-faint);
+  user-select:none;box-sizing:border-box}
+.line-numbers>.ln-inner{position:absolute;top:0;left:0;right:0;bottom:0;will-change:transform}
+.line-numbers .ln-num{position:absolute;right:8px;top:0;white-space:pre}
 #source{flex:1;min-width:0;height:100%;resize:none;border:0;outline:none;background:var(--paper);
-  color:var(--ink);padding:14px 22px 40px;font:13.5px/1.75 var(--font-mono);tab-size:2;
-  white-space:pre;overflow:auto}
+  color:var(--ink);padding:14px 22px 40px;font-family:var(--font-mono);
+  font-size:calc(13.5px * var(--editor-scale));line-height:1.75;tab-size:2;
+  white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;overflow-x:hidden}
+/* 隐藏的量具：与 textarea 同宽同字体，用来量出每个逻辑行折行后的真实高度。 */
+.ln-mirror{position:absolute;top:0;left:-99999px;visibility:hidden;pointer-events:none;
+  white-space:pre-wrap;overflow-wrap:anywhere;contain:layout style;
+  font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale));line-height:1.75;tab-size:2}
 #source::selection{background:var(--sel-bg);color:var(--sel-ink)}
 #preview-pane .doc-wrap{max-width:none;padding:30px clamp(18px,2.4vw,40px) 90px}
 #preview{outline:none}
@@ -910,7 +920,8 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 #workspace.mode-code .source-wrap{flex:1;display:flex;min-height:0;background:var(--paper)}
 .code-host{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--paper)}
 .code-highlight,#code-source{position:absolute;top:0;left:0;right:0;bottom:0;margin:0;
-  padding:14px 22px 40px;font:13.5px/1.75 var(--font-mono);tab-size:2;white-space:pre;
+  padding:14px 22px 40px;font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale));
+  line-height:1.75;tab-size:2;white-space:pre;
   letter-spacing:normal;box-sizing:border-box}
 .code-highlight{overflow:hidden;color:var(--ink);pointer-events:none;background:var(--paper)}
 .code-highlight code{font:inherit}

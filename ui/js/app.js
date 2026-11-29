@@ -839,9 +839,9 @@
   }
 
   /* ---------- boot ---------- */
+  /* 界面缩放（Ctrl+滚轮 / Ctrl+0 / Ctrl+= / Ctrl+-）只缩放「编辑区」：源码与代码视图
+     改字号，渲染视图等比缩放正文；顶栏、标签栏、侧栏等框架始终 100%，与 VS Code 一致。 */
   var uiZoom = 1;
-  var nativeZoom = null;
-  var nativeWebview = null;
   var zoomToastTimer = 0;
 
   /* 顶部固定栏（顶栏 + 标签栏）底边：窗口宽度或侧栏变化后实时测量，避免跳转偏移。 */
@@ -895,20 +895,13 @@
     window.scrollTo({ top: Math.max(0, top), behavior: SF.motion.behavior() });
   }
 
-  function zoomTarget() {
-    if (nativeZoom === false) return null;
-    try {
-      if (!nativeWebview) {
-        var tauri = window.__TAURI__;
-        var webview = tauri && tauri.webview;
-        nativeWebview = webview && webview.getCurrentWebview ? webview.getCurrentWebview() : null;
-      }
-      if (nativeWebview && nativeWebview.setZoom) return nativeWebview;
-    } catch (e) {}
-    return null;
-  }
-  function applyCssZoom(value) {
-    document.documentElement.style.zoom = value === 1 ? '' : String(value);
+  /* 缩放不再动 documentElement：一旦给 html 加 zoom，vh 长度和整个界面都会跟着变，
+     那是「整窗缩放」。这里只写一个 CSS 变量，由样式决定缩放哪些编辑元素。 */
+  function applyEditorScale(value) {
+    uiZoom = Math.max(0.5, Math.min(2, Math.round(value * 100) / 100));
+    var root = document.documentElement;
+    if (uiZoom === 1) root.style.removeProperty('--editor-scale');
+    else root.style.setProperty('--editor-scale', String(uiZoom));
   }
   /* 缩放或窗口变化后，所有浮层按当前选区/输入位置重新定位，而不是保留旧的屏幕坐标。 */
   function relayoutFloatingUi() {
@@ -937,33 +930,14 @@
     }, 180);
   }
   function applyUiZoom(value, notify) {
-    uiZoom = Math.max(0.5, Math.min(2, Math.round(value * 100) / 100));
-    var target = zoomTarget();
-    if (target) {
-      nativeZoom = true;
-      try {
-        var result = target.setZoom(uiZoom);
-        if (result && result.catch) {
-          result.catch(function () {
-            nativeZoom = false;
-            applyCssZoom(uiZoom);
-            relayoutFloatingUiSoon();
-          });
-        }
-      } catch (e) {
-        nativeZoom = false;
-        applyCssZoom(uiZoom);
-      }
-    } else {
-      nativeZoom = false;
-      applyCssZoom(uiZoom);
-    }
+    applyEditorScale(value);
     store('sf-desk-zoom', String(uiZoom));
+    invalidateGutterWidth();
     relayoutFloatingUiSoon();
     if (notify) {
       clearTimeout(zoomToastTimer);
       zoomToastTimer = setTimeout(function () {
-        SF.toast('缩放 ' + Math.round(uiZoom * 100) + '%');
+        SF.toast('编辑区缩放 ' + Math.round(uiZoom * 100) + '%');
       }, 160);
     }
   }
@@ -1351,7 +1325,7 @@
         line = anchor.ratio * (source.value.split('\n').length || 1);
       }
       source.scrollTop = Math.max(0, line * lineHeight - 8);
-      lineNumbers.scrollTop = source.scrollTop;
+      syncGutterScroll();
       if (view === 'split') syncPreviewScroll('source');
     } else if (mode === 'wysiwyg') {
       var domHeads = $$('h1,h2,h3,h4,h5,h6', doc);
@@ -1403,6 +1377,7 @@
     view = mode;
     store('sf-desk-view', view);
     applyViewChrome(mode);
+    if (mode === 'source' || mode === 'split') scheduleGutterMeasure();
     if (docLoaded) await syncViewContent(mode);
     if (seq !== viewSeq) return;
     if (viewAnchor) {
@@ -1874,7 +1849,7 @@
         }
         source.scrollTop = tab.sourceScroll || 0;
         source.scrollLeft = tab.sourceScrollLeft || 0;
-        lineNumbers.scrollTop = source.scrollTop;
+        syncGutterScroll();
         if (mode === 'split') {
           var pv = document.getElementById('preview-pane');
           if (pv) pv.scrollTop = tab.previewScroll || 0;
@@ -2279,7 +2254,10 @@
     doc.innerHTML = '';
     source.value = '';
     preview.innerHTML = '';
-    lineNumbers.textContent = '1';
+    lineNumbers.textContent = '';
+    lnInner = null;
+    lnTopsFor = null;
+    lnTopsWidth = 0;
     docTitle.textContent = '未打开文档';
     docPath.textContent = '打开文件夹或选择一份文档';
     docPath.title = '';
@@ -9274,19 +9252,102 @@
     }
   }
 
-  function updateLineNumbers() {
-    var count = source.value.split('\n').length;
-    if (count !== lineNumberCount) {
-      var text = '';
-      for (var i = 1; i <= count; i++) text += i + (i < count ? '\n' : '');
-      lineNumbers.textContent = text;
-      lineNumberCount = count;
+  /* ---------- 源码行号：软换行感知 ---------- */
+  var lnInner = null;
+  var lnMirror = null;
+  var lnTops = [];
+  var lnTopsFor = null;
+  var lnTopsWidth = 0;
+  var lnRaf = 0;
+
+  function ensureGutterDom() {
+    if (!lineNumbers) return;
+    if (!lnInner || !lineNumbers.contains(lnInner)) {
+      lineNumbers.textContent = '';
+      lnInner = document.createElement('div');
+      lnInner.className = 'ln-inner';
+      lineNumbers.appendChild(lnInner);
     }
-    lineNumbers.scrollTop = source.scrollTop;
+  }
+  function gutterMirror() {
+    if (lnMirror) return lnMirror;
+    lnMirror = document.createElement('div');
+    lnMirror.className = 'ln-mirror';
+    lnMirror.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(lnMirror);
+    return lnMirror;
+  }
+  function invalidateGutterWidth() {
+    lnTopsWidth = 0;
+    scheduleGutterMeasure();
+  }
+  /* 镜像与 textarea 同宽同字体，量出每个逻辑行折行后的真实 top：续行不再占行号。 */
+  function measureGutterTops(lines) {
+    var mirror = gutterMirror();
+    var cs = window.getComputedStyle(source);
+    mirror.style.width = source.clientWidth + 'px';
+    mirror.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < lines.length; i++) {
+      var row = document.createElement('div');
+      row.textContent = lines[i] || ' ';
+      frag.appendChild(row);
+    }
+    mirror.textContent = '';
+    mirror.appendChild(frag);
+    var kids = mirror.children;
+    var tops = new Array(kids.length);
+    for (var j = 0; j < kids.length; j++) tops[j] = kids[j].offsetTop;
+    return tops;
+  }
+  function syncGutterScroll() {
+    if (lnInner) lnInner.style.transform = 'translateY(' + (-source.scrollTop) + 'px)';
+  }
+  function paintGutter() {
+    ensureGutterDom();
+    if (!lnInner) return;
+    var lines = source.value.split('\n');
+    if (lnInner.childElementCount !== lines.length) {
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < lines.length; i++) {
+        var num = document.createElement('span');
+        num.className = 'ln-num';
+        num.textContent = String(i + 1);
+        frag.appendChild(num);
+      }
+      lnInner.textContent = '';
+      lnInner.appendChild(frag);
+      lnTopsWidth = 0;
+    }
+    if (lnTopsWidth !== source.clientWidth || lnTopsFor !== source.value) {
+      lnTops = measureGutterTops(lines);
+      lnTopsFor = source.value;
+      lnTopsWidth = source.clientWidth;
+      var kids = lnInner.children;
+      for (var k = 0; k < kids.length && k < lnTops.length; k++) kids[k].style.top = lnTops[k] + 'px';
+    }
+    syncGutterScroll();
+  }
+  function scheduleGutterMeasure() {
+    if (lnRaf) return;
+    lnRaf = requestAnimationFrame(function () {
+      lnRaf = 0;
+      if (lineNumbers && lineNumbers.offsetParent !== null) paintGutter();
+    });
+  }
+  function updateLineNumbers() {
+    lineNumberCount = source.value.split('\n').length;
     lineNumbersFor = source.value;
+    if (!lineNumbers || lineNumbers.offsetParent === null) return;
+    /* 大文档逐键量行号会拖慢输入，交给下一帧；小文档直接同步，避免行号闪一下。 */
+    if (lineNumberCount > 1500) scheduleGutterMeasure();
+    else paintGutter();
+  }
+  if (window.ResizeObserver && source) {
+    new ResizeObserver(function () { invalidateGutterWidth(); }).observe(source);
   }
   source.addEventListener('scroll', function () {
-    lineNumbers.scrollTop = source.scrollTop;
+    syncGutterScroll();
     if (view === 'split') syncPreviewScroll('source');
   });
   document.getElementById('preview-pane').addEventListener('scroll', function () {

@@ -59,14 +59,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-serif
   transition:width .08s linear}
 
 /* ---------- article ---------- */
-article{color:var(--ink);font-size:15.5px;line-height:1.9}
+/* 字号随编辑区缩放（Ctrl+滚轮 / Ctrl+= / Ctrl+-）等比变化：只缩正文内容，界面框架不缩放。 */
+article{color:var(--ink);font-size:calc(15.5px * var(--editor-scale,1));line-height:1.9}
 article>*:first-child{margin-top:0}
-article h1{font-size:30px;line-height:1.4;letter-spacing:.02em;margin:0 0 .5em;scroll-margin-top:var(--sf-jump-offset,148px)}
-article h2{font-size:23px;line-height:1.5;font-weight:700;margin:2.3em 0 .85em;
+article h1{font-size:calc(30px * var(--editor-scale,1));line-height:1.4;letter-spacing:.02em;margin:0 0 .5em;scroll-margin-top:var(--sf-jump-offset,148px)}
+article h2{font-size:calc(23px * var(--editor-scale,1));line-height:1.5;font-weight:700;margin:2.3em 0 .85em;
   padding-bottom:.32em;border-bottom:1px solid var(--line-soft);scroll-margin-top:var(--sf-jump-offset,148px)}
-article h3{font-size:18.5px;line-height:1.55;font-weight:700;margin:1.9em 0 .6em;scroll-margin-top:var(--sf-jump-offset,148px)}
-article h4{font-size:16px;line-height:1.6;font-weight:700;margin:1.5em 0 .45em;scroll-margin-top:var(--sf-jump-offset,148px)}
-article h5,article h6{font-size:15px;font-weight:700;margin:1.2em 0 .4em;scroll-margin-top:var(--sf-jump-offset,148px)}
+article h3{font-size:calc(18.5px * var(--editor-scale,1));line-height:1.55;font-weight:700;margin:1.9em 0 .6em;scroll-margin-top:var(--sf-jump-offset,148px)}
+article h4{font-size:calc(16px * var(--editor-scale,1));line-height:1.6;font-weight:700;margin:1.5em 0 .45em;scroll-margin-top:var(--sf-jump-offset,148px)}
+article h5,article h6{font-size:calc(15px * var(--editor-scale,1));font-weight:700;margin:1.2em 0 .4em;scroll-margin-top:var(--sf-jump-offset,148px)}
 article .sf-heading-no{color:var(--accent);font-weight:600;margin-right:.2em;font-variant-numeric:tabular-nums}
 article p{margin:0 0 1.05em;text-align:justify;text-justify:inter-ideograph}
 article b,article strong{font-weight:600}
