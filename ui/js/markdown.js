@@ -278,7 +278,7 @@ window.SF.markdown = (function () {
     var lines = String(markdown || '').split('\n');
     var fence = false;
     var figures = [];
-    var counters = { image: 0, table: 0, timing: 0, circuit: 0 };
+    var counters = { image: 0, table: 0, timing: 0, circuit: 0, mermaid: 0 };
     function nextId(kind) { return 'fig-' + kind + '-' + (++counters[kind]); }
     function captionAfter(start) {
       for (var j = start + 1; j < lines.length; j++) {
@@ -289,6 +289,29 @@ window.SF.markdown = (function () {
       return null;
     }
     for (var i = 0; i < lines.length; i++) {
+      var mm = lines[i].match(/^\s*(```+|~~~+)\s*mermaid\s*$/i);
+      if (mm) {
+        var mclose = -1;
+        for (var mi = i + 1; mi < lines.length; mi++) {
+          if (/^\s*(?:```+|~~~+)\s*$/.test(lines[mi])) { mclose = mi; break; }
+        }
+        if (mclose < 0) break;
+        var mcap = captionAfter(mclose);
+        figures.push({
+          index: figures.length,
+          id: nextId('mermaid'),
+          kind: 'mermaid',
+          line: i,
+          endLine: mcap ? mcap.line : mclose,
+          src: '',
+          alt: '',
+          source: lines.slice(i + 1, mclose).join('\n'),
+          captionLine: mcap ? mcap.line : -1,
+          caption: mcap ? mcap.text : ''
+        });
+        i = mclose;
+        continue;
+      }
       /* WaveDrom 围栏也属于「图」：它没有图片路径，但可以有题注、可被文内链接命中。 */
       var wave = lines[i].match(/^\s*(```+|~~~+)\s*(?:wavedrom|wavejson|wavedrom-json)\s*$/i);
       if (wave) {
@@ -944,6 +967,7 @@ window.SF.markdown = (function () {
     postProcess(holder);
     if (SF.regmap) SF.regmap.renderIn(holder);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+    if (SF.mermaid) SF.mermaid.renderIn(holder);
     numberFigures(holder);
     return holder.innerHTML;
   }
@@ -971,11 +995,16 @@ window.SF.markdown = (function () {
         postProcess(holder);
         if (SF.regmap) SF.regmap.renderIn(holder);
         if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+        if (SF.mermaid) SF.mermaid.renderIn(holder);
         numberFigures(holder);
+        if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
         return holder.innerHTML;
       } catch (e) { /* fall back to marked */ }
     }
-    return render(source);
+    var holder = document.createElement('div');
+    holder.innerHTML = render(source);
+    if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
+    return holder.innerHTML;
   }
 
   function unwrapMarks(root) {
@@ -1388,6 +1417,18 @@ window.SF.markdown = (function () {
         if (!source) return '';
         var capText = figureSourceCaption(node);
         return '\n\n~~~wavedrom\n' + source + '\n~~~\n\n' +
+          (capText ? '^ ' + capText + '\n\n' : '');
+      }
+    });
+    service.addRule('sfMermaid', {
+      filter: function (node) {
+        return node.nodeName === 'FIGURE' && node.classList.contains('sf-mermaid');
+      },
+      replacement: function (content, node) {
+        var source = node.getAttribute('data-sf-mermaid-src');
+        if (!source) return '';
+        var capText = figureSourceCaption(node);
+        return '\n\n```mermaid\n' + source + '\n```\n\n' +
           (capText ? '^ ' + capText + '\n\n' : '');
       }
     });

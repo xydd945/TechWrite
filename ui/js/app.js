@@ -7826,7 +7826,7 @@
   var figTabsBound = false;
 
   function figureOrdinals(figs) {
-    var counters = { image: 0, table: 0, circuit: 0, timing: 0 };
+    var counters = { image: 0, table: 0, circuit: 0, timing: 0, mermaid: 0 };
     figs.forEach(function (fig) {
       counters[fig.kind] = (counters[fig.kind] || 0) + 1;
       fig.ordinal = counters[fig.kind];
@@ -7835,7 +7835,7 @@
   }
 
   function figureKindLabel(kind) {
-    return kind === 'image' ? '图片' : (kind === 'circuit' ? '电路' : (kind === 'timing' ? '时序图' : '表格'));
+    return kind === 'image' ? '图片' : (kind === 'circuit' ? '电路' : (kind === 'timing' ? '时序图' : (kind === 'mermaid' ? 'Mermaid 图' : '表格')));
   }
 
   function renderFiguresPanel(md) {
@@ -7862,7 +7862,7 @@
       var filter = tab.getAttribute('data-fig-filter') || 'all';
       var total = filter === 'all' ? allFigs.length : allFigs.filter(function (fig) { return fig.kind === filter; }).length;
       tab.classList.toggle('active', filter === figureFilter);
-      tab.textContent = ({ all: '全部', image: '图片', circuit: '电路', table: '表格' })[filter] + ' ' + total;
+      tab.textContent = ({ all: '全部', image: '图片', circuit: '电路', mermaid: 'Mermaid', table: '表格' })[filter] + ' ' + total;
     });
 
     listEl.innerHTML = '';
@@ -7870,16 +7870,19 @@
     if (emptyEl) {
       emptyEl.style.display = figs.length ? 'none' : 'block';
       emptyEl.textContent = figureFilter === 'all'
-        ? '当前文档还没有图片、电路或表格'
+        ? '当前文档还没有图片、电路、Mermaid 或表格'
         : '当前文档还没有' + figureKindLabel(figureFilter);
     }
     figs.forEach(function (fig) {
       var isImage = fig.kind === 'image';
       var isCircuit = fig.kind === 'circuit';
+      var isMermaid = fig.kind === 'mermaid';
+      var isTiming = fig.kind === 'timing';
+      var isFigureKind = !fig.kind || fig.kind !== 'table';
       var item = document.createElement('div');
       item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
       item.setAttribute('data-fig-index', String(fig.index));
-      item.title = fig.kind === 'image' ? (fig.src || '图片') : (isCircuit ? (fig.src || '电路') : '表格 ' + fig.ordinal);
+      item.title = isImage ? (fig.src || '图片') : (isCircuit ? (fig.src || '电路') : (isMermaid ? 'Mermaid 图' : (isTiming ? '时序图' : '表格 ' + fig.ordinal)));
 
       var media = document.createElement('div');
       media.className = 'fig-thumb' + (isImage ? '' : (isCircuit ? ' is-circuit' : ' is-table'));
@@ -7906,14 +7909,14 @@
         img.addEventListener('error', function () { img.remove(); });
         media.appendChild(img);
       } else {
-        media.innerHTML = '<span class="fig-thumb-icon">▦</span>';
+        media.innerHTML = '<span class="fig-thumb-icon">' + (isMermaid ? '◇' : '▦') + '</span>';
       }
 
       var body = document.createElement('div');
       body.className = 'fig-item-body';
       body.innerHTML =
-        '<div class="fig-item-head"><span class="fig-no">' + (isImage || isCircuit ? '图 ' : '表 ') + fig.ordinal +
-        '</span><span class="fig-src">' + SF.escapeHtml(isCircuit ? SF.basename(fig.src || '') : (isImage ? SF.basename(fig.src || '') : 'Markdown 表格')) +
+        '<div class="fig-item-head"><span class="fig-no">' + (isFigureKind ? '图 ' : '表 ') + fig.ordinal +
+        '</span><span class="fig-src">' + SF.escapeHtml(isCircuit ? SF.basename(fig.src || '') : (isImage ? SF.basename(fig.src || '') : (isMermaid ? 'Mermaid' : (isTiming ? 'WaveDrom' : 'Markdown 表格')))) +
         '</span></div>' +
         '<div class="fig-item-caption' + (fig.caption ? '' : ' empty') + '">' +
         SF.escapeHtml(fig.caption || '（无题注，点击「题注」添加）') + '</div>';
@@ -8069,6 +8072,24 @@
     replaceMarkdown(lines.join('\n'));
     appUndoArmed = true;
     SF.toast('题注已删除');
+  }
+
+  async function openMermaidSource(figure) {
+    if (!figure) return;
+    var source = figure.getAttribute('data-sf-mermaid-src') || '';
+    var figs = SF.markdown.parseFigures(markdownNow());
+    var line = 0;
+    for (var i = 0; i < figs.length; i++) {
+      if (figs[i].kind === 'mermaid' && figs[i].source === source) { line = figs[i].line; break; }
+    }
+    await setView('source');
+    jumpToLine(line);
+  }
+
+  function editMermaidSource(figure) {
+    var source = figure ? (figure.getAttribute('data-sf-mermaid-src') || '') : '';
+    if (!source) return;
+    openMermaidSource(figure);
   }
 
   function editFigureCaption(fig) {
@@ -11004,6 +11025,12 @@
         figItems.push(ctxItem(hasCaption ? '编辑题注…' : '添加题注…', function () { editFigureCaption(docFig); }, { icon: '✎' }));
         if (hasCaption) figItems.push(ctxItem('删除题注', function () { removeFigureCaption(docFig); }, { icon: '⌫', danger: true }));
       }
+      if (figEl.classList && figEl.classList.contains('sf-mermaid')) {
+        figItems.push(ctxItem('复制 Mermaid 源码', function () {
+          copyText(figEl.getAttribute('data-sf-mermaid-src') || '', '已复制 Mermaid 源码');
+        }, { icon: '⧉' }));
+        figItems.push(ctxItem('在源码中查看', function () { editMermaidSource(figEl); }, { icon: '⌨' }));
+      }
       if (figItems.length) groups.push(ctxGroup('图表', figItems));
     }
     if (item) {
@@ -12094,7 +12121,10 @@
       var theme = SF.applyTheme(themeSelect.value);
       store('sf-desk-theme', theme);
       if (SF.wavedrom && SF.wavedrom.refreshAll) SF.wavedrom.refreshAll();
+      if (SF.mermaid && SF.mermaid.refreshAll) SF.mermaid.refreshAll();
       if (SF.regmap && SF.regmap.refreshFigures) SF.regmap.refreshFigures(doc);
+      mdHtmlCache = Object.create(null);
+      mdHtmlCacheOrder = [];
     });
     document.getElementById('btn-open-folder').addEventListener('click', chooseFolder);
     document.getElementById('btn-empty-open').addEventListener('click', chooseFolder);
@@ -13705,7 +13735,7 @@
       anns = annotations.getList();
     } else {
       var holder = document.createElement('div');
-      holder.innerHTML = SF.markdown.render(current.md);
+      holder.innerHTML = await SF.markdown.renderAsync(current.md);
       SF.markdown.ensureHeadingIds(holder);
       numberHeadings(holder, headingNumbering, headingSkipH1);
       rewriteImages(holder);

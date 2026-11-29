@@ -257,6 +257,24 @@ test('图表：附录按字母编号', function () {
   assert.equal(caps[1].textContent.trim(), '表 A-1 测试数据');
 });
 
+test('图表：Mermaid 围栏可被解析为图', function () {
+  const figs = md.parseFigures('```mermaid\ngraph TD\n  A-->B\n```\n\n^ 图 流程\n');
+  assert.equal(figs.length, 1);
+  assert.equal(figs[0].kind, 'mermaid');
+  assert.equal(figs[0].id, 'fig-mermaid-1');
+  assert.ok(figs[0].source.indexOf('graph TD') >= 0);
+  assert.equal(figs[0].caption, '图 流程');
+});
+
+test('图表：Mermaid 回写围栏和题注', function () {
+  const html = '<figure class="sf-mermaid sf-fig" data-fig-kind="mermaid" data-sf-mermaid-src="graph TD; A--&gt;B">' +
+    '<div class="sf-mermaid-canvas"></div><figcaption>图 1-1 流程</figcaption></figure>';
+  const back = md.toMarkdown(html);
+  assert.ok(back.indexOf('```mermaid') >= 0, '缺少 mermaid 围栏：\n' + back);
+  assert.ok(back.indexOf('graph TD; A-->B') >= 0, '源码被改坏：\n' + back);
+  assert.ok(back.indexOf('^ 图 1-1 流程') >= 0, '缺少题注：\n' + back);
+});
+
 test('图表：全局自动编号与 /ref 引用', function () {
   const src = '![A](a.png)\n\n^ 图 3-1 总体\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 2 数据\n\n见 /ref{fig-image-1} 与 /ref{fig-table-1}。\n';
   const div = renderDiv(src);

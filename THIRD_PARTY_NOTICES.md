@@ -21,6 +21,19 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 `LICENSE` 已改为 GNU Affero General Public License v3.0。分发本仓库或其二进制产物时，请一并保留
 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并提供完整对应源码。
 
+## Mermaid
+
+- 来源：<https://github.com/mermaid-js/mermaid>（v11.12.0）
+- 作者：Knut Sveidqvist 与 Mermaid 贡献者
+- 许可证：MIT
+- 许可证全文：[`licenses/mermaid-MIT.txt`](licenses/mermaid-MIT.txt)
+
+内置到本仓库的部分：
+
+- `ui/vendor/mermaid.min.js`：官方发布的 UMD 浏览器包（未修改）。
+- `ui/js/mermaid.js`：本仓库原创的接入层（扫描 ` ```mermaid ` 围栏、调用 Mermaid 渲染、
+  按应用主题重新渲染、保存源码用于 Markdown 回写），不属于 Mermaid 项目。
+
 ## WaveDrom
 
 - 来源：<https://github.com/wavedrom/wavedrom>（v3.8.0）
