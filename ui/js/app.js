@@ -466,7 +466,11 @@
   var navHistory = [];
   var navHistoryRestoring = false;
   var navHistoryHideTimer = 0;
-  var NAV_HISTORY_LIMIT = 30;
+  var navScrollTimer = 0;
+  var navBaselineTimer = 0;
+  var navEditingUntil = 0;
+  var lastNavPosition = null;
+  var NAV_HISTORY_LIMIT = 40;
   var dirty = false;
   var saving = false;
   var saveQueued = false;
@@ -2267,6 +2271,7 @@
   }
   var showTabSeq = 0;
   async function showTab(tab) {
+    if (tab && tab.path !== current.path && !navHistoryRestoring) captureNavLocation();
     var tabSeq = ++showTabSeq;
     if (SF.drawio && current.kind === 'drawio' && current.path && current.path !== tab.path) {
       try { await SF.drawio.flush(); } catch (err) {}
@@ -2441,6 +2446,11 @@
     renderTabs();
     updateSelectionCount();
     restoreTabScroll(tab, restoreView, tabSeq);
+    setTimeout(function () {
+      if (tabSeq !== showTabSeq || navHistoryRestoring) return;
+      lastNavPosition = navSnapshot();
+      updateNavHistoryUI();
+    }, 260);
     setTimeout(function () {
       if (SF.refs && current.path && !current.temp) {
         SF.refs.ensureLoaded().then(syncGraphCitations).catch(function () {});
@@ -9002,10 +9012,60 @@
     if (navHistoryRestoring || !current.path || current.kind !== 'md') return;
     var snapshot = navSnapshot();
     if (!snapshot) return;
+    pushNavPosition(snapshot);
+    scheduleNavBaseline();
+  }
+
+  function pushNavPosition(snapshot) {
+    if (!snapshot) return;
     if (sameNavPlace(navHistory[0], snapshot)) return;
     navHistory.unshift(snapshot);
     if (navHistory.length > NAV_HISTORY_LIMIT) navHistory.length = NAV_HISTORY_LIMIT;
     updateNavHistoryUI();
+  }
+
+  function navMovedEnough(from, to) {
+    if (!from || !to) return false;
+    if (from.path !== to.path || from.view !== to.view) return false;
+    var threshold = Math.max(150, Math.round((window.innerHeight || 800) / 3));
+    if (from.section !== to.section && (from.section || to.section)) return true;
+    if (to.view === 'wysiwyg') return Math.abs((from.y || 0) - (to.y || 0)) >= threshold;
+    var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+    if (Math.abs((from.line || 0) - (to.line || 0)) * lineHeight >= threshold) return true;
+    return to.view === 'split' && Math.abs((from.previewScroll || 0) - (to.previewScroll || 0)) >= threshold;
+  }
+
+  function navSyncBaseline() {
+    if (navHistoryRestoring) return;
+    lastNavPosition = navSnapshot();
+  }
+
+  function scheduleNavBaseline() {
+    clearTimeout(navBaselineTimer);
+    navBaselineTimer = setTimeout(navSyncBaseline, 700);
+  }
+
+  function commitNavScrollPosition() {
+    if (navHistoryRestoring) return;
+    if (Date.now() < navEditingUntil) {
+      navSyncBaseline();
+      return;
+    }
+    var snapshot = navSnapshot();
+    if (!snapshot) return;
+    if (!lastNavPosition || lastNavPosition.path !== snapshot.path || lastNavPosition.view !== snapshot.view) {
+      lastNavPosition = snapshot;
+      return;
+    }
+    if (!navMovedEnough(lastNavPosition, snapshot)) return;
+    pushNavPosition(lastNavPosition);
+    lastNavPosition = snapshot;
+  }
+
+  function scheduleNavScrollCapture() {
+    if (navHistoryRestoring) return;
+    clearTimeout(navScrollTimer);
+    navScrollTimer = setTimeout(commitNavScrollPosition, 450);
   }
 
   function navEntryMeta(entry) {
@@ -9108,6 +9168,7 @@
       }
     } finally {
       navHistoryRestoring = false;
+      lastNavPosition = navSnapshot();
       updateNavHistoryUI();
     }
   }
@@ -9150,6 +9211,11 @@
       event.preventDefault();
       goToNavHistory(0);
     });
+    window.addEventListener('scroll', scheduleNavScrollCapture, { passive: true });
+    if (source) source.addEventListener('scroll', scheduleNavScrollCapture, { passive: true });
+    if (preview) preview.addEventListener('scroll', scheduleNavScrollCapture, { passive: true });
+    if (doc) doc.addEventListener('input', function () { navEditingUntil = Date.now() + 600; });
+    if (source) source.addEventListener('input', function () { navEditingUntil = Date.now() + 600; });
     updateNavHistoryUI();
   }
 
