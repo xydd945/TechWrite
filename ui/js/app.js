@@ -1027,6 +1027,7 @@
   var APP_UNDO_LIMIT = 40;
   var appUndoSuppress = false;
   var appUndoArmed = false;
+  var appUndoBusy = false;
 
   function cloneJson(value) {
     try { return value == null ? value : JSON.parse(JSON.stringify(value)); } catch (e) { return null; }
@@ -1072,6 +1073,7 @@
   }
 
   async function undoAppEdit() {
+    if (appUndoBusy) return false;
     if (!appUndoStack.length) return false;
     if (!current.path || !isEditable() || current.kind !== 'md') return false;
     var entry = appUndoStack[appUndoStack.length - 1];
@@ -1080,6 +1082,7 @@
       return false;
     }
     appUndoStack.pop();
+    appUndoBusy = true;
     appUndoArmed = false;
     appUndoSuppress = true;
     try {
@@ -1110,6 +1113,7 @@
       return true;
     } finally {
       appUndoSuppress = false;
+      appUndoBusy = false;
       appUndoArmed = appUndoStack.length > 0;
     }
   }
@@ -1138,12 +1142,6 @@
       captureAppUndo('图谱设置');
     }
   }, true);
-  function isTextEditingFocus() {
-    var ae = document.activeElement;
-    if (!ae) return false;
-    if (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') return true;
-    return !!ae.isContentEditable;
-  }
   function deleteGraphNode(node) {
     if (!node) return false;
     if (node.type === 'note') {
@@ -1801,12 +1799,6 @@
 
   /* ---------- 标题层级编号 ---------- */
   var HEADING_NUMBER_STYLES = ['none', 'decimal', 'decimal-dot', 'chinese', 'roman'];
-  var ROMAN_TABLE = [
-    [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
-    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
-    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
-  ];
-  var CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   var lastHeadingDecorSig = null;
   var HEADING_NUMBER_PATTERNS = [
     /^\s*\d+(?:\.\d+)+[.、．)）]?\s*/,
@@ -1820,54 +1812,6 @@
 
   function normalizeHeadingNumbering(value) {
     return HEADING_NUMBER_STYLES.indexOf(value) >= 0 ? value : 'none';
-  }
-  function romanNumber(value) {
-    var n = Math.floor(value || 0);
-    if (n <= 0) return 'I';
-    if (n > 3999) return String(n);
-    var out = '';
-    ROMAN_TABLE.forEach(function (pair) {
-      while (n >= pair[0]) { out += pair[1]; n -= pair[0]; }
-    });
-    return out;
-  }
-  function chineseNumber(value) {
-    var n = Math.floor(value || 0);
-    if (n <= 0) return '零';
-    if (n < 10) return CN_DIGITS[n];
-    if (n < 20) return '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
-    if (n < 100) return CN_DIGITS[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
-    return String(n);
-  }
-  function alphaNumber(value) {
-    var n = Math.floor(value || 1);
-    var out = '';
-    while (n > 0) {
-      var r = (n - 1) % 26;
-      out = String.fromCharCode(65 + r) + out;
-      n = Math.floor((n - 1) / 26);
-    }
-    return out || 'A';
-  }
-  function formatHeadingNumber(style, path) {
-    if (style === 'decimal') return path.join('.');
-    if (style === 'decimal-dot') return path.join('.') + '.';
-    if (style === 'chinese') {
-      return path.map(function (n, i) {
-        if (i === 0) return chineseNumber(n) + '、';
-        if (i === 1) return '（' + chineseNumber(n) + '）';
-        if (i === 2) return n + '.';
-        return '（' + n + '）';
-      }).join('');
-    }
-    if (style === 'roman') {
-      return path.map(function (n, i) {
-        if (i === 0) return romanNumber(n) + '.';
-        if (i === 1) return alphaNumber(n) + '.';
-        return n + '.';
-      }).join('');
-    }
-    return path.join('.');
   }
   function firstHeadingTextNode(heading) {
     if (!heading) return null;
@@ -1907,8 +1851,12 @@
   }
   function clearHeadingNumbers(root) {
     if (!root) return;
+    /* 历史版本把编号写成了 <span class="sf-heading-no">，迁移时一并清掉。 */
     $$('.sf-heading-no', root).forEach(function (el) {
       if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    $$('[data-sf-heading-no]', root).forEach(function (el) {
+      el.removeAttribute('data-sf-heading-no');
     });
     $$('h1,h2,h3,h4,h5,h6', root).forEach(function (heading) {
       if (!heading._sfManualHeadingPrefix) return;
@@ -1927,55 +1875,46 @@
     var match = text.match(/^\s*(?:附录|Appendix)\s*([A-Z])\b/i);
     return match ? match[1].toUpperCase() : '';
   }
-  function numberHeadings(root, style, skipH1) {
+  /* 标题里的可见文字（不含历史编号 span；零宽占位不算内容）。 */
+  function headingPlainText(heading) {
+    function plain(root) {
+      return String(root.textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
+    }
+    /* 新机制下正文里没有编号节点，直接用 textContent；只有旧文档残留 span
+       时才需要克隆剔除，避免每次键入都为每个标题做一次深拷贝。 */
+    if (!heading.querySelector('.sf-heading-no')) return plain(heading);
+    var clone = heading.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    return plain(clone);
+  }
+  function headingHasEmbed(heading) {
+    return !!heading.querySelector('img,hr,table,pre,figure,video,audio,ul,ol');
+  }
+  /* 编号只写到 data-sf-heading-no 属性上，由 CSS ::before 显示；正文 DOM 里
+     没有编号节点，回车分裂/选择/复制都碰不到它。stripLegacy 只在从 Markdown
+     渲染时开启，用于清理旧版写进正文的编号前缀（编辑过程中绝不改标题文字）。 */
+  function numberHeadings(root, style, skipH1, stripLegacy) {
     if (!root) return;
     clearHeadingNumbers(root);
     style = normalizeHeadingNumbering(style);
     if (style === 'none') return;
     var headings = $$('h1,h2,h3,h4,h5,h6', root);
-    if (skipH1) {
-      headings = headings.filter(function (heading) {
-        return heading.tagName !== 'H1';
-      });
-    }
     if (!headings.length) return;
-    var stack = [];
-    var topCount = 0;
-    headings.forEach(function (heading) {
-      var level = parseInt(heading.tagName.charAt(1), 10) || 1;
-      var appendix = appendixHeadingLetter(heading);
-      while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-      var current;
-      if (!stack.length) {
-        if (appendix) {
-          current = appendix;
-        } else {
-          topCount += 1;
-          current = topCount;
-        }
-      } else {
-        var parent = stack[stack.length - 1];
-        parent.children += 1;
-        current = parent.children;
-      }
-      var path = stack.map(function (entry) { return entry.count; });
-      path.push(current);
-      var numberText = formatHeadingNumber(style, path);
-      if (style !== 'chinese') numberText += ' ';
-      /* 附录标题本身已经含“附录 A”，不再重复插一个 A。 */
-      var appendixHeading = !!appendix && level === 2 && !stack.length;
-      if (appendixHeading) numberText = '';
-      if (numberText) stripHeadingNumber(heading, numberText);
-      if (numberText) {
-        var label = document.createElement('span');
-        label.className = 'sf-heading-no';
-        label.setAttribute('contenteditable', 'false');
-        label.setAttribute('spellcheck', 'false');
-        label.setAttribute('aria-hidden', 'true');
-        label.textContent = numberText;
-        heading.insertBefore(label, heading.firstChild);
-      }
-      stack.push({ level: level, count: current, children: 0 });
+    var entries = headings.map(function (heading) {
+      return {
+        level: parseInt(heading.tagName.charAt(1), 10) || 1,
+        appendix: appendixHeadingLetter(heading),
+        empty: !headingPlainText(heading) && !headingHasEmbed(heading)
+      };
+    });
+    var numbers = SF.headingNumber.compute(entries, style, skipH1);
+    headings.forEach(function (heading, index) {
+      var numberText = numbers[index];
+      if (!numberText) return;
+      if (stripLegacy) stripHeadingNumber(heading, numberText);
+      heading.setAttribute('data-sf-heading-no', numberText);
     });
   }
 
@@ -1983,53 +1922,18 @@
     var parts = [headingNumbering, headingSkipH1 ? '1' : '0'];
     var headings = root ? root.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
     for (var i = 0; i < headings.length; i++) {
-      var label = headings[i].querySelector('.sf-heading-no');
-      parts.push(headings[i].tagName + (label ? '#' + label.textContent : ''));
+      var heading = headings[i];
+      var number = heading.getAttribute('data-sf-heading-no') || '';
+      /* 空标题不编号；输入文字后指纹变化（…E → …T），触发一次重编号让编号出现。 */
+      var hasText = !!headingPlainText(heading) || headingHasEmbed(heading);
+      parts.push(SF.headingNumber.decorKey(heading.tagName, number, hasText));
     }
     return parts.join('|');
   }
-  function applyDocHeadingNumbers() {
-    numberHeadings(doc, headingNumbering, headingSkipH1);
+  function applyDocHeadingNumbers(stripLegacy) {
+    numberHeadings(doc, headingNumbering, headingSkipH1, !!stripLegacy);
     lastHeadingDecorSig = headingDecorSignature(doc);
   }
-  /* 编号 span 插在标题最前面时，contenteditable 的光标可能停在它前面；
-     把光标移到编号之后，避免后续输入跑到编号前面、甚至被当成标题内容。 */
-  function placeCaretAfterHeadingNumber() {
-    var sel = window.getSelection();
-    if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
-    var range = sel.getRangeAt(0);
-    if (!doc.contains(range.startContainer)) return;
-    var node = range.startContainer;
-    var host = node.nodeType === 3 ? node.parentNode : node;
-    var heading = host && host.closest ? host.closest('h1,h2,h3,h4,h5,h6') : null;
-    if (!heading || !doc.contains(heading)) return;
-    var label = heading.querySelector('.sf-heading-no');
-    if (!label) return;
-    var caret = document.createRange();
-    caret.setStart(range.startContainer, range.startOffset);
-    caret.collapse(true);
-    var labelStart = document.createRange();
-    labelStart.selectNode(label);
-    /* 光标在编号之前或编号内部（常见于 /h1 转块、formatBlock 把光标放到标题开头）
-       时，后续输入会写进不可编辑的编号 span，下一次重编号可能把它清掉。
-       必须把光标放进编号后的可编辑文本节点；直接 setStartAfter(label) 会被
-       浏览器归一化成编号文本节点的末尾，仍然落在 contenteditable=false 里。 */
-    var insideLabel = label.contains(range.startContainer);
-    if (insideLabel || caret.compareBoundaryPoints(Range.START_TO_START, labelStart) <= 0) {
-      var next = label.nextSibling;
-      if (!next || next.nodeType !== 3) {
-        next = document.createTextNode('\u200b');
-        label.parentNode.insertBefore(next, label.nextSibling);
-      }
-      if (!next.nodeValue) next.nodeValue = '\u200b';
-      var after = document.createRange();
-      after.setStart(next, next.nodeValue === '\u200b' ? 1 : 0);
-      after.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(after);
-    }
-  }
-
   async function renderDoc() {
     var seq = ++docRenderSeq;
     var md = current.md;
@@ -2037,7 +1941,7 @@
     if (seq !== docRenderSeq || md !== current.md) return;
     doc.innerHTML = html;
     SF.markdown.ensureHeadingIds(doc);
-    applyDocHeadingNumbers();
+    applyDocHeadingNumbers(true);
     if (SF.tableResize) SF.tableResize.enhance(doc);
     rewriteImages(doc);
     applyTermExclusions(doc);
@@ -2066,7 +1970,7 @@
     if (seq !== previewRenderSeq || md !== current.md) return;
     preview.innerHTML = html;
     SF.markdown.ensureHeadingIds(preview);
-    numberHeadings(preview, headingNumbering, headingSkipH1);
+    numberHeadings(preview, headingNumbering, headingSkipH1, true);
     if (SF.tableResize) SF.tableResize.enhance(preview);
     rewriteImages(preview);
     applyTermExclusions(preview);
@@ -2305,6 +2209,7 @@
   var showTabSeq = 0;
   async function showTab(tab) {
     if (tab && tab.path !== current.path && !navHistoryRestoring) captureNavLocation();
+    var previousPath = current.path;
     var tabSeq = ++showTabSeq;
     if (SF.drawio && current.kind === 'drawio' && current.path && current.path !== tab.path) {
       try { await SF.drawio.flush(); } catch (err) {}
@@ -2337,6 +2242,11 @@
       file: tab.file || null
     };
     dirty = resolved.dirty;
+    /* 撤销记录只对生成它的文档有效：切换文档时清空，避免旧记录吞掉 Ctrl+Z。 */
+    if (previousPath !== current.path) {
+      appUndoStack.length = 0;
+      appUndoArmed = false;
+    }
     docTitle.textContent = current.title;
     docPath.textContent = current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path);
     docPath.title = current.temp ? (current.fileName || current.title) : cleanPath(current.path);
@@ -6946,6 +6856,7 @@
     renderActivityOrder();
     bindSettingsSections();
     syncGraphSettingsControls();
+    syncEdgeSemanticUI();
     var select = document.getElementById('settings-reg-split');
     if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
     var numberingSelect = document.getElementById('settings-heading-numbering');
@@ -9348,6 +9259,9 @@
   }
   function revealGraphNode(id) {
     if (!id) return false;
+    /* 全屏图谱时正文在画面外，先退出全屏再定位，否则“到源/目的节点”
+       看起来没有反应。 */
+    exitKbFullscreenForAction();
     var text = String(id);
     var at = text.indexOf(':');
     if (at < 0) return false;
@@ -10095,7 +10009,6 @@
       if (headingDecorSignature(doc) !== lastHeadingDecorSig) applyDocHeadingNumbers();
       if (SF.tableResize) SF.tableResize.enhance(doc);
     });
-    placeCaretAfterHeadingNumber();
   }, 160);
 
   doc.addEventListener('click', function (event) {
@@ -10148,6 +10061,9 @@
   doc.addEventListener('compositionend', function () {
     composing = false;
     scheduleTermMarks();
+    /* 中文输入法组合结束后不会再触发一次普通 input：标题从空变有文字，
+       编号需要靠这次装饰刷新才会出现。 */
+    scheduleLiveDecorations();
   });
 
   function outlineSignature() {
@@ -11708,11 +11624,11 @@
           if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
         }, { id: 'graph.delete-node', icon: '⌫', danger: true, rank: 2, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该标题节点' }));
       } else if (type === 'file') {
-        nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        nodeItems.push(ctxItem('打开文档', function () { exitKbFullscreenForAction(); openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
         if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉', rank: 2 }));
         nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
       } else if (type === 'doc') {
-        if (!node.root) nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        if (!node.root) nodeItems.push(ctxItem('打开文档', function () { exitKbFullscreenForAction(); openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
         if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉' }));
         nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { id: 'graph.link', icon: '↗' }));
         if (!node.root) nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
@@ -12098,7 +12014,10 @@
       ctxSubEl.id = 'ctx-submenu';
       ctxSubEl.className = 'hidden';
       ctxSubEl.setAttribute('role', 'menu');
-      document.body.appendChild(ctxSubEl);
+      /* 与主菜单同父：全屏时主菜单在 #kb-panel 里，子菜单挂在 body 上会被
+         原生子树的渲染挡住，条目看起来“点不到”。 */
+      var host = (ctxMenuEl && ctxMenuEl.parentNode) || document.body;
+      host.appendChild(ctxSubEl);
     }
     return ctxSubEl;
   }
@@ -12433,7 +12352,7 @@
 
   /* 原生全屏只渲染全屏元素子树；菜单/弹窗若留在 body 会被挡在顶层之外。 */
   var FULLSCREEN_OVERLAY_IDS = [
-    'context-menu', 'editor-node-popover',
+    'context-menu', 'ctx-submenu', 'editor-node-popover',
     'node-link-editor', 'node-delete-editor', 'edge-delete-editor',
     'settings-editor', 'help-editor', 'annot-editor', 'term-editor',
     'link-editor', 'cite-editor', 'ref-item-editor', 'toast', 'hover-card'
@@ -12459,6 +12378,20 @@
     button.title = active ? '退出全屏显示思维导图' : '全屏显示思维导图';
     button.setAttribute('aria-pressed', active ? 'true' : 'false');
     moveFullscreenOverlays(active);
+  }
+  function exitKbFullscreenForAction() {
+    if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel' &&
+        document.exitFullscreen) {
+      try { document.exitFullscreen(); } catch (e) {}
+    }
+  }
+  /* 分级连线开关与图例共用同一状态；图谱未初始化时按默认开启处理。 */
+  function syncEdgeSemanticUI() {
+    var toggle = document.getElementById('kb-edge-semantic');
+    var on = kbMap && kbMap.edgeSemanticEnabled ? kbMap.edgeSemanticEnabled() : true;
+    if (toggle) toggle.checked = !!on;
+    var legend = document.getElementById('kb-edge-legend');
+    if (legend) legend.classList.toggle('hidden', !on);
   }
   function toggleKbFullscreen() {
     var panel = document.getElementById('kb-panel');
@@ -12980,6 +12913,15 @@
           applyGraphForceLive();
         });
       }
+      var semanticToggle = document.getElementById('kb-edge-semantic');
+      if (semanticToggle) {
+        semanticToggle.addEventListener('change', function () {
+          if (kbMap && kbMap.setEdgeSemantic) kbMap.setEdgeSemantic(semanticToggle.checked);
+          syncEdgeSemanticUI();
+          applyGraphForceLive();
+        });
+      }
+      syncEdgeSemanticUI();
       var fieldPresetSelect = document.getElementById('kb-field-preset');
       if (fieldPresetSelect) {
         fieldPresetSelect.addEventListener('change', function () {
@@ -13087,8 +13029,24 @@
 
     document.addEventListener('keydown', function (event) {
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
-        /* 文字输入交给原生撤销；应用命令后即使焦点回到编辑器，也优先撤销应用操作。 */
-        if ((!isTextEditingFocus() || appUndoArmed) && appUndoStack.length) {
+        /* 应用撤销只在“刚执行过应用命令”时接管；输入过文字后一律交原生撤销，
+           否则点一下侧栏/工具栏再按 Ctrl+Z 会回退到很早的快照，吞掉中间输入。 */
+        var undoState = null;
+        var sameAsTop = function (entry) {
+          if (undoState === null) undoState = snapshotDocumentState();
+          return !!undoState && sameSnapshot(entry, undoState);
+        };
+        var action = SF.undoPolicy.decide({
+          stack: appUndoStack,
+          armed: appUndoArmed,
+          currentPath: current.path,
+          sameAsTop: sameAsTop
+        });
+        if (action === 'skip') {
+          /* 栈顶是侧栏 pointerdown 留下的空记录：弹出后把这次按键交还原生撤销 */
+          SF.undoPolicy.dropNoopEntries(appUndoStack, sameAsTop);
+          appUndoArmed = false;
+        } else if (action === 'app') {
           event.preventDefault();
           undoAppEdit();
         }
@@ -13721,25 +13679,14 @@
     var now = currentBlockEl();
     if (now) {
       doc.focus();
-      if (/^H[1-6]$/.test(now.tagName)) applyDocHeadingNumbers();
-      var label = now.querySelector('.sf-heading-no');
-      if (/^H[1-6]$/.test(now.tagName) && label) {
-        var anchor = label.nextSibling;
-        if (!anchor || anchor.nodeType !== 3) {
-          anchor = document.createTextNode('\u200b');
-          now.insertBefore(anchor, label.nextSibling);
-        }
-        if (!anchor.nodeValue) anchor.nodeValue = '\u200b';
-        var headingCaret = document.createRange();
-        headingCaret.setStart(anchor, anchor.nodeValue === '\u200b' ? 1 : 0);
-        headingCaret.collapse(true);
-        var live = window.getSelection();
-        live.removeAllRanges();
-        live.addRange(headingCaret);
+      if (/^H[1-6]$/.test(now.tagName)) {
+        applyDocHeadingNumbers();
+        /* 空标题（只有占位 <br>）把光标放到标题内开头：写在 <br> 之前，
+           序列化不会留下前导硬换行。非空标题保持原光标位置。 */
+        if (!headingPlainText(now) && !headingHasEmbed(now)) focusStartOf(now);
       } else {
         focusEnd(now);
       }
-      placeCaretAfterHeadingNumber();
     }
     if (!now || now.tagName.toLowerCase() !== tag) {
       /* 极端情况下 formatBlock 不生效：保留原内容换标签，不能把文字清空。 */
@@ -13830,7 +13777,7 @@
       beginRegInsert(id === 'reggroup' ? 'group' : (id === 'regtable' ? 'table' : 'register'));
       return;
     }
-    if (id === 'h1' || id === 'h2' || id === 'h3' || id === 'h4') {
+    if (/^h[1-6]$/.test(id)) {
       setBlockTag(block, id);
     } else if (id === 'p' || id === 'quote') {
       setBlockTag(block, id === 'p' ? 'p' : 'blockquote');
@@ -13933,7 +13880,6 @@
       if (SF.tableResize) SF.tableResize.enhance(doc);
       if (SF.listmap) SF.listmap.enhance(doc);
     });
-    placeCaretAfterHeadingNumber();
     if (view === 'split') schedulePreview();
     if (kbMap) scheduleNodeGraph(40, true);
   }
@@ -14109,7 +14055,7 @@
       var holder = document.createElement('div');
       holder.innerHTML = await SF.markdown.renderAsync(current.md);
       SF.markdown.ensureHeadingIds(holder);
-      numberHeadings(holder, headingNumbering, headingSkipH1);
+      numberHeadings(holder, headingNumbering, headingSkipH1, true);
       rewriteImages(holder);
       wrapTermsIn(holder);
       articleHtml = holder.innerHTML;

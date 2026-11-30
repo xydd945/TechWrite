@@ -29,6 +29,12 @@ window.SF.links = (function () {
     return '[[n:' + id + '|' + cleanLabel(label, 120) + ']]';
   }
 
+  /* 锚点（零宽跳转目标）与静态节点是两种标记：锚点必须写回 `[[anchor:…]]`，
+     写成 `[[n:…]]` 会在下次渲染时把 label 显示成正文。 */
+  function anchorMarker(id, label) {
+    return '[[anchor:' + id + '|' + cleanLabel(label, 120) + ']]';
+  }
+
   function staticSpan(id, label) {
     return '<a class="sf-anchor sf-static" id="' + SF.escapeHtml(id) + '"' +
       ' data-anchor-id="' + SF.escapeHtml(id) + '"' +
@@ -422,6 +428,7 @@ window.SF.links = (function () {
     cleanLabel: cleanLabel,
     newAnchorId: newAnchorId,
     marker: marker,
+    anchorMarker: anchorMarker,
     preprocessMarkdown: preprocessMarkdown,
     parseAnchors: parseAnchors,
     parseLinks: parseLinks,

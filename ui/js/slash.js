@@ -15,6 +15,8 @@ window.SF.createSlashMenu = function (options) {
     { id: 'h2', label: '标题 2', hint: 'H2', icon: 'H2', group: '块', keywords: 'h2 二级标题 heading biaoti' },
     { id: 'h3', label: '标题 3', hint: 'H3', icon: 'H3', group: '块', keywords: 'h3 三级标题 heading biaoti' },
     { id: 'h4', label: '标题 4', hint: 'H4', icon: 'H4', group: '块', keywords: 'h4 四级标题 heading biaoti' },
+    { id: 'h5', label: '标题 5', hint: 'H5', icon: 'H5', group: '块', keywords: 'h5 五级标题 heading biaoti' },
+    { id: 'h6', label: '标题 6', hint: 'H6', icon: 'H6', group: '块', keywords: 'h6 六级标题 heading biaoti' },
     { id: 'p', label: '正文段落', hint: 'P', icon: '¶', group: '块', keywords: 'p 正文 段落 paragraph body text duanluo' },
     { id: 'ul', label: '无序列表', hint: 'UL', icon: '•', group: '块', keywords: 'ul 无序 列表 bullet list liebiao' },
     { id: 'ol', label: '有序列表', hint: 'OL', icon: '1.', group: '块', keywords: 'ol 有序 编号 列表 ordered list liebiao' },

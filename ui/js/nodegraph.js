@@ -58,6 +58,9 @@ window.SF.nodegraph = (function () {
   var nodeShapeSettings = { note: 'diamond', cite: 'circle', basic: 'triangle' };
   var edgeMatrixCustom = false;
   var edgeColorScheme = 'semantic';
+  var EDGE_SEMANTIC_KEY = 'sf-nodegraph-edge-semantic';
+  var edgeSemantic = true;
+  try { edgeSemantic = localStorage.getItem(EDGE_SEMANTIC_KEY) !== '0'; } catch (e0) {}
   var EDGE_COLOR_SCHEMES = [
     { key: 'semantic', label: '语义跟随' },
     { key: 'hierarchy', label: '层级暖冷' },
@@ -3071,6 +3074,63 @@ window.SF.nodegraph = (function () {
       }
       return edgeDefaultColor(fromType, toType);
     }
+    /* ---------- 分级连线：结构 / 同文档跨级 / 跨文档 ---------- */
+    function semanticEndpoint(n) {
+      if (!n) return null;
+      var doc = n.path || '';
+      if (!doc) {
+        if (n.type === 'url' && n.url) doc = 'url:' + n.url;
+        else doc = options.getCurrentPath ? String(options.getCurrentPath() || '') : '';
+      }
+      return {
+        id: n.id || '',
+        parentId: n.parentId || '',
+        type: n.type || '',
+        docPath: doc,
+        headingLevel: n.headingLevel || n.level || 0
+      };
+    }
+    function edgeSemanticKind(e) {
+      if (!edgeSemantic || !SF.edgeKind || !e) return '';
+      var a = nodeById(e.from);
+      var b = e.to && e.to.id ? nodeById(e.to.id) : null;
+      return SF.edgeKind.classify(e, semanticEndpoint(a), semanticEndpoint(b));
+    }
+    function edgeSemanticStyle(e, active) {
+      var kind = edgeSemanticKind(e);
+      if (!kind) return null;
+      var a = nodeById(e.from);
+      var b = e.to && e.to.id ? nodeById(e.to.id) : null;
+      var span = SF.edgeKind ? SF.edgeKind.levelSpan(semanticEndpoint(a), semanticEndpoint(b)) : 0;
+      var st = {
+        kind: kind, color: '#c9c2b8', width: 1.2, alpha: 0.55,
+        dash: 0, gap: 0, arrow: false
+      };
+      if (kind === 'cross-level') {
+        st.color = '#b26a2c';
+        st.width = span >= 2 ? 2.8 : 2.4;
+        st.alpha = 1;
+        st.arrow = true;
+      } else if (kind === 'cross-doc') {
+        st.color = '#2f7d8c';
+        st.width = 2.2;
+        st.alpha = 0.95;
+        st.dash = 6;
+        st.gap = 4;
+        st.arrow = true;
+      }
+      if (active) {
+        st.width = Math.max(st.width, 2.6) + 0.4;
+        st.alpha = 1;
+      }
+      return st;
+    }
+    function edgeSemanticLabel(kind) {
+      if (kind === 'structure') return '结构边';
+      if (kind === 'cross-level') return '同文档跨级';
+      if (kind === 'cross-doc') return '跨文档/外链';
+      return '';
+    }
     function graphPaletteInfo() {
       var list = Object.keys(GRAPH_PALETTES).map(function (key) {
         return { key: key, label: GRAPH_PALETTES[key].label };
@@ -3874,17 +3934,26 @@ window.SF.nodegraph = (function () {
         c2y = ty1 - uy * k + ux * offset;
       }
       ctx.save();
-      ctx.globalAlpha = dimmed ? (isTreeEdge ? 0.16 : 0.14) : (isTreeEdge ? 0.9 : 1);
-      /* 边色统一由连线关系矩阵决定；虚线/透明只表达连接类型。 */
-      ctx.strokeStyle = edgeColorFor(e);
-      ctx.lineWidth = isTreeEdge
-        ? edgeWidthFor(e, active, b)
-        : Math.max(0.4, active ? 2.6 : (e.explicit ? 1.9 : 1.1));
-      if (isTreeEdge) {
-        if (e.promoted) ctx.setLineDash([5, 4]);
-        else ctx.setLineDash([]);
+      var sem = edgeSemanticStyle(e, active);
+      if (sem) {
+        /* 语义模式：编号/关系决定颜色与线型，不再依赖连线矩阵。 */
+        ctx.globalAlpha = dimmed ? 0.14 : sem.alpha;
+        ctx.strokeStyle = sem.color;
+        ctx.lineWidth = sem.width;
+        ctx.setLineDash(sem.dash ? [sem.dash, sem.gap] : []);
       } else {
-        ctx.setLineDash(e.explicit ? [] : [4, 4]);
+        ctx.globalAlpha = dimmed ? (isTreeEdge ? 0.16 : 0.14) : (isTreeEdge ? 0.9 : 1);
+        /* 边色统一由连线关系矩阵决定；虚线/透明只表达连接类型。 */
+        ctx.strokeStyle = edgeColorFor(e);
+        ctx.lineWidth = isTreeEdge
+          ? edgeWidthFor(e, active, b)
+          : Math.max(0.4, active ? 2.6 : (e.explicit ? 1.9 : 1.1));
+        if (isTreeEdge) {
+          if (e.promoted) ctx.setLineDash([5, 4]);
+          else ctx.setLineDash([]);
+        } else {
+          ctx.setLineDash(e.explicit ? [] : [4, 4]);
+        }
       }
       ctx.beginPath();
       ctx.moveTo(sx1, sy1);
@@ -3892,9 +3961,10 @@ window.SF.nodegraph = (function () {
       ctx.stroke();
       e._pts = sampleCubic(sx1, sy1, c1x, c1y, c2x, c2y, tx1, ty1, 16);
       ctx.setLineDash([]);
-      if (!isTreeEdge && (e.explicit || e.auto)) {
+      var drawArrow = sem ? sem.arrow : (!isTreeEdge && (e.explicit || e.auto));
+      if (drawArrow) {
         var angle = Math.atan2(ty1 - c2y, tx1 - c2x);
-        ctx.fillStyle = edgeColorFor(e);
+        ctx.fillStyle = sem ? sem.color : edgeColorFor(e);
         ctx.beginPath();
         ctx.moveTo(tx1, ty1);
         ctx.lineTo(tx1 - Math.cos(angle - 0.42) * 8, ty1 - Math.sin(angle - 0.42) * 8);
@@ -4260,17 +4330,27 @@ window.SF.nodegraph = (function () {
       var isTree = !!e.tree;
       var active = focusEdges[e.id] === true;
       var b = nodeById(e.to && e.to.id);
-      var color, alpha, width, dash, gap;
-      if (isTree) {
+      var sem = edgeSemanticStyle(e, active);
+      var color, alpha, width, dash, gap, arrow;
+      if (sem) {
+        color = sem.color;
+        alpha = sem.alpha;
+        width = sem.width;
+        dash = sem.dash;
+        gap = sem.gap;
+        arrow = sem.arrow;
+      } else if (isTree) {
         color = edgeColorFor(e);
         alpha = 0.9;
         width = edgeWidthFor(e, active, b);
         dash = e.promoted ? 5 : 0;
         gap = e.promoted ? 4 : 0;
+        arrow = false;
       } else {
         color = edgeColorFor(e);
         alpha = e.explicit ? 1 : 0.72;
         width = Math.max(0.4, active ? 2.6 : (e.explicit ? 1.9 : 1.1));
+        arrow = !!(e.explicit || e.auto);
         if (!e.explicit) { dash = 4; gap = 4; }
       }
       var paint = pixiColor(color, 0x5e6c80, 1);
@@ -4281,7 +4361,7 @@ window.SF.nodegraph = (function () {
         width: Math.max(0.35, width / scale),
         dash: dash ? dash / scale : 0,
         gap: gap ? gap / scale : 0,
-        arrow: !isTree && (e.explicit || e.auto),
+        arrow: arrow,
         arrowSize: 8 / scale
       };
     }
@@ -4743,7 +4823,9 @@ window.SF.nodegraph = (function () {
       if (hoverEdge) {
         var ea = nodeById(hoverEdge.from);
         var eb = nodeById(hoverEdge.to && hoverEdge.to.id);
-        lines = [(hoverEdge.explicit ? '主动连接' : (hoverEdge.tree ? '层级连接' : '被动连接')) + ' · ' +
+        var edgeKindText = edgeSemanticLabel(edgeSemanticKind(hoverEdge));
+        lines = [(hoverEdge.explicit ? '主动连接' : (hoverEdge.tree ? '层级连接' : '被动连接')) +
+          (edgeKindText ? ' · ' + edgeKindText : '') + ' · ' +
           (ea ? ea.title : hoverEdge.from) + ' → ' + (eb ? eb.title : '')];
         if (hoverEdge.explicit) lines.push('点击边可删除连接，节点保留');
       } else {
@@ -4916,7 +4998,8 @@ window.SF.nodegraph = (function () {
         if (!e || !e.to || e.to.kind !== 'node') return;
         var a = nodeById(e.from), b = nodeById(e.to.id);
         if (!a || !b || a === b) return;
-        c.strokeStyle = e.tree ? 'rgba(65,90,119,.34)' : (e.promoted ? 'rgba(154,123,79,.3)' : 'rgba(110,104,90,.2)');
+        var semMini = edgeSemanticStyle(e, false);
+        c.strokeStyle = semMini ? semMini.color : (e.tree ? 'rgba(65,90,119,.34)' : (e.promoted ? 'rgba(154,123,79,.3)' : 'rgba(110,104,90,.2)'));
         c.beginPath();
         c.moveTo(a.x * s + ox, a.y * s + oy);
         c.lineTo(b.x * s + ox, b.y * s + oy);
@@ -7921,6 +8004,13 @@ window.SF.nodegraph = (function () {
       setNodeShapes: setNodeShapes,
       edgeSchemeInfo: edgeSchemeInfo,
       setEdgeColorScheme: setEdgeColorScheme,
+      edgeSemanticEnabled: function () { return !!edgeSemantic; },
+      setEdgeSemantic: function (enabled) {
+        edgeSemantic = !!enabled;
+        try { localStorage.setItem(EDGE_SEMANTIC_KEY, edgeSemantic ? '1' : '0'); } catch (e) {}
+        draw();
+        return edgeSemantic;
+      },
       paletteInfo: graphPaletteInfo,
       setPalette: graphSetPalette,
       setEdgeWidth: function (value) {

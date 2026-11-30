@@ -30,6 +30,8 @@ function load(rel) {
 load('ui/vendor/marked.min.js');
 load('ui/vendor/turndown.js');
 load('ui/vendor/turndown-plugin-gfm.js');
+load('ui/js/core.js');
+load('ui/js/links.js');
 load('ui/js/markdown.js');
 
 const md = window.SF.markdown;
@@ -366,6 +368,43 @@ test('图表：寄存器引用显示寄存器名而不是图号', function () {
   assert.ok(a);
   assert.equal(a.textContent, '寄存器 CTRL');
   assert.equal(a.getAttribute('href'), '#regmap-reg-rg1-rt1-1');
+});
+
+test('锚点：渲染为零宽节点，保存时还原为 [[anchor:…]] 而不是静态节点', function () {
+  const div = renderDiv('前文 [[anchor:sf-a-test|测试锚点]]文字\n');
+  const span = div.querySelector('a.sf-anchor');
+  assert.ok(span, '锚点未渲染');
+  assert.equal(span.classList.contains('sf-static'), false);
+  assert.equal(span.textContent, '');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('[[anchor:sf-a-test|测试锚点]]文字') >= 0, '锚点往返错误：\n' + back);
+  assert.ok(back.indexOf('[[n:sf-a-test') < 0, '锚点被写成静态节点：\n' + back);
+});
+
+test('锚点：与后文之间的空格在保存后保留', function () {
+  const div = renderDiv('[[anchor:sf-a-test|测试锚点]] 这里是锚点\n');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('[[anchor:sf-a-test|测试锚点]] 这里是锚点') >= 0, '空格丢失：\n' + back);
+});
+
+test('静态节点：仍写回 [[n:…]] 且保留可见文字', function () {
+  const div = renderDiv('[[n:note-1|笔记标题]] 正文\n');
+  const span = div.querySelector('a.sf-anchor');
+  assert.ok(span && span.classList.contains('sf-static'), '静态节点未渲染');
+  assert.equal(span.textContent, '笔记标题');
+  const back = md.toMarkdown(div.innerHTML);
+  assert.ok(back.indexOf('[[n:note-1|笔记标题]] 正文') >= 0, '静态节点往返错误：\n' + back);
+});
+test('标题：编号属性不写进正文，占位 <br> 不产生硬换行', function () {
+  const back = md.toMarkdown('<h2 data-sf-heading-no="1.2 ">标题乙<br></h2>');
+  assert.equal(back.trim(), '## 标题乙');
+});
+
+test('标题：历史编号 span 不写进正文', function () {
+  const back = md.toMarkdown(
+    '<h2><span class="sf-heading-no" contenteditable="false" aria-hidden="true">1 </span>标题乙<br></h2>'
+  );
+  assert.equal(back.trim(), '## 标题乙');
 });
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

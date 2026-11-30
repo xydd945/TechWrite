@@ -300,6 +300,11 @@
         <canvas id="kb-webgl" aria-hidden="true"></canvas>
         <canvas id="kb-canvas" aria-label="图谱"></canvas>
         <canvas id="kb-minimap" class="kb-minimap" aria-label="全局预览小地图" title="点击或拖动定位视口"></canvas>
+        <div id="kb-edge-legend" class="kb-edge-legend" aria-label="连线图例">
+          <span class="kb-edge-legend-item"><i class="kb-edge-swatch structure"></i>结构</span>
+          <span class="kb-edge-legend-item"><i class="kb-edge-swatch cross-level"></i>跨级</span>
+          <span class="kb-edge-legend-item"><i class="kb-edge-swatch cross-doc"></i>跨文档</span>
+        </div>
       </div>
       <p id="kb-status" class="kb-status">打开文档后生成图谱。</p>
       <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。文件节点和外部文档节点独立显示，可用“独立节点”选择相对根节点的排列；只有主动建立连接时才与当前文档层级连线，显式连接可删除。所有节点可拖动，位置会按文档保存。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
@@ -1048,6 +1053,8 @@
           </div>
           <p class="settings-hint">行 = 起点节点类型，列 = 终点节点类型；每个格子直接是连线颜色。先选一套边色方案，再点选单元格用下方色板微调；改动后方案变为「自定义」，「恢复方案取色」回到所选方案的默认颜色。</p>
         </div>
+        <label class="settings-check"><input type="checkbox" id="kb-edge-semantic" checked> 分级连线样式（结构 / 跨级 / 跨文档）</label>
+        <p class="settings-hint">结构边（父→直接子）灰细实线；同文档跨级边赭橙实线加箭头，跨 2 级以上更粗；跨文档/外链青蓝虚线。关闭后回到上方连线颜色矩阵。</p>
         <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
         <fieldset class="settings-kb-force" id="settings-kb-field-block">
           <legend>粒子力场参数</legend>
@@ -1797,11 +1804,14 @@
 <script src="js/exporter.js"></script>
 <script src="js/workspace.js"></script>
 <script src="js/particle-field.js"></script>
+<script src="js/edge-kind.js"></script>
 <script src="js/nodegraph.js"></script>
 <script src="js/automd.js"></script>
 <script src="js/listmap.js"></script>
 <script src="js/table-resize.js"></script>
 <script src="js/slash.js"></script>
+<script src="js/undo-policy.js"></script>
+<script src="js/heading-number.js"></script>
 <script src="js/app.js"></script>
 <script src="js/agent.js"></script>
 </body>

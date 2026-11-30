@@ -1642,3 +1642,14 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .md-spoiler:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .md-spoiler.revealed:focus-visible{outline-offset:1px}
 @media print{.md-spoiler{background:transparent!important;color:inherit!important;padding:0!important}}
+
+/* 图谱分级连线图例（结构 / 跨级 / 跨文档） */
+.kb-edge-legend{position:absolute;left:12px;bottom:10px;display:flex;gap:10px;align-items:center;
+  padding:4px 9px;border-radius:8px;background:rgba(255,253,248,.88);border:1px solid var(--line-soft);
+  font-size:11px;color:var(--ink-3);z-index:3;pointer-events:none;backdrop-filter:blur(2px)}
+.kb-edge-legend.hidden{display:none}
+.kb-edge-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.kb-edge-swatch{display:inline-block;width:18px;height:0;border-top:2px solid}
+.kb-edge-swatch.structure{border-top-color:#c9c2b8;border-top-width:1.5px}
+.kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
+.kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}

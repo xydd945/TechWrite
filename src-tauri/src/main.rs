@@ -978,6 +978,256 @@ fn inline_code_span_end(bytes: &[u8], start: usize, run: usize) -> Option<usize>
     None
 }
 
+/// 从 `from` 起找 `needle` 第一次出现的字节位置。
+fn find_bytes(bytes: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || from >= bytes.len() {
+        return None;
+    }
+    bytes[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| from + p)
+}
+
+/// 从标签名之后扫到配对的 `>`，跳过引号里的内容（属性值里可以出现 `>`）。
+fn scan_tag_close(bytes: &[u8], mut i: usize) -> Option<usize> {
+    let total = bytes.len();
+    let mut quote = 0u8;
+    while i < total {
+        let c = bytes[i];
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+        } else if c == b'"' || c == b'\'' {
+            quote = c;
+        } else if c == b'>' {
+            return Some(i + 1);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// HTML 标签名的结束位置（字母数字、`-`、`:`）。
+fn html_name_end(bytes: &[u8], start: usize) -> usize {
+    let total = bytes.len();
+    let mut i = start;
+    while i < total && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'-' || bytes[i] == b':') {
+        i += 1;
+    }
+    i
+}
+
+/// 行内 HTML 标签/注释/声明从 `start`（字节 `<`）开始，返回其结束后的位置。
+///
+/// 只识别确实以 HTML 结构起始的 `<`：`a < b` 这类比较符不算；`<https://…>`
+/// 自动链接会被当作标签跳过，这对转义同样安全——链接内部也不该插入反斜杠。
+/// 找不到收尾时按 CommonMark 视为延伸到文末（返回 `total`）。
+fn html_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let total = bytes.len();
+    let i = start + 1;
+    if i >= total {
+        return None;
+    }
+    match bytes[i] {
+        b'!' => {
+            if bytes[i..].starts_with(b"!--") {
+                return Some(find_bytes(bytes, i + 3, b"-->").map_or(total, |p| p + 3));
+            }
+            if bytes[i..].starts_with(b"![CDATA[") {
+                return Some(find_bytes(bytes, i + 8, b"]]>").map_or(total, |p| p + 3));
+            }
+            if bytes.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+                return scan_tag_close(bytes, i + 1).or(Some(total));
+            }
+            None
+        }
+        b'?' => Some(find_bytes(bytes, i + 1, b"?>").map_or(total, |p| p + 2)),
+        b'/' => {
+            if bytes.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+                scan_tag_close(bytes, i + 1)
+            } else {
+                None
+            }
+        }
+        c if c.is_ascii_alphabetic() => scan_tag_close(bytes, i),
+        _ => None,
+    }
+}
+
+/// CommonMark 里可以开启 HTML 块（类型 6）的块级标签。
+const HTML_BLOCK_TAGS: &[&[u8]] = &[
+    b"address", b"article", b"aside", b"base", b"basefont", b"blockquote", b"body",
+    b"caption", b"center", b"col", b"colgroup", b"dd", b"details", b"dialog", b"dir",
+    b"div", b"dl", b"dt", b"fieldset", b"figcaption", b"figure", b"footer", b"form",
+    b"frame", b"frameset", b"h1", b"h2", b"h3", b"h4", b"h5", b"h6", b"head",
+    b"header", b"hr", b"html", b"iframe", b"legend", b"li", b"link", b"main", b"menu",
+    b"menuitem", b"nav", b"noframes", b"ol", b"optgroup", b"option", b"p", b"param",
+    b"section", b"source", b"summary", b"table", b"tbody", b"td", b"tfoot", b"th",
+    b"thead", b"title", b"tr", b"track", b"ul",
+];
+
+fn is_html_block_tag(name: &[u8]) -> bool {
+    HTML_BLOCK_TAGS.iter().any(|tag| tag.eq_ignore_ascii_case(name))
+}
+
+/// 类型 1 的 HTML 块：`<script>` / `<pre>` / `<style>` / `<textarea>`。
+fn is_html_raw_text_tag(name: &[u8]) -> bool {
+    [&b"script"[..], b"pre", b"style", b"textarea"]
+        .iter()
+        .any(|tag| tag.eq_ignore_ascii_case(name))
+}
+
+/// 从 `from` 起找 `</name>` 的收尾，返回其 `>` 之后的位置。
+fn find_closing_tag(bytes: &[u8], from: usize, name: &[u8]) -> Option<usize> {
+    let total = bytes.len();
+    let mut i = from;
+    while i + 1 < total {
+        if bytes[i] == b'<' && bytes[i + 1] == b'/' {
+            let name_start = i + 2;
+            let name_end = html_name_end(bytes, name_start);
+            if name_end > name_start && bytes[name_start..name_end].eq_ignore_ascii_case(name) {
+                if let Some(end) = scan_tag_close(bytes, name_end) {
+                    return Some(end);
+                }
+            }
+            i = name_end.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+fn is_blank_line(bytes: &[u8], start: usize) -> bool {
+    let total = bytes.len();
+    let mut i = start;
+    while i < total && bytes[i] != b'\n' {
+        let c = bytes[i];
+        if c != b' ' && c != b'\t' && c != b'\r' {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn next_line_start(bytes: &[u8], start: usize) -> usize {
+    let total = bytes.len();
+    let mut i = start;
+    while i < total && bytes[i] != b'\n' {
+        i += 1;
+    }
+    if i < total {
+        i + 1
+    } else {
+        i
+    }
+}
+
+/// HTML 块（类型 6/7）的结束位置：下一个空行开头，或文末。
+fn html_block_content_end(bytes: &[u8], from_line: usize) -> usize {
+    let total = bytes.len();
+    let mut line = from_line;
+    while line < total {
+        if is_blank_line(bytes, line) {
+            return line;
+        }
+        line = next_line_start(bytes, line);
+    }
+    total
+}
+
+fn is_rest_of_line_blank(bytes: &[u8], mut i: usize) -> bool {
+    while i < bytes.len() && bytes[i] != b'\n' {
+        if bytes[i] != b' ' && bytes[i] != b'\t' && bytes[i] != b'\r' {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `start` 处若是 raw HTML 块的起始行，返回整块结束后的位置（下个空行开头 / 文末）。
+///
+/// 覆盖 CommonMark 的七类 HTML 块：`<script>` 等原始文本块、注释、处理指令、
+/// 声明、CDATA、块级标签，以及「整行只有一个完整标签」的类型 7。类型 7 不能
+/// 打断段落，因此用 `prev_blank` 限定它只能出现在空行之后。识别不出时返回
+/// `None`，调用方按普通正文继续扫描。
+fn html_block_end(bytes: &[u8], start: usize, prev_blank: bool) -> Option<usize> {
+    let total = bytes.len();
+    let mut p = start;
+    let mut spaces = 0;
+    while p < total && bytes[p] == b' ' && spaces < 4 {
+        p += 1;
+        spaces += 1;
+    }
+    if spaces > 3 || p + 1 >= total || bytes[p] != b'<' {
+        return None;
+    }
+
+    let mut q = p + 1;
+    let closing = bytes[q] == b'/';
+    if closing {
+        q += 1;
+    }
+    if q >= total {
+        return None;
+    }
+
+    if !closing {
+        match bytes[q] {
+            b'!' => {
+                if bytes[q..].starts_with(b"!--") {
+                    return Some(find_bytes(bytes, q + 3, b"-->").map_or(total, |v| v + 3));
+                }
+                if bytes[q..].starts_with(b"![CDATA[") {
+                    return Some(find_bytes(bytes, q + 8, b"]]>").map_or(total, |v| v + 3));
+                }
+                if bytes.get(q + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+                    return Some(find_bytes(bytes, q + 1, b">").map_or(total, |v| v + 1));
+                }
+                return None;
+            }
+            b'?' => return Some(find_bytes(bytes, q + 1, b"?>").map_or(total, |v| v + 2)),
+            _ => {}
+        }
+    }
+
+    if !bytes[q].is_ascii_alphabetic() {
+        return None;
+    }
+    let name_end = html_name_end(bytes, q);
+    let name = &bytes[q..name_end];
+    let boundary_ok = match bytes.get(name_end).copied() {
+        None => true,
+        Some(c) => c == b'>' || c == b'/' || c == b' ' || c == b'\t' || c == b'\r' || c == b'\n',
+    };
+    if !boundary_ok {
+        return None;
+    }
+
+    if is_html_raw_text_tag(name) {
+        if closing {
+            return scan_tag_close(bytes, name_end);
+        }
+        return Some(find_closing_tag(bytes, name_end, name).map_or(total, |v| v));
+    }
+    if is_html_block_tag(name) {
+        return Some(html_block_content_end(bytes, next_line_start(bytes, start)));
+    }
+    if !prev_blank {
+        return None;
+    }
+    if let Some(tag_end) = scan_tag_close(bytes, name_end) {
+        if is_rest_of_line_blank(bytes, tag_end) {
+            return Some(html_block_content_end(bytes, next_line_start(bytes, start)));
+        }
+    }
+    None
+}
+
 /// 把 Markdown 里**孤立的单波浪线**（`~`，即 Pandoc 风格下标 `V~CCINT~` 的定界符）
 /// 转义成 `\~`，让 pulldown-cmark 输出字面量 `~`，再由前端 `applyScripts()`
 /// 统一转成 `<sub>`（`ui/js/markdown.js:912-958`）。
@@ -990,7 +1240,8 @@ fn inline_code_span_end(bytes: &[u8], start: usize, run: usize) -> Option<usize>
 /// 长度 ≥ 2 的波浪线串保持原样，`~~删除线~~` 仍交由 pulldown 处理。
 ///
 /// 跳过：围栏代码块（``` / ~~~，含 `~~~regmap`）、行内代码（反引号）、已用反斜杠
-/// 转义的字符。输入里没有 `~` 时直接借用原文，保证零改动、零额外开销；有 `~` 时
+/// 转义的字符、raw HTML 块与 `<…>` 标签内部（HTML 不做反斜杠反转义，插入 `\`
+/// 会原样显示）。输入里没有 `~` 时直接借用原文，保证零改动、零额外开销；有 `~` 时
 /// 只按字节线性扫描一遍、按整段切片拷贝，非 `~` 位置不做任何逐字符处理。
 fn escape_lone_tildes(markdown: &str) -> Cow<'_, str> {
     if !markdown.contains('~') {
@@ -1003,14 +1254,23 @@ fn escape_lone_tildes(markdown: &str) -> Cow<'_, str> {
     let mut copied = 0;
     let mut i = 0;
     let mut line_start = true;
+    let mut prev_blank = true;
     while i < total {
         if line_start {
             line_start = false;
             if let Some(end) = fenced_code_block_end(bytes, i) {
                 i = end;
                 line_start = true;
+                prev_blank = false;
                 continue;
             }
+            if let Some(end) = html_block_end(bytes, i, prev_blank) {
+                i = end;
+                line_start = true;
+                prev_blank = true;
+                continue;
+            }
+            prev_blank = is_blank_line(bytes, i);
         }
         match bytes[i] {
             b'\n' => {
@@ -1022,6 +1282,13 @@ fn escape_lone_tildes(markdown: &str) -> Cow<'_, str> {
                 match inline_code_span_end(bytes, i + run, run) {
                     Some(end) => i = end,
                     None => i += run,
+                }
+            }
+            b'<' => {
+                // raw HTML 标签内部不转义（属性值里的 `~` 会原样保留）
+                match html_tag_end(bytes, i) {
+                    Some(end) => i = end,
+                    None => i += 1,
                 }
             }
             b'\\' => {
@@ -1641,6 +1908,69 @@ mod tests {
 
         let html = markdown_to_html("[手册](a~b~c.html)");
         assert!(html.contains("href=\"a~b~c.html\""), "html = {html}");
+    }
+
+    /* F-1：raw HTML 块与行内 HTML 标签内部的 `~` 不再被转义成 `\~`。
+       HTML 不做反斜杠反转义，旧的预处理会把 `\~` 原样留在渲染结果里。
+       修复后的输出必须与改动前（不加预处理）逐字节一致。 */
+    #[test]
+    fn tilde_inside_raw_html_is_not_escaped() {
+        for src in [
+            "<div align=\"center\">\nV~CCINT~ = 0.85 V\n</div>\n",
+            "见 <a href=\"~user/a.html\">链接</a> 处\n",
+            "表格 <span title=\"a~b\">x</span> 内联标签\n",
+        ] {
+            let html = markdown_to_html(src);
+            assert!(!html.contains('\\'), "html = {html}");
+            assert_eq!(html, baseline_html(src), "src = {src}");
+        }
+
+        let html = markdown_to_html("<div align=\"center\">\nV~CCINT~ = 0.85 V\n</div>\n");
+        assert!(html.contains("V~CCINT~"), "html = {html}");
+        let html = markdown_to_html("见 <a href=\"~user/a.html\">链接</a> 处\n");
+        assert!(html.contains("href=\"~user/a.html\""), "html = {html}");
+        let html = markdown_to_html("表格 <span title=\"a~b\">x</span> 内联标签\n");
+        assert!(html.contains("title=\"a~b\""), "html = {html}");
+    }
+
+    /* HTML 块只吞到空行：块外的正文仍按下标规则处理，删除线不受影响 */
+    #[test]
+    fn raw_html_block_does_not_affect_following_markdown() {
+        let src = "<div>\nraw ~x~ text\n</div>\n\n正文 H~2~O 与 ~~删除~~\n";
+        let html = markdown_to_html(src);
+        assert!(html.contains("raw ~x~ text"), "html = {html}");
+        assert!(html.contains("H~2~O"), "html = {html}");
+        assert!(html.contains("<del>删除</del>"), "html = {html}");
+        assert_eq!(html.matches("<del>").count(), 1, "html = {html}");
+        assert!(!html.contains('\\'), "html = {html}");
+    }
+
+    /* 注释、CDATA 与 <pre> 原始文本块内的 `~` 同样不转义 */
+    #[test]
+    fn tilde_inside_html_comment_and_pre_is_untouched() {
+        let html = markdown_to_html("<!-- V~CCINT~ 注释 -->\n\n<pre>\n~a~ ~b~\n</pre>\n");
+        assert!(!html.contains('\\'), "html = {html}");
+        assert!(html.contains("V~CCINT~"), "html = {html}");
+        assert!(html.contains("~a~ ~b~"), "html = {html}");
+
+        let html = markdown_to_html("<![CDATA[ a~b~ ]]>\n");
+        assert!(!html.contains('\\'), "html = {html}");
+        assert!(html.contains("a~b~"), "html = {html}");
+    }
+
+    /* 类型 7（整行一个标签）不能打断段落：段落后续行的 `~` 仍按正文转义 */
+    #[test]
+    fn lone_tag_line_in_paragraph_does_not_start_html_block() {
+        let html = markdown_to_html("段落文字\n<span>\n~~a~~ ~b~\n");
+        assert!(html.contains("<del>a</del>"), "html = {html}");
+        assert!(!html.contains("<del>b</del>"), "html = {html}");
+    }
+
+    /* 代码块里的字面反斜杠不能被误当成转义产物处理 */
+    #[test]
+    fn literal_backslash_tilde_in_code_is_preserved() {
+        let html = markdown_to_html("```c\nconst char *p = \"\\~\";\n```\n");
+        assert!(html.contains("\\~"), "html = {html}");
     }
 
     /* 改动前 pulldown 会把这些写法渲染成 <del>（空格/标点分隔的单波浪线对），

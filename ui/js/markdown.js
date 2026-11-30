@@ -1229,6 +1229,13 @@ window.SF.markdown = (function () {
         node.nodeValue = node.nodeValue.replace(/\u200b/g, '');
       });
     });
+    /* 空行转标题时浏览器会留一个占位 <br>：它不是正文，去掉，否则标题会
+       序列化成带硬换行的两行，重新渲染就多出一个空块。 */
+    SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
+      while (heading.lastChild && heading.lastChild.nodeName === 'BR') {
+        heading.removeChild(heading.lastChild);
+      }
+    });
     /* 空标题只会写成孤零零的 `#`，一旦落盘就丢了标题文字；序列化前直接丢弃。 */
     SF.$$('h1,h2,h3,h4,h5,h6', holder).forEach(function (heading) {
       if (!heading.textContent.replace(/\u200b/g, '').trim() &&
@@ -1605,9 +1612,13 @@ window.SF.markdown = (function () {
       replacement: function (content, node) {
         var id = node.getAttribute('data-anchor-id') || node.id || '';
         if (!id) return content;
-        var label = node.classList.contains('sf-static') ? (node.textContent || '') :
-          (node.getAttribute('data-anchor-label') || '');
-        return SF.links ? SF.links.marker(id, label) : content;
+        if (!SF.links) return content;
+        /* `.sf-static` 是带可见文字的静态节点；其余是零宽锚点，必须写回
+           `[[anchor:…]]`，否则下次渲染会把 label 显示成正文（开发文档 §17.1）。 */
+        if (node.classList.contains('sf-static')) {
+          return SF.links.marker(id, node.textContent || '');
+        }
+        return SF.links.anchorMarker(id, node.getAttribute('data-anchor-label') || '');
       }
     });
 
@@ -1622,6 +1633,12 @@ window.SF.markdown = (function () {
         if (!id) return content;
         return '[[d:' + id + '|' + String(content || '').replace(/[|\]]/g, ' ').replace(/\s+/g, ' ').trim() + ']]';
       }
+    });
+    /* 零宽锚点后紧跟的空格会被 turndown 的 collapseWhitespace 当成段落开头裁掉，
+       保存后 `[[anchor:…]] 文字` 会粘成 `[[anchor:…]]文字`。只在克隆出的 holder
+       里补一个零宽字符让空白折叠看到「前面有内容」，sfAnchor 规则会忽略它。 */
+    SF.$$('a.sf-anchor:not(.sf-static)', holder).forEach(function (a) {
+      if (!a.firstChild) a.appendChild(document.createTextNode('\u200b'));
     });
     var markdown = service.turndown(holder).trim();
     /* turndown 默认在有序列表标记后留两个空格（1.  ），会让每次 DOM→Markdown

@@ -6,9 +6,12 @@
 
 | 脚本 | 覆盖内容 | 用例数 |
 | --- | --- | --- |
-| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表 | 18 |
+| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表、标题编号与锚点 | 37 |
 | `test-collab-merge.js` | 协作标注合并：并集、删除优先、`updatedAt` 冲突、写前合并 | 5 |
 | `test-circuit-examples.js` | 电路示例清单、文件存在性、元素类分块齐全性 | 12 |
+| `test-undo-policy.js` | Ctrl+Z 归属策略：应用撤销与原生的分工、空记录清理、跨文档旧记录（无需 jsdom） | 9 |
+| `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
+| `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
 
 运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
 
@@ -18,6 +21,9 @@ $env:NODE_PATH = "$env:TEMP\tw-verify\node_modules"
 node tools\test-markdown-ext.js
 node tools\test-collab-merge.js
 node tools\test-circuit-examples.js
+node tools\test-undo-policy.js
+node tools\test-heading-number.js
+node tools\test-edge-kind.js
 ```
 
 ## legacy/

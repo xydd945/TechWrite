@@ -71,7 +71,9 @@ window.SF.createAutoMarkdown = function (options) {
     var sel = window.getSelection();
     if (node.nodeType === 3) range.setStart(node, Math.min(offset, node.nodeValue.length));
     else range.selectNodeContents(node);
-    range.collapse(node.nodeType !== 3);
+    /* 新建的空块里通常只有一个占位 <br>；折叠到元素末尾会停在 <br> 之后，
+       紧接着的输入会被浏览器吞掉，必须落在块内开头（<br> 之前）。 */
+    range.collapse(true);
     sel.removeAllRanges();
     sel.addRange(range);
   }
@@ -246,24 +248,47 @@ window.SF.createAutoMarkdown = function (options) {
     if (!range) return false;
     var block = blockOf(range.startContainer);
     if (!block) return false;
-    /* 标题末尾回车：退出标题，进入普通段落；否则 contenteditable 会继续生成
-       同级别标题，后续文字一直沿用标题颜色/字号。 */
+    /* 标题行的回车：行首/行尾都显式拆成普通段落，不再让浏览器分裂标题
+       （分裂会生成一条空标题并让后续标题整体重编号，光标还可能落进编号里）。 */
     if (/^H[1-6]$/.test(block.tagName)) {
       var headerPlain = block.cloneNode(true);
       var headerNo = headerPlain.querySelector('.sf-heading-no');
       if (headerNo) headerNo.parentNode.removeChild(headerNo);
       var headerText = String(headerPlain.textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
       var headerEmbedded = headerPlain.querySelector('img,hr,table,pre,figure,video,audio,ul,ol');
+      var head = range.cloneRange();
+      head.selectNodeContents(block);
+      head.setEnd(range.startContainer, range.startOffset);
+      var beforeText = String(head.cloneContents().textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
       var tail = range.cloneRange();
       tail.selectNodeContents(block);
       tail.setStart(range.startContainer, range.startOffset);
       var tailText = String(tail.cloneContents().textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
-      if (!headerText || !tailText) {
-        var paragraph = document.createElement('p');
-        paragraph.innerHTML = '<br>';
-        if (!headerText && !headerEmbedded) block.parentNode.replaceChild(paragraph, block);
-        else block.parentNode.insertBefore(paragraph, block.nextSibling);
-        placeCaret(paragraph, 0);
+      if (!headerText && !headerEmbedded) {
+        var emptyPara = document.createElement('p');
+        emptyPara.innerHTML = '<br>';
+        block.parentNode.replaceChild(emptyPara, block);
+        placeCaret(emptyPara, 0);
+        onChange('block');
+        event.preventDefault();
+        return true;
+      }
+      if (!beforeText) {
+        /* 行首回车：在标题前开一个新段落，标题本身不动（编号也不会跳位）。 */
+        var beforePara = document.createElement('p');
+        beforePara.innerHTML = '<br>';
+        block.parentNode.insertBefore(beforePara, block);
+        placeCaret(beforePara, 0);
+        onChange('block');
+        event.preventDefault();
+        return true;
+      }
+      if (!tailText) {
+        /* 行尾回车：退出标题，进入普通段落，后续文字不再沿用标题样式。 */
+        var afterPara = document.createElement('p');
+        afterPara.innerHTML = '<br>';
+        block.parentNode.insertBefore(afterPara, block.nextSibling);
+        placeCaret(afterPara, 0);
         onChange('block');
         event.preventDefault();
         return true;

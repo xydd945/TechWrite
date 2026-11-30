@@ -72,6 +72,13 @@ article h3{font-size:calc(18.5px * var(--editor-scale,1));line-height:1.55;font-
 article h4{font-size:calc(16px * var(--editor-scale,1));line-height:1.6;font-weight:700;margin:1.5em 0 .45em;scroll-margin-top:var(--sf-jump-offset,148px)}
 article h5,article h6{font-size:calc(15px * var(--editor-scale,1));font-weight:700;margin:1.2em 0 .4em;scroll-margin-top:var(--sf-jump-offset,148px)}
 article .sf-heading-no{color:var(--accent);font-weight:600;margin-right:.2em;font-variant-numeric:tabular-nums}
+/* 标题编号改为属性 + 伪元素：编号不属于正文 DOM，回车分裂/选择/复制都碰不到它。 */
+article h1[data-sf-heading-no]::before,
+article h2[data-sf-heading-no]::before,
+article h3[data-sf-heading-no]::before,
+article h4[data-sf-heading-no]::before,
+article h5[data-sf-heading-no]::before,
+article h6[data-sf-heading-no]::before{content:attr(data-sf-heading-no);color:var(--accent);font-weight:600;margin-right:.2em;font-variant-numeric:tabular-nums}
 article p{margin:0 0 1.05em;text-align:justify;text-justify:inter-ideograph}
 article b,article strong{font-weight:600}
 article b.trm{font-weight:600;border-bottom:1px solid var(--line);padding-bottom:.02em}
