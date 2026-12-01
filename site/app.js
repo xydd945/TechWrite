@@ -14,6 +14,14 @@
   var DATA_FILE = 'releases.json';
   var INLINE_ID = 'releases-inline';
 
+  /* 历史版本链接用的短名称：只用于已登记真实托管地址的产物 */
+  var KIND_LABEL = {
+    installer: '安装版',
+    portable: '便携版',
+    checksums: '校验值',
+    binary: '可执行文件'
+  };
+
   var state = {
     source: 'none',
     latestVersion: null,
@@ -319,6 +327,34 @@
         append(card, ul);
       }
       if (release.assetNote) append(card, el('p', 'hint', release.assetNote));
+
+      /* 已发布的历史版本：把核验过的 Release 直链继续暴露出来，避免旧版本随「最新版本」换代而失去入口。 */
+      var downloadLinks = (release.assets || []).filter(function (asset) {
+        return asset.url || asset.giteeUrl;
+      });
+      if (downloadLinks.length) {
+        var linksLine = el('p', 'rel-links');
+        linksLine.appendChild(el('span', 'rel-links-label', '下载：'));
+        downloadLinks.forEach(function (asset) {
+          var shortLabel = KIND_LABEL[asset.kind] || asset.fileName;
+          if (asset.url) {
+            var ghLink = el('a', 'asset-link', shortLabel + ' · GitHub');
+            ghLink.setAttribute('href', asset.url);
+            ghLink.setAttribute('target', '_blank');
+            ghLink.setAttribute('rel', 'noreferrer noopener');
+            linksLine.appendChild(ghLink);
+          }
+          if (asset.giteeUrl) {
+            var giteeLink = el('a', 'asset-link', shortLabel + ' · Gitee');
+            giteeLink.setAttribute('href', asset.giteeUrl);
+            giteeLink.setAttribute('target', '_blank');
+            giteeLink.setAttribute('rel', 'noreferrer noopener');
+            linksLine.appendChild(giteeLink);
+          }
+        });
+        append(card, linksLine);
+      }
+
       append(host, card);
     });
 

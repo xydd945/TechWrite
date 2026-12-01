@@ -37,25 +37,25 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.16.0
+### 2. TechWriter v1.17.0
 
-- **安装版**：运行 `TechWriter_1.16.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.16.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.17.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.17.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.16.0 已构建并发布（2026-11-30）。校验值如下，直链取自 GitHub Release `v1.16.0`，三条均经 HTTP 200 实测：
+v1.17.0 已构建并发布（2026-12-01），GitHub 与 Gitee 双平台均已上线。校验值如下（`Get-FileHash -Algorithm SHA256` 实测），以下直链均经 HTTP 200 实测且字节数与本机一致：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.16.0_x64-setup.exe` | 26,233,715 B（25.02 MiB） | `a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988` |
-| `TechWriter_1.16.0_x64-portable.zip` | 28,306,315 B（27.00 MiB） | `23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6` |
+| `TechWriter_1.17.0_x64-setup.exe` | 26,259,677 B（25.04 MiB） | `eff715817e825016c62194c1fe3d9495d39aa45e22dd047e730b92a62208ff4d` |
+| `TechWriter_1.17.0_x64-portable.zip` | 28,321,552 B（27.01 MiB） | `04b83563c37fcc83ad2f64266a371043381d3447bfcf4ef688e6e15e3f8bbefd` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.16.0/SHA256SUMS-v1.16.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.16.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.16.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.17.0/SHA256SUMS-v1.17.0.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.17.0>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.17.0>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip>
 
 ## 十分钟上手 FPGA 文档
 
@@ -403,7 +403,7 @@ TechWriter 按技术文档方式编号：
 
 ## 版本与反馈
 
-当前版本 **v1.16.0**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.17.0**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

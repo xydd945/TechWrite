@@ -3,12 +3,24 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-11-30",
-    "latest": "1.16.0",
+    "generatedAt": "2026-12-01",
+    "latest": "1.17.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-01-1.17.0-发布说明.md",
+        "use": "v1.17.0 构建状态与产物清单（§4、§5）、验收结论（§3）与已知限制（§7）"
+      },
+      {
+        "name": "docs/reports/2026-12-01-1.17.0-测试报告.md",
+        "use": "v1.17.0 独立验收 verdict = pass 与各项测试计数"
+      },
       {
         "name": "CHANGELOG.md",
         "use": "各版本版本号、发布日期与变更摘要"
+      },
+      {
+        "name": "GitHub / Gitee Release 资产回读",
+        "use": "直链可达性（HTTP 200）、资产名与字节数核对（gh release view / HEAD 请求）"
       },
       {
         "name": "docs/reports/2026-11-30-1.16.0-发布说明.md",
@@ -32,6 +44,143 @@
     }
   },
   "releases": [
+    {
+      "version": "1.17.0",
+      "date": "2026-12-01",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.17.0",
+      "summary": "长文档写作与交付的正确性：提示块可折叠 / 12 个规范类型 / 自定义标题、大纲筛选框、寄存器地址区间重叠只读提示、保存保留原文件换行风格与 UTF-8 BOM；并纳入基线 2c61ccc 的前置批次 4 项。独立 QA verdict = pass，0 条阻断缺陷。",
+      "highlights": [
+        "提示块增强：类型从 5 类扩到 12 个规范类型（note/abstract/info/tip/success/question/warning/failure/danger/bug/example/quote），保留 important、caution 兼容类型；hint/warn/error/faq 等 13 个别名解析到规范类型，标题行可写自定义标题（支持行内 Markdown）。",
+        "提示块折叠：`> [!FAQ]-` 默认收起、`> [!FAQ]+` 默认展开、无符号不折叠；点击标题或 Enter / 空格切换，折叠只是视图态、不写回文件；打印与单文件导出前强制展开（@media print 规则 + 导出前 expandAlerts）。",
+        "大纲筛选框：侧栏大纲顶部输入即过滤（不区分大小写的子串匹配），命中项连同祖先与子孙保持可见，计数显示「命中 N / 共 M」；Esc 清空、Enter 跳到第一个命中；真实 292 标题文档输入「帧」→ 命中 24 / 292。",
+        "寄存器地址区间重叠提示：同表内按区间求交，只读徽标逐条说明「寄存器 A(…) 与 寄存器 B(…) 地址区间重叠于 …」，最多展开 3 条、其余合并；无重叠时零 DOM，不改位域裁剪、代码生成与往返内容。",
+        "保存保留换行风格与 BOM：write_doc 按目标文件现有 CRLF/LF 多数规则与 BOM 状态写回，不再把 CRLF 文档整篇改成 LF；超过 16 MB、非 UTF-8 或不可读时跳过判定、按原样写并记一条日志，不阻断保存。",
+        "基线 2c61ccc 的 4 项一并发布：raw HTML 块与行内标签里的 ~ 不再被写成 \\~（大文档 Rust 渲染路径）；图谱连线按语义分三类并配图例；标题自动编号（4 种样式，编号只进 data-sf-heading-no 属性、不进 textContent）；Ctrl+Z 先判归属，输入过文字后交浏览器原生撤销。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.17.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "eff715817e825016c62194c1fe3d9495d39aa45e22dd047e730b92a62208ff4d",
+          "sizeBytes": 26259677,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.17.0_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.17.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "04b83563c37fcc83ad2f64266a371043381d3447bfcf4ef688e6e15e3f8bbefd",
+          "sizeBytes": 28321552,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.17.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；zip 内 exe 的 SHA256 与独立 exe 一致；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.17.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "a6b5e76e85d391e299abb040ac003ada1da8dcddb02f3abaf22141de5b2707ab",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/SHA256SUMS-v1.17.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/SHA256SUMS-v1.17.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.17.0.txt",
+          "note": "大写哈希 + 两个空格分隔，格式同 v1.16.0；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "6923aab7f10367deee7b4e0f52c5653d7a2a9685217ca3f7e230e2ab9969ddbe",
+          "sizeBytes": 32459264,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.17.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.17.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.17.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.17.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/",
+        "giteeNote": "Gitee Release 已创建（release id 1390668），三个资产的回读地址实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-01",
+        "verifiedAt": "2026-12-01",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产（安装版 26,259,677 B、便携版 28,321,552 B、SHA256SUMS 284 B），资产 digest 与本机 SHA256 一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        { "label": "独立验收", "value": "verdict = pass（0 条阻断缺陷；O-1~O-5 为非阻断观察项）" },
+        { "label": "Node 回归", "value": "94/94 通过（markdown-ext 37、ctx-menu 16、particle-field 15、edge-kind 7、heading-number 10、undo-policy 9）" },
+        { "label": "QA 独立探针", "value": "Rust 66/66、前端脚本 43/43，失败 0" },
+        { "label": "node --check", "value": "7 个前端 js，失败 0" },
+        { "label": "cargo check", "value": "exit 0，无 warning（含 --all-targets）" },
+        { "label": "cargo test", "value": "51 passed / 0 failed（基线 36 + 新增 15）" },
+        { "label": "构建与打包", "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件" }
+      ],
+      "knownIssues": [
+        {
+          "id": "O-1",
+          "severity": "低",
+          "blocking": false,
+          "location": "docs/reports/2026-12-01-1.17.0-需求规格.md（D3 示例文字）",
+          "summary": "D3 规格示例写「交织 0x05」，与实现按 width 32 求交得到的 0x05-0x07 口径不完全一致；实现与数量断言正确，属下轮改示例文案。"
+        },
+        {
+          "id": "O-3",
+          "severity": "低",
+          "blocking": false,
+          "location": "src-tauri/src/main.rs（write_doc 目标为目录时）",
+          "summary": "目标路径是目录时返回 Err（在跳过判定前即失败）；写目录在任何版本都不可能成功，属批准边界内的预期行为。"
+        },
+        {
+          "id": "O-4",
+          "severity": "低",
+          "blocking": false,
+          "location": "src-tauri/src/main.rs:2487（性能测试口径）",
+          "summary": "D4 性能「写后立即读」对照组中位约 18 ms 属 Windows 一次性扫描；生产口径（预热读）中位 3,472 µs，判定 ≤ 10 ms 通过。"
+        },
+        {
+          "id": "O-5",
+          "severity": "低",
+          "blocking": false,
+          "location": "ui/js/markdown.js（提示块往返）",
+          "summary": "多行提示块正文保存后合并为一行，属既有 turndown 对 blockquote 的行为，HEAD 版同样如此，非 D1 引入。"
+        },
+        {
+          "id": "N-1",
+          "severity": "低",
+          "blocking": false,
+          "location": "docs/reports/2026-12-01-1.17.0-测试报告.md §6",
+          "summary": "9 项 GUI 端到端与权限场景未执行（点击折叠、打印预览、导出件实开、GUI 内保存、292 标题真实窗口筛选等），已用 jsdom / 单测 / CSSOM 替代验证，未把「未执行」写成通过。"
+        }
+      ],
+      "references": [
+        { "label": "需求参考", "path": "docs/reports/2026-12-01-1.17.0-需求参考.md" },
+        { "label": "需求规格", "path": "docs/reports/2026-12-01-1.17.0-需求规格.md" },
+        { "label": "测试报告", "path": "docs/reports/2026-12-01-1.17.0-测试报告.md" },
+        { "label": "发布说明", "path": "docs/reports/2026-12-01-1.17.0-发布说明.md" }
+      ]
+    },
     {
       "version": "1.16.0",
       "date": "2026-11-30",

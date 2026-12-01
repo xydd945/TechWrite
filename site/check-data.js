@@ -7,8 +7,9 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. v1.16.0 条目存在，构建状态与发布说明一致（已构建），产物哈希与体积必须来自真实测量；
- *      已上传的产物，其下载直链必须是该 tag 下的正式资产地址，且 published 托管入口与版本号一致；
+ *   3. 最新版本 v1.17.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
+ *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
  *   6. references 里登记的文件在仓库中真实存在；
@@ -194,20 +195,114 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. v1.16.0 与发布说明一致 */
-    const current = releases.filter((item) => item.version === '1.16.0')[0];
-    if (!current) {
-      fail('缺少 v1.16.0 条目');
-    } else if (current.status !== 'available' || current.statusLabel !== '已发布') {
-      fail('v1.16.0 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
-    } else if (current.gitTag !== 'v' + current.version) {
-      fail('v1.16.0 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (!current.assets || current.assets.length !== 3) {
-      fail('v1.16.0 产物条数异常', String(current.assets && current.assets.length));
-    } else if (current.assets.some((a) => !SHA256.test(String(a.sha256)) || !(a.sizeBytes > 0))) {
-      fail('v1.16.0 产物缺少实测 SHA256 或体积');
+    /* 3. 最新版本 v1.17.0：与发布说明、dist/SHA256SUMS-v1.17.0.txt 及 GitHub/Gitee Release 回读结果一致。
+       下列每项数值都是实测值（Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
+    const CURRENT = '1.17.0';
+    const CURRENT_TAG = 'v' + CURRENT;
+    const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
+    const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
+    const EXPECTED_ASSETS = [
+      {
+        kind: 'installer',
+        fileName: 'TechWriter_1.17.0_x64-setup.exe',
+        sizeBytes: 26259677,
+        sha256: 'eff715817e825016c62194c1fe3d9495d39aa45e22dd047e730b92a62208ff4d',
+        uploaded: true
+      },
+      {
+        kind: 'portable',
+        fileName: 'TechWriter_1.17.0_x64-portable.zip',
+        sizeBytes: 28321552,
+        sha256: '04b83563c37fcc83ad2f64266a371043381d3447bfcf4ef688e6e15e3f8bbefd',
+        uploaded: true
+      },
+      {
+        kind: 'checksums',
+        fileName: 'SHA256SUMS-v1.17.0.txt',
+        sizeBytes: 284,
+        sha256: 'a6b5e76e85d391e299abb040ac003ada1da8dcddb02f3abaf22141de5b2707ab',
+        uploaded: true
+      },
+      {
+        kind: 'binary',
+        fileName: 'tech-writer.exe',
+        sizeBytes: 32459264,
+        sha256: '6923aab7f10367deee7b4e0f52c5653d7a2a9685217ca3f7e230e2ab9969ddbe',
+        uploaded: false
+      }
+    ];
+
+    if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
+    if (String(data.meta && data.meta.generatedAt) !== '2026-12-01') {
+      fail('meta.generatedAt 应为 2026-12-01', String(data.meta && data.meta.generatedAt));
     } else {
-      pass('v1.16.0 发布状态', '已发布（tag v1.16.0；3 项产物均有实测 SHA256 与体积；安装版/便携版带 Release 直链）');
+      pass('meta.generatedAt', '2026-12-01');
+    }
+
+    const current = releases.filter((item) => item.version === CURRENT)[0];
+    if (!current) {
+      fail('缺少 v' + CURRENT + ' 条目');
+    } else if (current.status !== 'available' || current.statusLabel !== '已发布') {
+      fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
+    } else if (current.gitTag !== CURRENT_TAG) {
+      fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
+    } else if (String(current.date) !== '2026-12-01') {
+      fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
+    } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
+      fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));
+    } else {
+      const before = problems.length;
+      EXPECTED_ASSETS.forEach((expected) => {
+        const asset = current.assets.filter((item) => item.fileName === expected.fileName)[0];
+        if (!asset) {
+          fail('v' + CURRENT + ' 缺少产物', expected.fileName);
+          return;
+        }
+        if (asset.kind !== expected.kind) fail('v' + CURRENT + ' 产物类型与预期不符', expected.fileName + ' → ' + asset.kind);
+        if (asset.status !== 'available') fail('v' + CURRENT + ' 产物状态应为已构建', expected.fileName);
+        if (String(asset.sha256) !== expected.sha256) {
+          fail('v' + CURRENT + ' SHA256 与实测值不一致', expected.fileName + ' → ' + String(asset.sha256));
+        }
+        if (asset.sizeBytes !== expected.sizeBytes) {
+          fail('v' + CURRENT + ' 体积与实测值不一致', expected.fileName + ' → ' + String(asset.sizeBytes));
+        }
+        if (expected.uploaded) {
+          if (String(asset.url) !== GH_ASSET + expected.fileName) {
+            fail('v' + CURRENT + ' GitHub 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.url));
+          }
+          if (String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
+            fail('v' + CURRENT + ' Gitee 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.giteeUrl));
+          }
+        } else if (asset.url !== null && asset.url !== undefined) {
+          fail('v' + CURRENT + ' 未上传的产物不应有下载直链', expected.fileName + ' → ' + String(asset.url));
+        }
+      });
+      const published = current.published || {};
+      if (String(published.github) !== 'https://github.com/xydd945/TechWrite/releases/tag/' + CURRENT_TAG) {
+        fail('v' + CURRENT + ' published.github 与版本号不一致', String(published.github));
+      }
+      if (String(published.gitee) !== 'https://gitee.com/wymvelyaten/tech-writer/releases/tag/' + CURRENT_TAG) {
+        fail('v' + CURRENT + ' published.gitee 与版本号不一致', String(published.gitee));
+      }
+      if (problems.length === before) {
+        pass(
+          'v' + CURRENT + ' 发布状态',
+          '已发布（tag ' + CURRENT_TAG + '；' + EXPECTED_ASSETS.length + ' 项产物的文件名/体积/SHA256 与实测一致；' +
+            '安装版/便携版/SHA256SUMS 带 GitHub 与 Gitee 双直链）'
+        );
+      }
+    }
+
+    /* 3.2 旧版本仍可访问：v1.16.0 的发布信息与两条通道的下载直链必须保留 */
+    const previous = releases.filter((item) => item.version === '1.16.0')[0];
+    if (!previous) {
+      fail('缺少 v1.16.0 历史条目（旧版本应继续可下载）');
+    } else if (previous.status !== 'available' || !Array.isArray(previous.assets) || previous.assets.length !== 3) {
+      fail('v1.16.0 历史条目被改动', String(previous.status) + ' / ' + String(previous.assets && previous.assets.length) + ' 项产物');
+    } else if (!previous.assets.some((asset) => asset.url) || !previous.assets.some((asset) => asset.giteeUrl)) {
+      fail('v1.16.0 下载直链缺失（旧版本应继续可访问）');
+    } else {
+      pass('v1.16.0 历史条目保留', '已发布；3 项产物含实测 SHA256/体积，GitHub 与 Gitee 直链仍在');
     }
 
     /* 4. 全局哈希与体积纪律 */
