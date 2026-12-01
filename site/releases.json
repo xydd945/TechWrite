@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-01",
-    "latest": "1.17.1",
+    "latest": "1.18.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-01-1.18.0-发布说明.md",
+        "use": "v1.18.0 构建状态与产物清单、验证计数与已知限制"
+      },
       {
         "name": "docs/reports/2026-12-01-1.17.1-发布说明.md",
         "use": "v1.17.1 构建状态与产物清单、验证计数与已知限制"
@@ -48,6 +52,127 @@
     }
   },
   "releases": [
+    {
+      "version": "1.18.0",
+      "date": "2026-12-01",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.18.0",
+      "summary": "内置离线科学计算器：右侧「控制 → 工具 → 科学计算器…」打开，零依赖 MIT 实现，支持三角/双曲/反函数、阶乘、排列组合、Deg/Rad/Grad 与一键复制结果；全部资源本地分发，不发起外部请求。",
+      "highlights": [
+        "新增：内置离线科学计算器。入口在右侧「控制 → 工具 → 科学计算器…」，模态框承载，Esc 或点遮罩关闭。",
+        "计算器来自 scientific-calculator（MIT，Michael Knightly），零依赖 TypeScript，自研词法扫描 + 调度场 + RPN 求值，不使用 eval()。",
+        "能力：四则、括号、百分比、幂、开方、对数/自然对数、三角/反三角/双曲/反双曲、阶乘、nPr/nCr、取模、倒数、绝对值、π/e、符号切换、Deg/Rad/Grad、千分位格式化与连续计算。",
+        "结果可一键复制；Font Awesome 6.4.0 本地化、移除 Google Fonts 外链，计算器全部资源随应用离线分发，不发起任何外部网络请求。",
+        "测试：新增 tools/test-calc.js（5 项，含离线引用检查与 jsdom 真实执行）；回归 7 套全过，cargo test 51 passed / 0 failed。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.18.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0b4f5bed7144a0e4c3a94c398116d191f7e7aef9fe2977f75d261a30f1217d65",
+          "sizeBytes": 26563389,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/TechWriter_1.18.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/TechWriter_1.18.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.18.0_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.18.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.18.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "cb1a1bb3507d19c2aefd7fab319458adb8678b6304f40fcbfc88e223561fa26e",
+          "sizeBytes": 28643850,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/TechWriter_1.18.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/TechWriter_1.18.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.18.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.18.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "e29bcd853359192b71785948bc3238420a175787fb46207b657660f03281a91c",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/SHA256SUMS-v1.18.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/SHA256SUMS-v1.18.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.18.0.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "6956500b57e891725d0cc9582916c8f8d765b3e6808e6f393a3f8f351dd99207",
+          "sizeBytes": 32782336,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.18.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.18.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.18.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.18.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-01",
+        "verifiedAt": "2026-12-01",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "85/85 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 5、collab-merge 5、circuit-examples 12）"
+        },
+        {
+          "label": "node --check",
+          "value": "calc.js / app.js 等前端脚本失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件"
+        },
+        {
+          "label": "真机",
+          "value": "控制面板打开计算器、按键输入与结果显示正常，关闭按钮生效"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-01-1.18.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.17.1",
       "date": "2026-12-01",
