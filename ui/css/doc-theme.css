@@ -112,6 +112,36 @@ article .md-alert-tip{--md-alert-line:var(--term-green)}
 article .md-alert-important{--md-alert-line:var(--term-purple)}
 article .md-alert-warning{--md-alert-line:var(--term-ochre)}
 article .md-alert-caution{--md-alert-line:var(--term-red)}
+/* v1.17 D1：扩充的 12 类提示块配色（沿用三主题 --term-* 变量，不新增色板）。
+   1.16 的 5 条规则保持不变，这里只补新类型，既有文档视觉零变化。 */
+article .md-alert-abstract{--md-alert-line:var(--term-slate)}
+article .md-alert-info{--md-alert-line:var(--term-blue)}
+article .md-alert-success{--md-alert-line:var(--term-green)}
+article .md-alert-question{--md-alert-line:var(--term-purple)}
+article .md-alert-failure{--md-alert-line:var(--term-red)}
+article .md-alert-danger{--md-alert-line:var(--term-red)}
+article .md-alert-bug{--md-alert-line:var(--term-red)}
+article .md-alert-example{--md-alert-line:var(--term-purple)}
+article .md-alert-quote{--md-alert-line:var(--term-slate)}
+/* 自定义标题沿用作者大小写与正文质感，不再按类型名做大写/字距处理。 */
+article .md-alert[data-sf-alert-title]>.md-alert-title{text-transform:none;letter-spacing:.02em;
+  font-weight:700;font-size:.86em;color:var(--ink)}
+/* 可折叠标题行：role=button + tabindex 由 markdown.js 写入，这里只负责观感与命中区域。 */
+article .md-alert-title[role="button"]{cursor:pointer;user-select:none;-webkit-user-select:none;
+  display:flex;align-items:baseline;gap:.1em;border-radius:2px}
+article .md-alert-title[role="button"]::before{content:"▾";flex:0 0 auto;font-size:.92em;
+  line-height:1.5;opacity:.7}
+article .md-alert.collapsed>.md-alert-title[role="button"]::before{content:"▸"}
+article .md-alert-title[role="button"]:hover::before{opacity:1}
+article .md-alert-title[role="button"]:focus-visible{outline:2px solid var(--md-alert-line);
+  outline-offset:2px}
+article .md-alert.collapsed>.md-alert-title{margin-bottom:0}
+article .md-alert.collapsed>:not(.md-alert-title){display:none}
+/* 打印时强制展开（不依赖 JS）：折叠是屏幕上的视图态，交付件必须内容完整。 */
+@media print{
+  article .md-alert.collapsed>:not(.md-alert-title){display:revert}
+  article .md-alert-title[role="button"]::before{content:none}
+}
 article mark.md-hl{background:var(--hl-bg);color:inherit;border-radius:2px;padding:0 .12em;
   -webkit-box-decoration-break:clone;box-decoration-break:clone}
 article .md-footnotes{margin:2.2em 0 0;padding-top:1em;border-top:1px solid var(--line-soft);

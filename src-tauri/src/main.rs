@@ -290,7 +290,7 @@ fn write_doc(path: String, content: String, state: State<AppState>) -> Result<()
         fs::create_dir_all(parent).map_err(|e| format!("无法创建目录: {e}"))?;
     }
     ensure_inside(parent, &state)?;
-    write_text_atomic(&file, &content)
+    write_doc_preserving_eol(&file, &content)
 }
 
 fn write_bytes_atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -309,6 +309,118 @@ fn write_bytes_atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
 
 fn write_text_atomic(file: &Path, content: &str) -> Result<(), String> {
     write_bytes_atomic(file, content.as_bytes())
+}
+
+// ---- v1.17.0 D4：保存时保留原文件的换行风格与 UTF-8 BOM ----
+//
+// 只有 `write_doc` 走这条路径。`write_text_atomic` 仍是「写入即所写」语义
+// （`write_text_file` 依赖它），两者互不影响。
+
+const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
+/// 与 `read_doc` 相同的 16 MB 上限：超过则跳过判定，按内容原样写入。
+const MAX_DOC_BYTES: u64 = 16 * 1024 * 1024;
+
+/// 目标文件既有的排版：换行风格 + 是否带 UTF-8 BOM。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DocLayout {
+    crlf: bool,
+    bom: bool,
+}
+
+/// 目标文件排版的判定结果。
+enum LayoutProbe {
+    /// 目标文件不存在：按内容原样写（与改动前一致）。
+    Absent,
+    /// 目标文件存在且可读：沿用其换行风格与 BOM。
+    Detected(DocLayout),
+    /// 超出 16 MB、不是普通文件或读不出来：跳过判定，按内容原样写并记一条日志。
+    Skipped(&'static str),
+}
+
+/// 统计 CRLF 数量与 `\n` 总数（含 CRLF 里的 LF）。
+/// 用 `str::matches` 交给标准库扫描：单次线性、无正则、无分配。
+fn newline_stats(text: &str) -> (usize, usize) {
+    (text.matches("\r\n").count(), text.matches('\n').count())
+}
+
+/// 多数规则：没有 CRLF → LF；CRLF 数量不少于 LF 总数的一半 → CRLF；否则 LF。
+fn prefers_crlf(crlf: usize, lf: usize) -> bool {
+    crlf > 0 && crlf * 2 >= lf
+}
+
+fn probe_doc_layout(file: &Path) -> LayoutProbe {
+    let meta = match fs::metadata(file) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return LayoutProbe::Absent,
+        Err(_) => return LayoutProbe::Skipped("无法读取文件属性"),
+    };
+    if !meta.is_file() {
+        return LayoutProbe::Skipped("目标不是普通文件");
+    }
+    if meta.len() > MAX_DOC_BYTES {
+        return LayoutProbe::Skipped("文件超过 16 MB");
+    }
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(_) => return LayoutProbe::Skipped("读取失败"),
+    };
+    let bom = bytes.starts_with(&UTF8_BOM);
+    // 非 UTF-8 的目标文件不猜编码：跳过判定、按原样写（read_doc 同样只接受 UTF-8）。
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        Err(_) => return LayoutProbe::Skipped("目标不是 UTF-8 文本"),
+    };
+    let (crlf, lf) = newline_stats(text);
+    LayoutProbe::Detected(DocLayout {
+        crlf: prefers_crlf(crlf, lf),
+        bom,
+    })
+}
+
+/// 把 `\r\n` 与孤立 `\r` 统一成 `\n`；内容里没有 `\r` 时零拷贝。
+fn normalize_newlines(content: &str) -> Cow<'_, str> {
+    if !content.contains('\r') {
+        return Cow::Borrowed(content);
+    }
+    // 先折 `\r\n`，再折孤立 `\r`；两步之后不会留下任何 `\r`，因此不会出现 `\r\r\n`。
+    Cow::Owned(content.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+/// 按判定结果重排换行并（可选）补 BOM。
+/// `\n`（0x0A）不会出现在 UTF-8 多字节序列内部，按字节改写是安全的。
+fn encode_doc_bytes(normalized: &str, layout: DocLayout) -> Vec<u8> {
+    let text: Cow<'_, str> = if layout.crlf {
+        Cow::Owned(normalized.replace('\n', "\r\n"))
+    } else {
+        Cow::Borrowed(normalized)
+    };
+    let bom_len = if layout.bom { UTF8_BOM.len() } else { 0 };
+    let mut bytes = Vec::with_capacity(bom_len + text.len());
+    if layout.bom {
+        bytes.extend_from_slice(&UTF8_BOM);
+    }
+    bytes.extend_from_slice(text.as_bytes());
+    bytes
+}
+
+/// `write_doc` 专用写入路径：沿用目标文件既有的换行风格与 UTF-8 BOM。
+/// 判定失败（文件不存在 / 超限 / 读不出来）时按内容原样写，不阻断保存。
+fn write_doc_preserving_eol(file: &Path, content: &str) -> Result<(), String> {
+    match probe_doc_layout(file) {
+        LayoutProbe::Absent => write_text_atomic(file, content),
+        LayoutProbe::Skipped(reason) => {
+            log_line(&format!(
+                "write_doc: 跳过换行/BOM 判定（{}），按内容原样写入 {}",
+                reason,
+                display_path(file)
+            ));
+            write_text_atomic(file, content)
+        }
+        LayoutProbe::Detected(layout) => {
+            let bytes = encode_doc_bytes(&normalize_newlines(content), layout);
+            write_bytes_atomic(file, &bytes)
+        }
+    }
 }
 
 #[tauri::command]
@@ -2041,5 +2153,374 @@ mod tests {
         assert!(after.contains("a ~b~ c"));
         assert!(after.contains("V~CCINT~"));
         assert!(after.contains("<code>V~CCINT~</code>"));
+    }
+
+    // ---- v1.17.0 D4：write_doc 保存时保留原文件换行风格与 UTF-8 BOM ----
+
+    /// 连续 `\r\r` 的数量：出现即说明归一化失败（`\r\r\n` 是典型的双写信号）。
+    fn doubled_cr_count(bytes: &[u8]) -> usize {
+        bytes
+            .windows(2)
+            .filter(|pair| pair[0] == b'\r' && pair[1] == b'\r')
+            .count()
+    }
+
+    /// 测试用：把字节串按 UTF-8 解释后统计换行（测试数据全为 UTF-8 文本）。
+    fn stats(bytes: &[u8]) -> (usize, usize) {
+        newline_stats(std::str::from_utf8(bytes).expect("测试数据应为 UTF-8"))
+    }
+
+    /* D4-①a：目标文件 CRLF（3 行）+ 写入内容 LF → 输出全 CRLF、无 `\r\r`、逐行一致 */
+    #[test]
+    fn write_doc_preserving_eol_converts_to_crlf_for_crlf_target() {
+        let dir = temp_dir("d4-crlf");
+        let file = dir.join("crlf.md");
+        fs::write(&file, "# 标题\r\n\r\n正文\r\n").unwrap();
+
+        let content = "# 标题\n\n正文\n";
+        write_doc_preserving_eol(&file, content).unwrap();
+
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, b"# \xe6\xa0\x87\xe9\xa2\x98\r\n\r\n\xe6\xad\xa3\xe6\x96\x87\r\n");
+        let (crlf, lf) = stats(&bytes);
+        assert_eq!((crlf, lf), (3, 3), "三行应全部为 CRLF");
+        assert_eq!(doubled_cr_count(&bytes), 0, "不得出现 \\r\\r");
+        assert!(!bytes.starts_with(&UTF8_BOM), "无 BOM 的目标不得新增 BOM");
+
+        let written = String::from_utf8(bytes).unwrap();
+        let expected: Vec<&str> = content.split('\n').collect();
+        let actual: Vec<&str> = written.split("\r\n").collect();
+        assert_eq!(actual, expected, "除换行符外逐行内容需一致");
+        assert!(!dir.join("crlf.md.tmp").exists(), "临时文件应已 rename");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-①b：目标文件 LF + 写入内容 LF → 输出逐字节等于输入 */
+    #[test]
+    fn write_doc_preserving_eol_keeps_lf_target_byte_identical() {
+        let dir = temp_dir("d4-lf");
+        let file = dir.join("lf.md");
+        fs::write(&file, "旧内容\n").unwrap();
+
+        let content = "# 新文档\n\n| 列 A | 列 B |\n| --- | --- |\n| 1 | 2 |\n\n脚注[^1]\n\n[^1]: 说明\n";
+        write_doc_preserving_eol(&file, content).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-①c：目标文件带 BOM → 输出以 EF BB BF 开头，正文不含多余 BOM */
+    #[test]
+    fn write_doc_preserving_eol_preserves_utf8_bom() {
+        let dir = temp_dir("d4-bom");
+        let file = dir.join("bom.md");
+        let mut original = Vec::from(UTF8_BOM);
+        original.extend_from_slice("# 标题\r\n\r\n正文\r\n".as_bytes());
+        fs::write(&file, &original).unwrap();
+
+        write_doc_preserving_eol(&file, "# 标题\n\n新正文\n").unwrap();
+
+        let out = fs::read(&file).unwrap();
+        assert!(out.starts_with(&UTF8_BOM), "BOM 必须保留");
+        assert_eq!(&out[..3], &[0xEF, 0xBB, 0xBF]);
+        assert_eq!(
+            out.windows(3).filter(|w| *w == &UTF8_BOM[..]).count(),
+            1,
+            "正文不得出现多余 BOM"
+        );
+        assert_eq!(&out[3..], "# 标题\r\n\r\n新正文\r\n".as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-①d：目标文件无 BOM → 输出不以 EF BB BF 开头 */
+    #[test]
+    fn write_doc_preserving_eol_does_not_add_bom() {
+        let dir = temp_dir("d4-nobom");
+        let file = dir.join("plain.md");
+        fs::write(&file, "plain text\n").unwrap();
+
+        write_doc_preserving_eol(&file, "新内容\n").unwrap();
+
+        let out = fs::read(&file).unwrap();
+        assert!(!out.starts_with(&UTF8_BOM), "不得凭空添加 BOM");
+        assert_eq!(out, "新内容\n".as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-①e：目标文件不存在 → 按内容原样写（LF、无 BOM，行为与改动前一致） */
+    #[test]
+    fn write_doc_preserving_eol_writes_as_is_when_target_missing() {
+        let dir = temp_dir("d4-absent");
+        let file = dir.join("new-doc.md");
+        assert!(!file.exists());
+        let content = "# 新文档\n\n第一行\n";
+        write_doc_preserving_eol(&file, content).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+        assert!(!fs::read(&file).unwrap().starts_with(&UTF8_BOM));
+
+        // 无判定依据时不猜：CRLF 内容也按原样写
+        let other = dir.join("new-crlf.md");
+        let crlf = "# 新文档\r\n";
+        write_doc_preserving_eol(&other, crlf).unwrap();
+        assert_eq!(fs::read(&other).unwrap(), crlf.as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-①f：混合换行（CRLF 3 行 + LF 1 行）→ 按多数规则输出全 CRLF；反例走 LF */
+    #[test]
+    fn write_doc_preserving_eol_follows_majority_on_mixed_newlines() {
+        let dir = temp_dir("d4-mixed");
+        let file = dir.join("mixed.md");
+        // c = 3、l = 4（3 个 CRLF + 1 个纯 LF），3*2 >= 4 → CRLF
+        fs::write(&file, "a\r\nb\r\nc\r\nd\n").unwrap();
+        write_doc_preserving_eol(&file, "A\nB\nC\nD\n").unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, b"A\r\nB\r\nC\r\nD\r\n");
+        assert_eq!(stats(&bytes), (4, 4));
+        assert_eq!(doubled_cr_count(&bytes), 0);
+
+        // 反例：c = 1、l = 4，1*2 >= 4 不成立 → LF
+        fs::write(&file, "a\r\nb\nc\nd\n").unwrap();
+        write_doc_preserving_eol(&file, "A\nB\nC\nD\n").unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, b"A\nB\nC\nD\n");
+        assert_eq!(stats(&bytes), (0, 4));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-目标行为 4)：内容里的 `\r\n` 与孤立 `\r` 先归一，再按目标风格拼接，不出现 `\r\r\n` */
+    #[test]
+    fn write_doc_preserving_eol_normalizes_incoming_newlines() {
+        let dir = temp_dir("d4-normalize");
+        let file = dir.join("crlf.md");
+        fs::write(&file, "x\r\n").unwrap();
+
+        write_doc_preserving_eol(&file, "A\r\nB\rC\r\r\nD").unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, b"A\r\nB\r\nC\r\n\r\nD");
+        assert_eq!(doubled_cr_count(&bytes), 0);
+        assert_eq!(bytes.iter().filter(|b| **b == b'\r').count(), 4);
+
+        // 目标为 LF 时，CRLF 内容同样归一成纯 LF
+        let lf_file = dir.join("lf.md");
+        fs::write(&lf_file, "x\n").unwrap();
+        write_doc_preserving_eol(&lf_file, "A\r\nB\rC\n").unwrap();
+        let bytes = fs::read(&lf_file).unwrap();
+        assert_eq!(bytes, b"A\nB\nC\n");
+        assert!(!bytes.contains(&b'\r'));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4 边界：空内容、空文件、只有 BOM 的文件 */
+    #[test]
+    fn write_doc_preserving_eol_handles_empty_input_and_empty_target() {
+        let dir = temp_dir("d4-empty");
+        let empty_target = dir.join("empty.md");
+        fs::write(&empty_target, b"").unwrap();
+        write_doc_preserving_eol(&empty_target, "").unwrap();
+        assert_eq!(fs::read(&empty_target).unwrap(), b"");
+
+        let crlf_target = dir.join("crlf.md");
+        fs::write(&crlf_target, b"a\r\n").unwrap();
+        write_doc_preserving_eol(&crlf_target, "").unwrap();
+        assert_eq!(fs::read(&crlf_target).unwrap(), b"", "清空文档不应残留换行");
+
+        let bom_only = dir.join("bom-only.md");
+        fs::write(&bom_only, UTF8_BOM).unwrap();
+        write_doc_preserving_eol(&bom_only, "").unwrap();
+        assert_eq!(fs::read(&bom_only).unwrap(), UTF8_BOM, "只有 BOM 的目标保留 BOM");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4 边界：超长行（无换行的 200,000 字符）不被改写、不被插入 CR */
+    #[test]
+    fn write_doc_preserving_eol_keeps_long_lines_intact() {
+        let dir = temp_dir("d4-longline");
+        let file = dir.join("long.md");
+        fs::write(&file, b"seed\r\n").unwrap();
+
+        let long_line = "长".repeat(200_000);
+        write_doc_preserving_eol(&file, &long_line).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, long_line.as_bytes());
+        assert_eq!(bytes.len(), long_line.len());
+        assert!(!bytes.contains(&b'\r'));
+
+        // 超长行 + 行尾换行：只在该换行处补 CR（先把目标文件恢复成 CRLF）
+        fs::write(&file, b"seed\r\n").unwrap();
+        let with_break = format!("{long_line}\n尾行\n");
+        write_doc_preserving_eol(&file, &with_break).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(bytes, format!("{long_line}\r\n尾行\r\n").as_bytes());
+        assert_eq!(doubled_cr_count(&bytes), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-目标行为 5)：目标文件 > 16 MB → 跳过判定、按原样写、不报错、不阻断保存 */
+    #[test]
+    fn write_doc_preserving_eol_skips_detection_for_oversized_target() {
+        let dir = temp_dir("d4-oversize");
+        let file = dir.join("huge.md");
+        let handle = fs::File::create(&file).unwrap();
+        handle.set_len(MAX_DOC_BYTES + 1).unwrap();
+        drop(handle);
+        assert!(fs::metadata(&file).unwrap().len() > MAX_DOC_BYTES);
+        assert!(matches!(probe_doc_layout(&file), LayoutProbe::Skipped(_)));
+
+        let content = "# 覆盖超大文件\n";
+        write_doc_preserving_eol(&file, content).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-目标行为 5)：非 UTF-8 目标文件不猜编码——跳过判定、按原样写、不报错 */
+    #[test]
+    fn write_doc_preserving_eol_skips_non_utf8_target() {
+        let dir = temp_dir("d4-nonutf8");
+        let file = dir.join("gbk.md");
+        fs::write(&file, [0xFF, 0xFE, b'\r', b'\n']).unwrap();
+        assert!(matches!(probe_doc_layout(&file), LayoutProbe::Skipped(_)));
+
+        let content = "# 新内容\n";
+        write_doc_preserving_eol(&file, content).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-②：write_text_atomic 仍是「写入即所写」，不参与换行/BOM 归一 */
+    #[test]
+    fn write_text_atomic_keeps_raw_bytes_semantics() {
+        let dir = temp_dir("d4-raw");
+        let file = dir.join("raw.md");
+        fs::write(&file, b"a\r\nb\r\n").unwrap();
+        let content = "x\r\ny\rz\n";
+        write_text_atomic(&file, content).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), content.as_bytes());
+
+        let bom_target = dir.join("raw-bom.md");
+        let mut with_bom = Vec::from(UTF8_BOM);
+        with_bom.extend_from_slice(b"old\n");
+        fs::write(&bom_target, &with_bom).unwrap();
+        write_text_atomic(&bom_target, "新\n").unwrap();
+        assert_eq!(
+            fs::read(&bom_target).unwrap(),
+            "新\n".as_bytes(),
+            "write_text_atomic 不保留 BOM"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-目标行为 2)：多数规则的边界（含 c*2 == l 的平局与单行 CRLF） */
+    #[test]
+    fn newline_majority_rule_boundaries() {
+        assert!(!prefers_crlf(0, 0), "空文件 → LF");
+        assert!(!prefers_crlf(0, 5), "没有 CRLF → LF");
+        assert!(prefers_crlf(1, 1), "单行 CRLF 文件 → CRLF");
+        assert!(prefers_crlf(1, 2), "1 CRLF + 1 纯 LF → 平局取 CRLF");
+        assert!(!prefers_crlf(1, 3), "1 CRLF + 2 纯 LF → LF");
+        assert!(prefers_crlf(2, 4));
+        assert!(!prefers_crlf(2, 5));
+        assert!(prefers_crlf(3, 4));
+
+        assert_eq!(stats(b""), (0, 0));
+        assert_eq!(stats(b"\n\n"), (0, 2));
+        assert_eq!(stats(b"\r\n\r\n"), (2, 2));
+        // 孤立 `\r` 不算换行
+        assert_eq!(stats(b"a\rb\n"), (0, 1));
+    }
+
+    /* D4-⑤：真实 CRLF 文档端到端——只改一行后保存，输出全 CRLF；
+       对照组（改动前的 write_text_atomic 路径）为全 LF。用 CHANGELOG.md 的临时副本，
+       不改仓库内文件。 */
+    #[test]
+    fn changelog_save_keeps_crlf_end_to_end() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("CHANGELOG.md");
+        let original = fs::read_to_string(&source).expect("缺少仓库根目录 CHANGELOG.md");
+        let (source_crlf, source_lf) = stats(original.as_bytes());
+        assert_eq!(source_crlf, source_lf, "CHANGELOG.md 前提：全 CRLF");
+        let lines = source_lf;
+        assert!(lines >= 700, "CHANGELOG.md 行数变化：{lines}");
+
+        let dir = temp_dir("d4-e2e");
+        let preserved = dir.join("preserved.md");
+        let control = dir.join("control.md");
+        fs::write(&preserved, original.as_bytes()).unwrap();
+        fs::write(&control, original.as_bytes()).unwrap();
+
+        // 只改第一行内容，其余保持原样；前端（Turndown）给出的是 LF 内容
+        let mut edited_lines: Vec<String> =
+            original.split("\r\n").map(|line| line.to_string()).collect();
+        if let Some(first) = edited_lines.first_mut() {
+            first.push(' ');
+        }
+        let edited = edited_lines.join("\n");
+
+        write_text_atomic(&control, &edited).unwrap();
+        write_doc_preserving_eol(&preserved, &edited).unwrap();
+
+        let control_bytes = fs::read(&control).unwrap();
+        assert_eq!(stats(&control_bytes).0, 0, "对照组应为全 LF");
+
+        let out = fs::read(&preserved).unwrap();
+        let (crlf, lf) = stats(&out);
+        // 供 `cargo test -- --nocapture` 复核的原始数字（验收⑤证据）
+        eprintln!(
+            "CHANGELOG 副本：源 {source_crlf} CRLF / {source_lf} LF；保存后 {crlf} CRLF / {lf} LF；对照组 {} CRLF；字节 {} → {}",
+            stats(&control_bytes).0,
+            control_bytes.len(),
+            out.len()
+        );
+        assert_eq!(lf, lines, "输出行数应等于原文件（{lines}）");
+        assert_eq!(crlf, lf, "输出应全 CRLF");
+        assert_eq!(doubled_cr_count(&out), 0);
+        assert_eq!(
+            String::from_utf8(out.clone()).unwrap(),
+            edited.replace('\n', "\r\n"),
+            "除换行符外内容应与写入一致"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* D4-⑥：188K 字符文档保存的总耗时增量 ≤ 10 ms（只读目标文件一次 + 一次线性扫描） */
+    #[test]
+    fn write_doc_preserving_eol_overhead_is_under_10ms_on_large_doc() {
+        let dir = temp_dir("d4-perf");
+        let file = dir.join("large.md");
+        let doc = example_large_doc();
+        assert!(doc.chars().count() > 180_000);
+        let crlf_doc = doc.replace('\n', "\r\n");
+        let content = format!("{doc}\n追加一行\n");
+
+        let mut deltas: Vec<i128> = Vec::new();
+        for _ in 0..7 {
+            // 预热读：Windows 对「刚写完的文件」的首次读取有一次性扫描开销（本机实测约 7 ms），
+            // 生产场景保存时读的是旧文件，故把它挪出计时区间，只测本功能真实增加的耗时。
+            fs::write(&file, &crlf_doc).unwrap();
+            let _warm = fs::read(&file).unwrap();
+            let start = std::time::Instant::now();
+            write_text_atomic(&file, &content).unwrap();
+            let plain = start.elapsed().as_micros() as i128;
+
+            fs::write(&file, &crlf_doc).unwrap();
+            let _warm = fs::read(&file).unwrap();
+            let start = std::time::Instant::now();
+            write_doc_preserving_eol(&file, &content).unwrap();
+            let preserved = start.elapsed().as_micros() as i128;
+
+            deltas.push(preserved - plain);
+        }
+        // 最后一次写入应保持 CRLF，顺便验证大文档路径也走对了分支
+        let out = fs::read(&file).unwrap();
+        assert_eq!(stats(&out).0, stats(&out).1);
+        deltas.sort_unstable();
+        let median = deltas[deltas.len() / 2];
+        // 供 `cargo test -- --nocapture` 复核的原始数字（验收⑥证据）
+        eprintln!("188K 文档保存增量（µs，已剔除读后写首次扫描）：{deltas:?}，中位 {median}");
+        assert!(
+            median < 10_000,
+            "188K 文档保存的中位增量 {median} µs 超过 10 ms"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

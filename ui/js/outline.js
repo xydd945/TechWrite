@@ -142,10 +142,19 @@ window.SF.outline = (function () {
       ? options.getOffsetTop
       : function () { return 130; };
     var headings = [];
+    var tree = [];
     var mode = 'md';
     var collapsed = Object.create(null);
     var activeIndex = -1;
     var positions = null;
+    /* 筛选（v1.17 D2）：查询词、命中计数与「可见序号表」都挂在实例上；
+       重建大纲后按同一查询词重算，不写 localStorage、不改 Markdown 文本。 */
+    var filterBar = null;
+    var filterInput = null;
+    var filterCount = null;
+    var filterClear = null;
+    var query = '';
+    var visible = null;
 
     /* 标题的文档绝对偏移只在内容或尺寸变化后重算一次，滚动时用二分查找，
        避免每帧对每个标题调用 getBoundingClientRect。 */
@@ -160,6 +169,141 @@ window.SF.outline = (function () {
       });
     }
 
+    function needleOf() {
+      return String(query == null ? '' : query).trim().toLowerCase();
+    }
+    /* 只按标题的纯文本匹配：标题编号是 data-sf-heading-no + CSS ::before，
+       不在 textContent 里，因此编号永远不参与筛选（也不改 heading-number.js）。 */
+    function hitsHeading(heading, needle) {
+      return String((heading && heading.text) || '').toLowerCase().indexOf(needle) >= 0;
+    }
+
+    /* 命中项及其祖先、子孙保持可见，其余节点 display:none（DOM 与折叠态都保留）。 */
+    function markVisible(nodes, needle, inherited, out) {
+      var any = false;
+      nodes.forEach(function (node) {
+        var self = inherited || hitsHeading(node, needle);
+        var childAny = markVisible(node.children, needle, self, out);
+        if (self || childAny) {
+          out[node.index] = true;
+          any = true;
+        }
+      });
+      return any;
+    }
+
+    function updateCount(hits) {
+      if (!filterCount) return;
+      if (hits == null) {
+        filterCount.textContent = headings.length ? '共 ' + headings.length + ' 项' : '';
+        filterCount.classList.remove('is-empty');
+        return;
+      }
+      if (hits > 0) {
+        filterCount.textContent = '命中 ' + hits + ' / ' + headings.length;
+        filterCount.classList.remove('is-empty');
+      } else {
+        filterCount.textContent = '无匹配';
+        filterCount.classList.add('is-empty');
+      }
+    }
+
+    function applyFilter() {
+      visible = null;
+      var needle = needleOf();
+      if (!needle) {
+        SF.$$('.node', nav).forEach(function (node) { node.style.display = ''; });
+        updateCount(null);
+        return;
+      }
+      var out = Object.create(null);
+      markVisible(tree, needle, false, out);
+      visible = out;
+      var hits = 0;
+      headings.forEach(function (heading) {
+        if (hitsHeading(heading, needle)) hits += 1;
+      });
+      SF.$$('.node', nav).forEach(function (node) {
+        var index = parseInt(node.getAttribute('data-index'), 10);
+        node.style.display = out[index] ? '' : 'none';
+      });
+      updateCount(hits);
+    }
+
+    function setQuery(value) {
+      query = String(value == null ? '' : value);
+      if (filterInput && filterInput.value !== query) filterInput.value = query;
+      if (filterClear) filterClear.disabled = !needleOf();
+      applyFilter();
+    }
+
+    function clearQuery() {
+      setQuery('');
+      if (filterInput && typeof filterInput.focus === 'function') filterInput.focus();
+    }
+
+    function jumpToFirstHit() {
+      var needle = needleOf();
+      if (!needle) return;
+      for (var i = 0; i < headings.length; i++) {
+        if (hitsHeading(headings[i], needle)) {
+          setActive(headings[i].index);
+          onJump(headings[i], mode);
+          return;
+        }
+      }
+    }
+
+    /* 筛选栏由 JS 动态注入到 #toc 之前：入口页 ui/index.html 不新增任何节点，
+       也不新增需要 <script>/<link> 引入的文件。 */
+    function ensureFilterBar() {
+      var parent = nav && nav.parentNode;
+      if (!parent || typeof parent.insertBefore !== 'function') return null;
+      /* 面板被整体替换后旧筛选栏会失去宿主，这里按宿主校验后重建。 */
+      if (filterBar && filterBar.parentNode === parent) return filterBar;
+      filterBar = null;
+      var bar = document.createElement('div');
+      bar.className = 'outline-filter';
+      bar.setAttribute('role', 'search');
+      var input = document.createElement('input');
+      input.type = 'search';
+      input.className = 'outline-filter-input';
+      input.setAttribute('placeholder', '筛选标题…');
+      input.setAttribute('aria-label', '筛选标题');
+      input.setAttribute('autocomplete', 'off');
+      var count = document.createElement('span');
+      count.className = 'outline-filter-count';
+      count.setAttribute('aria-live', 'polite');
+      var clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'outline-filter-clear';
+      clear.setAttribute('aria-label', '清空筛选');
+      clear.setAttribute('title', '清空筛选');
+      clear.textContent = '×';
+      bar.appendChild(input);
+      bar.appendChild(count);
+      bar.appendChild(clear);
+      parent.insertBefore(bar, nav);
+      filterBar = bar;
+      filterInput = input;
+      filterCount = count;
+      filterClear = clear;
+      input.addEventListener('input', function () { setQuery(input.value); });
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          clearQuery();
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          jumpToFirstHit();
+        }
+      });
+      clear.addEventListener('click', function () { clearQuery(); });
+      updateCount(null);
+      return bar;
+    }
+
     function render() {
       invalidatePositions();
       var saved = Object.create(null);
@@ -167,12 +311,16 @@ window.SF.outline = (function () {
         saved[node.getAttribute('data-index')] = true;
       });
       Object.keys(saved).forEach(function (k) { collapsed[k] = true; });
-      nav.innerHTML = headings.length ? renderNodes(buildTree(headings)) : '';
+      tree = buildTree(headings);
+      nav.innerHTML = headings.length ? renderNodes(tree) : '';
       SF.$$('.node', nav).forEach(function (node) {
         if (collapsed[node.getAttribute('data-index')]) node.classList.add('collapsed');
       });
+      ensureFilterBar();
+      if (filterBar) filterBar.style.display = headings.length ? '' : 'none';
       if (emptyEl) emptyEl.style.display = headings.length ? 'none' : 'block';
       activeIndex = -1;
+      applyFilter();
     }
 
     function buildFromRoot(root) {
@@ -213,6 +361,8 @@ window.SF.outline = (function () {
       if (!link) return;
       link.classList.add('active');
       expandAncestors(link);
+      /* 被过滤隐藏的节点只更新选中态，不滚动（否则会把已收起的节点强行拉出来）。 */
+      if (visible && !visible[index]) return;
       var row = link.getBoundingClientRect();
       var box = nav.getBoundingClientRect();
       if (row.top < box.top || row.bottom > box.bottom) {
@@ -221,6 +371,8 @@ window.SF.outline = (function () {
     }
 
     function updateActive() {
+      /* 过滤激活期间暂停自动高亮/滚动同步，避免滚动时强行展开被过滤的节点。 */
+      if (needleOf()) return;
       if (mode !== 'root' || !headings.length) return;
       if (!positions || positions.length !== headings.length) computePositions();
       var target = scrollTop() + getOffsetTop();
@@ -259,6 +411,8 @@ window.SF.outline = (function () {
       updateActive: updateActive,
       invalidatePositions: invalidatePositions,
       setActive: setActive,
+      setQuery: setQuery,
+      getQuery: function () { return query; },
       getMode: function () { return mode; },
       getHeadings: function () { return headings; }
     };

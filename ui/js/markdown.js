@@ -529,7 +529,28 @@ window.SF.markdown = (function () {
   }
 
   /* ---------- 扩展语法：脚注 / 提示块 / 高亮 / 任务列表 ---------- */
-  var ALERT_LABELS = { note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心' };
+  /* 提示块类型（v1.17 D1）：12 个规范类型 + 2 个 1.16 兼容类型。
+     important / caution 不入别名表，渲染与 1.16 完全一致（data-alert 保留原值）。 */
+  var ALERT_LABELS = {
+    note: '注意', abstract: '摘要', info: '信息', tip: '提示', success: '成功',
+    question: '问题', warning: '警告', failure: '失败', danger: '危险',
+    bug: '缺陷', example: '示例', quote: '引用',
+    important: '重要', caution: '小心'
+  };
+  /* 别名只解析成规范类型：data-alert 写规范名，data-sf-alert-src 记住原写法，
+     保存时按原写法回写，保证 `> [!HINT]` 这类文本往返后不被改写。 */
+  var ALERT_ALIASES = {
+    hint: 'tip', warn: 'warning', error: 'danger',
+    summary: 'abstract', tldr: 'abstract',
+    todo: 'info', check: 'success', done: 'success',
+    help: 'question', faq: 'question',
+    fail: 'failure', missing: 'failure', cite: 'quote'
+  };
+  function resolveAlertType(raw) {
+    var key = String(raw == null ? '' : raw).toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ALERT_LABELS, key)) return key;
+    return ALERT_ALIASES[key] || '';
+  }
   var FN_DEF_RE = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
   var FN_REF_RE = /^\[\^([^\]\s]+)\]/;
 
@@ -778,7 +799,56 @@ window.SF.markdown = (function () {
     return left === 0;
   }
 
-  /* > [!NOTE] 等 GitHub 风格提示块。 */
+  /* 折叠是视图态：只切 class 与 aria-expanded，不动 data-sf-alert-fold（语法态）。
+     因此点击折叠不会改变保存结果，也不入应用撤销栈（undo-policy.js 零改动）。 */
+  function setAlertCollapsed(title, collapsed) {
+    var quote = title.parentNode;
+    if (!quote || !quote.classList || !quote.classList.contains('md-alert')) return;
+    if (collapsed) quote.classList.add('collapsed');
+    else quote.classList.remove('collapsed');
+    title.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+  function toggleAlertTitle(title) {
+    var quote = title.parentNode;
+    if (!quote || !quote.classList || !quote.classList.contains('md-alert')) return;
+    setAlertCollapsed(title, !quote.classList.contains('collapsed'));
+  }
+  /* 折叠交互走文档级事件委托：render() 返回的是 HTML 字符串，调用方用 innerHTML
+     重新解析后逐节点监听器会全部丢失，委托只注册一次即可长期有效。 */
+  function alertTitleFrom(event) {
+    var target = event.target;
+    if (!target || typeof target.closest !== 'function') return null;
+    /* 标题里的链接照常可点：不能让折叠按钮吞掉作者写的跳转。 */
+    if (target.closest('a[href]')) return null;
+    var title = target.closest('.md-alert-title');
+    if (!title || title.getAttribute('role') !== 'button') return null;
+    return title;
+  }
+  function onAlertDelegatedClick(event) {
+    var title = alertTitleFrom(event);
+    if (!title) return;
+    event.preventDefault();
+    toggleAlertTitle(title);
+  }
+  function onAlertDelegatedKey(event) {
+    var key = event.key;
+    if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
+    var title = alertTitleFrom(event);
+    if (!title) return;
+    event.preventDefault();
+    toggleAlertTitle(title);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('click', onAlertDelegatedClick);
+    document.addEventListener('keydown', onAlertDelegatedKey);
+  }
+
+  /* > [!NOTE] / > [!TIP]- 自定义标题 等 GitHub 风格提示块。
+     ① 类型：12 规范 + 2 兼容 + 别名；② 标题：标记之后、同一段落第一个换行之前，
+     支持行内 Markdown，原始内联 HTML 存 data-sf-alert-title 供保存回写；
+     ③ 折叠：标记后紧跟 `-`（默认收起）或 `+`（默认展开），中间不允许空格。 */
+  var ALERT_MARK_RE = /^\[!([A-Za-z][A-Za-z0-9_-]*)\]([+-]?)[ \t]*/;
+
   function applyAlerts(root) {
     Array.prototype.forEach.call(root.querySelectorAll('blockquote'), function (quote) {
       var first = quote.firstElementChild;
@@ -786,17 +856,53 @@ window.SF.markdown = (function () {
       if (!first) return;
       var raw = first.textContent || '';
       var trimmed = raw.replace(/^\s+/, '');
-      var m = trimmed.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i);
+      var m = trimmed.match(ALERT_MARK_RE);
       if (!m) return;
+      /* 未知类型保持普通引用：不改 class、不加属性，渲染与改动前一致。 */
+      var type = resolveAlertType(m[1]);
+      if (!type) return;
       if (!removePrefix(first, (raw.length - trimmed.length) + m[0].length)) return;
-      var type = m[1].toLowerCase();
+      var fold = m[2];
+      /* 标记之后同一段落里第一行是标题，其余仍属提示块正文。 */
+      var html = first.innerHTML || '';
+      var cut = html.indexOf('\n');
+      var titleHtml = (cut < 0 ? html : html.slice(0, cut)).replace(/^\s+/, '').replace(/\s+$/, '');
+      first.innerHTML = cut < 0 ? '' : html.slice(cut + 1).replace(/^[ \t]+/, '');
       quote.classList.add('md-alert', 'md-alert-' + type);
       quote.setAttribute('data-alert', type);
+      if (fold) quote.setAttribute('data-sf-alert-fold', fold);
+      if (String(m[1]).toUpperCase() !== type.toUpperCase()) {
+        quote.setAttribute('data-sf-alert-src', String(m[1]).toUpperCase());
+      }
       var label = document.createElement('p');
       label.className = 'md-alert-title';
-      label.textContent = ALERT_LABELS[type] || type.toUpperCase();
+      /* 标题行是渲染层装饰，不能获得正文焦点（避免在 contenteditable 里被编辑）。 */
+      label.setAttribute('contenteditable', 'false');
+      if (titleHtml) {
+        quote.setAttribute('data-sf-alert-title', titleHtml);
+        label.innerHTML = titleHtml;
+      } else {
+        label.textContent = ALERT_LABELS[type] || type.toUpperCase();
+      }
+      if (fold) {
+        label.classList.add('md-alert-toggle');
+        label.setAttribute('role', 'button');
+        label.setAttribute('tabindex', '0');
+        label.setAttribute('aria-expanded', fold === '-' ? 'false' : 'true');
+        if (fold === '-') quote.classList.add('collapsed');
+      }
       quote.insertBefore(label, first);
       if (!(first.textContent || '').trim() && !first.children.length) quote.removeChild(first);
+    });
+  }
+
+  /* 打印/导出前把折叠块展开：折叠是纯视图态，交付件必须内容完整。 */
+  function expandAlerts(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('.md-alert'), function (quote) {
+      quote.classList.remove('collapsed');
+      var title = quote.querySelector('.md-alert-title');
+      if (title && title.getAttribute('role') === 'button') title.setAttribute('aria-expanded', 'true');
     });
   }
 
@@ -1322,10 +1428,24 @@ window.SF.markdown = (function () {
         return node.nodeName === 'BLOCKQUOTE' && node.classList.contains('md-alert');
       },
       replacement: function (content, node) {
-        var type = (node.getAttribute('data-alert') || 'note').toUpperCase();
+        /* 别名沿用原写法（data-sf-alert-src），其余写规范类型名。 */
+        var type = node.getAttribute('data-sf-alert-src') ||
+          (node.getAttribute('data-alert') || 'note').toUpperCase();
+        /* 折叠符号与自定义标题都是语法态，必须原样回写；折叠视图态不在这里。 */
+        var fold = node.getAttribute('data-sf-alert-fold') || '';
+        var rawTitle = node.getAttribute('data-sf-alert-title') || '';
+        var title = '';
+        if (rawTitle) {
+          try {
+            title = service.turndown(rawTitle).replace(/\s*\n+\s*/g, ' ').trim();
+          } catch (e) {
+            title = rawTitle;
+          }
+        }
+        var head = '> [!' + type + ']' + fold + (title ? ' ' + title : '');
         var body = String(content || '').replace(/^\n+|\n+$/g, '');
         var lines = body ? body.split('\n') : [''];
-        return '> [!' + type + ']' + '\n' + lines.map(function (line) {
+        return head + '\n' + lines.map(function (line) {
           return line ? '> ' + line : '>';
         }).join('\n') + '\n\n';
       }
@@ -1679,6 +1799,7 @@ window.SF.markdown = (function () {
     renderAsync: renderAsync,
     ensureHeadingIds: ensureHeadingIds,
     toMarkdown: toMarkdown,
+    expandAlerts: expandAlerts,
     unwrapMarks: unwrapMarks,
     unwrapTerms: unwrapTerms,
     parseAnnexes: parseAnnexes,

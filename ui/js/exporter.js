@@ -754,6 +754,8 @@ window.SF.exporter = (function () {
   function prepareArticle(articleHtml, annotations, terms, termStyle, tableName) {
     var holder = document.createElement('div');
     holder.innerHTML = articleHtml;
+    /* v1.17 D1：折叠提示块是屏幕上的视图态，导出件必须展开（唯一一处 D1 调用点）。 */
+    SF.markdown.expandAlerts(holder);
     SF.$$('mark.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });
     SF.$$('[contenteditable]', holder).forEach(function (el) { el.removeAttribute('contenteditable'); });
     SF.$$('a[href]', holder).forEach(function (link) {

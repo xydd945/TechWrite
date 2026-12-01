@@ -469,6 +469,104 @@ window.SF.regmap = (function () {
     return badge;
   }
 
+  /* ---------- D3（v1.17）：寄存器地址区间重叠校验（只读） ----------
+     只比较同一 table 内的寄存器；解析失败的寄存器（占位符/非地址）直接跳过，
+     不参与比较、不产生任何提示。无重叠时调用方拿到 null（零 DOM 变化）。
+     与位域徽标（data-sf-regmap-warn="overlap/overflow"）互不吞并。 */
+  function addressNumber(value) {
+    var raw = String(value == null ? '' : value).trim().replace(/_/g, '');
+    if (!raw) return null;
+    if (/^0x[0-9a-f]+$/i.test(raw)) return parseInt(raw.slice(2), 16);
+    if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+    return null;
+  }
+
+  /* 区间口径：有 range 取两端；只有 offset 取 [offset, offset + ceil(width/8) - 1]。 */
+  function addressSpan(register) {
+    if (!register) return null;
+    var range = address(register.range || register.addressRange || register.addr_range || '');
+    var offset = address(register.offset || register.addr || register.address || '');
+    if (!range && /-/.test(offset)) {
+      range = offset;
+      offset = offset.split('-')[0];
+    }
+    if (range) {
+      var parts = range.split('-');
+      if (parts.length !== 2) return null;
+      var start = addressNumber(parts[0]);
+      var end = addressNumber(parts[1]);
+      if (start == null || end == null) return null;
+      return { low: Math.min(start, end), high: Math.max(start, end) };
+    }
+    var base = addressNumber(offset);
+    if (base == null) return null;
+    /* 与 normalizeRegister 一致：width 缺失或 0 一律按 32 位（4 字节）推导。 */
+    var width = integer(register.width, 0, 0, 128) || 32;
+    var bytes = Math.max(1, Math.ceil(width / 8));
+    return { low: base, high: base + bytes - 1 };
+  }
+
+  function addressHex(value) {
+    var hex = Math.abs(value).toString(16);
+    if (hex.length < 2) hex = '0' + hex;
+    return (value < 0 ? '-0x' : '0x') + hex;
+  }
+
+  function addressSpanText(register) {
+    var span = addressSpan(register);
+    if (!span) return '';
+    return '(' + addressHex(span.low) + '-' + addressHex(span.high) + ')';
+  }
+
+  /* 纯函数：给定 table，返回按声明顺序排列的重叠问题列表（同一对只报一次）。 */
+  function addressIssues(table) {
+    var registers = (table && (table.registers || table.entries)) || [];
+    var items = [];
+    registers.forEach(function (register) {
+      var span = addressSpan(register);
+      if (!span) return;
+      items.push({ register: register, low: span.low, high: span.high });
+    });
+    var issues = [];
+    items.forEach(function (item, position) {
+      for (var next = position + 1; next < items.length; next++) {
+        var other = items[next];
+        var low = Math.max(item.low, other.low);
+        var high = Math.min(item.high, other.high);
+        if (low <= high) {
+          issues.push({
+            type: 'addr-overlap',
+            register: item.register, other: other.register,
+            low: low, high: high
+          });
+        }
+      }
+    });
+    return issues;
+  }
+
+  function addressIssueText(issue) {
+    var firstName = text(issue && issue.register && issue.register.name, 80) || '未命名寄存器';
+    var secondName = text(issue && issue.other && issue.other.name, 80) || '未命名寄存器';
+    return '寄存器 ' + firstName + addressSpanText(issue.register) +
+      ' 与 ' + secondName + addressSpanText(issue.other) +
+      ' 地址区间重叠于 ' + addressHex(issue.low) + '-' + addressHex(issue.high);
+  }
+
+  /* 表级徽标：最多展开 3 条，其余以「等 N 处」收尾；无问题时返回 null。 */
+  function addressBadge(table) {
+    var issues = addressIssues(table);
+    if (!issues.length) return null;
+    var badge = el('div', 'regmap-warn');
+    badge.setAttribute('data-sf-regmap-warn', 'addr-overlap');
+    badge.setAttribute('data-sf-regmap-warn-count', String(issues.length));
+    badge.appendChild(el('span', 'regmap-warn-label', '地址警告'));
+    var shown = issues.slice(0, 3).map(addressIssueText);
+    if (issues.length > 3) shown.push('等 ' + (issues.length - 3) + ' 处');
+    badge.appendChild(el('span', 'regmap-warn-text', shown.join('；')));
+    return badge;
+  }
+
   function rulerNode(high, low, offset) {
     var ruler = el('div', 'regmap-ruler');
     var count = high - low + 1;
@@ -738,6 +836,9 @@ window.SF.regmap = (function () {
       }
       section.appendChild(tableHead);
       if (table.description) section.appendChild(el('p', 'regmap-table-desc', table.description));
+      /* D3：地址区间重叠提示（表级，位于地址行之后、第一个寄存器块之前；无重叠零 DOM） */
+      var addressWarning = addressBadge(table);
+      if (addressWarning) section.appendChild(addressWarning);
       if (!table.registers.length) {
         section.appendChild(el('div', 'regmap-empty', '该表还没有寄存器。'));
       } else {
@@ -1857,6 +1958,8 @@ window.SF.regmap = (function () {
     toHtml: toHtml,
     parseRegisterText: parseRegisterText,
     bitsRange: bitsRange,
-    fieldIssues: fieldIssues
+    fieldIssues: fieldIssues,
+    addressIssues: addressIssues,
+    addressIssueText: addressIssueText
   };
 })();
