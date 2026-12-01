@@ -12356,7 +12356,8 @@
     'context-menu', 'ctx-submenu', 'editor-node-popover',
     'node-link-editor', 'node-delete-editor', 'edge-delete-editor',
     'settings-editor', 'help-editor', 'annot-editor', 'term-editor',
-    'link-editor', 'cite-editor', 'ref-item-editor', 'toast', 'hover-card'
+    'link-editor', 'cite-editor', 'ref-item-editor', 'toast', 'hover-card',
+    'calc-modal'
   ];
   function moveFullscreenOverlays(active) {
     var panel = document.getElementById('kb-panel');

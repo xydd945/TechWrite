@@ -1,0 +1,217 @@
+:root {
+    --bg-main: #FFFFFF;
+    --bg-calc: #F8F8F8;
+    --btn-bg: #FAFAFA;
+    --btn-hover: #EDEDED;
+    --btn-border: #CBCBCB;
+    --text-main: #6D6D6D;
+    --accent-green: #3B9B6B;
+    --accent-green-hover: #2E8B5D;
+    --accent-red: #D83D3D;
+    --shadow-light: 0 2px 4px 0 rgba(0, 0, 0, 0.2);
+    --shadow-active: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+* {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-weight: 500;
+}
+
+body {
+    background-color: var(--bg-main);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+.main-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 100vh;
+}
+
+.calculator {
+    padding: 15px;
+    background-color: var(--bg-calc);
+    border-radius: 35px;
+    border: 1px solid var(--btn-border);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+
+/* --- Output Area --- */
+.output {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-bottom: 20px;
+    padding: 10px;
+}
+
+.output-modes {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 5px;
+}
+
+.output-modes span {
+    font-size: 15px;
+    color: var(--text-main);
+    font-weight: 600;
+    user-select: none;
+}
+
+.output-operation {
+    width: 100%;
+}
+
+#output-operation-input {
+    width: 100%;
+    border: none;
+    outline: none;
+    text-align: right;
+    font-size: 35px;
+    background-color: transparent;
+    color: var(--text-main);
+    resize: none;
+    white-space: nowrap;
+    overflow-x: auto;
+    height: 50px;
+}
+
+.output-result {
+    text-align: right;
+    font-size: 35px;
+    color: var(--accent-green);
+    min-height: 40px;
+    font-weight: 600;
+}
+
+/* --- Keyboard Area --- */
+.keyboard {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 10px;
+}
+
+.btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--btn-border);
+    background-color: var(--btn-bg);
+    color: var(--text-main);
+    border-radius: 25px;
+    height: 45px;
+    width: 70px;
+    font-size: 16px;
+    user-select: none;
+    cursor: pointer;
+    transition: background-color 0.1s ease-out, transform 0.1s ease-out, box-shadow 0.1s ease-out;
+    box-shadow: var(--shadow-light);
+    outline: none;
+}
+
+.btn:hover {
+    background-color: var(--btn-hover);
+}
+
+.btn:active {
+    transform: scale(0.95);
+    box-shadow: var(--shadow-active);
+}
+
+/* Typography & Utility Classes */
+.text-red { color: var(--accent-red); }
+.text-green { color: var(--accent-green); }
+.font-weight-bold { font-weight: 900; font-size: 20px; }
+.operator { font-size: 22px; color: var(--accent-green); }
+
+/* Special Buttons */
+.equals {
+    background-color: var(--accent-green);
+    color: white;
+    border: none;
+    font-size: 24px;
+}
+
+.equals:hover {
+    background-color: var(--accent-green-hover);
+}
+
+.sup-text {
+    font-size: 10px;
+    position: relative;
+    top: -5px;
+}
+
+.hidden {
+    display: none;
+}
+
+
+/* --- Responsive Design --- */
+
+/* Trigger: When gap drops below 30px (Width < 640px OR Height < 500px) */
+@media (max-width: 700px), (max-height: 500px) {
+    body {
+        overflow: auto; /* Prevents scrollbars when flush */
+        background-color: var(--bg-calc);
+    }
+
+    /* 1. Snap to fill the edges completely */
+    .calculator {
+        width: 100vw;
+        max-width: 700px;
+        height: 100vh;
+        border-radius: 0; /* Removes rounded corners to sit flush */
+        border: none;
+        padding: 20px 15px;
+        justify-content: space-between;
+        box-shadow: none;
+    }
+
+    /* 2. Fluid Layout */
+    .output {
+        flex-grow: 1; /* Pushes the keyboard down */
+        justify-content: flex-end;
+        margin-bottom: 10px;
+    }
+
+    .keyboard {
+        flex-grow: 4; /* Gives keyboard the majority of the screen */
+        grid-template-rows: repeat(5, 1fr); /* Forces 5 equal, stretchy rows */
+        gap: 10px; /* Shrinks the grid gaps slightly on tiny screens */
+        max-height: 40vh; /* Protects the output area from being crushed */
+    }
+
+    /* 3. Shrink buttons and fonts safely */
+    .btn {
+        width: 100%;
+        height: 100%; /* Stretches dynamically to fill the grid */
+        font-size: clamp(13px, 3vw, 20px); /* Fluid font with a 13px minimum */
+        border-radius: clamp(10px, 4vw, 25px); /* Scales the button rounding */
+    }
+
+    .btn.operator, .btn.equals, .font-weight-bold {
+        font-size: clamp(14px, 3.5vw, 22px);
+    }
+
+    #output-operation-input {
+        font-size: clamp(24px, 6vw, 35px);
+    }
+
+    .output-result {
+        font-size: clamp(28px, 7vw, 35px);
+    }
+
+    .sup-text {
+        font-size: clamp(7px, 1.5vw, 10px);
+        top: -0.5em;
+    }
+}

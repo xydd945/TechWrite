@@ -77,3 +77,27 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可证全文：[licenses/circuitjs-GPL-2.0.txt](licenses/circuitjs-GPL-2.0.txt)
 - 本地副本：ui/circuitjs/
 - 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；在编译后的 `circuitjs117/circuitjs-DVDxoNUg.js` 的 `setupJSInterface` 中增加只读 `getSelectedElement` 方法，用于读取当前选中元件，不修改仿真逻辑。详见 ui/circuitjs/SOURCE.txt。
+## Scientific Calculator（内嵌科学计算器）
+
+- 来源：<https://github.com/mknightly2000/scientific-calculator>
+- 作者：Michael Knightly
+- 许可证：MIT
+- 许可证全文：[`ui/vendor/scicalc/LICENSE.md`](ui/vendor/scicalc/LICENSE.md)
+
+内嵌部分位于 `ui/vendor/scicalc/`：TypeScript 源码编译后的 `script.js`、`index.html`、`style.css`、`normalize.css`。
+集成改动：移除 Google Fonts 外链，改为本地字体回退；Font Awesome 6.4.0 静态资源本地化到
+`ui/vendor/scicalc/fontawesome/`。计算器通过同源 iframe 在应用内打开，所有运算在本机完成。
+
+## Font Awesome Free 6.4.0
+
+- 来源：<https://fontawesome.com>（<https://github.com/FortAwesome/Font-Awesome>）
+- 许可证：图标 CC BY 4.0；字体 SIL OFL 1.1；代码 MIT
+- 用途：内嵌计算器的按钮图标（本地 `ui/vendor/scicalc/fontawesome/`）
+- 许可证说明：<https://fontawesome.com/license/free>
+
+## normalize.css
+
+- 来源：<https://github.com/necolas/normalize.css>
+- 作者：Nicolas Gallagher
+- 许可证：MIT
+- 用途：内嵌计算器的样式重置（`ui/vendor/scicalc/normalize.css`）

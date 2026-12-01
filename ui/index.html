@@ -438,6 +438,11 @@
     </div>
 
     <div class="rb-section">
+      <div class="rb-title">工具</div>
+      <button id="btn-calc" class="rb-btn" type="button" title="打开离线科学计算器">科学计算器…</button>
+    </div>
+
+    <div class="rb-section">
       <div class="rb-title">偏好</div>
       <button id="btn-settings" class="rb-btn" type="button" title="打开设置">设置…</button>
       <button id="btn-help" class="rb-btn" type="button" title="查看快捷键、版本与项目信息">帮助与关于…</button>
@@ -1204,6 +1209,17 @@
   </div>
 </div>
 
+<div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="科学计算器">
+  <div class="calc-head">
+    <div class="calc-title">科学计算器 <span class="calc-sub">离线 · 角度/双曲/阶乘/排列组合</span></div>
+    <div class="calc-actions">
+      <button id="calc-copy" class="mini-btn" type="button" title="复制当前显示的结果">复制结果</button>
+      <button id="calc-close" class="settings-close" type="button" aria-label="关闭计算器" title="关闭">×</button>
+    </div>
+  </div>
+  <iframe id="calc-frame" src="about:blank" data-src="vendor/scicalc/index.html" title="科学计算器"></iframe>
+</div>
+
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
   <div class="settings-head help-head">
     <div class="annot-editor-title">帮助与关于</div>
@@ -1813,6 +1829,7 @@
 <script src="js/undo-policy.js"></script>
 <script src="js/heading-number.js"></script>
 <script src="js/app.js"></script>
+<script src="js/calc.js"></script>
 <script src="js/agent.js"></script>
 </body>
 </html>

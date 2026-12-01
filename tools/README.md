@@ -13,6 +13,7 @@
 | `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
 | `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
 | `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 6 |
+| `test-calc.js` | 内置科学计算器：离线引用检查、2+3=5、7×8=56（jsdom） | 3 |
 
 运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
 
@@ -26,6 +27,7 @@ node tools\test-undo-policy.js
 node tools\test-heading-number.js
 node tools\test-edge-kind.js
 node tools\test-mermaid-fit.js
+node tools\test-calc.js
 ```
 
 ## legacy/

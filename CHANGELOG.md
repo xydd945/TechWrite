@@ -1,5 +1,10 @@
 # 变更记录
 
+## 2026-12-01 · v1.18.0
+
+- 新增：内置离线科学计算器。右侧「控制 → 工具 → 科学计算器…」打开；采用零依赖开源实现（MIT，Michael Knightly / scientific-calculator），支持三角函数、双曲与反函数、阶乘、排列组合、百分号、Deg/Rad/Grad、千分位格式化；结果可一键复制，Esc 或点遮罩关闭。计算器全部资源随应用离线分发（Font Awesome 已本地化），不发起任何外部网络请求。
+- 测试：新增 `tools/test-calc.js`（5 项：无外部引用、2+3=5、7×8=56、主界面接线、打开/关闭模态框）；回归 markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、collab-merge 5、circuit-examples 12 全过，`cargo test` 51 passed / 0 failed。
+
 ## 2026-12-01 · v1.17.1
 
 - 修复：Mermaid 图随渲染窗放大。此前尺寸计算只缩小不放大（`Math.min(1, …)`）且有 960px 硬上限，拉宽渲染窗或分栏时图保持原尺寸；现在按 SVG 自然尺寸记录上限，窗口变宽时图最多放大到自然宽度 2 倍、变窄自动缩回，过高的图仍受视口高度约束（约 620px），编辑区缩放时同步重算上限；宽度用 `min(100%, 上限)`，窄图不会被硬拉到整栏。
