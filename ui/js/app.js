@@ -1257,6 +1257,7 @@
     if (annotations && annotations.reposition) annotations.reposition();
     if (slash && slash.reposition) slash.reposition();
     if (SF.tips && SF.tips.hideAll) SF.tips.hideAll();
+    if (SF.mermaid && SF.mermaid.refitAll) SF.mermaid.refitAll();
     syncJumpOffset();
     /* 缩放/侧栏宽度变化后，标题的屏幕坐标缓存和粘性标题尺寸都要重算。 */
     invalidateStickyPositions();

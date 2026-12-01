@@ -1,5 +1,10 @@
 # 变更记录
 
+## 2026-12-01 · v1.17.1
+
+- 修复：Mermaid 图随渲染窗放大。此前尺寸计算只缩小不放大（`Math.min(1, …)`）且有 960px 硬上限，拉宽渲染窗或分栏时图保持原尺寸；现在按 SVG 自然尺寸记录上限，窗口变宽时图最多放大到自然宽度 2 倍、变窄自动缩回，过高的图仍受视口高度约束（约 620px），编辑区缩放时同步重算上限；宽度用 `min(100%, 上限)`，窄图不会被硬拉到整栏。
+- 测试：新增 `tools/test-mermaid-fit.js`（7 项，含 jsdom 集成：编辑区缩放 1.5 时宽度上限同步为 `min(100%, 1200px)`）；回归 markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、collab-merge 5、circuit-examples 12 全过，`cargo test` 51 passed / 0 failed。
+
 ## 2026-12-01 · v1.17.0
 
 - 修复：大文档（≥ 40,000 字符）里 raw HTML 块与行内 HTML 标签内的 `~` 不再被写成 `\~`。`<div align="center">V~CCINT~</div>`、`<a href="~user/a.html">`、`<span title="a~b">` 三类场景恢复原样，HTML 里嵌的下标不再失效；围栏代码块、行内代码、HTML 注释、CDATA、`<pre>` 与 `~~删除线~~` 不受影响。

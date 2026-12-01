@@ -12,6 +12,7 @@
 | `test-undo-policy.js` | Ctrl+Z 归属策略：应用撤销与原生的分工、空记录清理、跨文档旧记录（无需 jsdom） | 9 |
 | `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
 | `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
+| `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 6 |
 
 运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
 
@@ -24,6 +25,7 @@ node tools\test-circuit-examples.js
 node tools\test-undo-policy.js
 node tools\test-heading-number.js
 node tools\test-edge-kind.js
+node tools\test-mermaid-fit.js
 ```
 
 ## legacy/

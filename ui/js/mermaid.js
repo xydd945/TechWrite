@@ -13,6 +13,44 @@ window.SF.mermaid = (function () {
     return !!(window.mermaid && typeof window.mermaid.render === 'function');
   }
 
+  function editorScale() {
+    try {
+      var value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--editor-scale'));
+      return isFinite(value) && value > 0 ? value : 1;
+    } catch (e) {
+      return 1;
+    }
+  }
+  /* SVG 宽度上限：允许随渲染窗放大到自然宽度 2 倍，但很高的图仍受视口高度
+     约束；宽度在 CSS 里用 min(100%, 上限)，所以窗口/分栏变宽时图会跟着放大，
+     窄图不会被硬拉到整栏宽。 */
+  function fitCap(naturalW, naturalH, viewH) {
+    var w = Number(naturalW);
+    var h = Number(naturalH);
+    var limit = Number(viewH);
+    if (!(w > 0) || !(h > 0)) return 0;
+    var heightLimitedW = (limit > 0 && h > limit) ? w * (limit / h) : Infinity;
+    return Math.max(1, Math.min(w * 2, heightLimitedW));
+  }
+  function applySvgSize(svgEl) {
+    if (!svgEl) return;
+    var naturalW = parseFloat(svgEl.getAttribute('data-sf-mermaid-w') || '') || 0;
+    var naturalH = parseFloat(svgEl.getAttribute('data-sf-mermaid-h') || '') || 0;
+    if (!(naturalW > 0) || !(naturalH > 0)) return;
+    var zoom = editorScale();
+    var viewH = Math.max(280, Math.min(window.innerHeight * 0.62, 620)) * zoom;
+    var capW = fitCap(naturalW, naturalH, viewH) * zoom;
+    svgEl.style.width = 'min(100%, ' + Math.max(1, Math.round(capW)) + 'px)';
+    svgEl.style.height = 'auto';
+    svgEl.style.maxWidth = '100%';
+  }
+  /* 编辑区缩放/窗口尺寸变化后重新计算上限（纯百分比部分由 CSS 自动跟随）。 */
+  function refitAll(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var list = scope.querySelectorAll ? scope.querySelectorAll('figure.sf-mermaid svg[data-sf-mermaid-w]') : [];
+    Array.prototype.forEach.call(list, applySvgSize);
+  }
+
   function appTheme() {
     return document.documentElement.getAttribute('data-theme') || 'paper';
   }
@@ -141,14 +179,13 @@ window.SF.mermaid = (function () {
         var naturalW = (vb && vb.width) || parseFloat(svgEl.getAttribute('width')) || 0;
         var naturalH = (vb && vb.height) || parseFloat(svgEl.getAttribute('height')) || 0;
         if (naturalW > 0 && naturalH > 0) {
-          var maxW = Math.max(260, Math.min(canvas.clientWidth || (window.innerWidth * 0.72), 960));
-          var maxH = Math.max(280, Math.min(window.innerHeight * 0.62, 620));
-          var scale = Math.min(1, maxW / naturalW, maxH / naturalH);
           svgEl.removeAttribute('width');
           svgEl.removeAttribute('height');
-          svgEl.style.width = Math.max(1, Math.round(naturalW * scale)) + 'px';
-          svgEl.style.height = Math.max(1, Math.round(naturalH * scale)) + 'px';
-          svgEl.style.maxWidth = '100%';
+          /* 记住自然尺寸，窗口/编辑区缩放后由 applySvgSize 重算；
+             宽度写成 min(100%, 上限)，分栏变宽时图自动跟着放大。 */
+          svgEl.setAttribute('data-sf-mermaid-w', String(Math.round(naturalW)));
+          svgEl.setAttribute('data-sf-mermaid-h', String(Math.round(naturalH)));
+          applySvgSize(svgEl);
         } else {
           svgEl.removeAttribute('height');
           svgEl.style.maxWidth = '100%';
@@ -215,6 +252,8 @@ window.SF.mermaid = (function () {
     hydrate: hydrate,
     refresh: refresh,
     refreshAll: refreshAll,
+    refitAll: refitAll,
+    fitCap: fitCap,
     sourceOf: sourceOf
   };
 })();
