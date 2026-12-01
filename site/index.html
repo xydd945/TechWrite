@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-01",
-    "latest": "1.17.0",
+    "latest": "1.17.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-01-1.17.1-发布说明.md",
+        "use": "v1.17.1 构建状态与产物清单、验证计数与已知限制"
+      },
       {
         "name": "docs/reports/2026-12-01-1.17.0-发布说明.md",
         "use": "v1.17.0 构建状态与产物清单（§4、§5）、验收结论（§3）与已知限制（§7）"
@@ -104,6 +108,121 @@
     }
   },
   "releases": [
+    {
+      "version": "1.17.1",
+      "date": "2026-12-01",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.17.1",
+      "summary": "Mermaid 图随渲染窗放大：拉宽渲染窗/分栏时图会按比例变大（最多自然宽度 2 倍），变窄自动缩回，过高的图仍受视口高度约束，编辑区缩放时同步重算上限。",
+      "highlights": [
+        "修复：Mermaid 图此前固定为渲染时的尺寸。原逻辑用 `Math.min(1, …)` 只允许缩小，另有 960px 硬上限与固定像素宽高，拉宽渲染窗、分栏或侧栏时图不会跟着变大。",
+        "修复：按 SVG 自然尺寸记录宽度上限，宽度改为 `min(100%, 上限)`；窗口/分栏变宽时图自动放大（最多自然宽度 2 倍），变窄自动缩回。过高的图仍受视口高度约束（约 620px）；编辑区缩放时同步重算上限；窄图不会被硬拉到整栏。",
+        "测试：新增 `tools/test-mermaid-fit.js`（7 项，含 jsdom 集成：编辑区缩放 1.5 时宽度上限为 `min(100%, 1200px)`）；回归 6 套全部通过，`cargo test` 51 passed / 0 failed。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.17.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "d2ece7dc18b27ab97b433f7e63c0b58e73088b9a6f3ba3c229a34a1567a79e2f",
+          "sizeBytes": 26258197,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/TechWriter_1.17.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/TechWriter_1.17.1_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.17.1_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.1；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.17.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "987efe101f1dfe7b5476f349826d2714cb26eba8036cf66bcda553024d75f897",
+          "sizeBytes": 28322382,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/TechWriter_1.17.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/TechWriter_1.17.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.17.1_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.17.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "f003b3deff72debaa163ce27c02f6edc9f26a5aa346f8ee7ee0b421194b23007",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/SHA256SUMS-v1.17.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/SHA256SUMS-v1.17.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.17.1.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "98de723f2c4a69eec057b74e2e7c6e9cc5e6a9fc4caa70f1d3e2066bbce02581",
+          "sizeBytes": 32459776,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.17.1；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.17.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.17.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.17.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/",
+        "giteeNote": "Gitee Release 已创建（release id 1391221），三个资产的回读地址实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-01",
+        "verifiedAt": "2026-12-01",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "80/80 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、collab-merge 5、circuit-examples 12）"
+        },
+        {
+          "label": "node --check",
+          "value": "mermaid.js / app.js 等前端脚本失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-01-1.17.1-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.17.0",
       "date": "2026-12-01",
@@ -189,13 +308,34 @@
         "verifyMethod": "GitHub：gh release view 列出 3 个资产（安装版 26,259,677 B、便携版 28,321,552 B、SHA256SUMS 284 B），资产 digest 与本机 SHA256 一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
       },
       "verification": [
-        { "label": "独立验收", "value": "verdict = pass（0 条阻断缺陷；O-1~O-5 为非阻断观察项）" },
-        { "label": "Node 回归", "value": "94/94 通过（markdown-ext 37、ctx-menu 16、particle-field 15、edge-kind 7、heading-number 10、undo-policy 9）" },
-        { "label": "QA 独立探针", "value": "Rust 66/66、前端脚本 43/43，失败 0" },
-        { "label": "node --check", "value": "7 个前端 js，失败 0" },
-        { "label": "cargo check", "value": "exit 0，无 warning（含 --all-targets）" },
-        { "label": "cargo test", "value": "51 passed / 0 failed（基线 36 + 新增 15）" },
-        { "label": "构建与打包", "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件" }
+        {
+          "label": "独立验收",
+          "value": "verdict = pass（0 条阻断缺陷；O-1~O-5 为非阻断观察项）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "94/94 通过（markdown-ext 37、ctx-menu 16、particle-field 15、edge-kind 7、heading-number 10、undo-policy 9）"
+        },
+        {
+          "label": "QA 独立探针",
+          "value": "Rust 66/66、前端脚本 43/43，失败 0"
+        },
+        {
+          "label": "node --check",
+          "value": "7 个前端 js，失败 0"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0，无 warning（含 --all-targets）"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed（基线 36 + 新增 15）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件"
+        }
       ],
       "knownIssues": [
         {
@@ -235,10 +375,22 @@
         }
       ],
       "references": [
-        { "label": "需求参考", "path": "docs/reports/2026-12-01-1.17.0-需求参考.md" },
-        { "label": "需求规格", "path": "docs/reports/2026-12-01-1.17.0-需求规格.md" },
-        { "label": "测试报告", "path": "docs/reports/2026-12-01-1.17.0-测试报告.md" },
-        { "label": "发布说明", "path": "docs/reports/2026-12-01-1.17.0-发布说明.md" }
+        {
+          "label": "需求参考",
+          "path": "docs/reports/2026-12-01-1.17.0-需求参考.md"
+        },
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-12-01-1.17.0-需求规格.md"
+        },
+        {
+          "label": "测试报告",
+          "path": "docs/reports/2026-12-01-1.17.0-测试报告.md"
+        },
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-01-1.17.0-发布说明.md"
+        }
       ]
     },
     {
@@ -311,11 +463,26 @@
         "verifyMethod": "GitHub：gh release view 列出 3 个资产并对每条 URL 发 HEAD；Gitee：GET 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
       },
       "verification": [
-        { "label": "独立验收", "value": "verdict = pass（1 条非阻断缺陷 F-1）" },
-        { "label": "Node 回归", "value": "49/49 通过（markdown-ext 32、collab-merge 5、circuit-examples 12）" },
-        { "label": "node --check", "value": "29 个 ui/js/*.js，失败 0" },
-        { "label": "cargo check", "value": "exit 0，无 warning" },
-        { "label": "cargo test", "value": "31 passed / 0 failed" }
+        {
+          "label": "独立验收",
+          "value": "verdict = pass（1 条非阻断缺陷 F-1）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "49/49 通过（markdown-ext 32、collab-merge 5、circuit-examples 12）"
+        },
+        {
+          "label": "node --check",
+          "value": "29 个 ui/js/*.js，失败 0"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0，无 warning"
+        },
+        {
+          "label": "cargo test",
+          "value": "31 passed / 0 failed"
+        }
       ],
       "knownIssues": [
         {
@@ -327,9 +494,18 @@
         }
       ],
       "references": [
-        { "label": "需求规格", "path": "docs/reports/2026-11-30-1.16.0-需求规格.md" },
-        { "label": "测试报告", "path": "docs/reports/2026-11-30-1.16.0-测试报告.md" },
-        { "label": "发布说明", "path": "docs/reports/2026-11-30-1.16.0-发布说明.md" }
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-11-30-1.16.0-需求规格.md"
+        },
+        {
+          "label": "测试报告",
+          "path": "docs/reports/2026-11-30-1.16.0-测试报告.md"
+        },
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-11-30-1.16.0-发布说明.md"
+        }
       ]
     },
     {
@@ -346,7 +522,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.6",
@@ -364,7 +545,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.5",
@@ -382,7 +568,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.4",
@@ -399,7 +590,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.3",
@@ -417,7 +613,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.2",
@@ -435,7 +636,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.1",
@@ -453,7 +659,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.15.0",
@@ -470,7 +681,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留该版本的发行包，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.14.3",
@@ -488,7 +704,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.14.2",
@@ -506,7 +727,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     },
     {
       "version": "1.14.1",
@@ -524,7 +750,12 @@
       ],
       "assets": [],
       "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
-      "references": [{ "label": "变更记录", "path": "CHANGELOG.md" }]
+      "references": [
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
     }
   ]
 }</script>
