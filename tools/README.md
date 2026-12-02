@@ -20,6 +20,9 @@
 | `test-viewer-persist.js` | PDF 标签查看器保活：层复用、iframe 不重建、一次性内容清理、关闭释放与接线（jsdom） | 7 |
 | `test-float-fixed.js` | 浮点 IEEE-754 编码/解码/特殊值 + 定点 Qm.n 换算、舍入、饱和/回绕、转换误差（无需 jsdom） | 9 |
 | `test-fpga-calc.js` | FPGA 进制/位运算引擎：位宽截断、补码、移位、Verilog 字面量、错误处理（无需 jsdom） | 9 |
+| `test-csv-table.js` | 表格 ⇄ CSV/TSV（RFC 4180）：CRLF 行尾、逗号/引号/换行转义、往返、TSV 判定、列数/引号校验文案、`\|` 与 `<br>` 处理、右键菜单接线（jsdom） | 13 |
+| `test-figure-list.js` | 图表清单（图目录/表目录）：条目模板逐字符、空分组省略、真实文档 103 figure（99 图 + 4 无题注表）口径、面板动作区 disabled/title、源码视图禁用、样式作用域（jsdom） | 13 |
+| `test-regmap-range.js` | 寄存器地址越界（超出组 `size`）：真实文档零误报、整段/跨界/单值 size/无 size、并存顺序、多条收尾、纯函数契约、与 D3 前版本逐字节零回归（jsdom） | 12 |
 
 运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
 
@@ -39,7 +42,15 @@ node tools\test-settings-panel.js
 node tools\test-preview-collapse.js
 node tools\test-viewer-persist.js
 node tools\test-fpga-calc.js
+node tools\test-csv-table.js
+node tools\test-figure-list.js
+node tools\test-regmap-range.js
 ```
+
+v1.21.0 新增的三套（`test-csv-table.js` / `test-figure-list.js` / `test-regmap-range.js`）需要
+`jsdom`（同上，装在 `.tools\node_modules`，用 `$env:NODE_PATH` 指过去即可）；其中
+`test-regmap-range.js` 的零回归用例会调用本机 `git` 取「D3 之前」的 `ui/js/regmap.js`
+作基线，取不到时该用例标记为「跳过」并在汇总行给出，不影响其它用例。
 
 ## legacy/
 
