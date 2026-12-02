@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-01",
-    "latest": "1.18.0",
+    "latest": "1.19.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-01-1.19.0-发布说明.md",
+        "use": "v1.19.0 计算器改版、构建状态与产物清单、验证计数"
+      },
       {
         "name": "docs/reports/2026-12-01-1.18.0-发布说明.md",
         "use": "v1.18.0 构建状态与产物清单、验证计数与已知限制"
@@ -112,6 +116,127 @@
     }
   },
   "releases": [
+    {
+      "version": "1.19.0",
+      "date": "2026-12-01",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.19.0",
+      "summary": "计算器改版：移除旧科学计算器，换成 Windows 11「程序员」模式——QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格、HEX 键盘与位运算；配色跟随应用主题，窗口可拖动。",
+      "highlights": [
+        "移除旧科学计算器（含 scicalc / Font Awesome / normalize 资源）与旧标签页、iframe，第三方声明同步清理。",
+        "新增 Windows 11 程序员模式：QWORD/DWORD/WORD/BYTE 字长、有符号补码、HEX/DEC/OCT/BIN 四行、64 位可点击位网格。",
+        "Windows 布局键盘：<< >> % CE C ←、( ) | & ^ ~、HEX A–F、数字、÷ × − +、+/− 0 =；支持 0x/0b/0o 与 Verilog 32'h… 字面量。",
+        "配色改用应用主题变量（纸白/暖褐/夜读自动跟随）；窗口内容自适应高度，去掉中部空白；标题栏可拖动，双击回中。",
+        "测试：tools/test-calc.js 4 项、tools/test-fpga-calc.js 9 项；回归 7 套全过，cargo test 51 passed / 0 failed。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.19.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "b25c7d23a78da06e85ba5cbe5cbb4944c1a7a322037e10dfc9e1534f8fa76f02",
+          "sizeBytes": 26257755,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.19.0_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.19.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.19.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "19824ac21ebfa3b7087f3baf3bec33b2a49a0fe51f3345ccbc9d19a4b6c7a189",
+          "sizeBytes": 28328602,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.19.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.19.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "bf8c38eab19d3a1e2c9e40b6a3ad138d95fb90fccf32a1f6c00b1a6a169c38ec",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/SHA256SUMS-v1.19.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/SHA256SUMS-v1.19.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.19.0.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0f4efc4e5d8d81b3961e03c5a1c7339e306dfbfee706597137f35c279c5afdf0",
+          "sizeBytes": 32467456,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.19.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.19.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.19.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.19.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-01",
+        "verifiedAt": "2026-12-01",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "82/82 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 4、collab-merge 5、circuit-examples 12；fpga-calc 9 单列）"
+        },
+        {
+          "label": "node --check",
+          "value": "calc.js / fpga-calc.js / app.js 等前端脚本失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件"
+        },
+        {
+          "label": "真机",
+          "value": "打开计算器、拖动窗口、进制切换与位网格均正常"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-01-1.19.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.18.0",
       "date": "2026-12-01",
