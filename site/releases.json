@@ -3,9 +3,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-01",
-    "latest": "1.19.0",
+    "generatedAt": "2026-12-02",
+    "latest": "1.20.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-02-1.20.0-发布说明.md",
+        "use": "v1.20.0 浮点/定点计算器、构建状态与产物清单、验证计数"
+      },
       {
         "name": "docs/reports/2026-12-01-1.19.0-发布说明.md",
         "use": "v1.19.0 计算器改版、构建状态与产物清单、验证计数"
@@ -56,6 +60,127 @@
     }
   },
   "releases": [
+    {
+      "version": "1.20.0",
+      "date": "2026-12-02",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.20.0",
+      "summary": "计算器升级：同一窗口加入「浮点」与「定点」模式。浮点支持 binary16/bfloat16/binary32/binary64 双向换算、字段拆解与特殊值；定点支持自定义 Qm.n、舍入/饱和/回绕，均带可点击位网格。",
+      "highlights": [
+        "浮点模式：binary16 / bfloat16 / binary32 / binary64，十进制值 ↔ 位模式双向实时换算，符号/阶码/尾数/类型拆解，-0、次正规、Inf、NaN 正确显示。",
+        "十进制→IEEE-754 使用 BigInt 有理数精确舍入（round-to-nearest-even），避免 Number 二次舍入；位网格可点击翻转。",
+        "定点模式：自定义 Qm.n（m、n 输入，总位宽 1..64，有符号/无符号），十进制 ↔ 原始值双向；显示分辨率、范围、位数解释与 Verilog。",
+        "定点舍入支持截断/四舍五入/就近偶数，溢出支持饱和/回绕；整数/浮点/定点统一在可拖动窗口内切换。",
+        "测试：tools/test-float-fixed.js 8 项、tools/test-calc.js 6 项；回归 7 套全过，cargo test 51 passed / 0 failed。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.20.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "6921058b36458bb07c9a9270eb17d1ea0a34409fcfdd94eb9b9ce4da68c60c17",
+          "sizeBytes": 26274609,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.0_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.20.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0cbc8e765054bedfadc6485d49d6e0472a2280bb212b120c73c5f8c654ef8af2",
+          "sizeBytes": 28338141,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.20.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.20.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "d91db3f6e8d2f7ed4c4c593233da72cec5072b1b4ef77c79188924d443f7ca5b",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/SHA256SUMS-v1.20.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/SHA256SUMS-v1.20.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.20.0.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "e62b3a754bb73a5a44c0a1a76469c6fe24fd8604387599330afa7f98cd871e0b",
+          "sizeBytes": 32475648,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.20.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-02",
+        "verifiedAt": "2026-12-02",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "96/96 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 6、collab-merge 5、circuit-examples 12；fpga-calc 9 与 float-fixed 8 单列）"
+        },
+        {
+          "label": "node --check",
+          "value": "calc.js / fpga-calc.js / float-bits.js / fixed-point.js 等前端脚本失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release 与 tauri build --bundles nsis 均 exit 0；便携版 929 文件"
+        },
+        {
+          "label": "真机",
+          "value": "整数/浮点/定点切换、位网格、拖动窗口均正常"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-02-1.20.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.19.0",
       "date": "2026-12-01",
