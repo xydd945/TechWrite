@@ -139,7 +139,43 @@ window.SF.floatBits = (function () {
     };
   }
 
+  /* 位模式对应的精确有理数值（BigInt 分子/分母），用于计算转换误差。 */
+  function exactRational(result, f) {
+    if (!result) return null;
+    if (result.kind === 'zero') return { num: 0n, den: 1n };
+    var m;
+    if (result.kind === 'normal') m = (1n << BigInt(f.mant)) | result.frac;
+    else if (result.kind === 'subnormal') m = result.frac;
+    else return null;
+    if (result.sign) m = -m;
+    var e2 = result.exponent - f.mant;
+    if (e2 >= 0) return { num: m << BigInt(e2), den: 1n };
+    return { num: m, den: 1n << BigInt(-e2) };
+  }
+
+  /* 十进制输入与落到位模式后的精确值之差；同时给出 ULP 倍数。 */
+  function attachError(result, text) {
+    var de = window.SF && window.SF.decimalError;
+    if (!de || !result || result.kind === 'inf' || result.kind === 'nan') return result;
+    var f = formatOf(result.format);
+    var exact = exactRational(result, f);
+    if (!exact) return result;
+    var diff = de.diff(text, exact.num, exact.den);
+    if (!diff) return result;
+    result.errorText = de.formatSigned(diff.num, diff.den, 6);
+    var e2 = result.kind === 'zero'
+      ? 1 - result.bias - f.mant
+      : result.exponent - f.mant;
+    var ulp = de.scale(diff, -e2);
+    result.errorUnit = de.formatSigned(ulp.num, ulp.den, 4) + ' ULP';
+    return result;
+  }
+
   function encode(text, key) {
+    return attachError(encodeCore(text, key), text);
+  }
+
+  function encodeCore(text, key) {
     var f = formatOf(key);
     var total = totalBits(f);
     var bias = biasOf(f);

@@ -9,6 +9,7 @@ const assert = require('assert');
 const root = path.resolve(__dirname, '..');
 const sandbox = { window: {} };
 vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(root, 'ui/js/decimal-error.js'), 'utf8'), sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'ui/js/float-bits.js'), 'utf8'), sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'ui/js/fixed-point.js'), 'utf8'), sandbox);
 const float = sandbox.window.SF.floatBits;
@@ -100,6 +101,19 @@ test('定点溢出：饱和 / 回绕', function () {
   const wrap = fixed.encode('10', cfg, { overflow: 'wrap' });
   assert.equal(wrap.rawHex, '0xA0');
   assert.equal(wrap.value, '-6');
+});
+
+test('转换误差：十进制 → 浮点 / 定点', function () {
+  const f32 = enc('0.1', 'f32');
+  assert.equal(f32.errorText, '+1.49012e-9');
+  assert.equal(f32.errorUnit, '+0.2 ULP');
+  assert.equal(enc('0.1', 'f64').errorText, '+5.55112e-18');
+  assert.equal(enc('1.5', 'f32').errorText, '0');
+  const q = fixed.encode('0.1', { m: 8, n: 8, signed: true }, { rounding: 'half' });
+  assert.equal(q.errorText, '+0.0015625');
+  assert.equal(q.errorUnit, '+0.4 LSB');
+  assert.equal(fixed.encode('1.625', { m: 8, n: 8, signed: true }, {}).errorText, '0');
+  assert.equal(dec('0x3FC00000', 'f32').errorText, undefined);
 });
 
 test('非法配置报错', function () {

@@ -74,7 +74,7 @@ function test(name, fn) {
     else dom.window.addEventListener('load', resolve);
   });
   dom.window.SF = {};
-  ['fpga-calc.js', 'float-bits.js', 'fixed-point.js', 'calc.js'].forEach(function (f) {
+  ['fpga-calc.js', 'decimal-error.js', 'float-bits.js', 'fixed-point.js', 'calc.js'].forEach(function (f) {
     dom.window.eval(fs.readFileSync(path.join(root, 'ui/js', f), 'utf8'));
   });
   const doc = dom.window.document;
@@ -98,6 +98,12 @@ function test(name, fn) {
     }
     if (doc.getElementById('float-grid').querySelectorAll('.calc-bit').length !== 32) throw new Error('浮点位网格不是 32 位');
     if (doc.getElementById('float-hex').textContent.indexOf('3FC00000') < 0) throw new Error('浮点 HEX 未显示');
+    val.value = '0.1';
+    val.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    const floatDetail = doc.getElementById('float-detail').textContent;
+    if (floatDetail.indexOf('转换误差') < 0) throw new Error('浮点明细缺少转换误差行');
+    if (floatDetail.indexOf('+1.49012e-9') < 0) throw new Error('浮点转换误差数值错误：' + floatDetail);
+    if (floatDetail.indexOf('ULP') < 0) throw new Error('浮点转换误差缺少 ULP');
   });
 
   test('浮点位模式反向：0x3DCCCCCD → 0.1 附近', function () {
@@ -140,6 +146,13 @@ function test(name, fn) {
     if (grid.children[7].classList.contains('bit-boundary')) throw new Error('整数部分不应有小数点边界');
     if (doc.getElementById('fixed-legend-int').textContent.indexOf('整数位 8') < 0) throw new Error('整数位图例未更新');
     if (doc.getElementById('fixed-legend-frac').textContent.indexOf('小数位 8') < 0) throw new Error('小数位图例未更新');
+    const fixedVal = doc.getElementById('fixed-value');
+    fixedVal.value = '0.1';
+    fixedVal.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    const fixedDetail = doc.getElementById('fixed-detail').textContent;
+    if (fixedDetail.indexOf('转换误差') < 0) throw new Error('定点明细缺少转换误差行');
+    if (fixedDetail.indexOf('+0.0015625') < 0) throw new Error('定点转换误差数值错误：' + fixedDetail);
+    if (fixedDetail.indexOf('LSB') < 0) throw new Error('定点转换误差缺少 LSB');
   });
 
   test('定点位网格：Q 配置改变时整数/小数分组与图例同步（Q8.0 / Q4.8）', function () {

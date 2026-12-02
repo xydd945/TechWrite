@@ -146,7 +146,24 @@ window.SF.fixedPoint = (function () {
     };
   }
 
+  /* 十进制输入与量化后精确值之差；同时给出 LSB 倍数。 */
+  function attachError(result, text, cfg) {
+    var de = window.SF && window.SF.decimalError;
+    if (!de || !result) return result;
+    var diff = de.diff(text, result.rawSigned, 1n << BigInt(cfg.n));
+    if (!diff) return result;
+    result.errorText = de.formatSigned(diff.num, diff.den, 6);
+    var lsb = de.scale(diff, cfg.n);
+    result.errorUnit = de.formatSigned(lsb.num, lsb.den, 4) + ' LSB';
+    return result;
+  }
+
   function encode(text, cfgInput, options) {
+    var cfg = normalizeConfig(cfgInput.m, cfgInput.n, cfgInput.signed);
+    return attachError(encodeCore(text, cfg, options), text, cfg);
+  }
+
+  function encodeCore(text, cfgInput, options) {
     var cfg = normalizeConfig(cfgInput.m, cfgInput.n, cfgInput.signed);
     var opts = options || {};
     var mode = opts.rounding === 'half' || opts.rounding === 'even' ? opts.rounding : 'trunc';

@@ -1331,7 +1331,10 @@
       nav: document.getElementById('toc'),
       emptyEl: document.getElementById('outline-empty'),
       onJump: jumpToHeading,
-      getOffsetTop: jumpOffset
+      getOffsetTop: jumpOffset,
+      getNumbering: function () {
+        return { style: headingNumbering, skipH1: headingSkipH1 };
+      }
     });
     annotations = SF.createAnnotations({
       doc: doc,
@@ -6982,6 +6985,7 @@
     if ((headingNumbering !== oldHeadingNumbering || headingSkipH1 !== oldHeadingSkipH1) && docLoaded) {
       if (view === 'wysiwyg') renderDoc();
       else if (view === 'split') renderPreview();
+      scheduleOutline();
     }
     SF.toast('设置已保存：默认拆分单位每 ' + applied + ' 字节' +
       (motionOn ? '' : '；过渡动画已关闭') +

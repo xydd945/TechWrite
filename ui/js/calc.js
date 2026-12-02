@@ -362,6 +362,11 @@ window.SF.calc = (function () {
     });
   }
 
+  function errorLine(result) {
+    if (!result || !result.errorText) return '—';
+    return result.errorText + (result.errorUnit ? '（' + result.errorUnit + '）' : '');
+  }
+
   function renderFloatGrid(result) {
     if (!floatGrid || !result) return;
     floatGrid.innerHTML = '';
@@ -409,6 +414,7 @@ window.SF.calc = (function () {
         ['尾数', '0x' + result.fracHex],
         ['类型', result.kind],
         ['位数', String(result.totalBits)],
+        ['转换误差', errorLine(result)],
         ['Verilog', result.verilog]
       ]);
       renderFloatGrid(result);
@@ -542,6 +548,7 @@ window.SF.calc = (function () {
         ['范围', '[' + result.min + ', ' + result.max + ']'],
         ['原始十进制', result.rawDec],
         ['位数解释', result.signed ? '有符号（补码）' : '无符号'],
+        ['转换误差', errorLine(result)],
         ['Verilog', result.verilog]
       ]);
       if (result.note) setFixedError(result.note);

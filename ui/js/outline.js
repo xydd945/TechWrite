@@ -20,10 +20,48 @@ window.SF.outline = (function () {
     return true;
   }
 
+  /* 标题文字：剔除渲染层装饰（层级折叠按钮的 ▾/▸、历史编号 span），
+     否则大纲里会混进「实心小箭头」和旧编号。 */
+  function headingText(el) {
+    if (!el) return '';
+    var plain = function (root) {
+      return String(root.textContent || '')
+        .replace(/[\u200b\u00a0]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+    if (!el.querySelector('.sf-collapse-toggle, .sf-heading-no')) return plain(el);
+    var clone = el.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('.sf-collapse-toggle, .sf-heading-no'), function (node) {
+      if (node.parentNode) node.parentNode.removeChild(node);
+    });
+    return plain(clone);
+  }
+
+  /* 源码模式的大纲看不到渲染层剥编号的结果，这里按同一套前缀规则剥一次，
+     避免「1. 概述」再叠上自动编号变成「1 1. 概述」。 */
+  var MANUAL_NUMBER_PATTERNS = [
+    /^\s*\d+(?:\.\d+)+[.、．)）]?\s*/,
+    /^\s*\d+[.、．)）]\s*/,
+    /^\s*[（(]\d+[）)]\s*/,
+    /^\s*[一二三四五六七八九十百千]+[、.．]\s*/,
+    /^\s*[（(][一二三四五六七八九十百千]+[）)]\s*/,
+    /^\s*[IVXLCDMivxlcdm]+[.、)）．]\s*(?=\S)/,
+    /^\s*[A-Za-z][.、)）．]\s*(?=\S)/
+  ];
+  function stripManualNumber(text) {
+    var value = String(text || '');
+    for (var i = 0; i < MANUAL_NUMBER_PATTERNS.length; i++) {
+      var next = value.replace(MANUAL_NUMBER_PATTERNS[i], '');
+      if (next !== value) return next;
+    }
+    return value;
+  }
+
   function collectRoot(root) {
     SF.markdown.ensureHeadingIds(root);
     return SF.$$('h1,h2,h3,h4,h5,h6', root).map(function (el, index) {
-      var text = el.textContent
+      var text = headingText(el)
         .replace(/\{no-term\}|\{无术语\}/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -31,6 +69,8 @@ window.SF.outline = (function () {
         index: index,
         level: parseInt(el.tagName.charAt(1), 10),
         text: text,
+        number: el.getAttribute('data-sf-heading-no') || '',
+        hasEmbed: !!el.querySelector('img,hr,table,pre,figure,video,audio,ul,ol'),
         sections: sectionNumber(text),
         id: el.id,
         el: el
@@ -56,6 +96,8 @@ window.SF.outline = (function () {
         index: index++,
         level: match[1].length,
         text: text,
+        number: '',
+        hasEmbed: false,
         sections: sectionNumber(text),
         line: i,
         id: null,
@@ -65,14 +107,38 @@ window.SF.outline = (function () {
     return headings;
   }
 
-  function buildTree(headings) {
+  function appendixLetter(text) {
+    var match = String(text || '').match(/^\s*(?:附录|Appendix)\s*([A-Z])\b/i);
+    return match ? match[1].toUpperCase() : '';
+  }
+
+  /* opts: { numberStyle: 'none'|'decimal'|..., skipH1: bool }
+     大纲编号与正文标题编号用同一套 compute，保证两处一致；
+     没有 opts 时（如导出 TOC）退回标题上已有的 data-sf-heading-no。 */
+  function buildTree(headings, opts) {
+    opts = opts || {};
+    var numberStyle = opts.numberStyle || 'none';
+    var displayTexts = headings.map(function (h) {
+      return numberStyle === 'none' ? h.text : stripManualNumber(h.text);
+    });
+    var numbers = null;
+    if (numberStyle !== 'none' && SF.headingNumber) {
+      numbers = SF.headingNumber.compute(headings.map(function (h, i) {
+        return {
+          level: h.level,
+          appendix: appendixLetter(displayTexts[i]),
+          empty: !String(displayTexts[i] || '').trim() && !h.hasEmbed
+        };
+      }), numberStyle, !!opts.skipH1);
+    }
     var roots = [];
     var stack = [];
-    headings.forEach(function (h) {
+    headings.forEach(function (h, i) {
       var node = {
         index: h.index,
         level: h.level,
-        text: h.text,
+        text: displayTexts[i],
+        number: numbers ? String(numbers[i] || '').trim() : String(h.number || '').trim(),
         sections: h.sections || null,
         line: h.line,
         id: h.id,
@@ -123,10 +189,13 @@ window.SF.outline = (function () {
         ? '<div class="kids"><div class="kids-inner">' + renderNodes(node.children, opts, d + 1) + '</div></div>'
         : '';
       var href = anchors && node.id ? '#' + SF.escapeHtml(node.id) : '#';
+      var number = node.number
+        ? '<span class="outline-no">' + SF.escapeHtml(node.number) + '</span>'
+        : '';
       return '<div class="' + cls + '" data-index="' + node.index + '">' +
         '<div class="row" style="--d:' + d + '">' + toggle +
         '<a class="lvl' + node.level + '" data-index="' + node.index + '" href="' + href + '">' +
-        SF.escapeHtml(node.text) + '</a></div>' + kids + '</div>';
+        number + SF.escapeHtml(node.text) + '</a></div>' + kids + '</div>';
     }).join('');
   }
 
@@ -141,6 +210,11 @@ window.SF.outline = (function () {
     var getOffsetTop = typeof options.getOffsetTop === 'function'
       ? options.getOffsetTop
       : function () { return 130; };
+    function numberingOptions() {
+      var read = options.getNumbering;
+      var conf = typeof read === 'function' ? (read() || {}) : {};
+      return { numberStyle: conf.style || 'none', skipH1: !!conf.skipH1 };
+    }
     var headings = [];
     var tree = [];
     var mode = 'md';
@@ -311,7 +385,7 @@ window.SF.outline = (function () {
         saved[node.getAttribute('data-index')] = true;
       });
       Object.keys(saved).forEach(function (k) { collapsed[k] = true; });
-      tree = buildTree(headings);
+      tree = buildTree(headings, numberingOptions());
       nav.innerHTML = headings.length ? renderNodes(tree) : '';
       SF.$$('.node', nav).forEach(function (node) {
         if (collapsed[node.getAttribute('data-index')]) node.classList.add('collapsed');
@@ -422,6 +496,7 @@ window.SF.outline = (function () {
     collectRoot: collectRoot,
     collectMarkdown: collectMarkdown,
     buildTree: buildTree,
+    renderNodes: renderNodes,
     staticHtml: staticHtml,
     create: create
   };
