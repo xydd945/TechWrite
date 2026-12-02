@@ -1805,6 +1805,110 @@ window.SF.markdown = (function () {
     return markdown ? markdown + '\n' : '';
   }
 
+  /* ---------- 表格 ⇄ CSV / TSV（v1.21.0） ----------
+     RFC 4180：字段分隔符逗号、行分隔符 CRLF、含逗号/双引号/换行的字段用双引号包裹、
+     字段内的双引号双写。这里只做「文本框 ↔ 二维数组」的纯转换，不碰剪贴板与 DOM。 */
+  function tableToCsv(rows) {
+    var list = Array.isArray(rows) ? rows : [];
+    var lines = list.map(function (row) {
+      var cells = Array.isArray(row) ? row : [row];
+      return cells.map(function (cell) {
+        var value = String(cell == null ? '' : cell);
+        if (/[",\r\n]/.test(value)) return '"' + value.replace(/"/g, '""') + '"';
+        return value;
+      }).join(',');
+    });
+    /* 行间与末行之后各一个 CRLF（RFC 4180 允许末行带分隔符，Excel/Quartus 都能吃）。 */
+    return lines.map(function (line) { return line + '\r\n'; }).join('');
+  }
+
+  /* CSV/TSV 文本 → 二维数组。分隔符：首行含 TAB 且不含逗号时按 TAB，否则按逗号；
+     options.delimiter 可强制指定。失败返回 { ok:false, error }，不抛异常。 */
+  function csvToTable(input, options) {
+    var source = String(input == null ? '' : input)
+      .replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!source.trim()) return { ok: false, error: '没有可解析的内容' };
+    var delimiter = options && options.delimiter ? String(options.delimiter) : '';
+    if (!delimiter) {
+      var firstLine = source.split('\n')[0];
+      delimiter = (firstLine.indexOf('\t') >= 0 && firstLine.indexOf(',') < 0) ? '\t' : ',';
+    }
+    var records = [];
+    var cells = [];
+    var cell = '';
+    var quoted = false;
+    var line = 1;
+    var recordLine = 1;
+    var touched = false;
+    for (var i = 0; i < source.length; i++) {
+      var ch = source.charAt(i);
+      if (quoted) {
+        if (ch === '"') {
+          if (source.charAt(i + 1) === '"') { cell += '"'; i += 1; }
+          else quoted = false;
+        } else {
+          if (ch === '\n') line += 1;
+          cell += ch;
+        }
+        continue;
+      }
+      if (ch === '"') { quoted = true; touched = true; continue; }
+      if (ch === delimiter) { cells.push(cell); cell = ''; touched = true; continue; }
+      if (ch === '\n') {
+        if (touched || cells.length || cell !== '') {
+          cells.push(cell);
+          records.push({ line: recordLine, cells: cells });
+        }
+        cells = [];
+        cell = '';
+        touched = false;
+        line += 1;
+        recordLine = line;
+        continue;
+      }
+      cell += ch;
+      touched = true;
+    }
+    if (quoted) return { ok: false, error: '第 ' + recordLine + ' 行引号未闭合' };
+    if (touched || cells.length || cell !== '') {
+      cells.push(cell);
+      records.push({ line: recordLine, cells: cells });
+    }
+    if (!records.length) return { ok: false, error: '没有可解析的内容' };
+    var width = records[0].cells.length;
+    for (var r = 1; r < records.length; r++) {
+      if (records[r].cells.length !== width) {
+        return {
+          ok: false,
+          error: '列数不一致：第 ' + records[r].line + ' 行 ' + records[r].cells.length +
+            ' 列，首行 ' + width + ' 列'
+        };
+      }
+    }
+    return { ok: true, rows: records.map(function (record) { return record.cells; }) };
+  }
+
+  /* 二维数组 → Markdown 表格文本：`|` 转义成 `\|`、单元格内换行转 `<br>`、
+     首行之后插入对齐行，末尾恰好一个换行。 */
+  function rowsToTable(rows) {
+    var list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return '';
+    var width = (Array.isArray(list[0]) ? list[0] : [list[0]]).length;
+    if (width < 1) width = 1;
+    var lines = list.map(function (row) {
+      var cells = Array.isArray(row) ? row : [row];
+      return '| ' + cells.map(function (cell) {
+        return String(cell == null ? '' : cell)
+          .replace(/\r\n?/g, '\n')
+          .replace(/\|/g, '\\|')
+          .replace(/\n/g, '<br>');
+      }).join(' | ') + ' |';
+    });
+    var align = '|' + new Array(width + 1).join(' --- |');
+    lines.splice(1, 0, align);
+    return lines.join('\n') + '\n';
+  }
+
   return {
     render: render,
     renderAsync: renderAsync,
@@ -1816,6 +1920,9 @@ window.SF.markdown = (function () {
     parseAnnexes: parseAnnexes,
     parseReferences: parseReferences,
     parseFigures: parseFigures,
+    tableToCsv: tableToCsv,
+    csvToTable: csvToTable,
+    rowsToTable: rowsToTable,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

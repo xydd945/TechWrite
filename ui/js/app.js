@@ -11327,6 +11327,9 @@
     var table = target.closest && target.closest('#doc table');
     if (!table || (table.parentNode && table.parentNode.classList && table.parentNode.classList.contains('sf-fig'))) return [];
     return [ctxGroup('表格', [
+      /* D1（v1.21.0）：引脚表/字段表的数据出口与入口，最常用者排最前。 */
+      ctxItem('复制为 CSV', function () { copyTableCsv(table); }, { icon: '⧉' }),
+      ctxItem('从 CSV 粘贴为新表', function () { pasteTableFromCsv(); }, { icon: '⇩' }),
       ctxItem('添加题注…', function () {
         captureAppUndo('添加表题注');
         var figure = ensureTableFigureCaption(table);
@@ -11335,6 +11338,43 @@
         if (fig) editFigureCaption(fig);
       }, { icon: '✎' })
     ])];
+  }
+
+  /* D1（v1.21.0）：表格 → CSV。取值一律 textContent，<br> 还原成换行；
+     序列化走 SF.markdown.tableToCsv（RFC 4180），复制走既有 copyText 出口。 */
+  function copyTableCsv(table) {
+    if (!table) return;
+    var rows = [];
+    var trs = table.rows || table.querySelectorAll('tr');
+    Array.prototype.forEach.call(trs, function (tr) {
+      if (!tr || !tr.children) return;
+      var row = [];
+      Array.prototype.forEach.call(tr.children, function (cell) {
+        if (!cell || !/^(TD|TH)$/.test(String(cell.tagName || ''))) return;
+        var clone = cell.cloneNode(true);
+        Array.prototype.forEach.call(clone.querySelectorAll('br'), function (br) {
+          if (br.parentNode) br.parentNode.replaceChild(document.createTextNode('\n'), br);
+        });
+        row.push(String(clone.textContent || '').replace(/\u00a0/g, ' ').trim());
+      });
+      if (row.length) rows.push(row);
+    });
+    if (!rows.length) { SF.toast('这张表没有可复制的内容'); return; }
+    var csv = SF.markdown.tableToCsv(rows);
+    copyText(csv, '已复制 CSV（' + rows.length + ' 行 × ' + rows[0].length + ' 列）');
+  }
+
+  /* D1（v1.21.0）：CSV → 新表格。读取走既有 ctxReadClipboard，插入走既有
+     insertMarkdownAtEnd（内含 replaceMarkdown → 一条撤销记录）；解析失败不改正文。 */
+  function pasteTableFromCsv() {
+    ctxReadClipboard(function (text) {
+      var parsed = SF.markdown.csvToTable(text);
+      if (!parsed.ok) { SF.toast(parsed.error); return; }
+      var markdown = SF.markdown.rowsToTable(parsed.rows);
+      if (!markdown) { SF.toast('没有可解析的内容'); return; }
+      insertMarkdownAtEnd(markdown);
+      SF.toast('已插入 ' + parsed.rows.length + '×' + parsed.rows[0].length + ' 表格');
+    });
   }
 
   function ctxFigureGroups(target) {
