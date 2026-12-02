@@ -2270,7 +2270,7 @@
       workspace.setActive(current.path);
       store('sf-desk-last', current.path);
     }
-    viewerBody.innerHTML = '';
+    if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
     doc.innerHTML = '';
     preview.innerHTML = '';
     imageEl = null;
@@ -2484,6 +2484,7 @@
         }
       }
       if (tab.blobUrl) { try { URL.revokeObjectURL(tab.blobUrl); } catch (e) {} tab.blobUrl = ''; }
+      if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
       if (tab.path === current.path) {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false };
@@ -2504,6 +2505,7 @@
       if ((tab.kind === 'md' || tab.kind === 'code') && dirty) await saveNow(true);
       captureCurrent();
       saveAnnotations();
+      if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
       if (tabs.length) {
         current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -2515,6 +2517,7 @@
         renderTabs();
       }
     } else {
+      if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
       renderTabs();
     }
@@ -2539,6 +2542,7 @@
     }
     if (current && !current.temp && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
     saveAnnotations();
+    if (SF.viewerPersist) tabs.forEach(function (t) { SF.viewerPersist.drop(t); });
     tabs = [];
     current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
     dirty = false;
@@ -2588,30 +2592,42 @@
     renderSections(true);
   }
 
+  function buildPdfLayer(tab) {
+    var layer = document.createElement('div');
+    var frame = document.createElement('iframe');
+    frame.className = 'pdf-frame';
+    frame.title = tab.fileName || SF.basename(tab.path);
+    frame.src = tab.blobUrl || api.convertFileSrc(tab.path);
+    layer.appendChild(frame);
+    var note = document.createElement('div');
+    note.className = 'viewer-note';
+    note.textContent = '若内嵌预览为空白，请确认系统默认 PDF 阅读器可用。';
+    layer.appendChild(note);
+    return layer;
+  }
   function renderViewer(tab) {
-    viewerBody.innerHTML = '';
     imageEl = null;
     imageZoom = 1;
     viewerTools.classList.add('hidden');
+    if (tab.kind === 'pdf') {
+      viewerLabel.textContent = 'PDF · ' + (tab.fileName || SF.basename(tab.path));
+      /* 每个 PDF 标签保留自己的 iframe，切换回来时页码/缩放/滚动位置不丢。 */
+      if (SF.viewerPersist) {
+        SF.viewerPersist.show(viewerBody, tab, function () { return buildPdfLayer(tab); });
+      } else {
+        viewerBody.innerHTML = '';
+        viewerBody.appendChild(buildPdfLayer(tab));
+      }
+      return;
+    }
+    if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
+    else viewerBody.innerHTML = '';
     if (tab.kind === 'binary') {
       viewerLabel.textContent = '临时文件 · ' + (tab.fileName || SF.basename(tab.path));
       var placeholder = document.createElement('div');
       placeholder.className = 'viewer-note';
       placeholder.textContent = '该文件类型暂不支持预览。关闭临时标签时可选择把它复制到工作区。';
       viewerBody.appendChild(placeholder);
-      return;
-    }
-    if (tab.kind === 'pdf') {
-      viewerLabel.textContent = 'PDF · ' + (tab.fileName || SF.basename(tab.path));
-      var frame = document.createElement('iframe');
-      frame.className = 'pdf-frame';
-      frame.title = tab.fileName || SF.basename(tab.path);
-      frame.src = tab.blobUrl || api.convertFileSrc(tab.path);
-      viewerBody.appendChild(frame);
-      var note = document.createElement('div');
-      note.className = 'viewer-note';
-      note.textContent = '若内嵌预览为空白，请确认系统默认 PDF 阅读器可用。';
-      viewerBody.appendChild(note);
       return;
     }
     viewerLabel.textContent = '图片 · ' + (tab.fileName || SF.basename(tab.path));
@@ -11093,6 +11109,8 @@
         var wasBaseTitle = !tab.title || tab.title === oldBase;
         tab.path = newPath + tab.path.slice(oldPath.length);
         if (!isDir && wasBaseTitle) tab.title = newBase;
+        /* 路径变了，旧的 PDF iframe 指向已不存在的地址，丢弃后按新路径重建。 */
+        if (tab.kind === 'pdf' && SF.viewerPersist) SF.viewerPersist.drop(tab);
       }
     });
     if (isPathUnder(current.path, oldPath, isDir)) {
@@ -11109,12 +11127,15 @@
       workspace.reveal(current.path);
     }
     renderTabs();
+    var renamedActive = findTab(current.path);
+    if (renamedActive && renamedActive.kind === 'pdf' && SF.viewerPersist) renderViewer(renamedActive);
   }
   async function removeTabsUnder(path, isDir) {
     var focusIndex = tabIndex(current.path);
     var currentRemoved = isPathUnder(current.path, path, isDir);
     tabs = tabs.filter(function (tab) {
       if (!isPathUnder(tab.path, path, isDir)) return true;
+      if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       if (tab.blobUrl) { try { URL.revokeObjectURL(tab.blobUrl); } catch (e) {} tab.blobUrl = ''; }
       return false;
     });
