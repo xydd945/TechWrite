@@ -1211,14 +1211,20 @@
 
 <div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="程序员计算器">
   <div class="calc-head" id="calc-drag-handle" title="拖动移动窗口">
-    <div class="calc-title">程序员计算器</div>
+    <div class="calc-title">程序员计算器
+      <span class="calc-modes" role="tablist" aria-label="计算器模式">
+        <button type="button" class="calc-mode active" data-calc-mode="int" role="tab" aria-selected="true">整数</button>
+        <button type="button" class="calc-mode" data-calc-mode="float" role="tab" aria-selected="false">浮点</button>
+        <button type="button" class="calc-mode" data-calc-mode="fixed" role="tab" aria-selected="false">定点</button>
+      </span>
+    </div>
     <div class="calc-actions">
       <button id="calc-copy" class="mini-btn" type="button" title="复制当前结果">复制结果</button>
       <button id="calc-close" class="settings-close" type="button" aria-label="关闭计算器" title="关闭">×</button>
     </div>
   </div>
   <div class="calc-body">
-    <div id="fpga-pane" class="fpga-pane" aria-label="FPGA 进制与位运算">
+    <div id="fpga-pane" class="fpga-pane" data-calc-pane="int" aria-label="FPGA 进制与位运算">
       <div class="win-calc">
         <div class="win-head">
           <span class="win-title">程序员</span>
@@ -1283,6 +1289,71 @@
           <button type="button" class="eq span2" data-key="=">=</button>
         </div>
       </div>
+    </div>
+    <div id="float-pane" class="calc-pane hidden" data-calc-pane="float" aria-label="IEEE-754 浮点">
+      <div class="calc-mode-head">
+        <label class="calc-field">格式
+          <select id="float-format">
+            <option value="f16">binary16 (half)</option>
+            <option value="bf16">bfloat16</option>
+            <option value="f32" selected>binary32 (float)</option>
+            <option value="f64">binary64 (double)</option>
+          </select>
+        </label>
+        <span id="float-kind" class="calc-kind">normal</span>
+      </div>
+      <div class="calc-inputs">
+        <label class="calc-field">十进制值
+          <input id="float-value" type="text" spellcheck="false" autocomplete="off" placeholder="1.5">
+        </label>
+        <label class="calc-field">位模式
+          <input id="float-bits-input" type="text" spellcheck="false" autocomplete="off" placeholder="0x3FC00000">
+        </label>
+      </div>
+      <div class="calc-big" id="float-dec">1.5</div>
+      <div class="calc-sub" id="float-hex">0x3FC00000</div>
+      <div id="float-grid" class="calc-bitgrid" aria-label="浮点位"></div>
+      <div id="float-detail" class="calc-detail"></div>
+      <div id="float-error" class="win-error hidden" role="alert"></div>
+    </div>
+    <div id="fixed-pane" class="calc-pane hidden" data-calc-pane="fixed" aria-label="定点 Qm.n">
+      <div class="calc-mode-head">
+        <span class="calc-field">Q
+          <input id="fixed-m" type="number" min="0" max="63" step="1" value="8" aria-label="整数位 m">
+          .
+          <input id="fixed-n" type="number" min="0" max="63" step="1" value="8" aria-label="小数位 n">
+        </span>
+        <label class="win-check"><input id="fixed-signed" type="checkbox" checked> 有符号</label>
+        <span id="fixed-q" class="calc-kind">Q8.8 · 16 位</span>
+      </div>
+      <div class="calc-inputs">
+        <label class="calc-field">十进制值
+          <input id="fixed-value" type="text" spellcheck="false" autocomplete="off" placeholder="1.625">
+        </label>
+        <label class="calc-field">原始值
+          <input id="fixed-raw" type="text" spellcheck="false" autocomplete="off" placeholder="0x01A0">
+        </label>
+      </div>
+      <div class="calc-big" id="fixed-dec">1.625</div>
+      <div class="calc-sub" id="fixed-hex">0x01A0</div>
+      <div id="fixed-grid" class="calc-bitgrid" aria-label="定点原始位"></div>
+      <div id="fixed-detail" class="calc-detail"></div>
+      <div class="calc-mode-head">
+        <label class="calc-field">舍入
+          <select id="fixed-rounding">
+            <option value="trunc">截断</option>
+            <option value="half" selected>四舍五入</option>
+            <option value="even">就近偶数</option>
+          </select>
+        </label>
+        <label class="calc-field">溢出
+          <select id="fixed-overflow">
+            <option value="saturate" selected>饱和</option>
+            <option value="wrap">回绕</option>
+          </select>
+        </label>
+      </div>
+      <div id="fixed-error" class="win-error hidden" role="alert"></div>
     </div>
   </div>
 </div>
@@ -1897,6 +1968,8 @@
 <script src="js/heading-number.js"></script>
 <script src="js/app.js"></script>
 <script src="js/fpga-calc.js"></script>
+<script src="js/float-bits.js"></script>
+<script src="js/fixed-point.js"></script>
 <script src="js/calc.js"></script>
 <script src="js/agent.js"></script>
 </body>

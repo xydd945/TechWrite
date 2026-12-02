@@ -7,7 +7,7 @@
 - Windows 10 / 11，桌面端离线运行
 - 标准 Markdown，文档可以直接进 Git 仓库
 - 寄存器、时序图、Mermaid、电路图、表格题注和交叉引用都能直接渲染
-- 内置 Windows 风格程序员计算器（QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格、0x/0b/0o 与 Verilog 字面量）
+- 内置程序员计算器（整数 / 浮点 / 定点三种模式：QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格；IEEE-754 binary16/bfloat16/binary32/binary64 编解码与字段检查；自定义 Qm.n 定点换算、舍入与饱和）
 - 文档默认不出本机；只有主动使用 AI 助手时才会调用所配置的模型
 
 <p align="center">
@@ -38,25 +38,25 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.19.0
+### 2. TechWriter v1.20.0
 
-- **安装版**：运行 `TechWriter_1.19.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.19.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.20.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.20.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.19.0 已构建并发布（2026-12-01），GitHub 与 Gitee 双平台均已上线。校验值如下（`Get-FileHash -Algorithm SHA256` 实测），以下直链均经 HTTP 200 实测且字节数与本机一致：
+v1.20.0 已构建并发布（2026-12-02），GitHub 与 Gitee 双平台均已上线。校验值如下（`Get-FileHash -Algorithm SHA256` 实测），以下直链均经 HTTP 200 实测且字节数与本机一致：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.19.0_x64-setup.exe` | 26,257,755 B（25.04 MiB） | `b25c7d23a78da06e85ba5cbe5cbb4944c1a7a322037e10dfc9e1534f8fa76f02` |
-| `TechWriter_1.19.0_x64-portable.zip` | 28,328,602 B（27.02 MiB） | `19824ac21ebfa3b7087f3baf3bec33b2a49a0fe51f3345ccbc9d19a4b6c7a189` |
+| `TechWriter_1.20.0_x64-setup.exe` | 26,274,609 B（25.06 MiB） | `6921058b36458bb07c9a9270eb17d1ea0a34409fcfdd94eb9b9ce4da68c60c17` |
+| `TechWriter_1.20.0_x64-portable.zip` | 28,338,141 B（27.03 MiB） | `0cbc8e765054bedfadc6485d49d6e0472a2280bb212b120c73c5f8c654ef8af2` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.19.0/SHA256SUMS-v1.19.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.19.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.19.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.20.0/SHA256SUMS-v1.20.0.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.20.0>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.0>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip>
 
 ## 十分钟上手 FPGA 文档
 
@@ -147,7 +147,7 @@ flowchart LR
 
 ## 常用工作流
 
-一份 FPGA 文档从写作到交付的主线，以及 v1.19 新增能力落在哪些环节：
+一份 FPGA 文档从写作到交付的主线，以及 v1.20 新增能力落在哪些环节：
 
 ```mermaid
 flowchart LR
@@ -404,7 +404,7 @@ TechWriter 按技术文档方式编号：
 
 ## 版本与反馈
 
-当前版本 **v1.19.0**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.20.0**。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

@@ -1,7 +1,9 @@
-/* TechWriter — Windows 风格程序员计算器。
+/* TechWriter — 程序员计算器（整数 / 浮点 / 定点）。
  *
- * 计算核心在 ui/js/fpga-calc.js（BigInt 表达式引擎）；本文件只负责窗口、
- * 键盘、进制行、位网格与拖动。配色全部使用应用主题变量，随纸白/暖褐/夜读切换。
+ * 整数：ui/js/fpga-calc.js（BigInt 表达式引擎）
+ * 浮点：ui/js/float-bits.js（IEEE-754 精确编解码/字段）
+ * 定点：ui/js/fixed-point.js（Qm.n 双向换算、舍入/饱和）
+ * 本文件负责窗口、模式切换、键位与位网格；配色跟随应用主题。
  */
 window.SF = window.SF || {};
 window.SF.calc = (function () {
@@ -19,9 +21,42 @@ window.SF.calc = (function () {
   var fpgaKeys = null;
   var fpgaBases = null;
   var fpgaInited = false;
+
+  var mode = 'int';
   var displayBase = 16;
   var lastFpga = null;
   var lastEvaluated = false;
+
+  var floatFormat = null;
+  var floatValue = null;
+  var floatBitsInput = null;
+  var floatDecEl = null;
+  var floatHexEl = null;
+  var floatKind = null;
+  var floatGrid = null;
+  var floatDetail = null;
+  var floatError = null;
+  var floatLast = null;
+  var floatSource = 'value';
+  var floatInited = false;
+
+  var fixedM = null;
+  var fixedN = null;
+  var fixedSigned = null;
+  var fixedQ = null;
+  var fixedValue = null;
+  var fixedRaw = null;
+  var fixedDecEl = null;
+  var fixedHexEl = null;
+  var fixedGrid = null;
+  var fixedDetail = null;
+  var fixedError = null;
+  var fixedRounding = null;
+  var fixedOverflow = null;
+  var fixedLast = null;
+  var fixedSource = 'value';
+  var fixedInited = false;
+
   var drag = null;
 
   function byId(id) { return document.getElementById(id); }
@@ -38,6 +73,30 @@ window.SF.calc = (function () {
     if (!fpgaBits) fpgaBits = byId('fpga-bits');
     if (!fpgaKeys) fpgaKeys = byId('fpga-keys');
     if (!fpgaBases) fpgaBases = byId('fpga-bases');
+
+    if (!floatFormat) floatFormat = byId('float-format');
+    if (!floatValue) floatValue = byId('float-value');
+    if (!floatBitsInput) floatBitsInput = byId('float-bits-input');
+    if (!floatDecEl) floatDecEl = byId('float-dec');
+    if (!floatHexEl) floatHexEl = byId('float-hex');
+    if (!floatKind) floatKind = byId('float-kind');
+    if (!floatGrid) floatGrid = byId('float-grid');
+    if (!floatDetail) floatDetail = byId('float-detail');
+    if (!floatError) floatError = byId('float-error');
+
+    if (!fixedM) fixedM = byId('fixed-m');
+    if (!fixedN) fixedN = byId('fixed-n');
+    if (!fixedSigned) fixedSigned = byId('fixed-signed');
+    if (!fixedQ) fixedQ = byId('fixed-q');
+    if (!fixedValue) fixedValue = byId('fixed-value');
+    if (!fixedRaw) fixedRaw = byId('fixed-raw');
+    if (!fixedDecEl) fixedDecEl = byId('fixed-dec');
+    if (!fixedHexEl) fixedHexEl = byId('fixed-hex');
+    if (!fixedGrid) fixedGrid = byId('fixed-grid');
+    if (!fixedDetail) fixedDetail = byId('fixed-detail');
+    if (!fixedError) fixedError = byId('fixed-error');
+    if (!fixedRounding) fixedRounding = byId('fixed-rounding');
+    if (!fixedOverflow) fixedOverflow = byId('fixed-overflow');
   }
 
   function isOpen() {
@@ -70,6 +129,13 @@ window.SF.calc = (function () {
     }
   }
 
+  function padHex(value, bits) {
+    var s = value.toString(16).toUpperCase();
+    while (s.length < Math.ceil(bits / 4)) s = '0' + s;
+    return s;
+  }
+
+  /* ---------------- 整数模式 ---------------- */
   function cpuWidth() { return fpgaWidth ? Number(fpgaWidth.value) : 64; }
   function isSigned() { return !!(fpgaSigned && fpgaSigned.checked); }
   function spaced(value) { return String(value == null ? '' : value).replace(/_/g, ' '); }
@@ -106,7 +172,7 @@ window.SF.calc = (function () {
     });
   }
 
-  function setError(message) {
+  function setFpgaError(message) {
     if (!fpgaError) return;
     if (message) {
       fpgaError.textContent = message;
@@ -167,22 +233,21 @@ window.SF.calc = (function () {
     if (!expr) {
       lastFpga = null;
       renderFpga(null);
-      setError('');
+      setFpgaError('');
       return null;
     }
     try {
       var result = SF.fpgaCalc.evaluate(expr, { width: cpuWidth(), signed: isSigned() });
       lastFpga = result;
-      setError('');
+      setFpgaError('');
       renderFpga(result);
       return result;
     } catch (err) {
-      if (showError) setError(err && err.message ? err.message : String(err));
+      if (showError) setFpgaError(err && err.message ? err.message : String(err));
       return null;
     }
   }
 
-  /* 按当前显示进制补前缀，再追加一个数字/字母。 */
   function appendDigit(ch) {
     if (!fpgaExpr) return;
     var value = fpgaExpr.value;
@@ -200,11 +265,8 @@ window.SF.calc = (function () {
     if (!fpgaExpr) return;
     lastEvaluated = false;
     var value = fpgaExpr.value.replace(/\s+$/, '');
-    if (op === '~') {
-      value += (value && !/[\s(]$/.test(value) ? ' ' : '') + '~';
-    } else {
-      value += (value && !/[\s(]$/.test(value) ? ' ' : '') + op + ' ';
-    }
+    if (op === '~') value += (value && !/[\s(]$/.test(value) ? ' ' : '') + '~';
+    else value += (value && !/[\s(]$/.test(value) ? ' ' : '') + op + ' ';
     fpgaExpr.value = value;
     evaluateFpga(false);
     fpgaExpr.focus();
@@ -221,18 +283,14 @@ window.SF.calc = (function () {
       fpgaExpr.value = '';
       lastFpga = null;
       lastEvaluated = false;
-      setError('');
+      setFpgaError('');
       renderFpga(null);
       fpgaExpr.focus();
       return;
     }
     if (key === 'back') {
-      if (lastEvaluated) {
-        fpgaExpr.value = '';
-        lastEvaluated = false;
-      } else {
-        fpgaExpr.value = fpgaExpr.value.slice(0, -1);
-      }
+      if (lastEvaluated) { fpgaExpr.value = ''; lastEvaluated = false; }
+      else fpgaExpr.value = fpgaExpr.value.slice(0, -1);
       evaluateFpga(false);
       fpgaExpr.focus();
       return;
@@ -245,16 +303,13 @@ window.SF.calc = (function () {
       fpgaExpr.focus();
       return;
     }
-    if (/^[0-9a-f]$/.test(key)) {
-      appendDigit(key);
-      return;
-    }
+    if (/^[0-9a-f]$/.test(key)) { appendDigit(key); return; }
     if (['+', '-', '*', '/', '%', '&', '|', '^', '~', '(', ')', '<<', '>>'].indexOf(key) >= 0) {
       appendOperator(key);
     }
   }
 
-  function toggleBit(index) {
+  function toggleFpgaBit(index) {
     var value = lastFpga ? lastFpga.value : 0n;
     var bit = 1n << BigInt(index);
     var next = (value & bit) ? (value & ~bit) : (value | bit);
@@ -270,15 +325,236 @@ window.SF.calc = (function () {
     renderFpga(lastFpga);
   }
 
+  /* ---------------- 浮点模式 ---------------- */
+  function setFloatError(message) {
+    if (!floatError) return;
+    if (message) {
+      floatError.textContent = message;
+      floatError.classList.remove('hidden');
+    } else {
+      floatError.textContent = '';
+      floatError.classList.add('hidden');
+    }
+  }
+
+  function renderDetail(el, rows) {
+    if (!el) return;
+    el.innerHTML = '';
+    rows.forEach(function (row) {
+      var div = document.createElement('div');
+      var key = document.createElement('span');
+      key.textContent = row[0];
+      var val = document.createElement('code');
+      val.textContent = row[1];
+      div.appendChild(key);
+      div.appendChild(val);
+      el.appendChild(div);
+    });
+  }
+
+  function renderFloatGrid(result) {
+    if (!floatGrid || !result) return;
+    floatGrid.innerHTML = '';
+    for (var i = result.totalBits - 1; i >= 0; i--) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calc-bit';
+      btn.setAttribute('data-bit', String(i));
+      btn.title = 'bit ' + i;
+      var on = (result.bits & (1n << BigInt(i))) !== 0n;
+      btn.textContent = on ? '1' : '0';
+      if (on) btn.classList.add('on');
+      btn.addEventListener('click', function (event) {
+        var idx = Number(event.currentTarget.getAttribute('data-bit'));
+        var next = (result.bits & (1n << BigInt(idx))) ? (result.bits & ~(1n << BigInt(idx))) : (result.bits | (1n << BigInt(idx)));
+        if (floatBitsInput) floatBitsInput.value = '0x' + padHex(next, result.totalBits);
+        renderFloat('bits');
+      });
+      floatGrid.appendChild(btn);
+    }
+  }
+
+  function renderFloat(source) {
+    ensure();
+    if (!window.SF || !SF.floatBits || !floatFormat) return;
+    var fmt = floatFormat.value || 'f32';
+    floatSource = source || floatSource;
+    try {
+      var result;
+      if (floatSource === 'bits') {
+        result = SF.floatBits.decodeBits(floatBitsInput.value, fmt);
+        if (floatValue) floatValue.value = result.dec;
+      } else {
+        result = SF.floatBits.encode(floatValue.value, fmt);
+        if (floatBitsInput) floatBitsInput.value = result.hex;
+      }
+      floatLast = result;
+      setFloatError('');
+      if (floatDecEl) floatDecEl.textContent = result.dec;
+      if (floatHexEl) floatHexEl.textContent = result.hex + '  ·  ' + result.verilog;
+      if (floatKind) floatKind.textContent = result.kind;
+      renderDetail(floatDetail, [
+        ['符号', result.signBit],
+        ['阶码', result.expField + '（无偏 ' + result.exponent + '）'],
+        ['尾数', '0x' + result.fracHex],
+        ['类型', result.kind],
+        ['位数', String(result.totalBits)],
+        ['Verilog', result.verilog]
+      ]);
+      renderFloatGrid(result);
+    } catch (err) {
+      setFloatError(err && err.message ? err.message : String(err));
+    }
+  }
+
+  function initFloat() {
+    ensure();
+    if (floatInited) return;
+    floatInited = true;
+    if (floatValue) {
+      floatValue.addEventListener('input', function () {
+        floatSource = 'value';
+        renderFloat('value');
+      });
+    }
+    if (floatBitsInput) {
+      floatBitsInput.addEventListener('input', function () {
+        floatSource = 'bits';
+        renderFloat('bits');
+      });
+    }
+    if (floatFormat) floatFormat.addEventListener('change', function () { renderFloat(floatSource); });
+    if (!floatValue.value) floatValue.value = '1.5';
+    renderFloat('value');
+  }
+
+  /* ---------------- 定点模式 ---------------- */
+  function fixedConfig() {
+    var cfg = SF.fixedPoint.normalizeConfig(Number(fixedM.value), Number(fixedN.value), fixedSigned.checked);
+    if (fixedQ) fixedQ.textContent = cfg.q || ('Q' + cfg.m + '.' + cfg.n);
+    return cfg;
+  }
+
+  function setFixedError(message) {
+    if (!fixedError) return;
+    if (message) {
+      fixedError.textContent = message;
+      fixedError.classList.remove('hidden');
+    } else {
+      fixedError.textContent = '';
+      fixedError.classList.add('hidden');
+    }
+  }
+
+  function renderFixedGrid(result) {
+    if (!fixedGrid || !result) return;
+    fixedGrid.innerHTML = '';
+    for (var i = result.totalWidth - 1; i >= 0; i--) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calc-bit';
+      btn.setAttribute('data-bit', String(i));
+      btn.title = 'bit ' + i;
+      var on = (result.raw & (1n << BigInt(i))) !== 0n;
+      btn.textContent = on ? '1' : '0';
+      if (on) btn.classList.add('on');
+      btn.addEventListener('click', function (event) {
+        var idx = Number(event.currentTarget.getAttribute('data-bit'));
+        var next = (result.raw & (1n << BigInt(idx))) ? (result.raw & ~(1n << BigInt(idx))) : (result.raw | (1n << BigInt(idx)));
+        if (fixedRaw) fixedRaw.value = '0x' + padHex(next, result.totalWidth);
+        fixedSource = 'raw';
+        renderFixed('raw');
+      });
+      fixedGrid.appendChild(btn);
+    }
+  }
+
+  function renderFixed(source) {
+    ensure();
+    if (!window.SF || !SF.fixedPoint) return;
+    fixedSource = source || fixedSource;
+    try {
+      var cfg = fixedConfig();
+      if (fixedQ) fixedQ.textContent = 'Q' + cfg.m + '.' + cfg.n + ' · ' + cfg.total + ' 位';
+      var result;
+      if (fixedSource === 'raw') {
+        result = SF.fixedPoint.decodeRaw(fixedRaw.value, cfg);
+        if (fixedValue) fixedValue.value = result.value;
+      } else {
+        result = SF.fixedPoint.encode(fixedValue.value, cfg, {
+          rounding: fixedRounding ? fixedRounding.value : 'half',
+          overflow: fixedOverflow ? fixedOverflow.value : 'saturate'
+        });
+        if (fixedRaw) fixedRaw.value = result.rawHex;
+      }
+      fixedLast = result;
+      setFixedError('');
+      if (fixedDecEl) fixedDecEl.textContent = result.value;
+      if (fixedHexEl) fixedHexEl.textContent = result.rawHex + '  ·  ' + result.verilog;
+      renderDetail(fixedDetail, [
+        ['Q 格式', result.q],
+        ['总位宽', String(result.totalWidth)],
+        ['分辨率', result.resolution],
+        ['范围', '[' + result.min + ', ' + result.max + ']'],
+        ['原始十进制', result.rawDec],
+        ['位数解释', result.signed ? '有符号（补码）' : '无符号'],
+        ['Verilog', result.verilog]
+      ]);
+      if (result.note) setFixedError(result.note);
+      renderFixedGrid(result);
+    } catch (err) {
+      setFixedError(err && err.message ? err.message : String(err));
+    }
+  }
+
+  function initFixed() {
+    ensure();
+    if (fixedInited) return;
+    fixedInited = true;
+    if (fixedValue) {
+      fixedValue.addEventListener('input', function () {
+        fixedSource = 'value';
+        renderFixed('value');
+      });
+    }
+    if (fixedRaw) {
+      fixedRaw.addEventListener('input', function () {
+        fixedSource = 'raw';
+        renderFixed('raw');
+      });
+    }
+    [fixedM, fixedN, fixedSigned, fixedRounding, fixedOverflow].forEach(function (el) {
+      if (el) el.addEventListener('change', function () { renderFixed(fixedSource); });
+    });
+    if (!fixedValue.value) fixedValue.value = '1.625';
+    renderFixed('value');
+  }
+
+  /* ---------------- 模式与窗口 ---------------- */
+  function setMode(next) {
+    ensure();
+    mode = next === 'float' || next === 'fixed' ? next : 'int';
+    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal .calc-mode'), function (btn) {
+      var on = btn.getAttribute('data-calc-mode') === mode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal [data-calc-pane]'), function (pane) {
+      pane.classList.toggle('hidden', pane.getAttribute('data-calc-pane') !== mode);
+    });
+    var copyBtn = byId('calc-copy');
+    if (copyBtn) copyBtn.title = mode === 'float' ? '复制当前 HEX' : (mode === 'fixed' ? '复制原始值 HEX' : '复制当前结果');
+    if (mode === 'float') { initFloat(); if (floatValue) floatValue.focus(); }
+    else if (mode === 'fixed') { initFixed(); if (fixedValue) fixedValue.focus(); }
+    else if (fpgaExpr) fpgaExpr.focus();
+  }
+
   function initFpga() {
     ensure();
     if (fpgaInited) return;
     fpgaInited = true;
     if (fpgaExpr) {
-      fpgaExpr.addEventListener('input', function () {
-        lastEvaluated = false;
-        evaluateFpga(false);
-      });
+      fpgaExpr.addEventListener('input', function () { lastEvaluated = false; evaluateFpga(false); });
       fpgaExpr.addEventListener('keydown', function (event) {
         if (event.key === 'Enter') { event.preventDefault(); evaluateFpga(true); lastEvaluated = !!lastFpga; }
       });
@@ -303,7 +579,7 @@ window.SF.calc = (function () {
       fpgaBits.addEventListener('click', function (event) {
         var btn = event.target && event.target.closest ? event.target.closest('.win-bit') : null;
         if (!btn || btn.disabled) return;
-        toggleBit(Number(btn.getAttribute('data-bit')));
+        toggleFpgaBit(Number(btn.getAttribute('data-bit')));
       });
     }
     updateBaseRows();
@@ -318,7 +594,7 @@ window.SF.calc = (function () {
   function startDrag(event) {
     ensure();
     if (!modal || !handle) return;
-    if (event.target.closest('button, input, select, a, .calc-actions')) return;
+    if (event.target.closest('button, input, select, a, .calc-actions, .calc-modes')) return;
     var rect = modal.getBoundingClientRect();
     drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
     modal.style.transform = 'none';
@@ -359,7 +635,7 @@ window.SF.calc = (function () {
     if (!modal) return;
     modal.classList.remove('hidden');
     initFpga();
-    if (fpgaExpr) fpgaExpr.focus();
+    setMode(mode);
   }
 
   function close() {
@@ -369,14 +645,23 @@ window.SF.calc = (function () {
   }
 
   function resultText() {
+    if (mode === 'float') return floatLast ? floatLast.hex : '';
+    if (mode === 'fixed') return fixedLast ? fixedLast.rawHex : '';
     return lastFpga ? spaced(baseValue(lastFpga, displayBase)) : '';
   }
 
   function copyResult() {
-    if (!lastFpga) {
-      if (window.SF && SF.toast) SF.toast('请先计算一个表达式');
+    if (mode === 'float') {
+      if (!floatLast) { if (window.SF && SF.toast) SF.toast('还没有浮点结果'); return; }
+      copyText(floatLast.hex, '已复制浮点 HEX：' + floatLast.hex);
       return;
     }
+    if (mode === 'fixed') {
+      if (!fixedLast) { if (window.SF && SF.toast) SF.toast('还没有定点结果'); return; }
+      copyText(fixedLast.rawHex, '已复制原始值：' + fixedLast.rawHex);
+      return;
+    }
+    if (!lastFpga) { if (window.SF && SF.toast) SF.toast('请先计算一个表达式'); return; }
     var labels = { 16: 'HEX', 10: 'DEC', 8: 'OCT', 2: 'BIN' };
     var value = spaced(baseValue(lastFpga, displayBase));
     copyText(value, '已复制 ' + labels[displayBase] + '：' + value);
@@ -395,6 +680,9 @@ window.SF.calc = (function () {
         if (event.target === modal) close();
       });
     }
+    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal .calc-mode'), function (btn) {
+      btn.addEventListener('click', function () { setMode(btn.getAttribute('data-calc-mode')); });
+    });
     if (handle) {
       handle.addEventListener('pointerdown', startDrag);
       handle.addEventListener('pointermove', moveDrag);
@@ -408,6 +696,9 @@ window.SF.calc = (function () {
       close();
     }, true);
     initFpga();
+    initFloat();
+    initFixed();
+    setMode('int');
   }
 
   if (document.readyState === 'loading') {
@@ -420,6 +711,7 @@ window.SF.calc = (function () {
     open: open,
     close: close,
     isOpen: isOpen,
+    setMode: setMode,
     resultText: resultText,
     copyResult: copyResult,
     evaluateFpga: evaluateFpga,
