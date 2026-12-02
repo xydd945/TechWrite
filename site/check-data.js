@@ -7,7 +7,7 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v1.20.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *   3. 最新版本 v1.20.1 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
@@ -195,39 +195,39 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.20.0：与发布说明、dist/SHA256SUMS-v1.20.0.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v1.20.1：与发布说明、dist/SHA256SUMS-v1.20.1.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.20.0';
+    const CURRENT = '1.20.1';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
       {
         kind: 'installer',
-        fileName: 'TechWriter_1.20.0_x64-setup.exe',
-        sizeBytes: 26274609,
-        sha256: '6921058b36458bb07c9a9270eb17d1ea0a34409fcfdd94eb9b9ce4da68c60c17',
+        fileName: 'TechWriter_1.20.1_x64-setup.exe',
+        sizeBytes: 26266467,
+        sha256: '3510b2e0a3f24091d5b01d81a47697c98b6b8731fb0523e8194f5673aa86d2e3',
         uploaded: true
       },
       {
         kind: 'portable',
-        fileName: 'TechWriter_1.20.0_x64-portable.zip',
-        sizeBytes: 28338141,
-        sha256: '0cbc8e765054bedfadc6485d49d6e0472a2280bb212b120c73c5f8c654ef8af2',
+        fileName: 'TechWriter_1.20.1_x64-portable.zip',
+        sizeBytes: 28339712,
+        sha256: 'b0f657c506965a81568764b93034194c1ffa2abadd03942d52c411984cd6337d',
         uploaded: true
       },
       {
         kind: 'checksums',
-        fileName: 'SHA256SUMS-v1.20.0.txt',
-        sizeBytes: 284,
-        sha256: 'd91db3f6e8d2f7ed4c4c593233da72cec5072b1b4ef77c79188924d443f7ca5b',
+        fileName: 'SHA256SUMS-v1.20.1.txt',
+        sizeBytes: 281,
+        sha256: '28ea1e815287bf3db1e34f32bd1abb046f7fb87aab5e27eda931b65201921f32',
         uploaded: true
       },
       {
         kind: 'binary',
         fileName: 'tech-writer.exe',
-        sizeBytes: 32475648,
-        sha256: 'e62b3a754bb73a5a44c0a1a76469c6fe24fd8604387599330afa7f98cd871e0b',
+        sizeBytes: 32477696,
+        sha256: '30273a0b0f38f98212c7030315b19bc632cef26a4089864240db0f54868ed17a',
         uploaded: false
       }
     ];

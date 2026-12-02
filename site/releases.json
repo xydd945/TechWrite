@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-02",
-    "latest": "1.20.0",
+    "latest": "1.20.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-02-1.20.1-发布说明.md",
+        "use": "v1.20.1 标题层级折叠、构建状态与产物清单、验证计数"
+      },
       {
         "name": "docs/reports/2026-12-02-1.20.0-发布说明.md",
         "use": "v1.20.0 浮点/定点计算器、构建状态与产物清单、验证计数"
@@ -60,6 +64,123 @@
     }
   },
   "releases": [
+    {
+      "version": "1.20.1",
+      "date": "2026-12-02",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.20.1",
+      "summary": "渲染视图按标题层级折叠：H1–H6 前的 ▾/▸ 收拢本节内容，标题保留；右键「层级折叠」支持折叠本节、全部折叠与全部展开，状态按文档与标题记忆，保存/导出/打印自动展开。",
+      "highlights": [
+        "H1–H6 标题前显示 ▾/▸ 切换按钮，点击折叠或展开本节内容，标题始终可见；按标题层级生成嵌套节，正文顺序与层级关系保持原样。",
+        "右键菜单新增「层级折叠」：折叠本节 / 展开本节、全部折叠、全部展开，渲染视图与源码视图（#doc）均可用。",
+        "折叠状态按「文档路径 + 标题 id」记忆，同一会话内切换文档后再回来会恢复；渲染重绘后按 key 恢复，重复渲染不重复包裹。",
+        "折叠是视图态：保存、Markdown 序列化与单文件 HTML 导出剥离 section/body 包裹和按钮；打印自动展开并隐藏按钮。",
+        "测试：新增 tools/test-preview-collapse.js 6 项；tools/test-markdown-ext.js 扩到 38 项；Node 回归 117/117，cargo test 51 passed / 0 failed。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.20.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "3510b2e0a3f24091d5b01d81a47697c98b6b8731fb0523e8194f5673aa86d2e3",
+          "sizeBytes": 26266467,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/TechWriter_1.20.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/TechWriter_1.20.1_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.1_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.1；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.20.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "b0f657c506965a81568764b93034194c1ffa2abadd03942d52c411984cd6337d",
+          "sizeBytes": 28339712,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/TechWriter_1.20.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/TechWriter_1.20.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.20.1_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.20.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "28ea1e815287bf3db1e34f32bd1abb046f7fb87aab5e27eda931b65201921f32",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/SHA256SUMS-v1.20.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/SHA256SUMS-v1.20.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.20.1.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "30273a0b0f38f98212c7030315b19bc632cef26a4089864240db0f54868ed17a",
+          "sizeBytes": 32477696,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.1；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.20.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-02",
+        "verifiedAt": "2026-12-02",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "117/117 通过（markdown-ext 38、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 6、collab-merge 5、circuit-examples 12、fpga-calc 9、float-fixed 8、preview-collapse 6）"
+        },
+        {
+          "label": "node --check",
+          "value": "preview-collapse.js / app.js / markdown.js / exporter.js 失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo build",
+          "value": "cargo build --release exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0；便携版 929 文件"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-02-1.20.1-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.20.0",
       "date": "2026-12-02",
