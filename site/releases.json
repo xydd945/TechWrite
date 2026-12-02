@@ -146,7 +146,7 @@
       "verification": [
         {
           "label": "Node 回归",
-          "value": "96/96 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 6、collab-merge 5、circuit-examples 12；fpga-calc 9 与 float-fixed 8 单列）"
+          "value": "110/110 通过（markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 6、collab-merge 5、circuit-examples 12、fpga-calc 9、float-fixed 8）"
         },
         {
           "label": "node --check",
