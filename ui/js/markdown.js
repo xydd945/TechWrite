@@ -1909,6 +1909,32 @@ window.SF.markdown = (function () {
     return lines.join('\n') + '\n';
   }
 
+  /* ---------- 图表清单（v1.21.0） ----------
+     编号由调用方从渲染 DOM 读取（markdown.js 的 collectFigureRefs 在渲染期写入
+     .sf-fig-number），这里只负责把「已编号的条目」拼成可直接插入正文的清单文本。 */
+  function figureListMarkdown(items) {
+    var list = Array.isArray(items) ? items : [];
+    var figures = [];
+    var tables = [];
+    list.forEach(function (item) {
+      if (!item) return;
+      var isTable = item.kind === 'table';
+      var number = String(item.number == null ? '' : item.number).trim();
+      var title = String(item.title == null ? '' : item.title).trim();
+      var label = String(item.label == null ? '' : item.label).trim();
+      var line = '- ' + (isTable ? '表' : '图') + ' ' + number +
+        (title ? ' ' + title : '（无题注）') +
+        (label ? '（/ref{' + label + '}）' : '');
+      (isTable ? tables : figures).push(line);
+    });
+    if (!figures.length && !tables.length) return '';
+    var sections = [];
+    /* 空分组整节省略（只有图时不出「### 表」），文档末尾恰好一个换行。 */
+    if (figures.length) sections.push('### 图\n\n' + figures.join('\n'));
+    if (tables.length) sections.push('### 表\n\n' + tables.join('\n'));
+    return '## 图表清单\n\n' + sections.join('\n\n') + '\n';
+  }
+
   return {
     render: render,
     renderAsync: renderAsync,
@@ -1923,6 +1949,7 @@ window.SF.markdown = (function () {
     tableToCsv: tableToCsv,
     csvToTable: csvToTable,
     rowsToTable: rowsToTable,
+    figureListMarkdown: figureListMarkdown,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

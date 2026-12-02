@@ -874,6 +874,19 @@ body.kind-media .doc-foot{display:none}
   font:600 10.5px/1 var(--font-serif);padding:4px 5px;border-radius:2px;white-space:nowrap}
 .fig-item-actions button:hover{color:var(--accent);background:var(--accent-bg)}
 
+/* v1.21.0：图表面板底部动作区（复制清单 / 插入到文末）。独立一行，不挤进 tab 行，
+   文案 ≤ 6 汉字；颜色全部走主题变量，纸白/暖褐/夜读三套主题自动跟随。 */
+.figures-actions{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);margin-top:2px}
+.figures-actions button{flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:3px;
+  background:var(--paper);color:var(--ink-soft);cursor:pointer;
+  font:600 11.5px/1.4 var(--font-serif);padding:5px 8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.figures-actions button:hover:not(:disabled){color:var(--accent);border-color:var(--accent);
+  background:var(--accent-bg)}
+.figures-actions button:active:not(:disabled){transform:translateY(1px)}
+.figures-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.figures-actions button:disabled{opacity:.45;cursor:not-allowed}
+
 /* ---------- main ---------- */
 #main{margin-left:calc(var(--abw) + var(--sboff));margin-right:calc(var(--rbw) + 12px);padding-top:92px;
   transition:margin-left .22s ease,margin-right .22s ease;min-height:100%}

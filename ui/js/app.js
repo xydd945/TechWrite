@@ -7959,6 +7959,75 @@
       item.addEventListener('click', function () { jumpToFigure(fig); });
       listEl.appendChild(item);
     });
+    renderFigureListActions(collectFigureListItems());
+  }
+
+  /* D2（v1.21.0）：图表清单的采集与动作。
+     编号一律取自渲染结果（.sf-fig-number，由 markdown.js 在渲染期分配），这里不重算，
+     因此清单与正文一定一致；源码视图没有渲染 DOM，取不到图号，动作置灰。 */
+  function collectFigureListItems() {
+    var root = view === 'wysiwyg' ? doc : (view === 'split' ? preview : null);
+    if (!root) return [];
+    var items = [];
+    $$('figure.sf-fig, figure.sf-wavedrom', root).forEach(function (figure) {
+      var noEl = figure.querySelector('.sf-fig-number');
+      var noText = noEl ? String(noEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      var parts = noText.split(' ');
+      var titleEl = figure.querySelector('.sf-fig-title');
+      items.push({
+        kind: figure.getAttribute('data-fig-kind') === 'table' ? 'table' : 'figure',
+        number: parts.length > 1 ? parts[parts.length - 1] : noText,
+        title: titleEl ? String(titleEl.textContent || '').replace(/\s+/g, ' ').trim() : '',
+        label: figure.getAttribute('data-sf-fig-label') || ''
+      });
+    });
+    return items;
+  }
+
+  /* 面板底部独立一行（不挤进 tab 行），按钮复用既有 toast 与插入出口。 */
+  function renderFigureListActions(items) {
+    var panel = document.getElementById('figures-panel');
+    if (!panel) return;
+    var list = Array.isArray(items) ? items : [];
+    var row = panel.querySelector('.figures-actions');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'figures-actions';
+      [['复制清单', 'figures.copy-list', copyFigureList],
+        ['插入到文末', 'figures.insert-list', insertFigureList]].forEach(function (spec) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = spec[0];
+        button.setAttribute('data-sf-action', spec[1]);
+        button.addEventListener('click', function () { spec[2](); });
+        row.appendChild(button);
+      });
+      panel.appendChild(row);
+    }
+    var rendered = view === 'wysiwyg' || view === 'split';
+    var hint = rendered
+      ? (list.length ? '共 ' + list.length + ' 条图表' : '当前文档没有图表')
+      : '切到渲染视图后生成图表清单';
+    Array.prototype.forEach.call(row.querySelectorAll('button'), function (button) {
+      button.disabled = !rendered || !list.length;
+      button.title = hint;
+    });
+    row.setAttribute('data-sf-fig-count', String(list.length));
+  }
+
+  function copyFigureList() {
+    var items = collectFigureListItems();
+    var text = SF.markdown.figureListMarkdown(items);
+    if (!text) { SF.toast('当前文档没有图表'); return; }
+    copyText(text, '已复制图表清单（' + items.length + ' 条）');
+  }
+
+  function insertFigureList() {
+    var items = collectFigureListItems();
+    var text = SF.markdown.figureListMarkdown(items);
+    if (!text) { SF.toast('当前文档没有图表'); return; }
+    insertMarkdownAtEnd(text);
+    SF.toast('已插入图表清单（' + items.length + ' 条）');
   }
 
   function refreshFiguresPanel() {
@@ -11418,7 +11487,10 @@
         ]));
       }
     }
+    var listItems = collectFigureListItems();
     groups.push(ctxSecondary(ctxGroup('图表面板', [
+      ctxItem('复制清单', copyFigureList, { id: 'figures.copy-list', icon: '⧉', disabled: !listItems.length }),
+      ctxItem('插入到文末', insertFigureList, { id: 'figures.insert-list', icon: '⇩', disabled: !listItems.length }),
       ctxItem('插入题注…', insertCaption, { id: 'figures.insert-caption', icon: '+' }),
       ctxItem('刷新图表列表', function () { renderFiguresPanel(markdownNow()); }, { id: 'figures.refresh', icon: '⟳' })
     ])));
