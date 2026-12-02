@@ -952,6 +952,19 @@ body.rb-hidden #main{margin-right:12px}
 #preview-pane .doc-wrap{max-width:none;padding:30px clamp(18px,2.4vw,40px) 90px}
 #preview{outline:none}
 #preview img{cursor:default}
+#preview .sf-collapse-toggle,#doc .sf-collapse-toggle{display:inline-flex;align-items:center;justify-content:center;
+  width:1em;height:1em;margin:0 .26em 0 0;padding:0;border:0;border-radius:2px;
+  background:transparent;color:var(--ink-faint);cursor:pointer;
+  font:600 .76em/1 var(--font-serif);vertical-align:.08em}
+#preview .sf-collapse-toggle:hover,#doc .sf-collapse-toggle:hover{color:var(--accent);background:var(--accent-bg)}
+#preview .sf-collapse-toggle:focus-visible,#doc .sf-collapse-toggle:focus-visible{outline:2px solid var(--accent)}
+#preview .sf-collapse.sf-collapsed > .sf-collapse-body,
+#doc .sf-collapse.sf-collapsed > .sf-collapse-body{display:none}
+@media print{
+  #preview .sf-collapse-toggle,#doc .sf-collapse-toggle{display:none!important}
+  #preview .sf-collapse.sf-collapsed > .sf-collapse-body,
+  #doc .sf-collapse.sf-collapsed > .sf-collapse-body{display:block!important}
+}
 body.view-source .doc-foot,body.view-split .doc-foot{display:none}
 body.view-source #progress,body.view-split #progress{opacity:0}
 

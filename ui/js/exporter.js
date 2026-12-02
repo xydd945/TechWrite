@@ -754,6 +754,17 @@ window.SF.exporter = (function () {
   function prepareArticle(articleHtml, annotations, terms, termStyle, tableName) {
     var holder = document.createElement('div');
     holder.innerHTML = articleHtml;
+    /* 层级折叠是屏幕视图态：导出件要展开并剥掉切换按钮/包裹。 */
+    SF.$$('.sf-collapse-toggle', holder).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    var collapseWraps = SF.$$('section.sf-collapse, .sf-collapse-body', holder);
+    for (var cwi = collapseWraps.length - 1; cwi >= 0; cwi--) {
+      var wrap = collapseWraps[cwi];
+      if (!wrap.parentNode) continue;
+      while (wrap.firstChild) wrap.parentNode.insertBefore(wrap.firstChild, wrap);
+      wrap.parentNode.removeChild(wrap);
+    }
     /* v1.17 D1：折叠提示块是屏幕上的视图态，导出件必须展开（唯一一处 D1 调用点）。 */
     SF.markdown.expandAlerts(holder);
     SF.$$('mark.annot-flash', holder).forEach(function (m) { m.classList.remove('annot-flash'); });

@@ -6,14 +6,15 @@
 
 | 脚本 | 覆盖内容 | 用例数 |
 | --- | --- | --- |
-| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表、标题编号与锚点 | 37 |
+| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表、标题编号、锚点与折叠包裹剥离 | 38 |
 | `test-collab-merge.js` | 协作标注合并：并集、删除优先、`updatedAt` 冲突、写前合并 | 5 |
 | `test-circuit-examples.js` | 电路示例清单、文件存在性、元素类分块齐全性 | 12 |
 | `test-undo-policy.js` | Ctrl+Z 归属策略：应用撤销与原生的分工、空记录清理、跨文档旧记录（无需 jsdom） | 9 |
 | `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
 | `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
-| `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 6 |
+| `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 7 |
 | `test-calc.js` | 内置程序员计算器：整数/浮点/定点三模式切换、IEEE-754 编解码、Q8.8 双向换算、拖动（jsdom） | 6 |
+| `test-preview-collapse.js` | 渲染视图标题层级折叠：嵌套 section、单节切换、全部折叠/展开、重渲染恢复（jsdom） | 6 |
 | `test-float-fixed.js` | 浮点 IEEE-754 编码/解码/特殊值 + 定点 Qm.n 换算、舍入、饱和/回绕（无需 jsdom） | 8 |
 | `test-fpga-calc.js` | FPGA 进制/位运算引擎：位宽截断、补码、移位、Verilog 字面量、错误处理（无需 jsdom） | 9 |
 
@@ -30,6 +31,7 @@ node tools\test-heading-number.js
 node tools\test-edge-kind.js
 node tools\test-mermaid-fit.js
 node tools\test-calc.js
+node tools\test-preview-collapse.js
 node tools\test-fpga-calc.js
 ```
 

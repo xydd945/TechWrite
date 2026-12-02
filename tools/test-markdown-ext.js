@@ -406,5 +406,24 @@ test('标题：历史编号 span 不写进正文', function () {
   );
   assert.equal(back.trim(), '## 标题乙');
 });
+
+test('层级折叠：section/body 包裹与切换按钮不写回 Markdown', function () {
+  const html =
+    '<section class="sf-collapse" data-level="1" data-sf-collapse-key="doc::a">' +
+      '<h1 id="a"><button type="button" class="sf-collapse-toggle" contenteditable="false">▾</button>甲</h1>' +
+      '<div class="sf-collapse-body"><p>正文甲</p>' +
+        '<section class="sf-collapse" data-level="2" data-sf-collapse-key="doc::b">' +
+          '<h2 id="b"><button type="button" class="sf-collapse-toggle" contenteditable="false">▾</button>乙</h2>' +
+          '<div class="sf-collapse-body"><p>正文乙</p></div>' +
+        '</section>' +
+      '</div>' +
+    '</section>';
+  const back = md.toMarkdown(html);
+  assert.ok(back.indexOf('# 甲') >= 0, '一级标题丢失：\n' + back);
+  assert.ok(back.indexOf('## 乙') >= 0, '二级标题丢失：\n' + back);
+  assert.ok(back.indexOf('正文甲') >= 0 && back.indexOf('正文乙') >= 0, '正文丢失：\n' + back);
+  assert.ok(back.indexOf('sf-collapse') < 0, '折叠包裹写回了 Markdown：\n' + back);
+  assert.ok(back.indexOf('▾') < 0, '切换按钮写回了 Markdown：\n' + back);
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

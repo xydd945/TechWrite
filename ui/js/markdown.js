@@ -1318,6 +1318,17 @@ window.SF.markdown = (function () {
       return '';
     }
     var footnoteDefs = collectExtensions(holder);
+    /* 层级折叠是渲染层装饰：切换按钮和 section/body 包裹不能写回 Markdown。 */
+    SF.$$('.sf-collapse-toggle', holder).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    var collapseWraps = SF.$$('section.sf-collapse, .sf-collapse-body', holder);
+    for (var ci = collapseWraps.length - 1; ci >= 0; ci--) {
+      var wrap = collapseWraps[ci];
+      if (!wrap.parentNode) continue;
+      while (wrap.firstChild) wrap.parentNode.insertBefore(wrap.firstChild, wrap);
+      wrap.parentNode.removeChild(wrap);
+    }
     /* 参考文献是 citeproc 根据引用动态生成的展示层，不属于 Markdown 正文；
        序列化回 Markdown 前必须丢掉，否则每次保存都会把旧列表固化进正文。 */
     SF.$$('[data-sf-bib]', holder).forEach(function (el) { el.parentNode.removeChild(el); });

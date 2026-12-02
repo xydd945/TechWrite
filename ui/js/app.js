@@ -514,6 +514,7 @@
   var mdDirty = false;
   var renderedMd = null;
   var previewMd = null;
+  var previewCollapsedKeys = new Set();
   var lineNumbersFor = '';
   var lineNumberCount = 0;
   var codeLineCount = 0;
@@ -1954,6 +1955,12 @@
     if (inlineNotes) annotations.loadFromDom();
     else failed = annotations.applyAll();
     annotations.render();
+    if (SF.previewCollapse) {
+      SF.previewCollapse.enhance(doc, {
+        collapsed: previewCollapsedKeys,
+        keyPrefix: current.path || ''
+      });
+    }
     renderSections(true);
     refreshTermHighlights();
     invalidateStickyHeadings();
@@ -1976,6 +1983,12 @@
     rewriteImages(preview);
     applyTermExclusions(preview);
     decorateCitations(preview);
+    if (SF.previewCollapse) {
+      SF.previewCollapse.enhance(preview, {
+        collapsed: previewCollapsedKeys,
+        keyPrefix: current.path || ''
+      });
+    }
     previewMd = md;
     refreshTermHighlights();
     scheduleEditorScrollbar();
@@ -11836,7 +11849,7 @@
       ]))
     ];
   }
-  function ctxDocContextGroups() {
+  function ctxDocContextGroups(target) {
     var range = ctxDocRange();
     var text = range ? range.toString() : '';
     var hasSelection = !!(range && !range.collapsed && text);
@@ -11912,6 +11925,24 @@
         ctxItem('全选', function () { doc.focus(); selectElementContents(doc); }, { id: 'doc.select-all', icon: '▣' })
       ])
     ];
+    if (doc && SF.previewCollapse && doc.querySelector('.sf-collapse')) {
+      var heading = target && target.closest ? target.closest('#doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6') : null;
+      var section = heading ? SF.previewCollapse.sectionFor(heading) : null;
+      var foldItems = [];
+      if (section) {
+        var collapsed = SF.previewCollapse.isCollapsed(section);
+        foldItems.push(ctxItem(collapsed ? '展开本节' : '折叠本节', function () {
+          SF.previewCollapse.toggle(section, !collapsed, { collapsed: previewCollapsedKeys });
+        }, { id: 'doc.toggle-section', icon: collapsed ? '▸' : '▾', rank: 1 }));
+      }
+      foldItems.push(ctxItem('全部折叠', function () {
+        SF.previewCollapse.foldAll(doc, { collapsed: previewCollapsedKeys });
+      }, { id: 'doc.fold-all', icon: '▾', rank: 1 }));
+      foldItems.push(ctxItem('全部展开', function () {
+        SF.previewCollapse.unfoldAll(doc, { collapsed: previewCollapsedKeys });
+      }, { id: 'doc.unfold-all', icon: '▸', rank: 1 }));
+      groups.splice(1, 0, ctxGroup('层级折叠', foldItems));
+    }
     return groups.concat(ctxDocumentGroups(false));
   }
   function ctxSourceCommand(cmd, selection) {
@@ -11965,6 +11996,17 @@
     var codeEl = document.getElementById('code-source');
     return ctxInputContextGroups(codeEl).concat(ctxDocumentGroups(true));
   }
+  function previewFoldAll() {
+    if (!SF.previewCollapse || !preview) return;
+    var count = SF.previewCollapse.foldAll(preview, { collapsed: previewCollapsedKeys });
+    if (!count) SF.toast('当前渲染没有可折叠的标题');
+  }
+
+  function previewUnfoldAll() {
+    if (!SF.previewCollapse || !preview) return;
+    SF.previewCollapse.unfoldAll(preview, { collapsed: previewCollapsedKeys });
+  }
+
   function ctxPreviewContextGroups(target) {
     var sel = window.getSelection();
     var hasSelection = !!(sel && !sel.isCollapsed && sel.anchorNode && document.getElementById('preview').contains(sel.anchorNode));
@@ -11984,6 +12026,21 @@
       ctxItem('导出 HTML…', exportHtml, { id: 'preview.export', icon: '⇩', disabled: !current.path, rank: secondaryRank }),
       ctxItem('切换到渲染视图', function () { setView('wysiwyg'); }, { id: 'preview.to-wysiwyg', icon: '◉', rank: secondaryRank })
     ]));
+    var sections = preview ? preview.querySelectorAll('.sf-collapse') : [];
+    if (sections.length && SF.previewCollapse) {
+      var heading = target.closest('#preview h1, #preview h2, #preview h3, #preview h4, #preview h5, #preview h6');
+      var section = heading ? SF.previewCollapse.sectionFor(heading) : null;
+      var foldItems = [];
+      if (section) {
+        var collapsed = SF.previewCollapse.isCollapsed(section);
+        foldItems.push(ctxItem(collapsed ? '展开本节' : '折叠本节', function () {
+          SF.previewCollapse.toggle(section, !collapsed, { collapsed: previewCollapsedKeys });
+        }, { id: 'preview.toggle-section', icon: collapsed ? '▸' : '▾', rank: 1 }));
+      }
+      foldItems.push(ctxItem('全部折叠', previewFoldAll, { id: 'preview.fold-all', icon: '▾', rank: 1 }));
+      foldItems.push(ctxItem('全部展开', previewUnfoldAll, { id: 'preview.unfold-all', icon: '▸', rank: 1 }));
+      groups.splice(1, 0, ctxGroup('层级折叠', foldItems));
+    }
     return groups;
   }
   function ctxMediaContextGroups() {
@@ -12297,7 +12354,7 @@
     if (target.closest('#doc mark.annot')) return { zone: 'doc:annotation', groups: ctxAnnotationGroups(target), ctx: ctx };
     if (target.closest('#doc')) {
       ctx.zone = ctx.hasSelection ? 'doc:selection' : 'doc:caret';
-      return { zone: ctx.zone, groups: ctxDocContextGroups(), ctx: ctx };
+      return { zone: ctx.zone, groups: ctxDocContextGroups(target), ctx: ctx };
     }
     var field = target.closest('input, textarea, select');
     if (field) return { zone: 'input', groups: ctxInputContextGroups(field), ctx: ctx };
