@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-02",
-    "latest": "1.20.1",
+    "latest": "1.20.2",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-02-1.20.2-发布说明.md",
+        "use": "v1.20.2 定点位网格配色、PDF 标签保活、构建状态与产物清单、验证计数"
+      },
       {
         "name": "docs/reports/2026-12-02-1.20.1-发布说明.md",
         "use": "v1.20.1 标题层级折叠、构建状态与产物清单、验证计数"
@@ -64,6 +68,130 @@
     }
   },
   "releases": [
+    {
+      "version": "1.20.2",
+      "date": "2026-12-02",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.20.2",
+      "summary": "定点位网格用暖色/冷色区分整数位与小数位（同尺寸），并保留 PDF 标签的内嵌阅读器状态：切走再切回，页码、缩放和滚动位置不丢。",
+      "highlights": [
+        "整数位暖色实线 + 同色底纹，小数位冷色虚线 + 同色底纹；置位分别用暖/冷实底与反色数字，二进制小数点圆点左暖右冷。",
+        "方块外框尺寸不变（同一 16 列网格、20px 高、1px 边框）；图例标注整数位 m（含符号位）/ 小数位 n，m=0 或 n=0 自动隐藏。",
+        "每位 title/aria-label 标注整数位/小数位、符号位与权重（2^k / 2^-k）；颜色随纸白/暖褐/夜读主题变化。",
+        "PDF 标签保留独立查看器层，切换时只隐藏不销毁；切回复用同一 iframe，页码/缩放/滚动位置保持。",
+        "关闭标签、关闭全部、删除文件时释放查看器；重命名后按新路径重建。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.20.2_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0a690c1d323bb1b6f4ee01b81f17c7907ffc727f842b2bb0f7ce235012f62b41",
+          "sizeBytes": 26281095,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/TechWriter_1.20.2_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/TechWriter_1.20.2_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.2_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.2；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.20.2_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "480b54b9f569dc6a7eb1d2e38db86fbc46938809de51a1cc30e40e6eeed4348e",
+          "sizeBytes": 28339820,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/TechWriter_1.20.2_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/TechWriter_1.20.2_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.20.2_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.20.2.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "04de1afb06e6ade780b7acaf61de7f737bca6adba249ddde82e0ffcbe62ec486",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/SHA256SUMS-v1.20.2.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/SHA256SUMS-v1.20.2.txt",
+          "localPath": "dist/SHA256SUMS-v1.20.2.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "1712802d5f8eca3fecde2d5e00839227f92b60fd16c904450b586d4ab849e405",
+          "sizeBytes": 32480256,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.2；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.20.2 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.2",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.2",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "publishedAt": "2026-12-02",
+        "verifiedAt": "2026-12-02",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "125/125 通过（markdown-ext 38、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、calc 7、collab-merge 5、circuit-examples 12、fpga-calc 9、float-fixed 8、preview-collapse 6、viewer-persist 7）"
+        },
+        {
+          "label": "node --check",
+          "value": "calc.js / app.js / viewer-persist.js 等改动文件失败 0"
+        },
+        {
+          "label": "cargo test",
+          "value": "51 passed / 0 failed"
+        },
+        {
+          "label": "cargo build",
+          "value": "cargo build --release exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0；便携版 929 文件"
+        },
+        {
+          "label": "启动验收",
+          "value": "本机沙箱内 WebView2 无法创建窗口，未完成应用内手工验收；产物 FileVersion / ProductVersion 均为 1.20.2"
+        }
+      ],
+      "knownIssues": [
+        "PDF 浏览状态只在当前会话内保持；关闭标签后重新打开会从第一页开始。",
+        "本机构建环境无法启动 WebView2 窗口，未做应用内手工点验（自动化覆盖层复用与接线）。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-02-1.20.2-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.20.1",
       "date": "2026-12-02",
