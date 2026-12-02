@@ -876,7 +876,8 @@ body.kind-media .doc-foot{display:none}
 
 /* v1.21.0：图表面板底部动作区（复制清单 / 插入到文末）。独立一行，不挤进 tab 行，
    文案 ≤ 6 汉字；颜色全部走主题变量，纸白/暖褐/夜读三套主题自动跟随。 */
-.figures-actions{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);margin-top:2px}
+.figures-actions{position:sticky;bottom:0;z-index:1;display:flex;gap:6px;padding:8px;
+  border-top:1px solid var(--line);background:var(--sidebar)}
 .figures-actions button{flex:1 1 0;min-width:0;border:1px solid var(--line);border-radius:3px;
   background:var(--paper);color:var(--ink-soft);cursor:pointer;
   font:600 11.5px/1.4 var(--font-serif);padding:5px 8px;
