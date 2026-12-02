@@ -1669,13 +1669,67 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
 .kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}
 
-/* ---------- 内嵌科学计算器 ---------- */
-#calc-modal.calc-modal{width:min(560px,calc(100vw - 24px));height:min(780px,calc(100vh - 24px));
-  padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:10px}
+/* ---------- 内嵌程序员计算器（配色跟随应用主题） ---------- */
+#calc-modal.calc-modal{width:min(620px,calc(100vw - 24px));height:auto;max-height:calc(100vh - 24px);
+  padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:10px;
+  border:1px solid var(--line);box-shadow:0 18px 50px var(--shadow);background:var(--paper)}
 #calc-modal.calc-modal.hidden{display:none}
-#calc-modal .calc-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
-  gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+#calc-modal .calc-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper-2);
+  cursor:grab;user-select:none;touch-action:none}
+#calc-modal.dragging .calc-head{cursor:grabbing}
 #calc-modal .calc-title{font:600 13px/1.3 var(--font-serif);color:var(--ink)}
-#calc-modal .calc-sub{font-weight:400;font-size:11px;color:var(--ink-faint);margin-left:6px}
 #calc-modal .calc-actions{display:flex;align-items:center;gap:8px}
-#calc-frame{flex:1 1 auto;width:100%;min-height:0;border:0;background:#f5f2ea}
+#calc-modal .calc-body{display:block;min-height:0;overflow:auto}
+#calc-modal .fpga-pane{display:block;padding:0;background:var(--paper-2)}
+#calc-modal .win-calc{display:flex;flex-direction:column;gap:7px;padding:10px 12px 12px;
+  background:var(--paper-2);color:var(--ink);font-family:var(--font-serif)}
+#calc-modal .win-head{display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap}
+#calc-modal .win-title{font-size:13px;font-weight:600;color:var(--ink)}
+#calc-modal .win-head-right{display:flex;align-items:center;gap:10px;color:var(--ink-faint);
+  font-size:11px;white-space:nowrap;flex-shrink:0}
+#calc-modal .win-select{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#calc-modal .win-select select{border:1px solid var(--line);border-radius:4px;background:var(--paper);
+  color:var(--ink);padding:3px 5px;font:11px/1.4 var(--font-serif)}
+#calc-modal .win-check{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+#calc-modal .win-display{display:flex;flex-direction:column;align-items:flex-end;gap:1px;
+  padding:4px 4px 6px;background:var(--paper-2)}
+#calc-modal .win-expr{width:100%;border:0;background:transparent;text-align:right;
+  font:12px/1.7 var(--font-mono);color:var(--ink-2);padding:0;outline:none}
+#calc-modal .win-expr::placeholder{color:var(--ink-faint)}
+#calc-modal .win-result{min-height:40px;max-width:100%;overflow-wrap:anywhere;text-align:right;
+  font:600 32px/1.2 var(--font-serif);color:var(--accent);letter-spacing:.01em}
+#calc-modal .win-bases{display:flex;flex-direction:column;gap:1px;background:var(--paper-2)}
+#calc-modal .win-base{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  overflow:hidden;border:0;border-left:3px solid transparent;background:transparent;
+  padding:4px 8px;border-radius:3px;cursor:pointer;color:var(--ink-2);
+  font:11px/1.5 var(--font-serif);text-align:left}
+#calc-modal .win-base:hover{background:var(--paper)}
+#calc-modal .win-base.active{background:var(--accent-bg);border-left-color:var(--accent);color:var(--ink)}
+#calc-modal .win-base code{font:12.5px/1.5 var(--font-mono);color:var(--ink);max-width:100%;
+  overflow-wrap:anywhere;text-align:right;min-width:0}
+#calc-modal .win-bits{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;padding:4px 0}
+#calc-modal .win-bit{border:1px solid var(--line-soft);border-radius:2px;background:var(--paper);
+  color:var(--ink-faint);font:9px/1 var(--font-mono);height:20px;padding:0;cursor:pointer}
+#calc-modal .win-bit:hover{background:var(--paper-2)}
+#calc-modal .win-bit.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#calc-modal .win-bit.on:hover{filter:brightness(1.06)}
+#calc-modal .win-bit:disabled{background:transparent;border-color:transparent;color:var(--line);cursor:default}
+#calc-modal .win-error{border-left:3px solid #b42318;background:var(--paper);color:#b42318;
+  border-radius:3px;padding:6px 8px;font-size:11.5px}
+#calc-modal .win-error.hidden{display:none}
+#calc-modal .win-keys{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+#calc-modal .win-keys button{border:1px solid var(--line-soft);border-radius:4px;background:var(--paper);
+  color:var(--ink);font:13px/1 var(--font-serif);height:34px;padding:0;cursor:pointer}
+#calc-modal .win-keys button:hover{background:var(--paper-2)}
+#calc-modal .win-keys button:active{background:var(--accent-bg)}
+#calc-modal .win-keys .fn{font-size:12px;color:var(--ink-2)}
+#calc-modal .win-keys .hex{font-weight:600}
+#calc-modal .win-keys .op{background:var(--paper-2);font-weight:600;font-size:15px}
+#calc-modal .win-keys .op:hover{background:var(--accent-bg)}
+#calc-modal .win-keys .eq{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;font-size:16px}
+#calc-modal .win-keys button.eq:hover{background:var(--accent);border-color:var(--accent);color:#fff;filter:brightness(1.06)}
+#calc-modal .win-keys button.eq:active{background:var(--accent);filter:brightness(.94)}
+#calc-modal .win-keys .danger{color:#b42318}
+#calc-modal .win-keys .span2{grid-column:span 2}
+#calc-modal .win-keys button.disabled{opacity:.32;cursor:default}

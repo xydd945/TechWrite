@@ -439,7 +439,7 @@
 
     <div class="rb-section">
       <div class="rb-title">工具</div>
-      <button id="btn-calc" class="rb-btn" type="button" title="打开离线科学计算器">科学计算器…</button>
+      <button id="btn-calc" class="rb-btn" type="button" title="打开程序员计算器（进制 / 位运算）">程序员计算器…</button>
     </div>
 
     <div class="rb-section">
@@ -1209,15 +1209,82 @@
   </div>
 </div>
 
-<div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="科学计算器">
-  <div class="calc-head">
-    <div class="calc-title">科学计算器 <span class="calc-sub">离线 · 角度/双曲/阶乘/排列组合</span></div>
+<div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="程序员计算器">
+  <div class="calc-head" id="calc-drag-handle" title="拖动移动窗口">
+    <div class="calc-title">程序员计算器</div>
     <div class="calc-actions">
-      <button id="calc-copy" class="mini-btn" type="button" title="复制当前显示的结果">复制结果</button>
+      <button id="calc-copy" class="mini-btn" type="button" title="复制当前结果">复制结果</button>
       <button id="calc-close" class="settings-close" type="button" aria-label="关闭计算器" title="关闭">×</button>
     </div>
   </div>
-  <iframe id="calc-frame" src="about:blank" data-src="vendor/scicalc/index.html" title="科学计算器"></iframe>
+  <div class="calc-body">
+    <div id="fpga-pane" class="fpga-pane" aria-label="FPGA 进制与位运算">
+      <div class="win-calc">
+        <div class="win-head">
+          <span class="win-title">程序员</span>
+          <div class="win-head-right">
+            <label class="win-select">字长
+              <select id="fpga-width">
+                <option value="64" selected>QWORD</option>
+                <option value="32">DWORD</option>
+                <option value="16">WORD</option>
+                <option value="8">BYTE</option>
+              </select>
+            </label>
+            <label class="win-check"><input type="checkbox" id="fpga-signed"> 有符号</label>
+          </div>
+        </div>
+        <div class="win-display">
+          <input id="fpga-expr" class="win-expr" type="text" spellcheck="false" autocomplete="off" aria-label="表达式" placeholder="0xDEAD_BEEF &amp; 0xFF">
+          <div id="fpga-result" class="win-result">0</div>
+        </div>
+        <div class="win-bases" id="fpga-bases">
+          <button type="button" class="win-base active" data-base="16"><span>HEX</span><code id="fpga-hex">0</code></button>
+          <button type="button" class="win-base" data-base="10"><span>DEC</span><code id="fpga-dec">0</code></button>
+          <button type="button" class="win-base" data-base="8"><span>OCT</span><code id="fpga-oct">0</code></button>
+          <button type="button" class="win-base" data-base="2"><span>BIN</span><code id="fpga-bin">0</code></button>
+        </div>
+        <div id="fpga-bits" class="win-bits" aria-label="位网格"></div>
+        <div id="fpga-error" class="win-error hidden" role="alert"></div>
+        <div class="win-keys" id="fpga-keys" aria-label="程序员键盘">
+          <button type="button" class="fn" data-key="&lt;&lt;">&lt;&lt;</button>
+          <button type="button" class="fn" data-key="&gt;&gt;">&gt;&gt;</button>
+          <button type="button" class="fn" data-key="%">%</button>
+          <button type="button" class="fn" data-key="ce">CE</button>
+          <button type="button" class="fn danger" data-key="clear">C</button>
+          <button type="button" class="fn" data-key="back" title="退格">←</button>
+          <button type="button" class="fn" data-key="(">(</button>
+          <button type="button" class="fn" data-key=")">)</button>
+          <button type="button" class="fn" data-key="|">|</button>
+          <button type="button" class="fn" data-key="&amp;">&amp;</button>
+          <button type="button" class="fn" data-key="^">^</button>
+          <button type="button" class="fn" data-key="~">~</button>
+          <button type="button" class="hex" data-key="a">A</button>
+          <button type="button" class="hex" data-key="b">B</button>
+          <button type="button" class="num" data-key="7">7</button>
+          <button type="button" class="num" data-key="8">8</button>
+          <button type="button" class="num" data-key="9">9</button>
+          <button type="button" class="op" data-key="/">÷</button>
+          <button type="button" class="hex" data-key="c">C</button>
+          <button type="button" class="hex" data-key="d">D</button>
+          <button type="button" class="num" data-key="4">4</button>
+          <button type="button" class="num" data-key="5">5</button>
+          <button type="button" class="num" data-key="6">6</button>
+          <button type="button" class="op" data-key="*">×</button>
+          <button type="button" class="hex" data-key="e">E</button>
+          <button type="button" class="hex" data-key="f">F</button>
+          <button type="button" class="num" data-key="1">1</button>
+          <button type="button" class="num" data-key="2">2</button>
+          <button type="button" class="num" data-key="3">3</button>
+          <button type="button" class="op" data-key="-">−</button>
+          <button type="button" class="fn" data-key="neg">+/−</button>
+          <button type="button" class="num span2" data-key="0">0</button>
+          <button type="button" class="op" data-key="+">+</button>
+          <button type="button" class="eq span2" data-key="=">=</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="help-editor" class="reg-modal hidden" role="dialog" aria-label="帮助与关于">
@@ -1829,6 +1896,7 @@
 <script src="js/undo-policy.js"></script>
 <script src="js/heading-number.js"></script>
 <script src="js/app.js"></script>
+<script src="js/fpga-calc.js"></script>
 <script src="js/calc.js"></script>
 <script src="js/agent.js"></script>
 </body>

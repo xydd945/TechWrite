@@ -1,5 +1,11 @@
 # 变更记录
 
+## 2026-12-01 · v1.19.0
+
+- 调整：内置计算器改为 Windows 11「程序员」模式。移除旧科学计算器（含第三方 scicalc 资源），新增 QWORD/DWORD/WORD/BYTE 字长、有符号补码、HEX/DEC/OCT/BIN 四行、64 位可点击位网格、Windows 布局键盘（HEX A–F、位运算、移位、CE/C/退格）、0x/0b/0o 与 Verilog `32'h…` 字面量、实时换算与内联错误提示。
+- 调整：计算器配色改用应用主题变量，纸白/暖褐/夜读自动跟随；窗口改为内容自适应高度，去掉键盘上方的大块空白；标题栏可拖动移动窗口（视口内限制），双击标题栏回到居中。
+- 测试：更新 `tools/test-calc.js`（4 项：旧计算器移除、进制切换/实时计算/报错、拖动、界面接线）与 `tools/test-fpga-calc.js`（9 项：位宽/补码/移位/Verilog/错误处理）；回归 markdown-ext 37、heading-number 10、undo-policy 9、edge-kind 7、mermaid-fit 7、collab-merge 5、circuit-examples 12 全过。
+
 ## 2026-12-01 · v1.18.0
 
 - 新增：内置离线科学计算器。右侧「控制 → 工具 → 科学计算器…」打开；采用零依赖开源实现（MIT，Michael Knightly / scientific-calculator），支持三角函数、双曲与反函数、阶乘、排列组合、百分号、Deg/Rad/Grad、千分位格式化；结果可一键复制，Esc 或点遮罩关闭。计算器全部资源随应用离线分发（Font Awesome 已本地化），不发起任何外部网络请求。
