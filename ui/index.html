@@ -1202,6 +1202,32 @@
         <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
       </div>
     </details>
+    <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>用户与 Git</summary>
+      <div class="settings-section-body">
+        <div class="settings-profile-row">
+          <div id="settings-profile-preview" class="settings-profile-preview"></div>
+          <div class="settings-profile-fields">
+            <label class="field-label">名字
+              <input id="settings-profile-name" type="text" maxlength="40" placeholder="用于提交作者和标注标签">
+            </label>
+            <label class="field-label">邮箱
+              <input id="settings-profile-email" type="email" placeholder="用于 Git 提交作者">
+            </label>
+          </div>
+        </div>
+        <div class="settings-profile-row">
+          <label class="field-label">首字母
+            <input id="settings-profile-initials" type="text" maxlength="3" placeholder="自动">
+          </label>
+          <label class="field-label">头像颜色
+            <input id="settings-profile-color" type="color" value="#61afef">
+          </label>
+        </div>
+        <label class="settings-check"><input type="checkbox" id="settings-git-autopull"> 打开工作区后自动拉取（仅在干净且仅落后时执行）</label>
+        <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.techwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
+      </div>
+    </details>
   </div>
   <div class="annot-editor-btns">
     <button id="settings-cancel" type="button">取消</button>
@@ -1847,32 +1873,6 @@
       </details>
     </div>
   </div>
-  <details class="settings-section">
-    <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>用户与 Git</summary>
-    <div class="settings-section-body">
-      <div class="settings-profile-row">
-        <div id="settings-profile-preview" class="settings-profile-preview"></div>
-        <div class="settings-profile-fields">
-          <label class="field-label">名字
-            <input id="settings-profile-name" type="text" maxlength="40" placeholder="用于提交作者和标注标签">
-          </label>
-          <label class="field-label">邮箱
-            <input id="settings-profile-email" type="email" placeholder="用于 Git 提交作者">
-          </label>
-        </div>
-      </div>
-      <div class="settings-profile-row">
-        <label class="field-label">首字母
-          <input id="settings-profile-initials" type="text" maxlength="3" placeholder="自动">
-        </label>
-        <label class="field-label">头像颜色
-          <input id="settings-profile-color" type="color" value="#61afef">
-        </label>
-      </div>
-      <label class="settings-check"><input type="checkbox" id="settings-git-autopull"> 打开工作区后自动拉取（仅在干净且仅落后时执行）</label>
-      <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.techwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
-    </div>
-  </details>
   <div class="settings-section">
     <div class="settings-section-title">项目主页</div>
     <p class="settings-hint">源码与问题反馈：<a id="help-repo" href="https://gitee.com/wymvelyaten/tech-writer">gitee.com/wymvelyaten/tech-writer</a></p>

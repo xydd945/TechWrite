@@ -15,6 +15,7 @@
 | `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 7 |
 | `test-calc.js` | 内置程序员计算器：整数/浮点/定点三模式切换、IEEE-754 编解码、Q8.8 双向换算、定点位网格整数/小数分组、转换误差、拖动（jsdom） | 7 |
 | `test-outline-number.js` | 大纲自动编号：章节层级、跳过 H1、附录、源码手动编号剥离、装饰箭头剥离、导出回退（jsdom） | 7 |
+| `test-settings-panel.js` | 设置面板结构：分区归属、用户与 Git 控件位置、ID 唯一、静态引用与保存/打开接线（jsdom） | 6 |
 | `test-preview-collapse.js` | 渲染视图标题层级折叠：嵌套 section、单节切换、全部折叠/展开、重渲染恢复（jsdom） | 6 |
 | `test-viewer-persist.js` | PDF 标签查看器保活：层复用、iframe 不重建、一次性内容清理、关闭释放与接线（jsdom） | 7 |
 | `test-float-fixed.js` | 浮点 IEEE-754 编码/解码/特殊值 + 定点 Qm.n 换算、舍入、饱和/回绕、转换误差（无需 jsdom） | 9 |
@@ -34,6 +35,7 @@ node tools\test-edge-kind.js
 node tools\test-mermaid-fit.js
 node tools\test-calc.js
 node tools\test-outline-number.js
+node tools\test-settings-panel.js
 node tools\test-preview-collapse.js
 node tools\test-viewer-persist.js
 node tools\test-fpga-calc.js
