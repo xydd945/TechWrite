@@ -567,6 +567,75 @@ window.SF.regmap = (function () {
     return badge;
   }
 
+  /* ---------- D3（v1.21.0）：寄存器地址越界（超出所属组 size，只读） ----------
+     口径写死（不另解释）：
+       1) 声明范围只来自「所属寄存器组的 size」：`A-B` → [A,B]，单值 `N` → [0,N]
+          （单值理解为末偏移，与区间高端同义）；缺失或解析失败 → 整组跳过，零 DOM 变化。
+       2) 寄存器区间取组内相对偏移：有 range 取两端，否则 [offset, offset+ceil(width/8)-1]。
+       3) 越界判据 span.low < rangeLow || span.high > rangeHigh，每个寄存器最多一条。
+     表的 base 与组的 base 不参与比较（不做绝对地址换算）。 */
+  function rangeIssues(group, table) {
+    var tables = (group && Array.isArray(group.tables)) ? group.tables : null;
+    if (!tables) {
+      group = normalizeGroup(group);
+      tables = group.tables || [];
+    }
+    var issues = [];
+    var sizeText = address(group && group.size);
+    if (!sizeText) return issues;
+    var range = null;
+    var parts = sizeText.split('-');
+    if (parts.length === 1) {
+      var end = addressNumber(parts[0]);
+      if (end != null) range = { low: 0, high: end };
+    } else if (parts.length === 2) {
+      var start = addressNumber(parts[0]);
+      var stop = addressNumber(parts[1]);
+      if (start != null && stop != null) range = { low: Math.min(start, stop), high: Math.max(start, stop) };
+    }
+    if (!range) return issues;
+    var wanted = table ? String(table.id || '') : '';
+    tables.forEach(function (item) {
+      if (wanted && String(item.id || '') !== wanted) return;
+      (item.registers || []).forEach(function (register) {
+        var span = addressSpan(register);
+        if (!span) return;
+        if (span.low >= range.low && span.high <= range.high) return;
+        issues.push({
+          type: 'addr-out-of-range',
+          table: item,
+          register: register,
+          low: span.low,
+          high: span.high,
+          rangeLow: range.low,
+          rangeHigh: range.high
+        });
+      });
+    });
+    return issues;
+  }
+
+  function rangeIssueText(issue) {
+    var name = text(issue && issue.register && issue.register.name, 80) || '未命名寄存器';
+    return '寄存器 ' + name + addressSpanText(issue.register) +
+      ' 超出声明范围 ' + addressHex(issue.rangeLow) + '-' + addressHex(issue.rangeHigh);
+  }
+
+  /* 表级徽标：位置与既有 addr-overlap 徽标完全相同（表地址行之后、第一个寄存器块之前），
+     用不同的 label 文案「范围警告」区分，不新增 CSS；最多展开 3 条，其余「等 N 处」收尾。 */
+  function rangeBadge(group, table) {
+    var issues = rangeIssues(group, table);
+    if (!issues.length) return null;
+    var badge = el('div', 'regmap-warn');
+    badge.setAttribute('data-sf-regmap-warn', 'addr-out-of-range');
+    badge.setAttribute('data-sf-regmap-warn-count', String(issues.length));
+    badge.appendChild(el('span', 'regmap-warn-label', '范围警告'));
+    var shown = issues.slice(0, 3).map(rangeIssueText);
+    if (issues.length > 3) shown.push('等 ' + (issues.length - 3) + ' 处');
+    badge.appendChild(el('span', 'regmap-warn-text', shown.join('；')));
+    return badge;
+  }
+
   function rulerNode(high, low, offset) {
     var ruler = el('div', 'regmap-ruler');
     var count = high - low + 1;
@@ -839,6 +908,9 @@ window.SF.regmap = (function () {
       /* D3：地址区间重叠提示（表级，位于地址行之后、第一个寄存器块之前；无重叠零 DOM） */
       var addressWarning = addressBadge(table);
       if (addressWarning) section.appendChild(addressWarning);
+      /* D3（v1.21.0）：超出组 size 的越界提示。同一插入点，固定排在重叠徽标之后，互不吞并。 */
+      var rangeWarning = rangeBadge(group, table);
+      if (rangeWarning) section.appendChild(rangeWarning);
       if (!table.registers.length) {
         section.appendChild(el('div', 'regmap-empty', '该表还没有寄存器。'));
       } else {
@@ -1960,6 +2032,9 @@ window.SF.regmap = (function () {
     bitsRange: bitsRange,
     fieldIssues: fieldIssues,
     addressIssues: addressIssues,
-    addressIssueText: addressIssueText
+    addressIssueText: addressIssueText,
+    rangeIssues: rangeIssues,
+    rangeIssueText: rangeIssueText,
+    rangeBadge: rangeBadge
   };
 })();
