@@ -1768,9 +1768,33 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 #calc-modal .calc-bitgrid{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
 #calc-modal .calc-bit{border:1px solid var(--line-soft);border-radius:2px;background:var(--paper);
   color:var(--ink-faint);font:9px/1 var(--font-mono);height:20px;padding:0;cursor:pointer}
+#calc-modal .calc-bit.bit-int{border-color:var(--term-ochre);color:var(--term-ochre);
+  background:var(--paper-2);background:color-mix(in srgb,var(--term-ochre) 15%,var(--paper))}
+#calc-modal .calc-bit.bit-frac{border-style:dashed;border-color:var(--term-blue);color:var(--term-blue);
+  background:var(--paper);background:color-mix(in srgb,var(--term-blue) 13%,var(--paper))}
+#calc-modal .calc-bit.bit-boundary{position:relative}
+#calc-modal .calc-bit.bit-boundary::before{content:'';position:absolute;left:-3px;top:50%;width:4px;height:4px;
+  margin-top:-2px;border-radius:50%;background:linear-gradient(90deg,var(--term-ochre) 50%,var(--term-blue) 50%);
+  box-shadow:0 0 0 1px var(--paper)}
 #calc-modal .calc-bit:hover{background:var(--paper-2)}
+#calc-modal .calc-bit.bit-int:hover{background:color-mix(in srgb,var(--term-ochre) 24%,var(--paper))}
+#calc-modal .calc-bit.bit-frac:hover{background:color-mix(in srgb,var(--term-blue) 22%,var(--paper))}
 #calc-modal .calc-bit.on{background:var(--accent);border-color:var(--accent);color:#fff}
 #calc-modal .calc-bit.on:hover{filter:brightness(1.06)}
+#calc-modal .calc-bit.on.bit-int{background:var(--term-ochre);border-color:var(--term-ochre);color:var(--paper)}
+#calc-modal .calc-bit.on.bit-frac{background:var(--term-blue);border-color:var(--term-blue);border-style:dashed;color:var(--paper)}
+#calc-modal .calc-bit.on.bit-boundary::before{background:#fff;box-shadow:0 0 0 1px var(--accent)}
+#calc-modal .calc-bit-legend{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:5px;
+  font:10.5px/1.5 var(--font-serif);color:var(--ink-2)}
+#calc-modal .calc-bit-legend-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#calc-modal .calc-bit-legend-item.hidden{display:none}
+#calc-modal #fixed-legend-int{color:var(--term-ochre)}
+#calc-modal #fixed-legend-frac{color:var(--term-blue)}
+#calc-modal .calc-bit-swatch{display:inline-block;width:14px;height:14px;border-radius:2px;box-sizing:border-box}
+#calc-modal .calc-bit-swatch.bit-int{border:1px solid var(--term-ochre);
+  background:color-mix(in srgb,var(--term-ochre) 15%,var(--paper))}
+#calc-modal .calc-bit-swatch.bit-frac{border:1px dashed var(--term-blue);
+  background:color-mix(in srgb,var(--term-blue) 13%,var(--paper))}
 #calc-modal .calc-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:3px 16px;
   font-size:11px;color:var(--ink-2)}
 #calc-modal .calc-detail div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:21px;

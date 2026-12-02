@@ -7,7 +7,7 @@
 - Windows 10 / 11，桌面端离线运行
 - 标准 Markdown，文档可以直接进 Git 仓库
 - 寄存器、时序图、Mermaid、电路图、表格题注和交叉引用都能直接渲染
-- 内置程序员计算器（整数 / 浮点 / 定点三种模式：QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格；IEEE-754 binary16/bfloat16/binary32/binary64 编解码与字段检查；自定义 Qm.n 定点换算、舍入与饱和）
+- 内置程序员计算器（整数 / 浮点 / 定点三种模式：QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格；IEEE-754 binary16/bfloat16/binary32/binary64 编解码与字段检查；自定义 Qm.n 定点换算、舍入与饱和，位网格用暖色/冷色与实线/虚线区分整数位与小数位）
 - 文档默认不出本机；只有主动使用 AI 助手时才会调用所配置的模型
 
 <p align="center">

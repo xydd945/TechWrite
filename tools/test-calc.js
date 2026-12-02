@@ -60,7 +60,11 @@ function test(name, fn) {
     '<input id="fixed-signed" type="checkbox" checked><span id="fixed-q"></span>' +
     '<input id="fixed-value"><input id="fixed-raw">' +
     '<div id="fixed-dec"></div><div id="fixed-hex"></div>' +
-    '<div id="fixed-grid"></div><div id="fixed-detail"></div>' +
+    '<div id="fixed-grid"></div>' +
+    '<div id="fixed-bit-legend">' +
+    '<span class="calc-bit-legend-item" id="fixed-legend-int-item"><span class="calc-bit-swatch bit-int"></span><span id="fixed-legend-int"></span></span>' +
+    '<span class="calc-bit-legend-item" id="fixed-legend-frac-item"><span class="calc-bit-swatch bit-frac"></span><span id="fixed-legend-frac"></span></span>' +
+    '</div><div id="fixed-detail"></div>' +
     '<select id="fixed-rounding"><option value="half" selected>half</option></select>' +
     '<select id="fixed-overflow"><option value="saturate" selected>sat</option></select>' +
     '<div id="fixed-error" class="hidden"></div>' +
@@ -119,7 +123,60 @@ function test(name, fn) {
     if (doc.getElementById('fixed-dec').textContent !== '-1.625') {
       throw new Error('定点反解错误：' + doc.getElementById('fixed-dec').textContent);
     }
-    if (doc.getElementById('fixed-grid').querySelectorAll('.calc-bit').length !== 16) throw new Error('定点位网格不是 16 位');
+    const grid = doc.getElementById('fixed-grid');
+    if (grid.querySelectorAll('.calc-bit').length !== 16) throw new Error('定点位网格不是 16 位');
+    const intBits = grid.querySelectorAll('.calc-bit.bit-int');
+    const fracBits = grid.querySelectorAll('.calc-bit.bit-frac');
+    if (intBits.length !== 8 || fracBits.length !== 8) {
+      throw new Error('Q8.8 整数/小数分组错误：int=' + intBits.length + ' frac=' + fracBits.length);
+    }
+    if (grid.children[0].getAttribute('data-part') !== 'int' || grid.children[7].getAttribute('data-part') !== 'int') {
+      throw new Error('高 8 位应为整数位');
+    }
+    if (grid.children[8].getAttribute('data-part') !== 'frac' || grid.children[15].getAttribute('data-part') !== 'frac') {
+      throw new Error('低 8 位应为小数位');
+    }
+    if (!grid.children[8].classList.contains('bit-boundary')) throw new Error('小数部分首位缺少二进制小数点边界');
+    if (grid.children[7].classList.contains('bit-boundary')) throw new Error('整数部分不应有小数点边界');
+    if (doc.getElementById('fixed-legend-int').textContent.indexOf('整数位 8') < 0) throw new Error('整数位图例未更新');
+    if (doc.getElementById('fixed-legend-frac').textContent.indexOf('小数位 8') < 0) throw new Error('小数位图例未更新');
+  });
+
+  test('定点位网格：Q 配置改变时整数/小数分组与图例同步（Q8.0 / Q4.8）', function () {
+    const grid = doc.getElementById('fixed-grid');
+    const m = doc.getElementById('fixed-m');
+    const n = doc.getElementById('fixed-n');
+    const signed = doc.getElementById('fixed-signed');
+    n.value = '0';
+    n.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    if (grid.querySelectorAll('.calc-bit.bit-int').length !== 8) throw new Error('Q8.0 应全部为整数位（8 位）');
+    if (grid.querySelectorAll('.calc-bit.bit-frac').length !== 0) throw new Error('Q8.0 不应有小数位');
+    if (grid.querySelectorAll('.calc-bit.bit-boundary').length !== 0) throw new Error('Q8.0 不应有小数点边界');
+    if (!doc.getElementById('fixed-legend-frac-item').classList.contains('hidden')) throw new Error('Q8.0 小数位图例应隐藏');
+
+    m.value = '4';
+    n.value = '8';
+    signed.checked = false;
+    signed.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    if (grid.querySelectorAll('.calc-bit.bit-int').length !== 4) throw new Error('Q4.8 整数位应为 4');
+    if (grid.querySelectorAll('.calc-bit.bit-frac').length !== 8) throw new Error('Q4.8 小数位应为 8');
+    if (grid.children[0].getAttribute('data-bit') !== '11') throw new Error('Q4.8 位网格应以 bit11 起始');
+    if (doc.getElementById('fixed-legend-int').textContent !== '整数位 4') throw new Error('无符号图例不应含符号提示');
+    if (doc.getElementById('fixed-legend-frac-item').classList.contains('hidden')) throw new Error('Q4.8 小数位图例应显示');
+
+    m.value = '0';
+    n.value = '8';
+    signed.checked = false;
+    signed.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    if (grid.querySelectorAll('.calc-bit.bit-int').length !== 0) throw new Error('Q0.8 不应有整数位');
+    if (grid.querySelectorAll('.calc-bit.bit-frac').length !== 8) throw new Error('Q0.8 应全部为小数位');
+    if (grid.querySelectorAll('.calc-bit.bit-boundary').length !== 0) throw new Error('Q0.8 不应有小数点边界');
+    if (!doc.getElementById('fixed-legend-int-item').classList.contains('hidden')) throw new Error('Q0.8 整数位图例应隐藏');
+
+    m.value = '8';
+    n.value = '8';
+    signed.checked = true;
+    signed.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
 
   test('标题栏拖动', function () {

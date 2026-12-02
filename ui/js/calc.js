@@ -49,6 +49,11 @@ window.SF.calc = (function () {
   var fixedDecEl = null;
   var fixedHexEl = null;
   var fixedGrid = null;
+  var fixedLegend = null;
+  var fixedLegendInt = null;
+  var fixedLegendIntItem = null;
+  var fixedLegendFrac = null;
+  var fixedLegendFracItem = null;
   var fixedDetail = null;
   var fixedError = null;
   var fixedRounding = null;
@@ -93,6 +98,11 @@ window.SF.calc = (function () {
     if (!fixedDecEl) fixedDecEl = byId('fixed-dec');
     if (!fixedHexEl) fixedHexEl = byId('fixed-hex');
     if (!fixedGrid) fixedGrid = byId('fixed-grid');
+    if (!fixedLegend) fixedLegend = byId('fixed-bit-legend');
+    if (!fixedLegendInt) fixedLegendInt = byId('fixed-legend-int');
+    if (!fixedLegendIntItem) fixedLegendIntItem = byId('fixed-legend-int-item');
+    if (!fixedLegendFrac) fixedLegendFrac = byId('fixed-legend-frac');
+    if (!fixedLegendFracItem) fixedLegendFracItem = byId('fixed-legend-frac-item');
     if (!fixedDetail) fixedDetail = byId('fixed-detail');
     if (!fixedError) fixedError = byId('fixed-error');
     if (!fixedRounding) fixedRounding = byId('fixed-rounding');
@@ -446,18 +456,51 @@ window.SF.calc = (function () {
     }
   }
 
+  function fixedBitLabel(result, i) {
+    if (i < result.n) {
+      return 'bit ' + i + '：小数位，权重 2^-' + (result.n - i);
+    }
+    if (result.signed && i === result.totalWidth - 1) {
+      return 'bit ' + i + '：符号位（整数位）';
+    }
+    return 'bit ' + i + '：整数位，权重 2^' + (i - result.n);
+  }
+
+  function updateFixedLegend(result) {
+    if (!fixedLegend) return;
+    if (fixedLegendInt) {
+      fixedLegendInt.textContent = '整数位 ' + result.m + (result.signed ? '（含符号位）' : '');
+    }
+    if (fixedLegendFrac) fixedLegendFrac.textContent = '小数位 ' + result.n;
+    if (fixedLegendIntItem) fixedLegendIntItem.classList.toggle('hidden', result.m === 0);
+    if (fixedLegendFracItem) fixedLegendFracItem.classList.toggle('hidden', result.n === 0);
+  }
+
   function renderFixedGrid(result) {
     if (!fixedGrid || !result) return;
     fixedGrid.innerHTML = '';
+    fixedGrid.setAttribute('data-int-bits', String(result.m));
+    fixedGrid.setAttribute('data-frac-bits', String(result.n));
+    fixedGrid.setAttribute(
+      'aria-label',
+      '定点原始位：高 ' + result.m + ' 位为整数位' + (result.signed ? '（含符号位）' : '') + '，低 ' + result.n + ' 位为小数位'
+    );
     for (var i = result.totalWidth - 1; i >= 0; i--) {
+      var isFrac = i < result.n;
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'calc-bit';
+      btn.className = 'calc-bit ' + (isFrac ? 'bit-frac' : 'bit-int');
       btn.setAttribute('data-bit', String(i));
-      btn.title = 'bit ' + i;
+      btn.setAttribute('data-part', isFrac ? 'frac' : 'int');
+      btn.title = fixedBitLabel(result, i);
       var on = (result.raw & (1n << BigInt(i))) !== 0n;
+      btn.setAttribute('aria-label', btn.title + '，当前为 ' + (on ? '1' : '0'));
       btn.textContent = on ? '1' : '0';
       if (on) btn.classList.add('on');
+      /* 小数部分的最高位（紧挨整数部分）加一条边界线，标出二进制小数点。 */
+      if (isFrac && result.n > 0 && result.n < result.totalWidth && i === result.n - 1) {
+        btn.classList.add('bit-boundary');
+      }
       btn.addEventListener('click', function (event) {
         var idx = Number(event.currentTarget.getAttribute('data-bit'));
         var next = (result.raw & (1n << BigInt(idx))) ? (result.raw & ~(1n << BigInt(idx))) : (result.raw | (1n << BigInt(idx)));
@@ -467,6 +510,7 @@ window.SF.calc = (function () {
       });
       fixedGrid.appendChild(btn);
     }
+    updateFixedLegend(result);
   }
 
   function renderFixed(source) {
