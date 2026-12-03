@@ -33,6 +33,9 @@ ManifestDPIAwareness PerMonitorV2
 !include "Win\Propkey.nsh"
 !include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
+!include nsDialogs.nsh
+!include LogicLib.nsh
+!include WinMessages.nsh
 ${StrCase}
 ${StrLoc}
 
@@ -132,6 +135,7 @@ Var VersionCompareResult
 
 Name "${PRODUCTNAME}"
 BrandingText "TechWriter 安装程序"
+ShowInstDetails nevershow
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -220,11 +224,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
 ; Installer pages, must be ordered as they appear
-; 1. Welcome Page
-!define MUI_WELCOMEPAGE_TITLE "安装 TechWriter"
-!define MUI_WELCOMEPAGE_TEXT "本向导将把 TechWriter 安装到你的电脑。$\r$\n$\r$\nTechWriter 是面向 FPGA 工程师的本地 Markdown 文档工作台：寄存器位域、时序图、电路仿真与单文件 HTML 交付都在同一个窗口里。"
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_WELCOME
+; 1. Office 风格欢迎页（自绘：白底卡片 + 产品名/版本/说明）
+Page custom OfficeWelcomeShow OfficeWelcomeLeave
 
 ; 2. License Page (if defined)
 !if "${LICENSE}" != ""
@@ -243,20 +244,15 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !include "pages\reinstall.nsh"
 Page custom PageReinstall PageLeaveReinstall
 
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_DIRECTORY
+; 5. 安装路径页：Office 风格不询问路径（.onInit 已设置默认/历史路径）
 
-; 6. Start menu shortcut page
-!if "${STARTMENUFOLDER}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-  !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${STARTMENUFOLDER}"
-!else
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
-!endif
+; 6. 开始菜单页：Office 风格不询问（页面直接跳过），文件夹在 Section Install 兜底
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipStartMenuPage
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
-; 7. Installation page
+; 7. 安装页：Office 风格（收起明细、彩色进度条、自定义标题）
+!define MUI_INSTFILESPAGE_PROGRESSBAR colored
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW OfficeInstallShow
 !insertmacro MUI_PAGE_INSTFILES
 
 ; 8. Finish page
@@ -283,6 +279,57 @@ Page custom PageReinstall PageLeaveReinstall
 
 Function RunMainBinary
   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+FunctionEnd
+
+; ---------- Office 风格欢迎页 ----------
+Function OfficeWelcomeShow
+  ${If} $PassiveMode = 1
+    Abort
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "安装 TechWriter" "面向 FPGA 工程师的本地 Markdown 文档工作台"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+
+  ; 白色整页底板
+  ${NSD_CreateLabel} 0 0 100% 132u ""
+  Pop $1
+  SetCtlColors $1 "0x323130" "0xFFFFFF"
+
+  ${NSD_CreateLabel} 10u 14u 80% 18u "TechWriter"
+  Pop $2
+  CreateFont $3 "Microsoft YaHei UI" 20 700
+  SendMessage $2 ${WM_SETFONT} $3 1
+  SetCtlColors $2 "0x323130" "0xFFFFFF"
+
+  ${NSD_CreateLabel} 10u 36u 80% 10u "版本 ${VERSION} · FPGA 文档工作台"
+  Pop $4
+  CreateFont $5 "Microsoft YaHei UI" 9 400
+  SendMessage $4 ${WM_SETFONT} $5 1
+  SetCtlColors $4 "0x605E5C" "0xFFFFFF"
+
+  ${NSD_CreateLabel} 10u 54u 80% 48u "本向导将把 TechWriter 安装到你的电脑。$\r$\n$\r$\n寄存器位域、时序图、电路仿真与单文件 HTML 交付，都在同一个窗口里完成。"
+  Pop $6
+  SendMessage $6 ${WM_SETFONT} $5 1
+  SetCtlColors $6 "0x605E5C" "0xFFFFFF"
+
+  ; Office 措辞：主按钮「安装」，隐藏「上一步」
+  GetDlgItem $7 $HWNDPARENT 1
+  SendMessage $7 ${WM_SETTEXT} 0 "STR:安装"
+  GetDlgItem $7 $HWNDPARENT 3
+  ShowWindow $7 0
+
+  nsDialogs::Show
+FunctionEnd
+
+Function OfficeWelcomeLeave
+FunctionEnd
+
+; ---------- 安装页：细节收起 + 自定义标题 ----------
+Function OfficeInstallShow
+  !insertmacro MUI_HEADER_TEXT "正在安装 TechWriter" "正在复制文件，请稍候…"
 FunctionEnd
 
 ; Uninstaller Pages
@@ -485,6 +532,13 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
   !endif
 
+  ; 开始菜单页已移除：没有用户选择时用默认文件夹，避免快捷方式落到开始菜单根目录
+  ${If} $AppStartMenuFolder == ""
+    StrCpy $AppStartMenuFolder "${STARTMENUFOLDER}"
+    ${If} $AppStartMenuFolder == ""
+      StrCpy $AppStartMenuFolder "${PRODUCTNAME}"
+    ${EndIf}
+  ${EndIf}
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateOrUpdateStartMenuShortcut
@@ -705,6 +759,10 @@ Function RestorePreviousInstallLocation
 FunctionEnd
 
 Function Skip
+  Abort
+FunctionEnd
+
+Function SkipStartMenuPage
   Abort
 FunctionEnd
 

@@ -63,7 +63,7 @@ def sidebar():
     bb = d.textbbox((0, 0), t3, font=tip)
     d.text(((w - (bb[2] - bb[0])) / 2, 266 * SS), t3, font=tip, fill=FAINT)
     ver = font("consola.ttf", 8 * SS)
-    t4 = "v1.24.6"
+    t4 = "v1.24.7"
     bb = d.textbbox((0, 0), t4, font=ver)
     d.text(((w - (bb[2] - bb[0])) / 2, h - 22 * SS), t4, font=ver, fill=FAINT)
     d.rectangle([0, h - 3 * SS, w, h], fill=BLUE)
