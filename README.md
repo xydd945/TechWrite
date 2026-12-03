@@ -1,7 +1,7 @@
 # TechWriter
 
 **FPGA 工程师的本地 Markdown 文档工作台。**
-
+（别听AI废话，直接看doc/example)
 寄存器手册、AXI/PCIe/DDR 接口说明、时序图、框图、引脚表、验证计划、电路仿真和跨文档知识图谱，放在一个可 Git 管理的文档工作区里；不需要把 RTL、波形、表格和仿真截图来回贴进 Word。
 
 - Windows 10 / 11，桌面端离线运行
