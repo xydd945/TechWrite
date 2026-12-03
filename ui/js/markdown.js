@@ -1567,6 +1567,24 @@ window.SF.markdown = (function () {
       }
     });
 
+    /* 悬浮工具条的「字体颜色 / 背景颜色」：浏览器 execCommand 产出的是
+       <span style="color: rgb(...)">，Markdown 没有颜色语法，按内联 HTML 原样保留。 */
+    service.addRule('inlineColor', {
+      filter: function (node) {
+        return node.nodeName === 'SPAN' && /(?:^|;)\s*(color|background-color)\s*:/i.test(node.getAttribute('style') || '');
+      },
+      replacement: function (content, node) {
+        var style = String(node.getAttribute('style') || '');
+        var color = /(?:^|;)\s*color\s*:\s*([^;]+)/i.exec(style);
+        var bg = /(?:^|;)\s*background-color\s*:\s*([^;]+)/i.exec(style);
+        var parts = [];
+        if (color) parts.push('color: ' + color[1].trim());
+        if (bg) parts.push('background-color: ' + bg[1].trim());
+        if (!parts.length) return content;
+        return '<span style="' + parts.join('; ') + '">' + content + '</span>';
+      }
+    });
+
     service.addRule('sfCircuitFigure', {
       filter: function (node) {
         return node.nodeName === 'FIGURE' && node.classList && node.classList.contains('sf-circuit-fig');

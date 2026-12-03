@@ -65,8 +65,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-03",
-    "latest": "1.23.0",
+    "latest": "1.24.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-03-1.24.0-发布说明.md",
+        "use": "v1.24.0 字体颜色与表格缩放、构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-03-1.23.0-发布说明.md",
         "use": "v1.23.0 表格结构编辑与 README 示例、构建状态与产物清单"
@@ -145,6 +149,122 @@
     }
   },
   "releases": [
+    {
+      "version": "1.24.0",
+      "date": "2026-12-03",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.24.0",
+      "summary": "悬浮工具条改字体/背景色（内联 span 写回 Markdown）；Ctrl+滚轮悬停表格只缩放该表。",
+      "highlights": [
+        "划词工具条新增「字」「底」两个取色器，只改选中文字的前景色 / 背景色。",
+        "颜色序列化为内联 `<span style=\"color: …; background-color: …\">`，导出 HTML 与 Markdown 往返都保留。",
+        "Ctrl+滚轮悬停在正文表格上只缩放该表（50%–200%），按「文档 + 表序」写 localStorage；其他位置仍是整界面缩放。",
+        "测试：新增 tools/test-color-span.js（5 项）；表格结构 12 项、CSV 13 项回归不受影响。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.24.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "61ffce1cc59276e3e23b0807478a2684ba5d7e8bf98ee85ace6338accf4d8896",
+          "sizeBytes": 26283226,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/TechWriter_1.24.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/TechWriter_1.24.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion 1.24.0。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.24.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "8e1dd5c7d961c6b13c582bac34914130830a3a10c44dcc8f9245484173dfbed1",
+          "sizeBytes": 28366902,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/TechWriter_1.24.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/TechWriter_1.24.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.24.0_x64-portable.zip",
+          "note": "929 个文件；zip 内 README 为打包时快照。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.24.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "0da348045b9d14d53d5a1385d7ae5eb92ba1c322b8ec1030887cbd92bc028667",
+          "sizeBytes": 283,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/SHA256SUMS-v1.24.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/SHA256SUMS-v1.24.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.24.0.txt",
+          "note": "大写哈希 + 两个空格分隔。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "b975b658e1cab2b5bb9e1d4aa9efce8cbf198373a83d392770564d0ef41fa058",
+          "sizeBytes": 32534016,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "FileVersion / ProductVersion 均为 1.24.0；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.24.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS。可执行文件随便携版 zip 分发，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "publishedAt": "2026-12-03",
+        "verifiedAt": "2026-12-03",
+        "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "color-span 5/5、table-edit 12/12、csv-table 13/13"
+        },
+        {
+          "label": "node --check",
+          "value": "app.js / markdown.js / annotations.js 均 exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0；便携版 929 文件"
+        },
+        {
+          "label": "GUI 点验",
+          "value": "未执行：本环境无窗口驱动通道"
+        }
+      ],
+      "knownIssues": [
+        "颜色以内联 HTML span 写回 Markdown，纯文本渲染器会忽略。",
+        "表格缩放只影响显示，不写入 Markdown。",
+        "未做代码签名，首次安装可能触发 SmartScreen。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-03-1.24.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.23.0",
       "date": "2026-12-03",

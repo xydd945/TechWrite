@@ -1822,3 +1822,8 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 #calc-modal .calc-detail code{font:11px var(--font-mono);color:var(--ink);overflow-wrap:anywhere;text-align:right}
 #calc-modal .calc-kind{font-size:10.5px;color:var(--accent);border:1px solid var(--line);border-radius:999px;
   padding:1px 8px;white-space:nowrap}
+
+/* 悬浮工具条：字体颜色 / 背景颜色（v1.24.0） */
+#annot-toolbar .tb-color { position: relative; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
+#annot-toolbar .tb-color input[type="color"] { width: 20px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+#annot-toolbar .tb-color span { font-size: 11px; color: var(--text-dim); }

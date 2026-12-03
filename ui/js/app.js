@@ -1297,11 +1297,57 @@
     if (!isFinite(uiZoom)) uiZoom = 1;
     uiZoom = Math.max(0.5, Math.min(2, uiZoom));
     applyUiZoom(uiZoom, false);
+    /* Ctrl+滚轮：悬停在正文表格上只缩放这张表（50%–200%，按文档 + 表序持久化）；
+       其余位置仍是整界面缩放。 */
+    function tableZoomStorageKey() {
+      return 'techwriter.table-zoom:' + ((current && current.path) || '');
+    }
+    function readTableZoomMap() {
+      try { return JSON.parse(read(tableZoomStorageKey()) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function writeTableZoomMap(map) {
+      try { write(tableZoomStorageKey(), JSON.stringify(map)); } catch (e) {}
+    }
+    function tableIndexOf(table) {
+      return Array.prototype.indexOf.call(doc.querySelectorAll('table'), table);
+    }
+    function applyTableZooms() {
+      if (!doc) return;
+      var map = readTableZoomMap();
+      Array.prototype.forEach.call(doc.querySelectorAll('table'), function (table, index) {
+        var scale = map[index] || map[String(index)];
+        if (scale) table.style.zoom = String(scale);
+        else table.style.removeProperty('zoom');
+      });
+    }
+    function setTableZoom(table, scale) {
+      var index = tableIndexOf(table);
+      if (index < 0) return;
+      var next = Math.max(0.5, Math.min(2, Math.round(scale * 10) / 10));
+      if (next === 1) table.style.removeProperty('zoom');
+      else table.style.zoom = String(next);
+      var map = readTableZoomMap();
+      if (next === 1) delete map[index]; else map[index] = next;
+      writeTableZoomMap(map);
+    }
     window.addEventListener('wheel', function (event) {
       if (!(event.ctrlKey || event.metaKey)) return;
+      var table = event.target && event.target.closest ? event.target.closest('#doc table') : null;
+      if (table) {
+        event.preventDefault();
+        setTableZoom(table, (parseFloat(table.style.zoom) || 1) + (event.deltaY > 0 ? -0.1 : 0.1));
+        return;
+      }
       event.preventDefault();
       applyUiZoom(uiZoom + (event.deltaY > 0 ? -0.1 : 0.1), true);
     }, { passive: false });
+    var tableZoomTimer = 0;
+    var tableZoomObserver = new MutationObserver(function () {
+      clearTimeout(tableZoomTimer);
+      tableZoomTimer = setTimeout(applyTableZooms, 80);
+    });
+    if (doc) tableZoomObserver.observe(doc, { childList: true, subtree: true });
+    applyTableZooms();
   }
 
   var appVersionLabel = 'v1.14.1';

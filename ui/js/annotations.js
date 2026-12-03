@@ -493,7 +493,37 @@ window.SF.createAnnotations = function (options) {
     }
   });
 
-  toolbar.addEventListener('mousedown', function (event) { event.preventDefault(); });
+  toolbar.addEventListener('mousedown', function (event) {
+    /* 颜色输入框要保留自己的默认行为（点开系统取色器），不能被工具栏的防失焦吞掉。 */
+    if (event.target && event.target.tagName === 'INPUT') return;
+    event.preventDefault();
+  });
+  /* 只改选中文字的颜色 / 背景：恢复保存的 Range，再走 execCommand（styleWithCSS）。
+     序列化由 markdown.js 的 inlineColor 规则保留为内联 span。 */
+  function applyInlineColor(kind, color) {
+    if (!pending || !color) return;
+    var range = pending.range ? pending.range.cloneRange() : null;
+    if (range) {
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    doc.focus();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+      document.execCommand(kind === 'bg' ? 'hiliteColor' : 'foreColor', false, color);
+    } catch (err) {
+      SF.toast('当前环境不支持改颜色');
+    }
+    pending = null;
+    hideToolbar();
+    if (onFormat) onFormat(kind === 'bg' ? 'bgcolor' : 'color');
+  }
+  toolbar.addEventListener('input', function (event) {
+    var input = event.target;
+    if (!input || input.tagName !== 'INPUT' || input.type !== 'color') return;
+    applyInlineColor(input.getAttribute('data-color'), input.value);
+  });
   toolbar.addEventListener('click', function (event) {
     var button = event.target.closest ? event.target.closest('button') : null;
     if (!button) return;
