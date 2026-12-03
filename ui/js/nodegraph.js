@@ -10,48 +10,54 @@ window.SF.nodegraph = (function () {
   /* 配色按语义角色区分：层级节点（文档/标题）跟随主题的专属色系，
      笔记蓝、引用紫、锚点青、文件灰蓝、链接湖蓝彼此拉开；六套主题各有一套
      层级分支色，换主题时层级节点也会明显变色。 */
-  var GRAPH_PALETTES = {
+        var GRAPH_PALETTES = {
     paper: {
       label: '纸墨', types: {
-        doc: '#12333f', heading: '#7a5a38', anchor: '#0f766e', note: '#1d4ed8',
-        cite: '#7c3aed', file: '#475569', url: '#0e7490', list: '#5f6f52', misc: '#64748b'
+        doc: '#123a45', heading: '#8a4a1f', anchor: '#0f766e', note: '#1d4ed8', cite: '#7c3aed', file: '#475569', url: '#0e7490', list: '#4d6b3f', misc: '#64748b'
       },
-      branch: ['#8a5a2b', '#96652f', '#7a5a38', '#a3703c', '#6f5230', '#8f6a3a', '#7d4f2a', '#9c7440']
+      branch: ['#8a5a2b', '#7a4a8a', '#2f6f8f', '#a34d2a', '#4f7a3a', '#8a3a5a', '#a2621d', '#5a5a8a', '#2f7a6a', '#a35a2a', '#6a4a7a', '#8f6a3a']
     },
     ocean: {
       label: '深海', types: {
-        doc: '#0b3954', heading: '#2f5d7c', anchor: '#0d9488', note: '#2563eb',
-        cite: '#6d28d9', file: '#486581', url: '#0284c7', list: '#52796f', misc: '#64748b'
+        doc: '#0b3954', heading: '#2f5d7c', anchor: '#0a6f8a', note: '#1556b0', cite: '#6d28d9', file: '#486581', url: '#0279b7', list: '#52796f', misc: '#64748b'
       },
-      branch: ['#2f5d7c', '#366a8b', '#274e6b', '#3d7799', '#22445f', '#4a83a2', '#1d3d55', '#568ea9']
+      branch: ['#2f5d7c', '#366a8b', '#274e6b', '#3d7799', '#22445f', '#447995', '#1d3d55', '#48778e', '#2a6f6a', '#4b76a9', '#1f6f8f', '#3a5f9a']
     },
     neon: {
       label: '霓虹', types: {
-        doc: '#1e1b4b', heading: '#c026d3', anchor: '#10b981', note: '#3b82f6',
-        cite: '#a855f7', file: '#64748b', url: '#06b6d4', list: '#84cc16', misc: '#94a3b8'
+        doc: '#1e1b4b', heading: '#c026d3', anchor: '#0b7e58', note: '#326dcf', cite: '#944bd9', file: '#64748b', url: '#047c90', list: '#4f7a0d', misc: '#656f7d'
       },
-      branch: ['#c026d3', '#a21caf', '#db2777', '#9333ea', '#e11d48', '#7c3aed', '#f43f5e', '#6d28d9']
+      branch: ['#c026d3', '#a21caf', '#db2777', '#9333ea', '#e11d48', '#7c3aed', '#cd354f', '#6d28d9', '#0e7490', '#b45309', '#4d7c0f', '#077a96']
     },
     forest: {
       label: '森林', types: {
-        doc: '#14342b', heading: '#2f6b3f', anchor: '#0f766e', note: '#1d4ed8',
-        cite: '#7c3aed', file: '#52606d', url: '#0e7490', list: '#4d7c0f', misc: '#6b7280'
+        doc: '#14342b', heading: '#2f6b3f', anchor: '#0b6b4f', note: '#1a4fa0', cite: '#7c3aed', file: '#52606d', url: '#0e7490', list: '#4d7c0f', misc: '#6b7280'
       },
-      branch: ['#2f6b3f', '#357a46', '#285c37', '#3f8a50', '#224d2f', '#4a9a5c', '#1c4228', '#5aa96b']
+      branch: ['#2f6b3f', '#357a46', '#285c37', '#3a7f4a', '#224d2f', '#3e814d', '#1c4228', '#448051', '#2f6f4f', '#3a6f2a', '#256a5a', '#4f7a3a']
     },
     ember: {
       label: '余烬', types: {
-        doc: '#431407', heading: '#b45309', anchor: '#0d9488', note: '#1d4ed8',
-        cite: '#a21caf', file: '#57534e', url: '#0891b2', list: '#ca8a04', misc: '#78716c'
+        doc: '#431407', heading: '#b45309', anchor: '#0f6f5f', note: '#2447a8', cite: '#a21caf', file: '#57534e', url: '#077a96', list: '#9a6903', misc: '#78716c'
       },
-      branch: ['#b45309', '#c2410c', '#9a3412', '#d97706', '#a16207', '#92400e', '#7c2d12', '#ea580c']
+      branch: ['#b45309', '#c2410c', '#9a3412', '#ae5f05', '#a16207', '#92400e', '#7c2d12', '#c54a0a', '#a3320b', '#8a6a1f', '#b03a2e', '#9a5a0a']
     },
     graphite: {
       label: '石墨', types: {
-        doc: '#1f2937', heading: '#4b5563', anchor: '#0d9488', note: '#2563eb',
-        cite: '#8b5cf6', file: '#64748b', url: '#0891b2', list: '#6b7280', misc: '#71717a'
+        doc: '#1f2937', heading: '#4b5563', anchor: '#0c6b78', note: '#2563eb', cite: '#8055e2', file: '#64748b', url: '#077a96', list: '#6b7280', misc: '#71717a'
       },
-      branch: ['#4b5563', '#374151', '#6b7280', '#334155', '#52525b', '#71717a', '#3f3f46', '#94a3b8']
+      branch: ['#4b5563', '#374151', '#6b7280', '#334155', '#52525b', '#71717a', '#3f3f46', '#656f7d', '#475f6b', '#5b4b6b', '#3f5f4b', '#6b5b3f']
+    },
+    candy: {
+      label: '多彩', types: {
+        doc: '#1f3a68', heading: '#a8391f', anchor: '#0e7c66', note: '#4b2fc8', cite: '#8a2bbf', file: '#4a5568', url: '#0f6f8f', list: '#4b6a2a', misc: '#6b5b7a'
+      },
+      branch: ['#a8391f', '#8a2bbf', '#2b6fb0', '#0e7c66', '#a2621d', '#7a2f6a', '#2f6f2a', '#9a3a5a', '#4a5fc0', '#8f5a1a', '#2f7a8a', '#6a4a9a']
+    },
+    aurora: {
+      label: '极光', types: {
+        doc: '#123a52', heading: '#8a3a7a', anchor: '#0a7a6a', note: '#2f4fd0', cite: '#6a3ac0', file: '#46586b', url: '#0b6f9a', list: '#3f6b3a', misc: '#5c6b80'
+      },
+      branch: ['#8a3a7a', '#0e7a6a', '#2545c8', '#0b6f9a', '#6a3ac0', '#2f6f4a', '#a03a5a', '#3a5f8a', '#7a4a2a', '#2a6a7a', '#5a3a8a', '#3f6a2a']
     }
   };
   var NODE_SHAPE_NAMES = ['rect', 'diamond', 'circle', 'triangle'];
