@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-03",
-    "latest": "1.24.0",
+    "latest": "1.24.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-03-1.24.1-发布说明.md",
+        "use": "v1.24.1 保存误报修复与外部改动载入、构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-03-1.24.0-发布说明.md",
         "use": "v1.24.0 字体颜色与表格缩放、构建状态与产物清单"
@@ -88,6 +92,122 @@
     }
   },
   "releases": [
+    {
+      "version": "1.24.1",
+      "date": "2026-12-03",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.24.1",
+      "summary": "修复自动保存误报外部改动；外部改动静默载入编辑界面（doc_signature 轮询）。",
+      "highlights": [
+        "修复：保存误报「文件已被外部修改」——比较前后统一去 BOM、CRLF→LF，并移除确认框。",
+        "新增：doc_signature（mtime ^ 长度）轮询，外部改动 1.5 s 内静默载入。",
+        "本地有未保存编辑时等保存完成再载入，避免覆盖正在输入的内容。",
+        "回归：table-edit 12/12、csv-table 13/13、color-span 5/5。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.24.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "339bb57819e4ae42987fd5c235fa89e43b747f6bacd24f7aefe59f93ddbff384",
+          "sizeBytes": 26284088,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/TechWriter_1.24.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/TechWriter_1.24.1_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.1_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion 1.24.1。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.24.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "d6218f4c57c7181918d502a62d7408a23751f04c6d86105532a81623fa93f555",
+          "sizeBytes": 28363343,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/TechWriter_1.24.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/TechWriter_1.24.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.24.1_x64-portable.zip",
+          "note": "929 个文件；zip 内 README 为打包时快照。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.24.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "fb5219fb505cc7ec2cc006865d816b37d05b9582180e74458549e0d426646874",
+          "sizeBytes": 283,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/SHA256SUMS-v1.24.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/SHA256SUMS-v1.24.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.24.1.txt",
+          "note": "大写哈希 + 两个空格分隔。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "397c874a1f3b387cb32865549c70e852a852fceb46a59d43a6ec515fd70dfccc",
+          "sizeBytes": 32527872,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "FileVersion / ProductVersion 均为 1.24.1；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.24.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS。可执行文件随便携版 zip 分发，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "publishedAt": "2026-12-03",
+        "verifiedAt": "2026-12-03",
+        "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "table-edit 12/12、csv-table 13/13、color-span 5/5"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check --all-targets exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0"
+        },
+        {
+          "label": "GUI 点验",
+          "value": "未执行：本环境无窗口驱动通道"
+        }
+      ],
+      "knownIssues": [
+        "本地有未保存编辑时，外部改动等保存完成后再载入。",
+        "轮询间隔 1.5 s。",
+        "未做代码签名。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-03-1.24.1-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.24.0",
       "date": "2026-12-03",
