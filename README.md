@@ -170,6 +170,38 @@ flowchart LR
 - 「识别代码」可从 C / Verilog 中提取寄存器定义
 - 导出 Markdown、HTML、Excel、C 头文件、Verilog；Excel 工作簿末尾多一张「地址概览」表（寄存器组 / 基地址 / 范围 / 寄存器表 / 表基地址 / 寄存器数，每个组表一行），地址按文档原样字符串写出，便于脱离文档交给驱动 / 软件同事
 
+最小可用的寄存器声明（正文里就是一个 `regmap` 围栏）：
+
+```regmap
+{
+  "name": "AXI Lite 控制寄存器组",
+  "tables": [
+    {
+      "name": "控制寄存器",
+      "base": "0x40000000",
+      "size": "0x000-0x03F",
+      "registers": [
+        {
+          "name": "CTRL",
+          "offset": "0x00",
+          "width": 32,
+          "access": "RW",
+          "reset": "0x0",
+          "description": "通道使能与中断控制",
+          "fields": [
+            { "bits": "0", "name": "EN", "access": "RW", "reset": "0", "description": "通道使能" },
+            { "bits": "1", "name": "IRQ_EN", "access": "RW", "reset": "0", "description": "中断使能" },
+            { "bits": "31:8", "name": "RSVD", "access": "RO", "reset": "0", "description": "保留" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+正文用 `/ref{reg:CTRL}` 直接引用寄存器（寄存器不占图号，题注只绑图片和表格）。
+
 从 Markdown 到交付物的路径：
 
 ```mermaid
@@ -196,6 +228,21 @@ flowchart LR
 - 源码就是 WaveDrom JSON，改一个 bit 不需要重画
 - 图后写 `^ 图 {#fig:hs} 握手时序`，自动获得章节图号
 - 正文用 `/ref{fig:hs}` 引用
+
+````markdown
+```wavedrom
+{
+  "signal": [
+    { "name": "clk",  "wave": "p......." },
+    { "name": "req",  "wave": "0.1...0." },
+    { "name": "ack",  "wave": "0...1.0." },
+    { "name": "data", "wave": "x..=.=.x", "data": ["D0", "D1"] }
+  ]
+}
+```
+
+^ 图 {#fig:hs} AXI 握手时序
+````
 
 ### 框图和状态机
 
@@ -260,7 +307,17 @@ FPGA 的电源、时钟、端接、滤波和均衡电路，经常既要“看得
 | 跨文档连接 | 把设计说明、验证计划、寄存器手册连起来 |
 | 锚点节点 | 从顶层文档跳到某个复位/时序/约束章节 |
 
-静态节点写成 `[[n:id|文字]]`，动态笔记节点写成 `[[d:id|文字]]`；主动边保存在同名 `.nodes.json`，节点本身仍在 Markdown 中。图谱是文档结构的视图，不是一张截图；改标题、改笔记或改连接后重新生成。
+静态节点写成 `[[n:id|文字]]`，动态笔记节点写成 `[[d:id|文字]]`；主动边保存在同名 `.nodes.json`，节点本身仍在 Markdown 中。
+
+````markdown
+## 3 复位与时钟
+
+- [[n:axi-lite|AXI Lite 寄存器接口]]
+- [[d:rst-order|复位顺序：先 AXI 再 PHY]]
+
+见 /ref{fig:hs}。
+````
+图谱是文档结构的视图，不是一张截图；改标题、改笔记或改连接后重新生成。
 
 <p align="center">
   <img src="docs/images/node-graph.png" alt="TechWriter 动态节点图谱：标题层级、笔记节点与跨文档连接" width="100%">
@@ -276,6 +333,15 @@ FPGA 的电源、时钟、端接、滤波和均衡电路，经常既要“看得
 - 修改后约 1.2 秒自动保存，切换标签或关闭前强制落盘
 - 和 Markdown 文档在同一个工作区、同一个 Git 仓库里管理
 
+文档里用普通链接嵌入，渲染成可点击的工程图卡片：
+
+```markdown
+[板级连接图](drawings/board.drawio)
+
+^ 图 {#fig:board} 板级连接
+```
+
+正文用 `/ref{fig:board}` 引用。
 
 ### 引脚表与接口表
 
@@ -325,6 +391,18 @@ always_ff @(posedge clk or negedge rst_n)
 - Git 侧栏支持分支、变更、提交、历史、暂存
 - 顶部历史按钮记录浏览位置，`Alt+←` 可以回到上一处
 
+提示块、剧透和引用写在一起的样子：
+
+````markdown
+> [!WARNING]- 复位时序陷阱
+> `sys_rst_n` 必须与 `sys_clk` 同步释放，否则 PHY 可能锁死。
+
+> [!FAQ]+ 为什么不用异步复位？
+> 异步释放会引入亚稳态，见 /ref{fig:hs}。
+
+||实验结论：采样点后移 1 拍后误码消失。||
+````
+
 ### 交付
 
 「导出 HTML」生成单文件 HTML，图片、题注、标注交互、Mermaid 和时序图都随文档带走；不需要对方安装 TechWriter。
@@ -342,6 +420,19 @@ flowchart LR
 ```
 
 三条出口都以文档正文为唯一来源：CSV 单元格取值按渲染文本、图表清单编号取渲染后的图号、Excel 概览的地址按文档原样写出，所以改文档不用改导出规则。各自用法见前面的「寄存器手册」「引脚表与接口表」「图表编号与交叉引用」。
+
+「插入到文末」生成的就是这段 Markdown（编号取自渲染结果）：
+
+````markdown
+## 图表清单
+
+### 图
+- 图 1-1 握手时序（/ref{fig:hs}）
+- 图 2-1 数据通路（/ref{fig:datapath}）
+
+### 表
+- 表 1-1 主要引脚分配（/ref{fig:pins}）
+````
 
 ## 图表编号与交叉引用
 
@@ -398,6 +489,33 @@ TechWriter 按技术文档方式编号：
 - **参考文献**：选文字即可引用，文末自动生成参考文献表
 - **AI 助手（可选）**：通过 DeepSeek Harness 调用本机或所配置的模型；不用 AI 时可以完全不联网
 
+常用输入的写法：
+
+````markdown
+/                      ← 空段落唤起斜杠菜单（标题 / 表格 / 公式 / 代码块…）
+||待确认结论||          ← 剧透遮挡，点击揭示
+> [!NOTE]+ 评审记录
+> 这段时序按 /ref{fig:hs} 修改。
+````
+
+表格结构增删（右键表格 →「表格」分组）：插入/删除行与列后，正文里就是普通的 GFM 表格；
+表头行不可删，数据行至少留一行、列至少留一列。
+
+````markdown
+| 信号 | 方向 | 说明 |
+| --- | --- | --- |
+| `ref_clk` | 输入 | 参考时钟 |
+| `pll_locked` | 输出 | PLL 锁定 |
+````
+
+AI 助手（可选）的典型用法：
+
+```text
+选中一段时序说明 → 提问「改写成寄存器表格式」
+回答进行中再发一句          → 插话，消息进入当前会话队列
+点「停止」后再发一句        → 在原会话上继续（session/resume 接回历史）
+```
+
 ## 快捷键
 
 | 快捷键 | 功能 |
@@ -420,6 +538,15 @@ TechWriter 按技术文档方式编号：
 - AI 助手只有主动使用时才发送用户选中的内容到所配置的模型服务
 - Mermaid、WaveDrom、CircuitJS、寄存器图和公式都在本地渲染
 - 保存保留原文件的换行风格（多数行是 CRLF 就继续 CRLF，否则 LF）与 UTF-8 BOM：编辑 CRLF 文档里的一行，`git diff` 只有一行
+
+日常提交（工作区就是仓库，文档与 `.techwriter/` 一起入库）：
+
+```powershell
+git status
+git add docs/设计说明.md docs/assets/ .techwriter/
+git commit -m "docs: 更新 AXI 寄存器说明与握手时序"
+git push
+```
 
 ## 已知边界
 
