@@ -1365,8 +1365,9 @@
   }
 
   function boot() {
-    var theme = read('sf-desk-theme') || 'paper';
+    var theme = read('sf-desk-theme') || 'light';
     SF.applyTheme(theme);
+    refreshGlobalBg();
     themeSelect.value = theme;
     applyTermStyle();
     bindZoom();
@@ -6060,7 +6061,7 @@
         var html = SF.regmap.toHtml(groups, {
           title: base + ' 寄存器手册',
           css: docCss,
-          theme: read('sf-desk-theme') || 'paper'
+          theme: read('sf-desk-theme') || 'light'
         });
         writeExportFile(stem + '.html', html, 'text/html');
       });
@@ -12746,6 +12747,43 @@
       mdHtmlCache = Object.create(null);
       mdHtmlCacheOrder = [];
     });
+    /* ---------- 自定义全局背景图 ---------- */
+    var bgImageInput = document.getElementById('bg-image-path');
+    function applyGlobalBg(raw) {
+      var value = String(raw || '').trim();
+      var root = document.documentElement;
+      if (!value) {
+        root.classList.remove('has-bg');
+        root.style.removeProperty('--sf-global-bg');
+        return '';
+      }
+      var url = value;
+      try {
+        if (api.convertFileSrc && !/^(https?:|data:|asset:)/i.test(value)) url = api.convertFileSrc(value);
+      } catch (err) {}
+      root.style.setProperty('--sf-global-bg', 'url("' + url.replace(/"/g, '\\"') + '")');
+      root.classList.add('has-bg');
+      return value;
+    }
+    function refreshGlobalBg() {
+      var saved = read('sf-desk-bg-image') || '';
+      if (bgImageInput) bgImageInput.value = saved;
+      applyGlobalBg(saved);
+    }
+    var bgApply = document.getElementById('btn-bg-image-apply');
+    if (bgApply) bgApply.addEventListener('click', function () {
+      var value = applyGlobalBg(bgImageInput ? bgImageInput.value : '');
+      store('sf-desk-bg-image', value);
+      SF.toast(value ? '背景图已应用' : '背景图已清除');
+    });
+    var bgClear = document.getElementById('btn-bg-image-clear');
+    if (bgClear) bgClear.addEventListener('click', function () {
+      if (bgImageInput) bgImageInput.value = '';
+      applyGlobalBg('');
+      store('sf-desk-bg-image', '');
+      SF.toast('背景图已清除');
+    });
+    refreshGlobalBg();
     document.getElementById('btn-open-folder').addEventListener('click', chooseFolder);
     document.getElementById('btn-empty-open').addEventListener('click', chooseFolder);
   document.getElementById('btn-new').addEventListener('click', function () { newFile(); });
@@ -14383,7 +14421,7 @@
       terms: terms,
       termStyle: termStyle,
       termTableName: table ? table.name : '',
-      theme: read('sf-desk-theme') || 'paper',
+      theme: read('sf-desk-theme') || 'light',
       docCss: docCss,
       docPath: current.path
     });

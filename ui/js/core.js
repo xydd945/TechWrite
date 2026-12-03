@@ -3,10 +3,12 @@ window.SF = (function () {
   'use strict';
 
   var THEMES = [
-    { id: 'paper', label: '纸白' },
-    { id: 'sepia', label: '暖褐' },
-    { id: 'dark', label: '夜读' }
-  ];
+      { id: 'light', label: '亮色' },
+      { id: 'dark', label: '暗夜' },
+      { id: 'reading', label: '阅读' }
+    ];
+    /* 旧版纸白/暖褐的存量设置迁移到新 id，避免升级后主题丢失。 */
+    var LEGACY_THEMES = { paper: 'light', sepia: 'reading' };
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) {
@@ -199,9 +201,10 @@ window.SF = (function () {
   }
 
   function applyTheme(id) {
-    var known = THEMES.some(function (t) { return t.id === id; });
-    var theme = known ? id : 'paper';
-    document.documentElement.setAttribute('data-theme', theme);
+      var next = LEGACY_THEMES[id] || id;
+      var known = THEMES.some(function (t) { return t.id === next; });
+      var theme = known ? next : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
     var select = document.getElementById('theme-select');
     if (select) select.value = theme;
     return theme;

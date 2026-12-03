@@ -1,0 +1,211 @@
+/* ==========================================================================
+   Ant Design 风格主题层（A 方案：只换视觉体系，不动 DOM/交互）
+   三套主题：light（亮色）/ dark（暗夜）/ reading（阅读）
+   依据 Ant Design 5 的 token 语义映射到本项目既有的 CSS 变量：
+   colorBgLayout / colorBgContainer / colorBgElevated / colorText /
+   colorTextSecondary / colorTextTertiary / colorBorder / colorPrimary / borderRadius。
+   本文件必须在 doc-theme.css 与 app.css 之后加载（靠后覆盖）。
+   ========================================================================== */
+
+/* ---------- token：亮色（AntD 默认算法） ---------- */
+[data-theme="light"]{
+  --bg:#f5f5f5;
+  --paper:#ffffff;
+  --paper-2:#fafafa;
+  --sidebar:#f5f5f5;
+  --ink:rgba(0,0,0,.88);
+  --ink-soft:rgba(0,0,0,.65);
+  --ink-faint:rgba(0,0,0,.45);
+  --line:#d9d9d9;
+  --line-soft:#f0f0f0;
+  --accent:#1677ff;
+  --accent-link:#1677ff;
+  --accent-bg:rgba(22,119,255,.08);
+  --hl-bg:rgba(250,219,20,.35);
+  --hl-line:rgba(212,177,6,.55);
+  --note-bg:rgba(22,119,255,.10);
+  --note-line:#1677ff;
+  --sel-bg:#bae0ff;
+  --sel-ink:rgba(0,0,0,.88);
+  --term-red:#cf1322; --term-blue:#1677ff; --term-green:#389e0d; --term-purple:#722ed1;
+  --term-ochre:#d48806; --term-slate:#595959;
+  --reg-rw:#389e0d; --reg-ro:#1677ff; --reg-wo:#d48806; --reg-special:#722ed1;
+  --reg-rsvd:#d9d9d9; --reg-empty:#f0f0f0;
+  --code-bg:#f5f5f5;
+  --shadow:rgba(0,0,0,.10);
+  --sf-radius:6px;
+  --sf-radius-lg:12px;
+  --sf-shadow:0 6px 16px rgba(0,0,0,.08),0 3px 6px -4px rgba(0,0,0,.12),0 9px 28px 8px rgba(0,0,0,.05);
+  --sf-bg-veil:linear-gradient(rgba(245,245,245,.86),rgba(245,245,245,.86));
+  color-scheme:light;
+}
+
+/* ---------- token：暗夜（AntD dark 算法） ---------- */
+[data-theme="dark"]{
+  --bg:#000000;
+  --paper:#141414;
+  --paper-2:#1f1f1f;
+  --sidebar:#141414;
+  --ink:rgba(255,255,255,.85);
+  --ink-soft:rgba(255,255,255,.65);
+  --ink-faint:rgba(255,255,255,.45);
+  --line:#424242;
+  --line-soft:#303030;
+  --accent:#1677ff;
+  --accent-link:#4096ff;
+  --accent-bg:rgba(22,119,255,.18);
+  --hl-bg:rgba(250,219,20,.22);
+  --hl-line:rgba(250,219,20,.45);
+  --note-bg:rgba(22,119,255,.18);
+  --note-line:#4096ff;
+  --sel-bg:#11325a;
+  --sel-ink:rgba(255,255,255,.92);
+  --term-red:#ff7875; --term-blue:#69b1ff; --term-green:#95de64; --term-purple:#b37feb;
+  --term-ochre:#ffc53d; --term-slate:#bfbfbf;
+  --reg-rw:#95de64; --reg-ro:#69b1ff; --reg-wo:#ffc53d; --reg-special:#b37feb;
+  --reg-rsvd:#424242; --reg-empty:#1f1f1f;
+  --code-bg:#1f1f1f;
+  --shadow:rgba(0,0,0,.55);
+  --sf-radius:6px;
+  --sf-radius-lg:12px;
+  --sf-shadow:0 6px 16px rgba(0,0,0,.45),0 3px 6px -4px rgba(0,0,0,.55);
+  --sf-bg-veil:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72));
+  color-scheme:dark;
+}
+
+/* ---------- token：阅读（暖纸，长文低疲劳，不套冷灰） ---------- */
+[data-theme="reading"]{
+  --bg:#efe7d8;
+  --paper:#faf6ec;
+  --paper-2:#f5efe2;
+  --sidebar:#f3ecdd;
+  --ink:#3a332a;
+  --ink-soft:#6b6153;
+  --ink-faint:#8f8574;
+  --line:#d8cbb4;
+  --line-soft:#e8dfcd;
+  --accent:#8a5a2b;
+  --accent-link:#9a642f;
+  --accent-bg:#f0e2cc;
+  --hl-bg:rgba(214,178,94,.35);
+  --hl-line:rgba(170,120,30,.48);
+  --note-bg:rgba(120,100,60,.12);
+  --note-line:#8a6a1f;
+  --sel-bg:#ecd39c;
+  --sel-ink:#3a332a;
+  --term-red:#9a4a24; --term-blue:#3d6488; --term-green:#3a7052; --term-purple:#70458c;
+  --term-ochre:#8a5f1e; --term-slate:#52606b;
+  --reg-rw:#3a7052; --reg-ro:#3d6488; --reg-wo:#8a5f1e; --reg-special:#70458c;
+  --reg-rsvd:#c2b59f; --reg-empty:#e4d8c2;
+  --code-bg:#f2e9d8;
+  --shadow:rgba(60,40,20,.18);
+  --sf-radius:6px;
+  --sf-radius-lg:12px;
+  --sf-shadow:0 6px 16px rgba(60,40,20,.10),0 3px 6px -4px rgba(60,40,20,.12);
+  --sf-bg-veil:linear-gradient(rgba(239,231,216,.84),rgba(239,231,216,.84));
+  color-scheme:light;
+}
+
+/* ==========================================================================
+   组件形态：按钮 / 输入 / 下拉（AntD 的 32px 高、6px 圆角、主色 hover 描边）
+   作用域刻意收窄到项目既有类名，避免碰到工具栏图标按钮与画布控件。
+   ========================================================================== */
+.btn,.rb-btn{
+  border-radius:var(--sf-radius);
+  border:1px solid var(--line);
+  min-height:32px;
+  padding:4px 14px;
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:none;
+  transition:color .2s,border-color .2s,background .2s,box-shadow .2s;
+}
+.btn:hover,.rb-btn:hover{
+  color:var(--accent);
+  border-color:var(--accent);
+  background:var(--paper);
+}
+.btn:active,.rb-btn:active{color:var(--accent);border-color:var(--accent)}
+.btn:focus-visible,.rb-btn:focus-visible{
+  outline:none;
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--accent-bg);
+}
+.btn.primary,.rb-btn.primary{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#fff;
+}
+.btn.primary:hover,.rb-btn.primary:hover{background:#4096ff;border-color:#4096ff;color:#fff}
+
+.rb-select,#theme-select,
+#rightbar input[type="text"],#rightbar input[type="url"],#rightbar input[type="number"],
+#settings-editor input[type="text"],#settings-editor input[type="url"],#settings-editor input[type="number"],
+#settings-editor select,#settings-editor textarea{
+  border-radius:var(--sf-radius);
+  border:1px solid var(--line);
+  background:var(--paper);
+  color:var(--ink);
+  min-height:32px;
+  padding:4px 10px;
+  transition:border-color .2s,box-shadow .2s;
+}
+.rb-select:focus,#theme-select:focus,
+#rightbar input:focus,#settings-editor input:focus,
+#settings-editor select:focus,#settings-editor textarea:focus{
+  outline:none;
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--accent-bg);
+}
+
+/* 弹窗：12px 圆角 + AntD 三段阴影 */
+.modal-box,.modal,.settings-box,#settings-editor{
+  border-radius:var(--sf-radius-lg);
+  box-shadow:var(--sf-shadow);
+}
+/* 标签页：AntD 的 2px 主色下划线 */
+.tab.active{border-bottom-color:var(--accent)}
+
+/* ==========================================================================
+   自定义全局背景图（设置 → 主题 → 背景图）
+   --sf-global-bg 由 app.js 写入 url("asset:...")，未设置时为 none。
+   ========================================================================== */
+html{--sf-global-bg:none}
+html.has-bg,html.has-bg body{background:transparent}
+html.has-bg body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  background-image:var(--sf-bg-veil),var(--sf-global-bg);
+  background-size:cover,cover;
+  background-position:center,center;
+  background-repeat:no-repeat,no-repeat;
+  pointer-events:none;
+}
+/* 有背景图时面板与正文做半透明 + 毛玻璃，保证文字可读；不支持 color-mix 的旧内核回退为实色 */
+html.has-bg #appbar,html.has-bg #tabbar,html.has-bg #sidebar,
+html.has-bg #rightbar,html.has-bg #activitybar{
+  background:var(--paper);
+  background:color-mix(in srgb,var(--paper) 88%,transparent);
+  backdrop-filter:blur(8px);
+}
+html.has-bg #doc,html.has-bg #preview,html.has-bg #main{
+  background:var(--paper);
+  background:color-mix(in srgb,var(--paper) 90%,transparent);
+  backdrop-filter:blur(4px);
+}
+
+/* 导出与打印不带背景图（交付件不能带桌面壁纸） */
+@media print{
+  html.has-bg body::before{display:none}
+  html.has-bg #appbar,html.has-bg #tabbar,html.has-bg #sidebar,
+  html.has-bg #rightbar,html.has-bg #activitybar,
+  html.has-bg #doc,html.has-bg #preview,html.has-bg #main{background:transparent;backdrop-filter:none}
+}
+
+/* 背景图设置行（右栏 → 主题） */
+.rb-bg-image{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.rb-bg-image input{width:100%;font-size:12px}
+.rb-bg-actions{display:flex;gap:6px}
+.rb-bg-actions .rb-btn{flex:1;min-height:28px;padding:2px 8px}

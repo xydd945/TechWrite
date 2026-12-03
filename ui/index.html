@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/git.css">
 <link rel="stylesheet" href="css/circuitlab.css">
 <link rel="stylesheet" href="css/agent.css">
+<link rel="stylesheet" href="css/theme-antd.css">
 </head>
 <body>
 <div id="progress"></div>
@@ -431,10 +432,17 @@
     <div class="rb-section">
       <div class="rb-title">主题</div>
       <select id="theme-select" class="rb-select" title="切换主题">
-        <option value="paper">纸白</option>
-        <option value="sepia">暖褐</option>
-        <option value="dark">夜读</option>
+        <option value="light">亮色</option>
+        <option value="dark">暗夜</option>
+        <option value="reading">阅读</option>
       </select>
+      <div class="rb-bg-image">
+        <input id="bg-image-path" type="text" placeholder="背景图（绝对路径，可留空）" title="自定义全局背景图片">
+        <div class="rb-bg-actions">
+          <button id="btn-bg-image-apply" class="rb-btn" type="button">应用</button>
+          <button id="btn-bg-image-clear" class="rb-btn" type="button">清除</button>
+        </div>
+      </div>
     </div>
 
     <div class="rb-section">
