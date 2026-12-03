@@ -1367,7 +1367,7 @@
   function boot() {
     var theme = read('sf-desk-theme') || 'light';
     SF.applyTheme(theme);
-    refreshGlobalBg();
+    try { if (window.SF && SF.bgImage) SF.bgImage.refresh(); } catch (err) { console.error('[bg-image] refresh failed', err); }
     themeSelect.value = theme;
     applyTermStyle();
     bindZoom();
@@ -12766,10 +12766,16 @@
       return value;
     }
     function refreshGlobalBg() {
-      var saved = read('sf-desk-bg-image') || '';
-      if (bgImageInput) bgImageInput.value = saved;
-      applyGlobalBg(saved);
+      var saved = read('sf-desk-bg-image');
+      if (typeof saved !== 'string') saved = '';
+      try {
+        if (bgImageInput) bgImageInput.value = saved;
+        applyGlobalBg(saved);
+      } catch (err) {
+        console.error('[bg-image] apply failed', err);
+      }
     }
+    SF.bgImage = { apply: applyGlobalBg, refresh: refreshGlobalBg };
     var bgApply = document.getElementById('btn-bg-image-apply');
     if (bgApply) bgApply.addEventListener('click', function () {
       var value = applyGlobalBg(bgImageInput ? bgImageInput.value : '');
