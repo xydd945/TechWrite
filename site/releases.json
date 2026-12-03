@@ -163,7 +163,7 @@
           "note": "FileVersion / ProductVersion 均为 1.24.1；未单独上传。"
         }
       ],
-      "assetNote": "v1.24.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.24.1 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.1",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/",
