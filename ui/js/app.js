@@ -11475,7 +11475,7 @@
   }
   function ctxTableGroups(target) {
     var table = target.closest && target.closest('#doc table');
-    if (!table || (table.parentNode && table.parentNode.classList && table.parentNode.classList.contains('sf-fig'))) return [];
+    if (!table) return [];
     return [ctxGroup('表格', [
       /* 表格结构编辑（插入/删除行与列）：改 DOM 后交给既有保存管线。 */
       ctxItem('在下方插入行', function () { tableEditOp(target, '插入行', function (info) {
@@ -12593,11 +12593,17 @@
     }
     var citeSpan = target.closest('#doc .sf-pandoc-cite');
     if (citeSpan) return { zone: 'doc:cite', groups: ctxCiteGroups(citeSpan), ctx: ctx };
+    /* 表格优先于图：带题注的表格会被包进 figure.sf-fig，
+       以前先命中图分组，导致行/列操作在菜单里根本看不到。 */
+    if (target.closest('#doc table')) {
+      var tableGroups = ctxTableGroups(target);
+      if (target.closest('#doc figure.sf-fig')) {
+        tableGroups = tableGroups.concat(ctxFigureGroups(target));
+      }
+      return { zone: 'doc:table', groups: tableGroups, ctx: ctx };
+    }
     if (target.closest('#doc figure.sf-fig, #doc figure.sf-wavedrom')) {
       return { zone: 'doc:figure', groups: ctxFigureGroups(target), ctx: ctx };
-    }
-    if (target.closest('#doc table') && !target.closest('figure')) {
-      return { zone: 'doc:table', groups: ctxTableGroups(target), ctx: ctx };
     }
     if (target.closest('#doc figure.regmap, #doc .regmap-register')) {
       return { zone: 'doc:register', groups: ctxRegisterGroups(target), ctx: ctx };
