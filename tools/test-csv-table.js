@@ -240,7 +240,7 @@ test('D1-A7 静态：ctxTableGroups 内两项新增排在「添加题注…」�
   assert.ok(copyAt > 0 && pasteAt > 0 && captionAt > 0, '菜单文案缺失');
   assert.ok(copyAt < pasteAt, '「复制为 CSV」应在「从 CSV 粘贴为新表」之前');
   assert.ok(pasteAt < captionAt, '两项新增应排在「添加题注…」之前');
-  assert.strictEqual((body.match(/ctxItem\(/g) || []).length, 3, '表格分组应恰好 3 项');
+  assert.strictEqual((body.match(/ctxItem\(/g) || []).length, 9, '表格分组应是 3 项 CSV/题注 + 6 项结构编辑');
   assert.ok(/icon: '⧉'/.test(body) && /icon: '⇩'/.test(body), '图标应为 ⧉ / ⇩');
 });
 

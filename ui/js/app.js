@@ -11396,6 +11396,25 @@
     var table = target.closest && target.closest('#doc table');
     if (!table || (table.parentNode && table.parentNode.classList && table.parentNode.classList.contains('sf-fig'))) return [];
     return [ctxGroup('表格', [
+      /* 表格结构编辑（插入/删除行与列）：改 DOM 后交给既有保存管线。 */
+      ctxItem('在下方插入行', function () { tableEditOp(target, '插入行', function (info) {
+        return SF.tableEdit.insertRow(info.table, info.rowIndex, true);
+      }); }, { icon: '＋' }),
+      ctxItem('在上方插入行', function () { tableEditOp(target, '插入行', function (info) {
+        return SF.tableEdit.insertRow(info.table, info.rowIndex, false);
+      }); }, { icon: '＋' }),
+      ctxItem('删除行', function () { tableEditOp(target, '删除行', function (info) {
+        return SF.tableEdit.deleteRow(info.table, info.rowIndex);
+      }, function (info) { return SF.tableEdit.canDeleteRow(info.table, info.rowIndex); }); }, { icon: '－' }),
+      ctxItem('在右侧插入列', function () { tableEditOp(target, '插入列', function (info) {
+        return SF.tableEdit.insertColumn(info.table, info.colIndex, true);
+      }); }, { icon: '＋' }),
+      ctxItem('在左侧插入列', function () { tableEditOp(target, '插入列', function (info) {
+        return SF.tableEdit.insertColumn(info.table, info.colIndex, false);
+      }); }, { icon: '＋' }),
+      ctxItem('删除列', function () { tableEditOp(target, '删除列', function (info) {
+        return SF.tableEdit.deleteColumn(info.table, info.colIndex);
+      }, function (info) { return SF.tableEdit.canDeleteColumn(info.table, info.colIndex); }); }, { icon: '－' }),
       /* D1（v1.21.0）：引脚表/字段表的数据出口与入口，最常用者排最前。 */
       ctxItem('复制为 CSV', function () { copyTableCsv(table); }, { icon: '⧉' }),
       ctxItem('从 CSV 粘贴为新表', function () { pasteTableFromCsv(); }, { icon: '⇩' }),
@@ -11411,6 +11430,26 @@
 
   /* D1（v1.21.0）：表格 → CSV。取值一律 textContent，<br> 还原成换行；
      序列化走 SF.markdown.tableToCsv（RFC 4180），复制走既有 copyText 出口。 */
+  /* 表格结构编辑的统一入口 —— 先判可行性，再取撤销快照，
+     改完 DOM 置 mdDirty，交给既有保存管线（markdownNow 序列化）。 */
+  function tableEditOp(target, label, action, check) {
+    if (!SF.tableEdit) { SF.toast('表格编辑模块未加载'); return; }
+    var info = SF.tableEdit.locate(target);
+    if (!info) return;
+    if (check) {
+      var verdict = check(info);
+      if (!verdict || !verdict.ok) { SF.toast((verdict && verdict.reason) || '这个表格不能这样改'); return; }
+    }
+    captureAppUndo(label);
+    var result = action(info);
+    if (!result || !result.ok) { SF.toast((result && result.reason) || '表格修改失败'); return; }
+    appUndoArmed = true;
+    mdDirty = true;
+    markDirty();
+    scheduleSave();
+    SF.toast(result.message || label);
+  }
+
   function copyTableCsv(table) {
     if (!table) return;
     var rows = [];
