@@ -12,6 +12,7 @@
   var exampleEl = null;
   var exampleIndexLoaded = false;
   var savedText = '';
+  var dirty = false;
   var writing = false;
   var saveTimer = null;
 
@@ -96,6 +97,47 @@
     });
   }
 
+  /* 采样到「连续两次导出一致」才把基线定下来（至少间隔 250 ms，最多约 3 s 兜底）。 */
+  function captureBaseline(seq) {
+    var last = null;
+    var tries = 0;
+    function sample() {
+      if (seq !== opening) return;
+      var now = safeExport();
+      tries += 1;
+      if (last !== null && now === last) { savedText = now; dirty = false; return; }
+      last = now;
+      if (tries >= 12) { savedText = now; dirty = false; return; }
+      setTimeout(sample, 250);
+    }
+    setTimeout(sample, 250);
+  }
+
+  /* 只有用户真的在画布上操作过才置脏；单纯载入、仿真跑动都不算改动。 */
+  function circuitDocument() {
+    try {
+      if (sim && sim.canvas && sim.canvas.ownerDocument) return sim.canvas.ownerDocument;
+      if (sim && sim.canvasElement && sim.canvasElement.ownerDocument) return sim.canvasElement.ownerDocument;
+      var frames = document.querySelectorAll('iframe');
+      for (var i = 0; i < frames.length; i++) {
+        if (/circuitjs/i.test(frames[i].src || '')) return frames[i].contentDocument;
+      }
+    } catch (err) {}
+    return null;
+  }
+
+  function bindUserEdits() {
+    try {
+      var doc = circuitDocument();
+      if (!doc || doc.__sfCircuitDirtyBound) return;
+      doc.__sfCircuitDirtyBound = true;
+      var win = doc.defaultView || doc;
+      ['pointerdown', 'keydown', 'wheel', 'input', 'change', 'paste', 'drop'].forEach(function (type) {
+        win.addEventListener(type, function () { dirty = true; }, true);
+      });
+    } catch (err) {}
+  }
+
   function open(path) {
     if (!window.SF || !SF.api || !SF.api.readTextFile) {
       if (window.SF && SF.toast) SF.toast('请通过桌面端打开电路文件');
@@ -116,9 +158,14 @@
       var text = path ? result[1] : '';
       pendingText = null;
       return importText(text).then(function () {
-        /* 以导入后的网表作为自动保存基线，刚打开时不会回写文件。 */
-        savedText = path ? safeExport() : '';
-        if (path) startAutosave(); else stopAutosave();
+        /* 不立刻取基线：CircuitJS 载入是「先建元素、再做一轮规范化」的两段式，
+           import 返回时 exportCircuit() 还不是终态；马上取基线会让 2 秒后的
+           自动保存把规范化结果当成用户改动写回 .cir。
+           这里先清空基线让 autosaveTick 直接跳过，等导出稳定后再落基线。 */
+        savedText = '';
+        dirty = false;
+        bindUserEdits();
+        if (path) { startAutosave(); captureBaseline(seq); } else { stopAutosave(); }
         if (path) SF.toast('已载入 ' + path.split(/[\\/]/).pop());
       });
     }).catch(function (err) {
@@ -155,13 +202,16 @@
   /* 侧栏里的「保存」按钮已随电路面板一起移除，这里做静默自动保存：
      只在网表内容变化时写回 .cir，不重写分析/预览产物（那些仍由显式保存触发）。 */
   function autosaveTick() {
-    if (!currentPath || !sim || writing || !SF.api || !SF.api.writeTextFile) return;
+    if (!currentPath || !sim || writing || !dirty || !savedText) return;
+    if (!SF.api || !SF.api.writeTextFile) return;
     var text = safeExport();
-    if (!text || text === savedText) return;
+    if (!text) return;
+    if (text === savedText) { dirty = false; return; }
     writing = true;
     SF.api.writeTextFile(currentPath, text).then(function () {
       writing = false;
       savedText = text;
+      dirty = false;
     }).catch(function () {
       writing = false;
     });
@@ -211,6 +261,8 @@
 
   function save(silent) {
     if (!currentPath) { if (!silent) saveAs(); return; }
+    /* 没有用户改动就不写盘：单纯打开/仿真不应产生文件变更。 */
+    if (!dirty) { if (!silent && SF.toast) SF.toast('没有需要保存的改动'); return; }
     var text;
     try { text = exportText(); } catch (err) {
       if (SF.toast) SF.toast(err.message);
