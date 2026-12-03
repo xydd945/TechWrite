@@ -151,13 +151,13 @@
           "note": "FileVersion / ProductVersion 均为 1.22.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.22.0 已构建并发布：GitHub Release 已上传安装版、便携版与 SHA256SUMS；Gitee 侧待宿主终端推送后补发。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.22.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.22.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.22.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/",
-        "giteeNote": "Gitee 侧待推送后回读。",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 列出 4 个资产，digest 与本地 SHA256 一致。"
