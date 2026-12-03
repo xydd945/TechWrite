@@ -640,6 +640,119 @@ fn write_excel_row(sheet: &mut Worksheet, row: u32, cells: &[String]) -> Result<
     Ok(())
 }
 
+/// 「地址概览」工作表固定表头（6 列，顺序写死）。
+const REGMAP_OVERVIEW_HEADERS: [&str; 6] = [
+    "寄存器组",
+    "基地址",
+    "范围",
+    "寄存器表",
+    "表基地址",
+    "寄存器数",
+];
+
+/// 「地址概览」列宽（与表头一一对应）。
+const REGMAP_OVERVIEW_WIDTHS: [f64; 6] = [18.0, 16.0, 16.0, 24.0, 16.0, 10.0];
+
+/// 「地址概览」工作表名；与既有组名冲突时由 `unique_sheet_name` 去重成 `地址概览_2`。
+const REGMAP_OVERVIEW_SHEET: &str = "地址概览";
+
+/// 既有 12 列明细表的逐行计划（不含表头）。
+///
+/// 从 `regmap_workbook_bytes()` 的原内联循环原样抽出，行序/单元格文本逐字节不变，
+/// 只为让 `#[cfg(test)]` 能直接断言「既有 12 列逻辑零变化」。
+fn regmap_detail_rows(group: &Value) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    if let Some(tables) = group.get("tables").and_then(|value| value.as_array()) {
+        for table in tables {
+            let table_name = value_text(table, "name");
+            if let Some(registers) = table.get("registers").and_then(|value| value.as_array()) {
+                for register in registers {
+                    let register_name = value_text(register, "name");
+                    let offset = value_text(register, "offset");
+                    let range = value_text(register, "range");
+                    let address_range = if range.is_empty() { offset } else { range };
+                    let width = register
+                        .get("width")
+                        .and_then(|value| value.as_u64())
+                        .unwrap_or(32)
+                        .to_string();
+                    rows.push(vec![
+                        table_name.clone(),
+                        address_range.clone(),
+                        register_name.clone(),
+                        String::new(),
+                        String::new(),
+                        width.clone(),
+                        value_text(register, "access"),
+                        value_text(register, "reset"),
+                        value_text(register, "description"),
+                        String::new(),
+                        String::new(),
+                        String::new(),
+                    ]);
+                    if let Some(fields) = register.get("fields").and_then(|value| value.as_array()) {
+                        for field in fields {
+                            rows.push(vec![
+                                table_name.clone(),
+                                address_range.clone(),
+                                register_name.clone(),
+                                value_text(field, "bits"),
+                                value_text(field, "name"),
+                                width.clone(),
+                                String::new(),
+                                String::new(),
+                                String::new(),
+                                value_text(field, "access"),
+                                value_text(field, "reset"),
+                                value_text(field, "description"),
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// 「地址概览」的逐行计划（不含表头）：每个 (组, 表) 一行。
+///
+/// 口径写死：`基地址`/`范围`/`表基地址` 一律取 JSON 里的**原样字符串**，
+/// 不做数值化、不补零、不换算绝对地址；字段缺失（含非字符串）一律给空串 `""`，
+/// 不给 `0`/`null`/`None`。
+fn regmap_overview_rows(groups: &[Value]) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for group in groups {
+        let group_name = group
+            .get("name")
+            .and_then(|value| value.as_str())
+            .unwrap_or("寄存器组")
+            .to_string();
+        let group_base = value_text(group, "base");
+        let group_size = value_text(group, "size");
+        let tables = match group.get("tables").and_then(|value| value.as_array()) {
+            Some(tables) => tables,
+            None => continue,
+        };
+        for table in tables {
+            let register_count = table
+                .get("registers")
+                .and_then(|value| value.as_array())
+                .map(|registers| registers.len())
+                .unwrap_or(0);
+            rows.push(vec![
+                group_name.clone(),
+                group_base.clone(),
+                group_size.clone(),
+                value_text(table, "name"),
+                value_text(table, "base"),
+                register_count.to_string(),
+            ]);
+        }
+    }
+    rows
+}
+
 #[tauri::command]
 fn export_regmap_xlsx(
     dir: String,
@@ -708,61 +821,31 @@ fn regmap_workbook_bytes(data: &str) -> Result<Vec<u8>, String> {
         }
 
         let mut row = 1u32;
-        if let Some(tables) = group.get("tables").and_then(|value| value.as_array()) {
-            for table in tables {
-                let table_name = value_text(table, "name");
-                if let Some(registers) = table.get("registers").and_then(|value| value.as_array()) {
-                    for register in registers {
-                        let register_name = value_text(register, "name");
-                        let offset = value_text(register, "offset");
-                        let range = value_text(register, "range");
-                        let address_range = if range.is_empty() { offset } else { range };
-                        let width = register
-                            .get("width")
-                            .and_then(|value| value.as_u64())
-                            .unwrap_or(32)
-                            .to_string();
-                        let register_cells = vec![
-                            table_name.clone(),
-                            address_range.clone(),
-                            register_name.clone(),
-                            String::new(),
-                            String::new(),
-                            width.clone(),
-                            value_text(register, "access"),
-                            value_text(register, "reset"),
-                            value_text(register, "description"),
-                            String::new(),
-                            String::new(),
-                            String::new(),
-                        ];
-                        write_excel_row(worksheet, row, &register_cells)?;
-                        row += 1;
-                        if let Some(fields) = register.get("fields").and_then(|value| value.as_array())
-                        {
-                            for field in fields {
-                                let field_cells = vec![
-                                    table_name.clone(),
-                                    address_range.clone(),
-                                    register_name.clone(),
-                                    value_text(field, "bits"),
-                                    value_text(field, "name"),
-                                    width.clone(),
-                                    String::new(),
-                                    String::new(),
-                                    String::new(),
-                                    value_text(field, "access"),
-                                    value_text(field, "reset"),
-                                    value_text(field, "description"),
-                                ];
-                                write_excel_row(worksheet, row, &field_cells)?;
-                                row += 1;
-                            }
-                        }
-                    }
-                }
-            }
+        for cells in regmap_detail_rows(group) {
+            write_excel_row(worksheet, row, &cells)?;
+            row += 1;
         }
+    }
+
+    // 交付件补一页「地址概览」：只在末尾追加，既有 12 列工作表不受影响。
+    let overview_sheet_name =
+        unique_sheet_name(REGMAP_OVERVIEW_SHEET, groups.len(), &mut used_names);
+    let overview = workbook.add_worksheet();
+    overview
+        .set_name(&overview_sheet_name)
+        .map_err(|e| format!("工作表命名失败: {e}"))?;
+    for (column, header) in REGMAP_OVERVIEW_HEADERS.iter().enumerate() {
+        overview
+            .write_string_with_format(0, column as u16, *header, &header_format)
+            .map_err(|e| format!("写入表头失败: {e}"))?;
+    }
+    for (column, width) in REGMAP_OVERVIEW_WIDTHS.iter().enumerate() {
+        overview
+            .set_column_width(column as u16, *width)
+            .map_err(|e| format!("设置列宽失败: {e}"))?;
+    }
+    for (index, cells) in regmap_overview_rows(&groups).iter().enumerate() {
+        write_excel_row(overview, index as u32 + 1, cells)?;
     }
 
     workbook
@@ -1865,6 +1948,308 @@ mod tests {
         assert!(archive.contains("xl/worksheets/sheet1.xml"));
         assert!(archive.contains("xl/worksheets/sheet2.xml"));
         assert!(regmap_workbook_bytes(r#"{"groups":[]}"#).is_err());
+    }
+
+    // 夹具来源：docs/example/寄存器体系测试.md 的三个 ~~~regmap 数据块
+    // （3 组 / 5 表 / 23 寄存器 / 72 位域，组 base = 0x4000_0000 / 0x4000_0100 / 0x4000_0200，
+    //  组 size = 0x000-0x03F / 0x000-0x03F / 0x000-0x07F）。抽取时只剥离了 `id` 与
+    // `description` 两个键（D4 的验收不涉及这两列），其余字段逐字保留。
+    const REGMAP_EXAMPLE_FIXTURE: &str = r#"{ "groups": [
+{"name":"SPI 控制与状态","base":"0x4000_0000","size":"0x000-0x03F","width":32,"tables":[{"name":"SPI 控制寄存器","base":"0x4000_0000","registers":[{"name":"CTRL","offset":"0x00","range":"0x00-0x03","width":32,"access":"RW","reset":"0x0000_0000","fields":[{"bits":"31","width":1,"name":"LOOPBACK","access":"RW","reset":"0"},{"bits":"30","width":1,"name":"CS_POL","access":"RW","reset":"0"},{"bits":"29","width":1,"name":"CPHA","access":"RW","reset":"0"},{"bits":"28:21","width":8,"name":"RSVD","access":"RO","reset":"0"},{"bits":"20","width":1,"name":"CPOL","access":"RW","reset":"0"},{"bits":"19:12","width":8,"name":"MODE","access":"RW","reset":"0x00"},{"bits":"11:8","width":4,"name":"PRESCALE","access":"RW","reset":"0x0"},{"bits":"7","width":1,"name":"INT_EN","access":"RW","reset":"0"},{"bits":"6","width":1,"name":"TX_EN","access":"RW","reset":"0"},{"bits":"5","width":1,"name":"RX_EN","access":"RW","reset":"0"},{"bits":"4","width":1,"name":"DMA_EN","access":"RW","reset":"0"},{"bits":"3","width":1,"name":"LSB_FIRST","access":"RW","reset":"0"},{"bits":"2:1","width":2,"name":"WORD_WIDTH","access":"RW","reset":"0"},{"bits":"0","width":1,"name":"EN","access":"RW","reset":"0"}]},{"name":"STATUS","offset":"0x04","range":"","width":32,"access":"RO","reset":"0x0000_0001","fields":[{"bits":"31:8","width":24,"name":"RSVD","access":"RO","reset":"0"},{"bits":"7","width":1,"name":"TX_FULL","access":"RO","reset":"0"},{"bits":"6","width":1,"name":"TX_EMPTY","access":"RO","reset":"1"},{"bits":"5","width":1,"name":"RX_FULL","access":"RO","reset":"0"},{"bits":"4","width":1,"name":"RX_EMPTY","access":"RO","reset":"1"},{"bits":"3","width":1,"name":"OVERRUN","access":"RO","reset":"0"},{"bits":"2","width":1,"name":"BUSY","access":"RO","reset":"0"},{"bits":"1","width":1,"name":"ERR","access":"RO","reset":"0"},{"bits":"0","width":1,"name":"READY","access":"RO","reset":"1"}]},{"name":"INT_EN","offset":"0x08","range":"","width":32,"access":"RW","reset":"0x0000_0000","fields":[{"bits":"31:4","width":28,"name":"RSVD","access":"RO","reset":"0"},{"bits":"3","width":1,"name":"OVR_EN","access":"RW","reset":"0"},{"bits":"2","width":1,"name":"ERR_EN","access":"RW","reset":"0"},{"bits":"1","width":1,"name":"RX_EN","access":"RW","reset":"0"},{"bits":"0","width":1,"name":"TX_EN","access":"RW","reset":"0"}]},{"name":"INT_STAT","offset":"0x0C","range":"","width":32,"access":"W1C","reset":"0x0000_0000","fields":[{"bits":"31:4","width":28,"name":"RSVD","access":"RO","reset":"0"},{"bits":"3","width":1,"name":"OVR","access":"W1C","reset":"0"},{"bits":"2","width":1,"name":"ERR","access":"W1C","reset":"0"},{"bits":"1","width":1,"name":"RX","access":"W1C","reset":"0"},{"bits":"0","width":1,"name":"TX","access":"W1C","reset":"0"}]}]},{"name":"SPI FIFO","base":"0x4000_0010","registers":[{"name":"TX_FIFO","offset":"0x10","range":"0x10-0x13","width":32,"access":"WO","reset":"—","fields":[{"bits":"31:0","width":32,"name":"DATA","access":"WO","reset":"—"}]},{"name":"RX_FIFO","offset":"0x14","range":"0x14-0x17","width":32,"access":"RO","reset":"—","fields":[{"bits":"31:0","width":32,"name":"DATA","access":"RO","reset":"—"}]},{"name":"FIFO_LEVEL","offset":"0x18","range":"","width":32,"access":"RO","reset":"0x0000_0000","fields":[{"bits":"31:16","width":16,"name":"RSVD","access":"RO","reset":"0"},{"bits":"15:8","width":8,"name":"TX_LVL","access":"RO","reset":"0"},{"bits":"7:0","width":8,"name":"RX_LVL","access":"RO","reset":"0"}]},{"name":"FIFO_CTRL","offset":"0x1C","range":"","width":32,"access":"RW","reset":"0x0000_0000","fields":[{"bits":"31:6","width":26,"name":"RSVD","access":"RO","reset":"0"},{"bits":"5","width":1,"name":"TX_FLUSH","access":"RW","reset":"0"},{"bits":"4","width":1,"name":"RX_FLUSH","access":"RW","reset":"0"},{"bits":"3:2","width":2,"name":"TX_THRESH","access":"RW","reset":"0"},{"bits":"1:0","width":2,"name":"RX_THRESH","access":"RW","reset":"0"}]}]}]},
+{"name":"SPI 时钟与片选","base":"0x4000_0100","size":"0x000-0x03F","width":32,"tables":[{"name":"片选时序","base":"0x4000_0104","registers":[{"name":"CS_SETUP","offset":"0x04","range":"","width":8,"access":"RW","reset":"0x01","fields":[{"bits":"7:0","width":8,"name":"SETUP","access":"RW","reset":"0x01"}]},{"name":"CS_HOLD","offset":"0x05","range":"","width":8,"access":"RW","reset":"0x01","fields":[{"bits":"7:0","width":8,"name":"HOLD","access":"RW","reset":"0x01"}]},{"name":"CS_IDLE","offset":"0x06","range":"0x06-0x07","width":16,"access":"RW","reset":"0x0002","fields":[{"bits":"15:0","width":16,"name":"IDLE","access":"RW","reset":"0x0002"}]},{"name":"CS_MASK","offset":"0x08","range":"","width":8,"access":"RW","reset":"0xFF","fields":[{"bits":"7:0","width":8,"name":"MASK","access":"RW","reset":"0xFF"}]}]},{"name":"时钟配置","base":"0x4000_0100","registers":[{"name":"CLK_DIV","offset":"0x00","range":"0x00-0x01","width":16,"access":"RW","reset":"0x0000","fields":[{"bits":"15:12","width":4,"name":"RSVD","access":"RO","reset":"0"},{"bits":"11:0","width":12,"name":"DIV","access":"RW","reset":"0x000"}]},{"name":"CLK_DLY","offset":"0x02","range":"","width":8,"access":"RW","reset":"0x00","fields":[{"bits":"7:0","width":8,"name":"DLY","access":"RW","reset":"0x00"}]},{"name":"CLK_EN","offset":"0x03","range":"","width":8,"access":"RW","reset":"0x00","fields":[{"bits":"7:1","width":7,"name":"RSVD","access":"RO","reset":"0"},{"bits":"0","width":1,"name":"EN","access":"RW","reset":"0"}]}]}]},
+{"name":"SPI DMA 与时间戳","base":"0x4000_0200","size":"0x000-0x07F","width":32,"tables":[{"name":"DMA 配置","base":"0x4000_0200","registers":[{"name":"DMA_SRC","offset":"0x00","range":"0x00-0x03","width":32,"access":"RW","reset":"0x0000_0000","fields":[{"bits":"31:2","width":30,"name":"ADDR","access":"RW","reset":"0"},{"bits":"1:0","width":2,"name":"RSVD","access":"RO","reset":"0"}]},{"name":"DMA_DST","offset":"0x04","range":"0x04-0x07","width":32,"access":"RW","reset":"0x0000_0000","fields":[{"bits":"31:2","width":30,"name":"ADDR","access":"RW","reset":"0"},{"bits":"1:0","width":2,"name":"RSVD","access":"RO","reset":"0"}]},{"name":"DMA_LEN","offset":"0x08","range":"0x08-0x09","width":16,"access":"RW","reset":"0x0000","fields":[{"bits":"15:0","width":16,"name":"LEN","access":"RW","reset":"0"}]},{"name":"DMA_CTRL","offset":"0x0A","range":"","width":8,"access":"RW","reset":"0x00","fields":[{"bits":"7:5","width":3,"name":"RSVD","access":"RO","reset":"0"},{"bits":"4","width":1,"name":"IRQ_EN","access":"RW","reset":"0"},{"bits":"3:2","width":2,"name":"BURST","access":"RW","reset":"0"},{"bits":"1","width":1,"name":"DIR","access":"RW","reset":"0"},{"bits":"0","width":1,"name":"START","access":"RW","reset":"0"}]},{"name":"DMA_STAT","offset":"0x0B","range":"","width":8,"access":"RO","reset":"0x00","fields":[{"bits":"7:3","width":5,"name":"RSVD","access":"RO","reset":"0"},{"bits":"2","width":1,"name":"ERROR","access":"RO","reset":"0"},{"bits":"1","width":1,"name":"DONE","access":"RO","reset":"0"},{"bits":"0","width":1,"name":"BUSY","access":"RO","reset":"0"}]},{"name":"TIMESTAMP","offset":"0x10","range":"0x10-0x17","width":64,"access":"RO","reset":"0x0000_0000_0000_0000","fields":[{"bits":"63:0","width":64,"name":"TS","access":"RO","reset":"0"}]},{"name":"DMA_DESC","offset":"0x20","range":"0x20-0x2F","width":128,"access":"RW","reset":"0x0","fields":[{"bits":"127:96","width":32,"name":"DESC_TAG","access":"RW","reset":"0"},{"bits":"95:64","width":32,"name":"DESC_LEN","access":"RW","reset":"0"},{"bits":"63:32","width":32,"name":"DESC_ADDR","access":"RW","reset":"0"},{"bits":"31:0","width":32,"name":"DESC_CTRL","access":"RW","reset":"0"}]},{"name":"RESERVED","offset":"0x18","range":"0x18-0x1F","width":64,"access":"RO","reset":"0x0000_0000_0000_0000","fields":[{"bits":"63:0","width":64,"name":"RSVD","access":"RO","reset":"0"}]}]}]}
+] }"#;
+
+    fn example_groups() -> Vec<Value> {
+        let payload: Value =
+            serde_json::from_str(REGMAP_EXAMPLE_FIXTURE).expect("夹具 JSON 应可解析");
+        payload
+            .get("groups")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .expect("夹具应含 groups 数组")
+    }
+
+    #[test]
+    fn regmap_overview_rows_match_example_fixture() {
+        let groups = example_groups();
+        assert_eq!(groups.len(), 3, "示例夹具应为 3 组");
+
+        let rows = regmap_overview_rows(&groups);
+        assert_eq!(rows.len(), 5, "3 组 / 5 表 → 概览 5 行");
+        let expected: [[&str; 6]; 5] = [
+            [
+                "SPI 控制与状态",
+                "0x4000_0000",
+                "0x000-0x03F",
+                "SPI 控制寄存器",
+                "0x4000_0000",
+                "4",
+            ],
+            [
+                "SPI 控制与状态",
+                "0x4000_0000",
+                "0x000-0x03F",
+                "SPI FIFO",
+                "0x4000_0010",
+                "4",
+            ],
+            [
+                "SPI 时钟与片选",
+                "0x4000_0100",
+                "0x000-0x03F",
+                "片选时序",
+                "0x4000_0104",
+                "4",
+            ],
+            [
+                "SPI 时钟与片选",
+                "0x4000_0100",
+                "0x000-0x03F",
+                "时钟配置",
+                "0x4000_0100",
+                "3",
+            ],
+            [
+                "SPI DMA 与时间戳",
+                "0x4000_0200",
+                "0x000-0x07F",
+                "DMA 配置",
+                "0x4000_0200",
+                "8",
+            ],
+        ];
+        for (index, (row, want)) in rows.iter().zip(expected.iter()).enumerate() {
+            let texts: Vec<&str> = row.iter().map(|cell| cell.as_str()).collect();
+            assert_eq!(texts.as_slice(), want.as_slice(), "概览第 {index} 行不一致");
+        }
+    }
+
+    #[test]
+    fn regmap_overview_headers_and_sheet_name_are_fixed() {
+        assert_eq!(
+            REGMAP_OVERVIEW_HEADERS,
+            ["寄存器组", "基地址", "范围", "寄存器表", "表基地址", "寄存器数"]
+        );
+        assert_eq!(REGMAP_OVERVIEW_WIDTHS.len(), REGMAP_OVERVIEW_HEADERS.len());
+        assert_eq!(REGMAP_OVERVIEW_SHEET, "地址概览");
+    }
+
+    #[test]
+    fn regmap_overview_missing_fields_are_empty_strings() {
+        let data = r#"{
+            "groups": [{
+                "name": "SPI",
+                "tables": [
+                    { "name": "表A", "registers": [{ "name": "CTRL", "offset": "0x00" }] },
+                    { "name": "表B" }
+                ]
+            }, {
+                "tables": [{ "name": "无组名的表", "base": "0x1000", "registers": [] }]
+            }]
+        }"#;
+        let payload: Value = serde_json::from_str(data).expect("json");
+        let groups = payload
+            .get("groups")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let rows = regmap_overview_rows(&groups);
+        assert_eq!(rows.len(), 3);
+        for row in &rows {
+            assert_eq!(row.len(), 6);
+            // 组无 base / size、表无 base → 空串，不是 0 / null / None
+            assert_eq!(row[1], "");
+            assert_eq!(row[2], "");
+            assert_ne!(row[1], "0");
+            assert_ne!(row[2], "0");
+            assert_ne!(row[2], "null");
+            assert_ne!(row[2], "None");
+        }
+        assert_eq!(rows[0][0], "SPI");
+        assert_eq!(rows[0][4], "");
+        assert_eq!(rows[0][5], "1");
+        assert_eq!(rows[1][5], "0");
+        // 组 name 缺失 → 与既有明细表同规则，回落「寄存器组」
+        assert_eq!(rows[2][0], "寄存器组");
+        assert_eq!(rows[2][4], "0x1000");
+        assert_eq!(rows[2][5], "0");
+    }
+
+    #[test]
+    fn regmap_detail_rows_preserve_twelve_column_plan() {
+        let groups = example_groups();
+        let mut expected_total = 0usize;
+        let mut register_total = 0usize;
+        let mut field_total = 0usize;
+        for group in &groups {
+            let tables = group
+                .get("tables")
+                .and_then(|value| value.as_array())
+                .cloned()
+                .unwrap_or_default();
+            for table in &tables {
+                let registers = table
+                    .get("registers")
+                    .and_then(|value| value.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                for register in &registers {
+                    let fields = register
+                        .get("fields")
+                        .and_then(|value| value.as_array())
+                        .map(|items| items.len())
+                        .unwrap_or(0);
+                    register_total += 1;
+                    field_total += fields;
+                    expected_total += 1 + fields;
+                }
+            }
+        }
+        assert_eq!(register_total, 23, "示例夹具共 23 个寄存器");
+        assert_eq!(field_total, 72, "示例夹具共 72 个位域");
+        assert_eq!(expected_total, 95);
+
+        let plan: Vec<Vec<String>> = groups.iter().flat_map(regmap_detail_rows).collect();
+        assert_eq!(plan.len(), expected_total, "既有工作表计划行数不变");
+        assert_eq!(regmap_detail_rows(&groups[0]).len(), 51);
+        assert_eq!(regmap_detail_rows(&groups[1]).len(), 16);
+        assert_eq!(regmap_detail_rows(&groups[2]).len(), 28);
+        for row in &plan {
+            assert_eq!(row.len(), 12, "既有 12 列布局不变");
+        }
+
+        // 首列 = 表名；第 2 列 = range（无 range 时 offset）
+        let ctrl = plan
+            .iter()
+            .find(|row| row[2] == "CTRL")
+            .expect("CTRL 行存在");
+        assert_eq!(ctrl[0], "SPI 控制寄存器");
+        assert_eq!(ctrl[1], "0x00-0x03");
+        assert_eq!(ctrl[3], "");
+        assert_eq!(ctrl[5], "32");
+        assert_eq!(ctrl[6], "RW");
+        assert_eq!(ctrl[7], "0x0000_0000");
+
+        let status = plan
+            .iter()
+            .find(|row| row[2] == "STATUS")
+            .expect("STATUS 行存在");
+        assert_eq!(status[0], "SPI 控制寄存器");
+        assert_eq!(status[1], "0x04", "range 为空时回落 offset");
+
+        // 位域行：位域列 / 位域名 / 位域访问 / 位域复位
+        let first_field = plan
+            .iter()
+            .find(|row| row[4] == "LOOPBACK")
+            .expect("CTRL 的首个位域行存在");
+        assert_eq!(first_field[2], "CTRL");
+        assert_eq!(first_field[3], "31");
+        assert_eq!(first_field[5], "32");
+        assert_eq!(first_field[9], "RW");
+        assert_eq!(first_field[10], "0");
+
+        // 组 3 的 DMA_CTRL：range 为空 → 第 2 列回落 offset 0x0A
+        let dma_ctrl = plan
+            .iter()
+            .find(|row| row[2] == "DMA_CTRL")
+            .expect("DMA_CTRL 行存在");
+        assert_eq!(dma_ctrl[0], "DMA 配置");
+        assert_eq!(dma_ctrl[1], "0x0A");
+    }
+
+    #[test]
+    fn regmap_workbook_rejects_empty_groups() {
+        assert_eq!(
+            regmap_workbook_bytes(r#"{"groups":[]}"#).unwrap_err(),
+            "没有可导出的寄存器组"
+        );
+        assert_eq!(
+            regmap_workbook_bytes("{}").unwrap_err(),
+            "没有可导出的寄存器组"
+        );
+        assert!(regmap_workbook_bytes("oops")
+            .unwrap_err()
+            .starts_with("寄存器数据无效"));
+    }
+
+    #[test]
+    fn regmap_workbook_appends_overview_sheet_last() {
+        let single = r#"{"groups":[{"name":"SPI","base":"0x4000_0000","size":"0x000-0x03F",
+            "tables":[{"name":"SPI 寄存器表","base":"0x4000_0000","registers":[]}]}]}"#;
+        let bytes = regmap_workbook_bytes(single).expect("generate workbook");
+        assert_eq!(&bytes[0..2], b"PK");
+        let archive = String::from_utf8_lossy(&bytes);
+        // 1 张组表 + 1 张概览表
+        assert!(archive.contains("xl/worksheets/sheet1.xml"));
+        assert!(archive.contains("xl/worksheets/sheet2.xml"));
+        assert!(!archive.contains("xl/worksheets/sheet3.xml"));
+
+        // 2 组 → 3 张工作表（概览表在末尾追加）
+        let two = r#"{"groups":[{"name":"SPI","tables":[]},{"name":"DMA","tables":[]}]}"#;
+        let bytes = regmap_workbook_bytes(two).expect("generate workbook");
+        let archive = String::from_utf8_lossy(&bytes);
+        assert!(archive.contains("xl/worksheets/sheet3.xml"));
+        assert!(!archive.contains("xl/worksheets/sheet4.xml"));
+    }
+
+    #[test]
+    fn overview_sheet_name_avoids_group_conflict() {
+        let mut used: HashSet<String> = HashSet::new();
+        let group_sheet = unique_sheet_name(REGMAP_OVERVIEW_SHEET, 0, &mut used);
+        assert_eq!(group_sheet, "地址概览");
+        let overview_sheet = unique_sheet_name(REGMAP_OVERVIEW_SHEET, 1, &mut used);
+        assert_eq!(overview_sheet, "地址概览_2");
+        assert_ne!(group_sheet, overview_sheet);
+        assert!(overview_sheet.chars().count() <= 31);
+
+        // 组名就叫「地址概览」时仍能生成工作簿（不重名失败、不 panic）
+        let bytes = regmap_workbook_bytes(r#"{"groups":[{"name":"地址概览","tables":[]}]}"#)
+            .expect("generate workbook");
+        let archive = String::from_utf8_lossy(&bytes);
+        assert!(archive.contains("xl/worksheets/sheet2.xml"));
+    }
+
+    #[test]
+    fn regmap_workbook_handles_large_payload() {
+        // 大文档路径：一次传入 ≥ 40,000 字符的寄存器 JSON 也要能导出。
+        let mut registers: Vec<String> = Vec::new();
+        for index in 0..300 {
+            registers.push(format!(
+                r#"{{"name":"REG_{index:03}","offset":"0x{:03X}","range":"","width":32,"access":"RW","reset":"0x0","description":"寄存器 {index} 的说明文本，用来撑大 JSON 负载。","fields":[{{"bits":"7:0","name":"LO","access":"RW","reset":"0","description":"低字节"}},{{"bits":"15:8","name":"HI","access":"RW","reset":"0","description":"高字节"}}]}}"#,
+                index % 0x40
+            ));
+        }
+        let tables: Vec<String> = registers
+            .chunks(100)
+            .enumerate()
+            .map(|(index, chunk)| {
+                format!(
+                    r#"{{"name":"表{index}","base":"0x4000_0000","registers":[{}]}}"#,
+                    chunk.join(",")
+                )
+            })
+            .collect();
+        let payload = format!(
+            r#"{{"groups":[{{"name":"大数据集","base":"0x4000_0000","size":"0x000-0x3FF","tables":[{}]}}]}}"#,
+            tables.join(",")
+        );
+        assert!(payload.chars().count() > 40_000, "负载应 ≥ 40,000 字符");
+
+        let parsed: Value = serde_json::from_str(&payload).expect("json");
+        let groups = parsed
+            .get("groups")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let overview = regmap_overview_rows(&groups);
+        assert_eq!(overview.len(), 3);
+        assert!(overview.iter().all(|row| row[5] == "100"));
+        assert_eq!(regmap_detail_rows(&groups[0]).len(), 300 * 3);
+
+        let bytes = regmap_workbook_bytes(&payload).expect("generate large workbook");
+        assert_eq!(&bytes[0..2], b"PK");
+        assert!(bytes.len() > 10_000);
     }
 
     #[test]
