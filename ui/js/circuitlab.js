@@ -13,6 +13,9 @@
   var exampleIndexLoaded = false;
   var savedText = '';
   var dirty = false;
+  /* 每打开一个 .cir，首次写回前先留一份 .bak，防止再出现"全没了"。 */
+  var backedUp = false;
+  var backupPath = '';
   var writing = false;
   var saveTimer = null;
 
@@ -35,6 +38,8 @@
 
   function setPath(path) {
     currentPath = path || '';
+    backedUp = false;
+    backupPath = '';
     if (pathEl) {
       pathEl.textContent = currentPath || '未命名.cir';
       pathEl.title = currentPath || '';
@@ -199,6 +204,16 @@
     try { return exportText(); } catch (err) { return ''; }
   }
 
+  /* 首次写回前把旧内容存成 `<file>.cir.bak`（每个路径只做一次）。 */
+  function backupCurrentFile() {
+    if (backedUp || !currentPath || !SF.api || !SF.api.readTextFile) return Promise.resolve();
+    backedUp = true;
+    backupPath = currentPath + '.bak';
+    return SF.api.readTextFile(currentPath).then(function (old) {
+      return SF.api.writeTextFile(backupPath, String(old == null ? '' : old));
+    }).catch(function () {});
+  }
+
   /* 侧栏里的「保存」按钮已随电路面板一起移除，这里做静默自动保存：
      只在网表内容变化时写回 .cir，不重写分析/预览产物（那些仍由显式保存触发）。 */
   function autosaveTick() {
@@ -208,7 +223,9 @@
     if (!text) return;
     if (text === savedText) { dirty = false; return; }
     writing = true;
-    SF.api.writeTextFile(currentPath, text).then(function () {
+    backupCurrentFile().then(function () {
+      return SF.api.writeTextFile(currentPath, text);
+    }).then(function () {
       writing = false;
       savedText = text;
       dirty = false;
@@ -268,7 +285,9 @@
       if (SF.toast) SF.toast(err.message);
       return;
     }
-    return SF.api.writeTextFile(currentPath, text).then(function () {
+    return backupCurrentFile().then(function () {
+      return SF.api.writeTextFile(currentPath, text);
+    }).then(function () {
       savedText = text;
       if (!silent && SF.toast) SF.toast('电路已保存');
       return afterSave();

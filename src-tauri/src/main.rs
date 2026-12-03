@@ -90,8 +90,31 @@ fn log_line(message: &str) {
     }
 }
 
+/// 用户可写的默认工作区：`%USERPROFILE%\Documents\TechWriter`。
+/// 安装目录绝不能当工作区——重装会覆盖其中的 .md/.cir，这是 v1.24.7 之前的数据丢失根因。
+fn user_docs_workspace() -> Option<PathBuf> {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
+    let dir = home.join("Documents").join("TechWriter");
+    fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+fn path_is_same_or_inside(path: &Path, parent: &Path) -> bool {
+    let norm = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
+    let child = norm(path);
+    let base = norm(parent);
+    child == base || child.starts_with(&(base + "\\"))
+}
+
 fn default_workspace() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let exe_parent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|p| p.to_path_buf()));
+    let inside_install = exe_parent
+        .as_ref()
+        .map(|p| path_is_same_or_inside(&cwd, p))
+        .unwrap_or(false);
     let mut lower = cwd.to_string_lossy().to_lowercase().replace('/', "\\");
     if lower.starts_with("\\\\?\\") {
         lower = lower[4..].to_string();
@@ -99,11 +122,13 @@ fn default_workspace() -> PathBuf {
     let system_dir = lower.starts_with("c:\\windows")
         || lower.starts_with("c:\\program files")
         || lower == "c:\\";
-    if system_dir {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(parent) = exe.parent() {
-                return parent.to_path_buf();
-            }
+    if inside_install || system_dir {
+        if let Some(docs) = user_docs_workspace() {
+            log_line(&format!(
+                "default_workspace: 安装目录不可作工作区，改用 {}",
+                display_path(&docs)
+            ));
+            return docs;
         }
     }
     cwd
@@ -186,6 +211,16 @@ fn set_workspace(
         .map_err(|e| format!("无法打开文件夹: {e}"))?;
     if !dir.is_dir() {
         return Err("所选路径不是文件夹".to_string());
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            if path_is_same_or_inside(&dir, parent) {
+                return Err(
+                    "该目录是程序安装目录，重装会覆盖其中的文档。请选择「文档\\TechWriter」或其他工作目录。"
+                        .to_string(),
+                );
+            }
+        }
     }
     app.asset_protocol_scope()
         .allow_directory(&dir, true)
