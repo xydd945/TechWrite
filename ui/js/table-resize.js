@@ -194,9 +194,33 @@ window.SF.tableResize = (function () {
     if (saved) applyRatios(table, saved);
   }
 
+  /* 兜底：手柄可能被 figure/overflow 裁剪或压在别的层下面，
+     这时在表头右边界 6px 内按下也能进入列宽拖拽。 */
+  function bindEdgeDrag(root) {
+    if (!root || root.__sfColEdgeBound) return;
+    root.__sfColEdgeBound = true;
+    root.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || event.defaultPrevented) return;
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('.sf-col-resize')) return;
+      var th = target.closest('th');
+      if (!th) return;
+      var table = th.closest('table');
+      if (!table || !table.classList.contains('sf-resizable')) return;
+      var cells = headerCells(table);
+      var index = cells.indexOf(th);
+      if (index < 0 || index >= cells.length - 1) return;
+      var rect = th.getBoundingClientRect();
+      if (!rect || Math.abs(event.clientX - rect.right) > 6) return;
+      startDrag(event, table, index, th);
+    }, true);
+  }
+
   function enhance(root) {
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('table'), addHandles);
+    bindEdgeDrag(root);
   }
 
   return { enhance: enhance, reset: resetTable };
