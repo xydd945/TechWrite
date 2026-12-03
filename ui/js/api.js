@@ -42,6 +42,7 @@ window.SF.api = (function () {
     listDir: function (path) { return invoke('list_dir', { path: path }); },
     readDoc: function (path) { return invoke('read_doc', { path: path }); },
     writeDoc: function (path, content) { return invoke('write_doc', { path: path, content: content }); },
+    docSignature: function (path) { return invoke('doc_signature', { path: path }); },
     createDoc: function (dir, name) { return invoke('create_doc', { dir: dir, name: name }); },
     saveAsset: function (docPath, fileName, data) {
       return invoke('save_asset', { docPath: docPath, fileName: fileName, data: data });

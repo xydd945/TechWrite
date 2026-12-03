@@ -281,9 +281,22 @@ fn ensure_writable_parent(path: &Path, state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
+/// 供前端轮询外部改动：修改时间与长度混合成一个 u64，只读一次文件元数据。
 #[tauri::command]
-fn write_doc(path: String, content: String, state: State<AppState>) -> Result<(), String> {
-    let file = PathBuf::from(&path);
+fn doc_signature(path: String, state: State<AppState>) -> Result<u64, String> {
+    let file = ensure_inside(Path::new(&path), &state)?;
+    let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    Ok(mtime ^ meta.len().wrapping_mul(1_099_511_628_211))
+}
+
+#[tauri::command]
+fn write_doc(path: String, content: String, state: State<AppState>) -> Result<(), String> {    let file = PathBuf::from(&path);
     let parent = file.parent().ok_or("文件路径无效")?;
     ensure_writable_parent(parent, &state)?;
     if !parent.exists() {
@@ -1799,6 +1812,7 @@ fn main() {
             list_dir,
             read_doc,
             write_doc,
+            doc_signature,
             create_doc,
             save_asset,
             read_asset,

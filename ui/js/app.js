@@ -3151,16 +3151,8 @@
         dirty = false;
         setStatus('已保存', false);
       } else {
-        /* 保存前确认磁盘内容仍是本端最后读到的版本：另一个窗口、协作者或
-           外部编辑器改过文件时，直接覆盖会静默丢失对方改动。 */
-        var disk = null;
-        try { disk = await api.readDoc(current.path); } catch (e) { disk = null; }
-        var conflict = disk != null && current.savedMd != null && disk !== current.savedMd && md !== disk;
-        if (conflict && !window.confirm('该文件已被其他窗口、协作者或外部编辑器修改。\n覆盖会丢失对方刚写入的内容，仍要保存吗？')) {
-          saveQueued = false;
-          setStatus('已取消保存（磁盘有更新）', true);
-          return;
-        }
+        /* 不再弹「外部已修改」确认框：保存本地写优先；外部改动由
+           pollDocSignature 的轮询静默载入编辑界面。 */
         setStatus('保存中…', false);
         await api.writeDoc(current.path, md);
         current.savedMd = md;
@@ -10037,6 +10029,48 @@
       markSaved();
     } catch (e) {}
   }
+
+  /* 外部改动：轮询 doc_signature（mtime ^ 长度），一变就静默载入。
+     本地有未保存编辑时先不动，等这次保存完成后的下一轮再载入。 */
+  function normDocText(text) {
+    return String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  }
+  var docWatchPath = '';
+  var docWatchSig = null;
+  var docWatchBusy = false;
+  function pollDocSignature() {
+    if (!api.available || !current || !current.path || !isEditable() || saving || docWatchBusy) return;
+    if (docWatchPath !== current.path) {
+      docWatchPath = current.path;
+      docWatchSig = null;
+    }
+    docWatchBusy = true;
+    api.docSignature(current.path).then(function (sig) {
+      if (docWatchSig == null) { docWatchSig = sig; return null; }
+      if (sig === docWatchSig) return null;
+      docWatchSig = sig;
+      return api.readDoc(current.path).then(function (text) {
+        var disk = normDocText(Array.isArray(text) ? text[0] : text);
+        if (disk === normDocText(current.md)) return null;
+        if (dirty || mdDirty) return null;
+        current.md = disk;
+        current.savedMd = disk;
+        mdDirty = false;
+        if (source) source.value = disk;
+        return (view === 'wysiwyg' ? renderDoc() : Promise.resolve()).then(function () {
+          renderPreview();
+          markSaved();
+          if (outline && outline.buildFromRoot) outline.buildFromRoot(doc);
+          SF.toast('已载入外部改动');
+        });
+      });
+    }).catch(function () {
+      /* 文件被删除或暂时不可读：保持现状，下一轮再试 */
+    }).then(function () {
+      docWatchBusy = false;
+    });
+  }
+  setInterval(pollDocSignature, 1500);
 
   function insertPandocMarker(marker) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
