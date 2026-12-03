@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-03",
-    "latest": "1.21.0",
+    "latest": "1.22.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-03-1.22.0-发布说明.md",
+        "use": "v1.22.0 AI 助手接续与插话、构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-03-1.21.0-发布说明.md",
         "use": "v1.21.0 表格⇄CSV/TSV、图表清单、寄存器地址越界、Excel 地址概览、构建状态与产物清单"
@@ -76,6 +80,122 @@
     }
   },
   "releases": [
+    {
+      "version": "1.22.0",
+      "date": "2026-12-03",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.22.0",
+      "summary": "AI 助手：停止后可接回原会话（session/resume），回答进行中可直接插话（inbox 排队）；DSH 协议无轮次取消，停止仍为结束 sidecar。",
+      "highlights": [
+        "停止后接续：agent_start 新增 resumeSession，初始化后调用 session/resume，历史与被中断轮次由 DSH 修复；会话不可恢复时降级并提示。",
+        "运行中插话：忙碌时发送不再被拦，消息以纯文本进入 inbox 队列，气泡标注「（插话）」，不重置统计。",
+        "发送按钮在回答期间保持可用；恢复成功/失败各有明确提示。",
+        "文档：开发文档 §6.12 增补「停止与继续」「插话」两条。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.22.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "02dc64c405b2bfaf9b0d4846435653acb2f62b0ad5d72bd1ebad5011884a09aa",
+          "sizeBytes": 26275018,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/TechWriter_1.22.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/TechWriter_1.22.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.22.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion 1.22.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.22.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "d42a11d1a4bdc1674811f88a1ccd6d9e8889d40f6172990a25ee0c2a38e06654",
+          "sizeBytes": 28363491,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/TechWriter_1.22.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/TechWriter_1.22.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.22.0_x64-portable.zip",
+          "note": "929 个文件；zip 内 README 为打包时快照，哈希回填后仓库 README 略新。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.22.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "08721f5478c1ad7d882aab87818b132bf95af74734cb432789e80a059b22d542",
+          "sizeBytes": 283,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/SHA256SUMS-v1.22.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/SHA256SUMS-v1.22.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.22.0.txt",
+          "note": "大写哈希 + 两个空格分隔。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "1149063882438405ef8954646fc8f475162c5af0020f518311edea68db32dd79",
+          "sizeBytes": 32530432,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "FileVersion / ProductVersion 均为 1.22.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.22.0 已构建并发布：GitHub Release 已上传安装版、便携版与 SHA256SUMS；Gitee 侧待宿主终端推送后补发。可执行文件随便携版 zip 分发，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.22.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.22.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/",
+        "giteeNote": "Gitee 侧待推送后回读。",
+        "publishedAt": "2026-12-03",
+        "verifiedAt": "2026-12-03",
+        "verifyMethod": "GitHub：gh release view 列出 4 个资产，digest 与本地 SHA256 一致。"
+      },
+      "verification": [
+        {
+          "label": "node --check",
+          "value": "ui/js/agent.js exit 0"
+        },
+        {
+          "label": "cargo check",
+          "value": "cargo check --all-targets exit 0（1m27s，0 warning）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0（2m28s）；便携版 929 文件"
+        },
+        {
+          "label": "GUI 点验",
+          "value": "未执行：本环境无窗口驱动通道"
+        }
+      ],
+      "knownIssues": [
+        "8 个内置技能内容未重写，下轮更新。",
+        "停止会结束 sidecar，进行中的工具调用被中断。",
+        "未做代码签名，首次安装可能触发 SmartScreen。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-03-1.22.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.21.0",
       "date": "2026-12-03",

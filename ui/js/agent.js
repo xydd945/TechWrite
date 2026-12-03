@@ -1606,11 +1606,9 @@
     if (!state.started && !state.busy) return;
     api.invoke('agent_stop').then(function () {
       state.started = false;
-      state.sessionId = null;
-      state.rendered = Object.create(null);
       state.pendingCompact = null;
       setBusy(false);
-      appendSystem('已停止本地助手。下一次发送会重新启动。');
+      appendSystem('已停止本地助手。再次发送会在原会话上继续（会话 ' + (state.sessionId ? state.sessionId.slice(0, 8) : '无') + '）。');
     }).catch(function (err) {
       appendSystem('停止失败：' + errorText(err));
     });
@@ -1620,20 +1618,24 @@
     var typed = el.input.value.trim();
     var selection = selectionForSend();
     var text = typed || (selection ? '请解释这段选中内容。' : '');
-    if (!text || state.busy) return;
+    if (!text) return;
+    // 正在回答时发送 = 插话：消息进入 DSH 的 inbox 队列，随当前轮次生效。
+    var interject = !!state.busy && !!state.started;
     var workspace = state.workspaceText;
     var doc = readDocument();
     el.input.value = '';
     updateSendState();
-    append('user', text, selection ? truncate(selection, 300) : '');
-    state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
-    state.activeTrace = null;
-    state.traceRows = Object.create(null);
-    state.liveThinking = null;
-    state.requestStartedAt = Date.now();
-    state.stepStartedAt = Date.now();
-    setBusy(true);
-    var prompt = buildPrompt(text, doc, workspace, selection);
+    append('user', interject ? text + '（插话）' : text, interject || !selection ? '' : truncate(selection, 300));
+    if (!interject) {
+      state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
+      state.activeTrace = null;
+      state.traceRows = Object.create(null);
+      state.liveThinking = null;
+      state.requestStartedAt = Date.now();
+      state.stepStartedAt = Date.now();
+      setBusy(true);
+    }
+    var prompt = interject ? text : buildPrompt(text, doc, workspace, selection);
     ensureStarted().then(function () {
       if (state.sessionId) return null;
       return api.invoke('agent_new_session').then(function (id) {
@@ -1648,7 +1650,7 @@
       });
     }).then(function () {
       if (selection) clearSelection();
-      if (!workspace) return;
+      if (interject || !workspace) return;
       state.workspaceText = '';
       state.workspacePath = state.workspacePath || '';
       updateHint();
@@ -1662,7 +1664,7 @@
 
   function ensureStarted() {
     if (state.started) return Promise.resolve();
-    return api.invoke('agent_start').then(function () {
+    return api.invoke('agent_start', { resumeSession: state.sessionId || null }).then(function () {
       state.started = true;
       updateSendState();
     });
@@ -1928,7 +1930,7 @@
 
   function updateSendState() {
     if (!el.sendButton) return;
-    el.sendButton.disabled = state.busy || (!el.input.value.trim() && !state.selection);
+    el.sendButton.disabled = !el.input.value.trim() && !state.selection;
     el.stopButton.disabled = !state.busy && !state.started;
     el.newButton.disabled = state.busy;
     el.settingsButton.disabled = state.busy;
@@ -1940,6 +1942,16 @@
   function handleEvent(payload) {
     if (!payload || !payload.type) return;
     if (payload.sessionId && state.sessionId && payload.sessionId !== state.sessionId) return;
+
+    if (payload.type === 'session_resumed') {
+      appendSystem('已在原会话上继续（' + String(payload.sessionId || '').slice(0, 8) + '）。');
+      return;
+    }
+    if (payload.type === 'resume_failed') {
+      appendSystem('原会话无法恢复：' + (payload.message || '未知原因') + '。本轮会开新会话。');
+      state.sessionId = null;
+      return;
+    }
 
     if (payload.type === 'status') {
       setBusy(String(payload.status) === 'running');

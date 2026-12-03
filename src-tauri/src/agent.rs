@@ -1374,6 +1374,7 @@ impl AgentState {
         &self,
         app: &tauri::AppHandle,
         workspace: PathBuf,
+        resume_session: Option<String>,
     ) -> Result<(), String> {
         let _guard = self.start_lock.lock().await;
         let same_workspace = self
@@ -1471,6 +1472,37 @@ impl AgentState {
         if let Err(err) = init {
             runtime.stop().await;
             return Err(format!("DSH 初始化失败: {err}"));
+        }
+
+        // 停止后重新拉起进程时，把上一次的会话接回来：session/resume 会加载
+        // 历史并修复被中断的轮次，之后的 session/prompt 才算「接着聊」。
+        if let Some(session_id) = resume_session
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+        {
+            match runtime
+                .request("session/resume", json!({ "sessionId": session_id }), 60)
+                .await
+            {
+                Ok(_) => {
+                    let _ = app.emit(
+                        "agent-event",
+                        json!({ "type": "session_resumed", "sessionId": session_id }),
+                    );
+                }
+                Err(err) => {
+                    // 会话被删/损坏不应该挡住启动：降级为新会话，并如实告知界面。
+                    let _ = app.emit(
+                        "agent-event",
+                        json!({
+                            "type": "resume_failed",
+                            "sessionId": session_id,
+                            "message": err,
+                        }),
+                    );
+                }
+            }
         }
 
         *self.runtime.lock().await = Some(runtime);
@@ -2415,8 +2447,11 @@ pub async fn agent_start(
     app: tauri::AppHandle,
     state: State<'_, AgentState>,
     workspace: State<'_, crate::AppState>,
+    resume_session: Option<String>,
 ) -> Result<(), String> {
-    state.ensure_started(&app, workspace_of(&workspace)?).await
+    state
+        .ensure_started(&app, workspace_of(&workspace)?, resume_session)
+        .await
 }
 
 #[tauri::command]
@@ -2438,7 +2473,7 @@ pub async fn agent_prompt(
         return Err("消息内容为空".to_string());
     }
     state
-        .ensure_started(&app, workspace_of(&workspace)?)
+        .ensure_started(&app, workspace_of(&workspace)?, None)
         .await?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     let mut params = json!({
@@ -2474,7 +2509,7 @@ pub async fn agent_session_resume(
         return Err("会话 ID 为空".to_string());
     }
     state
-        .ensure_started(&app, workspace_of(&workspace)?)
+        .ensure_started(&app, workspace_of(&workspace)?, None)
         .await?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     runtime

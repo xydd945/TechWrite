@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2026-12-03 · v1.22.0
+
+- 新增：AI 助手**停止后可接续**。`agent_start` 新增可选 `resumeSession`，进程拉起并 `initialize` 成功后调用 DSH `session/resume` 接回原会话（加载历史、修复被中断的轮次）；界面停止时不再丢弃会话 id，再次发送会显示「已在原会话上继续（xxxxxxxx）」。恢复失败（会话被删/损坏）不阻断启动，降级为新会话并如实提示。
+- 新增：AI 助手**运行中插话**。回答过程中发送不再被 `state.busy` 拦下，消息以纯文本进入 DSH 的 inbox 队列、随当前轮次生效，气泡标注「（插话）」；发送按钮在忙碌时保持可用，插话不重置统计与计时。
+- 说明：DSH SDK 协议（`dsh-sdk-protocol`）**没有轮次级取消方法**，因此「停止」仍是结束本地 sidecar 进程；接续依赖 `session/resume`，这是协议允许的唯一路径。
+- 测试：`node --check ui/js/agent.js` exit 0；`cargo check --all-targets` exit 0（1m27s）。
+- 未包含：8 个内置技能（`builtin_skills()`）内容未重写，`开发文档.md §6.12` 未回填，留待下一轮。
+
 ## 2026-12-03 · v1.21.0
 
 - 新增：表格 ⇄ CSV / TSV 双向剪贴板（D1）。表格右键新增「复制为 CSV」「从 CSV 粘贴为新表」，排在「添加题注…」之前；序列化按 RFC 4180（行间与末行后 CRLF、单元格含 `,` `"` 或换行时加引号、内部 `"` 双写），解析自动识别制表符（首行含 `\t` 且不含 `,` 时按 TSV），支持末行无换行与引号内换行；失败分支给逐字文案（`没有可解析的内容` / `第 N 行引号未闭合` / `列数不一致：第 N 行 M 列，首行 K 列`）且不改正文；粘贴复用语义插入出口（一次插入 = 一条撤销记录）。取值口径为单元格 `textContent` 且 `<br>` 还原为换行。纯函数在 `ui/js/markdown.js`（`tableToCsv` / `csvToTable` / `rowsToTable`），菜单入口在 `ui/js/app.js` 的 `ctxTableGroups`。
