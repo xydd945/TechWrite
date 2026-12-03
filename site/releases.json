@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-03",
-    "latest": "1.24.1",
+    "latest": "1.24.9",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-04-1.24.9-发布说明.md",
+        "use": "v1.24.9 数据安全修复、主题体系、表格菜单与安装器改造"
+      },
       {
         "name": "docs/reports/2026-12-03-1.24.1-发布说明.md",
         "use": "v1.24.1 保存误报修复与外部改动载入、构建状态与产物清单"
@@ -92,6 +96,123 @@
     }
   },
   "releases": [
+    {
+      "version": "1.24.9",
+      "date": "2026-12-03",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.24.9",
+      "summary": "数据安全（.cir 与工作区）、Ant Design 三主题 + 全局背景图、表格行列菜单修复、Office 风安装器。",
+      "highlights": [
+        "修复：.cir 打开即重写：稳定基线采样 + 用户交互才置脏。",
+        "修复：重装覆盖用户文档：默认工作区改为 文档\\TechWriter，拒绝安装目录作工作区，.cir 写回前留 .bak。",
+        "新增：亮色/暗夜/阅读三主题（AntD token）与自定义全局背景图。",
+        "修复：带题注表格右键缺行列操作（表格优先于图）。",
+        "安装器：Office 风格白底 #0078D4、自绘欢迎页、彩色进度。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.24.9_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "4bdd911c99a6e07195a1131cbd8abc88065731992c3a41bc4d8aac6cf40e2335",
+          "sizeBytes": 26296787,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.9_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion 1.24.9。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.24.9_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "e2b6c73550bf03ec8ceee7efb8b50fdfd7f74f2817df9e3a61acdce78cde32e3",
+          "sizeBytes": 28364588,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/TechWriter_1.24.9_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.24.9_x64-portable.zip",
+          "note": "929 个文件；zip 内 README 为打包时快照。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.24.9.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "cd1c290cdf8f1fb636e5a9b6e46e64be376705769aa44ed0b72c5594bb0f27cf",
+          "sizeBytes": 282,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/SHA256SUMS-v1.24.9.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/SHA256SUMS-v1.24.9.txt",
+          "localPath": "dist/SHA256SUMS-v1.24.9.txt",
+          "note": "大写哈希 + 两个空格分隔。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0b23967b03c1db6d3fff8b87a6d9fab201ac0fed6585a78f793e9f4a464fd27d",
+          "sizeBytes": 32522752,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "FileVersion / ProductVersion 均为 1.24.9；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.24.9 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.9",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.9",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/",
+        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "publishedAt": "2026-12-04",
+        "verifiedAt": "2026-12-04",
+        "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
+      },
+      "verification": [
+        {
+          "label": "Node 回归",
+          "value": "table-edit 12/12、csv-table 13/13、color-span 5/5"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check --all-targets exit 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "tauri build --bundles nsis exit 0"
+        },
+        {
+          "label": "GUI 点验",
+          "value": "未执行：本环境 WebView2 无法创建窗口"
+        }
+      ],
+      "knownIssues": [
+        "1.24.5 启动修复未经真机确认，安装后请先确认界面可点击。",
+        "安装器为中段保留 MUI 的 Office 观感 POC。",
+        "未做代码签名，可能触发 SmartScreen。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-04-1.24.9-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.24.1",
       "date": "2026-12-03",

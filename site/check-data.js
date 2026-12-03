@@ -197,15 +197,15 @@ if (data) {
 
     /* 3. 最新版本 v1.21.0：与发布说明、dist/SHA256SUMS-v1.21.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.24.1';
+    const CURRENT = '1.24.9';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.24.1_x64-setup.exe', sizeBytes: 26284088, sha256: '339bb57819e4ae42987fd5c235fa89e43b747f6bacd24f7aefe59f93ddbff384', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.24.1_x64-portable.zip', sizeBytes: 28363343, sha256: 'd6218f4c57c7181918d502a62d7408a23751f04c6d86105532a81623fa93f555', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.24.1.txt', sizeBytes: 283, sha256: 'fb5219fb505cc7ec2cc006865d816b37d05b9582180e74458549e0d426646874', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 32527872, sha256: '397c874a1f3b387cb32865549c70e852a852fceb46a59d43a6ec515fd70dfccc', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.24.9_x64-setup.exe', sizeBytes: 26296787, sha256: '4bdd911c99a6e07195a1131cbd8abc88065731992c3a41bc4d8aac6cf40e2335', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.24.9_x64-portable.zip', sizeBytes: 28364588, sha256: 'e2b6c73550bf03ec8ceee7efb8b50fdfd7f74f2817df9e3a61acdce78cde32e3', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.24.9.txt', sizeBytes: 282, sha256: 'cd1c290cdf8f1fb636e5a9b6e46e64be376705769aa44ed0b72c5594bb0f27cf', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 32522752, sha256: '0b23967b03c1db6d3fff8b87a6d9fab201ac0fed6585a78f793e9f4a464fd27d', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
