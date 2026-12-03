@@ -131,7 +131,7 @@ Var VersionCompareResult
 !include "shortcuts.nsh"
 
 Name "${PRODUCTNAME}"
-BrandingText "${COPYRIGHT}"
+BrandingText "TechWriter 安装程序"
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -221,6 +221,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 ; Installer pages, must be ordered as they appear
 ; 1. Welcome Page
+!define MUI_WELCOMEPAGE_TITLE "安装 TechWriter"
+!define MUI_WELCOMEPAGE_TEXT "本向导将把 TechWriter 安装到你的电脑。$\r$\n$\r$\nTechWriter 是面向 FPGA 工程师的本地 Markdown 文档工作台：寄存器位域、时序图、电路仿真与单文件 HTML 交付都在同一个窗口里。"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_WELCOME
 
@@ -267,6 +269,9 @@ Page custom PageReinstall PageLeaveReinstall
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut
 ; Show run app after installation.
+!define MUI_FINISHPAGE_TITLE "TechWriter 安装完成"
+!define MUI_FINISHPAGE_TEXT "TechWriter 已安装到你的电脑。$\r$\n$\r$\n点击「完成」退出安装向导。"
+!define MUI_FINISHPAGE_RUN_TEXT "运行 TechWriter"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
