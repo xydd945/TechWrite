@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>dockview smoke</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 13px/1.5 system-ui, sans-serif; }
+  #dock { position: absolute; inset: 0; }
+  .pane { padding: 12px; }
+</style>
+</head>
+<body>
+<div id="dock"></div>
+<script src="vendor/dockview/dockview-core.min.js"></script>
+<script>
+(function () {
+  var ns = window['dockview-core'];
+  if (!ns) { document.body.innerHTML = '<pre>dockview-core 未加载</pre>'; return; }
+  function factory(params) {
+    var el = document.createElement('div');
+    el.className = 'pane';
+    el.textContent = 'panel: ' + JSON.stringify(params && params.id || null);
+    return { element: el, init: function () {}, dispose: function () {} };
+  }
+  var api;
+  try {
+    api = ns.createDockview(document.getElementById('dock'), {
+      createComponent: factory
+    });
+    api.addPanel({ id: 'a', component: 'panel', title: 'A' });
+    api.addPanel({ id: 'b', component: 'panel', title: 'B', position: { direction: 'right' } });
+    api.addPanel({ id: 'c', component: 'panel', title: 'C', position: { direction: 'below' } });
+    document.title = 'dockview smoke OK panels=' + api.panels.length;
+  } catch (e) {
+    document.body.innerHTML = '<pre style="color:#b00">ERROR: ' + (e && e.message ? e.message : e) + '\n' + (e && e.stack ? e.stack : '') + '</pre>';
+  }
+})();
+</script>
+</body>
+</html>

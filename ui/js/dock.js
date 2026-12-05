@@ -50,8 +50,9 @@ window.SF.dock = (function () {
     state.moved = [];
   }
 
-  function componentFactory(params) {
-    var def = PANELS.filter(function (p) { return p.id === params.id; })[0];
+  function componentFactory(options) {
+    var id = (options && (options.id || options.name)) || '';
+    var def = PANELS.filter(function (p) { return p.id === id; })[0];
     var el = document.createElement('div');
     el.className = 'dock-host dock-host-' + (def ? def.id : 'unknown');
     if (def) {
@@ -61,7 +62,7 @@ window.SF.dock = (function () {
         el.appendChild(node);
       }
     }
-    return { element: el };
+    return { element: el, init: function () {}, dispose: function () {} };
   }
 
   function create(el, options) {
@@ -78,7 +79,7 @@ window.SF.dock = (function () {
   }
 
   function buildDefaultLayout(api) {
-    var opts = { component: 'panel' };
+    var opts = { component: 'default' };
     api.addPanel(Object.assign({ id: 'editor', title: '编辑区', params: { id: 'editor' } }, opts));
     api.addPanel(Object.assign({ id: 'files', title: '文件', params: { id: 'files' }, position: { direction: 'left', size: 320 } }, opts));
     api.addPanel(Object.assign({ id: 'outline', title: '大纲', params: { id: 'outline' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
@@ -133,7 +134,7 @@ window.SF.dock = (function () {
     state.root = host;
     try {
       state.api = create(host, Object.assign({
-        components: { panel: componentFactory },
+        createComponent: componentFactory,
         floatingGroupBounds: 'boundedWithinViewport',
         disableFloatingGroups: false
       }, themeOptions()));
