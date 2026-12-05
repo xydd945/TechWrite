@@ -1,38 +1,68 @@
-/* TechWriter 停靠布局（1.26 实验）：用 dockview-core 把侧栏/终端/计算器/编辑器变成可拖拽、可浮动、可标签化的面板。
+/* TechWriter 停靠布局（1.26 实验，dockview-core / MIT）
  *
- * 设计要点：
- * - 只“搬运”现有 DOM 节点，不重建业务界面：面板 id 与元素一一对应，搬过去后原逻辑（terminal.js / calc.js / app.js）继续工作。
- * - 关闭停靠布局时把节点放回原父节点并恢复 hidden，旧布局完全回到原样。
- * - 布局 JSON 存 localStorage（sf-desk-dock-layout），下次开启自动恢复。
+ * 交互对齐 Smart UI 的 Docking Layout：
+ * - 四条边的吸附落点由 dockview 内置（拖标签到边缘高亮）
+ * - 浮动组（floating group）可拖动/缩放
+ * - 布局 JSON 持久化（localStorage）
+ * - 标签溢出由 dockview 的 overflow 处理
+ *
+ * 实现方式：只搬运现有 DOM 节点，不重建界面；关闭时还原父节点与 hidden。
  */
 'use strict';
 window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
-  var state = { api: null, root: null, moved: [], active: false };
+  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null };
 
   var PANELS = [
-    { id: 'files', title: '文件', node: 'files-panel', group: 'left' },
-    { id: 'outline', title: '大纲', node: 'outline-panel', group: 'left' },
-    { id: 'figures', title: '图表', node: 'figures-panel', group: 'left' },
-    { id: 'annot', title: '标注', node: 'annot-panel', group: 'left' },
-    { id: 'terms', title: '术语', node: 'terms-panel', group: 'left' },
-    { id: 'registers', title: '寄存器', node: 'registers-panel', group: 'left' },
-    { id: 'annex', title: '附录', node: 'annex-panel', group: 'left' },
-    { id: 'kb', title: '图谱', node: 'kb-panel', group: 'left' },
-    { id: 'refs', title: '参考', node: 'refs-panel', group: 'left' },
-    { id: 'git', title: 'Git', node: 'git-panel', group: 'left' },
-    { id: 'remote', title: '远程', node: 'remote-panel', group: 'left' },
-    { id: 'control', title: '控制', node: 'control-panel', group: 'right' },
-    { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'right' },
-    { id: 'calc', title: '计算器', node: 'calc-modal', group: 'right' },
-    { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'bottom' },
-    { id: 'editor', title: '编辑区', node: 'workspace', group: 'center', fixed: true }
+    { id: 'files', title: '文件', node: 'files-panel' },
+    { id: 'outline', title: '大纲', node: 'outline-panel' },
+    { id: 'figures', title: '图表', node: 'figures-panel' },
+    { id: 'annot', title: '标注', node: 'annot-panel' },
+    { id: 'terms', title: '术语', node: 'terms-panel' },
+    { id: 'registers', title: '寄存器', node: 'registers-panel' },
+    { id: 'annex', title: '附录', node: 'annex-panel' },
+    { id: 'kb', title: '图谱', node: 'kb-panel' },
+    { id: 'refs', title: '参考', node: 'refs-panel' },
+    { id: 'git', title: 'Git', node: 'git-panel' },
+    { id: 'remote', title: '远程', node: 'remote-panel' },
+    { id: 'control', title: '控制', node: 'control-panel' },
+    { id: 'agent', title: 'AI 助手', node: 'agent-panel' },
+    { id: 'calc', title: '计算器', node: 'calc-modal' },
+    { id: 'terminal', title: '终端', node: 'terminal-panel' },
+    { id: 'editor', title: '编辑区', node: 'workspace' }
   ];
 
   function $(id) { return document.getElementById(id); }
-  function has() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
+  function available() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
+
+  function remember(node) {
+    state.moved.push({ node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
+  }
+  function restore() {
+    state.moved.forEach(function (item) {
+      try {
+        if (item.parent) item.parent.insertBefore(item.node, item.next || null);
+        item.node.classList.toggle('hidden', item.hidden);
+      } catch (err) {}
+    });
+    state.moved = [];
+  }
+
+  function componentFactory(params) {
+    var def = PANELS.filter(function (p) { return p.id === params.id; })[0];
+    var el = document.createElement('div');
+    el.className = 'dock-host dock-host-' + (def ? def.id : 'unknown');
+    if (def) {
+      var node = $(def.node);
+      if (node) {
+        node.classList.remove('hidden');
+        el.appendChild(node);
+      }
+    }
+    return { element: el };
+  }
 
   function create(el, options) {
     if (DV.createDockview) return DV.createDockview(el, options);
@@ -47,65 +77,30 @@ window.SF.dock = (function () {
     return theme ? { theme: theme } : {};
   }
 
-  function defaultLayout() {
-    function tabgroup(ids, size) {
-      return { type: 'tabgroup', size: size, children: ids.map(function (id) { return { type: 'panel', id: id }; }) };
-    }
-    return {
-      root: {
-        type: 'row',
-        children: [
-          { type: 'column', size: 320, children: [tabgroup(['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote'])] },
-          {
-            type: 'column',
-            children: [
-              { type: 'panel', id: 'editor' },
-              tabgroup(['terminal'], 260)
-            ]
-          },
-          { type: 'column', size: 340, children: [tabgroup(['control', 'calc', 'agent'])] }
-        ]
-      }
-    };
-  }
-
-  function rememberOriginal(node) {
-    state.moved.push({ node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
-  }
-
-  function adopt(node) {
-    if (!node) return null;
-    rememberOriginal(node);
-    node.classList.remove('hidden');
-    return node;
-  }
-
-  function restore() {
-    state.moved.forEach(function (item) {
-      try {
-        if (item.parent) item.parent.insertBefore(item.node, item.next || null);
-        item.node.classList.toggle('hidden', item.hidden);
-      } catch (err) {}
-    });
-    state.moved = [];
-  }
-
-  function saveLayout() {
-    if (!state.api) return;
-    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.api.toJSON())); } catch (err) {}
+  function buildDefaultLayout(api) {
+    var opts = { component: 'panel' };
+    api.addPanel(Object.assign({ id: 'editor', title: '编辑区', params: { id: 'editor' } }, opts));
+    api.addPanel(Object.assign({ id: 'files', title: '文件', params: { id: 'files' }, position: { direction: 'left', size: 320 } }, opts));
+    api.addPanel(Object.assign({ id: 'outline', title: '大纲', params: { id: 'outline' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'figures', title: '图表', params: { id: 'figures' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'refs', title: '参考', params: { id: 'refs' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'git', title: 'Git', params: { id: 'git' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'remote', title: '远程', params: { id: 'remote' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'terminal', title: '终端', params: { id: 'terminal' }, position: { direction: 'below', size: 260 } }, opts));
+    api.addPanel(Object.assign({ id: 'control', title: '控制', params: { id: 'control' }, position: { direction: 'right', size: 340 } }, opts));
+    api.addPanel(Object.assign({ id: 'calc', title: '计算器', params: { id: 'calc' }, position: { referencePanel: 'control', direction: 'within' } }, opts));
+    api.addPanel(Object.assign({ id: 'agent', title: 'AI 助手', params: { id: 'agent' }, position: { referencePanel: 'control', direction: 'within' } }, opts));
   }
 
   function enable() {
     if (state.active) return true;
-    if (!has()) { if (SF.toast) SF.toast('停靠框架未加载（ui/vendor/dockview）'); return false; }
-    var main = $('main');
-    if (!main) return false;
-    var root = document.createElement('div');
-    root.id = 'dock-root';
-    root.className = 'dock-root';
-    document.body.appendChild(root);
+    if (!available()) { if (SF.toast) SF.toast('停靠框架未加载（ui/vendor/dockview）'); return false; }
+    var host = document.createElement('div');
+    host.id = 'dock-root';
+    host.className = 'dock-root';
+    document.body.appendChild(host);
     document.body.classList.add('dock-mode');
-    state.root = root;
+
     var exitBtn = document.createElement('button');
     exitBtn.id = 'dock-exit';
     exitBtn.type = 'button';
@@ -116,89 +111,85 @@ window.SF.dock = (function () {
     document.body.appendChild(exitBtn);
     state.exitBtn = exitBtn;
 
-    var nodes = {};
-    PANELS.forEach(function (p) { nodes[p.id] = adopt($(p.node)); });
+    var floatBtn = document.createElement('button');
+    floatBtn.id = 'dock-float';
+    floatBtn.type = 'button';
+    floatBtn.className = 'dock-exit dock-float';
+    floatBtn.textContent = '浮动当前面板';
+    floatBtn.title = '把当前面板变成可拖动/缩放的浮动窗口';
+    floatBtn.addEventListener('click', function () {
+      try {
+        var panel = state.api && state.api.activePanel;
+        if (!panel || !state.api.addFloatingGroup) { if (SF.toast) SF.toast('当前没有可浮动的面板'); return; }
+        state.api.addFloatingGroup(panel, { x: 160, y: 120, width: 720, height: 420 });
+      } catch (err) {
+        if (SF.toast) SF.toast('浮动失败：' + (err && err.message ? err.message : err));
+      }
+    });
+    document.body.appendChild(floatBtn);
+    state.floatBtn = floatBtn;
 
+    state.moved = [];
+    state.root = host;
     try {
-      state.api = create(root, Object.assign({
-        disableFloatingGroups: false,
+      state.api = create(host, Object.assign({
+        components: { panel: componentFactory },
         floatingGroupBounds: 'boundedWithinViewport',
-        components: { panel: panelRenderer }
+        disableFloatingGroups: false
       }, themeOptions()));
     } catch (err) {
-      document.body.classList.remove('dock-mode');
-      if (root.parentNode) root.parentNode.removeChild(root);
+      cleanupDom();
       restore();
       if (SF.toast) SF.toast('停靠布局初始化失败：' + (err && err.message ? err.message : err));
       return false;
     }
 
-    state.api.onDidLayoutChange(saveLayout);
+    state.api.onDidLayoutChange(function () {
+      try { state.saved = state.api.toJSON(); localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.saved)); } catch (err) {}
+    });
 
-    var saved = null;
-    try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch (err) {}
     var restored = false;
-    if (saved) {
-      try { state.api.fromJSON(saved); restored = true; } catch (err) { restored = false; }
-    }
+    try {
+      var raw = localStorage.getItem(LAYOUT_KEY);
+      if (raw) { state.api.fromJSON(JSON.parse(raw)); restored = true; }
+    } catch (err) { restored = false; }
     if (!restored) {
-      try { state.api.fromJSON(defaultLayout()); } catch (err) {
-        PANELS.forEach(function (p) {
-          if (p.fixed) return;
-          try {
-            state.api.addPanel({
-              id: p.id,
-              component: 'panel',
-              title: p.title,
-              params: { id: p.id }
-            });
-          } catch (e2) {}
-        });
+      try { buildDefaultLayout(state.api); } catch (err) {
+        if (SF.toast) SF.toast('默认停靠布局创建失败：' + (err && err.message ? err.message : err));
       }
     }
 
     state.active = true;
-    if (SF.dock.onChange) SF.dock.onChange(true);
     return true;
   }
 
-  function panelRenderer(params) {
-    var def = PANELS.filter(function (p) { return p.id === params.id; })[0];
-    var el = document.createElement('div');
-    el.className = 'dock-panel-body';
-    if (def) {
-      var node = $(def.node);
-      if (node) el.appendChild(node);
-    }
-    return {
-      element: el,
-      init: function () {},
-      dispose: function () {}
-    };
+  function cleanupDom() {
+    if (state.exitBtn && state.exitBtn.parentNode) state.exitBtn.parentNode.removeChild(state.exitBtn);
+    if (state.floatBtn && state.floatBtn.parentNode) state.floatBtn.parentNode.removeChild(state.floatBtn);
+    state.exitBtn = null;
+    state.floatBtn = null;
+    if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
+    state.root = null;
+    document.body.classList.remove('dock-mode');
   }
 
   function disable() {
     if (!state.active) return;
-    try { saveLayout(); } catch (err) {}
     try { if (state.api) state.api.dispose(); } catch (err) {}
     state.api = null;
-    if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
-    state.root = null;
-    document.body.classList.remove('dock-mode');
-    if (state.exitBtn && state.exitBtn.parentNode) state.exitBtn.parentNode.removeChild(state.exitBtn);
-    state.exitBtn = null;
+    cleanupDom();
     restore();
     state.active = false;
-    if (SF.dock.onChange) SF.dock.onChange(false);
   }
 
   function toggle(force) {
     var want = typeof force === 'boolean' ? force : !state.active;
-    return want ? enable() : (disable(), true);
+    if (want) return enable();
+    disable();
+    return true;
   }
 
   function init() {
-    if (!has()) return;
     var btn = document.getElementById('dock-toggle');
     if (btn) {
       btn.setAttribute('aria-pressed', 'false');
@@ -206,19 +197,6 @@ window.SF.dock = (function () {
         var ok = toggle();
         if (ok) btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
       });
-    }
-    // 注册面板组件（dockview 通过 component 名找到反序列化模板）
-    // 组件在 create 之后通过 api 使用，这里只暴露 renderer 供后续挂载。
-    state.renderer = panelRenderer;
-    // 主题切换时同步 dockview 主题
-    if (window.MutationObserver) {
-      new window.MutationObserver(function () {
-        if (!state.active || !state.api) return;
-        var opts = themeOptions();
-        if (opts.theme && state.api.updateOptions) {
-          try { state.api.updateOptions(opts); } catch (err) {}
-        }
-      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
   }
 
@@ -229,7 +207,6 @@ window.SF.dock = (function () {
     disable: disable,
     toggle: toggle,
     isActive: function () { return state.active; },
-    available: has,
-    renderer: panelRenderer
+    available: available
   };
 })();
