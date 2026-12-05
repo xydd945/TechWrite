@@ -1985,3 +1985,8 @@ body.term-resizing{cursor:ns-resize;user-select:none}
 .pdf-actions button{font:inherit;padding:4px 12px;border:1px solid var(--line);border-radius:6px;
   background:var(--paper-2);color:var(--ink);cursor:pointer}
 .pdf-actions button:hover{border-color:var(--accent);color:var(--accent)}
+
+/* 1.25.1 修复：代码视图行号必须保留换行，并与 .code-highlight 的行高/内边距对齐 */
+#code-lines{white-space:pre;text-align:right;overflow:hidden;
+  padding:14px 8px 40px;line-height:1.75;
+  font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale))}

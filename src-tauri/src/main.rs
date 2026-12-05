@@ -33,10 +33,16 @@ struct Entry {
     mtime: u64,
 }
 
-const TEXT_EXTENSIONS: [&str; 11] = [
+const TEXT_EXTENSIONS: &[&str] = &[
     "md", "markdown", "mdown", "txt",
-    "v", "sv", "vh", "svh",
-    "c", "cpp", "h",
+    // HDL / C 家族（原有）
+    "v", "sv", "vh", "svh", "c", "cpp", "h",
+    // 通用代码文件（1.25.1 起与前端 CODE_EXT 对齐）
+    "cc", "cxx", "hpp", "hh", "py", "pyw", "js", "mjs", "cjs", "jsx",
+    "ts", "tsx", "rs", "go", "java", "kt", "kts", "cs", "rb", "php",
+    "lua", "r", "m", "sh", "bash", "zsh", "ps1", "bat", "cmd",
+    "sql", "json", "jsonc", "yaml", "yml", "toml", "ini", "conf", "cfg",
+    "xml", "xsd", "css", "scss", "less", "tcl", "vhd", "vhdl",
 ];
 /// 文件树展示工作区里的所有普通文件；能否打开由前端按类型判断。
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];

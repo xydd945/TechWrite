@@ -16,9 +16,15 @@ window.SF.createWorkspace = function (options) {
   var loaded = Object.create(null);
   var expanded = Object.create(null);
   var supported = {
-    md: 1, html: 1,
+    md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
-    c: 1, cpp: 1, h: 1, cir: 1, drawio: 1, dio: 1,
+    c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
+    py: 1, pyw: 1, js: 1, mjs: 1, cjs: 1, jsx: 1, ts: 1, tsx: 1,
+    rs: 1, go: 1, java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
+    sh: 1, bash: 1, zsh: 1, ps1: 1, bat: 1, cmd: 1,
+    sql: 1, json: 1, jsonc: 1, yaml: 1, yml: 1, toml: 1, ini: 1, conf: 1, cfg: 1,
+    xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1,
+    cir: 1, drawio: 1, dio: 1,
     pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1
   };
 
