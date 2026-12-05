@@ -14,7 +14,9 @@ window.SF.terminal = (function () {
     ready: false,
     bound: false,
     themeObserver: null,
-    fitTimer: 0
+    fitTimer: 0,
+    dock: 'bottom',
+    floating: null
   };
   var els = {};
   var FONT_FAMILY = "'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace";
@@ -106,13 +108,173 @@ window.SF.terminal = (function () {
   function showPanel() {
     if (!els.panel) return;
     els.panel.classList.remove('hidden');
-    if (document.body) document.body.classList.add('term-open');
+    if (document.body && state.dock === 'bottom' && !state.floating) document.body.classList.add('term-open');
   }
 
   function hidePanel() {
     if (!els.panel) return;
     els.panel.classList.add('hidden');
     if (document.body) document.body.classList.remove('term-open');
+  }
+
+  /* ---------- 停靠 / 浮动 / 高度拖拽 ---------- */
+  function termHost() { return $('terminal-view-host'); }
+  function applyTermHeight(px) {
+    var h = Math.max(120, Math.min(window.innerHeight * 0.72, px));
+    document.documentElement.style.setProperty('--term-h', Math.round(h) + 'px');
+    return Math.round(h);
+  }
+  function syncDock() {
+    var panel = els.panel || $('terminal-panel');
+    if (!panel) return;
+    var host = termHost();
+    if (state.dock === 'left' && host) {
+      if (panel.parentNode !== host) host.appendChild(panel);
+      panel.classList.add('in-sidebar');
+      panel.classList.toggle('hidden', !state.terms.length);
+    } else {
+      if (panel.parentNode !== document.body) document.body.appendChild(panel);
+      panel.classList.remove('in-sidebar');
+      if (!state.terms.length) panel.classList.add('hidden');
+    }
+    var empty = $('terminal-view-empty');
+    if (empty) empty.classList.toggle('hidden', state.terms.length > 0);
+    scheduleFit();
+  }
+  function setDock(mode) {
+    state.dock = mode === 'left' ? 'left' : 'bottom';
+    try { localStorage.setItem('sf-desk-term-dock', state.dock); } catch (err) {}
+    syncDock();
+  }
+  function toggleDock() { setDock(state.dock === 'left' ? 'bottom' : 'left'); }
+  /* 首次切到「终端」侧栏视图时自动停靠到侧栏；用户手动选过底部则尊重记忆。 */
+  function ensureSideDock() {
+    try { if (localStorage.getItem('sf-desk-term-dock')) return; } catch (err) { return; }
+    setDock('left');
+  }
+  function activeTerm() {
+    var entry = findTerm(state.activeUid);
+    if (!entry && state.terms.length) entry = state.terms[state.terms.length - 1];
+    return entry || null;
+  }
+  /* 浮动窗口：脱离 dock，可拖动标题、拉伸右下角；再次点击按钮收回 dock。 */
+  function setFloating(on, rect) {
+    var panel = els.panel;
+    if (!panel) return;
+    if (on) {
+      panel.classList.add('floating');
+      if (panel.parentNode !== document.body) document.body.appendChild(panel);
+      panel.classList.remove('hidden');
+      if (document.body) document.body.classList.remove('term-open');
+      var r = rect || state.floating || { left: 120, top: 120, width: 760, height: 360 };
+      panel.style.left = r.left + 'px';
+      panel.style.top = r.top + 'px';
+      panel.style.width = r.width + 'px';
+      panel.style.height = r.height + 'px';
+      state.floating = r;
+      try { localStorage.setItem('sf-desk-term-float', JSON.stringify(r)); } catch (err) {}
+    } else {
+      panel.classList.remove('floating');
+      panel.style.left = panel.style.top = panel.style.width = panel.style.height = '';
+      state.floating = null;
+      syncDock();
+      showPanel();
+    }
+    scheduleFit();
+  }
+  function toggleFloating() { setFloating(!state.floating); }
+  function initFloatingDrag() {
+    var panel = els.panel;
+    var head = panel && panel.querySelector('.terminal-head');
+    if (!panel || !head) return;
+    var drag = null;
+    head.addEventListener('pointerdown', function (event) {
+      if (!state.floating) return;
+      if (event.target.closest('button')) return;
+      var rect = panel.getBoundingClientRect();
+      drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+      panel.classList.add('dragging');
+      try { head.setPointerCapture(event.pointerId); } catch (err) {}
+      event.preventDefault();
+    });
+    head.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      var left = Math.max(0, Math.min(window.innerWidth - 120, drag.left + event.clientX - drag.x));
+      var top = Math.max(0, Math.min(window.innerHeight - 80, drag.top + event.clientY - drag.y));
+      panel.style.left = Math.round(left) + 'px';
+      panel.style.top = Math.round(top) + 'px';
+      event.preventDefault();
+    });
+    var endDrag = function () {
+      if (!drag) return;
+      drag = null;
+      panel.classList.remove('dragging');
+      var rect = panel.getBoundingClientRect();
+      state.floating = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      try { localStorage.setItem('sf-desk-term-float', JSON.stringify(state.floating)); } catch (err) {}
+    };
+    head.addEventListener('pointerup', endDrag);
+    head.addEventListener('pointercancel', endDrag);
+    var grip = panel.querySelector('.terminal-resize-grip');
+    var resizing = null;
+    if (grip) {
+      grip.addEventListener('pointerdown', function (event) {
+        if (!state.floating) return;
+        var rect = panel.getBoundingClientRect();
+        resizing = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
+        try { grip.setPointerCapture(event.pointerId); } catch (err) {}
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      grip.addEventListener('pointermove', function (event) {
+        if (!resizing) return;
+        var width = Math.max(320, resizing.width + event.clientX - resizing.x);
+        var height = Math.max(160, resizing.height + event.clientY - resizing.y);
+        panel.style.width = Math.round(width) + 'px';
+        panel.style.height = Math.round(height) + 'px';
+        scheduleFit();
+        event.preventDefault();
+      });
+      var endResize = function () {
+        if (!resizing) return;
+        resizing = null;
+        var rect = panel.getBoundingClientRect();
+        state.floating = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        try { localStorage.setItem('sf-desk-term-float', JSON.stringify(state.floating)); } catch (err) {}
+        scheduleFit();
+      };
+      grip.addEventListener('pointerup', endResize);
+      grip.addEventListener('pointercancel', endResize);
+    }
+  }
+  function initDockResize() {
+    var handle = $('terminal-resize');
+    if (!handle || !els.panel) return;
+    var drag = null;
+    handle.addEventListener('pointerdown', function (event) {
+      if (state.floating || state.dock === 'left') return;
+      var rect = els.panel.getBoundingClientRect();
+      drag = { y: event.clientY, height: rect.height || 220 };
+      handle.setPointerCapture(event.pointerId);
+      document.body.classList.add('term-resizing');
+      event.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      applyTermHeight(drag.height + (drag.y - event.clientY));
+      scheduleFit();
+      event.preventDefault();
+    });
+    var stop = function () {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove('term-resizing');
+      var cur = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--term-h')) || 220;
+      try { localStorage.setItem('sf-desk-term-h', String(Math.round(cur))); } catch (err) {}
+      scheduleFit();
+    };
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
   }
 
   /* 用等宽字体测量一个字符单元；容器不可见 / 无布局（测试环境）时退回默认 80×24。 */
@@ -415,6 +577,25 @@ window.SF.terminal = (function () {
     });
     if (els.tabs) els.tabs.addEventListener('click', onTabClick);
     window.addEventListener('resize', scheduleFit);
+    var dockBtn = $('terminal-dock');
+    if (dockBtn) dockBtn.addEventListener('click', function (event) { event.preventDefault(); toggleDock(); });
+    var floatBtn = $('terminal-detach');
+    if (floatBtn) floatBtn.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
+    var sideDock = $('terminal-view-dock');
+    if (sideDock) sideDock.addEventListener('click', function (event) { event.preventDefault(); setDock('bottom'); });
+    var sideDetach = $('terminal-view-detach');
+    if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
+    initDockResize();
+    initFloatingDrag();
+    try {
+      var savedDock = localStorage.getItem('sf-desk-term-dock');
+      if (savedDock === 'left' || savedDock === 'bottom') state.dock = savedDock;
+      var savedH = parseInt(localStorage.getItem('sf-desk-term-h') || '', 10);
+      if (savedH > 0) applyTermHeight(savedH);
+      var savedFloat = JSON.parse(localStorage.getItem('sf-desk-term-float') || 'null');
+      if (savedFloat && savedFloat.width) state.floating = savedFloat;
+    } catch (err) {}
+    syncDock();
     bindRemoteTermEvent();
     watchTheme();
   }
@@ -424,6 +605,12 @@ window.SF.terminal = (function () {
   return {
     init: init,
     openTerminal: openTerminal,
+    syncDock: syncDock,
+    ensureSideDock: ensureSideDock,
+    setDock: setDock,
+    toggleDock: toggleDock,
+    toggleFloating: toggleFloating,
+    activeTerm: activeTerm,
     closeSession: closeSession,
     closeAll: closeAll,
     count: function () { return state.terms.length; },

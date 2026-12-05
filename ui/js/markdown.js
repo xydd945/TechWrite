@@ -1155,6 +1155,7 @@ window.SF.markdown = (function () {
     applyDefinitionLists(root);
     applyScripts(root);
     applyCircuitFigures(root);
+    if (SF.highlightCodeBlocks) SF.highlightCodeBlocks(root);
   }
 
   function render(source) {

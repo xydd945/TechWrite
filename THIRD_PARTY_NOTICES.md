@@ -77,3 +77,12 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可证全文：[licenses/circuitjs-GPL-2.0.txt](licenses/circuitjs-GPL-2.0.txt)
 - 本地副本：ui/circuitjs/
 - 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；在编译后的 `circuitjs117/circuitjs-DVDxoNUg.js` 的 `setupJSInterface` 中增加只读 `getSelectedElement` 方法，用于读取当前选中元件，不修改仿真逻辑。详见 ui/circuitjs/SOURCE.txt。
+
+## highlight.js
+
+- 来源：<https://github.com/highlightjs/highlight.js>（11.11.1，common 构建）
+- 作者：Josh Goebel 与贡献者
+- 许可：BSD-3-Clause
+- 许可全文：`ui/vendor/highlight/LICENSE`
+- 本地副本：`ui/vendor/highlight/highlight.min.js`、`ui/vendor/highlight/hljs-techwriter.css`（主题桥接，自制）
+- 说明：仅用于代码块与代码视图的语法高亮；语言子集为 common 构建，无网络请求、无 CDN。

@@ -431,8 +431,38 @@ window.SF = (function () {
     while (i < n && /[uUlLfF]/.test(src.charAt(i))) i += 1;
     return i;
   }
+  /* highlight.js 语言别名：把扩展名归一到 hljs 的语言名。 */
+  var HLJS_ALIASES = {
+    py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
+    ts: 'typescript', tsx: 'typescript', rs: 'rust', go: 'go', kt: 'kotlin', kts: 'kotlin',
+    cs: 'csharp', sh: 'bash', zsh: 'bash', shell: 'bash', yml: 'yaml', ps1: 'powershell',
+    c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp',
+    sv: 'verilog', svh: 'verilog', v: 'verilog', vh: 'verilog', verilog: 'verilog', systemverilog: 'verilog',
+    md: 'markdown', markdown: 'markdown', toml: 'ini', conf: 'ini', cfg: 'ini', htm: 'xml', html: 'xml',
+    r: 'r', m: 'objectivec', lua: 'lua', rb: 'ruby', php: 'php', sql: 'sql', jsonc: 'json',
+    bat: 'batch', cmd: 'batch', tcl: 'tcl', vhd: 'vhdl', vhdl: 'vhdl'
+  };
+  function hljsLangName(lang) {
+    var key = String(lang == null ? '' : lang).toLowerCase().trim();
+    if (!key) return '';
+    return HLJS_ALIASES[key] || key;
+  }
   /* 返回可直接插入 <code> 的转义 HTML。 */
   function highlightCode(text, lang) {
+    var src0 = String(text == null ? '' : text);
+    var hdl0 = lang === 'verilog' || lang === 'systemverilog';
+    var lib = window.hljs;
+    if (!hdl0 && lib && typeof lib.highlight === 'function') {
+      var name = hljsLangName(lang);
+      try {
+        if (name && lib.getLanguage && lib.getLanguage(name)) {
+          return lib.highlight(src0, { language: name, ignoreIllegals: true }).value;
+        }
+        if (!name && typeof lib.highlightAuto === 'function') {
+          return lib.highlightAuto(src0).value;
+        }
+      } catch (err) { /* 回退到自研高亮 */ }
+    }
     var src = String(text == null ? '' : text);
     var hdl = lang === 'verilog' || lang === 'systemverilog';
     var keywords = hdl ? HDL_KEYWORDS : C_KEYWORDS;
@@ -524,11 +554,21 @@ window.SF = (function () {
     return out;
   }
 
+  /* 预览里的围栏代码块：交给 highlight.js 就地染色（含 auto 检测）。 */
+  function highlightCodeBlocks(root) {
+    if (!root || !window.hljs || typeof window.hljs.highlightElement !== 'function') return;
+    var nodes = root.querySelectorAll('pre code');
+    for (var i = 0; i < nodes.length; i += 1) {
+      try { window.hljs.highlightElement(nodes[i]); } catch (err) {}
+    }
+  }
+
   return {
     THEMES: THEMES,
     $: $, $$: $$,
     escapeHtml: escapeHtml,
     highlightCode: highlightCode,
+    highlightCodeBlocks: highlightCodeBlocks,
     debounce: debounce,
     idleDebounce: idleDebounce,
     clamp: clamp,

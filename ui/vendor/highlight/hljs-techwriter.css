@@ -1,0 +1,125 @@
+/* highlight.js 主题桥接：把 hljs 的 token 映射到应用主题变量。
+   亮色（paper/sepia）与暗色（dark）各一套，随 html[data-theme] 切换，不依赖外部 CSS。 */
+.hljs {
+  color: var(--ink, #2f2a25);
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--ink-3, #8f8578);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-type {
+  color: #8b3a9e;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: #2f7d4f;
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: #a6571f;
+}
+.hljs-title,
+.hljs-section,
+.hljs-title.function_ {
+  color: #1f5f9e;
+}
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params {
+  color: #7a4b1e;
+}
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: #0f6f7a;
+}
+.hljs-attr,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: #8a5a00;
+}
+.hljs-meta,
+.hljs-doctag,
+.hljs-tag {
+  color: #6a6a6a;
+}
+.hljs-deletion {
+  color: #b03a2e;
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .hljs {
+  color: var(--ink, #e8e2d9);
+}
+html[data-theme="dark"] .hljs-comment,
+html[data-theme="dark"] .hljs-quote {
+  color: var(--ink-3, #9a9186);
+}
+html[data-theme="dark"] .hljs-keyword,
+html[data-theme="dark"] .hljs-selector-tag,
+html[data-theme="dark"] .hljs-literal,
+html[data-theme="dark"] .hljs-type {
+  color: #d9a6e8;
+}
+html[data-theme="dark"] .hljs-string,
+html[data-theme="dark"] .hljs-regexp,
+html[data-theme="dark"] .hljs-addition,
+html[data-theme="dark"] .hljs-attribute,
+html[data-theme="dark"] .hljs-meta .hljs-string {
+  color: #9ecf9a;
+}
+html[data-theme="dark"] .hljs-number,
+html[data-theme="dark"] .hljs-symbol,
+html[data-theme="dark"] .hljs-bullet,
+html[data-theme="dark"] .hljs-link,
+html[data-theme="dark"] .hljs-selector-attr,
+html[data-theme="dark"] .hljs-selector-pseudo {
+  color: #e8b37a;
+}
+html[data-theme="dark"] .hljs-title,
+html[data-theme="dark"] .hljs-section,
+html[data-theme="dark"] .hljs-title.function_ {
+  color: #8ec7f0;
+}
+html[data-theme="dark"] .hljs-variable,
+html[data-theme="dark"] .hljs-template-variable,
+html[data-theme="dark"] .hljs-params {
+  color: #e6c39a;
+}
+html[data-theme="dark"] .hljs-built_in,
+html[data-theme="dark"] .hljs-class .hljs-title,
+html[data-theme="dark"] .hljs-title.class_ {
+  color: #7fd6c8;
+}
+html[data-theme="dark"] .hljs-attr,
+html[data-theme="dark"] .hljs-property,
+html[data-theme="dark"] .hljs-selector-class,
+html[data-theme="dark"] .hljs-selector-id {
+  color: #f0cf8e;
+}
+html[data-theme="dark"] .hljs-meta,
+html[data-theme="dark"] .hljs-doctag,
+html[data-theme="dark"] .hljs-tag {
+  color: #a9a093;
+}
+html[data-theme="dark"] .hljs-deletion {
+  color: #e88f84;
+}

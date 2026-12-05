@@ -6,6 +6,7 @@
 <title>TechWriter</title>
 <link rel="stylesheet" href="css/doc-theme.css">
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
+<link rel="stylesheet" href="vendor/highlight/hljs-techwriter.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/listmap.css">
 <link rel="stylesheet" href="css/table-resize.css">
@@ -105,6 +106,14 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="12" rx="1.6"/><path d="M7 9.5l2.5 2L7 13.5M12 13.5h4M8 20h8"/></svg>
     <span class="ab-label">远程</span>
   </button>
+  <button class="activity" type="button" data-view="terminal" title="终端" aria-label="终端" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 14.5H17"/></svg>
+    <span class="ab-label">终端</span>
+  </button>
+  <button class="activity" type="button" data-view="calc" title="程序员计算器" aria-label="程序员计算器" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7.5h8M8 12h1.5M12 12h1.5M16 12h.5M8 15.5h1.5M12 15.5h1.5M16 15.5h.5M8 19h1.5M12 19h1.5M16 19h.5"/></svg>
+    <span class="ab-label">计算器</span>
+  </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
@@ -118,6 +127,26 @@
     <button id="side-collapse" type="button" title="收起侧栏" aria-label="收起侧栏">‹</button>
   </div>
   <div id="side-body">
+    <div id="terminal-view-panel" class="side-panel hidden">
+      <div class="panel-head">
+        <span class="ttl">终端</span>
+        <span class="term-view-actions">
+          <button id="terminal-view-dock" type="button" title="停靠到底部面板">停靠底部</button>
+          <button id="terminal-view-detach" type="button" title="在独立窗口中打开">独立窗口</button>
+        </span>
+      </div>
+      <div id="terminal-view-host" class="terminal-view-host"></div>
+      <div id="terminal-view-empty" class="tree-empty">先在「远程」面板连接 SSH 主机，再打开终端。</div>
+    </div>
+
+    <div id="calc-view-panel" class="side-panel hidden">
+      <div class="panel-head">
+        <span class="ttl">程序员计算器</span>
+        <button id="calc-view-float" type="button" title="在浮动窗口中打开">浮动</button>
+      </div>
+      <div id="calc-view-host" class="calc-view-host"></div>
+    </div>
+
     <div id="files-panel" class="side-panel">
       <div class="ws-head">
         <div class="ws-title">
@@ -589,13 +618,17 @@
 </main>
 
 <section id="terminal-panel" class="terminal-panel hidden" aria-label="远端终端">
+  <div id="terminal-resize" class="terminal-resize" role="separator" aria-orientation="horizontal" aria-label="调整终端高度" title="向上拖动可拉高终端"></div>
   <div class="terminal-head">
     <div id="terminal-tabs" class="terminal-tabs" role="tablist" aria-label="终端列表"></div>
     <div class="terminal-actions">
+      <button id="terminal-dock" type="button" title="在侧栏与底部之间切换停靠" aria-label="切换终端停靠位置">⇅</button>
+      <button id="terminal-detach" type="button" title="在独立窗口中打开终端" aria-label="独立窗口打开终端">⧉</button>
       <button id="terminal-new" type="button" title="新建远端终端" aria-label="新建远端终端">＋</button>
     </div>
   </div>
   <div id="terminal-body" class="terminal-body"></div>
+  <div class="terminal-resize-grip" title="拖动改变浮动窗口大小" aria-hidden="true"></div>
 </section>
 
 <div id="editor-scrollbar" class="is-empty" role="scrollbar" aria-controls="main" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -2078,6 +2111,7 @@
 <script src="vendor/wavedrom-skin-default.js"></script>
 <script src="vendor/mermaid.min.js"></script>
 <script src="vendor/xterm/xterm.js"></script>
+<script src="vendor/highlight/highlight.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>

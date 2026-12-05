@@ -419,14 +419,27 @@
   var VIEW_LABEL = { wysiwyg: '渲染视图', source: 'Markdown 源码', split: '并排视图' };
   var TEXT_EXT = { md: 1, markdown: 1, mdown: 1, txt: 1 };
   var IMAGE_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1 };
-  var CODE_EXT = { v: 1, vh: 1, sv: 1, svh: 1, c: 1, cpp: 1, h: 1 };
+  var CODE_EXT = {
+    v: 1, vh: 1, sv: 1, svh: 1, c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
+    py: 1, pyw: 1, js: 1, mjs: 1, cjs: 1, jsx: 1, ts: 1, tsx: 1, rs: 1, go: 1,
+    java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
+    sh: 1, bash: 1, zsh: 1, ps1: 1, bat: 1, cmd: 1,
+    sql: 1, json: 1, jsonc: 1, yaml: 1, yml: 1, toml: 1, ini: 1, conf: 1, cfg: 1,
+    xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1
+  };
   var BROWSER_EXT = { html: 1, htm: 1 };
   var CODE_LABEL = {
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
-    c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
+    c: 'C', h: 'C/C++ 头文件', cpp: 'C++', cc: 'C++', cxx: 'C++', hpp: 'C++ 头文件', hh: 'C++ 头文件',
+    py: 'Python', pyw: 'Python', js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'React JSX',
+    ts: 'TypeScript', tsx: 'React TSX', rs: 'Rust', go: 'Go', java: 'Java', kt: 'Kotlin', kts: 'Kotlin',
+    cs: 'C#', rb: 'Ruby', php: 'PHP', lua: 'Lua', r: 'R', m: 'Objective-C',
+    sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', bat: '批处理', cmd: '批处理',
+    sql: 'SQL', json: 'JSON', jsonc: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', conf: '配置', cfg: '配置',
+    xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git', 'remote'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent', 'terminal', 'calc'];
+  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git', 'remote', 'terminal', 'calc'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
@@ -488,7 +501,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -710,11 +723,19 @@
   function isCodeDoc() { return docLoaded && current.kind === 'code'; }
   function isTempDoc() { return !!current.temp; }
   function autoAddTemp() { return read(AUTO_ADD_TEMP_KEY) === '1'; }
+  var CODE_LANG = {
+    v: 'verilog', vh: 'verilog', sv: 'systemverilog', svh: 'systemverilog',
+    c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp',
+    py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
+    ts: 'typescript', tsx: 'typescript', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin', kts: 'kotlin',
+    cs: 'csharp', rb: 'ruby', php: 'php', lua: 'lua', r: 'r', m: 'objectivec',
+    sh: 'bash', bash: 'bash', zsh: 'bash', ps1: 'powershell', bat: 'batch', cmd: 'batch',
+    sql: 'sql', json: 'json', jsonc: 'json', yaml: 'yaml', yml: 'yaml', toml: 'ini', ini: 'ini', conf: 'ini', cfg: 'ini',
+    xml: 'xml', xsd: 'xml', css: 'css', scss: 'scss', less: 'less', tcl: 'tcl', vhd: 'vhdl', vhdl: 'vhdl'
+  };
   function codeLangOf(path) {
     var ext = SF.extname(path);
-    return ext === 'v' || ext === 'vh' ? 'verilog' :
-      ext === 'sv' || ext === 'svh' ? 'systemverilog' :
-        ext === 'c' || ext === 'h' ? 'c' : 'cpp';
+    return CODE_LANG[ext] || '';
   }
   function codeLabelOf(path) {
     return CODE_LABEL[SF.extname(path)] || '代码';
@@ -728,6 +749,8 @@
   function panelEl(name) {
     if (!name) return null;
     if (name === 'control') return document.getElementById('control-panel');
+    if (name === 'terminal') return document.getElementById('terminal-view-panel');
+    if (name === 'calc') return document.getElementById('calc-view-panel');
     return document.getElementById(name + '-panel');
   }
   /* 活动栏角标：数字改为安静的灰色小字，数量同时显示在侧栏标题里。
@@ -803,7 +826,8 @@
       pool.appendChild(control);
     }
     updateSideTitle();
-    $$('.activity[data-view]').forEach(function (button) {
+    syncDockedPanels();
+    $('.activity[data-view]').forEach(function (button) {
       var active = button.getAttribute('data-view') === leftView && !sidebarHidden;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -812,6 +836,43 @@
     if (select) select.value = rightView;
     document.body.classList.toggle('sb-hidden', sidebarHidden);
   }
+  /* 计算器：切到「计算器」视图时把浮动弹窗收进侧栏（同一 DOM，状态不丢）；
+     切走时放回 body 并隐藏，浮动入口（控制面板的「程序员计算器…」）不受影响。 */
+  function syncCalcPanel() {
+    var modal = document.getElementById('calc-modal');
+    var host = document.getElementById('calc-view-host');
+    if (!modal || !host) return;
+    var wantDock = leftView === 'calc' && !sidebarHidden;
+    if (wantDock) {
+      if (modal.parentNode !== host) host.appendChild(modal);
+      modal.classList.remove('hidden');
+      modal.classList.add('calc-docked');
+    } else if (modal.classList.contains('calc-docked')) {
+      modal.classList.remove('calc-docked');
+      if (modal.parentNode !== document.body) document.body.appendChild(modal);
+      modal.classList.add('hidden');
+    }
+  }
+  function syncDockedPanels() {
+    if (window.SF && SF.terminal && SF.terminal.syncDock) {
+      if (leftView === 'terminal' && !sidebarHidden && SF.terminal.ensureSideDock) SF.terminal.ensureSideDock();
+      SF.terminal.syncDock();
+    }
+    syncCalcPanel();
+    var floatBtn = document.getElementById('calc-view-float');
+    if (floatBtn && !floatBtn.dataset.bound) {
+      floatBtn.dataset.bound = '1';
+      floatBtn.addEventListener('click', function (event) {
+        event.preventDefault();
+        var modal = document.getElementById('calc-modal');
+        if (!modal) return;
+        modal.classList.remove('calc-docked');
+        document.body.appendChild(modal);
+        modal.classList.remove('hidden');
+      });
+    }
+  }
+
   function applySidebar(hidden) {
     sidebarHidden = !!hidden;
     if (!sidebarHidden && !leftView) leftView = 'files';
@@ -2555,7 +2616,7 @@
     captureCurrent();
     if (current.path && !current.temp && !current.remote) saveAnnotations();
     var remoteKind = kindOf(info.remotePath);
-    if (remoteKind !== 'md' && remoteKind !== 'code') remoteKind = 'code';
+    if (remoteKind !== 'md' && remoteKind !== 'code' && remoteKind !== 'pdf') remoteKind = 'code';
     var tab = {
       path: fullPath,
       title: titleFromMarkdown(info.content, info.remotePath),
@@ -2742,6 +2803,13 @@
 
   function buildPdfLayer(tab) {
     var layer = document.createElement('div');
+    if (tab.remote) {
+      var remoteNote = document.createElement('div');
+      remoteNote.className = 'viewer-note';
+      remoteNote.textContent = '远端 PDF 暂不支持内嵌预览：请先用「下载」保存到本地，再打开。';
+      layer.appendChild(remoteNote);
+      return layer;
+    }
     var frame = document.createElement('iframe');
     frame.className = 'pdf-frame';
     frame.title = tab.fileName || SF.basename(tab.path);
@@ -2749,8 +2817,31 @@
     layer.appendChild(frame);
     var note = document.createElement('div');
     note.className = 'viewer-note';
-    note.textContent = '若内嵌预览为空白，请确认系统默认 PDF 阅读器可用。';
+    note.textContent = '若内嵌预览为空白，请用下面的按钮交给系统默认 PDF 程序打开。';
     layer.appendChild(note);
+    var actions = document.createElement('div');
+    actions.className = 'pdf-actions';
+    var reload = document.createElement('button');
+    reload.type = 'button';
+    reload.textContent = '重新加载预览';
+    reload.addEventListener('click', function () {
+      try { frame.src = frame.src; } catch (err) {}
+    });
+    actions.appendChild(reload);
+    var external = document.createElement('button');
+    external.type = 'button';
+    external.textContent = '用系统默认程序打开';
+    external.addEventListener('click', function () {
+      if (!tab.path || !api.openPath) {
+        SF.toast('无法交给系统程序：缺少文件路径');
+        return;
+      }
+      api.openPath(tab.path).catch(function (err) {
+        SF.toast('打开失败：' + (err && err.message ? err.message : err));
+      });
+    });
+    actions.appendChild(external);
+    layer.appendChild(actions);
     return layer;
   }
   function renderViewer(tab) {
@@ -10502,6 +10593,14 @@
   function paintGutter() {
     ensureGutterDom();
     if (!lnInner) return;
+    /* 远程文档可能在源码面板尚未布局时写入：宽为 0 量不到真实行高，
+       会让 1~99 行号全部叠在顶部。这里直接放弃本次绘制并置脏，
+       等切到源码视图 / ResizeObserver / 滚动时重新量。 */
+    if (!source || source.clientWidth < 1 || lineNumbers.offsetParent === null) {
+      lnTopsWidth = 0;
+      lnTopsFor = '';
+      return;
+    }
     var lines = source.value.split('\n');
     if (lnInner.childElementCount !== lines.length) {
       var frag = document.createDocumentFragment();
