@@ -3,9 +3,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-03",
-    "latest": "1.24.9",
+    "generatedAt": "2026-12-05",
+    "latest": "1.25.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-04-1.25.0-发布说明.md",
+        "use": "v1.25.0 Remote-SSH v1（bootstrap/远端工作区/PTY 终端/端口转发/双平台 server）、构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-04-1.24.9-发布说明.md",
         "use": "v1.24.9 数据安全修复、主题体系、表格菜单与安装器改造"
@@ -96,6 +100,142 @@
     }
   },
   "releases": [
+    {
+      "version": "1.25.0",
+      "date": "2026-12-05",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.25.0",
+      "summary": "SFTP 远程升级为 VS Code Remote-SSH 形态：SSH 连接后自动安装/启动远端 techwriter-server，提供远端工作区、PTY 终端与端口转发；Windows + Linux 双平台 server，失败自动降级 SFTP。",
+      "highlights": [
+        "远端 server 自动 bootstrap：探测平台 → SFTP 上传到 ~/.techwriter-server/1.25.0/（Unix 755）→ --stdio 启动 → hello 校验 protocol=1 与版本 1.25.0。",
+        "远端工作区：fs.list/stat/read/write/mkdir/rename/remove 与 exec；写带 baseMtime/baseSize 冲突检测，远端被改过先提示、force 才覆盖；编辑器远端标签 Ctrl+S 走远端保存。",
+        "远端终端：PTY + 底部 xterm.js 面板，多标签、新建/关闭、随窗口 resize、主题跟随 data-theme；Windows 默认 powershell.exe -NoLogo，Unix 用 $SHELL（回退 /bin/bash）。",
+        "端口转发：本地 127.0.0.1:<port>（0 = 随机）→ 远端 host:port，添加前 direct-tcpip 探针，每条连接独立通道，删除即释放监听。",
+        "降级：server 上传/启动失败、hello 版本不匹配或远端平台不支持时，自动回退 SFTP 浏览、上传下载与编辑，并显示失败原因。",
+        "随包分发 Windows x64 与 Linux x64（musl 静态）server；修复 Windows 远端 C:/ 盘符与 UNC 路径被当成相对路径的解析问题。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.25.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "e3a203d87fa75e35d599339cd7b60ac0a9198c54d26cd0c30189642ed4fa7750",
+          "sizeBytes": 28080534,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.25.0_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.0；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.25.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "774a460aae50dae90e6b6bb5bbefac20e163baf22b86ba6d54b76852a021349d",
+          "sizeBytes": 30744694,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.25.0_x64-portable.zip",
+          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与新增的 techwriter-server/（两平台 server 与安装后 resource_dir 布局一致）；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.25.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "dafd2d62a05790f8de4ed1d528501baefceba100f3832f9f9ef40fa6b129f550",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/SHA256SUMS-v1.25.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/SHA256SUMS-v1.25.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.25.0.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "d05fcdb4ad24a114462508c4d99b28842f0d5b4906ba418fb08614ef850a6f24",
+          "sizeBytes": 36269568,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.25.0；未单独上传，随便携版 zip 分发。"
+        }
+      ],
+      "assetNote": "v1.25.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链 HEAD 均 HTTP 200 且 Content-Length 与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.25.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/",
+        "giteeNote": "Gitee Release id 1412527；3 个附件上传均 HTTP 201，直链 HEAD HTTP 200 且 Content-Length 与本机一致。",
+        "publishedAt": "2026-12-05",
+        "verifiedAt": "2026-12-05",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产，size 与 §4 实测逐字节一致，3 条直链 HEAD HTTP 200 且 Content-Length 一致；Gitee：API 回读 release id 1412527，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（4m30s）；tauri build --bundles nsis exit 0，FileVersion / ProductVersion 1.25.0"
+        },
+        {
+          "label": "客户端 cargo test",
+          "value": "91 passed / 0 failed（含修复后的 CHANGELOG EOL 用例，1.09s）"
+        },
+        {
+          "label": "协议/服务端 E2E",
+          "value": "test-remote-server.js 18/18；门控 remote_ssh_e2e 通过（SSH 认证→上传→启动→hello→fs 冲突→term→direct-tcpip→断开清理）"
+        },
+        {
+          "label": "前端",
+          "value": "test-remote.js 30/30、test-remote-contract.js 8/8；Node 全量 26 套 289 项 0 失败"
+        },
+        {
+          "label": "cargo check",
+          "value": "exit 0，0 warning"
+        },
+        {
+          "label": "产物",
+          "value": "安装版 28,080,534 B、便携版 30,744,694 B（933 条目）、SHA256SUMS 284 B；两条通道 6 条直链 HEAD HTTP 200"
+        },
+        {
+          "label": "真机",
+          "value": "本机沙箱无法创建 WebView2 窗口，未做应用内手工点验；真实 OpenSSH sshd 与 Linux 实机未覆盖（见已知限制）"
+        }
+      ],
+      "knownIssues": [
+        "R-1：前端未消费 remote-status，服务器意外断开时终端标签与转发规则不会自动清理，需手动断开/重连（计划 v1.25.1）。",
+        "S-1：mkdir/rename/remove/exec 只有后端命令层，界面无入口；本版不宣称「完整远端文件管理」。",
+        "OBS-3：未在真实 OpenSSH sshd 上验证（用 ssh2 测试服务 + TCP 桥覆盖同一协议栈）；OBS-4：Linux server 未在实机运行。",
+        "终端 fit 为字体测量实现（vendor 的 xterm 未含 addon-fit），极端缩放或自定义字体下可能 ±1 列误差。",
+        "本机构建环境无法启动 WebView2 窗口，未做应用内手工点验；未做代码签名，首次安装可能触发 SmartScreen 提示。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-04-1.25.0-发布说明.md"
+        },
+        {
+          "label": "远程 SSH 测试报告",
+          "path": "docs/reports/2026-12-04-remote-ssh-测试报告.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.24.9",
       "date": "2026-12-03",
