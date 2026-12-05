@@ -2017,3 +2017,9 @@ body.dock-mode #main{position:static}
   font:inherit;box-shadow:0 6px 18px var(--shadow)}
 .dock-exit:hover{border-color:var(--accent);color:var(--accent)}
 .dock-float{top:132px}
+
+/* dock 模式：让 dock 根独占内容区，避免 #main 白底盖住 */
+body.dock-mode #main,body.dock-mode #tabbar{display:none!important}
+body.dock-mode .dock-root{z-index:200}
+
+.dock-exit{z-index:300}

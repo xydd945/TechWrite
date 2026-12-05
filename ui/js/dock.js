@@ -160,7 +160,9 @@ window.SF.dock = (function () {
       }
     }
 
-    state.active = true;
+    try { if (state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
+    try { exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ' 面板]'; } catch (e) {}
+    state.active = true; /* 诊断 */
     return true;
   }
 
