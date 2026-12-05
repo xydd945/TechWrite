@@ -125,6 +125,7 @@ window.SF.terminal = (function () {
     return Math.round(h);
   }
   function syncDock() {
+    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
     var panel = els.panel || $('terminal-panel');
     if (!panel) return;
     var host = termHost();

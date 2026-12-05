@@ -1990,3 +1990,18 @@ body.term-resizing{cursor:ns-resize;user-select:none}
 #code-lines{white-space:pre;text-align:right;overflow:hidden;
   padding:14px 8px 40px;line-height:1.75;
   font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale))}
+/* 1.26 实验：dockview 停靠布局 */
+body.dock-mode #activitybar,body.dock-mode #sidebar,body.dock-mode #rightbar{display:none}
+body.dock-mode #main{position:static}
+.dock-root{position:fixed;top:84px;left:0;right:0;bottom:0;z-index:60;background:var(--paper)}
+.dock-root .dock-panel-body{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column}
+.dock-root .dock-panel-body>#workspace,.dock-root .dock-panel-body>#workspace.mode-source{flex:1;min-height:0;position:relative}
+.dock-root .dock-panel-body>#terminal-panel{position:static;left:auto;right:auto;bottom:auto;height:100%;flex:1;box-shadow:none;border-top:0}
+.dock-root .dock-panel-body>#terminal-panel .terminal-resize{display:none}
+.dock-root .dock-panel-body>#calc-modal{position:static;inset:auto;width:100%;max-width:none;height:auto;max-height:none;border:0;box-shadow:none}
+.dock-root .side-panel{flex:1;min-height:0;overflow:auto}
+.dock-root .side-panel.hidden{display:flex}
+.dock-exit{position:fixed;top:92px;right:12px;z-index:80;padding:6px 12px;border-radius:8px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;
+  font:inherit;box-shadow:0 6px 18px var(--shadow)}
+.dock-exit:hover{border-color:var(--accent);color:var(--accent)}

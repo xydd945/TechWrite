@@ -799,6 +799,7 @@
   }
   initActivityBadges();
   function applyViews() {
+    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
     var leftPanel = panelEl(leftView);
     var rightPanel = panelEl(rightView);
     var sideBody = document.getElementById('side-body');
@@ -854,6 +855,7 @@
     }
   }
   function syncDockedPanels() {
+    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
     if (window.SF && SF.terminal && SF.terminal.syncDock) {
       if (leftView === 'terminal' && !sidebarHidden && SF.terminal.ensureSideDock) SF.terminal.ensureSideDock();
       SF.terminal.syncDock();

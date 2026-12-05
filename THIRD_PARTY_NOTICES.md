@@ -86,3 +86,11 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可全文：`ui/vendor/highlight/LICENSE`
 - 本地副本：`ui/vendor/highlight/highlight.min.js`、`ui/vendor/highlight/hljs-techwriter.css`（主题桥接，自制）
 - 说明：仅用于代码块与代码视图的语法高亮；语言子集为 common 构建，无网络请求、无 CDN。
+
+## dockview-core
+
+- 来源：<https://github.com/dockview/dockview>（dockview-core 8.11.1）
+- 许可：MIT
+- 许可全文：`ui/vendor/dockview/LICENCE.md`
+- 本地副本：`ui/vendor/dockview/dockview-core.min.js`
+- 说明：停靠布局（面板拖拽 / 标签 / 浮动组）框架；无网络请求，纯离线分发。
