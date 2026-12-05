@@ -96,6 +96,102 @@ window.SF.api = (function () {
     profileGet: function () { return invoke('profile_get'); },
     profileSet: function (profile) { return invoke('profile_set', { profile: profile }); },
     profilePublish: function (profile) { return invoke('profile_publish', { profile: profile }); },
-    profileUsers: function () { return invoke('profile_users'); }
+    profileUsers: function () { return invoke('profile_users'); },
+    sshProfileList: function () { return invoke('ssh_profile_list'); },
+    sshProfileSave: function (profile) { return invoke('ssh_profile_save', { profile: profile }); },
+    sshProfileDelete: function (id) { return invoke('ssh_profile_delete', { id: id }); },
+    sshConnect: function (request) { return invoke('ssh_connect', { request: request }); },
+    sshDisconnect: function (sessionId) { return invoke('ssh_disconnect', { sessionId: sessionId }); },
+    sshListDir: function (sessionId, path) {
+      return invoke('ssh_list_dir', { sessionId: sessionId, path: path });
+    },
+    sshReadFile: function (sessionId, path) {
+      return invoke('ssh_read_file', { sessionId: sessionId, path: path });
+    },
+    sshWriteFile: function (sessionId, path, content, baseMtime, baseSize, force) {
+      return invoke('ssh_write_file', {
+        sessionId: sessionId, path: path, content: content,
+        baseMtime: baseMtime, baseSize: baseSize, force: !!force
+      });
+    },
+    sshDownload: function (sessionId, remotePath, localDir) {
+      return invoke('ssh_download', {
+        sessionId: sessionId, remotePath: remotePath, localDir: localDir
+      });
+    },
+    sshUpload: function (sessionId, localPath, remotePath) {
+      return invoke('ssh_upload', {
+        sessionId: sessionId, localPath: localPath, remotePath: remotePath
+      });
+    },
+    /* Remote-SSH：连接后由远端 techwriter-server 提供工作区文件/exec 能力。
+       参数命名与 spec §4 一致；fs.read/write 的 content 为 base64（remote-proto 契约）。 */
+    remoteConnect: function (request) { return invoke('remote_connect', { request: request }); },
+    remoteDisconnect: function (sessionId) {
+      return invoke('remote_disconnect', { sessionId: sessionId });
+    },
+    remoteFsStat: function (sessionId, path) {
+      return invoke('remote_fs_stat', { sessionId: sessionId, path: path });
+    },
+    remoteFsList: function (sessionId, path) {
+      return invoke('remote_fs_list', { sessionId: sessionId, path: path });
+    },
+    remoteFsRead: function (sessionId, path) {
+      return invoke('remote_fs_read', { sessionId: sessionId, path: path });
+    },
+    remoteFsWrite: function (sessionId, path, content, baseMtime, baseSize, force) {
+      return invoke('remote_fs_write', {
+        sessionId: sessionId, path: path, content: content,
+        baseMtime: baseMtime, baseSize: baseSize, force: !!force
+      });
+    },
+    remoteFsMkdir: function (sessionId, path) {
+      return invoke('remote_fs_mkdir', { sessionId: sessionId, path: path });
+    },
+    remoteFsRename: function (sessionId, from, to) {
+      return invoke('remote_fs_rename', { sessionId: sessionId, from: from, to: to });
+    },
+    remoteFsRemove: function (sessionId, path, recursive) {
+      return invoke('remote_fs_remove', {
+        sessionId: sessionId, path: path, recursive: !!recursive
+      });
+    },
+    remoteExec: function (sessionId, command, maxBytes) {
+      return invoke('remote_exec', {
+        sessionId: sessionId, command: command, maxBytes: maxBytes
+      });
+    },
+    /* Remote-SSH 终端：data 均为 base64（term/open 由服务端分配 termId）。 */
+    remoteTermOpen: function (sessionId, cols, rows, shell) {
+      return invoke('remote_term_open', {
+        sessionId: sessionId, cols: cols, rows: rows, shell: shell || null
+      });
+    },
+    remoteTermWrite: function (sessionId, termId, data) {
+      return invoke('remote_term_write', {
+        sessionId: sessionId, termId: termId, data: data
+      });
+    },
+    remoteTermResize: function (sessionId, termId, cols, rows) {
+      return invoke('remote_term_resize', {
+        sessionId: sessionId, termId: termId, cols: cols, rows: rows
+      });
+    },
+    remoteTermClose: function (sessionId, termId) {
+      return invoke('remote_term_close', { sessionId: sessionId, termId: termId });
+    },
+    /* 端口转发：本地 127.0.0.1:localPort → 远端 remoteHost:remotePort（Rust 侧监听）。 */
+    remoteForwardAdd: function (sessionId, localPort, remoteHost, remotePort) {
+      return invoke('remote_forward_add', {
+        sessionId: sessionId, localPort: localPort,
+        remoteHost: remoteHost, remotePort: remotePort
+      });
+    },
+    remoteForwardRemove: function (sessionId, ruleId) {
+      return invoke('remote_forward_remove', { sessionId: sessionId, ruleId: ruleId });
+    },
+    remoteForwardList: function (sessionId) {
+      return invoke('remote_forward_list', { sessionId: sessionId });
+    }
   };
 })();

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TechWriter",
-  "version": "1.24.11",
+  "version": "1.25.0",
   "identifier": "com.techwriter.desk",
   "build": {
     "frontendDist": "../ui"
@@ -29,7 +29,8 @@
     ],
     "resources": {
       "resources/billion-context": "billion-context",
-      "resources/ai-tools": "ai-tools"
+      "resources/ai-tools": "ai-tools",
+      "resources/techwriter-server": "techwriter-server"
     },
     "publisher": "wymvelyaten",
     "copyright": "Copyright (C) 2026 wymvelyaten",

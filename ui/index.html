@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TechWriter</title>
 <link rel="stylesheet" href="css/doc-theme.css">
+<link rel="stylesheet" href="vendor/xterm/xterm.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/listmap.css">
 <link rel="stylesheet" href="css/table-resize.css">
@@ -99,6 +100,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M8.2 6.8L15.8 7.7M6 16c4-1 6-4 7.5-6.2"/></svg>
     <span class="ab-badge" id="git-count">0</span>
     <span class="ab-label">Git</span>
+  </button>
+  <button class="activity" type="button" data-view="remote" title="远程" aria-label="远程 SSH 工作区" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="12" rx="1.6"/><path d="M7 9.5l2.5 2L7 13.5M12 13.5h4M8 20h8"/></svg>
+    <span class="ab-label">远程</span>
   </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
@@ -382,6 +387,49 @@
       </div>
     </div>
 
+    <div id="remote-panel" class="side-panel hidden">
+      <div class="panel-head">
+        <span class="ttl">远程</span>
+        <div class="panel-actions">
+          <button id="remote-new" type="button" title="新建 SSH 连接">+ 连接</button>
+          <button id="remote-refresh" type="button" title="刷新">⟳</button>
+        </div>
+      </div>
+      <div id="remote-list"></div>
+      <div id="remote-empty" class="tree-empty">还没有保存的连接。<br>点击「+ 连接」填写 SSH 主机。连接后会自动部署远端 techwriter-server，提供工作区浏览/编辑与终端能力；server 不可用时回退到 SFTP 浏览/编辑。</div>
+      <div id="remote-error" class="remote-error hidden" role="alert"></div>
+      <div id="remote-session" class="hidden">
+        <div class="remote-session-head">
+          <span id="remote-session-label" class="remote-session-label">—</span>
+          <button id="remote-disconnect" type="button">断开</button>
+        </div>
+        <div id="remote-status" class="remote-status hidden"></div>
+        <div class="remote-path">
+          <button id="remote-up" type="button" title="上一级目录" aria-label="上一级目录">↑</button>
+          <input id="remote-cwd" type="text" spellcheck="false" placeholder="/home/user" aria-label="远端路径">
+          <button id="remote-go" type="button">转到</button>
+        </div>
+        <div class="remote-toolbar">
+          <button id="remote-upload" type="button" title="上传本地文件到当前目录">上传…</button>
+          <button id="remote-download" type="button" title="下载当前目录到本地">下载目录…</button>
+          <button id="remote-terminal" type="button" title="新建远端终端" class="hidden">终端</button>
+        </div>
+        <div id="remote-tree" class="remote-tree"></div>
+        <div id="remote-forward" class="remote-forward hidden">
+          <div class="rf-title">端口转发 <small>本地 127.0.0.1 → 远端</small></div>
+          <div class="rf-form">
+            <input id="rf-local" type="number" min="0" max="65535" placeholder="本地端口 0=随机" aria-label="本地端口">
+            <input id="rf-port" type="number" min="1" max="65535" placeholder="远端端口" aria-label="远端端口">
+            <input id="rf-host" type="text" value="127.0.0.1" placeholder="远端 host" aria-label="远端主机">
+            <button id="rf-add" type="button">添加转发</button>
+          </div>
+          <div id="rf-error" class="rf-error hidden" role="alert"></div>
+          <div id="rf-list" class="rf-list"></div>
+        </div>
+      </div>
+      <div class="annot-tip">打开远端 Markdown 后可像本地文件一样编辑，Ctrl+S 写回远端（Remote-SSH 走 remote_fs_write，SFTP 降级走 ssh_write_file）；密码与私钥口令只用于本次连接，不会保存到磁盘。</div>
+    </div>
+
   </div>
 </aside>
 <div id="sb-resize" role="separator" aria-orientation="vertical" aria-label="调整侧栏宽度" tabindex="0"></div>
@@ -539,6 +587,16 @@
     <span class="foot-right"><span id="sel-count"></span><span id="word-count"></span></span>
   </footer>
 </main>
+
+<section id="terminal-panel" class="terminal-panel hidden" aria-label="远端终端">
+  <div class="terminal-head">
+    <div id="terminal-tabs" class="terminal-tabs" role="tablist" aria-label="终端列表"></div>
+    <div class="terminal-actions">
+      <button id="terminal-new" type="button" title="新建远端终端" aria-label="新建远端终端">＋</button>
+    </div>
+  </div>
+  <div id="terminal-body" class="terminal-body"></div>
+</section>
 
 <div id="editor-scrollbar" class="is-empty" role="scrollbar" aria-controls="main" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
   <div id="editor-scrollbar-thumb"></div>
@@ -1939,6 +1997,74 @@
     <div class="drop-overlay-hint">Markdown / 纯文本会导入当前文件夹并打开，图片等素材请用编辑器内的插入功能</div>
   </div>
 </div>
+<div id="remote-dialog" class="reg-modal hidden" role="dialog" aria-label="SSH 连接">
+  <div class="annot-editor-title">SSH 连接</div>
+  <div class="term-editor-row">
+    <label class="field-label">名称
+      <input id="remote-name" type="text" placeholder="例如：构建机">
+    </label>
+    <label class="field-label">主机
+      <input id="remote-host" type="text" placeholder="192.168.1.10 或 example.com">
+    </label>
+  </div>
+  <div class="term-editor-row three">
+    <label class="field-label">端口
+      <input id="remote-port" type="number" min="1" max="65535" value="22">
+    </label>
+    <label class="field-label">用户名
+      <input id="remote-user" type="text" placeholder="root">
+    </label>
+    <label class="field-label">认证方式
+      <select id="remote-auth-kind">
+        <option value="password">密码</option>
+        <option value="key">私钥</option>
+      </select>
+    </label>
+  </div>
+  <div id="remote-key-row" class="hidden">
+    <label class="field-label">私钥文件
+      <input id="remote-key" type="text" placeholder="C:\Users\you\.ssh\id_ed25519">
+    </label>
+    <button id="remote-key-pick" class="remote-browse" type="button">浏览…</button>
+  </div>
+  <label class="field-label" id="remote-password-row">密码
+    <input id="remote-password" type="password" autocomplete="off">
+  </label>
+  <label class="field-label hidden" id="remote-passphrase-row">私钥口令（可选）
+    <input id="remote-passphrase" type="password" autocomplete="off">
+  </label>
+  <label class="git-check"><input type="checkbox" id="remote-save-profile" checked> 保存连接（不保存密码与口令）</label>
+  <div class="annot-editor-btns">
+    <button id="remote-cancel" type="button">取消</button>
+    <button id="remote-connect" type="button">连接</button>
+  </div>
+</div>
+
+<div id="remote-auth-dialog" class="reg-modal hidden" role="dialog" aria-label="SSH 认证">
+  <div class="annot-editor-title" id="remote-auth-title">连接</div>
+  <label class="field-label" id="remote-auth-pass-row">密码
+    <input id="remote-auth-pass" type="password" autocomplete="off">
+  </label>
+  <label class="field-label hidden" id="remote-auth-passphrase-row">私钥口令（可选）
+    <input id="remote-auth-passphrase" type="password" autocomplete="off">
+  </label>
+  <div class="annot-editor-btns">
+    <button id="remote-auth-cancel" type="button">取消</button>
+    <button id="remote-auth-ok" type="button">连接</button>
+  </div>
+</div>
+
+<div id="remote-trust" class="reg-modal hidden" role="dialog" aria-label="主机指纹确认">
+  <div class="annot-editor-title">首次连接确认</div>
+  <p id="remote-trust-text" class="remote-trust-text"></p>
+  <code id="remote-trust-fp" class="remote-fp"></code>
+  <p class="settings-hint">信任后指纹会记录在本机；之后若服务器指纹变化，连接会被阻止。</p>
+  <div class="annot-editor-btns">
+    <button id="remote-trust-cancel" type="button">取消</button>
+    <button id="remote-trust-ok" type="button">信任并连接</button>
+  </div>
+</div>
+
 <input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 
@@ -1951,6 +2077,7 @@
 <script src="vendor/wavedrom.js"></script>
 <script src="vendor/wavedrom-skin-default.js"></script>
 <script src="vendor/mermaid.min.js"></script>
+<script src="vendor/xterm/xterm.js"></script>
 <script src="js/core.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
@@ -1986,6 +2113,8 @@
 <script src="js/viewer-persist.js"></script>
 <script src="js/decimal-error.js"></script>
 <script src="js/app.js"></script>
+<script src="js/remote.js"></script>
+<script src="js/terminal.js"></script>
 <script src="js/fpga-calc.js"></script>
 <script src="js/float-bits.js"></script>
 <script src="js/fixed-point.js"></script>

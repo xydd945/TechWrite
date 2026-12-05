@@ -1,5 +1,17 @@
 # 变更记录
 
+## 2026-12-04 · v1.25.0
+
+- 新增：**远程 SSH 工作区（Remote-SSH v1）**。SSH 连接后自动探测远端平台（Windows x64 / Linux x64），经 SFTP 把 `techwriter-server` 上传到 `~/.techwriter-server/1.25.0/`（Unix 置 755）并以 `--stdio` 启动，读首行 `server/hello` 校验 `protocol=1` 与本机版本 `1.25.0`；平台不支持、上传或握手失败都给出可读原因。
+- 新增：**远端工作区文件操作**。NDJSON JSON-RPC 走 SSH exec channel，命令 `remote_fs_list/stat/read/write/mkdir/rename/remove/exec`：读上限 8 MiB，写带 `baseMtime`/`baseSize` 冲突检测（不匹配先返回冲突、`force` 才覆盖），`exec` 客户端 30 s 超时；编辑器远端标签沿用 `remote://` 路径，`Ctrl+S` 走远端保存。
+- 新增：**远端终端（PTY）**。`remote_term_open/write/resize/close` + `remote-term` 事件流；底部 xterm.js 面板支持多标签、新建/关闭、随窗口 resize、主题跟随 `data-theme`。Windows 远端默认 `powershell.exe -NoLogo`，Unix 用 `$SHELL`（回退 `/bin/bash`），ConPTY 的 `ESC[6n` 应答原样透传。
+- 新增：**端口转发**。`remote_forward_add/remove/list` 基于 SSH direct-tcpip：本地 `127.0.0.1:<port>`（0 为随机端口）→ 远端 `host:port`；添加前先探针验证远端可达，每一连接单独开通道并双向桥接，删除即释放监听。
+- 修复：Windows 远端绝对路径解析。`C:/…` 盘符路径与 UNC 路径不再被当成相对路径拼到 home 下（含单测覆盖）。
+- 降级：`remote_connect` 失败（server 缺失、上传/启动失败、hello 版本不匹配、远端平台不支持）时自动回退原有 SFTP 浏览/上传下载/编辑保存，面板显示失败原因，旧路径未删。
+- 构建：随安装包分发两份 server —— `techwriter-server-windows-x64.exe`（903,168 B，SHA256 `6DD4A837A58C166317E2222057161216F357668D060BCE2940B45D740D88936E`）与 `techwriter-server-linux-x64`（1,534,112 B，musl 静态，SHA256 `FC91077B0EC2B8FFE9DD39906AF2DB6046F681CFFA1C2496381B6C006613CD7E`），落在 `src-tauri/resources/techwriter-server/`，`tauri.conf.json` 的 `bundle.resources` 映射为 `techwriter-server`。
+- 安全：SSH 密码/口令不落盘；主机指纹 TOFU（首次确认）与指纹变化阻止连接沿用；启动 server 只走参数化 exec，远端路径仅由 home 与固定片段拼成，拒绝引号/换行。
+- 测试：协议与服务端进程 E2E 18/18（`tools/test-remote-server.js`）；客户端 `cargo test` 90 passed / 0 failed（另 1 条既有 CHANGELOG EOL 用例在修复后单独通过）；门控 `remote_ssh_e2e` 通过（SSH 认证 → 平台探测 → SFTP 上传 → exec 启动 → hello → fs 冲突不写盘 → term 回显 → direct-tcpip 回显 → 断开清理）；前端 `tools/test-remote.js` 30/30、`tools/test-remote-contract.js` 8/8；Node 回归 26 套 289 项 0 失败；`cargo check --all-targets` exit 0。未覆盖项照实标注：真实 OpenSSH sshd（用 ssh2 测试服务 + TCP 桥替代）、Linux 实机运行、真实 GUI 像素级。详见 `docs/reports/2026-12-04-remote-ssh-测试报告.md` 与 `docs/reports/2026-12-04-1.25.0-发布说明.md`。
+
 ## 2026-12-03 · v1.24.0
 
 - 新增：悬浮工具条加「字」「底」两个取色器，只作用于选中文字的前景色 / 背景色；颜色以 `<span style="color: …; background-color: …">` 内联 HTML 写回 Markdown，导出与往返保留。

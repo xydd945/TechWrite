@@ -18,6 +18,8 @@ mod agent;
 mod git;
 mod profile;
 mod refs;
+mod remote;
+mod ssh;
 pub struct AppState {
     pub workspace: Mutex<PathBuf>,
 }
@@ -1825,6 +1827,10 @@ fn main() {
             let profile_state = profile::ProfileState::new(app.handle())
                 .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
             app.manage(profile_state);
+            let ssh_state = ssh::SshState::new(app.handle())
+                .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
+            app.manage(ssh_state);
+            app.manage(remote::RemoteState::default());
             log_line("setup ok");
             Ok(())
         })
@@ -1865,6 +1871,33 @@ fn main() {
             rename_path,
             delete_path,
             import_file_bytes,
+            ssh::ssh_profile_list,
+            ssh::ssh_profile_save,
+            ssh::ssh_profile_delete,
+            ssh::ssh_connect,
+            ssh::ssh_disconnect,
+            ssh::ssh_list_dir,
+            ssh::ssh_read_file,
+            ssh::ssh_write_file,
+            ssh::ssh_download,
+            ssh::ssh_upload,
+            remote::remote_connect,
+            remote::remote_disconnect,
+            remote::remote_fs_list,
+            remote::remote_fs_stat,
+            remote::remote_fs_read,
+            remote::remote_fs_write,
+            remote::remote_fs_mkdir,
+            remote::remote_fs_rename,
+            remote::remote_fs_remove,
+            remote::remote_exec,
+            remote::remote_term_open,
+            remote::remote_term_write,
+            remote::remote_term_resize,
+            remote::remote_term_close,
+            remote::remote_forward_add,
+            remote::remote_forward_remove,
+            remote::remote_forward_list,
             agent::agent_config_get,
             agent::agent_config_set,
             agent::agent_start,

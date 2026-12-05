@@ -8,6 +8,7 @@
 - 标准 Markdown，文档可以直接进 Git 仓库
 - 寄存器、时序图、Mermaid、电路图、表格题注和交叉引用都能直接渲染
 - 内置程序员计算器（整数 / 浮点 / 定点三种模式：QWORD/DWORD/WORD/BYTE、有符号补码、HEX/DEC/OCT/BIN、64 位位网格；IEEE-754 binary16/bfloat16/binary32/binary64 编解码与字段检查；自定义 Qm.n 定点换算、舍入与饱和，位网格用暖色/冷色与实线/虚线区分整数位与小数位；十进制转位模式时显示转换误差（绝对值 + LSB / ULP））
+- 远程 SSH 工作区：连上 SSH 主机后自动上传并启动 `techwriter-server`，远端目录浏览、编辑保存、PTY 终端与端口转发（Windows x64 / Linux x64 远端）；server 不可用时自动降级为 SFTP 浏览/编辑
 - 文档默认不出本机；只有主动使用 AI 助手时才会调用所配置的模型
 
 <p align="center">
@@ -38,12 +39,19 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.24.9
+### 2. TechWriter v1.25.0
 
-- **安装版**：运行 `TechWriter_1.24.9_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.24.9_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.25.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.25.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.24.9 已构建并发布（2026-12-04），GitHub 与 Gitee 双平台均已上线。校验值如下（`Get-FileHash -Algorithm SHA256` 实测），以下直链均经 HTTP 200 实测且字节数与本机一致：
+v1.25.0 的代码、版本号与文档已收口，安装包与便携版**待构建**；下表在构建完成后用 `Get-Item` / `Get-FileHash` 实测回填，不预先填写估算值：
+
+| 产物 | 体积 | SHA256 |
+| --- | --- | --- |
+| `TechWriter_1.25.0_x64-setup.exe` | 待构建 | 待构建 |
+| `TechWriter_1.25.0_x64-portable.zip` | 待构建 | 待构建 |
+
+当前可下载的稳定版仍是 **v1.24.9**（2026-12-04 发布，GitHub 与 Gitee 双平台均已上线，体积与 SHA256 为 `Get-FileHash` 实测）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
@@ -52,7 +60,6 @@ v1.24.9 已构建并发布（2026-12-04），GitHub 与 Gitee 双平台均已上
 
 - 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe>
 - 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.24.9/SHA256SUMS-v1.22.0.txt>
 - GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.24.9>
 - Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.9>
 - Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe>
@@ -516,6 +523,35 @@ AI 助手（可选）的典型用法：
 点「停止」后再发一句        → 在原会话上继续（session/resume 接回历史）
 ```
 
+## 远程 SSH 工作区
+
+「远程」面板连上 SSH 主机后，TechWriter 会自动在远端安装并启动 `techwriter-server`，把远端目录当工作区用；文档始终留在远端，本机只做显示与编辑。
+
+### 连接与工作区
+
+1. 打开「远程」面板，填主机、端口、用户名，选密码或私钥认证；首次连接按指纹提示确认（TOFU），指纹变化会阻止连接。
+2. 连接成功后顶部显示 `user@host · server v1.25.0 · windows/x86_64 · <工作区>`；目录树走远端 `fs.list`，路径栏可上一级、可刷新。
+3. 打开远端 Markdown 得到 `SSH·user@host:path` 标签，`Ctrl+S` 写回远端；保存前比对 `mtime` / `size`，远端内容被改过会先提示冲突（确认后才强制覆盖）。
+4. 上传 / 下载沿用原 SFTP 通道，同一个 SSH 连接既跑 server 也跑 SFTP。
+
+远端 server 装到 `~/.techwriter-server/1.25.0/techwriter-server-<platform>-<arch>[.exe]`，随 SSH 连接存活、断开即退出，重连会重新拉起；远端需要可写 home，目录不存在时自动创建。
+
+### 终端
+
+目录树下方「终端」按钮打开底部终端面板：可开多个标签、`+` 新建、`×` 关闭；随窗口大小 `resize`，配色跟随 `data-theme`（亮色 / 暗夜 / 阅读）。Windows 远端默认 `powershell.exe -NoLogo`，Linux 用登录 shell（`$SHELL`，回退 `/bin/bash`）。
+
+### 端口转发
+
+同一面板的「端口转发」小节填本地端口（`0` = 随机分配）、远端 `host` 与端口即可添加。例如把远端 `127.0.0.1:8080` 映射到本机 `8080`，浏览器访问 `http://127.0.0.1:8080` 就是远端服务；添加时先探针验证远端可达，删除规则即释放本地端口。
+
+### 降级与限制
+
+- server 上传/启动失败、hello 版本不匹配，或远端不是 Windows x64 / Linux x64 时，连接自动降级为 SFTP：仍可浏览、上传下载、编辑保存，面板显示失败原因。
+- v1 不含远端扩展 / LSP / 调试、Remote-Containers / WSL、多根工作区、文件实时 watch（用刷新按钮轮询）。
+- `mkdir` / `rename` / `remove` / `exec` 目前只有后端命令层，界面未提供入口（文件管理请走本地工作区或 SFTP）。
+- 服务器被意外断开时的自动状态提示尚未接入前端（计划 v1.25.1）；手动断开或重连会清理该会话的终端标签。
+- 真实 OpenSSH sshd、Linux 实机运行未纳入本轮验证（用 ssh2 测试服务 + TCP 桥覆盖），详见 `docs/reports/2026-12-04-1.25.0-发布说明.md` 的已知限制。
+
 ## 快捷键
 
 | 快捷键 | 功能 |
@@ -551,6 +587,8 @@ git push
 ## 已知边界
 
 - 仅支持 Windows 10 / 11，需要 WebView2
+- 远程 SSH 工作区的远端只提供 Windows x64 与 Linux x64 的 server；其它平台（macOS、ARM、32 位）明确报「暂不支持」
+- 远程终端与端口转发依赖远端 server 正常运行；降级到 SFTP 后这两项不可用（如 `authorized_keys` 限制 `no-pty` / `no-port-forwarding`）
 - Mermaid 使用严格安全模式，图内 `click` 交互会被禁用
 - PDF 是预览，不是 PDF 编辑器；正式交付建议导出单文件 HTML
 - `||剧透||` 内部按纯文本处理，不再嵌套 Markdown
@@ -558,7 +596,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.24.9**（源码、CHANGELOG 与发布说明已收口；安装包已构建，GitHub 与 Gitee 双平台均已上线）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.25.0**（Remote-SSH v1：远端 server bootstrap、远端工作区、PTY 终端、端口转发与 SFTP 降级；版本号与文档已收口，安装包待构建）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

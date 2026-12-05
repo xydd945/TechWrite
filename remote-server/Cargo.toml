@@ -1,0 +1,21 @@
+[package]
+name = "remote-server"
+version = "1.25.0"
+description = "TechWriter Remote-SSH 远端 server（techwriter-server）：fs/exec/term over NDJSON stdio"
+authors = ["TechWriter"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "remote_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "techwriter-server"
+path = "src/main.rs"
+
+[dependencies]
+remote-proto = { path = "../remote-proto" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+portable-pty = "0.9.0"

@@ -1,0 +1,16 @@
+[package]
+name = "remote-proto"
+version = "1.25.0"
+description = "TechWriter Remote-SSH 协议 v1：消息类型与 NDJSON 编解码（客户端与远端 server 共用）"
+authors = ["TechWriter"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "remote_proto"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"

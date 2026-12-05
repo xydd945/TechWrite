@@ -425,8 +425,8 @@
     v: 'Verilog', vh: 'Verilog 头文件', sv: 'SystemVerilog', svh: 'SystemVerilog 头文件',
     c: 'C', cpp: 'C++', h: 'C/C++ 头文件'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'agent'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git'];
+  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent'];
+  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git', 'remote'];
   var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
@@ -488,7 +488,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', agent: 'AI 助手', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -858,6 +858,7 @@
     if (name === 'annex' || name === 'refs') renderSections();
     if (name === 'kb') openKnowledgeBase();
     if (name === 'git' && SF.git) SF.git.refresh();
+    if (name === 'remote' && SF.remote) SF.remote.onShow();
   }
   function setRightView(name) {
     if (name !== 'control' && SIDE_VIEWS.indexOf(name) < 0) name = 'control';
@@ -899,6 +900,7 @@
     if (name === 'annex' || name === 'refs') renderSections();
     if (name === 'kb') openKnowledgeBase();
     if (name === 'git' && SF.git) SF.git.refresh();
+    if (name === 'remote' && SF.remote) SF.remote.onShow();
   }
 
   /* ---------- 节点图谱 ---------- */
@@ -2095,7 +2097,8 @@
     }
     return -1;
   }
-  function tabIcon(kind) {
+  function tabIcon(kind, tab) {
+    if (tab && tab.remote) return 'SSH';
     if (kind === 'pdf') return 'PDF';
     if (kind === 'image') return 'IMG';
     if (kind === 'binary') return 'BIN';
@@ -2208,13 +2211,15 @@
     tabs.forEach(function (tab) {
       var el = document.createElement('button');
       el.type = 'button';
-      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '') + (tab.temp ? ' temp' : '');
+      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '') + (tab.temp ? ' temp' : '') + (tab.remote ? ' remote' : '');
       el.setAttribute('data-path', tab.path);
       el.setAttribute('role', 'tab');
       el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
-      el.title = tab.temp ? ('临时文件 · ' + (tab.fileName || tab.title || '')) : cleanPath(tab.path);
+      el.title = tab.remote
+        ? ((tab.remote.mode === 'sftp' ? 'SFTP · ' : 'SSH · ') + tab.remote.label)
+        : (tab.temp ? ('临时文件 · ' + (tab.fileName || tab.title || '')) : cleanPath(tab.path));
       el.innerHTML =
-        '<span class="tab-kind">' + tabIcon(tab.kind) + '</span>' +
+        '<span class="tab-kind">' + tabIcon(tab.kind, tab) + '</span>' +
         '<span class="tab-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
         (tab.temp ? '<span class="tab-temp-badge">临时</span>' : '') +
         '<span class="tab-dot"></span>' +
@@ -2303,7 +2308,8 @@
       kind: tab.kind || 'md',
       temp: !!tab.temp,
       fileName: tab.fileName || '',
-      file: tab.file || null
+      file: tab.file || null,
+      remote: tab.remote || null
     };
     dirty = resolved.dirty;
     /* 撤销记录只对生成它的文档有效：切换文档时清空，避免旧记录吞掉 Ctrl+Z。 */
@@ -2312,10 +2318,13 @@
       appUndoArmed = false;
     }
     docTitle.textContent = current.title;
-    docPath.textContent = current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path);
-    docPath.title = current.temp ? (current.fileName || current.title) : cleanPath(current.path);
+    var remoteKindPrefix = current.remote && current.remote.mode === 'sftp' ? 'SFTP · ' : 'SSH · ';
+    docPath.textContent = current.remote
+      ? (remoteKindPrefix + current.remote.label)
+      : (current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path));
+    docPath.title = current.remote ? current.remote.label : (current.temp ? (current.fileName || current.title) : cleanPath(current.path));
     document.title = current.title + ' — TechWriter';
-    if (!current.temp) {
+    if (!current.temp && !current.remote) {
       workspace.reveal(current.path);
       workspace.setActive(current.path);
       store('sf-desk-last', current.path);
@@ -2340,10 +2349,10 @@
         tab.previewCacheMd = '';
       }
       setDocLoaded(true);
-      var annotationItems = await loadAnnotationsFor(current.path);
+      var annotationItems = current.remote ? [] : await loadAnnotationsFor(current.path);
       if (tabSeq !== showTabSeq) return;
       annotations.load(annotationItems);
-      if (SF.collab && !current.temp) {
+      if (SF.collab && !current.temp && !current.remote) {
         try {
           var meta = await SF.collab.ensureDocMeta(current.path);
           if (tabSeq !== showTabSeq || current.path !== tab.path) return;
@@ -2360,18 +2369,23 @@
       /* 文献库已在切换标签前载入，这里只接回结果并决定是否落盘。 */
       if (resolved.entries) refLib.entries = resolved.entries;
       refLib.fromFile = resolved.fromFile;
+      if (current.remote) {
+        refLib.entries = [];
+        refLib.fromFile = false;
+        refLib.path = '';
+      }
       if (resolved.md !== tab.savedMd) {
         dirty = true;
         tab.dirty = true;
-        saveRefLibrary();
+        if (!current.remote) saveRefLibrary();
         scheduleSave();
-      } else if (refLib.entries.length && !refLib.fromFile) {
+      } else if (!current.remote && refLib.entries.length && !refLib.fromFile) {
         /* 旧文档首次迁移：把从正文尾部读到的条目落盘成 .refs.json。 */
         saveRefLibrary();
       }
       await setView(restoreView, { force: true });
       if (tabSeq !== showTabSeq) return;
-      if (kbMap && !current.temp) {
+      if (kbMap && !current.temp && !current.remote) {
         kbMap.load(current.path || '');
       }
       if (view === 'wysiwyg') outline.buildFromRoot(doc);
@@ -2459,7 +2473,7 @@
       updateNavHistoryUI();
     }, 260);
     setTimeout(function () {
-      if (SF.refs && current.path && !current.temp) {
+      if (SF.refs && current.path && !current.temp && !current.remote) {
         SF.refs.ensureLoaded().then(syncGraphCitations).catch(function () {});
       }
     }, 300);
@@ -2514,6 +2528,90 @@
       SF.toast('打开失败：' + (err && err.message ? err.message : err));
     }
   }
+  async function openRemoteDoc(info) {
+    if (!info || !info.sessionId || !info.remotePath) return;
+    var fullPath = 'remote://' + info.sessionId + info.remotePath;
+    var existing = findTab(fullPath);
+    if (existing) {
+      existing.remote = {
+        sessionId: info.sessionId,
+        path: info.remotePath,
+        mode: info.mode || (existing.remote && existing.remote.mode) || 'agent',
+        mtime: info.mtime,
+        size: info.size,
+        label: info.label
+      };
+      if (!existing.dirty) {
+        existing.md = info.content;
+        existing.savedMd = info.content;
+      }
+      await activateTab(fullPath);
+      return;
+    }
+    if (!current.temp && !current.remote && current.path &&
+        (current.kind === 'md' || current.kind === 'code') && dirty) {
+      await saveNow(true);
+    }
+    captureCurrent();
+    if (current.path && !current.temp && !current.remote) saveAnnotations();
+    var remoteKind = kindOf(info.remotePath);
+    if (remoteKind !== 'md' && remoteKind !== 'code') remoteKind = 'code';
+    var tab = {
+      path: fullPath,
+      title: titleFromMarkdown(info.content, info.remotePath),
+      kind: remoteKind,
+      md: info.content,
+      savedMd: info.content,
+      dirty: false,
+      remote: {
+        sessionId: info.sessionId,
+        path: info.remotePath,
+        mode: info.mode || 'agent',
+        mtime: info.mtime,
+        size: info.size,
+        label: info.label
+      }
+    };
+    tabs.push(tab);
+    await showTab(tab);
+  }
+
+  async function closeRemoteSession(sessionId) {
+    var list = tabs.filter(function (tab) {
+      return tab.remote && tab.remote.sessionId === sessionId;
+    });
+    if (!list.length) return true;
+    var dirtyCount = 0;
+    list.forEach(function (tab) {
+      if (tab.dirty || (tab.path === current.path && dirty)) dirtyCount += 1;
+    });
+    if (dirtyCount && !window.confirm('有 ' + dirtyCount + ' 个远端文件尚未保存，断开后修改会丢失。继续断开？')) {
+      return false;
+    }
+    var removedCurrent = false;
+    list.forEach(function (tab) {
+      var index = tabIndex(tab.path);
+      if (index < 0) return;
+      tabs.splice(index, 1);
+      if (tab.path === current.path) removedCurrent = true;
+      if (SF.viewerPersist) SF.viewerPersist.drop(tab);
+    });
+    if (removedCurrent) {
+      dirty = false;
+      if (tabs.length) {
+        await showTab(tabs[0]);
+      } else {
+        current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md', temp: false, remote: null };
+        resetDocUI();
+        viewChrome();
+        renderTabs();
+      }
+    } else {
+      renderTabs();
+    }
+    return true;
+  }
+
   async function closeTab(path) {
     var index = tabIndex(path);
     if (index < 0) return;
@@ -3102,6 +3200,63 @@
       setStatus(api.available ? '就绪' : '演示模式', false);
       return;
     }
+    if (current.remote) {
+      if (saving) { saveQueued = true; return; }
+      saving = true;
+      try {
+        var remoteCode = isCodeDoc();
+        var remoteMd = remoteCode ? codeSource.value : markdownNow();
+        current.md = remoteMd;
+        if (!force && remoteMd === current.savedMd) {
+          dirty = false;
+          setStatus('已保存', false);
+        } else {
+          setStatus('保存到远端…', false);
+          var baseM = current.remote.mtime;
+          var baseS = current.remote.size;
+          if (!SF.remote || typeof SF.remote.saveDoc !== 'function') {
+            throw new Error('远端保存模块未就绪');
+          }
+          /* agent 模式走 remote_fs_write（base64），SFTP 降级走 ssh_write_file；
+             冲突确认与 force 重试由 SF.remote.saveDoc 统一处理。 */
+          var remoteSaved = await SF.remote.saveDoc(current.remote, remoteMd, { force: !!force });
+          if (remoteSaved && remoteSaved.cancelled) {
+            setStatus('未保存：远端已变化', true);
+            return;
+          }
+          var written = remoteSaved ? remoteSaved.written : null;
+          current.savedMd = remoteMd;
+          current.remote.mtime = written ? written.mtime : baseM;
+          current.remote.size = written ? written.size : baseS;
+          dirty = false;
+          setStatus('已保存', false);
+          if (!remoteCode) {
+            var remoteTitle = titleFromMarkdown(remoteMd, current.remote.path);
+            if (remoteTitle && remoteTitle !== current.title) {
+              current.title = remoteTitle;
+              docTitle.textContent = remoteTitle;
+              document.title = remoteTitle + ' — TechWriter';
+            }
+          }
+        }
+        var remoteTab = findTab(current.path);
+        if (remoteTab) {
+          remoteTab.md = remoteMd;
+          remoteTab.savedMd = current.savedMd;
+          remoteTab.dirty = false;
+          remoteTab.title = current.title;
+          remoteTab.remote = current.remote;
+        }
+        renderTabs();
+      } catch (err) {
+        setStatus('保存失败', true);
+        SF.toast('保存到远端失败：' + (err && err.message ? err.message : err));
+      } finally {
+        saving = false;
+        if (saveQueued) { saveQueued = false; saveNow(false); }
+      }
+      return;
+    }
     if (current.temp) {
       var tempTab = findTab(current.path);
       var tempMd = isCodeDoc() ? codeSource.value : markdownNow();
@@ -3207,7 +3362,7 @@
     docAuthor.title = label;
   }
   function saveAnnotations() {
-    if (!isEditable() || current.temp) return;
+    if (!isEditable() || current.temp || current.remote) return;
     var list = annotations.getList();
     if (window.SF.collab) {
       try { window.SF.collab.saveAnnotations(current.path, list); } catch (e) {}
@@ -10040,7 +10195,7 @@
   var docWatchSig = null;
   var docWatchBusy = false;
   function pollDocSignature() {
-    if (!api.available || !current || !current.path || !isEditable() || saving || docWatchBusy) return;
+    if (!api.available || !current || !current.path || current.remote || !isEditable() || saving || docWatchBusy) return;
     if (docWatchPath !== current.path) {
       docWatchPath = current.path;
       docWatchSig = null;
@@ -14447,6 +14602,8 @@
 
   window.SF.appActions = {
     setRightView: function (name) { setRightView(name); },
+    openRemoteDoc: openRemoteDoc,
+    closeRemoteSession: closeRemoteSession,
     hideRightbar: function () { applyRightbar(true); },
     getWorkspaceRoot: function () { return workspace.getRoot(); },
     refreshWorkspace: function () { return workspace.refresh(); },
