@@ -39,27 +39,27 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.25.0
+### 2. TechWriter v1.25.1
 
-- **安装版**：运行 `TechWriter_1.25.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.25.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.25.1_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.25.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.25.0 已构建并发布（2026-12-05），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测：
+v1.25.1 已构建并发布（2026-12-06），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.25.0_x64-setup.exe` | 28,080,534 B（26.78 MiB） | `e3a203d87fa75e35d599339cd7b60ac0a9198c54d26cd0c30189642ed4fa7750` |
-| `TechWriter_1.25.0_x64-portable.zip` | 30,744,694 B（29.32 MiB） | `774a460aae50dae90e6b6bb5bbefac20e163baf22b86ba6d54b76852a021349d` |
+| `TechWriter_1.25.1_x64-setup.exe` | 28,121,826 B（26.82 MiB） | `a8e609130b4a96d797d7de8c2f85d45fa686593f459a0958345a4f875f953c89` |
+| `TechWriter_1.25.1_x64-portable.zip` | 30,792,935 B（29.36 MiB） | `7c38d2abf2ddc275719bf8f67178d478483f9d23f7e6f0cf606fd93e3a726bd7` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.25.0/SHA256SUMS-v1.25.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.25.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.25.1/SHA256SUMS-v1.25.1.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.25.1>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.1>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip>
 
-上一个版本 v1.24.9 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.25.0 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -592,7 +592,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.25.0**（Remote-SSH v1：远端 server bootstrap、远端工作区、PTY 终端、端口转发与 SFTP 降级；版本号与文档已收口，安装包待构建）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.25.1**（终端/计算器进左侧栏、终端 dock 与浮窗、多语言高亮，以及行号与代码文件修复；GitHub 与 Gitee 双平台已上线）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

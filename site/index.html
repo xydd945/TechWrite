@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-05",
-    "latest": "1.25.0",
+    "generatedAt": "2026-12-06",
+    "latest": "1.25.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-06-1.25.1-发布说明.md",
+        "use": "v1.25.1 终端/计算器侧栏、终端 dock 与浮窗、多语言高亮、行号与代码文件修复、构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-04-1.25.0-发布说明.md",
         "use": "v1.25.0 Remote-SSH v1（bootstrap/远端工作区/PTY 终端/端口转发/双平台 server）、构建状态与产物清单"
@@ -160,6 +164,138 @@
     }
   },
   "releases": [
+    {
+      "version": "1.25.1",
+      "date": "2026-12-06",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.25.1",
+      "summary": "终端与计算器进左侧栏；终端 dock 可上拉、可脱离为可拉伸浮窗；接入离线多语言高亮（打开文件即高亮）；修复代码视图行号叠字、代码文件打不开、PDF 直开回退与页脚版本号。",
+      "highlights": [
+        "左栏新增「终端」「计算器」：终端默认停靠侧栏、可在侧栏/底部切换；计算器侧栏内嵌整数/浮点/定点面板，「浮动」可放回浮窗。",
+        "终端底部面板顶部抓手可向上拖拽增高（120px–72vh，持久化并实时 refit）；⧉ 脱离为可拖动、右下角可拉伸的浮动窗口，位置尺寸记忆。",
+        "接入 highlight.js 11.11（common，127 KB，离线 vendor）：代码视图与 Markdown 围栏代码块都着色，Verilog/SystemVerilog 保留自研规则，语言表扩到 40+ 扩展名。",
+        "修复代码视图行号叠字（用户报「1~99 行重叠」）：#code-lines 缺 white-space:pre，数字被折行成「1 2 3 / 4 5 6」；已补规则并与代码区对齐。",
+        "修复代码文件打不开：前端文件树 supported 与后端 read_doc 的 TEXT_EXTENSIONS 两处白名单补全。",
+        "修复 PDF：本地内嵌预览新增「重新加载预览」「用系统默认程序打开」；远端 PDF 提示先下载；页脚版本号由 v1.14.1 改为当前版本。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.25.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a8e609130b4a96d797d7de8c2f85d45fa686593f459a0958345a4f875f953c89",
+          "sizeBytes": 28121826,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.25.1_x64-setup.exe",
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.1；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.25.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "7c38d2abf2ddc275719bf8f67178d478483f9d23f7e6f0cf606fd93e3a726bd7",
+          "sizeBytes": 30792935,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.25.1_x64-portable.zip",
+          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；GitHub 与 Gitee 均已上传。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.25.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "e6c2efeb41fb552696fa9559e48ae07056ad1e25f87bd931a5aceaa8e6e4d22e",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/SHA256SUMS-v1.25.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/SHA256SUMS-v1.25.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.25.1.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "ade19abe562f0b2fb44188dc0012f1b4dee4085d80c67818f7eedfd97b8c363f",
+          "sizeBytes": 36317696,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.25.1，与 SHA256SUMS-v1.25.1.txt 一致）；未单独上传，故 url 为空。"
+        }
+      ],
+      "assetNote": "v1.25.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道直链 HEAD 均 HTTP 200 且 Content-Length 与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.25.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/",
+        "giteeNote": "Gitee Release 创建后回读附件，上传 HTTP 201，直链 HEAD HTTP 200 且 Content-Length 与本机一致。",
+        "publishedAt": "2026-12-06",
+        "verifiedAt": "2026-12-06",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0；tauri build --bundles nsis exit 0，FileVersion / ProductVersion 1.25.1"
+        },
+        {
+          "label": "Node 回归",
+          "value": "26 套 0 失败（test-remote 30/30、remote-contract 8/8、remote-server 18/18）"
+        },
+        {
+          "label": "node --check",
+          "value": "app/core/markdown/terminal/workspace/api 全部 exit 0"
+        },
+        {
+          "label": "结构自检",
+          "value": "19/19：活动栏两项、侧栏容器、抓手/浮动按钮、hljs 接线、语言表、CSS、无 CDN"
+        },
+        {
+          "label": "GUI 实测",
+          "value": "终端/计算器侧栏、终端浮窗、.py 高亮、Markdown 围栏高亮、PDF 内嵌直开、行号逐行对齐（截图 docs/reports/images）"
+        },
+        {
+          "label": "未覆盖",
+          "value": "真实远端终端回显/多标签/上拉后列数（本机无 SSH 服务端）；计算器浮点/定点逐项点算"
+        }
+      ],
+      "knownIssues": [
+        "终端/端口转发依赖远端 techwriter-server；SFTP 降级模式下不可用。",
+        "「脱离」为应用内浮动窗口，不是操作系统级独立窗口（OS 窗口需 Tauri 多窗口命令 + capabilities 放行）。",
+        "远端 PDF 仍不支持内嵌预览（提示先下载）。",
+        "highlight.js 为 common 子集，少数冷门语言回退到自动检测。",
+        "远端状态提示（R-1）与 mkdir/rename/remove/exec 的 UI 入口仍未提供。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-06-1.25.1-发布说明.md"
+        },
+        {
+          "label": "UI 实现说明",
+          "path": "docs/reports/2026-12-05-1.25.1-UI实现说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.25.0",
       "date": "2026-12-05",

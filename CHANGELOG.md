@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2026-12-06 · v1.25.1
+
+- 新增：**终端与计算器进左侧栏**。活动栏新增「终端」「计算器」两项；终端首次切到该视图自动停靠侧栏，`⇅` 可在侧栏/底部之间切换；计算器侧栏内嵌同一套整数/浮点/定点面板，`浮动` 可放回浮窗。
+- 新增：**终端 dock 上拉与浮动窗口**。底部面板顶部 6px 抓手向上拖拽增高（120px–72vh，`sf-desk-term-h` 持久化，拖动中实时 refit）；`⧉` 脱离成可拖动、右下角可拉伸的浮动窗口（位置/尺寸记忆），再点收回 dock。
+- 新增：**多语言语法高亮**。vendor 离线 highlight.js 11.11（common 子集，127 KB）+ 主题桥接 CSS（随 `data-theme` 切换）；代码视图优先 hljs（Verilog/SystemVerilog 保留自研规则），Markdown 预览的围栏代码块自动着色；`CODE_EXT`/`codeLangOf`/文件树白名单扩到 40+ 扩展名。
+- 修复：**代码视图行号叠字**（用户报的「行号 1~99 重叠」）。`#code-lines` 复用 `.line-numbers` 但缺 `white-space:pre`，数字被当普通文本折行成「1 2 3 / 4 5 6」；补规则并与代码区行高、内边距对齐。源码视图 `paintGutter` 另加防护：面板未布局（`clientWidth<1`）时放弃绘制并置脏，等可见后重算。
+- 修复：**代码文件打不开**。`.py/.js/.ts/.rs/.go/.json/.yaml/.sql` 等此前被两处白名单拦住（前端 `workspace.js` 的 `supported`、后端 `read_doc` 的 `TEXT_EXTENSIONS`），补全后可在文件树直接打开并按语言高亮。
+- 修复：**本地 PDF 直开与回退**。内嵌预览下方新增「重新加载预览」「用系统默认程序打开」（`open_path`）；远端 PDF 明确提示先下载，不再渲染乱码。
+- 修复：页脚与帮助弹窗版本号写死 `v1.14.1`，改为当前版本。
+- 测试：`node --check` 6 个前端脚本 exit 0；Node 回归 26 套 0 失败（test-remote 30/30、remote-contract 8/8、remote-server 18/18）；结构自检 19/19；`cargo build --release` exit 0。GUI 实测：活动栏两项、终端侧栏/浮窗、`.py` 高亮、Markdown 围栏高亮、PDF 内嵌直开、行号逐行对齐（截图见 `docs/reports/images/`）。
+
 ## 2026-12-04 · v1.25.0
 
 - 新增：**远程 SSH 工作区（Remote-SSH v1）**。SSH 连接后自动探测远端平台（Windows x64 / Linux x64），经 SFTP 把 `techwriter-server` 上传到 `~/.techwriter-server/1.25.0/`（Unix 置 755）并以 `--stdio` 启动，读首行 `server/hello` 校验 `protocol=1` 与本机版本 `1.25.0`；平台不支持、上传或握手失败都给出可读原因。
