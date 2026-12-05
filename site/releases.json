@@ -170,7 +170,7 @@
           "sizeBytes": 36269568,
           "url": null,
           "localPath": "src-tauri/target/release/tech-writer.exe",
-          "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.25.0；未单独上传，随便携版 zip 分发。"
+          "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.25.0，与 SHA256SUMS-v1.25.0.txt 一致）；未单独上传，故 url 为空。src-tauri/target/release 下为 cargo 直接产出（未打 NSIS bundle 信息，36,269,056 B）。"
         }
       ],
       "assetNote": "v1.25.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链 HEAD 均 HTTP 200 且 Content-Length 与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
