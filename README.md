@@ -629,7 +629,7 @@ git push
 
 ### 验证现状
 
-- 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：9 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 停靠自动开 16 面板 / 面板节点搬进 dock 宿主 / 退出全量还原 / 二次开停靠」
+- 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：10 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 点文件行打开文档 → 编辑区渲染 / 停靠自动开 16 面板 / 面板节点搬进 dock 宿主 / 退出全量还原 / 二次开停靠」
 - 全量 Node 套件：`SUITES=27 FAILED=0`（上一轮是 25/26）
 - `test-remote-contract.js` 的「remote-status 前端未消费」遗留断言已按 1.26 现状改写为「必须有消费」
 - `node --check ui/js/app.js`、`ui/js/dock.js` 通过

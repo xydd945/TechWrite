@@ -41,6 +41,26 @@ function test(name, fn) {
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* jsdom 没有 canvas：给一个「什么都能调」的 2D 上下文桩，避免图谱模块在 measure 时炸掉。
+   只用于 DOM 接线回归，不做像素断言。 */
+function fakeCtx() {
+  const noop = function () {};
+  return new Proxy({}, {
+    get(target, prop) {
+      if (prop === 'measureText') return function () { return { width: 8 }; };
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient' || prop === 'createPattern') {
+        return function () { return { addColorStop: noop }; };
+      }
+      if (prop === 'getImageData' || prop === 'createImageData') {
+        return function () { return { data: new Uint8ClampedArray(4), width: 1, height: 1 }; };
+      }
+      if (prop === 'canvas') return null;
+      return noop;
+    },
+    set() { return true; }
+  });
+}
+
 class LocalLoader extends ResourceLoader {
   fetch(url) {
     try {
@@ -69,6 +89,7 @@ function boot(options) {
       case 'set_workspace': return Promise.resolve(args && args.path);
       case 'workspace_root': return Promise.resolve(WORKSPACE);
       case 'list_dir': return Promise.resolve(TREE);
+      case 'read_doc': return Promise.resolve('# Hello dock\n\n正文内容。\n');
       case 'app_version': return Promise.resolve('1.26.0');
       case 'profile_get': return Promise.resolve({});
       case 'ssh_profile_list': return Promise.resolve([]);
@@ -96,9 +117,11 @@ function boot(options) {
         convertFileSrc: (p) => p,
         dialog: { open: () => Promise.resolve(null), save: () => Promise.resolve(null) }
       };
-      window.HTMLCanvasElement.prototype.getContext = function () { return null; };
+      window.HTMLCanvasElement.prototype.getContext = function () { return fakeCtx(); };
       window.fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve('') });
       window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+      /* jsdom 没有布局引擎，scrollIntoView 未实现（真实浏览器有）。 */
+      window.Element.prototype.scrollIntoView = function () {};
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
         window.localStorage.removeItem('sf-desk-dock-layout');
@@ -148,6 +171,18 @@ async function main() {
     assert.ok(tree, '工作区树未渲染');
     const bad = plain.errors.filter((msg) => /is not a function|classList/.test(msg));
     assert.deepStrictEqual(bad, [], '打开文件夹期间出现异常：' + bad.join(' | '));
+  });
+  await test('打开文档：点工作区文件行 → 编辑区渲染内容', async function () {
+    const w = plain.window;
+    const row = w.document.querySelector('.tree-row.file');
+    assert.ok(row, '工作区树没有文件行');
+    row.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await sleep(900);
+    const doc = w.document.getElementById('doc');
+    assert.ok(doc, '缺少编辑区 #doc');
+    assert.ok(/Hello dock/.test(doc.textContent), '编辑区没有渲染文档内容：' + String(doc.textContent).slice(0, 60));
+    const path = w.document.getElementById('doc-path');
+    assert.ok(path && /guide\.md/.test(path.textContent), '标题栏未显示文档名：' + (path && path.textContent));
   });
   plain.window.close();
 
