@@ -1317,12 +1317,15 @@ body.has-doc #empty-state{display:none}
 .sf-math math{font-size:1.06em}
 
 /* ---------- WaveDrom timing diagrams ---------- */
+
+/* 画布/图形都不再被容器宽度等比压缩：宽时序图交给 figure 的 overflow-x:auto 横向滚动，
+   刻度文字保持原尺寸（否则 1600px 的图进 700px 区域会被压到 0.44 倍）。 */
 figure.sf-wavedrom{margin:.85em 0;padding:0;overflow-x:auto;text-align:center;
   border:1px solid transparent;border-radius:6px}
-figure.sf-wavedrom .sf-wavedrom-canvas{display:inline-block;min-width:0;max-width:100%;
+figure.sf-wavedrom .sf-wavedrom-canvas{display:inline-block;min-width:0;vertical-align:top;
   background:#fff;padding:4px 6px;border-radius:7px}
 [data-theme="dark"] figure.sf-wavedrom .sf-wavedrom-canvas{box-shadow:0 0 0 1px rgba(255,255,255,.09)}
-figure.sf-wavedrom svg{display:block;max-width:100%;height:auto}
+figure.sf-wavedrom svg{display:block;height:auto}
 figure.sf-wavedrom svg.WaveDrom{background:transparent}
 figure.sf-wavedrom-invalid{border-color:var(--line);background:var(--paper-2);padding:10px 12px;text-align:left}
 figure.sf-wavedrom-invalid .sf-wavedrom-error{font:12.5px/1.6 var(--font-serif);color:#b42318;margin-bottom:6px}
@@ -1891,6 +1894,11 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .remote-status.is-warn .rs-badge{color:#ad6800;border-color:#d48806;background:rgba(250,173,20,.18)}
 .remote-status.is-warn .rs-text{color:var(--ink)}
 [data-theme="dark"] .remote-status.is-warn .rs-badge{color:#ffc53d;border-color:#d48806}
+/* 断线：状态区转「已断开」，与 is-warn 的降级态区分开（共用 AntD 红/黄语义色） */
+.remote-status.is-error{background:rgba(212,64,54,.10)}
+.remote-status.is-error .rs-badge{color:#a8071a;border-color:#cf1322;background:rgba(212,64,54,.18)}
+.remote-status.is-error .rs-text{color:var(--ink)}
+[data-theme="dark"] .remote-status.is-error .rs-badge{color:#ff7875;border-color:#cf1322}
 .remote-error{margin:8px 10px;padding:7px 9px;border:1px solid #ffa39e;border-radius:4px;
   background:rgba(255,77,79,.10);color:var(--ink);font-size:11.5px;line-height:1.55;
   word-break:break-word;white-space:pre-wrap;cursor:pointer}
@@ -2023,3 +2031,15 @@ body.dock-mode #main,body.dock-mode #tabbar{display:none!important}
 body.dock-mode .dock-root{z-index:200}
 
 .dock-exit{z-index:300}
+
+/* dock 内容盒模型 */
+.dock-host{position:relative!important;width:100%;height:100%;overflow:hidden;display:flex;flex-direction:column}
+.dock-host>#workspace{position:relative!important;flex:1;min-height:0;height:100%;width:100%}
+.dock-host>#terminal-panel{position:relative!important;flex:1;min-height:0;height:100%}
+.dock-host .side-panel{height:100%;overflow:auto}
+
+/* dock 内所有被搬运面板：一律静态铺满所在分栏 */
+.dock-host>*{position:static!important;inset:auto!important;float:none!important;width:100%!important;
+  height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--paper)!important;
+  transform:none!important;z-index:auto!important;overflow:auto;flex:1 1 auto!important}

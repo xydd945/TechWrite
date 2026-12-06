@@ -79,20 +79,20 @@ window.SF.dock = (function () {
   }
 
   function buildDefaultLayout(api) {
-    var opts = { component: 'default' };
-    api.addPanel(Object.assign({ id: 'editor', title: '编辑区', params: { id: 'editor' } }, opts));
-    api.addPanel(Object.assign({ id: 'files', title: '文件', params: { id: 'files' }, position: { direction: 'left', size: 320 } }, opts));
-    api.addPanel(Object.assign({ id: 'outline', title: '大纲', params: { id: 'outline' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'figures', title: '图表', params: { id: 'figures' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'refs', title: '参考', params: { id: 'refs' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'git', title: 'Git', params: { id: 'git' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'remote', title: '远程', params: { id: 'remote' }, position: { referencePanel: 'files', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'terminal', title: '终端', params: { id: 'terminal' }, position: { direction: 'below', size: 260 } }, opts));
-    api.addPanel(Object.assign({ id: 'control', title: '控制', params: { id: 'control' }, position: { direction: 'right', size: 340 } }, opts));
-    api.addPanel(Object.assign({ id: 'calc', title: '计算器', params: { id: 'calc' }, position: { referencePanel: 'control', direction: 'within' } }, opts));
-    api.addPanel(Object.assign({ id: 'agent', title: 'AI 助手', params: { id: 'agent' }, position: { referencePanel: 'control', direction: 'within' } }, opts));
+    var opt = { component: "default" };
+    function add(spec) { return api.addPanel(Object.assign({}, opt, spec)); }
+    var editor = add({ id: "editor", title: "编辑区", params: { id: "editor" } });
+    var files = add({ id: "files", title: "文件", params: { id: "files" }, position: { direction: "left", size: 320 } });
+    var extra = [["outline", "大纲"], ["figures", "图表"], ["annot", "标注"], ["terms", "术语"], ["registers", "寄存器"], ["annex", "附录"], ["kb", "图谱"], ["refs", "参考"], ["git", "Git"], ["remote", "远程"]];
+    extra.forEach(function (pair) {
+      add({ id: pair[0], title: pair[1], params: { id: pair[0] }, position: { referencePanel: files, direction: "within" } });
+    });
+    var terminal = add({ id: "terminal", title: "终端", params: { id: "terminal" }, position: { direction: "below", size: 240 } });
+    var control = add({ id: "control", title: "控制", params: { id: "control" }, position: { direction: "right", size: 340 } });
+    add({ id: "calc", title: "计算器", params: { id: "calc" }, position: { referencePanel: control, direction: "within" } });
+    add({ id: "agent", title: "AI 助手", params: { id: "agent" }, position: { referencePanel: control, direction: "within" } });
+    return { editor: editor, files: files, terminal: terminal, control: control };
   }
-
   function enable() {
     if (state.active) return true;
     if (!available()) { if (SF.toast) SF.toast('停靠框架未加载（ui/vendor/dockview）'); return false; }
