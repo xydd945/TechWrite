@@ -828,7 +828,7 @@
     }
     updateSideTitle();
     syncDockedPanels();
-    $('.activity[data-view]').forEach(function (button) {
+    $$('.activity[data-view]').forEach(function (button) {
       var active = button.getAttribute('data-view') === leftView && !sidebarHidden;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');

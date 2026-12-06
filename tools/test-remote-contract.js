@@ -7,7 +7,7 @@
  *   - server 版本三处一致（remote.rs SERVER_VERSION / remote-server / remote-proto）；
  *   - 平台二进制名与资源路径与 spec §5/§8 一致（release 资源入库须按此命名）；
  *   - xterm 本地 vendor（文件存在、脚本顺序、无 CDN）；
- *   - remote-term 事件在客户端有监听、remote-status 事件在后端有定义（前端消费为已知遗留，见报告）。
+ *   - remote-term / remote-status 事件在客户端均有监听、后端有定义（1.26 起前端已消费 remote-status）。
  *
  * 运行：node tools/test-remote-contract.js
  */
@@ -125,11 +125,12 @@ test('xterm 本地 vendor 完整、脚本顺序正确、无 CDN 引用', functio
   assert.ok(/new window\.Terminal\(/.test(terminalSource), 'terminal.js 未使用 window.Terminal');
 });
 
-test('事件接线：remote-term 在客户端有监听；remote-status 后端有定义（前端消费为已知遗留）', function () {
+test('事件接线：remote-term 与 remote-status 在客户端均有监听，后端有定义', function () {
   assert.ok(/event\.listen\('remote-term'/.test(terminalSource), 'terminal.js 未监听 remote-term');
   assert.ok(/EVENT_REMOTE_STATUS/.test(remoteRs) && /remote-status/.test(remoteRs), '后端缺少 remote-status 事件定义');
-  assert.ok(!/listen\('remote-status'/.test(terminalSource) && !/listen\('remote-status'/.test(read('ui/js/remote.js')),
-    '前端已消费 remote-status（请同步更新 QA 报告的遗留说明）');
+  /* 1.26 起 remote.js 已消费 remote-status（断线后回放连接列表）；历史「已知遗留」已关闭。 */
+  assert.ok(/listen\('remote-status'/.test(read('ui/js/remote.js')),
+    'remote.js 未消费 remote-status（断线后无法把连接列表放回来）');
 });
 
 test('安全接线：SSH profile 不含密码/口令字段（凭据不落盘）', function () {

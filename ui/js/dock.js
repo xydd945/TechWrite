@@ -14,7 +14,7 @@ window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
   var LAYOUT_VERSION = 5;
-  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null };
+  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null };
 
   var PANELS = [
     { id: 'files', title: '文件', node: 'files-panel' },
@@ -38,32 +38,66 @@ window.SF.dock = (function () {
   function $(id) { return document.getElementById(id); }
   function available() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
 
+  /* 开启前先把全部面板节点登记一遍：dockview 可能在组件创建后被延迟销毁/移动，
+     若只在 componentFactory 里记，漏记的节点退出时就没有还原依据。 */
+  function rememberAll() {
+    PANELS.forEach(function (p) {
+      var node = $(p.node);
+      if (node) remember(node);
+    });
+  }
+  /* 只记录第一次搬运前的原位置：同一面板被拖到别的组时 componentFactory 会再搬一次，
+     若每次都覆盖 parent，退出时就还原不回最初的容器。 */
   function remember(node) {
+    for (var i = 0; i < state.moved.length; i += 1) {
+      if (state.moved[i].node === node) return;
+    }
     state.moved.push({ node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
   }
   function restore() {
     state.moved.forEach(function (item) {
       try {
-        if (item.parent) item.parent.insertBefore(item.node, item.next || null);
+        var parent = item.parent;
+        if (!parent) return;
+        /* 原来的「下一个兄弟」可能也被搬走了，insertBefore 会抛 NotFoundError，
+           直接放弃还原；这里退化成 appendChild。 */
+        var next = item.next && item.next.parentNode === parent ? item.next : null;
+        parent.insertBefore(item.node, next);
         item.node.classList.toggle('hidden', item.hidden);
       } catch (err) {}
     });
     state.moved = [];
   }
 
+  /* dockview 在切换标签/回收面板时会销毁组件并把宿主节点移出文档；产品代码里大量
+     document.getElementById(...) 按 id 现查现用，节点一旦脱离文档就查不到 → 触发
+     「Cannot read properties of null」。所以 dispose 时把节点先搬进隐藏暂存区，
+     保证在停靠模式存续期间所有面板节点始终 connected，重新挂载时再取回来。 */
   function componentFactory(options) {
     var id = (options && (options.id || options.name)) || '';
     var def = PANELS.filter(function (p) { return p.id === id; })[0];
     var el = document.createElement('div');
     el.className = 'dock-host dock-host-' + (def ? def.id : 'unknown');
-    if (def) {
+    var held = null;
+    function attach() {
+      if (!def) return;
       var node = $(def.node);
-      if (node) {
-        node.classList.remove('hidden');
-        el.appendChild(node);
-      }
+      if (!node) return;
+      remember(node);
+      node.classList.remove('hidden');
+      el.appendChild(node);
+      held = node;
     }
-    return { element: el, init: function () {}, dispose: function () {} };
+    function detachToStash() {
+      if (held && held.parentNode === el) {
+        var stash = state.stash;
+        if (stash) stash.appendChild(held);
+        else el.removeChild(held);
+      }
+      held = null;
+    }
+    attach();
+    return { element: el, init: function () { if (!held) attach(); }, dispose: detachToStash };
   }
 
   function create(el, options) {
@@ -100,6 +134,11 @@ window.SF.dock = (function () {
     host.id = 'dock-root';
     host.className = 'dock-root';
     document.body.appendChild(host);
+    var stash = document.createElement('div');
+    stash.id = 'dock-stash';
+    stash.style.display = 'none';
+    document.body.appendChild(stash);
+    state.stash = stash;
     document.body.classList.add('dock-mode');
 
     var exitBtn = document.createElement('button');
@@ -133,6 +172,7 @@ window.SF.dock = (function () {
     state.floatBtn = floatBtn;
 
     state.moved = [];
+    rememberAll();
     state.root = host;
     try {
       state.api = create(host, Object.assign({
@@ -187,6 +227,8 @@ window.SF.dock = (function () {
     state.floatBtn = null;
     if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
     state.root = null;
+    if (state.stash && state.stash.parentNode) state.stash.parentNode.removeChild(state.stash);
+    state.stash = null;
     document.body.classList.remove('dock-mode');
   }
 

@@ -604,7 +604,7 @@ git push
 
 第三方组件与许可证见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses/)。
 
-## 开发状态（2026-12-06，给下一次对话）
+## 开发状态（2026-12-06 第二轮，给下一次对话）
 
 ### 版本
 
@@ -615,16 +615,25 @@ git push
 
 - 入口：控制面板「停靠布局（实验）」；**默认开启**（`localStorage.sf-desk-dock-enabled`，用户点「退出停靠布局」后记住关闭）
 - 布局：左标签组（文件/大纲/图表/标注/术语/寄存器/附录/图谱/参考/Git/远程）+ 中间编辑区 + 底部终端 + 右标签组（控制/计算器/AI 助手），共 16 面板
-- 能力：标签组、浮动组（「浮动当前面板」，右下角自适应）、布局持久化（`LAYOUT_VERSION=5`，脏布局自动丢弃）、退出后完整还原原三栏布局
+- 能力：标签组、浮动组（「浮动当前面板」，右下角自适应）、布局持久化（`LAYOUT_VERSION=5`，脏布局自动丢弃）、退出后还原原三栏布局
 - 关键实现约定：dockview 8.x 用 `createComponent: (options) => ({ element, init, dispose })`，**不是** `components` 映射；`addPanel` 分组要用返回的面板句柄做 `referencePanel`
-- 提交链：`bee1eb3` → `9900ea8` → `3ae9d97` → `514dd4c` → `5a76881` → `bb3a3e2` → `fbce98b` → `f4bd258` → `d032592`
+- 提交链：`bee1eb3` → … → `d032592` → 本轮修复（见 `git log --oneline`）
 - 验收截图：`docs/reports/images/1.26-dock-*.png`
 
-### 当前阻塞（下次先处理）
+### 本轮修复（2026-12-06 第二轮）
 
-1. **打开文件夹失败**：应用弹 `打开文件夹失败：Cannot read properties of null (reading 'classList')`。定位到**他人未提交改动** `ui/js/remote.js:310`（`els.list.classList` 在 `cacheEls()` 之前被调用）。该文件不在发布线写作用域，**不要直接改**，需 remote 线负责人修复后提交。
-2. **Node 回归 25/26**：`tools/test-remote-contract.js` 失败，断言「前端未消费 remote-status」，而他人改过的 `ui/js/remote.js` 已消费它 —— 测试与 QA 遗留说明需同步更新。
-3. 未验证项：dock 内打开真实文档（被 1 阻塞）、拖拽换位/四向吸附（自动化不稳定，建议人工点一遍）。
+1. **启动期 TypeError（真缺陷，1.25.1 就带着）**：`ui/js/app.js` 的 `applyViews()` 写的是 `$('.activity[data-view]').forEach`，而 `$` 是 `querySelector`（返回单元素）→ 启动时抛 `$(...).forEach is not a function`，中断 `bindUI()` 与之后所有同步初始化。已改为 `$$`。这是「打开文件夹失败：Cannot read properties of null (reading 'classList')」最可疑的根因：初始化被中断后，后续操作撞上未初始化的空引用。
+2. **退出停靠丢面板**：`ui/js/dock.js` 的 `remember()` 定义了却从未被调用，`restore()` 空转 → 退出停靠后面板节点留在已移除的 dock 宿主里，旧三栏布局不可用。现在开启前 `rememberAll()` 登记全部 16 个面板，`componentFactory` 里也去重登记。
+3. **dock 回收节点脱管**：dockview 切标签/回收面板会销毁组件并把宿主节点移出文档，而产品代码大量 `document.getElementById(...)` 现查现用 → 补隐藏暂存区 `#dock-stash`，`dispose` 先把面板节点搬进去，保证停靠期间节点始终 connected。
+4. **还原失败兜底**：原来的「下一个兄弟」可能也被搬走，`insertBefore` 抛 `NotFoundError` 会让该面板整个跳过还原；现在确认 next 仍在原容器，否则退化为 `appendChild`。
+
+### 验证现状
+
+- 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：9 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 停靠自动开 16 面板 / 面板节点搬进 dock 宿主 / 退出全量还原 / 二次开停靠」
+- 全量 Node 套件：`SUITES=27 FAILED=0`（上一轮是 25/26）
+- `test-remote-contract.js` 的「remote-status 前端未消费」遗留断言已按 1.26 现状改写为「必须有消费」
+- `node --check ui/js/app.js`、`ui/js/dock.js` 通过
+- **GUI 仍未复验**：本会话沙箱内启动 `src-tauri/target/release/tech-writer.exe` 时 WebView2 创建窗口失败（`0x8000FFFF` 灾难性故障；AppData 与临时目录两条 data dir 都失败，`src-tauri/target/release/sf-desk.log` 有记录）。需要在本机手动双击安装版/便携版验证：① 打开文件夹是否还报错；② dock 里打开真实文档；③ 拖拽换位与四向吸附；④ 退出停靠是否回到原三栏。
 
 ### 工作区中不属于发布线的未提交改动（不要提交、不要回滚）
 
@@ -645,11 +654,12 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"; $env:TEMP = "$root\.tmp-build"; $en
 Set-Location $root
 cargo build --release --manifest-path src-tauri/Cargo.toml
 $env:NODE_PATH = "$root\.tmp-build\qa\node_modules"; node .tmp-build\run-all-tests.js
+node tools/test-dock-dom.js   # 停靠 + 打开文件夹的 DOM 集成回归（依赖 NODE_PATH 里的 jsdom）
 node .tmp-build\check-ui-structure.js
 node --check ui/js/dock.js   # 以及 app.js / terminal.js
 ```
 
-**GUI 启动绕行**（沙箱内写不了 `%APPDATA%`，WebView2 会 PANIC）：
+**GUI 启动绕行**（沙箱内写不了 `%APPDATA%`，WebView2 会 PANIC）。2026-12-06 第二轮在本会话沙箱内连这条绕行也失效，WebView2 一律 `0x8000FFFF`，详见 `sf-desk.log`；GUI 验收请在本机手动双击运行：
 
 ```powershell
 # .tmp-build\launch-webview-fix.cmd 已设置：
