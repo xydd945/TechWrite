@@ -144,6 +144,7 @@ window.SF.dock = (function () {
       cleanupDom();
       restore();
       if (SF.toast) SF.toast('停靠布局初始化失败：' + (err && err.message ? err.message : err));
+      try { if (window.console && console.warn) console.warn('[dock] init failed:', err); } catch (e2) {}
       return false;
     }
 
@@ -209,7 +210,15 @@ window.SF.dock = (function () {
   function init() {
     try {
       if (localStorage.getItem('sf-desk-dock-enabled') !== '0') {
-        setTimeout(function () { if (!state.active) enable(); }, 900);
+        setTimeout(function () {
+          if (state.active) return;
+          var okAuto = false;
+          try { okAuto = enable(); } catch (err) { okAuto = false; }
+          if (!okAuto) {
+            try { localStorage.setItem('sf-desk-dock-enabled', '0'); } catch (err) {}
+            try { disable(); } catch (err) {}
+          }
+        }, 900);
       }
     } catch (e) {}
     var btn = document.getElementById('dock-toggle');
