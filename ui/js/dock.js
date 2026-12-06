@@ -122,7 +122,9 @@ window.SF.dock = (function () {
       try {
         var panel = state.api && state.api.activePanel;
         if (!panel || !state.api.addFloatingGroup) { if (SF.toast) SF.toast('当前没有可浮动的面板'); return; }
-        state.api.addFloatingGroup(panel, { x: 160, y: 120, width: 720, height: 420 });
+        var fw = Math.min(760, Math.round(window.innerWidth * 0.58));
+        var fh = Math.min(460, Math.round(window.innerHeight * 0.55));
+        state.api.addFloatingGroup(panel, { x: Math.max(24, window.innerWidth - fw - 48), y: Math.max(24, window.innerHeight - fh - 96), width: fw, height: fh });
       } catch (err) {
         if (SF.toast) SF.toast('浮动失败：' + (err && err.message ? err.message : err));
       }
@@ -173,6 +175,7 @@ window.SF.dock = (function () {
       exitBtn.style.maxWidth = '900px';
     } catch (e) {}
     state.active = true; /* 诊断 */
+    try { localStorage.setItem('sf-desk-dock-enabled', '1'); } catch (e) {}
     return true;
   }
 
@@ -193,6 +196,7 @@ window.SF.dock = (function () {
     cleanupDom();
     restore();
     state.active = false;
+    try { localStorage.setItem('sf-desk-dock-enabled', '0'); } catch (e) {}
   }
 
   function toggle(force) {
@@ -203,6 +207,11 @@ window.SF.dock = (function () {
   }
 
   function init() {
+    try {
+      if (localStorage.getItem('sf-desk-dock-enabled') !== '0') {
+        setTimeout(function () { if (!state.active) enable(); }, 900);
+      }
+    } catch (e) {}
     var btn = document.getElementById('dock-toggle');
     if (btn) {
       btn.setAttribute('aria-pressed', 'false');
