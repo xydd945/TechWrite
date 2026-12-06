@@ -630,6 +630,9 @@ git push
 6. **旧版残缺布局**：1.25.1 的 dock 实测把只有 6 个面板的布局存进了 `localStorage`，新代码原样恢复就会少 10 个面板。`LAYOUT_VERSION` 升到 6，版本不符自动丢弃并重建默认 16 面板布局。
 7. **非活动标签面板脱管**：dockview 会把非活动标签的宿主留在内存里但移出文档，实测 16 个面板只有 4 个在文档里；产品代码大量 `getElementById(...)` 现查现用 → null。加 `sweepDetached()` 巡检（开启后、布局变化、每 600ms），把脱管节点放进隐藏暂存区 `#dock-stash`，保证 16 个节点始终 connected。
 8. **标签点开是空白**：dockview 复用旧视图时不会重新 `init()`，节点已被巡检放进暂存区就会出现「标签激活但内容空白」。监听 `onDidActivePanelChange` 把该面板节点重新挂回宿主（实测文件树恢复正常显示）。
+9. **PDF 打不开（真机确认）**：`buildPdfLayer` 直接把 `http://asset.localhost/...` 塞进 iframe —— Tauri asset 协议不提供 Range 响应，Chromium 内嵌 PDF 阅读器整包也不渲染，表现为纯白且无工具栏。改为先 `fetch` 字节 → `blob:` URL 挂 iframe（实测 2.4 MB 真实 PDF 正常渲染、自带页码/缩放工具栏）；关闭标签/重建时回收 blob；「重新加载预览」重新取字节。
+10. **停靠模式下 PDF/图片仍空白**：`#viewer-pane` 是 `#workspace` 的兄弟节点，dock 只搬 `#workspace`，而 `body.dock-mode #main{display:none}` 把留在 `#main` 里的 `#viewer-pane` 一起隐藏了。编辑区面板现在连 `#viewer-pane` 一起搬进 dock 宿主，并由 `dock.js` 注入 `.dock-host>#viewer-pane{position:static;…}` 铺满编辑区（不写进 `app.css`：该文件有别的线未提交改动）。
+11. **CSV/TSV 打不开**：前端 `supported`/`CODE_EXT` 与 Rust `TEXT_EXTENSIONS` 三处白名单都没有 csv/tsv（点开只弹「仅支持 Markdown 与纯文本文件」）。三处补齐，按代码视图打开（无高亮）。
 
 ### 验证现状
 
@@ -643,10 +646,12 @@ git push
   - 验收截图：`docs/reports/images/1.26-dock-gui-*.png`（open-doc / files-tab2 / exit-restored / floating / gui-verify）
 - 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：10 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 点文件行打开文档 → 编辑区渲染 / 旧版布局丢弃重建 16 面板 / 面板节点搬进 dock 宿主 / 16 节点全部 connected / 退出全量还原 / 二次开停靠」
 - 新增 `tools/gui-dock-check.js`：走 CDP 重载页面、收集启动异常、检查面板连通性并截图（前置：应用带 `--remote-debugging-port=9222` 启动）
+- 新增 `tools/gui-smoke.js`：真 GUI 冒烟（29 项）——文件打开矩阵（md/代码/PDF/图片/CSV）、16 面板逐个激活、浮动组、退出停靠还原、经典模式再开 PDF、重新开启停靠、运行期异常收集，命令 `NODE_PATH=.tmp-build/qa/node_modules node tools/gui-smoke.js`
+- 本轮真 GUI 冒烟结果：**29/29 通过**（PDF 用 2.4 MB 真实文档验证，`blob:` 渲染、层高正常；CSV 按代码视图打开；16 面板全部可激活；浮动组/退出还原/重开均正常；运行期 0 异常）
 - 全量 Node 套件：`SUITES=27 FAILED=0`（上一轮是 25/26）
 - `test-remote-contract.js` 的「remote-status 前端未消费」遗留断言已按 1.26 现状改写为「必须有消费」
 - `node --check ui/js/app.js`、`ui/js/dock.js` 通过
-- 尚未验收：标签拖拽换位、四向吸附（需真实鼠标拖拽，自动化的 pointer 事件不足以替代），建议人工点一遍。
+- 尚未验收：标签拖拽换位/四向吸附（需真实鼠标拖拽）、斜杠菜单的自动化输入（合成键盘事件未触发菜单，需人工敲 `/` 确认）、Remote-SSH 终端（需先连上 SSH，面板逻辑已确认会在无会话时给出提示）。
 
 ### 工作区中不属于发布线的未提交改动（不要提交、不要回滚）
 

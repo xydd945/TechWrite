@@ -14,7 +14,7 @@ window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
   var LAYOUT_VERSION = 6; /* v6：修复前的停靠版本会把残缺布局（如 6 面板）存下来，升版强制丢弃重建 */
-  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null, sweepTimer: null, components: {} };
+  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null, sweepTimer: null, components: {}, mediaStyle: null };
 
   var PANELS = [
     { id: 'files', title: '文件', node: 'files-panel' },
@@ -32,7 +32,7 @@ window.SF.dock = (function () {
     { id: 'agent', title: 'AI 助手', node: 'agent-panel' },
     { id: 'calc', title: '计算器', node: 'calc-modal' },
     { id: 'terminal', title: '终端', node: 'terminal-panel' },
-    { id: 'editor', title: '编辑区', node: 'workspace' }
+    { id: 'editor', title: '编辑区', node: 'workspace', extras: ['viewer-pane'] }
   ];
 
   function $(id) { return document.getElementById(id); }
@@ -109,6 +109,7 @@ window.SF.dock = (function () {
     var el = document.createElement('div');
     el.className = 'dock-host dock-host-' + (def ? def.id : 'unknown');
     var held = null;
+    var heldExtras = [];
     function attach() {
       if (!def) return;
       var node = $(def.node);
@@ -117,16 +118,29 @@ window.SF.dock = (function () {
       node.classList.remove('hidden');
       el.appendChild(node);
       held = node;
+      /* 编辑区里媒体预览（PDF/图片）是 #workspace 的兄弟节点 #viewer-pane，
+         不一起搬进 dock 的话会被 body.dock-mode #main{display:none} 一起隐藏。 */
+      (def.extras || []).forEach(function (extraId) {
+        var extra = $(extraId);
+        if (!extra) return;
+        remember(extra, extraId);
+        el.appendChild(extra);
+        if (heldExtras.indexOf(extra) < 0) heldExtras.push(extra);
+      });
     }
     function detachToStash() {
-      if (held && held.parentNode === el) {
+      var nodes = heldExtras.slice();
+      if (held) nodes.push(held);
+      nodes.forEach(function (node) {
+        if (node.parentNode !== el) return;
         /* 不在停靠状态（退出流程中或已退出）时宿主随时会被移除，节点直接回原位，
            别放进即将消失的暂存区。 */
-        if (!state.active) restoreNode(held);
-        else if (state.stash) state.stash.appendChild(held);
-        else el.removeChild(held);
-      }
+        if (!state.active) restoreNode(node);
+        else if (state.stash) state.stash.appendChild(node);
+        else el.removeChild(node);
+      });
       held = null;
+      heldExtras = [];
     }
     attach();
     var comp = { attach: attach, detach: detachToStash };
@@ -174,6 +188,15 @@ window.SF.dock = (function () {
     document.body.appendChild(stash);
     state.stash = stash;
     document.body.classList.add('dock-mode');
+    /* 媒体预览（PDF/图片）的 #viewer-pane 会和编辑区一起被搬进 dock 宿主；
+       这里就地注入覆盖样式，取消它的 fixed 定位改为铺满编辑区。放在 dock.js 里
+       是为了不碰 app.css（该文件有别的线的未提交改动）。 */
+    var mediaStyle = document.createElement('style');
+    mediaStyle.id = 'dock-media-style';
+    mediaStyle.textContent = '.dock-host>#viewer-pane{position:static!important;inset:auto!important;' +
+      'flex:1 1 auto;width:100%;height:100%;min-height:0}';
+    document.head.appendChild(mediaStyle);
+    state.mediaStyle = mediaStyle;
 
     var exitBtn = document.createElement('button');
     exitBtn.id = 'dock-exit';
@@ -285,6 +308,8 @@ window.SF.dock = (function () {
     state.root = null;
     if (state.stash && state.stash.parentNode) state.stash.parentNode.removeChild(state.stash);
     state.stash = null;
+    if (state.mediaStyle && state.mediaStyle.parentNode) state.mediaStyle.parentNode.removeChild(state.mediaStyle);
+    state.mediaStyle = null;
     document.body.classList.remove('dock-mode');
   }
 

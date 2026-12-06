@@ -16,7 +16,7 @@ window.SF.createWorkspace = function (options) {
   var loaded = Object.create(null);
   var expanded = Object.create(null);
   var supported = {
-    md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1,
+    md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1, csv: 1, tsv: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
     c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
     py: 1, pyw: 1, js: 1, mjs: 1, cjs: 1, jsx: 1, ts: 1, tsx: 1,

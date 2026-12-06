@@ -425,7 +425,8 @@
     java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
     sh: 1, bash: 1, zsh: 1, ps1: 1, bat: 1, cmd: 1,
     sql: 1, json: 1, jsonc: 1, yaml: 1, yml: 1, toml: 1, ini: 1, conf: 1, cfg: 1,
-    xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1
+    xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1,
+    csv: 1, tsv: 1
   };
   var BROWSER_EXT = { html: 1, htm: 1 };
   var CODE_LABEL = {
@@ -436,6 +437,7 @@
     cs: 'C#', rb: 'Ruby', php: 'PHP', lua: 'Lua', r: 'R', m: 'Objective-C',
     sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', bat: '批处理', cmd: '批处理',
     sql: 'SQL', json: 'JSON', jsonc: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', conf: '配置', cfg: '配置',
+    csv: 'CSV', tsv: 'TSV',
     xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
   var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent', 'terminal', 'calc'];
@@ -2815,20 +2817,47 @@
     var frame = document.createElement('iframe');
     frame.className = 'pdf-frame';
     frame.title = tab.fileName || SF.basename(tab.path);
-    frame.src = tab.blobUrl || api.convertFileSrc(tab.path);
-    layer.appendChild(frame);
     var note = document.createElement('div');
     note.className = 'viewer-note';
-    note.textContent = '若内嵌预览为空白，请用下面的按钮交给系统默认 PDF 程序打开。';
-    layer.appendChild(note);
+    note.textContent = '正在加载 PDF…';
     var actions = document.createElement('div');
     actions.className = 'pdf-actions';
+    var objectUrl = null;
+    var loadSeq = 0;
+    /* 关闭标签/重建预览时释放 blob，避免整份 PDF 常驻内存。 */
+    function release() {
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch (err) {}
+        objectUrl = null;
+      }
+    }
+    layer.__release = release;
+    /* Tauri 的 asset 协议不提供 Range 响应，Chromium 内嵌 PDF 阅读器会白屏；
+       改成先 fetch 整包字节再挂 blob: URL（实测可正常渲染并带页码/缩放工具栏）。 */
+    async function load() {
+      var seq = ++loadSeq;
+      release();
+      note.textContent = '正在加载 PDF…';
+      var fallback = tab.blobUrl || api.convertFileSrc(tab.path);
+      try {
+        var res = await fetch(fallback);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var blob = await res.blob();
+        if (seq !== loadSeq) return;
+        objectUrl = URL.createObjectURL(blob);
+        frame.src = objectUrl;
+        note.textContent = '若内嵌预览显示异常，可用下面的按钮交给系统默认 PDF 程序打开。';
+      } catch (err) {
+        if (seq !== loadSeq) return;
+        /* 取字节失败时退回直连 asset URL，至少保留一次机会。 */
+        try { frame.src = fallback; } catch (err2) {}
+        note.textContent = 'PDF 预览加载失败（' + (err && err.message ? err.message : err) + '）；可用下面的按钮交给系统默认程序打开。';
+      }
+    }
     var reload = document.createElement('button');
     reload.type = 'button';
     reload.textContent = '重新加载预览';
-    reload.addEventListener('click', function () {
-      try { frame.src = frame.src; } catch (err) {}
-    });
+    reload.addEventListener('click', function () { load(); });
     actions.appendChild(reload);
     var external = document.createElement('button');
     external.type = 'button';
@@ -2843,7 +2872,10 @@
       });
     });
     actions.appendChild(external);
+    layer.appendChild(frame);
+    layer.appendChild(note);
     layer.appendChild(actions);
+    load();
     return layer;
   }
   function renderViewer(tab) {

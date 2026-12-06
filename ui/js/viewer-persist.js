@@ -43,10 +43,15 @@ window.SF.viewerPersist = (function () {
     return layer;
   }
 
-  /* 关闭标签时移除查看器层，释放内嵌阅读器。 */
+  /* 关闭标签时移除查看器层，释放内嵌阅读器（并回收 PDF 的 blob URL）。 */
   function drop(tab) {
     if (!tab || !tab.viewerLayer) return;
     var layer = tab.viewerLayer;
+    if (typeof layer.__release === 'function') {
+      try { layer.__release(); } catch (err) {}
+    }
+    var frame = layer.querySelector && layer.querySelector('iframe.pdf-frame');
+    if (frame) { try { frame.src = 'about:blank'; } catch (err) {} }
     if (layer.parentNode) layer.parentNode.removeChild(layer);
     tab.viewerLayer = null;
   }
