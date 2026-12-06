@@ -187,10 +187,10 @@
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.26.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/",
-        "giteeNote": "Gitee Release 创建后回读附件并上传。",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1417029），安装版/便携版/SHA256SUMS 三个附件上传均 HTTP 201。",
         "publishedAt": "2026-12-07",
         "verifiedAt": "2026-12-07",
-        "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，直链 HEAD HTTP 200；Gitee：API 回读附件，直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
       },
       "verification": [
         {
