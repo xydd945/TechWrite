@@ -13,7 +13,7 @@ window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
-  var LAYOUT_VERSION = 4;
+  var LAYOUT_VERSION = 5;
   var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null };
 
   var PANELS = [
