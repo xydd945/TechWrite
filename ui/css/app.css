@@ -2043,3 +2043,8 @@ body.dock-mode .dock-root{z-index:200}
   height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;
   border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--paper)!important;
   transform:none!important;z-index:auto!important;overflow:auto;flex:1 1 auto!important}
+
+/* dockview 容器高度兜底 */
+.dock-root{display:flex}
+.dock-root>div{flex:1;min-height:0;height:100%}
+.dock-root .dv-dockview,.dock-root .dv-shell{height:100%}

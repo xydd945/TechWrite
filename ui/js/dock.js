@@ -13,6 +13,7 @@ window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
+  var LAYOUT_VERSION = 4;
   var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null };
 
   var PANELS = [
@@ -81,16 +82,15 @@ window.SF.dock = (function () {
   function buildDefaultLayout(api) {
     var opt = { component: "default" };
     function add(spec) { return api.addPanel(Object.assign({}, opt, spec)); }
-    var editor = add({ id: "editor", title: "编辑区", params: { id: "editor" } });
     var files = add({ id: "files", title: "文件", params: { id: "files" }, position: { direction: "left", size: 320 } });
-    var extra = [["outline", "大纲"], ["figures", "图表"], ["annot", "标注"], ["terms", "术语"], ["registers", "寄存器"], ["annex", "附录"], ["kb", "图谱"], ["refs", "参考"], ["git", "Git"], ["remote", "远程"]];
-    extra.forEach(function (pair) {
-      add({ id: pair[0], title: pair[1], params: { id: pair[0] }, position: { referencePanel: files, direction: "within" } });
+    [["outline","大纲"],["figures","图表"],["annot","标注"],["terms","术语"],["registers","寄存器"],["annex","附录"],["kb","图谱"],["refs","参考"],["git","Git"],["remote","远程"]].forEach(function (p) {
+      add({ id: p[0], title: p[1], params: { id: p[0] }, position: { referencePanel: files, direction: "within" } });
     });
-    var terminal = add({ id: "terminal", title: "终端", params: { id: "terminal" }, position: { direction: "below", size: 240 } });
-    var control = add({ id: "control", title: "控制", params: { id: "control" }, position: { direction: "right", size: 340 } });
+    var editor = add({ id: "editor", title: "编辑区", params: { id: "editor" }, position: { referencePanel: files, direction: "right" } });
+    var control = add({ id: "control", title: "控制", params: { id: "control" }, position: { referencePanel: editor, direction: "right", size: 340 } });
     add({ id: "calc", title: "计算器", params: { id: "calc" }, position: { referencePanel: control, direction: "within" } });
     add({ id: "agent", title: "AI 助手", params: { id: "agent" }, position: { referencePanel: control, direction: "within" } });
+    var terminal = add({ id: "terminal", title: "终端", params: { id: "terminal" }, position: { referencePanel: editor, direction: "below", size: 240 } });
     return { editor: editor, files: files, terminal: terminal, control: control };
   }
   function enable() {
@@ -146,13 +146,16 @@ window.SF.dock = (function () {
     }
 
     state.api.onDidLayoutChange(function () {
-      try { state.saved = state.api.toJSON(); localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.saved)); } catch (err) {}
+      try { state.saved = state.api.toJSON(); localStorage.setItem(LAYOUT_KEY, JSON.stringify({ v: LAYOUT_VERSION, json: state.saved })); } catch (err) {}
     });
 
     var restored = false;
     try {
       var raw = localStorage.getItem(LAYOUT_KEY);
-      if (raw) { state.api.fromJSON(JSON.parse(raw)); restored = true; }
+      if (raw) {
+        var rec = JSON.parse(raw);
+        if (rec && rec.v === LAYOUT_VERSION && rec.json) { state.api.fromJSON(rec.json); restored = true; } else { localStorage.removeItem(LAYOUT_KEY); }
+      }
     } catch (err) { restored = false; }
     if (!restored || !state.api.panels || state.api.panels.length === 0) {
       try { buildDefaultLayout(state.api); } catch (err) {
@@ -162,6 +165,9 @@ window.SF.dock = (function () {
     }
 
     try { if (state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
+    window.requestAnimationFrame(function () {
+      try { if (state.api && state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
+    });
     try {
       exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ']' + (state.lastError ? ' E: ' + String(state.lastError).slice(0, 120) : '');
       exitBtn.style.maxWidth = '900px';
