@@ -269,7 +269,23 @@ window.SF.dock = (function () {
       var raw = localStorage.getItem(LAYOUT_KEY);
       if (raw) {
         var rec = JSON.parse(raw);
-        if (rec && rec.v === LAYOUT_VERSION && rec.json) { state.api.fromJSON(rec.json); restored = true; } else { localStorage.removeItem(LAYOUT_KEY); }
+        if (rec && rec.v === LAYOUT_VERSION && rec.json) {
+          /* 完整性校验：面板集合必须覆盖全部 16 个。浮动组/异常关闭过的布局会少面板
+             （实测浮动组之后重载只剩 14 个，terminal 与 agent 永久丢失），这类布局直接丢弃重建。 */
+          var savedIds = rec.json.panels ? Object.keys(rec.json.panels) : [];
+          var missing = PANELS.filter(function (p) { return savedIds.indexOf(p.id) < 0; });
+          if (missing.length) {
+            localStorage.removeItem(LAYOUT_KEY);
+            try {
+              if (window.console && console.warn) console.warn('[dock] 布局缺少面板，改为默认布局：' + missing.map(function (p) { return p.id; }).join(','));
+            } catch (e1) {}
+          } else {
+            state.api.fromJSON(rec.json);
+            restored = true;
+          }
+        } else {
+          localStorage.removeItem(LAYOUT_KEY);
+        }
       }
     } catch (err) { restored = false; }
     if (!restored || !state.api.panels || state.api.panels.length === 0) {

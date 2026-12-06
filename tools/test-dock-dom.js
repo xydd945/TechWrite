@@ -125,8 +125,12 @@ function boot(options) {
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
         if (opts.dock) {
-          /* 模拟 1.25.1 时代存下的残缺布局：版本不符必须丢弃并重建默认 16 面板。 */
-          window.localStorage.setItem('sf-desk-dock-layout', JSON.stringify({ v: 5, json: { panels: { control: {} } } }));
+          /* 模拟两类脏布局：版本不符（v5）与版本相符但缺面板（v6 只有 14 个，实测浮动组后
+             会丢掉 terminal/agent）。两种都必须丢弃并重建默认 16 面板。 */
+          var layout = opts.incompleteLayout
+            ? { v: 6, json: { panels: { files: {}, outline: {}, figures: {}, annot: {}, terms: {}, registers: {}, annex: {}, kb: {}, refs: {}, git: {}, remote: {}, editor: {}, control: {}, calc: {} } } }
+            : { v: 5, json: { panels: { control: {} } } };
+          window.localStorage.setItem('sf-desk-dock-layout', JSON.stringify(layout));
         } else {
           window.localStorage.removeItem('sf-desk-dock-layout');
         }
@@ -193,7 +197,7 @@ async function main() {
 
   /* ---------- 2) 停靠：面板搬运 ---------- */
   console.log('\n== 停靠布局（16 面板 / 节点搬运）==');
-  const docked = boot({ dock: true });
+  const docked = boot({ dock: true, incompleteLayout: true });
   await ready(docked);
   const dw = docked.window;
   await test('自动开启停靠布局并创建 16 个面板', function () {
