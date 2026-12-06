@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-06",
-    "latest": "1.25.1",
+    "generatedAt": "2026-12-07",
+    "latest": "1.26.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-07-1.26.0-发布说明.md",
+        "use": "v1.26.0 停靠布局、PDF 预览修复、CSV/TSV、评审清单、导出 manifest、Remote-SSH 断线收敛、时序图与启动异常修复，构建状态与产物清单"
+      },
       {
         "name": "docs/reports/2026-12-06-1.25.1-发布说明.md",
         "use": "v1.25.1 终端/计算器侧栏、终端 dock 与浮窗、多语言高亮、行号与代码文件修复、构建状态与产物清单"
@@ -164,6 +168,133 @@
     }
   },
   "releases": [
+    {
+      "version": "1.26.0",
+      "date": "2026-12-07",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.26.0",
+      "summary": "停靠布局（16 面板/浮动组/布局持久化与完整性校验）转默认开启；PDF 内嵌预览改字节流渲染，真实大文件与中文/特殊字符路径均可打开；CSV/TSV 可打开；评审清单一键导出、导出 HTML 附 manifest、Remote-SSH 断线收敛与时序图稳健性收口。",
+      "highlights": [
+        "停靠布局 16 面板：左标签组 / 编辑区 / 底部终端 / 右标签组；标签组、可拖动缩放的浮动组、布局 JSON 持久化；布局版本升到 6，缺面板（实测浮动组后只剩 14 个）自动丢弃重建默认布局；退出停靠完整还原三栏；媒体预览随编辑区铺满。",
+        "PDF 打不开修复：asset 协议无 Range 响应导致内嵌阅读器白屏，改为 fetch 字节后挂 blob: URL；关闭标签回收 blob，重新加载预览重新取字节；中文/空格/#/%/& 等特殊字符路径与 9 MB 真实手册实测可渲染。",
+        "CSV/TSV 可打开：前端 supported/CODE_EXT 与后端 TEXT_EXTENSIONS 三处白名单补齐，按代码视图打开。",
+        "评审清单一键导出：右键「文档 → 复制评审清单」，把标注、未决提示块、剧透与断链引用汇总为分组 Markdown。",
+        "导出 HTML 附 <文档名>.manifest.json：appVersion、生成时间、源文件与 HTML 的 sha256、git 提交/分支；旁挂件写失败不影响导出。",
+        "Remote-SSH 断线收敛：前端订阅 remote-status，远端 server 消失/连接被回收时标记已断开并关闭该会话终端；时序图 assign 不再出 width=NaN 坏图，主题切换不丢图号题注；修复启动期 applyViews() 的 TypeError。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.26.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "7247a446a90bf3434c01c853850bf2cfe7ae761cb771ab028f9f11f929fb09ef",
+          "sizeBytes": 28227219,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe",
+          "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.26.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.26.0。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.26.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0d528c39c9e650a787b8f3549d7cad8ec533804bc055dd621bab845c5b082878",
+          "sizeBytes": 30892811,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.26.0_x64-portable.zip",
+          "note": "tech-writer.exe、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；README 不随包分发，避免包内文档过期。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.26.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "c94bf9e1fda6e3ccbb37bb75d6fae7b17e0d795fbe16ac783b66287e46633434",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/SHA256SUMS-v1.26.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/SHA256SUMS-v1.26.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.26.0.txt",
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "178fb09cb627339196923a491431494a4afa4c9a8298ea8161f0011afc62a103",
+          "sizeBytes": 36431872,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.26.0，与 SHA256SUMS-v1.26.0.txt 一致）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.26.0 已构建：安装版、便携版与 SHA256SUMS 已上传 GitHub 与 Gitee；可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.26.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.26.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/",
+        "giteeNote": "Gitee Release 创建后回读附件并上传。",
+        "publishedAt": "2026-12-07",
+        "verifiedAt": "2026-12-07",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，直链 HEAD HTTP 200；Gitee：API 回读附件，直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0；tauri build --bundles nsis exit 0，FileVersion / ProductVersion 1.26.0"
+        },
+        {
+          "label": "Node 回归",
+          "value": "27 套 0 失败（新增 test-dock-dom 10/10）"
+        },
+        {
+          "label": "cargo test",
+          "value": "93 passed / 0 failed"
+        },
+        {
+          "label": "真 GUI 自测",
+          "value": "selftest 31/31、冒烟 29/29、PDF 场景矩阵 14/14；运行期 0 异常（截图 docs/reports/images/1.26-*.png）"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "对 src-tauri/target/release/tech-writer.exe（1.26.0）实测通过"
+        }
+      ],
+      "knownIssues": [
+        "停靠布局为实验转默认：拖拽换位/四向吸附建议人工点一遍；布局损坏会自动重建默认布局（可能覆盖手工调整）。",
+        "终端/端口转发依赖远端 techwriter-server；SFTP 降级模式下不可用。",
+        "远端 PDF 仍不支持内嵌预览（提示先下载）。",
+        "导出 manifest 的 git 信息仅在工作区属于 git 仓库时可得，否则为 null。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-07-1.26.0-发布说明.md"
+        },
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-12-06-1.26.0-需求规格.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.25.1",
       "date": "2026-12-06",

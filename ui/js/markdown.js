@@ -1954,6 +1954,157 @@ window.SF.markdown = (function () {
     return '## 图表清单\n\n' + sections.join('\n\n') + '\n';
   }
 
+  /* ---------- 评审清单（v1.26.0） ----------
+     把散落在正文与运行时状态里的 5 类未决项汇总成分组 Markdown：
+     标注 / 笔记（`[[d:id|文字]]`）/ 提示块（`> [!TYPE]`）/ 剧透（`||…||`）/ 断链引用（`/ref{key}`）。
+     源码一次性扫完（跳过围栏代码块、行内代码与隐藏笔记块），不按来源各扫一遍全文。 */
+  var REVIEW_HEADING_FALLBACK = '（文首）';
+
+  function reviewClip(value, max) {
+    var text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    return text.length > max ? text.slice(0, max) + '…' : text;
+  }
+
+  /* 引文按「前 40 字 + …」写死输出，截断符由调用处统一补，这里不再叠一个。 */
+  function reviewSlice(value, max) {
+    var text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    return text ? text.slice(0, max) : '';
+  }
+
+  /* 标题里的编号 span、链接、强调标记都去掉，只留可读的章节名。 */
+  function reviewSection(value) {
+    var text = String(value == null ? '' : value)
+      .replace(/\s+#+\s*$/, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return text || REVIEW_HEADING_FALLBACK;
+  }
+
+  function scanReviewSource(source) {
+    var text = String(source == null ? '' : source).replace(/<!--\s*sf-notes[\s\S]*?-->/g, '');
+    var lines = text.split('\n');
+    var out = { alerts: [], spoilers: [], notes: [], refs: [], anchors: {} };
+    var section = REVIEW_HEADING_FALLBACK;
+    var fence = false;
+    var fenceChar = '';
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var fenceHead = line.match(/^\s{0,3}(```+|~~~+)/);
+      if (fenceHead) {
+        var ch = fenceHead[1].charAt(0);
+        if (!fence) { fence = true; fenceChar = ch; }
+        else if (ch === fenceChar) { fence = false; fenceChar = ''; }
+        continue;
+      }
+      if (fence) continue;
+      var heading = line.match(/^\s{0,3}(#{1,6})\s+(.*\S)\s*$/);
+      if (heading) { section = reviewSection(heading[2]); continue; }
+      /* 行内代码里的示例不算未决项。 */
+      var body = line.replace(/`[^`\n]*`/g, ' ');
+      var anchorRe = /\{#([^{}\s]+)\}/g;
+      var anchor = null;
+      while ((anchor = anchorRe.exec(body))) out.anchors[anchor[1].trim()] = true;
+      var alert = body.match(/^\s{0,3}>\s*\[!([A-Za-z][A-Za-z0-9_-]*)\][+-]?\s*(.*)$/);
+      if (alert) {
+        out.alerts.push({ section: section, type: alert[1].toUpperCase(), title: reviewClip(alert[2], 60) });
+      }
+      var spoilerRe = /(^|[^\\|])\|\|([^|\n]+?)\|\|/g;
+      var spoiler = null;
+      while ((spoiler = spoilerRe.exec(body))) {
+        out.spoilers.push({ section: section, text: reviewClip(spoiler[2], 40) });
+      }
+      var noteRe = /\[\[d:([A-Za-z0-9_-]+)\|([^\]]*)\]\]/g;
+      var note = null;
+      while ((note = noteRe.exec(body))) {
+        out.notes.push({ section: section, id: note[1], text: reviewClip(note[2], 60) });
+      }
+      var refRe = /\/ref\{([^{}]+)\}/g;
+      var ref = null;
+      while ((ref = refRe.exec(body))) out.refs.push({ key: ref[1].trim(), section: section });
+    }
+    return out;
+  }
+
+  /* 源码里判定不了自动编号 id（`fig-timing-3`）与寄存器 key，这两类交给渲染视图的
+     `.sf-ref-broken` 兜底，源码侧只报「既没有 {#key} 锚点、也不是自动编号」的引用。 */
+  function reviewRefIsAuto(key) {
+    return /^fig-[a-z][a-z0-9]*-\d+$/i.test(String(key || ''));
+  }
+
+  function reviewListMarkdown(data) {
+    var input = data || {};
+    var scan = scanReviewSource(input.source);
+
+    var annotationLines = [];
+    (Array.isArray(input.annotations) ? input.annotations : []).forEach(function (item) {
+      if (!item) return;
+      var quote = reviewSlice(item.quote, 40);
+      var note = reviewClip(item.note, 60);
+      var head = quote ? quote + '…' : '（无引文）';
+      annotationLines.push('- [标注] ' + reviewSection(item.section) + '：' + head + (note ? ' ' + note : ''));
+    });
+
+    var noteLines = [];
+    (Array.isArray(input.notes) ? input.notes : []).concat(scan.notes).forEach(function (item) {
+      if (!item) return;
+      var text = reviewClip(item.text, 60);
+      if (!text) return;
+      noteLines.push('- [笔记] ' + reviewSection(item.section) + '：' + text);
+    });
+
+    var alertLines = [];
+    scan.alerts.forEach(function (item) {
+      alertLines.push('- [提示块:' + item.type + '] ' + reviewSection(item.section) +
+        '：' + (item.title || '（无标题）'));
+    });
+
+    var spoilerLines = [];
+    scan.spoilers.forEach(function (item) {
+      if (!item.text) return;
+      spoilerLines.push('- [剧透] ' + reviewSection(item.section) + '：' + item.text);
+    });
+
+    /* 断链：运行时命中的 .sf-ref-broken 优先，再补源码里明显没有锚点的引用。 */
+    var brokenKeys = [];
+    var seenBroken = Object.create(null);
+    function pushBroken(key) {
+      var clean = String(key == null ? '' : key).trim();
+      if (!clean || seenBroken[clean]) return;
+      seenBroken[clean] = true;
+      brokenKeys.push(clean);
+    }
+    (Array.isArray(input.brokenRefs) ? input.brokenRefs : []).forEach(function (item) {
+      if (!item) return;
+      pushBroken(typeof item === 'string' ? item : item.key);
+    });
+    scan.refs.forEach(function (item) {
+      if (scan.anchors[item.key] || reviewRefIsAuto(item.key)) return;
+      pushBroken(item.key);
+    });
+    var brokenLines = brokenKeys.map(function (key) {
+      return '- [断链] /ref{' + key + '}（未定义）';
+    });
+
+    /* 空分组整节省略，文档末尾恰好一个换行（与 figureListMarkdown 同构）。 */
+    var groups = [
+      ['标注', annotationLines],
+      ['笔记', noteLines],
+      ['提示块', alertLines],
+      ['剧透', spoilerLines],
+      ['断链', brokenLines]
+    ];
+    var sections = [];
+    groups.forEach(function (group) {
+      if (!group[1].length) return;
+      sections.push('### ' + group[0] + '\n\n' + group[1].join('\n'));
+    });
+    if (!sections.length) return '';
+    return '## 评审清单\n\n' + sections.join('\n\n') + '\n';
+  }
+
   return {
     render: render,
     renderAsync: renderAsync,
@@ -1969,6 +2120,7 @@ window.SF.markdown = (function () {
     csvToTable: csvToTable,
     rowsToTable: rowsToTable,
     figureListMarkdown: figureListMarkdown,
+    reviewListMarkdown: reviewListMarkdown,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

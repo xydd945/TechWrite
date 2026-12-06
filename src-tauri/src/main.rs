@@ -5,6 +5,7 @@ use pulldown_cmark::{html as md_html, Options, Parser};
 use rust_xlsxwriter::{Format, Workbook, Worksheet};
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fs;
@@ -606,7 +607,188 @@ fn export_html(doc_path: String, html: String, state: State<AppState>) -> Result
     ensure_inside(folder, &state)?;
     let out = doc.with_extension("html");
     fs::write(&out, html.as_bytes()).map_err(|e| format!("导出失败: {e}"))?;
+    /* 1.26.0 D.4：交付基线 manifest——HTML 落盘后在同目录旁挂
+       `<文档名>.manifest.json`（版本 / 源 / 提交 / 校验和）。
+       旁挂件写失败只记一次日志，绝不让导出失败；前端契约（返回 html 路径）不变。 */
+    if let Ok(workspace) = canonical_workspace(&state) {
+        let manifest_path = doc.with_extension("manifest.json");
+        let manifest = export_manifest_json(&doc, html.as_bytes(), &workspace);
+        if let Err(err) = fs::write(&manifest_path, manifest.as_bytes()) {
+            log_line(&format!(
+                "manifest write failed ({}): {err}",
+                display_path(&manifest_path)
+            ));
+        }
+    } else {
+        log_line("manifest skipped: workspace unavailable");
+    }
     Ok(display_path(&out))
+}
+
+/* ---- 1.26.0 D.4：交付基线 manifest（纯内部实现，不新增命令、不加依赖） ---- */
+
+const MANIFEST_GENERATOR: &str = "techwriter";
+
+#[derive(Serialize)]
+struct ManifestEntry {
+    path: String,
+    bytes: u64,
+    /// 源文件读不到时为 `null`（不伪造校验和），HTML 一项恒为 Some。
+    sha256: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ManifestGit {
+    commit: Option<String>,
+    branch: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DeliveryManifest {
+    generator: &'static str,
+    #[serde(rename = "appVersion")]
+    app_version: &'static str,
+    #[serde(rename = "generatedAt")]
+    generated_at: u64,
+    source: ManifestEntry,
+    html: ManifestEntry,
+    git: ManifestGit,
+}
+
+/// 工作区相对路径（统一 `/` 分隔），manifest 中不写机器相关的绝对路径。
+fn manifest_rel_path(path: &Path, workspace: &Path) -> String {
+    let root = workspace
+        .canonicalize()
+        .unwrap_or_else(|_| workspace.to_path_buf());
+    // 文件本身可能尚未落盘（HTML 刚写完时存在，这里保持稳健）：先试文件，再试父目录。
+    let resolved = match path.canonicalize() {
+        Ok(resolved) => resolved,
+        Err(_) => match (path.parent(), path.file_name()) {
+            (Some(parent), Some(name)) => parent
+                .canonicalize()
+                .map(|parent| parent.join(name))
+                .unwrap_or_else(|_| path.to_path_buf()),
+            _ => path.to_path_buf(),
+        },
+    };
+    let rel = resolved.strip_prefix(&root).map(Path::to_path_buf).unwrap_or(resolved);
+    rel.to_string_lossy().replace('\\', "/")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// 40 位小写 hex（git 提交号）判定。
+fn is_commit_hex(value: &str) -> bool {
+    value.len() == 40 && value.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+}
+
+/// 从 `start` 逐级向上找 `.git`；支持 worktree/submodule 的 `gitdir:` 指针文件。
+fn find_git_dir(start: &Path) -> Option<PathBuf> {
+    let mut current = Some(start);
+    while let Some(dir) = current {
+        let candidate = dir.join(".git");
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
+        if candidate.is_file() {
+            if let Ok(text) = fs::read_to_string(&candidate) {
+                if let Some(target) = text.trim().strip_prefix("gitdir:") {
+                    let target = PathBuf::from(target.trim());
+                    return Some(if target.is_absolute() {
+                        target
+                    } else {
+                        dir.join(target)
+                    });
+                }
+            }
+        }
+        current = dir.parent();
+    }
+    None
+}
+
+/// 读 refs：先试松散引用 `refs/heads/*`，再试 `git gc` 之后的 `packed-refs`。
+fn read_git_ref(git_dir: &Path, ref_name: &str) -> Option<String> {
+    if let Ok(text) = fs::read_to_string(git_dir.join(ref_name)) {
+        let commit = text.trim();
+        if is_commit_hex(commit) {
+            return Some(commit.to_string());
+        }
+    }
+    let packed = fs::read_to_string(git_dir.join("packed-refs")).ok()?;
+    for line in packed.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with('^') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let commit = parts.next()?;
+        if parts.next() == Some(ref_name) && is_commit_hex(commit) {
+            return Some(commit.to_string());
+        }
+    }
+    None
+}
+
+/// 纯 `std::fs` 读 HEAD（不 spawn 进程）：读不到 / 解析不了就两字段 `null`。
+fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
+    let Some(git_dir) = find_git_dir(start) else {
+        return (None, None);
+    };
+    let Ok(head) = fs::read_to_string(git_dir.join("HEAD")) else {
+        return (None, None);
+    };
+    let head = head.trim();
+    match head.strip_prefix("ref:") {
+        Some(ref_name) => {
+            let ref_name = ref_name.trim();
+            let commit = read_git_ref(&git_dir, ref_name);
+            let branch = ref_name
+                .strip_prefix("refs/heads/")
+                .map(|branch| branch.to_string());
+            (commit, branch)
+        }
+        // 游离 HEAD：HEAD 直接是提交号，没有分支名。
+        None => (is_commit_hex(head).then(|| head.to_string()), None),
+    }
+}
+
+fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> String {
+    // 源文件按磁盘现状取（编辑器未保存的改动不在 manifest 口径内，见 D.4 风险①）。
+    let source_bytes = fs::read(doc).ok();
+    let (commit, branch) = git_head_info(workspace);
+    let manifest = DeliveryManifest {
+        generator: MANIFEST_GENERATOR,
+        app_version: env!("CARGO_PKG_VERSION"),
+        // 毫秒时间戳远小于 u64::MAX，与 `timestamp_ms()` 同源。
+        generated_at: timestamp_ms() as u64,
+        source: ManifestEntry {
+            path: manifest_rel_path(doc, workspace),
+            bytes: source_bytes.as_ref().map_or(0, |bytes| bytes.len() as u64),
+            sha256: source_bytes.as_deref().map(sha256_hex),
+        },
+        html: ManifestEntry {
+            path: manifest_rel_path(&doc.with_extension("html"), workspace),
+            bytes: html_bytes.len() as u64,
+            sha256: Some(sha256_hex(html_bytes)),
+        },
+        git: ManifestGit { commit, branch },
+    };
+    match serde_json::to_string_pretty(&manifest) {
+        Ok(json) => json,
+        Err(err) => {
+            log_line(&format!("manifest json failed: {err}"));
+            "{}".to_string()
+        }
+    }
 }
 
 #[tauri::command]
@@ -1967,6 +2149,100 @@ mod tests {
         let dir = base.join(format!("{}-{}", tag, timestamp_ms()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    #[test]
+    fn export_manifest_json_has_required_fields() {
+        let dir = temp_dir("manifest");
+        let doc = dir.join("a.md");
+        let source = "# 设计说明\n\n1.26.0 交付基线。\n";
+        fs::write(&doc, source).unwrap();
+        let html = "<!doctype html><title>设计说明</title>";
+        fs::write(dir.join("a.html"), html).unwrap();
+
+        let raw = export_manifest_json(&doc, html.as_bytes(), &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+
+        // 顶层键：generator + appVersion / generatedAt / source / html / git
+        for key in ["generator", "appVersion", "generatedAt", "source", "html", "git"] {
+            assert!(value.get(key).is_some(), "manifest 缺少顶层键 {key}");
+        }
+        assert_eq!(value["generator"], MANIFEST_GENERATOR);
+        assert_eq!(value["appVersion"], env!("CARGO_PKG_VERSION"));
+        assert!(value["generatedAt"].as_u64().unwrap_or(0) > 0);
+
+        // source：工作区相对路径 + 字节数 + 与独立计算一致的 sha256
+        assert_eq!(value["source"]["path"], "a.md");
+        assert_eq!(value["source"]["bytes"], source.len() as u64);
+        let mut hasher = Sha256::new();
+        hasher.update(source.as_bytes());
+        let expected: String = hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let actual = value["source"]["sha256"].as_str().expect("source.sha256");
+        assert_eq!(actual.len(), 64);
+        assert!(
+            actual.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')),
+            "source.sha256 应为 64 位小写 hex"
+        );
+        assert_eq!(actual, expected);
+
+        // html：以内存字节为准
+        assert_eq!(value["html"]["path"], "a.html");
+        assert_eq!(value["html"]["bytes"], html.len() as u64);
+        assert_eq!(
+            value["html"]["sha256"].as_str().unwrap(),
+            sha256_hex(html.as_bytes())
+        );
+
+        // git：40 位小写 hex 或 null（文档不在仓库内时允许 null）
+        match value["git"]["commit"].as_str() {
+            Some(commit) => assert!(is_commit_hex(commit)),
+            None => assert!(value["git"]["commit"].is_null()),
+        }
+        assert!(value["git"]["branch"].is_null() || value["git"]["branch"].is_string());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_head_info_reads_loose_and_packed_refs() {
+        let dir = temp_dir("githead");
+        let git_dir = dir.join(".git");
+        fs::create_dir_all(git_dir.join("refs").join("heads")).unwrap();
+        let commit = "0123456789abcdef0123456789abcdef01234567";
+        fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(
+            git_dir.join("refs").join("heads").join("main"),
+            format!("{commit}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&dir),
+            (Some(commit.to_string()), Some("main".to_string()))
+        );
+
+        // git gc 之后松散引用进 packed-refs，仍要读得出提交号
+        fs::remove_file(git_dir.join("refs").join("heads").join("main")).unwrap();
+        fs::write(
+            git_dir.join("packed-refs"),
+            format!("# pack-refs with: peeled fully-peeled sorted\n{commit} refs/heads/main\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&dir),
+            (Some(commit.to_string()), Some("main".to_string()))
+        );
+
+        // 游离 HEAD：直接是提交号，没有分支名
+        fs::write(git_dir.join("HEAD"), format!("{commit}\n")).unwrap();
+        assert_eq!(git_head_info(&dir), (Some(commit.to_string()), None));
+
+        // HEAD 解析不了：两字段都给 null，不 panic
+        fs::write(git_dir.join("HEAD"), "not-a-ref\n").unwrap();
+        assert_eq!(git_head_info(&dir), (None, None));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

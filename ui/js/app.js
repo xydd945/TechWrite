@@ -1417,7 +1417,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.25.1';
+  var appVersionLabel = 'v1.26.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -8349,6 +8349,59 @@
     SF.toast('已插入图表清单（' + items.length + ' 条）');
   }
 
+  /* ---------- 评审清单（v1.26.0） ----------
+     标注 / 笔记 / 提示块 / 剧透 / 断链引用 → 分组 Markdown，复用图表清单的剪贴板出口。 */
+  function collectBrokenRefs() {
+    var out = [];
+    var seen = Object.create(null);
+    SF.$$('.sf-ref-broken', doc).forEach(function (el) {
+      var key = el.getAttribute('data-ref-key') || '';
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push({ key: key });
+    });
+    return out;
+  }
+
+  /* 标注的 start/end 是正文纯文本偏移，与 Markdown 源码行号对不上，
+     章节名只能从渲染视图里取最近的前置标题。 */
+  function annotationSection(id) {
+    var mark = null;
+    try {
+      mark = doc.querySelector('mark.annot[data-annot-id="' + String(id || '').replace(/["\\]/g, '') + '"]');
+    } catch (err) { mark = null; }
+    if (!mark) return '';
+    var heading = '';
+    SF.$$('h1,h2,h3,h4,h5,h6', doc).forEach(function (node) {
+      if (node === mark || node.contains(mark)) return;
+      /* DOCUMENT_POSITION_FOLLOWING：mark 位于该标题之后。 */
+      if ((node.compareDocumentPosition(mark) & 4) === 0) return;
+      var text = String(node.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text) heading = text;
+    });
+    return heading;
+  }
+
+  function copyReviewList() {
+    if (!current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var list = annotations ? annotations.getList() : [];
+    var text = SF.markdown.reviewListMarkdown({
+      annotations: list.map(function (item) {
+        if (!item) return null;
+        return {
+          quote: item.quote || '',
+          note: item.note || '',
+          section: annotationSection(item.id)
+        };
+      }).filter(function (item) { return !!item; }),
+      source: markdownNow(),
+      brokenRefs: collectBrokenRefs()
+    });
+    if (!text) { SF.toast('当前文档没有未决项'); return; }
+    var count = text.split('\n').filter(function (line) { return line.indexOf('- [') === 0; }).length;
+    copyText(text, '已复制评审清单（' + count + ' 条）');
+  }
+
   function refreshFiguresPanel() {
     renderFiguresPanel(isEditable() ? markdownNow() : null);
   }
@@ -12387,6 +12440,7 @@
       ctxSecondary(ctxGroup('文档', [
         ctxItem('保存', function () { saveNow(true); }, { id: 'doc.save', icon: '⤓', disabled: !current.path }),
         ctxItem('导出 HTML…', exportHtml, { id: 'doc.export', icon: '⇩', disabled: !current.path }),
+        ctxItem('复制评审清单', copyReviewList, { id: 'doc.review-list', icon: '⧉', disabled: !current.path }),
         ctxItem(sourceMode ? '切换到渲染视图' : '切换到源码视图', function () {
           setView(sourceMode ? 'wysiwyg' : 'source');
         }, { id: 'doc.toggle-view', icon: '⇄' }),

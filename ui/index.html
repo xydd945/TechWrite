@@ -538,7 +538,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.25.1</em></span>
+    <span>TechWriter <em id="app-version">v1.26.0</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
 </aside>
@@ -1498,7 +1498,7 @@
   </div>
   <div class="help-body">
   <div class="settings-section">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.25.1</span></div>
+    <div class="settings-section-title">TechWriter <span id="help-version">v1.26.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <div id="donate-editor" class="settings-section donate-in-help">
@@ -1608,6 +1608,16 @@
           <li><b>FPGA 技能：</b>内置技能新增 <code>fpga-development</code>，覆盖 RTL 设计、验证、时序/CDC 与文档约定。</li>
           <li><b>文档：</b>README 与开发文档全面重写，补齐电路仿真、AI 助手、Git 集成与多人协作章节。</li>
           <li><b>发行包：</b>首次同时提供 NSIS 安装器、MSI 安装包与 portable 版。</li>
+        </ul>
+      </details>
+      <details class="release-item">
+        <summary>v1.26.0 · 2026-12-07</summary>
+        <ul>
+          <li><b>停靠布局：</b>左标签组 / 编辑区 / 底部终端 / 右标签组共 16 个面板，支持标签组、可拖动缩放的浮动组与布局持久化（脏布局自动重建），退出停靠完整还原原三栏。</li>
+          <li><b>PDF 修复：</b>内嵌预览改为字节流渲染，真实大文件与中文/空格路径均可打开，关闭标签回收内存；停靠模式下 PDF/图片预览正常铺满编辑区。</li>
+          <li><b>评审清单：</b>右键「文档 → 复制评审清单」把标注、提示块、剧透与断链引用汇总为分组 Markdown。</li>
+          <li><b>导出基线：</b>导出 HTML 时旁挂 <code>&lt;文档名&gt;.manifest.json</code>（版本 / 源文件与 HTML 的 sha256 / git 提交）。</li>
+          <li><b>其他：</b>CSV/TSV 可打开；Remote-SSH 断线后如实标记并关闭对应终端；时序图逻辑图（assign）给可读占位，主题切换不再丢图号题注；修复启动期脚本异常。</li>
         </ul>
       </details>
       <details class="release-item">

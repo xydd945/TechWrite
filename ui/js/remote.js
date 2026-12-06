@@ -21,6 +21,9 @@ window.SF.remote = (function () {
     forwardsSessionId: ''
   };
   var els = {};
+  /* `remote-status` 订阅状态：与 terminal.js 的 `remote-term` 订阅同构（无 __TAURI__ 时静默降级）。
+     `quiet` 在主动断开/重连期间置位——那时后端同样会发 disconnected，不能当成「意外断开」。 */
+  var statusLink = { bound: false, unlisten: null, quiet: false };
 
   var TEXT_EXT = /\.(md|markdown|mdown|txt|v|sv|vh|svh|c|cpp|cc|h|hpp|rs|py|js|mjs|ts|json|ya?ml|toml|ini|cfg|log|csv|tex|sql|sh|ps1|bat|xml|html|css)$/i;
 
@@ -173,6 +176,7 @@ window.SF.remote = (function () {
     bindDialog();
     bindAuthDialog();
     bindTrustDialog();
+    bindStatusEvent();
   }
 
   function bindDialog() {
@@ -214,6 +218,59 @@ window.SF.remote = (function () {
     });
   }
 
+  /* ---------- remote-status 事件（设计契约 §4） ---------- */
+  function closeSessionTerminals(sessionId) {
+    if (!sessionId) return;
+    if (!SF.terminal || typeof SF.terminal.closeSession !== 'function') return;
+    try {
+      var pending = SF.terminal.closeSession(sessionId);
+      if (pending && typeof pending.catch === 'function') pending.catch(function () {});
+    } catch (err) {}
+  }
+
+  /* 后端在远端 server 进程消失 / 连接被回收时发 `{sessionId, state:'disconnected', reason?}`。
+     载荷键名 state 与 status 都接受：Rust 侧 serde 重命名后发 state，接口文档里写作 status。 */
+  function handleRemoteStatus(event) {
+    var payload = event && event.payload !== undefined ? event.payload : event;
+    if (!payload || typeof payload !== 'object') return;
+    var sessionId = str(payload.sessionId);
+    var next = str(payload.state || payload.status);
+    if (next !== 'disconnected') return;
+    /* 同一个会话可能重复上报：先把该会话的终端标签收干净（closeSession 本身幂等）。 */
+    closeSessionTerminals(sessionId);
+    var conn = state.conn;
+    /* SFTP 降级会话不产生该事件，不能被误判成断开。 */
+    if (!conn || conn.mode !== 'agent') return;
+    if (conn.status === 'disconnected') return;
+    if (statusLink.quiet) return;
+    /* 面板同一时间只维护一个远端会话（connect() 先关旧再开新），所以一条 disconnected
+       就是「本面板的远端连接没了」，不再按 id 过滤：后端在会话被回收后重连、或事件比
+       reconnect 晚到时，id 可能对不上，此时仍应以断线为准（重复事件由上面的状态位挡掉）。 */
+    conn.status = 'disconnected';
+    conn.disconnectReason = str(payload.reason);
+    render();
+    SF.toast('远端连接已断开：终端标签已关闭，可在连接列表重新连接');
+  }
+
+  function bindStatusEvent() {
+    if (statusLink.bound) return;
+    var tauri = window.__TAURI__;
+    if (!tauri || !tauri.event || typeof tauri.event.listen !== 'function') return;
+    statusLink.bound = true;
+    try {
+      var pending = tauri.event.listen('remote-status', function (event) { handleRemoteStatus(event); });
+      if (pending && typeof pending.then === 'function') {
+        pending.then(function (unlisten) {
+          statusLink.unlisten = typeof unlisten === 'function' ? unlisten : null;
+        }, function () { statusLink.bound = false; });
+      } else if (pending && typeof pending.catch === 'function') {
+        pending.catch(function () { statusLink.bound = false; });
+      }
+    } catch (err) {
+      statusLink.bound = false;
+    }
+  }
+
   function onShow() {
     if (!state.ready) init();
     render();
@@ -247,8 +304,10 @@ window.SF.remote = (function () {
   function render() {
     if (!els.panel) return;
     var connected = !!state.conn;
+    /* 断线后会话卡片继续显示「已断开」，同时把连接列表放回来，用户可直接点一条重连。 */
+    var live = connected && state.conn.status !== 'disconnected';
     els.session.classList.toggle('hidden', !connected);
-    els.list.classList.toggle('hidden', connected);
+    els.list.classList.toggle('hidden', live);
     els.empty.classList.toggle('hidden', connected || state.profiles.length > 0);
     if (connected) renderSession();
     else renderProfiles();
@@ -284,11 +343,11 @@ window.SF.remote = (function () {
     renderSessionExtras();
   }
 
-  /* 终端按钮与端口转发小节只在 Remote-SSH（agent）模式可用。 */
+  /* 终端按钮与端口转发小节只在 Remote-SSH（agent）模式、且连接仍然存活时可用。 */
   function renderSessionExtras() {
     var conn = state.conn;
     if (!conn) return;
-    var agent = conn.mode === 'agent';
+    var agent = conn.mode === 'agent' && conn.status !== 'disconnected';
     if (els.terminalBtn) els.terminalBtn.classList.toggle('hidden', !agent);
     if (els.forward) els.forward.classList.toggle('hidden', !agent);
     if (agent) renderForwards();
@@ -299,6 +358,15 @@ window.SF.remote = (function () {
     var conn = state.conn;
     if (!conn) { els.status.classList.add('hidden'); return; }
     els.status.classList.remove('hidden');
+    if (conn.status === 'disconnected') {
+      els.status.className = 'remote-status is-error';
+      els.status.innerHTML =
+        '<span class="rs-badge">已断开</span>' +
+        '<span class="rs-text" title="' + esc(conn.disconnectReason || '') + '">远端连接已断开' +
+        (conn.disconnectReason ? '：' + esc(conn.disconnectReason) : '') +
+        '，终端标签已关闭；可从下方连接列表重新连接</span>';
+      return;
+    }
     if (conn.mode === 'agent') {
       els.status.className = 'remote-status';
       els.status.innerHTML =
@@ -723,6 +791,8 @@ window.SF.remote = (function () {
   function connOf(profile, result, mode, reason) {
     return {
       mode: mode,
+      status: 'connected',
+      disconnectReason: '',
       sessionId: result.sessionId,
       home: result.home,
       serverVersion: result.serverVersion || '',
@@ -742,20 +812,26 @@ window.SF.remote = (function () {
   async function connect(profile, opts) {
     opts = opts || {};
     if (state.conn) {
-      var closed = await SF.appActions.closeRemoteSession(state.conn.sessionId);
-      if (!closed) return;
-      if (SF.terminal && typeof SF.terminal.closeSession === 'function') {
-        try { await SF.terminal.closeSession(state.conn.sessionId); } catch (err) {}
-      }
+      /* 重连前先关旧会话：这段时间的 disconnected 事件不弹「意外断开」提示。 */
+      statusLink.quiet = true;
       try {
-        if (state.conn.mode === 'sftp') await api.sshDisconnect(state.conn.sessionId);
-        else await api.remoteDisconnect(state.conn.sessionId);
-      } catch (err) {}
-      state.conn = null;
-      state.entries = [];
-      state.forwards = [];
-      state.forwardsSessionId = '';
-      clearForwardError();
+        var closed = await SF.appActions.closeRemoteSession(state.conn.sessionId);
+        if (!closed) return;
+        if (SF.terminal && typeof SF.terminal.closeSession === 'function') {
+          try { await SF.terminal.closeSession(state.conn.sessionId); } catch (err) {}
+        }
+        try {
+          if (state.conn.mode === 'sftp') await api.sshDisconnect(state.conn.sessionId);
+          else await api.remoteDisconnect(state.conn.sessionId);
+        } catch (err) {}
+        state.conn = null;
+        state.entries = [];
+        state.forwards = [];
+        state.forwardsSessionId = '';
+        clearForwardError();
+      } finally {
+        statusLink.quiet = false;
+      }
     }
     clearError();
     SF.toast('正在连接 ' + profile.user + '@' + profile.host + '…');
@@ -810,24 +886,30 @@ window.SF.remote = (function () {
   async function disconnect() {
     if (!state.conn) return;
     var conn = state.conn;
-    var closed = await SF.appActions.closeRemoteSession(conn.sessionId);
-    if (!closed) return;
-    if (SF.terminal && typeof SF.terminal.closeSession === 'function') {
-      try { await SF.terminal.closeSession(conn.sessionId); } catch (err) {}
-    }
+    /* 主动断开时后端仍会发一次 disconnected，这里置位避免重复提示与重复清理。 */
+    statusLink.quiet = true;
     try {
-      if (conn.mode === 'sftp') await api.sshDisconnect(conn.sessionId);
-      else await api.remoteDisconnect(conn.sessionId);
-    } catch (err) {}
-    state.conn = null;
-    state.entries = [];
-    state.cwd = '';
-    state.forwards = [];
-    state.forwardsSessionId = '';
-    clearForwardError();
-    clearError();
-    render();
-    SF.toast('已断开远端连接');
+      var closed = await SF.appActions.closeRemoteSession(conn.sessionId);
+      if (!closed) return;
+      if (SF.terminal && typeof SF.terminal.closeSession === 'function') {
+        try { await SF.terminal.closeSession(conn.sessionId); } catch (err) {}
+      }
+      try {
+        if (conn.mode === 'sftp') await api.sshDisconnect(conn.sessionId);
+        else await api.remoteDisconnect(conn.sessionId);
+      } catch (err) {}
+      state.conn = null;
+      state.entries = [];
+      state.cwd = '';
+      state.forwards = [];
+      state.forwardsSessionId = '';
+      clearForwardError();
+      clearError();
+      render();
+      SF.toast('已断开远端连接');
+    } finally {
+      statusLink.quiet = false;
+    }
   }
 
   /* 编辑器保存远端文档（app.js saveNow 调用）：

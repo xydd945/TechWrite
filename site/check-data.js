@@ -197,22 +197,22 @@ if (data) {
 
     /* 3. 最新版本 v1.25.1：与发布说明、dist/SHA256SUMS-v1.25.1.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.25.1';
+    const CURRENT = '1.26.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.25.1_x64-setup.exe', sizeBytes: 28121826, sha256: 'a8e609130b4a96d797d7de8c2f85d45fa686593f459a0958345a4f875f953c89', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.25.1_x64-portable.zip', sizeBytes: 30792935, sha256: '7c38d2abf2ddc275719bf8f67178d478483f9d23f7e6f0cf606fd93e3a726bd7', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.25.1.txt', sizeBytes: 284, sha256: 'e6c2efeb41fb552696fa9559e48ae07056ad1e25f87bd931a5aceaa8e6e4d22e', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36317696, sha256: 'ade19abe562f0b2fb44188dc0012f1b4dee4085d80c67818f7eedfd97b8c363f', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.26.0_x64-setup.exe', sizeBytes: 28227219, sha256: '7247a446a90bf3434c01c853850bf2cfe7ae761cb771ab028f9f11f929fb09ef', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.26.0_x64-portable.zip', sizeBytes: 30892811, sha256: '0d528c39c9e650a787b8f3549d7cad8ec533804bc055dd621bab845c5b082878', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.26.0.txt', sizeBytes: 281, sha256: 'c94bf9e1fda6e3ccbb37bb75d6fae7b17e0d795fbe16ac783b66287e46633434', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36431872, sha256: '178fb09cb627339196923a491431494a4afa4c9a8298ea8161f0011afc62a103', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
-    if (String(data.meta && data.meta.generatedAt) !== '2026-12-06') {
+    if (String(data.meta && data.meta.generatedAt) !== '2026-12-07') {
       fail('meta.generatedAt 应为 2026-12-01', String(data.meta && data.meta.generatedAt));
     } else {
-      pass('meta.generatedAt', '2026-12-06');
+      pass('meta.generatedAt', '2026-12-07');
     }
 
     const current = releases.filter((item) => item.version === CURRENT)[0];
@@ -222,7 +222,7 @@ if (data) {
       fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
     } else if (current.gitTag !== CURRENT_TAG) {
       fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (String(current.date) !== '2026-12-06') {
+    } else if (String(current.date) !== '2026-12-07') {
       fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
     } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
       fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));
