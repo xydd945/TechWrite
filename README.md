@@ -603,3 +603,68 @@ git push
 本项目以 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，完整条款见 [`LICENSE`](LICENSE)。
 
 第三方组件与许可证见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses/)。
+
+## 开发状态（2026-12-06，给下一次对话）
+
+### 版本
+
+- **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
+- **v1.26.0 开发中**：主题是左侧栏/终端/计算器全面 dock 化（dockview-core 8.11.1，MIT，离线 vendor 于 `ui/vendor/dockview/`）
+
+### dock 停靠布局现状
+
+- 入口：控制面板「停靠布局（实验）」；**默认开启**（`localStorage.sf-desk-dock-enabled`，用户点「退出停靠布局」后记住关闭）
+- 布局：左标签组（文件/大纲/图表/标注/术语/寄存器/附录/图谱/参考/Git/远程）+ 中间编辑区 + 底部终端 + 右标签组（控制/计算器/AI 助手），共 16 面板
+- 能力：标签组、浮动组（「浮动当前面板」，右下角自适应）、布局持久化（`LAYOUT_VERSION=5`，脏布局自动丢弃）、退出后完整还原原三栏布局
+- 关键实现约定：dockview 8.x 用 `createComponent: (options) => ({ element, init, dispose })`，**不是** `components` 映射；`addPanel` 分组要用返回的面板句柄做 `referencePanel`
+- 提交链：`bee1eb3` → `9900ea8` → `3ae9d97` → `514dd4c` → `5a76881` → `bb3a3e2` → `fbce98b` → `f4bd258` → `d032592`
+- 验收截图：`docs/reports/images/1.26-dock-*.png`
+
+### 当前阻塞（下次先处理）
+
+1. **打开文件夹失败**：应用弹 `打开文件夹失败：Cannot read properties of null (reading 'classList')`。定位到**他人未提交改动** `ui/js/remote.js:310`（`els.list.classList` 在 `cacheEls()` 之前被调用）。该文件不在发布线写作用域，**不要直接改**，需 remote 线负责人修复后提交。
+2. **Node 回归 25/26**：`tools/test-remote-contract.js` 失败，断言「前端未消费 remote-status」，而他人改过的 `ui/js/remote.js` 已消费它 —— 测试与 QA 遗留说明需同步更新。
+3. 未验证项：dock 内打开真实文档（被 1 阻塞）、拖拽换位/四向吸附（自动化不稳定，建议人工点一遍）。
+
+### 工作区中不属于发布线的未提交改动（不要提交、不要回滚）
+
+```
+modified: src-tauri/src/main.rs
+modified: ui/js/app.js
+modified: ui/js/markdown.js
+modified: ui/js/remote.js
+modified: ui/js/wavedrom.js
+```
+
+### 本机构建 / 验证命令
+
+```powershell
+$root = "C:\Users\wymve\Desktop\tech-writer"
+$env:RUSTUP_HOME = "$root\.toolchain\rustup"; $env:CARGO_HOME = "$root\.toolchain\cargo"
+$env:Path = "$env:CARGO_HOME\bin;$env:Path"; $env:TEMP = "$root\.tmp-build"; $env:TMP = $env:TEMP
+Set-Location $root
+cargo build --release --manifest-path src-tauri/Cargo.toml
+$env:NODE_PATH = "$root\.tmp-build\qa\node_modules"; node .tmp-build\run-all-tests.js
+node .tmp-build\check-ui-structure.js
+node --check ui/js/dock.js   # 以及 app.js / terminal.js
+```
+
+**GUI 启动绕行**（沙箱内写不了 `%APPDATA%`，WebView2 会 PANIC）：
+
+```powershell
+# .tmp-build\launch-webview-fix.cmd 已设置：
+#   WEBVIEW2_USER_DATA_FOLDER=<工作区>\.tmp-build\wv2
+#   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox --disable-gpu --disable-software-rasterizer
+cmd /c "C:\Users\wymve\Desktop\tech-writer\.tmp-build\launch-webview-fix.cmd"
+```
+
+- dockview 冒烟页：`node .tmp-build/dock-smoke-server.js` 后访问 <http://127.0.0.1:8787/dock-test.html>（验证框架契约用，与应用无关）
+- 示例工作区：`.tmp-build/gui-ws/`（sample.md / sample.py / sample.pdf）
+
+### 1.26.0 发布清单（等阻塞解除后执行）
+
+1. 版本 1.26.0（`src-tauri/Cargo.toml` + `tauri.conf.json` + 页脚/`app.js`）、CHANGELOG（保持全 CRLF）、README 下载段、`docs/reports/2026-12-06-1.26.0-发布说明.md`
+2. `cargo build --release` → `npx @tauri-apps/cli@2 build --bundles nsis` → 便携 zip → `Get-FileHash` 实测回填
+3. `site/releases.json` + 内嵌快照 + `node site/check-data.js`（当前 16 项）
+4. commit（只 add 本任务文件）→ `git tag v1.26.0` → push github + origin(gitee) → `gh release create` + view 校验 → Gitee API 建 release + 上传 → 直链 HEAD 校验
+
