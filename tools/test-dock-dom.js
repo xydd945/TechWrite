@@ -124,7 +124,12 @@ function boot(options) {
       window.Element.prototype.scrollIntoView = function () {};
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
-        window.localStorage.removeItem('sf-desk-dock-layout');
+        if (opts.dock) {
+          /* 模拟 1.25.1 时代存下的残缺布局：版本不符必须丢弃并重建默认 16 面板。 */
+          window.localStorage.setItem('sf-desk-dock-layout', JSON.stringify({ v: 5, json: { panels: { control: {} } } }));
+        } else {
+          window.localStorage.removeItem('sf-desk-dock-layout');
+        }
       } catch (err) { /* ignore */ }
     }
   });
@@ -197,6 +202,8 @@ async function main() {
     assert.ok(exit, '缺少 dock-exit');
     assert.ok(/\[16\]/.test(exit.textContent), '面板数不是 16：' + exit.textContent);
     assert.ok(!/E: /.test(exit.textContent), '布局构建报错：' + exit.textContent);
+    const saved = JSON.parse(dw.localStorage.getItem('sf-desk-dock-layout') || '{}');
+    assert.strictEqual(saved.v, 6, '持久化布局版本未升到 6：' + saved.v);
   });
   await test('面板节点搬进 dock 宿主（编辑区/终端/远程）', function () {
     const mapping = { workspace: 'editor', 'terminal-panel': 'terminal', 'remote-panel': 'remote' };
@@ -210,14 +217,14 @@ async function main() {
     });
     assert.ok(dw.document.getElementById('remote-list'), '远程面板内容丢失');
   });
-  await test('停靠模式下所有面板节点仍在文档中（暂存区兜底）', function () {
+  await test('停靠模式下 16 个面板节点全部保持 connected', function () {
     const missing = panelIds().filter(function (id) { return !dw.document.getElementById(id); });
-    /* jsdom 无布局，dockview 会反复创建/销毁非活动面板；暂存区修复后节点仍在文档里。
-       这里只要求「可见面板」一个不少；缺失项作为信息输出，避免把 jsdom 布局差异当产品缺陷。 */
-    const visible = ['workspace', 'terminal-panel', 'remote-panel', 'agent-panel'];
-    const visibleMissing = missing.filter(function (id) { return visible.indexOf(id) >= 0; });
-    assert.deepStrictEqual(visibleMissing, [], '可见面板节点脱离文档：' + visibleMissing.join(','));
-    if (missing.length) console.log('       （jsdom 非活动面板未挂载：' + missing.join(',') + '）');
+    /* 非活动标签的宿主可能被 dockview 移出文档；连通性巡检应把节点放进隐藏暂存区兜住，
+       否则产品代码按 id 现查现用会拿到 null（历史「打开文件夹失败」同类根因）。 */
+    assert.deepStrictEqual(missing, [], '停靠期间脱离文档的面板：' + missing.join(','));
+    panelIds().forEach(function (id) {
+      assert.ok(dw.document.getElementById(id).isConnected, id + ' 已脱离文档');
+    });
   });
 
   /* ---------- 3) 退出停靠：完整还原 ---------- */

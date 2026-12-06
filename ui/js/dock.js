@@ -13,8 +13,8 @@ window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
-  var LAYOUT_VERSION = 5;
-  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null };
+  var LAYOUT_VERSION = 6; /* v6：修复前的停靠版本会把残缺布局（如 6 面板）存下来，升版强制丢弃重建 */
+  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null, sweepTimer: null, components: {} };
 
   var PANELS = [
     { id: 'files', title: '文件', node: 'files-panel' },
@@ -43,30 +43,60 @@ window.SF.dock = (function () {
   function rememberAll() {
     PANELS.forEach(function (p) {
       var node = $(p.node);
-      if (node) remember(node);
+      if (node) remember(node, p.id);
     });
   }
   /* 只记录第一次搬运前的原位置：同一面板被拖到别的组时 componentFactory 会再搬一次，
      若每次都覆盖 parent，退出时就还原不回最初的容器。 */
-  function remember(node) {
+  function remember(node, id) {
     for (var i = 0; i < state.moved.length; i += 1) {
-      if (state.moved[i].node === node) return;
+      if (state.moved[i].node === node) {
+        if (id && !state.moved[i].id) state.moved[i].id = id;
+        return;
+      }
     }
-    state.moved.push({ node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
+    state.moved.push({ id: id || '', node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
+  }
+  function putBack(item) {
+    try {
+      var parent = item.parent;
+      if (!parent) return;
+      /* 原来的「下一个兄弟」可能也被搬走了，insertBefore 会抛 NotFoundError，
+         直接放弃还原；这里退化成 appendChild。 */
+      var next = item.next && item.next.parentNode === parent ? item.next : null;
+      parent.insertBefore(item.node, next);
+      item.node.classList.toggle('hidden', item.hidden);
+    } catch (err) {}
   }
   function restore() {
+    /* 不清空 moved：退出过程中 dockview 的 dispose 可能晚到，那时还要靠这份记录回家。
+       下一次 enable() 会重置。 */
+    state.moved.forEach(putBack);
+  }
+  function restoreNode(node) {
+    for (var i = 0; i < state.moved.length; i += 1) {
+      if (state.moved[i].node === node) { putBack(state.moved[i]); return; }
+    }
+  }
+  /* dockview 把非活动标签的宿主节点留在内存里但移出文档（不触发 dispose），
+     而产品代码大量 document.getElementById(...) 现查现用 → 拿到 null。
+     这里对所有搬过的面板节点做一次连通性巡检：不在文档里的先放进隐藏暂存区。 */
+  function sweepDetached() {
+    var stash = state.stash;
+    var activeId = '';
+    try {
+      var active = state.api && state.api.activePanel;
+      activeId = active && (active.id || (active.api && active.api.id)) || '';
+    } catch (err) { activeId = ''; }
     state.moved.forEach(function (item) {
-      try {
-        var parent = item.parent;
-        if (!parent) return;
-        /* 原来的「下一个兄弟」可能也被搬走了，insertBefore 会抛 NotFoundError，
-           直接放弃还原；这里退化成 appendChild。 */
-        var next = item.next && item.next.parentNode === parent ? item.next : null;
-        parent.insertBefore(item.node, next);
-        item.node.classList.toggle('hidden', item.hidden);
-      } catch (err) {}
+      var node = item.node;
+      if (!node || node.isConnected) return;
+      /* 当前激活的面板必须挂回 dock 宿主，否则标签点开了却是空白。 */
+      var comp = state.components[item.id];
+      if (item.id && item.id === activeId && comp) { comp.attach(); return; }
+      if (stash) stash.appendChild(node);
+      else putBack(item);
     });
-    state.moved = [];
   }
 
   /* dockview 在切换标签/回收面板时会销毁组件并把宿主节点移出文档；产品代码里大量
@@ -83,20 +113,24 @@ window.SF.dock = (function () {
       if (!def) return;
       var node = $(def.node);
       if (!node) return;
-      remember(node);
+      remember(node, def.id);
       node.classList.remove('hidden');
       el.appendChild(node);
       held = node;
     }
     function detachToStash() {
       if (held && held.parentNode === el) {
-        var stash = state.stash;
-        if (stash) stash.appendChild(held);
+        /* 不在停靠状态（退出流程中或已退出）时宿主随时会被移除，节点直接回原位，
+           别放进即将消失的暂存区。 */
+        if (!state.active) restoreNode(held);
+        else if (state.stash) state.stash.appendChild(held);
         else el.removeChild(held);
       }
       held = null;
     }
     attach();
+    var comp = { attach: attach, detach: detachToStash };
+    if (def) state.components[def.id] = comp;
     return { element: el, init: function () { if (!held) attach(); }, dispose: detachToStash };
   }
 
@@ -172,6 +206,7 @@ window.SF.dock = (function () {
     state.floatBtn = floatBtn;
 
     state.moved = [];
+    state.components = {};
     rememberAll();
     state.root = host;
     try {
@@ -190,7 +225,21 @@ window.SF.dock = (function () {
 
     state.api.onDidLayoutChange(function () {
       try { state.saved = state.api.toJSON(); localStorage.setItem(LAYOUT_KEY, JSON.stringify({ v: LAYOUT_VERSION, json: state.saved })); } catch (err) {}
+      sweepDetached();
     });
+
+    /* 标签被激活时把面板节点挂回宿主：dockview 会复用旧视图而不重新 init，
+       若节点已被巡检放进暂存区，用户点开标签只会看到空白。 */
+    if (state.api.onDidActivePanelChange) {
+      state.api.onDidActivePanelChange(function (ev) {
+        try {
+          var panel = ev && ev.panel;
+          var panelId = panel && (panel.id || (panel.api && panel.api.id));
+          var comp = panelId && state.components[panelId];
+          if (comp) window.requestAnimationFrame(function () { try { comp.attach(); } catch (err) {} });
+        } catch (err) {}
+      });
+    }
 
     var restored = false;
     try {
@@ -210,7 +259,13 @@ window.SF.dock = (function () {
     try { if (state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
     window.requestAnimationFrame(function () {
       try { if (state.api && state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
+      sweepDetached();
     });
+    /* 非活动标签的面板宿主可能被 dockview 留在内存里（脱离文档），
+       定时巡检把脱管节点放进暂存区，保证按 id 现查现用不会拿到 null。 */
+    sweepDetached();
+    if (state.sweepTimer) clearInterval(state.sweepTimer);
+    state.sweepTimer = setInterval(sweepDetached, 600);
     try {
       exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ']' + (state.lastError ? ' E: ' + String(state.lastError).slice(0, 120) : '');
       exitBtn.style.maxWidth = '900px';
@@ -221,6 +276,7 @@ window.SF.dock = (function () {
   }
 
   function cleanupDom() {
+    if (state.sweepTimer) { clearInterval(state.sweepTimer); state.sweepTimer = null; }
     if (state.exitBtn && state.exitBtn.parentNode) state.exitBtn.parentNode.removeChild(state.exitBtn);
     if (state.floatBtn && state.floatBtn.parentNode) state.floatBtn.parentNode.removeChild(state.floatBtn);
     state.exitBtn = null;

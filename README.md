@@ -615,7 +615,7 @@ git push
 
 - 入口：控制面板「停靠布局（实验）」；**默认开启**（`localStorage.sf-desk-dock-enabled`，用户点「退出停靠布局」后记住关闭）
 - 布局：左标签组（文件/大纲/图表/标注/术语/寄存器/附录/图谱/参考/Git/远程）+ 中间编辑区 + 底部终端 + 右标签组（控制/计算器/AI 助手），共 16 面板
-- 能力：标签组、浮动组（「浮动当前面板」，右下角自适应）、布局持久化（`LAYOUT_VERSION=5`，脏布局自动丢弃）、退出后还原原三栏布局
+- 能力：标签组、浮动组（「浮动当前面板」，右下角自适应）、布局持久化（`LAYOUT_VERSION=6`，脏布局/旧版残缺布局自动丢弃）、退出后还原原三栏布局
 - 关键实现约定：dockview 8.x 用 `createComponent: (options) => ({ element, init, dispose })`，**不是** `components` 映射；`addPanel` 分组要用返回的面板句柄做 `referencePanel`
 - 提交链：`bee1eb3` → … → `d032592` → 本轮修复（见 `git log --oneline`）
 - 验收截图：`docs/reports/images/1.26-dock-*.png`
@@ -626,14 +626,27 @@ git push
 2. **退出停靠丢面板**：`ui/js/dock.js` 的 `remember()` 定义了却从未被调用，`restore()` 空转 → 退出停靠后面板节点留在已移除的 dock 宿主里，旧三栏布局不可用。现在开启前 `rememberAll()` 登记全部 16 个面板，`componentFactory` 里也去重登记。
 3. **dock 回收节点脱管**：dockview 切标签/回收面板会销毁组件并把宿主节点移出文档，而产品代码大量 `document.getElementById(...)` 现查现用 → 补隐藏暂存区 `#dock-stash`，`dispose` 先把面板节点搬进去，保证停靠期间节点始终 connected。
 4. **还原失败兜底**：原来的「下一个兄弟」可能也被搬走，`insertBefore` 抛 `NotFoundError` 会让该面板整个跳过还原；现在确认 next 仍在原容器，否则退化为 `appendChild`。
+5. **退出期晚到的 dispose**：`api.dispose()` 之后 dockview 仍可能回调组件的 `dispose`，那时暂存区已被移除，节点会被丢进已脱离文档的宿主里（实测 `control-panel`/`calc-modal`/`agent-panel` MISSING）。现在停靠未激活时的 dispose 直接把节点送回记录的原位置（`restoreNode`），`state.moved` 也不再在 restore 时清空。
+6. **旧版残缺布局**：1.25.1 的 dock 实测把只有 6 个面板的布局存进了 `localStorage`，新代码原样恢复就会少 10 个面板。`LAYOUT_VERSION` 升到 6，版本不符自动丢弃并重建默认 16 面板布局。
+7. **非活动标签面板脱管**：dockview 会把非活动标签的宿主留在内存里但移出文档，实测 16 个面板只有 4 个在文档里；产品代码大量 `getElementById(...)` 现查现用 → null。加 `sweepDetached()` 巡检（开启后、布局变化、每 600ms），把脱管节点放进隐藏暂存区 `#dock-stash`，保证 16 个节点始终 connected。
+8. **标签点开是空白**：dockview 复用旧视图时不会重新 `init()`，节点已被巡检放进暂存区就会出现「标签激活但内容空白」。监听 `onDidActivePanelChange` 把该面板节点重新挂回宿主（实测文件树恢复正常显示）。
 
 ### 验证现状
 
-- 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：10 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 点文件行打开文档 → 编辑区渲染 / 停靠自动开 16 面板 / 面板节点搬进 dock 宿主 / 退出全量还原 / 二次开停靠」
+- **真 GUI 已验收（2026-12-06 第二轮）**：`src-tauri/target/release/tech-writer.exe` 重建后用 WebView2 远程调试通道（`--remote-debugging-port=9222`）实测：
+  - 启动期未捕获异常 **0 条**（修复前同一二进制会抛 `$(...).forEach is not a function`）
+  - 停靠自动开启 **16 面板**，旧 v5 残缺布局被丢弃并按 v6 重建；16 个面板节点全程 connected（12 个非活动面板在 `#dock-stash`）
+  - 「打开文件夹」选 `gui-ws` 成功：`workspace_root` 生效、工作区树渲染出 3 个文件，无报错
+  - 停靠内打开真实文档：点「文件」标签 → 点 `sample.md` → 编辑区渲染（代码高亮正常）
+  - 退出停靠：dock 容器/按钮/暂存区全部移除，16 个面板回到原三栏位置，文档仍打开；再用「停靠布局（实验）」按钮可重新开启
+  - 「浮动当前面板」生成可拖动浮动组（截图 `1.26-dock-gui-floating.png`）
+  - 验收截图：`docs/reports/images/1.26-dock-gui-*.png`（open-doc / files-tab2 / exit-restored / floating / gui-verify）
+- 新增 `tools/test-dock-dom.js`（jsdom 加载真实 `ui/index.html` + 假 Tauri 后端）：10 项断言覆盖「启动无未捕获异常 / 打开文件夹调用 set_workspace+list_dir 并渲染工作区树 / 点文件行打开文档 → 编辑区渲染 / 旧版布局丢弃重建 16 面板 / 面板节点搬进 dock 宿主 / 16 节点全部 connected / 退出全量还原 / 二次开停靠」
+- 新增 `tools/gui-dock-check.js`：走 CDP 重载页面、收集启动异常、检查面板连通性并截图（前置：应用带 `--remote-debugging-port=9222` 启动）
 - 全量 Node 套件：`SUITES=27 FAILED=0`（上一轮是 25/26）
 - `test-remote-contract.js` 的「remote-status 前端未消费」遗留断言已按 1.26 现状改写为「必须有消费」
 - `node --check ui/js/app.js`、`ui/js/dock.js` 通过
-- **GUI 仍未复验**：本会话沙箱内启动 `src-tauri/target/release/tech-writer.exe` 时 WebView2 创建窗口失败（`0x8000FFFF` 灾难性故障；AppData 与临时目录两条 data dir 都失败，`src-tauri/target/release/sf-desk.log` 有记录）。需要在本机手动双击安装版/便携版验证：① 打开文件夹是否还报错；② dock 里打开真实文档；③ 拖拽换位与四向吸附；④ 退出停靠是否回到原三栏。
+- 尚未验收：标签拖拽换位、四向吸附（需真实鼠标拖拽，自动化的 pointer 事件不足以替代），建议人工点一遍。
 
 ### 工作区中不属于发布线的未提交改动（不要提交、不要回滚）
 
@@ -659,13 +672,18 @@ node .tmp-build\check-ui-structure.js
 node --check ui/js/dock.js   # 以及 app.js / terminal.js
 ```
 
-**GUI 启动绕行**（沙箱内写不了 `%APPDATA%`，WebView2 会 PANIC）。2026-12-06 第二轮在本会话沙箱内连这条绕行也失效，WebView2 一律 `0x8000FFFF`，详见 `sf-desk.log`；GUI 验收请在本机手动双击运行：
+**GUI 启动与脚本化验收**（2026-12-06 第二轮实测可行）：
+
+1. WebView2 报 `0x800700AA 资源在使用中` 或 `0x8000FFFF 灾难性故障` 时，先把残留数据目录改名备份（不删）：
+   `%LOCALAPPDATA%\com.techwriter.desk\webview-data` → `webview-data.bak-<日期>`，然后重新启动即可。
+2. 带远程调试启动（脚本化验收、截图、页面内断言都靠它）：
 
 ```powershell
-# .tmp-build\launch-webview-fix.cmd 已设置：
-#   WEBVIEW2_USER_DATA_FOLDER=<工作区>\.tmp-build\wv2
-#   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox --disable-gpu --disable-software-rasterizer
-cmd /c "C:\Users\wymve\Desktop\tech-writer\.tmp-build\launch-webview-fix.cmd"
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--no-sandbox --disable-gpu --disable-software-rasterizer --remote-debugging-port=9222"
+$env:NODE_PATH = "<工作区>\.tmp-build\qa\node_modules"
+& "<工作区>\src-tauri\target\release\tech-writer.exe"
+# 另一个终端：
+node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板连通性 + 截图
 ```
 
 - dockview 冒烟页：`node .tmp-build/dock-smoke-server.js` 后访问 <http://127.0.0.1:8787/dock-test.html>（验证框架契约用，与应用无关）
