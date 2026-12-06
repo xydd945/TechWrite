@@ -154,14 +154,18 @@ window.SF.dock = (function () {
       var raw = localStorage.getItem(LAYOUT_KEY);
       if (raw) { state.api.fromJSON(JSON.parse(raw)); restored = true; }
     } catch (err) { restored = false; }
-    if (!restored) {
+    if (!restored || !state.api.panels || state.api.panels.length === 0) {
       try { buildDefaultLayout(state.api); } catch (err) {
-        if (SF.toast) SF.toast('默认停靠布局创建失败：' + (err && err.message ? err.message : err));
+        state.lastError = (err && (err.stack || err.message)) || String(err);
       }
+      if (!state.api.panels || state.api.panels.length === 0) state.lastError = state.lastError || 'addPanel 未创建任何面板';
     }
 
     try { if (state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
-    try { exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ' 面板]'; } catch (e) {}
+    try {
+      exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ']' + (state.lastError ? ' E: ' + String(state.lastError).slice(0, 120) : '');
+      exitBtn.style.maxWidth = '900px';
+    } catch (e) {}
     state.active = true; /* 诊断 */
     return true;
   }
