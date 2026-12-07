@@ -1305,18 +1305,112 @@
     return appbar ? Math.round(appbar.offsetHeight + 36) : 92;
   }
   function jumpOffset() {
+    /* 停靠态：滚动根是编辑区面板（见下方 scrollRoot），顶栏 chrome 已经在滚动区之外，
+       只需要留一个小间距；经典态仍按 chrome 实际高度让位。 */
+    if (dockActive()) return 14;
     return chromeBottom() + 14;
   }
   function syncJumpOffset() {
-    var offset = chromeBottomCss();
+    /* 停靠态滚动区里没有顶栏，scroll-margin-top 只是「标题离窗格顶的小间距」；
+       仍用 chrome 高度会让原生 scrollIntoView（大纲/锚点/图片定位）整体多让 92px。 */
+    var offset = dockActive() ? 0 : chromeBottomCss();
     document.documentElement.style.setProperty('--sf-jump-offset', (offset + 14) + 'px');
     return offset;
   }
+
+  /* ---------- 滚动根（单一事实来源） ----------
+     经典态 = 文档滚动根（等价原来的 window/documentElement）；
+     停靠态 = 编辑区面板 #workspace（滚动能力由 ui/css/app.css 的
+     `body.dock-mode .dock-pane-body>#workspace{overflow:auto}` 提供）。
+     停靠态 document 本身不可滚：#main 被 display:none，其余 chrome 均 position:fixed，
+     #workspace 又脱离文档流搬进了 dock 宿主 —— 所以「读/写文档滚动位置」必须走这层抽象（H2）。 */
+  function dockActive() {
+    return !!(window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive());
+  }
+  function scrollRoot() {
+    if (dockActive()) {
+      var panel = document.querySelector('body.dock-mode .dock-pane-body>#workspace');
+      if (panel) return panel;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  function isScrollRootEl(el) {
+    return el === (document.scrollingElement || document.documentElement);
+  }
+  function scrollTop() {
+    var root = scrollRoot();
+    if (isScrollRootEl(root)) return window.scrollY || root.scrollTop || 0;
+    return root.scrollTop || 0;
+  }
+  function scrollMax() {
+    var root = scrollRoot();
+    if (isScrollRootEl(root)) return Math.max(0, root.scrollHeight - window.innerHeight);
+    return Math.max(0, root.scrollHeight - root.clientHeight);
+  }
+  function scrollToY(y, behavior) {
+    var root = scrollRoot();
+    var top = Math.max(0, Number(y) || 0);
+    if (isScrollRootEl(root)) {
+      window.scrollTo({ top: top, behavior: behavior || 'auto' });
+    } else if (behavior && behavior !== 'auto' && root.scrollTo) {
+      root.scrollTo({ top: top, behavior: behavior });
+    } else {
+      root.scrollTop = top;
+    }
+  }
+  /* 视口坐标 → 「滚动内容」坐标的平移量：内容坐标 = rect.top - 面板顶端 + scrollTop。
+     经典态面板顶端=0（文档滚动根），等价原来的 rect.top + scrollY；
+     停靠态要减去编辑区面板自身的视口顶端，否则标题的绝对坐标会整体偏一整个顶栏高度。 */
+  function scrollOriginY() {
+    var root = scrollRoot();
+    var y = scrollTop();
+    if (isScrollRootEl(root)) return y;
+    var rectTop = 0;
+    try { rectTop = root.getBoundingClientRect().top || 0; } catch (err) { rectTop = 0; }
+    return y - rectTop;
+  }
+  /* 滚动监听的目标：经典态文档滚动的 scroll 事件只在 window/document 上派发，
+     不会冒泡到 documentElement 的子节点链，所以经典态必须继续绑 window。 */
+  function scrollTarget() {
+    if (dockActive()) {
+      var panel = document.querySelector('body.dock-mode .dock-pane-body>#workspace');
+      if (panel) return panel;
+    }
+    return window;
+  }
+  /* 停靠启停会换滚动根：监听必须跟着重绑（由 ui/js/dock.js 的 enable/disable 调 rebindDocScroll） */
+  var scrollRootBindings = [];
+  function bindScrollRoot(fn) {
+    var entry = null;
+    for (var i = 0; i < scrollRootBindings.length; i += 1) {
+      if (scrollRootBindings[i].fn === fn) { entry = scrollRootBindings[i]; break; }
+    }
+    if (!entry) { entry = { fn: fn, target: null }; scrollRootBindings.push(entry); }
+    var target = scrollTarget();
+    if (entry.target === target) return;
+    if (entry.target) {
+      try { entry.target.removeEventListener('scroll', fn, { passive: true }); } catch (err) { /* ignore */ }
+    }
+    entry.target = target;
+    try { target.addEventListener('scroll', fn, { passive: true }); } catch (err) { /* ignore */ }
+  }
+  function rebindDocScroll() {
+    for (var i = 0; i < scrollRootBindings.length; i += 1) bindScrollRoot(scrollRootBindings[i].fn);
+    /* 换根后跳转偏移（--sf-jump-offset）与粘性/进度都要按新根重算 */
+    syncJumpOffset();
+    if (view === 'wysiwyg') {
+      invalidateStickyPositions();
+      updateStickyHead();
+      updateProgress();
+    }
+    scheduleEditorScrollbar();
+  }
+
   function scrollToElement(el) {
     if (!el) return;
     syncJumpOffset();
-    var top = window.scrollY + el.getBoundingClientRect().top - jumpOffset();
-    window.scrollTo({ top: Math.max(0, top), behavior: SF.motion.behavior() });
+    var top = scrollOriginY() + el.getBoundingClientRect().top - jumpOffset();
+    scrollToY(top, SF.motion.behavior());
   }
 
   /* 缩放不再动 documentElement：一旦给 html 加 zoom，vh 长度和整个界面都会跟着变，
@@ -1589,8 +1683,10 @@
         updateProgress();
       });
     }
-    window.addEventListener('scroll', scheduleChromeUpdate, { passive: true });
-    window.addEventListener('scroll', scheduleEditorScrollbar, { passive: true });
+    /* 滚动监听绑「滚动根」而不是写死 window：停靠态 document 不可滚（见 scrollRoot 注释）；
+       停靠启停换根时，由 ui/js/dock.js 调 SF.appActions.rebindDocScroll() 重绑。 */
+    bindScrollRoot(scheduleChromeUpdate);
+    bindScrollRoot(scheduleEditorScrollbar);
     window.addEventListener('resize', scheduleEditorScrollbar);
     window.addEventListener('resize', function () {
       relayoutFloatingUiSoon();
@@ -1728,7 +1824,10 @@
     document.body.classList.remove('view-wysiwyg', 'view-source', 'view-split');
     document.body.classList.add('view-' + mode);
     var ws = document.getElementById('workspace');
-    ws.className = 'mode-' + mode;
+    /* H5：不能写 ws.className='mode-'+mode —— 会擦掉 dock/业务代码加的其它类（如 hidden），
+       只换 mode-* 四个类。 */
+    ws.classList.remove('mode-wysiwyg', 'mode-source', 'mode-split', 'mode-code');
+    ws.classList.add('mode-' + mode);
     document.getElementById('wysiwyg-pane').classList.toggle('hidden', mode !== 'wysiwyg');
     document.getElementById('source-pane').classList.toggle('hidden', mode === 'wysiwyg');
     document.getElementById('preview-pane').classList.toggle('hidden', mode !== 'split');
@@ -1739,6 +1838,10 @@
     });
     footLeft.textContent = VIEW_LABEL[mode];
     if (mode !== 'wysiwyg') { progress.style.width = '0'; hideStickyHead(); }
+    /* 停靠态工具条上的分段视图按钮要同步状态（PKG-3/3B；notifyClassicChange 只刷新文案与勾选） */
+    if (window.SF && SF.dock && SF.dock.notifyClassicChange) {
+      try { SF.dock.notifyClassicChange(); } catch (err) { /* ignore */ }
+    }
   }
 
   /* 记录当前视图顶部对应的「最近标题 + 标题内比例」，
@@ -1772,10 +1875,11 @@
       var srcMax = source.scrollHeight - source.clientHeight;
       ratio = srcMax > 0 ? source.scrollTop / srcMax : 0;
     } else {
-      var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      var scrollY = scrollTop();
+      var originY = scrollOriginY();
       var viewTop = scrollY + jumpOffset();
       var tops = domHeads.slice(0, count).map(function (h) {
-        return h.getBoundingClientRect().top + scrollY;
+        return h.getBoundingClientRect().top + originY;
       });
       for (var j = 0; j < tops.length; j++) {
         if (tops[j] <= viewTop + 2) last = j;
@@ -1783,9 +1887,9 @@
       }
       if (last < 0) last = 0;
       var start = tops[last];
-      var end = last + 1 < tops.length ? tops[last + 1] : doc.getBoundingClientRect().bottom + scrollY;
+      var end = last + 1 < tops.length ? tops[last + 1] : doc.getBoundingClientRect().bottom + originY;
       frac = end > start ? Math.max(0, Math.min(1, (viewTop - start) / (end - start))) : 0;
-      var max = document.documentElement.scrollHeight - window.innerHeight;
+      var max = scrollMax();
       ratio = max > 0 ? scrollY / max : 0;
     }
     return { index: last, frac: frac, ratio: ratio, view: view };
@@ -1811,12 +1915,12 @@
       var domHeads = $$('h1,h2,h3,h4,h5,h6', doc);
       if (!domHeads.length) return;
       var idx = Math.min(anchor.index, domHeads.length - 1);
-      var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
-      var tops = domHeads.map(function (h) { return h.getBoundingClientRect().top + scrollY; });
+      var originY = scrollOriginY();
+      var tops = domHeads.map(function (h) { return h.getBoundingClientRect().top + originY; });
       var start = tops[idx];
-      var end = idx + 1 < tops.length ? tops[idx + 1] : doc.getBoundingClientRect().bottom + scrollY;
+      var end = idx + 1 < tops.length ? tops[idx + 1] : doc.getBoundingClientRect().bottom + originY;
       var target = start + anchor.frac * Math.max(0, end - start) - jumpOffset();
-      window.scrollTo(0, Math.max(0, target));
+      scrollToY(target);
       updateStickyHead();
     }
   }
@@ -2203,7 +2307,7 @@
     if (!tab) return null;
     tab.view = view;
     if (current.kind === 'md') {
-      tab.scrollY = view === 'wysiwyg' ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+      tab.scrollY = view === 'wysiwyg' ? scrollTop() : 0;
       tab.sourceScroll = source.scrollTop;
       tab.sourceScrollLeft = source.scrollLeft;
       try { tab.sourceSelection = [source.selectionStart, source.selectionEnd]; } catch (e) { tab.sourceSelection = null; }
@@ -9699,7 +9803,7 @@
       at: Date.now()
     };
     if (view === 'wysiwyg') {
-      snapshot.y = window.scrollY || document.documentElement.scrollTop || 0;
+      snapshot.y = scrollTop();
       var heads = doc ? doc.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
       var best = null;
       for (var i = 0; i < heads.length; i++) {
@@ -9884,7 +9988,7 @@
         await new Promise(function (resolve) {
           requestAnimationFrame(function () { requestAnimationFrame(resolve); });
         });
-        window.scrollTo({ top: entry.y || 0, behavior: 'auto' });
+        scrollToY(entry.y || 0);
       }
     } finally {
       navHistoryRestoring = false;
@@ -11169,12 +11273,12 @@
     if (!headings.length) { hideStickyHead(); return; }
     var offset = jumpOffset();
     if (!stickyPositions || stickyPositions.length !== headings.length) {
-      var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      var originY = scrollOriginY();
       stickyPositions = headings.map(function (heading) {
-        return heading.el.getBoundingClientRect().top + scrollY;
+        return heading.el.getBoundingClientRect().top + originY;
       });
     }
-    var viewY = window.scrollY || document.documentElement.scrollTop || 0;
+    var viewY = scrollTop();
     var target = viewY + offset + 4;
     var idx = -1;
     var lo = 0, hi = stickyPositions.length - 1;
@@ -11300,9 +11404,8 @@
   }
   function updateProgress() {
     if (view !== 'wysiwyg' || !isEditable()) { progress.style.width = '0'; return; }
-    var root = document.documentElement;
-    var max = root.scrollHeight - root.clientHeight;
-    var y = window.scrollY || root.scrollTop || 0;
+    var max = scrollMax();
+    var y = scrollTop();
     progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0).toFixed(1) + '%';
   }
 
@@ -11349,26 +11452,24 @@
   /* ---------- editor scrollbar ---------- */
   var editorScrollRaf = 0;
   function scrollWindowTo(y) {
-    var root = document.documentElement;
-    var previous = root.style.scrollBehavior;
-    root.style.scrollBehavior = 'auto';
-    window.scrollTo(0, y);
-    root.style.scrollBehavior = previous;
+    /* 兼容保留的函数名（调用点较多）；实际滚动根由 scrollToY 决定 */
+    scrollToY(y);
   }
   function syncEditorScrollbar() {
     if (!editorScrollbarEl || !editorScrollThumb) return;
     editorScrollbarEl.classList.remove('is-empty');
-    var root = document.documentElement;
-    var max = root.scrollHeight - window.innerHeight;
+    var root = scrollRoot();
+    var max = scrollMax();
     var trackH = editorScrollbarEl.clientHeight;
     if (!docLoaded || current.kind !== 'md' || view !== 'wysiwyg' || max <= 0 || trackH <= 0) {
       editorScrollbarEl.classList.add('is-empty');
       return;
     }
-    var thumbH = Math.max(36, Math.round(trackH * window.innerHeight / root.scrollHeight));
+    var viewH = isScrollRootEl(root) ? window.innerHeight : root.clientHeight;
+    var thumbH = Math.max(36, Math.round(trackH * viewH / root.scrollHeight));
     thumbH = Math.min(trackH, thumbH);
     var travel = Math.max(1, trackH - thumbH);
-    var y = window.scrollY || root.scrollTop || 0;
+    var y = scrollTop();
     var top = (y / max) * travel;
     editorScrollThumb.style.height = thumbH + 'px';
     editorScrollThumb.style.transform = 'translateY(' + Math.max(0, Math.min(travel, top)) + 'px)';
@@ -11386,8 +11487,7 @@
     editorScrollbarEl.setAttribute('data-bound', '1');
     var dragging = false, startY = 0, startScroll = 0;
     function metrics() {
-      var root = document.documentElement;
-      var max = Math.max(0, root.scrollHeight - window.innerHeight);
+      var max = scrollMax();
       var trackH = editorScrollbarEl.clientHeight;
       var thumbH = editorScrollThumb.offsetHeight;
       return { max: max, travel: Math.max(1, trackH - thumbH) };
@@ -11397,7 +11497,7 @@
       event.stopPropagation();
       dragging = true;
       startY = event.clientY;
-      startScroll = window.scrollY || document.documentElement.scrollTop || 0;
+      startScroll = scrollTop();
       try { editorScrollThumb.setPointerCapture(event.pointerId); } catch (e) {}
     });
     window.addEventListener('pointermove', function (event) {
@@ -11419,7 +11519,7 @@
     });
     editorScrollbarEl.addEventListener('wheel', function (event) {
       event.preventDefault();
-      scrollWindowTo((window.scrollY || document.documentElement.scrollTop || 0) + event.deltaY);
+      scrollWindowTo(scrollTop() + event.deltaY);
     }, { passive: false });
   }
 
@@ -15112,9 +15212,25 @@
     }
   }
 
+  /* 滚动根对其它模块的只读接口（大纲高亮等需要"当前滚到哪"的模块用它，
+     避免各自写死 window.scrollY —— 停靠态 window 永远是 0，见 scrollRoot 注释）。 */
+  window.SF.scroll = {
+    top: scrollTop,
+    max: scrollMax,
+    originY: scrollOriginY,
+    to: scrollToY,
+    root: scrollRoot,
+    rebind: function () { rebindDocScroll(); }
+  };
+
   window.SF.appActions = {
     /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */
     applyViews: function () { applyViews(); },
+    /* PKG-3/3B：停靠工具条的分段视图按钮走这里（appActions 原本没有 setView 出口） */
+    setView: function (mode) { return setView(mode); },
+    getView: function () { return view; },
+    /* PKG-2/2.9：停靠启停换了滚动根，滚动监听必须重绑（dock.js enable/disable 调用） */
+    rebindDocScroll: function () { rebindDocScroll(); },
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,

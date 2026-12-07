@@ -231,13 +231,19 @@ window.SF.outline = (function () {
     var visible = null;
 
     /* 标题的文档绝对偏移只在内容或尺寸变化后重算一次，滚动时用二分查找，
-       避免每帧对每个标题调用 getBoundingClientRect。 */
+       避免每帧对每个标题调用 getBoundingClientRect。
+       滚动位置统一向 app.js 的滚动根取（停靠态文档不可滚，window.scrollY 恒 0）。 */
     function invalidatePositions() { positions = null; }
-    function scrollTop() {
+    function outlineOriginY() {
+      if (window.SF && SF.scroll && SF.scroll.originY) return SF.scroll.originY();
+      return window.scrollY || document.documentElement.scrollTop || 0;
+    }
+    function outlineScrollTop() {
+      if (window.SF && SF.scroll && SF.scroll.top) return SF.scroll.top();
       return window.scrollY || document.documentElement.scrollTop || 0;
     }
     function computePositions() {
-      var y = scrollTop();
+      var y = outlineOriginY();
       positions = headings.map(function (heading) {
         return heading.el ? heading.el.getBoundingClientRect().top + y : Infinity;
       });
@@ -449,7 +455,7 @@ window.SF.outline = (function () {
       if (needleOf()) return;
       if (mode !== 'root' || !headings.length) return;
       if (!positions || positions.length !== headings.length) computePositions();
-      var target = scrollTop() + getOffsetTop();
+      var target = outlineScrollTop() + getOffsetTop();
       var lo = 0, hi = positions.length - 1, found = -1;
       while (lo <= hi) {
         var mid = (lo + hi) >> 1;

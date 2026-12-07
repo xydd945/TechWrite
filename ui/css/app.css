@@ -905,6 +905,9 @@ body.rb-hidden #main{margin-right:12px}
 /* 粘性章节标题（Sticky Scroll）：仅占用 0 高度，不参与正文排版 */
 #sticky-head{position:sticky;top:92px;height:0;z-index:52;pointer-events:none;
   font-size:0;line-height:0}
+/* 停靠态：滚动根是编辑区面板本身（见「停靠态编辑区滚动根」），chrome 不在滚动区内，
+   粘性标题必须贴窗格顶；若仍用 92px 会整体下沉一整个顶栏高度（H6）。 */
+body.dock-mode #sticky-head{top:0}
 .sticky-inner{position:absolute;left:0;top:2px;display:flex;align-items:center;gap:7px;
   max-width:min(76ch,calc(100% - 2*clamp(24px,3.2vw,64px)));
   margin-left:clamp(24px,3.2vw,64px);padding:3px 10px 3px 8px;
@@ -2136,6 +2139,21 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-pane-body>#drawio-pane,.dock-pane-body>#circuit-pane{display:flex;flex-direction:column}
 .dock-pane-body>#drawio-pane>iframe,.dock-pane-body>#circuit-pane>iframe{flex:1 1 auto;min-height:0;width:100%;border:0}
 
+/* 停靠态编辑区滚动根（回归修复 2026-12-07 / H1）：
+   1.27 的 `.dock-host>*{overflow:auto}` 在 1.28 重写为 `.dock-pane-body>*` 时把 overflow:auto
+   弄丢了，外层 `.dock-pane-body` 又是 overflow:hidden —— 渲染视图（#workspace.mode-wysiwyg）只靠
+   外层文档滚动，于是正文被宿主裁掉且滚轮无目标。这里只给编辑区面板恢复滚动能力（等价 1.27 行为），
+   源码/并排/代码视图仍有各自的内层滚动容器，不受影响。 */
+body.dock-mode .dock-pane-body>#workspace{overflow:auto;overscroll-behavior:contain}
+body.dock-mode .dock-pane-body>#workspace.mode-wysiwyg>#wysiwyg-pane{min-height:100%}
+/* 滚动条外观与 #source/.doc-wrap 一致，三主题统一 */
+.dock-pane-body>#workspace{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.dock-pane-body>#workspace::-webkit-scrollbar{width:10px;height:10px}
+.dock-pane-body>#workspace::-webkit-scrollbar-track{background:transparent}
+.dock-pane-body>#workspace::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px;
+  border:2px solid var(--paper);background-clip:padding-box}
+.dock-pane-body>#workspace::-webkit-scrollbar-thumb:hover{background:var(--ink-faint)}
+
 /* 停靠态：单标签面板即使被业务代码加回 .hidden 也要保持可见（面板本身已在 dock 中）；
    计算器例外——关闭时用 .dock-pane-note 占位（F-14） */
 body.dock-mode .dock-pane-body>#files-panel.hidden,
@@ -2177,6 +2195,15 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 .dock-tool[disabled]{opacity:.5;cursor:default}
 .dock-tool.dock-exit{color:var(--ink-soft);border-color:var(--line-soft)}
 .dock-tool.dock-exit:hover{color:var(--accent);border-color:var(--accent)}
+/* 视图分段按钮（PKG-3/3B）：与 #control-panel 的 .view-switch 同语义，常驻工具条，
+   不随 tools 组的活动标签变化（渲染/源码/并排永远可达） */
+.dock-view-switch{display:flex;align-items:center;flex:0 0 auto;margin-right:2px;
+  border:1px solid var(--line);border-radius:5px;overflow:hidden;background:var(--paper)}
+.dock-view-switch .dock-view-tool{border:0;border-right:1px solid var(--line-soft);border-radius:0;
+  padding:5px 7px;background:transparent}
+.dock-view-switch .dock-view-tool:last-child{border-right:0}
+.dock-view-switch .dock-view-tool:hover{background:var(--accent-bg);color:var(--accent)}
+.dock-view-switch .dock-view-tool.active{background:var(--accent-bg);color:var(--accent)}
 
 /* 工具条下拉菜单（面板 16 项 / 预设 3 项），键盘可达（C.6） */
 .dock-menu{position:absolute;top:calc(100% - 2px);right:6px;z-index:400;

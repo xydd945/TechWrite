@@ -97,6 +97,15 @@ window.SF.dock = (function () {
   };
   var PRESET_ORDER = ['writing', 'proof', 'coding'];
 
+  /* PKG-3/3B：主界面常驻的视图入口。渲染/源码/并排三个按钮原本只存在于 #control-panel，
+     而 #control-panel 是 tools 组的一个面板——tools 组切到别的标签后就看不到视图入口
+     （F-07 / H3）。这里在工具条做一组同语义的分段按钮。 */
+  var VIEW_MODES = [
+    { id: 'wysiwyg', label: '渲染', title: '渲染视图（所见即所得）' },
+    { id: 'source', label: '源码', title: '源码视图' },
+    { id: 'split', label: '并排', title: '并排视图（源码 + 预览）' }
+  ];
+
   var state = {
     api: null,
     root: null,
@@ -105,6 +114,7 @@ window.SF.dock = (function () {
     exitBtn: null,
     floatBtn: null,
     maxBtn: null,
+    viewBtns: [],
     active: false,
     building: false,
     rebuilding: false,
@@ -803,8 +813,37 @@ window.SF.dock = (function () {
     if (title) btn.title = title;
     return btn;
   }
+  /* 工具条视图按钮：走 app.js 导出的 appActions.setView（与 #control-panel 的 .view-switch 同一实现） */
+  function switchView(mode) {
+    if (!window.SF || !SF.appActions || !SF.appActions.setView) return false;
+    try {
+      var out = SF.appActions.setView(mode);
+      if (out && typeof out.then === 'function') out.catch(function () { /* setView 内部已处理 */ });
+    } catch (err) {
+      warn('切换视图失败', err);
+      return false;
+    }
+    return true;
+  }
   function buildToolbar(tools) {
     tools.innerHTML = '';
+    /* PKG-3/3B：dock-tool 分段视图按钮：渲染 / 源码 / 并排（常驻，不随 tools 组激活面板变化） */
+    state.viewBtns = [];
+    var viewGroup = document.createElement('div');
+    viewGroup.id = 'dock-view-switch';
+    viewGroup.className = 'dock-view-switch';
+    viewGroup.setAttribute('role', 'group');
+    viewGroup.setAttribute('aria-label', '视图模式');
+    VIEW_MODES.forEach(function (def) {
+      var btn = makeButton('dock-view-' + def.id, def.label, def.title, 'dock-tool dock-view-tool');
+      btn.setAttribute('data-view', def.id);
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', function () { switchView(def.id); });
+      state.viewBtns.push(btn);
+      viewGroup.appendChild(btn);
+    });
+    tools.appendChild(viewGroup);
+
     var panelsBtn = makeButton('dock-menu-panels', '面板 ▾', '显示/隐藏停靠面板', 'dock-tool');
     panelsBtn.setAttribute('aria-haspopup', 'true');
     panelsBtn.setAttribute('aria-expanded', 'false');
@@ -926,6 +965,17 @@ window.SF.dock = (function () {
   function updateToolbar() {
     var count = apiPanels().length;
     if (state.exitBtn) state.exitBtn.textContent = '退出停靠布局 [' + count + ']';
+    if (state.viewBtns && state.viewBtns.length) {
+      var currentView = '';
+      try {
+        if (window.SF && SF.appActions && SF.appActions.getView) currentView = SF.appActions.getView() || '';
+      } catch (err) { currentView = ''; }
+      state.viewBtns.forEach(function (btn) {
+        var on = btn.getAttribute('data-view') === currentView;
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.classList.toggle('active', on);
+      });
+    }
     if (state.maxBtn) {
       var maximized = false;
       try { maximized = !!(state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (e) { maximized = false; }
@@ -1155,6 +1205,7 @@ window.SF.dock = (function () {
     state.exitBtn = null;
     state.floatBtn = null;
     state.maxBtn = null;
+    state.viewBtns = [];
     state.menus.panels = null;
     state.menus.presets = null;
     state.menus.open = '';
@@ -1249,6 +1300,8 @@ window.SF.dock = (function () {
     updateToolbar();
     refreshMenus();
     try { localStorage.setItem(ENABLED_KEY, '1'); } catch (err) { /* ignore */ }
+    /* PKG-2/2.9：停靠态滚动根换成编辑区面板，让 app.js 把滚动监听重绑过来 */
+    try { if (window.SF && SF.appActions && SF.appActions.rebindDocScroll) SF.appActions.rebindDocScroll(); } catch (err) { /* ignore */ }
 
     /* 一帧后补齐动态节点（#agent-panel 由 agent.js 创建）并通知首个可见面板 */
     window.requestAnimationFrame(function () {
@@ -1330,6 +1383,8 @@ window.SF.dock = (function () {
     try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
     /* 经典布局重新联动（F-17）：applyViews 会按 leftView/rightView 重新安置面板 */
     try { if (window.SF && SF.appActions && SF.appActions.applyViews) SF.appActions.applyViews(); } catch (err) { /* ignore */ }
+    /* PKG-2/2.9：滚动根回到 document，重绑滚动监听（否则经典态滚轮不更新大纲/进度） */
+    try { if (window.SF && SF.appActions && SF.appActions.rebindDocScroll) SF.appActions.rebindDocScroll(); } catch (err) { /* ignore */ }
     try { if (window.SF && SF.terminal && SF.terminal.syncDock) SF.terminal.syncDock(); } catch (err) { /* ignore */ }
     return true;
   }
