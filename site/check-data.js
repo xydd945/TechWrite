@@ -7,7 +7,7 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v1.27.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *   3. 最新版本 v1.28.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
@@ -195,17 +195,17 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.27.0：与发布说明 §4/§5、dist/SHA256SUMS-v1.27.0.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v1.28.0：与发布说明 §4/§5、dist/SHA256SUMS-v1.28.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.27.0';
+    const CURRENT = '1.28.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.27.0_x64-setup.exe', sizeBytes: 28252825, sha256: '92be86b32552da33f3d53ba84145381c26495e77a3c99bd5efd85192a36bc9f4', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.27.0_x64-portable.zip', sizeBytes: 30929663, sha256: '6bf54cf68a12a7b0ec55dc7ffefc192a7ff31d4386c82a072e0bfeb764b14745', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.27.0.txt', sizeBytes: 281, sha256: '1afc235ceaa740d01f3669e5975d42b19e70bf3830eecc2a141b46707b7e7225', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36465152, sha256: '70c6bfffcb87f557228829a1145109bbb9fa1e5631ffc73eb21c29409ac07b36', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.28.0_x64-setup.exe', sizeBytes: 28318096, sha256: '0837ea136bccd6dfb2de8abe79d30bc86bcc0a4a2806b202dc8020429355ec28', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.28.0_x64-portable.zip', sizeBytes: 31036170, sha256: '7cc7936be8db25d3958991c792089ef38fb100bbcf23d328fd9df8ab6a21f787', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.28.0.txt', sizeBytes: 281, sha256: 'cee09fca90e973f6290b2f0c625c22418be328f05694f69701c6c374457df47c', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36748288, sha256: '5b04c26d99ef2d09f831e2e72c0789ca1e59419cf6cf95ae4c447312c6f28b0a', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
