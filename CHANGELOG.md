@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-12-08 · v1.29.1
+
+- 修复：**浮动窗视觉与 UX**（基线 1.29.0；实现 t21 + 收口 t24，qa t22/t25 条件性 pass）——容器 **12px 圆角** + 标题栏上两角 / 内容下两角 **11px 同心**（= 12 − 1px 描边）；容器 `overflow:visible` **不再裁切手柄**，8 向手柄命中恢复（边 **8px** / 角 **12×12**，±4px 外偏）；`FLOAT_INSET=16`（停靠区坐标，四边一致）+ `FLOAT_STACK_STEP=32` 层叠带回绕；新增 `dockArea()` / `toDockRect()` **统一四路径坐标**（消除 48/32/8px 错位与可被 clamp 到 0 间隙的问题）；× 视觉 18×18、命中 **24×24**（`::before{inset:-3px}`、z-index 1000），按住 × 拖动 **≥4px 不误关**；标题栏注入 `.dock-float-name` **显示面板名**；活动浮窗 `data-float-active` + accent 描边/名称 **活动态强调**；关闭 toast 改「可从『面板 ▾』重开（回到停靠网格）」；第 4 浮窗 toast「最多 3 个浮窗，已收回最早的『X』到停靠网格」；阴影改双层轻投影；spaced 主题护栏与死变量注释。`ui/vendor/**`、停靠几何 / 持久化 schema v7 / 本地终端 0 改动。
+- 测试：新增 `tools/test-float-ux.js`（D1.1–D1.10 可计算项）并同步 `tools/test-ui-polish.js` **8 条断言口径**（圆角 8→12px、标题栏上圆角变量 11px、`FLOAT_INSET=16`/`dockArea()`、`FLOAT_STACK_STEP`、标题栏 `padding-right:36px`、jsdom 圆角 12px 等）；全量 Node **33/33**、`test-float-ux` **26 PASS / 2 SKIP / 0 FAIL**（28 项；SKIP 为 jsdom group 解析限制，真机 V7 目视）、`test-dock-dom` 28/28、`test-ui-polish`/`test-ui-chrome` PASS、`test-settings-panel` 6/6、`test-markdown-ext` 38/38、`render-view-verify-fix` PASS。qa 验收报告：`docs/reports/2026-12-08-浮动窗间距与圆角验收报告.md`（verdict = pass（条件性））。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.29.1`；`ui/js/app.js` 的 `appVersionLabel` = `v1.29.1`；**`ui/index.html` 的 `#app-version`/`#help-version` 静态值按用户 2026-12-08 要求保留 `v1.26.0`**（运行时由 `loadAppVersion()` 覆盖，**不再列为待办**）；新增发布说明 `docs/reports/2026-12-08-1.29.1-发布说明.md`。
+- 未验（**环境阻断：沙箱禁命名管道，无法创建 WebView2**，故为条件性 pass）：真机目视/交互 **V1–V9**（圆角类别/8 向手柄/同心/四边 16px/阴影不被裁/1024×700 多浮窗/活动态/× 优先级/拖 × 不误关）、GUI 门禁 `gui-smoke`/`gui-selftest`/`gui-dock-gates`/`gui-dock-perf`/`gui-local-term`、性能帧指标（移除 `contain:paint` 后）均未执行；未伪造截图或 UIA 证据。
+- 构建：v1.29.1 **待构建** —— 体积与 SHA256 由构建流水线 `Get-Item`/`Get-FileHash` 实测回填（本条目与发布说明不预填）；复现命令见 `docs/reports/2026-12-08-1.29.1-发布说明.md` §5。
+- 回归：`RENDER-SCROLL-2026-12-07` 仍 **OPEN**（1.28.1 条件性修复）；须在 **2026-12-14 前**完成补验，逾期 **1.30 不得发版**且该回归不得关闭。
+
 ## 2026-12-07 · v1.29.0
 
 - 优化：**图谱连线图例可读性**（`ui/css/app.css:1721-1726`、`ui/css/doc-theme.css:13/29/45`）：文字 11px→12px、`--ink-3`（此前全仓未定义）→ `var(--ink-soft)`；背景硬编码 `rgba(255,253,248,.88)` → `var(--paper-2)` 并加 `@supports` 兜底；三主题补齐 `--ink-2`/`--ink-3`；WCAG 文字对比度亮 6.69:1 / 暖 6.75:1 / 暗 7.06:1（≥4.5:1），结构线段 3.3/3.5/4.4:1（≥3:1）。
