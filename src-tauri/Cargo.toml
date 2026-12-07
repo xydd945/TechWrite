@@ -25,6 +25,8 @@ tokio = { version = "1", features = ["process", "io-util", "sync", "time", "fs",
 uuid = { version = "1", features = ["v4"] }
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "4"
+# 本地终端（cmd / PowerShell）：与 remote-server/Cargo.toml:21 完全同版本，离线缓存已就位。
+portable-pty = "0.9.0"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

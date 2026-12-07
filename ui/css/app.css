@@ -1946,10 +1946,30 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .terminal-tab .tt-close{border:0;background:transparent;color:var(--ink-faint);cursor:pointer;
   font-size:12px;line-height:1;padding:0 2px}
 .terminal-tab .tt-close:hover{color:#c0392b}
-.terminal-actions{flex:0 0 auto;display:flex;gap:4px}
+.terminal-actions{flex:0 0 auto;display:flex;gap:4px;position:relative}
 .terminal-actions button{border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);
   border-radius:3px;padding:0 7px;font:12px/1.8 var(--font-serif);cursor:pointer}
 .terminal-actions button:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+/* 新建终端 shell 菜单（本地终端 F-1）：阴影模糊 ≤8px、无 transition/animation */
+.terminal-menu{position:absolute;top:calc(100% + 4px);right:0;z-index:130;min-width:176px;padding:4px;
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 6px 8px rgba(15,23,42,.14);animation:none;transition:none}
+.terminal-menu.hidden{display:none!important}
+.terminal-menu .menu-item{display:block;width:100%;padding:6px 8px;border:0;border-radius:5px;
+  background:none;color:var(--ink);font:inherit;font-size:12px;text-align:left;
+  white-space:nowrap;cursor:pointer;animation:none;transition:none}
+.terminal-menu .menu-item:hover{background:var(--accent-bg);color:var(--accent)}
+.terminal-menu .menu-item[disabled]{opacity:.5;cursor:default}
+.terminal-menu .menu-item.is-unavailable{opacity:.62}
+.terminal-menu .menu-item[disabled]:hover{background:none;color:var(--ink)}
+.terminal-menu .menu-item[aria-checked="true"]{color:var(--accent)}
+.terminal-menu .menu-item[aria-checked="true"]::before{content:'\2713';margin-right:6px}
+.terminal-menu .menu-item[aria-checked="false"]::before{content:'\00B7';margin-right:6px;color:var(--ink-faint)}
+/* 标签上的类型徽标：本地 / SSH */
+.terminal-tab .tt-kind{flex:0 0 auto;padding:0 4px;border:1px solid var(--line-soft);border-radius:3px;
+  font:600 9px/1.5 var(--font-serif);letter-spacing:.02em;color:var(--ink-faint)}
+.terminal-tab.active .tt-kind{color:var(--accent);border-color:var(--accent)}
+.terminal-tab.exited .tt-kind{color:var(--ink-faint);border-color:var(--line-soft)}
 .terminal-body{flex:1;min-height:0;position:relative;background:var(--paper);padding:4px 6px}
 .terminal-instance{position:absolute;left:6px;right:6px;top:4px;bottom:4px;display:none}
 .terminal-instance.active{display:block}

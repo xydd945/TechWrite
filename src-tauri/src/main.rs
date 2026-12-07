@@ -17,6 +17,7 @@ use tauri_plugin_dialog::DialogExt;
 
 mod agent;
 mod git;
+mod local_term;
 mod profile;
 mod refs;
 mod remote;
@@ -2021,6 +2022,8 @@ fn main() {
                 .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
             app.manage(ssh_state);
             app.manage(remote::RemoteState::default());
+            // 本地终端（cmd / PowerShell）：PTY 会话表，退出时由 RunEvent::Exit + Drop 清理。
+            app.manage(local_term::LocalTerms::default());
             log_line("setup ok");
             Ok(())
         })
@@ -2085,6 +2088,10 @@ fn main() {
             remote::remote_term_write,
             remote::remote_term_resize,
             remote::remote_term_close,
+            local_term::local_term_open,
+            local_term::local_term_write,
+            local_term::local_term_resize,
+            local_term::local_term_close,
             remote::remote_forward_add,
             remote::remote_forward_remove,
             remote::remote_forward_list,
@@ -2130,7 +2137,24 @@ fn main() {
             profile::profile_publish,
             profile::profile_users
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!())
+        .and_then(|app| {
+            app.run(|app_handle, event| {
+                if let tauri::RunEvent::Exit = event {
+                    /* 应用退出：显式杀掉所有本地终端子进程（cmd.exe / powershell.exe）。
+                       `impl Drop for LocalTerms` 只是兜底——reader 线程持有 AppHandle，
+                       managed state 会延迟释放，只靠 Drop 可能来不及，导致子进程残留
+                       （规格 §B.6 阻断项）。 */
+                    if let Some(terms) = app_handle.try_state::<local_term::LocalTerms>() {
+                        terms.shutdown_all();
+                        log_line("exit: local terminals cleaned up");
+                    } else {
+                        log_line("exit: local terminal state missing");
+                    }
+                }
+            });
+            Ok(())
+        });
     match result {
         Ok(()) => log_line("run returned ok"),
         Err(err) => log_line(&format!("run returned error: {err}")),

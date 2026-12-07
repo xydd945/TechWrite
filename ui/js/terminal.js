@@ -1,7 +1,9 @@
-/* Remote-SSH 底部终端面板（xterm.js）。
-   - 每个终端对应 Rust 侧一个远端 PTY（remote_term_* 命令）；
-   - 输出通过 `remote-term` 事件送达：{sessionId, termId, kind:"data"|"exit", data?|code?}；
+/* 终端面板（xterm.js）：本地（cmd / PowerShell）与 Remote-SSH 双通道。
+   - 本地终端：`local_term_*` 命令 + `local-term` 事件；条目 kind='local'，带 shell / pid；
+   - 远程终端：`remote_term_*` 命令 + `remote-term` 事件；条目 kind='remote'，带 sessionId；
+   - 两个事件各自独立绑定/防重（state.bound.remote / state.bound.local），互不影响；
    - data 为 base64，写入前解码为 Uint8Array（xterm 按 UTF-8 自行解码）；
+   - 进程退出码以后端事件 payload.code 为准（null 才显示「未知」）；
    - 无终端时面板隐藏（不占布局）；主题跟随 <html data-theme>。 */
 window.SF = window.SF || {};
 window.SF.terminal = (function () {
@@ -11,8 +13,14 @@ window.SF.terminal = (function () {
     terms: [],
     activeUid: '',
     seq: 0,
+    seqCmd: 0,
+    seqPs: 0,
+    seqRemote: 0,
     ready: false,
-    bound: false,
+    bound: { remote: false, local: false },
+    localShell: 'powershell',
+    lastKind: 'local',
+    menuOpen: false,
     themeObserver: null,
     fitTimer: 0,
     dock: 'bottom',
@@ -21,13 +29,23 @@ window.SF.terminal = (function () {
   var els = {};
   var FONT_FAMILY = "'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace";
   var FONT_SIZE = 13;
+  var SHELL_KEY = 'sf-desk-local-shell';
+  var SHELLS = ['cmd', 'powershell'];
+  var SHELL_TITLE = { cmd: 'cmd', powershell: 'PowerShell' };
 
   function $(id) { return document.getElementById(id); }
   function esc(value) { return SF.escapeHtml(value == null ? '' : String(value)); }
   function str(value) { return value == null ? '' : String(value); }
   function errMsg(err) {
-    if (err && err.message) return err.message;
-    return str(err);
+    if (err == null) return '未知错误';
+    if (typeof err === 'string') return err;
+    if (err.message) return str(err.message);
+    try {
+      var text = String(err);
+      return text === '[object Object]' ? JSON.stringify(err) : text;
+    } catch (e) {
+      return '未知错误';
+    }
   }
   function toast(message) { if (SF.toast) SF.toast(message); }
 
@@ -103,6 +121,41 @@ window.SF.terminal = (function () {
     var session = SF.remote.sessionInfo();
     if (!session || !session.connected) return null;
     return session;
+  }
+
+  /* ---------- 本地终端 shell 选择与记忆（B.2） ---------- */
+  function normalizeShell(value) {
+    var name = str(value).toLowerCase();
+    return SHELLS.indexOf(name) >= 0 ? name : 'powershell';
+  }
+  function shellLabel(kind, seq) {
+    if (kind === 'remote') return '终端 ' + seq;
+    return (SHELL_TITLE[kind] || '终端') + ' ' + seq;
+  }
+  function restoreShell() {
+    try {
+      var saved = localStorage.getItem(SHELL_KEY);
+      if (saved) state.localShell = normalizeShell(saved);
+    } catch (err) {}
+  }
+  function rememberShell(kind) {
+    state.localShell = normalizeShell(kind);
+    try { localStorage.setItem(SHELL_KEY, state.localShell); } catch (err) {}
+  }
+  /* 本地终端 cwd = 当前工作区（未打开工作区时留空，由后端回落到用户目录，B2-5）。 */
+  function cwdOf() {
+    try {
+      if (SF.appActions && typeof SF.appActions.getWorkspaceRoot === 'function') {
+        return str(SF.appActions.getWorkspaceRoot());
+      }
+    } catch (err) {}
+    return '';
+  }
+  function nextLabel(kind) {
+    if (kind === 'cmd') { state.seqCmd += 1; return shellLabel('cmd', state.seqCmd); }
+    if (kind === 'powershell') { state.seqPs += 1; return shellLabel('powershell', state.seqPs); }
+    state.seqRemote += 1;
+    return shellLabel('remote', state.seqRemote);
   }
 
   function showPanel() {
@@ -339,10 +392,12 @@ window.SF.terminal = (function () {
   function renderTabs() {
     if (!els.tabs) return;
     els.tabs.innerHTML = state.terms.map(function (item) {
+      var kindText = item.kind === 'local' ? '本地' : 'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
         (item.exited ? ' exited' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
         ' aria-selected="' + (item.uid === state.activeUid ? 'true' : 'false') + '"' +
-        ' title="' + esc(item.label) + '">' +
+        ' title="' + esc(item.label + (item.shell ? '（' + (SHELL_TITLE[item.shell] || item.shell) + '）' : '')) + '">' +
+        '<span class="tt-kind">' + esc(kindText) + '</span>' +
         '<span class="tt-title">' + esc(item.label) + '</span>' +
         '<button class="tt-close" type="button" data-close="' + esc(item.uid) + '" title="关闭终端">×</button>' +
       '</div>';
@@ -376,8 +431,12 @@ window.SF.terminal = (function () {
     var index = state.terms.indexOf(entry);
     if (index >= 0) state.terms.splice(index, 1);
     disposeEntry(entry);
-    if (entry.termId && entry.sessionId) {
-      try { await api.remoteTermClose(entry.sessionId, entry.termId); } catch (err) {}
+    /* 按 kind 路由关闭（本地 → local_term_close；远程 → remote_term_close），两者都幂等 */
+    if (entry.termId) {
+      try {
+        if (entry.kind === 'local') await api.localTermClose(entry.termId);
+        else if (entry.sessionId) await api.remoteTermClose(entry.sessionId, entry.termId);
+      } catch (err) {}
     }
     if (state.activeUid === entry.uid) {
       state.activeUid = state.terms.length ? state.terms[state.terms.length - 1].uid : '';
@@ -391,41 +450,15 @@ window.SF.terminal = (function () {
     if (state.activeUid) activate(state.activeUid);
   }
 
-  async function openTerminal() {
-    if (!state.ready) init();
-    bindRemoteTermEvent();
-    var session = sessionOf();
-    if (!session) {
-      toast('请先连接 Remote-SSH 后再打开终端');
-      return;
-    }
-    if (session.mode !== 'agent') {
-      toast('终端仅在 Remote-SSH 模式可用；当前为 SFTP 降级模式');
-      return;
-    }
-    if (typeof window.Terminal !== 'function') {
-      toast('xterm.js 未加载，无法打开终端');
-      return;
-    }
-    showPanel();
-    var uid = 'term-' + (++state.seq);
-    var entry = {
-      uid: uid,
-      sessionId: session.sessionId,
-      termId: '',
-      label: '终端 ' + state.seq,
-      exited: false,
-      term: null,
-      el: null
-    };
-    entry.el = document.createElement('div');
-    entry.el.className = 'terminal-instance active';
-    entry.el.setAttribute('data-uid', uid);
-    els.body.appendChild(entry.el);
-
-    var term;
+  /* 建 xterm 实例 + 承载 DOM（本地/远程共用）。失败返回 { entry:null, err }。 */
+  function createTermView(uid) {
+    var el = document.createElement('div');
+    el.className = 'terminal-instance active';
+    el.setAttribute('data-uid', uid);
+    els.body.appendChild(el);
+    var entry = { uid: uid, el: el, term: null };
     try {
-      term = new window.Terminal({
+      entry.term = new window.Terminal({
         cols: 80,
         rows: 24,
         fontFamily: FONT_FAMILY,
@@ -435,51 +468,166 @@ window.SF.terminal = (function () {
         scrollback: 5000,
         theme: themeNow()
       });
-      entry.term = term;
-      term.open(entry.el);
+      entry.term.open(el);
+    } catch (err) {
+      disposeEntry(entry);
+      return { entry: null, err: err };
+    }
+    return { entry: entry, err: null };
+  }
+
+  /* 打开本地终端（cmd / PowerShell）。shell 走白名单，缺省取记忆值（B2-1/B2-2）。 */
+  async function openLocal(shell) {
+    if (!state.ready) init();
+    bindTermEvents();
+    var kind = normalizeShell(shell || state.localShell);
+    if (typeof window.Terminal !== 'function') {
+      toast('xterm.js 未加载，无法打开终端');
+      return null;
+    }
+    if (!api || typeof api.localTermOpen !== 'function') {
+      toast('本地终端不可用：前端 API 缺少 localTermOpen');
+      return null;
+    }
+    showPanel();
+    var uid = 'term-' + (++state.seq);
+    var view = createTermView(uid);
+    if (!view.entry) {
+      if (!state.terms.length) hidePanel();
+      toast('终端初始化失败：' + errMsg(view.err));
+      return null;
+    }
+    var entry = view.entry;
+    entry.kind = 'local';
+    entry.shell = kind;
+    entry.sessionId = '';
+    entry.termId = '';
+    entry.pid = 0;
+    entry.label = nextLabel(kind);
+    entry.exited = false;
+    fitEntry(entry);
+
+    entry.term.onData(function (data) {
+      if (!entry.termId) return;
+      try {
+        api.localTermWrite(entry.termId, encodeText(data)).catch(function () {});
+      } catch (err) {}
+    });
+    entry.term.onResize(function (size) {
+      if (!size || !entry.termId) return;
+      try {
+        api.localTermResize(entry.termId, size.cols, size.rows).catch(function () {});
+      } catch (err) {}
+    });
+
+    var opened = null;
+    try {
+      opened = await api.localTermOpen(entry.term.cols, entry.term.rows, kind, cwdOf());
     } catch (err) {
       disposeEntry(entry);
       if (!state.terms.length) hidePanel();
-      toast('终端初始化失败：' + errMsg(err));
-      return;
+      toast('打开本地终端失败：' + errMsg(err));
+      return null;
     }
+    if (!opened || !opened.termId) {
+      disposeEntry(entry);
+      if (!state.terms.length) hidePanel();
+      toast('打开本地终端失败：后端未返回 termId');
+      return null;
+    }
+    entry.termId = opened.termId;
+    entry.pid = opened.pid || 0;
+    state.lastKind = 'local';
+    rememberShell(kind);
+    state.terms.push(entry);
+    state.activeUid = uid;
+    renderTabs();
+    activate(uid);
+    scheduleFit();
+    refreshMenu();
+    return entry;
+  }
 
+  /* 打开远程终端（Remote-SSH）。无连接 / SFTP 降级仍按原行为拦截（B7-3/E.9）。 */
+  async function openRemote() {
+    if (!state.ready) init();
+    bindTermEvents();
+    var session = sessionOf();
+    if (!session) {
+      toast('请先连接 Remote-SSH 再新建远程终端');
+      return null;
+    }
+    if (session.mode !== 'agent') {
+      toast('远程终端仅在 Remote-SSH 模式可用；当前为 SFTP 降级模式');
+      return null;
+    }
+    if (typeof window.Terminal !== 'function') {
+      toast('xterm.js 未加载，无法打开终端');
+      return null;
+    }
+    showPanel();
+    var uid = 'term-' + (++state.seq);
+    var view = createTermView(uid);
+    if (!view.entry) {
+      if (!state.terms.length) hidePanel();
+      toast('终端初始化失败：' + errMsg(view.err));
+      return null;
+    }
+    var entry = view.entry;
+    entry.kind = 'remote';
+    entry.shell = '';
+    entry.sessionId = session.sessionId;
+    entry.termId = '';
+    entry.pid = 0;
+    entry.label = nextLabel('remote');
+    entry.exited = false;
     fitEntry(entry);
 
-    term.onData(function (data) {
+    entry.term.onData(function (data) {
       if (!entry.termId) return;
       try {
         api.remoteTermWrite(entry.sessionId, entry.termId, encodeText(data)).catch(function () {});
       } catch (err) {}
     });
-    term.onResize(function (size) {
+    entry.term.onResize(function (size) {
       if (!size || !entry.termId) return;
       try {
         api.remoteTermResize(entry.sessionId, entry.termId, size.cols, size.rows).catch(function () {});
       } catch (err) {}
     });
 
-    var opened;
+    var opened = null;
     try {
-      opened = await api.remoteTermOpen(session.sessionId, term.cols, term.rows);
+      opened = await api.remoteTermOpen(entry.sessionId, entry.term.cols, entry.term.rows);
     } catch (err) {
       disposeEntry(entry);
       if (!state.terms.length) hidePanel();
       toast('打开远端终端失败：' + errMsg(err));
-      return;
+      return null;
     }
     if (!opened || !opened.termId) {
       disposeEntry(entry);
       if (!state.terms.length) hidePanel();
       toast('打开远端终端失败：服务端未返回 termId');
-      return;
+      return null;
     }
     entry.termId = opened.termId;
+    state.lastKind = 'remote';
     state.terms.push(entry);
     state.activeUid = uid;
     renderTabs();
     activate(uid);
     scheduleFit();
+    refreshMenu();
+    return entry;
+  }
+
+  /* 「＋」/ Ctrl+` 入口：类型取上次使用（首次本地），shell 取记忆值（B1-1/B1-3/B9-1）。
+     远程只在「上次是远程且当前连接可用」时才沿用，避免无连接时被 toast 拦住。 */
+  async function openTerminal() {
+    var session = sessionOf();
+    if (state.lastKind === 'remote' && session && session.mode === 'agent') return openRemote();
+    return openLocal(state.localShell);
   }
 
   function applyTheme() {
@@ -501,15 +649,26 @@ window.SF.terminal = (function () {
     state.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   }
 
-  function handleRemoteTerm(event) {
-    var payload = event && event.payload !== undefined ? event.payload : event;
+  function findTermByLocal(termId) {
+    for (var i = 0; i < state.terms.length; i += 1) {
+      var item = state.terms[i];
+      if (item.kind === 'local' && item.termId === termId) return item;
+    }
+    return null;
+  }
+
+  /* local-term / remote-term 共用的输出处理：按事件类型找条目，再按 kind 区分来源。
+     退出码只认后端 payload.code（B5-4）：null/undefined 才显示「未知」，0 与非 0 原样显示。 */
+  function handleTermPayload(payload, kind) {
     if (!payload || !payload.termId) return;
-    var entry = findTermByRemote(payload.sessionId, payload.termId);
-    if (!entry) return;
+    var entry = kind === 'local' ? findTermByLocal(payload.termId) : findTermByRemote(payload.sessionId, payload.termId);
+    if (!entry || !entry.term) return;
     if (payload.kind === 'data') {
       var bytes = b64ToBytes(payload.data);
       try { entry.term.write(bytes); } catch (err) {}
-    } else if (payload.kind === 'exit') {
+      return;
+    }
+    if (payload.kind === 'exit') {
       entry.exited = true;
       var code = payload.code == null ? '未知' : payload.code;
       try {
@@ -520,20 +679,41 @@ window.SF.terminal = (function () {
     }
   }
 
-  function bindRemoteTermEvent() {
-    if (state.bound) return;
+  function bindTermEvents() {
     var tauri = window.__TAURI__;
     if (!tauri || !tauri.event || typeof tauri.event.listen !== 'function') return;
-    state.bound = true;
-    try {
-      var pending = tauri.event.listen('remote-term', function (event) { handleRemoteTerm(event); });
-      if (pending && typeof pending.catch === 'function') {
-        pending.catch(function () { state.bound = false; });
+    /* 两个事件各自独立绑定/防重：单布尔会让第二个 listen 被跳过（本地或远程永远收不到输出） */
+    if (!state.bound.remote) {
+      state.bound.remote = true;
+      try {
+        var remotePending = tauri.event.listen('remote-term', function (event) {
+          var payload = event && event.payload !== undefined ? event.payload : event;
+          handleTermPayload(payload, 'remote');
+        });
+        if (remotePending && typeof remotePending.catch === 'function') {
+          remotePending.catch(function () { state.bound.remote = false; });
+        }
+      } catch (err) {
+        state.bound.remote = false;
       }
-    } catch (err) {
-      state.bound = false;
+    }
+    if (!state.bound.local) {
+      state.bound.local = true;
+      try {
+        var localPending = tauri.event.listen('local-term', function (event) {
+          var payload = event && event.payload !== undefined ? event.payload : event;
+          handleTermPayload(payload, 'local');
+        });
+        if (localPending && typeof localPending.catch === 'function') {
+          localPending.catch(function () { state.bound.local = false; });
+        }
+      } catch (err) {
+        state.bound.local = false;
+      }
     }
   }
+  /* 兼容旧调用点（app.js/remote.js 早期用 bindRemoteTermEvent 名字） */
+  function bindRemoteTermEvent() { bindTermEvents(); }
 
   async function closeSession(sessionId) {
     var list = state.terms.filter(function (item) { return item.sessionId === sessionId; });
@@ -548,7 +728,10 @@ window.SF.terminal = (function () {
       state.terms.splice(state.terms.indexOf(list[i]), 1);
       disposeEntry(list[i]);
       if (list[i].termId) {
-        try { api.remoteTermClose(list[i].sessionId, list[i].termId).catch(function () {}); } catch (err) {}
+        try {
+          if (list[i].kind === 'local') api.localTermClose(list[i].termId).catch(function () {});
+          else api.remoteTermClose(list[i].sessionId, list[i].termId).catch(function () {});
+        } catch (err) {}
       }
     }
     state.activeUid = '';
@@ -568,6 +751,72 @@ window.SF.terminal = (function () {
     if (tab) activate(tab.getAttribute('data-uid'));
   }
 
+  /* ---------- 新建终端菜单（本地 cmd / PowerShell / 远程） ---------- */
+  function menuEl() { return $('terminal-shell-menu'); }
+  function refreshMenu() {
+    var menu = menuEl();
+    if (!menu) return;
+    var session = sessionOf();
+    var remoteItem = menu.querySelector('[data-action="remote"]');
+    if (remoteItem) {
+      var canRemote = !!(session && session.mode === 'agent');
+      /* B1-4 取「点击后 toast 且不建标签」这一支：保持可点，仅弱化视觉 + 给出原因提示 */
+      remoteItem.disabled = false;
+      remoteItem.classList.toggle('is-unavailable', !canRemote);
+      remoteItem.title = canRemote ? '新建远程终端（SSH）' : '请先连接 Remote-SSH（SFTP 模式不支持终端）';
+    }
+    Array.prototype.forEach.call(menu.querySelectorAll('[data-shell]'), function (item) {
+      var on = item.getAttribute('data-shell') === state.localShell;
+      item.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function setMenuOpen(open) {
+    var menu = menuEl();
+    var button = $('terminal-new-menu');
+    if (!menu || !button) return;
+    state.menuOpen = !!open;
+    menu.classList.toggle('hidden', !state.menuOpen);
+    button.setAttribute('aria-expanded', state.menuOpen ? 'true' : 'false');
+    if (state.menuOpen) refreshMenu();
+  }
+  function toggleMenu(event) {
+    if (event) event.preventDefault();
+    setMenuOpen(!state.menuOpen);
+  }
+  function onDocumentPointerDown(event) {
+    if (!state.menuOpen) return;
+    var menu = menuEl();
+    var button = $('terminal-new-menu');
+    if (menu && menu.contains(event.target)) return;
+    if (button && button.contains(event.target)) return;
+    setMenuOpen(false);
+  }
+  function onMenuClick(event) {
+    var item = event.target.closest ? event.target.closest('[data-shell],[data-action]') : null;
+    if (!item) return;
+    event.preventDefault();
+    var shell = item.getAttribute('data-shell');
+    var action = item.getAttribute('data-action');
+    setMenuOpen(false);
+    if (shell) openLocal(shell);
+    else if (action === 'remote') openRemote();
+  }
+
+  /* Ctrl+` 新建本地终端；Ctrl+Shift+` 只切换面板显隐（B9-1/B9-2）。Esc 不劫持（B9-3）。 */
+  function onKeyDown(event) {
+    if (!event || event.altKey || !event.ctrlKey) return;
+    var key = event.key || '';
+    if (key !== '`' && key !== '~' && event.code !== 'Backquote') return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      if (els.panel && !els.panel.classList.contains('hidden')) hidePanel();
+      else showPanel();
+      scheduleFit();
+      return;
+    }
+    openLocal(state.localShell);
+  }
+
   function init() {
     if (state.ready) return;
     state.ready = true;
@@ -580,6 +829,12 @@ window.SF.terminal = (function () {
       event.preventDefault();
       openTerminal();
     });
+    var menuBtn = $('terminal-new-menu');
+    if (menuBtn) menuBtn.addEventListener('click', toggleMenu);
+    var menu = menuEl();
+    if (menu) menu.addEventListener('click', onMenuClick);
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     if (els.tabs) els.tabs.addEventListener('click', onTabClick);
     window.addEventListener('resize', scheduleFit);
     var dockBtn = $('terminal-dock');
@@ -592,6 +847,7 @@ window.SF.terminal = (function () {
     if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
     initDockResize();
     initFloatingDrag();
+    restoreShell();
     try {
       var savedDock = localStorage.getItem('sf-desk-term-dock');
       if (savedDock === 'left' || savedDock === 'bottom') state.dock = savedDock;
@@ -601,7 +857,8 @@ window.SF.terminal = (function () {
       if (savedFloat && savedFloat.width) state.floating = savedFloat;
     } catch (err) {}
     syncDock();
-    bindRemoteTermEvent();
+    bindTermEvents();
+    refreshMenu();
     watchTheme();
     /* 停靠布局：面板由隐藏转可见时重新 fit（C.9/F-18）。事件驱动，不引入定时器轮询。 */
     document.addEventListener('sf:dock-panel-shown', function (event) {
@@ -616,6 +873,9 @@ window.SF.terminal = (function () {
   return {
     init: init,
     openTerminal: openTerminal,
+    openLocal: openLocal,
+    openRemote: openRemote,
+    shellKind: function () { return state.localShell; },
     syncDock: syncDock,
     ensureSideDock: ensureSideDock,
     setDock: setDock,
@@ -625,6 +885,16 @@ window.SF.terminal = (function () {
     closeSession: closeSession,
     closeAll: closeAll,
     count: function () { return state.terms.length; },
+    terms: function () {
+      return state.terms.map(function (item) {
+        return {
+          uid: item.uid, kind: item.kind || 'remote', shell: item.shell || '',
+          label: item.label, pid: item.pid || 0, termId: item.termId, exited: !!item.exited
+        };
+      });
+    },
     isPanelOpen: function () { return !!(els.panel && !els.panel.classList.contains('hidden')); }
   };
 })();
+
+

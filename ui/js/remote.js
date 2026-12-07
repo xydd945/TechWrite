@@ -161,7 +161,9 @@ window.SF.remote = (function () {
     els.tree.addEventListener('click', onTreeClick);
     if (els.error) els.error.addEventListener('click', clearError);
     if (els.terminalBtn) els.terminalBtn.addEventListener('click', function () {
-      if (SF.terminal && typeof SF.terminal.openTerminal === 'function') SF.terminal.openTerminal();
+      /* 远程面板的「打开终端」明确要远程终端；本地终端走终端面板的 ＋ / ▾ 菜单 */
+      if (SF.terminal && typeof SF.terminal.openRemote === 'function') SF.terminal.openRemote();
+      else if (SF.terminal && typeof SF.terminal.openTerminal === 'function') SF.terminal.openTerminal();
       else SF.toast('终端模块未加载');
     });
     if (els.rfAdd) els.rfAdd.addEventListener('click', addForward);

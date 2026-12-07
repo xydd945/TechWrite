@@ -180,6 +180,22 @@ window.SF.api = (function () {
     remoteTermClose: function (sessionId, termId) {
       return invoke('remote_term_close', { sessionId: sessionId, termId: termId });
     },
+    /* 本地终端（cmd / PowerShell，ConPTY）：data 均为 base64；输出经 `local-term` 事件送达。
+       shell 只接受 "cmd" / "powershell"（后端白名单），缺省 powershell；cwd 缺省为后端用户目录。 */
+    localTermOpen: function (cols, rows, shell, cwd) {
+      return invoke('local_term_open', {
+        cols: cols, rows: rows, shell: shell || null, cwd: cwd || null
+      });
+    },
+    localTermWrite: function (termId, data) {
+      return invoke('local_term_write', { termId: termId, data: data });
+    },
+    localTermResize: function (termId, cols, rows) {
+      return invoke('local_term_resize', { termId: termId, cols: cols, rows: rows });
+    },
+    localTermClose: function (termId) {
+      return invoke('local_term_close', { termId: termId });
+    },
     /* 端口转发：本地 127.0.0.1:localPort → 远端 remoteHost:remotePort（Rust 侧监听）。 */
     remoteForwardAdd: function (sessionId, localPort, remoteHost, remotePort) {
       return invoke('remote_forward_add', {
