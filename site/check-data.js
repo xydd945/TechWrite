@@ -7,8 +7,8 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v1.28.1 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
- *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
+ *   3. 最新版本 v1.29.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 直链必须是该 tag 下的正式资产地址；Gitee 因仓库附件配额未上传的产物必须显式登记原因且不得给出直链，
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
@@ -195,17 +195,17 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.28.1：与发布说明 §6/§7、dist/SHA256SUMS-v1.28.1.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v1.29.0：与发布说明 §5/§6、dist/SHA256SUMS-v1.29.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.28.1';
+    const CURRENT = '1.29.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.28.1_x64-setup.exe', sizeBytes: 28335540, sha256: '8277261b9d048c867abf2b5552c358ed3242aaae9c2b76c206709a36b66076bf', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.28.1_x64-portable.zip', sizeBytes: 31043788, sha256: '0a6951110965dc914e0e6b715964c2e70a28254d2439354dc1392b2e3e830a6b', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.28.1.txt', sizeBytes: 281, sha256: 'bc71f84bd065229253bc844ee2bb78fd811e5e71444f9600ff237ade5ef9866a', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36755456, sha256: '403455dd9bf5e12241eae59f8d7586091c1751438d43b006a027260bb7c48135', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.29.0_x64-setup.exe', sizeBytes: 28337230, sha256: '0d531dd02a879fed042d3164d268467f4b23c9826d9fb535c9865caa715bb03c', uploaded: true, giteeUploaded: false, giteeNote: 'Gitee 配额 1 GiB 已满，上传 HTTP 400 未上传' },
+      { kind: 'portable', fileName: 'TechWriter_1.29.0_x64-portable.zip', sizeBytes: 31047185, sha256: 'f4a6be0d75feeb29748096493c36fd2054deee6784e25cdf0fd7f60c61d120a3', uploaded: true, giteeUploaded: false, giteeNote: 'Gitee 配额 1 GiB 已满，上传 HTTP 400 未上传' },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.29.0.txt', sizeBytes: 281, sha256: 'f99bece914f42b346bc2f472c65d114a2ff8ed9dd037349e22f717305ddf7a4b', uploaded: true, giteeUploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36759552, sha256: '25739aafb33907c64742328740584bef5c2047e8f9e9a7b2ad83c59b2e63cb08', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
@@ -246,7 +246,14 @@ if (data) {
           if (String(asset.url) !== GH_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' GitHub 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.url));
           }
-          if (String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
+          if (expected.giteeUploaded === false) {
+            if (asset.giteeUrl !== null && asset.giteeUrl !== undefined) {
+              fail('v' + CURRENT + ' Gitee 配额受限的产物不应给直链', expected.fileName + ' → ' + String(asset.giteeUrl));
+            }
+            if (!asset.giteeNote) {
+              fail('v' + CURRENT + ' Gitee 配额受限的产物缺少原因说明', expected.fileName);
+            }
+          } else if (String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' Gitee 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.giteeUrl));
           }
         } else if (asset.url !== null && asset.url !== undefined) {
@@ -264,7 +271,7 @@ if (data) {
         pass(
           'v' + CURRENT + ' 发布状态',
           '已发布（tag ' + CURRENT_TAG + '；' + EXPECTED_ASSETS.length + ' 项产物的文件名/体积/SHA256 与实测一致；' +
-            '安装版/便携版/SHA256SUMS 带 GitHub 与 Gitee 双直链）'
+            '安装版/便携版 GitHub 直链可用，Gitee 配额受限未上传已显式登记；SHA256SUMS 带双平台直链）'
         );
       }
     }
