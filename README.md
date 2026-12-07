@@ -39,29 +39,28 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.26.0
+### 2. TechWriter v1.27.0
 
-> **v1.27.0 已收口待构建**（2026-12-07）：版本号、CHANGELOG、本 README 与发布说明已更新，安装包/便携包与校验值由构建流水线实测后回填（步骤见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4）。本节的体积、SHA256 与直链仍为 **v1.26.0 实测值**，不要当成 v1.27.0 的数据。
+- **安装版**：运行 `TechWriter_1.27.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.27.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-- **安装版**：运行 `TechWriter_1.26.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.26.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
-
-v1.26.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测：
+v1.27.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4/§5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.26.0_x64-setup.exe` | 28,227,219 B（26.92 MiB） | `7247a446a90bf3434c01c853850bf2cfe7ae761cb771ab028f9f11f929fb09ef` |
-| `TechWriter_1.26.0_x64-portable.zip` | 30,892,811 B（29.46 MiB） | `0d528c39c9e650a787b8f3549d7cad8ec533804bc055dd621bab845c5b082878` |
+| `TechWriter_1.27.0_x64-setup.exe` | 28,252,825 B（26.94 MiB） | `92BE86B32552DA33F3D53BA84145381C26495E77A3C99BD5EFD85192A36BC9F4` |
+| `TechWriter_1.27.0_x64-portable.zip` | 30,929,663 B（29.50 MiB） | `6BF54CF68A12A7B0EC55DC7FFEFC192A7FF31D4386C82A072E0BFEB764B14745` |
+| `SHA256SUMS-v1.27.0.txt` | 281 B | `1AFC235CEAA740D01F3669E5975D42B19E70BF3830EECC2A141B46707B7E7225` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.26.0/SHA256SUMS-v1.26.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.26.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.26.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.27.0>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.27.0>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip>
 
-上一个版本 v1.25.1 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.26.0 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -634,7 +633,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.27.0**（寄存器导出 UVM RAL、交付前文档体检、AI 回答附出处；**v1.27.0 已收口待构建**，安装包与校验值待构建后回填，下载请先取 v1.26.0）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md)。
+当前版本 **v1.27.0**（寄存器导出 UVM RAL、交付前文档体检、AI 回答附出处；2026-12-07 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -651,7 +650,7 @@ git push
 ### 版本
 
 - **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
-- **v1.27.0 已收口待构建**：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处（见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）；v1.26.0 已发布，产物体积与 SHA256 见 `docs/reports/2026-12-07-1.26.0-发布说明.md`
+- **v1.27.0 已发布**（2026-12-07）：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处；安装版 28,252,825 B、便携版 30,929,663 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）
 
 ### dock 停靠布局现状
 
@@ -746,11 +745,12 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 3. `site/releases.json` + 内嵌快照 + `node site/check-data.js`（当前 16 项）
 4. commit（只 add 本任务文件）→ `git tag v1.26.0` → push github + origin(gitee) → `gh release create` + view 校验 → Gitee API 建 release + 上传 → 直链 HEAD 校验
 
-### 1.27.0 收口状态（2026-12-07，构建与发布待执行）
+### 1.27.0 收口状态（2026-12-07，已发布）
 
 - 版本号：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.27.0`；`ui/js/app.js` 的 `appVersionLabel` 同步（页脚与帮助的实际显示由它覆盖，`ui/index.html` 里的静态值只是 JS 加载前的回退，本轮按 S2 不改 `ui/index.html`）
 - 文档：`CHANGELOG.md` 顶部新增 v1.27.0 条目、README 新增「交付前体检与验证侧交付」、发布说明 `docs/reports/2026-12-07-1.27.0-发布说明.md`
 - 验证：Node 回归 30/30 套、`cargo check` 0 warning、`cargo test agent::tests` 9 passed / 0 failed（详见 `docs/reports/2026-12-07-1.27.0-测试报告.md`）
-- **未做（需构建与网络）**：`cargo build --release`、`tauri build --bundles nsis`、便携 zip、`Get-FileHash` 实测回填、GitHub / Gitee Release 上传、下载页数据；版本号改动后首次 `cargo build` 会顺带改写 `src-tauri/Cargo.lock` 里 `tech-writer` 的版本行（正常行为，需一并提交）
+- **已完成（构建与发布）**：`cargo build --release` exit 0、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0、便携 zip 30,929,663 B、`Get-FileHash` 实测已回填本 README「安装」节与发布说明 §4/§5；GitHub（tag `v1.27.0` + Release）与 Gitee（release id `1417219`）均已上线，两平台直链 HEAD 校验 200 且字节数一致；版本号改动后 cargo 顺带把 `src-tauri/Cargo.lock` 的 `tech-writer` 版本行改为 1.27.0（已随发布提交）
 - 待补验（本机无 GUI）：导出目视、出处跳转端到端、应用内预览；机器判据已全部覆盖，建议在可用 GUI 环境补一次
+- 待办（下载页）：`site/releases.json` 与 `site/index.html` 内嵌快照 + `node site/check-data.js` 仍需按发布说明 §4 实测值回填（`dist/release-assets.json` 已备好）
 
