@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-07",
-    "latest": "1.26.0",
+    "latest": "1.27.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-07-1.27.0-发布说明.md",
+        "use": "v1.27.0 regmap → UVM RAL 子集导出、文档体检 6 类检查、AI 回答附出处、工作区快照「可引用锚点」节与围栏感知修复，构建状态与产物清单（§4 实测体积/SHA256、§5 发布记录）"
+      },
       {
         "name": "docs/reports/2026-12-07-1.26.0-发布说明.md",
         "use": "v1.26.0 停靠布局、PDF 预览修复、CSV/TSV、评审清单、导出 manifest、Remote-SSH 断线收敛、时序图与启动异常修复，构建状态与产物清单"
@@ -168,6 +172,181 @@
     }
   },
   "releases": [
+    {
+      "version": "1.27.0",
+      "date": "2026-12-07",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.27.0",
+      "summary": "寄存器手册可导出 UVM RAL 子集（package / reg_block / reg / field，access 白名单、RSVD 只留注释、>64 位只出 NOTE）；新增文档体检，一键给出断链 / 缺题注 / 未被引用 / 表格列数 / 术语 / 资源缺失 6 类交付前检查；AI 助手回答附可点击的「出处：」；工作区快照补「可引用锚点」节并修复围栏内伪标题误入索引。",
+      "highlights": [
+        "regmap → UVM RAL 子集导出：「寄存器」面板 →「代码」分组新增 UVM · RAL(.sv)，产物 <文档名>-UVM_RAL.sv 走既有导出通道写新文件、不动源文档；实测 3 个 uvm_reg_block / 23 个 uvm_reg / 59 个 uvm_reg_field，access 走 21 值白名单（未识别原值按 RW 并在文件头记录），RSVD 与地址空隙只写 reserved 注释，寄存器严格宽于 64 位才加 UVM_REG_DATA_WIDTH 注释，同一 groups 连续两次生成逐字节相同。",
+        "文档体检报告：右键「文档 → 文档体检」或图表面板头按钮出 6 类分组报告——/ref{} 断链（与「复制评审清单 → 断链」共用同一判定，两处条数恒等）、图表缺题注、图未被引用、表格列数不齐、术语未使用与别名冲突、资源缺失（桌面端不可用转「已跳过」）；空分组省略，可一键复制分组 Markdown 清单。",
+        "AI 回答附出处：回答末尾「出处：」渲染为可点击链接（path#anchor，同锚点去重），当前文档优先跳图表锚点与标题文本，跨文档走既有打开通道，目标不存在必 toast 提示；出处规则只追加进 buildPrompt，不写进 systemPrompt。",
+        "工作区快照「可引用锚点」节：列出正文 {#fig:} / {#tab:} / {#sec:} 与 regmap 的 #reg:NAME（真机 docs/example/寄存器体系测试.md 得 23 个寄存器，与 RAL 导出的 23 个 uvm_reg 一致，无字段名混入）；顺带修复标题扫描不跳代码围栏、围栏内伪标题进快照的旧问题（反引号与波浪线围栏都识别，长度不同不互相闭合）。",
+        "版本与文档收口：Cargo.toml / tauri.conf.json / appVersionLabel 同步 1.27.0，CHANGELOG 与 README 补本轮能力与已知边界；未新增依赖、命令、CDN 或新的网络调用。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.27.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "92be86b32552da33f3d53ba84145381c26495e77a3c99bd5efd85192a36bc9f4",
+          "sizeBytes": 28252825,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.27.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.27.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.27.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "6bf54cf68a12a7b0ec55dc7ffefc192a7ff31d4386c82a072e0bfeb764b14745",
+          "sizeBytes": 30929663,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.27.0_x64-portable.zip",
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server（两平台 server），打包的是 tauri 打完 NSIS 后的 exe。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.27.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "1afc235ceaa740d01f3669e5975d42b19e70bf3830eecc2a141b46707b7e7225",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.27.0.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "70c6bfffcb87f557228829a1145109bbb9fa1e5631ffc73eb21c29409ac07b36",
+          "sizeBytes": 36465152,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 会写入 bundle type 信息：大小不变，SHA256 由纯 cargo build 的 7BD50925… 变为 70C6BFFF…，以本值为准）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.27.0 已构建：安装版、便携版与 SHA256SUMS 已上传 GitHub 与 Gitee（3 条直链 HEAD 均 HTTP 200，Content-Length 与本节体积一致）；可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.27.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.27.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1417219），安装版/便携版/SHA256SUMS 三个附件上传均 HTTP 201，Release 正文回写 PATCH HTTP 200。",
+        "publishedAt": "2026-12-07",
+        "verifiedAt": "2026-12-07",
+        "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（2m34s）；tauri build --bundles nsis exit 0，FileVersion / ProductVersion 1.27.0"
+        },
+        {
+          "label": "Node 回归",
+          "value": "30 套 0 失败、FAILED_COUNT=0（既有 27 + 新增 test-uvm-ral 20/0、test-health-report 22/0、test-agent-citations 18/0）"
+        },
+        {
+          "label": "cargo test",
+          "value": "cargo test agent::tests → 9 passed / 0 failed（含新增 workspace_snapshot_lists_anchor_keys）"
+        },
+        {
+          "label": "独立验收",
+          "value": "t8 最终字节复验 verdict=pass、0 条阻断缺陷；GUI 手工项（导出目视、出处跳转、应用内预览）受环境限制未执行，测试报告 §2/§6 已明示"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "对 tech-writer.exe（1.27.0）实测通过；便携版 zip 内解出的 exe 复算 SHA256 与 70C6BFFF… 一致"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "F.2-3",
+          "severity": "低",
+          "blocking": false,
+          "location": "regmap → UVM RAL 导出",
+          "summary": "寄存器严格宽于 64 位时只加 UVM_REG_DATA_WIDTH 注释，不自动拆成多 word 或多个寄存器；不做 add_hdl_path、多 default_map、覆盖率建模与后门访问。"
+        },
+        {
+          "id": "D.1-access",
+          "severity": "低",
+          "blocking": false,
+          "location": "regmap → UVM RAL 导出",
+          "summary": "未识别 access 按 RW 生成，文件头记原值（最多 3 个原值 + 总处数）；需要精确语义时请在 regmap 里写成白名单内的值。"
+        },
+        {
+          "id": "F.2-6",
+          "severity": "低",
+          "blocking": false,
+          "location": "文档体检入口",
+          "summary": "图表面板头部的「文档体检」按钮在默认布局下不可见（图表面板默认 hidden）；右键「文档 → 文档体检」始终可用。"
+        },
+        {
+          "id": "F.2-8",
+          "severity": "低",
+          "blocking": false,
+          "location": "文档体检",
+          "summary": "第 7 类「内部链接 [x](#id) 失配」本轮未做。"
+        },
+        {
+          "id": "F.2-2",
+          "severity": "低",
+          "blocking": false,
+          "location": "ui/index.html",
+          "summary": "应用内页脚/帮助的静态版本回退值仍为 v1.26.0（JS 加载后由 appVersionLabel 覆盖），帮助与版本说明不含本轮三项能力。"
+        },
+        {
+          "id": "O3",
+          "severity": "低",
+          "blocking": false,
+          "location": "UVM RAL 导出",
+          "summary": "非 ASCII 文件名（如 寄存器体系测试.md）的包名回退为 regmap_ral_pkg（合理回退，非缺陷）。"
+        },
+        {
+          "id": "D.3",
+          "severity": "低",
+          "blocking": false,
+          "location": "AI 回答出处",
+          "summary": "模型不按格式输出「出处：」时显示「未引用」，按规格判据边界不计为不通过。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-07-1.27.0-发布说明.md"
+        },
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-12-07-1.27.0-需求规格.md"
+        },
+        {
+          "label": "测试报告",
+          "path": "docs/reports/2026-12-07-1.27.0-测试报告.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.26.0",
       "date": "2026-12-07",

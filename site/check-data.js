@@ -7,7 +7,7 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v1.20.3 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *   3. 最新版本 v1.27.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
@@ -195,22 +195,22 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.25.1：与发布说明、dist/SHA256SUMS-v1.25.1.txt 及 GitHub/Gitee Release 回读结果一致。
-       下列每项数值都是实测值（Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.26.0';
+    /* 3. 最新版本 v1.27.0：与发布说明 §4/§5、dist/SHA256SUMS-v1.27.0.txt 及 GitHub/Gitee Release 回读结果一致。
+       下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
+    const CURRENT = '1.27.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.26.0_x64-setup.exe', sizeBytes: 28227219, sha256: '7247a446a90bf3434c01c853850bf2cfe7ae761cb771ab028f9f11f929fb09ef', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.26.0_x64-portable.zip', sizeBytes: 30892811, sha256: '0d528c39c9e650a787b8f3549d7cad8ec533804bc055dd621bab845c5b082878', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.26.0.txt', sizeBytes: 281, sha256: 'c94bf9e1fda6e3ccbb37bb75d6fae7b17e0d795fbe16ac783b66287e46633434', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36431872, sha256: '178fb09cb627339196923a491431494a4afa4c9a8298ea8161f0011afc62a103', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.27.0_x64-setup.exe', sizeBytes: 28252825, sha256: '92be86b32552da33f3d53ba84145381c26495e77a3c99bd5efd85192a36bc9f4', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.27.0_x64-portable.zip', sizeBytes: 30929663, sha256: '6bf54cf68a12a7b0ec55dc7ffefc192a7ff31d4386c82a072e0bfeb764b14745', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.27.0.txt', sizeBytes: 281, sha256: '1afc235ceaa740d01f3669e5975d42b19e70bf3830eecc2a141b46707b7e7225', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36465152, sha256: '70c6bfffcb87f557228829a1145109bbb9fa1e5631ffc73eb21c29409ac07b36', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
     if (String(data.meta && data.meta.generatedAt) !== '2026-12-07') {
-      fail('meta.generatedAt 应为 2026-12-01', String(data.meta && data.meta.generatedAt));
+      fail('meta.generatedAt 应为 2026-12-07', String(data.meta && data.meta.generatedAt));
     } else {
       pass('meta.generatedAt', '2026-12-07');
     }
@@ -269,7 +269,26 @@ if (data) {
       }
     }
 
-    /* 3.2 旧版本仍可访问：v1.16.0 的发布信息与两条通道的下载直链必须保留 */
+    /* 3.2 上一版本仍可访问：v1.26.0 的发布信息与两条通道的下载直链必须保留 */
+    const previousRelease = releases.filter((item) => item.version === '1.26.0')[0];
+    if (!previousRelease) {
+      fail('缺少 v1.26.0 历史条目（上一版本应继续可下载）');
+    } else if (
+      previousRelease.status !== 'available' ||
+      !Array.isArray(previousRelease.assets) ||
+      previousRelease.assets.length !== 4
+    ) {
+      fail(
+        'v1.26.0 历史条目被改动',
+        String(previousRelease.status) + ' / ' + String(previousRelease.assets && previousRelease.assets.length) + ' 项产物'
+      );
+    } else if (!previousRelease.assets.some((asset) => asset.url) || !previousRelease.assets.some((asset) => asset.giteeUrl)) {
+      fail('v1.26.0 下载直链缺失（上一版本应继续可访问）');
+    } else {
+      pass('v1.26.0 历史条目保留', '已发布；4 项产物含实测 SHA256/体积，GitHub 与 Gitee 直链仍在');
+    }
+
+    /* 3.3 旧版本仍可访问：v1.16.0 的发布信息与两条通道的下载直链必须保留 */
     const previous = releases.filter((item) => item.version === '1.16.0')[0];
     if (!previous) {
       fail('缺少 v1.16.0 历史条目（旧版本应继续可下载）');
