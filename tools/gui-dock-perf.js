@@ -491,7 +491,7 @@ function compareSignatures(a, b, tol) {
 }
 
 /* E.4（规格 v1.3）几何 + 组顺序断言：返回问题数组
-   期望：1440→320/340/772；1280→296/300/676；1024→264/268/484；940→240/260/432（±2/±3）；
+   期望：1440→320/340/780；1280→296/300/684；1024→264/268/492；940→240/260/440（±2/±3）；
    组顺序 nav→editor→tools（同一行），data 在 nav 下（左列）、term 在 editor 下、assets 在 tools 下；
    堆叠高 H = innerHeight − 92：nav+data=H（nav 55%±3%）、editor+term=H（term 220±2）、tools+assets=H（tools 60%±3%）。 */
 function geometryProblems(st, exp) {
