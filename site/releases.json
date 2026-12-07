@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-07",
-    "latest": "1.28.0",
+    "latest": "1.28.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-07-1.28.1-发布说明.md",
+        "use": "v1.28.1 停靠态渲染视图无法滚动/无法跳转回归修复（H1 滚动容器 + H2 滚动根抽象 + scrollToElement 偏移），构建状态与产物清单（§6 实测体积/SHA256、§7 发布记录）、条件性验收 A–E 未验项"
+      },
       {
         "name": "docs/reports/2026-12-07-1.28.0-发布说明.md",
         "use": "v1.28.0 停靠布局重构（常驻渲染/零写入/六组骨架/3 套预设/v7 持久化）与本地终端 cmd/PowerShell（UTF-8/多标签/退出清理），构建状态与产物清单（§4 实测体积/SHA256、§5 发布记录）"
@@ -116,6 +120,164 @@
     }
   },
   "releases": [
+    {
+      "version": "1.28.1",
+      "date": "2026-12-07",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.28.1",
+      "summary": "修复 1.28.0 回归：停靠布局下渲染视图无法滚动/无法跳转——恢复编辑区滚动容器 + 滚动根抽象（scrollRoot/scrollTop/scrollToY/scrollOriginY/bindScrollRoot）+ scrollToElement 偏移修正；本次为条件性验收（真机矩阵未执行，A–E 未验项已披露），回归项 RENDER-SCROLL-2026-12-07 保持 OPEN，1.29 首周补验后由 pm 书面转正。",
+      "highlights": [
+        "停靠态渲染视图滚动（H1，P0）：1.28.0 停靠重构（f4882a0）删除编辑区面板的 overflow:auto，外层 .dock-pane-body{overflow:hidden} 把渲染正文裁掉、滚轮无目标；修复为 body.dock-mode .dock-pane-body>#workspace{overflow:auto;overscroll-behavior:contain} + #wysiwyg-pane{min-height:100%} + 原生细滚动条，停靠态 #sticky-head top:0。",
+        "滚动根抽象（H2，P0）：新增 scrollRoot/scrollTop/scrollMax/scrollToY/scrollOriginY/bindScrollRoot，替换 11 处写死 window 的锚点/大纲/粘性/进度/历史/标签记忆；停靠 enable/disable 重绑监听；scrollToElement() 改 scrollOriginY()+rect.top-jumpOffset() 修「跳转跳过头」；outline.js 改用 SF.scroll；applyViewChrome 改 classList。",
+        "视图入口（3A 回滚 / 3B 保留，pm 附D.2 裁决）：删除「tools 组固定激活 control」补丁（PRESETS 未改，proof/coding 恢复 tools 组激活 agent/git）；dock 工具条保留常驻「渲染/源码/并排」分段入口（SF.appActions.setView），窄档位是否压标签留真机 E3 复验。",
+        "验证（版本收口字节上重跑）：Node 全量 30/30、test-dock-dom 28/28、render-view-verify-fix PASS、render-view-diagnose-dom 停靠/wysiwyg 滚动容器 #workspace:auto（经典仍 NONE）、render-view-diagnose-app A1–A4 PASS / 0 未捕获异常；ui 指纹 app.css / dock.js / outline.js / index.html = t6 字节，app.js 仅 :1521 版本行差异（7E5A1611…）。",
+        "条件性验收与回归状态：真机交互 V-02/V-03/V-04/V-06/V-07/V-13/V-14/V-15、matrix B6/V-09/V-10/V-11/E3、性能 P-01…P-05、五套 GUI 门禁因沙箱禁命名管道（WebView2 无法创建）未执行；1.28.0 既有遗留（P1-01 本地终端全局锁、E.9 Remote-SSH 共存、1.27 继承 P1）继续记录。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.28.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "8277261b9d048c867abf2b5552c358ed3242aaae9c2b76c206709a36b66076bf",
+          "sizeBytes": 28335540,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.28.1/TechWriter_1.28.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/TechWriter_1.28.1_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.28.1_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.28.1；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.28.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0a6951110965dc914e0e6b715964c2e70a28254d2439354dc1392b2e3e830a6b",
+          "sizeBytes": 31043788,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.28.1/TechWriter_1.28.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/TechWriter_1.28.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.28.1_x64-portable.zip",
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server（两平台 server），打包的是 tauri 打完 NSIS 后的 exe（36,755,456 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.28.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "bc71f84bd065229253bc844ee2bb78fd811e5e71444f9600ff237ade5ef9866a",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.28.1/SHA256SUMS-v1.28.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/SHA256SUMS-v1.28.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.28.1.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "403455dd9bf5e12241eae59f8d7586091c1751438d43b006a027260bb7c48135",
+          "sizeBytes": 36755456,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 会写入 bundle type 信息：纯 cargo build 产物 36,758,016 B → patch 后 36,755,456 B，SHA256 以本值为准）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.28.1 已构建：安装版、便携版与 SHA256SUMS 已上传 GitHub 与 Gitee（6 条直链 HEAD 均 HTTP 200，Content-Length 与本节体积一致）；可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.28.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.28.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.28.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1420316），安装版/便携版/SHA256SUMS 三个附件上传均 HTTP 201，Release 正文回写 PATCH HTTP 200。",
+        "publishedAt": "2026-12-07",
+        "verifiedAt": "2026-12-07",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件 size 一致，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（2m10s，FileVersion / ProductVersion 1.28.1）；tauri build --bundles nsis exit 0（编译 2m01s + makensis）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "版本收口字节重跑 30 套 30/30 exit 0、FAILED_COUNT=0；test-dock-dom 28/28"
+        },
+        {
+          "label": "滚动修复门禁",
+          "value": "render-view-verify-fix PASS（C1–C5/J1–J5/J8/J9）；diagnose-dom 停靠/wysiwyg = #workspace:auto；diagnose-app A1–A4 PASS、0 未捕获异常"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.28.1，36,755,456 B）实测通过；便携版 zip 内解出的 exe 复算 SHA256 与 403455DD… 一致"
+        },
+        {
+          "label": "条件性验收",
+          "value": "真机交互矩阵未执行（沙箱禁命名管道，WebView2 无法创建）；回归项 RENDER-SCROLL-2026-12-07 保持 OPEN，1.29 首周补验、通过后由 pm 书面转正"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "本次为条件性验收：真机交互 V-02/V-03/V-04/V-06/V-07/V-13/V-14/V-15、matrix B6/V-09/V-10/V-11/E3、性能 P-01…P-05、五套 GUI 门禁未执行；回归项保持 OPEN，1.29 首周补验、通过后由 pm 书面转正，逾期未交 1.29 不得发版。"
+        },
+        {
+          "id": "P1-01",
+          "severity": "中",
+          "blocking": false,
+          "location": "本地终端（local_term_*）",
+          "summary": "四个 local_term_* 命令与 shutdown_all 共用一把全局锁且跨阻塞 PTY IO，devtools 直调 API 打开再 close 会 ≥8s 挂起并使后续命令失响应/关窗不退出；正常 UI 关闭 19ms 不受影响。1.29 必修·架构级。"
+        },
+        {
+          "id": "E.9",
+          "severity": "低",
+          "blocking": false,
+          "location": "Remote-SSH 共存",
+          "summary": "Remote-SSH 连接场景下的本地终端共存与 SFTP 降级模式本机无 SSH 环境未验（条件性豁免），发布后补验，失败按 P0 返工。"
+        },
+        {
+          "id": "DEF-03/04",
+          "severity": "低",
+          "blocking": false,
+          "location": "停靠布局 · 帧指标",
+          "summary": "DEF-03 标签切换帧 p95 21.5ms（门槛 20ms）、内容可见 149ms；DEF-04 sash 拖拽帧 p95 19.8ms，边缘波动，与性能专项一并下轮分析。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-07-1.28.1-发布说明.md"
+        },
+        {
+          "label": "渲染状态问题诊断与修复规格",
+          "path": "docs/reports/2026-12-07-渲染状态问题诊断与修复规格.md"
+        },
+        {
+          "label": "渲染状态修复验收报告",
+          "path": "docs/reports/2026-12-07-渲染状态修复验收报告.md"
+        },
+        {
+          "label": "渲染状态问题诊断",
+          "path": "docs/reports/2026-12-07-渲染状态问题诊断.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.28.0",
       "date": "2026-12-07",

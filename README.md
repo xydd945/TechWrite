@@ -39,28 +39,28 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.28.0
+### 2. TechWriter v1.28.1
 
-- **安装版**：运行 `TechWriter_1.28.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.28.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.28.1_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.28.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.28.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-07-1.28.0-发布说明.md`](docs/reports/2026-12-07-1.28.0-发布说明.md) §4/§5）：
+v1.28.1 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-07-1.28.1-发布说明.md`](docs/reports/2026-12-07-1.28.1-发布说明.md) §6/§7）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.28.0_x64-setup.exe` | 28,318,096 B（27.01 MiB） | `0837EA136BCCD6DFB2DE8ABE79D30BC86BCC0A4A2806B202DC8020429355EC28` |
-| `TechWriter_1.28.0_x64-portable.zip` | 31,036,170 B（29.60 MiB） | `7CC7936BE8DB25D3958991C792089EF38FB100BBCF23D328FD9DF8AB6A21F787` |
-| `SHA256SUMS-v1.28.0.txt` | 281 B | `CEE09FCA90E973F6290B2F0C625C22418BE328F05694F69701C6C374457DF47C` |
+| `TechWriter_1.28.1_x64-setup.exe` | 28,335,540 B（27.02 MiB） | `8277261B9D048C867ABF2B5552C358ED3242AAAE9C2B76C206709A36B66076BF` |
+| `TechWriter_1.28.1_x64-portable.zip` | 31,043,788 B（29.61 MiB） | `0A6951110965DC914E0E6B715964C2E70A28254D2439354DC1392B2E3E830A6B` |
+| `SHA256SUMS-v1.28.1.txt` | 281 B | `BC71F84BD065229253BC844EE2BB78FD811E5E71444F9600FF237ADE5EF9866A` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.28.0/TechWriter_1.28.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.28.0/TechWriter_1.28.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.28.0/SHA256SUMS-v1.28.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.28.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.28.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.0/TechWriter_1.28.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.0/TechWriter_1.28.0_x64-portable.zip>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.28.1/TechWriter_1.28.1_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.28.1/TechWriter_1.28.1_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.28.1/SHA256SUMS-v1.28.1.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.28.1>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.28.1>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/TechWriter_1.28.1_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.28.1/TechWriter_1.28.1_x64-portable.zip>
 
-上一个版本 v1.27.0（安装版 28,252,825 B / 便携版 30,929,663 B，SHA256 见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4）仍可在两个平台的 Releases 页下载。
+上一个版本 v1.28.0（安装版 28,318,096 B / 便携版 31,036,170 B，SHA256 见 [`docs/reports/2026-12-07-1.28.0-发布说明.md`](docs/reports/2026-12-07-1.28.0-发布说明.md) §4）仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -655,7 +655,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.28.0**（停靠布局重构 + 本地终端 cmd / PowerShell；2026-12-07 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.28.0-发布说明.md`](docs/reports/2026-12-07-1.28.0-发布说明.md)。
+当前版本 **v1.28.1**（修复 1.28.0 停靠态渲染视图无法滚动/无法跳转的回归；2026-12-07 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.28.1-发布说明.md`](docs/reports/2026-12-07-1.28.1-发布说明.md)。本次为**条件性验收**，真机交互矩阵与 A–E 未验项见发布说明 §4/§5，回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -784,4 +784,13 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 - 本地终端：**验收 pass**（qa）。遗留 P1-01（`local_term_*` 与 `shutdown_all` 共用全局锁跨阻塞 PTY IO，仅调试直调 API 可达）下轮必修·架构级；Remote-SSH 真机共存与 SFTP 降级发布后补验，失败按 P0 返工
 - **已完成（构建与发布）**：`cargo build --release` exit 0（2m51s）、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0（安装版 28,318,096 B、便携版 31,036,170 B、zip 内 exe 36,748,288 B，`Get-Item` / `Get-FileHash` 实测已回填本 README「安装」节与发布说明 §4/§5）；GitHub（tag `v1.28.0` + Release，publishedAt 2026-12-07T10:40:42Z）与 Gitee（release id `1419738`）均已上线，两平台 6 条直链 HEAD 全部 200 且字节数一致；版本号改动后 cargo 顺带把 `src-tauri/Cargo.lock` 的 `tech-writer` 版本行改为 1.28.0（已随发布提交）
 - 待补验（本机无 GUI/SSH）：E.9 Remote-SSH/SFTP 真机共存、drawio 文本提交人工抽查
+
+### 1.28.1 收口状态（2026-12-07，已发布）
+
+- 版本号：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.28.1`；`ui/js/app.js` 的 `appVersionLabel` = `v1.28.1`；`src-tauri/Cargo.lock`（构建后）= `1.28.1`；`CHANGELOG.md` 顶部新增 v1.28.1 条目，发布说明 `docs/reports/2026-12-07-1.28.1-发布说明.md`
+- 修复性质：1.28.0 停靠态渲染视图无法滚动 / 无法跳转回归（H1 停靠态编辑区滚动容器 + H2 滚动根抽象 + `scrollToElement` 偏移修正）；3A（tools 组固定激活 control）按 pm 裁决回滚、3B（工具条常驻渲染/源码/并排）保留
+- 验证（版本收口字节上重跑）：Node 全量 30/30、`test-dock-dom` 28/28、`render-view-verify-fix` PASS、`render-view-diagnose-dom` 停靠/wysiwyg 滚动容器 `#workspace:auto`、`render-view-diagnose-app` A1–A4 PASS / 0 未捕获异常；构建 `cargo build --release` exit 0（2m10s）、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0
+- **已完成（构建与发布）**：安装版 28,335,540 B、便携版 31,043,788 B、zip 内 exe 36,755,456 B（`Get-Item` / `Get-FileHash` 实测已回填本 README「安装」节与发布说明 §6/§7）；GitHub（tag `v1.28.1` + Release，publishedAt 2026-12-07T13:17:25Z）与 Gitee（release id `1420316`）均已上线，两平台 6 条直链 HEAD 全部 200 且字节数一致；`site/releases.json` 与 `site/index.html` 内嵌快照已回填，`node site/check-data.js` 17/17 通过
+- **条件性验收**：真机交互矩阵与 A–E 未验项见发布说明 §4；回归项 `RENDER-SCROLL-2026-12-07` 保持 **OPEN**，1.29 首周补验、通过后由 pm 书面转正（逾期未交 1.29 不得发版）；对外表述须带「条件性验收」限定
+- 既有遗留继续记录：P1-01 本地终端全局锁跨阻塞 PTY IO（1.29 必修·架构级）、E.9 Remote-SSH/SFTP 真机共存补验、1.27 继承 P1（DEF-03/04 帧指标、drawio 文本提交人工抽查、≥1920 列宽、`--ink-2` 空 token）
 
