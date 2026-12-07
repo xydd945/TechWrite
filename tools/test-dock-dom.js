@@ -252,27 +252,92 @@ async function main() {
 
   await test('默认骨架 = 6 组 4/4/1/2/3/2（B.2），每组激活面板符合蓝图', function () {
     assert.strictEqual(snap0.groups.length, 6, '组数不是 6：' + snap0.groups.length);
-    const sizes = Array.from(snap0.groups).map((g) => g.panels.length);
-    assert.strictEqual(JSON.stringify(sizes), JSON.stringify([4, 4, 1, 2, 3, 2]), '组成员数不符：' + JSON.stringify(sizes));
-    const members = {};
-    snap0.groups.forEach((g) => g.panels.forEach((id) => { members[id] = g.panels.join('+'); }));
-    assert.ok(/files/.test(members.files), '文件不在第一组');
-    assert.ok(/terms/.test(members.terms), '术语不在数据组');
-    assert.strictEqual(snap0.groups[2].panels.join(','), 'editor', '编辑区组不独立');
-    assert.ok(/terminal/.test(members.terminal), '终端组缺失');
-    assert.ok(/control/.test(members.control), '控制不在工具组');
-    assert.ok(/kb/.test(members.kb), '图谱不在资源组');
-    const actives = Array.from(snap0.groups).map((g) => g.active);
-    assert.strictEqual(JSON.stringify(actives), JSON.stringify(['files', 'terms', 'editor', 'terminal', 'control', 'kb']),
-      '默认激活面板不符：' + actives.join(','));
+    /* 组成员数按多重集断言（组枚举顺序随 dockview 分栏树变化，不绑定顺序） */
+    const sizes = Array.from(snap0.groups).map((g) => g.panels.length).sort((a, b) => b - a);
+    assert.strictEqual(JSON.stringify(sizes), JSON.stringify([4, 4, 3, 2, 2, 1]), '组成员数不符：' + JSON.stringify(sizes));
+    const groupOf = (id) => snap0.groups.filter((g) => g.panels.indexOf(id) >= 0)[0];
+    const expect = {
+      files: ['annot', 'figures', 'files', 'outline'],
+      terms: ['annex', 'refs', 'registers', 'terms'],
+      editor: ['editor'],
+      terminal: ['remote', 'terminal'],
+      control: ['agent', 'calc', 'control'],
+      kb: ['git', 'kb']
+    };
+    const activeOf = { files: 'files', terms: 'terms', editor: 'editor', terminal: 'terminal', control: 'control', kb: 'kb' };
+    Object.keys(expect).forEach((probe) => {
+      const group = groupOf(probe);
+      assert.ok(group, probe + ' 不在任何组里');
+      assert.strictEqual(JSON.stringify(group.panels.slice().sort()), JSON.stringify(expect[probe]),
+        probe + ' 所在组的成员不符：' + group.panels.join('+'));
+      assert.strictEqual(group.active, activeOf[probe], probe + ' 所在组默认激活不对：' + group.active);
+    });
   });
 
-  await test('断点尺寸（B.3/实现走查）：1440/1280/1024/940 的列宽与编辑区最小宽（±2）', function () {
+  await test('构建护栏（DEF-01）：组序 nav→editor→tools→data→term→assets，首面板带 initialWidth/initialHeight', async function () {
+    const api = dw.SF.dock._api();
+    const calls = [];
+    const originalAdd = api.addPanel;
+    api.addPanel = function (opts) {
+      const position = (opts && opts.position) || null;
+      calls.push({
+        id: opts && opts.id,
+        direction: position && position.direction,
+        initialWidth: opts && opts.initialWidth,
+        initialHeight: opts && opts.initialHeight,
+        minimumWidth: opts && opts.minimumWidth,
+        minimumHeight: opts && opts.minimumHeight,
+        legacySize: position && position.size
+      });
+      return originalAdd.call(this, opts);
+    };
+    try {
+      dw.SF.dock.resetLayout({ silent: true });
+      await sleep(250);
+    } finally {
+      api.addPanel = originalAdd;
+    }
+    const heads = calls.filter((call) => call.direction !== 'within');
+    assert.strictEqual(JSON.stringify(heads.map((c) => c.id)),
+      JSON.stringify(['files', 'editor', 'control', 'terms', 'terminal', 'kb']),
+      '组构建顺序不对（应 nav→editor→tools→data→term→assets）：' + heads.map((c) => c.id).join('→'));
+    const m = dw.SF.dock._metrics();
+    const expect = {
+      /* nav 的 initialWidth 只是声明（dockview 首个分组吃满，实际靠 editor 的 editorSpan 切出来） */
+      files: { initialWidth: m.left, initialHeight: m.navH },
+      editor: { initialWidth: m.editorSpan, initialHeight: undefined },
+      control: { initialWidth: m.right, initialHeight: m.toolsH },
+      terms: { initialWidth: undefined, initialHeight: m.dataH },
+      terminal: { initialWidth: undefined, initialHeight: m.termH },
+      kb: { initialWidth: undefined, initialHeight: m.assetsH }
+    };
+    heads.forEach((call) => {
+      const want = expect[call.id];
+      assert.ok(want, '意外的组首面板：' + call.id);
+      assert.strictEqual(call.initialWidth, want.initialWidth,
+        call.id + ' initialWidth=' + call.initialWidth + '，应为 ' + want.initialWidth);
+      assert.strictEqual(call.initialHeight, want.initialHeight,
+        call.id + ' initialHeight=' + call.initialHeight + '，应为 ' + want.initialHeight);
+      assert.strictEqual(call.legacySize, undefined, call.id + ' 仍在使用 position.size（dockview 8.11.1 不识别）');
+    });
+    /* R13：编辑区最小宽/高走断点与窗高降级公式，而不是写死 320 */
+    const editorHead = heads.filter((c) => c.id === 'editor')[0];
+    assert.strictEqual(editorHead.minimumWidth, m.editorMin, '编辑区 minimumWidth 应为 ' + m.editorMin + '：' + editorHead.minimumWidth);
+    assert.strictEqual(editorHead.minimumHeight, m.editorMinH, '编辑区 minimumHeight 应为 ' + m.editorMinH + '：' + editorHead.minimumHeight);
+    /* 几何口径：dockview 的 sash 是覆盖层不占布局 → 编辑区最终宽 = vw-left-right（比规格里减 2×4px 的旧口径宽 8px） */
+    assert.strictEqual(m.editorW, m.vw - m.left - m.right, '编辑区最终宽应为 vw-left-right：' + m.editorW);
+    assert.strictEqual(m.editorSpan, m.vw - m.left, 'editorSpan 应为 vw-left：' + m.editorSpan);
+    const snap = dw.SF.dock.getLayoutSnapshot();
+    assert.strictEqual(snap.groups.length, 6, '重建后组数不是 6：' + snap.groups.length);
+    assert.strictEqual(snap.panelCount, 16, '重建后面板数不是 16：' + snap.panelCount);
+  });
+
+  await test('断点尺寸（B.3/实现走查）：1440/1280/1024/940 的列宽与编辑区宽度（±2）', function () {
     const rows = [
-      { vw: 1440, left: 320, right: 340, editor: 772, compact: false, editorMin: 520 },
-      { vw: 1280, left: 296, right: 300, editor: 676, compact: false, editorMin: 520 },
-      { vw: 1024, left: 264, right: 268, editor: 484, compact: true, editorMin: 420 },
-      { vw: 940, left: 240, right: 260, editor: 432, compact: true, editorMin: 420 }
+      { vw: 1440, left: 320, right: 340, editorSpec: 772, editorW: 780, compact: false, editorMin: 520 },
+      { vw: 1280, left: 296, right: 300, editorSpec: 676, editorW: 684, compact: false, editorMin: 520 },
+      { vw: 1024, left: 264, right: 268, editorSpec: 484, editorW: 492, compact: true, editorMin: 420 },
+      { vw: 940, left: 240, right: 260, editorSpec: 432, editorW: 440, compact: true, editorMin: 420 }
     ];
     const original = dw.innerWidth;
     try {
@@ -283,21 +348,43 @@ async function main() {
         assert.ok(Math.abs(m.left - row.left) <= 2, row.vw + ' 左列宽 ' + m.left + ' ≠ ' + row.left);
         assert.ok(Math.abs(m.right - row.right) <= 2, row.vw + ' 右列宽 ' + m.right + ' ≠ ' + row.right);
         assert.strictEqual(m.editorMin, row.editorMin, row.vw + ' 编辑区最小宽不对：' + m.editorMin);
-        const editor = m.vw - m.left - m.right - 8;      /* 两条 4px sash */
-        assert.ok(Math.abs(editor - row.editor) <= 2, row.vw + ' 编辑区 ' + editor + ' ≠ ' + row.editor);
-        assert.ok(editor >= row.editorMin, row.vw + ' 编辑区低于最小宽：' + editor);
+        /* dockview 8.11.1 的 sash 是覆盖层（不占布局），编辑区实际宽 = vw-left-right；
+           规格 B.3/E.4 的 editor 值沿用「减 2×4px」的旧口径，实测恒宽 8px。 */
+        assert.strictEqual(m.editorW, row.editorW, row.vw + ' 编辑区宽应为 vw-left-right=' + row.editorW + '：' + m.editorW);
+        assert.strictEqual(m.editorW - row.editorSpec, 8, row.vw + ' 与规格旧口径差值应为 8px（sash 覆盖层），实际 ' + (m.editorW - row.editorSpec));
+        assert.ok(m.editorW >= row.editorMin, row.vw + ' 编辑区低于最小宽：' + m.editorW);
       });
+      /* R13：编辑区最小高随窗高降级 min(320, round(H×0.58)) —— 940×600 → 295，1440×835 → 320 */
+      const originalH = dw.innerHeight;
+      try {
+        Object.defineProperty(dw, 'innerWidth', { configurable: true, value: 940 });
+        Object.defineProperty(dw, 'innerHeight', { configurable: true, value: 600 });
+        let mh = dw.SF.dock._metrics();
+        assert.strictEqual(mh.vh, 508, '940×600 的 H 应为 508：' + mh.vh);
+        assert.strictEqual(mh.editorMinH, 295, '940×600 编辑区最小高应为 295：' + mh.editorMinH);
+        Object.defineProperty(dw, 'innerWidth', { configurable: true, value: 1440 });
+        Object.defineProperty(dw, 'innerHeight', { configurable: true, value: 835 });
+        mh = dw.SF.dock._metrics();
+        assert.strictEqual(mh.vh, 743, '1440×835 的 H 应为 743：' + mh.vh);
+        assert.strictEqual(mh.editorMinH, 320, '1440×835 编辑区最小高应为 320：' + mh.editorMinH);
+      } finally {
+        Object.defineProperty(dw, 'innerHeight', { configurable: true, value: originalH });
+      }
       /* 940×600 可达性（pm 走查口径）：每个标签至少 44px，按 44×个数 核算必须整组放得下，
-         不依赖溢出 ▾ / 横向滚动 —— compact 断点下列宽已按此收敛。 */
+         不依赖溢出 ▾ / 横向滚动 —— compact 断点下列宽已按此收敛。列归属按成员判定（不绑组序）。 */
       Object.defineProperty(dw, 'innerWidth', { configurable: true, value: 940 });
       const m940 = dw.SF.dock._metrics();
-      const center = m940.vw - m940.left - m940.right - 8;
+      const center = m940.vw - m940.left - m940.right;   /* sash 是覆盖层，不占布局 */
       const groups940 = dw.SF.dock.getLayoutSnapshot().groups;
       assert.ok(center >= 420, '940 编辑区可用宽不足：' + center);
-      groups940.forEach((group, index) => {
-        const column = index <= 1 ? m940.left : (index >= 4 ? m940.right : center);
+      const leftIds = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs'];
+      const rightIds = ['control', 'agent', 'calc', 'kb', 'git'];
+      groups940.forEach((group) => {
+        const inLeft = group.panels.some((id) => leftIds.indexOf(id) >= 0);
+        const inRight = group.panels.some((id) => rightIds.indexOf(id) >= 0);
+        const column = inLeft ? m940.left : (inRight ? m940.right : center);
         const needed = group.panels.length * 44 + 8;
-        assert.ok(needed <= column, '940 第 ' + (index + 1) + ' 组 ' + group.panels.length + ' 个标签需要 ' + needed +
+        assert.ok(needed <= column, '940 组 [' + group.panels.join('+') + '] ' + group.panels.length + ' 个标签需要 ' + needed +
           'px，列宽只有 ' + column + 'px（会出现「在但点不到」）');
       });
     } finally {
@@ -410,6 +497,31 @@ async function main() {
     assert.ok(saved.grid && saved.grid.grid && saved.grid.panels, '缺少 dockview grid');
     assert.ok(Array.isArray(saved.hidden), '缺少 hidden 数组');
     assert.ok('preset' in saved, '缺少 preset 字段');
+  });
+
+  await test('拖拽期零写入（DEF-02）：拖拽前已排队的保存被取消，drop 后恰好 1 次', async function () {
+    const api = dw.SF.dock._api();
+    const baseline = docked.writes[LAYOUT_KEY] || 0;
+    const movesBefore = dw.SF.dock.stats().moves;
+    /* ① 先制造一个「已排队的 300ms 保存」（等价 qa 场景：drop 前 mousedown/激活触发的 layout change） */
+    rapidLayoutChanges(dw, 3);
+    /* ② 立刻进入拖拽：beginDrag 必须取消上一步排下的定时器 */
+    api.component.fireWillDragPanel({ panel: api.panels[0] });
+    assert.strictEqual(dw.SF.dock.stats().dragging, true, '拖拽状态未置位');
+    assert.ok(dw.document.body.classList.contains('dock-dragging'), 'body 未加 dock-dragging');
+    await sleep(450);                                 /* 若不取消，这里会落盘 */
+    assert.strictEqual((docked.writes[LAYOUT_KEY] || 0) - baseline, 0, 'drop 前发生了 localStorage 写入');
+    /* ③ 拖拽中继续改布局（真实拖拽会持续产生 layout change） */
+    rapidLayoutChanges(dw, 5);
+    await sleep(400);
+    assert.strictEqual((docked.writes[LAYOUT_KEY] || 0) - baseline, 0, '拖拽过程中发生了 localStorage 写入');
+    /* ④ 松手：endDrag 排 1 次保存 */
+    dw.document.dispatchEvent(new dw.Event('pointerup'));
+    assert.strictEqual(dw.SF.dock.stats().dragging, false, '松手后拖拽状态未清除');
+    assert.ok(!dw.document.body.classList.contains('dock-dragging'), 'body 仍带 dock-dragging');
+    await sleep(450);
+    assert.strictEqual((docked.writes[LAYOUT_KEY] || 0) - baseline, 1, 'drop 后写入次数不是 1：' + ((docked.writes[LAYOUT_KEY] || 0) - baseline));
+    assert.strictEqual(dw.SF.dock.stats().moves, movesBefore, '模拟拖拽期间发生了面板搬迁');
   });
 
   await test('v6 旧布局被丢弃并备份（.bak），重建默认 16 面板', function () {

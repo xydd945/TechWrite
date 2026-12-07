@@ -125,6 +125,7 @@ window.SF.dock = (function () {
     observers: [],
     keyHandler: null,
     resizeRaf: 0,
+    lastEditorMinH: 0,
     lastFocusId: ''
   };
 
@@ -317,7 +318,9 @@ window.SF.dock = (function () {
        ≥1360   → 左 320 / 右 340 / 编辑区最小 520
        1100-1359 → 左 296 / 右 300 / 编辑区最小 520
        <1100（compact）→ 左 264 / 右 268 / 编辑区最小 420
-       两列 + 编辑区最小宽超出视口 → 收成 240 / 260（940 及以下） */
+       两列 + 编辑区最小宽超出视口 → 收成 240 / 260（940 及以下）
+     R13：编辑区最小高不写死 320，按 min(320, round(H×0.58)) 随窗高降级
+          （940×600 → H=508 → 295），避免最小窗口物理上不可达。 */
   function layoutMetrics() {
     var vw = Math.max(720, window.innerWidth || 1280);
     var vh = Math.max(420, (window.innerHeight || 800) - DOCK_TOP);
@@ -326,6 +329,7 @@ window.SF.dock = (function () {
     var right = compact ? 268 : (vw >= 1360 ? 340 : 300);
     var editorMin = compact ? 420 : 520;
     if (left + right + editorMin > vw) { left = 240; right = 260; }
+    var editorMinH = Math.min(320, Math.round(vh * 0.58));
     var navH = Math.max(200, Math.round(vh * 0.55));
     var dataH = Math.max(160, vh - navH);
     var termH = clamp(220, 120, Math.round(vh * 0.4));
@@ -333,7 +337,13 @@ window.SF.dock = (function () {
     var assetsH = Math.max(160, vh - toolsH);
     return {
       vw: vw, vh: vh, compact: compact,
-      left: left, right: right, editorMin: editorMin,
+      left: left, right: right, editorMin: editorMin, editorMinH: editorMinH,
+      /* editorSpan = 建 editor 分组时一次性分给「编辑区 + 工具列」的宽度（dockview 首个分组
+         的 initialWidth 不生效，必须靠后建的分组切出来：editor 先吃 editorSpan，tools 再切 right）；
+         editorW = 编辑区最终宽 = vw-left-right —— dockview 8.11.1 的 sash 是覆盖层不占布局，
+         所以这里不减 sash（规格 B.3 的 772 是「减 2×4px」的旧口径，实际是 780/684/492/440）。 */
+      editorSpan: Math.max(320, vw - left),
+      editorW: Math.max(0, vw - left - right),
       navH: navH, dataH: dataH,
       termH: termH, toolsH: toolsH, assetsH: assetsH
     };
@@ -359,15 +369,23 @@ window.SF.dock = (function () {
     return lists;
   }
 
-  function addPanelById(id, position, groupKey) {
+  /* addPanel 的尺寸只能走 initialWidth / initialHeight —— dockview 8.11.1 不识别 position.size
+     （DEF-01，vendor 里 addPanel 读取的是 e.initialWidth/e.initialHeight）。尺寸只加在「新建分组」
+     的首面板上，同组后续面板用 direction:'within'。 */
+  function addPanelById(id, position, sizes) {
     var def = defOf(id);
     if (!def || !state.api) return null;
     var metrics = layoutMetrics();
     var opts = { id: id, component: 'default', title: def.title, params: { id: id } };
     if (position) opts.position = position;
+    if (sizes) {
+      if (sizes.initialWidth) opts.initialWidth = Math.round(sizes.initialWidth);
+      if (sizes.initialHeight) opts.initialHeight = Math.round(sizes.initialHeight);
+    }
     var minW = def.id === 'editor' ? metrics.editorMin : def.minWidth;
     if (minW) opts.minimumWidth = minW;
-    if (def.minHeight) opts.minimumHeight = def.minHeight;
+    var minH = def.id === 'editor' ? metrics.editorMinH : def.minHeight;
+    if (minH) opts.minimumHeight = minH;
     var panel = null;
     try {
       panel = state.api.addPanel(opts);
@@ -402,24 +420,34 @@ window.SF.dock = (function () {
     var termH = preset.term || m.termH;
     var firsts = {};
 
-    function addGroup(key, position) {
+    function addGroup(key, position, sizes) {
       var ids = lists[key] || [];
       var head = null;
       ids.forEach(function (id, index) {
         var pos = index === 0 ? position : { referencePanel: head, direction: 'within' };
-        var panel = addPanelById(id, pos, key);
+        var panel = addPanelById(id, pos, index === 0 ? sizes : null);
         if (panel && !head) head = panel;
       });
       firsts[key] = head;
       return head;
     }
 
-    addGroup('nav', { direction: 'left', size: leftW });
-    addGroup('data', firsts.nav ? { referencePanel: firsts.nav, direction: 'below', size: m.dataH } : null);
-    addGroup('editor', firsts.nav ? { referencePanel: firsts.nav, direction: 'right' } : null);
-    addGroup('term', firsts.editor ? { referencePanel: firsts.editor, direction: 'below', size: termH } : null);
-    addGroup('tools', firsts.editor ? { referencePanel: firsts.editor, direction: 'right', size: rightW } : null);
-    addGroup('assets', firsts.tools ? { referencePanel: firsts.tools, direction: 'below', size: m.assetsH } : null);
+    /* 列优先（DEF-01）：先把三列竖起来，再各自向下切行。
+       nav(left) → editor(nav 右侧) → tools(editor 右侧) → data(nav 下方) → term(editor 下方) → assets(tools 下方)。
+       尺寸全部走 initialWidth/initialHeight（position.size 在 8.11.1 不存在）。
+       注意：dockview 里「首个分组」的 initialWidth 不生效（单独一组总是吃满），所以 nav 的宽度是靠
+       后建的 editor 分组按 editorSpan=vw-left 切出来的，tools 再切 right —— 实测四档列宽精确命中。 */
+    addGroup('nav', { direction: 'left' }, { initialWidth: leftW, initialHeight: m.navH });
+    addGroup('editor', firsts.nav ? { referencePanel: firsts.nav, direction: 'right' } : null,
+      { initialWidth: Math.max(320, m.vw - leftW) });
+    addGroup('tools', firsts.editor ? { referencePanel: firsts.editor, direction: 'right' } : null,
+      { initialWidth: rightW, initialHeight: m.toolsH });
+    addGroup('data', firsts.nav ? { referencePanel: firsts.nav, direction: 'below' } : null,
+      { initialHeight: m.dataH });
+    addGroup('term', firsts.editor ? { referencePanel: firsts.editor, direction: 'below' } : null,
+      { initialHeight: termH });
+    addGroup('assets', firsts.tools ? { referencePanel: firsts.tools, direction: 'below' } : null,
+      { initialHeight: m.assetsH });
 
     /* 每组激活预设面板；editor 最后激活，让初始焦点落在编辑区 */
     ['nav', 'data', 'tools', 'assets', 'term', 'editor'].forEach(function (key) {
@@ -432,7 +460,7 @@ window.SF.dock = (function () {
     return firsts;
   }
 
-  /* 组/面板最小尺寸（B.3）：组 200×140；编辑区 520×320（compact 断点下 420，否则 1024 窗口会把两列挤穿）；
+  /* 组/面板最小尺寸（B.3 + R13）：组 200×140；编辑区宽 520（compact 420）、高 min(320, H×0.58)；
      其余面板沿用各自 minWidth/minHeight。 */
   function applyConstraints() {
     var api = state.api;
@@ -442,6 +470,10 @@ window.SF.dock = (function () {
       if (def.id === 'editor') return metrics.editorMin;
       return def.minWidth || 200;
     }
+    function panelMinHeight(def) {
+      if (def.id === 'editor') return metrics.editorMinH;
+      return def.minHeight || 140;
+    }
     (api.groups || []).forEach(function (group) {
       var minW = 200;
       var minH = 140;
@@ -449,7 +481,7 @@ window.SF.dock = (function () {
         var def = defOf(panel.id);
         if (!def) return;
         minW = Math.max(minW, panelMinWidth(def));
-        minH = Math.max(minH, def.minHeight || 140);
+        minH = Math.max(minH, panelMinHeight(def));
       });
       try {
         if (group.api && group.api.setConstraints) group.api.setConstraints({ minimumWidth: minW, minimumHeight: minH });
@@ -461,7 +493,7 @@ window.SF.dock = (function () {
       try {
         panel.api.setConstraints({
           minimumWidth: panelMinWidth(def),
-          minimumHeight: def.minHeight || 140
+          minimumHeight: panelMinHeight(def)
         });
       } catch (err) { /* ignore */ }
     });
@@ -522,9 +554,15 @@ window.SF.dock = (function () {
       writeLayout();
     }, next);
   }
-  /* 只在写入时调用一次 toJSON，且运行在宏任务里（H3） */
-  function writeLayout() {
+  /* 只在写入时调用一次 toJSON，且运行在宏任务里（H3）。
+     DEF-02：拖拽/缩放进行中永不落盘 —— 拖拽前（mousedown/激活）排下的 300ms 保存可能恰好在
+     drop 前触发，这里再兜一层；force=true 仅供退出/卸载时的同步 flush 使用。 */
+  function writeLayout(force) {
     if (!state.active || !state.api) return false;
+    if (state.dragging && !force) {
+      state.dirty = true;
+      return false;
+    }
     var json = null;
     try { json = state.api.toJSON(); } catch (err) { warn('toJSON 失败', err); return false; }
     state.stats.toJSON += 1;
@@ -624,6 +662,7 @@ window.SF.dock = (function () {
     state.presetGuard = Date.now() + 600;
     buildBlueprint(state.preset);
     applyConstraints();
+    state.lastEditorMinH = layoutMetrics().editorMinH;
     applyTheme();
     state.building = false;
     state.rebuilding = false;
@@ -977,13 +1016,16 @@ window.SF.dock = (function () {
   function beginDrag() {
     if (!state.active) return;
     state.dragging = true;
+    /* DEF-02：取消拖拽前已排队的 300ms 保存，保证 drop 前 0 次写入 */
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    state.saveUrgent = false;
     document.body.classList.add(DRAG_CLASS);
   }
   function endDrag() {
     if (!state.dragging) return;
     state.dragging = false;
     document.body.classList.remove(DRAG_CLASS);
-    if (state.active) scheduleSave(SAVE_DEBOUNCE);
+    if (state.active) scheduleSave(SAVE_DEBOUNCE);   /* drop 后恰好 1 次（D.2） */
   }
 
   function bindApiEvents(api) {
@@ -1051,11 +1093,14 @@ window.SF.dock = (function () {
       if (!state.active) return;
       var metrics = layoutMetrics();
       var density = metrics.compact ? 'compact' : 'normal';
-      if (document.body.getAttribute('data-dock-density') === density) return;
-      document.body.setAttribute('data-dock-density', density);
-      /* 断点变化只调整最小尺寸约束（编辑区 520↔420），不重建、不搬节点 */
-      state.presetGuard = Date.now() + 600;      /* 纯窗口缩放不把预设标记打成 custom */
-      applyConstraints();
+      var densityChanged = document.body.getAttribute('data-dock-density') !== density;
+      if (densityChanged) document.body.setAttribute('data-dock-density', density);
+      /* 断点（宽度）或编辑区最小高（窗高 R13）变化时才重设约束；不重建、不搬节点、不写持久化 */
+      if (densityChanged || state.lastEditorMinH !== metrics.editorMinH) {
+        state.lastEditorMinH = metrics.editorMinH;
+        state.presetGuard = Date.now() + 600;      /* 纯窗口缩放不把预设标记打成 custom */
+        applyConstraints();
+      }
     });
   }
 
@@ -1188,6 +1233,7 @@ window.SF.dock = (function () {
       buildBlueprint('writing');
     }
     applyConstraints();
+    state.lastEditorMinH = layoutMetrics().editorMinH;
     applyTheme();
     state.building = false;
 
@@ -1265,7 +1311,7 @@ window.SF.dock = (function () {
   function onBeforeUnload() {
     if (!state.active) return;
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
-    writeLayout();
+    writeLayout(true);
   }
 
   function disable() {
@@ -1273,7 +1319,7 @@ window.SF.dock = (function () {
     state.active = false;                        /* 先置位：dispose 期间不再记录关闭/保存 */
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
     state.saveUrgent = false;
-    writeLayout();                               /* 退出前同步落盘 1 次 */
+    writeLayout(true);                           /* 退出前同步落盘 1 次（拖拽中也强制） */
     state.rebuilding = true;
     try { if (state.api) state.api.dispose(); } catch (err) { warn('dispose 失败', err); }
     state.api = null;
