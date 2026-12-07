@@ -8,7 +8,7 @@
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
  *   3. 最新版本 v1.29.0 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
- *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
+ *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址（历史版本批量清理后允许 Gitee 直链归档，但必须带 giteeNote 归档说明；当前版本仍严格要求双直链），
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
@@ -269,7 +269,8 @@ if (data) {
       }
     }
 
-    /* 3.2 上一版本仍可访问：v1.26.0 的发布信息与两条通道的下载直链必须保留 */
+    /* 3.2 上一版本仍可访问：v1.26.0 的发布信息与 GitHub 直链必须保留；
+       Gitee 二进制允许在批量清理后归档（giteeUrl=null + giteeNote 说明），其它断言保持严格 */
     const previousRelease = releases.filter((item) => item.version === '1.26.0')[0];
     if (!previousRelease) {
       fail('缺少 v1.26.0 历史条目（上一版本应继续可下载）');
@@ -282,22 +283,33 @@ if (data) {
         'v1.26.0 历史条目被改动',
         String(previousRelease.status) + ' / ' + String(previousRelease.assets && previousRelease.assets.length) + ' 项产物'
       );
-    } else if (!previousRelease.assets.some((asset) => asset.url) || !previousRelease.assets.some((asset) => asset.giteeUrl)) {
-      fail('v1.26.0 下载直链缺失（上一版本应继续可访问）');
+    } else if (!previousRelease.assets.some((asset) => asset.url)) {
+      fail('v1.26.0 GitHub 直链缺失（历史条目应保留 GitHub 下载）');
+    } else if (
+      previousRelease.assets.some((asset) => !asset.giteeUrl) &&
+      !previousRelease.assets.some((asset) => asset.giteeNote && String(asset.giteeNote).indexOf('已归档') !== -1)
+    ) {
+      fail('v1.26.0 Gitee 归档说明缺失（giteeUrl 为空时必须带 giteeNote）');
     } else {
-      pass('v1.26.0 历史条目保留', '已发布；4 项产物含实测 SHA256/体积，GitHub 与 Gitee 直链仍在');
+      pass('v1.26.0 历史条目保留', '已发布；4 项产物含实测 SHA256/体积；GitHub 直链仍在，Gitee 二进制已归档并登记 giteeNote');
     }
 
-    /* 3.3 旧版本仍可访问：v1.16.0 的发布信息与两条通道的下载直链必须保留 */
+    /* 3.3 旧版本仍可访问：v1.16.0 的发布信息与 GitHub 直链必须保留；
+       Gitee 二进制允许在批量清理后归档（giteeUrl=null + giteeNote 说明），其它断言保持严格 */
     const previous = releases.filter((item) => item.version === '1.16.0')[0];
     if (!previous) {
       fail('缺少 v1.16.0 历史条目（旧版本应继续可下载）');
     } else if (previous.status !== 'available' || !Array.isArray(previous.assets) || previous.assets.length !== 3) {
       fail('v1.16.0 历史条目被改动', String(previous.status) + ' / ' + String(previous.assets && previous.assets.length) + ' 项产物');
-    } else if (!previous.assets.some((asset) => asset.url) || !previous.assets.some((asset) => asset.giteeUrl)) {
-      fail('v1.16.0 下载直链缺失（旧版本应继续可访问）');
+    } else if (!previous.assets.some((asset) => asset.url)) {
+      fail('v1.16.0 GitHub 直链缺失（历史条目应保留 GitHub 下载）');
+    } else if (
+      previous.assets.some((asset) => !asset.giteeUrl) &&
+      !previous.assets.some((asset) => asset.giteeNote && String(asset.giteeNote).indexOf('已归档') !== -1)
+    ) {
+      fail('v1.16.0 Gitee 归档说明缺失（giteeUrl 为空时必须带 giteeNote）');
     } else {
-      pass('v1.16.0 历史条目保留', '已发布；3 项产物含实测 SHA256/体积，GitHub 与 Gitee 直链仍在');
+      pass('v1.16.0 历史条目保留', '已发布；3 项产物含实测 SHA256/体积；GitHub 直链仍在，Gitee 二进制已归档并登记 giteeNote');
     }
 
     /* 4. 全局哈希与体积纪律 */

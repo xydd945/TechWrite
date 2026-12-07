@@ -1,0 +1,1 @@
+该 release 无 SHA256SUMS 附件（无需归档校验值）。

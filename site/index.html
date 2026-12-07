@@ -727,9 +727,10 @@
           "sha256": "92be86b32552da33f3d53ba84145381c26495e77a3c99bd5efd85192a36bc9f4",
           "sizeBytes": 28252825,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.27.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.27.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.27.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.27.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -741,9 +742,10 @@
           "sha256": "6bf54cf68a12a7b0ec55dc7ffefc192a7ff31d4386c82a072e0bfeb764b14745",
           "sizeBytes": 30929663,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.27.0_x64-portable.zip",
-          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server（两平台 server），打包的是 tauri 打完 NSIS 后的 exe。"
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server（两平台 server），打包的是 tauri 打完 NSIS 后的 exe。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.27.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -755,9 +757,10 @@
           "sha256": "1afc235ceaa740d01f3669e5975d42b19e70bf3830eecc2a141b46707b7e7225",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.27.0.txt",
-          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.27.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -773,13 +776,13 @@
           "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 会写入 bundle type 信息：大小不变，SHA256 由纯 cargo build 的 7BD50925… 变为 70C6BFFF…，以本值为准）；未单独上传。"
         }
       ],
-      "assetNote": "v1.27.0 已构建：安装版、便携版与 SHA256SUMS 已上传 GitHub 与 Gitee（3 条直链 HEAD 均 HTTP 200，Content-Length 与本节体积一致）；可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.27.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.27.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.27.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.27.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.27.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/",
-        "giteeNote": "Gitee Release 创建 HTTP 201（id 1417219），安装版/便携版/SHA256SUMS 三个附件上传均 HTTP 201，Release 正文回写 PATCH HTTP 200。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.27.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-07",
         "verifiedAt": "2026-12-07",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
@@ -903,9 +906,10 @@
           "sha256": "7247a446a90bf3434c01c853850bf2cfe7ae761cb771ab028f9f11f929fb09ef",
           "sizeBytes": 28227219,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.26.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.26.0。"
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.26.0。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.26.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -917,9 +921,10 @@
           "sha256": "0d528c39c9e650a787b8f3549d7cad8ec533804bc055dd621bab845c5b082878",
           "sizeBytes": 30892811,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/TechWriter_1.26.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.26.0_x64-portable.zip",
-          "note": "tech-writer.exe、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；README 不随包分发，避免包内文档过期。"
+          "note": "tech-writer.exe、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；README 不随包分发，避免包内文档过期。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.26.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -931,9 +936,10 @@
           "sha256": "c94bf9e1fda6e3ccbb37bb75d6fae7b17e0d795fbe16ac783b66287e46633434",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/SHA256SUMS-v1.26.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/SHA256SUMS-v1.26.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.26.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.26.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -949,13 +955,13 @@
           "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.26.0，与 SHA256SUMS-v1.26.0.txt 一致）；未单独上传。"
         }
       ],
-      "assetNote": "v1.26.0 已构建：安装版、便携版与 SHA256SUMS 已上传 GitHub 与 Gitee；可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.26.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.26.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.26.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.26.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.26.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.26.0/",
-        "giteeNote": "Gitee Release 创建 HTTP 201（id 1417029），安装版/便携版/SHA256SUMS 三个附件上传均 HTTP 201。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.26.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-07",
         "verifiedAt": "2026-12-07",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
@@ -1030,9 +1036,10 @@
           "sha256": "a8e609130b4a96d797d7de8c2f85d45fa686593f459a0958345a4f875f953c89",
           "sizeBytes": 28121826,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.25.1_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.1；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.1；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.1（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1044,9 +1051,10 @@
           "sha256": "7c38d2abf2ddc275719bf8f67178d478483f9d23f7e6f0cf606fd93e3a726bd7",
           "sizeBytes": 30792935,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/TechWriter_1.25.1_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.25.1_x64-portable.zip",
-          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；GitHub 与 Gitee 均已上传。"
+          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与 techwriter-server/（两平台 server）；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.1（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1058,9 +1066,10 @@
           "sha256": "e6c2efeb41fb552696fa9559e48ae07056ad1e25f87bd931a5aceaa8e6e4d22e",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/SHA256SUMS-v1.25.1.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/SHA256SUMS-v1.25.1.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.25.1.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.1（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1076,13 +1085,13 @@
           "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.25.1，与 SHA256SUMS-v1.25.1.txt 一致）；未单独上传，故 url 为空。"
         }
       ],
-      "assetNote": "v1.25.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道直链 HEAD 均 HTTP 200 且 Content-Length 与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.25.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.25.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.25.1",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.25.1/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.1",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.1/",
-        "giteeNote": "Gitee Release id 1412824；3 个附件上传均 HTTP 201，直链 HEAD HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.25.1/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-06",
         "verifiedAt": "2026-12-06",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产且 size 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读附件，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
@@ -1162,9 +1171,10 @@
           "sha256": "e3a203d87fa75e35d599339cd7b60ac0a9198c54d26cd0c30189642ed4fa7750",
           "sizeBytes": 28080534,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.25.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion / ProductVersion 1.25.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1176,9 +1186,10 @@
           "sha256": "774a460aae50dae90e6b6bb5bbefac20e163baf22b86ba6d54b76852a021349d",
           "sizeBytes": 30744694,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/TechWriter_1.25.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.25.0_x64-portable.zip",
-          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与新增的 techwriter-server/（两平台 server 与安装后 resource_dir 布局一致）；GitHub 与 Gitee 均已上传。"
+          "note": "933 个条目：tech-writer.exe、README.md、billion-context/、ai-tools/ 与新增的 techwriter-server/（两平台 server 与安装后 resource_dir 布局一致）；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1190,9 +1201,10 @@
           "sha256": "dafd2d62a05790f8de4ed1d528501baefceba100f3832f9f9ef40fa6b129f550",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/SHA256SUMS-v1.25.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/SHA256SUMS-v1.25.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.25.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.25.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1208,13 +1220,13 @@
           "note": "便携版 zip 内的 tech-writer.exe（打包时快照，FileVersion / ProductVersion 均为 1.25.0，与 SHA256SUMS-v1.25.0.txt 一致）；未单独上传，故 url 为空。src-tauri/target/release 下为 cargo 直接产出（未打 NSIS bundle 信息，36,269,056 B）。"
         }
       ],
-      "assetNote": "v1.25.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链 HEAD 均 HTTP 200 且 Content-Length 与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.25.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.25.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.25.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.25.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.25.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.25.0/",
-        "giteeNote": "Gitee Release id 1412527；3 个附件上传均 HTTP 201，直链 HEAD HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.25.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-05",
         "verifiedAt": "2026-12-05",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，size 与 §4 实测逐字节一致，3 条直链 HEAD HTTP 200 且 Content-Length 一致；Gitee：API 回读 release id 1412527，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致。"
@@ -1297,9 +1309,10 @@
           "sha256": "4bdd911c99a6e07195a1131cbd8abc88065731992c3a41bc4d8aac6cf40e2335",
           "sizeBytes": 26296787,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/TechWriter_1.24.9_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.9_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.24.9。"
+          "note": "tauri build（makensis）产出，FileVersion 1.24.9。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.9（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1311,9 +1324,10 @@
           "sha256": "e2b6c73550bf03ec8ceee7efb8b50fdfd7f74f2817df9e3a61acdce78cde32e3",
           "sizeBytes": 28364588,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/TechWriter_1.24.9_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/TechWriter_1.24.9_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.24.9_x64-portable.zip",
-          "note": "929 个文件；zip 内 README 为打包时快照。"
+          "note": "929 个文件；zip 内 README 为打包时快照。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.9（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1325,9 +1339,10 @@
           "sha256": "cd1c290cdf8f1fb636e5a9b6e46e64be376705769aa44ed0b72c5594bb0f27cf",
           "sizeBytes": 282,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/SHA256SUMS-v1.24.9.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/SHA256SUMS-v1.24.9.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.24.9.txt",
-          "note": "大写哈希 + 两个空格分隔。"
+          "note": "大写哈希 + 两个空格分隔。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.9（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1343,13 +1358,13 @@
           "note": "FileVersion / ProductVersion 均为 1.24.9；未单独上传。"
         }
       ],
-      "assetNote": "v1.24.9 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.24.9 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.24.9/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.9",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.9/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.9",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.9/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.24.9/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-04",
         "verifiedAt": "2026-12-04",
         "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
@@ -1413,9 +1428,10 @@
           "sha256": "339bb57819e4ae42987fd5c235fa89e43b747f6bacd24f7aefe59f93ddbff384",
           "sizeBytes": 26284088,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/TechWriter_1.24.1_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/TechWriter_1.24.1_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.1_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.24.1。"
+          "note": "tauri build（makensis）产出，FileVersion 1.24.1。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.1（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1427,9 +1443,10 @@
           "sha256": "d6218f4c57c7181918d502a62d7408a23751f04c6d86105532a81623fa93f555",
           "sizeBytes": 28363343,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/TechWriter_1.24.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/TechWriter_1.24.1_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.24.1_x64-portable.zip",
-          "note": "929 个文件；zip 内 README 为打包时快照。"
+          "note": "929 个文件；zip 内 README 为打包时快照。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.1（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1441,9 +1458,10 @@
           "sha256": "fb5219fb505cc7ec2cc006865d816b37d05b9582180e74458549e0d426646874",
           "sizeBytes": 283,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/SHA256SUMS-v1.24.1.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/SHA256SUMS-v1.24.1.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.24.1.txt",
-          "note": "大写哈希 + 两个空格分隔。"
+          "note": "大写哈希 + 两个空格分隔。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.1（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1459,13 +1477,13 @@
           "note": "FileVersion / ProductVersion 均为 1.24.1；未单独上传。"
         }
       ],
-      "assetNote": "v1.24.1 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.24.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.24.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.1",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.1/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.1",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.1/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.24.1/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
@@ -1529,9 +1547,10 @@
           "sha256": "61ffce1cc59276e3e23b0807478a2684ba5d7e8bf98ee85ace6338accf4d8896",
           "sizeBytes": 26283226,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/TechWriter_1.24.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/TechWriter_1.24.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.24.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.24.0。"
+          "note": "tauri build（makensis）产出，FileVersion 1.24.0。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1543,9 +1562,10 @@
           "sha256": "8e1dd5c7d961c6b13c582bac34914130830a3a10c44dcc8f9245484173dfbed1",
           "sizeBytes": 28366902,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/TechWriter_1.24.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/TechWriter_1.24.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.24.0_x64-portable.zip",
-          "note": "929 个文件；zip 内 README 为打包时快照。"
+          "note": "929 个文件；zip 内 README 为打包时快照。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1557,9 +1577,10 @@
           "sha256": "0da348045b9d14d53d5a1385d7ae5eb92ba1c322b8ec1030887cbd92bc028667",
           "sizeBytes": 283,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/SHA256SUMS-v1.24.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/SHA256SUMS-v1.24.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.24.0.txt",
-          "note": "大写哈希 + 两个空格分隔。"
+          "note": "大写哈希 + 两个空格分隔。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.24.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1575,13 +1596,13 @@
           "note": "FileVersion / ProductVersion 均为 1.24.0；未单独上传。"
         }
       ],
-      "assetNote": "v1.24.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.24.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.24.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.24.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.24.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.24.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.24.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.24.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
@@ -1645,9 +1666,10 @@
           "sha256": "d99a593a754deae9986c0dd6c36459d6d6c4242616983790e2698a445b968b04",
           "sizeBytes": 26282980,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.23.0/TechWriter_1.23.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.23.0/TechWriter_1.23.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.23.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.23.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis）产出，FileVersion 1.23.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.23.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1659,9 +1681,10 @@
           "sha256": "ecf3fcad1b34539314a95219671686607f9e8f881cc2c4f48b226e81869540b2",
           "sizeBytes": 28364492,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.23.0/TechWriter_1.23.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.23.0/TechWriter_1.23.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.23.0_x64-portable.zip",
-          "note": "929 个文件；zip 内 README 为打包时快照。"
+          "note": "929 个文件；zip 内 README 为打包时快照。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.23.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1673,9 +1696,10 @@
           "sha256": "5eef3f916a893dad26303a47a900a2662a4995d4535cd633d8f6a4e076fcc2f7",
           "sizeBytes": 283,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.23.0/SHA256SUMS-v1.23.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.23.0/SHA256SUMS-v1.23.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.23.0.txt",
-          "note": "大写哈希 + 两个空格分隔。"
+          "note": "大写哈希 + 两个空格分隔。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.23.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1691,13 +1715,13 @@
           "note": "FileVersion / ProductVersion 均为 1.23.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.23.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.23.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.23.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.23.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.23.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.23.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.23.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.23.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 4 个资产且 digest 与本地一致；Gitee：4 个附件直链 HTTP 200 且字节数一致。"
@@ -1761,9 +1785,10 @@
           "sha256": "02dc64c405b2bfaf9b0d4846435653acb2f62b0ad5d72bd1ebad5011884a09aa",
           "sizeBytes": 26275018,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/TechWriter_1.22.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/TechWriter_1.22.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.22.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.22.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis）产出，FileVersion 1.22.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.22.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1775,9 +1800,10 @@
           "sha256": "d42a11d1a4bdc1674811f88a1ccd6d9e8889d40f6172990a25ee0c2a38e06654",
           "sizeBytes": 28363491,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/TechWriter_1.22.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/TechWriter_1.22.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.22.0_x64-portable.zip",
-          "note": "929 个文件；zip 内 README 为打包时快照，哈希回填后仓库 README 略新。"
+          "note": "929 个文件；zip 内 README 为打包时快照，哈希回填后仓库 README 略新。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.22.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1789,9 +1815,10 @@
           "sha256": "08721f5478c1ad7d882aab87818b132bf95af74734cb432789e80a059b22d542",
           "sizeBytes": 283,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/SHA256SUMS-v1.22.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/SHA256SUMS-v1.22.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.22.0.txt",
-          "note": "大写哈希 + 两个空格分隔。"
+          "note": "大写哈希 + 两个空格分隔。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.22.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1807,13 +1834,13 @@
           "note": "FileVersion / ProductVersion 均为 1.22.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.22.0 已构建并发布：GitHub 与 Gitee 均已上传安装版、便携版与 SHA256SUMS，两条通道直链均实测 HTTP 200 且字节数与本地一致。可执行文件随便携版 zip 分发，故 url 为空。",
+      "assetNote": "v1.22.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.22.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.22.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.22.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.22.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.22.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.22.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 列出 4 个资产，digest 与本地 SHA256 一致。"
@@ -1877,9 +1904,10 @@
           "sha256": "d74748578a4085f6a0cc924f318bc45a7c647064ecb57965c43850eac59aa563",
           "sizeBytes": 26273214,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.21.0/TechWriter_1.21.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.21.0/TechWriter_1.21.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.21.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.21.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.21.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.21.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -1891,9 +1919,10 @@
           "sha256": "5c50f075a6791a049923fe05155edbe71ae2fa5253725b12cf70354ec94ba7c3",
           "sizeBytes": 28358784,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.21.0/TechWriter_1.21.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.21.0/TechWriter_1.21.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.21.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.21.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -1905,9 +1934,10 @@
           "sha256": "04fc4c761cd5ea5eb1cc914eb1bfbee8f00f24bfe09a6db62c5870fd34e5e6cb",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.21.0/SHA256SUMS-v1.21.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.21.0/SHA256SUMS-v1.21.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.21.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.21.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -1923,13 +1953,13 @@
           "note": "tauri build 写入 bundle 信息后的 exe，FileVersion / ProductVersion 均为 1.21.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.21.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.21.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.21.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.21.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.21.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.21.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.21.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.21.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-03",
         "verifiedAt": "2026-12-03",
         "verifyMethod": "GitHub：gh release view 列出 4 个资产（含发布说明），各资产 digest 与本地 SHA256 一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2002,9 +2032,10 @@
           "sha256": "2aac6e820db4bcf0f6f5f189bf1893009c8f4be39e49cbeeac2323dd0a470f36",
           "sizeBytes": 26267605,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.3/TechWriter_1.20.3_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.3/TechWriter_1.20.3_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.3_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.3；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.3；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.3（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2016,9 +2047,10 @@
           "sha256": "9f6f81617b64da38630aeb35cfd71c7aa758e3d037339ec6cdfef3111b9c06b3",
           "sizeBytes": 28344510,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.3/TechWriter_1.20.3_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.3/TechWriter_1.20.3_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.20.3_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.3（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2030,9 +2062,10 @@
           "sha256": "87256fb8c67fcb85fbc15d96442474cb90dcb6da4a0dc41718fcec34e522a5c9",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.3/SHA256SUMS-v1.20.3.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.3/SHA256SUMS-v1.20.3.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.20.3.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.3（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2048,13 +2081,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.3；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.20.3 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.20.3 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.20.3/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.3",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.3/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.3",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.3/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.20.3/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-02",
         "verifiedAt": "2026-12-02",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2127,9 +2160,10 @@
           "sha256": "0a690c1d323bb1b6f4ee01b81f17c7907ffc727f842b2bb0f7ce235012f62b41",
           "sizeBytes": 26281095,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/TechWriter_1.20.2_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/TechWriter_1.20.2_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.2_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.2；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.2；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.2（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2141,9 +2175,10 @@
           "sha256": "480b54b9f569dc6a7eb1d2e38db86fbc46938809de51a1cc30e40e6eeed4348e",
           "sizeBytes": 28339820,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/TechWriter_1.20.2_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/TechWriter_1.20.2_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.20.2_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.2（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2155,9 +2190,10 @@
           "sha256": "04de1afb06e6ade780b7acaf61de7f737bca6adba249ddde82e0ffcbe62ec486",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/SHA256SUMS-v1.20.2.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/SHA256SUMS-v1.20.2.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.20.2.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.2（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2173,13 +2209,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.2；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.20.2 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.20.2 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.20.2/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.2",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.2/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.2",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.2/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.20.2/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-02",
         "verifiedAt": "2026-12-02",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2251,9 +2287,10 @@
           "sha256": "3510b2e0a3f24091d5b01d81a47697c98b6b8731fb0523e8194f5673aa86d2e3",
           "sizeBytes": 26266467,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/TechWriter_1.20.1_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/TechWriter_1.20.1_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.1_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.1；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.1；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.1（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2265,9 +2302,10 @@
           "sha256": "b0f657c506965a81568764b93034194c1ffa2abadd03942d52c411984cd6337d",
           "sizeBytes": 28339712,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/TechWriter_1.20.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/TechWriter_1.20.1_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.20.1_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.1（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2279,9 +2317,10 @@
           "sha256": "28ea1e815287bf3db1e34f32bd1abb046f7fb87aab5e27eda931b65201921f32",
           "sizeBytes": 281,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/SHA256SUMS-v1.20.1.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/SHA256SUMS-v1.20.1.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.20.1.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.1（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2297,13 +2336,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.1；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.20.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.20.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.20.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.1",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.1/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.1",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.1/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.20.1/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-02",
         "verifiedAt": "2026-12-02",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2368,9 +2407,10 @@
           "sha256": "6921058b36458bb07c9a9270eb17d1ea0a34409fcfdd94eb9b9ce4da68c60c17",
           "sizeBytes": 26274609,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.20.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.20.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2382,9 +2422,10 @@
           "sha256": "0cbc8e765054bedfadc6485d49d6e0472a2280bb212b120c73c5f8c654ef8af2",
           "sizeBytes": 28338141,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/TechWriter_1.20.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.20.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2396,9 +2437,10 @@
           "sha256": "d91db3f6e8d2f7ed4c4c593233da72cec5072b1b4ef77c79188924d443f7ca5b",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/SHA256SUMS-v1.20.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/SHA256SUMS-v1.20.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.20.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.20.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2414,13 +2456,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.20.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.20.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.20.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.20.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.20.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.20.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.20.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.20.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.20.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-02",
         "verifiedAt": "2026-12-02",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2489,9 +2531,10 @@
           "sha256": "b25c7d23a78da06e85ba5cbe5cbb4944c1a7a322037e10dfc9e1534f8fa76f02",
           "sizeBytes": 26257755,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.19.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.19.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.19.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.19.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2503,9 +2546,10 @@
           "sha256": "19824ac21ebfa3b7087f3baf3bec33b2a49a0fe51f3345ccbc9d19a4b6c7a189",
           "sizeBytes": 28328602,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/TechWriter_1.19.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.19.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.19.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2517,9 +2561,10 @@
           "sha256": "bf8c38eab19d3a1e2c9e40b6a3ad138d95fb90fccf32a1f6c00b1a6a169c38ec",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/SHA256SUMS-v1.19.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/SHA256SUMS-v1.19.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.19.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.19.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2535,13 +2580,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.19.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.19.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.19.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.19.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.19.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.19.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.19.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.19.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.19.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-01",
         "verifiedAt": "2026-12-01",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2610,9 +2655,10 @@
           "sha256": "0b4f5bed7144a0e4c3a94c398116d191f7e7aef9fe2977f75d261a30f1217d65",
           "sizeBytes": 26563389,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/TechWriter_1.18.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/TechWriter_1.18.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.18.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.18.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.18.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.18.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2624,9 +2670,10 @@
           "sha256": "cb1a1bb3507d19c2aefd7fab319458adb8678b6304f40fcbfc88e223561fa26e",
           "sizeBytes": 28643850,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/TechWriter_1.18.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/TechWriter_1.18.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.18.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.18.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2638,9 +2685,10 @@
           "sha256": "e29bcd853359192b71785948bc3238420a175787fb46207b657660f03281a91c",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/SHA256SUMS-v1.18.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/SHA256SUMS-v1.18.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.18.0.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.18.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2656,13 +2704,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.18.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.18.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.18.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.18.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.18.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.18.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.18.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.18.0/",
-        "giteeNote": "Gitee Release 创建后回读资产地址，实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.18.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-01",
         "verifiedAt": "2026-12-01",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2729,9 +2777,10 @@
           "sha256": "d2ece7dc18b27ab97b433f7e63c0b58e73088b9a6f3ba3c229a34a1567a79e2f",
           "sizeBytes": 26258197,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/TechWriter_1.17.1_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/TechWriter_1.17.1_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.17.1_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.1；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.1；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.1（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2743,9 +2792,10 @@
           "sha256": "987efe101f1dfe7b5476f349826d2714cb26eba8036cf66bcda553024d75f897",
           "sizeBytes": 28322382,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/TechWriter_1.17.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/TechWriter_1.17.1_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.17.1_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.1（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2757,9 +2807,10 @@
           "sha256": "f003b3deff72debaa163ce27c02f6edc9f26a5aa346f8ee7ee0b421194b23007",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/SHA256SUMS-v1.17.1.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/SHA256SUMS-v1.17.1.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.17.1.txt",
-          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。"
+          "note": "大写哈希 + 两个空格分隔；本文件自身的 SHA256 亦为本机实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.1（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2775,13 +2826,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.17.1；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.17.1 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.17.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.17.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.17.1",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.17.1/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.17.1",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.1/",
-        "giteeNote": "Gitee Release 已创建（release id 1391221），三个资产的回读地址实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.17.1/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-01",
         "verifiedAt": "2026-12-01",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产，三条直链 HEAD 返回 HTTP 200 且 Content-Length 与本机一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -2847,9 +2898,10 @@
           "sha256": "eff715817e825016c62194c1fe3d9495d39aa45e22dd047e730b92a62208ff4d",
           "sizeBytes": 26259677,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.17.0_x64-setup.exe",
-          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.0；GitHub 与 Gitee 均已上传。"
+          "note": "tauri build（makensis，NSIS 3.13 缓存）产出，FileVersion 1.17.0；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -2861,9 +2913,10 @@
           "sha256": "04b83563c37fcc83ad2f64266a371043381d3447bfcf4ef688e6e15e3f8bbefd",
           "sizeBytes": 28321552,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/TechWriter_1.17.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.17.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；zip 内 exe 的 SHA256 与独立 exe 一致；GitHub 与 Gitee 均已上传。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；zip 内 exe 的 SHA256 与独立 exe 一致；GitHub 与 Gitee 均已上传。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.0（GitHub 长期保留）"
         },
         {
           "kind": "checksums",
@@ -2875,9 +2928,10 @@
           "sha256": "a6b5e76e85d391e299abb040ac003ada1da8dcddb02f3abaf22141de5b2707ab",
           "sizeBytes": 284,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/SHA256SUMS-v1.17.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/SHA256SUMS-v1.17.0.txt",
+          "giteeUrl": null,
           "localPath": "dist/SHA256SUMS-v1.17.0.txt",
-          "note": "大写哈希 + 两个空格分隔，格式同 v1.16.0；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+          "note": "大写哈希 + 两个空格分隔，格式同 v1.16.0；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.17.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -2893,13 +2947,13 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息，FileVersion / ProductVersion 均为 1.17.0；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.17.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.17.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.17.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.17.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.17.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.17.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.17.0/",
-        "giteeNote": "Gitee Release 已创建（release id 1390668），三个资产的回读地址实测 HTTP 200 且 Content-Length 与本机文件一致。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.17.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-12-01",
         "verifiedAt": "2026-12-01",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产（安装版 26,259,677 B、便携版 28,321,552 B、SHA256SUMS 284 B），资产 digest 与本机 SHA256 一致；Gitee：HEAD 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -3016,9 +3070,10 @@
           "sha256": "a49c1c65e9276dba1a169ee52de75d4f04c4ccf5a95fb65a75ffd1457c366988",
           "sizeBytes": 26233715,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/nsis/TechWriter_1.16.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion 1.16.0；本机路径，未上传远端。"
+          "note": "tauri build（makensis）产出，FileVersion 1.16.0；本机路径，未上传远端。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.16.0（GitHub 长期保留）"
         },
         {
           "kind": "portable",
@@ -3030,9 +3085,10 @@
           "sha256": "23e6639ba7281087de898a989c85a51fc47d50ecda2acc1eefd88f8e8a43afe6",
           "sizeBytes": 28306315,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/TechWriter_1.16.0_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "src-tauri/target/release/bundle/portable/TechWriter_1.16.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；本机路径，未上传远端。"
+          "note": "内含 tech-writer.exe、README.md、billion-context/ 与 ai-tools/ 共 929 个文件；本机路径，未上传远端。",
+          "giteeNote": "Gitee 二进制已归档（2026-12-08 批量清理，释放仓库附件配额）；见 GitHub tag v1.16.0（GitHub 长期保留）"
         },
         {
           "kind": "binary",
@@ -3048,13 +3104,13 @@
           "note": "cargo build --release 后经 tauri build 打 bundle 信息，FileVersion / ProductVersion 均为 1.16.0。"
         }
       ],
-      "assetNote": "v1.16.0 已构建并发布：GitHub Release 与 Gitee Release 均已上传安装版、便携版与 SHA256SUMS，两条通道的直链都经 HTTP 200 实测且字节数与本机一致。可执行文件随便携版 zip 分发，未单独上传，故 url 为空。",
+      "assetNote": "v1.16.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.16.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.16.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.16.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.16.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.16.0/",
-        "giteeNote": "Gitee Release 已创建（release id 1385157），三个资产上传返回 HTTP 201，回读地址实测 HTTP 200。",
+        "giteeNote": "Gitee 二进制附件已于 2026-12-08 批量清理并归档（校验值归档于 docs/releases/legacy-sums/v1.16.0/）；GitHub 直链长期保留。",
         "publishedAt": "2026-11-30",
         "verifiedAt": "2026-11-30",
         "verifyMethod": "GitHub：gh release view 列出 3 个资产并对每条 URL 发 HEAD；Gitee：GET 每条资产地址返回 HTTP 200 且 Content-Length 与本机一致。"
@@ -3118,7 +3174,7 @@
         "修复：大纲缩进按实际树深度计算，不再按 Markdown 的 H3/H4 级别写死；5.5.2.1 这类编号子节会正确缩进到 5.5.2 下面。"
       ],
       "assets": [],
-      "assetNote": "v1.15.7 历史版本：Gitee 侧两个二进制附件已于 2026-12-08 按用户指示删除（释放仓库附件配额），GitHub 资产仍可下载；Gitee 页保留自动源码包。",
+      "assetNote": "v1.15.7 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.7/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3141,7 +3197,7 @@
         "完整支持 Mermaid 图表（离线内置 Mermaid 11），图表题注改为技术文档章编号，支持 /ref 交叉引用与「复制引用」。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.6 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.6/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3164,7 +3220,7 @@
         "新增：右键菜单「插入 → 时序图模板」，一键插入 WaveDrom 时钟/握手模板。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.5 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.5/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3186,7 +3242,7 @@
         "修复：反复拖动根节点后节点越堆越紧——松手时不再把所有节点锚点重置到当前位置。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.4 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.4/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3209,7 +3265,7 @@
         "修复：打开 .cir 后选择示例电路，关闭再打开会恢复默认网表。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.3 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.3/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3232,7 +3288,7 @@
         "修复：drawio 与电路标签页的顶栏缺口、底部黑框。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.2 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.2/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3255,7 +3311,7 @@
         "保存冲突保护：写盘前对比磁盘内容，检测到其他窗口/协作者/外部编辑器修改时弹确认框。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3277,7 +3333,7 @@
         "版本线说明：应用版本由 1.15.0-beta.50 提升为 1.15.0。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留该版本的发行包，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.0 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.15.0/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3300,7 +3356,7 @@
         "标签栏「+」新建按钮：一键新建 Markdown 文档，复用 newFile()。"
       ],
       "assets": [],
-      "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
+      "assetNote": "v1.14.3 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.14.3/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3323,7 +3379,7 @@
         "测试：新增 tools/test-markdown-ext.js，12 项渲染与往返用例全部通过。"
       ],
       "assets": [],
-      "assetNote": "历史版本：无对应 git tag，本机未保留可分发产物，也未记录 SHA256 与体积。",
+      "assetNote": "v1.14.2 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.14.2/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
@@ -3346,7 +3402,7 @@
         "许可证改为 AGPL-3.0。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.14.1 历史版本：Gitee 侧二进制附件已于 2026-12-08 批量清理并归档（校验值见 docs/releases/legacy-sums/v1.14.1/），GitHub 资产长期保留；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
