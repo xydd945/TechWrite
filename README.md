@@ -56,7 +56,9 @@ v1.29.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上
 - 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip>
 - 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.29.0/SHA256SUMS-v1.29.0.txt>
 - GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.29.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.0> —— **安装版 / 便携版因 Gitee 仓库附件配额 1 GiB 已满未上传**，请使用上方 GitHub 直链；Gitee 侧提供 `SHA256SUMS-v1.29.0.txt` 与自动源码包
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.0>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip>
 - Gitee 校验值文件：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/SHA256SUMS-v1.29.0.txt>
 
 上一个版本 v1.28.1（安装版 28,335,540 B / 便携版 31,043,788 B，SHA256 见 [`docs/reports/2026-12-07-1.28.1-发布说明.md`](docs/reports/2026-12-07-1.28.1-发布说明.md) §6）仍可在两个平台的 Releases 页下载。
@@ -799,7 +801,7 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 - 类型：**次版本 UI 打磨 6 项**（图谱图例可读性 / 浮动框圆角与间距 / 控制面板 6→5 段 / 帮助补全与显示 / 浮动框关闭防误触 / 取消顶层 #appbar 与单行 titlebar 文件信息）；新增窗口标题写权限 `core:window:allow-set-title`（仅 1 条 capability）；无新增业务功能、无依赖变更、无 schema 变更
 - 验证（构建前复跑）：Node 全量 **32/32**、`test-ui-chrome` 27/27（连跑 2 次 exit 0）、`test-ui-polish` 40/0/4skip、`test-dock-dom` 28/28、`test-settings-panel` 6/6、`test-markdown-ext` 38/38、`render-view-verify-fix` PASS、`render-view-diagnose-dom/app` PASS；构建 `cargo build --release` exit 0（2m45s，日志含 `Compiling tech-writer v1.29.0`）、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0（2m40s + makensis）；`Cargo.lock` 的 tech-writer 刷新为 1.29.0，tag `v1.29.0` 打在 lock 已刷新的提交 `fc8d804`
 - **已完成（GitHub 全量发布）**：安装版 28,337,230 B、便携版 31,047,185 B、zip 内 exe 36,759,552 B（`Get-Item` / `Get-FileHash` 实测已回填本 README「安装」节与发布说明 §5.4/§6）；GitHub（tag `v1.29.0` + Release，publishedAt 2026-12-07T15:57:57Z）3 资产 size/digest 与本地一致
-- **Gitee 部分发布（仓库附件配额限制）**：release id `1420935`（创建 HTTP 201，`SHA256SUMS-v1.29.0.txt` 上传 HTTP 201）；安装版 / 便携版上传 **HTTP 400**「文件大小已超出仓库附件配额：1 GB」（已用 1,060,930,562 B / 1 GiB，剩余 12,811,262 B；两资产需 59,384,415 B），**二进制未上传**；Gitee 仅提供自动源码包与校验值文件，安装版 / 便携版以 GitHub 为分发通道。恢复 Gitee 二进制需删除历史 release 附件或扩容（属破坏性/需授权操作，本轮未执行）
+- **Gitee 已发布（补传完成）**：release id `1420935`（创建 HTTP 201）；安装版 / 便携版首次上传 **HTTP 400**（仓库附件配额 1 GiB 已满），2026-12-08 按用户指示删除 v1.15.7 两个历史附件（54,523,767 B）释放配额后**重传均 HTTP 201**，3 个附件 size 与本地一致；两平台 6 条直链 HEAD 全 200。v1.15.7 的 Gitee 二进制链接随删除失效（GitHub 侧仍可用）；后续版本仍受 1 GiB 仓库附件配额约束
 - **条件性验收**：真机视觉/交互 F2.5/F2.6/F2.7/F2.9、⑤ 功能真机项、QF-5 `gui-dock-gates` 首跑基线、五套 GUI 门禁未验（沙箱无 WebView2）；回归项 `RENDER-SCROLL-2026-12-07` 保持 **OPEN**，须在 1.29.0 发布后 **7 日内**补验，逾期 **1.30 不得发版**且该回归不得关闭
 - 1.29.1 首项：`ui/index.html:531` / `:1501` 静态版本号 `v1.26.0 → 1.29.x`；`tools/test-ui-polish.js:335` 的 ④.8 改为版本无关断言（当前为 1.28.1 回显桩）
 

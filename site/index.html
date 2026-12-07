@@ -68,7 +68,7 @@
     "dataSources": [
       {
         "name": "docs/reports/2026-12-07-1.29.0-发布说明.md",
-        "use": "v1.29.0 六项 UI 打磨（图例/浮动框/控制面板/帮助/关闭防误触/取消顶层与标题栏文件信息）+ 权限披露 + 条件性验收未验项；构建与产物清单（§5.4 实测体积/SHA256）、发布记录（§6，含 Gitee 配额限制）"
+        "use": "v1.29.0 六项 UI 打磨（图例/浮动框/控制面板/帮助/关闭防误触/取消顶层与标题栏文件信息）+ 权限披露 + 条件性验收未验项；构建与产物清单（§5.4 实测体积/SHA256）、发布记录（§6，含 Gitee 历史附件清理与补传）"
       },
       {
         "name": "docs/reports/2026-12-07-1.28.1-发布说明.md",
@@ -214,10 +214,9 @@
           "sha256": "0d531dd02a879fed042d3164d268467f4b23c9826d9fb535c9865caa715bb03c",
           "sizeBytes": 28337230,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.0/TechWriter_1.29.0_x64-setup.exe",
-          "giteeUrl": null,
-          "giteeNote": "Gitee 仓库附件配额 1 GiB 已满（已用 1,060,930,562 B，剩余 12,811,262 B），二进制未上传（HTTP 400）；请使用 GitHub 直链",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-setup.exe",
           "localPath": "dist/TechWriter_1.29.0_x64-setup.exe",
-          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.29.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。Gitee 附件配额 1 GiB 已满，上传返回 HTTP 400，未上传。"
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.29.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。Gitee 附件在清理 v1.15.7 历史附件后重传成功（HTTP 201）。"
         },
         {
           "kind": "portable",
@@ -229,10 +228,9 @@
           "sha256": "f4a6be0d75feeb29748096493c36fd2054deee6784e25cdf0fd7f60c61d120a3",
           "sizeBytes": 31047185,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip",
-          "giteeUrl": null,
-          "giteeNote": "Gitee 仓库附件配额 1 GiB 已满（已用 1,060,930,562 B，剩余 12,811,262 B），二进制未上传（HTTP 400）；请使用 GitHub 直链",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip",
           "localPath": "dist/TechWriter_1.29.0_x64-portable.zip",
-          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,759,552 B）。Gitee 附件配额 1 GiB 已满，上传返回 HTTP 400，未上传。"
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,759,552 B）。Gitee 附件在清理 v1.15.7 历史附件后重传成功（HTTP 201）。"
         },
         {
           "kind": "checksums",
@@ -262,16 +260,16 @@
           "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 会写入 bundle type 信息：纯 cargo build 产物 36,763,136 B → patch 后 36,759,552 B，SHA256 以本值为准）；未单独上传。"
         }
       ],
-      "assetNote": "v1.29.0 已构建：GitHub 3 个资产已上传（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致）；Gitee 仅 SHA256SUMS 上传成功（HTTP 201），安装版/便携版因仓库附件配额 1 GiB 已满返回 HTTP 400 未上传（Gitee 页保留自动源码包），二进制以 GitHub 为分发通道。可执行文件随便携版 zip 分发，未单独上传。",
+      "assetNote": "v1.29.0 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链 HEAD 均 HTTP 200）；Gitee 首次上传因仓库附件配额 1 GiB 已满返回 HTTP 400，按用户指示删除 v1.15.7 两个历史附件（54,523,767 B）释放配额后重传成功（HTTP 201）。可执行文件随便携版 zip 分发，未单独上传。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/",
-        "giteeNote": "Gitee Release 创建 HTTP 201（id 1420935）；SHA256SUMS 上传 HTTP 201；安装版/便携版上传 HTTP 400「文件大小已超出仓库附件配额：1 GB」（仓库附件已用 1,060,930,562 B / 1 GiB，剩余 12,811,262 B，两资产需 59,384,415 B），二进制未上传。",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1420935）；SHA256SUMS 上传 HTTP 201；安装版/便携版首次上传 HTTP 400（仓库附件配额 1 GB 已满），按用户指示删除 v1.15.7 两个历史附件（54,523,767 B）后重传均 HTTP 201；3 个附件 size 与本地一致，Release 正文 PATCH HTTP 200。",
         "publishedAt": "2026-12-07",
         "verifiedAt": "2026-12-07",
-        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链 HEAD HTTP 200；Gitee：SHA256SUMS 直链 HEAD HTTP 200 且 281 B 一致，安装版/便携版因 HTTP 400 未上传、不提供直链。"
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件 size 一致，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
       },
       "verification": [
         {
@@ -318,11 +316,11 @@
           "summary": "DOCK_TOP 92→40 后组高按 vh=innerHeight−40 真机首跑记录新基线；脚本无硬编码高度期望，宽度 780/684/492/440 不变。"
         },
         {
-          "id": "GITEE-QUOTA",
+          "id": "GITEE-HISTORY",
           "severity": "中",
           "blocking": false,
-          "location": "分发通道",
-          "summary": "Gitee 仓库附件配额 1 GiB 已满（已用 1,060,930,562 B），安装版/便携版上传 HTTP 400 未上传；GitHub 为二进制唯一分发通道。恢复需删除历史 release 附件（如 v1.15.7 两附件 54,523,767 B）或扩容，属破坏性/需授权操作。"
+          "location": "Gitee 历史附件",
+          "summary": "2026-12-08 按用户指示删除 Gitee v1.15.7 两个历史附件（54,523,767 B）以释放仓库附件配额，随后 v1.29.0 二进制补传成功；v1.15.7 的 Gitee 二进制下载链接随删除失效（GitHub 侧仍可用），仓库附件配额后续仍需关注。"
         },
         {
           "id": "P1-01",
@@ -3120,7 +3118,7 @@
         "修复：大纲缩进按实际树深度计算，不再按 Markdown 的 H3/H4 级别写死；5.5.2.1 这类编号子节会正确缩进到 5.5.2 下面。"
       ],
       "assets": [],
-      "assetNote": "历史版本：本机未保留可分发产物，也未记录 SHA256 与体积（按约定不填估算值）。",
+      "assetNote": "v1.15.7 历史版本：Gitee 侧两个二进制附件已于 2026-12-08 按用户指示删除（释放仓库附件配额），GitHub 资产仍可下载；Gitee 页保留自动源码包。",
       "references": [
         {
           "label": "变更记录",
