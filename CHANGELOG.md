@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2026-12-07 · v1.28.1
+
+- 修复：**停靠布局下渲染视图无法正常操作**（1.28.0 回归，源自 `f4882a0` 停靠重构）——停靠态编辑区失去滚动容器，渲染视图正文被宿主 `overflow:hidden` 裁掉、滚轮无目标；锚点/链接跳转、切换视图后的位置保持、粘性标题、阅读进度与自定义滚动条仍写死 `window`，在停靠态全部失效。修复：恢复 `body.dock-mode .dock-pane-body>#workspace{overflow:auto}`（等价 1.27 行为）+ 新增滚动根抽象（`scrollRoot`/`scrollTop`/`scrollMax`/`scrollToY`/`scrollOriginY`/`bindScrollRoot`）+ 停靠启停重绑滚动监听 + `applyViewChrome` 改 `classList` + dock 工具条新增常驻「渲染/源码/并排」分段入口；3A（固定 tools 组激活 control）按 pm 附D.2 裁决回滚，保留 3B 工具条视图入口。
+- 修复：**停靠态大纲/锚点/脚注/图片定位跳转"跳过头"**——`scrollToElement()` 未减编辑区面板原点，目标标题被顶栏遮住；改用 `scrollOriginY()` 计算内容坐标。
+- 测试：Node 全量 **30/30**；`tools/test-dock-dom.js` **28/28**；`tools/render-view-verify-fix.js` PASS；`render-view-diagnose-dom` 停靠/wysiwyg 滚动容器 = `#workspace`（1.27 基线对照不变）；`render-view-diagnose-app` 视图切换 A1–A4 PASS、0 未捕获异常。
+- 未验（**环境阻断：沙箱禁命名管道，无法创建 WebView2**，故为条件性验收）：真机交互 V-02/V-03/V-04/V-06/V-07/V-13/V-14/V-15；`gui-render-matrix.js` 的 B6/V-09/V-10/V-11/E3（**断言已实现、未执行**）；性能 P-01…P-05（用户"切换慢"的定位结论暂记「未定位」，转 1.29 专项）；GUI 门禁 `gui-smoke`/`gui-selftest`/`gui-dock-gates`/`gui-dock-perf`/`gui-local-term`。回归项 **RENDER-SCROLL-2026-12-07 保持 OPEN**，1.29 首周补验后由 pm 书面转正。
+- 构建：v1.28.1 由 **`ea49343`** 构建；体积与 SHA256 构建后 `Get-Item`/`Get-FileHash` 回填（本条目与发布说明不预填）。
+
 ## 2026-12-07 · v1.28.0
 
 - 新增：**停靠布局重构**（重写 `ui/js/dock.js` 的 dockview 8.11.1 封装，修掉拖动/交互卡顿与布局质量问题）：`defaultRenderer:'always'` **常驻渲染**，16 个面板节点全程 connected，删除 600ms `sweepDetached()` 巡检与 `#dock-stash` 暂存区；**拖拽/缩放进行中 0 次持久化写入**（`onDidDrop` 后 300ms 防抖，结束时只写 1 次，`toJSON()` 不进 layout change 同步路径）；六组骨架 `g-nav`/`g-data`/`g-editor`/`g-term`/`g-tools`/`g-assets` = 4/4/1/2/3/2 共 **16 面板**（构建顺序列优先：nav→editor→tools→data→term→assets，尺寸走 `initialWidth`/`initialHeight`，`#tabbar` 停靠态保留、dock 区从 92px 起铺到底、sash 为覆盖层不占布局）；工具条 6 项（`面板 ▾` / `预设 ▾` / `重置布局` / `最大化·还原` / `浮动·收回` / `退出停靠`），`Ctrl+Alt+R` 重置；**3 套预设**（`writing` 写作 / `proof` 校对 / `coding` 编码，手工调整后标 `custom`）；浮动组上限 3 个、恢复时按当前视口 clamp；持久化 schema **v7**（`sf-desk-dock-layout`：`preset`/`grid`/`floats`/`hidden`/`maximized`，v6 旧布局备份到 `.bak` 后按默认重建，关掉的面板按 `hidden` 补齐不整包丢弃）；退出停靠 **16 面板完整还原**原三栏位置、`.dv-*` 残留 0；四档几何实测 1440/1280/1024/940 → 编辑区 **780/684/492/440**（±3），940×600 下 **16/16 标签可达**（13 直接 + 3 经 `▾` 下拉）。
