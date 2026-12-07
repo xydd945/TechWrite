@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2026-12-07 · v1.28.0
+
+- 新增：**停靠布局重构**（重写 `ui/js/dock.js` 的 dockview 8.11.1 封装，修掉拖动/交互卡顿与布局质量问题）：`defaultRenderer:'always'` **常驻渲染**，16 个面板节点全程 connected，删除 600ms `sweepDetached()` 巡检与 `#dock-stash` 暂存区；**拖拽/缩放进行中 0 次持久化写入**（`onDidDrop` 后 300ms 防抖，结束时只写 1 次，`toJSON()` 不进 layout change 同步路径）；六组骨架 `g-nav`/`g-data`/`g-editor`/`g-term`/`g-tools`/`g-assets` = 4/4/1/2/3/2 共 **16 面板**（构建顺序列优先：nav→editor→tools→data→term→assets，尺寸走 `initialWidth`/`initialHeight`，`#tabbar` 停靠态保留、dock 区从 92px 起铺到底、sash 为覆盖层不占布局）；工具条 6 项（`面板 ▾` / `预设 ▾` / `重置布局` / `最大化·还原` / `浮动·收回` / `退出停靠`），`Ctrl+Alt+R` 重置；**3 套预设**（`writing` 写作 / `proof` 校对 / `coding` 编码，手工调整后标 `custom`）；浮动组上限 3 个、恢复时按当前视口 clamp；持久化 schema **v7**（`sf-desk-dock-layout`：`preset`/`grid`/`floats`/`hidden`/`maximized`，v6 旧布局备份到 `.bak` 后按默认重建，关掉的面板按 `hidden` 补齐不整包丢弃）；退出停靠 **16 面板完整还原**原三栏位置、`.dv-*` 残留 0；四档几何实测 1440/1280/1024/940 → 编辑区 **780/684/492/440**（±3），940×600 下 **16/16 标签可达**（13 直接 + 3 经 `▾` 下拉）。
+- 新增：**本地终端 cmd / PowerShell**（后端 `src-tauri/src/local_term.rs` + `portable-pty` 0.9，前端 `ui/js/terminal.js` 双通道：本地走 `local_term_*`、远程走既有 SSH 通道，同一套标签/缩放/关闭）：没有 SSH 也能开终端，菜单可新建 **PowerShell** 或 **cmd**；cmd 启动即 `chcp 65001`、PowerShell 设 UTF-8 输出编码，`echo 你好` / `echo 中文测试` 不乱码；多标签并存互不污染（20 次随机切换缓冲不丢）、随窗口 resize 重排、`exit 3` 显示「[进程已退出，退出码 3]」并给标签 `.exited` 与 toast；关闭活跃标签后子系统仍可用；应用退出 `shutdown_all` **清理全部子进程**（实测 cmd/PowerShell pid 全部消失、无 `tech-writer`/`msedgewebview2` 残留）；不支持的 shell 给可读错误（`不支持的 shell：bash（仅支持 cmd / powershell）`）、cwd 不存在回退主目录。
+- 修复：标签切换/拖拽期间的面板父链搬迁（旧实现每 600ms 巡检搬节点，导致标签点开空白、drawio/电路 iframe 重载）—— 常驻渲染后父链变更 **0 次**、iframe 重载 **0 次**；编辑区组同时承载 `#workspace`/`#viewer-pane`/`#drawio-pane`/`#circuit-pane`。
+- 文档：README 新增「停靠布局」与「本地终端」两节，安装/下载段与「版本与反馈」按 v1.28.0 收口（体积与 SHA256 标「待构建」+ 复现命令，构建后回填）；新增 `docs/reports/2026-12-07-1.28.0-发布说明.md`；CHANGELOG 本条目。
+- 测试：停靠 `tools/test-dock-dom.js` **28/28**、`tools/gui-smoke.js` **29/29**、`tools/gui-selftest.js` **31/31**（停靠布局**已验收完毕（pm sign-off）**；发布门禁 3 项全清），四档几何与 940×600 16/16 标签可达实测通过；本地终端 `tools/gui-local-term.js` E.1–E.8 全过（E.6 退出清理 pid 无残留），**qa 验收 pass**；全量 Node 回归 **30/30 套**、`node --check` 5/5、`cargo check` exit 0 零 warning。详见 `docs/reports/2026-12-07-停靠布局重构测试报告.md` 与 `docs/reports/2026-12-07-本地终端测试报告.md`。
+- 构建：**v1.28.0 待构建** —— 体积与 SHA256 由构建流水线 `Get-Item`/`Get-FileHash` 实测回填，本条目与发布说明均不预填；复现命令见 `docs/reports/2026-12-07-1.28.0-发布说明.md` §4。
+- 遗留：P1-01 本地终端全局锁跨阻塞 PTY IO（`local_term_*` 与 `shutdown_all` 共用一把锁）—— 仅 devtools 直调 API 路径可达，**下轮必修·架构级**；E.9 Remote-SSH 连接场景与 SFTP 降级模式**无环境未验**（发布后补验，失败按 P0 返工）；1.27 继承 P1（DEF-03 标签切换帧指标、DEF-04 sash 帧边缘项、drawio 文本提交人工抽查、≥1920 列宽、`--ink-2` 空 token）继续记录。
+
 ## 2026-12-07 · v1.27.0
 
 - 新增：**regmap → UVM RAL 子集导出**（寄存器面板「代码」分组新增 `UVM · RAL(.sv)` 按钮，产物走既有导出通道写新文件）：`package` / `uvm_reg_block` / `uvm_reg` / `uvm_reg_field` 四层；access 只认白名单（`RW` `RO` `WO` `W1C` `W1S` `W1T` `W0C` `W0S` `W0T` `RC` `RS` `WRC` `WRS` `WC` `WS` `WSRC` `WCRS` `W1SRC` `W1CRS` `W0SRC` `W0CRS`，未识别按 `RW` 并在文件头记原值与处数）；`RSVD` 与地址空隙不建字段，真实字段（如 `TX_FIFO.DATA`）保留；寄存器严格宽于 64 位时只加 `UVM_REG_DATA_WIDTH` 注释、不拆分；缺 `base` / 缺 `offset` 写注释不猜值；同一文档两次生成逐字节相同。

@@ -39,28 +39,42 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.27.0
+### 2. TechWriter v1.28.0
 
-- **安装版**：运行 `TechWriter_1.27.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.27.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.28.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.28.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.27.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4/§5）：
+> **v1.28.0 待构建**（2026-12-07）。下表体积与 SHA256 会在本机构建后按 `Get-Item` / `Get-FileHash` 实测回填；在此之前一律标「待构建」，不代表已有产物。
+> 本轮内容：停靠布局重构（六组骨架 / 3 套预设 / v7 持久化 / 拖拽零写盘）+ 本地终端 cmd / PowerShell。构建与发布细节见 [`docs/reports/2026-12-07-1.28.0-发布说明.md`](docs/reports/2026-12-07-1.28.0-发布说明.md) §4/§5。
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.27.0_x64-setup.exe` | 28,252,825 B（26.94 MiB） | `92BE86B32552DA33F3D53BA84145381C26495E77A3C99BD5EFD85192A36BC9F4` |
-| `TechWriter_1.27.0_x64-portable.zip` | 30,929,663 B（29.50 MiB） | `6BF54CF68A12A7B0EC55DC7FFEFC192A7FF31D4386C82A072E0BFEB764B14745` |
-| `SHA256SUMS-v1.27.0.txt` | 281 B | `1AFC235CEAA740D01F3669E5975D42B19E70BF3830EECC2A141B46707B7E7225` |
+| `TechWriter_1.28.0_x64-setup.exe`（NSIS 安装版） | 待构建 | 待构建 |
+| `TechWriter_1.28.0_x64-portable.zip`（便携版，含 `tech-writer.exe` / `README.md` / `billion-context` / `ai-tools` / `techwriter-server`） | 待构建 | 待构建 |
+| `SHA256SUMS-v1.28.0.txt`（校验值清单） | 待构建 | 待构建 |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.27.0/SHA256SUMS-v1.27.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.27.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.27.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.27.0/TechWriter_1.27.0_x64-portable.zip>
+复现命令（Windows，工作区根目录；工具链与缓存都落在仓库内，离线可跑）：
 
-上一个版本 v1.26.0 仍可在两个平台的 Releases 页下载。
+```powershell
+$root = "C:\Users\wymve\Desktop\tech-writer"
+$env:RUSTUP_HOME = "$root\.toolchain\rustup"; $env:CARGO_HOME = "$root\.toolchain\cargo"
+$env:Path = "$env:CARGO_HOME\bin;$env:Path"; $env:TEMP = "$root\.tmp-build"; $env:TMP = $env:TEMP
+Set-Location $root
+cargo build --release --manifest-path src-tauri/Cargo.toml
+$env:npm_config_cache = "$root\.npm-cache"
+npx --yes @tauri-apps/cli@2 build --bundles nsis
+New-Item -ItemType Directory -Force dist | Out-Null
+Compress-Archive -Path src-tauri/target/release/tech-writer.exe, README.md, src-tauri/resources/billion-context, src-tauri/resources/ai-tools, src-tauri/resources/techwriter-server -DestinationPath dist/TechWriter_1.28.0_x64-portable.zip -Force
+Get-Item dist/TechWriter_1.28.0_x64-portable.zip, src-tauri/target/release/tech-writer.exe | Select-Object Name, Length
+Get-FileHash -Algorithm SHA256 dist/TechWriter_1.28.0_x64-portable.zip, src-tauri/target/release/tech-writer.exe
+```
+
+发布页（构建完成后按上表文件名上传，资产直链与 `SHA256SUMS-v1.28.0.txt` 届时补齐）：
+
+- GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
+- Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
+
+上一个版本 v1.27.0（安装版 28,252,825 B / 便携版 30,929,663 B，SHA256 见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4）仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -558,6 +572,28 @@ AI 助手（可选）的典型用法：
 点「停止」后再发一句        → 在原会话上继续（session/resume 接回历史）
 ```
 
+### 停靠布局（v1.28.0 重构，默认开启）
+
+「停靠布局」把原来固定的左栏 / 编辑区 / 右栏改成一个可拖拽、可重排、可持久化的停靠工作区（dockview 8.11.1 封装整体重写，仍是离线内置，无新增依赖）。
+
+- **入口**：控制面板「停靠布局」；默认开启（`localStorage.sf-desk-dock-enabled`），点「退出停靠」后记住关闭。退出即回到原来的三栏经典布局，16 个面板各回原位、文档不关。
+- **六组固定骨架**（4 + 4 + 1 + 2 + 3 + 2 = **16 个面板**，面板 ID 与 1.27 完全一致）：左上「导航」（文件 / 大纲 / 图表 / 标注）、左下「数据」（术语 / 寄存器 / 附录 / 参考）、中间「编辑区」（Markdown、PDF、图片、drawio、电路都在这里）、编辑区下方「终端」（终端 / 远程）、右上「工具」（控制 / AI 助手 / 计算器）、右下「资源」（图谱 / Git）。原 `#tabbar` 在停靠模式下保留，右侧多出 6 个工具条按钮。
+- **工具条**：`面板 ▾`（16 个面板的勾选开关，编辑区不可关）、`预设 ▾`（写作 / 校对 / 编码三套，切换只改激活面板与尺寸，16 个面板始终都在）、`重置布局`（`Ctrl+Alt+R`：回默认骨架、收回浮动组、恢复被关掉的面板）、`最大化 / 还原`、`浮动 / 收回`（计算器、AI 助手、终端、参考可浮动，同时最多 3 个，超出时最早的回收到 dock）、`退出停靠`。
+- **拖动与响应**：标签拖拽换位、四向吸附、分隔条（sash）改列宽行高都走同一套手势路径；**拖拽与缩放期间不写盘**（松手后 300ms 写一次）。面板节点只在建布局时搬一次，之后不再搬——转动窗口只按比例重分配，标签点开不再空白，drawio / 电路 iframe 也不会被重载。
+- **尺寸与断点**：默认左列 320 / 右列 340 / 终端 220；1440 / 1280 / 1024 / 940 四档实测编辑区 **780 / 684 / 492 / 440**。窗宽 < 1100 自动切紧凑密度（标签收窄，骨架不重建、不搬面板）；应用最小窗 940×600 下 16 个标签全部可达（13 个直接点，3 个走组内 `▾` 下拉）。
+- **持久化**：`sf-desk-dock-layout`（schema **v7**）记录预设、布局树、浮动组位置尺寸、关掉的面板与最大化状态；旧的 v6 布局会先备份到 `.bak` 再按默认重建；关掉的面板下次启动仍关着，重开走「面板 ▾」。脏数据和残缺布局不会让你丢面板。
+- **验收**：停靠布局**已验收完毕（pm sign-off）**—— `tools/test-dock-dom.js` 28/28、`tools/gui-smoke.js` 29/29、`tools/gui-selftest.js` 31/31，真实 WebView2 下四档几何、拖拽帧时长、940×600 标签可达、退出还原逐项实测通过。细节见 [`docs/reports/2026-12-07-停靠布局重构测试报告.md`](docs/reports/2026-12-07-停靠布局重构测试报告.md)。已知遗留：标签切换帧 p95 21.5ms（门槛 20ms）与分隔条拖拽帧 p95 边缘波动，记 P1 下轮排期。
+
+### 本地终端（cmd / PowerShell，v1.28.0）
+
+不需要 SSH 也能在 TechWriter 里开终端：底部「终端」面板（停靠布局的「终端」组，或经典布局的底部终端条）直接新建本机 shell。
+
+- **两种 shell**：菜单「新建 PowerShell」与「新建 cmd」。cmd 启动即 `chcp 65001`，PowerShell 走 UTF-8 输出编码，`echo 你好` / `echo 中文测试` 原样回显，不乱码。
+- **多标签**：PowerShell 与 cmd 可同时开、来回切换互不干扰（缓冲各自保留）；随窗口大小自动重排（`resize` 下发到 PTY）；`×` 关闭标签，进程随即结束，之后还能继续开新的。
+- **退出与清理**：`exit 3` 后终端显示「[进程已退出，退出码 3]」、标签置灰、不再接受输入但历史保留；关闭 TechWriter 时后端 `shutdown_all` 会把所有终端进程一起收掉（实测关窗后 cmd / PowerShell 进程全部消失，无残留）。
+- **与远程终端的关系**：本地终端和「远程 SSH 工作区」的远端终端共用同一套面板、标签、缩放与关闭逻辑，只是后端通道不同（本地 `local_term_*`，远端走 SSH）。
+- **验收**：本地终端**验收 pass**（qa）——E.1–E.8 全过（新建到可输入 523ms、ASCII/中文回显、cmd 代码页、多标签 20 次切换、缩放重排、退出码、三种主题、退出清理），静态 `cargo check` 零 warning、全量 Node 回归 30/30。细节见 [`docs/reports/2026-12-07-本地终端测试报告.md`](docs/reports/2026-12-07-本地终端测试报告.md)。已知遗留：`local_term_close` 的全局锁问题仅调试直调 API 可达（正常点「×」19ms 返回），下轮按架构级修复；Remote-SSH 连接场景下本地终端的共存未做真机验证，发布后补验。
+
 ## 远程 SSH 工作区
 
 「远程」面板连上 SSH 主机后，TechWriter 会自动在远端安装并启动 `techwriter-server`，把远端目录当工作区用；文档始终留在远端，本机只做显示与编辑。
@@ -633,7 +669,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.27.0**（寄存器导出 UVM RAL、交付前文档体检、AI 回答附出处；2026-12-07 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md)。
+当前版本 **v1.28.0**（停靠布局重构 + 本地终端 cmd / PowerShell；2026-12-07，**待构建**——体积与 SHA256 见上文「安装」，构建后回填）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.28.0-发布说明.md`](docs/reports/2026-12-07-1.28.0-发布说明.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -753,4 +789,12 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 - **已完成（构建与发布）**：`cargo build --release` exit 0、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0、便携 zip 30,929,663 B、`Get-FileHash` 实测已回填本 README「安装」节与发布说明 §4/§5；GitHub（tag `v1.27.0` + Release）与 Gitee（release id `1417219`）均已上线，两平台直链 HEAD 校验 200 且字节数一致；版本号改动后 cargo 顺带把 `src-tauri/Cargo.lock` 的 `tech-writer` 版本行改为 1.27.0（已随发布提交）
 - 待补验（本机无 GUI）：导出目视、出处跳转端到端、应用内预览；机器判据已全部覆盖，建议在可用 GUI 环境补一次
 - 待办（下载页）：`site/releases.json` 与 `site/index.html` 内嵌快照 + `node site/check-data.js` 仍需按发布说明 §4 实测值回填（`dist/release-assets.json` 已备好）
+
+### 1.28.0 收口状态（2026-12-07，待构建）
+
+- 版本号：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.28.0`；`ui/js/app.js` 的 `appVersionLabel` = `v1.28.0`（页脚与帮助的实际显示由它运行时覆盖，`ui/index.html` 里的静态回退值本轮不改）
+- 文档：`CHANGELOG.md` 顶部新增 v1.28.0 条目、README「安装」段按 v1.28.0 占位并新增「停靠布局」「本地终端」两节、发布说明 `docs/reports/2026-12-07-1.28.0-发布说明.md`
+- 停靠布局：**已验收完毕（pm sign-off）**。上文「dock 停靠布局现状」与「本轮修复（2026-12-06 第二轮）」描述的是 1.26 的旧实现（`LAYOUT_VERSION=6`、`#dock-stash` 暂存区、600ms 巡检），本轮已整体替换为常驻渲染 + v7 持久化，旧描述仅作历史记录
+- 本地终端：**验收 pass**（qa）。遗留 P1-01（`local_term_*` 与 `shutdown_all` 共用全局锁跨阻塞 PTY IO，仅调试直调 API 可达）下轮必修·架构级；Remote-SSH 真机共存与 SFTP 降级发布后补验，失败按 P0 返工
+- 待办（构建发布）：`cargo build --release` → `npx --yes @tauri-apps/cli@2 build --bundles nsis` → 便携 zip → `Get-FileHash` 实测回填本 README「安装」与发布说明 §4/§5；版本号改动后 cargo 会顺带改写 `src-tauri/Cargo.lock` 的 `tech-writer` 版本行（`--locked` 会因此失败）
 
