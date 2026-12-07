@@ -1,18 +1,18 @@
 {
   "installer": {
-    "sha": "0837ea136bccd6dfb2de8abe79d30bc86bcc0a4a2806b202dc8020429355ec28",
-    "size": 28318096
+    "sha": "8277261b9d048c867abf2b5552c358ed3242aaae9c2b76c206709a36b66076bf",
+    "size": 28335540
   },
   "portable": {
-    "sha": "7cc7936be8db25d3958991c792089ef38fb100bbcf23d328fd9df8ab6a21f787",
-    "size": 31036170
+    "sha": "0a6951110965dc914e0e6b715964c2e70a28254d2439354dc1392b2e3e830a6b",
+    "size": 31043788
   },
   "binary": {
-    "sha": "5b04c26d99ef2d09f831e2e72c0789ca1e59419cf6cf95ae4c447312c6f28b0a",
-    "size": 36748288
+    "sha": "403455dd9bf5e12241eae59f8d7586091c1751438d43b006a027260bb7c48135",
+    "size": 36755456
   },
   "sums": {
-    "sha": "cee09fca90e973f6290b2f0c625c22418be328f05694f69701c6c374457df47c",
+    "sha": "bc71f84bd065229253bc844ee2bb78fd811e5e71444f9600ff237ade5ef9866a",
     "size": 281
   }
 }
