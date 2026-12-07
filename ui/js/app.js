@@ -668,6 +668,8 @@
     var active = tabsEl.querySelector('.tab.active');
     if (active) active.classList.add('dirty');
     setStatus('未保存…', true);
+    /* QF-1：dirty 变化后同源刷新窗口标题（* 前缀由 titleFor 统一处理，同串自动跳过） */
+    setDocTitle(current.title);
   }
   function markSaved() {
     dirty = false;
@@ -677,6 +679,9 @@
     var active = tabsEl.querySelector('.tab.active');
     if (active) active.classList.remove('dirty');
     setStatus('已保存', false);
+    /* QF-1：保存完成同源刷新窗口标题（去掉 * 前缀），并立即落地原生标题 */
+    setDocTitle(current.title);
+    flushDocTitle();
   }
   function hasDoc() { return docLoaded; }
   function setDocLoaded(value) {
@@ -1280,6 +1285,45 @@
     } catch (e) { /* ignore */ }
     return 1;
   }
+  /* ⑥ 顶部 chrome 高度单一来源：CSS 变量 --chrome-h（40px 单行 titlebar）；
+     DOM 实测优先，量不到时回退变量，最后 40。 */
+  function chromeHCss() {
+    var v = 0;
+    try {
+      v = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--chrome-h'));
+    } catch (err) { v = 0; }
+    return isFinite(v) && v > 0 ? v : 40;
+  }
+  /* ⑥ 窗口标题与 document.title 同源同串：5 种格式（无文档 / 有文档 / 未保存 * / 远程：/ 超 120 字符截断）。
+     调用方只传"标签"（文件名或 remoteTitle），格式与 * 前缀在这里统一生成；200ms 去抖 + 同串跳过。 */
+  var docTitleTimer = 0;
+  var docTitleLast = '';
+  function titleFor(label) {
+    var text = String(label == null ? '' : label).trim();
+    if (!text) return 'TechWriter';
+    if (text.length > 120) text = text.slice(0, 119) + '…';
+    return (dirty ? '*' : '') + text + ' — TechWriter';
+  }
+  function flushDocTitle() {
+    /* 保存完成后立即同步原生标题（不等待 200ms 去抖），保证窗口标题与 document.title 同帧一致 */
+    clearTimeout(docTitleTimer);
+    docTitleTimer = 0;
+    try {
+      if (SF.api && SF.api.setWindowTitle) SF.api.setWindowTitle(docTitleLast || document.title);
+    } catch (err) { /* ignore */ }
+  }
+  function setDocTitle(label) {
+    var text = titleFor(label);
+    if (text === docTitleLast) return;
+    docTitleLast = text;
+    document.title = text;
+    clearTimeout(docTitleTimer);
+    docTitleTimer = setTimeout(function () {
+      docTitleTimer = 0;
+      try { if (SF.api && SF.api.setWindowTitle) SF.api.setWindowTitle(text); } catch (err) { /* ignore */ }
+    }, 200);
+  }
+
   /* 渲染像素：滚动跳转、大纲定位使用（与 getBoundingClientRect / scrollY 同单位）。 */
   function chromeBottom() {
     var tabbar = document.getElementById('tabbar');
@@ -1287,22 +1331,20 @@
       var rect = tabbar.getBoundingClientRect();
       if (rect.height > 0 && rect.bottom > 0) return Math.round(rect.bottom);
     }
-    var appbar = document.getElementById('appbar');
-    return appbar ? Math.round(appbar.getBoundingClientRect().bottom + 36) : 92;
+    return chromeHCss();
   }
   /* 布局像素：sticky top / CSS 变量使用，不受 CSS zoom 二次缩放影响。 */
   function chromeBottomCss() {
     var tabbar = document.getElementById('tabbar');
     if (tabbar && tabbar.offsetHeight > 0) {
-      var top = 56;
+      var top = 0;
       try {
         var computed = parseFloat(window.getComputedStyle(tabbar).top);
         if (isFinite(computed)) top = computed;
       } catch (e) { /* 使用默认值 */ }
       return Math.round(top + tabbar.offsetHeight);
     }
-    var appbar = document.getElementById('appbar');
-    return appbar ? Math.round(appbar.offsetHeight + 36) : 92;
+    return chromeHCss();
   }
   function jumpOffset() {
     /* 停靠态：滚动根是编辑区面板（见下方 scrollRoot），顶栏 chrome 已经在滚动区之外，
@@ -1803,7 +1845,7 @@
     setDocLoaded(true);
     docTitle.textContent = current.title;
     docPath.textContent = '浏览器演示 · 通过 cargo run 启动桌面端';
-    document.title = current.title + ' — TechWriter';
+    setDocTitle(current.title);
     annotations.load(loadAnnotations());
     loadTermTables();
     loadTermStyle();
@@ -2499,7 +2541,7 @@
       ? (remoteKindPrefix + current.remote.label)
       : (current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path));
     docPath.title = current.remote ? current.remote.label : (current.temp ? (current.fileName || current.title) : cleanPath(current.path));
-    document.title = current.title + ' — TechWriter';
+    setDocTitle(current.title);
     if (!current.temp && !current.remote) {
       workspace.reveal(current.path);
       workspace.setActive(current.path);
@@ -2895,7 +2937,7 @@
     docTitle.textContent = '未打开文档';
     docPath.textContent = '打开文件夹或选择一份文档';
     docPath.title = '';
-    document.title = 'TechWriter';
+    setDocTitle('');
     outline.clear();
     hideStickyHead();
     invalidateStickyHeadings();
@@ -3466,12 +3508,15 @@
           current.remote.size = written ? written.size : baseS;
           dirty = false;
           setStatus('已保存', false);
+          /* QF-1：远端保存成功 → 同源刷新窗口标题（去 * 前缀）并立即落地 */
+          setDocTitle(current.title);
+          flushDocTitle();
           if (!remoteCode) {
             var remoteTitle = titleFromMarkdown(remoteMd, current.remote.path);
             if (remoteTitle && remoteTitle !== current.title) {
               current.title = remoteTitle;
               docTitle.textContent = remoteTitle;
-              document.title = remoteTitle + ' — TechWriter';
+              setDocTitle('远程：' + remoteTitle);
             }
           }
         }
@@ -3526,7 +3571,7 @@
       docTitle.textContent = current.title;
       docPath.textContent = displayPath(importedPath);
       docPath.title = cleanPath(importedPath);
-      document.title = current.title + ' — TechWriter';
+      setDocTitle(current.title);
       store('sf-desk-last', importedPath);
       if (!isCodeDoc()) refreshKbAfterSave(importedPath, tempMd);
       setStatus('已保存', false);
@@ -3551,12 +3596,15 @@
         dirty = false;
         setStatus('已保存', false);
       }
+      /* QF-1：本地保存成功（含「内容未变」与「已写入」两条分支）→ 同源刷新窗口标题并立即落地 */
+      setDocTitle(current.title);
+      flushDocTitle();
       if (!code) {
         var title = titleFromMarkdown(md, current.path);
         if (title && title !== current.title) {
           current.title = title;
           docTitle.textContent = title;
-          document.title = title + ' — TechWriter';
+          setDocTitle(title);
         }
       }
       var tab = findTab(current.path);
@@ -12010,7 +12058,7 @@
       current.dir = SF.dirname(current.path);
       if (!isDir && currentWasBaseTitle) current.title = newBase;
       docTitle.textContent = current.title;
-      document.title = current.title + ' — TechWriter';
+      setDocTitle(current.title);
       docPath.textContent = displayPath(current.path);
       docPath.title = cleanPath(current.path);
       store('sf-desk-last', current.path);

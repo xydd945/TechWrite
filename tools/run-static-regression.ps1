@@ -1,10 +1,5 @@
-# TechWriter 静态回归全量跑批（tools/test-*.js，30 套；只读产品代码）
-#
-# 用途：qa 在每次修复后跑一遍，输出每套 PASS/FAIL/超时；作为「不破坏既有行为」的静态门禁。
-# 说明：
-#   - 不需要 WebView2 / 网络（个别用例自带假 Tauri 后端或本地 server；若因环境失败会显式标注）。
-#   - 本脚本只写 .tmp-build/qa/regression/ 下的日志与 JSON；不改任何产品文件。
-#   - 用法（仓库根目录）：pwsh -ExecutionPolicy Bypass -File tools\run-static-regression.ps1
+﻿# TechWriter 闈欐€佸洖褰掑叏閲忚窇鎵癸紙tools/test-*.js锛?0 濂楋紱鍙浜у搧浠ｇ爜锛?#
+# 鐢ㄩ€旓細qa 鍦ㄦ瘡娆′慨澶嶅悗璺戜竴閬嶏紝杈撳嚭姣忓 PASS/FAIL/瓒呮椂锛涗綔涓恒€屼笉鐮村潖鏃㈡湁琛屼负銆嶇殑闈欐€侀棬绂併€?# 璇存槑锛?#   - 涓嶉渶瑕?WebView2 / 缃戠粶锛堜釜鍒敤渚嬭嚜甯﹀亣 Tauri 鍚庣鎴栨湰鍦?server锛涜嫢鍥犵幆澧冨け璐ヤ細鏄惧紡鏍囨敞锛夈€?#   - 鏈剼鏈彧鍐?.tmp-build/qa/regression/ 涓嬬殑鏃ュ織涓?JSON锛涗笉鏀逛换浣曚骇鍝佹枃浠躲€?#   - 鐢ㄦ硶锛堜粨搴撴牴鐩綍锛夛細pwsh -ExecutionPolicy Bypass -File tools\run-static-regression.ps1
 param(
   [int]$TimeoutSec = 120,
   [string[]]$Only = @()
@@ -38,13 +33,15 @@ foreach ($f in $files) {
   $timedOut = $false
   try {
     $p = [System.Diagnostics.Process]::Start($psi)
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
       $timedOut = $true
       try { $p.Kill() } catch { }
       try { $p.WaitForExit(5000) | Out-Null } catch { }
     }
-    $stdout = $p.StandardOutput.ReadToEnd()
-    $stderr = $p.StandardError.ReadToEnd()
+    try { $stdout = $outTask.Result } catch { $stdout = "" }
+    try { $stderr = $errTask.Result } catch { $stderr = "" }
     $code = if ($timedOut) { -1 } else { $p.ExitCode }
   } catch {
     $stdout = ''
@@ -54,7 +51,7 @@ foreach ($f in $files) {
   $sw.Stop()
   Set-Content -Path $log -Value ($stdout + "`n[stderr]`n" + $stderr) -Encoding UTF8
   $status = if ($timedOut) { 'TIMEOUT' } elseif ($code -eq 0) { 'PASS' } else { 'FAIL' }
-  $tail = (($stdout -split "`n") | Where-Object { $_ -match 'PASS=|FAIL=|SUITES=|全部通过|通过|failed' } | Select-Object -Last 2) -join ' | '
+  $tail = (($stdout -split "`n") | Where-Object { $_ -match 'PASS=|FAIL=|SUITES=|鍏ㄩ儴閫氳繃|閫氳繃|failed' } | Select-Object -Last 2) -join ' | '
   if ($tail.Length -gt 220) { $tail = $tail.Substring($tail.Length - 220) }
   $rows += [pscustomobject]@{ Suite = $name; Status = $status; ExitCode = $code; Ms = $sw.ElapsedMilliseconds; Tail = $tail }
   Write-Host ("{0,-6} {1,-32} exit={2} {3}ms" -f $status, $name, $code, $sw.ElapsedMilliseconds)
@@ -63,9 +60,9 @@ foreach ($f in $files) {
 $summary = [pscustomobject]@{
   generatedAt = (Get-Date).ToString('o')
   total = $rows.Count
-  pass = ($rows | Where-Object Status -eq 'PASS').Count
-  fail = ($rows | Where-Object Status -eq 'FAIL').Count
-  timeout = ($rows | Where-Object Status -eq 'TIMEOUT').Count
+  pass = @($rows | Where-Object Status -eq 'PASS').Count
+  fail = @($rows | Where-Object Status -eq 'FAIL').Count
+  timeout = @($rows | Where-Object Status -eq 'TIMEOUT').Count
   rows = $rows
 }
 $json = Join-Path $qa 'regression-summary.json'
@@ -74,3 +71,4 @@ Write-Host ''
 Write-Host ("TOTAL={0} PASS={1} FAIL={2} TIMEOUT={3}" -f $summary.total, $summary.pass, $summary.fail, $summary.timeout)
 Write-Host ("JSON -> {0}" -f $json)
 if ($summary.fail -gt 0 -or $summary.timeout -gt 0) { exit 1 } else { exit 0 }
+

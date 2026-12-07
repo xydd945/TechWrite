@@ -360,12 +360,12 @@ async function main() {
         Object.defineProperty(dw, 'innerWidth', { configurable: true, value: 940 });
         Object.defineProperty(dw, 'innerHeight', { configurable: true, value: 600 });
         let mh = dw.SF.dock._metrics();
-        assert.strictEqual(mh.vh, 508, '940×600 的 H 应为 508：' + mh.vh);
-        assert.strictEqual(mh.editorMinH, 295, '940×600 编辑区最小高应为 295：' + mh.editorMinH);
+        assert.strictEqual(mh.vh, 560, '940×600 的 H 应为 560（chrome 40：DOCK_TOP=40）：' + mh.vh);
+        assert.strictEqual(mh.editorMinH, 320, '940×600 编辑区最小高应为 320：' + mh.editorMinH);
         Object.defineProperty(dw, 'innerWidth', { configurable: true, value: 1440 });
         Object.defineProperty(dw, 'innerHeight', { configurable: true, value: 835 });
         mh = dw.SF.dock._metrics();
-        assert.strictEqual(mh.vh, 743, '1440×835 的 H 应为 743：' + mh.vh);
+        assert.strictEqual(mh.vh, 795, '1440×835 的 H 应为 795（chrome 40：DOCK_TOP=40）：' + mh.vh);
         assert.strictEqual(mh.editorMinH, 320, '1440×835 编辑区最小高应为 320：' + mh.editorMinH);
       } finally {
         Object.defineProperty(dw, 'innerHeight', { configurable: true, value: originalH });

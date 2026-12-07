@@ -22,10 +22,11 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{
   transition:none!important;animation:none!important;scroll-behavior:auto!important}
 
-/* ---------- top bar ---------- */
-#appbar{position:fixed;top:0;left:0;right:0;height:56px;z-index:90;display:flex;align-items:center;
-  gap:10px;padding:0 14px;background:var(--paper);border-bottom:1px solid var(--line);
-  font-family:var(--font-serif)}
+/* ---------- top bar（⑥ 单行 titlebar 40px，替代原 #appbar 56px + #tabbar 36px = 92px） ---------- */
+:root{--chrome-h:40px}
+#tabbar{position:fixed;top:0;left:0;right:0;right:0;height:var(--chrome-h);z-index:90;display:flex;
+  align-items:center;gap:6px;padding:0 8px;background:var(--paper);border-bottom:1px solid var(--line);
+  font-family:var(--font-serif);overflow:hidden}
 #sb-toggle{flex:0 0 30px;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:3px;
   background:var(--paper);color:var(--ink-soft);cursor:pointer;position:relative}
 #sb-toggle::before{content:"";position:absolute;left:10px;top:9px;width:7px;height:7px;
@@ -34,21 +35,16 @@ html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce
 #sb-toggle:hover{color:var(--accent);border-color:var(--accent)}
 #sb-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 body.sb-hidden #sb-toggle::before{transform:rotate(-135deg);left:12px}
-.brand{font-size:12.5px;font-weight:700;letter-spacing:.09em;color:var(--ink);white-space:nowrap;line-height:1.2}
-.brand span{display:block;font-size:9px;font-weight:400;letter-spacing:.2em;color:var(--ink-faint)}
-.doc-meta{min-width:120px;max-width:360px;flex:1;display:flex;flex-direction:column;justify-content:center;
-  padding:0 4px;overflow:hidden}
-.doc-line{display:flex;align-items:baseline;gap:9px;min-width:0}
-#doc-title{font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
-#doc-path{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  line-height:1.5}
-#save-status{font-size:10.5px;color:var(--ink-faint);white-space:nowrap}
+#doc-title{flex:0 1 auto;max-width:320px;font-size:13.5px;font-weight:600;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#doc-path,#doc-author,.doc-author{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.doc-author{display:inline-flex;align-items:center;gap:4px;max-width:220px}
+.doc-author .sf-avatar{width:14px;height:14px;font-size:7px;flex:0 0 14px}
+.doc-foot-meta{display:inline-flex;align-items:center;gap:10px;min-width:0;flex:1;
+  margin-left:12px;overflow:hidden}
+#save-status{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;flex:0 0 auto}
 #save-status.dirty{color:var(--accent)}
-.doc-author{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink-faint);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
-.doc-author .sf-avatar{width:16px;height:16px;font-size:8px;flex:0 0 16px}
-.doc-author span{overflow:hidden;text-overflow:ellipsis}
 .spacer{flex:1}
 #rb-toggle{flex:0 0 30px;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:3px;
   background:var(--paper);color:var(--ink-soft);cursor:pointer;position:relative}
@@ -100,7 +96,7 @@ body.rb-hidden #rb-toggle{color:var(--ink-faint)}
 .theme-pick select:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
 
 /* ---------- activity bar ---------- */
-#activitybar{position:fixed;top:56px;left:0;bottom:0;width:var(--abw);z-index:86;display:flex;
+#activitybar{position:fixed;top:var(--chrome-h);left:0;bottom:0;width:var(--abw);z-index:86;display:flex;
   flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--sidebar);
   border-right:1px solid var(--line)}
 .activity{position:relative;flex:0 0 auto;width:48px;min-height:46px;border:0;border-radius:4px;
@@ -125,7 +121,7 @@ body.rb-hidden #rb-toggle{color:var(--ink-faint)}
 /* ---------- information sidebar view ---------- */
 #info-panel .info-panel{flex:1;min-height:0;max-height:none;overflow-y:auto;padding:12px 13px 16px}
 #info-panel .info-content{max-height:none;overflow:visible;padding-right:0}
-#rb-resize{position:fixed;top:56px;bottom:0;right:var(--rbw);width:6px;margin-right:-3px;
+#rb-resize{position:fixed;top:var(--chrome-h);bottom:0;right:var(--rbw);width:6px;margin-right:-3px;
   z-index:87;cursor:col-resize;touch-action:none;background:transparent;transition:background .12s}
 #rb-resize::before{content:"";position:absolute;top:0;bottom:0;left:2px;width:1px;background:transparent}
 #rb-resize:hover,#rb-resize:focus-visible{background:var(--accent-bg);outline:0}
@@ -135,7 +131,7 @@ body.rb-resizing #rightbar,body.rb-resizing #main,
 body.rb-resizing #tabbar,body.rb-resizing #empty-state,body.rb-resizing #editor-scrollbar{transition:none!important}
 
 /* ---------- right toolbar (secondary sidebar) ---------- */
-#rightbar{position:fixed;top:56px;right:0;bottom:0;width:var(--rbw);z-index:80;display:flex;
+#rightbar{position:fixed;top:var(--chrome-h);right:0;bottom:0;width:var(--rbw);z-index:80;display:flex;
   flex-direction:column;background:var(--sidebar);border-left:1px solid var(--line);
   overflow:hidden;font-family:var(--font-serif);transition:transform .22s ease}
 body.rb-hidden #rightbar{transform:translateX(100%)}
@@ -190,6 +186,32 @@ body.rb-hidden #rightbar{transform:translateX(100%)}
 .release-item summary:hover{color:var(--accent)}
 .release-item ul{margin:2px 0 6px;padding-left:18px}
 .release-item li{margin:2px 0;line-height:1.65}
+/* ④ 帮助显示优化：目录锚点 / kbd / 更新日志折叠 / 窄窗不横向溢出 */
+.help-toc{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px;padding-bottom:8px;
+  border-bottom:1px solid var(--line-soft)}
+.help-toc a{font-size:11.5px;padding:3px 9px;border:1px solid var(--line-soft);border-radius:999px;
+  color:var(--ink-soft);text-decoration:none;border-bottom:1px dotted var(--line-soft);white-space:nowrap}
+.help-toc a:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+.help-kbd{display:inline-block;padding:1px 5px;border:1px solid var(--line);border-bottom-width:2px;
+  border-radius:4px;background:var(--paper-2);color:var(--ink);
+  font:600 11.5px/1.5 var(--font-mono);white-space:nowrap}
+.help-kbd + .help-kbd{margin-left:2px}
+.help-table.help-keys{table-layout:fixed}
+.help-table.help-keys td:first-child{width:34%;white-space:normal;font-weight:400}
+.help-table.help-keys td:last-child{width:66%}
+#help-editor .settings-section{scroll-margin-top:10px}
+#help-editor .help-table{word-break:break-word}
+#help-editor details.help-changes{margin-top:8px;padding:6px 10px;border:1px solid var(--line-soft);
+  border-radius:6px;background:var(--paper-2)}
+#help-editor details.help-changes>summary{cursor:pointer;list-style:none;
+  font:700 12px/1.7 var(--font-serif);color:var(--ink)}
+#help-editor details.help-changes>summary::-webkit-details-marker{display:none}
+#help-editor details.help-changes>summary::before{content:'\25B8';display:inline-block;margin-right:6px;
+  color:var(--ink-faint);font-size:10px;transition:transform .15s ease}
+#help-editor details.help-changes[open]>summary::before{transform:rotate(90deg)}
+#help-editor .help-changes-body{max-height:34rem;overflow:auto;margin-top:6px;padding-right:4px}
+@media (max-width:760px){.help-toc{gap:4px}.help-toc a{font-size:11px;padding:2px 7px}
+  .help-kbd{font-size:11px}}
 .mini-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);cursor:pointer;
   font:600 11px/1 var(--font-serif);padding:5px 9px;border-radius:3px}
 .mini-btn:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
@@ -255,12 +277,10 @@ body.rb-hidden #rightbar{transform:translateX(100%)}
   #donate-editor .donate-foot{padding-left:18px;padding-right:18px;flex-direction:column;align-items:flex-start}
 }
 
-/* ---------- tab bar ---------- */
-#tabbar{position:fixed;top:56px;left:calc(var(--abw) + var(--sboff));right:var(--rbw);height:36px;z-index:70;display:flex;
-  align-items:stretch;background:var(--paper-2);border-bottom:1px solid var(--line);
-  transition:left .22s ease,right .22s ease}
-body.sb-hidden #tabbar{left:var(--abw)}
-body.rb-hidden #tabbar{right:0}
+/* ---------- tab bar（并进 40px titlebar：flex 行内排布，不再单独定位） ---------- */
+#tabs{flex:1 1 auto;display:flex;overflow-x:auto;overflow-y:hidden;min-width:0;align-self:stretch;
+  scrollbar-width:none}
+.tab{align-self:stretch}
 #tabs{display:flex;overflow-x:auto;overflow-y:hidden;min-width:0;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
 .tab{display:flex;align-items:center;gap:6px;min-width:112px;max-width:212px;padding:0 5px 0 10px;
@@ -289,7 +309,7 @@ body.rb-hidden #tabbar{right:0}
 .tab.temp.active .tab-title,.tab.temp.active .tab-kind{color:#b7791f}
 
 /* ---------- sidebar ---------- */
-#sidebar{position:fixed;top:56px;left:var(--abw);bottom:0;width:var(--sbw);z-index:80;display:flex;
+#sidebar{position:fixed;top:var(--chrome-h);left:var(--abw);bottom:0;width:var(--sbw);z-index:80;display:flex;
   flex-direction:column;background:var(--sidebar);border-right:1px solid var(--line);
   transition:transform .22s ease;font-family:var(--font-serif);
   /* 把侧栏的重排/重绘限制在自己的盒子里，拖拽时不影响正文与工具栏。 */
@@ -304,7 +324,7 @@ body.sb-hidden #sidebar{transform:translateX(-100%)}
 #side-collapse:hover{color:var(--accent);border-color:var(--line);background:var(--accent-bg)}
 #side-body{flex:1;min-height:0;display:flex;flex-direction:column}
 #side-body>.side-panel,#rb-panel-host>.side-panel,#rb-panel-host>#control-panel{flex:1;min-height:0}
-#sb-resize{position:fixed;top:56px;bottom:0;left:calc(var(--abw) + var(--sbw));width:6px;margin-left:-3px;
+#sb-resize{position:fixed;top:var(--chrome-h);bottom:0;left:calc(var(--abw) + var(--sbw));width:6px;margin-left:-3px;
   z-index:81;cursor:col-resize;touch-action:none}
 #sb-resize:hover,#sb-resize:focus{outline:none;background:var(--accent-bg)}
 body.sb-hidden #sb-resize{display:none}
@@ -729,7 +749,7 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
 #kb-panel:fullscreen .kb-canvas-wrap{background-color:#f7fafb}
 
 /* ---------- media viewer ---------- */
-#viewer-pane{position:fixed;top:92px;left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;
+#viewer-pane{position:fixed;top:var(--chrome-h);left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;
   display:flex;flex-direction:column;min-height:0}
 .viewer-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:8px 16px;border-bottom:1px solid var(--line-soft);background:var(--paper-2);
@@ -889,7 +909,7 @@ body.kind-media .doc-foot{display:none}
 .figures-actions button:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- main ---------- */
-#main{margin-left:calc(var(--abw) + var(--sboff));margin-right:calc(var(--rbw) + 12px);padding-top:92px;
+#main{margin-left:calc(var(--abw) + var(--sboff));margin-right:calc(var(--rbw) + 12px);padding-top:var(--chrome-h);
   transition:margin-left .22s ease,margin-right .22s ease;min-height:100%}
 body.sb-hidden #main{margin-left:var(--abw)}
 body.rb-hidden #main{margin-right:12px}
@@ -903,7 +923,7 @@ body.rb-hidden #main{margin-right:12px}
 #sel-count{color:var(--accent)}
 
 /* 粘性章节标题（Sticky Scroll）：仅占用 0 高度，不参与正文排版 */
-#sticky-head{position:sticky;top:92px;height:0;z-index:52;pointer-events:none;
+#sticky-head{position:sticky;top:var(--chrome-h);height:0;z-index:52;pointer-events:none;
   font-size:0;line-height:0}
 /* 停靠态：滚动根是编辑区面板本身（见「停靠态编辑区滚动根」），chrome 不在滚动区内，
    粘性标题必须贴窗格顶；若仍用 92px 会整体下沉一整个顶栏高度（H6）。 */
@@ -936,7 +956,7 @@ body.dock-mode #sticky-head{top:0}
   overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- view modes ---------- */
-#workspace.mode-source,#workspace.mode-split,#workspace.mode-code{display:flex;position:fixed;top:92px;
+#workspace.mode-source,#workspace.mode-split,#workspace.mode-code{display:flex;position:fixed;top:var(--chrome-h);
   left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;min-height:0}
 #workspace.mode-wysiwyg{display:block}
 .pane{min-width:0;min-height:0}
@@ -1060,7 +1080,7 @@ kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;bo
 #ctx-submenu.hidden{display:none}
 
 /* ---------- empty state ---------- */
-#empty-state{position:fixed;top:92px;left:calc(var(--abw) + var(--sboff));right:var(--rbw);bottom:0;z-index:40;
+#empty-state{position:fixed;top:var(--chrome-h);left:calc(var(--abw) + var(--sboff));right:var(--rbw);bottom:0;z-index:40;
   display:flex;align-items:center;justify-content:center;background:var(--paper);
   transition:left .22s ease,right .22s ease}
 body.sb-hidden #empty-state{left:var(--abw)}
@@ -1365,7 +1385,7 @@ figure.sf-wavedrom-invalid .sf-wavedrom-source{margin:0;padding:8px 10px;backgro
 }
 
 /* ---------- editor scrollbar (between content and right sidebar) ---------- */
-#editor-scrollbar{position:fixed;top:92px;right:var(--rbw);bottom:0;width:12px;z-index:79;
+#editor-scrollbar{position:fixed;top:var(--chrome-h);right:var(--rbw);bottom:0;width:12px;z-index:79;
   touch-action:none;user-select:none;transition:right .22s ease,opacity .15s ease}
 body.rb-hidden #editor-scrollbar{right:0}
 body.view-source #editor-scrollbar,body.view-split #editor-scrollbar,
@@ -1489,7 +1509,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 #help-editor .help-body>.settings-section:first-child{border-top:0}
 #help-editor .annot-editor-btns{flex:0 0 auto;margin-top:0;padding:12px 18px 16px;
   border-top:1px solid var(--line-soft)}
-#settings-editor,#help-editor{top:56px;bottom:56px;max-height:none;transform:translateX(-50%)}
+#settings-editor,#help-editor{top:var(--chrome-h);bottom:56px;max-height:none;transform:translateX(-50%)}
 #settings-editor .settings-head,#help-editor .help-head{position:sticky;top:0;z-index:2;
   background:var(--paper)}
 @media (max-height:700px){
@@ -1685,7 +1705,7 @@ body.kind-drawio .doc-foot,body.kind-circuit .doc-foot{display:none}
 /* 全宽标签：右栏隐去，顶栏不再为它留出 --rbw 的空白 */
 body.kind-drawio #tabbar,body.kind-circuit #tabbar{right:0}
 /* 画布面板直接钉在视口上，避免 100vh 偏差、页脚高度或滚动残留把画布挤短，露出底部黑框 */
-body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top:92px;
+body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top:var(--chrome-h);
   left:var(--pane-l);right:0;bottom:0;height:auto;max-height:none;z-index:60}
 
 /* ||剧透||：默认遮挡，点击后揭示；打印时直接可读。 */
@@ -1697,14 +1717,17 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .md-spoiler.revealed:focus-visible{outline-offset:1px}
 @media print{.md-spoiler{background:transparent!important;color:inherit!important;padding:0!important}}
 
-/* 图谱分级连线图例（结构 / 跨级 / 跨文档） */
-.kb-edge-legend{position:absolute;left:12px;bottom:10px;display:flex;gap:10px;align-items:center;
-  padding:4px 9px;border-radius:8px;background:rgba(255,253,248,.88);border:1px solid var(--line-soft);
-  font-size:11px;color:var(--ink-3);z-index:3;pointer-events:none;backdrop-filter:blur(2px)}
+/* 图谱分级连线图例（结构 / 跨级 / 跨文档）：随主题 token，字号 12px 保证可读 */
+.kb-edge-legend{position:absolute;left:12px;bottom:10px;display:flex;gap:12px;align-items:center;
+  padding:5px 10px;border-radius:6px;background:var(--paper-2);border:1px solid var(--line-soft);
+  font-size:12px;line-height:1.5;color:var(--ink-soft);z-index:3;pointer-events:none;
+  backdrop-filter:blur(2px)}
+/* 不支持 backdrop-filter 时不透明兜底，避免文字压在画布上不可读 */
+@supports not (backdrop-filter:blur(2px)){.kb-edge-legend{background:var(--paper)}}
 .kb-edge-legend.hidden{display:none}
 .kb-edge-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .kb-edge-swatch{display:inline-block;width:18px;height:0;border-top:2px solid}
-.kb-edge-swatch.structure{border-top-color:#c9c2b8;border-top-width:1.5px}
+.kb-edge-swatch.structure{border-top-color:var(--ink-faint);border-top-width:1.5px}
 .kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
 .kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}
 
@@ -2038,7 +2061,7 @@ body.dock-mode #tabbar{left:0!important;right:0!important;transition:none}
 /* 工具条占用 tabbar 右侧，文档标签区收缩并保持横向滚动 */
 body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 
-.dock-root{position:fixed;top:92px;left:0;right:0;bottom:0;z-index:60;
+.dock-root{position:fixed;top:var(--chrome-h);left:0;right:0;bottom:0;z-index:60;
   display:flex;min-height:0;background:var(--paper);border-top:1px solid var(--line)}
 /* dockview 主题变量对齐应用 token（亮/暗/阅读三套通用，C.7）。
    注意：主题类 .dockview-theme-* 挂在 .dv-shell 上并自带同名变量，必须在 shell 上覆盖
@@ -2071,9 +2094,10 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
   --dv-drag-over-border-color:var(--accent);
   --dv-edge-dock-indicator-color:var(--accent);
   --dv-floating-border:1px solid var(--line);
-  --dv-floating-group-border:none;
-  --dv-floating-box-shadow:0 6px 8px rgba(15,23,42,.14);
+  --dv-floating-group-border:1px solid var(--line);
+  --dv-floating-box-shadow:0 10px 28px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.10);
   --dv-floating-titlebar-height:24px;
+  --dv-floating-titlebar-radius:8px;
   --dv-floating-group-dragging-opacity:.94;
   --dv-transition-duration:0s}
 .dock-root>div{flex:1 1 auto;min-width:0;min-height:0;height:100%}
@@ -2115,8 +2139,23 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root .dv-drop-target-anchor{transition:none!important;animation:none!important;will-change:auto}
 .dock-root .dv-floating-overlay-host,.dock-root .dv-overlay-render-container{contain:layout paint}
 .dock-root .dv-resize-container{border:1px solid var(--line);border-radius:8px;overflow:hidden;
-  box-shadow:0 6px 8px rgba(15,23,42,.14);animation:none;transition:none}
+  box-shadow:0 10px 28px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.10);animation:none;transition:none}
 .dock-root .dv-resize-container.dv-resize-container-dragging{opacity:.94}
+/* ② 浮动框标题栏上圆角：走浮动框局部变量，不动全局 --dv-border-radius:0（组内保持直角） */
+.dock-root .dv-floating-titlebar{position:relative;
+  border-top-left-radius:var(--dv-floating-titlebar-radius,8px);
+  border-top-right-radius:var(--dv-floating-titlebar-radius,8px);padding-right:30px}
+/* ⑤ 防误触：浮动态标签的关闭 ×（20×20 热区与「按住标签拖动」完全重叠）不再显示；
+   关闭入口改为标题栏右侧 hover 按钮（下方）+ 标题栏右键菜单（dock.js） */
+body.dock-mode .dv-resize-container .dv-tab .dv-default-tab-action{display:none!important}
+.dock-float-close{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:18px;height:18px;padding:0;border:1px solid var(--line);border-radius:4px;
+  background:var(--paper);color:var(--ink-soft);font:12px/1 var(--font-mono);cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:2}
+.dock-root .dv-floating-titlebar:hover .dock-float-close,
+.dock-float-close:focus-visible{opacity:1;pointer-events:auto}
+.dock-float-close:hover{color:var(--accent);border-color:var(--accent)}
+.dock-float-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* 面板宿主：铺满 dockview 的渲染层；产品节点只在首次挂载时搬 1 次 */
 .dock-host.dock-pane{position:relative;width:100%;height:100%;display:flex;flex-direction:column;
@@ -2228,6 +2267,17 @@ body.dock-dragging .dv-tab{transition:none}
 /* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
 body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */
+/* ③ 控制面板层级：段标题右侧状态小字 + 可折叠子块（背景图） */
+.rb-state{margin-left:auto;font-size:10.5px;font-weight:400;letter-spacing:0;
+  color:var(--ink-faint);white-space:nowrap}
+.rb-section>.rb-title{display:flex;align-items:baseline;gap:8px}
+.rb-sub{margin-top:8px;border-top:1px dashed var(--line-soft);padding-top:6px}
+.rb-sub>summary{cursor:pointer;list-style:none;font-size:11px;color:var(--ink-soft);padding:2px 0}
+.rb-sub>summary::-webkit-details-marker{display:none}
+.rb-sub>summary::before{content:'\25B8';display:inline-block;margin-right:6px;color:var(--ink-faint);
+  font-size:9px;transition:transform .15s ease}
+.rb-sub[open]>summary::before{transform:rotate(90deg)}
+.rb-sub[open]>summary{color:var(--accent)}
 .health-panel-btn{white-space:nowrap}
 .health-report .health-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .health-report .health-title{font-size:13px;color:var(--accent)}

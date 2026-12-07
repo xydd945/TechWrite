@@ -208,6 +208,18 @@ window.SF.api = (function () {
     },
     remoteForwardList: function (sessionId) {
       return invoke('remote_forward_list', { sessionId: sessionId });
+    },
+    /* ⑥ 原生窗口标题（T1 最小方案：capabilities 已追加 core:window:allow-set-title）。
+       __TAURI__.window 不可用 / 未授权时静默失败，不影响 document.title。 */
+    setWindowTitle: function (title) {
+      try {
+        var win = window.__TAURI__ && window.__TAURI__.window;
+        if (!win || !win.getCurrentWindow) return Promise.resolve(false);
+        var p = win.getCurrentWindow().setTitle(String(title == null ? '' : title));
+        return Promise.resolve(p).then(function () { return true; }).catch(function () { return false; });
+      } catch (err) {
+        return Promise.resolve(false);
+      }
     }
   };
 })();

@@ -22,21 +22,14 @@
   <div class="open-progress-track"><span id="open-progress-fill"></span></div>
 </div>
 
-<header id="appbar">
+<!-- ⑥ 单行 titlebar（40px）：原 #appbar（56px）已取消，控件全部迁入本行；id/事件绑定不变。
+     文件信息同源显示在这行 + 原生窗口标题（setDocTitle/setWindowTitle），doc-path/doc-author 移到 .doc-foot。 -->
+<div id="tabbar" class="titlebar">
   <button id="sb-toggle" type="button" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"></button>
-  <div class="brand">Tech<span>WRITER</span></div>
-
-  <div class="doc-meta">
-    <div class="doc-line">
-      <span id="doc-title">未打开文档</span>
-      <span id="save-status" role="status" aria-live="polite">就绪</span>
-      <span id="doc-author" class="doc-author" title="文档作者"></span>
-    </div>
-    <div id="doc-path" class="doc-path">打开文件夹或选择一份文档</div>
-  </div>
-
-  <div class="spacer"></div>
-
+  <span id="doc-title" title="未打开文档">未打开文档</span>
+  <span id="save-status" role="status" aria-live="polite">就绪</span>
+  <div id="tabs" role="tablist" aria-label="打开的文件"></div>
+  <button id="btn-tab-new" class="tab-new" type="button" title="新建文档" aria-label="新建文档">+</button>
   <div class="nav-history" id="nav-history">
     <button id="btn-nav-history" type="button" title="浏览跳转历史（Alt+← 返回上一处）" aria-label="浏览跳转历史" aria-haspopup="true" aria-expanded="false">
       <span class="nav-history-icon" aria-hidden="true">↶</span>
@@ -44,13 +37,7 @@
     </button>
     <div id="nav-history-pop" class="nav-history-pop hidden" role="menu" aria-label="浏览跳转历史"></div>
   </div>
-
   <button id="rb-toggle" type="button" aria-expanded="true" aria-label="收起次级侧栏" title="收起次级侧栏"></button>
-</header>
-
-<div id="tabbar" role="tablist" aria-label="打开的文件">
-  <div id="tabs"></div>
-  <button id="btn-tab-new" class="tab-new" type="button" title="新建文档" aria-label="新建文档">+</button>
   <!-- 1.27 停靠布局工具条槽位（停靠态由 ui/js/dock.js 填充，不覆盖标签/内容） -->
   <div id="dock-tools" class="dock-tools hidden" role="toolbar" aria-label="停靠布局"></div>
 </div>
@@ -487,15 +474,18 @@
     <button id="rb-collapse" type="button" title="收起次级侧边栏" aria-label="收起次级侧边栏">›</button>
   </div>
 
+  <!-- ③ 控制面板：6 段 → 5 段（工作区含导出 / 视图 / 外观 / 布局与工具 / 设置与帮助）。
+       所有 id、type、data-* 与事件绑定保持不变（app.js/dock.js 均按 id 绑定）。 -->
   <div id="control-panel">
     <div class="rb-section">
       <div class="rb-title">工作区</div>
       <button id="btn-open-folder" class="rb-btn" type="button" title="选择工作区文件夹">打开文件夹</button>
       <button id="btn-new" class="rb-btn" type="button" title="新建 Markdown 文件">新建文档</button>
+      <button id="btn-export-html" class="rb-btn" type="button" title="导出为独立 HTML（同目录生成 .manifest.json）">导出 HTML</button>
     </div>
 
     <div class="rb-section">
-      <div class="rb-title">视图</div>
+      <div class="rb-title">视图<span id="rb-state-view" class="rb-state">当前：渲染</span></div>
       <div class="view-switch" role="tablist" aria-label="视图模式">
         <button type="button" data-view="wysiwyg" class="active" role="tab" aria-selected="true">渲染</button>
         <button type="button" data-view="source" role="tab" aria-selected="false">源码</button>
@@ -504,36 +494,34 @@
     </div>
 
     <div class="rb-section">
-      <div class="rb-title">导出</div>
-      <button id="btn-export-html" class="rb-btn" type="button">导出 HTML</button>
-    </div>
-
-    <div class="rb-section">
-      <div class="rb-title">主题</div>
+      <div class="rb-title">外观<span id="rb-state-theme" class="rb-state">主题：亮色</span></div>
       <select id="theme-select" class="rb-select" title="切换主题">
         <option value="light">亮色</option>
         <option value="dark">暗夜</option>
         <option value="reading">阅读</option>
       </select>
-      <div class="rb-bg-image">
-        <input id="bg-image-path" type="text" placeholder="背景图（绝对路径，可留空）" title="自定义全局背景图片">
-        <div class="rb-bg-actions">
-          <button id="btn-bg-image-apply" class="rb-btn" type="button">应用</button>
-          <button id="btn-bg-image-clear" class="rb-btn" type="button">清除</button>
+      <details class="rb-sub">
+        <summary>背景图</summary>
+        <div class="rb-bg-image">
+          <input id="bg-image-path" type="text" placeholder="背景图（绝对路径，可留空）" title="自定义全局背景图片">
+          <div class="rb-bg-actions">
+            <button id="btn-bg-image-apply" class="rb-btn" type="button">应用</button>
+            <button id="btn-bg-image-clear" class="rb-btn" type="button">清除</button>
+          </div>
         </div>
-      </div>
+      </details>
     </div>
 
     <div class="rb-section">
-      <div class="rb-title">工具</div>
+      <div class="rb-title">布局与工具<span id="rb-state-dock" class="rb-state">停靠：关</span></div>
       <button id="dock-toggle" class="rb-btn" type="button" title="停靠布局：面板可拖拽/分组/浮动；Ctrl+Alt+1~6 切组、Ctrl+Alt+R 重置、Ctrl+Alt+0 退出">停靠布局</button>
-        <button id="btn-calc" class="rb-btn" type="button" title="打开程序员计算器（进制 / 位运算）">程序员计算器…</button>
+      <button id="btn-calc" class="rb-btn" type="button" title="打开程序员计算器（进制 / 位运算）">程序员计算器…</button>
     </div>
 
     <div class="rb-section">
-      <div class="rb-title">偏好</div>
+      <div class="rb-title">设置与帮助</div>
       <button id="btn-settings" class="rb-btn" type="button" title="打开设置">设置…</button>
-      <button id="btn-help" class="rb-btn" type="button" title="查看快捷键、版本与项目信息">帮助与关于…</button>
+      <button id="btn-help" class="rb-btn" type="button" title="快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制">帮助与关于（快捷键 / 已知限制）</button>
     </div>
   </div>
 
@@ -616,6 +604,10 @@
 
   <footer class="doc-foot">
     <span id="foot-left">就绪</span>
+    <span class="doc-foot-meta">
+      <span id="doc-path" class="doc-path">打开文件夹或选择一份文档</span>
+      <span id="doc-author" class="doc-author" title="文档作者"></span>
+    </span>
     <span class="foot-right"><span id="sel-count"></span><span id="word-count"></span></span>
   </footer>
 </main>
@@ -1505,10 +1497,20 @@
     <button id="help-close-top" class="settings-close" type="button" aria-label="关闭帮助" title="关闭">×</button>
   </div>
   <div class="help-body">
-  <div class="settings-section">
+  <div class="settings-section" id="help-sec-start">
     <div class="settings-section-title">TechWriter <span id="help-version">v1.26.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
+  <!-- ④ 帮助目录：6+1 段锚点（窄窗口自动换行，不横向溢出） -->
+  <nav class="help-toc" aria-label="帮助目录">
+    <a href="#help-sec-start">开始</a>
+    <a href="#help-sec-keys">快捷键</a>
+    <a href="#help-sec-edit">渲染语法</a>
+    <a href="#help-sec-dock">停靠布局</a>
+    <a href="#help-sec-term">终端</a>
+    <a href="#help-sec-export">导出与交付</a>
+    <a href="#help-sec-limits">已知限制</a>
+  </nav>
   <div id="donate-editor" class="settings-section donate-in-help">
     <div class="settings-section-title">支持 TechWriter</div>
     <div class="donate-hero">
@@ -1537,24 +1539,96 @@
       <a href="https://gitee.com/wymvelyaten/tech-writer" id="donate-repo">Gitee 源码与更新</a>
     </div>
   </div>
-  <div class="settings-section">
-    <div class="settings-section-title">键盘与操作</div>
-    <table class="help-table">
-      <tr><td>Ctrl + S</td><td>保存当前文档</td></tr>
-      <tr><td>Ctrl + Z</td><td>撤销最近的图谱删除（焦点在画布/侧栏时；编辑器内仍为文字撤销）</td></tr>
-      <tr><td>Ctrl + W</td><td>关闭当前标签</td></tr>
-      <tr><td>Ctrl + 0</td><td>重置编辑区缩放</td></tr>
-      <tr><td>Ctrl + = / −</td><td>放大 / 缩小编辑区字号</td></tr>
-      <tr><td>Ctrl + 滚轮</td><td>缩放编辑区（界面框架不变）</td></tr>
-      <tr><td>/</td><td>在正文新行输入，调出命令面板</td></tr>
-      <tr><td>Ctrl + B / I / U</td><td>加粗 / 斜体 / 下划线（渲染、源码、并排视图）</td></tr>
-      <tr><td>Ctrl + V</td><td>粘贴截图，自动保存到 assets/</td></tr>
-      <tr><td>Alt + Shift + F</td><td>对齐文档中的 Markdown 表格列宽</td></tr>
-      <tr><td>Esc</td><td>关闭当前对话框</td></tr>
+  <div class="settings-section" id="help-sec-keys">
+    <div class="settings-section-title">快捷键</div>
+    <table class="help-table help-keys">
+      <tr><td><kbd class="help-kbd">Ctrl + S</kbd></td><td>保存当前文档</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + W</kbd></td><td>关闭当前标签</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Z</kbd></td><td>撤销（焦点在画布/侧栏时撤销图谱删除；编辑器内为文字撤销）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + 0</kbd></td><td>重置编辑区缩放</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + =</kbd> / <kbd class="help-kbd">Ctrl + −</kbd></td><td>放大 / 缩小编辑区字号</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + 滚轮</kbd></td><td>缩放编辑区（界面框架不变）</td></tr>
+      <tr><td><kbd class="help-kbd">/</kbd></td><td>在正文新行输入，调出命令面板</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + B</kbd></td><td>加粗（渲染 / 源码 / 并排视图）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + I</kbd></td><td>斜体</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + U</kbd></td><td>下划线</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + V</kbd></td><td>粘贴截图，自动保存到 assets/ 并插入图片语法</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + Shift + F</kbd></td><td>对齐文档中的 Markdown 表格列宽</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + ←</kbd></td><td>导航返回上一处跳转位置</td></tr>
+      <tr><td><kbd class="help-kbd">Esc</kbd></td><td>关闭当前对话框 / 取消浮层</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + 1…6</kbd></td><td>停靠布局：聚焦第 1–6 组（导航 / 数据 / 编辑 / 终端 / 工具 / 资源）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + ←/→</kbd></td><td>停靠布局：组内前后切换标签</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + 0</kbd></td><td>停靠布局：退出（16 面板还原到经典侧栏）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + M</kbd></td><td>停靠布局：最大化 / 还原当前组</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + F</kbd></td><td>停靠布局：浮动 / 收回当前面板</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Alt + R</kbd></td><td>停靠布局：重置为默认布局（写作预设）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + `</kbd></td><td>终端：新建本地终端（当前 shell）</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + Shift + `</kbd></td><td>终端：显示 / 隐藏终端面板</td></tr>
     </table>
   </div>
-  <div class="settings-section">
+
+  <div class="settings-section" id="help-sec-edit">
+    <div class="settings-section-title">渲染语法</div>
+    <table class="help-table">
+      <tr><td>视图</td><td>渲染（所见即所得）/ 源码（纯文本 + 行号）/ 并排（源码 + 实时预览）三视图切换；停靠态工具条与「控制」面板都有入口。</td></tr>
+      <tr><td>标题编号</td><td>设置 → 编辑器可开启自动编号（支持 1 / 1.1 / 罗马数字等样式），编号不写入 Markdown。</td></tr>
+      <tr><td>折叠</td><td>标题折叠按钮按层级收起正文，折叠状态不写回文档。</td></tr>
+      <tr><td>脚注</td><td><code>正文[^1]</code> + 文末 <code>[^1]: 说明</code>；渲染后为可点击上标。</td></tr>
+      <tr><td>图注</td><td><code>![图](pic.png)</code> 下一行 <code>*图 1 说明*</code>，导出时保留题注。</td></tr>
+      <tr><td>引用</td><td><code>&gt; 引用段落</code>；跨文档引用用 <code>[[文档#标题]]</code> 语法插入锚点链接。</td></tr>
+      <tr><td>表格</td><td>标准 Markdown 表格；<kbd class="help-kbd">Alt + Shift + F</kbd> 一键对齐列宽；右键可增删行列。</td></tr>
+      <tr><td>图表</td><td>mermaid 代码块、寄存器图（regmap 表）、WaveDrom 时序图（时钟 / 握手模板见正文右键菜单）。</td></tr>
+      <tr><td>标注 / 术语</td><td>划词后可建动态笔记与静态锚点；术语表整篇替换与引用需在渲染视图操作。</td></tr>
+    </table>
+  </div>
+
+  <div class="settings-section" id="help-sec-dock">
+    <div class="settings-section-title">停靠布局</div>
+    <table class="help-table">
+      <tr><td>启用</td><td>「控制 → 布局与工具 → 停靠布局」或 <kbd class="help-kbd">Ctrl + Alt + 1…6</kbd>；默认开启（localStorage <code>sf-desk-dock-enabled</code>）。</td></tr>
+      <tr><td>分组</td><td>固定 6 组 16 面板：导航 / 数据 / 编辑区 / 终端 / 工具 / 资源；拖标签可分栏或换组。</td></tr>
+      <tr><td>调整</td><td>拖 sash 调整列宽行高（视觉 4px、命中 8px）；组标题栏可最大化 / 浮动（浮窗 ≤3 个）。</td></tr>
+      <tr><td>浮窗</td><td>浮窗四边距视口 ≥8px；关闭用标题栏右侧 hover 出现的 ×，或右键标题栏「关闭此浮动组」（标签上的 × 已移除以免误触）。</td></tr>
+      <tr><td>预设</td><td>写作 / 校对 / 编码三套预设，切换保留 16 面板；<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置。</td></tr>
+      <tr><td>持久化</td><td>布局（schema v7）与关闭态自动保存；重载恢复；<kbd class="help-kbd">Ctrl + Alt + 0</kbd> 退出并把 16 个面板还原到经典侧栏/底部终端。</td></tr>
+    </table>
+  </div>
+
+  <div class="settings-section" id="help-sec-term">
+    <div class="settings-section-title">终端</div>
+    <table class="help-table">
+      <tr><td>本地终端</td><td><kbd class="help-kbd">Ctrl + `</kbd> 新建；shell 可选 PowerShell / cmd；<kbd class="help-kbd">Ctrl + Shift + `</kbd> 显示或隐藏面板。</td></tr>
+      <tr><td>退出清理</td><td>在终端里输入 <code>exit</code> 显示退出码并清理会话；关闭应用时统一回收子进程。</td></tr>
+      <tr><td>远程终端</td><td>「远程」面板用 Remote-SSH 连接（密码 / 密钥随 profile 保存），远端 shell 与本地同一套语法高亮与滚动。</td></tr>
+      <tr><td>注意事项</td><td>停靠态终端是「终端」组面板；退出停靠后回到经典底部终端，会话不重启。</td></tr>
+    </table>
+  </div>
+
+  <div class="settings-section" id="help-sec-export">
+    <div class="settings-section-title">导出与交付</div>
+    <table class="help-table">
+      <tr><td>导出 HTML</td><td>「控制 → 工作区 → 导出 HTML」生成独立单文件（内联样式、图片、图表），可在浏览器直接打开或交付评审。</td></tr>
+      <tr><td>清单文件</td><td>同目录生成 <code>.manifest.json</code>：appVersion、导出时间、源文件 sha256、git 提交号，便于评审留痕。</td></tr>
+      <tr><td>体积与指纹</td><td>体积随内联图片增长；如需分发请记录 manifest 中的 sha256 作为产物指纹。</td></tr>
+    </table>
+  </div>
+
+  <div class="settings-section" id="help-sec-limits">
+    <div class="settings-section-title">已知限制与反馈</div>
+    <table class="help-table">
+      <tr><td>1.28.0 渲染回归</td><td><b>已在 1.28.1 修复</b>：停靠态渲染视图曾因缺少滚动容器导致无法滚动 / 跳转 / 选中后半篇，现由编辑区面板承担滚动根（<code>#workspace overflow:auto</code>）。</td></tr>
+      <tr><td>验收口径</td><td>1.28.1 为条件性验收：真机未覆盖项（点击定位、右键菜单、窗口标题等）以发布说明列出的清单为准。</td></tr>
+      <tr><td>窗口标题</td><td>原生窗口标题与 <code>document.title</code> 同源：无文档 <code>TechWriter</code>、有文档 <code>标题 — TechWriter</code>、未保存前缀 <code>*</code>、远程 <code>远程：标题</code>、超 120 字符截断。</td></tr>
+      <tr><td>本轮不做</td><td>帮助内搜索、主题自定义色、面板预设按钮、终端/AI 快捷入口（见发布说明「不做清单」）。</td></tr>
+      <tr><td>反馈</td><td>问题与建议请提到 <a href="https://gitee.com/wymvelyaten/tech-writer">Gitee 仓库 Issues</a>，附版本号与复现步骤。</td></tr>
+    </table>
+  </div>
+  <div class="settings-section" id="help-sec-changes">
     <div class="settings-section-title">更新日志</div>
+    <!-- ④ 更新日志折叠：默认收起；展开后限高可滚，避免 440 行历史把页面撑长 -->
+    <details class="help-changes">
+      <summary>历史版本（v1.15.5 及更早；最新版本见 CHANGELOG.md）</summary>
+      <div class="help-changes-body">
     <div class="release-log">
       <details class="release-item" open>
         <summary>v1.15.5 · 2026-11-29</summary>
@@ -1993,8 +2067,10 @@
         </ul>
       </details>
     </div>
+      </div>
+    </details>
   </div>
-  <div class="settings-section">
+  <div class="settings-section" id="help-sec-more">
     <div class="settings-section-title">项目主页</div>
     <p class="settings-hint">源码与问题反馈：<a id="help-repo" href="https://gitee.com/wymvelyaten/tech-writer">gitee.com/wymvelyaten/tech-writer</a></p>
   </div>

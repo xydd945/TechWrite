@@ -26,7 +26,8 @@ window.SF.dock = (function () {
   var ENABLED_KEY = 'sf-desk-dock-enabled';
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
   var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
-  var DOCK_TOP = 92;              /* #header 56 + #tabbar 36（B.1） */
+  var DOCK_TOP = 40;              /* 顶部 chrome = 单行 titlebar 40px；与 ui/css/app.css 的 --chrome-h 同源，改则同改 */
+  var FLOAT_INSET = 8;            /* ② 浮窗与视口四边最小间距（VS Code 观感；只影响落点，不改存储结构） */
   var DRAG_CLASS = 'dock-dragging';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -126,7 +127,7 @@ window.SF.dock = (function () {
     hosts: {},
     attachFns: {},
     pending: {},
-    menus: { panels: null, presets: null, open: '' },
+    menus: { panels: null, presets: null, float: null, open: '' },
     saveTimer: 0,
     saveUrgent: false,
     presetGuard: 0,
@@ -545,8 +546,8 @@ window.SF.dock = (function () {
       var h = clamp(Number(pos.height) || 460, 200, Math.max(200, vh - 16));
       pos.width = w;
       pos.height = h;
-      pos.left = clamp(Number(pos.left) || 0, 0, Math.max(0, vw - w));
-      pos.top = clamp(Number(pos.top) || 0, 0, Math.max(0, vh - h));
+      pos.left = clamp(Number(pos.left) || 0, FLOAT_INSET, Math.max(FLOAT_INSET, vw - w - FLOAT_INSET));
+      pos.top = clamp(Number(pos.top) || 0, FLOAT_INSET, Math.max(FLOAT_INSET, vh - h - FLOAT_INSET));
     });
     return grid;
   }
@@ -726,18 +727,51 @@ window.SF.dock = (function () {
     scheduleSave(0);
     return true;
   }
+  function floatRectsOverlap(a, b) {
+    return !(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+             a.y + a.height <= b.y || b.y + b.height <= a.y);
+  }
+  function existingFloatRects() {
+    var out = [];
+    var groups = (state.api && state.api.groups) || [];
+    groups.forEach(function (group) {
+      var node = group && group.element;
+      if (!node || typeof node.getBoundingClientRect !== 'function') return;
+      var box = node.getBoundingClientRect();
+      if (!box || !box.width) return;
+      if (node.closest && !node.closest('.dv-resize-container')) return;
+      out.push({ x: box.left, y: box.top, width: box.width, height: box.height });
+    });
+    return out;
+  }
   function floatRect() {
     var vw = window.innerWidth || 1280;
     var vh = window.innerHeight || 800;
-    /* B.5：默认 720×460，最小 320×200，最大 90% 视口，居中偏右下 */
+    /* B.5：默认 720×460，最小 320×200，最大 90% 视口，居中偏右下；② 四边内缩 FLOAT_INSET */
     var w = Math.min(720, Math.max(320, Math.round(vw * 0.9)));
     var h = Math.min(460, Math.max(200, Math.round(vh * 0.9)));
-    return {
-      x: Math.round(Math.max(16, vw - w - 40)),
-      y: Math.round(Math.max(DOCK_TOP + 16, vh - h - 60)),
+    var minX = FLOAT_INSET;
+    var minY = DOCK_TOP + FLOAT_INSET;
+    var maxX = Math.max(minX, vw - w - FLOAT_INSET);
+    var maxY = Math.max(minY, vh - h - FLOAT_INSET);
+    var rect = {
+      x: Math.round(clamp(vw - w - 40, minX, maxX)),
+      y: Math.round(clamp(vh - h - 60, minY, maxY)),
       width: Math.round(w),
       height: Math.round(h)
     };
+    /* ② 与已有浮窗相交时向右下偏移 12px 重试（≤3 次），避免新浮窗完全盖住旧浮窗 */
+    var taken = existingFloatRects();
+    for (var i = 0; i < 3 && taken.length; i += 1) {
+      var hit = false;
+      for (var j = 0; j < taken.length; j += 1) {
+        if (floatRectsOverlap(rect, taken[j])) { hit = true; break; }
+      }
+      if (!hit) break;
+      rect.x = Math.round(clamp(rect.x + 12, minX, maxX));
+      rect.y = Math.round(clamp(rect.y + 12, minY, maxY));
+    }
+    return rect;
   }
   function toggleFloat() {
     var api = state.api;
@@ -962,6 +996,98 @@ window.SF.dock = (function () {
     var first = menu.querySelector('button:not([disabled])');
     if (first && typeof first.focus === 'function') first.focus();
   }
+  /* ---------- ⑤ 浮动组关闭（防误触 C-B）：标题栏 hover × + 右键菜单 ----------
+     浮动态标签上的关闭 ×（20×20 热区）与「按住标签拖动」完全重叠，是误关的主因：
+     已由 CSS 隐藏（body.dock-mode .dv-resize-container .dv-tab .dv-default-tab-action）。
+     这里把关闭入口搬到浮动框标题栏右侧：默认 opacity:0/pointer-events:none，hover 或
+     键盘聚焦才可用；另提供右键菜单兜底，保证"仍可关闭"。 */
+  function groupOfElement(el) {
+    var groups = (state.api && state.api.groups) || [];
+    for (var i = 0; i < groups.length; i += 1) {
+      var node = groups[i] && groups[i].element;
+      if (node && (node === el || (node.contains && node.contains(el)))) return groups[i];
+    }
+    return null;
+  }
+  function groupLabel(group) {
+    var panel = group && group.panels && group.panels[0];
+    var def = panel ? defOf(panel.id) : null;
+    return def ? def.title : (panel ? panel.id : '浮动组');
+  }
+  function closeFloatingGroup(group) {
+    if (!group) return false;
+    var panels = (group.panels || []).slice();
+    if (!panels.length) return false;
+    var label = groupLabel(group);
+    panels.forEach(function (panel) {
+      try { panel.api.close(); } catch (err) { warn('关闭浮动面板失败', err); }
+    });
+    /* 降级文案（spec A.5 步 3 允许）：toast 无 action 参数时提示从「面板 ▾」重开 */
+    toast('已关闭「' + label + '」，可从「面板 ▾」重新打开');
+    scheduleSave(0);
+    return true;
+  }
+  function hideFloatMenu() {
+    var menu = state.menus.float;
+    if (menu) menu.classList.add('hidden');
+  }
+  function showFloatMenu(event, group) {
+    closeMenus();
+    var menu = state.menus.float;
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.className = 'dock-menu dock-menu-float hidden';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', '浮动组');
+      menu.style.position = 'fixed';
+      document.body.appendChild(menu);
+      state.menus.float = menu;
+    }
+    menu.innerHTML = '';
+    var item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = '关闭此浮动组';
+    item.addEventListener('click', function () {
+      hideFloatMenu();
+      closeFloatingGroup(group);
+    });
+    menu.appendChild(item);
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 800;
+    menu.style.left = Math.round(Math.min(event.clientX, Math.max(0, vw - 210))) + 'px';
+    menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 90))) + 'px';
+    menu.classList.remove('hidden');
+  }
+  function decorateFloatingGroups() {
+    if (!state.active) return;
+    var bars = document.querySelectorAll('.dock-root .dv-resize-container .dv-floating-titlebar');
+    for (var i = 0; i < bars.length; i += 1) {
+      var bar = bars[i];
+      if (bar.getAttribute('data-float-decorated')) continue;
+      bar.setAttribute('data-float-decorated', '1');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dock-float-close';
+      btn.setAttribute('aria-label', '关闭浮动组');
+      btn.title = '关闭浮动组（也可右键标题栏）';
+      btn.textContent = '×';
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeFloatingGroup(groupOfElement(this));
+      });
+      bar.appendChild(btn);
+      bar.addEventListener('contextmenu', function (event) {
+        var group = groupOfElement(this);
+        if (!group) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showFloatMenu(event, group);
+      });
+    }
+  }
+
   function updateToolbar() {
     var count = apiPanels().length;
     if (state.exitBtn) state.exitBtn.textContent = '退出停靠布局 [' + count + ']';
@@ -985,6 +1111,8 @@ window.SF.dock = (function () {
       var floating = isFloating(state.api && state.api.activePanel);
       state.floatBtn.textContent = floating ? '收回' : '浮动';
     }
+    /* ⑤ 每次工具条刷新顺带补齐浮动框标题栏的关闭按钮（幂等：data-float-decorated） */
+    decorateFloatingGroups();
   }
 
   /* ---------- 键鼠事件（C.6） ---------- */
@@ -1208,6 +1336,10 @@ window.SF.dock = (function () {
     state.viewBtns = [];
     state.menus.panels = null;
     state.menus.presets = null;
+    if (state.menus.float && state.menus.float.parentNode) {
+      state.menus.float.parentNode.removeChild(state.menus.float);
+    }
+    state.menus.float = null;
     state.menus.open = '';
     state.hosts = {};
     state.attachFns = {};
