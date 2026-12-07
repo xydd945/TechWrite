@@ -51,6 +51,8 @@
 <div id="tabbar" role="tablist" aria-label="打开的文件">
   <div id="tabs"></div>
   <button id="btn-tab-new" class="tab-new" type="button" title="新建文档" aria-label="新建文档">+</button>
+  <!-- 1.27 停靠布局工具条槽位（停靠态由 ui/js/dock.js 填充，不覆盖标签/内容） -->
+  <div id="dock-tools" class="dock-tools hidden" role="toolbar" aria-label="停靠布局"></div>
 </div>
 
 <nav id="activitybar" aria-label="活动栏">
@@ -524,7 +526,7 @@
 
     <div class="rb-section">
       <div class="rb-title">工具</div>
-      <button id="dock-toggle" class="rb-btn" type="button" title="把侧栏/终端/计算器变成可拖拽停靠面板（实验）">停靠布局（实验）</button>
+      <button id="dock-toggle" class="rb-btn" type="button" title="停靠布局：面板可拖拽/分组/浮动；Ctrl+Alt+1~6 切组、Ctrl+Alt+R 重置、Ctrl+Alt+0 退出">停靠布局</button>
         <button id="btn-calc" class="rb-btn" type="button" title="打开程序员计算器（进制 / 位运算）">程序员计算器…</button>
     </div>
 

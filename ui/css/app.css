@@ -1998,67 +1998,188 @@ body.term-resizing{cursor:ns-resize;user-select:none}
 #code-lines{white-space:pre;text-align:right;overflow:hidden;
   padding:14px 8px 40px;line-height:1.75;
   font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale))}
-/* 1.26 实验：dockview 停靠布局 */
-body.dock-mode #activitybar,body.dock-mode #sidebar,body.dock-mode #rightbar{display:none}
-body.dock-mode #main{position:static}
-.dock-root{position:fixed;top:84px;left:0;right:0;bottom:0;z-index:60;background:var(--paper)}
-.dock-root .dock-panel-body{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column}
-.dock-root .dock-panel-body>#workspace,.dock-root .dock-panel-body>#workspace.mode-source{flex:1;min-height:0;position:relative}
-.dock-root .dock-panel-body>#terminal-panel{position:static;left:auto;right:auto;bottom:auto;height:100%;flex:1;box-shadow:none;border-top:0}
-.dock-root .dock-panel-body>#terminal-panel .terminal-resize{display:none}
-.dock-root .dock-panel-body>#calc-modal{position:static;inset:auto;width:100%;max-width:none;height:auto;max-height:none;border:0;box-shadow:none}
-.dock-root .side-panel{flex:1;min-height:0;overflow:auto}
-.dock-root .side-panel.hidden{display:flex}
-.dock-exit{position:fixed;top:92px;right:12px;z-index:80;padding:6px 12px;border-radius:8px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;
-  font:inherit;box-shadow:0 6px 18px var(--shadow)}
-.dock-exit:hover{border-color:var(--accent);color:var(--accent)}
-/* 1.26 dockview：让被搬运的面板在新容器里铺满 */
-.dock-host{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
-.dock-host>#workspace{position:static;flex:1;min-height:0;width:100%;height:100%}
-.dock-host .side-panel{flex:1;min-height:0;height:100%;overflow:auto}
-.dock-host #terminal-panel{position:static;left:auto;right:auto;bottom:auto;flex:1;min-height:0;height:100%;box-shadow:none;border-top:0}
-.dock-host #terminal-panel .terminal-resize{display:none}
-.dock-host #calc-modal{position:static;inset:auto;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
-.dock-exit{position:fixed;top:92px;right:12px;z-index:80;padding:6px 12px;border-radius:8px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;
-  font:inherit;box-shadow:0 6px 18px var(--shadow)}
-.dock-exit:hover{border-color:var(--accent);color:var(--accent)}
-.dock-float{top:132px}
+/* ---------- 1.27 停靠布局（dockview-core 8.11.1，本地 vendor / 完全离线） ----------
+   规格：docs/reports/2026-12-07-停靠布局重构需求规格.md B.1/B.3/C 章 + D.1 H7
+   - #tabbar 保留（停靠下仍可切换已打开文档）；工具条进 tabbar 右侧 .dock-tools 槽位，不覆盖内容
+   - dock 区从 92px（#header 56 + #tabbar 36）铺到底，取消旧的 84px 死带与 fixed 覆盖按钮
+   - .dv-* 无 transition/animation；浮动阴影模糊 ≤8px；无 filter/backdrop-filter；无常驻 will-change
+   - 面板宿主 .dock-host/.dock-pane 常驻：dockview defaultRenderer:'always' 保证内容不 detach */
+body.dock-mode #activitybar,
+body.dock-mode #sidebar,
+body.dock-mode #rightbar,
+body.dock-mode #sb-resize,
+body.dock-mode #rb-resize,
+body.dock-mode #editor-scrollbar,
+body.dock-mode #main{display:none!important}
+body.dock-mode #tabbar{left:0!important;right:0!important;transition:none}
+/* 工具条占用 tabbar 右侧，文档标签区收缩并保持横向滚动 */
+body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 
-/* dock 模式：让 dock 根独占内容区，避免 #main 白底盖住 */
-body.dock-mode #main,body.dock-mode #tabbar{display:none!important}
-body.dock-mode .dock-root{z-index:200}
+.dock-root{position:fixed;top:92px;left:0;right:0;bottom:0;z-index:60;
+  display:flex;min-height:0;background:var(--paper);border-top:1px solid var(--line)}
+/* dockview 主题变量对齐应用 token（亮/暗/阅读三套通用，C.7）。
+   注意：主题类 .dockview-theme-* 挂在 .dv-shell 上并自带同名变量，必须在 shell 上覆盖
+   （只写在 .dock-root 上会被 shell 自身的变量挡住，不生效）。 */
+.dock-root,
+.dock-root .dv-shell{
+  --dv-group-view-background-color:var(--paper);
+  --dv-tabs-and-actions-container-background-color:var(--paper-2);
+  --dv-activegroup-visiblepanel-tab-background-color:var(--paper);
+  --dv-activegroup-hiddenpanel-tab-background-color:transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color:var(--paper-2);
+  --dv-inactivegroup-hiddenpanel-tab-background-color:transparent;
+  --dv-activegroup-visiblepanel-tab-color:var(--accent);
+  --dv-activegroup-hiddenpanel-tab-color:var(--ink-2);
+  --dv-inactivegroup-visiblepanel-tab-color:var(--ink-soft);
+  --dv-inactivegroup-hiddenpanel-tab-color:var(--ink-faint);
+  --dv-tab-divider-color:var(--line-soft);
+  --dv-tabs-and-actions-container-height:30px;
+  --dv-tabs-and-actions-container-font-size:12px;
+  --dv-tab-font-size:12px;
+  --dv-tab-margin:0;
+  --dv-tab-border-radius:0;
+  --dv-tab-close-icon-size:12px;
+  --dv-border-radius:0;
+  --dv-separator-border:var(--line);
+  --dv-sash-color:transparent;
+  --dv-active-sash-color:var(--accent);
+  --dv-active-sash-transition-duration:0s;
+  --dv-drag-over-background-color:var(--accent-bg);
+  --dv-drag-over-border-color:var(--accent);
+  --dv-edge-dock-indicator-color:var(--accent);
+  --dv-floating-border:1px solid var(--line);
+  --dv-floating-group-border:none;
+  --dv-floating-box-shadow:0 6px 8px rgba(15,23,42,.14);
+  --dv-floating-titlebar-height:24px;
+  --dv-floating-group-dragging-opacity:.94;
+  --dv-transition-duration:0s}
+.dock-root>div{flex:1 1 auto;min-width:0;min-height:0;height:100%}
+.dock-root .dv-shell,.dock-root .dv-dockview{width:100%;height:100%}
 
-.dock-exit{z-index:300}
-
-/* dock 内容盒模型 */
-.dock-host{position:relative!important;width:100%;height:100%;overflow:hidden;display:flex;flex-direction:column}
-.dock-host>#workspace{position:relative!important;flex:1;min-height:0;height:100%;width:100%}
-.dock-host>#terminal-panel{position:relative!important;flex:1;min-height:0;height:100%}
-.dock-host .side-panel{height:100%;overflow:auto}
-
-/* dock 内所有被搬运面板：一律静态铺满所在分栏 */
-.dock-host>*{position:static!important;inset:auto!important;float:none!important;width:100%!important;
-  height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;
-  border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--paper)!important;
-  transform:none!important;z-index:auto!important;overflow:auto;flex:1 1 auto!important}
-
-/* dockview 容器高度兜底 */
-.dock-root{display:flex}
-.dock-root>div{flex:1;min-height:0;height:100%}
-.dock-root .dv-dockview,.dock-root .dv-shell{height:100%}
-
-/* dock 视觉对齐 */
-.dock-root{background:var(--paper);border-top:1px solid var(--line)}
-.dock-root .dv-tab{padding:6px 10px!important;font-size:12.5px!important;border-radius:6px 6px 0 0}
-.dock-root .dv-tabs-and-actions-container{background:var(--paper)!important;border-bottom:1px solid var(--line)!important}
+/* 标签：30px 高、44-120px 宽、ellipsis；活动标签 accent + 2px 下边框（C.5）。
+   dockview 的 tab 规则都在自己的 <style>（加载晚于 app.css）里，尺寸类属性用 !important
+   保证结果与作者意图一致（旧实现同做法），状态色走 --dv-* 变量。 */
+.dock-root .dv-tab{min-width:44px!important;max-width:120px;height:30px;padding:5px 6px!important;
+  font-size:12px!important;box-shadow:none;transition:none;border-radius:0}
+.dock-root .dv-tab .dv-default-tab .dv-default-tab-content{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dock-root .dv-tab.dv-active-tab{color:var(--accent)!important;box-shadow:inset 0 -2px 0 var(--accent)!important}
-.dock-root .dv-tab{color:var(--ink-2)!important}
-.dock-root .dv-content-container{background:var(--paper)!important}
-.dock-root .dv-floating-group{border:1px solid var(--line)!important;border-radius:10px!important;box-shadow:0 18px 48px rgba(15,23,42,.18)!important;overflow:hidden}
-.dock-root .dv-floating-group .dv-tabs-and-actions-container{border-radius:10px 10px 0 0!important}
-.dock-exit{font-size:12.5px;padding:5px 10px}
+.dock-root .dv-tab.dv-tab-dragging{opacity:.6}
+/* 关闭按钮：命中 20×20（C.4），编辑区不提供 ×（不可关闭） */
+.dock-root .dv-tab .dv-default-tab .dv-default-tab-action{width:20px;height:20px;min-width:20px;min-height:20px;
+  display:flex;align-items:center;justify-content:center;border-radius:4px}
+.dock-root .dv-tab[data-tab-panel-id="editor"] .dv-default-tab-action{display:none!important}
+.dock-root .dv-tabs-and-actions-container{height:30px;min-height:30px;max-height:30px;
+  border-bottom:1px solid var(--line);background:var(--paper-2)}
+.dock-root .dv-tabs-container{overflow-x:hidden;scrollbar-width:none}
+.dock-root .dv-tabs-container::-webkit-scrollbar{display:none}
+/* 8.11.1 的标签条外面还包了一层 .dv-scrollable（真正的横向滚动容器）：同样去掉滚动条（C.5） */
+.dock-root .dv-scrollable{overflow-x:hidden;scrollbar-width:none}
+.dock-root .dv-scrollable::-webkit-scrollbar{display:none}
+.dock-root .dv-content-container{background:var(--paper)}
+.dock-root .dv-groupview{transition:none;animation:none}
+
+/* sash：视觉 4px、命中区 8px（B.3），拖拽不淡入淡出（H7） */
+.dock-root .dv-split-view-container>.dv-sash-container>.dv-sash{background:transparent;transition:none}
+.dock-root .dv-split-view-container>.dv-sash-container>.dv-sash::after{content:'';position:absolute;inset:-2px}
+.dock-root .dv-split-view-container>.dv-sash-container>.dv-sash:hover,
+.dock-root .dv-split-view-container>.dv-sash-container>.dv-sash.dv-enabled:hover{background:var(--accent)}
+.dock-root .dv-split-view-container.dv-animation .dv-sash,
+.dock-root .dv-split-view-container.dv-animation .dv-view{transition:none;will-change:auto}
+
+/* 常驻渲染层：dockview 用 visibility 隐藏非活动面板，内容不需要搬来搬去（H1/H5） */
+.dock-root .dv-render-overlay{will-change:auto!important;transition:none!important;contain:layout paint}
+.dock-root .dv-drop-target-container,
+.dock-root .dv-drop-target-anchor{transition:none!important;animation:none!important;will-change:auto}
+.dock-root .dv-floating-overlay-host,.dock-root .dv-overlay-render-container{contain:layout paint}
+.dock-root .dv-resize-container{border:1px solid var(--line);border-radius:8px;overflow:hidden;
+  box-shadow:0 6px 8px rgba(15,23,42,.14);animation:none;transition:none}
+.dock-root .dv-resize-container.dv-resize-container-dragging{opacity:.94}
+
+/* 面板宿主：铺满 dockview 的渲染层；产品节点只在首次挂载时搬 1 次 */
+.dock-host.dock-pane{position:relative;width:100%;height:100%;display:flex;flex-direction:column;
+  overflow:hidden;background:var(--paper)}
+.dock-pane-body{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.dock-pane-body>*{position:relative!important;inset:auto!important;float:none!important;
+  width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;
+  margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:var(--paper)!important;transform:none!important;z-index:auto!important;
+  flex:1 1 auto!important;min-height:0}
+.dock-pane-body>.side-panel{overflow-y:auto;height:100%}
+.dock-pane-body>#terminal-panel{display:flex;flex-direction:column;overflow:hidden}
+.dock-pane-body>#terminal-panel .terminal-resize,
+.dock-pane-body>#terminal-panel .terminal-resize-grip{display:none}
+.dock-pane-body>#calc-modal{display:flex;flex-direction:column;overflow:auto;
+  left:auto!important;top:auto!important;right:auto!important;bottom:auto!important}
+.dock-pane-body>#agent-panel{display:flex;flex-direction:column;left:auto!important;top:auto!important;
+  right:auto!important;bottom:auto!important;max-height:none!important}
+.dock-pane-body>#viewer-pane{display:flex;flex-direction:column}
+.dock-pane-body>#drawio-pane,.dock-pane-body>#circuit-pane{display:flex;flex-direction:column}
+.dock-pane-body>#drawio-pane>iframe,.dock-pane-body>#circuit-pane>iframe{flex:1 1 auto;min-height:0;width:100%;border:0}
+
+/* 停靠态：单标签面板即使被业务代码加回 .hidden 也要保持可见（面板本身已在 dock 中）；
+   计算器例外——关闭时用 .dock-pane-note 占位（F-14） */
+body.dock-mode .dock-pane-body>#files-panel.hidden,
+body.dock-mode .dock-pane-body>#outline-panel.hidden,
+body.dock-mode .dock-pane-body>#figures-panel.hidden,
+body.dock-mode .dock-pane-body>#annot-panel.hidden,
+body.dock-mode .dock-pane-body>#terms-panel.hidden,
+body.dock-mode .dock-pane-body>#registers-panel.hidden,
+body.dock-mode .dock-pane-body>#annex-panel.hidden,
+body.dock-mode .dock-pane-body>#kb-panel.hidden,
+body.dock-mode .dock-pane-body>#refs-panel.hidden,
+body.dock-mode .dock-pane-body>#git-panel.hidden,
+body.dock-mode .dock-pane-body>#remote-panel.hidden,
+body.dock-mode .dock-pane-body>#control-panel.hidden,
+body.dock-mode .dock-pane-body>#terminal-panel.hidden,
+body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
+
+/* 关闭面板的停泊区：常驻 connected，不做巡检、不参与布局 */
+.dock-hold{display:none!important}
+
+/* 计算器关闭占位（F-14：不再出现空白面板） */
+.dock-pane-note{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:10px;background:var(--paper);
+  color:var(--ink-faint);font:12.5px/1.6 var(--font-serif)}
+.dock-pane-note.hidden{display:none!important}
+.dock-pane-note-btn{font:inherit;font-size:12px;padding:5px 12px;border:1px solid var(--line);
+  border-radius:6px;background:var(--paper-2);color:var(--ink);cursor:pointer}
+.dock-pane-note-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* 工具条：位于 #tabbar 右侧，36px 行内，不覆盖标签与内容（F-09/L4） */
+.dock-tools{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;
+  margin-left:auto;padding:0 8px;border-left:1px solid var(--line-soft);background:var(--paper-2)}
+.dock-tools.hidden{display:none!important}
+.dock-tool{font:inherit;font-size:11.5px;line-height:1;white-space:nowrap;cursor:pointer;
+  padding:5px 8px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink-2)}
+.dock-tool:hover{border-color:var(--accent);color:var(--accent);background:var(--paper)}
+.dock-tool:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.dock-tool[disabled]{opacity:.5;cursor:default}
+.dock-tool.dock-exit{color:var(--ink-soft);border-color:var(--line-soft)}
+.dock-tool.dock-exit:hover{color:var(--accent);border-color:var(--accent)}
+
+/* 工具条下拉菜单（面板 16 项 / 预设 3 项），键盘可达（C.6） */
+.dock-menu{position:absolute;top:calc(100% - 2px);right:6px;z-index:400;
+  min-width:186px;max-height:min(70vh,520px);overflow:auto;padding:6px;
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 6px 8px rgba(15,23,42,.14)}
+.dock-menu.hidden{display:none!important}
+.dock-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;
+  border:0;border-radius:5px;background:none;color:var(--ink);
+  font:inherit;font-size:12px;text-align:left;white-space:nowrap;cursor:pointer}
+.dock-menu button:hover{background:var(--accent-bg);color:var(--accent)}
+.dock-menu button[disabled]{opacity:.45;cursor:default}
+.dock-menu button[aria-checked="true"]{color:var(--accent)}
+.dock-menu button[aria-checked="true"]::before{content:'\2713';width:12px;flex:0 0 12px}
+.dock-menu button[aria-checked="false"]::before{content:'\00B7';width:12px;flex:0 0 12px;color:var(--ink-faint)}
+.dock-menu.dock-menu-presets button[aria-checked="true"]::before{content:'\25CF'}
+.dock-menu.dock-menu-presets button[aria-checked="false"]::before{content:'\25CB';color:var(--ink-faint)}
+
+/* 拖拽中：iframe 不吃指针（R4/C.1） */
+body.dock-dragging iframe{pointer-events:none!important}
+body.dock-dragging .dv-tab{transition:none}
+/* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
+body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */
 .health-panel-btn{white-space:nowrap}
 .health-report .health-head{display:flex;align-items:center;justify-content:space-between;gap:10px}

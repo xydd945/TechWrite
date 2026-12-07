@@ -801,7 +801,14 @@
   }
   initActivityBadges();
   function applyViews() {
-    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
+    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) {
+      /* 停靠态：16 个面板节点在 dock 宿主里，经典侧栏的搬移必须跳过（否则会把节点拽出 dock）。
+         但仍要通知 dock 同步工具条/菜单状态（F-17：停靠态联动不再整体早退）。 */
+      if (SF.dock.notifyClassicChange) {
+        try { SF.dock.notifyClassicChange(); } catch (err) { /* ignore */ }
+      }
+      return;
+    }
     var leftPanel = panelEl(leftView);
     var rightPanel = panelEl(rightView);
     var sideBody = document.getElementById('side-body');
@@ -15106,6 +15113,8 @@
   }
 
   window.SF.appActions = {
+    /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */
+    applyViews: function () { applyViews(); },
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,

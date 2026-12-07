@@ -108,7 +108,11 @@ window.SF.terminal = (function () {
   function showPanel() {
     if (!els.panel) return;
     els.panel.classList.remove('hidden');
-    if (document.body && state.dock === 'bottom' && !state.floating) document.body.classList.add('term-open');
+    /* 停靠布局下终端是 dock 面板的一部分，不能再用 body.term-open 给 #main 加底部内边距（F-18）。 */
+    var dockActive = !!(window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive());
+    if (document.body && state.dock === 'bottom' && !state.floating && !dockActive) {
+      document.body.classList.add('term-open');
+    }
   }
 
   function hidePanel() {
@@ -599,6 +603,12 @@ window.SF.terminal = (function () {
     syncDock();
     bindRemoteTermEvent();
     watchTheme();
+    /* 停靠布局：面板由隐藏转可见时重新 fit（C.9/F-18）。事件驱动，不引入定时器轮询。 */
+    document.addEventListener('sf:dock-panel-shown', function (event) {
+      var detail = event && event.detail;
+      if (!detail) return;
+      if (detail.id === 'terminal' || detail.id === 'remote') scheduleFit();
+    });
   }
 
   document.addEventListener('DOMContentLoaded', function () { init(); });

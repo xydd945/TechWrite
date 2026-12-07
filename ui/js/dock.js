@@ -1,342 +1,1291 @@
-/* TechWriter 停靠布局（1.26 实验，dockview-core / MIT）
+/* TechWriter 停靠布局（1.27 重构；dockview-core 8.11.1 / MIT，本地 vendor，离线）
  *
- * 交互对齐 Smart UI 的 Docking Layout：
- * - 四条边的吸附落点由 dockview 内置（拖标签到边缘高亮）
- * - 浮动组（floating group）可拖动/缩放
- * - 布局 JSON 持久化（localStorage）
- * - 标签溢出由 dockview 的 overflow 处理
+ * 设计要点（对应 docs/reports/2026-12-07-停靠布局重构需求规格.md 的 H1-H8）：
+ *   1) 常驻渲染：createDockview({defaultRenderer:'always'})，dockview 把每个面板的内容留在
+ *      DOM（.dv-render-overlay，非活动用 visibility:hidden 隐藏）→ 标签切换/拖拽期间
+ *      16 个产品节点父链变更 = 0（H1/H5），不需要暂存区与巡检。
+ *   2) 布局回调只置脏：onDidLayoutChange 里不读 DOM、不 toJSON、不写 localStorage（H4）；
+ *      持久化由 scheduleSave() 300ms 防抖 + 宏任务完成，拖拽中 0 次写入（H3）。
+ *   3) 无定时器巡检：没有 setInterval / 600ms 巡检；节点首次挂载由 componentFactory 与
+ *      onDidActivePanelChange 驱动（事件驱动，H2）。
+ *   4) 关闭可逆：关闭 = api.removePanel()，产品节点搬进常驻 #dock-hold（仍 connected），
+ *      面板菜单可重开，hidden 集合写入持久化（H8）。
+ *   5) 退出还原：先置 active=false → dispose dockview → 按「原始父节点 + 原始下一个兄弟」
+ *      反序还原 16 个节点（含 editor extras）与 hidden/aria-modal，残留 DOM = 0。
  *
- * 实现方式：只搬运现有 DOM 节点，不重建界面；关闭时还原父节点与 hidden。
+ * 对外接口：enable / disable / toggle / isActive / available /
+ *          resetLayout / applyPreset / openPanel / closePanel /
+ *          getLayoutSnapshot / stats / notifyClassicChange / _api（诊断用）
  */
 'use strict';
 window.SF = window.SF || {};
 window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
-  var LAYOUT_VERSION = 6; /* v6：修复前的停靠版本会把残缺布局（如 6 面板）存下来，升版强制丢弃重建 */
-  var state = { api: null, root: null, active: false, moved: [], exitBtn: null, saved: null, stash: null, sweepTimer: null, components: {}, mediaStyle: null };
+  var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
+  var ENABLED_KEY = 'sf-desk-dock-enabled';
+  var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
+  var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
+  var DOCK_TOP = 92;              /* #header 56 + #tabbar 36（B.1） */
+  var DRAG_CLASS = 'dock-dragging';
 
-  var PANELS = [
-    { id: 'files', title: '文件', node: 'files-panel' },
-    { id: 'outline', title: '大纲', node: 'outline-panel' },
-    { id: 'figures', title: '图表', node: 'figures-panel' },
-    { id: 'annot', title: '标注', node: 'annot-panel' },
-    { id: 'terms', title: '术语', node: 'terms-panel' },
-    { id: 'registers', title: '寄存器', node: 'registers-panel' },
-    { id: 'annex', title: '附录', node: 'annex-panel' },
-    { id: 'kb', title: '图谱', node: 'kb-panel' },
-    { id: 'refs', title: '参考', node: 'refs-panel' },
-    { id: 'git', title: 'Git', node: 'git-panel' },
-    { id: 'remote', title: '远程', node: 'remote-panel' },
-    { id: 'control', title: '控制', node: 'control-panel' },
-    { id: 'agent', title: 'AI 助手', node: 'agent-panel' },
-    { id: 'calc', title: '计算器', node: 'calc-modal' },
-    { id: 'terminal', title: '终端', node: 'terminal-panel' },
-    { id: 'editor', title: '编辑区', node: 'workspace', extras: ['viewer-pane'] }
-  ];
+  var $ = function (id) { return document.getElementById(id); };
 
-  function $(id) { return document.getElementById(id); }
-  function available() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
-
-  /* 开启前先把全部面板节点登记一遍：dockview 可能在组件创建后被延迟销毁/移动，
-     若只在 componentFactory 里记，漏记的节点退出时就没有还原依据。 */
-  function rememberAll() {
-    PANELS.forEach(function (p) {
-      var node = $(p.node);
-      if (node) remember(node, p.id);
-    });
+  function warn(msg, err) {
+    try {
+      if (window.console && console.warn) console.warn('[dock] ' + msg + (err ? '：' + (err.message || err) : ''));
+    } catch (e) { /* ignore */ }
   }
-  /* 只记录第一次搬运前的原位置：同一面板被拖到别的组时 componentFactory 会再搬一次，
-     若每次都覆盖 parent，退出时就还原不回最初的容器。 */
+  function toast(msg) {
+    try { if (window.SF && SF.toast) SF.toast(msg); } catch (e) { /* ignore */ }
+  }
+  function clamp(n, min, max) {
+    var v = Number(n);
+    if (!isFinite(v)) v = min;
+    return Math.min(max, Math.max(min, v));
+  }
+
+  /* ---------- 面板与分组蓝图（B.2：16 个面板一个不少） ---------- */
+  var PANELS = [
+    { id: 'files', title: '文件', node: 'files-panel', group: 'nav' },
+    { id: 'outline', title: '大纲', node: 'outline-panel', group: 'nav' },
+    { id: 'figures', title: '图表', node: 'figures-panel', group: 'nav' },
+    { id: 'annot', title: '标注', node: 'annot-panel', group: 'nav' },
+    { id: 'terms', title: '术语', node: 'terms-panel', group: 'data' },
+    { id: 'registers', title: '寄存器', node: 'registers-panel', group: 'data' },
+    { id: 'annex', title: '附录', node: 'annex-panel', group: 'data' },
+    { id: 'refs', title: '参考', node: 'refs-panel', group: 'data', floatable: true },
+    { id: 'editor', title: '编辑区', node: 'workspace', group: 'editor',
+      closable: false, noFloatEntry: true, minWidth: 520, minHeight: 320,
+      extras: ['viewer-pane', 'drawio-pane', 'circuit-pane'] },
+    { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
+    { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
+    { id: 'control', title: '控制', node: 'control-panel', group: 'tools' },
+    { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
+    { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true, note: true },
+    { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
+    { id: 'git', title: 'Git', node: 'git-panel', group: 'assets' }
+  ];
+  var PANEL_ORDER = PANELS.map(function (p) { return p.id; });
+  var PANEL_MAP = {};
+  PANELS.forEach(function (p) { PANEL_MAP[p.id] = p; });
+
+  var GROUPS = {
+    nav: { label: '导航', panels: ['files', 'outline', 'figures', 'annot'] },
+    data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
+    editor: { label: '编辑区', panels: ['editor'] },
+    term: { label: '终端', panels: ['terminal', 'remote'] },
+    tools: { label: '工具', panels: ['control', 'agent', 'calc'] },
+    assets: { label: '资源', panels: ['kb', 'git'] }
+  };
+  var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
+
+  /* B.4：预设 = 固定 6 组骨架 + 每组激活面板 + 尺寸；moves 把某面板移到目标组 */
+  var PRESETS = {
+    writing: {
+      label: '写作', left: 0, right: 0, term: 0, moves: {},
+      active: { nav: 'files', data: 'terms', editor: 'editor', term: 'terminal', tools: 'control', assets: 'kb' }
+    },
+    proof: {
+      label: '校对', left: 340, right: 300, term: 120, moves: { annot: 'data' },
+      active: { nav: 'outline', data: 'annot', editor: 'editor', term: 'terminal', tools: 'agent', assets: 'kb' }
+    },
+    coding: {
+      label: '编码', left: 320, right: 320, term: 320, moves: { git: 'tools' },
+      active: { nav: 'files', data: 'registers', editor: 'editor', term: 'terminal', tools: 'git', assets: 'kb' }
+    }
+  };
+  var PRESET_ORDER = ['writing', 'proof', 'coding'];
+
+  var state = {
+    api: null,
+    root: null,
+    hold: null,
+    tools: null,
+    exitBtn: null,
+    floatBtn: null,
+    maxBtn: null,
+    active: false,
+    building: false,
+    rebuilding: false,
+    dragging: false,
+    preset: 'writing',
+    hidden: {},
+    maximized: null,
+    origins: [],
+    hosts: {},
+    attachFns: {},
+    pending: {},
+    menus: { panels: null, presets: null, open: '' },
+    saveTimer: 0,
+    saveUrgent: false,
+    presetGuard: 0,
+    dirty: false,
+    stats: { saves: 0, toJSON: 0, scheduled: 0, moves: 0, restoreFailures: 0 },
+    observers: [],
+    keyHandler: null,
+    resizeRaf: 0,
+    lastFocusId: ''
+  };
+
+  function defOf(id) { return PANEL_MAP[id] || null; }
+  function available() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
+  function apiPanels() { return (state.api && state.api.panels) || []; }
+  function panelOf(id) {
+    var list = apiPanels();
+    for (var i = 0; i < list.length; i += 1) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function activePanelId() {
+    var p = state.api && state.api.activePanel;
+    return p ? p.id : '';
+  }
+  function isFloating(panel) {
+    return !!(panel && panel.api && panel.api.location && panel.api.location.type === 'floating');
+  }
+
+  /* ---------- 原始位置记录与还原（C.10） ---------- */
   function remember(node, id) {
-    for (var i = 0; i < state.moved.length; i += 1) {
-      if (state.moved[i].node === node) {
-        if (id && !state.moved[i].id) state.moved[i].id = id;
-        return;
+    for (var i = 0; i < state.origins.length; i += 1) {
+      if (state.origins[i].node === node) {
+        if (id && !state.origins[i].id) state.origins[i].id = id;
+        return state.origins[i];
       }
     }
-    state.moved.push({ id: id || '', node: node, parent: node.parentNode, next: node.nextSibling, hidden: node.classList.contains('hidden') });
-  }
-  function putBack(item) {
-    try {
-      var parent = item.parent;
-      if (!parent) return;
-      /* 原来的「下一个兄弟」可能也被搬走了，insertBefore 会抛 NotFoundError，
-         直接放弃还原；这里退化成 appendChild。 */
-      var next = item.next && item.next.parentNode === parent ? item.next : null;
-      parent.insertBefore(item.node, next);
-      item.node.classList.toggle('hidden', item.hidden);
-    } catch (err) {}
-  }
-  function restore() {
-    /* 不清空 moved：退出过程中 dockview 的 dispose 可能晚到，那时还要靠这份记录回家。
-       下一次 enable() 会重置。 */
-    state.moved.forEach(putBack);
-  }
-  function restoreNode(node) {
-    for (var i = 0; i < state.moved.length; i += 1) {
-      if (state.moved[i].node === node) { putBack(state.moved[i]); return; }
+    var parent = node.parentNode;
+    var index = 0;
+    if (parent) {
+      var kids = parent.children || [];
+      for (var k = 0; k < kids.length; k += 1) if (kids[k] === node) { index = k; break; }
     }
+    var rec = {
+      id: id || '',
+      node: node,
+      parent: parent,
+      next: node.nextSibling,
+      index: index,
+      hidden: node.classList.contains('hidden'),
+      ariaModal: node.getAttribute ? node.getAttribute('aria-modal') : null
+    };
+    state.origins.push(rec);
+    return rec;
   }
-  /* dockview 把非活动标签的宿主节点留在内存里但移出文档（不触发 dispose），
-     而产品代码大量 document.getElementById(...) 现查现用 → 拿到 null。
-     这里对所有搬过的面板节点做一次连通性巡检：不在文档里的先放进隐藏暂存区。 */
-  function sweepDetached() {
-    var stash = state.stash;
-    var activeId = '';
-    try {
-      var active = state.api && state.api.activePanel;
-      activeId = active && (active.id || (active.api && active.api.id)) || '';
-    } catch (err) { activeId = ''; }
-    state.moved.forEach(function (item) {
-      var node = item.node;
-      if (!node || node.isConnected) return;
-      /* 当前激活的面板必须挂回 dock 宿主，否则标签点开了却是空白。 */
-      var comp = state.components[item.id];
-      if (item.id && item.id === activeId && comp) { comp.attach(); return; }
-      if (stash) stash.appendChild(node);
-      else putBack(item);
+  function rememberAll() {
+    PANELS.forEach(function (def) {
+      var node = $(def.node);
+      if (node) remember(node, def.id);
+      (def.extras || []).forEach(function (extraId) {
+        var extra = $(extraId);
+        if (extra) remember(extra, extraId);
+      });
     });
   }
-
-  /* dockview 在切换标签/回收面板时会销毁组件并把宿主节点移出文档；产品代码里大量
-     document.getElementById(...) 按 id 现查现用，节点一旦脱离文档就查不到 → 触发
-     「Cannot read properties of null」。所以 dispose 时把节点先搬进隐藏暂存区，
-     保证在停靠模式存续期间所有面板节点始终 connected，重新挂载时再取回来。 */
-  function componentFactory(options) {
-    var id = (options && (options.id || options.name)) || '';
-    var def = PANELS.filter(function (p) { return p.id === id; })[0];
-    var el = document.createElement('div');
-    el.className = 'dock-host dock-host-' + (def ? def.id : 'unknown');
-    var held = null;
-    var heldExtras = [];
-    function attach() {
-      if (!def) return;
-      var node = $(def.node);
+  /* 反序还原：后搬走的先回家，记录里的 nextSibling 此时才可能已归位（L10/F-16）。
+     失败不再静默：记录并 console.warn。 */
+  function restoreOrigins() {
+    var list = state.origins.slice().sort(function (a, b) { return (b.index || 0) - (a.index || 0); });
+    var failed = [];
+    list.forEach(function (rec) {
+      var node = rec.node;
       if (!node) return;
-      remember(node, def.id);
+      var parent = rec.parent;
+      if (!parent || !parent.isConnected) { failed.push(rec.id || '?'); return; }
+      try {
+        var next = rec.next && rec.next.parentNode === parent ? rec.next : null;
+        parent.insertBefore(node, next);
+        if (rec.hidden) node.classList.add('hidden');
+        else node.classList.remove('hidden');
+        if (rec.ariaModal != null && node.setAttribute) node.setAttribute('aria-modal', rec.ariaModal);
+      } catch (err) {
+        failed.push(rec.id || '?');
+        warn('还原 ' + (rec.id || '?') + ' 失败', err);
+      }
+    });
+    state.stats.restoreFailures = failed.length;
+    if (failed.length) warn('退出还原失败的面板：' + failed.join(','));
+    return failed;
+  }
+
+  /* ---------- 面板宿主（常驻：产品节点只搬 1 次） ---------- */
+  function buildNote() {
+    var note = document.createElement('div');
+    note.className = 'dock-pane-note hidden';
+    var text = document.createElement('span');
+    text.textContent = '计算器已关闭';
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dock-pane-note-btn';
+    button.textContent = '重新打开';
+    button.addEventListener('click', function () {
+      try { if (window.SF && SF.calc && SF.calc.open) SF.calc.open(); } catch (e) { /* ignore */ }
+    });
+    note.appendChild(text);
+    note.appendChild(button);
+    return note;
+  }
+  function syncCalcNote() {
+    var host = state.hosts.calc;
+    var node = $('calc-modal');
+    if (!host || !node) return;
+    var note = host.querySelector('.dock-pane-note');
+    if (!note) return;
+    var closed = node.classList.contains('hidden');
+    note.classList.toggle('hidden', !closed);
+    host.classList.toggle('is-empty', closed);
+  }
+
+  /* componentFactory：一次创建 .dock-host 常驻宿主，产品节点只进一次；
+     panel 关闭时节点搬进 #dock-hold（仍 connected），重开时再取回。 */
+  function createComponent(options) {
+    var id = '';
+    try {
+      id = (options && (options.id || options.name || (options.params && options.params.id))) || '';
+    } catch (e) { id = ''; }
+    var def = defOf(id) || { id: id, title: id, node: '' };
+    var host = document.createElement('div');
+    host.className = 'dock-host dock-pane dock-host-' + (def.id || 'unknown');
+    host.setAttribute('data-panel-id', def.id || 'unknown');
+    var body = document.createElement('div');
+    body.className = 'dock-pane-body';
+    host.appendChild(body);
+    if (def.note) host.appendChild(buildNote());
+    var attached = false;
+
+    function attach() {
+      if (!def.node) return false;
+      if (attached && body.firstChild) return true;
+      var node = $(def.node);
+      if (!node) { state.pending[def.id] = true; return false; }
+      var rec = remember(node, def.id);
+      /* F-14：停靠态不再假装是模态对话框（避免读屏误报），退出时按记录还原 */
+      if (def.id === 'calc' && rec && rec.ariaModal != null && node.removeAttribute) node.removeAttribute('aria-modal');
       node.classList.remove('hidden');
-      el.appendChild(node);
-      held = node;
-      /* 编辑区里媒体预览（PDF/图片）是 #workspace 的兄弟节点 #viewer-pane，
-         不一起搬进 dock 的话会被 body.dock-mode #main{display:none} 一起隐藏。 */
+      if (node.parentNode !== body) body.appendChild(node);
       (def.extras || []).forEach(function (extraId) {
         var extra = $(extraId);
         if (!extra) return;
         remember(extra, extraId);
-        el.appendChild(extra);
-        if (heldExtras.indexOf(extra) < 0) heldExtras.push(extra);
+        if (extra.parentNode !== body) body.appendChild(extra);
       });
+      attached = true;
+      delete state.pending[def.id];
+      state.stats.moves += 1;
+      if (def.note) syncCalcNote();
+      return true;
     }
-    function detachToStash() {
-      var nodes = heldExtras.slice();
-      if (held) nodes.push(held);
+    function detachToHold() {
+      var nodes = Array.prototype.slice.call(body.childNodes);
       nodes.forEach(function (node) {
-        if (node.parentNode !== el) return;
-        /* 不在停靠状态（退出流程中或已退出）时宿主随时会被移除，节点直接回原位，
-           别放进即将消失的暂存区。 */
-        if (!state.active) restoreNode(node);
-        else if (state.stash) state.stash.appendChild(node);
-        else el.removeChild(node);
-      });
-      held = null;
-      heldExtras = [];
-    }
-    attach();
-    var comp = { attach: attach, detach: detachToStash };
-    if (def) state.components[def.id] = comp;
-    return { element: el, init: function () { if (!held) attach(); }, dispose: detachToStash };
-  }
-
-  function create(el, options) {
-    if (DV.createDockview) return DV.createDockview(el, options);
-    var comp = new DV.DockviewComponent(el, options);
-    if (comp.layout) comp.layout(el.clientWidth || 1200, el.clientHeight || 800);
-    return comp;
-  }
-
-  function themeOptions() {
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    var theme = dark ? (DV.themeDark || DV.themeAbyss) : (DV.themeLight || DV.themeReplit);
-    return theme ? { theme: theme } : {};
-  }
-
-  function buildDefaultLayout(api) {
-    var opt = { component: "default" };
-    function add(spec) { return api.addPanel(Object.assign({}, opt, spec)); }
-    var files = add({ id: "files", title: "文件", params: { id: "files" }, position: { direction: "left", size: 320 } });
-    [["outline","大纲"],["figures","图表"],["annot","标注"],["terms","术语"],["registers","寄存器"],["annex","附录"],["kb","图谱"],["refs","参考"],["git","Git"],["remote","远程"]].forEach(function (p) {
-      add({ id: p[0], title: p[1], params: { id: p[0] }, position: { referencePanel: files, direction: "within" } });
-    });
-    var editor = add({ id: "editor", title: "编辑区", params: { id: "editor" }, position: { referencePanel: files, direction: "right" } });
-    var control = add({ id: "control", title: "控制", params: { id: "control" }, position: { referencePanel: editor, direction: "right", size: 340 } });
-    add({ id: "calc", title: "计算器", params: { id: "calc" }, position: { referencePanel: control, direction: "within" } });
-    add({ id: "agent", title: "AI 助手", params: { id: "agent" }, position: { referencePanel: control, direction: "within" } });
-    var terminal = add({ id: "terminal", title: "终端", params: { id: "terminal" }, position: { referencePanel: editor, direction: "below", size: 240 } });
-    return { editor: editor, files: files, terminal: terminal, control: control };
-  }
-  function enable() {
-    if (state.active) return true;
-    if (!available()) { if (SF.toast) SF.toast('停靠框架未加载（ui/vendor/dockview）'); return false; }
-    var host = document.createElement('div');
-    host.id = 'dock-root';
-    host.className = 'dock-root';
-    document.body.appendChild(host);
-    var stash = document.createElement('div');
-    stash.id = 'dock-stash';
-    stash.style.display = 'none';
-    document.body.appendChild(stash);
-    state.stash = stash;
-    document.body.classList.add('dock-mode');
-    /* 媒体预览（PDF/图片）的 #viewer-pane 会和编辑区一起被搬进 dock 宿主；
-       这里就地注入覆盖样式，取消它的 fixed 定位改为铺满编辑区。放在 dock.js 里
-       是为了不碰 app.css（该文件有别的线的未提交改动）。 */
-    var mediaStyle = document.createElement('style');
-    mediaStyle.id = 'dock-media-style';
-    mediaStyle.textContent = '.dock-host>#viewer-pane{position:static!important;inset:auto!important;' +
-      'flex:1 1 auto;width:100%;height:100%;min-height:0}';
-    document.head.appendChild(mediaStyle);
-    state.mediaStyle = mediaStyle;
-
-    var exitBtn = document.createElement('button');
-    exitBtn.id = 'dock-exit';
-    exitBtn.type = 'button';
-    exitBtn.className = 'dock-exit';
-    exitBtn.textContent = '退出停靠布局';
-    exitBtn.title = '恢复原来的侧栏 / 底部终端布局';
-    exitBtn.addEventListener('click', function () { disable(); });
-    document.body.appendChild(exitBtn);
-    state.exitBtn = exitBtn;
-
-    var floatBtn = document.createElement('button');
-    floatBtn.id = 'dock-float';
-    floatBtn.type = 'button';
-    floatBtn.className = 'dock-exit dock-float';
-    floatBtn.textContent = '浮动当前面板';
-    floatBtn.title = '把当前面板变成可拖动/缩放的浮动窗口';
-    floatBtn.addEventListener('click', function () {
-      try {
-        var panel = state.api && state.api.activePanel;
-        if (!panel || !state.api.addFloatingGroup) { if (SF.toast) SF.toast('当前没有可浮动的面板'); return; }
-        var fw = Math.min(760, Math.round(window.innerWidth * 0.58));
-        var fh = Math.min(460, Math.round(window.innerHeight * 0.55));
-        state.api.addFloatingGroup(panel, { x: Math.max(24, window.innerWidth - fw - 48), y: Math.max(24, window.innerHeight - fh - 96), width: fw, height: fh });
-      } catch (err) {
-        if (SF.toast) SF.toast('浮动失败：' + (err && err.message ? err.message : err));
-      }
-    });
-    document.body.appendChild(floatBtn);
-    state.floatBtn = floatBtn;
-
-    state.moved = [];
-    state.components = {};
-    rememberAll();
-    state.root = host;
-    try {
-      state.api = create(host, Object.assign({
-        createComponent: componentFactory,
-        floatingGroupBounds: 'boundedWithinViewport',
-        disableFloatingGroups: false
-      }, themeOptions()));
-    } catch (err) {
-      cleanupDom();
-      restore();
-      if (SF.toast) SF.toast('停靠布局初始化失败：' + (err && err.message ? err.message : err));
-      try { if (window.console && console.warn) console.warn('[dock] init failed:', err); } catch (e2) {}
-      return false;
-    }
-
-    state.api.onDidLayoutChange(function () {
-      try { state.saved = state.api.toJSON(); localStorage.setItem(LAYOUT_KEY, JSON.stringify({ v: LAYOUT_VERSION, json: state.saved })); } catch (err) {}
-      sweepDetached();
-    });
-
-    /* 标签被激活时把面板节点挂回宿主：dockview 会复用旧视图而不重新 init，
-       若节点已被巡检放进暂存区，用户点开标签只会看到空白。 */
-    if (state.api.onDidActivePanelChange) {
-      state.api.onDidActivePanelChange(function (ev) {
-        try {
-          var panel = ev && ev.panel;
-          var panelId = panel && (panel.id || (panel.api && panel.api.id));
-          var comp = panelId && state.components[panelId];
-          if (comp) window.requestAnimationFrame(function () { try { comp.attach(); } catch (err) {} });
-        } catch (err) {}
-      });
-    }
-
-    var restored = false;
-    try {
-      var raw = localStorage.getItem(LAYOUT_KEY);
-      if (raw) {
-        var rec = JSON.parse(raw);
-        if (rec && rec.v === LAYOUT_VERSION && rec.json) {
-          /* 完整性校验：面板集合必须覆盖全部 16 个。浮动组/异常关闭过的布局会少面板
-             （实测浮动组之后重载只剩 14 个，terminal 与 agent 永久丢失），这类布局直接丢弃重建。 */
-          var savedIds = rec.json.panels ? Object.keys(rec.json.panels) : [];
-          var missing = PANELS.filter(function (p) { return savedIds.indexOf(p.id) < 0; });
-          if (missing.length) {
-            localStorage.removeItem(LAYOUT_KEY);
-            try {
-              if (window.console && console.warn) console.warn('[dock] 布局缺少面板，改为默认布局：' + missing.map(function (p) { return p.id; }).join(','));
-            } catch (e1) {}
-          } else {
-            state.api.fromJSON(rec.json);
-            restored = true;
+        if (state.hold) state.hold.appendChild(node);
+        else {
+          for (var i = 0; i < state.origins.length; i += 1) {
+            if (state.origins[i].node === node && state.origins[i].parent) {
+              state.origins[i].parent.appendChild(node);
+              break;
+            }
           }
-        } else {
-          localStorage.removeItem(LAYOUT_KEY);
         }
-      }
-    } catch (err) { restored = false; }
-    if (!restored || !state.api.panels || state.api.panels.length === 0) {
-      try { buildDefaultLayout(state.api); } catch (err) {
-        state.lastError = (err && (err.stack || err.message)) || String(err);
-      }
-      if (!state.api.panels || state.api.panels.length === 0) state.lastError = state.lastError || 'addPanel 未创建任何面板';
+      });
+      attached = false;
+      /* 宿主已被 dockview 销毁：注册表必须一并摘掉，否则 finishAttach() 会把节点
+         重新塞回这个已脱离文档的宿主（表现为面板节点 connected=false）。 */
+      if (state.hosts[def.id] === host) delete state.hosts[def.id];
+      if (state.attachFns[def.id] === attach) delete state.attachFns[def.id];
+      delete state.pending[def.id];
     }
 
-    try { if (state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
-    window.requestAnimationFrame(function () {
-      try { if (state.api && state.api.layout) state.api.layout(host.clientWidth, host.clientHeight); } catch (err) {}
-      sweepDetached();
+    attach();
+    state.hosts[def.id] = host;
+    state.attachFns[def.id] = attach;
+    return {
+      element: host,
+      init: function () { attach(); },
+      dispose: detachToHold
+    };
+  }
+
+  /* 一次性补齐尚未挂载的产品节点（动态创建的 #agent-panel 等） */
+  function finishAttach() {
+    Object.keys(state.attachFns).forEach(function (id) {
+      try { state.attachFns[id](); } catch (err) { warn('attach ' + id, err); }
     });
-    /* 非活动标签的面板宿主可能被 dockview 留在内存里（脱离文档），
-       定时巡检把脱管节点放进暂存区，保证按 id 现查现用不会拿到 null。 */
-    sweepDetached();
-    if (state.sweepTimer) clearInterval(state.sweepTimer);
-    state.sweepTimer = setInterval(sweepDetached, 600);
+    syncCalcNote();
+  }
+
+  /* ---------- 尺寸（B.3） ----------
+     断点只影响 build-time 的列宽/约束，不做骨架重建（重建会搬面板节点，违反 H1）：
+       ≥1360   → 左 320 / 右 340 / 编辑区最小 520
+       1100-1359 → 左 296 / 右 300 / 编辑区最小 520
+       <1100（compact）→ 左 264 / 右 268 / 编辑区最小 420
+       两列 + 编辑区最小宽超出视口 → 收成 240 / 260（940 及以下） */
+  function layoutMetrics() {
+    var vw = Math.max(720, window.innerWidth || 1280);
+    var vh = Math.max(420, (window.innerHeight || 800) - DOCK_TOP);
+    var compact = vw < 1100;
+    var left = compact ? 264 : (vw >= 1360 ? 320 : 296);
+    var right = compact ? 268 : (vw >= 1360 ? 340 : 300);
+    var editorMin = compact ? 420 : 520;
+    if (left + right + editorMin > vw) { left = 240; right = 260; }
+    var navH = Math.max(200, Math.round(vh * 0.55));
+    var dataH = Math.max(160, vh - navH);
+    var termH = clamp(220, 120, Math.round(vh * 0.4));
+    var toolsH = Math.max(220, Math.round(vh * 0.6));
+    var assetsH = Math.max(160, vh - toolsH);
+    return {
+      vw: vw, vh: vh, compact: compact,
+      left: left, right: right, editorMin: editorMin,
+      navH: navH, dataH: dataH,
+      termH: termH, toolsH: toolsH, assetsH: assetsH
+    };
+  }
+
+  function membershipFor(preset) {
+    var map = {};
+    PANELS.forEach(function (p) {
+      var moved = preset && preset.moves && preset.moves[p.id];
+      map[p.id] = moved || p.group;
+    });
+    return map;
+  }
+  function groupLists(preset) {
+    var map = membershipFor(preset);
+    var lists = {};
+    GROUP_ORDER.forEach(function (key) { lists[key] = []; });
+    PANEL_ORDER.forEach(function (id) {
+      var key = map[id];
+      if (!lists[key]) lists[key] = [];
+      lists[key].push(id);
+    });
+    return lists;
+  }
+
+  function addPanelById(id, position, groupKey) {
+    var def = defOf(id);
+    if (!def || !state.api) return null;
+    var metrics = layoutMetrics();
+    var opts = { id: id, component: 'default', title: def.title, params: { id: id } };
+    if (position) opts.position = position;
+    var minW = def.id === 'editor' ? metrics.editorMin : def.minWidth;
+    if (minW) opts.minimumWidth = minW;
+    if (def.minHeight) opts.minimumHeight = def.minHeight;
+    var panel = null;
     try {
-      exitBtn.textContent = '退出停靠布局 [' + (state.api.panels ? state.api.panels.length : '?') + ']' + (state.lastError ? ' E: ' + String(state.lastError).slice(0, 120) : '');
-      exitBtn.style.maxWidth = '900px';
-    } catch (e) {}
-    state.active = true; /* 诊断 */
-    try { localStorage.setItem('sf-desk-dock-enabled', '1'); } catch (e) {}
+      panel = state.api.addPanel(opts);
+    } catch (err) {
+      warn('addPanel ' + id, err);
+      return null;
+    }
+    return panel;
+  }
+
+  function firstPresent(id) {
+    var def = defOf(id);
+    if (!def) return null;
+    var group = GROUPS[def.group];
+    var candidates = (group ? group.panels : []).concat(PANEL_ORDER);
+    for (var i = 0; i < candidates.length; i += 1) {
+      var panel = panelOf(candidates[i]);
+      if (panel) return panel;
+    }
+    return null;
+  }
+
+  /* 按 B.1/B.2/B.3 构建 6 组骨架（尺寸以像素给 dockview，再由其内建 ResizeObserver 跟随窗口） */
+  function buildBlueprint(presetName) {
+    var api = state.api;
+    if (!api) return null;
+    var preset = PRESETS[presetName] || PRESETS.writing;
+    var m = layoutMetrics();
+    var lists = groupLists(preset);
+    var leftW = preset.left || m.left;
+    var rightW = preset.right || m.right;
+    var termH = preset.term || m.termH;
+    var firsts = {};
+
+    function addGroup(key, position) {
+      var ids = lists[key] || [];
+      var head = null;
+      ids.forEach(function (id, index) {
+        var pos = index === 0 ? position : { referencePanel: head, direction: 'within' };
+        var panel = addPanelById(id, pos, key);
+        if (panel && !head) head = panel;
+      });
+      firsts[key] = head;
+      return head;
+    }
+
+    addGroup('nav', { direction: 'left', size: leftW });
+    addGroup('data', firsts.nav ? { referencePanel: firsts.nav, direction: 'below', size: m.dataH } : null);
+    addGroup('editor', firsts.nav ? { referencePanel: firsts.nav, direction: 'right' } : null);
+    addGroup('term', firsts.editor ? { referencePanel: firsts.editor, direction: 'below', size: termH } : null);
+    addGroup('tools', firsts.editor ? { referencePanel: firsts.editor, direction: 'right', size: rightW } : null);
+    addGroup('assets', firsts.tools ? { referencePanel: firsts.tools, direction: 'below', size: m.assetsH } : null);
+
+    /* 每组激活预设面板；editor 最后激活，让初始焦点落在编辑区 */
+    ['nav', 'data', 'tools', 'assets', 'term', 'editor'].forEach(function (key) {
+      var wantId = (preset.active && preset.active[key]) || (lists[key] || [])[0];
+      var panel = wantId ? panelOf(wantId) : null;
+      if (panel && panel.api && panel.api.setActive) {
+        try { panel.api.setActive(); } catch (err) { warn('setActive ' + wantId, err); }
+      }
+    });
+    return firsts;
+  }
+
+  /* 组/面板最小尺寸（B.3）：组 200×140；编辑区 520×320（compact 断点下 420，否则 1024 窗口会把两列挤穿）；
+     其余面板沿用各自 minWidth/minHeight。 */
+  function applyConstraints() {
+    var api = state.api;
+    if (!api) return;
+    var metrics = layoutMetrics();
+    function panelMinWidth(def) {
+      if (def.id === 'editor') return metrics.editorMin;
+      return def.minWidth || 200;
+    }
+    (api.groups || []).forEach(function (group) {
+      var minW = 200;
+      var minH = 140;
+      (group.panels || []).forEach(function (panel) {
+        var def = defOf(panel.id);
+        if (!def) return;
+        minW = Math.max(minW, panelMinWidth(def));
+        minH = Math.max(minH, def.minHeight || 140);
+      });
+      try {
+        if (group.api && group.api.setConstraints) group.api.setConstraints({ minimumWidth: minW, minimumHeight: minH });
+      } catch (err) { /* 约束失败不阻断布局 */ }
+    });
+    PANELS.forEach(function (def) {
+      var panel = panelOf(def.id);
+      if (!panel || !panel.api || !panel.api.setConstraints) return;
+      try {
+        panel.api.setConstraints({
+          minimumWidth: panelMinWidth(def),
+          minimumHeight: def.minHeight || 140
+        });
+      } catch (err) { /* ignore */ }
+    });
+  }
+
+  /* ---------- 持久化（B.6：白名单写入 + 防抖） ---------- */
+  function backupLayout(raw) {
+    try {
+      if (!localStorage.getItem(LAYOUT_BAK)) localStorage.setItem(LAYOUT_BAK, raw);
+      localStorage.removeItem(LAYOUT_KEY);
+    } catch (err) { warn('备份旧布局失败', err); }
+  }
+  function readSaved() {
+    var raw = null;
+    try { raw = localStorage.getItem(LAYOUT_KEY); } catch (err) { return null; }
+    if (!raw) return null;
+    var rec = null;
+    try { rec = JSON.parse(raw); } catch (err) { rec = null; }
+    if (!rec || rec.v !== SCHEMA) {
+      backupLayout(raw);
+      return null;
+    }
+    return rec;
+  }
+  function sanitizeGrid(grid) {
+    if (!grid || typeof grid !== 'object' || !grid.grid || !grid.grid.root) return null;
+    var panels = grid.panels || {};
+    var known = 0;
+    Object.keys(panels).forEach(function (id) { if (defOf(id)) known += 1; });
+    if (known < 4) return null;                       /* 组数/面板过少 → 丢弃重建（B.6.3） */
+    /* B.5/L9：浮动组按当前视口 clamp，避免恢复到视口外点不到 */
+    var vw = window.innerWidth || 1280;
+    var vh = Math.max(0, (window.innerHeight || 800) - DOCK_TOP);
+    var list = grid.floatingGroups || [];
+    list.forEach(function (item) {
+      var pos = item && item.position;
+      if (!pos) return;
+      var w = clamp(Number(pos.width) || 720, 320, Math.max(320, vw - 16));
+      var h = clamp(Number(pos.height) || 460, 200, Math.max(200, vh - 16));
+      pos.width = w;
+      pos.height = h;
+      pos.left = clamp(Number(pos.left) || 0, 0, Math.max(0, vw - w));
+      pos.top = clamp(Number(pos.top) || 0, 0, Math.max(0, vh - h));
+    });
+    return grid;
+  }
+  function scheduleSave(delay) {
+    if (!state.active) return;
+    var next = typeof delay === 'number' ? delay : SAVE_DEBOUNCE;
+    /* 关闭/预设/最大化走「立即保存」：不能被随后必然出现的 layout change 降级成 300ms 防抖（B.6） */
+    if (state.saveTimer && state.saveUrgent && next > 0) return;
+    state.stats.scheduled += 1;
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    state.saveUrgent = next === 0;
+    state.saveTimer = window.setTimeout(function () {
+      state.saveTimer = 0;
+      state.saveUrgent = false;
+      writeLayout();
+    }, next);
+  }
+  /* 只在写入时调用一次 toJSON，且运行在宏任务里（H3） */
+  function writeLayout() {
+    if (!state.active || !state.api) return false;
+    var json = null;
+    try { json = state.api.toJSON(); } catch (err) { warn('toJSON 失败', err); return false; }
+    state.stats.toJSON += 1;
+    var floats = (json.floatingGroups || []).map(function (item) {
+      var pos = (item && item.position) || {};
+      var view = item && item.data && item.data.views && item.data.views[0];
+      return { id: view || '', x: Math.round(Number(pos.left) || 0), y: Math.round(Number(pos.top) || 0), w: Math.round(Number(pos.width) || 0), h: Math.round(Number(pos.height) || 0) };
+    });
+    var hidden = Object.keys(state.hidden).filter(function (id) { return !panelOf(id); }).sort();
+    var rec = {
+      v: SCHEMA,
+      preset: state.preset,
+      savedAt: Date.now(),
+      grid: json,
+      floats: floats,
+      hidden: hidden,
+      maximized: state.maximized || null
+    };
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(rec));
+      state.stats.saves += 1;
+      state.dirty = false;
+      return true;
+    } catch (err) { warn('写布局失败', err); return false; }
+  }
+
+  /* ---------- 面板开/关/激活（B.7） ---------- */
+  function ensureAllPanels() {
+    PANEL_ORDER.forEach(function (id) {
+      if (panelOf(id)) return;
+      if (state.hidden[id]) return;                  /* 用户关闭的保持关闭 */
+      addPanelById(id);
+    });
+  }
+  function notifyShown(id) {
+    if (!id) return;
+    try {
+      if (typeof window.CustomEvent === 'function') {
+        document.dispatchEvent(new window.CustomEvent('sf:dock-panel-shown', { detail: { id: id } }));
+      }
+    } catch (err) { /* ignore */ }
+    state.lastFocusId = id;
+  }
+  function activatePanel(id) {
+    var panel = panelOf(id);
+    if (!panel || !panel.api || !panel.api.setActive) return false;
+    try { panel.api.setActive(); } catch (err) { warn('激活 ' + id, err); return false; }
+    return true;
+  }
+  function openPanel(id) {
+    if (!state.active || !state.api) return false;
+    var def = defOf(id);
+    if (!def) return false;
+    var panel = panelOf(id);
+    if (panel) { activatePanel(id); return true; }
+    var ref = firstPresent(id);
+    var created = addPanelById(id, ref ? { referencePanel: ref, direction: 'within' } : null);
+    if (!created) return false;
+    delete state.hidden[id];
+    finishAttach();
+    applyConstraints();
+    updateToolbar();
+    refreshMenus();
+    scheduleSave(0);
+    return true;
+  }
+  function closePanel(id) {
+    var def = defOf(id);
+    var panel = panelOf(id);
+    if (!def || !panel) return false;
+    if (def.closable === false) { toast('「' + def.title + '」不可关闭'); return false; }
+    try { panel.api.close(); } catch (err) { warn('关闭 ' + id, err); return false; }
+    return true;
+  }
+  function groupFor(key) {
+    var def = GROUPS[key];
+    var groups = (state.api && state.api.groups) || [];
+    if (!def) return null;
+    for (var i = 0; i < groups.length; i += 1) {
+      var panels = groups[i].panels || [];
+      for (var j = 0; j < panels.length; j += 1) {
+        if (def.panels.indexOf(panels[j].id) >= 0) return groups[i];
+      }
+    }
+    return null;
+  }
+
+  /* ---------- 预设 / 重置 ---------- */
+  function rebuild(presetName) {
+    if (!state.api) return false;
+    state.rebuilding = true;
+    state.building = true;
+    try { state.api.clear(); } catch (err) { warn('clear 失败', err); }
+    state.hidden = {};
+    state.maximized = null;
+    state.preset = PRESETS[presetName] ? presetName : 'writing';
+    state.presetGuard = Date.now() + 600;
+    buildBlueprint(state.preset);
+    applyConstraints();
+    applyTheme();
+    state.building = false;
+    state.rebuilding = false;
+    finishAttach();
+    updateToolbar();
+    refreshMenus();
+    scheduleSave(0);
+    return true;
+  }
+  function focusEditor() {
+    var doc = $('doc');
+    if (doc && typeof doc.focus === 'function') {
+      try { doc.focus({ preventScroll: true }); } catch (err) { try { doc.focus(); } catch (e) { /* ignore */ } }
+    }
+  }
+  function resetLayout(opts) {
+    if (!state.active || !state.api) return false;
+    var silent = opts && opts.silent;
+    rebuild('writing');
+    if (!silent) toast('已重置停靠布局');
+    focusEditor();
+    return true;
+  }
+  function applyPreset(name) {
+    if (!PRESETS[name]) return false;
+    if (!state.active) { state.preset = name; return false; }
+    rebuild(name);
+    toast('已切换到「' + PRESETS[name].label + '」预设');
     return true;
   }
 
-  function cleanupDom() {
-    if (state.sweepTimer) { clearInterval(state.sweepTimer); state.sweepTimer = null; }
-    if (state.exitBtn && state.exitBtn.parentNode) state.exitBtn.parentNode.removeChild(state.exitBtn);
-    if (state.floatBtn && state.floatBtn.parentNode) state.floatBtn.parentNode.removeChild(state.floatBtn);
-    state.exitBtn = null;
-    state.floatBtn = null;
+  /* ---------- 最大化 / 浮动（C.3/B.5） ---------- */
+  function toggleMaximize() {
+    var api = state.api;
+    if (!api) return false;
+    try {
+      if (api.hasMaximizedGroup && api.hasMaximizedGroup()) {
+        api.exitMaximizedGroup();
+        state.maximized = null;
+      } else {
+        var panel = api.activePanel;
+        if (!panel) return false;
+        api.maximizeGroup(panel);
+        state.maximized = panel.id;
+      }
+    } catch (err) {
+      toast('最大化失败：' + (err && err.message ? err.message : err));
+      return false;
+    }
+    updateToolbar();
+    scheduleSave(0);
+    return true;
+  }
+  function floatRect() {
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 800;
+    /* B.5：默认 720×460，最小 320×200，最大 90% 视口，居中偏右下 */
+    var w = Math.min(720, Math.max(320, Math.round(vw * 0.9)));
+    var h = Math.min(460, Math.max(200, Math.round(vh * 0.9)));
+    return {
+      x: Math.round(Math.max(16, vw - w - 40)),
+      y: Math.round(Math.max(DOCK_TOP + 16, vh - h - 60)),
+      width: Math.round(w),
+      height: Math.round(h)
+    };
+  }
+  function toggleFloat() {
+    var api = state.api;
+    if (!api) return false;
+    var panel = api.activePanel;
+    if (!panel) return false;
+    var def = defOf(panel.id);
+    if (def && def.noFloatEntry) { toast('「' + def.title + '」不支持浮动'); return false; }
+    try {
+      if (isFloating(panel)) {
+        var target = groupFor(def ? def.group : 'editor') || (api.groups && api.groups[0]);
+        if (!target) return false;
+        panel.api.moveTo({ group: target, position: 'center' });
+        toast('已收回「' + (def ? def.title : panel.id) + '」');
+      } else {
+        var floats = (api.component && api.component.floatingGroups) || [];
+        if (floats.length >= 3) {
+          var oldest = floats[0]._group;
+          var victim = oldest && oldest.panels && oldest.panels[0];
+          var fallback = api.groups && api.groups[0];
+          if (victim && fallback) victim.api.moveTo({ group: fallback, position: 'center' });
+        }
+        api.addFloatingGroup(panel, floatRect());
+      }
+    } catch (err) {
+      toast('浮动失败：' + (err && err.message ? err.message : err));
+      return false;
+    }
+    updateToolbar();
+    scheduleSave(SAVE_DEBOUNCE);
+    return true;
+  }
+
+  /* ---------- 主题（C.7：只更新主题类，不重建布局、不写持久化） ---------- */
+  function themeName() {
+    var name = (document.documentElement && document.documentElement.getAttribute('data-theme')) || 'light';
+    return name === 'dark' ? 'dark' : 'light';
+  }
+  function themeOptions() {
+    if (!DV) return {};
+    var dark = themeName() === 'dark';
+    var theme = dark
+      ? (DV.themeDark || DV.themeAbyss || DV.themeVisualStudio)
+      : (DV.themeLight || DV.themeGithubLight);
+    return theme ? { theme: theme } : {};
+  }
+  function applyTheme() {
+    if (!state.api) return;
+    try { state.api.updateOptions(themeOptions()); } catch (err) { warn('主题更新失败', err); }
+    document.body.setAttribute('data-dock-theme', themeName());
+  }
+  function observeTheme() {
+    if (typeof window.MutationObserver !== 'function' || !document.documentElement) return;
+    var mo = new window.MutationObserver(function () { applyTheme(); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    state.observers.push(mo);
+  }
+  function observeCalc() {
+    var node = $('calc-modal');
+    if (!node || typeof window.MutationObserver !== 'function') return;
+    var mo = new window.MutationObserver(function () { syncCalcNote(); });
+    mo.observe(node, { attributes: true, attributeFilter: ['class'] });
+    state.observers.push(mo);
+  }
+
+  /* ---------- 工具条（F-09：放进 #tabbar 的 .dock-tools 槽位，不覆盖内容） ---------- */
+  function makeButton(id, label, title, className) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    if (className) btn.className = className;
+    btn.textContent = label;
+    if (title) btn.title = title;
+    return btn;
+  }
+  function buildToolbar(tools) {
+    tools.innerHTML = '';
+    var panelsBtn = makeButton('dock-menu-panels', '面板 ▾', '显示/隐藏停靠面板', 'dock-tool');
+    panelsBtn.setAttribute('aria-haspopup', 'true');
+    panelsBtn.setAttribute('aria-expanded', 'false');
+    panelsBtn.addEventListener('click', function () { toggleMenu('panels'); });
+
+    var presetsBtn = makeButton('dock-menu-presets', '预设 ▾', '切换布局预设', 'dock-tool');
+    presetsBtn.setAttribute('aria-haspopup', 'true');
+    presetsBtn.setAttribute('aria-expanded', 'false');
+    presetsBtn.addEventListener('click', function () { toggleMenu('presets'); });
+
+    var resetBtn = makeButton('dock-tools-reset', '重置', '重置为默认布局（Ctrl+Alt+R）', 'dock-tool');
+    resetBtn.addEventListener('click', function () { resetLayout(); });
+
+    var maxBtn = makeButton('dock-tools-max', '最大化', '最大化 / 还原当前组（Ctrl+Alt+M）', 'dock-tool');
+    maxBtn.addEventListener('click', function () { toggleMaximize(); });
+    state.maxBtn = maxBtn;
+
+    var floatBtn = makeButton('dock-float', '浮动', '浮动 / 收回当前面板（Ctrl+Alt+F）', 'dock-tool');
+    floatBtn.addEventListener('click', function () { toggleFloat(); });
+    state.floatBtn = floatBtn;
+
+    var exitBtn = makeButton('dock-exit', '退出停靠布局 [16]', '退出停靠布局，恢复经典侧栏 / 底部终端', 'dock-tool dock-exit');
+    exitBtn.addEventListener('click', function () { disable(); });
+    state.exitBtn = exitBtn;
+
+    tools.appendChild(panelsBtn);
+    tools.appendChild(presetsBtn);
+    tools.appendChild(resetBtn);
+    tools.appendChild(maxBtn);
+    tools.appendChild(floatBtn);
+    tools.appendChild(exitBtn);
+
+    state.menus.panels = document.createElement('div');
+    state.menus.panels.id = 'dock-menu-panels-pop';
+    state.menus.panels.className = 'dock-menu hidden';
+    state.menus.panels.setAttribute('role', 'menu');
+    state.menus.panels.setAttribute('aria-label', '停靠面板');
+    state.menus.presets = document.createElement('div');
+    state.menus.presets.id = 'dock-menu-presets-pop';
+    state.menus.presets.className = 'dock-menu dock-menu-presets hidden';
+    state.menus.presets.setAttribute('role', 'menu');
+    state.menus.presets.setAttribute('aria-label', '布局预设');
+    tools.appendChild(state.menus.panels);
+    tools.appendChild(state.menus.presets);
+  }
+  function renderPanelMenu() {
+    var menu = state.menus.panels;
+    if (!menu) return;
+    menu.innerHTML = '';
+    PANELS.forEach(function (def) {
+      var present = !!panelOf(def.id);
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemcheckbox');
+      item.setAttribute('aria-checked', present ? 'true' : 'false');
+      item.setAttribute('data-panel-id', def.id);
+      item.textContent = def.title;
+      if (def.closable === false) {
+        item.disabled = true;
+        item.title = '编辑区不可关闭';
+      }
+      item.addEventListener('click', function () {
+        closeMenus();
+        if (present) closePanel(def.id);
+        else openPanel(def.id);
+      });
+      menu.appendChild(item);
+    });
+  }
+  function renderPresetMenu() {
+    var menu = state.menus.presets;
+    if (!menu) return;
+    menu.innerHTML = '';
+    PRESET_ORDER.forEach(function (key) {
+      var preset = PRESETS[key];
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', state.preset === key ? 'true' : 'false');
+      item.setAttribute('data-preset', key);
+      item.textContent = preset.label;
+      item.addEventListener('click', function () {
+        closeMenus();
+        applyPreset(key);
+      });
+      menu.appendChild(item);
+    });
+  }
+  function refreshMenus() {
+    renderPanelMenu();
+    renderPresetMenu();
+  }
+  function closeMenus() {
+    ['panels', 'presets'].forEach(function (key) {
+      var menu = state.menus[key];
+      if (menu) menu.classList.add('hidden');
+    });
+    var buttons = { panels: $('dock-menu-panels'), presets: $('dock-menu-presets') };
+    Object.keys(buttons).forEach(function (key) {
+      if (buttons[key]) buttons[key].setAttribute('aria-expanded', 'false');
+    });
+    state.menus.open = '';
+  }
+  function toggleMenu(kind) {
+    var menu = state.menus[kind];
+    if (!menu) return;
+    var willOpen = menu.classList.contains('hidden');
+    closeMenus();
+    if (!willOpen) return;
+    if (kind === 'panels') renderPanelMenu();
+    else renderPresetMenu();
+    menu.classList.remove('hidden');
+    state.menus.open = kind;
+    var button = $(kind === 'panels' ? 'dock-menu-panels' : 'dock-menu-presets');
+    if (button) button.setAttribute('aria-expanded', 'true');
+    var first = menu.querySelector('button:not([disabled])');
+    if (first && typeof first.focus === 'function') first.focus();
+  }
+  function updateToolbar() {
+    var count = apiPanels().length;
+    if (state.exitBtn) state.exitBtn.textContent = '退出停靠布局 [' + count + ']';
+    if (state.maxBtn) {
+      var maximized = false;
+      try { maximized = !!(state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (e) { maximized = false; }
+      state.maxBtn.textContent = maximized ? '还原' : '最大化';
+    }
+    if (state.floatBtn) {
+      var floating = isFloating(state.api && state.api.activePanel);
+      state.floatBtn.textContent = floating ? '收回' : '浮动';
+    }
+  }
+
+  /* ---------- 键鼠事件（C.6） ---------- */
+  function onDocumentPointerDown(event) {
+    if (!state.menus.open) return;
+    if (state.tools && state.tools.contains(event.target)) return;
+    closeMenus();
+  }
+  function onDocumentKeyDown(event) {
+    if (!state.active) return;
+    var key = event.key || '';
+    if (key === 'Escape') {
+      if (state.menus.open) { closeMenus(); event.preventDefault(); return; }
+      try {
+        if (state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()) {
+          state.api.exitMaximizedGroup();
+          state.maximized = null;
+          updateToolbar();
+          scheduleSave(0);
+          event.preventDefault();
+        }
+      } catch (err) { /* ignore */ }
+      return;
+    }
+    if (!(event.ctrlKey && event.altKey)) return;
+    if (key >= '1' && key <= '6') {
+      event.preventDefault();
+      focusGroup(Number(key) - 1);
+      return;
+    }
+    if (key === 'ArrowLeft') { event.preventDefault(); cycleTab(-1); return; }
+    if (key === 'ArrowRight') { event.preventDefault(); cycleTab(1); return; }
+    if (key === '0') { event.preventDefault(); disable(); return; }
+    var lower = key.toLowerCase();
+    if (lower === 'm') { event.preventDefault(); toggleMaximize(); }
+    else if (lower === 'f') { event.preventDefault(); toggleFloat(); }
+    else if (lower === 'r') { event.preventDefault(); resetLayout(); }
+  }
+  function focusGroup(index) {
+    var key = GROUP_ORDER[index];
+    var group = groupFor(key);
+    if (!group) return;
+    try {
+      if (group.api && group.api.setActive) group.api.setActive();
+      var panel = group.activePanel;
+      if (panel && panel.api && panel.api.setActive) panel.api.setActive();
+      if (panel) notifyShown(panel.id);
+    } catch (err) { warn('聚焦分组失败', err); }
+  }
+  function cycleTab(step) {
+    var api = state.api;
+    if (!api) return;
+    var panel = api.activePanel;
+    if (!panel) return;
+    var group = panel.group || (panel.api && panel.api.group);
+    if (!group || !group.panels || group.panels.length < 2) return;
+    var list = group.panels;
+    var index = list.indexOf(panel);
+    if (index < 0) index = 0;
+    var next = list[(index + step + list.length) % list.length];
+    if (next && next.api && next.api.setActive) {
+      try { next.api.setActive(); notifyShown(next.id); } catch (err) { warn('切换标签失败', err); }
+    }
+  }
+
+  /* ---------- 布局变更入口（H3/H4：这里只置脏 + 排保存，不碰 DOM/尺寸） ---------- */
+  function onLayoutChange() {
+    if (!state.active) return;
+    state.dirty = true;
+    /* 用户手工调整（拖标签/拉分隔条/浮动）后预设标记变 custom（B.4）。
+       预设刚应用/刚恢复时 dockview 还会补发若干 layout change，用时间窗把它们排除。 */
+    if (!state.building && !state.rebuilding && state.preset !== 'custom' && Date.now() >= state.presetGuard) {
+      state.preset = 'custom';
+      if (state.menus.open === 'presets') renderPresetMenu();
+    }
+    if (state.dragging) return;               /* 拖拽中不写盘，松手后 onDidDrop 再排 */
+    scheduleSave(SAVE_DEBOUNCE);
+  }
+  function beginDrag() {
+    if (!state.active) return;
+    state.dragging = true;
+    document.body.classList.add(DRAG_CLASS);
+  }
+  function endDrag() {
+    if (!state.dragging) return;
+    state.dragging = false;
+    document.body.classList.remove(DRAG_CLASS);
+    if (state.active) scheduleSave(SAVE_DEBOUNCE);
+  }
+
+  function bindApiEvents(api) {
+    api.onDidLayoutChange(onLayoutChange);
+    if (api.onDidActivePanelChange) {
+      api.onDidActivePanelChange(function (event) {
+        var panel = event && event.panel;
+        var id = panel && panel.id;
+        if (!id) return;
+        if (state.pending[id] && state.attachFns[id]) {
+          try { state.attachFns[id](); } catch (err) { warn('attach ' + id, err); }
+        }
+        updateToolbar();
+        if (!state.building && !state.rebuilding) {
+          window.requestAnimationFrame(function () { if (state.active) notifyShown(id); });
+        }
+      });
+    }
+    if (api.onDidAddPanel) {
+      api.onDidAddPanel(function (panel) {
+        var id = panel && panel.id;
+        if (!id) return;
+        if (state.attachFns[id] && !state.rebuilding) {
+          try { state.attachFns[id](); } catch (err) { warn('attach ' + id, err); }
+        }
+        if (state.building || state.rebuilding) return;
+        updateToolbar();
+        refreshMenus();
+      });
+    }
+    if (api.onDidRemovePanel) {
+      api.onDidRemovePanel(function (panel) {
+        var id = panel && panel.id;
+        if (!id) return;
+        var def = defOf(id);
+        if (!state.building && !state.rebuilding && def && def.closable !== false) state.hidden[id] = true;
+        if (state.building || state.rebuilding) return;
+        finishAttach();
+        updateToolbar();
+        refreshMenus();
+        scheduleSave(0);                     /* C.4：关闭立即保存（宏任务） */
+      });
+    }
+    if (api.onDidMaximizedGroupChange) {
+      api.onDidMaximizedGroupChange(function (event) {
+        var on = !!(event && event.isMaximized);
+        state.maximized = on ? (activePanelId() || state.maximized || null) : null;
+        updateToolbar();
+        scheduleSave(0);
+      });
+    }
+    if (api.onWillDragPanel) api.onWillDragPanel(beginDrag);
+    if (api.onWillDragGroup) api.onWillDragGroup(beginDrag);
+    if (api.onDidDrop) api.onDidDrop(endDrag);
+    if (api.onWillDrop) api.onWillDrop(function () { /* 拖拽进行中：保持 dragging，松手后 saving */ });
+  }
+
+  /* ---------- 视口变化：只切密度标记 + 刷新最小尺寸约束 ----------
+     不重建骨架、不搬面板节点（H1）、不写持久化（H3）。
+     用 rAF 合帧而不是定时器：不引入 <1s 周期/延迟任务（H2）。 */
+  function onWindowResize() {
+    if (!state.active || state.resizeRaf) return;
+    state.resizeRaf = window.requestAnimationFrame(function () {
+      state.resizeRaf = 0;
+      if (!state.active) return;
+      var metrics = layoutMetrics();
+      var density = metrics.compact ? 'compact' : 'normal';
+      if (document.body.getAttribute('data-dock-density') === density) return;
+      document.body.setAttribute('data-dock-density', density);
+      /* 断点变化只调整最小尺寸约束（编辑区 520↔420），不重建、不搬节点 */
+      state.presetGuard = Date.now() + 600;      /* 纯窗口缩放不把预设标记打成 custom */
+      applyConstraints();
+    });
+  }
+
+  /* ---------- 启用 / 退出 ---------- */
+  function createChrome() {
+    var root = document.createElement('div');
+    root.id = 'dock-root';
+    root.className = 'dock-root';
+    document.body.appendChild(root);
+    state.root = root;
+
+    var hold = document.createElement('div');
+    hold.id = 'dock-hold';
+    hold.className = 'dock-hold';
+    hold.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(hold);
+    state.hold = hold;
+
+    var tools = $('dock-tools');
+    if (!tools) {
+      tools = document.createElement('div');
+      tools.id = 'dock-tools';
+      tools.className = 'dock-tools';
+      tools.setAttribute('role', 'toolbar');
+      tools.setAttribute('aria-label', '停靠布局');
+      var tabbar = $('tabbar');
+      if (tabbar) tabbar.appendChild(tools);
+      else document.body.appendChild(tools);
+    }
+    tools.classList.remove('hidden');
+    state.tools = tools;
+    buildToolbar(tools);
+    refreshMenus();
+
+    document.body.classList.add('dock-mode');
+    var m = layoutMetrics();
+    document.body.setAttribute('data-dock-density', m.compact ? 'compact' : 'normal');
+  }
+  function cleanupChrome() {
+    closeMenus();
+    if (state.hold && state.hold.parentNode) state.hold.parentNode.removeChild(state.hold);
+    state.hold = null;
     if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
     state.root = null;
-    if (state.stash && state.stash.parentNode) state.stash.parentNode.removeChild(state.stash);
-    state.stash = null;
-    if (state.mediaStyle && state.mediaStyle.parentNode) state.mediaStyle.parentNode.removeChild(state.mediaStyle);
-    state.mediaStyle = null;
-    document.body.classList.remove('dock-mode');
+    var tools = state.tools || $('dock-tools');
+    if (tools) {
+      /* 槽位是 index.html 的一部分（默认 hidden），退出时清空并隐藏即可，留下空壳不影响经典布局 */
+      tools.innerHTML = '';
+      tools.classList.add('hidden');
+    }
+    state.tools = null;
+    state.exitBtn = null;
+    state.floatBtn = null;
+    state.maxBtn = null;
+    state.menus.panels = null;
+    state.menus.presets = null;
+    state.menus.open = '';
+    state.hosts = {};
+    state.attachFns = {};
+    state.pending = {};
+    document.body.classList.remove('dock-mode', DRAG_CLASS);
+    document.body.removeAttribute('data-dock-density');
+    document.body.removeAttribute('data-dock-theme');
+  }
+  function teardownObservers() {
+    state.observers.forEach(function (mo) {
+      try { mo.disconnect(); } catch (err) { /* ignore */ }
+    });
+    state.observers = [];
+    if (state.keyHandler) {
+      document.removeEventListener('keydown', state.keyHandler, true);
+      state.keyHandler = null;
+    }
+    document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+    document.removeEventListener('pointerup', endDrag, true);
+    window.removeEventListener('resize', onWindowResize);
+    window.removeEventListener('beforeunload', onBeforeUnload);
+  }
+
+  function enable() {
+    if (state.active) return true;
+    if (!available()) {
+      toast('停靠框架未加载（ui/vendor/dockview）');
+      return false;
+    }
+    state.origins = [];
+    state.hosts = {};
+    state.attachFns = {};
+    state.pending = {};
+    state.hidden = {};
+    state.maximized = null;
+    state.preset = 'writing';
+    state.stats = { saves: 0, toJSON: 0, scheduled: 0, moves: 0, restoreFailures: 0 };
+    state.dirty = false;
+    state.saveUrgent = false;
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+
+    rememberAll();
+    createChrome();
+    state.active = true;
+    state.building = true;
+
+    try {
+      state.api = DV.createDockview
+        ? DV.createDockview(state.root, createOptions())
+        : (function () {
+          var comp = new DV.DockviewComponent(state.root, createOptions());
+          if (comp.layout) comp.layout(state.root.clientWidth || 1200, state.root.clientHeight || 800);
+          return comp;
+        })();
+    } catch (err) {
+      state.active = false;
+      state.building = false;
+      warn('初始化失败', err);
+      toast('停靠布局初始化失败：' + (err && err.message ? err.message : err));
+      cleanupChrome();
+      restoreOrigins();
+      return false;
+    }
+
+    bindApiEvents(state.api);
+
+    var restored = false;
+    var rec = readSaved();
+    if (rec) restored = restoreFrom(rec);
+    if (!restored || !apiPanels().length) {
+      state.hidden = {};
+      state.preset = 'writing';
+      state.maximized = null;
+      buildBlueprint('writing');
+    }
+    applyConstraints();
+    applyTheme();
+    state.building = false;
+
+    state.keyHandler = onDocumentKeyDown;
+    document.addEventListener('keydown', state.keyHandler, true);
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    document.addEventListener('pointerup', endDrag, true);
+    window.addEventListener('resize', onWindowResize);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    observeTheme();
+    observeCalc();
+
+    updateToolbar();
+    refreshMenus();
+    try { localStorage.setItem(ENABLED_KEY, '1'); } catch (err) { /* ignore */ }
+
+    /* 一帧后补齐动态节点（#agent-panel 由 agent.js 创建）并通知首个可见面板 */
+    window.requestAnimationFrame(function () {
+      if (!state.active) return;
+      finishAttach();
+      if (state.root && state.root.clientWidth > 0 && state.root.clientHeight > 0) {
+        try { state.api.layout(state.root.clientWidth, state.root.clientHeight); } catch (err) { /* ignore */ }
+      }
+      notifyShown(activePanelId());
+      updateToolbar();
+    });
+    scheduleSave(0);
+    return true;
+  }
+
+  function createOptions() {
+    var options = {
+      createComponent: createComponent,
+      /* H5：常驻渲染，非活动面板内容不 detach（这是卡顿的根因修复） */
+      defaultRenderer: 'always',
+      floatingGroupBounds: 'boundedWithinViewport',
+      disableFloatingGroups: false,
+      disableDnd: false
+    };
+    var theme = themeOptions();
+    if (theme.theme) options.theme = theme.theme;
+    return options;
+  }
+
+  function restoreFrom(rec) {
+    var api = state.api;
+    var grid = sanitizeGrid(rec && rec.grid);
+    if (!grid) return false;
+    var hidden = {};
+    (rec && rec.hidden ? rec.hidden : []).forEach(function (id) {
+      if (defOf(id)) hidden[id] = true;
+    });
+    state.preset = rec && PRESETS[rec.preset] ? rec.preset : 'custom';
+    state.rebuilding = true;
+    var ok = false;
+    try {
+      api.fromJSON(grid);
+      ok = true;
+    } catch (err) {
+      warn('fromJSON 失败，改回默认布局', err);
+      ok = false;
+    }
+    state.rebuilding = false;
+    if (!ok) return false;
+    state.hidden = hidden;
+    ensureAllPanels();                       /* B.6.2/L7：缺面板按 hidden 补齐，保留用户布局 */
+    PANEL_ORDER.forEach(function (id) { if (panelOf(id)) delete state.hidden[id]; });
+    state.maximized = rec && rec.maximized && panelOf(rec.maximized) ? rec.maximized : null;
+    if (state.maximized) {
+      try { api.maximizeGroup(panelOf(state.maximized)); } catch (err) { state.maximized = null; }
+    }
+    return true;
+  }
+
+  function onBeforeUnload() {
+    if (!state.active) return;
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    writeLayout();
   }
 
   function disable() {
-    if (!state.active) return;
-    try { if (state.api) state.api.dispose(); } catch (err) {}
+    if (!state.active) return false;
+    state.active = false;                        /* 先置位：dispose 期间不再记录关闭/保存 */
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    state.saveUrgent = false;
+    writeLayout();                               /* 退出前同步落盘 1 次 */
+    state.rebuilding = true;
+    try { if (state.api) state.api.dispose(); } catch (err) { warn('dispose 失败', err); }
     state.api = null;
-    cleanupDom();
-    restore();
-    state.active = false;
-    try { localStorage.setItem('sf-desk-dock-enabled', '0'); } catch (e) {}
+    state.rebuilding = false;
+    restoreOrigins();
+    cleanupChrome();
+    teardownObservers();
+    try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
+    /* 经典布局重新联动（F-17）：applyViews 会按 leftView/rightView 重新安置面板 */
+    try { if (window.SF && SF.appActions && SF.appActions.applyViews) SF.appActions.applyViews(); } catch (err) { /* ignore */ }
+    try { if (window.SF && SF.terminal && SF.terminal.syncDock) SF.terminal.syncDock(); } catch (err) { /* ignore */ }
+    return true;
   }
 
   function toggle(force) {
@@ -346,27 +1295,91 @@ window.SF.dock = (function () {
     return true;
   }
 
-  function init() {
-    try {
-      if (localStorage.getItem('sf-desk-dock-enabled') !== '0') {
-        setTimeout(function () {
-          if (state.active) return;
-          var okAuto = false;
-          try { okAuto = enable(); } catch (err) { okAuto = false; }
-          if (!okAuto) {
-            try { localStorage.setItem('sf-desk-dock-enabled', '0'); } catch (err) {}
-            try { disable(); } catch (err) {}
-          }
-        }, 900);
+  /* ---------- 对外只读快照（qa / 回归测试用） ---------- */
+  function getLayoutSnapshot() {
+    if (!state.active || !state.api) return null;
+    var json = null;
+    try { json = state.api.toJSON(); } catch (err) { json = null; }
+    return {
+      active: state.active,
+      preset: state.preset,
+      panelCount: apiPanels().length,
+      panels: apiPanels().map(function (p) { return p.id; }),
+      hidden: Object.keys(state.hidden).filter(function (id) { return !panelOf(id); }).sort(),
+      maximized: state.maximized,
+      groups: ((state.api && state.api.groups) || []).map(function (group) {
+        return {
+          id: group.id,
+          panels: (group.panels || []).map(function (p) { return p.id; }),
+          active: group.activePanel ? group.activePanel.id : ''
+        };
+      }),
+      floats: (json && json.floatingGroups || []).map(function (item) {
+        return {
+          id: item && item.data && item.data.views && item.data.views[0],
+          position: (item && item.position) || null
+        };
+      }),
+      stats: {
+        saves: state.stats.saves,
+        toJSON: state.stats.toJSON,
+        moves: state.stats.moves,
+        restoreFailures: state.stats.restoreFailures
       }
-    } catch (e) {}
-    var btn = document.getElementById('dock-toggle');
-    if (btn) {
-      btn.setAttribute('aria-pressed', 'false');
-      btn.addEventListener('click', function () {
-        var ok = toggle();
-        if (ok) btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
+    };
+  }
+  function stats() {
+    return {
+      saves: state.stats.saves,
+      toJSON: state.stats.toJSON,
+      scheduled: state.stats.scheduled,
+      moves: state.stats.moves,
+      restoreFailures: state.stats.restoreFailures,
+      dragging: state.dragging,
+      active: state.active,
+      saveTimer: !!state.saveTimer,
+      hidden: Object.keys(state.hidden)
+    };
+  }
+  function notifyClassicChange() {
+    /* 经典侧栏视图切换时被 app.js 调用：只刷新菜单勾选态，不搬节点（F-17） */
+    if (!state.active) return;
+    if (state.menus.open) refreshMenus();
+    updateToolbar();
+  }
+
+  /* ---------- 启动（F-15：不再用 900ms 定时器，rAF 一帧后构建） ---------- */
+  function bindToggle() {
+    var btn = $('dock-toggle');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
+    btn.addEventListener('click', function () {
+      toggle();
+      btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
+    });
+  }
+  function init() {
+    bindToggle();
+    var want = true;
+    try { want = localStorage.getItem(ENABLED_KEY) !== '0'; } catch (err) { want = true; }
+    if (!want) return;
+    /* 一帧后构建：此时各模块的 DOMContentLoaded 初始化（calc/agent 等）已经跑完，
+       既不需要 900ms 等待，也避开启动期主线程尖峰（D.2：≤400ms 可用）。 */
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () {
+        if (state.active) return;
+        var ok = false;
+        try { ok = enable(); } catch (err) { ok = false; warn('自动开启失败', err); }
+        if (!ok) {
+          try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
+          try { disable(); } catch (err) { /* ignore */ }
+        }
       });
+    } else {
+      window.setTimeout(function () {
+        if (state.active) return;
+        try { enable(); } catch (err) { warn('自动开启失败', err); }
+      }, 0);
     }
   }
 
@@ -377,6 +1390,16 @@ window.SF.dock = (function () {
     disable: disable,
     toggle: toggle,
     isActive: function () { return state.active; },
-    available: available
+    available: available,
+    resetLayout: resetLayout,
+    applyPreset: applyPreset,
+    openPanel: openPanel,
+    closePanel: closePanel,
+    getLayoutSnapshot: getLayoutSnapshot,
+    stats: stats,
+    notifyClassicChange: notifyClassicChange,
+    /* 诊断用（qa / 回归测试触发布局变更、读取断点尺寸）；业务代码不要依赖 */
+    _api: function () { return state.api; },
+    _metrics: function () { return layoutMetrics(); }
   };
 })();
