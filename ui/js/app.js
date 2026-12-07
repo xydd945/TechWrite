@@ -1417,7 +1417,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.26.0';
+  var appVersionLabel = 'v1.27.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -6362,10 +6362,11 @@
       'c-struct': { ext: '-C结构体.h', mime: 'text/x-c' },
       'c-macro': { ext: '-C宏.h', mime: 'text/x-c' },
       'v-struct': { ext: '-Verilog结构体.sv', mime: 'text/x-verilog' },
-      'v-macro': { ext: '-Verilog宏.vh', mime: 'text/x-verilog' }
+      'v-macro': { ext: '-Verilog宏.vh', mime: 'text/x-verilog' },
+      'uvm-ral': { ext: '-UVM_RAL.sv', mime: 'text/x-systemverilog' }
     }[format];
     if (codeSpec) {
-      writeExportFile(stem + codeSpec.ext, SF.regmap.toCode(groups, format), codeSpec.mime);
+      writeExportFile(stem + codeSpec.ext, SF.regmap.toCode(groups, format, { stem: stem }), codeSpec.mime);
     }
   }
 
@@ -6401,6 +6402,17 @@
         exportRegisters(button.getAttribute('data-format'));
       });
     });
+    /* UVM RAL 菜单项由 JS 运行时注入（不改 ui/index.html），必须在下面的
+       [data-code-format] 绑定循环之前插入，否则点击没有监听器。 */
+    var codeMenu = document.querySelector('#registers-panel .reg-code-menu');
+    if (codeMenu && !codeMenu.querySelector('[data-code-format="uvm-ral"]')) {
+      var uvmButton = document.createElement('button');
+      uvmButton.type = 'button';
+      uvmButton.setAttribute('data-code-format', 'uvm-ral');
+      uvmButton.setAttribute('title', '导出 UVM RAL 子集（SystemVerilog）');
+      uvmButton.textContent = 'UVM · RAL(.sv)';
+      codeMenu.appendChild(uvmButton);
+    }
     $$('#registers-panel [data-code-format]').forEach(function (button) {
       button.addEventListener('click', function () {
         var more = button.closest('.reg-code-more');
@@ -8401,6 +8413,283 @@
     var count = text.split('\n').filter(function (line) { return line.indexOf('- [') === 0; }).length;
     copyText(text, '已复制评审清单（' + count + ' 条）');
   }
+
+  /* ---------- 文档体检（v1.27.0 D.2） ----------
+     只读：一次 parseFigures + 一次 healthReportGroups（内部复用 scanReviewSource），
+     H6 的资源缺失按「目录」缓存 listDir（每个目录只调一次）；目录读取失败 →
+     该类整体标「已跳过」，不误报为缺失。与「链接」面板的去重边界写在对话框顶部。 */
+  var HEALTH_ASSET_LINK_EXT = /\.(?:cir|drawio)$/i;
+
+  /* 跳过围栏与行内代码，只收相对路径资源：![](x)、[t](x.cir)、[t](x.drawio)。 */
+  function healthAssetCandidates(source) {
+    var lines = String(source == null ? '' : source).split('\n');
+    var items = [];
+    var fence = null;
+    var i;
+    for (i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      if (fence) {
+        if (fenceMatch && fenceMatch[1].charAt(0) === fence.char &&
+            fenceMatch[1].length >= fence.size && !String(fenceMatch[2] || '').trim()) {
+          fence = null;
+        }
+        continue;
+      }
+      if (fenceMatch) {
+        fence = { char: fenceMatch[1].charAt(0), size: fenceMatch[1].length };
+        continue;
+      }
+      var body = line.replace(/`[^`\n]*`/g, ' ');
+      var linkRe = /(!?)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g;
+      var match = null;
+      while ((match = linkRe.exec(body))) {
+        var isImage = match[1] === '!';
+        var target = String(match[3] || '');
+        var pathPart = target.split(/[?#]/)[0];
+        if (!pathPart) continue;
+        if (/^(?:https?:|data:|mailto:|tel:|file:|#|\/)/i.test(pathPart)) continue;
+        if (/^[a-z]:[\\/]/i.test(pathPart)) continue;
+        if (!isImage && !HEALTH_ASSET_LINK_EXT.test(pathPart)) continue;
+        items.push({ path: pathPart, line: i, alt: match[2] });
+      }
+    }
+    return items;
+  }
+
+  function healthDirOf(path) {
+    return String(path == null ? '' : path).replace(/[\\/][^\\/]+$/, '');
+  }
+
+  function healthDirJoin(dir, rel) {
+    var base = String(dir == null ? '' : dir).replace(/[\\/]+$/, '');
+    if (!rel) return base;
+    return base + '\\' + String(rel).replace(/\//g, '\\');
+  }
+
+  async function collectHealthAssets(source) {
+    var candidates = healthAssetCandidates(source);
+    var result = { items: [], skipReason: '' };
+    if (!candidates.length) return result;
+    if (!api.available) { result.skipReason = '桌面端不可用（无法读取目录）'; return result; }
+    if (!current.path) { result.skipReason = '当前文档没有磁盘路径'; return result; }
+    var docDir = healthDirOf(current.path);
+    var buckets = Object.create(null);
+    candidates.forEach(function (candidate) {
+      var rel = candidate.path.replace(/\\/g, '/');
+      var slash = rel.lastIndexOf('/');
+      var dirRel = slash >= 0 ? rel.slice(0, slash) : '';
+      var name = slash >= 0 ? rel.slice(slash + 1) : rel;
+      var dirAbs = healthDirJoin(docDir, dirRel);
+      var key = dirAbs.toLowerCase();
+      if (!buckets[key]) buckets[key] = { dir: dirAbs, names: Object.create(null), assets: [] };
+      buckets[key].assets.push({ name: name, rel: rel, line: candidate.line });
+    });
+    var dirs = Object.keys(buckets);
+    var failures = [];
+    for (var i = 0; i < dirs.length; i += 1) {
+      var bucket = buckets[dirs[i]];
+      var entries = [];
+      try {
+        entries = await api.listDir(bucket.dir);
+      } catch (err) {
+        failures.push('目录读取失败：' + bucket.dir +
+          (err && err.message ? '（' + err.message + '）' : ''));
+        continue;
+      }
+      (Array.isArray(entries) ? entries : []).forEach(function (entry) {
+        var entryName = String(entry && entry.name || '').toLowerCase();
+        if (entryName) bucket.names[entryName] = true;
+      });
+      bucket.assets.forEach(function (asset) {
+        var decoded = asset.name;
+        try { decoded = decodeURIComponent(asset.name); } catch (e) { /* keep raw */ }
+        if (bucket.names[decoded.toLowerCase()]) return;
+        result.items.push({ path: asset.rel, line: asset.line });
+      });
+    }
+    if (failures.length) {
+      result.skipReason = failures.join('；');
+      result.items = [];
+    }
+    return result;
+  }
+
+  var healthReportEl = null;
+  var healthReportLast = null;
+  var healthReportFigures = null;
+
+  function closeHealthReport() {
+    if (healthReportEl) healthReportEl.classList.add('hidden');
+  }
+
+  function ensureHealthReportEl() {
+    if (healthReportEl && healthReportEl.parentNode) return healthReportEl;
+    healthReportEl = document.createElement('div');
+    healthReportEl.className = 'reg-modal wide health-report hidden';
+    healthReportEl.id = 'health-report';
+    healthReportEl.setAttribute('role', 'dialog');
+    healthReportEl.setAttribute('aria-label', '文档体检');
+    healthReportEl.innerHTML =
+      '<div class="health-head"><strong class="health-title"></strong>' +
+      '<button type="button" class="health-close" aria-label="关闭">×</button></div>' +
+      '<p class="health-hint">只读报告：断链与「复制评审清单 → 断链」同源；' +
+      '不含「链接」面板的内部链接失配（[x](#id)）。条目可点击定位。</p>' +
+      '<div class="health-groups"></div>' +
+      '<div class="annot-editor-btns"><button type="button" class="health-copy">复制清单</button>' +
+      '<button type="button" class="health-close">关闭</button></div>';
+    document.body.appendChild(healthReportEl);
+    healthReportEl.querySelectorAll('.health-close').forEach(function (button) {
+      button.addEventListener('click', closeHealthReport);
+    });
+    var copyButton = healthReportEl.querySelector('.health-copy');
+    if (copyButton) copyButton.addEventListener('click', function () { copyHealthList(); });
+    return healthReportEl;
+  }
+
+  function healthItemTarget(item) {
+    if (!item || item.tag === '资源缺失') return null;
+    if (item.figureIndex != null && healthReportFigures) {
+      var figure = healthReportFigures[item.figureIndex];
+      if (figure) return { kind: 'figure', figure: figure };
+    }
+    if (item.line != null) return { kind: 'line', line: item.line };
+    return null;
+  }
+
+  function jumpToHealthItem(item) {
+    var target = healthItemTarget(item);
+    if (!target) return;
+    if (target.kind === 'figure') { jumpToFigure(target.figure); return; }
+    jumpToLine(target.line);
+  }
+
+  function renderHealthGroups(host, report) {
+    host.innerHTML = '';
+    var total = 0;
+    var skippedAny = false;
+    report.groups.forEach(function (group) {
+      if (!group.items.length && !group.skipped) return;
+      total += group.items.length;
+      if (group.skipped) skippedAny = true;
+      var section = document.createElement('details');
+      section.className = 'health-group';
+      section.setAttribute('data-health-group', group.key);
+      section.open = true;
+      var summary = document.createElement('summary');
+      summary.className = 'health-group-title';
+      var name = document.createElement('span');
+      name.className = 'health-group-name';
+      name.textContent = group.title;
+      var count = document.createElement('em');
+      count.className = 'health-group-count';
+      count.textContent = group.skipped ? '已跳过' : String(group.items.length);
+      summary.appendChild(name);
+      if (group.note) {
+        var note = document.createElement('span');
+        note.className = 'health-group-note';
+        note.textContent = group.note;
+        summary.appendChild(note);
+      }
+      summary.appendChild(count);
+      section.appendChild(summary);
+      if (group.skipped) {
+        var skipped = document.createElement('div');
+        skipped.className = 'health-item health-skipped';
+        skipped.textContent = '已跳过：' + group.skipped;
+        section.appendChild(skipped);
+      }
+      group.items.forEach(function (item) {
+        var where = item.section ? '§' + item.section
+          : (item.line != null ? '第 ' + (item.line + 1) + ' 行' : '');
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'health-item';
+        var tag = document.createElement('span');
+        tag.className = 'health-tag';
+        tag.textContent = item.tag || group.title;
+        var loc = document.createElement('span');
+        loc.className = 'health-loc';
+        loc.textContent = where;
+        var text = document.createElement('span');
+        text.className = 'health-text';
+        text.textContent = item.text;
+        button.appendChild(tag);
+        button.appendChild(loc);
+        button.appendChild(text);
+        if (healthItemTarget(item)) {
+          button.title = '跳转到对应位置';
+          button.addEventListener('click', function () { jumpToHealthItem(item); });
+        } else {
+          button.disabled = true;
+        }
+        section.appendChild(button);
+      });
+      host.appendChild(section);
+    });
+    if (!total && !skippedAny) {
+      var empty = document.createElement('div');
+      empty.className = 'health-empty';
+      empty.textContent = '没有发现可机械判定的问题。';
+      host.appendChild(empty);
+    }
+  }
+
+  async function collectHealthReport() {
+    if (!current.path) { SF.toast('请先打开一份 Markdown 文档'); return null; }
+    var source = markdownNow();
+    var figures = figureOrdinals(SF.markdown.parseFigures(source));
+    var assets = await collectHealthAssets(source);
+    var termList = (terms || []).map(function (term) {
+      if (!term) return null;
+      return {
+        name: term.zh || term.en || '',
+        zh: term.zh || '',
+        en: term.en || '',
+        aliases: Array.isArray(term.aliases) ? term.aliases.slice() : []
+      };
+    }).filter(function (term) { return !!term; });
+    healthReportFigures = figures;
+    healthReportLast = SF.markdown.healthReportGroups({
+      source: source,
+      figures: figures,
+      terms: termList,
+      brokenRefs: collectBrokenRefs(),
+      missingAssets: assets.items,
+      assetSkipReason: assets.skipReason
+    });
+    return healthReportLast;
+  }
+
+  async function openHealthReport() {
+    if (!current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    var modal = ensureHealthReportEl();
+    var titleEl = modal.querySelector('.health-title');
+    if (titleEl) {
+      titleEl.textContent = '文档体检 · ' + (current.title || SF.basename(current.path));
+    }
+    var host = modal.querySelector('.health-groups');
+    host.innerHTML = '';
+    var pending = document.createElement('div');
+    pending.className = 'health-empty';
+    pending.textContent = '正在检查…';
+    host.appendChild(pending);
+    modal.classList.remove('hidden');
+    var report = await collectHealthReport();
+    if (!report) { closeHealthReport(); return; }
+    renderHealthGroups(host, report);
+  }
+
+  async function copyHealthList() {
+    var report = healthReportLast;
+    if (!report) report = await collectHealthReport();
+    if (!report || !report.markdown) { SF.toast('当前文档没有体检项'); return; }
+    var total = report.groups.reduce(function (sum, group) {
+      return sum + group.items.length;
+    }, 0);
+    copyText(report.markdown, '已复制文档体检清单（' + total + ' 条）');
+  }
+
 
   function refreshFiguresPanel() {
     renderFiguresPanel(isEditable() ? markdownNow() : null);
@@ -12441,6 +12730,7 @@
         ctxItem('保存', function () { saveNow(true); }, { id: 'doc.save', icon: '⤓', disabled: !current.path }),
         ctxItem('导出 HTML…', exportHtml, { id: 'doc.export', icon: '⇩', disabled: !current.path }),
         ctxItem('复制评审清单', copyReviewList, { id: 'doc.review-list', icon: '⧉', disabled: !current.path }),
+        ctxItem('文档体检', openHealthReport, { id: 'doc.health', icon: '⚕', disabled: !current.path }),
         ctxItem(sourceMode ? '切换到渲染视图' : '切换到源码视图', function () {
           setView(sourceMode ? 'wysiwyg' : 'source');
         }, { id: 'doc.toggle-view', icon: '⇄' }),
@@ -13083,6 +13373,34 @@
     applyActivityOrder();
     bindEditorNodePopover();
     bindDropImport();
+    /* 「体检」按钮由 JS 运行时注入（不改 ui/index.html）：优先链接面板头
+       （当前版本已取消「链接」面板，见变更记录），回退到「图表」面板头。
+       复用既有 .panel-actions 容器，把「+ 题注」与新按钮一起放进右侧操作区，
+       不覆盖 .panel-head 的 space-between 基线，既有按钮位置不变。 */
+    (function injectHealthButton() {
+      var head = document.querySelector('#links-panel .panel-head') ||
+        document.querySelector('#figures-panel .panel-head');
+      if (!head || head.querySelector('[data-sf-action="doc.health"]')) return;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'health-panel-btn';
+      button.setAttribute('data-sf-action', 'doc.health');
+      button.setAttribute('aria-label', '文档体检');
+      button.setAttribute('title', '体检 6 类结构问题（图表 / 断链 / 表格 / 术语 / 资源）');
+      button.textContent = '文档体检';
+      button.addEventListener('click', function () { openHealthReport(); });
+      var actions = head.querySelector('.panel-actions');
+      var captionButton = document.getElementById('btn-fig-caption');
+      var hasCaption = !!(captionButton && head.contains(captionButton));
+      if (!actions && hasCaption) {
+        actions = document.createElement('span');
+        actions.className = 'panel-actions';
+        head.replaceChild(actions, captionButton);
+        actions.appendChild(captionButton);
+      }
+      if (actions) actions.appendChild(button);
+      else head.appendChild(button);
+    })();
     $$('.view-switch button').forEach(function (button) {
       button.addEventListener('click', function () { setView(button.getAttribute('data-view')); });
     });

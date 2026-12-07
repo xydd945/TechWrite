@@ -2059,3 +2059,46 @@ body.dock-mode .dock-root{z-index:200}
 .dock-root .dv-floating-group{border:1px solid var(--line)!important;border-radius:10px!important;box-shadow:0 18px 48px rgba(15,23,42,.18)!important;overflow:hidden}
 .dock-root .dv-floating-group .dv-tabs-and-actions-container{border-radius:10px 10px 0 0!important}
 .dock-exit{font-size:12.5px;padding:5px 10px}
+/* ---------- 文档体检（v1.27.0 D.2） ---------- */
+.health-panel-btn{white-space:nowrap}
+.health-report .health-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.health-report .health-title{font-size:13px;color:var(--accent)}
+.health-report .health-close{border:0;background:none;color:var(--ink-faint);
+  font:16px/1 var(--font-serif);cursor:pointer;padding:2px 6px;border-radius:3px}
+.health-report .health-close:hover{background:var(--accent-bg);color:var(--accent)}
+.health-report .health-hint{margin:8px 0 4px;font-size:11px;line-height:1.7;color:var(--ink-faint)}
+.health-report .health-groups{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.health-report .health-group{border:1px solid var(--line-soft);border-radius:4px;
+  background:var(--paper-2);padding:0 8px 4px}
+.health-report .health-group-title{display:flex;align-items:center;gap:8px;padding:7px 2px;
+  cursor:pointer;list-style:none;font:700 12px/1.5 var(--font-serif);color:var(--ink)}
+.health-report .health-group-title::-webkit-details-marker{display:none}
+.health-report .health-group-title::before{content:'\25B8';color:var(--ink-faint);
+  font-size:10px;transition:transform .15s ease}
+.health-report .health-group[open]>.health-group-title::before{transform:rotate(90deg)}
+.health-report .health-group-name{margin-right:auto}
+.health-report .health-group-count{font-style:normal;font:600 11px/1 var(--font-mono);
+  color:var(--accent);background:var(--accent-bg);border-radius:8px;padding:2px 7px}
+.health-report .health-group-note{font-size:10.5px;font-weight:400;color:var(--ink-faint)}
+.health-report .health-item{display:flex;align-items:baseline;gap:7px;width:100%;text-align:left;
+  border:0;background:none;padding:5px 6px;border-radius:3px;
+  font:12px/1.6 var(--font-serif);color:var(--ink-soft);cursor:pointer}
+.health-report .health-item:hover:not(:disabled){background:var(--accent-bg);color:var(--ink)}
+.health-report .health-item:disabled{cursor:default;opacity:.75}
+.health-report .health-tag{flex:0 0 auto;font:600 10px/1.5 var(--font-mono);color:var(--ink-faint)}
+.health-report .health-loc{flex:0 0 auto;color:var(--accent);font-size:11px}
+.health-report .health-text{flex:1;min-width:0;word-break:break-word}
+.health-report .health-skipped{color:var(--ink-faint);font-size:11px;padding:4px 6px}
+.health-report .health-empty{padding:18px 6px;text-align:center;color:var(--ink-faint);font-size:12px}
+
+/* ---------- AI 回答出处（v1.27.0 D.3） ---------- */
+.agent-citations{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;
+  padding-top:7px;border-top:1px dashed var(--line-soft);
+  font:11.5px/1.5 var(--font-serif);color:var(--ink-faint)}
+.agent-citations-label{letter-spacing:.08em;color:var(--ink-faint);font-size:10.5px}
+.agent-cite{border:1px solid var(--line);background:var(--paper);color:var(--accent);
+  border-radius:3px;padding:2px 7px;font:11.5px/1.5 var(--font-mono);cursor:pointer;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-cite:hover{border-color:var(--accent);background:var(--accent-bg)}
+.agent-cite-none{color:var(--ink-faint);font-style:italic;padding:2px 7px;
+  border:1px dashed var(--line);border-radius:3px}

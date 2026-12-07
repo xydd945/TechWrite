@@ -41,6 +41,8 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 ### 2. TechWriter v1.26.0
 
+> **v1.27.0 已收口待构建**（2026-12-07）：版本号、CHANGELOG、本 README 与发布说明已更新，安装包/便携包与校验值由构建流水线实测后回填（步骤见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md) §4）。本节的体积、SHA256 与直链仍为 **v1.26.0 实测值**，不要当成 v1.27.0 的数据。
+
 - **安装版**：运行 `TechWriter_1.26.0_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.26.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
@@ -171,7 +173,7 @@ flowchart LR
 - 悬停位域会从当前位引出标签，显示完整名称
 - 右侧「寄存器」面板可编辑组、表、寄存器
 - 「识别代码」可从 C / Verilog 中提取寄存器定义
-- 导出 Markdown、HTML、Excel、C 头文件、Verilog；Excel 工作簿末尾多一张「地址概览」表（寄存器组 / 基地址 / 范围 / 寄存器表 / 表基地址 / 寄存器数，每个组表一行），地址按文档原样字符串写出，便于脱离文档交给驱动 / 软件同事
+- 导出 Markdown、HTML、Excel、C 头文件、Verilog、UVM RAL（`.sv`，v1.27.0 新增，口径见「交付前体检与验证侧交付」）；Excel 工作簿末尾多一张「地址概览」表（寄存器组 / 基地址 / 范围 / 寄存器表 / 表基地址 / 寄存器数，每个组表一行），地址按文档原样字符串写出，便于脱离文档交给驱动 / 软件同事
 
 最小可用的寄存器声明（正文里就是一个 `regmap` 围栏）：
 
@@ -212,7 +214,7 @@ flowchart LR
   A["regmap 代码块<br/>或从 C / Verilog 识别"] --> B["右侧寄存器面板<br/>组 / 表 / 寄存器"]
   B --> C["位域图<br/>重叠与超宽警告"]
   C --> D["Markdown / 单文件 HTML"]
-  C --> E["Excel / C 头文件 / Verilog"]
+  C --> E["Excel / C 头文件 / Verilog / UVM RAL"]
 ```
 
 位域声明写错时不再静默裁剪：位域互相重叠、或高位超出寄存器宽度，位域图上方会出现一条只读警告徽标，写明重叠/超宽的字段名与位号（最多展开 3 条，其余显示「等 N 处」；有重叠时整条转告警红）。位域裁剪结果、图号与导出内容都不受影响。
@@ -437,6 +439,44 @@ flowchart LR
 - 表 1-1 主要引脚分配（/ref{fig:pins}）
 ````
 
+### 交付前体检与验证侧交付（v1.27.0）
+
+同一份寄存器定义与正文，除了给人看的图，还能往两个下游方向多走一步：给验证环境出 UVM RAL，给评审/交付前出一张文档体检单；AI 助手的回答也带可点击的出处。
+
+```mermaid
+flowchart LR
+  D["文档正文<br/>regmap / 题注 / 术语表 / /ref"] --> U["UVM RAL(.sv)<br/>寄存器面板 → 代码 → UVM · RAL"]
+  D --> H["文档体检<br/>右键「文档体检」"]
+  D --> A["AI 助手<br/>回答末尾「出处：」"]
+  A --> S["工作区快照<br/>## 可引用锚点<br/>#fig / #tab / #sec / #reg"]
+  H --> L["复制清单<br/>贴进评审单或提交说明"]
+  U --> V["验证环境<br/>uvm_reg_block / uvm_reg / uvm_reg_field"]
+```
+
+**寄存器 → UVM RAL（验证侧视图）**：打开「寄存器」面板，在「代码」分组点 `UVM · RAL(.sv)`，工作区里生成 `<文档名>-UVM_RAL.sv`（写新文件，不动源文档）。
+
+- 只覆盖可验证子集：`package` + 每个寄存器组一个 `uvm_reg_block` + 每个寄存器一个 `uvm_reg` + 每个非保留字段一个 `uvm_reg_field`，`default_map.add_reg` 带 offset 与 access
+- access 只认白名单（`RW` `RO` `WO` `W1C` `W1S` `W1T` `W0C` `W0S` `W0T` `RC` `RS` `WRC` `WRS` `WC` `WS` `WSRC` `WCRS` `W1SRC` `W1CRS` `W0SRC` `W0CRS`）；未识别的原值按 `RW` 生成，并在文件头列出原值与处数（最多列 3 个）
+- `RSVD` 字段与地址空隙只写成 `// reserved: [高位:低位]` 注释，不建字段；`TX_FIFO.DATA` 这类真实字段照常生成
+- 寄存器严格宽于 64 位时只加一行 `// NOTE: <REG> 宽 N 位，需 UVM_REG_DATA_WIDTH >= N`，**不自动拆分**成多 word 或多个寄存器
+- 缺 `base` 不生成 `create_map`、缺 `offset` 不生成 `add_reg`，都写注释待补，不猜地址
+- 同一份寄存器定义连续生成两次逐字节相同（无时间戳、遍历顺序稳定）；包名取文件名主干，主干含非 ASCII（如中文）时回退 `regmap_ral_pkg`
+
+**文档体检（交付前一次看全）**：右键「文档 → 文档体检」，或图表面板头部的「文档体检」按钮（图表面板默认隐藏，随时可用的是右键入口）。一屏汇总 6 类结构问题，「复制清单」可粘贴到评审单或提交说明：
+
+- `/ref{}` 断链引用（与「复制评审清单 → 断链」同一函数，两处条数一致）
+- 图表缺题注、图没有被任何 `/ref` 引用
+- 表格列数不齐（每表只报首条不符行，分隔行不算数据行）
+- 术语表里未被正文使用的术语、以及多条术语共用同一别名
+- 资源缺失：`.cir` / `.drawio` / 图片等引用目标不在工作区（按目录各查一次）
+- 空分类整节省略；体检只读，不改源文档
+
+**AI 回答附出处（答案可回查）**：回答末尾的「出处：」行渲染成可点条目（形如 `docs/设计说明.md#fig:hs`）。
+
+- 点击先在本篇按 `#id` → 图表锚点 → 标题文本定位，跨文档走既有打开通道；目标不存在时明确提示，不静默失败
+- 回答没按格式写出处时显示「未引用」徽标（模型行为不计为错误）
+- 配套后端：向 AI 发「工作区」预览时，快照里多一节 `## 可引用锚点`，把每篇文档的可引用锚点按行列出（`#fig:` / `#tab:` / `#sec:` / `#reg:NAME`，单文档最多 8 个、整节最多 200 行），模型据此写出处
+
 ## 图表编号与交叉引用
 
 TechWriter 按技术文档方式编号：
@@ -589,10 +629,12 @@ git push
 - PDF 是预览，不是 PDF 编辑器；正式交付建议导出单文件 HTML
 - `||剧透||` 内部按纯文本处理，不再嵌套 Markdown
 - 旧版本打开的文档会自动按新规则重排图号；源码题注不会写入固定编号
+- UVM RAL 导出是子集：宽于 64 位的寄存器只加 `UVM_REG_DATA_WIDTH` 注释、不自动拆分；未识别 access 按 `RW` 生成并在文件头注明
+- 文档体检的图表面板头按钮在默认布局下不可见（图表面板默认隐藏），右键「文档体检」始终可用
 
 ## 版本与反馈
 
-当前版本 **v1.25.1**（终端/计算器进左侧栏、终端 dock 与浮窗、多语言高亮，以及行号与代码文件修复；GitHub 与 Gitee 双平台已上线）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)。
+当前版本 **v1.27.0**（寄存器导出 UVM RAL、交付前文档体检、AI 回答附出处；**v1.27.0 已收口待构建**，安装包与校验值待构建后回填，下载请先取 v1.26.0）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.27.0-发布说明.md`](docs/reports/2026-12-07-1.27.0-发布说明.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -609,7 +651,7 @@ git push
 ### 版本
 
 - **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
-- **v1.26.0 开发中**：主题是左侧栏/终端/计算器全面 dock 化（dockview-core 8.11.1，MIT，离线 vendor 于 `ui/vendor/dockview/`）
+- **v1.27.0 已收口待构建**：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处（见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）；v1.26.0 已发布，产物体积与 SHA256 见 `docs/reports/2026-12-07-1.26.0-发布说明.md`
 
 ### dock 停靠布局现状
 
@@ -703,4 +745,12 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 2. `cargo build --release` → `npx @tauri-apps/cli@2 build --bundles nsis` → 便携 zip → `Get-FileHash` 实测回填
 3. `site/releases.json` + 内嵌快照 + `node site/check-data.js`（当前 16 项）
 4. commit（只 add 本任务文件）→ `git tag v1.26.0` → push github + origin(gitee) → `gh release create` + view 校验 → Gitee API 建 release + 上传 → 直链 HEAD 校验
+
+### 1.27.0 收口状态（2026-12-07，构建与发布待执行）
+
+- 版本号：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.27.0`；`ui/js/app.js` 的 `appVersionLabel` 同步（页脚与帮助的实际显示由它覆盖，`ui/index.html` 里的静态值只是 JS 加载前的回退，本轮按 S2 不改 `ui/index.html`）
+- 文档：`CHANGELOG.md` 顶部新增 v1.27.0 条目、README 新增「交付前体检与验证侧交付」、发布说明 `docs/reports/2026-12-07-1.27.0-发布说明.md`
+- 验证：Node 回归 30/30 套、`cargo check` 0 warning、`cargo test agent::tests` 9 passed / 0 failed（详见 `docs/reports/2026-12-07-1.27.0-测试报告.md`）
+- **未做（需构建与网络）**：`cargo build --release`、`tauri build --bundles nsis`、便携 zip、`Get-FileHash` 实测回填、GitHub / Gitee Release 上传、下载页数据；版本号改动后首次 `cargo build` 会顺带改写 `src-tauri/Cargo.lock` 里 `tech-writer` 的版本行（正常行为，需一并提交）
+- 待补验（本机无 GUI）：导出目视、出处跳转端到端、应用内预览；机器判据已全部覆盖，建议在可用 GUI 环境补一次
 

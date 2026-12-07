@@ -2023,7 +2023,7 @@ window.SF.markdown = (function () {
       }
       var refRe = /\/ref\{([^{}]+)\}/g;
       var ref = null;
-      while ((ref = refRe.exec(body))) out.refs.push({ key: ref[1].trim(), section: section });
+      while ((ref = refRe.exec(body))) out.refs.push({ key: ref[1].trim(), section: section, line: i });
     }
     return out;
   }
@@ -2032,6 +2032,37 @@ window.SF.markdown = (function () {
      `.sf-ref-broken` 兜底，源码侧只报「既没有 {#key} 锚点、也不是自动编号」的引用。 */
   function reviewRefIsAuto(key) {
     return /^fig-[a-z][a-z0-9]*-\d+$/i.test(String(key || ''));
+  }
+
+  /* 断链的唯一同源出口：评审清单与文档体检 H1 都走这里，保证两处数字一致。
+     运行时命中的 .sf-ref-broken（DOM 侧，调用方传入）优先，再补源码里
+     「既没有 {#key} 锚点、也不是自动编号、也不是 regmap 已声明寄存器」的引用。 */
+  function collectBrokenRefKeys(scan, runtimeRefs, regmapNames) {
+    var keys = [];
+    var seen = Object.create(null);
+    function push(key) {
+      var clean = String(key == null ? '' : key).trim();
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      keys.push(clean);
+    }
+    (Array.isArray(runtimeRefs) ? runtimeRefs : []).forEach(function (item) {
+      if (!item) return;
+      push(typeof item === 'string' ? item : item.key);
+    });
+    var refs = scan && Array.isArray(scan.refs) ? scan.refs : [];
+    var anchors = scan && scan.anchors ? scan.anchors : Object.create(null);
+    refs.forEach(function (item) {
+      var key = String(item && item.key || '').trim();
+      if (!key) return;
+      var clean = key.charAt(0) === '#' ? key.slice(1) : key;
+      if (anchors[key] || anchors[clean]) return;
+      if (reviewRefIsAuto(clean)) return;
+      var reg = clean.match(/^reg:(.+)$/i);
+      if (reg && regmapNames && regmapNames[String(reg[1]).toUpperCase()]) return;
+      push(clean);
+    });
+    return keys;
   }
 
   function reviewListMarkdown(data) {
@@ -2067,23 +2098,13 @@ window.SF.markdown = (function () {
       spoilerLines.push('- [剧透] ' + reviewSection(item.section) + '：' + item.text);
     });
 
-    /* 断链：运行时命中的 .sf-ref-broken 优先，再补源码里明显没有锚点的引用。 */
-    var brokenKeys = [];
-    var seenBroken = Object.create(null);
-    function pushBroken(key) {
-      var clean = String(key == null ? '' : key).trim();
-      if (!clean || seenBroken[clean]) return;
-      seenBroken[clean] = true;
-      brokenKeys.push(clean);
-    }
-    (Array.isArray(input.brokenRefs) ? input.brokenRefs : []).forEach(function (item) {
-      if (!item) return;
-      pushBroken(typeof item === 'string' ? item : item.key);
-    });
-    scan.refs.forEach(function (item) {
-      if (scan.anchors[item.key] || reviewRefIsAuto(item.key)) return;
-      pushBroken(item.key);
-    });
+    /* 断链：运行时命中的 .sf-ref-broken 优先，再补源码里明显没有锚点的引用。
+       与文档体检 H1 共用 collectBrokenRefKeys，保证两处数字同源。 */
+    var brokenKeys = collectBrokenRefKeys(
+      scan,
+      input.brokenRefs,
+      healthRegmapNames(String(input.source == null ? '' : input.source).split('\n'))
+    );
     var brokenLines = brokenKeys.map(function (key) {
       return '- [断链] /ref{' + key + '}（未定义）';
     });
@@ -2105,6 +2126,318 @@ window.SF.markdown = (function () {
     return '## 评审清单\n\n' + sections.join('\n\n') + '\n';
   }
 
+  /* ---------- 文档体检（v1.27.0） ----------
+     6 类可机械判定的文档缺陷，输出分组 Markdown（与 figureListMarkdown /
+     reviewListMarkdown 同构，空分组整节省略、末尾恰好一个换行）。
+     H1 复用 scanReviewSource（不新写第二套 /ref 正则）；H2/H3 复用 parseFigures；
+     H4/H5 共用一次围栏感知的行遍历；H6 的目录读取由 app 层按目录缓存后传入
+     missingAssets / assetSkipReason（纯函数不做 IO）。
+     去重边界：「链接」面板统计 [](#id) 失配，本报告 H1 只统计 /ref{key}。 */
+  var HEALTH_GROUP_DEFS = [
+    { key: 'refs', title: '断链引用', note: '与『复制评审清单 → 断链』同源' },
+    { key: 'caption', title: '缺题注图表' },
+    { key: 'unused', title: '未被引用图表' },
+    { key: 'table', title: '表格列数不齐' },
+    { key: 'term', title: '术语未使用与别名冲突' },
+    { key: 'asset', title: '资源缺失' }
+  ];
+  var HEALTH_FIGURE_KIND = {
+    image: '图片', table: '表格', timing: '时序图', circuit: '电路图', mermaid: 'Mermaid 图'
+  };
+
+  function healthNormalize(value) {
+    return String(value == null ? '' : value).replace(/[\s\u200B\uFEFF]/g, '').toLowerCase();
+  }
+
+  /* 围栏感知：``` 与 ~~~ 分别闭合，且闭合符长度不小于开启符；未闭合的围栏一直延续。 */
+  function healthFenceFlags(lines) {
+    var flags = [];
+    var open = null;
+    lines.forEach(function (line) {
+      var match = String(line).match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      if (!open) {
+        if (match) {
+          open = { char: match[1].charAt(0), size: match[1].length };
+          flags.push(true);
+          return;
+        }
+        flags.push(false);
+        return;
+      }
+      flags.push(true);
+      if (match && match[1].charAt(0) === open.char &&
+          match[1].length >= open.size && !String(match[2] || '').trim()) {
+        open = null;
+      }
+    });
+    return flags;
+  }
+
+  /* regmap 围栏里的寄存器名：`reg:NAME` 视为合法引用（H1 不报）。 */
+  function healthRegmapNames(lines) {
+    var names = Object.create(null);
+    for (var i = 0; i < lines.length; i += 1) {
+      var open = String(lines[i]).match(/^\s{0,3}(`{3,}|~{3,})\s*regmap(?:\s+.*)?$/i);
+      if (!open) continue;
+      var char = open[1].charAt(0);
+      var size = open[1].length;
+      var end = i + 1;
+      while (end < lines.length) {
+        var close = String(lines[end]).match(/^\s{0,3}(`{3,}|~{3,})\s*$/);
+        if (close && close[1].charAt(0) === char && close[1].length >= size) break;
+        end += 1;
+      }
+      var data = null;
+      try { data = JSON.parse(lines.slice(i + 1, end).join('\n')); } catch (err) { data = null; }
+      if (data) {
+        var groups = Array.isArray(data) ? [{ registers: data }] : [data];
+        groups.forEach(function (group) {
+          var tables = Array.isArray(group && group.tables) ? group.tables : [group || {}];
+          tables.forEach(function (table) {
+            var registers = Array.isArray(table && table.registers) ? table.registers : [];
+            registers.forEach(function (register) {
+              var name = String(register && register.name || '').trim();
+              if (name) names[name.toUpperCase()] = true;
+            });
+          });
+        });
+      }
+      i = end;
+    }
+    return names;
+  }
+
+  /* H4：表头列数 vs 数据行列数；分隔行 `---` 不算数据行；每张表只报首条不符行。 */
+  function healthTableIssues(lines, flags) {
+    var issues = [];
+    var i = 0;
+    while (i < lines.length) {
+      if (flags[i] || !/^\s*\|/.test(lines[i])) { i += 1; continue; }
+      var j = i;
+      while (j < lines.length && !flags[j] && /^\s*\|/.test(lines[j])) j += 1;
+      if (j - i >= 2 && isTableSeparator(lines[i + 1])) {
+        var expected = splitTableRow(lines[i]).length;
+        for (var k = i + 2; k < j; k += 1) {
+          var actual = splitTableRow(lines[k]).length;
+          if (actual === expected) continue;
+          issues.push({ line: k, headerLine: i, expected: expected, actual: actual });
+          break;
+        }
+      }
+      i = j;
+    }
+    return issues;
+  }
+
+  /* H2/H3：缺题注（caption === ''）与「有 {#fig:x} 但正文 0 处 /ref」的图。 */
+  function healthFigureIssues(figures, scan) {
+    var missing = [];
+    var unused = [];
+    var refKeys = Object.create(null);
+    var refs = scan && Array.isArray(scan.refs) ? scan.refs : [];
+    refs.forEach(function (ref) {
+      var key = String(ref && ref.key || '').trim();
+      if (!key) return;
+      var clean = key.charAt(0) === '#' ? key.slice(1) : key;
+      refKeys[clean] = true;
+      refKeys[clean.replace(/^fig:/, '')] = true;
+    });
+    (Array.isArray(figures) ? figures : []).forEach(function (figure, index) {
+      if (!figure) return;
+      var caption = String(figure.caption || '').trim();
+      var kindLabel = HEALTH_FIGURE_KIND[figure.kind] || '图';
+      if (!caption) {
+        missing.push({
+          tag: '缺题注图表',
+          line: figure.line == null ? null : figure.line,
+          figureIndex: index,
+          kind: figure.kind || 'image',
+          text: kindLabel + '缺少 ^ 题注'
+        });
+      }
+      var labelMatch = caption.match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
+      if (!labelMatch) return;
+      var label = labelMatch[1];
+      var bare = label.replace(/^fig:/, '');
+      if (refKeys[label] || refKeys[bare]) return;
+      unused.push({
+        tag: '未被引用图表',
+        line: figure.line == null ? null : figure.line,
+        figureIndex: index,
+        kind: figure.kind || 'image',
+        text: '{#' + label + '} 未被 /ref 引用'
+      });
+    });
+    return { missing: missing, unused: unused };
+  }
+
+  /* H5：术语表条目在正文 0 命中 / 两个条目共享同一 name 或别名。术语表为空时静默跳过。 */
+  function healthTermIssues(lines, flags, terms) {
+    var list = Array.isArray(terms) ? terms : [];
+    if (!list.length) return [];
+    var body = lines.map(function (line, index) {
+      return flags[index] ? ' ' : line;
+    }).join('\n');
+    var haystack = healthNormalize(body);
+    var items = [];
+    var owners = Object.create(null);
+    list.forEach(function (term, index) {
+      if (!term) return;
+      var names = [];
+      [term.zh, term.en, term.name].forEach(function (value) {
+        var text = String(value || '').trim();
+        if (text) names.push(text);
+      });
+      (Array.isArray(term.aliases) ? term.aliases : []).forEach(function (alias) {
+        var text = String(alias || '').trim();
+        if (text) names.push(text);
+      });
+      var label = String(term.zh || term.name || term.en || '').trim() || ('术语 ' + (index + 1));
+      var needles = [];
+      names.forEach(function (name) {
+        var norm = healthNormalize(name);
+        if (!norm) return;
+        needles.push(norm);
+        if (!owners[norm]) owners[norm] = [];
+        if (owners[norm].indexOf(label) < 0) owners[norm].push(label);
+      });
+      var hit = needles.some(function (needle) { return haystack.indexOf(needle) >= 0; });
+      if (!hit) {
+        items.push({ tag: '术语未使用', section: '', line: null, text: label + '：术语表有、正文未出现' });
+      }
+    });
+    Object.keys(owners).forEach(function (norm) {
+      var labels = owners[norm];
+      if (labels.length < 2) return;
+      items.push({
+        tag: '别名冲突',
+        section: '',
+        line: null,
+        text: norm + '：' + labels.join(' / ') + ' 共用同一名称'
+      });
+    });
+    return items;
+  }
+
+  function healthAssetIssues(input) {
+    var items = [];
+    (Array.isArray(input.missingAssets) ? input.missingAssets : []).forEach(function (asset) {
+      if (!asset) return;
+      var assetPath = typeof asset === 'string' ? asset : String(asset.path || '');
+      if (!assetPath) return;
+      var line = typeof asset === 'object' && asset.line != null ? asset.line : null;
+      items.push({ tag: '资源缺失', section: '', line: line, text: assetPath + '：文件不存在' });
+    });
+    return items;
+  }
+
+  function healthReportGroups(data) {
+    var input = data || {};
+    var source = String(input.source == null ? '' : input.source);
+    var lines = source ? source.split('\n') : [];
+    var flags = source ? healthFenceFlags(lines) : [];
+    var scan = source ? scanReviewSource(source) : { refs: [], anchors: Object.create(null) };
+    var figures = Array.isArray(input.figures) ? input.figures : (source ? parseFigures(source) : []);
+    var figureIssues = healthFigureIssues(figures, scan);
+
+    var brokenKeys = collectBrokenRefKeys(scan, input.brokenRefs, healthRegmapNames(lines));
+    var refs = brokenKeys.map(function (key) {
+      var meta = null;
+      for (var r = 0; r < scan.refs.length; r += 1) {
+        var refKey = String(scan.refs[r] && scan.refs[r].key || '').trim();
+        if (refKey === key || refKey.replace(/^#/, '') === key) { meta = scan.refs[r]; break; }
+      }
+      return {
+        tag: '断链引用',
+        section: meta && meta.section ? meta.section : '',
+        line: meta && meta.line != null ? meta.line : null,
+        text: '/ref{' + key + '}（未定义）'
+      };
+    });
+
+    var tableIssues = [];
+    if (Array.isArray(input.tableIssues)) {
+      input.tableIssues.forEach(function (item) {
+        if (!item) return;
+        tableIssues.push({
+          tag: '表格列数不齐',
+          line: item.line == null ? null : item.line,
+          text: '表头第 ' + ((item.headerLine || 0) + 1) + ' 行期望 ' + item.expected +
+            ' 列，本行 ' + item.actual + ' 列'
+        });
+      });
+    } else if (source) {
+      healthTableIssues(lines, flags).forEach(function (item) {
+        tableIssues.push({
+          tag: '表格列数不齐',
+          line: item.line,
+          text: '表头第 ' + (item.headerLine + 1) + ' 行期望 ' + item.expected +
+            ' 列，本行 ' + item.actual + ' 列'
+        });
+      });
+    }
+
+    var termIssues = [];
+    if (Array.isArray(input.termIssues)) {
+      input.termIssues.forEach(function (item) {
+        if (!item) return;
+        termIssues.push({
+          tag: item.tag || (item.kind === 'alias' ? '别名冲突' : '术语未使用'),
+          section: item.section || '',
+          line: item.line == null ? null : item.line,
+          text: String(item.text || item.name || '')
+        });
+      });
+    } else {
+      termIssues = healthTermIssues(lines, flags, input.terms);
+    }
+
+    var buckets = {
+      refs: refs,
+      caption: figureIssues.missing,
+      unused: figureIssues.unused,
+      table: tableIssues,
+      term: termIssues,
+      asset: healthAssetIssues(input)
+    };
+    var groups = HEALTH_GROUP_DEFS.map(function (def) {
+      var items = buckets[def.key] || [];
+      return {
+        key: def.key,
+        title: def.title,
+        note: def.note || '',
+        items: items,
+        skipped: def.key === 'asset' && !items.length && input.assetSkipReason ?
+          String(input.assetSkipReason) : ''
+      };
+    });
+
+    var sections = [];
+    groups.forEach(function (group) {
+      if (!group.items.length && !group.skipped) return;
+      var head = '## ' + group.title + '（' +
+        (group.skipped ? '已跳过' : group.items.length) + '）' +
+        (group.note ? ' · ' + group.note : '');
+      var rows = group.items.map(function (item) {
+        var where = item.section ? '§' + item.section : '';
+        if (!where && item.line != null) where = '第 ' + (item.line + 1) + ' 行';
+        return '- [' + (item.tag || group.title) + '] ' +
+          (where ? where + '：' : '') + item.text;
+      });
+      if (group.skipped) rows.push('- [' + group.title + '] 已跳过：' + group.skipped);
+      sections.push(rows.length ? head + '\n\n' + rows.join('\n') : head);
+    });
+
+    return {
+      groups: groups,
+      markdown: sections.length ? sections.join('\n\n') + '\n' : ''
+    };
+  }
+
+  function healthReportMarkdown(data) {
+    return healthReportGroups(data).markdown;
+  }
+
   return {
     render: render,
     renderAsync: renderAsync,
@@ -2121,6 +2454,8 @@ window.SF.markdown = (function () {
     rowsToTable: rowsToTable,
     figureListMarkdown: figureListMarkdown,
     reviewListMarkdown: reviewListMarkdown,
+    healthReportMarkdown: healthReportMarkdown,
+    healthReportGroups: healthReportGroups,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

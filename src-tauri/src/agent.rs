@@ -2082,6 +2082,165 @@ fn collect_docs(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     }
 }
 
+/// 围栏开启判定：返回 (围栏字符, 长度, 是否 `regmap` 数据块)。
+///
+/// 与 `ui/js/markdown.js` 的 `scanReviewSource` 保持同一口径：起始缩进最多 3 个
+/// 空白，` ``` ` 或 `~~~` 连续 3 个以上；``` 围栏的 info 串里不能再出现反引号。
+/// info 串首个词是 `regmap` 时按寄存器数据块处理（`~~~regmap` / ```regmap）。
+fn fence_open(line: &str) -> Option<(char, usize, bool)> {
+    let indent = line
+        .chars()
+        .take_while(|ch| *ch == ' ' || *ch == '\t')
+        .count();
+    if indent > 3 {
+        return None;
+    }
+    let rest = line.trim_start_matches([' ', '\t']);
+    let marker = rest.chars().next()?;
+    if marker != '`' && marker != '~' {
+        return None;
+    }
+    let len = rest.chars().take_while(|ch| *ch == marker).count();
+    if len < 3 {
+        return None;
+    }
+    let info = rest[len..].trim();
+    if marker == '`' && info.contains('`') {
+        return None;
+    }
+    let is_regmap = info
+        .split_whitespace()
+        .next()
+        .map(|word| word.eq_ignore_ascii_case("regmap"))
+        .unwrap_or(false);
+    Some((marker, len, is_regmap))
+}
+
+/// 围栏闭合判定：同字符、长度不短于开启围栏，其后只允许空白
+/// （长度不同的围栏不能互相闭合，避免嵌套示例提前结束围栏）。
+fn fence_closes(line: &str, marker: char, min_len: usize) -> bool {
+    let rest = line.trim_start_matches([' ', '\t']);
+    let run = rest.chars().take_while(|ch| *ch == marker).count();
+    run >= min_len && rest[run..].trim().is_empty()
+}
+
+/// 按出现顺序去重收集锚点。
+fn push_anchor(anchors: &mut Vec<String>, key: String) {
+    if key.is_empty() || anchors.iter().any(|existing| *existing == key) {
+        return;
+    }
+    anchors.push(key);
+}
+
+/// 行内代码（`` `…` ``）里的示例不算锚点，与前端 `scanReviewSource` 一致。
+fn strip_inline_code(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut in_code = false;
+    for ch in line.chars() {
+        if ch == '`' {
+            in_code = !in_code;
+            out.push(' ');
+        } else if !in_code {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// 正文（围栏外）里 `{#key}` 形式的锚点：覆盖 `{#fig:x}` / `{#tab:x}` / `{#sec:x}`。
+fn push_body_anchors(line: &str, anchors: &mut Vec<String>) {
+    let text = strip_inline_code(line);
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0usize;
+    while i + 1 < chars.len() {
+        if chars[i] != '{' || chars[i + 1] != '#' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 2;
+        let mut key = String::new();
+        let mut closed = false;
+        while j < chars.len() {
+            let ch = chars[j];
+            if ch == '}' {
+                closed = true;
+                break;
+            }
+            if ch.is_whitespace() || ch == '{' {
+                break;
+            }
+            key.push(ch);
+            j += 1;
+        }
+        if closed && !key.is_empty() {
+            push_anchor(anchors, key);
+        }
+        i = j + 1;
+    }
+}
+
+/// `~~~regmap` / ```regmap 围栏里的寄存器名 → `#reg:<REG>`（前端
+/// `ui/js/regmap.js` 用 `data-regmap-register-key="reg:<name>"` 作为跳转标识）。
+///
+/// 结构口径与 `ui/js/regmap.js` 的规范化一致：组 `tables[].registers[]`（也接受
+/// `entries[]`）或组级简写 `registers[]`。只取寄存器级 `name`，不把组名/表名/字段名
+/// 当成可跳转锚点（否则索引里全是字段名，引用反而定位不到）。JSON 结构不完整时退回
+/// 逐行取 `"name": "<REG>"`，保证残缺示例也能给出线索。
+fn push_regmap_anchors(body: &str, anchors: &mut Vec<String>) {
+    let mut names: Vec<String> = Vec::new();
+    if let Ok(value) = serde_json::from_str::<Value>(body.trim()) {
+        collect_regmap_register_names(&value, &mut names);
+    }
+    if names.is_empty() {
+        for line in body.lines() {
+            if let Some(name) = regmap_name_on_line(line) {
+                names.push(name);
+            }
+        }
+    }
+    for name in names {
+        push_anchor(anchors, format!("reg:{name}"));
+    }
+}
+
+fn collect_regmap_register_names(value: &Value, names: &mut Vec<String>) {
+    let Some(object) = value.as_object() else {
+        return;
+    };
+    let mut tables: Vec<&Value> = Vec::new();
+    match object.get("tables") {
+        Some(Value::Array(items)) => tables.extend(items.iter()),
+        _ => tables.push(value),
+    }
+    for table in tables {
+        let Some(table) = table.as_object() else {
+            continue;
+        };
+        for key in ["registers", "entries"] {
+            let Some(Value::Array(registers)) = table.get(key) else {
+                continue;
+            };
+            for register in registers {
+                if let Some(name) = register.get("name").and_then(|name| name.as_str()) {
+                    names.push(name.to_string());
+                }
+            }
+        }
+    }
+}
+
+fn regmap_name_on_line(line: &str) -> Option<String> {
+    let rest = line.split_once("\"name\"")?.1.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let name = &rest[..end];
+    if name.is_empty() || name.chars().any(|ch| ch.is_whitespace() || ch == '{' || ch == '}') {
+        return None;
+    }
+    Some(name.to_string())
+}
+
 fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, String> {
     if !workspace.is_dir() {
         return Err(format!("工作区不存在或不是目录: {}", workspace.display()));
@@ -2091,7 +2250,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
     files.sort();
     files.truncate(max_docs.clamp(1, 300));
 
-    let mut docs: Vec<(String, String, Vec<String>, Vec<String>)> = Vec::new();
+    let mut docs: Vec<(String, String, Vec<String>, Vec<String>, Vec<String>)> = Vec::new();
     for path in files {
         let rel = path
             .strip_prefix(workspace)
@@ -2103,7 +2262,30 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
         };
         let mut title = String::new();
         let mut headings = Vec::new();
+        let mut anchors: Vec<String> = Vec::new();
+        /* 围栏状态（字符, 长度）：``` 与 ~~~ 互不闭合，长度不同的同字符围栏也不闭合。 */
+        let mut fence: Option<(char, usize)> = None;
+        /* `regmap` 围栏正文缓存：闭合时统一解析成 `#reg:` 锚点。 */
+        let mut regmap_body: Option<String> = None;
         for line in source.lines() {
+            if let Some((marker, min_len)) = fence {
+                if fence_closes(line, marker, min_len) {
+                    if let Some(body) = regmap_body.take() {
+                        push_regmap_anchors(&body, &mut anchors);
+                    }
+                    fence = None;
+                } else if let Some(body) = regmap_body.as_mut() {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+                continue;
+            }
+            if let Some((marker, len, is_regmap)) = fence_open(line) {
+                fence = Some((marker, len));
+                regmap_body = is_regmap.then(String::new);
+                continue;
+            }
+            push_body_anchors(line, &mut anchors);
             let trimmed = line.trim_start();
             if !trimmed.starts_with('#') {
                 continue;
@@ -2123,6 +2305,10 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
                 headings.push(text.to_string());
             }
         }
+        /* 围栏没闭合时也把已缓存的内容解析掉，避免整段丢失。 */
+        if let Some(body) = regmap_body {
+            push_regmap_anchors(&body, &mut anchors);
+        }
         if title.is_empty() {
             title = path
                 .file_stem()
@@ -2137,7 +2323,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
                 }
             }
         }
-        docs.push((rel, title, headings, links));
+        docs.push((rel, title, headings, links, anchors));
     }
 
     let by_rel: BTreeMap<String, usize> = docs
@@ -2147,7 +2333,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
         .collect();
     let mut edges = BTreeSet::new();
     let mut backlinks: Vec<Vec<String>> = vec![Vec::new(); docs.len()];
-    for (rel, _, _, links) in &docs {
+    for (rel, _, _, links, _) in &docs {
         for target in links {
             if target == rel {
                 continue;
@@ -2164,7 +2350,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
     out.push_str(&format!("根目录: {}\n", workspace.display()));
     out.push_str(&format!("文档数: {}\n\n", docs.len()));
     out.push_str("## 文档索引\n\n");
-    for (index, (rel, title, headings, links)) in docs.iter().enumerate() {
+    for (index, (rel, title, headings, links, _)) in docs.iter().enumerate() {
         out.push_str(&format!("### {rel}\n"));
         out.push_str(&format!("- 标题: {title}\n"));
         if headings.len() > 1 {
@@ -2193,6 +2379,39 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
         }
         out.push_str(&format!("- 被引用: {}\n\n", backlinks[index].len()));
     }
+    /* 可引用锚点：供 AI 回答给出 `文档#锚点` 出处；单文档最多 8 个，整节最多 200 行。 */
+    const ANCHORS_PER_DOC: usize = 8;
+    const ANCHOR_LINES_MAX: usize = 200;
+    out.push_str("## 可引用锚点\n\n");
+    let mut anchor_lines = 0usize;
+    let mut anchors_truncated = false;
+    for (rel, _, _, _, anchors) in &docs {
+        if anchors.is_empty() {
+            continue;
+        }
+        if anchor_lines >= ANCHOR_LINES_MAX {
+            anchors_truncated = true;
+            break;
+        }
+        let shown: Vec<String> = anchors
+            .iter()
+            .take(ANCHORS_PER_DOC)
+            .map(|key| format!("#{key}"))
+            .collect();
+        out.push_str(&format!("- {rel}: {}", shown.join(" / ")));
+        if anchors.len() > ANCHORS_PER_DOC {
+            out.push_str(&format!(" … 等 {} 个", anchors.len()));
+        }
+        out.push('\n');
+        anchor_lines += 1;
+    }
+    if anchor_lines == 0 {
+        out.push_str("（未发现可引用锚点）\n");
+    }
+    if anchors_truncated {
+        out.push_str("（已截断）\n");
+    }
+    out.push('\n');
     out.push_str("## 关系边\n\n");
     if edges.is_empty() {
         out.push_str("（无 Markdown 链接关系）\n");
@@ -2203,6 +2422,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
     }
     out.push_str("\n## 说明\n\n");
     out.push_str("只包含 Markdown 链接可解析的文档关系；纯文本提及不算边。编辑后需要重新生成。\n");
+    out.push_str("「可引用锚点」列出每个文档的 `{#key}` 锚点与寄存器 `#reg:NAME`；引用时写 `相对路径#锚点`。\n");
 
     const MAX_CHARS: usize = 90_000;
     if out.chars().count() > MAX_CHARS {
@@ -2296,6 +2516,59 @@ mod tests {
         assert!(snapshot.contains("b.md -> a.md"));
         assert!(snapshot.contains("### a.md"));
         assert!(snapshot.contains("标题: A"));
+    }
+
+    #[test]
+    fn workspace_snapshot_lists_anchor_keys() {
+        let root = temp_root("workspace-snapshot-anchors");
+        let a = concat!(
+            "# A\n\n",
+            "## 引言 {#sec:intro}\n\n",
+            "![高速采样波形](hs.png){#fig:hs}\n\n",
+            "```verilog\n",
+            "{#fig:fake}\n",
+            "# 伪标题\n",
+            "```\n\n",
+            "~~~regmap\n",
+            "{\n",
+            "  \"id\": \"spi0\",\n",
+            "  \"name\": \"SPI\",\n",
+            "  \"tables\": [\n",
+            "    {\n",
+            "      \"name\": \"控制\",\n",
+            "      \"registers\": [\n",
+            "        { \"name\": \"CTRL\", \"offset\": \"0x00\", \"width\": 32, \"access\": \"RW\" }\n",
+            "      ]\n",
+            "    }\n",
+            "  ]\n",
+            "}\n",
+            "~~~\n"
+        );
+        std::fs::write(root.join("a.md"), a).unwrap();
+        std::fs::write(root.join("b.md"), "# B\n\n没有锚点的文档。\n").unwrap();
+        let snapshot = workspace_snapshot(&root, 20).unwrap();
+        assert!(snapshot.contains("## 可引用锚点"));
+        let section = snapshot
+            .split("## 可引用锚点")
+            .nth(1)
+            .expect("snapshot should include anchor section");
+        let section = section.split("## 关系边").next().unwrap();
+        assert!(section.contains("#sec:intro"), "section: {section}");
+        assert!(section.contains("#fig:hs"), "section: {section}");
+        assert!(section.contains("#reg:CTRL"), "section: {section}");
+        /* 围栏里的 `{#fig:fake}` 不是锚点，无锚点的 b.md 不出行。 */
+        assert!(!section.contains("#fig:fake"), "section: {section}");
+        assert!(!section.contains("b.md"), "section: {section}");
+        /* 围栏里的 `# 伪标题` 不是章节标题。 */
+        let a_block = snapshot
+            .split("### a.md")
+            .nth(1)
+            .expect("a.md should be indexed")
+            .split("### b.md")
+            .next()
+            .unwrap();
+        assert!(a_block.contains("标题列表:"), "a.md block: {a_block}");
+        assert!(!a_block.contains("伪标题"), "a.md block: {a_block}");
     }
 
     #[test]
