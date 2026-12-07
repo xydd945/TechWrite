@@ -94,16 +94,17 @@ ck('①.6', '图例 pointer-events:none（不遮挡 canvas 交互）', /pointer-
 
 /* ---------- ② 浮动框 ---------- */
 const resizeRule = cssRule('.dock-root .dv-resize-container');
-ck('②.1', '浮窗容器 border-radius 8px', /border-radius:\s*8px/.test(resizeRule), resizeRule.slice(0, 120));
+ck('②.1', '浮窗容器 border-radius 12px（t20 C.3）', /border-radius:\s*12px/.test(resizeRule), resizeRule.slice(0, 120));
 const shadows = (resizeRule.match(/rgba?\([^)]*\)/g) || []).length;
 ck('②.2', '浮窗阴影为双层（box-shadow 含 2 组 rgba）', /box-shadow:/.test(resizeRule) && shadows >= 2, 'rgbaCount=' + shadows);
-ck('②.3', '标题栏上圆角局部变量 8px（不动全局 --dv-border-radius:0）',
-  /--dv-floating-titlebar-radius:\s*8px/.test(CSS) && /\.dv-floating-titlebar\{[^}]*border-top-left-radius:var\(--dv-floating-titlebar-radius,8px\)/.test(CSS), '');
-ck('②.4', 'dock.js 定义 FLOAT_INSET=8 且 clamp 落点四边内缩（left/top 下界 8）',
-  /var FLOAT_INSET = 8;/.test(DOCK) && /clamp\(Number\(pos\.left\) \|\| 0, FLOAT_INSET,/.test(DOCK) &&
-  /clamp\(Number\(pos\.top\) \|\| 0, FLOAT_INSET,/.test(DOCK) && /var minX = FLOAT_INSET;/.test(DOCK), '');
-ck('②.5', '浮窗与既有浮窗不重叠：floatRect 带 12px 偏移重试（≤3 次）',
-  /floatRectsOverlap/.test(DOCK) && /\+ 12/.test(DOCK), '');
+ck('②.3', '标题栏上圆角局部变量 11px（同心 12−1，不动全局 --dv-border-radius:0）',
+  /--dv-floating-titlebar-radius:\s*11px/.test(CSS) && /\.dv-floating-titlebar\{[^}]*border-top-left-radius:var\(--dv-floating-titlebar-radius,11px\)/.test(CSS), '');
+ck('②.4', 'dock.js 定义 FLOAT_INSET=16 且落点用 dockArea()/四边内缩（t20 C.0/C.2#1）',
+  /var FLOAT_INSET = 16;/.test(DOCK) && /function dockArea\(/.test(DOCK) &&
+  /clamp\(Number\(pos\.left\) \|\| 0, FLOAT_INSET,/.test(DOCK) &&
+  /clamp\(Number\(pos\.top\) \|\| 0, FLOAT_INSET,/.test(DOCK) && /FLOAT_MIN_W/.test(DOCK), '');
+ck('②.5', '浮窗与既有浮窗不重叠：floatRect 按 FLOAT_STACK_STEP 步进重试（≤3 次）',
+  /floatRectsOverlap/.test(DOCK) && /FLOAT_STACK_STEP/.test(DOCK), '');
 
 /* ---------- ③ 控制面板（静态结构 + id 集合） ---------- */
 function controlPanelHtml(html) {
@@ -185,13 +186,13 @@ ck('⑤.3', 'hover/focus-visible 才可点（opacity 1 / pointer-events auto）'
 ck('⑤.4', '关闭路径存在（closeFloatingGroup + panel.api.close + 右键菜单「关闭此浮动组」）',
   /function closeFloatingGroup/.test(DOCK) && /panel\.api\.close\(\)/.test(DOCK) && /关闭此浮动组/.test(DOCK), '');
 ck('⑤.5', 'QF-2/A 降级文案：toast 同时含组名占位与恢复路径「面板 ▾」',
-  /已关闭「/.test(DOCK) && /面板 ▾」重新打开/.test(DOCK), 'undo 记 1.29 观察项，不在本轮宣称');
+  /已关闭「/.test(DOCK) && /面板 ▾」重开/.test(DOCK), 'undo 记 1.29 观察项，不在本轮宣称');
 ck('⑤.11', 'QF-2/A：toast 展示 ≥3s（TOAST_DEFAULT_DURATION≥3000ms）',
   (function () { const m = CORE.match(/TOAST_DEFAULT_DURATION\s*=\s*(\d+)/); return !!m && Number(m[1]) >= 3000; })(),
   'default=' + ((CORE.match(/TOAST_DEFAULT_DURATION\s*=\s*(\d+)/) || [])[1] || 'n/a') + 'ms');
 ck('⑤.12', 'QF-2/A 垂直分离：标题栏 24px 与标签行 30px 不同行，关闭按钮在标题栏右侧',
-  /--dv-floating-titlebar-height:\s*24px/.test(CSS) && /\.dv-floating-titlebar\{[\s\S]*?padding-right:30px/.test(CSS),
-  'titlebar=24px / tab=30px');
+  /--dv-floating-titlebar-height:\s*24px/.test(CSS) && /\.dv-floating-titlebar\{[\s\S]*?padding-right:36px/.test(CSS),
+  'titlebar=24px / tab=30px / padding-right=36px（t20 C.3）');
 ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销（undo 记 1.29 观察项）',
   !/(浮窗|浮动)[\s\S]{0,120}撤销|撤销[\s\S]{0,120}(浮窗|浮动)/.test(CHANGELOG + REL1281),
   'checked CHANGELOG.md + 1.28.1 发布说明');
@@ -236,8 +237,8 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
       return a ? win.getComputedStyle(a).display : 'none-element';
     })()
   } : { exists: false };
-  ck('②.6', 'jsdom：浮动框存在、8px 圆角、标题栏 + 关闭按钮已注入、初始不可点',
-    dynamic.float.exists && /8px/.test(dynamic.float.borderRadius || '') && dynamic.float.titlebar && dynamic.float.closeBtn &&
+  ck('②.6', 'jsdom：浮动框存在、12px 圆角（t20 C.3）、标题栏 + 关闭按钮已注入、初始不可点',
+    dynamic.float.exists && /12px/.test(dynamic.float.borderRadius || '') && dynamic.float.titlebar && dynamic.float.closeBtn &&
     dynamic.float.closeOpacity === '0' && dynamic.float.closePE === 'none', JSON.stringify(dynamic.float));
   sk('⑤.6', 'jsdom：浮动态标签关闭动作已隐藏（jsdom 计算 display=flex，静态规则 ⑤.1 已 PASS；vendor 层叠需真机）', 'tabAction.display=' + dynamic.float.tabAction);
 
@@ -335,9 +336,9 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
   ck('④.8', '帮助版本号运行时为 1.28.1', String(helpDyn.version || '').indexOf('1.28.1') >= 0, String(helpDyn.version));
 
   /* ⑤ 键盘可达 + 标题栏拖动区净空（静态 CSS padding-right 30px ≥ 18+6+8） */
-  ck('⑤.10', '关闭按钮可 Tab 聚焦（button 元素）且标题栏 padding-right 30px 保证净空 ≥8px',
+  ck('⑤.10', '关闭按钮可 Tab 聚焦（button 元素）且标题栏 padding-right 36px 保证净空 ≥8px',
     /createElement\('button'\)/.test(DOCK) && /dock-float-close/.test(DOCK) &&
-    /\.dv-floating-titlebar\{[\s\S]*?padding-right:30px/.test(CSS), 'padding-right:30px');
+    /\.dv-floating-titlebar\{[\s\S]*?padding-right:36px/.test(CSS), 'padding-right:36px（t20 C.3）');
 
   const pass = checks.filter((c) => c.ok && !c.skipped).length;
   const skipped = checks.filter((c) => c.skipped).length;

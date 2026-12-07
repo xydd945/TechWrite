@@ -26,8 +26,10 @@ window.SF.dock = (function () {
   var ENABLED_KEY = 'sf-desk-dock-enabled';
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
   var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
-  var DOCK_TOP = 40;              /* 顶部 chrome = 单行 titlebar 40px；与 ui/css/app.css 的 --chrome-h 同源，改则同改 */
-  var FLOAT_INSET = 8;            /* ② 浮窗与视口四边最小间距（VS Code 观感；只影响落点，不改存储结构） */
+  var DOCK_TOP = 40;              /* 顶部 chrome = 单行 titlebar 40px，与 ui/css/app.css 的 --chrome-h 同源（改则同改）；实际落点以 dockArea() 量测为准 */
+  var FLOAT_INSET = 16;           /* 停靠区四边内缩 16px（VS Code spacing.size160，t20 规格） */
+  var FLOAT_STACK_STEP = 32;      /* 浮窗层叠步长（标题栏 24 + 8 净空）；带回绕避免贴死角落 */
+  var FLOAT_MIN_W = 320, FLOAT_MIN_H = 200;   /* 浮窗绝对下限，沿用现值 */
   var DRAG_CLASS = 'dock-dragging';
 
   var $ = function (id) { return document.getElementById(id); };
@@ -535,15 +537,16 @@ window.SF.dock = (function () {
     var known = 0;
     Object.keys(panels).forEach(function (id) { if (defOf(id)) known += 1; });
     if (known < 4) return null;                       /* 组数/面板过少 → 丢弃重建（B.6.3） */
-    /* B.5/L9：浮动组按当前视口 clamp，避免恢复到视口外点不到 */
-    var vw = window.innerWidth || 1280;
-    var vh = Math.max(0, (window.innerHeight || 800) - DOCK_TOP);
+    /* t20 C.2#3：clamp 用停靠区矩形（与落点同口径）；不做数据迁移（见规格 E.2） */
+    var area = dockArea();
+    var vw = Math.max(1, area.width);
+    var vh = Math.max(1, area.height);
     var list = grid.floatingGroups || [];
     list.forEach(function (item) {
       var pos = item && item.position;
       if (!pos) return;
-      var w = clamp(Number(pos.width) || 720, 320, Math.max(320, vw - 16));
-      var h = clamp(Number(pos.height) || 460, 200, Math.max(200, vh - 16));
+      var w = clamp(Number(pos.width) || 720, FLOAT_MIN_W, Math.max(FLOAT_MIN_W, vw - FLOAT_INSET * 2));
+      var h = clamp(Number(pos.height) || 460, FLOAT_MIN_H, Math.max(FLOAT_MIN_H, vh - FLOAT_INSET * 2));
       pos.width = w;
       pos.height = h;
       pos.left = clamp(Number(pos.left) || 0, FLOAT_INSET, Math.max(FLOAT_INSET, vw - w - FLOAT_INSET));
@@ -727,12 +730,26 @@ window.SF.dock = (function () {
     scheduleSave(0);
     return true;
   }
+  /* 停靠区矩形（视口坐标）：dockview 的浮动 overlay host 原点 = 停靠区原点，
+     所以浮窗落点必须用「停靠区坐标」而不是 innerHeight 硬算（t20 B.2 根因）。 */
+  function dockArea() {
+    var node = document.querySelector('.dock-root .dv-dockview') ||
+               document.querySelector('.dock-root') || document.body;
+    var r = node.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: Math.max(1, r.width), height: Math.max(1, r.height) };
+  }
+  /* 视口坐标矩形 → 停靠区坐标（相交检测/落点统一口径） */
+  function toDockRect(box, area) {
+    var a = area || dockArea();
+    return { x: box.left - a.left, y: box.top - a.top, width: box.width, height: box.height };
+  }
   function floatRectsOverlap(a, b) {
     return !(a.x + a.width <= b.x || b.x + b.width <= a.x ||
              a.y + a.height <= b.y || b.y + b.height <= a.y);
   }
   function existingFloatRects() {
     var out = [];
+    var area = dockArea();
     var groups = (state.api && state.api.groups) || [];
     groups.forEach(function (group) {
       var node = group && group.element;
@@ -740,27 +757,32 @@ window.SF.dock = (function () {
       var box = node.getBoundingClientRect();
       if (!box || !box.width) return;
       if (node.closest && !node.closest('.dv-resize-container')) return;
-      out.push({ x: box.left, y: box.top, width: box.width, height: box.height });
+      out.push(toDockRect(box, area));       /* 统一成停靠区坐标，否则相交检测差一整个 chrome */
     });
     return out;
   }
   function floatRect() {
-    var vw = window.innerWidth || 1280;
-    var vh = window.innerHeight || 800;
-    /* B.5：默认 720×460，最小 320×200，最大 90% 视口，居中偏右下；② 四边内缩 FLOAT_INSET */
-    var w = Math.min(720, Math.max(320, Math.round(vw * 0.9)));
-    var h = Math.min(460, Math.max(200, Math.round(vh * 0.9)));
-    var minX = FLOAT_INSET;
-    var minY = DOCK_TOP + FLOAT_INSET;
-    var maxX = Math.max(minX, vw - w - FLOAT_INSET);
-    var maxY = Math.max(minY, vh - h - FLOAT_INSET);
+    /* t20 C.2#1：全部在停靠区坐标里算；宽高受停靠区限制；16px 四边内缩；层叠 32px 带回绕 */
+    var area = dockArea();
+    var W = Math.max(1, area.width);
+    var H = Math.max(1, area.height);
+    var w = Math.max(FLOAT_MIN_W, Math.min(720, W - FLOAT_INSET * 2));
+    var h = Math.max(FLOAT_MIN_H, Math.min(460, H - FLOAT_INSET * 2));
+    w = Math.min(w, Math.max(FLOAT_MIN_W, W - FLOAT_INSET * 2));
+    h = Math.min(h, Math.max(FLOAT_MIN_H, H - FLOAT_INSET * 2));
+    var maxX = Math.max(FLOAT_INSET, W - w - FLOAT_INSET);
+    var maxY = Math.max(FLOAT_INSET, H - h - FLOAT_INSET);
+    /* 层叠带回绕：第 n 个浮窗错开 n*32，越过可用行程后回到起点，不会贴死底边 */
+    var travel = Math.max(0, maxX - FLOAT_INSET);
+    var count = ((state.api && state.api.component && state.api.component.floatingGroups) || []).length;
+    var off = ((Math.max(0, count) * FLOAT_STACK_STEP) % (travel + FLOAT_STACK_STEP));
     var rect = {
-      x: Math.round(clamp(vw - w - 40, minX, maxX)),
-      y: Math.round(clamp(vh - h - 60, minY, maxY)),
+      x: Math.round(clamp(maxX - off, FLOAT_INSET, maxX)),
+      y: Math.round(clamp(maxY - off, FLOAT_INSET, maxY)),
       width: Math.round(w),
       height: Math.round(h)
     };
-    /* ② 与已有浮窗相交时向右下偏移 12px 重试（≤3 次），避免新浮窗完全盖住旧浮窗 */
+    /* 与已有浮窗相交时按 32px 步进再错开（≤3 次），避免完全盖住旧浮窗 */
     var taken = existingFloatRects();
     for (var i = 0; i < 3 && taken.length; i += 1) {
       var hit = false;
@@ -768,8 +790,9 @@ window.SF.dock = (function () {
         if (floatRectsOverlap(rect, taken[j])) { hit = true; break; }
       }
       if (!hit) break;
-      rect.x = Math.round(clamp(rect.x + 12, minX, maxX));
-      rect.y = Math.round(clamp(rect.y + 12, minY, maxY));
+      rect.x = Math.round(clamp(rect.x - FLOAT_STACK_STEP, FLOAT_INSET, maxX));
+      rect.y = Math.round(clamp(rect.y - FLOAT_STACK_STEP, FLOAT_INSET, maxY));
+      if (rect.x === FLOAT_INSET && rect.y === FLOAT_INSET) { rect.x = maxX; rect.y = maxY; }
     }
     return rect;
   }
@@ -792,7 +815,12 @@ window.SF.dock = (function () {
           var oldest = floats[0]._group;
           var victim = oldest && oldest.panels && oldest.panels[0];
           var fallback = api.groups && api.groups[0];
-          if (victim && fallback) victim.api.moveTo({ group: fallback, position: 'center' });
+          if (victim && fallback) {
+            var victimDef = defOf(victim.id);
+            victim.api.moveTo({ group: fallback, position: 'center' });
+            /* t20 C.2#4：不再静默收回，告知用户被收回的是哪个面板 */
+            toast('最多 3 个浮窗，已收回最早的「' + (victimDef ? victimDef.title : victim.id) + '」到停靠网格');
+          }
         }
         api.addFloatingGroup(panel, floatRect());
       }
@@ -1023,7 +1051,7 @@ window.SF.dock = (function () {
       try { panel.api.close(); } catch (err) { warn('关闭浮动面板失败', err); }
     });
     /* 降级文案（spec A.5 步 3 允许）：toast 无 action 参数时提示从「面板 ▾」重开 */
-    toast('已关闭「' + label + '」，可从「面板 ▾」重新打开');
+    toast('已关闭「' + label + '」 · 可从「面板 ▾」重开（回到停靠网格）');
     scheduleSave(0);
     return true;
   }
@@ -1061,9 +1089,29 @@ window.SF.dock = (function () {
   }
   function decorateFloatingGroups() {
     if (!state.active) return;
-    var bars = document.querySelectorAll('.dock-root .dv-resize-container .dv-floating-titlebar');
-    for (var i = 0; i < bars.length; i += 1) {
-      var bar = bars[i];
+    var activePanel = state.api && state.api.activePanel;
+    var activePanelId = activePanel ? activePanel.id : '';
+    var boxes = document.querySelectorAll('.dock-root .dv-resize-container');
+    for (var b = 0; b < boxes.length; b += 1) {
+      var box = boxes[b];
+      var group = groupOfElement(box);
+      var panel = group && (group.panels || [])[0];
+      var def = panel ? defOf(panel.id) : null;
+      var label = def ? def.title : (panel ? panel.id : '浮动组');
+      /* t20 C.1#9/C.2#7：浮窗级活动态（不动 z 序/聚焦），每次刷新（updateToolbar 调用）都同步 */
+      var isActive = !!(activePanelId && group && (group.panels || []).some(function (p) { return p.id === activePanelId; }));
+      box.setAttribute('data-float-active', isActive ? '1' : '0');
+      var bar = box.querySelector('.dv-floating-titlebar');
+      if (!bar) continue;
+      /* t20 C.1#8/C.2#6①：标题栏显示面板名 */
+      var nameEl = bar.querySelector('.dock-float-name');
+      if (!nameEl) {
+        nameEl = document.createElement('span');
+        nameEl.className = 'dock-float-name';
+        bar.appendChild(nameEl);
+      }
+      if (nameEl.textContent !== label) nameEl.textContent = label;
+      nameEl.title = label;
       if (bar.getAttribute('data-float-decorated')) continue;
       bar.setAttribute('data-float-decorated', '1');
       var btn = document.createElement('button');
@@ -1072,18 +1120,33 @@ window.SF.dock = (function () {
       btn.setAttribute('aria-label', '关闭浮动组');
       btn.title = '关闭浮动组（也可右键标题栏）';
       btn.textContent = '×';
-      btn.addEventListener('click', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeFloatingGroup(groupOfElement(this));
-      });
+      /* t20 C.2#6③：拖动意图守卫 —— 按下后移动 ≥4px 就不当作点击关闭（防「想拖却关掉」） */
+      (function (button) {
+        var downX = 0, downY = 0, moved = false;
+        button.addEventListener('pointerdown', function (ev) {
+          downX = ev.clientX; downY = ev.clientY; moved = false;
+        });
+        button.addEventListener('pointermove', function (ev) {
+          if (Math.abs(ev.clientX - downX) >= 4 || Math.abs(ev.clientY - downY) >= 4) moved = true;
+        });
+        button.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (moved) { moved = false; return; }
+          var g = groupOfElement(button);
+          if (g) { closeFloatingGroup(g); return; }
+          /* 兜底：分组对象不可用（如异常挂载）时退回 vendor 的标签关闭动作，保证「仍可关闭」 */
+          var tabAction = button.parentNode && button.parentNode.querySelector('.dv-default-tab-action');
+          if (tabAction) tabAction.click();
+        });
+      }(btn));
       bar.appendChild(btn);
       bar.addEventListener('contextmenu', function (event) {
-        var group = groupOfElement(this);
-        if (!group) return;
+        var g = groupOfElement(this);
+        if (!g) return;
         event.preventDefault();
         event.stopPropagation();
-        showFloatMenu(event, group);
+        showFloatMenu(event, g);
       });
     }
   }
@@ -1110,6 +1173,10 @@ window.SF.dock = (function () {
     if (state.floatBtn) {
       var floating = isFloating(state.api && state.api.activePanel);
       state.floatBtn.textContent = floating ? '收回' : '浮动';
+      /* t20 C.2#8：文案保持「浮动/收回」，可发现性靠 title/aria 说明（不用「浮动 [n]」） */
+      var floatHint = floating ? '收回当前浮窗（Ctrl+Alt+F）' : '浮动当前面板（Ctrl+Alt+F）';
+      state.floatBtn.title = floatHint;
+      state.floatBtn.setAttribute('aria-label', floatHint);
     }
     /* ⑤ 每次工具条刷新顺带补齐浮动框标题栏的关闭按钮（幂等：data-float-decorated） */
     decorateFloatingGroups();

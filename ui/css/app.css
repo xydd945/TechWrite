@@ -2047,8 +2047,8 @@ body.term-resizing{cursor:ns-resize;user-select:none}
 /* ---------- 1.27 停靠布局（dockview-core 8.11.1，本地 vendor / 完全离线） ----------
    规格：docs/reports/2026-12-07-停靠布局重构需求规格.md B.1/B.3/C 章 + D.1 H7
    - #tabbar 保留（停靠下仍可切换已打开文档）；工具条进 tabbar 右侧 .dock-tools 槽位，不覆盖内容
-   - dock 区从 92px（#header 56 + #tabbar 36）铺到底，取消旧的 84px 死带与 fixed 覆盖按钮
-   - .dv-* 无 transition/animation；浮动阴影模糊 ≤8px；无 filter/backdrop-filter；无常驻 will-change
+   - dock 区从 var(--chrome-h)（40px 单行 titlebar）铺到底，取消旧的 84px 死带与 fixed 覆盖按钮
+   - .dv-* 无 transition/animation；阴影预算：浮动卡片 ≤16px（现值 16px）/ 其余 .dv-* ≤8px；无 filter/backdrop-filter；无常驻 will-change
    - 面板宿主 .dock-host/.dock-pane 常驻：dockview defaultRenderer:'always' 保证内容不 detach */
 body.dock-mode #activitybar,
 body.dock-mode #sidebar,
@@ -2095,9 +2095,9 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
   --dv-edge-dock-indicator-color:var(--accent);
   --dv-floating-border:1px solid var(--line);
   --dv-floating-group-border:1px solid var(--line);
-  --dv-floating-box-shadow:0 10px 28px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.10);
+  --dv-floating-box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10);
   --dv-floating-titlebar-height:24px;
-  --dv-floating-titlebar-radius:8px;
+  --dv-floating-titlebar-radius:11px;
   --dv-floating-group-dragging-opacity:.94;
   --dv-transition-duration:0s}
 .dock-root>div{flex:1 1 auto;min-width:0;min-height:0;height:100%}
@@ -2137,21 +2137,56 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root .dv-render-overlay{will-change:auto!important;transition:none!important;contain:layout paint}
 .dock-root .dv-drop-target-container,
 .dock-root .dv-drop-target-anchor{transition:none!important;animation:none!important;will-change:auto}
-.dock-root .dv-floating-overlay-host,.dock-root .dv-overlay-render-container{contain:layout paint}
-.dock-root .dv-resize-container{border:1px solid var(--line);border-radius:8px;overflow:hidden;
-  box-shadow:0 10px 28px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.10);animation:none;transition:none}
+.dock-root .dv-overlay-render-container{contain:layout paint}
+/* 浮动卡片贴边时若仍 paint 包含，圆角/投影会被直切（C3）；只保留 layout 包含 */
+.dock-root .dv-floating-overlay-host{contain:layout}
+/* 浮动卡片（t20 规格 C.1#1）：12px 同心圆角；容器 overflow:visible 不再裁剪，
+   圆角由标题栏（上两角 11px）与内容层 .dv-grid-view（下两角 11px）各自承载 ——
+   这样 vendor 的 8 向 resize 手柄仍能满命中（内层裁切 + 容器可见，与 VS Code 同构）。 */
+.dock-root .dv-resize-container{border:1px solid var(--line);border-radius:12px;overflow:visible;
+  box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10);animation:none;transition:none}
 .dock-root .dv-resize-container.dv-resize-container-dragging{opacity:.94}
-/* ② 浮动框标题栏上圆角：走浮动框局部变量，不动全局 --dv-border-radius:0（组内保持直角） */
-.dock-root .dv-floating-titlebar{position:relative;
-  border-top-left-radius:var(--dv-floating-titlebar-radius,8px);
-  border-top-right-radius:var(--dv-floating-titlebar-radius,8px);padding-right:30px}
+/* 标题栏上两角 = 12−1 同心；内边距给面板名与 × 留位 */
+.dock-root .dv-floating-titlebar{position:relative;overflow:hidden;
+  border-top-left-radius:var(--dv-floating-titlebar-radius,11px);
+  border-top-right-radius:var(--dv-floating-titlebar-radius,11px);
+  padding-left:10px;padding-right:36px}
+.dock-root .dv-resize-container>.dv-grid-view{border-bottom-left-radius:11px;
+  border-bottom-right-radius:11px;overflow:hidden}
+.dock-root .dv-resize-container:not(.dv-resize-container-with-titlebar)>.dv-grid-view{border-radius:11px}
+/* 8 向手柄命中：边 8px（4 外 + 4 内）、角 12×12（±4px 外偏）；光标沿用 vendor 8 向 */
+.dock-root .dv-resize-container .dv-resize-handle-top,
+.dock-root .dv-resize-container .dv-resize-handle-bottom{height:8px;left:8px;right:8px;top:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-bottom{top:auto;bottom:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-left,
+.dock-root .dv-resize-container .dv-resize-handle-right{width:8px;top:8px;bottom:8px;left:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-right{left:auto;right:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-top-left,
+.dock-root .dv-resize-container .dv-resize-handle-top-right,
+.dock-root .dv-resize-container .dv-resize-handle-bottom-left,
+.dock-root .dv-resize-container .dv-resize-handle-bottom-right{width:12px;height:12px}
+.dock-root .dv-resize-container .dv-resize-handle-top-left{top:-4px;left:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-top-right{top:-4px;right:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-bottom-left{bottom:-4px;left:-4px}
+.dock-root .dv-resize-container .dv-resize-handle-bottom-right{bottom:-4px;right:-4px}
+/* 标题栏面板名（t20 C.1#8） */
+.dock-float-name{position:absolute;left:10px;right:36px;top:0;line-height:24px;
+  font:11.5px/24px var(--font-serif);color:var(--ink-2);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+/* 活动浮窗强调（t20 C.1#9）：边框 accent + 1px inset，不动 z 序与聚焦 */
+.dock-root .dv-resize-container[data-float-active="1"]{border-color:var(--accent);
+  box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10),
+    inset 0 0 0 1px var(--accent-bg)}
+.dock-root .dv-resize-container[data-float-active="1"] .dock-float-name{color:var(--accent)}
 /* ⑤ 防误触：浮动态标签的关闭 ×（20×20 热区与「按住标签拖动」完全重叠）不再显示；
    关闭入口改为标题栏右侧 hover 按钮（下方）+ 标题栏右键菜单（dock.js） */
 body.dock-mode .dv-resize-container .dv-tab .dv-default-tab-action{display:none!important}
 .dock-float-close{position:absolute;right:6px;top:50%;transform:translateY(-50%);
   width:18px;height:18px;padding:0;border:1px solid var(--line);border-radius:4px;
   background:var(--paper);color:var(--ink-soft);font:12px/1 var(--font-mono);cursor:pointer;
-  opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:2}
+  opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:1000}
+/* 视觉仍 18×18，命中扩到 24×24（t20 C.1#7）；z-index 压过手柄 999 */
+.dock-float-close::before{content:'';position:absolute;inset:-3px;border-radius:6px}
 .dock-root .dv-floating-titlebar:hover .dock-float-close,
 .dock-float-close:focus-visible{opacity:1;pointer-events:auto}
 .dock-float-close:hover{color:var(--accent);border-color:var(--accent)}
