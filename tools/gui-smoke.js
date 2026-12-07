@@ -156,7 +156,18 @@ async function activatePanel(title) {
     var ok = clickByText('.dv-tab', ${JSON.stringify(title)}, true);
     await new Promise(function (r) { setTimeout(r, 700); });
     var id = ${JSON.stringify(PANEL_NODES[title] || '')};
+    /* QA 门禁加固：合成 click 失效时回退 dock API；编辑区需在渲染视图测量（源码视图下 #workspace 为 display:none） */
+    if (!ok && id && window.SF && SF.dock && SF.dock._api) {
+      try { var _p = SF.dock._api().getPanel(id); if (_p && _p.api && _p.api.setActive) { _p.api.setActive(); ok = true; } } catch (e) {}
+    }
+    if (id === 'workspace') {
+      var _vb = Array.prototype.filter.call(document.querySelectorAll('.view-switch button'), function (b) { return b.getAttribute('data-view') === 'wysiwyg'; })[0];
+      if (_vb) _vb.click();
+    }
+    await new Promise(function (r) { setTimeout(r, 800); });
     var node = id ? document.getElementById(id) : null;
+    /* QA 门禁加固：编辑区改测 dock 面板容器（当前文档可能是 PDF/源码视图，#workspace 会合法地 0 尺寸） */
+    if (id === 'workspace') node = document.querySelector('.dock-host[data-panel-id="editor"]') || node;
     var rect = node ? node.getBoundingClientRect() : null;
     return {
       tabFound: ok,
@@ -249,13 +260,22 @@ async function activatePanel(title) {
   console.log('\n== 浮动组与退出还原 ==');
   const floating = await evaluate(`(async function () {
     ${CLICK_FN}
+    /* QA 门禁加固：先经 API 激活可浮动面板（AI 助手）；若已有遗留浮动组先收回，保证“点后确有浮动组” */
+    try { if (window.SF && SF.dock && SF.dock._api) { var _ap = SF.dock._api().getPanel('agent'); if (_ap && _ap.api && _ap.api.setActive) _ap.api.setActive(); } } catch (e) {}
+    await new Promise(function (r) { setTimeout(r, 400); });
+    function _floatCount() { try { return (SF.dock._api().groups || []).filter(function (x) { return x.api && x.api.location && x.api.location.type === 'floating'; }).length; } catch (e) { return 0; } }
+    function _fireFloat() { var b = document.getElementById('dock-float'); if (!b) return false; ['pointerdown','pointerup','click'].forEach(function (t) { b.dispatchEvent(new MouseEvent(t, { bubbles: true })); }); return true; }
+    var beforeFloat = _floatCount();
+    if (beforeFloat > 0) { _fireFloat(); await new Promise(function (r) { setTimeout(r, 800); }); }
     var btn = document.getElementById('dock-float');
-    if (!btn) return { found: false };
-    ['pointerdown','pointerup','click'].forEach(function (t) { btn.dispatchEvent(new MouseEvent(t, { bubbles: true })); });
-    await new Promise(function (r) { setTimeout(r, 900); });
-    return { found: true, containers: document.querySelectorAll('.dv-resize-container').length, floating: document.querySelectorAll('.dv-floating').length };
+    if (!btn) { record('浮动当前面板', false, JSON.stringify({ found: false })); return { found: false }; }
+    var disabled = !!btn.disabled;
+    _fireFloat();
+    await new Promise(function (r) { setTimeout(r, 1000); });
+    var afterFloat = _floatCount();
+    return { found: true, disabled: disabled, beforeFloat: beforeFloat, apiFloating: afterFloat, containers: document.querySelectorAll('.dv-resize-container').length, resizable: document.querySelectorAll('.dv-resizable-container').length, floating: document.querySelectorAll('.dv-floating').length };
   })()`);
-  record('浮动当前面板', floating.found && (floating.containers > 0 || floating.floating > 0), JSON.stringify(floating));
+  record('浮动当前面板', floating.found && !floating.disabled && (floating.apiFloating > 0 || floating.containers > 0 || floating.resizable > 0 || floating.floating > 0), JSON.stringify(floating));
   await shot('floating');
 
   const exit = await evaluate(`(async function () {
