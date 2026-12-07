@@ -1,5 +1,17 @@
 # 变更记录
 
+## 2026-12-07 · v1.29.0
+
+- 优化：**图谱连线图例可读性**（`ui/css/app.css:1721-1726`、`ui/css/doc-theme.css:13/29/45`）：文字 11px→12px、`--ink-3`（此前全仓未定义）→ `var(--ink-soft)`；背景硬编码 `rgba(255,253,248,.88)` → `var(--paper-2)` 并加 `@supports` 兜底；三主题补齐 `--ink-2`/`--ink-3`；WCAG 文字对比度亮 6.69:1 / 暖 6.75:1 / 暗 7.06:1（≥4.5:1），结构线段 3.3/3.5/4.4:1（≥3:1）。
+- 优化：**浮动框圆角与间距**（`ui/css/app.css:2097-2100`、`:2141-2147`；`ui/js/dock.js:30`、`:549-550`、`:750-756`）：标题栏上圆角显式 8px（不动全局 `--dv-border-radius:0`）；容器改双层阴影 `0 10px 28px …,0 2px 6px …`；`FLOAT_INSET=8` 四边内缩、重叠时 +12px 重试（≤3 次）；只改渲染/恢复落点，持久化结构与 schema v7 未动。
+- 优化：**控制面板 6→5 段**（`ui/index.html:480-524`）：工作区 / 视图 / 外观（背景图收进 `<details>` 默认收起）/ 布局与工具 / 设置与帮助；新增 `#rb-state-view`/`#rb-state-theme`/`#rb-state-dock` 三处状态文案；原有 11 个功能 id 全保留（超集 + 白名单，pm 附G 裁决 A），控件总数不减少。
+- 优化：**帮助信息补全与显示**（`ui/index.html:1500-1630`、`ui/css/app.css` `.help-kbd`/`.help-toc`）：帮助 10 段、`kbd.help-kbd` 29 个、快捷键 ≥22 条、目录 7 项；更新日志折叠进 `<details class="help-changes">` 默认收起；补齐 `Ctrl+Alt+1…6` / `Ctrl+Alt+←/→` / `Ctrl+Alt+0/M/F/R` / 终端 2 条 / `Alt+←` 等原缺失条目。
+- 修复：**浮动框关闭防误触**（`ui/css/app.css:2150`、`:2141-2147`；`ui/js/dock.js:1017-1078`）：浮动态标签 X 隐藏（`display:none!important`）；标题栏注入 hover / focus 才可见的 18×18 关闭按钮（初始 `opacity:0;pointer-events:none`，标题栏 `padding-right:30px`，与拖动区净空 ≥8px）；关闭后 toast 提示可从「面板 ▾」重新打开，保留右键「关闭此浮动组」兜底；undo 记 1.29 观察项（本轮不宣称该能力）。
+- 变更：**取消顶层 #appbar，顶部 92→40px 单行 titlebar，文件信息进原生标题栏**（`ui/css/app.css:26-27`、`:99/124/134/312/327/752/912/926`；`ui/js/dock.js:29/337/540`；`ui/js/app.js:1301-1315`；`ui/js/api.js:214`；`src-tauri/capabilities/default.json:6`）：删除 `#appbar`/`.brand`；`#tabbar` 升级为全宽单行 titlebar（`--chrome-h:40px`，`DOCK_TOP=40` 同源，功能性 `92px` 命中 0）；控件 id 全部保留并迁入，`#doc-path`/`#doc-author` 迁到 `.doc-foot`；`setDocTitle`/`flushDocTitle` 统一 `document.title` 与原生窗口标题（`<标题> — TechWriter`、未保存 `*` 前缀、远程 `远程：…`、>120 字符截断）；**新增窗口标题写权限 `core:window:allow-set-title`**（仅 1 条 capability，不新增依赖/命令）。
+- 验证：Node 全量 **32/32**（既有 30 + 新增 `test-ui-polish`/`test-ui-chrome`）；`test-ui-chrome` **27/27**（连跑 2 次 exit 0）；`test-ui-polish` **40/0/4skip**；`test-dock-dom` **28/28**；`test-settings-panel` **6/6**；`test-markdown-ext` **38/38**；`render-view-verify-fix` **PASS**（1.28.1 渲染滚动修复未回归）；`render-view-diagnose-dom` 停靠/wysiwyg 滚动容器 `#workspace:auto`；`render-view-diagnose-app` A1–A4 PASS、0 未捕获异常。qa 报告：`docs/reports/2026-12-07-UI打磨5项验收报告.md`（静态门禁全绿，真机项按条件性未验）。
+- 未验（**环境阻断：沙箱禁命名管道，无法创建 WebView2**）：真机视觉 F2.5 控制面板 1440×900 首屏 + `gui-selftest`、F2.6 三主题截图、F2.7 真机拖拽 200px×3 与 hover 关闭、F2.9 原生标题 UIA/GetWindowText 三态；⑤「关闭后可从『面板 ▾』重开、面板计数恢复」功能性真机验证；窄窗（≤760/1024）无横向溢出与行内不重叠、帮助目录锚点滚动与更新日志限高；QF-5 `gui-dock-gates` 真机首跑基线（脚本无硬编码高度，按 `vh=innerHeight−40` 重算，宽度 780/684/492/440 不变）；GUI 门禁 `gui-smoke`/`gui-selftest`/`gui-dock-gates`/`gui-dock-perf`/`gui-local-term` 未跑。回归项 **RENDER-SCROLL-2026-12-07 仍 OPEN**：须在 1.29.0 发布后 **7 日内**完成补验；逾期则 **1.30 不得发版**，且该回归不得关闭。
+- 构建：v1.29.0 **待构建** —— 体积与 SHA256 由构建流水线 `Get-Item`/`Get-FileHash` 实测回填（本条目与发布说明不预填）；复现命令见 `docs/reports/2026-12-07-1.29.0-发布说明.md` §5。
+
 ## 2026-12-07 · v1.28.1
 
 - 修复：**停靠布局下渲染视图无法正常操作**（1.28.0 回归，源自 `f4882a0` 停靠重构）——停靠态编辑区失去滚动容器，渲染视图正文被宿主 `overflow:hidden` 裁掉、滚轮无目标；锚点/链接跳转、切换视图后的位置保持、粘性标题、阅读进度与自定义滚动条仍写死 `window`，在停靠态全部失效。修复：恢复 `body.dock-mode .dock-pane-body>#workspace{overflow:auto}`（等价 1.27 行为）+ 新增滚动根抽象（`scrollRoot`/`scrollTop`/`scrollMax`/`scrollToY`/`scrollOriginY`/`bindScrollRoot`）+ 停靠启停重绑滚动监听 + `applyViewChrome` 改 `classList` + dock 工具条新增常驻「渲染/源码/并排」分段入口；3A（固定 tools 组激活 control）按 pm 附D.2 裁决回滚，保留 3B 工具条视图入口。
