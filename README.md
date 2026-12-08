@@ -39,23 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.31.1
+### 2. TechWriter v1.31.2
 
-- **安装版**：运行 `TechWriter_1.31.1_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.31.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.31.2_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.31.2_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.31.1 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.1-发布说明.md` §4）：
+v1.31.2 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.2-发布说明.md` §3）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.31.1_x64-setup.exe` | 36618043 B | `53C6DD051F140C7671848A810B6C5ADCD0DFED1F953EE4D5D63EDFC27C086705` |
-| `TechWriter_1.31.1_x64-portable.zip` | 42619584 B | `A5F3871A02F735CEAD5F77A41A16526D9021ACEB0BE441269DDB2FBDAE0A6A17` |
-| `SHA256SUMS-v1.31.1.txt` | 284 B | `52D1C5642806E23F1C7E752A7F60AFF9B503A078A6E544DEE229E10290F0CCEC` |
+| `TechWriter_1.31.2_x64-setup.exe` | 36621371 B | `17EC028FA74380177AAED30B378FB131E7DB5680F40D89BEEE808F9298565726` |
+| `TechWriter_1.31.2_x64-portable.zip` | 42619255 B | `B5567F02CB36BBAD60AB26AE2094F2D0D1C7442E5C7DB89626FCC47676CC48F1` |
+| `SHA256SUMS-v1.31.2.txt` | 284 B | `F82AF9A42FF0E8AC66D3EE05DEC0D2C98EF2581F632DBC35B8E24452F2C1E1D3` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.1>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.1>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.2>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.2>
 
-上一个版本 v1.31.0 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.31.1 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -650,7 +650,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.31.1**（缺陷修复：编辑视图接近文末时划词高亮错位/越界/闪烁——`content-visibility` 块在选区期间回退 visible 并保持滚动位置；新增 test-selection-cv；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.1-发布说明.md`](docs/reports/2026-12-08-1.31.1-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
+当前版本 **v1.31.2**（寄存器折叠默认只收字段表、位域图保留并可在设置中改为一起收起；Remote-SSH 连接前自动启动内置 X Server，修复 app 终端 `vivado` 报 DISPLAY 未设置；Node 42/42、cargo check 0 warning；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.2-发布说明.md`](docs/reports/2026-12-08-1.31.2-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

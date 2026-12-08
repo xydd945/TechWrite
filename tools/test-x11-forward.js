@@ -102,7 +102,12 @@ test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功�
 /* ---------------------------------------------------------------------------
  * 3. remote.rs：连接时自动请求 + 结果回传状态
  * ------------------------------------------------------------------------- */
-test('remote.rs：连接时以内置 X Server 是否在跑决定 x11_forward，并交给 bootstrap', function () {
+test('remote.rs：连接前自动拉起内置 X Server，再决定 x11_forward 交给 bootstrap', function () {
+  assert.ok(/fn ensure_x11_forward\(app: &AppHandle\)/.test(remoteRs), '缺少 ensure_x11_forward');
+  assert.ok(/let x11_forward = ensure_x11_forward\(&app\)/.test(remoteRs),
+    'remote_connect 未在连接前确保 X Server（否则终端没有 DISPLAY）');
+  assert.ok(/crate::xserver::start\(app, state\.inner\(\)\)/.test(remoteRs),
+    'ensure_x11_forward 未自动启动 X Server');
   assert.ok(/crate::xserver::port_listening\(\)/.test(remoteRs), '未按内置 X Server 状态决定是否转发');
   assert.ok(/fn bootstrap\([\s\S]*?x11_forward: bool,/.test(remoteRs), 'bootstrap 未接收 x11_forward');
   assert.ok(/open_exec_channel_x11\(&command, x11_forward\)/.test(remoteRs), 'bootstrap 未使用 x11 版本的 exec 通道');

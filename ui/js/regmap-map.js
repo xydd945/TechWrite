@@ -20,9 +20,34 @@ if (typeof window !== 'undefined') {
   'use strict';
 
   var COLLAPSE_KEY = 'sf-desk-reg-collapsed';
+  var FOLD_GRAPHIC_KEY = 'sf-desk-reg-fold-graphic';
   var VIEW_KEY = 'sf-desk-reg-view';
   var VIEW_LIST = 'list';
   var VIEW_MAP = 'map';
+
+  /* 折叠字段表时是否连位域图一起收起：默认关闭（位域图保持可见），可在设置里勾选。 */
+  function readGraphicFold(storage) {
+    try {
+      return (storage || window.localStorage).getItem(FOLD_GRAPHIC_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  function applyGraphicFold(storage) {
+    var on = readGraphicFold(storage);
+    try {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.toggle('reg-fold-graphic', on);
+      }
+    } catch (e) { /* ignore */ }
+    return on;
+  }
+  function setGraphicFold(on, storage) {
+    try {
+      (storage || window.localStorage).setItem(FOLD_GRAPHIC_KEY, on ? '1' : '0');
+    } catch (e) { /* ignore */ }
+    return applyGraphicFold(storage);
+  }
 
   function hasOwn(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
@@ -350,15 +375,16 @@ if (typeof window !== 'undefined') {
     if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
   }
 
-  function paintBlock(block, button, summary, collapsed) {
+  function paintBlock(block, button, summary, collapsed, graphicFold) {
     if (block.classList.contains('is-collapsed') !== !!collapsed) {
       block.classList.toggle('is-collapsed', !!collapsed);
     }
     setText(button, collapsed ? '▸' : '▾');
     setAttr(button, 'aria-expanded', collapsed ? 'false' : 'true');
-    var action = collapsed ? '展开字段表与位域图' : '折叠字段表与位域图';
+    var extra = graphicFold ? '与位域图' : '';
+    var action = (collapsed ? '展开字段表' : '折叠字段表') + extra;
     setAttr(button, 'aria-label', action);
-    setAttr(button, 'title', action);
+    setAttr(button, 'title', action + (extra ? '' : '（位域图保持可见；在设置中可改为一起收起）'));
     if (summary) setText(summary, registerSummary(block));
   }
 
@@ -374,6 +400,8 @@ if (typeof window !== 'undefined') {
       try { storage = window.localStorage; } catch (e) { storage = null; }
     }
     var store = readCollapsedStore(storage);
+    applyGraphicFold(storage);
+    var graphicFold = readGraphicFold(storage);
     var path = opts.path == null ? '' : opts.path;
     var blocks = root.querySelectorAll('.regmap-register');
     var keys = [];
@@ -416,11 +444,11 @@ if (typeof window !== 'undefined') {
           var nextCollapsed = !block.classList.contains('is-collapsed');
           var next = setRegisterCollapsed(current, key, nextCollapsed);
           writeCollapsedStore(storage, next);
-          paintBlock(block, button, summary, nextCollapsed);
+          paintBlock(block, button, summary, nextCollapsed, graphicFold);
           if (typeof opts.onToggle === 'function') opts.onToggle(key, nextCollapsed);
         });
       }
-      paintBlock(block, button, summary, isRegisterCollapsed(store, key));
+      paintBlock(block, button, summary, isRegisterCollapsed(store, key), graphicFold);
     });
     return { count: blocks.length, keys: keys };
   }
@@ -443,10 +471,19 @@ if (typeof window !== 'undefined') {
     writeCollapsedStore: writeCollapsedStore,
     isRegisterCollapsed: isRegisterCollapsed,
     setRegisterCollapsed: setRegisterCollapsed,
+    FOLD_GRAPHIC_KEY: FOLD_GRAPHIC_KEY,
+    isGraphicFolded: readGraphicFold,
+    setGraphicFold: setGraphicFold,
+    applyGraphicFold: applyGraphicFold,
     readRegView: readRegView,
     writeRegView: writeRegView,
     enhanceDocRegisters: enhanceDocRegisters
   };
+
+  /* 启动即应用设置：body.reg-fold-graphic 决定「折叠时是否连位域图一起收起」。 */
+  if (typeof document !== 'undefined') {
+    try { applyGraphicFold(); } catch (e) { /* ignore */ }
+  }
 
   if (typeof window !== 'undefined') {
     window.SF = window.SF || {};

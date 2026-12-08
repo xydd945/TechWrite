@@ -636,7 +636,8 @@ body.reg-dragging,body.reg-dragging *{cursor:grabbing!important;user-select:none
   text-overflow:ellipsis;white-space:nowrap}
 .reg-map-unknown-reason{font-size:calc(9px * var(--reg-scale,1));color:#9a3412;white-space:nowrap}
 .reg-map-unknown-meta{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint);white-space:nowrap}
-/* ---------- 文档寄存器块折叠（v1.31.0）：默认折叠字段表与位域图 ---------- */
+/* ---------- 文档寄存器块折叠（v1.31.0，v1.31.1 调整）：默认只折叠字段表，位域图保持可见；
+   设置「寄存器图形 → 折叠时同时收起位域图」勾选后（body.reg-fold-graphic）才随字段表一起收起。 ---------- */
 .regmap-reg-toggle{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;
   margin:0 4px 0 0;padding:0;border:1px solid transparent;border-radius:2px;background:none;
   color:var(--ink-faint);cursor:pointer;font:10px/1 var(--font-mono);vertical-align:middle}
@@ -646,8 +647,8 @@ body.reg-dragging,body.reg-dragging *{cursor:grabbing!important;user-select:none
   padding:1px 0 4px;letter-spacing:.02em}
 .regmap-register.is-collapsed .regmap-reg-summary{display:block}
 .regmap-register.is-collapsed > .regmap-fields,
-.regmap-register.is-collapsed > .regmap-graphic,
 .regmap-register.is-collapsed > .regmap-no-fields{display:none}
+body.reg-fold-graphic .regmap-register.is-collapsed > .regmap-graphic{display:none}
 /* 打印强制展开：导出的 PDF/打印件保留完整字段表与位域图 */
 @media print{
   .regmap-register.is-collapsed > .regmap-fields{display:table!important}

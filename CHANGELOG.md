@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-12-08 · v1.31.2
+
+> 寄存器折叠默认口径调整 + Remote-SSH 连接前自动启动 X Server（修复 app 终端里 `vivado` 报 DISPLAY 未设置）。
+
+- 调整：**文档寄存器块默认只折叠字段表，位域图保持可见**；设置「寄存器图形 → 折叠字段表时同时收起位域图」勾选后（`body.reg-fold-graphic`）位域图才随字段表一起收起。折叠按钮 title 会说明当前口径；打印/导出始终展开。
+- 修复：**app 终端里 GUI 程序报 `Error: Your 'DISPLAY' is not set`**。根因：连接时只在「内置 X Server 已在跑」时才请求 X11 转发；用户先连接、后启动 X Server（或忘了点 X11）时远端会话没有 DISPLAY，techwriter-server 的 PTY 也就继承不到。现在 `remote_connect` 在 SSH 握手后、启动远端 server 前调用 `ensure_x11_forward`：未监听 6000 就自动启动内置 VcXsrv（GLX 优先，失败回退 `-nowgl`），成功后再在会话通道发 `x11-req`；失败只记日志、连接照常。连接 toast 对 off/error 给出明确提示。
+- 测试：`tools/test-registers-view.js` 31 条（新增默认不折叠位域图、设置切换、setGraphicFold 持久化、CSS 只在该设置下隐藏位域图）；`tools/test-x11-forward.js` 10 条（新增 ensure_x11_forward 自动启动断言）；Node 全量 **42/42 PASS**；`cargo check` 0 warning。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.31.2`；`ui/js/app.js` 的 `appVersionLabel` = `v1.31.2`。
+
 ## 2026-12-08 · v1.31.1
 
 > 修复 v1.31.0 大文档性能优化引入的「文末划词高亮区域异常」。

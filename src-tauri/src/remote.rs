@@ -1053,6 +1053,33 @@ async fn bootstrap(
 // Tauri 命令
 // ---------------------------------------------------------------------------
 
+/// 终端 GUI（Vivado 等）依赖远端 DISPLAY：连接前确保内置 X Server 已监听 6000。
+/// 已在跑直接返回 true；没在跑尝试启动（GLX 优先），失败只记日志并按 off 继续连接。
+fn ensure_x11_forward(app: &AppHandle) -> bool {
+    if crate::xserver::port_listening() {
+        return true;
+    }
+    let Some(state) = app.try_state::<crate::xserver::XServerState>() else {
+        crate::log_line("remote: 内置 X Server 状态不可用，按 X11 关闭处理");
+        return false;
+    };
+    match crate::xserver::start(app, state.inner()) {
+        Ok(st) => {
+            let ok = crate::xserver::port_listening();
+            crate::log_line(&format!(
+                "remote: 连接前自动启动 X Server（{}）{}",
+                st.detail,
+                if ok { "，X11 转发已开启" } else { "，但 6000 未监听" }
+            ));
+            ok
+        }
+        Err(err) => {
+            crate::log_line(&format!("remote: 自动启动 X Server 失败，X11 关闭：{err}"));
+            false
+        }
+    }
+}
+
 /// 建立 Remote-SSH 会话：复用既有 SSH 认证与 host key 校验，随后自动安装/启动远端
 /// `techwriter-server` 并校验 hello。
 #[tauri::command]
@@ -1107,9 +1134,10 @@ pub async fn remote_connect(
         );
     });
 
-    // 内置 X Server 在跑时自动请求 X11 转发（方案A：MobaXterm 式，不再需要手动 ssh -R）。
-    // 没在跑就按 off 处理并提示先点终端面板的 X11 按钮——此时远端没有 DISPLAY，但连接照常可用。
-    let x11_forward = crate::xserver::port_listening();
+    // 终端里要直接跑 `vivado` / `xclock` 等 GUI 程序，远端必须有 DISPLAY；
+    // 连接前若内置 X Server 没在跑就自动拉起（VcXsrv 默认 GLX，失败再由 xserver 内部回退 -nowgl），
+    // 再在 SSH 会话通道上请求 x11-req，避免用户「先连接、后启动 X Server」导致远端没有 DISPLAY。
+    let x11_forward = ensure_x11_forward(&app);
     let boot = match bootstrap(
         Some(&app),
         &conn,

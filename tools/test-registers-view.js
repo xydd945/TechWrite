@@ -312,6 +312,43 @@ test('enhanceDocRegisters：点击展开写入持久化键，再次点击折叠�
   assert.ok(!(key in after), '折叠后应移除持久化键（默认折叠）');
 });
 
+test('默认只折叠字段表：位域图不随折叠收起（无 body.reg-fold-graphic）', function () {
+  const win = registerWindow();
+  const api = win.SF.regmapMap;
+  const storage = memoryStorage();
+  api.enhanceDocRegisters(win.document, { path: '/docs/a.md', storage: storage });
+  assert.strictEqual(api.isGraphicFolded(storage), false, '默认不应折叠位域图');
+  assert.ok(!win.document.body.classList.contains('reg-fold-graphic'), '默认不应给 body 挂 reg-fold-graphic');
+  const toggle = win.document.querySelector('.regmap-reg-toggle');
+  assert.ok(!/与位域图/.test(toggle.getAttribute('title') || ''), '默认 title 不应声称位域图会收起');
+  assert.ok(/设置中可改为一起收起/.test(toggle.getAttribute('title') || ''), '默认 title 应提示可在设置中改');
+});
+
+test('setGraphicFold(true) → body.reg-fold-graphic + 持久化；false 恢复', function () {
+  const win = registerWindow();
+  const api = win.SF.regmapMap;
+  const storage = memoryStorage();
+  assert.strictEqual(api.setGraphicFold(true, storage), true);
+  assert.strictEqual(storage.getItem(api.FOLD_GRAPHIC_KEY), '1');
+  assert.ok(win.document.body.classList.contains('reg-fold-graphic'), 'true 时 body 应挂类');
+  assert.strictEqual(api.isGraphicFolded(storage), true);
+  api.enhanceDocRegisters(win.document, { path: '/docs/a.md', storage: storage });
+  const toggle = win.document.querySelector('.regmap-reg-toggle');
+  assert.ok(/与位域图/.test(toggle.getAttribute('title') || ''), '开启后 title 应说明位域图一起收起');
+  assert.strictEqual(api.setGraphicFold(false, storage), false);
+  assert.strictEqual(storage.getItem(api.FOLD_GRAPHIC_KEY), '0');
+  assert.ok(!win.document.body.classList.contains('reg-fold-graphic'));
+});
+
+test('设置面板：寄存器图形段有「折叠时同时收起位域图」开关并已接线', function () {
+  const html = fs.readFileSync(path.join(root, 'ui/index.html'), 'utf8');
+  assert.ok(html.indexOf('id="settings-reg-fold-graphic"') >= 0, '缺少设置开关');
+  assert.ok(html.indexOf('折叠字段表时同时收起位域图') >= 0, '开关文案缺失');
+  const app = fs.readFileSync(path.join(root, 'ui/js/app.js'), 'utf8');
+  assert.ok(/SF\.regmapMap\.isGraphicFolded\(\)/.test(app), 'openSettings 未回填开关');
+  assert.ok(/SF\.regmapMap\.setGraphicFold\(!!foldGraphicBox\.checked\)/.test(app), 'saveSettings 未保存开关');
+});
+
 test('enhanceDocRegisters：文档重新渲染后按同一 storage 恢复展开状态', function () {
   const storage = memoryStorage();
   const first = registerWindow();
@@ -445,8 +482,12 @@ test('app.css：地址映射视图、折叠态与打印强制展开规则齐全'
     '折叠时摘要应显示');
   assert.ok(appCss.indexOf('.regmap-register.is-collapsed > .regmap-fields') >= 0,
     '折叠时应隐藏字段表');
-  assert.ok(appCss.indexOf('.regmap-register.is-collapsed > .regmap-graphic') >= 0,
-    '折叠时应隐藏位域图');
+  assert.ok(appCss.indexOf('body.reg-fold-graphic .regmap-register.is-collapsed > .regmap-graphic') >= 0,
+    '开启设置后才应隐藏位域图');
+  const graphicHide = appCss.indexOf('.regmap-register.is-collapsed > .regmap-graphic');
+  assert.ok(graphicHide > 0, '缺少位域图隐藏规则');
+  assert.ok(appCss.slice(Math.max(0, graphicHide - 48), graphicHide).indexOf('body.reg-fold-graphic') >= 0,
+    '位域图只在设置开启（body.reg-fold-graphic）后隐藏');
   assert.ok(appCss.indexOf('.regmap-register.is-collapsed > .regmap-fields{display:table!important}') >= 0,
     '打印时应强制展开字段表');
 });

@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.31.1';
+  var appVersionLabel = 'v1.31.2';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -7694,6 +7694,8 @@
     syncEdgeSemanticUI();
     var select = document.getElementById('settings-reg-split');
     if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
+    var foldGraphicBox = document.getElementById('settings-reg-fold-graphic');
+    if (foldGraphicBox && SF.regmapMap) foldGraphicBox.checked = SF.regmapMap.isGraphicFolded();
     var numberingSelect = document.getElementById('settings-heading-numbering');
     if (numberingSelect) numberingSelect.value = normalizeHeadingNumbering(headingNumbering);
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
@@ -7749,6 +7751,9 @@
     var oldHeadingSkipH1 = headingSkipH1;
     var select = document.getElementById('settings-reg-split');
     var applied = SF.regmap.setDefaultSplitBytes(select ? select.value : 4);
+    var foldGraphicBox = document.getElementById('settings-reg-fold-graphic');
+    var foldGraphic = false;
+    if (foldGraphicBox && SF.regmapMap) foldGraphic = SF.regmapMap.setGraphicFold(!!foldGraphicBox.checked);
     var numberingSelect = document.getElementById('settings-heading-numbering');
     headingNumbering = normalizeHeadingNumbering(numberingSelect ? numberingSelect.value : headingNumbering);
     store(HEADING_NUMBERING_KEY, headingNumbering);
@@ -7790,6 +7795,7 @@
       scheduleOutline();
     }
     SF.toast('设置已保存：默认拆分单位每 ' + applied + ' 字节' +
+      (foldGraphic ? '；折叠字段表时位域图一起收起' : '；位域图保持可见') +
       (motionOn ? '' : '；过渡动画已关闭') +
       (fieldMode ? '；图谱运动：粒子力场' : '；图谱运动：静止，拖动仅移动节点'));
   }

@@ -869,6 +869,8 @@ window.SF.remote = (function () {
       var x11Tail = '';
       if (x11 && x11.state === 'ok') x11Tail = ' · X11 已转发';
       else if (x11 && x11.state === 'denied') x11Tail = ' · X11 被远端拒绝（检查 sshd X11Forwarding）';
+      else if (x11 && x11.state === 'off') x11Tail = ' · X11 未启用：本次远端终端没有 DISPLAY，重新连接前先确认 X Server 可启动';
+      else if (x11 && x11.state === 'error') x11Tail = ' · X11 异常：' + (x11.detail || '检查本机 6000 端口');
       if (result.hostKeyNew) SF.toast('已记录服务器主机指纹（' + result.hostFingerprint + '）' + x11Tail);
       else SF.toast('已连接 ' + profile.user + '@' + profile.host + ' · server v' + (result.serverVersion || '?') + x11Tail);
       return;
