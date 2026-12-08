@@ -40,6 +40,7 @@ test('resize 后按原位置同步滚动条（贴底保持贴底，否则回到�
   assert.ok(/buf\.viewportY\s*>=\s*buf\.baseY/.test(body), '未判断是否贴底');
   assert.ok(/scrollToBottom\(\)/.test(body), '贴底时未重新 scrollToBottom');
   assert.ok(/scrollToLine\(keepY\)/.test(body), '非贴底时未回到原 viewportY');
+  assert.ok(/refresh\(0, rows - 1\)/.test(body), 'resize 后未 refresh 可视区');
   assert.ok(body.indexOf('resize(') < body.indexOf('scrollToBottom') &&
     body.indexOf('resize(') < body.indexOf('scrollToLine'), '同步必须在 resize 之后');
 });

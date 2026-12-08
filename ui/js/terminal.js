@@ -392,6 +392,8 @@ window.SF.terminal = (function () {
     try {
       if (atBottom) entry.term.scrollToBottom();
       else entry.term.scrollToLine(keepY);
+      /* 重绘可视区：让 xterm 按新的行列数重算滚动条轨道与滑块 */
+      if (entry.term.refresh && rows > 0) entry.term.refresh(0, rows - 1);
     } catch (err) {}
   }
 

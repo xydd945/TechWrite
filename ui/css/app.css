@@ -532,7 +532,7 @@ body.sb-resizing #sidebar{will-change:auto}
   background:var(--paper);overflow:hidden}
 .reg-group.reg-overlap{border-color:#c2410c;box-shadow:inset 3px 0 0 #c2410c}
 .reg-group.reg-overlap .reg-group-head{background:#fff7ed}
-.reg-overlap-badge{flex:0 0 auto;font-size:calc(9px * var(--panel-scale, 1));line-height:1.5;color:#9a3412;
+.reg-overlap-badge{flex:0 0 auto;font-size:calc(9px * var(--reg-scale, 1));line-height:1.5;color:#9a3412;
   background:#ffedd5;border:1px solid #fdba74;border-radius:2px;padding:0 4px;white-space:nowrap}
 .reg-group-head{display:flex;align-items:center;gap:5px;padding:7px 7px;cursor:grab;
   background:var(--paper-2);border-bottom:1px solid var(--line-soft)}
@@ -543,17 +543,17 @@ body.sb-resizing #sidebar{will-change:auto}
   color:var(--ink-soft);border-radius:2px;padding:3px 5px;font:10px/1.4 var(--font-mono);
   box-sizing:border-box}
 .reg-group-base:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
-.reg-group-width{font-size:calc(9px * var(--panel-scale, 1));color:var(--ink-faint);background:var(--paper-2);
+.reg-group-width{font-size:calc(9px * var(--reg-scale, 1));color:var(--ink-faint);background:var(--paper-2);
   border:1px solid var(--line-soft);border-radius:2px;padding:0 4px;white-space:nowrap}
 .reg-group-sub .reg-group-meta{margin-left:auto;max-width:96px}
 .reg-drag{color:var(--ink-faint);font:9px/1 var(--font-mono);letter-spacing:-1px;user-select:none}
-.reg-group-name{font-size:calc(12.5px * var(--panel-scale, 1));font-weight:700;color:var(--ink);white-space:nowrap;
+.reg-group-name{font-size:calc(12.5px * var(--reg-scale, 1));font-weight:700;color:var(--ink);white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;min-width:0}
-.reg-group-meta{font-size:calc(9.5px * var(--panel-scale, 1));color:var(--ink-faint);margin-left:auto;white-space:nowrap;
+.reg-group-meta{font-size:calc(9.5px * var(--reg-scale, 1));color:var(--ink-faint);margin-left:auto;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;max-width:92px;flex:0 1 auto}
 .reg-group-actions,.reg-table-actions{display:flex;gap:1px;opacity:0;flex:0 0 auto}
 .reg-group:hover .reg-group-actions,.reg-table-item:hover .reg-table-actions{opacity:1}
-.reg-act{border:0;background:none;color:var(--ink-faint);cursor:pointer;font-size:calc(12px * var(--panel-scale, 1));
+.reg-act{border:0;background:none;color:var(--ink-faint);cursor:pointer;font-size:calc(12px * var(--reg-scale, 1));
   line-height:1;padding:3px 4px;border-radius:2px}
 .reg-act:hover{color:var(--accent);background:var(--accent-bg)}
 .reg-tables{list-style:none;margin:0;padding:4px}
@@ -561,11 +561,11 @@ body.sb-resizing #sidebar{will-change:auto}
   border:1px solid transparent;cursor:grab}
 .reg-table-item:hover{background:var(--accent-bg);border-color:var(--line-soft)}
 .reg-table-item:active{cursor:grabbing}
-.reg-table-name{font-size:calc(12px * var(--panel-scale, 1));color:var(--ink);white-space:nowrap;overflow:hidden;
+.reg-table-name{font-size:calc(12px * var(--reg-scale, 1));color:var(--ink);white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;min-width:0}
-.reg-table-meta{font-size:calc(9.5px * var(--panel-scale, 1));color:var(--ink-faint);margin-left:auto;white-space:nowrap;
+.reg-table-meta{font-size:calc(9.5px * var(--reg-scale, 1));color:var(--ink-faint);margin-left:auto;white-space:nowrap;
   flex:0 1 auto;max-width:104px;overflow:hidden;text-overflow:ellipsis}
-.reg-empty-group{padding:5px 8px 6px;font-size:calc(10.5px * var(--panel-scale, 1));color:var(--ink-faint)}
+.reg-empty-group{padding:5px 8px 6px;font-size:calc(10.5px * var(--reg-scale, 1));color:var(--ink-faint)}
 body.reg-dragging,body.reg-dragging *{cursor:grabbing!important;user-select:none}
 .reg-group-head,.reg-table-item,.regfield-row{-webkit-user-drag:element}
 .reg-group-base,.regfield-row input,.regfield-row select,.regfield-row textarea,
@@ -1144,7 +1144,7 @@ body.has-doc #empty-state{display:none}
   background:var(--paper);border:1px solid var(--line);border-radius:6px;
   box-shadow:0 20px 60px var(--shadow);padding:16px 18px;font-family:var(--font-serif)}
 .reg-modal.wide{width:780px}
-.reg-modal .field-label{display:block;margin:11px 0 0;font-size:calc(11px * var(--panel-scale, 1));letter-spacing:.04em;
+.reg-modal .field-label{display:block;margin:11px 0 0;font-size:calc(11px * var(--reg-scale, 1));letter-spacing:.04em;
   color:var(--ink-faint)}
 .reg-modal input,.reg-modal textarea,.reg-modal select{display:block;width:100%;margin-top:5px;
   border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:3px;
@@ -1212,7 +1212,7 @@ body.has-doc #empty-state{display:none}
 .regfield-row button{border:0;background:none;color:var(--ink-faint);cursor:pointer;
   font-size:13px;line-height:1;padding:3px 4px;border-radius:2px}
 .regfield-row button:hover{color:var(--accent);background:var(--accent-bg)}
-.reg-hint{font-size:calc(11px * var(--panel-scale, 1));color:var(--ink-faint);line-height:1.7;margin:0 0 8px}
+.reg-hint{font-size:calc(11px * var(--reg-scale, 1));color:var(--ink-faint);line-height:1.7;margin:0 0 8px}
 .reg-hint code{font:10.5px/1.4 var(--font-mono);background:var(--paper-2);border-radius:2px;
   padding:1px 3px}
 .settings-section{margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)}
@@ -2419,7 +2419,7 @@ body.window-resizing *{transition:none!important;animation:none!important}
 
 
 /* ---------- 字号设置（v1.29.5）：面板字号 / 寄存器字号（寄存器图缩放） ---------- */
-:root{--panel-font-size:13px;--panel-scale:1;--reg-font-size:12px}
+:root{--panel-font-size:13px;--panel-scale:1;--reg-font-size:12px;--reg-scale:1}
 /* 面板字号统一入口：--panel-font-size 管继承字号，--panel-scale 放大面板内固定 px 字号 */
 .dock-root .dock-pane-body .tree-row,
 .dock-root .dock-pane-body .side-panel{font-size:var(--panel-font-size,13px)}

@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-12-08 · v1.30.2
+
+- 优化：**寄存器内容改跟「寄存器字号」**——新增 `--reg-scale`（= 寄存器字号 / 12），寄存器面板内 10 处固定 px 字号（组名/元信息/表格名/操作按钮/提示等）由 `--panel-scale` 切换为 `--reg-scale`；面板字号设置提示同步写明「寄存器内容除外」。位域图文字仍由 `--reg-font-size` 控制。
+- 修复（补强）：**终端滚动条**——`fitEntry` 在 resize 后除按原位置同步 viewport 外，再 `refresh` 可视区，让 xterm 按新行列数重算滚动条轨道与滑块（贴底保持贴底，否则回到原行）。
+- 验证：Node 全量 36/36 PASS（`test-settings-panel` 增 `--reg-scale` 与寄存器内容断言；`test-terminal-layout` 校验 resize 后同步 + refresh）。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.30.2`；`ui/js/app.js` 的 `appVersionLabel` = `v1.30.2`。
+
 ## 2026-12-08 · v1.30.1
 
 - 优化：**面板字号覆盖所有面板文字**——新增 `--panel-scale`（= 面板字号 / 13），把文件、大纲、图表、标注、术语、寄存器、附录、参考、远程、AI、计算器、图谱、Git 面板内 115 处固定 px 字号改为 `calc(px * var(--panel-scale, 1))`；编辑区、渲染视图与终端不参与缩放。设置提示同步写明范围（`ui/css/app.css`、`ui/css/agent.css`、`ui/css/git.css`、`ui/js/font-size.js`、`ui/index.html`）。

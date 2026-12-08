@@ -32,6 +32,8 @@ window.SF = window.SF || {};
     /* 面板内固定 px 的字号统一乘这个比例（编辑区/渲染视图/终端不受影响） */
     document.documentElement.style.setProperty('--panel-scale', (panel / PANEL_DEFAULT).toFixed(3));
     document.documentElement.style.setProperty('--reg-font-size', reg + 'px');
+    /* 寄存器内容（面板列表/表格/位域图文字）跟随寄存器字号，不跟面板字号 */
+    document.documentElement.style.setProperty('--reg-scale', (reg / REG_DEFAULT).toFixed(3));
     var pIn = document.getElementById('settings-panel-font');
     var rIn = document.getElementById('settings-reg-font');
     var pVal = document.getElementById('settings-panel-font-val');

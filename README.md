@@ -39,23 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.30.1
+### 2. TechWriter v1.30.2
 
-- **安装版**：运行 `TechWriter_1.30.1_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.30.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.30.2_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.30.2_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.30.1 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.1-发布说明.md` §3）：
+v1.30.2 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.2-发布说明.md` §3）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.30.1_x64-setup.exe` | 36614351 B | `151B262C07BA1ED706D41FAA5DFD9A277937BAC3CDADC41A304CEECBE72A7CF7` |
-| `TechWriter_1.30.1_x64-portable.zip` | 42599416 B | `ED364E07D2B7C00E91558009D00DEFB55B7EC31B7804FB20559F9B5D42889D00` |
-| `SHA256SUMS-v1.30.1.txt` | 284 B | `DCB93315B228BA3C2A869B7617F856D270BC6A41D3DFD38ADA69C2744B5121D0` |
+| `TechWriter_1.30.2_x64-setup.exe` | 36610270 B | `1E656546DF4F1ECAFD6E56F7527F82069A196EFE83DEDC75DF0751D4CD6D12D9` |
+| `TechWriter_1.30.2_x64-portable.zip` | 42599553 B | `18C8F8910D32FD39FD18C9A5433FB07EDD7EFFBFA8B4C2C54BF66799D400493E` |
+| `SHA256SUMS-v1.30.2.txt` | 284 B | `0C3E1C1B3D0FBEE6684D5A37431EE28746143F689F625561776DD545C98A8FFE` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.30.1>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.1>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.30.2>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.2>
 
-上一个版本 v1.30.0 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.30.1 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -650,7 +650,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.30.1**（面板字号覆盖所有面板文字（编辑区/渲染视图/终端除外）；修复终端滚动条位置与显示不一致；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.30.1-发布说明.md`](docs/reports/2026-12-08-1.30.1-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
+当前版本 **v1.30.2**（寄存器内容（列表/表格/位域图文字）改跟「寄存器字号」，面板字号不再影响它；终端 resize 后额外 refresh 可视区，进一步保证滚动条与显示一致；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.30.2-发布说明.md`](docs/reports/2026-12-08-1.30.2-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

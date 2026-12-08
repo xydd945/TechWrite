@@ -118,12 +118,14 @@ test('面板字号覆盖所有面板文字（编辑区/渲染视图/终端除外
   [appCss, agentCss, gitCss].forEach(function (css) {
     assert.ok(css.indexOf('--panel-scale') >= 0, '存在未接入面板字号的样式表');
   });
-  ['#toc', '.tree-icon', '.term-name', '.ref-text', '.annex-title', '.remote-row', '.reg-group-name', '.annot-item-note'].forEach(function (sel) {
+  ['#toc', '.tree-icon', '.term-name', '.ref-text', '.annex-title', '.remote-row', '.annot-item-note'].forEach(function (sel) {
     assert.ok(ruleHasScale(appCss, sel), sel + ' 未接入面板字号缩放');
   });
   assert.ok(!/\.terminal-instance[^{]*\{[^}]*--panel-scale/.test(appCss), '终端字号不应跟随面板字号');
   assert.ok(!/article[^{]*\{[^}]*--panel-scale/.test(appCss), '渲染视图不应跟随面板字号');
-  assert.ok(settings.textContent.indexOf('编辑区、渲染视图与终端除外') >= 0, '设置提示未写明适用范围');
+  assert.ok(/\.reg-group-name\{font-size:calc\(12\.5px \* var\(--reg-scale/.test(appCss), '寄存器内容未跟随寄存器字号');
+  assert.ok(/--reg-scale/.test(fontSize), 'font-size.js 未设置 --reg-scale');
+    assert.ok(settings.textContent.indexOf('编辑区、渲染视图、终端与寄存器内容除外') >= 0, '设置提示未写明适用范围');
 });
 
 dom.window.close();
