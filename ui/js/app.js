@@ -1512,10 +1512,23 @@
     function tableZoomStorageKey() {
       return 'techwriter.table-zoom:' + ((current && current.path) || '');
     }
+    /* 会话内兜底：localStorage 写入失败/被清理时，表格放大比例仍能在本次会话里保持；
+       否则下一次 applyTableZooms（滚动等引起的重绘）会把刚放大的表格恢复成 100%。 */
+    var tableZoomMemo = {};
     function readTableZoomMap() {
-      try { return JSON.parse(read(tableZoomStorageKey()) || '{}') || {}; } catch (e) { return {}; }
+      var key = tableZoomStorageKey();
+      var map = {};
+      try { map = JSON.parse(read(key) || '{}') || {}; } catch (e) { map = {}; }
+      var memo = tableZoomMemo[key];
+      if (memo) {
+        for (var k in memo) {
+          if (Object.prototype.hasOwnProperty.call(memo, k)) map[k] = memo[k];
+        }
+      }
+      return map;
     }
     function writeTableZoomMap(map) {
+      tableZoomMemo[tableZoomStorageKey()] = map;
       try { write(tableZoomStorageKey(), JSON.stringify(map)); } catch (e) {}
     }
     function tableIndexOf(table) {
@@ -1526,8 +1539,9 @@
       var map = readTableZoomMap();
       Array.prototype.forEach.call(doc.querySelectorAll('table'), function (table, index) {
         var scale = map[index] || map[String(index)];
+        /* 只加不减：没有记录时保留元素上已有的 zoom。
+           复位由 setTableZoom（用户把比例调回 100%）负责移除，避免一次滚动重绘把放大比例抹掉。 */
         if (scale) table.style.zoom = String(scale);
-        else table.style.removeProperty('zoom');
       });
     }
     function setTableZoom(table, scale) {
@@ -1560,7 +1574,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.30.2';
+  var appVersionLabel = 'v1.30.3';
 
   function loadAppVersion() {
     if (!api.available) return;

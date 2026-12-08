@@ -1,5 +1,11 @@
 # 变更记录
 
+## 2026-12-08 · v1.30.3
+
+- 修复：**正文章节表格用 Ctrl+滚轮放大后，一滚动就恢复 100%**——`applyTableZooms` 改为「只加不减」：没有缩放记录时不再移除表格已有的 `zoom`，只有用户把比例调回 100% 时才由 `setTableZoom` 移除；新增会话内兜底 `tableZoomMemo`，localStorage 写入失败或被清理时本次会话仍保持比例（`ui/js/app.js`）。
+- 验证：新增 `tools/test-table-zoom.js` 4 条（只缩表格 / 持久化+兜底 / 滚动重绘不抹除 / 复位 100% 才删除）；Node 全量 **37/37 PASS**。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.30.3`；`ui/js/app.js` 的 `appVersionLabel` = `v1.30.3`。
+
 ## 2026-12-08 · v1.30.2
 
 - 优化：**寄存器内容改跟「寄存器字号」**——新增 `--reg-scale`（= 寄存器字号 / 12），寄存器面板内 10 处固定 px 字号（组名/元信息/表格名/操作按钮/提示等）由 `--panel-scale` 切换为 `--reg-scale`；面板字号设置提示同步写明「寄存器内容除外」。位域图文字仍由 `--reg-font-size` 控制。
