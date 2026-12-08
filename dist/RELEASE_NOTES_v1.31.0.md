@@ -1,6 +1,6 @@
-# TechWriter v1.31.0 发布说明（2026-12-09）· VS Code 式面板交互 + 寄存器视图 + 大文档性能
+# TechWriter v1.31.0 发布说明（2026-12-08）· VS Code 式面板交互 + 寄存器视图 + 大文档性能
 
-> 2026-12-09。功能版本：8 项 UI 改造（标题栏/面板阴影/寄存器折叠/去缩放按钮/地址空间映射/计算器铺满/终端重排/面板缩放行为），
+> 2026-12-08。功能版本：8 项 UI 改造（标题栏/面板阴影/寄存器折叠/去缩放按钮/地址空间映射/计算器铺满/终端重排/面板缩放行为），
 > 外加 X11 GLX 修复（Vivado 可打开）与 SpaceFibre 大文档拖拽性能优化。团队执行：terminal-agent、chrome-agent、registers-agent、perf-agent，captain 集成。
 
 ## 1 变更
@@ -36,7 +36,11 @@
 
 ## 4 发布记录
 
-（发布完成后回填：GitHub tag/Release、Gitee release id、两平台直链 HEAD 校验。）
+- **GitHub 已发布（2026-12-08T15:17:26Z）**：tag `v1.31.0` + Release <https://github.com/xydd945/TechWrite/releases/tag/v1.31.0>；3 个资产 `gh release view` 回读 size/digest 与本机一致（36,607,136 / 42,618,814 / 284 B），3 条直链跟随后 HTTP 200 且字节数一致。
+- **Gitee 已发布**：Release id **1425578**（创建 HTTP 201）；3 个附件上传均 HTTP 201（size 一致），API 回读 HTTP 200；3 条直链 HTTP 200 且 Content-Length 与本机一致。
+- **双平台合计 6 条直链全部 200**（安装版 / 便携版 / SHA256SUMS × GitHub / Gitee）。
+- **站点数据已回填**：`site/releases.json` + `site/index.html` 内嵌快照 + `site/check-data.js`（CURRENT=1.31.0，日期口径 2026-12-08）更新，`node site/check-data.js` **17/17 通过**。
+- 发布提交：`6cd0f8b`（8 项 UI/寄存器/计算器/终端/性能 + X11 GLX + 版本号/CHANGELOG/README/发布说明）；站点与日期口径修正随后单独提交（tag 指向 `6cd0f8b`，站点提交不移动 tag）。
 
 ## 5 已知限制
 

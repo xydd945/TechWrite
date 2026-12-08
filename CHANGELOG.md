@@ -1,6 +1,6 @@
 # 变更记录
 
-## 2026-12-09 · v1.31.0
+## 2026-12-08 · v1.31.0
 
 > 8 项 UI 改造（参考 VS Code 面板/编辑器行为）+ X11 GLX 修复 + 大文档拖拽性能优化。团队执行：terminal-agent / chrome-agent / registers-agent / perf-agent + captain 集成。
 

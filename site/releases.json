@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.30.4",
+    "latest": "1.31.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.31.0-发布说明.md",
+        "use": "v1.31.0 VS Code 式面板交互 + 寄存器视图 + 计算器铺满 + 终端重排 + 大文档性能 + X11 GLX；构建与产物清单（§3）、验证（§2）、发布记录（§4）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.30.4-发布说明.md",
         "use": "v1.30.4 打开 .cir 不再注入默认电路（先 clearCircuit、空文件空白、新建空模板、空文件可自动保存）；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
@@ -164,6 +168,170 @@
     }
   },
   "releases": [
+    {
+      "version": "1.31.0",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.31.0",
+      "summary": "VS Code 式面板交互：隐藏编辑区标签条、面板阴影分层、Ctrl+滚轮区域路由；寄存器块默认折叠、面板去缩放按钮、地址空间映射可点击跳转；计算器铺满面板；终端 VS Code 式重排/贴底；SpaceFibre 大文档拖拽性能优化；X11 默认开 GLX（Vivado/Qt GUI 可打开）。",
+      "highlights": [
+        "标题栏与面板：隐藏编辑区 dock 组 30px 标签条（VS Code showTabs:none），文档标签仍在 app 标题栏、已保存/未保存由 #save-status 显示；停靠/浮窗/终端/弹窗统一分层阴影 token，sash 拖拽中禁用过渡。",
+        "Ctrl+滚轮按区域路由（VS Code 语义）：编辑区→编辑区缩放；终端→终端字号；寄存器→寄存器字号；正文表格→单表缩放；其他面板不缩放。",
+        "寄存器：文档内寄存器块默认折叠（按文档+寄存器 key 持久化，打印展开）；面板移除 −/100%/+ 按钮（保留设置滑块与 Ctrl+滚轮）；新增「列表/地址映射」视图——按地址排序的块、gap 与 0x 刻度、重叠警示、tooltip、点击/Enter 跳转文档并 flash、视图持久化。",
+        "计算器：停靠面板与侧栏视图内 100% 填充，flex 链路让显示区吃剩余高度，进制/位网格/键盘固定底部，小面板内容区滚动。",
+        "终端：按实际字号/行高测字宽（缩放后列数正确）、按容器 padding 算行列、resize 后高度对齐 rows×cellHeight、隐藏标签跳过、容器 ResizeObserver；贴底时最后一行贴底、上翻保持视口。",
+        "大文档性能：article 内 figure/table/pre/regmap/公式块 content-visibility:auto + contain-intrinsic-size（打印 visible）；图片 decoding=async/loading=lazy；sash/窗口拉伸期间只置脏、结束一次性收尾，避免每帧强制布局。",
+        "X11：内置 VcXsrv 默认开 GLX（实测 Vivado 2024.2 窗口出现），GLX 初始化失败自动回退 -nowgl。",
+        "验证：Node 41/41 PASS（新增 test-registers-view 28、test-render-perf 36、test-resize-perf 17；test-terminal-layout 19；test-calc 8）；cargo check 0 warning；cargo test 106 passed / 6 ignored。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.31.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "fa569d743fb265c226c34e45a49ae33a19b7c4ac21768a50473a6550d3980946",
+          "sizeBytes": 36607136,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.0/TechWriter_1.31.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.0/TechWriter_1.31.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.31.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.31.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.31.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "0945e030ee6a836a48b232d8818e6f439ec8e765949bc005a6a5d6512764b077",
+          "sizeBytes": 42618814,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.0/TechWriter_1.31.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.0/TechWriter_1.31.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.31.0_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server / xserver；打包的是 tauri 打完 NSIS 后的 exe。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.31.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "a96876e8d0e9caf221be421f6eca748bb55a0671a70299dc34aacf91df301c27",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.0/SHA256SUMS-v1.31.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.0/SHA256SUMS-v1.31.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.31.0.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身 SHA256 亦为本机实测。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "72745474f4780687a9fa3973a8abd9b7204ce8029cec2097b9cadd476728f46a",
+          "sizeBytes": 36874240,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（FileVersion / ProductVersion 1.31.0）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.31.0 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链均 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.31.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.31.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.0/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1425578）；3 个附件上传均 HTTP 201（size 与本地一致），API 回读 HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链跟随重定向后 HTTP 200 且字节数一致；Gitee：API 回读 3 个附件 size 一致，3 条直链 HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（2m27s，Compiling tech-writer v1.31.0）；tauri build --bundles nsis exit 0（2m23s + makensis）；Cargo.lock tech-writer=1.31.0"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check 0 warning；cargo test 106 passed / 0 failed / 6 ignored（含 xserver 2 条 GLX 参数单测）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "全量 41/41 PASS；新增 test-registers-view 28 条、test-render-perf 36 条、test-resize-perf 17 条；test-terminal-layout 19 条、test-calc 8 条"
+        },
+        {
+          "label": "性能测量（jsdom，非真机帧率）",
+          "value": "120 图后处理 61–81ms；真实 SpaceFibre 文档 99 图渲染 1347–1821ms；sash 拖拽中 resize 收尾 0 次、松手后恰好 1 次"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.31.0，36,874,240 B）实测；便携版 zip 42,618,814 B；安装版 36,607,136 B；两平台直链 6 条全部 200"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RESIZE-FPS",
+          "severity": "低",
+          "blocking": false,
+          "location": "面板拖拽真机帧率",
+          "summary": "性能优化已按 VS Code 思路落地（拖拽期降载 + 结束后收尾 + 离屏 content-visibility），但 WebView2 真机帧率需用户复验。"
+        },
+        {
+          "id": "CV-JUMP",
+          "severity": "低",
+          "blocking": false,
+          "location": "content-visibility 首跳/滚动锚定",
+          "summary": "离屏块首次进入按 contain-intrinsic-size 估算高度，远距离跳转可能有小幅偏差并由滚动锚定收敛；打印已强制 visible。"
+        },
+        {
+          "id": "PDF-LAZY",
+          "severity": "低",
+          "blocking": false,
+          "location": "导出 PDF 的 lazy 图片",
+          "summary": "导出件复用渲染管线，图片带 loading=lazy；如 PDF 出现缺图，后续给导出路径加去 lazy 开关（本版未做）。"
+        },
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；本次 12-09 发布未逾期。"
+        },
+        {
+          "id": "SLOW-START",
+          "severity": "低",
+          "blocking": false,
+          "location": "其他机器启动慢/安装慢",
+          "summary": "用户反馈其他机器上打开慢/卡在加载检查；尚未取得对方机器的 sf-desk.log 与卡住截图，本版未改变启动与 WebView2 初始化路径。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.31.0-发布说明.md"
+        },
+        {
+          "label": "需求与验收",
+          "path": "docs/reports/2026-12-08-VSCode式面板与寄存器交互-需求与验收.md"
+        },
+        {
+          "label": "X11 自动转发实现与验证",
+          "path": "docs/reports/2026-12-08-X11自动转发实现与验证.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.30.4",
       "date": "2026-12-08",
