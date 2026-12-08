@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.29.5",
+    "latest": "1.30.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.30.0-发布说明.md",
+        "use": "v1.30.0 Remote-SSH 自动 X11 转发（方案A）+ 寄存器位域图字号跟随设置；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.29.5-发布说明.md",
         "use": "v1.29.5 字号/缩放/启动占位/终端修复；产物清单与发布记录"
@@ -144,6 +148,158 @@
     }
   },
   "releases": [
+    {
+      "version": "1.30.0",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.30.0",
+      "summary": "Remote-SSH 自动 X11 转发（方案A）：连接时若内置 X Server 在监听，自动在远端 server 启动前请求 x11-req，并受理服务端 x11 通道桥接到本机 VcXsrv，远端终端里直接运行 xclock/xdpyinfo，不再需要手动 ssh -R；寄存器位域图字号改为跟随「寄存器字号」缩放；真机 192.168.125.131（RHEL 8.10）验证通过。",
+      "highlights": [
+        "自动 X11 转发：连接时若内置 X Server 监听 127.0.0.1:6000，在启动远端 techwriter-server 的会话通道上、exec 之前自动发送 x11-req（MIT-MAGIC-COOKIE-1 / single_connection=false / screen 0）；sshd 接受后为该会话注入 DISPLAY/XAUTHORITY，远端 server 及其派生的 PTY 终端继承，远端终端直接运行 xclock/xdpyinfo 即可。",
+        "x11 通道桥接：服务端回连的 x11 通道由客户端 handler 桥接到本机 6000；本机 X Server 未就绪时回 CHANNEL_OPEN_FAILURE，远端即时收到拒绝而非卡死。",
+        "状态可见：remote_connect 回传 x11（ok / denied / off / error），连接 toast 与远端状态条显示「X11 已转发 / 被拒 / 未启用 / 异常」，终端面板 X11 按钮文案改为自动转发口径。",
+        "寄存器位域图字号：字段名/bit 标注/位号标尺/悬浮标签/泳道高度改为跟随 --reg-font-size；默认 12px 时字段名约 10.8px（原 9px）、bit 标注约 9px（原 8px），设置滑杆或寄存器面板 −/+/Ctrl+滚轮可放大到 18px（字段名约 16.2px）。",
+        "验证：cargo check 0 warning；cargo test 104 passed / 0 failed / 6 ignored（新增协议级端到端 x11-req→x11 通道→桥接回显、双向桥接单测、状态序列化，另 1 条 ignored 真机用例）；Node 全量 35/35 PASS（新增 test-x11-forward.js 10 条）。",
+        "真机（2026-12-08，192.168.125.131 / RHEL 8.10）：x11 状态 ok；远端 xdpyinfo exit=0，name of display: localhost:10.0、version number: 11.0、vendor string: HC-Consult（本机 VcXsrv 1.20.14）。",
+        "限制：远端 sshd 需 X11Forwarding yes（被拒只影响 DISPLAY，连接/编辑/终端不受影响）；X Server 在连接之后才启动的会话需重连一次；安装器仍用 downloadBootstrapper，目标机缺 WebView2 且网络慢时安装阶段会停在下载检查。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.30.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "553eb30db45b0eae1b7160f1d7f1c9ed594e1b8b8ba50f5b887f52b816babbda",
+          "sizeBytes": 36602123,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.0/TechWriter_1.30.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.0/TechWriter_1.30.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.30.0_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.30.0；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.30.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "ba4ca336920b72b5a574a8f07d2820b90984c048f4f13a71e05cca04655244fb",
+          "sizeBytes": 42598780,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.0/TechWriter_1.30.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.0/TechWriter_1.30.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.30.0_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server / xserver；打包的是 tauri 打完 NSIS 后的 exe（36,856,320 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.30.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "2f2fad3933b53aa52a312bf7e2c189774445bc22cb744de0cf684ac8bd82656a",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.0/SHA256SUMS-v1.30.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.0/SHA256SUMS-v1.30.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.30.0.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "800f28788d7cce0bc204879a73fecaf9be28d314384cc2e02a00afebb363dbde",
+          "sizeBytes": 36856320,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri build 写入 bundle type 信息，FileVersion / ProductVersion 1.30.0）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.30.0 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链 HEAD 调用均返回 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.30.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.30.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.0/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1424333）；3 个附件上传均 HTTP 201（size 与本地一致），API 回读 HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链跟随重定向后 HTTP 200 且字节数一致；Gitee：API 回读 3 个附件 size 一致，3 条直链 HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（3m28s，日志含 Compiling tech-writer v1.30.0；FileVersion / ProductVersion 1.30.0；Cargo.lock tech-writer=1.30.0）；tauri build --bundles nsis exit 0（2m26s + makensis）"
+        },
+        {
+          "label": "Rust 回归",
+          "value": "cargo check 0 warning；cargo test 104 passed / 0 failed / 6 ignored"
+        },
+        {
+          "label": "Node 回归",
+          "value": "全量 35/35 PASS；新增 test-x11-forward.js 10 条静态回归"
+        },
+        {
+          "label": "真机",
+          "value": "192.168.125.131（RHEL 8.10）：x11 状态 ok；远端 xdpyinfo exit=0，localhost:10.0 / version 11.0 / vendor HC-Consult"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.30.0，36,856,320 B）实测；便携版 zip 42,598,780 B；安装版 36,602,123 B；两平台直链 6 条全部 200"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "X11-Forwarding",
+          "severity": "低",
+          "blocking": false,
+          "location": "Remote-SSH X11",
+          "summary": "远端 sshd 需 X11Forwarding yes（被拒时状态 denied，连接不受影响）；X Server 在连接之后才启动的会话需重连一次；本机 X Server 未运行时按 off 处理。"
+        },
+        {
+          "id": "WEBVIEW2-DL",
+          "severity": "中",
+          "blocking": false,
+          "location": "安装器（NSIS / WebView2）",
+          "summary": "安装器仍使用 Tauri 默认 downloadBootstrapper：目标机器缺少 WebView2 运行时且网络较慢时，安装阶段会在下载/检查 WebView2 上停留较久；构建机网络无法获取离线运行时安装包，未改为随盘离线包。"
+        },
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；本次 12-08 发布未逾期。"
+        },
+        {
+          "id": "SLOW-START",
+          "severity": "低",
+          "blocking": false,
+          "location": "其他机器启动慢/安装慢",
+          "summary": "用户反馈其他机器上打开慢/卡在加载检查；尚未取得对方机器的 sf-desk.log 与卡住截图，本版未改变启动与 WebView2 初始化路径。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.30.0-发布说明.md"
+        },
+        {
+          "label": "X11 自动转发实现与验证",
+          "path": "docs/reports/2026-12-08-X11自动转发实现与验证.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.29.5",
       "date": "2026-12-08",

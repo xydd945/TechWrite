@@ -195,17 +195,17 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.29.1：与发布说明 §5/§6、dist/SHA256SUMS-v1.29.1.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v1.30.0：与发布说明 §3/§4、dist/SHA256SUMS-v1.30.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.29.5';
+    const CURRENT = '1.30.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.29.5_x64-setup.exe', sizeBytes: 36589794, sha256: 'b3d2b7f7030374c84cc92c87b70215a084d25adca8107db4f6a886665053acb7', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.29.5_x64-portable.zip', sizeBytes: 42583507, sha256: '89b7678e7d536a23be6a4650b204afdd5beed1c42607af2e39b2ee04d43a7c2a', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.29.5.txt', sizeBytes: 284, sha256: 'dcb416ddea0f17161da3d207e436b3bf1e54bdd6f2093821f0f704bc10218ba1', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36804608, sha256: 'da89802672d71d6fd6f4ec73843021172aa9ad5b7314704211cd17076c2d9c4c', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.30.0_x64-setup.exe', sizeBytes: 36602123, sha256: '553eb30db45b0eae1b7160f1d7f1c9ed594e1b8b8ba50f5b887f52b816babbda', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.30.0_x64-portable.zip', sizeBytes: 42598780, sha256: 'ba4ca336920b72b5a574a8f07d2820b90984c048f4f13a71e05cca04655244fb', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.30.0.txt', sizeBytes: 284, sha256: '2f2fad3933b53aa52a312bf7e2c189774445bc22cb744de0cf684ac8bd82656a', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36856320, sha256: '800f28788d7cce0bc204879a73fecaf9be28d314384cc2e02a00afebb363dbde', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));

@@ -31,7 +31,11 @@
 
 ## 4 发布记录
 
-（发布完成后回填：GitHub tag/Release、Gitee release id、两平台直链 HEAD 校验。）
+- **GitHub 已发布（2026-12-08T10:28:52Z）**：tag `v1.30.0` + Release <https://github.com/xydd945/TechWrite/releases/tag/v1.30.0>；3 个资产由 `gh release view` 回读 size/digest 与本机一致（36,602,123 / 42,598,780 / 284 B），3 条直链跟随重定向后 HTTP 200 且字节数一致。
+- **Gitee 已发布**：Release id **1424333**（创建 HTTP 201）；3 个附件上传均 HTTP 201（size 一致），API 回读 HTTP 200；3 条直链 HTTP 200 且 Content-Length 与本机一致。Gitee 自动附带的源码 `v1.30.0.zip` / `.tar.gz` 亦在附件列表中。
+- **双平台合计 6 条直链全部 200**（安装版 / 便携版 / SHA256SUMS × GitHub / Gitee）。
+- **站点数据已回填**：`site/releases.json` + `site/index.html` 内嵌快照 + `site/check-data.js`（CURRENT=1.30.0）更新，`node site/check-data.js` **17/17 通过**。
+- 发布提交：`2ea9e27`（版本号/CHANGELOG/README/发布说明/实现与验证报告/测试用例）；站点与收口文档随后单独提交（tag 指向 `2ea9e27`，站点提交不移动 tag）。
 
 ## 5 已知限制
 

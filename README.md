@@ -44,7 +44,7 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 - **安装版**：运行 `TechWriter_1.30.0_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.30.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.30.0 已构建并发布（2026-12-08）：**GitHub 已上线**；Gitee Release 待补发（本机无 Gitee 私人令牌，双平台齐全后再回填站点数据，详见发布说明 §4）。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.0-发布说明.md` §3）：
+v1.30.0 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.0-发布说明.md` §3）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ v1.30.0 已构建并发布（2026-12-08）：**GitHub 已上线**；Gitee Releas
 | `SHA256SUMS-v1.30.0.txt` | 284 B | `2F2FAD3933B53AA52A312BF7E2C189774445BC22CB744DE0CF684AC8BD82656A` |
 
 - GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.30.0>
-- Gitee 发布页：待补发（补发后回填）
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.0>
 
 上一个版本 v1.29.5 仍可在两个平台的 Releases 页下载。
 
