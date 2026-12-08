@@ -92,13 +92,13 @@ test('spec §4：list 返回字段/读取内容按协议（camelCase isDir/size/
 });
 
 /* --- 版本一致性（release 前最易漂移） --- */
-test('版本：SERVER_VERSION / remote-server / remote-proto 均为 1.25.0，协议为 1', function () {
+test('版本：SERVER_VERSION / remote-server / remote-proto 均为 1.26.0，协议为 1', function () {
   const serverVersion = (remoteRs.match(/SERVER_VERSION:\s*&str\s*=\s*"([^"]+)"/) || [])[1];
-  assert.strictEqual(serverVersion, '1.25.0', 'remote.rs SERVER_VERSION 不是 1.25.0：' + serverVersion);
+  assert.strictEqual(serverVersion, '1.26.0', 'remote.rs SERVER_VERSION 不是 1.26.0：' + serverVersion);
   const serverCargoVersion = (remoteServerCargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
   const protoCargoVersion = (remoteProtoCargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
-  assert.strictEqual(serverCargoVersion, '1.25.0', 'remote-server 版本不符：' + serverCargoVersion);
-  assert.strictEqual(protoCargoVersion, '1.25.0', 'remote-proto 版本不符：' + protoCargoVersion);
+  assert.strictEqual(serverCargoVersion, '1.26.0', 'remote-server 版本不符：' + serverCargoVersion);
+  assert.strictEqual(protoCargoVersion, '1.26.0', 'remote-proto 版本不符：' + protoCargoVersion);
   assert.ok(/PROTOCOL_VERSION:\s*u32\s*=\s*1/.test(remoteProtoLib), 'PROTOCOL_VERSION 不是 1');
 });
 

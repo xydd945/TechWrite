@@ -1,5 +1,21 @@
 # 变更记录
 
+## 2026-12-08 · v1.31.3
+
+> 面板右键菜单按面板区分 + 远端终端 DISPLAY 无感补齐（`techwriter-server` 1.26.0）。
+
+- 新增：**每个面板有各自的右键菜单**。新增面板级解析（`CTX_PANEL_IDS`），经典布局与停靠布局共用：
+  - 终端：新建 PowerShell/cmd/SSH 终端、清空当前终端、复制选中文本；
+  - 远程：新建连接、刷新目录、上传/下载、在终端打开、断开；
+  - Git：刷新状态、fetch/pull/push、提交、复制分支名/仓库路径；
+  - AI：新建会话、AI 设置、关闭面板；
+  - 计算器：复制结果、整数/浮点/定点模式、重置窗口位置、关闭；
+  - 文件/大纲/图表/标注/术语/寄存器/附录/参考/图谱：沿用各自面板操作；寄存器额外提供「列表视图 / 地址映射视图」切换。
+  - 停靠态统一附加「重置停靠布局 / 关闭面板」，不再全部落到通用「应用」菜单。
+- 修复（无感 DISPLAY）：**`techwriter-server` 1.26.0** 在 PTY 启动时若 `DISPLAY` 缺失，扫描 sshd X11 转发创建的 `/tmp/.X11-unix/X10+`，自动注入 `DISPLAY=localhost:N.0` 与 `XAUTHORITY=$HOME/.Xauthority`；已有 `DISPLAY`（桌面会话/sshd 已注入）不覆盖。配合 v1.31.2 的连接前自动启动 X Server，用户更新后直接连接即可在 app 终端 `vivado`，无需 export 任何变量。远端 server 版本升到 1.26.0，重连会自动重装。
+- 测试：新增 `tools/test-panel-context-menus.js`（静态映射 + jsdom 逐面板菜单断言 13 条）；`test-x11-forward.js` 11 条（新增 remote-server DISPLAY 注入断言）；Node 全量 **43/43 PASS**；`cargo check` 0 warning；`cargo test` 全绿。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.31.3`；`ui/js/app.js` 的 `appVersionLabel` = `v1.31.3`；远端协议/服务端版本 **1.26.0**。
+
 ## 2026-12-08 · v1.31.2
 
 > 寄存器折叠默认口径调整 + Remote-SSH 连接前自动启动 X Server（修复 app 终端里 `vivado` 报 DISPLAY 未设置）。

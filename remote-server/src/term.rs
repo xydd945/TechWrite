@@ -33,6 +33,38 @@ pub struct ShellSpec {
     pub args: Vec<String>,
 }
 
+/// sshd 的 X11 转发会在远端创建 `/tmp/.X11-unix/X<display>` 监听 socket；
+/// 当 DISPLAY 没被注入时，用最小的高位 display（OpenSSH 从 10 起）反推本机转发地址。
+/// 不覆盖已有 DISPLAY（桌面会话或 sshd 已注入时不改动）。
+#[cfg(unix)]
+fn forwarded_x11_env() -> Option<(String, Option<std::path::PathBuf>)> {
+    if std::env::var_os("DISPLAY").is_some() {
+        return None;
+    }
+    let mut best: Option<u32> = None;
+    if let Ok(entries) = std::fs::read_dir("/tmp/.X11-unix") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let text = name.to_string_lossy();
+            if let Some(num) = text.strip_prefix('X').and_then(|n| n.parse::<u32>().ok()) {
+                if num >= 10 && best.map_or(true, |current| num < current) {
+                    best = Some(num);
+                }
+            }
+        }
+    }
+    let display = best?;
+    let auth = crate::home_dir()
+        .map(|home| home.join(".Xauthority"))
+        .filter(|path| path.is_file());
+    Some((format!("localhost:{display}.0"), auth))
+}
+
+#[cfg(not(unix))]
+fn forwarded_x11_env() -> Option<(String, Option<std::path::PathBuf>)> {
+    None
+}
+
 /// 平台默认 shell：Windows `powershell.exe -NoLogo`；
 /// Unix `$SHELL`（可执行且存在），回退 `/bin/bash`。
 pub fn default_shell() -> ShellSpec {
@@ -143,6 +175,16 @@ impl Terminals {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
+        /* 终端里跑 GUI（vivado/xclock）必须有 DISPLAY。sshd 只在「该会话发过 x11-req」
+           时注入 DISPLAY/XAUTHORITY；某些客户端/时序下 server 进程拿不到，PTY 子进程就全都没有。
+           这里在 DISPLAY 缺失时从 sshd 转发创建的 /tmp/.X11-unix/X<10+> 反推，
+           并带上 ~/.Xauthority，做到用户不需要 export 任何变量。 */
+        if let Some((display, auth)) = forwarded_x11_env() {
+            command.env("DISPLAY", display);
+            if let Some(auth) = auth {
+                command.env("XAUTHORITY", auth);
+            }
+        }
         if let Some(home) = crate::home_dir() {
             if home.is_dir() {
                 command.cwd(home);

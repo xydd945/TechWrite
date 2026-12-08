@@ -1,6 +1,6 @@
 [package]
 name = "remote-proto"
-version = "1.25.0"
+version = "1.26.0"
 description = "TechWriter Remote-SSH 协议 v1：消息类型与 NDJSON 编解码（客户端与远端 server 共用）"
 authors = ["TechWriter"]
 edition = "2021"

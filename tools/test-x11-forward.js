@@ -113,6 +113,17 @@ test('remote.rs：连接前自动拉起内置 X Server，再决定 x11_forward �
   assert.ok(/open_exec_channel_x11\(&command, x11_forward\)/.test(remoteRs), 'bootstrap 未使用 x11 版本的 exec 通道');
 });
 
+test('remote-server：PTY 缺 DISPLAY 时从 sshd 转发 socket 反推并注入', function () {
+  const termRs = fs.readFileSync(path.join(root, 'remote-server/src/term.rs'), 'utf8');
+  assert.ok(/fn forwarded_x11_env\(\)/.test(termRs), '缺少 forwarded_x11_env');
+  assert.ok(termRs.indexOf('"/tmp/.X11-unix"') >= 0, '未扫描 sshd X11 转发 socket');
+  assert.ok(termRs.indexOf('num >= 10') >= 0, '未限定 OpenSSH 转发显示号（>=10）');
+  assert.ok(/command\.env\("DISPLAY", display\)/.test(termRs), 'PTY 未注入 DISPLAY');
+  assert.ok(/command\.env\("XAUTHORITY", auth\)/.test(termRs), 'PTY 未注入 XAUTHORITY');
+  assert.ok(/if std::env::var_os\("DISPLAY"\)\.is_some\(\)/.test(termRs),
+    '已有 DISPLAY 时必须保持 sshd/桌面环境不变');
+});
+
 test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', function () {
   assert.ok(/pub x11: ssh::X11ForwardInfo/.test(remoteRs), 'RemoteConnectResult 缺少 x11 字段');
   assert.ok(/x11: boot\.x11\.clone\(\)/.test(remoteRs), '结果未填充 x11 状态');

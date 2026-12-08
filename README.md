@@ -39,23 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.31.2
+### 2. TechWriter v1.31.3
 
-- **安装版**：运行 `TechWriter_1.31.2_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.31.2_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.31.3_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.31.3_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.31.2 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.2-发布说明.md` §3）：
+v1.31.3 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.31.2_x64-setup.exe` | 36621371 B | `17EC028FA74380177AAED30B378FB131E7DB5680F40D89BEEE808F9298565726` |
-| `TechWriter_1.31.2_x64-portable.zip` | 42619255 B | `B5567F02CB36BBAD60AB26AE2094F2D0D1C7442E5C7DB89626FCC47676CC48F1` |
-| `SHA256SUMS-v1.31.2.txt` | 284 B | `F82AF9A42FF0E8AC66D3EE05DEC0D2C98EF2581F632DBC35B8E24452F2C1E1D3` |
+| `TechWriter_1.31.3_x64-setup.exe` | 36615047 B | `667A5E7F5D1FA27A9B2A5CE55942FE88412811D4AF650926E131BF8D34DA6D0F` |
+| `TechWriter_1.31.3_x64-portable.zip` | 42621315 B | `986D8EF6492C9054424771FDFB38796C7CD248BD5A3FACECA220F376E6E01474` |
+| `SHA256SUMS-v1.31.3.txt` | 284 B | `EDC3440C32181DBC641810F7F4E4535003BB56D1A73554DC02CFEAAC8A63EB68` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.2>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.2>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.3>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.3>
 
-上一个版本 v1.31.1 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.31.2 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -650,7 +650,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.31.2**（寄存器折叠默认只收字段表、位域图保留并可在设置中改为一起收起；Remote-SSH 连接前自动启动内置 X Server，修复 app 终端 `vivado` 报 DISPLAY 未设置；Node 42/42、cargo check 0 warning；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.2-发布说明.md`](docs/reports/2026-12-08-1.31.2-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
+当前版本 **v1.31.3**（面板级右键菜单：终端/远程/Git/AI/计算器/寄存器各有自己的操作；远端终端 DISPLAY 无感补齐：server 1.26.0 自动从 sshd X11 socket 注入 DISPLAY/XAUTHORITY，配合连接前自动启动 X Server，直接 `vivado`；Node 43/43、cargo check 0 warning；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.3-发布说明.md`](docs/reports/2026-12-08-1.31.3-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

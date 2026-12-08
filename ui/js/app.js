@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.31.2';
+  var appVersionLabel = 'v1.31.3';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -13308,6 +13308,156 @@
     if (name === 'kb') return ctxKbGroups();
     return ctxAppContextGroups();
   }
+
+  /* ---------- 面板级右键菜单（v1.31.3）：每个面板给各自的常用操作 ----------
+     经典布局下面板在 #sidebar/#rightbar 里，停靠布局下被搬进 .dock-host-*；
+     这里直接按面板容器 id 识别，两种布局共用同一套菜单，避免停靠态全部落到通用应用菜单。 */
+  var CTX_PANEL_IDS = [
+    ['files-panel', 'files'], ['outline-panel', 'outline'], ['figures-panel', 'figures'],
+    ['annot-panel', 'annot'], ['terms-panel', 'terms'], ['registers-panel', 'registers'],
+    ['annex-panel', 'annex'], ['refs-panel', 'refs'], ['kb-panel', 'kb'],
+    ['terminal-panel', 'terminal'], ['terminal-view-panel', 'terminal'],
+    ['remote-panel', 'remote'], ['agent-panel', 'agent'], ['calc-modal', 'calc'],
+    ['git-panel', 'git']
+  ];
+  var DOCK_CLOSABLE = {
+    files: 1, outline: 1, figures: 1, annot: 1, terms: 1, registers: 1, annex: 1,
+    refs: 1, kb: 1, terminal: 1, remote: 1, agent: 1, git: 1
+  };
+  function ctxPanelName(target) {
+    for (var i = 0; i < CTX_PANEL_IDS.length; i += 1) {
+      var entry = CTX_PANEL_IDS[i];
+      if (target.closest && target.closest('#' + entry[0])) return entry[1];
+    }
+    return '';
+  }
+  function ctxClickId(id) {
+    return function () {
+      var el = document.getElementById(id);
+      if (el && !el.disabled) el.click();
+    };
+  }
+  function ctxPanelTail(name) {
+    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) {
+      var items = [ctxItem('重置停靠布局', function () {
+        if (SF.dock.resetLayout) SF.dock.resetLayout();
+      }, { id: 'panel.reset-layout', icon: '▦' })];
+      if (DOCK_CLOSABLE[name] && SF.dock.closePanel) {
+        items.push(ctxItem('关闭面板', function () { SF.dock.closePanel(name); },
+          { id: 'panel.close', icon: '×', danger: true, rank: 2 }));
+      }
+      return ctxGroup('面板', items);
+    }
+    return ctxSidebarTail(name);
+  }
+  function ctxTerminalContextGroups() {
+    var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
+    var connected = !!(session && session.connected);
+    return [ctxGroup('终端', [
+      ctxItem('新建本地终端（PowerShell）', function () {
+        if (SF.terminal && SF.terminal.openLocal) SF.terminal.openLocal('powershell');
+      }, { id: 'terminal.new-powershell', icon: '+', hint: '在本机开一个新的 PowerShell 终端' }),
+      ctxItem('新建本地终端（cmd）', function () {
+        if (SF.terminal && SF.terminal.openLocal) SF.terminal.openLocal('cmd');
+      }, { id: 'terminal.new-cmd', icon: '+', rank: 2 }),
+      ctxItem('新建 SSH 终端', function () {
+        if (SF.terminal && SF.terminal.openRemote) SF.terminal.openRemote();
+      }, { id: 'terminal.new-ssh', icon: '↗', rank: 2, disabled: !connected, hint: connected ? '在当前 Remote-SSH 会话里开终端' : '先连接 Remote-SSH' }),
+      ctxItem('清空当前终端', function () {
+        var entry = SF.terminal && SF.terminal.activeTerm ? SF.terminal.activeTerm() : null;
+        if (entry && entry.term && entry.term.clear) entry.term.clear();
+        else SF.toast('当前没有活动终端');
+      }, { id: 'terminal.clear', icon: '⌫', rank: 3 }),
+      ctxItem('复制选中文本', function () {
+        var entry = SF.terminal && SF.terminal.activeTerm ? SF.terminal.activeTerm() : null;
+        var text = '';
+        try { text = entry && entry.term && entry.term.getSelection ? entry.term.getSelection() : ''; } catch (e) { text = ''; }
+        if (text) copyText(text); else SF.toast('终端里没有选中文本');
+      }, { id: 'terminal.copy', icon: '⧉', rank: 3 })
+    ])];
+  }
+  function ctxRemoteContextGroups() {
+    var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
+    var connected = !!(session && session.connected);
+    return [ctxGroup('远程会话', [
+      ctxItem('新建连接…', ctxClickId('remote-new'), { id: 'remote.new', icon: '+' }),
+      ctxItem('刷新目录', ctxClickId('remote-refresh'), { id: 'remote.refresh', icon: '⟳', disabled: !connected }),
+      ctxItem('上传到远端…', ctxClickId('remote-upload'), { id: 'remote.upload', icon: '↑', rank: 2, disabled: !connected }),
+      ctxItem('从远端下载…', ctxClickId('remote-download'), { id: 'remote.download', icon: '↓', rank: 2, disabled: !connected }),
+      ctxItem('在终端打开', ctxClickId('remote-terminal'), { id: 'remote.terminal', icon: '▸', rank: 3, disabled: !connected }),
+      ctxItem('断开连接', ctxClickId('remote-disconnect'), { id: 'remote.disconnect', icon: '×', danger: true, rank: 3, disabled: !connected })
+    ])];
+  }
+  function ctxAgentContextGroups() {
+    return [ctxGroup('AI 助手', [
+      ctxItem('新建会话', function () {
+        if (SF.agent && SF.agent.newSession) SF.agent.newSession();
+      }, { id: 'agent.new-session', icon: '+', hint: '清空当前对话并新开一轮' }),
+      ctxItem('AI 设置…', ctxClickId('agent-settings-open'), { id: 'agent.settings', icon: '⚙', rank: 2 }),
+      ctxItem('关闭 AI 面板', function () {
+        if (SF.agent && SF.agent.close) SF.agent.close();
+      }, { id: 'agent.close', icon: '×', rank: 2 })
+    ])];
+  }
+  function ctxCalcContextGroups() {
+    return [ctxGroup('计算器', [
+      ctxItem('复制结果', function () {
+        if (SF.calc && SF.calc.copyResult) SF.calc.copyResult();
+        else SF.toast('计算器未就绪');
+      }, { id: 'calc.copy', icon: '⧉', hint: '复制当前结果（当前进制）' }),
+      ctxItem('整数模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('int'); }, { id: 'calc.mode-int', icon: '⌗', rank: 2 }),
+      ctxItem('浮点模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('float'); }, { id: 'calc.mode-float', icon: '≈', rank: 2 }),
+      ctxItem('定点模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('fixed'); }, { id: 'calc.mode-fixed', icon: '⊞', rank: 2 }),
+      ctxItem('重置窗口位置', function () {
+        if (SF.calc && SF.calc.resetPosition) SF.calc.resetPosition();
+      }, { id: 'calc.reset-position', icon: '⌖', rank: 3 }),
+      ctxItem('关闭计算器', function () { if (SF.calc && SF.calc.close) SF.calc.close(); }, { id: 'calc.close', icon: '×', danger: true, rank: 3 })
+    ])];
+  }
+  function ctxGitContextGroups() {
+    var branchEl = document.getElementById('git-branch-name');
+    var repoEl = document.getElementById('git-repo-path');
+    var branch = branchEl ? String(branchEl.textContent || '').trim() : '';
+    var repo = repoEl ? String(repoEl.textContent || '').trim() : '';
+    return [ctxGroup('Git', [
+      ctxItem('刷新状态', ctxClickId('git-refresh'), { id: 'git.refresh', icon: '⟳' }),
+      ctxItem('获取（fetch）', ctxClickId('git-fetch'), { id: 'git.fetch', icon: '⤓', rank: 2 }),
+      ctxItem('拉取（pull）', ctxClickId('git-pull'), { id: 'git.pull', icon: '↓', rank: 2 }),
+      ctxItem('推送（push）', ctxClickId('git-push'), { id: 'git.push', icon: '↑', rank: 2 }),
+      ctxItem('提交…', ctxClickId('git-commit'), { id: 'git.commit', icon: '✓', rank: 2 }),
+      ctxItem('复制分支名', function () { if (branch) copyText(branch); else SF.toast('当前没有分支名'); },
+        { id: 'git.copy-branch', icon: '⧉', rank: 3, disabled: !branch }),
+      ctxItem('复制仓库路径', function () { if (repo) copyText(repo); else SF.toast('当前没有仓库路径'); },
+        { id: 'git.copy-repo', icon: '⧉', rank: 3, disabled: !repo })
+    ])];
+  }
+  function ctxPanelContextGroups(name, target) {
+    var groups;
+    if (name === 'terminal') groups = ctxTerminalContextGroups();
+    else if (name === 'remote') groups = ctxRemoteContextGroups();
+    else if (name === 'agent') groups = ctxAgentContextGroups();
+    else if (name === 'calc') groups = ctxCalcContextGroups();
+    else if (name === 'git') groups = ctxGitContextGroups();
+    else groups = (name === 'files' ? ctxFileTreeGroups(target)
+      : name === 'outline' ? ctxOutlineGroups(target)
+        : name === 'figures' ? ctxFigureGroups(target)
+          : name === 'annot' ? ctxAnnotationGroups(target)
+            : name === 'terms' ? ctxTermGroups(target)
+              : name === 'registers' ? ctxRegisterGroups(target)
+                : name === 'annex' ? ctxAnnexGroups(target)
+                  : name === 'refs' ? ctxRefGroups(target)
+                    : ctxKbGroups());
+    groups = groups.slice();
+    if (name === 'registers') {
+      groups.unshift(ctxGroup('寄存器视图', [
+        ctxItem('列表视图', function () { setRegView('list'); }, { id: 'registers.view-list', icon: '☰' }),
+        ctxItem('地址映射视图', function () { setRegView('map'); }, { id: 'registers.view-map', icon: '▤', rank: 2 })
+      ]));
+    }
+    var tail = ctxPanelTail(name);
+    if (tail) groups.push(tail);
+    return groups;
+  }
   function ctxSidebarContextGroups(target) {
     function build(groups, name) {
       if (groups.length === 1 && groups[0]) ctxPromote(groups[0]);
@@ -13870,6 +14020,9 @@
     if (target.closest('#tabs .tab')) return { zone: 'tab', groups: ctxTabContextGroups(target.closest('#tabs .tab')), ctx: ctx };
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
     if (target.closest('#activitybar')) return { zone: 'activity', groups: ctxActivityContextGroups(target), ctx: ctx };
+    /* 面板级菜单优先于侧栏/右栏的通用菜单：经典布局与停靠布局共用同一套面板操作。 */
+    var panelName = ctxPanelName(target);
+    if (panelName) return { zone: 'panel:' + panelName, groups: ctxPanelContextGroups(panelName, target), ctx: ctx };
     if (target.closest('#sidebar')) return { zone: 'sidebar', groups: ctxSidebarContextGroups(target), ctx: ctx };
     if (target.closest('#rightbar')) return { zone: 'rightbar', groups: ctxRightbarContextGroups(), ctx: ctx };
     if (target.closest('#viewer-pane')) return { zone: 'media', groups: ctxMediaContextGroups(), ctx: ctx };
