@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-07",
-    "latest": "1.29.0",
+    "latest": "1.29.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.29.1-发布说明.md",
+        "use": "v1.29.1 浮动窗间距/同心圆角/8 向手柄/× 防误触/可发现性修复 + 条件性验收未验项；构建与产物清单（§5.4 实测体积/SHA256）、发布记录（§6）"
+      },
       {
         "name": "docs/reports/2026-12-07-1.29.0-发布说明.md",
         "use": "v1.29.0 六项 UI 打磨（图例/浮动框/控制面板/帮助/关闭防误触/取消顶层与标题栏文件信息）+ 权限披露 + 条件性验收未验项；构建与产物清单（§5.4 实测体积/SHA256）、发布记录（§6，含 Gitee 历史附件清理与补传）"
@@ -124,6 +128,169 @@
     }
   },
   "releases": [
+    {
+      "version": "1.29.1",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.29.1",
+      "summary": "浮动窗视觉与 UX 修复：间距 16px（停靠区坐标统一）/层叠 32px、12px 容器 + 11px 同心圆角、容器 overflow:visible 恢复 8 向手柄命中、× 18×18 视觉/24×24 命中且拖 ≥4px 不误关、标题栏面板名、活动态 accent、关闭/第 4 浮窗文案；条件性验收（V1–V9/gui-* 未验），RENDER-SCROLL-2026-12-07 仍 OPEN（2026-12-14 前补验）。",
+      "highlights": [
+        "间距与坐标统一：FLOAT_INSET=16（停靠区四边）、FLOAT_STACK_STEP=32（带回绕）；新增 dockArea()/toDockRect() 统一 floatRect/existingFloatRects/sanitizeGrid/恢复路径，消除 48/32/8px 错位与可被 clamp 到 0 间隙的问题。",
+        "圆角与手柄：容器 12px 圆角 + 标题栏上两角/内容下两角 11px 同心（=12−1px 描边）；容器 overflow:visible 不再裁手柄，8 向手柄边 8px/角 12×12；overlay host 仅 contain:layout（不裁投影）。",
+        "关闭防误触与可发现性：× 视觉 18×18、命中 24×24（::before inset:-3px、z-index 1000），仅 hover/focus 可点；按住 × 拖动 ≥4px 不误关；标题栏 .dock-float-name 显示面板名；活动浮窗 data-float-active + accent 强调；关闭 toast 提示可从「面板 ▾」重开；第 4 浮窗 toast「最多 3 个浮窗…」。",
+        "验证（版本收口字节上复跑）：Node 全量 33/33；test-float-ux 26 PASS / 2 SKIP / 0 FAIL（28 项；SKIP=D1.7d/D1.8c jsdom group 限制）；test-dock-dom 28/28；test-ui-polish 40/0/4skip；test-ui-chrome 27/27；test-settings-panel 6/6；test-markdown-ext 38/38；render-view-verify-fix PASS。",
+        "兼容与口径：ui/vendor、停靠几何/持久化 schema v7/本地终端 0 改动；test-ui-polish 8 条断言口径同步；新增 tools/test-float-ux.js（D1.1–D1.10）；ui/index.html 静态版本按用户 2026-12-08 要求保留 v1.26.0（运行时覆盖，不再列为待办）。",
+        "条件性验收与后续项：真机 V1–V9、gui-smoke/selftest/gates/perf/local-term 与性能帧指标未验；RENDER-SCROLL-2026-12-07 保持 OPEN，须 2026-12-14 前补验，逾期 1.30 不得发版；多浮窗置顶/重开恢复浮态/键盘移动缩放/拖拽回写/480×320/floatingGroupBounds/死变量清理登记 §7。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.29.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "9e8ae60f80654fa8356f87f593061bc0f49232cb69cb622c0ea05a79d1a7e5e8",
+          "sizeBytes": 28335509,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/TechWriter_1.29.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/TechWriter_1.29.1_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.29.1_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.29.1；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.29.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "9b0a075542effb2567ea6668068f05a4be1f2ccf0b9b393d457d2befd55845c8",
+          "sizeBytes": 31049265,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.29.1_x64-portable.zip",
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,088 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.29.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "c1102ed81787298bc2cc6e255d41916711a56b2beaa903da1d91f6f9bf1e1e36",
+          "sizeBytes": 281,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/SHA256SUMS-v1.29.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/SHA256SUMS-v1.29.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.29.1.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "3ea3511bad0d2062a1ba01eafb2e80db93649a0f7c82adb880f93dc345a9ac0a",
+          "sizeBytes": 36761088,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 写入 bundle type 信息：纯 cargo 产物 36,764,160 B → patch 后 36,761,088 B，SHA256 以本值为准）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.29.1 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链 HEAD 均 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1421504）；3 个附件上传均 HTTP 201（size 与本地一致），Release 正文 PATCH HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件 size 一致，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（3m46s，日志含 Compiling tech-writer v1.29.1；FileVersion / ProductVersion 1.29.1；Cargo.lock tech-writer=1.29.1）；tauri build --bundles nsis exit 0（3m08s + makensis）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "版本收口字节复跑 33 套 33/33 exit 0、FAILED_COUNT=0；test-dock-dom 28/28"
+        },
+        {
+          "label": "浮窗门禁",
+          "value": "test-float-ux 26 PASS / 2 SKIP / 0 FAIL（28 项；SKIP=jsdom group 限制）；test-ui-polish 40/0/4skip；test-ui-chrome 27/27；settings 6/6；markdown-ext 38/38"
+        },
+        {
+          "label": "渲染修复护栏",
+          "value": "render-view-verify-fix PASS（停靠/wysiwyg #workspace:auto）"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.29.1，36,761,088 B）实测；便携版 zip 内解出的 exe 复算 SHA256 与 3EA3511B… 一致"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；逾期则 1.30 不得发版，且该回归不得关闭。补验交付物见 1.28.1 发布说明 §5。"
+        },
+        {
+          "id": "V1-V9",
+          "severity": "中",
+          "blocking": false,
+          "location": "浮动窗真机目视/交互",
+          "summary": "V1 圆角类别/V2 8 向手柄/V3 同心/V4 四边 16px/V5 阴影不被裁/V6 1024×700 多浮窗/V7 活动态/V8 × 优先级/V9 拖 × 不误关；性能帧指标与 gui-smoke/selftest/gates/perf/local-term 未验（沙箱无 WebView2，条件性验收）。"
+        },
+        {
+          "id": "P1-01",
+          "severity": "中",
+          "blocking": false,
+          "location": "本地终端（local_term_*）",
+          "summary": "全局锁跨阻塞 PTY IO 遗留，1.29 必修·架构级；正常 UI 关闭不受影响。"
+        },
+        {
+          "id": "E.9",
+          "severity": "低",
+          "blocking": false,
+          "location": "Remote-SSH 共存",
+          "summary": "Remote-SSH 连接场景下的本地终端共存与 SFTP 降级模式本机无 SSH 环境未验（条件性豁免）。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.29.1-发布说明.md"
+        },
+        {
+          "label": "浮动窗视觉与 UX 修复规格",
+          "path": "docs/reports/2026-12-08-浮动窗视觉与UX修复规格.md"
+        },
+        {
+          "label": "浮动窗间距与圆角验收报告",
+          "path": "docs/reports/2026-12-08-浮动窗间距与圆角验收报告.md"
+        },
+        {
+          "label": "浮动窗视觉审查（t18）",
+          "path": "docs/reports/2026-12-08-浮动窗视觉审查.md"
+        },
+        {
+          "label": "浮动窗 UX 审查（t19）",
+          "path": "docs/reports/2026-12-08-浮动窗UX审查.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.29.0",
       "date": "2026-12-07",

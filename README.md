@@ -39,29 +39,29 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.29.0
+### 2. TechWriter v1.29.1
 
-- **安装版**：运行 `TechWriter_1.29.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.29.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.29.1_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.29.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.29.0 已构建并发布（2026-12-07），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-07-1.29.0-发布说明.md`](docs/reports/2026-12-07-1.29.0-发布说明.md) §5/§6）：
+v1.29.1 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（构建与发布细节见 [`docs/reports/2026-12-08-1.29.1-发布说明.md`](docs/reports/2026-12-08-1.29.1-发布说明.md) §5/§6）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.29.0_x64-setup.exe` | 28,337,230 B（27.02 MiB） | `0D531DD02A879FED042D3164D268467F4B23C9826D9FB535C9865CAA715BB03C` |
-| `TechWriter_1.29.0_x64-portable.zip` | 31,047,185 B（29.61 MiB） | `F4A6BE0D75FEEB29748096493C36FD2054DEEE6784E25CDF0FD7F60C61D120A3` |
-| `SHA256SUMS-v1.29.0.txt` | 281 B | `F99BECE914F42B346BC2F472C65D114A2FF8ED9DD037349E22F717305DDF7A4B` |
+| `TechWriter_1.29.1_x64-setup.exe` | 28,335,509 B（27.02 MiB） | `9E8AE60F80654FA8356F87F593061BC0F49232CB69CB622C0EA05A79D1A7E5E8` |
+| `TechWriter_1.29.1_x64-portable.zip` | 31,049,265 B（29.61 MiB） | `9B0A075542EFFB2567EA6668068F05A4BE1F2CCF0B9B393D457D2BEFD55845C8` |
+| `SHA256SUMS-v1.29.1.txt` | 281 B | `C1102ED81787298BC2CC6E255D41916711A56B2BEAA903DA1D91F6F9BF1E1E36` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.0/TechWriter_1.29.0_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.29.0/SHA256SUMS-v1.29.0.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.29.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.0>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/TechWriter_1.29.0_x64-portable.zip>
-- Gitee 校验值文件：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.0/SHA256SUMS-v1.29.0.txt>
+- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.1/TechWriter_1.29.1_x64-setup.exe>
+- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip>
+- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.29.1/SHA256SUMS-v1.29.1.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.29.1>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.1>
+- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/TechWriter_1.29.1_x64-setup.exe>
+- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip>
+- Gitee 校验值文件：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/SHA256SUMS-v1.29.1.txt>
 
-上一个版本 v1.28.1（安装版 28,335,540 B / 便携版 31,043,788 B，SHA256 见 [`docs/reports/2026-12-07-1.28.1-发布说明.md`](docs/reports/2026-12-07-1.28.1-发布说明.md) §6）仍可在两个平台的 Releases 页下载。
+上一个版本 v1.29.0（安装版 28,337,230 B / 便携版 31,047,185 B，SHA256 见 [`docs/reports/2026-12-07-1.29.0-发布说明.md`](docs/reports/2026-12-07-1.29.0-发布说明.md) §5.4）仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -656,7 +656,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.29.0**（六项 UI 打磨：图谱图例、浮动框圆角/间距、控制面板 6→5 段、帮助补全、关闭防误触、取消顶层与单行 titlebar 文件信息；2026-12-07 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-07-1.29.0-发布说明.md`](docs/reports/2026-12-07-1.29.0-发布说明.md)。本次为**条件性验收**，真机视觉/交互项与 GUI 门禁未验见发布说明 §4；回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 1.29.0 发布后 7 日内补验，逾期 1.30 不得发版且不得关闭）。
+当前版本 **v1.29.1**（浮动窗间距/同心圆角/8 向手柄/× 关闭防误触与可发现性修复；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.29.1-发布说明.md`](docs/reports/2026-12-08-1.29.1-发布说明.md)。本次为**条件性验收**，真机 V1–V9 与 GUI 门禁未验见发布说明 §4；回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验，逾期 1.30 不得发版且不得关闭）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -805,4 +805,13 @@ node tools/gui-dock-check.js <截图后缀>     # 重载 + 启动异常 + 面板
 - **Gitee 历史清理（2026-12-08）**：保留最近 3 个版本（v1.29.0 / v1.28.1 / v1.28.0）的全部附件；更早 17 个版本（v1.15.7…v1.27.0）的 Gitee 二进制附件已批量删除并把 `SHA256SUMS` 归档到 [`docs/releases/legacy-sums/`](docs/releases/legacy-sums/README.md)（共释放 887,672,358 B；清理后附件占用 178,118,852 B，剩余约 854 MiB）。旧版本安装包请从 GitHub 对应 tag 下载，旧 release 正文已追加「二进制已归档」说明
 - **条件性验收**：真机视觉/交互 F2.5/F2.6/F2.7/F2.9、⑤ 功能真机项、QF-5 `gui-dock-gates` 首跑基线、五套 GUI 门禁未验（沙箱无 WebView2）；回归项 `RENDER-SCROLL-2026-12-07` 保持 **OPEN**，须在 1.29.0 发布后 **7 日内**补验，逾期 **1.30 不得发版**且该回归不得关闭
 - 1.29.1 首项：`ui/index.html:531` / `:1501` 静态版本号 `v1.26.0 → 1.29.x`；`tools/test-ui-polish.js:335` 的 ④.8 改为版本无关断言（当前为 1.28.1 回显桩）
+
+### 1.29.1 收口状态（2026-12-08，已发布）
+
+- 版本号：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.29.1`；`ui/js/app.js` 的 `appVersionLabel` = `v1.29.1`；`src-tauri/Cargo.lock`（构建后）= `1.29.1`；`CHANGELOG.md` 顶部新增 v1.29.1 条目，发布说明 `docs/reports/2026-12-08-1.29.1-发布说明.md`
+- 类型：**补丁（浮动窗视觉与 UX 修复）**——容器 12px + 标题栏/内容层 11px 同心圆角、`overflow:visible` 恢复 8 向手柄（边 8px/角 12×12）、`FLOAT_INSET=16` + `FLOAT_STACK_STEP=32` + `dockArea()/toDockRect()` 四路径坐标统一、× 视觉 18×18/命中 24×24 且拖 ≥4px 不误关、标题栏面板名、活动态 accent、关闭/第 4 浮窗文案；`ui/vendor`/停靠几何/schema v7/终端 0 改动
+- 验证（构建前复跑）：Node 全量 **33/33**、`test-float-ux` 26 PASS/2 SKIP/0 FAIL（28 项）、`test-dock-dom` 28/28、`test-ui-polish` 40/0/4skip、`test-ui-chrome` 27/27、`settings` 6/6、`markdown-ext` 38/38、`render-view-verify-fix` PASS；构建 `cargo build --release` exit 0（3m46s，日志含 `Compiling tech-writer v1.29.1`）、`npx --yes @tauri-apps/cli@2 build --bundles nsis` exit 0（3m08s + makensis）；`Cargo.lock` tech-writer=1.29.1
+- **已完成（双平台发布）**：安装版 28,335,509 B、便携版 31,049,265 B、zip 内 exe 36,761,088 B（`Get-Item` / `Get-FileHash` 实测已回填本 README「安装」节与发布说明 §5.4/§6）；GitHub（tag `v1.29.1` → lock 提交 `8d5259d`，Release publishedAt 2026-12-08T00:11:06Z）与 Gitee（release id `1421504`，3 附件均 HTTP 201）均已上线，两平台 **6 条直链 HEAD 全 200** 且字节一致（先推 main、后打 tag）
+- **条件性验收**：真机 V1–V9（圆角/手柄/同心/16px/阴影/窄窗/活动态/× 优先级/拖 × 不误关）、性能帧指标与五套 GUI 门禁未验（沙箱无 WebView2）；回归项 `RENDER-SCROLL-2026-12-07` 保持 **OPEN**，须在 **2026-12-14 前**补验，逾期 **1.30 不得发版**且该回归不得关闭
+- 收口口径：`ui/index.html` 两处静态版本号按**用户 2026-12-08 明确要求保留 `v1.26.0`**（运行时由 `loadAppVersion()` 覆盖，**不再列为待办**）；后续项（多浮窗置顶/重开恢复浮态/键盘移动缩放/拖拽回写/480×320/floatingGroupBounds/死变量清理）登记于发布说明 §7，按触发条件处理
 
