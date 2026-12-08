@@ -2395,8 +2395,8 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
 .mb-btn:hover,.mb-menu.open .mb-btn{background:var(--paper-2);color:var(--ink)}
 .mb-pop{position:absolute;top:27px;left:0;min-width:200px;padding:4px;display:none;
   background:var(--paper);border:1px solid var(--line);border-radius:8px;
-  box-shadow:0 8px 24px rgba(15,23,42,.14);z-index:9000}
-.mb-menu.open .mb-pop{display:block}
+  box-shadow:0 8px 24px rgba(15,23,42,.14);z-index:10000}
+.mb-pop.open{display:block}
 .mb-item{position:relative;display:block;width:100%;text-align:left;padding:5px 10px;
   border:0;background:transparent;color:var(--ink-2);font:12.5px/1.5 var(--font-serif);
   border-radius:4px;cursor:default;white-space:nowrap}

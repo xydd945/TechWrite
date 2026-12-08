@@ -80,6 +80,7 @@ window.SF = window.SF || {};
 
   var root = null;
   var openIndex = -1;
+  var popups = [];
 
   function $(id) { return document.getElementById(id); }
   function clickId(id) { var el = $(id); if (el) el.click(); }
@@ -163,16 +164,29 @@ window.SF = window.SF || {};
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('.mb-menu'), function (m) { m.classList.remove('open'); });
     Array.prototype.forEach.call(root.querySelectorAll('.mb-btn'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+    Array.prototype.forEach.call(document.querySelectorAll('body > .mb-pop'), function (p) { p.classList.remove('open'); });
   }
 
   function open(i) {
+    /* #tabbar 有 overflow:hidden，弹层留在里面会被裁掉：打开时把 .mb-pop 挂到 body 上做浮层 */
+    close();
     openIndex = i;
     var menus = root.querySelectorAll('.mb-menu');
     var btns = root.querySelectorAll('.mb-btn');
     for (var k = 0; k < menus.length; k++) {
-      menus[k].classList.toggle('open', k === i);
       btns[k].setAttribute('aria-expanded', k === i ? 'true' : 'false');
     }
+    var menu = menus[i];
+    var btn = btns[i];
+    if (!menu || !btn) return;
+    var pop = popups[i];
+    if (!pop) return;
+    var r = btn.getBoundingClientRect();
+    pop.style.position = 'fixed';
+    pop.style.left = Math.max(4, Math.min(r.left, (window.innerWidth || 1200) - 220)) + 'px';
+    pop.style.top = Math.round(r.bottom + 2) + 'px';
+    if (pop.parentNode !== document.body) document.body.appendChild(pop);
+    pop.classList.add('open');
   }
 
   function build() {
@@ -205,6 +219,7 @@ window.SF = window.SF || {};
 
       wrap.appendChild(btn);
       wrap.appendChild(pop);
+      popups.push(pop);
       bar.appendChild(wrap);
     });
 
