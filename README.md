@@ -44,13 +44,16 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 - **安装版**：运行 `TechWriter_1.32.0_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.32.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.32.0 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0，3m36s）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md) §5）：
+v1.32.0 **已构建并发布（2026-12-09）**：`tauri build --bundles nsis` exit 0（3m36s），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
 | `TechWriter_1.32.0_x64-setup.exe` | 36617960 B | `08633E161E0AE29520C76015F9C49451B3017B87B0424D50F0C22DFB886BD978` |
 | `TechWriter_1.32.0_x64-portable.zip` | 42626187 B | `FF2EE46CD3556BF0F4F835DA47A657598B612C66E8A02C5BA3CD67A888C6DB40` |
 | `SHA256SUMS-v1.32.0.txt` | 284 B | `40B726CF973E33D46EA2A45B7C0A7D476D465680ECE61B1DE1B42020E220CCEB` |
+
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.32.0>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.0>
 
 复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
@@ -692,7 +695,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.32.0**（文档体检补到 7 类：新增「内部链接失配」；寄存器一键导出 SystemRDL 2.0 片段（`.rdl`）；浮窗关闭后可从「面板 ▾」按原浮态与位置重开；本地终端锁分层（P1-01）——单条卡在 PTY 背压的终端不再拖住其它终端与关窗；Node 全量 43/43、`cargo check` 0 warning、`cargo test` 108 passed；**2026-12-09 已构建，双平台发布进行中**，体积/SHA256 见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md)。上一个已发布版本 **v1.31.3**（2026-12-08，双平台已上线）的安装包与校验值见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
+当前版本 **v1.32.0**（文档体检补到 7 类：新增「内部链接失配」；寄存器一键导出 SystemRDL 2.0 片段（`.rdl`）；浮窗关闭后可从「面板 ▾」按原浮态与位置重开；本地终端锁分层（P1-01）——单条卡在 PTY 背压的终端不再拖住其它终端与关窗；Node 全量 43/43、`cargo check` 0 warning、`cargo test` 108 passed；**2026-12-09 已构建并在 GitHub 与 Gitee 双平台发布**，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md)。上一个已发布版本 **v1.31.3**（2026-12-08，双平台已上线）的安装包与校验值见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -708,7 +711,7 @@ git push
 
 ### 版本
 
-- **v1.32.0 已构建、发布进行中**（2026-12-09）：文档体检第 7 类「内部链接失配」、寄存器 → SystemRDL 2.0、浮窗关闭后恢复浮态与位置、本地终端锁分层（P1-01）；安装版 36,617,960 B、便携版 42,626,187 B（SHA256 见上文「安装」，构建细节见 `docs/reports/2026-12-09-1.32.0-发布说明.md` §5）
+- **v1.32.0 已发布**（2026-12-09）：文档体检第 7 类「内部链接失配」、寄存器 → SystemRDL 2.0、浮窗关闭后恢复浮态与位置、本地终端锁分层（P1-01）；安装版 36,617,960 B、便携版 42,626,187 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.0-发布说明.md` §5/§6）
 - **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
 - **v1.27.0 已发布**（2026-12-07）：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处；安装版 28,252,825 B、便携版 30,929,663 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）
 
