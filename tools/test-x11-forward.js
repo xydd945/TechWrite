@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/* X11 自动转发（方案A）静态回归：不做真实 SSH 握手，只核对跨层接线是否齐全且顺序正确。
+ *
+ * 覆盖：
+ *   - ssh.rs：客户端发 x11-req（MIT-MAGIC-COOKIE-1），在 exec 之前发送；
+ *   - ssh.rs：服务端 x11 通道回调（server_channel_open_x11）桥接到本机 127.0.0.1:6000，
+ *     本机 X Server 未就绪时以 AdministrativelyProhibited 拒绝；
+ *   - remote.rs：连接时按内置 X Server 是否在跑决定 x11_forward，结果带 x11 状态；
+ *   - 端口一致性：ssh.rs X11_LOCAL_PORT ↔ xserver.rs X_PORT（都是 6000）；
+ *   - UI：连接结果与状态条展示 X11 状态；X11 按钮提示自动转发（不再是手动 ssh -R）。
+ *
+ * 运行：node tools/test-x11-forward.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const root = path.resolve(__dirname, '..');
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+
+const sshRs = read('src-tauri/src/ssh.rs');
+const remoteRs = read('src-tauri/src/remote.rs');
+const xserverRs = read('src-tauri/src/xserver.rs');
+const remoteJs = read('ui/js/remote.js');
+const terminalJs = read('ui/js/terminal.js');
+const indexHtml = read('ui/index.html');
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log('  ok   ' + name);
+  } catch (err) {
+    failed += 1;
+    console.error('  FAIL ' + name);
+    console.error('       ' + (err && err.stack ? err.stack.split('\n').slice(0, 4).join('\n       ') : String(err)));
+  }
+}
+
+function indexOfOrFail(source, needle, label) {
+  const at = source.indexOf(needle);
+  assert.ok(at >= 0, label || ('未找到：' + needle));
+  return at;
+}
+
+/* ---------------------------------------------------------------------------
+ * 1. ssh.rs：x11-req 在 exec 之前发送
+ * ------------------------------------------------------------------------- */
+test('ssh.rs：open_exec_channel_x11 在 exec 之前请求 X11（x11-req 先于远端命令）', function () {
+  const fnAt = indexOfOrFail(sshRs, 'pub(crate) async fn open_exec_channel_x11', '未找到 open_exec_channel_x11');
+  const nextFn = sshRs.indexOf('pub(crate) async fn ', fnAt + 10);
+  const body = sshRs.slice(fnAt, nextFn > 0 ? nextFn : sshRs.length);
+  const reqAt = indexOfOrFail(body, 'request_x11_forward(&mut channel)', '未在会话通道上请求 X11');
+  const execAt = indexOfOrFail(body, '.exec(true, command.as_bytes().to_vec())', '未找到 exec');
+  assert.ok(reqAt < execAt, 'x11-req 必须在 exec 之前发送（sshd 只对请求成功的会话注入 DISPLAY）');
+});
+
+test('ssh.rs：x11-req 参数为 OpenSSH 的 MIT-MAGIC-COOKIE-1 / 非单次连接', function () {
+  assert.ok(/X11_AUTH_PROTOCOL: &str = "MIT-MAGIC-COOKIE-1"/.test(sshRs), '未使用 MIT-MAGIC-COOKIE-1');
+  assert.ok(/X11_SCREEN_NUMBER: u32 = 0/.test(sshRs), '未使用 screen 0');
+  const block = (sshRs.match(/channel\s*\.request_x11\(([\s\S]*?)\)\s*\.await/) || [])[1] || '';
+  assert.ok(block.length > 0, '未找到 request_x11 调用');
+  assert.ok(/^\s*true,/m.test(block), 'want_reply 必须为 true（要拿到 CHANNEL_SUCCESS/FAILURE）');
+  assert.ok(/^\s*false,/m.test(block), 'single_connection 必须为 false（同一会话可多次使用 X11）');
+});
+
+test('ssh.rs：x11-req 应答按 CHANNEL_SUCCESS / CHANNEL_FAILURE 判定并带超时', function () {
+  assert.ok(/ChannelMsg::Success/.test(sshRs), '未处理 CHANNEL_SUCCESS');
+  assert.ok(/ChannelMsg::Failure/.test(sshRs), '未处理 CHANNEL_FAILURE');
+  assert.ok(/X11_REQ_TIMEOUT_SECS/.test(sshRs), '缺少等待应答的超时');
+  assert.ok(/X11ForwardInfo::new\("denied"/.test(sshRs), '拒绝时未返回 denied 状态');
+});
+
+/* ---------------------------------------------------------------------------
+ * 2. ssh.rs：服务端 x11 通道 → 本机 X Server 桥接
+ * ------------------------------------------------------------------------- */
+test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机 6000', function () {
+  indexOfOrFail(sshRs, 'async fn server_channel_open_x11', '未实现 server_channel_open_x11');
+  assert.ok(/pub\(crate\) const X11_LOCAL_PORT: u16 = 6000/.test(sshRs), 'X11_LOCAL_PORT 必须为 6000');
+  assert.ok(/TcpStream::connect\(\("127\.0\.0\.1", x11_port\)\)/.test(sshRs), '未连接本机 X Server 端口');
+  assert.ok(/x11_port: X11_LOCAL_PORT/.test(sshRs), '生产路径未把 X11 端口定为内置 VcXsrv 的 6000');
+  assert.ok(/channel\.into_stream\(\)/.test(sshRs), 'x11 通道未转成流');
+  assert.ok(/bridge_x11_stream/.test(sshRs), '缺少桥接实现');
+  assert.ok(/copy_bidirectional/.test(sshRs), '桥接未做双向拷贝');
+});
+
+test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功）', function () {
+  assert.ok(/ChannelOpenFailure::AdministrativelyProhibited/.test(sshRs), '未提供拒绝路径');
+  const block = (sshRs.match(/async fn server_channel_open_x11([\s\S]*?)\n    \}/) || [])[1] || '';
+  assert.ok(/reply\s*\.reject/.test(block), 'server_channel_open_x11 内必须 reject');
+  assert.ok(block.indexOf('reply.accept') < block.indexOf('reply\n                    .reject')
+    || block.indexOf('reply.accept') < block.indexOf('reply.reject')
+    || block.indexOf('accept') < block.indexOf('reject'), 'accept/reject 分支顺序异常');
+});
+
+/* ---------------------------------------------------------------------------
+ * 3. remote.rs：连接时自动请求 + 结果回传状态
+ * ------------------------------------------------------------------------- */
+test('remote.rs：连接时以内置 X Server 是否在跑决定 x11_forward，并交给 bootstrap', function () {
+  assert.ok(/crate::xserver::port_listening\(\)/.test(remoteRs), '未按内置 X Server 状态决定是否转发');
+  assert.ok(/fn bootstrap\([\s\S]*?x11_forward: bool,/.test(remoteRs), 'bootstrap 未接收 x11_forward');
+  assert.ok(/open_exec_channel_x11\(&command, x11_forward\)/.test(remoteRs), 'bootstrap 未使用 x11 版本的 exec 通道');
+});
+
+test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', function () {
+  assert.ok(/pub x11: ssh::X11ForwardInfo/.test(remoteRs), 'RemoteConnectResult 缺少 x11 字段');
+  assert.ok(/x11: boot\.x11\.clone\(\)/.test(remoteRs), '结果未填充 x11 状态');
+});
+
+/* ---------------------------------------------------------------------------
+ * 4. 端口一致性
+ * ------------------------------------------------------------------------- */
+test('端口一致：ssh.rs X11_LOCAL_PORT == xserver.rs X_PORT == 6000', function () {
+  const sshPort = Number((sshRs.match(/X11_LOCAL_PORT: u16 = (\d+)/) || [])[1]);
+  const xPort = Number((xserverRs.match(/X_PORT: u16 = (\d+)/) || [])[1]);
+  assert.strictEqual(sshPort, 6000, 'ssh.rs X11_LOCAL_PORT 不是 6000');
+  assert.strictEqual(xPort, 6000, 'xserver.rs X_PORT 不是 6000');
+  assert.strictEqual(sshPort, xPort, '两处端口必须一致');
+});
+
+/* ---------------------------------------------------------------------------
+ * 5. UI 接线
+ * ------------------------------------------------------------------------- */
+test('remote.js：连接结果与状态条展示 X11 状态（ok/denied/off/error）', function () {
+  assert.ok(/x11: result\.x11 \|\| null/.test(remoteJs), 'connOf 未保存 x11 状态');
+  ['ok', 'denied', 'off', 'error'].forEach(function (state) {
+    assert.ok(new RegExp("x11\\.state === '" + state + "'").test(remoteJs), '缺少状态分支：' + state);
+  });
+  assert.ok(/X11 已转发/.test(remoteJs) && /X11 被远端拒绝/.test(remoteJs), '缺少 X11 结果提示文案');
+});
+
+test('terminal.js / index.html：X11 按钮提示自动转发（不再需要手动 ssh -R）', function () {
+  assert.ok(/自动转发 X11/.test(indexHtml), 'index.html 的 X11 按钮 title 未说明自动转发');
+  assert.ok(/自动转发 X11/.test(terminalJs), 'terminal.js 的 X11 提示未说明自动转发');
+  assert.ok(!/远端通过反向端口转发（远端 6000/.test(terminalJs), '仍保留「手动反向转发」旧注释');
+});
+
+console.log('\nSUITES=1 PASS=' + passed + ' FAIL=' + failed);
+process.exit(failed ? 1 : 0);

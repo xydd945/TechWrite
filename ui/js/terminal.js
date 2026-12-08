@@ -864,8 +864,9 @@ window.SF.terminal = (function () {
     if (sideDock) sideDock.addEventListener('click', function (event) { event.preventDefault(); setDock('bottom'); });
     var sideDetach = $('terminal-view-detach');
     if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
-    /* 内置 X Server（终端 X11）：一键启停；启动后监听 127.0.0.1:6000（DISPLAY=:0），
-       远端通过反向端口转发（远端 6000 → 本地 6000）后 DISPLAY=127.0.0.1:0 即可跑 GUI 工具。 */
+    /* 内置 X Server（终端 X11）：一键启停；启动后监听 127.0.0.1:6000（DISPLAY=:0）。
+       Remote-SSH 连接时若检测到它在跑，会自动在 SSH 会话通道上请求 X11 转发
+       （x11-req → x11 通道 → 本机 6000），远端终端里直接跑 xclock 即可，无需手动 ssh -R。 */
     var x11Btn = $('terminal-view-x11');
     if (x11Btn) x11Btn.addEventListener('click', function (event) {
       event.preventDefault();
@@ -876,8 +877,10 @@ window.SF.terminal = (function () {
         var on = !!(st && st.running);
         x11Btn.setAttribute('data-on', on ? '1' : '0');
         x11Btn.classList.toggle('active', on);
-        x11Btn.title = (st && st.detail) || (on ? 'X Server 运行中（DISPLAY=:0）' : 'X Server 已停止');
-        toast(on ? 'X Server 已启动：DISPLAY=:0（localhost:6000）' : 'X Server 已停止');
+        x11Btn.title = (st && st.detail) || (on ? 'X Server 运行中（DISPLAY=:0，远端连接自动转发 X11）' : 'X Server 已停止');
+        toast(on
+          ? 'X Server 已启动：DISPLAY=:0（localhost:6000）。远端会话下次连接起自动转发 X11'
+          : 'X Server 已停止：远端 X11 转发会失败（需重新启动后再连接）');
       }).catch(function (err) {
         x11Btn.setAttribute('data-on', '0');
         x11Btn.classList.remove('active');

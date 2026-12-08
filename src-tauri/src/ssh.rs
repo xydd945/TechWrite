@@ -3,9 +3,9 @@
 //! non-secret connection profile and the server host-key fingerprint are
 //! stored under the app data directory.
 
-use russh::client::{self, Handle};
+use russh::client::{self, ChannelOpenHandle, Handle};
 use russh::keys::{load_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
-use russh::{Channel, ChannelMsg};
+use russh::{Channel, ChannelMsg, ChannelOpenFailure};
 use russh_sftp::client::SftpSession;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -26,11 +26,107 @@ const MAX_READ_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_WALK_ENTRIES: usize = 20_000;
 const MAX_WALK_DEPTH: usize = 32;
 
+/// 内置 VcXsrv 的本地监听端口（display `:0`），X11 通道都桥接到这里。
+/// 与 `xserver::X_PORT` 是同一个值：随盘 X Server 固定 `:0`。
+pub(crate) const X11_LOCAL_PORT: u16 = 6000;
+/// RFC 4254 §6.3.1：OpenSSH 走 `MIT-MAGIC-COOKIE-1`，cookie 由 sshd 生成后下发，
+/// 客户端这里给空串即可（本地 VcXsrv 以 `-ac` 关闭访问控制）。
+const X11_AUTH_PROTOCOL: &str = "MIT-MAGIC-COOKIE-1";
+const X11_AUTH_COOKIE: &str = "";
+const X11_SCREEN_NUMBER: u32 = 0;
+/// 等 sshd 对 x11-req 回 CHANNEL_SUCCESS/CHANNEL_FAILURE 的上限。
+const X11_REQ_TIMEOUT_SECS: u64 = 6;
+
+/// 远端会话的 X11 转发状态（随 Remote-SSH 连接结果返回给前端，也写进日志）。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct X11ForwardInfo {
+    /// ok = sshd 已接受 x11-req；denied = sshd 拒绝；off = 本机 X Server 未运行；error = 请求/应答异常
+    pub state: String,
+    pub detail: String,
+}
+
+impl X11ForwardInfo {
+    pub(crate) fn off(detail: impl Into<String>) -> Self {
+        Self {
+            state: "off".to_string(),
+            detail: detail.into(),
+        }
+    }
+
+    fn new(state: &str, detail: impl Into<String>) -> Self {
+        Self {
+            state: state.to_string(),
+            detail: detail.into(),
+        }
+    }
+}
+
+/// X11 通道 ↔ 本地 X Server 的双向桥接。抽成泛型，单测用 `tokio::io::duplex` 假通道。
+async fn bridge_x11_stream<A, B>(mut channel_side: A, mut x11_side: B) -> std::io::Result<()>
+where
+    A: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    B: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    tokio::io::copy_bidirectional(&mut channel_side, &mut x11_side)
+        .await
+        .map(|_| ())
+}
+
+/// 在已打开的远端会话通道上请求 X11 转发（客户端 → 服务端 `x11-req`）。
+///
+/// 必须在 `exec`/`shell` 之前调用：sshd 只对请求成功的会话注入 `DISPLAY`/`XAUTHORITY`，
+/// 远端 terminal 里启动的 GUI 程序才会把 X11 协议回连到我们（`x11` 通道 → 本地 VcXsrv）。
+pub(crate) async fn request_x11_forward(channel: &mut Channel<client::Msg>) -> X11ForwardInfo {
+    if let Err(err) = channel
+        .request_x11(
+            true,
+            false,
+            X11_AUTH_PROTOCOL,
+            X11_AUTH_COOKIE,
+            X11_SCREEN_NUMBER,
+        )
+        .await
+    {
+        return X11ForwardInfo::new("error", format!("发送 x11-req 失败：{err}"));
+    }
+    let reply = tokio::time::timeout(Duration::from_secs(X11_REQ_TIMEOUT_SECS), async {
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::Success) => return Ok(()),
+                Some(ChannelMsg::Failure) => {
+                    return Err(
+                        "sshd 拒绝 X11 转发（请确认远端 sshd_config: X11Forwarding yes）".to_string(),
+                    )
+                }
+                Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => {
+                    return Err("会话在 x11-req 应答前关闭".to_string())
+                }
+                // 同一通道上此时不会有别的业务消息（exec 还没发），忽略其余即可。
+                Some(_) => continue,
+            }
+        }
+    })
+    .await;
+    match reply {
+        Err(_) => X11ForwardInfo::new(
+            "error",
+            format!("等待 x11-req 应答超时（{X11_REQ_TIMEOUT_SECS}s）"),
+        ),
+        Ok(Ok(())) => {
+            X11ForwardInfo::new("ok", "sshd 已接受 X11 转发（DISPLAY 由 sshd 注入远端会话）")
+        }
+        Ok(Err(detail)) => X11ForwardInfo::new("denied", detail),
+    }
+}
+
 /// Shared handler: verifies the server key against the stored fingerprint.
 struct ClientHandler {
     expected: Option<String>,
     accept_unknown: bool,
     seen: Arc<Mutex<Option<String>>>,
+    /// 远端 x11 通道要桥接到的本机端口（生产恒为内置 VcXsrv 的 6000；测试可注入临时端口）。
+    x11_port: u16,
 }
 
 /// 主机密钥信任判定：已记录指纹时必须完全一致（变化即拒绝，防止中间人）；
@@ -62,6 +158,47 @@ impl client::Handler for ClientHandler {
             self.accept_unknown,
         ))
     }
+
+    /// 服务端打开 X11 通道（sshd 收到远端 X 客户端回连后）：
+    /// 桥接到本机内置 X Server（`127.0.0.1:6000`）。
+    ///
+    /// 本机 X Server 没起（或端口连不上）时直接拒绝该通道（CHANNEL_OPEN_FAILURE），
+    /// 远端 X 客户端会立刻看到「Connection refused」，而不是卡在等待里。
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: Channel<client::Msg>,
+        originator_address: &str,
+        originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let x11_port = self.x11_port;
+        match tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await {
+            Ok(x11_stream) => {
+                reply.accept().await;
+                let label = format!("{originator_address}:{originator_port}");
+                tokio::spawn(async move {
+                    let channel_stream = channel.into_stream();
+                    match bridge_x11_stream(channel_stream, x11_stream).await {
+                        Ok(()) => crate::log_line(&format!("ssh: X11 通道结束（远端 {label}）")),
+                        Err(err) => {
+                            crate::log_line(&format!("ssh: X11 通道异常断开（远端 {label}）：{err}"))
+                        }
+                    }
+                });
+                Ok(())
+            }
+            Err(err) => {
+                crate::log_line(&format!(
+                    "ssh: 拒绝 X11 通道（本地 X Server 未就绪，127.0.0.1:{x11_port} 连接失败）：{err}"
+                ));
+                reply
+                    .reject(ChannelOpenFailure::AdministrativelyProhibited)
+                    .await;
+                Ok(())
+            }
+        }
+    }
 }
 
 struct SshInner {
@@ -82,24 +219,40 @@ pub(crate) struct ExecCapture {
 }
 
 impl SshConn {
-    /// 在同一个 SSH 连接上打开一条 exec 通道（bootstrap 启动 server 用）。
+    /// 在同一个 SSH 连接上打开一条 exec 通道（bootstrap 启动 remote server 用），
+    /// 可选在 exec 之前请求 X11 转发。
+    ///
+    /// `x11_forward = true` 时先在会话通道上发 `x11-req`：sshd 接受后会为该会话注入
+    /// `DISPLAY`/`XAUTHORITY`，随后 exec 的进程（remote server）及其 PTY shell 继承这套环境，
+    /// 远端 terminal 里的 xclock 之类就会回连到本机 VcXsrv。
     ///
     /// 返回后不再持有连接锁，调用方可以直接读写通道。
-    pub(crate) async fn open_exec_channel(&self, command: &str) -> Result<Channel<client::Msg>, String> {
+    pub(crate) async fn open_exec_channel_x11(
+        &self,
+        command: &str,
+        x11_forward: bool,
+    ) -> Result<(Channel<client::Msg>, X11ForwardInfo), String> {
         let inner = self.inner.lock().await;
         if inner.handle.is_closed() {
             return Err("SSH 连接已断开，请重新连接".to_string());
         }
-        let channel = inner
+        let mut channel = inner
             .handle
             .channel_open_session()
             .await
             .map_err(|e| format!("打开远端会话通道失败：{e}"))?;
+        let x11 = if x11_forward {
+            let info = request_x11_forward(&mut channel).await;
+            crate::log_line(&format!("ssh: X11 转发 {}", info.detail));
+            info
+        } else {
+            X11ForwardInfo::off("内置 X Server 未运行：先点终端面板 X11 启动，再重连本会话")
+        };
         channel
             .exec(true, command.as_bytes().to_vec())
             .await
             .map_err(|e| format!("启动远端命令失败：{e}"))?;
-        Ok(channel)
+        Ok((channel, x11))
     }
 
     /// 执行一条命令，采集 stdout/stderr（各自有界）并等待退出码。
@@ -540,6 +693,7 @@ pub(crate) async fn establish(
         expected: expected.clone(),
         accept_unknown: request.accept_unknown_host_key,
         seen: seen.clone(),
+        x11_port: X11_LOCAL_PORT,
     };
 
     let mut config = client::Config::default();
@@ -1022,6 +1176,49 @@ mod tests {
     }
 
     #[test]
+    fn x11_forward_info_serializes_camel_case() {
+        let info = X11ForwardInfo::off("内置 X Server 未运行");
+        let text = serde_json::to_string(&info).expect("serialize");
+        assert_eq!(
+            text,
+            r#"{"state":"off","detail":"内置 X Server 未运行"}"#
+        );
+    }
+
+    /// X11 通道 ↔ 本地 X Server 的桥接：两个方向都要通（远端 X 请求 → 本地、X 回包 → 远端）。
+    #[tokio::test]
+    async fn bridge_x11_stream_pipes_both_directions() {
+        let (mut ssh_peer, channel_side) = tokio::io::duplex(4096);
+        let (x11_side, mut x_proc_side) = tokio::io::duplex(4096);
+        let task = tokio::spawn(async move { bridge_x11_stream(channel_side, x11_side).await });
+
+        // 远端 X 客户端 → 本地 X Server（X11 建链字节）
+        ssh_peer.write_all(b"X11-setup-packet").await.expect("write setup");
+        let mut buf = [0u8; 32];
+        let read = tokio::time::timeout(Duration::from_secs(2), x_proc_side.read(&mut buf))
+            .await
+            .expect("等待远端字节超时")
+            .expect("读取远端字节失败");
+        assert_eq!(&buf[..read], b"X11-setup-packet");
+
+        // 本地 X Server 回包 → 远端 X 客户端
+        x_proc_side.write_all(b"x11-reply").await.expect("write reply");
+        let mut back = [0u8; 32];
+        let read = tokio::time::timeout(Duration::from_secs(2), ssh_peer.read(&mut back))
+            .await
+            .expect("等待 X 回包超时")
+            .expect("读取 X 回包失败");
+        assert_eq!(&back[..read], b"x11-reply");
+
+        // 任意一侧断开，桥接任务应自行结束（不会悬挂）。
+        drop(ssh_peer);
+        drop(x_proc_side);
+        let _ = tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("桥接任务未退出");
+    }
+
+    #[test]
     fn profile_json_roundtrip() {
         let profile = SshProfile {
             id: "x".to_string(),
@@ -1050,6 +1247,7 @@ mod tests {
             expected: None,
             accept_unknown: true,
             seen: Arc::new(Mutex::new(None)),
+            x11_port: X11_LOCAL_PORT,
         };
         let mut config = client::Config::default();
         config.inactivity_timeout = Some(Duration::from_secs(60));
@@ -1106,5 +1304,284 @@ mod tests {
         sftp.remove_file("/home/tester/e2e-check.txt")
             .await
             .expect("cleanup");
+    }
+
+    // ------------------------------------------------------------------
+    // X11 自动转发：协议级端到端（进程内 sshd ↔ 客户端 ↔ 假 X Server）
+    // ------------------------------------------------------------------
+
+    /// 测试用 sshd 行为：密码全接受；x11-req 回 CHANNEL_SUCCESS，并主动向客户端打开 x11 通道，
+    /// 发 "x11-probe" 后把回显结果交给测试。
+    struct X11StubHandler {
+        done: Arc<tokio::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<String, String>>>>>,
+        requests: Arc<tokio::sync::Mutex<Vec<String>>>,
+    }
+
+    impl russh::server::Handler for X11StubHandler {
+        type Error = russh::Error;
+
+        async fn auth_password(
+            &mut self,
+            _user: &str,
+            _password: &str,
+        ) -> Result<russh::server::Auth, Self::Error> {
+            Ok(russh::server::Auth::Accept)
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _channel: Channel<russh::server::Msg>,
+            reply: russh::server::ChannelOpenHandle,
+            _session: &mut russh::server::Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn x11_request(
+            &mut self,
+            channel: russh::ChannelId,
+            single_connection: bool,
+            x11_auth_protocol: &str,
+            x11_auth_cookie: &str,
+            x11_screen_number: u32,
+            session: &mut russh::server::Session,
+        ) -> Result<(), Self::Error> {
+            self.requests.lock().await.push(format!(
+                "{x11_auth_protocol}|{x11_auth_cookie}|{x11_screen_number}|{single_connection}"
+            ));
+            session.channel_success(channel)?;
+            let handle = session.handle();
+            let done = self.done.clone();
+            tokio::spawn(async move {
+                let outcome = probe_x11_channel(handle).await;
+                if let Some(tx) = done.lock().await.take() {
+                    let _ = tx.send(outcome);
+                }
+            });
+            Ok(())
+        }
+    }
+
+    /// 服务端按 sshd 的方式向客户端打开 x11 通道，发 probe 并等回显（经客户端桥接到假 X Server）。
+    async fn probe_x11_channel(handle: russh::server::Handle) -> Result<String, String> {
+        let mut channel = handle
+            .channel_open_x11("127.0.0.1", 6000)
+            .await
+            .map_err(|err| format!("打开 x11 通道失败：{err}"))?;
+        channel
+            .data(&b"x11-probe"[..])
+            .await
+            .map_err(|err| format!("写 probe 失败：{err}"))?;
+        let mut got: Vec<u8> = Vec::new();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while got.len() < b"x11-probe".len() {
+            match tokio::time::timeout_at(deadline, channel.wait()).await {
+                Err(_) => return Err("等待 X11 回显超时".to_string()),
+                Ok(None) => return Err("X11 通道提前关闭（未收到回显）".to_string()),
+                Ok(Some(ChannelMsg::Data { data })) => got.extend_from_slice(&data),
+                Ok(Some(_)) => {}
+            }
+        }
+        Ok(String::from_utf8_lossy(&got).to_string())
+    }
+
+    async fn spawn_fake_x_server() -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("绑定假 X Server 失败");
+        let port = listener.local_addr().expect("取假 X Server 端口失败").port();
+        let task = tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let (mut read, mut write) = socket.split();
+                    let _ = tokio::io::copy(&mut read, &mut write).await;
+                });
+            }
+        });
+        (port, task)
+    }
+
+    /// 走真实 SSH 协议栈的 X11 转发：client 发 x11-req → 假 sshd 接受并打开 x11 通道 →
+    /// client 桥接到（假）本地 X Server → probe 回显完整往返。
+    #[tokio::test(flavor = "multi_thread")]
+    async fn x11_forwarding_end_to_end_over_real_ssh() {
+        let (x_port, x_task) = spawn_fake_x_server().await;
+
+        let ssh_listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("绑定测试 sshd 失败");
+        let ssh_addr = ssh_listener.local_addr().expect("取测试 sshd 地址失败");
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+        let handler = X11StubHandler {
+            done: Arc::new(tokio::sync::Mutex::new(Some(done_tx))),
+            requests: requests.clone(),
+        };
+        let host_key = russh::keys::PrivateKey::random(
+            &mut rand::rng(),
+            russh::keys::Algorithm::Ed25519,
+        )
+        .expect("生成测试主机密钥失败");
+        let server_config = Arc::new(russh::server::Config {
+            keys: vec![host_key],
+            auth_rejection_time: Duration::from_secs(0),
+            auth_rejection_time_initial: Some(Duration::from_secs(0)),
+            inactivity_timeout: Some(Duration::from_secs(30)),
+            ..Default::default()
+        });
+        let server_task = tokio::spawn(async move {
+            let (stream, _) = ssh_listener.accept().await.expect("接受客户端连接失败");
+            let session = russh::server::run_stream(server_config, stream, handler)
+                .await
+                .expect("建立测试 sshd 会话失败");
+            let _ = session.await;
+        });
+
+        let client_handler = ClientHandler {
+            expected: None,
+            accept_unknown: true,
+            seen: Arc::new(Mutex::new(None)),
+            x11_port: x_port,
+        };
+        let mut config = client::Config::default();
+        config.inactivity_timeout = Some(Duration::from_secs(30));
+        let mut handle = client::connect(Arc::new(config), ssh_addr, client_handler)
+            .await
+            .expect("客户端连接测试 sshd 失败");
+        let auth = handle
+            .authenticate_password("tester", "secret")
+            .await
+            .expect("密码认证调用失败");
+        assert!(auth.success(), "测试 sshd 未通过认证");
+
+        let mut channel = handle
+            .channel_open_session()
+            .await
+            .expect("打开会话通道失败");
+        let info = request_x11_forward(&mut channel).await;
+        assert_eq!(info.state, "ok", "x11-req 未被 sshd 接受：{}", info.detail);
+
+        let echoed = tokio::time::timeout(Duration::from_secs(10), done_rx)
+            .await
+            .expect("等待 X11 回显超时")
+            .expect("测试 sshd 任务丢失");
+        assert_eq!(
+            echoed.expect("X11 通道未完成回显"),
+            "x11-probe",
+            "客户端桥接没有把 x11 通道数据搬到本地 X Server 再搬回来"
+        );
+        let seen = requests.lock().await.clone();
+        assert_eq!(seen.len(), 1, "x11-req 次数异常：{seen:?}");
+        assert!(
+            seen[0].starts_with("MIT-MAGIC-COOKIE-1|"),
+            "x11-req 协议字段不符：{}",
+            seen[0]
+        );
+        assert!(
+            seen[0].ends_with("|false"),
+            "x11-req 的 single_connection 必须为 false：{}",
+            seen[0]
+        );
+
+        let _ = channel.eof().await;
+        let _ = handle
+            .disconnect(russh::Disconnect::ByApplication, "", "")
+            .await;
+        server_task.abort();
+        x_task.abort();
+    }
+
+    /// 真机 X11 端到端（默认忽略；缺环境变量时静默跳过）：
+    /// 连真实 sshd → 请求 X11 转发 → 在同一条会话通道 exec `xdpyinfo`。
+    /// 只有 x11 通道真的把 X11 协议桥接到本机 X Server（6000）时，xdpyinfo 才能输出 display 信息。
+    ///
+    /// 运行（本机需先启动内置 X Server）：
+    /// ```powershell
+    /// $env:TECHWRITER_X11_E2E_HOST="192.168.125.131"
+    /// $env:TECHWRITER_X11_E2E_USER="<user>"
+    /// $env:TECHWRITER_X11_E2E_PASS="<password>"
+    /// cargo test --bin tech-writer real_host_x11_forwarding_e2e -- --ignored --nocapture
+    /// ```
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "真机联调：需要 TECHWRITER_X11_E2E_* 环境变量，且本地 X Server 在 6000 监听"]
+    async fn real_host_x11_forwarding_e2e() {
+        let Ok(host) = std::env::var("TECHWRITER_X11_E2E_HOST") else {
+            return;
+        };
+        let user = std::env::var("TECHWRITER_X11_E2E_USER").expect("缺少 TECHWRITER_X11_E2E_USER");
+        let password =
+            std::env::var("TECHWRITER_X11_E2E_PASS").expect("缺少 TECHWRITER_X11_E2E_PASS");
+        let port = std::env::var("TECHWRITER_X11_E2E_PORT")
+            .ok()
+            .and_then(|value| value.trim().parse::<u16>().ok())
+            .unwrap_or(22);
+        assert!(
+            crate::xserver::port_listening(),
+            "本机 X Server 未在 127.0.0.1:6000 监听，先启动内置 X Server 再跑真机用例"
+        );
+
+        let handler = ClientHandler {
+            expected: None,
+            accept_unknown: true,
+            seen: Arc::new(Mutex::new(None)),
+            x11_port: X11_LOCAL_PORT,
+        };
+        let mut config = client::Config::default();
+        config.inactivity_timeout = Some(Duration::from_secs(60));
+        let mut handle = tokio::time::timeout(
+            Duration::from_secs(20),
+            client::connect(Arc::new(config), (host.as_str(), port), handler),
+        )
+        .await
+        .expect("连接真机超时")
+        .expect("连接真机失败");
+        let auth = handle
+            .authenticate_password(user.clone(), password)
+            .await
+            .expect("密码认证调用失败");
+        assert!(auth.success(), "认证失败：{user}@{host}");
+
+        let mut channel = handle
+            .channel_open_session()
+            .await
+            .expect("打开会话通道失败");
+        let info = request_x11_forward(&mut channel).await;
+        eprintln!("x11 状态：{} · {}", info.state, info.detail);
+        assert_eq!(info.state, "ok", "远端未接受 X11 转发：{}", info.detail);
+
+        channel
+            .exec(true, "xdpyinfo")
+            .await
+            .expect("启动远端 xdpyinfo 失败");
+        let mut stdout: Vec<u8> = Vec::new();
+        let mut exit = None;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            match tokio::time::timeout_at(deadline, channel.wait()).await {
+                Err(_) => panic!("等待远端 xdpyinfo 输出超时"),
+                Ok(None) => break,
+                Ok(Some(ChannelMsg::Data { data })) => stdout.extend_from_slice(&data),
+                Ok(Some(ChannelMsg::ExtendedData { data, ext: 1 })) => {
+                    stdout.extend_from_slice(&data)
+                }
+                Ok(Some(ChannelMsg::ExitStatus { exit_status })) => exit = Some(exit_status),
+                Ok(Some(ChannelMsg::Eof)) | Ok(Some(ChannelMsg::Close)) => break,
+                Ok(Some(_)) => {}
+            }
+        }
+        let text = String::from_utf8_lossy(&stdout);
+        eprintln!("xdpyinfo exit={exit:?}\n{text}");
+        assert!(
+            text.contains("name of display"),
+            "xdpyinfo 未成功连上本机 X Server（X11 转发链路未打通）：{text}"
+        );
+        assert!(
+            text.contains("version number"),
+            "xdpyinfo 输出不完整（可能只完成部分协议）：{text}"
+        );
+        let _ = handle
+            .disconnect(russh::Disconnect::ByApplication, "", "")
+            .await;
     }
 }

@@ -5286,11 +5286,12 @@ dependencies = [
 
 [[package]]
 name = "tech-writer"
-version = "1.29.5"
+version = "1.30.0"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",
  "pulldown-cmark",
+ "rand",
  "remote-proto",
  "rusqlite",
  "russh",

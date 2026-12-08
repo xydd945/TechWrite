@@ -876,6 +876,8 @@ pub struct RemoteConnectResult {
     pub platform: String,
     pub arch: String,
     pub host_fingerprint: String,
+    /// X11 转发状态：ok / denied / off / error（前端据此提示「远端 DISPLAY 是否可用」）
+    pub x11: ssh::X11ForwardInfo,
 }
 
 /// bootstrap 阶段产出的东西。
@@ -884,6 +886,7 @@ struct Bootstrap {
     io: RemoteIo,
     server: HelloParams,
     binary_path: String,
+    x11: ssh::X11ForwardInfo,
 }
 
 /// 本机可用的 server 二进制候选：安装包资源目录优先，其次开发目录与构建产物。
@@ -970,6 +973,7 @@ async fn bootstrap(
     session_label: String,
     term_sink: Option<TermSink>,
     on_close: Arc<dyn Fn(String) + Send + Sync>,
+    x11_forward: bool,
 ) -> Result<Bootstrap, String> {
     let platform = probe_platform(conn).await?;
 
@@ -1001,7 +1005,15 @@ async fn bootstrap(
     }
 
     let command = server_start_command(&remote_path)?;
-    let channel = conn.open_exec_channel(&command).await?;
+    let (channel, x11) = conn
+        .open_exec_channel_x11(&command, x11_forward)
+        .await?;
+    if x11.state != "ok" {
+        crate::log_line(&format!(
+            "remote: X11 未启用（{}）：{}",
+            x11.state, x11.detail
+        ));
+    }
 
     let (client, outgoing) = RpcClient::new();
     if let Some(sink) = term_sink {
@@ -1033,6 +1045,7 @@ async fn bootstrap(
         io,
         server: hello,
         binary_path: remote_path,
+        x11,
     })
 }
 
@@ -1094,6 +1107,9 @@ pub async fn remote_connect(
         );
     });
 
+    // 内置 X Server 在跑时自动请求 X11 转发（方案A：MobaXterm 式，不再需要手动 ssh -R）。
+    // 没在跑就按 off 处理并提示先点终端面板的 X11 按钮——此时远端没有 DISPLAY，但连接照常可用。
+    let x11_forward = crate::xserver::port_listening();
     let boot = match bootstrap(
         Some(&app),
         &conn,
@@ -1101,6 +1117,7 @@ pub async fn remote_connect(
         session_id.clone(),
         Some(term_sink),
         on_close,
+        x11_forward,
     )
     .await
     {
@@ -1159,6 +1176,7 @@ pub async fn remote_connect(
         platform: session.server.platform.clone(),
         arch: session.server.arch.clone(),
         host_fingerprint: established.host_fingerprint,
+        x11: boot.x11.clone(),
     })
 }
 
@@ -2712,6 +2730,7 @@ mod tests {
             "ssh-e2e".to_string(),
             Some(term_sink),
             Arc::new(|_reason| {}),
+            false,
         )
         .await
         .expect("bootstrap（上传并启动远端 server）");

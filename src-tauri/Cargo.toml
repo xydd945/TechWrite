@@ -1,6 +1,6 @@
 [package]
 name = "tech-writer"
-version = "1.29.5"
+version = "1.30.0"
 description = "TechWriter — Markdown workspace editor for technical writing"
 authors = ["TechWriter"]
 edition = "2021"
@@ -30,6 +30,10 @@ portable-pty = "0.9.0"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+
+[dev-dependencies]
+# 仅 X11 自动转发的协议级集成测试用：生成测试用 sshd 主机密钥。
+rand = { version = "0.10", features = ["thread_rng"] }
 
 [profile.release]
 strip = true

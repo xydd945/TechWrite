@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2026-12-08 · v1.30.0
+
+- 新增：**Remote-SSH 自动 X11 转发（方案A）**——连接时若内置 X Server 在监听（127.0.0.1:6000），在启动远端 `techwriter-server` 的会话通道上、exec 之前自动发送 `x11-req`（`MIT-MAGIC-COOKIE-1` / `single_connection=false` / screen 0）；sshd 接受后为该会话注入 `DISPLAY`/`XAUTHORITY`，远端 server 及其派生的 PTY 终端继承该环境，远端终端里直接运行 `xclock`/`xdpyinfo` 即可，不再需要手动 `ssh -R 6000:127.0.0.1:6000`。服务端回连的 `x11` 通道由客户端 handler 桥接到本机 6000；本机 X Server 未就绪时以 `CHANNEL_OPEN_FAILURE` 即时拒绝（远端不会卡死）。
+- 新增：`remote_connect` 结果回传 `x11` 状态（ok / denied / off / error），前端 toast 与远端状态条展示「X11 已转发 / 被拒 / 未启用 / 异常」，终端面板 X11 按钮文案改为自动转发口径（`src-tauri/src/ssh.rs`、`src-tauri/src/remote.rs`、`ui/js/remote.js`、`ui/js/terminal.js`）。
+
+- 修复：**寄存器位域图字体过小**——位域图（`.regmap-seg` 字段名/bit 标注、位号标尺、悬浮标签、泳道高度）由固定 8–9px 改为跟随「寄存器字号」变量 `--reg-font-size` 缩放：默认 12px 时字段名约 10.8px（原 9px）、bit 标注约 9px（原 8px），设置滑杆（10–18px）或寄存器面板 −/+/Ctrl+滚轮可放大到字段名约 16.2px；`ui/css/doc-theme.css` 与设置提示同步（`ui/index.html`）。
+- 验证：`cargo check` 0 warning；`cargo test` **104 passed / 0 failed / 6 ignored**（新增 3 条自动用例：协议级端到端 `x11-req → x11 通道 → 桥接回显`、双向桥接单测、状态序列化；另 1 条 `#[ignore]` 真机用例）；Node 全量 **35/35 PASS**（新增 `tools/test-x11-forward.js` 10 条静态回归）。
+- 真机：**2026-12-08 实测通过**（192.168.125.131 / RHEL 8.10）：`x11 状态：ok`，远端 `xdpyinfo` exit=0，`name of display: localhost:10.0`、`version number: 11.0`、`vendor string: HC-Consult`（本机 VcXsrv 1.20.14）。详见 `docs/reports/2026-12-08-X11自动转发实现与验证.md`。
+- 限制：远端 sshd 需 `X11Forwarding yes`（被拒时状态为 denied，连接本身不受影响）；X Server 在连接之后才启动的会话需重连一次；本机 X Server 未运行时按 `off` 处理、不发 x11-req。
+
 ## 2026-12-08 · v1.29.2
 
 - 优化：**停靠面板间隔与圆角**（用户 2026-12-08 口径：先要「间隔和圆角」，再明确「取消间隔中间的线，不是取消间隔」）——`ui/css/app.css:2128-2137` 保留 **12px 面板间隔**（叶视图 `.dv-view` 内边距 6px；vendor 已给 `box-sizing:border-box`，外框尺寸不变，sash 仍落在间隔正中，布局/持久化/拖拽命中均不受影响），同时**去掉间隔里的线**：卡片不再描边（`border:0`），vendor 的 1px 分隔线在**全部 `.dv-view`（含外层容器视图）**上隐藏（`.dock-root .dv-view::before{display:none}`；只隐藏带 `.dv-groupview` 的叶视图时，左右分栏的容器视图仍会在间隔正中画一条线——即用户看到的「间隔中间的线」），只靠 12px 间隔 + **12px 圆角**分隔；**间隔露出「背景板」色** `.dock-root .dv-dockview{background:var(--bg)}`（亮色 `#f5f5f5` / 纸色 `#e8e3d7` / 暗色 `#0e1014`，即 VS Code workbench 底色 vs 编辑器底色的关系），停靠窗像浮在底板上；浮窗（`.dv-groupview-floating`）内部同为 `.dv-view` 结构，用 `:not()` 排除，浮窗零改动；`--dv-border-radius` 仍为 0。

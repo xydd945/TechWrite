@@ -371,11 +371,22 @@ window.SF.remote = (function () {
     }
     if (conn.mode === 'agent') {
       els.status.className = 'remote-status';
+      var x11 = conn.x11 || null;
+      var x11Text = '';
+      var x11Title = '';
+      if (x11) {
+        x11Title = x11.detail || '';
+        if (x11.state === 'ok') x11Text = ' · X11 已转发';
+        else if (x11.state === 'denied') x11Text = ' · X11 被拒';
+        else if (x11.state === 'off') x11Text = ' · X11 未启用';
+        else if (x11.state === 'error') x11Text = ' · X11 异常';
+      }
       els.status.innerHTML =
         '<span class="rs-badge">Remote-SSH</span>' +
         '<span class="rs-text" title="远端 techwriter-server">server v' + esc(conn.serverVersion || '?') +
         ' · ' + esc(conn.platform || '?') + '/' + esc(conn.arch || '?') +
-        ' · 工作区 ' + esc(conn.home || '') + '</span>';
+        ' · 工作区 ' + esc(conn.home || '') + esc(x11Text) +
+        (x11Title ? '（' + esc(x11Title) + '）' : '') + '</span>';
     } else {
       els.status.className = 'remote-status is-warn';
       els.status.innerHTML =
@@ -807,7 +818,8 @@ window.SF.remote = (function () {
       auth: profile.auth || 'password',
       keyPath: profile.keyPath || '',
       fingerprint: result.hostFingerprint || '',
-      degradedReason: reason || ''
+      degradedReason: reason || '',
+      x11: result.x11 || null
     };
   }
 
@@ -853,8 +865,12 @@ window.SF.remote = (function () {
       await loadDir(state.cwd);
       render();
       await loadForwards();
-      if (result.hostKeyNew) SF.toast('已记录服务器主机指纹（' + result.hostFingerprint + '）');
-      else SF.toast('已连接 ' + profile.user + '@' + profile.host + ' · server v' + (result.serverVersion || '?'));
+      var x11 = result.x11 || null;
+      var x11Tail = '';
+      if (x11 && x11.state === 'ok') x11Tail = ' · X11 已转发';
+      else if (x11 && x11.state === 'denied') x11Tail = ' · X11 被远端拒绝（检查 sshd X11Forwarding）';
+      if (result.hostKeyNew) SF.toast('已记录服务器主机指纹（' + result.hostFingerprint + '）' + x11Tail);
+      else SF.toast('已连接 ' + profile.user + '@' + profile.host + ' · server v' + (result.serverVersion || '?') + x11Tail);
       return;
     } catch (err) {
       reason = errMsg(err);
