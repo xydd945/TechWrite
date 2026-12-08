@@ -1290,8 +1290,16 @@ window.SF.dock = (function () {
     state.sashDragging = true;
     document.body.classList.add('sash-dragging');
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+    /* 兜底：pointerup 丢失（指针捕获异常/拖出窗口/被 Esc 打断）时，
+       8s 后强制恢复，避免 pointer-events:none 一直生效、界面看着像卡死。 */
+    if (state.sashTimer) window.clearTimeout(state.sashTimer);
+    state.sashTimer = window.setTimeout(function () {
+      state.sashTimer = 0;
+      endSashDrag();
+    }, 8000);
   }
   function endSashDrag() {
+    if (state.sashTimer) { window.clearTimeout(state.sashTimer); state.sashTimer = 0; }
     if (!state.sashDragging) return;
     state.sashDragging = false;
     document.body.classList.remove('sash-dragging');
@@ -1689,8 +1697,16 @@ window.SF.dock = (function () {
     document.addEventListener('pointerdown', beginSashDrag, true);
     document.addEventListener('mousedown', function (e) { if (!state.sashDragging) beginSashDrag(e); }, true);
     window.addEventListener('pointerup', endSashDrag, true);
+    window.addEventListener('mouseup', endSashDrag, true);
     window.addEventListener('pointercancel', endSashDrag, true);
     window.addEventListener('blur', endSashDrag);
+    /* 拖拽态只应出现在按住期间：任何非 sash 的按下都说明上一次没收到抬指，立即清理 */
+    document.addEventListener('pointerdown', function (e) {
+      if (!state.sashDragging) return;
+      var t = e && e.target;
+      if (t && t.closest && t.closest('.dv-sash')) return;
+      endSashDrag();
+    }, true);
     var want = true;
     try { want = localStorage.getItem(ENABLED_KEY) !== '0'; } catch (err) { want = true; }
     if (!want) return;

@@ -2323,14 +2323,14 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 body.dock-dragging iframe{pointer-events:none!important}
 body.dock-dragging .dv-tab{transition:none}
 /* 拉分隔条（sash）拉伸停靠窗时的流畅度（v1.29.3）：
-   拖动期间去掉卡片圆角裁剪（每帧重栅格化大圆角遮罩最贵）、关闭面板内指针事件与过渡，
-   并给各区加 layout/paint 隔离，避免一个面板重排带动整棵树重绘；松手后由 JS 移除该类恢复。 */
+   拖动期间去掉卡片圆角裁剪（每帧重栅格化大圆角遮罩最贵）、关闭面板内指针事件与过渡；
+   松手后由 JS 移除该类恢复（含 8s 兜底，避免 pointerup 丢失时界面像卡死）。
+   注意：不开 contain（Chrome 在拖拽 + ResizeObserver 组合下有重排风险）。 */
 body.sash-dragging .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){
-  border-radius:0;contain:layout paint}
+  border-radius:0}
 body.sash-dragging .dock-root .dock-pane-body,
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
-body.sash-dragging .dock-root *{transition:none!important;animation:none!important}
-body.sash-dragging .dock-root .dv-view{will-change:auto}
+body.sash-dragging .dock-root .dv-sash{background:var(--accent)}
 /* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
 body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */
