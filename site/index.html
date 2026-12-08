@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.29.2",
+    "latest": "1.29.3",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.29.3-发布说明.md",
+        "use": "v1.29.3 顶层菜单栏 / 取消经典布局与控制面板 / 标题居中 / 内置 X Server；构建与产物清单（§5 实测体积/SHA256）、发布记录（§6）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.29.2-发布说明.md",
         "use": "v1.29.2 停靠面板 12px 间隔 + 12px 圆角 + 底板配色 --dock-board；构建与产物清单（§5 实测体积/SHA256）、发布记录（§6）"
@@ -192,6 +196,152 @@
     }
   },
   "releases": [
+    {
+      "version": "1.29.3",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.29.3",
+      "summary": "界面结构改造：顶层菜单栏（文件/编辑/视图/布局/工具/帮助）替代控制面板，取消经典布局（停靠恒开），标题栏文档名+保存状态居中；终止端内置 X Server（VcXsrv 1.20.14，GPLv3，精简 30.5MB），一键启停留 127.0.0.1:6000（DISPLAY=:0），Remote-SSH 反向隧道后远端 GUI 可跑（xdpyinfo 实测通过）。",
+      "highlights": [
+        "顶层菜单栏：文件/编辑/视图/布局/工具/帮助；视图 ▸ 主题/面板/预设 为二级菜单（预设不再是独立按钮）；弹层挂 body 做浮层（#tabbar overflow:hidden 会裁掉下拉，真机复现后修复）。",
+        "取消经典布局：停靠恒开（旧 enabled=0 忽略），删除「退出停靠布局 [16]」按钮与侧栏开关键。",
+        "取消控制面板：#control-panel 不再进入停靠网格（标签保留 15 个），标记保留为菜单命令源；停靠工具条隐藏，按钮由菜单接管。",
+        "标题栏中段居中：.title-center 把「文档名 + 保存状态」绝对居中（实测中心 = 视口中心 720/720）。",
+        "内置 X Server：VcXsrv 1.20.14（GPLv3），精简到 30.5 MB / 315 文件；xserver_start/stop/status 三个命令 + 终端 X11 按钮；子进程 TEMP/TMP 指向可写目录、显式 -logfile（否则 XKB/日志写 %TEMP% 失败导致自杀）。",
+        "远端验收：192.168.125.131（RHEL 8.10）经 ssh -R 6000 + DISPLAY=127.0.0.1:0 执行 xdpyinfo 返回 127.0.0.1:0 / 11.0 / HC-Consult；当前需手动建隧道（russh 无反向 tcpip-forward）。",
+        "拖拽加固：拉 sash 的 sash-dragging 加 8s 看门狗 + mouseup 兜底 + 杂散 pointerdown 清理，避免 pointerup 丢失后界面像卡死。",
+        "验证：全量 Node 34/34；test-dock-dom 28/28；test-dock-cards 12/12。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.29.3_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "4d20af8296881f5fa97f68b3a73d607208d29378e0d06bc14f969ffd653487f7",
+          "sizeBytes": 36601642,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.3/TechWriter_1.29.3_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.3/TechWriter_1.29.3_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.29.3_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.29.3；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.29.3_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "596440e0c70817e336a161bb8c52dad0879bc89d0f8bff7bfd7d110703f1e631",
+          "sizeBytes": 42579147,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.3/TechWriter_1.29.3_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.3/TechWriter_1.29.3_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.29.3_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / billion-context / ai-tools / techwriter-server / xserver（内置 X Server 精简版）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.29.3.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "7d6b24f17a2289009ed212d144c7db336c4cb66091eba000ad934874f6728af2",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.3/SHA256SUMS-v1.29.3.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.3/SHA256SUMS-v1.29.3.txt",
+          "localPath": "dist/SHA256SUMS-v1.29.3.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版 / 便携版 / 便携版内 exe 三条。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "cf18765c26ce216187c57ecdbed616c8feedb06937f5012333ffd1009ab450a6",
+          "sizeBytes": 36801536,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 写入 bundle type 信息后的字节）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.29.3 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS），size/digest 与本机实测一致；可执行文件随便携版 zip 分发。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.3",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.3/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.3",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.3/",
+        "giteeNote": "Gitee 同步：tag 推送后创建 Release 并上传 3 个附件（安装版 / 便携版 / SHA256SUMS）。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致；双平台 6 条直链 HEAD 全部 HTTP 200。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "npx @tauri-apps/cli@2 build --bundles nsis exit 0（Compiling tech-writer v1.29.3、Running makensis、Finished 1 bundle）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "TOTAL=34 PASS=34 FAIL=0 TIMEOUT=0"
+        },
+        {
+          "label": "停靠契约",
+          "value": "test-dock-dom 28/28；test-dock-cards 12/12"
+        },
+        {
+          "label": "真机验证",
+          "value": "菜单 6 项弹出可见、视图▸面板 关/开 15↔14、主题切换生效；.title-center 中心 = 视口中心 720/720；xserver_start 后 127.0.0.1:6000 监听，远端 xdpyinfo 成功"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "setup.exe 36,601,642 B / portable.zip 42,579,147 B / exe 36,801,536 B，均 Get-Item / Get-FileHash 实测"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；逾期则 1.30 不得发版，且该回归不得关闭。"
+        },
+        {
+          "id": "X11-AUTO-TUNNEL",
+          "severity": "中",
+          "blocking": false,
+          "location": "Remote-SSH X11",
+          "summary": "内置 X Server 已可用，但自动反向隧道未实现（russh 只支持本地→远端 direct-tcpip）；当前需手动 ssh -R 6000:127.0.0.1:6000。"
+        },
+        {
+          "id": "P1-01",
+          "severity": "中",
+          "blocking": false,
+          "location": "本地终端（local_term_*）",
+          "summary": "全局锁跨阻塞 PTY IO 遗留，1.29 必修·架构级；正常 UI 关闭不受影响。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.29.3-发布说明.md"
+        },
+        {
+          "label": "CHANGELOG",
+          "path": "CHANGELOG.md"
+        },
+        {
+          "label": "停靠面板验收脚本",
+          "path": "tools/test-dock-cards.js"
+        }
+      ]
+    },
     {
       "version": "1.29.2",
       "date": "2026-12-08",
