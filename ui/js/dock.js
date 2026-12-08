@@ -63,7 +63,6 @@ window.SF.dock = (function () {
       extras: ['viewer-pane', 'drawio-pane', 'circuit-pane'] },
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
-    { id: 'control', title: '控制', node: 'control-panel', group: 'tools' },
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
     { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true, note: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
@@ -78,7 +77,7 @@ window.SF.dock = (function () {
     data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
     editor: { label: '编辑区', panels: ['editor'] },
     term: { label: '终端', panels: ['terminal', 'remote'] },
-    tools: { label: '工具', panels: ['control', 'agent', 'calc'] },
+    tools: { label: '工具', panels: ['agent', 'calc'] },
     assets: { label: '资源', panels: ['kb', 'git'] }
   };
   var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
@@ -87,7 +86,7 @@ window.SF.dock = (function () {
   var PRESETS = {
     writing: {
       label: '写作', left: 0, right: 0, term: 0, moves: {},
-      active: { nav: 'files', data: 'terms', editor: 'editor', term: 'terminal', tools: 'control', assets: 'kb' }
+      active: { nav: 'files', data: 'terms', editor: 'editor', term: 'terminal', tools: 'agent', assets: 'kb' }
     },
     proof: {
       label: '校对', left: 340, right: 300, term: 120, moves: { annot: 'data' },
@@ -928,16 +927,11 @@ window.SF.dock = (function () {
     floatBtn.addEventListener('click', function () { toggleFloat(); });
     state.floatBtn = floatBtn;
 
-    var exitBtn = makeButton('dock-exit', '退出停靠布局 [16]', '退出停靠布局，恢复经典侧栏 / 底部终端', 'dock-tool dock-exit');
-    exitBtn.addEventListener('click', function () { disable(); });
-    state.exitBtn = exitBtn;
-
     tools.appendChild(panelsBtn);
     tools.appendChild(presetsBtn);
     tools.appendChild(resetBtn);
     tools.appendChild(maxBtn);
     tools.appendChild(floatBtn);
-    tools.appendChild(exitBtn);
 
     state.menus.panels = document.createElement('div');
     state.menus.panels.id = 'dock-menu-panels-pop';
@@ -1707,8 +1701,8 @@ window.SF.dock = (function () {
       if (t && t.closest && t.closest('.dv-sash')) return;
       endSashDrag();
     }, true);
+    /* v1.29.3：取消经典布局——停靠布局恒开，旧版本留下的 enabled=0 一律忽略 */
     var want = true;
-    try { want = localStorage.getItem(ENABLED_KEY) !== '0'; } catch (err) { want = true; }
     if (!want) return;
     /* 一帧后构建：此时各模块的 DOMContentLoaded 初始化（calc/agent 等）已经跑完，
        既不需要 900ms 等待，也避开启动期主线程尖峰（D.2：≤400ms 可用）。 */
@@ -1718,7 +1712,6 @@ window.SF.dock = (function () {
         var ok = false;
         try { ok = enable(); } catch (err) { ok = false; warn('自动开启失败', err); }
         if (!ok) {
-          try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
           try { disable(); } catch (err) { /* ignore */ }
         }
       });

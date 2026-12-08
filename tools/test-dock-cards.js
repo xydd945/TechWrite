@@ -84,7 +84,7 @@ ck('C7', '间隔露出「背景板」色：底板 --dock-board（亮色 #ececec 
   /* 布局模型未变：6 组面板仍在，浮窗落点仍按 16px 内缩（本次只动 CSS 视觉） */
   const snap = (() => { try { return win.SF.dock.getLayoutSnapshot(); } catch (e) { return null; } })();
   const panels = (snap && snap.panels) || [];
-  ck('D5', 'jsdom：布局快照面板数 ≥ 16（持久化模型未被 CSS 改动影响）', panels.length >= 16, 'panels=' + panels.length);
+  ck('D5', 'jsdom：布局快照面板数 ≥ 15（v1.29.3 取消控制面板后为 15；持久化模型未被 CSS 改动影响）', panels.length >= 15, 'panels=' + panels.length);
 
   const pass = checks.filter((c) => c.ok).length;
   const fail = checks.filter((c) => !c.ok).length;

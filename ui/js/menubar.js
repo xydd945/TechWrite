@@ -1,0 +1,227 @@
+/* 顶层菜单栏（v1.29.3）：文件 / 编辑 / 视图 / 布局 / 工具 / 帮助。
+ * 取消控制面板后，所有操作入口收敛到这里；菜单项尽量复用页面里已有的控件
+ * （#control-panel 内的按钮/下拉、停靠工具条按钮、dock/app 暴露的 API），
+ * 不复制业务逻辑，避免两套实现走偏。 */
+window.SF = window.SF || {};
+
+(function () {
+  'use strict';
+
+  var MENUS = [
+    {
+      label: '文件',
+      items: [
+        { id: 'open-folder', label: '打开文件夹…', title: '选择工作区文件夹', run: function () { clickId('btn-open-folder'); } },
+        { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
+        { sep: true },
+        { id: 'export-html', label: '导出 HTML…', title: '导出为独立 HTML（同目录生成 .manifest.json）', run: function () { clickId('btn-export-html'); } }
+      ]
+    },
+    {
+      label: '编辑',
+      items: [
+        { id: 'undo', label: '撤销', title: 'Ctrl+Z', run: function () { exec('undo'); } },
+        { id: 'redo', label: '重做', title: 'Ctrl+Y', run: function () { exec('redo'); } },
+        { sep: true },
+        { id: 'select-all', label: '全选', title: 'Ctrl+A', run: function () { exec('selectAll'); } }
+      ]
+    },
+    {
+      label: '视图',
+      items: [
+        { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得', run: function () { setView('wysiwyg'); } },
+        { id: 'view-source', label: '源码视图', title: 'Markdown 源码', run: function () { setView('source'); } },
+        { id: 'view-split', label: '并排视图', title: '源码 + 预览', run: function () { setView('split'); } },
+        { sep: true },
+        { id: 'theme', label: '主题', sub: [
+          { id: 'theme-light', label: '亮色', run: function () { setTheme('light'); } },
+          { id: 'theme-dark', label: '暗夜', run: function () { setTheme('dark'); } },
+          { id: 'theme-reading', label: '阅读', run: function () { setTheme('reading'); } }
+        ] },
+        { id: 'panels', label: '面板', sub: panelItems },
+        { id: 'presets', label: '预设', sub: [
+          { id: 'preset-writing', label: '写作', run: function () { applyPreset('writing'); } },
+          { id: 'preset-proof', label: '校对', run: function () { applyPreset('proof'); } },
+          { id: 'preset-coding', label: '编码', run: function () { applyPreset('coding'); } }
+        ] }
+      ]
+    },
+    {
+      label: '布局',
+      items: [
+        { id: 'reset', label: '重置布局', title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
+        { id: 'maximize', label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
+        { id: 'float', label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } }
+      ]
+    },
+    {
+      label: '工具',
+      items: [
+        { id: 'calc', label: '程序员计算器…', title: '进制 / 位运算', run: function () { clickId('btn-calc'); } },
+        { id: 'x11', label: '启动 / 停止 X Server', title: '内置 X Server（DISPLAY=:0，localhost:6000）', run: toggleX11 },
+        { sep: true },
+        { id: 'settings', label: '设置…', run: function () { clickId('btn-settings'); } }
+      ]
+    },
+    {
+      label: '帮助',
+      items: [
+        { id: 'help', label: '帮助与关于', title: '快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制', run: function () { clickId('btn-help'); } }
+      ]
+    }
+  ];
+
+  var PANELS = [
+    ['files', '文件'], ['outline', '大纲'], ['figures', '图表'], ['annot', '标注'],
+    ['terms', '术语'], ['registers', '寄存器'], ['annex', '附录'], ['refs', '参考'],
+    ['terminal', '终端'], ['remote', '远程'], ['agent', 'AI 助手'], ['calc', '计算器'],
+    ['kb', '图谱'], ['git', 'Git']
+  ];
+
+  var root = null;
+  var openIndex = -1;
+
+  function $(id) { return document.getElementById(id); }
+  function clickId(id) { var el = $(id); if (el) el.click(); }
+  function click(sel) { var el = document.querySelector(sel); if (el) el.click(); }
+  function exec(cmd) { try { document.execCommand(cmd); } catch (e) { /* noop */ } }
+
+  function setView(mode) { click('.view-switch button[data-view="' + mode + '"]'); }
+  function setTheme(name) {
+    var sel = $('theme-select');
+    if (!sel) return;
+    sel.value = name;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function applyPreset(name) {
+    if (window.SF && SF.dock && SF.dock.applyPreset) SF.dock.applyPreset(name);
+  }
+  function panelHidden(id) {
+    try {
+      var s = window.SF && SF.dock && SF.dock.stats ? SF.dock.stats() : null;
+      return !!(s && s.hidden && s.hidden.indexOf(id) >= 0);
+    } catch (e) { return false; }
+  }
+  function panelVisible(id) { return !panelHidden(id); }
+  function panelItems() {
+    return PANELS.map(function (pair) {
+      return {
+        id: 'panel-' + pair[0], label: pair[1], check: panelVisible(pair[0]),
+        run: function () {
+          if (!window.SF || !SF.dock) return;
+          if (panelHidden(pair[0])) SF.dock.openPanel(pair[0]);
+          else SF.dock.closePanel(pair[0]);
+        }
+      };
+    });
+  }
+  function toggleX11() {
+    var api = window.SF && SF.api;
+    if (!api || !api.xserverStart) return;
+    api.xserverStatus().then(function (st) {
+      return st && st.running ? api.xserverStop() : api.xserverStart();
+    }).then(function (st) {
+      if (window.SF.toast) SF.toast(st && st.running ? 'X Server 已启动（DISPLAY=:0）' : 'X Server 已停止');
+    }).catch(function (err) {
+      if (window.SF.toast) SF.toast('X Server 操作失败：' + (err && err.message ? err.message : err));
+    });
+  }
+
+  function buildItem(it) {
+    if (it.sep) {
+      var sep = document.createElement('div');
+      sep.className = 'mb-sep';
+      sep.setAttribute('role', 'separator');
+      return sep;
+    }
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mb-item';
+    btn.setAttribute('role', 'menuitem');
+    if (it.id) btn.setAttribute('data-item', it.id);
+    btn.title = it.title || '';
+    btn.textContent = (it.check ? '✓ ' : '') + it.label + (it.sub ? '  ▸' : '');
+    if (it.sub) {
+      var sub = document.createElement('div');
+      sub.className = 'mb-sub';
+      sub.setAttribute('role', 'menu');
+      var children = typeof it.sub === 'function' ? it.sub() : it.sub;
+      children.forEach(function (child) { sub.appendChild(buildItem(child)); });
+      btn.appendChild(sub);
+      return btn;
+    }
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      close();
+      try { it.run(); } catch (err) { /* 单项失败不拖垮菜单 */ }
+    });
+    return btn;
+  }
+
+  function close() {
+    openIndex = -1;
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('.mb-menu'), function (m) { m.classList.remove('open'); });
+    Array.prototype.forEach.call(root.querySelectorAll('.mb-btn'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
+
+  function open(i) {
+    openIndex = i;
+    var menus = root.querySelectorAll('.mb-menu');
+    var btns = root.querySelectorAll('.mb-btn');
+    for (var k = 0; k < menus.length; k++) {
+      menus[k].classList.toggle('open', k === i);
+      btns[k].setAttribute('aria-expanded', k === i ? 'true' : 'false');
+    }
+  }
+
+  function build() {
+    var bar = document.createElement('div');
+    bar.id = 'menubar';
+    bar.className = 'menubar';
+    bar.setAttribute('role', 'menubar');
+    bar.setAttribute('aria-label', '主菜单');
+
+    MENUS.forEach(function (menu, i) {
+      var wrap = document.createElement('div');
+      wrap.className = 'mb-menu';
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mb-btn';
+      btn.textContent = menu.label;
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (openIndex === i) close(); else open(i);
+      });
+      btn.addEventListener('mouseenter', function () { if (openIndex >= 0 && openIndex !== i) open(i); });
+
+      var pop = document.createElement('div');
+      pop.className = 'mb-pop';
+      pop.setAttribute('role', 'menu');
+      menu.items.forEach(function (it) { pop.appendChild(buildItem(it)); });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(pop);
+      bar.appendChild(wrap);
+    });
+
+    root = bar;
+    var tabbar = $('tabbar');
+    if (tabbar) {
+      var anchor = $('sb-toggle');
+      if (anchor && anchor.nextSibling) tabbar.insertBefore(bar, anchor.nextSibling);
+      else tabbar.insertBefore(bar, tabbar.firstChild);
+    } else {
+      document.body.appendChild(bar);
+    }
+    document.addEventListener('click', function () { if (openIndex >= 0) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  }
+
+  function init() { if (!root) build(); }
+  document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState !== 'loading') init();
+})();
