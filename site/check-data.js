@@ -197,22 +197,22 @@ if (data) {
 
     /* 3. 最新版本 v1.29.1：与发布说明 §5/§6、dist/SHA256SUMS-v1.29.1.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.29.1';
+    const CURRENT = '1.29.2';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.29.1_x64-setup.exe', sizeBytes: 28335509, sha256: '9e8ae60f80654fa8356f87f593061bc0f49232cb69cb622c0ea05a79d1a7e5e8', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.29.1_x64-portable.zip', sizeBytes: 31049265, sha256: '9b0a075542effb2567ea6668068f05a4be1f2ccf0b9b393d457d2befd55845c8', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.29.1.txt', sizeBytes: 281, sha256: 'c1102ed81787298bc2cc6e255d41916711a56b2beaa903da1d91f6f9bf1e1e36', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36761088, sha256: '3ea3511bad0d2062a1ba01eafb2e80db93649a0f7c82adb880f93dc345a9ac0a', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.29.2_x64-setup.exe', sizeBytes: 28333736, sha256: '9867f45c963013c8c6d93e08f0d767c3afb8c73b89280c10a032be3ccec95a65', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.29.2_x64-portable.zip', sizeBytes: 31050544, sha256: 'b23741498257a3f27d4d0b0b552e53e0ac6d7c2ec055234454ac1b32f9098232', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.29.2.txt', sizeBytes: 284, sha256: 'e685f312150a3227c20bed9a31fe6debe673e48d4739df7d2b50423f847ea648', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36761600, sha256: '31710a95a41046e5320c7c57ebc7a7524bdd3b47666eedc5df3a0dc3f116a7fa', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
-    if (String(data.meta && data.meta.generatedAt) !== '2026-12-07') {
+    if (String(data.meta && data.meta.generatedAt) !== '2026-12-08') {
       fail('meta.generatedAt 应为 2026-12-07', String(data.meta && data.meta.generatedAt));
     } else {
-      pass('meta.generatedAt', '2026-12-07');
+      pass('meta.generatedAt', '2026-12-08');
     }
 
     const current = releases.filter((item) => item.version === CURRENT)[0];

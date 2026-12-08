@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-07",
-    "latest": "1.29.1",
+    "generatedAt": "2026-12-08",
+    "latest": "1.29.2",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.29.2-发布说明.md",
+        "use": "v1.29.2 停靠面板 12px 间隔 + 12px 圆角 + 底板配色 --dock-board；构建与产物清单（§5 实测体积/SHA256）、发布记录（§6）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.29.1-发布说明.md",
         "use": "v1.29.1 浮动窗间距/同心圆角/8 向手柄/× 防误触/可发现性修复 + 条件性验收未验项；构建与产物清单（§5.4 实测体积/SHA256）、发布记录（§6）"
@@ -188,6 +192,156 @@
     }
   },
   "releases": [
+    {
+      "version": "1.29.2",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.29.2",
+      "summary": "停靠面板：12px 间隔（不画线）+ 12px 圆角 + 底板配色 --dock-board（亮色 #ececec / 纸色 #e2dbcb / 赭色 #e6d4b8 / 阅读 #e6dcc6 / 暗色 #0a0c0e），间隔与面板用不同底色区分（VS Code workbench vs 编辑器底色语义）；真机 WebView2 实测间隔 12px、0 溢出、0 新增滚动条。",
+      "highlights": [
+        "间隔：叶视图 .dv-view 内边距 6px → 相邻面板 12px；vendor 已给 box-sizing:border-box，外框尺寸不变，sash 仍落在间隔正中，持久化布局与拖拽命中不受影响。",
+        "去掉间隔里的线：vendor 分隔线画在「非首个子视图」的 ::before 上，既有叶视图（含 .dv-groupview）也有外层容器视图；只隐藏叶视图时容器视图仍会在间隔正中画 1px 线（真机 x=320 处实测 #d9d9d9），本版对全部 .dv-view 隐藏 ::before。",
+        "底板配色：新增 --dock-board（light #ececec / paper #e2dbcb / sepia #e6d4b8 / reading #e6dcc6 / dark #0a0c0e），.dv-dockview 背景用它，面板仍是 --paper → 间隔一眼可辨，不靠线也不靠边框。",
+        "圆角：卡片 border:0 + border-radius:12px + overflow:hidden，与浮窗 12px 圆角同一套语言；浮窗内部同类结构用 :not(.dv-groupview-floating) 排除，浮窗零改动。",
+        "验证：新增 tools/test-dock-cards.js 12/12；全量 Node 34/34；真机 WebView2（1440×835@1.5DPI）底板 rgb(236,236,236) / 面板 rgb(255,255,255)、间隔 12px、窗口 1440/1400/1200/1024/940 五档 + sash 拖动后 0 溢出。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.29.2_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "9867f45c963013c8c6d93e08f0d767c3afb8c73b89280c10a032be3ccec95a65",
+          "sizeBytes": 28333736,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/TechWriter_1.29.2_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/TechWriter_1.29.2_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.29.2_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.29.2；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.29.2_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "b23741498257a3f27d4d0b0b552e53e0ac6d7c2ec055234454ac1b32f9098232",
+          "sizeBytes": 31050544,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/TechWriter_1.29.2_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/TechWriter_1.29.2_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.29.2_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,600 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.29.2.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "e685f312150a3227c20bed9a31fe6debe673e48d4739df7d2b50423f847ea648",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/SHA256SUMS-v1.29.2.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/SHA256SUMS-v1.29.2.txt",
+          "localPath": "dist/SHA256SUMS-v1.29.2.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版 / 便携版 / zip 内 exe 三条；本文件自身的 SHA256 亦为本机实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "31710a95a41046e5320c7c57ebc7a7524bdd3b47666eedc5df3a0dc3f116a7fa",
+          "sizeBytes": 36761600,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 写入 bundle type 信息后的字节）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.29.2 已构建：GitHub 上传 3 个资产（安装版 / 便携版 / SHA256SUMS），size/digest 与本机一致；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.2",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.2",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/",
+        "giteeNote": "Gitee 同步：tag v1.29.2 推送后创建 Release 并上传 3 个附件（安装版 / 便携版 / SHA256SUMS），size 与本地一致。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，直链 HEAD 200；Gitee：API 回读附件 size 一致，直链 HEAD 200。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（2m21s，日志含 Compiling tech-writer v1.29.2；FileVersion / ProductVersion 1.29.2；Cargo.lock tech-writer=1.29.2）；tauri build --bundles nsis exit 0（3m02s + makensis，Finished 1 bundle）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "run-static-regression.ps1：TOTAL=34 PASS=34 FAIL=0 TIMEOUT=0"
+        },
+        {
+          "label": "停靠面板验收",
+          "value": "test-dock-cards 12 PASS / 0 FAIL（C1–C7 静态 + D1–D5 jsdom 计算样式）"
+        },
+        {
+          "label": "真机验证",
+          "value": "WebView2 实际启动（1440×835@1.5DPI）：底板 rgb(236,236,236) / 面板 rgb(255,255,255)；叶视图 padding=6px、卡片 border-radius=12px、border=0px none；间隔 12px；五档窗口 + sash 拖动后 6 个面板 0 溢出"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.29.2，36,761,600 B / SHA256 31710A95…）；便携版 zip 内 exe 与安装版体积/SHA256 均 Get-Item/Get-FileHash 实测"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；逾期则 1.30 不得发版，且该回归不得关闭。"
+        },
+        {
+          "id": "P1-01",
+          "severity": "中",
+          "blocking": false,
+          "location": "本地终端（local_term_*）",
+          "summary": "全局锁跨阻塞 PTY IO 遗留，1.29 必修·架构级；正常 UI 关闭不受影响。"
+        },
+        {
+          "id": "E.9",
+          "severity": "低",
+          "blocking": false,
+          "location": "Remote-SSH 共存",
+          "summary": "Remote-SSH 连接场景下的本地终端共存与 SFTP 降级模式本机无 SSH 环境未验（条件性豁免）。"
+        },
+        {
+          "id": "GITEE-SYNC",
+          "severity": "低",
+          "blocking": false,
+          "location": "Gitee 发布",
+          "summary": "v1.29.2 的 Gitee Release 与 3 个附件同步上传；若后续 Gitee 配额受限，按 1.29.0 的处理方式登记。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.29.2-发布说明.md"
+        },
+        {
+          "label": "CHANGELOG",
+          "path": "CHANGELOG.md"
+        },
+        {
+          "label": "停靠面板验收脚本",
+          "path": "tools/test-dock-cards.js"
+        }
+      ]
+    },
     {
       "version": "1.29.1",
       "date": "2026-12-08",
@@ -3578,7 +3732,8 @@
       ]
     }
   ]
-}</script>
+}
+</script>
 <script src="app.js"></script>
 </body>
 </html>

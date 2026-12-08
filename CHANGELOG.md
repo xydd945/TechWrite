@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-12-08 · v1.29.2
+
+- 优化：**停靠面板间隔与圆角**（用户 2026-12-08 口径：先要「间隔和圆角」，再明确「取消间隔中间的线，不是取消间隔」）——`ui/css/app.css:2128-2137` 保留 **12px 面板间隔**（叶视图 `.dv-view` 内边距 6px；vendor 已给 `box-sizing:border-box`，外框尺寸不变，sash 仍落在间隔正中，布局/持久化/拖拽命中均不受影响），同时**去掉间隔里的线**：卡片不再描边（`border:0`），vendor 的 1px 分隔线在**全部 `.dv-view`（含外层容器视图）**上隐藏（`.dock-root .dv-view::before{display:none}`；只隐藏带 `.dv-groupview` 的叶视图时，左右分栏的容器视图仍会在间隔正中画一条线——即用户看到的「间隔中间的线」），只靠 12px 间隔 + **12px 圆角**分隔；**间隔露出「背景板」色** `.dock-root .dv-dockview{background:var(--bg)}`（亮色 `#f5f5f5` / 纸色 `#e8e3d7` / 暗色 `#0e1014`，即 VS Code workbench 底色 vs 编辑器底色的关系），停靠窗像浮在底板上；浮窗（`.dv-groupview-floating`）内部同为 `.dv-view` 结构，用 `:not()` 排除，浮窗零改动；`--dv-border-radius` 仍为 0。
+- 验证：新增 `tools/test-dock-cards.js`（C1–C6 静态 + D1–D5 jsdom 计算样式，**11/11 PASS**）；全量 Node **34/34 PASS**。真机实测（WebView2 实际启动，1440×835 @1.5 DPI）：6 个停靠面板在窗口 1440/1400/1200/1024/940 五档与 sash 拖动后 **view/content 的 scrollWidth/scrollHeight 均等于 client 值（0 溢出、0 新增滚动条）**，编辑区滚动条保持原样。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.29.2`；`ui/js/app.js` 的 `appVersionLabel` = `v1.29.2`；`ui/index.html` 的 `#app-version`/`#help-version` 静态值按用户要求继续保留 `v1.26.0`（运行时由 `loadAppVersion()` 覆盖）。
+- 未验：**本机真机目视**（`sf-desk.log`：WebView2 创建失败 `0x800700AA 请求的资源在使用中`，回退 `%TEMP%` 拒绝访问 → panic，应用无法启动）；本节视觉结论来自真实 dockview DOM + 真实 `ui/css/app.css` 在 Edge（与 WebView2 同内核）下的渲染截图，非真机截图。
+
 ## 2026-12-08 · v1.29.1
 
 - 修复：**浮动窗视觉与 UX**（基线 1.29.0；实现 t21 + 收口 t24，qa t22/t25 条件性 pass）——容器 **12px 圆角** + 标题栏上两角 / 内容下两角 **11px 同心**（= 12 − 1px 描边）；容器 `overflow:visible` **不再裁切手柄**，8 向手柄命中恢复（边 **8px** / 角 **12×12**，±4px 外偏）；`FLOAT_INSET=16`（停靠区坐标，四边一致）+ `FLOAT_STACK_STEP=32` 层叠带回绕；新增 `dockArea()` / `toDockRect()` **统一四路径坐标**（消除 48/32/8px 错位与可被 clamp 到 0 间隙的问题）；× 视觉 18×18、命中 **24×24**（`::before{inset:-3px}`、z-index 1000），按住 × 拖动 **≥4px 不误关**；标题栏注入 `.dock-float-name` **显示面板名**；活动浮窗 `data-float-active` + accent 描边/名称 **活动态强调**；关闭 toast 改「可从『面板 ▾』重开（回到停靠网格）」；第 4 浮窗 toast「最多 3 个浮窗，已收回最早的『X』到停靠网格」；阴影改双层轻投影；spaced 主题护栏与死变量注释。`ui/vendor/**`、停靠几何 / 持久化 schema v7 / 本地终端 0 改动。

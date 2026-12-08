@@ -2125,6 +2125,29 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root .dv-content-container{background:var(--paper)}
 .dock-root .dv-groupview{transition:none;animation:none}
 
+/* 停靠面板：保留面板之间的 12px 间隔，但去掉间隔里的分隔线（v1.29.2，用户口径
+   「取消间隔中间的线，不是取消间隔」）。间隔用叶视图 .dv-view 的 6px 内边距实现
+   （vendor 已给 box-sizing:border-box，叶视图外框尺寸不变，sash 仍落在间隔正中，
+   持久化布局与拖拽命中都不受影响）；卡片自身不描边，vendor 的 1px 分隔线也隐藏，
+   只靠 12px 间隔 + 12px 圆角分隔。浮窗（.dv-groupview-floating）内部也有 .dv-view
+   结构，必须排除，否则会被二次内缩/裁角。 */
+.dock-root .dv-view:has(>.dv-groupview:not(.dv-groupview-floating)){padding:6px}
+/* 停靠区底板：比面板底色深一档，让 12px 间隔一眼可辨（VS Code workbench 底色的语义）。
+   面板用 --paper，底板用 --dock-board；各主题单独给值，未列主题回落 --bg。 */
+.dock-root{--dock-board:var(--bg)}
+[data-theme="light"] .dock-root{--dock-board:#ececec}
+[data-theme="paper"] .dock-root{--dock-board:#e2dbcb}
+[data-theme="sepia"] .dock-root{--dock-board:#e6d4b8}
+[data-theme="reading"] .dock-root{--dock-board:#e6dcc6}
+[data-theme="dark"] .dock-root{--dock-board:#0a0c0e}
+.dock-root .dv-dockview{background:var(--dock-board)}
+/* 间隔里的分隔线一律隐藏：vendor 在「非首个子视图」的 ::before 上画 1px 竖/横线，
+   既有叶视图（带 .dv-groupview），也有外层容器视图（如左右分栏的容器视图），
+   只隐藏叶视图时容器视图仍会在间隔正中画一条线（用户报的「间隔中间的线」）。 */
+.dock-root .dv-view::before{display:none}
+.dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){box-sizing:border-box;
+  border:0;border-radius:12px;overflow:hidden}
+
 /* sash：视觉 4px、命中区 8px（B.3），拖拽不淡入淡出（H7） */
 .dock-root .dv-split-view-container>.dv-sash-container>.dv-sash{background:transparent;transition:none}
 .dock-root .dv-split-view-container>.dv-sash-container>.dv-sash::after{content:'';position:absolute;inset:-2px}
