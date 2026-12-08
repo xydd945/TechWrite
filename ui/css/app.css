@@ -2408,3 +2408,8 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
 .mb-item:hover>.mb-sub{display:block}
 /* 取消控制面板与停靠工具条：内容全部进菜单栏；经典布局的侧栏开关一并隐藏 */
 #control-panel,#dock-tools,#sb-toggle{display:none!important}
+/* 标题栏中段：文档名 + 保存状态居中（菜单栏在左、标签在右） */
+.title-center{position:absolute;left:50%;transform:translateX(-50%);top:0;height:var(--chrome-h);
+  display:flex;align-items:center;gap:8px;max-width:40vw;overflow:hidden;pointer-events:none}
+.title-center #doc-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title-center #save-status{flex:0 0 auto}

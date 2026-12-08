@@ -26,8 +26,10 @@
      文件信息同源显示在这行 + 原生窗口标题（setDocTitle/setWindowTitle），doc-path/doc-author 移到 .doc-foot。 -->
 <div id="tabbar" class="titlebar">
   <button id="sb-toggle" type="button" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"></button>
-  <span id="doc-title" title="未打开文档">未打开文档</span>
-  <span id="save-status" role="status" aria-live="polite">就绪</span>
+  <div id="title-center" class="title-center">
+    <span id="doc-title" title="未打开文档">未打开文档</span>
+    <span id="save-status" role="status" aria-live="polite">就绪</span>
+  </div>
   <div id="tabs" role="tablist" aria-label="打开的文件"></div>
   <button id="btn-tab-new" class="tab-new" type="button" title="新建文档" aria-label="新建文档">+</button>
   <div class="nav-history" id="nav-history">
