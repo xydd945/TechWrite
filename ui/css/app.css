@@ -2416,3 +2416,16 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
 /* 窗口拉伸期间：关过渡、去卡片圆角（与拉 sash 同一套降载策略） */
 body.window-resizing .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){border-radius:0}
 body.window-resizing *{transition:none!important;animation:none!important}
+
+
+/* ---------- 字号设置（v1.29.5）：面板字号 / 寄存器字号（寄存器图缩放） ---------- */
+:root{--panel-font-size:13px;--reg-font-size:12px}
+.dock-root .dock-pane-body .tree-row,
+.dock-root .dock-pane-body .side-panel{font-size:var(--panel-font-size,13px)}
+.reg-group,.reg-group-head{font-size:var(--reg-font-size,12px)}
+/* 寄存器渲染柔化：去掉高饱和底与硬阴影，边框降一档，位格底色更淡，减少「花眼」 */
+.reg-group{border-color:var(--line-soft);box-shadow:none}
+.reg-group-head{background:var(--paper-2)}
+.reg-group.reg-overlap .reg-group-head{background:var(--accent-bg)}
+.reg-cell,.reg-bit{box-shadow:none}
+.reg-cell:nth-child(even),.reg-bit:nth-child(even){background:transparent}

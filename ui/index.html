@@ -1045,6 +1045,14 @@
       </div>
     </details>
     <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>字体大小</summary>
+      <div class="settings-section-body">
+        <label class="field-label">面板字号 <input id="settings-panel-font" type="range" min="11" max="18" step="1" value="13"> <span id="settings-panel-font-val">13 px</span></label>
+        <label class="field-label">寄存器字号 <input id="settings-reg-font" type="range" min="10" max="18" step="1" value="12"> <span id="settings-reg-font-val">12 px</span></label>
+        <p class="settings-hint">面板字号作用于停靠面板正文；寄存器字号同时是寄存器图的缩放级别。</p>
+      </div>
+    </details>
+    <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>知识图谱</summary>
       <div class="settings-section-body">
         <div class="settings-kb-grid">
@@ -2227,6 +2235,7 @@
 <script src="js/terminal.js"></script>
 <script src="js/dock.js"></script>
 <script src="js/menubar.js"></script>
+<script src="js/font-size.js"></script>
 <script src="js/fpga-calc.js"></script>
 <script src="js/float-bits.js"></script>
 <script src="js/fixed-point.js"></script>
