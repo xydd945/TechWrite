@@ -38,7 +38,11 @@
 
 ## 4 发布记录
 
-（发布完成后回填。）
+- **GitHub 已发布**：tag `v1.31.2` + Release <https://github.com/xydd945/TechWrite/releases/tag/v1.31.2>；3 个资产 `gh release view` 回读 size/digest 与本机一致（36,621,371 / 42,619,255 / 284 B）。
+- **Gitee 已发布**：Release **1425819**（创建 HTTP 201）；安装版与校验文件 HTTP 201；便携包因仓库附件 1 GB 配额先删除 **v1.29.3 / v1.29.4 便携包**（约 85 MB，安装版/校验文件保留），再上传 HTTP 201；API 回读 HTTP 200。
+- **双平台合计 6 条直链全部 200**（安装版 / 便携版 / SHA256SUMS × GitHub / Gitee）。
+- **站点数据已回填**：`site/releases.json` + `site/index.html` 内嵌快照 + `site/check-data.js`（CURRENT=1.31.2）更新，`node site/check-data.js` **17/17 通过**。
+- 发布提交见 `git log`（v1.31.2 tag），站点回填单独提交。
 
 ## 5 已知限制
 
