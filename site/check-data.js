@@ -197,15 +197,15 @@ if (data) {
 
     /* 3. 最新版本 v1.30.0：与发布说明 §3/§4、dist/SHA256SUMS-v1.30.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.31.2';
+    const CURRENT = '1.31.3';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.31.2_x64-setup.exe', sizeBytes: 36621371, sha256: '17ec028fa74380177aaed30b378fb131e7db5680f40d89beee808f9298565726', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.31.2_x64-portable.zip', sizeBytes: 42619255, sha256: 'b5567f02cb36bbad60ab26ae2094f2d0d1c7442e5c7db89626fcc47676cc48f1', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.31.2.txt', sizeBytes: 284, sha256: 'f82af9a42ff0e8ac66d3ee05dec0d2c98ef2581f632dbc35b8e24452f2c1e1d3', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36877312, sha256: '8ac32cbdb3a537053e168704358b067dc833e1a6c75b1749e31f05cb08a95f63', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_1.31.3_x64-setup.exe', sizeBytes: 36615047, sha256: '667a5e7f5d1fa27a9b2a5ce55942fe88412811d4af650926e131bf8d34da6d0f', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_1.31.3_x64-portable.zip', sizeBytes: 42621315, sha256: '986d8ef6492c9054424771fdfb38796c7cd248bd5a3faceca220f376e6e01474', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v1.31.3.txt', sizeBytes: 284, sha256: 'edc3440c32181dbc641810f7f4e4535003bb56d1a73554dc02cfeaac8a63eb68', uploaded: true },
+      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36876288, sha256: 'c18e88a9303c8747919598acfd2c853b9d134ac65bebdfeb0c089be5262bb620', uploaded: false }
     ];
 
     if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
