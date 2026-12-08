@@ -45,6 +45,7 @@
 - **双平台合计 6 条直链全部 200**（安装版 / 便携版 / SHA256SUMS × GitHub / Gitee）。
 - **站点数据已回填**：`site/releases.json` + `site/index.html` 内嵌快照 + `site/check-data.js`（CURRENT=1.31.1）更新，`node site/check-data.js` **17/17 通过**。
 - 发布提交见 `git log`（v1.31.1 tag），站点回填单独提交，tag 指向功能提交。
+- **Gitee 附件配额轮转**：Gitee 仓库附件配额 1 GB 已满（997.8 MiB），为上传 1.31.1 便携包（42,619,584 B）先删除 **v1.29.1 / v1.29.2 的便携包附件**（共约 62 MB；两版安装版与校验文件保留，站点数据已把这两条便携链接改回 GitHub 并加轮转说明）。此后 Gitee 优先保留最近版本二进制，旧版大包以 GitHub 为主。
 
 ## 6 已知限制
 

@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.31.0",
+    "latest": "1.31.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.31.1-发布说明.md",
+        "use": "v1.31.1 文末划词高亮修复（机制/修复/验证）、产物清单（§4）、发布记录（§5）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.31.0-发布说明.md",
         "use": "v1.31.0 VS Code 式面板交互 + 寄存器视图 + 计算器铺满 + 终端重排 + 大文档性能 + X11 GLX；构建与产物清单（§3）、验证（§2）、发布记录（§4）"
@@ -168,6 +172,152 @@
     }
   },
   "releases": [
+    {
+      "version": "1.31.1",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.31.1",
+      "summary": "缺陷修复：编辑视图接近文末时划词高亮区域错位/越界/闪烁。content-visibility:auto 块在存在非空选区时临时回退 visible 并清空 contain-intrinsic-size，加类瞬间写回滚动位置；选区消失 140ms 后恢复离屏跳过。",
+      "highlights": [
+        "修复文末划词高亮：新增 body.doc-selecting 守卫——正文 pointerdown（链接/按钮/表单控件除外）与 selectionchange（非空且落在正文）挂起 content-visibility，CSS 让 figure/table/pre/regmap/公式块临时 visible；选区清空/离开正文 140ms 后恢复。",
+        "避免滚动跳变：加类瞬间强制 reflow 并把滚动位置写回（>1px 才写回），滚动根按停靠/经典态动态取。",
+        "只在有非空选区期间付出全量布局成本；点击链接/按钮/输入控件不触发。",
+        "兼容：打印仍强制 visible、导出件不受影响；无 DOM 结构变化、无新依赖。",
+        "验证：新增 tools/test-selection-cv.js 7 条；Node 全量 42/42 PASS；cargo check 0 warning。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.31.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "53c6dd051f140c7671848a810b6c5adcd0dfed1f953ee4d5d63edfc27c086705",
+          "sizeBytes": 36618043,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.1/TechWriter_1.31.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.1/TechWriter_1.31.1_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.31.1_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.31.1；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.31.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a5f3871a02f735cead5f77a41a16526d9021aceb0be441269ddb2fbdae0a6a17",
+          "sizeBytes": 42619584,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.1/TechWriter_1.31.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.1/TechWriter_1.31.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.31.1_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server / xserver；打包的是 tauri 打完 NSIS 后的 exe。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.31.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "52d1c5642806e23f1c7e752a7f60aff9b503a078a6e544dee229e10290f0ccec",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.31.1/SHA256SUMS-v1.31.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.1/SHA256SUMS-v1.31.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.31.1.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身 SHA256 亦为本机实测。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "4194f712a07956de7598827dade318fa58124a2e2c1a84c1fb1bb7201d3c0e64",
+          "sizeBytes": 36875264,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（FileVersion / ProductVersion 1.31.1）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.31.1 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链均 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.31.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.31.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.31.1/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1425644）；3 个附件上传均 HTTP 201（size 与本地一致），API 回读 HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链跟随重定向后 HTTP 200 且字节数一致；Gitee：API 回读 3 个附件 size 一致，3 条直链 HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（3m06s，Compiling tech-writer v1.31.1）；tauri build --bundles nsis exit 0（makensis）；Cargo.lock tech-writer=1.31.1"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check 0 warning"
+        },
+        {
+          "label": "Node 回归",
+          "value": "全量 42/42 PASS（新增 test-selection-cv 7 条）"
+        },
+        {
+          "label": "缺陷复现口径",
+          "value": "jsdom 无 layout/paint，无法复现高亮几何；测试锁定「选区期间回退 visible + 滚动写回 + 清空恢复」的状态机与 CSS 规则，真机复验见 knownIssues"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.31.1，36,875,264 B）；便携版 42,619,584 B；安装版 36,618,043 B；两平台直链 6 条全部 200"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "SELECTION-CV-PERF",
+          "severity": "低",
+          "blocking": false,
+          "location": "选区期间全量布局",
+          "summary": "存在非空选区时 figure/table/pre/regmap/公式块全部参与布局，这是保证选区几何正确的代价；选区消失 140ms 后恢复离屏跳过。大文档拖选期间若感到卡顿属预期取舍。"
+        },
+        {
+          "id": "SELECTION-CV-VERIFY",
+          "severity": "中",
+          "blocking": false,
+          "location": "文末划词真机复验",
+          "summary": "修复按 CSS Containment/选区绘制机制落地，jsdom 无法验证高亮几何；需在 WebView2 真机用 SpaceFibre 文档滚到文末跨图/表划词复验。"
+        },
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；本次 12-08 发布未逾期。"
+        },
+        {
+          "id": "SLOW-START",
+          "severity": "低",
+          "blocking": false,
+          "location": "其他机器启动慢/安装慢",
+          "summary": "用户反馈其他机器上打开慢/卡在加载检查；尚未取得对方机器的 sf-desk.log 与卡住截图。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.31.1-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.31.0",
       "date": "2026-12-08",
@@ -1459,9 +1609,9 @@
           "sha256": "b23741498257a3f27d4d0b0b552e53e0ac6d7c2ec055234454ac1b32f9098232",
           "sizeBytes": 31050544,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/TechWriter_1.29.2_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/TechWriter_1.29.2_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.29.2_x64-portable.zip",
-          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,600 B）。"
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,600 B）。 Gitee 仓库附件配额轮转（2026-12-08）：旧版便携包附件已删除，请用 GitHub 直链或 Gitee 安装版。"
         },
         {
           "kind": "checksums",
@@ -1497,7 +1647,7 @@
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.2",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/",
-        "giteeNote": "Gitee Release id 1422349；3 个附件上传成功（4042548 安装版 / 4042550 便携版 / 4042551 校验清单），size 与本地一致。",
+        "giteeNote": "Gitee Release id 1422349；3 个附件上传成功（4042548 安装版 / 4042550 便携版 / 4042551 校验清单），size 与本地一致。 2026-12-08：Gitee 仓库附件配额达 1 GB，v1.29.1/v1.29.2 便携包附件已轮转删除（安装版与校验文件保留）。",
         "publishedAt": "2026-12-08",
         "verifiedAt": "2026-12-08",
         "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致；双平台共 6 条直链 HEAD 全部 HTTP 200。"
@@ -1603,9 +1753,9 @@
           "sha256": "9b0a075542effb2567ea6668068f05a4be1f2ccf0b9b393d457d2befd55845c8",
           "sizeBytes": 31049265,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/TechWriter_1.29.1_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.29.1_x64-portable.zip",
-          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,088 B）。"
+          "note": "933 个条目；顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server，打包的是 tauri 打完 NSIS 后的 exe（36,761,088 B）。 Gitee 仓库附件配额轮转（2026-12-08）：旧版便携包附件已删除，请用 GitHub 直链或 Gitee 安装版。"
         },
         {
           "kind": "checksums",
@@ -1641,7 +1791,7 @@
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.1/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.1",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.1/",
-        "giteeNote": "Gitee Release 创建 HTTP 201（id 1421504）；3 个附件上传均 HTTP 201（size 与本地一致），Release 正文 PATCH HTTP 200。",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1421504）；3 个附件上传均 HTTP 201（size 与本地一致），Release 正文 PATCH HTTP 200。 2026-12-08：Gitee 仓库附件配额达 1 GB，v1.29.1/v1.29.2 便携包附件已轮转删除（安装版与校验文件保留）。",
         "publishedAt": "2026-12-08",
         "verifiedAt": "2026-12-08",
         "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链 HEAD HTTP 200；Gitee：API 回读 3 个附件 size 一致，3 条直链 HEAD HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
