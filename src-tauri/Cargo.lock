@@ -5286,7 +5286,7 @@ dependencies = [
 
 [[package]]
 name = "tech-writer"
-version = "1.30.3"
+version = "1.30.4"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",

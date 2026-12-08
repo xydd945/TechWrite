@@ -1574,7 +1574,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.30.3';
+  var appVersionLabel = 'v1.30.4';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -3162,7 +3162,7 @@
 
   /* 电路仿真 / drawio 图表没有独立的入口按钮，统一从文件树右键新建实体文件再打开。 */
   var STARTER_FILES = {
-    circuit: { label: '电路', ext: '.cir', name: 'untitled.cir', content: '$ 1 5.0E-6 10 50 5.0 50\n' },
+    circuit: { label: '电路', ext: '.cir', name: 'untitled.cir', content: '' },
     drawio: { label: 'drawio 图表', ext: '.drawio', name: 'untitled.drawio', getContent: function () { return SF.drawio ? SF.drawio.BLANK : ''; } }
   };
   async function newStarterFile(kind, dirOverride) {

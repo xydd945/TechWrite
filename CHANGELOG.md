@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-12-08 · v1.30.4
+
+- 修复：**打开 .cir 仍被注入默认电路**——`circuitlab.importText` 现在先调 `clearCircuit()` 清掉 CircuitJS 自带示例电路/上一张电路，再导入文件内容；空 .cir 打开后保持**空白画布**，不再显示默认电路。新建 .cir 模板改为空文件（此前写入 `$ 1 5.0E-6 …` 电压源），`openNew()` 也不再导入默认网表。
+- 修复：空 .cir 打开后首次作画无法自动保存——自动保存前置条件由「`savedText` 非空」改为 `baselineReady`（打开/新建完成即置位），空文件用户画的电路能正常写回。
+- 验证：新增 `tools/test-circuit-clean.js` 6 条（无默认网表残留 / 新建为空 / 先清空再导入 / 空文件基线 / 自动保存前置 / openNew 空白）；Node 全量 **38/38 PASS**。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.30.4`；`ui/js/app.js` 的 `appVersionLabel` = `v1.30.4`。
+
 ## 2026-12-08 · v1.30.3
 
 - 修复：**正文章节表格用 Ctrl+滚轮放大后，一滚动就恢复 100%**——`applyTableZooms` 改为「只加不减」：没有缩放记录时不再移除表格已有的 `zoom`，只有用户把比例调回 100% 时才由 `setTableZoom` 移除；新增会话内兜底 `tableZoomMemo`，localStorage 写入失败或被清理时本次会话仍保持比例（`ui/js/app.js`）。

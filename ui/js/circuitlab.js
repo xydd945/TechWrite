@@ -12,6 +12,7 @@
   var exampleEl = null;
   var exampleIndexLoaded = false;
   var savedText = '';
+  var baselineReady = false;
   var dirty = false;
   /* 每打开一个 .cir，首次写回前先留一份 .bak，防止再出现"全没了"。 */
   var backedUp = false;
@@ -96,8 +97,13 @@
 
   function importText(text) {
     if (!sim) return Promise.reject(new Error('电路仿真尚未就绪'));
-    if (!text) return Promise.resolve();
-    return Promise.resolve(sim.importCircuit(text, false)).then(function () {
+    /* 先清掉 CircuitJS 自带的示例电路 / 上一张电路：空 .cir 就是空白画布，
+       绝不把默认电路「注入」回来；非空文件也保证是整张替换而不是叠加。 */
+    try { sim.setSimRunning(false); } catch (e) {}
+    try { sim.clearCircuit(); } catch (e) {}
+    var body = String(text == null ? '' : text);
+    if (!body.trim()) return Promise.resolve();
+    return Promise.resolve(sim.importCircuit(body, false)).then(function () {
       try { sim.setSimRunning(false); } catch (e) {}
     });
   }
@@ -110,9 +116,9 @@
       if (seq !== opening) return;
       var now = safeExport();
       tries += 1;
-      if (last !== null && now === last) { savedText = now; dirty = false; return; }
+      if (last !== null && now === last) { savedText = now; dirty = false; baselineReady = true; return; }
       last = now;
-      if (tries >= 12) { savedText = now; dirty = false; return; }
+      if (tries >= 12) { savedText = now; dirty = false; baselineReady = true; return; }
       setTimeout(sample, 250);
     }
     setTimeout(sample, 250);
@@ -151,6 +157,7 @@
     var seq = ++opening;
     show();
     setPath(path);
+    baselineReady = false;
     ensureFrame();
     var load = Promise.resolve();
     if (path) {
@@ -170,7 +177,15 @@
         savedText = '';
         dirty = false;
         bindUserEdits();
-        if (path) { startAutosave(); captureBaseline(seq); } else { stopAutosave(); }
+        if (path) {
+          startAutosave();
+          /* 非空文件：等 CircuitJS 规范化稳定后落基线；空文件：直接空画布 + 立即可写。 */
+          if (String(text == null ? '' : text).trim()) captureBaseline(seq);
+          else baselineReady = true;
+        } else {
+          stopAutosave();
+          baselineReady = true;
+        }
         if (path) SF.toast('已载入 ' + path.split(/[\\/]/).pop());
       });
     }).catch(function (err) {
@@ -187,9 +202,16 @@
     ++opening;
     show();
     setPath('');
+    baselineReady = false;
     ensureFrame();
     whenReady().then(function () {
-      return importText('$ 1 5.0E-6 10 50 5.0 50\n');
+      /* 新建电路 = 空白画布：不注入任何默认网表/示例电路。 */
+      return importText('');
+    }).then(function () {
+      savedText = '';
+      dirty = false;
+      baselineReady = true;
+      stopAutosave();
     }).catch(function (err) {
       if (SF.toast) SF.toast('新建电路失败：' + (err && err.message ? err.message : err));
     });
@@ -217,7 +239,7 @@
   /* 侧栏里的「保存」按钮已随电路面板一起移除，这里做静默自动保存：
      只在网表内容变化时写回 .cir，不重写分析/预览产物（那些仍由显式保存触发）。 */
   function autosaveTick() {
-    if (!currentPath || !sim || writing || !dirty || !savedText) return;
+    if (!currentPath || !sim || writing || !dirty || !baselineReady) return;
     if (!SF.api || !SF.api.writeTextFile) return;
     var text = safeExport();
     if (!text) return;
