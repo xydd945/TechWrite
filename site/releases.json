@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.29.4",
+    "latest": "1.29.5",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.29.5-发布说明.md",
+        "use": "v1.29.5 字号/缩放/启动占位/终端修复；产物清单与发布记录"
+      },
       {
         "name": "docs/reports/2026-12-08-1.29.4-发布说明.md",
         "use": "v1.29.4 窗口拉伸/主题/控制面板清理/悬浮窗修复；构建与产物清单、发布记录"
@@ -140,6 +144,127 @@
     }
   },
   "releases": [
+    {
+      "version": "1.29.5",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.29.5",
+      "summary": "面板/寄存器字号设置、寄存器图缩放与渲染柔化、启动占位、终端双层滚动修复与 Ctrl+滚轮字号缩放。",
+      "highlights": [
+        "设置 → 字体大小：面板 11–18px / 寄存器 10–18px，持久化",
+        "寄存器图缩放：工具条 − / % / +，与寄存器字号共用 --reg-font-size",
+        "寄存器渲染柔化：去阴影/降背景/去斑马纹",
+        "启动占位 boot-splash：首帧即有画面",
+        "终端滚动：修复 .dv-view 与 xterm 双层滚动",
+        "终端字号：Ctrl+滚轮 9–22px"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.29.5_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "b3d2b7f7030374c84cc92c87b70215a084d25adca8107db4f6a886665053acb7",
+          "sizeBytes": 36589794,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.5/TechWriter_1.29.5_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.5/TechWriter_1.29.5_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.29.5_x64-setup.exe",
+          "note": "本机实测体积/SHA256"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip）",
+          "fileName": "TechWriter_1.29.5_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "89b7678e7d536a23be6a4650b204afdd5beed1c42607af2e39b2ee04d43a7c2a",
+          "sizeBytes": 42583507,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.5/TechWriter_1.29.5_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.5/TechWriter_1.29.5_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.29.5_x64-portable.zip",
+          "note": "含 xserver 资源"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件",
+          "fileName": "SHA256SUMS-v1.29.5.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "dcb416ddea0f17161da3d207e436b3bf1e54bdd6f2093821f0f704bc10218ba1",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.5/SHA256SUMS-v1.29.5.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.5/SHA256SUMS-v1.29.5.txt",
+          "localPath": "dist/SHA256SUMS-v1.29.5.txt",
+          "note": "三条"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "da89802672d71d6fd6f4ec73843021172aa9ad5b7314704211cd17076c2d9c4c",
+          "sizeBytes": 36804608,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内"
+        }
+      ],
+      "assetNote": "v1.29.5 已构建，双平台上传 3 个资产。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.5",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.5/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.5",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.5/",
+        "giteeNote": "Gitee 同步上传 3 个附件。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub gh release view + 双平台 6 条直链 HEAD 200"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "tauri build --bundles nsis exit 0"
+        },
+        {
+          "label": "Node 回归",
+          "value": "34/34 PASS"
+        },
+        {
+          "label": "真机",
+          "value": "字号 13→16 / 12→15、缩放 15→16 持久化；启动占位加载后移除"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图",
+          "summary": "仍 OPEN，12-14 前补验"
+        },
+        {
+          "id": "X11-AUTO",
+          "severity": "中",
+          "blocking": false,
+          "location": "Remote-SSH X11",
+          "summary": "自动 X11 转发未实现，需手动 ssh -R"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.29.5-发布说明.md"
+        }
+      ]
+    },
     {
       "version": "1.29.4",
       "date": "2026-12-08",

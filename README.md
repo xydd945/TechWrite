@@ -39,29 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.29.4
+### 2. TechWriter v1.29.5
 
-- **安装版**：运行 `TechWriter_1.29.4_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.29.4_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.29.5_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.29.5_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.29.4 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-08-1.29.4-发布说明.md`](docs/reports/2026-12-08-1.29.4-发布说明.md) §4）：
+v1.29.5 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.29.5-发布说明.md` §3）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.29.4_x64-setup.exe` | 36,598,038 B | `A817F71D33027AA6F2C85D9551C2E47DEF766FAD928387FAC1454FE9C844E554` |
-| `TechWriter_1.29.4_x64-portable.zip` | 42,579,085 B | `88AD6EEEC7216174217007F90D56BC5DA6680DE0449E6399E91DFD99883408EB` |
-| `SHA256SUMS-v1.29.4.txt` | 284 B | `24E6E01BEF1360D75C0DFAB3402C71094D5CCF088D1A9A67549191AB378FFD37` |
+| `TechWriter_1.29.5_x64-setup.exe` | 36589794 B | `B3D2B7F7030374C84CC92C87B70215A084D25ADCA8107DB4F6A886665053ACB7` |
+| `TechWriter_1.29.5_x64-portable.zip` | 42583507 B | `89B7678E7D536A23BE6A4650B204AFDD5BEED1C42607AF2E39B2EE04D43A7C2A` |
+| `SHA256SUMS-v1.29.5.txt` | 284 B | `DCB416DDEA0F17161DA3D207E436B3BF1E54BDD6F2093821F0F704BC10218BA1` |
 
-- 安装版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.4/TechWriter_1.29.4_x64-setup.exe>
-- 便携版直链：<https://github.com/xydd945/TechWrite/releases/download/v1.29.4/TechWriter_1.29.4_x64-portable.zip>
-- 校验值文件：<https://github.com/xydd945/TechWrite/releases/download/v1.29.4/SHA256SUMS-v1.29.4.txt>
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.29.4>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.4>
-- Gitee 安装版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/TechWriter_1.29.4_x64-setup.exe>
-- Gitee 便携版直链：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/TechWriter_1.29.4_x64-portable.zip>
-- Gitee 校验值文件：<https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/SHA256SUMS-v1.29.4.txt>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.29.5>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.5>
 
-上一个版本 v1.29.3（安装版 36,601,642 B / 便携版 42,579,147 B，SHA256 见 [`docs/reports/2026-12-08-1.29.3-发布说明.md`](docs/reports/2026-12-08-1.29.3-发布说明.md) §5）仍可在两个平台的 Releases 页下载。
+上一个版本 v1.29.4 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
