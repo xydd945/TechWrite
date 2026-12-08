@@ -574,6 +574,87 @@ body.reg-dragging,body.reg-dragging *{cursor:grabbing!important;user-select:none
 .reg-table-item.drop-before,.reg-group-head.drop-before{box-shadow:inset 0 2px 0 var(--accent)}
 .reg-table-item.drop-after,.reg-group-head.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
 .reg-group.drop-inside{outline:2px dashed var(--accent);outline-offset:-2px}
+/* ---------- 寄存器面板：列表 / 地址映射视图（v1.31.0） ---------- */
+.reg-viewbar{display:flex;align-items:center;gap:8px;padding:7px 10px 0}
+.reg-view-switch{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden;flex:0 0 auto}
+.reg-view-switch button{border:0;border-right:1px solid var(--line);background:var(--paper);color:var(--ink-faint);
+  cursor:pointer;font:600 10.5px/1 var(--font-serif);padding:5px 9px;letter-spacing:.03em}
+.reg-view-switch button:last-child{border-right:0}
+.reg-view-switch button:hover{color:var(--accent);background:var(--accent-bg)}
+.reg-view-switch button.is-active{color:var(--accent);background:var(--accent-bg);box-shadow:inset 0 -2px 0 var(--accent)}
+.reg-view-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.reg-view-tip{margin-left:auto;font-size:calc(9.5px * var(--panel-scale, 1));color:var(--ink-faint);white-space:nowrap}
+.reg-map{padding:6px;display:flex;flex-direction:column;gap:2px}
+.reg-map.hidden{display:none}
+.reg-map-head{display:flex;align-items:center;gap:6px;padding:3px 4px 6px;flex-wrap:wrap}
+.reg-map-range{font:600 10px/1.4 var(--font-mono);color:var(--ink-soft);letter-spacing:.02em}
+.reg-map-meta{font-size:calc(9.5px * var(--reg-scale,1));color:var(--ink-faint)}
+.reg-map-overlap-chip{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));line-height:1.5;color:#9a3412;
+  background:#ffedd5;border:1px solid #fdba74;border-radius:2px;padding:0 4px;white-space:nowrap}
+.reg-map-block{position:relative;display:flex;gap:6px;border:1px solid var(--line-soft);border-radius:4px;
+  background:var(--paper);overflow:hidden;cursor:pointer;transition:border-color .12s,background .12s}
+.reg-map-block:hover{border-color:var(--accent);background:var(--paper-2)}
+.reg-map-block.is-overlap{border-color:#c2410c;box-shadow:inset 3px 0 0 #c2410c}
+.reg-map-bar{flex:0 0 5px;background:var(--line);transition:background .12s}
+.reg-map-block:hover .reg-map-bar{background:var(--accent)}
+.reg-map-block.is-overlap .reg-map-bar{background:#c2410c}
+.reg-map-block-body{flex:1;min-width:0;padding:6px 7px 7px}
+.reg-map-group-jump{display:flex;align-items:baseline;gap:6px;width:100%;border:0;background:none;
+  cursor:pointer;text-align:left;padding:0 0 4px;border-radius:2px;min-width:0}
+.reg-map-group-jump:hover .reg-map-block-name{color:var(--accent)}
+.reg-map-group-jump:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.reg-map-block-name{font-size:calc(12px * var(--reg-scale,1));font-weight:700;color:var(--ink);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.reg-map-block-range{font:10px/1.4 var(--font-mono);color:var(--ink-soft);white-space:nowrap}
+.reg-map-block-count{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint);white-space:nowrap}
+.reg-map-overlap-badge{display:inline-block;margin:0 0 4px;font-size:calc(9px * var(--reg-scale,1));
+  line-height:1.5;color:#9a3412;background:#ffedd5;border:1px solid #fdba74;border-radius:2px;padding:0 4px}
+.reg-map-tables{display:flex;flex-direction:column;gap:1px}
+.reg-map-table-jump{display:flex;align-items:baseline;gap:6px;border:0;background:none;cursor:pointer;
+  text-align:left;padding:3px 5px;border-radius:2px;border-left:2px solid transparent;min-width:0}
+.reg-map-table-jump:hover{background:var(--accent-bg);border-left-color:var(--accent)}
+.reg-map-table-jump:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.reg-map-table-jump.is-unknown{opacity:.72}
+.reg-map-table-name{font-size:calc(11px * var(--reg-scale,1));color:var(--ink-soft);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.reg-map-table-range{font:9.5px/1.4 var(--font-mono);color:var(--ink-faint);white-space:nowrap}
+.reg-map-table-count{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint);white-space:nowrap}
+.reg-map-gap{display:flex;align-items:center;gap:6px;padding:1px 4px 1px 7px}
+.reg-map-gap-line{flex:0 0 2px;align-self:stretch;min-height:12px;border-left:2px dashed var(--line);
+  margin-left:2px}
+.reg-map-gap-label{font:9px/1.4 var(--font-mono);color:var(--ink-faint);padding:1px 0}
+.reg-map-unknown{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.reg-map-unknown-head{display:flex;align-items:baseline;gap:6px;padding:0 4px 3px}
+.reg-map-unknown-title{font-size:calc(10.5px * var(--reg-scale,1));font-weight:700;color:var(--ink-soft)}
+.reg-map-unknown-count{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint)}
+.reg-map-unknown-tip{font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint);line-height:1.6;padding:0 4px 4px}
+.reg-map-unknown-item{display:flex;align-items:baseline;gap:6px;width:100%;border:0;background:none;
+  cursor:pointer;text-align:left;padding:4px 6px;border-radius:2px;min-width:0}
+.reg-map-unknown-item:hover{background:var(--paper-2)}
+.reg-map-unknown-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.reg-map-unknown-name{font-size:calc(11px * var(--reg-scale,1));color:var(--ink);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.reg-map-unknown-reason{font-size:calc(9px * var(--reg-scale,1));color:#9a3412;white-space:nowrap}
+.reg-map-unknown-meta{margin-left:auto;font-size:calc(9px * var(--reg-scale,1));color:var(--ink-faint);white-space:nowrap}
+/* ---------- 文档寄存器块折叠（v1.31.0）：默认折叠字段表与位域图 ---------- */
+.regmap-reg-toggle{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;
+  margin:0 4px 0 0;padding:0;border:1px solid transparent;border-radius:2px;background:none;
+  color:var(--ink-faint);cursor:pointer;font:10px/1 var(--font-mono);vertical-align:middle}
+.regmap-reg-toggle:hover{color:var(--accent);background:var(--accent-bg);border-color:var(--line-soft)}
+.regmap-reg-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.regmap-reg-summary{display:none;font-size:calc(10px * var(--reg-scale,1));color:var(--ink-faint);
+  padding:1px 0 4px;letter-spacing:.02em}
+.regmap-register.is-collapsed .regmap-reg-summary{display:block}
+.regmap-register.is-collapsed > .regmap-fields,
+.regmap-register.is-collapsed > .regmap-graphic,
+.regmap-register.is-collapsed > .regmap-no-fields{display:none}
+/* 打印强制展开：导出的 PDF/打印件保留完整字段表与位域图 */
+@media print{
+  .regmap-register.is-collapsed > .regmap-fields{display:table!important}
+  .regmap-register.is-collapsed > .regmap-graphic,
+  .regmap-register.is-collapsed > .regmap-no-fields{display:block!important}
+  .regmap-reg-summary,.regmap-reg-toggle{display:none!important}
+}
 .term-filter{flex:1;min-width:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);
   border-radius:3px;padding:6px 8px;font:12px/1.4 var(--font-serif)}
 .term-filter:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
@@ -2035,6 +2116,26 @@ body.term-resizing{cursor:ns-resize;user-select:none}
   max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--paper);transform:none}
 .calc-view-host .calc-modal.calc-docked .calc-head{cursor:default}
 .calc-view-host .calc-modal.calc-docked .calc-head::after{content:'';}
+/* ---------- 计算器铺满面板（v1.31.0）：停靠面板 / 侧栏计算器视图始终 100% 填充，
+   内容按 flex 分配：显示区吃剩余高度，进制/位网格/键盘固定在底部，只有内容区可滚。 ---------- */
+.dock-host-calc .dock-pane-body,
+.calc-view-host{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
+.dock-host-calc .dock-pane-body > #calc-modal.calc-modal,
+.calc-view-host > #calc-modal.calc-modal{position:static;inset:auto;transform:none;
+  flex:1 1 auto;min-height:0;width:100%;max-width:none;height:auto;max-height:none;margin:0;
+  border:0;border-radius:0;box-shadow:none;background:var(--paper-2)}
+.dock-host-calc .dock-pane-body > #calc-modal .calc-body,
+.calc-view-host > #calc-modal .calc-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.dock-host-calc .dock-pane-body > #calc-modal .fpga-pane,
+.calc-view-host > #calc-modal .fpga-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#calc-modal .win-calc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+#calc-modal .win-display{flex:1 1 auto;min-height:56px;max-height:none;justify-content:flex-end;overflow:auto}
+#calc-modal .win-bases,#calc-modal .win-bits{flex:0 0 auto}
+#calc-modal .win-keys{flex:0 0 auto;margin-top:auto}
+@media print{
+  .dock-host-calc .dock-pane-body > #calc-modal.calc-modal,
+  .calc-view-host > #calc-modal.calc-modal{position:static;box-shadow:none}
+}
 .pdf-actions{display:flex;gap:8px;justify-content:center;padding:6px 0 12px}
 .pdf-actions button{font:inherit;padding:4px 12px;border:1px solid var(--line);border-radius:6px;
   background:var(--paper-2);color:var(--ink);cursor:pointer}
@@ -2044,6 +2145,28 @@ body.term-resizing{cursor:ns-resize;user-select:none}
 #code-lines{white-space:pre;text-align:right;overflow:hidden;
   padding:14px 8px 40px;line-height:1.75;
   font-family:var(--font-mono);font-size:calc(13.5px * var(--editor-scale))}
+/* ---------- 面板阴影分层（v1.31.0）：停靠组 < 浮动窗 < 弹窗 / 终端面板 ----------
+   统一走主题变量：亮色主题用暖灰双层投影，暗色主题加强并改用黑底，避免暗色下阴影发灰。
+   hover/active 不做阴影过渡（直接换值），拉 sash / 窗口 resize 期间由
+   body.sash-dragging / body.window-resizing 统一关 transition。 */
+:root{
+  --panel-shadow:0 1px 2px rgba(60,40,20,.06),0 2px 10px rgba(60,40,20,.09);
+  --float-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10);
+  --dialog-shadow:0 20px 60px var(--shadow),0 2px 8px rgba(60,40,20,.10);
+  --term-shadow:0 -6px 18px var(--shadow),0 -1px 0 var(--line-soft);
+}
+[data-theme="dark"]{
+  --panel-shadow:0 1px 2px rgba(0,0,0,.42),0 2px 10px rgba(0,0,0,.34);
+  --float-shadow:0 6px 20px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.45);
+  --dialog-shadow:0 20px 60px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.45);
+  --term-shadow:0 -6px 18px rgba(0,0,0,.50),0 -1px 0 var(--line-soft);
+}
+/* 停靠组卡片阴影在下方「停靠布局」段的卡片规则里合并声明（同一选择器保持单条规则） */
+/* 终端面板（经典底部/侧边与停靠宿主内同一套 token） */
+.terminal-panel{box-shadow:var(--term-shadow)}
+/* 设置 / 帮助等弹窗（.reg-modal 家族）用最外层阴影 */
+.reg-modal{box-shadow:var(--dialog-shadow)}
+
 /* ---------- 1.27 停靠布局（dockview-core 8.11.1，本地 vendor / 完全离线） ----------
    规格：docs/reports/2026-12-07-停靠布局重构需求规格.md B.1/B.3/C 章 + D.1 H7
    - #tabbar 保留（停靠下仍可切换已打开文档）；工具条进 tabbar 右侧 .dock-tools 槽位，不覆盖内容
@@ -2095,7 +2218,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
   --dv-edge-dock-indicator-color:var(--accent);
   --dv-floating-border:1px solid var(--line);
   --dv-floating-group-border:1px solid var(--line);
-  --dv-floating-box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10);
+  --dv-floating-box-shadow:var(--float-shadow);
   --dv-floating-titlebar-height:24px;
   --dv-floating-titlebar-radius:11px;
   --dv-floating-group-dragging-opacity:.94;
@@ -2146,7 +2269,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
    只隐藏叶视图时容器视图仍会在间隔正中画一条线（用户报的「间隔中间的线」）。 */
 .dock-root .dv-view::before{display:none}
 .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){box-sizing:border-box;
-  border:0;border-radius:12px;overflow:hidden}
+  border:0;border-radius:12px;overflow:hidden;box-shadow:var(--panel-shadow)}
 
 /* sash：视觉 4px、命中区 8px（B.3），拖拽不淡入淡出（H7） */
 .dock-root .dv-split-view-container>.dv-sash-container>.dv-sash{background:transparent;transition:none}
@@ -2167,7 +2290,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
    圆角由标题栏（上两角 11px）与内容层 .dv-grid-view（下两角 11px）各自承载 ——
    这样 vendor 的 8 向 resize 手柄仍能满命中（内层裁切 + 容器可见，与 VS Code 同构）。 */
 .dock-root .dv-resize-container{border:1px solid var(--line);border-radius:12px;overflow:visible;
-  box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10);animation:none;transition:none}
+  box-shadow:var(--float-shadow);animation:none;transition:none}
 .dock-root .dv-resize-container.dv-resize-container-dragging{opacity:.94}
 /* 标题栏上两角 = 12−1 同心；内边距给面板名与 × 留位 */
 .dock-root .dv-floating-titlebar{position:relative;overflow:hidden;
@@ -2198,8 +2321,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
   overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* 活动浮窗强调（t20 C.1#9）：边框 accent + 1px inset，不动 z 序与聚焦 */
 .dock-root .dv-resize-container[data-float-active="1"]{border-color:var(--accent);
-  box-shadow:0 4px 16px rgba(15,23,42,.16),0 1px 3px rgba(15,23,42,.10),
-    inset 0 0 0 1px var(--accent-bg)}
+  box-shadow:var(--float-shadow),inset 0 0 0 1px var(--accent-bg)}
 .dock-root .dv-resize-container[data-float-active="1"] .dock-float-name{color:var(--accent)}
 /* ⑤ 防误触：浮动态标签的关闭 ×（20×20 热区与「按住标签拖动」完全重叠）不再显示；
    关闭入口改为标题栏右侧 hover 按钮（下方）+ 标题栏右键菜单（dock.js） */
@@ -2331,6 +2453,10 @@ body.sash-dragging .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating)
 body.sash-dragging .dock-root .dock-pane-body,
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
 body.sash-dragging .dock-root .dv-sash{background:var(--accent)}
+/* 拉 sash 期间：阴影/圆角/标签条只换值不补间（与 window-resizing 同一套降载策略） */
+body.sash-dragging .dock-root *,
+body.sash-dragging .dock-root *::before,
+body.sash-dragging .dock-root *::after{transition:none!important;animation:none!important}
 /* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
 body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */

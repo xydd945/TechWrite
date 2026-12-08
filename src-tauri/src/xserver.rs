@@ -119,6 +119,35 @@ pub fn status(state: &XServerState) -> XServerStatus {
     }
 }
 
+/// VcXsrv 启动参数。默认开启 GLX（Vivado/Qt 等 GUI 需要）；`disable_glx` 仅用于
+/// GLX 初始化失败机器的兜底重试（纯软件 X 转发仍可用，但 Qt/OpenGL 程序可能受限）。
+fn vcxsrv_args(log: &std::path::Path, disable_glx: bool) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = [":0", "-multiwindow", "-ac", "-listen", "tcp", "-logfile"]
+        .iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+    args.push(log.as_os_str().to_os_string());
+    if disable_glx {
+        args.push("-nowgl".into());
+    }
+    args
+}
+
+/// 等 X Server 监听 6000（最多 8 秒）；进程提前退出视为失败。
+fn wait_listening(state: &XServerState) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < deadline {
+        if port_listening() {
+            return true;
+        }
+        if !state.alive() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    false
+}
+
 pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStatus, String> {
     if state.alive() && port_listening() {
         return Ok(status(state));
@@ -132,43 +161,37 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     let log = work.join("vcxsrv.log");
     let tmp = work.join("tmp");
 
-    let child = Command::new(&exe)
-        .args([
-            ":0",
-            "-multiwindow",
-            "-ac",
-            "-listen",
-            "tcp",
-            "-logfile",
-        ])
-        .arg(&log)
-        .arg("-nowgl")
-        .env("TEMP", &tmp)
-        .env("TMP", &tmp)
-        .current_dir(&dir)
-        .spawn()
-        .map_err(|e| format!("启动 X Server 失败：{e}"))?;
-    *state.lock() = Some(child);
-
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while Instant::now() < deadline {
-        if port_listening() {
+    /* 先按默认（GLX 开启）启动；某些显卡驱动下 GLX 初始化会失败，再退回 `-nowgl`。
+       Vivado/Qt 一类程序需要 GLX，之前的 `-nowgl` 是“能连上但打不开窗口”的根因。 */
+    let mut last_detail = String::new();
+    for disable_glx in [false, true] {
+        let child = Command::new(&exe)
+            .args(vcxsrv_args(&log, disable_glx))
+            .env("TEMP", &tmp)
+            .env("TMP", &tmp)
+            .current_dir(&dir)
+            .spawn();
+        let child = match child {
+            Ok(child) => child,
+            Err(err) => {
+                last_detail = format!("启动 X Server 失败：{err}");
+                continue;
+            }
+        };
+        *state.lock() = Some(child);
+        if wait_listening(state) {
             let mut st = status(state);
             st.binary = Some(exe.display().to_string());
             return Ok(st);
         }
-        if !state.alive() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(120));
+        last_detail = format!(
+            "X Server 未能监听 6000（{}，日志：{}）",
+            if disable_glx { "GLX 回退模式" } else { "GLX 模式" },
+            log.display()
+        );
+        state.stop();
     }
-    let mut st = status(state);
-    st.binary = Some(exe.display().to_string());
-    st.detail = format!(
-        "X Server 未能监听 6000（日志：{}）",
-        log.display()
-    );
-    Err(st.detail)
+    Err(last_detail)
 }
 
 #[tauri::command]
@@ -198,4 +221,32 @@ pub fn xserver_stop(state: tauri::State<'_, XServerState>) -> XServerStatus {
     st.detail = "X Server 已停止".to_string();
     crate::log_line("xserver stopped");
     st
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vcxsrv_args;
+
+    fn args_text(disable_glx: bool) -> Vec<String> {
+        vcxsrv_args(std::path::Path::new("logs/vcxsrv.log"), disable_glx)
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn default_args_enable_glx_and_keep_logfile() {
+        let args = args_text(false);
+        assert!(!args.iter().any(|arg| arg == "-nowgl"), "默认必须启用 GLX（Vivado/Qt 需要）");
+        assert!(args.iter().any(|arg| arg == "-ac"), "必须关闭 X 访问控制");
+        assert!(args.iter().any(|arg| arg == "-logfile"), "必须显式指定日志文件");
+        assert!(args.iter().any(|arg| arg.ends_with("vcxsrv.log")), "日志路径应追加在 -logfile 之后");
+    }
+
+    #[test]
+    fn fallback_args_disable_glx() {
+        let args = args_text(true);
+        assert!(args.iter().any(|arg| arg == "-nowgl"), "回退模式应加 -nowgl");
+        assert!(args.iter().any(|arg| arg == "-ac"), "回退模式仍锁定访问控制");
+    }
 }

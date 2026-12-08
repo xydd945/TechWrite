@@ -1508,7 +1508,22 @@
     uiZoom = Math.max(0.5, Math.min(2, uiZoom));
     applyUiZoom(uiZoom, false);
     /* Ctrl+滚轮：悬停在正文表格上只缩放这张表（50%–200%，按文档 + 表序持久化）；
-       其余位置仍是整界面缩放。 */
+       其余位置按「当前鼠标所在区域」路由（VS Code 口径，v1.31.0）：
+         编辑区 / 渲染视图 / 正文 → 编辑区缩放（applyUiZoom）
+         终端面板 → 终端字号（terminal.js 自己的 wheel 监听负责，这里不抢）
+         寄存器面板 → 寄存器字号（font-size.js 的 SF.fontSize.setReg，未提供则不缩放）
+         其他面板（文件/大纲/参考/图谱/Git/工具等）→ 不做任何缩放
+       region 之外的旧行为（一律 applyUiZoom）已删除。 */
+    function wheelZoomRegion(target) {
+      if (!target || !target.closest) return '';
+      if (target.closest('#terminal-panel, #terminal-view-panel')) return 'terminal';
+      if (target.closest('#registers-panel')) return 'registers';
+      if (target.closest('#workspace, #viewer-pane, #main, .dock-host-editor')) return 'editor';
+      return '';
+    }
+    function zoomStep(deltaY) {
+      return deltaY > 0 ? -0.1 : 0.1;
+    }
     function tableZoomStorageKey() {
       return 'techwriter.table-zoom:' + ((current && current.path) || '');
     }
@@ -1562,8 +1577,21 @@
         setTableZoom(table, (parseFloat(table.style.zoom) || 1) + (event.deltaY > 0 ? -0.1 : 0.1));
         return;
       }
-      event.preventDefault();
-      applyUiZoom(uiZoom + (event.deltaY > 0 ? -0.1 : 0.1), true);
+      var region = wheelZoomRegion(event.target);
+      if (region === 'editor') {
+        event.preventDefault();
+        applyUiZoom(uiZoom + zoomStep(event.deltaY), true);
+        return;
+      }
+      if (region === 'registers') {
+        /* 寄存器字号走 font-size.js 的 setReg（寄存器任务提供）；未提供时保持原生滚动，不做全局缩放 */
+        var setReg = SF.fontSize && SF.fontSize.setReg;
+        if (typeof setReg !== 'function' || typeof SF.fontSize.reg !== 'function') return;
+        event.preventDefault();
+        setReg(SF.fontSize.reg() + (event.deltaY > 0 ? -1 : 1));
+        return;
+      }
+      /* terminal：由 terminal.js 的 wheel 监听调字号；其他面板：不缩放、不 preventDefault */
     }, { passive: false });
     var tableZoomTimer = 0;
     var tableZoomObserver = new MutationObserver(function () {
@@ -1574,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.30.4';
+  var appVersionLabel = 'v1.31.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -1734,6 +1762,7 @@
       chromeRaf = requestAnimationFrame(function () {
         chromeRaf = 0;
         if (view !== 'wysiwyg') return;
+        if (resizeBusy()) { resizeDeferrer.request(); return; }   /* 拖拽中只置 dirty */
         outline.updateActive();
         updateStickyHead();
         updateProgress();
@@ -1745,6 +1774,8 @@
     bindScrollRoot(scheduleEditorScrollbar);
     window.addEventListener('resize', scheduleEditorScrollbar);
     window.addEventListener('resize', function () {
+      /* 连续拉伸期间打 .window-resizing 标记：重活压到 120ms 空闲后一次做完。 */
+      noteWindowResize();
       relayoutFloatingUiSoon();
       if (view === 'wysiwyg') scheduleChromeUpdate();
       if (window.innerWidth > 1000) {
@@ -1752,20 +1783,16 @@
         document.body.classList.remove('rb-open');
       }
     });
+    /* 拉分隔条结束：dock.js 广播 sf:sash-drag-end（含 8s 兜底恢复路径），
+       这里立刻排一次收尾；拖拽期间所有尺寸变化只置 dirty。 */
+    document.addEventListener('sf:sash-drag-end', function () {
+      resizeDeferrer.request();
+    });
     /* 只用观察顶部栏与正文区域尺寸变化，重算跳转偏移与大纲高亮。 */
     if (window.ResizeObserver) {
-      var layoutRaf = 0;
       var layoutObserver = new ResizeObserver(function () {
-        if (layoutRaf) return;
-        layoutRaf = requestAnimationFrame(function () {
-          layoutRaf = 0;
-          syncJumpOffset();
-          invalidateStickyPositions();
-          stickyFitDirty = true;
-          if (view === 'wysiwyg') updateStickyHead();
-          if (view === 'wysiwyg') outline.updateActive();
-          scheduleEditorScrollbar();
-        });
+        /* 不再在 RO 回调里逐帧跑重活：置脏后由 resizeDeferrer 在拖拽结束/空闲时收尾。 */
+        resizeDeferrer.request();
       });
       ['appbar', 'tabbar', 'workspace'].forEach(function (id) {
         var el = document.getElementById(id);
@@ -2245,6 +2272,8 @@
         keyPrefix: current.path || ''
       });
     }
+    /* v1.31.0：寄存器块默认折叠字段表与位域图（状态按文档 + 寄存器键持久化） */
+    decorateDocRegisters();
     renderSections(true);
     refreshTermHighlights();
     invalidateStickyHeadings();
@@ -2273,6 +2302,7 @@
         keyPrefix: current.path || ''
       });
     }
+    decorateDocRegisters();
     previewMd = md;
     refreshTermHighlights();
     scheduleEditorScrollbar();
@@ -5427,26 +5457,272 @@
     box.appendChild(list);
     return box;
   }
+  /* ---------- 寄存器面板视图：列表 / 地址映射（v1.31.0） ---------- */
+  var regView = 'list';
+  var regMapData = null;
+  try {
+    if (window.SF && SF.regmapMap) regView = SF.regmapMap.readRegView(window.localStorage);
+  } catch (e) { regView = 'list'; }
+
+  function regMapApi() {
+    return window.SF && SF.regmapMap ? SF.regmapMap : null;
+  }
+  function regFormatAddress(value) {
+    var api = regMapApi();
+    if (api && api.formatAddress) return api.formatAddress(value);
+    return isFinite(value) ? '0x' + Number(value).toString(16).toUpperCase() : '—';
+  }
+  function setRegView(view) {
+    regView = view === 'map' ? 'map' : 'list';
+    var api = regMapApi();
+    if (api && api.writeRegView) {
+      try { api.writeRegView(window.localStorage, regView); } catch (e) { /* ignore */ }
+    }
+    renderRegisters();
+  }
+  function syncRegView() {
+    var mapActive = regView === 'map';
+    var tree = document.getElementById('reg-tree');
+    var map = document.getElementById('reg-map');
+    if (tree) tree.classList.toggle('hidden', mapActive);
+    if (map) map.classList.toggle('hidden', !mapActive);
+    SF.$$('#registers-panel [data-reg-view]').forEach(function (button) {
+      var pressed = button.getAttribute('data-reg-view') === regView;
+      button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      button.classList.toggle('is-active', pressed);
+    });
+    var empty = document.getElementById('registers-empty');
+    if (!empty) return;
+    var message = '';
+    if (!isEditable()) message = '请先打开一份 Markdown 文档';
+    else if (!regGroups.length) message = '当前文档还没有寄存器组，点击「+ 组」创建';
+    else if (mapActive && regMapData && !regMapData.blocks.length && !regMapData.unknown.length) {
+      message = '没有可绘制的寄存器地址：请给寄存器组或寄存器表填写基地址';
+    }
+    if (message) {
+      if (empty.textContent !== message) empty.textContent = message;
+      empty.style.display = 'block';
+    } else {
+      empty.style.display = 'none';
+    }
+  }
+  /* 块高按「地址跨度 + 寄存器数量」双因素估算（对数压缩，避免大跨度把整页撑开） */
+  function regMapBlockHeight(block) {
+    var span = Math.max(1, block.end - block.start + 1);
+    var bySpan = Math.log(span + 1) / Math.LN2 * 7;
+    var byCount = Math.sqrt(Math.max(1, block.registerCount)) * 9;
+    return Math.round(Math.max(30, Math.min(180, 18 + bySpan + byCount)));
+  }
+  function regMapBlockNode(block) {
+    var node = regEl('div', 'reg-map-block' + (block.overlap ? ' is-overlap' : ''));
+    node.setAttribute('data-group-id', block.id);
+    node.setAttribute('data-group-key', block.key);
+    var bar = regEl('div', 'reg-map-bar');
+    bar.style.height = regMapBlockHeight(block) + 'px';
+    node.appendChild(bar);
+    var body = regEl('div', 'reg-map-block-body');
+    var jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'reg-map-group-jump';
+    jump.setAttribute('data-reg-map-jump', 'group');
+    jump.setAttribute('data-group-id', block.id);
+    jump.setAttribute('data-group-key', block.key);
+    var rangeText = regFormatAddress(block.start) + ' – ' + regFormatAddress(block.end);
+    jump.title = block.name + '\n基地址 ' + regFormatAddress(block.base) +
+      '\n范围 ' + rangeText +
+      '\n' + block.tableCount + ' 表 · ' + block.registerCount + ' 个寄存器';
+    jump.appendChild(regEl('span', 'reg-map-block-name', block.name));
+    jump.appendChild(regEl('span', 'reg-map-block-range', rangeText));
+    jump.appendChild(regEl('span', 'reg-map-block-count',
+      block.tableCount + ' 表 · ' + block.registerCount + ' 个'));
+    body.appendChild(jump);
+    if (block.overlap) {
+      var badge = regEl('span', 'reg-map-overlap-badge', '地址重叠');
+      badge.title = '与「' + (block.overlapWith || []).join('」「') + '」的地址区间重叠';
+      body.appendChild(badge);
+    }
+    var tables = regEl('div', 'reg-map-tables');
+    (block.tables || []).forEach(function (table) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'reg-map-table-jump' + (table.start == null ? ' is-unknown' : '');
+      row.setAttribute('data-reg-map-jump', 'table');
+      row.setAttribute('data-group-id', block.id);
+      row.setAttribute('data-group-key', block.key);
+      if (table.id) row.setAttribute('data-table-id', table.id);
+      row.setAttribute('data-table-key', table.key);
+      var tableRange = table.start == null
+        ? '地址未知'
+        : regFormatAddress(table.start) + ' – ' + regFormatAddress(table.end);
+      row.title = table.name + '\n' + tableRange + '\n' + table.registerCount + ' 个寄存器';
+      row.appendChild(regEl('span', 'reg-map-table-name', table.name));
+      row.appendChild(regEl('span', 'reg-map-table-range', tableRange));
+      row.appendChild(regEl('span', 'reg-map-table-count', table.registerCount + ' 项'));
+      tables.appendChild(row);
+    });
+    if (tables.children.length) body.appendChild(tables);
+    node.appendChild(body);
+    return node;
+  }
+  function regMapGapNode(gap) {
+    var node = regEl('div', 'reg-map-gap');
+    node.title = '地址空隙 ' + regFormatAddress(gap.start) + ' – ' + regFormatAddress(gap.end) +
+      '（' + gap.size + ' 字节）';
+    node.appendChild(regEl('span', 'reg-map-gap-line'));
+    node.appendChild(regEl('span', 'reg-map-gap-label',
+      regFormatAddress(gap.start) + ' ↕ ' + regFormatAddress(gap.end) +
+      ' · 间隙 ' + gap.size + ' 字节'));
+    return node;
+  }
+  function regMapUnknownNode(groups) {
+    var node = regEl('div', 'reg-map-unknown');
+    var head = regEl('div', 'reg-map-unknown-head');
+    head.appendChild(regEl('span', 'reg-map-unknown-title', '地址未知'));
+    head.appendChild(regEl('span', 'reg-map-unknown-count', groups.length + ' 组'));
+    node.appendChild(head);
+    node.appendChild(regEl('div', 'reg-map-unknown-tip',
+      '这些组缺少可解析的基地址，未画入地址空间；在组或寄存器表上填写基地址后会自动出现。'));
+    groups.forEach(function (group) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'reg-map-unknown-item';
+      row.setAttribute('data-reg-map-jump', 'group');
+      row.setAttribute('data-group-id', group.id);
+      row.setAttribute('data-group-key', group.key);
+      row.title = group.name + '\n' + group.reason + '\n' +
+        group.tableCount + ' 表 · ' + group.registerCount + ' 个寄存器';
+      row.appendChild(regEl('span', 'reg-map-unknown-name', group.name));
+      row.appendChild(regEl('span', 'reg-map-unknown-reason', group.reason));
+      row.appendChild(regEl('span', 'reg-map-unknown-meta',
+        group.tableCount + ' 表 · ' + group.registerCount + ' 个'));
+      node.appendChild(row);
+    });
+    return node;
+  }
+  function renderRegMap() {
+    var host = document.getElementById('reg-map');
+    regMapData = null;
+    if (!host) return;
+    host.innerHTML = '';
+    if (!isEditable() || !regGroups.length) return;
+    var api = regMapApi();
+    if (!api || !api.buildAddressMap) return;
+    var data = api.buildAddressMap(regGroups);
+    regMapData = data;
+    if (!data.blocks.length && !data.unknown.length) return;
+    if (data.blocks.length) {
+      var head = regEl('div', 'reg-map-head');
+      head.appendChild(regEl('span', 'reg-map-range',
+        '地址 ' + regFormatAddress(data.min) + ' – ' + regFormatAddress(data.max)));
+      head.appendChild(regEl('span', 'reg-map-meta',
+        data.blocks.length + ' 组 · ' + data.registerCount + ' 个寄存器'));
+      if (data.hasOverlap) {
+        var overlap = regEl('span', 'reg-map-overlap-chip', '地址重叠');
+        overlap.title = '有寄存器组的地址区间互相重叠，点击组标题可定位到正文核对';
+        head.appendChild(overlap);
+      }
+      host.appendChild(head);
+    }
+    data.blocks.forEach(function (block, index) {
+      host.appendChild(regMapBlockNode(block));
+      for (var i = 0; i < data.gaps.length; i++) {
+        if (data.gaps[i].afterIndex === index) {
+          host.appendChild(regMapGapNode(data.gaps[i]));
+          break;
+        }
+      }
+    });
+    if (data.unknown.length) host.appendChild(regMapUnknownNode(data.unknown));
+  }
+  function onRegMapClick(event) {
+    if (!event.target || !event.target.closest) return;
+    var button = event.target.closest('[data-reg-map-jump]');
+    if (!button) {
+      /* 点块内空白也跳到该组：块/行的可点击区域不局限于标题与表名 */
+      var block = event.target.closest('.reg-map-block');
+      if (!block) return;
+      event.preventDefault();
+      jumpToRegisterTarget({
+        groupKey: block.getAttribute('data-group-key') || '',
+        groupId: block.getAttribute('data-group-id') || ''
+      });
+      return;
+    }
+    event.preventDefault();
+    jumpToRegisterTarget({
+      tableKey: button.getAttribute('data-table-key') || '',
+      groupKey: button.getAttribute('data-group-key') || '',
+      groupId: button.getAttribute('data-group-id') || '',
+      tableId: button.getAttribute('data-table-id') || ''
+    });
+  }
+  function findRegDocTarget(tableKey, groupKey) {
+    if (!doc) return null;
+    if (tableKey) {
+      var tables = SF.$$('[data-regmap-table-key]', doc);
+      for (var i = 0; i < tables.length; i++) {
+        if (tables[i].getAttribute('data-regmap-table-key') === tableKey) return tables[i];
+      }
+    }
+    if (groupKey) {
+      var groups = SF.$$('[data-regmap-group-key]', doc);
+      for (var j = 0; j < groups.length; j++) {
+        if (groups[j].getAttribute('data-regmap-group-key') === groupKey) return groups[j];
+      }
+    }
+    return null;
+  }
+  function flashRegTarget(element) {
+    if (!element || !element.classList) return;
+    element.classList.remove('regmap-flash');
+    void element.offsetWidth;
+    element.classList.add('regmap-flash');
+    setTimeout(function () { element.classList.remove('regmap-flash'); }, 1400);
+  }
+  async function jumpToRegisterTarget(target) {
+    if (!target) return;
+    /* 地址映射：优先按 data-regmap-table-key / data-regmap-group-key 定位（与文档渲染一一对应），
+       键失配时退回按数据 id 定位，行为与列表树一致。 */
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    captureNavLocation();
+    if (view !== 'wysiwyg') await setView('wysiwyg');
+    var element = findRegDocTarget(target.tableKey, target.groupKey);
+    if (!element && target.groupId) {
+      jumpToRegister(target.groupId, target.tableId || null);
+      return;
+    }
+    if (!element) {
+      SF.toast('未在正文中找到该寄存器内容，可能已被删除或尚未渲染');
+      return;
+    }
+    element.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+    flashRegTarget(element);
+  }
+  /* 文档渲染出的寄存器块折叠增强（按钮注入 + localStorage 状态恢复；打印由 CSS 展开） */
+  function decorateDocRegisters() {
+    var api = regMapApi();
+    if (!api || !api.enhanceDocRegisters) return;
+    var storage = null;
+    try { storage = window.localStorage; } catch (e) { storage = null; }
+    var options = { path: (current && current.path) || '', storage: storage };
+    [doc, preview].forEach(function (root) {
+      if (!root || !root.querySelector) return;
+      if (!root.querySelector('.regmap-register')) return;
+      /* 已全部装饰过就跳过：MutationObserver 在输入时也会触发，避免每次按键全量扫描 */
+      if (!root.querySelector('.regmap-register:not([data-sf-reg-collapse-key])')) return;
+      api.enhanceDocRegisters(root, options);
+    });
+  }
+
   function renderRegTree() {
     var tree = document.getElementById('reg-tree');
-    var empty = document.getElementById('registers-empty');
     if (!tree) return;
     tree.innerHTML = '';
-    if (!isEditable()) {
-      if (empty) {
-        empty.style.display = 'block';
-        empty.textContent = '请先打开一份 Markdown 文档';
-      }
+    if (!isEditable() || !regGroups.length) {
+      renderRegMap();
+      syncRegView();
       return;
     }
-    if (!regGroups.length) {
-      if (empty) {
-        empty.style.display = 'block';
-        empty.textContent = '当前文档还没有寄存器组，点击「+ 组」创建';
-      }
-      return;
-    }
-    if (empty) empty.style.display = 'none';
     var fragment = document.createDocumentFragment();
     var entries = regGroups.map(function (group, index) {
       return { group: group, index: index, interval: regGroupAddressInterval(group) };
@@ -5468,6 +5744,8 @@
       fragment.appendChild(regGroupNode(entry.group, overlaps[index]));
     });
     tree.appendChild(fragment);
+    renderRegMap();
+    syncRegView();
   }
   function commitRegisters(message) {
     if (!isEditable()) return;
@@ -6566,6 +6844,26 @@
       }
     });
     tree.addEventListener('drop', onRegDrop);
+    var mapView = document.getElementById('reg-map');
+    if (mapView) mapView.addEventListener('click', onRegMapClick);
+    var viewSwitch = document.querySelector('#registers-panel .reg-view-switch');
+    if (viewSwitch) {
+      viewSwitch.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-reg-view]') : null;
+        if (!button) return;
+        event.preventDefault();
+        setRegView(button.getAttribute('data-reg-view'));
+      });
+    }
+    /* 文档内容变化（regmap 重渲染/编辑）后补注入折叠按钮；enhance 幂等，不产生额外变更 */
+    if (window.MutationObserver && doc) {
+      var decorateTimer = 0;
+      new window.MutationObserver(function () {
+        clearTimeout(decorateTimer);
+        decorateTimer = setTimeout(decorateDocRegisters, 120);
+      }).observe(doc, { childList: true, subtree: true });
+    }
+    decorateDocRegisters();
     document.getElementById('btn-reg-group-add').addEventListener('click', function () {
       openRegGroupEditor(null);
     });
@@ -11541,8 +11839,112 @@
     if (editorScrollRaf) return;
     editorScrollRaf = requestAnimationFrame(function () {
       editorScrollRaf = 0;
+      /* 拖拽/连续拉伸中不测量：syncEditorScrollbar 要读 scrollHeight / clientHeight /
+         scrollTop，在 337KB 正文上等于每帧一次强制同步布局；留给收尾统一算。 */
+      if (resizeBusy()) { resizeDeferrer.request(); return; }
       syncEditorScrollbar();
     });
+  }
+
+  /* ---------- resize 热路径降载调度（sash 拖拽 / 窗口连续拉伸） ----------
+     dock.js 拉分隔条时给 body 加 .sash-dragging（松手移除），本文件在窗口连续
+     resize 时加 .window-resizing（120ms 空闲移除）。这两个阶段里 ResizeObserver 与
+     scroll 事件每帧都会来，而 syncJumpOffset / updateStickyHead / outline.updateActive /
+     滚动条测量都要读 getBoundingClientRect / scrollHeight —— 在 337KB 正文
+     （99 图 / 141 表）上等于每帧一次强制同步布局，这是拉面板卡顿的主因。
+     统一收口到一个 deferrer：
+       - 拖拽中 request() 只置 dirty + rAF 合帧，不执行重活（rAF 回调检测到忙时
+         只挂一个 120ms 空闲兜底，防 pointerup 丢失）；
+       - 拖拽结束（dock.js 广播 sf:sash-drag-end）或空闲后跑一次全量收尾；
+       - rAF / 计时器 / 收尾函数都可注入，tools/test-resize-perf.js 用假函数计数。
+     读写顺序：先让 updateStickyHead / outline.updateActive 读布局，再写
+     --sf-jump-offset，最后把滚动条测量排到下一帧，避免「写样式后立刻读布局」。 */
+  var resizeCatchUps = 0;
+  function createResizeDeferrer(options) {
+    var opts = options || {};
+    var isBusy = opts.isBusy || function () { return false; };
+    var run = opts.run || function () {};
+    var raf = opts.requestFrame || function (fn) { return window.requestAnimationFrame(fn); };
+    var setT = opts.setTimeout || function (fn, ms) { return window.setTimeout(fn, ms); };
+    var clearT = opts.clearTimeout || function (id) { window.clearTimeout(id); };
+    var idleMs = opts.idleMs || 120;
+    var dirty = false;
+    var frame = 0;
+    var idle = 0;
+
+    function armIdle() {
+      if (idle) return;
+      idle = setT(function () {
+        idle = 0;
+        if (isBusy()) { armIdle(); return; }
+        fire();
+      }, idleMs);
+    }
+    function fire() {
+      if (idle) { clearT(idle); idle = 0; }
+      if (!dirty) return;
+      dirty = false;
+      run();
+    }
+    function request() {
+      dirty = true;
+      if (frame) return;
+      frame = raf(function () {
+        frame = 0;
+        if (isBusy()) { armIdle(); return; }
+        fire();
+      });
+    }
+    function flushNow() {
+      if (isBusy()) { request(); return; }
+      fire();
+    }
+    return {
+      request: request,
+      flushNow: flushNow,
+      isDirty: function () { return dirty; },
+      pending: function () { return !!(frame || idle); }
+    };
+  }
+
+  /* 拖拽/连续拉伸中：dock.js 的 .sash-dragging + 本文件的 .window-resizing */
+  function resizeBusy() {
+    var body = document.body;
+    if (!body || !body.classList) return false;
+    return body.classList.contains('sash-dragging') ||
+      body.classList.contains('window-resizing');
+  }
+
+  /* 结束后的一次性收尾（原先 ResizeObserver rAF 回调里的全套重活） */
+  function runResizeCatchUp() {
+    resizeCatchUps += 1;
+    invalidateStickyPositions();
+    stickyFitDirty = true;
+    if (view === 'wysiwyg') {
+      updateStickyHead();
+      outline.updateActive();
+    }
+    syncJumpOffset();
+    scheduleEditorScrollbar();
+  }
+
+  var resizeDeferrer = createResizeDeferrer({
+    isBusy: resizeBusy,
+    run: runResizeCatchUp
+  });
+
+  var windowResizeTimer = 0;
+  /* 窗口连续拉伸（非 sash）：打 .window-resizing 标记，让 deferrer 把重活压到拉伸
+     结束后的 120ms。这里只切 class、不做布局读写；阴影/过渡降载由 CSS 侧按这个类负责。 */
+  function noteWindowResize() {
+    var body = document.body;
+    if (body && body.classList) body.classList.add('window-resizing');
+    if (windowResizeTimer) window.clearTimeout(windowResizeTimer);
+    windowResizeTimer = window.setTimeout(function () {
+      windowResizeTimer = 0;
+      if (body && body.classList) body.classList.remove('window-resizing');
+      resizeDeferrer.request();
+    }, 120);
   }
   function bindEditorScrollbar() {
     if (!editorScrollbarEl || !editorScrollThumb || editorScrollbarEl.getAttribute('data-bound')) return;
@@ -15293,6 +15695,13 @@
     getView: function () { return view; },
     /* PKG-2/2.9：停靠启停换了滚动根，滚动监听必须重绑（dock.js enable/disable 调用） */
     rebindDocScroll: function () { rebindDocScroll(); },
+    /* 拖拽/resize 热路径降载：deferrer 工厂 + 收尾计数（tools/test-resize-perf.js 用注入的
+       假 rAF/计时器验证「拖拽中不跑重活、结束恰好一次收尾、rAF 合并」）。 */
+    resizePerf: {
+      createDeferrer: createResizeDeferrer,
+      isBusy: function () { return resizeBusy(); },
+      stats: function () { return { catchUps: resizeCatchUps, pending: resizeDeferrer.pending() }; }
+    },
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,

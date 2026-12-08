@@ -95,8 +95,12 @@ ck('①.6', '图例 pointer-events:none（不遮挡 canvas 交互）', /pointer-
 /* ---------- ② 浮动框 ---------- */
 const resizeRule = cssRule('.dock-root .dv-resize-container');
 ck('②.1', '浮窗容器 border-radius 12px（t20 C.3）', /border-radius:\s*12px/.test(resizeRule), resizeRule.slice(0, 120));
-const shadows = (resizeRule.match(/rgba?\([^)]*\)/g) || []).length;
-ck('②.2', '浮窗阴影为双层（box-shadow 含 2 组 rgba）', /box-shadow:/.test(resizeRule) && shadows >= 2, 'rgbaCount=' + shadows);
+/* v1.31.0：阴影改为主题 token --float-shadow（双层仍然是硬指标，断言落到 token 定义上） */
+const floatShadowVar = (CSS.match(/--float-shadow:([^;]+);/) || [])[1] || '';
+const shadows = (floatShadowVar.match(/rgba?\([^)]*\)/g) || []).length;
+ck('②.2', '浮窗阴影为双层（.dv-resize-container 引用 --float-shadow，token 含 2 组 rgba）',
+  /box-shadow:var\(--float-shadow\)/.test(resizeRule) && shadows >= 2,
+  'token=' + floatShadowVar.trim() + ' rgbaCount=' + shadows);
 ck('②.3', '标题栏上圆角局部变量 11px（同心 12−1，不动全局 --dv-border-radius:0）',
   /--dv-floating-titlebar-radius:\s*11px/.test(CSS) && /\.dv-floating-titlebar\{[^}]*border-top-left-radius:var\(--dv-floating-titlebar-radius,11px\)/.test(CSS), '');
 ck('②.4', 'dock.js 定义 FLOAT_INSET=16 且落点用 dockArea()/四边内缩（t20 C.0/C.2#1）',
@@ -187,6 +191,50 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
   !/(浮窗|浮动)[\s\S]{0,120}撤销|撤销[\s\S]{0,120}(浮窗|浮动)/.test(CHANGELOG + REL1281),
   'checked CHANGELOG.md + 1.28.1 发布说明');
 
+/* ---------- ⑥ v1.31.0：编辑区标题条隐藏 / 面板阴影分层 / Ctrl+滚轮区域路由 ---------- */
+/* ⑥.1：编辑区组的 30px 标签条（页面上「中间的标题栏」）改用 dockview 官方 group.header.hidden 隐藏，
+   且只对「组内恰好只有 editor 面板且非浮动态」生效，其他面板组标签条保留。 */
+ck('⑥.1', 'dock.js：编辑区组标签条走 group.header.hidden，且只对「组内仅 editor + 非浮动态」生效',
+  /function syncEditorHeader\(/.test(DOCK) && /group\.header/.test(DOCK) && /header\.hidden = want/.test(DOCK) &&
+  /if \(panels\.length !== 1\) return false/.test(DOCK) && /panels\[0\]\.id !== 'editor'/.test(DOCK) &&
+  /type === 'floating'/.test(DOCK), '');
+ck('⑥.2', 'CSS 无「全局隐藏标签条」规则（.dv-tabs-and-actions-container 不被 display:none 一刀切）',
+  !/\.dv-tabs-and-actions-container[^{]*\{[^}]*display:\s*none/.test(CSS), '');
+const SHADOW_TOKENS = ['panel-shadow', 'float-shadow', 'dialog-shadow', 'term-shadow'];
+function shadowTokenBlock(selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = CSS.match(new RegExp(escaped + '\\{([^}]*--panel-shadow[^}]*)\\}'));
+  return m ? m[1] : '';
+}
+const lightShadow = shadowTokenBlock(':root');
+const darkShadow = shadowTokenBlock('[data-theme="dark"]');
+const missingLight = SHADOW_TOKENS.filter((t) => !new RegExp('--' + t + '\\s*:').test(lightShadow));
+const missingDark = SHADOW_TOKENS.filter((t) => !new RegExp('--' + t + '\\s*:').test(darkShadow));
+ck('⑥.3', '阴影 token 4 层（panel/float/dialog/term）:root 定义 + 暗色主题全量覆盖',
+  missingLight.length === 0 && missingDark.length === 0,
+  JSON.stringify({ light: lightShadow.slice(0, 200), dark: darkShadow.slice(0, 200), missingLight, missingDark }));
+ck('⑥.3b', '阴影主题感知：暗色主题用黑底阴影（与亮色暖灰不同）',
+  /\[data-theme="dark"\]\{[^}]*--panel-shadow:[^}]*rgba\(0,0,0/.test(CSS) &&
+  /:root\{[^}]*--panel-shadow:[^}]*rgba\(60,40,20/.test(CSS), '');
+const shadowUse = {
+  /* 停靠组阴影合并在卡片规则里（同一选择器只有一条规则，避免与 test-dock-cards 的 C3 冲突） */
+  docked: (function () {
+    const m = CSS.match(/\.dock-root \.dv-view>\.dv-groupview:not\(\.dv-groupview-floating\)\{([^}]*)\}/);
+    return !!m && /box-shadow:var\(--panel-shadow\)/.test(m[1]);
+  })(),
+  floating: /\.dock-root \.dv-resize-container\{[^}]*box-shadow:var\(--float-shadow\)/.test(CSS),
+  floatingVar: /--dv-floating-box-shadow:var\(--float-shadow\)/.test(CSS),
+  dialog: /\.reg-modal\{box-shadow:var\(--dialog-shadow\)\}/.test(CSS),
+  terminal: /\.terminal-panel\{box-shadow:var\(--term-shadow\)\}/.test(CSS)
+};
+ck('⑥.4', '停靠组/浮动窗(含 --dv-floating-box-shadow)/设置帮助弹窗/终端面板统一引用阴影 token',
+  shadowUse.docked && shadowUse.floating && shadowUse.floatingVar && shadowUse.dialog && shadowUse.terminal,
+  JSON.stringify(shadowUse));
+ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + body.sash-dragging 关闭全部过渡）',
+  /\.dv-split-view-container>\.dv-sash-container>\.dv-sash\{background:transparent;transition:none\}/.test(CSS) &&
+  /body\.sash-dragging \.dock-root \*[^{]*\{transition:none!important;animation:none!important\}/.test(CSS) &&
+  /--dv-active-sash-transition-duration:0s/.test(CSS), '');
+
 /* ---------- jsdom 动态部分 ---------- */
 (async function main() {
   const app = boot({ dock: true });
@@ -206,6 +254,69 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
     pointerEvents: win.getComputedStyle(legend).pointerEvents
   } : { exists: false };
   ck('①.7', 'jsdom：图例存在且 font-size 计算值 12px', dynamic.legend.exists && /12px/.test(dynamic.legend.fontSize), JSON.stringify(dynamic.legend));
+
+  /* ⑥ v1.31.0 动态：编辑区组标签条隐藏 / 其他组保留 / Ctrl+滚轮区域路由 */
+  const dockApiNow = (function () { try { return win.SF.dock._api(); } catch (e) { return null; } })();
+  const dockGroupsNow = (dockApiNow && dockApiNow.groups) || [];
+  const tabsBox = (g) => (g && g.element ? g.element.querySelector(':scope > .dv-tabs-and-actions-container') : null);
+  const editorGroupNow = dockGroupsNow.filter((g) => (g.panels || []).some((p) => p.id === 'editor'))[0];
+  const otherGroupsNow = dockGroupsNow.filter((g) => g !== editorGroupNow);
+  dynamic.editorHeader = {
+    hasGroup: !!editorGroupNow,
+    headerHidden: editorGroupNow ? !!editorGroupNow.header.hidden : null,
+    tabsDisplay: editorGroupNow && tabsBox(editorGroupNow) ? win.getComputedStyle(tabsBox(editorGroupNow)).display : null,
+    contentDisplay: editorGroupNow ? win.getComputedStyle(editorGroupNow.element.querySelector(':scope > .dv-content-container')).display : null,
+    others: otherGroupsNow.map((g) => ({
+      panels: (g.panels || []).map((p) => p.id).join(','),
+      headerHidden: !!g.header.hidden,
+      tabsDisplay: tabsBox(g) ? win.getComputedStyle(tabsBox(g)).display : null
+    })),
+    api: win.SF.dock.editorHeader ? win.SF.dock.editorHeader() : null,
+    appTabs: !!doc.querySelector('#tabbar #tabs'),
+    appSaveStatus: !!doc.querySelector('#tabbar #save-status')
+  };
+  ck('⑥.10', 'jsdom：编辑区组标签条已隐藏（header.hidden=true / display:none），正文容器仍可见；其余 ≥4 组标签条保留',
+    dynamic.editorHeader.hasGroup && dynamic.editorHeader.headerHidden === true && dynamic.editorHeader.tabsDisplay === 'none' &&
+    dynamic.editorHeader.contentDisplay !== 'none' && dynamic.editorHeader.others.length >= 4 &&
+    dynamic.editorHeader.others.every((r) => r.headerHidden === false && r.tabsDisplay !== 'none') &&
+    !!dynamic.editorHeader.api && dynamic.editorHeader.api.hidden === true, JSON.stringify(dynamic.editorHeader));
+  ck('⑥.11', 'jsdom：文档标签仍在 app 标题栏 #tabs，#save-status 仍在 app 标题栏（编辑区标签条隐藏不波及它们）',
+    dynamic.editorHeader.appTabs && dynamic.editorHeader.appSaveStatus,
+    JSON.stringify({ tabs: dynamic.editorHeader.appTabs, saveStatus: dynamic.editorHeader.appSaveStatus }));
+
+  const scaleValue = () => String(win.getComputedStyle(doc.documentElement).getPropertyValue('--editor-scale') || '').trim();
+  function ctrlWheel(el, deltaY) {
+    if (!el) return { fired: false, prevented: null };
+    const ev = new win.WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: deltaY });
+    el.dispatchEvent(ev);
+    return { fired: true, prevented: ev.defaultPrevented };
+  }
+  const wheelStart = scaleValue();
+  const wheelEditor = ctrlWheel(doc.getElementById('workspace'), -100);
+  await app.sleep(160);
+  const wheelAfterEditor = scaleValue();
+  const regFontBefore = win.SF.fontSize && win.SF.fontSize.reg ? win.SF.fontSize.reg() : null;
+  const wheelRegisters = ctrlWheel(doc.getElementById('registers-panel'), -100);
+  await app.sleep(160);
+  const wheelAfterRegisters = scaleValue();
+  const regFontAfter = win.SF.fontSize && win.SF.fontSize.reg ? win.SF.fontSize.reg() : null;
+  const wheelFiles = ctrlWheel(doc.getElementById('files-panel'), 100);
+  await app.sleep(160);
+  const wheelAfterFiles = scaleValue();
+  ctrlWheel(doc.getElementById('workspace'), 100);      /* 还原编辑区缩放，避免影响后续用例 */
+  await app.sleep(120);
+  const wheelRestored = scaleValue();
+  dynamic.wheelRouting = {
+    wheelStart, wheelAfterEditor, wheelAfterRegisters, wheelAfterFiles, wheelEditor, wheelRegisters, wheelFiles, wheelRestored,
+    regFontBefore, regFontAfter,
+    setRegApi: !!(win.SF.fontSize && typeof win.SF.fontSize.setReg === 'function')
+  };
+  ck('⑥.12', 'jsdom：Ctrl+滚轮只缩编辑区（--editor-scale 变化）；寄存器面板只缩寄存器字号且不缩编辑区；文件面板不缩放也不 preventDefault',
+    wheelEditor.prevented === true && wheelAfterEditor !== wheelStart &&
+    wheelRegisters.prevented === true && wheelAfterRegisters === wheelAfterEditor &&
+    regFontAfter !== regFontBefore &&
+    wheelFiles.prevented === false && wheelAfterFiles === wheelAfterEditor,
+    JSON.stringify(dynamic.wheelRouting));
 
   /* 浮动框：先激活一个可浮动面板（编辑区 noFloatEntry），再点工具条「浮动」 */
   const floatTab = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab')).filter((t) => /参考|终端|计算器|AI 助手/.test(t.textContent || ''))[0];
@@ -231,6 +342,22 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
     dynamic.float.exists && /12px/.test(dynamic.float.borderRadius || '') && dynamic.float.titlebar && dynamic.float.closeBtn &&
     dynamic.float.closeOpacity === '0' && dynamic.float.closePE === 'none', JSON.stringify(dynamic.float));
   sk('⑤.6', 'jsdom：浮动态标签关闭动作已隐藏（jsdom 计算 display=flex，静态规则 ⑤.1 已 PASS；vendor 层叠需真机）', 'tabAction.display=' + dynamic.float.tabAction);
+
+  /* ⑥.13：浮动态不隐藏标题条（编辑区组只在非浮动态隐藏） */
+  const groupsAfterFloat = (function () { try { return win.SF.dock._api().groups || []; } catch (e) { return []; } })();
+  const floatGroupsNow = groupsAfterFloat.filter((g) => g.api && g.api.location && g.api.location.type === 'floating');
+  const editorGroupAfterFloat = groupsAfterFloat.filter((g) => (g.panels || []).some((p) => p.id === 'editor'))[0];
+  dynamic.floatHeaders = {
+    floats: floatGroupsNow.map((g) => ({
+      panels: (g.panels || []).map((p) => p.id).join(','),
+      headerHidden: !!g.header.hidden,
+      tabsDisplay: tabsBox(g) ? win.getComputedStyle(tabsBox(g)).display : null
+    })),
+    editorHidden: editorGroupAfterFloat ? !!editorGroupAfterFloat.header.hidden : null
+  };
+  ck('⑥.13', 'jsdom：浮动态组标题条保留（header.hidden=false），编辑区组仍隐藏（只在非浮动态隐藏）',
+    floatGroupsNow.length > 0 && dynamic.floatHeaders.floats.every((r) => r.headerHidden === false) &&
+    dynamic.floatHeaders.editorHidden === true, JSON.stringify(dynamic.floatHeaders));
 
   /* 关闭按钮可关闭（点击后 floats 减少） + toast 文案 */
   const snapBefore = (function () { try { return win.SF.dock.getLayoutSnapshot(); } catch (e) { return null; } })();

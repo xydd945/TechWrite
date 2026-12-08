@@ -425,3 +425,74 @@ tr.acc-rsvd .regmap-field-bits{border-left-color:var(--reg-rsvd)!important}
   .regmap-bit-scroll{overflow:visible}
   .regmap-bit-inner{min-width:0!important}
 }
+
+/* ==========================================================================
+   大文档渲染降载（SpaceFibre 337KB / 99 图 / 141 表场景）
+   只负责「渲染/样式层」：不改 DOM、不删内容、不截断 Markdown，图号与 #fig-* 跳转、
+   查找、复制、标注都照常工作（content-visibility 只影响 layout/paint 的时机）。
+   ========================================================================== */
+
+/* ---------- 离屏内容不参与 layout/paint ----------
+   content-visibility:auto 让视口外的块跳过重排与绘制：拉 sash 改编辑区宽度、滚动长
+   文档时，只有视口附近的块参与 layout（99 图 + 141 表的文档这是最大的一笔开销）。
+   contain-intrinsic-size 用「auto + 平均高度」：未渲染时先按平均值占位，渲染过一次后
+   浏览器记住真实尺寸（auto 前缀 = 记住上次尺寸），避免滚动条随图片加载大幅跳动。
+   作用域限定 article#doc / article#preview：单文件导出的 <article> 没有这两个 id，
+   而 doc-theme.css 会被 exporter.js 内联进导出 HTML，因此导出件与打印件不受影响；
+   将来若有人给导出件补 id，@media print 段也会兜底回 visible。
+   figure / table / pre 用后代选择器：buildFigures 会把顶层表格包进 figure.sf-fig，
+   表格的跳过由 figure 承担；这一层同时兜住提示块等容器里的表格（寄存器位域表
+   .regmap-fields 例外，它是位域图内部结构，跳过会破坏对齐）。 */
+article#doc figure, article#preview figure,
+article#doc table:not(.regmap-fields), article#preview table:not(.regmap-fields),
+article#doc pre, article#preview pre,
+article#doc .regmap, article#preview .regmap,
+article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1"]{
+  content-visibility:auto;
+}
+article#doc figure, article#preview figure{contain-intrinsic-size:auto 380px}
+article#doc table:not(.regmap-fields), article#preview table:not(.regmap-fields){
+  contain-intrinsic-size:auto 220px}
+article#doc pre, article#preview pre{contain-intrinsic-size:auto 150px}
+article#doc .regmap, article#preview .regmap{contain-intrinsic-size:auto 460px}
+article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1"]{
+  contain-intrinsic-size:auto 96px}
+
+/* c-v 自带 paint containment（按盒子裁切内容）。figure 的「图片/表格/电路」角标本来用
+   translateY(-100%) 悬在 figure 盒外，会被裁掉；这里给 figure 让出 14px 上内边距把角标
+   收进盒内（角标高 13.5px），角标与图的相对位置不变。只在屏幕态生效，打印不需要角标。 */
+@media screen{
+  article#doc > figure.sf-fig, article#preview > figure.sf-fig{padding-top:14px}
+  article#doc > figure.sf-fig::after, article#preview > figure.sf-fig::after{transform:none}
+}
+
+/* 打印 / 分页必须内容完整：被跳过的块在分页时会按占位尺寸切页，这里逐条覆盖回 visible。 */
+@media print{
+  article#doc figure, article#preview figure,
+  article#doc table:not(.regmap-fields), article#preview table:not(.regmap-fields),
+  article#doc pre, article#preview pre,
+  article#doc .regmap, article#preview .regmap,
+  article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1"]{
+    content-visibility:visible;
+    contain-intrinsic-size:none;
+  }
+}
+
+/* ---------- 拉 sash / 窗口拉伸期间的正文降载 ----------
+   dock.js 在拖动分隔条时给 body 加 .sash-dragging（松手即移除），窗口边缘拉伸时加
+   .window-resizing。这两个瞬间每一帧都要重排整篇正文，阴影/过渡/动画会把每帧的
+   paint 再放大一档，这里在正文上统一关掉（含伪元素），松手立即恢复。
+   app.css 对 .dock-root 已有同策略，但 box-shadow 与非停靠布局不在其覆盖面；限定
+   article 也避免波及标签条/面板边框等界面框架。导出件不会出现这两个 body 类。 */
+body.sash-dragging article,
+body.sash-dragging article *,
+body.sash-dragging article *::before,
+body.sash-dragging article *::after,
+body.window-resizing article,
+body.window-resizing article *,
+body.window-resizing article *::before,
+body.window-resizing article *::after{
+  transition:none!important;
+  animation:none!important;
+  box-shadow:none!important;
+}

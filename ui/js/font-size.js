@@ -1,7 +1,9 @@
-/* 字号设置（v1.29.5）：面板字号 / 寄存器字号。
+/* 字号设置（v1.29.5，v1.31.0 调整）：
  * - 面板字号：停靠面板正文（文件树、术语、参考等）的统一字号
- * - 寄存器字号：寄存器图形与表格
- * 通过 CSS 变量 --panel-font-size / --reg-font-size 生效，localStorage 持久化。 */
+ * - 寄存器字号：寄存器图形与表格；设置里的滑块 + 寄存器面板上的 Ctrl+滚轮（VS Code 口径）
+ * 通过 CSS 变量 --panel-font-size / --reg-font-size 生效，localStorage 持久化。
+ * 寄存器面板不再注入缩放按钮：app.js 的滚轮区域路由在确认 SF.fontSize.setReg
+ * 存在后调用它；不存在时保持原生滚动（feature-detect 兼容）。 */
 window.SF = window.SF || {};
 
 (function () {
@@ -72,52 +74,28 @@ window.SF = window.SF || {};
       }).observe(dlg, { attributes: true, attributeFilter: ['class'] });
     }
   }
-  /* 寄存器图缩放：在寄存器面板工具条注入 − / 100% / +，直接调 --reg-font-size */
-  function bindRegZoom() {
-    var panel = document.getElementById('registers-panel');
-    if (!panel || panel.getAttribute('data-zoom-bound')) return;
-    panel.setAttribute('data-zoom-bound', '1');
-    var tools = panel.querySelector('.reg-tools');
-    if (!tools) return;
-    var box = document.createElement('span');
-    box.className = 'reg-zoom';
-    box.setAttribute('role', 'group');
-    box.setAttribute('aria-label', '寄存器图缩放');
-    box.innerHTML = '<button type="button" data-zoom="-1" title="缩小寄存器图">−</button>' +
-      '<span class="reg-zoom-val"></span>' +
-      '<button type="button" data-zoom="1" title="放大寄存器图">+</button>';
-    var val = box.querySelector('.reg-zoom-val');
-    function paint() {
-      var reg = read(REG_KEY, REG_DEFAULT, REG_MIN, REG_MAX);
-      if (val) val.textContent = Math.round(reg / REG_DEFAULT * 100) + '%';
-    }
-    box.addEventListener('click', function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest('[data-zoom]') : null;
-      if (!btn) return;
-      e.preventDefault();
-      var cur = read(REG_KEY, REG_DEFAULT, REG_MIN, REG_MAX);
-      save(REG_KEY, clamp(cur + Number(btn.getAttribute('data-zoom')), REG_MIN, REG_MAX, REG_DEFAULT));
-      apply();
-      paint();
-    });
-    tools.appendChild(box);
-    paint();
+  /* 寄存器面板不再注入 − / 100% / + 按钮（v1.31.0）：
+     字号只由设置里的滑块与面板上的 Ctrl+滚轮改变，滚轮由 app.js 的区域路由调用 setReg。 */
+  function setReg(value) {
+    var next = clamp(value, REG_MIN, REG_MAX, REG_DEFAULT);
+    save(REG_KEY, next);
+    apply();
+    return next;
   }
-  function watchRegZoom() {
-    var panel = document.getElementById('registers-panel');
-    if (!panel) return;
-    if (window.MutationObserver) {
-      new window.MutationObserver(bindRegZoom).observe(panel, { childList: true, subtree: true });
-    }
-    bindRegZoom();
+  function bumpReg(delta) {
+    var step = Number(delta);
+    if (!isFinite(step)) step = 0;
+    return setReg(read(REG_KEY, REG_DEFAULT, REG_MIN, REG_MAX) + step);
   }
 
-  document.addEventListener('DOMContentLoaded', function () { init(); watchRegZoom(); });
+  document.addEventListener('DOMContentLoaded', function () { init(); });
   if (document.readyState !== 'loading') init();
 
   window.SF.fontSize = {
     panel: function () { return read(PANEL_KEY, PANEL_DEFAULT, PANEL_MIN, PANEL_MAX); },
     reg: function () { return read(REG_KEY, REG_DEFAULT, REG_MIN, REG_MAX); },
+    setReg: setReg,
+    bumpReg: bumpReg,
     apply: apply
   };
 })();

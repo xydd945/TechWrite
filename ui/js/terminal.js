@@ -22,6 +22,7 @@ window.SF.terminal = (function () {
     lastKind: 'local',
     menuOpen: false,
     themeObserver: null,
+    rectObserver: null,
     fitTimer: 0,
     dock: 'bottom',
     floating: null
@@ -29,6 +30,7 @@ window.SF.terminal = (function () {
   var els = {};
   var FONT_FAMILY = "'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace";
   var FONT_SIZE = 13;
+  var LINE_HEIGHT = 1.2;
   var FONT_KEY = 'sf-desk-term-font';
   var FONT_MIN = 9, FONT_MAX = 22;
   function termFont() {
@@ -354,46 +356,105 @@ window.SF.terminal = (function () {
     handle.addEventListener('pointercancel', stop);
   }
 
-  /* 用等宽字体测量一个字符单元；容器不可见 / 无布局（测试环境）时退回默认 80×24。 */
-  function measureCell(host) {
+  /* 用等宽字体测量一个字符单元：字号 / 行高必须取该条目的 xterm 公共 options，
+     否则 Ctrl+滚轮缩放后仍按固定 13px 量字宽，列数偏多、行会超出可视宽度被裁切。
+     容器不可见 / 无布局（测试环境）时退回 8px 宽、字号×行高 高的估算值。 */
+  function measureCell(host, fontSize, lineHeight) {
+    var size = fontSize > 0 ? fontSize : FONT_SIZE;
+    var line = lineHeight > 0 ? lineHeight : LINE_HEIGHT;
     var width = 8;
-    var height = FONT_SIZE * 1.35;
+    var height = Math.max(6, size * line);
     try {
       var probe = document.createElement('span');
       probe.textContent = 'WWWWWWWWWW';
-      probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;' +
-        'font:' + FONT_SIZE + 'px ' + FONT_FAMILY;
+      probe.style.position = 'absolute';
+      probe.style.left = '-9999px';
+      probe.style.top = '0';
+      probe.style.visibility = 'hidden';
+      probe.style.whiteSpace = 'pre';
+      probe.style.fontFamily = FONT_FAMILY;
+      probe.style.fontSize = size + 'px';
+      probe.style.lineHeight = (size * line) + 'px';
       (host || document.body).appendChild(probe);
       var rect = probe.getBoundingClientRect();
       (host || document.body).removeChild(probe);
       if (rect && rect.width > 0) width = rect.width / 10;
       if (rect && rect.height > 0) height = rect.height;
-    } catch (err) {}
+    } catch (err) { /* ignore */ }
     return {
       width: width > 3 ? width : 8,
-      height: height > 6 ? height : FONT_SIZE * 1.35
+      height: height > 6 ? height : Math.max(6, size * line)
     };
+  }
+
+  /* 终端容器（#terminal-body）的内边距：CSS 改了不用再同步代码里的魔数；
+     取不到计算值（jsdom / 无样式表）时退回 app.css 的 padding:4px 6px。 */
+  function hostPadding(host) {
+    var pad = { top: 4, right: 6, bottom: 4, left: 6 };
+    try {
+      var cs = window.getComputedStyle(host);
+      var top = parseFloat(cs.paddingTop);
+      var right = parseFloat(cs.paddingRight);
+      var bottom = parseFloat(cs.paddingBottom);
+      var left = parseFloat(cs.paddingLeft);
+      if (isFinite(top)) pad.top = top;
+      if (isFinite(right)) pad.right = right;
+      if (isFinite(bottom)) pad.bottom = bottom;
+      if (isFinite(left)) pad.left = left;
+    } catch (err) { /* ignore */ }
+    return pad;
+  }
+
+  /* 把终端实例高度对齐到 rows × cellHeight：xterm 的 .xterm / .xterm-viewport 都是
+     height:100%，实例比「行数×行高」高时 viewport 高于缓冲内容，滚动条滑块与光标位置随之
+     错位（字号缩放 / 拖拽面板后最明显）。只缩不放，多出的像素交给面板背景。 */
+  function alignViewportHeight(entry, rows, cell, availH) {
+    if (!entry || !entry.el || !cell || !rows || !availH) return;
+    var target = Math.round(rows * cell.height);
+    if (target <= 0 || target > availH) return;
+    var css = target + 'px';
+    if (entry.el.style.height === css) return;
+    entry.el.style.height = css;
   }
 
   function fitEntry(entry) {
     if (!entry || !entry.term) return;
+    var term = entry.term;
     var host = els.body || document.body;
     var width = host && host.clientWidth ? host.clientWidth : 0;
     var height = host && host.clientHeight ? host.clientHeight : 0;
-    var cell = measureCell(host);
-    var cols = width > 0 ? Math.max(20, Math.floor((width - 12) / cell.width)) : 80;
-    var rows = height > 0 ? Math.max(4, Math.floor((height - 8) / cell.height)) : 24;
+    /* 量不到布局（面板隐藏 / 标签页 display:none）时什么都不做：
+       不要在这里退回 80×24，否则会把 pty 改小、也会冲掉用户视口。 */
+    if (width <= 0 || height <= 0) return;
+    var font = term.options && term.options.fontSize ? term.options.fontSize : termFont();
+    var lineHeight = term.options && term.options.lineHeight > 0 ? term.options.lineHeight : LINE_HEIGHT;
+    var cell = measureCell(host, font, lineHeight);
+    var pad = hostPadding(host);
+    var availW = width - pad.left - pad.right;
+    var availH = height - pad.top - pad.bottom;
+    var cols = Math.max(20, Math.floor(availW / cell.width));
+    var rows = Math.max(4, Math.floor(availH / cell.height));
+    /* 先按新行数对齐实例高度，再 resize：xterm 在 resize 时就会按最终容器高度
+       重算 viewport 与滚动条，不会先按旧高度画一帧。 */
+    alignViewportHeight(entry, rows, cell, availH);
     /* 记录重排前的滚动位置：resize 后按原位置重新同步一次，
        否则 xterm 的滚动条 thumb 可能停留在旧高度（字号缩放/拖拽面板后位置与显示对不上）。 */
-    var buf = entry.term.buffer && entry.term.buffer.active;
+    var buf = term.buffer && term.buffer.active;
     var atBottom = !buf || buf.viewportY >= buf.baseY;
     var keepY = buf ? buf.viewportY : 0;
-    try { entry.term.resize(cols, rows); } catch (err) {}
+    try { term.resize(cols, rows); } catch (err) {}
     try {
-      if (atBottom) entry.term.scrollToBottom();
-      else entry.term.scrollToLine(keepY);
+      if (atBottom) {
+        /* 贴底就跟着走：内容超出可视区时最后一行始终贴在可视区最底端（VS Code 行为） */
+        term.scrollToBottom();
+      } else {
+        /* 用户主动上翻过：保持其视口；折行后缓冲变短时把行号夹回新的合法范围 */
+        var baseY = term.buffer && term.buffer.active ? term.buffer.active.baseY : 0;
+        keepY = Math.max(0, Math.min(baseY, keepY));
+        term.scrollToLine(keepY);
+      }
       /* 重绘可视区：让 xterm 按新的行列数重算滚动条轨道与滑块 */
-      if (entry.term.refresh && rows > 0) entry.term.refresh(0, rows - 1);
+      if (term.refresh && rows > 0) term.refresh(0, rows - 1);
     } catch (err) {}
   }
 
@@ -495,7 +556,7 @@ window.SF.terminal = (function () {
         rows: 24,
         fontFamily: FONT_FAMILY,
         fontSize: termFont(),
-        lineHeight: 1.2,
+        lineHeight: LINE_HEIGHT,
         cursorBlink: true,
         scrollback: 5000,
         theme: themeNow()
@@ -679,6 +740,14 @@ window.SF.terminal = (function () {
     if (state.themeObserver || typeof window.MutationObserver !== 'function') return;
     state.themeObserver = new window.MutationObserver(function () { applyTheme(); });
     state.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+
+  /* 容器自身尺寸变化（拖停靠分隔条 / 切视图 / 面板显隐）也重排：
+     ResizeObserver 不可用时靠既有的 resize / sf:dock-panel-shown 事件。 */
+  function watchContainer() {
+    if (state.rectObserver || typeof window.ResizeObserver !== 'function' || !els.body) return;
+    state.rectObserver = new window.ResizeObserver(function () { scheduleFit(); });
+    try { state.rectObserver.observe(els.body); } catch (err) { state.rectObserver = null; }
   }
 
   function findTermByLocal(termId) {
@@ -926,6 +995,7 @@ window.SF.terminal = (function () {
     bindTermEvents();
     refreshMenu();
     watchTheme();
+    watchContainer();
     /* 停靠布局：面板由隐藏转可见时重新 fit（C.9/F-18）。事件驱动，不引入定时器轮询。 */
     document.addEventListener('sf:dock-panel-shown', function (event) {
       var detail = event && event.detail;

@@ -1,5 +1,22 @@
 # 变更记录
 
+## 2026-12-09 · v1.31.0
+
+> 8 项 UI 改造（参考 VS Code 面板/编辑器行为）+ X11 GLX 修复 + 大文档拖拽性能优化。团队执行：terminal-agent / chrome-agent / registers-agent / perf-agent + captain 集成。
+
+- 优化：**取消编辑区 dock 组的 30px 标签条**（VS Code `workbench.editor.showTabs=none`），文档标签仍用 app 标题栏 `#tabs`，`已保存/未保存` 由 `#save-status` 在标题栏显示；其他面板标签条与浮窗标题条保留（`ui/js/dock.js`）。
+- 优化：**面板阴影分层**——新增 `--panel-shadow` / `--float-shadow` / `--dialog-shadow` / `--term-shadow`（暗色主题单独覆盖），停靠卡片/浮窗/终端/弹窗统一引用；sash 拖拽中禁用过渡与动画（`ui/css/app.css`）。
+- 优化：**Ctrl+滚轮按区域路由（VS Code 语义）**：编辑区→编辑区缩放；终端→终端字号（各模块自处理）；寄存器→寄存器字号；正文表格→单表缩放；其他面板不缩放、不劫持滚轮（`ui/js/app.js`）。
+- 新增：**寄存器文档块默认折叠**——每个 `.regmap-register` 头部注入折叠按钮（aria-expanded），默认隐藏字段表与位域图，保留名称/地址/标签与摘要；按「文档 path + 寄存器 key」持久化展开态，打印强制展开（`ui/js/regmap-map.js`）。
+- 优化：**寄存器面板移除 − / 100% / + 缩放按钮**，保留设置里的寄存器字号滑块与面板 Ctrl+滚轮缩放；新增 `SF.fontSize.setReg(n)/bumpReg(delta)`（`ui/js/font-size.js`）。
+- 新增：**寄存器面板「列表 / 地址映射」视图**——按基地址排序的地址空间块（组/表、起止地址、数量、gap 与 0x 刻度、重叠警示、hover tooltip、地址未知区），点击/Enter 跳转到文档对应寄存器表并 flash 高亮；视图选择持久化、空状态提示（`ui/js/app.js`、`ui/js/regmap-map.js`、`ui/index.html`、`ui/css/app.css`）。
+- 优化：**计算器在停靠面板/侧栏始终铺满**——`#calc-modal` 两种宿主内 100% 填充，`.calc-body`→`.fpga-pane`→`.win-calc` flex 链路，显示区吃剩余高度、进制/位网格/键盘固定底部，极小面板内容区滚动（`ui/css/app.css`）。
+- 优化：**终端 VS Code 式重排**——按实际字号/行高量字宽（缩放后列数正确重算）、按容器 padding 计算行列、resize 后实例高度对齐 `rows×cellHeight`、隐藏标签跳过 resize、`ResizeObserver` 观察终端容器；贴底时最后一行贴可视区底部，上翻时保持视口（`ui/js/terminal.js`）。
+- 优化（**SpaceFibre 337KB/3009 行/99 图大文档卡顿**）：`article#doc/#preview` 的 figure/table/pre/`.regmap`/公式块启用 `content-visibility:auto` + `contain-intrinsic-size`（打印回退 visible，导出件不受影响）；文章图片补 `decoding=async`/`loading=lazy`/`draggable=false`；sash/窗口拉伸期间 app.js 只置脏、不测量，拖拽结束一次性收尾（`ui/css/doc-theme.css`、`ui/js/markdown.js`、`ui/js/app.js`、`ui/js/dock.js`）。
+- 修复：**X11 下 Vivado 等 Qt GUI 打不开**——内置 VcXsrv 默认开启 GLX（Vivado 2024.2 实测出窗 `Vivado 2024.2@localhost.localdomain`），GLX 初始化失败时自动回退 `-nowgl`（`src-tauri/src/xserver.rs`，新增 2 条单测）。
+- 验证：Node 全量 **41/41 PASS**（新增 `test-registers-view` 28 条、`test-render-perf` 36 条、`test-resize-perf` 17 条；`test-terminal-layout` 19 条；`test-calc` 8 条）；`cargo check` 0 warning；`cargo test xserver::` 2 passed。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.31.0`；`ui/js/app.js` 的 `appVersionLabel` = `v1.31.0`。
+
 ## 2026-12-08 · v1.30.4
 
 - 修复：**打开 .cir 仍被注入默认电路**——`circuitlab.importText` 现在先调 `clearCircuit()` 清掉 CircuitJS 自带示例电路/上一张电路，再导入文件内容；空 .cir 打开后保持**空白画布**，不再显示默认电路。新建 .cir 模板改为空文件（此前写入 `$ 1 5.0E-6 …` 电压源），`openNew()` 也不再导入默认网表。

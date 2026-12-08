@@ -99,6 +99,28 @@ ck('⑥.14', 'capabilities 追加 core:window:allow-set-title（且未新增其�
 ck('⑥.15', 'titleFor 200ms 去抖 + 同串跳过（R5）',
   /docTitleTimer = setTimeout/.test(APPJS) && /text === docTitleLast/.test(APPJS), '');
 
+/* ---------- v1.31.0 ⑦：Ctrl+滚轮按区域路由（VS Code editor/terminal.native 口径） ---------- */
+const wheelBlock = (function () {
+  const i = APPJS.indexOf("window.addEventListener('wheel'");
+  if (i < 0) return '';
+  const j = APPJS.indexOf('}, { passive: false });', i);
+  return j > i ? APPJS.slice(i, j) : APPJS.slice(i, i + 2000);
+})();
+const editorBranchAt = wheelBlock.indexOf("region === 'editor'");
+const zoomCallAt = wheelBlock.indexOf('applyUiZoom(');
+const regionAt = wheelBlock.indexOf('wheelZoomRegion(event.target)');
+ck('⑦.1', 'app.js：wheel 处理器按区域分流（terminal / registers / editor），applyUiZoom 只在 editor 分支（旧「非表格一律缩放」已删）',
+  /function wheelZoomRegion\(/.test(APPJS) && /#terminal-panel, #terminal-view-panel/.test(APPJS) &&
+  /#registers-panel/.test(APPJS) && /#workspace, #viewer-pane, #main, \.dock-host-editor/.test(APPJS) &&
+  editorBranchAt >= 0 && zoomCallAt > editorBranchAt && regionAt >= 0 &&
+  (wheelBlock.match(/applyUiZoom\(/g) || []).length === 1, wheelBlock.slice(0, 260));
+ck('⑦.2', 'app.js：正文表格 Ctrl+滚轮单表缩放保留，且在区域路由之前优先处理（#doc table 先于 wheelZoomRegion）',
+  wheelBlock.indexOf('#doc table') >= 0 && wheelBlock.indexOf('#doc table') < regionAt, '');
+ck('⑦.3', 'app.js：寄存器字号只在 SF.fontSize.setReg 存在时调用（未提供则 no-op，不改 font-size.js）',
+  /SF\.fontSize\.setReg/.test(APPJS) && /typeof setReg !== 'function'/.test(APPJS), '');
+ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自带 wheel 监听；app.js 不调 setTermFont/字体 API）',
+  !/setTermFont/.test(APPJS) && !/SF\.terminal\.setFont/.test(APPJS), '');
+
 /* ---------- 动态：jsdom ---------- */
 (async function main() {
   const app = boot({ dock: false });
@@ -163,6 +185,51 @@ ck('⑥.15', 'titleFor 200ms 去抖 + 同串跳过（R5）',
     JSON.stringify(dyn.title3));
   ck('⑥.20c', '三态③：保存后标题回 = "<标题> — TechWriter" 且 save-status=已保存',
     titleSaved === t1 && /已保存/.test(String(saveStatusSaved.textContent || '')), JSON.stringify(dyn.title3));
+
+  /* ⑦ v1.31.0 动态：Ctrl+滚轮区域路由（编辑区缩放 / 表格单表缩放 / 其他面板不缩放） */
+  const scaleNow = () => String(cs(doc.documentElement).getPropertyValue('--editor-scale') || '').trim();
+  function ctrlWheelOn(el, deltaY) {
+    if (!el) return { fired: false, prevented: null };
+    const ev = new win.WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: deltaY });
+    el.dispatchEvent(ev);
+    return { fired: true, prevented: ev.defaultPrevented };
+  }
+  const scaleStart = scaleNow();
+  const wheelEditor = ctrlWheelOn(doc.getElementById('doc'), -100);
+  const scaleAfterEditor = scaleNow();
+  const tableEl = doc.querySelector('#doc table');
+  let wheelTable = null;
+  if (tableEl) {
+    const zoomBefore = tableEl.style.zoom;
+    const res = ctrlWheelOn(tableEl, -120);
+    wheelTable = { prevented: res.prevented, zoomBefore, zoomAfter: tableEl.style.zoom };
+  }
+  const scaleAfterTable = scaleNow();
+  const wheelSidebar = ctrlWheelOn(doc.getElementById('sidebar'), -100);
+  const scaleAfterSidebar = scaleNow();
+  const regFontBefore = win.SF.fontSize && win.SF.fontSize.reg ? win.SF.fontSize.reg() : null;
+  const wheelRegisters = ctrlWheelOn(doc.getElementById('registers-panel'), -100);
+  const scaleAfterRegisters = scaleNow();
+  const regFontAfter = win.SF.fontSize && win.SF.fontSize.reg ? win.SF.fontSize.reg() : null;
+  ctrlWheelOn(doc.getElementById('doc'), 100);          /* 还原编辑区缩放，避免影响后续用例 */
+  const scaleRestored = scaleNow();
+  dyn.wheelRouting = {
+    scaleStart, scaleAfterEditor, scaleAfterTable, scaleAfterSidebar, scaleAfterRegisters, scaleRestored,
+    wheelEditor, wheelSidebar, wheelRegisters, wheelTable,
+    regFontBefore, regFontAfter,
+    hasSetReg: !!(win.SF.fontSize && typeof win.SF.fontSize.setReg === 'function')
+  };
+  ck('⑦.5', 'jsdom：Ctrl+滚轮在编辑区改变 --editor-scale 且 preventDefault',
+    wheelEditor.fired && wheelEditor.prevented === true && scaleAfterEditor !== scaleStart,
+    JSON.stringify(dyn.wheelRouting));
+  ck('⑦.6', 'jsdom：Ctrl+滚轮在侧栏不缩放也不 preventDefault；寄存器面板只缩寄存器字号且不缩编辑区（setReg 已提供）',
+    wheelSidebar.prevented === false && scaleAfterSidebar === scaleAfterEditor &&
+    wheelRegisters.prevented === true && scaleAfterRegisters === scaleAfterEditor &&
+    regFontAfter !== regFontBefore,
+    JSON.stringify({ sidebar: wheelSidebar, registers: wheelRegisters, scaleAfterEditor, scaleAfterSidebar, scaleAfterRegisters, regFontBefore, regFontAfter }));
+  ck('⑦.7', 'jsdom：正文表格 Ctrl+滚轮仍只缩放该表（table.style.zoom 变化、--editor-scale 不变）',
+    !!wheelTable && wheelTable.prevented === true && wheelTable.zoomAfter !== wheelTable.zoomBefore &&
+    scaleAfterTable === scaleAfterEditor, JSON.stringify(wheelTable));
 
   /* QF-5 信息：gui-dock-gates 组高期望须按 vh=innerHeight−40 重算（真机前） */
   const gatesSrc = fs.readFileSync(path.join(ROOT, 'tools', 'gui-dock-gates.js'), 'utf8');

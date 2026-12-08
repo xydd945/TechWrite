@@ -296,8 +296,16 @@
           </div>
         </details>
       </div>
+      <div class="reg-viewbar">
+        <div class="reg-view-switch" role="group" aria-label="寄存器视图切换">
+          <button type="button" data-reg-view="list" aria-pressed="true" title="按寄存器组/表列表查看">列表</button>
+          <button type="button" data-reg-view="map" aria-pressed="false" title="按地址空间从低到高查看">地址映射</button>
+        </div>
+        <span class="reg-view-tip">Ctrl+滚轮调字号</span>
+      </div>
       <div class="annot-tip">拖拽组标题排序；拖拽寄存器表可跨组移动。点击表名跳到正文，✎ 编辑。数据以 regmap 代码块保存在当前 Markdown 中。</div>
       <div id="reg-tree" class="reg-tree"></div>
+      <div id="reg-map" class="reg-map hidden" aria-label="寄存器地址映射视图"></div>
       <div id="registers-empty" class="tree-empty">当前文档还没有寄存器组</div>
     </div>
 
@@ -2213,6 +2221,7 @@
 <script src="js/drawio.js"></script>
 <script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
+<script src="js/regmap-map.js"></script>
 <script src="js/wavedrom.js"></script>
 <script src="js/mermaid.js"></script>
 <script src="js/outline.js"></script>

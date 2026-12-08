@@ -1103,6 +1103,24 @@ window.SF.markdown = (function () {
     });
   }
 
+  /* 图片加载/解码策略（大文档卡片首帧的主要开销之一）：
+     - decoding="async"：图片解码不阻塞主线程的首次绘制；
+     - loading="lazy"：离屏图片不下载、不解码（SpaceFibre 那份 99 图文档最受益）；
+     - draggable="false"：contenteditable 里图片默认可拖，拖动会触发整段 DOM 的
+       选择/拖放计算，正文里不需要这个交互。
+     只补缺省属性：作者显式写了 loading="eager" / decoding="sync" 就尊重原值。
+     不写 width/height —— 图片真实尺寸未知，写死会变形（height:auto 已由样式负责）。 */
+  function applyImageHints(root) {
+    var imgs = root.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      if (!img.hasAttribute('decoding')) img.setAttribute('decoding', 'async');
+      if (!img.hasAttribute('loading')) img.setAttribute('loading', 'lazy');
+      img.setAttribute('draggable', 'false');
+    }
+    return imgs.length;
+  }
+
   /* Pandoc 风格定义列表：段落里「术语」后跟以「: 」开头的行。
      在 DOM 层转换，marked 与 Rust 两条路径共用；术语/定义里的行内格式原样保留。 */
   function applyDefinitionLists(root) {
@@ -1155,6 +1173,7 @@ window.SF.markdown = (function () {
     applyDefinitionLists(root);
     applyScripts(root);
     applyCircuitFigures(root);
+    applyImageHints(root);
     if (SF.highlightCodeBlocks) SF.highlightCodeBlocks(root);
   }
 

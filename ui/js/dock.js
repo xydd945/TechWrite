@@ -1146,6 +1146,38 @@ window.SF.dock = (function () {
     }
   }
 
+  /* ---------- 编辑区标题条（v1.31.0，对应 VS Code workbench.editor.showTabs = none） ----------
+     停靠编辑区组自带的 30px 标签条（.dv-tabs-and-actions-container）就是页面中部
+     「多出来的那条标题栏」。dockview 8.11.1 的 group.header.hidden 是它的官方开关
+     （内部给标签条写 inline display:none），只对「组内恰好只有 editor」且非浮动态的组生效：
+     文件/大纲/终端/工具等其他面板组的标签条一律保留，浮窗标题栏也不受影响。 */
+  var editorHeader = { hidden: false, groupId: '' };
+
+  function editorGroupTarget(group) {
+    var panels = (group && group.panels) || [];
+    if (panels.length !== 1) return false;          /* 拖动混排后不隐藏，避免连带藏掉别的面板标签 */
+    if (!panels[0] || panels[0].id !== 'editor') return false;
+    var loc = null;
+    try { loc = group.api && group.api.location; } catch (err) { loc = null; }
+    return !(loc && loc.type === 'floating');       /* 浮动态保留标题栏（拖动/关闭手感靠它） */
+  }
+  function syncEditorHeader() {
+    if (!state.active || !state.api) return editorHeader.hidden;
+    var groups = state.api.groups || [];
+    var hiddenId = '';
+    groups.forEach(function (group) {
+      var header = group && group.header;
+      if (!header) return;                          /* 旧版/异常分组：不隐藏，保持可用 */
+      var want = editorGroupTarget(group);
+      if (want) hiddenId = group.id || '';
+      if (!!header.hidden === want) return;
+      try { header.hidden = want; } catch (err) { warn('切换编辑区标题条失败', err); }
+    });
+    editorHeader.hidden = !!hiddenId;
+    editorHeader.groupId = hiddenId;
+    return editorHeader.hidden;
+  }
+
   function updateToolbar() {
     var count = apiPanels().length;
     if (state.exitBtn) state.exitBtn.textContent = '退出停靠布局 [' + count + ']';
@@ -1173,6 +1205,8 @@ window.SF.dock = (function () {
       state.floatBtn.title = floatHint;
       state.floatBtn.setAttribute('aria-label', floatHint);
     }
+    /* 编辑区组的标签条随分组构成变化同步（幂等：只在不一致时写 header.hidden） */
+    syncEditorHeader();
     /* ⑤ 每次工具条刷新顺带补齐浮动框标题栏的关闭按钮（幂等：data-float-decorated） */
     decorateFloatingGroups();
   }
@@ -1275,6 +1309,14 @@ window.SF.dock = (function () {
        - CSS 侧暂时去掉卡片的圆角裁剪（border-radius 会让每帧重新栅格化裁剪层），
          关掉面板内指针事件（避免 hover/焦点样式重建），并给各区 contain:layout paint 隔离重排；
        - JS 侧把持久化推迟到松手之后（和拖标签 drop 同一口径），拖拽中零写盘。 */
+  /* 拖拽态变化的对外广播：app.js 用 sf:sash-drag-end 把「拖拽中只置脏」的收尾接在
+     结束点上（含下方 8s 兜底恢复路径）。老内核没有 CustomEvent 时静默跳过，
+     拖拽本身不依赖这个事件。 */
+  function dispatchSashEvent(name) {
+    try {
+      if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent(name));
+    } catch (err) { /* 仅收尾提示，失败不影响拖拽 */ }
+  }
   function beginSashDrag(event) {
     if (!state.active) return;
     var target = event && event.target;
@@ -1283,6 +1325,7 @@ window.SF.dock = (function () {
     if (state.sashDragging) return;
     state.sashDragging = true;
     document.body.classList.add('sash-dragging');
+    dispatchSashEvent('sf:sash-drag-start');
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
     /* 兜底：pointerup 丢失（指针捕获异常/拖出窗口/被 Esc 打断）时，
        8s 后强制恢复，避免 pointer-events:none 一直生效、界面看着像卡死。 */
@@ -1297,6 +1340,7 @@ window.SF.dock = (function () {
     if (!state.sashDragging) return;
     state.sashDragging = false;
     document.body.classList.remove('sash-dragging');
+    dispatchSashEvent('sf:sash-drag-end');
     if (state.active) scheduleSave(SAVE_DEBOUNCE);
   }
 
@@ -1748,6 +1792,8 @@ window.SF.dock = (function () {
     closePanel: closePanel,
     getLayoutSnapshot: getLayoutSnapshot,
     stats: stats,
+    /* v1.31.0：编辑区组标签条状态（只读；qa/回归用，业务代码不要依赖） */
+    editorHeader: function () { return { hidden: editorHeader.hidden, groupId: editorHeader.groupId }; },
     notifyClassicChange: notifyClassicChange,
     /* 诊断用（qa / 回归测试触发布局变更、读取断点尺寸）；业务代码不要依赖 */
     _api: function () { return state.api; },

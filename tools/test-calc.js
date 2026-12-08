@@ -202,6 +202,22 @@ function test(name, fn) {
     if (!modal.style.left || !modal.style.top) throw new Error('拖动未写入 left/top');
   });
 
+  test('计算器在停靠面板/侧栏铺满（v1.31.0）', function () {
+    const css = fs.readFileSync(path.join(root, 'ui/css/app.css'), 'utf8');
+    [
+      '.dock-host-calc .dock-pane-body',
+      '.calc-view-host{display:flex;flex-direction:column',
+      'position:static;inset:auto;transform:none',
+      'flex:1 1 auto;min-height:0;width:100%;max-width:none;height:auto;max-height:none',
+      '.dock-host-calc .dock-pane-body > #calc-modal .calc-body',
+      '#calc-modal .win-display{flex:1 1 auto',
+      '#calc-modal .win-keys{flex:0 0 auto'
+    ].forEach(function (needle) {
+      if (css.indexOf(needle) < 0) throw new Error('ui/css/app.css 缺少计算器铺满规则：' + needle);
+    });
+    if (css.indexOf('#calc-modal.calc-modal.hidden{display:none}') < 0) throw new Error('计算器 hidden 规则丢失');
+  });
+
   dom.window.close();
   console.log('\n通过 ' + passed + '，失败 ' + failed);
   if (failed) process.exitCode = 1;
