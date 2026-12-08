@@ -5,10 +5,12 @@ window.SF = (function () {
   var THEMES = [
       { id: 'light', label: '亮色' },
       { id: 'dark', label: '暗夜' },
-      { id: 'reading', label: '阅读' }
+      { id: 'reading', label: '阅读' },
+      { id: 'paper', label: '纸色' },
+      { id: 'sepia', label: '赭色' }
     ];
-    /* 旧版纸白/暖褐的存量设置迁移到新 id，避免升级后主题丢失。 */
-    var LEGACY_THEMES = { paper: 'light', sepia: 'reading' };
+    /* 旧版映射保留空表：paper/sepia 现在是正式主题，不再折叠到 light/reading。 */
+    var LEGACY_THEMES = {};
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) {

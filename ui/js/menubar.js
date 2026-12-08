@@ -33,11 +33,7 @@ window.SF = window.SF || {};
         { id: 'view-source', label: '源码视图', title: 'Markdown 源码', run: function () { setView('source'); } },
         { id: 'view-split', label: '并排视图', title: '源码 + 预览', run: function () { setView('split'); } },
         { sep: true },
-        { id: 'theme', label: '主题', sub: [
-          { id: 'theme-light', label: '亮色', run: function () { setTheme('light'); } },
-          { id: 'theme-dark', label: '暗夜', run: function () { setTheme('dark'); } },
-          { id: 'theme-reading', label: '阅读', run: function () { setTheme('reading'); } }
-        ] },
+        { id: 'theme', label: '主题', sub: themeItems },
         { id: 'panels', label: '面板', sub: panelItems },
         { id: 'presets', label: '预设', sub: [
           { id: 'preset-writing', label: '写作', run: function () { applyPreset('writing'); } },
@@ -87,6 +83,12 @@ window.SF = window.SF || {};
   function click(sel) { var el = document.querySelector(sel); if (el) el.click(); }
   function exec(cmd) { try { document.execCommand(cmd); } catch (e) { /* noop */ } }
 
+  function themeItems() {
+    var list = (window.SF && SF.THEMES) || [{ id: 'light', label: '亮色' }, { id: 'dark', label: '暗夜' }, { id: 'reading', label: '阅读' }];
+    return list.map(function (t) {
+      return { id: 'theme-' + t.id, label: t.label, run: function () { setTheme(t.id); } };
+    });
+  }
   function setView(mode) { click('.view-switch button[data-view="' + mode + '"]'); }
   function setTheme(name) {
     var sel = $('theme-select');

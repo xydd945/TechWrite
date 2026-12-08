@@ -479,53 +479,30 @@
 
   <!-- ③ 控制面板：6 段 → 5 段（工作区含导出 / 视图 / 外观 / 布局与工具 / 设置与帮助）。
        所有 id、type、data-* 与事件绑定保持不变（app.js/dock.js 均按 id 绑定）。 -->
-  <div id="control-panel">
-    <div class="rb-section">
-      <div class="rb-title">工作区</div>
-      <button id="btn-open-folder" class="rb-btn" type="button" title="选择工作区文件夹">打开文件夹</button>
-      <button id="btn-new" class="rb-btn" type="button" title="新建 Markdown 文件">新建文档</button>
-      <button id="btn-export-html" class="rb-btn" type="button" title="导出为独立 HTML（同目录生成 .manifest.json）">导出 HTML</button>
+  <!-- 控制面板已删除（v1.29.4）：下列隐藏控件仅作为菜单栏命令源，保留 id 供 JS 绑定 -->
+  <div id="control-panel" hidden aria-hidden="true" style="display:none">
+    <button id="btn-open-folder" type="button"></button>
+    <button id="btn-new" type="button"></button>
+    <button id="btn-export-html" type="button"></button>
+    <div class="view-switch" role="tablist" aria-label="视图模式">
+      <button type="button" data-view="wysiwyg" class="active" role="tab" aria-selected="true"></button>
+      <button type="button" data-view="source" role="tab" aria-selected="false"></button>
+      <button type="button" data-view="split" role="tab" aria-selected="false"></button>
     </div>
-
-    <div class="rb-section">
-      <div class="rb-title">视图<span id="rb-state-view" class="rb-state">当前：渲染</span></div>
-      <div class="view-switch" role="tablist" aria-label="视图模式">
-        <button type="button" data-view="wysiwyg" class="active" role="tab" aria-selected="true">渲染</button>
-        <button type="button" data-view="source" role="tab" aria-selected="false">源码</button>
-        <button type="button" data-view="split" role="tab" aria-selected="false">并排</button>
-      </div>
-    </div>
-
-    <div class="rb-section">
-      <div class="rb-title">外观<span id="rb-state-theme" class="rb-state">主题：亮色</span></div>
-      <select id="theme-select" class="rb-select" title="切换主题">
-        <option value="light">亮色</option>
-        <option value="dark">暗夜</option>
-        <option value="reading">阅读</option>
-      </select>
-      <details class="rb-sub">
-        <summary>背景图</summary>
-        <div class="rb-bg-image">
-          <input id="bg-image-path" type="text" placeholder="背景图（绝对路径，可留空）" title="自定义全局背景图片">
-          <div class="rb-bg-actions">
-            <button id="btn-bg-image-apply" class="rb-btn" type="button">应用</button>
-            <button id="btn-bg-image-clear" class="rb-btn" type="button">清除</button>
-          </div>
-        </div>
-      </details>
-    </div>
-
-    <div class="rb-section">
-      <div class="rb-title">布局与工具<span id="rb-state-dock" class="rb-state">停靠：关</span></div>
-      <button id="dock-toggle" class="rb-btn" type="button" title="停靠布局：面板可拖拽/分组/浮动；Ctrl+Alt+1~6 切组、Ctrl+Alt+R 重置、Ctrl+Alt+0 退出">停靠布局</button>
-      <button id="btn-calc" class="rb-btn" type="button" title="打开程序员计算器（进制 / 位运算）">程序员计算器…</button>
-    </div>
-
-    <div class="rb-section">
-      <div class="rb-title">设置与帮助</div>
-      <button id="btn-settings" class="rb-btn" type="button" title="打开设置">设置…</button>
-      <button id="btn-help" class="rb-btn" type="button" title="快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制">帮助与关于（快捷键 / 已知限制）</button>
-    </div>
+    <select id="theme-select" class="rb-select" title="切换主题">
+      <option value="light">亮色</option>
+      <option value="dark">暗夜</option>
+      <option value="reading">阅读</option>
+      <option value="paper">纸色</option>
+      <option value="sepia">赭色</option>
+    </select>
+    <input id="bg-image-path" type="text" title="自定义全局背景图片">
+    <button id="btn-bg-image-apply" type="button"></button>
+    <button id="btn-bg-image-clear" type="button"></button>
+    <button id="dock-toggle" type="button"></button>
+    <button id="btn-calc" type="button"></button>
+    <button id="btn-settings" type="button"></button>
+    <button id="btn-help" type="button"></button>
   </div>
 
   <div id="rb-panel-host"></div>

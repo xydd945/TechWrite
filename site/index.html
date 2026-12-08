@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.29.3",
+    "latest": "1.29.4",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.29.4-发布说明.md",
+        "use": "v1.29.4 窗口拉伸/主题/控制面板清理/悬浮窗修复；构建与产物清单、发布记录"
+      },
       {
         "name": "docs/reports/2026-12-08-1.29.3-发布说明.md",
         "use": "v1.29.3 顶层菜单栏 / 取消经典布局与控制面板 / 标题居中 / 内置 X Server；构建与产物清单（§5 实测体积/SHA256）、发布记录（§6）"
@@ -196,6 +200,138 @@
     }
   },
   "releases": [
+    {
+      "version": "1.29.4",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.29.4",
+      "summary": "窗口拉伸降载（window-resizing）、5 套预设主题（新增纸色/赭色）、删除控制面板残留空白（压缩为隐藏命令源）、修复信息悬浮窗被停靠层遮挡（z-index 60→9400）。",
+      "highlights": [
+        "窗口拉伸：resize 期间加 window-resizing（rAF 合并 + 220ms 收尾），关过渡、去卡片圆角，降低每帧重栅格化。",
+        "主题：亮色/暗夜/阅读 + 新增纸色(paper)/赭色(sepia)，共 5 套；core.js THEMES 为唯一清单，标题栏下拉与菜单主题子菜单动态生成。",
+        "控制面板：可视结构全部删除（无 rb-section/rb-title），压缩为 hidden 命令源，保留菜单需要的 11 个控件 id。",
+        "悬浮窗：.hover-card z-index 60 → 9400，修复停靠布局恒开后信息悬浮窗被 .dock-root（同为 60 且更靠后）盖住的问题。",
+        "验证：全量 Node 34/34；真机实测 5 套主题切换、window-resizing 出现/收尾、控制面板 display:none、悬浮窗显示在停靠层之上。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.29.4_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a817f71d33027aa6f2c85d9551c2e47def766fad928387fac1454fe9c844e554",
+          "sizeBytes": 36598038,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.4/TechWriter_1.29.4_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/TechWriter_1.29.4_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.29.4_x64-setup.exe",
+          "note": "tauri build（makensis）产出；体积/SHA256 本机实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.29.4_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "88ad6eeec7216174217007f90d56bc5da6680de0449e6399e91dfd99883408eb",
+          "sizeBytes": 42579085,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.4/TechWriter_1.29.4_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/TechWriter_1.29.4_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.29.4_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / billion-context / ai-tools / techwriter-server / xserver。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.29.4.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "24e6e01bef1360d75c0dfab3402c71094d5ccf088d1a9a67549191ab378ffd37",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.29.4/SHA256SUMS-v1.29.4.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/SHA256SUMS-v1.29.4.txt",
+          "localPath": "dist/SHA256SUMS-v1.29.4.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/exe 三条。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "58bec0c240e3d79f15309d236b05d33686f7393a83982b21104e932ab5ad8740",
+          "sizeBytes": 36801536,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内 exe；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.29.4 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS），size/digest 与本机实测一致。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.4",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.4/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.4",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/",
+        "giteeNote": "Gitee 同步：创建 Release 并上传 3 个附件。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产 size 一致；双平台 6 条直链 HEAD 全部 200。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "npx @tauri-apps/cli@2 build --bundles nsis exit 0（Finished 1 bundle）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "TOTAL=34 PASS=34 FAIL=0 TIMEOUT=0"
+        },
+        {
+          "label": "主题",
+          "value": "5 项；paper → data-theme=paper / bg rgb(232,227,215)；sepia → rgb(223,209,185)"
+        },
+        {
+          "label": "窗口拉伸",
+          "value": "window-resizing 出现后 220ms 移除"
+        },
+        {
+          "label": "悬浮窗",
+          "value": ".hover-card z-index 9400 > .dock-root 60；截图确认可见（420×78，底部居中）"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "仍 OPEN：须在 2026-12-14 前完成补验；逾期则 1.30 不得发版。"
+        },
+        {
+          "id": "X11-AUTO-TUNNEL",
+          "severity": "中",
+          "blocking": false,
+          "location": "Remote-SSH X11",
+          "summary": "内置 X Server 可用但自动反向隧道未实现，需手动 ssh -R 6000:127.0.0.1:6000。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.29.4-发布说明.md"
+        },
+        {
+          "label": "CHANGELOG",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.29.3",
       "date": "2026-12-08",

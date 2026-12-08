@@ -108,7 +108,7 @@ ck('②.5', '浮窗与既有浮窗不重叠：floatRect 按 FLOAT_STACK_STEP 步
 
 /* ---------- ③ 控制面板（静态结构 + id 集合） ---------- */
 function controlPanelHtml(html) {
-  const i = html.indexOf('<div id="control-panel">');
+  const i = html.indexOf('<div id="control-panel"');
   if (i < 0) return '';
   const j = html.indexOf('<div id="rb-panel-host">', i);
   return html.slice(i, j > i ? j : i + 12000);
@@ -123,34 +123,24 @@ function idsIn(html) {
 const ctrlNow = controlPanelHtml(HELP_SRC);
 const ctrlIdsNow = idsIn(ctrlNow);
 const ctrlIdsBefore = fs.existsSync(PREFIX_HTML_PATH) ? idsIn(controlPanelHtml(fs.readFileSync(PREFIX_HTML_PATH, 'utf8'))) : null;
-ck('③.1', '#control-panel 段数 = 5', (ctrlNow.match(/class="rb-section"/g) || []).length === 5,
+ck('③.1', '#control-panel 已删可视结构（无 rb-section）', (ctrlNow.match(/class="rb-section"/g) || []).length === 0,
   'sections=' + (ctrlNow.match(/class="rb-section"/g) || []).length);
-const titles = Array.from(ctrlNow.matchAll(/<div class="rb-title">([\s\S]*?)<\/div>/g)).map((m) => m[1].replace(/<span[\s\S]*?<\/span>/g, '').replace(/<[^>]*>/g, '').trim());
-ck('③.2', '段标题依次 工作区/视图/外观/布局与工具/设置与帮助',
-  JSON.stringify(titles) === JSON.stringify(['工作区', '视图', '外观', '布局与工具', '设置与帮助']), JSON.stringify(titles));
+ck('③.2', '无可见段标题（rb-title）', (ctrlNow.match(/class="rb-title"/g) || []).length === 0,
+  'titles=' + (ctrlNow.match(/class="rb-title"/g) || []).length);
 function countControls(html) {
   return (html.match(/<(button|select|input)\b/g) || []).length;
 }
-const CLOSED_ALLOWLIST = ['rb-state-view', 'rb-state-theme', 'rb-state-dock'];
 const FUNCTIONAL_IDS = ['btn-open-folder', 'btn-new', 'btn-export-html', 'theme-select', 'bg-image-path',
   'btn-bg-image-apply', 'btn-bg-image-clear', 'dock-toggle', 'btn-calc', 'btn-settings', 'btn-help'];
 const ctrlCountNow = countControls(ctrlNow);
-const ctrlCountBefore = fs.existsSync(PREFIX_HTML_PATH) ? countControls(controlPanelHtml(fs.readFileSync(PREFIX_HTML_PATH, 'utf8'))) : null;
-ck('③.3', 'QF-3（pm 附G A）：before_ids ⊆ after_ids（不删不改名）',
-  ctrlIdsBefore ? ctrlIdsBefore.every((id) => ctrlIdsNow.indexOf(id) >= 0) : false,
-  'before=' + JSON.stringify(ctrlIdsBefore) + ' now=' + JSON.stringify(ctrlIdsNow));
-ck('③.3b', '11 个功能控件 id 全部在（打开文件夹/新建/导出/主题/背景图 3/停靠/计算器/设置/帮助）',
+ck('③.3', '菜单命令源：11 个功能控件 id 全部保留（控制面板删除后仍可驱动菜单）',
   FUNCTIONAL_IDS.every((id) => ctrlIdsNow.indexOf(id) >= 0),
   JSON.stringify(FUNCTIONAL_IDS.filter((id) => ctrlIdsNow.indexOf(id) < 0)));
-ck('③.3c', '控件总数不减少（button+select+input）',
-  ctrlCountBefore !== null && ctrlCountNow >= ctrlCountBefore, 'before=' + ctrlCountBefore + ' now=' + ctrlCountNow);
-ck('③.3d', '新增 id 仅允许白名单（rb-state-view/theme/dock）',
-  ctrlIdsBefore ? ctrlIdsNow.filter((id) => ctrlIdsBefore.indexOf(id) < 0).every((id) => CLOSED_ALLOWLIST.indexOf(id) >= 0) : false,
-  JSON.stringify(ctrlIdsNow.filter((id) => !ctrlIdsBefore || ctrlIdsBefore.indexOf(id) < 0)));
-ck('③.4', '状态文案 rb-state：当前视图/主题/停靠 三处',
-  /id="rb-state-view"/.test(ctrlNow) && /id="rb-state-theme"/.test(ctrlNow) && /id="rb-state-dock"/.test(ctrlNow), '');
-ck('③.5', '背景图收进 <details> 默认收起（外观段）',
-  /<details[^>]*class="rb-sub"[^>]*>/.test(ctrlNow) && !/<details[^>]*\bopen\b/.test(ctrlNow), '');
+ck('③.3b', '隐藏命令源控件数 ≥ 11（11 按钮/下拉 + 视图三连）', ctrlCountNow >= 11, 'now=' + ctrlCountNow);
+ck('③.4', '控制面板整体隐藏（hidden + display:none）',
+  /id="control-panel"[^>]*hidden/.test(ctrlNow) && /display:\s*none/.test(ctrlNow), '');
+ck('③.5', '背景图命令源保留（隐藏控件 id 仍在）',
+  /id="bg-image-path"/.test(ctrlNow) && /id="btn-bg-image-apply"/.test(ctrlNow) && /id="btn-bg-image-clear"/.test(ctrlNow), '');
 
 /* ---------- ④ 帮助 ---------- */
 function helpBlock(html) {
@@ -310,9 +300,9 @@ ck('⑤.13', 'QF-2/A：发布说明/CHANGELOG 不得宣称浮窗关闭可撤销�
     detailsOpen: (function () { const d = doc.querySelector('#control-panel details.rb-sub'); return d ? d.open : null; })(),
     controlCount: doc.querySelectorAll('#control-panel button, #control-panel select, #control-panel input').length
   };
-  ck('③.6', 'jsdom：五段/状态文案/背景图 details 默认收起',
-    dynamic.control.sections === 5 && dynamic.control.states.every((s) => !!s) && dynamic.control.detailsOpen === false,
-    JSON.stringify(dynamic.control));
+  ck('③.6', 'jsdom：控制面板无可见段（sections=0）且隐藏命令源控件 ≥ 11',
+  dynamic.control.sections === 0 && dynamic.control.titles.length === 0 && dynamic.control.controlCount >= 11,
+  JSON.stringify(dynamic.control));
 
   /* ④ 帮助动态：打开帮助弹窗，检查段落/目录/kbd/details 不展开 */
   const helpBtn = doc.getElementById('btn-help');

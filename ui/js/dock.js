@@ -1690,6 +1690,17 @@ window.SF.dock = (function () {
     /* 拉 sash 的拖拽起止（捕获阶段，dockview 自己的监听不受影响） */
     document.addEventListener('pointerdown', beginSashDrag, true);
     document.addEventListener('mousedown', function (e) { if (!state.sashDragging) beginSashDrag(e); }, true);
+    /* 窗口拉伸（拖窗口边框）时：立刻打标记，rAF 合并高频 resize，松手 220ms 后收尾。
+       CSS 侧在标记期间关过渡、去卡片圆角（避免每帧重栅格化圆角遮罩）。 */
+    var winResizeTimer = 0;
+    window.addEventListener('resize', function () {
+      document.body.classList.add('window-resizing');
+      if (winResizeTimer) window.clearTimeout(winResizeTimer);
+      winResizeTimer = window.setTimeout(function () {
+        winResizeTimer = 0;
+        document.body.classList.remove('window-resizing');
+      }, 220);
+    }, { passive: true });
     window.addEventListener('pointerup', endSashDrag, true);
     window.addEventListener('mouseup', endSashDrag, true);
     window.addEventListener('pointercancel', endSashDrag, true);
