@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2026-12-08 · v1.31.1
+
+> 修复 v1.31.0 大文档性能优化引入的「文末划词高亮区域异常」。
+
+- 修复：**编辑视图接近文末时划词高亮错位/越界**。机制：v1.31.0 给 `article` 内 figure/table/pre/regmap/公式块加了 `content-visibility:auto`，这类元素即使可见也带 layout/style/paint containment，被跳过时只有 `contain-intrinsic-size` 的占位几何；选区跨过/靠近文末时浏览器按占位高度或裁剪盒绘制选区，高亮框出现偏移、越界或闪烁（WebKit 同类问题：selection 需要能越过 skipped subtree 绘制）。
+  - 新增 `body.doc-selecting` 守卫：正文 `pointerdown`（点在链接/按钮/表单控件上除外）与 `selectionchange`（非空且落在正文）时给 `body` 加类，CSS 把上述块临时 `content-visibility:visible` 并清空 `contain-intrinsic-size`；选区清空/离开正文 140ms 后恢复跳过，双击/连选不反复切换。
+  - 加类瞬间强制 reflow 并**写回滚动位置**（>1px 才写回），避免占位高度→真实高度造成视口跳动；滚动根按当前停靠/经典态取，不写死 window。
+  - 代价只在「存在非空选区」期间付出（选区期间这些块全部参与布局），选区消失即恢复离屏跳过；正文点击链接/按钮/输入控件不触发全量布局。
+- 测试：新增 `tools/test-selection-cv.js`（7 条：接线/状态切换/幂等/CSS 回退规则）；Node 全量 **42/42 PASS**；`cargo check` 0 warning。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.31.1`；`ui/js/app.js` 的 `appVersionLabel` = `v1.31.1`。
+
 ## 2026-12-08 · v1.31.0
 
 > 8 项 UI 改造（参考 VS Code 面板/编辑器行为）+ X11 GLX 修复 + 大文档拖拽性能优化。团队执行：terminal-agent / chrome-agent / registers-agent / perf-agent + captain 集成。

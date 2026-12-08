@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.31.0';
+  var appVersionLabel = 'v1.31.1';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -11946,6 +11946,88 @@
       resizeDeferrer.request();
     }, 120);
   }
+  /* 划词与 content-visibility：figure/table/pre/regmap/公式块被 content-visibility:auto 跳过布局时，
+     选区几何只能按 contain-intrinsic-size 的占位高度估算；靠近文末时高亮框会错位/越界，且块被
+     强制渲染的瞬间会产生滚动跳变。划词期间给 body 加 .doc-selecting（CSS 把这类块临时转 visible），
+     选区清空后再恢复跳过；加类瞬间把滚动位置写回，避免占位高度→真实高度造成视口跳动。 */
+  var selectCvOn = false;
+  var selectCvTimer = 0;
+  function docScrollTopValue(root) {
+    if (!root) return 0;
+    if (root === (document.scrollingElement || document.documentElement)) {
+      return window.scrollY || root.scrollTop || 0;
+    }
+    return root.scrollTop || 0;
+  }
+  function docScrollToValue(root, y) {
+    if (!root) return;
+    if (root === (document.scrollingElement || document.documentElement)) {
+      window.scrollTo(0, y);
+    } else {
+      root.scrollTop = y;
+    }
+  }
+  function setSelectionCv(on) {
+    if (selectCvOn === !!on) return;
+    var root = scrollRoot();
+    var before = docScrollTopValue(root);
+    selectCvOn = !!on;
+    document.body.classList.toggle('doc-selecting', selectCvOn);
+    if (!selectCvOn) return;
+    if (doc) void doc.offsetHeight;
+    if (Math.abs(docScrollTopValue(root) - before) > 1) docScrollToValue(root, before);
+  }
+  function selectionInDoc() {
+    try {
+      var sel = window.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
+      var anchor = sel.anchorNode;
+      var focus = sel.focusNode;
+      return !!doc && ((anchor && doc.contains(anchor)) || (focus && doc.contains(focus)));
+    } catch (err) {
+      return false;
+    }
+  }
+  function bindSelectionCv() {
+    if (bindSelectionCv.bound) return;
+    bindSelectionCv.bound = true;
+    var raf = window.requestAnimationFrame || function (fn) { return window.setTimeout(fn, 16); };
+    var caf = window.cancelAnimationFrame || window.clearTimeout;
+    var pending = 0;
+    function sync() {
+      pending = 0;
+      if (selectionInDoc()) {
+        if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
+        setSelectionCv(true);
+        return;
+      }
+      if (!selectCvOn || selectCvTimer) return;
+      /* 松开/折叠后延迟恢复：双击、连选、拖拽短暂收起时不反复切 visible↔auto */
+      selectCvTimer = window.setTimeout(function () {
+        selectCvTimer = 0;
+        if (!selectionInDoc()) setSelectionCv(false);
+      }, 140);
+    }
+    function scheduleSync() {
+      if (pending) return;
+      pending = raf(sync);
+    }
+    /* 选区变化：非空且在正文内 → 挂起跳过；清空/离开正文 → 延迟恢复 */
+    document.addEventListener('selectionchange', scheduleSync);
+    /* pointerdown 先于浏览器建立选区：让第一帧就按真实布局绘制，避免拖拽开头的高亮错位。
+       点在链接/按钮/表单控件上不会拖选文本，不触发全量布局。 */
+    document.addEventListener('pointerdown', function (event) {
+      if (!doc || !event.target || !doc.contains(event.target)) return;
+      if (event.button !== 0) return;
+      if (event.target.closest && event.target.closest('a[href],button,input,textarea,select,option,[contenteditable="false"]')) return;
+      if (pending) { caf(pending); pending = 0; }
+      if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
+      setSelectionCv(true);
+    }, true);
+    document.addEventListener('mouseup', function () { window.setTimeout(scheduleSync, 0); }, true);
+    document.addEventListener('keyup', function () { window.setTimeout(scheduleSync, 0); }, true);
+    window.addEventListener('blur', function () { window.setTimeout(scheduleSync, 0); });
+  }
   function bindEditorScrollbar() {
     if (!editorScrollbarEl || !editorScrollThumb || editorScrollbarEl.getAttribute('data-bound')) return;
     editorScrollbarEl.setAttribute('data-bound', '1');
@@ -13941,6 +14023,7 @@
   function bindUI() {
     bindContextMenu();
     bindEditorScrollbar();
+    bindSelectionCv();
     applyActivityOrder();
     bindEditorNodePopover();
     bindDropImport();
@@ -15701,6 +15784,10 @@
       createDeferrer: createResizeDeferrer,
       isBusy: function () { return resizeBusy(); },
       stats: function () { return { catchUps: resizeCatchUps, pending: resizeDeferrer.pending() }; }
+    },
+    selectionCv: {
+      set: function (on) { setSelectionCv(!!on); },
+      active: function () { return selectCvOn; }
     },
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,

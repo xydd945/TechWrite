@@ -466,6 +466,19 @@ article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1
   article#doc > figure.sf-fig::after, article#preview > figure.sf-fig::after{transform:none}
 }
 
+/* 划词期间必须让全部内容参与 layout：被 content-visibility:auto 跳过的块只有占位高度，
+   选区跨越/靠近文末时 Chromium 会按占位几何绘制高亮，出现“高亮框错位、越界、闪烁”。
+   app.js 在正文内出现非空选区时加 body.doc-selecting（pointerdown 先挂起），
+   选区清空/离开正文即移除，恢复跳过布局。 */
+body.doc-selecting article#doc figure, body.doc-selecting article#preview figure,
+body.doc-selecting article#doc table:not(.regmap-fields), body.doc-selecting article#preview table:not(.regmap-fields),
+body.doc-selecting article#doc pre, body.doc-selecting article#preview pre,
+body.doc-selecting article#doc .regmap, body.doc-selecting article#preview .regmap,
+body.doc-selecting article#doc .sf-math[data-display="1"], body.doc-selecting article#preview .sf-math[data-display="1"]{
+  content-visibility:visible;
+  contain-intrinsic-size:none;
+}
+
 /* 打印 / 分页必须内容完整：被跳过的块在分页时会按占位尺寸切页，这里逐条覆盖回 visible。 */
 @media print{
   article#doc figure, article#preview figure,

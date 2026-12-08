@@ -39,23 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.31.0
+### 2. TechWriter v1.31.1
 
-- **安装版**：运行 `TechWriter_1.31.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.31.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.31.1_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.31.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.31.0 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.0-发布说明.md` §3）：
+v1.31.1 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.1-发布说明.md` §4）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.31.0_x64-setup.exe` | 36607136 B | `FA569D743FB265C226C34E45A49AE33A19B7C4AC21768A50473A6550D3980946` |
-| `TechWriter_1.31.0_x64-portable.zip` | 42618814 B | `0945E030EE6A836A48B232D8818E6F439EC8E765949BC005A6A5D6512764B077` |
-| `SHA256SUMS-v1.31.0.txt` | 284 B | `A96876E8D0E9CAF221BE421F6ECA748BB55A0671A70299DC34AACF91DF301C27` |
+| `TechWriter_1.31.1_x64-setup.exe` | 36618043 B | `53C6DD051F140C7671848A810B6C5ADCD0DFED1F953EE4D5D63EDFC27C086705` |
+| `TechWriter_1.31.1_x64-portable.zip` | 42619584 B | `A5F3871A02F735CEAD5F77A41A16526D9021ACEB0BE441269DDB2FBDAE0A6A17` |
+| `SHA256SUMS-v1.31.1.txt` | 284 B | `52D1C5642806E23F1C7E752A7F60AFF9B503A078A6E544DEE229E10290F0CCEC` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.0>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.1>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.1>
 
-上一个版本 v1.30.4 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.31.0 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -650,7 +650,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.31.0**（VS Code 式面板交互：隐藏编辑区标签条/面板阴影分层/Ctrl+滚轮区域路由；寄存器块默认折叠、面板去缩放按钮、地址空间映射可点击跳转；计算器铺满面板；终端 VS Code 式重排贴底；大文档拖拽降载；X11 默认开 GLX，Vivado 可打开；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.0-发布说明.md`](docs/reports/2026-12-08-1.31.0-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-09 发布未逾期）。
+当前版本 **v1.31.1**（缺陷修复：编辑视图接近文末时划词高亮错位/越界/闪烁——`content-visibility` 块在选区期间回退 visible 并保持滚动位置；新增 test-selection-cv；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.1-发布说明.md`](docs/reports/2026-12-08-1.31.1-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
