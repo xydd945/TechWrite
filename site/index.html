@@ -64,8 +64,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.30.0",
+    "latest": "1.30.1",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.30.1-发布说明.md",
+        "use": "v1.30.1 面板字号全覆盖（--panel-scale）+ 终端滚动条同步；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.30.0-发布说明.md",
         "use": "v1.30.0 Remote-SSH 自动 X11 转发（方案A）+ 寄存器位域图字号跟随设置；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
@@ -208,6 +212,140 @@
     }
   },
   "releases": [
+    {
+      "version": "1.30.1",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.30.1",
+      "summary": "补丁版：面板字号覆盖所有面板文字（文件/大纲/图表/标注/术语/寄存器/附录/参考/远程/AI/计算器/图谱/Git；编辑区、渲染视图、终端除外）；修复终端滚动条位置与显示不一致；Node 全量 36/36 通过。",
+      "highlights": [
+        "面板字号全覆盖：新增 --panel-scale（面板字号/13），把 13 类面板内 115 处固定 px 字号改为 calc(px * var(--panel-scale, 1))；面板根字号继续由 --panel-font-size 控制；编辑区、渲染视图与终端不参与缩放。",
+        "终端滚动条同步：resize（拖拽面板 / Ctrl+滚轮字号缩放）后按原位置重新同步 viewport（贴底保持贴底，否则回到原行）；标签从 display:none 切到可见时补一次重排；保留停靠视图单层滚动。",
+        "设置提示：明确面板字号作用于所有面板文字（编辑区、渲染视图与终端除外）。",
+        "验证：Node 全量 36/36 PASS（新增 test-terminal-layout.js 5 条；test-settings-panel 增面板字号范围断言、test-ui-polish 图例字号兼容 calc 写法）；cargo check 0 warning（本版未改 Rust）。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.30.1_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "151b262c07ba1ed706d41faa5dfd9a277937bac3cdadc41a304ceecbe72a7cf7",
+          "sizeBytes": 36614351,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.1/TechWriter_1.30.1_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.1/TechWriter_1.30.1_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.30.1_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.30.1；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.30.1_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "ed364e07d2b7c00e91558009d00defb55b7ec31b7804fb20559f9b5d42889d00",
+          "sizeBytes": 42599416,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.1/TechWriter_1.30.1_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.1/TechWriter_1.30.1_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.30.1_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server / xserver；打包的是 tauri 打完 NSIS 后的 exe（36,856,832 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.30.1.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "dcb93315b228ba3c2a869b7617f856d270bc6a41d3dfd38ada69c2744b5121d0",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.1/SHA256SUMS-v1.30.1.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.1/SHA256SUMS-v1.30.1.txt",
+          "localPath": "dist/SHA256SUMS-v1.30.1.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "2ec6f6a6bf394683d9dada1ca55cbc465f0679cb225a6f2621fd02f8879fb38b",
+          "sizeBytes": 36856832,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（FileVersion / ProductVersion 1.30.1）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.30.1 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链均 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.30.1",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.30.1/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.1",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.1/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1424458）；3 个附件上传均 HTTP 201（size 与本地一致），API 回读 HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链跟随重定向后 HTTP 200 且字节数一致；Gitee：API 回读 3 个附件 size 一致，3 条直链 HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（3m46s，日志含 Compiling tech-writer v1.30.1；FileVersion / ProductVersion 1.30.1；Cargo.lock tech-writer=1.30.1）；tauri build --bundles nsis exit 0（3m11s + makensis）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "全量 36/36 PASS；新增 test-terminal-layout.js 5 条；test-settings-panel 7/7；test-ui-polish 图例字号兼容 calc 写法"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check 0 warning（本版未改 Rust）"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.30.1，36,856,832 B）实测；便携版 zip 42,599,416 B；安装版 36,614,351 B；两平台直链 6 条全部 200"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "TERM-SCROLL",
+          "severity": "低",
+          "blocking": false,
+          "location": "终端滚动条",
+          "summary": "已按 resize 后同步与切标签重排修复；若仍出现滚动条位置与显示不一致，请提供截图并注明本地/远程终端、停靠/浮动/独立窗口。"
+        },
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；本次 12-08 发布未逾期。"
+        },
+        {
+          "id": "SLOW-START",
+          "severity": "低",
+          "blocking": false,
+          "location": "其他机器启动慢/安装慢",
+          "summary": "用户反馈其他机器上打开慢/卡在加载检查；尚未取得对方机器的 sf-desk.log 与卡住截图，本版未改变启动与 WebView2 初始化路径。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.30.1-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.30.0",
       "date": "2026-12-08",
