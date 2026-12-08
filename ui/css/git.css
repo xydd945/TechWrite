@@ -20,7 +20,7 @@
 #git-repo-name {
   display: block;
   font-weight: 700;
-  font-size: 12.5px;
+  font-size:calc(12.5px * var(--panel-scale, 1));
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -28,7 +28,7 @@
 }
 #git-repo-path {
   display: block;
-  font-size: 10px;
+  font-size:calc(10px * var(--panel-scale, 1));
   color: var(--ink-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -67,7 +67,7 @@
 }
 .git-sync-pill {
   flex: 0 0 auto;
-  font-size: 9.5px;
+  font-size:calc(9.5px * var(--panel-scale, 1));
   padding: 2px 6px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -116,7 +116,7 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--paper-2);
-  font-size: 11px;
+  font-size:calc(11px * var(--panel-scale, 1));
   line-height: 1.6;
   color: var(--ink-soft);
   white-space: pre-wrap;
@@ -144,7 +144,7 @@
 .git-section summary::-webkit-details-marker { display: none; }
 .git-section summary::before {
   content: '▸';
-  font-size: 9px;
+  font-size:calc(9px * var(--panel-scale, 1));
   color: var(--ink-faint);
   transition: transform .12s;
 }
@@ -167,7 +167,7 @@
   gap: 5px;
   padding: 3px 4px;
   border-radius: 3px;
-  font-size: 11.5px;
+  font-size:calc(11.5px * var(--panel-scale, 1));
   line-height: 1.4;
 }
 .git-row:hover { background: var(--accent-bg); }
@@ -190,7 +190,7 @@
   white-space: nowrap;
 }
 .git-row .git-file:hover { color: var(--accent); text-decoration: underline; cursor: pointer; }
-.git-row .git-orig { font-size: 10px; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
+.git-row .git-orig { font-size:calc(10px * var(--panel-scale, 1)); color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
 
 .git-message {
   display: block;
@@ -223,7 +223,7 @@
   align-items: center;
   gap: 5px;
   padding: 0 12px 6px;
-  font-size: 10.5px;
+  font-size:calc(10.5px * var(--panel-scale, 1));
   color: var(--ink-faint);
   cursor: pointer;
 }
@@ -249,14 +249,14 @@
 .git-commit-main { flex: 1; min-width: 0; }
 .git-commit-subject {
   display: block;
-  font-size: 11.5px;
+  font-size:calc(11.5px * var(--panel-scale, 1));
   color: var(--ink);
   line-height: 1.45;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.git-commit-meta { display: block; font-size: 9.5px; color: var(--ink-faint); margin-top: 1px; }
+.git-commit-meta { display: block; font-size:calc(9.5px * var(--panel-scale, 1)); color: var(--ink-faint); margin-top: 1px; }
 .git-commit-refs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .git-ref {
   font: 9px/1.4 var(--font-mono);
@@ -275,7 +275,7 @@
   gap: 5px;
   padding: 4px;
   border-radius: 3px;
-  font-size: 11.5px;
+  font-size:calc(11.5px * var(--panel-scale, 1));
 }
 .git-branch-row:hover, .git-stash-row:hover { background: var(--accent-bg); }
 .git-branch-row .git-branch-label,
@@ -288,8 +288,8 @@
   color: var(--ink-soft);
 }
 .git-branch-row.current .git-branch-label { color: var(--accent); font-weight: 700; }
-.git-branch-row button, .git-stash-row button { padding: 3px 6px; font-size: 10px; }
-.git-empty-line { padding: 8px 6px; font-size: 11px; color: var(--ink-faint); line-height: 1.6; }
+.git-branch-row button, .git-stash-row button { padding: 3px 6px; font-size:calc(10px * var(--panel-scale, 1)); }
+.git-empty-line { padding: 8px 6px; font-size:calc(11px * var(--panel-scale, 1)); color: var(--ink-faint); line-height: 1.6; }
 
 /* dialogs */
 .git-modal {
@@ -347,7 +347,7 @@
   font: 11px/1.55 var(--font-mono);
   white-space: pre;
 }
-.git-dirty-body { padding: 10px 14px 4px; font-size: 12px; line-height: 1.7; color: var(--ink-soft); }
+.git-dirty-body { padding: 10px 14px 4px; font-size:calc(12px * var(--panel-scale, 1)); line-height: 1.7; color: var(--ink-soft); }
 .git-dirty-body p { margin: 0 0 8px; }
 .git-modal-actions {
   display: flex;

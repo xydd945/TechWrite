@@ -383,7 +383,16 @@ window.SF.terminal = (function () {
     var cell = measureCell(host);
     var cols = width > 0 ? Math.max(20, Math.floor((width - 12) / cell.width)) : 80;
     var rows = height > 0 ? Math.max(4, Math.floor((height - 8) / cell.height)) : 24;
+    /* 记录重排前的滚动位置：resize 后按原位置重新同步一次，
+       否则 xterm 的滚动条 thumb 可能停留在旧高度（字号缩放/拖拽面板后位置与显示对不上）。 */
+    var buf = entry.term.buffer && entry.term.buffer.active;
+    var atBottom = !buf || buf.viewportY >= buf.baseY;
+    var keepY = buf ? buf.viewportY : 0;
     try { entry.term.resize(cols, rows); } catch (err) {}
+    try {
+      if (atBottom) entry.term.scrollToBottom();
+      else entry.term.scrollToLine(keepY);
+    } catch (err) {}
   }
 
   function scheduleFit() {
@@ -432,6 +441,8 @@ window.SF.terminal = (function () {
     if (!entry) return;
     state.activeUid = uid;
     renderTabs();
+    /* 面板从隐藏切到可见后重排一次：xterm 在 display:none 期间量到的滚动条尺寸可能已过期 */
+    scheduleFit();
     try { if (entry.term && entry.term.focus) entry.term.focus(); } catch (err) {}
   }
 

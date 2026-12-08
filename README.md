@@ -39,23 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.30.0
+### 2. TechWriter v1.30.1
 
-- **安装版**：运行 `TechWriter_1.30.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.30.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.30.1_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.30.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.30.0 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.0-发布说明.md` §3）：
+v1.30.1 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.30.1-发布说明.md` §3）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.30.0_x64-setup.exe` | 36602123 B | `553EB30DB45B0EAE1B7160F1D7F1C9ED594E1B8B8BA50F5B887F52B816BABBDA` |
-| `TechWriter_1.30.0_x64-portable.zip` | 42598780 B | `BA4CA336920B72B5A574A8F07D2820B90984C048F4F13A71E05CCA04655244FB` |
-| `SHA256SUMS-v1.30.0.txt` | 284 B | `2F2FAD3933B53AA52A312BF7E2C189774445BC22CB744DE0CF684AC8BD82656A` |
+| `TechWriter_1.30.1_x64-setup.exe` | 36614351 B | `151B262C07BA1ED706D41FAA5DFD9A277937BAC3CDADC41A304CEECBE72A7CF7` |
+| `TechWriter_1.30.1_x64-portable.zip` | 42599416 B | `ED364E07D2B7C00E91558009D00DEFB55B7EC31B7804FB20559F9B5D42889D00` |
+| `SHA256SUMS-v1.30.1.txt` | 284 B | `DCB93315B228BA3C2A869B7617F856D270BC6A41D3DFD38ADA69C2744B5121D0` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.30.0>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.0>
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.30.1>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.1>
 
-上一个版本 v1.29.5 仍可在两个平台的 Releases 页下载。
+上一个版本 v1.30.0 仍可在两个平台的 Releases 页下载。
 
 ## 十分钟上手 FPGA 文档
 
@@ -650,7 +650,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.30.0**（Remote-SSH 自动 X11 转发（方案A）：连接时自动 `x11-req` + `x11` 通道桥接到本机 VcXsrv，不再需要手动 `ssh -R`；寄存器位域图字号改为跟随「寄存器字号」缩放；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.30.0-发布说明.md`](docs/reports/2026-12-08-1.30.0-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
+当前版本 **v1.30.1**（面板字号覆盖所有面板文字（编辑区/渲染视图/终端除外）；修复终端滚动条位置与显示不一致；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，安装包体积、SHA256 与直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.30.1-发布说明.md`](docs/reports/2026-12-08-1.30.1-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

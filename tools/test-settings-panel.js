@@ -98,6 +98,34 @@ test('设置保存/打开仍接到用户与 Git 控件', function () {
   assert.ok(app.indexOf("getElementById('settings-git-autopull')") >= 0, '未接线自动拉取开关');
 });
 
+const appCss = fs.readFileSync(path.join(root, 'ui/css/app.css'), 'utf8');
+const agentCss = fs.readFileSync(path.join(root, 'ui/css/agent.css'), 'utf8');
+const gitCss = fs.readFileSync(path.join(root, 'ui/css/git.css'), 'utf8');
+const fontSize = fs.readFileSync(path.join(root, 'ui/js/font-size.js'), 'utf8');
+
+function ruleHasScale(css, selector) {
+  const rules = css.match(/[^{}]+\{[^{}]*\}/g) || [];
+  return rules.some(function (rule) {
+    const cut = rule.indexOf('{');
+    return rule.slice(0, cut).indexOf(selector) >= 0 && rule.slice(cut).indexOf('--panel-scale') >= 0;
+  });
+}
+
+test('面板字号覆盖所有面板文字（编辑区/渲染视图/终端除外）', function () {
+  assert.ok(fontSize.indexOf("--panel-scale") >= 0, 'font-size.js 未按面板字号设置 --panel-scale');
+  assert.ok(/--panel-scale\s*:\s*1/.test(appCss), 'app.css 缺少 --panel-scale 默认值');
+  assert.ok(/\.side-panel\{font-size:var\(--panel-font-size/.test(appCss), '面板根未使用面板字号');
+  [appCss, agentCss, gitCss].forEach(function (css) {
+    assert.ok(css.indexOf('--panel-scale') >= 0, '存在未接入面板字号的样式表');
+  });
+  ['#toc', '.tree-icon', '.term-name', '.ref-text', '.annex-title', '.remote-row', '.reg-group-name', '.annot-item-note'].forEach(function (sel) {
+    assert.ok(ruleHasScale(appCss, sel), sel + ' 未接入面板字号缩放');
+  });
+  assert.ok(!/\.terminal-instance[^{]*\{[^}]*--panel-scale/.test(appCss), '终端字号不应跟随面板字号');
+  assert.ok(!/article[^{]*\{[^}]*--panel-scale/.test(appCss), '渲染视图不应跟随面板字号');
+  assert.ok(settings.textContent.indexOf('编辑区、渲染视图与终端除外') >= 0, '设置提示未写明适用范围');
+});
+
 dom.window.close();
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 if (failed) process.exitCode = 1;

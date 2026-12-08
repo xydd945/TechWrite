@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-12-08 · v1.30.1
+
+- 优化：**面板字号覆盖所有面板文字**——新增 `--panel-scale`（= 面板字号 / 13），把文件、大纲、图表、标注、术语、寄存器、附录、参考、远程、AI、计算器、图谱、Git 面板内 115 处固定 px 字号改为 `calc(px * var(--panel-scale, 1))`；编辑区、渲染视图与终端不参与缩放。设置提示同步写明范围（`ui/css/app.css`、`ui/css/agent.css`、`ui/css/git.css`、`ui/js/font-size.js`、`ui/index.html`）。
+- 修复：**终端滚动条位置与显示不一致**——resize（拖拽面板 / Ctrl+滚轮字号缩放）后按原位置重新同步 viewport（贴底保持贴底，否则回到原行），标签从 `display:none` 切到可见时补一次重排；保留停靠视图单层滚动（`ui/js/terminal.js`）。
+- 验证：Node 全量 **36/36 PASS**（新增 `tools/test-terminal-layout.js` 5 条；`test-settings-panel` 增面板字号范围断言、`test-ui-polish` 图例字号断言兼容 `calc(px * --panel-scale)` 写法）；`cargo check` 0 warning。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.30.1`；`ui/js/app.js` 的 `appVersionLabel` = `v1.30.1`。
+
 ## 2026-12-08 · v1.30.0
 
 - 新增：**Remote-SSH 自动 X11 转发（方案A）**——连接时若内置 X Server 在监听（127.0.0.1:6000），在启动远端 `techwriter-server` 的会话通道上、exec 之前自动发送 `x11-req`（`MIT-MAGIC-COOKIE-1` / `single_connection=false` / screen 0）；sshd 接受后为该会话注入 `DISPLAY`/`XAUTHORITY`，远端 server 及其派生的 PTY 终端继承该环境，远端终端里直接运行 `xclock`/`xdpyinfo` 即可，不再需要手动 `ssh -R 6000:127.0.0.1:6000`。服务端回连的 `x11` 通道由客户端 handler 桥接到本机 6000；本机 X Server 未就绪时以 `CHANNEL_OPEN_FAILURE` 即时拒绝（远端不会卡死）。

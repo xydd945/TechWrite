@@ -70,7 +70,7 @@ const legends = [
   { theme: 'dark(暗)', tokens: themeTokens(/\[data-theme="dark"\]\{[\s\S]*?\}/) }
 ];
 const legendRule = cssRule('.kb-edge-legend');
-ck('①.1', '图例字号 12px', /font-size:\s*12px/.test(legendRule), legendRule.slice(0, 120));
+ck('①.1', '图例字号 12px', /font-size:\s*12px/.test(legendRule) || /font-size:\s*calc\(12px \* var\(--panel-scale/.test(legendRule), legendRule.slice(0, 120));
 ck('①.2', '图例颜色走 token（--ink-soft）且背景走 --paper-2（去硬编码）',
   /color:\s*var\(--ink-soft\)/.test(legendRule) && /background:\s*var\(--paper-2\)/.test(legendRule) &&
   !/255\s*,\s*253\s*,\s*248/.test(legendRule), legendRule.slice(0, 160));
