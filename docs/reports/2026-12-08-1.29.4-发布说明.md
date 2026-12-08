@@ -57,7 +57,9 @@
 
 ## 5 发布记录
 
-（发布后回填 GitHub / Gitee 与直链回读。）
+- **GitHub**：v1.29.4 已发布（https://github.com/xydd945/TechWrite/releases/tag/v1.29.4），3 个资产 size 与本机一致。
+- **Gitee**：Release id **1423405**，3 个附件上传成功（4045751 / 4045756 / 4045758，size 一致）。
+- **双平台直链**：6 条 `curl -I -L` 全部 **HTTP 200**。
 
 ## 6 已知限制
 

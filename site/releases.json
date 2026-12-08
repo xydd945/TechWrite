@@ -218,7 +218,7 @@
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.4/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.4",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.4/",
-        "giteeNote": "Gitee 同步：创建 Release 并上传 3 个附件。",
+        "giteeNote": "Gitee Release id 1423405；3 个附件上传成功（4045751 安装版 / 4045756 便携版 / 4045758 校验清单），size 与本地一致。",
         "publishedAt": "2026-12-08",
         "verifiedAt": "2026-12-08",
         "verifyMethod": "GitHub：gh release view 回读 3 个资产 size 一致；双平台 6 条直链 HEAD 全部 200。"
