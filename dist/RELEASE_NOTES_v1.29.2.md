@@ -88,7 +88,10 @@ Get-FileHash -Algorithm SHA256 dist/TechWriter_1.29.2_x64-setup.exe, dist/TechWr
 
 ## 6 发布记录
 
-（见文末「发布记录」小节，发布后回填。）
+- **GitHub**：`v1.29.2` 已发布（<https://github.com/xydd945/TechWrite/releases/tag/v1.29.2>），3 个资产上传成功；`gh release view` 回读 `SHA256SUMS-v1.29.2.txt` 284 B / `TechWriter_1.29.2_x64-portable.zip` 31,050,544 B / `TechWriter_1.29.2_x64-setup.exe` 28,333,736 B，与本机一致。
+- **Gitee**：Release id **1422349**（tag `v1.29.2`，<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.2>），3 个附件上传成功（id 4042548 / 4042550 / 4042551，size 28,333,736 / 31,050,544 / 284 B，与本地一致）。
+- **双平台直链**：GitHub 3 条 + Gitee 3 条，`curl -I -L` 全部 **HTTP 200**。
+- 推送：`main` 与 `v1.29.2` 已同时推送 GitHub（`c5b5088..f8a6cf8`）与 Gitee（同范围）。
 
 ## 7 后续项
 

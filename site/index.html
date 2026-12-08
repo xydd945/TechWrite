@@ -264,16 +264,16 @@
           "note": "便携版 zip 内的 tech-writer.exe（tauri 打完 NSIS 写入 bundle type 信息后的字节）；未单独上传。"
         }
       ],
-      "assetNote": "v1.29.2 已构建：GitHub 上传 3 个资产（安装版 / 便携版 / SHA256SUMS），size/digest 与本机一致；可执行文件随便携版 zip 分发，未单独上传。",
+      "assetNote": "v1.29.2 已构建并发布：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS），size/digest 与本机一致，6 条直链 HEAD 均 200；可执行文件随便携版 zip 分发，未单独上传。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.29.2",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.29.2/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.29.2",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.29.2/",
-        "giteeNote": "Gitee 同步：tag v1.29.2 推送后创建 Release 并上传 3 个附件（安装版 / 便携版 / SHA256SUMS），size 与本地一致。",
+        "giteeNote": "Gitee Release id 1422349；3 个附件上传成功（4042548 安装版 / 4042550 便携版 / 4042551 校验清单），size 与本地一致。",
         "publishedAt": "2026-12-08",
         "verifiedAt": "2026-12-08",
-        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，直链 HEAD 200；Gitee：API 回读附件 size 一致，直链 HEAD 200。"
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致；双平台共 6 条直链 HEAD 全部 HTTP 200。"
       },
       "verification": [
         {
@@ -318,13 +318,6 @@
           "blocking": false,
           "location": "Remote-SSH 共存",
           "summary": "Remote-SSH 连接场景下的本地终端共存与 SFTP 降级模式本机无 SSH 环境未验（条件性豁免）。"
-        },
-        {
-          "id": "GITEE-SYNC",
-          "severity": "低",
-          "blocking": false,
-          "location": "Gitee 发布",
-          "summary": "v1.29.2 的 Gitee Release 与 3 个附件同步上传；若后续 Gitee 配额受限，按 1.29.0 的处理方式登记。"
         }
       ],
       "references": [
