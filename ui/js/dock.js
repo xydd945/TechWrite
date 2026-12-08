@@ -122,6 +122,7 @@ window.SF.dock = (function () {
     building: false,
     rebuilding: false,
     dragging: false,
+    sashDragging: false,
     preset: 'writing',
     hidden: {},
     maximized: null,
@@ -1256,6 +1257,7 @@ window.SF.dock = (function () {
       if (state.menus.open === 'presets') renderPresetMenu();
     }
     if (state.dragging) return;               /* 拖拽中不写盘，松手后 onDidDrop 再排 */
+    if (state.sashDragging) return;           /* 拉分隔条中同理：松手后一次性排保存 */
     scheduleSave(SAVE_DEBOUNCE);
   }
   function beginDrag() {
@@ -1271,6 +1273,29 @@ window.SF.dock = (function () {
     state.dragging = false;
     document.body.classList.remove(DRAG_CLASS);
     if (state.active) scheduleSave(SAVE_DEBOUNCE);   /* drop 后恰好 1 次（D.2） */
+  }
+
+  /* ---------- 拉分隔条（sash）时的流畅度（v1.29.3） ----------
+     dockview 在拖 sash 时每帧重排各面板；面板内容（文件树/编辑器/终端 canvas）会跟着重排重绘。
+     拖动期间给 body 加 `sash-dragging`：
+       - CSS 侧暂时去掉卡片的圆角裁剪（border-radius 会让每帧重新栅格化裁剪层），
+         关掉面板内指针事件（避免 hover/焦点样式重建），并给各区 contain:layout paint 隔离重排；
+       - JS 侧把持久化推迟到松手之后（和拖标签 drop 同一口径），拖拽中零写盘。 */
+  function beginSashDrag(event) {
+    if (!state.active) return;
+    var target = event && event.target;
+    if (!target || !target.closest) return;
+    if (!target.closest('.dv-sash')) return;
+    if (state.sashDragging) return;
+    state.sashDragging = true;
+    document.body.classList.add('sash-dragging');
+    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
+  }
+  function endSashDrag() {
+    if (!state.sashDragging) return;
+    state.sashDragging = false;
+    document.body.classList.remove('sash-dragging');
+    if (state.active) scheduleSave(SAVE_DEBOUNCE);
   }
 
   function bindApiEvents(api) {
@@ -1660,6 +1685,12 @@ window.SF.dock = (function () {
   }
   function init() {
     bindToggle();
+    /* 拉 sash 的拖拽起止（捕获阶段，dockview 自己的监听不受影响） */
+    document.addEventListener('pointerdown', beginSashDrag, true);
+    document.addEventListener('mousedown', function (e) { if (!state.sashDragging) beginSashDrag(e); }, true);
+    window.addEventListener('pointerup', endSashDrag, true);
+    window.addEventListener('pointercancel', endSashDrag, true);
+    window.addEventListener('blur', endSashDrag);
     var want = true;
     try { want = localStorage.getItem(ENABLED_KEY) !== '0'; } catch (err) { want = true; }
     if (!want) return;
