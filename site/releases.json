@@ -4,8 +4,12 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-08",
-    "latest": "1.30.2",
+    "latest": "1.30.3",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-08-1.30.3-发布说明.md",
+        "use": "v1.30.3 表格缩放不再被滚动重绘重置（applyTableZooms 只加不减 + tableZoomMemo）；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
+      },
       {
         "name": "docs/reports/2026-12-08-1.30.2-发布说明.md",
         "use": "v1.30.2 寄存器内容字体独立（--reg-scale）+ 终端滚动条补强；构建与产物清单（§3 实测体积/SHA256）、发布记录（§4）"
@@ -156,6 +160,140 @@
     }
   },
   "releases": [
+    {
+      "version": "1.30.3",
+      "date": "2026-12-08",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.30.3",
+      "summary": "补丁版：修复正文表格用 Ctrl+滚轮放大后一滚动就恢复 100% 的问题——applyTableZooms 改为只加不减，并加会话内兜底；Node 全量 37/37 通过。",
+      "highlights": [
+        "表格缩放保持：applyTableZooms 改为只加不减——没有缩放记录时不再移除表格已有的 zoom；只有用户把比例调回 100% 时由 setTableZoom 移除，滚动引起的重绘不会再抹掉放大比例。",
+        "会话内兜底：新增 tableZoomMemo，localStorage 写入失败或被清理时，本次会话仍保持表格缩放比例；比例调回 100% 时仍会移除 zoom 与持久化记录。",
+        "复位路径不变：继续 Ctrl+滚轮缩到 1.0 即恢复默认，并删除该表的持久化记录；表格放大按「文档 + 表序」跨会话保留。",
+        "验证：Node 全量 37/37 PASS（新增 test-table-zoom.js 4 条：只缩表格 / 持久化+兜底 / 滚动重绘不抹除 / 复位才删除）；cargo check 0 warning（本版未改 Rust）。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.30.3_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "ec426051a8f44886d8a995b9d0b679a2520663601ce900d4779fbc66ba8810de",
+          "sizeBytes": 36609392,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.3/TechWriter_1.30.3_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.3/TechWriter_1.30.3_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.30.3_x64-setup.exe",
+          "note": "tauri build（makensis）产出，FileVersion / ProductVersion 1.30.3；体积与 SHA256 为 Get-Item / Get-FileHash 实测。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.30.3_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "10cbf26c05d566eb12553103f31744c0aac6f87652fd33921f6e3c9f681bfbd5",
+          "sizeBytes": 42600599,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.3/TechWriter_1.30.3_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.3/TechWriter_1.30.3_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.30.3_x64-portable.zip",
+          "note": "顶层 tech-writer.exe / README.md / ai-tools / billion-context / techwriter-server / xserver；打包的是 tauri 打完 NSIS 后的 exe（36,856,832 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.30.3.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "42f819391df4c4adab69b75f8dbb2773be43013d20fc21313f07b38f1a650f82",
+          "sizeBytes": 284,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.30.3/SHA256SUMS-v1.30.3.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.3/SHA256SUMS-v1.30.3.txt",
+          "localPath": "dist/SHA256SUMS-v1.30.3.txt",
+          "note": "大写哈希 + 两个空格分隔，含安装版/便携版/zip 内 exe 三条；本文件自身的 SHA256 亦为本机 Get-FileHash 实测值。"
+        },
+        {
+          "kind": "binary",
+          "label": "可执行文件",
+          "fileName": "tech-writer.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "3f1de93cb8792becadeb4b2462abefcf3579674b94d5b6759c86ae92e37185ab",
+          "sizeBytes": 36857344,
+          "url": null,
+          "localPath": "src-tauri/target/release/tech-writer.exe",
+          "note": "便携版 zip 内的 tech-writer.exe（FileVersion / ProductVersion 1.30.3）；未单独上传。"
+        }
+      ],
+      "assetNote": "v1.30.3 已构建：GitHub 与 Gitee 均上传 3 个资产（安装版 / 便携版 / SHA256SUMS，size/digest 与本机一致，6 条直链均 HTTP 200）；可执行文件随便携版 zip 分发，未单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.30.3",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.30.3/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.30.3",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.30.3/",
+        "giteeNote": "Gitee Release 创建 HTTP 201（id 1424776）；3 个附件上传均 HTTP 201（size 与本地一致），API 回读 HTTP 200。",
+        "publishedAt": "2026-12-08",
+        "verifiedAt": "2026-12-08",
+        "verifyMethod": "GitHub：gh release view 回读 3 个资产且 size/digest 与本机一致，3 条直链跟随重定向后 HTTP 200 且字节数一致；Gitee：API 回读 3 个附件 size 一致，3 条直链 HTTP 200 且 Content-Length 与本机一致（共 6 条直链全部 200）。"
+      },
+      "verification": [
+        {
+          "label": "构建",
+          "value": "cargo build --release exit 0（3m46s，日志含 Compiling tech-writer v1.30.3；FileVersion / ProductVersion 1.30.3；Cargo.lock tech-writer=1.30.3）；tauri build --bundles nsis exit 0（3m11s + makensis）"
+        },
+        {
+          "label": "Node 回归",
+          "value": "全量 37/37 PASS；新增 test-table-zoom.js 4 条，覆盖只缩表格、持久化+会话兜底、滚动重绘不抹除、复位 100% 才删除"
+        },
+        {
+          "label": "Rust",
+          "value": "cargo check 0 warning（本版未改 Rust）"
+        },
+        {
+          "label": "目标产物验证",
+          "value": "tech-writer.exe（1.30.3，36,856,832 B）实测；便携版 zip 42,599,416 B；安装版 36,614,351 B；两平台直链 6 条全部 200"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "TERM-SCROLL",
+          "severity": "低",
+          "blocking": false,
+          "location": "终端滚动条",
+          "summary": "已按 resize 后同步 + 可视区 refresh 修复；若仍出现滚动条位置与显示不一致，请提供截图并注明本地/远程终端、停靠/浮动/独立窗口。"
+        },
+        {
+          "id": "RENDER-SCROLL-2026-12-07",
+          "severity": "中",
+          "blocking": false,
+          "location": "停靠态渲染视图（滚动/跳转）",
+          "summary": "1.28.1 条件性修复仍 OPEN：须在 2026-12-14 前完成补验；本次 12-08 发布未逾期。"
+        },
+        {
+          "id": "SLOW-START",
+          "severity": "低",
+          "blocking": false,
+          "location": "其他机器启动慢/安装慢",
+          "summary": "用户反馈其他机器上打开慢/卡在加载检查；尚未取得对方机器的 sf-desk.log 与卡住截图，本版未改变启动与 WebView2 初始化路径。"
+        }
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-08-1.30.3-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.30.2",
       "date": "2026-12-08",
