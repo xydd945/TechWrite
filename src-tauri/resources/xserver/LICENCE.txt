@@ -1,0 +1,6 @@
+VcXsrv (vcxsrv.exe) — bundled X server for the TechWriter terminal X11 feature.
+Version: 1.20.14.0
+Upstream: https://sourceforge.net/projects/vcxsrv/
+License: GPL-3.0 (the X server is based on X.Org; VcXsrv additions are GPLv3).
+Source code: https://sourceforge.net/projects/vcxsrv/files/ (matching version 1.20.14.0)
+This bundling only ships the runtime binaries required to run the server; no modifications were made.

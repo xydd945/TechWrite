@@ -22,6 +22,7 @@ mod profile;
 mod refs;
 mod remote;
 mod ssh;
+mod xserver;
 pub struct AppState {
     pub workspace: Mutex<PathBuf>,
 }
@@ -2024,6 +2025,8 @@ fn main() {
             app.manage(remote::RemoteState::default());
             // 本地终端（cmd / PowerShell）：PTY 会话表，退出时由 RunEvent::Exit + Drop 清理。
             app.manage(local_term::LocalTerms::default());
+            /* 内置 X Server（终端 X11）：随盘 VcXsrv，退出时强杀，避免残留 */
+            app.manage(xserver::XServerState::default());
             log_line("setup ok");
             Ok(())
         })
@@ -2135,7 +2138,10 @@ fn main() {
             profile::profile_get,
             profile::profile_set,
             profile::profile_publish,
-            profile::profile_users
+            profile::profile_users,
+            xserver::xserver_start,
+            xserver::xserver_stop,
+            xserver::xserver_status
         ])
         .build(tauri::generate_context!())
         .and_then(|app| {
@@ -2150,6 +2156,10 @@ fn main() {
                         log_line("exit: local terminals cleaned up");
                     } else {
                         log_line("exit: local terminal state missing");
+                    }
+                    if let Some(xs) = app_handle.try_state::<xserver::XServerState>() {
+                        xs.stop();
+                        log_line("exit: xserver stopped");
                     }
                 }
             });

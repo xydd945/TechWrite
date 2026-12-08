@@ -30,7 +30,8 @@
     "resources": {
       "resources/billion-context": "billion-context",
       "resources/ai-tools": "ai-tools",
-      "resources/techwriter-server": "techwriter-server"
+      "resources/techwriter-server": "techwriter-server",
+      "resources/xserver": "xserver"
     },
     "publisher": "wymvelyaten",
     "copyright": "Copyright (C) 2026 wymvelyaten",

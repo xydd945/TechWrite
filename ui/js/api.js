@@ -196,6 +196,10 @@ window.SF.api = (function () {
     localTermClose: function (termId) {
       return invoke('local_term_close', { termId: termId });
     },
+    /* 内置 X Server（终端 X11）：随盘 VcXsrv，启动后监听 127.0.0.1:6000（DISPLAY=:0）。 */
+    xserverStart: function () { return invoke('xserver_start'); },
+    xserverStop: function () { return invoke('xserver_stop'); },
+    xserverStatus: function () { return invoke('xserver_status'); },
     /* 端口转发：本地 127.0.0.1:localPort → 远端 remoteHost:remotePort（Rust 侧监听）。 */
     remoteForwardAdd: function (sessionId, localPort, remoteHost, remotePort) {
       return invoke('remote_forward_add', {
