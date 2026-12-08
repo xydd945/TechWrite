@@ -52,7 +52,11 @@
 
 ## 5 发布记录
 
-（发布完成后回填。）
+- **GitHub 已发布**：tag `v1.31.3` + Release <https://github.com/xydd945/TechWrite/releases/tag/v1.31.3>；3 个资产 size/digest 与本机一致（36,615,047 / 42,621,315 / 284 B）。
+- **Gitee 已发布**：Release **1425919**（创建 HTTP 201）；安装版与校验文件 HTTP 201；便携包先轮转删除 **v1.29.5 / v1.30.0 便携包**（约 85 MB，安装版/校验文件保留）后上传 HTTP 201。
+- **双平台合计 6 条直链全部 200**。
+- **站点数据已回填**：CURRENT=1.31.3，`node site/check-data.js` **17/17 通过**。
+- 远端 server 1.26.0 的 Linux musl 与 Windows 二进制已随安装包分发（`src-tauri/resources/techwriter-server/`）。
 
 ## 6 已知限制
 
