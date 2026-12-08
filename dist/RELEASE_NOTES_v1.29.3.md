@@ -80,4 +80,7 @@
 
 ## 6 发布记录
 
-（发布后回填：GitHub / Gitee Release 与直链回读。）
+- **GitHub**：v1.29.3 已发布（https://github.com/xydd945/TechWrite/releases/tag/v1.29.3），3 个资产上传成功；`gh release view` 回读 setup 36,601,642 B / portable 42,579,147 B / sums 284 B，与本机一致。
+- **Gitee**：Release id **1423106**，3 个附件上传成功（id 4044816 / 4044821 / 4044822，size 与本地一致）。
+- **双平台直链**：GitHub 3 条 + Gitee 3 条，`curl -I -L` 全部 **HTTP 200**。
+- 推送：`main` 与 `v1.29.3` 已推送 GitHub 与 Gitee（tag 指向 eb0f637，含标题居中补提交）。
