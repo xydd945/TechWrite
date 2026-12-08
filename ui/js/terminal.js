@@ -29,6 +29,25 @@ window.SF.terminal = (function () {
   var els = {};
   var FONT_FAMILY = "'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace";
   var FONT_SIZE = 13;
+  var FONT_KEY = 'sf-desk-term-font';
+  var FONT_MIN = 9, FONT_MAX = 22;
+  function termFont() {
+    try {
+      var n = parseInt(localStorage.getItem(FONT_KEY), 10);
+      if (isFinite(n)) return Math.max(FONT_MIN, Math.min(FONT_MAX, n));
+    } catch (e) { /* ignore */ }
+    return FONT_SIZE;
+  }
+  function setTermFont(next) {
+    var n = Math.max(FONT_MIN, Math.min(FONT_MAX, next));
+    try { localStorage.setItem(FONT_KEY, String(n)); } catch (e) { /* ignore */ }
+    state.terms.forEach(function (item) {
+      if (!item || !item.term) return;
+      try { item.term.options.fontSize = n; } catch (e) { /* ignore */ }
+    });
+    scheduleFit();
+    return n;
+  }
   var SHELL_KEY = 'sf-desk-local-shell';
   var SHELLS = ['cmd', 'powershell'];
   var SHELL_TITLE = { cmd: 'cmd', powershell: 'PowerShell' };
@@ -462,7 +481,7 @@ window.SF.terminal = (function () {
         cols: 80,
         rows: 24,
         fontFamily: FONT_FAMILY,
-        fontSize: FONT_SIZE,
+        fontSize: termFont(),
         lineHeight: 1.2,
         cursorBlink: true,
         scrollback: 5000,
@@ -865,6 +884,17 @@ window.SF.terminal = (function () {
         toast('X Server 操作失败：' + errMsg(err));
       });
     });
+    /* 终端字号缩放：在终端面板上 Ctrl+滚轮（也兼容普通滚轮 + Shift 以外的场景不劫持） */
+    (function bindFontZoom() {
+      document.addEventListener('wheel', function (event) {
+        if (!event.ctrlKey) return;
+        var target = event.target;
+        if (!target || !target.closest) return;
+        if (!target.closest('#terminal-panel, #terminal-view-panel')) return;
+        event.preventDefault();
+        setTermFont(termFont() + (event.deltaY < 0 ? 1 : -1));
+      }, { passive: false });
+    })();
     initDockResize();
     initFloatingDrag();
     restoreShell();

@@ -2429,3 +2429,7 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .reg-group.reg-overlap .reg-group-head{background:var(--accent-bg)}
 .reg-cell,.reg-bit{box-shadow:none}
 .reg-cell:nth-child(even),.reg-bit:nth-child(even){background:transparent}
+/* 停靠视图不要再滚动：vendor 给 .dv-view 设了 overflow:auto，面板自身已有滚动容器，
+   两层滚动会导致终端滚轮/回滚跳到底（v1.29.5） */
+.dock-root .dv-split-view-container .dv-view-container > .dv-view{overflow:hidden}
+.dock-root #terminal-panel .terminal-instance .xterm-viewport{overscroll-behavior:contain}
