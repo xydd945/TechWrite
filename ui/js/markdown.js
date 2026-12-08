@@ -2145,13 +2145,15 @@ window.SF.markdown = (function () {
     return '## 评审清单\n\n' + sections.join('\n\n') + '\n';
   }
 
-  /* ---------- 文档体检（v1.27.0） ----------
-     6 类可机械判定的文档缺陷，输出分组 Markdown（与 figureListMarkdown /
+  /* ---------- 文档体检（v1.27.0；v1.32.0 增第 7 类） ----------
+     7 类可机械判定的文档缺陷，输出分组 Markdown（与 figureListMarkdown /
      reviewListMarkdown 同构，空分组整节省略、末尾恰好一个换行）。
      H1 复用 scanReviewSource（不新写第二套 /ref 正则）；H2/H3 复用 parseFigures；
      H4/H5 共用一次围栏感知的行遍历；H6 的目录读取由 app 层按目录缓存后传入
-     missingAssets / assetSkipReason（纯函数不做 IO）。
-     去重边界：「链接」面板统计 [](#id) 失配，本报告 H1 只统计 /ref{key}。 */
+     missingAssets / assetSkipReason（纯函数不做 IO）；第 7 类（H7 内部链接失配）
+     复用 healthFenceFlags + slugify + healthRegmapNames + reviewRefIsAuto。
+     去重边界：H1 只统计 /ref{key} 断链；H7 只统计 `[文字](#id)` 的失配与重复定义，
+     两者集合不相交，同一处缺陷不会被报两次。 */
   var HEALTH_GROUP_DEFS = [
     { key: 'refs', title: '断链引用', note: '与『复制评审清单 → 断链』同源' },
     { key: 'caption', title: '缺题注图表' },
@@ -2350,6 +2352,171 @@ window.SF.markdown = (function () {
     return items;
   }
 
+  /* ---------- 第 7 类：内部链接失配（v1.32.0 D.1） ----------
+     覆盖两件事，不报「声明了但没人链接」（那是 H3/H5 的既有分工）：
+       (a) 失配：正文 `[文字](#id)` 指向的 id 在本文件里没有任何声明 —— 交付件
+           「点了没反应／跳回页首」的直接原因；
+       (b) 重复定义：同一 id 被声明 ≥2 次 —— 跳转只会落到第一个，评审最容易漏。
+     合法 id 集合（本会话在 jsdom 渲染视图里用 getElementById 逐项实测，不靠猜）：
+       ① 标题自动 id：slugify(标题文本) + 重名后缀 -2/-3…，空标题回落 section-<N>
+          （N = 文档内第几个 h1–h6，从 1 起）—— 与 ensureHeadingIds() 同一实现口径。
+          实测 `## 显式锚点标题 {#intro}` 渲染成 id「显式锚点标题-intro」。
+       ② 行内锚点 `[[anchor:id|label]]` 与静态节点 `[[n:id|label]]`：渲染成
+          `<a class="sf-anchor" id="id">`（ui/js/links.js:21-43），实测 getElementById 命中。
+       ③ `{#id}` 显式锚点：实测**不产生** DOM id（`{#…}` 不会被剥离出独立元素），
+          但它是本仓库既有的「锚点声明」口径（scanReviewSource().anchors 与 /ref 同源），
+          为保证第 1 组（/ref 断链）与第 7 组不互相打脸，仍纳入白名单。
+       ④ regmap 寄存器 `#reg:NAME`（大写比较，与 healthRegmapNames() 同源）。
+       ⑤ 图表自动编号 `fig-<kind>-<n>`：源码侧判不出实际编号，按 reviewRefIsAuto() 同口径跳过。
+     围栏内与行内代码里的 `[x](#id)` 不计：复用 healthFenceFlags() 做围栏感知，
+     行内代码按 scanReviewSource 同一手法剥离。 */
+  var HEALTH_LINK_GROUP = {
+    key: 'links',
+    title: '内部链接失配',
+    note: '只查 文字→#id 的内部链接，与第 1 组 /ref 断链不重叠'
+  };
+
+  /* 行内代码剥离：与 scanReviewSource（:2025）同一手法，避免把示例链接当缺陷。 */
+  function healthStripInlineCode(line) {
+    return String(line == null ? '' : line).replace(/`[^`\n]*`/g, ' ');
+  }
+
+  /* 标题自动 id：与 ensureHeadingIds()（:30-41）同一口径；返回 [{ id, line }]。 */
+  function healthHeadingIds(lines, flags) {
+    var used = Object.create(null);
+    var out = [];
+    var index = 0;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (flags[i]) continue;
+      var body = healthStripInlineCode(lines[i]);
+      var head = body.match(/^\s{0,3}(#{1,6})\s+(.*\S)\s*$/);
+      if (!head) continue;
+      index += 1;
+      var text = String(head[2] || '')
+        .replace(/\s+#+\s*$/, '')
+        .replace(/\{no-term\}|\{无术语\}/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      var id = slugify(text) || ('section-' + index);
+      var base = id;
+      var n = 2;
+      while (used[id]) { id = base + '-' + n; n += 1; }
+      used[id] = true;
+      out.push({ id: id, line: i });
+    }
+    return out;
+  }
+
+  /* 源码里声明了哪些可跳转 id：标题 id + 行内锚点 + `{#id}` + regmap 寄存器名。 */
+  function healthDeclaredIds(lines, flags, headingIds) {
+    var list = [];
+    (Array.isArray(headingIds) ? headingIds : []).forEach(function (item) {
+      if (item && item.id) list.push({ id: item.id, line: item.line, kind: 'heading' });
+    });
+    var regmapNames = healthRegmapNames(lines);
+    Object.keys(regmapNames).forEach(function (name) {
+      list.push({ id: 'reg:' + name, line: null, kind: 'regmap' });
+    });
+    for (var i = 0; i < lines.length; i += 1) {
+      if (flags[i]) continue;
+      var body = healthStripInlineCode(lines[i]);
+      var anchorRe = /\{#([^{}\s]+)\}/g;
+      var markerRe = /\[\[(?:anchor|n):([A-Za-z0-9_-]+)\|/g;
+      var match = null;
+      while ((match = anchorRe.exec(body))) {
+        list.push({ id: String(match[1]).trim(), line: i, kind: 'anchor' });
+      }
+      while ((match = markerRe.exec(body))) {
+        list.push({ id: match[1], line: i, kind: 'inline' });
+      }
+    }
+    return list;
+  }
+
+  /* 内部链接目标的「同一个 id」候选集合：
+     ① 原样（浏览器 hash 也可能已经是裸中文）；
+     ② 百分号解码（本仓库示例文档与外部转换器普遍写成 `#%E6%95%B0…`）；
+     ③ 去掉尾部 `-<数字>`：GitHub / 多数转换器把第 2 个同名标题写成 `base-1`，
+        而本仓库渲染器（ensureHeadingIds）用 `base-2`；只要 base 存在就指向同一标题，
+        不当作失配（否则整篇 SpaceFibre 会刷出几十条误报）。 */
+  function healthLinkIdCandidates(raw) {
+    var out = [raw];
+    var decoded = raw;
+    try { decoded = decodeURIComponent(raw); } catch (err) { decoded = raw; }
+    if (decoded && decoded !== raw) out.push(decoded);
+    out.slice().forEach(function (id) {
+      var stripped = String(id).replace(/-\d+$/, '');
+      if (stripped && stripped !== id && out.indexOf(stripped) < 0) out.push(stripped);
+    });
+    return out;
+  }
+
+  /* 第 7 类的条目（空数组 → 调用方不产生分组，既有 6 分组断言不破）。 */
+  function healthLinkIssues(lines, flags, declared) {
+    var known = Object.create(null);
+    var regKnown = Object.create(null);
+    var declaredLines = Object.create(null);
+    (Array.isArray(declared) ? declared : []).forEach(function (item) {
+      var id = String(item && item.id || '');
+      if (!id) return;
+      known[id] = true;
+      var reg = id.match(/^reg:(.+)$/i);
+      if (reg) regKnown[String(reg[1]).toUpperCase()] = true;
+      if (item.line == null) return;
+      if (!declaredLines[id]) declaredLines[id] = [];
+      declaredLines[id].push(item.line);
+    });
+
+    var items = [];
+    var seen = Object.create(null);
+    /* 只认内部链接 `[文字](#id)`；图片 `![alt](#id)` 不是跳转入口。 */
+    var linkRe = /\[([^\]]*)\]\(\s*<?#([^)\s>]*)>?(?:\s+["'][^"']*["'])?\s*\)/g;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (flags[i]) continue;
+      var body = healthStripInlineCode(lines[i]);
+      var match = null;
+      while ((match = linkRe.exec(body))) {
+        if (match.index > 0 && body.charAt(match.index - 1) === '!') continue;
+        var target = String(match[2] || '').trim();
+        if (!target) continue;                       /* `[t](#)` 视为回页首，不报 */
+        if (reviewRefIsAuto(target)) continue;       /* 图表自动编号：源码侧判不出 */
+        var candidates = healthLinkIdCandidates(target);
+        var hit = false;
+        for (var c = 0; c < candidates.length; c += 1) {
+          if (known[candidates[c]]) { hit = true; break; }
+          var reg = candidates[c].match(/^reg:(.+)$/i);
+          if (reg && regKnown[String(reg[1]).toUpperCase()]) { hit = true; break; }
+        }
+        if (hit) continue;
+        var key = target + '@' + i;
+        if (seen[key]) continue;
+        seen[key] = true;
+        items.push({
+          tag: '内部链接失配',
+          section: '',
+          line: i,
+          text: '[' + String(match[1] || '') + '](#' + target + ') → #' + target +
+            ' 在本文件未声明（点击不会跳转）'
+        });
+      }
+    }
+
+    /* 重复定义：同一 id 声明 ≥2 次，报在「第二次定义」那行，并列出全部行号。 */
+    Object.keys(declaredLines).forEach(function (id) {
+      var list = declaredLines[id];
+      if (list.length < 2) return;
+      var marks = list.map(function (line) { return '第 ' + (line + 1) + ' 行'; }).join('、');
+      items.push({
+        tag: '内部链接失配',
+        section: '',
+        line: list[1],
+        text: '#' + id + ' 重复定义 ' + list.length + ' 次（' + marks +
+          '），跳转只会落到第一个'
+      });
+    });
+    return items;
+  }
+
   function healthReportGroups(data) {
     var input = data || {};
     var source = String(input.source == null ? '' : input.source);
@@ -2411,6 +2578,13 @@ window.SF.markdown = (function () {
       termIssues = healthTermIssues(lines, flags, input.terms);
     }
 
+    /* 第 7 类（v1.32.0）：一次行遍历收集「声明了哪些 id」再比对正文内部链接。 */
+    var linkIssues = [];
+    if (source) {
+      var declaredIds = healthDeclaredIds(lines, flags, healthHeadingIds(lines, flags));
+      linkIssues = healthLinkIssues(lines, flags, declaredIds);
+    }
+
     var buckets = {
       refs: refs,
       caption: figureIssues.missing,
@@ -2430,6 +2604,18 @@ window.SF.markdown = (function () {
           String(input.assetSkipReason) : ''
       };
     });
+    /* 第 7 类只在有命中时进 groups：与「空分组整节省略」同一口径，
+       保证既有断言（tools/test-health-report.js:174 遍历 groups 要求每组恰好 1 条）
+       在无内部链接问题的文档上仍是 6 组、6 个 `##`。 */
+    if (linkIssues.length) {
+      groups.push({
+        key: HEALTH_LINK_GROUP.key,
+        title: HEALTH_LINK_GROUP.title,
+        note: HEALTH_LINK_GROUP.note,
+        items: linkIssues,
+        skipped: ''
+      });
+    }
 
     var sections = [];
     groups.forEach(function (group) {
@@ -2475,6 +2661,11 @@ window.SF.markdown = (function () {
     reviewListMarkdown: reviewListMarkdown,
     healthReportMarkdown: healthReportMarkdown,
     healthReportGroups: healthReportGroups,
+    /* v1.32.0 D.1：第 7 类内部链接失配的纯函数（回归脚本可直接调，不重复实现） */
+    healthLinkIssues: healthLinkIssues,
+    healthHeadingIds: healthHeadingIds,
+    healthDeclaredIds: healthDeclaredIds,
+    HEALTH_LINK_GROUP: HEALTH_LINK_GROUP,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

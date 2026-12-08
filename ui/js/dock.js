@@ -139,7 +139,10 @@ window.SF.dock = (function () {
     keyHandler: null,
     resizeRaf: 0,
     lastEditorMinH: 0,
-    lastFocusId: ''
+    lastFocusId: '',
+    /* v1.32.0 D.3：会话内单步 undo —— 用户主动关闭浮窗时记 { id, ids, rect, at }，
+       「面板 ▾」重开命中则恢复浮动态与原位置。不持久化（不改 SCHEMA v7），刷新即失效。 */
+    lastFloatClosed: null
   };
 
   function defOf(id) { return PANEL_MAP[id] || null; }
@@ -638,6 +641,8 @@ window.SF.dock = (function () {
     delete state.hidden[id];
     finishAttach();
     applyConstraints();
+    /* v1.32.0 D.3：命中「刚被 × 关掉的浮窗」则恢复浮动态与原位置（会话内单步 undo） */
+    restoreClosedFloat(id);
     updateToolbar();
     refreshMenus();
     scheduleSave(0);
@@ -674,6 +679,8 @@ window.SF.dock = (function () {
     state.maximized = null;
     state.preset = PRESETS[presetName] ? presetName : 'writing';
     state.presetGuard = Date.now() + 600;
+    /* D.3 边界：重置布局 / 切预设后，旧浮窗位置不再被「重开恢复」套用 */
+    state.lastFloatClosed = null;
     buildBlueprint(state.preset);
     applyConstraints();
     state.lastEditorMinH = layoutMetrics().editorMinH;
@@ -1030,6 +1037,16 @@ window.SF.dock = (function () {
       var node = groups[i] && groups[i].element;
       if (node && (node === el || (node.contains && node.contains(el)))) return groups[i];
     }
+    /* v1.32.0 D.3 修复：浮窗标题栏（.dv-floating-titlebar）与关闭 × 是 group.element 的
+       **兄弟**节点（同挂在 .dv-resize-container 下），node.contains(el) 永远为 false，
+       于是「关闭浮动组」的两个入口（× / 右键标题栏）都解析不到分组、点了没反应。
+       这里补一条反向解析：按最近的 .dv-resize-container 反查其内部的分组。 */
+    var host = el && el.closest ? el.closest('.dv-resize-container') : null;
+    if (!host) return null;
+    for (var j = 0; j < groups.length; j += 1) {
+      var inner = groups[j] && groups[j].element;
+      if (inner && host.contains(inner)) return groups[j];
+    }
     return null;
   }
   function groupLabel(group) {
@@ -1037,16 +1054,126 @@ window.SF.dock = (function () {
     var def = panel ? defOf(panel.id) : null;
     return def ? def.title : (panel ? panel.id : '浮动组');
   }
+  /* ---------- v1.32.0 D.3：关闭浮窗后的「会话内单步 undo」 ----------
+     1.29.0/1.29.1 §7 两次登记、一直被抱怨「关了找不回来」：点 × 关掉浮窗后只能从
+     「面板 ▾」重开且一定回到停靠网格。这里在关闭前把「该浮窗在停靠区里的矩形」记进
+     会话态（单槽，新值覆盖旧值），重开同一面板时恢复浮动态与原位置。
+     边界（规格 §D.3 写死）：不持久化（不改 SCHEMA v7）；不做多步 undo 栈；
+     被自动收回的第 4 个浮窗不写记录（它走 toggleFloat 的 moveTo，不经过这里）；
+     重置布局 / 退出停靠 / 切预设三处清空；布局恢复（building/rebuilding）期间不恢复。 */
+  /* 该浮动组在停靠区里的矩形：优先取 dockview 的 toJSON().floatingGroups[].position
+     （与 writeLayout/sanitizeGrid 同源，jsdom 无布局引擎时也有值），退化时才量 element。 */
+  function floatingGroupRect(ids) {
+    var json = null;
+    try { json = state.api ? state.api.toJSON() : null; } catch (err) { json = null; }
+    var list = (json && json.floatingGroups) || [];
+    for (var i = 0; i < list.length; i += 1) {
+      var item = list[i] || {};
+      var views = (item.data && item.data.views) || [];
+      var hit = false;
+      for (var j = 0; j < views.length; j += 1) {
+        if (ids.indexOf(views[j]) >= 0) { hit = true; break; }
+      }
+      if (!hit) continue;
+      var pos = item.position || {};
+      var rect = {
+        left: Number(pos.left) || 0,
+        top: Number(pos.top) || 0,
+        width: Number(pos.width) || 0,
+        height: Number(pos.height) || 0
+      };
+      if (rect.width > 0 && rect.height > 0) return rect;
+    }
+    return null;
+  }
+  function rememberClosedFloat(group, panels) {
+    try {
+      var ids = (panels || []).map(function (panel) { return panel && panel.id; })
+        .filter(function (id) { return !!id; });
+      if (!ids.length) return null;
+      /* 统一成停靠区坐标（与 floatRect()/existingFloatRects() 同口径） */
+      var rect = floatingGroupRect(ids);
+      if (!rect) {
+        var node = group && group.element;
+        var box = node && typeof node.getBoundingClientRect === 'function' ?
+          node.getBoundingClientRect() : null;
+        if (!box || !box.width || !box.height) return null;
+        rect = toDockRect(box, dockArea());
+      }
+      state.lastFloatClosed = {
+        id: ids[0],
+        ids: ids,
+        rect: {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        },
+        at: Date.now()
+      };
+      return state.lastFloatClosed;
+    } catch (err) { warn('记录关闭浮窗失败', err); return null; }
+  }
+  /* 记录里的 rect（停靠区坐标 left/top/width/height）→ dockview 的 {x,y,width,height}；
+     先过一遍与 floatRect() 同一套 FLOAT_INSET / FLOAT_MIN_W|H / clamp，
+     保证「关窗后把窗口缩小再从面板 ▾ 重开」时浮窗仍完整落在停靠区内。 */
+  function clampFloatRect(rect) {
+    if (!rect) return null;
+    var area = dockArea();
+    var W = Math.max(1, area.width);
+    var H = Math.max(1, area.height);
+    var width = Number(rect.width);
+    var height = Number(rect.height);
+    if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) return null;
+    var w = clamp(Math.round(width), FLOAT_MIN_W, Math.max(FLOAT_MIN_W, Math.round(W - FLOAT_INSET * 2)));
+    var h = clamp(Math.round(height), FLOAT_MIN_H, Math.max(FLOAT_MIN_H, Math.round(H - FLOAT_INSET * 2)));
+    var maxX = Math.max(FLOAT_INSET, W - w - FLOAT_INSET);
+    var maxY = Math.max(FLOAT_INSET, H - h - FLOAT_INSET);
+    var x = Number(rect.left);
+    var y = Number(rect.top);
+    return {
+      x: Math.round(clamp(isFinite(x) ? x : FLOAT_INSET, FLOAT_INSET, maxX)),
+      y: Math.round(clamp(isFinite(y) ? y : FLOAT_INSET, FLOAT_INSET, maxY)),
+      width: Math.round(w),
+      height: Math.round(h)
+    };
+  }
+  function restoreClosedFloat(id) {
+    var rec = state.lastFloatClosed;
+    if (!rec) return false;
+    /* 布局恢复/预设重建期间一律不恢复：否则加载布局会凭空多出浮窗 */
+    if (state.building || state.rebuilding) return false;
+    var matched = rec.id === id ||
+      (Array.isArray(rec.ids) && rec.ids.indexOf(id) >= 0);
+    if (!matched) return false;
+    /* 单步 undo：用掉即清（第二次重开不再浮起来） */
+    state.lastFloatClosed = null;
+    var panel = panelOf(id);
+    if (!panel) return false;
+    var floats = (state.api && state.api.component && state.api.component.floatingGroups) || [];
+    if (floats.length >= 3) return false;      /* 已到 3 个浮窗上限：保持停靠，不挤掉别人 */
+    var rect = clampFloatRect(rec.rect);
+    if (!rect) return false;
+    try {
+      state.api.addFloatingGroup(panel, rect);
+    } catch (err) { warn('恢复浮窗失败', err); return false; }
+    return true;
+  }
+
   function closeFloatingGroup(group) {
     if (!group) return false;
     var panels = (group.panels || []).slice();
     if (!panels.length) return false;
     var label = groupLabel(group);
+    /* 必须在 panel.api.close() 之前取矩形：关掉后 group.element 就没了 */
+    rememberClosedFloat(group, panels);
     panels.forEach(function (panel) {
       try { panel.api.close(); } catch (err) { warn('关闭浮动面板失败', err); }
     });
-    /* 降级文案（spec A.5 步 3 允许）：toast 无 action 参数时提示从「面板 ▾」重开 */
-    toast('已关闭「' + label + '」 · 可从「面板 ▾」重开（回到停靠网格）');
+    /* 降级文案（spec A.5 步 3 允许）：toast 无 action 参数时提示从「面板 ▾」重开。
+       v1.32.0 D.3：文案点明「恢复浮窗」，同时保留「回到停靠网格」——后者是
+       tools/test-float-ux.js D1.9a 的既有断言（无记录/记录已被占用时确实回停靠网格）。 */
+    toast('已关闭「' + label + '」 · 可从「面板 ▾」重开恢复浮窗（回到停靠网格）');
     scheduleSave(0);
     return true;
   }
@@ -1517,6 +1644,7 @@ window.SF.dock = (function () {
     state.stats = { saves: 0, toJSON: 0, scheduled: 0, moves: 0, restoreFailures: 0 };
     state.dirty = false;
     state.saveUrgent = false;
+    state.lastFloatClosed = null;                /* D.3：新会话不继承上次的浮窗记录 */
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
 
     rememberAll();
@@ -1640,6 +1768,7 @@ window.SF.dock = (function () {
   function disable() {
     if (!state.active) return false;
     state.active = false;                        /* 先置位：dispose 期间不再记录关闭/保存 */
+    state.lastFloatClosed = null;                /* D.3：退出停靠后旧浮窗位置作废 */
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
     state.saveUrgent = false;
     writeLayout(true);                           /* 退出前同步落盘 1 次（拖拽中也强制） */
@@ -1794,6 +1923,22 @@ window.SF.dock = (function () {
     stats: stats,
     /* v1.31.0：编辑区组标签条状态（只读；qa/回归用，业务代码不要依赖） */
     editorHeader: function () { return { hidden: editorHeader.hidden, groupId: editorHeader.groupId }; },
+    /* v1.32.0 D.3：会话内「刚被 × 关掉的浮窗」记录（只读；qa/回归用，业务代码不要依赖） */
+    lastFloatClosed: function () {
+      var rec = state.lastFloatClosed;
+      if (!rec) return null;
+      return {
+        id: rec.id,
+        ids: (rec.ids || []).slice(),
+        rect: {
+          left: rec.rect.left,
+          top: rec.rect.top,
+          width: rec.rect.width,
+          height: rec.rect.height
+        },
+        at: rec.at
+      };
+    },
     notifyClassicChange: notifyClassicChange,
     /* 诊断用（qa / 回归测试触发布局变更、读取断点尺寸）；业务代码不要依赖 */
     _api: function () { return state.api; },

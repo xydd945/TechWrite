@@ -1,5 +1,23 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.0
+
+> 3 项前端 + 1 项后端：文档体检补到 7 类（内部链接失配）、寄存器一键导出 SystemRDL 2.0 片段、浮窗关闭后可从「面板 ▾」按原浮态与位置重开；本地终端全局锁拆成三层（P1-01），单条卡在 PTY 背压的终端不再拖住其它终端的命令、关闭与关窗。
+
+- 新增：**文档体检第 7 类「内部链接失配」**（`ui/js/markdown.js` + `ui/js/app.js`）。交付前体检从 6 类补到 7 类，新增两类现在查得出来：
+  - `[文字](#id)` 指向渲染后不存在的锚点（交付件「点了没反应」的直接原因）；
+  - 同一锚点在文档里被重复定义。
+  - 只认渲染后真实存在的落点：标题 id（含重名 `-2` / `-3` 后缀、空标题 `section-N`）、`[[anchor:id|…]]` / `[[n:id|…]]`、`{#id}`、`regmap` 的 `reg:NAME`；行内代码、围栏代码块和图片里的 `#` 不当链接（真实文档 0 误报）。
+  - 第 7 组只在有命中时出现，既有 6 组的分组数与条数不变（`tools/test-health-report.js` 的「恰好 6 个分组」断言原样通过）；「复制清单」包含第 7 组且条数与显示一致。
+  - 文案同步：体检入口 `title`（`ui/js/app.js:14217`）与体检对话框说明改为「体检 7 类」，`ui/**` 内旧文案 `体检 6 类` 0 命中。
+- 新增：**寄存器 → SystemRDL 2.0 片段导出**（寄存器面板「代码」分组第 6 个按钮 `SystemRDL(.rdl)`，走运行时注入，不改 `ui/index.html`）。生成 `<文档名>-系统RDL.rdl`（写新文件，不动源文档）：`addrmap` / `reg` / `field` 三级结构、`regwidth`、`reset`、`desc` 与 `@ 0x…` 偏移；位区间按 `[hi:lo]` 写出，与位域图的 `coverage.segments` 全等。access 只认白名单（`RW` `RO` `WO` `W1C` `W1S` `W1T` `W0C` `W0S` `W0T`），未识别的原值按 `RW` 生成并在文件头汇总处数；缺 `base` / `offset` / 字段名只写注释、不猜值。同一份寄存器定义连续导出两次逐字节相同。
+- 新增：**浮窗关闭后可恢复浮态与位置**（`ui/js/dock.js`）。计算器 / AI 助手 / 终端 / 参考浮窗关闭后，在工具条「面板 ▾」勾回该面板会回到关闭前的浮动位置与尺寸（会话内有效，属单步 undo）；重置布局、退出停靠、切换预设都会清掉这条记录；第 4 个浮窗被自动收回时不写记录。停靠布局持久化 schema 仍是 **v7**，不迁移用户已有布局。
+- 修复（架构级，P1-01）：**本地终端命令不再被单条卡死的终端拖住**（`src-tauri/src/local_term.rs`）。此前四个 `local_term_*` 命令都在 `spawn_blocking` 里先拿同一把全局锁，再在锁内做 `open` / `write+flush` / `resize` / `TerminateProcess` 与关闭 ConPTY——一条终端卡在 PTY 背压或 ConPTY 握手，其它终端的新建、输入、缩放、关闭以及退出应用都会被拖住。现在拆成「全局表锁只保护 `next_id` 与表项增删」+「每个终端自己的 io 锁 / killer 锁」：阻塞 IO 与 kill 全部在锁外执行，`shutdown_all` 与 `Drop` 也在锁外逐条收尾；关闭仍幂等，命令集仍是 4 个、`generate_handler!` 仍是 108 条、零新依赖。验收口径：`local_term_close` ≤ 2s 返回、其后 `write` / `resize` / 再 `close` 明确返回「本地终端不存在或已关闭」、关窗 ≤ 10s 无残留（真机 E.7c 本轮未验，见测试报告 §5）。
+- 测试：本轮**不改 `tools/**`**（队长裁决 R-1.32.0-001：实施方与 qa 一律用工作区外临时脚本，永久断言脚本转 1.33.0）。Node 全量 **43/43 PASS**（`TOTAL=43 PASS=43 FAIL=0 TIMEOUT=0`）；三套关键回归 `test-dock-dom` 28/28、`test-float-ux` 28 pass / 0 fail、`test-ui-polish` 48 pass / 0 fail / 4 skip；`cargo check --all-targets` **0 warning / 0 error**；`cargo test` **108 passed / 0 failed**（7 ignored，按既有口径 `--skip changelog_save_keeps_crlf_end_to_end`）；`cargo test local_term::tests::pty_ -- --ignored` **6 passed / 0 failed**；qa 独立复跑 26/26、19/19、26/26。计数与证据见 [`docs/reports/2026-12-09-1.32.0-测试报告.md`](docs/reports/2026-12-09-1.32.0-测试报告.md)。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.32.0`；`ui/js/app.js` 的 `appVersionLabel` = `v1.32.0`（三处一致）。
+- 文档：README 新增 2 张 Mermaid 图（体检 7 类与 SystemRDL 交付链、本地终端三层锁），体检「6 类」改「7 类」、寄存器导出清单补 SystemRDL、本地终端遗留项改写为已修。
+- 已知限制 / 未验（本轮如实登记，不阻断发布）：`{#id}` 经当前渲染器不产生独立 DOM id，`[x](#id)` 属已知漏报（转 1.33.0）；`-N` 别名容忍会放过 `#管理信息库-1` 这类真实断链 1 条（转 1.33.0）；`*.rdl` 端到端、三档面板宽、关窗残留与 100ms 级帧指标需真机 GUI，本轮未验（测试报告 §5 U1–U5）。产物**已构建**（2026-12-09，`tauri build --bundles nsis` exit 0），体积 / SHA256 实测值见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md) §5。
+
 ## 2026-12-08 · v1.31.3
 
 > 面板右键菜单按面板区分 + 远端终端 DISPLAY 无感补齐（`techwriter-server` 1.26.0）。

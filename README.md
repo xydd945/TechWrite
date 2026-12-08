@@ -39,23 +39,29 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.31.3
+### 2. TechWriter v1.32.0
 
-- **安装版**：运行 `TechWriter_1.31.3_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.31.3_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.32.0_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.32.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.31.3 已构建并发布（2026-12-08），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4）：
+v1.32.0 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0，3m36s）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.31.3_x64-setup.exe` | 36615047 B | `667A5E7F5D1FA27A9B2A5CE55942FE88412811D4AF650926E131BF8D34DA6D0F` |
-| `TechWriter_1.31.3_x64-portable.zip` | 42621315 B | `986D8EF6492C9054424771FDFB38796C7CD248BD5A3FACECA220F376E6E01474` |
-| `SHA256SUMS-v1.31.3.txt` | 284 B | `EDC3440C32181DBC641810F7F4E4535003BB56D1A73554DC02CFEAAC8A63EB68` |
+| `TechWriter_1.32.0_x64-setup.exe` | 36617960 B | `08633E161E0AE29520C76015F9C49451B3017B87B0424D50F0C22DFB886BD978` |
+| `TechWriter_1.32.0_x64-portable.zip` | 42626187 B | `FF2EE46CD3556BF0F4F835DA47A657598B612C66E8A02C5BA3CD67A888C6DB40` |
+| `SHA256SUMS-v1.32.0.txt` | 284 B | `40B726CF973E33D46EA2A45B7C0A7D476D465680ECE61B1DE1B42020E220CCEB` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.31.3>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.31.3>
+复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
-上一个版本 v1.31.2 仍可在两个平台的 Releases 页下载。
+```powershell
+cargo build --release --manifest-path src-tauri\Cargo.toml
+npx --yes @tauri-apps/cli@2 build --bundles nsis
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.32.0_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.32.0_x64-setup.exe, .\TechWriter_1.32.0_x64-portable.zip -Algorithm SHA256
+```
+
+上一个已发布版本 **v1.31.3**（2026-12-08，双平台已上线）仍可在 GitHub 与 Gitee 的 Releases 页下载，其体积 / SHA256 见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4。
 
 ## 十分钟上手 FPGA 文档
 
@@ -167,7 +173,7 @@ flowchart LR
 - 悬停位域会从当前位引出标签，显示完整名称
 - 右侧「寄存器」面板可编辑组、表、寄存器
 - 「识别代码」可从 C / Verilog 中提取寄存器定义
-- 导出 Markdown、HTML、Excel、C 头文件、Verilog、UVM RAL（`.sv`，v1.27.0 新增，口径见「交付前体检与验证侧交付」）；Excel 工作簿末尾多一张「地址概览」表（寄存器组 / 基地址 / 范围 / 寄存器表 / 表基地址 / 寄存器数，每个组表一行），地址按文档原样字符串写出，便于脱离文档交给驱动 / 软件同事
+- 导出 Markdown、HTML、Excel、C 头文件、Verilog、UVM RAL（`.sv`，v1.27.0 新增）、SystemRDL（`.rdl`，v1.32.0 新增），后两者口径见「交付前体检与验证侧交付」；Excel 工作簿末尾多一张「地址概览」表（寄存器组 / 基地址 / 范围 / 寄存器表 / 表基地址 / 寄存器数，每个组表一行），地址按文档原样字符串写出，便于脱离文档交给驱动 / 软件同事
 
 最小可用的寄存器声明（正文里就是一个 `regmap` 围栏）：
 
@@ -456,14 +462,35 @@ flowchart LR
 - 缺 `base` 不生成 `create_map`、缺 `offset` 不生成 `add_reg`，都写注释待补，不猜地址
 - 同一份寄存器定义连续生成两次逐字节相同（无时间戳、遍历顺序稳定）；包名取文件名主干，主干含非 ASCII（如中文）时回退 `regmap_ral_pkg`
 
-**文档体检（交付前一次看全）**：右键「文档 → 文档体检」，或图表面板头部的「文档体检」按钮（图表面板默认隐藏，随时可用的是右键入口）。一屏汇总 6 类结构问题，「复制清单」可粘贴到评审单或提交说明：
+**寄存器 → SystemRDL 2.0（v1.32.0）**：打开「寄存器」面板，在「代码」分组点 `SystemRDL(.rdl)`（第 6 个按钮），工作区里生成 `<文档名>-系统RDL.rdl`（写新文件，不动源文档）：
+
+- 结构是 `addrmap`（每个寄存器组一个）/ `reg`（每个寄存器一个）/ `field`（每个非保留位域一个），带 `regwidth`、`reset`、`desc` 与 `@ 0x…` 偏移
+- 位区间写成 `[hi:lo]`，与位域图同一口径；寄存器宽于 64 位照常写 `regwidth`，不自动拆分
+- access 只认白名单（`RW` `RO` `WO` `W1C` `W1S` `W1T` `W0C` `W0S` `W0T`）；未识别的原值按 `RW` 生成，并在该 field 行尾注明原值、文件头汇总「未识别 access：X × N」
+- 缺 `base` / `offset` / 字段名只写注释待补，不猜地址；同一份寄存器定义连续导出两次逐字节相同
+
+**文档体检（交付前一次看全）**：右键「文档 → 文档体检」，或图表面板头部的「文档体检」按钮（图表面板默认隐藏，随时可用的是右键入口）。一屏汇总 7 类结构问题，「复制清单」可粘贴到评审单或提交说明：
 
 - `/ref{}` 断链引用（与「复制评审清单 → 断链」同一函数，两处条数一致）
 - 图表缺题注、图没有被任何 `/ref` 引用
 - 表格列数不齐（每表只报首条不符行，分隔行不算数据行）
 - 术语表里未被正文使用的术语、以及多条术语共用同一别名
 - 资源缺失：`.cir` / `.drawio` / 图片等引用目标不在工作区（按目录各查一次）
+- **内部链接失配（第 7 类，v1.32.0 新增）**：`[文字](#id)` 指向渲染后并不存在的锚点（交付件「点了没反应」的常见原因），以及同一锚点被重复定义；只认真正能跳的落点（标题 id 含重名 `-2` / `-3` 后缀与空标题 `section-N`、`[[anchor:id|…]]` / `[[n:id|…]]`、`{#id}`、`regmap` 的 `reg:NAME`），行内代码与围栏代码块里的 `#` 不算链接
 - 空分类整节省略；体检只读，不改源文档
+
+第 7 组只在有命中时出现，既有 6 组的分组与条数不变：
+
+```mermaid
+flowchart LR
+  D["文档正文<br/>/ref、题注、表格、术语、资源"] --> H["文档体检 H1–H6<br/>原有六类"]
+  D --> L["第 7 类（v1.32.0）<br/>内部链接失配"]
+  L --> M["锚点失配<br/>渲染后没有这个 id"]
+  L --> N["锚点重复定义<br/>跳转落到别处"]
+  H --> C["复制清单<br/>贴进评审单或提交说明"]
+  M --> C
+  N --> C
+```
 
 **AI 回答附出处（答案可回查）**：回答末尾的「出处：」行渲染成可点条目（形如 `docs/设计说明.md#fig:hs`）。
 
@@ -573,7 +600,21 @@ AI 助手（可选）的典型用法：
 - **多标签**：PowerShell 与 cmd 可同时开、来回切换互不干扰（缓冲各自保留）；随窗口大小自动重排（`resize` 下发到 PTY）；`×` 关闭标签，进程随即结束，之后还能继续开新的。
 - **退出与清理**：`exit 3` 后终端显示「[进程已退出，退出码 3]」、标签置灰、不再接受输入但历史保留；关闭 TechWriter 时后端 `shutdown_all` 会把所有终端进程一起收掉（实测关窗后 cmd / PowerShell 进程全部消失，无残留）。
 - **与远程终端的关系**：本地终端和「远程 SSH 工作区」的远端终端共用同一套面板、标签、缩放与关闭逻辑，只是后端通道不同（本地 `local_term_*`，远端走 SSH）。
-- **验收**：本地终端**验收 pass**（qa）——E.1–E.8 全过（新建到可输入 523ms、ASCII/中文回显、cmd 代码页、多标签 20 次切换、缩放重排、退出码、三种主题、退出清理），静态 `cargo check` 零 warning、全量 Node 回归 30/30。细节见 [`docs/reports/2026-12-07-本地终端测试报告.md`](docs/reports/2026-12-07-本地终端测试报告.md)。已知遗留：`local_term_close` 的全局锁问题仅调试直调 API 可达（正常点「×」19ms 返回），下轮按架构级修复；Remote-SSH 连接场景下本地终端的共存未做真机验证，发布后补验。
+- **验收**：本地终端**验收 pass**（qa）——E.1–E.8 全过（新建到可输入 523ms、ASCII/中文回显、cmd 代码页、多标签 20 次切换、缩放重排、退出码、三种主题、退出清理），静态 `cargo check` 零 warning、全量 Node 回归 30/30。细节见 [`docs/reports/2026-12-07-本地终端测试报告.md`](docs/reports/2026-12-07-本地终端测试报告.md)。
+- **锁分层（v1.32.0 修复 P1-01）**：1.28 遗留的「`local_term_close` 全局锁」已按架构级修掉——四个 `local_term_*` 命令不再共用同一把锁做阻塞 IO / kill：全局表锁只保护 `next_id` 与表项增删，每个终端另有自己的 io 锁与 killer 锁，`write+flush`、`resize`、`TerminateProcess`、关闭 ConPTY 全在锁外执行，`shutdown_all` 与退出时也在锁外逐条收尾。效果是**一条终端卡在 PTY 背压或 ConPTY 握手时，其它终端的新建、输入、缩放、关闭与关窗不再被拖住**。验收口径：`local_term_close` ≤ 2s 返回、其后 `write` / `resize` / 再 `close` 明确返回「本地终端不存在或已关闭」（`cargo test local_term::tests::pty_ -- --ignored` 6 条全过），命令集仍是 4 个、`generate_handler!` 仍 108 条、零新依赖；真机关窗 ≤10s 与无残留本轮未验（见 [`docs/reports/2026-12-09-1.32.0-测试报告.md`](docs/reports/2026-12-09-1.32.0-测试报告.md) §5）。
+
+```mermaid
+flowchart LR
+  CMD["local_term_open / write / resize / close"] --> T["全局表锁<br/>只查表 + 增删表项"]
+  T --> E1["终端 A 表项<br/>io 锁 + killer 锁"]
+  T --> E2["终端 B 表项<br/>io 锁 + killer 锁"]
+  E1 --> P1["PTY / ConPTY 读写<br/>锁外执行，可阻塞"]
+  E2 --> P2["PTY / ConPTY 读写<br/>锁外执行，可阻塞"]
+```
+
+表锁只做「找到该终端 / 增删表项」这一小步，阻塞读写与 kill 都在锁外；所以一条终端卡住时，其它终端和关窗路径仍能正常拿到表锁。
+
+Remote-SSH 连接场景下本地终端的共存仍未做真机验证，发布后补验。
 
 ## 远程 SSH 工作区
 
@@ -646,11 +687,12 @@ git push
 - `||剧透||` 内部按纯文本处理，不再嵌套 Markdown
 - 旧版本打开的文档会自动按新规则重排图号；源码题注不会写入固定编号
 - UVM RAL 导出是子集：宽于 64 位的寄存器只加 `UVM_REG_DATA_WIDTH` 注释、不自动拆分；未识别 access 按 `RW` 生成并在文件头注明
+- SystemRDL 导出是子集：位区间按 `[hi:lo]` 写出、`regwidth` 按寄存器宽度；未识别 access 按 `RW` 生成并在文件头汇总；缺 `base` / `offset` / 字段名只写注释，不猜地址
 - 文档体检的图表面板头按钮在默认布局下不可见（图表面板默认隐藏），右键「文档体检」始终可用
 
 ## 版本与反馈
 
-当前版本 **v1.31.3**（面板级右键菜单：终端/远程/Git/AI/计算器/寄存器各有自己的操作；远端终端 DISPLAY 无感补齐：server 1.26.0 自动从 sshd X11 socket 注入 DISPLAY/XAUTHORITY，配合连接前自动启动 X Server，直接 `vivado`；Node 43/43、cargo check 0 warning；2026-12-08 已构建并在 GitHub 与 Gitee 双平台发布，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-08-1.31.3-发布说明.md`](docs/reports/2026-12-08-1.31.3-发布说明.md)。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；本次 12-08 发布未逾期）。
+当前版本 **v1.32.0**（文档体检补到 7 类：新增「内部链接失配」；寄存器一键导出 SystemRDL 2.0 片段（`.rdl`）；浮窗关闭后可从「面板 ▾」按原浮态与位置重开；本地终端锁分层（P1-01）——单条卡在 PTY 背压的终端不再拖住其它终端与关窗；Node 全量 43/43、`cargo check` 0 warning、`cargo test` 108 passed；**2026-12-09 已构建，双平台发布进行中**，体积/SHA256 见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md)。上一个已发布版本 **v1.31.3**（2026-12-08，双平台已上线）的安装包与校验值见 `docs/reports/2026-12-08-1.31.3-发布说明.md` §4。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -666,6 +708,7 @@ git push
 
 ### 版本
 
+- **v1.32.0 已构建、发布进行中**（2026-12-09）：文档体检第 7 类「内部链接失配」、寄存器 → SystemRDL 2.0、浮窗关闭后恢复浮态与位置、本地终端锁分层（P1-01）；安装版 36,617,960 B、便携版 42,626,187 B（SHA256 见上文「安装」，构建细节见 `docs/reports/2026-12-09-1.32.0-发布说明.md` §5）
 - **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
 - **v1.27.0 已发布**（2026-12-07）：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处；安装版 28,252,825 B、便携版 30,929,663 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）
 

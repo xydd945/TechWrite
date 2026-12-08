@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.31.3';
+  var appVersionLabel = 'v1.32.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -6814,10 +6814,14 @@
       'c-macro': { ext: '-C宏.h', mime: 'text/x-c' },
       'v-struct': { ext: '-Verilog结构体.sv', mime: 'text/x-verilog' },
       'v-macro': { ext: '-Verilog宏.vh', mime: 'text/x-verilog' },
-      'uvm-ral': { ext: '-UVM_RAL.sv', mime: 'text/x-systemverilog' }
+      'uvm-ral': { ext: '-UVM_RAL.sv', mime: 'text/x-systemverilog' },
+      /* v1.32.0 D.2：SystemRDL 2.0 片段（上游单一来源，PeakRDL 等工具链可直接吃） */
+      'systemrdl': { ext: '-系统RDL.rdl', mime: 'text/plain' }
     }[format];
     if (codeSpec) {
-      writeExportFile(stem + codeSpec.ext, SF.regmap.toCode(groups, format, { stem: stem }), codeSpec.mime);
+      writeExportFile(stem + codeSpec.ext,
+        SF.regmap.toCode(groups, format, { stem: stem, version: appVersionLabel }),
+        codeSpec.mime);
     }
   }
 
@@ -6883,6 +6887,16 @@
       uvmButton.setAttribute('title', '导出 UVM RAL 子集（SystemVerilog）');
       uvmButton.textContent = 'UVM · RAL(.sv)';
       codeMenu.appendChild(uvmButton);
+    }
+    /* v1.32.0 D.2：SystemRDL 2.0 片段导出，同样运行时注入（不改 ui/index.html），
+       必须与 UVM 项一起放在下面的 [data-code-format] 绑定循环之前。 */
+    if (codeMenu && !codeMenu.querySelector('[data-code-format="systemrdl"]')) {
+      var rdlButton = document.createElement('button');
+      rdlButton.type = 'button';
+      rdlButton.setAttribute('data-code-format', 'systemrdl');
+      rdlButton.setAttribute('title', '导出 SystemRDL 2.0 片段（.rdl，可交给 PeakRDL 等工具链）');
+      rdlButton.textContent = 'SystemRDL(.rdl)';
+      codeMenu.appendChild(rdlButton);
     }
     $$('#registers-panel [data-code-format]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -9011,7 +9025,8 @@
       '<div class="health-head"><strong class="health-title"></strong>' +
       '<button type="button" class="health-close" aria-label="关闭">×</button></div>' +
       '<p class="health-hint">只读报告：断链与「复制评审清单 → 断链」同源；' +
-      '不含「链接」面板的内部链接失配（[x](#id)）。条目可点击定位。</p>' +
+      '内部链接失配（[文字](#id) 指向未定义 / id 重复定义）为第 7 类，与第 1 组不重叠。' +
+      '条目可点击定位。</p>' +
       '<div class="health-groups"></div>' +
       '<div class="annot-editor-btns"><button type="button" class="health-copy">复制清单</button>' +
       '<button type="button" class="health-close">关闭</button></div>';
@@ -14199,7 +14214,7 @@
       button.className = 'health-panel-btn';
       button.setAttribute('data-sf-action', 'doc.health');
       button.setAttribute('aria-label', '文档体检');
-      button.setAttribute('title', '体检 6 类结构问题（图表 / 断链 / 表格 / 术语 / 资源）');
+      button.setAttribute('title', '体检 7 类结构问题（图表 / 断链 / 表格 / 术语 / 资源 / 内部链接）');
       button.textContent = '文档体检';
       button.addEventListener('click', function () { openHealthReport(); });
       var actions = head.querySelector('.panel-actions');
