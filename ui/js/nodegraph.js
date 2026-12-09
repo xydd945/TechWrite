@@ -4877,7 +4877,7 @@ window.SF.nodegraph = (function () {
     function drawEmpty() {
       if (nodes.length > 1) return;
       ctx.save();
-      ctx.fillStyle = 'rgba(112,104,90,.75)';
+      ctx.fillStyle = currentThemeColor('--ink-faint', 'rgba(112,104,90,.75)');
       ctx.font = '11px "Segoe UI","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

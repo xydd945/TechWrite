@@ -42,18 +42,18 @@
 
 /* ---------- token：暗夜（AntD dark 算法） ---------- */
 [data-theme="dark"]{
-  --bg:#000000;
-  --paper:#141414;
-  --paper-2:#1f1f1f;
-  --sidebar:#141414;
-  --ink:rgba(255,255,255,.85);
-  --ink-soft:rgba(255,255,255,.65);
+  --bg:#0a0d12;
+  --paper:#161b22;
+  --paper-2:#1e242d;
+  --sidebar:#12171e;
+  --ink:rgba(255,255,255,.89);
+  --ink-soft:rgba(255,255,255,.67);
   --ink-faint:rgba(255,255,255,.45);
-  --line:#424242;
-  --line-soft:#303030;
+  --line:#353d48;
+  --line-soft:#242b34;
   --accent:#1677ff;
   --accent-link:#4096ff;
-  --accent-bg:rgba(22,119,255,.18);
+  --accent-bg:rgba(22,119,255,.20);
   --hl-bg:rgba(250,219,20,.22);
   --hl-line:rgba(250,219,20,.45);
   --note-bg:rgba(22,119,255,.18);
@@ -63,12 +63,12 @@
   --term-red:#ff7875; --term-blue:#69b1ff; --term-green:#95de64; --term-purple:#b37feb;
   --term-ochre:#ffc53d; --term-slate:#bfbfbf;
   --reg-rw:#95de64; --reg-ro:#69b1ff; --reg-wo:#ffc53d; --reg-special:#b37feb;
-  --reg-rsvd:#424242; --reg-empty:#1f1f1f;
-  --code-bg:#1f1f1f;
+  --reg-rsvd:#3a424d; --reg-empty:#1b212a;
+  --code-bg:#1b212a;
   --shadow:rgba(0,0,0,.55);
   --sf-radius:6px;
   --sf-radius-lg:12px;
-  --sf-shadow:0 6px 16px rgba(0,0,0,.45),0 3px 6px -4px rgba(0,0,0,.55);
+  --sf-shadow:0 0 0 1px rgba(255,255,255,.05),0 10px 28px rgba(0,0,0,.55),0 3px 8px -2px rgba(0,0,0,.55);
   --sf-bg-veil:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72));
   color-scheme:dark;
 }

@@ -819,6 +819,10 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
   border:0;border-radius:0;background-color:#f7fafb;
   background-image:radial-gradient(#cbdcdf 1px,transparent 1px);background-size:18px 18px;overflow:hidden}
 .kb-canvas-wrap canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+/* 暗色主题：画布底与点阵跟随主题，避免面板里出现整块浅色画布；全屏态同样处理 */
+[data-theme="dark"] .kb-canvas-wrap{background-color:#0d1117;
+  background-image:radial-gradient(rgba(255,255,255,.10) 1px,transparent 1px)}
+[data-theme="dark"] #kb-panel:fullscreen .kb-canvas-wrap{background-color:#0d1117}
 #kb-webgl{z-index:0;pointer-events:none;background:transparent}
 #kb-canvas{z-index:1;background:transparent}
 .kb-status{position:absolute;left:10px;right:10px;bottom:8px;margin:0;padding:3px 7px;
@@ -2161,10 +2165,11 @@ body.term-resizing{cursor:ns-resize;user-select:none}
   --term-shadow:0 -6px 18px var(--shadow),0 -1px 0 var(--line-soft);
 }
 [data-theme="dark"]{
-  --panel-shadow:0 1px 2px rgba(0,0,0,.42),0 2px 10px rgba(0,0,0,.34);
-  --float-shadow:0 6px 20px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.45);
-  --dialog-shadow:0 20px 60px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.45);
-  --term-shadow:0 -6px 18px rgba(0,0,0,.50),0 -1px 0 var(--line-soft);
+  /* 近黑底板上纯黑投影几乎不可见：用 1px 冷白描边勾出边界，再叠两层深投影做层次 */
+  --panel-shadow:0 0 0 1px rgba(255,255,255,.055),0 10px 24px rgba(0,0,0,.58),0 2px 6px rgba(0,0,0,.50);
+  --float-shadow:0 0 0 1px rgba(255,255,255,.075),0 20px 48px rgba(0,0,0,.64),0 6px 16px rgba(0,0,0,.52);
+  --dialog-shadow:0 0 0 1px rgba(255,255,255,.07),0 28px 80px rgba(0,0,0,.68),0 4px 12px rgba(0,0,0,.50);
+  --term-shadow:0 -8px 24px rgba(0,0,0,.55),0 -1px 0 var(--line-soft);
 }
 /* 停靠组卡片阴影在下方「停靠布局」段的卡片规则里合并声明（同一选择器保持单条规则） */
 /* 终端面板（经典底部/侧边与停靠宿主内同一套 token） */
@@ -2267,7 +2272,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 [data-theme="paper"] .dock-root{--dock-board:#e2dbcb}
 [data-theme="sepia"] .dock-root{--dock-board:#e6d4b8}
 [data-theme="reading"] .dock-root{--dock-board:#e6dcc6}
-[data-theme="dark"] .dock-root{--dock-board:#0a0c0e}
+[data-theme="dark"] .dock-root{--dock-board:#070a0e}
 .dock-root .dv-dockview{background:var(--dock-board)}
 /* 间隔里的分隔线一律隐藏：vendor 在「非首个子视图」的 ::before 上画 1px 竖/横线，
    既有叶视图（带 .dv-groupview），也有外层容器视图（如左右分栏的容器视图），
