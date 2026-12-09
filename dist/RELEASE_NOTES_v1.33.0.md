@@ -142,9 +142,24 @@ Get-FileHash .\TechWriter_1.33.0_x64-setup.exe, .\TechWriter_1.33.0_x64-portable
 
 > 降级口径（本轮未触发）：若 tauri CLI 不可用/离线，至少完成 `tech-writer.exe` + 便携版 zip + 实测哈希，本节改写为「安装版未打包：<原因>」并保留上述复现命令；不得声称已发布、不得编造资产清单。
 
-## 6 发布状态
+## 6 发布记录（2026-12-10）
 
-**构建已完成（2026-12-10 06:58），发布进行中。** 本文件在提 tag 前定稿：安装版 / 便携版 / `SHA256SUMS` 已产出并落在 `src-tauri/target/release/bundle/nsis/` 与 `dist/`；GitHub Release（`xydd945/TechWrite`）、Gitee 同步与 tag `v1.33.0` 的执行结果在发布完成后回填本节。**在拿到真实上传回执之前，本节不写「已发布」。**
+**已发布（GitHub Release + Gitee tag/源码）。** 以下均为实测回执。
+
+- 提交与 tag：`chore(cycle): 1.33.0 桌面端交付链增强（D.1–D.4）+ 版本收口与构建回填` = `71e7220`；轻量 tag `v1.33.0` 指向该提交（`git log -1 --format=%s v1.33.0` 复核通过，远端 `refs/tags/v1.33.0` = `71e7220…`）。
+- GitHub 推送：`77ef855..71e7220  main -> main` + `* [new tag] v1.33.0 -> v1.33.0`。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.33.0>（`published 2026-12-09T23:00:41Z` = 2026-12-10 07:00:41 +08:00；`draft=false`、`prerelease=false`），3 个资产全部 `state=uploaded`：
+
+| 资产 | 体积（字节） | GitHub digest（sha256:…） | 与本地实测 |
+| --- | --- | --- | --- |
+| `TechWriter_1.33.0_x64-setup.exe` | 45,944,583 | `7647f788c4c9f28ee675763bef6c63e06b3fa0f3918087f7dd7bac47cec15051` | **一致** |
+| `TechWriter_1.33.0_x64-portable.zip` | 30,914,238 | `94ad9abc720b3eb13eeca81de3e8215d334e1d02f25e55dd7a43d853af2511e3` | **一致** |
+| `SHA256SUMS-v1.33.0.txt` | 281 | `c6731916df447b06bb7b8ae7eb5066cf043aba7b82cb0cf11070595febf648f5` | **一致** |
+
+- Gitee 同步：`main` `77ef855..71e7220`、tag `* [new tag] v1.33.0 -> v1.33.0`（均 exit 0）；`git ls-remote --tags origin v1.33.0` = `71e72204d55b594d92a235cb13cd072cbeea14e0`。**Gitee Release 条目与二进制附件本轮未创建／未上传**（按 t7 口径只同步源码与 tag；附件配额与 Release 条目留后续批次，与本轮「已发布」不冲突——GitHub 已提供完整二进制与校验值）。
+- 凭据：仓库私人令牌仅作为 `git push` URL 的密码使用；推送输出按令牌变量替换为 `***` 后记录，令牌未写入任何文件、未出现在提交里。
+- 构建期异常（已消，不影响产物）：本机残留的 v1.32.8 实例锁住 `target\release\tech-writer.exe`，使 build script 报 `os error 32`；`CloseMainWindow()` 正常关闭后一次构建通过。
+- 未做：`site/` 下载页数据更新（归 t8/ops；口径见 §1「并行独立工作流 / 下载页只列桌面包」）。
 
 ## 7 验证摘要与写作用域
 
@@ -158,5 +173,7 @@ Get-FileHash .\TechWriter_1.33.0_x64-setup.exe, .\TechWriter_1.33.0_x64-portable
 | 命令数与依赖 | `#[tauri::command]` 110 = `generate_handler!` 110；无新增依赖、新增行 0 处 `fetch(`/`http` |
 
 - 本轮 t6 写作用域：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`CHANGELOG.md`、`README.md`、`docs/reports/2026-12-10-1.33.0-发布说明.md`（本文件）。**未改任何产品代码**（`ui/**`、`src-tauri/src/**` 0 改动）。
+- 本轮 t7 写作用域：本文件（§3/§5/§6/§7 回填）、`dist/RELEASE_NOTES_v1.33.0.md`、`dist/` 下的构建产物与 `SHA256SUMS-v1.33.0.txt`（`dist/` 被 `.gitignore:12` 忽略，仅 `RELEASE_NOTES_v1.33.0.md` 强制入库）；**未改** `ui/**`、`src-tauri/src/**`、`README.md`、`CHANGELOG.md`。
 - 代码改动来源：t3（`ui/js/app.js` / `markdown.js` / `regmap.js` / `terminal.js`）+ t4（`src-tauri/src/main.rs`），已由 t5 独立验收。
-- 已知的构建期生成物：`src-tauri/Cargo.lock` 中本包版本会随 `cargo build` 从 `1.32.8` 自动更新为 `1.33.0`（生成文件，非手工编辑）；`dist/`、`site/` 归发布任务（t7/t8），本轮未动。
+- 构建期生成物：`src-tauri/Cargo.lock` 中本包版本随 `cargo build` 由 `1.32.8` 自动变为 `1.33.0`（生成文件，非手工编辑，已随 `chore(cycle)` 提交入库）。
+- 构建前置处理：关闭了本机一个 2026-12-09 14:03 启动的 v1.32.8 残留实例（`CloseMainWindow()`，未强杀进程），以释放 `tech-writer.exe` 的文件锁；关闭后构建与打包一次通过。
