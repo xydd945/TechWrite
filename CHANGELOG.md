@@ -6,6 +6,7 @@
 
 - 根因：`find_adoptable` 只认 `vcxsrv.exe`；MobaXterm 的 X Server 占着 6000 时被跳过（日志“非 VcXsrv，跳过”），随后随盘 VcXsrv 在云桌面被策略拦截，于是“MobaXterm 能用、本应用起不来”。
 - 修复：`find_adoptable` 改用 X11 setup 握手状态识别；非 VcXsrv 且服务器不需要认证（回 1）时直接复用，停止时不 kill（不误杀别人的 X Server）；内置 VcXsrv 全部尝试失败后再扫一遍端口复用；`TECHWRITER_XSERVER_ADOPT=0` 可关闭该行为。
+- 修复（面板圆角）：停靠面板正文由 `.dv-render-overlay > .dock-pane` 单独绘制并叠在 groupview 之上；只给 groupview 圆角时，下两角会被内容层盖成直角。给内容层补 12px 下圆角并 `overflow:hidden`，与卡片同心（真机截图复核）。
 - 测试：`xserver` 单测 **7/7**（新增 auth=0 也识别为 X Server）；真机用假 X Server 占住 6000 验证“复用外部 X Server”日志与状态；Rust 全量 **116 passed / 0 failed / 7 ignored**。
 - 版本三处：`Cargo.toml` = `tauri.conf.json` = 1.32.5，`appVersionLabel` = `v1.32.5`。
 
