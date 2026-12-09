@@ -44,7 +44,7 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 - **安装版**：运行 `TechWriter_1.32.2_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.32.2_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.32.2 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0，2m49s）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md) §5）：
+v1.32.2 **已构建并发布（2026-12-09）**：`tauri build --bundles nsis` exit 0（2m49s），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
@@ -52,8 +52,8 @@ v1.32.2 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0，2m49s�
 | `TechWriter_1.32.2_x64-portable.zip` | 51725197 B | `51B445B8B3AFFAB889A2D397663F163C17BB5BD7DF0D7B05017FEE5F4F70CA4D` |
 | `SHA256SUMS-v1.32.2.txt` | 284 B | `7F3E5C91C0F884C4AF501B7FEED0FA51AAE466B0EA6FD7FF1FA526F89D023844` |
 
-- GitHub 发布页：`v1.32.2` 发布后回填（发布进行中）
-- Gitee 发布页：`v1.32.2` 发布后回填（发布进行中）
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.32.2>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.2>
 
 复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
@@ -695,7 +695,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.32.1**（X Server 随应用启动自动开启（端口冲突 6000→6019 顺延/复用残留 VcXsrv）+ 随盘 X 核心字体（修复远端 xterm `cannot load font`）；渲染视图普通单击不再触发 content-visibility 布局（锚点补偿滚动）；本地终端打开即退出 1：PowerShell 初始化加固 + 自动换 shell 兜底；Node 全量 44/44、`cargo check` 0 warning、`cargo test` 113 passed；**2026-12-09 已构建并在 GitHub 与 Gitee 双平台发布**，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.1-发布说明.md`](docs/reports/2026-12-09-1.32.1-发布说明.md)。上一个已发布版本 **v1.32.0**（2026-12-09，双平台已上线）的安装包与校验值见 `docs/reports/2026-12-09-1.32.0-发布说明.md` §5。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
+当前版本 **v1.32.2**（本地终端「打开即退出 1」根因修复：`LocalTerms` 的 `Clone`+`Drop` 误清理——命令闭包一返回就把终端整表 kill；现在只有 managed state 原始实例负责清理，**cmd 与 PowerShell 均在本机 release 构建中实际打开验证**。同时保留 v1.32.1 的 X Server 启动自动开启（端口冲突顺延/复用 + 随盘核心字体）与渲染视图单击不下跳；Node 全量 44/44、`cargo check` 0 warning、`cargo test` 115 passed；**2026-12-09 已构建并在 GitHub 与 Gitee 双平台发布**，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md)。上一个已发布版本 **v1.32.1**（2026-12-09，双平台已上线，但本地终端仍会打开即退出，请勿使用其终端）的安装包与校验值见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -711,7 +711,8 @@ git push
 
 ### 版本
 
-- **v1.32.1 已发布**（2026-12-09）：X Server 启动自动开启 + 端口冲突顺延/复用、随盘核心字体（修复 xterm `cannot load font`）、渲染视图单击下跳、本地终端打开即退出 1；安装版 43,654,280 B、便携版 51,726,039 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5/§6）
+- **v1.32.2 已发布**（2026-12-09）：本地终端打开即退出 1 的根因修复（`Clone`+`Drop` 误清理），cmd 与 PowerShell 真机自测通过；安装版 43,647,579 B、便携版 51,725,197 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.2-发布说明.md` §5/§6）
+- **v1.32.1 已发布**（2026-12-09）：X Server 启动自动开启 + 端口冲突顺延/复用、随盘核心字体（修复 xterm `cannot load font`）、渲染视图单击下跳、本地终端打开即退出 1（该版终端修复不完整，请用 v1.32.2）；安装版 43,654,280 B、便携版 51,726,039 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5/§6）
 - **v1.32.0 已发布**（2026-12-09）：文档体检第 7 类「内部链接失配」、寄存器 → SystemRDL 2.0、浮窗关闭后恢复浮态与位置、本地终端锁分层（P1-01）；安装版 36,617,960 B、便携版 42,626,187 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.0-发布说明.md` §5/§6）
 - **v1.25.1 已发布**：GitHub / Gitee 双通道，安装版 28,121,826 B、便携版 30,792,935 B（SHA256 见 `docs/reports/2026-12-06-1.25.1-发布说明.md`）
 - **v1.27.0 已发布**（2026-12-07）：本轮主题是寄存器 UVM RAL 导出、交付前文档体检、AI 回答附出处；安装版 28,252,825 B、便携版 30,929,663 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-07-1.27.0-发布说明.md`）
