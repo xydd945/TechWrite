@@ -15,6 +15,7 @@ const HTML = fs.readFileSync(path.join(ROOT, 'ui', 'index.html'), 'utf8');
 const CSS = fs.readFileSync(path.join(ROOT, 'ui', 'css', 'app.css'), 'utf8');
 const DOCK = fs.readFileSync(path.join(ROOT, 'ui', 'js', 'dock.js'), 'utf8');
 const MENU = fs.readFileSync(path.join(ROOT, 'ui', 'js', 'menubar.js'), 'utf8');
+const STORE = fs.readFileSync(path.join(ROOT, 'ui', 'js', 'settings-store.js'), 'utf8');
 
 let passed = 0;
 let failed = 0;
@@ -22,6 +23,14 @@ function test(name, fn) {
   try { fn(); passed += 1; console.log('  ok   ' + name); }
   catch (err) { failed += 1; console.error('  FAIL ' + name + '\n       ' + err.message); }
 }
+
+test('设置 JSON：单键存储 + 面板间隔默认 3px', function () {
+  assert.ok(STORE.indexOf("'sf-desk-settings'") >= 0, '缺少统一 JSON 键 sf-desk-settings');
+  assert.ok(STORE.indexOf("'sf-desk-dock-gap': 3") >= 0, '默认面板间隔应为 3px（历史 6px 的一半）');
+  assert.ok(HTML.indexOf('settings-store.js') > HTML.indexOf('input-context.js'), 'settings-store 加载顺序不对');
+  assert.ok(HTML.indexOf('settings-dock-gap') >= 0, '设置里缺少面板间隔下拉');
+  assert.ok(CSS.indexOf('--dock-gap,3px') >= 0, 'CSS 未使用 --dock-gap（默认 3px）');
+});
 
 test('设置：字号控件全是 select，含字体样式/菜单栏/面板标题/整体界面', function () {
   ['settings-ui-font-family', 'settings-menubar-font', 'settings-panel-title-font',
@@ -76,6 +85,15 @@ test('menubar.js：面板勾选从 dock 实时读取并可重建', function () {
     const list = win.SF.dock.panelList();
     assert.ok(list.length >= 10, '面板数量异常：' + list.length);
     assert.ok(list.every(function (p) { return p.id && p.title && typeof p.hidden === 'boolean'; }), '条目结构不完整');
+  });
+  test('运行时：JSON 设置与 --dock-gap 同步', function () {
+    const st = win.SF.settings;
+    assert.ok(st && st.all, 'SF.settings 未就绪');
+    assert.strictEqual(Number(st.get('sf-desk-dock-gap', 0)), 3, 'JSON 默认间隔应为 3');
+    assert.strictEqual(win.document.documentElement.style.getPropertyValue('--dock-gap').trim(), '3px', '本次运行未应用 3px');
+    st.set('sf-desk-dock-gap', 6); st.apply();
+    assert.strictEqual(win.document.documentElement.style.getPropertyValue('--dock-gap').trim(), '6px', '修改后未应用 6px');
+    st.set('sf-desk-dock-gap', 3); st.apply();
   });
   test('panelList.hidden 与 isPanelOpen 同源', function () {
     const list = win.SF.dock.panelList();

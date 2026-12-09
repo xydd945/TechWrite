@@ -2164,9 +2164,17 @@ body.term-resizing{cursor:ns-resize;user-select:none}
   --dialog-shadow:0 20px 60px var(--shadow),0 2px 8px rgba(60,40,20,.10);
   --term-shadow:0 -6px 18px var(--shadow),0 -1px 0 var(--line-soft);
 }
+/* 暖色（赭/纸/阅读）：褐底会吞掉低透明度阴影，用暖色 1px 描边 + 双层投影保证层次 */
+[data-theme="sepia"],
+[data-theme="paper"],
+[data-theme="reading"]{
+  --panel-shadow:0 0 0 1px rgba(90,68,40,.10),0 8px 20px rgba(70,50,25,.16),0 2px 5px rgba(70,50,25,.10);
+  --float-shadow:0 0 0 1px rgba(90,68,40,.12),0 18px 42px rgba(70,50,25,.22),0 5px 12px rgba(70,50,25,.12);
+  --dialog-shadow:0 0 0 1px rgba(90,68,40,.12),0 24px 70px rgba(70,50,25,.26),0 4px 10px rgba(70,50,25,.14);
+}
 [data-theme="dark"]{
   /* 近黑底板上纯黑投影几乎不可见：用 1px 冷白描边勾出边界，再叠两层深投影做层次 */
-  --panel-shadow:0 0 0 1px rgba(255,255,255,.055),0 10px 24px rgba(0,0,0,.58),0 2px 6px rgba(0,0,0,.50);
+  --panel-shadow:0 0 0 1px rgba(255,255,255,.05),0 12px 28px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.45);
   --float-shadow:0 0 0 1px rgba(255,255,255,.075),0 20px 48px rgba(0,0,0,.64),0 6px 16px rgba(0,0,0,.52);
   --dialog-shadow:0 0 0 1px rgba(255,255,255,.07),0 28px 80px rgba(0,0,0,.68),0 4px 12px rgba(0,0,0,.50);
   --term-shadow:0 -8px 24px rgba(0,0,0,.55),0 -1px 0 var(--line-soft);
@@ -2264,15 +2272,15 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
    持久化布局与拖拽命中都不受影响）；卡片自身不描边，vendor 的 1px 分隔线也隐藏，
    只靠 12px 间隔 + 12px 圆角分隔。浮窗（.dv-groupview-floating）内部也有 .dv-view
    结构，必须排除，否则会被二次内缩/裁角。 */
-.dock-root .dv-view:has(>.dv-groupview:not(.dv-groupview-floating)){padding:6px}
+.dock-root .dv-view:has(>.dv-groupview:not(.dv-groupview-floating)){padding:var(--dock-gap,3px)}
 /* 停靠区底板：比面板底色深一档，让 12px 间隔一眼可辨（VS Code workbench 底色的语义）。
    面板用 --paper，底板用 --dock-board；各主题单独给值，未列主题回落 --bg。 */
 .dock-root{--dock-board:var(--bg)}
 [data-theme="light"] .dock-root{--dock-board:#ececec}
 [data-theme="paper"] .dock-root{--dock-board:#e2dbcb}
-[data-theme="sepia"] .dock-root{--dock-board:#e6d4b8}
+[data-theme="sepia"] .dock-root{--dock-board:#e2cfaf}
 [data-theme="reading"] .dock-root{--dock-board:#e6dcc6}
-[data-theme="dark"] .dock-root{--dock-board:#070a0e}
+[data-theme="dark"] .dock-root{--dock-board:#0f141b}
 .dock-root .dv-dockview{background:var(--dock-board)}
 /* 间隔里的分隔线一律隐藏：vendor 在「非首个子视图」的 ::before 上画 1px 竖/横线，
    既有叶视图（带 .dv-groupview），也有外层容器视图（如左右分栏的容器视图），
@@ -2289,6 +2297,19 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
   border-bottom-right-radius:12px;
   overflow:hidden;
 }
+/* 编辑区常隐藏标签栏，内容直接贴卡片顶边；不补上两角会把 groupview 的圆角盖成直角 */
+.dock-root .dv-render-overlay > .dock-pane.dock-host-editor{
+  border-top-left-radius:12px;
+  border-top-right-radius:12px;
+}
+/* X Server 状态胶囊（terminal.js 注入到 #tabbar）：常显“已开/未运行”，点击启停 */
+.x11-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;height:22px;margin-left:8px;
+  padding:0 9px;border:1px solid var(--line-soft);border-radius:999px;background:var(--paper);
+  color:var(--ink-faint);font:600 10.5px/1 var(--font-serif);white-space:nowrap;cursor:pointer}
+.x11-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:#9aa0a6;flex:0 0 auto}
+.x11-chip:hover{color:var(--ink);border-color:var(--line)}
+.x11-chip[data-on="1"]{color:var(--ink-soft);border-color:var(--line)}
+.x11-chip[data-on="1"]::before{background:#2f9e6e;box-shadow:0 0 0 3px rgba(47,158,110,.16)}
 
 /* sash：视觉 4px、命中区 8px（B.3），拖拽不淡入淡出（H7） */
 .dock-root .dv-split-view-container>.dv-sash-container>.dv-sash{background:transparent;transition:none}

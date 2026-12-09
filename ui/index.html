@@ -1071,6 +1071,7 @@
         <label class="field-label">菜单栏字号 <select id="settings-menubar-font" title="顶层菜单文字大小"></select></label>
         <label class="field-label">面板标题字号 <select id="settings-panel-title-font" title="停靠面板标签与面板标题文字大小"></select></label>
         <label class="field-label">整体界面字号 <select id="settings-ui-font" title="工具栏、状态栏、设置对话框等界面文字大小"></select></label>
+        <label class="field-label">面板间隔 <select id="settings-dock-gap" title="停靠面板之间的间隔（单边像素，默认 3px）"></select></label>
         <label class="field-label">面板字号 <select id="settings-panel-font"></select> <span id="settings-panel-font-val">13 px</span></label>
         <label class="field-label">寄存器字号 <select id="settings-reg-font"></select> <span id="settings-reg-font-val">12 px</span></label>
         <p class="settings-hint">字号均为下拉选择：菜单栏 / 面板标题 / 整体界面分别控制界面框架；面板字号作用于所有面板正文（编辑区、渲染视图、终端与寄存器内容除外）；寄存器字号同时是寄存器图（含位域图）的缩放级别，可用 Ctrl+滚轮快速调整。</p>
@@ -2222,6 +2223,7 @@
 <script src="vendor/dockview/dockview-core.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/input-context.js"></script>
+<script src="js/settings-store.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
 <script src="js/profile.js"></script>

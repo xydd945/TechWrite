@@ -974,21 +974,46 @@ window.SF.terminal = (function () {
        并在 SSH 会话通道发 x11-req（x11-req → x11 通道 → 本机端口），
        远端终端里直接跑 xclock/xterm 即可，无需手动 DISPLAY / ssh -R。 */
     var x11Btn = $('terminal-view-x11');
+    var x11Chip = null;
+    /* 状态胶囊注入 #tabbar（不改 index.html）：X Server 是否已开 / 探测到外部 X Server 一眼可见 */
+    function ensureX11Chip() {
+      if (x11Chip || !document.getElementById('tabbar')) return x11Chip;
+      x11Chip = document.createElement('button');
+      x11Chip.id = 'x11-indicator';
+      x11Chip.type = 'button';
+      x11Chip.className = 'x11-chip';
+      x11Chip.setAttribute('aria-live', 'polite');
+      x11Chip.addEventListener('click', function (event) { event.preventDefault(); toggleX11(); });
+      document.getElementById('tabbar').appendChild(x11Chip);
+      return x11Chip;
+    }
+    function updateX11Chip(st) {
+      var chip = ensureX11Chip();
+      if (!chip) return;
+      var on = !!(st && st.running);
+      var port = (st && st.port) || 6000;
+      chip.setAttribute('data-on', on ? '1' : '0');
+      chip.textContent = on ? 'X11 已开' : 'X11 未运行';
+      chip.title = (st && st.detail ? st.detail : (on ? 'X Server 运行中（127.0.0.1:' + port + '）' : 'X Server 未运行')) +
+        (on ? ' · 点击停止' : ' · 点击启动');
+    }
     function applyX11Status(st) {
-      if (!x11Btn) return;
       var on = !!(st && st.running);
       var display = (st && st.display) || ':0';
       var port = (st && st.port) || 6000;
-      x11Btn.setAttribute('data-on', on ? '1' : '0');
-      x11Btn.classList.toggle('active', on);
-      x11Btn.title = (st && st.detail) ||
-        (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '；远端连接自动转发 X11）'
-            : 'X Server 已停止');
+      if (x11Btn) {
+        x11Btn.setAttribute('data-on', on ? '1' : '0');
+        x11Btn.classList.toggle('active', on);
+        x11Btn.title = (st && st.detail) ||
+          (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '；远端连接自动转发 X11）'
+              : 'X Server 已停止');
+      }
+      updateX11Chip(st);
     }
-    if (x11Btn) x11Btn.addEventListener('click', function (event) {
-      event.preventDefault();
+    function toggleX11() {
       if (!api.xserverStart) { toast('X Server 不可用：前端 API 缺少 xserverStart'); return; }
-      var running = x11Btn.getAttribute('data-on') === '1';
+      var running = x11Chip ? x11Chip.getAttribute('data-on') === '1'
+        : !!(x11Btn && x11Btn.getAttribute('data-on') === '1');
       var call = running ? api.xserverStop() : api.xserverStart();
       Promise.resolve(call).then(function (st) {
         applyX11Status(st);
@@ -1002,12 +1027,21 @@ window.SF.terminal = (function () {
         applyX11Status(null);
         toast('X Server 操作失败：' + errMsg(err));
       });
+    }
+    if (x11Btn) x11Btn.addEventListener('click', function (event) {
+      event.preventDefault();
+      toggleX11();
     });
-    /* 启动时同步真实状态：可能已被“应用启动自动开启”或上次残留的 VcXsrv 占着端口。 */
-    if (x11Btn && api.xserverStatus) {
+    ensureX11Chip();
+    /* 启动时同步真实状态，并每 5s 探测一次（外部 X Server 被关闭 / 端口变化都能反映） */
+    if (api.xserverStatus) {
       try {
         Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {});
       } catch (err) { /* 状态查询失败不影响终端面板 */ }
+      window.setInterval(function () {
+        try { Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {}); }
+        catch (err) { /* ignore */ }
+      }, 5000);
     }
     /* 终端字号缩放：在终端面板上 Ctrl+滚轮（也兼容普通滚轮 + Shift 以外的场景不劫持） */
     (function bindFontZoom() {

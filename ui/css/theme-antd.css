@@ -42,15 +42,15 @@
 
 /* ---------- token：暗夜（AntD dark 算法） ---------- */
 [data-theme="dark"]{
-  --bg:#0a0d12;
-  --paper:#161b22;
-  --paper-2:#1e242d;
-  --sidebar:#12171e;
-  --ink:rgba(255,255,255,.89);
-  --ink-soft:rgba(255,255,255,.67);
-  --ink-faint:rgba(255,255,255,.45);
-  --line:#353d48;
-  --line-soft:#242b34;
+  --bg:#141a22;
+  --paper:#202832;
+  --paper-2:#28313c;
+  --sidebar:#181f27;
+  --ink:rgba(255,255,255,.90);
+  --ink-soft:rgba(255,255,255,.68);
+  --ink-faint:rgba(255,255,255,.46);
+  --line:#3d4856;
+  --line-soft:#2c3540;
   --accent:#1677ff;
   --accent-link:#4096ff;
   --accent-bg:rgba(22,119,255,.20);
@@ -63,8 +63,8 @@
   --term-red:#ff7875; --term-blue:#69b1ff; --term-green:#95de64; --term-purple:#b37feb;
   --term-ochre:#ffc53d; --term-slate:#bfbfbf;
   --reg-rw:#95de64; --reg-ro:#69b1ff; --reg-wo:#ffc53d; --reg-special:#b37feb;
-  --reg-rsvd:#3a424d; --reg-empty:#1b212a;
-  --code-bg:#1b212a;
+  --reg-rsvd:#46505c; --reg-empty:#28313c;
+  --code-bg:#28313c;
   --shadow:rgba(0,0,0,.55);
   --sf-radius:6px;
   --sf-radius-lg:12px;

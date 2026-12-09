@@ -22,10 +22,10 @@ function ck(id, desc, ok, detail) {
 }
 
 /* ---------- 静态：CSS 规则 ---------- */
-const PAD_RULE = /\.dock-root \.dv-view:has\(>\.dv-groupview:not\(\.dv-groupview-floating\)\)\{padding:(\d+)px\}/;
+const PAD_RULE = /\.dock-root \.dv-view:has\(>\.dv-groupview:not\(\.dv-groupview-floating\)\)\{padding:var\(--dock-gap,3px\)\}/;
 const padMatch = CSS.match(PAD_RULE);
-ck('C1', '保留面板间隔：叶视图内边距 6px（相邻面板间隔 = 6+6 = 12px）', !!padMatch && padMatch[1] === '6',
-  padMatch ? 'padding=' + padMatch[1] + 'px' : '未找到规则');
+ck('C1', '保留面板间隔：叶视图内边距走 --dock-gap（默认 3px；历史 12px 间隔减半为 6px）', !!padMatch,
+  padMatch ? 'padding=var(--dock-gap,3px)' : '未找到规则');
 
 ck('C2', '去掉间隔里的线：vendor 分隔线在全部 .dv-view（含外层容器视图）上隐藏',
   /\.dock-root \.dv-view::before\{display:none\}/.test(CSS), '');
@@ -60,8 +60,8 @@ ck('C7', '间隔露出「背景板」色：底板 --dock-board（亮色 #ececec 
 
   const dockedGV = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-groupview:not(.dv-groupview-floating)'));
   const dockedViews = dockedGV.map((g) => g.parentElement).filter(Boolean);
-  ck('D1', 'jsdom：停靠面板叶视图全部拿到 padding=6px（间隔 12px 生效）',
-    dockedViews.length >= 4 && dockedViews.every((v) => String(win.getComputedStyle(v).padding) === '6px'),
+  ck('D1', 'jsdom：停靠面板叶视图全部走 --dock-gap（默认 3px）',
+    dockedViews.length >= 4 && dockedViews.every((v) => /var\(--dock-gap,3px\)|^3px/.test(String(win.getComputedStyle(v).padding))),
     'views=' + dockedViews.length + ' padding=' + JSON.stringify(dockedViews.slice(0, 3).map((v) => win.getComputedStyle(v).padding)));
 
   ck('D2', 'jsdom：停靠分组容器 computed border-radius=12px',

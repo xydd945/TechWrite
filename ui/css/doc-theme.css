@@ -24,10 +24,10 @@
   color-scheme:light;
 }
 [data-theme="sepia"]{
-  --bg:#dfd1b9; --paper:#f8eeda; --paper-2:#f0e3cb; --sidebar:#f1e5cf;
+  --bg:#e8dac2; --paper:#fbf4e4; --paper-2:#f3e8d3; --sidebar:#f6ecd9;
   --ink:#332a20; --ink-soft:#5e5140; --ink-faint:#8b7b64;
   --ink-2:#6f6350; --ink-3:#8b7b64;
-  --line:#d3c1a3; --line-soft:#e6d8bf;
+  --line:#d7c5a7; --line-soft:#e9ddc6;
   --accent:#87431f; --accent-link:#a25a2c; --accent-bg:#ecdcc2;
   --hl-bg:rgba(198,146,49,.32); --hl-line:rgba(150,100,24,.45);
   --note-bg:rgba(78,118,150,.20); --note-line:#4f7392;
@@ -40,10 +40,10 @@
   color-scheme:light;
 }
 [data-theme="dark"]{
-  --bg:#0a0d12; --paper:#161b22; --paper-2:#1e242d; --sidebar:#12171e;
+  --bg:#141a22; --paper:#202832; --paper-2:#28313c; --sidebar:#181f27;
   --ink:#e3dfd7; --ink-soft:#b0aaa0; --ink-faint:#817c73;
   --ink-2:#a29c92; --ink-3:#817c73;
-  --line:#363d46; --line-soft:#262c34;
+  --line:#3d4856; --line-soft:#2c3540;
   --accent:#d08a5e; --accent-link:#e0a274; --accent-bg:#3a2a21;
   --hl-bg:rgba(214,178,94,.24); --hl-line:rgba(214,178,94,.45);
   --note-bg:rgba(100,150,210,.22); --note-line:#7fa8d8;
@@ -53,7 +53,7 @@
   --reg-rw:#84c7a3; --reg-ro:#8fb8e8; --reg-wo:#d9b76a; --reg-special:#c4a0e8;
   color-scheme:dark;
   --reg-rsvd:#4a4f57; --reg-empty:#2b3038;
-  --code-bg:#1b212a; --shadow:rgba(0,0,0,.50);
+  --code-bg:#28313c; --shadow:rgba(0,0,0,.50);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}

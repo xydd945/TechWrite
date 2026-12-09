@@ -7,7 +7,12 @@
 - 根因：`find_adoptable` 只认 `vcxsrv.exe`；MobaXterm 的 X Server 占着 6000 时被跳过（日志“非 VcXsrv，跳过”），随后随盘 VcXsrv 在云桌面被策略拦截，于是“MobaXterm 能用、本应用起不来”。
 - 修复：`find_adoptable` 改用 X11 setup 握手状态识别；非 VcXsrv 且服务器不需要认证（回 1）时直接复用，停止时不 kill（不误杀别人的 X Server）；内置 VcXsrv 全部尝试失败后再扫一遍端口复用；`TECHWRITER_XSERVER_ADOPT=0` 可关闭该行为。
 - 修复（面板圆角）：停靠面板正文由 `.dv-render-overlay > .dock-pane` 单独绘制并叠在 groupview 之上；只给 groupview 圆角时，下两角会被内容层盖成直角。给内容层补 12px 下圆角并 `overflow:hidden`，与卡片同心（真机截图复核）。
-- 修复（暗色主题）：近黑底板上纯黑投影几乎不可见，面板/浮窗/弹窗阴影改为「1px 冷白描边 + 双层深投影」；暗色调色板改为蓝灰分层（bg `#0a0d12` / paper `#161b22` / sidebar `#12171e` / line `#353d48`），并修掉知识图谱画布写死的浅色底（暗色下不再出现整块白）。
+- 修复（暗色主题）：背景过黑导致纯黑投影不可见 → 底色整体提亮一档（bg `#141a22` / paper `#202832` / sidebar `#181f27` / dock 底板 `#0f141b` / line `#3d4856`），面板/浮窗/弹窗阴影改为「1px 冷白描边 + 双层深投影」；并修掉知识图谱画布写死的浅色底。
+- 修复（编辑区上边圆角）：编辑区隐藏标签栏时，正文 overlay 会盖住卡片上两角；给 `.dock-host-editor` 内容层补 12px 上圆角（其它面板不动）。
+- 新增（X Server 状态）：标题栏常显 `#x11-indicator` 胶囊（X11 已开 / 未运行，绿/红点），点击启停；启动时同步并每 5s 探测一次，title 显示 DISPLAY/端口/「复用外部 X Server」等详情，启动失败原因不再只写日志。
+- 新增（统一设置 JSON）：界面设置统一存进 `sf-desk-settings` 一个 JSON（字体/字号/面板间隔等），旧 `sf-desk-*` 键首次加载自动迁入；`SF.settings.get/set/all/apply` 供后续设置项复用。
+- 新增（面板间隔）：设置 →「面板间隔」下拉（0–12px，默认 **3px**，即历史 12px 间隔的一半），由 `--dock-gap` 驱动；改动即时生效并写入 JSON。
+- 修复（赭色/暖色主题）：褐色底色偏暗吞掉低透明度阴影 → 赭色底提亮（`#e8dac2` / 纸 `#fbf4e4`），赭/纸/阅读三种暖色主题补暖色 1px 描边 + 双层投影。
 - 测试：`xserver` 单测 **7/7**（新增 auth=0 也识别为 X Server）；真机用假 X Server 占住 6000 验证“复用外部 X Server”日志与状态；Rust 全量 **116 passed / 0 failed / 7 ignored**。
 - 版本三处：`Cargo.toml` = `tauri.conf.json` = 1.32.5，`appVersionLabel` = `v1.32.5`。
 
@@ -19,7 +24,7 @@
 - 优化（超大文档拉面板）：大于 120KB（约 12 万字符）的文档在 `sf:sash-drag-start` 时记 `min-height` 并挂 `body.sash-freeze`（正文 `content-visibility:hidden`），拖拽期间只重排空壳；`sf:sash-drag-end` 移除并一次收尾，避免每帧重排整篇。阈值避免小文档闪白。
 - 新增（字号下拉）：设置「字体大小」全部改为下拉框；新增字体样式（系统默认/微软雅黑/思源黑体/宋体/等宽）、菜单栏字号、面板标题字号、整体界面字号。由 `--ui-font-family` / `--ui-menubar-font-size` / `--panel-title-font-size` / `--ui-font-size` 生效，`localStorage` 持久化。
 - 修复（面板菜单勾选）：`dock.js` 新增 `panelList()` / `isPanelOpen()` 与 `sf:panels-changed` 事件，作为面板标题与显隐的唯一事实源；`menubar.js` 打开「视图 → 面板」时实时重建子菜单，不再使用启动时的快照。
-- 测试：新增 `tools/test-ui-panel-font.js` 7/7；重写 `tools/test-selection-cv.js` 5/5；Node 全量 46/46（新增 1 套）。
+- 测试：新增 `tools/test-ui-panel-font.js` 9/9；重写 `tools/test-selection-cv.js` 5/5；Node 全量 46/46（新增 1 套）。
 - 版本：`Cargo.toml` = `tauri.conf.json` = `1.32.3`；`appVersionLabel` = `v1.32.3`。
 
 ## 2026-12-09 · v1.32.2

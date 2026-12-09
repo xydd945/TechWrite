@@ -18,6 +18,8 @@ window.SF = window.SF || {};
 
   var PANEL_DEFAULT = 13, REG_DEFAULT = 12;
   var MENUBAR_DEFAULT = 13, TITLE_DEFAULT = 12, UI_DEFAULT = 13;
+  var GAP_KEY = 'sf-desk-dock-gap';
+  var GAP_DEFAULT = 3, GAP_MIN = 0, GAP_MAX = 12;
   var PANEL_MIN = 11, PANEL_MAX = 18;
   var REG_MIN = 10, REG_MAX = 18;
   var UI_MIN = 11, UI_MAX = 18;
@@ -37,15 +39,19 @@ window.SF = window.SF || {};
     return Math.max(lo, Math.min(hi, n));
   }
   function read(key, dflt, lo, hi) {
-    try { return clamp(localStorage.getItem(key), lo, hi, dflt); } catch (e) { return dflt; }
+    try {
+      var v = (window.SF && SF.settings) ? SF.settings.get(key, null) : localStorage.getItem(key);
+      return clamp(v, lo, hi, dflt);
+    } catch (e) { return dflt; }
   }
   function readFamily() {
     try {
-      var v = localStorage.getItem(FAMILY_KEY);
+      var v = (window.SF && SF.settings) ? SF.settings.get(FAMILY_KEY, null) : localStorage.getItem(FAMILY_KEY);
       return FAMILIES[v] ? v : 'system';
     } catch (e) { return 'system'; }
   }
   function save(key, value) {
+    if (window.SF && SF.settings) { SF.settings.set(key, value); return; }
     try { localStorage.setItem(key, String(value)); } catch (e) { /* ignore */ }
   }
 
@@ -79,6 +85,8 @@ window.SF = window.SF || {};
     root.style.setProperty('--ui-menubar-font-size', menubar + 'px');
     root.style.setProperty('--panel-title-font-size', title + 'px');
     root.style.setProperty('--ui-font-size', ui + 'px');
+    var gap = read(GAP_KEY, GAP_DEFAULT, GAP_MIN, GAP_MAX);
+    root.style.setProperty('--dock-gap', gap + 'px');
 
     var famIn = document.getElementById('settings-ui-font-family');
     if (famIn) famIn.value = family;
@@ -87,6 +95,7 @@ window.SF = window.SF || {};
     fill(document.getElementById('settings-menubar-font'), UI_MIN, UI_MAX, menubar);
     fill(document.getElementById('settings-panel-title-font'), UI_MIN, UI_MAX, title);
     fill(document.getElementById('settings-ui-font'), UI_MIN, UI_MAX, ui);
+    fill(document.getElementById('settings-dock-gap'), GAP_MIN, GAP_MAX, gap);
     var pVal = document.getElementById('settings-panel-font-val');
     var rVal = document.getElementById('settings-reg-font-val');
     if (pVal) pVal.textContent = panel + ' px';
@@ -108,11 +117,12 @@ window.SF = window.SF || {};
     bindOne('settings-menubar-font', MENUBAR_KEY, UI_MIN, UI_MAX, MENUBAR_DEFAULT);
     bindOne('settings-panel-title-font', TITLE_KEY, UI_MIN, UI_MAX, TITLE_DEFAULT);
     bindOne('settings-ui-font', UI_KEY, UI_MIN, UI_MAX, UI_DEFAULT);
+    bindOne('settings-dock-gap', GAP_KEY, GAP_MIN, GAP_MAX, GAP_DEFAULT);
     var fam = document.getElementById('settings-ui-font-family');
     if (fam && !fam.getAttribute('data-bound')) {
       fam.setAttribute('data-bound', '1');
       fam.addEventListener('change', function () {
-        try { localStorage.setItem(FAMILY_KEY, FAMILIES[fam.value] ? fam.value : 'system'); } catch (e) { /* ignore */ }
+        save(FAMILY_KEY, FAMILIES[fam.value] ? fam.value : 'system');
         apply();
       });
     }
