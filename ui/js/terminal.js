@@ -890,6 +890,8 @@ window.SF.terminal = (function () {
   function refreshMenu() {
     var menu = menuEl();
     if (!menu) return;
+    /* v1.33.0 D.3：每次刷新菜单都保证「插入验证记录」在场（幂等，已存在只更新 title）。 */
+    ensureValidationMenuItem();
     var session = sessionOf();
     var remoteItem = menu.querySelector('[data-action="remote"]');
     if (remoteItem) {
@@ -904,6 +906,122 @@ window.SF.terminal = (function () {
       item.setAttribute('aria-checked', on ? 'true' : 'false');
     });
   }
+  /* ---------- 「插入验证记录」（v1.33.0 D.3） ----------
+     目标：把当前激活终端最近 N 行按固定模板插进文档的 `## 验证记录` 小节，
+     一次操作 = 一条撤销记录（压栈由 app 层 replaceMarkdown 统一做）。
+     N：默认 40，可 1–200；本轮不加设置入口（不得改 ui/index.html），
+     由 SF.terminal.setValidationLines(n) 供后续设置面板/脚本驱动。
+     模板（写死，需求规格 §D.3）：`### <YYYY-MM-DD HH:MM> · <终端标签>` + 空行 +
+     ```text 围栏（N 行原文）+ 空行；**不写退出状态 / exit code**（xterm 缓冲不含它，
+     本轮不编造 —— 需求规格 §F.2-8）。 */
+  var VALIDATION_LINES_DEFAULT = 40;
+  var VALIDATION_LINES_MIN = 1;
+  var VALIDATION_LINES_MAX = 200;
+  var validationLines = VALIDATION_LINES_DEFAULT;
+
+  function pad2(number) { return (number < 10 ? '0' : '') + number; }
+
+  function validationTimestamp(date) {
+    /* 鸭子类型而不是 instanceof Date：跨 realm（jsdom/iframe）传入的 Date 过不了 instanceof。 */
+    var d = date && typeof date.getFullYear === 'function' ? date : new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /* 终端标签：本地用 shell 名（cmd / PowerShell）；远程用 `remote · <host>`。 */
+  function validationTermLabel(entry) {
+    if (!entry) return '终端';
+    if (entry.kind !== 'remote') return SHELL_TITLE[entry.shell] || 'PowerShell';
+    var session = sessionOf();
+    var host = (session && (session.host || session.hostName || session.name)) || '';
+    return 'remote · ' + (host || entry.label || 'SSH');
+  }
+
+  function validationTermOf(source) {
+    if (source && source.buffer && source.buffer.active) return source;   /* 直接给 term */
+    if (source && source.term) return source.term;                        /* 给 entry */
+    var entry = activeTerm();
+    return entry ? entry.term : null;
+  }
+
+  /* 取最近 N 行：entry.term.buffer.active + getLine(y).translateToString(true)。
+     贴底时 buffer.length === baseY + rows，与「y ∈ [baseY+rows-N, baseY+rows)」等价；
+     不足 N 行按实际行数取；末尾全空白行去掉；不做 ANSI 清理（xterm 缓冲已是解析后纯文本）。
+     第二参数可传假 term / 假 entry —— 离线回归脚本据此可直接验证模板与截断。 */
+  function captureRecentLines(count, source) {
+    var term = validationTermOf(source);
+    if (!term || !term.buffer || !term.buffer.active) return [];
+    var buf = term.buffer.active;
+    if (typeof buf.getLine !== 'function') return [];
+    var total = Number(buf.length) || 0;
+    if (!(total > 0)) return [];
+    var rows = Number(term.rows) || 0;
+    var baseY = Number(buf.baseY) || 0;
+    var end = baseY + rows;
+    if (!(end > 0) || end > total) end = total;
+    var want = Math.max(VALIDATION_LINES_MIN,
+      Math.min(VALIDATION_LINES_MAX, Math.round(Number(count)) || validationLines));
+    var start = Math.max(0, end - want);
+    var lines = [];
+    for (var y = start; y < end; y += 1) {
+      var line = buf.getLine(y);
+      lines.push(line && typeof line.translateToString === 'function'
+        ? line.translateToString(true)
+        : '');
+    }
+    while (lines.length && !String(lines[lines.length - 1]).trim()) lines.pop();
+    return lines;
+  }
+
+  function validationRecordBlock(lines, label, date) {
+    var body = lines.map(function (line) { return String(line == null ? '' : line); }).join('\n');
+    return '### ' + validationTimestamp(date) + ' · ' + label + '\n\n' +
+      '```text\n' + body + '\n```\n';
+  }
+
+  /* 幂等注入：菜单项挂在既有 #terminal-shell-menu 内（不改 ui/index.html），已存在则只刷新文案。 */
+  function ensureValidationMenuItem() {
+    var menu = menuEl();
+    if (!menu) return null;
+    var item = menu.querySelector('[data-action="validation-record"]');
+    if (!item) {
+      item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'menu-item';
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('data-action', 'validation-record');
+      menu.appendChild(item);
+    }
+    item.textContent = '插入验证记录';
+    item.title = '把当前终端最近 ' + validationLines + ' 行按模板插入文档的「验证记录」小节';
+    return item;
+  }
+
+  function setValidationLines(count) {
+    var next = Number(count);
+    if (!isFinite(next)) return validationLines;
+    validationLines = Math.max(VALIDATION_LINES_MIN,
+      Math.min(VALIDATION_LINES_MAX, Math.round(next)));
+    ensureValidationMenuItem();
+    return validationLines;
+  }
+
+  /* 三个失败边界（写死）：无终端 → toast 且不注入空条目；取到的行全空白 → toast；
+     无文档 / 非可编辑态由 app 层 appendValidationRecord 兜底 toast，正文 0 改动。 */
+  function insertValidationRecord(count) {
+    var entry = activeTerm();
+    if (!entry) { toast('请先打开终端'); return false; }
+    var lines = captureRecentLines(count, entry);
+    if (!lines.length) { toast('终端没有可摘录的输出'); return false; }
+    var actions = window.SF && SF.appActions;
+    if (!actions || typeof actions.insertValidationRecord !== 'function') {
+      toast('插入验证记录不可用：缺少 appActions.insertValidationRecord');
+      return false;
+    }
+    var block = validationRecordBlock(lines, validationTermLabel(entry));
+    return actions.insertValidationRecord(block) !== false;
+  }
+
   function setMenuOpen(open) {
     var menu = menuEl();
     var button = $('terminal-new-menu');
@@ -934,6 +1052,7 @@ window.SF.terminal = (function () {
     setMenuOpen(false);
     if (shell) openLocal(shell);
     else if (action === 'remote') openRemote();
+    else if (action === 'validation-record') insertValidationRecord();
   }
 
   /* Ctrl+` 新建本地终端；Ctrl+Shift+` 只切换面板显隐（B9-1/B9-2）。Esc 不劫持（B9-3）。 */
@@ -967,6 +1086,9 @@ window.SF.terminal = (function () {
     if (menuBtn) menuBtn.addEventListener('click', toggleMenu);
     var menu = menuEl();
     if (menu) menu.addEventListener('click', onMenuClick);
+    /* v1.33.0 D.3：启动即注入「插入验证记录」（幂等；与 ensureX11Chip 同一范式，
+       不依赖菜单先被打开一次）。 */
+    ensureValidationMenuItem();
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
     if (els.tabs) els.tabs.addEventListener('click', onTabClick);
@@ -1186,7 +1308,13 @@ window.SF.terminal = (function () {
         };
       });
     },
-    isPanelOpen: function () { return !!(els.panel && !els.panel.classList.contains('hidden')); }
+    isPanelOpen: function () { return !!(els.panel && !els.panel.classList.contains('hidden')); },
+    /* v1.33.0 D.3：验证记录摘录（回归脚本可直接调；第二参数可传假 term / entry 做离线验证） */
+    captureRecentLines: captureRecentLines,
+    buildValidationRecord: validationRecordBlock,
+    insertValidationRecord: insertValidationRecord,
+    setValidationLines: setValidationLines,
+    validationLines: function () { return validationLines; }
   };
 })();
 

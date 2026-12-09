@@ -2142,6 +2142,60 @@ window.SF.regmap = (function () {
     return lines.join('\n').replace(/\n+$/, '') + '\n';
   }
 
+  /* ---------- WaveDrom `reg` 源码导出（v1.33.0 D.1） ----------
+     产物是一个 JSON 数组，一个元素 = 一个寄存器，按文档出现顺序：
+       [{ "name": …, "reg": [{ "bits": N, "name": …, "attr": … }…],
+          "config": { "bits": <寄存器位宽>, "lanes": 1 } }]
+     规则（需求规格 §D.1「输出契约」写死，改动即破坏契约）：
+       ● bits = high - low + 1，段按位号降序（高位在前）；
+       ● RSVD* / 缺字段名 / 位域空隙合并成一条 { bits, name: 'RSVD' }，不带 attr 键；
+       ● attr 透传 regmap 的 access（字段自己声明的优先，缺省继承寄存器，与 rdlFieldAccess 同口径），
+         无 access 时省略该键；
+       ● config.bits = register.width（模型自带），config.lanes 固定 1；
+       ● 数值一律十进制整数、不加引号；末尾一个 \n；不写 type 字段
+         （WaveDrom 的 type 语义本轮未核实，不编造 —— 需求规格 §F.2-7）。
+     纯字符串生成：不读文件、不碰 invoke / localStorage；同一输入两次输出字节相等（幂等）。
+     options 与其它 toCode 分支同签名，本产物无处安放版本号，故不写入产物。 */
+  function toWaveDromReg(groups, options) {
+    var model = buildCodeModel(groups);
+    var registers = [];
+    model.forEach(function (group) {
+      group.tables.forEach(function (table) {
+        table.registers.forEach(function (register) {
+          var segments = register.coverage.segments;
+          var fields = [];
+          for (var i = segments.length - 1; i >= 0; i -= 1) {
+            var segment = segments[i];
+            var bits = segment.high - segment.low + 1;
+            if (!(bits > 0)) continue;
+            var rawName = segment.type === 'field' && segment.field
+              ? String(segment.field.name == null ? '' : segment.field.name).trim()
+              : '';
+            /* 空隙 / 缺字段名 / RSVD* 一律并进最近的 RSVD 段（不丢位：合计仍等于寄存器位宽）。 */
+            if (!rawName || /^RSVD/i.test(rawName)) {
+              var last = fields[fields.length - 1];
+              if (last && last.name === 'RSVD') last.bits += bits;
+              else fields.push({ bits: bits, name: 'RSVD' });
+              continue;
+            }
+            var item = { bits: bits, name: rawName };
+            var access = String(
+              (segment.field && segment.field.access) || register.access || ''
+            ).trim().toUpperCase();
+            if (access) item.attr = access;
+            fields.push(item);
+          }
+          registers.push({
+            name: register.name,
+            reg: fields,
+            config: { bits: register.width, lanes: 1 }
+          });
+        });
+      });
+    });
+    return JSON.stringify(registers, null, 2) + '\n';
+  }
+
   function toCode(groups, kind, options) {
     if (kind === 'c-struct') return toCStruct(groups);
     if (kind === 'c-macro') return toCMacros(groups);
@@ -2149,6 +2203,7 @@ window.SF.regmap = (function () {
     if (kind === 'v-macro') return toVerilogMacros(groups);
     if (kind === 'uvm-ral') return toUvmRal(groups, options);
     if (kind === 'systemrdl') return toSystemRdl(groups, options);
+    if (kind === 'wavedrom-reg') return toWaveDromReg(groups, options);
     return '';
   }
 
@@ -2346,6 +2401,7 @@ window.SF.regmap = (function () {
     toVerilogMacros: toVerilogMacros,
     toUvmRal: toUvmRal,
     toSystemRdl: toSystemRdl,
+    toWaveDromReg: toWaveDromReg,
     refreshFigures: refreshFigures,
     getDefaultSplitBytes: getDefaultSplitBytes,
     setDefaultSplitBytes: setDefaultSplitBytes,

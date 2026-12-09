@@ -639,6 +639,62 @@ struct ManifestEntry {
     sha256: Option<String>,
 }
 
+/* 1.33.0 D.4：交付 manifest 的「文档摘要」段——纯行扫描，任何脚本都能一比一复算。
+   `method` 恒为 "line-scan"：**不排除围栏内内容**，也不做 Markdown 语法判定，
+   所以 Node 侧 `s.split('\n')` / `[...s].length` / `s.match(/!\[/g)` 能得到同样的数字。 */
+const SOURCE_STATS_METHOD: &str = "line-scan";
+
+#[derive(Serialize)]
+struct SourceStats {
+    /// 口径标记：`line-scan`（见规格 §D.4 字段契约）。
+    method: &'static str,
+    /// `\n` 出现次数 + 1（与 Node `s.split('\n').length` 完全一致）。
+    lines: u64,
+    /// Unicode 标量数（= Node `[...s].length`，不是 UTF-8 字节数也不是 UTF-16 码元数）。
+    chars: u64,
+    /// 以 1–6 个 `#` + 一个空格开头的行数。
+    headings: u64,
+    /// 以三个反引号或 `~~~` 开头的行数 ÷ 2（向下取整）。
+    fences: u64,
+    /// `![` 出现次数。
+    images: u64,
+    /// 去前导空白后以 `~~~regmap` / 三个反引号 + `regmap` 开头的行数。
+    #[serde(rename = "regmapBlocks")]
+    regmap_blocks: u64,
+}
+
+/// 纯行扫描，无 I/O、无副作用（单测直接喂字符串）。
+fn scan_source_stats(source: &str) -> SourceStats {
+    let mut headings = 0u64;
+    let mut fence_lines = 0u64;
+    let mut regmap_blocks = 0u64;
+    for line in source.split('\n') {
+        // 标题：「1–6 个 `#` + 一个空格」；7 个及以上 `#` 不算（`#` 后不是空格）。
+        let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
+        if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
+            headings += 1;
+        }
+        // 围栏：只看行首（前导空格的围栏按规格不计），`~~~regmap` / ```rust 都算一行围栏。
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fence_lines += 1;
+        }
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("~~~regmap") || trimmed.starts_with("```regmap") {
+            regmap_blocks += 1;
+        }
+    }
+    SourceStats {
+        method: SOURCE_STATS_METHOD,
+        lines: source.matches('\n').count() as u64 + 1,
+        chars: source.chars().count() as u64,
+        headings,
+        // 规格 §D.4：行数 ÷ 2 向下取整（单行未闭合的开围栏不成「一个整块」，也不额外 +1）。
+        fences: fence_lines / 2,
+        images: source.matches("![").count() as u64,
+        regmap_blocks,
+    }
+}
+
 #[derive(Serialize)]
 struct ManifestGit {
     commit: Option<String>,
@@ -655,6 +711,10 @@ struct DeliveryManifest {
     source: ManifestEntry,
     html: ManifestEntry,
     git: ManifestGit,
+    /// 1.33.0 D.4：源文件读不到 / 不是合法 UTF-8 时**整段省略**（绝不写 0 伪造）；
+    /// 与 `ManifestEntry::sha256: Option<String>` 的「读不到就是 null」同口径。
+    #[serde(rename = "sourceStats", skip_serializing_if = "Option::is_none")]
+    source_stats: Option<SourceStats>,
 }
 
 /// 工作区相对路径（统一 `/` 分隔），manifest 中不写机器相关的绝对路径。
@@ -766,6 +826,12 @@ fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
 fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> String {
     // 源文件按磁盘现状取（编辑器未保存的改动不在 manifest 口径内，见 D.4 风险①）。
     let source_bytes = fs::read(doc).ok();
+    /* 1.33.0 D.4：sourceStats 复用同一份磁盘字节（不二次读盘、不加依赖、不改签名）。
+       读不到或不是合法 UTF-8 → None → JSON 里没有 `sourceStats` 键。 */
+    let source_stats = source_bytes
+        .as_deref()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .map(scan_source_stats);
     let (commit, branch) = git_head_info(workspace);
     let manifest = DeliveryManifest {
         generator: MANIFEST_GENERATOR,
@@ -783,6 +849,7 @@ fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> Stri
             sha256: Some(sha256_hex(html_bytes)),
         },
         git: ManifestGit { commit, branch },
+        source_stats,
     };
     match serde_json::to_string_pretty(&manifest) {
         Ok(json) => json,
@@ -2243,6 +2310,90 @@ mod tests {
             None => assert!(value["git"]["commit"].is_null()),
         }
         assert!(value["git"]["branch"].is_null() || value["git"]["branch"].is_string());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 逐项对齐规格 §E.1-A5 ② 的期望值；失败时两个元组一起打印，便于定位是哪个标量偏了。
+    fn assert_source_stats(label: &str, stats: &SourceStats, expected: (u64, u64, u64, u64, u64, u64)) {
+        let actual = (
+            stats.lines,
+            stats.chars,
+            stats.headings,
+            stats.fences,
+            stats.images,
+            stats.regmap_blocks,
+        );
+        assert_eq!(
+            actual, expected,
+            "{label}: (lines, chars, headings, fences, images, regmapBlocks) 与规格 §E.1-A5 ② 不一致"
+        );
+    }
+
+    /* 1.33.0 D.4：manifest.sourceStats 六个标量 + 「读不到不伪造」。
+       合成夹具把六项各埋一个非零值，避免「全 0 也过」的假绿；真实文档两项钉住规格期望值。 */
+    #[test]
+    fn manifest_source_stats_counts_lines_and_images() {
+        let dir = temp_dir("manifest-stats");
+        let doc = dir.join("stats.md");
+        let source = "# 标题一\n\n![图1](a.png)\n\n~~~regmap\n{\"bits\": 8}\n~~~\n\n## 标题二\n\n```rust\nlet a = 1;\n```\n\n![图2](b.png)\n";
+        fs::write(&doc, source).unwrap();
+        let html = "<!doctype html><title>stats</title>";
+
+        let raw = export_manifest_json(&doc, html.as_bytes(), &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        let stats = value
+            .get("sourceStats")
+            .unwrap_or_else(|| panic!("manifest 缺 sourceStats: {raw}"));
+        assert_eq!(stats["method"], SOURCE_STATS_METHOD);
+        assert_eq!(SOURCE_STATS_METHOD, "line-scan");
+        // 15 个 \n → 16 行；93 个 Unicode 标量；2 个标题；4 行围栏 ÷ 2 = 2 块；
+        // 2 处 `![`；1 个 `~~~regmap` 块。
+        assert_eq!(stats["lines"], 16);
+        assert_eq!(stats["chars"], 93);
+        assert_eq!(stats["headings"], 2);
+        assert_eq!(stats["fences"], 2);
+        assert_eq!(stats["images"], 2);
+        assert_eq!(stats["regmapBlocks"], 1);
+        // 纯函数与 manifest 口径必须一致（两处不各写一份数字）。
+        assert_source_stats(
+            "合成夹具",
+            &scan_source_stats(source),
+            (16, 93, 2, 2, 2, 1),
+        );
+        // 既有字段不受影响：source.bytes 仍是磁盘字节数（UTF-8: 93 标量 → 更多字节）。
+        assert_eq!(value["source"]["bytes"], source.len() as u64);
+        assert!(value["source"]["sha256"].is_string());
+
+        // ② 真实文档（规格 §E.1-A5 ② 的实测期望值，qa 逐项复算）。
+        let register_doc = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/example/寄存器体系测试.md"),
+        )
+        .expect("缺少示例文档 docs/example/寄存器体系测试.md");
+        assert_source_stats(
+            "docs/example/寄存器体系测试.md",
+            &scan_source_stats(&register_doc),
+            (973, 24824, 6, 6, 0, 3),
+        );
+        assert_source_stats(
+            "docs/example/SpaceFibre-ECSS-E-ST-50-11C-中文版.md",
+            &scan_source_stats(&example_large_doc()),
+            (5883, 188374, 292, 0, 99, 0),
+        );
+
+        // ③ 不伪造：源文件在导出前被删掉 → 不出现 sourceStats 键，且绝不出现伪造的 0。
+        fs::remove_file(&doc).unwrap();
+        let raw_after = export_manifest_json(&doc, html.as_bytes(), &dir);
+        let value_after: Value = serde_json::from_str(&raw_after).expect("manifest 应为合法 JSON");
+        assert!(
+            value_after.get("sourceStats").is_none(),
+            "源缺失时不得写 sourceStats: {raw_after}"
+        );
+        assert!(
+            !raw_after.contains("\"lines\""),
+            "源缺失时不得伪造 lines: {raw_after}"
+        );
+        // 与既有 Option 口径一致：sha256 同样为 null，bytes 沿用 1.26.0 的既有行为。
+        assert!(value_after["source"]["sha256"].is_null());
         let _ = fs::remove_dir_all(&dir);
     }
 

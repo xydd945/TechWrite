@@ -1604,7 +1604,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.32.8';
+  var appVersionLabel = 'v1.33.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -6780,7 +6780,13 @@
 
   function exportRegisters(format) {
     var groups = refreshRegisterData();
-    if (!groups.length) { SF.toast('当前文档还没有寄存器定义'); return; }
+    if (!groups.length) {
+      /* v1.33.0 D.1 失败边界：WaveDrom reg 导出对空文档给更具体的提示（其余格式沿用原文案）。 */
+      SF.toast(format === 'wavedrom-reg'
+        ? '当前文档没有 regmap 块'
+        : '当前文档还没有寄存器定义');
+      return;
+    }
     var base = String(current.title || '寄存器').replace(/\.[^.]+$/, '');
     var stem = base.replace(/[\\/:*?"<>|]/g, '_') + '-寄存器';
     if (format === 'md') {
@@ -6818,12 +6824,18 @@
       'v-macro': { ext: '-Verilog宏.vh', mime: 'text/x-verilog' },
       'uvm-ral': { ext: '-UVM_RAL.sv', mime: 'text/x-systemverilog' },
       /* v1.32.0 D.2：SystemRDL 2.0 片段（上游单一来源，PeakRDL 等工具链可直接吃） */
-      'systemrdl': { ext: '-系统RDL.rdl', mime: 'text/plain' }
+      'systemrdl': { ext: '-系统RDL.rdl', mime: 'text/plain' },
+      /* v1.33.0 D.1：WaveDrom `reg` 位域图源码（JSON 数组，可粘进 ~~~wavedrom 围栏） */
+      'wavedrom-reg': { ext: '-WaveDrom-reg.json', mime: 'application/json' }
     }[format];
     if (codeSpec) {
-      writeExportFile(stem + codeSpec.ext,
-        SF.regmap.toCode(groups, format, { stem: stem, version: appVersionLabel }),
-        codeSpec.mime);
+      var codeBody = SF.regmap.toCode(groups, format, { stem: stem, version: appVersionLabel });
+      /* v1.33.0 D.1 失败边界：没有可导出的寄存器时不写空数组文件，提示与「没有 regmap 块」同口径。 */
+      if (format === 'wavedrom-reg' && codeBody === '[]\n') {
+        SF.toast('当前文档没有 regmap 块');
+        return;
+      }
+      writeExportFile(stem + codeSpec.ext, codeBody, codeSpec.mime);
     }
   }
 
@@ -6899,6 +6911,17 @@
       rdlButton.setAttribute('title', '导出 SystemRDL 2.0 片段（.rdl，可交给 PeakRDL 等工具链）');
       rdlButton.textContent = 'SystemRDL(.rdl)';
       codeMenu.appendChild(rdlButton);
+    }
+    /* v1.33.0 D.1：WaveDrom `reg` 位域图源码导出，同样运行时注入（不改 ui/index.html），
+       必须与 UVM / SystemRDL 项一起放在下面的 [data-code-format] 绑定循环之前。 */
+    if (codeMenu && !codeMenu.querySelector('[data-code-format="wavedrom-reg"]')) {
+      var waveButton = document.createElement('button');
+      waveButton.type = 'button';
+      waveButton.setAttribute('data-code-format', 'wavedrom-reg');
+      waveButton.setAttribute('title',
+        '导出 WaveDrom reg 位域图源码（JSON，可粘进 ~~~wavedrom 围栏）');
+      waveButton.textContent = 'WaveDrom · reg';
+      codeMenu.appendChild(waveButton);
     }
     $$('#registers-panel [data-code-format]').forEach(function (button) {
       button.addEventListener('click', function () {
@@ -9009,6 +9032,80 @@
     return result;
   }
 
+  /* ---------- 文档体检第 8 类（v1.33.0 D.2）：读正文引用的 RTL 源 ----------
+     发现规则写死（需求规格 §D.2）：正文里以 .svh/.sv/.vh/.v 结尾的显式路径
+     （Markdown 链接目标、行内代码、裸路径三种形态都收），相对当前文档目录解析；
+     最多读 8 个文件、单文件 ≤ 2 MB。一个都找不到 → skipReason「未发现 .v/.sv 引用」，不静默；
+     只在用户点「文档体检」时读（不预读、不后台读、不联网）。
+     端口解析与比对是 SF.markdown 里的纯函数 —— 本函数只负责把文本读进来。 */
+  var HEALTH_RTL_PATH_RE = /[\w./\\-]+\.(?:svh|sv|vh|v)\b/g;
+  var HEALTH_RTL_MAX_FILES = 8;
+  var HEALTH_RTL_MAX_BYTES = 2 * 1024 * 1024;
+
+  function healthRtlCandidates(source) {
+    var lines = String(source == null ? '' : source).split('\n');
+    var items = [];
+    var seen = Object.create(null);
+    lines.forEach(function (line, index) {
+      var re = new RegExp(HEALTH_RTL_PATH_RE.source, 'g');
+      var match = null;
+      while ((match = re.exec(line))) {
+        var raw = String(match[0] || '').trim();
+        if (!raw) continue;
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) continue;   /* URL 不是本机文件 */
+        if (/^[\\/]/.test(raw) || /^[a-z]:[\\/]/i.test(raw)) continue;   /* 只收相对路径 */
+        var path = raw.replace(/^\.\//, '').replace(/\\/g, '/');
+        /* 纯数字 + v（如 1.5v / 3.3v）不是 RTL 路径：扩展名之外必须有字母或斜杠。 */
+        if (!/[A-Za-z_/]/.test(path.replace(/\.(?:svh|sv|vh|v)$/i, ''))) continue;
+        var key = path.toLowerCase();
+        if (seen[key]) continue;
+        seen[key] = true;
+        items.push({ path: path, line: index });
+      }
+    });
+    return items;
+  }
+
+  function healthTextBytes(text) {
+    var value = String(text == null ? '' : text);
+    if (window.TextEncoder) {
+      try { return new window.TextEncoder().encode(value).length; } catch (err) { /* 退回字符数 */ }
+    }
+    return value.length;
+  }
+
+  async function collectRtlSources(source) {
+    var candidates = healthRtlCandidates(source);
+    var result = { files: [], skipReason: '' };
+    if (!candidates.length) { result.skipReason = '未发现 .v/.sv 引用'; return result; }
+    if (!api.available) { result.skipReason = '桌面端不可用（无法读取 RTL 文件）'; return result; }
+    if (!current.path) { result.skipReason = '当前文档没有磁盘路径'; return result; }
+    var docDir = healthDirOf(current.path);
+    var picks = candidates.slice(0, HEALTH_RTL_MAX_FILES);
+    var failures = [];
+    for (var i = 0; i < picks.length; i += 1) {
+      var text = '';
+      try {
+        text = await api.readDoc(healthDirJoin(docDir, picks[i].path));
+      } catch (err) {
+        failures.push('读取失败：' + picks[i].path +
+          (err && err.message ? '（' + err.message + '）' : ''));
+        continue;
+      }
+      if (healthTextBytes(text) > HEALTH_RTL_MAX_BYTES) {
+        failures.push('文件超过 2 MB 未读：' + picks[i].path);
+        continue;
+      }
+      result.files.push({ path: picks[i].path, source: String(text == null ? '' : text) });
+    }
+    if (candidates.length > picks.length) {
+      failures.push('只读前 ' + HEALTH_RTL_MAX_FILES + ' 个引用（正文共 ' +
+        candidates.length + ' 个）');
+    }
+    if (!result.files.length && failures.length) result.skipReason = failures.join('；');
+    return result;
+  }
+
   var healthReportEl = null;
   var healthReportLast = null;
   var healthReportFigures = null;
@@ -9135,6 +9232,7 @@
     var source = markdownNow();
     var figures = figureOrdinals(SF.markdown.parseFigures(source));
     var assets = await collectHealthAssets(source);
+    var rtlSources = await collectRtlSources(source);
     var termList = (terms || []).map(function (term) {
       if (!term) return null;
       return {
@@ -9151,7 +9249,10 @@
       terms: termList,
       brokenRefs: collectBrokenRefs(),
       missingAssets: assets.items,
-      assetSkipReason: assets.skipReason
+      assetSkipReason: assets.skipReason,
+      /* v1.33.0 D.2：第 8 类接口表 ⇄ RTL 端口的输入（没有 RTL 时为空数组 → 不产生分组） */
+      rtlFiles: rtlSources.files,
+      rtlSkipReason: rtlSources.skipReason
     });
     return healthReportLast;
   }
@@ -10605,6 +10706,41 @@
   function insertMarkdownAtEnd(block) {
     var md = markdownNow().replace(/\s+$/, '');
     replaceMarkdown(md + '\n\n' + block.replace(/\s+$/, '') + '\n');
+  }
+  /* v1.33.0 D.3：把终端「验证记录」块插进文档。
+     落点（写死）：文档已有 `## 验证记录` → 插到该小节最后一个非空行之后、下一个 ^#{1,2} 标题之前；
+     没有 → 文末新建 `## 验证记录` 再插入（与 insertMarkdownAtEnd 同语义）。
+     走 replaceMarkdown：一次插入 = 一条撤销记录（captureAppUndo 在 replaceMarkdown 内统一压栈）；
+     无文档 / 非可编辑态 → toast「请先打开一份 Markdown 文档」，正文 0 改动。 */
+  function appendValidationRecord(block) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return false; }
+    var body = String(block == null ? '' : block).replace(/\s+$/, '');
+    if (!body) { SF.toast('没有可插入的验证记录'); return false; }
+    var source = markdownNow();
+    var lines = source.split('\n');
+    var head = -1;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (/^##\s+验证记录\s*$/.test(lines[i])) { head = i; break; }
+    }
+    if (head < 0) {
+      var trimmed = source.replace(/\s+$/, '');
+      replaceMarkdown((trimmed ? trimmed + '\n\n' : '') + '## 验证记录\n\n' + body + '\n');
+      return true;
+    }
+    /* 小节结束：下一个 ^#{1,2} 标题（不含本节标题自身）。 */
+    var end = lines.length;
+    for (var j = head + 1; j < lines.length; j += 1) {
+      if (/^#{1,2}\s+/.test(lines[j])) { end = j; break; }
+    }
+    var at = head;
+    for (var k = end - 1; k > head; k -= 1) {
+      if (String(lines[k]).trim()) { at = k; break; }
+    }
+    var merged = lines.slice(0, at + 1)
+      .concat([''], body.split('\n'), [''])
+      .concat(lines.slice(at + 1));
+    replaceMarkdown(merged.join('\n').replace(/\s+$/, '') + '\n');
+    return true;
   }
   function addAnnex() {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
@@ -14195,7 +14331,7 @@
       button.className = 'health-panel-btn';
       button.setAttribute('data-sf-action', 'doc.health');
       button.setAttribute('aria-label', '文档体检');
-      button.setAttribute('title', '体检 7 类结构问题（图表 / 断链 / 表格 / 术语 / 资源 / 内部链接）');
+      button.setAttribute('title', '体检 8 类结构问题（图表 / 断链 / 表格 / 术语 / 资源 / 内部链接 / 端口）');
       button.textContent = '文档体检';
       button.addEventListener('click', function () { openHealthReport(); });
       var actions = head.querySelector('.panel-actions');
@@ -15949,6 +16085,8 @@
     getWorkspaceRoot: function () { return workspace.getRoot(); },
     refreshWorkspace: function () { return workspace.refresh(); },
     insertCircuitCard: function (path) { insertCircuitCard(path); },
+    /* v1.33.0 D.3：终端「插入验证记录」的落库出口（block 由 terminal.js 按模板生成） */
+    insertValidationRecord: function (block) { return appendValidationRecord(block); },
     refreshCircuitCard: function (path) { refreshCircuitCard(path); },
     prepareGitSwitch: async function () {
       if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {

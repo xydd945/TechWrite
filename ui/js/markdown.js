@@ -2518,6 +2518,277 @@ window.SF.markdown = (function () {
     return items;
   }
 
+  /* ---------- 第 8 类：接口表 ⇄ RTL 端口一致性（v1.33.0 D.2） ----------
+     三组差异（tag 固定三选一，判据见需求规格 §D.2 / §E.1-A3）：
+       ● 端口缺失：RTL 声明了、文档接口表没记录（= 文档缺端口）；
+       ● 端口未记录：文档接口表记录了、RTL 里找不到该端口（= RTL 未记录）；
+       ● 方向/位宽不一致：两边都有，但方向归一值或位宽不等。
+     口径（写死）：
+       ● 只吃 input.rtlFiles（[{ path, source }]）；**没有 RTL 输入就返回空数组**，
+         调用方据此不产生分组 —— 保证既有 6 组断言（tools/test-health-report.js:166-177）不破；
+       ● 名字归一：小写 + 去反引号/强调符/位宽方括号/首尾空白，不做模糊匹配（宁漏不误报）；
+       ● 位宽不可静态求值（参数化 / 宏 / `$clog2` / 含标识符）→ null，只参与方向与存在性比对；
+       ● 围栏内的伪表格不计（复用 healthFenceFlags）；line 一律是数字（文档表格行号），
+         RTL 侧行号写进 text；
+       ● 纯函数：不读文件、不联网 —— RTL 文本由 app 层读完传进来（迁移时随本文件一起复用）。 */
+  var RTL_PATH_RE = /[\w./\\-]+\.(?:svh|sv|vh|v)\b/g;
+  var RTL_PORT_COMMENT_RE = /^\s*\.([A-Za-z_]\w*)\s*\([^)]*\)\s*,?\s*\/\/\s*(input|output|inout)\b(.*)$/;
+  var RTL_PORT_ANSI_RE = /\b(input|output|inout)\b\s*(?:wire|reg|logic)?\s*(?:\[\s*([^\]\s:]+)\s*:\s*([^\]\s:]+)\s*\])?\s*([A-Za-z_]\w*)/g;
+  var DOC_TABLE_SIGNAL_RE = /(信号|端口|引脚|signal|port)/i;
+  var DOC_TABLE_DIRWIDTH_RE = /(方向|dir|位宽|宽度|width)/i;
+  var HEALTH_PORT_GROUP = {
+    key: 'ports',
+    title: '接口表 ⇄ RTL 端口不一致',
+    note: '文档接口表与正文引用的 .v/.sv 端口比对；只在点了体检时读 RTL'
+  };
+  /* 方向取值归一（大小写不敏感）：输入/in/input/i → in ；输出/out/output/o → out ；双向/inout/io → inout。 */
+  var PORT_DIR_ALIASES = {
+    '输入': 'in', 'in': 'in', 'input': 'in', 'i': 'in',
+    '输出': 'out', 'out': 'out', 'output': 'out', 'o': 'out',
+    '双向': 'inout', 'inout': 'inout', 'io': 'inout', '双向口': 'inout'
+  };
+  var PORT_DIR_TEXT = { in: '输入', out: '输出', inout: '双向' };
+
+  /* 端口名归一：去反引号/强调符、去位宽方括号、只取第一段（括号或空白后的说明不算名字）。
+     注意**不去下划线** —— RTL 端口名里 `_` 是有效字符（gtrefclk00_in），去掉就会认错端口。 */
+  function healthPortName(value) {
+    var text = String(value == null ? '' : value)
+      .replace(/[`*]/g, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .trim();
+    text = text.split(/[\s（(,，、;；|]/)[0] || '';
+    return text.trim().toLowerCase();
+  }
+
+  /* 方向归一（文档侧中文/缩写与 RTL 侧 input/output/inout 走同一张表）→ in / out / inout。 */
+  function healthPortDirection(value) {
+    var text = healthNormalize(value).replace(/[`*]/g, '');
+    if (!text) return '';
+    return PORT_DIR_ALIASES[text] || '';
+  }
+
+  function healthPortDirText(dir) {
+    return PORT_DIR_TEXT[dir] || String(dir == null ? '' : dir);
+  }
+
+  /* 文档侧位宽：`[7:0]`→8、`[0:0]`/缺失→1、`8`/`8bit`/`8 位`→8；参数化/宏→null。 */
+  function healthPortWidth(value) {
+    var text = healthNormalize(value).replace(/[`*_]/g, '');
+    if (!text) return null;
+    var range = text.match(/^\[([^\[\]]+):([^\[\]]+)\]$/);
+    if (range) {
+      var high = range[1].replace(/\s/g, '');
+      var low = range[2].replace(/\s/g, '');
+      if (!/^\d+$/.test(high) || !/^\d+$/.test(low)) return null;
+      var width = parseInt(high, 10) - parseInt(low, 10) + 1;
+      return width > 0 ? width : null;
+    }
+    var plain = text.replace(/(?:bit|位)$/, '').replace(/\s/g, '');
+    if (!/^\d+$/.test(plain)) return null;
+    return parseInt(plain, 10) || null;
+  }
+
+  /* RTL 侧位宽：`[hi:lo]` 两端都是十进制才求值；缺省 → 1；含标识符/宏/$clog2 → null。 */
+  function healthPortRangeWidth(high, low) {
+    if (high == null || low == null) return 1;
+    var hi = String(high).trim();
+    var lo = String(low).trim();
+    if (!/^\d+$/.test(hi) || !/^\d+$/.test(lo)) return null;
+    var width = parseInt(hi, 10) - parseInt(lo, 10) + 1;
+    return width > 0 ? width : null;
+  }
+
+  /* RTL → { <归一端口名>: { dir, width, line } }。
+     A 形态（模块头 ANSI 声明）只在 `module …` 到第一处 `);` / `;` 之间认，避免把注释或
+     函数体里的 input/output 当端口；B 形态（实例化模板行尾注释）逐行认。
+     先收 B 形态（`.port(e), // input wire [0 : 0] port` 是夹具 docs/example/rtl 的形态）。 */
+  function healthRtlPorts(source) {
+    var text = String(source == null ? '' : source);
+    var ports = Object.create(null);
+    if (!text) return ports;
+    var lines = text.split('\n');
+    var i;
+    for (i = 0; i < lines.length; i += 1) {
+      var comment = lines[i].match(RTL_PORT_COMMENT_RE);
+      if (!comment) continue;
+      var rest = String(comment[3] || '')
+        .match(/^\s*(?:wire|reg|logic)?\s*(?:\[\s*([^\]\s:]+)\s*:\s*([^\]\s:]+)\s*\])?\s*([A-Za-z_]\w*)/);
+      var byName = rest && rest[3] ? healthPortName(rest[3]) : healthPortName(comment[1]);
+      if (!byName || ports[byName]) continue;
+      ports[byName] = {
+        dir: String(comment[2]).toLowerCase(),
+        width: rest ? healthPortRangeWidth(rest[1], rest[2]) : null,
+        line: i
+      };
+    }
+    var collecting = false;
+    var buffer = [];
+    var headLine = 0;
+    for (i = 0; i < lines.length; i += 1) {
+      if (!collecting) {
+        if (/^\s*module\b/.test(lines[i])) {
+          collecting = true;
+          buffer = [lines[i]];
+          headLine = i;
+        }
+        continue;
+      }
+      buffer.push(lines[i]);
+      if (!/(?:\bendmodule\b|\)\s*;|;\s*$)/.test(lines[i])) continue;
+      var head = buffer.join('\n');
+      RTL_PORT_ANSI_RE.lastIndex = 0;
+      var match = null;
+      while ((match = RTL_PORT_ANSI_RE.exec(head))) {
+        var ansiName = healthPortName(match[4]);
+        if (!ansiName || ports[ansiName]) continue;
+        ports[ansiName] = {
+          dir: String(match[1]).toLowerCase(),
+          width: healthPortRangeWidth(match[2], match[3]),
+          line: headLine
+        };
+      }
+      collecting = false;
+      buffer = [];
+    }
+    return ports;
+  }
+
+  /* 文档侧接口表 → [{ name, dir, width, line, headerLine }]。
+     表头两条件必须同时成立（需求规格 §D.2「文档侧接口表识别」写死）：
+       ① 含 信号/端口/引脚/signal/port；② 含 方向/dir/位宽/宽度/width。
+     列位按同一套词定位：名字列取 ①、方向列取「方向/dir」、位宽列取「位宽/宽度/width」。 */
+  function healthPortDocRows(lines, flags) {
+    var rows = [];
+    var i = 0;
+    while (i < lines.length) {
+      if (flags[i] || !/^\s*\|/.test(lines[i])) { i += 1; continue; }
+      var j = i;
+      while (j < lines.length && !flags[j] && /^\s*\|/.test(lines[j])) j += 1;
+      var header = lines[i];
+      if (j - i >= 3 && isTableSeparator(lines[i + 1]) &&
+          DOC_TABLE_SIGNAL_RE.test(header) && DOC_TABLE_DIRWIDTH_RE.test(header)) {
+        var cells = splitTableRow(header).map(healthNormalize);
+        var nameCol = -1;
+        var dirCol = -1;
+        var widthCol = -1;
+        cells.forEach(function (cell, index) {
+          if (nameCol < 0 && DOC_TABLE_SIGNAL_RE.test(cell)) nameCol = index;
+          if (dirCol < 0 && /(方向|dir)/.test(cell)) dirCol = index;
+          if (widthCol < 0 && /(位宽|宽度|width)/.test(cell)) widthCol = index;
+        });
+        if (nameCol >= 0 && (dirCol >= 0 || widthCol >= 0)) {
+          for (var k = i + 2; k < j; k += 1) {
+            var rowCells = splitTableRow(lines[k]);
+            var name = healthPortName(rowCells[nameCol]);
+            if (!name || name === '-' || name === '—') continue;
+            rows.push({
+              name: name,
+              dir: dirCol >= 0 ? healthPortDirection(rowCells[dirCol]) : '',
+              width: widthCol >= 0 ? healthPortWidth(rowCells[widthCol]) : null,
+              line: k,
+              headerLine: i
+            });
+          }
+        }
+      }
+      i = j;
+    }
+    return rows;
+  }
+
+  /* 文档接口表 ⇄ RTL 端口的三组差异。input = { source, rtlFiles: [{ path, source }] }；
+     没有 RTL 文本（或 RTL 里一个端口都没解析出来）→ 返回空数组，调用方不产生分组。 */
+  function healthPortIssues(data) {
+    var input = data || {};
+    var source = String(input.source == null ? '' : input.source);
+    if (!source) return [];
+    var files = Array.isArray(input.rtlFiles) ? input.rtlFiles : [];
+    if (!files.length) return [];
+    var rtl = Object.create(null);
+    files.forEach(function (file) {
+      if (!file) return;
+      var ports = healthRtlPorts(file.source);
+      Object.keys(ports).forEach(function (name) {
+        if (rtl[name]) return;
+        ports[name].file = String(file.path == null ? '' : file.path);
+        rtl[name] = ports[name];
+      });
+    });
+    var rtlNames = Object.keys(rtl);
+    if (!rtlNames.length) return [];
+    var lines = Array.isArray(input.lines) ? input.lines : source.split('\n');
+    var flags = Array.isArray(input.flags) ? input.flags : healthFenceFlags(lines);
+    var docRows = healthPortDocRows(lines, flags);
+    if (!docRows.length) return [];
+
+    var items = [];
+    var emitted = Object.create(null);
+    function push(item) {
+      var key = item.tag + '|' + item.text.split('：')[0];
+      if (emitted[key]) return;
+      emitted[key] = true;
+      items.push(item);
+    }
+    function where(port) {
+      var file = port.file || 'RTL';
+      return file + ' 第 ' + ((port.line == null ? 0 : port.line) + 1) + ' 行';
+    }
+    function sizeText(width) {
+      return width == null ? '位宽不可静态求值' : width + ' bit';
+    }
+
+    var seen = Object.create(null);
+    docRows.forEach(function (row) {
+      seen[row.name] = true;
+      var port = rtl[row.name];
+      if (!port) {
+        push({
+          tag: '端口未记录',
+          section: '',
+          line: row.line,
+          text: row.name + '：文档接口表有，RTL 里找不到该端口声明'
+        });
+        return;
+      }
+      var rtlDir = healthPortDirection(port.dir);
+      if (row.dir && rtlDir && row.dir !== rtlDir) {
+        push({
+          tag: '方向/位宽不一致',
+          section: '',
+          line: row.line,
+          text: row.name + '：文档方向 ' + healthPortDirText(row.dir) + '，' +
+            where(port) + ' 为 ' + healthPortDirText(rtlDir)
+        });
+        return;
+      }
+      if (row.width != null && port.width != null && row.width !== port.width) {
+        push({
+          tag: '方向/位宽不一致',
+          section: '',
+          line: row.line,
+          text: row.name + '：文档位宽 ' + row.width + ' bit，' + where(port) +
+            ' 为 ' + port.width + ' bit'
+        });
+      }
+    });
+
+    /* RTL 有、文档没记录：line 落到第一张接口表的表头（行号必填），RTL 侧行号与位宽写进 text。 */
+    var headerLine = docRows[0].headerLine;
+    rtlNames.forEach(function (name) {
+      if (seen[name]) return;
+      var port = rtl[name];
+      push({
+        tag: '端口缺失',
+        section: '',
+        line: headerLine,
+        text: name + '：' + where(port) + ' 声明 ' +
+          healthPortDirText(healthPortDirection(port.dir)) +
+          '（' + sizeText(port.width) + '），文档接口表未记录'
+      });
+    });
+    return items;
+  }
+
   function healthReportGroups(data) {
     var input = data || {};
     var source = String(input.source == null ? '' : input.source);
@@ -2617,6 +2888,32 @@ window.SF.markdown = (function () {
         skipped: ''
       });
     }
+    /* 第 8 类（v1.33.0 D.2）：接口表 ⇄ RTL 端口。计算完全由 input.rtlFiles 驱动 ——
+       没有 RTL 输入时纯函数返回空数组、这里不产生分组，既有 6 组断言不破
+       （tools/test-health-report.js:166-177）。正文写了 .v/.sv 却读不到 → 带 skipped 原因，
+       与第 6 类「资源缺失」同口径，不静默。 */
+    var portIssues = [];
+    var portSkipReason = '';
+    if (source && healthPortDocRows(lines, flags).length) {
+      portIssues = healthPortIssues({
+        source: source,
+        rtlFiles: input.rtlFiles,
+        lines: lines,
+        flags: flags
+      });
+      if (!portIssues.length && input.rtlSkipReason) {
+        portSkipReason = String(input.rtlSkipReason);
+      }
+    }
+    if (portIssues.length || portSkipReason) {
+      groups.push({
+        key: HEALTH_PORT_GROUP.key,
+        title: HEALTH_PORT_GROUP.title,
+        note: HEALTH_PORT_GROUP.note,
+        items: portIssues,
+        skipped: portSkipReason
+      });
+    }
 
     var sections = [];
     groups.forEach(function (group) {
@@ -2667,6 +2964,10 @@ window.SF.markdown = (function () {
     healthHeadingIds: healthHeadingIds,
     healthDeclaredIds: healthDeclaredIds,
     HEALTH_LINK_GROUP: HEALTH_LINK_GROUP,
+    /* v1.33.0 D.2：第 8 类接口表 ⇄ RTL 端口的纯函数（回归脚本可直接调，不重复实现） */
+    healthRtlPorts: healthRtlPorts,
+    healthPortIssues: healthPortIssues,
+    HEALTH_PORT_GROUP: HEALTH_PORT_GROUP,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

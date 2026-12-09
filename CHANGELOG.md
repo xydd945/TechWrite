@@ -1,5 +1,20 @@
 # 变更记录
 
+## 2026-12-10 · v1.33.0
+
+> 4 项交付链增强（3 前端 + 1 后端）：寄存器一键导出 WaveDrom `reg` 位域图源码、文档体检补到 8 类（接口表 ⇄ RTL 端口一致性）、终端一键插入「验证记录」摘录、导出 manifest 附 `sourceStats` 行扫描摘要。
+
+- 新增（寄存器 → WaveDrom `reg`）：寄存器面板「代码」分组多第 7 个按钮 `WaveDrom · reg`（运行时注入，不改 `ui/index.html`），工作区里生成 `<文档名>-寄存器-WaveDrom-reg.json`（写新文件，不动源文档）。产物是 JSON 数组，每寄存器一条 `{name, reg:[{bits,name,attr?}], config:{bits,lanes}}`：段按位号降序、位宽 = 位域高位 − 低位 + 1；`RSVD` / 缺字段名 / 位域空隙合并成一条 `RSVD` 段（不丢位，各位宽合计仍等于寄存器宽度）；`config.bits` = 寄存器宽度、`lanes` 固定 1；`attr` 取字段 access（缺省继承寄存器 access）并大写；数值一律十进制整数、末尾一个 `\n`、不写 `type`（WaveDrom `type` 语义未核实，不编造）。真实文档实测：3 个 `~~~regmap` 块 → **23 寄存器 / 13 个 RSVD 段 / 59 个字段**，产物 **8,136 B**，连续两次导出逐字节相同；没有 regmap 块时不写空文件，toast「当前文档没有 regmap 块」。
+- 新增（文档体检第 8 类「接口表 ⇄ RTL 端口一致性」）：交付前体检从 7 类补到 8 类。正文里提到的 `.v` / `.sv` 路径按文档所在目录解析并读取（最多 8 个、单文件 ≤ 2 MB，只在点体检时读；URL、绝对路径、`3.3v` 这类电压值不当文件），与同一文档的「信号 / 方向 / 位宽」接口表逐端口比对，报三组差异：**端口缺失 / 端口未记录 / 方向或位宽不一致**（RTL 行号写进提示文本）。支持 ANSI `module(...)` 头与「行尾注释式端口表」两种形态；参数化位宽（`$clog2` / 宏）记为未知、不参与位宽比对；只认同时含「信号」与「方向 / 位宽」列表头的表格，围栏代码块里的伪表格不算。真实 B 形态夹具 **62 个端口 0 误报**；真实文档（1 行表 vs 62 端口）第 8 组 **63 条**、两次体检结果逐字节相等；无 RTL 输入时仍是原来的 6 组，读不到 RTL 时该组带 `skipped` 原因、不静默消失。文案同步：体检按钮 `title` 改「体检 8 类结构问题（图表 / 断链 / 表格 / 术语 / 资源 / 内部链接 / 端口）」。
+- 新增（终端「插入验证记录」）：终端右键菜单多一项「插入验证记录」，把当前终端**最近 N 行**（默认 40，可 1–200）按 `### YYYY-MM-DD HH:MM · 标签` + 空行 + ```` ```text ```` 围栏 + 原文 的模板追加进当前文档；标签取本地 shell 名或 `remote · host`。落点：文档没有 `## 验证记录` 就在文末新建，已有就插到该节最后一条之后（不动其它小节）。一次插入 = 一条撤销记录；连续插入只追加不覆盖；没开文档 / 没开终端 / 终端无可摘录输出时只 toast，正文 0 改动。假 xterm 与真实 xterm 实例均实测 60 行缓冲 → 摘录 40 行。
+- 新增（导出 manifest 附 `sourceStats`）：导出 HTML 时生成的 `*.manifest.json` 多一段 `sourceStats`，含 `method`（固定 `line-scan`）与六个标量 `lines` / `chars` / `headings` / `fences` / `images` / `regmapBlocks`，口径是纯行扫描（不排除围栏内内容）、可脱离应用独立复算；与 `source.bytes` / `source.sha256` 复用同一份读盘字节，不二次读盘；**源文件读不到时整段省略，绝不写 0**。两份真实文档实测：`寄存器体系测试.md` = 973 / 24,824 / 6 / 6 / 0 / 3，`SpaceFibre-ECSS-E-ST-50-11C-中文版.md` = 5,883 / 188,374 / 292 / 0 / 99 / 0（与独立复算逐项相等）。
+- 修复：**本轮 0 条缺陷修复项**——1.33.0 的 4 项全部是新增能力，`git diff` 的 9 处删除行都是同一位置的行内替换（版本串、旧 toast、旧 title、旧 codeSpec 尾项、`writeExportFile` 调用形态），没有撤销或修补上轮功能；独立验收 verdict = pass，未提交返工单。上一轮遗留的观察项 O-2/O-3/O-4 转下轮（见下条）。
+- 测试：Node 全量 **48/48 套 PASS**（`TOTAL=48 PASS=48 FAIL=0 TIMEOUT=0`，exit 0）；`cargo check --all-targets` **0 error**（1 条既有 warning `src/xserver.rs:432 unused variable: log`，非本轮文件）；`cargo test` **116 passed / 0 failed / 7 ignored / 1 filtered out**（`filtered out` 为既有 `changelog_save_keeps_crlf_end_to_end` 跳过，非本轮新增）；6 条既有 `#[ignore]` 真 ConPTY 用例复跑 **6 passed / 0 failed**；qa 独立复跑 **50 项全 PASS**（D.1 14 / D.2 12 / D.3 17 / D.4 7）。`#[tauri::command]` 与 `generate_handler!` 均 **110** 条（main 33 + 模块 77），零新增依赖、零新增联网。改动 5 个文件 **+783 / −9**（`src-tauri/src/main.rs` 151/0、`ui/js/app.js` 146/8、`ui/js/markdown.js` 301/0、`ui/js/regmap.js` 56/0、`ui/js/terminal.js` 129/1）。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.33.0`；`ui/js/app.js` 的 `appVersionLabel` = `v1.33.0`（三处一致）。
+- 文档：README 新增 1 张 Mermaid 图（v1.33.0 交付链：寄存器 → WaveDrom `reg` / 体检第 8 类 / 验证记录 / manifest `sourceStats`），体检「7 类」改「8 类」、寄存器导出清单补 WaveDrom `reg`、已知边界补本轮 4 项口径。
+- 已知限制 / 未验（本轮如实登记，不阻断发布）：真机（Tauri + WebView2）下点 `WaveDrom · reg` 落盘、导出 HTML 后磁盘 manifest 出现 `sourceStats`、大文档体检耗时（337,828 B + 8 个 RTL 读取）、面板三档宽度（240/320/460 px）下的按钮与长文本换行，均**未验**（jsdom 已验按钮/文案/幂等/反例），见 [`docs/reports/2026-12-10-1.33.0-测试报告.md`](docs/reports/2026-12-10-1.33.0-测试报告.md) §6 U1–U8；「有 regmap 块但 0 寄存器」与「无 regmap 块」暂时共用同一 toast（O-2，下轮区分文案）。
+- 范围：本条目只覆盖桌面端 **TechWriter（Windows + WebView2）**。`vscode/` 下的 VS Code 扩展迁移是**并行独立工作流**——它的扩展清单版本号同样写 1.33.0，但与桌面版本号各自独立，**不在本版构建产物内**，其代码与 `VSCode-win32-x64/`、`docs/design/` 全程只读、未纳入本版提交范围。
+
 ## 2026-12-09 · v1.32.8
 
 > 内置 Xorg：随包集成 Xorg（Xming 6.9 / Xorg 1.20）作为 VcXsrv 之外的第二套 X Server，无需用户安装；工具菜单去掉 X Server 项，右上角 X11 胶囊即唯一入口。
