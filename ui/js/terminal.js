@@ -460,10 +460,17 @@ window.SF.terminal = (function () {
 
   function scheduleFit() {
     if (state.fitTimer) { window.clearTimeout(state.fitTimer); }
+    /* 双帧：dockview 先改容器、xterm 再按最终盒模型 fit，避免量到中间态 */
     state.fitTimer = window.setTimeout(function () {
       state.fitTimer = 0;
       state.terms.forEach(fitEntry);
-    }, 60);
+      var raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function (fn) { window.setTimeout(fn, 0); };
+      raf(function () {
+        raf(function () {
+          state.terms.forEach(fitEntry);
+        });
+      });
+    }, 16);
   }
 
   function findTerm(uid) {
@@ -752,7 +759,10 @@ window.SF.terminal = (function () {
   function watchContainer() {
     if (state.rectObserver || typeof window.ResizeObserver !== 'function' || !els.body) return;
     state.rectObserver = new window.ResizeObserver(function () { scheduleFit(); });
-    try { state.rectObserver.observe(els.body); } catch (err) { state.rectObserver = null; }
+    try {
+      state.rectObserver.observe(els.body);
+      if (els.panel) state.rectObserver.observe(els.panel);
+    } catch (err) { state.rectObserver = null; }
   }
 
   function findTermByLocal(termId) {
@@ -975,6 +985,7 @@ window.SF.terminal = (function () {
        远端终端里直接跑 xclock/xterm 即可，无需手动 DISPLAY / ssh -R。 */
     var x11Btn = $('terminal-view-x11');
     var x11Chip = null;
+    var x11LastError = '';
     /* 状态胶囊注入 #tabbar（不改 index.html）：X Server 是否已开 / 探测到外部 X Server 一眼可见 */
     function ensureX11Chip() {
       if (x11Chip || !document.getElementById('tabbar')) return x11Chip;
@@ -994,8 +1005,10 @@ window.SF.terminal = (function () {
       var port = (st && st.port) || 6000;
       chip.setAttribute('data-on', on ? '1' : '0');
       chip.textContent = on ? 'X11 已开' : 'X11 未运行';
-      chip.title = (st && st.detail ? st.detail : (on ? 'X Server 运行中（127.0.0.1:' + port + '）' : 'X Server 未运行')) +
-        (on ? ' · 点击停止' : ' · 点击启动');
+      var baseTitle = st && st.detail ? st.detail
+        : (on ? 'X Server 运行中（127.0.0.1:' + port + '）'
+              : (x11LastError ? 'X Server 启动失败：' + x11LastError : 'X Server 未运行'));
+      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）');
     }
     function applyX11Status(st) {
       var on = !!(st && st.running);
@@ -1016,6 +1029,7 @@ window.SF.terminal = (function () {
         : !!(x11Btn && x11Btn.getAttribute('data-on') === '1');
       var call = running ? api.xserverStop() : api.xserverStart();
       Promise.resolve(call).then(function (st) {
+        x11LastError = '';
         applyX11Status(st);
         var on = !!(st && st.running);
         var display = (st && st.display) || ':0';
@@ -1024,8 +1038,9 @@ window.SF.terminal = (function () {
           ? 'X Server 已启动：DISPLAY=' + display + '（127.0.0.1:' + port + '）。远端会话下次连接起自动转发 X11'
           : 'X Server 已停止：远端 X11 转发会失败（需重新启动后再连接）');
       }).catch(function (err) {
+        x11LastError = errMsg(err);
         applyX11Status(null);
-        toast('X Server 操作失败：' + errMsg(err));
+        toast('X Server 操作失败：' + x11LastError + '（详见终端 X11 按钮提示；可改用 MobaXterm/X410 的 X Server）');
       });
     }
     if (x11Btn) x11Btn.addEventListener('click', function (event) {
@@ -1074,8 +1089,20 @@ window.SF.terminal = (function () {
     document.addEventListener('sf:dock-panel-shown', function (event) {
       var detail = event && event.detail;
       if (!detail) return;
-      if (detail.id === 'terminal' || detail.id === 'remote') scheduleFit();
+      if (detail.id === 'terminal' || detail.id === 'remote') {
+        scheduleFit();
+        window.setTimeout(scheduleFit, 180);
+      }
     });
+    /* 拖完 sash / 窗口重新聚焦 / 面板显隐：都补一次 fit，避免终端停在旧行列数 */
+    document.addEventListener('sf:sash-drag-end', function () {
+      scheduleFit();
+      window.setTimeout(scheduleFit, 150);
+    });
+    document.addEventListener('sf:panels-changed', function () { scheduleFit(); });
+    window.addEventListener('focus', function () { scheduleFit(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleFit(); });
+    window.setTimeout(scheduleFit, 400);
   }
 
   document.addEventListener('DOMContentLoaded', function () { init(); });

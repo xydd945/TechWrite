@@ -1604,7 +1604,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.32.5';
+  var appVersionLabel = 'v1.32.6';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -11963,22 +11963,51 @@
      再 content-visibility:hidden（子内容不参与 layout），面板尺寸变化只动空壳；
      松手移除并做一次收尾，恢复真实排版。阈值避免小文档拖动闪白。 */
   var sashFreezeOn = false;
+  var sashFreezeEls = [];
   function shouldFreezeForSash() {
-    return !!(docLoaded && doc && (doc.textContent || '').length > 120000);
+    return !!(docLoaded && doc);
+  }
+  /* 冻结“当前渲染视图”而不是隐藏：把正文固定在拉伸前的像素宽度，文字排版不参与每帧重排，
+     面板宽度变化只改变可见裁剪区域，内容保持静态可见；松手恢复宽度并做一次收尾。 */
+  function freezeWidth(el) {
+    if (!el || !el.isConnected) return;
+    var rect = null;
+    try { rect = el.getBoundingClientRect(); } catch (err) { rect = null; }
+    if (!rect || !rect.width) return;
+    sashFreezeEls.push({
+      el: el,
+      width: el.style.width,
+      maxWidth: el.style.maxWidth,
+      flex: el.style.flex,
+      marginLeft: el.style.marginLeft,
+      marginRight: el.style.marginRight
+    });
+    el.style.width = Math.round(rect.width) + 'px';
+    el.style.maxWidth = 'none';
+    el.style.flex = '0 0 auto';
+    el.style.marginLeft = '0';
+    el.style.marginRight = '0';
   }
   function beginSashFreeze() {
     if (sashFreezeOn || !shouldFreezeForSash()) return;
     sashFreezeOn = true;
-    var h = 0;
-    try { h = doc.getBoundingClientRect().height; } catch (err) { h = doc.offsetHeight || 0; }
-    if (h > 0) doc.style.minHeight = Math.round(h) + 'px';
+    freezeWidth(doc);
+    if (preview && preview !== doc && preview.isConnected) freezeWidth(preview);
+    if (!sashFreezeEls.length) { sashFreezeOn = false; return; }
     document.body.classList.add('sash-freeze');
   }
   function endSashFreeze() {
     if (!sashFreezeOn) return;
     sashFreezeOn = false;
+    sashFreezeEls.forEach(function (item) {
+      item.el.style.width = item.width;
+      item.el.style.maxWidth = item.maxWidth;
+      item.el.style.flex = item.flex;
+      item.el.style.marginLeft = item.marginLeft;
+      item.el.style.marginRight = item.marginRight;
+    });
+    sashFreezeEls = [];
     document.body.classList.remove('sash-freeze');
-    if (doc) doc.style.minHeight = '';
     resizeDeferrer.flushNow();
   }
   document.addEventListener('sf:sash-drag-start', beginSashFreeze);

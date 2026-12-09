@@ -341,9 +341,19 @@ window.SF.git = (function () {
     });
   }
 
+  var lastRefreshAt = 0;
+  function panelVisible() {
+    var panel = document.getElementById('git-panel');
+    if (!panel || panel.classList.contains('hidden')) return false;
+    return !!(panel.offsetParent || panel.getClientRects().length);
+  }
   async function refresh(options) {
     options = options || {};
     if (!hasApi()) return;
+    /* 启动/切工作区不再触发 git 命令：面板不可见时只置脏，等用户打开 Git 面板再查 */
+    if (!options.force && !panelVisible()) return;
+    if (!options.force && Date.now() - lastRefreshAt < 1500) return;
+    lastRefreshAt = Date.now();
     if (state.busy && !options.force) return;
     try {
       var info = await api.gitRepoInfo();
@@ -659,6 +669,10 @@ window.SF.git = (function () {
     var dirtyModal = $('git-dirty-modal');
     if (dirtyModal) dirtyModal.addEventListener('click', function (e) { if (e.target === dirtyModal) resolveDirty('cancel'); });
 
+    document.addEventListener('sf:dock-panel-shown', function (event) {
+      var detail = event && event.detail;
+      if (detail && detail.id === 'git') refresh({ force: true });
+    });
     document.addEventListener('keydown', function (e) {
       if (window.SF && SF.input && !SF.input.allowGlobal(e)) return;
       if (e.key !== 'Escape') return;
@@ -672,7 +686,8 @@ window.SF.git = (function () {
     state.selected = Object.create(null);
     state.selectionInitialized = false;
     state.info = null;
-    refresh({ fetch: true, force: true, autoPull: true });
+    /* 不自动 git fetch / status：工作区切换只标脏；面板可见时才在后台刷新 */
+    if (panelVisible()) refresh({ force: true });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);

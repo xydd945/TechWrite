@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.6
+
+> 5 项体验修复：拉面板冻结当前视图（不再变空白）、Git 面板懒加载（启动不再跑 git 命令）、内置 DejaVu/Ubuntu 渲染字体、终端随面板尺寸自适应、X11 失败原因常显。
+
+- 修复（拉伸面板）：不再用 content-visibility:hidden 把正文变空白；拖动开始把正文固定为拖动前像素宽度，文字排版不参与每帧重排，面板变化只改变可见区域，松手恢复并一次收尾。
+- 优化（Git 启动卡顿）：`git.js` 的刷新只在 Git 面板可见时执行并加 1.5s 节流；工作区切换只标脏，不再自动 `git fetch/status`（原 onWorkspaceChanged 会拉网络 + 全仓扫描）。
+- 新增（渲染字体）：内置 DejaVu Sans / DejaVu Serif / DejaVu Sans Mono / Ubuntu 四套 Linux 字体（离线随包，OFL/Bitstream 许可）；设置 →「渲染字体」切换，落到 `--doc-font-family`，正文/渲染视图即时生效。
+- 优化（终端自适应）：台终端 fit 改为 ResizeObserver（panel+body）+ 双帧，补 sash-drag-end / 面板显隐 / 窗口聚焦 / visibilitychange；fit 后贴底，面板尺寸变化不再需要手动拉伸才看到最新输出。
+- 改进（X11 可诊断）：启动/停止失败原因保留在标题栏 X11 胶囊与 toast，5s 探测继续；复用外部 X Server 逻辑保留，失败提示可直接改用 MobaXterm/X410 的 X Server。
+- 测试：新增 `tools/test-git-lazy.js` 3/3；`test-selection-cv` 5/5（改为固定宽度冻结断言）；字体/设置测试并入 `test-ui-panel-font` 11/11。
+
 ## 2026-12-09 · v1.32.5
 
 > 1 项云桌面兼容修复：随盘 VcXsrv 起不来、而 MobaXterm 能用时，复用本机已有的外部 X Server。

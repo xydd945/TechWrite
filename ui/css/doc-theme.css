@@ -501,12 +501,9 @@ body.window-resizing article *::after{
   box-shadow:none!important;
 }
 
-/* 拉 sash 时冻结正文（v1.32.3）：app.js 在 >120KB 的文档上挂 body.sash-freeze。
-   拖拽期间面板宽度每帧变化，content-visibility:hidden 让正文子内容完全不参与 layout，
-   面板尺寸变化只重排空壳；JS 用 min-height 记住原高度避免滚动条跳动，松手移除类并
-   一次性恢复真实排版（见 app.js beginSashFreeze / endSashFreeze）。 */
+/* 拉 sash 时冻结当前视图（v1.32.6）：app.js 在拖动开始把正文固定为拖动前的像素宽度，
+   文字排版不参与每帧重排，面板变化只改变可见裁剪区域；松手恢复宽度并一次收尾。
+   不再使用 content-visibility:hidden（那会把正文变空白），只关掉 hover 命中。 */
+/* 拉伸期间由 app.js 固定正文像素宽度（冻结当前视图），不再隐藏内容；这里只关掉 hover 命中。 */
 body.sash-freeze article#doc,
-body.sash-freeze article#preview{
-  content-visibility:hidden!important;
-  contain-intrinsic-size:none!important;
-}
+body.sash-freeze article#preview{pointer-events:none}

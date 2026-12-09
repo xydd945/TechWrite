@@ -32,6 +32,16 @@ test('设置 JSON：单键存储 + 面板间隔默认 3px', function () {
   assert.ok(CSS.indexOf('--dock-gap,3px') >= 0, 'CSS 未使用 --dock-gap（默认 3px）');
 });
 
+test('内置字体：DejaVu / Ubuntu 随包 + 渲染字体下拉', function () {
+  assert.ok(CSS.indexOf("@font-face{font-family:'DejaVu Sans'") >= 0, 'CSS 缺少 DejaVu @font-face');
+  assert.ok(CSS.indexOf('Ubuntu-R.woff2') >= 0, 'CSS 缺少 Ubuntu 字体');
+  assert.ok(HTML.indexOf('settings-doc-font') >= 0, '设置缺少渲染字体下拉');
+  assert.ok(STORE.indexOf("'sf-desk-doc-font'") >= 0, 'JSON 设置缺少渲染字体键');
+  ['DejaVuSans.ttf', 'DejaVuSerif.ttf', 'DejaVuSansMono.ttf', 'Ubuntu-R.woff2'].forEach(function (name) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'ui', 'fonts', name)), '缺少字体文件 ' + name);
+  });
+});
+
 test('设置：字号控件全是 select，含字体样式/菜单栏/面板标题/整体界面', function () {
   ['settings-ui-font-family', 'settings-menubar-font', 'settings-panel-title-font',
     'settings-ui-font', 'settings-panel-font', 'settings-reg-font'].forEach(function (id) {
@@ -94,6 +104,17 @@ test('menubar.js：面板勾选从 dock 实时读取并可重建', function () {
     st.set('sf-desk-dock-gap', 6); st.apply();
     assert.strictEqual(win.document.documentElement.style.getPropertyValue('--dock-gap').trim(), '6px', '修改后未应用 6px');
     st.set('sf-desk-dock-gap', 3); st.apply();
+  });
+  test('运行时：渲染字体切换写入 --doc-font-family', function () {
+    const sel = win.document.getElementById('settings-doc-font');
+    assert.ok(sel, '缺少渲染字体下拉');
+    sel.value = 'dejavu-serif';
+    sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const stack = win.document.documentElement.style.getPropertyValue('--doc-font-family');
+    assert.ok(/DejaVu Serif/.test(stack), '未应用 DejaVu Serif：' + stack);
+    sel.value = 'theme';
+    sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    assert.strictEqual(win.document.documentElement.style.getPropertyValue('--doc-font-family'), '', 'theme 未清除字体变量');
   });
   test('panelList.hidden 与 isPanelOpen 同源', function () {
     const list = win.SF.dock.panelList();

@@ -20,6 +20,18 @@ window.SF = window.SF || {};
   var MENUBAR_DEFAULT = 13, TITLE_DEFAULT = 12, UI_DEFAULT = 13;
   var GAP_KEY = 'sf-desk-dock-gap';
   var GAP_DEFAULT = 3, GAP_MIN = 0, GAP_MAX = 12;
+  var DOC_FONT_KEY = 'sf-desk-doc-font';
+  var DOC_FONTS = {
+    theme: '',
+    'dejavu-sans': '"DejaVu Sans","Segoe UI",sans-serif',
+    'dejavu-serif': '"DejaVu Serif",Georgia,"Times New Roman",serif',
+    'dejavu-mono': '"DejaVu Sans Mono",Consolas,monospace',
+    ubuntu: '"Ubuntu","Segoe UI",sans-serif'
+  };
+  function readDocFont() {
+    var v = (window.SF && SF.settings) ? SF.settings.get(DOC_FONT_KEY, 'theme') : 'theme';
+    return DOC_FONTS.hasOwnProperty(v) ? v : 'theme';
+  }
   var PANEL_MIN = 11, PANEL_MAX = 18;
   var REG_MIN = 10, REG_MAX = 18;
   var UI_MIN = 11, UI_MAX = 18;
@@ -87,6 +99,11 @@ window.SF = window.SF || {};
     root.style.setProperty('--ui-font-size', ui + 'px');
     var gap = read(GAP_KEY, GAP_DEFAULT, GAP_MIN, GAP_MAX);
     root.style.setProperty('--dock-gap', gap + 'px');
+    var docFont = readDocFont();
+    if (DOC_FONTS[docFont]) root.style.setProperty('--doc-font-family', DOC_FONTS[docFont]);
+    else root.style.removeProperty('--doc-font-family');
+    var docFontIn = document.getElementById('settings-doc-font');
+    if (docFontIn) docFontIn.value = docFont;
 
     var famIn = document.getElementById('settings-ui-font-family');
     if (famIn) famIn.value = family;
@@ -118,6 +135,14 @@ window.SF = window.SF || {};
     bindOne('settings-panel-title-font', TITLE_KEY, UI_MIN, UI_MAX, TITLE_DEFAULT);
     bindOne('settings-ui-font', UI_KEY, UI_MIN, UI_MAX, UI_DEFAULT);
     bindOne('settings-dock-gap', GAP_KEY, GAP_MIN, GAP_MAX, GAP_DEFAULT);
+    var docFontEl = document.getElementById('settings-doc-font');
+    if (docFontEl && !docFontEl.getAttribute('data-bound')) {
+      docFontEl.setAttribute('data-bound', '1');
+      docFontEl.addEventListener('change', function () {
+        save(DOC_FONT_KEY, DOC_FONTS.hasOwnProperty(docFontEl.value) ? docFontEl.value : 'theme');
+        apply();
+      });
+    }
     var fam = document.getElementById('settings-ui-font-family');
     if (fam && !fam.getAttribute('data-bound')) {
       fam.setAttribute('data-bound', '1');
