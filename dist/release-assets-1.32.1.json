@@ -1,0 +1,18 @@
+﻿{
+    "portable":  {
+                     "sha":  "b52a0935c6581c5083980d424e51e048afcb434b50c7b3a3701621b799cb12e3",
+                     "size":  51726039
+                 },
+    "installer":  {
+                      "sha":  "fb2319b225e2589520a9d9681c7b41b40b450080296fdb72d49d898a24386ea1",
+                      "size":  43654280
+                  },
+    "sums":  {
+                 "sha":  "d5595378995afc89e51a0ff91216199ffe9c6ea5727e2f3ad4e7cbbdc3de1906",
+                 "size":  284
+             },
+    "binary":  {
+                   "sha":  "d9b4fe6feac8c63d42e037bf522100a09e22fbe163c1a18a1c9dbcf1dfe766c3",
+                   "size":  36902912
+               }
+}
