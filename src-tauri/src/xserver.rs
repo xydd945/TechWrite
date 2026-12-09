@@ -56,6 +56,24 @@ struct Inner {
     adopted_pid: Option<u32>,
     port: u16,
     binary: Option<String>,
+    /// 最近一次启动失败的详细原因（状态/胶囊/诊断面板直接展示）。
+    last_error: Option<String>,
+}
+
+#[derive(Default, Clone)]
+struct BackendConfig {
+    cmd: String,
+    /// 支持占位符 {display} {port} {log} {fonts}；留空用 VcXsrv 等价参数。
+    args: Option<String>,
+}
+
+static CUSTOM_BACKEND: Mutex<Option<BackendConfig>> = Mutex::new(None);
+
+fn custom_backend() -> Option<BackendConfig> {
+    CUSTOM_BACKEND
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 #[derive(Default)]
@@ -114,6 +132,7 @@ impl XServerState {
             let mut inner = self.lock();
             inner.port = 0;
             inner.binary = None;
+            inner.last_error = None;
         }
         ACTIVE_PORT.store(X_PORT, Ordering::SeqCst);
     }
@@ -292,9 +311,14 @@ fn font_path(dir: &Path) -> String {
 }
 
 pub fn status(state: &XServerState) -> XServerStatus {
-    let (stored_port, binary, adopted) = {
+    let (stored_port, binary, adopted, last_error) = {
         let inner = state.lock();
-        (inner.port, inner.binary.clone(), inner.adopted_pid.is_some())
+        (
+            inner.port,
+            inner.binary.clone(),
+            inner.adopted_pid.is_some(),
+            inner.last_error.clone(),
+        )
     };
     let port = if stored_port == 0 { local_port() } else { stored_port };
     let listening = connect_ok(port, Duration::from_millis(300));
@@ -312,6 +336,8 @@ pub fn status(state: &XServerState) -> XServerStatus {
             }
         } else if state.child_alive() {
             format!("X Server 进程在，但 {port} 端口未就绪")
+        } else if let Some(err) = last_error {
+            format!("X Server 未运行（最近失败：{err}）")
         } else {
             "X Server 未运行".to_string()
         },
@@ -353,6 +379,45 @@ fn wait_listening(state: &XServerState, port: u16) -> bool {
         std::thread::sleep(Duration::from_millis(120));
     }
     false
+}
+
+/// 启动用户配置的外部 X Server（X410 / Xming / WSLg 等）。参数支持
+/// {display} {port} {log} {fonts} 占位符；留空则用 VcXsrv 等价参数。
+fn spawn_custom(
+    state: &XServerState,
+    cfg: &BackendConfig,
+    log: &Path,
+    port: u16,
+    fonts: &str,
+) -> Result<(), String> {
+    let display = port.saturating_sub(X_PORT).to_string();
+    let template = cfg
+        .args
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| format!(":{display} -multiwindow -ac -listen tcp -logfile {{log}}"));
+    let text = template
+        .replace("{display}", &display)
+        .replace("{port}", &port.to_string())
+        .replace("{log}", &log.display().to_string())
+        .replace("{fonts}", fonts);
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    if parts.is_empty() {
+        return Err("自定义 X Server 参数为空".to_string());
+    }
+    let child = Command::new(&cfg.cmd)
+        .args(&parts)
+        .spawn()
+        .map_err(|err| format!("自定义 X Server 启动失败（{}）：{err}", cfg.cmd))?;
+    {
+        let mut inner = state.lock();
+        inner.child = Some(child);
+        inner.adopted_pid = None;
+        inner.port = port;
+        inner.binary = Some(cfg.cmd.clone());
+        inner.last_error = None;
+    }
+    Ok(())
 }
 
 fn spawn_vcxsrv(
@@ -419,6 +484,35 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     let tmp = work.join("tmp");
     let fonts = font_path(&dir);
 
+    /* 自定义后端优先：公司云桌面拦截随盘 VcXsrv 时，可直接指向 X410/Xming/WSLg。 */
+    if let Some(cfg) = custom_backend() {
+        let port = (X_PORT..=X_PORT_MAX)
+            .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
+        if let Some(port) = port {
+            match spawn_custom(state, &cfg, &log, port, &fonts) {
+                Ok(()) if wait_listening(state, port) => {
+                    ACTIVE_PORT.store(port, Ordering::SeqCst);
+                    state.lock().last_error = None;
+                    let mut st = status(state);
+                    st.detail = format!("{}（自定义后端：{}）", st.detail, cfg.cmd);
+                    crate::log_line(&format!("xserver: 自定义后端启动成功 {}", st.detail));
+                    return Ok(st);
+                }
+                Ok(()) => {
+                    state.stop();
+                    state.lock().last_error = Some(format!(
+                        "自定义 X Server 未监听 127.0.0.1:{port}（参数：{}）",
+                        cfg.args.clone().unwrap_or_default()
+                    ));
+                }
+                Err(err) => {
+                    state.stop();
+                    state.lock().last_error = Some(err);
+                }
+            }
+        }
+    }
+
     let ports: Vec<u16> = (X_PORT..=X_PORT_MAX)
         .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
         .take(3)
@@ -468,6 +562,7 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
         ACTIVE_PORT.store(port, Ordering::SeqCst);
         return Ok(status(state));
     }
+    state.lock().last_error = Some(last_detail.clone());
     Err(last_detail)
 }
 
@@ -491,6 +586,100 @@ pub fn auto_start(app: &tauri::AppHandle) {
     match start(app, state.inner()) {
         Ok(st) => crate::log_line(&format!("xserver: 启动时自动开启 {}", st.detail)),
         Err(err) => crate::log_line(&format!("xserver: 启动时自动开启失败：{err}")),
+    }
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct XDiagnosticItem {
+    pub name: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct XDiagnostics {
+    pub running: bool,
+    pub detail: String,
+    pub display: String,
+    pub port: u16,
+    pub binary: Option<String>,
+    pub backend: String,
+    pub checks: Vec<XDiagnosticItem>,
+    pub log_path: String,
+    pub log_tail: String,
+}
+
+fn diag_item(name: &str, ok: bool, detail: String) -> XDiagnosticItem {
+    XDiagnosticItem { name: name.to_string(), ok, detail }
+}
+
+#[tauri::command]
+pub fn xserver_set_backend(cmd: Option<String>, args: Option<String>) -> Result<(), String> {
+    let cmd = cmd.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let args = args.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let mut slot = CUSTOM_BACKEND.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = cmd.map(|cmd| BackendConfig { cmd, args });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn xserver_diagnose(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, XServerState>,
+) -> XDiagnostics {
+    let st = status(&state);
+    let mut checks = Vec::new();
+    match resource_dir(&app) {
+        Ok(dir) => {
+            let exe = dir.join("vcxsrv.exe");
+            checks.push(diag_item("内置 VcXsrv", exe.is_file(), exe.display().to_string()));
+        }
+        Err(err) => checks.push(diag_item("资源目录", false, err)),
+    }
+    let custom = custom_backend();
+    if let Some(cfg) = &custom {
+        let ok = Path::new(&cfg.cmd).is_file();
+        checks.push(diag_item(
+            "自定义后端",
+            ok,
+            format!("{} {}", cfg.cmd, cfg.args.clone().unwrap_or_default()),
+        ));
+    } else {
+        checks.push(diag_item("自定义后端", false, "未配置（使用内置 VcXsrv）".to_string()));
+    }
+    let work = data_dir(&app);
+    let tmp = work.join("tmp");
+    let _ = std::fs::create_dir_all(&tmp);
+    let marker = tmp.join(".write-test");
+    let writable = std::fs::write(&marker, b"ok").is_ok();
+    let _ = std::fs::remove_file(&marker);
+    checks.push(diag_item("临时目录可写", writable, tmp.display().to_string()));
+    checks.push(diag_item(
+        "端口监听",
+        st.running,
+        format!("127.0.0.1:{}（DISPLAY={}）", st.port, st.display),
+    ));
+    let log = work.join("vcxsrv.log");
+    let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+    let lines: Vec<&str> = log_text.lines().collect();
+    let tail = lines
+        .iter()
+        .skip(lines.len().saturating_sub(40))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    XDiagnostics {
+        running: st.running,
+        detail: st.detail,
+        display: st.display,
+        port: st.port,
+        binary: st.binary,
+        backend: custom
+            .map(|c| format!("自定义：{}", c.cmd))
+            .unwrap_or_else(|| "内置 VcXsrv".to_string()),
+        checks,
+        log_path: log.display().to_string(),
+        log_tail: if tail.is_empty() { "(无日志)".to_string() } else { tail },
     }
 }
 

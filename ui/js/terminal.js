@@ -1010,6 +1010,61 @@ window.SF.terminal = (function () {
               : (x11LastError ? 'X Server 启动失败：' + x11LastError : 'X Server 未运行'));
       chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）');
     }
+    function initXserverSettings() {
+      var cmdEl = $('settings-xserver-cmd');
+      var argsEl = $('settings-xserver-args');
+      var saveBtn = $('xserver-save-restart');
+      var diagBtn = $('xserver-diagnose');
+      var out = $('xserver-diag-out');
+      if (!cmdEl || !api.xserverSetBackend) return;
+      var store = (window.SF && SF.settings) ? SF.settings : null;
+      cmdEl.value = store ? (store.get('sf-desk-xserver-cmd', '') || '') : '';
+      if (argsEl) argsEl.value = store ? (store.get('sf-desk-xserver-args', '') || '') : '';
+      function applyBackend() {
+        return Promise.resolve(api.xserverSetBackend(
+          (cmdEl.value || '').trim(),
+          argsEl ? (argsEl.value || '').trim() : ''
+        ));
+      }
+      applyBackend().catch(function () {});
+      if (saveBtn) saveBtn.addEventListener('click', function () {
+        var cmd = (cmdEl.value || '').trim();
+        var args = argsEl ? (argsEl.value || '').trim() : '';
+        if (store) { store.set('sf-desk-xserver-cmd', cmd); store.set('sf-desk-xserver-args', args); }
+        applyBackend().then(function () {
+          return api.xserverStop();
+        }).then(function () {
+          return api.xserverStart();
+        }).then(function (st) {
+          x11LastError = '';
+          applyX11Status(st);
+          toast(st && st.running
+            ? 'X Server 已按新后端重启：' + ((st && st.detail) || '')
+            : 'X Server 未能启动：' + ((st && st.detail) || ''));
+        }).catch(function (err) {
+          x11LastError = errMsg(err);
+          applyX11Status(null);
+          toast('X Server 重启失败：' + x11LastError);
+        });
+      });
+      if (diagBtn) diagBtn.addEventListener('click', function () {
+        if (!api.xserverDiagnose) { toast('当前版本不支持诊断'); return; }
+        Promise.resolve(api.xserverDiagnose()).then(function (d) {
+          if (!out) { toast('诊断：' + ((d && d.detail) || '')); return; }
+          var lines = [];
+          lines.push('状态：' + (d.running ? '运行中' : '未运行') + ' · ' + d.detail);
+          lines.push('后端：' + d.backend + (d.binary ? '（' + d.binary + '）' : ''));
+          lines.push('端口：' + d.port + ' · DISPLAY=' + d.display + ' · 日志：' + d.log_path);
+          lines.push('');
+          (d.checks || []).forEach(function (item) {
+            lines.push((item.ok ? '✓ ' : '✗ ') + item.name + '：' + item.detail);
+          });
+          lines.push('', '--- 日志尾部 ---', d.log_tail || '(空)');
+          out.textContent = lines.join('\n');
+          out.style.display = 'block';
+        }).catch(function (err) { toast('诊断失败：' + errMsg(err)); });
+      });
+    }
     function applyX11Status(st) {
       var on = !!(st && st.running);
       var display = (st && st.display) || ':0';
@@ -1048,6 +1103,7 @@ window.SF.terminal = (function () {
       toggleX11();
     });
     ensureX11Chip();
+    initXserverSettings();
     /* 启动时同步真实状态，并每 5s 探测一次（外部 X Server 被关闭 / 端口变化都能反映） */
     if (api.xserverStatus) {
       try {

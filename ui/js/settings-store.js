@@ -16,6 +16,9 @@ window.SF = window.SF || {};
     'sf-desk-ui-font': 13,
     /* 渲染字体：theme = 跟随主题；其余为内置 Linux 字体族 */
     'sf-desk-doc-font': 'theme',
+    /* X Server 自定义后端（空 = 内置 VcXsrv） */
+    'sf-desk-xserver-cmd': '',
+    'sf-desk-xserver-args': '',
     /* 面板间隔：像素（单边内边距）。历史为 6px（面板间 12px），v1.32.6 默认减半为 3px。 */
     'sf-desk-dock-gap': 3
   };

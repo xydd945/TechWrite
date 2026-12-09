@@ -2145,7 +2145,9 @@ fn main() {
             profile::profile_users,
             xserver::xserver_start,
             xserver::xserver_stop,
-            xserver::xserver_status
+            xserver::xserver_status,
+            xserver::xserver_set_backend,
+            xserver::xserver_diagnose
         ])
         .build(tauri::generate_context!())
         .and_then(|app| {

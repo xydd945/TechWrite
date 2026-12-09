@@ -1328,6 +1328,24 @@
       </div>
     </details>
     <details class="settings-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>X Server（终端 X11）</summary>
+      <div class="settings-section-body">
+        <label class="field-label">自定义 X Server 路径
+          <input id="settings-xserver-cmd" type="text" spellcheck="false" placeholder="留空用内置 VcXsrv；可填 X410 / Xming 的 exe 路径">
+        </label>
+        <label class="field-label">启动参数（可选）
+          <input id="settings-xserver-args" type="text" spellcheck="false" placeholder=":{display} -multiwindow -ac -listen tcp -logfile {log}">
+        </label>
+        <p class="settings-hint">占位符：{display} {port} {log} {fonts}；留空用 VcXsrv 等价参数。公司云桌面拦截随盘 VcXsrv 时，可指向已安装的 X410/Xming/WSLg。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <button type="button" class="btn" id="xserver-save-restart">保存并重启</button>
+          <button type="button" class="btn" id="xserver-diagnose">诊断</button>
+        </div>
+        <pre id="xserver-diag-out" class="settings-hint" style="white-space:pre-wrap;max-height:240px;overflow:auto;display:none"></pre>
+      </div>
+    </details>
+
+    <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>用户与 Git</summary>
       <div class="settings-section-body">
         <div class="settings-profile-row">
