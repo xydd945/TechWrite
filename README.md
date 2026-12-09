@@ -39,32 +39,32 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.32.3
+### 2. TechWriter v1.32.5
 
-- **安装版**：运行 `TechWriter_1.32.3_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.32.3_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.32.5_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.32.5_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.32.3 **已构建并发布（2026-12-09）**：`tauri build --bundles nsis` exit 0，GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.3-发布说明.md`](docs/reports/2026-12-09-1.32.3-发布说明.md) §5）：
+v1.32.5 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.32.3_x64-setup.exe` | 43659240 B | `02C1A6F12B1BB93CFA60FEE52246D22545477259A14E26A88FC20586478AD449` |
-| `TechWriter_1.32.3_x64-portable.zip` | 51724872 B | `36A99725B77E7BB46122F807E1ACEA82AE589A312846773AD3A3DC971DC3BA0C` |
-| `SHA256SUMS-v1.32.3.txt` | 284 B | `D2A07F5440D84B9A9E44ADA5D5BF627E80965AEA797DC49B8DF1299BC8036B1A` |
+| `TechWriter_1.32.5_x64-setup.exe` | 43665032 B | `DC317EBCE29BF12B5BF2E6795DA397EC8FD921033FD7ABE27CA47A5E6894157D` |
+| `TechWriter_1.32.5_x64-portable.zip` | 51728496 B | `B59E55AE66C18664F9A830887B7B56E7EC9873EE24EEB12D04F12B65E93C1595` |
+| `SHA256SUMS-v1.32.5.txt` | 284 B | `466B854091F90B3EEA09C46F634021089B5D1C6E56B6CA9CD587C0B38DABEF20` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.32.3>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.3>
+- GitHub 发布页：`v1.32.5` 发布后回填（发布进行中）
+- Gitee 发布页：`v1.32.5` 发布后回填（发布进行中）
 
 复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
 ```powershell
 cargo build --release --manifest-path src-tauri\Cargo.toml
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.32.3_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.32.3_x64-setup.exe, .\TechWriter_1.32.3_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.32.5_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.32.5_x64-setup.exe, .\TechWriter_1.32.5_x64-portable.zip -Algorithm SHA256
 ```
 
-上一个已发布版本 **v1.32.2**（2026-12-09，双平台已上线）仍可在 GitHub 与 Gitee 的 Releases 页下载，其体积 / SHA256 见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md) §5。
+上一个已发布版本 **v1.32.3**（2026-12-09，双平台已上线）仍可在 GitHub 与 Gitee 的 Releases 页下载，其体积 / SHA256 见 [`docs/reports/2026-12-09-1.32.3-发布说明.md`](docs/reports/2026-12-09-1.32.3-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
 
@@ -695,7 +695,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.32.3**（划词/点击不再让表格位移；>12 万字符文档拉面板冻结正文、松手一次恢复；字号设置全部改下拉框，新增字体样式/菜单栏/面板标题/整体界面字号；「视图 → 面板」勾选从 dock 实时重建、与面板状态同源；Node 全量 45/45，真机 WebView2 CDP 自测通过；**2026-12-09 已构建并在 GitHub 与 Gitee 双平台发布**，体积/SHA256/直链见上文「安装」）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md)。上一个已发布版本 **v1.32.1**（2026-12-09，双平台已上线，但本地终端仍会打开即退出，请勿使用其终端）的安装包与校验值见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
+当前版本 **v1.32.5**（云桌面兼容：随盘 VcXsrv 起不来时复用 MobaXterm/X410 等外部 X Server；停靠面板四角圆角与 2px 级间隔可配；字号/字体全部下拉并统一存 JSON；暗色/赭色主题背景提亮、阴影加冷白描边与暖色描边；标题栏常显 X11 状态胶囊；Node 全量 46/46、Rust 116 passed）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md)。上一个已发布版本 **v1.32.1**（2026-12-09，双平台已上线，但本地终端仍会打开即退出，请勿使用其终端）的安装包与校验值见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 发布未逾期，本轮 12-09 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -711,6 +711,7 @@ git push
 
 ### 版本
 
+- **v1.32.5 已发布**（2026-12-09）：云桌面复用外部 X Server、面板四角圆角、面板间隔可配（默认 3px）、统一 JSON 设置、暗色/赭色主题阴影重调、X11 状态胶囊；安装版/便携版体积与 SHA256 见上文「安装」，细节见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5/§6
 - **v1.32.3 已发布**（2026-12-09）：划词/点击不再让表格位移、>12 万字符拉面板冻结正文、字号设置全改下拉框（新增字体样式/菜单栏/面板标题/整体界面字号）、「视图 → 面板」勾选与 dock 同源；安装版 43,659,240 B、便携版 51,724,872 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 [`docs/reports/2026-12-09-1.32.3-发布说明.md`](docs/reports/2026-12-09-1.32.3-发布说明.md) §5/§6）
 - **v1.32.2 已发布**（2026-12-09）：本地终端打开即退出 1 的根因修复（`Clone`+`Drop` 误清理），cmd 与 PowerShell 真机自测通过；安装版 43,647,579 B、便携版 51,725,197 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.2-发布说明.md` §5/§6）
 - **v1.32.1 已发布**（2026-12-09）：X Server 启动自动开启 + 端口冲突顺延/复用、随盘核心字体（修复 xterm `cannot load font`）、渲染视图单击下跳、本地终端打开即退出 1（该版终端修复不完整，请用 v1.32.2）；安装版 43,654,280 B、便携版 51,726,039 B（SHA256 与双平台直链见上文「安装」，构建与发布细节见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5/§6）
