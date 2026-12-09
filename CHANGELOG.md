@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.5
+
+> 1 项云桌面兼容修复：随盘 VcXsrv 起不来、而 MobaXterm 能用时，复用本机已有的外部 X Server。
+
+- 根因：`find_adoptable` 只认 `vcxsrv.exe`；MobaXterm 的 X Server 占着 6000 时被跳过（日志“非 VcXsrv，跳过”），随后随盘 VcXsrv 在云桌面被策略拦截，于是“MobaXterm 能用、本应用起不来”。
+- 修复：`find_adoptable` 改用 X11 setup 握手状态识别；非 VcXsrv 且服务器不需要认证（回 1）时直接复用，停止时不 kill（不误杀别人的 X Server）；内置 VcXsrv 全部尝试失败后再扫一遍端口复用；`TECHWRITER_XSERVER_ADOPT=0` 可关闭该行为。
+- 测试：`xserver` 单测 **7/7**（新增 auth=0 也识别为 X Server）；真机用假 X Server 占住 6000 验证“复用外部 X Server”日志与状态；Rust 全量 **116 passed / 0 failed / 7 ignored**。
+- 版本三处：`Cargo.toml` = `tauri.conf.json` = 1.32.5，`appVersionLabel` = `v1.32.5`。
+
 ## 2026-12-09 · v1.32.3
 
 > 4 项交互修复：划词/点击不再让表格位移；超大文档拉面板时冻结正文渲染；字号设置改下拉框（字体样式 + 菜单栏/面板标题/整体界面字号）；「视图 → 面板」勾选与面板实际状态同源。
