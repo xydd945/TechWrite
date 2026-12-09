@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.1
+
+> 3 项真机反馈修复：内置 X Server 随应用启动自动开启（端口冲突自动顺延/复用残留 VcXsrv）、补回 X 核心字体（xterm `cannot load font`）；渲染视图单击导致页面下跳（普通单击不再强制 content-visibility 全量布局，切换按锚点做滚动补偿）；本地终端打开即退出 1（PowerShell 初始化加固 + 自动换 shell 兜底）。
+
+- 修复（X11 / MobaXterm 式自动开启）：`xserver` 在应用启动即后台拉起（`main.rs` → `xserver::auto_start`），Remote-SSH 连接前 `ensure_running` 再兜底；不再需要先点终端面板 X11 或手动 `export DISPLAY`。终端面板 X11 按钮启动时会同步真实状态（含复用/顺延后的端口）。
+- 修复（端口冲突）：6000 被占用时按 `6000→6019` 顺延；先用 X11 setup 握手判断端口上是不是 X Server——是残留 VcXsrv 就复用（停止时只按 PID 结束 `vcxsrv.exe`，不误杀别的 X Server），不是就换空闲端口；bridge 目标端口由 `xserver::local_port()` 动态给出，`ssh.rs`/`remote.rs` 不再写死 6000。
+- 修复（xterm 字体）：v1.29.3 的精简包删掉了 `fonts/`，远端 `xterm` 报 `cannot load font "-Misc-Fixed-medium-R-*-*-13-120-75-75-C-120-ISO10646-1"`。现在随盘补回 `fonts/misc`（含 `fonts.dir` / `fonts.alias`，fixed/6x13/12x13ja 等）、`fonts/TTF`、`fonts/encodings`、`bitmaps/`、`protocol.txt` 等，并显式 `-fp "<dir>/fonts/misc,<dir>/fonts/TTF,built-ins"`；真机 X11 协议实测 `ListFonts(fixed)` / `ListFonts(6x13)` 均命中。
+- 修复（渲染视图单击下跳）：`bindSelectionCv` 旧实现 `pointerdown` 就挂 `body.doc-selecting`，普通单击也会把全部 content-visibility 块强制 visible；而 `.doc-selecting` 里的 `contain-intrinsic-size:none` 又清掉浏览器记住的尺寸，于是每点一次页面就跳一段（`点击 → 占位高度变真实高度 → 松开又变回去`）。现在只有真的拖选（移动 >4px）或键盘产生非空选区才挂起；切换时以按下处元素为锚点，按 `getBoundingClientRect().top` 位移反向补偿 `scrollTop`（浏览器 scroll anchoring 已补偿时只补残差）；CSS 只把 `content-visibility` 转 `visible`，保留 `contain-intrinsic-size` 的 `auto` 记忆尺寸。
+- 修复（本地终端打开即退出 1）：1.32.0 真机反馈「打开本地终端瞬间显示 `[进程已退出，退出码 1]`，几乎没有任何输出」。两层修复：① **PowerShell 初始化加固**（`local_term.rs`）：原 `-Command` 无条件执行 `[Console]::OutputEncoding=…`，个别机器/ConPTY 版本下控制台句柄不可用会抛 `IOException`，启动期异常让 PowerShell 直接退出 1；现改为逐句 `try{}catch{}`，最坏只退回非 UTF-8，不再带走 shell。② **自动换 shell 兜底**（`ui/js/terminal.js`）：本地终端 3s 内、零输出、非 0 退出时，自动改用另一个白名单 shell（cmd ↔ PowerShell）重开一次并 toast，只兜底一次；退出提示附带 shell 名与「可在终端菜单改用 X」。
+- 测试：`tools/test-selection-cv.js` **8/8**（新增「单击不挂起」「4px 拖动阈值」「锚点 rect 补偿」「CSS 不清空 intrinsic-size」）；`tools/test-x11-forward.js` **12/12**（动态端口、启动自动开启、X11 探测复用、字体路径）；`tools/test-local-term-fallback.js` **4/4**（PowerShell 初始化 try/catch、零输出快速退出兜底、只兜底一次、远程终端不触发）；Rust `xserver` 单测 **6/6**、`local_term` 初始化加固单测 **1/1**；Node 全量 **44/44 PASS**；`cargo check` **0 warning**；`cargo test` **113 passed / 0 failed / 7 ignored**（真实 cmd/PowerShell PTY 6/6 另跑）。
+- 真机冒烟：用随盘 VcXsrv 1.20.14 + `-fp` 启动，Python X11 客户端实测 `setup_status=1`、`ListFonts("fixed")=1`、`ListFonts("6x13")=1`，用户报错里的完整 XLFD 也能匹配到 `12x13ja`。
+- 已知限制：6000 上是**非 VcXsrv** 的 X Server 时会顺延端口、不复用该外部服务器；X11 转发仍依赖远端 sshd `X11Forwarding yes`（被拒时连接与终端正常，只是没有 DISPLAY）。
+
 ## 2026-12-09 · v1.32.0
 
 > 3 项前端 + 1 项后端：文档体检补到 7 类（内部链接失配）、寄存器一键导出 SystemRDL 2.0 片段、浮窗关闭后可从「面板 ▾」按原浮态与位置重开；本地终端全局锁拆成三层（P1-01），单条卡在 PTY 背压的终端不再拖住其它终端的命令、关闭与关窗。

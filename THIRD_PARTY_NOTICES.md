@@ -94,3 +94,14 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可全文：`ui/vendor/dockview/LICENCE.md`
 - 本地副本：`ui/vendor/dockview/dockview-core.min.js`
 - 说明：停靠布局（面板拖拽 / 标签 / 浮动组）框架；无网络请求，纯离线分发。
+
+## VcXsrv（内置 X Server）与随盘 X 字体
+
+- 来源：<https://github.com/marchaos/vcxsrv/>（VcXsrv 1.20.14.0，X.Org 系 Windows X Server）
+- 许可：GNU General Public License v3.0（VcXsrv 发行包自带 `LICENCE.txt`，随资源目录一同分发）
+- 本地副本：`src-tauri/resources/xserver/`（`vcxsrv.exe`、运行库、`xkbdata/`、`fonts/`、`bitmaps/`、`protocol.txt` 等）
+- 本地修改：无（二进制与数据文件原样分发）
+- 随盘字体（均取自 VcXsrv 发行包、未修改）：
+  - `fonts/misc`、`fonts/encodings`、`bitmaps/`：X.Org 核心字体与编码表（MIT/X11 许可）；
+  - `fonts/TTF`：Luxi 字体（Bigelow & Holmes Inc.，X11 许可）与 Bitstream Vera 字体（Bitstream Vera 许可）。
+- 说明：内置 X Server 用于 Remote-SSH 的 X11 通道桥接；补回 `fonts/` 是为了让远端 `xterm`/`xcalc` 等核心 X 客户端能加载 `fixed` 等字体（此前精简包缺字体导致 `xterm: cannot load font`）。

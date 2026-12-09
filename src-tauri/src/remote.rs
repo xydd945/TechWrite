@@ -1053,25 +1053,18 @@ async fn bootstrap(
 // Tauri 命令
 // ---------------------------------------------------------------------------
 
-/// 终端 GUI（Vivado 等）依赖远端 DISPLAY：连接前确保内置 X Server 已监听 6000。
-/// 已在跑直接返回 true；没在跑尝试启动（GLX 优先），失败只记日志并按 off 继续连接。
+/// 终端 GUI（Vivado 等）依赖远端 DISPLAY：连接前确保内置 X Server 在监听。
+/// 应用启动时已自动开启；这里再兜底一次（用户手动停过 / 端口被抢后重启 / 进程意外退出），
+/// 端口冲突、复用残留 VcXsrv、GLX 回退都在 `xserver::start` 内处理。失败只记日志并按 off 继续连接。
 fn ensure_x11_forward(app: &AppHandle) -> bool {
-    if crate::xserver::port_listening() {
-        return true;
-    }
-    let Some(state) = app.try_state::<crate::xserver::XServerState>() else {
-        crate::log_line("remote: 内置 X Server 状态不可用，按 X11 关闭处理");
-        return false;
-    };
-    match crate::xserver::start(app, state.inner()) {
+    match crate::xserver::ensure_running(app) {
         Ok(st) => {
-            let ok = crate::xserver::port_listening();
             crate::log_line(&format!(
-                "remote: 连接前自动启动 X Server（{}）{}",
+                "remote: 连接前确认 X Server（{}）{}",
                 st.detail,
-                if ok { "，X11 转发已开启" } else { "，但 6000 未监听" }
+                if st.running { "，X11 转发已开启" } else { "，但端口未监听" }
             ));
-            ok
+            st.running
         }
         Err(err) => {
             crate::log_line(&format!("remote: 自动启动 X Server 失败，X11 关闭：{err}"));

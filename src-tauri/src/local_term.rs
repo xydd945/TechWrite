@@ -54,9 +54,13 @@ const EXIT_CODE_WAIT: Duration = Duration::from_secs(2);
 const DEFAULT_COLS: u16 = 80;
 const DEFAULT_ROWS: u16 = 24;
 
-/// PowerShell 的 UTF-8 初始化脚本（规格 §B2-3 逐字对齐）。
+/// PowerShell 的 UTF-8 初始化脚本（规格 §B2-3 的加固版）。
+/// 原脚本无条件给 `[Console]::OutputEncoding` 赋值：个别机器 / ConPTY 版本下控制台句柄
+/// 不可用时这会抛 `IOException`，而 PowerShell 在 `-Command` 里遇到启动期异常会直接
+/// 退出（退出码 1，终端几乎没有任何输出）。逐句 try/catch 后最坏只是退回非 UTF-8，
+/// 不再带走整个 shell。
 const POWERSHELL_UTF8_INIT: &str =
-    "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;$OutputEncoding=[Console]::OutputEncoding";
+    "try{[Console]::OutputEncoding=[System.Text.Encoding]::UTF8}catch{};try{$OutputEncoding=[Console]::OutputEncoding}catch{}";
 
 // ---------------------------------------------------------------------------
 // shell 白名单
@@ -884,17 +888,21 @@ mod tests {
             "默认 shell 应为 Windows PowerShell：{}",
             ps.program
         );
-        assert_eq!(
-            ps.args,
-            vec![
-                "-NoLogo".to_string(),
-                "-NoExit".to_string(),
-                "-Command".to_string(),
-                // 逐字对齐规格 §B2-3（前端 xterm 按 UTF-8 解码，输出必须是 UTF-8）。
-                "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;$OutputEncoding=[Console]::OutputEncoding".to_string()
-            ],
-            "PowerShell 启动参数应与规格一致"
-        );
+        assert_eq!(ps.args.len(), 4, "PowerShell 启动参数应与规格一致");
+        assert_eq!(ps.args[0], "-NoLogo");
+        assert_eq!(ps.args[1], "-NoExit");
+        assert_eq!(ps.args[2], "-Command");
+        assert_eq!(ps.args[3], POWERSHELL_UTF8_INIT, "初始化脚本应使用加固版");
+    }
+
+    #[test]
+    fn powershell_init_never_kills_shell_on_console_handle_errors() {
+        // 每句都有 try/catch：控制台句柄不可用时赋值抛异常也只降级编码，
+        // 不能让 PowerShell 在启动期退出 1（否则终端「打开即退出、几乎无输出」）。
+        assert_eq!(POWERSHELL_UTF8_INIT.matches("catch{}").count(), 2, "两句都必须有兜底");
+        assert!(POWERSHELL_UTF8_INIT.contains("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8"));
+        assert!(POWERSHELL_UTF8_INIT.contains("$OutputEncoding=[Console]::OutputEncoding"));
+        assert!(!POWERSHELL_UTF8_INIT.contains("InputEncoding"), "不要碰 InputEncoding（ConPTY 下更易失败）");
     }
 
     #[test]

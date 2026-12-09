@@ -3,10 +3,11 @@
  *
  * 覆盖：
  *   - ssh.rs：客户端发 x11-req（MIT-MAGIC-COOKIE-1），在 exec 之前发送；
- *   - ssh.rs：服务端 x11 通道回调（server_channel_open_x11）桥接到本机 127.0.0.1:6000，
- *     本机 X Server 未就绪时以 AdministrativelyProhibited 拒绝；
- *   - remote.rs：连接时按内置 X Server 是否在跑决定 x11_forward，结果带 x11 状态；
- *   - 端口一致性：ssh.rs X11_LOCAL_PORT ↔ xserver.rs X_PORT（都是 6000）；
+ *   - ssh.rs：服务端 x11 通道回调（server_channel_open_x11）桥接到本机动态端口
+ *     （默认 127.0.0.1:6000，被占用时 6001..6019），未就绪时以 AdministrativelyProhibited 拒绝；
+ *   - remote.rs：连接时 ensure_running 复用/启动内置 X Server，结果带 x11 状态；
+ *   - 端口口径：X_PORT=6000、X_PORT_MAX=6019，生产路径统一走 local_port()；
+ *   - xserver.rs：启动时自动开启、X11 探测复用、字体随盘（-fp）；
  *   - UI：连接结果与状态条展示 X11 状态；X11 按钮提示自动转发（不再是手动 ssh -R）。
  *
  * 运行：node tools/test-x11-forward.js
@@ -25,6 +26,7 @@ function read(rel) {
 const sshRs = read('src-tauri/src/ssh.rs');
 const remoteRs = read('src-tauri/src/remote.rs');
 const xserverRs = read('src-tauri/src/xserver.rs');
+const mainRs = read('src-tauri/src/main.rs');
 const remoteJs = read('ui/js/remote.js');
 const terminalJs = read('ui/js/terminal.js');
 const indexHtml = read('ui/index.html');
@@ -80,11 +82,12 @@ test('ssh.rs：x11-req 应答按 CHANNEL_SUCCESS / CHANNEL_FAILURE 判定并带�
 /* ---------------------------------------------------------------------------
  * 2. ssh.rs：服务端 x11 通道 → 本机 X Server 桥接
  * ------------------------------------------------------------------------- */
-test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机 6000', function () {
+test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机动态端口', function () {
   indexOfOrFail(sshRs, 'async fn server_channel_open_x11', '未实现 server_channel_open_x11');
-  assert.ok(/pub\(crate\) const X11_LOCAL_PORT: u16 = 6000/.test(sshRs), 'X11_LOCAL_PORT 必须为 6000');
+  assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), 'xserver 缺少动态端口 local_port()');
+  assert.ok(/x11_port: crate::xserver::local_port\(\)/.test(sshRs),
+    '生产路径必须用动态 local_port()（6000 被占用时会顺延）');
   assert.ok(/TcpStream::connect\(\("127\.0\.0\.1", x11_port\)\)/.test(sshRs), '未连接本机 X Server 端口');
-  assert.ok(/x11_port: X11_LOCAL_PORT/.test(sshRs), '生产路径未把 X11 端口定为内置 VcXsrv 的 6000');
   assert.ok(/channel\.into_stream\(\)/.test(sshRs), 'x11 通道未转成流');
   assert.ok(/bridge_x11_stream/.test(sshRs), '缺少桥接实现');
   assert.ok(/copy_bidirectional/.test(sshRs), '桥接未做双向拷贝');
@@ -102,13 +105,13 @@ test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功�
 /* ---------------------------------------------------------------------------
  * 3. remote.rs：连接时自动请求 + 结果回传状态
  * ------------------------------------------------------------------------- */
-test('remote.rs：连接前自动拉起内置 X Server，再决定 x11_forward 交给 bootstrap', function () {
+test('remote.rs：连接前确保内置 X Server（复用/启动），再决定 x11_forward 交给 bootstrap', function () {
   assert.ok(/fn ensure_x11_forward\(app: &AppHandle\)/.test(remoteRs), '缺少 ensure_x11_forward');
   assert.ok(/let x11_forward = ensure_x11_forward\(&app\)/.test(remoteRs),
     'remote_connect 未在连接前确保 X Server（否则终端没有 DISPLAY）');
-  assert.ok(/crate::xserver::start\(app, state\.inner\(\)\)/.test(remoteRs),
-    'ensure_x11_forward 未自动启动 X Server');
-  assert.ok(/crate::xserver::port_listening\(\)/.test(remoteRs), '未按内置 X Server 状态决定是否转发');
+  assert.ok(/crate::xserver::ensure_running\(app\)/.test(remoteRs),
+    'ensure_x11_forward 未走 ensure_running（自动复用/启动 X Server）');
+  assert.ok(/st\.running/.test(remoteRs), '未按 ensure_running 的结果决定是否转发');
   assert.ok(/fn bootstrap\([\s\S]*?x11_forward: bool,/.test(remoteRs), 'bootstrap 未接收 x11_forward');
   assert.ok(/open_exec_channel_x11\(&command, x11_forward\)/.test(remoteRs), 'bootstrap 未使用 x11 版本的 exec 通道');
 });
@@ -132,12 +135,24 @@ test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', func
 /* ---------------------------------------------------------------------------
  * 4. 端口一致性
  * ------------------------------------------------------------------------- */
-test('端口一致：ssh.rs X11_LOCAL_PORT == xserver.rs X_PORT == 6000', function () {
-  const sshPort = Number((sshRs.match(/X11_LOCAL_PORT: u16 = (\d+)/) || [])[1]);
-  const xPort = Number((xserverRs.match(/X_PORT: u16 = (\d+)/) || [])[1]);
-  assert.strictEqual(sshPort, 6000, 'ssh.rs X11_LOCAL_PORT 不是 6000');
+test('端口口径：X_PORT=6000、顺延到 6019，生产路径统一走 local_port()', function () {
+  const xPort = Number((xserverRs.match(/pub const X_PORT: u16 = (\d+)/) || [])[1]);
+  const maxOffset = Number((xserverRs.match(/pub const X_PORT_MAX: u16 = X_PORT \+ (\d+)/) || [])[1]);
   assert.strictEqual(xPort, 6000, 'xserver.rs X_PORT 不是 6000');
-  assert.strictEqual(sshPort, xPort, '两处端口必须一致');
+  assert.strictEqual(maxOffset, 19, 'X_PORT_MAX 应为 X_PORT + 19（6000–6019）');
+  assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), '缺少动态端口 local_port()');
+  assert.ok(/x11_port: crate::xserver::local_port\(\)/.test(sshRs), '生产桥接未用动态端口');
+  assert.ok(/#\[cfg\(test\)\]\s*pub\(crate\) const X11_LOCAL_PORT: u16 = crate::xserver::X_PORT;/.test(sshRs),
+    'X11_LOCAL_PORT 常量应只在测试构建里保留（生产用 local_port()）');
+});
+
+test('xserver.rs：启动时自动开启、X11 端口探测/复用、字体随盘（xterm cannot load font 修复）', function () {
+  assert.ok(/pub fn auto_start\(app: &tauri::AppHandle\)/.test(xserverRs), '缺少 auto_start');
+  assert.ok(/xserver::auto_start\(/.test(mainRs), 'main.rs 未在应用启动时调 auto_start');
+  assert.ok(/fn probe_x11\(/.test(xserverRs), '缺少 X11 setup 端口探测（区分别的程序占用）');
+  assert.ok(/fn find_adoptable\(\)/.test(xserverRs), '缺少残留 VcXsrv 复用（不误杀别人的 X Server）');
+  assert.ok(/"-fp"/.test(xserverRs) && /fonts\/misc/.test(xserverRs),
+    '未显式指定 -fp 核心字体路径（xterm 的 fixed/6x13 需要它）');
 });
 
 /* ---------------------------------------------------------------------------

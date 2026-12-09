@@ -569,8 +569,9 @@ window.SF.terminal = (function () {
     return { entry: entry, err: null };
   }
 
-  /* 打开本地终端（cmd / PowerShell）。shell 走白名单，缺省取记忆值（B2-1/B2-2）。 */
-  async function openLocal(shell) {
+  /* 打开本地终端（cmd / PowerShell）。shell 走白名单，缺省取记忆值（B2-1/B2-2）。
+     `opts.noFallback`：自动换 shell 重开时置位，避免两种 shell 都启动失败时来回重开。 */
+  async function openLocal(shell, opts) {
     if (!state.ready) init();
     bindTermEvents();
     var kind = normalizeShell(shell || state.localShell);
@@ -598,6 +599,10 @@ window.SF.terminal = (function () {
     entry.pid = 0;
     entry.label = nextLabel(kind);
     entry.exited = false;
+    /* 启动即退出的判定依据：累计输出字节 + 打开时刻 + 是否已经自动换过 shell。 */
+    entry.bytes = 0;
+    entry.openedAt = Date.now();
+    entry.fallbackTried = !!(opts && opts.noFallback);
     fitEntry(entry);
 
     entry.term.onData(function (data) {
@@ -766,14 +771,32 @@ window.SF.terminal = (function () {
     if (!entry || !entry.term) return;
     if (payload.kind === 'data') {
       var bytes = b64ToBytes(payload.data);
+      entry.bytes = (entry.bytes || 0) + bytes.length;
       try { entry.term.write(bytes); } catch (err) {}
       return;
     }
     if (payload.kind === 'exit') {
-      entry.exited = true;
       var code = payload.code == null ? '未知' : payload.code;
+      var shellName = entry.shell === 'cmd' ? 'cmd' : 'PowerShell';
+      var otherName = entry.shell === 'cmd' ? 'PowerShell' : 'cmd';
+      /* 本地 shell「启动即退出、且一个字都没输出」：多半是该机器上这个 shell 被策略/
+         组件拦截（或 ComSpec / PowerShell 组件异常）。自动换另一个白名单 shell 重开一次，
+         避免用户只看到「进程已退出（退出码 1）」却无从下手；两种都坏时只兜底一次。 */
+      var quick = entry.openedAt && (Date.now() - entry.openedAt) < 3000;
+      var silent = !(entry.bytes > 0);
+      if (kind === 'local' && entry.kind === 'local' && !entry.fallbackTried && quick && silent) {
+        entry.fallbackTried = true;
+        try {
+          entry.term.write('\r\n[本地 ' + shellName + ' 启动即退出（退出码 ' + code + '），自动改用 ' + otherName + ' 重开]\r\n');
+        } catch (err) {}
+        toast('本地 ' + shellName + ' 启动即退出（退出码 ' + code + '），已自动改用 ' + otherName);
+        closeEntry(entry).then(function () { return openLocal(otherName === 'cmd' ? 'cmd' : 'powershell', { noFallback: true }); });
+        return;
+      }
+      entry.exited = true;
       try {
-        entry.term.write('\r\n[进程已退出，退出码 ' + code + ']\r\n');
+        entry.term.write('\r\n[进程已退出，退出码 ' + code + ']' +
+          (kind === 'local' ? '（' + shellName + '；可在终端菜单改用 ' + otherName + '）' : '') + '\r\n');
       } catch (err) {}
       renderTabs();
       toast('终端已退出（退出码 ' + code + '）');
@@ -946,29 +969,46 @@ window.SF.terminal = (function () {
     if (sideDock) sideDock.addEventListener('click', function (event) { event.preventDefault(); setDock('bottom'); });
     var sideDetach = $('terminal-view-detach');
     if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
-    /* 内置 X Server（终端 X11）：一键启停；启动后监听 127.0.0.1:6000（DISPLAY=:0）。
-       Remote-SSH 连接时若检测到它在跑，会自动在 SSH 会话通道上请求 X11 转发
-       （x11-req → x11 通道 → 本机 6000），远端终端里直接跑 xclock 即可，无需手动 ssh -R。 */
+    /* 内置 X Server（终端 X11）：v1.32.1 起应用启动即自动开启（MobaXterm 式），
+       端口冲突自动顺延到 6001..6019；Remote-SSH 连接前再兜底确认一次，
+       并在 SSH 会话通道发 x11-req（x11-req → x11 通道 → 本机端口），
+       远端终端里直接跑 xclock/xterm 即可，无需手动 DISPLAY / ssh -R。 */
     var x11Btn = $('terminal-view-x11');
+    function applyX11Status(st) {
+      if (!x11Btn) return;
+      var on = !!(st && st.running);
+      var display = (st && st.display) || ':0';
+      var port = (st && st.port) || 6000;
+      x11Btn.setAttribute('data-on', on ? '1' : '0');
+      x11Btn.classList.toggle('active', on);
+      x11Btn.title = (st && st.detail) ||
+        (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '；远端连接自动转发 X11）'
+            : 'X Server 已停止');
+    }
     if (x11Btn) x11Btn.addEventListener('click', function (event) {
       event.preventDefault();
       if (!api.xserverStart) { toast('X Server 不可用：前端 API 缺少 xserverStart'); return; }
       var running = x11Btn.getAttribute('data-on') === '1';
       var call = running ? api.xserverStop() : api.xserverStart();
       Promise.resolve(call).then(function (st) {
+        applyX11Status(st);
         var on = !!(st && st.running);
-        x11Btn.setAttribute('data-on', on ? '1' : '0');
-        x11Btn.classList.toggle('active', on);
-        x11Btn.title = (st && st.detail) || (on ? 'X Server 运行中（DISPLAY=:0，远端连接自动转发 X11）' : 'X Server 已停止');
+        var display = (st && st.display) || ':0';
+        var port = (st && st.port) || 6000;
         toast(on
-          ? 'X Server 已启动：DISPLAY=:0（localhost:6000）。远端会话下次连接起自动转发 X11'
+          ? 'X Server 已启动：DISPLAY=' + display + '（127.0.0.1:' + port + '）。远端会话下次连接起自动转发 X11'
           : 'X Server 已停止：远端 X11 转发会失败（需重新启动后再连接）');
       }).catch(function (err) {
-        x11Btn.setAttribute('data-on', '0');
-        x11Btn.classList.remove('active');
+        applyX11Status(null);
         toast('X Server 操作失败：' + errMsg(err));
       });
     });
+    /* 启动时同步真实状态：可能已被“应用启动自动开启”或上次残留的 VcXsrv 占着端口。 */
+    if (x11Btn && api.xserverStatus) {
+      try {
+        Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {});
+      } catch (err) { /* 状态查询失败不影响终端面板 */ }
+    }
     /* 终端字号缩放：在终端面板上 Ctrl+滚轮（也兼容普通滚轮 + Shift 以外的场景不劫持） */
     (function bindFontZoom() {
       document.addEventListener('wheel', function (event) {

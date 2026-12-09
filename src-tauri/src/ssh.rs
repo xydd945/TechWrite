@@ -26,9 +26,11 @@ const MAX_READ_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_WALK_ENTRIES: usize = 20_000;
 const MAX_WALK_DEPTH: usize = 32;
 
-/// 内置 VcXsrv 的本地监听端口（display `:0`），X11 通道都桥接到这里。
-/// 与 `xserver::X_PORT` 是同一个值：随盘 X Server 固定 `:0`。
-pub(crate) const X11_LOCAL_PORT: u16 = 6000;
+/// X11 通道桥接目标端口的兜底值（display `:0`）。真实端口由 `xserver::local_port()`
+/// 动态给出：6000 被别的进程占用时，内置 VcXsrv 会顺延到 6001..6019。
+/// 保留常量只给测试构造 ClientHandler 用（生产路径必须走 `local_port()`）。
+#[cfg(test)]
+pub(crate) const X11_LOCAL_PORT: u16 = crate::xserver::X_PORT;
 /// RFC 4254 §6.3.1：OpenSSH 走 `MIT-MAGIC-COOKIE-1`，cookie 由 sshd 生成后下发，
 /// 客户端这里给空串即可（本地 VcXsrv 以 `-ac` 关闭访问控制）。
 const X11_AUTH_PROTOCOL: &str = "MIT-MAGIC-COOKIE-1";
@@ -693,7 +695,8 @@ pub(crate) async fn establish(
         expected: expected.clone(),
         accept_unknown: request.accept_unknown_host_key,
         seen: seen.clone(),
-        x11_port: X11_LOCAL_PORT,
+        /* 端口冲突时 VcXsrv 会顺延（6001..6019），桥接目标必须跟着当前实际端口走 */
+        x11_port: crate::xserver::local_port(),
     };
 
     let mut config = client::Config::default();

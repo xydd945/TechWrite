@@ -1,29 +1,69 @@
-//! 内置 X Server 服务（终端 X11 支持，v1.29.3）。
+//! 内置 X Server 服务（终端 X11 支持，v1.29.3；v1.32.1 自动启动/端口冲突/字体随盘）。
 //!
-//! 随盘携带 VcXsrv 1.20.14（GPLv3，见 `resources/xserver/LICENCE.txt`），
-//! 启动后监听本机 TCP 6000（DISPLAY `:0`），供 Remote-SSH 反向端口转发
-//! （远端 `127.0.0.1:6000` → 本地 `127.0.0.1:6000`）后远程 GUI 程序使用：
-//! 远端 `DISPLAY=127.0.0.1:0`。
+//! 随盘携带 VcXsrv 1.20.14（GPLv3，见 `resources/xserver/LICENCE.txt`），启动后监听
+//! 127.0.0.1 的 TCP 6000（DISPLAY `:0`）。端口被占用时顺延 6001..6019（`:1`..`:19`），
+//! 实际端口由 [`local_port`] 动态给出，Remote-SSH 的 x11 通道桥接到该端口。
 //!
-//! 两个真机踩过的坑（2026-12-08 实测）：
+//! v1.32.1 起的行为（对齐 MobaXterm）：
+//! 1. **应用启动即后台拉起**（`main.rs` 调 [`auto_start`]），不再等用户点终端面板 X11；
+//! 连接前 [`ensure_running`] 再兜底一次——先探测 6000..6019 上有没有可复用的 VcXsrv
+//! （上次崩溃残留 / 另一实例），没有才新起一个。
+//! 2. **端口冲突不再硬失败**：探测端口上跑的到底是不是 X Server（X11 setup 握手），
+//! 是 VcXsrv 就复用，是别的程序就换下一个空闲端口；桥接端口跟着 `local_port()` 走。
+//! 3. **字体随盘**：精简包曾把 `fonts/` 删掉，xterm 报
+//! `cannot load font "-Misc-Fixed-medium-R-*-*-13-120-75-75-C-120-ISO10646-1"`。
+//! 现在补回 `fonts/misc`（含 fonts.dir/fonts.alias）、`fonts/TTF`、`fonts/encodings`
+//! 与 `bitmaps/`，并显式 `-fp`，X 核心字体（xterm/xcalc/Qt 对话框）可用。
+//!
+//! VcXsrv 另外两个真机踩过的坑（2026-12-08 实测）：
 //! 1) XKB 会往 `%TEMP%` 写编译中间文件，沙箱/受限环境下会失败并触发
 //!    “Failed to activate virtual core keyboard”→ 进程自杀；必须把子进程的
 //!    TEMP/TMP 指到一个可写目录（这里用应用数据目录下的 `xserver/tmp`）。
 //! 2) 日志默认写到 `%TEMP%\VCXSrv.0.log`，同样会失败，必须显式 `-logfile`。
-use std::net::TcpStream;
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-/// 本地 X 监听端口（display :0 → 6000）
+/// 首选监听端口（display :0 → 6000）。
 pub const X_PORT: u16 = 6000;
+/// 冲突顺延上限（display :19 → 6019）；再往后就不再尝试，避免扫全端口。
+pub const X_PORT_MAX: u16 = X_PORT + 19;
+
+/// 当前实际使用的端口（桥接与状态查询都读它）。0 表示还没确定，按 [`X_PORT`] 处理。
+static ACTIVE_PORT: AtomicU16 = AtomicU16::new(X_PORT);
+
+/// 单次启动等待监听的时长；GLX/nowgl 两次尝试 × 最多 3 个端口。
+const START_TIMEOUT: Duration = Duration::from_secs(6);
+const PROBE_TIMEOUT: Duration = Duration::from_millis(400);
+
+/// 当前桥接端口。未启动/未探测时回落到 6000。
+pub fn local_port() -> u16 {
+    let port = ACTIVE_PORT.load(Ordering::SeqCst);
+    if port == 0 { X_PORT } else { port }
+}
+
+#[derive(Default)]
+struct Inner {
+    child: Option<Child>,
+    /// 复用的、不是本进程拉起的 VcXsrv（停止时按 PID 结束；非 vcxsrv 一律不碰）。
+    adopted_pid: Option<u32>,
+    port: u16,
+    binary: Option<String>,
+}
 
 #[derive(Default)]
 pub struct XServerState {
-    child: Mutex<Option<Child>>,
+    inner: Mutex<Inner>,
+    /// 串行化 start：应用启动的自动开启与「连接前 ensure」可能同时到达，
+    /// 两个线程各自 spawn 会互相把对方刚起的 VcXsrv 当成残留而 stop 掉。
+    start_guard: Mutex<()>,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -36,18 +76,19 @@ pub struct XServerStatus {
 }
 
 impl XServerState {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Child>> {
-        self.child.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// 进程是否仍活着（顺带回收僵尸）
-    fn alive(&self) -> bool {
-        let mut guard = self.lock();
-        match guard.as_mut() {
+    /// 本进程拉起的 VcXsrv 是否仍活着（顺带回收僵尸）。
+    fn child_alive(&self) -> bool {
+        let mut inner = self.lock();
+        match inner.child.as_mut() {
             Some(child) => match child.try_wait() {
                 Ok(None) => true,
                 _ => {
-                    *guard = None;
+                    inner.child = None;
+                    inner.port = 0;
                     false
                 }
             },
@@ -55,18 +96,140 @@ impl XServerState {
         }
     }
 
-    /// 退出/停止：先温和终止，再强杀，确保不与应用一起残留
+    /// 退出/停止：先温和 kill，再 wait，确保不与应用一起残留。
+    /// 复用来的 VcXsrv 按 PID 结束（只认 vcxsrv.exe，避免误杀别人的 X Server）。
     pub fn stop(&self) {
-        let mut guard = self.lock();
-        if let Some(mut child) = guard.take() {
+        let (child, adopted_pid) = {
+            let mut inner = self.lock();
+            (inner.child.take(), inner.adopted_pid.take())
+        };
+        if let Some(mut child) = child {
             let _ = child.kill();
             let _ = child.wait();
         }
+        if let Some(pid) = adopted_pid {
+            kill_pid_if_vcxsrv(pid);
+        }
+        {
+            let mut inner = self.lock();
+            inner.port = 0;
+            inner.binary = None;
+        }
+        ACTIVE_PORT.store(X_PORT, Ordering::SeqCst);
     }
 }
 
+fn connect_ok(port: u16, timeout: Duration) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    TcpStream::connect_timeout(&addr, timeout).is_ok()
+}
+
+/// 当前端口是否在监听（只看 [`local_port`]，不扫端口，供状态轮询用）。
 pub fn port_listening() -> bool {
-    TcpStream::connect(("127.0.0.1", X_PORT)).is_ok()
+    connect_ok(local_port(), Duration::from_millis(300))
+}
+
+/// 端口上跑的是不是 X Server：发一个最小的 X11 连接建立包（小端、协议 11.0、无 auth），
+/// 服务器会回 1 字节（1=成功，0=需要认证/失败）。非 X 协议的服务要么不应答、要么回垃圾。
+fn probe_x11(port: u16, timeout: Duration) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    /* byte-order 'l' + pad + major 11 + minor 0 + auth-name 0 + auth-data 0 + pad */
+    let setup: [u8; 12] = [b'l', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    if stream.write_all(&setup).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 1];
+    matches!(stream.read_exact(&mut head), Ok(()) if head[0] == 0 || head[0] == 1)
+}
+
+/// 事件循环里读端口占用进程：`netstat -ano -p tcp`。
+#[cfg(windows)]
+fn port_owner_pid(port: u16) -> Option<u32> {
+    let out = Command::new("netstat").args(["-ano", "-p", "tcp"]).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 5 {
+            continue;
+        }
+        if !cols[0].eq_ignore_ascii_case("TCP") || !cols[3].eq_ignore_ascii_case("LISTENING") {
+            continue;
+        }
+        let local_port = cols[1].rsplit(':').next().and_then(|n| n.parse::<u16>().ok());
+        if local_port == Some(port) {
+            if let Ok(pid) = cols[4].parse::<u32>() {
+                return Some(pid);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn port_owner_pid(_port: u16) -> Option<u32> {
+    None
+}
+
+/// 端口占用进程的镜像名（`tasklist` CSV 的第一列）。
+#[cfg(windows)]
+fn image_name(pid: u32) -> Option<String> {
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text.lines().next()?.trim();
+    let name = first.trim_start_matches('"').split('"').next()?.trim();
+    if name.is_empty() { None } else { Some(name.to_string()) }
+}
+
+#[cfg(not(windows))]
+fn image_name(_pid: u32) -> Option<String> {
+    None
+}
+
+fn is_vcxsrv(pid: u32) -> bool {
+    image_name(pid)
+        .map(|name| name.eq_ignore_ascii_case("vcxsrv.exe"))
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn kill_pid(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/F"])
+        .output();
+}
+
+#[cfg(not(windows))]
+fn kill_pid(_pid: u32) {}
+
+fn kill_pid_if_vcxsrv(pid: u32) {
+    if is_vcxsrv(pid) {
+        kill_pid(pid);
+    }
+}
+
+/// 复用已监听的 VcXsrv（必须确认是 vcxsrv.exe，避免把别人的 X Server 当成自己的）。
+fn find_adoptable() -> Option<(u16, Option<u32>)> {
+    for port in X_PORT..=X_PORT_MAX {
+        if !probe_x11(port, PROBE_TIMEOUT) {
+            continue;
+        }
+        let pid = port_owner_pid(port);
+        if pid.map(is_vcxsrv).unwrap_or(false) {
+            return Some((port, pid));
+        }
+        crate::log_line(&format!(
+            "xserver: 127.0.0.1:{port} 上有非 VcXsrv 的 X Server，跳过（不复用、不误杀）"
+        ));
+    }
+    None
 }
 
 fn resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -101,18 +264,35 @@ fn data_dir(app: &tauri::AppHandle) -> PathBuf {
     candidates.remove(0)
 }
 
+/// X 核心字体路径：misc（fixed/6x13 等）、TTF（Luxi/Vera）、以及 XWin 内置字体。
+/// 精简包缺 `fonts/` 是 xterm 报 `cannot load font` 的根因。
+fn font_path(dir: &Path) -> String {
+    let misc = dir.join("fonts").join("misc");
+    let ttf = dir.join("fonts").join("TTF");
+    format!("{},{},built-ins", misc.display(), ttf.display())
+}
+
 pub fn status(state: &XServerState) -> XServerStatus {
-    let alive = state.alive();
-    let listening = port_listening();
+    let (stored_port, binary, adopted) = {
+        let inner = state.lock();
+        (inner.port, inner.binary.clone(), inner.adopted_pid.is_some())
+    };
+    let port = if stored_port == 0 { local_port() } else { stored_port };
+    let listening = connect_ok(port, Duration::from_millis(300));
+    let display = format!(":{}", port.saturating_sub(X_PORT));
     XServerStatus {
-        running: alive && listening,
-        display: ":0".to_string(),
-        port: X_PORT,
-        binary: None,
+        running: listening,
+        display: display.clone(),
+        port,
+        binary,
         detail: if listening {
-            "X Server 已监听 127.0.0.1:6000（DISPLAY=:0）".to_string()
-        } else if alive {
-            "X Server 进程在，但 6000 端口未就绪".to_string()
+            if adopted {
+                format!("X Server 已监听 127.0.0.1:{port}（DISPLAY={display}，复用已有 VcXsrv）")
+            } else {
+                format!("X Server 已监听 127.0.0.1:{port}（DISPLAY={display}）")
+            }
+        } else if state.child_alive() {
+            format!("X Server 进程在，但 {port} 端口未就绪")
         } else {
             "X Server 未运行".to_string()
         },
@@ -121,26 +301,34 @@ pub fn status(state: &XServerState) -> XServerStatus {
 
 /// VcXsrv 启动参数。默认开启 GLX（Vivado/Qt 等 GUI 需要）；`disable_glx` 仅用于
 /// GLX 初始化失败机器的兜底重试（纯软件 X 转发仍可用，但 Qt/OpenGL 程序可能受限）。
-fn vcxsrv_args(log: &std::path::Path, disable_glx: bool) -> Vec<std::ffi::OsString> {
-    let mut args: Vec<std::ffi::OsString> = [":0", "-multiwindow", "-ac", "-listen", "tcp", "-logfile"]
-        .iter()
-        .map(std::ffi::OsString::from)
-        .collect();
-    args.push(log.as_os_str().to_os_string());
+fn vcxsrv_args(log: &Path, disable_glx: bool, display: u16, fonts: &str) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
+        OsString::from(format!(":{display}")),
+        OsString::from("-multiwindow"),
+        OsString::from("-ac"),
+        OsString::from("-listen"),
+        OsString::from("tcp"),
+        OsString::from("-fp"),
+        OsString::from(fonts),
+        OsString::from("-logfile"),
+        log.as_os_str().to_os_string(),
+    ]
+    .into_iter()
+    .collect();
     if disable_glx {
         args.push("-nowgl".into());
     }
     args
 }
 
-/// 等 X Server 监听 6000（最多 8 秒）；进程提前退出视为失败。
-fn wait_listening(state: &XServerState) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(8);
+/// 等指定端口进入监听（最多 [`START_TIMEOUT`]）；进程提前退出视为失败。
+fn wait_listening(state: &XServerState, port: u16) -> bool {
+    let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
-        if port_listening() {
+        if connect_ok(port, Duration::from_millis(200)) {
             return true;
         }
-        if !state.alive() {
+        if !state.child_alive() {
             break;
         }
         std::thread::sleep(Duration::from_millis(120));
@@ -148,50 +336,130 @@ fn wait_listening(state: &XServerState) -> bool {
     false
 }
 
-pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStatus, String> {
-    if state.alive() && port_listening() {
-        return Ok(status(state));
+fn spawn_vcxsrv(
+    state: &XServerState,
+    exe: &Path,
+    dir: &Path,
+    log: &Path,
+    tmp: &Path,
+    fonts: &str,
+    port: u16,
+    disable_glx: bool,
+) -> Result<(), String> {
+    let child = Command::new(exe)
+        .args(vcxsrv_args(log, disable_glx, port - X_PORT, fonts))
+        .env("TEMP", tmp)
+        .env("TMP", tmp)
+        .current_dir(dir)
+        .spawn()
+        .map_err(|err| format!("启动 X Server 失败：{err}"))?;
+    {
+        let mut inner = state.lock();
+        inner.child = Some(child);
+        inner.adopted_pid = None;
+        inner.port = port;
+        inner.binary = Some(exe.display().to_string());
     }
-    if state.alive() {
+    Ok(())
+}
+
+pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStatus, String> {
+    /* 自动开启线程与连接前 ensure 可能并发；串行化，避免两个 start 互相 stop。
+       锁只覆盖 start 本身（最长约 3 个端口 × 2 次 GLX 回退），不覆盖状态查询。 */
+    let _start_guard = state.start_guard.lock().unwrap_or_else(|e| e.into_inner());
+    if state.child_alive() {
+        let port = state.lock().port;
+        if port != 0 && connect_ok(port, Duration::from_millis(300)) {
+            ACTIVE_PORT.store(port, Ordering::SeqCst);
+            return Ok(status(state));
+        }
         state.stop();
     }
+
+    /* 复用上次残留 / 另一个实例的 VcXsrv：先确认端口上是 X Server 再接手。 */
+    if let Some((port, pid)) = find_adoptable() {
+        {
+            let mut inner = state.lock();
+            inner.adopted_pid = pid;
+            inner.port = port;
+            inner.child = None;
+            inner.binary = None;
+        }
+        ACTIVE_PORT.store(port, Ordering::SeqCst);
+        crate::log_line(&format!(
+            "xserver: 复用已监听的 VcXsrv（127.0.0.1:{port}，DISPLAY=:{}）",
+            port - X_PORT
+        ));
+        return Ok(status(state));
+    }
+
     let dir = resource_dir(app)?;
     let exe = dir.join("vcxsrv.exe");
     let work = data_dir(app);
     let log = work.join("vcxsrv.log");
     let tmp = work.join("tmp");
+    let fonts = font_path(&dir);
 
-    /* 先按默认（GLX 开启）启动；某些显卡驱动下 GLX 初始化会失败，再退回 `-nowgl`。
-       Vivado/Qt 一类程序需要 GLX，之前的 `-nowgl` 是“能连上但打不开窗口”的根因。 */
+    let ports: Vec<u16> = (X_PORT..=X_PORT_MAX)
+        .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        .take(3)
+        .collect();
+    if ports.is_empty() {
+        return Err(format!(
+            "127.0.0.1:6000–{X_PORT_MAX} 全部被占用，无法启动内置 X Server"
+        ));
+    }
+
     let mut last_detail = String::new();
-    for disable_glx in [false, true] {
-        let child = Command::new(&exe)
-            .args(vcxsrv_args(&log, disable_glx))
-            .env("TEMP", &tmp)
-            .env("TMP", &tmp)
-            .current_dir(&dir)
-            .spawn();
-        let child = match child {
-            Ok(child) => child,
-            Err(err) => {
-                last_detail = format!("启动 X Server 失败：{err}");
+    for port in ports {
+        for disable_glx in [false, true] {
+            if let Err(err) = spawn_vcxsrv(state, &exe, &dir, &log, &tmp, &fonts, port, disable_glx) {
+                last_detail = err;
                 continue;
             }
-        };
-        *state.lock() = Some(child);
-        if wait_listening(state) {
-            let mut st = status(state);
-            st.binary = Some(exe.display().to_string());
-            return Ok(st);
+            if wait_listening(state, port) {
+                ACTIVE_PORT.store(port, Ordering::SeqCst);
+                let mut st = status(state);
+                st.binary = Some(exe.display().to_string());
+                crate::log_line(&format!(
+                    "xserver: 启动成功 {}（GLX={}，字体 {fonts}）",
+                    st.detail,
+                    if disable_glx { "off" } else { "on" }
+                ));
+                return Ok(st);
+            }
+            last_detail = format!(
+                "X Server 未能监听 127.0.0.1:{port}（{}，日志：{}）",
+                if disable_glx { "GLX 回退模式" } else { "GLX 模式" },
+                log.display()
+            );
+            state.stop();
         }
-        last_detail = format!(
-            "X Server 未能监听 6000（{}，日志：{}）",
-            if disable_glx { "GLX 回退模式" } else { "GLX 模式" },
-            log.display()
-        );
-        state.stop();
     }
     Err(last_detail)
+}
+
+/// 连接前兜底：已在跑就直接用，否则复用/启动一个（远端终端要 DISPLAY）。
+pub fn ensure_running(app: &tauri::AppHandle) -> Result<XServerStatus, String> {
+    let state = app
+        .try_state::<XServerState>()
+        .ok_or_else(|| "内置 X Server 状态不可用".to_string())?;
+    /* 快速路径：应用启动时已自动开好（绝大多数情况），不必再扫 20 个端口。 */
+    if port_listening() {
+        return Ok(status(state.inner()));
+    }
+    start(app, state.inner())
+}
+
+/// 应用启动时的自动开启（后台线程调用，失败只记日志，不影响应用启动）。
+pub fn auto_start(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<XServerState>() else {
+        return;
+    };
+    match start(app, state.inner()) {
+        Ok(st) => crate::log_line(&format!("xserver: 启动时自动开启 {}", st.detail)),
+        Err(err) => crate::log_line(&format!("xserver: 启动时自动开启失败：{err}")),
+    }
 }
 
 #[tauri::command]
@@ -206,7 +474,7 @@ pub fn xserver_start(
 ) -> Result<XServerStatus, String> {
     let out = start(&app, &state);
     let detail = match &out {
-        Ok(st) => format!("xserver start ok: {}", st.display),
+        Ok(st) => format!("xserver start ok: {}", st.detail),
         Err(err) => format!("xserver start failed: {err}"),
     };
     crate::log_line(&detail);
@@ -225,13 +493,20 @@ pub fn xserver_stop(state: tauri::State<'_, XServerState>) -> XServerStatus {
 
 #[cfg(test)]
 mod tests {
-    use super::vcxsrv_args;
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     fn args_text(disable_glx: bool) -> Vec<String> {
-        vcxsrv_args(std::path::Path::new("logs/vcxsrv.log"), disable_glx)
-            .iter()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect()
+        vcxsrv_args(
+            std::path::Path::new("logs/vcxsrv.log"),
+            disable_glx,
+            0,
+            "C:/app/xserver/fonts/misc,C:/app/xserver/fonts/TTF,built-ins",
+        )
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
     }
 
     #[test]
@@ -241,6 +516,7 @@ mod tests {
         assert!(args.iter().any(|arg| arg == "-ac"), "必须关闭 X 访问控制");
         assert!(args.iter().any(|arg| arg == "-logfile"), "必须显式指定日志文件");
         assert!(args.iter().any(|arg| arg.ends_with("vcxsrv.log")), "日志路径应追加在 -logfile 之后");
+        assert_eq!(args.first().map(String::as_str), Some(":0"), "display 必须是第一个参数");
     }
 
     #[test]
@@ -248,5 +524,67 @@ mod tests {
         let args = args_text(true);
         assert!(args.iter().any(|arg| arg == "-nowgl"), "回退模式应加 -nowgl");
         assert!(args.iter().any(|arg| arg == "-ac"), "回退模式仍锁定访问控制");
+    }
+
+    #[test]
+    fn args_carry_core_font_path() {
+        let args = args_text(false);
+        let fp = args.iter().position(|arg| arg == "-fp").expect("缺少 -fp 字体路径");
+        let path = &args[fp + 1];
+        assert!(path.contains("fonts/misc"), "必须带 misc 核心字体（xterm 的 fixed/6x13）：{path}");
+        assert!(path.contains("fonts/TTF"), "必须带可缩放字体目录：{path}");
+        assert!(path.contains("built-ins"), "必须保留 XWin 内置字体：{path}");
+    }
+
+    #[test]
+    fn bundled_fonts_and_support_files_exist() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("xserver");
+        assert!(dir.join("fonts/misc/fonts.dir").exists(), "缺少 fonts/misc/fonts.dir");
+        assert!(dir.join("fonts/misc/fonts.alias").exists(), "缺少 fonts/misc/fonts.alias");
+        assert!(dir.join("fonts/misc/6x13.pcf.gz").exists(), "缺少 6x13 核心字体");
+        assert!(dir.join("fonts/TTF/fonts.dir").exists(), "缺少 fonts/TTF/fonts.dir");
+        assert!(dir.join("protocol.txt").exists(), "缺少 protocol.txt（XWin 协议名表）");
+        assert!(dir.join("bitmaps").is_dir(), "缺少 bitmaps（光标字体）");
+    }
+
+    #[test]
+    fn probe_rejects_non_x11_service() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let task = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 12];
+                let _ = stream.read(&mut buf);
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        });
+        assert!(
+            !probe_x11(port, Duration::from_millis(120)),
+            "不对 X11 setup 应答的服务不应被判为 X Server"
+        );
+        let _ = task.join();
+    }
+
+    #[test]
+    fn probe_accepts_x11_setup_reply() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let task = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 12];
+                let read = stream.read(&mut buf).unwrap_or(0);
+                assert_eq!(read, 12, "X11 建立包必须是 12 字节");
+                assert_eq!(&buf[..2], b"l\0", "必须是 little-endian 建立包");
+                assert_eq!(buf[2], 11, "协议主版本必须是 11");
+                let _ = stream.write_all(&[1u8]);
+            }
+        });
+        assert!(
+            probe_x11(port, Duration::from_millis(500)),
+            "X11 建立包得到应答应判定成功"
+        );
+        let _ = task.join();
     }
 }

@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.32.0';
+  var appVersionLabel = 'v1.32.1';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -11967,12 +11967,25 @@
       resizeDeferrer.request();
     }, 120);
   }
-  /* 划词与 content-visibility：figure/table/pre/regmap/公式块被 content-visibility:auto 跳过布局时，
-     选区几何只能按 contain-intrinsic-size 的占位高度估算；靠近文末时高亮框会错位/越界，且块被
-     强制渲染的瞬间会产生滚动跳变。划词期间给 body 加 .doc-selecting（CSS 把这类块临时转 visible），
-     选区清空后再恢复跳过；加类瞬间把滚动位置写回，避免占位高度→真实高度造成视口跳动。 */
+  /* 划词与 content-visibility（v1.31.1 引入；v1.32.1 修正“点一下就往下跳”）：
+     figure/table/pre/regmap/公式块被 content-visibility:auto 跳过布局时只有
+     contain-intrinsic-size 的占位高度；把这类块强制转 visible 的瞬间，占位高度会被
+     真实高度替换，视口里的内容整体位移，看起来就是“点一下页面就往下滚一段”。
+     旧实现 pointerdown 就 setSelectionCv(true)：普通单击也触发全量布局；而
+     .doc-selecting 里的 contain-intrinsic-size:none 会清掉浏览器记住的尺寸，松开
+     恢复 auto 后又回到占位高度 —— 于是每点一次就跳一次（两个方向来回跳）。
+     修正（泛化到所有“临时改布局”的开关）：
+       1) 只有真的开始拖选（按下后移动超过阈值）或键盘产生非空选区时才挂起；
+          普通单击完全不碰 content-visibility。
+       2) 切换时以“按下处的元素”为锚点做几何补偿：先记 rect，强制 reflow 后按
+          rect 位移反向修正 scrollTop，让鼠标下的内容保持不动；浏览器 scroll
+          anchoring 若已补偿，残差为 0，不会双重修正。
+       3) CSS 侧只把 content-visibility 转 visible，保留 contain-intrinsic-size
+          的 auto 记忆尺寸，切回 auto 时不会重新按 380px 占位。 */
   var selectCvOn = false;
   var selectCvTimer = 0;
+  var selectCvAnchor = null;
+  var selectDrag = null;
   function docScrollTopValue(root) {
     if (!root) return 0;
     if (root === (document.scrollingElement || document.documentElement)) {
@@ -11988,15 +12001,60 @@
       root.scrollTop = y;
     }
   }
-  function setSelectionCv(on) {
-    if (selectCvOn === !!on) return;
+  function elementOfNode(node) {
+    if (!node) return null;
+    if (node.nodeType === 1) return node;
+    return node.parentElement || null;
+  }
+  function selectionAnchorElement() {
+    try {
+      var sel = window.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+      var el = elementOfNode(sel.getRangeAt(0).startContainer);
+      return el && doc && doc.contains(el) ? el : null;
+    } catch (err) {
+      return null;
+    }
+  }
+  /* 兜底锚点：视口顶部附近、正文里的那个元素（切回 auto 时也用它做补偿）。 */
+  function pickVisibleAnchor() {
+    if (!doc) return null;
+    try {
+      var rect = doc.getBoundingClientRect();
+      var x = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
+      var y = Math.min(window.innerHeight - 1, Math.max(0, rect.top + 2));
+      var el = document.elementFromPoint(x, y);
+      if (el && doc.contains(el)) return el;
+    } catch (err) { /* ignore */ }
+    return doc.firstElementChild || doc;
+  }
+  function setSelectionCv(on, anchor) {
+    if (selectCvOn === !!on) {
+      if (!on) selectCvAnchor = null;
+      return;
+    }
     var root = scrollRoot();
     var before = docScrollTopValue(root);
+    var anchorEl = elementOfNode(anchor) || selectCvAnchor || selectionAnchorElement() || pickVisibleAnchor();
+    if (!anchorEl || !anchorEl.isConnected || (doc && !doc.contains(anchorEl))) {
+      anchorEl = pickVisibleAnchor();
+    }
+    var rectBefore = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
     selectCvOn = !!on;
     document.body.classList.toggle('doc-selecting', selectCvOn);
-    if (!selectCvOn) return;
-    if (doc) void doc.offsetHeight;
-    if (Math.abs(docScrollTopValue(root) - before) > 1) docScrollToValue(root, before);
+    selectCvAnchor = selectCvOn ? anchorEl : null;
+    if (!doc) return;
+    /* 强制一次 reflow，让 visible↔auto 的尺寸变化落定后再量锚点。 */
+    void doc.offsetHeight;
+    var after = docScrollTopValue(root);
+    var shift = 0;
+    if (rectBefore && anchorEl && anchorEl.isConnected) {
+      shift = anchorEl.getBoundingClientRect().top - rectBefore.top;
+    }
+    var target = after + shift;
+    /* 没有锚点可量时退回旧口径：把浏览器改掉的滚动位置写回。 */
+    if (!rectBefore && Math.abs(after - before) > 1) target = before;
+    if (Math.abs(target - after) > 1) docScrollToValue(root, Math.max(0, target));
   }
   function selectionInDoc() {
     try {
@@ -12019,7 +12077,7 @@
       pending = 0;
       if (selectionInDoc()) {
         if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
-        setSelectionCv(true);
+        setSelectionCv(true, selectionAnchorElement());
         return;
       }
       if (!selectCvOn || selectCvTimer) return;
@@ -12035,17 +12093,29 @@
     }
     /* 选区变化：非空且在正文内 → 挂起跳过；清空/离开正文 → 延迟恢复 */
     document.addEventListener('selectionchange', scheduleSync);
-    /* pointerdown 先于浏览器建立选区：让第一帧就按真实布局绘制，避免拖拽开头的高亮错位。
-       点在链接/按钮/表单控件上不会拖选文本，不触发全量布局。 */
+    /* pointerdown 只记录起点，不立即全量布局：普通单击不应触发任何尺寸变化。 */
     document.addEventListener('pointerdown', function (event) {
       if (!doc || !event.target || !doc.contains(event.target)) return;
       if (event.button !== 0) return;
       if (event.target.closest && event.target.closest('a[href],button,input,textarea,select,option,[contenteditable="false"]')) return;
+      selectDrag = { x: event.clientX, y: event.clientY, el: event.target, enabled: false };
+    }, true);
+    /* 拖选真正开始（移动超过 4px）才挂起 content-visibility；单击不触发跳屏。 */
+    document.addEventListener('pointermove', function (event) {
+      var drag = selectDrag;
+      if (!drag || drag.enabled) return;
+      if ((event.buttons & 1) === 0) { selectDrag = null; return; }
+      if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 4) return;
+      drag.enabled = true;
       if (pending) { caf(pending); pending = 0; }
       if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
-      setSelectionCv(true);
+      setSelectionCv(true, drag.el);
     }, true);
-    document.addEventListener('mouseup', function () { window.setTimeout(scheduleSync, 0); }, true);
+    document.addEventListener('mouseup', function () {
+      selectDrag = null;
+      window.setTimeout(scheduleSync, 0);
+    }, true);
+    document.addEventListener('pointercancel', function () { selectDrag = null; }, true);
     document.addEventListener('keyup', function () { window.setTimeout(scheduleSync, 0); }, true);
     window.addEventListener('blur', function () { window.setTimeout(scheduleSync, 0); });
   }
