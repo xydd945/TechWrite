@@ -332,13 +332,20 @@ struct TermTable {
 /// 每条终端的阻塞句柄放在表项自己的锁里（见 `SharedHandles`），全局锁只保护表。
 pub struct LocalTerms {
     table: Arc<Mutex<TermTable>>,
+    /// 只有注册进 Tauri managed state 的那一份负责退出清理。
+    ///
+    /// 命令闭包为了可 `'static` 会 `clone()` 一个共享句柄；如果 clone 也带清理责任，
+    /// `spawn_blocking` 闭包一结束（`local_term_open` 返回时）就会把刚打开的终端整表 kill ——
+    /// 现象正是「终端打开即退出，exit code=1」（v1.32.1 真机复现，日志 `drop 兜底清理`）。
+    owned: bool,
 }
 
 impl Clone for LocalTerms {
-    /// 只是 `Arc` 的克隆（不复制终端）：命令闭包需要可 `'static` 迁移的句柄。
+    /// 只是 `Arc` 的克隆（不复制终端、**不承担清理**）：命令闭包需要可 `'static` 迁移的句柄。
     fn clone(&self) -> Self {
         Self {
             table: Arc::clone(&self.table),
+            owned: false,
         }
     }
 }
@@ -353,6 +360,7 @@ impl LocalTerms {
     pub fn new() -> Self {
         Self {
             table: Arc::new(Mutex::new(TermTable::default())),
+            owned: true,
         }
     }
 
@@ -388,6 +396,10 @@ impl LocalTerms {
 
 impl Drop for LocalTerms {
     fn drop(&mut self) {
+        // 只有 managed state 的原始实例负责清理；命令闭包里的 clone 结束不得碰表。
+        if !self.owned {
+            return;
+        }
         // 兜底：即使 main.rs 的 RunEvent 钩子没跑到（窗口被强制关闭/事件循环异常退出），
         // 也要先杀掉子进程再关闭伪控制台——否则关闭 ConPTY 可能阻塞（INHERIT_CURSOR 握手中）。
         // 同样：锁内只 drain，kill / drop 都在锁外。
@@ -1509,6 +1521,59 @@ mod tests {
             "退出码应原样上报（pid={}），实际输出：{:?}",
             probe.pid(),
             probe.collected
+        );
+    }
+
+    /// 回归：命令闭包里的 `LocalTerms::clone()` 结束时**不得**清理终端表。
+    ///
+    /// v1.32.1 真机现象：`local_term_open` 在 `spawn_blocking` 里用的是 clone，闭包一返回
+    /// 就触发 Drop 把刚打开的终端整表 kill —— 日志 `local-term: drop 兜底清理` +
+    /// `exit code=1`，cmd 与 PowerShell 都「打开即退出」。
+    #[test]
+    fn clone_drop_does_not_clean_terminals() {
+        struct NoopIo;
+        impl TermIo for NoopIo {
+            fn write_input(&mut self, _bytes: &[u8]) -> Result<(), String> {
+                Ok(())
+            }
+            fn flush_input(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn resize_pty(&mut self, _cols: u16, _rows: u16) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        struct NoopKill;
+        impl TermKill for NoopKill {
+            fn kill_child(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+
+        let terms = LocalTerms::new();
+        let table = terms.shared();
+        terms.lock().entries.insert(
+            "t-clone".to_string(),
+            Arc::new(TermEntry {
+                io: Mutex::new(Box::new(NoopIo)),
+                killer: Mutex::new(Some(Box::new(NoopKill))),
+                pid: 0,
+                shell: "cmd",
+            }),
+        );
+
+        let clone = terms.clone();
+        drop(clone);
+        assert_eq!(
+            lock_inner(&table).entries.len(),
+            1,
+            "clone 结束不得清空终端表（否则命令一返回终端就被 kill）"
+        );
+
+        drop(terms);
+        assert!(
+            lock_inner(&table).entries.is_empty(),
+            "managed state 的 Drop 仍必须清理（退出兜底不能失效）"
         );
     }
 }

@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.2
+
+> 1 项发布回归修复：v1.32.1 的本地终端「打开即退出 1」并未真正修好——`LocalTerms` 同时实现 `Clone` 与 `Drop`，命令闭包里的 clone 一结束就触发 `Drop` 把整表终端 kill。现在只有 managed state 的原始实例承担退出清理；**真机自测 cmd 与 PowerShell 都能打开并保持交互**。
+
+- 修复（终端根因，`src-tauri/src/local_term.rs`）：P1-01 锁分层后 `LocalTerms` 用 `Arc<Mutex<TermTable>>` 支持 `clone()` 迁入 `spawn_blocking`，同时又保留 `Drop` 兜底清理；`local_term_open` 里的 `state.inner().clone()` 在闭包返回时被 drop ⇒ 日志 `local-term: drop 兜底清理 (1 个终端)` → 刚打开的 shell 立即被 kill，`reap/exit code=1`。新增 `owned` 标记：`Clone` 产生的只是共享句柄（`owned=false`），`Drop` 只对 managed state 原始实例生效；`write` / `resize` / `close` 路径的 clone 同样不再误清理。
+- 真机自测（本机 release 构建 + WebView2 CDP，非静态推断）：终端菜单开 cmd → 标签「本地cmd 1×」、提示符 `C:\Users\wymve\Desktop\tech-writer>`；再开 PowerShell → 「本地PowerShell 1×」、提示符 `PS C:\Users\wymve\Desktop\tech-writer>`；两个子进程持续存活，日志无新增 `kill`/`exit`。同次自测还验证了启动即自动开 X Server（监听 `127.0.0.1:6000`，`-fp` 字体路径生效）。
+- 测试：新增单测 `local_term::tests::clone_drop_does_not_clean_terminals`（clone drop 不清表、managed state drop 仍清理）；`cargo test --bin tech-writer` **115 passed / 0 failed / 7 ignored**；`cargo check --all-targets` **0 warning**；Node 全量 **44/44 PASS**（本轮未改前端/工具脚本）。
+- 版本：`src-tauri/Cargo.toml` = `src-tauri/tauri.conf.json` = `1.32.2`；`ui/js/app.js` 的 `appVersionLabel` = `v1.32.2`。
+
 ## 2026-12-09 · v1.32.1
 
 > 3 项真机反馈修复：内置 X Server 随应用启动自动开启（端口冲突自动顺延/复用残留 VcXsrv）、补回 X 核心字体（xterm `cannot load font`）；渲染视图单击导致页面下跳（普通单击不再强制 content-visibility 全量布局，切换按锚点做滚动补偿）；本地终端打开即退出 1（PowerShell 初始化加固 + 自动换 shell 兜底）。

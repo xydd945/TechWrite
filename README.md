@@ -39,32 +39,32 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.32.1
+### 2. TechWriter v1.32.2
 
-- **安装版**：运行 `TechWriter_1.32.1_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.32.1_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.32.2_x64-setup.exe`
+- **便携版**：解压 `TechWriter_1.32.2_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.32.1 **已构建并发布（2026-12-09）**：`tauri build --bundles nsis` exit 0（3m18s），GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.1-发布说明.md`](docs/reports/2026-12-09-1.32.1-发布说明.md) §5）：
+v1.32.2 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0，2m49s）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.2-发布说明.md`](docs/reports/2026-12-09-1.32.2-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
-| `TechWriter_1.32.1_x64-setup.exe` | 43654280 B | `FB2319B225E2589520A9D9681C7B41B40B450080296FDB72D49D898A24386EA1` |
-| `TechWriter_1.32.1_x64-portable.zip` | 51726039 B | `B52A0935C6581C5083980D424E51E048AFCB434B50C7B3A3701621B799CB12E3` |
-| `SHA256SUMS-v1.32.1.txt` | 284 B | `D5595378995AFC89E51A0FF91216199FFE9C6EA5727E2F3AD4E7CBBDC3DE1906` |
+| `TechWriter_1.32.2_x64-setup.exe` | 43647579 B | `19AD75ACBAE924B51BAD7396E83B6C3043B496CF4EF6FB869D9274C985CECA03` |
+| `TechWriter_1.32.2_x64-portable.zip` | 51725197 B | `51B445B8B3AFFAB889A2D397663F163C17BB5BD7DF0D7B05017FEE5F4F70CA4D` |
+| `SHA256SUMS-v1.32.2.txt` | 284 B | `7F3E5C91C0F884C4AF501B7FEED0FA51AAE466B0EA6FD7FF1FA526F89D023844` |
 
-- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.32.1>
-- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.1>
+- GitHub 发布页：`v1.32.2` 发布后回填（发布进行中）
+- Gitee 发布页：`v1.32.2` 发布后回填（发布进行中）
 
 复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
 ```powershell
 cargo build --release --manifest-path src-tauri\Cargo.toml
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.32.1_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.32.1_x64-setup.exe, .\TechWriter_1.32.1_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.32.2_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.32.2_x64-setup.exe, .\TechWriter_1.32.2_x64-portable.zip -Algorithm SHA256
 ```
 
-上一个已发布版本 **v1.32.0**（2026-12-09，双平台已上线）仍可在 GitHub 与 Gitee 的 Releases 页下载，其体积 / SHA256 见 [`docs/reports/2026-12-09-1.32.0-发布说明.md`](docs/reports/2026-12-09-1.32.0-发布说明.md) §5。
+上一个已发布版本 **v1.32.1**（2026-12-09，双平台已上线；其本地终端修复不完整，请直接用 v1.32.2）仍可在 GitHub 与 Gitee 的 Releases 页下载，其体积 / SHA256 见 [`docs/reports/2026-12-09-1.32.1-发布说明.md`](docs/reports/2026-12-09-1.32.1-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
 
