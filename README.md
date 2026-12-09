@@ -44,7 +44,7 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 - **安装版**：运行 `TechWriter_1.32.5_x64-setup.exe`
 - **便携版**：解压 `TechWriter_1.32.5_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.32.5 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0）**，GitHub / Gitee 双平台发布进行中。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5）：
+v1.32.5 **已构建并发布（2026-12-09）**：`tauri build --bundles nsis` exit 0，GitHub 与 Gitee 双平台均已上线。体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测（详见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5）：
 
 | 产物 | 体积 | SHA256 |
 | --- | --- | --- |
@@ -52,8 +52,8 @@ v1.32.5 **已构建（2026-12-09，`tauri build --bundles nsis` exit 0）**，Gi
 | `TechWriter_1.32.5_x64-portable.zip` | 51728496 B | `B59E55AE66C18664F9A830887B7B56E7EC9873EE24EEB12D04F12B65E93C1595` |
 | `SHA256SUMS-v1.32.5.txt` | 284 B | `466B854091F90B3EEA09C46F634021089B5D1C6E56B6CA9CD587C0B38DABEF20` |
 
-- GitHub 发布页：`v1.32.5` 发布后回填（发布进行中）
-- Gitee 发布页：`v1.32.5` 发布后回填（发布进行中）
+- GitHub 发布页：<https://github.com/xydd945/TechWrite/releases/tag/v1.32.5>
+- Gitee 发布页：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.5>
 
 复现命令（仓库根目录，PowerShell；产物名以实际输出为准）：
 
