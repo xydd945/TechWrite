@@ -288,6 +288,7 @@ window.SF.createSlashMenu = function (options) {
   });
 
   document.addEventListener('keydown', function (event) {
+    if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     /* 有选区时按 /：不删除选区，先把菜单打开；查询词由 keydown 收集。 */
     if (!open && event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       var sel = window.getSelection();

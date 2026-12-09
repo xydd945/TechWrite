@@ -831,6 +831,7 @@ window.SF.markdown = (function () {
     toggleAlertTitle(title);
   }
   function onAlertDelegatedKey(event) {
+    if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     var key = event.key;
     if (key !== 'Enter' && key !== ' ' && key !== 'Spacebar') return;
     var title = alertTitleFrom(event);

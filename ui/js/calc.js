@@ -742,6 +742,7 @@ window.SF.calc = (function () {
       handle.addEventListener('dblclick', resetPosition);
     }
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if (event.key !== 'Escape' || !isOpen()) return;
       event.stopPropagation();
       close();

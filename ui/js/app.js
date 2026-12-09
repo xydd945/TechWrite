@@ -147,6 +147,7 @@
     hoverCardEl.addEventListener('pointerdown', function (event) { event.stopPropagation(); });
   }
   document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     if (event.key === 'Escape') hoverCardHide();
   });
 
@@ -317,6 +318,7 @@
     });
   }
   document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     var target = event.target;
     if (!target || !target.classList || !target.classList.contains('md-spoiler')) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -6952,6 +6954,7 @@
     bindRegFieldDrag();
     if (SF.regmap.bindHover) SF.regmap.bindHover();
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if (event.key !== 'Escape') return;
       if (regModalOpen('node-file-editor')) {
         event.stopPropagation();
@@ -14064,6 +14067,7 @@
       if (!ctxMenuEl.contains(event.target) && !(ctxSubEl && ctxSubEl.contains(event.target))) closeContextMenu();
     }, true);
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if (!ctxMenuOpen) return;
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -14291,6 +14295,7 @@
       savedDocText = sel.isCollapsed ? '' : sel.toString();
     });
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       var tableModal = document.getElementById('table-editor');
       if (event.key === 'Escape' && tableModal && !tableModal.classList.contains('hidden')) {
         closeTableEditor();
@@ -14829,6 +14834,7 @@
     bindRegisters();
 
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         /* 应用撤销只在“刚执行过应用命令”时接管；输入过文字后一律交原生撤销，
            否则点一下侧栏/工具栏再按 Ctrl+Z 会回退到很早的快照，吞掉中间输入。 */

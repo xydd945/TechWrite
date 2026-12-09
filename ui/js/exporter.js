@@ -451,6 +451,7 @@ window.SF.exporter = (function () {
     if(!toolbar.classList.contains('hidden')) hideToolbar();
   },{passive:true});
   document.addEventListener('keydown',function(event){
+  if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     if(event.key==='Escape'){
       hideToolbar();
       if(!editor.classList.contains('hidden')) closeEditor();

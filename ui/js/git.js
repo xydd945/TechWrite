@@ -660,6 +660,7 @@ window.SF.git = (function () {
     if (dirtyModal) dirtyModal.addEventListener('click', function (e) { if (e.target === dirtyModal) resolveDirty('cancel'); });
 
     document.addEventListener('keydown', function (e) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(e)) return;
       if (e.key !== 'Escape') return;
       if (diffModal && !diffModal.classList.contains('hidden')) closeDiff();
       if (dirtyModal && !dirtyModal.classList.contains('hidden')) resolveDirty('cancel');

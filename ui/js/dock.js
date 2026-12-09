@@ -1360,6 +1360,7 @@ window.SF.dock = (function () {
     closeMenus();
   }
   function onDocumentKeyDown(event) {
+    if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
     if (!state.active) return;
     var key = event.key || '';
     if (key === 'Escape') {

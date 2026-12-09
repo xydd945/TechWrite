@@ -7558,6 +7558,7 @@ window.SF.nodegraph = (function () {
       if (kind) kind.addEventListener('change', populateTargets);
       var modal = document.getElementById('node-link-editor');
       document.addEventListener('keydown', function (event) {
+        if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
         if (event.key === 'Escape') {
           var delModal = document.getElementById('node-delete-editor');
           if (delModal && !delModal.classList.contains('hidden')) { closeDeleteNode(); return; }

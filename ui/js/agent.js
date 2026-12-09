@@ -281,6 +281,7 @@
     var sourceEl = document.getElementById('source');
     if (sourceEl) sourceEl.addEventListener('select', captureSourceSelection);
     document.addEventListener('keydown', function (event) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if (event.key !== 'Escape') return;
       if (state.settingsOpen) {
         closeSettings();

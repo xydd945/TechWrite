@@ -254,7 +254,10 @@ window.SF = window.SF || {};
     }
     document.addEventListener('click', function () { if (openIndex >= 0) close(); });
     document.addEventListener('sf:panels-changed', function () { refreshPanelsMenu(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', function (e) {
+      if (window.SF && SF.input && !SF.input.allowGlobal(e)) return;
+      if (e.key === 'Escape') close();
+    });
   }
 
   function init() { if (!root) build(); }
