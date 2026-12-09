@@ -1059,9 +1059,21 @@
     <details class="settings-section">
       <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>字体大小</summary>
       <div class="settings-section-body">
-        <label class="field-label">面板字号 <input id="settings-panel-font" type="range" min="11" max="18" step="1" value="13"> <span id="settings-panel-font-val">13 px</span></label>
-        <label class="field-label">寄存器字号 <input id="settings-reg-font" type="range" min="10" max="18" step="1" value="12"> <span id="settings-reg-font-val">12 px</span></label>
-        <p class="settings-hint">面板字号作用于所有面板文字（文件/大纲/图表/术语/寄存器/参考/远程/AI/计算器/图谱/Git 等；编辑区、渲染视图、终端与寄存器内容除外，寄存器内容跟随寄存器字号）。寄存器字号同时是寄存器图（含位域图）的缩放级别，可用寄存器面板工具条 − / + 或 Ctrl+滚轮快速调整。</p>
+        <label class="field-label">字体样式
+          <select id="settings-ui-font-family" title="界面字体族（菜单栏、面板标题、整体界面共用）">
+            <option value="system">系统默认</option>
+            <option value="yahei">微软雅黑</option>
+            <option value="source">思源黑体 / Noto</option>
+            <option value="serif">宋体 / 衬线</option>
+            <option value="mono">等宽</option>
+          </select>
+        </label>
+        <label class="field-label">菜单栏字号 <select id="settings-menubar-font" title="顶层菜单文字大小"></select></label>
+        <label class="field-label">面板标题字号 <select id="settings-panel-title-font" title="停靠面板标签与面板标题文字大小"></select></label>
+        <label class="field-label">整体界面字号 <select id="settings-ui-font" title="工具栏、状态栏、设置对话框等界面文字大小"></select></label>
+        <label class="field-label">面板字号 <select id="settings-panel-font"></select> <span id="settings-panel-font-val">13 px</span></label>
+        <label class="field-label">寄存器字号 <select id="settings-reg-font"></select> <span id="settings-reg-font-val">12 px</span></label>
+        <p class="settings-hint">字号均为下拉选择：菜单栏 / 面板标题 / 整体界面分别控制界面框架；面板字号作用于所有面板正文（编辑区、渲染视图、终端与寄存器内容除外）；寄存器字号同时是寄存器图（含位域图）的缩放级别，可用 Ctrl+滚轮快速调整。</p>
       </div>
     </details>
     <details class="settings-section">

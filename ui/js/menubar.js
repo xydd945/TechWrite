@@ -107,16 +107,33 @@ window.SF = window.SF || {};
   }
   function panelVisible(id) { return !panelHidden(id); }
   function panelItems() {
-    return PANELS.map(function (pair) {
+    var list = null;
+    try { if (window.SF && SF.dock && SF.dock.panelList) list = SF.dock.panelList(); } catch (e) { list = null; }
+    if (!list || !list.length) {
+      list = PANELS.map(function (pair) { return { id: pair[0], title: pair[1], hidden: panelHidden(pair[0]) }; });
+    }
+    return list.map(function (p) {
+      var hidden = !!p.hidden;
       return {
-        id: 'panel-' + pair[0], label: pair[1], check: panelVisible(pair[0]),
+        id: 'panel-' + p.id, label: p.title || p.id, check: !hidden,
         run: function () {
           if (!window.SF || !SF.dock) return;
-          if (panelHidden(pair[0])) SF.dock.openPanel(pair[0]);
-          else SF.dock.closePanel(pair[0]);
+          if (hidden) SF.dock.openPanel(p.id); else SF.dock.closePanel(p.id);
         }
       };
     });
+  }
+  /* 每次打开「视图 → 面板」前按 dock 的当前状态重建子菜单：
+     菜单不是快照，勾选与面板显隐永远同源。 */
+  /* 弹层打开后会被搬到 body 上，必须从 document 找；root 内只剩关闭态的一份。 */
+  function refreshPanelsMenu() {
+    if (!root) return;
+    var item = document.querySelector('.mb-pop [data-item="panels"]');
+    if (!item) return;
+    var sub = item.querySelector('.mb-sub');
+    if (!sub) return;
+    sub.innerHTML = '';
+    panelItems().forEach(function (child) { sub.appendChild(buildItem(child)); });
   }
   function toggleX11() {
     var api = window.SF && SF.api;
@@ -172,6 +189,7 @@ window.SF = window.SF || {};
   function open(i) {
     /* #tabbar 有 overflow:hidden，弹层留在里面会被裁掉：打开时把 .mb-pop 挂到 body 上做浮层 */
     close();
+    refreshPanelsMenu();
     openIndex = i;
     var menus = root.querySelectorAll('.mb-menu');
     var btns = root.querySelectorAll('.mb-btn');
@@ -235,6 +253,7 @@ window.SF = window.SF || {};
       document.body.appendChild(bar);
     }
     document.addEventListener('click', function () { if (openIndex >= 0) close(); });
+    document.addEventListener('sf:panels-changed', function () { refreshPanelsMenu(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   }
 

@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.3
+
+> 4 项交互修复：划词/点击不再让表格位移；超大文档拉面板时冻结正文渲染；字号设置改下拉框（字体样式 + 菜单栏/面板标题/整体界面字号）；「视图 → 面板」勾选与面板实际状态同源。
+
+- 修复（划词表格位移）：删除选择期把 `content-visibility` 切 `visible` 的逻辑与 `body.doc-selecting` 规则。切换会让占位高度↔真实高度互换，表格/图片在文档流里上下位移；`scrollTop` 锚点补偿只能稳住视口、稳不住元素绝对位置。现在选择过程零布局切换，离屏降载（`content-visibility:auto` + `contain-intrinsic-size:auto`）保留。
+- 优化（超大文档拉面板）：大于 120KB（约 12 万字符）的文档在 `sf:sash-drag-start` 时记 `min-height` 并挂 `body.sash-freeze`（正文 `content-visibility:hidden`），拖拽期间只重排空壳；`sf:sash-drag-end` 移除并一次收尾，避免每帧重排整篇。阈值避免小文档闪白。
+- 新增（字号下拉）：设置「字体大小」全部改为下拉框；新增字体样式（系统默认/微软雅黑/思源黑体/宋体/等宽）、菜单栏字号、面板标题字号、整体界面字号。由 `--ui-font-family` / `--ui-menubar-font-size` / `--panel-title-font-size` / `--ui-font-size` 生效，`localStorage` 持久化。
+- 修复（面板菜单勾选）：`dock.js` 新增 `panelList()` / `isPanelOpen()` 与 `sf:panels-changed` 事件，作为面板标题与显隐的唯一事实源；`menubar.js` 打开「视图 → 面板」时实时重建子菜单，不再使用启动时的快照。
+- 测试：新增 `tools/test-ui-panel-font.js` 7/7；重写 `tools/test-selection-cv.js` 5/5；Node 全量 46/46（新增 1 套）。
+- 版本：`Cargo.toml` = `tauri.conf.json` = `1.32.3`；`appVersionLabel` = `v1.32.3`。
+
 ## 2026-12-09 · v1.32.2
 
 > 1 项发布回归修复：v1.32.1 的本地终端「打开即退出 1」并未真正修好——`LocalTerms` 同时实现 `Clone` 与 `Drop`，命令闭包里的 clone 一结束就触发 `Drop` 把整表终端 kill。现在只有 managed state 的原始实例承担退出清理；**真机自测 cmd 与 PowerShell 都能打开并保持交互**。

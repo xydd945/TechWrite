@@ -1602,7 +1602,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.32.2';
+  var appVersionLabel = 'v1.32.3';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -11954,6 +11954,33 @@
     run: runResizeCatchUp
   });
 
+  /* 超大文档拉分隔条时冻结正文渲染（v1.32.3）：
+     拖拽期间面板宽度每帧变化；若正文仍参与 layout，337KB / 141 表的文档每帧重排整篇，
+     这是「拉面板依然卡顿」的主因。拖拽开始给正文记一个与当前高度相同的 min-height，
+     再 content-visibility:hidden（子内容不参与 layout），面板尺寸变化只动空壳；
+     松手移除并做一次收尾，恢复真实排版。阈值避免小文档拖动闪白。 */
+  var sashFreezeOn = false;
+  function shouldFreezeForSash() {
+    return !!(docLoaded && doc && (doc.textContent || '').length > 120000);
+  }
+  function beginSashFreeze() {
+    if (sashFreezeOn || !shouldFreezeForSash()) return;
+    sashFreezeOn = true;
+    var h = 0;
+    try { h = doc.getBoundingClientRect().height; } catch (err) { h = doc.offsetHeight || 0; }
+    if (h > 0) doc.style.minHeight = Math.round(h) + 'px';
+    document.body.classList.add('sash-freeze');
+  }
+  function endSashFreeze() {
+    if (!sashFreezeOn) return;
+    sashFreezeOn = false;
+    document.body.classList.remove('sash-freeze');
+    if (doc) doc.style.minHeight = '';
+    resizeDeferrer.flushNow();
+  }
+  document.addEventListener('sf:sash-drag-start', beginSashFreeze);
+  document.addEventListener('sf:sash-drag-end', endSashFreeze);
+
   var windowResizeTimer = 0;
   /* 窗口连续拉伸（非 sash）：打 .window-resizing 标记，让 deferrer 把重活压到拉伸
      结束后的 120ms。这里只切 class、不做布局读写；阴影/过渡降载由 CSS 侧按这个类负责。 */
@@ -11967,158 +11994,10 @@
       resizeDeferrer.request();
     }, 120);
   }
-  /* 划词与 content-visibility（v1.31.1 引入；v1.32.1 修正“点一下就往下跳”）：
-     figure/table/pre/regmap/公式块被 content-visibility:auto 跳过布局时只有
-     contain-intrinsic-size 的占位高度；把这类块强制转 visible 的瞬间，占位高度会被
-     真实高度替换，视口里的内容整体位移，看起来就是“点一下页面就往下滚一段”。
-     旧实现 pointerdown 就 setSelectionCv(true)：普通单击也触发全量布局；而
-     .doc-selecting 里的 contain-intrinsic-size:none 会清掉浏览器记住的尺寸，松开
-     恢复 auto 后又回到占位高度 —— 于是每点一次就跳一次（两个方向来回跳）。
-     修正（泛化到所有“临时改布局”的开关）：
-       1) 只有真的开始拖选（按下后移动超过阈值）或键盘产生非空选区时才挂起；
-          普通单击完全不碰 content-visibility。
-       2) 切换时以“按下处的元素”为锚点做几何补偿：先记 rect，强制 reflow 后按
-          rect 位移反向修正 scrollTop，让鼠标下的内容保持不动；浏览器 scroll
-          anchoring 若已补偿，残差为 0，不会双重修正。
-       3) CSS 侧只把 content-visibility 转 visible，保留 contain-intrinsic-size
-          的 auto 记忆尺寸，切回 auto 时不会重新按 380px 占位。 */
-  var selectCvOn = false;
-  var selectCvTimer = 0;
-  var selectCvAnchor = null;
-  var selectDrag = null;
-  function docScrollTopValue(root) {
-    if (!root) return 0;
-    if (root === (document.scrollingElement || document.documentElement)) {
-      return window.scrollY || root.scrollTop || 0;
-    }
-    return root.scrollTop || 0;
-  }
-  function docScrollToValue(root, y) {
-    if (!root) return;
-    if (root === (document.scrollingElement || document.documentElement)) {
-      window.scrollTo(0, y);
-    } else {
-      root.scrollTop = y;
-    }
-  }
-  function elementOfNode(node) {
-    if (!node) return null;
-    if (node.nodeType === 1) return node;
-    return node.parentElement || null;
-  }
-  function selectionAnchorElement() {
-    try {
-      var sel = window.getSelection();
-      if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
-      var el = elementOfNode(sel.getRangeAt(0).startContainer);
-      return el && doc && doc.contains(el) ? el : null;
-    } catch (err) {
-      return null;
-    }
-  }
-  /* 兜底锚点：视口顶部附近、正文里的那个元素（切回 auto 时也用它做补偿）。 */
-  function pickVisibleAnchor() {
-    if (!doc) return null;
-    try {
-      var rect = doc.getBoundingClientRect();
-      var x = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
-      var y = Math.min(window.innerHeight - 1, Math.max(0, rect.top + 2));
-      var el = document.elementFromPoint(x, y);
-      if (el && doc.contains(el)) return el;
-    } catch (err) { /* ignore */ }
-    return doc.firstElementChild || doc;
-  }
-  function setSelectionCv(on, anchor) {
-    if (selectCvOn === !!on) {
-      if (!on) selectCvAnchor = null;
-      return;
-    }
-    var root = scrollRoot();
-    var before = docScrollTopValue(root);
-    var anchorEl = elementOfNode(anchor) || selectCvAnchor || selectionAnchorElement() || pickVisibleAnchor();
-    if (!anchorEl || !anchorEl.isConnected || (doc && !doc.contains(anchorEl))) {
-      anchorEl = pickVisibleAnchor();
-    }
-    var rectBefore = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
-    selectCvOn = !!on;
-    document.body.classList.toggle('doc-selecting', selectCvOn);
-    selectCvAnchor = selectCvOn ? anchorEl : null;
-    if (!doc) return;
-    /* 强制一次 reflow，让 visible↔auto 的尺寸变化落定后再量锚点。 */
-    void doc.offsetHeight;
-    var after = docScrollTopValue(root);
-    var shift = 0;
-    if (rectBefore && anchorEl && anchorEl.isConnected) {
-      shift = anchorEl.getBoundingClientRect().top - rectBefore.top;
-    }
-    var target = after + shift;
-    /* 没有锚点可量时退回旧口径：把浏览器改掉的滚动位置写回。 */
-    if (!rectBefore && Math.abs(after - before) > 1) target = before;
-    if (Math.abs(target - after) > 1) docScrollToValue(root, Math.max(0, target));
-  }
-  function selectionInDoc() {
-    try {
-      var sel = window.getSelection();
-      if (!sel || !sel.rangeCount || sel.isCollapsed) return false;
-      var anchor = sel.anchorNode;
-      var focus = sel.focusNode;
-      return !!doc && ((anchor && doc.contains(anchor)) || (focus && doc.contains(focus)));
-    } catch (err) {
-      return false;
-    }
-  }
-  function bindSelectionCv() {
-    if (bindSelectionCv.bound) return;
-    bindSelectionCv.bound = true;
-    var raf = window.requestAnimationFrame || function (fn) { return window.setTimeout(fn, 16); };
-    var caf = window.cancelAnimationFrame || window.clearTimeout;
-    var pending = 0;
-    function sync() {
-      pending = 0;
-      if (selectionInDoc()) {
-        if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
-        setSelectionCv(true, selectionAnchorElement());
-        return;
-      }
-      if (!selectCvOn || selectCvTimer) return;
-      /* 松开/折叠后延迟恢复：双击、连选、拖拽短暂收起时不反复切 visible↔auto */
-      selectCvTimer = window.setTimeout(function () {
-        selectCvTimer = 0;
-        if (!selectionInDoc()) setSelectionCv(false);
-      }, 140);
-    }
-    function scheduleSync() {
-      if (pending) return;
-      pending = raf(sync);
-    }
-    /* 选区变化：非空且在正文内 → 挂起跳过；清空/离开正文 → 延迟恢复 */
-    document.addEventListener('selectionchange', scheduleSync);
-    /* pointerdown 只记录起点，不立即全量布局：普通单击不应触发任何尺寸变化。 */
-    document.addEventListener('pointerdown', function (event) {
-      if (!doc || !event.target || !doc.contains(event.target)) return;
-      if (event.button !== 0) return;
-      if (event.target.closest && event.target.closest('a[href],button,input,textarea,select,option,[contenteditable="false"]')) return;
-      selectDrag = { x: event.clientX, y: event.clientY, el: event.target, enabled: false };
-    }, true);
-    /* 拖选真正开始（移动超过 4px）才挂起 content-visibility；单击不触发跳屏。 */
-    document.addEventListener('pointermove', function (event) {
-      var drag = selectDrag;
-      if (!drag || drag.enabled) return;
-      if ((event.buttons & 1) === 0) { selectDrag = null; return; }
-      if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 4) return;
-      drag.enabled = true;
-      if (pending) { caf(pending); pending = 0; }
-      if (selectCvTimer) { window.clearTimeout(selectCvTimer); selectCvTimer = 0; }
-      setSelectionCv(true, drag.el);
-    }, true);
-    document.addEventListener('mouseup', function () {
-      selectDrag = null;
-      window.setTimeout(scheduleSync, 0);
-    }, true);
-    document.addEventListener('pointercancel', function () { selectDrag = null; }, true);
-    document.addEventListener('keyup', function () { window.setTimeout(scheduleSync, 0); }, true);
-    window.addEventListener('blur', function () { window.setTimeout(scheduleSync, 0); });
-  }
+  /* 划词不再临时改 content-visibility（v1.32.3）：
+     切 visible 会让占位高度变真实高度、松开再变回，表格/图片随之上下来回位移；
+     scrollTop 补偿只能稳住视口，稳不住元素在文档流里的绝对位置（用户看到“表格动了又恢复”）。
+     现在选择过程完全不改布局/滚动；content-visibility:auto 的离屏降载保持原样。 */
   function bindEditorScrollbar() {
     if (!editorScrollbarEl || !editorScrollThumb || editorScrollbarEl.getAttribute('data-bound')) return;
     editorScrollbarEl.setAttribute('data-bound', '1');
@@ -14267,7 +14146,6 @@
   function bindUI() {
     bindContextMenu();
     bindEditorScrollbar();
-    bindSelectionCv();
     applyActivityOrder();
     bindEditorNodePopover();
     bindDropImport();
@@ -16028,10 +15906,6 @@
       createDeferrer: createResizeDeferrer,
       isBusy: function () { return resizeBusy(); },
       stats: function () { return { catchUps: resizeCatchUps, pending: resizeDeferrer.pending() }; }
-    },
-    selectionCv: {
-      set: function (on) { setSelectionCv(!!on); },
-      active: function () { return selectCvOn; }
     },
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,

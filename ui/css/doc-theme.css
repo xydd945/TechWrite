@@ -466,20 +466,9 @@ article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1
   article#doc > figure.sf-fig::after, article#preview > figure.sf-fig::after{transform:none}
 }
 
-/* 划词期间必须让全部内容参与 layout：被 content-visibility:auto 跳过的块只有占位高度，
-   选区跨越/靠近文末时 Chromium 会按占位几何绘制高亮，出现“高亮框错位、越界、闪烁”。
-   只在「真的在拖选/键盘选区非空」时挂 body.doc-selecting（app.js 按下后移动超过阈值
-   才挂，普通单击不挂 —— 否则每次点击都会强制全量布局并让视口跳一下）。
-   注意：这里只把 content-visibility 转 visible，**不**清 contain-intrinsic-size：
-   `auto <长度>` 记住的“上次真实尺寸”要保留，选区清空切回 auto 时才不会重新按占位
-   高度排版（旧写法 `contain-intrinsic-size:none` 会让每点一次都跳一次）。 */
-body.doc-selecting article#doc figure, body.doc-selecting article#preview figure,
-body.doc-selecting article#doc table:not(.regmap-fields), body.doc-selecting article#preview table:not(.regmap-fields),
-body.doc-selecting article#doc pre, body.doc-selecting article#preview pre,
-body.doc-selecting article#doc .regmap, body.doc-selecting article#preview .regmap,
-body.doc-selecting article#doc .sf-math[data-display="1"], body.doc-selecting article#preview .sf-math[data-display="1"]{
-  content-visibility:visible;
-}
+/* 划词不改变任何块的 content-visibility（v1.32.3）：
+   切 visible 会把占位高度换成真实高度、松开再换回，表格/图片在文档流里来回位移；
+   scrollTop 补偿只能稳住视口，稳不住元素位置。这里保留离屏降载，选择过程零布局切换。 */
 
 /* 打印 / 分页必须内容完整：被跳过的块在分页时会按占位尺寸切页，这里逐条覆盖回 visible。 */
 @media print{
@@ -510,4 +499,14 @@ body.window-resizing article *::after{
   transition:none!important;
   animation:none!important;
   box-shadow:none!important;
+}
+
+/* 拉 sash 时冻结正文（v1.32.3）：app.js 在 >120KB 的文档上挂 body.sash-freeze。
+   拖拽期间面板宽度每帧变化，content-visibility:hidden 让正文子内容完全不参与 layout，
+   面板尺寸变化只重排空壳；JS 用 min-height 记住原高度避免滚动条跳动，松手移除类并
+   一次性恢复真实排版（见 app.js beginSashFreeze / endSashFreeze）。 */
+body.sash-freeze article#doc,
+body.sash-freeze article#preview{
+  content-visibility:hidden!important;
+  contain-intrinsic-size:none!important;
 }

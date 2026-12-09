@@ -72,6 +72,19 @@ window.SF.dock = (function () {
   var PANEL_MAP = {};
   PANELS.forEach(function (p) { PANEL_MAP[p.id] = p; });
 
+  /* v1.32.3：面板菜单的唯一事实源。menubar 不再维护自己的 PANELS 副本，
+     每次打开菜单都从这里读标题与显隐，避免勾选状态与停靠区不一致。 */
+  function publicPanels() {
+    return PANELS.filter(function (d) { return d.closable !== false; }).map(function (d) {
+      return { id: d.id, title: d.title, hidden: !panelOf(d.id) || !!state.hidden[d.id] };
+    });
+  }
+  function broadcastPanels() {
+    try {
+      if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('sf:panels-changed'));
+    } catch (err) { /* ignore */ }
+  }
+
   var GROUPS = {
     nav: { label: '导航', panels: ['files', 'outline', 'figures', 'annot'] },
     data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
@@ -646,6 +659,7 @@ window.SF.dock = (function () {
     updateToolbar();
     refreshMenus();
     scheduleSave(0);
+    broadcastPanels();
     return true;
   }
   function closePanel(id) {
@@ -654,6 +668,7 @@ window.SF.dock = (function () {
     if (!def || !panel) return false;
     if (def.closable === false) { toast('「' + def.title + '」不可关闭'); return false; }
     try { panel.api.close(); } catch (err) { warn('关闭 ' + id, err); return false; }
+    broadcastPanels();
     return true;
   }
   function groupFor(key) {
@@ -1921,6 +1936,9 @@ window.SF.dock = (function () {
     closePanel: closePanel,
     getLayoutSnapshot: getLayoutSnapshot,
     stats: stats,
+    /* v1.32.3：面板菜单取数（唯一事实源）与显隐查询 */
+    panelList: publicPanels,
+    isPanelOpen: function (id) { var p = panelOf(id); return !!p && !state.hidden[id]; },
     /* v1.31.0：编辑区组标签条状态（只读；qa/回归用，业务代码不要依赖） */
     editorHeader: function () { return { hidden: editorHeader.hidden, groupId: editorHeader.groupId }; },
     /* v1.32.0 D.3：会话内「刚被 × 关掉的浮窗」记录（只读；qa/回归用，业务代码不要依赖） */

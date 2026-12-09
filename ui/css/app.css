@@ -2566,3 +2566,15 @@ body.window-resizing *{transition:none!important;animation:none!important}
    两层滚动会导致终端滚轮/回滚跳到底（v1.29.5） */
 .dock-root .dv-split-view-container .dv-view-container > .dv-view{overflow:hidden}
 .dock-root #terminal-panel .terminal-instance .xterm-viewport{overscroll-behavior:contain}
+
+
+/* ---------- 界面字体与字号（v1.32.3） ----------
+   由 font-size.js 写入 CSS 变量；未设置时保持既有字号/字族。 */
+#tabbar,#sidebar,#rightbar,.menubar,.mb-pop,#statusbar,.settings-body,.reg-modal,
+.dock-root .dv-tab,.panel-head{font-family:var(--ui-font-family,var(--font-serif))}
+.mb-btn,.mb-pop .mb-item{font-size:var(--ui-menubar-font-size,13px)}
+.dock-root .dv-tab .dv-default-tab-content{font-size:var(--panel-title-font-size,12px)}
+.panel-head .ttl{font-size:var(--panel-title-font-size,12px)}
+#statusbar{font-size:var(--ui-font-size,12px)}
+.settings-body{font-size:var(--ui-font-size,13px)}
+.dock-tool{font-size:calc(var(--ui-font-size,12px) * .92)}
