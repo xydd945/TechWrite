@@ -420,6 +420,49 @@ fn spawn_custom(
     Ok(())
 }
 
+/// 内置 Xorg（随盘 Xming 6.9，Xorg 1.20）：VcXsrv 被策略拦截时的第二套实现。
+fn xorg_dir(dir: &Path) -> PathBuf {
+    dir.parent().map(|p| p.join("xorg")).unwrap_or_else(|| dir.join("xorg"))
+}
+
+fn spawn_xorg(
+    state: &XServerState,
+    exe: &Path,
+    dir: &Path,
+    log: &Path,
+    tmp: &Path,
+    port: u16,
+) -> Result<(), String> {
+    let display = port.saturating_sub(X_PORT);
+    let args: Vec<OsString> = [
+        OsString::from(format!(":{display}")),
+        OsString::from("-multiwindow"),
+        OsString::from("-ac"),
+        /* Xming 需要显式 screen；它不接受 -logfile，日志走 %TEMP%\Xming.N.log */
+        OsString::from("-screen"),
+        OsString::from("0"),
+        OsString::from("1920x1080x24"),
+    ]
+    .into_iter()
+    .collect();
+    let child = Command::new(exe)
+        .args(args)
+        .env("TEMP", tmp)
+        .env("TMP", tmp)
+        .current_dir(dir)
+        .spawn()
+        .map_err(|err| format!("内置 Xorg 启动失败：{err}"))?;
+    {
+        let mut inner = state.lock();
+        inner.child = Some(child);
+        inner.adopted_pid = None;
+        inner.port = port;
+        inner.binary = Some(exe.display().to_string());
+        inner.last_error = None;
+    }
+    Ok(())
+}
+
 fn spawn_vcxsrv(
     state: &XServerState,
     exe: &Path,
@@ -508,6 +551,37 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
                 Err(err) => {
                     state.stop();
                     state.lock().last_error = Some(err);
+                }
+            }
+        }
+    }
+
+    /* 内置 Xorg：公司策略拦 VcXsrv 时换实现，仍不依赖用户安装任何东西。 */
+    {
+        let xorg_dir = xorg_dir(&dir);
+        let xorg_exe = xorg_dir.join("Xming.exe");
+        if xorg_exe.is_file() {
+            let port = (X_PORT..=X_PORT_MAX)
+                .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
+            if let Some(port) = port {
+                match spawn_xorg(state, &xorg_exe, &xorg_dir, &log, &tmp, port) {
+                    Ok(()) if wait_listening(state, port) => {
+                        ACTIVE_PORT.store(port, Ordering::SeqCst);
+                        state.lock().last_error = None;
+                        let mut st = status(state);
+                        st.detail = format!("{}（内置 Xorg）", st.detail);
+                        crate::log_line(&format!("xserver: 内置 Xorg 启动成功 {}", st.detail));
+                        return Ok(st);
+                    }
+                    Ok(()) => {
+                        state.stop();
+                        state.lock().last_error =
+                            Some(format!("内置 Xorg 未监听 127.0.0.1:{port}"));
+                    }
+                    Err(err) => {
+                        state.stop();
+                        state.lock().last_error = Some(err);
+                    }
                 }
             }
         }
@@ -633,6 +707,8 @@ pub fn xserver_diagnose(
         Ok(dir) => {
             let exe = dir.join("vcxsrv.exe");
             checks.push(diag_item("内置 VcXsrv", exe.is_file(), exe.display().to_string()));
+            let xorg = xorg_dir(&dir).join("Xming.exe");
+            checks.push(diag_item("内置 Xorg", xorg.is_file(), xorg.display().to_string()));
         }
         Err(err) => checks.push(diag_item("资源目录", false, err)),
     }

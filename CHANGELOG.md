@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-12-09 · v1.32.8
+
+> 内置 Xorg：随包集成 Xorg（Xming 6.9 / Xorg 1.20）作为 VcXsrv 之外的第二套 X Server，无需用户安装；工具菜单去掉 X Server 项，右上角 X11 胶囊即唯一入口。
+
+- 新增（内置 Xorg）：`resources/xorg/` 随包携带 Xorg（Xming.exe + xkb/locale/DLL，约 7.7MB，GPLv2，COPYING 随目录）；启动链顺序为：复用本机已有 X Server → 自定义后端 → **内置 Xorg** → 内置 VcXsrv，前一步失败自动继续兜底。
+- 修复（Xorg 启动）：独立 TEMP/TMP 指向应用数据目录、显式 `-logfile`，避免受限环境写 `%TEMP%` 失败；成功后状态栏显示「（内置 Xorg）」。
+- 精简（菜单）：删除「工具 → 启动 / 停止 X Server」；X11 启停/状态统一由右上角胶囊承担，设置里的自定义后端/诊断保留为高级入口。
+- 诊断：`xserver_diagnose` 增加「内置 Xorg」存在性检查；失败原因仍持久化到 last_error。
+
 ## 2026-12-09 · v1.32.7
 
 > X Server 系统性增强：可配置后端 + 一键诊断 + 失败原因常显；公司云桌面拦截随盘 VcXsrv 时可指向 X410/Xming/WSLg。
