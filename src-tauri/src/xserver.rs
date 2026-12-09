@@ -131,20 +131,31 @@ pub fn port_listening() -> bool {
 
 /// 端口上跑的是不是 X Server：发一个最小的 X11 连接建立包（小端、协议 11.0、无 auth），
 /// 服务器会回 1 字节（1=成功，0=需要认证/失败）。非 X 协议的服务要么不应答、要么回垃圾。
-fn probe_x11(port: u16, timeout: Duration) -> bool {
+fn probe_x11_setup(port: u16, timeout: Duration) -> Option<u8> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else {
-        return false;
-    };
+    let mut stream = TcpStream::connect_timeout(&addr, timeout).ok()?;
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
     /* byte-order 'l' + pad + major 11 + minor 0 + auth-name 0 + auth-data 0 + pad */
     let setup: [u8; 12] = [b'l', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    if stream.write_all(&setup).is_err() {
-        return false;
-    }
+    stream.write_all(&setup).ok()?;
     let mut head = [0u8; 1];
-    matches!(stream.read_exact(&mut head), Ok(()) if head[0] == 0 || head[0] == 1)
+    match stream.read_exact(&mut head) {
+        Ok(()) if head[0] == 0 || head[0] == 1 => Some(head[0]),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+fn probe_x11(port: u16, timeout: Duration) -> bool {
+    probe_x11_setup(port, timeout).is_some()
+}
+
+/// 是否允许复用非 VcXsrv 的外部 X Server（MobaXterm / X410 等）。
+/// 公司云桌面常已有安全软件放行的 X Server，而随盘 VcXsrv 被策略拦截；
+/// 此时“复用它”比“硬起自己的”更可靠。设 TECHWRITER_XSERVER_ADOPT=0 可关闭。
+fn adopt_external_enabled() -> bool {
+    !matches!(std::env::var("TECHWRITER_XSERVER_ADOPT"), Ok(v) if v.trim() == "0")
 }
 
 /// 事件循环里读端口占用进程：`netstat -ano -p tcp`。
@@ -218,15 +229,23 @@ fn kill_pid_if_vcxsrv(pid: u32) {
 /// 复用已监听的 VcXsrv（必须确认是 vcxsrv.exe，避免把别人的 X Server 当成自己的）。
 fn find_adoptable() -> Option<(u16, Option<u32>)> {
     for port in X_PORT..=X_PORT_MAX {
-        if !probe_x11(port, PROBE_TIMEOUT) {
+        let Some(status) = probe_x11_setup(port, PROBE_TIMEOUT) else {
             continue;
-        }
+        };
         let pid = port_owner_pid(port);
         if pid.map(is_vcxsrv).unwrap_or(false) {
             return Some((port, pid));
         }
+        /* setup 回 1 = 服务器不需要认证，X11 转发可直接接上；回 0 需要 cookie，
+           复用也连不通，跳过。外部 X Server 不归本进程所有，停止时不会 kill。 */
+        if status == 1 && adopt_external_enabled() {
+            crate::log_line(&format!(
+                "xserver: 复用外部 X Server 127.0.0.1:{port}（非 VcXsrv；停止时不会结束它）"
+            ));
+            return Some((port, None));
+        }
         crate::log_line(&format!(
-            "xserver: 127.0.0.1:{port} 上有非 VcXsrv 的 X Server，跳过（不复用、不误杀）"
+            "xserver: 127.0.0.1:{port} 上的 X Server 不可复用（auth={status}，非 VcXsrv）"
         ));
     }
     None
@@ -387,7 +406,7 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
         }
         ACTIVE_PORT.store(port, Ordering::SeqCst);
         crate::log_line(&format!(
-            "xserver: 复用已监听的 VcXsrv（127.0.0.1:{port}，DISPLAY=:{}）",
+            "xserver: 复用已监听的 X Server（127.0.0.1:{port}，DISPLAY=:{}）",
             port - X_PORT
         ));
         return Ok(status(state));
@@ -435,6 +454,19 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
             );
             state.stop();
         }
+    }
+    /* 内置 VcXsrv 全部失败：本机可能已有可用的外部 X Server（MobaXterm / X410 等）。
+       再扫一遍端口，能复用就复用，避免“MobaXterm 能用、本应用起不来”。 */
+    if let Some((port, pid)) = find_adoptable() {
+        {
+            let mut inner = state.lock();
+            inner.adopted_pid = pid;
+            inner.port = port;
+            inner.child = None;
+            inner.binary = None;
+        }
+        ACTIVE_PORT.store(port, Ordering::SeqCst);
+        return Ok(status(state));
     }
     Err(last_detail)
 }
@@ -584,6 +616,25 @@ mod tests {
         assert!(
             probe_x11(port, Duration::from_millis(500)),
             "X11 建立包得到应答应判定成功"
+        );
+        let _ = task.join();
+    }
+
+    #[test]
+    fn probe_reports_auth_required_setup_reply() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let task = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 12];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(&[0u8]);
+            }
+        });
+        assert_eq!(
+            probe_x11_setup(port, Duration::from_millis(500)),
+            Some(0),
+            "auth 必需（回 0）也必须识别为 X Server，只是不复用"
         );
         let _ = task.join();
     }
