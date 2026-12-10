@@ -55,6 +55,8 @@ Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath
 Get-FileHash .\TechWriter_1.34.0_x64-setup.exe, .\TechWriter_1.34.0_x64-portable.zip -Algorithm SHA256
 ```
 
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.34.0>（安装版 / 便携版 / `SHA256SUMS-v1.34.0.txt` 三个资产，字节数与上面一致）。
+
 上一个已发布版本 **v1.33.0**（2026-12-10，交付链增强 4 项）的体积与 SHA256 见 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
