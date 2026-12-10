@@ -9,7 +9,7 @@ window.SF = window.SF || {};
 
   var MENUS = [
     {
-      label: '文件',
+      label: '文件', accel: 'F',
       items: [
         { id: 'open-folder', label: '打开文件夹…', title: '选择工作区文件夹', run: function () { clickId('btn-open-folder'); } },
         { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
@@ -18,7 +18,7 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '编辑',
+      label: '编辑', accel: 'E',
       items: [
         { id: 'undo', label: '撤销', title: 'Ctrl+Z', run: function () { exec('undo'); } },
         { id: 'redo', label: '重做', title: 'Ctrl+Y', run: function () { exec('redo'); } },
@@ -27,7 +27,7 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '视图',
+      label: '视图', accel: 'V',
       items: [
         { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得', run: function () { setView('wysiwyg'); } },
         { id: 'view-source', label: '源码视图', title: 'Markdown 源码', run: function () { setView('source'); } },
@@ -43,15 +43,17 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '布局',
+      label: '布局', accel: 'L',
       items: [
         { id: 'reset', label: '重置布局', title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
         { id: 'maximize', label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
-        { id: 'float', label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } }
+        { id: 'float', label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
+        { sep: true },
+        { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / 计算器面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
       ]
     },
     {
-      label: '工具',
+      label: '工具', accel: 'T',
       items: [
         { id: 'calc', label: '程序员计算器…', title: '进制 / 位运算', run: function () { clickId('btn-calc'); } },
         { id: 'x11', label: '启动 / 停止 X Server', title: '内置 X Server（DISPLAY=:0，localhost:6000）', run: toggleX11 },
@@ -60,7 +62,7 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '帮助',
+      label: '帮助', accel: 'H',
       items: [
         { id: 'help', label: '帮助与关于', title: '快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制', run: function () { clickId('btn-help'); } }
       ]
@@ -84,7 +86,7 @@ window.SF = window.SF || {};
   function exec(cmd) { try { document.execCommand(cmd); } catch (e) { /* noop */ } }
 
   function themeItems() {
-    var list = (window.SF && SF.THEMES) || [{ id: 'light', label: '亮色' }, { id: 'dark', label: '暗夜' }, { id: 'reading', label: '阅读' }];
+    var list = (window.SF && SF.THEMES) || [{ id: 'dark-modern', label: 'Dark Modern' }, { id: 'light-modern', label: 'Light Modern' }];
     return list.map(function (t) {
       return { id: 'theme-' + t.id, label: t.label, run: function () { setTheme(t.id); } };
     });
@@ -223,7 +225,7 @@ window.SF = window.SF || {};
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mb-btn';
-      btn.textContent = menu.label;
+      btn.textContent = menu.label + (menu.accel ? '(' + menu.accel + ')' : '');
       btn.setAttribute('aria-haspopup', 'true');
       btn.setAttribute('aria-expanded', 'false');
       btn.addEventListener('click', function (e) {

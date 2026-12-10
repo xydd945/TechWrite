@@ -1,0 +1,1091 @@
+/* TechWriter — pdf.js 自绘 PDF 查看器。
+ *
+ * 为什么不用 Chromium 内嵌 <iframe> 阅读器：Tauri 的 asset 协议不提供 Range
+ * 响应，内嵌阅读器会白屏；而且 iframe 内部不可编程，应用里的查找组件拿不到
+ * 全文。这里用 pdf.js 自己画 canvas + 文本层：
+ *   - 页面按视口懒渲染（IntersectionObserver，前后各预渲染约 800px），
+ *     页数多时不会一次性画完所有页；
+ *   - 文本层用 pdfjsLib.renderTextLayer 摆放透明 span，搜索在页文本字符串上
+ *     做匹配，命中后把对应 span 的局部文字包进 .pdf-hit，滚动到眼前；
+ *   - canvas 按 devicePixelRatio 放大，CSS 尺寸仍用逻辑像素，HiDPI 不糊。
+ *
+ * 本文件是 classic script（无模块/无打包器），只通过 window.SF.pdf 暴露
+ * create()。pdfjsLib 由 vendor/pdfjs/pdf.min.js 提供。
+ *
+ * 异步搜索约定：文本提取在文档打开后后台预取；若 search() 调用时还没提取完，
+ * 先同步返回 {count:0, index:-1}，提取完成后自动补算，并通过实例上的
+ * onResultsChanged({count, index, query, error}) 通知一次（可选实现）。
+ */
+window.SF = window.SF || {};
+
+window.SF.pdf = (function () {
+  'use strict';
+
+  /* 资源基准目录：取本脚本自身地址里的 ui/ 目录，而不是页面目录。
+     这样测试页放在仓库外层 .tmp-build/ 时也能定位到 ui/vendor/pdfjs/。 */
+  var APP_BASE = (function () {
+    try {
+      var src = document.currentScript && document.currentScript.src;
+      if (src) {
+        var m = /^(.*\/)js\/[^/]*$/.exec(src);
+        if (m) return m[1];
+        return src.replace(/[^/]*$/, '');
+      }
+    } catch (err) { /* 忽略：退回文档目录 */ }
+    return document.baseURI;
+  })();
+
+  var WORKER_REL = 'vendor/pdfjs/pdf.worker.min.js';
+  var CMAP_REL = 'vendor/pdfjs/cmaps/';
+  var FONT_REL = 'vendor/pdfjs/standard_fonts/';
+
+  var MIN_SCALE = 0.25;
+  var MAX_SCALE = 4;
+  var PAGE_GAP = 18;
+  var MAX_MATCHES = 20000;
+
+  var WORKER_SETUP = null;
+  var WORKER_BLOB = '';
+
+  function vendorUrl(rel) {
+    try { return new URL(rel, APP_BASE).href; } catch (err) { return APP_BASE + rel; }
+  }
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function h(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function isAbortError(err) {
+    if (!err) return false;
+    return err.name === 'AbortException' ||
+      err.name === 'RenderingCancelledException' ||
+      /cancelled|canceled|destroyed/i.test(String(err.message || ''));
+  }
+
+  function readBytesXHR(url, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      var timer = 0;
+      var settled = false;
+      function finish(ok, value) {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (ok) resolve(value);
+        else reject(value);
+      }
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = function () {
+        if (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) finish(true, xhr.response);
+        else finish(false, new Error('HTTP ' + xhr.status));
+      };
+      xhr.onerror = function () { finish(false, new Error('读取失败：' + url)); };
+      /* file:// 下 Chromium 的 XHR 可能既不 load 也不 error，必须有超时兜底。 */
+      timer = setTimeout(function () {
+        try { xhr.abort(); } catch (err) {}
+        finish(false, new Error('读取超时：' + url));
+      }, timeoutMs || 3000);
+      xhr.send();
+    });
+  }
+
+  /* pdf.js worker 选址：
+     - 正常 Web/asset 协议：workerSrc 指向 ui/vendor/pdfjs 下的真实文件；
+     - file://：Chromium 的 fetch(file://) 会挂起，new Worker(file://) 也不可用；
+       改用 XHR 读 worker 脚本（--allow-file-access-from-files 下可读）包成 blob；
+       若 XHR 也失败，就交给 pdf.js 的 fake worker（它用 <script> 加载同一地址）。 */
+  function setupWorker() {
+    if (WORKER_SETUP) return WORKER_SETUP;
+    WORKER_SETUP = new Promise(function (resolve) {
+      var lib = window.pdfjsLib;
+      if (!lib) { resolve(); return; }
+      var src = vendorUrl(WORKER_REL);
+      if (location.protocol !== 'file:') {
+        lib.GlobalWorkerOptions.workerSrc = src;
+        resolve();
+        return;
+      }
+      readBytesXHR(src).then(function (buffer) {
+        if (!WORKER_BLOB) {
+          WORKER_BLOB = URL.createObjectURL(new Blob([buffer], { type: 'text/javascript' }));
+        }
+        lib.GlobalWorkerOptions.workerSrc = WORKER_BLOB;
+        resolve();
+      }).catch(function () {
+        lib.GlobalWorkerOptions.workerSrc = src;
+        resolve();
+      });
+    });
+    return WORKER_SETUP;
+  }
+
+  function create(container, opts) {
+    opts = opts || {};
+    var title = opts.title || 'PDF';
+
+    var root = h('div', 'pdf-viewer');
+    root.setAttribute('role', 'region');
+    root.setAttribute('aria-label', 'PDF 阅读器：' + title);
+    root.tabIndex = -1;
+
+    /* ---------- 工具条 ---------- */
+    var bar = h('div', 'pdfv-bar');
+    var titleEl = h('div', 'pdfv-title', title);
+    titleEl.title = title;
+    bar.appendChild(titleEl);
+
+    var navGroup = h('div', 'pdfv-group');
+    var prevPageBtn = h('button', 'pdfv-btn', '‹');
+    prevPageBtn.type = 'button';
+    prevPageBtn.title = '上一页';
+    prevPageBtn.setAttribute('aria-label', '上一页');
+    var pageBox = h('span', 'pdfv-pagebox');
+    var pageInput = document.createElement('input');
+    pageInput.className = 'pdfv-page-input';
+    pageInput.type = 'text';
+    pageInput.inputMode = 'numeric';
+    pageInput.value = '-';
+    pageInput.disabled = true;
+    pageInput.setAttribute('aria-label', '当前页码，回车跳转');
+    var totalEl = h('span', 'pdfv-total', '/ -');
+    pageBox.appendChild(pageInput);
+    pageBox.appendChild(totalEl);
+    var nextPageBtn = h('button', 'pdfv-btn', '›');
+    nextPageBtn.type = 'button';
+    nextPageBtn.title = '下一页';
+    nextPageBtn.setAttribute('aria-label', '下一页');
+    navGroup.appendChild(prevPageBtn);
+    navGroup.appendChild(pageBox);
+    navGroup.appendChild(nextPageBtn);
+    bar.appendChild(navGroup);
+
+    var zoomGroup = h('div', 'pdfv-group');
+    var zoomOutBtn = h('button', 'pdfv-btn', '−');
+    zoomOutBtn.type = 'button';
+    zoomOutBtn.title = '缩小';
+    zoomOutBtn.setAttribute('aria-label', '缩小');
+    var zoomLabel = h('span', 'pdfv-zoom', '100%');
+    var zoomInBtn = h('button', 'pdfv-btn', '+');
+    zoomInBtn.type = 'button';
+    zoomInBtn.title = '放大';
+    zoomInBtn.setAttribute('aria-label', '放大');
+    var fitBtn = h('button', 'pdfv-btn pdfv-fit', '适应宽度');
+    fitBtn.type = 'button';
+    fitBtn.title = '适应宽度';
+    zoomGroup.appendChild(zoomOutBtn);
+    zoomGroup.appendChild(zoomLabel);
+    zoomGroup.appendChild(zoomInBtn);
+    zoomGroup.appendChild(fitBtn);
+    bar.appendChild(zoomGroup);
+
+    var openBtn = h('button', 'pdfv-btn pdfv-open', '用系统程序打开');
+    openBtn.type = 'button';
+    openBtn.title = '交给系统默认 PDF 程序打开';
+    bar.appendChild(openBtn);
+
+    /* ---------- 滚动区 ---------- */
+    var scroller = h('div', 'pdfv-scroll');
+    scroller.tabIndex = 0;
+    scroller.setAttribute('aria-label', 'PDF 页面滚动区');
+    var pagesEl = h('div', 'pdfv-pages');
+    var statusEl = h('div', 'pdfv-status');
+    scroller.appendChild(pagesEl);
+    scroller.appendChild(statusEl);
+
+    root.appendChild(bar);
+    root.appendChild(scroller);
+    container.appendChild(root);
+
+    var state = {
+      destroyed: false,
+      doc: null,
+      loading: null,
+      retried: false,
+      numPages: 0,
+      baseSize: null,
+      scale: 1,
+      fitMode: true,
+      pageStates: [],
+      observer: null,
+      resizeObserver: null,
+      currentPage: 0,
+      textPromise: null,
+      readyPages: 0,
+      allTextReady: false,
+      textError: null,
+      search: null,
+      searchSeq: 0,
+      pendingSeq: 0
+    };
+
+    var inst = {
+      kind: 'pdf',
+      el: root,
+      /* 仅在 search() 因文本未提取完而先返回 0/-1 时补发一次。 */
+      onResultsChanged: null,
+      destroy: destroy,
+      search: search,
+      next: next,
+      prev: prev,
+      clear: clear,
+      focus: focus,
+      /* 供大纲书签跳页与页码联动使用（两处都按 1-based 页码，与 UI 页码框一致）。 */
+      goToPage: goToPage,
+      getPage: function () { return state.currentPage + 1; },
+      /* 书签目录：大纲面板在 PDF 上下文里用它，不走后端解析也不再读文件。 */
+      getOutline: getOutline,
+      onPageChanged: null,
+      /* 文档解析完成（第一页就绪）后触发一次：大纲面板靠它补读书签，
+         否则查看器实例先有、doc 后到，书签会读到空文档。 */
+      onDocumentReady: null
+    };
+
+    /* ---------- 工具函数 ---------- */
+    function setStatus(text, hidden) {
+      if (text != null) statusEl.textContent = text;
+      statusEl.hidden = !!hidden;
+    }
+    function showFail(err) {
+      var msg = err && err.message ? err.message : String(err || '未知错误');
+      statusEl.className = 'pdfv-status pdfv-failed';
+      statusEl.hidden = false;
+      statusEl.textContent = '';
+      statusEl.appendChild(h('div', 'pdfv-error-title', 'PDF 预览加载失败'));
+      statusEl.appendChild(h('div', 'pdfv-error-msg', msg));
+      if (typeof opts.onNeedSystemOpen === 'function') {
+        var open = h('button', 'pdfv-btn', '用系统程序打开');
+        open.type = 'button';
+        open.addEventListener('click', function () { opts.onNeedSystemOpen(); });
+        statusEl.appendChild(open);
+      }
+      pageInput.disabled = true;
+      prevPageBtn.disabled = true;
+      nextPageBtn.disabled = true;
+    }
+
+    function openSystem() {
+      if (typeof opts.onNeedSystemOpen === 'function') {
+        try { opts.onNeedSystemOpen(); } catch (err) { /* 调用方自己处理提示 */ }
+      }
+    }
+    openBtn.addEventListener('click', openSystem);
+    prevPageBtn.addEventListener('click', function () { stepPage(-1); });
+    nextPageBtn.addEventListener('click', function () { stepPage(1); });
+    pageInput.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      goToPage(pageInput.value);
+      pageInput.blur();
+    });
+    pageInput.addEventListener('blur', function () {
+      if (state.pageStates.length) pageInput.value = String(state.currentPage + 1);
+    });
+    zoomOutBtn.addEventListener('click', function () {
+      state.fitMode = false;
+      applyScale(state.scale / 1.15);
+    });
+    zoomInBtn.addEventListener('click', function () {
+      state.fitMode = false;
+      applyScale(state.scale * 1.15);
+    });
+    fitBtn.addEventListener('click', function () { fitToWidth(); });
+
+    function updateZoomLabel() {
+      zoomLabel.textContent = Math.round(state.scale * 100) + '%';
+    }
+
+    function buildPageShells() {
+      pagesEl.innerHTML = '';
+      state.pageStates = [];
+      var fragment = document.createDocumentFragment();
+      var base = state.baseSize || { width: 612, height: 792 };
+      for (var i = 0; i < state.numPages; i += 1) {
+        var shell = h('div', 'pdfv-page');
+        shell.setAttribute('data-page', String(i + 1));
+        shell.setAttribute('aria-label', '第 ' + (i + 1) + ' 页');
+        shell.style.width = Math.ceil(base.width * state.scale) + 'px';
+        shell.style.height = Math.ceil(base.height * state.scale) + 'px';
+        fragment.appendChild(shell);
+        state.pageStates.push({
+          index: i,
+          el: shell,
+          baseWidth: base.width,
+          baseHeight: base.height,
+          textContent: null,
+          textPromise: null,
+          textError: null,
+          items: null,
+          starts: null,
+          pageText: '',
+          canvas: null,
+          textLayer: null,
+          textDivs: [],
+          painted: {},
+          rendered: false,
+          rendering: false,
+          renderPromise: null,
+          renderTask: null,
+          epoch: 0
+        });
+      }
+      pagesEl.appendChild(fragment);
+    }
+
+    function syncShellSize(st) {
+      var w = st.baseWidth || (state.baseSize && state.baseSize.width) || 612;
+      var ht = st.baseHeight || (state.baseSize && state.baseSize.height) || 792;
+      st.el.style.width = Math.ceil(w * state.scale) + 'px';
+      st.el.style.height = Math.ceil(ht * state.scale) + 'px';
+    }
+
+    function layoutPages() {
+      for (var i = 0; i < state.pageStates.length; i += 1) syncShellSize(state.pageStates[i]);
+    }
+
+    /* 用滚动位置反查当前页：以视口上方 1/3 处作为探针，按页顶坐标二分。 */
+    function pageAtScroll() {
+      var list = state.pageStates;
+      if (!list.length) return 0;
+      var probe = scroller.scrollTop + Math.min(120, scroller.clientHeight * 0.3);
+      var lo = 0;
+      var hi = list.length - 1;
+      var ans = 0;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (list[mid].el.offsetTop <= probe) { ans = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      return ans;
+    }
+
+    function pageRatio(index) {
+      var st = state.pageStates[index];
+      if (!st) return 0;
+      var height = Math.max(1, st.el.offsetHeight);
+      return clamp((scroller.scrollTop - st.el.offsetTop + 12) / height, 0, 1);
+    }
+
+    function restoreScroll(index, ratio) {
+      var st = state.pageStates[index];
+      if (!st) return;
+      scroller.scrollTop = Math.max(0, st.el.offsetTop + ratio * st.el.offsetHeight - 12);
+    }
+
+    function updateCurrentPage() {
+      if (!state.pageStates.length) return;
+      var index = pageAtScroll();
+      var changed = index !== state.currentPage;
+      state.currentPage = index;
+      if (document.activeElement !== pageInput) pageInput.value = String(index + 1);
+      if (changed && typeof inst.onPageChanged === 'function') inst.onPageChanged(index + 1);
+    }
+
+    function goToPage(number) {
+      if (!state.pageStates.length) return;
+      var n = parseInt(number, 10);
+      if (!isFinite(n)) return;
+      n = clamp(n - 1, 0, state.pageStates.length - 1);
+      var st = state.pageStates[n];
+      scroller.scrollTop = Math.max(0, st.el.offsetTop - 8);
+      state.currentPage = n;
+      pageInput.value = String(n + 1);
+      renderPage(n);
+      if (typeof inst.onPageChanged === 'function') inst.onPageChanged(n + 1);
+    }
+
+    /* 书签目录（PDF outline）：pdf.js 已经解析好树结构，这里只把目标解析成页码。
+    /* 书签目录（PDF outline）：pdf.js 已经解析好树结构，这里只把目标解析成页码。
+       dest 有两种形态：字符串（命名目标，要 getDestination 展开）与数组（显式目标，
+       数组首元素才是页引用——数字是页索引，{num,gen} 要 getPageIndex）。
+       返回扁平的 {title, depth, page}，depth 从 0 起、page 为 1-based；
+       目标解析不了的条目 page 记 0，仍保留在目录里。
+       noPages=true 时只取标题与层级（页码解析异常时的降级路径）。 */
+    function getOutline(noPages) {
+      var doc = state.doc;
+      if (!doc || typeof doc.getOutline !== 'function') return Promise.resolve([]);
+
+      function pageFromRef(ref) {
+        if (ref == null) return 0;
+        if (typeof ref === 'number') return ref + 1;
+        if (typeof ref !== 'object') return 0;
+        return Promise.resolve()
+          .then(function () { return doc.getPageIndex(ref); })
+          .then(function (index) { return index + 1; }, function () { return 0; });
+      }
+
+      function pageOf(dest) {
+        if (noPages || dest == null) return 0;
+        var resolved;
+        try {
+          resolved = Array.isArray(dest) ? Promise.resolve(dest) : Promise.resolve(doc.getDestination(dest));
+        } catch (err) {
+          return 0;
+        }
+        return resolved.then(function (arr) {
+          if (!arr) return 0;
+          return pageFromRef(Array.isArray(arr) ? arr[0] : arr);
+        }, function () { return 0; });
+      }
+
+      var flat = [];
+      function walk(list, depth) {
+        var items = Array.isArray(list) ? list : [];
+        return items.reduce(function (chain, item) {
+          return chain.then(function () {
+            return Promise.resolve(pageOf(item && item.dest)).then(function (page) {
+              flat.push({
+                title: String((item && item.title) || '').replace(/\s+/g, ' ').trim(),
+                depth: depth,
+                page: page
+              });
+              if (item && item.items && item.items.length) return walk(item.items, depth + 1);
+              return null;
+            });
+          });
+        }, Promise.resolve());
+      }
+
+      return Promise.resolve()
+        .then(function () { return doc.getOutline(); })
+        .then(function (outline) { return walk(outline, 0); })
+        .then(function () { return flat; })
+        .catch(function (err) {
+          if (window.console && console.warn) console.warn('[pdf] 书签读取失败：', err);
+          return [];
+        });
+    }
+
+    function stepPage(delta) {      if (!state.pageStates.length) return;
+      var index = clamp(pageAtScroll() + delta, 0, state.pageStates.length - 1);
+      goToPage(index + 1);
+    }
+
+    /* ---------- 页面渲染 ---------- */
+    function invalidateRenders() {
+      for (var i = 0; i < state.pageStates.length; i += 1) {
+        var st = state.pageStates[i];
+        st.epoch += 1;
+        if (st.renderTask) {
+          try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
+          st.renderTask = null;
+        }
+        if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
+        if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
+        st.canvas = null;
+        st.textLayer = null;
+        st.textDivs = [];
+        st.painted = {};
+        st.rendered = false;
+        st.rendering = false;
+        st.renderPromise = null;
+      }
+    }
+
+    function cacheText(st, textContent) {
+      if (st.textContent) return;
+      var rawItems = textContent.items || [];
+      var items = [];
+      var starts = [];
+      var parts = [];
+      var offset = 0;
+      for (var i = 0; i < rawItems.length; i += 1) {
+        var raw = rawItems[i];
+        if (typeof raw.str !== 'string') continue;
+        items.push({ str: raw.str, hasEOL: !!raw.hasEOL });
+        starts.push(offset);
+        parts.push(raw.str);
+        offset += raw.str.length;
+        /* 只在 pdf.js 标记换行处插入分隔符：中文 PDF 的 text item 常常
+           一字一段，若每段都插 \n，跨段的词组就永远搜不到。 */
+        if (raw.hasEOL) {
+          parts.push('\n');
+          offset += 1;
+        }
+      }
+      st.textContent = textContent;
+      st.items = items;
+      st.starts = starts;
+      st.pageText = parts.join('');
+    }
+
+    function getPageText(st) {
+      if (st.textContent) return Promise.resolve(st.textContent);
+      if (st.textPromise) return st.textPromise;
+      if (!state.doc) return Promise.reject(new Error('PDF 尚未加载'));
+      st.textPromise = state.doc.getPage(st.index + 1).then(function (page) {
+        return page.getTextContent();
+      }).then(function (textContent) {
+        cacheText(st, textContent);
+        return textContent;
+      });
+      return st.textPromise;
+    }
+
+    /* 后台预取全页文本：3 条串行链并发，每几页让出一次主线程。 */
+    function startTextPrefetch() {
+      if (state.textPromise || !state.doc) return state.textPromise;
+      state.textPromise = (function () {
+        var nextIndex = 0;
+        var total = state.numPages;
+        function worker() {
+          if (state.destroyed || nextIndex >= total) return Promise.resolve();
+          var index = nextIndex;
+          nextIndex += 1;
+          var st = state.pageStates[index];
+          return getPageText(st).then(function () {
+            state.readyPages += 1;
+            if (index % 4 === 3) {
+              return new Promise(function (resolve) { setTimeout(resolve, 0); });
+            }
+          }).catch(function (err) {
+            if (!st.textError) st.textError = err;
+            state.readyPages += 1;
+          }).then(worker);
+        }
+        var workers = [worker(), worker(), worker()];
+        return Promise.all(workers).then(function () {
+          if (state.destroyed) return;
+          state.allTextReady = true;
+          finishPendingSearch();
+        });
+      })();
+      return state.textPromise;
+    }
+
+    function renderPage(index) {
+      var st = state.pageStates[index];
+      if (!st || state.destroyed || !state.doc) return Promise.resolve();
+      if (st.rendered) return Promise.resolve();
+      if (st.renderPromise) return st.renderPromise;
+      var epoch = st.epoch;
+      st.rendering = true;
+      st.renderPromise = state.doc.getPage(index + 1).then(function (page) {
+        if (state.destroyed || epoch !== st.epoch) return null;
+        var baseViewport = page.getViewport({ scale: 1 });
+        st.baseWidth = baseViewport.width;
+        st.baseHeight = baseViewport.height;
+        syncShellSize(st);
+        var viewport = page.getViewport({ scale: state.scale });
+        var canvas = document.createElement('canvas');
+        canvas.className = 'pdfv-canvas';
+        var ratio = Math.max(1, window.devicePixelRatio || 1);
+        canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
+        canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
+        canvas.style.width = viewport.width + 'px';
+        canvas.style.height = viewport.height + 'px';
+        var context = canvas.getContext('2d');
+        var task = page.render({
+          canvasContext: context,
+          viewport: viewport,
+          transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null
+        });
+        st.renderTask = task;
+        return task.promise.then(function () {
+          if (state.destroyed || epoch !== st.epoch) return null;
+          st.el.appendChild(canvas);
+          st.canvas = canvas;
+          return buildTextLayer(st, page, viewport, epoch);
+        });
+      }).then(function () {
+        if (state.destroyed || epoch !== st.epoch) return;
+        st.rendered = true;
+        st.rendering = false;
+        st.renderPromise = null;
+        st.renderTask = null;
+      }).catch(function (err) {
+        if (state.destroyed || epoch !== st.epoch || isAbortError(err)) return;
+        st.rendered = false;
+        st.rendering = false;
+        st.renderPromise = null;
+        st.renderTask = null;
+        showPageError(st, err);
+      });
+      return st.renderPromise;
+    }
+
+    function buildTextLayer(st, page, viewport, epoch) {
+      return getPageText(st).then(function (textContent) {
+        if (state.destroyed || epoch !== st.epoch) return null;
+        var layer = h('div', 'textLayer');
+        layer.style.width = viewport.width + 'px';
+        layer.style.height = viewport.height + 'px';
+        /* pdf.js 3.11 的 renderTextLayer 会校验 --scale-factor 与 viewport.scale
+           一致，否则在控制台报错；容器自身带上该变量。 */
+        layer.style.setProperty('--scale-factor', String(viewport.scale));
+        var divs = [];
+        st.textLayer = layer;
+        st.textDivs = divs;
+        st.el.appendChild(layer);
+        var task = window.pdfjsLib.renderTextLayer({
+          textContentSource: textContent,
+          container: layer,
+          viewport: viewport,
+          textDivs: divs,
+          textContentItemsStr: []
+        });
+        return task.promise.then(function () {
+          if (state.destroyed || epoch !== st.epoch) return;
+          paintPageHighlights(st.index);
+        });
+      }).catch(function (err) {
+        if (state.destroyed || epoch !== st.epoch || isAbortError(err)) return;
+        showPageError(st, err);
+      });
+    }
+
+    function showPageError(st, err) {
+      if (!st || !st.el) return;
+      if (st.el.querySelector('.pdfv-page-error')) return;
+      var box = h('div', 'pdfv-page-error');
+      box.textContent = '第 ' + (st.index + 1) + ' 页渲染失败：' +
+        (err && err.message ? err.message : String(err));
+      st.el.appendChild(box);
+    }
+
+    /* ---------- 懒渲染 ---------- */
+    function renderNearby() {
+      if (!state.pageStates.length) return;
+      var top = scroller.scrollTop;
+      var bottom = top + scroller.clientHeight;
+      for (var i = 0; i < state.pageStates.length; i += 1) {
+        var st = state.pageStates[i];
+        var pageTop = st.el.offsetTop;
+        var pageBottom = pageTop + st.el.offsetHeight;
+        if (pageBottom >= top - 800 && pageTop <= bottom + 800) renderPage(i);
+      }
+    }
+
+    function startObserver() {
+      if (!('IntersectionObserver' in window)) {
+        renderNearby();
+        return;
+      }
+      state.observer = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i += 1) {
+          if (!entries[i].isIntersecting) continue;
+          var index = parseInt(entries[i].target.getAttribute('data-page'), 10) - 1;
+          if (index >= 0) renderPage(index);
+        }
+      }, { root: scroller, rootMargin: '800px 0px' });
+      for (var j = 0; j < state.pageStates.length; j += 1) {
+        state.observer.observe(state.pageStates[j].el);
+      }
+    }
+
+    var scrollRaf = 0;
+    function onScroll() {
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(function () {
+        scrollRaf = 0;
+        updateCurrentPage();
+        if (!state.observer) renderNearby();
+      });
+    }
+
+    function applyScale(nextScale) {
+      if (!state.baseSize) return;
+      var index = pageAtScroll();
+      var ratio = pageRatio(index);
+      state.scale = Math.round(clamp(nextScale, MIN_SCALE, MAX_SCALE) * 1000) / 1000;
+      layoutPages();
+      invalidateRenders();
+      restoreScroll(index, ratio);
+      updateZoomLabel();
+      updateCurrentPage();
+      renderNearby();
+    }
+
+    function fitToWidth() {
+      state.fitMode = true;
+      if (!state.baseSize) return;
+      var width = scroller.clientWidth;
+      if (!width) return; /* 图层还没插进文档；ResizeObserver 会再触发 */
+      var available = Math.max(120, width - 48);
+      applyScale(available / state.baseSize.width);
+    }
+
+    function onResize() {
+      if (state.destroyed || !state.doc || !state.fitMode || !state.baseSize) return;
+      var width = scroller.clientWidth;
+      if (!width) return;
+      var next = clamp((width - 48) / state.baseSize.width, MIN_SCALE, MAX_SCALE);
+      if (Math.abs(next - state.scale) < 0.01) return;
+      applyScale(next);
+    }
+
+    /* ---------- 搜索高亮 ---------- */
+    function clearPaintedAll() {
+      for (var i = 0; i < state.pageStates.length; i += 1) restorePageText(state.pageStates[i]);
+    }
+
+    function restorePageText(st) {
+      if (!st.textDivs || !st.items) return;
+      var keys = Object.keys(st.painted);
+      for (var i = 0; i < keys.length; i += 1) {
+        var index = parseInt(keys[i], 10);
+        var div = st.textDivs[index];
+        var item = st.items[index];
+        if (div && item) div.textContent = item.str;
+      }
+      st.painted = {};
+    }
+
+    function paintItem(div, text, ranges) {
+      div.textContent = '';
+      ranges.sort(function (a, b) { return a.start - b.start; });
+      var pos = 0;
+      for (var i = 0; i < ranges.length; i += 1) {
+        var range = ranges[i];
+        var start = Math.max(pos, range.start);
+        var end = Math.max(start, range.end);
+        if (start > pos) div.appendChild(document.createTextNode(text.slice(pos, start)));
+        if (end > start) {
+          var hit = h('span', 'pdf-hit', text.slice(start, end));
+          hit.setAttribute('data-pdf-hit', String(range.match));
+          div.appendChild(hit);
+        }
+        pos = Math.max(pos, end);
+      }
+      if (pos < text.length) div.appendChild(document.createTextNode(text.slice(pos)));
+    }
+
+    /* 一个命中可能横跨多个 text item：逐 item 求交集，分别包 span。 */
+    function paintPageHighlights(pageIndex) {
+      var st = state.pageStates[pageIndex];
+      var searchState = state.search;
+      if (!st || !st.textDivs || !st.textDivs.length || !st.items) return;
+      restorePageText(st);
+      var hits = searchState && searchState.byPage[pageIndex];
+      if (!hits || !hits.length) return;
+
+      var rangesByItem = {};
+      for (var m = 0; m < hits.length; m += 1) {
+        var match = hits[m];
+        for (var i = 0; i < st.items.length; i += 1) {
+          var itemStart = st.starts[i];
+          var itemEnd = itemStart + st.items[i].str.length;
+          if (itemEnd <= match.start) continue;
+          if (itemStart >= match.end) break;
+          var start = Math.max(match.start, itemStart) - itemStart;
+          var end = Math.min(match.end, itemEnd) - itemStart;
+          if (end > start) {
+            if (!rangesByItem[i]) rangesByItem[i] = [];
+            rangesByItem[i].push({ start: start, end: end, match: match.index });
+          }
+        }
+      }
+
+      var keys = Object.keys(rangesByItem);
+      for (var k = 0; k < keys.length; k += 1) {
+        var itemIndex = parseInt(keys[k], 10);
+        var div = st.textDivs[itemIndex];
+        var item = st.items[itemIndex];
+        if (!div || !item || !item.str) continue;
+        paintItem(div, item.str, rangesByItem[keys[k]]);
+        st.painted[itemIndex] = true;
+      }
+    }
+
+    function paintAllHighlights() {
+      clearPaintedAll();
+      for (var i = 0; i < state.pageStates.length; i += 1) paintPageHighlights(i);
+    }
+
+    function applyCurrentClass() {
+      var s = state.search;
+      var previous = root.querySelectorAll('.pdf-hit.current');
+      for (var i = 0; i < previous.length; i += 1) previous[i].classList.remove('current');
+      if (!s || s.index < 0) return;
+      var hits = root.querySelectorAll('.pdf-hit[data-pdf-hit="' + s.index + '"]');
+      for (var j = 0; j < hits.length; j += 1) hits[j].classList.add('current');
+    }
+
+    function ensurePageRendered(index) {
+      var st = state.pageStates[index];
+      if (!st) return Promise.resolve();
+      if (st.rendered) return Promise.resolve();
+      return renderPage(index);
+    }
+
+    function focusMatch(index) {
+      var s = state.search;
+      if (!s || index < 0 || !s.matches[index]) return;
+      var match = s.matches[index];
+      ensurePageRendered(match.page).then(function () {
+        if (state.destroyed || state.search !== s || s.index !== index) return;
+        applyCurrentClass();
+        var el = root.querySelector('.pdf-hit[data-pdf-hit="' + index + '"]');
+        if (el && el.scrollIntoView) {
+          try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (err) { /* 老 WebView */ }
+        }
+      });
+    }
+
+    function buildRegex(query, searchOpts) {
+      var flags = 'g' + (searchOpts.caseSensitive ? '' : 'i');
+      var source = searchOpts.regex ? query : escapeRegExp(query);
+      if (searchOpts.wholeWord) source = '(?<![\\w])' + source + '(?![\\w])';
+      return new RegExp(source, flags);
+    }
+
+    function runSearch(s) {
+      var regex;
+      try {
+        regex = buildRegex(s.query, s.opts);
+      } catch (err) {
+        s.error = '正则表达式无效：' + (err && err.message ? err.message : err);
+        s.matches = [];
+        s.byPage = {};
+        s.count = 0;
+        s.index = -1;
+        return { count: 0, index: -1 };
+      }
+      var matches = [];
+      var byPage = {};
+      var pages = state.pageStates;
+      outer:
+      for (var p = 0; p < pages.length; p += 1) {
+        var text = pages[p].pageText;
+        if (!text) continue;
+        regex.lastIndex = 0;
+        var m;
+        while ((m = regex.exec(text)) !== null) {
+          if (!m[0].length) { regex.lastIndex += 1; continue; }
+          var hit = {
+            page: p,
+            start: m.index,
+            end: m.index + m[0].length,
+            index: matches.length
+          };
+          matches.push(hit);
+          if (!byPage[p]) byPage[p] = [];
+          byPage[p].push(hit);
+          if (matches.length >= MAX_MATCHES) break outer;
+        }
+      }
+      s.matches = matches;
+      s.byPage = byPage;
+      s.count = matches.length;
+      s.index = matches.length ? 0 : -1;
+      paintAllHighlights();
+      if (s.index >= 0) focusMatch(s.index);
+      return { count: s.count, index: s.index };
+    }
+
+    function search(query, searchOpts) {
+      searchOpts = searchOpts || {};
+      var q = query == null ? '' : String(query);
+      var s = {
+        seq: ++state.searchSeq,
+        query: q,
+        opts: {
+          caseSensitive: !!searchOpts.caseSensitive,
+          wholeWord: !!searchOpts.wholeWord,
+          regex: !!searchOpts.regex
+        },
+        matches: [],
+        byPage: {},
+        count: 0,
+        index: -1,
+        error: ''
+      };
+      state.search = s;
+      clearPaintedAll();
+      state.pendingSeq = 0;
+      if (!q) return { count: 0, index: -1 };
+      if (!state.allTextReady) {
+        /* 文本还没提取完：记住这次查询，提取完成后补算并回调。 */
+        state.pendingSeq = s.seq;
+        startTextPrefetch();
+        return { count: 0, index: -1 };
+      }
+      runSearch(s);
+      return { count: s.count, index: s.index };
+    }
+
+    function finishPendingSearch() {
+      var s = state.search;
+      if (!s || !state.pendingSeq || state.pendingSeq !== s.seq) return;
+      state.pendingSeq = 0;
+      runSearch(s);
+      if (typeof inst.onResultsChanged === 'function') {
+        try {
+          inst.onResultsChanged({
+            count: s.count,
+            index: s.index,
+            query: s.query,
+            error: s.error || ''
+          });
+        } catch (err) { /* 回调异常不影响查看器 */ }
+      }
+    }
+
+    function stepMatch(delta) {
+      var s = state.search;
+      if (!s || !s.count) return -1;
+      s.index = (s.index + delta + s.count) % s.count;
+      applyCurrentClass();
+      focusMatch(s.index);
+      return s.index;
+    }
+    function next() { return stepMatch(1); }
+    function prev() { return stepMatch(-1); }
+
+    function clear() {
+      state.pendingSeq = 0;
+      state.searchSeq += 1;
+      state.search = {
+        seq: state.searchSeq,
+        query: '',
+        opts: {},
+        matches: [],
+        byPage: {},
+        count: 0,
+        index: -1,
+        error: ''
+      };
+      clearPaintedAll();
+    }
+
+    function focus() {
+      try { scroller.focus({ preventScroll: true }); } catch (err) { scroller.focus(); }
+    }
+
+    function destroy() {
+      if (state.destroyed) return;
+      state.destroyed = true;
+      state.pendingSeq = 0;
+      state.searchSeq += 1;
+      if (state.observer) {
+        try { state.observer.disconnect(); } catch (err) { /* ignore */ }
+        state.observer = null;
+      }
+      if (state.resizeObserver) {
+        try { state.resizeObserver.disconnect(); } catch (err) { /* ignore */ }
+        state.resizeObserver = null;
+      }
+      window.removeEventListener('resize', onResize);
+      scroller.removeEventListener('scroll', onScroll);
+      if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+      for (var i = 0; i < state.pageStates.length; i += 1) {
+        var st = state.pageStates[i];
+        st.epoch += 1;
+        if (st.renderTask) {
+          try { st.renderTask.cancel(); } catch (err) { /* ignore */ }
+          st.renderTask = null;
+        }
+      }
+      if (state.loading) {
+        try { state.loading.destroy(); } catch (err) { /* ignore */ }
+        state.loading = null;
+      }
+      state.doc = null;
+      state.pageStates = [];
+      if (root.parentNode) root.parentNode.removeChild(root);
+    }
+
+    /* ---------- 文档加载 ---------- */
+    function loadParams() {
+      return {
+        cMapUrl: vendorUrl(CMAP_REL),
+        cMapPacked: true,
+        standardFontDataUrl: vendorUrl(FONT_REL),
+        /* Tauri 的 CSP 可能禁止 eval，pdf.js 会退到非 eval 的字体路径。 */
+        isEvalSupported: false
+      };
+    }
+
+    function retryWithBytes(firstErr) {
+      if (state.retried) { showFail(firstErr); return; }
+      state.retried = true;
+      if (state.loading) {
+        try { state.loading.destroy(); } catch (err) { /* ignore */ }
+        state.loading = null;
+      }
+      setStatus('正在用完整字节重新加载 PDF…');
+      fetch(opts.url).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.arrayBuffer();
+      }).then(function (buffer) {
+        if (state.destroyed) return null;
+        var params = loadParams();
+        params.data = new Uint8Array(buffer);
+        state.loading = window.pdfjsLib.getDocument(params);
+        return state.loading.promise;
+      }).then(function (doc) {
+        if (state.destroyed || !doc) return;
+        state.doc = doc;
+        return initDocument(doc);
+      }).catch(function (err) {
+        if (state.destroyed) return;
+        showFail(err || firstErr);
+      });
+    }
+
+    function initDocument(doc) {
+      state.numPages = doc.numPages || 0;
+      if (!state.numPages) { showFail(new Error('这份 PDF 没有页面')); return; }
+      return doc.getPage(1).then(function (page) {
+        var viewport = page.getViewport({ scale: 1 });
+        state.baseSize = { width: viewport.width, height: viewport.height };
+        buildPageShells();
+        pageInput.disabled = false;
+        totalEl.textContent = '/ ' + state.numPages;
+        pageInput.value = '1';
+        if (scroller.clientWidth) {
+          var available = Math.max(120, scroller.clientWidth - 48);
+          state.scale = Math.round(clamp(available / state.baseSize.width, MIN_SCALE, MAX_SCALE) * 1000) / 1000;
+        }
+        layoutPages();
+        updateZoomLabel();
+        setStatus('', true);
+        scroller.addEventListener('scroll', onScroll, { passive: true });
+        startObserver();
+        renderPage(0);
+        if (state.numPages > 1) renderPage(1);
+        startTextPrefetch();
+        if (window.ResizeObserver) {
+          state.resizeObserver = new ResizeObserver(function () { onResize(); });
+          state.resizeObserver.observe(scroller);
+        }
+        window.addEventListener('resize', onResize);
+        updateCurrentPage();
+        if (typeof inst.onDocumentReady === 'function') inst.onDocumentReady();
+      });
+    }
+
+    function startLoad() {
+      if (state.destroyed) return;
+      if (!window.pdfjsLib) {
+        showFail(new Error('pdf.js 未加载：请确认 ui/vendor/pdfjs/pdf.min.js 已引入'));
+        return;
+      }
+      setStatus('正在加载 PDF…');
+      setupWorker().then(function () {
+        if (state.destroyed) return null;
+        var params = loadParams();
+        params.url = opts.url;
+        state.loading = window.pdfjsLib.getDocument(params);
+        return state.loading.promise;
+      }).then(function (doc) {
+        if (state.destroyed || !doc) return;
+        state.doc = doc;
+        return initDocument(doc);
+      }).catch(function (err) {
+        if (state.destroyed || isAbortError(err)) return;
+        retryWithBytes(err);
+      });
+    }
+
+    startLoad();
+    return inst;
+  }
+
+  return { create: create };
+})();

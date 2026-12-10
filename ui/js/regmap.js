@@ -1341,7 +1341,7 @@ window.SF.regmap = (function () {
     var body = content.length ? content.join('\n') :
       '<div class="regmap-empty-page">本文档还没有寄存器定义。</div>';
     var exported = new Date().toLocaleString('zh-CN');
-    return '<!DOCTYPE html>\n<html lang="zh-CN" data-theme="' + esc(opts.theme || 'paper') + '">\n' +
+    return '<!DOCTYPE html>\n<html lang="zh-CN" data-theme="' + esc(opts.theme || (window.SF && SF.DEFAULT_THEME) || 'dark-modern') + '">\n' +
       '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>' + esc(title) + '</title>\n<style>\n' + (opts.css || '') + '\n' + PAGE_CSS + '\n</style></head>\n' +
       '<body class="regmap-page-body">\n' +

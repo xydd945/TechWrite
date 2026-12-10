@@ -13,7 +13,7 @@ const boot = require('./lib-ui-boot');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, '.tmp-build', 'qa', 'ui-polish-verify.json');
 const CSS = fs.readFileSync(path.join(ROOT, 'ui', 'css', 'app.css'), 'utf8');
-const THEME = fs.readFileSync(path.join(ROOT, 'ui', 'css', 'doc-theme.css'), 'utf8');
+const THEME = fs.readFileSync(path.join(ROOT, 'ui', 'css', 'vscode-themes.css'), 'utf8');
 const CORE = fs.readFileSync(path.join(ROOT, 'ui', 'js', 'core.js'), 'utf8');
 const CHANGELOG = fs.existsSync(path.join(ROOT, 'CHANGELOG.md')) ? fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8') : '';
 const REL1281 = fs.existsSync(path.join(ROOT, 'docs', 'reports', '2026-12-07-1.28.1-发布说明.md'))
@@ -64,11 +64,17 @@ function themeTokens(blockRe) {
   };
   return { paper2: get('paper-2'), inkSoft: get('ink-soft'), inkFaint: get('ink-faint') };
 }
-const legends = [
-  { theme: 'light(paper)', tokens: themeTokens(/:root,\[data-theme="paper"\]\{[\s\S]*?\}/) },
-  { theme: 'sepia(暖)', tokens: themeTokens(/\[data-theme="sepia"\]\{[\s\S]*?\}/) },
-  { theme: 'dark(暗)', tokens: themeTokens(/\[data-theme="dark"\]\{[\s\S]*?\}/) }
-];
+const legends = (function () {
+  /* 配色改由 vscode-themes.css 逐主题提供（@theme 标记），图例对比度断言扫全部主题 */
+  const out = [];
+  const re = /\/\* @theme:([a-z0-9-]+) \*\/([\s\S]*?)\/\* @end:\1 \*\//g;
+  let m;
+  while ((m = re.exec(THEME))) {
+    const t = themeTokens(new RegExp('\\[data-theme="' + m[1] + '"\\]{[\\s\\S]*?\\}'));
+    out.push({ theme: m[1], tokens: t });
+  }
+  return out;
+})();
 const legendRule = cssRule('.kb-edge-legend');
 ck('①.1', '图例字号 12px', /font-size:\s*12px/.test(legendRule) || /font-size:\s*calc\(12px \* var\(--panel-scale/.test(legendRule), legendRule.slice(0, 120));
 ck('①.2', '图例颜色走 token（--ink-soft）且背景走 --paper-2（去硬编码）',

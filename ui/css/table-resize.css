@@ -53,7 +53,7 @@ table.sf-resetting th {
 }
 @keyframes sf-col-reset-flash {
   0% { background: var(--accent-bg, #efe4d6); }
-  100% { background: var(--paper-2, #f4f0e6); }
+  100% { background: var(--paper-2, #e5e5e5); }
 }
 @media (prefers-reduced-motion: reduce) {
   table.sf-resetting th { animation: none; }

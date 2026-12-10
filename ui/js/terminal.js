@@ -46,6 +46,7 @@ window.SF.terminal = (function () {
     state.terms.forEach(function (item) {
       if (!item || !item.term) return;
       try { item.term.options.fontSize = n; } catch (e) { /* ignore */ }
+      try { if (item.webgl) item.webgl.clearTextureAtlas(); } catch (e) { /* ignore */ }
     });
     scheduleFit();
     return n;
@@ -107,33 +108,55 @@ window.SF.terminal = (function () {
     }
   }
 
+  /* 终端配色直接取 VS Code 主题注册表里的 terminal.ansi*（与编辑器窗口一致），
+     主题缺项时回落到 CSS token。 */
+  function registryTheme() {
+    var id = document.documentElement.getAttribute('data-theme') || '';
+    var list = window.SF_VSCODE_THEMES || [];
+    for (var i = 0; i < list.length; i += 1) if (list[i].id === id) return list[i];
+    for (var j = 0; j < list.length; j += 1) if (list[j].id === window.SF_VSCODE_DEFAULT_THEME) return list[j];
+    return null;
+  }
+
   function themeNow() {
-    var name = document.documentElement.getAttribute('data-theme') || 'paper';
-    var dark = name === 'dark';
-    var paper = cssVar('--paper', dark ? '#141414' : '#fbf9f4');
-    var ink = cssVar('--ink', dark ? '#ddd8ce' : '#1d1c19');
+    var entry = registryTheme();
+    var term = (entry && entry.terminal) || null;
+    var ansi = (term && Array.isArray(term.ansi) && term.ansi.length >= 16) ? term.ansi : null;
+    if (ansi) {
+      return {
+        background: term.background || cssVar('--paper', '#1f1f1f'),
+        foreground: term.foreground || cssVar('--ink', '#cccccc'),
+        cursor: term.cursor || cssVar('--accent', '#0078d4'),
+        cursorAccent: term.cursorAccent || term.background || cssVar('--paper', '#1f1f1f'),
+        selectionBackground: term.selectionBackground || cssVar('--sel-bg', '#264f78'),
+        black: ansi[0], red: ansi[1], green: ansi[2], yellow: ansi[3],
+        blue: ansi[4], magenta: ansi[5], cyan: ansi[6], white: ansi[7],
+        brightBlack: ansi[8], brightRed: ansi[9], brightGreen: ansi[10], brightYellow: ansi[11],
+        brightBlue: ansi[12], brightMagenta: ansi[13], brightCyan: ansi[14], brightWhite: ansi[15]
+      };
+    }
     return {
-      background: paper,
-      foreground: ink,
-      cursor: cssVar('--accent', dark ? '#d08a5e' : '#6f1d1b'),
-      cursorAccent: paper,
-      selectionBackground: cssVar('--sel-bg', dark ? '#5b4626' : '#f1d39a'),
-      black: dark ? '#2a2e35' : '#3a3630',
-      red: cssVar('--term-red', dark ? '#e0a274' : '#8a3b26'),
-      green: cssVar('--term-green', dark ? '#84c7a3' : '#2f6b4f'),
-      yellow: cssVar('--term-ochre', dark ? '#d9b76a' : '#8a6a1f'),
-      blue: cssVar('--term-blue', dark ? '#8fb8e8' : '#2f5d8a'),
-      magenta: cssVar('--term-purple', dark ? '#c4a0e8' : '#6b3e8a'),
-      cyan: cssVar('--term-slate', dark ? '#a8b4c2' : '#4f5f6e'),
-      white: ink,
-      brightBlack: cssVar('--ink-faint', dark ? '#7f7a71' : '#837d72'),
-      brightRed: cssVar('--term-red', dark ? '#e0a274' : '#8a3b26'),
-      brightGreen: cssVar('--term-green', dark ? '#84c7a3' : '#2f6b4f'),
-      brightYellow: cssVar('--term-ochre', dark ? '#d9b76a' : '#8a6a1f'),
-      brightBlue: cssVar('--term-blue', dark ? '#8fb8e8' : '#2f5d8a'),
-      brightMagenta: cssVar('--term-purple', dark ? '#c4a0e8' : '#6b3e8a'),
-      brightCyan: cssVar('--term-slate', dark ? '#a8b4c2' : '#4f5f6e'),
-      brightWhite: ink
+      background: cssVar('--paper', '#1f1f1f'),
+      foreground: cssVar('--ink', '#cccccc'),
+      cursor: cssVar('--accent', '#0078d4'),
+      cursorAccent: cssVar('--paper', '#1f1f1f'),
+      selectionBackground: cssVar('--sel-bg', '#264f78'),
+      black: cssVar('--reg-rsvd', '#666666'),
+      red: cssVar('--term-red', '#cd3131'),
+      green: cssVar('--term-green', '#0dbc79'),
+      yellow: cssVar('--term-ochre', '#e5e510'),
+      blue: cssVar('--term-blue', '#2472c8'),
+      magenta: cssVar('--term-purple', '#bc3fbc'),
+      cyan: cssVar('--term-slate', '#11a8cd'),
+      white: cssVar('--ink', '#e5e5e5'),
+      brightBlack: cssVar('--ink-faint', '#666666'),
+      brightRed: cssVar('--term-red', '#f14c4c'),
+      brightGreen: cssVar('--term-green', '#23d18b'),
+      brightYellow: cssVar('--term-ochre', '#f5f543'),
+      brightBlue: cssVar('--term-blue', '#3b8eea'),
+      brightMagenta: cssVar('--term-purple', '#d670d6'),
+      brightCyan: cssVar('--term-slate', '#29b8db'),
+      brightWhite: cssVar('--ink', '#e5e5e5')
     };
   }
 
@@ -356,9 +379,12 @@ window.SF.terminal = (function () {
     handle.addEventListener('pointercancel', stop);
   }
 
-  /* 用等宽字体测量一个字符单元：字号 / 行高必须取该条目的 xterm 公共 options，
-     否则 Ctrl+滚轮缩放后仍按固定 13px 量字宽，列数偏多、行会超出可视宽度被裁切。
-     容器不可见 / 无布局（测试环境）时退回 8px 宽、字号×行高 高的估算值。 */
+  /* ---------------- 官方 FitAddon 主路径 + 无插件环境的兜底 ----------------
+     主路径：xterm 官方 FitAddon 按容器实际盒模型算 cols/rows，并让 xterm 自己维护
+     viewport 高度与滚动条位置。旧实现把 .terminal-instance 高度钉成 rows×cellHeight，
+     下一次 fit 量到的容器就变矮，行数逐次缩水；字号缩放/拖拽面板后滚动条与内容错位。
+     兜底：v5.5 的 addon-fit 未加载（旧缓存 / 离线包被裁剪）时，沿用纯公共 API 的
+     度量与滚动位置恢复，保证终端仍可用。 */
   function measureCell(host, fontSize, lineHeight) {
     var size = fontSize > 0 ? fontSize : FONT_SIZE;
     var line = lineHeight > 0 ? lineHeight : LINE_HEIGHT;
@@ -387,8 +413,6 @@ window.SF.terminal = (function () {
     };
   }
 
-  /* 终端容器（#terminal-body）的内边距：CSS 改了不用再同步代码里的魔数；
-     取不到计算值（jsdom / 无样式表）时退回 app.css 的 padding:4px 6px。 */
   function hostPadding(host) {
     var pad = { top: 4, right: 6, bottom: 4, left: 6 };
     try {
@@ -405,9 +429,6 @@ window.SF.terminal = (function () {
     return pad;
   }
 
-  /* 把终端实例高度对齐到 rows × cellHeight：xterm 的 .xterm / .xterm-viewport 都是
-     height:100%，实例比「行数×行高」高时 viewport 高于缓冲内容，滚动条滑块与光标位置随之
-     错位（字号缩放 / 拖拽面板后最明显）。只缩不放，多出的像素交给面板背景。 */
   function alignViewportHeight(entry, rows, cell, availH) {
     if (!entry || !entry.el || !cell || !rows || !availH) return;
     var target = Math.round(rows * cell.height);
@@ -419,13 +440,23 @@ window.SF.terminal = (function () {
 
   function fitEntry(entry) {
     if (!entry || !entry.term) return;
-    var term = entry.term;
     var host = els.body || document.body;
     var width = host && host.clientWidth ? host.clientWidth : 0;
     var height = host && host.clientHeight ? host.clientHeight : 0;
     /* 量不到布局（面板隐藏 / 标签页 display:none）时什么都不做：
        不要在这里退回 80×24，否则会把 pty 改小、也会冲掉用户视口。 */
     if (width <= 0 || height <= 0) return;
+    if (entry.fit) {
+      /* 主路径：只 fit 当前可见标签页；隐藏实例量不到尺寸，FitAddon 会抛错或缩成 2 列。 */
+      if (!entry.el || !entry.el.classList.contains('active')) return;
+      try {
+        entry.fit.fit();
+      } catch (err) {
+        /* 面板隐藏 / WebView 尚未布局时忽略，下次 ResizeObserver 会再来 */
+      }
+      return;
+    }
+    var term = entry.term;
     var font = term.options && term.options.fontSize ? term.options.fontSize : termFont();
     var lineHeight = term.options && term.options.lineHeight > 0 ? term.options.lineHeight : LINE_HEIGHT;
     var cell = measureCell(host, font, lineHeight);
@@ -434,26 +465,19 @@ window.SF.terminal = (function () {
     var availH = height - pad.top - pad.bottom;
     var cols = Math.max(20, Math.floor(availW / cell.width));
     var rows = Math.max(4, Math.floor(availH / cell.height));
-    /* 先按新行数对齐实例高度，再 resize：xterm 在 resize 时就会按最终容器高度
-       重算 viewport 与滚动条，不会先按旧高度画一帧。 */
     alignViewportHeight(entry, rows, cell, availH);
-    /* 记录重排前的滚动位置：resize 后按原位置重新同步一次，
-       否则 xterm 的滚动条 thumb 可能停留在旧高度（字号缩放/拖拽面板后位置与显示对不上）。 */
     var buf = term.buffer && term.buffer.active;
     var atBottom = !buf || buf.viewportY >= buf.baseY;
     var keepY = buf ? buf.viewportY : 0;
     try { term.resize(cols, rows); } catch (err) {}
     try {
       if (atBottom) {
-        /* 贴底就跟着走：内容超出可视区时最后一行始终贴在可视区最底端（VS Code 行为） */
         term.scrollToBottom();
       } else {
-        /* 用户主动上翻过：保持其视口；折行后缓冲变短时把行号夹回新的合法范围 */
         var baseY = term.buffer && term.buffer.active ? term.buffer.active.baseY : 0;
         keepY = Math.max(0, Math.min(baseY, keepY));
         term.scrollToLine(keepY);
       }
-      /* 重绘可视区：让 xterm 按新的行列数重算滚动条轨道与滑块 */
       if (term.refresh && rows > 0) term.refresh(0, rows - 1);
     } catch (err) {}
   }
@@ -518,12 +542,19 @@ window.SF.terminal = (function () {
 
   function disposeEntry(entry) {
     if (!entry) return;
+    /* 先卸插件再 dispose 终端：WebGL 上下文与 FitAddon 的 ResizeObserver 都需要显式清理。 */
+    try { if (entry.webgl) entry.webgl.dispose(); } catch (err) {}
+    try { if (entry.fit) entry.fit.dispose(); } catch (err) {}
+    try { if (entry.unicode) entry.unicode.dispose(); } catch (err) {}
     if (entry.term) {
       try { entry.term.dispose(); } catch (err) {}
     }
     if (entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
     entry.term = null;
     entry.el = null;
+    entry.fit = null;
+    entry.webgl = null;
+    entry.unicode = null;
   }
 
   async function closeEntry(entry) {
@@ -550,13 +581,17 @@ window.SF.terminal = (function () {
     if (state.activeUid) activate(state.activeUid);
   }
 
-  /* 建 xterm 实例 + 承载 DOM（本地/远程共用）。失败返回 { entry:null, err }。 */
+  /* 建 xterm 实例 + 承载 DOM（本地/远程共用）。失败返回 { entry:null, err }。
+     渲染链：官方 FitAddon 负责行列数，Unicode11 负责中文/全角宽字符，WebGL 负责
+     字符网格渲染（失败时自动留在 xterm 自带的 DOM 渲染器，不阻塞打开终端）。 */
   function createTermView(uid) {
     var el = document.createElement('div');
     el.className = 'terminal-instance active';
     el.setAttribute('data-uid', uid);
     els.body.appendChild(el);
-    var entry = { uid: uid, el: el, term: null };
+    var entry = {
+      uid: uid, el: el, term: null, fit: null, webgl: null, unicode: null
+    };
     try {
       entry.term = new window.Terminal({
         cols: 80,
@@ -564,16 +599,265 @@ window.SF.terminal = (function () {
         fontFamily: FONT_FAMILY,
         fontSize: termFont(),
         lineHeight: LINE_HEIGHT,
+        letterSpacing: 0,
         cursorBlink: true,
+        cursorStyle: 'bar',
         scrollback: 5000,
+        scrollOnUserInput: true,
+        allowProposedApi: true,
+        /* 5.3+：CJK/图标字符宽度落在半格时重绘字符本身而不是裁切，
+           否则中文与 emoji 会被切掉右半边（「显示问题」的主因之一）。 */
+        rescaleOverlappingGlyphs: true,
+        /* 透明会让 WebGL 合成到错误的背景层，出现闪白/重影 */
+        allowTransparency: false,
+        /* 终端里微软雅黑等字体的合成粗体容易糊，交给浏览器常规加粗 */
+        drawBoldTextInBrightColors: true,
         theme: themeNow()
       });
+      /* 宽度表优先 v15 graphemes（emoji/组合字符成簇更好），无则回退 unicode11。 */
+      if (window.UnicodeGraphemesAddon && window.UnicodeGraphemesAddon.UnicodeGraphemesAddon) {
+        try {
+          entry.unicodeG = new window.UnicodeGraphemesAddon.UnicodeGraphemesAddon();
+          entry.term.loadAddon(entry.unicodeG);
+        } catch (err) { entry.unicodeG = null; }
+      }
+      if (!entry.unicodeG && window.Unicode11Addon && window.Unicode11Addon.Unicode11Addon) {
+        entry.unicode = new window.Unicode11Addon.Unicode11Addon();
+        entry.term.loadAddon(entry.unicode);
+      }
+      if (window.FitAddon && window.FitAddon.FitAddon) {
+        entry.fit = new window.FitAddon.FitAddon();
+        entry.term.loadAddon(entry.fit);
+      }
+      if (window.SearchAddon && window.SearchAddon.SearchAddon) {
+        try {
+          entry.search = new window.SearchAddon.SearchAddon();
+          entry.term.loadAddon(entry.search);
+        } catch (err) { entry.search = null; }
+      }
+      if (window.SerializeAddon && window.SerializeAddon.SerializeAddon) {
+        try {
+          entry.serialize = new window.SerializeAddon.SerializeAddon();
+          entry.term.loadAddon(entry.serialize);
+        } catch (err) { entry.serialize = null; }
+      }
+      if (window.ClipboardAddon && window.ClipboardAddon.ClipboardAddon) {
+        try {
+          entry.clipboard = new window.ClipboardAddon.ClipboardAddon({
+            readText: function () {
+              return navigator.clipboard && navigator.clipboard.readText
+                ? navigator.clipboard.readText()
+                : Promise.reject(new Error('clipboard unavailable'));
+            },
+            writeText: function (text) {
+              return navigator.clipboard && navigator.clipboard.writeText
+                ? navigator.clipboard.writeText(text)
+                : Promise.reject(new Error('clipboard unavailable'));
+            }
+          });
+          entry.term.loadAddon(entry.clipboard);
+        } catch (err) { entry.clipboard = null; }
+      }
+      /* sixel / iTerm2 图片协议：远端 `imgcat`、`lsix` 能直接出图 */
+      if (window.ImageAddon && window.ImageAddon.ImageAddon) {
+        try {
+          entry.image = new window.ImageAddon.ImageAddon();
+          entry.term.loadAddon(entry.image);
+        } catch (err) { entry.image = null; }
+      }
       entry.term.open(el);
+      /* 宽度表的 provider 必须在 open 之后激活；旧版 xterm 会忽略，不影响基本显示。 */
+      try { entry.term.unicode.activeVersion = entry.unicodeG ? '15-graphemes' : '11'; } catch (err) {}
+      /* Ctrl+F 在终端内查找（走官方 addon-search，不劫持 shell 的 Ctrl+R 历史搜索）。 */
+      try {
+        entry.term.attachCustomKeyEventHandler(function (event) {
+          if (event.type !== 'keydown') return true;
+          if (event.ctrlKey && !event.shiftKey && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+            openTermSearch(entry);
+            return false;
+          }
+          return true;
+        });
+      } catch (err) { /* ignore */ }
+      /* 链接可点：终端里 ls --color / 编译器报的 URL 直接开系统浏览器（MobaXterm 同款） */
+      if (window.WebLinksAddon && window.WebLinksAddon.WebLinksAddon) {
+        try {
+          entry.links = new window.WebLinksAddon.WebLinksAddon(function (event, uri) {
+            if (event && event.preventDefault) event.preventDefault();
+            try {
+              if (window.SF && window.SF.api && window.SF.api.openUrl) window.SF.api.openUrl(uri);
+            } catch (err) { /* ignore */ }
+          });
+          entry.term.loadAddon(entry.links);
+        } catch (err) { entry.links = null; }
+      }
+      rebuildWebgl(entry);
     } catch (err) {
       disposeEntry(entry);
       return { entry: null, err: err };
     }
     return { entry: entry, err: null };
+  }
+
+  /* 系统缩放 / 换显示器会让 devicePixelRatio 变化：WebGL 的字符图集按旧 DPR 烘好，
+     不重建整屏就发虚、行列也对不齐 —— 这是「显示问题」的另一主因。 */
+  function rebuildWebgl(entry) {
+    if (!entry || !entry.term || !window.WebglAddon || !window.WebglAddon.WebglAddon) return;
+    try { if (entry.webgl) entry.webgl.dispose(); } catch (err) { /* ignore */ }
+    entry.webgl = null;
+    try {
+      entry.webgl = new window.WebglAddon.WebglAddon();
+      entry.webgl.onContextLoss(function () {
+        try { if (entry.webgl) entry.webgl.dispose(); } catch (err) { /* ignore */ }
+        entry.webgl = null;
+      });
+      entry.term.loadAddon(entry.webgl);
+    } catch (err) {
+      entry.webgl = null; /* 无 WebGL2 / 驱动被禁：回退 DOM 渲染 */
+    }
+  }
+
+  function watchDevicePixelRatio() {
+    if (!window.matchMedia) return;
+    var query = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    if (!query || !query.addEventListener) return;
+    query.addEventListener('change', function () {
+      state.terms.forEach(function (entry) {
+        rebuildWebgl(entry);
+        try {
+          if (entry.term) entry.term.refresh(0, Math.max(0, entry.term.rows - 1));
+        } catch (err) { /* ignore */ }
+      });
+      scheduleFit();
+      watchDevicePixelRatio();
+    });
+  }
+
+  /* ---------------- 官方 addon：查找 / 复制全部输出 ---------------- */
+  function searchDecorations() {
+    return {
+      matchBackground: '#fde68a',
+      matchOverviewRuler: '#f59e0b',
+      activeMatchBackground: '#fbbf24',
+      activeMatchColorOverviewRuler: '#f59e0b'
+    };
+  }
+
+  /** 把 addon-search 包成 SF.find 的目标契约（异步结果走 onResults 回调）。 */
+  function findTarget(entry) {
+    var target = entry || findTerm(state.activeUid);
+    if (!target || !target.search) return null;
+    if (!target.findBinding) {
+      target.findBinding = { results: { count: 0, index: -1 }, listeners: [] };
+      try {
+        target.search.onDidChangeResults(function (result) {
+          var binding = target.findBinding;
+          if (!binding) return;
+          binding.results = {
+            count: result && result.resultCount ? result.resultCount : 0,
+            index: result && typeof result.resultIndex === 'number' ? result.resultIndex : -1
+          };
+          binding.listeners.forEach(function (cb) { cb(binding.results); });
+        });
+      } catch (err) { /* ignore */ }
+    }
+    var binding = target.findBinding;
+    binding.listeners = [];
+    var last = { query: '', opts: null };
+    var withOpts = function (opts) {
+      return {
+        caseSensitive: !!(opts && opts.caseSensitive),
+        wholeWord: !!(opts && opts.wholeWord),
+        regex: !!(opts && opts.regex),
+        incremental: true,
+        decorations: searchDecorations()
+      };
+    };
+    return {
+      kind: 'terminal',
+      el: els.body || els.panel || document.body,
+      search: function (query, opts) {
+        last = { query: query || '', opts: opts };
+        if (!query) { target.search.clearDecorations(); return { count: 0, index: -1 }; }
+        binding.results = { count: 0, index: -1 };
+        try { target.search.findNext(query, withOpts(opts)); } catch (err) { /* ignore */ }
+        return binding.results;
+      },
+      next: function () {
+        try { if (last.query) target.search.findNext(last.query, withOpts(last.opts)); } catch (err) { /* ignore */ }
+        return binding.results;
+      },
+      prev: function () {
+        try { if (last.query) target.search.findPrevious(last.query, withOpts(last.opts)); } catch (err) { /* ignore */ }
+        return binding.results;
+      },
+      clear: function () { try { target.search.clearDecorations(); } catch (err) { /* ignore */ } binding.results = { count: 0, index: -1 }; },
+      focus: function () { try { target.term.focus(); } catch (err) { /* ignore */ } },
+      onResults: function (cb) { binding.listeners = [cb]; }
+    };
+  }
+
+  function closeSearch() {
+    if (window.SF.find && window.SF.find.isOpen()) { window.SF.find.close(); return; }
+    var entry = state.searchEntry;
+    if (entry && entry.search) {
+      try { entry.search.clearDecorations(); } catch (err) { /* ignore */ }
+    }
+    state.searchEntry = null;
+    if (entry && entry.term) {
+      try { entry.term.focus(); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function openTermSearch(entry) {
+    var target = findTarget(entry);
+    if (!target) { toast('查找不可用：addon-search 未加载'); return; }
+    state.searchEntry = entry || findTerm(state.activeUid);
+    if (window.SF.find) window.SF.find.open(target);
+  }
+
+  function writeClipboardText(text) {
+    return new Promise(function (resolve, reject) {
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false) {
+        navigator.clipboard.writeText(text).then(resolve, function () { reject(new Error('clipboard')); });
+        return;
+      }
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      document.body.removeChild(area);
+      if (ok) resolve();
+      else reject(new Error('clipboard'));
+    });
+  }
+
+  function copyActiveBuffer(entry) {
+    var target = entry || findTerm(state.activeUid);
+    if (!target) { toast('没有活动终端'); return; }
+    var text = '';
+    try {
+      if (target.serialize) text = target.serialize.serialize();
+      else if (target.term && target.term.buffer) {
+        var buf = target.term.buffer.active;
+        var lines = [];
+        for (var i = 0; i < buf.length; i += 1) {
+          var line = buf.getLine(i);
+          if (line) lines.push(line.translateToString(true));
+        }
+        text = lines.join('\n');
+      }
+    } catch (err) { text = ''; }
+    if (!text) { toast('当前终端没有可复制的输出'); return; }
+    writeClipboardText(text).then(function () {
+      toast('已复制终端输出（' + text.length + ' 字符）');
+    }, function () {
+      toast('复制失败：剪贴板不可用');
+    });
   }
 
   /* 打开本地终端（cmd / PowerShell）。shell 走白名单，缺省取记忆值（B2-1/B2-2）。
@@ -1053,6 +1337,8 @@ window.SF.terminal = (function () {
     if (shell) openLocal(shell);
     else if (action === 'remote') openRemote();
     else if (action === 'validation-record') insertValidationRecord();
+    else if (action === 'copy-buffer') copyActiveBuffer();
+    else if (action === 'search') openTermSearch();
   }
 
   /* Ctrl+` 新建本地终端；Ctrl+Shift+` 只切换面板显隐（B9-1/B9-2）。Esc 不劫持（B9-3）。 */
@@ -1093,6 +1379,7 @@ window.SF.terminal = (function () {
     document.addEventListener('keydown', onKeyDown, true);
     if (els.tabs) els.tabs.addEventListener('click', onTabClick);
     window.addEventListener('resize', scheduleFit);
+    watchDevicePixelRatio();
     var dockBtn = $('terminal-dock');
     if (dockBtn) dockBtn.addEventListener('click', function (event) { event.preventDefault(); toggleDock(); });
     var floatBtn = $('terminal-detach');
@@ -1117,7 +1404,11 @@ window.SF.terminal = (function () {
       x11Chip.className = 'x11-chip';
       x11Chip.setAttribute('aria-live', 'polite');
       x11Chip.addEventListener('click', function (event) { event.preventDefault(); toggleX11(); });
-      document.getElementById('tabbar').appendChild(x11Chip);
+      /* 状态胶囊与「浏览跳转历史」同组左对齐：紧跟在 #nav-history 之后 */
+      var bar = document.getElementById('tabbar');
+      var nav = document.getElementById('nav-history');
+      if (nav && nav.parentNode === bar) nav.parentNode.insertBefore(x11Chip, nav.nextSibling);
+      else bar.appendChild(x11Chip);
       return x11Chip;
     }
     function updateX11Chip(st) {
@@ -1280,6 +1571,10 @@ window.SF.terminal = (function () {
     document.addEventListener('sf:panels-changed', function () { scheduleFit(); });
     window.addEventListener('focus', function () { scheduleFit(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleFit(); });
+    /* 自定义终端字体（JetBrains Mono / Cascadia）加载完成后字宽会变，必须再 fit 一次。 */
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(function () { scheduleFit(); }).catch(function () {});
+    }
     window.setTimeout(scheduleFit, 400);
   }
 
@@ -1310,6 +1605,8 @@ window.SF.terminal = (function () {
     },
     isPanelOpen: function () { return !!(els.panel && !els.panel.classList.contains('hidden')); },
     /* v1.33.0 D.3：验证记录摘录（回归脚本可直接调；第二参数可传假 term / entry 做离线验证） */
+    /* 统一查找面板的入口：按焦点所在终端返回查找目标（find.js 的 Ctrl+F 路由用） */
+    findTargetFor: function () { return findTarget(); },
     captureRecentLines: captureRecentLines,
     buildValidationRecord: validationRecordBlock,
     insertValidationRecord: insertValidationRecord,

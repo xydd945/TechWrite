@@ -95,11 +95,14 @@ test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机�
 
 test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功）', function () {
   assert.ok(/ChannelOpenFailure::AdministrativelyProhibited/.test(sshRs), '未提供拒绝路径');
-  const block = (sshRs.match(/async fn server_channel_open_x11([\s\S]*?)\n    \}/) || [])[1] || '';
-  assert.ok(/reply\s*\.reject/.test(block), 'server_channel_open_x11 内必须 reject');
-  assert.ok(block.indexOf('reply.accept') < block.indexOf('reply\n                    .reject')
-    || block.indexOf('reply.accept') < block.indexOf('reply.reject')
-    || block.indexOf('accept') < block.indexOf('reject'), 'accept/reject 分支顺序异常');
+  const block = (sshRs.match(/async fn accept_x11_channel\([\s\S]*?\n\}/) || [])[0] || '';
+  assert.ok(block, '缺少 accept_x11_channel（x11 与 forwarded-tcpip 共用同一条桥接）');
+  assert.ok(block.includes('.reject('), 'accept_x11_channel 内必须 reject');
+  assert.ok(block.indexOf('reply.accept()') < block.indexOf('.reject('), 'accept/reject 分支顺序异常');
+  assert.ok(sshRs.includes('accept_x11_channel(channel, reply, x11_port, label)'),
+    'server_channel_open_x11 未复用桥接');
+  assert.ok(sshRs.includes('accept_x11_channel(channel, reply, self.x11_port, label)'),
+    'forwarded-tcpip 通道未复用桥接');
 });
 
 /* ---------------------------------------------------------------------------
@@ -112,8 +115,22 @@ test('remote.rs：连接前确保内置 X Server（复用/启动），再决定 
   assert.ok(/crate::xserver::ensure_running\(app\)/.test(remoteRs),
     'ensure_x11_forward 未走 ensure_running（自动复用/启动 X Server）');
   assert.ok(/st\.running/.test(remoteRs), '未按 ensure_running 的结果决定是否转发');
-  assert.ok(/fn bootstrap\([\s\S]*?x11_forward: bool,/.test(remoteRs), 'bootstrap 未接收 x11_forward');
-  assert.ok(/open_exec_channel_x11\(&command, x11_forward\)/.test(remoteRs), 'bootstrap 未使用 x11 版本的 exec 通道');
+  assert.ok(/fn bootstrap\([\s\S]*?x11_tunnel_port: Option<u32>,[\s\S]*?x11_forward: bool,/.test(remoteRs),
+    'bootstrap 未接收 x11_tunnel_port/x11_forward');
+  assert.ok(remoteRs.includes('open_exec_channel_x11(&command, x11_forward && tunnel_display.is_none())'),
+    'bootstrap 未使用 x11 版本的 exec 通道');
+});
+
+test('ssh.rs：反向隧道取代 x11-req（不依赖 sshd X11Forwarding / xauth）', function () {
+  assert.ok(/async fn forward_x11_tunnel/.test(sshRs), '缺少 forward_x11_tunnel');
+  assert.ok(/tcpip_forward\(X11_TUNNEL_BIND, port\)/.test(sshRs), '未发 tcpip-forward 全局请求');
+  assert.ok(sshRs.includes('const X11_TUNNEL_PORT: u32 = crate::xserver::X_PORT as u32'),
+    '隧道首选端口必须与 X_PORT 对齐（才能拿到干净的 display :0）');
+  assert.ok(/async fn server_channel_open_forwarded_tcpip/.test(sshRs), '未处理 forwarded-tcpip 通道');
+  assert.ok(remoteRs.includes('conn.forward_x11_tunnel().await'), 'remote_connect 未建立反向隧道');
+  assert.ok(remoteRs.includes('X11ForwardInfo::tunnel'), '缺少隧道成功状态构造');
+  assert.ok(remoteRs.includes("env DISPLAY='{value}'"), '未把隧道 DISPLAY 注入远端 server 进程');
+  assert.ok(remoteRs.includes('platform.platform != "windows"'), 'Windows 远端不应注入 env DISPLAY');
 });
 
 test('remote-server：PTY 缺 DISPLAY 时从 sshd 转发 socket 反推并注入', function () {
@@ -123,8 +140,11 @@ test('remote-server：PTY 缺 DISPLAY 时从 sshd 转发 socket 反推并注入'
   assert.ok(termRs.indexOf('num >= 10') >= 0, '未限定 OpenSSH 转发显示号（>=10）');
   assert.ok(/command\.env\("DISPLAY", display\)/.test(termRs), 'PTY 未注入 DISPLAY');
   assert.ok(/command\.env\("XAUTHORITY", auth\)/.test(termRs), 'PTY 未注入 XAUTHORITY');
-  assert.ok(/if std::env::var_os\("DISPLAY"\)\.is_some\(\)/.test(termRs),
-    '已有 DISPLAY 时必须保持 sshd/桌面环境不变');
+  assert.ok(/fn current_display_usable/.test(termRs), '缺少现有 DISPLAY 有效性判定');
+  assert.ok(/fn local_display_number/.test(termRs), '缺少 DISPLAY 显示号解析');
+  assert.ok(/forwarded\.first\(\)\?/.test(termRs), '缺少「没有 DISPLAY 时落回 sshd 转发」');
+  assert.ok(/current_display_usable\(display, &forwarded\)/.test(termRs),
+    '存在 DISPLAY 时未先判断是否有效（无效的 :0 需要被覆盖）');
 });
 
 test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', function () {

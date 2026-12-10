@@ -33,7 +33,7 @@ html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce
 /* ---------- top bar（⑥ 单行 titlebar 40px，替代原 #appbar 56px + #tabbar 36px = 92px） ---------- */
 :root{--chrome-h:40px}
 #tabbar{position:fixed;top:0;left:0;right:0;right:0;height:var(--chrome-h);z-index:90;display:flex;
-  align-items:center;gap:6px;padding:0 8px;background:var(--paper);border-bottom:1px solid var(--line);
+  align-items:center;gap:6px;padding:0 8px;background:var(--sidebar);border-bottom:1px solid var(--line);
   font-family:var(--font-serif);overflow:hidden}
 #sb-toggle{flex:0 0 30px;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:3px;
   background:var(--paper);color:var(--ink-soft);cursor:pointer;position:relative}
@@ -771,9 +771,9 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
 .ref-tabs button{flex:0 0 auto;border:1px solid transparent;border-bottom:0;background:transparent;color:var(--ink-soft);
   font:11px/1.5 var(--font-serif);padding:4px 8px;border-radius:3px 3px 0 0;cursor:pointer;max-width:150px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ref-tabs button:hover{background:var(--paper-tint)}
+.ref-tabs button:hover{background:var(--paper-2)}
 .ref-tabs button.on{border-color:var(--line);background:var(--paper);color:var(--ink)}
-.ref-tabs button.ref-tab-new{color:var(--accent-ink);font-weight:600}
+.ref-tabs button.ref-tab-new{color:var(--accent-link);font-weight:600}
 .ref-current-actions{display:flex;gap:6px;padding:5px 8px}
 .ref-toolbar{display:flex;gap:6px;align-items:center;padding:5px 8px 7px;border-bottom:1px solid var(--line-soft)}
 .ref-search{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:3px;
@@ -824,13 +824,10 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
   background:var(--paper);color:var(--ink);font:11px/1.4 var(--font-serif);cursor:pointer}
 .kb-file-layout select:focus{outline:1px solid var(--accent);outline-offset:1px}
 .kb-canvas-wrap{position:relative;flex:1 1 auto;min-height:0;margin:0;height:auto;
-  border:0;border-radius:0;background-color:#f7fafb;
-  background-image:radial-gradient(#cbdcdf 1px,transparent 1px);background-size:18px 18px;overflow:hidden}
+  border:0;border-radius:0;background-color:var(--paper);
+  background-image:radial-gradient(color-mix(in srgb,var(--ink) 24%,transparent) 1px,transparent 1px);
+  background-size:18px 18px;overflow:hidden}
 .kb-canvas-wrap canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
-/* 暗色主题：画布底与点阵跟随主题，避免面板里出现整块浅色画布；全屏态同样处理 */
-[data-theme="dark"] .kb-canvas-wrap{background-color:#0d1117;
-  background-image:radial-gradient(rgba(255,255,255,.10) 1px,transparent 1px)}
-[data-theme="dark"] #kb-panel:fullscreen .kb-canvas-wrap{background-color:#0d1117}
 #kb-webgl{z-index:0;pointer-events:none;background:transparent}
 #kb-canvas{z-index:1;background:transparent}
 .kb-status{position:absolute;left:10px;right:10px;bottom:8px;margin:0;padding:3px 7px;
@@ -1124,7 +1121,7 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 .code-highlight code{font:inherit}
 #code-source{z-index:1;border:0;outline:none;resize:none;overflow:auto;background:transparent;
   color:transparent;caret-color:var(--accent)}
-#code-source::selection{background:rgba(150,180,220,.35);color:transparent}
+#code-source::selection{background:var(--sel-bg);color:transparent}
 .tok-kw{color:var(--term-purple);font-weight:600}
 .tok-str{color:var(--term-green)}
 .tok-com{color:var(--ink-faint);font-style:italic}
@@ -1445,7 +1442,7 @@ figure.sf-wavedrom{margin:.85em 0;padding:0;overflow-x:auto;text-align:center;
   border:1px solid transparent;border-radius:6px}
 figure.sf-wavedrom .sf-wavedrom-canvas{display:inline-block;min-width:0;vertical-align:top;
   background:#fff;padding:4px 6px;border-radius:7px}
-[data-theme="dark"] figure.sf-wavedrom .sf-wavedrom-canvas{box-shadow:0 0 0 1px rgba(255,255,255,.09)}
+figure.sf-wavedrom .sf-wavedrom-canvas{box-shadow:0 0 0 1px var(--line-soft)}
 figure.sf-wavedrom svg{display:block;height:auto}
 figure.sf-wavedrom svg.WaveDrom{background:transparent}
 figure.sf-wavedrom-invalid{border-color:var(--line);background:var(--paper-2);padding:10px 12px;text-align:left}
@@ -1539,7 +1536,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 
 /* ---------- print ---------- */
 @media print{
-  #appbar,#tabbar,#sidebar,#rightbar,#sb-resize,#rb-resize,#annot-toolbar,#annot-editor,
+  #appbar,#tabbar,.editor-tabstrip,#sidebar,#rightbar,#sb-resize,#rb-resize,#annot-toolbar,#annot-editor,
   #term-editor,#viewer-pane,#toast,.doc-foot,#empty-state,#slash-menu,#context-menu,#progress,
   #open-progress,#editor-scrollbar{display:none!important}
   #main{margin:0;padding-top:0}
@@ -1952,8 +1949,8 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 
 /* 悬浮工具条：字体颜色 / 背景颜色（v1.24.0） */
 #annot-toolbar .tb-color { position: relative; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
-#annot-toolbar .tb-color input[type="color"] { width: 20px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
-#annot-toolbar .tb-color span { font-size:calc(11px * var(--panel-scale, 1)); color: var(--text-dim); }
+#annot-toolbar .tb-color input[type="color"] { width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+#annot-toolbar .tb-color span { font-size:calc(11px * var(--panel-scale, 1)); color: var(--ink-3); }
 
 /* ---------- 远程 SSH 工作区 ---------- */
 .remote-session-head{display:flex;align-items:center;gap:8px;padding:8px 12px;
@@ -2014,15 +2011,17 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
   border-radius:999px;background:var(--accent-bg);color:var(--accent);
   font:10px/1.7 var(--font-mono)}
 .remote-status .rs-text{flex:1;min-width:0;line-height:1.5;word-break:break-word}
-.remote-status.is-warn{background:rgba(250,173,20,.10)}
-.remote-status.is-warn .rs-badge{color:#ad6800;border-color:#d48806;background:rgba(250,173,20,.18)}
+.remote-status.is-warn{background:color-mix(in srgb,var(--term-ochre) 10%,transparent)}
+.remote-status.is-warn .rs-badge{color:var(--term-ochre);border-color:var(--term-ochre);
+  background:color-mix(in srgb,var(--term-ochre) 18%,transparent)}
 .remote-status.is-warn .rs-text{color:var(--ink)}
-[data-theme="dark"] .remote-status.is-warn .rs-badge{color:#ffc53d;border-color:#d48806}
+
 /* 断线：状态区转「已断开」，与 is-warn 的降级态区分开（共用 AntD 红/黄语义色） */
-.remote-status.is-error{background:rgba(212,64,54,.10)}
-.remote-status.is-error .rs-badge{color:#a8071a;border-color:#cf1322;background:rgba(212,64,54,.18)}
+.remote-status.is-error{background:color-mix(in srgb,var(--term-red) 10%,transparent)}
+.remote-status.is-error .rs-badge{color:var(--term-red);border-color:var(--term-red);
+  background:color-mix(in srgb,var(--term-red) 18%,transparent)}
 .remote-status.is-error .rs-text{color:var(--ink)}
-[data-theme="dark"] .remote-status.is-error .rs-badge{color:#ff7875;border-color:#cf1322}
+
 .remote-error{margin:8px 10px;padding:7px 9px;border:1px solid #ffa39e;border-radius:4px;
   background:rgba(255,77,79,.10);color:var(--ink);font-size:calc(11.5px * var(--panel-scale, 1));line-height:1.55;
   word-break:break-word;white-space:pre-wrap;cursor:pointer}
@@ -2172,21 +2171,6 @@ body.term-resizing{cursor:ns-resize;user-select:none}
   --dialog-shadow:0 20px 60px var(--shadow),0 2px 8px rgba(60,40,20,.10);
   --term-shadow:0 -6px 18px var(--shadow),0 -1px 0 var(--line-soft);
 }
-/* 暖色（赭/纸/阅读）：褐底会吞掉低透明度阴影，用暖色 1px 描边 + 双层投影保证层次 */
-[data-theme="sepia"],
-[data-theme="paper"],
-[data-theme="reading"]{
-  --panel-shadow:0 0 0 1px rgba(90,68,40,.10),0 8px 20px rgba(70,50,25,.16),0 2px 5px rgba(70,50,25,.10);
-  --float-shadow:0 0 0 1px rgba(90,68,40,.12),0 18px 42px rgba(70,50,25,.22),0 5px 12px rgba(70,50,25,.12);
-  --dialog-shadow:0 0 0 1px rgba(90,68,40,.12),0 24px 70px rgba(70,50,25,.26),0 4px 10px rgba(70,50,25,.14);
-}
-[data-theme="dark"]{
-  /* 近黑底板上纯黑投影几乎不可见：用 1px 冷白描边勾出边界，再叠两层深投影做层次 */
-  --panel-shadow:0 0 0 1px rgba(255,255,255,.05),0 12px 28px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.45);
-  --float-shadow:0 0 0 1px rgba(255,255,255,.075),0 20px 48px rgba(0,0,0,.64),0 6px 16px rgba(0,0,0,.52);
-  --dialog-shadow:0 0 0 1px rgba(255,255,255,.07),0 28px 80px rgba(0,0,0,.68),0 4px 12px rgba(0,0,0,.50);
-  --term-shadow:0 -8px 24px rgba(0,0,0,.55),0 -1px 0 var(--line-soft);
-}
 /* 停靠组卡片阴影在下方「停靠布局」段的卡片规则里合并声明（同一选择器保持单条规则） */
 /* 终端面板（经典底部/侧边与停靠宿主内同一套 token） */
 .terminal-panel{box-shadow:var(--term-shadow)}
@@ -2218,7 +2202,8 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root,
 .dock-root .dv-shell{
   --dv-group-view-background-color:var(--paper);
-  --dv-tabs-and-actions-container-background-color:var(--paper-2);
+  /* 停靠标签条跟工作台同色（VS Code 的灰），活动标签才升到 --paper，形成层级 */
+  --dv-tabs-and-actions-container-background-color:var(--sidebar);
   --dv-activegroup-visiblepanel-tab-background-color:var(--paper);
   --dv-activegroup-hiddenpanel-tab-background-color:transparent;
   --dv-inactivegroup-visiblepanel-tab-background-color:var(--paper-2);
@@ -2284,11 +2269,6 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 /* 停靠区底板：比面板底色深一档，让 12px 间隔一眼可辨（VS Code workbench 底色的语义）。
    面板用 --paper，底板用 --dock-board；各主题单独给值，未列主题回落 --bg。 */
 .dock-root{--dock-board:var(--bg)}
-[data-theme="light"] .dock-root{--dock-board:#ececec}
-[data-theme="paper"] .dock-root{--dock-board:#e2dbcb}
-[data-theme="sepia"] .dock-root{--dock-board:#e2cfaf}
-[data-theme="reading"] .dock-root{--dock-board:#e6dcc6}
-[data-theme="dark"] .dock-root{--dock-board:#0f141b}
 .dock-root .dv-dockview{background:var(--dock-board)}
 /* 间隔里的分隔线一律隐藏：vendor 在「非首个子视图」的 ::before 上画 1px 竖/横线，
    既有叶视图（带 .dv-groupview），也有外层容器视图（如左右分栏的容器视图），
@@ -2314,10 +2294,10 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .x11-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;height:22px;margin-left:8px;
   padding:0 9px;border:1px solid var(--line-soft);border-radius:999px;background:var(--paper);
   color:var(--ink-faint);font:600 10.5px/1 var(--font-serif);white-space:nowrap;cursor:pointer}
-.x11-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:#9aa0a6;flex:0 0 auto}
+.x11-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ink-faint);flex:0 0 auto}
 .x11-chip:hover{color:var(--ink);border-color:var(--line)}
 .x11-chip[data-on="1"]{color:var(--ink-soft);border-color:var(--line)}
-.x11-chip[data-on="1"]::before{background:#2f9e6e;box-shadow:0 0 0 3px rgba(47,158,110,.16)}
+.x11-chip[data-on="1"]::before{background:var(--term-green);box-shadow:0 0 0 3px color-mix(in srgb,var(--term-green) 16%,transparent)}
 
 /* sash：视觉 4px、命中区 8px（B.3），拖拽不淡入淡出（H7） */
 .dock-root .dv-split-view-container>.dv-sash-container>.dv-sash{background:transparent;transition:none}
@@ -2492,12 +2472,11 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 /* 拖拽中：iframe 不吃指针（R4/C.1） */
 body.dock-dragging iframe{pointer-events:none!important}
 body.dock-dragging .dv-tab{transition:none}
-/* 拉分隔条（sash）拉伸停靠窗时的流畅度（v1.29.3）：
-   拖动期间去掉卡片圆角裁剪（每帧重栅格化大圆角遮罩最贵）、关闭面板内指针事件与过渡；
+/* 拉分隔条（sash）拉伸停靠窗时的流畅度（v1.29.3 / 1.34）：
+   只关闭面板内指针事件与过渡，**保留 12px 卡片圆角**——拖动期间去圆角会让面板
+   在每一帧闪成直角，松手后才恢复，用户看到的就是「缩放时圆角消失」。
    松手后由 JS 移除该类恢复（含 8s 兜底，避免 pointerup 丢失时界面像卡死）。
    注意：不开 contain（Chrome 在拖拽 + ResizeObserver 组合下有重排风险）。 */
-body.sash-dragging .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){
-  border-radius:0}
 body.sash-dragging .dock-root .dock-pane-body,
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
 body.sash-dragging .dock-root .dv-sash{background:var(--accent)}
@@ -2583,12 +2562,7 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
 /* 取消控制面板与停靠工具条：内容全部进菜单栏；经典布局的侧栏开关一并隐藏 */
 #control-panel,#dock-tools,#sb-toggle{display:none!important}
 /* 标题栏中段：文档名 + 保存状态居中（菜单栏在左、标签在右） */
-.title-center{position:absolute;left:50%;transform:translateX(-50%);top:0;height:var(--chrome-h);
-  display:flex;align-items:center;gap:8px;max-width:40vw;overflow:hidden;pointer-events:none}
-.title-center #doc-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.title-center #save-status{flex:0 0 auto}
-/* 窗口拉伸期间：关过渡、去卡片圆角（与拉 sash 同一套降载策略） */
-body.window-resizing .dock-root .dv-view>.dv-groupview:not(.dv-groupview-floating){border-radius:0}
+/* 窗口拉伸期间：只关过渡/动画；圆角必须保留（与拉 sash 同一口径，避免缩放时闪直角） */
 body.window-resizing *{transition:none!important;animation:none!important}
 
 
@@ -2621,3 +2595,157 @@ body.window-resizing *{transition:none!important;animation:none!important}
 #statusbar{font-size:var(--ui-font-size,12px)}
 .settings-body{font-size:var(--ui-font-size,13px)}
 .dock-tool{font-size:calc(var(--ui-font-size,12px) * .92)}
+
+/* ---------- 1.34.0：终端面板缩放/拖拽过程中圆角不消失 ----------
+   WebGL 渲染器把 canvas 提成独立合成层，祖先的 overflow:hidden 圆角裁不到它，
+   拖宽高时四角会「变方」。做法：面板 + 标题栏 + 内容区 + xterm 的 canvas/viewport
+   逐层补半径，谁在画谁负责圆角。 */
+.terminal-panel{border-radius:12px 12px 0 0}
+.terminal-panel .terminal-head{border-radius:11px 11px 0 0;overflow:hidden}
+.terminal-panel.floating,
+.terminal-panel.in-sidebar{border-radius:12px}
+.dock-pane-body>#terminal-panel{border-radius:12px}
+.terminal-panel.floating .terminal-head,
+.terminal-panel.in-sidebar .terminal-head,
+.dock-pane-body>#terminal-panel .terminal-head{border-radius:11px 11px 0 0}
+.terminal-panel.floating .terminal-body,
+.terminal-panel.in-sidebar .terminal-body,
+.dock-pane-body>#terminal-panel .terminal-body{border-radius:0 0 11px 11px;overflow:hidden}
+.terminal-panel.floating .terminal-instance,
+.terminal-panel.in-sidebar .terminal-instance,
+.dock-pane-body>#terminal-panel .terminal-instance{border-radius:0 0 10px 10px;overflow:hidden}
+.terminal-panel.floating .terminal-instance .xterm-screen,
+.terminal-panel.floating .terminal-instance .xterm-screen canvas,
+.terminal-panel.floating .terminal-instance .xterm-viewport,
+.terminal-panel.in-sidebar .terminal-instance .xterm-screen,
+.terminal-panel.in-sidebar .terminal-instance .xterm-screen canvas,
+.terminal-panel.in-sidebar .terminal-instance .xterm-viewport,
+.dock-pane-body>#terminal-panel .terminal-instance .xterm-screen,
+.dock-pane-body>#terminal-panel .terminal-instance .xterm-screen canvas,
+.dock-pane-body>#terminal-panel .terminal-instance .xterm-viewport{border-radius:0 0 10px 10px}
+.terminal-panel.floating .terminal-resize-grip{border-bottom-right-radius:12px}
+.terminal-panel.floating.dragging,
+.terminal-panel.floating.dragging .terminal-body{border-radius:12px}
+
+/* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
+   position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
+   absolute 会被裁掉，这正是旧查找条跑到窗口角落里、还被切半的原因。 */
+.find-widget{position:fixed;z-index:80;display:flex;align-items:center;gap:2px;
+  padding:3px 4px 3px 6px;background:var(--paper);border:1px solid var(--line);border-radius:6px;
+  box-shadow:0 4px 10px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.04)}
+.find-widget.hidden{display:none}
+.find-widget .find-input{width:190px;min-width:96px;border:0;background:transparent;color:var(--ink);
+  font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
+.find-widget .find-input::placeholder{color:var(--ink-faint)}
+.find-widget .find-count{font-size:11px;color:var(--ink-faint);min-width:40px;text-align:center;
+  font-variant-numeric:tabular-nums}
+.find-widget .find-count.empty{color:#b91c1c}
+.find-widget button{border:0;background:transparent;color:var(--ink-soft);cursor:pointer;
+  font:12px/1 var(--font-serif);padding:3px 5px;border-radius:4px}
+.find-widget button:hover{background:var(--accent-bg);color:var(--accent)}
+.find-widget button.find-toggle{font-size:11px;letter-spacing:-.2px}
+.find-widget button.find-toggle.active{background:var(--accent-bg);color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--accent)}
+.find-widget button.find-close{font-size:14px;line-height:1;padding:1px 6px 3px}
+.find-widget button:disabled{opacity:.4;cursor:default}
+/* 渲染区高亮走 CSS Custom Highlight API：不改 DOM，不会污染 contenteditable 源码与撤销栈 */
+::highlight(sf-find){background:#fde68a;color:#111827}
+::highlight(sf-find-current){background:#f59e0b;color:#111827}
+
+/* ---------- 自绘标题栏（v1.34.0）：去掉系统边框，菜单/窗口按钮并入 40px 标题行 ---------- */
+#tabbar{padding:0 0 0 6px;gap:2px;cursor:default}
+.tb-logo{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;margin:0 2px 0 0;color:var(--accent)}
+.tb-logo svg{width:15px;height:15px;fill:currentColor}
+.tb-spacer{flex:1;align-self:stretch;min-width:8px}
+.tb-winctl{display:flex;align-items:stretch;align-self:stretch;flex:0 0 auto;margin-left:2px}
+.wc-btn{width:44px;padding:0;border:0;background:transparent;color:var(--ink-soft);
+  display:inline-flex;align-items:center;justify-content:center;cursor:default}
+.wc-btn svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.1;stroke-linecap:square}
+.wc-btn:hover{background:color-mix(in srgb,var(--ink) 14%,transparent);color:var(--ink)}
+.wc-close:hover{background:#e81123;color:#fff}
+.wc-btn:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+body.is-maximized .wc-btn:focus-visible{outline-offset:-1px}
+/* 标题行里的旧式描边按钮改为扁平化，贴近 VS Code */
+#sb-toggle,#rb-toggle{flex:0 0 28px;width:28px;height:28px;border:0;border-radius:4px;
+  background:transparent;color:var(--ink-soft)}
+#sb-toggle:hover,#rb-toggle:hover{background:var(--paper-2);color:var(--ink);border-color:transparent}
+#btn-nav-history{height:28px;border:0;border-radius:4px;background:transparent;color:var(--ink-soft)}
+#btn-nav-history:hover{background:var(--paper-2);color:var(--ink);border-color:transparent}
+#btn-nav-history.has-history{color:var(--ink)}
+/* 八向缩放热区（无边框窗口） */
+#rs-handles{position:fixed;inset:0;z-index:2147483000;pointer-events:none}
+.rs-handle{position:fixed;pointer-events:auto;background:transparent}
+.rs-n{top:0;left:10px;right:10px;height:4px;cursor:ns-resize}
+.rs-s{bottom:0;left:10px;right:10px;height:4px;cursor:ns-resize}
+.rs-w{left:0;top:10px;bottom:10px;width:4px;cursor:ew-resize}
+.rs-e{right:0;top:10px;bottom:10px;width:4px;cursor:ew-resize}
+.rs-nw{left:0;top:0;width:10px;height:10px;cursor:nwse-resize}
+.rs-ne{right:0;top:0;width:10px;height:10px;cursor:nesw-resize}
+.rs-sw{left:0;bottom:0;width:10px;height:10px;cursor:nesw-resize}
+.rs-se{right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize}
+body.is-maximized .rs-handle{display:none}
+/* 菜单栏：字号/内边距对齐 VS Code 标题栏 */
+.menubar{margin-left:2px;gap:0}
+.mb-btn{height:26px;padding:0 8px;font:13px/26px var(--font-serif);color:var(--ink-2);border-radius:4px}
+.mb-btn:hover,.mb-menu.open .mb-btn{background:var(--paper-2);color:var(--ink)}
+/* 标题行中段：固定宽度 + 同色底，避免与左侧标签文字叠字 */
+
+/* ---------- 标题栏 tab（v1.33.x）：取消中间的文档名/已保存文字，改用 tab 自身的强调 + 实心圆点 ---------- */
+/* 隐藏的元数据容器：DOM 留着给 AI 上下文与 aria-live 用，视觉上不占位 */
+.sr-meta{display:none!important}
+/* tab 条按内容宽度收，右侧的「+ / 历史 / X11」紧贴最后一个 tab 左对齐；
+   剩余空白交给 .tb-spacer 当拖拽区，窗口按钮仍贴右 */
+#tabs{flex:0 1 auto;max-width:none;min-width:0}
+.tab{
+  border:0;border-right:1px solid var(--line-soft);border-top:1px solid transparent;
+  background:var(--sidebar);color:var(--ink-faint);
+}
+.tab:hover{background:var(--paper);color:var(--ink)}
+/* 当前 tab：底色提到编辑区纸色 + 顶部 accent 指示条（VS Code 的 active tab 口径） */
+.tab.active{
+  background:var(--paper);color:var(--ink);
+  border-top-color:var(--accent);border-bottom:0;
+  box-shadow:inset 0 -1px 0 var(--paper);
+}
+.tab.active .tab-kind{color:var(--accent)}
+.tab.active .tab-title{font-weight:700}
+/* 实心圆点 = 未保存；保存后圆点消失（与 VS Code 一致），悬停时让位给关闭按钮 */
+.tab-dot{flex:0 0 7px;width:7px;height:7px;margin-left:2px;background:transparent;transition:background .12s}
+.tab.dirty .tab-dot{background:var(--ink)}
+.tab:hover .tab-dot{background:transparent}
+.tab-close{visibility:hidden}
+.tab:hover .tab-close,.tab:focus-visible .tab-close{visibility:visible}
+.tab-new{background:transparent;border-right:1px solid var(--line-soft)}
+.tab-new:hover{background:var(--paper);color:var(--accent)}
+.tab.temp.active{border-top-color:#b7791f}
+/* 关闭按钮只在悬停时出现（VS Code 口径）；未保存态由实心圆点单独表达 */
+.tab.active .tab-close{visibility:hidden}
+.tab.active:hover .tab-close,.tab.active:focus-within .tab-close{visibility:visible}
+
+
+/* ---------- 文档 tab 移入编辑区（v1.33.x）：VS Code 的 editor group header 口径 ----------
+   标题栏只留 logo / 菜单 / 历史 / X11 / 窗口按钮；tab 条贴在标题栏下沿，
+   wysiwyg 模式随页面滚动固定，dock 模式跟着 #workspace 一起进面板。 */
+:root{--tabstrip-h:35px;--editor-top:calc(var(--chrome-h) + var(--tabstrip-h))}
+.editor-tabstrip{position:fixed;top:var(--chrome-h);left:var(--pane-l);right:var(--pane-r);
+  height:var(--tabstrip-h);z-index:78;display:flex;align-items:stretch;
+  background:var(--sidebar);border-bottom:1px solid var(--line-soft)}
+/* 编辑区所有贴顶容器在 tab 条之下起步 */
+#main{padding-top:var(--editor-top)}
+#workspace.mode-source,#workspace.mode-split,#workspace.mode-code{top:var(--editor-top)}
+#viewer-pane{top:var(--editor-top)}
+#editor-scrollbar{top:var(--editor-top)}
+#sticky-head{top:var(--editor-top)}
+#empty-state{top:var(--editor-top)}
+body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{top:var(--editor-top)}
+/* dock 模式：tab 条作为编辑面板体内的第一行（面板体是 column flex，strip 不抢高度） */
+.dock-pane-body>#editor-tabstrip{position:relative!important;inset:auto!important;
+  height:var(--tabstrip-h)!important;flex:0 0 auto!important;min-height:0;
+  background:var(--sidebar)!important;border-bottom:1px solid var(--line-soft)!important}
+.dock-pane-body>#workspace{min-height:0}
+.editor-tabstrip #tabs{flex:0 1 auto!important;max-width:none!important;min-width:0;height:100%;align-self:stretch}
+.editor-tabstrip .tab{height:100%}
+/* 活动 tab 用外阴影盖掉 strip 的 1px 下边框，形成「tab 与内容连成一块」的接缝 */
+.editor-tabstrip .tab.active{box-shadow:0 1px 0 0 var(--paper)}
+.editor-tabstrip .tab-new{height:100%}

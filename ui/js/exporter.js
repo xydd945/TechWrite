@@ -559,7 +559,7 @@ window.SF.exporter = (function () {
   });
   var sel=document.getElementById('export-theme');
   if(sel){
-    sel.value=root.getAttribute('data-theme')||'paper';
+    sel.value=root.getAttribute('data-theme')||(window.SF&&SF.DEFAULT_THEME)||'dark-modern';
     sel.addEventListener('change',function(){root.setAttribute('data-theme',sel.value);});
   }
 
@@ -853,7 +853,7 @@ window.SF.exporter = (function () {
 
   async function buildHtml(options) {
     var title = options.title || '未命名文档';
-    var theme = options.theme || 'paper';
+    var theme = options.theme || (window.SF && SF.DEFAULT_THEME) || 'dark-modern';
     var termStyle = options.termStyle || {};
     var prepared = prepareArticle(
       options.html || '',

@@ -1,5 +1,66 @@
 # 变更记录
 
+## 2026-12-11 · v1.34.0（发行版：VS Code 主题体系 / 无边框标题栏 / tab 归位）
+
+> 本轮发行合入 2026-12-11 的三组改动：① 主题体系整体换成 VS Code 官方 16 套配色；② 去掉系统边框、自绘窗口按钮与菜单行；③ 文档 tab 从标题栏移入编辑区。下面三节是逐项明细。
+
+## 2026-12-11 · v1.34.0 明细（无边框标题栏 + tab 状态圆点）
+
+> 窗口去掉系统边框，菜单并进标题行；文档名与「已保存」文字撤出标题栏，改由 tab 自身承担：当前 tab 抬底色 + 顶部 accent 条，未保存用实心圆点表达。
+
+- 新增（无边框）：`src-tauri/src/main.rs` 窗口构造加 `.decorations(false).shadow(true)`；`ui/index.html` 的 `#tabbar` 标 `data-tauri-drag-region`，双击空白处切换最大化；四边四角 8 个 `.rs-handle` 热区走 `startResizeDragging`，最大化时整组隐藏。
+- 新增（自绘窗口按钮）：`ui/js/window-chrome.js` 绑 `#wc-min` / `#wc-max` / `#wc-close`，`onResized` 回读 `isMaximized()` 换图标并同步 `body.is-maximized`；`src-tauri/capabilities/default.json` 补 `allow-minimize` / `allow-toggle-maximize` / `allow-close` / `allow-is-maximized` / `allow-start-dragging` / `allow-start-resize-dragging`。
+- 修复（最小化无效）：`tao-0.37.3` 对无边框窗口的 `MINIMIZED` 分支只改内部标志、不落 Win32（`isMinimized()` 为真而 `IsIconic(hwnd)` 恒假）；新增 `#[tauri::command] win_minimize` 直接 `user32!ShowWindow(hwnd, SW_MINIMIZE)`，`#wc-min` 改走该命令。
+- 调整（菜单）：`ui/js/menubar.js` 的菜单按钮直接挂在 `#tabbar`（原独立 `.menubar` 行），标签补加速键括号——`文件(F) 编辑(E) 视图(V) 布局(L) 工具(T) 帮助(H)`。
+- 调整（tab 语义）：`ui/index.html` 的 `#title-center`（文档名 + 保存态）改为隐藏的 `#doc-meta`，仅留给 AI 上下文与 `aria-live`；`ui/css/app.css` 里 tab 改为 VS Code 口径——活动项 `var(--paper)` 底 + 顶部 accent 条 + 加粗，非活动项 `var(--sidebar)` 底 + `--ink-faint` 字；`7px` 实心圆点只在未保存时亮起，悬停时让位给关闭按钮（关闭按钮也改为仅悬停可见）。
+- 调整（X11 胶囊）：`ui/js/terminal.js` 的 `ensureX11Chip` 由 `appendChild` 改为插在 `#tb-winctl` 之前，状态胶囊不再跑到关闭按钮右侧。
+- 测试：`node tools/test-vscode-themes.js` **20/20**；`node --check` 覆盖 `window-chrome.js` / `menubar.js` / `terminal.js` / `app.js`；真机 CDP 实测——最大化 `isMaximized()` false→true 且标题在 `最大化`/`还原` 间切换、最小化后 `IsIconic` 为真、tab 三态（未保存/悬停/已保存）计算样式分别为「灰点 + 关闭隐藏 / 点透明 + 关闭可见 / 无点 + 关闭隐藏」。
+- 未验：`tools/test-ui-polish.js` 仍需 `jsdom`，本机缺件跑不起来（改动前即如此）。
+
+## 2026-12-11 · 未发布（PDF 书签大纲）
+
+> 大纲面板跟着当前面板走：面板里是 Markdown 就走标题树，面板里是 PDF 就换成该书签目录，两套逻辑互不干扰。
+
+- 新增（书签目录）：`ui/js/pdfoutline.js`，把 PDF outline 建成树后复用同一块大纲面板——空态三段文案（`正在读取书签…` / `此 PDF 没有书签` / `书签解析失败`）、点击跳页、按当前页点亮最近书签（`activeForPage` 取「页码 ≤ 当前页」的最后一条）、子级默认折叠且点亮时自动展开父级、面板内滚动把活动项带进视野。
+- 新增（取数）：`ui/js/pdfview.js` 的 `inst.getOutline()` 直接用 pdf.js 已解析的 `doc.getOutline()`，逐条把 `dest` 解析成 1-based 页码——`dest` 是字符串时先 `getDestination` 展开，是数组时首元素才是页引用（数字即页索引、`{num,gen}` 走 `doc.getPageIndex`），外链/坏目标记 0 但仍保留在目录里；`inst` 同时补 `goToPage` / `getPage` / `onPageChanged`，翻页时面板跟着点亮。没有引入后端解析与磁盘缓存：仓库里没有可直接复用的 python runner，而文档已在 pdf.js 内存里；`SF.api.pdfOutline` 留作可选通道，存在时优先。
+- 新增（上下文切换）：`ui/js/app.js` 的 `syncOutlineContext()` 在文档激活时按 `current.kind` 分派——PDF 先让 Markdown 大纲清空并置 `#toc[data-outline-ctx="pdf"]`，再交给书签上下文，路径变了才重新取书签；切回 Markdown 时移除该属性、`detach()` 并重建标题树。`loadPdfOutline()` 带 token 守卫，晚到的结果在已切走或切到另一份 PDF 时直接丢弃；查看器还没 ready 时保持「正在读取书签…」，由 `buildPdfLayer` 补一次真读。
+- 调整（大纲渲染泛化）：`ui/js/outline.js` 把 `renderNodes` 内层抽成 `renderNodeList(nodes, opts, depth)`，可配 `keyAttr`（默认 `data-index`）、`keyOf`、`levelOf`、`showNumber`，`renderNodes` 保留为薄包装并加入模块导出；书上目录用 `data-bk` 作 key（编号由兄弟序号推导），不显示章节号。Markdown 侧输出经逐字节比对**完全一致**（`data-index` / `lvl2` / `outline-no` / `--d` 缩进都没动）。
+- 调整（互不打扰）：PDF 上下文时把 `.outline-filter` 暂时隐藏（Markdown 自己 render 时会恢复），点击守卫写在 nav 的处理器首行，避免两个上下文的折叠 toggle 互相抵消；`detach()` 把空态文案还原成 Markdown 的原话。
+- 新增（大纲右键）：`ui/js/app.js` 的 `ctxOutlineGroups` 加「层级」组——「展开所有层级」/「折叠所有层级」，按 `#toc` 上的 `data-outline-ctx` 派发给 `SF.outline` 或 `SF.pdfOutline`；`ui/js/outline.js` 与 `ui/js/pdfoutline.js` 各加 `expandAll()` / `collapseAll()`，就地改 `.collapsed` 与 `aria-expanded` 并同步内部 collapsed 表（否则下次 render 会把折叠状态吃掉）；`node tools/test-outline-fold.js` **12/12**。
+- 修复（书签失败兜底）：`ui/js/pdfoutline.js` 的 `load()` 在页码解析失败时退一步调 `viewer.getOutline(true)` **只取标题层级**（page 记 0、点击不跳转），`fail(kind, message)` 把真实原因带进空态文案（「书签解析失败：…」），不再只剩一句无信息量的提示。
+- 修复（书签「解析失败」真因）：查看器实例先建好、`pdf.js` 后解析完文档，首轮 `getOutline()` 读到的是空文档，`load()` 因此返回 `state:'empty'`，而 `loadPdfOutline` 把「非 ok」一律当失败 → 面板永远是「书签解析失败」；`ui/js/pdfview.js` 的 `inst` 新增 `onDocumentReady`（`initDocument` 末尾触发），`ui/js/app.js` 在文档 ready 后若仍是空目录就补读一次，并把 `empty` 显示成「此 PDF 没有书签」、`unavailable` 单独走未接入文案；同时新增 `pdfViewerPath` 与查看器配对，切到另一份 PDF 时不会先读到上一份的目录。
+- 测试：`node tools/test-pdfoutline.js` **13/13**（建树 / bk 推导 / 深度跳级 / 空标题丢弃 / active 取最近页 / 页 0 不参与 / normalize 净化 / 后端缺失降级 / 查看器就地取书签 / 解析失败 / 渲染属性 / 前进后退点亮 / 空态与 detach 还原）；五个改动文件 `node --check` 全通过；拿 `docs/example/ug576-ultrascale-gth-transceivers.pdf`（518 页 / 251 条书签 / 深度 4）直接跑查看器里的 `getOutline()`：**251 条全部解析出页码**、耗时 53 ms。仓库没有 `node_modules`，`tools/test-outline-number.js`、`tools/test-ui-polish.js` 在本机仍因缺 `jsdom` 跑不起来（改动前即如此）。
+- 未验：真机窗口里拿 `docs/example/ug576-ultrascale-gth-transceivers.pdf`（518 页 / 251 条书签、深度 4）点击跳页与滚动点亮的目视效果——本机 WebView2 环境问题照旧，只有单测与静态检查证据。
+
+## 2026-12-11 · 未发布（配色）
+
+> 主题体系整体换成 VS Code 官方 16 套配色：删掉自研的亮色/暗夜/阅读/纸色/赭色五套 token，改由 `tools/build-vscode-themes.js` 从 `microsoft/vscode` 的主题 JSON 生成 `ui/css/vscode-themes.css` 与 `ui/js/vscode-themes.js`；工作台按 VS Code 分层（侧栏/标签条 `#181818`、编辑器 `#1f1f1f`），代码高亮、终端 ANSI、Mermaid、图谱画布、导出 HTML 一并跟随。
+
+- 新增（主题注册表）：`tools/fetch-vscode-themes.js` 按候选路径从 `raw.githubusercontent.com/microsoft/vscode` 取 16 套主题 JSON（`dark-modern` / `light-modern` / `dark-plus` / `light-plus` / `dark-vs` / `light-vs` / `hc-black` / `hc-light` / `monokai` / `solarized-dark` / `solarized-light` / `abyss` / `kimbie-dark` / `red` / `tomorrow-night-blue` / `quiet-light`）落到 `ui/vendor/vscode-themes/`（Monokai Dimmed 不在该路径下，未收录）。
+- 新增（生成器）：`tools/build-vscode-themes.js` 展开主题 JSON 的 `include` 链（`dark_plus` 继承 `dark_vs`、`light_modern` 继承 `light_plus`…），把 `colors` 映射成 40 余个 `--*` token、`tokenColors` 按 13 个语法槽（注释/关键字/字符串/数字/函数/类型/变量/常量/属性/标签/正则/转义/非法）逐主题编译成 `.hljs-*` 规则，并补齐 `--sf-*` 形态变量与逐主题阴影；产物 `ui/css/vscode-themes.css`（16 个 `/* @theme:id */` 块）与 `ui/js/vscode-themes.js`。缺项自动降级：`paper/paper-2` 阶差 <1.12 时抬 5.5%，`accent` 半透明先与 `paper` 合成，`ink` / `ink-soft` / `ink-faint` / `term-*` 走 `ensureContrast` 保底。
+- 删除（自研 token）：`ui/css/doc-theme.css` 里 paper/sepia/dark 三套调色板、`ui/css/theme-antd.css` 里 light/dark/reading 三套覆盖块，两文件只留结构变量与组件形态；`ui/css/app.css` 里按主题写死的 `--panel-shadow` / `--float-shadow` / `--dialog-shadow` / `--dock-board`、暖色点阵画布底色、固定选区色、远端徽标黄/红、x11 指示点全部改走 token。
+- 调整（工作台层级）：`#tabbar` 与 dockview 标签条从 `var(--paper)` / `var(--paper-2)` 改为 `var(--sidebar)`，活动标签仍升到 `var(--paper)`——改前整屏是同一层 `#1f1f1f`，「背景太黑」且没有层级。
+- 修复（图谱画布白板）：`ui/js/nodegraph.js` 原来每帧用 `currentThemeColor('--paper', '#fbf8f1')` 填底，主题变量取不到时退回旧浅纸色，暗色主题下整块画布闪白；改为取不到就不填、留透明由 `.kb-canvas-wrap` 透出。同时 `applyTheme` 广播 `sf-theme` 事件，图谱监听后重绘（切主题不再留旧配色）。
+- 调整（迁移）：`ui/js/core.js` 保留 `LEGACY_THEMES`（`light→light-modern`、`dark→dark-modern`、`paper→light-plus`、`sepia→solarized-light`、`reading→quiet-light`），老用户 localStorage 里的主题 id 自动换新。
+- 清理（旧色残留）：`ui/css/table-resize.css` 的 `#f4f0e6` 兜底、`ui/css/app.css` 的 `--paper-tint` / `--accent-ink` / `--border` / `--text-dim`、`ui/css/agent.css` 的 `--ink-muted`、`ui/css/listmap.css` 的 `--font-sans`、`ui/js/app.js` 术语表打印页的米黄底全部改中性色或既有 token。
+- 调整（描边色）：`--line` 原来取 `panel.border`（Dark Modern 是 `#2b2b2b`），跟 `--paper-2` 几乎同色，输入框、下拉、Mermaid 节点都看不出边界；改为优先 `input.border` / `dropdown.border` / `widget.border`，并加「与 `--paper` 对比度 <1.35 时向 `--ink` 抬 30%」兜底。生成后 Dark Modern `--line` = `#3c3c3c`、`--line-soft` = `#2b2b2b`。
+- 调整（Mermaid）：原来深色直接丢给 Mermaid 内置 `dark` 主题，图里是 Mermaid 自己的配色；改为一律 `theme: 'base'` + 从 CSS 变量取 `primaryColor / mainBkg / nodeBorder / clusterBkg / edgeLabelBackground` 等，并监听 `sf-theme` 事件重渲染。flowchart 的描边不吃 `nodeBorder`（`securityLevel: 'strict'` 下 `themeCSS` 会被过滤），改为渲染后给 `.node > rect/circle/ellipse/polygon/path` 直接补 `stroke: var(--line)`。
+- 测试：`node tools/test-vscode-themes.js` **20/20**（16 主题变量闭环、正文对比 ≥4.5、结构线 ≥3、生成块染色全覆盖、旧主题名残留扫描、头部注释闭合）；全量 `tools/test-*.js`：15 通过 / 2 失败（`test-terminal-layout` 的「官方 FitAddon / Unicode11 / WebGL」项、`test-remote-server` 加载失败，均与配色无关，改动前即如此）/ 32 个因缺 `jsdom` 跑不起来；无头 Edge 走浏览器预览模式（CDP 9333）逐主题截图，`dark-modern` / `light-modern` / `monokai` 目视通过，16 主题计算样式实测 `#tabbar` = `body` = `--sidebar`、`#main` = `--paper`。
+- 未验：真机窗口（本机 `WebView2` 报 `0x800700AA 请求的资源在使用中`，提权进程也没吃到 CDP 环境变量），只有浏览器预览模式的渲染证据；`monokai-dimmed` 未收录。
+
+## 2026-12-11 · 未发布
+
+> 修复：内置 Xorg（Xming）启动时没给字体路径，远端 xterm 报 `cannot load font "-Misc-Fixed-medium-R-*-*-13-120-75-75-C-120-ISO10646-1"`；改为一律带 `-fp` 借 `xserver/fonts`，并把它纳入诊断。
+
+- 修复（xterm 字体报错）：`spawn_xorg` 原来只传 `:N -multiwindow -ac -screen 0 1920x1080x24`，而随包 `resources/xorg` 里**没有 fonts 目录**，Xming 的默认 font path 指向不存在的 `<exe>\fonts\{misc,TTF,Type1,75dpi,100dpi}`。新增 `xorg_font_dir()` / `xorg_font_path()` / `xorg_args()`，一律追加 `-fp "<字体目录>\misc,<字体目录>\TTF,built-ins"`；字体目录优先 `xorg/fonts/…`、回退 `xserver/fonts/…`（同盘已有 412 个 misc 字体，不重复打包）。
+- 实测（同一台机、同一个 Xming 6.9）：修前 `ListFonts("-Misc-Fixed-medium-R-*-*-13-120-75-75-C-120-ISO10646-1")` **0 条**（`fixed` / `6x13` 各 1 条，只来自 built-ins）；带 `-fp` 起同一 exe 后同一模式 **4 条**，首条 `-misc-fixed-medium-r-normal-ja-13-120-75-75-c-120-iso10646-1`，另 3 条是 X11 font-set 回退串——xterm 要的 XLFD 命中即不再报错。
+- 新增（诊断）：`xserver_diagnose` 多一项「X 核心字体」——`<字体目录>/misc/fonts.dir` 在即 ok 并给出实际 `-fp` 串，缺时直接提示「xterm 会报 cannot load font」。
+- 新增（工具）：`tools/x11-font-probe.py`，纯 socket 的 X11 `ListFonts` 探针，可脱离应用核对任意本地 X Server：`python tools/x11-font-probe.py 6000`（默认 6000 与 `fixed` / `6x13` / 上述 XLFD；exit 0 = 全部命中、1 = 有空命中、2 = 连不上）。踩坑：Xming 的 ListFonts 回复头里 count / names_len 是未初始化内存不可信，只能按 payload 的 `len + 串 + pad` 序列解析。
+- 清理（资源）：`resources/xorg/font-dirs` 删掉早已不存在的 `C:\Program Files\Xming\fonts\dejavu,cyrillic`，只留 `C:\WINDOWS\Fonts`。
+- 测试：`cargo test xserver` **9 passed / 0 failed**（新增 `xorg_args_carry_core_font_path`、`xorg_font_path_borrows_xserver_fonts`）；`cargo check --all-targets` **0 error**（顺手清掉既有的 `src/xserver.rs:432 unused variable: log` warning，`spawn_xorg` 去掉没人用的 `log` 形参）；`node tools/test-x11-forward.js` **13/13**、`node tools/test-xserver-diag.js` **3/3**。
+- 未验：真机重启后的远端 xterm 实际显示效果（要重装/重启应用才会用上新参数），以及 `Program Files` 这类带空格安装目录下的 `-fp` 传参（按单个 argv 元素传，理论上不受空格影响）。
+- 已知（本轮未改）：`find_adoptable()` 仍会复用外部 / 残留的非 vcxsrv X Server，而 `kill_pid_if_vcxsrv` 只结束 vcxsrv.exe——崩溃残留的旧 Xming 被复用后旧字体问题会延续，需手动结束该进程或重启应用。
+
 ## 2026-12-10 · v1.33.0
 
 > 4 项交付链增强（3 前端 + 1 后端）：寄存器一键导出 WaveDrom `reg` 位域图源码、文档体检补到 8 类（接口表 ⇄ RTL 端口一致性）、终端一键插入「验证记录」摘录、导出 manifest 附 `sourceStats` 行扫描摘要。

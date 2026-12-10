@@ -60,7 +60,7 @@ window.SF.dock = (function () {
     { id: 'refs', title: '参考', node: 'refs-panel', group: 'data', floatable: true },
     { id: 'editor', title: '编辑区', node: 'workspace', group: 'editor',
       closable: false, noFloatEntry: true, minWidth: 520, minHeight: 320,
-      extras: ['viewer-pane', 'drawio-pane', 'circuit-pane'] },
+      extras: ['editor-tabstrip', 'viewer-pane', 'drawio-pane', 'circuit-pane'] },
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
@@ -857,8 +857,9 @@ window.SF.dock = (function () {
 
   /* ---------- 主题（C.7：只更新主题类，不重建布局、不写持久化） ---------- */
   function themeName() {
-    var name = (document.documentElement && document.documentElement.getAttribute('data-theme')) || 'light';
-    return name === 'dark' ? 'dark' : 'light';
+    var name = (document.documentElement && document.documentElement.getAttribute('data-theme')) || '';
+    if (window.SF && typeof SF.themeKind === 'function') return SF.themeKind(name);
+    return name.indexOf('light') === 0 || name === 'hc-light' ? 'light' : 'dark';
   }
   function themeOptions() {
     if (!DV) return {};

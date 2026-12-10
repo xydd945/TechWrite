@@ -5083,9 +5083,14 @@ window.SF.nodegraph = (function () {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = currentThemeColor('--paper', '#fbf8f1');
+      /* 取不到 --paper（主题还没套上、或 localStorage 里是旧主题 id）时不要退到固定的浅纸色，
+         否则暗色主题下整块画布会闪成白板；留透明让 .kb-canvas-wrap 的底色透出来。 */
+      var canvasPaper = currentThemeColor('--paper', '');
       computeFocus();
-      ctx.fillRect(0, 0, width, height);
+      if (canvasPaper) {
+        ctx.fillStyle = canvasPaper;
+        ctx.fillRect(0, 0, width, height);
+      }
       if (!nodes.length) { drawEmpty(); return; }
       /* 节点先画，边后画；用 even-odd 裁剪把边限制在节点矩形之外，
          既不会被节点遮挡，也不会穿过节点文字。 */
@@ -7535,6 +7540,10 @@ window.SF.nodegraph = (function () {
     }) : null;
     if (ro) ro.observe(wrap);
     window.addEventListener('resize', function () {
+      if (canvas.offsetParent !== null) scheduleResize(true);
+    });
+    /* 切主题后重画一次，否则画布还留着上一套配色。 */
+    document.addEventListener('sf-theme', function () {
       if (canvas.offsetParent !== null) scheduleResize(true);
     });
     (function bindModal() {

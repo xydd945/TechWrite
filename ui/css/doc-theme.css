@@ -2,58 +2,13 @@
    Document + reading shell theme.
    Shared by the editor and by exported standalone HTML.
    ========================================================================== */
+/* 结构变量：所有配色 token（--bg/--paper/--ink/--accent/--term-* …）不再定义在这里，
+   改由 ui/css/vscode-themes.css 提供（VS Code 官方 16 套配色的生成物），
+   每个主题一个 [data-theme="…"] 块。导出 HTML 时按主题切片内联同一份 CSS。 */
 :root{
   --sbw:288px;
   --font-serif:'Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif;
   --font-mono:'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace;
-}
-:root,[data-theme="paper"]{
-  --bg:#e8e3d7; --paper:#fbf9f4; --paper-2:#f4f0e6; --sidebar:#f5f1e8;
-  --ink:#1d1c19; --ink-soft:#57534b; --ink-faint:#837d72;
-  --ink-2:#6b655b; --ink-3:#837d72;
-  --line:#cfc7b8; --line-soft:#e5dfd2;
-  --accent:#6f1d1b; --accent-link:#8a3b26; --accent-bg:#efe4d6;
-  --hl-bg:rgba(214,178,94,.38); --hl-line:rgba(170,120,30,.48);
-  --note-bg:rgba(86,130,180,.20); --note-line:#4a6f96;
-  --sel-bg:#f1d39a; --sel-ink:#1d1c19;
-  --term-red:#8a3b26; --term-blue:#2f5d8a; --term-green:#2f6b4f; --term-purple:#6b3e8a;
-  --term-ochre:#8a6a1f; --term-slate:#4f5f6e;
-  --reg-rw:#2f6b4f; --reg-ro:#2f5d8a; --reg-wo:#8a6a1f; --reg-special:#6b3e8a;
-  --reg-rsvd:#b9b1a2; --reg-empty:#ded6c7;
-  --code-bg:#f1ece0; --shadow:rgba(60,40,20,.20);
-  color-scheme:light;
-}
-[data-theme="sepia"]{
-  --bg:#e8dac2; --paper:#fbf4e4; --paper-2:#f3e8d3; --sidebar:#f6ecd9;
-  --ink:#332a20; --ink-soft:#5e5140; --ink-faint:#8b7b64;
-  --ink-2:#6f6350; --ink-3:#8b7b64;
-  --line:#d7c5a7; --line-soft:#e9ddc6;
-  --accent:#87431f; --accent-link:#a25a2c; --accent-bg:#ecdcc2;
-  --hl-bg:rgba(198,146,49,.32); --hl-line:rgba(150,100,24,.45);
-  --note-bg:rgba(78,118,150,.20); --note-line:#4f7392;
-  --sel-bg:#ecd096; --sel-ink:#332a20;
-  --term-red:#9a4a24; --term-blue:#3d6488; --term-green:#3a7052; --term-purple:#70458c;
-  --term-ochre:#8a5f1e; --term-slate:#52606b;
-  --reg-rw:#3a7052; --reg-ro:#3d6488; --reg-wo:#8a5f1e; --reg-special:#70458c;
-  --reg-rsvd:#c2b59f; --reg-empty:#e4d8c2;
-  --code-bg:#efe1c8; --shadow:rgba(70,50,25,.20);
-  color-scheme:light;
-}
-[data-theme="dark"]{
-  --bg:#141a22; --paper:#202832; --paper-2:#28313c; --sidebar:#181f27;
-  --ink:#e3dfd7; --ink-soft:#b0aaa0; --ink-faint:#817c73;
-  --ink-2:#a29c92; --ink-3:#817c73;
-  --line:#3d4856; --line-soft:#2c3540;
-  --accent:#d08a5e; --accent-link:#e0a274; --accent-bg:#3a2a21;
-  --hl-bg:rgba(214,178,94,.24); --hl-line:rgba(214,178,94,.45);
-  --note-bg:rgba(100,150,210,.22); --note-line:#7fa8d8;
-  --sel-bg:#5b4626; --sel-ink:#f2e9d8;
-  --term-red:#e0a274; --term-blue:#8fb8e8; --term-green:#84c7a3; --term-purple:#c4a0e8;
-  --term-ochre:#d9b76a; --term-slate:#a8b4c2;
-  --reg-rw:#84c7a3; --reg-ro:#8fb8e8; --reg-wo:#d9b76a; --reg-special:#c4a0e8;
-  color-scheme:dark;
-  --reg-rsvd:#4a4f57; --reg-empty:#2b3038;
-  --code-bg:#28313c; --shadow:rgba(0,0,0,.50);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}

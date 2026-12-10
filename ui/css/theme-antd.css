@@ -1,110 +1,12 @@
 /* ==========================================================================
    Ant Design 风格主题层（A 方案：只换视觉体系，不动 DOM/交互）
-   三套主题：light（亮色）/ dark（暗夜）/ reading（阅读）
-   依据 Ant Design 5 的 token 语义映射到本项目既有的 CSS 变量：
-   colorBgLayout / colorBgContainer / colorBgElevated / colorText /
-   colorTextSecondary / colorTextTertiary / colorBorder / colorPrimary / borderRadius。
+   配色 token 已全部交给 ui/css/vscode-themes.css（VS Code 官方 16 套配色），
+   本文件只保留「组件形态」：按钮 / 输入 / 下拉 / 弹窗的圆角、尺寸、交互态。
    本文件必须在 doc-theme.css 与 app.css 之后加载（靠后覆盖）。
    ========================================================================== */
 
-/* ---------- token：亮色（AntD 默认算法） ---------- */
-[data-theme="light"]{
-  --bg:#f5f5f5;
-  --paper:#ffffff;
-  --paper-2:#fafafa;
-  --sidebar:#f5f5f5;
-  --ink:rgba(0,0,0,.88);
-  --ink-soft:rgba(0,0,0,.65);
-  --ink-faint:rgba(0,0,0,.45);
-  --line:#d9d9d9;
-  --line-soft:#f0f0f0;
-  --accent:#1677ff;
-  --accent-link:#1677ff;
-  --accent-bg:rgba(22,119,255,.08);
-  --hl-bg:rgba(250,219,20,.35);
-  --hl-line:rgba(212,177,6,.55);
-  --note-bg:rgba(22,119,255,.10);
-  --note-line:#1677ff;
-  --sel-bg:#bae0ff;
-  --sel-ink:rgba(0,0,0,.88);
-  --term-red:#cf1322; --term-blue:#1677ff; --term-green:#389e0d; --term-purple:#722ed1;
-  --term-ochre:#d48806; --term-slate:#595959;
-  --reg-rw:#389e0d; --reg-ro:#1677ff; --reg-wo:#d48806; --reg-special:#722ed1;
-  --reg-rsvd:#d9d9d9; --reg-empty:#f0f0f0;
-  --code-bg:#f5f5f5;
-  --shadow:rgba(0,0,0,.10);
-  --sf-radius:6px;
-  --sf-radius-lg:12px;
-  --sf-shadow:0 6px 16px rgba(0,0,0,.08),0 3px 6px -4px rgba(0,0,0,.12),0 9px 28px 8px rgba(0,0,0,.05);
-  --sf-bg-veil:linear-gradient(rgba(245,245,245,.86),rgba(245,245,245,.86));
-  color-scheme:light;
-}
-
-/* ---------- token：暗夜（AntD dark 算法） ---------- */
-[data-theme="dark"]{
-  --bg:#141a22;
-  --paper:#202832;
-  --paper-2:#28313c;
-  --sidebar:#181f27;
-  --ink:rgba(255,255,255,.90);
-  --ink-soft:rgba(255,255,255,.68);
-  --ink-faint:rgba(255,255,255,.46);
-  --line:#3d4856;
-  --line-soft:#2c3540;
-  --accent:#1677ff;
-  --accent-link:#4096ff;
-  --accent-bg:rgba(22,119,255,.20);
-  --hl-bg:rgba(250,219,20,.22);
-  --hl-line:rgba(250,219,20,.45);
-  --note-bg:rgba(22,119,255,.18);
-  --note-line:#4096ff;
-  --sel-bg:#11325a;
-  --sel-ink:rgba(255,255,255,.92);
-  --term-red:#ff7875; --term-blue:#69b1ff; --term-green:#95de64; --term-purple:#b37feb;
-  --term-ochre:#ffc53d; --term-slate:#bfbfbf;
-  --reg-rw:#95de64; --reg-ro:#69b1ff; --reg-wo:#ffc53d; --reg-special:#b37feb;
-  --reg-rsvd:#46505c; --reg-empty:#28313c;
-  --code-bg:#28313c;
-  --shadow:rgba(0,0,0,.55);
-  --sf-radius:6px;
-  --sf-radius-lg:12px;
-  --sf-shadow:0 0 0 1px rgba(255,255,255,.05),0 10px 28px rgba(0,0,0,.55),0 3px 8px -2px rgba(0,0,0,.55);
-  --sf-bg-veil:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.72));
-  color-scheme:dark;
-}
-
-/* ---------- token：阅读（暖纸，长文低疲劳，不套冷灰） ---------- */
-[data-theme="reading"]{
-  --bg:#efe7d8;
-  --paper:#faf6ec;
-  --paper-2:#f5efe2;
-  --sidebar:#f3ecdd;
-  --ink:#3a332a;
-  --ink-soft:#6b6153;
-  --ink-faint:#8f8574;
-  --line:#d8cbb4;
-  --line-soft:#e8dfcd;
-  --accent:#8a5a2b;
-  --accent-link:#9a642f;
-  --accent-bg:#f0e2cc;
-  --hl-bg:rgba(214,178,94,.35);
-  --hl-line:rgba(170,120,30,.48);
-  --note-bg:rgba(120,100,60,.12);
-  --note-line:#8a6a1f;
-  --sel-bg:#ecd39c;
-  --sel-ink:#3a332a;
-  --term-red:#9a4a24; --term-blue:#3d6488; --term-green:#3a7052; --term-purple:#70458c;
-  --term-ochre:#8a5f1e; --term-slate:#52606b;
-  --reg-rw:#3a7052; --reg-ro:#3d6488; --reg-wo:#8a5f1e; --reg-special:#70458c;
-  --reg-rsvd:#c2b59f; --reg-empty:#e4d8c2;
-  --code-bg:#f2e9d8;
-  --shadow:rgba(60,40,20,.18);
-  --sf-radius:6px;
-  --sf-radius-lg:12px;
-  --sf-shadow:0 6px 16px rgba(60,40,20,.10),0 3px 6px -4px rgba(60,40,20,.12);
-  --sf-bg-veil:linear-gradient(rgba(239,231,216,.84),rgba(239,231,216,.84));
-  color-scheme:light;
-}
+/* 圆角是几何常量，不随配色变化（配色 token 见 vscode-themes.css） */
+:root{--sf-radius:6px;--sf-radius-lg:12px}
 
 /* ==========================================================================
    组件形态：按钮 / 输入 / 下拉（AntD 的 32px 高、6px 圆角、主色 hover 描边）
@@ -136,7 +38,7 @@
   border-color:var(--accent);
   color:#fff;
 }
-.btn.primary:hover,.rb-btn.primary:hover{background:#4096ff;border-color:#4096ff;color:#fff}
+.btn.primary:hover,.rb-btn.primary:hover{background:color-mix(in srgb,var(--accent) 84%,#000);border-color:color-mix(in srgb,var(--accent) 84%,#000);color:#fff}
 
 .rb-select,#theme-select,
 #rightbar input[type="text"],#rightbar input[type="url"],#rightbar input[type="number"],

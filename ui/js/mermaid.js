@@ -52,7 +52,19 @@ window.SF.mermaid = (function () {
   }
 
   function appTheme() {
-    return document.documentElement.getAttribute('data-theme') || 'paper';
+    return document.documentElement.getAttribute('data-theme') || '';
+  }
+  function cssVar(name, fallback) {
+    try {
+      var value = getComputedStyle(document.documentElement).getPropertyValue(name);
+      value = String(value || '').trim();
+      return value || fallback;
+    } catch (err) { return fallback; }
+  }
+  function themeIsDark() {
+    var name = appTheme();
+    if (window.SF && typeof SF.themeKind === 'function') return SF.themeKind(name) === 'dark';
+    return name !== 'light' && name !== 'hc-light' && name.indexOf('light') !== 0;
   }
 
   function configure() {
@@ -60,13 +72,13 @@ window.SF.mermaid = (function () {
     var theme = appTheme();
     if (configuredTheme === theme) return true;
     configuredTheme = theme;
-    var dark = theme === 'dark';
+    var dark = themeIsDark();
     try {
       window.mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
         suppressErrorRendering: true,
-        theme: dark ? 'dark' : 'base',
+        theme: 'base',
         fontFamily: '"Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
         flowchart: { htmlLabels: true, useMaxWidth: true },
         sequence: { useMaxWidth: true },
@@ -80,17 +92,28 @@ window.SF.mermaid = (function () {
         architecture: { useMaxWidth: true },
         radar: { useMaxWidth: true },
         treemap: { useMaxWidth: true },
-        themeVariables: dark ? {} : {
+        /* 深色也走 base + 主题变量：Mermaid 自带的 dark 主题会盖掉 VS Code 配色。 */
+        themeVariables: {
+          darkMode: dark,
           background: 'transparent',
-          primaryColor: '#efe7d8',
-          primaryTextColor: '#3d3528',
-          primaryBorderColor: '#9d8d73',
-          lineColor: '#75654f',
-          secondaryColor: '#f7f1e6',
-          tertiaryColor: '#e7ddcb',
-          noteBkgColor: '#fff6d8',
-          noteTextColor: '#4a412f',
-          noteBorderColor: '#c8ae76',
+          primaryColor: cssVar('--paper-2', '#2b2b2b'),
+          primaryTextColor: cssVar('--ink', '#cccccc'),
+          primaryBorderColor: cssVar('--line', '#3c3c3c'),
+          lineColor: cssVar('--ink-faint', '#9d9d9d'),
+          secondaryColor: cssVar('--paper', '#1f1f1f'),
+          tertiaryColor: cssVar('--code-bg', '#2b2b2b'),
+          textColor: cssVar('--ink', '#cccccc'),
+          /* base 主题实际吃的是这几个键，不补的话节点底色/描边会退回 Mermaid 默认灰紫。 */
+          mainBkg: cssVar('--paper-2', '#2b2b2b'),
+          nodeBorder: cssVar('--line', '#3c3c3c'),
+          nodeTextColor: cssVar('--ink', '#cccccc'),
+          clusterBkg: cssVar('--paper', '#1f1f1f'),
+          clusterBorder: cssVar('--line', '#3c3c3c'),
+          titleColor: cssVar('--ink', '#cccccc'),
+          edgeLabelBackground: cssVar('--paper', '#1f1f1f'),
+          noteBkgColor: cssVar('--hl-bg', 'rgba(158,106,3,.35)'),
+          noteTextColor: cssVar('--ink', '#cccccc'),
+          noteBorderColor: cssVar('--hl-line', '#9e6a03'),
           fontFamily: '"Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'
         }
       });
@@ -172,6 +195,12 @@ window.SF.mermaid = (function () {
       var svgEl = canvas.querySelector('svg');
       if (svgEl) {
         svgEl.setAttribute('role', 'img');
+        /* flowchart 的描边不吃 nodeBorder，渲染后用主题线色补一遍，否则节点跟底色糊在一起。 */
+        var nodeLine = cssVar('--line', '#3c3c3c');
+        Array.prototype.forEach.call(
+          svgEl.querySelectorAll('.node > rect,.node > circle,.node > ellipse,.node > polygon,.node > path'),
+          function (shape) { shape.style.stroke = nodeLine; }
+        );
         svgEl.setAttribute('aria-label', 'Mermaid 图');
         /* Mermaid 输出 width="100%" 时，窄图会被拉到整栏宽度，节点和文字
            随之被放大；按 viewBox 计算一个不超过画布/视口的上限尺寸。 */
@@ -240,6 +269,14 @@ window.SF.mermaid = (function () {
 
   function refreshAll() {
     return refresh(document);
+  }
+
+  /* 切主题后重渲染一次，否则图还是上一套配色。 */
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('sf-theme', function () {
+      if (!available()) return;
+      refreshAll();
+    });
   }
 
   function sourceOf(figure) {

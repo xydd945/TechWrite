@@ -107,12 +107,6 @@
   function build() {
     if (document.getElementById('agent-panel')) return;
 
-    el.launcher = node('button', '', 'AI');
-    el.launcher.type = 'button';
-    el.launcher.id = 'agent-launcher';
-    el.launcher.title = '打开 AI 文档助手';
-    el.launcher.setAttribute('aria-label', '打开 AI 文档助手');
-
     el.panel = node('section', 'hidden');
     el.panel.id = 'agent-panel';
     el.panel.setAttribute('aria-label', 'AI 文档助手');
@@ -255,10 +249,8 @@
     el.panel.appendChild(el.stats);
     el.panel.appendChild(el.resize);
 
-    document.body.appendChild(el.launcher);
     document.body.appendChild(el.panel);
 
-    el.launcher.addEventListener('click', open);
     el.newButton.addEventListener('click', newSession);
     el.stopButton.addEventListener('click', stop);
     el.skillsButton.addEventListener('click', openSkills);
@@ -1959,7 +1951,6 @@
 
   function renderEmpty() {
     var empty = node('div', 'agent-empty');
-    empty.appendChild(node('div', 'agent-empty-mark', 'AI'));
     empty.appendChild(node('h3', '', '让 AI 读懂当前文档'));
     empty.appendChild(node('p', '', '总结、列计划、整理提纲，或直接提问。当前编辑器内容会随消息发送；AI 可读写当前工作区并运行命令，改动会显示在对话里。'));
     var quick = node('div', 'agent-quick');

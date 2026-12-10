@@ -39,22 +39,23 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.33.0
+### 2. TechWriter v1.34.0
 
-- **安装版**：运行 `TechWriter_1.33.0_x64-setup.exe`
-- **便携版**：解压 `TechWriter_1.33.0_x64-portable.zip`，双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.34.0_x64-setup.exe`（48,426,166 B，SHA256 `977f4dc2a5d79c3b16005e705daadd5e23dc46dd80a2fb094ef9fe28ac536fa9`）
+- **便携版**：解压 `TechWriter_1.34.0_x64-portable.zip`（29,661,484 B，SHA256 `2eae0ebd47b619b658241099c76e1df68cc8685c9be9772651d875af7212b2d3`），双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.33.0 的产物（安装版 / 便携版 / `SHA256SUMS-v1.33.0.txt`）**尚未构建**：体积与 SHA256 一律以 `Get-Item` / `Get-FileHash` 实测值回填到 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md) §5，**构建完成前本文件不写任何未实测的数字**。
+v1.34.0 的产物（安装版 / 便携版 / `SHA256SUMS-v1.34.0.txt`）已构建完成，体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测值，明细见 [`docs/reports/2026-12-11-1.34.0-发布说明.md`](docs/reports/2026-12-11-1.34.0-发布说明.md) §5。
 
-构建 + 打包 + 校验（复现口径，构建完成后回填实测体积与 SHA256）：
+构建 + 打包 + 校验（复现口径）：
 
 ```powershell
+cargo build --release
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.33.0_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.33.0_x64-setup.exe, .\TechWriter_1.33.0_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.34.0_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.34.0_x64-setup.exe, .\TechWriter_1.34.0_x64-portable.zip -Algorithm SHA256
 ```
 
-上一个已发布版本 **v1.32.8**（2026-12-09，内置 Xorg）的安装包体积与 SHA256 见 [`docs/reports/2026-12-09-1.32.8-发布说明.md`](docs/reports/2026-12-09-1.32.8-发布说明.md) §5；GitHub 发布页 <https://github.com/xydd945/TechWrite/releases/tag/v1.32.8>，Gitee 发布页 <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.32.8>（v1.33.0 的发布页在构建与上传后才能给出，未发布前不列链接）。
+上一个已发布版本 **v1.33.0**（2026-12-10，交付链增强 4 项）的体积与 SHA256 见 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
 
@@ -601,6 +602,23 @@ AI 助手（可选）的典型用法：
 点「停止」后再发一句        → 在原会话上继续（session/resume 接回历史）
 ```
 
+### 主题（16 套 VS Code 内置配色，v1.34.0）
+
+设置面板的「主题」下拉里是 VS Code 自带的 16 套配色，不再是自研的五套：
+
+| 分组 | 主题 |
+| --- | --- |
+| 现代（默认） | Dark Modern（默认）、Light Modern |
+| 经典 | Dark+、Light+、Dark (Visual Studio)、Light (Visual Studio) |
+| 高对比 | High Contrast、High Contrast Light |
+| 其他 | Monokai、Solarized Dark、Solarized Light、Abyss、Kimbie Dark、Red、Tomorrow Night Blue、Quiet Light |
+
+- 颜色不是手抄的：`tools/fetch-vscode-themes.js` 从 `microsoft/vscode` 拉官方主题 JSON（MIT），`tools/build-vscode-themes.js` 把 `colors` / `tokenColors` 编译成 `ui/css/vscode-themes.css`（每主题一个 `[data-theme="…"]` 变量块）与 `ui/js/vscode-themes.js`（注册表，供设置下拉与终端/画布读取）。改配色改生成器，不要手改产物。
+- 工作台层级照 VS Code：侧栏、标签条、状态栏走 `--sidebar`（Dark Modern 为 `#181818`），编辑器走 `--paper`（`#1f1f1f`），活动标签升到 `--paper`、非活动留在侧栏色。
+- 代码高亮、终端 ANSI 16 色、Mermaid、图谱画布、寄存器表与导出 HTML 全部读同一套变量，切主题即时生效。
+- 旧主题 id（`light` / `dark` / `paper` / `sepia` / `reading`）会按 `light-modern` / `dark-modern` / `light-plus` / `solarized-light` / `quiet-light` 自动迁移，不用手动改设置。
+- 门禁：`node tools/build-vscode-themes.js && node tools/test-vscode-themes.js`，覆盖 16 主题变量闭环、正文/次要文字对比度（≥4.5 / ≥3）、生成块染色闭环、旧主题残留色扫描。
+
 ### 停靠布局（v1.28.0 重构，默认开启）
 
 「停靠布局」把原来固定的左栏 / 编辑区 / 右栏改成一个可拖拽、可重排、可持久化的停靠工作区（dockview 8.11.1 封装整体重写，仍是离线内置，无新增依赖）。
@@ -652,7 +670,7 @@ Remote-SSH 连接场景下本地终端的共存仍未做真机验证，发布后
 
 ### 终端
 
-目录树下方「终端」按钮打开底部终端面板：可开多个标签、`+` 新建、`×` 关闭；随窗口大小 `resize`，配色跟随 `data-theme`（亮色 / 暗夜 / 阅读）。Windows 远端默认 `powershell.exe -NoLogo`，Linux 用登录 shell（`$SHELL`，回退 `/bin/bash`）。
+目录树下方「终端」按钮打开底部终端面板：可开多个标签、`+` 新建、`×` 关闭；随窗口大小 `resize`，配色跟随 `data-theme`（16 套 VS Code 内置主题，见「主题」一节）。Windows 远端默认 `powershell.exe -NoLogo`，Linux 用登录 shell（`$SHELL`，回退 `/bin/bash`）。
 
 ### 端口转发
 

@@ -242,11 +242,27 @@ pub(crate) fn server_remote_path(home: &str, platform: &str) -> Result<String, S
 /// 启动 server 的命令行（设计契约 §5.4）：`"<path>" --stdio`。
 ///
 /// 路径只由远端 home 与固定片段拼成，不含用户输入；这里再拒绝引号以防注入。
-pub(crate) fn server_start_command(remote_path: &str) -> Result<String, String> {
+pub(crate) fn server_start_command(
+    remote_path: &str,
+    display: Option<&str>,
+) -> Result<String, String> {
     if remote_path.contains('"') || remote_path.contains('\n') || remote_path.contains('\r') {
         return Err("远端 server 路径包含非法字符，已取消启动".to_string());
     }
-    Ok(format!("\"{remote_path}\" --stdio"))
+    match display {
+        // 反向隧道给的 DISPLAY 只可能是 `localhost:<n>.0`；白名单校验防注入。
+        Some(value) => {
+            let legal = !value.is_empty()
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '_'));
+            if !legal {
+                return Err(format!("DISPLAY 取值非法：{value}"));
+            }
+            Ok(format!("/usr/bin/env DISPLAY='{value}' \"{remote_path}\" --stdio"))
+        }
+        None => Ok(format!("\"{remote_path}\" --stdio")),
+    }
 }
 
 /// 校验 hello（设计契约 §3/§5.5）：protocol 必须为 1，version 必须与本机一致。
@@ -973,6 +989,7 @@ async fn bootstrap(
     session_label: String,
     term_sink: Option<TermSink>,
     on_close: Arc<dyn Fn(String) + Send + Sync>,
+    x11_tunnel_port: Option<u32>,
     x11_forward: bool,
 ) -> Result<Bootstrap, String> {
     let platform = probe_platform(conn).await?;
@@ -1004,10 +1021,26 @@ async fn bootstrap(
         }
     }
 
-    let command = server_start_command(&remote_path)?;
+    // 隧道在跑时直接给 server 进程注入 DISPLAY，PTY 子进程全部继承；
+    // 未建隧道时留空，退回 sshd 的 x11-req（由 sshd 注入 DISPLAY）。
+    // Windows 远端没有 `env` 命令也没有 X11，跳过注入。
+    let tunnel_display = x11_tunnel_port
+        .filter(|_| platform.platform != "windows")
+        .map(|port| {
+            format!(
+                "localhost:{}.0",
+                port.saturating_sub(crate::xserver::X_PORT as u32)
+            )
+        });
+    let command = server_start_command(&remote_path, tunnel_display.as_deref())?;
+    // 两套机制并存只会让 DISPLAY 出现两个候选值，所以隧道成功就不再发 x11-req。
     let (channel, x11) = conn
-        .open_exec_channel_x11(&command, x11_forward)
+        .open_exec_channel_x11(&command, x11_forward && tunnel_display.is_none())
         .await?;
+    let x11 = match (&tunnel_display, x11_tunnel_port) {
+        (Some(display), Some(port)) => ssh::X11ForwardInfo::tunnel(display, port),
+        _ => x11,
+    };
     if x11.state != "ok" {
         crate::log_line(&format!(
             "remote: X11 未启用（{}）：{}",
@@ -1131,6 +1164,19 @@ pub async fn remote_connect(
     // 连接前若内置 X Server 没在跑就自动拉起（VcXsrv 默认 GLX，失败再由 xserver 内部回退 -nowgl），
     // 再在 SSH 会话通道上请求 x11-req，避免用户「先连接、后启动 X Server」导致远端没有 DISPLAY。
     let x11_forward = ensure_x11_forward(&app);
+    // 优先走反向隧道：远端 `127.0.0.1:<port>` 直接连回本机 X Server，
+    // 不再依赖 sshd 的 X11Forwarding/xauth/display 编号——用户侧只需要「连上就能开 GUI」。
+    let x11_tunnel_port = if x11_forward {
+        match conn.forward_x11_tunnel().await {
+            Ok(port) => Some(port),
+            Err(err) => {
+                crate::log_line(&format!("remote: X11 反向隧道未建立，回退 sshd x11-req：{err}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
     let boot = match bootstrap(
         Some(&app),
         &conn,
@@ -1138,6 +1184,7 @@ pub async fn remote_connect(
         session_id.clone(),
         Some(term_sink),
         on_close,
+        x11_tunnel_port,
         x11_forward,
     )
     .await
@@ -1811,11 +1858,24 @@ mod tests {
     #[test]
     fn remote_start_command_quotes_path() {
         assert_eq!(
-            server_start_command("/home/u/.techwriter-server/1.26.0/techwriter-server").expect("ok"),
+            server_start_command("/home/u/.techwriter-server/1.26.0/techwriter-server", None)
+                .expect("ok"),
             "\"/home/u/.techwriter-server/1.26.0/techwriter-server\" --stdio"
         );
-        assert!(server_start_command("/home/u/\"evil\" --stdio").is_err());
-        assert!(server_start_command("/home/u/x\nrm -rf /").is_err());
+        assert!(server_start_command("/home/u/\"evil\" --stdio", None).is_err());
+        assert!(server_start_command("/home/u/x\nrm -rf /", None).is_err());
+    }
+
+    #[test]
+    fn remote_start_command_injects_tunnel_display() {
+        assert_eq!(
+            server_start_command("/opt/tw/techwriter-server", Some("localhost:0.0")).expect("ok"),
+            "/usr/bin/env DISPLAY='localhost:0.0' \"/opt/tw/techwriter-server\" --stdio"
+        );
+        // 白名单：只放行 host:display.screen 这类字符，别的一律拒绝。
+        assert!(server_start_command("/opt/tw/tw", Some("localhost:0.0; id")).is_err());
+        assert!(server_start_command("/opt/tw/tw", Some("$(id)")).is_err());
+        assert!(server_start_command("/opt/tw/tw", Some("")).is_err());
     }
 
     #[test]
@@ -2751,6 +2811,7 @@ mod tests {
             "ssh-e2e".to_string(),
             Some(term_sink),
             Arc::new(|_reason| {}),
+            None,
             false,
         )
         .await

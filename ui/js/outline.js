@@ -176,27 +176,45 @@ window.SF.outline = (function () {
     return roots;
   }
 
-  function renderNodes(nodes, opts, depth) {
-    var anchors = !!(opts && opts.anchors);
+  /* 通用节点列表渲染：Markdown 大纲与 PDF 书签共用同一套 DOM 与样式，
+     两者的差异全部通过 opts 描述——
+       keyAttr   身份属性名（md 用 data-index，书签用 data-bk）
+       keyOf     从节点取身份值的函数
+       levelOf   从节点取视觉层级（md 用 heading level，书签用书签深度 + 1）
+       showNumber 是否输出编号列（书签没有章节编号）
+     不传 opts 时输出与旧实现逐字节一致。 */
+  function renderNodeList(nodes, opts, depth) {
+    var o = opts || {};
+    var anchors = !!o.anchors;
+    var keyAttr = o.keyAttr || 'data-index';
+    var showNumber = o.showNumber !== false;
+    var keyOf = typeof o.keyOf === 'function' ? o.keyOf : function (node) { return node.index; };
+    var levelOf = typeof o.levelOf === 'function' ? o.levelOf : function (node) { return node.level; };
     var d = depth || 0;
     return nodes.map(function (node) {
+      var level = levelOf(node);
+      var key = SF.escapeHtml(keyOf(node) == null ? '' : keyOf(node));
       var hasKids = node.children.length > 0;
-      var cls = 'node lvl' + node.level + (hasKids ? '' : ' leaf');
+      var cls = 'node lvl' + level + (hasKids ? '' : ' leaf');
       var toggle = hasKids
         ? '<button class="tg" type="button" aria-label="展开或收起" aria-expanded="true"></button>'
         : '<span class="tg"></span>';
       var kids = hasKids
-        ? '<div class="kids"><div class="kids-inner">' + renderNodes(node.children, opts, d + 1) + '</div></div>'
+        ? '<div class="kids"><div class="kids-inner">' + renderNodeList(node.children, opts, d + 1) + '</div></div>'
         : '';
       var href = anchors && node.id ? '#' + SF.escapeHtml(node.id) : '#';
-      var number = node.number
+      var number = showNumber && node.number
         ? '<span class="outline-no">' + SF.escapeHtml(node.number) + '</span>'
         : '';
-      return '<div class="' + cls + '" data-index="' + node.index + '">' +
+      return '<div class="' + cls + '" ' + keyAttr + '="' + key + '">' +
         '<div class="row" style="--d:' + d + '">' + toggle +
-        '<a class="lvl' + node.level + '" data-index="' + node.index + '" href="' + href + '">' +
+        '<a class="lvl' + level + '" ' + keyAttr + '="' + key + '" href="' + href + '">' +
         number + SF.escapeHtml(node.text) + '</a></div>' + kids + '</div>';
     }).join('');
+  }
+
+  function renderNodes(nodes, opts, depth) {
+    return renderNodeList(nodes, opts, depth);
   }
 
   function staticHtml(root, anchors) {
@@ -466,6 +484,9 @@ window.SF.outline = (function () {
     }
 
     nav.addEventListener('click', function (event) {
+      /* 面板此时由 PDF 书签上下文接管（两套逻辑互不干扰）：Markdown 大纲不参与任何点击，
+         否则同一个 .tg 会被两边各切换一次，互相抵消。 */
+      if (nav.getAttribute('data-outline-ctx') === 'pdf') return;
       var toggle = event.target.closest ? event.target.closest('.tg') : null;
       if (toggle && toggle.tagName === 'BUTTON') {
         event.preventDefault();
@@ -484,6 +505,24 @@ window.SF.outline = (function () {
       if (heading) onJump(heading, mode);
     });
 
+    /* 右键菜单：整树展开/折叠。直接改 DOM 同时同步 collapsed 表，避免只动 DOM
+       被下一次 render 覆盖，也避免整树重绘把滚动位置弹回顶部。 */
+    function setAllCollapsed(collapse) {
+      SF.$$('.node', nav).forEach(function (node) {
+        var key = node.getAttribute('data-index');
+        var toggle = node.querySelector('.row>.tg');
+        if (collapse && toggle) {
+          node.classList.add('collapsed');
+          if (toggle.tagName === 'BUTTON') toggle.setAttribute('aria-expanded', 'false');
+          collapsed[key] = true;
+        } else {
+          node.classList.remove('collapsed');
+          if (toggle && toggle.tagName === 'BUTTON') toggle.setAttribute('aria-expanded', 'true');
+          delete collapsed[key];
+        }
+      });
+    }
+
     return {
       buildFromRoot: buildFromRoot,
       buildFromMarkdown: buildFromMarkdown,
@@ -492,6 +531,8 @@ window.SF.outline = (function () {
       invalidatePositions: invalidatePositions,
       setActive: setActive,
       setQuery: setQuery,
+      expandAll: function () { setAllCollapsed(false); },
+      collapseAll: function () { setAllCollapsed(true); },
       getQuery: function () { return query; },
       getMode: function () { return mode; },
       getHeadings: function () { return headings; }
@@ -503,6 +544,7 @@ window.SF.outline = (function () {
     collectMarkdown: collectMarkdown,
     buildTree: buildTree,
     renderNodes: renderNodes,
+    renderNodeList: renderNodeList,
     staticHtml: staticHtml,
     create: create
   };

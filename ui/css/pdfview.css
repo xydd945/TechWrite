@@ -1,0 +1,297 @@
+/* TechWriter — pdf.js 自绘 PDF 查看器（ui/js/pdfview.js 的配套样式）。
+ *
+ * 颜色全部走 doc-theme.css 的 CSS 变量（--accent / --accent-bg / --paper /
+ * --line / --ink / --ink-soft / --ink-faint），亮色、暗夜、纸色等主题自动跟随。
+ * 页面本身保持 PDF 纸白，命中高亮用 accent 的透明混合色叠在透明文字层上。
+ */
+
+/* viewer-pdf-layer 由 app.js / viewer-persist.js 创建，host 负责把高度撑满 */
+.pdf-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-viewer {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  color: var(--ink);
+}
+
+/* ---------- 工具条 ---------- */
+.pdfv-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  font: 600 11.5px/1.4 var(--font-serif);
+  letter-spacing: 0;
+}
+
+.pdfv-title {
+  flex: 1 1 auto;
+  min-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.pdfv-group {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pdfv-btn {
+  height: 25px;
+  min-width: 25px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: pointer;
+  font: 600 12px/1 var(--font-serif);
+  white-space: nowrap;
+}
+
+.pdfv-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.pdfv-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pdfv-btn:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.pdfv-pagebox {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pdfv-page-input {
+  width: 38px;
+  height: 23px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  font: 600 11px/1 var(--font-mono);
+}
+
+.pdfv-page-input:focus {
+  outline: 2px solid var(--accent-bg);
+  border-color: var(--accent);
+}
+
+.pdfv-page-input:disabled {
+  opacity: .55;
+}
+
+.pdfv-zoom {
+  min-width: 40px;
+  text-align: center;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.pdfv-fit {
+  padding: 0 8px;
+}
+
+.pdfv-open {
+  flex: 0 0 auto;
+  margin-left: 2px;
+}
+
+/* ---------- 滚动区与页面 ---------- */
+.pdfv-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+.pdfv-scroll:focus {
+  outline: none;
+}
+
+.pdfv-scroll:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}
+
+.pdfv-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 0 30px;
+}
+
+.pdfv-page {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0 0 var(--pdfv-gap, 18px);
+  background: #fff;
+  box-shadow: 0 2px 12px var(--shadow);
+  overflow: hidden;
+}
+
+.pdfv-page:last-child {
+  margin-bottom: 0;
+}
+
+.pdfv-canvas {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: #fff;
+}
+
+/* pdf.js 文本层：透明文字叠在 canvas 上，负责选择与命中高亮。
+   位置/字号由 renderTextLayer 写入每个 span 的内联样式。 */
+.pdf-viewer .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+.pdf-viewer .textLayer span,
+.pdf-viewer .textLayer br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-viewer .textLayer .markedContent {
+  border: none;
+}
+
+.pdf-viewer .textLayer ::selection {
+  background: var(--accent-bg);
+}
+
+/* 命中：普通命中用 accent 低透明度，当前命中加深并描边 */
+.pdf-hit {
+  background: var(--accent-bg);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 2px;
+}
+
+.pdf-hit.current {
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 68%, transparent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pdf-hit.current {
+  scroll-margin: 80px 0;
+}
+
+/* ---------- 状态 / 错误 ---------- */
+.pdfv-status {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--ink-faint);
+  font: 12px/1.6 var(--font-serif);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+}
+
+.pdfv-status[hidden] {
+  display: none !important;
+}
+
+/* 作者样式里的 .pdf-actions / .viewer-note 可能覆盖 UA 的 [hidden] */
+.pdf-viewer [hidden] {
+  display: none !important;
+}
+
+/* note / actions 是查看器的兄弟节点，同样要尊重 hidden */
+.viewer-pdf-layer > [hidden] {
+  display: none !important;
+}
+
+.pdfv-error-title {
+  color: var(--accent);
+  font: 700 13.5px/1.4 var(--font-serif);
+}
+
+.pdfv-error-msg {
+  max-width: 560px;
+  color: var(--ink-soft);
+  word-break: break-word;
+}
+
+.pdfv-failed .pdfv-btn {
+  margin-top: 4px;
+}
+
+.pdfv-page-error {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 3;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  font: 11.5px/1.5 var(--font-serif);
+}
+
+/* 窄窗口：标题让位给页码/缩放，避免工具条换行 */
+@media (max-width: 720px) {
+  .pdfv-title { display: none; }
+  .pdfv-bar { gap: 5px; }
+  .pdfv-open { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+}

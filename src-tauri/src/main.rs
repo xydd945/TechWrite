@@ -22,6 +22,7 @@ mod profile;
 mod refs;
 mod remote;
 mod ssh;
+mod ssh_config;
 mod xserver;
 pub struct AppState {
     pub workspace: Mutex<PathBuf>,
@@ -1979,6 +1980,42 @@ fn pick_folder(app: tauri::AppHandle) -> Option<String> {
 }
 
 fn main() {
+    /* 命令行维护入口（不启动 GUI）：
+       `tech-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
+       给部署脚本/排障用，也让这条能力可以脱离 GUI 验证。 */
+    if let Some(arg) = std::env::args().nth(1) {
+        let handled = match arg.as_str() {
+            "--ensure-ssh-x11" => {
+                let path = ssh_config::config_path()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<无用户目录>".into());
+                match ssh_config::ensure() {
+                    Ok(true) => println!("wrote: {path}"),
+                    Ok(false) => println!("ready: {path}"),
+                    Err(err) => {
+                        eprintln!("error: {err}");
+                        std::process::exit(1);
+                    }
+                }
+                true
+            }
+            "--remove-ssh-x11" => {
+                match ssh_config::remove() {
+                    Ok(true) => println!("removed"),
+                    Ok(false) => println!("nothing-to-remove"),
+                    Err(err) => {
+                        eprintln!("error: {err}");
+                        std::process::exit(1);
+                    }
+                }
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            return;
+        }
+    }
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         log_line(&format!("PANIC: {info}\n{backtrace}"));
@@ -2055,6 +2092,10 @@ fn main() {
                 .inner_size(1440.0, 940.0)
                 .min_inner_size(940.0, 600.0)
                 .center()
+                /* 自绘标题栏：去掉系统外框，菜单/窗口按钮并入 40px 标题行，
+                   拖拽与八向缩放由 ui/js/window-chrome.js 接管。 */
+                .decorations(false)
+                .shadow(true)
                 .data_directory(dir.clone())
                 .disable_drag_drop_handler()
                 .build();

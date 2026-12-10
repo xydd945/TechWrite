@@ -527,6 +527,7 @@
   var tempSeq = 0;
   var lastRange = null;
   var docCss = '';
+  var cssStore = { doc: '', themes: '' };
   var lastOutlineSig = '';
   var mdDirty = false;
   var renderedMd = null;
@@ -560,6 +561,14 @@
   var headingSkipH1 = read(HEADING_SKIP_H1_KEY) !== '0';
   var annotations;
   var outline;
+  /* PDF 书签大纲：与 Markdown 大纲是两套上下文，共用 #toc 这一个面板壳。 */
+  var pdfOutline = null;
+  var pdfOutlinePath = '';
+  var pdfViewer = null;
+  /* 与 pdfViewer 配对的文档路径：只有对得上才把查看器当作这本书签的来源，
+     否则切到另一份 PDF 时会先读到上一份的目录。 */
+  var pdfViewerPath = '';
+  var pdfOutlineToken = 0;
   var slash;
   var workspace;
   var kbMap = null;
@@ -1604,7 +1613,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.33.0';
+  var appVersionLabel = 'v1.34.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -1619,7 +1628,7 @@
   }
 
   function boot() {
-    var theme = read('sf-desk-theme') || 'light';
+    var theme = read('sf-desk-theme') || (SF.DEFAULT_THEME || 'dark-modern');
     SF.applyTheme(theme);
     try { if (window.SF && SF.bgImage) SF.bgImage.refresh(); } catch (err) { console.error('[bg-image] refresh failed', err); }
     themeSelect.value = theme;
@@ -1812,19 +1821,34 @@
     }
   }
 
-  function fetchDocCss() {
-    fetch('css/doc-theme.css')
+  /* 导出的独立 HTML 需要两段样式：文档结构（doc-theme.css）+ 全部配色
+     （vscode-themes.css，16 套 VS Code 主题逐主题切片，整段内联后导出页也能切主题）。 */
+  function fetchCssInto(url, key) {
+    return fetch(url)
       .then(function (res) { return res.ok ? res.text() : ''; })
-      .then(function (css) { docCss = css || ''; })
-      .catch(function () { docCss = ''; });
+      .then(function (css) { cssStore[key] = css || ''; })
+      .catch(function () { cssStore[key] = ''; });
+  }
+
+  function fetchDocCss() {
+    fetchCssInto('css/doc-theme.css', 'doc');
+    fetchCssInto('css/vscode-themes.css', 'themes');
   }
 
   async function ensureDocCss() {
-    if (docCss) return docCss;
-    try {
-      var res = await fetch('css/doc-theme.css');
-      if (res.ok) docCss = await res.text();
-    } catch (e) {}
+    if (!cssStore.doc) {
+      try {
+        var res = await fetch('css/doc-theme.css');
+        if (res.ok) cssStore.doc = await res.text();
+      } catch (e) {}
+    }
+    if (!cssStore.themes) {
+      try {
+        var res2 = await fetch('css/vscode-themes.css');
+        if (res2.ok) cssStore.themes = await res2.text();
+      } catch (e) {}
+    }
+    docCss = [cssStore.doc, cssStore.themes].filter(Boolean).join('\n');
     return docCss;
   }
 
@@ -2726,6 +2750,8 @@
       footLeft.textContent = (current.kind === 'pdf' ? 'PDF' : (current.kind === 'binary' ? '临时文件' : '图片')) + ' · ' + SF.basename(current.temp ? current.fileName : current.path);
       wordEl.textContent = '';
     }
+    /* 面板上下文：Markdown 标题 / PDF 书签，按当前文档类型切换，两套互不干扰。 */
+    syncOutlineContext();
     tab.view = restoreView;
     viewChrome();
     renderTabs();
@@ -3013,30 +3039,51 @@
       layer.appendChild(remoteNote);
       return layer;
     }
-    var frame = document.createElement('iframe');
-    frame.className = 'pdf-frame';
-    frame.title = tab.fileName || SF.basename(tab.path);
+    var host = document.createElement('div');
+    host.className = 'pdf-host';
     var note = document.createElement('div');
     note.className = 'viewer-note';
     note.textContent = '正在加载 PDF…';
     var actions = document.createElement('div');
     actions.className = 'pdf-actions';
+    actions.hidden = true;
     var objectUrl = null;
+    var viewer = null;
     var loadSeq = 0;
-    /* 关闭标签/重建预览时释放 blob，避免整份 PDF 常驻内存。 */
+    /* 关闭标签/重建预览时先销毁查看器（终止 worker、渲染任务、事件），再回收 blob。 */
     function release() {
+      if (viewer) {
+        try { viewer.destroy(); } catch (err) {}
+        /* 查看器销毁即与大纲解绑：书签跳页不能再指向一个已销毁的实例。 */
+        viewer.onPageChanged = null;
+        viewer.onDocumentReady = null;
+        if (pdfViewer === viewer) { pdfViewer = null; pdfViewerPath = ''; }
+        pdfOutlineToken += 1;
+        viewer = null;
+      }
       if (objectUrl) {
         try { URL.revokeObjectURL(objectUrl); } catch (err) {}
         objectUrl = null;
       }
     }
     layer.__release = release;
-    /* Tauri 的 asset 协议不提供 Range 响应，Chromium 内嵌 PDF 阅读器会白屏；
-       改成先 fetch 整包字节再挂 blob: URL（实测可正常渲染并带页码/缩放工具栏）。 */
+    function openSystem() {
+      if (!tab.path || !api.openPath) {
+        SF.toast('无法交给系统程序：缺少文件路径');
+        return;
+      }
+      api.openPath(tab.path).catch(function (err) {
+        SF.toast('打开失败：' + (err && err.message ? err.message : err));
+      });
+    }
+    /* Tauri 的 asset 协议不提供 Range 响应，pdf.js 直接按 URL 拉取可能失败；
+       仍先 fetch 整包字节，再交给查看器用 blob: URL 解析。 */
     async function load() {
       var seq = ++loadSeq;
       release();
+      note.hidden = false;
       note.textContent = '正在加载 PDF…';
+      actions.hidden = true;
       var fallback = tab.blobUrl || api.convertFileSrc(tab.path);
       try {
         var res = await fetch(fallback);
@@ -3044,13 +3091,45 @@
         var blob = await res.blob();
         if (seq !== loadSeq) return;
         objectUrl = URL.createObjectURL(blob);
-        frame.src = objectUrl;
-        note.textContent = '若内嵌预览显示异常，可用下面的按钮交给系统默认 PDF 程序打开。';
+        host.innerHTML = '';
+        viewer = SF.pdf.create(host, {
+          url: objectUrl,
+          title: tab.fileName || SF.basename(tab.path),
+          onNeedSystemOpen: openSystem
+        });
+        /* 大纲书签的跳页与页码高亮都通过这个实例：它只在「当前面板就是这份 PDF」时绑定。 */
+        pdfViewer = viewer;
+        pdfViewerPath = tab.path;
+        viewer.onPageChanged = function (page) {
+          if (!pdfOutline) return;
+          if (!current || current.kind !== 'pdf' || current.path !== tab.path) return;
+          pdfOutline.setActivePage(page);
+        };
+        /* 实例先建好、文档后解析完：解析完成后再补一次书签读取，
+           否则这一轮读到的是空文档（表现为「没有书签」而不是报错）。 */
+        viewer.onDocumentReady = function () {
+          if (!current || current.kind !== 'pdf' || current.path !== tab.path) return;
+          if (pdfOutline && pdfOutline.getState() === 'empty') loadPdfOutline(tab.path);
+        };
+        if (pdfOutline && current && current.kind === 'pdf' && current.path === tab.path) {
+          pdfOutline.setActivePage(viewer.getPage());
+          /* 激活流程里大纲上下文先于查看器就绪：这里补一次真正的书签读取。 */
+          if (!(SF.api && typeof SF.api.pdfOutline === 'function')) {
+            pdfOutlinePath = tab.path;
+            loadPdfOutline(tab.path);
+          }
+        }
+        /* 交给统一查找面板：PDF 文本层由查看器自己维护，Ctrl+F 时按焦点路由到它 */
+        if (SF.find && SF.find.registerSurface) {
+          SF.find.registerSurface(viewer.el, function () { return viewer; });
+        }
+        note.hidden = true;
       } catch (err) {
         if (seq !== loadSeq) return;
-        /* 取字节失败时退回直连 asset URL，至少保留一次机会。 */
-        try { frame.src = fallback; } catch (err2) {}
-        note.textContent = 'PDF 预览加载失败（' + (err && err.message ? err.message : err) + '）；可用下面的按钮交给系统默认程序打开。';
+        /* 取字节失败：保留可读错误和系统程序兜底，不再假装能内嵌预览。 */
+        note.hidden = false;
+        note.textContent = 'PDF 预览加载失败（' + (err && err.message ? err.message : err) + '）；可交给系统默认程序打开。';
+        actions.hidden = false;
       }
     }
     var reload = document.createElement('button');
@@ -3061,17 +3140,9 @@
     var external = document.createElement('button');
     external.type = 'button';
     external.textContent = '用系统默认程序打开';
-    external.addEventListener('click', function () {
-      if (!tab.path || !api.openPath) {
-        SF.toast('无法交给系统程序：缺少文件路径');
-        return;
-      }
-      api.openPath(tab.path).catch(function (err) {
-        SF.toast('打开失败：' + (err && err.message ? err.message : err));
-      });
-    });
+    external.addEventListener('click', openSystem);
     actions.appendChild(external);
-    layer.appendChild(frame);
+    layer.appendChild(host);
     layer.appendChild(note);
     layer.appendChild(actions);
     load();
@@ -3083,7 +3154,7 @@
     viewerTools.classList.add('hidden');
     if (tab.kind === 'pdf') {
       viewerLabel.textContent = 'PDF · ' + (tab.fileName || SF.basename(tab.path));
-      /* 每个 PDF 标签保留自己的 iframe，切换回来时页码/缩放/滚动位置不丢。 */
+      /* 每个 PDF 标签保留自己的查看器实例，切换回来时页码/缩放/滚动位置不丢。 */
       if (SF.viewerPersist) {
         SF.viewerPersist.show(viewerBody, tab, function () { return buildPdfLayer(tab); });
       } else {
@@ -5142,14 +5213,14 @@
     return '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>术语表</title><style>' +
-      'body{margin:0;padding:48px 40px;background:#fbf9f4;color:#1d1c19;' +
+      'body{margin:0;padding:48px 40px;background:#ffffff;color:#1f1f1f;' +
       'font:15px/1.8 "Noto Serif SC","Songti SC",serif}' +
-      'h1{margin:0 0 .2em;font-size:28px;color:#6f1d1b}' +
-      '.meta{margin:0 0 1.6em;color:#837d72;font-size:12px}' +
+      'h1{margin:0 0 .2em;font-size:28px;color:#005fb8}' +
+      '.meta{margin:0 0 1.6em;color:#6e6e6e;font-size:12px}' +
       'table{width:100%;border-collapse:collapse;font-size:13px}' +
-      'th,td{border:1px solid #cfc7b8;padding:8px 10px;text-align:left;vertical-align:top}' +
-      'th{background:#f4f0e6;font-weight:700}' +
-      'td.term{font-weight:700;color:#6f1d1b;white-space:nowrap}' +
+      'th,td{border:1px solid #d4d4d4;padding:8px 10px;text-align:left;vertical-align:top}' +
+      'th{background:#f3f3f3;font-weight:700}' +
+      'td.term{font-weight:700;color:#005fb8;white-space:nowrap}' +
       '@media print{body{padding:0;background:#fff}}' +
       '</style></head><body><h1>术语表</h1>' +
       '<p class="meta">共 ' + rows.length + ' 条 · 导出于 ' +
@@ -6800,7 +6871,7 @@
         var html = SF.regmap.toHtml(groups, {
           title: base + ' 寄存器手册',
           css: docCss,
-          theme: read('sf-desk-theme') || 'light'
+          theme: read('sf-desk-theme') || (SF.DEFAULT_THEME || 'dark-modern')
         });
         writeExportFile(stem + '.html', html, 'text/html');
       });
@@ -11515,6 +11586,9 @@
   }
 
   function refreshOutline() {
+    /* 面板是 PDF：交给书签上下文，Markdown 大纲让位（两套逻辑互不干扰）。 */
+    if (current && current.kind === 'pdf') { syncOutlineContext(); return; }
+    if (pdfOutline) pdfOutline.detach();
     if (!isEditable()) { outline.clear(); lastOutlineSig = ''; return; }
     var sig = outlineSignature();
     if (sig === lastOutlineSig) return;
@@ -11523,6 +11597,75 @@
     else outline.buildFromMarkdown(current.md);
     invalidateStickyHeadings();
     updateStickyHead();
+  }
+
+  /* ---------- 大纲面板上下文切换（Markdown 标题 / PDF 书签，两套逻辑互不干扰） ---------- */
+  function outlineNavEl() { return document.getElementById('toc'); }
+
+  function ensurePdfOutline() {
+    if (pdfOutline) return pdfOutline;
+    if (!window.SF.pdfOutline) return null;
+    var nav = outlineNavEl();
+    if (!nav) return null;
+    pdfOutline = SF.pdfOutline.create({
+      nav: nav,
+      emptyEl: document.getElementById('outline-empty'),
+      onActivate: function (item) {
+        /* 目标解析不出页码的条目（外链/坏目标）只显示不跳转。 */
+        if (!item || !item.page) return;
+        if (pdfViewer && typeof pdfViewer.goToPage === 'function') pdfViewer.goToPage(item.page);
+      }
+    });
+    return pdfOutline;
+  }
+
+  function loadPdfOutline(path) {
+    var inst = ensurePdfOutline();
+    if (!inst) return;
+    /* 两条数据通道：后端命令（可缓存）或查看器里已解析的 outline。
+       两者都还没就绪时保持「正在读取书签…」，等查看器 ready 后由 onDocumentReady 再触发一次。 */
+    var hasBackend = !!(SF.api && typeof SF.api.pdfOutline === 'function');
+    var viewer = pdfViewerPath === path ? pdfViewer : null;
+    var hasViewer = !!(viewer && typeof viewer.getOutline === 'function');
+    if (!hasBackend && !hasViewer) { inst.loading(); return; }
+    var token = ++pdfOutlineToken;
+    inst.loading();
+    SF.pdfOutline.load(path, viewer).then(function (res) {
+      /* 竞态守卫：已经切走、或切到了另一份 PDF，晚到的结果直接丢弃。 */
+      if (token !== pdfOutlineToken) return;
+      if (!current || current.kind !== 'pdf' || current.path !== path) return;
+      if (res && res.state === 'ok') {
+        inst.setItems(res.items, { page: pdfViewer && pdfViewer.getPage ? pdfViewer.getPage() : 1 });
+        return;
+      }
+      /* 空目录不是错误：显示「此 PDF 没有书签」，等 onDocumentReady 再补一次。 */
+      if (res && res.state === 'empty') { inst.setItems([], null); return; }
+      if (res && res.state === 'unavailable') { inst.fail('unavailable', res.error); return; }
+      inst.fail(res && res.state, res && res.error);
+    });
+  }
+
+  function syncOutlineContext() {
+    var nav = outlineNavEl();
+    if (current && current.kind === 'pdf') {
+      /* 已经在这份 PDF 的书签上下文里：不重复接管，避免每次刷新都重画 251 个节点。 */
+      if (nav && nav.getAttribute('data-outline-ctx') === 'pdf' && pdfOutlinePath === current.path) return;
+      /* 先让 Markdown 大纲清空自己（它本来就认为这份文件不可编辑），再交给书签上下文。 */
+      if (outline) outline.clear();
+      lastOutlineSig = '';
+      var inst = ensurePdfOutline();
+      if (inst) inst.activate();
+      if (nav) nav.setAttribute('data-outline-ctx', 'pdf');
+      if (pdfOutlinePath !== current.path) {
+        pdfOutlinePath = current.path;
+        loadPdfOutline(current.path);
+      }
+      return;
+    }
+    if (nav) nav.removeAttribute('data-outline-ctx');
+    pdfOutlinePath = '';
+    if (pdfOutline) pdfOutline.detach();
+    refreshOutline();
   }
 
   function jumpToHeading(heading, mode) {
@@ -12839,9 +12982,27 @@
     }
     return groups;
   }
+  /* 大纲面板右键：整树展开/折叠。Markdown 与 PDF 两套上下文各走各的实现，
+     这里只按当前上下文派发，互不干扰。 */
+  function ctxOutlineFoldAll(collapse) {
+    var nav = outlineNavEl();
+    if (!nav) return;
+    var isPdf = nav.getAttribute('data-outline-ctx') === 'pdf';
+    if (isPdf) {
+      if (!pdfOutline) return;
+      if (collapse) pdfOutline.collapseAll();
+      else pdfOutline.expandAll();
+      return;
+    }
+    if (!outline) return;
+    if (collapse) outline.collapseAll();
+    else outline.expandAll();
+  }
+
   function ctxOutlineGroups(target) {
     var link = target.closest('#toc [data-index]');
     var headings = outline.getHeadings();
+    var foldable = !!(document.querySelector('#toc .node'));
     var groups = [];
     if (link) {
       var index = parseInt(link.getAttribute('data-index'), 10);
@@ -12853,6 +13014,10 @@
         ]));
       }
     }
+    groups.push(ctxGroup('层级', [
+      ctxItem('展开所有层级', function () { ctxOutlineFoldAll(false); }, { id: 'outline.expand-all', icon: '⊞', disabled: !foldable }),
+      ctxItem('折叠所有层级', function () { ctxOutlineFoldAll(true); }, { id: 'outline.collapse-all', icon: '⊟', rank: 2, disabled: !foldable })
+    ]));
     groups.push(ctxSecondary(ctxGroup('大纲', [
       ctxItem('复制全部大纲', function () {
         copyText(headings.map(function (h) {
@@ -14678,8 +14843,9 @@
       });
     }
 
+    /* 标题栏的「收起次级侧栏」图标已撤，改为菜单入口；这里只保留按钮存在时的绑定 */
     var rbToggle = document.getElementById('rb-toggle');
-    rbToggle.addEventListener('click', function () {
+    if (rbToggle) rbToggle.addEventListener('click', function () {
       if (window.innerWidth <= 1000) {
         var opening = !document.body.classList.contains('rb-open');
         document.body.classList.toggle('rb-open', opening);
@@ -16040,7 +16206,7 @@
       terms: terms,
       termStyle: termStyle,
       termTableName: table ? table.name : '',
-      theme: read('sf-desk-theme') || 'light',
+      theme: read('sf-desk-theme') || (SF.DEFAULT_THEME || 'dark-modern'),
       docCss: docCss,
       docPath: current.path
     });
@@ -16082,6 +16248,8 @@
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,
     hideRightbar: function () { applyRightbar(true); },
+    /* 标题栏的「收起次级侧栏」图标已撤：菜单「布局 → 显示 / 隐藏次级侧栏」走这里 */
+    toggleRightbar: function () { applyRightbar(!rightHidden); },
     getWorkspaceRoot: function () { return workspace.getRoot(); },
     refreshWorkspace: function () { return workspace.refresh(); },
     insertCircuitCard: function (path) { insertCircuitCard(path); },

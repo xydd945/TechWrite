@@ -2,15 +2,33 @@
 window.SF = (function () {
   'use strict';
 
-  var THEMES = [
-      { id: 'light', label: '亮色' },
-      { id: 'dark', label: '暗夜' },
-      { id: 'reading', label: '阅读' },
-      { id: 'paper', label: '纸色' },
-      { id: 'sepia', label: '赭色' }
+  /* 配色不再自研：全部来自 VS Code 官方内置主题（ui/js/vscode-themes.js，
+     由 tools/build-vscode-themes.js 从 microsoft/vscode 的 themes/*.json 生成）。 */
+  var REGISTRY = (window.SF_VSCODE_THEMES || []).slice();
+  var DEFAULT_THEME = window.SF_VSCODE_DEFAULT_THEME || 'dark-modern';
+  var THEMES = REGISTRY.map(function (t) {
+    return { id: t.id, label: t.labelZh || t.label || t.id, kind: t.kind, hc: !!t.hc };
+  });
+  if (!THEMES.length) {
+    THEMES = [
+      { id: 'dark-modern', label: 'Dark Modern', kind: 'dark' },
+      { id: 'light-modern', label: 'Light Modern', kind: 'light' }
     ];
-    /* 旧版映射保留空表：paper/sepia 现在是正式主题，不再折叠到 light/reading。 */
-    var LEGACY_THEMES = {};
+  }
+  /* 旧主题名 → 最接近的 VS Code 主题：既有 localStorage 与已导出的 HTML 不会掉成默认色。 */
+  var LEGACY_THEMES = {
+    light: 'light-modern',
+    dark: 'dark-modern',
+    paper: 'solarized-light',
+    sepia: 'solarized-light',
+    reading: 'quiet-light'
+  };
+  function themeInfo(id) {
+    var next = LEGACY_THEMES[id] || id;
+    for (var i = 0; i < THEMES.length; i += 1) if (THEMES[i].id === next) return THEMES[i];
+    return THEMES[0];
+  }
+  function themeKind(id) { return themeInfo(id).kind || 'dark'; }
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) {
@@ -202,13 +220,24 @@ window.SF = (function () {
     return win ? resolved.replace(/\//g, '\\') : resolved;
   }
 
+  /* 主题下拉按注册表重建：16 套 VS Code 主题只在 vscode-themes.js 里维护一份。 */
+  function fillThemeSelect(select) {
+    if (!select) return;
+    var mark = THEMES.length + '@' + THEMES[0].id;
+    if (select.getAttribute('data-sf-filled') === mark) return;
+    select.innerHTML = THEMES.map(function (t) {
+      return '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.label) + '</option>';
+    }).join('');
+    select.setAttribute('data-sf-filled', mark);
+  }
+
   function applyTheme(id) {
-      var next = LEGACY_THEMES[id] || id;
-      var known = THEMES.some(function (t) { return t.id === next; });
-      var theme = known ? next : 'light';
-      document.documentElement.setAttribute('data-theme', theme);
+    var theme = themeInfo(id).id;
+    document.documentElement.setAttribute('data-theme', theme);
     var select = document.getElementById('theme-select');
-    if (select) select.value = theme;
+    if (select) { fillThemeSelect(select); select.value = theme; }
+    /* 画布类视图（图谱/时序图）不读 CSS 变量就不会自己变，靠这个事件重绘。 */
+    try { document.dispatchEvent(new CustomEvent('sf-theme', { detail: { theme: theme } })); } catch (e) {}
     return theme;
   }
 
@@ -567,6 +596,10 @@ window.SF = (function () {
 
   return {
     THEMES: THEMES,
+    DEFAULT_THEME: DEFAULT_THEME,
+    THEME_REGISTRY: REGISTRY,
+    themeInfo: themeInfo,
+    themeKind: themeKind,
     $: $, $$: $$,
     escapeHtml: escapeHtml,
     highlightCode: highlightCode,

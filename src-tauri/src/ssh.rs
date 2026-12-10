@@ -38,6 +38,10 @@ const X11_AUTH_COOKIE: &str = "";
 const X11_SCREEN_NUMBER: u32 = 0;
 /// 等 sshd 对 x11-req 回 CHANNEL_SUCCESS/CHANNEL_FAILURE 的上限。
 const X11_REQ_TIMEOUT_SECS: u64 = 6;
+/// 反向隧道在远端 loopback 上申请的端口（= display `:0`，最干净的 DISPLAY 值）。
+/// 被占用时退化为 `0`，让 sshd 随机分配，DISPLAY 随之变成 `localhost:<port-6000>.0`。
+const X11_TUNNEL_BIND: &str = "127.0.0.1";
+const X11_TUNNEL_PORT: u32 = crate::xserver::X_PORT as u32;
 
 /// 远端会话的 X11 转发状态（随 Remote-SSH 连接结果返回给前端，也写进日志）。
 #[derive(Clone, Serialize)]
@@ -61,6 +65,17 @@ impl X11ForwardInfo {
             state: state.to_string(),
             detail: detail.into(),
         }
+    }
+
+    /// 反向隧道建立成功：DISPLAY 由本机固定给出（`localhost:<n>.0`），
+    /// 不随 sshd 的会话编号漂移，也不受 `X11Forwarding`/`xauth` 影响。
+    pub(crate) fn tunnel(display: &str, remote_port: u32) -> Self {
+        Self::new(
+            "ok",
+            format!(
+                "X11 反向隧道 远端 127.0.0.1:{remote_port} ↔ 本机 X Server（DISPLAY={display}）"
+            ),
+        )
     }
 }
 
@@ -142,6 +157,40 @@ fn host_key_trusted(expected: Option<&str>, actual: &str, accept_unknown: bool) 
     }
 }
 
+/// 把一条远端通道（`x11` 或我们请求的 `forwarded-tcpip`）接到本机 X Server。
+///
+/// 本机 X Server 没起（或端口连不上）时直接拒绝该通道（CHANNEL_OPEN_FAILURE），
+/// 远端 X 客户端会立刻看到「Connection refused」，而不是卡在等待里。
+async fn accept_x11_channel(
+    channel: Channel<client::Msg>,
+    reply: ChannelOpenHandle,
+    x11_port: u16,
+    label: String,
+) {
+    match tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await {
+        Ok(x11_stream) => {
+            reply.accept().await;
+            tokio::spawn(async move {
+                let channel_stream = channel.into_stream();
+                match bridge_x11_stream(channel_stream, x11_stream).await {
+                    Ok(()) => crate::log_line(&format!("ssh: X11 通道结束（远端 {label}）")),
+                    Err(err) => {
+                        crate::log_line(&format!("ssh: X11 通道异常断开（远端 {label}）：{err}"))
+                    }
+                }
+            });
+        }
+        Err(err) => {
+            crate::log_line(&format!(
+                "ssh: 拒绝 X11 通道（本地 X Server 未就绪，127.0.0.1:{x11_port} 连接失败）：{err}"
+            ));
+            reply
+                .reject(ChannelOpenFailure::AdministrativelyProhibited)
+                .await;
+        }
+    }
+}
+
 impl client::Handler for ClientHandler {
     type Error = russh::Error;
 
@@ -175,31 +224,31 @@ impl client::Handler for ClientHandler {
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
         let x11_port = self.x11_port;
-        match tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await {
-            Ok(x11_stream) => {
-                reply.accept().await;
-                let label = format!("{originator_address}:{originator_port}");
-                tokio::spawn(async move {
-                    let channel_stream = channel.into_stream();
-                    match bridge_x11_stream(channel_stream, x11_stream).await {
-                        Ok(()) => crate::log_line(&format!("ssh: X11 通道结束（远端 {label}）")),
-                        Err(err) => {
-                            crate::log_line(&format!("ssh: X11 通道异常断开（远端 {label}）：{err}"))
-                        }
-                    }
-                });
-                Ok(())
-            }
-            Err(err) => {
-                crate::log_line(&format!(
-                    "ssh: 拒绝 X11 通道（本地 X Server 未就绪，127.0.0.1:{x11_port} 连接失败）：{err}"
-                ));
-                reply
-                    .reject(ChannelOpenFailure::AdministrativelyProhibited)
-                    .await;
-                Ok(())
-            }
-        }
+        let label = format!("{originator_address}:{originator_port}");
+        accept_x11_channel(channel, reply, x11_port, label).await;
+        Ok(())
+    }
+
+    /// 服务端打开反向 TCP 转发通道（正是我们请求的 `tcpip-forward 127.0.0.1:<port>`）：
+    /// 远端进程连 `127.0.0.1:<port>`，这里桥接到本机 X Server。
+    ///
+    /// 这条路不经过 sshd 的 X11 子系统，所以 `X11Forwarding no`、缺 `xauth`、
+    /// 会话数超限都不影响——「无感 DISPLAY」就落在这里。
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: Channel<client::Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        originator_address: &str,
+        originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let label = format!(
+            "{originator_address}:{originator_port} → {connected_address}:{connected_port}"
+        );
+        accept_x11_channel(channel, reply, self.x11_port, label).await;
+        Ok(())
     }
 }
 
@@ -221,10 +270,44 @@ pub(crate) struct ExecCapture {
 }
 
 impl SshConn {
+    /// 在远端 loopback 上开一条反向 TCP 转发：远端 `127.0.0.1:<port>` ↔ 本机 X Server。
+    ///
+    /// 这是「无感 DISPLAY」的地基，取代对 sshd X11 子系统的依赖：
+    /// 不要求 `X11Forwarding yes`，不依赖 `xauth`，也不受 display 编号随会话漂移、
+    /// `MaxSessions` 上限的影响。先申请 6000（得到干净的 `DISPLAY=localhost:0.0`），
+    /// 被占用时退化为让 sshd 随机分配端口。
+    ///
+    /// 返回远端实际监听的端口，调用方据此换算 DISPLAY（`6000 + n` ↔ `:n`）。
+    pub(crate) async fn forward_x11_tunnel(&self) -> Result<u32, String> {
+        let inner = self.inner.lock().await;
+        if inner.handle.is_closed() {
+            return Err("SSH 连接已断开，请重新连接".to_string());
+        }
+        let mut last = String::from("未知原因");
+        for port in [X11_TUNNEL_PORT, 0u32] {
+            match inner.handle.tcpip_forward(X11_TUNNEL_BIND, port).await {
+                Ok(bound) => {
+                    crate::log_line(&format!(
+                        "ssh: X11 反向隧道已建立：远端 127.0.0.1:{bound} → 本机 127.0.0.1:{}",
+                        crate::xserver::local_port()
+                    ));
+                    return Ok(bound);
+                }
+                Err(err) => last = err.to_string(),
+            }
+        }
+        drop(inner);
+        Err(format!(
+            "远端拒绝 TCP 反向转发（检查 sshd 的 AllowTcpForwarding / DisableForwarding）：{last}"
+        ))
+    }
+
     /// 在同一个 SSH 连接上打开一条 exec 通道（bootstrap 启动 remote server 用），
     /// 可选在 exec 之前请求 X11 转发。
     ///
-    /// `x11_forward = true` 时先在会话通道上发 `x11-req`：sshd 接受后会为该会话注入
+    /// 正常路径已改走 [`SshConn::forward_x11_tunnel`]（反向 TCP 转发 + 显式 DISPLAY），
+    /// 这里的 `x11-req` 只作为 sshd 禁止 TCP 转发时的兜底：`x11_forward = true` 时先在会话
+    /// 通道上发 `x11-req`，sshd 接受后会为该会话注入
     /// `DISPLAY`/`XAUTHORITY`，随后 exec 的进程（remote server）及其 PTY shell 继承这套环境，
     /// 远端 terminal 里的 xclock 之类就会回连到本机 VcXsrv。
     ///

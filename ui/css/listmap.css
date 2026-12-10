@@ -15,7 +15,7 @@
   background: var(--paper);
   color: var(--ink-soft);
   box-shadow: 0 2px 8px var(--shadow);
-  font: 10px/16px var(--font-sans);
+  font: 10px/16px var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
   letter-spacing: .04em;
   cursor: pointer;
   opacity: 0;
@@ -55,7 +55,7 @@ ol.sf-mm-hidden {
   border: 1px dashed var(--line);
   border-radius: 6px;
   background: linear-gradient(180deg, var(--paper-2), var(--paper));
-  font-family: var(--font-sans);
+  font-family: var(--font-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--ink);

@@ -149,6 +149,18 @@ test('只使用 xterm 公共 API，不访问私有字段', function () {
   assert.strictEqual(terminal.indexOf('_core'), -1, '出现 _core 私有字段访问');
 });
 
+test('主路径使用官方 FitAddon / Unicode11 / WebGL（无插件时才走兜底）', function () {
+  const create = functionBody('createTermView');
+  assert.ok(/new window\.FitAddon\.FitAddon\(\)/.test(create), '未加载官方 FitAddon');
+  assert.ok(/entry\.term\.loadAddon\(entry\.fit\)/.test(create), 'FitAddon 未挂到终端');
+  assert.ok(/new window\.Unicode11Addon\.Unicode11Addon\(\)/.test(create), '未加载 Unicode11Addon');
+  assert.ok(/new window\.WebglAddon\.WebglAddon\(\)/.test(create), '未加载 WebglAddon');
+  const fit = functionBody('fitEntry');
+  assert.ok(/entry\.fit\.fit\(\)/.test(fit), 'fitEntry 主路径未调用 FitAddon.fit');
+  assert.ok(/addon-fit\.js/.test(indexHtml) && /addon-unicode11\.js/.test(indexHtml) &&
+    /addon-webgl\.js/.test(indexHtml), 'index.html 未按顺序引入三个官方插件');
+});
+
 /* ---------------------------- jsdom 行为断言 ---------------------------- */
 
 let JSDOM = null;

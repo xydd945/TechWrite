@@ -162,6 +162,39 @@ fn system32(name: &str) -> String {
     name.to_string()
 }
 
+/// 本机 X Server 的 `DISPLAY` 取值：`127.0.0.1:<display>.0`（`X_PORT` 起算的偏移）。
+///
+/// 抽成纯函数便于单测：`6000 → 127.0.0.1:0.0`、`6003 → 127.0.0.1:3.0`。
+fn display_from_port(port: u16) -> String {
+    format!(
+        "127.0.0.1:{}.0",
+        port.saturating_sub(crate::xserver::X_PORT)
+    )
+}
+
+/// 本地 shell 该不该带 `DISPLAY`：只有 X Server 真的在监听时才给。
+fn local_display_var() -> Option<String> {
+    if !crate::xserver::port_listening() {
+        return None;
+    }
+    Some(display_from_port(crate::xserver::local_port()))
+}
+
+/// 保证 `~/.ssh/config` 里有 X11 转发托管块（每进程只做一次）。
+///
+/// 有了它，用户在本地终端里 `ssh 任意主机`（不敲 `-Y`）也会自动带上转发——
+/// Windows 没有 `xauth`，`-X` 走不通，只有 trusted 模式可用，细节见 `ssh_config` 模块。
+fn ensure_ssh_x11_once() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| match crate::ssh_config::ensure() {
+        Ok(true) => crate::log_line(
+            "local-term: 已写入 ~/.ssh/config 的 X11 转发托管块（普通 ssh 自动转发）",
+        ),
+        Ok(false) => {}
+        Err(err) => crate::log_line(&format!("local-term: ssh config 托管块跳过：{err}")),
+    });
+}
+
 // ---------------------------------------------------------------------------
 // 事件（本地 PTY → 前端）
 // ---------------------------------------------------------------------------
@@ -517,6 +550,16 @@ impl LocalTerms {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
+        /* 本机已起 X Server 时给本地 shell 注入 DISPLAY（`127.0.0.1:0.0`）。
+        这样在本地终端里手动 `ssh -X 远端` 再跑 `vivado` / `xclock` 也有可转发的目标——
+        App 自己的远端会话走反向隧道，不依赖这个变量。没起 X Server 时不注入，
+        避免给用户一个指向空气的 DISPLAY。 */
+        if let Some(display) = local_display_var() {
+            command.env("DISPLAY", display);
+            /* 光有 DISPLAY 还不够：用户手动 `ssh 某台机` 时不会敲 `-Y`，而 Windows
+            没有 xauth，`-X` 必然失败。托管块让普通 ssh 默认带 trusted 转发。 */
+            ensure_ssh_x11_once();
+        }
         command.cwd(&cwd);
 
         let child = pair.slave.spawn_command(command).map_err(|err| {
@@ -879,6 +922,18 @@ mod tests {
     use std::sync::mpsc;
     use std::sync::Condvar;
     use std::time::{Duration, Instant};
+
+    /// 本地终端注入的 `DISPLAY` 口径：X Server 端口 → `127.0.0.1:<偏移>.0`。
+    #[test]
+    fn display_from_port_maps_offset_to_screen_number() {
+        assert_eq!(display_from_port(crate::xserver::X_PORT), "127.0.0.1:0.0");
+        assert_eq!(
+            display_from_port(crate::xserver::X_PORT + 3),
+            "127.0.0.1:3.0"
+        );
+        // 端口小于基准时不能下溢成天文数字（saturating_sub）。
+        assert_eq!(display_from_port(0), "127.0.0.1:0.0");
+    }
 
     /// 启动参数逐项对齐规格 §B2-3（前端/QA 可据此核对命令行）。
     #[test]

@@ -15,6 +15,11 @@
 //! 现在补回 `fonts/misc`（含 fonts.dir/fonts.alias）、`fonts/TTF`、`fonts/encodings`
 //! 与 `bitmaps/`，并显式 `-fp`，X 核心字体（xterm/xcalc/Qt 对话框）可用。
 //!
+//! 内置 Xorg（`resources/xorg`，Xming）包内**不带** `fonts/`，只靠默认 font path
+//! （`<exe 目录>\fonts\{misc,TTF,75dpi,100dpi}`，实际不存在）→ 同样报
+//! `cannot load font "-Misc-Fixed..."`。所以 [`xorg_args`] 也显式给 `-fp`，
+//! 目录借同盘 `xserver/fonts`（两套后端共用一份字体，安装包不重复带 400+ 个 pcf）。
+//!
 //! VcXsrv 另外两个真机踩过的坑（2026-12-08 实测）：
 //! 1) XKB 会往 `%TEMP%` 写编译中间文件，沙箱/受限环境下会失败并触发
 //!    “Failed to activate virtual core keyboard”→ 进程自杀；必须把子进程的
@@ -425,28 +430,51 @@ fn xorg_dir(dir: &Path) -> PathBuf {
     dir.parent().map(|p| p.join("xorg")).unwrap_or_else(|| dir.join("xorg"))
 }
 
+/// 内置 Xorg 的核心字体目录：优先 `xorg/fonts/<sub>`（将来若把字体补进 Xorg 包），
+/// 没有就用同盘 `xserver/fonts/<sub>`。Xming 包本身只有 exe + dll + xkb/locale。
+fn xorg_font_dir(xorg: &Path, xserver: &Path, sub: &str) -> PathBuf {
+    let own = xorg.join("fonts").join(sub);
+    if own.is_dir() { own } else { xserver.join("fonts").join(sub) }
+}
+
+/// 内置 Xorg 的 `-fp` 值。末尾 `built-ins` 是 XWin/Xming 自带字体，必须保留。
+fn xorg_font_path(xorg: &Path, xserver: &Path) -> String {
+    format!(
+        "{},{},built-ins",
+        xorg_font_dir(xorg, xserver, "misc").display(),
+        xorg_font_dir(xorg, xserver, "TTF").display()
+    )
+}
+
+/// Xming 启动参数。`-fp` 不能省：Xming 默认 font path 指向不存在的
+/// `<exe 目录>/fonts/*`，远端 xterm 会退化成 `cannot load font "-Misc-Fixed-..."`。
+fn xorg_args(display: u16, fonts: &str) -> Vec<OsString> {
+    [
+        OsString::from(format!(":{display}")),
+        OsString::from("-multiwindow"),
+        OsString::from("-ac"),
+        /* Xming 需要显式 screen；它不接受 -logfile，日志走 %TEMP%/Xming.N.log */
+        OsString::from("-screen"),
+        OsString::from("0"),
+        OsString::from("1920x1080x24"),
+        OsString::from("-fp"),
+        OsString::from(fonts),
+    ]
+    .into_iter()
+    .collect()
+}
+
 fn spawn_xorg(
     state: &XServerState,
     exe: &Path,
     dir: &Path,
-    log: &Path,
     tmp: &Path,
+    fonts: &str,
     port: u16,
 ) -> Result<(), String> {
     let display = port.saturating_sub(X_PORT);
-    let args: Vec<OsString> = [
-        OsString::from(format!(":{display}")),
-        OsString::from("-multiwindow"),
-        OsString::from("-ac"),
-        /* Xming 需要显式 screen；它不接受 -logfile，日志走 %TEMP%\Xming.N.log */
-        OsString::from("-screen"),
-        OsString::from("0"),
-        OsString::from("1920x1080x24"),
-    ]
-    .into_iter()
-    .collect();
     let child = Command::new(exe)
-        .args(args)
+        .args(xorg_args(display, fonts))
         .env("TEMP", tmp)
         .env("TMP", tmp)
         .current_dir(dir)
@@ -564,7 +592,8 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
             let port = (X_PORT..=X_PORT_MAX)
                 .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
             if let Some(port) = port {
-                match spawn_xorg(state, &xorg_exe, &xorg_dir, &log, &tmp, port) {
+                let xorg_fonts = xorg_font_path(&xorg_dir, &dir);
+                match spawn_xorg(state, &xorg_exe, &xorg_dir, &tmp, &xorg_fonts, port) {
                     Ok(()) if wait_listening(state, port) => {
                         ACTIVE_PORT.store(port, Ordering::SeqCst);
                         state.lock().last_error = None;
@@ -707,8 +736,22 @@ pub fn xserver_diagnose(
         Ok(dir) => {
             let exe = dir.join("vcxsrv.exe");
             checks.push(diag_item("内置 VcXsrv", exe.is_file(), exe.display().to_string()));
-            let xorg = xorg_dir(&dir).join("Xming.exe");
+            let xorg_root = xorg_dir(&dir);
+            let xorg = xorg_root.join("Xming.exe");
             checks.push(diag_item("内置 Xorg", xorg.is_file(), xorg.display().to_string()));
+            /* 核心字体：Xorg 与 VcXsrv 两套后端共用一份 fonts，缺了 xterm 就报 cannot load font */
+            let fonts = xorg_font_path(&xorg_root, &dir);
+            let misc = dir.join("fonts").join("misc").join("fonts.dir").is_file()
+                || xorg_root.join("fonts").join("misc").join("fonts.dir").is_file();
+            checks.push(diag_item(
+                "X 核心字体",
+                misc,
+                if misc {
+                    fonts
+                } else {
+                    format!("{fonts}（缺 fonts/misc，xterm 会报 cannot load font）")
+                },
+            ));
         }
         Err(err) => checks.push(diag_item("资源目录", false, err)),
     }
@@ -831,6 +874,37 @@ mod tests {
         assert!(path.contains("fonts/misc"), "必须带 misc 核心字体（xterm 的 fixed/6x13）：{path}");
         assert!(path.contains("fonts/TTF"), "必须带可缩放字体目录：{path}");
         assert!(path.contains("built-ins"), "必须保留 XWin 内置字体：{path}");
+    }
+
+    #[test]
+    fn xorg_args_carry_core_font_path() {
+        let args: Vec<String> =
+            xorg_args(3, "C:/app/xserver/fonts/misc,C:/app/xserver/fonts/TTF,built-ins")
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+        assert_eq!(args.first().map(String::as_str), Some(":3"), "display 必须是第一个参数");
+        assert!(args.iter().any(|arg| arg == "-multiwindow"), "多窗口模式不能丢");
+        let fp = args.iter().position(|arg| arg == "-fp").expect("内置 Xorg 必须显式给 -fp");
+        let path = &args[fp + 1];
+        assert!(path.contains("fonts/misc"), "必须带 misc 核心字体（xterm 的 fixed/6x13）：{path}");
+        assert!(path.contains("built-ins"), "必须保留 Xming 内置字体：{path}");
+    }
+
+    #[test]
+    fn xorg_font_path_borrows_xserver_fonts() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let path = xorg_font_path(&root.join("xorg"), &root.join("xserver"));
+        let norm = path.replace('\\', "/");
+        assert!(
+            norm.contains("xserver/fonts/misc"),
+            "Xorg 包不带 fonts/ 时应借同盘 xserver/fonts：{path}"
+        );
+        let first = norm.split(',').next().unwrap_or_default().to_string();
+        assert!(
+            Path::new(&first).join("fonts.dir").is_file(),
+            "misc 目录里必须有 fonts.dir（X 才认：{first}）"
+        );
     }
 
     #[test]
