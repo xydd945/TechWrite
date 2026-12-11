@@ -1651,7 +1651,11 @@ window.SF.terminal = (function () {
       /* 状态胶囊与「浏览跳转历史」同组左对齐：紧跟在 #nav-history 之后 */
       var bar = document.getElementById('tabbar');
       var nav = document.getElementById('nav-history');
-      if (nav && nav.parentNode === bar) nav.parentNode.insertBefore(x11Chip, nav.nextSibling);
+      /* 齿轮在左、胶囊在右：有齿轮就插到齿轮之后，否则紧跟历史按钮 */
+      var gear = document.getElementById('btn-settings-gear');
+      var at = (gear && gear.parentNode === bar) ? gear.nextSibling
+        : ((nav && nav.parentNode === bar) ? nav.nextSibling : null);
+      if (at) at.parentNode.insertBefore(x11Chip, at);
       else bar.appendChild(x11Chip);
       return x11Chip;
     }

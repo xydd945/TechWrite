@@ -7124,6 +7124,14 @@
     document.getElementById('regimport-cancel').addEventListener('click', closeRegImport);
     var settingsButton = document.getElementById('btn-settings');
     if (settingsButton) settingsButton.addEventListener('click', openSettings);
+    /* 顶栏齿轮：与「设置…」同一个入口 */
+    var settingsGear = document.getElementById('btn-settings-gear');
+    if (settingsGear) {
+      settingsGear.addEventListener('click', function (event) {
+        event.preventDefault();
+        openSettings();
+      });
+    }
     var helpButton = document.getElementById('btn-help');
     if (helpButton) helpButton.addEventListener('click', openHelp);
     var donateRepo = document.getElementById('donate-repo');

@@ -3027,6 +3027,13 @@ body.window-resizing *{transition:none!important;animation:none!important}
 
 /* ---------- 自绘标题栏（v1.34.0）：去掉系统边框，菜单/窗口按钮并入 40px 标题行 ---------- */
 #tabbar{padding:0 0 0 6px;gap:2px;cursor:default}
+#btn-settings-gear{flex:0 0 auto;width:30px;height:30px;padding:0;margin-left:6px;
+  border:1px solid transparent;border-radius:3px;background:transparent;color:var(--ink-soft);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#btn-settings-gear svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round}
+#btn-settings-gear:hover{color:var(--accent);background:var(--accent-bg)}
+#btn-settings-gear:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tb-logo{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
   width:24px;height:24px;margin:0 2px 0 0;color:var(--accent)}
 .tb-logo svg{width:15px;height:15px;fill:currentColor}

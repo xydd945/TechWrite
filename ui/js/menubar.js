@@ -56,15 +56,6 @@ window.SF = window.SF || {};
       ]
     },
     {
-      label: '工具', accel: 'T',
-      items: [
-        { id: 'calc', label: '程序员计算器…', title: '进制 / 位运算', run: function () { clickId('btn-calc'); } },
-        { id: 'x11', label: '启动 / 停止 X Server', title: '内置 X Server（DISPLAY=:0，localhost:6000）', run: toggleX11 },
-        { sep: true },
-        { id: 'settings', label: '设置…', run: function () { clickId('btn-settings'); } }
-      ]
-    },
-    {
       label: '帮助', accel: 'H',
       items: [
         { id: 'help', label: '帮助与关于', title: '快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制', run: function () { clickId('btn-help'); } }
@@ -163,18 +154,6 @@ window.SF = window.SF || {};
     sub.innerHTML = '';
     panelItems().forEach(function (child) { sub.appendChild(buildItem(child)); });
   }
-  function toggleX11() {
-    var api = window.SF && SF.api;
-    if (!api || !api.xserverStart) return;
-    api.xserverStatus().then(function (st) {
-      return st && st.running ? api.xserverStop() : api.xserverStart();
-    }).then(function (st) {
-      if (window.SF.toast) SF.toast(st && st.running ? 'X Server 已启动（DISPLAY=:0）' : 'X Server 已停止');
-    }).catch(function (err) {
-      if (window.SF.toast) SF.toast('X Server 操作失败：' + (err && err.message ? err.message : err));
-    });
-  }
-
   function buildItem(it) {
     if (it.sep) {
       var sep = document.createElement('div');
