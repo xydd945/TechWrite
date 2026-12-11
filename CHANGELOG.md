@@ -37,6 +37,11 @@
     设计检查先看 DNP / 单网络焊盘 / 未布线网络 / 越界封装。
   - 附样例 `docs/example/eda-demo.kicad_sch` 与 `docs/example/eda-demo.kicad_pcb`。
 
+### 样式
+- **终端面板改成直角**：面板外框、标题栏、内容区、xterm 的 canvas/viewport 全部去掉 `border-radius`。
+  1.34.0 时期为了拖宽高时圆角不丢，逐层补过半径；现在统一方角，内部各栏不再被切出圆角，
+  外框也不切，避免内层方角从外层圆角里露出来。
+
 ### 说明
 - ZiroEDA 以 GPL-3.0 分发（`ZiroEDA/ziro-designer`），随包分发时保留其许可证与署名。
 - 本地版与线上站点同源不同源都做了兼容：面板不再假设 iframe 可跨域读取内容。

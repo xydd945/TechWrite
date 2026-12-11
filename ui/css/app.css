@@ -2925,24 +2925,23 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .settings-body{font-size:var(--ui-font-size,13px)}
 .dock-tool{font-size:calc(var(--ui-font-size,12px) * .92)}
 
-/* ---------- 1.34.0：终端面板缩放/拖拽过程中圆角不消失 ----------
-   WebGL 渲染器把 canvas 提成独立合成层，祖先的 overflow:hidden 圆角裁不到它，
-   拖宽高时四角会「变方」。做法：面板 + 标题栏 + 内容区 + xterm 的 canvas/viewport
-   逐层补半径，谁在画谁负责圆角。 */
-.terminal-panel{border-radius:12px 12px 0 0}
-.terminal-panel .terminal-head{border-radius:11px 11px 0 0;overflow:hidden}
+/* ---------- 终端面板改成直角 ----------
+   1.34.0 时期为了拖拽/缩放时保持圆角，面板/标题栏/内容区/canvas 逐层补了半径。
+   现在面板一律方角：外框不切圆，内部各栏也就不必跟着补半径。 */
+.terminal-panel,
 .terminal-panel.floating,
-.terminal-panel.in-sidebar{border-radius:12px}
-.dock-pane-body>#terminal-panel{border-radius:12px}
+.terminal-panel.in-sidebar,
+.dock-pane-body>#terminal-panel{border-radius:0}
+.terminal-panel .terminal-head,
 .terminal-panel.floating .terminal-head,
 .terminal-panel.in-sidebar .terminal-head,
-.dock-pane-body>#terminal-panel .terminal-head{border-radius:11px 11px 0 0}
+.dock-pane-body>#terminal-panel .terminal-head{border-radius:0;overflow:hidden}
 .terminal-panel.floating .terminal-body,
 .terminal-panel.in-sidebar .terminal-body,
-.dock-pane-body>#terminal-panel .terminal-body{border-radius:0 0 11px 11px;overflow:hidden}
+.dock-pane-body>#terminal-panel .terminal-body{border-radius:0;overflow:hidden}
 .terminal-panel.floating .terminal-instance,
 .terminal-panel.in-sidebar .terminal-instance,
-.dock-pane-body>#terminal-panel .terminal-instance{border-radius:0 0 10px 10px;overflow:hidden}
+.dock-pane-body>#terminal-panel .terminal-instance{border-radius:0;overflow:hidden}
 .terminal-panel.floating .terminal-instance .xterm-screen,
 .terminal-panel.floating .terminal-instance .xterm-screen canvas,
 .terminal-panel.floating .terminal-instance .xterm-viewport,
@@ -2951,10 +2950,10 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .terminal-panel.in-sidebar .terminal-instance .xterm-viewport,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-screen,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-screen canvas,
-.dock-pane-body>#terminal-panel .terminal-instance .xterm-viewport{border-radius:0 0 10px 10px}
-.terminal-panel.floating .terminal-resize-grip{border-bottom-right-radius:12px}
+.dock-pane-body>#terminal-panel .terminal-instance .xterm-viewport{border-radius:0}
+.terminal-panel.floating .terminal-resize-grip{border-bottom-right-radius:0}
 .terminal-panel.floating.dragging,
-.terminal-panel.floating.dragging .terminal-body{border-radius:12px}
+.terminal-panel.floating.dragging .terminal-body{border-radius:0}
 
 /* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
    position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
