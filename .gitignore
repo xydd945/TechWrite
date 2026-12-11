@@ -77,3 +77,5 @@ tech-writer.exe
 *.zip
 .npm-cache2/
 docs/design/
+# ZiroEDA 本地产物（由 tools/build-ziroeda.* 生成，约 150MB）
+ui/vendor/ziroeda/

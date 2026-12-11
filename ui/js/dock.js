@@ -143,7 +143,7 @@ window.SF.dock = (function () {
     hosts: {},
     attachFns: {},
     pending: {},
-    menus: { panels: null, presets: null, float: null, open: '' },
+    menus: { panels: null, presets: null, float: null, tab: null, open: '' },
     saveTimer: 0,
     saveUrgent: false,
     presetGuard: 0,
@@ -1022,7 +1022,7 @@ window.SF.dock = (function () {
     renderPresetMenu();
   }
   function closeMenus() {
-    ['panels', 'presets'].forEach(function (key) {
+    ['panels', 'presets', 'tab'].forEach(function (key) {
       var menu = state.menus[key];
       if (menu) menu.classList.add('hidden');
     });
@@ -1230,6 +1230,87 @@ window.SF.dock = (function () {
     menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 90))) + 'px';
     menu.classList.remove('hidden');
   }
+  /* ---------- 面板标签右键菜单：最大化 / 还原 / 关闭（1.38） ----------
+     停靠区的标签由 dockview 渲染，能拿到的只有 data-tab-panel-id；菜单自建，
+     视觉与浮窗右键菜单一致（position:fixed + .dock-menu）。app.js 的全局
+     右键菜单对 .dv-tab 直接放行，保证同一处只弹一个菜单。 */
+  function tabMenuItem(menu, text, run) {
+    var item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = text;
+    item.addEventListener('click', run);
+    menu.appendChild(item);
+  }
+
+  function toggleGroupMax(id) {
+    if (!state.api) return;
+    var panel = panelOf(id);
+    if (!panel) return;
+    var on = false;
+    try { on = !!(state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (err) { on = false; }
+    try {
+      if (on) { state.api.exitMaximizedGroup(); state.maximized = null; }
+      else { state.api.maximizeGroup(panel); state.maximized = id; }
+    } catch (err) { warn('切换面板最大化失败', err); return; }
+    updateToolbar();
+    scheduleSave(0);
+  }
+
+  function showTabMenu(event, id, def) {
+    closeMenus();
+    var menu = state.menus.tab;
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.className = 'dock-menu dock-menu-tab hidden';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', '面板标签');
+      menu.style.position = 'fixed';
+      document.body.appendChild(menu);
+      state.menus.tab = menu;
+    }
+    menu.innerHTML = '';
+    menu.setAttribute('data-tab-panel', id);
+
+    var on = false;
+    try { on = !!(state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (err) { on = false; }
+
+    tabMenuItem(menu, on ? '还原布局' : '最大化此组', function () {
+      closeMenus();
+      toggleGroupMax(id);
+    });
+    if (def && def.closable !== false) {
+      tabMenuItem(menu, '关闭面板', function () {
+        closeMenus();
+        closePanel(id);
+      });
+    }
+
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 800;
+    menu.style.left = Math.round(Math.min(event.clientX, Math.max(0, vw - 190))) + 'px';
+    menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 100))) + 'px';
+    menu.classList.remove('hidden');
+    state.menus.open = 'tab';
+  }
+
+  /* 捕获阶段绑定：先于 dockview 自己的标签处理，避免拖拽起手与菜单冲突 */
+  function bindTabMenu() {
+    var root = state.root;
+    if (!root || root.getAttribute('data-tab-menu') === '1') return;
+    root.setAttribute('data-tab-menu', '1');
+    root.addEventListener('contextmenu', function (event) {
+      var tab = event.target && event.target.closest ? event.target.closest('.dv-tab') : null;
+      if (!tab || !root.contains(tab)) return;
+      var id = tab.getAttribute('data-tab-panel-id') || '';
+      var def = defOf(id);
+      if (!def) return;
+      event.preventDefault();
+      event.stopPropagation();
+      showTabMenu(event, id, def);
+    }, true);
+  }
+
   function decorateFloatingGroups() {
     if (!state.active) return;
     var activePanel = state.api && state.api.activePanel;
@@ -1576,6 +1657,7 @@ window.SF.dock = (function () {
     root.className = 'dock-root';
     document.body.appendChild(root);
     state.root = root;
+    bindTabMenu();
 
     var hold = document.createElement('div');
     hold.id = 'dock-hold';
@@ -1941,6 +2023,7 @@ window.SF.dock = (function () {
     applyPreset: applyPreset,
     openPanel: openPanel,
     closePanel: closePanel,
+    toggleGroupMax: toggleGroupMax,
     getLayoutSnapshot: getLayoutSnapshot,
     stats: stats,
     /* v1.32.3：面板菜单取数（唯一事实源）与显隐查询 */

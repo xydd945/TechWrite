@@ -14,8 +14,11 @@
 'use strict';
 window.SF = window.SF || {};
 window.SF.ziro = (function () {
-  var BASE = 'https://designer.ziroeda.com';
-  var DEMO = BASE + '/demo/ecc83';
+  /* 本地版：ZiroEDA 构建产物随应用打包，路径相对 ui/index.html。
+     没有 Supabase 变量时账号/云同步自动关闭，编辑与打开 .kicad_* 全离线可用。 */
+  var BASE = 'vendor/ziroeda/index.html';
+  var REMOTE = 'https://designer.ziroeda.com';
+  var DEMO = BASE;   /* 本地版没有 demo 路由，从启动器的示例列表进 */
   var LOAD_TIMEOUT = 20000;        /* 跨域 iframe 读不到内容，超时后先放行再提示 */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -92,9 +95,41 @@ window.SF.ziro = (function () {
     return open(BASE + '/gh/' + repo, repo);
   }
 
+  /* ---------- 交给 AI 助手 ----------
+     iframe 跨域，助手拿不到工程内容；递过去的是工程标识 + 一句提示，
+     真正分析靠助手自己读工作区里的 .kicad_pro / .kicad_sch / .kicad_pcb。 */
+  function edaContext() {
+    var lines = [
+      'ZiroEDA（浏览器版 KiCad 10）当前工程：' + (state.label || '未打开工程'),
+      '地址：' + (state.url || '—'),
+      '说明：工程跑在嵌入式 iframe 里，跨域无法读取内容；'
+        + '若工作区里存在同名 .kicad_pro / .kicad_sch / .kicad_pcb 文件，请直接读取它们来分析。'
+    ];
+    return lines.join('\n');
+  }
+
+  function askAi() {
+    var agent = window.SF && SF.agent;
+    if (!agent || typeof agent.attachEda !== 'function') {
+      toast('AI 助手不可用');
+      return;
+    }
+    if (!state.url) {
+      toast('先打开一个工程，再交给 AI');
+      return;
+    }
+    agent.attachEda(edaContext());
+    if (typeof agent.open === 'function') agent.open();
+    if (window.SF.dock && typeof SF.dock.openPanel === 'function') {
+      try { SF.dock.openPanel('agent'); } catch (err) { /* 经典布局没有 dock */ }
+    }
+    toast('已附加 EDA 工程上下文，写下你的问题后发送');
+  }
+
   /* ---------- 交给系统浏览器 ---------- */
   function openExternal() {
     var url = state.url || BASE;
+    if (url.indexOf('vendor/') === 0) url = REMOTE;   /* 本地页交给系统浏览器没意义 */
     if (window.SF && SF.api && SF.api.openUrl) {
       SF.api.openUrl(url).catch(function () { toast('无法打开系统浏览器'); });
       return;
@@ -116,6 +151,7 @@ window.SF.ziro = (function () {
     el.url = $('ziro-url');
     el.form = $('ziro-repo-form');
     el.input = $('ziro-repo-input');
+    el.askAi = $('ziro-ask-ai');
 
     if (el.form) {
       el.form.addEventListener('submit', function (ev) {
@@ -134,6 +170,7 @@ window.SF.ziro = (function () {
       else if (kind === 'reload') reload();
     });
 
+    if (el.askAi) el.askAi.addEventListener('click', askAi);
     var ext = $('ziro-external');
     if (ext) ext.addEventListener('click', openExternal);
 
@@ -158,6 +195,7 @@ window.SF.ziro = (function () {
     openRepo: openRepo,
     parseRepo: parseRepo,
     openExternal: openExternal,
+    askAi: askAi,
     current: current,
     state: state
   };

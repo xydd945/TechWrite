@@ -1,5 +1,26 @@
 # 变更记录
 
+## v1.38.0 · 2026-12-11 ZiroEDA 本地化 / 面板标签右键 / AI 工程桥
+
+### 新增
+- 「工具」组新增 **ZiroEDA 面板**：浏览器版 KiCad 10，原理图、PCB、符号库、封装库都在应用内打开。
+  - **产物随应用打包**，默认离线跑：`vendor/ziroeda/index.html`，不联网、无账号、无云同步。
+    产物约 150MB（assets 83M / symbols 50M / fonts 12M），`.gitignore` 忽略，
+    用 `tools/build-ziroeda.sh` 生成后重新 `cargo build` 即嵌入包内。
+  - 三个入口：打开编辑器（启动器 + 三个内置示例板 OpenAir Max / StickHub / CM5 Minima）、
+    打开本地 `.zip`、新建工程；GitHub 直开依赖站点路由，本地版给出提示走「打开工程」。
+  - 面板头部 `↗` 交给系统浏览器打开线上站点（`https://designer.ziroeda.com`）。
+- **面板标签右键菜单**（停靠区）：右键标签弹「最大化此组 / 还原布局 / 关闭面板」，
+  直接调 dockview 的 `maximizeGroup` / `exitMaximizedGroup`，布局随停靠快照一起持久化。
+  全局右键菜单对 `.dv-tab` 放行，同一处只弹一个菜单。
+- **AI 助手接入 EDA**：ZiroEDA 头部加 `AI` 按钮，把当前工程标识、地址和一句
+  「跨域/离线说明」推进 AI 助手的上下文（`SF.agent.attachEda()`），随下一条消息发送。
+  助手要真正分析，读工作区里的同名 `.kicad_pro / .kicad_sch / .kicad_pcb` 即可。
+
+### 说明
+- ZiroEDA 以 GPL-3.0 分发（`ZiroEDA/ziro-designer`），随包分发时保留其许可证与署名。
+- 本地版与线上站点同源不同源都做了兼容：面板不再假设 iframe 可跨域读取内容。
+
 ## 2026-12-11 · ZiroEDA 设计器面板
 
 ### 新增
