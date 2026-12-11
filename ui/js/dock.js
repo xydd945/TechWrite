@@ -60,7 +60,7 @@ window.SF.dock = (function () {
     { id: 'annex', title: '附录', node: 'annex-panel', group: 'data' },
     { id: 'refs', title: '参考', node: 'refs-panel', group: 'data', floatable: true },
     { id: 'editor', title: '编辑区', node: 'workspace', group: 'editor',
-      closable: true, noFloatEntry: true, minWidth: 520, minHeight: 320,
+      closable: true, floatable: true, minWidth: 520, minHeight: 320,
       extras: ['editor-tabstrip', 'viewer-pane', 'drawio-pane', 'circuit-pane'] },
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
@@ -691,7 +691,14 @@ window.SF.dock = (function () {
     var def = defOf(id);
     if (!def) return false;
     var panel = panelOf(id);
-    if (panel) { activatePanel(id); return true; }
+    if (panel) {
+      /* 面板还在但浮在窗口上：先收回再激活，避免同一个面板出现两份 */
+      if (isFloating(panel)) {
+        try { toggleFloatOn(panel); } catch (err) { warn('收回浮窗 ' + id, err); }
+      }
+      activatePanel(id);
+      return true;
+    }
     var created = addPanelById(id);
     if (!created) return false;
     delete state.hidden[id];
@@ -861,28 +868,56 @@ window.SF.dock = (function () {
     }
     return rect;
   }
+  /* 收回/重开后，浮起的组已经空了，但 dockview 不一定立刻销毁外壳，
+     标题条会孤零零留在界面上。这里把空浮组主动收掉。 */
+  function pruneEmptyFloats() {
+    var api = state.api;
+    if (!api || !api.component) return 0;
+    var floats = api.component.floatingGroups || [];
+    var killed = 0;
+    for (var i = floats.length - 1; i >= 0; i -= 1) {
+      var g = floats[i] && floats[i]._group;
+      if (!g) continue;
+      if (g.panels && g.panels.length) continue;
+      try { api.removeGroup(g); killed += 1; } catch (err) {
+        try { if (g.api && g.api.close) { g.api.close(); killed += 1; } } catch (err2) { /* ignore */ }
+      }
+    }
+    return killed;
+  }
+
   function toggleFloat() {
     var api = state.api;
     if (!api) return false;
-    var panel = api.activePanel;
-    if (!panel) return false;
+    return toggleFloatOn(api.activePanel);
+  }
+  function toggleFloatOn(panel) {
+    var api = state.api;
+    if (!api || !panel) return false;
     var def = defOf(panel.id);
     if (def && def.noFloatEntry) { toast('「' + def.title + '」不支持浮动'); return false; }
     try {
       if (isFloating(panel)) {
-        var target = groupFor(def ? def.group : 'editor') || (api.groups && api.groups[0]);
-        if (!target) return false;
-        panel.api.moveTo({ group: target, position: 'center' });
-        toast('已收回「' + (def ? def.title : panel.id) + '」');
+        /* 收回：dockview 的 moveTo 对浮组不生效（面板留在浮层，只多出一个空壳），
+           所以走「销毁浮组 → 按骨架位置重建」——与 openPanel 同一条已验证的路径。 */
+        var backId = panel.id;
+        try {
+          if (panel.api && panel.api.close) panel.api.close();
+        } catch (err) { warn('收回浮窗 ' + backId, err); }
+        pruneEmptyFloats();
+        delete state.hidden[backId];
+        if (!panelOf(backId)) openPanel(backId);
+        toast('已收回「' + (def ? def.title : backId) + '」');
       } else {
         var floats = (api.component && api.component.floatingGroups) || [];
         if (floats.length >= 3) {
           var oldest = floats[0]._group;
           var victim = oldest && oldest.panels && oldest.panels[0];
           var fallback = api.groups && api.groups[0];
-          if (victim && fallback) {
+          if (victim) {
             var victimDef = defOf(victim.id);
-            victim.api.moveTo({ group: fallback, position: 'center' });
+            /* 同样不能 moveTo(api.groups[0])：那会把整块并进第一组。走统一收回路径。 */
+            toggleFloatOn(victim);
             /* t20 C.2#4：不再静默收回，告知用户被收回的是哪个面板 */
             toast('最多 3 个浮窗，已收回最早的「' + (victimDef ? victimDef.title : victim.id) + '」到停靠网格');
           }
@@ -2311,6 +2346,7 @@ window.SF.dock = (function () {
     notifyClassicChange: notifyClassicChange,
     /* 诊断用（qa / 回归测试触发布局变更、读取断点尺寸）；业务代码不要依赖 */
     _api: function () { return state.api; },
+    _floatPanel: function (id) { var p = panelOf(id); return p ? toggleFloatOn(p) : false; },
     _metrics: function () { return layoutMetrics(); }
   };
 })();
