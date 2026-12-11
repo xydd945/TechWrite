@@ -443,66 +443,10 @@
     xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
   var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent', 'terminal', 'calc'];
-  var DEFAULT_ACTIVITY_ORDER = ['files', 'outline', 'kb', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'git', 'remote', 'terminal', 'calc'];
-  var ACTIVITY_ORDER_KEY = 'sf-desk-activity-order';
+  /* 设置项的持久化键（活动栏顺序的键与实现已随「侧边栏顺序」一并移除） */
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
-  var activityOrder = (function () {
-    var saved = null;
-    try { saved = JSON.parse(localStorage.getItem(ACTIVITY_ORDER_KEY) || 'null'); } catch (e) {}
-    var order = Array.isArray(saved) ? saved.filter(function (v) { return SIDE_VIEWS.indexOf(v) >= 0; }) : [];
-    DEFAULT_ACTIVITY_ORDER.forEach(function (v) { if (order.indexOf(v) < 0) order.push(v); });
-    return order;
-  })();
-  function saveActivityOrder() {
-    try { localStorage.setItem(ACTIVITY_ORDER_KEY, JSON.stringify(activityOrder)); } catch (e) {}
-  }
-  function applyActivityOrder() {
-    var bar = document.getElementById('activitybar');
-    if (!bar) return;
-    var spacer = bar.querySelector('.activity-spacer');
-    activityOrder.forEach(function (view) {
-      var btn = bar.querySelector('.activity[data-view="' + view + '"]');
-      if (btn && spacer) bar.insertBefore(btn, spacer);
-    });
-  }
-  function renderActivityOrder() {
-    var host = document.getElementById('settings-side-order');
-    if (!host) return;
-    host.innerHTML = '';
-    activityOrder.forEach(function (view, index) {
-      var btn = document.querySelector('#activitybar .activity[data-view="' + view + '"]');
-      if (!btn) return;
-      var row = document.createElement('div');
-      row.className = 'settings-order-row';
-      var name = document.createElement('span');
-      name.className = 'settings-order-name';
-      var label = btn.querySelector('.ab-label');
-      name.textContent = label ? label.textContent : (btn.title || view);
-      row.appendChild(name);
-      var up = document.createElement('button');
-      up.type = 'button'; up.textContent = '↑'; up.title = '上移'; up.disabled = index === 0;
-      up.addEventListener('click', function () {
-        if (index <= 0) return;
-        var tmp = activityOrder[index - 1];
-        activityOrder[index - 1] = activityOrder[index];
-        activityOrder[index] = tmp;
-        saveActivityOrder(); applyActivityOrder(); renderActivityOrder();
-      });
-      var down = document.createElement('button');
-      down.type = 'button'; down.textContent = '↓'; down.title = '下移'; down.disabled = index === activityOrder.length - 1;
-      down.addEventListener('click', function () {
-        if (index >= activityOrder.length - 1) return;
-        var tmp = activityOrder[index + 1];
-        activityOrder[index + 1] = activityOrder[index];
-        activityOrder[index] = tmp;
-        saveActivityOrder(); applyActivityOrder(); renderActivityOrder();
-      });
-      row.appendChild(up); row.appendChild(down);
-      host.appendChild(row);
-    });
-  }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
     terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', ziro: 'ZiroEDA', control: '控制'
@@ -7913,7 +7857,6 @@
     });
   }
   function openSettings() {
-    renderActivityOrder();
     bindSettingsSections();
     syncGraphSettingsControls();
     syncEdgeSemanticUI();
@@ -14631,7 +14574,6 @@
   function bindUI() {
     bindContextMenu();
     bindEditorScrollbar();
-    applyActivityOrder();
     bindEditorNodePopover();
     bindDropImport();
     /* 「体检」按钮由 JS 运行时注入（不改 ui/index.html）：优先链接面板头

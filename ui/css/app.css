@@ -1333,14 +1333,7 @@ body.has-doc #empty-state{display:none}
 .reg-modal textarea{height:66px;resize:vertical}
 .reg-modal .term-editor-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .reg-modal .term-editor-row.three{grid-template-columns:1fr 1fr 1fr}
-.settings-order{display:flex;flex-direction:column;gap:3px;margin-top:7px}
-.settings-order-row{display:flex;align-items:center;gap:7px;padding:3px 0;border-bottom:1px solid var(--line-soft)}
-.settings-order-row:last-child{border-bottom:0}
-.settings-order-name{flex:1;font:11.5px/1.35 var(--font-serif);color:var(--ink)}
-.settings-order-row button{width:24px;height:22px;padding:0;border:1px solid var(--line);border-radius:3px;
   background:var(--paper-2);color:var(--ink-soft);cursor:pointer;font-size:11px}
-.settings-order-row button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-.settings-order-row button:disabled{opacity:.3;cursor:default}
 .reg-modal .annot-editor-btns{position:sticky;bottom:-16px;z-index:3;margin-top:12px;padding:9px 0 3px;
   background:var(--paper);border-top:1px solid var(--line-soft)}
 .reg-modal .annot-editor-btns button:last-child{background:var(--accent);border-color:var(--accent);

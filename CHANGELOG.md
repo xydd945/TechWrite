@@ -1,5 +1,13 @@
 # 变更记录
 
+## 未发布 · 设置面板移除「侧边栏顺序」
+
+### 变更
+
+- 删除设置里的「侧边栏顺序」整节：活动栏顺序是经典布局的遗留概念，停靠布局下面板位置由 dockview 的布局快照决定，这一项已经没有作用对象。
+- 一并删除只服务该节的实现：`DEFAULT_ACTIVITY_ORDER`、`ACTIVITY_ORDER_KEY`、`activityOrder` 状态、`saveActivityOrder()` / `applyActivityOrder()` / `renderActivityOrder()`，以及 `bindUI()` 启动时的 `applyActivityOrder()` 调用。
+- `localStorage['sf-desk-activity-order']` 不再读写；旧值留在用户机器上不影响运行。
+
 ## 未发布 · 取消工具菜单，设置改为顶栏齿轮
 
 ### 变更
