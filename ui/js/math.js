@@ -103,6 +103,62 @@ window.SF.math = (function () {
     return nodes.length;
   }
 
+  /* 把文本节点里的公式就地换成 <span class="sf-math">：渲染视图（contenteditable）
+     里直接敲 $...$ 时不会走 Markdown 解析，只有靠这里补上。 */
+  function normalizeTextNode(node) {
+    var text = node.nodeValue || '';
+    if (text.indexOf('$') < 0 && text.indexOf('\\(') < 0 && text.indexOf('\\[') < 0) return 0;
+    var re = new RegExp(CHUNK_RE.source, 'g');
+    var frag = document.createDocumentFragment();
+    var last = 0;
+    var made = 0;
+    var m;
+    while ((m = re.exec(text))) {
+      if (m[1]) continue;
+      var whole = m[0];
+      var tex;
+      var display;
+      if (m[2]) { tex = whole.slice(2, -2); display = true; }
+      else if (m[3]) { tex = whole.slice(2, -2); display = true; }
+      else if (m[4]) { tex = whole.slice(2, -2); display = false; }
+      else { tex = whole.slice(1, -1); display = false; }
+      if (!tex.trim()) continue;
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var span = document.createElement('span');
+      span.className = MATH_CLASS;
+      span.setAttribute('contenteditable', 'false');
+      span.setAttribute('data-tex', encodeTex(tex.trim()));
+      span.setAttribute('data-display', display ? '1' : '0');
+      frag.appendChild(span);
+      last = m.index + whole.length;
+      made += 1;
+    }
+    if (!made) return 0;
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+    return made;
+  }
+
+  function normalizeIn(root) {
+    if (!root) return 0;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var list = [];
+    var n;
+    while ((n = walker.nextNode())) {
+      var parent = n.parentNode;
+      if (!parent || !parent.closest) continue;
+      if (parent.closest('pre, code, .' + MATH_CLASS)) continue;
+      list.push(n);
+    }
+    var made = 0;
+    list.forEach(function (node) {
+      if (!node.parentNode) return;
+      made += normalizeTextNode(node);
+    });
+    if (made) renderIn(root);
+    return made;
+  }
+
   function hasMath(source) {
     CHUNK_RE.lastIndex = 0;
     return CHUNK_RE.test(String(source || ''));
@@ -110,6 +166,7 @@ window.SF.math = (function () {
 
   return {
     protect: protect,
+    normalizeIn: normalizeIn,
     renderIn: renderIn,
     renderOne: renderOne,
     hasMath: hasMath,

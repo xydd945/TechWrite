@@ -1338,6 +1338,9 @@ window.SF.markdown = (function () {
     } else {
       return '';
     }
+    /* 渲染视图里手写的 $...$ 还没变成 span 时，先归一化：
+       否则下面的 Markdown 转义会把 \int_0^1 写成 \int\_0^1，公式就废了。 */
+    if (SF.math && SF.math.normalizeIn) SF.math.normalizeIn(holder);
     var footnoteDefs = collectExtensions(holder);
     /* 层级折叠是渲染层装饰：切换按钮和 section/body 包裹不能写回 Markdown。 */
     SF.$$('.sf-collapse-toggle', holder).forEach(function (el) {

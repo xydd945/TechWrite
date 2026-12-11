@@ -1,5 +1,17 @@
 # 变更记录
 
+## 未发布 · 渲染视图里手写的公式不再被转义吃掉
+
+### 修复
+
+- 渲染视图直接敲 LaTeX（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`）后保存，写回的 Markdown 里下划线会被转义成 `\_`（`$$\int_0^1 x dx$$` → `$$\int\_0^1 x dx$$`），公式再次渲染就废了。根因是文本节点一律走 Markdown 转义，只有带 `data-tex` 的 `span.sf-math` 有专门的 turndown 规则。
+- `ui/js/math.js` 新增 `normalizeTextNode()` / `normalizeIn(root)`：按 `CHUNK_RE` 扫文本节点（跳过 `pre`、`code`、`.sf-math`），把字面量公式就地换成 `span.sf-math` 并保留 `data-tex`。`ui/js/markdown.js` 的 `toMarkdown()` 在收集脚注前先调一次，等于序列化前统一归一化。
+- 附带效果：字面量 `$$…$$` 写回时按块级公式输出，不再挤在段落行内。
+
+### 说明
+
+- 渲染视图（`#doc` 是 `contenteditable`）不会在键入时重新解析 Markdown，公式只在整篇重渲染时才变成 KaTeX。想立刻看到效果：切一次「源码 / 渲染」视图，或重新打开文档。
+
 ## 未发布 · 设置面板移除「侧边栏顺序」
 
 ### 变更
