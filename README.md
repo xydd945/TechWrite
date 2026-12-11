@@ -57,6 +57,15 @@ Get-FileHash .\TechWriter_1.35.0_x64-setup.exe, .\TechWriter_1.35.0_x64-portable
 
 发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.35.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases>（安装版 / 便携版 / `SHA256SUMS-v1.35.0.txt` 三个资产，字节数与上面一致）。
 
+**发布回执（2026-12-11 10:0x，`curl -sIL` 实测）**
+
+| 渠道 | 发布页 | 安装版 | 便携版 | SHA256SUMS |
+| --- | --- | --- | --- | --- |
+| GitHub | <https://github.com/xydd945/TechWrite/releases/tag/v1.35.0> | 200 · 48,427,114 B | 200 · 29,662,546 B | 200 · 199 B |
+| Gitee | <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.35.0> | 200 · 48,427,114 B | 200 · 29,662,546 B | 200 · 199 B |
+
+六个直链全部 `200`，`Content-Length` 与本地 `dist/` 文件逐字节一致；Gitee 附件 ID 4089830（安装版）。
+
 上一个版本 **v1.34.0**（2026-12-11，VS Code 主题体系 / 无边框标题栏 / tab 归位）的体积与 SHA256 见 [`docs/reports/2026-12-11-1.34.0-发布说明.md`](docs/reports/2026-12-11-1.34.0-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
