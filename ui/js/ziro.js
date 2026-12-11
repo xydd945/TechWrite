@@ -31,22 +31,14 @@ window.SF.ziro = (function () {
     try { if (window.SF && SF.toast) SF.toast(msg); } catch (e) { /* ignore */ }
   }
 
-  /* ---------- 舞台三态：空白卡 / 加载中 / iframe ---------- */
-  function showEmpty() {
-    state.opened = false;
-    if (el.empty) el.empty.classList.remove('hidden');
-    if (el.loading) el.loading.classList.add('hidden');
-    if (el.frame) el.frame.classList.add('hidden');
-    if (el.url) el.url.textContent = '未加载';
-  }
+  /* ---------- 舞台两态：加载中 / iframe ----------
+     面板不再有引导卡：可见即进编辑器，未加载时只剩一个转圈。 */
   function showLoading() {
-    if (el.empty) el.empty.classList.add('hidden');
     if (el.loading) el.loading.classList.remove('hidden');
     if (el.frame) el.frame.classList.add('hidden');
   }
   function showFrame() {
     state.opened = true;
-    if (el.empty) el.empty.classList.add('hidden');
     if (el.loading) el.loading.classList.add('hidden');
     if (el.frame) el.frame.classList.remove('hidden');
   }
@@ -92,7 +84,6 @@ window.SF.ziro = (function () {
     if (!url) return false;
     state.url = url;
     state.label = label || '';
-    if (el.url) el.url.textContent = label || url.replace(BASE, '') || '/';
     if (!el.frame) return false;
     showLoading();
     clearTimeout(timer);
@@ -109,27 +100,6 @@ window.SF.ziro = (function () {
   function reload() {
     if (!state.url) { toast('先选择要打开的工程'); return; }
     open(state.url, state.label);
-  }
-
-  /* ---------- GitHub 工程地址解析 ----------
-   * 接受 owner/repo、github.com/owner/repo、https://github.com/owner/repo(.git)、
-   * git@github.com:owner/repo.git —— 统一收敛成 owner/repo。 */
-  function parseRepo(raw) {
-    var s = String(raw == null ? '' : raw).trim();
-    if (!s) return '';
-    s = s.replace(/^git@github\.com:/i, '');
-    s = s.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
-    s = s.replace(/^github\.com\//i, '');
-    s = s.replace(/\.git$/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-    var m = s.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
-    return m ? m[1] + '/' + m[2] : '';
-  }
-
-  function openRepo(raw) {
-    var repo = parseRepo(raw);
-    if (!repo) { toast('请输入 owner/repo 形式的 GitHub 仓库'); return false; }
-    if (el.input) el.input.value = repo;
-    return open(BASE + '/gh/' + repo, repo);
   }
 
   /* ---------- 交给 AI 助手 ----------
@@ -183,29 +153,8 @@ window.SF.ziro = (function () {
     el.panel.setAttribute('data-ziro-init', '1');
 
     el.frame = $('ziro-frame');
-    el.empty = $('ziro-empty');
     el.loading = $('ziro-loading');
-    el.url = $('ziro-url');
-    el.form = $('ziro-repo-form');
-    el.input = $('ziro-repo-input');
     el.askAi = $('ziro-ask-ai');
-
-    if (el.form) {
-      el.form.addEventListener('submit', function (ev) {
-        ev.preventDefault();
-        openRepo(el.input && el.input.value);
-      });
-    }
-
-    el.panel.addEventListener('click', function (ev) {
-      var node = ev.target;
-      var btn = node && node.closest ? node.closest('[data-ziro]') : null;
-      if (!btn || !el.panel.contains(btn)) return;
-      var kind = btn.getAttribute('data-ziro');
-      if (kind === 'editor') open(BASE, '编辑器');
-      else if (kind === 'demo') open(DEMO, '示例工程');
-      else if (kind === 'reload') reload();
-    });
 
     if (el.askAi) el.askAi.addEventListener('click', askAi);
     var ext = $('ziro-external');
@@ -221,7 +170,22 @@ window.SF.ziro = (function () {
       });
     }
 
-    showEmpty();
+    /* 面板第一次真正显示出来就进编辑器主界面，不再有空态引导卡。
+       停靠区里面板常驻但默认 hidden，所以用可见性而不是 init 时机触发。 */
+    if (window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i += 1) {
+          if (entries[i].isIntersecting) {
+            io.disconnect();
+            if (!state.url) open(BASE, '编辑器');
+            return;
+          }
+        }
+      });
+      io.observe(el.panel);
+    } else if (!state.url) {
+      open(BASE, '编辑器');
+    }
   }
 
   return {
@@ -230,8 +194,6 @@ window.SF.ziro = (function () {
     reload: reload,
     openEditor: function () { return open(BASE, '编辑器'); },
     openDemo: function () { return open(DEMO, '示例工程'); },
-    openRepo: openRepo,
-    parseRepo: parseRepo,
     openExternal: openExternal,
     askAi: askAi,
     current: current,

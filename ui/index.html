@@ -545,25 +545,10 @@
       <section id="ziro-panel" class="side-panel ziro-panel hidden" aria-label="ZiroEDA 设计器">
         <div class="ziro-head">
           <span class="ziro-title">ZiroEDA</span>
-          <span id="ziro-url" class="ziro-url">未加载</span>
           <button id="ziro-ask-ai" type="button" class="ziro-ai" title="把当前 EDA 工程交给 AI 助手分析" aria-label="把当前 EDA 工程交给 AI 助手分析">AI</button>
           <button id="ziro-external" type="button" title="在系统浏览器打开当前工程" aria-label="在系统浏览器打开">↗</button>
         </div>
-        <form id="ziro-repo-form" class="ziro-repo" autocomplete="off">
-          <input id="ziro-repo-input" type="text" placeholder="owner/repo" spellcheck="false" aria-label="GitHub 仓库">
-          <button type="submit" title="以只读方式打开该仓库里的 KiCad 工程">打开</button>
-        </form>
         <div class="ziro-stage">
-          <div id="ziro-empty" class="ziro-empty">
-            <p class="ziro-empty-title">浏览器里的 KiCad 10</p>
-            <p class="ziro-empty-desc">原理图、PCB、符号库与封装库都在这个面板里打开。工程仍是原生 KiCad 文件，随时能带回桌面版。</p>
-            <div class="ziro-empty-actions">
-              <button type="button" class="btn primary" data-ziro="editor">打开编辑器</button>
-              <button type="button" class="btn" data-ziro="demo">看示例工程</button>
-            </div>
-            <p class="ziro-hint">从 GitHub 打开公开工程用上面的输入框；云端账号与端到端加密项目需在站点内登录。</p>
-            <p class="ziro-hint">首次加载要下载编辑器本体，约 10–20 MB。</p>
-          </div>
           <div id="ziro-loading" class="ziro-loading hidden">
             <span class="ziro-spinner" aria-hidden="true"></span><span>正在加载 ZiroEDA…</span>
           </div>
