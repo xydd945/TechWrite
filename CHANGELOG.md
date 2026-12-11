@@ -1,5 +1,19 @@
 # 变更记录
 
+## v1.37.0 · 2026-12-11 SystemVerilog 语言服务（slang）
+
+### 新增
+- **slang 诊断**：代码视图打开 `.sv / .svh / .v / .vh` 时，后台用 [slang](https://github.com/MikePopoloski/slang) 的 `--diag-json` 检查**编辑器里的当前内容**（先写临时文件再分析，未保存的改动同样生效），700 ms 防抖。
+  - 行号列左侧按行显示红 / 黄标记；「代码」标签后出现徽标（`✓` / `⚠ n` / `✕ n`），点击展开问题面板；
+  - 问题面板列出「行:列 + 消息 + 诊断码」，点击跳到对应位置；无位置的诊断显示 `—`；
+  - 关闭 `NoTopModules`（`-Wno-missing-top`）：编辑器里打开的常是 package / 片段，没有顶层模块是常态。
+- **符号补全**：`Ctrl+Space` 弹出候选，数据来自 `--ast-json`（模块 / 变量 / typedef / 函数等），关键字兜底；输入前缀实时过滤，符号排在关键字前；`↑↓` 选择、`Enter` / `Tab` 补全、`Esc` 关闭。浮层按「行号 × 行高 + 列号 × 字符宽」定位在光标下方，贴近视口底边时自动上翻，光标滚出可视区时不弹。
+- 只对代码视图的 HDL 文件生效：Markdown 文档、预览、其他语言文件不受影响，切换文档即清空标记。
+
+### 实现
+- 后端 `src-tauri/src/slang.rs`：`slang_lint` / `slang_symbols` 两个命令，用 `spawn_blocking` 跑子进程不阻塞 UI；`slang` 可执行文件按「显式参数 → 环境变量 `TECHWRITE_SLANG` → 从 exe 向上 6 层找 `.toolchain/slang/` → PATH」定位。
+- 前端 `ui/js/slang.js`：`SF.slang`（`schedule / runNow / clear / complete / diagnostics / symbols / showProblems / state`），由 `ui/js/app.js` 的 `renderCodeHighlight()` 触发。
+
 ## v1.36.0 · 2026-12-11 终端标签命名 / 右键菜单 / SSH 自动命名
 
 ### 新增

@@ -1133,6 +1133,56 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 .tok-pre{color:var(--term-blue)}
 .tok-sys{color:var(--term-red)}
 
+/* ---------- SystemVerilog 语言服务（slang） ---------- */
+#code-pane{position:relative}
+.source-wrap{position:relative}
+.slang-marks{position:absolute;left:0;top:0;width:3.6em;height:100%;pointer-events:none;z-index:2}
+.slang-mark{position:absolute;left:0;width:100%;display:block;border-radius:0 2px 2px 0}
+.slang-mark.is-error{background:linear-gradient(90deg,var(--term-red),color-mix(in srgb,var(--term-red) 30%,transparent))}
+.slang-mark.is-warn{background:linear-gradient(90deg,var(--term-ochre),color-mix(in srgb,var(--term-ochre) 30%,transparent))}
+.slang-badge{display:inline-flex;align-items:center;margin-left:10px;padding:1px 7px;border-radius:999px;
+  font:600 10px/1.6 var(--font-mono);letter-spacing:.04em;cursor:pointer;user-select:none;vertical-align:.06em;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink-faint)}
+.slang-badge.is-ok{color:var(--term-green);border-color:color-mix(in srgb,var(--term-green) 40%,var(--line));
+  background:color-mix(in srgb,var(--term-green) 10%,transparent)}
+.slang-badge.is-warn{color:var(--term-ochre);border-color:color-mix(in srgb,var(--term-ochre) 42%,var(--line));
+  background:color-mix(in srgb,var(--term-ochre) 12%,transparent)}
+.slang-badge.is-error{color:var(--term-red);border-color:color-mix(in srgb,var(--term-red) 45%,var(--line));
+  background:color-mix(in srgb,var(--term-red) 12%,transparent)}
+.slang-badge.hidden{display:none}
+#slang-panel{position:absolute;right:14px;bottom:14px;z-index:40;width:min(460px,calc(100% - 28px));max-height:46%;
+  display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:6px;
+  box-shadow:0 18px 48px var(--shadow);font-family:var(--font-serif);overflow:hidden}
+#slang-panel.hidden{display:none}
+.slang-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);
+  background:var(--paper-2);font-size:12px}
+.slang-title{font-weight:600;letter-spacing:.04em}
+.slang-count{margin-left:auto;font:600 10px/1 var(--font-mono);color:var(--ink-faint);letter-spacing:.06em}
+.slang-close{border:0;background:transparent;color:var(--ink-faint);font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
+.slang-close:hover{color:var(--ink)}
+.slang-list{flex:1;min-height:0;overflow:auto}
+.slang-row{display:flex;gap:10px;align-items:baseline;padding:7px 12px;cursor:pointer;
+  border-left:2px solid transparent;font-size:12.5px;line-height:1.5}
+.slang-row:hover{background:var(--accent-bg)}
+.slang-row.is-error{border-left-color:var(--term-red)}
+.slang-row.is-warn{border-left-color:var(--term-ochre)}
+.slang-pos{flex:0 0 auto;font:600 10.5px/1.6 var(--font-mono);color:var(--ink-faint);min-width:44px}
+.slang-msg{flex:1;min-width:0;color:var(--ink)}
+.slang-row.is-error .slang-msg{color:var(--term-red)}
+.slang-code{flex:0 0 auto;font:500 10px/1.6 var(--font-mono);color:var(--ink-faint);opacity:.8}
+.slang-empty{padding:16px 12px;color:var(--ink-faint);font-size:12.5px;text-align:center}
+.slang-complete{position:fixed;z-index:140;width:320px;max-height:236px;overflow:auto;
+  background:var(--paper);border:1px solid var(--line);border-radius:6px;
+  box-shadow:0 18px 44px var(--shadow);font-family:var(--font-mono);font-size:12px}
+.slang-complete.hidden{display:none}
+.slang-item{display:flex;align-items:baseline;gap:8px;padding:5px 10px;cursor:pointer}
+.slang-item.is-active,.slang-item:hover{background:var(--accent-bg)}
+.slang-kw{color:var(--ink);font-weight:600}
+.slang-kind{font-size:9.5px;letter-spacing:.06em;color:var(--ink-faint);text-transform:uppercase}
+.slang-item.is-active .slang-kind{color:var(--accent)}
+.slang-ty{margin-left:auto;color:var(--term-blue);font-size:10.5px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:120px}
+
 /* ---------- slash menu ---------- */
 #slash-menu{position:fixed;z-index:120;width:286px;max-height:340px;display:flex;flex-direction:column;
   background:var(--paper);border:1px solid var(--line);border-radius:5px;

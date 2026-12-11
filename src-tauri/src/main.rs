@@ -21,6 +21,7 @@ mod local_term;
 mod profile;
 mod refs;
 mod remote;
+mod slang;
 mod ssh;
 mod ssh_config;
 mod xserver;
@@ -2213,6 +2214,8 @@ fn main() {
             ssh::ssh_download,
             ssh::ssh_upload,
             remote::remote_connect,
+            slang::slang_lint,
+            slang::slang_symbols,
             remote::remote_disconnect,
             remote::remote_fs_list,
             remote::remote_fs_stat,

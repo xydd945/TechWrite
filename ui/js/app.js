@@ -12116,6 +12116,7 @@
     codeEl.innerHTML = SF.highlightCode(codeSource.value, codeLangOf(current.path)) + '\n';
     updateCodeLines();
     syncCodeScroll();
+    if (SF.slang) SF.slang.schedule(current.path, codeSource.value);
   }
   function updateCodeLines() {
     var count = codeSource.value.split('\n').length;
