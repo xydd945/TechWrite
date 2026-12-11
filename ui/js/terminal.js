@@ -202,6 +202,101 @@ window.SF.terminal = (function () {
     return shellLabel('remote', state.seqRemote);
   }
 
+  /* 同名标签自动加序号（远程 terminal 都叫 user@host，开第二个就得区分开）。 */
+  function uniqueLabel(base, skip) {
+    var name = str(base) || '终端';
+    var taken = {};
+    state.terms.forEach(function (item) {
+      if (item && item !== skip && item.label) taken[item.label] = true;
+    });
+    if (!taken[name]) return name;
+    var n = 2;
+    while (taken[name + ' (' + n + ')']) n += 1;
+    return name + ' (' + n + ')';
+  }
+  /* 远程终端标签用 `user@host`（SF.remote.sessionInfo().label 就是这个口径）。 */
+  function remoteLabel(session) {
+    return uniqueLabel(str(session && session.label) || 'remote · SSH');
+  }
+
+  /* 自动命名：不置 customLabel，用户手动改过的标签不会被覆盖。 */
+  function applyLabel(entry, base) {
+    if (!entry || entry.customLabel) return false;
+    var name = uniqueLabel(base, entry);
+    if (!name || name === entry.label) return false;
+    entry.label = name;
+    renderTabs();
+    return true;
+  }
+
+  /* `ssh [选项] [user@]host` → `user@host`；`-l user` 参与拼装，其余带值选项跳过。 */
+  function parseSshTarget(line) {
+    var head = str(line).replace(/^\s+/, '').match(/^ssh(?:\.exe)?\s+([\s\S]*)$/i);
+    if (!head) return '';
+    var toks = head[1].split(/\s+/).filter(Boolean);
+    var loginUser = '';
+    var target = '';
+    for (var i = 0; i < toks.length; i += 1) {
+      var tk = toks[i];
+      if (!tk) continue;
+      if (tk.charAt(0) === '-') {
+        if (/^-l./i.test(tk)) { loginUser = tk.slice(2); continue; }
+        if (/^-l$/i.test(tk)) { loginUser = toks[i + 1] || ''; i += 1; continue; }
+        if (/^-(?:p|i|o|F|J|L|R|D|b|c|E|e|m|O|Q|S|W|w)$/i.test(tk)) i += 1;
+        continue;
+      }
+      target = tk;
+      break;
+    }
+    if (!target || target.charAt(0) === '-') return '';
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return '';
+    if (target.indexOf('@') < 0 && loginUser) return loginUser + '@' + target;
+    return target;
+  }
+
+  /* 读光标所在行的文本（去掉提示符前缀）。
+     按上键从历史里调出命令时，onData 只送来一段 ESC 序列，看不到真实内容；
+     但 PSReadLine / readline 已经把整行画在终端里了，直接读 buffer 最准。 */
+  function inputLineOf(entry) {
+    try {
+      var buf = entry && entry.term && entry.term.buffer && entry.term.buffer.active;
+      if (!buf) return '';
+      var line = buf.getLine(buf.baseY + buf.cursorY);
+      if (!line) return '';
+      var text = line.translateToString(true);
+      /* 提示符以 > $ # % 结尾（PowerShell `PS C:\x>`、bash `u@h:~$`）；取最后一个之后的正文。 */
+      var m = text.match(/[>$#%]\s*([\s\S]*)$/);
+      return str(m ? m[1] : text).trim();
+    } catch (err) {
+      return '';
+    }
+  }
+
+  /* 手敲 ssh 的场景：PTY 回显把按键原样送进 onData，这里攒一行、回车时把标签改成 user@host。
+     攒下的 cmdBuf 只在读不到 buffer 时兜底；按上键调历史时以 buffer 为准。 */
+  function watchSshCommand(entry) {
+    if (!entry || !entry.term || entry.sshWatch) return;
+    entry.sshWatch = true;
+    entry.cmdBuf = '';
+    try {
+      entry.term.onData(function (data) {
+        if (!data) return;
+        if (data === '\r' || data === '\n') {
+          var line = inputLineOf(entry) || str(entry.cmdBuf).trim();
+          entry.cmdBuf = '';
+          if (!line) return;
+          var target = parseSshTarget(line);
+          if (target) applyLabel(entry, target);
+          return;
+        }
+        if (data === '\x7f' || data === '\b') { entry.cmdBuf = entry.cmdBuf.slice(0, -1); return; }
+        if (data.length === 1) { if (data >= ' ') entry.cmdBuf += data; return; }
+        if (/[\x00-\x1f\x7f]/.test(data)) { entry.cmdBuf = ''; return; }
+        entry.cmdBuf += data;
+      });
+    } catch (err) {}
+  }
+
   function showPanel() {
     if (!els.panel) return;
     els.panel.classList.remove('hidden');
@@ -533,8 +628,16 @@ window.SF.terminal = (function () {
   function activate(uid) {
     var entry = findTerm(uid);
     if (!entry) return;
+    /* 只有切换目标才重建标签条：重建会替换 DOM，双击第二下落在新节点上就认不出 dblclick，
+       右键菜单也会在重建中丢掉引用。同一标签重复点击保持 DOM 不动。 */
+    var changed = state.activeUid !== uid;
     state.activeUid = uid;
-    renderTabs();
+    if (changed) renderTabs();
+    if (entry.el) {
+      state.terms.forEach(function (item) {
+        if (item.el) item.el.classList.toggle('active', item.uid === uid);
+      });
+    }
     /* 面板从隐藏切到可见后重排一次：xterm 在 display:none 期间量到的滚动条尺寸可能已过期 */
     scheduleFit();
     try { if (entry.term && entry.term.focus) entry.term.focus(); } catch (err) {}
@@ -889,6 +992,7 @@ window.SF.terminal = (function () {
     entry.termId = '';
     entry.pid = 0;
     entry.label = nextLabel(kind);
+    entry.customLabel = false;
     entry.exited = false;
     /* 启动即退出的判定依据：累计输出字节 + 打开时刻 + 是否已经自动换过 shell。 */
     entry.bytes = 0;
@@ -929,6 +1033,7 @@ window.SF.terminal = (function () {
     state.lastKind = 'local';
     rememberShell(kind);
     state.terms.push(entry);
+    watchSshCommand(entry);
     state.activeUid = uid;
     renderTabs();
     activate(uid);
@@ -968,7 +1073,8 @@ window.SF.terminal = (function () {
     entry.sessionId = session.sessionId;
     entry.termId = '';
     entry.pid = 0;
-    entry.label = nextLabel('remote');
+    entry.label = remoteLabel(session);
+    entry.customLabel = false;
     entry.exited = false;
     fitEntry(entry);
 
@@ -1003,6 +1109,7 @@ window.SF.terminal = (function () {
     entry.termId = opened.termId;
     state.lastKind = 'remote';
     state.terms.push(entry);
+    watchSshCommand(entry);
     state.activeUid = uid;
     renderTabs();
     activate(uid);
@@ -1167,6 +1274,139 @@ window.SF.terminal = (function () {
     }
     var tab = event.target.closest('.terminal-tab');
     if (tab) activate(tab.getAttribute('data-uid'));
+  }
+
+  /* ---------- 终端标签重命名（仅终端面板内的 tab） ----------
+     双击标签进入内联编辑：Enter 提交、Esc 取消、失焦按提交处理。
+     提交后写 entry.label + entry.customLabel = true，后续 renderTabs 不再覆盖。 */
+  function renameTab(uid, nextName) {
+    var entry = findTerm(uid == null ? state.activeUid : uid);
+    if (!entry) return false;
+    var name = str(nextName).replace(/\s+/g, ' ').trim();
+    if (!name) return false;
+    entry.label = name.slice(0, 40);
+    entry.customLabel = true;
+    renderTabs();
+    try { if (entry.term && entry.term.focus) entry.term.focus(); } catch (err) {}
+    return true;
+  }
+
+  function beginRename(uid) {
+    var entry = findTerm(uid);
+    if (!entry || !els.tabs) return;
+    var tab = els.tabs.querySelector('.terminal-tab[data-uid="' + uid + '"]');
+    if (!tab) return;
+    var running = tab.querySelector('.tt-rename');
+    if (running) { running.focus(); running.select(); return; }
+    var title = tab.querySelector('.tt-title');
+    if (!title) return;
+    var input = document.createElement('input');
+    input.className = 'tt-rename';
+    input.type = 'text';
+    input.maxLength = 40;
+    input.value = entry.label;
+    input.setAttribute('aria-label', '重命名终端标签');
+    title.classList.add('hidden');
+    tab.insertBefore(input, title.nextSibling);
+    input.focus();
+    input.select();
+    var done = false;
+    function finish(commit) {
+      if (done) return;
+      done = true;
+      if (commit) renameTab(uid, input.value);
+      else renderTabs();
+    }
+    input.addEventListener('click', function (event) { event.stopPropagation(); });
+    input.addEventListener('dblclick', function (event) { event.stopPropagation(); });
+    input.addEventListener('keydown', function (event) {
+      event.stopPropagation();
+      if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+      else if (event.key === 'Escape') { event.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', function () { finish(true); });
+  }
+
+  function onTabDblClick(event) {
+    if (event.target.closest && event.target.closest('[data-close]')) return;
+    var tab = event.target.closest ? event.target.closest('.terminal-tab') : null;
+    if (!tab) return;
+    event.preventDefault();
+    beginRename(tab.getAttribute('data-uid'));
+  }
+
+  /* ---------- 终端右键菜单（粘贴 / 复制 / 全选 / 清空 / 重命名 / 关闭） ----------
+     菜单 DOM 动态创建（不改 index.html），挂在 body 上按视口夹取位置。 */
+  /* 剪贴板：优先 Tauri 的 clipboardManager，回退 navigator.clipboard（WebView2 支持）。 */
+  function readClipboardText() {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function finish(value) { if (!settled) { settled = true; resolve(str(value)); } }
+      try {
+        var tauri = window.__TAURI__;
+        if (tauri && tauri.clipboardManager && typeof tauri.clipboardManager.readText === 'function') {
+          tauri.clipboardManager.readText().then(finish, function () { finish(''); });
+          return;
+        }
+      } catch (err) {}
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+          navigator.clipboard.readText().then(finish, function () { finish(''); });
+          return;
+        }
+      } catch (err) {}
+      finish('');
+    });
+  }
+
+  /* 粘贴走 xterm 的 paste()：触发 onData → 后端写 pty，bracketed paste 由 xterm 处理。 */
+  function pasteInto(entry, text) {
+    if (!entry || !entry.term) return false;
+    var value = str(text);
+    if (!value) return false;
+    try { entry.term.paste(value); return true; } catch (err) {}
+    return false;
+  }
+
+  async function pasteClipboard(uid) {
+    var entry = findTerm(uid || state.activeUid);
+    if (!entry) return false;
+    var text = await readClipboardText();
+    if (!text) { toast('剪贴板为空或不可读'); return false; }
+    var ok = pasteInto(entry, text);
+    if (ok) { try { if (entry.term && entry.term.focus) entry.term.focus(); } catch (err) {} }
+    return ok;
+  }
+
+  /* 供全局右键菜单（app.js 的 ctxTerminalGroups）调用：同一套菜单渲染，避免自绘第二份菜单。 */
+  function contextEntry(uid) { return findTerm(uid || state.activeUid); }
+
+  function hasSelection(uid) {
+    var entry = contextEntry(uid);
+    try { return !!(entry && entry.term && entry.term.hasSelection && entry.term.hasSelection()); } catch (err) { return false; }
+  }
+
+  function copySelection(uid) {
+    var entry = contextEntry(uid);
+    var selection = '';
+    try { selection = entry && entry.term ? entry.term.getSelection() : ''; } catch (err) { selection = ''; }
+    if (selection) writeClipboardText(selection);
+    return !!selection;
+  }
+
+  function selectAllText(uid) {
+    var entry = contextEntry(uid);
+    try { if (entry && entry.term) entry.term.selectAll(); } catch (err) {}
+  }
+
+  function clearTerm(uid) {
+    var entry = contextEntry(uid);
+    try { if (entry && entry.term) entry.term.clear(); } catch (err) {}
+  }
+
+  function closeTerminal(uid) {
+    var entry = contextEntry(uid);
+    if (entry) closeEntry(entry);
   }
 
   /* ---------- 新建终端菜单（本地 cmd / PowerShell / 远程） ---------- */
@@ -1377,7 +1617,11 @@ window.SF.terminal = (function () {
     ensureValidationMenuItem();
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
-    if (els.tabs) els.tabs.addEventListener('click', onTabClick);
+    if (els.tabs) {
+      els.tabs.addEventListener('click', onTabClick);
+      els.tabs.addEventListener('dblclick', onTabDblClick);
+    }
+    /* 右键菜单统一走 app.js 的全局菜单（document 捕获阶段），这里不再自绘。 */
     window.addEventListener('resize', scheduleFit);
     watchDevicePixelRatio();
     var dockBtn = $('terminal-dock');
@@ -1592,6 +1836,15 @@ window.SF.terminal = (function () {
     toggleDock: toggleDock,
     toggleFloating: toggleFloating,
     activeTerm: activeTerm,
+    renameTab: renameTab,
+    beginRename: beginRename,
+    pasteClipboard: pasteClipboard,
+    closeTerminal: closeTerminal,
+    copySelection: copySelection,
+    selectAllText: selectAllText,
+    clearTerm: clearTerm,
+    hasSelection: hasSelection,
+    currentInputLine: function (uid) { return inputLineOf(findTerm(uid || state.activeUid)); },
     closeSession: closeSession,
     closeAll: closeAll,
     count: function () { return state.terms.length; },

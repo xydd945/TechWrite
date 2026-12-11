@@ -14409,6 +14409,31 @@
     ])];
   }
 
+  /* 终端：右键菜单复用全局 #context-menu，按 uid 调 SF.terminal 的动作入口。 */
+  function ctxTerminalGroups(target) {
+    var inst = target && target.closest ? target.closest('.terminal-instance, .terminal-tab') : null;
+    var uid = inst && inst.getAttribute ? (inst.getAttribute('data-uid') || '') : '';
+    var termApi = window.SF && SF.terminal;
+    var canCopy = !!(termApi && termApi.hasSelection && termApi.hasSelection(uid));
+    function call(name) {
+      return function () {
+        if (termApi && typeof termApi[name] === 'function') termApi[name](uid);
+      };
+    }
+    return [
+      ctxGroup('终端', [
+        ctxItem('粘贴', call('pasteClipboard'), { id: 'term.paste', icon: '\u2913' }),
+        ctxItem('复制', call('copySelection'), { id: 'term.copy', icon: '\u29c9', disabled: !canCopy }),
+        ctxItem('全选', call('selectAllText'), { id: 'term.select-all', icon: '\u25a6' }),
+        ctxItem('清空', call('clearTerm'), { id: 'term.clear', icon: '\u232b', rank: 2 })
+      ]),
+      ctxSecondary(ctxGroup('终端标签', [
+        ctxItem('重命名标签', call('beginRename'), { id: 'term.rename', icon: '\u270e' }),
+        ctxItem('关闭终端', call('closeTerminal'), { id: 'term.close', icon: '\u00d7', rank: 2 })
+      ]))
+    ];
+  }
+
   function ctxBuildGroups(target) {
     if (!target || !target.closest) return { zone: 'app', groups: ctxAppContextGroups(), ctx: ctxCollectContext(null) };
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return null;
@@ -14423,6 +14448,10 @@
     if (target.closest('#tabs .tab')) return { zone: 'tab', groups: ctxTabContextGroups(target.closest('#tabs .tab')), ctx: ctx };
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
     if (target.closest('#activitybar')) return { zone: 'activity', groups: ctxActivityContextGroups(target), ctx: ctx };
+    /* 终端必须排在 ctxPanelName 之前：停靠/浮动态下终端都在面板里，否则命中通用面板菜单。 */
+    if (target.closest('.terminal-instance') || target.closest('.terminal-tab')) {
+      return { zone: 'terminal', groups: ctxTerminalGroups(target), ctx: ctx };
+    }
     /* 面板级菜单优先于侧栏/右栏的通用菜单：经典布局与停靠布局共用同一套面板操作。 */
     var panelName = ctxPanelName(target);
     if (panelName) return { zone: 'panel:' + panelName, groups: ctxPanelContextGroups(panelName, target), ctx: ctx };

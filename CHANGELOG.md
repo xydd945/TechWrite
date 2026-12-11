@@ -1,5 +1,18 @@
 # 变更记录
 
+## v1.36.0 · 2026-12-11 终端标签命名 / 右键菜单 / SSH 自动命名
+
+### 新增
+- **远程终端标签用 `user@host` 命名**：Remote-SSH 新建终端时取 `SF.remote.sessionInfo().label`（口径就是 `user@host`），同名自动加 ` (2)`、` (3)` 后缀；本地终端仍按 shell 计数（`PowerShell 1` / `cmd 1`）。
+- **终端标签重命名**（只作用于终端面板内的 tab，文档 tab 不动）：双击标签进入内联编辑，`Enter` 提交、`Esc` 取消、失焦按提交处理；纯空白名忽略，超过 40 字截断。脚本入口 `SF.terminal.renameTab(uid, name)`。
+- **终端右键菜单**：在终端区域右键弹出 `粘贴 / 复制 / 全选 / 清空 / 重命名标签 / 关闭终端`。粘贴走 xterm 的 `paste()`（触发 `onData` → 写 pty，bracketed paste 交给 xterm 处理）；剪贴板优先 `navigator.clipboard`，回退 Tauri `clipboardManager`。无选区时「复制」置灰；点击别处自动收起，菜单按视口夹取不越界。
+
+### 修复
+- `activate()` 之前无条件重建标签条：双击的第二下落在新节点上，浏览器不再派发 `dblclick`，右键弹出的菜单也会在重建中丢掉引用。改为仅在切换目标时重绘。
+- **在终端里手敲 `ssh` 不改标签名**：上一版只在 Remote-SSH 面板建终端时取 `user@host`，用户直接在本地终端敲 `ssh wym@192.168.125.131 -p 1212` 时标签还是 `PowerShell 1`。现在给每个终端挂 `watchSshCommand()`：从 `term.onData` 攒命令行，回车时用 `parseSshTarget()` 解析 `ssh [选项] [user@]host`（支持 `-p`/`-p1212`/`-i`/`-l`/`-o` 等带值选项，`-l user host` 会拼成 `user@host`），命中就调用 `applyLabel()` 改名。`applyLabel()` **不置 `customLabel`**，所以用户双击手动改过的标签不会被后续 ssh 覆盖；同名标签由 `uniqueLabel()` 加 ` (2)` 序号。
+  - 命令行来源以**终端 buffer 为准**（`inputLineOf()` 读光标行、去掉 `> $ # %` 提示符前缀）：按 `↑` 从 PSReadLine/readline 历史里调出的命令只送来一段 `ESC[A`，攒按键看不到真实内容，但从屏幕读则手敲和翻历史一视同仁。按键累积仅在读不到 buffer 时兜底。
+- **右键弹出两个重叠菜单**：终端原来自绘了一份 `.term-ctxmenu`，而 `app.js` 早已在 `document` 上用**捕获阶段**监听 `contextmenu` 弹全局 `#context-menu`，两者同时出现。现改为复用全局菜单：`ctxBuildGroups()` 增加 `terminal` 分区（排在 `ctxPanelName` 之前，否则停靠/浮动态会命中通用面板菜单），菜单项由新增的 `ctxTerminalGroups()` 生成，动作转调 `SF.terminal` 的 `pasteClipboard / copySelection / selectAllText / clearTerm / beginRename / closeTerminal`；自绘菜单的 DOM、样式与事件绑定已全部移除。
+
 ## 2026-12-11 · v1.35.0（PDF 撑满 / 查找替换 / tab 条交互 / 主题配色）
 
 ### 新增
