@@ -19,6 +19,8 @@
 window.SF = window.SF || {};
 
 window.SF.pdf = (function () {
+  /* 页面两侧留白：只留 2px 给阴影，视觉上等于贴边。原来写死 48，暗色下就是一圈很厚的外框。 */
+  var PDF_GUTTER = 2;
   'use strict';
 
   /* 资源基准目录：取本脚本自身地址里的 ui/ 目录，而不是页面目录。
@@ -706,7 +708,7 @@ window.SF.pdf = (function () {
       if (!state.baseSize) return;
       var width = scroller.clientWidth;
       if (!width) return; /* 图层还没插进文档；ResizeObserver 会再触发 */
-      var available = Math.max(120, width - 48);
+      var available = Math.max(120, width - PDF_GUTTER);
       applyScale(available / state.baseSize.width);
     }
 
@@ -714,7 +716,7 @@ window.SF.pdf = (function () {
       if (state.destroyed || !state.doc || !state.fitMode || !state.baseSize) return;
       var width = scroller.clientWidth;
       if (!width) return;
-      var next = clamp((width - 48) / state.baseSize.width, MIN_SCALE, MAX_SCALE);
+      var next = clamp((width - PDF_GUTTER) / state.baseSize.width, MIN_SCALE, MAX_SCALE);
       if (Math.abs(next - state.scale) < 0.01) return;
       applyScale(next);
     }
@@ -1039,7 +1041,7 @@ window.SF.pdf = (function () {
         totalEl.textContent = '/ ' + state.numPages;
         pageInput.value = '1';
         if (scroller.clientWidth) {
-          var available = Math.max(120, scroller.clientWidth - 48);
+          var available = Math.max(120, scroller.clientWidth - PDF_GUTTER);
           state.scale = Math.round(clamp(available / state.baseSize.width, MIN_SCALE, MAX_SCALE) * 1000) / 1000;
         }
         layoutPages();

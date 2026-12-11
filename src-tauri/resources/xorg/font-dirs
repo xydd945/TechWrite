@@ -1,6 +1,5 @@
 # font-dirs
-# comma-separated list of directories to add to the default font path
-# defaults are built-ins, misc, TTF, Type1, 75dpi, 100dpi
-# also allows entries on individual lines
-C:\Program Files\Xming\fonts\dejavu,C:\Program Files\Xming\fonts\cyrillic
+# 追加到启动参数 -fp 之后的字体目录（Xming 从 exe 同目录读本文件）。
+# 核心字体（misc / TTF）由 src/xserver.rs 的 -fp 显式指向 <安装目录>/xserver/fonts，
+# 这里只补系统 TrueType（远端 Qt/GTK 程序常要 Arial 等）。
 C:\WINDOWS\Fonts

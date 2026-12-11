@@ -133,6 +133,12 @@
   margin-left: 2px;
 }
 
+/* PDF 不需要预览头：文件名已经在 tab 和 PDF 自己的工具栏里出现两次，
+   中间这条 `PDF · 文件名.PDF` 只剩一条厚横带。图片预览仍保留（要缩放按钮）。 */
+body.kind-pdf #viewer-pane .viewer-bar {
+  display: none;
+}
+
 /* ---------- 滚动区与页面 ---------- */
 .pdfv-scroll {
   position: relative;
@@ -140,7 +146,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--bg);
+  background: var(--paper);
 }
 
 .pdfv-scroll:focus {
@@ -156,15 +162,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 18px 0 30px;
+  padding: 0 0 8px;
 }
 
 .pdfv-page {
   position: relative;
   flex: 0 0 auto;
-  margin: 0 0 var(--pdfv-gap, 18px);
+  margin: 0 auto 8px;
   background: #fff;
-  box-shadow: 0 2px 12px var(--shadow);
+  box-shadow: 0 1px 4px var(--shadow);
   overflow: hidden;
 }
 

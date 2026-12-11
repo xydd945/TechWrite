@@ -295,7 +295,11 @@ window.SF.dock = (function () {
         var extra = $(extraId);
         if (!extra) return;
         remember(extra, extraId);
-        if (extra.parentNode !== body) body.appendChild(extra);
+        if (extra.parentNode === body) return;
+        /* tab 条是编辑面板的第一行，必须插到面板体最前面；
+           其余 extras（viewer/drawio/circuit）是绝对定位覆盖层，追加即可。 */
+        if (extraId === 'editor-tabstrip') body.insertBefore(extra, body.firstChild);
+        else body.appendChild(extra);
       });
       attached = true;
       delete state.pending[def.id];

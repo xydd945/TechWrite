@@ -78,6 +78,20 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 本地副本：ui/circuitjs/
 - 本地修改：移除 Dropbox 外部脚本与 manifest 链接；补齐离线 locale、字体、图片、iframe 与示例电路；在编译后的 `circuitjs117/circuitjs-DVDxoNUg.js` 的 `setupJSInterface` 中增加只读 `getSelectedElement` 方法，用于读取当前选中元件，不修改仿真逻辑。详见 ui/circuitjs/SOURCE.txt。
 
+## Visual Studio Code 内置主题
+
+- 来源：<https://github.com/microsoft/vscode>（`extensions/theme-defaults/themes/*.json`，以及 `include` 链指向的 `dark_vs` / `light_vs` / `dark_plus` / `light_plus` / `hc_black` / `hc_light`）
+- 作者：Microsoft Corporation 与 VS Code 贡献者
+- 许可证：MIT（<https://github.com/microsoft/vscode/blob/main/LICENSE.txt>）
+
+内置到本仓库的部分：
+
+- `ui/vendor/vscode-themes/*.json`：官方主题定义原样下载（未修改），共 16 套。
+- `ui/css/vscode-themes.css`、`ui/js/vscode-themes.js`：`tools/build-vscode-themes.js` 依据上述 JSON 生成的 CSS 变量与注册表，属本仓库生成的衍生文件，不是 VS Code 源码。
+- `ui/vendor/highlight/hljs-techwriter.css`：按同一批主题的 `tokenColors` 生成 `.hljs-*` 配色的桥接层，本仓库原创。
+
+TechWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
+
 ## highlight.js
 
 - 来源：<https://github.com/highlightjs/highlight.js>（11.11.1，common 构建）
@@ -94,6 +108,21 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 - 许可全文：`ui/vendor/dockview/LICENCE.md`
 - 本地副本：`ui/vendor/dockview/dockview-core.min.js`
 - 说明：停靠布局（面板拖拽 / 标签 / 浮动组）框架；无网络请求，纯离线分发。
+
+## xterm.js 与官方插件
+
+- 来源：<https://github.com/xtermjs/xterm.js>
+- 版本：`@xterm/xterm` 5.5.0；官方 addon 全套：
+  `@xterm/addon-fit` 0.10.0、`@xterm/addon-unicode11` 0.8.0、`@xterm/addon-unicode-graphemes` 0.4.0、
+  `@xterm/addon-webgl` 0.18.0、`@xterm/addon-canvas` 0.7.0、`@xterm/addon-web-links` 0.11.0、
+  `@xterm/addon-search` 0.15.0、`@xterm/addon-serialize` 0.13.0、`@xterm/addon-clipboard` 0.1.0、
+  `@xterm/addon-image` 0.7.0、`@xterm/addon-attach` 0.12.0、`@xterm/addon-web-fonts` 0.1.0、
+  `@xterm/addon-ligatures` 0.9.0
+- 许可证：MIT
+- 许可证全文：[`ui/vendor/xterm/LICENSE`](ui/vendor/xterm/LICENSE)
+- 本地副本：`ui/vendor/xterm/xterm.js`、`xterm.css` 与 `addons/` 下 13 个官方 UMD 包（未修改）
+- 说明：终端渲染、容器自适应、宽字符、WebGL 渲染、查找、序列化、剪贴板、图片协议（sixel/iTerm2）、
+  链接识别、SSH 挂载、Web 字体与连字；全部离线分发，无 CDN 请求。
 
 ## VcXsrv（内置 X Server）与随盘 X 字体
 

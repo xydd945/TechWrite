@@ -39,25 +39,25 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.34.0
+### 2. TechWriter v1.35.0
 
-- **安装版**：运行 `TechWriter_1.34.0_x64-setup.exe`（48,426,166 B，SHA256 `977f4dc2a5d79c3b16005e705daadd5e23dc46dd80a2fb094ef9fe28ac536fa9`）
-- **便携版**：解压 `TechWriter_1.34.0_x64-portable.zip`（29,661,484 B，SHA256 `2eae0ebd47b619b658241099c76e1df68cc8685c9be9772651d875af7212b2d3`），双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.35.0_x64-setup.exe`（48,427,114 B，SHA256 `45d92d36d5c4354bf4600c1f1c8a48acfc75cf3485eb81645f671a51bcd916f9`）
+- **便携版**：解压 `TechWriter_1.35.0_x64-portable.zip`（29,662,546 B，SHA256 `f9947e8eb43bd78a881a1e8695d6733cba234dc53f1e1c790d4b9455403d1877`），双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.34.0 的产物（安装版 / 便携版 / `SHA256SUMS-v1.34.0.txt`）已构建完成，体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测值，明细见 [`docs/reports/2026-12-11-1.34.0-发布说明.md`](docs/reports/2026-12-11-1.34.0-发布说明.md) §5。
+v1.35.0 的产物（安装版 / 便携版 / `SHA256SUMS-v1.35.0.txt`）已构建完成，体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测值，明细见 [`docs/reports/2026-12-11-1.35.0-发布说明.md`](docs/reports/2026-12-11-1.35.0-发布说明.md) §4/§5。
 
 构建 + 打包 + 校验（复现口径）：
 
 ```powershell
 cargo build --release
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.34.0_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.34.0_x64-setup.exe, .\TechWriter_1.34.0_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.35.0_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.35.0_x64-setup.exe, .\TechWriter_1.35.0_x64-portable.zip -Algorithm SHA256
 ```
 
-发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.34.0>（安装版 / 便携版 / `SHA256SUMS-v1.34.0.txt` 三个资产，字节数与上面一致）。
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.35.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases>（安装版 / 便携版 / `SHA256SUMS-v1.35.0.txt` 三个资产，字节数与上面一致）。
 
-上一个已发布版本 **v1.33.0**（2026-12-10，交付链增强 4 项）的体积与 SHA256 见 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md) §5。
+上一个版本 **v1.34.0**（2026-12-11，VS Code 主题体系 / 无边框标题栏 / tab 归位）的体积与 SHA256 见 [`docs/reports/2026-12-11-1.34.0-发布说明.md`](docs/reports/2026-12-11-1.34.0-发布说明.md) §5。
 
 ## 十分钟上手 FPGA 文档
 

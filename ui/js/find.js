@@ -23,6 +23,10 @@ window.SF.find = (function () {
     target: null,
     opts: { caseSensitive: false, wholeWord: false, regex: false },
     results: { count: 0, index: -1 },
+    replaceMode: false,
+    replaceInput: null,
+    replaceRow: null,
+    replaceButtons: [],
     surfaces: []      // [{ el, factory }]，PDF 预览这类外部查看器注册进来
   };
 
@@ -49,12 +53,24 @@ window.SF.find = (function () {
   function textareaTarget(el) {
     var ranges = [];
     var index = -1;
+    var lastQuery = '';
+    var lastOpts = null;
+
+    /* 写回 textarea 并派发 input：应用靠它标脏、更新大纲与字数 */
+    function commit(nextValue, caret) {
+      el.value = nextValue;
+      try { el.setSelectionRange(caret, caret); } catch (err) { /* ignore */ }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     var target = {
       kind: 'textarea',
       el: el,
       search: function (query, opts) {
         ranges = [];
         index = -1;
+        lastQuery = query;
+        lastOpts = opts;
         var re = buildRegExp(query, opts);
         if (re) {
           var text = el.value || '';
@@ -99,7 +115,27 @@ window.SF.find = (function () {
         } catch (err) { /* ignore */ }
       },
       clear: function () { ranges = []; index = -1; },
-      focus: function () { try { el.focus(); } catch (err) {} }
+      focus: function () { try { el.focus(); } catch (err) {} },
+
+      /* ---- 替换（VS Code 口径：单次替换 / 全部替换） ---- */
+      canReplace: true,
+      replaceOne: function (text) {
+        if (index < 0 || !ranges.length) return { count: ranges.length, index: index, replaced: 0 };
+        var range = ranges[index];
+        var caret = range[0] + text.length;
+        commit(el.value.slice(0, range[0]) + text + el.value.slice(range[1]), caret);
+        target.search(lastQuery, lastOpts);
+        return { count: ranges.length, index: index, replaced: 1 };
+      },
+      replaceAll: function (text) {
+        var re = buildRegExp(lastQuery, lastOpts);
+        if (!re) return { count: 0, index: -1, replaced: 0 };
+        var hits = (el.value.match(re) || []).length;
+        if (!hits) return { count: 0, index: -1, replaced: 0 };
+        commit(el.value.replace(re, text), 0);
+        target.search(lastQuery, lastOpts);
+        return { count: ranges.length, index: index, replaced: hits };
+      }
     };
     return target;
   }
@@ -220,6 +256,8 @@ window.SF.find = (function () {
     bar.className = 'find-widget hidden';
     bar.setAttribute('role', 'search');
     bar.innerHTML = [
+      '<div class="find-row">',
+      '<button type="button" class="find-expand" title="切换替换（Ctrl+H）" aria-label="切换替换">▸</button>',
       '<input type="text" class="find-input" spellcheck="false" placeholder="查找" aria-label="查找">',
       '<span class="find-count" aria-live="polite"></span>',
       '<button type="button" class="find-toggle" data-opt="caseSensitive" title="区分大小写（Alt+C）">Aa</button>',
@@ -227,17 +265,26 @@ window.SF.find = (function () {
       '<button type="button" class="find-toggle" data-opt="regex" title="使用正则（Alt+R）">.*</button>',
       '<button type="button" class="find-step" data-step="-1" title="上一个匹配（Shift+Enter）">↑</button>',
       '<button type="button" class="find-step" data-step="1" title="下一个匹配（Enter）">↓</button>',
-      '<button type="button" class="find-close" title="关闭（Esc）">×</button>'
+      '<button type="button" class="find-close" title="关闭（Esc）">×</button>',
+      '</div>',
+      '<div class="find-row find-replace-row hidden">',
+      '<input type="text" class="find-replace" spellcheck="false" placeholder="替换" aria-label="替换">',
+      '<button type="button" class="find-replace-one" title="替换当前匹配（Enter）">替换</button>',
+      '<button type="button" class="find-replace-all" title="全部替换（Ctrl+Alt+Enter）">全部</button>',
+      '</div>'
     ].join('');
     bar.addEventListener('mousedown', function (event) {
-      // 别让点击面板把焦点从编辑区抢走，否则光标位置丢了
-      if (event.target !== state.input) event.preventDefault();
+      // 输入框要能拿焦点才能输入；其余按钮按下不抢焦点，避免编辑区光标丢失
+      if (event.target !== state.input && event.target !== state.replaceInput) event.preventDefault();
     });
     bar.addEventListener('click', function (event) {
       var button = event.target.closest('button');
       if (!button) return;
       event.preventDefault();
       if (button.classList.contains('find-close')) { close(); return; }
+      if (button.classList.contains('find-expand')) { setReplaceMode(!state.replaceMode); return; }
+      if (button.classList.contains('find-replace-one')) { doReplace(false); return; }
+      if (button.classList.contains('find-replace-all')) { doReplace(true); return; }
       if (button.hasAttribute('data-opt')) {
         var opt = button.getAttribute('data-opt');
         state.opts[opt] = !state.opts[opt];
@@ -251,11 +298,25 @@ window.SF.find = (function () {
     });
     state.input = bar.querySelector('.find-input');
     state.counter = bar.querySelector('.find-count');
+    state.replaceInput = bar.querySelector('.find-replace');
+    state.replaceRow = bar.querySelector('.find-replace-row');
+    state.replaceButtons = [bar.querySelector('.find-replace-one'), bar.querySelector('.find-replace-all')];
     state.input.addEventListener('input', function () { run(true); });
+    state.replaceInput.addEventListener('input', function () { updateReplaceButtons(); });
+    state.replaceInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.altKey && !event.ctrlKey) {
+        event.preventDefault();
+        doReplace(false);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    });
     state.input.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
         event.preventDefault();
-        step(event.shiftKey ? -1 : 1);
+        if (event.ctrlKey && event.altKey) doReplace(true);
+        else step(event.shiftKey ? -1 : 1);
       } else if (event.key === 'Escape') {
         event.preventDefault();
         close();
@@ -279,6 +340,40 @@ window.SF.find = (function () {
     run(true);
   }
 
+  /* ---------------- 替换（VS Code：单次 / 全部，只对可写目标开放） ---------------- */
+
+  function setReplaceMode(on) {
+    state.replaceMode = !!on;
+    if (!state.widget) return;
+    var expand = state.widget.querySelector('.find-expand');
+    var usable = !!(state.target && state.target.canReplace);
+    state.replaceRow.classList.toggle('hidden', !(state.replaceMode && usable));
+    if (expand) {
+      expand.textContent = (state.replaceMode && usable) ? '▾' : '▸';
+      expand.classList.toggle('active', state.replaceMode && usable);
+      expand.disabled = !usable;
+    }
+    updateReplaceButtons();
+    place();
+  }
+
+  function updateReplaceButtons() {
+    var usable = !!(state.target && state.target.canReplace);
+    var hasMatch = usable && state.results.count > 0 && !!state.input.value;
+    state.replaceButtons.forEach(function (button) { if (button) button.disabled = !hasMatch; });
+  }
+
+  function doReplace(all) {
+    var target = state.target;
+    if (!target || !target.canReplace) return;
+    var text = state.replaceInput ? state.replaceInput.value : '';
+    var result = all ? target.replaceAll(text) : target.replaceOne(text);
+    if (result) paintResult(result);
+    updateReplaceButtons();
+    if (result && result.replaced && !all && state.input.value) run(false);
+    if (state.replaceInput) state.replaceInput.focus();
+  }
+
   function step(direction) {
     var target = state.target;
     if (!target) return;
@@ -300,6 +395,7 @@ window.SF.find = (function () {
       counter.textContent = (state.results.index + 1) + '/' + state.results.count;
       counter.classList.remove('empty');
     }
+    updateReplaceButtons();
   }
 
   function run(fromStart) {
@@ -342,6 +438,30 @@ window.SF.find = (function () {
   window.addEventListener('resize', onViewportChange, true);
   window.addEventListener('scroll', onViewportChange, true);
 
+  /* 关闭的兜底：Esc 在任何焦点下都生效（原先只挂在两个输入框上，
+     焦点回到编辑区后按 Esc 关不掉面板，这是「取消不了」的主要来源）。 */
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape' || !isOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }, true);
+
+  /* 目标被换掉/移除时自动关闭：切文档、切视图、关面板都会走到这里 */
+  document.addEventListener('sf-find-recheck', function () { onViewportChange(); });
+
+  /* 焦点在哪个窗，搜索就作用哪个窗（用户口径）：面板开着时，点到另一面就换目标，
+     查询词与选项保留，只重算高亮/计数；不抢焦点，用户点哪儿焦点留在哪儿。 */
+  document.addEventListener('focusin', function (event) {
+    if (!isOpen()) return;
+    var node = event.target;
+    if (state.widget && state.widget.contains(node)) return;
+    var next = targetForNode(node);
+    if (!next || !next.el) return;
+    if (state.target && next.el === state.target.el) return;
+    retarget(next);
+  }, true);
+
   function open(target, seed) {
     if (!target) return;
     if (state.target && state.target !== target) state.target.clear();   // 换面时清掉上一面的高亮
@@ -352,6 +472,9 @@ window.SF.find = (function () {
     });
     widget.classList.remove('hidden');
     if (seed !== undefined && seed !== null) state.input.value = seed;
+    if (!target.canReplace) { state.replaceMode = false; }
+    setReplaceMode(state.replaceMode);
+    if (state.replaceRow && !state.replaceRow.classList.contains('hidden')) state.replaceInput.value = '';
     place();
     /* 首次打开时面板宽度/窗口尺寸可能还没定，下一帧再钉一次（dock 拖动同理） */
     if (window.requestAnimationFrame) window.requestAnimationFrame(place);
@@ -365,14 +488,38 @@ window.SF.find = (function () {
     run(true);
   }
 
-  function close() {
+  /** 面板已开着时换目标（焦点跟随）：保留查询词/选项，只重挂结果回调并重算。 */
+  function retarget(target) {
+    if (!target || !target.el) return;
+    var prev = state.target;
+    if (prev && prev.clear) { try { prev.clear(); } catch (err) { /* ignore */ } }
+    state.target = target;
+    if (target.clear) { try { target.clear(); } catch (err) { /* ignore */ } }
+    /* 新目标不可替换就把替换行收起，但记住用户的替换意图（切回可写面再展开） */
+    setReplaceMode(!!state.replaceMode && !!target.canReplace);
+    if (target.onResults) target.onResults(function (result) { paintResult(result); });
+    else if (target.onResultsChanged !== undefined) {
+      target.onResultsChanged = function (result) { paintResult(result); };
+    }
+    run(true);
+    place();
+    if (window.requestAnimationFrame) window.requestAnimationFrame(place);
+  }
+
+  function close(opts) {
+    opts = opts || {};
     var target = state.target;
     if (target) {
       try { target.clear(); } catch (err) { /* ignore */ }
     }
     state.target = null;
-    if (state.widget) state.widget.classList.add('hidden');
-    if (target && target.focus) target.focus();
+    state.replaceMode = false;
+    if (state.widget) {
+      state.widget.classList.add('hidden');
+      if (state.replaceRow) state.replaceRow.classList.add('hidden');
+    }
+    if (state.replaceInput) state.replaceInput.value = '';
+    if (!opts.silent && target && target.focus && document.activeElement !== target.el) target.focus();
   }
 
   function isOpen() {
@@ -395,6 +542,25 @@ window.SF.find = (function () {
   }
 
   /* ---------------- Ctrl+F 路由 ---------------- */
+
+  /** 只按节点解析目标：不做「哪个可见就用哪个」的兜底，用于焦点跟随。 */
+  function targetForNode(node) {
+    if (!node || node === document || node === document.body) return null;
+    var surface = surfaceFor(node);
+    if (surface) return surface;
+    var terminalHost = node.closest ? node.closest('.terminal-instance') : null;
+    if (terminalHost && window.SF.terminal && window.SF.terminal.findTargetFor) {
+      var term = window.SF.terminal.findTargetFor(terminalHost);
+      if (term) return term;
+    }
+    /* 只认编辑器本体，避免点侧栏筛选框这种输入框也把搜索目标换走 */
+    if (node.tagName === 'TEXTAREA' && (node.id === 'source' || node.id === 'code-source' || node.dataset.findable === '1')) {
+      return textareaTarget(node);
+    }
+    var editor = node.closest ? node.closest('#doc') : null;
+    if (editor) return domTarget(editor);
+    return null;
+  }
 
   function activeTarget() {
     var active = document.activeElement;
@@ -428,6 +594,37 @@ window.SF.find = (function () {
 
   document.addEventListener('keydown', function (event) {
     var mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.altKey && (event.key === 'h' || event.key === 'H')) {
+      var replaceTarget = activeTarget();
+      if (!replaceTarget || !replaceTarget.canReplace) {
+        /* 渲染视图没有可写目标：先切源码视图再开替换（VS Code 的替换只作用于文本编辑区） */
+        if (window.SF && typeof SF.setView === 'function') {
+          event.preventDefault();
+          event.stopPropagation();
+          Promise.resolve(SF.setView('source')).then(function () {
+            setTimeout(function () {
+              var next = activeTarget();
+              if (!next || !next.canReplace) return;
+              state.replaceMode = true;
+              open(next);
+              if (state.replaceInput && !state.replaceRow.classList.contains('hidden')) state.replaceInput.focus();
+            }, 60);
+          });
+        }
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (isOpen() && state.target && state.target.el === replaceTarget.el) {
+        setReplaceMode(true);
+        state.replaceInput.focus();
+        return;
+      }
+      state.replaceMode = true;
+      open(replaceTarget);
+      if (state.replaceInput && !state.replaceRow.classList.contains('hidden')) state.replaceInput.focus();
+      return;
+    }
     if (mod && !event.altKey && (event.key === 'f' || event.key === 'F')) {
       var target = activeTarget();
       if (!target) return;      // 没有可查的面就交给浏览器默认行为
@@ -460,6 +657,12 @@ window.SF.find = (function () {
     registerSurface: registerSurface,
     textareaTarget: textareaTarget,
     domTarget: domTarget,
+    /* 诊断用：当前搜索目标是谁（焦点跟随是否生效） */
+    targetInfo: function () {
+      var t = state.target;
+      if (!t || !t.el) return null;
+      return { id: t.el.id || '', cls: String(t.el.className || ''), canReplace: !!t.canReplace };
+    },
     /* 供各模块复用同一套匹配语义 */
     buildRegExp: buildRegExp
   };

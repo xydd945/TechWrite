@@ -2100,7 +2100,30 @@ fn main() {
                 .disable_drag_drop_handler()
                 .build();
                 match window {
-                    Ok(_) => {
+                    Ok(win) => {
+                        /* WebView2 默认把 Ctrl+F / F3 / Ctrl+P 当浏览器快捷键，会在页面里弹出
+                           白色原生查找条，且页面 preventDefault 拦不住（加速键在浏览器进程先处理）。
+                           这里直接关掉加速键，查找/替换全部交给 ui/js/find.js 的自绘面板。 */
+                        #[cfg(windows)]
+                        {
+                            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                                ICoreWebView2Controller, ICoreWebView2Settings3,
+                            };
+                            use windows_core::Interface;
+                            let handle = win.clone();
+                            let _ = handle.with_webview(|webview| unsafe {
+                                let controller: ICoreWebView2Controller = webview.controller();
+                                if let Ok(core) = controller.CoreWebView2() {
+                                    if let Ok(settings) = core.Settings() {
+                                        // AreBrowserAcceleratorKeysEnabled 在 Settings3 上（WebView2 运行时 ≥ 1.0.774）
+                                        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                                            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        log_line("webview: browser accelerator keys disabled (Ctrl+F 交给自绘查找面板)");
                         log_line(&format!("window created (data dir: {})", dir.display()));
                         window_ready = true;
                         break;

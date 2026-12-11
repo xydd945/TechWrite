@@ -699,7 +699,17 @@
     docLoaded = !!value;
     updateChrome();
   }
+  /* 查找面板跟随「当前文档 + 视图」：切文档/切视图时自动收起，避免它继续指着旧目标 */
+  var findScopeKey = '';
+  function syncFindScope() {
+    if (!window.SF || !SF.find || !SF.find.close) return;
+    var key = [current.path || '', current.kind || '', typeof view === 'string' ? view : ''].join('|');
+    if (findScopeKey && findScopeKey !== key) SF.find.close({ silent: true });
+    findScopeKey = key;
+  }
+
   function updateChrome() {
+    syncFindScope();
     document.body.classList.toggle('has-doc', docLoaded || tabs.length > 0);
   }
 
@@ -1613,7 +1623,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.34.0';
+  var appVersionLabel = 'v1.35.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -2503,9 +2513,11 @@
       el.setAttribute('data-path', tab.path);
       el.setAttribute('role', 'tab');
       el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
+      /* 等宽 tab 会截断标题：tooltip 第一行给全名，第二行给完整路径 */
+      var fullName = tab.title || (tab.fileName || '') || SF.basename(tab.path);
       el.title = tab.remote
-        ? ((tab.remote.mode === 'sftp' ? 'SFTP · ' : 'SSH · ') + tab.remote.label)
-        : (tab.temp ? ('临时文件 · ' + (tab.fileName || tab.title || '')) : cleanPath(tab.path));
+        ? ((tab.remote.mode === 'sftp' ? 'SFTP · ' : 'SSH · ') + tab.remote.label + '\n' + fullName)
+        : (tab.temp ? ('临时文件 · ' + fullName) : (fullName + '\n' + cleanPath(tab.path)));
       el.innerHTML =
         '<span class="tab-kind">' + tabIcon(tab.kind, tab) + '</span>' +
         '<span class="tab-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
@@ -2526,8 +2538,102 @@
       });
       tabsEl.appendChild(el);
     });
+    syncTabStrip();
     updateChrome();
   }
+
+  /* ---------- tab 条交互：滚轮横滑 / 溢出下拉 / 活动项自动可见（VS Code 口径） ----------
+     等宽 tab 超出宽度时不出现滚动条：滚轮（含 Shift）都转成横向滚动，
+     被裁掉的 tab 走「▾ 全部打开的编辑器」下拉，活动 tab 每次渲染后自动滚进视野。 */
+  var tabMenuEl = null;
+  function tabMoreButton() { return document.getElementById('tab-more'); }
+
+  function closeTabMenu() {
+    if (!tabMenuEl) return;
+    tabMenuEl.remove();
+    tabMenuEl = null;
+  }
+
+  function openTabMenu() {
+    closeTabMenu();
+    var button = tabMoreButton();
+    if (!button) return;
+    var menu = document.createElement('div');
+    menu.className = 'tab-menu';
+    menu.setAttribute('role', 'menu');
+    tabs.forEach(function (tab) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'tab-menu-item' + (tab.path === current.path ? ' active' : '');
+      item.setAttribute('role', 'menuitem');
+      item.innerHTML =
+        '<span class="tab-kind">' + tabIcon(tab.kind, tab) + '</span>' +
+        '<span class="tab-menu-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
+        '<span class="tab-menu-path">' + SF.escapeHtml(cleanPath(tab.path)) + '</span>';
+      item.title = (tab.title || SF.basename(tab.path)) + '\n' + cleanPath(tab.path);
+      item.addEventListener('click', function () { closeTabMenu(); activateTab(tab.path); });
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    var rect = button.getBoundingClientRect();
+    var width = Math.min(420, Math.max(260, menu.offsetWidth || 300));
+    menu.style.width = width + 'px';
+    var left = Math.min(rect.left, window.innerWidth - width - 8);
+    menu.style.left = Math.max(8, left) + 'px';
+    menu.style.top = Math.round(rect.bottom + 2) + 'px';
+    tabMenuEl = menu;
+  }
+
+  function updateTabMore() {
+    var button = tabMoreButton();
+    if (!button) return;
+    var overflow = tabsEl.scrollWidth - tabsEl.clientWidth > 1;
+    button.classList.toggle('hidden', !overflow);
+    button.setAttribute('aria-hidden', overflow ? 'false' : 'true');
+    if (tabMenuEl) closeTabMenu();
+  }
+
+  function syncTabStrip() {
+    var active = tabsEl.querySelector('.tab.active');
+    if (active) {
+      var left = active.offsetLeft;
+      var right = left + active.offsetWidth;
+      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, left - 8);
+      else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) {
+        tabsEl.scrollLeft = right - tabsEl.clientWidth + 8;
+      }
+    }
+    updateTabMore();
+  }
+
+  (function wireTabStrip() {
+    if (!tabsEl || tabsEl.getAttribute('data-strip-wired')) return;
+    tabsEl.setAttribute('data-strip-wired', '1');
+    tabsEl.addEventListener('wheel', function (event) {
+      if (tabsEl.scrollWidth <= tabsEl.clientWidth) return;
+      var delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!delta) return;
+      event.preventDefault();
+      tabsEl.scrollLeft += delta;
+    }, { passive: false });
+    tabsEl.addEventListener('scroll', function () { updateTabMore(); }, { passive: true });
+    window.addEventListener('resize', function () { updateTabMore(); }, { passive: true });
+    var button = tabMoreButton();
+    if (button) {
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (tabMenuEl) closeTabMenu(); else openTabMenu();
+      });
+    }
+    document.addEventListener('mousedown', function (event) {
+      if (!tabMenuEl) return;
+      if (event.target.closest('.tab-menu') || event.target.closest('#tab-more')) return;
+      closeTabMenu();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && tabMenuEl) { event.stopPropagation(); closeTabMenu(); }
+    }, true);
+  })();
   function viewChrome() {
     var media = (current.kind === 'pdf' || current.kind === 'image' || current.kind === 'binary') && !!current.path;
     var drawio = current.kind === 'drawio' && !!current.path;
@@ -16228,6 +16334,9 @@
     root: scrollRoot,
     rebind: function () { rebindDocScroll(); }
   };
+
+  /* find.js 需要在「渲染视图」下按 Ctrl+H 时先切到源码视图（替换只对 textarea 生效） */
+  window.SF.setView = setView;
 
   window.SF.appActions = {
     /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */

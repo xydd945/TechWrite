@@ -863,6 +863,10 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
   box-shadow:0 8px 30px var(--shadow)}
 .viewer-note{padding:10px 0 0;text-align:center;color:var(--ink-faint);font-size:11.5px;
   letter-spacing:0;text-transform:none}
+/* PDF 要撑满面板：预览容器的 18px 内边距在暗色下就是一圈厚边，去掉后
+   页面与工具栏直接贴到面板四边；图片预览仍保留内边距（要留白给图片阴影）。 */
+body.kind-pdf .viewer-body{padding:0;background:var(--paper)}
+body.kind-pdf #viewer-pane{background:var(--paper)}
 body.kind-media #rightbar .view-switch{opacity:.45;pointer-events:none}
 body.kind-media .doc-foot{display:none}
 @keyframes sectionFlash{0%,100%{background-color:transparent}30%,70%{background-color:var(--hl-bg)}}
@@ -2630,11 +2634,21 @@ body.window-resizing *{transition:none!important;animation:none!important}
 /* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
    position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
    absolute 会被裁掉，这正是旧查找条跑到窗口角落里、还被切半的原因。 */
-.find-widget{position:fixed;z-index:80;display:flex;align-items:center;gap:2px;
+.find-widget{position:fixed;z-index:80;display:flex;flex-direction:column;align-items:stretch;
+  width:min(430px,calc(100vw - 24px));box-sizing:border-box;
   padding:3px 4px 3px 6px;background:var(--paper);border:1px solid var(--line);border-radius:6px;
   box-shadow:0 4px 10px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.04)}
+.find-widget .find-row{display:flex;align-items:center;gap:2px}
+.find-widget .find-row+.find-row{margin-top:3px;padding-top:3px;border-top:1px solid var(--line-soft)}
+.find-widget .find-expand{flex:0 0 14px;width:14px;padding:3px 0!important;font-size:10px!important}
+.find-widget .find-expand.active{color:var(--accent)}
+.find-widget .find-replace{flex:1 1 auto;min-width:96px;border:0;background:transparent;color:var(--ink);
+  font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
+.find-widget .find-replace::placeholder{color:var(--ink-faint)}
+.find-widget button.find-replace-one,.find-widget button.find-replace-all{flex:0 0 auto;white-space:nowrap}
+.find-widget .find-replace-row.hidden{display:none}
 .find-widget.hidden{display:none}
-.find-widget .find-input{width:190px;min-width:96px;border:0;background:transparent;color:var(--ink);
+.find-widget .find-input{flex:1 1 auto;width:auto;min-width:96px;border:0;background:transparent;color:var(--ink);
   font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
 .find-widget .find-input::placeholder{color:var(--ink-faint)}
 .find-widget .find-count{font-size:11px;color:var(--ink-faint);min-width:40px;text-align:center;
@@ -2745,7 +2759,29 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{top:var(--editor-t
   background:var(--sidebar)!important;border-bottom:1px solid var(--line-soft)!important}
 .dock-pane-body>#workspace{min-height:0}
 .editor-tabstrip #tabs{flex:0 1 auto!important;max-width:none!important;min-width:0;height:100%;align-self:stretch}
-.editor-tabstrip .tab{height:100%}
+.editor-tabstrip .tab{height:100%;flex:0 0 200px;width:200px;max-width:200px}
 /* 活动 tab 用外阴影盖掉 strip 的 1px 下边框，形成「tab 与内容连成一块」的接缝 */
 .editor-tabstrip .tab.active{box-shadow:0 1px 0 0 var(--paper)}
 .editor-tabstrip .tab-new{height:100%}
+
+/* ---------- tab 条交互（v1.34.x）：文字宽度自适应 / 滚轮横滑 / 溢出下拉 ----------
+   宽度交给内容：短名不再被 112px 撑开，长名到 240px 打省略号；
+   溢出时只用滚轮横向滑动（滚动条隐藏），右上角下拉列出全部标签页。 */
+#tabs{flex-wrap:nowrap}
+.editor-tabstrip .tab-more{flex:0 0 24px;width:24px;height:100%;display:flex;align-items:center;justify-content:center;
+  border:0;border-left:1px solid var(--line-soft);background:transparent;color:var(--ink-faint);cursor:pointer;padding:0}
+.editor-tabstrip .tab-more svg{width:13px;height:13px;display:block}
+.editor-tabstrip .tab-more:hover{background:var(--accent-bg);color:var(--accent)}
+.editor-tabstrip .tab-more.hidden{display:none}
+.tab-menu{position:fixed;z-index:120;min-width:220px;max-width:min(460px,80vw);max-height:60vh;overflow:auto;
+  padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--paper);
+  box-shadow:0 8px 24px var(--shadow)}
+.tab-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;border-radius:4px;
+  background:transparent;color:var(--ink-soft);font:600 12px/1.5 var(--font-serif);
+  text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab-menu button:hover{background:var(--paper-2);color:var(--ink)}
+.tab-menu button.active{color:var(--accent)}
+.tab-menu .tab-kind{flex:0 0 auto;font-size:9.5px;letter-spacing:.03em;color:var(--ink-faint);text-transform:uppercase}
+.tab-menu .tab-menu-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-menu .tab-menu-path{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;color:var(--ink-faint);font:400 11px/1.5 var(--font-serif);direction:rtl;text-align:right}
