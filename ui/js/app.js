@@ -14505,6 +14505,7 @@
     if (!target || !target.closest) return;
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
     if (target.closest('.dv-tab')) return;   /* 停靠面板标签：dock.js 自己弹菜单 */
+    if (target.closest('.dv-content-container')) return;  /* 面板内容区：同上，空面板也能右键 */
     event.preventDefault();
     if (target.closest('#kb-canvas')) {
       var graphCtx = ctxCollectContext(target);

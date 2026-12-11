@@ -1300,9 +1300,27 @@ window.SF.dock = (function () {
     if (!root || root.getAttribute('data-tab-menu') === '1') return;
     root.setAttribute('data-tab-menu', '1');
     root.addEventListener('contextmenu', function (event) {
-      var tab = event.target && event.target.closest ? event.target.closest('.dv-tab') : null;
-      if (!tab || !root.contains(tab)) return;
-      var id = tab.getAttribute('data-tab-panel-id') || '';
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var id = '';
+      var tab = target.closest('.dv-tab');
+      if (tab && root.contains(tab)) {
+        id = tab.getAttribute('data-tab-panel-id') || '';
+      } else {
+        /* 面板内容区右键：v1.38.0 之前只认标签，内容为空（终端没开实例、AI 没会话、
+           编辑区没开文件）时用户没有可点的标签区，右键就落到了宿主全局菜单上，
+           表现为「空面板不能右键关闭」。这里回落到所在组的活动面板。 */
+        var pane = target.closest('.dv-content-container') || target.closest('.dv-groupview');
+        if (!pane || !root.contains(pane)) return;
+        var group = groupOfElement(pane);
+        var active = group && group.api ? group.api.activePanel : null;
+        if (active && active.id) id = active.id;
+        else {
+          var first = group && group.panels && group.panels[0];
+          if (first) id = first.id;
+        }
+      }
+      if (!id) return;
       var def = defOf(id);
       if (!def) return;
       event.preventDefault();

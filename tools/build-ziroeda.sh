@@ -29,5 +29,18 @@ rm -rf "$ROOT/ui/vendor/ziroeda"
 mkdir -p "$ROOT/ui/vendor"
 cp -r dist "$ROOT/ui/vendor/ziroeda"
 
+# ZiroEDA 运行时用根绝对路径取数据：/templates/index.json、/symbols/index.json、
+# /demos/index.json、/footprints/index.json，index.json 里的 icon 也是 /templates/...
+# 只放在 vendor/ziroeda/ 下会被 SPA fallback 回一张 HTML（HTTP 200），
+# 表现为「选择工程模板」列表空白、原理图「选择符号（0 items loaded）」。
+# 所以这几个目录必须同时出现在 web 根（= 本目录 ui/）。
+echo "==> 同步数据目录到站点根"
+for d in templates demos symbols footprints; do
+  if [ -d "$ROOT/ui/vendor/ziroeda/$d" ]; then
+    rm -rf "$ROOT/ui/$d"
+    cp -r "$ROOT/ui/vendor/ziroeda/$d" "$ROOT/ui/$d"
+  fi
+done
+
 echo "==> 完成：$(du -sh "$ROOT/ui/vendor/ziroeda" | cut -f1)"
 echo "    重新构建桌面端后即可离线使用（cargo build --release 会把它嵌进包里）。"

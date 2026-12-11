@@ -1,5 +1,22 @@
 # 变更记录
 
+## v1.38.2 · 2026-12-11 空面板右键 / 工程模板可用
+
+### 修复
+- **空面板无法右键关闭**。面板内容区（终端没开实例、AI 没会话、编辑区没文件）右键原本落到宿主
+  全局菜单。现在 `dock.js` 在标签未命中时回落到所在组的活动面板，`app.js` 同步放行
+  `.dv-content-container`。实测五个面板：左右栏、术语表、终端组都能弹出「关闭面板」；中间编辑区
+  仍只给「最大化此组」——主编辑区本来就不该关。
+- **新建工程提示要模板但列表空白**。ZiroEDA 用根绝对路径取数据（`/templates/index.json`、
+  `/symbols/index.json`、`/demos/index.json`、`/footprints/index.json`，模板图标也是
+  `/templates/<id>/...`），这些目录原先只在 `ui/vendor/ziroeda/` 下，请求被 SPA fallback 拦回
+  一张 HTML（HTTP 200，`r.ok` 为 true 极具欺骗性），JSON 解析失败后列表全空、确定置灰。
+  现在四个目录同时放到 web 根 `ui/`，`tools/build-ziroeda.sh` 在复制 vendor 后自动同步。
+  修复后 `/templates/index.json` 返回 20 个模板，符号库 167 KB、封装库 1.8 KB 均可解析。
+
+### 说明
+- 安装包因此增大约 15 MB（符号库 50 MB 未压缩）。
+
 ## v1.38.1 · 2026-12-11 AI 驱动 EDA 的执行层
 
 ### 新增
