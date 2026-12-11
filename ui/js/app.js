@@ -14342,6 +14342,8 @@
       result = SF.ctxmenu ? SF.ctxmenu.apply(ctxAppContextGroups(), { zone: 'app' }) : { main: ctxAppContextGroups(), more: [] };
     }
     closeContextMenu();
+    /* 与停靠面板菜单互斥：任何时刻最多一个右键菜单在场 */
+    if (window.SF && SF.dock && SF.dock.closeMenus) SF.dock.closeMenus();
     ctxZone = state.zone || 'app';
     if (!result.main || !result.main.length) return;
     ctxMenuEl.classList.remove('hidden');
@@ -14505,7 +14507,10 @@
     if (!target || !target.closest) return;
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
     if (target.closest('.dv-tab')) return;   /* 停靠面板标签：dock.js 自己弹菜单 */
-    if (target.closest('.dv-content-container')) return;  /* 面板内容区：同上，空面板也能右键 */
+    /* 停靠面板整组（标签条、前后动作区、内容区）都归 dock 自己弹菜单。
+       这里必须和 dock.js bindTabMenu 的判定范围一致，否则组内非内容区
+       （.dv-pre-actions-container 之类）会被两边同时认领，弹出两个重叠菜单。 */
+    if (target.closest('.dv-groupview')) return;
     event.preventDefault();
     if (target.closest('#kb-canvas')) {
       var graphCtx = ctxCollectContext(target);
@@ -16369,6 +16374,10 @@
 
   /* find.js 需要在「渲染视图」下按 Ctrl+H 时先切到源码视图（替换只对 textarea 生效） */
   window.SF.setView = setView;
+  window.SF.ctx = {
+    open: openContextMenu,
+    hide: closeContextMenu
+  };
 
   window.SF.appActions = {
     /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */

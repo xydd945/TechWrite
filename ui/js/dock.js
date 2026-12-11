@@ -1258,6 +1258,8 @@ window.SF.dock = (function () {
   }
 
   function showTabMenu(event, id, def) {
+    /* 与宿主全局右键菜单互斥：组内非内容区两条路径都可能命中，先关掉对方 */
+    if (window.SF && SF.ctx && SF.ctx.hide) SF.ctx.hide();
     closeMenus();
     var menu = state.menus.tab;
     if (!menu) {
@@ -2041,6 +2043,7 @@ window.SF.dock = (function () {
     applyPreset: applyPreset,
     openPanel: openPanel,
     closePanel: closePanel,
+    closeMenus: closeMenus,
     toggleGroupMax: toggleGroupMax,
     getLayoutSnapshot: getLayoutSnapshot,
     stats: stats,
