@@ -126,6 +126,130 @@ window.SF.ziro = (function () {
 
   function current() { return state.url || BASE; }
 
+  /* ---------- 给 AI 助手用的两个通道 ----------
+     iframe 同源，能直接拿它的 window/document。可用的只有两条路：
+     ① 往文件输入框塞 File 再派发 change —— 等价于用户点了「打开工程」；
+     ② 往目标元素派发合成 KeyboardEvent —— KiCad 的快捷键不看 isTrusted。 */
+  function frameWin() {
+    var f = el.frame || $('ziro-frame');
+    if (!f) return null;
+    try { return f.contentWindow || null; } catch (err) { return null; }
+  }
+
+  var KEYS = {
+    a: [65, 'KeyA'], b: [66, 'KeyB'], c: [67, 'KeyC'], d: [68, 'KeyD'], e: [69, 'KeyE'],
+    f: [70, 'KeyF'], g: [71, 'KeyG'], h: [72, 'KeyH'], i: [73, 'KeyI'], j: [74, 'KeyJ'],
+    k: [75, 'KeyK'], l: [76, 'KeyL'], m: [77, 'KeyM'], n: [78, 'KeyN'], o: [79, 'KeyO'],
+    p: [80, 'KeyP'], q: [81, 'KeyQ'], r: [82, 'KeyR'], s: [83, 'KeyS'], t: [84, 'KeyT'],
+    u: [85, 'KeyU'], v: [86, 'KeyV'], w: [87, 'KeyW'], x: [88, 'KeyX'], y: [89, 'KeyY'],
+    z: [90, 'KeyZ'], Escape: [27, 'Escape'], Enter: [13, 'Enter'], Delete: [46, 'Delete'],
+    Backspace: [8, 'Backspace'], Tab: [9, 'Tab'], ' ': [32, 'Space']
+  };
+
+  function press(key, opts) {
+    var w = frameWin();
+    if (!w) return false;
+    opts = opts || {};
+    var spec = KEYS[key] || KEYS[String(key || '').toLowerCase()] || [0, ''];
+    var doc = w.document;
+    var target = doc.activeElement || doc.body;
+    var init = {
+      key: key,
+      code: opts.code || spec[1] || '',
+      keyCode: spec[0] || 0,
+      which: spec[0] || 0,
+      ctrlKey: !!opts.ctrl,
+      shiftKey: !!opts.shift,
+      altKey: !!opts.alt,
+      metaKey: !!opts.meta,
+      bubbles: true,
+      cancelable: true
+    };
+    ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+      try { target.dispatchEvent(new w.KeyboardEvent(type, init)); } catch (err) { /* keypress 对部分键非法 */ }
+    });
+    return true;
+  }
+
+  /* 工程文件输入框只在工程管理页存在，进了编辑器就没有了 */
+  function projectInput(doc) {
+    var all = doc.querySelectorAll('input[type=file]');
+    for (var i = 0; i < all.length; i += 1) {
+      if (/kicad_pro/.test(all[i].getAttribute('accept') || '')) return all[i];
+    }
+    return null;
+  }
+
+  function fillInput(w, input, list) {
+    var dt = new w.DataTransfer();
+    list.forEach(function (f) {
+      var body = f.blob || String(f.text == null ? '' : f.text);
+      dt.items.add(new w.File([body], f.name));
+    });
+    input.files = dt.files;
+    input.dispatchEvent(new w.Event('change', { bubbles: true }));
+    return list.map(function (f) { return f.name; });
+  }
+
+  /* files: [{name, text}] 或 [{name, blob}]；顺序无所谓，ZiroEDA 自己按扩展名归类。
+     当前若停在某个编辑器里，先退回工程管理页再塞文件。 */
+  function loadProject(files) {
+    var list = (files || []).filter(function (f) { return f && f.name; });
+    if (!list.length) return Promise.reject(new Error('没有要载入的文件'));
+    var w = frameWin();
+    if (!w) return Promise.reject(new Error('ZiroEDA 还没加载'));
+    var input = projectInput(w.document);
+    if (input) return Promise.resolve(fillInput(w, input, list));
+
+    /* 关键：ZiroEDA 把「上次停在哪个编辑器」记在 ziro.session 里，
+       不清掉的话重载后直接跳回编辑器，工程管理页的输入框根本不会出现。 */
+    try { w.localStorage.removeItem('ziro.session'); } catch (err) { /* 存储被禁就算了 */ }
+    var f = el.frame || $('ziro-frame');
+    if (f) {
+      state.url = BASE;
+      state.label = '工程';
+      f.src = 'about:blank';                     /* 走一手中转，保证一定重载 */
+      setTimeout(function () { f.src = BASE; }, 60);
+    }
+    return new Promise(function (resolve, reject) {
+      var tries = 0;
+      (function wait() {
+        var w2 = frameWin();
+        if (w2) {
+          var inp = projectInput(w2.document);
+          if (inp) { resolve(fillInput(w2, inp, list)); return; }
+        }
+        tries += 1;
+        if (tries > 80) { reject(new Error('等工程管理页超时')); return; }
+        setTimeout(wait, 300);
+      })();
+    });
+  }
+
+  /* 从 vendor/templates 下取一个内置工程并载入，供演示与自测 */
+  function loadTemplate(dir, stem) {
+    var w = frameWin();
+    if (!w) return Promise.reject(new Error('ZiroEDA 还没加载'));
+    /* 必须用相对宿主页的绝对地址：iframe 的 location 在 vendor/ziroeda/ 下，
+       相对路径会拼成 .../vendor/ziroeda/vendor/ziroeda/...，服务器回 SPA fallback 的 HTML，
+       r.ok 仍是 true，塞进去的文件内容是网页，KiCad 报 "Expected a top-level list"。 */
+    var base = new URL('vendor/ziroeda/templates/' + dir + '/', window.location.href).href;
+    var names = [
+      (stem || dir) + '.kicad_pro',
+      (stem || dir) + '.kicad_sch',
+      (stem || dir) + '.kicad_pcb'
+    ];
+    return Promise.all(names.map(function (n) {
+      return w.fetch(base + n).then(function (r) {
+        if (!r.ok) throw new Error(n + ' ' + r.status);
+        return r.blob();
+      }).then(function (b) {
+        if (/\.kicad_/.test(n) && b.size < 32) throw new Error(n + ' 内容异常（' + b.size + ' 字节）');
+        return { name: n, blob: b };
+      });
+    })).then(loadProject);
+  }
+
   /* ---------- 初始化（幂等） ---------- */
   function init() {
     el.panel = $('ziro-panel');
@@ -171,6 +295,9 @@ window.SF.ziro = (function () {
     openEditor: function () { return open(BASE, '编辑器'); },
     openDemo: function () { return open(DEMO, '示例工程'); },
     panelContext: panelContext,
+    loadProject: loadProject,
+    loadTemplate: loadTemplate,
+    press: press,
     current: current,
     state: state
   };

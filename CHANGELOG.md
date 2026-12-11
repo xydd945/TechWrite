@@ -37,6 +37,16 @@
   - 技能里写死回答习惯：位号+值+封装三联报、网络名用反引号、走线带单位、
     设计检查先看 DNP / 单网络焊盘 / 未布线网络 / 越界封装。
   - 附样例 `docs/example/eda-demo.kicad_sch` 与 `docs/example/eda-demo.kicad_pcb`。
+- **AI 驱动 EDA 的两个通道**（`SF.ziro`）：ZiroEDA 不对外暴露任何 JS API（245 个 window 属性里没有），
+  但 iframe 同源，所以能直接操作它的 DOM。
+  - **载入工程** `loadTemplate(dir, stem)` / `loadProject([{name, text|blob}])`：往工程文件输入框塞
+    `File`（`DataTransfer`）再派发 `change`，等价于用户点「打开工程」。从编辑器状态调用时会先清掉
+    `ziro.session`——那是 ZiroEDA 记「上次停在哪个编辑器」的开关，不清掉重载后直接跳回编辑器、
+    管理页的输入框根本不出现。
+  - **合成按键** `press(key, {ctrl, shift, alt})`：往 iframe 内派发 `KeyboardEvent`。KiCad 的快捷键
+    处理不看 `isTrusted`，实测在原理图编辑器按 `A` 能弹出「选择项目 / 选择符号（22784 项已加载）」。
+  - `vendor/ziroeda/templates/` 随包带了 5 个真实工程（Arduino Nano / Mega / Micro / API_Series-500 等），
+    `SF.ziro.loadTemplate('Arduino_Nano')` 直接载入，可用来验证通道与做演示。
 
 ### 样式
 - **终端面板改成直角**：面板外框、标题栏、内容区、xterm 的 canvas/viewport 全部去掉 `border-radius`。
