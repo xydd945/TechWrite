@@ -97,6 +97,18 @@ window.SF.dock = (function () {
   };
   var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
 
+  /* 各组在骨架里的相对位置：重开面板时用来找锚点。
+     不能一律用 direction:'within'——组里最后一个面板被关掉后组就没了，
+     此时 firstPresent() 会退到别组的第一个面板，把重开的面板塞进无关的组。 */
+  var GROUP_PLACE = {
+    nav: { ref: '', dir: 'right' },        /* 最左，没有左邻居 */
+    editor: { ref: 'nav', dir: 'right' },
+    tools: { ref: 'editor', dir: 'right' },
+    data: { ref: 'nav', dir: 'below' },
+    term: { ref: 'data', dir: 'right' },
+    assets: { ref: 'term', dir: 'right' }
+  };
+
   /* B.4：预设 = 固定 6 组骨架 + 每组激活面板 + 尺寸；moves 把某面板移到目标组 */
   var PRESETS = {
     writing: {
@@ -408,12 +420,30 @@ window.SF.dock = (function () {
   /* addPanel 的尺寸只能走 initialWidth / initialHeight —— dockview 8.11.1 不识别 position.size
      （DEF-01，vendor 里 addPanel 读取的是 e.initialWidth/e.initialHeight）。尺寸只加在「新建分组」
      的首面板上，同组后续面板用 direction:'within'。 */
+  /* 重开面板时定位：同组还有兄弟就回原组，否则按 GROUP_PLACE 找相邻组的代表面板 */
+  function anchorFor(id) {
+    var def = defOf(id);
+    if (!def) return null;
+    var grp = GROUPS[def.group];
+    if (!grp) return null;
+    var same = grp.panels.filter(function (pid) { return pid !== id && panelOf(pid); });
+    if (same.length) return { referencePanel: panelOf(same[0]), direction: 'within' };
+    var place = GROUP_PLACE[def.group];
+    if (!place || !place.ref) return null;
+    var rgrp = GROUPS[place.ref];
+    if (!rgrp) return null;
+    var cand = rgrp.panels.filter(function (pid) { return panelOf(pid); });
+    if (!cand.length) return null;
+    return { referencePanel: panelOf(cand[0]), direction: place.dir };
+  }
+
   function addPanelById(id, position, sizes) {
     var def = defOf(id);
     if (!def || !state.api) return null;
     var metrics = layoutMetrics();
     var opts = { id: id, component: 'default', title: def.title, params: { id: id } };
-    if (position) opts.position = position;
+    var pos = position || anchorFor(id);
+    if (pos) opts.position = pos;
     if (sizes) {
       if (sizes.initialWidth) opts.initialWidth = Math.round(sizes.initialWidth);
       if (sizes.initialHeight) opts.initialHeight = Math.round(sizes.initialHeight);
@@ -662,8 +692,7 @@ window.SF.dock = (function () {
     if (!def) return false;
     var panel = panelOf(id);
     if (panel) { activatePanel(id); return true; }
-    var ref = firstPresent(id);
-    var created = addPanelById(id, ref ? { referencePanel: ref, direction: 'within' } : null);
+    var created = addPanelById(id);
     if (!created) return false;
     delete state.hidden[id];
     finishAttach();

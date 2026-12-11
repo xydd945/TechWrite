@@ -1,5 +1,12 @@
 # 变更记录
 
+## v1.39.1 · 2026-12-11 重开面板不再塞进邻组
+
+### 修复
+
+- 关掉某个组的最后一个面板（比如「编辑区」占满一组），再从「视图 → 面板」把它开回来，它会变成相邻组的第 N 个标签——编辑区直接跑进导航组，导航组原本的分栏宽度也被挤掉。原因是 `openPanel` 一律用 `direction: 'within'` 配上 `firstPresent()` 找到的面板，而同组全关时 `firstPresent()` 会退到 `PANEL_ORDER` 里第一个在场的面板，通常就是导航组的 `files`。
+- 改成按组在骨架里的相对位置找锚点（`GROUP_PLACE`）：同组还有兄弟就 `within` 回原组；组已空则按左右三列 `nav → editor → tools`、上下两行 `nav → data → term → assets` 的相对关系，用 `referencePanel + direction: 'right' | 'below'` 新建组。定位逻辑放进 `addPanelById`，`ensureAllPanels` 重建时走的也是同一条路。
+
 ## v1.39.0 · 2026-12-11 命名布局方案
 
 ### 新增
