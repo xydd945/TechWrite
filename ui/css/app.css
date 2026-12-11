@@ -2574,10 +2574,11 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root .dv-tab .dv-default-tab .dv-default-tab-content{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dock-root .dv-tab.dv-active-tab{color:var(--accent)!important;box-shadow:inset 0 -2px 0 var(--accent)!important}
 .dock-root .dv-tab.dv-tab-dragging{opacity:.6}
-/* 关闭按钮：命中 20×20（C.4），编辑区不提供 ×（不可关闭） */
+/* 关闭按钮：命中 20×20（C.4）。编辑区自 v1.38.3 起可关闭，
+   这里不能再把它单独隐藏掉，否则它的标签没有 ×，和邻居面板行为不一致。 */
 .dock-root .dv-tab .dv-default-tab .dv-default-tab-action{width:20px;height:20px;min-width:20px;min-height:20px;
-  display:flex;align-items:center;justify-content:center;border-radius:4px}
-.dock-root .dv-tab[data-tab-panel-id="editor"] .dv-default-tab-action{display:none!important}
+  flex:0 0 20px;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.dock-root .dv-tab .dv-default-tab .dv-default-tab-content{min-width:0}
 .dock-root .dv-tabs-and-actions-container{height:30px;min-height:30px;max-height:30px;
   border-bottom:1px solid var(--line);background:var(--paper-2)}
 .dock-root .dv-tabs-container{overflow-x:hidden;scrollbar-width:none}
@@ -3128,6 +3129,12 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{top:var(--editor-t
 #tabs{flex-wrap:nowrap}
 .editor-tabstrip .tab-more{flex:0 0 24px;width:24px;height:100%;display:flex;align-items:center;justify-content:center;
   border:0;border-left:1px solid var(--line-soft);background:transparent;color:var(--ink-faint);cursor:pointer;padding:0}
+/* 停靠态：编辑区标签条上的面板关闭 ×（与 dockview 标签的 20×20 命中区一致） */
+.editor-tabstrip .tab-pane-close{display:none;flex:0 0 24px;width:24px;height:100%;align-items:center;justify-content:center;
+  border:0;background:transparent;color:var(--ink-soft);cursor:pointer;padding:0;border-radius:4px}
+body.dock-mode .editor-tabstrip .tab-pane-close{display:flex}
+.editor-tabstrip .tab-pane-close:hover{background:var(--accent-bg);color:var(--accent)}
+.editor-tabstrip .tab-pane-close svg{width:16px;height:16px}
 .editor-tabstrip .tab-more svg{width:13px;height:13px;display:block}
 .editor-tabstrip .tab-more:hover{background:var(--accent-bg);color:var(--accent)}
 .editor-tabstrip .tab-more.hidden{display:none}

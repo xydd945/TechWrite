@@ -1,5 +1,16 @@
 # 变更记录
 
+## 未发布 · 编辑区补上关闭 ×
+
+### 修复
+
+- 编辑区标签上没有关闭按钮，跟旁边的「文件」「大纲」不一致。原因是编辑区组的 dockview 标题条被整条隐藏（文档标签占那一行），标签上的 × 跟着一起没了；`ui/css/app.css` 里还留着一条 `[data-tab-panel-id="editor"] .dv-default-tab-action{display:none!important}` 把它二次屏蔽。那条规则已删。
+- 现在 × 放在 `#editor-tabstrip` 右端（`#btn-tab-close`，24×24 命中区），只在停靠态显示，点它调 `SF.dock.closePanel('editor')`；重开后面板与按钮一起回来。
+
+### 验证
+
+- 实测：按钮 `display:flex`、24×24 可见；点击后 `isPanelOpen('editor') === false`、标签条消失；`openPanel('editor')` 后按钮与标签条同时恢复。
+
 ## v1.39.1 · 2026-12-11 重开面板不再塞进邻组 / 收回浮窗不留空壳
 
 ### 修复

@@ -2250,8 +2250,22 @@ window.SF.dock = (function () {
       btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
     });
   }
+  /* 编辑区组的 dockview 标题条是隐藏的（文档标签占那一行），所以它的 × 放在
+     #editor-tabstrip 右端，行为与其它面板标签的 × 一致：关掉整个编辑区面板。 */
+  function bindEditorPaneClose() {
+    var btn = document.getElementById('btn-tab-close');
+    if (!btn || btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      closePanel('editor');
+    });
+  }
+
   function init() {
     bindToggle();
+    bindEditorPaneClose();
     /* 拉 sash 的拖拽起止（捕获阶段，dockview 自己的监听不受影响） */
     document.addEventListener('pointerdown', beginSashDrag, true);
     document.addEventListener('mousedown', function (e) { if (!state.sashDragging) beginSashDrag(e); }, true);
