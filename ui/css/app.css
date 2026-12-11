@@ -3113,7 +3113,6 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{top:var(--editor-t
 
 /* ---------- ZiroEDA 设计器面板（外部站点，iframe 直嵌） ---------- */
 .side-panel.ziro-panel{display:flex;flex-direction:column;overflow:hidden;min-height:0;gap:0}
-.ziro-head{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--line-soft);background:var(--sidebar);flex:0 0 auto}
 .ziro-title{font-size:12px;font-weight:600;color:var(--ink);letter-spacing:.2px}
 .ziro-head button{width:24px;height:22px;flex:0 0 auto;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer}
 .ziro-head button:hover{color:var(--ink);border-color:var(--accent)}

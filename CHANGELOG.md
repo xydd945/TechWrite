@@ -3,6 +3,8 @@
 ## v1.38.0 · 2026-12-11 ZiroEDA 本地化 / 面板标签右键 / AI 工程桥
 
 ### 移除
+- **ZiroEDA 面板不再有自带工具栏**：标题条、`AI` 按钮、`↗`（在系统浏览器打开）一并去掉，
+  面板打开即是设计器本体。AI 改成自动感知（见「新增」），不再需要用户先点一下。
 - ZiroEDA 自带的两处客服入口：右下角「与我们聊天」浮窗（`.ze-chat-handle`，可拖动的气泡按钮）
   和帮助菜单里的 **Support Chat** 项。两者都在 EDA 页面内部，不是本应用的代码。
   iframe 与宿主同源，所以加载完成时往 EDA 文档注入一条 `data-techwriter="strip-chat"` 样式
@@ -17,16 +19,15 @@
     用 `tools/build-ziroeda.sh` 生成后重新 `cargo build` 即嵌入包内。
   - 三个入口：打开编辑器（启动器 + 三个内置示例板 OpenAir Max / StickHub / CM5 Minima）、
     打开本地 `.zip`、新建工程；GitHub 直开依赖站点路由，本地版给出提示走「打开工程」。
-  - 面板头部 `↗` 交给系统浏览器打开线上站点（`https://designer.ziroeda.com`）。
   - **启动器已移除**：面板第一次可见时直接进编辑器主界面，不再有 owner/repo 输入框和
     「打开编辑器 / 看示例工程」引导卡。用 IntersectionObserver 等第一次真正可见再加载，
     避免停靠区内常驻但隐藏的面板白白拉 150MB。
 - **面板标签右键菜单**（停靠区）：右键标签弹「最大化此组 / 还原布局 / 关闭面板」，
   直接调 dockview 的 `maximizeGroup` / `exitMaximizedGroup`，布局随停靠快照一起持久化。
   全局右键菜单对 `.dv-tab` 放行，同一处只弹一个菜单。
-- **AI 助手接入 EDA**：ZiroEDA 头部加 `AI` 按钮，把当前工程标识、地址和一句
-  「跨域/离线说明」推进 AI 助手的上下文（`SF.agent.attachEda()`），随下一条消息发送。
-  助手要真正分析，读工作区里的同名 `.kicad_pro / .kicad_sch / .kicad_pcb` 即可。
+- **AI 自动感知 EDA 工程**：不需要按钮。AI 助手组 prompt 时直接向面板取
+  `SF.ziro.panelContext()`，面板可见且有工程就带上工程标识、地址和一句「跨域/离线说明」，
+  随消息一起发；面板关掉或还没开工则返回空串，正文不受影响。
 - **AI 指令集新增 EDA 技能**：`src-tauri/resources/ai-tools/eda.py` 把 KiCad 工程解析成结构化摘要，
   由 `techwriter-eda` 技能教给助手，不依赖 kicad-cli。
   - 支持 `.kicad_sch`（器件/位号/值/封装/DNP/网络标签/层次图）、`.kicad_pcb`（层栈/板框尺寸/封装/

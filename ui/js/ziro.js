@@ -91,7 +91,7 @@ window.SF.ziro = (function () {
       if (!state.loading) return;
       state.loading = false;
       showFrame();
-      toast('加载较慢，可点右上角 ↗ 在系统浏览器打开');
+      toast('加载较慢，检查网络后点工具栏的重新加载');
     }, LOAD_TIMEOUT);
     el.frame.src = url;
     return true;
@@ -115,33 +115,13 @@ window.SF.ziro = (function () {
     return lines.join('\n');
   }
 
-  function askAi() {
-    var agent = window.SF && SF.agent;
-    if (!agent || typeof agent.attachEda !== 'function') {
-      toast('AI 助手不可用');
-      return;
-    }
-    if (!state.url) {
-      toast('先打开一个工程，再交给 AI');
-      return;
-    }
-    agent.attachEda(edaContext());
-    if (typeof agent.open === 'function') agent.open();
-    if (window.SF.dock && typeof SF.dock.openPanel === 'function') {
-      try { SF.dock.openPanel('agent'); } catch (err) { /* 经典布局没有 dock */ }
-    }
-    toast('已附加 EDA 工程上下文，写下你的问题后发送');
-  }
-
-  /* ---------- 交给系统浏览器 ---------- */
-  function openExternal() {
-    var url = state.url || BASE;
-    if (url.indexOf('vendor/') === 0) url = REMOTE;   /* 本地页交给系统浏览器没意义 */
-    if (window.SF && SF.api && SF.api.openUrl) {
-      SF.api.openUrl(url).catch(function () { toast('无法打开系统浏览器'); });
-      return;
-    }
-    try { window.open(url, '_blank', 'noopener'); } catch (e) { toast('无法打开系统浏览器'); }
+  /* 面板可见且有工程时返回上下文串，否则空串。
+     AI 助手在组 prompt 时自动来取，不需要用户点按钮。 */
+  function panelContext() {
+    var host = el.panel || $('ziro-panel');
+    if (!host || !host.getClientRects().length) return '';
+    if (!state.url) return '';
+    return edaContext();
   }
 
   function current() { return state.url || BASE; }
@@ -154,11 +134,7 @@ window.SF.ziro = (function () {
 
     el.frame = $('ziro-frame');
     el.loading = $('ziro-loading');
-    el.askAi = $('ziro-ask-ai');
 
-    if (el.askAi) el.askAi.addEventListener('click', askAi);
-    var ext = $('ziro-external');
-    if (ext) ext.addEventListener('click', openExternal);
 
     if (el.frame) {
       el.frame.addEventListener('load', function () {
@@ -194,8 +170,7 @@ window.SF.ziro = (function () {
     reload: reload,
     openEditor: function () { return open(BASE, '编辑器'); },
     openDemo: function () { return open(DEMO, '示例工程'); },
-    openExternal: openExternal,
-    askAi: askAi,
+    panelContext: panelContext,
     current: current,
     state: state
   };
