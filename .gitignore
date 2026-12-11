@@ -79,3 +79,7 @@ tech-writer.exe
 docs/design/
 # ZiroEDA 本地产物（由 tools/build-ziroeda.* 生成，约 150MB）
 ui/vendor/ziroeda/
+ui/symbols/
+ui/footprints/
+ui/templates/
+ui/demos/

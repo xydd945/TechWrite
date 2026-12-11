@@ -35,12 +35,33 @@ cp -r dist "$ROOT/ui/vendor/ziroeda"
 # 表现为「选择工程模板」列表空白、原理图「选择符号（0 items loaded）」。
 # 所以这几个目录必须同时出现在 web 根（= 本目录 ui/）。
 echo "==> 同步数据目录到站点根"
+# 只在目标缺失时复制：ui/symbols 已经换成 KiCad 官方 v7 全量库（221 个库 / 20723 个符号），
+# 不能被 dist 里那 48 个精简库覆盖回去。
 for d in templates demos symbols footprints; do
-  if [ -d "$ROOT/ui/vendor/ziroeda/$d" ]; then
-    rm -rf "$ROOT/ui/$d"
+  if [ -d "$ROOT/ui/vendor/ziroeda/$d" ] && [ ! -d "$ROOT/ui/$d" ]; then
     cp -r "$ROOT/ui/vendor/ziroeda/$d" "$ROOT/ui/$d"
   fi
 done
+
+# KiCad 官方 v7 单文件符号库（v8 起改成 .kicad_symdir 一符号一文件，ZiroEDA 不认）。
+# dist 里自带的只有 48 个精简库，这里补齐到官方全量 221 库 / 两万多个符号。
+# 可选：KiCad 官方全量符号库（221 库 / 20723 符号 / 172 MB）。
+# 默认关闭——ZiroEDA 打开工程时会把符号库整批读进内存，全量库实测首屏会卡在
+# 「正在打开文档…」很久，48 个精简库才是能用的规模。要试就 ZIRO_EDA_FULL_SYMBOLS=1。
+KICAD_SYM_SRC="${KICAD_SYMBOLS_SRC:-$(dirname "$ROOT")/_kicad_sym}"
+if [ "${ZIRO_EDA_FULL_SYMBOLS:-0}" = "1" ]; then
+  echo "==> 拉取 KiCad 官方 v7 符号库"
+  if [ ! -d "$KICAD_SYM_SRC" ]; then
+    git clone --depth 1 --branch v7 https://gitlab.com/kicad/libraries/kicad-symbols.git "$KICAD_SYM_SRC"
+  fi
+  echo "==> 安装全量符号库到 ui/symbols"
+  rm -rf "$ROOT/ui/symbols"
+  mkdir -p "$ROOT/ui/symbols"
+  cp "$KICAD_SYM_SRC"/*.kicad_sym "$ROOT/ui/symbols/"
+  python "$ROOT/tools/kicad_symbols_index.py" "$ROOT/ui/symbols"
+else
+  echo "==> 符号库保持 dist 自带的精简集（要用官方全量见脚本注释）"
+fi
 
 echo "==> 完成：$(du -sh "$ROOT/ui/vendor/ziroeda" | cut -f1)"
 echo "    重新构建桌面端后即可离线使用（cargo build --release 会把它嵌进包里）。"

@@ -1,5 +1,22 @@
 # 变更记录
 
+## v1.38.3 · 2026-12-11 编辑区可关闭 / 菜单置灰 / 符号库选型
+
+### 新增
+
+- 编辑区面板可以关闭了，标题栏 × 、标签右键菜单、视图 → 面板三处一律放行。关掉后「视图 → 渲染视图 / 源码视图 / 并排视图」三项立刻置灰——菜单项新增 `enabled` 判定，每次展开菜单都重建，面板开关即时反映到菜单上。
+- `tools/kicad_symbols_index.py`：从 `.kicad_sym` 重建 `symbols/index.json`，顶层符号按行首两格缩进的 `(symbol "X")` 识别，库内部的 `/` 单元符号不单独列。
+
+### 修复
+
+- 菜单项没有禁用态：`buildItem` 现在接受 `enabled`（布尔或函数），禁用项带 `aria-disabled`、不绑点击，配 `.mb-item.is-disabled` 的置灰样式。
+
+### 变更
+
+- 符号库保持 dist 自带的 48 个库 / 11763 个顶层符号。试过 KiCad 官方 v7 全量库（221 库 / 20723 符号 / 172 MB）：ZiroEDA 打开工程时会把符号库整批读进内存，实测卡在「正在打开文档…」数十秒出不来图，已回退。全量库改成 `ZIRO_EDA_FULL_SYMBOLS=1` 手动开启，脚本里写明了代价。
+- 封装库没有替换：KiCad v7 footprints 全量约 1.2 GB，装进安装包不现实，仍是 dist 自带的 70 个 `.pretty`。
+- `ui/symbols`、`ui/footprints`、`ui/templates`、`ui/demos` 加进 `.gitignore`——它们是 `build-ziroeda.sh` 的生成物。
+
 ## v1.38.2 · 2026-12-11 空面板右键 / 工程模板可用
 
 ### 修复

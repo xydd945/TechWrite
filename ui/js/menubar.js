@@ -29,9 +29,9 @@ window.SF = window.SF || {};
     {
       label: '视图', accel: 'V',
       items: [
-        { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得', run: function () { setView('wysiwyg'); } },
-        { id: 'view-source', label: '源码视图', title: 'Markdown 源码', run: function () { setView('source'); } },
-        { id: 'view-split', label: '并排视图', title: '源码 + 预览', run: function () { setView('split'); } },
+        { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得', enabled: editorOpen, run: function () { setView('wysiwyg'); } },
+        { id: 'view-source', label: '源码视图', title: 'Markdown 源码', enabled: editorOpen, run: function () { setView('source'); } },
+        { id: 'view-split', label: '并排视图', title: '源码 + 预览', enabled: editorOpen, run: function () { setView('split'); } },
         { sep: true },
         { id: 'theme', label: '主题', sub: themeItems },
         { id: 'panels', label: '面板', sub: panelItems },
@@ -163,6 +163,14 @@ window.SF = window.SF || {};
     if (it.id) btn.setAttribute('data-item', it.id);
     btn.title = it.title || '';
     btn.textContent = (it.check ? '✓ ' : '') + it.label + (it.sub ? '  ▸' : '');
+    /* enabled 可以是函数，每次重建菜单时求值：面板被关掉后，依赖它的菜单项立刻置灰。 */
+    var live = typeof it.enabled === 'function' ? it.enabled() : it.enabled;
+    if (live === false) {
+      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+      btn.classList.add('is-disabled');
+      return btn;
+    }
     if (it.sub) {
       var sub = document.createElement('div');
       sub.className = 'mb-sub';
@@ -188,9 +196,32 @@ window.SF = window.SF || {};
     Array.prototype.forEach.call(document.querySelectorAll('body > .mb-pop'), function (p) { p.classList.remove('open'); });
   }
 
+  /* 每次展开都重建成动态项，enabled 才有机会随面板显隐重新求值。 */
+  function rebuildMenu(i) {
+    var pop = popups[i];
+    var menu = MENUS[i];
+    if (!pop || !menu || !menu.items) return;
+    pop.innerHTML = '';
+    menu.items.forEach(function (it) { pop.appendChild(buildItem(it)); });
+  }
+
+  function editorOpen() {
+    var open = true;
+    try {
+      if (window.SF && SF.dock && SF.dock.panelList) {
+        var list = SF.dock.panelList();
+        for (var k = 0; k < list.length; k += 1) {
+          if (list[k].id === 'editor') { open = !list[k].hidden; break; }
+        }
+      }
+    } catch (err) { open = true; }
+    return !!document.querySelector('.view-switch') && open;
+  }
+
   function open(i) {
     /* #tabbar 有 overflow:hidden，弹层留在里面会被裁掉：打开时把 .mb-pop 挂到 body 上做浮层 */
     close();
+    rebuildMenu(i);
     refreshPanelsMenu();
     openIndex = i;
     var menus = root.querySelectorAll('.mb-menu');

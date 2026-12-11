@@ -59,7 +59,7 @@ window.SF.dock = (function () {
     { id: 'annex', title: '附录', node: 'annex-panel', group: 'data' },
     { id: 'refs', title: '参考', node: 'refs-panel', group: 'data', floatable: true },
     { id: 'editor', title: '编辑区', node: 'workspace', group: 'editor',
-      closable: false, noFloatEntry: true, minWidth: 520, minHeight: 320,
+      closable: true, noFloatEntry: true, minWidth: 520, minHeight: 320,
       extras: ['editor-tabstrip', 'viewer-pane', 'drawio-pane', 'circuit-pane'] },
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },

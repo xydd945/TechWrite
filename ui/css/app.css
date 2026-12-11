@@ -2883,6 +2883,8 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
   border:0;background:transparent;color:var(--ink-2);font:12.5px/1.5 var(--font-serif);
   border-radius:4px;cursor:default;white-space:nowrap}
 .mb-item:hover{background:var(--accent-bg);color:var(--ink)}
+/* 依赖面板的菜单项在面板关闭后置灰：编辑区关掉时「渲染/源码/并排视图」没有落点 */
+.mb-item.is-disabled{opacity:.38;cursor:default;pointer-events:none}
 .mb-sep{height:1px;margin:4px 6px;background:var(--line-soft)}
 .mb-sub{position:absolute;left:100%;top:-5px;min-width:172px;padding:4px;display:none;
   background:var(--paper);border:1px solid var(--line);border-radius:8px;
