@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2026-12-11 · ZiroEDA 设计器面板
+
+### 新增
+- **ZiroEDA 面板（工具组）：** 接入 [ZiroEDA Designer](https://designer.ziroeda.com)——浏览器里的 KiCad 10（原理图、PCB、符号库与封装库，GPL-3.0）。站点没有 `X-Frame-Options` / CSP，用 iframe 直嵌在侧栏面板里，工程仍是原生 KiCad 文件，随时可带回桌面版。
+- **三种入口：** 空白卡上「打开编辑器」「看示例工程」分别对应站点根路由与 `/demo/ecc83`。
+- **从 GitHub 打开：** 头部输入框接受 `owner/repo`、`github.com/owner/repo`、`.git` 后缀和 `git@github.com:` 前缀，统一收敛成 `owner/repo`，走站点 `/gh/<owner>/<repo>` 只读路由。
+- **按需加载：** iframe 的 `src` 在第一次点入口时才指向站点，面板常驻不产生网络请求；加载中显示转圈，`load` 后切到画面。
+- **系统浏览器兜底：** 头部 `↗` 把当前工程交给系统浏览器；跨域 iframe 读不到内容，20 秒未 `load` 即提示改用浏览器打开。
+
+### 说明
+- 面板关闭再打开不丢状态：停靠布局把它搬进 `#dock-hold`，iframe 一直活着。
+- `referrerpolicy="no-referrer"`，不把本地页地址带给第三方站点。
+
 ## v1.37.0 · 2026-12-11 SystemVerilog 语言服务（slang）
 
 ### 新增

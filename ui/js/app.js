@@ -505,7 +505,7 @@
   }
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', ziro: 'ZiroEDA', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };

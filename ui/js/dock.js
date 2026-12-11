@@ -65,6 +65,7 @@ window.SF.dock = (function () {
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
     { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true, note: true },
+    { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
     { id: 'git', title: 'Git', node: 'git-panel', group: 'assets' }
   ];
@@ -90,7 +91,7 @@ window.SF.dock = (function () {
     data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
     editor: { label: '编辑区', panels: ['editor'] },
     term: { label: '终端', panels: ['terminal', 'remote'] },
-    tools: { label: '工具', panels: ['agent', 'calc'] },
+    tools: { label: '工具', panels: ['agent', 'calc', 'ziro'] },
     assets: { label: '资源', panels: ['kb', 'git'] }
   };
   var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
