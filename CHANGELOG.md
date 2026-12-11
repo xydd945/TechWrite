@@ -5,6 +5,7 @@
 ### 修复
 
 - 在停靠面板标题条空白处、标签栏右侧动作区点右键，会同时弹出「最大化此组 / 关闭面板」和全局菜单两个浮层。原因是判断口径不一致：`ui/js/app.js` 只认 `.dv-tab` 与 `.dv-content-container`，`ui/js/dock.js` 更宽（多了 `.dv-groupview`），夹在中间的标题条两块都不认、两块都认。现在两边统一按 `.dv-groupview` 判定——落在里面归 dock 面板菜单，落在外面归全局菜单。
+- 标签右键菜单被拉成整行宽、顶到窗口最右边：`.dock-menu` 的基础样式带 `right: 6px`（原本贴按钮右缘），而菜单实际按 `left` 定位。`left` 与 `right` 同时生效、`width` 又是 auto，浏览器就把菜单从右键位置一路拉伸到右边界（实测 1411px 宽）。改成按 `left` 定位时显式把 `right` 置 `auto`，恢复成内容宽度（186px）。
 - 补上互斥兜底：任一菜单弹出前先关掉另一个（`SF.ctx.hide()` / `SF.dock.closeMenus()`），判定出现偏差时也不会两张开着。`closeMenus` 之前没有从 `SF.dock` 导出，这次一并导出。
 
 ### 验证

@@ -1290,6 +1290,11 @@ window.SF.dock = (function () {
 
     var vw = window.innerWidth || 1280;
     var vh = window.innerHeight || 800;
+    /* .dock-menu 的基础样式带 right:6px（原本靠右对齐贴在按钮下方）。
+       这里改成按 left 定位时必须把 right 显式清成 auto，否则 left 与 right
+       同时生效、width 又是 auto，菜单会被从左键位置一路拉伸到视口右缘。 */
+    menu.style.position = 'fixed';
+    menu.style.right = 'auto';
     menu.style.left = Math.round(Math.min(event.clientX, Math.max(0, vw - 190))) + 'px';
     menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 100))) + 'px';
     menu.classList.remove('hidden');
