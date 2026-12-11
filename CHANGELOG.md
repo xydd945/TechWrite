@@ -7,10 +7,16 @@
 - 在停靠面板标题条空白处、标签栏右侧动作区点右键，会同时弹出「最大化此组 / 关闭面板」和全局菜单两个浮层。原因是判断口径不一致：`ui/js/app.js` 只认 `.dv-tab` 与 `.dv-content-container`，`ui/js/dock.js` 更宽（多了 `.dv-groupview`），夹在中间的标题条两块都不认、两块都认。现在两边统一按 `.dv-groupview` 判定——落在里面归 dock 面板菜单，落在外面归全局菜单。
 - 标签右键菜单被拉成整行宽、顶到窗口最右边：`.dock-menu` 的基础样式带 `right: 6px`（原本贴按钮右缘），而菜单实际按 `left` 定位。`left` 与 `right` 同时生效、`width` 又是 auto，浏览器就把菜单从右键位置一路拉伸到右边界（实测 1411px 宽）。改成按 `left` 定位时显式把 `right` 置 `auto`，恢复成内容宽度（186px）。
 - 补上互斥兜底：任一菜单弹出前先关掉另一个（`SF.ctx.hide()` / `SF.dock.closeMenus()`），判定出现偏差时也不会两张开着。`closeMenus` 之前没有从 `SF.dock` 导出，这次一并导出。
+- **菜单项点了没反应**：`onDocumentPointerDown` 在 `document` 捕获阶段监听 `pointerdown`，只要按下点不在工具栏里就 `closeMenus()`。标签右键菜单是挂到 `document.body` 上的，不在工具栏内，于是鼠标一按下菜单就先被 `hidden`，随后的 `mouseup` 找不到目标、`click` 根本不生成，菜单项等于永远点不到。现在按下点落在 `.dock-menu` 内直接放行，交给菜单项自己的 click 处理。
+- 顺带修正标签右键菜单的定位：`.dock-menu` 基础样式带 `right:6px`，改用 `left` 定位后两个属性同时生效、`width:auto` 把菜单拉成整行宽（实测 1411px）。按 `left` 定位时显式 `right:auto`，恢复内容宽度（186px）。
 
 ### 验证
 
-- 五条断言实机跑通（WebView2 / CDP）：标签、标签栏动作区、内容区、第二个停靠组的内容区，任一时刻可见菜单数都是 1；在正文（非停靠组）上右键只有全局菜单，不误伤。
+- 用 `Input.dispatchMouseEvent` 派发**真实**鼠标序列（mousePressed → mouseReleased）复验，不再用 `element.click()`——后者不经过 `pointerdown`，会把上面那个「点了没反应」的 bug 完整地掩盖掉。
+- 真实点击「关闭面板」：计算器标签消失、`#calc-panel` 从 DOM 移除、菜单自动收起。
+- 真实点击「最大化此组」：编辑区独占整个窗口，其余四组宽度归零。
+- 判定口径五条断言（WebView2 / CDP）：标签、标签栏动作区、内容区、第二个停靠组的内容区，任一时刻可见菜单数都是 1；在正文（非停靠组）上右键只有全局菜单，不误伤。
+
 
 ## v1.38.3 · 2026-12-11 编辑区可关闭 / 菜单置灰 / 符号库选型
 

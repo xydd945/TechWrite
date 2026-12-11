@@ -1469,6 +1469,10 @@ window.SF.dock = (function () {
   function onDocumentPointerDown(event) {
     if (!state.menus.open) return;
     if (state.tools && state.tools.contains(event.target)) return;
+    /* 标签右键菜单挂在 body 上，不在 state.tools 里。若不排除它，按下鼠标的
+       那一刻菜单就被 hidden 掉，随后的 mouseup 落空、click 根本不会生成——
+       表现为「菜单项点了没反应」（程序化的 element.click() 反而正常）。 */
+    if (event.target && event.target.closest && event.target.closest('.dock-menu')) return;
     closeMenus();
   }
   function onDocumentKeyDown(event) {
