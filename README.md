@@ -39,34 +39,25 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.35.0
+### 2. TechWriter v1.36.0
 
-- **安装版**：运行 `TechWriter_1.35.0_x64-setup.exe`（48,427,114 B，SHA256 `45d92d36d5c4354bf4600c1f1c8a48acfc75cf3485eb81645f671a51bcd916f9`）
-- **便携版**：解压 `TechWriter_1.35.0_x64-portable.zip`（29,662,546 B，SHA256 `f9947e8eb43bd78a881a1e8695d6733cba234dc53f1e1c790d4b9455403d1877`），双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.36.0_x64-setup.exe`（48,482,198 B，SHA256 `b09629fe5f24c3f1e24fdd0b9d0e4c0d4e874a09ad8dfe378d0b27bdc3eb774f`）
+- **便携版**：解压 `TechWriter_1.36.0_x64-portable.zip`（29,705,187 B，SHA256 `fd64c02435a81f976b3838e5a8470c5e7de2d065060e5affc8cc9cf279875d61`），双击 `tech-writer.exe`，不写注册表、不装服务
 
-v1.35.0 的产物（安装版 / 便携版 / `SHA256SUMS-v1.35.0.txt`）已构建完成，体积与 SHA256 为 `Get-Item` / `Get-FileHash` 实测值，明细见 [`docs/reports/2026-12-11-1.35.0-发布说明.md`](docs/reports/2026-12-11-1.35.0-发布说明.md) §4/§5。
+体积与 SHA256 为 `ls -l` / `sha256sum` 实测值，校验单 `SHA256SUMS-v1.36.0.txt`（199 B）随发布一起上传。
 
 构建 + 打包 + 校验（复现口径）：
 
 ```powershell
 cargo build --release
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.35.0_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.35.0_x64-setup.exe, .\TechWriter_1.35.0_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.36.0_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.36.0_x64-setup.exe, .\TechWriter_1.36.0_x64-portable.zip -Algorithm SHA256
 ```
 
-发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.35.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases>（安装版 / 便携版 / `SHA256SUMS-v1.35.0.txt` 三个资产，字节数与上面一致）。
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.36.0>
 
-**发布回执（2026-12-11 10:0x，`curl -sIL` 实测）**
-
-| 渠道 | 发布页 | 安装版 | 便携版 | SHA256SUMS |
-| --- | --- | --- | --- | --- |
-| GitHub | <https://github.com/xydd945/TechWrite/releases/tag/v1.35.0> | 200 · 48,427,114 B | 200 · 29,662,546 B | 200 · 199 B |
-| Gitee | <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.35.0> | 200 · 48,427,114 B | 200 · 29,662,546 B | 200 · 199 B |
-
-六个直链全部 `200`，`Content-Length` 与本地 `dist/` 文件逐字节一致；Gitee 附件 ID 4089830（安装版）。
-
-上一个版本 **v1.34.0**（2026-12-11，VS Code 主题体系 / 无边框标题栏 / tab 归位）的体积与 SHA256 见 [`docs/reports/2026-12-11-1.34.0-发布说明.md`](docs/reports/2026-12-11-1.34.0-发布说明.md) §5。
+> **发布页自 v1.36.0 起只保留最新版。** 2026-12-11 已清空此前全部 release 与 tag（2 个 release + 101 个 tag），历史提交仍在 `main` 的 git log 中，需要时用 `git tag <名字> <sha>` 重建再 `git push origin <名字>`。
 
 ## 十分钟上手 FPGA 文档
 
