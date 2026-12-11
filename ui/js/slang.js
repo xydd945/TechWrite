@@ -20,6 +20,17 @@
     'and or nand nor xor xnor buf not bufif0 bufif1 notif0 notif1 ' +
     '`define `include `ifdef `ifndef `else `elsif `endif `timescale `default_nettype `undef').split(/\s+/);
 
+  var MACROS = ('`define `undef `ifdef `ifndef `else `elsif `endif `include `timescale ' +
+    '`default_nettype `resetall `celldefine `endcelldefine `line `pragma `begin_keywords ' +
+    '`end_keywords `unconnected_drive `nounconnected_drive `__FILE__ `__LINE__').split(/\s+/);
+
+  var SYSTEM = ('$display $write $strobe $monitor $displayb $displayh $displayo $finish $stop ' +
+    '$fatal $error $warning $info $time $stime $realtime $random $urandom $urandom_range ' +
+    '$clog2 $bits $size $left $right $low $high $signed $unsigned $cast ' +
+    '$past $rose $fell $stable $changed $isunknown $onehot $onehot0 $countones $typename ' +
+    '$value$plusargs $test$plusargs $readmemh $readmemb $fopen $fclose $fgetc $fgets $fscanf ' +
+    '$fdisplay $fwrite $fprintf $sformatf $sformat $sscanf $feof $fflush $dumpfile $dumpvars').split(/\s+/);
+
   var state = {
     path: '',
     timer: 0,
@@ -31,7 +42,11 @@
     error: '',
     popup: null,
     items: [],
+    all: [],
     sel: 0,
+    word: null,
+    autoTimer: 0,
+    suppress: false,
   };
 
   function invoke(cmd, args) {
@@ -300,75 +315,182 @@
     var text = el.value;
     var pos = el.selectionStart;
     var start = pos;
-    while (start > 0 && /[A-Za-z0-9_$]/.test(text.charAt(start - 1))) start -= 1;
+    while (start > 0 && /[A-Za-z0-9_$`]/.test(text.charAt(start - 1))) start -= 1;
     return { word: text.slice(start, pos), start: start, end: pos };
   }
 
-  function openPopup() {
-    var e = els();
-    if (!e.source || langOf(state.path) !== 'hdl') return;
-    // 只有代码视图可见时才弹（Markdown 视图下 textarea 是隐藏的）。
-    if (e.pane && e.pane.classList.contains('hidden')) return;
-    var w = currentWord(e.source);
+  /* ---------- 自动联想（VS Code quickSuggestions 式） ---------- */
+  var KIND_RANK = {
+    Variable: 0, FormalArgument: 1, Parameter: 2, Instance: 3, Module: 4, Interface: 5,
+    Package: 6, Typedef: 7, macro: 8, system: 9, keyword: 10,
+  };
+  var KIND_GLYPH = {
+    Variable: 'v', FormalArgument: 'a', Parameter: 'p', Instance: 'i', Module: 'm',
+    Interface: 'n', Package: 'g', Typedef: 't', macro: '`', system: '$', keyword: 'k',
+  };
+
+  function kindRank(k) { var v = KIND_RANK[k]; return v == null ? 20 : v; }
+  function glyphOf(k) { return KIND_GLYPH[k] || '?'; }
+
+  /* 光标处处于什么词法状态：0=代码 1=行注释 2=块注释 3=字符串 */
+  function codeContext(text, pos) {
+    var i = 0;
+    var st = 0;
+    while (i < pos) {
+      var c = text.charAt(i);
+      var n = text.charAt(i + 1);
+      if (st === 0) {
+        if (c === '/' && n === '/') { st = 1; i += 2; continue; }
+        if (c === '/' && n === '*') { st = 2; i += 2; continue; }
+        if (c === '"') { st = 3; i += 1; continue; }
+      } else if (st === 1) {
+        if (c === '\n') st = 0;
+      } else if (st === 2) {
+        if (c === '*' && n === '/') { st = 0; i += 2; continue; }
+      } else if (st === 3) {
+        if (c === '\\') { i += 2; continue; }
+        if (c === '"') st = 0;
+      }
+      i += 1;
+    }
+    return st;
+  }
+
+  /* 是否该自动弹：有选区不弹、注释/字符串里不弹、只在单词字符后面弹 */
+  function shouldAuto(el) {
+    if (el.selectionStart !== el.selectionEnd) return false;
+    var pos = el.selectionStart;
+    if (codeContext(el.value, pos) !== 0) return false;
+    return /[A-Za-z_$`]/.test(el.value.charAt(pos - 1));
+  }
+
+  /* 候选池：AST 符号 > 宏 > 系统函数 > 关键字，同名先到先得 */
+  function buildPool() {
     var pool = [];
     var seen = {};
-    function push(name, kind, ty) {
+    function add(name, kind, ty) {
       if (!name || seen[name]) return;
-      if (w.word && name.toLowerCase().indexOf(w.word.toLowerCase()) !== 0) return;
       seen[name] = 1;
-      pool.push({ name: name, kind: kind, ty: ty || '' });
+      pool.push({ name: name, kind: kind, ty: ty || '', k: kindRank(kind) });
     }
-    for (var i = 0; i < state.symbols.length; i += 1) {
-      var s = state.symbols[i];
-      push(s.name, s.kind, s.ty);
+    var i;
+    for (i = 0; i < state.symbols.length; i += 1) {
+      add(state.symbols[i].name, state.symbols[i].kind, state.symbols[i].ty);
     }
-    for (var k = 0; k < KEYWORDS.length; k += 1) push(KEYWORDS[k], 'keyword', '');
-    if (!pool.length) { closePopup(); return; }
-    pool.sort(function (a, b) {
-      if (a.kind === 'keyword' && b.kind !== 'keyword') return 1;
-      if (b.kind === 'keyword' && a.kind !== 'keyword') return -1;
-      return a.name.localeCompare(b.name);
-    });
-    var rect = caretPos(e.source);
-    var pop = document.getElementById('slang-complete');
-    if (!pop) {
-      pop = document.createElement('div');
-      pop.id = 'slang-complete';
-      pop.className = 'slang-complete';
-      pop.addEventListener('mousedown', function (ev) {
-        ev.preventDefault();
-        var row = ev.target.closest ? ev.target.closest('.slang-item') : null;
-        if (row) acceptItem(parseInt(row.getAttribute('data-idx'), 10));
-      });
-      document.body.appendChild(pop);
+    for (i = 0; i < MACROS.length; i += 1) add(MACROS[i], 'macro');
+    for (i = 0; i < SYSTEM.length; i += 1) add(SYSTEM[i], 'system');
+    for (i = 0; i < KEYWORDS.length; i += 1) add(KEYWORDS[i], 'keyword');
+    return pool;
+  }
+
+  /* 打分：完全相同 > 前缀 > 驼峰缩写 > 子串；同分时短名字优先 */
+  function scoreOf(name, w) {
+    if (!w) return 100;
+    var n = name.toLowerCase();
+    if (n === w) return 1000;
+    if (n.indexOf(w) === 0) return 900 - Math.min(90, name.length);
+    var parts = name.split(/(?=[A-Z])|_/).filter(function (x) { return !!x; });
+    if (parts.length > 1) {
+      var abbr = parts.map(function (x) { return x.charAt(0).toLowerCase(); }).join('');
+      if (abbr.indexOf(w) === 0) return 700;
     }
+    var idx = n.indexOf(w);
+    if (idx > 0) return 500 - Math.min(200, idx * 10);
+    return 0;
+  }
+
+  function rank(pool, word) {
+    var w = String(word || '').toLowerCase();
+    var scored = [];
+    var i;
+    for (i = 0; i < pool.length; i += 1) {
+      var sc = scoreOf(pool[i].name, w);
+      if (sc <= 0) continue;
+      scored.push({ it: pool[i], s: sc - pool[i].k });
+    }
+    scored.sort(function (x, y) { return y.s - x.s; });
+    var out = [];
+    for (i = 0; i < scored.length; i += 1) out.push(scored[i].it);
+    return out;
+  }
+
+  function markHtml(name, word) {
+    var w = String(word || '').toLowerCase();
+    if (!w) return escapeHtml(name);
+    var i = name.toLowerCase().indexOf(w);
+    if (i < 0) return escapeHtml(name);
+    return escapeHtml(name.slice(0, i)) +
+      '<b>' + escapeHtml(name.slice(i, i + w.length)) + '</b>' +
+      escapeHtml(name.slice(i + w.length));
+  }
+
+  function rowsHtml(list, word) {
     var html = '';
-    for (var n = 0; n < pool.length && n < 120; n += 1) {
-      html += '<div class="slang-item' + (n === 0 ? ' is-active' : '') + '" data-idx="' + n + '">' +
-        '<span class="slang-kw">' + escapeHtml(pool[n].name) + '</span>' +
-        '<span class="slang-kind">' + escapeHtml(pool[n].kind) + '</span>' +
-        (pool[n].ty ? '<span class="slang-ty">' + escapeHtml(pool[n].ty) + '</span>' : '') + '</div>';
+    for (var i = 0; i < list.length; i += 1) {
+      var it = list[i];
+      html += '<div class="slang-item' + (i === 0 ? ' is-active' : '') +
+        '" data-idx="' + i + '" data-kind="' + escapeHtml(it.kind) + '">' +
+        '<span class="slang-kind">' + escapeHtml(glyphOf(it.kind)) + '</span>' +
+        '<span class="slang-kw">' + markHtml(it.name, word) + '</span>' +
+        (it.ty ? '<span class="slang-ty">' + escapeHtml(it.ty) + '</span>' : '') +
+        '</div>';
     }
-    pop.innerHTML = html;
-    var paneRect = e.source.getBoundingClientRect();
-    var caretTop = paneRect.top + rect.top;
-    // 光标滚出可视区时别弹，否则浮层会贴到屏幕外。
-    if (caretTop < paneRect.top - rect.height || caretTop > paneRect.bottom + rect.height) {
-      closePopup();
-      return;
-    }
-    var left = Math.max(8, Math.min(window.innerWidth - 340, paneRect.left + rect.left + 8));
+    return html;
+  }
+
+  function ensurePopup() {
+    var pop = document.getElementById('slang-complete');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'slang-complete';
+    pop.className = 'slang-complete hidden';
+    pop.addEventListener('mousedown', function (ev) {
+      ev.preventDefault();
+      var row = ev.target.closest ? ev.target.closest('.slang-item') : null;
+      if (row) acceptItem(parseInt(row.getAttribute('data-idx'), 10));
+    });
+    document.body.appendChild(pop);
+    return pop;
+  }
+
+  function placePopup(pop, el) {
+    var rect = caretPos(el);
+    var box = el.getBoundingClientRect();
+    var caretTop = box.top + rect.top;
+    var left = Math.max(8, Math.min(window.innerWidth - 340, box.left + rect.left + 8));
     var top = caretTop + rect.height + 2;
     var maxTop = window.innerHeight - 246;
     if (top > maxTop) top = caretTop - 238;
-    top = Math.max(8, Math.min(top, maxTop));
     pop.style.left = left + 'px';
-    pop.style.top = top + 'px';
+    pop.style.top = Math.max(8, Math.min(top, maxTop)) + 'px';
     pop.classList.remove('hidden');
-    state.popup = pop;
-    state.items = pool.slice(0, 120);
+  }
+
+  /* 输入变化时按新前缀重排，不重建位置以外的任何东西 */
+  function filterSuggest() {
+    var e = els();
+    if (!e.source) return;
+    var pop = document.getElementById('slang-complete');
+    if (!pop) return;
+    var w = currentWord(e.source);
+    var list = rank(state.all, w.word);
+    if (!list.length) { closePopup(); return; }
+    var show = list.slice(0, 120);
+    state.items = show;
     state.sel = 0;
     state.word = w;
+    pop.innerHTML = rowsHtml(show, w.word);
+    placePopup(pop, e.source);
+  }
+
+  function openSuggest(force) {
+    var e = els();
+    if (!e.source || langOf(state.path) !== 'hdl') return;
+    if (e.pane && e.pane.classList.contains('hidden')) return;
+    if (!force && !shouldAuto(e.source)) return;
+    state.all = buildPool();
+    ensurePopup();
+    filterSuggest();
   }
 
   function closePopup() {
@@ -395,6 +517,9 @@
     var caret = before.length + state.items[idx].name.length;
     e.source.setSelectionRange(caret, caret);
     e.source.dispatchEvent(new Event('input', { bubbles: true }));
+    // 插入后别被自己触发的 input 事件又弹一次
+    state.suppress = true;
+    setTimeout(function () { state.suppress = false; }, 200);
     closePopup();
   }
 
@@ -413,14 +538,28 @@
         if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSel(-1); return; }
         if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); acceptItem(state.sel); return; }
         if (ev.key === 'Escape') { ev.preventDefault(); closePopup(); return; }
+        if (ev.key === 'Backspace') { setTimeout(filterSuggest, 0); return; }
       }
       if (ev.key === ' ' && (ev.ctrlKey || ev.metaKey)) {
         ev.preventDefault();
-        openPopup();
+        openSuggest(true);
       }
     }, true);
     e.source.addEventListener('input', function () {
-      if (popupVisible()) closePopup();
+      if (state.suppress) { state.suppress = false; return; }
+      if (popupVisible()) {
+        // 还在往词里打字：就地过滤；打了空格/括号之类就收起来
+        if (/[A-Za-z0-9_$`]/.test(e.source.value.charAt(e.source.selectionStart - 1))) {
+          filterSuggest();
+          return;
+        }
+        closePopup();
+        return;
+      }
+      clearTimeout(state.autoTimer);
+      if (!shouldAuto(e.source)) return;
+      // 连打时不要每个字符都重排，停 130ms 再弹
+      state.autoTimer = setTimeout(function () { openSuggest(false); }, 100);
     });
     e.source.addEventListener('scroll', function () {
       var g = document.getElementById('slang-marks');
@@ -433,7 +572,9 @@
           if (line) marks[i].style.top = (padTop + (line - 1) * lh - e.source.scrollTop + lh * 0.22) + 'px';
         }
       }
-      closePopup();
+      var pop = document.getElementById('slang-complete');
+      if (pop && !pop.classList.contains('hidden')) placePopup(pop, e.source);
+      else closePopup();
     });
     document.addEventListener('mousedown', function (ev) {
       if (state.popup && !state.popup.contains(ev.target)) closePopup();
@@ -446,7 +587,8 @@
     schedule: schedule,
     runNow: function (path, text) { clearTimeout(state.timer); run(path, text); },
     clear: function () { state.diags = []; state.error = ''; state.path = ''; clearUi(); },
-    complete: openPopup,
+    complete: function () { openSuggest(true); },
+    suggest: openSuggest,
     diagnostics: function () { return state.diags.slice(); },
     symbols: function () { return state.symbols.slice(); },
     showProblems: showPanel,
