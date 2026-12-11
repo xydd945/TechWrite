@@ -444,6 +444,7 @@ const MARKDOWN_SKILL_NAME: &str = "techwriter-markdown";
 const OPERATIONS_SKILL_NAME: &str = "techwriter-operations";
 const PDF_SKILL_NAME: &str = "techwriter-pdf";
 const MEDIA_SKILL_NAME: &str = "techwriter-media";
+const EDA_SKILL_NAME: &str = "techwriter-eda";
 
 const TECHWRITER_MARKDOWN: &str = r#"---
 name: techwriter-markdown
@@ -582,6 +583,52 @@ TechWriter 随包提供 `pypdf` 和 `pdf_extract.py`，通过 shell/Python 调�
 - 不要安装新的 Python 包；使用随包 `pypdf`。
 "#;
 
+const TECHWRITER_EDA: &str = r#"---
+name: techwriter-eda
+description: 读取和理解 KiCad / EDA 工程。用户给 .kicad_sch、.kicad_pcb、.kicad_pro、.kicad_sym、.kicad_mod 或 .net 网表，问原理图/PCB/封装/网表内容，要做设计检查或写硬件文档时使用。
+---
+
+# KiCad / EDA 工程读取
+
+TechWriter 随包提供 `eda.py`，把 KiCad 文件解析成结构化摘要，不需要装 kicad-cli。
+
+## 找到工具
+环境变量 `TECHWRITER_AI_TOOLS` 指向工具目录：
+- PowerShell：`python "$env:TECHWRITER_AI_TOOLS\eda.py" "板子.kicad_pcb"`
+- bash：`python "$env:TECHWRITER_AI_TOOLS/eda.py" "board.kicad_pcb"`
+
+`--json` 输出给程序消费；`--limit N` 限制每张表的行数。
+
+## 支持的文件
+| 扩展名 | 内容 |
+| --- | --- |
+| .kicad_sch | 原理图：器件、位号、值、封装、DNP、网络标签、层次图 |
+| .kicad_pcb | PCB：层栈、板框尺寸、封装、焊盘、网络、走线长度、过孔 |
+| .kicad_pro | 工程设置 |
+| .kicad_sym | 符号库 |
+| .kicad_mod | 封装库 |
+| .net | 网表 |
+
+`.kicad_prl` 是编辑器本地视图状态，不用读。
+
+## 工作流
+1. 先 `ls` 摸清工程目录，KiCad 工程通常是同名的 .kicad_sch / .kicad_pcb / .kicad_pro 三件套。
+2. 先读 .kicad_pro 看整体，再按问题读 .kicad_sch 或 .kicad_pcb。
+3. 改设计前先读现状；报告里写位号、网络名、层名，不要只说「某个电阻」。
+4. 层次原理图按 `Sheetfile` 递归跟进子图。
+
+## 回答 EDA 问题时的习惯
+- 位号 + 值 + 封装一起报，例如 `U1 LM358（SOIC-8）`。
+- 网络名用反引号：`GND`、`SIG_OUT`。
+- 走线长度带单位，板框给 长×宽。
+- 设计检查先看：DNP 器件、单网络焊盘、未布线网络、超出板框的封装。
+
+## 注意
+- 不要安装 kicad 或 kicad-cli；用随包 eda.py。
+- 大板子用 `--limit` 分页，别一次打印上千行。
+- 解析失败时先确认是 KiCad 6+ 的 S-表达式格式（更老的 .sch 是另一种语法）。
+"#;
+
 const TECHWRITER_MEDIA: &str = r#"---
 name: techwriter-media
 description: 图片/截图识别。用户发图片、要读图表、看界面截图，或问 AI 能不能看图时使用。
@@ -605,7 +652,7 @@ description: 图片/截图识别。用户发图片、要读图表、看界面截
 - 不要修改图片；需要标注时让用户操作。
 "#;
 
-fn builtin_skills() -> [(&'static str, &'static str); 8] {
+fn builtin_skills() -> [(&'static str, &'static str); 9] {
     [
         (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
         (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
@@ -615,6 +662,7 @@ fn builtin_skills() -> [(&'static str, &'static str); 8] {
         (MEDIA_SKILL_NAME, TECHWRITER_MEDIA),
         (FPGA_SKILL_NAME, FPGA_DEVELOPMENT),
         (FPGA_VERIFICATION_NAME, FPGA_VERIFICATION),
+        (EDA_SKILL_NAME, TECHWRITER_EDA),
     ]
 }
 
