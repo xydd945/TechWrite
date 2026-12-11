@@ -47,6 +47,10 @@
     word: null,
     autoTimer: 0,
     suppress: false,
+    hoverTimer: 0,
+    hoverWord: '',
+    hoverX: 0,
+    hoverY: 0,
   };
 
   function invoke(cmd, args) {
@@ -528,10 +532,179 @@
     return !!(pop && !pop.classList.contains('hidden'));
   }
 
+  /* ---------- 悬停提示（VS Code 风格） ---------- */
+  var HOVER_DELAY = 380;
+  var KIND_COLOR = {
+    Variable: '#5b9bd5', FormalArgument: '#5b9bd5',
+    Parameter: '#c9973b', system: '#c9973b',
+    Instance: '#3f9e9e',
+    Module: '#5aa469', Interface: '#5aa469', Package: '#5aa469', Typedef: '#5aa469',
+    macro: '#a87bd0',
+  };
+  var DECL_KW = /\b(logic|wire|reg|bit|byte|shortint|int|integer|longint|real|realtime|time|string|typedef|struct|union|enum|module|interface|package|program|parameter|localparam|genvar|function|task)\b/;
+
+  /* 鼠标坐标 -> 字符位移：把 padding 和 scrollTop 都扣掉再按格宽/行高反算 */
+  function posFromPoint(el, clientX, clientY) {
+    var cs = getComputedStyle(el);
+    var box = el.getBoundingClientRect();
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padT = parseFloat(cs.paddingTop) || 0;
+    var lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 14) * 1.75;
+    var cw = charWidth(el) || 8;
+    var x = clientX - box.left - padL;
+    var y = clientY - box.top - padT + el.scrollTop;
+    if (x < -8 || y < 0) return -1;
+    var lines = el.value.split('\n');
+    var line = Math.floor(y / lh);
+    if (line >= lines.length) return -1;
+    var col = Math.max(0, Math.min(Math.round(x / cw), lines[line].length));
+    var start = 0;
+    for (var i = 0; i < line; i += 1) start += lines[i].length + 1;
+    return start + col;
+  }
+
+  function wordAt(text, pos) {
+    var ch = /[A-Za-z0-9_$]/;
+    if (!text || pos < 0 || pos > text.length) return '';
+    var s = pos;
+    var e = pos;
+    while (s > 0 && ch.test(text.charAt(s - 1))) s -= 1;
+    while (e < text.length && ch.test(text.charAt(e))) e += 1;
+    return text.slice(s, e);
+  }
+
+  /* 声明上方的行注释：允许跳过 struct/module 这类开括号行，最多向上 8 行 */
+  function docAbove(lines, i) {
+    var out = [];
+    for (var k = i - 1; k >= 0 && k >= i - 8; k -= 1) {
+      var t = lines[k].trim();
+      if (!/^\/\//.test(t)) {
+        if (out.length) break;
+        continue;
+      }
+      out.unshift(t.replace(/^\/\/\s?/, ''));
+      if (out.length >= 3) break;
+    }
+    return out.filter(function (v) { return v && !/^[=\-\u2500\u2501\u2014*]{3,}$/.test(v); });
+  }
+
+  /* 符号表只到顶层声明，struct 成员靠声明行反推种类 */
+  function kindFromDecl(text) {
+    if (/\b(parameter|localparam)\b/.test(text)) return 'Parameter';
+    if (/\b(typedef|struct|union|enum)\b/.test(text)) return 'Typedef';
+    if (/\b(module|interface|package|program)\b/.test(text)) return 'Module';
+    return 'Variable';
+  }
+
+  /* 在源码里找这个名字的声明行（跳过纯注释行，要求含声明关键字） */
+  function declOf(name, text) {
+    if (!name) return null;
+    var lines = String(text || '').split('\n');
+    var esc = name.replace(/[$]/g, '\\$&');
+    var re = new RegExp('(^|[^A-Za-z0-9_$])' + esc + '([^A-Za-z0-9_$]|$)');
+    for (var i = 0; i < lines.length; i += 1) {
+      var ln = lines[i];
+      if (/^\s*\/\//.test(ln)) continue;
+      if (!re.test(ln)) continue;
+      if (!DECL_KW.test(ln)) continue;
+      return { line: i + 1, text: ln.trim().replace(/\s+/g, ' '), doc: docAbove(lines, i) };
+    }
+    return null;
+  }
+
+  function hoverInfo(name, text) {
+    var list = state.symbols || [];
+    var sym = null;
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && list[i].name === name) { sym = list[i]; break; }
+    }
+    var decl = declOf(name, text);
+    if (!sym && !decl) return null;
+    var kind = sym ? sym.kind : (decl ? kindFromDecl(decl.text) : 'Identifier');
+    return { name: name, kind: kind, ty: sym ? (sym.ty || '') : '', decl: decl };
+  }
+
+  function hoverHtml(info) {
+    var code = info.decl ? info.decl.text : (info.ty ? info.ty + ' ' + info.name : info.name);
+    var color = KIND_COLOR[info.kind] || 'var(--ink-faint)';
+    var h = '<div class="slang-hover-head">' +
+      '<span class="slang-kind" style="--kc:' + color + '">' + escapeHtml(glyphOf(info.kind)) + '</span>' +
+      '<span class="slang-hover-kind">' + escapeHtml(info.kind) + '</span>' +
+      (info.decl ? '<span class="slang-hover-line">第 ' + info.decl.line + ' 行</span>' : '') +
+      '</div>' +
+      '<div class="slang-hover-code">' + escapeHtml(code) + '</div>';
+    if (info.decl && info.decl.doc.length) {
+      h += '<div class="slang-hover-doc">' + info.decl.doc.map(escapeHtml).join('<br>') + '</div>';
+    }
+    return h;
+  }
+
+  function ensureHover() {
+    var node = document.getElementById('slang-hover');
+    if (node) return node;
+    node = document.createElement('div');
+    node.id = 'slang-hover';
+    node.className = 'slang-hover hidden';
+    document.body.appendChild(node);
+    return node;
+  }
+
+  function placeHover(node, x, y) {
+    var pad = 14;
+    var w = node.offsetWidth || 260;
+    var h = node.offsetHeight || 70;
+    var left = x + pad;
+    var top = y + pad;
+    if (left + w > window.innerWidth - 10) left = x - w - pad;
+    if (top + h > window.innerHeight - 10) top = y - h - pad;
+    node.style.left = Math.max(8, left) + 'px';
+    node.style.top = Math.max(8, top) + 'px';
+  }
+
+  function showHoverAt(name, x, y) {
+    var e = els();
+    if (!e.source || langOf(state.path) !== 'hdl') return;
+    if (popupVisible()) return;
+    var info = hoverInfo(name, e.source.value);
+    if (!info) { hideHover(); return; }
+    var node = ensureHover();
+    node.innerHTML = hoverHtml(info);
+    node.classList.remove('hidden');
+    placeHover(node, x, y);
+  }
+
+  function hideHover() {
+    clearTimeout(state.hoverTimer);
+    state.hoverWord = '';
+    var node = document.getElementById('slang-hover');
+    if (node) node.classList.add('hidden');
+  }
+
+  function onHoverMove(ev) {
+    var e = els();
+    if (!e.source || langOf(state.path) !== 'hdl') return;
+    if (popupVisible()) { hideHover(); return; }
+    var pos = posFromPoint(e.source, ev.clientX, ev.clientY);
+    if (pos < 0) { hideHover(); return; }
+    var name = wordAt(e.source.value, pos) || wordAt(e.source.value, pos - 1);
+    if (!name) { hideHover(); return; }
+    if (name === state.hoverWord) return;
+    clearTimeout(state.hoverTimer);
+    state.hoverWord = name;
+    state.hoverX = ev.clientX;
+    state.hoverY = ev.clientY;
+    state.hoverTimer = setTimeout(function () {
+      showHoverAt(state.hoverWord, state.hoverX, state.hoverY);
+    }, HOVER_DELAY);
+  }
+
   /* ---------- 事件 ---------- */
   function bind() {
     var e = els();
     if (!e.source) return;
+    e.source.addEventListener('mousemove', onHoverMove);
+    e.source.addEventListener('mouseleave', hideHover);
+    e.source.addEventListener('mousedown', hideHover);
     e.source.addEventListener('keydown', function (ev) {
       if (popupVisible()) {
         if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSel(1); return; }
@@ -589,6 +762,8 @@
     clear: function () { state.diags = []; state.error = ''; state.path = ''; clearUi(); },
     complete: function () { openSuggest(true); },
     suggest: openSuggest,
+    hover: showHoverAt,
+    hideHover: hideHover,
     diagnostics: function () { return state.diags.slice(); },
     symbols: function () { return state.symbols.slice(); },
     showProblems: showPanel,
