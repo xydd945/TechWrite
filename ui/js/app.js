@@ -265,7 +265,13 @@
   }
 
   doc.addEventListener('input', function (event) {
-    if (!event.data || event.data !== '}') return;
+    var ch = event.data;
+    /* 敲下闭合符号就地把公式渲染掉：渲染视图是 contenteditable，Markdown 管线不会
+       再跑一遍，不这么做用户只会看到一串 $y=a_b$ 字面量。 */
+    if (ch === '$' && SF.math && SF.math.liveConvertAtCaret) {
+      SF.math.liveConvertAtCaret();
+    }
+    if (!ch || ch !== '}') return;
     setTimeout(convertLiveFigureRef, 0);
   });
 

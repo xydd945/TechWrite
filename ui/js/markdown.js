@@ -1422,6 +1422,12 @@ window.SF.markdown = (function () {
       service.use(turndownPluginGfm.gfm);
     }
 
+    /* 删除线：turndown 自带的 strikethrough 规则输出单波浪（~x~），而本仓库单波浪
+       是下标语法，存一次「~~删除~~」再打开就变成 H<sub> 那样的下标。这里显式用双波浪。 */
+    service.addRule('sfStrikethrough', {
+      filter: ['del', 's', 'strike'],
+      replacement: function (content) { return '~~' + content + '~~'; }
+    });
     service.addRule('sfSubscript', {
       filter: 'sub',
       replacement: function (content) { return '~' + content + '~'; }

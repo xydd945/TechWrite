@@ -105,6 +105,68 @@ window.SF.math = (function () {
 
   /* 把文本节点里的公式就地换成 <span class="sf-math">：渲染视图（contenteditable）
      里直接敲 $...$ 时不会走 Markdown 解析，只有靠这里补上。 */
+  /* 渲染视图里刚敲完一个公式就把它变成已渲染的 span。
+     两条硬约束（都是实测踩出来的）：
+       1) 只能保留原来的文本节点当尾部，不能 replaceChild —— 换掉节点等于换掉光标落点，
+          紧接着输入的字符会全部丢失；
+       2) 尾部文本节点不能是空的 —— Chromium 会把空文本节点从可编辑区里清掉，
+          选区跟着一起失效。所以 after 为空时留一个空格。 */
+  function liveConvertAtCaret() {
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return null;
+    var node = sel.anchorNode;
+    var off = sel.anchorOffset;
+    if (!node || node.nodeType !== 3) return null;
+    var host = node.parentNode;
+    while (host && host.nodeType === 1 && !host.isContentEditable &&
+      !host.hasAttribute('contenteditable')) host = host.parentNode;
+    if (!host || host.nodeType !== 1) return null;
+    var text = node.nodeValue || '';
+    var head = text.slice(0, off);
+    var re = new RegExp(CHUNK_RE.source, 'g');
+    var m;
+    var hit = null;
+    while ((m = re.exec(head))) { if (!m[1]) hit = m; }
+    if (!hit) return null;
+    var start = hit.index;
+    var end = start + hit[0].length;
+    if (end !== off) return null;
+    var tex;
+    var display;
+    if (hit[2]) { tex = hit[0].slice(2, -2); display = true; }
+    else if (hit[3]) { tex = hit[0].slice(2, -2); display = true; }
+    else if (hit[4]) { tex = hit[0].slice(2, -2); display = false; }
+    else { tex = hit[0].slice(1, -1); display = false; }
+    if (!tex.trim()) return null;
+    /* 开头的 $ 被反斜杠转义（\$）时不算公式起始。 */
+    if (start > 0 && text.charAt(start - 1) === '\\') return null;
+    var parent = node.parentNode;
+    if (!parent) return null;
+    var span = document.createElement('span');
+    span.className = MATH_CLASS;
+    span.setAttribute('contenteditable', 'false');
+    span.setAttribute('data-tex', encodeTex(tex.trim()));
+    if (display) span.setAttribute('data-display', '1');
+    var before = text.slice(0, start);
+    parent.insertBefore(span, node);
+    if (before) parent.insertBefore(document.createTextNode(before), span);
+    node.nodeValue = text.slice(end) || ' ';
+    renderOne(span);
+    function place() {
+      try {
+        var r = document.createRange();
+        r.setStart(node, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      } catch (err) { /* 选区不可设就让浏览器自己收尾 */ }
+    }
+    place();
+    /* 浏览器在 input 事件结束后可能再重置一次选区，下一帧补一次。 */
+    if (window.requestAnimationFrame) window.requestAnimationFrame(place);
+    return tex.trim();
+  }
+
   function normalizeTextNode(node) {
     var text = node.nodeValue || '';
     if (text.indexOf('$') < 0 && text.indexOf('\\(') < 0 && text.indexOf('\\[') < 0) return 0;
@@ -167,6 +229,7 @@ window.SF.math = (function () {
   return {
     protect: protect,
     normalizeIn: normalizeIn,
+    liveConvertAtCaret: liveConvertAtCaret,
     renderIn: renderIn,
     renderOne: renderOne,
     hasMath: hasMath,
