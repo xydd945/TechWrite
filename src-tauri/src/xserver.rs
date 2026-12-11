@@ -182,10 +182,18 @@ fn adopt_external_enabled() -> bool {
     !matches!(std::env::var("TECHWRITER_XSERVER_ADOPT"), Ok(v) if v.trim() == "0")
 }
 
+/// GUI 进程拉控制台子程序会新分配黑窗，统一带 CREATE_NO_WINDOW。
+#[cfg(windows)]
+fn quiet(mut cmd: Command) -> Command {
+    use std::os::windows::process::CommandExt as _;
+    cmd.creation_flags(0x0800_0000);
+    cmd
+}
+
 /// 事件循环里读端口占用进程：`netstat -ano -p tcp`。
 #[cfg(windows)]
 fn port_owner_pid(port: u16) -> Option<u32> {
-    let out = Command::new("netstat").args(["-ano", "-p", "tcp"]).output().ok()?;
+    let out = quiet(Command::new("netstat")).args(["-ano", "-p", "tcp"]).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines() {
         let cols: Vec<&str> = line.split_whitespace().collect();
@@ -213,7 +221,7 @@ fn port_owner_pid(_port: u16) -> Option<u32> {
 /// 端口占用进程的镜像名（`tasklist` CSV 的第一列）。
 #[cfg(windows)]
 fn image_name(pid: u32) -> Option<String> {
-    let out = Command::new("tasklist")
+    let out = quiet(Command::new("tasklist"))
         .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
         .output()
         .ok()?;
@@ -236,7 +244,7 @@ fn is_vcxsrv(pid: u32) -> bool {
 
 #[cfg(windows)]
 fn kill_pid(pid: u32) {
-    let _ = Command::new("taskkill")
+    let _ = quiet(Command::new("taskkill"))
         .args(["/PID", &pid.to_string(), "/F"])
         .output();
 }

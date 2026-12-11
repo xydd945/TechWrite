@@ -7,6 +7,19 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+/// GUI 进程（无控制台）拉起控制台子程序时会新分配一个黑窗，
+/// 统一带 CREATE_NO_WINDOW，否则每敲一次代码就闪一次 cmd。
+fn hidden(exe: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(exe);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    cmd
+}
+
 #[derive(Serialize, Clone, Debug)]
 pub struct SlangDiag {
     pub severity: String,
@@ -82,13 +95,23 @@ fn resolve_tool(tool: Option<&str>) -> Option<PathBuf> {
             dir = d.parent().map(|p| p.to_path_buf());
         }
     }
-    let exe = if cfg!(windows) { "slang.exe" } else { "slang" };
-    Command::new(exe)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|_| PathBuf::from(exe))
+    from_path()
+}
+
+/// PATH 探测结果缓存：只跑一次 `slang --version`，避免每次诊断都多起一个进程。
+fn from_path() -> Option<PathBuf> {
+    static CACHE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let exe = if cfg!(windows) { "slang.exe" } else { "slang" };
+            hidden(Path::new(exe))
+                .arg("--version")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|_| PathBuf::from(exe))
+        })
+        .clone()
 }
 
 fn temp_file(path: &str) -> PathBuf {
@@ -110,7 +133,7 @@ fn run(tool: &Path, flag: &str, path: &str, content: &str) -> Result<String, Str
     let tmp = temp_file(path);
     std::fs::write(&tmp, content.as_bytes()).map_err(|e| format!("写临时文件失败: {}", e))?;
     // 编辑器里打开的常是 package / 片段，没有顶层模块是常态，别报噪音。
-    let out = Command::new(tool)
+    let out = hidden(tool)
         .arg(flag)
         .arg("-")
         .arg("-Wno-missing-top")
