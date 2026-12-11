@@ -55,7 +55,7 @@ Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath
 Get-FileHash .\TechWriter_1.36.0_x64-setup.exe, .\TechWriter_1.36.0_x64-portable.zip -Algorithm SHA256
 ```
 
-发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.36.0>
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.36.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.36.0>（同一组三个资产，字节数与上面一致）
 
 > **发布页自 v1.36.0 起只保留最新版。** 2026-12-11 已清空此前全部 release 与 tag（2 个 release + 101 个 tag），历史提交仍在 `main` 的 git log 中，需要时用 `git tag <名字> <sha>` 重建再 `git push origin <名字>`。
 
