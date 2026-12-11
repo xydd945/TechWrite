@@ -1,5 +1,15 @@
 # 变更记录
 
+## 未发布 · 编辑区标签条可拖入其它面板组
+
+### 新增
+
+- 编辑区组的 dockview 标题条被整条隐藏，面板标签没有可抓的地方，导致它拖不进别的组。现在 `#editor-tabstrip` 自己充当拖拽源（指针位移过 6px 才起拖，`#btn-tab-new` / `#btn-tab-close` / `#tab-more` 三个按钮不参与），拖动时 `body.editor-pane-dragging` 给抓取光标，指针所在的组加 `.editor-drop-target` 高亮，松手调用 `panel.api.moveTo({ group, position: 'center' })` 把编辑区并入该组。
+
+### 已知限制
+
+- 只支持「并入成标签」（center），不支持拖到组的左/右/上/下边缘分栏——dockview 的边缘投放要走它内部的 `DropLocation` 判定，这版没接。
+
 ## 未发布 · 编辑区补上关闭 ×
 
 ### 修复

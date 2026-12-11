@@ -3135,6 +3135,10 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{top:var(--editor-t
 body.dock-mode .editor-tabstrip .tab-pane-close{display:flex}
 .editor-tabstrip .tab-pane-close:hover{background:var(--accent-bg);color:var(--accent)}
 .editor-tabstrip .tab-pane-close svg{width:16px;height:16px}
+/* 编辑区标签条当拖拽源时的反馈：抓取光标 + 落点组高亮 */
+body.editor-pane-dragging,body.editor-pane-dragging #editor-tabstrip{cursor:grabbing}
+body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing}
+.dv-groupview.editor-drop-target{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-bg)}
 .editor-tabstrip .tab-more svg{width:13px;height:13px;display:block}
 .editor-tabstrip .tab-more:hover{background:var(--accent-bg);color:var(--accent)}
 .editor-tabstrip .tab-more.hidden{display:none}

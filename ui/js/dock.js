@@ -2263,9 +2263,90 @@ window.SF.dock = (function () {
     });
   }
 
+  /* 编辑区组的 dockview 标题条被整条隐藏，面板标签没有可抓的地方，
+     所以让 #editor-tabstrip 自己当拖拽源：拖动超过阈值后跟随指针，
+     松手落在哪个组，就把编辑区面板 moveTo 过去（作为标签并入该组）。
+     这是 B 方案的落地——保持一行，不把标题条放回来。 */
+  var editorDrag = null;
+
+  function groupAtPoint(x, y) {
+    var api = state.api;
+    if (!api) return null;
+    var groups = api.groups || [];
+    for (var i = 0; i < groups.length; i += 1) {
+      var el = groups[i] && groups[i].element;
+      if (!el) continue;
+      var r = el.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return groups[i];
+    }
+    return null;
+  }
+
+  function clearDropTarget() {
+    var marked = document.querySelectorAll('.editor-drop-target');
+    for (var i = 0; i < marked.length; i += 1) marked[i].classList.remove('editor-drop-target');
+  }
+
+  function endEditorDrag() {
+    editorDrag = null;
+    document.body.classList.remove('editor-pane-dragging');
+    clearDropTarget();
+  }
+
+  function bindEditorPaneDrag() {
+    var strip = document.getElementById('editor-tabstrip');
+    if (!strip || strip.dataset.dragBound === '1') return;
+    strip.dataset.dragBound = '1';
+
+    strip.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      if (e.target.closest('#btn-tab-new, #btn-tab-close, #tab-more')) return;
+      var panel = panelOf('editor');
+      if (!panel) return;
+      editorDrag = { x: e.clientX, y: e.clientY, started: false, panel: panel, pid: e.pointerId };
+    });
+
+    window.addEventListener('pointermove', function (e) {
+      var d = editorDrag;
+      if (!d || e.pointerId !== d.pid) return;
+      if (!d.started) {
+        if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 6) return;
+        d.started = true;
+        document.body.classList.add('editor-pane-dragging');
+      }
+      clearDropTarget();
+      var g = groupAtPoint(e.clientX, e.clientY);
+      var own = d.panel.group && d.panel.group.id;
+      if (g && g.element && g.id !== own) g.element.classList.add('editor-drop-target');
+    });
+
+    window.addEventListener('pointerup', function (e) {
+      var d = editorDrag;
+      if (!d) return;
+      var started = d.started;
+      var g = started ? groupAtPoint(e.clientX, e.clientY) : null;
+      var own = d.panel.group && d.panel.group.id;
+      endEditorDrag();
+      if (!g || g.id === own) return;
+      try {
+        d.panel.api.moveTo({ group: g, position: 'center' });
+        syncEditorHeader();
+        updateToolbar();
+        scheduleSave(SAVE_DEBOUNCE);
+        toast('已把「编辑区」并入该面板组');
+      } catch (err) { warn('拖动编辑区失败', err); }
+    }, true);
+
+    window.addEventListener('pointercancel', function (e) {
+      if (!editorDrag || e.pointerId !== editorDrag.pid) return;
+      endEditorDrag();
+    });
+  }
+
   function init() {
     bindToggle();
     bindEditorPaneClose();
+    bindEditorPaneDrag();
     /* 拉 sash 的拖拽起止（捕获阶段，dockview 自己的监听不受影响） */
     document.addEventListener('pointerdown', beginSashDrag, true);
     document.addEventListener('mousedown', function (e) { if (!state.sashDragging) beginSashDrag(e); }, true);
