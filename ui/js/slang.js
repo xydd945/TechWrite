@@ -596,18 +596,28 @@
     return 'Variable';
   }
 
-  /* 在源码里找这个名字的声明行（跳过纯注释行，要求含声明关键字） */
+  /* 在源码里找这个名字的声明行。
+     内置类型靠 DECL_KW，自定义类型（spi_ctrl_t ctrl_q;）与 typedef 收尾（} bus_state_e;）
+     靠形状匹配；assign 与连续赋值行显式排除，避免把用法当成声明。 */
   function declOf(name, text) {
     if (!name) return null;
     var lines = String(text || '').split('\n');
     var esc = name.replace(/[$]/g, '\\$&');
-    var re = new RegExp('(^|[^A-Za-z0-9_$])' + esc + '([^A-Za-z0-9_$]|$)');
+    var use = new RegExp('(^|[^A-Za-z0-9_$])' + esc + '([^A-Za-z0-9_$]|$)');
+    var typeDecl = new RegExp('^\\s*[A-Za-z_][A-Za-z0-9_$]*(?:\\s*::\\s*[A-Za-z_][A-Za-z0-9_$]*)*(?:\\s*\\[[^\\]]*\\])*\\s+' + esc + '\\s*(?:=|;|,|\\[)');
+    var braceDecl = new RegExp('^\\s*\\}\\s*' + esc + '\\s*;');
     for (var i = 0; i < lines.length; i += 1) {
       var ln = lines[i];
       if (/^\s*\/\//.test(ln)) continue;
-      if (!re.test(ln)) continue;
-      if (!DECL_KW.test(ln)) continue;
-      return { line: i + 1, text: ln.trim().replace(/\s+/g, ' '), doc: docAbove(lines, i) };
+      if (/^\s*assign\b/.test(ln)) continue;
+      if (!use.test(ln)) continue;
+      if (!(typeDecl.test(ln) || braceDecl.test(ln) || DECL_KW.test(ln))) continue;
+      var doc = docAbove(lines, i);
+      if (!doc.length) {
+        var tail = /\/\/\s*(.+)$/.exec(ln);
+        if (tail) doc = [tail[1].trim()];
+      }
+      return { line: i + 1, text: ln.trim().replace(/\s+/g, ' '), doc: doc };
     }
     return null;
   }

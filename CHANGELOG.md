@@ -18,6 +18,8 @@
   - 声明文本从源码取（`logic [31:0] rx_data;`），注释取声明上方的 `//` 块；struct 成员自己没注释时，向上够到 `typedef` 上方的说明。
   - 符号表（slang AST）只到模块 / 类型这一层，struct 成员靠声明行反推种类（parameter → 参数、typedef/struct → 类型、module → 模块、其余 → 变量），徽章配色与补全列表一致。
   - 补全浮层开着时不弹；移开鼠标、点击、滚动、切文件立即消失，浮层不拦截鼠标事件。
+  - 声明行识别覆盖内置类型、自定义类型（`spi_ctrl_t ctrl_q;`）和 typedef 收尾（`} bus_state_e;`）；上方没有独立注释时退回用行尾 `//` 说明。
+  - 附带 `docs/example/语言服务测试-补全与悬停.sv`：一份 0 错误的 SPI 主控示例，覆盖 package / enum / struct / interface / modport / 参数 / 自动函数 / 位宽数组 / 块注释与字符串，用来手工验证补全与悬停。
 - 只对代码视图的 HDL 文件生效：Markdown 文档、预览、其他语言文件不受影响，切换文档即清空标记。
 
 ### 实现
