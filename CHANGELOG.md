@@ -2,6 +2,14 @@
 
 ## v1.38.0 · 2026-12-11 ZiroEDA 本地化 / 面板标签右键 / AI 工程桥
 
+### 移除
+- ZiroEDA 自带的两处客服入口：右下角「与我们聊天」浮窗（`.ze-chat-handle`，可拖动的气泡按钮）
+  和帮助菜单里的 **Support Chat** 项。两者都在 EDA 页面内部，不是本应用的代码。
+  iframe 与宿主同源，所以加载完成时往 EDA 文档注入一条 `data-techwriter="strip-chat"` 样式
+  隐藏浮窗 / 关闭钮 / 聊天面板，再用 `MutationObserver` 兜住菜单动态渲染
+  （菜单项由 ZiroEDA 内部开关条件渲染，SPA 每次重绘都会重建节点）。
+  跨域版做不到这一步，这也是本地化之后才补的。
+
 ### 新增
 - 「工具」组新增 **ZiroEDA 面板**：浏览器版 KiCad 10，原理图、PCB、符号库、封装库都在应用内打开。
   - **产物随应用打包**，默认离线跑：`vendor/ziroeda/index.html`，不联网、无账号、无云同步。

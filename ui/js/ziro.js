@@ -23,6 +23,7 @@ window.SF.ziro = (function () {
 
   var $ = function (id) { return document.getElementById(id); };
   var el = {};
+  var lastStrippedDoc = null;
   var timer = 0;
   var state = { url: '', label: '', loading: false, opened: false };
 
@@ -51,6 +52,42 @@ window.SF.ziro = (function () {
   }
 
   /* ---------- 打开一个站点 URL ---------- */
+  /* ZiroEDA 自带右下角「与我们聊天」浮窗（.ze-chat-handle）和帮助菜单里的
+     Support Chat 项。这套客服入口对本应用没用，同源可以直接抹掉：
+     注入一条只在 iframe 文档内生效的样式，再用 MutationObserver 兜住动态
+     渲染出来的菜单项（SPA 每次重绘都会重建菜单节点）。 */
+  function stripChat() {
+    var doc = null;
+    try { doc = el.frame && el.frame.contentDocument; } catch (err) { doc = null; }
+    if (!doc || doc === lastStrippedDoc) return;
+    lastStrippedDoc = doc;
+
+    var style = doc.createElement('style');
+    style.setAttribute('data-techwriter', 'strip-chat');
+    style.textContent = '.ze-chat-handle,.ze-chat-close,.ze-chat-frame{display:none!important}';
+    (doc.head || doc.documentElement).appendChild(style);
+
+    function hideItems() {
+      var nodes;
+      try { nodes = doc.querySelectorAll('li,button,[role="menuitem"]'); } catch (err) { return; }
+      for (var i = 0; i < nodes.length; i += 1) {
+        var text = nodes[i].textContent || '';
+        if (text.length < 40 && /Support Chat|与我们聊天/i.test(text)) {
+          nodes[i].style.display = 'none';
+        }
+      }
+    }
+    hideItems();
+
+    if (doc.body && doc.defaultView && doc.defaultView.MutationObserver) {
+      var pending = 0;
+      new doc.defaultView.MutationObserver(function () {
+        if (pending) return;
+        pending = setTimeout(function () { pending = 0; hideItems(); }, 120);
+      }).observe(doc.body, { childList: true, subtree: true });
+    }
+  }
+
   function open(url, label) {
     if (!url) return false;
     state.url = url;
@@ -180,6 +217,7 @@ window.SF.ziro = (function () {
         clearTimeout(timer);
         state.loading = false;
         showFrame();
+        stripChat();
       });
     }
 
