@@ -1,5 +1,20 @@
 # 变更记录
 
+## v1.39.0 · 2026-12-11 命名布局方案
+
+### 新增
+
+- 「布局 → 保存当前布局…」把当前面板分布存成命名方案：面板分组、组内标签顺序、活动标签、左右与上下尺寸、浮动窗口位置、已关闭的面板、最大化组，整份快照一起存。同名再存即覆盖原方案。
+- 「布局 → 我的布局」列出所有已保存方案，点击切换；子项右键删除。切换后与保存时逐项一致——实测关掉的面板仍保持关闭，分组结构不变。
+- 存储位置 `localStorage['sf-desk-dock-layouts']`，与其它设置键同域同生命周期，结构为 `{ version: 1, items: [{ id, name, savedAt, rec }] }`。
+- 命名用自绘弹层（`SF.dock.promptName`），不走 `window.prompt`——WebView2 里后者会阻塞渲染进程，连 CDP 都拿不到回执。
+- 新增 API：`SF.dock.saveLayoutAs(name)` / `applyCustom(id)` / `deleteCustom(id)` / `listCustoms()` / `promptName(title, initial, onOk)`。
+
+### 变更
+
+- `writeLayout` 里构造布局记录的一段抽成 `collectRecord()`，命名方案与自动落盘共用同一份结构，避免两套序列化各自漂移。
+- 停靠工具条上的「预设 ▾」菜单保留但界面上已不可见（`#dock-tools` 被「内容全部进菜单栏」的规则隐藏），命名布局的入口统一放在菜单栏「布局」下。
+
 ## v1.38.4 · 2026-12-11 右键菜单不再叠弹
 
 ### 修复

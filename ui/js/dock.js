@@ -24,6 +24,7 @@ window.SF.dock = (function () {
   var LAYOUT_KEY = 'sf-desk-dock-layout';
   var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
   var ENABLED_KEY = 'sf-desk-dock-enabled';
+  var CUSTOM_KEY = 'sf-desk-dock-layouts';   /* 用户命名的布局方案集合 */
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
   var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
   var DOCK_TOP = 40;              /* 顶部 chrome = 单行 titlebar 40px，与 ui/css/app.css 的 --chrome-h 同源（改则同改）；实际落点以 dockArea() 量测为准 */
@@ -137,6 +138,7 @@ window.SF.dock = (function () {
     dragging: false,
     sashDragging: false,
     preset: 'writing',
+    custom: '',
     hidden: {},
     maximized: null,
     origins: [],
@@ -592,14 +594,11 @@ window.SF.dock = (function () {
   /* 只在写入时调用一次 toJSON，且运行在宏任务里（H3）。
      DEF-02：拖拽/缩放进行中永不落盘 —— 拖拽前（mousedown/激活）排下的 300ms 保存可能恰好在
      drop 前触发，这里再兜一层；force=true 仅供退出/卸载时的同步 flush 使用。 */
-  function writeLayout(force) {
-    if (!state.active || !state.api) return false;
-    if (state.dragging && !force) {
-      state.dirty = true;
-      return false;
-    }
+  /* 构造一份布局记录（不落盘）。writeLayout 与「保存命名布局」共用。 */
+  function collectRecord() {
+    if (!state.active || !state.api) return null;
     var json = null;
-    try { json = state.api.toJSON(); } catch (err) { warn('toJSON 失败', err); return false; }
+    try { json = state.api.toJSON(); } catch (err) { warn('toJSON 失败', err); return null; }
     state.stats.toJSON += 1;
     var floats = (json.floatingGroups || []).map(function (item) {
       var pos = (item && item.position) || {};
@@ -607,7 +606,7 @@ window.SF.dock = (function () {
       return { id: view || '', x: Math.round(Number(pos.left) || 0), y: Math.round(Number(pos.top) || 0), w: Math.round(Number(pos.width) || 0), h: Math.round(Number(pos.height) || 0) };
     });
     var hidden = Object.keys(state.hidden).filter(function (id) { return !panelOf(id); }).sort();
-    var rec = {
+    return {
       v: SCHEMA,
       preset: state.preset,
       savedAt: Date.now(),
@@ -616,6 +615,16 @@ window.SF.dock = (function () {
       hidden: hidden,
       maximized: state.maximized || null
     };
+  }
+
+  function writeLayout(force) {
+    if (!state.active || !state.api) return false;
+    if (state.dragging && !force) {
+      state.dirty = true;
+      return false;
+    }
+    var rec = collectRecord();
+    if (!rec) return false;
     try {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(rec));
       state.stats.saves += 1;
@@ -1007,15 +1016,134 @@ window.SF.dock = (function () {
       var item = document.createElement('button');
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', state.preset === key ? 'true' : 'false');
+      item.setAttribute('aria-checked', state.preset === key && !state.custom ? 'true' : 'false');
       item.setAttribute('data-preset', key);
       item.textContent = preset.label;
       item.addEventListener('click', function () {
+        state.custom = '';
         closeMenus();
         applyPreset(key);
       });
       menu.appendChild(item);
     });
+
+    /* 用户命名的布局方案：与应用内置预设并列，环境变量不冲突 */
+    var customs = readCustoms();
+    if (customs.length) {
+      var sep = document.createElement('div');
+      sep.className = 'dock-menu-sep';
+      sep.setAttribute('role', 'separator');
+      menu.appendChild(sep);
+      customs.forEach(function (it) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('role', 'menuitemradio');
+        btn.setAttribute('aria-checked', state.custom === it.id ? 'true' : 'false');
+        btn.setAttribute('data-custom', it.id);
+        var label = document.createElement('span');
+        label.className = 'dock-menu-name';
+        label.textContent = it.name;
+        btn.appendChild(label);
+        var del = document.createElement('span');
+        del.className = 'dock-menu-x';
+        del.setAttribute('role', 'button');
+        del.setAttribute('aria-label', '删除布局 ' + it.name);
+        del.textContent = '×';
+        del.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeMenus();
+          deleteCustom(it.id);
+        });
+        btn.appendChild(del);
+        btn.addEventListener('click', function () {
+          closeMenus();
+          applyCustom(it.id);
+        });
+        menu.appendChild(btn);
+      });
+    }
+
+    var saveItem = document.createElement('button');
+    saveItem.type = 'button';
+    saveItem.setAttribute('role', 'menuitem');
+    saveItem.className = 'dock-menu-save';
+    saveItem.textContent = '保存当前布局…';
+    saveItem.addEventListener('click', function () {
+      closeMenus();
+      promptName('保存当前布局', suggestLayoutName(), function (name) { saveLayoutAs(name); });
+    });
+    menu.appendChild(saveItem);
+  }
+
+  /* 命名输入：WebView2 的 window.prompt 会阻塞渲染进程（CDP 都拿不到回执），
+     所以自绘一个轻量输入层，菜单栏和停靠工具条共用。 */
+  var promptEl = null;
+  function closePrompt() {
+    if (!promptEl) return;
+    try { promptEl.remove(); } catch (err) { /* ignore */ }
+    promptEl = null;
+  }
+  function promptName(title, initial, onOk) {
+    closePrompt();
+    var veil = document.createElement('div');
+    veil.className = 'sf-prompt-veil';
+    var box = document.createElement('div');
+    box.className = 'sf-prompt';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    var head = document.createElement('div');
+    head.className = 'sf-prompt-title';
+    head.textContent = title || '命名';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'sf-prompt-input';
+    input.maxLength = 40;
+    input.value = initial || '';
+    var row = document.createElement('div');
+    row.className = 'sf-prompt-row';
+    var okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'sf-prompt-ok';
+    okBtn.textContent = '确定';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = '取消';
+    function done(save) {
+      var name = input.value.trim();
+      closePrompt();
+      if (!save) return;
+      if (!name) return;
+      if (typeof onOk === 'function') onOk(name);
+    }
+    okBtn.addEventListener('click', function () { done(true); });
+    cancelBtn.addEventListener('click', function () { done(false); });
+    input.addEventListener('keydown', function (ev) {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
+    });
+    veil.addEventListener('mousedown', function (ev) { if (ev.target === veil) done(false); });
+    row.appendChild(okBtn);
+    row.appendChild(cancelBtn);
+    box.appendChild(head);
+    box.appendChild(input);
+    box.appendChild(row);
+    veil.appendChild(box);
+    document.body.appendChild(veil);
+    promptEl = veil;
+    window.setTimeout(function () { try { input.focus(); input.select(); } catch (err) { /* ignore */ } }, 0);
+  }
+
+  function suggestLayoutName() {
+    var used = {};
+    readCustoms().forEach(function (it) { used[it.name] = true; });
+    var base = '布局';
+    for (var i = 1; i < 100; i += 1) {
+      var name = base + ' ' + i;
+      if (!used[name]) return name;
+    }
+    return base + ' ' + Date.now();
   }
   function refreshMenus() {
     renderPanelMenu();
@@ -1892,6 +2020,73 @@ window.SF.dock = (function () {
     return true;
   }
 
+  /* ---------- 命名布局方案（自定义预设） ---------- */
+  function readCustoms() {
+    try {
+      var raw = localStorage.getItem(CUSTOM_KEY);
+      if (!raw) return [];
+      var obj = JSON.parse(raw);
+      if (!obj || !Array.isArray(obj.items)) return [];
+      return obj.items.filter(function (it) {
+        return it && typeof it.name === 'string' && it.name && it.rec && it.rec.grid;
+      });
+    } catch (err) { return []; }
+  }
+  function writeCustoms(items) {
+    try {
+      localStorage.setItem(CUSTOM_KEY, JSON.stringify({ version: 1, items: items }));
+      return true;
+    } catch (err) { warn('写命名布局失败', err); toast('布局保存失败：存储空间不足'); return false; }
+  }
+  function saveLayoutAs(name) {
+    var clean = String(name || '').trim();
+    if (!clean) return false;
+    var rec = collectRecord();
+    if (!rec) { toast('停靠模式未开启，无法保存布局'); return false; }
+    var items = readCustoms();
+    var exist = null;
+    for (var i = 0; i < items.length; i += 1) { if (items[i].name === clean) { exist = items[i]; break; } }
+    if (exist) {
+      exist.rec = rec;
+      exist.savedAt = rec.savedAt;
+      state.custom = exist.id;
+    } else {
+      var id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      items.push({ id: id, name: clean, savedAt: rec.savedAt, rec: rec });
+      state.custom = id;
+    }
+    if (!writeCustoms(items)) return false;
+    refreshMenus();
+    toast(exist ? ('布局「' + clean + '」已更新') : ('布局「' + clean + '」已保存'));
+    return true;
+  }
+  function applyCustom(id) {
+    var items = readCustoms();
+    var hit = null;
+    for (var i = 0; i < items.length; i += 1) { if (items[i].id === id) { hit = items[i]; break; } }
+    if (!hit) return false;
+    if (!restoreFrom(hit.rec)) { toast('布局「' + hit.name + '」恢复失败'); return false; }
+    state.custom = hit.id;
+    refreshMenus();
+    toast('已切换到布局「' + hit.name + '」');
+    return true;
+  }
+  function deleteCustom(id) {
+    var items = readCustoms();
+    var hit = null;
+    for (var i = 0; i < items.length; i += 1) { if (items[i].id === id) { hit = items[i]; break; } }
+    if (!hit) return false;
+    items = items.filter(function (it) { return it.id !== id; });
+    if (!writeCustoms(items)) return false;
+    if (state.custom === id) state.custom = '';
+    refreshMenus();
+    toast('已删除布局「' + hit.name + '」');
+    return true;
+  }
+  function listCustoms() {
+    return readCustoms().map(function (it) { return { id: it.id, name: it.name, savedAt: it.savedAt }; });
+  }
+
   function onBeforeUnload() {
     if (!state.active) return;
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
@@ -2050,6 +2245,13 @@ window.SF.dock = (function () {
     available: available,
     resetLayout: resetLayout,
     applyPreset: applyPreset,
+    /* 命名布局方案 */
+    saveLayoutAs: saveLayoutAs,
+    applyCustom: applyCustom,
+    deleteCustom: deleteCustom,
+    listCustoms: listCustoms,
+    promptName: promptName,
+    suggestLayoutName: suggestLayoutName,
     openPanel: openPanel,
     closePanel: closePanel,
     closeMenus: closeMenus,

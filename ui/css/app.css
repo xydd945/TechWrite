@@ -2792,6 +2792,38 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
   font:inherit;font-size:12px;text-align:left;white-space:nowrap;cursor:pointer}
 .dock-menu button:hover{background:var(--accent-bg);color:var(--accent)}
 .dock-menu button[disabled]{opacity:.45;cursor:default}
+/* 命名布局方案：与内置预设并列的用户条目 */
+.dock-menu-sep{height:1px;margin:5px 4px;background:var(--line-soft)}
+.dock-menu-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.dock-menu-x{flex:0 0 auto;width:16px;height:16px;line-height:14px;text-align:center;border-radius:4px;
+  color:var(--ink-faint);font-size:13px;opacity:.5;transition:opacity .12s ease,background .12s ease,color .12s ease}
+.dock-menu button:hover .dock-menu-x{opacity:1}
+.dock-menu-x:hover{background:color-mix(in srgb, var(--term-red) 22%, transparent);color:var(--term-red)}
+.dock-menu button[role="menuitemradio"][data-custom]{justify-content:space-between}
+.dock-menu-save{color:var(--accent)}
+.dock-menu-form{padding:6px 8px 4px;display:flex;flex-direction:column;gap:6px}
+.dock-menu-input{width:100%;box-sizing:border-box;padding:5px 7px;font:inherit;font-size:12px;
+  color:var(--ink);background:var(--code-bg);
+  border:1px solid var(--line);border-radius:5px;outline:none}
+.dock-menu-input:focus{border-color:var(--accent)}
+.dock-menu-form-row{display:flex;gap:6px;justify-content:flex-end}
+.dock-menu-form-row button{width:auto;padding:4px 12px;font-size:12px}
+.dock-menu-form-ok{background:var(--accent-bg);color:var(--accent)}
+
+/* 通用命名弹层：菜单栏与停靠工具条共用（WebView2 的 window.prompt 会阻塞渲染进程） */
+.sf-prompt-veil{position:fixed;inset:0;z-index:12000;display:flex;align-items:flex-start;
+  justify-content:center;padding-top:22vh;background:rgba(0,0,0,.32)}
+.sf-prompt{min-width:300px;max-width:420px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;
+  background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:var(--dialog-shadow)}
+.sf-prompt-title{font-size:13px;color:var(--ink);font-family:var(--font-serif)}
+.sf-prompt-input{width:100%;box-sizing:border-box;padding:6px 9px;font:inherit;font-size:13px;
+  color:var(--ink);background:var(--code-bg);border:1px solid var(--line);border-radius:6px;outline:none}
+.sf-prompt-input:focus{border-color:var(--accent)}
+.sf-prompt-row{display:flex;gap:8px;justify-content:flex-end}
+.sf-prompt-row button{padding:5px 16px;font:inherit;font-size:12.5px;color:var(--ink-2);
+  background:var(--paper-2);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.sf-prompt-row button:hover{background:var(--accent-bg);color:var(--accent)}
+.sf-prompt-ok{background:var(--accent-bg)!important;color:var(--accent)!important;border-color:var(--accent)!important}
 .dock-menu button[aria-checked="true"]{color:var(--accent)}
 .dock-menu button[aria-checked="true"]::before{content:'\2713';width:12px;flex:0 0 12px}
 .dock-menu button[aria-checked="false"]::before{content:'\00B7';width:12px;flex:0 0 12px;color:var(--ink-faint)}

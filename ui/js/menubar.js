@@ -49,6 +49,9 @@ window.SF = window.SF || {};
         { id: 'maximize', label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
         { id: 'float', label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
         { sep: true },
+        { id: 'save-layout', label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
+        { id: 'my-layouts', label: '我的布局', sub: customLayoutItems },
+        { sep: true },
         { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / 计算器面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
       ]
     },
@@ -98,6 +101,29 @@ window.SF = window.SF || {};
     sel.value = name;
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  function askSaveLayout() {
+    if (!(window.SF && SF.dock && SF.dock.saveLayoutAs)) return;
+    var initial = SF.dock.suggestLayoutName ? SF.dock.suggestLayoutName() : '';
+    SF.dock.promptName('保存当前布局', initial, function (name) { SF.dock.saveLayoutAs(name); });
+  }
+
+  function customLayoutItems() {
+    if (!(window.SF && SF.dock && SF.dock.listCustoms)) {
+      return [{ id: 'custom-none', label: '（停靠未开启）', enabled: false }];
+    }
+    var list = SF.dock.listCustoms();
+    if (!list.length) return [{ id: 'custom-none', label: '（还没有保存的布局）', enabled: false }];
+    return list.map(function (it) {
+      return {
+        id: 'custom-' + it.id,
+        label: it.name,
+        title: '点击切换到该布局，右键删除',
+        run: function () { SF.dock.applyCustom(it.id); },
+        del: function () { SF.dock.deleteCustom(it.id); }
+      };
+    });
+  }
+
   function applyPreset(name) {
     if (window.SF && SF.dock && SF.dock.applyPreset) SF.dock.applyPreset(name);
   }
@@ -179,6 +205,15 @@ window.SF = window.SF || {};
       children.forEach(function (child) { sub.appendChild(buildItem(child)); });
       btn.appendChild(sub);
       return btn;
+    }
+    if (it.del) {
+      /* 命名布局：右键删除，左键应用。子菜单里放不下独立按钮，用右键区分。 */
+      btn.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        try { it.del(); } catch (err) { /* ignore */ }
+      });
     }
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
