@@ -12,7 +12,7 @@
 //   node gitee-release.mjs upload   <owner/repo> <releaseId> <file...>
 //   node gitee-release.mjs list     <owner/repo> <releaseId>
 //   node gitee-release.mjs rotate   <owner/repo> <releaseId> <file...>   # 配额不足时：先列尾页附件、只删最老的同名 portable，再上传
-//   node gitee-release.mjs body     <owner/repo> <releaseId> <notesFile> <name>
+//   node gitee-release.mjs body     <owner/repo> <releaseId> <notesFile> <name> [tag]   # PATCH 必须带 tag_name
 import fs from 'fs';
 
 const api = 'https://gitee.com/api/v5/repos';
@@ -105,12 +105,24 @@ if (cmd === 'rotate') {
 }
 
 if (cmd === 'body') {
-  const [releaseId, notesFile, name] = [arg1, ...rest];
+  const releaseId = arg1;
+  const [notesFile, name] = rest;
   const body = fs.readFileSync(notesFile, 'utf8');
+  // Gitee 的 PATCH /releases/:id 必须带 tag_name，缺了直接 400 {"messages":["tag_name is missing"]}。
+  // 第 5 个参数可显式给 tag；不给就先读现有 release 把自己的 tag 拿回来。
+  let tag = rest[2];
+  if (!tag) {
+    const cur = await j(`${base}/releases/${releaseId}?${q}`);
+    tag = cur.json && cur.json.tag_name;
+  }
+  if (!tag) {
+    console.error('no tag_name: pass it as the 5th argument');
+    process.exit(2);
+  }
   const r = await j(`${base}/releases/${releaseId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ access_token: token, tag_name: undefined, name, body }),
+    body: JSON.stringify({ access_token: token, tag_name: tag, name, body }),
   });
   console.log(`patch http=${r.status} id=${r.json && r.json.id} bodyLen=${r.json && r.json.body ? r.json.body.length : 0}`);
   process.exit(r.status === 200 ? 0 : 1);

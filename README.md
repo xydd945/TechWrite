@@ -39,25 +39,25 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 <https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>
 
-### 2. TechWriter v1.36.0
+### 2. TechWriter v1.39.1
 
-- **安装版**：运行 `TechWriter_1.36.0_x64-setup.exe`（48,482,198 B，SHA256 `b09629fe5f24c3f1e24fdd0b9d0e4c0d4e874a09ad8dfe378d0b27bdc3eb774f`）
-- **便携版**：解压 `TechWriter_1.36.0_x64-portable.zip`（29,705,187 B，SHA256 `fd64c02435a81f976b3838e5a8470c5e7de2d065060e5affc8cc9cf279875d61`），双击 `tech-writer.exe`，不写注册表、不装服务
+- **安装版**：运行 `TechWriter_1.39.1_x64-setup.exe`（80,737,605 B，SHA256 `71289e43de3362d81b5e2f770f42027c712ead32a07c9acae6277ddc61b9efd5`）
+- **便携版**：解压 `TechWriter_1.39.1_x64-portable.zip`（61,760,937 B，SHA256 `70d603333bb5af9b597710809087e8325b16bb18fd82634db0895f0f89441809`），双击 `tech-writer.exe`，不写注册表、不装服务
 
-体积与 SHA256 为 `ls -l` / `sha256sum` 实测值，校验单 `SHA256SUMS-v1.36.0.txt`（199 B）随发布一起上传。
+体积与 SHA256 为 `ls -l` / `sha256sum` 实测值，校验单 `SHA256SUMS-v1.39.1.txt`（199 B）随发布一起上传。
 
 构建 + 打包 + 校验（复现口径）：
 
 ```powershell
 cargo build --release
 npx --yes @tauri-apps/cli@2 build --bundles nsis
-Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.36.0_x64-portable.zip -Force
-Get-FileHash .\TechWriter_1.36.0_x64-setup.exe, .\TechWriter_1.36.0_x64-portable.zip -Algorithm SHA256
+Compress-Archive -Path src-tauri\target\release\tech-writer.exe -DestinationPath TechWriter_1.39.1_x64-portable.zip -Force
+Get-FileHash .\TechWriter_1.39.1_x64-setup.exe, .\TechWriter_1.39.1_x64-portable.zip -Algorithm SHA256
 ```
 
-发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.36.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.36.0>（同一组三个资产，字节数与上面一致）
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.39.1> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.39.1>（同一组三个资产，字节数与上面一致）
 
-> **发布页自 v1.36.0 起只保留最新版。** 2026-12-11 已清空此前全部 release 与 tag（2 个 release + 101 个 tag），历史提交仍在 `main` 的 git log 中，需要时用 `git tag <名字> <sha>` 重建再 `git push origin <名字>`。
+> 2026-12-11 曾清空此前全部 release 与 tag（2 个 release + 101 个 tag），历史提交仍在 `main` 的 git log 中，需要时用 `git tag <名字> <sha>` 重建再 `git push <远端> <名字>`。v1.39.1 之前双平台各保留 5 个历史 release（v1.36.0、v1.38.0–v1.38.3），v1.39.1 为最新。
 
 ## 十分钟上手 FPGA 文档
 
@@ -737,7 +737,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.33.0**（交付链增强：寄存器 → WaveDrom `reg` 位域图源码导出、体检第 8 类「接口表 ⇄ RTL 端口」、终端一键插入「验证记录」、导出 manifest 附 `sourceStats`；Node 全量 48/48、Rust 116 passed / 0 failed）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md)。上一个已发布版本 **v1.32.8**（2026-12-09，内置 Xorg + X Server 可配置/可诊断）的安装包体积与 SHA256 见 [`docs/reports/2026-12-09-1.32.8-发布说明.md`](docs/reports/2026-12-09-1.32.8-发布说明.md) §5。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 / 12-09 发布未逾期，本轮 12-10 收口仍未逾期）。
+当前版本 **v1.39.1**（2026-12-12：渲染视图敲完 `$…$` 即时渲染、删除线不再降级成下标、命名布局方案、停靠面板按骨架归位、编辑区标签可关闭并可拖入其它组、设置入口改顶栏齿轮）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-12-1.39.1-发布说明.md`](docs/reports/2026-12-12-1.39.1-发布说明.md)。上一个已发布版本 **v1.38.3**（2026-12-11，编辑区可关闭 / 菜单置灰 / 符号库选型）的体积与 SHA256 见 CHANGELOG 的 `v1.38.3` 节。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 / 12-09 发布未逾期，本轮 12-10 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -753,7 +753,7 @@ git push
 
 ### 版本
 
-- **v1.33.0 已收口、待构建**（2026-12-10）：寄存器 → WaveDrom `reg`、体检第 8 类「接口表 ⇄ RTL 端口」、终端插入验证记录、manifest `sourceStats`；Node 全量 48/48、Rust 116 passed / 0 failed；产物体积与 SHA256 待构建后回填 [`docs/reports/2026-12-10-1.33.0-发布说明.md`](docs/reports/2026-12-10-1.33.0-发布说明.md) §5
+- **v1.39.1 已发布**（2026-12-12）：即时渲染公式、删除线不再降级成下标、命名布局方案、停靠面板按骨架归位、编辑区标签可关闭并可拖入其它组、设置入口改顶栏齿轮；安装版 80,737,605 B、便携版 61,760,937 B（SHA256 与双平台直链见 [`docs/reports/2026-12-12-1.39.1-发布说明.md`](docs/reports/2026-12-12-1.39.1-发布说明.md) §4/§6）
 - **v1.32.5 已发布**（2026-12-09）：云桌面复用外部 X Server、面板四角圆角、面板间隔可配（默认 3px）、统一 JSON 设置、暗色/赭色主题阴影重调、X11 状态胶囊；安装版/便携版体积与 SHA256 见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5/§6
 - **v1.32.3 已发布**（2026-12-09）：划词/点击不再让表格位移、>12 万字符拉面板冻结正文、字号设置全改下拉框（新增字体样式/菜单栏/面板标题/整体界面字号）、「视图 → 面板」勾选与 dock 同源；安装版 43,659,240 B、便携版 51,724,872 B（SHA256 与双平台直链、构建与发布细节见 [`docs/reports/2026-12-09-1.32.3-发布说明.md`](docs/reports/2026-12-09-1.32.3-发布说明.md) §5/§6）
 - **v1.32.2 已发布**（2026-12-09）：本地终端打开即退出 1 的根因修复（`Clone`+`Drop` 误清理），cmd 与 PowerShell 真机自测通过；安装版 43,647,579 B、便携版 51,725,197 B（SHA256 与双平台直链、构建与发布细节见 `docs/reports/2026-12-09-1.32.2-发布说明.md` §5/§6）
