@@ -455,7 +455,7 @@
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', ziro: 'ZiroEDA', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', ziro: 'ZiroEDA', hdl: 'HDL View', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -778,7 +778,7 @@
   initActivityBadges();
   function applyViews() {
     if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) {
-      /* 停靠态：16 个面板节点在 dock 宿主里，经典侧栏的搬移必须跳过（否则会把节点拽出 dock）。
+      /* 停靠态：17 个面板节点在 dock 宿主里，经典侧栏的搬移必须跳过（否则会把节点拽出 dock）。
          但仍要通知 dock 同步工具条/菜单状态（F-17：停靠态联动不再整体早退）。 */
       if (SF.dock.notifyClassicChange) {
         try { SF.dock.notifyClassicChange(); } catch (err) { /* ignore */ }
@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.35.0';
+  var appVersionLabel = 'v1.40.0';
 
   function loadAppVersion() {
     if (!api.available) return;

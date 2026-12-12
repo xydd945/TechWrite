@@ -1,5 +1,116 @@
 # 变更记录
 
+## v1.40.0 · 2026-12-12 · HDL View（本机综合 + 本机电路图）
+
+### 新增
+
+- 新增「HDL View」面板（工具组，可浮动）：左栏写 Verilog／SystemVerilog，**Yosys 以 WASM 在本机综合**，
+  **DigitalJS 把网表画成可点开的电路图**。三个标签——「Verilog 代码」「电路图」「波形图」——共用同一份源码，
+  改一句就重画一次。整条链断网可用，运行期零网络请求。
+- 综合跑在 module worker 里（`ui/js/hdl-synth.worker.js`）：71 MB 的 Yosys 本体在 worker 里编译，
+  编辑器不掉帧；配方（`read_verilog → … → techmap → write_json`）单独落在
+  `ui/js/hdl-synth.script.js`，Node 侧真管道测试引同一份，避免两处漂移。
+- 默认**点了才跑**：「综合并仿真」综合成功即自动开跑并切到电路图；想要老式边写边综合，在 ⚙ 里勾「自动综合」
+  （防抖 900 ms，面板不可见时不综合——隐藏的停靠面板不烧 CPU）。`Ctrl+Enter` 随时强制重综合，`Tab` 插两空格，
+  源码与选中示例存 localStorage。
+- 节拍由面板自己推：`startSim()` 先关掉 DigitalJS 自带的 10 ms 定时器，再按设置的间隔翻一次 `clk`、把引擎队列推到底、记一行。
+  窗口失焦时浏览器会把 `setInterval` 节流，靠引擎定时器的话波形会停摆；自己推只影响快慢，不影响读到的电平。
+- 状态条直接说人话：成功显示 `模块 · 元件数 · 连线数 · 耗时`，失败把 Yosys 的 `ERROR:` 那一行顶上来，
+  「详情」展开完整 `synth.log`（用 `tee -o synth.log` 从虚拟文件系统取，不靠捕获 stdout）。
+- 电路图：`▶ 运行`／`⏸ 暂停`／`单拍`、`适应窗口`、放大缩小；器件可点开看值，子模块能层层展开。
+- 新增「波形图」：把顶层输入／输出按拍采样画成阶梯线，每个时钟沿一行，总线按位分道（最多 16 道）。
+  `清空` 重来，点数（20–600）与节拍（20–2000 ms）在 ⚙ 设置里调，设置落 localStorage。
+- 波形可以横向看：滚轮以光标为锚点缩放（`Shift+滚轮` 平移）、在波形上拖一个框就把框内那几拍横向铺满、
+  双击回全览。视窗只是「采样下标区间」，原始采样一条都不丢，提示行随时报「视窗 a–b」。
+- 一键取图：波形有「复制波形」、电路图有「复制图片」，都按**当前视图**（缩放、平移、视窗都算）
+  导出 PNG 并直接进剪贴板——画布不铺底色，粘出来是**透明背景**；波形按 2 倍像素栅格化，贴进文档不糊。
+- 图上不画编译器的碎屑：`$auto$ff.cc:337:slice$75` 这类 Yosys 内部名字在一张 8 位计数器里能有几十个，全挂在导线上，这里统一抹掉（器件名直接藏标签），用户自己写的 `clk` / `cnt` 原样保留。
+- 适应窗口：面板隐藏时建的画布尺寸是 0×0（joint 的 `getComputedSize` 直接读 `el.clientWidth`），切到「电路图」那一刻会先把尺寸同步给画布再算缩放——否则整张图被裁在右边界外。
+- 四个中文示例：分频计数、四选一多路器、三段式状态机、八位加法器。
+- `panelContext()`：面板可见时把当前 RTL 交给 AI 助手，直接问「这段为什么综合出 8 个触发器」。
+
+### 变更
+
+- 上一版的两处 iframe 内嵌整体撤掉：8bitworkshop 与 `digitaljs.tilk.eu` 都不再由面板加载，
+  面板里不再有任何 `<iframe>`。**`外部工具 ▾` 整个撤掉**（8bitworkshop／UseOTools／DigitalJS Online
+  三个外链入口），面板里不再有任何指向外部站点的入口，回归用例钉着这一条。
+- 面板叫「HDL View」（停靠标签、菜单、助手上下文同名），计数不变（工具组仍是 17 个）。
+- 新增本机依赖 `ui/vendor/hdl/`（86 MB）：`@yowasp/yosys` 0.71.1284（ISC）、`digitaljs` 0.14.2（BSD-2）、
+  `yosys2digitaljs` 0.10.3（BSD-2）。许可证见 `licenses/yosys-ISC.txt` 与
+  `ui/vendor/hdl/digitaljs/LICENSE`，声明见 `THIRD_PARTY_NOTICES.md`。
+
+### 修复
+
+- 波形读不到数：DigitalJS 的 `Output`／`BusGroup` 只是壳，worker 只把电平写进实打实的门和触发器，壳上的 `in` 永远是 `x`。
+  现在顺着连线回溯到真正的驱动源逐位拼回来；回溯时**核对位宽**——`BusSlice` 的驱动源是整条总线，按 1 位读只会拿到最低位，
+  四条道读同一根线，数值乱跳（实测 `cnt` 读出 13/0/4/14/9 就是这个）。
+- 计数器不数：`Dff` 的 `srst` 是**同步**复位，只拉电平不给时钟沿永远清不掉，而 Q 的初值 `x` 又会顺着组合逻辑自锁回 D 端。
+  复位改成「按住 → 连打两拍 → 松开 → 再打一拍」。
+- 引擎推进不能空转：队列为空时 `updateGates()` 只把 `tick` 往前推，推过去的那些拍上排着的门就永远轮不到——
+  计数器一直 `x` 的另一个原因。改成照 `startFast()` 的写法 `while (hasPendingEvents) updateGatesNext()`。
+- 滚轮缩放是死的：`zoom()` 里写的是 `circuit.get('zoomLevel')`，而 DigitalJS 的 `Circuit` 根本没有 `get`／`set`，
+  档位挂在 `circuit.model`（Backbone）上——轮子一滚就抛 `TypeError`，抛在监听器里就被吞了，看着就是「怎么滚都没反应」。
+  现在按实测量出来的 joint 语义写：`paper.scale(sx, sy)` 是**设绝对值**（不是乘当前比例），`paper.translate(x, y)`
+  直接就是视口矩阵的 `e/f`；以光标为锚点解 `T' = C − (C − T)·(s'/s)`，纸面上那一点原地不动。缩放不再 `resetCells`
+  （那会把 `translate` 改回它自己算的值，视图乱跳），SVG 是矢量的，放大不糊。按钮 `+`／`−` 也走同一条锚点路径，锚点取面板中心。
+- 「适应窗口」不再抢缩放：`ResizeObserver` 只在宿主尺寸**真的**变了才重新 fit，而且刚滚过轮 800 ms 内一律不 fit——
+  放大后内容溢出冒出滚动条，尺寸量出来会差几个像素，原来那版就趁机把比例改回去了。
+- 仿真一跑图就「移不动」、缩放也保不住：digitaljs 在建 paper 时挂了 `render:done → paper.fitToContent(...)`，
+  而 joint 每走完一批视图更新就发一次 `render:done` —— 仿真每 10 ms 都有信号文本在变，等于**每一拍把视图
+  重新 fit 一遍**，刚拖出来的平移和刚滚的缩放下一拍就被抹平。现在把它的 `fitToContent` 置成空操作
+  （`ui/js/hdl.js` 建图处），自己的「适应窗口」照旧走 `paper.transformToFitContent`。
+- 图里任何东西一变（信号换色、引脚高亮、鼠标划过）视图就跳回原位：`render:done` 上还挂着别的写视图的调用
+  （digitaljs 自己的 `display:add → resetCells` 也在内），关掉 `fitToContent` 只堵住了一条路。现在改成
+  「记住你看到的那一份视图」——平移、滚轮、适应窗口之后把 `scale + translate` 钉住，每次重绘完原样写回去；
+  写之前先比对，写的那一轮再进 `render:done` 直接放过，否则自己咬自己：悬停一下元素就能把节拍挤垮（看着像仿真卡死）。
+- 平移会「跳回原处」：在器件／连线上松手时 joint 会 `stopPropagation`，document 上的 `mouseup` 收不到，
+  残废的 `panDrag` 留在原地；下一次移动就还按**上一次按下的起点**平移，看着就是视图先归位再跟手。
+  现在 `mouseup` 走捕捉阶段收尾（另加 `blur`），每次按下先在捕捉阶段清掉旧手势；并且**从哪按都能拖**——
+  按在连线、器件、标签上拖动也平移视图（原来只有空白处发 `blank:pointerdown`，按在线上拖要么没反应、要么跳一下）。
+  拖图期间关掉文字选中，松手还回去。
+
+### 验证
+
+- `tools/test-hdl-panel.js` 35 条：注册、结构（三标签 / 零 iframe / 旧 id 与 CSS 不留残骸）、
+  vendor 文件体积、worker 与配方的接线、防抖与不可见不综合、成功与失败回包、迟到回包丢弃、
+  `Ctrl+Enter` / `Tab`、标签持久化、示例切换、外链走 `open_url`、`panelContext`、`reset`、CSS token、停靠模式；
+  缩放那条钉的是「纸面上光标那一点不动」，只把 `ox/oy` 传给 `paper.scale` 是过不了的；波形视窗 5 条钉缩放锚点与越界、框选铺满、放大后每拍像素真的变宽、导出的 SVG 无白底。
+- 新增 `tools/test-hdl-pipeline.js` 8 条：真的用 vendor 里的 wasm 综合一段 Verilog，断言产出网表含 Dff、
+  统计与网表自洽、指定顶层可用、坏代码抛出且能从 `synth.log` 挑出 `ERROR:`。截断的 wasm、漏拷的
+  resource tar、改了导出名的转换器，都会在这里红。
+- 实测：单次综合约 1.4 s（含 wasm 首次编译），浏览器端到端在 WebView2 里点过（见发布说明截图）。
+
+### 已知限制
+
+- 首次综合要等 Yosys 的 71 MB wasm 编译（约 1.4 s，之后复用）；安装包体积因此增加约 86 MB。
+- DigitalJS 的电路图是门／寄存器级，`abc` 那步刻意不加：门级图更「真」，但教学场景下 RTL 视图才看得懂。
+- 未接仿真激励（testbench）：实时仿真只推时钟并采样顶层端口，`$display` 这类控制台输出本轮还没接。
+- 波形导出是 2 倍像素的 PNG（剪贴板通道只吃位图）；要矢量图请在电路图/波形上右键另存，或直接用面板里的 SVG。
+
+### 版本与产物
+
+- 版本三处一致：`src-tauri/Cargo.toml` `1.40.0`、`src-tauri/tauri.conf.json` `1.40.0`、`ui/js/app.js` 的 `appVersionLabel` `v1.40.0`（`Cargo.lock` 由构建刷新，不手改）。
+- 产物状态：**待构建**（NSIS 安装版 + 便携 zip + `SHA256SUMS-v1.40.0.txt`），构建完成后本节换成实测体积与 SHA256。
+- 质量门：`tools/test-hdl-panel.js` 35/0、`tools/test-hdl-pipeline.js` 8/0、`tools/test-panel-context-menus.js` 13/0、`node --check ui/js/hdl.js` 通过。
+
+## v1.39.2 · 2026-12-12 · EDA 面板默认符号库补全（48 → 221 库）
+
+### 新增
+
+- EDA 面板（ZiroEDA）的默认符号库从 48 个精简库扩到 221 个 KiCad 官方库，符号总数 11763 → 21553。新增 STM32F4/F7/H7、Xilinx Artix-7、4xxx 逻辑、Sensor、RF、Mechanical 等整族，之前搜不到的器件现在能直接放。
+- 兼容性用 ZiroEDA 自己的解析器实测过，不是估算：`parse` + `readSymbolLib` 全扫 221 库得 `parsed 221 libs / 21553 symbols in 6212 ms`，每库符号数与 `symbols/index.json` 完全一致。
+
+### 修复
+
+- `tools/kicad_symbols_index.py` 生成索引时用正则 `^  \(symbol "…"`，只认两空格缩进；ZiroEDA 转换库是制表符排版，两类库一混，官方库整库会被读成 0 符号。改为 s 表达式扫描（跳过字符串、处理 `\\` 转义、只在 depth==2 收名），两种排版通吃。
+- 回归口径：新解析器重跑原 48 库，逐库 `count` 与符号顺序与旧 `index.json` 零差异。
+
+### 已知限制
+
+- 全量库首屏变慢：ZiroEDA 打开工程时会把符号库整批读入内存，21553 符号比 11763 慢（离线解析 6.2 s）。构建时设 `ZIRO_EDA_SLIM_SYMBOLS=1` 可回到 48 库的规模。
+- 封装库本次未补，`ui/footprints` 仍只有 1 个库（CM5IO）。
+- `ui/symbols` 是 gitignore 的构建产物，装机体积随符号库增长（安装包由 LZMA 压缩吸收大部分）。
+
 ## v1.39.1 · 2026-12-12 · 渲染视图敲完公式即时渲染 / 删除线不再降级成下标
 
 ### 新增

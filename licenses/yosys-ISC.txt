@@ -1,0 +1,19 @@
+ISC License (Yosys)
+
+Yosys: Copyright (C) 2012 - 2020  Clifford Wolf <clifford@clifford.at>
+       Copyright (C) 2021 - 2024  YosysHQ GmbH <info@yosyshq.com>
+YoWASP 构建（@yowasp/yosys）: Copyright (C) The YoWASP contributors
+（上游包在 package.json 里声明 "license": "ISC"，未随包附带许可证文件，
+  此处按 Yosys 与 YoWASP 各自的 ISC 声明转录。）
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

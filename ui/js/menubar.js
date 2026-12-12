@@ -66,7 +66,7 @@ window.SF = window.SF || {};
   var PANELS = [
     ['files', '文件'], ['outline', '大纲'], ['figures', '图表'], ['annot', '标注'],
     ['terms', '术语'], ['registers', '寄存器'], ['annex', '附录'], ['refs', '参考'],
-    ['terminal', '终端'], ['remote', '远程'], ['agent', 'AI 助手'], ['calc', '计算器'], ['ziro', 'ZiroEDA'],
+    ['terminal', '终端'], ['remote', '远程'], ['agent', 'AI 助手'], ['calc', '计算器'], ['ziro', 'ZiroEDA'], ['hdl', 'HDL View'],
     ['kb', '图谱'], ['git', 'Git']
   ];
 

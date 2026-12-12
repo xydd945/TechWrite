@@ -134,3 +134,32 @@ TechWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
   - `fonts/misc`、`fonts/encodings`、`bitmaps/`：X.Org 核心字体与编码表（MIT/X11 许可）；
   - `fonts/TTF`：Luxi 字体（Bigelow & Holmes Inc.，X11 许可）与 Bitstream Vera 字体（Bitstream Vera 许可）。
 - 说明：内置 X Server 用于 Remote-SSH 的 X11 通道桥接；补回 `fonts/` 是为了让远端 `xterm`/`xcalc` 等核心 X 客户端能加载 `fixed` 等字体（此前精简包缺字体导致 `xterm: cannot load font`）。
+
+## Yosys（WASM 构建）、DigitalJS 与 yosys2digitaljs
+
+HDL View（`ui/js/hdl.js`）在本机完成「Verilog → 网表 → 电路图」全链路，三份依赖全部离线分发，
+运行期不发起任何网络请求：
+
+- **Yosys**（`@yowasp/yosys` 0.71.1284，Yosys 的 WebAssembly 构建）
+  - 来源：<https://github.com/YosysHQ/yosys>、<https://github.com/YoWASP/yosys>
+  - 许可证：ISC
+  - 许可证全文：[`licenses/yosys-ISC.txt`](licenses/yosys-ISC.txt)
+  - 本地副本：`ui/vendor/hdl/yosys/`（`bundle.js`、`yosys.core.wasm` 等 —— 未修改）
+  - 说明：综合引擎。worker（`ui/js/hdl-synth.worker.js`）里调用，配方见 `ui/js/hdl-synth.script.js`。
+- **DigitalJS**
+  - 来源：<https://github.com/tilk/digitaljs>（0.14.2）
+  - 作者：Marek Materzok（tilk）
+  - 许可证：BSD-2-Clause
+  - 许可证全文：[`ui/vendor/hdl/digitaljs/LICENSE`](ui/vendor/hdl/digitaljs/LICENSE)
+  - 本地副本：`ui/vendor/hdl/digitaljs/main.js`、`285.main.js`（未修改）
+  - 说明：把网表画成可交互电路图并按 10ms 步进跑实时仿真。
+- **yosys2digitaljs**
+  - 来源：<https://github.com/tilk/yosys2digitaljs>（0.10.3）
+  - 作者：Marek Materzok（tilk）
+  - 许可证：BSD-2-Clause
+  - 许可证全文：[`ui/vendor/hdl/yosys2digitaljs.LICENSE.txt`](ui/vendor/hdl/yosys2digitaljs.LICENSE.txt)
+  - 本地副本：`ui/vendor/hdl/yosys2digitaljs.js`（用 esbuild 打的 ESM 单文件，只 re-export 转换器；
+    `prepare_yosys_script()` 因在 Node 侧拼出错误的引号转义而弃用，脚本改由本仓库自写）
+  - 说明：把 Yosys `write_json` 的输出翻成 DigitalJS 网表。
+
+版本、文件清单与重新取包的命令见 `ui/vendor/hdl/README.md`。

@@ -1,0 +1,1980 @@
+/* TechWriter · HDL View 面板（本地综合 + 本地电路图）
+ *
+ * 这个面板不再嵌别人的网站：Verilog 代码写在左栏，Yosys 以 WASM 形式在 worker 里
+ * 综合，DigitalJS 把网表画成可点开的电路图。改代码 → 自动综合 → 电路图自动更新，
+ * 断网也能用。
+ *
+ * 三件事决定了实现方式，写在这里免得以后有人「顺手优化」掉：
+ *
+ *   ① 综合放 worker（js/hdl-synth.worker.js）。yosys.core.wasm 有 80MB 量级，
+ *      首次编译加综合约 1–2 秒；放主线程会让整个编辑器卡住。
+ *   ② digitaljs 的 2.4MB bundle 懒加载。面板多数时间不看电路图，没必要在启动时
+ *      解析；第一次切到「电路图」或第一次综合成功时才注入 <script>。
+ *   ③ 自动综合要防抖，并且只在面板真的可见时跑——停靠区里隐藏的面板不应该烧 CPU。
+ *
+ * 依赖都在 ui/vendor/hdl/ 下，版本与许可证见那里的 README.md。
+ */
+'use strict';
+window.SF = window.SF || {};
+window.SF.hdl = (function () {
+  var STORE_CODE = 'sf-hdl-code';
+  var STORE_TAB = 'sf-hdl-tab';
+  var STORE_EXAMPLE = 'sf-hdl-example';
+  var STORE_SETTINGS = 'sf-hdl-settings';
+  var SYNTH_DEBOUNCE = 900;
+  var DIGITALJS_SRC = 'vendor/hdl/digitaljs/main.js';
+  var WAVE_LANES_MAX = 16;
+  var STEP_MS_DEFAULT = 120;  /* 每拍之间的间隔（毫秒）：一拍 = 翻一次 clk + 记一行 */
+  var PUMP_MAX = 48;          /* 一次最多推引擎几轮，够把整条组合链走到底 */
+  var ZOOM_MIN = -12;         /* 缩放档位：digitaljs 自己用 pow(1.1, n)，±12 ≈ 0.32–3.1 倍 */
+  var ZOOM_MAX = 12;
+
+  /* 设置：默认「点了才跑」——写完代码按「综合并仿真」，综合完直接开仿真并把波形画出来。
+   * 想要老式的自动综合，在设置里勾上即可（防抖仍是 900ms，且面板不可见时不跑）。 */
+  var settings = { auto: false, clock: true, samples: 120, withInputs: true, period: STEP_MS_DEFAULT, trace: false };
+
+  var EXAMPLES = {
+    blinker: {
+      title: '分频计数（D 触发器）',
+      code: [
+        '// 4 位计数器：每个时钟上升沿加一，rst 同步清零。',
+        '// 综合后可以看到 Dff + 加法器展开成的位级门电路。',
+        'module blinker(input clk, input rst, output reg [3:0] cnt);',
+        '  always @(posedge clk)',
+        '    if (rst) cnt <= 4\'d0;',
+        '    else     cnt <= cnt + 4\'d1;',
+        'endmodule',
+        ''
+      ].join('\n')
+    },
+    mux: {
+      title: '四选一多路器',
+      code: [
+        '// 纯组合逻辑：一个 case 语句会综合成树状的多路选择器。',
+        'module mux4(input [1:0] sel, input [7:0] a, b, c, d, output reg [7:0] y);',
+        '  always @* begin',
+        '    case (sel)',
+        '      2\'d0: y = a;',
+        '      2\'d1: y = b;',
+        '      2\'d2: y = c;',
+        '      default: y = d;',
+        '    endcase',
+        '  end',
+        'endmodule',
+        ''
+      ].join('\n')
+    },
+    fsm: {
+      title: '三段式状态机',
+      code: [
+        '// 简单状态机：IDLE → RUN → DONE，周期性回到 IDLE。',
+        'module seq(input clk, input rst, output reg busy, output reg done);',
+        '  localparam IDLE = 2\'d0, RUN = 2\'d1, DONE = 2\'d2;',
+        '  reg [1:0] state;',
+        '  reg [3:0] cnt;',
+        '  always @(posedge clk) begin',
+        '    if (rst) begin',
+        '      state <= IDLE; cnt <= 4\'d0;',
+        '    end else begin',
+        '      case (state)',
+        '        IDLE: state <= RUN;',
+        '        RUN:  if (cnt == 4\'d9) begin cnt <= 4\'d0; state <= DONE; end',
+        '              else cnt <= cnt + 4\'d1;',
+        '        default: state <= IDLE;',
+        '      endcase',
+        '    end',
+        '  end',
+        '  always @* begin',
+        '    busy = (state == RUN);',
+        '    done = (state == DONE);',
+        '  end',
+        'endmodule',
+        ''
+      ].join('\n')
+    },
+    counter8: {
+      title: '八位加法器',
+      code: [
+        '// 纯组合：观察 8 位加法怎么被 techmap 展开成全加器链。',
+        'module adder8(input [7:0] a, b, output [7:0] sum, output cout);',
+        '  assign {cout, sum} = a + b;',
+        'endmodule',
+        ''
+      ].join('\n')
+    }
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {};
+  var worker = null;
+  var workerReady = false;
+  var seq = 0;
+  var pending = 0;            /* 最近一次发出的综合请求 id */
+  var debounceTimer = 0;
+  var lastSynthCode = '';     /* 上次成功综合时的源码，用来判断「有没有真的改」 */
+  var circuit = null;
+  var paper = null;
+  var simOn = false;          /* 仿真意图态：按下运行/暂停立刻翻转，不等 worker 回话 */
+  var fitPending = false;
+  var paperRO = null;         /* 监听宿主尺寸变化；面板拖宽／窗口缩放后重设画布 */
+  var djLoading = null;
+  var state = { status: 'idle', text: '就绪', meta: '', error: '', log: '', stats: null };
+  var cur = 'code';
+  /* 波形：每拍一行采样，signals 决定画哪些道（顶层输入／输出）。 */
+  var wave = { signals: [], samples: [], lastTick: -1, full: false, netlist: null, view: null };
+  var waveSvgEl = null;            /* 当前那张波形 svg，复制时按它克隆 */
+  var driver = {};                /* 端口 → 驱动它的器件：见 buildDriverIndex */
+  var stepTimer = null;           /* 自己在推节拍：见 startSim／stepOnce */
+
+  function panelIsVisible() {
+    try { return !!(el.panel && el.panel.getClientRects().length); } catch (e) { return false; }
+  }
+  function toast(msg) {
+    try { if (window.SF && SF.toast) SF.toast(msg); } catch (e) { /* 没有 toast 就算了 */ }
+  }
+  function readStore(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function writeStore(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* 存储被禁就只记内存 */ }
+  }
+
+  /* ---------- 状态条 ---------- */
+  function setStatus(status, text, meta) {
+    state.status = status;
+    state.text = text || '';
+    state.meta = meta || '';
+    if (el.statusText) el.statusText.textContent = state.text;
+    if (el.statusMeta) state.meta ? (el.statusMeta.textContent = state.meta) : (el.statusMeta.textContent = '');
+    if (el.status) {
+      el.status.setAttribute('data-state', status);
+      el.status.setAttribute('aria-busy', status === 'running' ? 'true' : 'false');
+    }
+  }
+  function setLog(text, open) {
+    state.log = text || '';
+    if (!el.log) return;
+    el.log.textContent = state.log;
+    if (open) el.log.classList.remove('hidden');
+  }
+
+  /* ---------- 设置 ---------- */
+  function readSettings() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORE_SETTINGS) || 'null');
+      if (raw && typeof raw === 'object') {
+        settings.auto = raw.auto === true;
+        settings.clock = raw.clock !== false;
+        settings.withInputs = raw.withInputs !== false;
+        settings.trace = raw.trace === true;
+        var n = parseInt(raw.samples, 10);
+        if (isFinite(n)) settings.samples = Math.max(20, Math.min(600, n));
+        var ms = parseInt(raw.period, 10);
+        if (isFinite(ms)) settings.period = Math.max(20, Math.min(2000, ms));
+      }
+    } catch (e) { /* 脏数据用默认值 */ }
+    return settings;
+  }
+  function writeSettings() {
+    try { localStorage.setItem(STORE_SETTINGS, JSON.stringify(settings)); } catch (e) { /* 存储被禁就只记内存 */ }
+  }
+  /* 把设置回填到控件上（初始化和外部改动都走这里）。 */
+  function syncSettingsUi() {
+    if (el.setAuto) el.setAuto.checked = settings.auto === true;
+    if (el.setClock) el.setClock.checked = settings.clock !== false;
+    if (el.setInputs) el.setInputs.checked = settings.withInputs !== false;
+    if (el.setTrace) el.setTrace.checked = settings.trace === true;
+    if (el.setSamples) el.setSamples.value = String(settings.samples);
+    if (el.setPeriod) el.setPeriod.value = String(settings.period);
+  }
+
+  /* ---------- 波形 ---------- */
+  /* 从网表里挑出顶层端口：Input / Output 器件，带名字与位宽。
+   * 内部信号不进波形——一张 8 位计数器有几十根内部线，画出来没人看。 */
+  function collectSignals(netlist) {
+    var devices = (netlist && netlist.devices) || {};
+    var out = [];
+    Object.keys(devices).forEach(function (id) {
+      var d = devices[id] || {};
+      var dir = d.type === 'Input' ? 'in' : (d.type === 'Output' ? 'out' : '');
+      if (!dir) return;
+      if (dir === 'in' && !settings.withInputs) return;
+      var name = typeof d.net === 'string' && d.net ? d.net : (d.label || id);
+      out.push({ id: id, name: name, dir: dir, bits: Math.max(1, Math.min(32, d.bits || 1)) });
+    });
+    /* 稳定顺序：输入在前（clk / rst），输出在后，同组按名字。 */
+    out.sort(function (a, b) {
+      if (a.dir !== b.dir) return a.dir === 'in' ? -1 : 1;
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+    });
+    return out;
+  }
+
+  /* 连线索引：谁在驱动某个端口。网表里的连线是 {to:{id,port}, from:{id,port}}。 */
+  function buildDriverIndex(netlist) {
+    var idx = {};
+    var conns = (netlist && netlist.connectors) || [];
+    for (var i = 0; i < conns.length; i += 1) {
+      var c = conns[i] || {};
+      if (!c.to || !c.from) continue;
+      idx[c.to.id + '.' + c.to.port] = { id: c.from.id, port: c.from.port };
+    }
+    return idx;
+  }
+
+  /* 顺着连线往回找真正算出来的那一位。
+   * Output 和 BusGroup 只是壳：worker 只把电平写进实打实的门／触发器的
+   * outputSignals，壳上的 in 永远是 x。所以多位的输出要从总线各位的驱动源
+   * 逐位拼回来，否则波形上就是四条空线。 */
+  /* 网表里这个器件声明了多少位。回溯连线时要拿它跟目标位宽对表：
+   * BusSlice 的驱动源是**整条**总线，按 1 位读回来只会拿到总线的最低位 ——
+   * 波形上四条道读同一根线，数值看着乱跳（实测 cnt 读出 13/0/4/14/9 就是这个）。 */
+  function devBits(id) {
+    /* 拿不到就当不知道（0）：宁可按老路试一次，也不要因为查不到位宽就判死。 */
+    try {
+      var d = wave.netlist && wave.netlist.devices && wave.netlist.devices[id];
+      if (d && d.bits) return d.bits;
+      var cell = cellFor(id);
+      var b = cell && typeof cell.get === 'function' ? cell.get('bits') : null;
+      return b || 0;
+    } catch (e) { return 0; }
+  }
+
+  function bitsFromCell(cellId, port, width, depth) {
+    if ((depth || 0) > 8) return null;
+    var cell = cellFor(cellId);
+    if (!cell) return null;
+    var own = null;
+    try {
+      var sigs = cell.get('outputSignals');
+      own = sigs && sigs[port] != null ? bitsToArray(sigs[port], width) : null;
+    } catch (e) { own = null; }
+    /* 只有「拿得出确定值」才算数，壳上的电平是 xxxx —— 长度对、值全未知，
+     * 按长度判断就直接交回四条空线，波形永远是直的。 */
+    var hasUnknown = false;
+    if (own && own.length === width) {
+      for (var u = 0; u < own.length; u += 1) {
+        if (own[u] == null) { hasUnknown = true; break; }
+      }
+      if (!hasUnknown) return own;
+    }
+    /* 没有确定电平：是壳，顺着连线找真正的驱动源。
+     * 两种壳：Output 只有一根 in 线，整条总线从那儿进来；
+     * 总线壳是一位一根（in0/in1/…），要逐位拼。 */
+    var whole = driver[cellId + '.in'];
+    if (whole && (devBits(whole.id) || width) === width) {
+      var got = bitsFromCell(whole.id, whole.port, width, (depth || 0) + 1);
+      if (got) return got;
+    }
+    var out = [];
+    var ok = true;
+    for (var i = 0; i < width; i += 1) {
+      var from = driver[cellId + '.in' + i];
+      if (!from || (devBits(from.id) || 1) !== 1) { ok = false; break; }
+      var one = bitsFromCell(from.id, from.port, 1, (depth || 0) + 1);
+      if (!one) { ok = false; break; }
+      out.push(one[0]);
+    }
+    if (ok) return out;
+    return own;   /* 找不着驱动源就把自己那份（可能是 x）交出去，别把信息丢掉 */
+  }
+
+  /* 拿一个器件的 joint cell。
+   * 坑：网表里的器件 id 是 "3" 这种，joint 图的 cell id 未必同名（有的版本带前缀），
+   * 直接 getCell(id) 会静默拿到 null，波形就成了一条平线。所以先按 id 取，
+   * 取不到再按 id 扫一遍图里的 cell。 */
+  function cellFor(id) {
+    var g = circuit && circuit._graph;
+    if (!g || typeof g.getCell !== 'function') return null;
+    /* DigitalJS 画图时给器件 id 加了 "dev" 前缀，网表里没有 —— 两种写法都试。 */
+    var keys = [String(id), 'dev' + id, String(id).replace(/^dev/, '')];
+    for (var k = 0; k < keys.length; k += 1) {
+      var cell = null;
+      try { cell = g.getCell(keys[k]); } catch (e) { cell = null; }
+      if (cell) return cell;
+    }
+    var cells = [];
+    try { cells = (typeof g.getCells === 'function' ? g.getCells() : []) || []; } catch (e) { cells = []; }
+    for (var i = 0; i < cells.length; i += 1) {
+      var c = cells[i];
+      if (!c) continue;
+      var cid = c.id;
+      if (typeof c.get === 'function') {
+        var stored = c.get('id');
+        if (stored != null && keys.indexOf(String(stored)) >= 0) return c;
+      }
+      if (cid != null && keys.indexOf(String(cid)) >= 0) return c;
+    }
+    return null;
+  }
+
+  /* DigitalJS 的电平是它自己的 Vector3vl（四态：-1 是 0、1 是 1、0 是 x、z 另存），
+   * 不是布尔数组。直接 bits[i] 拿到 undefined，把 -1 当布尔又会读成真 ——
+   * 两种错都会让波形变成一条假的平线。 */
+  function vlToArray(vl, width) {
+    var arr = null;
+    try { arr = vl.toArray(); } catch (e) { arr = null; }
+    if (!Array.isArray(arr)) return null;
+    var out = [];
+    for (var i = 0; i < width; i += 1) {
+      var v = arr[i];
+      out.push(v === 1 ? 1 : (v === -1 ? 0 : null));
+    }
+    return out;
+  }
+
+  /* 普通布尔／数组（测试桩和少数器件）按 0/1 语义翻。 */
+  function bitsToArray(bits, width) {
+    var out = [];
+    var i;
+    if (bits == null) return null;
+    if (typeof bits === 'boolean') return [bits ? 1 : 0];
+    if (typeof bits === 'number') return [bits ? 1 : 0];
+    if (Array.isArray(bits)) {
+      for (i = 0; i < width; i += 1) {
+        var v = bits[i];
+        out.push(v === true || v === 1 ? 1 : (v === false || v === 0 ? 0 : null));
+      }
+      return out;
+    }
+    if (typeof bits.toArray === 'function') return vlToArray(bits, width);
+    return null;
+  }
+
+  /* 取一个器件自己那一路信号：输入器件看它往外的 outputSignals.out，
+   * 输出器件看它从外的 inputSignals.in（getOutput() 在输入器件上常常是空的）。 */
+  /* 读一个器件的当前电平；读不到就是未知（null）。 */
+  function readSignal(sig) {
+    var got = bitsFromCell(sig.id, sig.dir === 'in' ? 'out' : 'in', sig.bits, 0);
+    /* 引擎有时把输入读回 x（Vector3vl 的四态），但我们推过什么自己是知道的。 */
+    if (got) {
+      var unknown = false;
+      for (var i = 0; i < got.length; i += 1) if (got[i] == null) { unknown = true; break; }
+      if (!unknown) return got;
+    }
+    var driven = wave.drive && wave.drive[sig.id];
+    if (driven) return driven.slice();
+    return got;
+  }
+
+  /* 往顶层输入推一个电平。走 Circuit.setInput —— DigitalJS 自己的开关也走这条，
+   * 它会把改动送进 worker 里真正跑的那份电路；直接对 cell 调 setInput 只改主线程的
+   * 模型，看着电平变了，仿真其实没吃到。 */
+  function driveInput(sig, bits) {
+    var cell = cellFor(sig.id);
+    if (!cell) return false;
+    var cur = null;
+    try { cur = cell.get('outputSignals').out; } catch (e) { cur = null; }
+    var Ctor = cur && cur.constructor;
+    if (!Ctor || typeof Ctor.fromString !== 'function') return false;
+    var vl = null;
+    try { vl = Ctor.fromString(sig.bits + "'b" + bits.join('')); } catch (e) { vl = null; }
+    if (!vl) return false;
+    /* 必须走 Input 器件自己的 setInput：它会 set("outputSignals")，
+     * WorkerEngine 监听这个变化并给 worker 发 changeInput —— 仿真那边才吃到。
+     * circuit.setInput() 只改主线程这份模型，worker 里那份永远是 x。 */
+    var ok = false;
+    try {
+      if (typeof cell.setInput === 'function') { cell.setInput(vl); ok = true; }
+    } catch (e) { ok = false; }
+    if (!ok && circuit && typeof circuit.setInput === 'function') {
+      try { circuit.setInput(sig.id, vl); ok = true; } catch (e) { ok = false; }
+    }
+    if (ok && wave.drive) wave.drive[sig.id] = bits.slice();
+    return ok;
+  }
+
+  /* 开跑前把顶层输入按到 0：DigitalJS 的输入初值是 x，不按下去的话
+   * rst 看着像高电平，计数器永远不动 —— 用户点了运行却什么都没有。 */
+  function zeroInputs() {
+    for (var i = 0; i < wave.signals.length; i += 1) {
+      var sig = wave.signals[i];
+      if (sig.dir !== 'in') continue;
+      var zeros = [];
+      for (var b = 0; b < sig.bits; b += 1) zeros.push(0);
+      driveInput(sig, zeros);
+    }
+  }
+
+  function resetWave(netlist) {
+    wave.signals = collectSignals(netlist || wave.netlist);
+    wave.samples = [];
+    wave.lastTick = -1;
+    wave.full = false;
+    wave.zeroed = false;          /* 新电路（或清空）之后，下次开跑要重新把输入按到 0 */
+    wave.drive = {};              /* 我们自己推过的输入电平：引擎读回 x 时以它为准 */
+    wave.netlist = netlist || wave.netlist;
+    driver = buildDriverIndex(wave.netlist);
+    renderWave();
+    setWaveHint();
+  }
+
+  function setWaveHint() {
+    if (!el.waveHint) return;
+    var n = wave.samples.length;
+    var text;
+    if (!wave.signals.length) {
+      text = '还没有电路：先点「综合并仿真」';
+    } else if (!n) {
+      text = '已就绪：点「电路图」里的 ▶ 运行开始记录';
+    } else if (wave.full) {
+      text = '波形已满（' + n + ' 点）：点「清空」重来，或在设置里调大点数';
+    } else {
+      text = n + ' / ' + settings.samples + ' 点 · 顶层 ' + wave.signals.length + ' 个端口';
+    }
+    /* 「已满」和「进行中」都要报视窗 —— 缩放跟记录满不满是两件事 */
+    if (n && waveZoomed()) {
+      var win = waveWindow();
+      text += ' · 视窗 ' + Math.round(win.a) + '–' + Math.round(win.b) + '（双击回全览）';
+    }
+    el.waveHint.textContent = text;
+  }
+
+  /* 顶层时钟：DigitalJS 的输入器件要人点才翻转，这里替用户打拍子。
+   * 只认名字像时钟的单比特输入（clk / clock / ck），别的输入不动。 */
+  /* 复位输入：名字像 rst／reset／rst_n 的一位输入。 */
+  function resetIndex() {
+    for (var i = 0; i < wave.signals.length; i += 1) {
+      var sig = wave.signals[i];
+      if (sig.dir === 'in' && sig.bits === 1 && /^(rst|reset|nrst|rst_n|reset_n)$/i.test(sig.name)) return i;
+    }
+    return -1;
+  }
+
+  /* 翻一次 clk 然后把引擎推到底。Dff 是边沿触发的：光把 rst 拉高不算数，
+   * 得等一个时钟沿它才认。 */
+  function pulseClock() {
+    var idx = clockIndex();
+    if (idx < 0) return false;
+    var sig = wave.signals[idx];
+    var prev = (wave.drive && wave.drive[sig.id]) || [0];
+    driveInput(sig, [prev[0] ? 0 : 1]);
+    pump();
+    return true;
+  }
+
+  /* 拉一下复位再松开，让触发器与整条组合链从确定值起步。
+   *
+   * 三个坑叠在一起：Dff 的 Q 初值是 x；D 端读到 x 又反过来喂给 Dff（自锁）；
+   * 这里的 srst 是**同步**复位 —— 只拉电平不给时钟沿，永远清不掉。所以复位
+   * 期间必须打拍。 */
+  function applyReset() {
+    var idx = resetIndex();
+    if (idx < 0) return false;
+    var sig = wave.signals[idx];
+    var low = /_n$/i.test(sig.name) || /^n/i.test(sig.name);
+    driveInput(sig, [low ? 0 : 1]);
+    pump();
+    pulseClock();
+    pulseClock();
+    driveInput(sig, [low ? 1 : 0]);
+    pump();
+    pulseClock();
+    return true;
+  }
+
+  function clockIndex() {
+    for (var i = 0; i < wave.signals.length; i += 1) {
+      var sig = wave.signals[i];
+      if (sig.dir === 'in' && sig.bits === 1 && /^(clk|clock|ck|clk_i)$/i.test(sig.name)) return i;
+    }
+    return -1;
+  }
+
+  /* 把引擎手上攒的事件推完，返回推了几轮。
+   *
+   * DigitalJS 的主线程引擎自带 10ms 的 setInterval，但 WebView2 在窗口失焦时把它
+   * 节流到几拍一秒，甚至干脆不动 —— 那样读回来的电平永远停在 x 上，波形看着像
+   * 死的。节拍改由面板自己推，窗口在不在前台都不影响数据的正确性。 */
+  function pump(max) {
+    var e = circuit && circuit._engine;
+    if (!e) return 0;
+    var dev = 0;
+    try { dev = Object.keys((wave.netlist && wave.netlist.devices) || {}).length; } catch (err) { dev = 0; }
+    var guard = max || Math.max(8, Math.min(PUMP_MAX, dev + 4));
+    var n = 0;
+    /* 一步一步把队列排空（引擎自己的 startFast 也是这么做的），每轮只处理
+     * 最低那一拍上的门。**不能**用 updateGates() 空转：队列里没事件时它只把
+     * tick 往前推，推过去的那些拍上排着的门就永远轮不到了 —— 实测计数器
+     * 一直是 x 就是这个原因。 */
+    if (typeof e.updateGatesNext === 'function') {
+      while (n < guard && e.hasPendingEvents) {
+        e.updateGatesNext();
+        n += 1;
+      }
+      return n;
+    }
+    for (; n < guard; n += 1) e.updateGates();
+    return n;
+  }
+
+  /* 记一行波形。到上限就停表，并把提示换成「波形已满」。 */
+  function sampleWave() {
+    if (!wave.signals.length) return false;
+    if (wave.samples.length >= settings.samples) {
+      if (!wave.full) {
+        wave.full = true;
+        setWaveHint();
+      }
+      return false;
+    }
+    var row = [];
+    for (var i = 0; i < wave.signals.length; i += 1) row.push(readSignal(wave.signals[i]));
+    wave.samples.push({ t: wave.samples.length, v: row });
+    if (cur === 'wave') renderWave();
+    setWaveHint();
+    return true;
+  }
+
+  /* 推进半拍：翻一次 clk，推完引擎，记一行。一个完整周期是两行 —— 波形里量的
+   * 正是时序，一拍两行的 clk 才看得见高低电平。 */
+  function stepOnce(record) {
+    if (!circuit) return false;
+    if (settings.clock !== false) {
+      if (!pulseClock()) pump();   /* 没有时钟线的纯组合电路：只推平 */
+    }
+    if (record !== false) sampleWave();
+    if (wave.full) stopSim();
+    return true;
+  }
+
+  /* 总线（多位信号）取一位"有没有值"：全 0 为 0，其它非空为 1，含未知位算未知。 */
+  function busValue(bits) {
+    if (!bits) return null;
+    if (bits.length === 1) return bits[0];
+    var any = 0;
+    for (var i = 0; i < bits.length; i += 1) {
+      if (bits[i] == null) return null;
+      if (bits[i] !== 0) any = 1;
+    }
+    return any;
+  }
+
+  /* ---------- 波形视窗 ----------
+   * 视窗用「采样下标区间」表示，null = 全览。缩放和框选只改这个区间，
+   * 采样数据一条都不丢 —— 所以怎么缩、怎么框，原始记录都还在。 */
+  var WAVE_LABEL_W = 78;
+  var WAVE_RIGHT_PAD = 10;
+
+  var waveMath = {
+    MIN_SPAN: 4,                                  /* 最窄 4 个采样点，再窄就分不清阶梯了 */
+    /* 夹进 [0, n]，保底 MIN_SPAN 宽；越界时整体平移，不硬截断。 */
+    clamp: function (n, a, b) {
+      var total = Math.max(1, n);
+      var min = Math.min(this.MIN_SPAN, total);
+      var lo = Math.min(a, b);
+      var hi = Math.max(a, b);
+      var span = Math.max(min, Math.min(total, hi - lo));
+      var s0 = (lo + hi) / 2 - span / 2;
+      if (s0 < 0) s0 = 0;
+      if (s0 + span > total) s0 = Math.max(0, total - span);
+      return { a: s0, b: s0 + span };
+    },
+    windowOf: function (n, view) {
+      var total = Math.max(1, n);
+      if (!view || !isFinite(view.a) || !isFinite(view.b) || view.b - view.a <= 0) return { a: 0, b: total };
+      return this.clamp(total, view.a, view.b);
+    },
+    /* 以 frac 为锚点缩放：鼠标底下那一拍不动，两边等比拉开。 */
+    zoom: function (n, view, frac, factor) {
+      var v = this.windowOf(n, view);
+      var f = Math.max(0, Math.min(1, frac));
+      var span = (v.b - v.a) * factor;
+      var anchor = v.a + (v.b - v.a) * f;
+      return this.clamp(n, anchor - span * f, anchor + span * (1 - f));
+    },
+    pan: function (n, view, delta) {
+      var v = this.windowOf(n, view);
+      return this.clamp(n, v.a + delta, v.b + delta);
+    },
+    /* 框选：两个比例 → 视窗；顺手排序，从右往左拉也一样。 */
+    select: function (n, view, f0, f1) {
+      var v = this.windowOf(n, view);
+      var x0 = v.a + (v.b - v.a) * Math.max(0, Math.min(1, f0));
+      var x1 = v.a + (v.b - v.a) * Math.max(0, Math.min(1, f1));
+      return this.clamp(n, Math.min(x0, x1), Math.max(x0, x1));
+    }
+  };
+
+  function waveSpanN() { return Math.max(1, wave.samples.length - 1); }
+  function waveWindow() { return waveMath.windowOf(waveSpanN(), wave.view); }
+  function waveZoomed() {
+    var v = waveWindow();
+    return v.a > 0.01 || v.b < waveSpanN() - 0.01;
+  }
+  function resetWaveView() {
+    wave.view = null;
+    renderWave();
+    setWaveHint();
+    return true;
+  }
+
+  /* 比例 ↔ 像素：绘图区不含左边信号名和右边留白。 */
+  function plotRect() {
+    var r = el.wave ? el.wave.getBoundingClientRect() : { left: 0, width: 640 };
+    return {
+      left: r.left + WAVE_LABEL_W,
+      width: Math.max(1, r.width - WAVE_LABEL_W - WAVE_RIGHT_PAD),
+      hostLeft: r.left
+    };
+  }
+  function fracAt(clientX) {
+    var p = plotRect();
+    return Math.max(0, Math.min(1, (clientX - p.left) / p.width));
+  }
+
+  /* 画波形：每条信号的每一位一道，0 在下 1 在上，阶梯线。
+   * 用 DOM 建节点而不是拼 innerHTML —— 信号名来自用户代码，拼字符串等于自己开洞。 */
+  function renderWave() {
+    var host = el.wave;
+    if (!host) return;
+    while (host.firstChild) host.removeChild(host.firstChild);
+    waveSvgEl = null;
+
+    var lanes = [];
+    for (var i = 0; i < wave.signals.length && lanes.length < WAVE_LANES_MAX; i += 1) {
+      var sig = wave.signals[i];
+      for (var b = 0; b < sig.bits && lanes.length < WAVE_LANES_MAX; b += 1) {
+        lanes.push({ sig: i, bit: sig.bits > 1 ? b : -1, name: sig.bits > 1 ? sig.name + '[' + b + ']' : sig.name });
+      }
+    }
+    if (!lanes.length || !wave.samples.length) {
+      var empty = document.createElement('div');
+      empty.className = 'hdl-wave-empty';
+      empty.textContent = wave.signals.length ? '还没开始记录：点「电路图」里的 ▶ 运行' : '还没有电路：先点「综合并仿真」';
+      host.appendChild(empty);
+      return;
+    }
+
+    var W = host.clientWidth || 640;
+    var rowH = 20;
+    var padTop = 14;
+    var labelW = WAVE_LABEL_W;
+    var H = padTop + lanes.length * rowH + 8;
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'hdl-wave-svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('width', String(W));
+    svg.setAttribute('height', String(H));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', '顶层端口波形');
+
+    var v = waveWindow();
+    var plotW = Math.max(1, W - labelW - WAVE_RIGHT_PAD);
+    var span = Math.max(1e-6, v.b - v.a);
+    var dx = plotW / span;
+    var last = wave.samples.length - 1;
+    /* 往前多看一个点：视窗左边界常落在两拍中间，少了它第一段就是断的 */
+    var k0 = Math.max(0, Math.ceil(v.a) - 1);
+    var k1 = Math.min(last, Math.floor(v.b));
+
+    lanes.forEach(function (lane, idx) {
+      var yTop = padTop + idx * rowH;
+      var yHigh = yTop + 5;
+      var yLow = yTop + rowH - 5;
+
+      var label = document.createElementNS(ns, 'text');
+      label.setAttribute('class', 'hdl-wave-label');
+      label.setAttribute('x', '4');
+      label.setAttribute('y', String(yLow));
+      label.textContent = lane.name;
+      svg.appendChild(label);
+
+      var d = '';
+      var pen = false;
+      for (var k = k0; k <= k1; k += 1) {
+        var bits = wave.samples[k].v[lane.sig];
+        var bit = lane.bit >= 0 ? (bits ? bits[lane.bit] : null) : busValue(bits);
+        var x = labelW + (k - v.a) * dx;
+        if (x < labelW) x = labelW;
+        if (x > labelW + plotW) x = labelW + plotW;
+        if (bit === null) { pen = false; continue; }      /* x / z：这一拍不画，留个缺口 */
+        var y = bit === 1 ? yHigh : yLow;
+        d += (pen ? ' H' + x.toFixed(1) + ' V' + y : 'M' + x.toFixed(1) + ' ' + y);
+        pen = true;
+      }
+      var path = document.createElementNS(ns, 'path');
+      path.setAttribute('class', 'hdl-wave-path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+
+      var base = document.createElementNS(ns, 'line');
+      base.setAttribute('class', 'hdl-wave-base');
+      base.setAttribute('x1', String(labelW));
+      base.setAttribute('y1', String(yLow));
+      base.setAttribute('x2', String(W - 6));
+      base.setAttribute('y2', String(yLow));
+      svg.appendChild(base);
+    });
+
+    host.appendChild(svg);
+    waveSvgEl = svg;
+    /* 重画会清掉宿主里的子节点，框选层要顺手补回来 —— 否则松手之后那层高亮就找不着了 */
+    paintWaveSel();
+  }
+
+  /* ---------- 波形交互：滚轮横向缩放、拖框选、双击回全览 ---------- */
+  var waveSel = null;                  /* 拖拽中的框：{x0, x1} 客户区像素 */
+
+  function waveSelBox() {
+    if (!el.wave) return null;
+    var box = el.wave.querySelector('.hdl-wave-sel');
+    if (box) return box;
+    box = document.createElement('div');
+    box.className = 'hdl-wave-sel';
+    box.hidden = true;
+    el.wave.appendChild(box);
+    return box;
+  }
+  function paintWaveSel() {
+    var box = waveSelBox();
+    if (!box) return;
+    if (!waveSel) { box.hidden = true; return; }
+    var p = plotRect();
+    var a = Math.max(p.left, Math.min(waveSel.x0, waveSel.x1));
+    var b = Math.min(p.left + p.width, Math.max(waveSel.x0, waveSel.x1));
+    box.hidden = false;
+    box.style.left = Math.round(a - p.hostLeft) + 'px';
+    box.style.width = Math.max(1, Math.round(b - a)) + 'px';
+  }
+
+  function onWaveWheel(e) {
+    if (!wave.samples.length) return;
+    e.preventDefault();
+    var n = waveSpanN();
+    var v = waveWindow();
+    if (e.shiftKey) wave.view = waveMath.pan(n, wave.view, (e.deltaY > 0 ? 1 : -1) * (v.b - v.a) * 0.15);
+    else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), e.deltaY < 0 ? 0.8 : 1.25);
+    renderWave();
+    setWaveHint();
+  }
+
+  function onWaveDown(e) {
+    if (e.button !== 0 || !wave.samples.length) return;
+    waveSel = { x0: e.clientX, x1: e.clientX };
+    try { el.wave.setPointerCapture(e.pointerId); } catch (err) { /* 老 WebView 没有就算了 */ }
+    paintWaveSel();
+  }
+  function onWaveMove(e) {
+    if (!waveSel) return;
+    waveSel.x1 = e.clientX;
+    paintWaveSel();
+  }
+  function onWaveUp(e) {
+    if (!waveSel) return;
+    var sel = waveSel;
+    waveSel = null;
+    var box = waveSelBox();
+    if (box) box.hidden = true;
+    if (e && e.pointerId != null) {
+      try { el.wave.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    }
+    if (Math.abs(sel.x1 - sel.x0) < 6) return;         /* 当点击，不改视窗 */
+    wave.view = waveMath.select(waveSpanN(), wave.view, fracAt(sel.x0), fracAt(sel.x1));
+    renderWave();
+    setWaveHint();
+  }
+
+  function bindWaveView() {
+    var host = el.wave;
+    if (!host || host.dataset.waveBound) return;
+    host.dataset.waveBound = '1';
+    host.addEventListener('wheel', onWaveWheel, { passive: false });
+    host.addEventListener('pointerdown', onWaveDown);
+    host.addEventListener('pointermove', onWaveMove);
+    host.addEventListener('pointerup', onWaveUp);
+    host.addEventListener('pointercancel', onWaveUp);
+    host.addEventListener('dblclick', function () { if (waveZoomed()) resetWaveView(); });
+  }
+
+  function clearWave() {
+    wave.samples = [];
+    wave.lastTick = -1;
+    wave.full = false;
+    wave.view = null;
+    renderWave();
+    setWaveHint();
+    return true;
+  }
+
+  /* ---------- 复制图片：SVG → 透明 PNG → 剪贴板 ----------
+   * 波形和电路图走同一条路：克隆节点、把计算样式写回属性（脱离页面也画得对），
+   * 画布不填底色，粘出来就是透明背景。 */
+  var SVG_PAINT_PROPS = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity',
+    'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size',
+    'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'shape-rendering'];
+
+  function inlineSvgPaint(svg) {
+    var src = svg.querySelectorAll('*');
+    var clone = svg.cloneNode(true);
+    var dst = clone.querySelectorAll('*');
+    var n = Math.min(src.length, dst.length);
+    for (var i = 0; i < n; i += 1) {
+      var cs = window.getComputedStyle(src[i]);
+      if (!cs) continue;
+      for (var j = 0; j < SVG_PAINT_PROPS.length; j += 1) {
+        var p = SVG_PAINT_PROPS[j];
+        var val = cs.getPropertyValue(p);
+        if (!val) continue;
+        if (p === 'stroke-dasharray' && val === 'none') continue;
+        dst[i].setAttribute(p, String(val).trim());
+      }
+    }
+    return clone;
+  }
+
+  /* box: 本地坐标的取景框；w/h: 输出像素尺寸。stripViewport 用于 joint 那种根 <g> 带 transform 的图。 */
+  function svgMarkup(svg, box, w, h, stripViewport) {
+    var clone = inlineSvgPaint(svg);
+    if (stripViewport) {
+      var kids = clone.children || [];
+      for (var i = 0; i < kids.length; i += 1) {
+        if (kids[i].tagName && kids[i].tagName.toLowerCase() === 'g' && kids[i].getAttribute('transform')) {
+          kids[i].removeAttribute('transform');
+          break;
+        }
+      }
+    }
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(Math.round(w)));
+    clone.setAttribute('height', String(Math.round(h)));
+    clone.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h);
+    clone.removeAttribute('role');
+    clone.removeAttribute('aria-label');
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+  }
+
+  function svgToPng(str, w, h, scale) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        var g = c.getContext('2d');
+        g.drawImage(img, 0, 0, c.width, c.height);       /* 不填底色 = 透明 */
+        c.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error('生成 PNG 失败')); }, 'image/png');
+      };
+      img.onerror = function () { reject(new Error('SVG 画不出来')); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str);
+    });
+  }
+
+  function copyPng(blob, what) {
+    if (!navigator.clipboard || !window.ClipboardItem) return Promise.reject(new Error('这个环境不支持复制图片'));
+    return navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () {
+      toast(what + '已复制（PNG，透明背景）');
+      return true;
+    });
+  }
+
+  function waveMarkup() {
+    if (!waveSvgEl) return null;
+    var w = Number(waveSvgEl.getAttribute('width')) || (el.wave.clientWidth || 640);
+    var h = Number(waveSvgEl.getAttribute('height')) || 200;
+    return svgMarkup(waveSvgEl, { x: 0, y: 0, w: w, h: h }, w, h, false);
+  }
+
+  function copyWaveImage() {
+    if (!wave.samples.length) { toast('还没有波形：先综合，再跑一会儿'); return Promise.resolve(false); }
+    var str = waveMarkup();
+    if (!str) { toast('波形还没画出来'); return Promise.resolve(false); }
+    var w = Number(waveSvgEl.getAttribute('width')) || 640;
+    var h = Number(waveSvgEl.getAttribute('height')) || 200;
+    return svgToPng(str, w, h, 2).then(function (blob) { return copyPng(blob, '波形图'); })
+      .catch(function (err) { toast('复制失败：' + (err && err.message ? err.message : err)); return false; });
+  }
+
+  /* 电路图取景框跟着当前缩放/平移走 —— 「当前视图」就是屏幕上这一块。 */
+  function graphBox() {
+    var svg = el.paper && el.paper.querySelector('svg');
+    if (!svg) return null;
+    var W = svg.clientWidth || el.paper.clientWidth || 800;
+    var H = svg.clientHeight || el.paper.clientHeight || 600;
+    var sc = { sx: 1, sy: 1 };
+    var tr = { tx: 0, ty: 0 };
+    try {
+      if (paper && paper.scale) sc = paper.scale();
+      if (paper && paper.translate) tr = paper.translate();
+    } catch (err) { /* 没 paper 就按 1:1 */ }
+    var sx = Math.abs(sc.sx) || 1;
+    var sy = Math.abs(sc.sy) || 1;
+    return {
+      svg: svg,
+      px: { w: W, h: H },
+      box: { x: -tr.tx / sx, y: -tr.ty / sy, w: W / sx, h: H / sy }
+    };
+  }
+
+  function copyGraphImage() {
+    var g = graphBox();
+    if (!g) { toast('还没有电路图：先点「综合并仿真」'); return Promise.resolve(false); }
+    var str = svgMarkup(g.svg, g.box, g.px.w, g.px.h, true);
+    return svgToPng(str, g.px.w, g.px.h, 2).then(function (blob) { return copyPng(blob, '电路图'); })
+      .catch(function (err) { toast('复制失败：' + (err && err.message ? err.message : err)); return false; });
+  }
+
+  /* ---------- DigitalJS（懒加载） ---------- */
+  function loadDigitaljs() {
+    if (window.digitaljs) return Promise.resolve(window.digitaljs);
+    if (djLoading) return djLoading;
+    djLoading = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = DIGITALJS_SRC;
+      s.async = true;
+      s.onload = function () {
+        if (window.digitaljs) { resolve(window.digitaljs); return; }
+        djLoading = null;
+        reject(new Error('DigitalJS 加载了但没导出 digitaljs 全局'));
+      };
+      s.onerror = function () {
+        djLoading = null;
+        reject(new Error('DigitalJS 脚本加载失败（' + DIGITALJS_SRC + '）'));
+      };
+      document.head.appendChild(s);
+    });
+    return djLoading;
+  }
+
+  function destroyCircuit() {
+    if (circuit && typeof circuit.shutdown === 'function') {
+      try { circuit.shutdown(); } catch (e) { /* 已经坏了就别再炸一次 */ }
+    }
+    circuit = null;
+    paper = null;
+    if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+    simOn = false;
+    if (el.paper) el.paper.innerHTML = '';
+    updateSimButtons();
+  }
+
+  function updateSimButtons() {
+    /* circuit.running 要等 worker 回话才置真，按钮会先显示成「▶ 运行」再跳一下 ——
+     * 自己记一份意图态，按下就翻转，引擎回话后以它为准。 */
+    var running = !!(circuit && (simOn || circuit.running));
+    if (el.run) {
+      el.run.disabled = !circuit;
+      el.run.textContent = running ? '⏸ 暂停' : '▶ 运行';
+      el.run.title = running ? '暂停实时仿真' : '开始实时仿真（每拍翻一次 clk）';
+      el.run.classList.toggle('is-on', running);
+    }
+    if (el.step) el.step.disabled = !circuit;
+    if (el.fit) el.fit.disabled = !paper;
+    if (el.graphCopy) el.graphCopy.disabled = !paper;
+    if (el.waveCopy) el.waveCopy.disabled = !waveSvgEl;
+    if (el.waveFit) el.waveFit.disabled = !waveSvgEl;
+    if (el.zoomIn) el.zoomIn.disabled = !circuit;
+    if (el.zoomOut) el.zoomOut.disabled = !circuit;
+  }
+
+  /* 把网表画出来。失败一律落到状态条，不让异常冒到全局。 */
+  function render(netlist) {
+    return loadDigitaljs().then(function (dj) {
+      /* 先确认容器在，再拆旧电路：拆完才失败会把面板留在「有状态条、没电路」的半截里。 */
+      if (!el.paper) throw new Error('找不到电路图容器');
+      destroyCircuit();
+      circuit = new dj.Circuit(netlist);
+      paper = circuit.displayOn(el.paper);
+      /* digitaljs 在 _makePaper 里挂了 `render:done → paper.fitToContent(...)`。joint 每
+       * 走完一批视图更新就发一次 render:done —— 仿真一跑，每 10 ms 都有信号文本在变，
+       * 于是**每一拍把视图重新 fit 一遍**：刚拖出来的平移、刚滚的缩放下一拍就被抹平，
+       * 运行中看着就是「根本移不动」。把它的 fitToContent 弄成空操作。
+       * 我们自己的「适应窗口」走 paper.transformToFitContent，不受影响。 */
+      if (paper && typeof paper.fitToContent === 'function') {
+        paper.fitToContent = function () { return this; };
+      }
+      /* 一只手拖图：joint 默认让元件跟着鼠标走。我们已经在整个宿主上开了平移手势，两者
+       * 一起动就是「按在元件上拖 → 元件跑了、画布也跑」的乱图。把它的拖拽类交互全关掉；
+       * 看值、双击展开子模块这些是 DOM 事件，不受影响。 */
+      if (paper && typeof paper.translate === 'function' && !paper.__traced) {
+        paper.__traced = true;
+        var _tr = paper.translate.bind(paper);
+        var _sc = typeof paper.scale === 'function' ? paper.scale.bind(paper) : null;
+        paper.translate = function () {
+          var r = _tr.apply(null, arguments);
+          trace('paper.translate', { args: [].slice.call(arguments), from: stackTop(3) });
+          return r;
+        };
+        if (_sc) {
+          paper.scale = function () {
+            var r = _sc.apply(null, arguments);
+            trace('paper.scale', { args: [].slice.call(arguments), from: stackTop(3) });
+            return r;
+          };
+        }
+      }
+      if (paper && paper.options) {
+        paper.options.interactive = {
+          elementMove: false, linkMove: false, labelMove: false, arrowheadMove: false,
+          vertexMove: false, vertexAdd: false, vertexRemove: false, useLinkTools: false
+        };
+      }
+      /* DigitalJS 用 width:100／height:100 建 paper，joint 会把这两个数字写成宿主元素的
+       * 内联样式。宿主是 flex 子项，内联 100px 一旦生效，clientWidth 就锁死在 100，
+       * 之后「适应窗口」读到的全是这个死值，图缩在左上角一条窄带里。清掉，尺寸交给布局。 */
+      el.paper.style.width = '';
+      el.paper.style.height = '';
+      fitPending = true;
+      if (paper && paper.on) {
+        paper.on('render:done', function () {
+          /* 任何一批视图更新之后，把用户看到的视图写回去（见 viewPin 的注释）。 */
+          if (viewPin) applyView(viewPin);
+          updateSimButtons();
+        });
+      }
+      /* 波形：换电路就重开一轮，旧信号名留着会跟新网表对不上。 */
+      resetWave(netlist);
+      scheduleFit();
+      watchPaperSize();
+      var box0 = el.paper.getBoundingClientRect();
+      paperBox = { w: Math.round(box0.width), h: Math.round(box0.height) };
+      bindPan();
+      bindWheel();
+      updateSimButtons();
+      var warn = typeof circuit.hasWarnings === 'function' && circuit.hasWarnings();
+      return { warnings: !!warn };
+    });
+  }
+
+  /* ---------- 综合 ---------- */
+  function ensureWorker() {
+    if (worker) return worker;
+    var Ctor = window.Worker;
+    if (!Ctor) throw new Error('当前环境没有 Worker，无法综合');
+    worker = new Ctor('js/hdl-synth.worker.js', { type: 'module' });
+    worker.addEventListener('message', onWorkerMessage);
+    worker.addEventListener('error', function (ev) {
+      workerReady = false;
+      setStatus('error', '综合引擎出错：' + ((ev && ev.message) || '未知错误'));
+    });
+    workerReady = true;
+    return worker;
+  }
+
+  function onWorkerMessage(ev) {
+    var msg = ev.data || {};
+    if (msg.id !== pending) return;          /* 旧请求的迟到回复，丢掉 */
+    if (!msg.ok) {
+      setStatus('error', msg.error || '综合失败', msg.ms ? msg.ms + ' ms' : '');
+      setLog(msg.log || '', true);
+      if (el.detailToggle) el.detailToggle.classList.remove('hidden');
+      return;
+    }
+    setLog(msg.log || '', false);
+    if (el.detailToggle) el.detailToggle.classList.add('hidden');
+    var st = msg.stats || {};
+    setStatus('ok', '综合成功', [
+      (msg.modules && msg.modules.length ? msg.modules.join(' / ') : ''),
+      (st.devices || 0) + ' 元件',
+      (st.connectors || 0) + ' 连线',
+      msg.ms + ' ms'
+    ].filter(Boolean).join(' · '));
+    state.stats = st;
+    lastSynthCode = el.code ? el.code.value : lastSynthCode;
+    var autoSim = state.autoSim === true;
+    state.autoSim = false;
+    render(msg.netlist).then(function () {
+      if (!autoSim) return;
+      /* 「综合并仿真」：综合完直接开跑，波形从第一拍开始记。 */
+      startSim();
+      if (cur === 'graph') return;
+      show('graph');
+    }).catch(function (err) {
+      setStatus('error', '电路图渲染失败：' + (err && err.message ? err.message : err));
+    });
+  }
+
+  /* 手动/自动都走这里；force=false 时若源码没变就跳过。autoSim=true 表示
+   * 「综合并仿真」按钮点的——综合成功后自动开跑并切到电路图。 */
+  function synthNow(force, autoSim) {
+    var code = el.code ? el.code.value : '';
+    if (!force && code === lastSynthCode) {
+      if (state.status === 'idle') setStatus('ok', '已是最新');
+      return false;
+    }
+    if (!code.trim()) {
+      setStatus('idle', '等待代码');
+      destroyCircuit();
+      return false;
+    }
+    try {
+      ensureWorker();
+    } catch (err) {
+      setStatus('error', err && err.message ? err.message : String(err));
+      return false;
+    }
+    pending = ++seq;
+    state.autoSim = autoSim === true;
+    setStatus('running', '正在综合…');
+    worker.postMessage({ id: pending, source: code, top: (el.top && el.top.value || '').trim() });
+    return true;
+  }
+
+  function scheduleSynth() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(function () {
+      if (!panelIsVisible()) return;         /* 隐藏的面板不烧 CPU，等切回来再补 */
+      synthNow(false);
+    }, SYNTH_DEBOUNCE);
+  }
+
+  /* ---------- 标签 ---------- */
+  function show(tab) {
+    if (tab !== 'code' && tab !== 'graph' && tab !== 'wave') tab = 'code';
+    cur = tab;
+    writeStore(STORE_TAB, tab);
+    var buttons = el.panel ? el.panel.querySelectorAll('[data-hdl-tab]') : [];
+    for (var i = 0; i < buttons.length; i += 1) {
+      var name = buttons[i].getAttribute('data-hdl-tab');
+      buttons[i].classList.toggle('is-active', name === tab);
+      buttons[i].setAttribute('aria-selected', name === tab ? 'true' : 'false');
+    }
+    if (el.paneCode) el.paneCode.classList.toggle('hidden', tab !== 'code');
+    if (el.paneGraph) el.paneGraph.classList.toggle('hidden', tab !== 'graph');
+    if (el.paneWave) el.paneWave.classList.toggle('hidden', tab !== 'wave');
+    if (tab === 'wave') {
+      /* 波形是按拍记的，切过去只要把已有的画出来；采样在后台照常进行。 */
+      renderWave();
+      setWaveHint();
+    } else if (tab === 'graph') {
+      if (paper) {
+        /* 隐藏时 render 的那张图从来没算过缩放，切过来补一次。 */
+        if (fitPending) {
+          fitPending = false;
+          scheduleFit();
+        }
+        setTimeout(function () { updateSimButtons(); }, 0);
+      }
+    } else if (el.code) {
+      try { el.code.focus({ preventScroll: true }); } catch (e) { /* 老引擎没有 options */ }
+    }
+    return true;
+  }
+
+  function toggleRun() {
+    if (!circuit) return false;
+    return simOn ? stopSim() : startSim();
+  }
+
+  /* 开跑（幂等）：复位 → 起自己的节拍。
+   *
+   * 不调用 circuit.start()：那只是让 DigitalJS 自己的 setInterval 开始推，而它
+   * 在窗口失焦时会被浏览器节流，波形就跟着停摆、读到的还是 x。这里把引擎当纯
+   * 计算器用 —— 一拍手动 updateGates 到底，再读电平。 */
+  function startSim() {
+    if (!circuit) return false;
+    try {
+      if (typeof circuit.stop === 'function') circuit.stop();
+    } catch (e) { /* 没起过就没什么可停的 */ }
+    if (!wave.zeroed) {
+      zeroInputs();
+      wave.zeroed = true;
+      applyReset();
+    }
+    simOn = true;
+    if (stepTimer) clearInterval(stepTimer);
+    stepTimer = setInterval(function () { stepOnce(true); }, settings.period);
+    updateSimButtons();
+    setWaveHint();
+    return true;
+  }
+
+  function stopSim() {
+    if (stepTimer) {
+      clearInterval(stepTimer);
+      stepTimer = null;
+    }
+    simOn = false;
+    updateSimButtons();
+    return true;
+  }
+
+  /* 适应窗口。
+   *
+   * 三个坑各自踩过一次：
+   *   1. joint 3.x 的 API 名字随版本变（transformToFitContent / scaleContentToFit /
+   *      fitToContent），写死一个就有一半环境静默不动 —— 这里按可用性挑一个；
+   *   2. 面板隐藏时容器宽高是 0，算出来的缩放是垃圾值，所以隐藏时干脆不算，
+   *      等切到「电路图」标签再补一次（见 show()）；
+   *   3. 刚 displayOn 完元素还没进布局，bbox 是空的 —— 调用方用 rAF 推一帧再进来。
+   */
+  function fitView() {
+    if (!paper) return false;
+    var host = el.paper;
+    if (!host || !host.clientWidth || !host.clientHeight) return false;
+    /* 4. 面板隐藏时 render 的 paper 尺寸是 0（joint 的 getComputedSize 直接读
+     *    el.clientWidth），之后 el 有尺寸了它也不会自己更新 —— 不改尺寸的话
+     *    缩放算得再对，内容照样被裁在画布外。 */
+    if (typeof paper.setDimensions === 'function') {
+      try { paper.setDimensions(host.clientWidth, host.clientHeight); } catch (e) { /* 老版本没有就算了 */ }
+    }
+    trace('fit', { host: [host.clientWidth, host.clientHeight], from: stackTop(3) });
+    try {
+      if (typeof paper.transformToFitContent === 'function') {
+        paper.transformToFitContent({ padding: 20, maxScale: 1.2 });
+      } else if (typeof paper.scaleContentToFit === 'function') {
+        paper.scaleContentToFit({ padding: 20, useModelGeometry: true, maxScale: 1.2 });
+      } else if (typeof paper.fitToContent === 'function') {
+        paper.fitToContent({ padding: 20, allowNewOrigin: 'any' });
+      } else {
+        return false;
+      }
+    } catch (e) {
+      return false;
+    }
+    /* 适应窗口是 joint 算的比例，把它折回档位：否则「+」第一下会跳回老比例。 */
+    try {
+      var sc = typeof paper.scale === 'function' ? paper.scale() : null;
+      if (sc && sc.sx) setZoomLevel(levelOfScale(sc.sx));
+    } catch (e) { /* 读不到就当没这回事 */ }
+    pinView();   /* 适应窗口之后的视图也要钉住，否则下一次重绘又把它冲掉 */
+    return true;
+  }
+
+  /* 宿主尺寸随时会变（拖侧栏、拉窗口、停靠切换）。没有观察器时 paper 只在 render 那一次
+   * 量过尺寸，之后一直用旧值：拖宽留白、拖窄裁边。这里只重设画布，缩放仍走 fitView。 */
+  var paperBox = { w: 0, h: 0 };
+  var lastZoomAt = 0;         /* 上一次手动缩放的时刻：之后 800ms 内不抢着适应窗口 */
+
+  /* RO 会在「重画」时也响（resetCells 换了 svg 的尺寸属性），这时**不能**重新适应窗口：
+     用户刚滚轮缩放过的比例会被 fitView 一把改回去，表现为「滚轮没反应」。
+     只认宿主自己的尺寸真的变了（拖窗口、切停靠模式）。 */
+  function watchPaperSize() {
+    if (paperRO || !window.ResizeObserver || !el.paper) return;
+    paperRO = new ResizeObserver(function () {
+      if (!paper) return;
+      var b = el.paper.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      var w = Math.round(b.width);
+      var h = Math.round(b.height);
+      var dimsChanged = w !== paperBox.w || h !== paperBox.h;
+      if (dimsChanged) {
+        paperBox = { w: w, h: h };
+        try {
+          paper.setDimensions(w, h);
+        } catch (e) {
+          return;
+        }
+      }
+      /* 刚滚过轮就别急着 fit：内容溢出会冒出滚动条，宿主尺寸量出来的差值会
+         触发一次适应窗口，把用户刚放大的比例一把改回去。 */
+      var recent = typeof performance !== 'undefined' && performance.now
+        ? performance.now() - lastZoomAt < 800
+        : false;
+      if (dimsChanged && !recent) scheduleFit();
+    });
+    paperRO.observe(el.paper);
+  }
+
+  /* 空白处拖拽平移。joint 的 paper 默认只让元件跟着鼠标走，画布本身不动 —— 网表一大
+   * 就只看得到左上角，滚轮还没接上，等于整图卡死。「适应窗口」只能回到全局，
+   * 想看某一段中间区域就没有手段了。这里把拖拽接到 paper.translate() 上。 */
+  var panBound = false;
+  var panDrag = null;
+
+  /* ── 视图事件记录（默认关，`SF.hdl._trace(true)` 打开） ─────────────────────
+   * 用来回答「拖的时候到底谁在动视图」：我们自己的平移、joint 的 fit、digitaljs 自己
+   * 往 paper 上写的 translate/scale，全都记一条带调用栈的记录，谁动的赖不掉。 */
+  /* ── 视图钉住 ───────────────────────────────────────────────────────────────
+   * 「图里任何一个元素变一下（信号变色、引脚高亮、文本刷新），视图就跳回原位」——
+   * joint 每走完一批视图更新都会发 render:done，digitaljs 在那上面挂了 fitToContent，
+   * 它自己还有一些地方 resetCells（会把 translate 改成它算的值）。与其逐个去拦，不如
+   * 记住用户此刻看到的视图，重绘之后原样写回去。用户没动过视图时不钉（让首次 fit 生效）。 */
+  var viewPin = null;
+
+  function readView() {
+    if (!paper) return null;
+    var s = typeof paper.scale === 'function' ? (paper.scale() || {}) : {};
+    var t = typeof paper.translate === 'function' ? (paper.translate() || {}) : {};
+    var sx = typeof s.sx === 'number' ? s.sx : 1;
+    return { s: sx, tx: t.tx || 0, ty: t.ty || 0 };
+  }
+
+  /* 写回去的时候会再发一批视图更新 → 又进 render:done。不设闸就会自己咬自己：
+   * 悬停一下元素，缩放/平移被反复写，视图抖动，定时器也被挤得跑不动（仿真像卡死）。
+   * 所以 (1) 只在真的不一样时才写；(2) 写的这一轮直接放过。 */
+  var applyingView = false;
+
+  function viewDiffers(v) {
+    var cur = readView();
+    if (!cur) return true;
+    return Math.abs(cur.s - v.s) > 1e-6 || Math.abs(cur.tx - v.tx) > 0.5 || Math.abs(cur.ty - v.ty) > 0.5;
+  }
+
+  function applyView(v) {
+    if (!paper || !v || applyingView) return false;
+    if (!viewDiffers(v)) return false;
+    var cur = readView();
+    applyingView = true;
+    try {
+      if (typeof paper.scale === 'function' && Math.abs(cur.s - v.s) > 1e-6) paper.scale(v.s, v.s);
+      if (typeof paper.translate === 'function') {
+        if (Math.abs(cur.tx - v.tx) > 0.5 || Math.abs(cur.ty - v.ty) > 0.5) paper.translate(v.tx, v.ty);
+      }
+    } catch (e) { /* 老版本没有这些 API 就算了 */ } finally { applyingView = false; }
+    return true;
+  }
+
+  function pinView() {
+    viewPin = readView();
+    return viewPin;
+  }
+
+  var traceOn = false;     /* 默认不记：设置里勾「视图事件记录」才记（只进内存环形缓冲） */
+  var traceBuf = [];
+  var TRACE_MAX = 600;
+
+  function stackTop(n) {
+    var lines = String(new Error().stack || '').split('\n').slice(2, 2 + (n || 2));
+    return lines.map(function (l) { return l.trim().replace(/^at\s+/, '').slice(0, 90); });
+  }
+
+  /* 事件落点在哪个器件上（joint 的 view 元素带 model-id）。 */
+  function cellIdOf(node) {
+    var n = node;
+    for (var i = 0; n && i < 6; i++, n = n.parentNode) {
+      if (n.getAttribute) {
+        var id = n.getAttribute('model-id');
+        if (id) return id;
+      }
+    }
+    return null;
+  }
+
+  /* 把最近这一串事件摊在面板底部（图上直接看得见，不用开控制台）。 */
+  function fmtTrace(r) {
+    var d = r.d || {};
+    if (r.ev === 'down') return r.t + ' down  目标=' + (d.target || '?') + ' 器件=' + (d.cell || '-') + ' 基准=' + JSON.stringify(d.base);
+    if (r.ev === 'move') return r.t + ' move  +' + d.dx + '+' + d.dy + ' → ' + JSON.stringify(d.set);
+    if (r.ev === 'up') return r.t + ' up    ' + (d.last ? JSON.stringify(d.last) : '');
+    if (r.ev === 'fit') return r.t + ' fit   宿主=' + JSON.stringify(d.host) + ' 来自 ' + (d.from || []).join(' / ');
+    if (r.ev === 'paper.translate' || r.ev === 'paper.scale') {
+      return r.t + ' ' + r.ev + ' ' + JSON.stringify(d.args) + ' 来自 ' + (d.from || []).join(' / ');
+    }
+    return r.t + ' ' + r.ev + ' ' + JSON.stringify(d).slice(0, 120);
+  }
+
+  function showTrace() {
+    if (!traceOn || !el.trace) return;
+    var rows = traceBuf.slice(-18);
+    el.trace.textContent = rows.map(fmtTrace).join('\n');
+    el.trace.hidden = false;
+  }
+
+  function trace(ev, data) {
+    if (!traceOn) return;
+    traceBuf.push({ t: Math.round(performance.now()), ev: ev, d: data });
+    if (traceBuf.length > TRACE_MAX) traceBuf.shift();
+  }
+
+  function onPanDown(evt) {
+    if (!paper || typeof paper.translate !== 'function') return;
+    var e = (evt && evt.originalEvent) || evt || {};
+    var t = paper.translate() || { tx: 0, ty: 0 };
+    panDrag = { x: e.clientX || 0, y: e.clientY || 0, tx: t.tx || 0, ty: t.ty || 0 };
+    trace('down', {
+      x: panDrag.x, y: panDrag.y, base: [panDrag.tx, panDrag.ty],
+      target: evt && evt.target ? (evt.target.tagName || '?') + '.' + String(evt.target.getAttribute && evt.target.getAttribute('class') || '').slice(0, 40) : '?',
+      cell: cellIdOf(evt && evt.target)
+    });
+    document.body.style.cursor = 'grabbing';
+    document.body.style.userSelect = 'none';   /* 拖图时别顺手选中一片文字 */
+  }
+
+  function endPan() {
+    if (!panDrag) return;
+    trace('up', { last: panDrag });
+    showTrace();
+    panDrag = null;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  }
+
+  function bindPan() {
+    if (!paper || typeof paper.on !== 'function') return;
+    panDrag = null;
+    /* 每次 render 都是新 paper，事件要重绑；document 上的监听只装一次。 */
+    try { paper.on('blank:pointerdown', onPanDown); } catch (e) { return; }
+    if (panBound) return;
+    panBound = true;
+    /* 从哪按都能拖：连线上、器件上、标签上都行。joint 只在空白处发
+       blank:pointerdown，按在线上拖原来什么都不发生（或者更糟：拿着上一次的
+       基准跳一下）。这里在捕捉阶段按下就开一个手势，基准永远是**当下**的平移量。 */
+    if (el.paper) {
+      el.paper.addEventListener('mousedown', function (evt) {
+        if (evt.button || !paper) return;
+        var tgt = evt.target;
+        if (tgt && tgt.closest && tgt.closest('button, a, input, select, textarea')) return;
+        onPanDown(evt);
+      }, true);
+    }
+    document.addEventListener('mousemove', function (evt) {
+      if (!panDrag || !paper) return;
+      if (evt.buttons === 0) { endPan(); return; }
+      evt.preventDefault();
+      try {
+        var nx = panDrag.tx + (evt.clientX - panDrag.x);
+        var ny = panDrag.ty + (evt.clientY - panDrag.y);
+        trace('move', { dx: evt.clientX - panDrag.x, dy: evt.clientY - panDrag.y, set: [nx, ny] });
+        paper.translate(nx, ny);
+        pinView();
+      } catch (e) { /* 老版本没有 translate 就保持不动 */ }
+    });
+    /* 松手／失焦一律收尾。用捕捉阶段：在器件或连线上松手时 joint 会
+     * stopPropagation，冒泡到 document 的那一份收不到 —— 留下一个残废的
+     * panDrag，下一次移动就还按**老基准**平移，看着像「视图跳回原处」。 */
+    window.addEventListener('mouseup', endPan, true);
+    window.addEventListener('blur', endPan);
+    /* 新的手势开始前先清干净：按在器件上是数字电路自己的拖拽，不该再平移视图。 */
+    window.addEventListener('mousedown', function (evt) {
+      if (!evt.button) endPan();
+    }, true);
+  }
+
+  /* 滚轮缩放：接在宿主上，按住不松就连续缩放；passive:false 才能拦掉页面滚动。 */
+  function bindWheel() {
+    if (!el.paper || el.paper.__wheelBound) return;
+    el.paper.__wheelBound = true;
+    el.paper.addEventListener('wheel', function (evt) {
+      if (!paper || !circuit) return;
+      evt.preventDefault();
+      /* 一格滚轮 = 一次（Chrome 是 120，Firefox 是 3 行）；触控板的小增量也算一次，
+       * 免得轻轻一划就跳好几档。 */
+      var step = Math.max(1, Math.min(3, Math.round(Math.abs(evt.deltaY) / 100) || 1));
+      var box = el.paper.getBoundingClientRect();
+      zoom(evt.deltaY > 0 ? -step : step, { x: evt.clientX - box.left, y: evt.clientY - box.top });
+    }, { passive: false });
+  }
+
+  /* 推一帧再适应：displayOn 之后立刻算，元素还没进布局。 */
+  function scheduleFit() {
+    var run = function () { fitView(); };
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(function () { window.requestAnimationFrame(run); });
+    } else {
+      setTimeout(run, 0);
+    }
+  }
+
+  /* 缩放档位存在 digitaljs 的 model 上，**不在 circuit 上**：
+   * 它自己的缩放按钮是 `({circuit, model, paper}) => model.get('zoomLevel')`。
+   * 按 circuit.get('zoomLevel') 取会抛 "circuit.get is not a function" ——
+   * 抛在 wheel 监听里，滚轮就永远没反应（实测就是这个）。 */
+  function zoomModel() {
+    var m = circuit && circuit.model;
+    return m && typeof m.get === 'function' && typeof m.set === 'function' ? m : null;
+  }
+  function zoomLevel() {
+    var m = zoomModel();
+    if (m) {
+      var v = m.get('zoomLevel');
+      return typeof v === 'number' && isFinite(v) ? v : 0;
+    }
+    /* 没有 model（老版本／测试桩）：自己在 circuit 上记一份。 */
+    return circuit && typeof circuit.__zoom === 'number' ? circuit.__zoom : 0;
+  }
+  function setZoomLevel(level) {
+    var m = zoomModel();
+    if (m) { m.set('zoomLevel', level); return; }
+    if (circuit) circuit.__zoom = level;
+  }
+  /* 反向换算：fitView 之后画布是 joint 算出来的比例，把它折回档位，+/− 才接得上。 */
+  function levelOfScale(scale) {
+    if (!isFinite(scale) || scale <= 0) return 0;
+    return Math.log(scale) / Math.log(1.1);
+  }
+
+  /* 画布上真实的比例。以它为准推档位 —— 不拿 model 里的 zoomLevel 当起点：
+   * 「适应窗口」是 joint 自己算的比例，两边一旦不同步（先 fit 后缩放），
+   * 按档位乘出来就跳档，看着像「缩放没生效」。 */
+  function currentScale() {
+    try {
+      var s = paper && typeof paper.scale === 'function' ? paper.scale() : null;
+      return s && s.sx > 0 ? s.sx : 1;
+    } catch (e) { return 1; }
+  }
+
+  /* 缩放。给了 anchor（相对宿主的像素坐标）就以光标为原点。
+   *
+   * joint 3.x 实测语义（一步一步量出来的，别再猜）：
+   *   paper.scale()        → {sx, sy}，读当前绝对比例
+   *   paper.scale(sx, sy)  → **设绝对值**，不是乘！传 k=1.1 得到的就是 1.1
+   *   paper.translate()    → {tx, ty}；paper.translate(x, y) 定值，直接就是矩阵的 e/f
+   *   resetCells（digitaljs 的 scaleAndRefreshPaper 会做）会把 translate 改回它自己算的
+   *   值 —— 视图会跳，所以缩放只设 scale+translate，**不**重排 cell（SVG 是矢量，
+   *   放大不会糊）
+   * 视口映射：screen = paper·s + T。要锚点那一点不动：
+   *   P = (C − T) / s（缩放前）→ T' = C − P·s' = C − (C − T)·(s'/s)。 */
+  function centerAnchor() {
+    if (!el.paper) return null;
+    var box = el.paper.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
+    return { x: box.width / 2, y: box.height / 2 };
+  }
+
+  function zoom(delta, anchor) {
+    if (!circuit || !paper) return false;
+    var from = currentScale();
+    var to = Math.max(Math.pow(1.1, ZOOM_MIN), Math.min(Math.pow(1.1, ZOOM_MAX), from * Math.pow(1.1, delta)));
+    if (!isFinite(to) || Math.abs(to - from) < 1e-12) return false;   /* 已经到顶／到底 */
+    var ratio = to / from;
+    try {
+      /* 按钮和滚轮走同一条路：以面板中心为锚点。digitaljs 自己的
+       * scaleAndRefreshPaper 会 resetCells，把 translate 改成它算的值 —— 视图会跳。 */
+      if (!anchor) anchor = centerAnchor();
+      if (typeof paper.scale !== 'function') return false;
+      var t = typeof paper.translate === 'function' ? (paper.translate() || { tx: 0, ty: 0 }) : { tx: 0, ty: 0 };
+      var tx = t.tx || 0;
+      var ty = t.ty || 0;
+      paper.scale(to, to);
+      if (anchor && typeof paper.translate === 'function') {
+        paper.translate(anchor.x - (anchor.x - tx) * ratio, anchor.y - (anchor.y - ty) * ratio);
+      }
+      pinView();
+    } catch (e) { return false; }
+    setZoomLevel(levelOfScale(to));
+    if (typeof performance !== 'undefined' && performance.now) lastZoomAt = performance.now();
+    return true;
+  }
+
+  function loadExample(key) {
+    var ex = EXAMPLES[key];
+    if (!ex) return false;
+    if (el.code) el.code.value = ex.code;
+    writeStore(STORE_EXAMPLE, key);
+    writeStore(STORE_CODE, ex.code);
+    lastSynthCode = '';
+    synthNow(true);
+    return true;
+  }
+
+  function reset() {
+    if (el.code) el.code.value = '';
+    lastSynthCode = '';
+    destroyCircuit();
+    resetWave(null);
+    setStatus('idle', '等待代码');
+    setLog('', false);
+    return true;
+  }
+
+  /* ---------- 给 AI 助手的上下文（面板可见时才给） ---------- */
+  function panelContext() {
+    if (!panelIsVisible()) return '';
+    var code = el.code ? el.code.value : '';
+    if (!code.trim()) return 'HDL View：面板已打开，但编辑器是空的。';
+    var head = ['HDL View 当前源码（本地 Yosys 综合，DigitalJS 出图）：', '```verilog', code.replace(/\s+$/, ''), '```'];
+    if (state.stats) {
+      head.push('最近一次综合：' + (state.stats.devices || 0) + ' 元件 / ' + (state.stats.connectors || 0) + ' 连线'
+        + (state.status === 'error' ? '（当前有错误：' + state.error + '）' : ''));
+    }
+    return head.join('\n');
+  }
+
+  /* ---------- 初始化（幂等） ---------- */
+  function init() {
+    el.panel = $('hdl-panel');
+    if (!el.panel || el.panel.getAttribute('data-hdl-init') === '1') return false;
+    el.panel.setAttribute('data-hdl-init', '1');
+
+    el.code = $('hdl-code');
+    el.top = $('hdl-top');
+    el.status = $('hdl-status');
+    el.statusText = $('hdl-status-text');
+    el.statusMeta = $('hdl-status-meta');
+    el.log = $('hdl-log');
+    el.paper = $('hdl-paper');
+    el.trace = $('hdl-trace');
+    el.paneCode = $('hdl-pane-code');
+    el.paneGraph = $('hdl-pane-graph');
+    el.run = $('hdl-run');
+    el.step = $('hdl-step');
+    el.fit = $('hdl-fit');
+    el.zoomIn = $('hdl-zoom-in');
+    el.zoomOut = $('hdl-zoom-out');
+    el.detailToggle = $('hdl-detail-toggle');
+    el.paneWave = $('hdl-pane-wave');
+    el.wave = $('hdl-wave');
+    el.waveHint = $('hdl-wave-hint');
+    el.waveClear = $('hdl-wave-clear');
+    el.waveFit = $('hdl-wave-fit');
+    el.waveCopy = $('hdl-wave-copy');
+    el.graphCopy = $('hdl-graph-copy');
+    el.settingsBtn = $('hdl-settings');
+    el.settingsMenu = $('hdl-settings-menu');
+    el.setAuto = $('hdl-set-auto');
+    el.setClock = $('hdl-set-clock');
+    el.setInputs = $('hdl-set-inputs');
+    el.setTrace = $('hdl-set-trace');
+    el.setSamples = $('hdl-set-samples');
+    el.setPeriod = $('hdl-set-period');
+
+    /* 代码：有存档用存档，没有就给个能立刻跑的示例。 */
+    var saved = readStore(STORE_CODE, '');
+    if (el.code) {
+      el.code.value = saved || EXAMPLES.blinker.code;
+      el.code.addEventListener('input', function () {
+        writeStore(STORE_CODE, el.code.value);
+        /* 默认不自动跑：改代码只存盘，等「综合并仿真」。开了自动综合才起防抖。 */
+        if (settings.auto) scheduleSynth();
+      });
+      el.code.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Tab' && !ev.shiftKey) {
+          ev.preventDefault();
+          var start = el.code.selectionStart;
+          var end = el.code.selectionEnd;
+          var text = el.code.value;
+          el.code.value = text.slice(0, start) + '  ' + text.slice(end);
+          el.code.selectionStart = el.code.selectionEnd = start + 2;
+          writeStore(STORE_CODE, el.code.value);
+          if (settings.auto) scheduleSynth();
+          return;
+        }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+          ev.preventDefault();
+          synthNow(true);
+        }
+      });
+    }
+
+    var buttons = el.panel.querySelectorAll('[data-hdl-tab]');
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].addEventListener('click', function (ev) {
+        show(ev.currentTarget.getAttribute('data-hdl-tab'));
+      });
+    }
+
+    var synthBtn = $('hdl-synth');
+    if (synthBtn) synthBtn.addEventListener('click', function () { synthNow(true, true); });
+    var resetBtn = $('hdl-reset');
+    if (resetBtn) resetBtn.addEventListener('click', reset);
+    if (el.run) el.run.addEventListener('click', toggleRun);
+    if (el.step) el.step.addEventListener('click', function () { stepOnce(true); });
+    if (el.fit) el.fit.addEventListener('click', fitView);
+    if (el.zoomIn) el.zoomIn.addEventListener('click', function () { zoom(1); });
+    if (el.zoomOut) el.zoomOut.addEventListener('click', function () { zoom(-1); });
+    if (el.detailToggle && el.log) {
+      el.detailToggle.addEventListener('click', function () {
+        el.log.classList.toggle('hidden');
+      });
+    }
+
+    /* 设置：一个 popover，点外面/再点按钮都收起。改动即时生效并落盘。 */
+    readSettings();
+    syncSettingsUi();
+    function closeSettings() {
+      if (el.settingsMenu) el.settingsMenu.classList.add('hidden');
+      if (el.settingsBtn) el.settingsBtn.setAttribute('aria-expanded', 'false');
+    }
+    function toggleSettings(ev) {
+      if (ev) ev.stopPropagation();
+      if (!el.settingsMenu) return;
+      var open = el.settingsMenu.classList.toggle('hidden') === false;
+      if (el.settingsBtn) el.settingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    if (el.settingsBtn) el.settingsBtn.addEventListener('click', toggleSettings);
+    if (el.settingsMenu) el.settingsMenu.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    document.addEventListener('click', closeSettings);
+    if (el.setAuto) {
+      el.setAuto.addEventListener('change', function () {
+        settings.auto = !!el.setAuto.checked;
+        writeSettings();
+        if (settings.auto) scheduleSynth();
+      });
+    }
+    if (el.setClock) {
+      el.setClock.addEventListener('change', function () {
+        settings.clock = !!el.setClock.checked;
+        writeSettings();
+      });
+    }
+    if (el.setTrace) {
+      el.setTrace.addEventListener('change', function () {
+        settings.trace = !!el.setTrace.checked;
+        writeSettings();
+        traceOn = settings.trace;
+        if (!traceOn) { traceBuf = []; if (el.trace) el.trace.hidden = true; }
+      });
+    }
+    if (el.setInputs) {
+      el.setInputs.addEventListener('change', function () {
+        settings.withInputs = !!el.setInputs.checked;
+        writeSettings();
+        /* 端口集合变了：按新设置重挑信号，已采的点位保留不了就清掉重来。 */
+        wave.signals = collectSignals(wave.netlist);
+        wave.samples = [];
+        wave.lastTick = -1;
+        wave.full = false;
+        renderWave();
+        setWaveHint();
+      });
+    }
+    if (el.setPeriod) {
+      el.setPeriod.addEventListener('change', function () {
+        var ms = parseInt(el.setPeriod.value, 10);
+        if (!isFinite(ms)) ms = STEP_MS_DEFAULT;
+        settings.period = Math.max(20, Math.min(2000, ms));
+        el.setPeriod.value = String(settings.period);
+        writeSettings();
+        /* 正在跑就按新节拍重起表；停着就只记下来。 */
+        if (simOn) startSim();
+      });
+    }
+    if (el.setSamples) {
+      el.setSamples.addEventListener('change', function () {
+        var n = parseInt(el.setSamples.value, 10);
+        if (!isFinite(n)) n = 120;
+        settings.samples = Math.max(20, Math.min(600, n));
+        el.setSamples.value = String(settings.samples);
+        writeSettings();
+        wave.full = wave.samples.length >= settings.samples;
+        setWaveHint();
+      });
+    }
+    if (el.waveClear) el.waveClear.addEventListener('click', function () { clearWave(); });
+    if (el.waveFit) el.waveFit.addEventListener('click', function () { resetWaveView(); });
+    if (el.waveCopy) el.waveCopy.addEventListener('click', function () { copyWaveImage(); });
+    if (el.graphCopy) el.graphCopy.addEventListener('click', function () { copyGraphImage(); });
+    bindWaveView();
+
+    var exSelect = $('hdl-example');
+    if (exSelect) {
+      Object.keys(EXAMPLES).forEach(function (key) {
+        var opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = EXAMPLES[key].title;
+        exSelect.appendChild(opt);
+      });
+      var last = readStore(STORE_EXAMPLE, 'blinker');
+      if (EXAMPLES[last]) exSelect.value = last;
+      exSelect.addEventListener('change', function () { loadExample(exSelect.value); });
+    }
+
+    var savedTab = readStore(STORE_TAB, 'code');
+    cur = (savedTab === 'graph' || savedTab === 'wave') ? savedTab : 'code';
+    show(cur);
+    setStatus('idle', '就绪', '');
+    setWaveHint();
+
+    /* 面板常驻但默认 hidden：真的可见时才做首次综合，否则隐藏面板白烧 CPU。 */
+    if (window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (entries) {
+        for (var j = 0; j < entries.length; j += 1) {
+          if (entries[j].isIntersecting) {
+            io.disconnect();
+            /* 默认什么都不做：等用户点「综合并仿真」。开了自动综合才补跑一次。 */
+            if (settings.auto && el.code && el.code.value !== lastSynthCode) synthNow(false);
+            setWaveHint();
+            return;
+          }
+        }
+      });
+      io.observe(el.panel);
+    } else if (panelIsVisible() && settings.auto) {
+      synthNow(false);
+    }
+    return true;
+  }
+
+  return {
+    /* 视图记录：_trace(true) 开始记，_traceLog() 取，_traceClear() 清。
+       拖一次两秒钟，就能看清「谁在写 paper.translate/scale」。 */
+    _trace: function (on) {
+      traceOn = !!on;
+      settings.trace = traceOn;
+      writeSettings();
+      if (traceOn) traceBuf = []; else if (el.trace) el.trace.hidden = true;
+      return traceOn;
+    },
+    _traceLog: function () { return traceBuf.slice(); },
+    _traceClear: function () { traceBuf = []; return 0; },
+    init: init,
+    show: show,
+    synthNow: synthNow,
+    loadExample: loadExample,
+    reset: reset,
+    toggleRun: toggleRun,
+    startSim: startSim,
+    stopSim: stopSim,
+    step: stepOnce,
+    clearWave: clearWave,
+    fitView: fitView,
+    zoom: zoom,
+    panelContext: panelContext,
+    _examples: EXAMPLES,
+    /* 调试：零输入这一步到底成没成，逐条报出来。 */
+    _probeInputs: function () {
+      return wave.signals.map(function (sig) {
+        var cell = cellFor(sig.id);
+        var row = { id: sig.id, name: sig.name, dir: sig.dir, bits: sig.bits, hasCell: !!cell };
+        if (!cell) return row;
+        try {
+          var o = cell.get('outputSignals');
+          row.out = o && o.out != null ? String(o.out) : null;
+          row.outCtor = o && o.out ? (o.out.constructor && o.out.constructor.name) : null;
+          row.ta = o && o.out && typeof o.out.toArray === 'function' ? JSON.stringify(o.out.toArray()) : 'no-toArray';
+          row.g0 = o && o.out && typeof o.out.get === 'function' ? String(o.out.get(0)) : 'no-get';
+          row.bits2 = o && o.out ? String(o.out.bits) + '/' + String(o.out.width) : null;
+        } catch (e) { row.outErr = String(e.message || e); }
+        row.canSet = typeof cell.setInput === 'function';
+        if (row.canSet) {
+          try {
+            var cur = cell.get('outputSignals').out;
+            var Ctor = cur && cur.constructor;
+            var zero = Ctor && typeof Ctor.fromString === 'function' ? Ctor.fromString(sig.bits + "'b0") : null;
+            row.zeroStr = zero ? String(zero) : null;
+            if (zero) { cell.setInput(zero); row.after = String(cell.get('outputSignals').out); }
+          } catch (e) { row.setErr = String(e.message || e); }
+        }
+        return row;
+      });
+    },
+    /* 调试用：把图里的 cell 和它们的 id／类型列出来，波形读不到值时先看这个。 */
+    _cells: function () {
+      var g = circuit && circuit._graph;
+      var cells = [];
+      try { cells = (g && typeof g.getCells === 'function' ? g.getCells() : []) || []; } catch (e) { cells = []; }
+      return cells.map(function (c) {
+        return {
+          id: String(c.id),
+          stored: typeof c.get === 'function' ? c.get('id') : null,
+          type: typeof c.get === 'function' ? c.get('type') : null,
+          out: (function () {
+            try {
+              var o = typeof c.getOutput === 'function' ? c.getOutput() : null;
+              return o == null ? null : ((o.width != null ? o.width + ':' : '') + String(o));
+            } catch (e) { return 'ERR'; }
+          })(),
+          sigs: typeof c.get === 'function' ? Object.keys(c.get('outputSignals') || {}) : []
+        };
+      });
+    },
+    /* 调试用：单个 cell 的原始电平。 */
+    _cellRaw: function (id) {
+      var cell = cellFor(id);
+      if (!cell) return null;
+      var row = { id: id, type: null, outs: {}, ins: {} };
+      try { row.type = cell.get('type'); } catch (e) { row.type = 'E'; }
+      ['outputSignals', 'inputSignals'].forEach(function (k) {
+        try {
+          var h = cell.get(k) || {};
+          Object.keys(h).forEach(function (p) {
+            var v = h[p];
+            row[k === 'outputSignals' ? 'outs' : 'ins'][p] = v == null ? null
+              : (String(v) + '|' + JSON.stringify(typeof v.toArray === 'function' ? v.toArray() : null));
+          });
+        } catch (e) { row[k] = 'E'; }
+      });
+      return row;
+    },
+    /* 调试用：跑这份电路的是哪个 engine（主线程还是 worker）。 */
+    _engine: function () {
+      var e = circuit && circuit._engine;
+      return {
+        name: e ? (e.constructor && e.constructor.name) : null,
+        worker: !!(e && e._worker),
+        interval: e ? e.interval : null,
+        pending: !!(e && e.hasPendingEvents),
+        tick: e ? e.tick : null,
+        next: !!(e && typeof e.updateGatesNext === 'function'),
+        circuitRunning: !!(circuit && circuit.running),
+        simOn: simOn
+      };
+    },
+    /* 调试用：按名字推一个顶层输入，再用引擎自己推 n 拍。 */
+    _drive: function (name, str) {
+      for (var i = 0; i < wave.signals.length; i += 1) {
+        var sig = wave.signals[i];
+        if (sig.name === name) return driveInput(sig, str.split('').map(Number));
+      }
+      return false;
+    },
+    /* 调试用：让引擎把手上的事件跑完（最多 n 轮）。 */
+    _pump: function (n) {
+      var e = circuit && circuit._engine;
+      if (!e || typeof e.updateGates !== 'function') return -1;
+      for (var i = 0; i < (n || 4); i += 1) e.updateGates();
+      return 0;
+    },
+    /* 调试用：缩放状态（档位 + 画布上真实的比例）。 */
+    _zoom: function () {
+      var sc = null;
+      try { sc = paper && typeof paper.scale === 'function' ? paper.scale() : null; } catch (e) { sc = null; }
+      return { level: zoomLevel(), scale: sc ? sc.sx : null, min: ZOOM_MIN, max: ZOOM_MAX };
+    },
+    /* 调试用：最近 n 行采样（每行各信号位串，null 记作 x）。 */
+    _samples: function (n) {
+      return wave.samples.slice(-(n || 8)).map(function (r) {
+        return r.v.map(function (bits) {
+          if (!bits) return 'x';
+          return bits.map(function (b) { return b == null ? 'x' : String(b); }).join('');
+        }).join('|');
+      });
+    },
+    /* 波形视窗数学（纯函数，测试直接调） */
+    waveMath: waveMath,
+    waveView: function () { return waveWindow(); },
+    waveZoomed: waveZoomed,
+    setWaveView: function (a, b) {
+      wave.view = { a: a, b: b };
+      renderWave();
+      setWaveHint();
+      return waveWindow();
+    },
+    resetWaveView: resetWaveView,
+    waveMarkup: waveMarkup,
+    graphMarkup: function () {
+      var g = graphBox();
+      return g ? svgMarkup(g.svg, g.box, g.px.w, g.px.h, true) : null;
+    },
+    copyWaveImage: copyWaveImage,
+    copyGraphImage: copyGraphImage,
+    /* 调试用：看网表的器件与连线。 */
+    _net: function () { return wave.netlist; },
+    /* 调试用：逐条报一个信号两路电平（输入器件看 out、输出器件看 in）。 */
+    _sigRaw: function () {
+      return wave.signals.map(function (sig) {
+        var cell = cellFor(sig.id);
+        var row = { id: sig.id, name: sig.name, dir: sig.dir, bits: sig.bits, cell: !!cell };
+        if (!cell) return row;
+        ['outputSignals', 'inputSignals'].forEach(function (k) {
+          try {
+            var h = cell.get(k);
+            var v = h && (h.out != null ? h.out : h.in);
+            row[k] = v == null ? null : String(v) + '|' + JSON.stringify(typeof v.toArray === 'function' ? v.toArray() : null);
+          } catch (e) { row[k] = 'E:' + String(e.message || e); }
+        });
+        row.read = JSON.stringify(readSignal(sig));
+        row.drive = wave.drive && wave.drive[sig.id] ? JSON.stringify(wave.drive[sig.id]) : null;
+        return row;
+      });
+    },
+    _state: function () {
+      return {
+        status: state.status,
+        text: state.text,
+        meta: state.meta,
+        log: state.log,
+        stats: state.stats,
+        tab: cur,
+        wave: {
+          signals: wave.signals.length,
+          samples: wave.samples.length,
+          full: wave.full,
+          last: wave.samples.length ? wave.samples[wave.samples.length - 1].v : null
+        },
+        settings: { auto: settings.auto, clock: settings.clock, samples: settings.samples, withInputs: settings.withInputs, period: settings.period },
+        sim: simOn,
+        hasCircuit: !!circuit,
+        hasWorker: !!worker,
+        synced: el.code ? el.code.value === lastSynthCode : false
+      };
+    }
+  };
+}());
+
+document.addEventListener('DOMContentLoaded', function () { window.SF.hdl.init(); });

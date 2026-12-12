@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 构建 ZiroEDA（浏览器版 KiCad 10）到 ui/vendor/ziroeda/
 #
-# 产物约 150MB（assets 83M / symbols 50M / fonts 12M），不进版本库：
+# 产物约 280MB（assets 83M / symbols 187M / fonts 12M），不进版本库：
 # .gitignore 已忽略 ui/vendor/ziroeda/，首次克隆后跑一次本脚本即可。
 #
 # 依赖：git、node、pnpm。离线可用：不配任何 VITE_SUPABASE_* 时账号与云同步
@@ -44,23 +44,29 @@ for d in templates demos symbols footprints; do
 done
 
 # KiCad 官方 v7 单文件符号库（v8 起改成 .kicad_symdir 一符号一文件，ZiroEDA 不认）。
-# dist 里自带的只有 48 个精简库，这里补齐到官方全量 221 库 / 两万多个符号。
-# 可选：KiCad 官方全量符号库（221 库 / 20723 符号 / 172 MB）。
-# 默认关闭——ZiroEDA 打开工程时会把符号库整批读进内存，全量库实测首屏会卡在
-# 「正在打开文档…」很久，48 个精简库才是能用的规模。要试就 ZIRO_EDA_FULL_SYMBOLS=1。
+# ZiroEDA 的离线回退库是 public/symbols（dist 里只有 48 个精简库），默认在这里
+# 补齐到官方全量：221 库 / 21553 符号 / 187 MB。
+#
+# 补法＝**保留 dist 那 48 个转换过的库**（version 20241209 / 制表符缩进，已是
+# ZiroEDA 原生格式，老工程引用的符号名以它为准），再把官方 v7 库里缺的 173 个
+# 拷进来（`cp -n`，不覆盖）。两种排版 ZiroEDA 都能读，已用它自己的
+# readSymbolLib 全扫验证：221 库 21553 符号逐个解析、数量与 index.json 一致。
+#
+# 代价：ZiroEDA 打开工程时会把符号库整批读进内存，全量库首屏明显变慢（单线程
+# 解析实测 6.2 s，浏览器里走 worker 池但仍比 48 库慢；装机包也会因此大 ~137 MB）。
+# 想要回精简版就 ZIRO_EDA_SLIM_SYMBOLS=1。
 KICAD_SYM_SRC="${KICAD_SYMBOLS_SRC:-$(dirname "$ROOT")/_kicad_sym}"
-if [ "${ZIRO_EDA_FULL_SYMBOLS:-0}" = "1" ]; then
+if [ "${ZIRO_EDA_SLIM_SYMBOLS:-0}" = "1" ]; then
+  echo "==> 符号库保持 dist 自带的精简集（48 个库）"
+else
   echo "==> 拉取 KiCad 官方 v7 符号库"
   if [ ! -d "$KICAD_SYM_SRC" ]; then
     git clone --depth 1 --branch v7 https://gitlab.com/kicad/libraries/kicad-symbols.git "$KICAD_SYM_SRC"
   fi
-  echo "==> 安装全量符号库到 ui/symbols"
-  rm -rf "$ROOT/ui/symbols"
+  echo "==> 补齐 ui/symbols（保留 dist 的 48 库，缺的从官方 v7 拷入）"
   mkdir -p "$ROOT/ui/symbols"
-  cp "$KICAD_SYM_SRC"/*.kicad_sym "$ROOT/ui/symbols/"
+  cp -n "$KICAD_SYM_SRC"/*.kicad_sym "$ROOT/ui/symbols/"
   python "$ROOT/tools/kicad_symbols_index.py" "$ROOT/ui/symbols"
-else
-  echo "==> 符号库保持 dist 自带的精简集（要用官方全量见脚本注释）"
 fi
 
 echo "==> 完成：$(du -sh "$ROOT/ui/vendor/ziroeda" | cut -f1)"

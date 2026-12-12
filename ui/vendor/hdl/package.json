@@ -1,0 +1,4 @@
+{
+  "//": "仅给 Node 侧测试用（tools/test-hdl-pipeline.js 用 import() 引这里的 ESM bundle）；浏览器按 <script src> / worker 的 import 加载，不会读这个文件。",
+  "type": "module"
+}

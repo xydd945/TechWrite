@@ -559,6 +559,69 @@
           <iframe id="ziro-frame" class="ziro-frame hidden" src="about:blank" title="ZiroEDA 设计器" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
         </div>
       </section>
+      <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL View">
+        <div class="hdl-head">
+          <div class="hdl-tabs" role="tablist" aria-label="HDL View">
+            <button type="button" class="hdl-tab is-active" data-hdl-tab="code" role="tab" aria-selected="true" title="在这里写 Verilog／SystemVerilog，本地 Yosys 综合">Verilog 代码</button>
+            <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
+            <button type="button" class="hdl-tab" data-hdl-tab="wave" role="tab" aria-selected="false" title="仿真跑起来后，把顶层输入／输出的电平按拍画成波形">波形图</button>
+          </div>
+          <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="载入一段示例代码">
+            <option value="">示例…</option>
+          </select>
+          <div class="hdl-menu-wrap">
+            <button type="button" id="hdl-settings" class="hdl-btn" title="设置：自动综合、波形点数、波形是否含输入引脚" aria-haspopup="true" aria-expanded="false">⚙</button>
+            <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL View 设置">
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">改完停顿 0.9 秒自动跑</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-clock" checked> 自动打时钟<span class="hdl-check-hint">每拍翻一次 clk，一拍记一行波形</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 波形含输入引脚<span class="hdl-check-hint">关掉只看输出</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-trace"> 视图事件记录<span class="hdl-check-hint">在电路图底部记下「谁动了视图」，排查用</span></label>
+              <label class="hdl-field">波形点数<input type="number" id="hdl-set-samples" min="20" max="600" step="20" value="120"></label>
+              <label class="hdl-field">每拍间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
+            </div>
+          </div>
+          <button type="button" id="hdl-reset" class="hdl-btn" title="清空编辑器">↺</button>
+        </div>
+        <div class="hdl-stage">
+          <div id="hdl-pane-code" class="hdl-pane hdl-pane-code">
+            <div class="hdl-code-bar">
+              <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合并开始仿真（Ctrl+Enter）">综合并仿真</button>
+              <input id="hdl-top" class="hdl-top" type="text" spellcheck="false" autocomplete="off" placeholder="顶层模块（留空自动）" title="顶层模块名，留空则由 Yosys 自动挑选">
+              <span class="hdl-hint">写完点「综合并仿真」；设置里可开自动</span>
+            </div>
+            <textarea id="hdl-code" class="hdl-code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Verilog 源码"></textarea>
+            <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
+              <span class="hdl-dot" aria-hidden="true"></span>
+              <span id="hdl-status-text" class="hdl-status-text">就绪</span>
+              <span id="hdl-status-meta" class="hdl-status-meta"></span>
+              <button type="button" id="hdl-detail-toggle" class="hdl-detail hidden" title="显示综合日志">详情</button>
+            </div>
+            <pre id="hdl-log" class="hdl-log hidden" aria-label="综合日志"></pre>
+          </div>
+          <div id="hdl-pane-graph" class="hdl-pane hdl-pane-graph hidden">
+            <div class="hdl-toolbar">
+              <button type="button" id="hdl-run" class="hdl-btn" title="开始／暂停实时仿真" disabled>▶ 运行</button>
+              <button type="button" id="hdl-step" class="hdl-btn" title="单拍推进：翻一次 clk，记一行波形" disabled>⏭ 单拍</button>
+              <button type="button" id="hdl-fit" class="hdl-btn" title="缩放到合适大小" disabled>适应窗口</button>
+              <button type="button" id="hdl-zoom-in" class="hdl-btn" title="放大" disabled>＋</button>
+              <button type="button" id="hdl-zoom-out" class="hdl-btn" title="缩小" disabled>－</button>
+              <button type="button" id="hdl-graph-copy" class="hdl-btn" title="把当前看到的电路图复制成图片（PNG，透明背景）" disabled>复制图片</button>
+              <span class="hdl-hint">拖空白处平移，滚轮缩放；点元件看它的值，双击展开子模块</span>
+            </div>
+            <div id="hdl-paper" class="hdl-paper" aria-label="电路图"></div>
+            <pre id="hdl-trace" class="hdl-trace" hidden aria-label="视图事件记录"></pre>
+          </div>
+          <div id="hdl-pane-wave" class="hdl-pane hdl-pane-wave hidden">
+            <div class="hdl-toolbar">
+              <button type="button" id="hdl-wave-clear" class="hdl-btn" title="清空已记录的波形">清空</button>
+              <button type="button" id="hdl-wave-fit" class="hdl-btn" title="回到全览（双击波形也行）">全览</button>
+              <button type="button" id="hdl-wave-copy" class="hdl-btn" title="把当前视窗里的波形复制成图片（PNG，透明背景）">复制波形</button>
+              <span id="hdl-wave-hint" class="hdl-hint">滚轮横向缩放、拖拽框选放大、双击回全览</span>
+            </div>
+            <div id="hdl-wave" class="hdl-wave" aria-label="波形图"></div>
+          </div>
+        </div>
+      </section>
   </aside>
 
 <div id="panel-pool" class="hidden" aria-hidden="true">
@@ -1663,8 +1726,8 @@
       <tr><td>分组</td><td>固定 6 组 16 面板：导航 / 数据 / 编辑区 / 终端 / 工具 / 资源；拖标签可分栏或换组。</td></tr>
       <tr><td>调整</td><td>拖 sash 调整列宽行高（视觉 4px、命中 8px）；组标题栏可最大化 / 浮动（浮窗 ≤3 个）。</td></tr>
       <tr><td>浮窗</td><td>浮窗四边距视口 ≥8px；关闭用标题栏右侧 hover 出现的 ×，或右键标题栏「关闭此浮动组」（标签上的 × 已移除以免误触）。</td></tr>
-      <tr><td>预设</td><td>写作 / 校对 / 编码三套预设，切换保留 16 面板；<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置。</td></tr>
-      <tr><td>持久化</td><td>布局（schema v7）与关闭态自动保存；重载恢复；<kbd class="help-kbd">Ctrl + Alt + 0</kbd> 退出并把 16 个面板还原到经典侧栏/底部终端。</td></tr>
+      <tr><td>预设</td><td>写作 / 校对 / 编码三套预设，切换保留 17 面板；<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置。</td></tr>
+      <tr><td>持久化</td><td>布局（schema v7）与关闭态自动保存；重载恢复；<kbd class="help-kbd">Ctrl + Alt + 0</kbd> 退出并把 17 个面板还原到经典侧栏/底部终端。</td></tr>
     </table>
   </div>
 
@@ -2326,6 +2389,7 @@
 <script src="js/nodegraph.js"></script>
 <script src="js/automd.js"></script>
 <script src="js/ziro.js"></script>
+<script src="js/hdl.js"></script>
 <script src="js/listmap.js"></script>
 <script src="js/table-resize.js"></script>
 <script src="js/table-edit.js"></script>

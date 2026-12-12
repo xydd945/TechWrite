@@ -3,7 +3,7 @@
  * 设计要点（对应 docs/reports/2026-12-07-停靠布局重构需求规格.md 的 H1-H8）：
  *   1) 常驻渲染：createDockview({defaultRenderer:'always'})，dockview 把每个面板的内容留在
  *      DOM（.dv-render-overlay，非活动用 visibility:hidden 隐藏）→ 标签切换/拖拽期间
- *      16 个产品节点父链变更 = 0（H1/H5），不需要暂存区与巡检。
+ *      N 个产品节点父链变更 = 0（H1/H5），不需要暂存区与巡检。
  *   2) 布局回调只置脏：onDidLayoutChange 里不读 DOM、不 toJSON、不写 localStorage（H4）；
  *      持久化由 scheduleSave() 300ms 防抖 + 宏任务完成，拖拽中 0 次写入（H3）。
  *   3) 无定时器巡检：没有 setInterval / 600ms 巡检；节点首次挂载由 componentFactory 与
@@ -11,7 +11,7 @@
  *   4) 关闭可逆：关闭 = api.removePanel()，产品节点搬进常驻 #dock-hold（仍 connected），
  *      面板菜单可重开，hidden 集合写入持久化（H8）。
  *   5) 退出还原：先置 active=false → dispose dockview → 按「原始父节点 + 原始下一个兄弟」
- *      反序还原 16 个节点（含 editor extras）与 hidden/aria-modal，残留 DOM = 0。
+ *      反序还原全部节点（含 editor extras）与 hidden/aria-modal，残留 DOM = 0。
  *
  * 对外接口：enable / disable / toggle / isActive / available /
  *          resetLayout / applyPreset / openPanel / closePanel /
@@ -49,7 +49,7 @@ window.SF.dock = (function () {
     return Math.min(max, Math.max(min, v));
   }
 
-  /* ---------- 面板与分组蓝图（B.2：16 个面板一个不少） ---------- */
+  /* ---------- 面板与分组蓝图（B.2：PANELS 里的面板一个不少） ---------- */
   var PANELS = [
     { id: 'files', title: '文件', node: 'files-panel', group: 'nav' },
     { id: 'outline', title: '大纲', node: 'outline-panel', group: 'nav' },
@@ -67,6 +67,7 @@ window.SF.dock = (function () {
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
     { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true, note: true },
     { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
+    { id: 'hdl', title: 'HDL View', node: 'hdl-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
     { id: 'git', title: 'Git', node: 'git-panel', group: 'assets' }
   ];
@@ -92,7 +93,7 @@ window.SF.dock = (function () {
     data: { label: '数据', panels: ['terms', 'registers', 'annex', 'refs'] },
     editor: { label: '编辑区', panels: ['editor'] },
     term: { label: '终端', panels: ['terminal', 'remote'] },
-    tools: { label: '工具', panels: ['agent', 'calc', 'ziro'] },
+    tools: { label: '工具', panels: ['agent', 'calc', 'ziro', 'hdl'] },
     assets: { label: '资源', panels: ['kb', 'git'] }
   };
   var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
@@ -2006,6 +2007,7 @@ window.SF.dock = (function () {
       state.maximized = null;
       buildBlueprint('writing');
     }
+    syncPanelTitles();
     applyConstraints();
     state.lastEditorMinH = layoutMetrics().editorMinH;
     applyTheme();
@@ -2054,6 +2056,21 @@ window.SF.dock = (function () {
     return options;
   }
 
+  /* 存的布局 JSON 里带着当时的标签文字：面板改过名之后，恢复出来的还是旧名字
+     （`hdl` 面板就曾一直显示「HDL 在线工具」）。名字以 PANELS 蓝图为准，恢复完统一刷一遍。 */
+  function syncPanelTitles() {
+    var api = state.api;
+    if (!api) return;
+    PANELS.forEach(function (d) {
+      var p = api.getPanel ? api.getPanel(d.id) : null;
+      if (!p) return;
+      try {
+        if (p.api && typeof p.api.setTitle === 'function') p.api.setTitle(d.title);
+        else if (typeof p.setTitle === 'function') p.setTitle(d.title);
+      } catch (err) { /* 面板已经关了就算了 */ }
+    });
+  }
+
   function restoreFrom(rec) {
     var api = state.api;
     var grid = sanitizeGrid(rec && rec.grid);
@@ -2075,7 +2092,8 @@ window.SF.dock = (function () {
     state.rebuilding = false;
     if (!ok) return false;
     state.hidden = hidden;
-    ensureAllPanels();                       /* B.6.2/L7：缺面板按 hidden 补齐，保留用户布局 */
+    ensureAllPanels();
+    syncPanelTitles();                       /* B.6.2/L7：缺面板按 hidden 补齐，保留用户布局 */
     PANEL_ORDER.forEach(function (id) { if (panelOf(id)) delete state.hidden[id]; });
     state.maximized = rec && rec.maximized && panelOf(rec.maximized) ? rec.maximized : null;
     if (state.maximized) {

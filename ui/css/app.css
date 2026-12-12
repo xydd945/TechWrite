@@ -3167,3 +3167,85 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .ziro-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:9px;font-size:12.5px;color:var(--ink-2);background:var(--paper)}
 .ziro-spinner{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ziro-spin .8s linear infinite}
 @keyframes ziro-spin{to{transform:rotate(360deg)}}
+
+
+/* ---------- HDL View 面板（本地 Yosys 综合 + DigitalJS 出图） ----------
+   面板里所有界面元素都取自主题 token：边框 --line、底色 --paper、文字 --ink/--ink-2、
+   强调色 --accent、正文字体 --ui-font-family、等宽 --font-mono。面板自己只决定布局，
+   颜色与字体一律不许写死 —— 否则换主题时这一块会跟别处不一样。 */
+.side-panel.hdl-panel{display:flex;flex-direction:column;overflow:hidden;min-height:0;gap:0}
+.hdl-head{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:5px 7px;border-bottom:1px solid var(--line);background:var(--paper)}
+.hdl-tabs{display:flex;flex:1 1 auto;min-width:0;gap:2px}
+.hdl-tab{flex:0 0 auto;height:22px;padding:0 9px;border:1px solid transparent;border-radius:5px;background:transparent;
+  color:var(--ink-2);font:500 11.5px/1 var(--ui-font-family);letter-spacing:.02em;cursor:pointer}
+.hdl-tab:hover{color:var(--ink);background:var(--paper-2,rgba(127,127,127,.08))}
+.hdl-tab.is-active{color:var(--ink);border-color:var(--line);background:var(--paper-2,rgba(127,127,127,.12))}
+.hdl-select{flex:0 0 auto;height:22px;max-width:108px;padding:0 4px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink-2);font:500 10.5px/1 var(--ui-font-family);cursor:pointer}
+.hdl-select:hover{color:var(--ink);border-color:var(--accent)}
+.hdl-menu-wrap{position:relative;flex:0 0 auto}
+.hdl-btn{flex:0 0 auto;height:22px;border:1px solid var(--line);border-radius:5px;background:var(--paper);
+  color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer}
+.hdl-btn{min-width:24px;padding:0 6px}
+.hdl-btn:hover:not(:disabled){color:var(--ink);border-color:var(--accent)}
+.hdl-btn:disabled{opacity:.45;cursor:default}
+.hdl-btn-primary{color:var(--ink);border-color:var(--accent)}
+.hdl-btn.is-on{color:var(--paper);border-color:var(--accent);background:var(--accent)}
+.hdl-stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.hdl-pane{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column}
+.hdl-code-bar{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:5px 7px;border-bottom:1px solid var(--line)}
+.hdl-top{flex:1 1 auto;min-width:0;height:22px;padding:0 7px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink);font:12px/1 var(--ui-font-family)}
+.hdl-top:focus{outline:0;border-color:var(--accent)}
+.hdl-hint{flex:0 0 auto;color:var(--ink-faint);font-size:10.5px;line-height:1.2}
+.hdl-code{flex:1 1 auto;min-height:0;width:100%;padding:9px 10px;border:0;outline:0;resize:none;
+  background:var(--paper);color:var(--ink);font:12px/1.55 var(--font-mono);tab-size:2;white-space:pre;overflow:auto}
+.hdl-status{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 8px;border-top:1px solid var(--line);
+  background:var(--paper);font-size:11px;color:var(--ink-2);min-height:22px}
+.hdl-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--line)}
+.hdl-status[data-state=running] .hdl-dot{background:var(--accent);animation:hdl-pulse 1s ease-in-out infinite}
+.hdl-status[data-state=ok] .hdl-dot{background:var(--term-green)}
+.hdl-status[data-state=error] .hdl-dot{background:var(--term-red)}
+.hdl-status[data-state=error] .hdl-status-text{color:var(--term-red)}
+.hdl-status-text{flex:0 0 auto;font-weight:500}
+.hdl-status-meta{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.hdl-detail{flex:0 0 auto;height:18px;padding:0 6px;border:0;border-radius:4px;background:transparent;
+  color:var(--accent);font:500 10.5px/1 var(--ui-font-family);cursor:pointer}
+.hdl-detail:hover{background:var(--paper-2,rgba(127,127,127,.1))}
+.hdl-log{flex:0 0 auto;max-height:154px;margin:0;padding:7px 9px;overflow:auto;border-top:1px solid var(--line);
+  background:var(--paper-2);color:var(--ink-2);font:11px/1.5 var(--font-mono);white-space:pre-wrap}
+.hdl-toolbar{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:5px 7px;border-bottom:1px solid var(--line)}
+/* 电路图宿主：DigitalJS 建 paper 时用 width:100/height:100，joint 会把这两个数字写成
+   本元素的内联样式；本元素是 flex 子项，内联 100px 一旦生效，clientWidth 就锁死在 100，
+   「适应窗口」读到的是这个死值，整张图缩在左上角一条窄带里 —— 用 !important 把宽度的
+   决定权抢回给布局。 */
+/* 视图事件记录：拖完自动摊在电路图底部，直接看得到是谁动了视图。 */
+.hdl-trace{margin:0;padding:6px 8px;max-height:34%;overflow:auto;font:11px/1.5 ui-monospace,monospace;
+  color:var(--ink-2);background:var(--paper-2);border-top:1px solid var(--line);white-space:pre-wrap;word-break:break-all}
+.hdl-trace[hidden]{display:none}
+.hdl-paper{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:var(--paper);
+  width:100%!important}
+/* 波形图：与电路图同宽同高，横向按采样点数伸缩，纵向每道 20px。 */
+.hdl-pane-wave{overflow:hidden}
+.hdl-wave{position:relative;flex:1 1 auto;min-height:0;overflow:auto;background:var(--paper);padding:2px 4px 6px;cursor:crosshair;touch-action:none}
+/* 框选时那层半透明高亮：只画在绘图区，不盖信号名 */
+.hdl-wave-sel{position:absolute;top:0;bottom:6px;background:color-mix(in srgb,var(--accent) 22%,transparent);border-left:1px solid var(--accent);border-right:1px solid var(--accent);pointer-events:none;z-index:2}
+.hdl-wave-svg{display:block;width:100%;height:auto}
+.hdl-wave-label{fill:var(--ink-2);font:10.5px/1 var(--font-mono)}
+.hdl-wave-path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.hdl-wave-base{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3;opacity:.6}
+.hdl-wave-empty{padding:16px 10px;color:var(--ink-faint);font-size:11px;line-height:1.6}
+/* 设置 popover：一行一个开关，末尾两行数字。 */
+.hdl-pop{position:absolute;top:calc(100% + 4px);right:0;z-index:20;display:block;
+  min-width:196px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);
+  box-shadow:0 10px 28px rgba(0,0,0,.24);font-size:11.5px;color:var(--ink-2)}
+.hdl-check{display:flex;align-items:baseline;gap:6px;padding:4px 2px;cursor:pointer;line-height:1.3}
+.hdl-check input{flex:0 0 auto;width:12px;height:12px;margin:0;accent-color:var(--accent)}
+.hdl-check-hint{color:var(--ink-faint);font-size:10.5px}
+.hdl-field{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 2px 2px;
+  border-top:1px solid var(--line);margin-top:4px;color:var(--ink-2)}
+.hdl-field input{width:58px;height:20px;padding:0 5px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink);font:11px/1 var(--font-mono);text-align:right}
+.hdl-field input:focus{outline:0;border-color:var(--accent)}
+@keyframes hdl-pulse{50%{opacity:.25}}
