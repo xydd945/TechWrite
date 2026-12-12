@@ -41,9 +41,9 @@ TechWriter 使用 Microsoft Edge WebView2 作为界面容器。Windows 10/11 通
 
 ### 2. TechWriter v1.40.0
 
-- **安装版**：运行 `TechWriter_1.40.0_x64-setup.exe`（体积待构建）
-- **便携版**：解压 `TechWriter_1.40.0_x64-portable.zip`（体积待构建），双击 `tech-writer.exe`，不写注册表、不装服务
-- 校验单 `SHA256SUMS-v1.40.0.txt` 随发布一起上传，构建完成后本节换成实测体积与 SHA256
+- **安装版**：运行 `TechWriter_1.40.0_x64-setup.exe`（97,282,247 B，SHA256 `72a06731b6b24e6af90e70cc7ed1b09016c7b3255169a10191859ebc31062f33`）
+- **便携版**：解压 `TechWriter_1.40.0_x64-portable.zip`（78,103,838 B，SHA256 `62e2ba1f8a171b8c4c4264900d655534d63a5d12a595c091b1fc1f676a5d6b9b`），双击 `tech-writer.exe`，不写注册表、不装服务
+- 校验单 `SHA256SUMS-v1.40.0.txt`（281 B）随发布一起上传，含安装版/便携版/`tech-writer.exe` 三个哈希（`tech-writer.exe` 88,435,200 B）
 
 构建 + 打包 + 校验（复现口径）：
 
@@ -53,7 +53,7 @@ Compress-Archive -Path "src-tauri\target\release\*" -DestinationPath TechWriter_
 Get-FileHash .\TechWriter_1.40.0_x64-setup.exe, .\TechWriter_1.40.0_x64-portable.zip -Algorithm SHA256
 ```
 
-发布页：待发布（GitHub / Gitee 双平台，同一组三个资产）
+发布页：GitHub <https://github.com/xydd945/TechWrite/releases/tag/v1.40.0> · Gitee <https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.40.0>（同一组三个资产，字节数与上面一致）
 
 ### 3. TechWriter v1.39.1
 
@@ -778,7 +778,7 @@ git push
 
 ## 版本与反馈
 
-当前版本 **v1.39.1**（2026-12-12：渲染视图敲完 `$…$` 即时渲染、删除线不再降级成下标、命名布局方案、停靠面板按骨架归位、编辑区标签可关闭并可拖入其它组、设置入口改顶栏齿轮）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-12-1.39.1-发布说明.md`](docs/reports/2026-12-12-1.39.1-发布说明.md)。上一个已发布版本 **v1.38.3**（2026-12-11，编辑区可关闭 / 菜单置灰 / 符号库选型）的体积与 SHA256 见 CHANGELOG 的 `v1.38.3` 节。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 / 12-09 发布未逾期，本轮 12-10 收口仍未逾期）。
+当前版本 **v1.40.0**（2026-12-12：HDL View 面板——Yosys 以 wasm 在本机综合、DigitalJS 画可点开的电路图、按拍采样顶层端口的波形，波形可缩放/框选、波形与电路图可一键复制为透明背景 PNG；同版还补全了 EDA 面板默认符号库 48 → 221 库）。更新记录见 [`CHANGELOG.md`](CHANGELOG.md)，完整功能手册见 [`开发文档.md`](开发文档.md)，本轮发布说明见 [`docs/reports/2026-12-12-1.40.0-发布说明.md`](docs/reports/2026-12-12-1.40.0-发布说明.md)。上一个已发布版本 **v1.39.1**（2026-12-12，即时渲染公式 / 删除线修复 / 命名布局 / 设置入口改顶栏齿轮）的体积与 SHA256 见上一节与 CHANGELOG 的 `v1.39.1` 节。回归项 `RENDER-SCROLL-2026-12-07` 保持 OPEN（须在 2026-12-14 前补验；12-08 / 12-09 发布未逾期，本轮 12-10 收口仍未逾期）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
@@ -794,8 +794,8 @@ git push
 
 ### 版本
 
-- **v1.39.1 已发布**（2026-12-12）：即时渲染公式、删除线不再降级成下标、命名布局方案、停靠面板按骨架归位、编辑区标签可关闭并可拖入其它组、设置入口改顶栏齿轮；安装版 80,737,605 B、便携版 61,760,937 B（SHA256 与双平台直链见 [`docs/reports/2026-12-12-1.39.1-发布说明.md`](docs/reports/2026-12-12-1.39.1-发布说明.md) §4/§6）
-- **v1.32.5 已发布**（2026-12-09）：云桌面复用外部 X Server、面板四角圆角、面板间隔可配（默认 3px）、统一 JSON 设置、暗色/赭色主题阴影重调、X11 状态胶囊；安装版/便携版体积与 SHA256 见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5/§6
+- **v1.40.0 已发布**（2026-12-12）：HDL View 面板（Yosys wasm 本机综合 + DigitalJS 本机电路图 + 本机波形）、波形缩放/框选与波形·电路图一键复制 PNG、EDA 面板默认符号库 48 → 221 库；安装版 97,282,247 B、便携版 78,103,838 B（SHA256 与双平台直链见 [`docs/reports/2026-12-12-1.40.0-发布说明.md`](docs/reports/2026-12-12-1.40.0-发布说明.md) §5/§6）
+- **v1.39.1 已发布**（2026-12-12）：- **v1.32.5 已发布**（2026-12-09）：云桌面复用外部 X Server、面板四角圆角、面板间隔可配（默认 3px）、统一 JSON 设置、暗色/赭色主题阴影重调、X11 状态胶囊；安装版/便携版体积与 SHA256 见 [`docs/reports/2026-12-09-1.32.5-发布说明.md`](docs/reports/2026-12-09-1.32.5-发布说明.md) §5/§6
 - **v1.32.3 已发布**（2026-12-09）：划词/点击不再让表格位移、>12 万字符拉面板冻结正文、字号设置全改下拉框（新增字体样式/菜单栏/面板标题/整体界面字号）、「视图 → 面板」勾选与 dock 同源；安装版 43,659,240 B、便携版 51,724,872 B（SHA256 与双平台直链、构建与发布细节见 [`docs/reports/2026-12-09-1.32.3-发布说明.md`](docs/reports/2026-12-09-1.32.3-发布说明.md) §5/§6）
 - **v1.32.2 已发布**（2026-12-09）：本地终端打开即退出 1 的根因修复（`Clone`+`Drop` 误清理），cmd 与 PowerShell 真机自测通过；安装版 43,647,579 B、便携版 51,725,197 B（SHA256 与双平台直链、构建与发布细节见 `docs/reports/2026-12-09-1.32.2-发布说明.md` §5/§6）
 - **v1.32.1 已发布**（2026-12-09）：X Server 启动自动开启 + 端口冲突顺延/复用、随盘核心字体（修复 xterm `cannot load font`）、渲染视图单击下跳、本地终端打开即退出 1（该版终端修复不完整，请用 v1.32.2）；安装版 43,654,280 B、便携版 51,726,039 B（SHA256 与双平台直链、构建与发布细节见 `docs/reports/2026-12-09-1.32.1-发布说明.md` §5/§6）

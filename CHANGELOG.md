@@ -90,7 +90,7 @@
 ### 版本与产物
 
 - 版本三处一致：`src-tauri/Cargo.toml` `1.40.0`、`src-tauri/tauri.conf.json` `1.40.0`、`ui/js/app.js` 的 `appVersionLabel` `v1.40.0`（`Cargo.lock` 由构建刷新，不手改）。
-- 产物状态：**待构建**（NSIS 安装版 + 便携 zip + `SHA256SUMS-v1.40.0.txt`），构建完成后本节换成实测体积与 SHA256。
+- 产物：安装版 `TechWriter_1.40.0_x64-setup.exe` **97,282,247 B** / `sha256:72a06731…062f33`；便携版 `TechWriter_1.40.0_x64-portable.zip` **78,103,838 B** / `sha256:62e2ba1f…a5d6b9b`；`tech-writer.exe` **88,435,200 B**；校验单 `SHA256SUMS-v1.40.0.txt` 281 B。双平台已发布（GitHub / Gitee `v1.40.0`，节点 `9399480`），Gitee 直链 3/3 200 且字节一致，GitHub 以 API `size`+`digest` 校验一致。
 - 质量门：`tools/test-hdl-panel.js` 35/0、`tools/test-hdl-pipeline.js` 8/0、`tools/test-panel-context-menus.js` 13/0、`node --check ui/js/hdl.js` 通过。
 
 ## v1.39.2 · 2026-12-12 · EDA 面板默认符号库补全（48 → 221 库）
