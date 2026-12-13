@@ -666,33 +666,122 @@ struct SourceStats {
 }
 
 /// 纯行扫描，无 I/O、无副作用（单测直接喂字符串）。
+/// v1.42.0 D.2-R：签名保留，改为字节版的薄封装——所有调用方零改动。
 fn scan_source_stats(source: &str) -> SourceStats {
+    scan_source_stats_bytes(source.as_bytes())
+}
+
+/// 跳过行首的 Unicode 空白，口径与 `str::trim_start()`（`char::is_whitespace`）一致：
+/// ASCII 空白逐字节走，多字节空白（含全角空格 U+3000、U+00A0、U+2028 等）先解码再判定。
+/// 遇到非法 UTF-8 序列立即停止（不跳过、不 panic）——合法文本上与原 `trim_start` 等价。
+fn skip_leading_whitespace(bytes: &[u8]) -> usize {
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte.is_ascii_whitespace() {
+            index += 1;
+            continue;
+        }
+        if byte < 0x80 {
+            break;
+        }
+        let width = match byte {
+            0xC2..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF4 => 4,
+            _ => break,
+        };
+        if index + width > bytes.len() {
+            break;
+        }
+        let is_whitespace = match std::str::from_utf8(&bytes[index..index + width]) {
+            Ok(text) => text.chars().next().is_some_and(char::is_whitespace),
+            Err(_) => break,
+        };
+        if !is_whitespace {
+            break;
+        }
+        index += width;
+    }
+    index
+}
+
+/// v1.42.0 D.2-R：1 遍字节扫描 + 1 遍 chars（chars 是第二遍）；旧实现是 4 遍全量遍历 + 1 次 `split('\n')` 迭代。
+///
+/// 六个标量的口径与 1.41.0 逐条一致（黄金样本见 `mod tests` 里的 `scan_source_stats_reference`）：
+/// - `lines` = `\n` 个数 + 1（空串 1，等价 `s.split('\n').length`）；
+/// - `chars` = Unicode 标量数（`str::chars().count()`，等价 Node `[...s].length`，
+///   **不是** UTF-8 字节数、也**不是** UTF-16 码元数，见 `SourceStats::chars` 契约）；
+/// - `headings` = 行首 1–6 个 `#` 且紧跟一个 U+0020 的行数（7 个 `#` 不算）；
+/// - `fences` = 只看行首的 ``` / ~~~ 行数 ÷ 2 向下取整（前导空白的围栏不计入）；
+/// - `images` = 非重叠 `![` 计数（`!![` 只算 1 处）；
+/// - `regmap_blocks` = 去前导 Unicode 空白后以 `~~~regmap` / ```regmap 开头的行数。
+fn scan_source_stats_bytes(bytes: &[u8]) -> SourceStats {
+    let mut lines = 1u64;
     let mut headings = 0u64;
     let mut fence_lines = 0u64;
     let mut regmap_blocks = 0u64;
-    for line in source.split('\n') {
+    let mut images = 0u64;
+    // 第一遍（字节）入口：测试探针只记「走进这一遍」的次数（thread_local，见 `mod tests`）。
+    #[cfg(test)]
+    tests::note_byte_scan_pass();
+
+    // 第一遍（字节）：每行只在行首看一次 `#` 前缀、围栏前缀、去空白后的 regmap 前缀，并顺带数 `![`。
+    let mut start = 0usize;
+    loop {
+        let end = bytes[start..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(bytes.len(), |offset| start + offset);
+        let line = &bytes[start..end];
+        // `![` 不跨 `\n`：在行内做非重叠计数，与整段 `str::matches("![")` 等价（`!![` 只算 1 处）。
+        let mut cursor = 0usize;
+        while cursor + 1 < line.len() {
+            cursor += if line[cursor] == b'!' && line[cursor + 1] == b'[' {
+                images += 1;
+                2
+            } else {
+                1
+            };
+        }
         // 标题：「1–6 个 `#` + 一个空格」；7 个及以上 `#` 不算（`#` 后不是空格）。
-        let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
-        if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
+        let hashes = line.iter().take_while(|byte| **byte == b'#').count();
+        if (1..=6).contains(&hashes) && line.get(hashes) == Some(&b' ') {
             headings += 1;
         }
         // 围栏：只看行首（前导空格的围栏按规格不计），`~~~regmap` / ```rust 都算一行围栏。
-        if line.starts_with("```") || line.starts_with("~~~") {
+        if line.starts_with(b"```") || line.starts_with(b"~~~") {
             fence_lines += 1;
         }
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("~~~regmap") || trimmed.starts_with("```regmap") {
+        // regmap：与围栏不同，前缀空白先去掉再判（`    ~~~regmap` 计入，但不算围栏行）。
+        let trimmed = &line[skip_leading_whitespace(line)..];
+        if trimmed.starts_with(b"~~~regmap") || trimmed.starts_with(b"```regmap") {
             regmap_blocks += 1;
         }
+        if end == bytes.len() {
+            break;
+        }
+        start = end + 1;
+        lines += 1;
     }
+
+    // 第二遍（chars）：契约（`SourceStats::chars`）Unicode 标量数，合法 UTF-8 下等于 `&str::chars().count()`；
+    // 唯一真实调用链（manifest）只喂 `from_utf8` 校验过的字节，非法序列走 lossy 兜底、不 panic。
+    #[cfg(test)]
+    tests::note_chars_scan_pass();
+    let chars = match std::str::from_utf8(bytes) {
+        Ok(text) => text.chars().count() as u64,
+        Err(_) => String::from_utf8_lossy(bytes).chars().count() as u64,
+    };
+
     SourceStats {
         method: SOURCE_STATS_METHOD,
-        lines: source.matches('\n').count() as u64 + 1,
-        chars: source.chars().count() as u64,
+        lines,
+        chars,
         headings,
         // 规格 §D.4：行数 ÷ 2 向下取整（单行未闭合的开围栏不成「一个整块」，也不额外 +1）。
         fences: fence_lines / 2,
-        images: source.matches("![").count() as u64,
+        images,
         regmap_blocks,
     }
 }
@@ -825,11 +914,29 @@ fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
     }
 }
 
+/// 读 manifest 的源文件：与 `read_doc` / `probe_doc_layout` 同一把 16 MB 尺子（`MAX_DOC_BYTES`）。
+/// 超限视同「读不到」（`None`）——不整块读入内存，manifest 走既有降级路径：
+/// `source.sha256: null` + 无 `sourceStats` 键（`skip_serializing_if`），JSON 字段一个不加、一个新键不添。
+fn read_manifest_source(doc: &Path) -> Option<Vec<u8>> {
+    if let Ok(meta) = fs::metadata(doc) {
+        if meta.is_file() && meta.len() > MAX_DOC_BYTES {
+            log_line(&format!(
+                "manifest source skipped (>16 MB, {} bytes): {}",
+                meta.len(),
+                display_path(doc)
+            ));
+            return None;
+        }
+    }
+    fs::read(doc).ok()
+}
+
 fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> String {
-    // 源文件按磁盘现状取（编辑器未保存的改动不在 manifest 口径内，见 D.4 风险①）。
-    let source_bytes = fs::read(doc).ok();
+    // 源文件按磁盘现状取（编辑器未保存的改动不在 manifest 口径内，见 D.4 风险①）；
+    // v1.42.0 D.2-R：先做尺寸判定，> 16 MB 的源文件不整块读入。
+    let source_bytes = read_manifest_source(doc);
     /* 1.33.0 D.4：sourceStats 复用同一份磁盘字节（不二次读盘、不加依赖、不改签名）。
-       读不到或不是合法 UTF-8 → None → JSON 里没有 `sourceStats` 键。 */
+       读不到 / 超限 / 不是合法 UTF-8 → None → JSON 里没有 `sourceStats` 键。 */
     let source_stats = source_bytes
         .as_deref()
         .and_then(|bytes| std::str::from_utf8(bytes).ok())
@@ -2314,6 +2421,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+
+    // ---- R-1.42.0-002：扫描遍数探针。thread_local 而非 static AtomicU64，避免并发用例互相污染。----
+    thread_local! {
+        static BYTE_SCAN_PASSES: Cell<u32> = Cell::new(0);
+        static CHARS_SCAN_PASSES: Cell<u32> = Cell::new(0);
+    }
+
+    /// 字节遍历入口 +1（调用点见 `scan_source_stats_bytes` 的 `#[cfg(test)]` 插桩）。
+    pub(super) fn note_byte_scan_pass() {
+        BYTE_SCAN_PASSES.with(|cell| cell.set(cell.get() + 1));
+    }
+
+    /// `chars().count()` 之前 +1。
+    pub(super) fn note_chars_scan_pass() {
+        CHARS_SCAN_PASSES.with(|cell| cell.set(cell.get() + 1));
+    }
+
+    fn reset_scan_passes() {
+        BYTE_SCAN_PASSES.with(|cell| cell.set(0));
+        CHARS_SCAN_PASSES.with(|cell| cell.set(0));
+    }
+
+    fn scan_passes() -> (u32, u32) {
+        (
+            BYTE_SCAN_PASSES.with(Cell::get),
+            CHARS_SCAN_PASSES.with(Cell::get),
+        )
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let base = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2461,6 +2597,329 @@ mod tests {
         );
         // 与既有 Option 口径一致：sha256 同样为 null，bytes 沿用 1.26.0 的既有行为。
         assert!(value_after["source"]["sha256"].is_null());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* ---- v1.42.0 D.2-R：单遍字节扫描的黄金等价（测试先行） ----
+       1.41.0 的 `scan_source_stats` 在这里逐字复刻为 `scan_source_stats_reference`，
+       它只做黄金参考：任何一处数字对不上都改实现，不改样本、不改期望值。 */
+
+    /// 1.41.0 旧实现逐字复刻（4 遍全量遍历 + 1 次 `split('\n')` 迭代），仅测试可见。
+    fn scan_source_stats_reference(source: &str) -> SourceStats {
+        let mut headings = 0u64;
+        let mut fence_lines = 0u64;
+        let mut regmap_blocks = 0u64;
+        for line in source.split('\n') {
+            let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
+            if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
+                headings += 1;
+            }
+            if line.starts_with("```") || line.starts_with("~~~") {
+                fence_lines += 1;
+            }
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("~~~regmap") || trimmed.starts_with("```regmap") {
+                regmap_blocks += 1;
+            }
+        }
+        SourceStats {
+            method: SOURCE_STATS_METHOD,
+            lines: source.matches('\n').count() as u64 + 1,
+            chars: source.chars().count() as u64,
+            headings,
+            fences: fence_lines / 2,
+            images: source.matches("![").count() as u64,
+            regmap_blocks,
+        }
+    }
+
+    /// 六项标量的统一取数，便于逐字段比对时一次打印全部数字。
+    fn stats_tuple(stats: &SourceStats) -> (u64, u64, u64, u64, u64, u64) {
+        (
+            stats.lines,
+            stats.chars,
+            stats.headings,
+            stats.fences,
+            stats.images,
+            stats.regmap_blocks,
+        )
+    }
+
+    /// 逐字段三方比对：1.41.0 参考实现 == 单遍字节版 == 独立口径（Node `line-scan`）期望值。
+    fn assert_golden(label: &str, source: &str, expected: (u64, u64, u64, u64, u64, u64)) {
+        let reference = scan_source_stats_reference(source);
+        let bytes_impl = scan_source_stats_bytes(source.as_bytes());
+        let wrapped = scan_source_stats(source);
+        assert_eq!(
+            stats_tuple(&bytes_impl),
+            stats_tuple(&reference),
+            "{label}: 字节版与 1.41.0 参考实现不一致 (lines, chars, headings, fences, images, regmapBlocks)"
+        );
+        assert_eq!(
+            stats_tuple(&wrapped),
+            stats_tuple(&bytes_impl),
+            "{label}: 薄封装 scan_source_stats 与字节版不一致"
+        );
+        assert_eq!(
+            stats_tuple(&bytes_impl),
+            expected,
+            "{label}: 与 Node 独立口径 s.split('\\n').length / [...s].length / s.match(/!\\[/g) 不一致"
+        );
+        assert_eq!(bytes_impl.method, SOURCE_STATS_METHOD, "{label}: method 口径漂移");
+    }
+
+    /// 黄金样本表：`(label, source, (lines, chars, headings, fences, images, regmapBlocks))`。
+    /// 期望值由 Node 独立口径算出（不是把 Rust 输出抄回来）；该口径已先用两份真文档对过 1.41.0 基线
+    /// `(973, 24824, 6, 6, 0, 3)` 与 `(5883, 188374, 292, 0, 99, 0)`，见下面 `golden_wraps_existing_stats_baseline`。
+    const GOLDEN_SAMPLES: [(&str, &str, (u64, u64, u64, u64, u64, u64)); 16] = [
+        (
+            "seven_hashes_not_heading",
+            "####### 七级不算标题\n# 一级算标题\n",
+            (3, 23, 1, 0, 0, 0),
+        ),
+        (
+            "four_space_indented_fence",
+            "    ~~~regmap\n    {\"bits\": 8}\n    ~~~\n",
+            (4, 38, 0, 0, 0, 1),
+        ),
+        (
+            "regmap_block_pair",
+            "~~~regmap\n{\"bits\": 8}\n~~~\n正文\n",
+            (5, 29, 0, 1, 0, 1),
+        ),
+        (
+            "double_bang_single_image",
+            "!![只有一处](a.png)\n",
+            (2, 16, 0, 0, 1, 0),
+        ),
+        ("pure_crlf", "a\r\nb\r\n", (3, 6, 0, 0, 0, 0)),
+        ("empty_source", "", (1, 0, 0, 0, 0, 0)),
+        ("single_newline_only", "\n", (2, 1, 0, 0, 0, 0)),
+        (
+            "unicode_emoji_astral",
+            "# 中文 😀 𝄞\n正文 𠮷野家 🚀\n",
+            (3, 18, 1, 0, 0, 0),
+        ),
+        (
+            "unclosed_fence",
+            "~~~rust\nlet a = 1;\n",
+            (3, 19, 0, 0, 0, 0),
+        ),
+        (
+            "five_hash_five_lines",
+            "##### 标题1\n##### 标题2\n##### 标题3\n##### 标题4\n##### 标题5\n",
+            (6, 50, 5, 0, 0, 0),
+        ),
+        (
+            "image_at_line_end",
+            "行尾图片 ![\n第二行 ![](x.png)\n",
+            (3, 23, 0, 0, 2, 0),
+        ),
+        (
+            "bom_prefix",
+            "\u{feff}# BOM 标题\n正文\n",
+            (3, 13, 0, 0, 0, 0),
+        ),
+        (
+            "fence_floor_two_blocks",
+            "```\na\n```\n~~~\nb\n~~~\n",
+            (7, 20, 0, 2, 0, 0),
+        ),
+        (
+            "crlf_heading_and_regmap",
+            "~~~regmap\r\n\r\n# 标题\r\n",
+            (4, 19, 1, 0, 0, 1),
+        ),
+        (
+            "unicode_space_before_regmap",
+            "\t~~~regmap\n\u{3000}```regmap\n",
+            (3, 22, 0, 0, 0, 2),
+        ),
+        (
+            "hash_without_space",
+            "#\n##\n#x\n## x\n",
+            (5, 13, 1, 0, 0, 0),
+        ),
+    ];
+
+    macro_rules! golden_case {
+        ($name:ident, $index:expr) => {
+            #[test]
+            fn $name() {
+                let (label, source, expected) = GOLDEN_SAMPLES[$index];
+                assert_golden(label, source, expected);
+            }
+        };
+    }
+
+    golden_case!(golden_01_seven_hashes_not_heading, 0);
+    golden_case!(golden_02_four_space_indented_fence, 1);
+    golden_case!(golden_03_regmap_block_pair, 2);
+    golden_case!(golden_04_double_bang_single_image, 3);
+    golden_case!(golden_05_pure_crlf, 4);
+    golden_case!(golden_06_empty_source, 5);
+    golden_case!(golden_07_single_newline_only, 6);
+    golden_case!(golden_08_unicode_emoji_astral, 7);
+    golden_case!(golden_09_unclosed_fence, 8);
+    golden_case!(golden_10_five_hash_five_lines, 9);
+    golden_case!(golden_11_image_at_line_end, 10);
+    golden_case!(golden_12_bom_prefix, 11);
+    golden_case!(golden_13_fence_floor_two_blocks, 12);
+    golden_case!(golden_14_crlf_heading_and_regmap, 13);
+    golden_case!(golden_15_unicode_space_before_regmap, 14);
+    golden_case!(golden_16_hash_without_space, 15);
+
+    /* R-2 前置：黄金样本数量与标签唯一性（≤12 份直接判失败）。 */
+    #[test]
+    fn golden_samples_are_at_least_twelve_and_labels_unique() {
+        assert!(
+            GOLDEN_SAMPLES.len() >= 12,
+            "黄金样本必须 ≥ 12 份，当前 {}",
+            GOLDEN_SAMPLES.len()
+        );
+        for (index, (label, _, _)) in GOLDEN_SAMPLES.iter().enumerate() {
+            assert!(!label.is_empty(), "第 {index} 份黄金样本缺 label");
+            assert!(
+                !GOLDEN_SAMPLES[..index].iter().any(|(seen, _, _)| seen == label),
+                "黄金样本 label 重复: {label}"
+            );
+        }
+    }
+
+    /* R-3③：Node 独立口径与 1.41.0 真实文档基线一致——先用它钉住的两份真文档反证参考实现没写错。 */
+    #[test]
+    fn golden_wraps_existing_stats_baseline() {
+        let register_doc = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/example/寄存器体系测试.md"),
+        )
+        .expect("缺少示例文档 docs/example/寄存器体系测试.md");
+        assert_eq!(
+            stats_tuple(&scan_source_stats_reference(&register_doc)),
+            (973, 24824, 6, 6, 0, 3),
+            "参考实现的真文档基线被改动（1.41.0 实测值）"
+        );
+        let large = example_large_doc();
+        assert_eq!(
+            stats_tuple(&scan_source_stats_reference(&large)),
+            (5883, 188374, 292, 0, 99, 0),
+            "参考实现的大文档基线被改动（1.41.0 实测值）"
+        );
+    }
+
+    /* R-3：真实文档上字节版与参考实现逐字段一致（188 KB 一份 + 24 K 字符一份）。 */
+    #[test]
+    fn scan_source_stats_bytes_matches_reference_on_real_documents() {
+        let register_doc = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/example/寄存器体系测试.md"),
+        )
+        .expect("缺少示例文档 docs/example/寄存器体系测试.md");
+        for (label, source) in [
+            ("docs/example/寄存器体系测试.md", register_doc.as_str()),
+            ("docs/example/SpaceFibre-ECSS-E-ST-50-11C-中文版.md", example_large_doc().as_str()),
+        ] {
+            let expected = stats_tuple(&scan_source_stats_reference(source));
+            assert_eq!(
+                stats_tuple(&scan_source_stats_bytes(source.as_bytes())),
+                expected,
+                "{label}: 字节版与参考实现不一致"
+            );
+            assert_eq!(
+                stats_tuple(&scan_source_stats(source)),
+                expected,
+                "{label}: 薄封装与参考实现不一致"
+            );
+        }
+    }
+
+    /* R-1.42.0-002：真实大文档上六个字节标量只走 1 遍、chars 只走第二遍（探针实测 1/1）。 */
+    #[test]
+    fn scan_source_stats_single_byte_pass_on_real_large_doc() {
+        let src = example_large_doc();
+        assert!(src.len() >= 330_000, "示例文档规模变了：{} 字节", src.len());
+        reset_scan_passes();
+        let stats = scan_source_stats(&src);
+        assert_eq!(
+            scan_passes(),
+            (1, 1),
+            "字节标量应只扫 1 遍、chars 只扫第二遍"
+        );
+        assert_eq!(
+            stats_tuple(&stats),
+            stats_tuple(&scan_source_stats_reference(&src)),
+            "六字段与 1.41.0 参考实现不一致"
+        );
+    }
+
+    /* R-1/R-2：确定性伪随机源（只由 Markdown 语法碎片拼成）上做等价性对拍，互补黄金样本的盲区。 */
+    #[test]
+    fn scan_source_stats_bytes_matches_reference_on_pseudo_random_sources() {
+        const TOKENS: [&str; 19] = [
+            "#", "##", "######", "#######", " ", "\t", "\u{3000}", "\n", "\r\n", "\r", "~", "~~~",
+            "```", "!", "![", "!![", "中", "😀", "regmap",
+        ];
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            // xorshift64*：固定种子，可复现，不引入 rand 依赖。
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_f491_4f6c_dd1d)
+        };
+        for round in 0..400 {
+            let mut source = String::new();
+            let token_count = (next() % 48) as usize;
+            for _ in 0..token_count {
+                source.push_str(TOKENS[(next() % TOKENS.len() as u64) as usize]);
+            }
+            assert_eq!(
+                stats_tuple(&scan_source_stats_bytes(source.as_bytes())),
+                stats_tuple(&scan_source_stats_reference(&source)),
+                "第 {round} 轮伪随机源不等价: {source:?}"
+            );
+        }
+    }
+
+    /* 契约边界：非 UTF-8 字节不 panic；真实调用链只喂合法 UTF-8，这里只钉「不崩」。 */
+    #[test]
+    fn scan_source_stats_bytes_tolerates_invalid_utf8() {
+        let bytes = [0xffu8, 0xfe, b'\n', b'#', b' ', 0x80];
+        let stats = scan_source_stats_bytes(&bytes);
+        assert_eq!(stats.lines, 2, "换行计数与编码无关");
+        assert_eq!(stats.headings, 1, "标题只看行首字节");
+        assert_eq!(stats.method, SOURCE_STATS_METHOD);
+    }
+
+    /* R-4：源文件 > 16 MB → 视同「读不到」（无 sourceStats 键、sha256: null、不 panic）。 */
+    #[test]
+    fn manifest_omits_source_stats_for_oversized_source() {
+        let dir = temp_dir("manifest-oversize");
+        let doc = dir.join("huge.md");
+        let handle = fs::File::create(&doc).unwrap();
+        handle.set_len(MAX_DOC_BYTES + 1).unwrap();
+        drop(handle);
+        assert!(fs::metadata(&doc).unwrap().len() > MAX_DOC_BYTES);
+
+        let html = "<!doctype html><title>huge</title>";
+        let raw = export_manifest_json(&doc, html.as_bytes(), &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(
+            value.get("sourceStats").is_none(),
+            "超限源文件不得写 sourceStats: {raw}"
+        );
+        assert!(
+            !raw.contains("\"lines\""),
+            "超限源文件不得伪造 lines: {raw}"
+        );
+        assert!(
+            value["source"]["sha256"].is_null(),
+            "超限源文件不得伪造 sha256: {raw}"
+        );
+        assert_eq!(
+            value["source"]["bytes"], 0,
+            "超限源文件不整块读入，沿用「读不到」的 bytes 口径"
+        );
+        assert_eq!(value["source"]["path"], "huge.md");
+        assert_eq!(value["html"]["bytes"], html.len() as u64, "HTML 一侧不受影响");
         let _ = fs::remove_dir_all(&dir);
     }
 

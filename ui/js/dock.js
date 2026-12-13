@@ -98,6 +98,80 @@ window.SF.dock = (function () {
   };
   var GROUP_ORDER = ['nav', 'data', 'editor', 'term', 'tools', 'assets'];
 
+  /* v1.42.0 D.1-C（B-26 收口）：能力清单 = 「有哪些面板、属于哪组、当前开没开」的唯一取数口径。
+     只读导出：不碰 PANELS / GROUPS 的结构（改结构会牵动面板重建路径），也不写任何持久化键。
+     取数口径与 publicPanels()（:80-84）一致：open = 面板存在 且 不在 hidden 集合里。 */
+  function abilityList() {
+    return PANELS.map(function (d) {
+      var g = GROUPS[d.group];
+      return {
+        id: d.id,
+        title: d.title,
+        group: d.group,
+        groupLabel: g ? g.label : '',
+        open: !!panelOf(d.id) && !state.hidden[d.id],
+        closable: d.closable !== false,
+        floatable: d.floatable === true
+      };
+    });
+  }
+
+  /* 三方自检（停靠蓝图 / 菜单条目 / 设置行）：只比对，不修数据。
+     menuItems 走菜单自己的取数（menubar.js 的 panelItems → panelList），
+     settingsRows 走设置段真实渲染出来的行；两者都带运行时守卫（menubar.js 在本文件之后加载）。 */
+  function abilityAudit() {
+    var list = abilityList();
+    var seen = {};
+    var duplicates = [];
+    var missingMeta = [];
+    list.forEach(function (a) {
+      if (!a.title) missingMeta.push(a.id + ':title');
+      if (!a.groupLabel) missingMeta.push(a.id + ':group');
+      if (seen[a.id]) {
+        if (duplicates.indexOf(a.id) < 0) duplicates.push(a.id);
+      }
+      seen[a.id] = true;
+    });
+    /* GROUPS 声明的成员（按 GROUP_ORDER 展开）与 PANELS 实际分组双向比对 */
+    var declared = [];
+    GROUP_ORDER.forEach(function (key) {
+      var g = GROUPS[key];
+      if (!g) { missingMeta.push('group:' + key); return; }
+      (g.panels || []).forEach(function (id) { declared.push(id); });
+    });
+    Object.keys(GROUPS).forEach(function (key) {
+      if (GROUP_ORDER.indexOf(key) < 0) missingMeta.push('group-order:' + key);
+    });
+    var orphans = [];
+    list.forEach(function (a) {
+      if (declared.indexOf(a.id) < 0 && orphans.indexOf(a.id) < 0) orphans.push(a.id);
+    });
+    declared.forEach(function (id) {
+      if (!seen[id]) missingMeta.push('group-panel:' + id);
+    });
+    var menuItems = 0;
+    try {
+      if (window.SF && SF.cmdPalette && SF.cmdPalette.panelCount) menuItems = SF.cmdPalette.panelCount();
+      else menuItems = publicPanels().length;
+    } catch (err) { menuItems = -1; }
+    var settingsRows = 0;
+    try {
+      if (window.SF && SF.ability && SF.ability.ensureSection) SF.ability.ensureSection();
+      settingsRows = document.querySelectorAll('#settings-editor details[data-section="abilities"] .ability-row').length;
+    } catch (err) { settingsRows = -1; }
+    return {
+      ok: list.length === 17 && Object.keys(GROUPS).length === 6 && menuItems === 17 &&
+        settingsRows === 17 && !orphans.length && !missingMeta.length && !duplicates.length,
+      panels: list.length,
+      groups: Object.keys(GROUPS).length,
+      menuItems: menuItems,
+      settingsRows: settingsRows,
+      orphans: orphans,
+      missingMeta: missingMeta,
+      duplicates: duplicates
+    };
+  }
+
   /* 各组在骨架里的相对位置：重开面板时用来找锚点。
      不能一律用 direction:'within'——组里最后一个面板被关掉后组就没了，
      此时 firstPresent() 会退到别组的第一个面板，把重开的面板塞进无关的组。 */
@@ -2503,6 +2577,9 @@ window.SF.dock = (function () {
     stats: stats,
     /* v1.32.3：面板菜单取数（唯一事实源）与显隐查询 */
     panelList: publicPanels,
+    /* v1.42.0 D.1-C：能力清单（只读）与三方自检（停靠蓝图 / 菜单 / 设置行） */
+    abilityList: abilityList,
+    abilityAudit: abilityAudit,
     isPanelOpen: function (id) { var p = panelOf(id); return !!p && !state.hidden[id]; },
     /* v1.31.0：编辑区组标签条状态（只读；qa/回归用，业务代码不要依赖） */
     editorHeader: function () { return { hidden: editorHeader.hidden, groupId: editorHeader.groupId }; },

@@ -639,6 +639,21 @@ TechWriter 按技术文档方式编号：
 
 ## 界面与编辑
 
+下面这张图是本版之后的取数关系：**面板清单只有一处**（`ui/js/dock.js` 的 `PANELS` + `GROUPS`），菜单、命令面板、设置三段都从它派生；性能 HUD 只读采样，不参与状态写回。
+
+```mermaid
+flowchart LR
+  REG["dock.js：PANELS + GROUPS<br/>17 个面板 / 6 个分组<br/>唯一事实源"]
+  REG -->|"panelList()"| MENU["菜单「面板」<br/>menubar.js panelItems()"]
+  MENU -->|"扁平化 5 个菜单 = 50 条命令"| PAL["命令面板<br/>Ctrl+Shift+P · SF.cmdPalette"]
+  REG -->|"abilityList() / abilityAudit()"| ABL["设置 → 能力清单<br/>17 行勾选 · 6 组"]
+  ABL -.->|"openPanel / closePanel"| REG
+  REG -.->|"sf:panels-changed 回写勾选态"| ABL
+  HUD["性能 HUD<br/>.doc-foot .foot-right<br/>fps · 长帧 · p95"] -.->|"只读采样，不回写"| EDITOR["编辑器与状态栏"]
+```
+
+三条入口（菜单 / `Ctrl+Shift+P` / 设置勾选）共用同一份注册表：要加一个面板，只改 `ui/js/dock.js` 的 `PANELS`，菜单、命令面板、能力清单会一起长出来。
+
 - **三种视图**：渲染 / 源码 / 并排；滚动位置按标题恢复
 - **搜索替换**：先划词再按 Ctrl+F 会直接带着选中的词搜（渲染视图、PDF、终端各自的选区都认，多行折成一行）；Ctrl+H 支持正则与 `$1` 分组，写错的正则输入框当场标红；终端与 PDF 是只读面，替换按钮置灰；渲染视图替换会自动切到源码视图并把词带过去
 - **标题层级折叠**：渲染视图标题前的 ▾ 可折叠本节；右键「层级折叠」提供「全部折叠 / 全部展开」；折叠状态按文档与标题记忆，保存、导出与打印时自动展开
@@ -779,6 +794,7 @@ Remote-SSH 连接场景下本地终端的共存仍未做真机验证，发布后
 | `Alt+Shift+F` | 对齐 Markdown 表格 |
 | `/` | 在空段落唤起斜杠命令 |
 | `Ctrl+Enter` | 发送 AI 消息（焦点在输入框时） |
+| `Ctrl+Shift+P` | 打开命令面板：搜索并执行全部菜单命令（终端内不触发） |
 
 ## 数据、隐私与 Git
 
@@ -814,10 +830,12 @@ git push
 - 终端「插入验证记录」只摘录终端当前缓冲的最近 N 行（默认 40），不写命令退出码，也不读取整段历史
 - 导出 manifest 的 `sourceStats` 是行扫描口径（不排除围栏内内容），源文件读不到时整段省略而不是写 0
 - 文档体检的图表面板头按钮在默认布局下不可见（图表面板默认隐藏），右键「文档体检」始终可用
+- 导出 manifest 的 `sourceStats` 改为按字节就地扫描（不再先整份解码成 `String`）；「1 遍字节 + 1 遍 chars」的遍历次数判据在 QA 验收时未达成（R-7，缺陷单 QA-1.42.0-01），后端已按单返工，复核结论以测试报告为准
+- 性能 HUD 的 fps / p95 是真机指标：jsdom 只验证算法；DEF-03 标签切换 p95 仍挂账（21.5 ms → 目标 ≤ 20 ms），本版只做可见化
 
 ## 版本与反馈
 
-当前版本 **v1.41.0**（2026-12-13：HDL View 从「写一段 Verilog 看波形」变成**能以工程为输入**——工程管理页替代编辑器（多源文件、生成 `.f` 清单、文件树右键加入工程）、综合目标可选「Xilinx 7 系列」（LUT/FF/CARRY 面积进状态条）、语言服务与悬停跳转看得见工程里其它文件；波形页补齐 Verdi 的习惯（信号右键菜单、总线六边形、拖拽排序、框选缩放、复制为透明 PNG、六套配色）；另修 PDF 里 Ctrl+F 面板不显示、Xilinx 原语报「不支持」、real'() / $ceil(real) 让 Yosys 语法报错三处硬毛病，并新增 Ctrl+E 视图互换与六套停靠预设）。
+当前版本 **v1.42.0**（2026-12-14：把面板清单收成**一处事实源**——设置新增「能力」段，17 个面板 / 6 个分组从 `ui/js/dock.js` 的 `PANELS` + `GROUPS` 派生，菜单与命令面板读同一份，收口 B-26；新增状态栏**性能 HUD**（fps / 长帧 / p95 / 最差 / 均值，设置键 `sf-desk-perf-hud` 默认开，设置键总数 11）；新增 `Ctrl+Shift+P` **命令面板**（5 个菜单扁平化为 50 条命令，含 17 条面板命令，终端内不触发，`Esc` 在 window 捕获阶段关闭）；后端导出 manifest 的源文件统计改为按字节扫描，非法 UTF-8 不再让摘要整段缺失。QA 判据 27/28 PASS，唯一 FAIL 为 R-7 遍历遍数，结论待裁决）。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

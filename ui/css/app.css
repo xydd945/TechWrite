@@ -3314,3 +3314,44 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
   background:var(--paper);color:var(--ink);font:11px/1 var(--font-mono);text-align:right}
 .hdl-field input:focus{outline:0;border-color:var(--accent)}
 @keyframes hdl-pulse{50%{opacity:.25}}
+
+/* ---------- v1.42.0 D.1-B：底部状态栏性能 HUD ----------
+   只挂在 .foot-right（#foot-left 会被 textContent= 整体改写，挂进去会被清掉）。
+   视觉沿用既有暗色主题：等宽数字 + 主题色圆点，不引入新设计语言。 */
+.perf-hud{display:inline-flex;align-items:baseline;gap:6px;padding:0 2px;white-space:nowrap;
+  font:11px var(--font-mono);color:var(--ink-faint);user-select:none;cursor:default}
+.perf-hud .perf-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;align-self:center;
+  background:var(--accent);opacity:.7}
+.perf-hud .perf-fps{color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.perf-hud .perf-long{font-size:10.5px;font-variant-numeric:tabular-nums}
+.perf-hud.is-warn .perf-dot{background:var(--term-red);opacity:.9}
+.perf-hud.is-warn .perf-long{color:var(--term-red)}
+
+/* ---------- v1.42.0 D.1-C：设置里的「能力清单」----------
+   17 行复选开关，沿用设置段既有字号与行距。 */
+.ability-row{display:flex;align-items:baseline;gap:7px;padding:3px 2px;line-height:1.35;
+  font-size:12.5px;color:var(--ink);cursor:pointer}
+.ability-row input{flex:0 0 auto;width:12px;height:12px;margin:0;accent-color:var(--accent)}
+.ability-row.is-off{color:var(--ink-faint)}
+.ability-row:hover{color:var(--ink)}
+
+/* ---------- v1.42.0 D.1-A：全局命令面板 ----------
+   懒创建、挂 body、fixed 居中；配色/圆角/阴影对齐 #slash-menu 与 #context-menu。 */
+.cmd-palette{position:fixed;left:50%;top:12vh;transform:translateX(-50%);z-index:520;
+  display:flex;flex-direction:column;width:min(560px,86vw);max-height:64vh;overflow:hidden;
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 18px 48px var(--shadow);font-family:var(--font-serif)}
+.cmd-palette .cp-head{padding:8px;border-bottom:1px solid var(--line-soft)}
+.cmd-palette .cp-input{width:100%;height:30px;padding:0 9px;background:var(--paper-2);color:var(--ink);
+  border:1px solid var(--line);border-radius:5px;font:13px var(--font-serif);outline:none}
+.cmd-palette .cp-input:focus{border-color:var(--accent)}
+.cmd-palette .cp-list{flex:1 1 auto;overflow:auto;padding:4px}
+.cmd-palette .cp-item{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  width:100%;padding:5px 8px;border:0;border-radius:5px;background:transparent;color:inherit;
+  text-align:left;font:13px/1.4 var(--font-serif);cursor:pointer}
+.cmd-palette .cp-item:hover,.cmd-palette .cp-item.active{background:var(--accent-bg)}
+.cmd-palette .cp-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-palette .cp-path{flex:0 0 auto;color:var(--ink-faint);font:10.5px var(--font-mono)}
+.cmd-palette .cp-empty{padding:16px 10px;color:var(--ink-faint);font-size:12px;text-align:center}
+.cmd-palette .cp-foot{padding:5px 10px;border-top:1px solid var(--line-soft);
+  color:var(--ink-faint);font:10.5px var(--font-mono)}

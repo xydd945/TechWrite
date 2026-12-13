@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.41.0';
+  var appVersionLabel = 'v1.42.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -7853,23 +7853,400 @@
       }
     }
   }
+  /* v1.42.0 C-小-2：原实现用 data-accordion-bound 做一次性锁，只认「打开设置那一刻就存在」的
+     <details>；v1.42.0 动态注入的「能力清单」「性能」两段永远拿不到互斥行为。改成逐段打标记 +
+     展开时现查 root 里的全部 settings-section，新注入的段自动纳入同一只手风琴。 */
+  var accordionGuard = false;
+  function settingsSections() {
+    var root = document.getElementById('settings-editor');
+    if (!root) return [];
+    return Array.prototype.slice.call(root.querySelectorAll('details.settings-section'));
+  }
+  /* 互斥手风琴：只留 keep 一段展开。 */
+  function openOnly(keep) {
+    if (accordionGuard) return;
+    accordionGuard = true;
+    try {
+      settingsSections().forEach(function (other) {
+        if (other !== keep && other.open) other.open = false;
+      });
+    } finally { accordionGuard = false; }
+  }
   function bindSettingsSections() {
     var root = document.getElementById('settings-editor');
-    if (!root || root.getAttribute('data-accordion-bound') === '1') return;
+    if (!root) return;
     root.setAttribute('data-accordion-bound', '1');
-    var sections = Array.prototype.slice.call(root.querySelectorAll('details.settings-section'));
-    sections.forEach(function (section) {
+    settingsSections().forEach(function (section) {
+      if (section.getAttribute('data-accordion-wired') === '1') return;
+      section.setAttribute('data-accordion-wired', '1');
       section.addEventListener('toggle', function () {
         if (!section.open) return;
-        /* 互斥手风琴：展开一类时收起其他类，避免整页铺开。 */
-        sections.forEach(function (other) {
-          if (other !== section && other.open) other.open = false;
-        });
+        openOnly(section);
       });
     });
+    /* 兜底：真实点击走 toggle，脚本直接改 .open / setAttribute('open') 走 MutationObserver，
+       两条路径都能收起其他段（jsdom 里也能观测到）。 */
+    if (typeof MutationObserver === 'function' && root.getAttribute('data-accordion-observed') !== '1') {
+      root.setAttribute('data-accordion-observed', '1');
+      var observer = new MutationObserver(function (records) {
+        if (accordionGuard) return;
+        var last = null;
+        records.forEach(function (rec) {
+          if (!rec || rec.type !== 'attributes' || rec.attributeName !== 'open') return;
+          var el = rec.target;
+          if (el && el.open) last = el;
+        });
+        if (last) openOnly(last);
+      });
+      observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    }
   }
+
+  /* ---------- v1.42.0 D.1-C：设置里的「能力清单」段 ---------- */
+  /* 注入一段 <details class="settings-section" data-section="…">，结构与 index.html 里既有段一致
+     （本文件跑在 index.html 之后，所以不新增标签，只在运行时补节点）。已存在则原样返回，保证幂等。 */
+  function injectSettingsSection(sectionId, title) {
+    var root = document.getElementById('settings-editor');
+    if (!root) return null;
+    var existed = root.querySelector('details.settings-section[data-section="' + sectionId + '"]');
+    if (existed) return existed;
+    var details = document.createElement('details');
+    details.className = 'settings-section';
+    details.setAttribute('data-section', sectionId);
+    var summary = document.createElement('summary');
+    summary.className = 'settings-section-title';
+    var caret = document.createElement('span');
+    caret.className = 'settings-section-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    summary.appendChild(caret);
+    summary.appendChild(document.createTextNode(title));
+    var body = document.createElement('div');
+    body.className = 'settings-section-body';
+    details.appendChild(summary);
+    details.appendChild(body);
+    var host = root.querySelector('.settings-body') || root;
+    host.appendChild(details);
+    bindSettingsSections();
+    return details;
+  }
+
+  function dockAbilityList() {
+    var list = [];
+    try {
+      if (window.SF && SF.dock && SF.dock.abilityList) list = SF.dock.abilityList() || [];
+    } catch (e) { list = []; }
+    return list;
+  }
+
+  /* 行 ← 面板：勾选即 SF.dock.openPanel / closePanel；文案带组名，方便对照 §D.1-C 的 6 组 17 面板。 */
+  function abilityRowNode(item) {
+    var row = document.createElement('label');
+    row.className = 'ability-row';
+    row.setAttribute('data-panel', item.id);
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'ability-box';
+    box.checked = !!item.open;
+    box.setAttribute('data-panel', item.id);
+    var text = document.createElement('span');
+    text.className = 'ability-label';
+    text.textContent = (item.groupLabel ? item.groupLabel + ' · ' : '') + (item.title || item.id);
+    box.addEventListener('change', function () {
+      var want = !!box.checked;
+      try {
+        if (window.SF && SF.dock) {
+          if (want && SF.dock.openPanel) SF.dock.openPanel(item.id);
+          else if (!want && SF.dock.closePanel) SF.dock.closePanel(item.id);
+        }
+      } catch (err) { /* 单行失败不抛，交给 syncAbilityRows 以停靠状态回写 */ }
+      syncAbilityRows();
+    });
+    row.appendChild(box);
+    row.appendChild(text);
+    return row;
+  }
+
+  function syncAbilityRows() {
+    var section = document.querySelector('#settings-editor details[data-section="abilities"]');
+    if (!section) return 0;
+    var list = dockAbilityList();
+    var boxes = section.querySelectorAll('.ability-row');
+    Array.prototype.forEach.call(boxes, function (row) {
+      var id = row.getAttribute('data-panel');
+      var box = row.querySelector('input[type="checkbox"]');
+      var hit = null;
+      for (var i = 0; i < list.length; i += 1) { if (list[i].id === id) { hit = list[i]; break; } }
+      if (!box || !hit) return;
+      box.checked = !!hit.open;
+      if (hit.open) row.classList.remove('is-off'); else row.classList.add('is-off');
+    });
+    return boxes.length;
+  }
+
+  function renderAbilitySection() {
+    var section = injectSettingsSection('abilities', '能力清单');
+    if (!section) return 0;
+    var body = section.querySelector('.settings-section-body');
+    if (!body) return 0;
+    var list = dockAbilityList();
+    body.innerHTML = '';
+    var hint = document.createElement('div');
+    hint.className = 'settings-hint';
+    hint.textContent = '全部面板共 ' + list.length + ' 个（按停靠组声明顺序）；勾选即开关，等价于「视图 → 面板」。';
+    body.appendChild(hint);
+    list.forEach(function (item) { body.appendChild(abilityRowNode(item)); });
+    syncAbilityRows();
+    return list.length;
+  }
+
+  function ensureAbilitySection() {
+    var section = injectSettingsSection('abilities', '能力清单');
+    if (!section) return null;
+    if (!section.querySelector('.ability-row')) renderAbilitySection();
+    return section;
+  }
+
+  /* 面板显隐变化（含命令面板、菜单、快捷键任一路径）都从这条事件重刷勾选态。 */
+  document.addEventListener('sf:panels-changed', function () { syncAbilityRows(); });
+
+  /* ---------- v1.42.0 D.1-B：性能 HUD ---------- */
+  var PERF_KEY = 'sf-desk-perf-hud';
+  var PERF_SAMPLE_MAX = 240;
+  var PERF_PAINT_MS = 250;
+  var perfState = {
+    node: null,
+    raf: 0,
+    running: false,
+    paused: false,
+    lastTs: 0,
+    sincePaint: 0,
+    samples: [],
+    stats: null
+  };
+
+  function perfHudOn() {
+    try {
+      if (!window.SF || !SF.settings || !SF.settings.get) return true;
+      return SF.settings.get(PERF_KEY) !== 'off';
+    } catch (e) { return true; }
+  }
+
+  /* 纯函数：只吃 samples（[{dt}] 毫秒），不碰 DOM、不读全局状态，node 里可直接断言。
+     fps = 1000 / 平均 dt；longFrames = dt>50ms 的帧数；p95/worst 取排序后的 95 分位与最大值。 */
+  function summarize(samples) {
+    var list = [];
+    (samples || []).forEach(function (s) {
+      var dt = s && typeof s.dt === 'number' ? s.dt : (typeof s === 'number' ? s : NaN);
+      if (isFinite(dt) && dt > 0) list.push(dt);
+    });
+    var n = list.length;
+    if (!n) return { frames: 0, fps: 0, longFrames: 0, p95: 0, worst: 0, mean: 0 };
+    var sum = 0;
+    var longFrames = 0;
+    var worst = 0;
+    list.forEach(function (dt) {
+      sum += dt;
+      if (dt > 50) longFrames += 1;
+      if (dt > worst) worst = dt;
+    });
+    var mean = sum / n;
+    var sorted = list.slice().sort(function (a, b) { return a - b; });
+    var p95 = sorted[Math.min(n - 1, Math.max(0, Math.ceil(n * 0.95) - 1))];
+    return {
+      frames: n,
+      fps: mean > 0 ? Math.round((1000 / mean) * 10) / 10 : 0,
+      longFrames: longFrames,
+      p95: Math.round(p95 * 10) / 10,
+      worst: Math.round(worst * 10) / 10,
+      mean: Math.round(mean * 10) / 10
+    };
+  }
+
+  function paintPerfHud() {
+    var node = perfState.node;
+    if (!node) return;
+    var stats = perfState.stats || summarize(perfState.samples);
+    var fpsEl = node.querySelector('.perf-fps');
+    var longEl = node.querySelector('.perf-long');
+    if (fpsEl) fpsEl.textContent = (stats.frames ? stats.fps.toFixed(1) : '—') + ' fps';
+    if (longEl) longEl.textContent = '长帧 ' + stats.longFrames;
+    if (node.classList) {
+      if (stats.longFrames > 0) node.classList.add('is-warn');
+      else node.classList.remove('is-warn');
+    }
+    node.setAttribute('data-fps', String(stats.fps));
+    node.setAttribute('data-long-frames', String(stats.longFrames));
+  }
+
+  /* 只挂 .foot-right：左侧 #foot-left 有 9 处 textContent= 整体改写，挂进去会被清掉。 */
+  function mountPerfHud() {
+    if (perfState.node && perfState.node.parentNode) return perfState.node;
+    var host = document.querySelector('.doc-foot .foot-right');
+    if (!host) return null;
+    var node = document.createElement('span');
+    node.id = 'perf-hud';
+    node.className = 'perf-hud';
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-live', 'off');
+    node.title = '帧率 / 长帧（>50ms）· 每 1 秒刷新一次，切到后台自动暂停采样';
+    var dot = document.createElement('span');
+    dot.className = 'perf-dot';
+    var fpsEl = document.createElement('span');
+    fpsEl.className = 'perf-fps';
+    fpsEl.textContent = '— fps';
+    var longEl = document.createElement('span');
+    longEl.className = 'perf-long';
+    longEl.textContent = '长帧 0';
+    node.appendChild(dot);
+    node.appendChild(fpsEl);
+    node.appendChild(longEl);
+    host.appendChild(node);
+    perfState.node = node;
+    return node;
+  }
+
+  function unmountPerfHud() {
+    stopPerfHud();
+    var node = perfState.node;
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+    perfState.node = null;
+    perfState.samples = [];
+    perfState.stats = null;
+    perfState.sincePaint = 0;
+  }
+
+  function perfTick(ts) {
+    perfState.raf = 0;
+    if (!perfState.running) return;
+    /* 后台标签页不发 rAF，但定时器/手动 apply 仍可能进来：显式暂停，恢复时重置基准时间。 */
+    if (document.visibilityState !== 'visible') { perfState.paused = true; return; }
+    perfState.paused = false;
+    if (!perfState.node || !perfState.node.parentNode) mountPerfHud();
+    var now = typeof ts === 'number' ? ts : Date.now();
+    if (!perfState.lastTs) {
+      perfState.lastTs = now;
+      perfState.raf = window.requestAnimationFrame(perfTick);
+      return;
+    }
+    var dt = now - perfState.lastTs;
+    perfState.lastTs = now;
+    if (dt > 0) {
+      perfState.samples.push({ dt: dt });
+      if (perfState.samples.length > PERF_SAMPLE_MAX) perfState.samples.shift();
+      perfState.sincePaint += dt;
+      if (perfState.sincePaint >= PERF_PAINT_MS) {
+        perfState.sincePaint = 0;
+        perfState.stats = summarize(perfState.samples);
+        paintPerfHud();
+      }
+    }
+    perfState.raf = window.requestAnimationFrame(perfTick);
+  }
+
+  function startPerfHud() {
+    perfState.paused = document.visibilityState !== 'visible';
+    if (perfState.running) return;
+    perfState.running = true;
+    perfState.lastTs = 0;
+    perfState.sincePaint = 0;
+    perfState.samples = [];
+    perfState.raf = window.requestAnimationFrame(perfTick);
+  }
+
+  function stopPerfHud() {
+    perfState.running = false;
+    perfState.paused = false;
+    if (perfState.raf) {
+      try { window.cancelAnimationFrame(perfState.raf); } catch (e) { /* ignore */ }
+    }
+    perfState.raf = 0;
+    perfState.lastTs = 0;
+  }
+
+  function applyPerfHud() {
+    if (!perfHudOn()) { unmountPerfHud(); return false; }
+    var node = mountPerfHud();
+    if (!node) return false;
+    paintPerfHud();
+    startPerfHud();
+    return true;
+  }
+
+  function perfHudRunning() { return !!perfState.node && perfState.running && !perfState.paused; }
+
+  window.SF.perfHud = {
+    key: PERF_KEY,
+    summarize: summarize,
+    apply: applyPerfHud,
+    mount: mountPerfHud,
+    unmount: unmountPerfHud,
+    isRunning: perfHudRunning,
+    stats: function () { return summarize(perfState.samples); },
+    samples: function () { return perfState.samples.slice(); }
+  };
+
+  window.SF.ability = {
+    ensureSection: ensureAbilitySection,
+    injectSection: injectSettingsSection,
+    render: renderAbilitySection,
+    sync: syncAbilityRows
+  };
+
+  document.addEventListener('visibilitychange', function () {
+    if (!perfState.running) return;
+    if (document.visibilityState !== 'visible') {
+      perfState.paused = true;
+      if (perfState.raf) {
+        try { window.cancelAnimationFrame(perfState.raf); } catch (e) { /* ignore */ }
+        perfState.raf = 0;
+      }
+      return;
+    }
+    perfState.paused = false;
+    perfState.lastTs = 0;
+    if (!perfState.raf) perfState.raf = window.requestAnimationFrame(perfTick);
+  });
+
+  /* 设置里的「性能」段：只有开关 + 固定 1 秒刷新说明，不新增调节项、不新增存储键。 */
+  function renderPerfSection() {
+    var section = injectSettingsSection('perf', '性能');
+    if (!section) return 0;
+    var body = section.querySelector('.settings-section-body');
+    if (!body) return 0;
+    body.innerHTML = '';
+    var hint = document.createElement('div');
+    hint.className = 'settings-hint';
+    hint.textContent = '帧率与长帧（>50ms）每 1 秒刷新一次；切到后台标签页时自动暂停采样。';
+    var row = document.createElement('label');
+    row.className = 'settings-check';
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 'settings-perf-hud';
+    box.checked = perfHudOn();
+    box.addEventListener('change', function () {
+      try { if (window.SF && SF.settings && SF.settings.set) SF.settings.set(PERF_KEY, box.checked ? 'on' : 'off'); }
+      catch (e) { /* ignore */ }
+      applyPerfHud();
+    });
+    var text = document.createElement('span');
+    text.textContent = '显示性能 HUD（底部状态栏右侧）';
+    row.appendChild(box);
+    row.appendChild(text);
+    body.appendChild(row);
+    body.appendChild(hint);
+    return 1;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { applyPerfHud(); });
+  } else {
+    applyPerfHud();
+  }
+
   function openSettings() {
     bindSettingsSections();
+    renderAbilitySection();
+    renderPerfSection();
     syncGraphSettingsControls();
     syncEdgeSemanticUI();
     var select = document.getElementById('settings-reg-split');

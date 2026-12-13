@@ -65,13 +65,6 @@ window.SF = window.SF || {};
     }
   ];
 
-  var PANELS = [
-    ['files', '文件'], ['outline', '大纲'], ['figures', '图表'], ['annot', '标注'],
-    ['terms', '术语'], ['registers', '寄存器'], ['annex', '附录'], ['refs', '参考'],
-    ['terminal', '终端'], ['remote', '远程'], ['agent', 'AI 助手'], ['calc', '计算器'], ['ziro', 'ZiroEDA'], ['hdl', 'HDL View'],
-    ['kb', '图谱'], ['git', 'Git']
-  ];
-
   var root = null;
   var openIndex = -1;
   var popups = [];
@@ -120,19 +113,12 @@ window.SF = window.SF || {};
   function applyPreset(name) {
     if (window.SF && SF.dock && SF.dock.applyPreset) SF.dock.applyPreset(name);
   }
-  function panelHidden(id) {
-    try {
-      var s = window.SF && SF.dock && SF.dock.stats ? SF.dock.stats() : null;
-      return !!(s && s.hidden && s.hidden.indexOf(id) >= 0);
-    } catch (e) { return false; }
-  }
-  function panelVisible(id) { return !panelHidden(id); }
+  /* v1.42.0 D.1-C：面板清单只读 SF.dock.panelList()（唯一事实源），本文件不再维护副本。
+     之前的 16 条静态副本缺 editor，已整段删除（C-小-1）。dock.js 在本文件之前加载，
+     但为了在「停靠未开启 / 加载顺序变化」时也不炸，取数处保留运行时守卫。 */
   function panelItems() {
-    var list = null;
-    try { if (window.SF && SF.dock && SF.dock.panelList) list = SF.dock.panelList(); } catch (e) { list = null; }
-    if (!list || !list.length) {
-      list = PANELS.map(function (pair) { return { id: pair[0], title: pair[1], hidden: panelHidden(pair[0]) }; });
-    }
+    var list = [];
+    try { if (window.SF && SF.dock && SF.dock.panelList) list = SF.dock.panelList() || []; } catch (e) { list = []; }
     return list.map(function (p) {
       var hidden = !!p.hidden;
       return {
@@ -234,6 +220,250 @@ window.SF = window.SF || {};
     return !!document.querySelector('.view-switch') && open;
   }
 
+  /* ---------- v1.42.0 D.1-A：全局命令面板（Ctrl+Shift+P） ----------
+     第一版只镜像现有菜单树：MENUS 是唯一命令来源，面板开关来自 panelItems()
+     （与 C 项同源，自动 17 条），不新造「保存当前文档」这类菜单里没有的命令。
+     浮层懒创建、挂 document.body、不写 index.html；子序列模糊匹配，无拼音/首字母。 */
+  var PALETTE_ID = 'cmd-palette';
+  var PALETTE_ROWS = 60;
+  var paletteEl = null;
+  var paletteInput = null;
+  var paletteListEl = null;
+  var paletteRows = [];
+  var paletteIndex = 0;
+  var paletteLastRun = '';
+  var paletteSkipped = [];
+
+  /* enabled 可以是布尔或函数；抛错的分支按「跳过」处理并记进 audit().skipped。 */
+  function itemDisabled(it) {
+    if (!it) return true;
+    if (typeof it.enabled !== 'function') return it.enabled === false;
+    try { return it.enabled() === false; } catch (err) { return true; }
+  }
+
+  function flattenItems(items, menuLabel, trail, out, skipped) {
+    if (!items || !items.length) return;
+    for (var i = 0; i < items.length; i += 1) {
+      var it = items[i];
+      if (!it || it.sep) continue;
+      if (itemDisabled(it)) continue;
+      if (it.sub) {
+        var children = null;
+        try { children = typeof it.sub === 'function' ? it.sub() : it.sub; } catch (err) { children = null; }
+        if (children && children.length) flattenItems(children, menuLabel, trail.concat([it.label]), out, skipped);
+        else skipped.push(menuLabel + '.' + (it.id || it.label));
+        continue;
+      }
+      /* 子菜单项也带上父级标签，否则「面板」这类分组词搜不到（A-2 的 filter('面板')）。 */
+      var label = it.label || '';
+      var id = [menuLabel].concat(trail).concat([it.id || label]).join('.');
+      out.push({
+        id: id,
+        label: label,
+        group: menuLabel,
+        path: trail.slice(),
+        hint: it.title || '',
+        hay: (menuLabel + ' ' + trail.join(' ') + ' ' + label).toLowerCase(),
+        run: it.run
+      });
+    }
+  }
+
+  function commandList() {
+    var out = [];
+    paletteSkipped = [];
+    MENUS.forEach(function (menu) { flattenItems(menu.items, menu.label, [], out, paletteSkipped); });
+    return out;
+  }
+
+  /* 子序列匹配：query 的每个字符按序出现在 label+分组路径里即命中。 */
+  function subseq(hay, needle) {
+    var h = 0;
+    for (var i = 0; i < needle.length; i += 1) {
+      var at = hay.indexOf(needle.charAt(i), h);
+      if (at < 0) return false;
+      h = at + 1;
+    }
+    return true;
+  }
+
+  function filterCommands(query) {
+    var all = commandList();
+    var q = String(query == null ? '' : query).trim().toLowerCase();
+    if (!q) return all;
+    var hits = [];
+    for (var i = 0; i < all.length; i += 1) {
+      if (subseq(all[i].hay, q)) hits.push(all[i]);
+    }
+    return hits;
+  }
+
+  function paletteAudit() {
+    var all = commandList();
+    var seen = {};
+    var duplicates = [];
+    var emptyLabels = [];
+    all.forEach(function (c) {
+      if (seen[c.id] && duplicates.indexOf(c.id) < 0) duplicates.push(c.id);
+      seen[c.id] = true;
+      if (!c.label) emptyLabels.push(c.id);
+    });
+    return { total: all.length, duplicates: duplicates, emptyLabels: emptyLabels, skipped: paletteSkipped.slice() };
+  }
+
+  function paletteRowNode(cmd, idx) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cp-item' + (idx === paletteIndex ? ' active' : '');
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('data-cmd', cmd.id);
+    btn.setAttribute('aria-selected', idx === paletteIndex ? 'true' : 'false');
+    var label = document.createElement('span');
+    label.className = 'cp-label';
+    label.textContent = cmd.label;
+    var path = document.createElement('span');
+    path.className = 'cp-path';
+    path.textContent = [cmd.group].concat(cmd.path).join(' › ');
+    btn.appendChild(label);
+    btn.appendChild(path);
+    btn.addEventListener('mouseenter', function () {
+      paletteIndex = idx;
+      syncPaletteActive();
+    });
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      runCommand(paletteRows[idx]);
+    });
+    return btn;
+  }
+
+  function syncPaletteActive() {
+    if (!paletteListEl) return;
+    Array.prototype.forEach.call(paletteListEl.querySelectorAll('.cp-item'), function (n, i) {
+      if (i === paletteIndex) n.classList.add('active'); else n.classList.remove('active');
+      n.setAttribute('aria-selected', i === paletteIndex ? 'true' : 'false');
+    });
+    var cur = paletteListEl.querySelector('.cp-item.active');
+    if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: 'nearest' }); } catch (err) { /* ignore */ } }
+  }
+
+  function renderPalette(query) {
+    if (!paletteListEl) return [];
+    paletteRows = filterCommands(query);
+    if (paletteIndex >= paletteRows.length) paletteIndex = 0;
+    paletteListEl.innerHTML = '';
+    if (!paletteRows.length) {
+      var empty = document.createElement('div');
+      empty.className = 'cp-empty';
+      empty.textContent = '无匹配命令';
+      paletteListEl.appendChild(empty);
+      return paletteRows;
+    }
+    paletteRows.slice(0, PALETTE_ROWS).forEach(function (cmd, idx) {
+      paletteListEl.appendChild(paletteRowNode(cmd, idx));
+    });
+    syncPaletteActive();
+    return paletteRows;
+  }
+
+  function runCommand(cmd) {
+    if (!cmd) return false;
+    paletteLastRun = cmd.id;
+    closePalette();
+    try { if (typeof cmd.run === 'function') cmd.run(); } catch (err) { /* 单项失败不拖垮面板 */ }
+    return true;
+  }
+
+  function paletteKeydown(e) {
+    if (!e) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'Down') {
+      e.preventDefault();
+      if (paletteRows.length) { paletteIndex = (paletteIndex + 1) % paletteRows.length; syncPaletteActive(); }
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'Up') {
+      e.preventDefault();
+      if (paletteRows.length) { paletteIndex = (paletteIndex - 1 + paletteRows.length) % paletteRows.length; syncPaletteActive(); }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runCommand(paletteRows[paletteIndex] || paletteRows[0]);
+    }
+  }
+
+  function buildPalette() {
+    var el = document.createElement('div');
+    el.id = PALETTE_ID;
+    el.className = 'cmd-palette';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', '命令面板');
+    el.setAttribute('aria-modal', 'false');
+
+    var head = document.createElement('div');
+    head.className = 'cp-head';
+    var input = document.createElement('input');
+    input.id = 'cmd-palette-input';
+    input.type = 'text';
+    input.className = 'cp-input';
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('placeholder', '搜索菜单命令…（↑↓ 选择 · Enter 执行 · Esc 关闭）');
+    input.addEventListener('input', function () { paletteIndex = 0; renderPalette(input.value); });
+    input.addEventListener('keydown', paletteKeydown);
+    head.appendChild(input);
+
+    var list = document.createElement('div');
+    list.id = 'cmd-palette-list';
+    list.className = 'cp-list';
+    list.setAttribute('role', 'listbox');
+
+    var foot = document.createElement('div');
+    foot.className = 'cp-foot';
+    foot.textContent = '只镜像现有菜单命令（含 17 个面板开关）';
+
+    el.appendChild(head);
+    el.appendChild(list);
+    el.appendChild(foot);
+    /* 浮层内的点击/按下不能冒泡到 document：menubar 的全局 click 会 close() 菜单。 */
+    el.addEventListener('click', function (e) { e.stopPropagation(); });
+    el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    document.body.appendChild(el);
+    paletteEl = el;
+    paletteInput = input;
+    paletteListEl = list;
+    return el;
+  }
+
+  function openPalette() {
+    if (!paletteEl) buildPalette();
+    else if (paletteEl.parentNode !== document.body) document.body.appendChild(paletteEl);
+    paletteEl.classList.remove('hidden');
+    paletteIndex = 0;
+    if (paletteInput) paletteInput.value = '';
+    renderPalette('');
+    try { paletteInput.focus(); paletteInput.select(); } catch (err) { /* ignore */ }
+    return paletteRows.length;
+  }
+
+  /* Esc / 执行后整节点移除：下次 open 重建（懒创建，A-3 要求 boot 时不存在）。 */
+  function closePalette() {
+    if (paletteEl && paletteEl.parentNode) paletteEl.parentNode.removeChild(paletteEl);
+    paletteEl = null;
+    paletteInput = null;
+    paletteListEl = null;
+    paletteRows = [];
+    paletteIndex = 0;
+  }
+
+  function paletteShortcut(e) {
+    if (!e || e.altKey) return false;
+    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return false;
+    if (e.key === 'P' || e.key === 'p') return true;
+    return e.code === 'KeyP';
+  }
+
   function open(i) {
     /* #tabbar 有 overflow:hidden，弹层留在里面会被裁掉：打开时把 .mb-pop 挂到 body 上做浮层 */
     close();
@@ -303,11 +533,39 @@ window.SF = window.SF || {};
     }
     document.addEventListener('click', function () { if (openIndex >= 0) close(); });
     document.addEventListener('sf:panels-changed', function () { refreshPanelsMenu(); });
+    /* 命令面板打开时 Esc 必须在 window 捕获阶段就被吃掉：calc.js(:744)、find.js(:594)、
+       dock 都在 document 捕获阶段对 Escape 调 stopPropagation，浮层挂在 body 上就收不到
+       target 阶段的事件（A-5：面板打开后 Esc 关不掉）。window 捕获早于 document，最稳。 */
+    window.addEventListener('keydown', function (e) {
+      if (!paletteEl) return;
+      if (!e || e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      closePalette();
+    }, true);
     document.addEventListener('keydown', function (e) {
       if (window.SF && SF.input && !SF.input.allowGlobal(e)) return;
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') { closePalette(); close(); return; }
+      /* v1.42.0 D.1-A：Ctrl+Shift+P 入口。必须先过 allowGlobal（终端内不触发），
+         再关菜单，最后懒建浮层；preventDefault 吃掉浏览器/编辑器默认绑定。 */
+      if (paletteShortcut(e)) {
+        e.preventDefault();
+        close();
+        openPalette();
+      }
     });
   }
+
+  /* 命令面板对外接口（A-1/A-4/A-5 的断言面）。lastRun 返回最近一次执行过的命令 id。 */
+  window.SF.cmdPalette = {
+    list: commandList,
+    filter: filterCommands,
+    open: openPalette,
+    close: closePalette,
+    audit: paletteAudit,
+    lastRun: function () { return paletteLastRun || null; },
+    panelCount: function () { return panelItems().length; }
+  };
 
   function init() { if (!root) build(); }
   document.addEventListener('DOMContentLoaded', init);

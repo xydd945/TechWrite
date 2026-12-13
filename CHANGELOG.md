@@ -1,5 +1,93 @@
 # 变更记录
 
+## 2026-12-14 · v1.42.0（发布）
+
+本版把「面板清单到底有几份」这件挂了几轮的账收了口：能力清单只从停靠注册表派生一处，菜单、命令面板、设置三段读同一份；顺手把「卡不卡」变成看得见的数字（状态栏右端的性能 HUD），并给全部菜单命令配了 `Ctrl+Shift+P` 这把入口。后端只动一处：导出 manifest 的源文件统计改成按字节就地扫描，不再先把整份文档解码成 `String`。
+
+### 本版条目
+
+- 能力清单单一事实源（设置「能力」段；17 个面板 / 6 个分组从 `PANELS` + `GROUPS` 派生，收口 B-26）
+- 性能 HUD：状态栏右端可开关浮层，报 fps / 长帧 / p95 / 最差帧 / 均值
+- 全局命令面板 `Ctrl+Shift+P`：5 个菜单扁平化为 50 条命令（含 17 条面板命令）
+- 导出 manifest 摘要改按字节扫描（纯 Rust 内部改动，命令面不变）
+- 测试资产修正 R-1.42.0-001：`tools/test-hdl-panel.js:81` 的断言改为「不得再长出静态副本 + 必须走 `SF.dock.panelList()`」
+
+### 验收口径
+
+- 本节每条的「验证」段都是本轮实测：四套 node 计数、`cargo test` 计数、判据 PASS/FAIL 照录，没跑过的不写。
+- 版本三处一致：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`ui/js/app.js` 的 `appVersionLabel`（`v1.42.0`）；`Cargo.lock` 由构建刷新。
+- 回归：`tools/test-hdl-panel.js` 60/0、`tools/test-find-replace.js` 22/0、`tools/test-panel-context-menus.js` 21/0、`tools/test-hdl-pipeline.js` 17/0；`cargo test` 为 `test result: ok. 154 passed; 0 failed; 7 ignored`（7 条 ignored 全是既有真机用例）；`cargo check` 0 warning。
+- 判据：28 条里 27 PASS、1 FAIL——唯一 FAIL 是 R-7（遍历遍数与循环计数断言），见下节「已知限制」。
+- 面板 17 个 / 6 组；命令 50 条（含面板命令 17）；设置键 11 个（`sf-desk-perf-hud` 为第 11 个）。
+
+### 已知限制
+
+- 真机项未证：真实 FPS 与 30 分钟长跑、命令面板 `↑↓` 手感与 IME 打开态、`Ctrl+Shift+P` 与系统/桌面快捷键冲突、30 万字文档切视图重排、sash 拖拽手感、窄窗/高 DPI 下「能力」「性能」两段的换行与等宽数字对齐、30 万字导出计时。jsdom 无真实布局与合成器，这些既不算通过也不算失败，清单见 `docs/reports/2026-12-14-1.42.0-测试报告.md` §7。
+- DEF-03 标签切换 p95 仍挂账：上一版实测 21.5 ms，目标 ≤ 20 ms；本版只把它变成 HUD 上看得见的数字，没有做优化。
+- R-7 待定：判据要求「1 遍字节 + 1 遍 chars」并以循环计数断言证明。QA 验收时实测为 2 遍字节 + 1 遍 chars（行扫描一遍、`![` 单独一遍、`chars()` 一遍），全仓无遍历计数断言，注释写作「单遍」——证据与行号见测试报告 §6（缺陷单 QA-1.42.0-01）。工作区随后出现了按该单的返工改动（`![` 并入行循环 + 测试探针计数），尚未经 QA 复核；复核结论与 pm 裁决见测试报告 §6，本条目待回填。
+
+### 能力清单单一事实源（设置「能力」段）
+
+#### 新增
+
+- **`ui/js/dock.js:104` `abilityList()`**：只读派生 17 个面板 / 6 个分组（数据源就是 `PANELS` + `GROUPS`），每项 `{id, title, group, groupLabel, open}`；`dock.js:122` `abilityAudit()` 做一致性自检（重复 id、组归属缺失、声明顺序漂移）。
+- **菜单不再自带副本**：`ui/js/menubar.js:119` `panelItems()` 改走 `SF.dock.panelList()`，本文件里那份静态面板数组删除；「面板」菜单与命令面板的 17 条面板命令都吃这一份。
+- **设置「能力」段运行时注入**：`ui/js/app.js:7908` `injectSettingsSection()` 生成 `<details class="settings-section" data-section="abilities">`（不新增 `ui/index.html` 标签，已存在则原样返回保证幂等）；`app.js:7986` `renderAbilitySection()` 画 17 行勾选，文案带组名前缀，勾选等价于 `SF.dock.openPanel` / `closePanel`；`app.js:8010` 订阅 `sf:panels-changed` 回写勾选态。
+- 收口长期挂账项 **B-26**：面板清单此前在 dock / menubar / 设置三处各写一份，改一处漏两处。
+
+#### 验证
+
+- 判据 C-1..C-7 全 PASS：17 行 / 6 组与注册表逐项相等；勾选开合与 `openPanel` / `closePanel` 同效；面板显隐后勾选态跟随；重复注入不重复。
+- `tools/test-hdl-panel.js` 60/0，其中 `:81` 的两条断言即 R-1.42.0-001 改写后的形态。
+
+### 性能 HUD（状态栏右端浮层）
+
+#### 新增
+
+- **`SF.perfHud` 挂在 `.doc-foot .foot-right`**：`#foot-left` 有 9 处 `textContent=` 会清空子节点，放进去会被状态文字顺手抹掉，因此改挂右端容器。
+- **纯函数 `summarize()`** 输出 `{fps, longFrames, p95, worst, mean}`；采样窗 240 帧、重绘间隔 250 ms，只读采样，不改面板状态、不写文档、不调后端。
+- **设置键 `sf-desk-perf-hud`**（`ui/js/settings-store.js:25`，默认 `on`），设置键总数 10 → 11；设置面板「性能」段提供开关。
+- 标签页隐藏时暂停 rAF（`visibilitychange`），回来续采，后台标签不再空转。
+
+#### 验证
+
+- 判据 B-1..B-7 全 PASS，含字数联动真实路径（12 行 `guide.md`：约 28 字 → 约 32 字）。
+- 真机 FPS 曲线、30 分钟长跑、30 万字重排未测（测试报告 §7 第 1、4 项）。
+
+### 全局命令面板 Ctrl+Shift+P
+
+#### 新增
+
+- **`SF.cmdPalette`**（`ui/js/menubar.js:560`）：懒创建浮层，输入即过滤，子序列模糊匹配；扁平化 5 个菜单，实测 **50 条命令**（含 17 条面板命令）。
+- **`Esc` 关闭走 window 捕获阶段**：`ui/js/calc.js:744-749` 在 document 捕获阶段对 `Esc` 调 `stopPropagation()`，计算器开着时面板原本关不掉；改在 window 捕获阶段收键，绕开这条既有隐患。
+- **终端内不触发**：先过 `SF.input.allowGlobal(e)`（`menubar.js:547`），终端里的按键不被抢。
+
+#### 验证
+
+- 判据 A-1..A-7 全 PASS：Enter 执行链、`Esc` 关闭、终端内不触发、命令计数 50 / 17、过滤与空结果。
+- `↑↓` 选择手感、打开延迟、IME 打开态、系统级快捷键冲突未在 jsdom 证明（测试报告 §7 第 2、3 项）。
+
+### 导出 manifest 摘要按字节扫描
+
+#### 说明
+
+- `src-tauri/src/main.rs` 新增 `scan_source_stats_bytes(bytes: &[u8]) -> SourceStats`、`skip_leading_whitespace`、`read_manifest_source`（超过 `MAX_DOC_BYTES` = 16 MB 时整段降级，与 `read_doc` 同一把尺子）；该文件本轮仍在被后端改动，行号会漂移，引用以函数名为准。
+- `scan_source_stats(&str)` 保留原签名、改为薄封装，调用点零改动；`#[tauri::command]` 仍 33 个、`generate_handler!` 零改动，命令面与前端调用面不变。
+- 非法 UTF-8 不再让整份摘要缺失：字节扫描容忍坏字节。
+
+#### 验证
+
+- `cargo test` 154 passed / 0 failed / 7 ignored（新增用例覆盖黄金样本等价性、伪随机源、非法 UTF-8、超限降级）；`cargo check` 0 warning。
+- R-7 在 QA 验收时未达：「1 遍字节 + 1 遍 chars + 循环计数断言」两项都没落地，实测 2 遍字节 + 1 遍 chars（缺陷单 QA-1.42.0-01）。后端返工已落在工作区、未复核，状态待 pm 裁决，见测试报告 §6。
+
+### 测试资产修正 R-1.42.0-001（不是产品行为变更）
+
+#### 说明
+
+- `tools/test-hdl-panel.js:81` 原断言要求 `menubar.js` 保留静态面板副本（`['files', '文件']`），与「菜单不再自带副本」直接冲突——它护的是上一版的事实源，不是用户可见行为。
+- 按 pm 裁决改为两条断言：负向「不得再长出静态副本」+ 正向「必须出现 `SF.dock.panelList()`」。用例总数仍 60，断言总数 422 → 423，无 `assert.ok(true)`、无 skip / todo。
+- QA 复核结论：未放水，属净增强（`docs/reports/2026-12-14-1.42.0-测试报告.md` §4）。
+
 ## 2026-12-13 · v1.41.0（发布）
 
 本版把 HDL View 从「写一段 Verilog 看波形」推进到**能拿真实工程当输入**：工程管理页替代编辑器、综合目标可选 Xilinx 7 系列、语言服务与悬停跳转看得见整个工程；波形页补齐 Verdi 的习惯（信号右键菜单、总线六边形、拖拽排序、框选缩放、复制成图、配色）；同时修掉三个「点了没反应」的硬毛病（PDF 里 Ctrl+F 面板不见、Xilinx 原语一出现就报「不支持」、real'() / $ceil(real) 让 Yosys 直接报语法错）。

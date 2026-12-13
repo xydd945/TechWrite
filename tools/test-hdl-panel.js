@@ -78,7 +78,8 @@ function test(name, fn) {
   });
 
   await test('菜单兜底与侧栏标题包含 hdl', function () {
-    assert.ok(/\['hdl', '[^']+'\]/.test(MENUBAR_SRC), 'menubar.js 兜底名单缺 hdl');
+    assert.ok(!/\[\s*'files'\s*,\s*'文件'\s*\]/.test(MENUBAR_SRC), 'menubar.js 又长出静态面板副本（v1.42.0 起应只读 SF.dock.panelList()）');
+    assert.ok(/SF\.dock\.panelList\(\)/.test(MENUBAR_SRC), 'panelItems() 未走 dock 单一事实源');
     assert.ok(/hdl: '[^']+'/.test(APP_SRC), 'app.js SIDE_LABEL 缺 hdl');
   });
 
