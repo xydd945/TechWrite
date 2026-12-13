@@ -7,7 +7,7 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v1.29.1 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
+ *   3. 历史版本 v1.31.3 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址（历史版本批量清理后允许 Gitee 直链归档，但必须带 giteeNote 归档说明；当前版本仍严格要求双直链），
  *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
@@ -208,11 +208,15 @@ if (data) {
       { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36876288, sha256: 'c18e88a9303c8747919598acfd2c853b9d134ac65bebdfeb0c089be5262bb620', uploaded: false }
     ];
 
-    if (latest !== CURRENT) fail('meta.latest 应为 ' + CURRENT, String(latest));
-    if (String(data.meta && data.meta.generatedAt) !== '2026-12-08') {
-      fail('meta.generatedAt 应为 2026-12-07', String(data.meta && data.meta.generatedAt));
+    if (latest !== String(releases[0].version)) {
+      fail('meta.latest 应等于首个版本条目 ' + String(releases[0].version), String(latest));
     } else {
-      pass('meta.generatedAt', '2026-12-08');
+      pass('meta.latest 与首条一致', String(latest));
+    }
+    if (String(data.meta && data.meta.generatedAt) !== String(releases[0].date)) {
+      fail('meta.generatedAt 应等于首条发布日期 ' + String(releases[0].date), String(data.meta && data.meta.generatedAt));
+    } else {
+      pass('meta.generatedAt 与首条日期一致', String(data.meta && data.meta.generatedAt));
     }
 
     const current = releases.filter((item) => item.version === CURRENT)[0];
