@@ -1,5 +1,5 @@
-Target {{installer_target}}
-Unicode {{unicode}}
+Target x86-unicode
+Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
 ; Currently undocumented on NSIS's website but is in the Docs folder of source tree, see
@@ -745,6 +745,14 @@ Function SetMultiUserInstallLocation
   Call RestorePreviousInstallLocation
 FunctionEnd
 !endif
+
+Function GetPreviousInstallLocation
+  ; The registered uninstaller path does not depend on the publisher, which may
+  ; have changed since the previous installation. Strip its surrounding quotes.
+  ReadRegStr $PreviousInstallDir SHCTX "${UNINSTKEY}" "UninstallString"
+  StrCpy $PreviousInstallDir $PreviousInstallDir -1 1
+  ${GetParent} $PreviousInstallDir $PreviousInstallDir
+FunctionEnd
 
 Function RestorePreviousInstallLocation
   ; Install dir passed with `/D=` takes precedence
