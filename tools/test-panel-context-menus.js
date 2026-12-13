@@ -31,10 +31,24 @@ function test(name, fn) {
 test('app.js：面板 id 映射覆盖侧栏/终端/远程/AI/计算器/Git', function () {
   ['files-panel', 'outline-panel', 'figures-panel', 'annot-panel', 'terms-panel',
     'registers-panel', 'annex-panel', 'refs-panel', 'kb-panel', 'terminal-panel',
-    'terminal-view-panel', 'remote-panel', 'agent-panel', 'calc-modal', 'git-panel'
+    'terminal-view-panel', 'remote-panel', 'agent-panel', 'calc-modal', 'git-panel',
+    'ziro-panel', 'hdl-panel'
   ].forEach(function (id) {
     assert.ok(new RegExp("\\['" + id + "', '").test(APP_SRC), 'CTX_PANEL_IDS 缺少 ' + id);
   });
+});
+
+test('自管右键的面板：全局菜单与标签菜单都让路', function () {
+  /* 波形图的信号菜单挂在宿主自己身上，全局两处 handler 必须在捕获阶段就退出，
+     否则右键会同时弹出「工作区」菜单（v1.41.0 实测踩到）。 */
+  const idx = fs.readFileSync(path.join(ROOT, 'ui/index.html'), 'utf8');
+  assert.ok(/id="hdl-wave"[^>]*data-own-context-menu="1"/.test(idx),
+    '#hdl-wave 没标 data-own-context-menu');
+  assert.ok(/closest\('\[data-own-context-menu\]'\)/.test(APP_SRC),
+    'app.js 的 onContextMenu 没给自管右键的面板让路');
+  const DOCK_SRC = fs.readFileSync(path.join(ROOT, 'ui/js/dock.js'), 'utf8');
+  assert.ok(/closest\('\[data-own-context-menu\]'\)/.test(DOCK_SRC),
+    'dock.js 的标签菜单没给自管右键的面板让路');
 });
 
 test('app.js：ctxBuildGroups 在侧栏兜底前解析面板 id', function () {
@@ -43,6 +57,33 @@ test('app.js：ctxBuildGroups 在侧栏兜底前解析面板 id', function () {
   assert.ok(at < APP_SRC.indexOf("if (target.closest('#sidebar'))"),
     '面板解析必须在 #sidebar 兜底之前');
   assert.ok(/ctxPanelContextGroups\(panelName, target\)/.test(APP_SRC), '未按面板构建菜单');
+});
+
+test('app.js：HDL View 菜单按当前标签分支，ZiroEDA 有独立构造器', function () {
+  /* 认「分支」而不是认标签名：disabled: tab === 'wave' 那种地方也有 'wave'，
+     只写 tab === 'wave' 的话把 else-if 分支删掉照样匹配（变异体逃逸过一次）。 */
+  assert.ok(/if \(tab === 'graph'\) \{[\s\S]*?hdl\.copy-graph[\s\S]*?else if \(tab === 'wave'\) \{[\s\S]*?hdl\.copy-wave/.test(APP_SRC),
+    'HDL View 菜单没有按标签分支');
+  assert.ok(/id: 'hdl\.synth'/.test(APP_SRC), '缺少「综合并仿真」');
+  assert.ok(/id: 'hdl\.filelist'/.test(APP_SRC), '缺少「生成 filelist」');
+  assert.ok(/id: 'hdl\.copy-graph'/.test(APP_SRC), '电路图标签缺少复制图片');
+  assert.ok(/id: 'hdl\.copy-wave'/.test(APP_SRC), '波形图标签缺少复制波形');
+  assert.ok(/function ctxZiroContextGroups\(\)[\s\S]*?ziro\.reload/.test(APP_SRC), 'ZiroEDA 菜单缺少重新加载');
+  assert.ok(/name === 'hdl'\) groups = ctxHdlContextGroups\(\)/.test(APP_SRC), '分发器没接 hdl');
+  assert.ok(/name === 'ziro'\) groups = ctxZiroContextGroups\(\)/.test(APP_SRC), '分发器没接 ziro');
+});
+
+test('dock.js：标签菜单合并面板专属项（停靠布局下不再只有最大化/关闭）', function () {
+  const DOCK_SRC = fs.readFileSync(path.join(ROOT, 'ui/js/dock.js'), 'utf8');
+  assert.ok(/SF\.appActions\.dockPanelGroups\(id\)/.test(DOCK_SRC),
+    'dock.js 没有去取面板专属组');
+  assert.ok(/function tabMenuSep\(/.test(DOCK_SRC) && /dock-menu-sep/.test(DOCK_SRC),
+    '专属项与「最大化/关闭」之间没有分隔');
+  assert.ok(/dockPanelGroups: function \(id\)/.test(APP_SRC), 'appActions 没暴露 dockPanelGroups');
+  ['ziro', 'hdl'].forEach(function (id) {
+    assert.ok(new RegExp('DOCK_CTX_NAME = \\{[\\s\\S]*?' + id + ": '" + id + "'").test(APP_SRC),
+      'DOCK_CTX_NAME 缺少 ' + id);
+  });
 });
 
 test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', function () {
@@ -75,9 +116,14 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
   if (win.SF.ctxmenu && win.SF.ctxmenu.setSmartEnabled) win.SF.ctxmenu.setSmartEnabled(false);
 
   function menuLabels() {
-    return Array.prototype.slice.call(doc.querySelectorAll('#context-menu .ctx-item'))
-      .map(function (el) { return (el.textContent || '').trim(); })
-      .filter(Boolean);
+    const pick = function (sel) {
+      return Array.prototype.slice.call(doc.querySelectorAll(sel))
+        .map(function (el) { return (el.textContent || '').trim(); })
+        .filter(Boolean);
+    };
+    /* 停靠布局：面板专属项在 dock.js 的标签菜单里；经典布局：在 #context-menu。 */
+    const docked = pick('.dock-menu-tab:not(.hidden) button');
+    return docked.length ? docked : pick('#context-menu .ctx-item');
   }
   function openPanelMenu(panel) {
     panel.dispatchEvent(new win.MouseEvent('contextmenu', {
@@ -87,6 +133,8 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
   }
   function closeMenu() {
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const tabMenu = doc.querySelector('.dock-menu-tab');
+    if (tabMenu) tabMenu.classList.add('hidden');
   }
 
   const EXPECT = [
@@ -96,7 +144,10 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['terminal-panel', ['新建本地终端（PowerShell）', '清空当前终端', '复制选中文本']],
     ['remote-panel', ['新建连接', '刷新目录', '断开连接']],
     ['git-panel', ['刷新状态', '拉取（pull）', '推送（push）']],
-    ['calc-modal', ['复制结果', '整数模式', '关闭计算器']]
+    ['calc-modal', ['复制结果', '整数模式', '关闭计算器']],
+    /* 两个工具面板以前没有自己的菜单，落到了通用「应用」菜单 */
+    ['hdl-panel', ['综合并仿真', '生成 filelist', '工程', '电路图', '波形图']],
+    ['ziro-panel', ['重新加载工程', '打开设计编辑器', '载入示例工程']]
   ];
 
   const seen = [];
@@ -127,6 +178,77 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     const labels = openPanelMenu(panel);
     assert.ok(labels.some(function (l) { return l.indexOf('重置停靠布局') >= 0; }), '缺少重置停靠布局');
     closeMenu();
+  });
+
+  test('停靠组内右键：专属项与「最大化此组 / 关闭面板」同在一个菜单里', function () {
+    const group = doc.querySelector('.dv-groupview');
+    if (!group) return;                       /* 这套 harness 没起停靠布局就跳过 */
+    const pane = group.querySelector('.dv-content-container') || group;
+    pane.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 120 }));
+    const menu = doc.querySelector('.dock-menu-tab');
+    const labels = menu ? Array.prototype.slice.call(menu.querySelectorAll('button'))
+      .map(function (el) { return (el.textContent || '').trim(); }) : [];
+    closeMenu();
+    if (!labels.length) return;               /* 该组没有可识别的面板定义就跳过 */
+    assert.ok(labels.some(function (l) { return /最大化此组|还原布局/.test(l); }),
+      '停靠菜单缺少最大化项；实际：' + labels.join(' / '));
+    assert.ok(labels.length > 2,
+      '停靠菜单只有最大化/关闭，没有面板专属项：' + labels.join(' / '));
+    assert.ok(menu.querySelector('.dock-menu-sep'), '专属项与面板操作之间没有分隔线');
+  });
+
+  /* 文件树里的 RTL 文件：右键要给出「加入 HDL View 工程」，加入后再右键变成「移除」。
+     菜单由 app.js 的 ctxHdlGroup 提供（工作区不再自己开菜单，否则会开出两个）。 */
+  test('文件树 .v 右键：HDL View 工程一组，加入后变「移除」', function () {
+    const tree = doc.getElementById('file-tree');
+    const hdl = win.SF && win.SF.hdl;
+    assert.ok(tree && hdl, '文件树或 SF.hdl 不可用');
+    const row = doc.createElement('div');
+    row.className = 'tree-row';
+    row.setAttribute('data-path', 'C:/tmp/probe_rtl.v');
+    row.setAttribute('data-dir', '0');
+    row.textContent = 'probe_rtl.v';
+    tree.appendChild(row);
+    try {
+      row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
+      let labels = menuLabels();
+      assert.ok(labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }),
+        '没有「加入 HDL View 工程」；实际：' + labels.join(' / '));
+      assert.ok(labels.some(function (l) { return l.indexOf('在 HDL View 里综合') >= 0; }), '没有「在 HDL View 里综合」');
+      closeMenu();
+
+      const r = hdl.addFile('C:/tmp/probe_rtl.v');
+      assert.strictEqual(r.added, true, '加不进工程：' + JSON.stringify(r));
+      row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
+      labels = menuLabels();
+      assert.ok(labels.some(function (l) { return l.indexOf('从 HDL View 工程移除') >= 0; }),
+        '已在工程里却没给「移除」；实际：' + labels.join(' / '));
+      assert.ok(!labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }), '还在提示「加入」');
+      closeMenu();
+    } finally {
+      hdl.removeFile('C:/tmp/probe_rtl.v');
+      row.remove();
+    }
+  });
+
+  /* 非 RTL 文件不许出现这一组（不抢别人的右键） */
+  test('文件树 .md 右键：不出现 HDL View 一组', function () {
+    const tree = doc.getElementById('file-tree');
+    const row = doc.createElement('div');
+    row.className = 'tree-row';
+    row.setAttribute('data-path', 'C:/tmp/probe_note.md');
+    row.setAttribute('data-dir', '0');
+    row.textContent = 'probe_note.md';
+    tree.appendChild(row);
+    try {
+      row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
+      const labels = menuLabels();
+      assert.ok(!labels.some(function (l) { return l.indexOf('HDL View') >= 0; }),
+        '.md 里混进了 HDL View；实际：' + labels.join(' / '));
+      closeMenu();
+    } finally {
+      row.remove();
+    }
   });
 
   finish();

@@ -123,9 +123,29 @@ window.SF.dock = (function () {
     coding: {
       label: '编码', left: 320, right: 320, term: 320, moves: { git: 'tools' },
       active: { nav: 'files', data: 'registers', editor: 'editor', term: 'terminal', tools: 'git', assets: 'kb' }
+    },
+    /* 硬件开发：AI + ZiroEDA + Git 同屏。骨架只有 6 个位置，所以把 AI 面板挪到左列，
+       右上给 ZiroEDA、右下给 Git —— 三件套一眼全在，编辑区留在中间。 */
+    hw: {
+      label: '硬件开发', left: 380, right: 440, term: 180,
+      moves: { agent: 'nav' },
+      active: { nav: 'agent', data: 'refs', editor: 'editor', term: 'terminal', tools: 'ziro', assets: 'git' }
+    },
+    /* RTL 设计：AI | 编辑区 | HDL View（工程 / 电路图 / 波形三页） + 图谱。
+       「电路仿真」就在 HDL View 里（电路图页与波形页），不再单开一个面板。 */
+    rtl: {
+      label: 'RTL 设计', left: 360, right: 480, term: 200,
+      moves: { agent: 'nav', outline: 'data' },
+      active: { nav: 'agent', data: 'outline', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
+    },
+    /* 波形验证：右列放宽给 HDL View（波形页占地方），左列回到大纲，数据组给寄存器。 */
+    verif: {
+      label: '波形验证', left: 320, right: 540, term: 220,
+      moves: { agent: 'nav' },
+      active: { nav: 'outline', data: 'registers', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
     }
   };
-  var PRESET_ORDER = ['writing', 'proof', 'coding'];
+  var PRESET_ORDER = ['writing', 'proof', 'coding', 'hw', 'rtl', 'verif'];
 
   /* PKG-3/3B：主界面常驻的视图入口。渲染/源码/并排三个按钮原本只存在于 #control-panel，
      而 #control-panel 是 tools 组的一个面板——tools 组切到别的标签后就看不到视图入口
@@ -518,7 +538,11 @@ window.SF.dock = (function () {
 
     /* 每组激活预设面板；editor 最后激活，让初始焦点落在编辑区 */
     ['nav', 'data', 'tools', 'assets', 'term', 'editor'].forEach(function (key) {
-      var wantId = (preset.active && preset.active[key]) || (lists[key] || [])[0];
+      var wantId = preset.active && preset.active[key];
+      /* active 写错（面板不在该组）时不能拿它 setActive —— dockview 的 setActive 不校验分组，
+         会把本来属于别组的标签激活，结果两组显示同一个面板。这里直接回落该组第一个面板。 */
+      if (wantId && (lists[key] || []).indexOf(wantId) < 0) wantId = '';
+      wantId = wantId || (lists[key] || [])[0];
       var panel = wantId ? panelOf(wantId) : null;
       if (panel && panel.api && panel.api.setActive) {
         try { panel.api.setActive(); } catch (err) { warn('setActive ' + wantId, err); }
@@ -1427,13 +1451,33 @@ window.SF.dock = (function () {
      停靠区的标签由 dockview 渲染，能拿到的只有 data-tab-panel-id；菜单自建，
      视觉与浮窗右键菜单一致（position:fixed + .dock-menu）。app.js 的全局
      右键菜单对 .dv-tab 直接放行，保证同一处只弹一个菜单。 */
-  function tabMenuItem(menu, text, run) {
+  function tabMenuItem(menu, text, run, opts) {
+    opts = opts || {};
     var item = document.createElement('button');
     item.type = 'button';
     item.setAttribute('role', 'menuitem');
     item.textContent = text;
+    if (opts.id) item.setAttribute('data-ctx-id', opts.id);
+    if (opts.disabled) { item.disabled = true; item.setAttribute('aria-disabled', 'true'); }
+    if (opts.danger) item.classList.add('is-danger');
     item.addEventListener('click', run);
     menu.appendChild(item);
+  }
+
+  function tabMenuSep(menu) {
+    if (!menu) return;
+    var sep = document.createElement('div');
+    sep.className = 'dock-menu-sep';
+    sep.setAttribute('role', 'separator');
+    menu.appendChild(sep);
+  }
+
+  function tabMenuLabel(menu, text) {
+    if (!menu || !text) return;
+    var label = document.createElement('div');
+    label.className = 'dock-menu-label';
+    label.textContent = text;
+    menu.appendChild(label);
   }
 
   function toggleGroupMax(id) {
@@ -1470,6 +1514,27 @@ window.SF.dock = (function () {
     var on = false;
     try { on = !!(state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (err) { on = false; }
 
+    /* 面板自己的常用操作（app.js 那边按面板定义）：有就放在最上面，
+     * 与「最大化/关闭」之间加一条分隔线；没有这一组就还是老样子。 */
+    var own = [];
+    try {
+      if (window.SF && SF.appActions && SF.appActions.dockPanelGroups) own = SF.appActions.dockPanelGroups(id) || [];
+    } catch (err) { own = []; }
+    var ownCount = 0;
+    own.forEach(function (group) {
+      var items = (group && group.items) || [];
+      items.forEach(function (item) {
+        if (!item) return;
+        if (ownCount === 0 && group.title) tabMenuLabel(menu, group.title);
+        tabMenuItem(menu, (item.icon ? item.icon + ' ' : '') + item.label, function () {
+          closeMenus();
+          try { if (!item.disabled && item.action) item.action(); } catch (err) { warn('面板菜单动作失败', err); }
+        }, { disabled: !!item.disabled, danger: !!item.danger, id: item.id });
+        ownCount += 1;
+      });
+    });
+    if (ownCount) tabMenuSep(menu);
+
     tabMenuItem(menu, on ? '还原布局' : '最大化此组', function () {
       closeMenus();
       toggleGroupMax(id);
@@ -1502,6 +1567,7 @@ window.SF.dock = (function () {
     root.addEventListener('contextmenu', function (event) {
       var target = event.target;
       if (!target || !target.closest) return;
+      if (target.closest('[data-own-context-menu]')) return;   /* 面板自己弹菜单 */
       var id = '';
       var tab = target.closest('.dv-tab');
       if (tab && root.contains(tab)) {

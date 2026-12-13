@@ -135,12 +135,17 @@ article th{background:var(--paper-2);font-weight:700}
    z-index 取 3，低于粘性章节标题 #sticky-head（52）与顶栏，避免互相遮挡。
    排除寄存器位域图内部的字段表（.regmap-fields）：它不是正文数据表，吸附会破坏图内排版。 */
 @media screen{
+  /* 吸附点 = 滚动根顶部偏移(--thead-stick) + 粘性章节标题当前占位(--sticky-head-h)。
+     后者由 app.js 在药丸显示/隐藏时写回，0 时退化成原行为。
+     不叠这一层的话，药丸压着表头、或表头浮在正文中间（停靠态尤甚）。 */
   #doc table:not(.regmap-fields) thead th,
-  #preview table:not(.regmap-fields) thead th{position:sticky;top:92px;z-index:3;
+  #preview table:not(.regmap-fields) thead th{position:sticky;
+    top:calc(var(--thead-stick,92px) + var(--sticky-head-h,0px));z-index:3;
     background:var(--paper-2);box-shadow:inset 0 -1px var(--line)}
-  /* 并排视图由 #preview-pane 自身滚动，吸附点贴面板顶部（与 .pane-label 同源）。 */
+  /* 停靠态 / 并排视图 / 源码视图的滚动根在窗格内部，顶栏不在滚动区内，基线归零。 */
+  body.dock-mode{--thead-stick:0px}
   body.view-split #preview table:not(.regmap-fields) thead th,
-  body.view-source #preview table:not(.regmap-fields) thead th{top:0}
+  body.view-source #preview table:not(.regmap-fields) thead th{--thead-stick:0px}
 }
 article img{max-width:100%;height:auto;display:block;margin:1.2em auto .5em}
 article figure{margin:1.4em 0;text-align:center;position:relative;border-radius:2px}

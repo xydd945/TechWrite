@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.40.0';
+  var appVersionLabel = 'v1.41.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -2010,6 +2010,12 @@
     });
     setTimeout(again, 120);
     setTimeout(again, 420);
+  }
+
+  /* Ctrl+E：渲染 ↔ 源码一键互换。并排视图算"正在编辑"，按一次回渲染视图。 */
+  function toggleEditRender() {
+    if (!isEditable()) { SF.toast('当前文档没有源码 / 渲染视图可切换'); return; }
+    setView(view === 'wysiwyg' ? 'source' : 'wysiwyg');
   }
 
   async function setView(mode, opts) {
@@ -11957,6 +11963,21 @@
     stickySig = '';
     stickyInner.classList.remove('is-compact');
     stickyInner.classList.remove('is-mini');
+    syncStickyHeadHeight();
+  }
+  /* 药丸当前占位（含 2px 间隙）写进 CSS 变量，供表格表头吸附点让位：
+     停靠态/并排视图的滚动根在窗格内，药丸贴 0，表头必须从药丸下沿开始吸附，
+     否则表头会浮在正文中间、药丸又压着上一行。 */
+  function syncStickyHeadHeight() {
+    var h = 0;
+    if (!stickyHead.classList.contains('hidden') && stickyInner.childNodes.length) {
+      var rect = stickyInner.getBoundingClientRect();
+      h = Math.round(rect.height) + 4;
+    }
+    var root = document.documentElement;
+    if (!root) return;
+    if (h) root.style.setProperty('--sticky-head-h', h + 'px');
+    else root.style.removeProperty('--sticky-head-h');
   }
   /* 宽度/字号自适应：放不下时收紧字号、间距并隐藏 H1/H2 徽标，
      字符再多则交给 .sticky-text 的 ellipsis。 */
@@ -11991,6 +12012,8 @@
     stickyFitRaf = requestAnimationFrame(function () {
       stickyFitRaf = 0;
       fitStickyHead();
+      /* 收紧/极窄模式会改变药丸高度，表头吸附点要跟着重算。 */
+      syncStickyHeadHeight();
     });
   }
   function updateStickyHead() {
@@ -12054,6 +12077,7 @@
     stickyHead.classList.remove('hidden');
     stickyHead.removeAttribute('aria-hidden');
     scheduleStickyFit();
+    syncStickyHeadHeight();
   }
   stickyInner.addEventListener('click', function (event) {
     var crumb = event.target.closest ? event.target.closest('.sticky-crumb') : null;
@@ -13035,8 +13059,44 @@
       ctxItem('新建 drawio…', newDrawio, { id: 'files.new-drawio', icon: '◇', rank: 2 })
     ]);
   }
+  /* RTL 源文件专用一组：加入／移除 HDL View 工程，以及「直接综合」。
+     单独成组是为了不掺进「打开／重命名／删除」那条通用文件链路 —— 对 .v 来说
+     右键最想干的事就是把它塞进工程。 */
+  function ctxHdlGroup(target) {
+    var row = target && target.closest ? target.closest('#file-tree .tree-row') : null;
+    if (!row) return null;
+    var path = row.getAttribute('data-path') || '';
+    if (row.getAttribute('data-dir') === '1') return null;
+    if (!/\.(v|sv|vh|svh)$/i.test(path)) return null;
+    if (!window.SF || !SF.hdl) return null;
+    var inProj = false;
+    try { inProj = SF.hdl.hasFile(path); } catch (e) { inProj = false; }
+    var items = [];
+    if (inProj) {
+      items.push(ctxItem('从 HDL View 工程移除', function () {
+        var gone = SF.hdl.removeFile(path);
+        SF.toast(gone ? ('已从 HDL View 工程移除 ' + gone) : '这个文件不在工程里');
+      }, { id: 'hdl.project-remove', icon: '⊖' }));
+    } else {
+      items.push(ctxItem('加入 HDL View 工程', function () {
+        var r = SF.hdl.addFile(path);
+        SF.toast(r && r.added ? ('已加入 HDL View 工程：' + r.name) : ('没加入：' + ((r && r.reason) || '未知原因')));
+      }, { id: 'hdl.project-add', icon: '⊕' }));
+    }
+    items.push(ctxItem('在 HDL View 里综合', function () {
+      var r0 = SF.hdl.addFile(path);
+      if (r0 && !r0.added && r0.reason && r0.reason !== '已经在工程里') { SF.toast('没加入：' + r0.reason); return; }
+      if (SF.dock && SF.dock.show) SF.dock.show('hdl');
+      SF.hdl.show('project');
+      SF.hdl.synthNow(true, true);
+    }, { id: 'hdl.project-synth', icon: '▶' }));
+    return ctxGroup('HDL View 工程', items);
+  }
+
   function ctxFileTreeGroups(target) {
     var groups = [];
+    var hdlGroup = ctxHdlGroup(target);
+    if (hdlGroup) groups.push(hdlGroup);
     var itemGroup = ctxFileItemGroup(target);
     if (itemGroup) {
       groups.push(itemGroup);
@@ -13679,11 +13739,11 @@
     ['annex-panel', 'annex'], ['refs-panel', 'refs'], ['kb-panel', 'kb'],
     ['terminal-panel', 'terminal'], ['terminal-view-panel', 'terminal'],
     ['remote-panel', 'remote'], ['agent-panel', 'agent'], ['calc-modal', 'calc'],
-    ['git-panel', 'git']
+    ['git-panel', 'git'], ['ziro-panel', 'ziro'], ['hdl-panel', 'hdl']
   ];
   var DOCK_CLOSABLE = {
     files: 1, outline: 1, figures: 1, annot: 1, terms: 1, registers: 1, annex: 1,
-    refs: 1, kb: 1, terminal: 1, remote: 1, agent: 1, git: 1
+    refs: 1, kb: 1, terminal: 1, remote: 1, agent: 1, git: 1, ziro: 1, hdl: 1
   };
   function ctxPanelName(target) {
     for (var i = 0; i < CTX_PANEL_IDS.length; i += 1) {
@@ -13792,13 +13852,109 @@
         { id: 'git.copy-repo', icon: '⧉', rank: 3, disabled: !repo })
     ])];
   }
-  function ctxPanelContextGroups(name, target) {
+
+  /* HDL View：三个标签各自的常做动作（工程 / 电路图 / 波形图）。 */
+  function ctxHdlContextGroups() {
+    var h = window.SF && SF.hdl;
+    if (!h) return [];
+    var st = h._state ? h._state() : null;
+    var tab = st && st.tab ? st.tab : 'project';
+    var files = h.projectFiles ? h.projectFiles() : [];
+    var samples = st && st.wave ? st.wave.samples : 0;
+    var groups = [ctxGroup('HDL View', [
+      ctxItem('综合并仿真', function () { h.synthNow(true); },
+        { id: 'hdl.synth', icon: '▶', disabled: !files.length }),
+      ctxItem('生成 filelist', function () { h.writeFilelist(); },
+        { id: 'hdl.filelist', icon: '≡', rank: 2, disabled: !files.length }),
+      ctxItem('清空工程', function () { h.reset(); },
+        { id: 'hdl.clear', icon: '⌫', rank: 3, danger: true, disabled: !files.length })
+    ])];
+    groups.push(ctxGroup('切到', [
+      ctxItem('工程', function () { h.show('project'); },
+        { id: 'hdl.tab-project', icon: '▤', disabled: tab === 'project' }),
+      ctxItem('电路图', function () { h.show('graph'); },
+        { id: 'hdl.tab-graph', icon: '◈', rank: 2, disabled: tab === 'graph' }),
+      ctxItem('波形图', function () { h.show('wave'); },
+        { id: 'hdl.tab-wave', icon: '∿', rank: 2, disabled: tab === 'wave' })
+    ]));
+    if (tab === 'graph') {
+      groups.push(ctxGroup('电路图', [
+        ctxItem('运行 / 暂停', function () { h.toggleRun(); }, { id: 'hdl.run', icon: '⏯' }),
+        ctxItem('单拍', function () { h.step(); }, { id: 'hdl.step', icon: '⏭', rank: 2 }),
+        ctxItem('适应窗口', function () { h.fitView(); }, { id: 'hdl.fit', icon: '⤢', rank: 2 }),
+        ctxItem('复制电路图（PNG）', function () { h.copyGraphImage(); },
+          { id: 'hdl.copy-graph', icon: '⧉', rank: 3 })
+      ]));
+    } else if (tab === 'wave') {
+      groups.push(ctxGroup('波形图', [
+        ctxItem('全览', function () { h.resetWaveView(); },
+          { id: 'hdl.wave-fit', icon: '⤢', disabled: !samples }),
+        ctxItem('清空波形', function () { h.clearWave(); },
+          { id: 'hdl.wave-clear', icon: '⌫', rank: 2, disabled: !samples }),
+        ctxItem('复制波形（PNG）', function () { h.copyWaveImage(); },
+          { id: 'hdl.copy-wave', icon: '⧉', rank: 3, disabled: !samples })
+      ]));
+    }
+    return groups;
+  }
+
+  /* ZiroEDA：iframe 里那套工程的常用动作搬出来，免得每次去点里面。
+   * 面板模块没起来时也照样给菜单，点了只提示一句，不弹空白菜单。 */
+  /* dock.js 的面板 id 与右键面板名不是一套写法，这里对齐。 */
+  var DOCK_CTX_NAME = {
+    files: 'files', outline: 'outline', figures: 'figures', annot: 'annot',
+    terms: 'terms', registers: 'registers', annex: 'annex', refs: 'refs',
+    kb: 'kb', terminal: 'terminal', remote: 'remote', agent: 'agent',
+    calc: 'calc', git: 'git', ziro: 'ziro', hdl: 'hdl'
+  };
+  var DOCK_CTX_PANEL = {
+    files: 'files-panel', outline: 'outline-panel', figures: 'figures-panel',
+    annot: 'annot-panel', terms: 'terms-panel', registers: 'registers-panel',
+    annex: 'annex-panel', refs: 'refs-panel', kb: 'kb-panel',
+    terminal: 'terminal-panel', remote: 'remote-panel', agent: 'agent-panel',
+    calc: 'calc-modal', git: 'git-panel', ziro: 'ziro-panel', hdl: 'hdl-panel'
+  };
+
+  function ctxZiroContextGroups() {
+    var z = (window.SF && SF.ziro) || null;
+    function call(fn) {
+      if (z && typeof z[fn] === 'function') return z[fn]();
+      SF.toast('ZiroEDA 面板还没就绪');
+      return false;
+    }
+    /* SF.ziro.state 是对象不是函数（对象里有 url/label），调它只会抛 TypeError */
+    var st = null;
+    try {
+      if (z && typeof z.state === 'function') st = z.state();
+      else if (z && z.state) st = z.state;
+    } catch (err) { st = null; }
+    var url = (st && st.url) || '';
+    var label = (st && st.label) || '';
+    return [ctxGroup('ZiroEDA', [
+      ctxItem('重新加载工程', function () { call('reload'); },
+        { id: 'ziro.reload', icon: '⟳', disabled: !!z && !url }),
+      ctxItem('打开设计编辑器', function () { call('openEditor'); },
+        { id: 'ziro.editor', icon: '✎' }),
+      ctxItem('载入示例工程', function () { call('openDemo'); },
+        { id: 'ziro.demo', icon: '◱' }),
+      ctxItem('复制工程标识', function () {
+        if (url) copyText(label || url); else SF.toast('还没有打开工程');
+      }, { id: 'ziro.copy-url', icon: '⧉', disabled: !!z && !url })
+    ])];
+  }
+
+  /* 面板的专属组（不含「重置布局 / 关闭面板」这类面板尾项）。
+   * 停靠布局下标签条右键归 dock.js，那条路径要的正是这些专属项，
+   * 于是把它单独拎出来，两边共用一份定义，不复制。 */
+  function ctxPanelCoreGroups(name, target) {
     var groups;
     if (name === 'terminal') groups = ctxTerminalContextGroups();
     else if (name === 'remote') groups = ctxRemoteContextGroups();
     else if (name === 'agent') groups = ctxAgentContextGroups();
     else if (name === 'calc') groups = ctxCalcContextGroups();
     else if (name === 'git') groups = ctxGitContextGroups();
+    else if (name === 'hdl') groups = ctxHdlContextGroups();
+    else if (name === 'ziro') groups = ctxZiroContextGroups();
     else groups = (name === 'files' ? ctxFileTreeGroups(target)
       : name === 'outline' ? ctxOutlineGroups(target)
         : name === 'figures' ? ctxFigureGroups(target)
@@ -13815,6 +13971,11 @@
         ctxItem('地址映射视图', function () { setRegView('map'); }, { id: 'registers.view-map', icon: '▤', rank: 2 })
       ]));
     }
+    return groups;
+  }
+
+  function ctxPanelContextGroups(name, target) {
+    var groups = ctxPanelCoreGroups(name, target).slice();
     var tail = ctxPanelTail(name);
     if (tail) groups.push(tail);
     return groups;
@@ -14463,6 +14624,8 @@
     var target = event.target;
     if (!target || !target.closest) return;
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
+    /* 面板自己管右键（例如波形图的信号菜单）：宿主标了 data-own-context-menu 就让路 */
+    if (target.closest('[data-own-context-menu]')) return;
     if (target.closest('.dv-tab')) return;   /* 停靠面板标签：dock.js 自己弹菜单 */
     /* 停靠面板整组（标签条、前后动作区、内容区）都归 dock 自己弹菜单。
        这里必须和 dock.js bindTabMenu 的判定范围一致，否则组内非内容区
@@ -15297,6 +15460,10 @@
         if (!current.path) return;
         event.preventDefault();
         closeTab(current.path);
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e') {
+        event.preventDefault();
+        toggleEditRender();
       }
       if ((event.ctrlKey || event.metaKey) && event.key === '0') {
         event.preventDefault();
@@ -16336,6 +16503,18 @@
   };
 
   window.SF.appActions = {
+    /* 停靠面板标签/内容区右键（dock.js 的 showTabMenu 调）：返回该面板的专属菜单组。
+     * 停靠布局下 app.js 的全局右键会被 .dv-groupview 挡掉，专属项只能从这里出去。 */
+    dockPanelGroups: function (id) {
+      var name = DOCK_CTX_NAME[id] || '';
+      if (!name) return [];
+      var panel = document.getElementById(DOCK_CTX_PANEL[id] || '');
+      try {
+        return ctxPanelCoreGroups(name, panel || document.body) || [];
+      } catch (err) {
+        return [];
+      }
+    },
     /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */
     applyViews: function () { applyViews(); },
     /* PKG-3/3B：停靠工具条的分段视图按钮走这里（appActions 原本没有 setView 出口） */
@@ -16357,6 +16536,11 @@
     /* 标题栏的「收起次级侧栏」图标已撤：菜单「布局 → 显示 / 隐藏次级侧栏」走这里 */
     toggleRightbar: function () { applyRightbar(!rightHidden); },
     getWorkspaceRoot: function () { return workspace.getRoot(); },
+    /* 文件树等模块要自己弹右键菜单、按路径打开文件 */
+    openContextMenu: function (groups, x, y) { openContextMenu(groups, x, y); },
+    ctxItem: ctxItem,
+    ctxGroup: ctxGroup,
+    openDocByPath: function (path) { openFile(path); },
     refreshWorkspace: function () { return workspace.refresh(); },
     insertCircuitCard: function (path) { insertCircuitCard(path); },
     /* v1.33.0 D.3：终端「插入验证记录」的落库出口（block 由 terminal.js 按模板生成） */

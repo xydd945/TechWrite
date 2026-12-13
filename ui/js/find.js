@@ -27,6 +27,7 @@ window.SF.find = (function () {
     replaceInput: null,
     replaceRow: null,
     replaceButtons: [],
+    error: null,        // 当前查询的正则错误（字符串）；null = 没问题
     surfaces: []      // [{ el, factory }]，PDF 预览这类外部查看器注册进来
   };
 
@@ -36,16 +37,52 @@ window.SF.find = (function () {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  /** 把用户输入编译成全局正则；query 为空返回 null。 */
-  function buildRegExp(query, opts) {
-    if (!query) return null;
+  /** 编译成全局正则，并把「正则写错」和「没有匹配」分开：error 非空就是写错了。 */
+  function compilePattern(query, opts) {
+    if (!query) return { re: null, error: null };
     var pattern = opts.regex ? query : escapeRegExp(query);
     if (opts.wholeWord) pattern = '\\b(?:' + pattern + ')\\b';
     try {
-      return new RegExp(pattern, opts.caseSensitive ? 'g' : 'gi');
+      return { re: new RegExp(pattern, opts.caseSensitive ? 'gm' : 'gim'), error: null };
     } catch (err) {
-      return null;   // 正则写错时静默当作无匹配，输入框标红提示
+      return { re: null, error: (err && err.message) || '正则无效' };
     }
+  }
+
+  /** 旧签名保留：只要正则，不要诊断。 */
+  function buildRegExp(query, opts) {
+    return compilePattern(query, opts).re;
+  }
+
+  /* 替换文本里 $ 的语义：正则模式下 $1 / $& 是分组引用，非正则模式下必须是字面量。 */
+  function replacementText(text, opts) {
+    return opts && opts.regex ? text : String(text).replace(/\$/g, '$$$$');
+  }
+
+  /* 单次替换也要展开 $1：把 pattern 包一层非捕获组，组号不变，只对匹配串做替换。 */
+  function expandOnce(matched, text, query, opts) {
+    var pattern = opts && opts.regex ? query : escapeRegExp(query || '');
+    var flags = (opts && opts.caseSensitive ? '' : 'i') + 'm';   // 与 compilePattern 同口径：^ $ 按行
+    var repl = replacementText(text, opts);
+    try {
+      return matched.replace(new RegExp('^(?:' + pattern + ')$', flags), repl);
+    } catch (err) {
+      return repl;
+    }
+  }
+
+  /* 命中数：零宽匹配要手动前进，否则同一次替换会被数成无限次。 */
+  function countMatches(text, re) {
+    var hits = 0;
+    var match;
+    re.lastIndex = 0;
+    while ((match = re.exec(text)) !== null) {
+      hits += 1;
+      if (match[0] === '') re.lastIndex += 1;
+      if (hits > 5000) break;
+    }
+    re.lastIndex = 0;
+    return hits;
   }
 
   /* ---------------- 目标适配器：textarea ---------------- */
@@ -72,21 +109,24 @@ window.SF.find = (function () {
         lastQuery = query;
         lastOpts = opts;
         var re = buildRegExp(query, opts);
+        var capped = false;
         if (re) {
           var text = el.value || '';
           var match;
+          var budget = Date.now() + 200;   // 灾难性回溯的兜底：超时就截断，别冻住界面
           while ((match = re.exec(text)) !== null) {
             // 零宽匹配要手动前进，否则死循环
             if (match[0] === '') re.lastIndex += 1;
             ranges.push([match.index, match.index + match[0].length]);
-            if (ranges.length > 5000) break;
+            if (ranges.length > 5000) { capped = true; break; }
+            if ((ranges.length & 63) === 0 && Date.now() > budget) { capped = true; break; }
           }
         }
         if (ranges.length) {
           index = 0;
           target.reveal(0);
         }
-        return { count: ranges.length, index: index };
+        return { count: ranges.length, index: index, capped: capped };
       },
       next: function () {
         if (!ranges.length) return { count: 0, index: -1 };
@@ -122,17 +162,21 @@ window.SF.find = (function () {
       replaceOne: function (text) {
         if (index < 0 || !ranges.length) return { count: ranges.length, index: index, replaced: 0 };
         var range = ranges[index];
-        var caret = range[0] + text.length;
-        commit(el.value.slice(0, range[0]) + text + el.value.slice(range[1]), caret);
+        var matched = el.value.slice(range[0], range[1]);
+        var out = expandOnce(matched, text, lastQuery, lastOpts);
+        commit(el.value.slice(0, range[0]) + out + el.value.slice(range[1]), range[0] + out.length);
         target.search(lastQuery, lastOpts);
         return { count: ranges.length, index: index, replaced: 1 };
       },
       replaceAll: function (text) {
         var re = buildRegExp(lastQuery, lastOpts);
         if (!re) return { count: 0, index: -1, replaced: 0 };
-        var hits = (el.value.match(re) || []).length;
+        var hits = countMatches(el.value || '', re);
         if (!hits) return { count: 0, index: -1, replaced: 0 };
-        commit(el.value.replace(re, text), 0);
+        var caret = 0;
+        try { caret = el.selectionStart || 0; } catch (err) { caret = 0; }
+        var next = el.value.replace(re, replacementText(text, lastOpts));
+        commit(next, Math.min(caret, next.length));   // 全部替换后光标别跳回文首
         target.search(lastQuery, lastOpts);
         return { count: ranges.length, index: index, replaced: hits };
       }
@@ -149,14 +193,35 @@ window.SF.find = (function () {
     var ranges = [];
     var index = -1;
 
+    /* 块级元素之间补 \n：文本节点直接拼接会把 <p>foo</p><p>bar</p> 变成 "foobar"，
+       于是 foo\nbar 搜不到、oob 反而误命中。 */
+    var BLOCK_TAGS = {
+      P: 1, LI: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, PRE: 1,
+      BLOCKQUOTE: 1, TD: 1, TH: 1, TR: 1, DIV: 1, DT: 1, DD: 1,
+      FIGCAPTION: 1, TABLE: 1, UL: 1, OL: 1, SECTION: 1, ARTICLE: 1
+    };
+
+    function blockOf(node) {
+      var parent = node.parentElement;
+      while (parent && parent !== el) {
+        if (BLOCK_TAGS[parent.tagName]) return parent;
+        parent = parent.parentElement;
+      }
+      return el;
+    }
+
     function collect() {
       var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
       var map = [];        // [{ node, start, end }] 字符区间
       var text = '';
+      var lastBlock = null;
       var node;
       while ((node = walker.nextNode())) {
         var value = node.nodeValue || '';
         if (!value) continue;
+        var block = blockOf(node);
+        if (lastBlock && block !== lastBlock) text += '\n';
+        lastBlock = block;
         map.push({ node: node, start: text.length, end: text.length + value.length });
         text += value;
       }
@@ -199,19 +264,22 @@ window.SF.find = (function () {
         ranges = [];
         index = -1;
         var re = buildRegExp(query, opts);
+        var capped = false;
         if (re) {
           var snapshot = collect();
           var match;
+          var budget = Date.now() + 200;
           while ((match = re.exec(snapshot.text)) !== null) {
             if (match[0] === '') re.lastIndex += 1;
             ranges.push({ start: match.index, end: match.index + match[0].length, map: snapshot.map });
-            if (ranges.length > 5000) break;
+            if (ranges.length > 5000) { capped = true; break; }
+            if ((ranges.length & 63) === 0 && Date.now() > budget) { capped = true; break; }
           }
         }
         if (ranges.length) index = 0;
         paint();
         target.reveal(index);
-        return { count: ranges.length, index: index };
+        return { count: ranges.length, index: index, capped: capped };
       },
       next: function () {
         if (!ranges.length) return { count: 0, index: -1 };
@@ -243,12 +311,61 @@ window.SF.find = (function () {
           CSS.highlights.delete('sf-find-current');
         }
       },
-      focus: function () { try { el.focus(); } catch (err) {} }
+      focus: function () { try { el.focus(); } catch (err) {} },
+      inSelection: function () { return false; }
     };
     return target;
   }
 
   /* ---------------- 面板 ---------------- */
+
+  /* ---------------- 划词种子 ---------------- */
+
+  var SEED_MAX = 120;
+
+  /** 选中文字归一：折行成空格、去首尾成对引号、截断到 120 字符。 */
+  function normalizeSeed(text) {
+    if (!text) return '';
+    var out = String(text).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    if (out.length > SEED_MAX) out = out.slice(0, SEED_MAX);
+    out = out.replace(/^["'“”‘’「」『』]+/, '')
+             .replace(/["'“”‘’「」『』]+$/, '');
+    return out.trim();
+  }
+
+  /** 当前选区能不能变成查询词：目标自己的 selection() → 页面选区 → 输入框选区。 */
+  function selectionSeed(target) {
+    var raw = '';
+    if (target && typeof target.selection === 'function') {
+      try { raw = target.selection() || ''; } catch (err) { raw = ''; }
+    }
+    if (!raw && window.getSelection) {
+      try {
+        var sel = window.getSelection();
+        if (sel && sel.rangeCount && !sel.isCollapsed) {
+          var node = sel.anchorNode;
+          if (!target || !target.el || !node || target.el.contains(node)) raw = sel.toString();
+        }
+      } catch (err) { raw = ''; }
+    }
+    if (!raw) {
+      var active = document.activeElement;
+      if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
+        try { raw = active.value.slice(active.selectionStart, active.selectionEnd); } catch (err) { raw = ''; }
+      }
+    }
+    return normalizeSeed(raw);
+  }
+
+  /** 用新词覆盖输入框并重算；返回是否真的换了。 */
+  function applySeed(seed) {
+    var text = normalizeSeed(seed);
+    if (!text || !state.input) return false;
+    state.input.value = text;
+    state.input.classList.remove('invalid');
+    run(true);
+    return true;
+  }
 
   function build() {
     if (state.widget && state.widget.parentNode) return state.widget;
@@ -363,13 +480,21 @@ window.SF.find = (function () {
     state.replaceButtons.forEach(function (button) { if (button) button.disabled = !hasMatch; });
   }
 
+  function toast(text) {
+    if (window.SF && typeof SF.toast === 'function') { try { SF.toast(text); return; } catch (err) { /* ignore */ } }
+  }
+
   function doReplace(all) {
     var target = state.target;
-    if (!target || !target.canReplace) return;
+    if (!target || !target.canReplace) {
+      toast('这一区域是只读的，替换只作用于 Markdown 源码');
+      return;
+    }
     var text = state.replaceInput ? state.replaceInput.value : '';
     var result = all ? target.replaceAll(text) : target.replaceOne(text);
     if (result) paintResult(result);
     updateReplaceButtons();
+    if (result && all) toast(result.replaced ? ('已替换 ' + result.replaced + ' 处') : '没有可替换的匹配');
     if (result && result.replaced && !all && state.input.value) run(false);
     if (state.replaceInput) state.replaceInput.focus();
   }
@@ -381,6 +506,14 @@ window.SF.find = (function () {
     if (result) paintResult(result);
   }
 
+  function paintValidity() {
+    if (!state.input) return;
+    var bad = !!state.error;
+    state.input.classList.toggle('invalid', bad);
+    if (bad) state.input.title = '正则无效：' + state.error;
+    else state.input.removeAttribute('title');
+  }
+
   function paintResult(result) {
     state.results = result || { count: 0, index: -1 };
     var counter = state.counter;
@@ -388,11 +521,15 @@ window.SF.find = (function () {
     if (!state.input.value) {
       counter.textContent = '';
       counter.classList.remove('empty');
+    } else if (state.error) {
+      counter.textContent = '正则无效';
+      counter.classList.add('empty');
     } else if (!state.results.count) {
       counter.textContent = '无结果';
       counter.classList.add('empty');
     } else {
-      counter.textContent = (state.results.index + 1) + '/' + state.results.count;
+      counter.textContent = (state.results.index + 1) + '/' + state.results.count +
+        (state.results.capped ? '+' : '');
       counter.classList.remove('empty');
     }
     updateReplaceButtons();
@@ -402,7 +539,15 @@ window.SF.find = (function () {
     var target = state.target;
     if (!target) return;
     var query = state.input.value;
+    var compiled = query ? compilePattern(query, state.opts) : { re: null, error: null };
+    state.error = compiled.error;
+    paintValidity();
     if (!query) {
+      target.clear();
+      paintResult({ count: 0, index: -1 });
+      return;
+    }
+    if (compiled.error) {          // 写错正则时不再谎报「无结果」
       target.clear();
       paintResult({ count: 0, index: -1 });
       return;
@@ -413,20 +558,26 @@ window.SF.find = (function () {
   }
 
   /** 定位：钉在被查区域右上角内侧，并夹在可视区内。 */
+  /* 面板固定贴视口右上角，不跟目标跑。
+     原先贴在「被查区域的右上角」，PDF/整页预览的目标矩形几乎盖满阅读区，
+     面板就落在页面顶部的工具栏与正文交界处（白底压白页），用户按了 Ctrl+F 以为没反应。
+     浏览器和 VS Code 的查找框都是视口固定位置，这里保持一致。 */
   function place() {
     var widget = state.widget;
     var target = state.target;
     if (!widget || !target || !target.el) return;
-    var rect = target.el.getBoundingClientRect();
     var width = widget.offsetWidth || 320;
-    /* 先夹到可视区右边，再夹左边，避免窗口还在布局时算出负值 */
-    var left = Math.max(8, Math.min(rect.right - width - 12, window.innerWidth - width - 8));
-    /* 竖向也要夹住：终端面板只有一两行高时，贴顶会把面板顶到窗口外看不见 */
     var height = widget.offsetHeight || 32;
-    var top = Math.max(8, Math.min(rect.top + 8, window.innerHeight - height - 8));
+    var viewportW = window.innerWidth;
+    var viewportH = window.innerHeight;
+    /* 让出 40px 自绘标题栏（z-index 90 会盖住面板），否则面板一出现就被标题栏遮掉半行 */
+    var chromeH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--chrome-h'), 10);
+    if (!chromeH || isNaN(chromeH)) chromeH = 40;
+    var left = Math.max(8, Math.min(viewportW - width - 24, viewportW - width - 8));
+    var top = Math.max(chromeH + 8, Math.min(chromeH + 8, viewportH - height - 8));
     widget.style.left = Math.round(left) + 'px';
     widget.style.top = Math.round(top) + 'px';
-    widget.style.maxWidth = Math.round(Math.max(180, rect.width - 24)) + 'px';
+    widget.style.maxWidth = Math.round(Math.max(180, Math.min(width, viewportW - 32))) + 'px';
   }
 
   function onViewportChange() {
@@ -471,7 +622,7 @@ window.SF.find = (function () {
       button.classList.toggle('active', !!state.opts[button.getAttribute('data-opt')]);
     });
     widget.classList.remove('hidden');
-    if (seed !== undefined && seed !== null) state.input.value = seed;
+    if (seed !== undefined && seed !== null) state.input.value = normalizeSeed(seed) || state.input.value;
     if (!target.canReplace) { state.replaceMode = false; }
     setReplaceMode(state.replaceMode);
     if (state.replaceRow && !state.replaceRow.classList.contains('hidden')) state.replaceInput.value = '';
@@ -601,12 +752,13 @@ window.SF.find = (function () {
         if (window.SF && typeof SF.setView === 'function') {
           event.preventDefault();
           event.stopPropagation();
+          var carried = state.input && state.input.value;
           Promise.resolve(SF.setView('source')).then(function () {
             setTimeout(function () {
               var next = activeTarget();
               if (!next || !next.canReplace) return;
               state.replaceMode = true;
-              open(next);
+              open(next, carried || undefined);   // 换面时把查询词一起带过去
               if (state.replaceInput && !state.replaceRow.classList.contains('hidden')) state.replaceInput.focus();
             }, 60);
           });
@@ -627,22 +779,18 @@ window.SF.find = (function () {
     }
     if (mod && !event.altKey && (event.key === 'f' || event.key === 'F')) {
       var target = activeTarget();
-      if (!target) return;      // 没有可查的面就交给浏览器默认行为
+      /* 没有任何可查的面时不要静默：用户按了 Ctrl+F 却什么都不发生，只会以为功能坏了 */
+      if (!target) { toast('这里没有可查找的内容'); return; }
       event.preventDefault();
       event.stopPropagation();
+      var seed = selectionSeed(target);
       if (isOpen() && state.target && state.target.el === target.el) {
+        if (seed) applySeed(seed);      // 面板开着也要跟着新划的词走
         state.input.focus();
         state.input.select();
         return;
       }
-      var selected = '';
-      var active = document.activeElement;
-      if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
-        try {
-          selected = active.value.slice(active.selectionStart, active.selectionEnd);
-        } catch (err) { /* ignore */ }
-      }
-      open(target, selected && selected.indexOf('\n') < 0 ? selected : undefined);
+      open(target, seed || undefined);
     } else if (event.key === 'F3') {
       if (!isOpen()) return;
       event.preventDefault();
@@ -650,10 +798,48 @@ window.SF.find = (function () {
     }
   }, true);
 
+  /** 菜单/快捷键共用：打开面板；wantReplace 时按 Ctrl+H 的口径处理只读面。 */
+  function openActive(wantReplace) {
+    var target = activeTarget();
+    if (!target) { toast('当前没有可查找的区域'); return false; }
+    var seed = selectionSeed(target);
+    if (wantReplace && !target.canReplace && window.SF && typeof SF.setView === 'function') {
+      var carried = seed || (state.input && state.input.value) || '';
+      var source = document.getElementById('source');
+      if (source && source.offsetParent) {   // 已经在源码视图里就没必要切
+        state.replaceMode = true;
+        open(target, carried || undefined);
+        if (state.replaceInput) state.replaceInput.focus();
+        return true;
+      }
+      Promise.resolve(SF.setView('source')).then(function () {
+        setTimeout(function () {
+          var next = activeTarget();
+          if (!next || !next.canReplace) return;
+          state.replaceMode = true;
+          open(next, carried || undefined);
+          if (state.replaceInput) state.replaceInput.focus();
+        }, 60);
+      });
+      return true;
+    }
+    state.replaceMode = !!wantReplace && !!target.canReplace;
+    open(target, seed || undefined);
+    if (wantReplace && target.canReplace && state.replaceInput &&
+        state.replaceRow && !state.replaceRow.classList.contains('hidden')) {
+      state.replaceInput.focus();
+    }
+    return true;
+  }
+
   return {
     open: open,
     close: close,
     isOpen: isOpen,
+    openActive: openActive,
+    selectionSeed: selectionSeed,     // 测试用：划词归一
+    compilePattern: compilePattern,   // 测试用：正则诊断
+    state: function () { return { error: state.error, opts: state.opts, results: state.results }; },
     registerSurface: registerSurface,
     textareaTarget: textareaTarget,
     domTarget: domTarget,

@@ -18,22 +18,83 @@ export function stripAnsi(text) {
   return String(text == null ? '' : text).replace(ANSI, '');
 }
 
-/* yosys 脚本：一行一条命令（script 文件里 ; 与换行等价，换行更好读日志）。 */
-export function buildScript(top) {
-  return [
-    'read_verilog -sv top.v',
-    top ? 'hierarchy -top ' + top : 'hierarchy -auto-top',
-    'proc',
-    'opt',
-    'fsm -nomap',
-    'memory -nomap',
-    'wreduce -memx',
-    'opt -full',
-    'techmap',
-    'opt -full',
-    'clean -purge',
-    'write_json out.json'
-  ].join('\n');
+/* 源文件 → yosys 虚拟文件系统的目录树。
+ * 文件名带斜杠时不能直接当 key —— WASI 那边按目录逐段解析，必须真的建成嵌套对象。
+ * 保留相对路径是为了 \`include "sf_defs.vh"\` 这类相对包含能按原目录找到。 */
+export function sourcesToTree(sources) {
+  var tree = {};
+  (sources || []).forEach(function (f, i) {
+    var rel = String((f && (f.rel || f.name)) || ('source' + i + '.v'))
+      .replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/{2,}/g, '/');
+    var parts = rel.split('/').filter(Boolean);
+    if (!parts.length) return;
+    var name = parts.pop();
+    var node = tree;
+    for (var p = 0; p < parts.length; p += 1) {
+      if (typeof node[parts[p]] !== 'object' || node[parts[p]] === null) node[parts[p]] = {};
+      node = node[parts[p]];
+    }
+    node[name] = String(f.text == null ? '' : f.text);
+  });
+  return tree;
+}
+
+/* 每个源文件所在目录都要加到搜索路径里：`include 是相对「当前文件」找的，
+ * 但 yosys 只按 -I 列表找，所以把工程里出现过的目录都列上。 */
+export function includeDirs(names) {
+  var seen = Object.create(null);
+  var out = ['.'];
+  seen['.'] = 1;
+  (names || []).forEach(function (n) {
+    var s = String(n || '').replace(/\\/g, '/');
+    var cut = s.lastIndexOf('/');
+    var dir = cut > 0 ? s.slice(0, cut) : '.';
+    if (seen[dir]) return;
+    seen[dir] = 1;
+    out.push(dir);
+  });
+  return out;
+}
+
+/* yosys 脚本：一行一条命令（script 文件里 ; 与换行等价，换行更好读日志）。
+ * 一个源文件一条 read_verilog —— 顺序不影响层次，顶层由 hierarchy 定。
+ * names 为空时退回读 top.v，保持老单文件调用的兼容。 */
+export function buildScript(top, names, opts) {
+  var files = Array.isArray(names) && names.length ? names : ['top.v'];
+  var inc = includeDirs(files).map(function (d) { return ' -I' + d; }).join('');
+  var device = (opts && opts.device) || 'generic';
+  var head = files.map(function (n) { return 'read_verilog -sv' + inc + ' ' + n; });
+  var hier = top ? 'hierarchy -top ' + top : 'hierarchy -auto-top';
+  /* Xilinx 7 系列：交给 synth_xilinx 出 LUT/FDRE/CARRY4 这些真器件。
+   * -noiopad/-noclkbuf 去掉 IBUF/OBUF/BUFG（编辑器里的图不需要焊盘与全局时钟树），
+   * -nobram/-nodsp 这一版只做 LUT+FF 级，BRAM/DSP 留给后面。
+   * write_json 必须带 -selected：不带的话 cells_sim.v 那 433 个库模块会一起写进 JSON，
+   * 后端直接报 "Module FDCE contains processes"，而 -selected 只写设计自己的模块。 */
+  if (device === 'xc7') {
+    return [].concat(head, [
+      hier,
+      'proc',
+      'opt',
+      'synth_xilinx -family xc7 -noiopad -noclkbuf -nobram -nodsp',
+      'write_json -selected out.json'
+    ]).join('\n');
+  }
+  return [].concat(
+    head,
+    [
+      hier,
+      'proc',
+      'opt',
+      'fsm -nomap',
+      'memory -nomap',
+      'wreduce -memx',
+      'opt -full',
+      'techmap',
+      'opt -full',
+      'clean -purge',
+      'write_json out.json'
+    ]
+  ).join('\n');
 }
 
 /* 从 yosys 日志里挑一条能给用户看的话：优先 ERROR，其次第一条 Warning。 */

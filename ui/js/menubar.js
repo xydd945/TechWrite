@@ -23,14 +23,16 @@ window.SF = window.SF || {};
         { id: 'undo', label: '撤销', title: 'Ctrl+Z', run: function () { exec('undo'); } },
         { id: 'redo', label: '重做', title: 'Ctrl+Y', run: function () { exec('redo'); } },
         { sep: true },
+        { id: 'find', label: '查找…', title: 'Ctrl+F（选中文字时直接带词）', run: function () { if (window.SF && SF.find) SF.find.openActive(false); } },
+        { id: 'replace', label: '替换…', title: 'Ctrl+H（支持正则与 $1 分组）', run: function () { if (window.SF && SF.find) SF.find.openActive(true); } },
         { id: 'select-all', label: '全选', title: 'Ctrl+A', run: function () { exec('selectAll'); } }
       ]
     },
     {
       label: '视图', accel: 'V',
       items: [
-        { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得', enabled: editorOpen, run: function () { setView('wysiwyg'); } },
-        { id: 'view-source', label: '源码视图', title: 'Markdown 源码', enabled: editorOpen, run: function () { setView('source'); } },
+        { id: 'view-wysiwyg', label: '渲染视图', title: '所见即所得（Ctrl+E 在渲染与源码之间来回切）', enabled: editorOpen, run: function () { setView('wysiwyg'); } },
+        { id: 'view-source', label: '源码视图', title: 'Markdown 源码（Ctrl+E 切回渲染）', enabled: editorOpen, run: function () { setView('source'); } },
         { id: 'view-split', label: '并排视图', title: '源码 + 预览', enabled: editorOpen, run: function () { setView('split'); } },
         { sep: true },
         { id: 'theme', label: '主题', sub: themeItems },

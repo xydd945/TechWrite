@@ -1200,7 +1200,7 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 .slang-hover{position:fixed;z-index:150;max-width:420px;min-width:170px;padding:9px 11px;
   background:var(--paper);border:1px solid var(--line);border-radius:6px;
   box-shadow:0 18px 44px var(--shadow);font-family:var(--font-mono);font-size:12px;
-  pointer-events:none}
+  pointer-events:auto}
 .slang-hover.hidden{display:none}
 .slang-hover-head{display:flex;align-items:center;gap:7px;margin-bottom:7px}
 .slang-hover .slang-kind{color:var(--kc,var(--ink-faint));background:color-mix(in srgb,currentColor 16%,transparent)}
@@ -1209,6 +1209,13 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 .slang-hover-code{color:var(--ink);font-weight:600;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .slang-hover-doc{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);
   color:var(--ink-soft);font-family:var(--font-serif);font-size:12px;line-height:1.65;white-space:pre-wrap}
+/* 跳转条：悬停卡是可点的，这一条是唯一的按钮区 */
+.slang-hover-foot{margin-top:8px;padding-top:7px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:8px}
+.slang-hover-go{padding:2px 8px;border:1px solid var(--line);border-radius:4px;background:transparent;
+  color:var(--ink);font:inherit;font-size:11px;cursor:pointer}
+.slang-hover-go:hover{background:var(--hover,color-mix(in srgb,var(--ink) 8%,transparent));border-color:var(--accent)}
+.slang-hover-hint{font-size:10px;color:var(--ink-faint);letter-spacing:.04em}
 
 .slang-ty{margin-left:auto;color:var(--term-blue);font-size:10.5px;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;max-width:120px}
@@ -2788,6 +2795,10 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 .dock-menu button[disabled]{opacity:.45;cursor:default}
 /* 命名布局方案：与内置预设并列的用户条目 */
 .dock-menu-sep{height:1px;margin:5px 4px;background:var(--line-soft)}
+/* 标签菜单里的分组小标题（面板专属项按组排，例如 HDL View / 波形图） */
+.dock-menu-label{padding:5px 8px 2px;color:var(--muted);font-size:11px;letter-spacing:.02em}
+.dock-menu button.is-danger{color:#9f1239}
+.dock-menu button.is-danger:hover{background:#fff5f3;color:#9f1239}
 .dock-menu-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .dock-menu-x{flex:0 0 auto;width:16px;height:16px;line-height:14px;text-align:center;border-radius:4px;
   color:var(--ink-faint);font-size:13px;opacity:.5;transition:opacity .12s ease,background .12s ease,color .12s ease}
@@ -2986,7 +2997,7 @@ body.window-resizing *{transition:none!important;animation:none!important}
 /* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
    position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
    absolute 会被裁掉，这正是旧查找条跑到窗口角落里、还被切半的原因。 */
-.find-widget{position:fixed;z-index:80;display:flex;flex-direction:column;align-items:stretch;
+.find-widget{position:fixed;z-index:120;display:flex;flex-direction:column;align-items:stretch;
   width:min(430px,calc(100vw - 24px));box-sizing:border-box;
   padding:3px 4px 3px 6px;background:var(--paper);border:1px solid var(--line);border-radius:6px;
   box-shadow:0 4px 10px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.04)}
@@ -3003,6 +3014,9 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .find-widget .find-input{flex:1 1 auto;width:auto;min-width:96px;border:0;background:transparent;color:var(--ink);
   font:12px/1.6 var(--font-serif);outline:none;padding:2px 2px}
 .find-widget .find-input::placeholder{color:var(--ink-faint)}
+/* 正则写错：与「无结果」的红色一致，但落在输入框上，用户一眼知道是自己写错了 */
+.find-widget .find-input.invalid{color:#b91c1c}
+.find-widget .find-input.invalid::placeholder{color:#b91c1c}
 .find-widget .find-count{font-size:11px;color:var(--ink-faint);min-width:40px;text-align:center;
   font-variant-numeric:tabular-nums}
 .find-widget .find-count.empty{color:#b91c1c}
@@ -3198,8 +3212,27 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
   background:var(--paper);color:var(--ink);font:12px/1 var(--ui-font-family)}
 .hdl-top:focus{outline:0;border-color:var(--accent)}
 .hdl-hint{flex:0 0 auto;color:var(--ink-faint);font-size:10.5px;line-height:1.2}
-.hdl-code{flex:1 1 auto;min-height:0;width:100%;padding:9px 10px;border:0;outline:0;resize:none;
-  background:var(--paper);color:var(--ink);font:12px/1.55 var(--font-mono);tab-size:2;white-space:pre;overflow:auto}
+/* 综合目标：通用单元 / Xilinx 原语。跟 .hdl-top 同高同观感，别让它比输入框高出一截。 */
+.hdl-device{flex:0 0 auto;height:22px;padding:0 4px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink);font:12px/1 var(--ui-font-family);cursor:pointer}
+.hdl-device:focus{outline:0;border-color:var(--accent)}
+/* 工程列表：文件名 + 路径 + 移除。没有编辑器了，这里就是 HDL View 的主页。 */
+.hdl-proj-files{flex:1 1 auto;min-height:0;margin:0;padding:4px 6px;list-style:none;overflow:auto}
+.hdl-proj-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px}
+.hdl-proj-row:hover{background:var(--paper-2,rgba(127,127,127,.1))}
+.hdl-proj-name{flex:0 0 auto;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  padding:1px 4px;border:0;border-radius:4px;background:transparent;color:var(--ink);text-align:left;
+  font:12px/1.4 var(--font-mono);cursor:pointer}
+.hdl-proj-name:hover{color:var(--accent)}
+.hdl-proj-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--ink-faint);font:11px/1.4 var(--font-mono)}
+.hdl-proj-del{flex:0 0 auto;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;
+  color:var(--ink-faint);font:13px/1 var(--ui-font-family);cursor:pointer}
+.hdl-proj-del:hover{color:var(--term-red);background:var(--paper-2,rgba(127,127,127,.1))}
+.hdl-proj-empty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;padding:18px;
+  color:var(--ink-faint);font-size:11.5px;line-height:1.7;text-align:center}
+.hdl-proj-empty code{font:11.5px/1 var(--font-mono);color:var(--ink-2)}
+.hdl-proj-hint{display:block;padding:0 8px 6px;color:var(--ink-faint);font-size:10.5px;line-height:1.5}
 .hdl-status{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 8px;border-top:1px solid var(--line);
   background:var(--paper);font-size:11px;color:var(--ink-2);min-height:22px}
 .hdl-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--line)}
@@ -3232,10 +3265,42 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 /* 框选时那层半透明高亮：只画在绘图区，不盖信号名 */
 .hdl-wave-sel{position:absolute;top:0;bottom:6px;background:color-mix(in srgb,var(--accent) 22%,transparent);border-left:1px solid var(--accent);border-right:1px solid var(--accent);pointer-events:none;z-index:2}
 .hdl-wave-svg{display:block;width:100%;height:auto}
-.hdl-wave-label{fill:var(--ink-2);font:10.5px/1 var(--font-mono)}
-.hdl-wave-path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.hdl-wave-label{fill:var(--ink-2);font:10.5px/1 var(--font-mono);cursor:grab;user-select:none;
+  -webkit-user-select:none}
+.hdl-wave.is-lane-dragging,.hdl-wave.is-lane-dragging .hdl-wave-label{cursor:grabbing}
+/* 拖拽重排的落点线：横跨标签列与波形区 */
+.hdl-wave-drop{position:absolute;left:2px;right:4px;height:2px;margin-top:-1px;background:var(--accent);
+  border-radius:1px;pointer-events:none;z-index:6;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.hdl-wave-path{fill:none;stroke:var(--wv-bit,var(--accent));stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
 .hdl-wave-base{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3;opacity:.6}
 .hdl-wave-empty{padding:16px 10px;color:var(--ink-faint);font-size:11px;line-height:1.6}
+/* 刻度：格线压在波形下，轴线与标签在最上面；单位标签贴在左侧信号名列 */
+.hdl-wave-grid{stroke:var(--line);stroke-width:1;opacity:.3}
+.hdl-wave-axis{stroke:var(--line);stroke-width:1}
+.hdl-wave-tick{stroke:var(--ink-faint);stroke-width:1}
+.hdl-wave-tick-label{fill:var(--ink-faint);font:9.5px/1 var(--font-mono)}
+.hdl-wave-unit-tag{fill:var(--ink-faint);font:9.5px/1 var(--font-mono)}
+/* 总线道：一半高的阶梯线，值一变打个叉；数值写在区间起点 */
+.hdl-wave-bus{fill:none;stroke:var(--wv-bus,var(--accent));stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.hdl-wave-busval{fill:var(--ink-soft);font:9.5px/1 var(--font-mono);paint-order:stroke;
+  stroke:var(--paper);stroke-width:2.5;stroke-linejoin:round}
+/* 总线单元格之间的过渡带：斜线阴影（pattern 里的那根线） */
+/* 模拟道：折线，纵向按满量程归一化 */
+.hdl-wave-analog{fill:none;stroke:var(--wv-analog,var(--term-blue));stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+/* 右键菜单：和文档区菜单同一套观感，挂 body 上所以用 fixed 定位 */
+/* 「信号名 / 波形」分隔线：平时是一条淡线，鼠标移到命中区才变强调色 */
+.hdl-wave-split{stroke:var(--line);stroke-width:1;shape-rendering:crispEdges}
+.hdl-wave-split-hit{fill:transparent;cursor:col-resize}
+.hdl-wave-split-hit:hover{fill:color-mix(in srgb,var(--accent) 16%,transparent)}
+.hdl-wave.is-split-dragging{cursor:col-resize}
+.hdl-wave.is-split-dragging .hdl-wave-split{stroke:var(--accent);stroke-width:2}
+.hdl-wave-menu{position:fixed;z-index:400;min-width:186px;padding:4px;background:var(--paper-2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);font-size:12px;color:var(--ink)}
+.hdl-wave-menu-head{padding:4px 8px 6px;color:var(--ink-faint);font:11px var(--font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdl-wave-menu-item{position:relative;display:block;width:100%;padding:5px 8px 5px 22px;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.hdl-wave-menu-item:hover,.hdl-wave-menu-item:focus-visible{background:var(--accent-bg);outline:none}
+.hdl-wave-menu-item.checked::before{content:'✓';position:absolute;left:7px;color:var(--accent)}
+.hdl-wave-unit-wrap{display:inline-flex;align-items:center;gap:4px;color:var(--ink-faint);font-size:11px}
+.hdl-wave-unit{height:22px;padding:0 2px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:5px;font:11px var(--font-mono)}
 /* 设置 popover：一行一个开关，末尾两行数字。 */
 .hdl-pop{position:absolute;top:calc(100% + 4px);right:0;z-index:20;display:block;
   min-width:196px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);

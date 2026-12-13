@@ -206,6 +206,9 @@ window.SF.createWorkspace = function (options) {
     }
   }
 
+  /* 右键菜单不在这里做：文件树的菜单由 app.js 统一开（ctxHdlGroup），
+     同一个树挂两个 contextmenu 会开出两个菜单。 */
+
   treeEl.addEventListener('click', function (event) {
     var row = event.target.closest ? event.target.closest('.tree-row') : null;
     if (!row) return;

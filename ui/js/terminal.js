@@ -879,6 +879,7 @@ window.SF.terminal = (function () {
     return {
       kind: 'terminal',
       el: els.body || els.panel || document.body,
+      canReplace: false,      // 终端是输出流，替换按钮应当置灰而不是静默无反应
       search: function (query, opts) {
         last = { query: query || '', opts: opts };
         if (!query) { target.search.clearDecorations(); return { count: 0, index: -1 }; }
@@ -896,6 +897,8 @@ window.SF.terminal = (function () {
       },
       clear: function () { try { target.search.clearDecorations(); } catch (err) { /* ignore */ } binding.results = { count: 0, index: -1 }; },
       focus: function () { try { target.term.focus(); } catch (err) { /* ignore */ } },
+      /* Ctrl+F 带着划词开面板：终端选区在 xterm 里，不在 window.getSelection() 上 */
+      selection: function () { try { return target.term.getSelection(); } catch (err) { return ''; } },
       onResults: function (cb) { binding.listeners = [cb]; }
     };
   }

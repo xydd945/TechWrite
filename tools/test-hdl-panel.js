@@ -82,15 +82,17 @@ function test(name, fn) {
     assert.ok(/hdl: '[^']+'/.test(APP_SRC), 'app.js SIDE_LABEL 缺 hdl');
   });
 
-  await test('结构：一个面板 / 三个标签 code+graph+wave / 没有任何 iframe', function () {
+  await test('结构：一个面板 / 三个标签 project+graph+wave / 编辑器已换成工程列表', function () {
     assert.ok(PANEL_HTML, '缺少 #hdl-panel');
     const tabs = (PANEL_HTML.match(/data-hdl-tab="([^"]+)"/g) || []).map((t) => t.replace(/.*="|"/g, ''));
-    assert.deepStrictEqual(tabs.sort(), ['code', 'graph', 'wave'], '标签不是 code/graph/wave：' + tabs.join(','));
+    assert.deepStrictEqual(tabs.sort(), ['graph', 'project', 'wave'], '标签不是 project/graph/wave：' + tabs.join(','));
     assert.ok(PANEL_HTML.indexOf('<iframe') < 0, '面板里还有 iframe：本地化后不该再内嵌站点');
-    ['hdl-code', 'hdl-paper', 'hdl-status', 'hdl-log', 'hdl-run', 'hdl-example', 'hdl-top', 'hdl-synth',
-      'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings', 'hdl-set-auto', 'hdl-set-samples']
+    ['hdl-proj-files', 'hdl-proj-empty', 'hdl-filelist', 'hdl-paper', 'hdl-status', 'hdl-log', 'hdl-run',
+      'hdl-example', 'hdl-top', 'hdl-synth', 'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings',
+      'hdl-set-auto', 'hdl-set-samples']
       .forEach((id) => assert.ok(new RegExp('id="' + id + '"').test(PANEL_HTML), '缺 #' + id));
-    assert.ok(/<textarea id="hdl-code"/.test(PANEL_HTML), '编辑器不是 textarea');
+    /* 编辑框必须真的没了：工程模式里源码只在文件树上 */
+    assert.ok(!/id="hdl-code"|<textarea/.test(PANEL_HTML), '面板里还有 Verilog 编辑框');
     assert.ok(/<script src="js\/hdl\.js"><\/script>/.test(INDEX), 'index.html 未引入 js/hdl.js');
   });
 
@@ -122,8 +124,10 @@ function test(name, fn) {
     assert.ok(/from '\.\.\/vendor\/hdl\/yosys\/bundle\.js'/.test(WORKER_SRC), 'worker 未从 vendor 引入 yosys');
     assert.ok(/from '\.\.\/vendor\/hdl\/yosys2digitaljs\.js'/.test(WORKER_SRC), 'worker 未从 vendor 引入转换器');
     assert.ok(/from '\.\/hdl-synth\.script\.js'/.test(WORKER_SRC), 'worker 未复用 hdl-synth.script.js 的配方');
-    ['read_verilog -sv top.v', 'hierarchy', 'proc', 'fsm -nomap', 'memory -nomap', 'techmap', 'write_json out.json']
+    ['read_verilog -sv', 'hierarchy', 'proc', 'fsm -nomap', 'memory -nomap', 'techmap', 'write_json out.json']
       .forEach((pass) => assert.ok(RECIPE_SRC.indexOf(pass) >= 0, '配方缺 ' + pass));
+    /* 逐文件读入：一个工程多个源文件，不能只读写死的那一个 */
+    assert.ok(/files\.map\(/.test(RECIPE_SRC) && /read_verilog -sv' \+ inc \+ ' ' \+ n/.test(RECIPE_SRC), '配方没有逐文件 read_verilog');
     assert.ok(/export function buildScript/.test(RECIPE_SRC), '配方模块没导出 buildScript');
     assert.ok(/hdl-synth\.worker\.js/.test(HDL_SRC), '主线程没起 hdl-synth.worker.js');
   });
@@ -161,29 +165,36 @@ function test(name, fn) {
   hdl.init();
   const $ = (id) => doc.getElementById(id);
 
-  await test('init：编辑器预填示例代码，状态条「就绪」，运行按钮禁用', function () {
-    assert.ok($('hdl-code').value.indexOf('module blinker') >= 0, '编辑器没有预填示例：' + $('hdl-code').value.slice(0, 40));
+  await test('init：工程里预置示例文件，状态条「就绪」，运行按钮禁用', function () {
+    const seed = hdl.getSources();
+    assert.strictEqual(seed.length, 1, '工程初始文件数不对：' + seed.length);
+    assert.strictEqual(seed[0].name, 'blinker.v', '预置文件名不对：' + seed[0].name);
+    assert.ok(seed[0].text.indexOf('module blinker') >= 0, '预置文件不是示例源码');
+    assert.ok($('hdl-proj-files').textContent.indexOf('blinker.v') >= 0, '列表没渲染文件名');
     assert.strictEqual($('hdl-status-text').textContent, '就绪');
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'idle');
     assert.ok($('hdl-run').disabled, '运行按钮一开始就该禁用（没有电路）');
     assert.ok($('hdl-paper').children.length === 0, '还没综合就有图了');
   });
 
-  await test('默认不自动综合：改代码只落盘，不点按钮就不跑 Yosys', async function () {
-    const box = $('hdl-code');
-    box.value = 'module top(input a, output b); assign b = ~a; endmodule\n';
-    box.dispatchEvent(new w.Event('input'));
-    assert.strictEqual(workers.length, 0, '一输入就综合了');
+  await test('默认不自动综合：工程里加文件只落盘，不点按钮就不跑 Yosys', async function () {
+    assert.strictEqual(hdl.addSource('top.v', 'module top(input a, output b); assign b = ~a; endmodule\n'), true, 'addSource 失败');
+    assert.strictEqual(hdl.getSources().length, 2, '加完应该是两个文件');
+    assert.strictEqual(workers.length, 0, '一加文件就综合了');
     /* 默认「点了才跑」：连防抖都不该起（面板不可见只是第二道闸） */
     await new Promise((r) => setTimeout(r, 1200));
     assert.strictEqual(workers.length, 0, '默认不该自动综合');
-    assert.ok((w.localStorage.getItem('sf-hdl-code') || '').indexOf('module top') >= 0, '代码没落盘');
+    assert.ok((w.localStorage.getItem('sf-hdl-settings') || '').indexOf('top.v') >= 0, '工程没落盘');
     assert.strictEqual(hdl.synthNow(true), true, '手动综合被拦下了');
     assert.strictEqual(workers.length, 1, '手动综合没有起 worker');
     assert.strictEqual(workers[0].url, 'js/hdl-synth.worker.js', 'worker 路径不对：' + workers[0].url);
-    assert.ok(workers[0].posts[0].source.indexOf('module top') >= 0, '请求里没有源码');
+    const req0 = workers[0].posts[0];
+    assert.strictEqual(req0.sources.length, 2, '请求里不是一个工程：' + req0.sources.length);
+    assert.strictEqual(JSON.stringify(req0.sources.map((s) => s.name)), JSON.stringify(['blinker.v', 'top.v']), '文件名没带进 worker');
+    assert.ok(req0.sources[1].text.indexOf('module top') >= 0, '请求里没有源码');
+    assert.strictEqual(req0.device, 'generic', '默认综合目标应是 generic，实际：' + req0.device);
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'running');
-    assert.strictEqual($('hdl-status-text').textContent, '正在综合…');
+    assert.strictEqual($('hdl-status-text').textContent, '正在综合 2 个源文件…');
   });
 
   await test('worker 回包成功：状态条出统计、DigitalJS 懒加载一次、图挂上、运行键可用', async function () {
@@ -203,6 +214,7 @@ function test(name, fn) {
     const meta = $('hdl-status-meta').textContent;
     assert.ok(meta.indexOf('14 元件') >= 0 && meta.indexOf('28 连线') >= 0, '状态条统计不对：' + meta);
     assert.ok(meta.indexOf('1420 ms') >= 0, '状态条没带耗时：' + meta);
+    assert.strictEqual(meta.indexOf('LUT'), -1, '通用目标不该报 LUT 面积：' + meta);
 
     const injected = doc.head.querySelectorAll('script[src*="digitaljs/main.js"]');
     assert.strictEqual(injected.length, 1, 'DigitalJS 脚本没注入（或注入了多次）：' + injected.length);
@@ -571,7 +583,141 @@ function test(name, fn) {
     assert.strictEqual(hdl.clearWave(), true);
     assert.strictEqual(hdl._state().wave.samples, 0, '清空后还有采样');
     assert.ok($('hdl-wave').querySelector('.hdl-wave-empty'), '清空后没有空态提示');
-    hdl.show('code');
+    hdl.show('project');
+  });
+
+  await test('信号顺序：拖拽重排整组随动，采样列跟着搬，顺序落盘并在重新综合后恢复', async function () {
+    /* 采样：clk 走 1/0/1/0…，cnt 走 t 的二进制 —— 每列的值各不相同，
+       重排后哪一列跟着谁，一比对就露。 */
+    hdl.clearWave();
+    for (let t = 0; t < 8; t += 1) {
+      w.__vals = {
+        i0: [t % 2], d0: [(t >> 0) & 1], d1: [(t >> 1) & 1], d2: [(t >> 2) & 1], d3: [(t >> 3) & 1]
+      };
+      hdl.step();
+    }
+    assert.strictEqual(hdl._state().wave.samples, 8, '采样没进来：' + hdl._state().wave.samples);
+    /* 数组来自 jsdom 的 realm，deepStrictEqual 会假失败 —— 一律按 JSON 比 */
+    const j = (v) => JSON.stringify(v);
+    const names0 = hdl._signalNames();
+    assert.strictEqual(j(names0), j(['clk', 'cnt']), '初始顺序不对：' + j(names0));
+    const cols0 = JSON.parse(JSON.stringify(hdl._waveCols()));
+    const first0 = cols0.clk[0];
+    const last0 = cols0.cnt[7];
+
+    assert.strictEqual(hdl.moveSignal(0, 1), true, '把 clk 移到 cnt 后面没生效');
+    assert.strictEqual(j(hdl._signalNames()), j(['cnt', 'clk']), '顺序没换：' + j(hdl._signalNames()));
+    /* 数据得跟着信号走：换完 clk 这一列还是 clk 那串电平 */
+    const cols1 = hdl._waveCols();
+    assert.strictEqual(j(cols1.clk), j(cols0.clk), 'clk 的电平没跟着信号搬：' + j(cols1.clk));
+    assert.strictEqual(j(cols1.cnt), j(cols0.cnt), 'cnt 的电平没跟着信号搬：' + j(cols1.cnt));
+    assert.notStrictEqual(cols1.clk[0], cols1.cnt[0], '两列数据被搬到同一个信号上了');
+    assert.strictEqual(j(cols1.clk[0]), j(first0), 'clk 首拍变了：' + j(cols1.clk[0]));
+    assert.strictEqual(j(cols1.cnt[7]), j(last0), 'cnt 末拍变了：' + j(cols1.cnt[7]));
+    /* 顺序落盘 */
+    assert.strictEqual(j(hdl._waveOrderStored()), j(['cnt', 'clk']), '顺序没落盘：' + j(hdl._waveOrderStored()));
+
+    /* 越界与原地：夹取，不动返回 false */
+    assert.strictEqual(hdl.moveSignal(0, 0), false, '原地拖拽不该算改动');
+    assert.strictEqual(hdl.moveSignal(9, 0), false, '越界下标不该算改动');
+    assert.strictEqual(hdl.moveSignal(0, 99), true, '拖到末尾之外应夹到末尾');
+    assert.strictEqual(j(hdl._signalNames()), j(['clk', 'cnt']), '夹取后顺序不对：' + j(hdl._signalNames()));
+
+    /* 重新综合（新网表）后：顺序按记下的名字恢复，数据清空 */
+    hdl.moveSignal(0, 1);                        /* 再换成 cnt, clk */
+    hdl.clearWave();
+    hdl.stopSim();
+    const before = workers[0].posts.length;
+    hdl.synthNow(true, true);
+    const req = workers[0].posts[before];
+    workers[0].reply({
+      id: req.id, ok: true,
+      netlist: {
+        devices: {
+          i0: { type: 'Input', net: 'clk', bits: 1 },
+          o0: { type: 'Output', net: 'cnt', bits: 4 },
+          o1: { type: 'Output', net: 'flag', bits: 1 },   /* 新冒出来的端口：证明回包真生效了 */
+          g0: { type: 'BusGroup', groups: [1, 1, 1, 1] },
+          d0: { type: 'Dff', bits: 1 }, d1: { type: 'Dff', bits: 1 },
+          d2: { type: 'Dff', bits: 1 }, d3: { type: 'Dff', bits: 1 },
+          d4: { type: 'Dff', bits: 1 }
+        },
+        connectors: [
+          { to: { id: 'o1', port: 'in' }, from: { id: 'd4', port: 'out' } },
+          { to: { id: 'o0', port: 'in' }, from: { id: 'g0', port: 'out' } },
+          { to: { id: 'g0', port: 'in0' }, from: { id: 'd0', port: 'out' } },
+          { to: { id: 'g0', port: 'in1' }, from: { id: 'd1', port: 'out' } },
+          { to: { id: 'g0', port: 'in2' }, from: { id: 'd2', port: 'out' } },
+          { to: { id: 'g0', port: 'in3' }, from: { id: 'd3', port: 'out' } }
+        ],
+        subcircuits: {}
+      },
+      modules: ['blinker'], stats: { devices: 2, connectors: 0, types: [] }, log: '', ms: 5
+    });
+    /* 回包是异步落到面板上的：先等新端口出现，再看顺序 */
+    const arrived = await app.waitFor(() => hdl._signalNames().indexOf('flag') >= 0, 2000);
+    assert.ok(arrived, '重新综合的回包没生效：' + j(hdl._signalNames()));
+    assert.strictEqual(j(hdl._signalNames()), j(['cnt', 'clk', 'flag']),
+      '重新综合后没恢复记下的顺序：' + j(hdl._signalNames()));
+    assert.strictEqual(hdl._state().wave.samples, 0, '重新综合后采样没清');
+
+    /* 拖拽要看得见道：得先有采样（没有采样时面板是空态，没有可拖的列） */
+    hdl.show('wave');
+    hdl.clearWave();
+    for (let t = 0; t < 3; t += 1) {
+      w.__vals = { i0: [t % 2], d0: [(t >> 0) & 1], d1: [(t >> 1) & 1], d2: 0, d3: 0, d4: [1] };
+      hdl.step();
+    }
+    assert.strictEqual(hdl._state().wave.samples, 3, '拖拽前采样没进来：' + hdl._state().wave.samples);
+
+    /* 拖拽走的是 applyVisibleMove（按可见序列重排 + 边界修正）：
+       三个信号时才看得出「被拖的那组原本在上面要把落点左移一格」。 */
+    assert.strictEqual(hdl.applyVisibleMove(2, 0), true, '把 flag 拖到顶没生效');
+    assert.strictEqual(j(hdl._signalNames()), j(['flag', 'cnt', 'clk']), '拖到顶顺序不对：' + j(hdl._signalNames()));
+    assert.strictEqual(hdl.applyVisibleMove(0, 3), true, '把 flag 拖到底没生效');
+    assert.strictEqual(j(hdl._signalNames()), j(['cnt', 'clk', 'flag']), '拖到底顺序不对：' + j(hdl._signalNames()));
+    /* 落在自己正下方那格 = 没动（不做边界修正会误判成换位） */
+    assert.strictEqual(hdl.applyVisibleMove(1, 2), false, '落在自己下一格不该算改动：' + j(hdl._signalNames()));
+    assert.strictEqual(j(hdl._signalNames()), j(['cnt', 'clk', 'flag']), '误判后顺序被改了：' + j(hdl._signalNames()));
+
+    /* 收尾：换回原来的两信号网表、默认顺序，并留一拍采样给后面的用例 */
+    hdl.stopSim();
+    assert.strictEqual(hdl.moveSignal(0, 1), true, '没把顺序换回默认');
+    assert.strictEqual(j(hdl._signalNames()), j(['clk', 'cnt', 'flag']),
+      '收尾顺序不对：' + j(hdl._signalNames()));
+    const b2 = workers[0].posts.length;
+    hdl.synthNow(true, true);
+    const r2 = workers[0].posts[b2];
+    workers[0].reply({
+      id: r2.id, ok: true,
+      netlist: {
+        devices: {
+          i0: { type: 'Input', net: 'clk', bits: 1 },
+          o0: { type: 'Output', net: 'cnt', bits: 4 },
+          g0: { type: 'BusGroup', groups: [1, 1, 1, 1] },
+          d0: { type: 'Dff', bits: 1 }, d1: { type: 'Dff', bits: 1 },
+          d2: { type: 'Dff', bits: 1 }, d3: { type: 'Dff', bits: 1 }
+        },
+        connectors: [
+          { to: { id: 'o0', port: 'in' }, from: { id: 'g0', port: 'out' } },
+          { to: { id: 'g0', port: 'in0' }, from: { id: 'd0', port: 'out' } },
+          { to: { id: 'g0', port: 'in1' }, from: { id: 'd1', port: 'out' } },
+          { to: { id: 'g0', port: 'in2' }, from: { id: 'd2', port: 'out' } },
+          { to: { id: 'g0', port: 'in3' }, from: { id: 'd3', port: 'out' } }
+        ],
+        subcircuits: {}
+      },
+      modules: ['blinker'], stats: { devices: 2, connectors: 0, types: [] }, log: '', ms: 4
+    });
+    const back = await app.waitFor(() => hdl._signalNames().indexOf('flag') < 0, 2000);
+    assert.ok(back, '收尾没换回两信号网表：' + j(hdl._signalNames()));
+    assert.strictEqual(j(hdl._signalNames()), j(['clk', 'cnt']),
+      '收尾顺序不对：' + j(hdl._signalNames()));
+    hdl.stopSim();
+    hdl.clearWave();
+    w.__vals = { i0: [1], d0: [0], d1: [0], d2: [1], d3: [0] };
+    hdl.step();
+    assert.strictEqual(hdl._state().wave.samples, 1, '收尾采样不对：' + hdl._state().wave.samples);
   });
 
   await test('设置：⚙ 打开 popover，自动综合／波形点数落盘，点数被夹在 20–600', function () {
@@ -652,44 +798,170 @@ function test(name, fn) {
   await test('Ctrl+Enter 强制重综合（源码没变也要发）', function () {
     const before = workers[0].posts.length;
     const ev = new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
-    $('hdl-code').dispatchEvent(ev);
+    $('hdl-panel').dispatchEvent(ev);
     assert.strictEqual(workers[0].posts.length, before + 1, 'Ctrl+Enter 没触发综合');
     assert.ok(ev.defaultPrevented, 'Ctrl+Enter 没 preventDefault');
   });
 
-  await test('Tab 在编辑器里插两个空格，不跳焦点', function () {
-    const box = $('hdl-code');
-    box.value = 'ab';
-    box.selectionStart = box.selectionEnd = 1;
-    const ev = new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    box.dispatchEvent(ev);
-    assert.strictEqual(box.value, 'a  b', 'Tab 没插入缩进：' + JSON.stringify(box.value));
-    assert.strictEqual(box.selectionStart, 3, '光标没跟着走');
-    assert.ok(ev.defaultPrevented, 'Tab 没 preventDefault');
+  /* 同一个文件不能进工程两次：文件树右键靠 hasFile 决定显示「加入」还是「移除」 */
+  await test('重复加入：同一路径第二次被拒，工程里只留一份', function () {
+    const real = path.join(ROOT, 'example', 'rtl', 'a.v');
+    const first = hdl.addFile(real);
+    assert.strictEqual(first.added, true, '第一次应该加入');
+    const again = hdl.addFile(real);
+    assert.strictEqual(again.added, false, '同一个文件被加了两次');
+    assert.strictEqual(again.reason, '已经在工程里', '拒绝理由不对：' + again.reason);
+    assert.strictEqual(hdl.hasFile(real), true, 'hasFile 说不在工程里');
+    assert.strictEqual(hdl.projectFiles().filter((p) => /a\.v$/.test(p)).length, 1, '工程里出现了两份');
+    assert.strictEqual(hdl.removeFile(real), 'a.v', '移除返回的文件名不对');
+    assert.strictEqual(hdl.hasFile(real), false, '移除后 hasFile 仍为真');
+  });
+
+  /* 面板的 × 与文件树的「从工程移除」回传的不一定是绝对路径：虚拟条目只有名字 */
+  await test('按名字移除：虚拟条目与磁盘条目都能用文件名删掉', function () {
+    hdl.reset();
+    hdl.addSource('virt.v', 'module v; endmodule\n');
+    assert.strictEqual(hdl.hasFile('virt.v'), true, 'hasFile 认不出名字');
+    assert.strictEqual(hdl.removeFile('virt.v'), 'virt.v', '按名字移除虚拟条目失败');
+    assert.strictEqual(hdl.projectFiles().indexOf('virt.v') < 0, true, '虚拟条目还在工程里');
+
+    const real = path.join(ROOT, 'example', 'rtl', 'b.v');
+    assert.strictEqual(hdl.addFile(real).added, true, 'addFile 失败');
+    assert.strictEqual(hdl.removeFile('b.v'), 'b.v', '按名字移除磁盘条目失败');
+    assert.strictEqual(hdl.hasFile(real), false, '磁盘条目没删掉');
+  });
+
+  /* 源文件的相对路径：\`include 要按「包含者所在目录」找，平铺成 basename 就找不着了 */
+  await test('综合请求带相对路径：磁盘文件给工程内路径，虚拟条目给文件名', async function () {
+    const prevRead = w.SF.api.readTextFile;
+    w.SF.api.readTextFile = function () { return Promise.resolve('module a; endmodule\n'); };
+    w.SF.appActions.getWorkspaceRoot = function () { return ROOT; };
+    hdl.reset();
+    const real = path.join(ROOT, 'example', 'rtl', 'a.v');
+    assert.strictEqual(hdl.addFile(real).added, true, 'addFile 失败');
+    hdl.addSource('top.v', 'module top; endmodule\n');
+    const wk = workers[0];
+    const before = wk.posts.length;
+    hdl.synthNow(true);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.ok(wk.posts.length > before, '综合没起来');
+    const req = wk.posts[wk.posts.length - 1];
+    const disk = req.sources.filter((x) => /a\.v$/.test(x.name))[0];
+    const virt = req.sources.filter((x) => x.name === 'top.v')[0];
+    assert.ok(disk && virt, '请求里缺文件：' + JSON.stringify(req.sources.map((x) => x.name)));
+    assert.strictEqual(disk.rel, 'example/rtl/a.v', '磁盘源文件没给相对路径：' + disk.rel);
+    assert.strictEqual(virt.rel, 'top.v', '虚拟条目应给文件名：' + virt.rel);
+    /* worker 必须按相对路径建目录树，并且 yosys 要拿到每个目录的 -I */
+    assert.ok(WORKER_SRC.indexOf('sourcesToTree(') >= 0, 'worker 还在平铺源文件');
+    assert.ok(/f\.rel \|\| f\.name/.test(WORKER_SRC), 'worker 没优先用相对路径');
+    assert.ok(RECIPE_SRC.indexOf("' -I'") >= 0, '综合脚本没有把目录加进搜索路径');
+    w.SF.api.readTextFile = prevRead;
+  });
+
+  /* 同步路径：全是内存源码时也带 rel（示例/粘贴进来的工程没有磁盘路径） */
+  await test('同步综合：内存源码也带相对路径', function () {
+    hdl.reset();
+    hdl.addSource('only.v', 'module only; endmodule\n');
+    assert.strictEqual(hdl.synthNow(true), true, '内存工程没走同步路径');
+    const wk = workers[0];
+    const req = wk.posts[wk.posts.length - 1];
+    assert.ok(req && req.sources.length >= 1, '请求里没有源文件');
+    assert.strictEqual(req.sources[0].rel, req.sources[0].name, '内存条目的 rel 应等于文件名');
+    assert.ok(req.sources[0].rel, '内存条目没有 rel');
+  });
+
+  /* 配方本身：-I 列表与目录树，都是纯函数，直接在 Node 里跑一遍 */
+  await test('综合配方：每个源文件目录都进 -I，相对路径建真目录树', async function () {
+    const recipe = await import(require('url').pathToFileURL(path.join(ROOT, 'ui/js/hdl-synth.script.js')).href);
+    const script = recipe.buildScript('top', ['example/rtl/a.v', 'top.v']);
+    assert.ok(script.indexOf('-Iexample/rtl') >= 0, '源文件目录没进 -I：' + script.split('\n')[0]);
+    assert.ok(script.indexOf('read_verilog -sv -I. -Iexample/rtl example/rtl/a.v') >= 0, 'read_verilog 行不对：' + script.split('\n')[0]);
+    const tree = recipe.sourcesToTree([{ rel: 'example/rtl/a.v', text: 'A' }, { rel: 'top.v', text: 'T' }]);
+    assert.strictEqual(tree.example.rtl['a.v'], 'A', '目录树没按路径嵌套：' + JSON.stringify(tree));
+    assert.strictEqual(tree['top.v'], 'T', '根目录文件丢了');
+    assert.strictEqual(recipe.includeDirs(['a/b.v', 'a/c.v']).length, 2, '-I 目录去重不对');
+  });
+
+  /* 生成 filelist：把工程里每个文件按顺序写成一行，给 yosys/iverilog 之类的命令行用 */
+  await test('filelist：按工程顺序写路径，虚拟文件落成真文件', async function () {
+    const written = [];
+    w.SF.appActions.getWorkspaceRoot = function () { return ROOT; };
+    w.SF.api.writeTextFile = function (p, text) { written.push({ path: p, text: text }); return Promise.resolve(true); };
+    hdl.reset();
+    hdl.addSource('b.v', 'module b; endmodule\n');
+    const real = path.join(ROOT, 'example', 'rtl', 'a.v');
+    assert.strictEqual(hdl.addFile(real).added, true, 'addFile 失败');
+    const out = await hdl.writeFilelist();
+    assert.strictEqual(written.length, 2, '应该写两次（虚拟文件 + 清单）：' + written.length);
+    assert.ok(/\.hdl-project\/b\.v$/.test(written[0].path), '虚拟文件没先落盘：' + written[0].path);
+    assert.strictEqual(written[1].text.indexOf('module b') , -1, '清单里不该塞源码');
+    assert.ok(/hdl-filelist\.f$/.test(written[1].path), '文件名不是 hdl-filelist.f：' + written[1].path);
+    const lines = written[1].text.trim().split('\n').filter((l) => l && l[0] !== '#');
+    assert.strictEqual(lines.length, 2, 'filelist 路径行数不对：' + JSON.stringify(lines));
+    assert.ok(/\.hdl-project\/b\.v$/.test(lines[0]), '虚拟文件应落到工程缓存目录：' + lines[0]);
+    assert.strictEqual(lines[1], path.join(ROOT, 'example', 'rtl', 'a.v').replace(/\\/g, '/'), '磁盘文件应是绝对路径：' + lines[1]);
+    assert.strictEqual(out.count, 2, '返回值不对：' + JSON.stringify(out));
   });
 
   await test('标签切换：面板与 aria 同步，状态写进 localStorage', function () {
     hdl.show('graph');
     assert.ok($('hdl-pane-graph').classList.contains('hidden') === false, '电路图面板没显示');
-    assert.ok($('hdl-pane-code').classList.contains('hidden'), '代码面板没藏起来');
+    assert.ok($('hdl-pane-project').classList.contains('hidden'), '工程面板没藏起来');
     const btn = doc.querySelector('[data-hdl-tab="graph"]');
     assert.ok(btn.classList.contains('is-active'), 'graph 按钮未激活');
     assert.strictEqual(btn.getAttribute('aria-selected'), 'true');
-    assert.strictEqual(doc.querySelector('[data-hdl-tab="code"]').getAttribute('aria-selected'), 'false');
+    assert.strictEqual(doc.querySelector('[data-hdl-tab="project"]').getAttribute('aria-selected'), 'false');
     assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'graph', '标签没落盘');
     hdl.show('wave');
     assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'wave', '波形标签没落盘');
     assert.ok($('hdl-pane-wave').classList.contains('hidden') === false, '波形面板没显示');
-    hdl.show('code');
-    assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'code');
+    hdl.show('project');
+    assert.strictEqual(w.localStorage.getItem('sf-hdl-tab'), 'project');
   });
 
-  await test('示例下拉：四个中文示例齐全，选中即换码并综合', function () {
+  /* 综合目标：换器件等于换整条配方，必须写进设置、落盘、并立刻重跑一次 */
+  await test('综合目标：下拉切到 Xilinx，设置落盘且下一次请求带 xc7，状态条报面积', async function () {
+    const sel = $('hdl-device');
+    assert.ok(sel, '没有 hdl-device 下拉');
+    assert.strictEqual(sel.options.length, 2, '选项数不对：' + sel.options.length);
+    /* 工程里全是内存源码时综合是同步投递的；清干净再加一个虚拟源，避免真去读盘 */
+    hdl.reset();
+    hdl.addSource('dev.v', 'module dev; endmodule\n');
+    const before = workers[0].posts.length;
+    sel.value = 'xc7';
+    sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.strictEqual(workers[0].posts.length, before + 1, '换目标器件没有重新综合');
+    const req = workers[0].posts[workers[0].posts.length - 1];
+    assert.strictEqual(req.device, 'xc7', '请求里没带 xc7');
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    assert.strictEqual(saved.device, 'xc7', '设置没落盘：' + JSON.stringify(saved));
+
+    /* 回一个带 area 的结果：状态条要把映射前的器件计数拼上去 */
+    workers[0].reply({
+      id: req.id, ok: true, netlist: { devices: {}, connectors: [], subcircuits: {} },
+      modules: ['top'], stats: { devices: 0, connectors: 0, subcircuits: 0, types: [] },
+      area: { LUT6: 3, LUT4: 1, FDRE: 5, CARRY4: 4 }, log: '', ms: 30
+    });
+    const meta = $('hdl-status-meta').textContent;
+    assert.ok(meta.indexOf('LUT ×4') >= 0, '面积里的 LUT 计数不对：' + meta);
+    assert.ok(meta.indexOf('FF ×5') >= 0, '面积里的 FF 计数不对：' + meta);
+    assert.ok(meta.indexOf('CARRY ×4') >= 0, '面积里的 CARRY 计数不对：' + meta);
+
+    sel.value = 'generic';
+    sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.strictEqual(workers[0].posts[workers[0].posts.length - 1].device, 'generic', '切回通用没生效');
+  });
+
+  await test('示例下拉：四个中文示例齐全，选中即换成工程里的一个文件', function () {
     const sel = $('hdl-example');
     assert.ok(sel.options.length >= 4, '示例少于 4 个：' + sel.options.length);
     const before = workers[0].posts.length;
     assert.strictEqual(hdl.loadExample('fsm'), true);
-    assert.ok($('hdl-code').value.indexOf('localparam IDLE') >= 0, '示例代码没进编辑器');
+    const fsm = hdl.getSources().filter((s) => s.name === 'fsm.v')[0];
+    assert.ok(fsm && fsm.text.indexOf('localparam IDLE') >= 0, '示例没变成 fsm.v');
+    assert.strictEqual(hdl.getSources().filter((s) => s.name === 'blinker.v').length, 0, '换示例没替换掉旧示例');
     assert.strictEqual(workers[0].posts.length, before + 1, '换示例没有重新综合');
     assert.strictEqual(w.localStorage.getItem('sf-hdl-example'), 'fsm');
     assert.strictEqual(hdl.loadExample('nope'), false, '不存在的示例应返回 false');
@@ -725,16 +997,17 @@ function test(name, fn) {
     }
   });
 
-  await test('reset：清空编辑器、拆掉电路、状态回到等待', function () {
+  await test('reset：清空工程、拆掉电路、状态回到等待', function () {
     assert.strictEqual(hdl.reset(), true);
-    assert.strictEqual($('hdl-code').value, '');
-    assert.strictEqual($('hdl-status-text').textContent, '等待代码');
+    assert.strictEqual(hdl.getSources().length, 0, '工程没清空');
+    assert.ok($('hdl-proj-empty').classList.contains('hidden') === false, '清空后没露出空态提示');
+    assert.strictEqual($('hdl-status-text').textContent, '工程已清空');
     assert.ok($('hdl-run').disabled, '清空后运行键应禁用');
     assert.strictEqual($('hdl-paper').children.length, 0, '清空后画布没收拾干净');
   });
 
   await test('CSS：新面板的类都在，且用的是主题 token 不是硬编码颜色', function () {
-    ['.hdl-paper', '.hdl-status', '.hdl-log', '.hdl-code', '.hdl-menu', '.hdl-btn-primary',
+    ['.hdl-paper', '.hdl-status', '.hdl-log', '.hdl-proj-row', '.hdl-proj-empty', '.hdl-menu', '.hdl-btn-primary',
       '.hdl-wave-path', '.hdl-wave-label', '.hdl-pop', '.hdl-check']
       .forEach((sel) => assert.ok(CSS.indexOf(sel) >= 0, 'app.css 缺 ' + sel));
     const block = CSS.slice(CSS.indexOf('/* ---------- HDL View 面板'));
@@ -883,6 +1156,307 @@ function test(name, fn) {
     hdl.resetWaveView();
   });
 
+  /* ------------------- 波形右键：总线 / 进制 / 模拟 / 刻度 ------------------- */
+
+  const resetLaneOpts = function () {
+    const o = hdl._opts();
+    Object.keys(o).forEach(function (k) { delete o[k]; });
+  };
+  const ctxMenu = function () { return w.document.body.querySelector('.hdl-wave-menu'); };
+  const menuItems = function () {
+    const m = ctxMenu();
+    return m ? Array.from(m.querySelectorAll('.hdl-wave-menu-item')) : [];
+  };
+  const laneY = function (idx) {
+    const rows = hdl._rows();
+    assert.ok(rows[idx], '没记下第 ' + idx + ' 道的位置：' + rows.length + ' 道');
+    return (rows[idx].top + rows[idx].bottom) / 2;
+  };
+
+  await test('波形右键：多位信号默认按位展开，折叠后并成一道总线', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    let lanes = hdl.laneModel();
+    assert.strictEqual(lanes.filter(function (l) { return /^cnt\[/.test(l.name); }).length, 4,
+      'cnt 默认应展开 4 位：' + lanes.map(function (l) { return l.name; }).join(','));
+    hdl.laneOpts('cnt').bus = true;
+    hdl.resetWaveView();
+    lanes = hdl.laneModel();
+    const bus = lanes.filter(function (l) { return l.name === 'cnt'; });
+    assert.strictEqual(bus.length, 1, '折叠后应只剩一道 cnt：' + lanes.map(function (l) { return l.name; }).join(','));
+    assert.strictEqual(bus[0].kind, 'bus', '折叠后的道不是总线：' + bus[0].kind);
+    assert.strictEqual(lanes.filter(function (l) { return /^cnt\[/.test(l.name); }).length, 0, '折叠后还留着位道');
+    assert.ok($('hdl-wave').querySelector('svg .hdl-wave-bus'), '总线道没画出来');
+    resetLaneOpts();
+    hdl.resetWaveView();
+  });
+
+  await test('总线形状：一段值画成六边形单元格，相邻两格在一条线上对顶；值不变不换格', function () {
+    resetLaneOpts();
+    hdl.show('wave');
+    hdl.clearWave();
+    /* 0,0,1,2,2：三段值（相邻同值必须并成一段，不许一段一拍） */
+    [0, 0, 1, 2, 2].forEach(function (v, t) {
+      w.__vals = { i0: [t % 2], d0: [v & 1], d1: [(v >> 1) & 1], d2: 0, d3: 0, d4: [1] };
+      hdl.step();
+    });
+    hdl.laneOpts('cnt').bus = true;
+    hdl.resetWaveView();
+    const svg = $('hdl-wave').querySelector('svg');
+    const busPath = svg.querySelector('.hdl-wave-bus');
+    assert.ok(busPath, '折叠后没画出总线');
+    const d = busPath.getAttribute('d');
+    const segs = d.match(/M[^M]+/g) || [];
+    assert.strictEqual(segs.length, 3, '三段值（0,1,2）应该三个单元格，实际 ' + segs.length + '：' + d);
+    let cells = 0;
+    segs.forEach(function (seg, i) {
+      const n = (seg.match(/-?[\d.]+/g) || []).map(Number);
+      if (n.length === 3) {                    /* 被视窗切窄的段：只画平线 */
+        assert.ok(n[2] >= n[0], '第 ' + i + ' 段的平线方向反了：' + seg);
+        return;
+      }
+      /* M x0 yMid L x0+d yTop H x1-d L x1 yMid L x1-d yBot H x0+d Z */
+      assert.strictEqual(n.length, 10, '第 ' + i + ' 个单元格的点数不对：' + seg);
+      const yMid = n[1];
+      assert.strictEqual(n[6], yMid, '第 ' + i + ' 个单元格没收在中线：' + seg);
+      assert.strictEqual(n[3], yMid - 6, '第 ' + i + ' 个单元格的上边不在中线上方 6px：' + seg);
+      assert.strictEqual(n[8], yMid + 6, '第 ' + i + ' 个单元格的下边不在中线下方 6px：' + seg);
+      assert.strictEqual(n[2] - n[0], n[5] - n[4], '第 ' + i + ' 个单元格上下两条斜边不等宽：' + seg);
+      assert.strictEqual(n[9], n[2], '第 ' + i + ' 个单元格下边起点没和上边对齐：' + seg);
+      assert.strictEqual(n[7], n[4], '第 ' + i + ' 个单元格下边终点没和上边对齐：' + seg);
+      assert.ok(n[2] - n[0] > 0 && n[2] - n[0] <= 9, '第 ' + i + ' 个单元格的斜边宽度应在 (0,9]：' + seg);
+      cells += 1;
+    });
+    assert.ok(cells >= 2, '单元格太少了：' + cells);
+    /* 相邻两格在交接处对顶：前一笔的收尾点必须落在后一笔的起点上（中间不留缝、也不重叠） */
+    for (let i = 1; i < segs.length; i += 1) {
+      const prev = (segs[i - 1].match(/-?[\d.]+/g) || []).map(Number);
+      const cur = (segs[i].match(/-?[\d.]+/g) || []).map(Number);
+      if (prev.length !== 10 || cur.length < 3) continue;   /* 被视窗切窄的段不参与 */
+      assert.strictEqual(prev[5], cur[0], '第 ' + i + ' 格没接住上一格的收尾点：' + segs[i - 1] + ' / ' + segs[i]);
+      assert.strictEqual(prev[6], cur[1], '第 ' + i + ' 格的交接点纵向没对齐：' + segs[i - 1] + ' / ' + segs[i]);
+    }
+    /* 只剩单元格一层：不再画过渡带阴影（用户要求去掉斜线） */
+    assert.strictEqual(svg.querySelector('#hdl-bus-hatch'), null, '不该再有斜线阴影的 pattern');
+    assert.strictEqual(svg.querySelector('.hdl-wave-bushatch'), null, '不该再有过渡带阴影');
+    /* 收尾：把采样补回十几拍（后面的「转模拟波形」用例要 >=8 个点），总线设置复原 */
+    resetLaneOpts();
+    hdl.clearWave();
+    for (let t = 0; t < 12; t += 1) {
+      w.__vals = { i0: [t % 2], d0: [(t >> 0) & 1], d1: [(t >> 1) & 1], d2: [(t >> 2) & 1], d3: 0, d4: [1] };
+      hdl.step();
+    }
+    hdl.resetWaveView();
+  });
+
+  await test('波形数值：十六／二／十／有符号定点按位序换算，模拟归一到 0..1', function () {
+    const bits = [0, 1, 0, 1];              /* bits[0] 是最低位 → 值 10 */
+    assert.strictEqual(hdl.busText(bits, 'hex'), 'a', '十六进制不对（4 位 = 1 个 nibble）');
+    assert.strictEqual(hdl.busText([0, 1, 0, 1, 0, 0, 0, 0], 'hex'), '0a', '八位十六进制没补前导 0');
+    assert.strictEqual(hdl.busText(bits, 'bin'), '1010', '二进制不对');
+    assert.strictEqual(hdl.busText(bits, 'dec'), '10', '十进制不对');
+    assert.strictEqual(hdl.busText(bits, 'signed'), '-6', '有符号定点不对');
+    assert.strictEqual(hdl.busText([null, 1, 1, 0], 'hex'), 'x', 'x 位应该报 x');
+    assert.strictEqual(hdl.busText([1], 'hex'), '1', '一位信号读数不对');
+    assert.strictEqual(hdl.analogNorm([0, 0, 0, 0], 'hex'), 0, '全 0 应贴底');
+    assert.strictEqual(hdl.analogNorm([1, 1, 1, 1], 'hex'), 1, '满量程应到顶');
+    assert.strictEqual(hdl.analogNorm([0, 0, 0, 0], 'signed'), 0.5, '有符号的 0 应在中间');
+  });
+
+  await test('波形右键：菜单给出折叠/进制/模拟，选进制后总线道标出数值', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    const host = $('hdl-wave');
+    host.dispatchEvent(new w.MouseEvent('contextmenu', { clientX: 200, clientY: laneY(1), bubbles: true, cancelable: true }));
+    const labels = menuItems().map(function (b) { return b.textContent; });
+    assert.ok(ctxMenu(), '右键没出菜单');
+    assert.ok(labels.some(function (t) { return t.indexOf('折叠成总线') === 0; }), '缺折叠项：' + labels.join(' / '));
+    assert.ok(labels.some(function (t) { return t.indexOf('进制：十六进制') === 0; }), '缺进制项：' + labels.join(' / '));
+    assert.ok(labels.some(function (t) { return t.indexOf('转模拟波形') === 0; }), '缺模拟项：' + labels.join(' / '));
+    const hexItem = menuItems().filter(function (b) { return b.textContent.indexOf('十六进制') >= 0; })[0];
+    hexItem.click();
+    assert.strictEqual(ctxMenu(), null, '点完菜单没收起');
+    assert.strictEqual(hdl._opts().cnt.radix, 'hex', '进制没记下来');
+    assert.strictEqual(hdl._opts().cnt.bus, true, '选进制没顺带折叠成总线');
+    const svg = host.querySelector('svg');
+    const vals = Array.from(svg.querySelectorAll('.hdl-wave-busval')).map(function (t) { return t.textContent; });
+    assert.ok(vals.length, '总线道没有数值标签');
+    assert.ok(vals.every(function (t) { return /^[0-9a-f]+$/.test(t); }), '数值不是十六进制：' + vals.join(','));
+    resetLaneOpts();
+    hdl.resetWaveView();
+  });
+
+  await test('波形右键：转模拟波形把多位值画成折线，值大的更高', function () {
+    resetLaneOpts();
+    hdl.laneOpts('cnt').bus = true;
+    hdl.resetWaveView();
+    hdl.openWaveMenu({ clientX: 160, clientY: laneY(1) });
+    const item = menuItems().filter(function (b) { return b.textContent === '转模拟波形'; })[0];
+    assert.ok(item, '没有「转模拟波形」：' + menuItems().map(function (b) { return b.textContent; }).join(' / '));
+    item.click();
+    assert.strictEqual(hdl._opts().cnt.analog, true, '模拟开关没记下来');
+    const poly = $('hdl-wave').querySelector('svg .hdl-wave-analog');
+    assert.ok(poly, '模拟折线没画出来');
+    const d = poly.getAttribute('d');
+    const ys = (d.match(/[ML]-?\d+(?:\.\d+)? (-?\d+(?:\.\d+)?)/g) || []).map(function (t) { return Number(t.split(' ')[1]); });
+    assert.ok(ys.length >= 8, '折线点太少：' + ys.length);
+    assert.ok(Math.max.apply(null, ys) - Math.min.apply(null, ys) > 4,
+      '折线是平的，值没映射到纵向：' + d.slice(0, 80));
+    resetLaneOpts();
+    hdl.resetWaveView();
+  });
+
+  await test('刻度：1/2/5 步长、标签按单位换算，单位选择器落盘', function () {
+    let r = hdl.rulerTicks({ a: 0, b: 120 }, 312, 'cycle', 120);
+    const labels = function (rr) { return rr.ticks.map(function (t) { return t.label; }).join(','); };
+    assert.strictEqual(labels(hdl.rulerTicks({ a: 0, b: 120 }, 312, 'cycle', 120)), '0,50,100', '拍刻度不对');
+    assert.strictEqual(labels(hdl.rulerTicks({ a: 0, b: 120 }, 312, 'ms', 120)), '0,6000,12000', 'ms 刻度没按节拍换算');
+    assert.strictEqual(labels(hdl.rulerTicks({ a: 0, b: 120 }, 312, 's', 120)), '0,6,12', 's 刻度没换算');
+    const near = hdl.rulerTicks({ a: 10, b: 20 }, 312, 'cycle', 120);
+    assert.ok(near.step <= 5, '放大后步长没自动缩小：' + near.step);
+
+    const sel = $('hdl-wave-unit');
+    assert.ok(sel, '面板里没有刻度单位选择器');
+    const tag = function () { return $('hdl-wave').querySelector('.hdl-wave-unit-tag').textContent; };
+    assert.strictEqual(tag(), '拍', '默认单位不是拍：' + tag());
+    sel.value = 'ms';
+    sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual(hdl._state().settings.waveUnit, 'ms', '单位没进设置');
+    assert.strictEqual(JSON.parse(w.localStorage.getItem('sf-hdl-settings')).waveUnit, 'ms', '单位没落盘');
+    assert.strictEqual(tag(), 'ms', '刻度标签没跟着换单位：' + tag());
+    sel.value = 'cycle';
+    sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual(tag(), '拍', '换回拍失败：' + tag());
+  });
+
+  await test('刻度：拍按 clk 上升沿编号（一周期一个数），挤了只标放得下的', function () {
+    hdl.stopSim();
+    hdl.clearWave();
+    w.__setInputs = [];
+    /* 一拍两点：clk 在 0/1 之间翻，8 行 = 4 个上升沿 → 周期 1,2,3,4 */
+    for (let t2 = 0; t2 < 8; t2 += 1) {
+      w.__vals = { i0: [t2 % 2], d0: [0], d1: [0], d2: [0], d3: [0] };
+      hdl.step();
+    }
+    const ax = hdl.cycleTicks({ a: 0, b: 8 }, 800);
+    assert.ok(ax, '没有算出上升沿刻度');
+    assert.strictEqual(ax.ticks.map(function (x) { return x.label; }).join(','), '1,2,3,4',
+      '拍刻度不是按上升沿编号：' + ax.ticks.map(function (x) { return x.label; }).join(','));
+    assert.strictEqual(ax.ticks.map(function (x) { return x.k; }).join(','), '1,3,5,7',
+      '上升沿的位置不对：' + ax.ticks.map(function (x) { return x.k; }).join(','));
+    /* 周期数不是采样点数：8 个点只有 4 个周期 */
+    assert.ok(ax.ticks.length < 8, '拍刻度还是在按采样点编号');
+    /* 挤窄了要少标，但不能乱序 */
+    const tight = hdl.cycleTicks({ a: 0, b: 8 }, 120);
+    assert.ok(tight && tight.ticks.length >= 1 && tight.ticks.length < ax.ticks.length,
+      '挤窄后没减少标签：' + (tight ? tight.ticks.length : 'null'));
+    const nums = tight.ticks.map(function (x) { return Number(x.label); });
+    for (let i2 = 1; i2 < nums.length; i2 += 1) assert.ok(nums[i2] > nums[i2 - 1], '标签乱序');
+    /* 高电平持续两拍：沿只在 0→1 那一下算，不能把"高电平的每一拍"都编成一个周期 */
+    hdl.clearWave();
+    for (let t3 = 0; t3 < 8; t3 += 1) {
+      w.__vals = { i0: [t3 % 4 >= 2 ? 1 : 0], d0: [0], d1: [0], d2: [0], d3: [0] };
+      hdl.step();
+    }
+    const wide = hdl.cycleTicks({ a: 0, b: 8 }, 800);
+    assert.ok(wide, '高电平两拍的 clk 没算出上升沿');
+    assert.strictEqual(wide.ticks.map(function (x) { return x.k; }).join(','), '2,6',
+      '把高电平的每一拍都当成了沿：' + wide.ticks.map(function (x) { return x.k; }).join(','));
+    assert.strictEqual(wide.ticks.map(function (x) { return x.label; }).join(','), '1,2', '周期数不对');
+    /* 没有采样（也就谈不上上升沿）时给 null，渲染那边退回按采样点编号 */
+    const keep = hdl._state().wave.samples;
+    hdl.clearWave();
+    assert.strictEqual(hdl._state().wave.samples, 0, '清空没生效：' + keep);
+    assert.strictEqual(hdl.cycleTicks({ a: 0, b: 8 }, 800), null, '没有采样时应该返回 null');
+  });
+
+  await test('刻度：渲染出来的拍刻度用的是周期号，不是采样点号', function () {
+    hdl.clearWave();
+    w.__setInputs = [];
+    for (let t2 = 0; t2 < 12; t2 += 1) {
+      w.__vals = { i0: [t2 % 2], d0: [0], d1: [0], d2: [0], d3: [0] };
+      hdl.step();
+    }
+    hdl.show('wave');
+    hdl.resetWaveView();
+    const labels = Array.prototype.map.call(
+      $('hdl-wave').querySelectorAll('.hdl-wave-tick-label'),
+      function (n) { return Number(n.textContent); }
+    );
+    assert.ok(labels.length >= 2, '刻度太少了：' + labels.length);
+    /* 12 个采样点 = 6 个周期：最后那个数不该超过 6，也不该出现 11 这种点号 */
+    const max = Math.max.apply(null, labels);
+    assert.ok(max <= 6, '刻度出现了超出周期数的数字：' + labels.join(','));
+    assert.ok(labels.indexOf(5) >= 0 || labels.indexOf(6) >= 0, '末尾周期没标出来：' + labels.join(','));
+  });
+
+  await test('波形右键：隐藏一道，空白处可「显示全部信号」', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    const before = hdl.laneModel().length;
+    assert.ok(before >= 2, '车道太少，测不了隐藏：' + before);
+    hdl.laneOpts('clk').hidden = true;
+    hdl.resetWaveView();
+    assert.strictEqual(hdl.laneModel().length, before - 1, '隐藏没生效');
+    const host = $('hdl-wave');
+    const rows = hdl._rows();
+    host.dispatchEvent(new w.MouseEvent('contextmenu', {
+      clientX: 200, clientY: rows[rows.length - 1].bottom + 8, bubbles: true, cancelable: true
+    }));
+    const item = menuItems().filter(function (b) { return b.textContent === '显示全部信号'; })[0];
+    assert.ok(item, '空白处右键没有「显示全部信号」：' + menuItems().map(function (b) { return b.textContent; }).join(' / '));
+    item.click();
+    assert.strictEqual(hdl.laneModel().length, before, '没恢复被隐藏的道');
+    assert.strictEqual(Object.keys(hdl._opts()).length, 0, '重启后选项没清空');
+  });
+
+  await test('波形右键：仿真在跑时重画不会把菜单冲掉（收起后补画）', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
+    assert.ok(ctxMenu(), '菜单没打开');
+    /* 每拍都会走 renderWave：菜单开着时应当只记账，不重画 */
+    hdl.resetWaveView();
+    hdl.resetWaveView();
+    assert.ok(ctxMenu(), '每次重画都把菜单冲掉了（右键菜单在跑仿真时点不到）');
+    hdl.closeWaveMenu();
+    assert.strictEqual(ctxMenu(), null, '收起后菜单还在');
+    assert.ok($('hdl-wave').querySelector('.hdl-wave-svg'), '收起后没有补画一次');
+  });
+
+  await test('波形右键：单根线也能隐藏（菜单里有「隐藏这道」）', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    const before = hdl.laneModel().length;
+    /* 第 0 道是单比特的 clk：这一档菜单不该只有「全览／复制」 */
+    hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
+    const labels = menuItems().map(function (b) { return b.textContent; });
+    assert.ok(labels.indexOf('隐藏这道') >= 0, '单根线的菜单里没有「隐藏这道」：' + labels.join(' / '));
+    menuItems().filter(function (b) { return b.textContent === '隐藏这道'; })[0].click();
+    assert.strictEqual(hdl.laneModel().length, before - 1, '单根线隐藏没生效');
+    hdl.closeWaveMenu();
+  });
+
+  await test('波形右键：Esc 与点别处都收起菜单', function () {
+    resetLaneOpts();
+    hdl.resetWaveView();
+    hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
+    assert.ok(ctxMenu(), '菜单没打开');
+    ctxMenu().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.strictEqual(ctxMenu(), null, 'Esc 没收起菜单');
+    hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
+    assert.ok(ctxMenu(), '菜单没再打开');
+    w.document.body.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }));
+    assert.strictEqual(ctxMenu(), null, '点别处没收起菜单');
+  });
+
+  await test('静态：刻度选择器、右键监听、菜单与总线样式都在', function () {
+    assert.ok(/id="hdl-wave-unit"/.test(PANEL_HTML), '面板里没有刻度单位选择器');
+    assert.ok(/addEventListener\('contextmenu', onWaveContextMenu\)/.test(HDL_SRC), '没绑 contextmenu');
+    ['.hdl-wave-menu', '.hdl-wave-busval', '.hdl-wave-analog', '.hdl-wave-tick-label', '.hdl-wave-unit']
+      .forEach(function (cls) { assert.ok(CSS.indexOf(cls) >= 0, 'app.css 缺 ' + cls); });
+  });
+
   await test('复制：波形能出透明 SVG（无白底），电路图没有 paper 时老实返回 null', function () {
     const str = hdl.waveMarkup();
     assert.ok(str && str.indexOf('<svg') >= 0, '波形没生成 SVG');
@@ -937,6 +1511,116 @@ function test(name, fn) {
     const before = dw.SF.hdl._state();
     assert.ok(before && before.status, '状态快照异常');
     assert.strictEqual(dw.document.querySelectorAll('#hdl-panel iframe').length, 0, '面板里又冒出 iframe');
+  });
+
+
+  /* ---------------------- 名字列分隔线与配色 ---------------------- */
+
+  const seedWave = function () {
+    hdl.show('wave');
+    hdl.clearWave();
+    hdl.resetWaveView();
+    w.__vals = { i0: [0], d0: [0], d1: [0], d2: [0], d3: [0] };
+    for (let t = 0; t < 13; t += 1) {
+      w.__vals = { i0: [t % 2], d0: [t & 1], d1: [(t >> 1) & 1], d2: [(t >> 2) & 1], d3: [(t >> 3) & 1] };
+      hdl.step();
+    }
+  };
+  const splitEl = function () { return $('hdl-wave').querySelector('svg .hdl-wave-split'); };
+  const splitHit = function () { return $('hdl-wave').querySelector('svg .hdl-wave-split-hit'); };
+  const firstPathX = function () {
+    const path = $('hdl-wave').querySelector('svg .hdl-wave-path');
+    assert.ok(path, '没画出位道');
+    const m = (path.getAttribute('d') || '').match(/M(-?\d+(?:\.\d+)?)/);
+    assert.ok(m, '位道路径没有起点：' + path.getAttribute('d').slice(0, 40));
+    return Number(m[1]);
+  };
+
+  await test('名字列分隔：标签有裁剪、分隔线画在列宽处、波形从列宽之后起画', function () {
+    resetLaneOpts();
+    seedWave();
+    hdl.setWaveLabelWidth(78);
+    const clip = $('hdl-wave').querySelector('#hdl-wave-labelclip rect');
+    assert.ok(clip, '标签没有 clipPath，名字会溢到波形上');
+    assert.strictEqual(Number(clip.getAttribute('width')), 70, '裁剪宽度应是列宽减 8：' + clip.getAttribute('width'));
+    const label = $('hdl-wave').querySelector('svg .hdl-wave-label');
+    assert.ok(label, '没有标签节点');
+    assert.strictEqual(label.getAttribute('clip-path'), 'url(#hdl-wave-labelclip)', '标签没挂裁剪');
+    const split = splitEl();
+    assert.ok(split, '没有分隔线');
+    assert.strictEqual(Number(split.getAttribute('x1')), 78, '分隔线不在列宽处：' + split.getAttribute('x1'));
+    assert.ok(splitHit(), '分隔线没有可拖的命中区');
+    assert.strictEqual(firstPathX(), 78, '波形没从列宽之后起画：' + firstPathX());
+  });
+
+  await test('名字列分隔：拖分隔线改列宽 → 立即重画 → 记进设置，并夹在 52–320', function () {
+    const host = $('hdl-wave');
+    const drag = function (x0, x1) {
+      splitHit().dispatchEvent(new w.MouseEvent('pointerdown', { button: 0, clientX: x0, clientY: 40, bubbles: true, cancelable: true }));
+      host.dispatchEvent(new w.MouseEvent('pointermove', { button: 0, clientX: x1, clientY: 40, bubbles: true, cancelable: true }));
+      host.dispatchEvent(new w.MouseEvent('pointerup', { button: 0, clientX: x1, clientY: 40, bubbles: true, cancelable: true }));
+    };
+    hdl.setWaveLabelWidth(78);
+    hdl.show('wave');
+    drag(78, 148);
+    assert.strictEqual(hdl.waveLabelWidth(), 148, '拖完宽度不对：' + hdl.waveLabelWidth());
+    assert.strictEqual(Number(splitEl().getAttribute('x1')), 148, '重画后分隔线没跟着走');
+    assert.strictEqual(firstPathX(), 148, '重画后波形没从新列宽起画：' + firstPathX());
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    assert.strictEqual(saved.waveLabelW, 148, '列宽没落盘：' + JSON.stringify(saved.waveLabelW));
+    drag(148, -900);
+    assert.strictEqual(hdl.waveLabelWidth(), 52, '往左拖过头没夹到 52：' + hdl.waveLabelWidth());
+    drag(52, 4000);
+    assert.strictEqual(hdl.waveLabelWidth(), 320, '往右拖过头没夹到 320：' + hdl.waveLabelWidth());
+    assert.strictEqual($('hdl-wave').querySelectorAll('svg').length, 1, '拖拽在宿主里堆了多个 svg');
+  });
+
+  await test('名字列分隔：双击分隔线回到默认 78，且不会顺手把视窗也重置', function () {
+    const host = $('hdl-wave');
+    hdl.setWaveLabelWidth(200);
+    hdl.setWaveView(0, 5);
+    assert.strictEqual(hdl.waveZoomed(), true, '前置条件：先缩放');
+    splitHit().dispatchEvent(new w.MouseEvent('dblclick', { button: 0, clientX: 200, clientY: 40, bubbles: true, cancelable: true }));
+    assert.strictEqual(hdl.waveLabelWidth(), 78, '双击没回到默认宽度：' + hdl.waveLabelWidth());
+    assert.strictEqual(hdl.waveZoomed(), true, '双击分隔线把视窗也重置了');
+    hdl.resetWaveView();
+  });
+
+  await test('配色：默认跟随主题，切换后写 CSS 变量、同步工具栏并落盘', function () {
+    const host = $('hdl-wave');
+    hdl.setWavePalette('classic');
+    assert.strictEqual(hdl.wavePalette(), 'classic', '默认配色不是经典');
+    assert.strictEqual(host.style.getPropertyValue('--wv-bit').trim(), 'var(--accent)', '经典配色的位道没跟随主题：' + host.style.getPropertyValue('--wv-bit'));
+    assert.strictEqual(host.style.getPropertyValue('--wv-analog').trim(), 'var(--term-blue)', '经典配色的模拟道没跟随主题');
+    assert.ok(hdl.setWavePalette('neon'), '切到霓虹失败');
+    assert.strictEqual(host.style.getPropertyValue('--wv-bit').trim(), '#31d0ff', '切换后 CSS 变量没更新：' + host.style.getPropertyValue('--wv-bit'));
+    assert.strictEqual($('hdl-wave-scheme').value, 'neon', '工具栏下拉没跟着变：' + $('hdl-wave-scheme').value);
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    assert.strictEqual(saved.wavePalette, 'neon', '配色没落盘：' + JSON.stringify(saved.wavePalette));
+    assert.strictEqual(hdl.setWavePalette('neon'), false, '重复设置同一套应该返回 false');
+    assert.strictEqual(hdl.setWavePalette('nope'), true, '非法名字应回落到 classic');
+    assert.strictEqual(hdl.wavePalette(), 'classic', '非法名字没回落');
+  });
+
+  await test('配色：工具栏下拉能切，右键菜单里也有一组「配色：」并标出当前项', function () {
+    const sel = $('hdl-wave-scheme');
+    sel.value = 'forest';
+    sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual(hdl.wavePalette(), 'forest', '下拉没切换配色：' + hdl.wavePalette());
+    assert.strictEqual($('hdl-wave').style.getPropertyValue('--wv-bus').trim(), '#e6c86e', '林间配色的总线色不对');
+
+    const host = $('hdl-wave');
+    host.dispatchEvent(new w.MouseEvent('contextmenu', { clientX: 200, clientY: laneY(1), bubbles: true, cancelable: true }));
+    const paletteItems = menuItems().filter(function (b) { return /^配色：/.test(b.textContent); });
+    assert.strictEqual(paletteItems.length, 4, '菜单里的配色项不是 4 个：' + paletteItems.map(function (b) { return b.textContent; }).join(','));
+    const checked = paletteItems.filter(function (b) { return b.getAttribute('aria-checked') === 'true'; });
+    assert.strictEqual(checked.length, 1, '没有恰好一项标为当前配色：' + checked.length);
+    assert.ok(/林间/.test(checked[0].textContent), '当前项不是林间：' + checked[0].textContent);
+    const neonItem = paletteItems.filter(function (b) { return /霓虹/.test(b.textContent); })[0];
+    neonItem.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    assert.strictEqual(hdl.wavePalette(), 'neon', '点菜单没换成霓虹：' + hdl.wavePalette());
+    assert.strictEqual(ctxMenu(), null, '选完菜单没收起来');
+    hdl.setWavePalette('classic');
   });
 
   console.log('\n通过 ' + passed + '，失败 ' + failed);

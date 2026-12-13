@@ -562,17 +562,17 @@
       <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL View">
         <div class="hdl-head">
           <div class="hdl-tabs" role="tablist" aria-label="HDL View">
-            <button type="button" class="hdl-tab is-active" data-hdl-tab="code" role="tab" aria-selected="true" title="在这里写 Verilog／SystemVerilog，本地 Yosys 综合">Verilog 代码</button>
+            <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="HDL 工程：加入源文件、综合、生成 filelist">工程</button>
             <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
             <button type="button" class="hdl-tab" data-hdl-tab="wave" role="tab" aria-selected="false" title="仿真跑起来后，把顶层输入／输出的电平按拍画成波形">波形图</button>
           </div>
-          <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="载入一段示例代码">
+          <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="把一段示例当作工程里的源文件载入">
             <option value="">示例…</option>
           </select>
           <div class="hdl-menu-wrap">
             <button type="button" id="hdl-settings" class="hdl-btn" title="设置：自动综合、波形点数、波形是否含输入引脚" aria-haspopup="true" aria-expanded="false">⚙</button>
             <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL View 设置">
-              <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">改完停顿 0.9 秒自动跑</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">文件一变就重跑 Yosys（默认关，点按钮才综合）</span></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-clock" checked> 自动打时钟<span class="hdl-check-hint">每拍翻一次 clk，一拍记一行波形</span></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 波形含输入引脚<span class="hdl-check-hint">关掉只看输出</span></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-trace"> 视图事件记录<span class="hdl-check-hint">在电路图底部记下「谁动了视图」，排查用</span></label>
@@ -580,16 +580,24 @@
               <label class="hdl-field">每拍间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
             </div>
           </div>
-          <button type="button" id="hdl-reset" class="hdl-btn" title="清空编辑器">↺</button>
+          <button type="button" id="hdl-reset" class="hdl-btn" title="清空工程">↺</button>
         </div>
         <div class="hdl-stage">
-          <div id="hdl-pane-code" class="hdl-pane hdl-pane-code">
+          <div id="hdl-pane-project" class="hdl-pane hdl-pane-project">
             <div class="hdl-code-bar">
-              <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合并开始仿真（Ctrl+Enter）">综合并仿真</button>
+              <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合工程里列出的源文件并开始仿真（Ctrl+Enter）">综合并仿真</button>
               <input id="hdl-top" class="hdl-top" type="text" spellcheck="false" autocomplete="off" placeholder="顶层模块（留空自动）" title="顶层模块名，留空则由 Yosys 自动挑选">
-              <span class="hdl-hint">写完点「综合并仿真」；设置里可开自动</span>
+              <button type="button" id="hdl-filelist" class="hdl-btn" title="把工程的源文件清单写成工作区根目录的 hdl-filelist.f（yosys -f 可直接读）">生成 filelist</button>
+              <select id="hdl-device" class="hdl-device" title="综合目标：通用单元（$add/$dff，图可读性最好）或 Xilinx 7 系列原语（LUT6/FDRE/CARRY4，面积真实）">
+                <option value="generic">通用单元</option>
+                <option value="xc7">Xilinx 7 系列</option>
+              </select>
             </div>
-            <textarea id="hdl-code" class="hdl-code" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Verilog 源码"></textarea>
+            <ul id="hdl-proj-files" class="hdl-proj-files" aria-label="HDL 工程源文件"></ul>
+            <div id="hdl-proj-empty" class="hdl-proj-empty">
+              工程里还没有源文件。在左侧文件树里右键 <code>.v</code>／<code>.sv</code> 选「加入 HDL View 工程」，或用上面的「示例…」直接载入一段。
+            </div>
+            <div class="hdl-hint hdl-proj-hint">综合只读这里列出的文件；include 的搜索目录与 filelist 都照这份清单来。</div>
             <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
               <span class="hdl-dot" aria-hidden="true"></span>
               <span id="hdl-status-text" class="hdl-status-text">就绪</span>
@@ -616,9 +624,26 @@
               <button type="button" id="hdl-wave-clear" class="hdl-btn" title="清空已记录的波形">清空</button>
               <button type="button" id="hdl-wave-fit" class="hdl-btn" title="回到全览（双击波形也行）">全览</button>
               <button type="button" id="hdl-wave-copy" class="hdl-btn" title="把当前视窗里的波形复制成图片（PNG，透明背景）">复制波形</button>
-              <span id="hdl-wave-hint" class="hdl-hint">滚轮横向缩放、拖拽框选放大、双击回全览</span>
+              <label class="hdl-wave-unit-wrap" title="横轴单位：拍 = clk 上升沿计数，ms / s 按「设置 → 节拍」换算成时间">
+                <span class="hdl-wave-unit-label">刻度</span>
+                <select id="hdl-wave-unit" class="hdl-wave-unit">
+                  <option value="cycle">拍</option>
+                  <option value="ms">ms</option>
+                  <option value="s">s</option>
+                </select>
+              </label>
+              <label class="hdl-wave-unit-wrap" title="波形配色方案（也会记在设置里，下次打开还用它）">
+        <span class="hdl-wave-unit-label">配色</span>
+        <select id="hdl-wave-scheme" class="hdl-wave-unit">
+          <option value="classic">经典</option>
+          <option value="neon">霓虹</option>
+          <option value="forest">林间</option>
+          <option value="mono">单色</option>
+        </select>
+      </label>
+      <span id="hdl-wave-hint" class="hdl-hint">滚轮缩放、拖框放大、双击回全览 · 拖中间分隔线改名字列宽 · 右键设总线/进制/模拟</span>
             </div>
-            <div id="hdl-wave" class="hdl-wave" aria-label="波形图"></div>
+            <div id="hdl-wave" class="hdl-wave" aria-label="波形图" data-own-context-menu="1"></div>
           </div>
         </div>
       </section>
@@ -1681,11 +1706,16 @@
     <table class="help-table help-keys">
       <tr><td><kbd class="help-kbd">Ctrl + S</kbd></td><td>保存当前文档</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + W</kbd></td><td>关闭当前标签</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + F</kbd></td><td>查找：先选中文字再按，会直接带着选中的词搜</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + H</kbd></td><td>替换：支持正则与 <code>$1</code> 分组；渲染视图会自动切到源码视图并把词带过去</td></tr>
+      <tr><td><kbd class="help-kbd">F3</kbd> / <kbd class="help-kbd">Shift + F3</kbd></td><td>下一个 / 上一个匹配</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + C / W / R</kbd></td><td>查找面板：区分大小写 / 全字匹配 / 正则</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + Z</kbd></td><td>撤销（焦点在画布/侧栏时撤销图谱删除；编辑器内为文字撤销）</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + 0</kbd></td><td>重置编辑区缩放</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + =</kbd> / <kbd class="help-kbd">Ctrl + −</kbd></td><td>放大 / 缩小编辑区字号</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + 滚轮</kbd></td><td>缩放编辑区（界面框架不变）</td></tr>
       <tr><td><kbd class="help-kbd">/</kbd></td><td>在正文新行输入，调出命令面板</td></tr>
+      <tr><td><kbd class="help-kbd">Ctrl + E</kbd></td><td>视图：渲染 ↔ 源码一键互换（并排视图按一次回到渲染）</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + B</kbd></td><td>加粗（渲染 / 源码 / 并排视图）</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + I</kbd></td><td>斜体</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + U</kbd></td><td>下划线</td></tr>
@@ -1726,7 +1756,7 @@
       <tr><td>分组</td><td>固定 6 组 16 面板：导航 / 数据 / 编辑区 / 终端 / 工具 / 资源；拖标签可分栏或换组。</td></tr>
       <tr><td>调整</td><td>拖 sash 调整列宽行高（视觉 4px、命中 8px）；组标题栏可最大化 / 浮动（浮窗 ≤3 个）。</td></tr>
       <tr><td>浮窗</td><td>浮窗四边距视口 ≥8px；关闭用标题栏右侧 hover 出现的 ×，或右键标题栏「关闭此浮动组」（标签上的 × 已移除以免误触）。</td></tr>
-      <tr><td>预设</td><td>写作 / 校对 / 编码三套预设，切换保留 17 面板；<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置。</td></tr>
+      <tr><td>预设</td><td>六套预设，切换保留 17 面板：<b>写作</b>（文件 / 术语 / AI）·<b>校对</b>（大纲 / 标注）·<b>编码</b>（文件 / 寄存器 / Git）·<b>硬件开发</b>（AI + ZiroEDA + Git 同屏）·<b>RTL 设计</b>（AI / 编辑区 / HDL View / 图谱）·<b>波形验证</b>（HDL 波形 + 寄存器，右列加宽）。入口：停靠工具条「预设 ▾」。<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置为写作。</td></tr>
       <tr><td>持久化</td><td>布局（schema v7）与关闭态自动保存；重载恢复；<kbd class="help-kbd">Ctrl + Alt + 0</kbd> 退出并把 17 个面板还原到经典侧栏/底部终端。</td></tr>
     </table>
   </div>

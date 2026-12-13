@@ -229,6 +229,7 @@ window.SF.pdf = (function () {
     var inst = {
       kind: 'pdf',
       el: root,
+      canReplace: false,      // PDF 只读
       /* 仅在 search() 因文本未提取完而先返回 0/-1 时补发一次。 */
       onResultsChanged: null,
       destroy: destroy,
@@ -237,6 +238,14 @@ window.SF.pdf = (function () {
       prev: prev,
       clear: clear,
       focus: focus,
+      /* 划词在文本层里选，Ctrl+F 时把它当成查询词 */
+      selection: function () {
+        try {
+          var sel = window.getSelection();
+          if (sel && sel.rangeCount && !sel.isCollapsed && root.contains(sel.anchorNode)) return sel.toString();
+        } catch (err) { /* ignore */ }
+        return '';
+      },
       /* 供大纲书签跳页与页码联动使用（两处都按 1-based 页码，与 UI 页码框一致）。 */
       goToPage: goToPage,
       getPage: function () { return state.currentPage + 1; },

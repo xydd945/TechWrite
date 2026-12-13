@@ -51,6 +51,8 @@
     hoverWord: '',
     hoverX: 0,
     hoverY: 0,
+    hoverKeep: false,
+    files: [],
   };
 
   function invoke(cmd, args) {
@@ -141,6 +143,19 @@
     e.source.setSelectionRange(offset, offset);
     var lh = parseFloat(getComputedStyle(e.source).lineHeight) || 20;
     e.source.scrollTop = Math.max(0, (line - 1) * lh - e.source.clientHeight / 2);
+  }
+
+  /* 跨文件跳转：先把目标文件打开（app.js 的 openDocByPath），再定位到行列。
+     打开是异步的，所以等它 resolve 之后再落到本文件的光标上。 */
+  function reveal(path, line, col) {
+    var here = state.path;
+    if (!path || samePath(path, here)) { gotoLine(line, col); return Promise.resolve(); }
+    var acts = window.SF && window.SF.appActions;
+    if (!acts || typeof acts.openDocByPath !== 'function') return Promise.resolve();
+    return Promise.resolve(acts.openDocByPath(path)).then(function () {
+      // 打开的可能是同一个 tab 的另一份内容，下一拍再定位
+      setTimeout(function () { gotoLine(line, col); }, 60);
+    }, function () {});
   }
 
   /* ---------- 渲染 ---------- */
@@ -260,7 +275,15 @@
     }
     var seq = (state.seq += 1);
     state.running = true;
-    invoke('slang_lint', { path: path, content: text }).then(function (diags) {
+    companions(path).then(function (others) {
+      if (seq !== state.seq) return null;
+      /* 工程文件（含当前文件）留一份给模块/声明索引，跨文件跳转靠它 */
+      state.files = [{ path: path, text: text }].concat(others.map(function (o) {
+        return { path: o.path, text: o.content };
+      }));
+      return invoke('slang_lint', { path: path, content: text, others: others });
+    }).then(function (diags) {
+      if (diags === null) return;
       if (seq !== state.seq) return;
       state.running = false;
       state.error = '';
@@ -274,6 +297,31 @@
       state.error = '无法运行 slang：' + (err && err.message ? err.message : String(err));
       render();
     });
+  }
+
+  /* 同一份源码既是综合的输入，也是语言服务的输入：不把工程里其它文件一起
+     交给 slang，本文件里例化的模块就全成了 unknown module。 */
+  var OTHERS_MAX = 40;
+  var OTHERS_BYTES = 256 * 1024;
+  function samePath(a, b) {
+    var n = function (p) { return String(p || '').replace(/\//g, '\\').toLowerCase(); };
+    return n(a) === n(b);
+  }
+  function companions(path) {
+    var hdl = window.SF && window.SF.hdl;
+    if (!hdl || typeof hdl.sources !== 'function') return Promise.resolve([]);
+    return hdl.sources().then(function (list) {
+      var out = [];
+      (list || []).some(function (f) {
+        if (out.length >= OTHERS_MAX) return true;
+        if (!f || !f.path || typeof f.text !== 'string') return false;
+        if (samePath(f.path, path)) return false;
+        if (f.text.length > OTHERS_BYTES) return false;
+        out.push({ path: f.path, content: f.text });
+        return false;
+      });
+      return out;
+    }, function () { return []; });
   }
 
   function loadSymbols(path, text) {
@@ -606,18 +654,99 @@
     var use = new RegExp('(^|[^A-Za-z0-9_$])' + esc + '([^A-Za-z0-9_$]|$)');
     var typeDecl = new RegExp('^\\s*[A-Za-z_][A-Za-z0-9_$]*(?:\\s*::\\s*[A-Za-z_][A-Za-z0-9_$]*)*(?:\\s*\\[[^\\]]*\\])*\\s+' + esc + '\\s*(?:=|;|,|\\[)');
     var braceDecl = new RegExp('^\\s*\\}\\s*' + esc + '\\s*;');
+    /* 例化：Type inst_name(  —— 端口写在小括号里，跳转要靠这一条才认得出实例名 */
+    var instDecl = new RegExp('^\\s*[A-Za-z_][A-Za-z0-9_$]*\\s+' + esc + '\\s*\\(');
     for (var i = 0; i < lines.length; i += 1) {
       var ln = lines[i];
       if (/^\s*\/\//.test(ln)) continue;
       if (/^\s*assign\b/.test(ln)) continue;
       if (!use.test(ln)) continue;
-      if (!(typeDecl.test(ln) || braceDecl.test(ln) || DECL_KW.test(ln))) continue;
+      if (!(typeDecl.test(ln) || braceDecl.test(ln) || instDecl.test(ln) || DECL_KW.test(ln))) continue;
       var doc = docAbove(lines, i);
       if (!doc.length) {
         var tail = /\/\/\s*(.+)$/.exec(ln);
         if (tail) doc = [tail[1].trim()];
       }
       return { line: i + 1, text: ln.trim().replace(/\s+/g, ' '), doc: doc };
+    }
+    return null;
+  }
+
+  /* ---------- 工程内的模块与声明索引（跨文件跳转用） ---------- */
+  /* slang 的 AST JSON 不带行列，所以模块定义在 JS 侧按源码扫一遍：
+     module 头给名字/行/端口，声明则复用 declOf 的形状匹配。 */
+  function parsePorts(header) {
+    var out = [];
+    /* 按方向关键字切段：一段里的标识符才是这一组的端口名，
+       否则 `input logic a, output logic y` 会把下一个 output 当成名字。 */
+    var re = /\b(input|output|inout)\b((?:(?!\b(?:input|output|inout)\b)[^;])*)/g;
+    var m;
+    while ((m = re.exec(header))) {
+      var dir = m[1];
+      var rest = String(m[2] || '').replace(/\[[^\]]*\]/g, ' ').replace(/[()]/g, ' ');
+      var names = rest.match(/[A-Za-z_][A-Za-z0-9_$]*/g) || [];
+      for (var i = 0; i < names.length; i += 1) {
+        if (/^(logic|wire|reg|bit|byte|int|integer|signed|unsigned|tri|var|const|shortint|longint|string|real|time|realtime)$/.test(names[i])) continue;
+        out.push({ dir: dir, name: names[i] });
+      }
+    }
+    return out;
+  }
+
+  function indexModules(files) {
+    var map = {};
+    for (var f = 0; f < files.length; f += 1) {
+      var file = files[f];
+      if (!file || !file.text) continue;
+      var re = /^[ \t]*(?:module|macromodule)[ \t]+([A-Za-z_][A-Za-z0-9_$]*)([^;]*);/gm;
+      var m;
+      while ((m = re.exec(file.text))) {
+        var name = m[1];
+        if (map[name]) continue; // 同名重复定义：slang 会报错，这里取第一个
+        var before = file.text.slice(0, m.index);
+        map[name] = {
+          name: name,
+          path: file.path || '',
+          line: before.split('\n').length,
+          col: m[0].length - m[0].replace(/^\s*/, '').length + 1,
+          ports: parsePorts(m[2] || ''),
+        };
+      }
+    }
+    return map;
+  }
+
+  var modCache = { key: '', map: {} };
+  function moduleIndex() {
+    var files = state.files.length ? state.files : currentFiles();
+    var key = files.map(function (f) { return f.path + ':' + (f.text ? f.text.length : 0); }).join('|');
+    if (key !== modCache.key) {
+      modCache = { key: key, map: indexModules(files) };
+    }
+    return modCache.map;
+  }
+
+  /* 还没跑过检查（state.files 为空）时，至少用打开着的那一个文件建索引 */
+  function currentFiles() {
+    var e = els();
+    var text = e.source ? e.source.value : '';
+    if (!state.path && !text) return [];
+    return [{ path: state.path, text: text }];
+  }
+
+  function moduleDef(name) {
+    if (!name) return null;
+    var map = moduleIndex();
+    return map[name] || null;
+  }
+
+  /* 别的文件里有没有这个信号的声明（跨文件跳转的兜底） */
+  function findDeclElsewhere(name) {
+    for (var i = 0; i < state.files.length; i += 1) {
+      var f = state.files[i];
+      if (!f || !f.text || samePath(f.path, state.path)) continue;
+      var d = declOf(name, f.text);
+      if (d) return { path: f.path, line: d.line, col: 1 };
     }
     return null;
   }
@@ -629,24 +758,73 @@
       if (list[i] && list[i].name === name) { sym = list[i]; break; }
     }
     var decl = declOf(name, text);
-    if (!sym && !decl) return null;
+    var mod = moduleDef(name);
+    var elsewhere = (!decl && !mod) ? findDeclElsewhere(name) : null;
+    if (!sym && !decl && !mod && !elsewhere) return null;
+    /* 光标停在例化名上（sub u_sub(...)）：按实例给信息，跳转仍落到模块定义 */
+    if (!mod && decl) {
+      var m = /^([A-Za-z_][A-Za-z0-9_$]*)\s+([A-Za-z_][A-Za-z0-9_$]*)/.exec(decl.text);
+      if (m && m[2] === name) {
+        var owner = moduleDef(m[1]);
+        if (owner) {
+          return {
+            name: name, kind: 'Instance', ty: m[1], decl: decl, inst: owner,
+            def: { path: owner.path, line: owner.line, col: owner.col },
+          };
+        }
+      }
+    }
     var kind = sym ? sym.kind : (decl ? kindFromDecl(decl.text) : 'Identifier');
-    return { name: name, kind: kind, ty: sym ? (sym.ty || '') : '', decl: decl };
+    if (mod) {
+      return {
+        name: name, kind: 'Module', ty: '', decl: decl, mod: mod,
+        def: { path: mod.path, line: mod.line, col: mod.col },
+      };
+    }
+    var def = { path: state.path, line: decl ? decl.line : 0, col: 1 };
+    if (!decl && elsewhere) def = elsewhere;
+    return { name: name, kind: kind, ty: sym ? (sym.ty || '') : '', decl: decl, def: def };
   }
 
   function hoverHtml(info) {
     var code = info.decl ? info.decl.text : (info.ty ? info.ty + ' ' + info.name : info.name);
+    if (info.mod) {
+      var p = info.mod.ports || [];
+      code = p.length
+        ? p.slice(0, 8).map(function (x) { return x.dir + ' ' + x.name; }).join(', ') +
+          (p.length > 8 ? ' …' : '')
+        : 'module ' + info.mod.name;
+    }
     var color = KIND_COLOR[info.kind] || 'var(--ink-faint)';
     var h = '<div class="slang-hover-head">' +
       '<span class="slang-kind" style="--kc:' + color + '">' + escapeHtml(glyphOf(info.kind)) + '</span>' +
       '<span class="slang-hover-kind">' + escapeHtml(info.kind) + '</span>' +
-      (info.decl ? '<span class="slang-hover-line">第 ' + info.decl.line + ' 行</span>' : '') +
+      (info.mod ? '<span class="slang-hover-line">' + escapeHtml(basename(info.mod.path) + ':' + info.mod.line) + '</span>'
+        : (info.decl ? '<span class="slang-hover-line">第 ' + info.decl.line + ' 行</span>' : '')) +
       '</div>' +
       '<div class="slang-hover-code">' + escapeHtml(code) + '</div>';
+    if (info.mod) {
+      h += '<div class="slang-hover-doc">' + (info.mod.ports ? info.mod.ports.length : 0) + ' 个端口</div>';
+    }
+    if (info.inst) {
+      h += '<div class="slang-hover-doc">实例 · 模块 ' + escapeHtml(info.inst.name) +
+        '（' + escapeHtml(basename(info.inst.path) + ':' + info.inst.line) + '）</div>';
+    }
     if (info.decl && info.decl.doc.length) {
       h += '<div class="slang-hover-doc">' + info.decl.doc.map(escapeHtml).join('<br>') + '</div>';
     }
+    if (info.def && info.def.line) {
+      h += '<div class="slang-hover-foot">' +
+        '<button type="button" class="slang-hover-go" data-path="' + escapeHtml(info.def.path || '') +
+        '" data-line="' + info.def.line + '" data-col="' + (info.def.col || 1) + '">跳转到定义</button>' +
+        '<span class="slang-hover-hint">Alt+点击</span></div>';
+    }
     return h;
+  }
+
+  function basename(p) {
+    if (window.SF && typeof SF.basename === 'function') return SF.basename(p);
+    return String(p || '').replace(/^.*[\\/]/, '');
   }
 
   function ensureHover() {
@@ -655,6 +833,16 @@
     node = document.createElement('div');
     node.id = 'slang-hover';
     node.className = 'slang-hover hidden';
+    node.addEventListener('mouseenter', function () { state.hoverKeep = true; });
+    node.addEventListener('mouseleave', function () { state.hoverKeep = false; hideHover(); });
+    node.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.slang-hover-go') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      hideHover();
+      reveal(btn.getAttribute('data-path'), parseInt(btn.getAttribute('data-line'), 10),
+        parseInt(btn.getAttribute('data-col'), 10));
+    });
     document.body.appendChild(node);
     return node;
   }
@@ -713,8 +901,22 @@
     var e = els();
     if (!e.source) return;
     e.source.addEventListener('mousemove', onHoverMove);
-    e.source.addEventListener('mouseleave', hideHover);
+    /* 鼠标移向提示卡时不要立刻关掉，留一点余量让用户点到「跳转到定义」 */
+    e.source.addEventListener('mouseleave', function () {
+      setTimeout(function () { if (!state.hoverKeep) hideHover(); }, 160);
+    });
     e.source.addEventListener('mousedown', hideHover);
+    /* Alt+点击标识符 = 跳到定义（VS Code 的 Ctrl+点击在 Here 上留给多光标） */
+    e.source.addEventListener('click', function (ev) {
+      if (!ev.altKey) return;
+      var pos = posFromPoint(e.source, ev.clientX, ev.clientY);
+      if (pos < 0) return;
+      var name = wordAt(e.source.value, pos) || wordAt(e.source.value, pos - 1);
+      if (!name) return;
+      ev.preventDefault();
+      var info = hoverInfo(name, e.source.value);
+      if (info && info.def && info.def.line) reveal(info.def.path, info.def.line, info.def.col);
+    });
     e.source.addEventListener('keydown', function (ev) {
       if (popupVisible()) {
         if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSel(1); return; }
@@ -774,6 +976,22 @@
     suggest: openSuggest,
     hover: showHoverAt,
     hideHover: hideHover,
+    reveal: reveal,
+    /* 测试与菜单用：按名字拿定义位置（模块跨文件、信号就地/跨文件兜底） */
+    definition: function (name) {
+      var info = hoverInfo(name, (els().source || {}).value || '');
+      return info && info.def ? info.def : null;
+    },
+    modules: function () { return Object.keys(moduleIndex()); },
+    /* 测试缝：直接喂一份「工程文件」清单，免得起 slang */
+    _setFiles: function (list) {
+      state.files = (list || []).map(function (f) { return { path: f.path, text: f.text }; });
+      modCache.key = '';
+    },
+    _hoverHtml: function (name) {
+      var info = hoverInfo(name, (els().source || {}).value || '');
+      return info ? hoverHtml(info) : '';
+    },
     diagnostics: function () { return state.diags.slice(); },
     symbols: function () { return state.symbols.slice(); },
     showProblems: showPanel,
