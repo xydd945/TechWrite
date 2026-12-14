@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.42.2';
+  var appVersionLabel = 'v1.42.3';
 
   function loadAppVersion() {
     if (!api.available) return;

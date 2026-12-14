@@ -24,6 +24,7 @@ window.SF.terminal = (function () {
     themeObserver: null,
     rectObserver: null,
     fitTimer: 0,
+    fitPending: false,
     dock: 'bottom',
     floating: null
   };
@@ -592,8 +593,17 @@ window.SF.terminal = (function () {
     } catch (err) {}
   }
 
+  /* 拖分隔条 / 拖面板标签期间，容器每帧都在变宽高：若照常每 16ms fit 一次，
+     xterm 的 resize + WebGL viewport 会跟着高频重排，WebView2 合成器偶发整块黑屏
+     （事件日志里是 msedge.dll 的 0x80000003 断言崩溃：壳还在、画面没了）。
+     拖动中只记待办，松手后由 sf:sash-drag-end / pointerup 统一补一次。 */
+  function layoutDragging() {
+    var cl = document.body && document.body.classList;
+    return !!(cl && (cl.contains('sash-dragging') || cl.contains('dock-dragging')));
+  }
   function scheduleFit() {
-    if (state.fitTimer) { window.clearTimeout(state.fitTimer); }
+    if (state.fitTimer) { window.clearTimeout(state.fitTimer); state.fitTimer = 0; }
+    if (layoutDragging()) { state.fitPending = true; return; }
     /* 双帧：dockview 先改容器、xterm 再按最终盒模型 fit，避免量到中间态 */
     state.fitTimer = window.setTimeout(function () {
       state.fitTimer = 0;
@@ -1835,6 +1845,13 @@ window.SF.terminal = (function () {
       scheduleFit();
       window.setTimeout(scheduleFit, 150);
     });
+    /* 拖标签（dock-dragging）没有专门的结束事件：松手后延 60ms 再补 fit，
+       那时 dockview 已把 body 上的类移除，不会又落回「拖动中」分支。 */
+    document.addEventListener('pointerup', function () {
+      if (!state.fitPending) return;
+      state.fitPending = false;
+      window.setTimeout(scheduleFit, 60);
+    }, true);
     document.addEventListener('sf:panels-changed', function () { scheduleFit(); });
     window.addEventListener('focus', function () { scheduleFit(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleFit(); });

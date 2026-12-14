@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2026-12-14 · 1.42.3（修复）
+
+拖动面板标签或分隔条时，终端区域有时整块黑掉、只能重启应用。原因是拖动全程容器每帧都在变宽高，终端跟着每 16ms 重排一次（xterm resize + WebGL viewport），WebView2 渲染进程被这种高频重排拖进 Chromium 内部断言——Windows 事件日志里是 `msedge.dll` / `TechWriter.exe` 的异常代码 `0x80000003`，壳还活着、画面没了。现在拖动期间只记一次待办，松手后统一补一次 fit。
+
+### 本版条目
+
+- `ui/js/terminal.js`：`scheduleFit()` 在 `body.sash-dragging` / `body.dock-dragging` 期间短路，只置 `state.fitPending`；新增 `layoutDragging()` 判定；`pointerup` 捕获阶段兜底，松手 60ms 后补一次 fit（拖标签没有专门的结束事件）
+- `tools/test-terminal-layout.js`：新增「拖动分隔条 / 面板标签期间不排 fit，松手后补一次（WebView2 黑屏回归）」静态断言，套件 21 项
 ## 2026-12-14 · 1.42.2（功能）
 
 Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 `UU`、`DU`、`AA` 这些状态时，侧栏顶部直接出现冲突卡片，逐文件列出「我们 (:2)」与「他们 (:3)」两侧内容，四个动作（用我们的 / 用他们的 / 两者都保留 / 删除文件）落地后自动 `git add`，全部处理完点「继续」就完成这次合并；不想继续就「中止」，回到动手前的 HEAD。以前这里只有一句「请先在终端中解决冲突后再继续」。

@@ -56,6 +56,15 @@ function functionBody(name) {
 
 /* ------------------------------ 既有断言 ------------------------------ */
 
+test('拖动分隔条 / 面板标签期间不排 fit，松手后补一次（WebView2 黑屏回归）', function () {
+  assert.ok(/function layoutDragging\(\)/.test(terminal), '缺 layoutDragging 判定');
+  assert.ok(/sash-dragging/.test(terminal) && /dock-dragging/.test(terminal), '拖动类名未覆盖');
+  assert.ok(/if \(layoutDragging\(\)\) \{ state\.fitPending = true; return; \}/.test(terminal),
+    'scheduleFit 未在拖动中短路（会每帧 fit，触发合成器崩溃）');
+  assert.ok(/addEventListener\('pointerup'/.test(terminal), '缺 pointerup 兜底补 fit');
+  assert.ok(/sf:sash-drag-end/.test(terminal), '缺松手后的 sash 补 fit');
+});
+
 test('resize 后按原位置同步滚动条（贴底保持贴底，否则回到原行）', function () {
   const body = functionBody('fitEntry');
   assert.ok(/buf\.viewportY\s*>=\s*buf\.baseY/.test(body), '未判断是否贴底');
