@@ -5,6 +5,7 @@
 //! `-C <repo>` and non-interactive environment variables.
 
 use serde::Serialize;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::State;
@@ -16,6 +17,7 @@ use crate::{canonical_workspace, display_path, AppState};
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const NETWORK_TIMEOUT_SECS: u64 = 120;
 const MAX_DIFF_BYTES: usize = 320_000;
+const MAX_CONFLICT_BYTES: usize = 120_000;
 
 #[derive(Debug)]
 struct GitResult {
@@ -386,8 +388,12 @@ pub async fn git_status(state: State<'_, AppState>) -> Result<Vec<StatusEntry>, 
         DEFAULT_TIMEOUT_SECS,
     )
     .await?;
+    Ok(parse_status(&result.stdout))
+}
+
+fn parse_status(stdout: &str) -> Vec<StatusEntry> {
     let mut entries = Vec::new();
-    let parts: Vec<&str> = result.stdout.split('\0').collect();
+    let parts: Vec<&str> = stdout.split('\0').collect();
     let mut index = 0usize;
     while index < parts.len() {
         let part = parts[index];
@@ -428,7 +434,7 @@ pub async fn git_status(state: State<'_, AppState>) -> Result<Vec<StatusEntry>, 
             .then_with(|| a.untracked.cmp(&b.untracked))
             .then_with(|| a.path.cmp(&b.path))
     });
-    Ok(entries)
+    entries
 }
 
 #[tauri::command]
@@ -937,6 +943,393 @@ pub async fn git_clean_check(state: State<'_, AppState>) -> Result<bool, String>
     )
     .await?;
     Ok(result.stdout.trim().is_empty())
+}
+
+/* ---------------- 冲突解决 ---------------- */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictFile {
+    pub path: String,
+    pub code: String,
+    pub kind: String,
+    pub ours: Option<String>,
+    pub theirs: Option<String>,
+    pub base: Option<String>,
+    pub worktree: Option<String>,
+    pub binary: bool,
+    pub truncated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictState {
+    pub active: bool,
+    pub kind: String,
+    pub head_label: String,
+    pub incoming_label: String,
+    pub files: Vec<ConflictFile>,
+}
+
+fn conflict_kind_of_code(code: &str) -> &'static str {
+    match code {
+        "UU" => "both-modified",
+        "AA" => "both-added",
+        "DD" => "both-deleted",
+        "DU" => "deleted-by-us",
+        "UD" => "deleted-by-them",
+        "AU" => "added-by-us",
+        "UA" => "added-by-them",
+        _ => "unknown",
+    }
+}
+
+/// 三方内容 → (可展示文本, 是否二进制, 是否截断)。
+/// 二进制或非法 UTF-8 一律不返回文本：解决时由后端直接写回原始字节，避免任何编码损坏。
+fn blob_field(bytes: Vec<u8>) -> (Option<String>, bool, bool) {
+    if bytes.iter().any(|byte| *byte == 0) {
+        return (None, true, false);
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => {
+            if text.len() > MAX_CONFLICT_BYTES {
+                let mut cut = MAX_CONFLICT_BYTES;
+                while cut > 0 && !text.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                (Some(text[..cut].to_string()), false, true)
+            } else {
+                (Some(text), false, false)
+            }
+        }
+        Err(_) => (None, true, false),
+    }
+}
+
+async fn run_git_bytes(dir: &Path, args: &[&str], timeout_secs: u64) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    no_window(&mut cmd);
+    let output = match timeout(Duration::from_secs(timeout_secs), cmd.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(err)) => return Err(format!("无法运行 git: {err}")),
+        Err(_) => return Err("Git 操作超时。".to_string()),
+    };
+    if !output.status.success() {
+        return Err(git_error(&decode(&output.stderr), &decode(&output.stdout)));
+    }
+    Ok(output.stdout)
+}
+
+async fn git_dir_of(root: &Path) -> Option<PathBuf> {
+    run_git_at(root, &["rev-parse", "--absolute-git-dir"], 10)
+        .await
+        .ok()
+        .map(|result| PathBuf::from(result.stdout.trim()))
+        .filter(|path| !path.as_os_str().is_empty())
+}
+
+/// 当前进行中的多步操作：rebase 优先（rebase 内部也会留下 CHERRY_PICK_HEAD）。
+async fn conflict_kind_now(root: &Path) -> String {
+    let Some(git_dir) = git_dir_of(root).await else {
+        return String::new();
+    };
+    if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
+        return "rebase".to_string();
+    }
+    if git_dir.join("CHERRY_PICK_HEAD").exists() {
+        return "cherry-pick".to_string();
+    }
+    if git_dir.join("MERGE_HEAD").exists() {
+        return "merge".to_string();
+    }
+    if git_dir.join("REVERT_HEAD").exists() {
+        return "revert".to_string();
+    }
+    String::new()
+}
+
+async fn head_label(root: &Path) -> String {
+    if let Ok(result) = run_git_at(root, &["symbolic-ref", "--short", "-q", "HEAD"], 10).await {
+        let name = result.stdout.trim().to_string();
+        if !name.is_empty() {
+            return name;
+        }
+    }
+    run_git_at(root, &["rev-parse", "--short", "HEAD"], 10)
+        .await
+        .map(|result| result.stdout.trim().to_string())
+        .unwrap_or_default()
+}
+
+async fn incoming_label(root: &Path, kind: &str) -> String {
+    let Some(git_dir) = git_dir_of(root).await else {
+        return String::new();
+    };
+    match kind {
+        "merge" => fs::read_to_string(git_dir.join("MERGE_MSG"))
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty())
+                    .map(str::to_string)
+            })
+            .unwrap_or_default(),
+        "rebase" => {
+            let onto = fs::read_to_string(git_dir.join("rebase-merge").join("onto"))
+                .or_else(|_| fs::read_to_string(git_dir.join("rebase-apply").join("onto")))
+                .map(|text| text.trim().chars().take(8).collect::<String>())
+                .unwrap_or_default();
+            let head_name = fs::read_to_string(git_dir.join("rebase-merge").join("head-name"))
+                .map(|text| text.trim().to_string())
+                .unwrap_or_default();
+            if onto.is_empty() {
+                head_name
+            } else {
+                format!("{head_name} → {onto}")
+            }
+        }
+        "cherry-pick" | "revert" => {
+            let head_file = if kind == "cherry-pick" {
+                git_dir.join("CHERRY_PICK_HEAD")
+            } else {
+                git_dir.join("REVERT_HEAD")
+            };
+            let hash = fs::read_to_string(head_file)
+                .map(|text| text.trim().to_string())
+                .unwrap_or_default();
+            if hash.is_empty() {
+                return String::new();
+            }
+            run_git_at(root, &["log", "-1", "--format=%s", &hash], 10)
+                .await
+                .map(|result| result.stdout.trim().to_string())
+                .unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
+#[tauri::command]
+pub async fn git_conflict_state(state: State<'_, AppState>) -> Result<ConflictState, String> {
+    let workspace = canonical_workspace(&state)?;
+    let root = require_root(&workspace).await?;
+    let kind = conflict_kind_now(&root).await;
+    if kind.is_empty() {
+        return Ok(ConflictState {
+            active: false,
+            kind: String::new(),
+            head_label: head_label(&root).await,
+            incoming_label: String::new(),
+            files: Vec::new(),
+        });
+    }
+    let status = run_git_at(
+        &root,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        DEFAULT_TIMEOUT_SECS,
+    )
+    .await?;
+    let mut files = Vec::new();
+    for entry in parse_status(&status.stdout) {
+        if !entry.conflict {
+            continue;
+        }
+        let code = format!("{}{}", entry.index, entry.worktree);
+        let path = entry.path.clone();
+        let ours_raw = run_git_bytes(&root, &["show", &format!(":2:{path}")], 15)
+            .await
+            .ok();
+        let theirs_raw = run_git_bytes(&root, &["show", &format!(":3:{path}")], 15)
+            .await
+            .ok();
+        let base_raw = run_git_bytes(&root, &["show", &format!(":1:{path}")], 15)
+            .await
+            .ok();
+        let mut binary = false;
+        let mut truncated = false;
+        let (ours, ours_binary, ours_trunc) = match ours_raw {
+            Some(bytes) => blob_field(bytes),
+            None => (None, false, false),
+        };
+        let (theirs, theirs_binary, theirs_trunc) = match theirs_raw {
+            Some(bytes) => blob_field(bytes),
+            None => (None, false, false),
+        };
+        let (base, base_binary, base_trunc) = match base_raw {
+            Some(bytes) => blob_field(bytes),
+            None => (None, false, false),
+        };
+        binary |= ours_binary || theirs_binary || base_binary;
+        truncated |= ours_trunc || theirs_trunc || base_trunc;
+        let worktree = match tokio::fs::read(root.join(&path)).await {
+            Ok(bytes) => {
+                let (text, work_binary, work_trunc) = blob_field(bytes);
+                binary |= work_binary;
+                truncated |= work_trunc;
+                text
+            }
+            Err(_) => None,
+        };
+        files.push(ConflictFile {
+            kind: conflict_kind_of_code(&code).to_string(),
+            code,
+            path,
+            ours,
+            theirs,
+            base,
+            worktree,
+            binary,
+            truncated,
+        });
+    }
+    let head_label = head_label(&root).await;
+    let incoming_label = incoming_label(&root, &kind).await;
+    Ok(ConflictState {
+        active: true,
+        kind,
+        head_label,
+        incoming_label,
+        files,
+    })
+}
+
+async fn stage_side(root: &Path, file: &str, stage: u8, full: &Path) -> Result<(), String> {
+    let spec = format!(":{stage}:{file}");
+    match run_git_bytes(root, &["show", &spec], 15).await {
+        Ok(bytes) => {
+            if let Some(parent) = full.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            tokio::fs::write(full, &bytes)
+                .await
+                .map_err(|err| format!("写入 {file} 失败: {err}"))?;
+            run_git_at(root, &["add", "-A", "--", file], DEFAULT_TIMEOUT_SECS).await?;
+            Ok(())
+        }
+        Err(_) => {
+            let _ = tokio::fs::remove_file(full).await;
+            run_git_at(
+                root,
+      &["rm", "-f", "--quiet", "--ignore-unmatch", "--", file],
+                DEFAULT_TIMEOUT_SECS,
+            )
+            .await?;
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn git_conflict_resolve(
+    path: String,
+    strategy: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let workspace = canonical_workspace(&state)?;
+    let root = require_root(&workspace).await?;
+    let file = clean_relative(&path)?;
+    let full = root.join(&file);
+    match strategy.trim().to_lowercase().as_str() {
+        "ours" => stage_side(&root, &file, 2, &full).await,
+        "theirs" => stage_side(&root, &file, 3, &full).await,
+        "union" => {
+            let ours = run_git_bytes(&root, &["show", &format!(":2:{file}")], 15)
+                .await
+                .ok();
+            let theirs = run_git_bytes(&root, &["show", &format!(":3:{file}")], 15)
+                .await
+                .ok();
+            let merged = match (ours, theirs) {
+                (Some(ours), Some(theirs)) => {
+                    let mut bytes = ours;
+                    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+                        bytes.push(b'\n');
+                    }
+                    bytes.extend_from_slice(&theirs);
+                    bytes
+                }
+                (Some(ours), None) => ours,
+                (None, Some(theirs)) => theirs,
+                (None, None) => return Err(format!("{file} 在我们与他们的版本中都不存在")),
+            };
+            if let Some(parent) = full.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            tokio::fs::write(&full, &merged)
+                .await
+                .map_err(|err| format!("写入 {file} 失败: {err}"))?;
+            run_git_at(&root, &["add", "-A", "--", &file], DEFAULT_TIMEOUT_SECS).await?;
+            Ok(())
+        }
+        "delete" => {
+            let _ = tokio::fs::remove_file(&full).await;
+            run_git_at(
+                &root,
+      &["rm", "-f", "--quiet", "--ignore-unmatch", "--", &file],
+                DEFAULT_TIMEOUT_SECS,
+            )
+            .await?;
+            Ok(())
+        }
+        other => Err(format!("未知的冲突解决策略: {other}")),
+    }
+}
+
+#[tauri::command]
+pub async fn git_conflict_continue(state: State<'_, AppState>) -> Result<String, String> {
+    let workspace = canonical_workspace(&state)?;
+    let root = require_root(&workspace).await?;
+    let kind = conflict_kind_now(&root).await;
+    let (verb, label) = match kind.as_str() {
+        "merge" => ("merge", "合并"),
+        "rebase" => ("rebase", "变基"),
+        "cherry-pick" => ("cherry-pick", "拣选"),
+        "revert" => ("revert", "回退"),
+        _ => return Err("当前没有进行中的合并、变基或拣选".to_string()),
+    };
+    let result = run_git_at(
+        &root,
+        &["-c", "core.editor=true", verb, "--continue"],
+        NETWORK_TIMEOUT_SECS,
+    )
+    .await?;
+    Ok([
+        format!("已继续{label}。"),
+        result.stdout.trim().to_string(),
+        result.stderr.trim().to_string(),
+    ]
+    .iter()
+    .filter(|text| !text.is_empty())
+    .cloned()
+    .collect::<Vec<_>>()
+    .join("\n"))
+}
+
+#[tauri::command]
+pub async fn git_conflict_abort(state: State<'_, AppState>) -> Result<String, String> {
+    let workspace = canonical_workspace(&state)?;
+    let root = require_root(&workspace).await?;
+    let kind = conflict_kind_now(&root).await;
+    let (verb, label) = match kind.as_str() {
+        "merge" => ("merge", "合并"),
+        "rebase" => ("rebase", "变基"),
+        "cherry-pick" => ("cherry-pick", "拣选"),
+        "revert" => ("revert", "回退"),
+        _ => return Err("当前没有可以中止的合并、变基或拣选".to_string()),
+    };
+    run_git_at(&root, &[verb, "--abort"], NETWORK_TIMEOUT_SECS).await?;
+    Ok(format!("已中止{label}。"))
 }
 
 #[cfg(test)]

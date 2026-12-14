@@ -1,5 +1,27 @@
 # 变更记录
 
+## 2026-12-14 · 1.42.2（功能）
+
+Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 `UU`、`DU`、`AA` 这些状态时，侧栏顶部直接出现冲突卡片，逐文件列出「我们 (:2)」与「他们 (:3)」两侧内容，四个动作（用我们的 / 用他们的 / 两者都保留 / 删除文件）落地后自动 `git add`，全部处理完点「继续」就完成这次合并；不想继续就「中止」，回到动手前的 HEAD。以前这里只有一句「请先在终端中解决冲突后再继续」。
+
+### 本版条目
+
+- `src-tauri/src/git.rs`：新增 `git_conflict_state` / `git_conflict_resolve` / `git_conflict_continue` / `git_conflict_abort` 四个命令；`parse_status` 从 `git_status` 抽出复用；`run_git_bytes` 按原始字节取 `:2:` / `:3:` 内容（含 NUL 或非法 UTF-8 标为 binary，超 120 KB 截断展示）；union 策略按字节拼接两侧内容；continue / abort 按 `rebase-merge|rebase-apply`、`CHERRY_PICK_HEAD`、`MERGE_HEAD`、`REVERT_HEAD` 推断动作
+- `src-tauri/src/main.rs`：注册四个新命令
+- `ui/js/api.js`：`gitConflictState` / `gitConflictResolve` / `gitConflictContinue` / `gitConflictAbort`
+- `ui/index.html`：Git 侧栏「变更」上方新增 `#git-conflict` 容器
+- `ui/js/git.js`：`refresh` 并行拉取冲突状态；`renderConflict` 渲染冲突头（种类 / HEAD / 来源 / 数量 / 继续 / 中止）与逐文件卡片（冲突码、种类文案、两栏内容、四个动作）；`resolveConflict` / `continueConflict` / `abortConflict` 走同一套 busy + toast 流程，中止前二次确认
+- `ui/css/git.css`：冲突区块样式（两栏网格、190px 限高滚动、危险动作红色 hover、窄屏单列）
+- `tools/test-git-conflict.js`（新增）：静态接线 6 项 + 纯函数 2 项 + 真实仓库端到端 8 项（UU 三方内容、ours / theirs / union / delete 四策略、abort、deleted-by-us 的 `:2:` 缺失、二进制冲突）
+
+### 验收口径
+
+- `node --check ui/js/git.js`、`node --check ui/js/api.js` exit 0。
+- `tools/test-git-conflict.js` 16/0（新增）；`test-term-mouse.js` 8/0、`test-find-replace.js` 23/0、`test-terminal-layout.js` 20/0、`test-local-term-fallback.js` 4/0。
+- `git rm` 在冲突态需要 `-f`：两处删除分支已加，测试里 `deleted-by-us` 与 `delete` 策略均验证。
+- 版本三处一致：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`ui/js/app.js` 的 `appVersionLabel`（`v1.42.2`）。
+- 本版只动前端与 Rust 源码，未重新打包；发布时按 `docs/reports/2026-12-14-1.42.0-发布说明.md` §2 复现命令重跑。
+
 ## 2026-12-14 · v1.42.1（修复）
 
 终端里的 `Ctrl+F` 交还 shell：readline 里它是 forward-char（光标右移一个字符），此前被全局查找监听的 capture 阶段先抢走，按下去会弹出文档查找面板。现在焦点在终端时 `Ctrl+F` 原样透传，查找只在编辑区生效；终端自身的查找改用 `Ctrl+Shift+F`，菜单里的按键标注同步改口。

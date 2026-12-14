@@ -16,7 +16,8 @@ window.SF.git = (function () {
     diffCommit: '',
     pendingAction: null,
     busy: false,
-    autoPulled: false
+    autoPulled: false,
+    conflict: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -220,6 +221,155 @@ window.SF.git = (function () {
     });
   }
 
+  /* ---------- 冲突解决 ---------- */
+
+  var CONFLICT_LABEL = {
+    'both-modified': '双方都修改',
+    'both-added': '双方都新增',
+    'both-deleted': '双方都删除',
+    'deleted-by-us': '我们删除 · 他们修改',
+    'deleted-by-them': '他们删除 · 我们修改',
+    'added-by-us': '我们新增 · 他们也新增',
+    'added-by-them': '他们新增 · 我们也新增',
+    unknown: '未知冲突'
+  };
+  var CONFLICT_KIND_TEXT = {
+    merge: '合并中',
+    rebase: '变基中',
+    'cherry-pick': '拣选中',
+    revert: '回退中'
+  };
+
+  function conflictKindLabel(kind) {
+    return CONFLICT_LABEL[kind] || CONFLICT_LABEL.unknown;
+  }
+
+  /* 预览用：真实合并由后端按原始字节执行，这里只做等价文本拼接，供回归脚本断言。 */
+  function unionMerge(ours, theirs) {
+    var a = ours == null ? '' : String(ours);
+    var b = theirs == null ? '' : String(theirs);
+    if (!a) return b;
+    if (!b) return a;
+    return a + (/\n$/.test(a) ? '' : '\n') + b;
+  }
+
+  function conflictSideBlock(title, text) {
+    if (text == null) {
+      return '<div class="git-conflict-side absent"><span class="git-conflict-side-title">' + title + '</span>' +
+        '<span class="git-conflict-absent">该版本不存在</span></div>';
+    }
+    return '<div class="git-conflict-side"><span class="git-conflict-side-title">' + title + '</span>' +
+      '<pre>' + escapeHtml(text) + '</pre></div>';
+  }
+
+  async function resolveConflict(file, strategy) {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      await api.gitConflictResolve(file.path, strategy);
+      toast('已解决：' + shortPath(file.path, 40));
+      await refresh({ force: true });
+    } catch (err) {
+      toast('解决冲突失败：' + errorText(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueConflict() {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      var text = await api.gitConflictContinue();
+      toast(text || '已继续。', 'silent');
+      await refresh({ force: true });
+    } catch (err) {
+      toast('继续失败：' + errorText(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function abortConflict() {
+    if (state.busy) return;
+    if (!window.confirm('中止后本轮合并/变基的进度与冲突标记会被丢弃，确定吗？')) return;
+    setBusy(true);
+    try {
+      await api.gitConflictAbort();
+      toast('已中止。', 'silent');
+      await refresh({ force: true });
+    } catch (err) {
+      toast('中止失败：' + errorText(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function renderConflict() {
+    var box = $('git-conflict');
+    if (!box) return;
+    var conflict = state.conflict;
+    if (!conflict || !conflict.active) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = '';
+    var files = conflict.files || [];
+    var kindText = CONFLICT_KIND_TEXT[conflict.kind] || '冲突中';
+    var head = document.createElement('div');
+    head.className = 'git-conflict-head';
+    head.innerHTML =
+      '<div class="git-conflict-title"><b>' + escapeHtml(kindText) + '</b>' +
+      '<span>' + escapeHtml(conflict.headLabel || 'HEAD') +
+      (conflict.incomingLabel ? ' ← ' + escapeHtml(conflict.incomingLabel) : '') + '</span>' +
+      '<span class="git-conflict-count">' + files.length + ' 个冲突</span></div>' +
+      '<div class="git-conflict-ops">' +
+      '<button type="button" data-act="continue"' +
+      (files.length ? ' disabled title="还有 ' + files.length + ' 个冲突未解决"' : '') + '>继续</button>' +
+      '<button type="button" class="danger" data-act="abort">中止</button></div>';
+    head.querySelector('[data-act=continue]').addEventListener('click', function () { continueConflict(); });
+    head.querySelector('[data-act=abort]').addEventListener('click', function () { abortConflict(); });
+    box.appendChild(head);
+    if (!files.length) {
+      var done = document.createElement('div');
+      done.className = 'git-empty-line';
+      done.textContent = '所有冲突已解决，点击「继续」完成这次' + kindText.replace('中', '') + '。';
+      box.appendChild(done);
+      return;
+    }
+    files.forEach(function (file) {
+      var card = document.createElement('div');
+      card.className = 'git-conflict-card';
+      var body = file.binary
+        ? '<div class="git-conflict-binary">二进制文件，只能整体选择一侧。</div>'
+        : '<div class="git-conflict-sides">' +
+          conflictSideBlock('我们 (:2)', file.ours) +
+          conflictSideBlock('他们 (:3)', file.theirs) +
+          '</div>' +
+          (file.truncated ? '<div class="git-conflict-truncated">内容过长，已截断展示；解决动作按完整内容执行。</div>' : '');
+      card.innerHTML =
+        '<div class="git-conflict-card-head">' +
+        '<span class="git-code conflict" title="' + escapeHtml(file.code) + '">' + escapeHtml(file.code) + '</span>' +
+        '<span class="git-file" title="' + escapeHtml(file.path) + '">' + escapeHtml(shortPath(file.path, 60)) + '</span>' +
+        '<span class="git-conflict-kind">' + escapeHtml(conflictKindLabel(file.kind)) + '</span></div>' +
+        body +
+        '<div class="git-conflict-actions">' +
+        '<button type="button" data-act="ours">用我们的</button>' +
+        '<button type="button" data-act="theirs">用他们的</button>' +
+        '<button type="button" data-act="union">两者都保留</button>' +
+        '<button type="button" class="danger" data-act="delete">删除文件</button>' +
+        '</div>';
+      Array.prototype.forEach.call(card.querySelectorAll('[data-act]'), function (btn) {
+        btn.addEventListener('click', function () {
+          resolveConflict(file, btn.getAttribute('data-act'));
+        });
+      });
+      box.appendChild(card);
+    });
+  }
+
   function buildGraphRows(commits) {
     var lanes = [];
     return commits.map(function (commit) {
@@ -363,8 +513,10 @@ window.SF.git = (function () {
         state.log = [];
         state.branches = [];
         state.stashes = [];
+        state.conflict = null;
         renderRepo();
         renderChanges();
+        renderConflict();
         renderLog();
         renderBranches();
         renderStashes();
@@ -379,12 +531,14 @@ window.SF.git = (function () {
         api.gitStatus(),
         api.gitLog(80, !!(document.getElementById('git-log-all') || {}).checked),
         api.gitBranches(),
-        api.gitStashList()
+        api.gitStashList(),
+        api.gitConflictState().catch(function () { return null; })
       ]);
       state.status = results[0] || [];
       state.log = results[1] || [];
       state.branches = results[2] || [];
       state.stashes = results[3] || [];
+      state.conflict = results[4] || null;
       var nextSelected = Object.create(null);
       state.status.forEach(function (entry) {
         if (!state.selectionInitialized || state.selected[entry.path]) nextSelected[entry.path] = true;
@@ -393,6 +547,7 @@ window.SF.git = (function () {
       state.selectionInitialized = state.status.length > 0;
       renderRepo();
       renderChanges();
+      renderConflict();
       renderLog();
       renderBranches();
       renderStashes();
@@ -697,6 +852,7 @@ window.SF.git = (function () {
     refresh: refresh,
     onWorkspaceChanged: onWorkspaceChanged,
     autoPullEnabled: autoPullEnabled,
-    setAutoPull: setAutoPull
+    setAutoPull: setAutoPull,
+    _internals: { conflictKindLabel: conflictKindLabel, unionMerge: unionMerge }
   };
 })();
