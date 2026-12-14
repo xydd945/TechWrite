@@ -154,7 +154,8 @@ test('主路径使用官方 FitAddon / Unicode11 / WebGL（无插件时才走兜
   assert.ok(/new window\.FitAddon\.FitAddon\(\)/.test(create), '未加载官方 FitAddon');
   assert.ok(/entry\.term\.loadAddon\(entry\.fit\)/.test(create), 'FitAddon 未挂到终端');
   assert.ok(/new window\.Unicode11Addon\.Unicode11Addon\(\)/.test(create), '未加载 Unicode11Addon');
-  assert.ok(/new window\.WebglAddon\.WebglAddon\(\)/.test(create), '未加载 WebglAddon');
+  assert.ok(/rebuildWebgl\(entry\)/.test(create), 'createTermView 未初始化 WebGL');
+  assert.ok(/new window\.WebglAddon\.WebglAddon\(\)/.test(functionBody('rebuildWebgl')), '未加载 WebglAddon');
   const fit = functionBody('fitEntry');
   assert.ok(/entry\.fit\.fit\(\)/.test(fit), 'fitEntry 主路径未调用 FitAddon.fit');
   assert.ok(/addon-fit\.js/.test(indexHtml) && /addon-unicode11\.js/.test(indexHtml) &&

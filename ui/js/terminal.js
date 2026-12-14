@@ -82,13 +82,28 @@ window.SF.terminal = (function () {
   function encodeText(value) {
     var text = str(value);
     var bytes = null;
-    try {
-      if (typeof window.TextEncoder === 'function') bytes = new window.TextEncoder().encode(text);
-    } catch (err) {}
-    if (!bytes) {
-      var escaped = unescape(encodeURIComponent(text));
-      bytes = new Uint8Array(escaped.length);
-      for (var i = 0; i < escaped.length; i += 1) bytes[i] = escaped.charCodeAt(i);
+    /* 字节安全：xterm 的 onData 里会夹带 0x80–0xFF 的"单字节码点"——
+       X10 鼠标上报（`ESC[M` 后三个坐标字节，坐标大了就 >0x7F）、DECSET 应答、粘贴里的
+       高位字节等。TextEncoder 是 UTF-8 编码器，会把这些单字节码点扩成 2 字节，序列被破坏后
+       应用（vim/htop/mc）解析失败直接丢弃 → 表现就是"全屏应用里点鼠标没反应"。
+       规则：整串码点都 ≤0xFF 时按 latin1 逐字节透传（控制序列与鼠标坐标原样）；
+       只有真正含 Unicode（中文、emoji 等键盘输入）时才回退到 UTF-8。 */
+    var latin1 = true;
+    for (var c = 0; c < text.length; c += 1) {
+      if (text.charCodeAt(c) > 0xFF) { latin1 = false; break; }
+    }
+    if (latin1) {
+      bytes = new Uint8Array(text.length);
+      for (var b = 0; b < text.length; b += 1) bytes[b] = text.charCodeAt(b) & 0xFF;
+    } else {
+      try {
+        if (typeof window.TextEncoder === 'function') bytes = new window.TextEncoder().encode(text);
+      } catch (err) {}
+      if (!bytes) {
+        var escaped = unescape(encodeURIComponent(text));
+        bytes = new Uint8Array(escaped.length);
+        for (var i = 0; i < escaped.length; i += 1) bytes[i] = escaped.charCodeAt(i);
+      }
     }
     var binary = '';
     var CHUNK = 0x8000;
@@ -1872,7 +1887,8 @@ window.SF.terminal = (function () {
     buildValidationRecord: validationRecordBlock,
     insertValidationRecord: insertValidationRecord,
     setValidationLines: setValidationLines,
-    validationLines: function () { return validationLines; }
+    validationLines: function () { return validationLines; },
+    /* 输入编码（回归脚本直接用真实实现做字节级断言） */
+    encodeInput: encodeText
   };
 })();
-

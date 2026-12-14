@@ -4,18 +4,23 @@
 
 终端里的 `Ctrl+F` 交还 shell：readline 里它是 forward-char（光标右移一个字符），此前被全局查找监听的 capture 阶段先抢走，按下去会弹出文档查找面板。现在焦点在终端时 `Ctrl+F` 原样透传，查找只在编辑区生效；终端自身的查找改用 `Ctrl+Shift+F`，菜单里的按键标注同步改口。
 
+同版还修了终端里的鼠标：xterm 的 `onData` 会把鼠标上报序列原样交出来，其中 X10 编码（`ESC[M` + 3 个坐标字节，坐标大于 95 时字节 >0x7F）此前被当成 UTF-8 文本编码，每个高位字节膨胀成 2 字节，序列被破坏后 vim/htop/mc 直接丢弃，表现就是「全屏应用里点鼠标没反应」。现在输入编码按字节安全处理：整串码点 ≤0xFF 时逐字节透传，只有真正的中文/emoji 输入才走 UTF-8。
+
 ### 本版条目
 
 - `ui/js/find.js`：新增 `isTerminalNode()`；`Ctrl+F` 分支遇到 `.terminal-instance` 直接 return，不 preventDefault、不打开面板
 - `ui/js/terminal.js`：xterm 的 custom key handler 从 `Ctrl+F` 改为 `Ctrl+Shift+F`
 - `ui/index.html`：终端右键菜单「在当前终端查找」的快捷键标注改为 `Ctrl+Shift+F`
 - `tools/test-find-replace.js`：新增「Ctrl+F 路由」用例——终端内不接管、编辑区照常开面板
+- `ui/js/terminal.js`：`encodeText()` 改为字节安全编码（latin1 优先、含 Unicode 才 UTF-8），修复 X10 鼠标上报被 UTF-8 膨胀导致的点击无响应；导出 `encodeInput` 供回归直接调用真实实现
+- `tools/test-term-mouse.js`（新增）：X10/SGR 鼠标序列、控制键、中文输入、混合串的字节级断言 8 例
 
 ### 验收口径
 
 - `node --check` 对 `ui/js/find.js`、`ui/js/terminal.js`、`tools/test-find-replace.js` 均 exit 0。
 - `tools/test-find-replace.js` 23/0（新增 1 例）；既有回归 `test-markdown-ext.js` 38/0、`test-preview-collapse.js` 6/0、`test-heading-number.js` 10/0、`test-undo-policy.js` 9/0。
 - 版本三处一致：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`ui/js/app.js` 的 `appVersionLabel`（`v1.42.1`）。
+- `tools/test-term-mouse.js` 8/0（新增）；`node --check ui/js/terminal.js` exit 0；九套前端回归全绿（可失败性自证：旧的无条件 UTF-8 编码对 `ESC[M` + 0xFF 产出 7 字节，修复后 6 字节）。
 - 本版只动前端三处与测试，未重新打包；发布时按 `docs/reports/2026-12-14-1.42.0-发布说明.md` §2 的复现命令重跑构建与打包。
 
 ## 2026-12-14 · v1.42.0（发布）
