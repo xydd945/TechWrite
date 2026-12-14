@@ -1,5 +1,23 @@
 # 变更记录
 
+## 2026-12-14 · v1.42.1（修复）
+
+终端里的 `Ctrl+F` 交还 shell：readline 里它是 forward-char（光标右移一个字符），此前被全局查找监听的 capture 阶段先抢走，按下去会弹出文档查找面板。现在焦点在终端时 `Ctrl+F` 原样透传，查找只在编辑区生效；终端自身的查找改用 `Ctrl+Shift+F`，菜单里的按键标注同步改口。
+
+### 本版条目
+
+- `ui/js/find.js`：新增 `isTerminalNode()`；`Ctrl+F` 分支遇到 `.terminal-instance` 直接 return，不 preventDefault、不打开面板
+- `ui/js/terminal.js`：xterm 的 custom key handler 从 `Ctrl+F` 改为 `Ctrl+Shift+F`
+- `ui/index.html`：终端右键菜单「在当前终端查找」的快捷键标注改为 `Ctrl+Shift+F`
+- `tools/test-find-replace.js`：新增「Ctrl+F 路由」用例——终端内不接管、编辑区照常开面板
+
+### 验收口径
+
+- `node --check` 对 `ui/js/find.js`、`ui/js/terminal.js`、`tools/test-find-replace.js` 均 exit 0。
+- `tools/test-find-replace.js` 23/0（新增 1 例）；既有回归 `test-markdown-ext.js` 38/0、`test-preview-collapse.js` 6/0、`test-heading-number.js` 10/0、`test-undo-policy.js` 9/0。
+- 版本三处一致：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`ui/js/app.js` 的 `appVersionLabel`（`v1.42.1`）。
+- 本版只动前端三处与测试，未重新打包；发布时按 `docs/reports/2026-12-14-1.42.0-发布说明.md` §2 的复现命令重跑构建与打包。
+
 ## 2026-12-14 · v1.42.0（发布）
 
 本版把「面板清单到底有几份」这件挂了几轮的账收了口：能力清单只从停靠注册表派生一处，菜单、命令面板、设置三段读同一份；顺手把「卡不卡」变成看得见的数字（状态栏右端的性能 HUD），并给全部菜单命令配了 `Ctrl+Shift+P` 这把入口。后端只动一处：导出 manifest 的源文件统计改成按字节就地扫描，不再先把整份文档解码成 `String`。

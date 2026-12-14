@@ -275,6 +275,33 @@ function test(name, fn) {
     assert.strictEqual(el.value, 'width = 8\nheight: 16', '行首锚点下的分组没展开：' + JSON.stringify(el.value));
   });
 
+  test('Ctrl+F 路由：终端内透传给 shell，编辑区照常开面板', function () {
+    const host = d.createElement('div');
+    host.className = 'terminal-instance';
+    const helper = d.createElement('textarea');
+    host.appendChild(helper);
+    d.body.appendChild(host);
+    helper.focus();
+    const ev1 = new w.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    helper.dispatchEvent(ev1);
+    assert.strictEqual(ev1.defaultPrevented, false, '终端内 Ctrl+F 被 App 接管了');
+    assert.strictEqual(find.isOpen(), false, '终端内 Ctrl+F 打开了查找面板');
+    helper.blur();
+    host.remove();
+
+    let src = d.getElementById('source');
+    if (!src) {
+      src = textarea('alpha beta');
+      src.id = 'source';
+    }
+    src.focus();
+    const ev2 = new w.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    src.dispatchEvent(ev2);
+    assert.strictEqual(ev2.defaultPrevented, true, '编辑区 Ctrl+F 没被接管');
+    assert.strictEqual(find.isOpen(), true, '编辑区 Ctrl+F 没打开查找面板');
+    find.close({ silent: true });
+  });
+
   console.log('\n通过 ' + passed + '，失败 ' + failed);
   process.exit(failed ? 1 : 0);
 })().catch(function (err) {

@@ -743,6 +743,17 @@ window.SF.find = (function () {
     return null;
   }
 
+  /* 终端里的 Ctrl+F 是 shell 自己的（readline 的 forward-char，光标右移一个字符），
+     必须原样透传；本监听挂在 capture 阶段，不短路就会先把文档查找面板顶出来。
+     终端自身的查找改用 Ctrl+Shift+F，由 terminal.js 的 key handler 接。 */
+  function isTerminalNode(node) {
+    var probe = node;
+    if (!probe || probe === document || probe === document.body || probe === window) {
+      probe = document.activeElement;
+    }
+    return !!(probe && probe.closest && probe.closest('.terminal-instance'));
+  }
+
   document.addEventListener('keydown', function (event) {
     var mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && (event.key === 'h' || event.key === 'H')) {
@@ -778,6 +789,8 @@ window.SF.find = (function () {
       return;
     }
     if (mod && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+      /* 焦点在终端：不接管。Ctrl+F 只对编辑区生效，终端交还 shell。 */
+      if (isTerminalNode(event.target)) return;
       var target = activeTarget();
       /* 没有任何可查的面时不要静默：用户按了 Ctrl+F 却什么都不发生，只会以为功能坏了 */
       if (!target) { toast('这里没有可查找的内容'); return; }

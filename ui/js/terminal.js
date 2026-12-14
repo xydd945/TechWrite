@@ -771,11 +771,12 @@ window.SF.terminal = (function () {
       entry.term.open(el);
       /* 宽度表的 provider 必须在 open 之后激活；旧版 xterm 会忽略，不影响基本显示。 */
       try { entry.term.unicode.activeVersion = entry.unicodeG ? '15-graphemes' : '11'; } catch (err) {}
-      /* Ctrl+F 在终端内查找（走官方 addon-search，不劫持 shell 的 Ctrl+R 历史搜索）。 */
+      /* 终端查找走 Ctrl+Shift+F（官方 addon-search，不劫持 shell 的 Ctrl+R 历史搜索）；
+         Ctrl+F 留给 shell —— readline 里它是 forward-char，不能和编辑区的查找抢。 */
       try {
         entry.term.attachCustomKeyEventHandler(function (event) {
           if (event.type !== 'keydown') return true;
-          if (event.ctrlKey && !event.shiftKey && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+          if (event.ctrlKey && event.shiftKey && !event.altKey && (event.key === 'f' || event.key === 'F')) {
             openTermSearch(entry);
             return false;
           }
@@ -897,7 +898,7 @@ window.SF.terminal = (function () {
       },
       clear: function () { try { target.search.clearDecorations(); } catch (err) { /* ignore */ } binding.results = { count: 0, index: -1 }; },
       focus: function () { try { target.term.focus(); } catch (err) { /* ignore */ } },
-      /* Ctrl+F 带着划词开面板：终端选区在 xterm 里，不在 window.getSelection() 上 */
+      /* Ctrl+Shift+F 带着划词开面板：终端选区在 xterm 里，不在 window.getSelection() 上 */
       selection: function () { try { return target.term.getSelection(); } catch (err) { return ''; } },
       onResults: function (cb) { binding.listeners = [cb]; }
     };
@@ -1874,5 +1875,4 @@ window.SF.terminal = (function () {
     validationLines: function () { return validationLines; }
   };
 })();
-
 
