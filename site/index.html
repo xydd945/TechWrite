@@ -64,7 +64,7 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-14",
-    "latest": "1.42.0",
+    "latest": "1.42.2",
     "dataSources": [
       {
         "name": "docs/reports/2026-12-14-1.42.0-发布说明.md",
@@ -244,6 +244,139 @@
     }
   },
   "releases": [
+    {
+      "version": "1.42.2",
+      "date": "2026-12-14",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.42.2",
+      "summary": "Git 冲突解决：侧栏冲突面板展示「我们 / 他们」三方内容，四种一键策略 + 继续/中止；后端按原始字节处理，二进制与超长内容明确降级。",
+      "highlights": [
+        "冲突面板：每个冲突文件一张卡片，左右两栏「我们 (:2)」「他们 (:3)」（限高 190px 滚动，窄屏 ≤720px 单列），四个按钮可取我们 / 取他们 / 拼接两边 / 删除该文件；全部解决后「继续」才可点，「中止」有二次确认。",
+        "后端四命令：`git_conflict_state` / `git_conflict_resolve` / `git_conflict_continue` / `git_conflict_abort`，按 `rebase-merge` / `rebase-apply` / `CHERRY_PICK_HEAD` / `MERGE_HEAD` / `REVERT_HEAD` 自动推断动作，`--continue` 带 `-c core.editor=true` 不等编辑器。",
+        "按原始字节读三方内容（`:1:` 基 / `:2:` 我们 / `:3:` 他们）：含 NUL 或非法 UTF-8 标为 binary 只给整体选边；单侧超 120 KB 按 char boundary 截断展示，写盘始终用完整内容；`git rm` 在冲突态带 `-f`，避免 \"staged content different from both\"。",
+        "新增规格 `docs/reports/2026-12-14-Git冲突解决需求规格.md` 与 `tools/test-git-conflict.js`（16 项：6 静态接线 + 2 纯函数 + 8 真实 git 端到端，覆盖 ours/theirs/union/delete、abort、deleted-by-us 与二进制冲突）。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.42.2_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "83eac8575fbd3c2d4e08cd675a8a47aa2cc9374498b63c550f9d39e3ec557a5b",
+          "sizeBytes": 96894773,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.2/TechWriter_1.42.2_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.2/TechWriter_1.42.2_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.42.2_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.41 MiB）；沿用 v1.42.0 修补过的自定义模板。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449657，2026-12-14），体积 96,894,773 B 与本地一致。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.42.2_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "558c1b668a672751b8910f6bf5f8761df44ee9f3eab7a3e5d0ad72f54ef22f03",
+          "sizeBytes": 81597567,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.2/TechWriter_1.42.2_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.2/TechWriter_1.42.2_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.42.2_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（条目保留顶层目录）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449657，2026-12-14），体积 81,597,567 B 与本地一致。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.42.2.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "78d782f82f9dd1c6bf4379e48a1c37d563b72c57d34ff648b794f0077167fe8e",
+          "sizeBytes": 317,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.2/SHA256SUMS-v1.42.2.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.2/SHA256SUMS-v1.42.2.txt",
+          "localPath": "dist/SHA256SUMS-v1.42.2.txt",
+          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449657，2026-12-14）。"
+        }
+      ],
+      "assetNote": "v1.42.2：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,894,773 / 81,597,567 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.42.2",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.42.2/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.42.2",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.2/",
+        "giteeNote": "Gitee Release v1.42.2 由 API 创建（release id 1449657，tag v1.42.2 → 3d51932），三个资产逐个上传并按体积校验。"
+      },
+      "verification": [
+        {
+          "label": "后端编译",
+          "value": "cargo check exit 0（24.43s，0 warning；需 CARGO_PROFILE_DEV_DEBUG=0 + vcvars64 规避 ring 的 cl.exe D8050）"
+        },
+        {
+          "label": "后端单测",
+          "value": "cargo test：154 passed / 1 failed / 7 ignored；唯一失败为 remote::tests 的 TEMP 目录 PermissionDenied（环境问题，与改动无关）"
+        },
+        {
+          "label": "冲突端到端",
+          "value": "node tools/test-git-conflict.js：16 passed / 0 failed"
+        },
+        {
+          "label": "前端回归",
+          "value": "term-mouse 8/0、find-replace 23/0、terminal-layout 20/0、local-term-fallback 4/0；node --check 4 个文件全 exit 0"
+        },
+        {
+          "label": "既有红项",
+          "value": "tools/test-ui-polish.js 仍有 5 项 jsdom 计算样式失败（既有，与本轮无关）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "cargo build --release exit 0（5m04s）；tauri-cli 2.13.1 nsis 打包 exit 0"
+        }
+      ],
+      "knownIssues": [
+        {
+          "id": "P2",
+          "severity": "低",
+          "blocking": false,
+          "location": "src-tauri/src/main.rs（测试探针）",
+          "summary": "遍历探针统计「函数进入次数」而非「字节访问总数」，把未插桩的游标贴回中部仍会绿；建议改累计字节数断言（v1.42.0 挂账，本版未动）。"
+        },
+        {
+          "id": "P3",
+          "severity": "低",
+          "blocking": false,
+          "location": "仓库根（.gitattributes 缺失）",
+          "summary": "缺 `.gitattributes` 固定 `*.rs` 为 LF，混合换行判断曾出现读取假象；建议加 `*.rs text eol=lf`（v1.42.0 挂账，本版未动）。"
+        },
+        {
+          "id": "UI-01",
+          "severity": "低",
+          "blocking": false,
+          "location": "tools/test-ui-polish.js",
+          "summary": "5 项 jsdom 计算样式断言失败：主题 token 定义在 ui/css/vscode-themes.css 而测试读取 ui/css/app.css；属测试资产口径问题，非产品缺陷。"
+        }
+      ],
+      "references": [
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-12-14-Git冲突解决需求规格.md"
+        },
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-14-1.42.2-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.42.0",
       "date": "2026-12-14",
