@@ -210,10 +210,10 @@
           "sha256": "ad0d9d2bedb4dc6d19bedb6b67c629e24e102fc03416a16ea7f642bbd888856b",
           "sizeBytes": 96843209,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.0/TechWriter_1.42.0_x64-setup.exe",
-          "giteeUrl": null,
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.0/TechWriter_1.42.0_x64-setup.exe",
           "localPath": "dist/TechWriter_1.42.0_x64-setup.exe",
           "note": "tauri-cli 2.13.1 `build --bundles nsis`（makensis + 本机 NSIS 缓存）产出；自定义模板与 2.13.1 的三处不兼容已按 bundler 实际行为修补（见发布说明 §5）。",
-          "giteeNote": "Gitee 侧本轮只同步源码与 tag，二进制附件未上传；安装包以 GitHub Release 为准。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449222，2026-12-14），GitHub 与 Gitee 双直链均指向各自 tag 下的正式资产。"
         },
         {
           "kind": "portable",
@@ -225,10 +225,10 @@
           "sha256": "a2ec84d006bf9d3ef65b36920838d66c5b1c111802abb48832fe9dcf5a093206",
           "sizeBytes": 104332889,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.0/TechWriter_1.42.0_x64-portable.zip",
-          "giteeUrl": null,
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.0/TechWriter_1.42.0_x64-portable.zip",
           "localPath": "dist/TechWriter_1.42.0_x64-portable.zip",
           "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（条目保留顶层目录）。",
-          "giteeNote": "Gitee 侧本轮只同步源码与 tag，二进制附件未上传；便携包以 GitHub Release 为准。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449222，2026-12-14），GitHub 与 Gitee 双直链均指向各自 tag 下的正式资产。"
         },
         {
           "kind": "checksums",
@@ -240,10 +240,10 @@
           "sha256": "c381c85d2bf5c182b68791b0948cbc6465f77bccbf33370499891b3b5e9d4360",
           "sizeBytes": 312,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.0/SHA256SUMS-v1.42.0.txt",
-          "giteeUrl": null,
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.0/SHA256SUMS-v1.42.0.txt",
           "localPath": "dist/SHA256SUMS-v1.42.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`；哈希均为本机 Get-FileHash 实测值。",
-          "giteeNote": "Gitee 侧本轮只同步源码与 tag，校验值文件以 GitHub Release 为准。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1449222，2026-12-14），GitHub 与 Gitee 双直链均指向各自 tag 下的正式资产。"
         },
         {
           "kind": "binary",
@@ -259,16 +259,16 @@
           "note": "cargo build --release 后经 tauri build 写入 bundle 信息；未单独上传，随便携版 zip 分发。"
         }
       ],
-      "assetNote": "v1.42.0：GitHub Release 三个资产（安装版 / 便携版 / SHA256SUMS）已上传并校验 digest 与本机一致；Gitee 侧仅同步源码与 tag（HTTPS 令牌推送），二进制附件未上传。",
+      "assetNote": "v1.42.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,843,209 / 104,332,889 / 312 B）；哈希见各条目 sha256，两侧下载内容相同。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.42.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.42.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.42.0",
-        "giteeAssets": null,
-        "giteeNote": "Gitee 侧 `main` 与 tag `v1.42.0` 已通过 HTTPS 令牌推送（e3e0bed..b240942）；二进制附件未上传，页面仅提供自动源码包。",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.0/",
+        "giteeNote": "Gitee Release v1.42.0 由 API 创建（release id 1449222，tag v1.42.0 → b240942），三个二进制资产已上传；页面另自动附带 v1.42.0.zip / v1.42.0.tar.gz 源码包。",
         "publishedAt": "2026-12-14",
         "verifiedAt": "2026-12-14",
-        "verifyMethod": "GitHub：`gh release view v1.42.0 --json tagName,assets` 列出 3 个资产，setup.exe digest sha256:ad0d9d2b… 与便携版 sha256:a2ec84d0… 及体积均与本地 Get-FileHash / Get-Item 一致；Gitee：`git ls-remote` 确认 tag 指向 b240942。"
+        "verifyMethod": "GitHub：`gh release view v1.42.0 --json tagName,assets` 列出 3 个资产，digest 与体积同本地 Get-FileHash / Get-Item 一致；Gitee：`GET /repos/wymvelyaten/tech-writer/releases/1449222` 返回同 3 个资产，browser_download_url 与 releases.json 中的 giteeUrl 逐字符一致。"
       },
       "verification": [
         {
