@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-14",
-    "latest": "1.42.2",
+    "generatedAt": "2026-12-15",
+    "latest": "1.42.3",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-15-1.42.3-发布说明.md",
+        "use": "v1.42.3 修复说明、产物清单（§5 实测体积与 SHA256）、发布记录（§6）"
+      },
       {
         "name": "docs/reports/2026-12-14-1.42.0-发布说明.md",
         "use": "v1.42.0 能力清单/性能 HUD/命令面板/字节扫描口径、产物清单（§5 实测体积与 SHA256）、发布记录（§6）"
@@ -244,6 +248,109 @@
     }
   },
   "releases": [
+    {
+      "version": "1.42.3",
+      "date": "2026-12-15",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.42.3",
+      "summary": "修复终端拖动面板标签/分隔条时 WebView2 逐帧重排导致的黑屏，修复停靠模式切换面板内容不刷新；清理残留 CSS、同步回归测试，并按 17 个面板重写图文 README（13 张截图 + 2 段 GIF）。",
+      "highlights": [
+        "终端拖动黑屏修复：`scheduleFit()` 在 `sash-dragging` / `dock-dragging` 期间只记待办、不逐帧 fit；`pointerup` 捕获阶段 60ms 后补一次 fit（`ui/js/terminal.js`），`tools/test-terminal-layout.js` 新增断言（套件 21 项）。",
+        "停靠面板刷新：监听 `sf:dock-panel-shown`，按需刷新寄存器 / 术语 / 图表 / 附录 / 参考 / 链接面板（`ui/js/app.js`），修复切换到寄存器页签仍显示「请先打开一份 Markdown 文档」空态。",
+        "样式与测试同步：删除 `ui/css/app.css` 残留孤立声明、`dock-menu-label` 改用 `--ink-2`；同步 7 套过期回归断言（当前 17 面板 / 6 分组）。",
+        "README 重写：按 17 个面板 / 6 个分组组织，含 Mermaid 总览图、13 张真实界面截图与 2 段 GIF（布局预设切换、主题切换），安装链接更新到 v1.42.3。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.42.3_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "f592d1c96b766b484fb8afc8c234ce573d4e9864c9b21eb9e920fcc22c295be8",
+          "sizeBytes": 96885681,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/TechWriter_1.42.3_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/TechWriter_1.42.3_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.42.3_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.40 MiB）；沿用 v1.42.0 修补过的自定义模板。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15），体积 96,885,681 B 与本地一致。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.42.3_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a3b094dc215e95a769217c4a3c87d1c1259fe6cc02005cab91d37805337aefba",
+          "sizeBytes": 81570848,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/TechWriter_1.42.3_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/TechWriter_1.42.3_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.42.3_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（条目保留顶层目录，共 932 个条目）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15），体积 81,570,848 B 与本地一致。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.42.3.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "d47ef6cdbc2ea96ff8935faee9b9992e5b04851183623b0124e31fa2abcf5a97",
+          "sizeBytes": 317,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/SHA256SUMS-v1.42.3.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/SHA256SUMS-v1.42.3.txt",
+          "localPath": "dist/SHA256SUMS-v1.42.3.txt",
+          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15）。"
+        }
+      ],
+      "assetNote": "v1.42.3：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,885,681 / 81,570,848 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.42.3",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.42.3",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/",
+        "giteeNote": "Gitee Release v1.42.3 由 API 创建（release id 1459153，tag v1.42.3 → 3c7f408），三个资产逐个上传并按体积校验。"
+      },
+      "verification": [
+        {
+          "label": "后端编译",
+          "value": "cargo check exit 0（dev profile，2m31s；vcvars64 + CARGO_PROFILE_DEV_DEBUG=0）"
+        },
+        {
+          "label": "前端检查",
+          "value": "node --check ui/js/app.js exit 0"
+        },
+        {
+          "label": "静态回归",
+          "value": "tools/run-static-regression.ps1：TOTAL=61 PASS=61 FAIL=0 TIMEOUT=0"
+        },
+        {
+          "label": "定向测试",
+          "value": "test-ui-polish.js 28/0、test-dock-dom.js 28/0、test-terminal-layout.js 21/0"
+        },
+        {
+          "label": "README 资产",
+          "value": "README 重写 370 行，15 个图片引用全部存在（13 张新截图 + 2 段 GIF）"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-15-1.42.3-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.42.2",
       "date": "2026-12-14",
