@@ -119,6 +119,7 @@ window.SF.hdl = (function () {
   var fitPending = false;
   var paperRO = null;         /* 监听宿主尺寸变化；面板拖宽／窗口缩放后重设画布 */
   var djLoading = null;
+  var styledDj = null;        /* 已做过可读性调整的 digitaljs 全局对象 */
   var state = { status: 'idle', text: '就绪', meta: '', error: '', log: '', stats: null };
   var cur = 'code';
   /* 波形：每拍一行采样，signals 决定画哪些道（顶层输入／输出）。 */
@@ -1746,13 +1747,110 @@ window.SF.hdl = (function () {
     if (el.zoomOut) el.zoomOut.disabled = !circuit;
   }
 
+  /* ---------- DigitalJS 电路图可读性调整 ---------- */
+  /* 一根线扇出到多个负载时，网表会给每一段都写同一个 connector.name；DigitalJS 把
+   * 每段的名字都画一遍，密一点的电路（计数器、多路选择器）就叠成一团。绘图前只保留
+   * 每个名字第一次出现的标签，其余留空；返回浅拷贝，原网表仍供波形与驱动索引使用。 */
+  function displayNetlist(netlist) {
+    if (!netlist || !netlist.connectors || !netlist.connectors.length) return netlist;
+    var seen = {};
+    var conns = netlist.connectors.map(function (c) {
+      if (!c || typeof c.name !== 'string' || !c.name) return c;
+      var keep = !Object.prototype.hasOwnProperty.call(seen, c.name);
+      if (keep) seen[c.name] = true;
+      return Object.assign({}, c, { name: keep ? c.name : '' });
+    });
+    return Object.assign({}, netlist, { connectors: conns });
+  }
+
+  /* DigitalJS 默认的元件框和 7/8pt 端口字在 WebView 里太小：矩形门 80×30、
+   * 多路器和总线切片 40 宽、触发器 80 宽，长端口名（clk/srst/en）常和相邻行贴在一起。
+   * 第一次出图前把常规元件放大一档、字放大到 8.5/9.5pt，并让多输入门形状同步放大；
+   * 这里只改显示用类和尺寸，不改逻辑、端口 id 与网表。 */
+  function styleDigitaljs(dj) {
+    if (!dj || !dj.cells || styledDj === dj) return;
+    styledDj = dj;
+    var cells = dj.cells;
+    Object.keys(cells).forEach(function (name) {
+      var C = cells[name];
+      var def = C && C.prototype && C.prototype.defaults;
+      if (!def) return;
+      if (def.size) def.size = Object.assign({}, def.size);
+      if (def.attrs) {
+        ['label', 'value', 'ioname', 'type', 'info'].forEach(function (key) {
+          var a = def.attrs[key];
+          if (a && typeof a === 'object') a.fontSize = '9.5pt';
+        });
+      }
+      var groups = def.ports && def.ports.groups;
+      if (!groups) return;
+      Object.keys(groups).forEach(function (g) {
+        var ga = groups[g] && groups[g].attrs;
+        if (!ga) return;
+        if (ga.bits && typeof ga.bits === 'object') ga.bits.fontSize = '8.5pt';
+        if (ga.iolabel && typeof ga.iolabel === 'object') ga.iolabel.fontSize = '9.5pt';
+        if (ga.port && typeof ga.port === 'object') {
+          ga.port = Object.assign({}, ga.port, { r: 8 });
+        }
+      });
+    });
+    function grow(name, width, height) {
+      var C = cells[name];
+      var sz = C && C.prototype && C.prototype.defaults && C.prototype.defaults.size;
+      if (!sz) return;
+      if (width) sz.width = width;
+      if (height) sz.height = height;
+    }
+    grow('Gate', 96, 34);
+    grow('Constant', 96, 34);
+    grow('Dff', 112);
+    grow('BusSlice', 56, 30);
+    grow('BusRegroup', 56);
+    grow('Mux', 56);
+    grow('GenMux', 52);
+    grow('Clock', 40, 40);
+    var GX = cells.GateX1;
+    if (GX && GX.prototype && typeof GX.prototype.initialize === 'function' && !GX.prototype.__twReadable) {
+      GX.prototype.__twReadable = true;
+      var initGX = GX.prototype.initialize;
+      GX.prototype.initialize = function () {
+        initGX.apply(this, arguments);
+        var inputs = this.get('inputs') || 2;
+        var s = 1.25;
+        var i = (inputs / 2) * s;
+        this.set('size', { width: 60 * i, height: 32 * i });
+        this.attr('body/transform', 'translate(-4, 0) scale(' + i + ')');
+        var px = 30 * i;
+        var wx = px + 20 * s;
+        this.prop('ports/groups/in/position/args/dx', px);
+        this.prop('ports/groups/in/attrs/wire/x2', -wx);
+        this.prop('ports/groups/in/attrs/port/refX', -wx);
+        this.prop('ports/groups/out/position/args/dx', -px);
+        this.prop('ports/groups/out/attrs/wire/x2', wx);
+        this.prop('ports/groups/out/attrs/port/refX', wx);
+      };
+    }
+    var W = cells.Wire;
+    if (W && W.prototype && typeof W.prototype.initialize === 'function' && !W.prototype.__twReadable) {
+      W.prototype.__twReadable = true;
+      var initWire = W.prototype.initialize;
+      W.prototype.initialize = function () {
+        initWire.apply(this, arguments);
+        if (this.has && this.has('netname') && typeof this.label === 'function') {
+          try { this.label(0, { attrs: { label: { fontSize: '9pt' } } }); } catch (e) {}
+        }
+      };
+    }
+  }
+
   /* 把网表画出来。失败一律落到状态条，不让异常冒到全局。 */
   function render(netlist) {
     return loadDigitaljs().then(function (dj) {
       /* 先确认容器在，再拆旧电路：拆完才失败会把面板留在「有状态条、没电路」的半截里。 */
       if (!el.paper) throw new Error('找不到电路图容器');
       destroyCircuit();
-      circuit = new dj.Circuit(netlist);
+      styleDigitaljs(dj);
+      circuit = new dj.Circuit(displayNetlist(netlist));
       paper = circuit.displayOn(el.paper);
       /* digitaljs 在 _makePaper 里挂了 `render:done → paper.fitToContent(...)`。joint 每
        * 走完一批视图更新就发一次 render:done —— 仿真一跑，每 10 ms 都有信号文本在变，
@@ -3055,6 +3153,9 @@ window.SF.hdl = (function () {
     copyGraphImage: copyGraphImage,
     /* 调试用：看网表的器件与连线。 */
     _net: function () { return wave.netlist; },
+    /* 测试用：电路图显示前的标签去重与元件尺寸调整。 */
+    _displayNetlist: displayNetlist,
+    _styleDigitaljs: styleDigitaljs,
     /* 调试用：逐条报一个信号两路电平（输入器件看 out、输出器件看 in）。 */
     _sigRaw: function () {
       return wave.signals.map(function (sig) {

@@ -22,15 +22,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.42.3
+### 获取 v1.43.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.42.3>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.42.3>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.43.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.43.0>
 - 发布资产：
-  - `TechWriter_1.42.3_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.42.3_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.42.3.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.42.3 发布说明](docs/reports/2026-12-15-1.42.3-发布说明.md)
+  - `TechWriter_1.43.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.43.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.43.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.43.0 发布说明](docs/reports/2026-12-16-1.43.0-发布说明.md)
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -139,9 +139,9 @@ flowchart TB
 - 正文用 `/ref{reg:CTRL}` 引用寄存器
 
 <p align="center">
-  <img src="docs/images/timing-waveform.png" alt="TechWriter 渲染视图：WaveDrom 握手时序、寄存器位域图与 C 代码">
+  <img src="docs/images/readme/register-render.png" alt="TechWriter 渲染视图：寄存器组与位域图（SPI 控制、状态、中断使能寄存器）">
 </p>
-<p align="center"><sub>同一篇 Markdown 内的 WaveDrom 握手时序、寄存器位域图与代码块</sub></p>
+<p align="center"><sub>渲染视图：多寄存器组与位域图，示例文档「寄存器体系测试」</sub></p>
 
 #### 附录
 
@@ -175,10 +175,11 @@ flowchart TB
   - 浏览位置栈（`Alt+←` 返回上一处）
   - 空段落输入 `/` 唤起斜杠菜单（标题、表格、公式、代码块等）
   - 顶部历史按钮与命令面板 `Ctrl+Shift+P`
+  - 新建文件使用应用内弹窗，默认按输入文件名创建（不自动补后缀）；代码编辑区双击标识符会整词高亮全文同名，变量悬浮信息仅在按住 Ctrl 时显示
 - 交付出口：单文件 HTML（图片、题注、标注、Mermaid、时序图随文档带走）、CSV、图表清单、Excel、UVM RAL、SystemRDL 等
 
 <p align="center">
-  <img src="docs/images/editor-split.png" alt="TechWriter 并排视图：源码与渲染预览">
+  <img src="docs/images/readme/editor-split.png" alt="TechWriter 并排视图：左侧源码、右侧渲染预览">
 </p>
 <p align="center"><sub>并排视图：左侧源码、右侧渲染预览，滚动位置按标题同步</sub></p>
 
@@ -254,7 +255,7 @@ flowchart TB
 - **Yosys WebAssembly 本机综合**：不联网、不上传；可生成 `hdl-filelist.f`
 - 综合目标可选「通用单元」或「Xilinx 7 系列」（LUT6 / FDRE / CARRY4，并报告面积）
 - 源码悬停显示模块定义位置与端口；`Alt+点击` 跳转到定义；slang 跨文件诊断
-- DigitalJS 电路图：滚轮以光标为锚点缩放、拖拽平移、适应窗口、复制 PNG（透明背景、2 倍像素）
+- DigitalJS 电路图：滚轮以光标为锚点缩放、拖拽平移、适应窗口、复制 PNG（透明背景、2 倍像素）；门 / 触发器 / 总线切片等元件与端口字号放大，重复网络标签去重
 - 波形图：顶层端口实时波形；总线折叠 / 进制切换 / 模拟波形 / 拖拽排序 / 框选缩放 / 刻度带 / 四套配色 / 复制 PNG
 - 四段中文示例：分频计数、四选一多路器、三段式状态机、八位加法器
 
@@ -270,7 +271,7 @@ flowchart TB
 - 从文档实时生成动态图谱：H1–H6 标题节点、笔记 / 静态锚点节点、跨文档连接
 - 连接按语义分为结构边、同文档跨级边、跨文档边（图例与悬浮提示同步）
 - 悬浮节点可展开 / 连接 / 新建节点；悬浮节点或边高亮完整通路
-- 滚轮缩放、拖拽平移、复位、全屏、全局小地图；位置按文档保存
+- 滚轮缩放、拖拽平移、复位、面板最大化、全局小地图；位置按文档保存
 - 布局与配色在「设置 → 知识图谱」中调整
 
 <p align="center">
@@ -298,6 +299,8 @@ flowchart TB
 ## 主题：16 套 VS Code 内置配色
 
 设置 → 主题提供 VS Code 自带的 16 套配色（Dark Modern 默认、Light Modern、Dark+、Light+、Monokai、Solarized Dark/Light、High Contrast 等），代码高亮、终端 ANSI 色、Mermaid、图谱、寄存器表和导出 HTML 共用同一套变量，切换即时生效。
+
+设置 → 面板图片背景提供 10 种离线 SVG 低可视度纹理（细网格 / 微点阵 / 斜线 / 交叉网 / 波纹 / 蜂窝 / 碳纤 / 校准十字 / 同心环 / 砖纹），也可选择本机图片作为停靠面板背景；支持全部面板或单个面板、浓度 4%–50% 调节，配置保存本机。
 
 <p align="center">
   <img src="docs/images/readme/theme.gif" alt="主题切换演示">
@@ -343,7 +346,7 @@ flowchart TB
 
 ## 版本与反馈
 
-当前版本 **v1.42.3**：修复面板切换 / 拖拽相关稳定性问题（寄存器等数据面板在停靠布局下刷新、CSS 孤立声明、终端黑屏），并同步全部回归测试；详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.43.0**：新增面板图片背景（10 种离线低可视度纹理 + 本机自定义图片，支持全部 / 单面板与浓度调节）、HDL View 电路图可读性优化、知识图谱面板移除冗余全屏按钮，以及新建文件弹窗、默认后缀、代码双击同名高亮、Ctrl 悬浮变量信息四项体验修正；详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

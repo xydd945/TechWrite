@@ -486,30 +486,41 @@ fn write_doc_preserving_eol(file: &Path, content: &str) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-fn create_doc(dir: String, name: String, state: State<AppState>) -> Result<String, String> {
-    let folder = ensure_inside(Path::new(&dir), &state)?;
-    let mut file_name = name.trim().to_string();
+fn create_doc_in(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    let file_name = name.trim().to_string();
     if file_name.is_empty() {
-        file_name = "untitled.md".to_string();
+        return Err("文件名不能为空".to_string());
     }
     if file_name.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')) {
         return Err("文件名包含非法字符".to_string());
     }
-    let lower = file_name.to_lowercase();
-    if !(lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".txt")) {
-        file_name.push_str(".md");
+    if file_name.chars().any(|c| c.is_control()) || file_name == "." || file_name == ".." || file_name.ends_with('.') {
+        return Err("文件名无效".to_string());
     }
+    let lower = file_name.to_lowercase();
     let target = folder.join(&file_name);
     if target.exists() {
         return Err("同名文件已存在".to_string());
     }
-    let stem = Path::new(&file_name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "未命名".to_string());
-    let initial = format!("# {stem}\n\n");
+    /* Markdown 文档给一个起始标题；其他类型（Verilog / C / JSON 等）保持空文件，
+       不再强制补 .md 后缀，也不塞入不合适的 Markdown 标题。 */
+    let initial = if lower.ends_with(".md") || lower.ends_with(".markdown") {
+        let stem = Path::new(&file_name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "未命名".to_string());
+        format!("# {stem}\n\n")
+    } else {
+        String::new()
+    };
     fs::write(&target, initial).map_err(|e| format!("创建失败: {e}"))?;
+    Ok(target)
+}
+
+#[tauri::command]
+fn create_doc(dir: String, name: String, state: State<AppState>) -> Result<String, String> {
+    let folder = ensure_inside(Path::new(&dir), &state)?;
+    let target = create_doc_in(&folder, &name)?;
     Ok(display_path(&target))
 }
 
@@ -2087,6 +2098,16 @@ fn pick_folder(app: tauri::AppHandle) -> Option<String> {
         .map(|p| display_path(&p))
 }
 
+#[tauri::command]
+fn pick_image(app: tauri::AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .add_filter("图片", &["png", "jpg", "jpeg", "webp", "bmp", "gif", "svg"])
+        .blocking_pick_file()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| display_path(&p))
+}
+
 fn main() {
     /* 命令行维护入口（不启动 GUI）：
        `tech-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
@@ -2304,6 +2325,7 @@ fn main() {
             open_url,
             open_path,
             pick_folder,
+            pick_image,
             read_text_file,
             write_text_file,
             write_binary_file,
@@ -2463,6 +2485,26 @@ mod tests {
         let dir = base.join(format!("{}-{}", tag, timestamp_ms()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    #[test]
+    fn create_doc_keeps_suffix_without_forced_markdown() {
+        let dir = temp_dir("create-doc");
+        let sv = create_doc_in(&dir, "counter.sv").expect("create .sv");
+        assert_eq!(sv.file_name().unwrap(), "counter.sv");
+        assert_eq!(fs::read_to_string(&sv).unwrap(), "");
+
+        let vhd = create_doc_in(&dir, "top.vhd").expect("create .vhd");
+        assert_eq!(vhd.file_name().unwrap(), "top.vhd");
+        assert_eq!(fs::read_to_string(&vhd).unwrap(), "");
+
+        let md = create_doc_in(&dir, "notes.md").expect("create .md");
+        assert_eq!(fs::read_to_string(&md).unwrap(), "# notes\n\n");
+
+        assert_eq!(create_doc_in(&dir, "notes.md").unwrap_err(), "同名文件已存在");
+        assert_eq!(create_doc_in(&dir, "  ").unwrap_err(), "文件名不能为空");
+        assert_eq!(create_doc_in(&dir, "bad/name.sv").unwrap_err(), "文件名包含非法字符");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

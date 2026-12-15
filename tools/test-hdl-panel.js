@@ -28,6 +28,7 @@ const DOCK_SRC = read('ui/js/dock.js');
 const MENUBAR_SRC = read('ui/js/menubar.js');
 const APP_SRC = read('ui/js/app.js');
 const HDL_SRC = read('ui/js/hdl.js');
+const NODEGRAPH_SRC = read('ui/js/nodegraph.js');
 const WORKER_SRC = read('ui/js/hdl-synth.worker.js');
 const RECIPE_SRC = read('ui/js/hdl-synth.script.js');
 const CSS = read('ui/css/app.css');
@@ -106,6 +107,14 @@ function test(name, fn) {
     assert.ok(CSS.indexOf('.hdl-spinner') < 0, 'app.css 还留着 .hdl-spinner');
   });
 
+  await test('按钮：图谱面板不挂独立全屏键，由面板最大化替代', function () {
+    assert.ok(INDEX.indexOf('btn-kb-fullscreen') < 0, 'index.html 还留着图谱全屏按钮');
+    assert.ok(!/toggleKbFullscreen|exitKbFullscreenForAction|btn-kb-fullscreen|requestFullscreen/.test(APP_SRC),
+      'app.js 还留着图谱原生全屏逻辑');
+    assert.ok(!/:fullscreen/.test(CSS), 'app.css 还留着 :fullscreen 样式');
+    assert.ok(!/fullscreenElement|requestFullscreen/.test(NODEGRAPH_SRC), 'nodegraph.js 还按全屏切 DPR');
+  });
+
   await test('vendor：三个依赖真在盘上，且大到不可能是占位文件', function () {
     const need = [
       ['ui/vendor/hdl/yosys/bundle.js', 1e5],
@@ -165,6 +174,87 @@ function test(name, fn) {
   assert.ok(ready && hdl && typeof hdl.init === 'function', 'SF.hdl 未挂载（脚本未加载或 hdl.js 抛错）');
   hdl.init();
   const $ = (id) => doc.getElementById(id);
+
+  await test('电路图显示：重复线名只留一次标签，原网表不改', function () {
+    const nl = {
+      devices: {},
+      connectors: [{ name: 'clk' }, { name: 'clk' }, { name: 'rst' }, { name: '' }, { name: 'clk' }]
+    };
+    const out = hdl._displayNetlist(nl);
+    assert.deepStrictEqual(out.connectors.map((c) => c.name), ['clk', '', 'rst', '', '']);
+    assert.deepStrictEqual(nl.connectors.map((c) => c.name), ['clk', 'clk', 'rst', '', 'clk'], '原网表被改了');
+    assert.notStrictEqual(out, nl, '应返回浅拷贝');
+    assert.notStrictEqual(out.connectors[0], nl.connectors[0], '连线对象应复制');
+    assert.strictEqual(hdl._displayNetlist(null), null);
+  });
+
+  await test('电路图显示：元件和端口字放大一档，重复调用不二次包裹', function () {
+    const mk = (defaults) => {
+      function C() {}
+      C.prototype.defaults = defaults;
+      C.prototype.initialize = function () {};
+      return C;
+    };
+    const sharedSize = { width: 80, height: 30 };
+    let gxInit = 0;
+    function GX() {}
+    GX.prototype.defaults = { size: { width: 60, height: 32 }, attrs: {}, ports: { groups: { in: { attrs: {} }, out: { attrs: {} } } } };
+    GX.prototype.initialize = function () { gxInit += 1; };
+    let wireInit = 0;
+    let labelCall = null;
+    function W() {}
+    W.prototype.defaults = { attrs: {} };
+    W.prototype.initialize = function () { wireInit += 1; };
+    W.prototype.has = function (k) { return k === 'netname'; };
+    W.prototype.label = function (idx, opts) { labelCall = { idx: idx, opts: opts }; };
+    const fake = {
+      cells: {
+        Gate: mk({
+          size: sharedSize,
+          attrs: { label: { fontSize: '8pt' }, value: { fontSize: '8pt' } },
+          ports: { groups: { in: { attrs: { bits: { fontSize: '7pt' }, iolabel: { fontSize: '8pt' }, port: { r: 7 } } } } }
+        }),
+        Constant: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        Dff: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        BusSlice: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        BusRegroup: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        Mux: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        GenMux: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        Clock: mk({ size: sharedSize, attrs: {}, ports: { groups: {} } }),
+        GateX1: GX,
+        Wire: W
+      }
+    };
+    hdl._styleDigitaljs(fake);
+    assert.strictEqual(fake.cells.Gate.prototype.defaults.size.width, 96);
+    assert.strictEqual(fake.cells.Gate.prototype.defaults.size.height, 34);
+    assert.strictEqual(fake.cells.Dff.prototype.defaults.size.width, 112);
+    assert.strictEqual(fake.cells.BusSlice.prototype.defaults.size.width, 56);
+    assert.strictEqual(sharedSize.width, 80, '共享的原始 size 对象被改了');
+    assert.strictEqual(fake.cells.Gate.prototype.defaults.attrs.label.fontSize, '9.5pt');
+    assert.strictEqual(fake.cells.Gate.prototype.defaults.ports.groups.in.attrs.bits.fontSize, '8.5pt');
+    assert.strictEqual(fake.cells.Gate.prototype.defaults.ports.groups.in.attrs.port.r, 8);
+    const inst = Object.create(GX.prototype);
+    inst.get = function () { return 4; };
+    inst.set = function (k, v) { this.size = v; };
+    inst.attr = function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v; };
+    inst.prop = function (k, v) { this.props = this.props || {}; this.props[k] = v; };
+    inst.initialize();
+    assert.strictEqual(gxInit, 1);
+    assert.strictEqual(inst.size.width, 150, '4 输入门宽度没有按 1.25 倍放大');
+    assert.strictEqual(inst.size.height, 80);
+    assert.ok(/scale\(2\.5\)/.test(inst.attrs['body/transform']), '门形状没缩放');
+    assert.strictEqual(inst.props['ports/groups/in/position/args/dx'], 75);
+    assert.strictEqual(inst.props['ports/groups/in/attrs/wire/x2'], -100);
+    const wInst = Object.create(W.prototype);
+    wInst.initialize();
+    assert.strictEqual(wireInit, 1);
+    assert.ok(labelCall && labelCall.opts.attrs.label.fontSize === '9pt', '线名标签没放大到 9pt');
+    hdl._styleDigitaljs(fake);
+    gxInit = 0;
+    inst.initialize();
+    assert.strictEqual(gxInit, 1, '第二次 style 把 initialize 包了两层');
+  });
 
   await test('init：工程里预置示例文件，状态条「就绪」，运行按钮禁用', function () {
     const seed = hdl.getSources();

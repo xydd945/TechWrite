@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.42.3';
+  var appVersionLabel = 'v1.43.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -1591,6 +1591,7 @@
     var theme = read('sf-desk-theme') || (SF.DEFAULT_THEME || 'dark-modern');
     SF.applyTheme(theme);
     try { if (window.SF && SF.bgImage) SF.bgImage.refresh(); } catch (err) { console.error('[bg-image] refresh failed', err); }
+    try { if (window.SF && SF.panelBg) SF.panelBg.refresh(); } catch (err) { console.error('[panel-bg] refresh failed', err); }
     themeSelect.value = theme;
     applyTermStyle();
     bindZoom();
@@ -2767,6 +2768,7 @@
       outline.clear();
       slash.close();
       codeLabel.textContent = codeLabelOf(current.path);
+      clearCodeWordMatch();
       codeSource.value = current.md;
       codeSource.scrollTop = 0;
       codeSource.scrollLeft = 0;
@@ -3313,6 +3315,121 @@
     }
   }
 
+  /* 电路仿真 / drawio 图表没有独立的入口按钮，统一从文件树右键新建实体文件再打开。 */
+  var STARTER_FILES = {
+    circuit: { label: '电路', ext: '.cir', name: 'untitled.cir', content: '' },
+    drawio: { label: 'drawio 图表', ext: '.drawio', name: 'untitled.drawio', getContent: function () { return SF.drawio ? SF.drawio.BLANK : ''; } }
+  };
+  var newFilePending = null;
+  var newFileSubmitting = false;
+
+  function showNewFileError(message) {
+    var box = document.getElementById('new-file-error');
+    if (!box) return;
+    box.textContent = message || '';
+    box.classList.toggle('hidden', !message);
+  }
+  function withNewFileExtension(name, ext) {
+    if (!ext) return name;
+    var lowerName = name.toLowerCase();
+    var lowerExt = ext.toLowerCase();
+    if (lowerName.slice(-lowerExt.length) === lowerExt) return name;
+    var dot = name.lastIndexOf('.');
+    if (dot > 0) name = name.slice(0, dot);
+    return name + ext;
+  }
+  function openNewFileDialog(opts) {
+    opts = opts || {};
+    var modal = document.getElementById('new-file-editor');
+    if (!modal) return;
+    newFilePending = opts;
+    var titleEl = document.getElementById('new-file-title');
+    if (titleEl) titleEl.textContent = opts.title || '新建文件';
+    var nameEl = document.getElementById('new-file-name');
+    var typeEl = document.getElementById('new-file-type');
+    if (nameEl) nameEl.value = opts.name || '';
+    if (typeEl) typeEl.value = opts.type || '';
+    var loc = document.getElementById('new-file-location');
+    if (loc) loc.textContent = '位置：' + displayPath(opts.dir || '');
+    showNewFileError('');
+    showRegModal('new-file-editor');
+    if (nameEl) {
+      setTimeout(function () {
+        try { nameEl.focus(); nameEl.select(); } catch (err) {}
+      }, 0);
+    }
+  }
+  function closeNewFileDialog() {
+    hideRegModal('new-file-editor');
+    showNewFileError('');
+    newFilePending = null;
+  }
+  function bindNewFileDialog() {
+    var modal = document.getElementById('new-file-editor');
+    if (!modal) return;
+    var nameEl = document.getElementById('new-file-name');
+    var typeEl = document.getElementById('new-file-type');
+    var createBtn = document.getElementById('new-file-create');
+    var cancelBtn = document.getElementById('new-file-cancel');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeNewFileDialog);
+    if (createBtn) createBtn.addEventListener('click', function () { submitNewFileDialog(); });
+    if (nameEl) nameEl.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); submitNewFileDialog(); }
+    });
+    if (typeEl) typeEl.addEventListener('change', function () {
+      var ext = String(typeEl.value || '');
+      if (!ext || !nameEl) return;
+      var currentName = String(nameEl.value || '').trim();
+      if (currentName) nameEl.value = withNewFileExtension(currentName, ext);
+    });
+  }
+  async function submitNewFileDialog() {
+    if (!newFilePending || newFileSubmitting) return;
+    var job = newFilePending;
+    var nameEl = document.getElementById('new-file-name');
+    var typeEl = document.getElementById('new-file-type');
+    var name = String(nameEl && nameEl.value || '').trim();
+    var ext = typeEl ? String(typeEl.value || '') : '';
+    if (!name) { showNewFileError('请输入文件名'); if (nameEl) nameEl.focus(); return; }
+    if (/[\\/:*?"<>|\u0000-\u001f]/.test(name)) {
+      showNewFileError('文件名包含非法字符（\\ / : * ? " < > |）');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+    if (name === '.' || name === '..' || /\.$/.test(name)) {
+      showNewFileError('文件名无效');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+    if (ext) name = withNewFileExtension(name, ext);
+    var createBtn = document.getElementById('new-file-create');
+    newFileSubmitting = true;
+    if (createBtn) createBtn.disabled = true;
+    showNewFileError('');
+    try {
+      var createdPath;
+      if (job.starter) {
+        var spec = STARTER_FILES[job.starter];
+        if (!spec) throw new Error('未知的新建类型');
+        createdPath = await api.createDoc(job.dir, name);
+        var content = spec.getContent ? spec.getContent() : spec.content;
+        await api.writeTextFile(createdPath, content || '');
+      } else {
+        createdPath = await api.createDoc(job.dir, name);
+      }
+      await workspace.refresh();
+      await workspace.reveal(createdPath);
+      await openFile(createdPath);
+      closeNewFileDialog();
+      SF.toast('已创建 ' + SF.basename(createdPath));
+    } catch (err) {
+      var reason = String((err && err.message) || err || '未知错误');
+      showNewFileError('新建失败：' + reason);
+    } finally {
+      newFileSubmitting = false;
+      if (createBtn) createBtn.disabled = false;
+    }
+  }
   async function newFile(dirOverride) {
     if (!api.available) { SF.toast('请通过桌面端新建文件'); return; }
     var root = workspace.getRoot();
@@ -3322,24 +3439,8 @@
       if (!root) return;
     }
     var dir = (typeof dirOverride === 'string' && dirOverride) || workspace.getActiveDir() || root;
-    var name = window.prompt('新建 Markdown 文件名', 'untitled.md');
-    if (!name) return;
-    try {
-      var path = await api.createDoc(dir, name);
-      await workspace.refresh();
-      await workspace.reveal(path);
-      await openFile(path);
-      SF.toast('已创建 ' + SF.basename(path));
-    } catch (err) {
-      SF.toast('新建失败：' + (err && err.message ? err.message : err));
-    }
+    openNewFileDialog({ dir: dir, title: '新建文件' });
   }
-
-  /* 电路仿真 / drawio 图表没有独立的入口按钮，统一从文件树右键新建实体文件再打开。 */
-  var STARTER_FILES = {
-    circuit: { label: '电路', ext: '.cir', name: 'untitled.cir', content: '' },
-    drawio: { label: 'drawio 图表', ext: '.drawio', name: 'untitled.drawio', getContent: function () { return SF.drawio ? SF.drawio.BLANK : ''; } }
-  };
   async function newStarterFile(kind, dirOverride) {
     var spec = STARTER_FILES[kind];
     if (!spec) return;
@@ -3351,22 +3452,13 @@
       if (!root) return;
     }
     var dir = (typeof dirOverride === 'string' && dirOverride) || workspace.getActiveDir() || root;
-    var name = window.prompt('新建' + spec.label + '文件名', spec.name);
-    if (name == null) return;
-    name = String(name).trim();
-    if (!name) return;
-    if (name.slice(-spec.ext.length).toLowerCase() !== spec.ext) name += spec.ext;
-    var target = String(dir).replace(/[\\/]+$/, '') + '/' + name;
-    try {
-      var content = spec.getContent ? spec.getContent() : spec.content;
-      await api.writeTextFile(target, content || '');
-      await workspace.refresh();
-      await workspace.reveal(target);
-      await openFile(target);
-      SF.toast('已创建 ' + SF.basename(target));
-    } catch (err) {
-      SF.toast('新建失败：' + (err && err.message ? err.message : err));
-    }
+    openNewFileDialog({
+      dir: dir,
+      starter: kind,
+      title: '新建' + spec.label,
+      name: spec.name,
+      type: spec.ext
+    });
   }
   function newCircuit(dir) { return newStarterFile('circuit', dir); }
   function newDrawio(dir) { return newStarterFile('drawio', dir); }
@@ -7127,10 +7219,16 @@
     regEditor.addEventListener('change', updateRegFieldRanges);
     bindRegFieldDrag();
     if (SF.regmap.bindHover) SF.regmap.bindHover();
-    document.addEventListener('keydown', function (event) {
+    /* 弹窗的 Esc 放在 window 捕获阶段：计算器 / 查找条 / 标签菜单等 document 捕获监听
+       会先吞掉 Esc，导致设置、新建文件等 app 弹窗按 Esc 关不掉。弹窗永远在最上层，
+       所以这里优先处理并阻断后续监听。 */
+    window.addEventListener('keydown', function (event) {
       if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if (event.key !== 'Escape') return;
-      if (regModalOpen('node-file-editor')) {
+      if (regModalOpen('new-file-editor')) {
+        event.stopPropagation();
+        closeNewFileDialog();
+      } else if (regModalOpen('node-file-editor')) {
         event.stopPropagation();
         if (kbMap && kbMap.closeFilePicker) kbMap.closeFilePicker();
       } else if (regModalOpen('register-editor')) {
@@ -7155,7 +7253,7 @@
         event.stopPropagation();
         closeCiteEditor();
       }
-    });
+    }, true);
   }
 
   function refreshFieldPresetOptions() {
@@ -8259,6 +8357,7 @@
     renderPerfSection();
     syncGraphSettingsControls();
     syncEdgeSemanticUI();
+    if (window.SF && SF.panelBg) SF.panelBg.syncSettings();
     var select = document.getElementById('settings-reg-split');
     if (select) select.value = String(SF.regmap.getDefaultSplitBytes());
     var foldGraphicBox = document.getElementById('settings-reg-fold-graphic');
@@ -8293,6 +8392,7 @@
     showRegModal('settings-editor');
   }
   function closeSettings() {
+    if (window.SF && SF.panelBg) SF.panelBg.cancelDraft();
     hideRegModal('settings-editor');
   }
   function openHelp() {
@@ -8345,6 +8445,7 @@
       SF.info.setDelay(parseInt(hoverDelaySelect.value, 10));
     }
     if (SF.profile) SF.profile.saveFromSettings();
+    if (window.SF && SF.panelBg) SF.panelBg.saveFromSettings();
     var autoPullBox = document.getElementById('settings-git-autopull');
     if (autoPullBox && SF.git) SF.git.setAutoPull(!!autoPullBox.checked);
     var followBox = document.getElementById('settings-graph-children-follow');
@@ -11146,9 +11247,6 @@
   }
   function revealGraphNode(id) {
     if (!id) return false;
-    /* 全屏图谱时正文在画面外，先退出全屏再定位，否则“到源/目的节点”
-       看起来没有反应。 */
-    exitKbFullscreenForAction();
     var text = String(id);
     var at = text.indexOf(':');
     if (at < 0) return false;
@@ -12474,6 +12572,87 @@
   });
 
   /* ---------- 代码文件编辑（Verilog / SystemVerilog / C / C++） ---------- */
+  var codeWordMatch = '';
+  var codeWordMatchPath = '';
+  function clearCodeWordMatch() {
+    codeWordMatch = '';
+    codeWordMatchPath = '';
+  }
+  function clearCodeWordMarks() {
+    var codeEl = codeHighlight.querySelector('code');
+    if (!codeEl) return;
+    var marks = codeEl.querySelectorAll('mark.code-word-match');
+    for (var i = marks.length - 1; i >= 0; i -= 1) {
+      var mark = marks[i];
+      var parent = mark.parentNode;
+      if (!parent) continue;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    }
+  }
+  function applyCodeWordMarks(word) {
+    clearCodeWordMarks();
+    if (!word) return;
+    var codeEl = codeHighlight.querySelector('code');
+    if (!codeEl) return;
+    var walker = document.createTreeWalker(codeEl, NodeFilter.SHOW_TEXT, null, false);
+    var nodes = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.indexOf(word) !== -1) nodes.push(node);
+    }
+    function isWordChar(ch) { return !!ch && /[A-Za-z0-9_$]/.test(ch); }
+    for (var n = 0; n < nodes.length; n += 1) {
+      var textNode = nodes[n];
+      var text = textNode.nodeValue;
+      var matches = [];
+      var search = 0;
+      while (true) {
+        var idx = text.indexOf(word, search);
+        if (idx < 0) break;
+        var before = idx > 0 ? text.charAt(idx - 1) : '';
+        var after = idx + word.length < text.length ? text.charAt(idx + word.length) : '';
+        if (!isWordChar(before) && !isWordChar(after)) matches.push(idx);
+        search = idx + word.length;
+      }
+      if (!matches.length || !textNode.parentNode) continue;
+      var frag = document.createDocumentFragment();
+      var last = 0;
+      for (var k = 0; k < matches.length; k += 1) {
+        var at = matches[k];
+        if (at > last) frag.appendChild(document.createTextNode(text.slice(last, at)));
+        var mark = document.createElement('mark');
+        mark.className = 'code-word-match';
+        mark.textContent = word;
+        frag.appendChild(mark);
+        last = at + word.length;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    }
+  }
+  function selectedCodeWord() {
+    if (current.kind !== 'code' || document.activeElement !== codeSource) return '';
+    var start = codeSource.selectionStart;
+    var end = codeSource.selectionEnd;
+    if (start == null || end == null || start === end) return '';
+    var word = String(codeSource.value || '').slice(start, end);
+    return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(word) ? word : '';
+  }
+  function syncCodeWordMatch() {
+    if (current.kind !== 'code') {
+      clearCodeWordMatch();
+      clearCodeWordMarks();
+      return;
+    }
+    var word = selectedCodeWord();
+    var path = current.path || '';
+    if (word === codeWordMatch && (!word || path === codeWordMatchPath)) return;
+    codeWordMatch = word;
+    codeWordMatchPath = word ? path : '';
+    applyCodeWordMarks(word);
+  }
   function renderCodeHighlight() {
     if (current.kind !== 'code') return;
     var codeEl = codeHighlight.querySelector('code');
@@ -12482,6 +12661,8 @@
       codeHighlight.appendChild(codeEl);
     }
     codeEl.innerHTML = SF.highlightCode(codeSource.value, codeLangOf(current.path)) + '\n';
+    if (codeWordMatch && codeWordMatchPath !== (current.path || '')) clearCodeWordMatch();
+    if (codeWordMatch) applyCodeWordMarks(codeWordMatch);
     updateCodeLines();
     syncCodeScroll();
     if (SF.slang) SF.slang.schedule(current.path, codeSource.value);
@@ -12509,10 +12690,19 @@
   codeSource.addEventListener('input', function () {
     if (!isCodeDoc()) return;
     current.md = codeSource.value;
+    clearCodeWordMatch();
     markDirty();
     scheduleSave();
     scheduleCodeHighlight();
     updateCodeCounts();
+  });
+  codeSource.addEventListener('select', syncCodeWordMatch);
+  codeSource.addEventListener('mouseup', function () { setTimeout(syncCodeWordMatch, 0); });
+  codeSource.addEventListener('keyup', function (event) {
+    if (event.shiftKey || event.key === 'Shift') syncCodeWordMatch();
+  });
+  document.addEventListener('selectionchange', function () {
+    if (document.activeElement === codeSource) syncCodeWordMatch();
   });
   codeSource.addEventListener('scroll', function () {
     if (!isCodeDoc()) return;
@@ -13992,11 +14182,11 @@
           if (kbMap && kbMap.askDeleteNodeById) kbMap.askDeleteNodeById(node.id);
         }, { id: 'graph.delete-node', icon: '⌫', danger: true, rank: 2, disabled: !isEditable(), hint: '确认后从正文与图谱中删除该标题节点' }));
       } else if (type === 'file') {
-        nodeItems.push(ctxItem('打开文档', function () { exitKbFullscreenForAction(); openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
         if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉', rank: 2 }));
         nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
       } else if (type === 'doc') {
-        if (!node.root) nodeItems.push(ctxItem('打开文档', function () { exitKbFullscreenForAction(); openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
+        if (!node.root) nodeItems.push(ctxItem('打开文档', function () { openFile(node.path); }, { id: 'graph.open-doc', icon: '↗' }));
         if (ref) nodeItems.push(ctxItem('复制链接路径', function () { copyText(ref); }, { id: 'graph.copy-ref', icon: '⧉' }));
         nodeItems.push(ctxItem('建立链接…', function () { kbMap.openLinkEditorById(node.id); }, { id: 'graph.link', icon: '↗' }));
         if (!node.root) nodeItems.push(ctxItem('从图谱移除', function () { kbMap.deleteNodeById(node.id); }, { id: 'graph.remove-node', icon: '⌫', danger: true, rank: 2 }));
@@ -14679,8 +14869,8 @@
       ctxSubEl.id = 'ctx-submenu';
       ctxSubEl.className = 'hidden';
       ctxSubEl.setAttribute('role', 'menu');
-      /* 与主菜单同父：全屏时主菜单在 #kb-panel 里，子菜单挂在 body 上会被
-         原生子树的渲染挡住，条目看起来“点不到”。 */
+      /* 与主菜单同父：菜单挂在面板内时（例如面板最大化）子菜单也跟着放在
+         同一层，免得挂到 body 上被上层元素挡住，条目看起来“点不到”。 */
       var host = (ctxMenuEl && ctxMenuEl.parentNode) || document.body;
       host.appendChild(ctxSubEl);
     }
@@ -15063,42 +15253,6 @@
     });
   }
 
-  /* 原生全屏只渲染全屏元素子树；菜单/弹窗若留在 body 会被挡在顶层之外。 */
-  var FULLSCREEN_OVERLAY_IDS = [
-    'context-menu', 'ctx-submenu', 'editor-node-popover',
-    'node-link-editor', 'node-delete-editor', 'edge-delete-editor',
-    'settings-editor', 'help-editor', 'annot-editor', 'term-editor',
-    'link-editor', 'cite-editor', 'ref-item-editor', 'toast', 'hover-card',
-    'calc-modal'
-  ];
-  function moveFullscreenOverlays(active) {
-    var panel = document.getElementById('kb-panel');
-    if (!panel) return;
-    FULLSCREEN_OVERLAY_IDS.forEach(function (id) {
-      var el = document.getElementById(id);
-      if (!el) return;
-      if (active) {
-        if (el.parentNode !== panel) panel.appendChild(el);
-      } else if (el.parentNode === panel) {
-        document.body.appendChild(el);
-      }
-    });
-  }
-  function updateKbFullscreenButton() {
-    var button = document.getElementById('btn-kb-fullscreen');
-    if (!button) return;
-    var active = !!(document.fullscreenElement && document.fullscreenElement.id === 'kb-panel');
-    button.textContent = active ? '退出全屏' : '全屏';
-    button.title = active ? '退出全屏显示思维导图' : '全屏显示思维导图';
-    button.setAttribute('aria-pressed', active ? 'true' : 'false');
-    moveFullscreenOverlays(active);
-  }
-  function exitKbFullscreenForAction() {
-    if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel' &&
-        document.exitFullscreen) {
-      try { document.exitFullscreen(); } catch (e) {}
-    }
-  }
   /* 分级连线开关与图例共用同一状态；图谱未初始化时按默认开启处理。 */
   function syncEdgeSemanticUI() {
     var toggle = document.getElementById('kb-edge-semantic');
@@ -15106,26 +15260,6 @@
     if (toggle) toggle.checked = !!on;
     var legend = document.getElementById('kb-edge-legend');
     if (legend) legend.classList.toggle('hidden', !on);
-  }
-  function toggleKbFullscreen() {
-    var panel = document.getElementById('kb-panel');
-    if (!panel) return;
-    try {
-      if (document.fullscreenElement === panel) {
-        if (document.exitFullscreen) document.exitFullscreen();
-        return;
-      }
-      if (panel.requestFullscreen) {
-        var request = panel.requestFullscreen();
-        if (request && request.catch) {
-          request.catch(function () { SF.toast('当前环境无法进入全屏'); });
-        }
-      } else {
-        SF.toast('当前环境不支持全屏');
-      }
-    } catch (err) {
-      SF.toast('无法切换全屏');
-    }
   }
   function bindUI() {
     bindContextMenu();
@@ -15221,6 +15355,7 @@
   var btnTabNew = document.getElementById('btn-tab-new');
   if (btnTabNew) btnTabNew.addEventListener('click', function () { newFile(); });
     document.getElementById('btn-empty-new').addEventListener('click', function () { newFile(); });
+    bindNewFileDialog();
     document.getElementById('btn-refresh').addEventListener('click', async function () {
       await workspace.refresh();
       if (current.path) { await workspace.reveal(current.path); }
@@ -15596,16 +15731,6 @@
           }
         });
       }
-      var fullscreenBtn = document.getElementById('btn-kb-fullscreen');
-      if (fullscreenBtn) fullscreenBtn.addEventListener('click', toggleKbFullscreen);
-      updateKbFullscreenButton();
-      document.addEventListener('fullscreenchange', function () {
-        updateKbFullscreenButton();
-        if (kbMap && typeof kbMap.resize === 'function') {
-          setTimeout(function () { kbMap.resize(); }, 40);
-        }
-        scheduleEditorScrollbar();
-      });
       var levelBoxes = $$('#settings-editor input[data-level]');
       levelBoxes.forEach(function (box) {
         var level = parseInt(box.getAttribute('data-level'), 10);

@@ -70,6 +70,7 @@ window.SF.api = (function () {
     openUrl: function (url) { return invoke('open_url', { url: url }); },
     openPath: function (path) { return invoke('open_path', { path: path }); },
     pickFolder: function () { return invoke('pick_folder'); },
+    pickImage: function () { return invoke('pick_image'); },
     gitRepoInfo: function () { return invoke('git_repo_info'); },
     gitStatus: function () { return invoke('git_status'); },
     gitStage: function (paths, staged) { return invoke('git_stage', { paths: paths, staged: staged }); },

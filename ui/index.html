@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/pdfview.css">
 <link rel="stylesheet" href="css/theme-antd.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
+<link rel="stylesheet" href="css/panel-bg.css">
 </head>
 <body>
 <div id="boot-splash" aria-hidden="true"><div class="boot-mark">TechWriter</div><div class="boot-hint">正在加载界面…</div></div>
@@ -362,7 +363,6 @@
           <button id="btn-kb-rescan" type="button" title="重新读取正文节点与连接">刷新</button>
           <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
           <button id="btn-kb-reset-layout" type="button" title="按初始树形排列，粒子力场下重新稳定">重置布局</button>
-          <button id="btn-kb-fullscreen" type="button" title="全屏显示思维导图" aria-pressed="false">全屏</button>
         </div>
       </div>
       <div class="kb-tools">
@@ -1164,6 +1164,47 @@
   </div>
 </div>
 
+<div id="new-file-editor" class="reg-modal hidden" role="dialog" aria-modal="true" aria-labelledby="new-file-title">
+  <div class="annot-editor-title" id="new-file-title">新建文件</div>
+  <label class="field-label">文件名
+    <input id="new-file-name" type="text" placeholder="例如：counter.sv" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="field-label">文件类型
+    <select id="new-file-type">
+      <option value="">按文件名（不自动补后缀）</option>
+      <optgroup label="文档 / 文本">
+        <option value=".md">Markdown 文档 (*.md)</option>
+        <option value=".txt">纯文本 (*.txt)</option>
+      </optgroup>
+      <optgroup label="RTL / 硬件描述">
+        <option value=".sv">SystemVerilog 源码 (*.sv)</option>
+        <option value=".svh">SystemVerilog 头文件 (*.svh)</option>
+        <option value=".v">Verilog 源码 (*.v)</option>
+        <option value=".vh">Verilog 头文件 (*.vh)</option>
+        <option value=".vhd">VHDL 源码 (*.vhd)</option>
+      </optgroup>
+      <optgroup label="工程 / 脚本">
+        <option value=".c">C 源码 (*.c)</option>
+        <option value=".h">C 头文件 (*.h)</option>
+        <option value=".cpp">C++ 源码 (*.cpp)</option>
+        <option value=".hpp">C++ 头文件 (*.hpp)</option>
+        <option value=".py">Python 脚本 (*.py)</option>
+        <option value=".tcl">Tcl 脚本 (*.tcl)</option>
+        <option value=".json">JSON (*.json)</option>
+        <option value=".yaml">YAML (*.yaml)</option>
+        <option value=".cir">电路仿真 (*.cir)</option>
+        <option value=".drawio">drawio 图表 (*.drawio)</option>
+      </optgroup>
+    </select>
+  </label>
+  <p class="settings-hint" id="new-file-location"></p>
+  <p class="settings-hint new-file-error hidden" id="new-file-error" role="alert"></p>
+  <div class="annot-editor-btns">
+    <button id="new-file-cancel" type="button">取消</button>
+    <button id="new-file-create" type="button">创建</button>
+  </div>
+</div>
+
 <div id="settings-editor" class="reg-modal hidden" role="dialog" aria-label="设置">
   <div class="settings-head">
     <div class="annot-editor-title">设置</div>
@@ -1419,6 +1460,33 @@
           </select>
         </label>
         <p class="settings-hint">鼠标离开节点、笔记或卡片后，信息卡按这个延迟收起；移入卡片可以继续阅读。</p>
+      </div>
+    </details>
+    <details class="settings-section" id="settings-panel-bg-section">
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>面板图片背景</summary>
+      <div class="settings-section-body">
+        <label class="field-label">作用面板
+          <select id="panel-bg-scope">
+            <option value="all">全部面板</option>
+          </select>
+        </label>
+        <p class="settings-hint">给停靠面板的底色加一层图片或纹理；卡片的正文、表格与输入框保持清晰。支持单个面板或全部面板。</p>
+        <div class="field-label">预设纹理（低可视度 · 本地 SVG 矢量高清，离线可用）</div>
+        <div id="panel-bg-presets" class="panel-bg-presets" role="group" aria-label="预设纹理背景"></div>
+        <label class="field-label">纹理浓度
+          <input id="panel-bg-opacity" type="range" min="4" max="50" step="1" value="14">
+          <output id="panel-bg-opacity-val">14%</output>
+        </label>
+        <p class="settings-hint">预设默认浓度很低（14%），只提供轻微质感，不影响阅读；可随时下调或关闭。</p>
+        <label class="field-label">自定义图片
+          <input id="panel-bg-image-path" type="text" spellcheck="false" placeholder="本地图片路径，或点击「选择图片…」">
+        </label>
+        <div class="panel-bg-custom-actions">
+          <button id="panel-bg-image-pick" type="button" class="btn">选择图片…</button>
+          <button id="panel-bg-image-apply" type="button" class="btn primary">应用图片</button>
+          <button id="panel-bg-clear" type="button" class="btn">清除背景</button>
+        </div>
+        <p class="settings-hint">支持 PNG / JPG / WebP / BMP / GIF / SVG；图片按面板尺寸等比铺满。设置保存在本机，图片本身不会复制进工作区。</p>
       </div>
     </details>
     <details class="settings-section">
@@ -2395,6 +2463,7 @@
 <script src="js/settings-store.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
+<script src="js/panel-bg.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/collab.js"></script>
 <script src="js/git.js"></script>

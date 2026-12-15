@@ -4067,17 +4067,6 @@ window.SF.nodegraph = (function () {
     }
 
     function pixiDpr() {
-      /* 图谱全屏时视口像素翻倍，继续按系统 DPR 渲染只会增加 GPU 填充压力；
-         全屏下用 1x 渲染，文本仍由 Pixi 纹理缩放，视觉损失很小。 */
-      if (document.fullscreenElement && document.fullscreenElement.id === 'kb-panel') {
-        /* 4K 全屏时 WebGL + 透明 overlay 两层 3840x2400 画布的合成成本很高；
-           只在大面积全屏下再降到 0.75x，CJK 标签仍清晰，滚动/拖动明显更稳。 */
-        var area = Math.max(0, width) * Math.max(0, height);
-        /* 4096+ 节点总览时所有标签/边都已隐藏，只剩节点框；再降一档分辨率
-           换取 60fps，节点框在全屏尺寸下仍足够辨认。 */
-        if (area > 7000000 && nodes.length >= 1200) return 0.5;
-        return area > 7000000 ? 0.75 : 1;
-      }
       return Math.max(1, window.devicePixelRatio || 1);
     }
     function pixiResize() {
@@ -4502,7 +4491,7 @@ window.SF.nodegraph = (function () {
         p.label.style.fill = pixiColor(st.textColor, 0x415a77, 1).color;
         p.labelSig = labelSig;
       }
-      /* 大图缩到全屏总览时，上千个文字精灵是主要开销；文字在这个比例下
+      /* 大图缩到总览比例时，上千个文字精灵是主要开销；文字在这个比例下
          已经不可读，只在悬停/聚焦节点上保留，放大后自动恢复。 */
       p.label.visible = !(nodes.length >= 1200 && view.scale < 0.18 && hover !== n);
       p.container.position.set(n.x, n.y);
@@ -7483,7 +7472,7 @@ window.SF.nodegraph = (function () {
       width = wrap.clientWidth || canvas.clientWidth || 0;
       height = wrap.clientHeight || canvas.clientHeight || 0;
       if (!width || !height) return;
-      /* 全屏切换时 WebView 会在极短时间内连续触发 resize；
+      /* 面板最大化/还原时 WebView 会在极短时间内连续触发 resize；
          每次都重建 4K canvas 并 fit() 会造成明显卡顿。只在尺寸真正变化时重建，
          并把 ResizeObserver 的连续回调合并到下一帧。 */
       dpr = pixiReady ? pixiDpr() : (window.devicePixelRatio || 1);

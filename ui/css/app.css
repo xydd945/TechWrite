@@ -840,8 +840,6 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
   border-radius:3px;pointer-events:none;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #kb-panel .settings-hint code{font:600 10.5px/1 var(--font-mono);background:var(--paper-2);
   padding:2px 4px;border-radius:2px}
-#kb-panel:fullscreen{width:100vw;height:100vh;background:var(--paper)}
-#kb-panel:fullscreen .kb-canvas-wrap{background-color:#f7fafb}
 
 /* ---------- media viewer ---------- */
 #viewer-pane{position:fixed;top:var(--chrome-h);left:var(--pane-l);right:var(--pane-r);bottom:0;height:auto;
@@ -1126,6 +1124,8 @@ body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 #code-source{z-index:1;border:0;outline:none;resize:none;overflow:auto;background:transparent;
   color:transparent;caret-color:var(--accent)}
 #code-source::selection{background:var(--sel-bg);color:transparent}
+.code-highlight mark.code-word-match{background:var(--hl-bg);color:inherit;border-radius:2px;
+  padding:0;box-shadow:0 0 0 1px var(--hl-bg)}
 .tok-kw{color:var(--term-purple);font-weight:600}
 .tok-str{color:var(--term-green)}
 .tok-com{color:var(--ink-faint);font-style:italic}
@@ -1338,6 +1338,8 @@ body.has-doc #empty-state{display:none}
 .reg-modal input:focus,.reg-modal textarea:focus,.reg-modal select:focus{outline:2px solid var(--accent-bg);
   border-color:var(--accent)}
 .reg-modal textarea{height:66px;resize:vertical}
+.reg-modal .new-file-error{margin:10px 0 0;color:var(--term-red);
+  font-size:calc(12px * var(--reg-scale, 1));line-height:1.5}
 .reg-modal .term-editor-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .reg-modal .term-editor-row.three{grid-template-columns:1fr 1fr 1fr}
 .reg-modal .annot-editor-btns{position:sticky;bottom:-16px;z-index:3;margin-top:12px;padding:9px 0 3px;
@@ -1732,7 +1734,6 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 #kb-minimap.kb-minimap{inset:auto 12px 12px auto;width:176px;height:122px;z-index:3;display:none;
   cursor:crosshair;border-radius:10px;box-shadow:0 4px 14px rgba(30,40,50,.12);touch-action:none;
   backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-#kb-panel:fullscreen #kb-minimap.kb-minimap{inset:auto 18px 18px auto}
 /* 分组作用矩阵：参考 RulesMatrix 的深色色块网格（v1.5.4） */
 .kb-field-matrix{margin:8px 0 6px;max-height:320px;overflow:auto;border-radius:10px;
   border:1px solid rgba(148,163,184,.2);background:#0f141b;padding:8px;

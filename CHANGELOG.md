@@ -1,5 +1,28 @@
 # 变更记录
 
+## 2026-12-16 · 1.43.0（功能 + 修复）
+
+这一版给停靠面板加上自定义图片背景：设置里的「面板图片背景」提供 10 种离线 SVG 低可视度纹理（细网格 / 微点阵 / 斜线 / 交叉网 / 波纹 / 蜂窝 / 碳纤 / 校准十字 / 同心环 / 砖纹），也可以选择本机图片，支持全部面板或单个面板、4%–50% 浓度，设置保存在本机。HDL View 电路图放大门、触发器、总线切片等元件与端口字号，并去掉同一网络重复画的连线标签；思维导图面板取消冗余的「全屏」按钮，统一使用面板最大化。还修正了新建文件弹窗的应用风格与默认后缀、代码编辑区双击同名整词高亮、变量悬浮信息改为按住 Ctrl 才弹出；README 同步更新为真实界面截图。
+
+### 本版条目
+
+- `ui/js/panel-bg.js`（新增）：`SF.panelBg` 配置归一化、离线预设应用、自定义图片（经 `convertFileSrc` 转资源地址）、设置预览 / 保存 / 取消回滚、本地面板作用域与宿主自动套用
+- `ui/css/panel-bg.css`（新增）：面板 `::before` 纹理层（预设用 CSS mask 随主题着色，自定义图等比铺满封面）、子容器透明化、打印隐藏、设置弹窗画廊与缩略图
+- `ui/assets/panel-patterns/`（新增）：10 个原创矢量 SVG 纹理与设计参考说明（离线、可任意缩放的高清纹理）
+- `ui/index.html`：设置弹窗新增「面板图片背景」分区（作用面板、纹理画廊、浓度、自定义图片选择 / 应用 / 清除）
+- `ui/js/app.js`：启动恢复、打开设置同步、保存落盘、关闭时回滚预览
+- `ui/js/api.js` + `src-tauri/src/main.rs`：新增 `pick_image` 图片选择命令（PNG / JPG / JPEG / WebP / BMP / GIF / SVG）
+- `tools/test-panel-bg.js`（新增）：面板背景预设资源、配置归一化、预设 / 自定义图应用、单面板作用域、保存取消、选择图片、宿主自动套用与接线回归
+- `ui/js/hdl.js`：新增 `displayNetlist()` 对同名 connector 标签去重（浅拷贝，不改用于波形与驱动索引的原网表）、`styleDigitaljs()` 放大 Gate / Constant / Dff / BusSlice / Mux / Clock 等尺寸与端口、标签字号（9.5pt / 8.5pt），并同步放大 GateX1 多输入门；出图前应用，只改显示不改逻辑
+- `tools/test-hdl-panel.js`：新增电路图可读性显示转换回归（标签去重、原始网表不变、尺寸与字号调整幂等），套件 63 项
+- `ui/index.html`、`ui/js/app.js`、`ui/css/app.css`、`ui/js/nodegraph.js`、`README.md`：移除知识图谱面板顶部「全屏」按钮及其全屏分支，思维导图最大化统一走停靠面板最大化
+- `ui/index.html`、`ui/js/app.js`、`ui/css/app.css`：新建文件改为应用内弹窗（内联错误提示、Enter 创建、Esc 关闭）；文件类型默认「按文件名（不自动补后缀）」，选择类型时才自动补齐 / 替换后缀；设置等 app 弹窗的 Esc 处理提前到 `window` 捕获阶段，避免被计算器 / 查找条等先拦截
+- `src-tauri/src/main.rs`：`create_doc` 抽出 `create_doc_in()`，保留用户输入的后缀（不再强制补 `.md`），仅 `.md` / `.markdown` 写入 `# 标题` 模板，其它类型创建空文件；新增 `create_doc_keeps_suffix_without_forced_markdown` 单测
+- `ui/js/app.js`、`ui/css/app.css`：代码编辑区双击选中标识符后，以 `mark.code-word-match` 高亮全文同名整词（不命中前缀词）；选区收起 / 切换文档时清除
+- `ui/js/slang.js`：变量信息悬浮窗改为仅按住 Ctrl / Meta 时显示，鼠标离开或松开隐藏；鼠标停在词上再按 Ctrl 同样触发
+- `tools/test-ux-improvements.js`（新增）：新建文件弹窗 / 默认后缀 / Esc 关闭、同名整词高亮、Ctrl 变量悬浮信息等 7 项回归
+- `README.md`、`docs/images/`：替换寄存器渲染与并排编辑两张截图，移除 8 张不再引用的旧图；README 同步补充面板背景与新建文件 / 高亮 / 悬浮信息说明
+
 ## 2026-12-14 · 1.42.3（修复）
 
 拖动面板标签或分隔条时，终端区域有时整块黑掉、只能重启应用。原因是拖动全程容器每帧都在变宽高，终端跟着每 16ms 重排一次（xterm resize + WebGL viewport），WebView2 渲染进程被这种高频重排拖进 Chromium 内部断言——Windows 事件日志里是 `msedge.dll` / `TechWriter.exe` 的异常代码 `0x80000003`，壳还活着、画面没了。现在拖动期间只记一次待办，松手后统一补一次 fit。

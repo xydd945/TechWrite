@@ -52,6 +52,11 @@
     hoverX: 0,
     hoverY: 0,
     hoverKeep: false,
+    hoverModifierDown: false,
+    pointerWord: '',
+    pointerX: 0,
+    pointerY: 0,
+    pointerInSource: false,
     files: [],
   };
 
@@ -862,6 +867,7 @@
   function showHoverAt(name, x, y) {
     var e = els();
     if (!e.source || langOf(state.path) !== 'hdl') return;
+    if (!state.hoverModifierDown) return;
     if (popupVisible()) return;
     var info = hoverInfo(name, e.source.value);
     if (!info) { hideHover(); return; }
@@ -881,11 +887,18 @@
   function onHoverMove(ev) {
     var e = els();
     if (!e.source || langOf(state.path) !== 'hdl') return;
+    state.pointerInSource = true;
+    state.pointerX = ev.clientX;
+    state.pointerY = ev.clientY;
     if (popupVisible()) { hideHover(); return; }
     var pos = posFromPoint(e.source, ev.clientX, ev.clientY);
-    if (pos < 0) { hideHover(); return; }
+    if (pos < 0) { state.pointerWord = ''; hideHover(); return; }
     var name = wordAt(e.source.value, pos) || wordAt(e.source.value, pos - 1);
+    state.pointerWord = name || '';
     if (!name) { hideHover(); return; }
+    var withModifier = !!(ev.ctrlKey || ev.metaKey);
+    state.hoverModifierDown = withModifier;
+    if (!withModifier) { hideHover(); return; }
     if (name === state.hoverWord) return;
     clearTimeout(state.hoverTimer);
     state.hoverWord = name;
@@ -903,7 +916,35 @@
     e.source.addEventListener('mousemove', onHoverMove);
     /* 鼠标移向提示卡时不要立刻关掉，留一点余量让用户点到「跳转到定义」 */
     e.source.addEventListener('mouseleave', function () {
+      state.pointerInSource = false;
+      state.pointerWord = '';
       setTimeout(function () { if (!state.hoverKeep) hideHover(); }, 160);
+    });
+    function isModifierKey(ev) { return ev.key === 'Control' || ev.key === 'Meta'; }
+    window.addEventListener('keydown', function (ev) {
+      if (!isModifierKey(ev)) return;
+      state.hoverModifierDown = true;
+      if (!state.pointerInSource || !state.pointerWord) return;
+      var e = els();
+      if (!e.source || langOf(state.path) !== 'hdl') return;
+      if (popupVisible() || state.hoverWord === state.pointerWord) return;
+      clearTimeout(state.hoverTimer);
+      state.hoverWord = state.pointerWord;
+      state.hoverX = state.pointerX;
+      state.hoverY = state.pointerY;
+      state.hoverTimer = setTimeout(function () {
+        if (state.hoverModifierDown) showHoverAt(state.hoverWord, state.hoverX, state.hoverY);
+      }, HOVER_DELAY);
+    });
+    window.addEventListener('keyup', function (ev) {
+      if (!isModifierKey(ev)) return;
+      if (ev.ctrlKey || ev.metaKey) return;
+      state.hoverModifierDown = false;
+      hideHover();
+    });
+    window.addEventListener('blur', function () {
+      state.hoverModifierDown = false;
+      hideHover();
     });
     e.source.addEventListener('mousedown', hideHover);
     /* Alt+点击标识符 = 跳到定义（VS Code 的 Ctrl+点击在 Here 上留给多光标） */
