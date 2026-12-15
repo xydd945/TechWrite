@@ -46,9 +46,10 @@ ck('C5', '全局 --dv-border-radius 仍为 0（不扩大改动面，标签/浮�
 ck('C6', '浮窗 12px 圆角规则未被本次改动覆盖（.dv-resize-container border-radius:12px 仍在）',
   /\.dock-root \.dv-resize-container\{[^}]*border-radius:12px/.test(CSS), '');
 
-ck('C7', '间隔露出「背景板」色：底板 --dock-board（亮色 #ececec 等比 --bg 深一档），.dv-dockview 用它',
+ck('C7', '间隔露出「背景板」色：主题各自给 --dock-board，未列主题回落 --bg，.dv-dockview 用它',
+  /\.dock-root\{--dock-board:var\(--bg\)\}/.test(CSS) &&
   /\.dock-root \.dv-dockview\{background:var\(--dock-board\)\}/.test(CSS) &&
-  /\[data-theme="light"\] \.dock-root\{--dock-board:#ececec\}/.test(CSS), '');
+  /--dock-board:/.test(read('ui/css/vscode-themes.css')), '');
 
 /* ---------- 动态：真实 dockview DOM 上的计算样式 ---------- */
 (async function main() {

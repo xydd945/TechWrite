@@ -1340,7 +1340,6 @@ body.has-doc #empty-state{display:none}
 .reg-modal textarea{height:66px;resize:vertical}
 .reg-modal .term-editor-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .reg-modal .term-editor-row.three{grid-template-columns:1fr 1fr 1fr}
-  background:var(--paper-2);color:var(--ink-soft);cursor:pointer;font-size:11px}
 .reg-modal .annot-editor-btns{position:sticky;bottom:-16px;z-index:3;margin-top:12px;padding:9px 0 3px;
   background:var(--paper);border-top:1px solid var(--line-soft)}
 .reg-modal .annot-editor-btns button:last-child{background:var(--accent);border-color:var(--accent);
@@ -2796,7 +2795,7 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 /* 命名布局方案：与内置预设并列的用户条目 */
 .dock-menu-sep{height:1px;margin:5px 4px;background:var(--line-soft)}
 /* 标签菜单里的分组小标题（面板专属项按组排，例如 HDL View / 波形图） */
-.dock-menu-label{padding:5px 8px 2px;color:var(--muted);font-size:11px;letter-spacing:.02em}
+.dock-menu-label{padding:5px 8px 2px;color:var(--ink-2);font-size:11px;letter-spacing:.02em}
 .dock-menu button.is-danger{color:#9f1239}
 .dock-menu button.is-danger:hover{background:#fff5f3;color:#9f1239}
 .dock-menu-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}

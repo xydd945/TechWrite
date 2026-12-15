@@ -8,6 +8,10 @@
 
 - `ui/js/terminal.js`：`scheduleFit()` 在 `body.sash-dragging` / `body.dock-dragging` 期间短路，只置 `state.fitPending`；新增 `layoutDragging()` 判定；`pointerup` 捕获阶段兜底，松手 60ms 后补一次 fit（拖标签没有专门的结束事件）
 - `tools/test-terminal-layout.js`：新增「拖动分隔条 / 面板标签期间不排 fit，松手后补一次（WebView2 黑屏回归）」静态断言，套件 21 项
+- `ui/js/app.js`：dock 模式切到面板页签时监听 `sf:dock-panel-shown`，按需刷新寄存器 / 术语 / 图表 / 附录 / 参考 / 链接面板内容；修复切到「寄存器」页签时仍显示「请先打开一份 Markdown 文档」的空态
+- `ui/css/app.css`：删除残留的孤立 CSS 声明（样式解析）；`dock-menu-label` 颜色令牌 `--muted` 改为 `--ink-2`
+- `tools/test-dock-cards.js`、`test-dock-dom.js`、`test-remote-server.js`、`test-remote.js`、`test-settings-panel.js`、`test-ui-chrome.js`、`test-ui-polish.js`：同步当前 dock 布局 / 面板数量 / 主题选择器，修正 6 套过期回归断言
+- `README.md` + `docs/images/readme/`：按 17 个面板 / 6 个分组重写使用说明，新增 13 张界面截图与 2 段 GIF 演示（停靠预设切换、主题切换），安装链接更新到 v1.42.3
 ## 2026-12-14 · 1.42.2（功能）
 
 Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 `UU`、`DU`、`AA` 这些状态时，侧栏顶部直接出现冲突卡片，逐文件列出「我们 (:2)」与「他们 (:3)」两侧内容，四个动作（用我们的 / 用他们的 / 两者都保留 / 删除文件）落地后自动 `git add`，全部处理完点「继续」就完成这次合并；不想继续就「中止」，回到动手前的 HEAD。以前这里只有一句「请先在终端中解决冲突后再继续」。

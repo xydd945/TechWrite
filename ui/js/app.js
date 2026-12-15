@@ -1759,6 +1759,16 @@
     document.addEventListener('sf:sash-drag-end', function () {
       resizeDeferrer.request();
     });
+    /* dock 模式切到某个面板页签时，按需刷新该面板的内容
+       （文档加载时只有当时可见的页签会被 renderSections 渲染到）。 */
+    document.addEventListener('sf:dock-panel-shown', function (event) {
+      var id = event && event.detail && event.detail.id;
+      if (id === 'registers') renderRegisters();
+      else if (id === 'terms') renderTerms();
+      else if (id === 'figures') renderFiguresPanel(isEditable() ? markdownNow() : null);
+      else if (id === 'annex' || id === 'refs') renderSections(true);
+      else if (id === 'links') renderLinks(isEditable() ? markdownNow() : null);
+    });
     /* 只用观察顶部栏与正文区域尺寸变化，重算跳转偏移与大纲高亮。 */
     if (window.ResizeObserver) {
       var layoutObserver = new ResizeObserver(function () {

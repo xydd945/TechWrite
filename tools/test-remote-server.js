@@ -3,7 +3,7 @@
  *
  * 直接启动 release 版 `techwriter-server --stdio`（Windows：target/release，
  * Linux：target/x86_64-unknown-linux-musl/release），用 NDJSON 逐项验证：
- *   - 首行 hello（协议 1 / 版本 1.25.0 / 平台架构 / home）、server/info；
+ *   - 首行 hello（协议 1 / 版本 1.26.0 / 平台架构 / home）、server/info；
  *   - fs.stat/list/read/write（含冲突、force、删除后基线冲突、8 MiB 读上限）、
  *     fs.mkdir/rename/remove 与错误映射；
  *   - exec：退出码、stdout/stderr、截断、空命令报错；
@@ -31,7 +31,7 @@ const { spawn } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const IS_WINDOWS = process.platform === 'win32';
-const SERVER_VERSION = '1.25.0';
+const SERVER_VERSION = '1.26.0';
 const PROTOCOL_VERSION = 1;
 
 function info(message) {
@@ -472,7 +472,7 @@ async function main() {
   try {
     const hello = peer.hello || (await peer.takeNotification((m) => m.method === 'server/hello', 20000));
 
-    await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.25.0 / 平台架构正确', function () {
+await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.26.0 / 平台架构正确', function () {
       assert.strictEqual(hello.jsonrpc, '2.0');
       assert.strictEqual(hello.method, 'server/hello');
       assert.strictEqual(hello.id, undefined, 'hello 必须是通知（无 id）');

@@ -16,6 +16,7 @@ const source = fs.readFileSync(path.join(root, 'ui/js/remote.js'), 'utf8');
 const terminalSource = fs.readFileSync(path.join(root, 'ui/js/terminal.js'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'ui/js/app.js'), 'utf8');
 const apiSource = fs.readFileSync(path.join(root, 'ui/js/api.js'), 'utf8');
+const themesSource = fs.readFileSync(path.join(root, 'ui/js/vscode-themes.js'), 'utf8');
 
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -244,6 +245,7 @@ win.SF = {
   appActions
 };
 win.eval(source);
+win.eval(themesSource);
 win.eval(terminalSource);
 doc.dispatchEvent(new win.Event('DOMContentLoaded'));
 
@@ -438,7 +440,7 @@ async function connectProfile(password) {
     assert.ok(visible($('terminal-panel')), '终端面板未显示');
     assert.ok(doc.body.classList.contains('term-open'), '未标记 term-open');
     assert.strictEqual(doc.querySelectorAll('.terminal-tab').length, 1, '终端标签数量不对');
-    assert.ok($('terminal-tabs').textContent.indexOf('终端 1') >= 0, '标签标题不对');
+    assert.ok($('terminal-tabs').textContent.indexOf(win.SF.remote.sessionInfo().label) >= 0, '标签标题不对');
     assert.strictEqual(mockTerminals.length, 1, '未创建 xterm 实例');
     assert.ok(mockTerminals[0].el, 'xterm 未 open 到容器');
   });
@@ -490,13 +492,13 @@ async function connectProfile(password) {
 
   await test('data-theme 切换后刷新 xterm 主题', async function () {
     const before = mockTerminals[0].options.theme.background;
-    doc.documentElement.setAttribute('data-theme', 'dark');
+    doc.documentElement.setAttribute('data-theme', 'light-modern');
     await flush(3);
-    assert.strictEqual(mockTerminals[0].options.theme.background, '#141414', '暗色主题未应用');
+    assert.strictEqual(mockTerminals[0].options.theme.background, '#ffffff', '亮色主题未应用');
     assert.notStrictEqual(mockTerminals[0].options.theme.background, before);
-    doc.documentElement.setAttribute('data-theme', 'paper');
+    doc.documentElement.setAttribute('data-theme', 'dark-modern');
     await flush(3);
-    assert.strictEqual(mockTerminals[0].options.theme.background, '#fbf9f4', '亮色主题未恢复');
+    assert.strictEqual(mockTerminals[0].options.theme.background, '#1f1f1f', '暗色主题未恢复');
   });
 
   await test('关闭终端走 remote_term_close；全部关闭后面板隐藏', async function () {

@@ -46,7 +46,7 @@ test('设置弹窗包含全部设置分区（含「用户与 Git」）', functio
     settings.querySelectorAll('details.settings-section > summary.settings-section-title'),
     function (el) { return el.textContent.trim(); }
   );
-  ['寄存器图形', '知识图谱', '文件', '界面', '标题编号', '侧边栏顺序', '悬浮提示', '用户与 Git'].forEach(function (title) {
+  ['寄存器图形', '字体大小', '知识图谱', '文件', '界面', '标题编号', '悬浮提示', 'X Server（终端 X11）', '用户与 Git'].forEach(function (title) {
     assert.ok(titles.indexOf(title) >= 0, '设置里缺少分区：' + title);
   });
 });

@@ -207,20 +207,27 @@ ck('⑥.1', 'dock.js：编辑区组标签条走 group.header.hidden，且只对�
 ck('⑥.2', 'CSS 无「全局隐藏标签条」规则（.dv-tabs-and-actions-container 不被 display:none 一刀切）',
   !/\.dv-tabs-and-actions-container[^{]*\{[^}]*display:\s*none/.test(CSS), '');
 const SHADOW_TOKENS = ['panel-shadow', 'float-shadow', 'dialog-shadow', 'term-shadow'];
-function shadowTokenBlock(selector) {
+function shadowTokenBlock(src, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = CSS.match(new RegExp(escaped + '\\{([^}]*--panel-shadow[^}]*)\\}'));
+  const m = src.match(new RegExp(escaped + '\\{([^}]*--panel-shadow[^}]*)\\}'));
   return m ? m[1] : '';
 }
-const lightShadow = shadowTokenBlock(':root');
-const darkShadow = shadowTokenBlock('[data-theme="dark"]');
+const lightShadow = shadowTokenBlock(CSS, ':root');
+const themeIds = Array.from(THEME.matchAll(/@theme:([\w-]+)/g)).map((m) => m[1]);
+const darkShadow = shadowTokenBlock(THEME, '[data-theme="dark-modern"]');
 const missingLight = SHADOW_TOKENS.filter((t) => !new RegExp('--' + t + '\\s*:').test(lightShadow));
-const missingDark = SHADOW_TOKENS.filter((t) => !new RegExp('--' + t + '\\s*:').test(darkShadow));
-ck('⑥.3', '阴影 token 4 层（panel/float/dialog/term）:root 定义 + 暗色主题全量覆盖',
-  missingLight.length === 0 && missingDark.length === 0,
+const missingDark = [];
+themeIds.forEach((id) => {
+  const block = shadowTokenBlock(THEME, '[data-theme="' + id + '"]');
+  SHADOW_TOKENS.forEach((t) => {
+    if (!new RegExp('--' + t + '\\s*:').test(block)) missingDark.push(id + ':' + t);
+  });
+});
+ck('⑥.3', '阴影 token 4 层（panel/float/dialog/term）:root 定义 + 全部主题全量覆盖',
+  missingLight.length === 0 && themeIds.length > 0 && missingDark.length === 0,
   JSON.stringify({ light: lightShadow.slice(0, 200), dark: darkShadow.slice(0, 200), missingLight, missingDark }));
 ck('⑥.3b', '阴影主题感知：暗色主题用黑底阴影（与亮色暖灰不同）',
-  /\[data-theme="dark"\]\{[^}]*--panel-shadow:[^}]*rgba\(0,0,0/.test(CSS) &&
+  /\[data-theme="dark-modern"\]\{[^}]*--panel-shadow:[^}]*rgba\(0,0,0/.test(THEME) &&
   /:root\{[^}]*--panel-shadow:[^}]*rgba\(60,40,20/.test(CSS), '');
 const shadowUse = {
   /* 停靠组阴影合并在卡片规则里（同一选择器只有一条规则，避免与 test-dock-cards 的 C3 冲突） */
@@ -278,7 +285,7 @@ ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + bod
       tabsDisplay: tabsBox(g) ? win.getComputedStyle(tabsBox(g)).display : null
     })),
     api: win.SF.dock.editorHeader ? win.SF.dock.editorHeader() : null,
-    appTabs: !!doc.querySelector('#tabbar #tabs'),
+    appTabs: !!doc.querySelector('#editor-tabstrip #tabs'),
     appSaveStatus: !!doc.querySelector('#tabbar #save-status')
   };
   ck('⑥.10', 'jsdom：编辑区组标签条已隐藏（header.hidden=true / display:none），正文容器仍可见；其余 ≥4 组标签条保留',
@@ -286,7 +293,7 @@ ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + bod
     dynamic.editorHeader.contentDisplay !== 'none' && dynamic.editorHeader.others.length >= 4 &&
     dynamic.editorHeader.others.every((r) => r.headerHidden === false && r.tabsDisplay !== 'none') &&
     !!dynamic.editorHeader.api && dynamic.editorHeader.api.hidden === true, JSON.stringify(dynamic.editorHeader));
-  ck('⑥.11', 'jsdom：文档标签仍在 app 标题栏 #tabs，#save-status 仍在 app 标题栏（编辑区标签条隐藏不波及它们）',
+ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 仍在标题栏（编辑区组标签条隐藏不波及它们）',
     dynamic.editorHeader.appTabs && dynamic.editorHeader.appSaveStatus,
     JSON.stringify({ tabs: dynamic.editorHeader.appTabs, saveStatus: dynamic.editorHeader.appSaveStatus }));
 

@@ -29,13 +29,13 @@ function ck(id, desc, ok, detail) {
 /* ---------- 静态：DOM 结构 ---------- */
 ck('⑥.1', '#appbar 已从 DOM 移除', !/id="appbar"/.test(HTML), '');
 ck('⑥.2', '.brand 已移除', !/class="[^"]*\bbrand\b/.test(HTML), '');
-const titlebarStart = HTML.indexOf('<div id="tabbar" class="titlebar">');
+const titlebarStart = HTML.indexOf('<div id="tabbar" class="titlebar"');
 const titlebarEnd = HTML.indexOf('<nav id="activitybar"', titlebarStart);
 const titlebar = titlebarStart >= 0 && titlebarEnd > titlebarStart ? HTML.slice(titlebarStart, titlebarEnd) : '';
 const titlebarIds = Array.from(titlebar.matchAll(/id="([^"]+)"/g)).map((m) => m[1]);
-const requiredOrder = ['sb-toggle', 'doc-title', 'save-status', 'tabs', 'btn-tab-new', 'nav-history', 'rb-toggle', 'dock-tools'];
+const requiredOrder = ['sb-toggle', 'doc-meta', 'nav-history', 'btn-settings-gear', 'dock-tools', 'tb-winctl'];
 const positions = requiredOrder.map((id) => titlebarIds.indexOf(id));
-ck('⑥.3', 'titlebar 控件顺序：sb-toggle/doc-title/save-status/tabs/btn-tab-new/nav-history/rb-toggle/dock-tools',
+ck('⑥.3', 'titlebar 控件顺序：sb-toggle/doc-meta/nav-history/btn-settings-gear/dock-tools/tb-winctl（tabs 在 editor-tabstrip）',
   positions.every((p, i) => p >= 0 && (i === 0 || p > positions[i - 1])),
   JSON.stringify({ requiredOrder, titlebarIds, positions }));
 const foot = (HTML.match(/class="doc-foot"[\s\S]*?<\/footer>/) || [''])[0];
@@ -145,8 +145,8 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
     (String(dyn.tabbar.top) === '0px' || String(dyn.tabbar.top) === '0' || dyn.tabbar.top === '') &&
     (String(dyn.tabbar.height) === '40px' || String(dyn.tabbar.height) === 'var(--chrome-h)' || dyn.tabbar.height === ''),
     JSON.stringify(dyn.tabbar));
-  ck('⑥.18', 'jsdom：#main padding-top 为 40px 或走 var(--chrome-h)（jsdom 不解析 var，静态规则已断言）',
-    dyn.mainPaddingTop === '40px' || dyn.mainPaddingTop === 'var(--chrome-h)' || dyn.mainPaddingTop === '',
+  ck('⑥.18', 'jsdom：#main padding-top 走 var(--editor-top)（= chrome-h + tabstrip-h；jsdom 不解析 var，静态规则已断言）',
+    dyn.mainPaddingTop === 'var(--editor-top)' || dyn.mainPaddingTop === '40px' || dyn.mainPaddingTop === '',
     'paddingTop=' + dyn.mainPaddingTop);
 
   /* 打开文档 → 标题有文件信息 */
