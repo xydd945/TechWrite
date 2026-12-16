@@ -8,6 +8,7 @@
 - 17 个可拖拽停靠的面板，6 个分组（导航 / 数据 / 编辑区 / 终端 / 工具 / 资源）
 - 寄存器位域、WaveDrom 时序、Mermaid、CircuitJS 仿真、drawio、HDL View 都在本地渲染
 - 内置 Git 面板与冲突解决、本地/远程终端、文献库、术语表和 AI 助手（可选）
+- 工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名）与文档体检 2.0（长列表分批 + 复制 JSON / CSV）
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
@@ -22,15 +23,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.43.0
+### 获取 v1.44.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.43.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.43.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.44.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.44.0>
 - 发布资产：
-  - `TechWriter_1.43.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.43.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.43.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.43.0 发布说明](docs/reports/2026-12-16-1.43.0-发布说明.md)
+  - `TechWriter_1.44.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.44.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.44.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.44.0 发布说明](docs/reports/2026-12-17-1.44.0-发布说明.md)
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -107,6 +108,7 @@ flowchart TB
 - 自动收集当前文档的图片、电路图、Mermaid、表格，按章节编号
 - 图 / 表支持题注（`^ 图 {#fig:id} 标题`、`^ 表 {#tab:id} 标题`），与正文 `/ref{}` 交叉引用
 - 「文档体检」按钮（图表面板头部）或右键文档 →「文档体检」：汇总断链引用、缺题注、列数不齐、术语未用、资源缺失、内部链接失配、接口表 ⇄ RTL 端口一致性等 8 类问题，只读不改文档
+- 体检报告每组问题首批显示 50 条，长列表可点「显示更多（剩余 N 条）」每次再展开 50 条；弹窗底部支持「复制清单」「复制 JSON」「复制 CSV」（JSON / CSV 为全量导出，每组 50 条分页不影响导出）；窄窗口下条目自动折行
 - 底部「复制清单」「插入到文末」一键生成图目录 / 表目录 Markdown
 
 #### 标注
@@ -169,6 +171,7 @@ flowchart TB
   - LaTeX 公式、脚注
 - 编辑辅助：
   - `Ctrl+F` / `Ctrl+H` 搜索与正则替换（焦点在终端时 `Ctrl+F` 归 shell，终端内查找用 `Ctrl+Shift+F`）
+  - `Ctrl+Shift+F` 工作区全文检索（焦点不在终端时）：分词 / 正则 / 符号名三档模式，按文件分组列出命中并点击跳到对应文件与行；只扫文本源码（Markdown / HDL / C / C++ / 脚本 / 配置等 32 种扩展名），最多扫描 1000 个文件、200 处命中，超出截断，读失败的文件跳过计数
   - 标题折叠、长表格表头吸附、表格列宽拖拽、标题编号（数字 / 中文 / 罗马数字）
   - 提示块 `> [!NOTE]` / `> [!WARNING]` 等 12 类语义、可自定义标题与 `+` / `-` 折叠
   - 剧透语法 `||……||` 默认遮挡，点击揭示
@@ -255,9 +258,19 @@ flowchart TB
 - **Yosys WebAssembly 本机综合**：不联网、不上传；可生成 `hdl-filelist.f`
 - 综合目标可选「通用单元」或「Xilinx 7 系列」（LUT6 / FDRE / CARRY4，并报告面积）
 - 源码悬停显示模块定义位置与端口；`Alt+点击` 跳转到定义；slang 跨文件诊断
+- Yosys 前端不支持 SystemVerilog `package`：综合失败时自动扫描行首 `package` 声明，把「SystemVerilog package 未被当前 Yosys 前端接受：<文件> 第 <行> 行（请从 HDL 工程移出该文件后重试）」写入错误与日志开头（最多列 5 处，注释 / 字符串里的同名文本不误报）；没有 package 时沿用原有 Yosys 错误摘要
 - DigitalJS 电路图：滚轮以光标为锚点缩放、拖拽平移、适应窗口、复制 PNG（透明背景、2 倍像素）；门 / 触发器 / 总线切片等元件与端口字号放大，重复网络标签去重
 - 波形图：顶层端口实时波形；总线折叠 / 进制切换 / 模拟波形 / 拖拽排序 / 框选缩放 / 刻度带 / 四套配色 / 复制 PNG
 - 四段中文示例：分频计数、四选一多路器、三段式状态机、八位加法器
+
+```mermaid
+flowchart TD
+  A["点击「综合并仿真」"] --> B["findSvPackages：扫描源文件行首 package 声明"]
+  B --> C{"综合是否失败"}
+  C -- "成功" --> D["DigitalJS 电路图 / 波形图"]
+  C -- "失败且存在 package" --> E["error 与日志开头：文件 第 N 行 + 移出建议"]
+  C -- "失败且无 package" --> F["沿用 Yosys 原始错误摘要"]
+```
 
 <p align="center">
   <img src="docs/images/readme/hdl-wave.png" alt="HDL View 面板：状态机示例的综合波形">
@@ -309,10 +322,20 @@ flowchart TB
 
 ## 典型工作流
 
+```mermaid
+flowchart LR
+  A["Ctrl+Shift+F<br/>工作区全文检索（分词 / 正则 / 符号名）"] --> B["按文件分组的结果<br/>点击打开并跳到对应行"]
+  B --> C["编辑 / 保存"]
+  C --> D["文档体检 2.0<br/>每组每批 50 条 + 显示更多"]
+  D --> E["复制清单 / 复制 JSON / 复制 CSV"]
+  E --> F["Git 面板提交"]
+```
+
 1. **寄存器手册到验证侧交付**：写 `regmap` 块 → 「寄存器」面板点「识别代码」导入 C / Verilog → 校正组 / 表 / 寄存器 → 导出 Excel、C 头文件、Verilog、UVM RAL、SystemRDL 或 WaveDrom JSON
 2. **RTL 到波形**：把 `.v` / `.sv` 加入 HDL View 工程 → 选综合目标 → 「综合并仿真」看 DigitalJS 电路图 → 切「波形图」检查顶层端口 → 复制 PNG 贴进文档
 3. **评审与交付**：划词高亮 / 写笔记 / 加为术语 → 右键「文档体检」查断链、题注、内部链接与接口一致性 → 导出单文件 HTML 或 Excel → Git 面板提交
 4. **跨文档知识管理**：用 `[[n:id]]` 静态锚点与 `[[d:id]]` 笔记节点连接设计说明、验证计划、寄存器手册 → 图谱面板查看跨文档关系
+5. **跨文档定位与评审收口（v1.44.0）**：`Ctrl+Shift+F` 工作区全文检索定位到文件与行 → 修改保存 → 右键「文档体检」看 8 类问题（「显示更多」展开长列表）→「复制 JSON / CSV」交给脚本或评审记录 → Git 面板提交
 
 ## 快捷键
 
@@ -327,7 +350,7 @@ flowchart TB
 | `Alt+Shift+F` | 对齐 Markdown 表格 |
 | `/` | 在空段落唤起斜杠命令 |
 | `Ctrl+F` / `Ctrl+H` | 搜索 / 替换（终端内 `Ctrl+F` 归 shell） |
-| `Ctrl+Shift+F` | 终端内查找 |
+| `Ctrl+Shift+F` | 工作区全文检索（焦点在终端时为终端内查找） |
 | `Ctrl+Shift+P` | 命令面板（终端内不触发） |
 | `Ctrl+Alt+R` | 重置停靠布局 |
 | `Ctrl+Enter` | 发送 AI 消息（焦点在输入框时） |
@@ -342,11 +365,13 @@ flowchart TB
 - 远程 server 仅支持 Windows x64 / Linux x64；降级 SFTP 后远端终端与端口转发不可用
 - PDF 为预览，非 PDF 编辑器；Mermaid 使用严格安全模式，图内 `click` 交互被禁用
 - UVM RAL / SystemRDL / WaveDrom `reg` 导出为子集（宽于 64 位寄存器只加注释不拆分、未识别 access 按 `RW` 生成、缺地址只写注释）
+- 工作区检索只扫描文本扩展名白名单（32 种），不扫 PDF / 图片 / 二进制；单次最多 1000 个文件、200 处命中（每文件 20 条），超出截断；正则逐行匹配、不跨行
+- 文档体检长列表按每批 50 条展示，导出的 JSON / CSV 为全量；Yosys 前端仍不支持 SystemVerilog `package`，本版只给出文件与行号诊断，需要先移出该文件再综合
 - 清理与性能：面板拖拽期间不做逐帧终端 `fit`（v1.42.3 黑屏修复）；性能 HUD 的 fps / p95 为真机指标
 
 ## 版本与反馈
 
-当前版本 **v1.43.0**：新增面板图片背景（10 种离线低可视度纹理 + 本机自定义图片，支持全部 / 单面板与浓度调节）、HDL View 电路图可读性优化、知识图谱面板移除冗余全屏按钮，以及新建文件弹窗、默认后缀、代码双击同名高亮、Ctrl 悬浮变量信息四项体验修正；详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.44.0**：新增工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名三档 + 结果跳转）、文档体检 2.0（每组每批 50 条 + 显示更多、复制清单 / JSON / CSV、窄窗折行）与 HDL View SystemVerilog package 失败诊断；同时校准 Rust 文档统计基线测试（`chars` 期望 25796）。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

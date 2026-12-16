@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.43.0';
+  var appVersionLabel = 'v1.44.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -9737,6 +9737,8 @@
   var healthReportEl = null;
   var healthReportLast = null;
   var healthReportFigures = null;
+  /* v1.44.0 D.1-B：长列表分批铺，每组首批 50 条，点「显示更多」再追加 50 */
+  var HEALTH_PAGE_SIZE = 50;
 
   function closeHealthReport() {
     if (healthReportEl) healthReportEl.classList.add('hidden');
@@ -9757,6 +9759,8 @@
       '条目可点击定位。</p>' +
       '<div class="health-groups"></div>' +
       '<div class="annot-editor-btns"><button type="button" class="health-copy">复制清单</button>' +
+      '<button type="button" class="health-json">复制 JSON</button>' +
+      '<button type="button" class="health-csv">复制 CSV</button>' +
       '<button type="button" class="health-close">关闭</button></div>';
     document.body.appendChild(healthReportEl);
     healthReportEl.querySelectorAll('.health-close').forEach(function (button) {
@@ -9764,6 +9768,10 @@
     });
     var copyButton = healthReportEl.querySelector('.health-copy');
     if (copyButton) copyButton.addEventListener('click', function () { copyHealthList(); });
+    var jsonButton = healthReportEl.querySelector('.health-json');
+    if (jsonButton) jsonButton.addEventListener('click', function () { copyHealthJSON(); });
+    var csvButton = healthReportEl.querySelector('.health-csv');
+    if (csvButton) csvButton.addEventListener('click', function () { copyHealthCSV(); });
     return healthReportEl;
   }
 
@@ -9819,7 +9827,8 @@
         skipped.textContent = '已跳过：' + group.skipped;
         section.appendChild(skipped);
       }
-      group.items.forEach(function (item) {
+      var items = group.items;
+      var makeRow = function (item) {
         var where = item.section ? '§' + item.section
           : (item.line != null ? '第 ' + (item.line + 1) + ' 行' : '');
         var button = document.createElement('button');
@@ -9843,8 +9852,34 @@
         } else {
           button.disabled = true;
         }
-        section.appendChild(button);
-      });
+        return button;
+      };
+      var shown = 0;
+      var more = null;
+      var appendChunk = function () {
+        var end = Math.min(shown + HEALTH_PAGE_SIZE, items.length);
+        for (; shown < end; shown += 1) {
+          var row = makeRow(items[shown]);
+          if (more && more.parentNode === section) section.insertBefore(row, more);
+          else section.appendChild(row);
+        }
+      };
+      appendChunk();
+      if (items.length > shown) {
+        more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'health-more';
+        more.textContent = '显示更多（剩余 ' + (items.length - shown) + ' 条）';
+        more.addEventListener('click', function () {
+          appendChunk();
+          if (shown >= items.length) {
+            if (more.parentNode) more.parentNode.removeChild(more);
+          } else {
+            more.textContent = '显示更多（剩余 ' + (items.length - shown) + ' 条）';
+          }
+        });
+        section.appendChild(more);
+      }
       host.appendChild(section);
     });
     if (!total && !skippedAny) {
@@ -9913,6 +9948,88 @@
     }, 0);
     copyText(report.markdown, '已复制文档体检清单（' + total + ' 条）');
   }
+
+  /* v1.44.0 D.1-B：体检报告结构化导出（全量，不受每页 50 条影响） */
+  function healthReportTotal(report) {
+    if (!report || !Array.isArray(report.groups)) return 0;
+    return report.groups.reduce(function (sum, group) {
+      if (!group || group.skipped) return sum;
+      return sum + (Array.isArray(group.items) ? group.items.length : 0);
+    }, 0);
+  }
+
+  function healthReportToJSON(report) {
+    var groups = report && Array.isArray(report.groups) ? report.groups : [];
+    var payload = { version: 1, total: 0, groups: [] };
+    groups.forEach(function (group) {
+      var items = Array.isArray(group.items) ? group.items : [];
+      payload.groups.push({
+        key: group.key,
+        title: group.title,
+        skipped: !!group.skipped,
+        items: items.map(function (item) {
+          return {
+            tag: item.tag || group.title,
+            section: item.section || '',
+            line: item.line == null ? null : item.line,
+            text: item.text == null ? '' : item.text
+          };
+        })
+      });
+    });
+    payload.total = healthReportTotal(report);
+    return JSON.stringify(payload);
+  }
+
+  function healthCsvCell(value) {
+    var text = value == null ? '' : String(value);
+    if (/[",\n\r]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function healthReportToCSV(report) {
+    var groups = report && Array.isArray(report.groups) ? report.groups : [];
+    var rows = ['组,标签,位置,内容'];
+    groups.forEach(function (group) {
+      var items = Array.isArray(group.items) ? group.items : [];
+      items.forEach(function (item) {
+        var where = item.section ? '§' + item.section
+          : (item.line != null ? '第 ' + (item.line + 1) + ' 行' : '');
+        rows.push([
+          healthCsvCell(group.title),
+          healthCsvCell(item.tag || group.title),
+          healthCsvCell(where),
+          healthCsvCell(item.text)
+        ].join(','));
+      });
+    });
+    return rows.join('\n');
+  }
+
+  function copyHealthJSON(report) {
+    var rep = report && Array.isArray(report.groups) ? report : healthReportLast;
+    if (!rep) { SF.toast('请先打开一份 Markdown 文档并完成体检'); return false; }
+    copyText(healthReportToJSON(rep), '已复制体检报告 JSON（' + healthReportTotal(rep) + ' 条）');
+    return true;
+  }
+
+  function copyHealthCSV(report) {
+    var rep = report && Array.isArray(report.groups) ? report : healthReportLast;
+    if (!rep) { SF.toast('请先打开一份 Markdown 文档并完成体检'); return false; }
+    copyText(healthReportToCSV(rep), '已复制体检报告 CSV（' + healthReportTotal(rep) + ' 条）');
+    return true;
+  }
+
+  window.SF.healthReport = {
+    ensure: ensureHealthReportEl,
+    render: renderHealthGroups,
+    open: openHealthReport,
+    copy: copyHealthList,
+    copyJSON: copyHealthJSON,
+    copyCSV: copyHealthCSV,
+    toJSON: healthReportToJSON,
+    toCSV: healthReportToCSV
+  };
 
 
   function refreshFiguresPanel() {
@@ -17053,6 +17170,11 @@
     ctxItem: ctxItem,
     ctxGroup: ctxGroup,
     openDocByPath: function (path) { openFile(path); },
+    /* v1.44.0 D.1-A：工作区检索结果跳转（line 为 0 基行号） */
+    openDocAtLine: async function (path, line) {
+      await openFile(path);
+      jumpToLine(line);
+    },
     refreshWorkspace: function () { return workspace.refresh(); },
     insertCircuitCard: function (path) { insertCircuitCard(path); },
     /* v1.33.0 D.3：终端「插入验证记录」的落库出口（block 由 terminal.js 按模板生成） */

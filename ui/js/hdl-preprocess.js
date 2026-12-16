@@ -386,3 +386,46 @@ export function preprocessSource(source, opts) {
 }
 
 export { paramTable, makeEvaluator };
+
+/* ── SV package 诊断（1.44.0 D.1-C） ─────────────────────────────────────
+ * 当前 Yosys 前端不认 SystemVerilog 的 `package …; endpackage`，遇到时只会
+ * 抛出与真实原因无关的语法错。这里只做一件事：把「行首是 package 声明」的
+ * 源文件找出来，让综合 Worker 能把原因写进错误信息与日志。
+ * 注释、字符串里的同名文本要先遮掉；`endpackage`、`module package_foo`
+ * 这类行不算。 */
+export function findSvPackages(sources) {
+  var out = [];
+  if (!Array.isArray(sources)) return out;
+  var pkgRe = /^\s*package\s+(?:automatic\s+)?[A-Za-z_][A-Za-z0-9_$]*\s*;\s*$/;
+  /* 行号要按源文件数：maskNonCode 会把块注释里的 '\n' 也涂成空格（preprocessSource
+   * 依赖这一行为，不能动它），所以这里只在遮蔽结果上把原文本的 '\n' 放回原位，
+   * 保证 split('\n') 与源文件行一一对应（1.44.0 QF-01 修复）。 */
+  function maskKeepingLines(text) {
+    var masked = maskNonCode(text);
+    var chars = masked.split('');
+    for (var k = 0; k < text.length; k += 1) {
+      if (text[k] === '\n') chars[k] = '\n';
+    }
+    return chars.join('');
+  }
+  sources.forEach(function (src, i) {
+    if (!src) return;
+    var rel = String(src.rel || src.name || ('source' + i)).replace(/\\/g, '/').replace(/^\/+/, '');
+    var lines = maskKeepingLines(String(src.text == null ? '' : src.text)).split('\n');
+    for (var n = 0; n < lines.length; n += 1) {
+      if (pkgRe.test(lines[n])) out.push({ rel: rel, line: n + 1 });
+    }
+  });
+  return out;
+}
+
+export function svPackageHint(packages) {
+  var list = Array.isArray(packages) ? packages : [];
+  if (!list.length) return '';
+  var shown = list.slice(0, 5).map(function (p) {
+    return p.rel + ' 第 ' + p.line + ' 行';
+  }).join('、');
+  if (list.length > 5) shown += ' 等 ' + list.length + ' 处';
+  return 'SystemVerilog package 未被当前 Yosys 前端接受：' + shown +
+    '（请从 HDL 工程移出' + (list.length > 1 ? '这些文件' : '该文件') + '后重试）';
+}

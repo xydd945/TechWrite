@@ -756,6 +756,15 @@ window.SF.find = (function () {
 
   document.addEventListener('keydown', function (event) {
     var mod = event.ctrlKey || event.metaKey;
+    if (mod && event.shiftKey && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+      if (isTerminalNode(event.target)) return;
+      if (!window.SF || !SF.workspaceSearch) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (isOpen()) close();
+      SF.workspaceSearch.open();
+      return;
+    }
     if (mod && !event.altKey && (event.key === 'h' || event.key === 'H')) {
       var replaceTarget = activeTarget();
       if (!replaceTarget || !replaceTarget.canReplace) {
@@ -864,5 +873,466 @@ window.SF.find = (function () {
     },
     /* 供各模块复用同一套匹配语义 */
     buildRegExp: buildRegExp
+  };
+})();
+
+/* ── v1.44.0 D.1-A · 工作区全文检索 ─────────────────────────────────────
+ * 把「跨文件按词 / 正则 / 符号名查一遍工作区」做成顶部居中浮层：
+ *   - 纯 DOM 动态创建，不依赖 index.html 加节点，也不新增 Tauri 命令；
+ *   - 遍历只经 SF.api.listDir / readTextFile，每次调用时现取方法（qa 可 stub）；
+ *   - 三档上限（单文件 20 行 / 全局 200 行 / 最多读 1000 个文本文件）防止大工程卡死；
+ *   - 结果点击 → SF.appActions.openDocAtLine(path, line - 1)（1 基 → 0 基）。
+ * 快捷键 Ctrl+Shift+F 由上面 SF.find 的 keydown 分支转发到 open()。 */
+window.SF = window.SF || {};
+window.SF.workspaceSearch = (function () {
+  'use strict';
+
+  var TEXT_EXT = [
+    'md', 'markdown', 'txt', 'v', 'sv', 'vh', 'svh', 'vhd', 'vhdl',
+    'c', 'h', 'cpp', 'hpp', 'cc', 'py', 'js', 'ts', 'rs', 'json', 'yaml', 'yml',
+    'toml', 'ini', 'csv', 'tsv', 'xml', 'html', 'css', 'tcl', 'f', 'sdc', 'xdc'
+  ];
+  var limits = { MAX_FILE_MATCHES: 20, MAX_TOTAL_MATCHES: 200, MAX_FILES_SCANNED: 1000 };
+  var LINE_CLIP = 200;
+
+  var rootEl = null;
+  var inputEl = null;
+  var resultsEl = null;
+  var countEl = null;
+  var modeEls = [];
+  var state = { open: false, mode: 'words', token: 0, timer: null, openSeq: 0 };
+
+  function toast(text) {
+    if (window.SF && typeof SF.toast === 'function') SF.toast(text);
+  }
+
+  function emptyResult(extra) {
+    var out = { files: [], total: 0, truncated: false, filesScanned: 0, skippedFiles: 0 };
+    if (extra) {
+      Object.keys(extra).forEach(function (key) { out[key] = extra[key]; });
+    }
+    return out;
+  }
+
+  function cmp(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
+
+  function clipLine(line) {
+    var text = String(line == null ? '' : line).trim();
+    if (text.length > LINE_CLIP) text = text.slice(0, LINE_CLIP) + '…';
+    return text;
+  }
+
+  function joinPath(dir, name) {
+    var left = String(dir == null ? '' : dir).replace(/\\/g, '/').replace(/\/+$/, '');
+    var right = String(name == null ? '' : name).replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!left) return right;
+    return left + '/' + right;
+  }
+
+  function entryPath(entry) {
+    if (!entry) return '';
+    return String(entry.path != null ? entry.path : (entry.name || ''));
+  }
+
+  function apiAvailable() {
+    var api = window.SF && SF.api;
+    if (!api) return false;
+    var flag = api.available;
+    if (typeof flag === 'function') {
+      try { return !!flag(); } catch (err) { return false; }
+    }
+    return !!flag;
+  }
+
+  /* 根路径：SF.api.workspaceRoot() 优先（真实实现返回 Promise，qa stub 可能是同步串），
+     || 回退到 SF.appActions.getWorkspaceRoot()（同步）。 */
+  function resolveRoot() {
+    var api = window.SF && SF.api;
+    var fallback = function () {
+      if (window.SF && SF.appActions && typeof SF.appActions.getWorkspaceRoot === 'function') {
+        try { return String(SF.appActions.getWorkspaceRoot() || ''); } catch (err) { return ''; }
+      }
+      return '';
+    };
+    if (api && typeof api.workspaceRoot === 'function') {
+      var raw;
+      try { raw = api.workspaceRoot(); } catch (err) { raw = ''; }
+      if (raw && typeof raw.then === 'function') {
+        return raw.then(function (root) {
+          return String(root == null ? '' : root) || fallback();
+        }, fallback);
+      }
+      return Promise.resolve(String(raw == null ? '' : raw) || fallback());
+    }
+    return Promise.resolve(fallback());
+  }
+
+  function symbolRegExp(ident) {
+    var escaped = String(ident).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(^|[^A-Za-z0-9_$])' + escaped + '($|[^A-Za-z0-9_$])');
+  }
+
+  function collectLines(text, test) {
+    var lines = text.split(/\r?\n/);
+    var matches = [];
+    var capped = false;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (!test(lines[i])) continue;
+      if (matches.length >= limits.MAX_FILE_MATCHES) { capped = true; break; }
+      matches.push({ line: i + 1, text: clipLine(lines[i]) });
+    }
+    return { matches: matches, capped: capped };
+  }
+
+  function matchFile(text, mode, matcher) {
+    if (mode === 'words') {
+      var lower = text.toLowerCase();
+      for (var w = 0; w < matcher.words.length; w += 1) {
+        if (lower.indexOf(matcher.words[w]) < 0) return null;
+      }
+      return collectLines(text, function (line) {
+        var low = line.toLowerCase();
+        for (var k = 0; k < matcher.words.length; k += 1) {
+          if (low.indexOf(matcher.words[k]) >= 0) return true;
+        }
+        return false;
+      });
+    }
+    return collectLines(text, function (line) { return matcher.re.test(line); });
+  }
+
+  async function walk(root, mode, matcher) {
+    var files = [];
+    var total = 0;
+    var truncated = false;
+    var filesScanned = 0;
+    var skippedFiles = 0;
+    var visited = {};
+    var stop = false;
+
+    async function visit(dir) {
+      if (stop) return;
+      var key = String(dir == null ? '' : dir).replace(/\\/g, '/').replace(/\/+$/, '') || '/';
+      if (visited[key]) return;
+      visited[key] = true;
+      var entries;
+      try {
+        var listDir = window.SF && SF.api && SF.api.listDir;
+        if (typeof listDir !== 'function') return;
+        entries = await listDir(dir);
+      } catch (err) { return; }
+      if (!Array.isArray(entries)) return;
+      entries = entries.slice().sort(function (a, b) {
+        return cmp(entryPath(a), entryPath(b));
+      });
+      for (var i = 0; i < entries.length; i += 1) {
+        if (stop) return;
+        var entry = entries[i];
+        if (!entry) continue;
+        if (entry.is_dir === true) {
+          await visit(String(entry.path != null ? entry.path : joinPath(dir, entry.name || '')));
+          continue;
+        }
+        var full = String(entry.path != null ? entry.path : joinPath(dir, entry.name || ''));
+        var name = String(entry.name || full.split(/[\\/]/).pop() || '');
+        var dot = name.lastIndexOf('.');
+        if (dot < 0) continue;
+        var ext = name.slice(dot + 1).toLowerCase();
+        if (TEXT_EXT.indexOf(ext) < 0) continue;
+        if (filesScanned >= limits.MAX_FILES_SCANNED) { truncated = true; stop = true; return; }
+        filesScanned += 1;
+        var text;
+        try {
+          var readTextFile = window.SF && SF.api && SF.api.readTextFile;
+          if (typeof readTextFile !== 'function') { skippedFiles += 1; continue; }
+          text = await readTextFile(full);
+        } catch (err) {
+          skippedFiles += 1;
+          continue;
+        }
+        var hit = matchFile(String(text == null ? '' : text), mode, matcher);
+        if (!hit) continue;
+        if (hit.capped) truncated = true;
+        var remaining = limits.MAX_TOTAL_MATCHES - total;
+        var own = hit.matches;
+        if (own.length > remaining) { own = own.slice(0, remaining); truncated = true; }
+        if (own.length) {
+          files.push({ path: full, name: name, matches: own });
+          total += own.length;
+        }
+        if (total >= limits.MAX_TOTAL_MATCHES) { truncated = true; stop = true; return; }
+      }
+    }
+
+    await visit(root);
+    files.sort(function (a, b) { return cmp(String(a.path), String(b.path)); });
+    return { files: files, total: total, truncated: truncated, filesScanned: filesScanned, skippedFiles: skippedFiles };
+  }
+
+  async function search(query, opts) {
+    var options = opts || {};
+    var mode = options.mode === 'regex' || options.mode === 'symbol' ? options.mode : 'words';
+    var q = query == null ? '' : String(query);
+    var trimmed = q.trim();
+    if (!trimmed) return emptyResult();
+    var matcher;
+    if (mode === 'regex') {
+      try {
+        matcher = { re: new RegExp(q, 'i') };
+      } catch (err) {
+        return emptyResult({ error: '正则表达式无效' });
+      }
+    } else if (mode === 'symbol') {
+      matcher = { re: symbolRegExp(trimmed) };
+    } else {
+      matcher = { words: trimmed.split(/\s+/).map(function (word) { return word.toLowerCase(); }) };
+    }
+    var root = '';
+    try { root = String((await resolveRoot()) || ''); } catch (err) { root = ''; }
+    if (!root) return emptyResult();
+    return walk(root, mode, matcher);
+  }
+
+  /* ---------------- 浮层 ---------------- */
+
+  function focusInput(selectAll) {
+    if (!inputEl) return;
+    try {
+      inputEl.focus();
+      if (selectAll && typeof inputEl.select === 'function') inputEl.select();
+    } catch (err) { /* ignore */ }
+  }
+
+  function setMode(mode) {
+    if (mode !== 'words' && mode !== 'regex' && mode !== 'symbol') mode = 'words';
+    state.mode = mode;
+    for (var i = 0; i < modeEls.length; i += 1) {
+      var btn = modeEls[i];
+      var on = btn.getAttribute('data-mode') === mode;
+      if (on) btn.classList.add('on'); else btn.classList.remove('on');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  function runSearch() {
+    var query = inputEl ? inputEl.value : '';
+    var token = (state.token += 1);
+    search(query, { mode: state.mode }).then(function (res) {
+      if (token !== state.token || !state.open) return;
+      renderResults(res, query);
+    }, function () {
+      if (token !== state.token || !state.open) return;
+      renderResults(emptyResult({ error: '检索失败' }), query);
+    });
+  }
+
+  function scheduleSearch() {
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = setTimeout(function () {
+      state.timer = null;
+      runSearch();
+    }, 200);
+  }
+
+  function openInEditor(path, line) {
+    close();
+    var actions = window.SF && SF.appActions;
+    if (!actions || typeof actions.openDocAtLine !== 'function') return;
+    try {
+      var task = actions.openDocAtLine(path, line - 1);
+      if (task && typeof task.catch === 'function') task.catch(function () {});
+    } catch (err) { /* ignore */ }
+  }
+
+  function renderResults(res, query) {
+    if (!resultsEl || !countEl) return;
+    resultsEl.innerHTML = '';
+    var countText = res.files.length + ' 个文件 · ' + res.total + ' 处';
+    if (res.truncated) countText += '（已达上限 200，结果已截断）';
+    if (res.skippedFiles > 0) countText += ' · 跳过 ' + res.skippedFiles + ' 个文件';
+    countEl.textContent = countText;
+    if (res.error) {
+      var errBox = document.createElement('div');
+      errBox.className = 'ws-search-empty ws-search-error';
+      errBox.textContent = res.error;
+      resultsEl.appendChild(errBox);
+      return;
+    }
+    if (!res.files.length) {
+      if (query == null || String(query).trim() === '') return;
+      var empty = document.createElement('div');
+      empty.className = 'ws-search-empty';
+      empty.textContent = '没有匹配结果';
+      resultsEl.appendChild(empty);
+      return;
+    }
+    res.files.forEach(function (file) {
+      var details = document.createElement('details');
+      details.className = 'ws-result-file';
+      details.open = true;
+      var summary = document.createElement('summary');
+      summary.className = 'ws-result-summary';
+      var nameEl = document.createElement('span');
+      nameEl.className = 'ws-result-name';
+      nameEl.textContent = file.name || file.path;
+      var numEl = document.createElement('span');
+      numEl.className = 'ws-result-num';
+      numEl.textContent = file.matches.length + ' 处';
+      summary.appendChild(nameEl);
+      summary.appendChild(numEl);
+      details.appendChild(summary);
+      file.matches.forEach(function (match) {
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'ws-result-item';
+        item.setAttribute('data-path', file.path);
+        item.setAttribute('data-line', String(match.line));
+        item.textContent = '第 ' + match.line + ' 行：' + match.text;
+        item.addEventListener('click', function () { openInEditor(file.path, match.line); });
+        details.appendChild(item);
+      });
+      resultsEl.appendChild(details);
+    });
+  }
+
+  function ensureEl() {
+    if (rootEl && rootEl.parentNode) return rootEl;
+    rootEl = document.createElement('div');
+    rootEl.id = 'ws-search';
+    rootEl.className = 'ws-search hidden';
+    rootEl.setAttribute('role', 'dialog');
+    rootEl.setAttribute('aria-label', '工作区检索');
+    rootEl.innerHTML =
+      '<div class="ws-search-bar">' +
+        '<input id="ws-search-input" class="ws-search-input" type="text" autocomplete="off" spellcheck="false" ' +
+          'placeholder="在工作区中搜索（Ctrl+Shift+F）" aria-label="工作区检索关键词">' +
+        '<div class="ws-search-modes" role="group" aria-label="检索模式">' +
+          '<button type="button" class="ws-mode-btn on" data-mode="words" aria-pressed="true">分词</button>' +
+          '<button type="button" class="ws-mode-btn" data-mode="regex" aria-pressed="false">正则</button>' +
+          '<button type="button" class="ws-mode-btn" data-mode="symbol" aria-pressed="false">符号名</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="ws-search-results" class="ws-search-results"></div>' +
+      '<div id="ws-search-count" class="ws-search-count"></div>';
+    document.body.appendChild(rootEl);
+    inputEl = rootEl.querySelector('#ws-search-input');
+    resultsEl = rootEl.querySelector('#ws-search-results');
+    countEl = rootEl.querySelector('#ws-search-count');
+    modeEls = Array.prototype.slice.call(rootEl.querySelectorAll('.ws-mode-btn'));
+
+    inputEl.addEventListener('input', function () { scheduleSearch(); });
+    inputEl.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+        runSearch();
+      }
+    });
+    modeEls.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.getAttribute('data-mode');
+        if (mode === state.mode) return;
+        setMode(mode);
+        if (state.open) {
+          if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+          runSearch();
+        }
+      });
+    });
+    setMode(state.mode);
+    return rootEl;
+  }
+
+  function showOpen() {
+    /* 与文档内查找条互斥：打开工作区检索时先收起文档查找条 */
+    if (window.SF && SF.find && typeof SF.find.isOpen === 'function' && SF.find.isOpen() &&
+        typeof SF.find.close === 'function') {
+      SF.find.close();
+    }
+    ensureEl();
+    rootEl.classList.remove('hidden');
+    if (inputEl) inputEl.value = '';
+    if (resultsEl) resultsEl.innerHTML = '';
+    if (countEl) countEl.textContent = '';
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    state.token += 1;
+    state.open = true;
+    state.openSeq += 1;
+    focusInput(true);
+  }
+
+  function close() {
+    state.open = false;
+    state.openSeq += 1;
+    state.token += 1;
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    if (rootEl) rootEl.classList.add('hidden');
+  }
+
+  function open() {
+    if (state.open) {
+      ensureEl();
+      focusInput(true);
+      return true;
+    }
+    if (!apiAvailable()) {
+      toast('桌面端不可用，无法检索工作区');
+      return false;
+    }
+    var syncFallback = '';
+    if (window.SF && SF.appActions && typeof SF.appActions.getWorkspaceRoot === 'function') {
+      try { syncFallback = String(SF.appActions.getWorkspaceRoot() || ''); } catch (err) { syncFallback = ''; }
+    }
+    var api = window.SF && SF.api;
+    var raw = '';
+    var thenable = null;
+    if (api && typeof api.workspaceRoot === 'function') {
+      try { raw = api.workspaceRoot(); } catch (err) { raw = ''; }
+      if (raw && typeof raw.then === 'function') {
+        thenable = raw;
+        raw = '';
+      }
+    }
+    var syncRoot = String(raw == null ? '' : raw) || syncFallback;
+    if (!thenable) {
+      if (!syncRoot) { toast('请先打开工作区文件夹'); return false; }
+      showOpen();
+      return true;
+    }
+    showOpen();
+    if (syncRoot) return true;   /* api || fallback 必非空，不必等异步结果 */
+    var seq = state.openSeq;
+    return Promise.resolve(thenable).then(function (value) {
+      if (seq !== state.openSeq || !state.open) return state.open;
+      var root = String(value == null ? '' : value);
+      if (!root) {
+        close();
+        toast('请先打开工作区文件夹');
+        return false;
+      }
+      return true;
+    }, function () {
+      if (seq !== state.openSeq || !state.open) return state.open;
+      close();
+      toast('请先打开工作区文件夹');
+      return false;
+    });
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!state.open) return;
+    if (event.key !== 'Escape' && event.key !== 'Esc') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }, true);
+
+  return {
+    TEXT_EXT: TEXT_EXT,
+    limits: limits,
+    open: open,
+    close: close,
+    isOpen: function () { return state.open; },
+    search: search
   };
 })();

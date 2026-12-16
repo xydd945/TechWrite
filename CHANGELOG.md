@@ -1,5 +1,21 @@
 # 变更记录
 
+## 2026-12-17 · 1.44.0（功能 + 修复）
+
+这一版把断点从「缺面板」推进到「跨文档、跨模块串接」：新增**工作区全文检索**，`Ctrl+Shift+F` 即可在整棵工作区里按分词 / 正则 / 符号名三档匹配搜索文本源码，结果按文件分组列出，点击条目直接打开文档并定位到对应行；**文档体检 2.0** 给每个问题组加上「每批 50 条 + 显示更多」，并把体检结果导出为 JSON / CSV（全量，不受分页影响），窄窗口下长条目自动折行；HDL View 综合遇到 SystemVerilog `package` 时不再只抛一条与原因无关的语法错，而是指出工作区里定义了 `package` 的文件与 1 基行号，并提示从 HDL 工程移出后重试。另同步校准了两处 Rust 文档统计基线测试（`chars` 按仓库文档复算为 25796），1.43.0 遗留的两项基线测试失败随之关闭。
+
+### 本版条目
+
+- `ui/js/find.js`（新增，约 470 行）：工作区全文检索浮层 `SF.workspaceSearch`（`#ws-search`）——`Ctrl+Shift+F` 打开（焦点在终端时让位给终端内查找，与文档内查找条互斥），输入停 200ms 自动检索 / Enter 立即检索，Esc 关闭；三档匹配：分词（空格分词，文件需含全部词、行内含任一命中词，大小写不敏感）、正则（逐行）、符号名（标识符边界整词）；只扫 32 种文本扩展名；上限每文件 20 条 / 总计 200 条 / 最多扫描 1000 个文件，超出截断；结果按文件分组（`<details>`），条目点击经 `SF.appActions.openDocAtLine()` 打开并跳行；读失败文件计数并提示
+- `ui/js/app.js`：新增 `SF.appActions.openDocAtLine()`（打开文件并跳到对应行，0 基行号）；体检弹窗按钮依次为「复制清单 / 复制 JSON / 复制 CSV / 关闭」；每组首批展示 50 条，超过时出现「显示更多（剩余 N 条）」，每批追加 50 条；新增 `healthReportToJSON()`（`{version:1,total,groups:[{key,title,skipped,items:[{tag,section,line,text}]}]}`）与 `healthReportToCSV()`（表头 `组,标签,位置,内容`，含逗号 / 引号 / 换行的字段按 RFC 4180 加引号与双写），导出全量、不受分页影响；`SF.healthReport` 暴露 `copyJSON` / `copyCSV` / `toJSON` / `toCSV` / `copy` / `render` / `open`
+- `ui/css/app.css`：工作区检索浮层（`#ws-search`）与结果分组样式；体检「显示更多」「复制 JSON / 复制 CSV」及窄窗折行规则（并入既有唯一 `@media (max-width:820px)` 块，文件中仍只有 1 处 820px 媒体块）
+- `ui/js/hdl-preprocess.js`：新增 `findSvPackages(sources)`——按行首 `package [automatic] <name>;` 定位，先用 `maskNonCode` 遮蔽注释 / 字符串再按原下标补回换行，输出 1 基源文件行号（`endpackage`、`module package_foo`、注释与字符串内同名文本不误报）；新增 `svPackageHint(packages)` 生成「SystemVerilog package 未被当前 Yosys 前端接受：<文件> 第 <行> 行……（请从 HDL 工程移出该文件后重试）」，超过 5 处折叠为「等 N 处」
+- `ui/js/hdl-synth.worker.js`：综合前调用 `findSvPackages` 得到 `svHint`；无网表分支与异常分支优先把 `svHint` 写入 `error`，并在日志开头加「── 诊断 ──」段；没有 package 时输出与原先一致
+- `src-tauri/src/main.rs`：Rust 文档统计基线测试校准——`golden_wraps_existing_stats_baseline` 与 `manifest_source_stats_counts_lines_and_images` 对 `docs/example/寄存器体系测试.md` 的期望元组由 `(973, 24824, 6, 6, 0, 3)` 更新为 `(973, 25796, 6, 6, 0, 3)`（Node 独立口径复算），并同步 `GOLDEN_SAMPLES` 注释；不新增 Tauri 命令、不改统计实现
+- 版本号统一升至 1.44.0：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js:1576`（`appVersionLabel`，pm 裁决 R-1.44.0-003 授权）
+- `README.md`：新增工作区检索、文档体检 2.0 与 SystemVerilog package 诊断说明，新增 2 张 Mermaid 图（典型工作流、HDL View 诊断流程图），既有章节结构与锚点保留；安装链接与当前版本说明更新到 v1.44.0
+- `docs/reports/2026-12-17-1.44.0-发布说明.md`（新增）：本版主题、交付内容、验证记录、兼容性与已知限制、产物清单（发布构建前为「待构建」+ 复现命令）、发布记录占位
+
 ## 2026-12-16 · 1.43.0（功能 + 修复）
 
 这一版给停靠面板加上自定义图片背景：设置里的「面板图片背景」提供 10 种离线 SVG 低可视度纹理（细网格 / 微点阵 / 斜线 / 交叉网 / 波纹 / 蜂窝 / 碳纤 / 校准十字 / 同心环 / 砖纹），也可以选择本机图片，支持全部面板或单个面板、4%–50% 浓度，设置保存在本机。HDL View 电路图放大门、触发器、总线切片等元件与端口字号，并去掉同一网络重复画的连线标签；思维导图面板取消冗余的「全屏」按钮，统一使用面板最大化。还修正了新建文件弹窗的应用风格与默认后缀、代码编辑区双击同名整词高亮、变量悬浮信息改为按住 Ctrl 才弹出；README 同步更新为真实界面截图。

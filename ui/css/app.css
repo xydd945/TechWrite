@@ -1617,6 +1617,11 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
   #workspace.mode-split{flex-direction:column;height:auto}
   #workspace.mode-split .pane{height:50vh}
   #workspace.mode-split #source-pane{border-right:0;border-bottom:1px solid var(--line)}
+  /* v1.44.0 D.1-B：体检报告窄窗折行与导出按钮 */
+  .reg-modal.wide{width:calc(100vw - 24px)}
+  .health-report .health-group-title{flex-wrap:wrap}
+  .health-report .health-item{flex-wrap:wrap}
+  .health-report .health-text{flex:1 1 100%}
 }
 
 /* ---------- print ---------- */
@@ -3355,3 +3360,58 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .cmd-palette .cp-empty{padding:16px 10px;color:var(--ink-faint);font-size:12px;text-align:center}
 .cmd-palette .cp-foot{padding:5px 10px;border-top:1px solid var(--line-soft);
   color:var(--ink-faint);font:10.5px var(--font-mono)}
+
+/* ---------- v1.44.0 D.1-A：工作区全文检索（动态浮层 #ws-search） ----------
+   与 .reg-modal 同源配色（--paper / --line / --shadow），顶部居中、z-index 130 压在既有弹窗之上。 */
+.ws-search{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:130;
+  display:flex;flex-direction:column;width:min(620px, calc(100vw - 32px));max-height:70vh;overflow-y:auto;
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 18px 48px var(--shadow);font-family:var(--font-serif)}
+.ws-search.hidden{display:none}
+.ws-search .ws-search-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px;
+  border-bottom:1px solid var(--line-soft);background:var(--paper);border-radius:8px 8px 0 0}
+.ws-search .ws-search-input{flex:1 1 auto;min-width:0;height:30px;padding:0 9px;
+  background:var(--paper-2);color:var(--ink);border:1px solid var(--line);border-radius:5px;
+  font:13px var(--font-serif);outline:none}
+.ws-search .ws-search-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg)}
+.ws-search .ws-search-input::placeholder{color:var(--ink-faint)}
+.ws-search .ws-search-modes{flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:2px;
+  background:var(--paper-2);border:1px solid var(--line-soft);border-radius:6px}
+.ws-search .ws-mode-btn{height:24px;padding:0 8px;border:0;border-radius:4px;background:transparent;
+  color:var(--ink-faint);font:11px/24px var(--font-serif);cursor:pointer;white-space:nowrap;
+  transition:color .12s ease,background .12s ease}
+.ws-search .ws-mode-btn:hover{color:var(--ink)}
+.ws-search .ws-mode-btn.on{background:var(--accent);color:var(--paper);font-weight:600}
+.ws-search .ws-mode-btn:focus-visible{outline:2px solid var(--accent-bg);outline-offset:1px}
+.ws-search .ws-search-results{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 6px}
+.ws-search .ws-result-file{margin:3px 0;border:1px solid var(--line-soft);border-radius:6px;
+  background:var(--paper);overflow:hidden}
+.ws-search .ws-result-summary{display:flex;align-items:center;gap:8px;padding:6px 9px;cursor:pointer;
+  list-style:none;user-select:none}
+.ws-search .ws-result-summary::-webkit-details-marker{display:none}
+.ws-search .ws-result-summary::before{content:'\25B8';flex:0 0 auto;color:var(--ink-faint);font-size:10px;
+  transition:transform .12s ease}
+.ws-search .ws-result-file[open]>.ws-result-summary::before{transform:rotate(90deg);color:var(--accent)}
+.ws-search .ws-result-summary:hover{background:var(--accent-bg)}
+.ws-search .ws-result-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:12.5px var(--font-mono);color:var(--ink)}
+.ws-search .ws-result-num{flex:0 0 auto;padding:2px 6px;border-radius:999px;background:var(--accent-bg);
+  color:var(--accent);font:600 10.5px/1 var(--font-mono)}
+.ws-search .ws-result-item{display:block;width:100%;padding:4px 10px 4px 24px;border:0;background:transparent;
+  color:var(--ink);text-align:left;font:12px/1.6 var(--font-mono);cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-search .ws-result-item+.ws-result-item{border-top:1px solid var(--line-soft)}
+.ws-search .ws-result-item:hover,.ws-search .ws-result-item:focus-visible{background:var(--accent-bg);
+  color:var(--accent);outline:none}
+.ws-search .ws-search-empty{padding:22px 12px;text-align:center;color:var(--ink-faint);font-size:12px}
+.ws-search .ws-search-error{color:var(--term-red)}
+.ws-search .ws-search-count{flex:0 0 auto;min-height:22px;padding:5px 10px;border-top:1px solid var(--line-soft);
+  background:var(--paper);border-radius:0 0 8px 8px;color:var(--ink-faint);font:10.5px var(--font-mono);
+  text-align:right}
+.ws-search .ws-search-count:empty{display:none}
+
+/* ---------- v1.44.0 D.1-B：体检报告「显示更多」按钮与窄窗折行 ---------- */
+.health-report .health-more{display:block;width:calc(100% - 12px);margin:2px 6px 6px;padding:4px 8px;
+  border:1px dashed var(--line);border-radius:4px;background:transparent;color:var(--ink-faint);
+  font:11px var(--font-serif);text-align:center;cursor:pointer}
+.health-report .health-more:hover{color:var(--ink);border-color:var(--accent);background:var(--accent-bg)}

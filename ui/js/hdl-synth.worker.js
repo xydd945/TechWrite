@@ -10,7 +10,7 @@
 import { runYosys, version as yosysVersion } from '../vendor/hdl/yosys/bundle.js';
 import { yosys2digitaljs } from '../vendor/hdl/yosys2digitaljs.js';
 import { buildScript, pickMessage, prepareNetlist, sourcesToTree, stripAnsi } from './hdl-synth.script.js';
-import { preprocessSource } from './hdl-preprocess.js';
+import { preprocessSource, findSvPackages, svPackageHint } from './hdl-preprocess.js';
 
 self.onmessage = async function (ev) {
   var req = ev.data || {};
@@ -29,6 +29,10 @@ self.onmessage = async function (ev) {
     self.postMessage({ id: id, ok: false, error: '工程里没有可综合的源文件', log: '', ms: 0 });
     return;
   }
+  /* Yosys 前端不认 SV package：先记下行首的 package 声明，失败时把原因
+     放进 error 与日志开头。没有 package 时 svHint 为空串，输出与原先一致。 */
+  const svPkgs = findSvPackages(sources);
+  const svHint = svPackageHint(svPkgs);
   try {
     var relOf = function (f, i) {
       return String(f.rel || f.name || ('source' + i + '.v'))
@@ -54,7 +58,13 @@ self.onmessage = async function (ev) {
     if (notes.length) log = '── 预处理（real 消解）──\n' + notes.join('\n') + '\n\n' + log;
     var raw = files['out.json'];
     if (!raw) {
-      self.postMessage({ id: id, ok: false, error: pickMessage(log) || '没有产出网表', log: log, ms: Date.now() - started });
+      self.postMessage({
+        id: id,
+        ok: false,
+        error: svHint || pickMessage(log) || '没有产出网表',
+        log: svHint ? ('── 诊断 ──\n' + svHint + '\n' + log) : log,
+        ms: Date.now() - started
+      });
       return;
     }
     var json = JSON.parse(String(raw));
@@ -100,11 +110,12 @@ self.onmessage = async function (ev) {
     });
   } catch (err) {
     var failedLog = stripAnsi((err && err.files && err.files['synth.log']) || '');
+    var baseLog = failedLog || String(err && err.stack ? err.stack : err);
     self.postMessage({
       id: id,
       ok: false,
-      error: (err && err.xilinxUnsupported ? String(err.message) : '') || pickMessage(failedLog) || (err && err.message) || '综合失败',
-      log: failedLog || String(err && err.stack ? err.stack : err),
+      error: svHint || (err && err.xilinxUnsupported ? String(err.message) : '') || pickMessage(failedLog) || (err && err.message) || '综合失败',
+      log: svHint ? ('── 诊断 ──\n' + svHint + '\n' + baseLog) : baseLog,
       ms: Date.now() - started
     });
   }

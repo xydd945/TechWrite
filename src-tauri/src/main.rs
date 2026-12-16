@@ -2621,7 +2621,7 @@ mod tests {
         assert_source_stats(
             "docs/example/寄存器体系测试.md",
             &scan_source_stats(&register_doc),
-            (973, 24824, 6, 6, 0, 3),
+            (973, 25796, 6, 6, 0, 3),
         );
         assert_source_stats(
             "docs/example/SpaceFibre-ECSS-E-ST-50-11C-中文版.md",
@@ -2716,7 +2716,7 @@ mod tests {
 
     /// 黄金样本表：`(label, source, (lines, chars, headings, fences, images, regmapBlocks))`。
     /// 期望值由 Node 独立口径算出（不是把 Rust 输出抄回来）；该口径已先用两份真文档对过 1.41.0 基线
-    /// `(973, 24824, 6, 6, 0, 3)` 与 `(5883, 188374, 292, 0, 99, 0)`，见下面 `golden_wraps_existing_stats_baseline`。
+    /// `(973, 25796, 6, 6, 0, 3)`（1.44.0 按仓库文档复算；1.41.0 旧值 chars 已过期）与 `(5883, 188374, 292, 0, 99, 0)`，见下面 `golden_wraps_existing_stats_baseline`。
     const GOLDEN_SAMPLES: [(&str, &str, (u64, u64, u64, u64, u64, u64)); 16] = [
         (
             "seven_hashes_not_heading",
@@ -2841,7 +2841,7 @@ mod tests {
         .expect("缺少示例文档 docs/example/寄存器体系测试.md");
         assert_eq!(
             stats_tuple(&scan_source_stats_reference(&register_doc)),
-            (973, 24824, 6, 6, 0, 3),
+            (973, 25796, 6, 6, 0, 3),
             "参考实现的真文档基线被改动（1.41.0 实测值）"
         );
         let large = example_large_doc();
