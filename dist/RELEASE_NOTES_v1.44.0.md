@@ -63,7 +63,7 @@
 - Yosys 上游前端仍不支持 SystemVerilog `package`：本版只给出文件与 1 基行号诊断（最多列 5 处，其余折叠为「等 N 处」），需要先移出该文件再综合。
 - 本版无新增 Tauri 命令、无新增持久化键；前端改动只涉及既有 `ui/` 静态资源，后端仅测试基线校准。
 - 版本位点口径：`site/index.html`、`site/releases.json` 归 ops（t9）更新，t6 不触碰。
-- Gitee 仓库附件配额 1 GB：t7 上传前需核对当前附件占用，必要时归档旧附件（参考 1.43.0 发布说明第 4 节：曾归档 v1.42.0 便携版）。
+- Gitee 仓库附件配额 1 GB：本版上传前附件占用 983,141,141 B（937.60 MiB）；已归档（删除）v1.40.0 安装版与便携版附件（id 4117029 / 4116974，共 175,386,085 B；v1.40.0 资产仍可在 GitHub Releases 下载），上传三资产后仓库附件合计 986,256,877 B（940.57 MiB）。
 
 ## 5. 产物清单（实测）
 
@@ -93,10 +93,16 @@ Get-FileHash -Algorithm SHA256 dist\tech-writer.exe
 Get-Item dist\TechWriter_1.44.0_x64-setup.exe, dist\TechWriter_1.44.0_x64-portable.zip, dist\tech-writer.exe | Select-Object Name, Length
 ```
 
-## 6. 发布记录（待发布）
+## 6. 发布记录
 
-- 提交：待构建提交（t7）；本阶段改动为 `README.md`、`CHANGELOG.md`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`docs/reports/2026-12-17-1.44.0-发布说明.md`（inScope）以及 pm 裁决 R-1.44.0-003 授权的 `ui/js/app.js:1576` 一行、`src-tauri/Cargo.lock` 版本行一行。
-- tag：`v1.44.0` 待打（待 t7 构建回填后执行）。
-- GitHub Release：待发布（`gh release create v1.44.0` 上传 `TechWriter_1.44.0_x64-setup.exe`、`TechWriter_1.44.0_x64-portable.zip`、`SHA256SUMS-v1.44.0.txt` 后以 `gh release view v1.44.0` 回读校验）。
-- Gitee Release：待发布（`git push gitee main` + tag，创建 Gitee release 并上传同名 3 个资产；配额 1 GB 核对后执行）。
-- 下载页：待 ops（t9）将 `site/index.html`、`site/releases.json` 更新至 v1.44.0 并回填实测哈希。
+- 提交：
+  - `efe4b24` `chore(cycle): 1.44.0 每日流水线（调研/需求/前端/后端/测试/发布）`（t6 版本收口 + t3/t4 实现，含 t6 产物与 pm 裁决 R-1.44.0-003 授权的 `ui/js/app.js:1576`、`src-tauri/Cargo.lock` 版本行）
+  - `3b25752` `chore(release): 1.44.0 产物清单回填（实测体积与 SHA256）`（§5 实测回填；`dist/SHA256SUMS-v1.44.0.txt`、`dist/RELEASE_NOTES_v1.44.0.md` 入库）
+- tag：`v1.44.0` → `3b25752`（已推送 GitHub / Gitee）
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.44.0>
+  - 资产（`gh release view v1.44.0 --repo xydd945/TechWrite` 回读）：`TechWriter_1.44.0_x64-setup.exe`（96,911,782 B）、`TechWriter_1.44.0_x64-portable.zip`（81,589,722 B）、`SHA256SUMS-v1.44.0.txt`（317 B），与本地实测一致
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.44.0>（release id 1464754）
+  - 资产：附件 id 4189963 `TechWriter_1.44.0_x64-setup.exe`（96,911,782 B）、id 4189965 `TechWriter_1.44.0_x64-portable.zip`（81,589,722 B）、id 4189966 `SHA256SUMS-v1.44.0.txt`（317 B），与本地实测一致
+  - 配额说明：上传前 Gitee 仓库附件合计 983,141,141 B；已归档（删除）v1.40.0 安装版与便携版附件（id 4117029 / 4116974，共 175,386,085 B）后补传成功；当前仓库附件合计 986,256,877 B（940.57 MiB），v1.40.0 资产仍可在 GitHub Releases 下载
+- 下载页：待 ops（t9）将 `site/index.html`、`site/releases.json` 更新至 v1.44.0 并回填实测哈希；v1.40.0 安装版/便携版 Gitee 链接需按归档状态标注
+- 发布记录回填提交：本提交（`chore(release): 1.44.0 发布记录回填`），同步 `dist/RELEASE_NOTES_v1.44.0.md` 副本
