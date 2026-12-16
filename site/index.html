@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-16",
-    "latest": "1.43.0",
+    "generatedAt": "2026-12-17",
+    "latest": "1.44.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-17-1.44.0-发布说明.md",
+        "use": "v1.44.0 功能说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，双端 Release 1464754）"
+      },
       {
         "name": "docs/reports/2026-12-16-1.43.0-发布说明.md",
         "use": "v1.43.0 功能说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，双端 Release 1459547）"
@@ -252,6 +256,122 @@
     }
   },
   "releases": [
+    {
+      "version": "1.44.0",
+      "date": "2026-12-17",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.44.0",
+      "summary": "新增工作区全文检索（Ctrl+Shift+F 浮层，分词 / 正则 / 符号名三档匹配，按文件分组并跳转到行）与文档体检 2.0（每组分批 50 条 + 全量 JSON / CSV 导出）、HDL View 综合失败时给出 SystemVerilog package 文件与行号诊断；校准 1.43.0 遗留的两项文档统计基线测试，四处版本号统一为 1.44.0。",
+      "highlights": [
+        "工作区全文检索：`Ctrl+Shift+F`（焦点不在终端时）打开 `#ws-search` 浮层，输入停顿 200ms 自动检索 / Enter 立即检索，Esc 关闭，与文档内查找条互斥；提供分词（空格分词，文件需含全部词、行内含任一命中词，大小写不敏感）、正则（逐行）、符号名（标识符边界整词）三档模式；只扫 32 种文本源码扩展名，结果按文件分组（每文件最多 20 条、总计 200 处、最多扫描 1000 个文件，超出截断并提示），点击条目打开文件并跳到对应行（`ui/js/find.js`、`ui/js/app.js`、`ui/css/app.css`）。",
+        "文档体检 2.0：体检弹窗每组问题首批显示 50 条，超过时出现「显示更多（剩余 N 条）」每次追加 50 条；底部按钮依次为「复制清单 / 复制 JSON / 复制 CSV / 关闭」，JSON 与 CSV 为全量导出（不受分页影响），CSV 按 RFC 4180 转义逗号 / 引号 / 换行；窄窗口下长条目自动折行（并入既有唯一 `@media (max-width:820px)` 块，`ui/js/app.js`、`ui/css/app.css`）。",
+        "HDL View SystemVerilog package 诊断：Yosys 前端仍不接受 SystemVerilog `package`，综合失败时自动扫描源文件行首 `package [automatic] <name>;` 声明（注释 / 字符串不误报，1 基行号），在错误与日志开头给出「SystemVerilog package 未被当前 Yosys 前端接受：<文件> 第 <行> 行（请从 HDL 工程移出该文件后重试）」（超过 5 处折叠为「等 N 处」，`ui/js/hdl-preprocess.js`、`ui/js/hdl-synth.worker.js`）。",
+        "文档统计基线校准：1.43.0 遗留的两项 Rust 文档统计基线测试期望 `chars=24824` 已过期，按仓库文档复算（Node 口径 `lines=973 chars=25796`）更新为 `(973, 25796, 6, 6, 0, 3)`；纯测试改动，不新增 Tauri 命令、不改统计实现（`src-tauri/src/main.rs`）。",
+        "版本收口：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js:1576`（`appVersionLabel`）四处版本号统一为 1.44.0。",
+        "README 新增 2 张 Mermaid 图（HDL View 综合 package 诊断流程、典型工作流）并同步工作区检索与体检 2.0 说明；CHANGELOG 顶部新增 `2026-12-17 · 1.44.0` 条目；新增本版发布说明。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.44.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "05df2f817f2be89e1cf97393d8e7daa60195b24c1dd6a737d7d503eaf95971a6",
+          "sizeBytes": 96911782,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.44.0/TechWriter_1.44.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.44.0/TechWriter_1.44.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.44.0_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.42 MiB，release 构建 4m 14s）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1464754，附件 id 4189963，2026-12-17），体积 96,911,782 B 与本地一致。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.44.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "e6141752018599d7a2b784c442288a354107192a7c494dd7a5064ec1e4c9595e",
+          "sizeBytes": 81589722,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.44.0/TechWriter_1.44.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.44.0/TechWriter_1.44.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.44.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（保留顶层目录，共 932 个条目）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1464754，附件 id 4189965，2026-12-17），体积 81,589,722 B 与本地一致；上传前因仓库 1 GB 附件配额归档了 v1.40.0 安装版与便携版附件。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.44.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "861e2296e0e9e1c598eed86c97113eef188ad91c060398d60e637c4f1e98b8e6",
+          "sizeBytes": 317,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.44.0/SHA256SUMS-v1.44.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.44.0/SHA256SUMS-v1.44.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.44.0.txt",
+          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1464754，附件 id 4189966，2026-12-17），体积 317 B 与本地一致。"
+        }
+      ],
+      "assetNote": "v1.44.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,911,782 / 81,589,722 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。上传 v1.44.0 前 Gitee 因仓库 1 GB 附件配额归档（删除）了 v1.40.0 的安装版与便携版附件（id 4117029 / 4116974，共 175,386,085 B；v1.40.0 资产仍可在 GitHub Releases 下载），当前 Gitee 仓库附件合计 986,256,877 B。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.44.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.44.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.44.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.44.0/",
+        "giteeNote": "Gitee Release v1.44.0 由 API 创建（release id 1464754，tag v1.44.0 → 3b25752），安装版 / 便携版 / SHA256SUMS 三个资产逐个上传并按体积校验（附件 id 4189963 / 4189965 / 4189966）；上传前因仓库 1 GB 附件配额删除了 v1.40.0 安装版与便携版附件（id 4117029 / 4116974，共 175,386,085 B；GitHub 仍可下载）。",
+        "publishedAt": "2026-12-17",
+        "verifiedAt": "2026-12-17",
+        "verifyMethod": "GitHub：`gh release view v1.44.0 --json tagName,assets` 回读 3 资产名称与体积同本地一致；Gitee：release id 1464754 附件列表回读 3 资产（id 4189963 / 4189965 / 4189966）名称与体积一致；dist/SHA256SUMS-v1.44.0.txt 逐项 Get-FileHash / Get-Item 校验 hashMatch=True sizeMatch=True。"
+      },
+      "verification": [
+        {
+          "label": "后端编译",
+          "value": "cargo check exit 0（dev profile，CARGO_PROFILE_DEV_DEBUG=0，1m 48s）；golden_wraps_existing_stats_baseline 与 manifest_source_stats_counts_lines_and_images 各 1 passed / 0 failed"
+        },
+        {
+          "label": "前端检查",
+          "value": "node --check ui/js/app.js / find.js / hdl-preprocess.js / hdl-synth.worker.js 全部 exit 0"
+        },
+        {
+          "label": "Node 回归",
+          "value": "test-find-replace 23/0、test-health-report 22/0、test-hdl-panel 63/0、test-hdl-preprocess 15/0、test-hdl-pipeline 17/0、test-dock-dom 28/0、test-panel-bg 9/0、test-panel-context-menus 21/0、test-ui-polish errors=0、test-ux-improvements 7/0，10 套件全部 exit 0"
+        },
+        {
+          "label": "jsdom 行为验证",
+          "value": "工作区检索 A 项 pass=26 fail=0；文档体检 2.0 B 项 pass=27 fail=0；errors=[]"
+        },
+        {
+          "label": "构建与打包",
+          "value": "release 构建 4m 14s；NSIS 安装器 92.42 MiB（96,911,782 B）；便携版 zip 932 个条目（81,589,722 B）"
+        },
+        {
+          "label": "哈希与发布回读",
+          "value": "dist/SHA256SUMS-v1.44.0.txt 逐项 Get-FileHash / Get-Item 校验 hashMatch=True sizeMatch=True；GitHub Release v1.44.0 与 Gitee Release 1464754 回读三资产名称与体积同本地一致"
+        },
+        {
+          "label": "未执行项",
+          "value": "三级证据（真机窄窗截图、真机含 package 工程、真机大工作区耗时）、全量 cargo test、remote e2e 测试未执行，如实保留在发布说明 §3/§4"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-17-1.44.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.43.0",
       "date": "2026-12-16",
