@@ -1,5 +1,28 @@
 # 变更记录
 
+## 2026-12-20 · 1.45.0（功能 + 修复）
+
+这一版把 1.44.0 挂账的三个可见入口继续做深，并修掉一处交付清单丢提交号的问题：**性能 HUD 2.0** 把 7 个渲染调度任务的耗时归因到长帧，HUD 增显首因并新增「基线」按钮复制整 app 会话基线 JSON（`sf-perf-session/1`）；**命令面板 2.0** 支持固定 / 最近 / 别名（存于本机设置 `sf-desk-settings`）并接入本地插件贡献的命令，新增 `SF.cmdPalette.run(id)` 统一调用口；**能力清单 2.0** 新增本地插件注册表 `SF.plugins`（校验 / 规范化 / 启停持久化 / 命令贡献 / 复制清单 JSON）与设置页插件分区，既有 17 个面板行与能力审计不回归；后端修复 linked worktree 下 `.manifest.json` 的 `git.commit` 丢失（按 worktree gitdir 的 `commondir` 从 common dir 读取 HEAD 引用，未命中时回退原路径）。
+
+### 本版条目
+
+- `ui/js/app.js`（性能 HUD 2.0，D.1-A）：HUD 块新增 `noteTask(task, ms)`、`tasks()`、`session()`、`reset()`、`copySession()` 并挂到 `SF.perfHud`（既有 8 键全保留）；7 处渲染调度（`preview` / `outline` / `count` / `sections` / `termMarks` / `listmap` / `codeHighlight`）经 `perfDebounce` / `perfIdleDebounce` 量取 `fn` 耗时并记入内存聚合；`dt > 50ms` 的长帧取当帧最慢任务计入 `longTop`（按 `count` / `worstMs` 排序、最多 3 条），无任务归因时 `unattributed += 1`；HUD 新增 `.perf-top`（`· 首因 preview 70ms` / 空态 `· 首因 —`，带 `data-task` / `data-ms`）与 `.perf-session-btn`「基线」按钮；开销边界：标签上限 32、单帧缓冲 64 条、采样 240 帧，不新增 `requestAnimationFrame` / `setInterval` 调用点，不写 `localStorage`
+- `ui/js/menubar.js`（命令面板 2.0，D.1-B）：`SF.cmdPalette` 在既有 7 键上新增 `run(id)`、`pin(id, on)`、`pins()`、`recent()`、`alias(id, text)`、`aliasOf(id)`；固定（上限 12）/ 最近（上限 8）/ 别名（trim 后 ≤40 字符）经 `SF.settings` 持久化到 `sf-desk-cmd-pins` / `sf-desk-cmd-recent` / `sf-desk-cmd-aliases`（`SF.settings` 缺失时内存降级）；空查询排序「固定 → 最近 → 其余」，非空查询保持 `commandList()` 原顺序并按别名字串子序列匹配；行改为 `div.cp-item[role="option"]`，新增 `.cp-pin`（★/☆、`aria-pressed`）、`.cp-alias-btn` 与行内 `input.cp-alias-input`（Enter / blur 提交、Esc 取消），`Ctrl+Enter` 固定当前行；`commandList()` 追加 `SF.plugins.commands()` 的插件命令（`plugin.<pluginId>.<cmdId>`、`group:'插件'`，无 `SF.plugins` 或抛错时跳过）
+- `ui/js/dock.js`（能力清单 2.0 + 本地插件注册表，D.1-C）：新增 `window.SF.plugins`（`API_VERSION='1'`、`register` / `list` / `setEnabled` / `commands` / `manifest`）；`register` 对 id（`/^[a-z][a-z0-9._-]{2,47}$/`，重复 id 返回 `null`）、title、version、apiVersion、desc、group、cost、deps、params、contributes 校验并归一化，失败返回 `null` 且不部分注册；`list()` 返回不含 `run` 的副本并按 id 升序；`setEnabled` 持久化到 `sf-desk-plugins` 并派发 `sf:plugins-changed`；`manifest()` 输出 `{schema:'sf-plugins/1',apiVersion:'1',count,enabled,plugins}`；只做本地注册，不做插件市场 / 远程安装
+- `ui/js/app.js`（能力清单 2.0，D.1-C）：`renderAbilitySection()` 末追加 `renderPluginBlock()` 插件分区（`.plugin-block` / `.plugin-summary` / `.plugin-copy` / `.plugin-row` / `.plugin-empty`，行内 `.plugin-enabled` 复选框、`.plugin-title`、`.plugin-meta`、`.plugin-desc`、`.plugin-contrib`），监听 `sf:plugins-changed` 重渲染；插件行用 `.plugin-row`，既有 `.ability-row` 保持 17；`SF.ability` 导出口径不变
+- `ui/css/app.css`：追加性能 HUD（`.perf-hud .perf-top` / `.perf-hud .perf-session-btn`，:3336 起）、插件分区（`.plugin-*`，:3352 起）与命令面板（`.cp-pin` / `.cp-alias` / `.cp-alias-btn` / `.cp-alias-input`，:3388 起）规则；删除行 0，既有 `.perf-hud` / `.ability-row` / `.cmd-palette` 规则未改
+- `src-tauri/src/main.rs`（linked worktree Git 提交解析，D.2-R）：新增私有 helper `git_common_dir(git_dir: &Path) -> Option<PathBuf>`（读 gitdir 下 `commondir`，相对路径按 gitdir 解析）；`git_head_info` 先按 common dir 读 HEAD 引用（松散引用 / `packed-refs`），未命中再回退从 worktree gitdir 读；新增 3 个单测（linked worktree 解析、无 commondir 回退、`export_manifest_reads_git_commit_from_linked_worktree` 端到端）；不新增 Tauri 命令、不新增依赖、manifest JSON 字段不变
+- 版本号统一升至 1.45.0：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js`（`appVersionLabel`）四处同步（`Cargo.lock` 与 `ui/js/app.js` 两处按 pm 裁决 R-1.45.0-002 版本收口授权，仅版本行改动）
+- `README.md`：新增「性能归因、命令面板 2.0 与本地插件（v1.45.0）」章节与 1 张 Mermaid 图（长帧归因与会话基线数据流），同步 v1.45.0 功能说明、快捷键与下载链接，既有章节与锚点保留
+- `docs/reports/2026-12-20-1.45.0-发布说明.md`（新增，未构建产物写「待构建」+ 复现命令）：本版主题、交付内容、验证记录、兼容性与已知限制、产物清单、发布记录（由构建与发布阶段回填）
+
+### 验收口径
+
+- 判据 26 条全过：A-1~A-7（性能 HUD 2.0）、B-1~B-7（命令面板 2.0，B-4 按 R-1.45.0-001 勘误序列）、C-1~C-7（能力清单 2.0 + 本地插件注册表，C-7 为 B+C 跨包联调）、R-1~R-5（linked worktree Git 提交解析）。
+- 三套核心回归：`test-find-replace` 23/0、`test-health-report` 22/0、`test-hdl-panel` 63/0；扩展回归 `test-hdl-preprocess` 15/0、`test-hdl-pipeline` 17/0、`test-dock-dom` PASS=28 FAIL=0、`test-panel-bg` PASS=9 FAIL=0、`test-panel-context-menus` 21/0、`test-ui-polish` errors=0。
+- jsdom 独立验收：A 91/0、B 97/0、C 88/0（共 276/0）；历史 1.44.0 case 重跑 26/0、27/0、20/0；`cargo check` exit 0，`git_head_info` 定向 3 passed / 0 failed，R-1 / R-3 / R-5 定向各 1 passed / 0 failed。
+- 全量 63 个 `tools/test-*.js`：62 个 exit 0；`test-vscode-themes.js` ⑥.1 既有样式表顺序断言失败（OBS-1，非门槛、与本轮改动无关）。
+
 ## 2026-12-17 · 1.44.0（功能 + 修复）
 
 这一版把断点从「缺面板」推进到「跨文档、跨模块串接」：新增**工作区全文检索**，`Ctrl+Shift+F` 即可在整棵工作区里按分词 / 正则 / 符号名三档匹配搜索文本源码，结果按文件分组列出，点击条目直接打开文档并定位到对应行；**文档体检 2.0** 给每个问题组加上「每批 50 条 + 显示更多」，并把体检结果导出为 JSON / CSV（全量，不受分页影响），窄窗口下长条目自动折行；HDL View 综合遇到 SystemVerilog `package` 时不再只抛一条与原因无关的语法错，而是指出工作区里定义了 `package` 的文件与 1 基行号，并提示从 HDL 工程移出后重试。另同步校准了两处 Rust 文档统计基线测试（`chars` 按仓库文档复算为 25796），1.43.0 遗留的两项基线测试失败随之关闭。

@@ -233,6 +233,109 @@ window.SF = window.SF || {};
   var paletteIndex = 0;
   var paletteLastRun = '';
   var paletteSkipped = [];
+  /* v1.45.0 D.1-B：命令面板 2.0——固定/最近/别名（全部经 SF.settings，键在 sf-desk-settings 内部）、
+     run(id) 统一入口与插件命令源（SF.plugins.commands()，运行期守卫）。 */
+  var PALETTE_PIN_KEY = 'sf-desk-cmd-pins';
+  var PALETTE_RECENT_KEY = 'sf-desk-cmd-recent';
+  var PALETTE_ALIAS_KEY = 'sf-desk-cmd-aliases';
+  var PALETTE_PIN_MAX = 12;
+  var PALETTE_RECENT_MAX = 8;
+  var PALETTE_ALIAS_MAX = 40;
+  var paletteMemStore = {};
+
+  function paletteStoreGet(key, fallback) {
+    try {
+      if (window.SF && SF.settings && typeof SF.settings.get === 'function') {
+        var v = SF.settings.get(key, fallback);
+        if (v !== undefined) return v;
+      }
+    } catch (e) { /* ignore */ }
+    return paletteMemStore[key] !== undefined ? paletteMemStore[key] : fallback;
+  }
+  function paletteStoreSet(key, value) {
+    var text = String(value);
+    try {
+      if (window.SF && SF.settings && typeof SF.settings.set === 'function') {
+        SF.settings.set(key, text);
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    paletteMemStore[key] = text;
+  }
+  function paletteReadArray(key) {
+    try {
+      var raw = paletteStoreGet(key, '[]');
+      var arr = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!Array.isArray(arr)) return [];
+      var out = [];
+      arr.forEach(function (v) { if (typeof v === 'string' && out.indexOf(v) < 0) out.push(v); });
+      return out;
+    } catch (e) { return []; }
+  }
+  function paletteReadAliases() {
+    try {
+      var raw = paletteStoreGet(PALETTE_ALIAS_KEY, '{}');
+      var obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+      var out = {};
+      Object.keys(obj).forEach(function (k) { if (typeof obj[k] === 'string') out[k] = obj[k]; });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function commandById(id) {
+    if (typeof id !== 'string' || !id) return null;
+    var all = commandList();
+    for (var i = 0; i < all.length; i += 1) { if (all[i].id === id) return all[i]; }
+    return null;
+  }
+  function palettePins() { return paletteReadArray(PALETTE_PIN_KEY); }
+  function paletteRecent() { return paletteReadArray(PALETTE_RECENT_KEY); }
+  function palettePin(id, on) {
+    var pins = palettePins();
+    var at = pins.indexOf(id);
+    if (on) {
+      if (!commandById(id)) return false;
+      if (at >= 0) return true;
+      if (pins.length >= PALETTE_PIN_MAX) return false;
+      pins.push(id);
+      paletteStoreSet(PALETTE_PIN_KEY, JSON.stringify(pins));
+      return true;
+    }
+    if (at >= 0) {
+      pins.splice(at, 1);
+      paletteStoreSet(PALETTE_PIN_KEY, JSON.stringify(pins));
+      return true;
+    }
+    return false;
+  }
+  function paletteRecordRecent(id) {
+    var recent = paletteRecent();
+    var at = recent.indexOf(id);
+    if (at >= 0) recent.splice(at, 1);
+    recent.unshift(id);
+    if (recent.length > PALETTE_RECENT_MAX) recent = recent.slice(0, PALETTE_RECENT_MAX);
+    paletteStoreSet(PALETTE_RECENT_KEY, JSON.stringify(recent));
+  }
+  function paletteAlias(id, text) {
+    if (!commandById(id)) return null;
+    var value = String(text == null ? '' : text).trim();
+    var map = paletteReadAliases();
+    if (!value) {
+      if (Object.prototype.hasOwnProperty.call(map, id)) {
+        delete map[id];
+        paletteStoreSet(PALETTE_ALIAS_KEY, JSON.stringify(map));
+      }
+      return '';
+    }
+    if (value.length > PALETTE_ALIAS_MAX) return null;
+    map[id] = value;
+    paletteStoreSet(PALETTE_ALIAS_KEY, JSON.stringify(map));
+    return value;
+  }
+  function paletteAliasOf(id) {
+    var map = paletteReadAliases();
+    return typeof map[id] === 'string' ? map[id] : '';
+  }
 
   /* enabled 可以是布尔或函数；抛错的分支按「跳过」处理并记进 audit().skipped。 */
   function itemDisabled(it) {
@@ -273,7 +376,33 @@ window.SF = window.SF || {};
     var out = [];
     paletteSkipped = [];
     MENUS.forEach(function (menu) { flattenItems(menu.items, menu.label, [], out, paletteSkipped); });
+    appendPluginCommands(out);
     return out;
+  }
+
+  /* v1.45.0 D.0 跨包契约 C→B：插件命令源运行期守卫 + try/catch；id 已存在则跳过（去重）。 */
+  function appendPluginCommands(out) {
+    var list = null;
+    try {
+      if (window.SF && SF.plugins && typeof SF.plugins.commands === 'function') list = SF.plugins.commands();
+    } catch (e) { list = null; }
+    if (!list || !list.length) return;
+    var seen = {};
+    for (var i = 0; i < out.length; i += 1) seen[out[i].id] = true;
+    for (var j = 0; j < list.length; j += 1) {
+      var pc = list[j];
+      if (!pc || typeof pc.id !== 'string' || !pc.id || seen[pc.id]) continue;
+      seen[pc.id] = true;
+      out.push({
+        id: pc.id,
+        label: pc.label,
+        group: '插件',
+        path: [pc.pluginTitle],
+        hint: '',
+        hay: ('插件 ' + pc.pluginTitle + ' ' + pc.label).toLowerCase(),
+        run: pc.run
+      });
+    }
   }
 
   /* 子序列匹配：query 的每个字符按序出现在 label+分组路径里即命中。 */
@@ -290,10 +419,35 @@ window.SF = window.SF || {};
   function filterCommands(query) {
     var all = commandList();
     var q = String(query == null ? '' : query).trim().toLowerCase();
-    if (!q) return all;
+    if (!q) {
+      /* 空查询：固定（pins 顺序）→ 最近（recent() 顺序，跳过已固定/未知）→ 其余（原顺序去重）。 */
+      var byId = Object.create(null);
+      var i;
+      for (i = 0; i < all.length; i += 1) byId[all[i].id] = all[i];
+      var ordered = [];
+      var used = Object.create(null);
+      var take = function (id) {
+        if (used[id]) return;
+        var c = byId[id];
+        if (!c) return;
+        used[id] = true;
+        ordered.push(c);
+      };
+      palettePins().forEach(take);
+      paletteRecent().forEach(take);
+      all.forEach(function (c) { take(c.id); });
+      return ordered;
+    }
+    var aliases = paletteReadAliases();
     var hits = [];
-    for (var i = 0; i < all.length; i += 1) {
-      if (subseq(all[i].hay, q)) hits.push(all[i]);
+    for (var j = 0; j < all.length; j += 1) {
+      var cmd = all[j];
+      var hit = subseq(cmd.hay, q);
+      if (!hit) {
+        var al = typeof aliases[cmd.id] === 'string' ? aliases[cmd.id].toLowerCase() : '';
+        if (al && subseq(al, q)) hit = true;
+      }
+      if (hit) hits.push(cmd);
     }
     return hits;
   }
@@ -312,29 +466,102 @@ window.SF = window.SF || {};
   }
 
   function paletteRowNode(cmd, idx) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'cp-item' + (idx === paletteIndex ? ' active' : '');
-    btn.setAttribute('role', 'option');
-    btn.setAttribute('data-cmd', cmd.id);
-    btn.setAttribute('aria-selected', idx === paletteIndex ? 'true' : 'false');
+    var row = document.createElement('div');
+    row.className = 'cp-item' + (idx === paletteIndex ? ' active' : '');
+    row.setAttribute('role', 'option');
+    row.setAttribute('data-cmd', cmd.id);
+    row.setAttribute('aria-selected', idx === paletteIndex ? 'true' : 'false');
     var label = document.createElement('span');
     label.className = 'cp-label';
     label.textContent = cmd.label;
+    row.appendChild(label);
+    var aliasText = paletteAliasOf(cmd.id);
+    if (aliasText) {
+      var aliasEl = document.createElement('span');
+      aliasEl.className = 'cp-alias';
+      aliasEl.textContent = '= ' + aliasText;
+      row.appendChild(aliasEl);
+    }
     var path = document.createElement('span');
     path.className = 'cp-path';
     path.textContent = [cmd.group].concat(cmd.path).join(' › ');
-    btn.appendChild(label);
-    btn.appendChild(path);
-    btn.addEventListener('mouseenter', function () {
+    row.appendChild(path);
+    var pinned = palettePins().indexOf(cmd.id) >= 0;
+    var pinEl = document.createElement('span');
+    pinEl.className = 'cp-pin';
+    pinEl.setAttribute('role', 'button');
+    pinEl.setAttribute('tabindex', '0');
+    pinEl.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinEl.setAttribute('aria-label', pinned ? '取消固定' : '固定命令');
+    pinEl.textContent = pinned ? '★' : '☆';
+    row.appendChild(pinEl);
+    var aliasBtn = document.createElement('span');
+    aliasBtn.className = 'cp-alias-btn';
+    aliasBtn.setAttribute('role', 'button');
+    aliasBtn.setAttribute('tabindex', '0');
+    aliasBtn.title = '设置别名';
+    aliasBtn.textContent = '别名';
+    row.appendChild(aliasBtn);
+    row.addEventListener('mouseenter', function () {
       paletteIndex = idx;
       syncPaletteActive();
     });
-    btn.addEventListener('click', function (e) {
+    row.addEventListener('click', function (e) {
       e.stopPropagation();
-      runCommand(paletteRows[idx]);
+      var target = e.target;
+      if (target && target.closest) {
+        if (target.closest('.cp-pin')) {
+          palettePin(cmd.id, palettePins().indexOf(cmd.id) < 0);
+          rerenderPaletteKeeping(cmd.id);
+          return;
+        }
+        if (target.closest('.cp-alias-btn')) { openAliasEditor(row, cmd); return; }
+        if (target.closest('.cp-alias-input')) return;
+      }
+      runCommand(cmd);
     });
-    return btn;
+    return row;
+  }
+
+  /* 重渲染后保持指定 id 为当前行（不在结果里则回到索引 0）。 */
+  function rerenderPaletteKeeping(id) {
+    var query = paletteInput ? paletteInput.value : '';
+    renderPalette(query);
+    var keep = 0;
+    for (var i = 0; i < paletteRows.length && i < PALETTE_ROWS; i += 1) {
+      if (paletteRows[i].id === id) { keep = i; break; }
+    }
+    paletteIndex = keep;
+    syncPaletteActive();
+  }
+
+  /* 行内别名输入框：Enter 提交、Esc 取消、blur 提交；完成后重渲染并保留当前行。 */
+  function openAliasEditor(row, cmd) {
+    var existing = row.querySelector('.cp-alias-input');
+    if (existing) { try { existing.focus(); } catch (err) { /* ignore */ } return; }
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'cp-alias-input';
+    input.value = paletteAliasOf(cmd.id);
+    var done = false;
+    function finish(apply) {
+      if (done) return;
+      done = true;
+      if (apply) paletteAlias(cmd.id, input.value);
+      rerenderPaletteKeeping(cmd.id);
+      try { if (paletteInput) paletteInput.focus(); } catch (err) { /* ignore */ }
+    }
+    input.addEventListener('click', function (e) { e.stopPropagation(); });
+    input.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    input.addEventListener('keydown', function (e) {
+      if (!e) return;
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener('blur', function () { finish(true); });
+    input.__cpFinish = finish;
+    row.appendChild(input);
+    try { input.focus(); input.select(); } catch (err) { /* ignore */ }
   }
 
   function syncPaletteActive() {
@@ -369,14 +596,34 @@ window.SF = window.SF || {};
   function runCommand(cmd) {
     if (!cmd) return false;
     paletteLastRun = cmd.id;
+    paletteRecordRecent(cmd.id);
     closePalette();
     try { if (typeof cmd.run === 'function') cmd.run(); } catch (err) { /* 单项失败不拖垮面板 */ }
+    return true;
+  }
+
+  /* v1.45.0 D.1-B：按精确 id 调用命令（含插件命令），不懒创建 #cmd-palette。 */
+  function runCommandById(id) {
+    if (typeof id !== 'string' || !id) return false;
+    var hit = null;
+    try { hit = commandById(id); } catch (e) { hit = null; }
+    if (!hit) return false;
+    runCommand(hit);
     return true;
   }
 
   function paletteKeydown(e) {
     if (!e) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); return; }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      var cur = paletteRows[paletteIndex] || paletteRows[0];
+      if (cur) {
+        palettePin(cur.id, palettePins().indexOf(cur.id) < 0);
+        rerenderPaletteKeeping(cur.id);
+      }
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'Down') {
       e.preventDefault();
       if (paletteRows.length) { paletteIndex = (paletteIndex + 1) % paletteRows.length; syncPaletteActive(); }
@@ -409,7 +656,7 @@ window.SF = window.SF || {};
     input.className = 'cp-input';
     input.setAttribute('autocomplete', 'off');
     input.setAttribute('spellcheck', 'false');
-    input.setAttribute('placeholder', '搜索菜单命令…（↑↓ 选择 · Enter 执行 · Esc 关闭）');
+    input.setAttribute('placeholder', '搜索菜单命令…（↑↓ 选择 · Enter 执行 · Ctrl+Enter 固定 · Esc 关闭）');
     input.addEventListener('input', function () { paletteIndex = 0; renderPalette(input.value); });
     input.addEventListener('keydown', paletteKeydown);
     head.appendChild(input);
@@ -421,7 +668,7 @@ window.SF = window.SF || {};
 
     var foot = document.createElement('div');
     foot.className = 'cp-foot';
-    foot.textContent = '只镜像现有菜单命令（含 17 个面板开关）';
+    foot.textContent = '固定/最近优先 · 只镜像现有菜单命令（含 17 个面板开关）· Ctrl+Enter 固定';
 
     el.appendChild(head);
     el.appendChild(list);
@@ -539,6 +786,13 @@ window.SF = window.SF || {};
     window.addEventListener('keydown', function (e) {
       if (!paletteEl) return;
       if (!e || e.key !== 'Escape') return;
+      /* v1.45.0 D.1-B：行内别名输入框的 Esc 只取消编辑，不关闭整个面板。 */
+      if (e.target && e.target.classList && e.target.classList.contains('cp-alias-input')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.target.__cpFinish === 'function') e.target.__cpFinish(false);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       closePalette();
@@ -564,7 +818,13 @@ window.SF = window.SF || {};
     close: closePalette,
     audit: paletteAudit,
     lastRun: function () { return paletteLastRun || null; },
-    panelCount: function () { return panelItems().length; }
+    panelCount: function () { return panelItems().length; },
+    run: runCommandById,
+    pin: palettePin,
+    pins: palettePins,
+    recent: paletteRecent,
+    alias: paletteAlias,
+    aliasOf: paletteAliasOf
   };
 
   function init() { if (!root) build(); }

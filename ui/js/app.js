@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.44.0';
+  var appVersionLabel = 'v1.45.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -8104,7 +8104,104 @@
     body.appendChild(hint);
     list.forEach(function (item) { body.appendChild(abilityRowNode(item)); });
     syncAbilityRows();
+    renderPluginBlock();
     return list.length;
+  }
+
+  /* ---------- v1.45.0 D.1-C：能力页插件分区 ---------- */
+  /* 插件行用 .plugin-row，不复用 .ability-row（abilityAudit 以 .ability-row 计数 17）。
+     app.js 先于 dock.js 加载，所有 SF.plugins 访问在运行期取引用并带守卫。 */
+  function pluginListSafe() {
+    try {
+      if (window.SF && SF.plugins && typeof SF.plugins.list === 'function') return SF.plugins.list() || [];
+    } catch (e) { /* ignore */ }
+    return [];
+  }
+
+  function pluginRowNode(item) {
+    var row = document.createElement('div');
+    row.className = 'plugin-row';
+    row.setAttribute('data-plugin-id', item.id);
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'plugin-enabled';
+    box.checked = !!item.enabled;
+    box.addEventListener('change', function () {
+      try {
+        if (window.SF && SF.plugins && typeof SF.plugins.setEnabled === 'function') {
+          SF.plugins.setEnabled(item.id, !!box.checked);
+        }
+      } catch (err) { /* 单行失败不抛 */ }
+    });
+    var title = document.createElement('span');
+    title.className = 'plugin-title';
+    title.textContent = item.title + ' v' + item.version;
+    var meta = document.createElement('span');
+    meta.className = 'plugin-meta';
+    meta.textContent = item.group + ' · 成本 ' + item.cost + ' · 本地注册';
+    var desc = document.createElement('span');
+    desc.className = 'plugin-desc';
+    desc.textContent = item.desc || '';
+    var contrib = document.createElement('span');
+    contrib.className = 'plugin-contrib';
+    contrib.textContent = '命令 ' + item.commandCount + ' · 面板 ' + item.panelCount;
+    row.appendChild(box);
+    row.appendChild(title);
+    row.appendChild(meta);
+    row.appendChild(desc);
+    row.appendChild(contrib);
+    return row;
+  }
+
+  function pluginBlockNode() {
+    var list = pluginListSafe();
+    var enabled = 0;
+    for (var i = 0; i < list.length; i += 1) { if (list[i] && list[i].enabled) enabled += 1; }
+    var block = document.createElement('div');
+    block.className = 'plugin-block';
+    var head = document.createElement('div');
+    head.className = 'plugin-head';
+    var summary = document.createElement('span');
+    summary.className = 'plugin-summary';
+    summary.textContent = '已注册插件 ' + list.length + ' 个 · 已启用 ' + enabled + ' 个';
+    var copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'plugin-copy';
+    copy.textContent = '复制插件清单（JSON）';
+    copy.addEventListener('click', function () {
+      try {
+        var json = '';
+        if (window.SF && SF.plugins && typeof SF.plugins.manifest === 'function') json = JSON.stringify(SF.plugins.manifest());
+        copyText(json || '{}', '已复制插件清单 JSON');
+      } catch (err) { /* 剪贴板不可用不抛 */ }
+    });
+    head.appendChild(summary);
+    head.appendChild(copy);
+    block.appendChild(head);
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'plugin-empty';
+      empty.textContent = '尚未注册插件';
+      block.appendChild(empty);
+      return block;
+    }
+    list.forEach(function (item) {
+      try { block.appendChild(pluginRowNode(item)); } catch (err) { /* 单行失败不拖垮分区 */ }
+    });
+    return block;
+  }
+
+  /* 全页恰 1 个 .plugin-block：先移除旧块再追加，避免事件重渲染叠加。 */
+  function renderPluginBlock() {
+    var section = document.querySelector('#settings-editor details[data-section="abilities"]');
+    if (!section) return 0;
+    var body = section.querySelector('.settings-section-body');
+    if (!body) return 0;
+    var old = body.querySelectorAll('.plugin-block');
+    Array.prototype.forEach.call(old, function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+    var block = pluginBlockNode();
+    body.appendChild(block);
+    return block.querySelectorAll('.plugin-row').length;
   }
 
   function ensureAbilitySection() {
@@ -8116,11 +8213,19 @@
 
   /* 面板显隐变化（含命令面板、菜单、快捷键任一路径）都从这条事件重刷勾选态。 */
   document.addEventListener('sf:panels-changed', function () { syncAbilityRows(); });
+  /* v1.45.0 D.1-C：插件启停事件即时刷新能力页插件分区（等价于重建 .plugin-block，不重绘 17 面板行）。 */
+  document.addEventListener('sf:plugins-changed', function () { renderPluginBlock(); });
 
   /* ---------- v1.42.0 D.1-B：性能 HUD ---------- */
+  /* v1.45.0 D.1-A：HUD 2.0——7 个渲染调度任务耗时归因（noteTask/tasks）、长帧首因
+     （longTop/unattributed）与整 app 会话基线（session/copySession）。只在内存聚合，
+     不新增 rAF/定时器调用点，不落盘。设置里的 #settings-perf-hud 开关段保持原样。 */
   var PERF_KEY = 'sf-desk-perf-hud';
   var PERF_SAMPLE_MAX = 240;
   var PERF_PAINT_MS = 250;
+  var PERF_TASK_MAX = 32;
+  var PERF_FRAME_MAX = 64;
+  var PERF_TASK_RE = /^[a-z][A-Za-z0-9]{0,23}$/;
   var perfState = {
     node: null,
     raf: 0,
@@ -8129,7 +8234,12 @@
     lastTs: 0,
     sincePaint: 0,
     samples: [],
-    stats: null
+    stats: null,
+    startedAt: 0,
+    taskAgg: {},
+    longTop: {},
+    unattributed: 0,
+    frameBuf: []
   };
 
   function perfHudOn() {
@@ -8160,14 +8270,155 @@
     var mean = sum / n;
     var sorted = list.slice().sort(function (a, b) { return a - b; });
     var p95 = sorted[Math.min(n - 1, Math.max(0, Math.ceil(n * 0.95) - 1))];
+      return {
+        frames: n,
+        fps: mean > 0 ? Math.round((1000 / mean) * 10) / 10 : 0,
+        longFrames: longFrames,
+        p95: Math.round(p95 * 10) / 10,
+        worst: Math.round(worst * 10) / 10,
+        mean: Math.round(mean * 10) / 10
+      };
+  }
+
+  function perfNow() {
+    try {
+      if (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') return performance.now();
+    } catch (e) { /* ignore */ }
+    return Date.now();
+  }
+  function perfRound1(v) { return Math.round(v * 10) / 10; }
+
+  /* 任务耗时/长帧归因入口（A-2/A-6）：非法输入返回 false 且不改任何状态。
+     running===true 时同时记入当前 rAF 帧缓冲（上限 64 条）；标签表上限 32 个。 */
+  function noteTask(task, ms) {
+    if (typeof task !== 'string' || !PERF_TASK_RE.test(task)) return false;
+    if (typeof ms !== 'number' || !isFinite(ms) || ms < 0 || ms > 600000) return false;
+    var value = perfRound1(ms);
+    var agg = perfState.taskAgg[task];
+    if (!agg && Object.keys(perfState.taskAgg).length >= PERF_TASK_MAX) return false;
+    if (perfState.running && perfState.frameBuf.length >= PERF_FRAME_MAX) return false;
+    if (!agg) {
+      agg = { task: task, runs: 0, totalMs: 0, worstMs: 0 };
+      perfState.taskAgg[task] = agg;
+    }
+    agg.runs += 1;
+    agg.totalMs = perfRound1(agg.totalMs + value);
+    if (value > agg.worstMs) agg.worstMs = value;
+    if (perfState.running) perfState.frameBuf.push({ task: task, ms: value });
+    return true;
+  }
+
+  function perfTaskRows() {
+    var out = [];
+    Object.keys(perfState.taskAgg).forEach(function (k) {
+      var a = perfState.taskAgg[k];
+      if (a && a.runs > 0) out.push({ task: a.task, runs: a.runs, totalMs: a.totalMs, worstMs: a.worstMs });
+    });
+    out.sort(function (x, y) {
+      if (y.totalMs !== x.totalMs) return y.totalMs - x.totalMs;
+      if (x.task !== y.task) return x.task < y.task ? -1 : 1;
+      return y.runs - x.runs;
+    });
+    return out;
+  }
+
+  function perfLongTopRows() {
+    var out = [];
+    Object.keys(perfState.longTop).forEach(function (k) {
+      var a = perfState.longTop[k];
+      if (a && a.count > 0) out.push({ task: a.task, count: a.count, worstMs: a.worstMs });
+    });
+    out.sort(function (x, y) {
+      if (y.count !== x.count) return y.count - x.count;
+      if (y.worstMs !== x.worstMs) return y.worstMs - x.worstMs;
+      if (x.task !== y.task) return x.task < y.task ? -1 : 1;
+      return 0;
+    });
+    return out.slice(0, 3);
+  }
+
+  function perfClearFrame() {
+    if (perfState.frameBuf.length) perfState.frameBuf = [];
+  }
+
+  /* 长帧（dt>50ms）归因：取当前帧缓冲里 ms 最大的一条（并列取后记录者）；
+     缓冲为空计入 unattributed。 */
+  function perfAttributeLongFrame() {
+    var buf = perfState.frameBuf;
+    if (!buf.length) { perfState.unattributed += 1; return; }
+    var best = buf[0];
+    for (var i = 1; i < buf.length; i += 1) {
+      if (buf[i].ms >= best.ms) best = buf[i];
+    }
+    var row = perfState.longTop[best.task];
+    if (!row) { row = { task: best.task, count: 0, worstMs: 0 }; perfState.longTop[best.task] = row; }
+    row.count += 1;
+    if (best.ms > row.worstMs) row.worstMs = best.ms;
+  }
+
+  function resetPerfHud() {
+    perfState.samples = [];
+    perfState.stats = null;
+    perfState.sincePaint = 0;
+    perfState.taskAgg = {};
+    perfState.longTop = {};
+    perfState.unattributed = 0;
+    perfState.frameBuf = [];
+    perfState.startedAt = Date.now();
+    perfState.lastTs = 0;
+    return true;
+  }
+
+  function sessionPerfHud() {
+    var stats = summarize(perfState.samples);
+    var now = Date.now();
+    var startedAt = perfState.startedAt || now;
+    var docPath = '';
+    var docChars = 0;
+    try {
+      if (typeof current !== 'undefined' && current) {
+        if (typeof current.path === 'string') docPath = current.path;
+        if (typeof current.md === 'string') docChars = current.md.length;
+      }
+    } catch (e) { /* ignore */ }
     return {
-      frames: n,
-      fps: mean > 0 ? Math.round((1000 / mean) * 10) / 10 : 0,
-      longFrames: longFrames,
-      p95: Math.round(p95 * 10) / 10,
-      worst: Math.round(worst * 10) / 10,
-      mean: Math.round(mean * 10) / 10
+      schema: 'sf-perf-session/1',
+      generatedAt: now,
+      startedAt: startedAt,
+      durationMs: Math.max(0, now - startedAt),
+      appVersion: typeof appVersionLabel === 'string' ? appVersionLabel : '',
+      frames: stats.frames,
+      fps: stats.fps,
+      longFrames: stats.longFrames,
+      p95: stats.p95,
+      worst: stats.worst,
+      mean: stats.mean,
+      longTop: perfLongTopRows(),
+      unattributed: perfState.unattributed,
+      tasks: perfTaskRows(),
+      doc: { path: docPath, chars: docChars }
     };
+  }
+
+  function copyPerfSession() {
+    var json = JSON.stringify(sessionPerfHud());
+    try { copyText(json, '已复制性能会话基线 JSON'); } catch (e) { /* 剪贴板不可用不影响返回 */ }
+    return json;
+  }
+
+  /* 调度计时 wrapper：只在既有 debounce/idleDebounce 内取 perf.now 差值并记入内存聚合。 */
+  function perfTimed(label, fn) {
+    return function () {
+      var t0 = perfNow();
+      try { return fn.apply(this, arguments); }
+      finally { noteTask(label, perfNow() - t0); }
+    };
+  }
+  function perfDebounce(label, fn, wait) {
+    return SF.debounce(perfTimed(label, fn), wait);
+  }
+  function perfIdleDebounce(label, fn, wait) {
+    return SF.idleDebounce(perfTimed(label, fn), wait);
   }
 
   function paintPerfHud() {
@@ -8178,6 +8429,19 @@
     var longEl = node.querySelector('.perf-long');
     if (fpsEl) fpsEl.textContent = (stats.frames ? stats.fps.toFixed(1) : '—') + ' fps';
     if (longEl) longEl.textContent = '长帧 ' + stats.longFrames;
+    var topEl = node.querySelector('.perf-top');
+    if (topEl) {
+      var tops = perfLongTopRows();
+      if (tops.length) {
+        topEl.textContent = '· 首因 ' + tops[0].task + ' ' + String(tops[0].worstMs) + 'ms';
+        topEl.setAttribute('data-task', tops[0].task);
+        topEl.setAttribute('data-ms', String(tops[0].worstMs));
+      } else {
+        topEl.textContent = '· 首因 —';
+        topEl.setAttribute('data-task', '');
+        topEl.setAttribute('data-ms', '0');
+      }
+    }
     if (node.classList) {
       if (stats.longFrames > 0) node.classList.add('is-warn');
       else node.classList.remove('is-warn');
@@ -8205,9 +8469,22 @@
     var longEl = document.createElement('span');
     longEl.className = 'perf-long';
     longEl.textContent = '长帧 0';
+    var topEl = document.createElement('span');
+    topEl.className = 'perf-top';
+    topEl.textContent = '· 首因 —';
+    topEl.setAttribute('data-task', '');
+    topEl.setAttribute('data-ms', '0');
+    var sessionBtn = document.createElement('button');
+    sessionBtn.type = 'button';
+    sessionBtn.className = 'perf-session-btn';
+    sessionBtn.title = '复制性能会话基线 JSON';
+    sessionBtn.textContent = '基线';
+    sessionBtn.addEventListener('click', function () { copyPerfSession(); });
     node.appendChild(dot);
     node.appendChild(fpsEl);
     node.appendChild(longEl);
+    node.appendChild(topEl);
+    node.appendChild(sessionBtn);
     host.appendChild(node);
     perfState.node = node;
     return node;
@@ -8221,23 +8498,26 @@
     perfState.samples = [];
     perfState.stats = null;
     perfState.sincePaint = 0;
+    perfState.frameBuf = [];
   }
 
   function perfTick(ts) {
     perfState.raf = 0;
     if (!perfState.running) return;
     /* 后台标签页不发 rAF，但定时器/手动 apply 仍可能进来：显式暂停，恢复时重置基准时间。 */
-    if (document.visibilityState !== 'visible') { perfState.paused = true; return; }
+    if (document.visibilityState !== 'visible') { perfState.paused = true; perfClearFrame(); return; }
     perfState.paused = false;
     if (!perfState.node || !perfState.node.parentNode) mountPerfHud();
     var now = typeof ts === 'number' ? ts : Date.now();
     if (!perfState.lastTs) {
       perfState.lastTs = now;
+      perfClearFrame();
       perfState.raf = window.requestAnimationFrame(perfTick);
       return;
     }
     var dt = now - perfState.lastTs;
     perfState.lastTs = now;
+    if (dt > 50) perfAttributeLongFrame();
     if (dt > 0) {
       perfState.samples.push({ dt: dt });
       if (perfState.samples.length > PERF_SAMPLE_MAX) perfState.samples.shift();
@@ -8248,6 +8528,7 @@
         paintPerfHud();
       }
     }
+    perfClearFrame();
     perfState.raf = window.requestAnimationFrame(perfTick);
   }
 
@@ -8258,6 +8539,9 @@
     perfState.lastTs = 0;
     perfState.sincePaint = 0;
     perfState.samples = [];
+    perfState.stats = null;
+    perfState.frameBuf = [];
+    if (!perfState.startedAt) perfState.startedAt = Date.now();
     perfState.raf = window.requestAnimationFrame(perfTick);
   }
 
@@ -8290,7 +8574,12 @@
     unmount: unmountPerfHud,
     isRunning: perfHudRunning,
     stats: function () { return summarize(perfState.samples); },
-    samples: function () { return perfState.samples.slice(); }
+    samples: function () { return perfState.samples.slice(); },
+    noteTask: noteTask,
+    tasks: perfTaskRows,
+    session: sessionPerfHud,
+    reset: resetPerfHud,
+    copySession: copyPerfSession
   };
 
   window.SF.ability = {
@@ -12172,12 +12461,12 @@
     if (current && current.temp) return; /* 临时文件不自动落盘，关闭时再询问是否导入工作区。 */
     saveNow(false);
   }, 1400);
-  var schedulePreview = SF.debounce(function () { if (view === 'split') renderPreview(); }, 120);
-  var scheduleOutline = SF.debounce(function () { refreshOutline(); }, 500);
-  var scheduleCount = SF.debounce(updateCounts, 350);
-  var scheduleSections = SF.idleDebounce(function () { renderSections(); }, 900);
-  var scheduleTermMarks = SF.idleDebounce(refreshTermHighlights, 450);
-  var scheduleListmap = SF.debounce(function () { if (SF.listmap) SF.listmap.enhance(doc); }, 260);
+  var schedulePreview = perfDebounce('preview', function () { if (view === 'split') renderPreview(); }, 120);
+  var scheduleOutline = perfDebounce('outline', function () { refreshOutline(); }, 500);
+  var scheduleCount = perfDebounce('count', updateCounts, 350);
+  var scheduleSections = perfIdleDebounce('sections', function () { renderSections(); }, 900);
+  var scheduleTermMarks = perfIdleDebounce('termMarks', refreshTermHighlights, 450);
+  var scheduleListmap = perfDebounce('listmap', function () { if (SF.listmap) SF.listmap.enhance(doc); }, 260);
   /* 输入时同步刷新「渲染层装饰」：标题编号、表格列手柄。
      这些装饰不在 Markdown 源里，必须在编辑后即时补齐；listmap 仍单独 debounce。 */
   var scheduleLiveDecorations = SF.debounce(function () {
@@ -12802,7 +13091,7 @@
     if (!isCodeDoc()) return;
     wordEl.textContent = codeSource.value.split('\n').length + ' 行';
   }
-  var scheduleCodeHighlight = SF.debounce(renderCodeHighlight, 60);
+  var scheduleCodeHighlight = perfDebounce('codeHighlight', renderCodeHighlight, 60);
 
   codeSource.addEventListener('input', function () {
     if (!isCodeDoc()) return;

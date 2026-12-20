@@ -2606,3 +2606,235 @@ window.SF.dock = (function () {
     _metrics: function () { return layoutMetrics(); }
   };
 })();
+
+/* ---------- v1.45.0 D.1-C：本地插件注册表（SF.plugins） ----------
+   只做本地描述符登记：校验/规范化（register）、只读列表副本（list）、启停
+   持久化（setEnabled，写 sf-desk-settings 内部的 sf-desk-plugins 键）、命令
+   贡献（commands）与清单 JSON（manifest）。不做远程安装/插件市场，不新增
+   存储顶层键。dock.js 在 app.js 之后加载，app.js 侧访问均带运行期守卫。 */
+window.SF.plugins = (function () {
+  'use strict';
+  var API_VERSION = '1';
+  var STORE_KEY = 'sf-desk-plugins';
+  var ID_RE = /^[a-z][a-z0-9._-]{2,47}$/;
+  var CMD_ID_RE = /^[a-z0-9][a-z0-9._-]{0,47}$/;
+  var VERSION_RE = /^\d+\.\d+\.\d+$/;
+  var COSTS = ['轻', '中', '重'];
+  var CONTRIB_KEYS = ['commands', 'panels', 'exporters', 'healthRules', 'searchProviders', 'aiProviders'];
+  var registry = Object.create(null);   /* id -> 内部记录（含 run 函数与面板等贡献） */
+  var memStore = {};                    /* SF.settings 不可用时的内存降级 */
+
+  function isPlainObject(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+  function cloneValue(v) {
+    if (Array.isArray(v)) return v.map(cloneValue);
+    if (isPlainObject(v)) {
+      var out = {};
+      Object.keys(v).forEach(function (k) { out[k] = cloneValue(v[k]); });
+      return out;
+    }
+    return v;
+  }
+  function readStoredString() {
+    try {
+      if (window.SF && SF.settings && typeof SF.settings.get === 'function') {
+        var raw = SF.settings.get(STORE_KEY, '{}');
+        return typeof raw === 'string' ? raw : '';
+      }
+    } catch (e) { /* ignore */ }
+    return memStore[STORE_KEY] || '';
+  }
+  function writeStoredString(text) {
+    try {
+      if (window.SF && SF.settings && typeof SF.settings.set === 'function') {
+        SF.settings.set(STORE_KEY, text);
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    memStore[STORE_KEY] = text;
+  }
+  function parseMap(raw) {
+    try {
+      var obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!isPlainObject(obj)) return {};
+      var out = {};
+      Object.keys(obj).forEach(function (k) { if (typeof obj[k] === 'boolean') out[k] = obj[k]; });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function publicRow(rec) {
+    return {
+      id: rec.id,
+      title: rec.title,
+      desc: rec.desc,
+      group: rec.group,
+      version: rec.version,
+      apiVersion: rec.apiVersion,
+      cost: rec.cost,
+      deps: rec.deps.slice(),
+      source: rec.source,
+      enabled: !!rec.enabled,
+      params: cloneValue(rec.params),
+      contributes: {
+        commands: rec.contributes.commands.map(function (c) { return { id: c.id, title: c.title }; }),
+        panels: rec.contributes.panels.slice(),
+        exporters: rec.contributes.exporters.slice(),
+        healthRules: rec.contributes.healthRules.slice(),
+        searchProviders: rec.contributes.searchProviders.slice(),
+        aiProviders: rec.contributes.aiProviders.slice()
+      },
+      commandCount: rec.contributes.commands.length,
+      panelCount: rec.contributes.panels.length
+    };
+  }
+
+  /* 登记本地插件描述符：整体校验通过才落表，否则返回 null（不部分注册、不抛异常）。 */
+  function register(desc) {
+    try {
+      if (!isPlainObject(desc)) return null;
+      if (typeof desc.id !== 'string' || !ID_RE.test(desc.id)) return null;
+      if (registry[desc.id]) return null;
+      if (typeof desc.title !== 'string') return null;
+      var title = desc.title.trim();
+      if (!title || title.length > 80) return null;
+      if (typeof desc.version !== 'string' || !VERSION_RE.test(desc.version)) return null;
+      if (desc.apiVersion !== undefined && String(desc.apiVersion) !== '1') return null;
+      var apiVersion = '1';
+      var descText = '';
+      if (desc.desc !== undefined) {
+        if (typeof desc.desc !== 'string') return null;
+        descText = desc.desc.trim();
+        if (descText.length > 200) return null;
+      }
+      var group = '扩展';
+      if (desc.group !== undefined) {
+        if (typeof desc.group !== 'string') return null;
+        group = desc.group.trim();
+        if (!group) group = '扩展';
+        if (group.length > 40) return null;
+      }
+      var cost = '中';
+      if (desc.cost !== undefined) {
+        if (COSTS.indexOf(desc.cost) < 0) return null;
+        cost = desc.cost;
+      }
+      var deps = [];
+      if (desc.deps !== undefined) {
+        if (!Array.isArray(desc.deps)) return null;
+        for (var d = 0; d < desc.deps.length; d += 1) {
+          if (typeof desc.deps[d] !== 'string' || !desc.deps[d].trim()) return null;
+        }
+        deps = desc.deps.slice();
+      }
+      var params = {};
+      if (desc.params !== undefined) {
+        if (!isPlainObject(desc.params)) return null;
+        params = cloneValue(desc.params);
+      }
+      var contributes = { commands: [], panels: [], exporters: [], healthRules: [], searchProviders: [], aiProviders: [] };
+      if (desc.contributes !== undefined) {
+        if (!isPlainObject(desc.contributes)) return null;
+        var c = desc.contributes;
+        for (var k = 0; k < CONTRIB_KEYS.length; k += 1) {
+          var key = CONTRIB_KEYS[k];
+          if (c[key] === undefined) continue;
+          if (!Array.isArray(c[key])) return null;
+          contributes[key] = c[key].slice();
+        }
+        var seenCmd = Object.create(null);
+        var cmds = [];
+        for (var i = 0; i < contributes.commands.length; i += 1) {
+          var cmd = contributes.commands[i];
+          if (!isPlainObject(cmd)) return null;
+          if (typeof cmd.id !== 'string' || !CMD_ID_RE.test(cmd.id)) return null;
+          if (seenCmd[cmd.id]) return null;
+          seenCmd[cmd.id] = true;
+          if (typeof cmd.title !== 'string') return null;
+          var cmdTitle = cmd.title.trim();
+          if (!cmdTitle || cmdTitle.length > 80) return null;
+          if (typeof cmd.run !== 'function') return null;
+          cmds.push({ id: cmd.id, title: cmdTitle, run: cmd.run });
+        }
+        contributes.commands = cmds;
+      }
+      var stored = parseMap(readStoredString());
+      var enabled = desc.enabled === false ? false : true;
+      if (typeof stored[desc.id] === 'boolean') enabled = stored[desc.id];
+      registry[desc.id] = {
+        id: desc.id,
+        title: title,
+        desc: descText,
+        group: group,
+        version: desc.version,
+        apiVersion: apiVersion,
+        cost: cost,
+        deps: deps,
+        source: 'local',
+        enabled: enabled,
+        params: params,
+        contributes: contributes
+      };
+      return publicRow(registry[desc.id]);
+    } catch (e) { return null; }
+  }
+
+  /* 只读列表副本（不含 run），按 id 升序；每次返回全新对象/数组。 */
+  function list() {
+    return Object.keys(registry).sort().map(function (id) { return publicRow(registry[id]); });
+  }
+
+  function setEnabled(id, enabled) {
+    if (typeof id !== 'string' || !registry[id]) return false;
+    var next = !!enabled;
+    registry[id].enabled = next;
+    var map = {};
+    Object.keys(registry).forEach(function (pid) {
+      map[pid] = pid === id ? next : !!registry[pid].enabled;
+    });
+    writeStoredString(JSON.stringify(map));
+    try {
+      if (typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('sf:plugins-changed', { detail: { id: id, enabled: next } }));
+      }
+    } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  /* 命令贡献：仅 enabled 插件，插件按 id 升序、命令按声明序；id 用 plugin. 前缀，
+     run 保留原函数引用，返回项每次新建。 */
+  function commands() {
+    var out = [];
+    Object.keys(registry).sort().forEach(function (pid) {
+      var rec = registry[pid];
+      if (!rec.enabled) return;
+      rec.contributes.commands.forEach(function (cmd) {
+        out.push({
+          id: 'plugin.' + pid + '.' + cmd.id,
+          label: '插件: ' + cmd.title,
+          title: cmd.title,
+          pluginId: pid,
+          pluginTitle: rec.title,
+          run: cmd.run
+        });
+      });
+    });
+    return out;
+  }
+
+  function manifest() {
+    var all = list();
+    var enabled = 0;
+    for (var i = 0; i < all.length; i += 1) { if (all[i].enabled) enabled += 1; }
+    return { schema: 'sf-plugins/1', apiVersion: API_VERSION, count: all.length, enabled: enabled, plugins: all };
+  }
+
+  return {
+    API_VERSION: API_VERSION,
+    register: register,
+    list: list,
+    setEnabled: setEnabled,
+    commands: commands,
+    manifest: manifest
+  };
+})();

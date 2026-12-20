@@ -9,6 +9,7 @@
 - 寄存器位域、WaveDrom 时序、Mermaid、CircuitJS 仿真、drawio、HDL View 都在本地渲染
 - 内置 Git 面板与冲突解决、本地/远程终端、文献库、术语表和 AI 助手（可选）
 - 工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名）与文档体检 2.0（长列表分批 + 复制 JSON / CSV）
+- 性能 HUD 2.0（长帧首因归因 + 会话基线 JSON）、命令面板 2.0（固定 / 最近 / 别名 + 插件命令）、设置「能力清单」本地插件注册表（v1.45.0）
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
@@ -23,15 +24,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.44.0
+### 获取 v1.45.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.44.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.44.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.0>
 - 发布资产：
-  - `TechWriter_1.44.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.44.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.44.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.44.0 发布说明](docs/reports/2026-12-17-1.44.0-发布说明.md)
+  - `TechWriter_1.45.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.45.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.45.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.45.0 发布说明](docs/reports/2026-12-20-1.45.0-发布说明.md)
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -177,7 +178,8 @@ flowchart TB
   - 剧透语法 `||……||` 默认遮挡，点击揭示
   - 浏览位置栈（`Alt+←` 返回上一处）
   - 空段落输入 `/` 唤起斜杠菜单（标题、表格、公式、代码块等）
-  - 顶部历史按钮与命令面板 `Ctrl+Shift+P`
+  - 顶部历史按钮与命令面板 `Ctrl+Shift+P`（v1.45.0：固定 / 最近 / 别名排序与行内操作，面板内 `Ctrl+Enter` 固定当前行，并接入本地插件贡献的命令）
+  - 性能 HUD 2.0（v1.45.0）：帧间隔超过 50ms 时显示首因任务 `· 首因 <task> <ms>ms`，「基线」按钮复制整 app 会话基线 JSON（`sf-perf-session/1`）
   - 新建文件使用应用内弹窗，默认按输入文件名创建（不自动补后缀）；代码编辑区双击标识符会整词高亮全文同名，变量悬浮信息仅在按住 Ctrl 时显示
 - 交付出口：单文件 HTML（图片、题注、标注、Mermaid、时序图随文档带走）、CSV、图表清单、Excel、UVM RAL、SystemRDL 等
 
@@ -320,6 +322,37 @@ flowchart TD
 </p>
 <p align="center"><sub>主题切换：编辑器、侧栏、终端与各渲染面板同步换色</sub></p>
 
+## 性能归因、命令面板 2.0 与本地插件（v1.45.0）
+
+### 性能 HUD 2.0：长帧归因与会话基线
+
+- 7 个渲染调度任务（`preview` / `outline` / `count` / `sections` / `termMarks` / `listmap` / `codeHighlight`）自动量取耗时并记入内存聚合；帧间隔 `dt > 50ms` 时，HUD 的 `.perf-top` 显示当帧耗时最大的任务（如 `· 首因 preview 70ms`，无归因显示 `· 首因 —`）
+- HUD 新增「基线」按钮：点击复制整 app 会话基线 JSON（`schema: 'sf-perf-session/1'`，含 fps / 长帧 / p95 / 最差 / 平均、`longTop` 首因排行、任务聚合、文档路径与字数、版本号）
+- `SF.perfHud` 公开面在既有 8 键（`key/summarize/apply/mount/unmount/isRunning/stats/samples`）基础上新增 `noteTask(task, ms)`、`tasks()`、`session()`、`reset()`、`copySession()`
+- 仅内存聚合：标签上限 32、单帧缓冲 64 条、采样 240 帧；不新增定时器 / rAF 调用点，不写 `localStorage`
+
+```mermaid
+flowchart LR
+  T["7 个渲染调度任务<br/>preview · outline · count · sections · termMarks · listmap · codeHighlight"] --> N["noteTask 耗时聚合<br/>标签 ≤32 · 单帧缓冲 ≤64"]
+  N --> F{"帧间隔 dt > 50ms？"}
+  F -- "是" --> L["longTop 归因<br/>取当帧最慢任务（最多 3 条）"]
+  F -- "否" --> S["仅计入帧统计"]
+  L --> H["HUD：· 首因 preview 70ms"]
+  H --> B["「基线」按钮 → copySession()<br/>sf-perf-session/1 会话 JSON"]
+```
+
+### 命令面板 2.0：固定 / 最近 / 别名
+
+- 空查询排序「固定 → 最近 → 其余」，非空查询保持原有命令顺序并按别名字串追加匹配；固定（上限 12）/ 最近（上限 8）/ 别名（≤40 字符）经 `SF.settings` 保存在本机设置 `sf-desk-cmd-pins` / `sf-desk-cmd-recent` / `sf-desk-cmd-aliases`
+- 行内操作：`.cp-pin` 星标固定（不执行命令）、`.cp-alias-btn` 展开行内别名输入框（Enter / blur 提交、Esc 取消）；`Ctrl+Enter` 固定当前行
+- `SF.cmdPalette` 新增 `run(id)` 统一调用口（不懒创建面板），并自动纳入本地插件贡献的命令（`plugin.<pluginId>.<cmdId>`，归入「插件」分组）
+
+### 本地插件注册表与能力清单 2.0
+
+- 设置 →「能力」页新增插件分区：摘要（已注册 / 已启用数量）、插件行（标题与版本、分组 / 成本 / 本地注册、描述、命令与面板计数、启用复选框）与「复制插件清单（JSON）」按钮；清单 `schema: 'sf-plugins/1'`
+- `SF.plugins` 提供 `register / list / setEnabled / commands / manifest`（`API_VERSION = '1'`）；只做**本地注册**，不做插件市场与远程安装；启停状态保存本机设置 `sf-desk-plugins`
+- 既有 17 个面板行（`.ability-row`）与 `SF.dock.abilityAudit()` 能力审计口径不变，插件行独立使用 `.plugin-row`
+
 ## 典型工作流
 
 ```mermaid
@@ -336,6 +369,7 @@ flowchart LR
 3. **评审与交付**：划词高亮 / 写笔记 / 加为术语 → 右键「文档体检」查断链、题注、内部链接与接口一致性 → 导出单文件 HTML 或 Excel → Git 面板提交
 4. **跨文档知识管理**：用 `[[n:id]]` 静态锚点与 `[[d:id]]` 笔记节点连接设计说明、验证计划、寄存器手册 → 图谱面板查看跨文档关系
 5. **跨文档定位与评审收口（v1.44.0）**：`Ctrl+Shift+F` 工作区全文检索定位到文件与行 → 修改保存 → 右键「文档体检」看 8 类问题（「显示更多」展开长列表）→「复制 JSON / CSV」交给脚本或评审记录 → Git 面板提交
+6. **性能归因与扩展（v1.45.0）**：大文档卡顿 → HUD 看 `· 首因 <task> <ms>ms` → 点「基线」复制会话 JSON 留证 → 命令面板固定常用命令 / 设别名 → 设置「能力清单」查看并启停本地注册插件 → 在 linked worktree 里导出 HTML，`.manifest.json` 的 `git.commit` 不再丢失
 
 ## 快捷键
 
@@ -351,7 +385,7 @@ flowchart LR
 | `/` | 在空段落唤起斜杠命令 |
 | `Ctrl+F` / `Ctrl+H` | 搜索 / 替换（终端内 `Ctrl+F` 归 shell） |
 | `Ctrl+Shift+F` | 工作区全文检索（焦点在终端时为终端内查找） |
-| `Ctrl+Shift+P` | 命令面板（终端内不触发） |
+| `Ctrl+Shift+P` | 命令面板（终端内不触发；面板内 `Ctrl+Enter` 固定当前行） |
 | `Ctrl+Alt+R` | 重置停靠布局 |
 | `Ctrl+Enter` | 发送 AI 消息（焦点在输入框时） |
 
@@ -368,10 +402,14 @@ flowchart LR
 - 工作区检索只扫描文本扩展名白名单（32 种），不扫 PDF / 图片 / 二进制；单次最多 1000 个文件、200 处命中（每文件 20 条），超出截断；正则逐行匹配、不跨行
 - 文档体检长列表按每批 50 条展示，导出的 JSON / CSV 为全量；Yosys 前端仍不支持 SystemVerilog `package`，本版只给出文件与行号诊断，需要先移出该文件再综合
 - 清理与性能：面板拖拽期间不做逐帧终端 `fit`（v1.42.3 黑屏修复）；性能 HUD 的 fps / p95 为真机指标
+- 性能 HUD 2.0 的归因与会话基线只在内存聚合（不落盘、不写 `localStorage`），会话 JSON 通过「基线」按钮手动复制；标签上限 32、单帧缓冲 64 条、采样 240 帧
+- 命令面板的固定 / 最近 / 别名保存在本机 `sf-desk-settings`（`sf-desk-cmd-pins` / `sf-desk-cmd-recent` / `sf-desk-cmd-aliases`），`SF.settings` 不可用时降级为内存态
+- 本地插件注册表 `SF.plugins` 只接受本机 `register()` 注册（无远程安装 / 插件市场）；`apiVersion` 仅 `'1'`；描述符校验失败返回 `null` 且不部分注册；清单 `manifest()` 为 `schema: 'sf-plugins/1'`
+- 导出 HTML 同目录的 `.manifest.json` 在 linked worktree 下按 `commondir` 从 common dir 读取 HEAD 引用（松散引用 / `packed-refs`），`git.commit` 不再为 `null`；无 `commondir` 或读取失败时回退原路径
 
 ## 版本与反馈
 
-当前版本 **v1.44.0**：新增工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名三档 + 结果跳转）、文档体检 2.0（每组每批 50 条 + 显示更多、复制清单 / JSON / CSV、窄窗折行）与 HDL View SystemVerilog package 失败诊断；同时校准 Rust 文档统计基线测试（`chars` 期望 25796）。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.45.0**：性能 HUD 2.0（7 个渲染调度任务的长帧首因归因 + 「基线」会话 JSON 复制）、命令面板 2.0（固定 / 最近 / 别名 + `run(id)` 统一调用口 + 插件命令源）、能力清单 2.0 与本地插件注册表 `SF.plugins`；后端修复 linked worktree 下导出清单 `git.commit` 丢失。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

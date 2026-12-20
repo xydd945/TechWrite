@@ -902,7 +902,25 @@ fn read_git_ref(git_dir: &Path, ref_name: &str) -> Option<String> {
     None
 }
 
+/// linked worktree 的 common dir：读 gitdir 下 `commondir` 文件（相对路径按 gitdir 解析，
+/// 绝对路径直接用；trim 空白）。缺失 / 空 / 不可读 / 解析失败返回 `None`（回退旧行为）。
+fn git_common_dir(git_dir: &Path) -> Option<PathBuf> {
+    let raw = fs::read_to_string(git_dir.join("commondir")).ok()?;
+    let text = raw.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let target = PathBuf::from(text);
+    Some(if target.is_absolute() {
+        target
+    } else {
+        git_dir.join(target)
+    })
+}
+
 /// 纯 `std::fs` 读 HEAD（不 spawn 进程）：读不到 / 解析不了就两字段 `null`。
+/// linked worktree（`.git` 文件指向 `…/.git/worktrees/<name>`）的引用存在 common dir，
+/// 先按 `commondir` 解析 common dir 读引用，找不到再回退 gitdir 自身。
 fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
     let Some(git_dir) = find_git_dir(start) else {
         return (None, None);
@@ -914,7 +932,11 @@ fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
     match head.strip_prefix("ref:") {
         Some(ref_name) => {
             let ref_name = ref_name.trim();
-            let commit = read_git_ref(&git_dir, ref_name);
+            // linked worktree：先读 common dir 的 `refs/heads/*` 与 `packed-refs`；
+            // 找不到再回退 gitdir 自身（兼容 per-worktree refs 如 `refs/bisect/*` 与旧布局）。
+            let commit = git_common_dir(&git_dir)
+                .and_then(|common_dir| read_git_ref(&common_dir, ref_name))
+                .or_else(|| read_git_ref(&git_dir, ref_name));
             let branch = ref_name
                 .strip_prefix("refs/heads/")
                 .map(|branch| branch.to_string());
@@ -3005,6 +3027,213 @@ mod tests {
         // HEAD 解析不了：两字段都给 null，不 panic
         fs::write(git_dir.join("HEAD"), "not-a-ref\n").unwrap();
         assert_eq!(git_head_info(&dir), (None, None));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_head_info_resolves_linked_worktree_refs() {
+        let dir = temp_dir("githead-worktree");
+        let c1 = "1111111111111111111111111111111111111111";
+        let c2 = "2222222222222222222222222222222222222222";
+        let c3 = "3333333333333333333333333333333333333333";
+        // 主仓：HEAD 指向 refs/heads/main；worktree 私有 gitdir 指向 common dir（../..）。
+        let main_git = dir.join("main").join(".git");
+        let wt_git = main_git.join("worktrees").join("linked");
+        fs::create_dir_all(main_git.join("refs").join("heads").join("feat")).unwrap();
+        fs::create_dir_all(&wt_git).unwrap();
+        fs::write(main_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(
+            main_git.join("refs").join("heads").join("main"),
+            format!("{c1}\n"),
+        )
+        .unwrap();
+        fs::write(wt_git.join("HEAD"), "ref: refs/heads/feat/x\n").unwrap();
+        fs::write(wt_git.join("commondir"), "../..\n").unwrap();
+        fs::write(
+            main_git.join("refs").join("heads").join("feat").join("x"),
+            format!("{c2}\n"),
+        )
+        .unwrap();
+        let linked = dir.join("linked");
+        fs::create_dir_all(&linked).unwrap();
+        fs::write(
+            linked.join(".git"),
+            format!("gitdir: {}\n", wt_git.display()),
+        )
+        .unwrap();
+
+        // 松散引用在 common dir：worktree 的 HEAD ref 解析到主仓 refs/heads/feat/x
+        assert_eq!(
+            git_head_info(&linked),
+            (Some(c2.to_string()), Some("feat/x".to_string()))
+        );
+
+        // 松散引用被 git gc 进 common dir 的 packed-refs 后仍能解析
+        fs::remove_file(main_git.join("refs").join("heads").join("feat").join("x")).unwrap();
+        fs::write(
+            main_git.join("packed-refs"),
+            format!("# pack-refs with: peeled fully-peeled sorted\n{c2} refs/heads/feat/x\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&linked),
+            (Some(c2.to_string()), Some("feat/x".to_string()))
+        );
+
+        // 游离 HEAD：worktree 私有 HEAD 直接是提交号，没有分支名
+        fs::write(wt_git.join("HEAD"), format!("{c3}\n")).unwrap();
+        assert_eq!(git_head_info(&linked), (Some(c3.to_string()), None));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 仓库树之外的独立临时目录（非 git）：优先 `%TEMP%\<tag>-<ts>`；测试进程为 Low 完整性时
+    /// `%TEMP%` 根不可写（错误 5），退回 `%TEMP%\Low\<tag>-<ts>`（Windows 给低完整性进程准备的
+    /// 可写目录）；两者都不可写时返回未创建的路径（find_git_dir 对不存在的目录同样逐级查 `.git`）。
+    fn non_git_temp_dir(tag: &str) -> PathBuf {
+        let candidates = [
+            std::env::temp_dir().join(format!("{tag}-{}", timestamp_ms())),
+            std::env::temp_dir()
+                .join("Low")
+                .join(format!("{tag}-{}", timestamp_ms())),
+        ];
+        for candidate in candidates {
+            if fs::create_dir_all(&candidate).is_ok() && candidate.is_dir() {
+                return candidate;
+            }
+        }
+        std::env::temp_dir().join(format!("{tag}-{}", timestamp_ms()))
+    }
+
+    #[test]
+    fn git_head_info_linked_worktree_without_commondir_falls_back() {
+        let dir = temp_dir("githead-fallback");
+        let c1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+        // 夹具 A：无 commondir 的普通 .git 目录 → 读本地松散引用
+        let plain = dir.join("plain");
+        let plain_git = plain.join(".git");
+        fs::create_dir_all(plain_git.join("refs").join("heads")).unwrap();
+        fs::write(plain_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(
+            plain_git.join("refs").join("heads").join("main"),
+            format!("{c1}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&plain),
+            (Some(c1.to_string()), Some("main".to_string()))
+        );
+
+        // 夹具 B：worktree gitdir 无 commondir、无本地 refs → (None, Some("main"))，不 panic
+        let b_git = dir.join("b").join(".git").join("worktrees").join("linked");
+        fs::create_dir_all(&b_git).unwrap();
+        fs::write(b_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        let b_work = dir.join("linked-b");
+        fs::create_dir_all(&b_work).unwrap();
+        fs::write(
+            b_work.join(".git"),
+            format!("gitdir: {}\n", b_git.display()),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&b_work),
+            (None, Some("main".to_string()))
+        );
+
+        // 夹具 C：commondir 为空白内容 → 回退本地 refs
+        let c_git = dir.join("c").join(".git").join("worktrees").join("blank");
+        fs::create_dir_all(c_git.join("refs").join("heads")).unwrap();
+        fs::write(c_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(c_git.join("commondir"), "  \n\t\n").unwrap();
+        fs::write(
+            c_git.join("refs").join("heads").join("main"),
+            format!("{c1}\n"),
+        )
+        .unwrap();
+        let c_work = dir.join("linked-c");
+        fs::create_dir_all(&c_work).unwrap();
+        fs::write(
+            c_work.join(".git"),
+            format!("gitdir: {}\n", c_git.display()),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&c_work),
+            (Some(c1.to_string()), Some("main".to_string()))
+        );
+
+        // 夹具 D：commondir 指向不存在的目录 → 不 panic，(None, Some("main"))
+        let d_git = dir.join("d").join(".git").join("worktrees").join("missing");
+        fs::create_dir_all(&d_git).unwrap();
+        fs::write(d_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(d_git.join("commondir"), "../does-not-exist\n").unwrap();
+        let d_work = dir.join("linked-d");
+        fs::create_dir_all(&d_work).unwrap();
+        fs::write(
+            d_work.join(".git"),
+            format!("gitdir: {}\n", d_git.display()),
+        )
+        .unwrap();
+        assert_eq!(
+            git_head_info(&d_work),
+            (None, Some("main".to_string()))
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_manifest_reads_git_commit_from_linked_worktree() {
+        let dir = temp_dir("manifest-worktree");
+        let c1 = "1111111111111111111111111111111111111111";
+        let c2 = "2222222222222222222222222222222222222222";
+        // 与 R-1 同构的 linked worktree 夹具
+        let main_git = dir.join("main").join(".git");
+        let wt_git = main_git.join("worktrees").join("linked");
+        fs::create_dir_all(main_git.join("refs").join("heads").join("feat")).unwrap();
+        fs::create_dir_all(&wt_git).unwrap();
+        fs::write(main_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(
+            main_git.join("refs").join("heads").join("main"),
+            format!("{c1}\n"),
+        )
+        .unwrap();
+        fs::write(wt_git.join("HEAD"), "ref: refs/heads/feat/x\n").unwrap();
+        fs::write(wt_git.join("commondir"), "../..\n").unwrap();
+        fs::write(
+            main_git.join("refs").join("heads").join("feat").join("x"),
+            format!("{c2}\n"),
+        )
+        .unwrap();
+        let linked = dir.join("linked");
+        fs::create_dir_all(&linked).unwrap();
+        fs::write(
+            linked.join(".git"),
+            format!("gitdir: {}\n", wt_git.display()),
+        )
+        .unwrap();
+        let doc = linked.join("doc.md");
+        fs::write(&doc, "# 文档\n").unwrap();
+
+        let raw = export_manifest_json(&doc, b"<html>", &linked);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert_eq!(value["git"]["commit"], c2, "linked worktree 提交号: {raw}");
+        assert_eq!(value["git"]["branch"], "feat/x", "linked worktree 分支名: {raw}");
+
+        // 非 git 目录（仓库树之外的独立临时目录）：两字段 null，不 panic
+        let outside = non_git_temp_dir("sf-desk-manifest-nogit");
+        let plain_doc = outside.join("plain.md");
+        let _ = fs::write(&plain_doc, "# 非 git\n");
+        let raw_plain = export_manifest_json(&plain_doc, b"<html>", &outside);
+        let plain: Value = serde_json::from_str(&raw_plain).expect("manifest 应为合法 JSON");
+        assert!(
+            plain["git"]["commit"].is_null(),
+            "非 git 目录 commit 应为 null: {raw_plain}"
+        );
+        assert!(
+            plain["git"]["branch"].is_null(),
+            "非 git 目录 branch 应为 null: {raw_plain}"
+        );
+        let _ = fs::remove_dir_all(&outside);
         let _ = fs::remove_dir_all(&dir);
     }
 

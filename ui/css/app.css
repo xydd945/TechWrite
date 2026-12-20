@@ -3331,6 +3331,14 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .perf-hud .perf-long{font-size:10.5px;font-variant-numeric:tabular-nums}
 .perf-hud.is-warn .perf-dot{background:var(--term-red);opacity:.9}
 .perf-hud.is-warn .perf-long{color:var(--term-red)}
+/* v1.45.0 D.1-A：HUD 2.0——长帧首因（单行省略、等宽数字）与「基线」文字按钮，
+   沿用既有 HUD 的等宽小字与主题变量，不引入新设计语言。 */
+.perf-hud .perf-top{flex:0 1 auto;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:10.5px;color:var(--ink-faint);font-variant-numeric:tabular-nums}
+.perf-hud .perf-session-btn{flex:0 0 auto;padding:0 3px;border:0;border-radius:3px;background:transparent;
+  color:var(--ink-faint);font:10.5px var(--font-mono);line-height:1.4;cursor:pointer}
+.perf-hud .perf-session-btn:hover{color:var(--ink)}
+.perf-hud .perf-session-btn:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 
 /* ---------- v1.42.0 D.1-C：设置里的「能力清单」----------
    17 行复选开关，沿用设置段既有字号与行距。 */
@@ -3339,6 +3347,22 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .ability-row input{flex:0 0 auto;width:12px;height:12px;margin:0;accent-color:var(--accent)}
 .ability-row.is-off{color:var(--ink-faint)}
 .ability-row:hover{color:var(--ink)}
+/* v1.45.0 D.1-C：能力页插件分区——与既有 .ability-row 同字号/行距；插件行类名
+   .plugin-row（不得用 .ability-row，否则 abilityAudit 的 17 行计数失真）。 */
+.plugin-block{margin-top:10px;padding-top:8px;border-top:1px solid var(--line-soft)}
+.plugin-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:2px 0 4px}
+.plugin-summary{font-size:12.5px;color:var(--ink-2)}
+.plugin-copy{padding:2px 8px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--ink);
+  font-size:11.5px;line-height:1.5;cursor:pointer}
+.plugin-copy:hover{border-color:var(--accent);color:var(--ink)}
+.plugin-empty{padding:4px 2px;font-size:12.5px;color:var(--ink-faint)}
+.plugin-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 7px;padding:3px 2px;line-height:1.35;
+  font-size:12.5px;color:var(--ink)}
+.plugin-row .plugin-enabled{flex:0 0 auto;width:12px;height:12px;margin:0;accent-color:var(--accent)}
+.plugin-row .plugin-title{color:var(--ink)}
+.plugin-row .plugin-meta{color:var(--ink-faint);font-size:11px}
+.plugin-row .plugin-desc{color:var(--ink-2);font-size:11.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plugin-row .plugin-contrib{margin-left:auto;color:var(--ink-faint);font:10.5px var(--font-mono);font-variant-numeric:tabular-nums}
 
 /* ---------- v1.42.0 D.1-A：全局命令面板 ----------
    懒创建、挂 body、fixed 居中；配色/圆角/阴影对齐 #slash-menu 与 #context-menu。 */
@@ -3360,6 +3384,18 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .cmd-palette .cp-empty{padding:16px 10px;color:var(--ink-faint);font-size:12px;text-align:center}
 .cmd-palette .cp-foot{padding:5px 10px;border-top:1px solid var(--line-soft);
   color:var(--ink-faint);font:10.5px var(--font-mono)}
+/* v1.45.0 D.1-B：命令面板 2.0——行内固定/别名控件（既有 .cp-item 规则零删除，只追加）。 */
+.cmd-palette .cp-pin{flex:0 0 auto;padding:0 3px;color:var(--ink-faint);font-size:11px;line-height:1.4;
+  cursor:pointer;user-select:none}
+.cmd-palette .cp-pin[aria-pressed="true"]{color:var(--accent)}
+.cmd-palette .cp-pin:hover{color:var(--ink)}
+.cmd-palette .cp-alias{flex:0 1 auto;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--ink-soft);font:10.5px var(--font-mono)}
+.cmd-palette .cp-alias-btn{flex:0 0 auto;padding:0 4px;border:1px solid var(--line-soft);border-radius:3px;
+  color:var(--ink-faint);font-size:10.5px;line-height:1.5;cursor:pointer;user-select:none}
+.cmd-palette .cp-alias-btn:hover{border-color:var(--accent);color:var(--ink)}
+.cmd-palette .cp-alias-input{flex:0 0 auto;width:14ch;height:20px;padding:0 5px;border:1px solid var(--accent);
+  border-radius:4px;background:var(--paper-2);color:var(--ink);font:11px var(--font-mono);outline:none}
 
 /* ---------- v1.44.0 D.1-A：工作区全文检索（动态浮层 #ws-search） ----------
    与 .reg-modal 同源配色（--paper / --line / --shadow），顶部居中、z-index 130 压在既有弹窗之上。 */
