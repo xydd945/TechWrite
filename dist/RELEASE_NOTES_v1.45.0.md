@@ -95,11 +95,20 @@ Get-Item dist\TechWriter_1.45.0_x64-setup.exe, dist\TechWriter_1.45.0_x64-portab
 
 ## 6. 发布记录
 
-- 状态：构建、实测哈希回填与发布说明已就绪（t8）；tag 推送与 Release 创建在本提交之后执行，结果回填于后续发布记录提交（`docs(release): 1.45.0 发布记录回填`）。
-- 记录项：
-  - 提交：t7 中间提交 `987a13f`（`chore(cycle): 1.45.0 每日流水线（调研/需求/前端/后端/测试/发布）`）；t8 回填提交（本文件所在提交，`chore(release): 1.45.0 构建产物与发布说明回填`，仅 `docs/reports/2026-12-20-1.45.0-发布说明.md` 与 `dist/` 下 `SHA256SUMS-v1.45.0.txt`、`RELEASE_NOTES_v1.45.0.md`）
-  - tag：`v1.45.0`（指向 t8 回填提交；推送 GitHub / Gitee）
-  - GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.0>，资产 `TechWriter_1.45.0_x64-setup.exe`、`TechWriter_1.45.0_x64-portable.zip`、`SHA256SUMS-v1.45.0.txt`（体积见 §5）
-  - Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.0>，附件同上 3 项
-  - 下载页：`site/index.html`、`site/releases.json` 待 ops（t9）按本文件 §5 实测数据更新至 v1.45.0
-  - 三级证据（§E.1.5）：release 构建已执行并记录于 §3；其余真机证据待后续登记
+- 状态：构建、实测哈希回填、tag 推送、GitHub Release 与 Gitee Release 均已完成（t8，2026-12-20）；下载页待 ops（t9）。
+- 提交与 tag：
+  - t7 中间提交：`987a13f`（`chore(cycle): 1.45.0 每日流水线（调研/需求/前端/后端/测试/发布）`）
+  - t8 产物 / 发布说明回填提交：`f80b168`（`chore(release): 1.45.0 构建产物与发布说明回填`，仅 `docs/reports/2026-12-20-1.45.0-发布说明.md`、`dist/SHA256SUMS-v1.45.0.txt`、`dist/RELEASE_NOTES_v1.45.0.md`）
+  - 发布记录提交：本文件所在提交（`docs(release): 1.45.0 发布记录回填`，只更新本文件 §6 列表项与 `dist/RELEASE_NOTES_v1.45.0.md` 副本）
+  - tag `v1.45.0` 指向 `f80b168`，已推送 GitHub（`origin`）与 Gitee（`gitee`），两端 `git ls-remote --tags` 均为 `f80b1685fd5fb767363c7509826448e2b9b094e3`
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.0>，标题 `TechWriter v1.45.0`，发布时间 2026-12-20T13:18:43Z，非草稿 / 非预发布；`gh release view v1.45.0 --json assets` 核对 3 项资产 `state=uploaded`：
+  - `TechWriter_1.45.0_x64-setup.exe`：96,919,483 B
+  - `TechWriter_1.45.0_x64-portable.zip`：81,599,495 B
+  - `SHA256SUMS-v1.45.0.txt`：317 B
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.0>，release id `1485004`，标题 `TechWriter v1.45.0`，正文与本文件同文；附件 3 项（`GET /releases/1485004/attach_files` 核对，合计 178,519,295 B）：
+  - `TechWriter_1.45.0_x64-setup.exe`：id `4252905`，96,919,483 B
+  - `TechWriter_1.45.0_x64-portable.zip`：id `4252935`，81,599,495 B
+  - `SHA256SUMS-v1.45.0.txt`：id `4252936`，317 B
+- Gitee 配额处理记录：上传前该仓库 7 个历史 Release 附件合计 986,256,877 B，为容纳新附件（178,519,295 B）归档了 v1.41.0 的 2 个旧附件（setup id `4134355` 97,321,323 B、portable id `4134361` 78,160,486 B，均 DELETE 成功），归档后合计 810,775,068 B；上传 v1.45.0 后合计 989,294,363 B。未归档 v1.45.0 及他版 SHA256SUMS。
+- 下载页：`site/index.html`、`site/releases.json` 待 ops（t9）按本文件 §5 实测数据更新至 v1.45.0（当前仍为 v1.44.0）。
+- 三级证据（《规格》§E.1.5）：release 构建已在 t8 执行并记录于 §3；真机 HUD / 命令面板 / 插件页 / worktree 端到端与全量 `cargo test` 以测试报告 §6 为准，未在本阶段执行。
