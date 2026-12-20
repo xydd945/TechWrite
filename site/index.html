@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-17",
-    "latest": "1.44.0",
+    "generatedAt": "2026-12-20",
+    "latest": "1.45.0",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-20-1.45.0-发布说明.md",
+        "use": "v1.45.0 功能说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v1.45.0 / Gitee Release 1485004）"
+      },
       {
         "name": "docs/reports/2026-12-17-1.44.0-发布说明.md",
         "use": "v1.44.0 功能说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，双端 Release 1464754）"
@@ -256,6 +260,130 @@
     }
   },
   "releases": [
+    {
+      "version": "1.45.0",
+      "date": "2026-12-20",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.45.0",
+      "summary": "新增性能 HUD 2.0（长帧首因归因 `.perf-top` + 整 app 会话基线 JSON 复制）、命令面板 2.0（固定 / 最近 / 别名，`Ctrl+Shift+P`）、能力清单 2.0 + 本地插件注册表 `SF.plugins`；修复 linked worktree 下导出 HTML 的 `.manifest.json` 中 `git.commit` 为 null 的问题；四处版本号统一为 1.45.0。",
+      "highlights": [
+        "性能 HUD 2.0（D.1-A）：7 个渲染调度任务（`preview` / `outline` / `count` / `sections` / `termMarks` / `listmap` / `codeHighlight`）的耗时自动归因到长帧（`dt > 50ms`）；HUD 新增 `.perf-top` 首因（如 `· 首因 preview 70ms`，无归因 `· 首因 —`）与「基线」按钮，点击复制整 app 会话基线 JSON（`schema: 'sf-perf-session/1'`，含 fps / 长帧 / p95 / 最差 / 平均、`longTop` 首因排行、任务聚合、文档路径与字数、版本号）；`SF.perfHud` 在既有 8 键上新增 `noteTask` / `tasks` / `session` / `reset` / `copySession`；仅内存聚合（标签上限 32、单帧缓冲 64 条、采样 240 帧），不新增 rAF / 定时器调用点，不写 `localStorage`（`ui/js/app.js`、`ui/css/app.css`）。",
+        "命令面板 2.0（D.1-B）：`Ctrl+Shift+P` 命令面板支持固定 / 最近 / 别名（`sf-desk-cmd-pins` 上限 12、`sf-desk-cmd-recent` 上限 8、`sf-desk-cmd-aliases` 别名 trim 后 ≤40 字符，经 `SF.settings` 存于本机 `sf-desk-settings`）；空查询排序「固定 → 最近 → 其余」，非空查询保持原顺序并按别名字串追加匹配；行结构升级为可容纳 `.cp-pin`（★/☆ 固定）与 `.cp-alias-btn` / `input.cp-alias-input`（Enter / blur 提交、Esc 取消，`Ctrl+Enter` 固定当前行）；新增 `SF.cmdPalette.run(id)` 统一调用口，并接入本地插件贡献的命令（`plugin.<pluginId>.<cmdId>`，`group:'插件'`）（`ui/js/menubar.js`、`ui/css/app.css`）。",
+        "能力清单 2.0 + 本地插件注册表（D.1-C）：新增 `window.SF.plugins`（`API_VERSION='1'`、`register` / `list` / `setEnabled` / `commands` / `manifest`），`register` 校验并规范化描述符（失败返回 `null` 且不部分注册），`list()` 返回不含 `run` 的只读副本并按 id 升序，`manifest()` 输出 `{schema:'sf-plugins/1',apiVersion:'1',count,enabled,plugins}`；设置 →「能力」页新增插件分区（摘要、插件行、启用开关、「复制插件清单（JSON）」），既有 17 个面板行（`.ability-row`）与 `SF.dock.abilityAudit()` 不回归；只做本地注册，不含插件市场 / 远程安装（`ui/js/dock.js`、`ui/js/app.js`、`ui/css/app.css`）。",
+        "linked worktree Git 提交解析（D.2-R，修复）：`git_head_info` 在 linked worktree 下先按 worktree gitdir 的 `commondir` 解析 common dir，再从 common dir 读取 HEAD 引用（松散引用 / `packed-refs`），未命中时回退原路径；导出 HTML 同目录的 `.manifest.json` 中 `git.commit` 不再为 `null`；不新增 Tauri 命令、不新增依赖、manifest JSON 字段不变（`src-tauri/src/main.rs`）。",
+        "版本收口：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js:1576`（`appVersionLabel`）四处版本号统一为 1.45.0；其中 `Cargo.lock` 与 `ui/js/app.js` 两处按 pm 裁决 R-1.45.0-002 仅改版本行。",
+        "README 新增「性能归因、命令面板 2.0 与本地插件（v1.45.0）」章节与 1 张 Mermaid 图（总计 4 处 mermaid 块），同步 v1.45.0 下载节、快捷键与已知边界；CHANGELOG 顶部新增 `2026-12-20 · 1.45.0` 条目；新增本版发布说明。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.45.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "25377d10ca4625f51261d017a50393f92e9ae1fdeb824902c170c94248794a2c",
+          "sizeBytes": 96919483,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.0/TechWriter_1.45.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.0/TechWriter_1.45.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.45.0_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.43 MiB，release 构建 4m10s）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1485004，附件 id 4252905，2026-12-20），体积 96,919,483 B 与本地一致。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.45.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "a7489c5f635230d8dd4065112c22c042f1599e85928bfd244540c632326382b1",
+          "sizeBytes": 81599495,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.0/TechWriter_1.45.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.0/TechWriter_1.45.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.45.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（保留顶层目录，共 932 个条目 / 930 个文件，暂存 99,190,291 B）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1485004，附件 id 4252935，2026-12-20），体积 81,599,495 B 与本地一致；上传前因仓库 1 GB 附件配额归档了 v1.41.0 安装版与便携版附件（id 4134355 / 4134361，共 175,481,809 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.45.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "0da63952fea87f9f1332844f734cf0a090bb3224fc34672ea6657fa296701748",
+          "sizeBytes": 317,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.0/SHA256SUMS-v1.45.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.0/SHA256SUMS-v1.45.0.txt",
+          "localPath": "dist/SHA256SUMS-v1.45.0.txt",
+          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1485004，附件 id 4252936，2026-12-20），体积 317 B 与本地一致。"
+        }
+      ],
+      "assetNote": "v1.45.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,919,483 / 81,599,495 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。上传 v1.45.0 前 Gitee 因仓库 1 GB 附件配额归档（删除）了 v1.41.0 的安装版与便携版附件（id 4134355 / 4134361，共 175,481,809 B），归档后合计 810,775,068 B；上传后合计 989,294,363 B（8 个 release）。独立可执行文件 tech-writer.exe 随便携包分发，不单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.45.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.45.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.0/",
+        "giteeNote": "Gitee Release v1.45.0（release id 1485004，tag v1.45.0 → f80b168），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4252905 / 4252935 / 4252936，合计 178,519,295 B）；上传前因仓库 1 GB 附件配额归档了 v1.41.0 安装版与便携版附件（id 4134355 / 4134361，共 175,481,809 B）。",
+        "publishedAt": "2026-12-20",
+        "verifiedAt": "2026-12-20",
+        "verifyMethod": "GitHub：`gh release view v1.45.0 --json tagName,assets` 回读 3 资产 state=uploaded，名称 / 体积 / SHA256 digest 与本地一致（release 发布 2026-12-20T13:18:43Z）；Gitee：release id 1485004 附件列表回读 3 附件（id 4252905 / 4252935 / 4252936）名称与体积一致；dist/SHA256SUMS-v1.45.0.txt 逐项 Get-FileHash / Get-Item 校验 hashMatch=True sizeMatch=True。"
+      },
+      "verification": [
+        {
+          "label": "后端编译",
+          "value": "cargo check exit 0（dev profile，CARGO_PROFILE_DEV_DEBUG=0）；cargo test git_head_info 3 passed / 0 failed，export_manifest 2 passed / 0 failed；全量 cargo test 158 passed / 1 failed（历史环境类 remote e2e 权限失败，非本次改动）/ 7 ignored"
+        },
+        {
+          "label": "前端检查",
+          "value": "node --check ui/js/app.js / dock.js / menubar.js 全部 exit 0"
+        },
+        {
+          "label": "Node 回归",
+          "value": "三套核心 test-find-replace 23/0、test-health-report 22/0、test-hdl-panel 63/0；扩展 test-hdl-preprocess 15/0、test-hdl-pipeline 17/0、test-dock-dom PASS=28 FAIL=0、test-panel-bg PASS=9 FAIL=0、test-panel-context-menus 21/0、test-ui-polish errors=0；全量 63 个 tools/test-*.js 62 个 exit 0（唯一失败为既有非门槛 test-vscode-themes.js ⑥.1，记 OBS-1，非阻断）"
+        },
+        {
+          "label": "判据与 jsdom 验证",
+          "value": "26 条判据 A-1~A-7 / B-1~B-7 / C-1~C-7 / R-1~R-5 全过；判据 jsdom 断言 A 91/0、B 97/0、C 88/0（共 276/0）；历史 1.44.0 case 重跑 A 26/0、B 27/0、C 20/0，屏蔽项 0"
+        },
+        {
+          "label": "构建与打包",
+          "value": "release 构建 4m10s、exit 0；NSIS 安装器 96,919,483 B（92.43 MiB）；便携版 zip 81,599,495 B（932 个条目 / 930 个文件，暂存 99,190,291 B）；dist/SHA256SUMS-v1.45.0.txt 317 B"
+        },
+        {
+          "label": "哈希与发布回读",
+          "value": "dist/SHA256SUMS-v1.45.0.txt 逐项 Get-FileHash / Get-Item 校验一致；GitHub Release v1.45.0 与 Gitee Release 1485004 回读三资产名称与体积同本地一致"
+        },
+        {
+          "label": "未执行项",
+          "value": "三级证据（真机 HUD 30 分钟会话、命令面板键鼠操作、插件页与 worktree 端到端真实工程）与全量 cargo test 未完全执行，如实保留在发布说明 §3/§4 与测试报告 §6"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-20-1.45.0-发布说明.md"
+        },
+        {
+          "label": "需求规格",
+          "path": "docs/reports/2026-12-20-1.45.0-需求规格.md"
+        },
+        {
+          "label": "测试报告",
+          "path": "docs/reports/2026-12-20-1.45.0-测试报告.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.44.0",
       "date": "2026-12-17",
