@@ -79,9 +79,20 @@ Get-Item dist\TechWriter_1.45.1_x64-setup.exe, dist\TechWriter_1.45.1_x64-portab
 
 ## 6. 发布记录
 
-- 状态：构建、三资产实测与回填已完成（2026-12-21）；tag 推送、GitHub Release、Gitee Release 与下载页回填随后执行并记录于本文件所在提交之后的 `docs(release)` 提交。
-- 提交与 tag：待发布后回填。
-- GitHub Release：待发布后回填。
-- Gitee Release：待发布后回填。
-- Gitee 配额处理记录：待发布后回填（计划归档 v1.42.2 安装版 / 便携版附件以释放约 178.5 MB）。
-- 下载页：`site/index.html`、`site/releases.json` 待发布后按本文件 §5 实测数据更新到 v1.45.1。
+- 状态：构建、三资产实测回填、tag 推送、GitHub Release、Gitee Release 与下载页更新均已完成（2026-12-21）；两端 Release 正文已用本文件最终版刷新。
+- 提交与 tag：
+  - 修复与发布回填提交：`cdb907e`（`release: 1.45.1 HUD 停靠态修复与发布说明/校验清单回填`）
+  - dist 副本与校验清单提交：`f434ba7`（`chore(release): 1.45.1 dist 发布说明副本与校验清单`，仅 `dist/RELEASE_NOTES_v1.45.1.md`、`dist/SHA256SUMS-v1.45.1.txt`）
+  - 发布记录与下载页回填：本文件所在提交（`docs(release): 1.45.1 发布记录与下载页回填`）
+  - tag `v1.45.1` 指向 `f434ba78439865f44df189df0b1a7ec61303f9d3`，已推送 GitHub（`origin`）与 Gitee（`gitee`），两端 `git ls-remote --tags` 一致。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.1>，标题 `TechWriter v1.45.1`，发布时间 2026-12-21T13:18:14Z，非草稿 / 非预发布；`gh release view v1.45.1 --json assets` 核对 3 项资产 `state=uploaded`，digest 与本地一致：
+  - `TechWriter_1.45.1_x64-setup.exe`：96,908,913 B（sha256 `985136c1495e25a36031f0d35cfb1d97936dcfd39b25dcdcd91ff25706d4a359`）
+  - `TechWriter_1.45.1_x64-portable.zip`：81,601,377 B（sha256 `65eb6428b9d7401884e41ccb5361cced282703589f28ecbaa21416c54891bdc6`）
+  - `SHA256SUMS-v1.45.1.txt`：317 B（sha256 `31aea707d048db355cc6a08a51182990177b7da8c92eda071adeb709b4908c30`）
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.1>，release id `1490451`，标题 `TechWriter v1.45.1`，创建时间 2026-12-21T21:18:52+08:00，正文与本文件同文（创建后经 PATCH 回填为最终版）；附件 3 项（`GET /releases/1490451/attach_files` 核对，合计 178,510,607 B）：
+  - `TechWriter_1.45.1_x64-setup.exe`：id `4271531`，96,908,913 B
+  - `TechWriter_1.45.1_x64-portable.zip`：id `4271579`，81,601,377 B
+  - `SHA256SUMS-v1.45.1.txt`：id `4271581`，317 B
+- Gitee 配额处理记录：上传前该仓库 8 个 Release 附件合计 989,294,363 B；为容纳新附件（178,510,607 B）归档（DELETE）了 v1.42.2 的 2 个旧附件（安装版 id `4139081` 96,894,773 B、便携版 id `4139087` 81,597,567 B，共 178,492,340 B），归档后合计 810,802,023 B；上传 v1.45.1 后合计 989,312,630 B（9 个 release，含 v1.42.2 保留的 `SHA256SUMS-v1.42.2.txt` id `4139088`）。未归档 v1.45.1 及其校验清单。
+- 下载页：`site/index.html`、`site/releases.json` 已更新到 v1.45.1（新条目 3 资产 + `meta.latest` / `generatedAt` + `meta.dataSources` + v1.42.2 的 Gitee 归档说明）；`node site/check-data.js` 全部 18 项通过。
+- 三级证据（对照 1.45.0）：release 构建已在本次执行并记录于 §3；真机 HUD 仅做了「最大化窗口可见性」验证，30 分钟会话、命令面板 / 插件页 / worktree 端到端与全量 `cargo test` 本轮未执行，如实保留。
