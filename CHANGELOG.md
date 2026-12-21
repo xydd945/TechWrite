@@ -1,5 +1,23 @@
 # 变更记录
 
+## 2026-12-21 · 1.45.1（修复）
+
+这一版修复 1.45.0 性能 HUD 在真实应用里看不到的问题：v1.29.3 起停靠布局恒开（`body.dock-mode`），主容器 `#main` 被 `display:none!important` 隐藏，而 HUD 一直挂在 `#main` 内的 `.doc-foot .foot-right`。现在停靠态下 HUD 改挂到 `body` 并固定悬浮在窗口右下角，只改挂载位置与显示样式；非停靠态与 jsdom 用例的挂载点保持原样，HUD 的数据与 `SF.perfHud` 接口不变。
+
+### 本版条目
+
+- `ui/js/app.js`：新增 `perfHudHost()` / `syncPerfHudHost()`；`mountPerfHud()` 在 `body.dock-mode` 时挂到 `document.body` 并加 `perf-hud-floating`，挂载后用 `MutationObserver` 监听 `body` 的 `class` 属性同步挂载点；`unmountPerfHud()` 断开观察器；设置项文案改为「显示性能 HUD（窗口右下角悬浮）」
+- `ui/css/app.css`：新增 `.perf-hud.perf-hud-floating`（`position:fixed; right:18px; bottom:14px; z-index:92; …`）与 `@media print` 隐藏规则
+- 版本号统一升至 1.45.1：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js`（`appVersionLabel`）
+- `README.md`：下载节与当前版本说明同步到 v1.45.1
+- `docs/reports/2026-12-21-1.45.1-发布说明.md`（新增）：修复说明、验证记录、产物清单与发布记录
+
+### 验收口径
+
+- 真机：重建后的 release 版启动并恢复文档，最大化窗口后右下角可见 HUD「● 60.0 fps 长帧 0 · 首因 — 基线」；未最大化且窗口底边超出屏幕时，固定悬浮的 HUD 随窗口落到任务栏后方（环境限制，不是隐藏 bug）。
+- 回归：`node --check ui/js/app.js` 通过；`test-find-replace` 23/0、`test-health-report` 22/0、`test-hdl-panel` 63/0、`test-dock-dom` 28/0、`test-dock-presets` 7/0、`test-dock-cards` 12/0、`test-render-perf` 36/0。
+- 未执行：全量 `cargo test`、全量 63 个 `tools/test-*.js`、真机 30 分钟 HUD 会话（与前版记录一致，非本轮改动）。
+
 ## 2026-12-20 · 1.45.0（功能 + 修复）
 
 这一版把 1.44.0 挂账的三个可见入口继续做深，并修掉一处交付清单丢提交号的问题：**性能 HUD 2.0** 把 7 个渲染调度任务的耗时归因到长帧，HUD 增显首因并新增「基线」按钮复制整 app 会话基线 JSON（`sf-perf-session/1`）；**命令面板 2.0** 支持固定 / 最近 / 别名（存于本机设置 `sf-desk-settings`）并接入本地插件贡献的命令，新增 `SF.cmdPalette.run(id)` 统一调用口；**能力清单 2.0** 新增本地插件注册表 `SF.plugins`（校验 / 规范化 / 启停持久化 / 命令贡献 / 复制清单 JSON）与设置页插件分区，既有 17 个面板行与能力审计不回归；后端修复 linked worktree 下 `.manifest.json` 的 `git.commit` 丢失（按 worktree gitdir 的 `commondir` 从 common dir 读取 HEAD 引用，未命中时回退原路径）。

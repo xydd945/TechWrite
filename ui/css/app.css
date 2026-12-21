@@ -3339,6 +3339,13 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
   color:var(--ink-faint);font:10.5px var(--font-mono);line-height:1.4;cursor:pointer}
 .perf-hud .perf-session-btn:hover{color:var(--ink)}
 .perf-hud .perf-session-btn:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+/* 停靠布局恒开后 .doc-foot 随 #main 一起隐藏；停靠态把 HUD 挂到 body，
+   在窗口右下角悬浮（z-index 92：高于 dock-root 60 / tabbar 90，低于菜单与弹层）。 */
+.perf-hud.perf-hud-floating{position:fixed;right:18px;bottom:14px;z-index:92;
+  padding:4px 8px 4px 9px;border:1px solid var(--line);border-radius:6px;
+  background:color-mix(in srgb,var(--paper) 92%,transparent);
+  box-shadow:0 2px 10px var(--shadow);pointer-events:auto}
+@media print{.perf-hud.perf-hud-floating{display:none}}
 
 /* ---------- v1.42.0 D.1-C：设置里的「能力清单」----------
    17 行复选开关，沿用设置段既有字号与行距。 */

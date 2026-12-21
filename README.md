@@ -24,15 +24,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.45.0
+### 获取 v1.45.1
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.1>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.1>
 - 发布资产：
-  - `TechWriter_1.45.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.45.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.45.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.45.0 发布说明](docs/reports/2026-12-20-1.45.0-发布说明.md)
+  - `TechWriter_1.45.1_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.45.1_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.45.1.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.45.1 发布说明](docs/reports/2026-12-21-1.45.1-发布说明.md)
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -403,13 +403,14 @@ flowchart LR
 - 文档体检长列表按每批 50 条展示，导出的 JSON / CSV 为全量；Yosys 前端仍不支持 SystemVerilog `package`，本版只给出文件与行号诊断，需要先移出该文件再综合
 - 清理与性能：面板拖拽期间不做逐帧终端 `fit`（v1.42.3 黑屏修复）；性能 HUD 的 fps / p95 为真机指标
 - 性能 HUD 2.0 的归因与会话基线只在内存聚合（不落盘、不写 `localStorage`），会话 JSON 通过「基线」按钮手动复制；标签上限 32、单帧缓冲 64 条、采样 240 帧
+- 性能 HUD 在停靠布局下固定在窗口右下角（v1.45.1）：窗口下沿超出屏幕或被任务栏遮挡时，HUD 随之被遮挡；最大化或把窗口移回屏内即可看到
 - 命令面板的固定 / 最近 / 别名保存在本机 `sf-desk-settings`（`sf-desk-cmd-pins` / `sf-desk-cmd-recent` / `sf-desk-cmd-aliases`），`SF.settings` 不可用时降级为内存态
 - 本地插件注册表 `SF.plugins` 只接受本机 `register()` 注册（无远程安装 / 插件市场）；`apiVersion` 仅 `'1'`；描述符校验失败返回 `null` 且不部分注册；清单 `manifest()` 为 `schema: 'sf-plugins/1'`
 - 导出 HTML 同目录的 `.manifest.json` 在 linked worktree 下按 `commondir` 从 common dir 读取 HEAD 引用（松散引用 / `packed-refs`），`git.commit` 不再为 `null`；无 `commondir` 或读取失败时回退原路径
 
 ## 版本与反馈
 
-当前版本 **v1.45.0**：性能 HUD 2.0（7 个渲染调度任务的长帧首因归因 + 「基线」会话 JSON 复制）、命令面板 2.0（固定 / 最近 / 别名 + `run(id)` 统一调用口 + 插件命令源）、能力清单 2.0 与本地插件注册表 `SF.plugins`；后端修复 linked worktree 下导出清单 `git.commit` 丢失。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.45.1**：修复停靠布局下性能 HUD 被隐藏的问题（停靠态改挂 `body`、窗口右下角悬浮）；同时包含 v1.45.0 的性能 HUD 2.0（7 个渲染调度任务的长帧首因归因 + 「基线」会话 JSON 复制）、命令面板 2.0（固定 / 最近 / 别名 + `run(id)` 统一调用口 + 插件命令源）、能力清单 2.0 与本地插件注册表 `SF.plugins`、linked worktree 导出清单 `git.commit` 修复。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.45.0';
+  var appVersionLabel = 'v1.45.1';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -8239,7 +8239,8 @@
     taskAgg: {},
     longTop: {},
     unattributed: 0,
-    frameBuf: []
+    frameBuf: [],
+    hostObserver: null
   };
 
   function perfHudOn() {
@@ -8450,14 +8451,32 @@
     node.setAttribute('data-long-frames', String(stats.longFrames));
   }
 
-  /* 只挂 .foot-right：左侧 #foot-left 有 9 处 textContent= 整体改写，挂进去会被清掉。 */
+  /* v1.29.3 起停靠布局恒开（dock.js 的 want=true），body.dock-mode 下 #main 被
+     display:none!important 隐藏，.doc-foot 里的 HUD 永远看不到。停靠态改挂到 body，
+     用 fixed 定位悬浮在窗口右下角（z-index 92：高于 dock-root 60/tabbar 90，低于菜单与弹层）。
+     非停靠态（经典布局/jsdom 用例）仍挂 .foot-right，保持原验收口径不变。
+     左侧 #foot-left 有 9 处 textContent= 整体改写，不能挂进去。 */
+  function perfHudHost() {
+    if (document.body && document.body.classList && document.body.classList.contains('dock-mode')) return document.body;
+    return document.querySelector('.doc-foot .foot-right');
+  }
+  function syncPerfHudHost() {
+    var node = perfState.node;
+    if (!node) return;
+    var host = perfHudHost();
+    if (!host) return;
+    if (host === document.body) node.classList.add('perf-hud-floating');
+    else node.classList.remove('perf-hud-floating');
+    if (node.parentNode !== host) host.appendChild(node);
+  }
   function mountPerfHud() {
     if (perfState.node && perfState.node.parentNode) return perfState.node;
-    var host = document.querySelector('.doc-foot .foot-right');
+    var host = perfHudHost();
     if (!host) return null;
     var node = document.createElement('span');
     node.id = 'perf-hud';
     node.className = 'perf-hud';
+    if (host === document.body) node.classList.add('perf-hud-floating');
     node.setAttribute('role', 'status');
     node.setAttribute('aria-live', 'off');
     node.title = '帧率 / 长帧（>50ms）· 每 1 秒刷新一次，切到后台自动暂停采样';
@@ -8487,11 +8506,19 @@
     node.appendChild(sessionBtn);
     host.appendChild(node);
     perfState.node = node;
+    if (!perfState.hostObserver && typeof MutationObserver === 'function' && document.body) {
+      perfState.hostObserver = new MutationObserver(function () { syncPerfHudHost(); });
+      perfState.hostObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
     return node;
   }
 
   function unmountPerfHud() {
     stopPerfHud();
+    if (perfState.hostObserver) {
+      perfState.hostObserver.disconnect();
+      perfState.hostObserver = null;
+    }
     var node = perfState.node;
     if (node && node.parentNode) node.parentNode.removeChild(node);
     perfState.node = null;
@@ -8626,7 +8653,7 @@
       applyPerfHud();
     });
     var text = document.createElement('span');
-    text.textContent = '显示性能 HUD（底部状态栏右侧）';
+    text.textContent = '显示性能 HUD（窗口右下角悬浮）';
     row.appendChild(box);
     row.appendChild(text);
     body.appendChild(row);
