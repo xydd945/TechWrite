@@ -83,4 +83,20 @@ Get-Item dist\TechWriter_1.45.2_x64-setup.exe, dist\TechWriter_1.45.2_x64-portab
 
 ## 6. 发布记录
 
-待发布后回填（GitHub Release / Gitee Release / tag / 下载页）。
+- 状态：构建、三资产实测回填、tag 推送、GitHub Release、Gitee Release 与下载页更新均已完成（2026-12-22）；两端 Release 正文已用本文件最终版刷新。
+- 提交与 tag：
+  - 修复与发布回填提交：`1441225`（`release: 1.45.2 PDF 预览 Ctrl+滚轮缩放与页内链接跳转修复`）
+  - dist 副本与校验清单提交：`9847b64`（`chore(release): 1.45.2 dist 发布说明副本与校验清单`，仅 `dist/RELEASE_NOTES_v1.45.2.md`、`dist/SHA256SUMS-v1.45.2.txt`）
+  - 发布记录与下载页回填：本文件所在提交（`docs(release): 1.45.2 发布记录与下载页回填`）
+  - tag `v1.45.2` 指向 `9847b647192e71255970713022243d6d706eb4f5`，已推送 GitHub（`origin`）与 Gitee（`gitee`），两端 `git ls-remote --tags` 一致。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.2>，标题 `TechWriter v1.45.2`，发布时间 2026-12-22T06:05:56Z，非草稿 / 非预发布；`gh release view v1.45.2 --json assets` 核对 3 项资产 `state=uploaded`，digest 与本地一致：
+  - `TechWriter_1.45.2_x64-setup.exe`：96,920,316 B（sha256 `c521b555305834df370a5a3f32b76edad8acab04d78c4de1f33e8e185dc00b08`）
+  - `TechWriter_1.45.2_x64-portable.zip`：81,603,483 B（sha256 `4acf0f6ef166e3ff2f6faa294b0ae1dff9f0404e412f053efa2f6f10cf5787db`）
+  - `SHA256SUMS-v1.45.2.txt`：317 B（sha256 `783c33919bfbb05f41b7199cd25c1d52c89b5f9547155c8434a8100bab6d6252`）
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.2>，release id `1493591`，标题 `TechWriter v1.45.2`，创建时间 2026-12-22T14:06:17+08:00，正文与本文件同文（创建后经 PATCH 回填为最终版）；附件 3 项（`GET /releases/1493591/attach_files` 核对，合计 178,524,116 B）：
+  - `TechWriter_1.45.2_x64-setup.exe`：id `4281832`，96,920,316 B
+  - `TechWriter_1.45.2_x64-portable.zip`：id `4281863`，81,603,483 B
+  - `SHA256SUMS-v1.45.2.txt`：id `4281865`，317 B
+- Gitee 配额处理记录：上传前该仓库 9 个 Release 附件合计 989,312,630 B；为容纳新附件（178,524,116 B）归档（DELETE）了 v1.42.3 的 2 个旧附件（安装版 id `4170610` 96,885,681 B、便携版 id `4170618` 81,570,848 B，共 178,456,529 B），归档后合计 810,856,101 B；上传 v1.45.2 后合计 989,380,217 B（9 个 release，含 v1.42.3 保留的 `SHA256SUMS-v1.42.3.txt` id `4170619`）。未归档 v1.45.2 及其校验清单。
+- 下载页：`site/index.html`、`site/releases.json` 已更新到 v1.45.2（新条目 3 资产 + `meta.latest` / `generatedAt` + `meta.dataSources` + v1.42.3 的 Gitee 归档说明）；`node site/check-data.js` 全部 18 项通过。
+- 三级证据（对照 1.45.0）：release 构建已在本次执行并记录于 §3；真机 e2e 已在本轮通过 CDP 对 Ctrl+滚轮缩放、页内 / 命名 / FitH 链接与 HUD 可见性进行验证（详见 §3）；全量 cargo test、debug 构建、30 分钟 HUD 会话、命令面板 / 插件页 / worktree 端到端本轮未执行，如实保留。

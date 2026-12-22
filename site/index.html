@@ -63,9 +63,13 @@
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-21",
-    "latest": "1.45.1",
+    "generatedAt": "2026-12-22",
+    "latest": "1.45.2",
     "dataSources": [
+      {
+        "name": "docs/reports/2026-12-22-1.45.2-发布说明.md",
+        "use": "v1.45.2 PDF 预览 Ctrl+滚轮缩放与页内链接跳转修复说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v1.45.2 / Gitee Release 1493591）"
+      },
       {
         "name": "docs/reports/2026-12-21-1.45.1-发布说明.md",
         "use": "v1.45.1 HUD 停靠态修复说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v1.45.1 / Gitee Release 1490451）"
@@ -264,6 +268,114 @@
     }
   },
   "releases": [
+    {
+      "version": "1.45.2",
+      "date": "2026-12-22",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已发布",
+      "gitTag": "v1.45.2",
+      "summary": "修复 PDF 预览的两处交互失效：Ctrl+滚轮无法缩放，以及页内跳转标签点击无反应。PDF 滚动容器监听 Ctrl/Meta+滚轮并以鼠标位置为锚点缩放；渲染每页时读取 Link 注解生成透明链接层，点击或 Enter/空格跳转到目标页并滚动到目标位置；外链仅允许 http(s):// 与 mailto: 并通过系统浏览器打开。本版包含 v1.45.1 与 v1.45.0 的全部功能。",
+      "highlights": [
+        "PDF 滚轮缩放：新增 onWheel() 与 applyScale(nextScale, anchor)，仅响应 Ctrl/Meta+滚轮（deltaMode 归一并 preventDefault/stopPropagation，退出 fitMode），缩放后滚回鼠标锚点对应的阅读位置，上下限与取整口径沿用既有按钮缩放",
+        "PDF 页内/外链跳转：新增 buildLinkLayer() 读取 page.getAnnotations({intent:\"display\"}) 的 Link 注解（subtype === \"Link\" 或 annotationType === 2），按 viewport.convertToViewportRectangle() 生成透明 `<a class=\"pdfv-link\">` 覆盖层；点击或 Enter/空格调用 goToDestination()，支持数组目标、命名目标与 action.D，坐标系支持 XYZ / FitH / FitBH / FitR / Fit / FitB",
+        "外部链接安全：仅允许 http(s):// 与 mailto:（忽略 unsafeUrl，避免 javascript: / file: 等协议）；优先 opts.onOpenUrl，缺省 window.open(url, \"_blank\", \"noopener\")；ui/js/app.js 的 PDF 查看器创建处传入 onOpenUrl: openExternalUrl 走系统浏览器",
+        "HUD 附带修复：`.perf-hud.perf-hud-floating` 的 z-index 由 92 调整为 89，避免被既有布局审计断言（test-ui-chrome）误匹配",
+        "兼容性：SF.pdf.create 选项新增可选 onOpenUrl，其余接口不变；无新增 Tauri 命令、无新增依赖、无数据格式变更；新增测试 tools/test-pdfview.js（PASS=4 FAIL=0）",
+        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目 :5289）、ui/js/app.js:1576 统一为 1.45.2；README / CHANGELOG / 本发布说明同步"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（NSIS 安装器）",
+          "fileName": "TechWriter_1.45.2_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "c521b555305834df370a5a3f32b76edad8acab04d78c4de1f33e8e185dc00b08",
+          "sizeBytes": 96920316,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.2/TechWriter_1.45.2_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.2/TechWriter_1.45.2_x64-setup.exe",
+          "localPath": "dist/TechWriter_1.45.2_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.43 MiB，release 构建 5m09s）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1493591，附件 id 4281832，2026-12-22），体积 96,920,316 B 与本地一致。"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "TechWriter_1.45.2_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "4acf0f6ef166e3ff2f6faa294b0ae1dff9f0404e412f053efa2f6f10cf5787db",
+          "sizeBytes": 81603483,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.2/TechWriter_1.45.2_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.2/TechWriter_1.45.2_x64-portable.zip",
+          "localPath": "dist/TechWriter_1.45.2_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（保留顶层目录，共 932 个条目 / 930 个文件，暂存 99,194,149 B）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1493591，附件 id 4281863，2026-12-22），体积 81,603,483 B 与本地一致；上传前因仓库 1 GB 附件配额归档了 v1.42.3 安装版与便携版附件（id 4170610 / 4170618，共 178,456,529 B）。"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v1.45.2.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "783c33919bfbb05f41b7199cd25c1d52c89b5f9547155c8434a8100bab6d6252",
+          "sizeBytes": 317,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.45.2/SHA256SUMS-v1.45.2.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.2/SHA256SUMS-v1.45.2.txt",
+          "localPath": "dist/SHA256SUMS-v1.45.2.txt",
+          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1493591，附件 id 4281865，2026-12-22），体积 317 B 与本地一致。"
+        }
+      ],
+      "assetNote": "v1.45.2：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,920,316 / 81,603,483 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。上传 v1.45.2 前 Gitee 因仓库 1 GB 附件配额归档（删除）了 v1.42.3 的安装版与便携版附件（id 4170610 / 4170618，共 178,456,529 B），归档后合计 810,856,101 B；上传后合计 989,380,217 B（9 个 release）。独立可执行文件 tech-writer.exe 随便携包分发，不单独上传。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.45.2",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.45.2/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.2",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.45.2/",
+        "giteeNote": "Gitee Release v1.45.2（release id 1493591，tag v1.45.2 → 9847b64），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4281832 / 4281863 / 4281865，合计 178,524,116 B）；上传前因仓库 1 GB 附件配额归档了 v1.42.3 安装版与便携版附件（id 4170610 / 4170618，共 178,456,529 B）。",
+        "publishedAt": "2026-12-22",
+        "verifiedAt": "2026-12-22",
+        "verifyMethod": "GitHub：`gh release view v1.45.2 --json tagName,assets` 回读 3 资产 state=uploaded，名称 / 体积 / SHA256 digest 与本地一致（release 发布 2026-12-22T06:05:56Z）；Gitee：release id 1493591 附件列表回读 3 附件（id 4281832 / 4281863 / 4281865）名称与体积一致。"
+      },
+      "verification": [
+        {
+          "label": "前端检查与真机验证",
+          "value": "node --check ui/js/pdfview.js、ui/js/app.js exit 0；新增 tools/test-pdfview.js PASS=4 FAIL=0；实机 CDP 驱动 release 版：Ctrl+滚轮缩放 236%→271%，XYZ / FitH / 命名目标跳转生效，HUD 仍可见"
+        },
+        {
+          "label": "Node 回归",
+          "value": "test-find-replace 23/0、test-health-report 22/0、test-hdl-panel 63/0、test-pdfoutline 13、test-outline-fold 12、test-ui-chrome errors=0；全量 64 个 tools/test-*.js 中 63 个通过，唯一失败为既有非门槛 test-vscode-themes.js（OBS-1 样式表顺序，ui/index.html 零 diff）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "release 构建 5m09s、exit 0（vcvars64 + Tauri CLI 2.13.1 `build --bundles nsis`）；NSIS 安装器 96,920,316 B（92.43 MiB）；便携版 zip 81,603,483 B（932 个条目 / 930 个文件，暂存 99,194,149 B）；dist/SHA256SUMS-v1.45.2.txt 317 B"
+        },
+        {
+          "label": "哈希与发布回读",
+          "value": "dist/SHA256SUMS-v1.45.2.txt 逐项 Get-FileHash / Get-Item 校验一致；GitHub Release v1.45.2 与 Gitee Release 1493591 回读三资产名称与体积同本地一致"
+        },
+        {
+          "label": "未执行项",
+          "value": "全量 cargo test；debug 构建（cl.exe D8050 环境问题，改用 release 增量构建）；真机 30 分钟 HUD 会话、命令面板 / 插件页 / worktree 端到端（沿用 1.45.0 / 1.45.1 登记）"
+        }
+      ],
+      "knownIssues": [],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-22-1.45.2-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "1.45.1",
       "date": "2026-12-21",
@@ -749,10 +861,10 @@
           "sha256": "f592d1c96b766b484fb8afc8c234ce573d4e9864c9b21eb9e920fcc22c295be8",
           "sizeBytes": 96885681,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/TechWriter_1.42.3_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/TechWriter_1.42.3_x64-setup.exe",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.42.3_x64-setup.exe",
           "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.40 MiB）；沿用 v1.42.0 修补过的自定义模板。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15），体积 96,885,681 B 与本地一致。"
+          "giteeNote": "Gitee 附件已归档：2026-12-22 为上传 v1.45.2 释放 1 GB 仓库附件配额已删除该附件（96,885,681 B），GitHub 链接仍可下载。"
         },
         {
           "kind": "portable",
@@ -764,10 +876,10 @@
           "sha256": "a3b094dc215e95a769217c4a3c87d1c1259fe6cc02005cab91d37805337aefba",
           "sizeBytes": 81570848,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/TechWriter_1.42.3_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/TechWriter_1.42.3_x64-portable.zip",
+          "giteeUrl": null,
           "localPath": "dist/TechWriter_1.42.3_x64-portable.zip",
           "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（条目保留顶层目录，共 932 个条目）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15），体积 81,570,848 B 与本地一致。"
+          "giteeNote": "Gitee 附件已归档：2026-12-22 为上传 v1.45.2 释放 1 GB 仓库附件配额已删除该附件（81,570,848 B），GitHub 链接仍可下载。"
         },
         {
           "kind": "checksums",
@@ -782,16 +894,16 @@
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/SHA256SUMS-v1.42.3.txt",
           "localPath": "dist/SHA256SUMS-v1.42.3.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15）。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1459153，2026-12-15，附件 id 4170619）；2026-12-22 归档安装版与便携版附件后保留。体积 317 B。"
         }
       ],
-      "assetNote": "v1.42.3：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,885,681 / 81,570,848 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。",
+      "assetNote": "v1.42.3：GitHub 提供安装版 / 便携版 / SHA256SUMS 三个资产；Gitee 保留校验值文件，安装版与便携版附件已于 2026-12-22 因仓库 1 GB 附件配额归档（GitHub 仍可下载）。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.42.3",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.42.3/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.42.3",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.42.3/",
-        "giteeNote": "Gitee Release v1.42.3 由 API 创建（release id 1459153，tag v1.42.3 → 3c7f408），三个资产逐个上传并按体积校验。"
+        "giteeNote": "Gitee Release v1.42.3 由 API 创建（release id 1459153，tag v1.42.3 → 3c7f408），三个资产逐个上传并按体积校验；2026-12-22 为上传 v1.45.2 释放仓库 1 GB 附件配额，已删除安装版与便携版附件（安装版 id 4170610，96,885,681 B；便携版 id 4170618，81,570,848 B；合计 178,456,529 B），SHA256SUMS-v1.42.3.txt（id 4170619）保留。"
       },
       "verification": [
         {
