@@ -235,6 +235,32 @@ body.kind-pdf #viewer-pane .viewer-bar {
   scroll-margin: 80px 0;
 }
 
+/* 链接注解层：PDF 页内的目录 / 交叉引用 / 外部 URL 链接热区。
+   位于文本层之上（z-index 3），整层默认不挡鼠标，只有链接框可点。 */
+.pdf-viewer .pdfv-links {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.pdf-viewer .pdfv-link {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 2px;
+  text-decoration: none;
+}
+
+.pdf-viewer .pdfv-link:hover,
+.pdf-viewer .pdfv-link:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+
 /* ---------- 状态 / 错误 ---------- */
 .pdfv-status {
   position: absolute;

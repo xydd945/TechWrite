@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.45.1';
+  var appVersionLabel = 'v1.45.2';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -3169,6 +3169,7 @@
         viewer = SF.pdf.create(host, {
           url: objectUrl,
           title: tab.fileName || SF.basename(tab.path),
+          onOpenUrl: openExternalUrl,
           onNeedSystemOpen: openSystem
         });
         /* 大纲书签的跳页与页码高亮都通过这个实例：它只在「当前面板就是这份 PDF」时绑定。 */

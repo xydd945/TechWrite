@@ -1,5 +1,26 @@
 # 变更记录
 
+## 2026-12-22 · 1.45.2（修复）
+
+这一版修复 PDF 预览的两个交互问题：**Ctrl+滚轮无法缩放**、**页内跳转标签点击无反应**。`ui/js/pdfview.js` 现在在 `wheel`（`ctrlKey` / `metaKey`，`passive:false`）上以鼠标位置为锚点缩放并保持阅读位置（`applyScale(nextScale, anchor)`），同时渲染 PDF 链接注解层（`buildLinkLayer`）：页内目标（数组 / 命名目标 / `XYZ` / `FitH` / `FitR` / `Fit`，也接受显式目标动作）滚动到目标页对应位置，外部链接经 `onOpenUrl` 交给系统浏览器；`ui/css/pdfview.css` 增加透明链接覆盖框；`ui/js/app.js` 的 PDF 查看器创建处补 `onOpenUrl: openExternalUrl`。另把 1.45.1 悬浮 HUD 的 `z-index:92` 调整为 `89`，避免与既有布局审计断言冲突（`test-ui-chrome` 回归）。
+
+### 本版条目
+
+- `ui/js/pdfview.js`：新增 `goToDestination()` 并导出到实例；`resolveDestination()`（字符串走 `doc.getDestination`、数组原样）、`destinationPageIndex()`（数字为 0 基索引，对象走 `doc.getPageIndex`）、`destinationScrollOffset()`（`XYZ` / `FitH` / `FitBH` / `FitR` / `Fit` / `FitB`，兼容 `{name}` 对象与旧坐标数组，经 `viewport.convertToViewportPoint` 换算）；`buildLinkLayer()` 遍历 `page.getAnnotations({intent:'display'})` 的 `Link` 注解（`subtype` 或 `annotationType===2`），`rect` 经 `convertToViewportRectangle` 定位透明 `<a class="pdfv-link">`，点击 / Enter / 空格触发；外链只接受 `http(s)://` 与 `mailto:`（忽略 `unsafeUrl`），优先 `opts.onOpenUrl`，否则 `window.open(_, '_blank', 'noopener')`；`onWheel()` 处理 Ctrl/Meta+滚轮（deltaMode 归一、`preventDefault` + `stopPropagation`、`fitMode=false`、锚点缩放）；`applyScale(nextScale, anchor)` 缩放取 3 位小数并保持锚点；`invalidateRenders()` 与 `destroy()` 清理链接层与监听
+- `ui/css/pdfview.css`：新增 `.pdf-viewer .pdfv-links`（`position:absolute; inset:0; z-index:3; pointer-events:none`）、`.pdf-viewer .pdfv-link`（`pointer-events:auto`、透明、hover / focus-visible 用 accent 高亮）
+- `ui/js/app.js`：PDF 查看器创建处传入 `onOpenUrl: openExternalUrl`（`app.js:3169-3174`），版本标签 `appVersionLabel` 升至 `v1.45.2`
+- `tools/test-pdfview.js`（新增）：jsdom 26 + 假 `pdfjsLib`，4 个用例（静态接线、页内/外链跳转、Ctrl+滚轮缩放锚点与上下限、`destroy` 解绑）；`PASS=4 FAIL=0`
+- `ui/css/app.css`：`.perf-hud.perf-hud-floating` 的 `z-index` 由 `92` 改为 `89`（其余不变）
+- 版本号统一升至 1.45.2：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目 `:5289`）、`ui/js/app.js:1576`
+- `README.md`：下载节与当前版本说明同步到 v1.45.2，功能列表与已知边界补充 PDF 缩放 / 链接说明
+- `docs/reports/2026-12-22-1.45.2-发布说明.md`（新增）：修复说明、验证记录、产物清单与发布记录
+
+### 验收口径
+
+- `node tools/test-pdfview.js`：PASS=4 FAIL=0；`test-pdfoutline`、`test-find-replace`、`test-outline-fold` 均 exit 0；全量 64 个 `tools/test-*.js` 中 63 通过，唯一失败为既有非门槛 `test-vscode-themes.js`（OBS-1，`ui/index.html` 零 diff）；`test-ui-chrome` 在 HUD `z-index` 调整后通过。
+- 实机（release 构建）：打开 PDF 后 Ctrl+滚轮缩放 236% → 271%，滚动位置保持锚点；第 1 页 `XYZ` 链接 → 第 2 页（scrollTop 2437 / scrollLeft 96）、字符串命名目标 → 第 2 页同位置、`FitH` 链接（top=600）→ 第 2 页 scrollTop 2708；外链经系统浏览器打开。
+- 未执行：全量 `cargo test`；debug 构建（`cl.exe D8050` 环境问题）；真机 30 分钟 HUD 会话等三级证据沿用前版状态。
+
 ## 2026-12-21 · 1.45.1（修复）
 
 这一版修复 1.45.0 性能 HUD 在真实应用里看不到的问题：v1.29.3 起停靠布局恒开（`body.dock-mode`），主容器 `#main` 被 `display:none!important` 隐藏，而 HUD 一直挂在 `#main` 内的 `.doc-foot .foot-right`。现在停靠态下 HUD 改挂到 `body` 并固定悬浮在窗口右下角，只改挂载位置与显示样式；非停靠态与 jsdom 用例的挂载点保持原样，HUD 的数据与 `SF.perfHud` 接口不变。
