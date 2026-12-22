@@ -25,7 +25,9 @@ window.SF = window.SF || {};
         { sep: true },
         { id: 'find', label: '查找…', title: 'Ctrl+F（选中文字时直接带词）', run: function () { if (window.SF && SF.find) SF.find.openActive(false); } },
         { id: 'replace', label: '替换…', title: 'Ctrl+H（支持正则与 $1 分组）', run: function () { if (window.SF && SF.find) SF.find.openActive(true); } },
-        { id: 'select-all', label: '全选', title: 'Ctrl+A', run: function () { exec('selectAll'); } }
+        { id: 'select-all', label: '全选', title: 'Ctrl+A', run: function () { exec('selectAll'); } },
+        { id: 'doc-structure-copy', label: '复制文档结构 JSON', title: '只读结构：标题层级 / 代码块 / 验证记录 / 图片行号（schema sf-doc-structure/1）', run: function () { if (window.SF && SF.doc && SF.doc.copyStructure) SF.doc.copyStructure(); } },
+        { id: 'term-rules-edit', label: '术语/信号名规则…', title: '禁用词 / 忽略词 / 术语大小写（文档体检「术语/信号名一致性」）', run: function () { if (window.SF && SF.termRules && SF.termRules.edit) SF.termRules.edit(); } }
       ]
     },
     {

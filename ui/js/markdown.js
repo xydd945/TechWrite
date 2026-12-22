@@ -2798,6 +2798,395 @@ window.SF.markdown = (function () {
     return items;
   }
 
+  /* ===== v1.46.0 D.1-A：验证记录结构化（sf-validation/1）=====
+     parseValidationRecords(source) 是纯函数：不访问 DOM / localStorage / 文件，不改输入，不抛异常。
+     围栏口径与 healthFenceFlags 一致：0–3 空格 + ≥3 个 ` 或 ~；同字符、长度不小于开启长度、闭合行 info 为空。
+     仅顶层 sf-validation 围栏被识别：取围栏内首个非空行 JSON.parse，schema 不符或坏 JSON 的围栏静默忽略。
+     结构化记录：标题 `### YYYY-MM-DD HH:MM · 标签` 在围栏之前（向上找最近一个、不越过 ^#{1,2} 标题、跳过围栏内行），
+     timestamp/label 以标题为准；找不到则 timestamp=''、label=''、line=metaLine。
+     legacy：旧式「标题 + text 围栏」且其后没有相邻 sf-validation 围栏 → schema:'legacy'，metaLine:0。 */
+  var VALIDATION_SCHEMA = 'sf-validation/1';
+  var VALIDATION_HEADING_RE = /^### (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) · (.+)$/;
+
+  /* 一次扫描顶层围栏：flags[i] 标记该行是否位于围栏内/为围栏行；blocks 记录每个顶层围栏。 */
+  function scanFenceBlocks(lines) {
+    var flags = [];
+    var blocks = [];
+    var open = null;
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = String(lines[i]);
+      var match = line.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      if (!open) {
+        if (match) {
+          var infoText = String(match[2] || '');
+          open = { char: match[1].charAt(0), size: match[1].length, start: i, info: infoText };
+          flags.push(true);
+          continue;
+        }
+        flags.push(false);
+        continue;
+      }
+      flags.push(true);
+      if (match && match[1].charAt(0) === open.char &&
+          match[1].length >= open.size && !String(match[2] || '').trim()) {
+        blocks.push({
+          line: open.start + 1,
+          endLine: i + 1,
+          closed: true,
+          char: open.char,
+          lang: String(open.info || '').trim() ? String(open.info).trim().split(/\s+/)[0] : '',
+          openIndex: open.start,
+          closeIndex: i
+        });
+        open = null;
+      }
+    }
+    if (open) {
+      blocks.push({
+        line: open.start + 1,
+        endLine: lines.length,
+        closed: false,
+        char: open.char,
+        lang: String(open.info || '').trim() ? String(open.info).trim().split(/\s+/)[0] : '',
+        openIndex: open.start,
+        closeIndex: -1
+      });
+    }
+    return { flags: flags, blocks: blocks };
+  }
+
+  function validationNormalizeExitCode(value) {
+    return (typeof value === 'number' && isFinite(value) && Math.floor(value) === value) ? value : null;
+  }
+
+  function validationNormalizeDuration(value) {
+    return (typeof value === 'number' && isFinite(value) && value >= 0) ? value : null;
+  }
+
+  function validationNormalizeTool(value) {
+    if (typeof value !== 'string') return null;
+    var text = value.trim();
+    if (!text) return null;
+    return text.length > 80 ? text.slice(0, 80) : text;
+  }
+
+  function validationNormalizeStatus(exitCode) {
+    if (exitCode === null) return 'unverified';
+    return exitCode === 0 ? 'passed' : 'failed';
+  }
+
+  function parseValidationRecords(source) {
+    var text = source == null ? '' : String(source);
+    var lines = text === '' ? [] : text.split('\n');
+    var scanned = lines.length ? scanFenceBlocks(lines) : { flags: [], blocks: [] };
+    var flags = scanned.flags;
+    var blocks = scanned.blocks;
+    var fenceByOpen = Object.create(null);
+    blocks.forEach(function (block) { fenceByOpen[block.openIndex] = block; });
+
+    /* 从 index 向上找最近一个 `### 时间 · 标签` 标题；跳过围栏内行，遇 ^#{1,2} 标题即止。 */
+    function headingAbove(index) {
+      for (var j = index - 1; j >= 0; j -= 1) {
+        if (flags[j]) continue;
+        var line = String(lines[j]);
+        if (/^#{1,2}\s/.test(line)) return null;
+        var m = line.match(VALIDATION_HEADING_RE);
+        if (m) return { timestamp: m[1], label: String(m[2] || '').trim(), line: j + 1 };
+      }
+      return null;
+    }
+
+    var records = [];
+    blocks.forEach(function (block) {
+      if (block.lang !== 'sf-validation') return;
+      var content = lines.slice(block.openIndex + 1, block.closed ? block.closeIndex : lines.length);
+      var firstLine = '';
+      for (var c = 0; c < content.length; c += 1) {
+        if (String(content[c]).trim()) { firstLine = String(content[c]); break; }
+      }
+      if (!firstLine) return;
+      var data;
+      try { data = JSON.parse(firstLine); } catch (err) { return; }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (data.schema !== VALIDATION_SCHEMA) return;
+      var heading = headingAbove(block.openIndex);
+      var exitCode = validationNormalizeExitCode(data.exitCode);
+      records.push({
+        kind: 'validation',
+        schema: VALIDATION_SCHEMA,
+        timestamp: heading ? heading.timestamp : '',
+        label: heading ? heading.label : '',
+        shell: typeof data.shell === 'string' ? data.shell : '',
+        lines: (typeof data.lines === 'number' && isFinite(data.lines) && data.lines >= 0) ? Math.floor(data.lines) : 0,
+        tool: validationNormalizeTool(data.tool),
+        toolVersion: validationNormalizeTool(data.toolVersion),
+        exitCode: exitCode,
+        durationMs: validationNormalizeDuration(data.durationMs),
+        status: validationNormalizeStatus(exitCode),
+        line: heading ? heading.line : block.line,
+        metaLine: block.line
+      });
+    });
+
+    /* legacy：旧式「标题 + text 围栏」；其后若紧邻（中间只隔空行）sf-validation 围栏则交给结构化分支，不再重复记。 */
+    for (var i = 0; i < lines.length; i += 1) {
+      if (flags[i]) continue;
+      var m = String(lines[i]).match(VALIDATION_HEADING_RE);
+      if (!m) continue;
+      var j = i + 1;
+      while (j < lines.length && !String(lines[j]).trim()) j += 1;
+      if (j >= lines.length) continue;
+      var block = fenceByOpen[j];
+      if (!block || block.lang !== 'text') continue;
+      if (block.closed) {
+        var k = block.closeIndex + 1;
+        while (k < lines.length && !String(lines[k]).trim()) k += 1;
+        if (k < lines.length && fenceByOpen[k] && fenceByOpen[k].lang === 'sf-validation') continue;
+      }
+      var contentLines = lines.slice(block.openIndex + 1, block.closed ? block.closeIndex : lines.length);
+      records.push({
+        kind: 'validation',
+        schema: 'legacy',
+        timestamp: m[1],
+        label: String(m[2] || '').trim(),
+        shell: '',
+        lines: contentLines.length,
+        tool: null,
+        toolVersion: null,
+        exitCode: null,
+        durationMs: null,
+        status: 'unverified',
+        line: i + 1,
+        metaLine: 0
+      });
+    }
+
+    records.sort(function (a, b) {
+      return (a.line - b.line) || (a.metaLine - b.metaLine);
+    });
+    return records;
+  }
+
+  /* ===== v1.46.0 D.1-B：只读文档结构 JSON（sf-doc-structure/1）=====
+     documentStructure(source, options) 纯函数、只读、每次新对象、不抛；O(n) 单次扫描 + 一次围栏扫描。
+     键序：schema, schemaVersion, generatedAt, file, title, stats, headings, codeBlocks, records, images。 */
+  function documentStructure(source, options) {
+    var raw = source == null ? '' : String(source);
+    var opts = (options && typeof options === 'object') ? options : {};
+    var lines = raw === '' ? [] : raw.split('\n');
+    var scanned = lines.length ? scanFenceBlocks(lines) : { flags: [], blocks: [] };
+    var flags = scanned.flags;
+    var headings = [];
+    var images = [];
+    var title = '';
+    for (var i = 0; i < lines.length; i += 1) {
+      if (flags[i]) continue;
+      var line = String(lines[i]);
+      var hm = line.match(/^(#{1,6})\s+(.*)$/);
+      if (hm) {
+        var headingText = String(hm[2] || '').trim();
+        if (!title && hm[1].length === 1) title = headingText;
+        headings.push({ level: hm[1].length, text: headingText, line: i + 1 });
+      }
+      var imgRe = /!\[[^\]]*\]\(\s*([^\s)]*)\s*(?:(?:"[^"]*"|'[^']*')\s*)?\)/g;
+      var im;
+      while ((im = imgRe.exec(line))) {
+        if (!im[0].length) { imgRe.lastIndex += 1; continue; }
+        images.push({ src: im[1], line: i + 1 });
+        if (imgRe.lastIndex <= im.index) imgRe.lastIndex = im.index + 1;
+      }
+    }
+    var codeBlocks = scanned.blocks.map(function (block) {
+      return {
+        lang: block.lang,
+        fence: block.char,
+        line: block.line,
+        endLine: block.endLine,
+        closed: !!block.closed
+      };
+    });
+    var records = parseValidationRecords(raw);
+    return {
+      schema: 'sf-doc-structure/1',
+      schemaVersion: 1,
+      generatedAt: opts.generatedAt != null ? String(opts.generatedAt) : new Date().toISOString(),
+      file: opts.file ? String(opts.file) : '',
+      title: title,
+      stats: {
+        lines: raw === '' ? 0 : lines.length,
+        chars: Array.from(raw).length,
+        headings: headings.length,
+        codeBlocks: codeBlocks.length,
+        records: records.length,
+        images: images.length
+      },
+      headings: headings,
+      codeBlocks: codeBlocks,
+      records: records,
+      images: images
+    };
+  }
+
+  /* ===== v1.46.0 D.1-C：术语 / 信号名一致性（文档体检第 9 类）=====
+     规则存 SF.settings 的 sf-desk-term-rules（JSON 字符串）；纯函数只建议、不自动改正文。
+     规范化口径：非对象 / schemaVersion!==1 / 字段类型不符 / 空串 / 坏 JSON → 空规则；不抛。 */
+  var HEALTH_CONSISTENCY_GROUP = {
+    key: 'consistency',
+    title: '术语/信号名一致性',
+    note: '规则存 SF.settings 的 sf-desk-term-rules（只建议，不自动改）'
+  };
+  var HEALTH_CONSISTENCY_MAX = 200;
+
+  function healthStringArray(value) {
+    if (!Array.isArray(value)) return false;
+    for (var i = 0; i < value.length; i += 1) {
+      if (typeof value[i] !== 'string') return false;
+    }
+    return true;
+  }
+
+  function termRulesShape(rules) {
+    var obj = rules;
+    if (typeof rules === 'string') {
+      if (!rules.trim()) return null;
+      try { obj = JSON.parse(rules); } catch (err) { return null; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    if (obj.schemaVersion !== 1) return null;
+    if (!healthStringArray(obj.flagWords) || !healthStringArray(obj.ignoreWords) ||
+        !healthStringArray(obj.ignoreRegExpList)) return null;
+    if (typeof obj.ignoreCase !== 'boolean') return null;
+    return {
+      schemaVersion: 1,
+      flagWords: obj.flagWords.slice(),
+      ignoreWords: obj.ignoreWords.slice(),
+      ignoreRegExpList: obj.ignoreRegExpList.slice(),
+      ignoreCase: obj.ignoreCase
+    };
+  }
+
+  function normalizeTermRules(rules) {
+    var shaped = termRulesShape(rules);
+    if (shaped) return shaped;
+    return { schemaVersion: 1, flagWords: [], ignoreWords: [], ignoreRegExpList: [], ignoreCase: false };
+  }
+
+  function isValidTermRules(rules) {
+    return !!termRulesShape(rules);
+  }
+
+  function healthEscapeRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function healthConsistencyIssues(lines, flags, terms, rules) {
+    var list = Array.isArray(lines) ? lines : [];
+    var fenced = Array.isArray(flags) ? flags : [];
+    var normalized = normalizeTermRules(rules);
+    var ignoreCase = normalized.ignoreCase;
+    var ignoreWords = Object.create(null);
+    normalized.ignoreWords.forEach(function (word) { ignoreWords[word] = true; });
+    var ignoreRes = [];
+    normalized.ignoreRegExpList.forEach(function (src) {
+      try { ignoreRes.push(new RegExp(src, 'g')); } catch (err) { /* 坏正则：忽略该条，其余照常 */ }
+    });
+    /* flagWords：按第一个 : 或 ： 拆 from / to；from 含 ASCII 字母数字时加词边界，否则按子串。 */
+    var flagRes = [];
+    normalized.flagWords.forEach(function (entry) {
+      var sep = entry.search(/[:：]/);
+      var from = (sep >= 0 ? entry.slice(0, sep) : entry).trim();
+      var to = sep >= 0 ? entry.slice(sep + 1).trim() : '';
+      if (!from) return;
+      var pattern = /[A-Za-z0-9]/.test(from)
+        ? '(?<![A-Za-z0-9_])' + healthEscapeRegExp(from) + '(?![A-Za-z0-9_])'
+        : healthEscapeRegExp(from);
+      try {
+        flagRes.push({ re: new RegExp(pattern, ignoreCase ? 'gi' : 'g'), from: from, to: to });
+      } catch (err) { /* 忽略该条 */ }
+    });
+    /* 术语大小写：canonical = term.en || term.name；仅 ASCII 标识符形态（首字符字母，长度 ≥2）参与。 */
+    var termRes = [];
+    (Array.isArray(terms) ? terms : []).forEach(function (term) {
+      if (!term) return;
+      var canonical = String(term.en || term.name || '').trim();
+      if (canonical.length < 2 || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(canonical)) return;
+      try {
+        termRes.push({
+          re: new RegExp('(?<![A-Za-z0-9_])' + healthEscapeRegExp(canonical) + '(?![A-Za-z0-9_])', 'gi'),
+          canonical: canonical
+        });
+      } catch (err) { /* 忽略该条 */ }
+    });
+
+    var items = [];
+    var seen = Object.create(null);
+    var section = '';
+    var currentLine = 0;
+    var sectionText = '';
+    var ignoreRanges = [];
+
+    function isBlocked(start, end, hit) {
+      if (ignoreWords[hit]) return true;
+      for (var r = 0; r < ignoreRanges.length; r += 1) {
+        if (start < ignoreRanges[r][1] && end > ignoreRanges[r][0]) return true;
+      }
+      return false;
+    }
+
+    function pushItem(tag, start, hit, text) {
+      if (isBlocked(start, start + hit.length, hit)) return;
+      var key = currentLine + '\u0000' + text;
+      if (seen[key]) return;
+      seen[key] = true;
+      items.push({ tag: tag, section: sectionText, line: currentLine, text: text });
+    }
+
+    for (var i = 0; i < list.length; i += 1) {
+      if (fenced[i]) continue;
+      currentLine = i;
+      var rawLine = String(list[i] == null ? '' : list[i]);
+      var headingMatch = rawLine.match(/^(#{1,6})\s+(.*)$/);
+      var body = healthStripInlineCode(rawLine);
+      ignoreRanges = [];
+      ignoreRes.forEach(function (re) {
+        re.lastIndex = 0;
+        var m;
+        while ((m = re.exec(body))) {
+          if (!m[0].length) { re.lastIndex += 1; continue; }
+          ignoreRanges.push([m.index, m.index + m[0].length]);
+          if (re.lastIndex <= m.index) re.lastIndex = m.index + 1;
+        }
+      });
+      flagRes.forEach(function (rule) {
+        rule.re.lastIndex = 0;
+        var m;
+        while ((m = rule.re.exec(body))) {
+          if (!m[0].length) { rule.re.lastIndex += 1; continue; }
+          pushItem('禁用词', m.index, m[0], rule.to
+            ? '禁用词「' + rule.from + '」（建议：' + rule.to + '）'
+            : '禁用词「' + rule.from + '」');
+          if (rule.re.lastIndex <= m.index) rule.re.lastIndex = m.index + 1;
+        }
+      });
+      termRes.forEach(function (rule) {
+        rule.re.lastIndex = 0;
+        var m;
+        while ((m = rule.re.exec(body))) {
+          if (!m[0].length) { rule.re.lastIndex += 1; continue; }
+          if (m[0] !== rule.canonical) {
+            pushItem('术语大小写', m.index, m[0],
+              '术语写法「' + m[0] + '」→ 规范写法「' + rule.canonical + '」');
+          }
+          if (rule.re.lastIndex <= m.index) rule.re.lastIndex = m.index + 1;
+        }
+      });
+      if (headingMatch) sectionText = String(headingMatch[2] || '').trim();
+    }
+    items.sort(function (a, b) { return a.line - b.line; });
+    if (items.length > HEALTH_CONSISTENCY_MAX) items = items.slice(0, HEALTH_CONSISTENCY_MAX);
+    return items;
+  }
+
   function healthReportGroups(data) {
     var input = data || {};
     var source = String(input.source == null ? '' : input.source);
@@ -2924,6 +3313,21 @@ window.SF.markdown = (function () {
       });
     }
 
+    /* 第 9 类（v1.46.0 D.1-C）：术语/信号名一致性。仅当调用方传入 consistencyRules 时参与；
+       有命中才进 groups（与第 7 类同口径），无规则 / 无命中时既有 6 组断言不破。 */
+    if (input.consistencyRules !== undefined && input.consistencyRules !== null) {
+      var consistencyIssues = healthConsistencyIssues(lines, flags, input.terms, input.consistencyRules);
+      if (consistencyIssues.length) {
+        groups.push({
+          key: HEALTH_CONSISTENCY_GROUP.key,
+          title: HEALTH_CONSISTENCY_GROUP.title,
+          note: HEALTH_CONSISTENCY_GROUP.note,
+          items: consistencyIssues,
+          skipped: ''
+        });
+      }
+    }
+
     var sections = [];
     groups.forEach(function (group) {
       if (!group.items.length && !group.skipped) return;
@@ -2977,6 +3381,13 @@ window.SF.markdown = (function () {
     healthRtlPorts: healthRtlPorts,
     healthPortIssues: healthPortIssues,
     HEALTH_PORT_GROUP: HEALTH_PORT_GROUP,
+    /* v1.46.0 D.1-A/B/C：验证记录解析、只读文档结构 JSON、术语/信号名一致性 */
+    parseValidationRecords: parseValidationRecords,
+    documentStructure: documentStructure,
+    healthConsistencyIssues: healthConsistencyIssues,
+    normalizeTermRules: normalizeTermRules,
+    isValidTermRules: isValidTermRules,
+    HEALTH_CONSISTENCY_GROUP: HEALTH_CONSISTENCY_GROUP,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
     buildFigures: buildFigures,

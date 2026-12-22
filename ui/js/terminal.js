@@ -1464,9 +1464,9 @@ window.SF.terminal = (function () {
      一次操作 = 一条撤销记录（压栈由 app 层 replaceMarkdown 统一做）。
      N：默认 40，可 1–200；本轮不加设置入口（不得改 ui/index.html），
      由 SF.terminal.setValidationLines(n) 供后续设置面板/脚本驱动。
-     模板（写死，需求规格 §D.3）：`### <YYYY-MM-DD HH:MM> · <终端标签>` + 空行 +
-     ```text 围栏（N 行原文）+ 空行；**不写退出状态 / exit code**（xterm 缓冲不含它，
-     本轮不编造 —— 需求规格 §F.2-8）。 */
+     模板（写死，需求规格 §D.3 + v1.46.0 §D.1-A）：`### <YYYY-MM-DD HH:MM> · <终端标签>` + 空行 +
+     ```text 围栏（N 行原文）+ 空行 + 单行 ```sf-validation JSON；退出码未知时显式写
+     `unverified`，**不编造**（xterm 缓冲不含退出码；需求规格 §D.1-A）。 */
   var VALIDATION_LINES_DEFAULT = 40;
   var VALIDATION_LINES_MIN = 1;
   var VALIDATION_LINES_MAX = 200;
@@ -1526,13 +1526,58 @@ window.SF.terminal = (function () {
     return lines;
   }
 
-  function validationRecordBlock(lines, label, date) {
-    var body = lines.map(function (line) { return String(line == null ? '' : line); }).join('\n');
-    return '### ' + validationTimestamp(date) + ' · ' + label + '\n\n' +
-      '```text\n' + body + '\n```\n';
+  /* v1.46.0 D.1-A：验证记录结构化（sf-validation/1）。字段规范化写死：
+     退出码仅整数（含负整数）有效，否则 null；耗时 ms 有限数且 ≥0；工具/版本 trim、空→null、超 80 截断；
+     status 一律由 exitCode 派生（0→passed、非 0 整数→failed、null→unverified），**永不采信 meta.status**。 */
+  var VALIDATION_SCHEMA = 'sf-validation/1';
+
+  function validationToolField(value) {
+    if (typeof value !== 'string') return null;
+    var text = value.trim();
+    if (!text) return null;
+    return text.length > 80 ? text.slice(0, 80) : text;
   }
 
-  /* 幂等注入：菜单项挂在既有 #terminal-shell-menu 内（不改 ui/index.html），已存在则只刷新文案。 */
+  function validationExitCodeField(value) {
+    return (typeof value === 'number' && isFinite(value) && Math.floor(value) === value) ? value : null;
+  }
+
+  function validationDurationField(value) {
+    return (typeof value === 'number' && isFinite(value) && value >= 0) ? value : null;
+  }
+
+  function validationStatusField(exitCode) {
+    if (exitCode === null) return 'unverified';
+    return exitCode === 0 ? 'passed' : 'failed';
+  }
+
+  function validationRecordBlock(lines, label, date, meta) {
+    var source = Array.isArray(lines) ? lines : [];
+    var body = source.map(function (line) { return String(line == null ? '' : line); }).join('\n');
+    var ts = validationTimestamp(date);
+    var info = (meta && typeof meta === 'object') ? meta : {};
+    var exitCode = validationExitCodeField(info.exitCode);
+    /* 键按序固定 10 个：schema, timestamp, label, shell, lines, tool, toolVersion, exitCode, durationMs, status */
+    var record = {
+      schema: VALIDATION_SCHEMA,
+      timestamp: ts,
+      label: label == null ? '' : String(label),
+      shell: typeof info.shell === 'string' ? info.shell : '',
+      lines: source.length,
+      tool: validationToolField(info.tool),
+      toolVersion: validationToolField(info.toolVersion),
+      exitCode: exitCode,
+      durationMs: validationDurationField(info.durationMs),
+      status: validationStatusField(exitCode)
+    };
+    return '### ' + ts + ' · ' + label + '\n\n' +
+      '```text\n' + body + '\n```\n\n' +
+      '```sf-validation\n' + JSON.stringify(record) + '\n```\n';
+  }
+
+  /* 幂等注入：菜单项挂在既有 #terminal-shell-menu 内（不改 ui/index.html），已存在则只刷新文案。
+     v1.46.0 D.1-A：保持既有 [data-action="validation-record"] 不变，幂等追加第二项
+     [data-action="validation-record-meta"]（填写退出码/工具/版本/耗时）。 */
   function ensureValidationMenuItem() {
     var menu = menuEl();
     if (!menu) return null;
@@ -1547,6 +1592,18 @@ window.SF.terminal = (function () {
     }
     item.textContent = '插入验证记录';
     item.title = '把当前终端最近 ' + validationLines + ' 行按模板插入文档的「验证记录」小节';
+    var metaItem = menu.querySelector('[data-action="validation-record-meta"]');
+    if (!metaItem) {
+      metaItem = document.createElement('button');
+      metaItem.type = 'button';
+      metaItem.className = 'menu-item';
+      metaItem.setAttribute('role', 'menuitem');
+      metaItem.setAttribute('data-action', 'validation-record-meta');
+      if (item.nextSibling) menu.insertBefore(metaItem, item.nextSibling);
+      else menu.appendChild(metaItem);
+    }
+    metaItem.textContent = '插入验证记录（填写退出码）…';
+    metaItem.title = '可填写退出码 / 工具 / 版本 / 耗时（ms）；退出码留空则标记为未验证（unverified）';
     return item;
   }
 
@@ -1560,8 +1617,9 @@ window.SF.terminal = (function () {
   }
 
   /* 三个失败边界（写死）：无终端 → toast 且不注入空条目；取到的行全空白 → toast；
-     无文档 / 非可编辑态由 app 层 appendValidationRecord 兜底 toast，正文 0 改动。 */
-  function insertValidationRecord(count) {
+     无文档 / 非可编辑态由 app 层 appendValidationRecord 兜底 toast，正文 0 改动。
+     v1.46.0 D.1-A：第二参 meta 可选；默认菜单项不传 → 全 null + unverified；shell 由当前终端派生。 */
+  function insertValidationRecord(count, meta) {
     var entry = activeTerm();
     if (!entry) { toast('请先打开终端'); return false; }
     var lines = captureRecentLines(count, entry);
@@ -1571,8 +1629,101 @@ window.SF.terminal = (function () {
       toast('插入验证记录不可用：缺少 appActions.insertValidationRecord');
       return false;
     }
-    var block = validationRecordBlock(lines, validationTermLabel(entry));
+    var info = {};
+    if (meta && typeof meta === 'object') {
+      Object.keys(meta).forEach(function (key) { info[key] = meta[key]; });
+    }
+    info.shell = entry.kind === 'remote' ? 'remote' : (typeof entry.shell === 'string' ? entry.shell : '');
+    var block = validationRecordBlock(lines, validationTermLabel(entry), undefined, info);
     return actions.insertValidationRecord(block) !== false;
+  }
+
+  /* ---------- v1.46.0 D.1-A：「插入验证记录（填写退出码）」小对话框 ----------
+     用 document.createElement 建（不改 ui/index.html），样式类 validation-meta-*；禁止 window.prompt/confirm。
+     退出码：文本，仅 /^-?\d+$/ 有效，否则按空（null）；耗时 ms：数字，有限且 ≥0，否则 null。
+     「插入」→ insertValidationRecord(count, meta) 后关闭；「取消」→ 关闭、不注入。 */
+  var VALIDATION_META_FIELDS = [
+    { key: 'exitCode', label: '退出码', type: 'text', placeholder: '如 0（留空 = 未验证）' },
+    { key: 'tool', label: '工具', type: 'text', placeholder: '如 Verilator' },
+    { key: 'toolVersion', label: '工具版本', type: 'text', placeholder: '如 5.036' },
+    { key: 'durationMs', label: '耗时 ms', type: 'number', placeholder: '如 1234.5' }
+  ];
+  var validationMetaEl = null;
+
+  function closeValidationMetaDialog() {
+    if (validationMetaEl && validationMetaEl.parentNode) validationMetaEl.parentNode.removeChild(validationMetaEl);
+    validationMetaEl = null;
+  }
+
+  function openValidationMetaDialog(count) {
+    if (typeof document === 'undefined' || !document.body) return null;
+    closeValidationMetaDialog();
+    var dialog = document.createElement('div');
+    dialog.className = 'validation-meta-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', '插入验证记录（填写退出码）');
+    var title = document.createElement('div');
+    title.className = 'validation-meta-title';
+    title.textContent = '插入验证记录（填写退出码）';
+    dialog.appendChild(title);
+    var hint = document.createElement('div');
+    hint.className = 'validation-meta-hint';
+    hint.textContent = '只写确认过的字段；留空或非法值按 null，状态由退出码派生（不编造）。';
+    dialog.appendChild(hint);
+    var fields = {};
+    VALIDATION_META_FIELDS.forEach(function (def) {
+      var row = document.createElement('label');
+      row.className = 'validation-meta-row';
+      var name = document.createElement('span');
+      name.className = 'validation-meta-label';
+      name.textContent = def.label;
+      var input = document.createElement('input');
+      input.type = def.type;
+      input.className = 'validation-meta-input';
+      input.setAttribute('data-field', def.key);
+      input.setAttribute('name', 'validation-' + def.key);
+      input.setAttribute('aria-label', def.label);
+      if (def.placeholder) input.placeholder = def.placeholder;
+      if (def.type === 'number') { input.min = '0'; input.step = 'any'; }
+      fields[def.key] = input;
+      row.appendChild(name);
+      row.appendChild(input);
+      dialog.appendChild(row);
+    });
+    var actions = document.createElement('div');
+    actions.className = 'validation-meta-actions';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'validation-meta-cancel';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', closeValidationMetaDialog);
+    var confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'validation-meta-insert';
+    confirm.textContent = '插入';
+    confirm.addEventListener('click', function () {
+      var exitText = String(fields.exitCode.value == null ? '' : fields.exitCode.value).trim();
+      var exitCode = /^-?\d+$/.test(exitText) ? parseInt(exitText, 10) : null;
+      var durationText = String(fields.durationMs.value == null ? '' : fields.durationMs.value).trim();
+      var durationNum = durationText === '' ? NaN : Number(durationText);
+      var durationMs = (isFinite(durationNum) && durationNum >= 0) ? durationNum : null;
+      var meta = {
+        exitCode: exitCode,
+        tool: String(fields.tool.value == null ? '' : fields.tool.value),
+        toolVersion: String(fields.toolVersion.value == null ? '' : fields.toolVersion.value),
+        durationMs: durationMs
+      };
+      insertValidationRecord(count, meta);
+      closeValidationMetaDialog();
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(confirm);
+    dialog.appendChild(actions);
+    document.body.appendChild(dialog);
+    validationMetaEl = dialog;
+    try { fields.exitCode.focus(); } catch (err) {}
+    return dialog;
   }
 
   function setMenuOpen(open) {
@@ -1606,6 +1757,7 @@ window.SF.terminal = (function () {
     if (shell) openLocal(shell);
     else if (action === 'remote') openRemote();
     else if (action === 'validation-record') insertValidationRecord();
+    else if (action === 'validation-record-meta') openValidationMetaDialog();
     else if (action === 'copy-buffer') copyActiveBuffer();
     else if (action === 'search') openTermSearch();
   }
@@ -1903,6 +2055,7 @@ window.SF.terminal = (function () {
     captureRecentLines: captureRecentLines,
     buildValidationRecord: validationRecordBlock,
     insertValidationRecord: insertValidationRecord,
+    openValidationMetaDialog: openValidationMetaDialog,
     setValidationLines: setValidationLines,
     validationLines: function () { return validationLines; },
     /* 输入编码（回归脚本直接用真实实现做字节级断言） */

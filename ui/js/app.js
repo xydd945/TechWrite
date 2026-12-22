@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v1.45.2';
+  var appVersionLabel = 'v1.46.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -10232,7 +10232,9 @@
       assetSkipReason: assets.skipReason,
       /* v1.33.0 D.2：第 8 类接口表 ⇄ RTL 端口的输入（没有 RTL 时为空数组 → 不产生分组） */
       rtlFiles: rtlSources.files,
-      rtlSkipReason: rtlSources.skipReason
+      rtlSkipReason: rtlSources.skipReason,
+      /* v1.46.0 D.1-C：第 9 类术语/信号名一致性规则（存在 SF.settings 的 sf-desk-term-rules） */
+      consistencyRules: termConsistencyRules()
     });
     return healthReportLast;
   }
@@ -10346,6 +10348,120 @@
     copyCSV: copyHealthCSV,
     toJSON: healthReportToJSON,
     toCSV: healthReportToCSV
+  };
+
+  /* ===== v1.46.0 D.1-B：只读文档结构 JSON（sf-doc-structure/1）=====
+     不写文件、不改正文；复制走既有 copyText；无文档时 toast「请先打开一份 Markdown 文档」并返回 null。 */
+  function docStructureOf() {
+    return SF.markdown.documentStructure(markdownNow(), { file: current.path || '' });
+  }
+
+  function copyDocStructure() {
+    if (!current.path) { SF.toast('请先打开一份 Markdown 文档'); return null; }
+    var json = JSON.stringify(docStructureOf(), null, 2);
+    copyText(json, '已复制文档结构 JSON');
+    return json;
+  }
+
+  window.SF.doc = {
+    schema: 'sf-doc-structure/1',
+    structure: docStructureOf,
+    copyStructure: copyDocStructure
+  };
+
+  /* ===== v1.46.0 D.1-C：术语 / 信号名一致性规则 =====
+     存在 SF.settings 的 sf-desk-term-rules（JSON 字符串）；不新增 localStorage 顶层键；
+     坏 JSON / 空串 / 非对象 / schemaVersion 不符 → 空规则（normalizeTermRules 兜底，不抛）。
+     只建议、不自动改正文。set 非法 → toast + false 且存储不变；合法 → 写规范对象 JSON 串并返回 true。 */
+  var TERM_RULES_SETTING_KEY = 'sf-desk-term-rules';
+
+  function termConsistencyRules() {
+    var stored = '';
+    try { stored = SF.settings.get(TERM_RULES_SETTING_KEY, ''); } catch (err) { stored = ''; }
+    return SF.markdown.normalizeTermRules(stored);
+  }
+
+  function setTermConsistencyRules(rules) {
+    if (!SF.markdown.isValidTermRules(rules)) {
+      SF.toast('规则格式不符（需 schemaVersion:1 与 flagWords / ignoreWords / ignoreRegExpList / ignoreCase）');
+      return false;
+    }
+    var normalized = SF.markdown.normalizeTermRules(rules);
+    try {
+      SF.settings.set(TERM_RULES_SETTING_KEY, JSON.stringify(normalized));
+    } catch (err) {
+      SF.toast('保存术语/信号名规则失败');
+      return false;
+    }
+    return true;
+  }
+
+  function closeTermRulesEditor() {
+    var modal = document.querySelector('.term-rules-dialog');
+    if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
+  }
+
+  function openTermRulesEditor() {
+    closeTermRulesEditor();
+    var modal = document.createElement('div');
+    modal.className = 'reg-modal term-rules-dialog';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', '术语/信号名规则');
+    var title = document.createElement('div');
+    title.className = 'term-rules-title';
+    title.textContent = '术语 / 信号名规则（文档体检 → 术语/信号名一致性）';
+    modal.appendChild(title);
+    var hint = document.createElement('div');
+    hint.className = 'term-rules-hint';
+    hint.textContent = 'JSON 规则：flagWords 禁用词（「错:对」或「错」）· ignoreWords 忽略词（精确、区分大小写）· ignoreRegExpList 忽略正则 · ignoreCase 是否忽略大小写。只建议，不自动改正文。';
+    modal.appendChild(hint);
+    var area = document.createElement('textarea');
+    area.className = 'term-rules-text';
+    area.setAttribute('spellcheck', 'false');
+    area.setAttribute('rows', '10');
+    area.value = JSON.stringify(termConsistencyRules(), null, 2);
+    modal.appendChild(area);
+    var actions = document.createElement('div');
+    actions.className = 'term-rules-actions';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'term-rules-cancel';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', closeTermRulesEditor);
+    var save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'term-rules-save';
+    save.textContent = '保存';
+    save.addEventListener('click', function () {
+      var parsed;
+      try {
+        parsed = JSON.parse(String(area.value == null ? '' : area.value));
+      } catch (err) {
+        SF.toast('规则 JSON 解析失败，请检查后重试');
+        return;
+      }
+      if (!setTermConsistencyRules(parsed)) return;
+      closeTermRulesEditor();
+      SF.toast('已保存术语/信号名规则（重新打开文档体检生效）');
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(save);
+    modal.appendChild(actions);
+    document.body.appendChild(modal);
+    try { area.focus(); } catch (err) {}
+    return modal;
+  }
+
+  window.SF.termRules = {
+    get: termConsistencyRules,
+    set: setTermConsistencyRules,
+    edit: openTermRulesEditor
+  };
+
+  /* ===== v1.46.0 D.1-A：验证记录解析门面（纯函数在 markdown.js，回归脚本可直调）===== */
+  window.SF.validation = {
+    parse: function (md) { return SF.markdown.parseValidationRecords(md); }
   };
 
 

@@ -1,4 +1,4 @@
-/* ---------- 内置 Linux 字体（v1.32.6，离线随包） ---------- */
+﻿/* ---------- 内置 Linux 字体（v1.32.6，离线随包） ---------- */
 @font-face{font-family:'DejaVu Sans';src:url('../fonts/DejaVuSans.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:'DejaVu Serif';src:url('../fonts/DejaVuSerif.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:'DejaVu Sans Mono';src:url('../fonts/DejaVuSansMono.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
@@ -3458,3 +3458,37 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
   border:1px dashed var(--line);border-radius:4px;background:transparent;color:var(--ink-faint);
   font:11px var(--font-serif);text-align:center;cursor:pointer}
 .health-report .health-more:hover{color:var(--ink);border-color:var(--accent);background:var(--accent-bg)}
+
+/* ---------- v1.46.0 D.1-A：验证记录元数据对话框（document.createElement 动态建，不改 index.html） ---------- */
+.validation-meta-dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:128;width:380px;
+  max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;background:var(--paper);
+  border:1px solid var(--line);border-radius:6px;box-shadow:0 20px 60px var(--shadow);padding:14px 16px;
+  font-family:var(--font-serif);color:var(--ink)}
+.validation-meta-title{font-size:13px;font-weight:700;margin-bottom:4px}
+.validation-meta-hint{font-size:11.5px;line-height:1.5;color:var(--ink-faint);margin-bottom:10px}
+.validation-meta-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.validation-meta-label{flex:0 0 68px;font-size:12.5px;color:var(--ink-soft)}
+.validation-meta-input{flex:1 1 auto;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:3px;
+  background:var(--paper);color:var(--ink);font:12.5px/1.6 var(--font-serif)}
+.validation-meta-input:focus{border-color:var(--accent);outline:none}
+.validation-meta-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.validation-meta-actions button{font:600 12.5px/1 var(--font-serif);padding:7px 12px;border-radius:3px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+.validation-meta-actions button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.validation-meta-cancel{border-color:var(--line);color:var(--ink-soft)}
+.validation-meta-insert{border-color:var(--accent);color:var(--accent)}
+
+/* ---------- v1.46.0 D.1-C：术语 / 信号名规则编辑框（复用 .reg-modal 外框） ---------- */
+.term-rules-dialog{width:560px;box-sizing:border-box}
+.term-rules-title{font-size:13px;font-weight:700;margin-bottom:4px}
+.term-rules-hint{font-size:11.5px;line-height:1.5;color:var(--ink-faint);margin-bottom:8px}
+.term-rules-text{display:block;width:100%;box-sizing:border-box;min-height:180px;margin-top:4px;padding:8px;
+  border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);
+  font:12px/1.6 var(--font-mono);resize:vertical}
+.term-rules-text:focus{border-color:var(--accent);outline:none}
+.term-rules-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.term-rules-actions button{font:600 12.5px/1 var(--font-serif);padding:7px 12px;border-radius:3px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+.term-rules-actions button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.term-rules-cancel{border-color:var(--line);color:var(--ink-soft)}
+.term-rules-save{border-color:var(--accent);color:var(--accent)}

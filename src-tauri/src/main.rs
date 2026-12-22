@@ -797,6 +797,128 @@ fn scan_source_stats_bytes(bytes: &[u8]) -> SourceStats {
     }
 }
 
+/* 1.46.0 D.2-R：交付 manifest 的「验证记录摘要」段——纯行扫描，与前端 `parseValidationRecords`
+   同口径（`sf-validation/1` 顶层围栏），不新增依赖、不新增命令。 */
+const VALIDATION_SCHEMA: &str = "sf-validation/1";
+
+#[derive(Serialize)]
+struct ValidationSummary {
+    records: u64,
+    passed: u64,
+    failed: u64,
+    unverified: u64,
+    latest: Option<String>,
+}
+
+/// 解析单条 `sf-validation` 围栏内的首个非空行；坏 JSON / 错 schema 直接忽略（不计数、不 panic）。
+/// `status` 一律由 `exitCode` 派生（整数 0 → passed，其余整数 → failed，其余 → unverified），
+/// 绝不采信 JSON 内的 `status` 字段。
+fn record_validation_fence(line: &str, summary: &mut ValidationSummary) {
+    let Ok(value) = serde_json::from_str::<Value>(line) else {
+        return;
+    };
+    if value.get("schema").and_then(Value::as_str) != Some(VALIDATION_SCHEMA) {
+        return;
+    }
+    summary.records += 1;
+    match value.get("exitCode") {
+        Some(Value::Number(number)) if number.is_i64() || number.is_u64() => {
+            if number.as_i64() == Some(0) || number.as_u64() == Some(0) {
+                summary.passed += 1;
+            } else {
+                summary.failed += 1;
+            }
+        }
+        _ => summary.unverified += 1,
+    }
+    if let Some(timestamp) = value.get("timestamp").and_then(Value::as_str) {
+        let is_later = match summary.latest.as_deref() {
+            Some(latest) => timestamp > latest,
+            None => true,
+        };
+        if !timestamp.is_empty() && is_later {
+            summary.latest = Some(timestamp.to_string());
+        }
+    }
+}
+
+/// `sf-validation/1` 围栏的顶层行扫描（与前端 `parseValidationRecords` 同口径，同 `healthFenceFlags`）：
+/// - 开围栏 = 行首 0–3 个空格 + 连续 ≥3 个 `` ` ``/`~` + info；闭围栏 = 同字符、长度 ≥ 开启长度、info 为空；
+/// - 只有顶层（未嵌套在其他围栏内）且 info 首 token 为 `sf-validation` 的围栏计入候选；
+/// - 取围栏内首个非空行解析 JSON；坏 JSON / 错 schema / 空围栏 → 忽略该围栏；
+/// - 记录只按 `exitCode` 整数计数，`latest` 取有效记录中非空字符串 `timestamp` 的字典序最大值。
+fn scan_validation_summary(source: &str) -> ValidationSummary {
+    let mut summary = ValidationSummary {
+        records: 0,
+        passed: 0,
+        failed: 0,
+        unverified: 0,
+        latest: None,
+    };
+    // 围栏状态：`None` 表示不在围栏内；否则 (围栏字符, 开启长度)。
+    let mut open_fence: Option<(u8, usize)> = None;
+    let mut open_is_validation = false;
+    let mut open_validation_line: Option<String> = None;
+    for raw_line in source.split('\n') {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let marker = fence_marker(line);
+        if let Some((open_char, open_len)) = open_fence {
+            let closes = matches!(
+                marker,
+                Some((char, len, info))
+                    if char == open_char && len >= open_len && info.trim().is_empty()
+            );
+            if closes {
+                open_fence = None;
+                let is_validation = open_is_validation;
+                let first_line = open_validation_line.take();
+                open_is_validation = false;
+                if is_validation {
+                    if let Some(first_line) = first_line {
+                        record_validation_fence(&first_line, &mut summary);
+                    }
+                }
+            } else if open_is_validation
+                && open_validation_line.is_none()
+                && !line.trim().is_empty()
+            {
+                open_validation_line = Some(line.to_string());
+            }
+            continue;
+        }
+        if let Some((fence, len, info)) = marker {
+            open_fence = Some((fence, len));
+            open_is_validation = info.split_whitespace().next() == Some("sf-validation");
+            open_validation_line = None;
+        }
+    }
+    // 未闭合的候选围栏按 CommonMark 口径延续到文末：首行已取到就照常结算。
+    if open_fence.is_some() && open_is_validation {
+        if let Some(first_line) = open_validation_line.take() {
+            record_validation_fence(&first_line, &mut summary);
+        }
+    }
+    summary
+}
+
+/// 一行若是围栏标记，返回 `(字符, 开头长度, info 串)`：行首 0–3 个空格 + 连续 ≥3 个 `` ` `` 或 `~`。
+fn fence_marker(line: &str) -> Option<(u8, usize, &str)> {
+    let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let rest = &line[indent..];
+    let fence = *rest.as_bytes().first()?;
+    if fence != b'`' && fence != b'~' {
+        return None;
+    }
+    let len = rest.bytes().take_while(|byte| *byte == fence).count();
+    if len < 3 {
+        return None;
+    }
+    Some((fence, len, &rest[len..]))
+}
+
 #[derive(Serialize)]
 struct ManifestGit {
     commit: Option<String>,
@@ -817,6 +939,9 @@ struct DeliveryManifest {
     /// 与 `ManifestEntry::sha256: Option<String>` 的「读不到就是 null」同口径。
     #[serde(rename = "sourceStats", skip_serializing_if = "Option::is_none")]
     source_stats: Option<SourceStats>,
+    /// 1.46.0 D.2-R：文档内 `sf-validation/1` 验证记录摘要；records == 0 或源不可读时**整段省略**。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    validation: Option<ValidationSummary>,
 }
 
 /// 工作区相对路径（统一 `/` 分隔），manifest 中不写机器相关的绝对路径。
@@ -969,11 +1094,15 @@ fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> Stri
     // v1.42.0 D.2-R：先做尺寸判定，> 16 MB 的源文件不整块读入。
     let source_bytes = read_manifest_source(doc);
     /* 1.33.0 D.4：sourceStats 复用同一份磁盘字节（不二次读盘、不加依赖、不改签名）。
-       读不到 / 超限 / 不是合法 UTF-8 → None → JSON 里没有 `sourceStats` 键。 */
-    let source_stats = source_bytes
+       读不到 / 超限 / 不是合法 UTF-8 → None → JSON 里没有 `sourceStats` 键。
+       1.46.0 D.2-R：validation 摘要走同一份 UTF-8 视图；records == 0 → None → JSON 里没有 `validation` 键。 */
+    let source_text = source_bytes
         .as_deref()
-        .and_then(|bytes| std::str::from_utf8(bytes).ok())
-        .map(scan_source_stats);
+        .and_then(|bytes| std::str::from_utf8(bytes).ok());
+    let source_stats = source_text.map(scan_source_stats);
+    let validation = source_text
+        .map(scan_validation_summary)
+        .filter(|summary| summary.records > 0);
     let (commit, branch) = git_head_info(workspace);
     let manifest = DeliveryManifest {
         generator: MANIFEST_GENERATOR,
@@ -992,6 +1121,7 @@ fn export_manifest_json(doc: &Path, html_bytes: &[u8], workspace: &Path) -> Stri
         },
         git: ManifestGit { commit, branch },
         source_stats,
+        validation,
     };
     match serde_json::to_string_pretty(&manifest) {
         Ok(json) => json,
@@ -2989,6 +3119,223 @@ mod tests {
         assert_eq!(value["source"]["path"], "huge.md");
         assert_eq!(value["html"]["bytes"], html.len() as u64, "HTML 一侧不受影响");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /* 1.46.0 D.2-R：manifest.validation 摘要——与前端 sf-validation/1 同口径的顶层围栏扫描。 */
+    #[test]
+    fn validation_summary_counts_statuses() {
+        // 3 条有效记录：exitCode 0（故意写 status:"failed" → 仍记 passed）、exitCode 2 → failed、
+        // 缺 exitCode（故意写 status:"passed" → 仍记 unverified）；另加坏 JSON 与错 schema 各 1 条（不计数）。
+        let source = r#"### 2026-12-23 01:00 · PowerShell
+
+```text
+out A
+```
+
+```sf-validation
+{"schema":"sf-validation/1","timestamp":"2026-12-23 01:00","label":"PowerShell","shell":"powershell","lines":1,"tool":null,"toolVersion":null,"exitCode":0,"durationMs":null,"status":"failed"}
+```
+
+### 2026-12-23 03:00 · Bash
+
+```text
+out B
+```
+
+```sf-validation
+{"schema":"sf-validation/1","timestamp":"2026-12-23 03:00","exitCode":2}
+```
+
+### 2026-12-23 02:00 · SSH
+
+```text
+out C
+```
+
+```sf-validation
+{"schema":"sf-validation/1","timestamp":"2026-12-23 02:00","status":"passed"}
+```
+
+```sf-validation
+not json
+```
+
+```sf-validation
+{"schema":"sf-validation/2","timestamp":"2026-12-23 09:00","exitCode":0}
+```
+"#;
+        let summary = scan_validation_summary(source);
+        assert_eq!(summary.records, 3, "仅 3 条合法 sf-validation/1 记录计数");
+        assert_eq!(summary.passed, 1, "exitCode:0 带 status:\"failed\" 仍按 passed 计");
+        assert_eq!(summary.failed, 1);
+        assert_eq!(summary.unverified, 1, "缺 exitCode 带 status:\"passed\" 仍按 unverified 计");
+        assert_eq!(summary.latest.as_deref(), Some("2026-12-23 03:00"));
+    }
+
+    #[test]
+    fn validation_summary_ignores_nested_and_legacy() {
+        // 嵌套：4 反引号 text 围栏内的 3 反引号 sf-validation 不是顶层围栏 → 不计数。
+        let nested = "````text\n```sf-validation\n{\"schema\":\"sf-validation/1\",\"timestamp\":\"2026-12-23 01:00\",\"exitCode\":0}\n```\n````\n";
+        assert_eq!(
+            scan_validation_summary(nested).records,
+            0,
+            "嵌套在 text 围栏内的 sf-validation 不得计数"
+        );
+
+        // 旧式纯 text 记录（仅 ### 标题 + text 围栏，无 sf-validation 围栏）不计数。
+        let legacy = "### 2026-12-23 02:00 · PowerShell\n\n```text\nout\n```\n";
+        let summary = scan_validation_summary(legacy);
+        assert_eq!(summary.records, 0);
+        assert_eq!(summary.passed, 0);
+        assert_eq!(summary.failed, 0);
+        assert_eq!(summary.unverified, 0);
+        assert!(summary.latest.is_none());
+
+        // 空围栏 / 坏 JSON / 错 schema / 旧式纯 text → records==0；manifest 里没有 `"validation"` 键。
+        let ignored = format!(
+            "{legacy}\n```sf-validation\n```\n\n```sf-validation\nnot json\n```\n\n```sf-validation\n{{\"schema\":\"other/1\",\"exitCode\":0}}\n```\n"
+        );
+        let dir = temp_dir("manifest-validation-ignored");
+        let doc = dir.join("ignored.md");
+        fs::write(&doc, &ignored).unwrap();
+        let raw = export_manifest_json(&doc, b"<html></html>", &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(
+            value.get("validation").is_none(),
+            "records==0 时 manifest 不得写 validation: {raw}"
+        );
+        assert!(
+            !raw.contains("\"validation\""),
+            "records==0 时 pretty JSON 里不得出现 \"validation\" 键: {raw}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validation_summary_in_manifest_json() {
+        let dir = temp_dir("manifest-validation");
+        let doc = dir.join("with-validation.md");
+        let source = r#"### 2026-12-23 01:00 · PowerShell
+
+```text
+passed output
+```
+
+```sf-validation
+{"schema":"sf-validation/1","timestamp":"2026-12-23 01:00","label":"PowerShell","shell":"powershell","lines":1,"tool":null,"toolVersion":null,"exitCode":0,"durationMs":null,"status":"passed"}
+```
+
+### 2026-12-23 02:00 · PowerShell
+
+```text
+failed output
+```
+
+```sf-validation
+{"schema":"sf-validation/1","timestamp":"2026-12-23 02:00","label":"PowerShell","shell":"powershell","lines":1,"tool":null,"toolVersion":null,"exitCode":2,"durationMs":null,"status":"failed"}
+```
+"#;
+        fs::write(&doc, source).unwrap();
+        let html = "<!doctype html><title>validation</title>";
+        let raw = export_manifest_json(&doc, html.as_bytes(), &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        let validation = value
+            .get("validation")
+            .unwrap_or_else(|| panic!("manifest 缺 validation: {raw}"));
+        assert_eq!(validation["records"], 2);
+        assert_eq!(validation["passed"], 1);
+        assert_eq!(validation["failed"], 1);
+        assert_eq!(validation["unverified"], 0);
+        assert_eq!(validation["latest"], "2026-12-23 02:00");
+        let object = validation.as_object().expect("validation 应为 JSON 对象");
+        assert_eq!(object.len(), 5, "validation 只含 5 个键: {raw}");
+        for key in ["records", "passed", "failed", "unverified", "latest"] {
+            assert!(object.contains_key(key), "validation 缺键 {key}: {raw}");
+        }
+        // 既有段不受影响：sourceStats 照旧按磁盘源计算。
+        assert!(value.get("sourceStats").is_some(), "validation 不得挤掉 sourceStats: {raw}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validation_summary_omits_when_unreadable() {
+        let dir = temp_dir("manifest-validation-missing");
+
+        // 非法 UTF-8：无 validation、无 sourceStats，不 panic；
+        // 既有口径不变（R-4）：字节读得到就照算 source.sha256（与 sourceStats 的 UTF-8 门槛互不影响）。
+        let bad_bytes = [0xffu8, 0xfe, 0x00, 0x80];
+        let bad = dir.join("bad-utf8.md");
+        fs::write(&bad, bad_bytes).unwrap();
+        let raw = export_manifest_json(&bad, b"<html></html>", &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(value.get("validation").is_none(), "非法 UTF-8 不得写 validation: {raw}");
+        assert!(value.get("sourceStats").is_none(), "非法 UTF-8 不得写 sourceStats: {raw}");
+        let expected_bad_hash = sha256_hex(&bad_bytes);
+        assert_eq!(
+            value["source"]["sha256"].as_str(),
+            Some(expected_bad_hash.as_str()),
+            "非法 UTF-8 的 source.sha256 沿用既有字节口径: {raw}"
+        );
+
+        // 空文件：records==0 → 无 validation；空串是合法 UTF-8，sourceStats 仍在。
+        let empty_doc = dir.join("empty.md");
+        fs::write(&empty_doc, "").unwrap();
+        let raw = export_manifest_json(&empty_doc, b"<html></html>", &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(value.get("validation").is_none(), "空文件不得写 validation: {raw}");
+        assert!(value.get("sourceStats").is_some(), "空文件仍应保留 sourceStats: {raw}");
+
+        // 源文件不存在（读不到）：无 validation、无 sourceStats、sha256 为 null，不 panic。
+        let missing = dir.join("missing.md");
+        let raw = export_manifest_json(&missing, b"<html></html>", &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(value.get("validation").is_none(), "源缺失不得写 validation: {raw}");
+        assert!(value.get("sourceStats").is_none(), "源缺失不得写 sourceStats: {raw}");
+        assert!(value["source"]["sha256"].is_null(), "源缺失不得伪造 sha256: {raw}");
+
+        // 超 16 MB：稀疏文件只设长度；与 sourceStats 同口径整段省略。
+        let huge = dir.join("huge-validation.md");
+        let handle = fs::File::create(&huge).unwrap();
+        handle.set_len(MAX_DOC_BYTES + 1).unwrap();
+        drop(handle);
+        let raw = export_manifest_json(&huge, b"<html></html>", &dir);
+        let value: Value = serde_json::from_str(&raw).expect("manifest 应为合法 JSON");
+        assert!(value.get("validation").is_none(), "超限源文件不得写 validation: {raw}");
+        assert!(value.get("sourceStats").is_none(), "超限源文件不得写 sourceStats: {raw}");
+        assert!(value["source"]["sha256"].is_null(), "超限源文件不得伪造 sha256: {raw}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validation_summary_keeps_null_latest_without_timestamp() {
+        let source = "```sf-validation\n{\"schema\":\"sf-validation/1\",\"exitCode\":0}\n```\n";
+        let summary = scan_validation_summary(source);
+        assert_eq!(summary.records, 1);
+        assert_eq!(summary.passed, 1);
+        assert!(summary.latest.is_none());
+        let value = serde_json::to_value(&summary).expect("ValidationSummary 应可序列化");
+        assert_eq!(value["records"], 1);
+        assert!(value.get("latest").is_some(), "latest 键必须保留");
+        assert!(value["latest"].is_null(), "无合法时间戳时 latest 为 null");
+
+        // 缩进 ≤3 空格与 `~` 围栏都计入（负整数 exitCode → failed）；4 空格缩进不算围栏。
+        let indented =
+            "   ~~~sf-validation\n   {\"schema\":\"sf-validation/1\",\"exitCode\":-1}\n   ~~~\n";
+        let summary = scan_validation_summary(indented);
+        assert_eq!(summary.records, 1);
+        assert_eq!(summary.failed, 1);
+        let not_fence =
+            "    ```sf-validation\n{\"schema\":\"sf-validation/1\",\"exitCode\":0}\n    ```\n";
+        assert_eq!(scan_validation_summary(not_fence).records, 0);
+
+        // 非整数 exitCode（字符串 / 浮点）→ unverified；CRLF 行尾同样识别。
+        let source = "```sf-validation\r\n{\"schema\":\"sf-validation/1\",\"exitCode\":\"0\"}\r\n```\r\n\r\n```sf-validation\r\n{\"schema\":\"sf-validation/1\",\"exitCode\":1.0}\r\n```\r\n";
+        let summary = scan_validation_summary(source);
+        assert_eq!(summary.records, 2);
+        assert_eq!(summary.passed, 0);
+        assert_eq!(summary.failed, 0);
+        assert_eq!(summary.unverified, 2);
     }
 
     #[test]

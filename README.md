@@ -10,6 +10,7 @@
 - 内置 Git 面板与冲突解决、本地/远程终端、文献库、术语表和 AI 助手（可选）
 - 工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名）与文档体检 2.0（长列表分批 + 复制 JSON / CSV）
 - 性能 HUD 2.0（长帧首因归因 + 会话基线 JSON）、命令面板 2.0（固定 / 最近 / 别名 + 插件命令）、设置「能力清单」本地插件注册表（v1.45.0）；PDF 预览支持 Ctrl+滚轮缩放与页内/外部链接跳转（v1.45.2）
+- 验证记录结构化（终端「插入验证记录」带退出码 / 工具 / 耗时 `sf-validation/1` 元数据围栏）、只读文档结构 JSON（`SF.doc.structure()`，`sf-doc-structure/1`）与文档体检「术语/信号名一致性」规则（v1.46.0）
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
@@ -24,15 +25,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.45.2
+### 获取 v1.46.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.45.2>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.45.2>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.46.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.46.0>
 - 发布资产：
-  - `TechWriter_1.45.2_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.45.2_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.45.2.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.45.2 发布说明](docs/reports/2026-12-22-1.45.2-发布说明.md)
+  - `TechWriter_1.46.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.46.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.46.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.46.0 发布说明](docs/reports/2026-12-23-1.46.0-发布说明.md)（产物与 SHA256 由构建发布阶段实测回填）
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -196,6 +197,7 @@ flowchart TB
 - 终端输出与配色跟随主题（xterm 256 色）
 - 支持鼠标点击与 TUI 应用（vim / htop / mc 等）的鼠标事件
 - 右键菜单可把当前终端最近 N 行（默认 40，可调 1–200）按「`### 时间 · 标签` + `text` 围栏」插入到当前文档的「验证记录」小节
+- 右键菜单第二项「插入验证记录（带元数据）」（v1.46.0）：弹窗填写退出码（仅整数）、工具、工具版本、耗时 ms，在「`### 时间 · 标签` + `text` 围栏」之后追加一行 `sf-validation` 元数据围栏（`schema: 'sf-validation/1'`，10 键）；状态由退出码派生（`0` → `passed`、非 0 整数 → `failed`、留空或非整数 → `unverified`）；取消不注入，既有「插入验证记录」行为不变
 - 面板拖动 / 缩放期间延迟重排，避免高频 `fit` 导致 WebView2 黑屏
 
 <p align="center">
@@ -353,6 +355,37 @@ flowchart LR
 - `SF.plugins` 提供 `register / list / setEnabled / commands / manifest`（`API_VERSION = '1'`）；只做**本地注册**，不做插件市场与远程安装；启停状态保存本机设置 `sf-desk-plugins`
 - 既有 17 个面板行（`.ability-row`）与 `SF.dock.abilityAudit()` 能力审计口径不变，插件行独立使用 `.plugin-row`
 
+## 验证记录、文档结构 JSON 与术语一致性（v1.46.0）
+
+### 验证记录结构化（`sf-validation/1`）
+
+- 终端右键「插入验证记录（带元数据）」弹 4 项输入对话框：退出码（只接受整数，字符串 / 小数 / 留空记 `null`）、工具（trim，空串 → `null`，超 80 字符截断）、工具版本（同上）、耗时 ms（有限且 ≥0 的数，允许小数）；在既有 `### YYYY-MM-DD HH:MM · 标签` + `text` 围栏之后追加 1 行 `sf-validation` 元数据围栏，JSON 单行、10 键按序 `schema, timestamp, label, shell, lines, tool, toolVersion, exitCode, durationMs, status`
+- `status` 一律由 `exitCode` 派生：`0` → `passed`、非 0 整数 → `failed`、`null` → `unverified`（写入与解析都重算，不采信 JSON 里自带的 `status`）；无终端时提示「请先打开终端」且不注入，取消不改正文
+- 解析：`SF.validation.parse(md)` 与 `SF.markdown.parseValidationRecords(md)` 同源、纯函数（不访问 DOM / localStorage、不写文件、不改输入、不抛）；旧式「标题 + `text` 围栏」记录仍被识别为 `legacy`（`status: 'unverified'`、`metaLine: 0`）；嵌套围栏、坏 JSON、错 schema、空围栏均忽略
+- 交付 HTML 同目录的 `.manifest.json` 追加 `validation` 摘要（`records` / `passed` / `failed` / `unverified` / `latest`）：只统计顶层 `sf-validation` 围栏的有效记录，`exitCode` 为 JSON 整数时按值归类，`latest` 取最大非空 `timestamp`（无则 `null`），`records == 0` 时整段省略；既有 manifest 键与原值口径不变
+
+```mermaid
+flowchart LR
+  T["终端右键「插入验证记录（带元数据）」"] --> D["元数据对话框<br/>退出码 · 工具 · 工具版本 · 耗时 ms"]
+  D --> B["validationRecordBlock()<br/>heading + text 围栏 + sf-validation 围栏"]
+  B --> P["parseValidationRecords()<br/>status 由 exitCode 重算 · legacy 兼容"]
+  P --> S["SF.doc.structure()<br/>sf-doc-structure/1 只读 JSON"]
+  P --> M[".manifest.json<br/>validation 摘要：records / passed / failed / unverified / latest"]
+  S --> C["编辑菜单「复制文档结构 JSON」"]
+```
+
+### 只读文档结构 JSON（`sf-doc-structure/1`）
+
+- 编辑菜单「复制文档结构 JSON」（命令面板可检索，id `doc-structure-copy`）；接口 `SF.doc = { schema: 'sf-doc-structure/1', structure(), copyStructure() }`，无文档时 toast「请先打开一份 Markdown 文档」且不复制
+- 顶层 10 键 `schema, schemaVersion, generatedAt, file, title, stats, headings, codeBlocks, records, images`；`stats` 6 键（`lines` / `chars` 按 Unicode 标量 / `headings` / `codeBlocks` / `records` / `images`）
+- `headings` 只计围栏外 ATX 标题（`level` / `text` / 1 基 `line`）；`codeBlocks` 记录 `lang` / `fence` / `line` / `endLine` / `closed`（`sf-validation` 围栏也计入）；`records` 直接复用 `parseValidationRecords`；`images` 只计围栏外行内图片；纯函数、只读、O(n) 单次行扫描，不写文件、不写 `localStorage`
+
+### 术语 / 信号名一致性体检
+
+- 编辑菜单「术语/信号名规则…」（id `term-rules-edit`）打开 JSON 编辑模态，规则存 `SF.settings` 的 `sf-desk-term-rules` 子键（`schemaVersion` / `flagWords` / `ignoreWords` / `ignoreRegExpList` / `ignoreCase`），经 `SF.termRules.get / set / edit` 读写；非法规则 toast 且不写，坏 JSON 回退空规则不抛
+- `flagWords` 条目 `from: to`（按第一个冒号拆分，兼容全角；含 ASCII 字母数字时加词边界）；术语大小写按术语 `en` / `name` 忽略大小写找同形词（要求匹配 `^[A-Za-z][A-Za-z0-9_-]*$` 且长度 ≥ 2）；`ignoreWords` 精确跳过、`ignoreRegExpList` 覆盖区间跳过
+- 只建议、不自动改正文；跳过围栏内行与行内代码，按行去重，单组上限 200 条；有规则且命中时文档体检追加第 9 组 `consistency`（「术语/信号名一致性」），无规则 / 无命中时仍为 6 组
+
 ## 典型工作流
 
 ```mermaid
@@ -370,6 +403,7 @@ flowchart LR
 4. **跨文档知识管理**：用 `[[n:id]]` 静态锚点与 `[[d:id]]` 笔记节点连接设计说明、验证计划、寄存器手册 → 图谱面板查看跨文档关系
 5. **跨文档定位与评审收口（v1.44.0）**：`Ctrl+Shift+F` 工作区全文检索定位到文件与行 → 修改保存 → 右键「文档体检」看 8 类问题（「显示更多」展开长列表）→「复制 JSON / CSV」交给脚本或评审记录 → Git 面板提交
 6. **性能归因与扩展（v1.45.0）**：大文档卡顿 → HUD 看 `· 首因 <task> <ms>ms` → 点「基线」复制会话 JSON 留证 → 命令面板固定常用命令 / 设别名 → 设置「能力清单」查看并启停本地注册插件 → 在 linked worktree 里导出 HTML，`.manifest.json` 的 `git.commit` 不再丢失
+7. **验证记录与结构留证（v1.46.0）**：终端右键「插入验证记录（带元数据）」写退出码 / 工具 / 耗时 → 记录带 `sf-validation/1` 元数据围栏 → 导出 HTML 时 `.manifest.json` 的 `validation` 汇总 passed / failed / unverified → 编辑菜单「复制文档结构 JSON」交给脚本 → 编辑菜单「术语/信号名规则…」维护禁用词与术语大小写 → 文档体检新增「术语/信号名一致性」组
 
 ## 快捷键
 
@@ -408,10 +442,13 @@ flowchart LR
 - 命令面板的固定 / 最近 / 别名保存在本机 `sf-desk-settings`（`sf-desk-cmd-pins` / `sf-desk-cmd-recent` / `sf-desk-cmd-aliases`），`SF.settings` 不可用时降级为内存态
 - 本地插件注册表 `SF.plugins` 只接受本机 `register()` 注册（无远程安装 / 插件市场）；`apiVersion` 仅 `'1'`；描述符校验失败返回 `null` 且不部分注册；清单 `manifest()` 为 `schema: 'sf-plugins/1'`
 - 导出 HTML 同目录的 `.manifest.json` 在 linked worktree 下按 `commondir` 从 common dir 读取 HEAD 引用（松散引用 / `packed-refs`），`git.commit` 不再为 `null`；无 `commondir` 或读取失败时回退原路径
+- 验证记录的 `status` 只由 `exitCode` 派生，手写 JSON 里自带的 `status` 不采信；旧式纯 `text` 记录解析为 `legacy` / `unverified`；`durationMs` 非有限或负数记 `null`（v1.46.0）
+- `.manifest.json` 的 `validation` 摘要只统计顶层 `sf-validation` 围栏，`records == 0` 时整段省略；源缺失 / 超 16 MB / 非法 UTF-8 时 `validation` 与 `sourceStats` 均省略（非法 UTF-8 时 `source.sha256` 仍按原始字节计算，按规格 R-1.46.0-001）；手写浮点整数值（如 `2.0`）后端按浮点记为 `unverified`（R-1.46.0-002 备案，正常写入路径不产生）（v1.46.0）
+- 术语一致性体检只做词表规则级检查（不做 HDL 信号解析级一致性），只建议不自动改正文；规则存 `sf-desk-term-rules` 子键，坏 JSON / 坏正则忽略且不抛；文档结构 JSON 为只读，不写文件、不写 `localStorage`（v1.46.0）
 
 ## 版本与反馈
 
-当前版本 **v1.45.2**：修复 PDF 预览无法 Ctrl+滚轮缩放、页内跳转标签点击无反应的问题（缩放保持鼠标锚点；页内目标与 `http(s)` / `mailto` 外链均可跳转）；同时包含 v1.45.1 的性能 HUD 停靠布局右下角悬浮修复，以及 v1.45.0 的性能 HUD 2.0（7 个渲染调度任务的长帧首因归因 + 「基线」会话 JSON 复制）、命令面板 2.0（固定 / 最近 / 别名 + `run(id)` 统一调用口 + 插件命令源）、能力清单 2.0 与本地插件注册表 `SF.plugins`、linked worktree 导出清单 `git.commit` 修复。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.46.0**：验证记录结构化（终端「插入验证记录（带元数据）」写 `sf-validation/1` 元数据围栏，解析器兼容旧式记录并按 `exitCode` 重算状态）、只读文档结构 JSON（编辑菜单「复制文档结构 JSON」/ `SF.doc.structure()`，`sf-doc-structure/1`）、术语 / 信号名一致性体检（`sf-desk-term-rules` 规则 + 文档体检第 9 组 `consistency`），以及交付 `.manifest.json` 追加 `validation` 摘要（`records` / `passed` / `failed` / `unverified` / `latest`，无记录省略）；同时包含 v1.45.2 的 PDF 预览 Ctrl+滚轮缩放与页内 / 外链跳转修复、v1.45.1 的 HUD 停靠布局悬浮修复，以及 v1.45.0 的性能 HUD 2.0、命令面板 2.0、能力清单 2.0 与本地插件注册表 `SF.plugins`、linked worktree 导出清单 `git.commit` 修复。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
