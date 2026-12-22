@@ -121,3 +121,22 @@ Get-Item dist\TechWriter_1.46.0_x64-setup.exe, dist\TechWriter_1.46.0_x64-portab
 ```
 
 回填清单（t7 已完成）：§5 表格体积 / SHA256 → `dist/SHA256SUMS-v1.46.0.txt` → `dist/RELEASE_NOTES_v1.46.0.md` 副本 → 本文件 §5；随后 tag `v1.46.0`、GitHub Release（3 项资产，见 §6）、Gitee Release 与下载页（ops）。
+
+## 6. 发布记录
+
+- 状态：构建、三资产实测回填、tag 推送、GitHub Release 与 Gitee Release 均已完成（2026-12-23）；两端 Release 正文已用本文件最终版刷新，下载页 `site/index.html`、`site/releases.json` 由 ops 更新（本提交不触碰）。
+- 提交与 tag：
+  - 流水线提交：`e270f02`（`chore(cycle): 1.46.0 每日流水线（调研/需求/前端/后端/测试/发布）`，含 t1–t6 产出）
+  - 构建产物回填提交：`d9e016d`（`chore(release): 1.46.0 构建产物回填与发布说明`，仅 `dist/RELEASE_NOTES_v1.46.0.md`、`dist/SHA256SUMS-v1.46.0.txt` 与 `docs/reports/2026-12-23-1.46.0-发布说明.md`）
+  - 发布记录回填：本文件所在提交（`docs(release): 1.46.0 发布记录回填`）
+  - tag `v1.46.0` 指向 `d9e016dc602204fd8fc0908f91df6ca429d2c85c`，已推送 GitHub（`origin`）与 Gitee（经 HTTPS 私人令牌），两端 `git ls-remote` 一致。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.46.0>，标题 `TechWriter v1.46.0`，发布时间 2026-12-22T18:28:20Z（北京时间 2026-12-23 02:28:20），非草稿 / 非预发布；`gh release view v1.46.0 --json assets` 核对 3 项资产 `state=uploaded`，size 与 digest 与本地一致：
+  - `TechWriter_1.46.0_x64-setup.exe`：96,919,052 B（sha256 `d9bdf258163158b206872ad10f6da6c93900b8f7c0e869d7ce40f232216d97e9`）
+  - `TechWriter_1.46.0_x64-portable.zip`：81,610,822 B（sha256 `57e66ff62a24aaf46c924b93fb3090a9a0ff6ba8b371fae3606b540f6b18a023`）
+  - `SHA256SUMS-v1.46.0.txt`：317 B（sha256 `3ff90d83f358c146221161c68a531ef26ca3e23f5c24dacf3941037084167dd9`）
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.46.0>，release id `1497327`，标题 `TechWriter v1.46.0`，创建时间 2026-12-23T02:29:24+08:00，正文与本文件同文（创建后经 PATCH 回填为最终版）；附件 3 项（`GET /releases/1497327/attach_files` 核对，合计 178,530,191 B）：
+  - `TechWriter_1.46.0_x64-setup.exe`：id `4293367`，96,919,052 B
+  - `TechWriter_1.46.0_x64-portable.zip`：id `4293368`，81,610,822 B
+  - `SHA256SUMS-v1.46.0.txt`：id `4293369`，317 B
+- Gitee 配额处理记录：上传前该仓库 10 个 Release 附件合计 989,380,217 B；为容纳新附件（178,530,191 B）归档（DELETE）了 v1.42.0 的安装版附件（id `4137272`，96,843,209 B），保留 `SHA256SUMS-v1.42.0.txt`（id `4137263`，312 B）；归档后合计 892,537,008 B；上传 v1.46.0 后合计 1,071,067,199 B（Gitee 单仓库附件上限 1 GiB = 1,073,741,824 B，余量 2,674,625 B）。未归档 v1.46.0 及其校验清单。
+- 三级证据（对照 1.45.0 / 1.45.2）：release 构建本次执行并记录于 §3；真机 e2e、全量 `cargo test`、debug 构建、30 分钟 HUD 会话本轮未执行，如实保留。
