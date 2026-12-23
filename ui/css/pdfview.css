@@ -164,28 +164,27 @@ body.kind-pdf #viewer-pane .viewer-bar {
 }
 
 .pdfv-pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0 0 8px;
+  /* 页壳虚拟化：.pdfv-pages 只负责撑出全文档可滚动高度（由 JS 设置 height），
+     子页壳绝对定位在各自 top/left 上；DOM 中仅挂载视口附近的少量页壳。
+     滚动位置通过 scrollTop 与逻辑位置 1:1 映射（无 transform 中间层）。 */
+  position: relative;
+  display: block;
+  min-height: 100%;
   /* 全文档共用一个缩放比例：缩放/适应宽度时只改这个变量（一次样式写入），
      不再逐页写 width/height，避免巨型 PDF 在上千个页壳上做 O(页数) 重排。 */
   --pdfv-scale: 1;
 }
 
 .pdfv-page {
-  position: relative;
-  flex: 0 0 auto;
+  position: absolute;
+  left: 0;
+  top: 0;
   width: calc(var(--pdfv-base-w, 612px) * var(--pdfv-scale, 1));
   height: calc(var(--pdfv-base-h, 792px) * var(--pdfv-scale, 1));
-  margin: 0 auto 8px;
+  margin: 0;
   background: #fff;
   box-shadow: 0 1px 4px var(--shadow);
   overflow: hidden;
-}
-
-.pdfv-page:last-child {
-  margin-bottom: 0;
 }
 
 .pdfv-canvas {
@@ -199,8 +198,8 @@ body.kind-pdf #viewer-pane .viewer-bar {
   background: #fff;
 }
 
-/* pdf.js 文本层：透明文字叠在 canvas 上，负责选择与命中高亮。
-   位置/字号由 renderTextLayer 写入每个 span 的内联样式。 */
+/* 文本层：透明文字叠在 canvas 上，负责选择与命中高亮。
+   位置/字号由 pdfview.js 的 buildTextLayer 按 MuPDF 结构化文本行写入。 */
 .pdf-viewer .textLayer {
   position: absolute;
   inset: 0;

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-/* PDF 查看器回归（jsdom + 假 pdfjsLib，不读真实 PDF）：
+/* PDF 查看器回归（jsdom + 假 MuPDF 引擎适配层，不读真实 PDF）：
    覆盖：页内链接注解层（命名目标 / 显式目标 / FitH / Fit / 外链回调 / 键盘 Enter）、
         Ctrl+滚轮缩放（只缩放 PDF 自身、以鼠标为锚点、非 Ctrl 不拦截、无限缩放）、
         缩放流畅度（旧位图拉伸过渡 + 停止后重建 + 位图上限）、
         跳转回撤（按钮 / Alt+← / 缩放与滚动恢复 / 栈深 100）、
-        巨型 PDF 下拖拽面板/拉伸窗口时的尺寸变化合帧（不逐帧重排全部页壳）、销毁后解绑。
+        巨型 PDF 下拖拽面板/拉伸窗口时的尺寸变化合帧（不逐帧重排全部页壳）、
+        页壳虚拟化（1200 页只挂载视口附近少量页壳，总高度与定位由几何缓存给出）、
+        缩放双缓冲与位图缓存、销毁后解绑。
    用法：node tools/test-pdfview.js（需要 jsdom） */
 'use strict';
 const fs = require('fs');
@@ -14,6 +16,8 @@ const { JSDOM } = require('jsdom');
 
 const root = path.resolve(__dirname, '..');
 const VIEW_JS = path.join(root, 'ui/js/pdfview.js');
+const ENGINE_JS = path.join(root, 'ui/js/pdfmupdf.js');
+const INDEX_HTML = path.join(root, 'ui/index.html');
 const VIEW_CSS = path.join(root, 'ui/css/pdfview.css');
 const APP_JS = path.join(root, 'ui/js/app.js');
 
@@ -78,14 +82,8 @@ function harness(options) {
     configurable: true,
     get: function () {
       if (!(this.classList && this.classList.contains('pdfv-page'))) return 0;
-      var parent = this.parentNode;
-      var top = 0;
-      for (var i = 0; i < parent.children.length; i += 1) {
-        var child = parent.children[i];
-        if (child === this) return top;
-        top += pageMetrics(child).height + MARGIN;
-      }
-      return 0;
+      var px = parseFloat(this.style.top);
+      return isFinite(px) ? px : 0;
     }
   });
   Object.defineProperty(win.HTMLElement.prototype, 'offsetLeft', {
@@ -133,7 +131,10 @@ function harness(options) {
         }
         return { promise: Promise.resolve(), cancel: function () {} };
       },
-      getTextContent: function () { return Promise.resolve({ items: [], styles: {} }); }
+      getTextContent: function () {
+        var items = (options.textByPage && options.textByPage[n]) || [];
+        return Promise.resolve({ items: items, styles: {} });
+      }
     };
   });
   const fakeDoc = {
@@ -143,12 +144,12 @@ function harness(options) {
     getPageIndex: function (ref) { return Promise.resolve((ref && ref.num ? ref.num : 1) - 1); },
     getOutline: function () { return Promise.resolve([]); }
   };
-  const lib = {
-    GlobalWorkerOptions: { workerSrc: '' },
-    getDocument: function () { return { promise: Promise.resolve(fakeDoc), destroy: function () {} }; },
-    renderTextLayer: function () { return { promise: Promise.resolve(), cancel: function () {} }; }
+  const engine = {
+    open: function () {
+      return { promise: Promise.resolve(fakeDoc), destroy: function () {} };
+    }
   };
-  win.pdfjsLib = lib;
+  win.SF.pdfMuPdf = engine;
   win.eval(fs.readFileSync(VIEW_JS, 'utf8'));
 
   const inst = win.SF.pdf.create(win.document.getElementById('host'), {
@@ -163,25 +164,37 @@ function harness(options) {
   var left = 0;
   var clientW = CLIENT_W;
   function maxTop() { return Math.max(0, scroller.scrollHeight - CLIENT_H); }
-  function maxLeft() { return Math.max(0, scroller.scrollWidth - clientW); }
+  function pagesElRef() { return scroller.querySelector('.pdfv-pages'); }
+  function currentScale() {
+    var el = pagesElRef();
+    var s = el && el.style ? parseFloat(el.style.getPropertyValue('--pdfv-scale')) : NaN;
+    return isFinite(s) && s > 0 ? s : 1;
+  }
+  function maxLeft() {
+    var w = clientW;
+    var els = scroller.querySelectorAll('.pdfv-page');
+    for (var i = 0; i < els.length; i += 1) {
+      var m = pageMetrics(els[i]);
+      if (m.width > w) w = m.width;
+    }
+    if (els.length === 0) w = Math.max(w, PAGE_W * currentScale());
+    return Math.max(0, w - clientW);
+  }
   Object.defineProperty(scroller, 'clientWidth', { configurable: true, get: function () { return clientW; } });
   Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: function () { return CLIENT_H; } });
   Object.defineProperty(scroller, 'scrollWidth', {
     configurable: true,
     get: function () {
-      var w = clientW;
-      var els = scroller.querySelectorAll('.pdfv-page');
-      for (var i = 0; i < els.length; i += 1) w = Math.max(w, pageMetrics(els[i]).width);
-      return w;
+      return maxLeft() + clientW;
     }
   });
   Object.defineProperty(scroller, 'scrollHeight', {
     configurable: true,
     get: function () {
-      var h = PAD;
-      var els = scroller.querySelectorAll('.pdfv-page');
-      for (var i = 0; i < els.length; i += 1) h += pageMetrics(els[i]).height + MARGIN;
-      return h;
+      /* 页壳虚拟化后页壳只在视口附近挂载，总高度由 .pdfv-pages 的 style.height（几何缓存）给出。 */
+      var el = pagesElRef();
+      var h = el && el.style ? parseFloat(el.style.height) : NaN;
+      return isFinite(h) && h > 0 ? h : PAD;
     }
   });
   Object.defineProperty(scroller, 'scrollTop', {
@@ -258,6 +271,12 @@ check('静态接线：pdfview.css 链接层样式、app.js 外链回调', async 
     'canvas 应铺满页壳，缩放时随页壳自动拉伸');
   const view = fs.readFileSync(VIEW_JS, 'utf8');
   assert.ok(view.indexOf('new IntersectionObserver') < 0, '不再用 IntersectionObserver 观察全部页壳');
+  const indexHtml = fs.readFileSync(INDEX_HTML, 'utf8');
+  assert.ok(indexHtml.indexOf('js/pdfmupdf.js') >= 0, 'index.html 应引入 MuPDF 适配层');
+  assert.ok(indexHtml.indexOf('vendor/pdfjs/pdf.min.js') < 0, 'index.html 不应再加载 pdf.js');
+  const engine = fs.readFileSync(ENGINE_JS, 'utf8');
+  assert.ok(engine.indexOf("vendor/mupdf/mupdf.js") >= 0, '适配层应动态加载本地 vendor/mupdf/mupdf.js');
+  assert.ok(engine.indexOf('pdfMuPdf') >= 0, '适配层应暴露 SF.pdfMuPdf');
   const app = fs.readFileSync(APP_JS, 'utf8');
   assert.ok(app.indexOf('onOpenUrl: openExternalUrl') >= 0, 'app.js 应把外链交给 openExternalUrl');
 });
@@ -269,7 +288,7 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
 
   assert.strictEqual(h.inst.getPage(), 1);
   assert.strictEqual(zoomText(h), '133%', '初始应适应宽度 798/600 = 1.33');
-  assert.strictEqual(h.doc.querySelectorAll('.pdfv-page').length, 3);
+  assert.ok(h.doc.querySelectorAll('.pdfv-page').length <= 2, '页壳虚拟化：只挂载视口附近页壳');
   const p1 = pageEl(h, 1);
   const links = p1.querySelectorAll('.pdfv-link');
   assert.strictEqual(links.length, 3, '第 1 页应铺出 3 个链接热区（Widget 与危险协议被跳过）');
@@ -325,6 +344,8 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
   assert.ok(Math.abs(h.scroller.scrollTop - expectFitH) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + expectFitH);
 
   /* 2.5 第 3 页的 Fit 链接 → 第 1 页顶部 */
+  h.inst.goToPage(3);
+  await h.settle();
   const fit = pageEl(h, 3).querySelector('.pdfv-link');
   assert.ok(fit, '跳到第 3 页后其链接层应渲染');
   assert.strictEqual(h.fireClick(fit), false);
@@ -565,7 +586,10 @@ check('巨型 PDF：拖面板/拉伸窗口期间不逐帧重排，松手后一�
   await h.settle();
   const pagesEl = h.doc.querySelector('.pdfv-pages');
   const shells = h.doc.querySelectorAll('.pdfv-page');
-  assert.strictEqual(shells.length, 1200);
+  assert.ok(shells.length > 0 && shells.length <= 4,
+    '页壳虚拟化：1200 页只挂载视口附近少量页壳，实际挂载 ' + shells.length);
+  assert.ok(parseFloat(pagesEl.style.height) >= 1200 * (PAGE_H * 1.33 + MARGIN),
+    '总滚动高度仍应覆盖全部 1200 页，实际 ' + pagesEl.style.height);
   assert.strictEqual(pagesEl.style.getPropertyValue('--pdfv-scale'), '1.33');
   for (let i = 0; i < shells.length; i += 1) {
     assert.ok(!shells[i].style.width && !shells[i].style.height, '页壳不应逐个写内联宽高');
@@ -700,10 +724,59 @@ check('远距离跳转与位图缓存上限：几何缓存定位、目标页优�
   assert.ok(Math.abs(h.scroller.scrollTop - expectedTop) < 0.001,
     '跳转应直接用几何缓存定位到第 30 页顶部，实际 ' + h.scroller.scrollTop + ' 期望 ' + expectedTop);
   assert.ok(pageEl(h, 30).querySelector('canvas.pdfv-canvas'), '目标页应被渲染');
-  assert.ok(!pageEl(h, 1).querySelector('canvas.pdfv-canvas'), '离开窗口的远处旧页位图应释放');
+  const firstNow = pageEl(h, 1);
+  assert.ok(!firstNow || !firstNow.querySelector('canvas.pdfv-canvas'), '离开窗口的远处旧页位图应释放');
+  assert.ok(!firstNow, '离开视口窗口的页壳应被卸载');
   const canvases = h.doc.querySelectorAll('canvas.pdfv-canvas').length;
   assert.ok(canvases <= 4, '应只保留目标页附近位图，实际 ' + canvases);
   assert.ok(h.renderCalls.length - callsBefore <= 4, '跳转只应渲染目标页附近，实际新增 ' + (h.renderCalls.length - callsBefore) + ' 次');
+  h.inst.destroy();
+});
+
+check('搜索远跳：卸载页的命中自动挂载页壳、滚动定位并高亮', async function () {
+  const items = [{ str: 'needle found here', hasEOL: true, fontSize: 12, left: 50, top: 300, width: 100, height: 20 }];
+  const h = harness({ numPages: 200, textByPage: { 150: items } });
+  await h.settle();
+  let res = { count: 0 };
+  for (let i = 0; i < 120 && !res.count; i += 1) {
+    res = h.inst.search('needle');
+    if (!res.count) await wait(20);
+  }
+  assert.strictEqual(res.count, 1, '应找到 1 个命中（文本预取完成后）');
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 150, '应定位到第 150 页');
+  const target = pageEl(h, 150);
+  assert.ok(target, '目标页壳应被挂载进 DOM');
+  assert.ok(target.querySelector('.pdf-hit'), '命中应被高亮');
+  const targetTop = 149 * (PAGE_H * h.inst.getScale() + MARGIN) + 300 * h.inst.getScale() - 120;
+  assert.ok(Math.abs(h.scroller.scrollTop - targetTop) < 2,
+    '应滚到命中行附近：scrollTop=' + h.scroller.scrollTop + ' 期望 ' + targetTop);
+  h.inst.destroy();
+});
+
+check('放大后搜索命中横向定位：按行内字符比例把命中带进视野', async function () {
+  const lineText = 'prefix prefix needle tail';
+  const items = [{ str: lineText, hasEOL: true, fontSize: 12, left: 50, top: 300, width: 300, height: 20 }];
+  const h = harness({ numPages: 200, textByPage: { 150: items } });
+  await h.settle();
+  h.fireWheel(pageEl(h, 1), { deltaY: -100, ctrlKey: true, clientX: 0, clientY: 0 });
+  await h.settle();
+  const scale = h.inst.getScale();
+  assert.strictEqual(zoomText(h), '153%', '应先放大到 153%');
+  assert.ok(scale > 1.5, '缩放比例应大于 1.5');
+  let res = { count: 0 };
+  for (let i = 0; i < 120 && !res.count; i += 1) {
+    res = h.inst.search('needle');
+    if (!res.count) await wait(20);
+  }
+  assert.strictEqual(res.count, 1, '应找到 1 个命中');
+  await h.settle();
+  const frac = lineText.indexOf('needle') / lineText.length;
+  const leftBase = 50 + frac * 300;
+  const expected = Math.min(600 * scale - 800, Math.max(0, leftBase * scale - 120));
+  assert.ok(expected > 0, '前置：153% 下页宽超出视口');
+  assert.ok(Math.abs(h.scroller.scrollLeft - expected) < 2,
+    '放大后应横向滚动到命中附近：scrollLeft=' + h.scroller.scrollLeft + ' 期望 ' + expected);
   h.inst.destroy();
 });
 

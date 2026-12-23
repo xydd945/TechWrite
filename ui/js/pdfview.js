@@ -1,18 +1,24 @@
-/* TechWriter — pdf.js 自绘 PDF 查看器。
+/* TechWriter — MuPDF (WASM) 自绘 PDF 查看器。
  *
  * 为什么不用 Chromium 内嵌 <iframe> 阅读器：Tauri 的 asset 协议不提供 Range
  * 响应，内嵌阅读器会白屏；而且 iframe 内部不可编程，应用里的查找组件拿不到
- * 全文。这里用 pdf.js 自己画 canvas + 文本层：
- *   - 页面按视口懒渲染（滚动时二分定位可视页，前后各预渲染约 800px），
- *     页数多时不会一次性画完所有页，也不在每帧遍历全部页壳；
- *   - 文本层用 pdfjsLib.renderTextLayer 摆放透明 span，搜索在页文本字符串上
+ * 全文。这里用 MuPDF WASM 引擎（ui/js/pdfmupdf.js 适配层）自己画 canvas + 文本层：
+ *   - 页壳虚拟化：.pdfv-pages 里只挂视口附近 ±PREFETCH_PER_SIDE 个页壳，
+ *     其余页壳不进入 DOM；滚动/缩放只更新这几个节点，巨型 PDF 不再因
+ *     成百上千个页壳的样式重算而掉帧或黑屏；
+ *   - 滚动坐标映射：逻辑内容高度超过浏览器布局上限（MAX_LAYOUT_HEIGHT）时，
+ *     把滚动条线性映射到逻辑位置并按需重定位已挂载页壳，极端缩放（最高
+ *     100000%）下跳转/拖动滚动条仍能到达任意页；
+ *   - 位图双缓冲：缩放时旧 canvas 以 CSS 拉伸保留在 DOM 中（不白屏），
+ *     连续滚轮只改一个 CSS 变量，停下 ZOOM_RERENDER_DELAY 后才按最终比例
+ *     重渲并原子替换；每页 canvas 有数量 + 像素双重 LRU 上限；
+ *   - 文本层：MuPDF structured text 按行生成透明 span，搜索在页文本字符串上
  *     做匹配，命中后把对应 span 的局部文字包进 .pdf-hit，滚动到眼前；
- *   - canvas 按 devicePixelRatio 放大，CSS 尺寸仍用逻辑像素，HiDPI 不糊。
  *   - 跳转历史：页内链接 / 书签 / 页码 / 查找命中在跳转前记录视图（页码 + 滚动位置 + 缩放），
  *     最多保留 HISTORY_LIMIT 步；工具栏 ↶ 或 Alt+← 回撤到上一个视图。
  *
  * 本文件是 classic script（无模块/无打包器），只通过 window.SF.pdf 暴露
- * create()。pdfjsLib 由 vendor/pdfjs/pdf.min.js 提供。
+ * create()。MuPDF 引擎由 ui/js/pdfmupdf.js 动态 import vendor/mupdf/ 提供。
  *
  * 异步搜索约定：文本提取在文档打开后后台预取；若 search() 调用时还没提取完，
  * 先同步返回 {count:0, index:-1}，提取完成后自动补算，并通过实例上的
@@ -24,24 +30,6 @@ window.SF.pdf = (function () {
   /* 页面两侧留白：只留 2px 给阴影，视觉上等于贴边。原来写死 48，暗色下就是一圈很厚的外框。 */
   var PDF_GUTTER = 2;
   'use strict';
-
-  /* 资源基准目录：取本脚本自身地址里的 ui/ 目录，而不是页面目录。
-     这样测试页放在仓库外层 .tmp-build/ 时也能定位到 ui/vendor/pdfjs/。 */
-  var APP_BASE = (function () {
-    try {
-      var src = document.currentScript && document.currentScript.src;
-      if (src) {
-        var m = /^(.*\/)js\/[^/]*$/.exec(src);
-        if (m) return m[1];
-        return src.replace(/[^/]*$/, '');
-      }
-    } catch (err) { /* 忽略：退回文档目录 */ }
-    return document.baseURI;
-  })();
-
-  var WORKER_REL = 'vendor/pdfjs/pdf.worker.min.js';
-  var CMAP_REL = 'vendor/pdfjs/cmaps/';
-  var FONT_REL = 'vendor/pdfjs/standard_fonts/';
 
   /* 缩放不再使用 25%–400% 的硬限制：交互上可自由缩放，仅保留极端安全边界
      （0.1%–100000%），防止 CSS 像素尺寸溢出与浮点退化。 */
@@ -77,13 +65,10 @@ window.SF.pdf = (function () {
   var RENDER_CONCURRENCY = 2;
   /* .pdfv-pages 底部 padding（与 pdfview.css 保持一致）。 */
   var PAD = 8;
-
-  var WORKER_SETUP = null;
-  var WORKER_BLOB = '';
-
-  function vendorUrl(rel) {
-    try { return new URL(rel, APP_BASE).href; } catch (err) { return APP_BASE + rel; }
-  }
+  /* 虚拟滚动上限：逻辑内容总高超过该值时，滚动容器高度固定为
+     MAX_LAYOUT_HEIGHT + clientHeight，把 scrollTop 线性映射到逻辑位置，
+     避免超出 Chromium 约 33,554,432px 的元素高度上限后无法滚到后面的页。 */
+  var MAX_LAYOUT_HEIGHT = 8000000;
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
   function h(tag, cls, text) {
     var el = document.createElement(tag);
@@ -127,36 +112,6 @@ window.SF.pdf = (function () {
       }, timeoutMs || 3000);
       xhr.send();
     });
-  }
-
-  /* pdf.js worker 选址：
-     - 正常 Web/asset 协议：workerSrc 指向 ui/vendor/pdfjs 下的真实文件；
-     - file://：Chromium 的 fetch(file://) 会挂起，new Worker(file://) 也不可用；
-       改用 XHR 读 worker 脚本（--allow-file-access-from-files 下可读）包成 blob；
-       若 XHR 也失败，就交给 pdf.js 的 fake worker（它用 <script> 加载同一地址）。 */
-  function setupWorker() {
-    if (WORKER_SETUP) return WORKER_SETUP;
-    WORKER_SETUP = new Promise(function (resolve) {
-      var lib = window.pdfjsLib;
-      if (!lib) { resolve(); return; }
-      var src = vendorUrl(WORKER_REL);
-      if (location.protocol !== 'file:') {
-        lib.GlobalWorkerOptions.workerSrc = src;
-        resolve();
-        return;
-      }
-      readBytesXHR(src).then(function (buffer) {
-        if (!WORKER_BLOB) {
-          WORKER_BLOB = URL.createObjectURL(new Blob([buffer], { type: 'text/javascript' }));
-        }
-        lib.GlobalWorkerOptions.workerSrc = WORKER_BLOB;
-        resolve();
-      }).catch(function () {
-        lib.GlobalWorkerOptions.workerSrc = src;
-        resolve();
-      });
-    });
-    return WORKER_SETUP;
   }
 
   function create(container, opts) {
@@ -273,6 +228,11 @@ window.SF.pdf = (function () {
       resizeDirty: false,
       geoPrefix: [],
       geoMaxBaseW: 0,
+      geoMaxBaseH: 0,
+      virtualMaxScroll: 0,
+      mountedFrom: -1,
+      mountedTo: -1,
+      shellPool: [],
       renderQueue: [],
       runningRender: null,
       prefetchWaiters: [],
@@ -391,10 +351,14 @@ window.SF.pdf = (function () {
       else zoomLabel.textContent = (Math.round(pct * 100) / 100) + '%';
     }
 
+    /* 页壳虚拟化：只为每页创建（但不挂载）一个页壳节点与状态对象，
+       真正进入 DOM 的只有视口窗口 ± PREFETCH_PER_SIDE 的那几页。
+       1200 页文档也只会有几个 .pdfv-page 参与样式计算与布局。 */
     function buildPageShells() {
       pagesEl.innerHTML = '';
       state.pageStates = [];
-      var fragment = document.createDocumentFragment();
+      state.mountedFrom = -1;
+      state.mountedTo = -1;
       var base = state.baseSize || { width: 612, height: 792 };
       for (var i = 0; i < state.numPages; i += 1) {
         var shell = h('div', 'pdfv-page');
@@ -404,10 +368,13 @@ window.SF.pdf = (function () {
            缩放时只改容器上一个变量，不再逐页写 style.width/height。 */
         shell.style.setProperty('--pdfv-base-w', base.width + 'px');
         shell.style.setProperty('--pdfv-base-h', base.height + 'px');
-        fragment.appendChild(shell);
+        shell.style.position = 'absolute';
+        shell.style.left = '0px';
+        shell.style.top = '0px';
         state.pageStates.push({
           index: i,
           el: shell,
+          mounted: false,
           baseWidth: base.width,
           baseHeight: base.height,
           textContent: null,
@@ -437,7 +404,6 @@ window.SF.pdf = (function () {
           shellH: base.height
         });
       }
-      pagesEl.appendChild(fragment);
       rebuildGeometry();
     }
 
@@ -458,10 +424,23 @@ window.SF.pdf = (function () {
       if (changed) rebuildGeometry();
     }
 
-    /* 一次写入全文档的缩放比例：各页的 width/height 由 CSS calc() 继承换算，
-       巨型 PDF 缩放 / 适应宽度时不再产生 O(页数) 的内联样式写入与重排。 */
+    /* 一次写入全文档的缩放比例：已挂载页壳的 width/height 由 CSS calc() 继承换算，
+       巨型 PDF 缩放 / 适应宽度时不再产生 O(页数) 的内联样式写入与重排。
+       同时刷新虚拟滚动容器高度并重新定位已挂载页壳。 */
     function layoutPages() {
       pagesEl.style.setProperty('--pdfv-scale', String(state.scale));
+      var logicalTotal = totalContentHeight();
+      var viewH = scroller.clientHeight || 0;
+      if (logicalTotal > MAX_LAYOUT_HEIGHT && state.numPages > 0) {
+        /* 虚拟滚动模式：容器高度 = MAX_LAYOUT_HEIGHT + 视口高，
+           scrollTop ∈ [0, MAX_LAYOUT_HEIGHT] 线性映射到逻辑滚动位置。 */
+        state.virtualMaxScroll = MAX_LAYOUT_HEIGHT;
+        pagesEl.style.height = Math.ceil(MAX_LAYOUT_HEIGHT + viewH) + 'px';
+      } else {
+        state.virtualMaxScroll = 0;
+        pagesEl.style.height = Math.ceil(logicalTotal) + 'px';
+      }
+      repositionMounted();
     }
 
     /* ---------- 页面几何缓存（纯计算，不读 DOM 布局） ----------
@@ -476,16 +455,19 @@ window.SF.pdf = (function () {
       prefix[0] = 0;
       var acc = 0;
       var maxW = 0;
+      var maxH = 0;
       for (var i = 0; i < n; i += 1) {
         var st = list[i];
         var w = st.baseWidth || base.width;
         var ht = st.baseHeight || base.height;
         if (w > maxW) maxW = w;
+        if (ht > maxH) maxH = ht;
         acc += ht;
         prefix[i + 1] = acc;
       }
       state.geoPrefix = prefix;
       state.geoMaxBaseW = maxW || base.width;
+      state.geoMaxBaseH = maxH || base.height;
     }
 
     function baseHeightOf(st) {
@@ -535,11 +517,89 @@ window.SF.pdf = (function () {
       return Math.max(0, widest - scroller.clientWidth);
     }
 
+    /* 逻辑滚动位置 ↔ 原生 scrollTop：
+       - 逻辑总高 ≤ MAX_LAYOUT_HEIGHT 时一一对应（virtualMaxScroll === 0）；
+       - 超过时原生 scrollTop ∈ [0, MAX_LAYOUT_HEIGHT] 线性映射到 [0, maxScrollTop()]。 */
+    function logicalScrollTop() {
+      var raw = scroller.scrollTop || 0;
+      if (!state.virtualMaxScroll) return raw;
+      var logicalMax = maxScrollTop();
+      if (!(logicalMax > 0)) return 0;
+      return clamp(raw / state.virtualMaxScroll, 0, 1) * logicalMax;
+    }
+
+    function setScrollTopLogical(y) {
+      var logicalMax = maxScrollTop();
+      var target = clamp(Number(y) || 0, 0, logicalMax);
+      if (!state.virtualMaxScroll) {
+        scroller.scrollTop = target;
+      } else {
+        scroller.scrollTop = logicalMax > 0 ? clamp(target / logicalMax, 0, 1) * state.virtualMaxScroll : 0;
+      }
+    }
+
+    /* 页壳挂载/定位：原生布局坐标 top = scrollTop + (逻辑页顶 - 逻辑滚动位置)。
+       非虚拟滚动时等于逻辑页顶；虚拟滚动时把可见页壳钉在当前滚动视口附近，
+       页面本身保持 1:1 真实尺寸，只是滚动条到内容的映射被压缩。 */
+    function positionShell(st) {
+      var top = pageTop(st.index);
+      if (state.virtualMaxScroll) {
+        top = (scroller.scrollTop || 0) + (top - logicalScrollTop());
+      }
+      st.el.style.top = top + 'px';
+      st.el.style.left = pageLeft(st.index) + 'px';
+    }
+
+    function mountShell(st) {
+      if (st.mounted) {
+        positionShell(st);
+        return;
+      }
+      positionShell(st);
+      if (st.el.parentNode !== pagesEl) pagesEl.appendChild(st.el);
+      st.mounted = true;
+    }
+
+    function unmountShell(st) {
+      if (!st.mounted) return;
+      if (st.el.parentNode === pagesEl) pagesEl.removeChild(st.el);
+      st.mounted = false;
+    }
+
+    function repositionMounted() {
+      if (state.mountedFrom < 0) return;
+      for (var i = state.mountedFrom; i <= state.mountedTo; i += 1) {
+        var st = state.pageStates[i];
+        if (st && st.mounted) positionShell(st);
+      }
+    }
+
+    /* 只保留 [from, to] 的页壳在 DOM 中，其余（含已渲染页壳）detach 但保留位图缓存。 */
+    function setMountedWindow(from, to) {
+      var list = state.pageStates;
+      if (!list.length) return;
+      from = clamp(from, 0, list.length - 1);
+      to = clamp(to, from, list.length - 1);
+      var prevFrom = state.mountedFrom;
+      var prevTo = state.mountedTo;
+      if (prevFrom >= 0 && prevFrom <= prevTo) {
+        for (var i = prevFrom; i <= prevTo; i += 1) {
+          if (i < from || i > to) {
+            var old = list[i];
+            if (old) unmountShell(old);
+          }
+        }
+      }
+      for (var k = from; k <= to; k += 1) mountShell(list[k]);
+      state.mountedFrom = from;
+      state.mountedTo = to;
+    }
+
     /* 用滚动位置反查当前页：以视口上方 1/3 处作为探针，按页顶坐标二分。 */
     function pageAtScroll() {
       var list = state.pageStates;
       if (!list.length) return 0;
-      var probe = scroller.scrollTop + Math.min(120, scroller.clientHeight * 0.3);
+      var probe = logicalScrollTop() + Math.min(120, scroller.clientHeight * 0.3);
       var lo = 0;
       var hi = list.length - 1;
       var ans = 0;
@@ -554,19 +614,20 @@ window.SF.pdf = (function () {
     function pageRatio(index) {
       if (!state.pageStates[index]) return 0;
       var height = pageHeight(index);
-      return clamp((scroller.scrollTop - pageTop(index) + 12) / height, 0, 1);
+      return clamp((logicalScrollTop() - pageTop(index) + 12) / height, 0, 1);
     }
 
     function restoreScroll(index, ratio) {
       if (!state.pageStates[index]) return;
-      scroller.scrollTop = Math.max(0, pageTop(index) + ratio * pageHeight(index) - 12);
+      setScrollTopLogical(Math.max(0, pageTop(index) + ratio * pageHeight(index) - 12));
+      repositionMounted();
     }
 
     /* ---------- 跳转历史（回撤） ---------- */
     function viewSnapshot() {
       return {
         page: pageAtScroll(),
-        top: Math.round(scroller.scrollTop),
+        top: Math.round(logicalScrollTop()),
         left: Math.round(scroller.scrollLeft),
         scale: state.scale,
         fitMode: !!state.fitMode
@@ -615,8 +676,9 @@ window.SF.pdf = (function () {
       state.fitMode = !!snap.fitMode;
       var maxTop = maxScrollTop();
       var maxLeft = maxScrollLeft();
-      scroller.scrollTop = clamp(snap.top, 0, maxTop);
+      setScrollTopLogical(clamp(snap.top, 0, maxTop));
       scroller.scrollLeft = clamp(snap.left, 0, maxLeft);
+      repositionMounted();
       state.currentPage = index;
       pageInput.value = String(index + 1);
       renderPage(index, true);
@@ -639,8 +701,8 @@ window.SF.pdf = (function () {
       if (!isFinite(n)) return;
       n = clamp(n - 1, 0, state.pageStates.length - 1);
       var targetTop = Math.max(0, pageTop(n) - 8);
-      if (n !== pageAtScroll() || Math.abs(scroller.scrollTop - targetTop) >= 1) pushHistory('nav');
-      scroller.scrollTop = targetTop;
+      if (n !== pageAtScroll() || Math.abs(logicalScrollTop() - targetTop) >= 1) pushHistory('nav');
+      setScrollTopLogical(targetTop);
       state.currentPage = n;
       pageInput.value = String(n + 1);
       renderPage(n, true);
@@ -736,11 +798,12 @@ window.SF.pdf = (function () {
               targetLeft = clamp(Math.round(pageLeft(pageIndex) + offset.left * state.scale - 12), 0, maxScrollLeft());
             }
             var moved = pageIndex !== pageAtScroll() ||
-              Math.abs(scroller.scrollTop - targetTop) >= 1 ||
+              Math.abs(logicalScrollTop() - targetTop) >= 1 ||
               (targetLeft != null && Math.abs(scroller.scrollLeft - targetLeft) >= 1);
             if (moved) pushHistory('nav');
-            scroller.scrollTop = targetTop;
+            setScrollTopLogical(targetTop);
             if (targetLeft != null) scroller.scrollLeft = targetLeft;
+            repositionMounted();
             state.currentPage = pageIndex;
             pageInput.value = String(pageIndex + 1);
             /* 目标页先入队拿到渲染槽，再补齐新视口附近页；不等 scroll 事件的 rAF 回调。 */
@@ -1170,28 +1233,40 @@ window.SF.pdf = (function () {
         var layer = h('div', 'textLayer');
         layer.style.width = viewport.width + 'px';
         layer.style.height = viewport.height + 'px';
-        /* pdf.js 3.11 的 renderTextLayer 会校验 --scale-factor 与 viewport.scale
-           一致，否则在控制台报错；容器自身带上该变量。 */
-        layer.style.setProperty('--scale-factor', String(viewport.scale));
+        /* --scale-factor 保留给样式/缩放钩子使用；文本层由本文件按行直接排版，
+           不再依赖 pdf.js 的 renderTextLayer。字号以基础视口 1pt 为基准，
+           MuPDF 适配层返回的每行 item 带 left/top（PDF 用户空间点）与 fontSize。 */
+        var scale = viewport.scale || 1;
+        layer.style.setProperty('--scale-factor', String(scale));
         var divs = [];
-        st.textLayer = layer;
-        st.textDivs = divs;
-        st.el.appendChild(layer);
         if (st.stale && st.renderedScale) {
           layer.style.transformOrigin = '0 0';
           layer.style.transform = 'scale(' + (state.scale / st.renderedScale) + ')';
         }
-        var task = window.pdfjsLib.renderTextLayer({
-          textContentSource: textContent,
-          container: layer,
-          viewport: viewport,
-          textDivs: divs,
-          textContentItemsStr: []
-        });
-        return task.promise.then(function () {
-          if (state.destroyed || epoch !== st.epoch) return;
-          paintPageHighlights(st.index);
-        });
+        var rawItems = (textContent && textContent.items) || [];
+        for (var i = 0; i < rawItems.length; i += 1) {
+          var item = rawItems[i];
+          if (!item || typeof item.str !== 'string') continue;
+          if (!item.str) { divs.push(null); continue; }
+          var span = document.createElement('span');
+          span.textContent = item.str;
+          var fontSize = (Number(item.fontSize) || Number(item.height) || 10) * scale;
+          var left = (Number(item.left) || 0) * scale;
+          var top = (item.top == null ? 0 : Number(item.top) || 0) * scale;
+          span.style.left = left + 'px';
+          span.style.top = top + 'px';
+          span.style.fontSize = fontSize + 'px';
+          span.style.lineHeight = '1';
+          span.style.fontFamily = 'sans-serif';
+          span.style.transformOrigin = '0 0';
+          layer.appendChild(span);
+          divs.push(span);
+        }
+        st.textLayer = layer;
+        st.textDivs = divs;
+        st.el.appendChild(layer);
+        paintPageHighlights(st.index);
+        return null;
       }).catch(function (err) {
         if (state.destroyed || epoch !== st.epoch || isAbortError(err)) return;
         showPageError(st, err);
@@ -1326,7 +1401,7 @@ window.SF.pdf = (function () {
     function computeVisibleRange() {
       var n = state.pageStates.length;
       if (!n) return { first: -1, last: -1 };
-      var top = scroller.scrollTop;
+      var top = logicalScrollTop();
       var bottom = top + Math.max(1, scroller.clientHeight);
       var first = pageIndexAtOrBelow(top);
       if (first >= n) first = n - 1;
@@ -1352,6 +1427,8 @@ window.SF.pdf = (function () {
       }
       var keepFrom = Math.max(0, first - PREFETCH_PER_SIDE);
       var keepTo = Math.min(list.length - 1, last + PREFETCH_PER_SIDE);
+      /* 页壳虚拟化：DOM 中只保留视口窗口 ± PREFETCH_PER_SIDE 的页壳。 */
+      setMountedWindow(keepFrom, keepTo);
       state.visibleIndices = [];
       for (var i = first; i <= last; i += 1) state.visibleIndices.push(i);
       for (var k = keepFrom; k <= keepTo; k += 1) renderPage(k);
@@ -1386,6 +1463,9 @@ window.SF.pdf = (function () {
 
     var scrollRaf = 0;
     function onScroll() {
+      /* 虚拟滚动模式下 scrollTop 与逻辑位置线性相关：先同步重定位已挂载页壳，
+         避免页壳随原生滚动速度移动时与逻辑位置错位（一帧都不能滞后）。 */
+      repositionMounted();
       if (scrollRaf) return;
       scrollRaf = requestAnimationFrame(function () {
         scrollRaf = 0;
@@ -1412,7 +1492,7 @@ window.SF.pdf = (function () {
         anchorX = Number(anchor.x) || 0;
         anchorY = Number(anchor.y) || 0;
         keepX = (scroller.scrollLeft + anchorX) * (next / oldScale);
-        keepY = (scroller.scrollTop + anchorY) * (next / oldScale);
+        keepY = (logicalScrollTop() + anchorY) * (next / oldScale);
       }
       state.scale = next;
       layoutPages();
@@ -1421,8 +1501,9 @@ window.SF.pdf = (function () {
       if (anchor) {
         var maxTop = maxScrollTop();
         var maxLeft = maxScrollLeft();
-        scroller.scrollTop = clamp(Math.round(keepY - anchorY), 0, maxTop);
+        setScrollTopLogical(clamp(Math.round(keepY - anchorY), 0, maxTop));
         scroller.scrollLeft = clamp(Math.round(keepX - anchorX), 0, maxLeft);
+        repositionMounted();
       } else {
         restoreScroll(index, ratio);
       }
@@ -1621,22 +1702,85 @@ window.SF.pdf = (function () {
     function ensurePageRendered(index) {
       var st = state.pageStates[index];
       if (!st) return Promise.resolve();
+      /* 虚拟化后目标页的页壳可能不在 DOM 中：先把它所在的窗口挂上，
+         否则文本层/链接层建在被卸载的节点上，命中高亮与滚动都找不到。 */
+      if (!st.mounted) {
+        var from = Math.max(0, index - PREFETCH_PER_SIDE);
+        var to = Math.min(state.numPages - 1, index + PREFETCH_PER_SIDE);
+        setMountedWindow(from, to);
+      }
       if (st.rendered) return Promise.resolve();
       return renderPage(index, true);
+    }
+
+    /* 取匹配起点所在文本行（适配层导出的行级 item：含 top/left/width 基视口坐标）。 */
+    function matchItemAt(st, match) {
+      if (!st || !st.starts || !st.textContent) return null;
+      var raw = st.textContent.items || [];
+      var itemIndex = -1;
+      var itemStart = 0;
+      for (var i = 0; i < st.starts.length; i += 1) {
+        if (st.starts[i] <= match.start) { itemIndex = i; itemStart = st.starts[i]; }
+        if (st.starts[i] > match.start) break;
+      }
+      if (itemIndex < 0) return null;
+      var seen = -1;
+      for (var r = 0; r < raw.length; r += 1) {
+        var item = raw[r];
+        if (!item || typeof item.str !== 'string') continue;
+        seen += 1;
+        if (seen === itemIndex) return { item: item, start: itemStart, end: itemStart + item.str.length };
+      }
+      return null;
+    }
+
+    /* 命中在基视口（scale=1）页内的大致纵坐标：取匹配起点所在文本行的 top。 */
+    function matchOffsetTop(st, match) {
+      var hit = matchItemAt(st, match);
+      var item = hit && hit.item;
+      if (!item) return 0;
+      var top = Number(item.top);
+      return isFinite(top) ? top : 0;
+    }
+
+    /* 命中在基视口（scale=1）页内的大致横坐标：行首 left 加上按字符比例估算的行内偏移。
+       MuPDF 适配层给的是行级 item，行内命中位置只能按字数比例近似（足够把命中带进视野）。 */
+    function matchOffsetLeft(st, match) {
+      var hit = matchItemAt(st, match);
+      var item = hit && hit.item;
+      if (!item) return 0;
+      var left = Number(item.left);
+      if (!isFinite(left)) left = 0;
+      var str = item.str || '';
+      var frac = str.length ? Math.max(0, Math.min(1, (match.start - hit.start) / str.length)) : 0;
+      var width = Math.max(0, Number(item.width) || 0);
+      return left + frac * width;
     }
 
     function focusMatch(index) {
       var s = state.search;
       if (!s || index < 0 || !s.matches[index]) return;
       var match = s.matches[index];
+      var st = state.pageStates[match.page];
+      if (st) {
+        var offset = matchOffsetTop(st, match);
+        var target = pageTop(match.page) + offset * state.scale - Math.min(120, scroller.clientHeight * 0.35);
+        pushHistory('search');
+        setScrollTopLogical(target);
+        /* 放大后页宽可能超出视口：把命中横向也带进视野（窄页时回到左边）。 */
+        if (pageWidth(match.page) * state.scale > scroller.clientWidth + 1) {
+          var targetLeft = pageLeft(match.page) + matchOffsetLeft(st, match) * state.scale - Math.min(120, scroller.clientWidth * 0.35);
+          scroller.scrollLeft = Math.max(0, Math.min(maxScrollLeft(), targetLeft));
+        } else {
+          scroller.scrollLeft = 0;
+        }
+        state.currentPage = match.page;
+        updateCurrentPage();
+        renderNearby();
+      }
       ensurePageRendered(match.page).then(function () {
         if (state.destroyed || state.search !== s || s.index !== index) return;
         applyCurrentClass();
-        var el = root.querySelector('.pdf-hit[data-pdf-hit="' + index + '"]');
-        if (el && el.scrollIntoView) {
-          pushHistory('search');
-          try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (err) { /* 老 WebView */ }
-        }
       });
     }
 
@@ -1820,20 +1964,12 @@ window.SF.pdf = (function () {
       state.doc = null;
       state.pageStates = [];
       state.activePages = [];
+      state.mountedFrom = -1;
+      state.mountedTo = -1;
       if (root.parentNode) root.parentNode.removeChild(root);
     }
 
     /* ---------- 文档加载 ---------- */
-    function loadParams() {
-      return {
-        cMapUrl: vendorUrl(CMAP_REL),
-        cMapPacked: true,
-        standardFontDataUrl: vendorUrl(FONT_REL),
-        /* Tauri 的 CSP 可能禁止 eval，pdf.js 会退到非 eval 的字体路径。 */
-        isEvalSupported: false
-      };
-    }
-
     function retryWithBytes(firstErr) {
       if (state.retried) { showFail(firstErr); return; }
       state.retried = true;
@@ -1847,9 +1983,7 @@ window.SF.pdf = (function () {
         return res.arrayBuffer();
       }).then(function (buffer) {
         if (state.destroyed) return null;
-        var params = loadParams();
-        params.data = new Uint8Array(buffer);
-        state.loading = window.pdfjsLib.getDocument(params);
+        state.loading = window.SF.pdfMuPdf.open({ data: new Uint8Array(buffer) });
         return state.loading.promise;
       }).then(function (doc) {
         if (state.destroyed || !doc) return;
@@ -1875,6 +2009,8 @@ window.SF.pdf = (function () {
       state.cacheClock = 0;
       state.visibleIndices = [];
       state.visibleRange = { first: -1, last: -1 };
+      state.mountedFrom = -1;
+      state.mountedTo = -1;
       updateBackButton();
       return doc.getPage(1).then(function (page) {
         var viewport = page.getViewport({ scale: 1 });
@@ -1909,25 +2045,22 @@ window.SF.pdf = (function () {
 
     function startLoad() {
       if (state.destroyed) return;
-      if (!window.pdfjsLib) {
-        showFail(new Error('pdf.js 未加载：请确认 ui/vendor/pdfjs/pdf.min.js 已引入'));
+      if (!window.SF || !window.SF.pdfMuPdf || typeof window.SF.pdfMuPdf.open !== 'function') {
+        showFail(new Error('MuPDF 引擎未加载：请确认 ui/js/pdfmupdf.js 已引入'));
         return;
       }
       setStatus('正在加载 PDF…');
-      setupWorker().then(function () {
-        if (state.destroyed) return null;
-        var params = loadParams();
-        params.url = opts.url;
-        state.loading = window.pdfjsLib.getDocument(params);
-        return state.loading.promise;
-      }).then(function (doc) {
-        if (state.destroyed || !doc) return;
-        state.doc = doc;
-        return initDocument(doc);
-      }).catch(function (err) {
-        if (state.destroyed || isAbortError(err)) return;
-        retryWithBytes(err);
-      });
+      state.loading = window.SF.pdfMuPdf.open({ url: opts.url });
+      state.loading.promise
+        .then(function (doc) {
+          if (state.destroyed || !doc) return;
+          state.doc = doc;
+          return initDocument(doc);
+        })
+        .catch(function (err) {
+          if (state.destroyed || isAbortError(err)) return;
+          retryWithBytes(err);
+        });
     }
 
     startLoad();
