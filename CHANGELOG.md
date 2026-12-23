@@ -1,5 +1,26 @@
 # 变更记录
 
+## 2026-12-23 · 1.47.0（功能）
+
+这一版重做 PDF 预览的浏览体验：**跳转回撤**（工具栏 ↶ / `Alt+←`，最多 100 步历史，页内链接、搜索定位、页码跳转、大纲定位等跳转前自动记录视图）与**自由缩放**（范围由 25%–400% 放宽到 0.1%–100000%，Ctrl+滚轮以鼠标位置为锚点），并把缩放交互从「每格滚轮重建整页位图」改为「位图拉伸预览 + 停止缩放约 120ms 后按最终比例重建」，同时限制 canvas 单边 4096、面积 12M 像素并释放离屏页面位图，避免高倍缩放卡顿与显存累积。仅改 `ui/js/pdfview.js`、`ui/css/pdfview.css` 与 `tools/test-pdfview.js`，不新增 Tauri 命令、不新增依赖。
+
+### 本版条目
+
+- `ui/js/pdfview.js`（跳转回撤）：`HISTORY_LIMIT = 100`；state 新增 `history`；`pushHistory(origin)` 记录跳转前的 `{ page, scrollTop, scrollLeft, scale }` 快照（去重、超限裁掉最旧）；`goBack()` 弹栈并恢复页面与滚动位置，缩放不同时同步 `applyScale`；实例导出 `goBack` / `canGoBack` / `getHistoryDepth`；工具栏新增 ↶ 回撤按钮（无历史时 `disabled`）与 `Alt+←` 快捷键；页内链接、搜索定位、页码跳转、大纲定位前均记录历史
+- `ui/js/pdfview.js`（自由缩放）：`MIN_SCALE = 0.001`、`MAX_SCALE = 1000`（0.1%–100000%）；Ctrl / Meta+滚轮按 `1.15^(-delta/100)` 步进并保持鼠标锚点；`applyScale` 按 6 位小数取整；缩放标签高精度格式化
+- `ui/js/pdfview.js`（流畅度）：`MAX_CANVAS_DIM = 4096`、`MAX_CANVAS_AREA = 12 * 1024 * 1024`，渲染时限制 canvas 像素比；缩放进行中 `zoomSettling = true` 保留旧位图并拉伸，`markPagesStale()` 标记过期，`schedulePageRefresh()` 在停止缩放约 120ms 后统一重建位图；`clearPageVisual()` 清理旧位图；离屏过久的过期页面直接释放位图；`destroy()` 清理 `refreshTimer`
+- `ui/css/pdfview.css`：新增 `.pdfv-back` 按钮样式
+- `tools/test-pdfview.js`：回归由 4 个扩展到 8 个（跳转回撤与 100 步历史栈、超 400% 缩放与重建上限、缩放期间不重绘、停止后重建位图等）
+- 版本号统一升至 1.47.0：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目 `:5289`）、`ui/js/app.js:1576`
+- `README.md`：下载节同步到 v1.47.0，功能列表、已知边界与当前版本说明补充 PDF 无限缩放与跳转回撤
+- `docs/reports/2026-12-23-1.47.0-发布说明.md`（新增）：本版主题、交付内容、验证记录、兼容性与已知限制、产物清单与发布记录
+
+### 验收口径
+
+- `node tools/test-pdfview.js`：PASS=8 FAIL=0；核心三套回归 `test-find-replace` 23/0、`test-health-report` 22/0、`test-hdl-panel` 63/0。
+- `node --check ui/js/pdfview.js`、`node --check ui/js/app.js` exit 0；`cargo check --manifest-path src-tauri/Cargo.toml`（`CARGO_PROFILE_DEV_DEBUG=0`）exit 0。
+- 未执行：真机 e2e、全量 `tools/test-*.js` 与全量 `cargo test` 沿用前版状态。
+
 ## 2026-12-23 · 1.46.0（功能）
 
 这一版把「验证记录」从一次性文本升级为可被机器消费的结构化记录，并补上两条面向 FPGA / 数字电路文档一致性的出口：**验证记录结构化**（终端右键「插入验证记录（带元数据）」可填写退出码 / 工具 / 工具版本 / 耗时，在既有 heading + `text` 围栏之后追加 10 键 `sf-validation/1` 元数据围栏，`parseValidationRecords` 兼容旧式纯 `text` 记录并按 `exitCode` 重算状态）；**只读文档结构 JSON**（编辑菜单「复制文档结构 JSON」/ `SF.doc.structure()`，`sf-doc-structure/1`，输出标题层级、代码块、验证记录与图片行号，纯函数不写盘）；**术语 / 信号名一致性体检**（本机设置 `sf-desk-term-rules` 维护禁用词 / 忽略词 / 术语大小写规则，文档体检在有规则且命中时追加第 9 组 `consistency`，无规则 / 无命中仍为 6 组）；后端在交付 HTML 同目录的 `.manifest.json` 追加 `validation` 摘要（`records` / `passed` / `failed` / `unverified` / `latest`，无记录时整段省略），既有 manifest 键与原值口径不变，不新增 Tauri 命令、不新增依赖。

@@ -84,6 +84,11 @@
   cursor: default;
 }
 
+.pdfv-back {
+  min-width: 27px;
+  font-size: 13px;
+}
+
 .pdfv-pagebox {
   display: inline-flex;
   align-items: center;

@@ -8,6 +8,8 @@
  *   - 文本层用 pdfjsLib.renderTextLayer 摆放透明 span，搜索在页文本字符串上
  *     做匹配，命中后把对应 span 的局部文字包进 .pdf-hit，滚动到眼前；
  *   - canvas 按 devicePixelRatio 放大，CSS 尺寸仍用逻辑像素，HiDPI 不糊。
+ *   - 跳转历史：页内链接 / 书签 / 页码 / 查找命中在跳转前记录视图（页码 + 滚动位置 + 缩放），
+ *     最多保留 HISTORY_LIMIT 步；工具栏 ↶ 或 Alt+← 回撤到上一个视图。
  *
  * 本文件是 classic script（无模块/无打包器），只通过 window.SF.pdf 暴露
  * create()。pdfjsLib 由 vendor/pdfjs/pdf.min.js 提供。
@@ -41,10 +43,19 @@ window.SF.pdf = (function () {
   var CMAP_REL = 'vendor/pdfjs/cmaps/';
   var FONT_REL = 'vendor/pdfjs/standard_fonts/';
 
-  var MIN_SCALE = 0.25;
-  var MAX_SCALE = 4;
+  /* 缩放不再使用 25%–400% 的硬限制：交互上可自由缩放，仅保留极端安全边界
+     （0.1%–100000%），防止 CSS 像素尺寸溢出与浮点退化。 */
+  var MIN_SCALE = 0.001;
+  var MAX_SCALE = 1000;
   var PAGE_GAP = 18;
   var MAX_MATCHES = 20000;
+  var HISTORY_LIMIT = 100;
+  /* 单页位图（canvas 后备存储）上限：极端放大时按 CSS 拉伸显示已有位图，
+     限制显存/内存占用与绘制耗时，避免大尺寸 canvas 卡死。 */
+  var MAX_CANVAS_DIM = 4096;
+  var MAX_CANVAS_AREA = 12 * 1024 * 1024;
+  /* 滚轮连续缩放时先只做布局与旧位图拉伸，停下后再按最终比例重建清晰位图。 */
+  var ZOOM_RERENDER_DELAY = 120;
 
   var WORKER_SETUP = null;
   var WORKER_BLOB = '';
@@ -142,6 +153,15 @@ window.SF.pdf = (function () {
     titleEl.title = title;
     bar.appendChild(titleEl);
 
+    var historyGroup = h('div', 'pdfv-group');
+    var backBtn = h('button', 'pdfv-btn pdfv-back', '↶');
+    backBtn.type = 'button';
+    backBtn.disabled = true;
+    backBtn.title = '没有可返回的跳转位置（Alt+←）';
+    backBtn.setAttribute('aria-label', '返回上一次跳转位置');
+    historyGroup.appendChild(backBtn);
+    bar.appendChild(historyGroup);
+
     var navGroup = h('div', 'pdfv-group');
     var prevPageBtn = h('button', 'pdfv-btn', '‹');
     prevPageBtn.type = 'button';
@@ -223,7 +243,10 @@ window.SF.pdf = (function () {
       textError: null,
       search: null,
       searchSeq: 0,
-      pendingSeq: 0
+      pendingSeq: 0,
+      history: [],
+      zoomSettling: false,
+      refreshTimer: 0
     };
 
     var inst = {
@@ -250,6 +273,11 @@ window.SF.pdf = (function () {
       goToPage: goToPage,
       /* 页内链接（/Dest）跳转：命名目标或显式目标数组，解析到页与页内位置。 */
       goToDestination: goToDestination,
+      /* 跳转回撤：回到上一次跳转前的页 / 滚动位置 / 缩放；空栈返回 false。 */
+      goBack: goBack,
+      canGoBack: function () { return state.history.length > 0; },
+      getHistoryDepth: function () { return state.history.length; },
+      getScale: function () { return state.scale; },
       getPage: function () { return state.currentPage + 1; },
       /* 书签目录：大纲面板在 PDF 上下文里用它，不走后端解析也不再读文件。 */
       getOutline: getOutline,
@@ -288,6 +316,14 @@ window.SF.pdf = (function () {
       }
     }
     openBtn.addEventListener('click', openSystem);
+    backBtn.addEventListener('click', function () { goBack(); });
+    root.addEventListener('keydown', function (event) {
+      if (!event.altKey || event.key !== 'ArrowLeft') return;
+      if (!state.history.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      goBack();
+    });
     prevPageBtn.addEventListener('click', function () { stepPage(-1); });
     nextPageBtn.addEventListener('click', function () { stepPage(1); });
     pageInput.addEventListener('keydown', function (event) {
@@ -310,7 +346,10 @@ window.SF.pdf = (function () {
     fitBtn.addEventListener('click', function () { fitToWidth(); });
 
     function updateZoomLabel() {
-      zoomLabel.textContent = Math.round(state.scale * 100) + '%';
+      var pct = state.scale * 100;
+      if (pct >= 10) zoomLabel.textContent = Math.round(pct) + '%';
+      else if (pct >= 1) zoomLabel.textContent = (Math.round(pct * 10) / 10) + '%';
+      else zoomLabel.textContent = (Math.round(pct * 100) / 100) + '%';
     }
 
     function buildPageShells() {
@@ -342,6 +381,8 @@ window.SF.pdf = (function () {
           textDivs: [],
           painted: {},
           rendered: false,
+          stale: false,
+          renderedScale: 0,
           rendering: false,
           renderPromise: null,
           renderTask: null,
@@ -391,6 +432,68 @@ window.SF.pdf = (function () {
       scroller.scrollTop = Math.max(0, st.el.offsetTop + ratio * st.el.offsetHeight - 12);
     }
 
+    /* ---------- 跳转历史（回撤） ---------- */
+    function viewSnapshot() {
+      return {
+        page: pageAtScroll(),
+        top: Math.round(scroller.scrollTop),
+        left: Math.round(scroller.scrollLeft),
+        scale: state.scale,
+        fitMode: !!state.fitMode
+      };
+    }
+
+    function sameView(a, b) {
+      return a.page === b.page &&
+        Math.abs(a.top - b.top) < 1 &&
+        Math.abs(a.left - b.left) < 1 &&
+        Math.abs(a.scale - b.scale) < 0.0005;
+    }
+
+    function updateBackButton() {
+      var depth = state.history.length;
+      backBtn.disabled = depth === 0;
+      backBtn.title = depth
+        ? ('返回上一次跳转位置（Alt+←，可回退 ' + depth + ' 步）')
+        : '没有可返回的跳转位置（Alt+←）';
+      backBtn.setAttribute('aria-label', depth
+        ? ('返回上一次跳转位置，可回退 ' + depth + ' 步')
+        : '返回上一次跳转位置');
+    }
+
+    /* origin='search' 的同一次查找会话只在第一次跳转前入栈一次，
+       避免输入查询词时每个字符都把中间位置压进历史。 */
+    function pushHistory(origin) {
+      var snap = viewSnapshot();
+      snap.origin = origin || 'nav';
+      var last = state.history[state.history.length - 1];
+      if (last && sameView(last, snap)) return false;
+      if (snap.origin === 'search' && last && last.origin === 'search') return false;
+      state.history.push(snap);
+      if (state.history.length > HISTORY_LIMIT) state.history.splice(0, state.history.length - HISTORY_LIMIT);
+      updateBackButton();
+      return true;
+    }
+
+    function goBack() {
+      if (state.destroyed || !state.history.length) return false;
+      var snap = state.history.pop();
+      updateBackButton();
+      if (!state.pageStates.length) return false;
+      var index = clamp(snap.page || 0, 0, state.pageStates.length - 1);
+      if (Math.abs(state.scale - snap.scale) >= 0.0005) applyScale(snap.scale);
+      state.fitMode = !!snap.fitMode;
+      var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      scroller.scrollTop = clamp(snap.top, 0, maxTop);
+      scroller.scrollLeft = clamp(snap.left, 0, maxLeft);
+      state.currentPage = index;
+      pageInput.value = String(index + 1);
+      renderPage(index, true);
+      if (typeof inst.onPageChanged === 'function') inst.onPageChanged(index + 1);
+      return true;
+    }
+
     function updateCurrentPage() {
       if (!state.pageStates.length) return;
       var index = pageAtScroll();
@@ -406,10 +509,12 @@ window.SF.pdf = (function () {
       if (!isFinite(n)) return;
       n = clamp(n - 1, 0, state.pageStates.length - 1);
       var st = state.pageStates[n];
-      scroller.scrollTop = Math.max(0, st.el.offsetTop - 8);
+      var targetTop = Math.max(0, st.el.offsetTop - 8);
+      if (n !== pageAtScroll() || Math.abs(scroller.scrollTop - targetTop) >= 1) pushHistory('nav');
+      scroller.scrollTop = targetTop;
       state.currentPage = n;
       pageInput.value = String(n + 1);
-      renderPage(n);
+      renderPage(n, true);
       if (typeof inst.onPageChanged === 'function') inst.onPageChanged(n + 1);
     }
 
@@ -485,14 +590,21 @@ window.SF.pdf = (function () {
             var viewport = page.getViewport({ scale: state.scale });
             var offset = destinationScrollOffset(arr, viewport);
             var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-            scroller.scrollTop = clamp(Math.round(st.el.offsetTop + offset.top - 12), 0, maxTop);
+            var targetTop = clamp(Math.round(st.el.offsetTop + offset.top - 12), 0, maxTop);
+            var targetLeft = null;
             if (offset.left != null) {
               var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-              scroller.scrollLeft = clamp(Math.round(st.el.offsetLeft + offset.left - 12), 0, maxLeft);
+              targetLeft = clamp(Math.round(st.el.offsetLeft + offset.left - 12), 0, maxLeft);
             }
+            var moved = pageIndex !== pageAtScroll() ||
+              Math.abs(scroller.scrollTop - targetTop) >= 1 ||
+              (targetLeft != null && Math.abs(scroller.scrollLeft - targetLeft) >= 1);
+            if (moved) pushHistory('nav');
+            scroller.scrollTop = targetTop;
+            if (targetLeft != null) scroller.scrollLeft = targetLeft;
             state.currentPage = pageIndex;
             pageInput.value = String(pageIndex + 1);
-            renderPage(pageIndex);
+            renderPage(pageIndex, true);
             if (typeof inst.onPageChanged === 'function') inst.onPageChanged(pageIndex + 1);
             return true;
           });
@@ -571,7 +683,32 @@ window.SF.pdf = (function () {
     }
 
     /* ---------- 页面渲染 ---------- */
-    function invalidateRenders() {
+    function clearPageVisual(st) {
+      if (!st) return;
+      st.epoch += 1;
+      if (st.renderTask) {
+        try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
+        st.renderTask = null;
+      }
+      if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
+      if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
+      if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
+      st.canvas = null;
+      st.textLayer = null;
+      st.linkLayer = null;
+      st.textDivs = [];
+      st.painted = {};
+      st.rendered = false;
+      st.stale = false;
+      st.renderedScale = 0;
+      st.rendering = false;
+      st.renderPromise = null;
+    }
+
+    /* 缩放瞬间不销毁旧位图：让旧 canvas 通过 CSS 尺寸拉伸到新的页面尺寸，
+       文字层/链接层同步做 transform 缩放，先给用户即时的缩放反馈；清晰位图留到
+       缩放停止后再按最终比例重建，避免每个滚轮事件都重绘整页导致卡顿与白屏。 */
+    function markPagesStale() {
       for (var i = 0; i < state.pageStates.length; i += 1) {
         var st = state.pageStates[i];
         st.epoch += 1;
@@ -579,18 +716,36 @@ window.SF.pdf = (function () {
           try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
           st.renderTask = null;
         }
-        if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
-        if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
-        if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
-        st.canvas = null;
-        st.textLayer = null;
-        st.linkLayer = null;
-        st.textDivs = [];
-        st.painted = {};
-        st.rendered = false;
         st.rendering = false;
         st.renderPromise = null;
+        if (!st.rendered) continue;
+        st.stale = true;
+        var factor = state.scale / (st.renderedScale || state.scale);
+        var w = Math.max(1, Math.ceil((st.baseWidth || 0) * state.scale));
+        var hgt = Math.max(1, Math.ceil((st.baseHeight || 0) * state.scale));
+        if (st.canvas) {
+          st.canvas.style.width = w + 'px';
+          st.canvas.style.height = hgt + 'px';
+        }
+        if (st.textLayer) {
+          st.textLayer.style.transformOrigin = '0 0';
+          st.textLayer.style.transform = 'scale(' + factor + ')';
+        }
+        if (st.linkLayer) {
+          st.linkLayer.style.transformOrigin = '0 0';
+          st.linkLayer.style.transform = 'scale(' + factor + ')';
+        }
       }
+    }
+
+    function schedulePageRefresh() {
+      if (state.refreshTimer) clearTimeout(state.refreshTimer);
+      state.refreshTimer = setTimeout(function () {
+        state.refreshTimer = 0;
+        if (state.destroyed) return;
+        state.zoomSettling = false;
+        renderNearby();
+      }, ZOOM_RERENDER_DELAY);
     }
 
     function cacheText(st, textContent) {
@@ -664,12 +819,18 @@ window.SF.pdf = (function () {
       return state.textPromise;
     }
 
-    function renderPage(index) {
+    function renderPage(index, force) {
       var st = state.pageStates[index];
       if (!st || state.destroyed || !state.doc) return Promise.resolve();
-      if (st.rendered) return Promise.resolve();
+      /* 缩放手势进行中不重建位图，等 stop 后的 refreshTimer 统一重建。 */
+      if (state.zoomSettling && !force) return Promise.resolve();
+      if (st.rendered) {
+        if (!st.stale) return Promise.resolve();
+        clearPageVisual(st);
+      }
       if (st.renderPromise) return st.renderPromise;
       var epoch = st.epoch;
+      var renderScale = state.scale;
       st.rendering = true;
       st.renderPromise = state.doc.getPage(index + 1).then(function (page) {
         if (state.destroyed || epoch !== st.epoch) return null;
@@ -677,10 +838,17 @@ window.SF.pdf = (function () {
         st.baseWidth = baseViewport.width;
         st.baseHeight = baseViewport.height;
         syncShellSize(st);
-        var viewport = page.getViewport({ scale: state.scale });
+        var viewport = page.getViewport({ scale: renderScale });
         var canvas = document.createElement('canvas');
         canvas.className = 'pdfv-canvas';
+        /* 高倍缩放时 canvas 后备存储不能无限增长：限制单边与面积，
+           超出后降低像素比，由 CSS 尺寸把位图拉伸铺满页面位置。 */
+        var vw = Math.max(1, viewport.width);
+        var vh = Math.max(1, viewport.height);
         var ratio = Math.max(1, window.devicePixelRatio || 1);
+        ratio = Math.min(ratio, MAX_CANVAS_DIM / vw, MAX_CANVAS_DIM / vh,
+          Math.sqrt(MAX_CANVAS_AREA / (vw * vh)));
+        if (!(ratio > 0) || !isFinite(ratio)) ratio = 1 / Math.max(vw, vh);
         canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
         canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
         canvas.style.width = viewport.width + 'px';
@@ -702,6 +870,8 @@ window.SF.pdf = (function () {
       }).then(function () {
         if (state.destroyed || epoch !== st.epoch) return;
         st.rendered = true;
+        st.stale = false;
+        st.renderedScale = renderScale;
         st.rendering = false;
         st.renderPromise = null;
         st.renderTask = null;
@@ -837,6 +1007,8 @@ window.SF.pdf = (function () {
         var pageTop = st.el.offsetTop;
         var pageBottom = pageTop + st.el.offsetHeight;
         if (pageBottom >= top - 800 && pageTop <= bottom + 800) renderPage(i);
+        /* 离开视野范围的旧位图及时释放，避免长时间缩放/翻页累积显存。 */
+        else if (st.stale && !state.zoomSettling) clearPageVisual(st);
       }
     }
 
@@ -870,8 +1042,10 @@ window.SF.pdf = (function () {
     function applyScale(nextScale, anchor) {
       if (!state.baseSize) return;
       var oldScale = state.scale;
-      var next = Math.round(clamp(nextScale, MIN_SCALE, MAX_SCALE) * 1000) / 1000;
-      if (next === oldScale) return;
+      var n = Number(nextScale);
+      if (!isFinite(n) || !(n > 0)) return;
+      var next = Math.round(clamp(n, MIN_SCALE, MAX_SCALE) * 1000000) / 1000000;
+      if (!(next > 0) || Math.abs(next - oldScale) < 1e-9) return;
       var index = pageAtScroll();
       var ratio = pageRatio(index);
       var keepX = null;
@@ -887,7 +1061,8 @@ window.SF.pdf = (function () {
       }
       state.scale = next;
       layoutPages();
-      invalidateRenders();
+      /* 保留旧位图并拉伸；位图重建延迟到缩放停止之后（见 schedulePageRefresh）。 */
+      markPagesStale();
       if (anchor) {
         var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
         var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
@@ -898,7 +1073,8 @@ window.SF.pdf = (function () {
       }
       updateZoomLabel();
       updateCurrentPage();
-      renderNearby();
+      state.zoomSettling = true;
+      schedulePageRefresh();
     }
 
     /* Ctrl/Cmd + 滚轮缩放 PDF 自身（不触发应用全局界面缩放）：以鼠标位置为锚点。 */
@@ -1033,7 +1209,7 @@ window.SF.pdf = (function () {
       var st = state.pageStates[index];
       if (!st) return Promise.resolve();
       if (st.rendered) return Promise.resolve();
-      return renderPage(index);
+      return renderPage(index, true);
     }
 
     function focusMatch(index) {
@@ -1045,6 +1221,7 @@ window.SF.pdf = (function () {
         applyCurrentClass();
         var el = root.querySelector('.pdf-hit[data-pdf-hit="' + index + '"]');
         if (el && el.scrollIntoView) {
+          pushHistory('search');
           try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (err) { /* 老 WebView */ }
         }
       });
@@ -1163,6 +1340,10 @@ window.SF.pdf = (function () {
     function clear() {
       state.pendingSeq = 0;
       state.searchSeq += 1;
+      /* 查找会话结束：把本次会话的历史锚点转为普通记录，下次查找重新入栈。 */
+      for (var hIdx = 0; hIdx < state.history.length; hIdx += 1) {
+        if (state.history[hIdx].origin === 'search') state.history[hIdx].origin = 'nav';
+      }
       state.search = {
         seq: state.searchSeq,
         query: '',
@@ -1183,6 +1364,11 @@ window.SF.pdf = (function () {
     function destroy() {
       if (state.destroyed) return;
       state.destroyed = true;
+      if (state.refreshTimer) {
+        clearTimeout(state.refreshTimer);
+        state.refreshTimer = 0;
+      }
+      state.zoomSettling = false;
       state.pendingSeq = 0;
       state.searchSeq += 1;
       if (state.observer) {
@@ -1255,6 +1441,8 @@ window.SF.pdf = (function () {
     function initDocument(doc) {
       state.numPages = doc.numPages || 0;
       if (!state.numPages) { showFail(new Error('这份 PDF 没有页面')); return; }
+      state.history = [];
+      updateBackButton();
       return doc.getPage(1).then(function (page) {
         var viewport = page.getViewport({ scale: 1 });
         state.baseSize = { width: viewport.width, height: viewport.height };

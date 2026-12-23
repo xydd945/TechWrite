@@ -11,6 +11,7 @@
 - 工作区全文检索（`Ctrl+Shift+F`，分词 / 正则 / 符号名）与文档体检 2.0（长列表分批 + 复制 JSON / CSV）
 - 性能 HUD 2.0（长帧首因归因 + 会话基线 JSON）、命令面板 2.0（固定 / 最近 / 别名 + 插件命令）、设置「能力清单」本地插件注册表（v1.45.0）；PDF 预览支持 Ctrl+滚轮缩放与页内/外部链接跳转（v1.45.2）
 - 验证记录结构化（终端「插入验证记录」带退出码 / 工具 / 耗时 `sf-validation/1` 元数据围栏）、只读文档结构 JSON（`SF.doc.structure()`，`sf-doc-structure/1`）与文档体检「术语/信号名一致性」规则（v1.46.0）
+- PDF 预览支持无限缩放（0.1%–100000%）、跳转回撤（工具栏 ↶ / `Alt+←`，最多 100 步历史）与缩放流畅度优化（v1.47.0）
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
@@ -25,15 +26,15 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v1.46.0
+### 获取 v1.47.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.46.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.46.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v1.47.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.47.0>
 - 发布资产：
-  - `TechWriter_1.46.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_1.46.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v1.46.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v1.46.0 发布说明](docs/reports/2026-12-23-1.46.0-发布说明.md)（产物与 SHA256 由构建发布阶段实测回填）
+  - `TechWriter_1.47.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_1.47.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v1.47.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v1.47.0 发布说明](docs/reports/2026-12-23-1.47.0-发布说明.md)
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -433,6 +434,7 @@ flowchart LR
 - 远程 server 仅支持 Windows x64 / Linux x64；降级 SFTP 后远端终端与端口转发不可用
 - PDF 为预览，非 PDF 编辑器；Mermaid 使用严格安全模式，图内 `click` 交互被禁用
 - PDF 预览的 Ctrl+滚轮缩放以鼠标位置为锚点，只作用于鼠标所在预览窗；页内链接按目标坐标（XYZ / FitH / FitR / Fit）跳到目标页，外链只有 `http(s)://` 与 `mailto:` 交给系统浏览器，其它协议忽略（v1.45.2）
+- PDF 缩放范围为 0.1%–100000%；高倍时 canvas 尺寸受单边 4096、面积 12M 像素上限约束（按页面尺寸等比降采样，只影响位图清晰度，不影响逻辑缩放比例）；跳转回撤最多保留 100 步历史（v1.47.0）
 - UVM RAL / SystemRDL / WaveDrom `reg` 导出为子集（宽于 64 位寄存器只加注释不拆分、未识别 access 按 `RW` 生成、缺地址只写注释）
 - 工作区检索只扫描文本扩展名白名单（32 种），不扫 PDF / 图片 / 二进制；单次最多 1000 个文件、200 处命中（每文件 20 条），超出截断；正则逐行匹配、不跨行
 - 文档体检长列表按每批 50 条展示，导出的 JSON / CSV 为全量；Yosys 前端仍不支持 SystemVerilog `package`，本版只给出文件与行号诊断，需要先移出该文件再综合
@@ -448,7 +450,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v1.46.0**：验证记录结构化（终端「插入验证记录（带元数据）」写 `sf-validation/1` 元数据围栏，解析器兼容旧式记录并按 `exitCode` 重算状态）、只读文档结构 JSON（编辑菜单「复制文档结构 JSON」/ `SF.doc.structure()`，`sf-doc-structure/1`）、术语 / 信号名一致性体检（`sf-desk-term-rules` 规则 + 文档体检第 9 组 `consistency`），以及交付 `.manifest.json` 追加 `validation` 摘要（`records` / `passed` / `failed` / `unverified` / `latest`，无记录省略）；同时包含 v1.45.2 的 PDF 预览 Ctrl+滚轮缩放与页内 / 外链跳转修复、v1.45.1 的 HUD 停靠布局悬浮修复，以及 v1.45.0 的性能 HUD 2.0、命令面板 2.0、能力清单 2.0 与本地插件注册表 `SF.plugins`、linked worktree 导出清单 `git.commit` 修复。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v1.47.0**：PDF 预览支持无限缩放（0.1%–100000%，Ctrl+滚轮以鼠标位置为锚点）、跳转回撤（工具栏 ↶ / `Alt+←`，最多 100 步历史）与缩放流畅度优化（缩放中拉伸旧位图，停止约 120ms 后按最终比例重建，canvas 单边 ≤4096、面积 ≤12M 像素并释放离屏位图）；同时包含 v1.46.0 的验证记录结构化、只读文档结构 JSON、术语 / 信号名一致性体检与交付 `.manifest.json` 的 `validation` 摘要，以及 v1.45.x 的 PDF Ctrl+滚轮缩放与链接跳转修复、HUD 悬浮修复、性能 HUD 2.0、命令面板 2.0、能力清单 2.0 与本地插件注册表 `SF.plugins`。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

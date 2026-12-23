@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /* PDF 查看器回归（jsdom + 假 pdfjsLib，不读真实 PDF）：
    覆盖：页内链接注解层（命名目标 / 显式目标 / FitH / Fit / 外链回调 / 键盘 Enter）、
-        Ctrl+滚轮缩放（只缩放 PDF 自身、以鼠标为锚点、非 Ctrl 不拦截、上下限）、
-        销毁后解绑。
+        Ctrl+滚轮缩放（只缩放 PDF 自身、以鼠标为锚点、非 Ctrl 不拦截、无限缩放）、
+        缩放流畅度（旧位图拉伸过渡 + 停止后重建 + 位图上限）、
+        跳转回撤（按钮 / Alt+← / 缩放与滚动恢复 / 栈深 100）、销毁后解绑。
    用法：node tools/test-pdfview.js（需要 jsdom） */
 'use strict';
 const fs = require('fs');
@@ -79,6 +80,7 @@ function harness() {
   });
 
   const openedUrls = [];
+  const renderCalls = [];
   const annotations = {
     1: [
       { subtype: 'Link', rect: [50, 700, 200, 720], dest: 'chapter2' },
@@ -104,7 +106,10 @@ function harness() {
     return {
       getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1); },
       getAnnotations: function () { return Promise.resolve(annotations[n] || []); },
-      render: function () { return { promise: Promise.resolve(), cancel: function () {} }; },
+      render: function () {
+        renderCalls.push(n);
+        return { promise: Promise.resolve(), cancel: function () {} };
+      },
       getTextContent: function () { return Promise.resolve({ items: [], styles: {} }); }
     };
   });
@@ -187,12 +192,14 @@ function harness() {
 
   return {
     win: win, doc: win.document, inst: inst, scroller: scroller, openedUrls: openedUrls,
+    renderCalls: renderCalls,
     settle: settle, fireWheel: fireWheel, fireClick: fireClick
   };
 }
 
 function pageEl(h, n) { return h.doc.querySelector('.pdfv-page[data-page="' + n + '"]'); }
 function zoomText(h) { return h.doc.querySelector('.pdfv-zoom').textContent; }
+function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
 /* ---- 1. 静态接线 ---- */
 check('静态接线：pdfview.css 链接层样式、app.js 外链回调', async function () {
@@ -230,7 +237,7 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
   const scale = 1.53;
   const pageH = Math.ceil(PAGE_H * scale);
   const zoomed = pageEl(h, 1).querySelectorAll('.pdfv-link');
-  assert.strictEqual(zoomed.length, 3, '缩放后链接层应重建');
+  assert.strictEqual(zoomed.length, 3, '缩放后链接层仍应可用（旧层先拉伸，停止后再重建）');
 
   /* 2.1 命名目标 'chapter2' → 第 2 页 (top=700, left=40) */
   assert.strictEqual(h.fireClick(zoomed[0]), false, '内部链接点击应 preventDefault');
@@ -313,21 +320,188 @@ check('Ctrl+滚轮：缩放 PDF 自身、锚点保持、不冒泡到全局 wheel
   assert.ok(Math.abs(h.scroller.scrollTop - expectY) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + expectY);
   assert.ok(Math.abs(h.scroller.scrollLeft - expectX) <= 1, 'scrollLeft=' + h.scroller.scrollLeft + ' 期望 ' + expectX);
 
-  /* 3.3 上限 400% / 下限 25% */
+  /* 3.3 不再有 400% / 25% 硬限制：可以越过这两个边界继续缩放 */
   for (let i = 0; i < 40; i += 1) h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
-  assert.strictEqual(zoomText(h), '400%');
+  assert.ok(parseFloat(zoomText(h)) > 400, '应能放大到 400% 以上，实际 ' + zoomText(h));
+  assert.ok(h.inst.getScale() > 4, '缩放比例应大于 4');
   for (let i = 0; i < 80; i += 1) h.fireWheel(p1, { deltaY: 100, ctrlKey: true, clientX: 400, clientY: 300 });
-  assert.strictEqual(zoomText(h), '25%');
+  assert.ok(parseFloat(zoomText(h)) < 25, '应能缩小到 25% 以下，实际 ' + zoomText(h));
+  assert.ok(h.inst.getScale() < 0.25, '缩放比例应小于 0.25');
   assert.strictEqual(windowSaw, 1, '整个（Ctrl+）滚轮过程中 window 监听都不应触发');
 
-  /* 3.4 缩小后依然能回到可见的 133% */
-  for (let i = 0; i < 20; i += 1) h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
-  assert.strictEqual(zoomText(h), '400%');
+  /* 3.4 缩小后依然能放大回到可见比例 */
+  for (let i = 0; i < 40; i += 1) h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.ok(parseFloat(zoomText(h)) > 100, '缩小后仍可放大回到正常比例，实际 ' + zoomText(h));
 
   h.inst.destroy();
 });
 
-/* ---- 4. 销毁 ---- */
+/* ---- 4. 跳转回撤（按钮 + Alt+←） ---- */
+check('跳转回撤：按钮/Alt+← 恢复页码、缩放与滚动，同页不重复入栈', async function () {
+  const h = harness();
+  await h.settle();
+  const rootEl = h.inst.el;
+  const backBtn = h.doc.querySelector('.pdfv-back');
+  assert.ok(backBtn, '工具栏应提供回退按钮');
+  assert.strictEqual(backBtn.disabled, true, '初始无历史时回退按钮应禁用');
+  assert.strictEqual(h.inst.canGoBack(), false);
+  assert.strictEqual(h.inst.getHistoryDepth(), 0);
+
+  /* 4.1 先造一个非默认视图：滚到页 1 内并放大到 153% */
+  h.scroller.scrollTop = 250;
+  h.fireWheel(pageEl(h, 1), { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.strictEqual(zoomText(h), '153%');
+  const beforeTop = h.scroller.scrollTop;
+  const beforeLeft = h.scroller.scrollLeft;
+  const beforeScale = h.inst.getScale();
+
+  /* 4.2 点击页内链接跳到第 2 页：跳转前视图入栈 */
+  const link = pageEl(h, 1).querySelectorAll('.pdfv-link')[0];
+  assert.strictEqual(h.fireClick(link), false);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 2);
+  assert.strictEqual(h.inst.getHistoryDepth(), 1);
+  assert.strictEqual(h.inst.canGoBack(), true);
+  assert.strictEqual(backBtn.disabled, false);
+  assert.ok(/1/.test(backBtn.title), '按钮 title 应显示可回退步数，实际 ' + backBtn.title);
+
+  /* 4.3 跳转后再缩放到别的比例，回退要恢复到跳转前的比例 */
+  h.fireWheel(pageEl(h, 2), { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 });
+  assert.ok(h.inst.getScale() < beforeScale);
+
+  /* 4.4 点击回退按钮 */
+  h.fireClick(backBtn);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 1);
+  assert.strictEqual(h.doc.querySelector('.pdfv-page-input').value, '1');
+  assert.strictEqual(h.inst.getScale(), beforeScale, '回退应恢复跳转前的缩放比例');
+  assert.strictEqual(zoomText(h), '153%');
+  assert.ok(Math.abs(h.scroller.scrollTop - beforeTop) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + beforeTop);
+  assert.ok(Math.abs(h.scroller.scrollLeft - beforeLeft) <= 1, 'scrollLeft=' + h.scroller.scrollLeft + ' 期望 ' + beforeLeft);
+  assert.strictEqual(h.inst.getHistoryDepth(), 0);
+  assert.strictEqual(backBtn.disabled, true);
+
+  /* 4.5 空栈时 Alt+← 不拦截（交还窗口/默认行为） */
+  let altSaw = 0;
+  h.win.addEventListener('keydown', function (ev) {
+    if (ev.key === 'ArrowLeft' && ev.altKey) altSaw += 1;
+  });
+  let ev = new h.win.KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+  assert.strictEqual(rootEl.dispatchEvent(ev), true, '空栈时 Alt+← 不应被拦截');
+  assert.strictEqual(altSaw, 1);
+
+  /* 4.6 再跳一次 → Alt+← 回退；有历史时事件应被吞掉，不冒泡到 window */
+  h.fireClick(pageEl(h, 1).querySelectorAll('.pdfv-link')[0]);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 2);
+  assert.strictEqual(h.inst.getHistoryDepth(), 1);
+  altSaw = 0;
+  ev = new h.win.KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+  assert.strictEqual(pageEl(h, 2).dispatchEvent(ev), false, '有历史时 Alt+← 应被 PDF 查看器接管');
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 1);
+  assert.strictEqual(altSaw, 0, '接管后的 Alt+← 不应再冒泡到 window');
+  assert.strictEqual(h.inst.getHistoryDepth(), 0);
+
+  /* 4.7 同一页不移动时不应重复入栈 */
+  h.inst.goToPage(2);
+  await h.settle();
+  assert.strictEqual(h.inst.getHistoryDepth(), 1);
+  h.inst.goToPage(2);
+  await h.settle();
+  assert.strictEqual(h.inst.getHistoryDepth(), 1, '同一页不移动时不应重复入栈');
+
+  h.inst.destroy();
+});
+
+check('跳转回撤：栈深保留 100 步，超出后丢弃最旧记录', async function () {
+  const h = harness();
+  await h.settle();
+  assert.strictEqual(h.inst.getHistoryDepth(), 0);
+  for (let i = 0; i < 150; i += 1) {
+    h.inst.goToPage(i % 2 === 0 ? 1 : 3);
+  }
+  await h.settle();
+  assert.strictEqual(h.inst.getHistoryDepth(), 100, '历史栈应保留最近 100 步，实际 ' + h.inst.getHistoryDepth());
+  assert.strictEqual(h.inst.canGoBack(), true);
+  let steps = 0;
+  while (h.inst.canGoBack()) {
+    assert.strictEqual(h.inst.goBack(), true);
+    steps += 1;
+    if (steps > 100) break;
+  }
+  assert.strictEqual(steps, 100, '应能连续回退 100 步，实际 ' + steps);
+  assert.strictEqual(h.inst.getHistoryDepth(), 0);
+  assert.strictEqual(h.inst.goBack(), false, '空栈回退应返回 false');
+  h.inst.destroy();
+});
+
+/* ---- 5. 无限缩放与流畅度 ---- */
+check('无限缩放：可越过 400%/25%，极端缩放位图受面积与边长上限保护', async function () {
+  const h = harness();
+  await h.settle();
+  const p1 = pageEl(h, 1);
+  assert.strictEqual(zoomText(h), '133%');
+
+  for (let i = 0; i < 40; i += 1) h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.ok(parseFloat(zoomText(h)) > 400, '应能放大到 400% 以上，实际 ' + zoomText(h));
+  assert.ok(h.inst.getScale() > 4, '缩放比例应大于 4，实际 ' + h.inst.getScale());
+
+  /* 高 DPR + 极端缩放：停止后重建的 canvas 也不能突破显存上限 */
+  Object.defineProperty(h.win, 'devicePixelRatio', { configurable: true, value: 2 });
+  await wait(220);
+  await h.settle();
+  const canvas = pageEl(h, 1).querySelector('canvas.pdfv-canvas');
+  assert.ok(canvas, '缩放停止后应重建清晰位图');
+  assert.ok(canvas.width <= 4096 && canvas.height <= 4096,
+    'canvas 单边应 ≤4096，实际 ' + canvas.width + 'x' + canvas.height);
+  assert.ok(canvas.width * canvas.height <= 12 * 1024 * 1024 + 4096,
+    'canvas 面积应受 12MiB 限制，实际 ' + canvas.width * canvas.height);
+
+  for (let i = 0; i < 80; i += 1) h.fireWheel(pageEl(h, 1), { deltaY: 100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.ok(parseFloat(zoomText(h)) < 25, '应能缩小到 25% 以下，实际 ' + zoomText(h));
+  assert.ok(h.inst.getScale() < 0.25, '缩放比例应小于 0.25，实际 ' + h.inst.getScale());
+
+  for (let i = 0; i < 40; i += 1) h.fireWheel(pageEl(h, 1), { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.ok(parseFloat(zoomText(h)) > 100, '缩小后仍可放大回到正常比例，实际 ' + zoomText(h));
+  h.inst.destroy();
+});
+
+check('缩放流畅度：滚轮期间复用旧位图不重渲染，停止后按最终比例重建', async function () {
+  const h = harness();
+  await h.settle();
+  const p1 = pageEl(h, 1);
+  const beforeCalls = h.renderCalls.length;
+  assert.strictEqual(beforeCalls, 2, '初始应只渲染前两页，实际 ' + beforeCalls);
+  const oldCanvas = p1.querySelector('canvas.pdfv-canvas');
+  assert.ok(oldCanvas, '初始应有第 1 页位图');
+
+  h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.strictEqual(pageEl(h, 1).querySelector('canvas.pdfv-canvas'), oldCanvas,
+    '缩放瞬间应保留旧位图，不应销毁造成白屏');
+  const expectedW = Math.ceil(PAGE_W * h.inst.getScale());
+  assert.strictEqual(parseFloat(oldCanvas.style.width), expectedW, '旧位图应立即拉伸到新宽度');
+  const textLayer = p1.querySelector('.textLayer');
+  assert.ok(textLayer, '文本层应存在');
+  const tm = /scale\(([^)]+)\)/.exec(textLayer.style.transform || '');
+  assert.ok(tm && Math.abs(parseFloat(tm[1]) - 1.15) < 1e-6, '文本层应做同步 transform 拉伸，实际 ' + textLayer.style.transform);
+
+  for (let i = 0; i < 8; i += 1) h.fireWheel(p1, { deltaY: -30, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.strictEqual(h.renderCalls.length, beforeCalls, '连续缩放期间不应触发整页重渲染');
+  assert.strictEqual(pageEl(h, 1).querySelector('canvas.pdfv-canvas'), oldCanvas, '连续缩放期间旧位图保持复用');
+
+  await wait(220);
+  await h.settle();
+  const newCanvas = pageEl(h, 1).querySelector('canvas.pdfv-canvas');
+  assert.ok(newCanvas && newCanvas !== oldCanvas, '停止缩放后应重建清晰位图');
+  assert.ok(h.renderCalls.length > beforeCalls, '停止缩放后应重新调用 page.render');
+  assert.strictEqual(h.inst.getScale() > 1.53, true);
+  assert.strictEqual(newCanvas.width, Math.floor(PAGE_W * h.inst.getScale()), '重建位图应按最终比例绘制');
+  assert.ok(Math.abs(parseFloat(newCanvas.style.width) - PAGE_W * h.inst.getScale()) < 0.001);
+  h.inst.destroy();
+});
+
+/* ---- 6. 销毁 ---- */
 check('销毁后解绑 wheel 监听，不再响应 Ctrl+滚轮', async function () {
   const h = harness();
   await h.settle();
