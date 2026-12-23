@@ -1,5 +1,30 @@
 # 变更记录
 
+## 2026-12-23 · 2.1.0（性能）
+
+这一版重构 PDF 预览：底层由 pdf.js 切换为 **MuPDF WASM**（`ui/vendor/mupdf/`，本地离线加载），预览管线改为 **页壳虚拟化 + 双缓冲缩放 + 目标页优先渲染**。只挂载视口附近 ±1 页的页壳，千页文档的 DOM 保持极少量节点；缩放期间保留旧位图并用 CSS 拉伸，停止约 120ms 后按最终比例重建并原子替换，不白屏；跳转 / 搜索远跳只渲染目标页附近窗口，搜索命中在高倍放大下按行内字符比例横向滚入视野。518 页样例真机验证：第 1 页跳到第 400 页约 89ms，连续 5 次放大（123%→328%）每一步旧 canvas 都保留在 DOM 中，搜索定位命中并正确高亮。发行版收敛为仅保留当前 v2.1.0。
+
+### 本版条目
+
+- `ui/js/pdfmupdf.js`（新增）：MuPDF WASM 适配层 `SF.pdfMuPdf.open({ url | data })`，对外模拟 pdfview.js 使用到的 pdf.js 风格接口（`getPage` / `getViewport` / `render` / `getTextContent` / `getAnnotations` / `getOutline` / `getDestination`），负责坐标翻转（MuPDF 顶部原点 y 向下 → PDF 用户空间及视口坐标）、`toPixmap → putImageData` 直接渲染（不透明 DeviceRGB RGB 快路径，避免透明组边缘伪影）与链接 / 书签目标解析
+- `ui/vendor/mupdf/`（新增）：mupdf 1.28.6 本地 WASM 资源（`mupdf.js`、`mupdf-wasm.js`、`mupdf-wasm.wasm`、`LICENSE`）
+- `ui/js/pdfview.js`（重构）：页壳虚拟化（`computeVisibleRange` 等几何前缀缓存 + 只挂载渲染窗口内的 `.pdfv-page`）；双缓冲渲染（`startPageRender` / `commitPageRender`，缩放期间旧位图保留并 CSS 拉伸，`zoomSettling` 结束后原子替换）；`renderPage` 目标页优先队列（`RENDER_CONCURRENCY = 2`）；页位图 LRU 缓存（最多 12 页 / 36M 像素）；后台文本预取为渲染让路（`PREFETCH_WORKERS = 2`）；搜索远跳时 `ensurePageRendered` 自动挂载未挂载页；`focusMatch` 按命中字符在行内的比例横向 `scrollLeft`
+- `ui/css/pdfview.css`：页壳虚拟化后的容器 / 页壳定位与双缓冲旧位图拉伸样式
+- `ui/index.html`：移除 `vendor/pdfjs/pdf.min.js`，改为加载 `js/pdfmupdf.js`
+- `tools/test-pdfview.js`：回归扩展至 13 个，涵盖页壳虚拟化、双缓冲缩放、远跳缓存、搜索远跳挂载与高倍搜索横向定位等
+- 版本号统一升至 2.1.0：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目 `:5289`）、`ui/js/app.js:1576`
+- `README.md`：下载节同步到 v2.1.0，功能列表、已知边界与当前版本说明补充 MuPDF WASM 重构
+- `docs/reports/2026-12-23-2.1.0-发布说明.md`（新增）：本版主题、交付内容、验证记录、产物清单与发布记录
+- `site/releases.json` / `site/index.html` / `site/check-data.js`：只保留当前 v2.1.0 一个发行版条目，下载页与自检脚本同步
+- 发行版清理：GitHub 与 Gitee 仅保留当前 v2.1.0 Release，旧 Release 与旧标签移除
+
+### 验收口径
+
+- `node --check ui/js/pdfmupdf.js` / `ui/js/pdfview.js` / `tools/test-pdfview.js` 全部 exit 0
+- `node tools/test-pdfview.js`：PASS=13 FAIL=0；`node tools/test-resize-perf.js`：通过 17，失败 0；`node tools/test-find-replace.js`：通过 23，失败 0；`node tools/test-dock-dom.js`：PASS=30 FAIL=0；`node tools/test-dock-presets.js`：通过 7，失败 0；`node tools/test-pdfoutline.js`：13 项全部通过
+- `cargo check --manifest-path src-tauri/Cargo.toml`（`CARGO_PROFILE_DEV_DEBUG=0`）exit 0
+- 真机（debug 模式，CDP 9222）：518 页样例跳转第 400 页约 89ms 且只挂载 3 页；连续 5 次缩放到 328% 全程旧 canvas 保留、停止后重建清晰位图；搜索 `DRP Address` 命中自动定位并横向滚入视野
+
 ## 2026-12-23 · 2.0.0（里程碑）
 
 这一版把 PDF 浏览体验升级到 2.0，并把 1.x 发行版收敛为只保留 v1.47.0 一个长期可用版本。在 v1.47.0 的无限缩放、跳转回撤、缩放流畅度基础上：**巨型 PDF 面板伸缩/窗口拉伸不再逐帧重排**（页壳宽高改为 `--pdfv-scale` 变量，可视页二分定位 + 渲染窗口，resize 延后到拖拽结束约 120ms 后只按最终尺寸重排一次）；**修复打开 PDF 时拖动面板黑屏**（面板拖入/拖出编辑区组时同步编辑区标题条，不再因标题条被隐藏而只剩终端黑底无法切回）；**修复切换布局预设后 Markdown 编辑区与 PDF 叠挤**（`attach()` 不再无条件取消编辑区 `#workspace` 的 hidden，保留 PDF / 图片媒体态）。仅改 `ui/js/pdfview.js`、`ui/css/pdfview.css`、`ui/js/dock.js`、`ui/js/app.js`、`tools/test-pdfview.js`、`tools/test-dock-dom.js`、版本与文档，不新增 Tauri 命令、不新增依赖。
