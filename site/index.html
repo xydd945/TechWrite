@@ -58,103 +58,102 @@
 <!-- 内嵌快照：与 releases.json 内容完全一致（由 site/check-data.js 校验）。
      用途：file:// 协议下浏览器安全策略禁止脚本读取本地 JSON，页面改用这段同源快照；
      通过任意静态站点服务（例如局域网发布目录）访问时，app.js 会直接读取 releases.json。 -->
-<script type="application/json" id="releases-inline">
-{
+<script type="application/json" id="releases-inline">{
   "schema": "techwriter-releases/v1",
   "meta": {
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-23",
-    "latest": "2.1.0",
+    "latest": "2.2.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-23-2.1.0-发布说明.md",
-        "use": "v2.1.0 PDF 预览重构（MuPDF WASM 引擎 + 页壳虚拟化 + 双缓冲缩放 + 目标页优先渲染）说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.1.0 / Gitee Release 1500559）"
+        "name": "docs/reports/2026-12-23-2.2.0-发布说明.md",
+        "use": "v2.2.0 PDF 高倍瓦片清晰渲染、高倍横向滚动修复与面板拖拽流畅度优化说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.2.0 / Gitee Release 1502717）"
       }
     ],
     "conventions": {
       "hashPolicy": "哈希与体积只写真实测量值；未构建或未测量时字段留空（null），页面显示「待构建后计算 / 待构建后测量」，不写估算值。",
       "fileNamePolicy": "fileNameConfidence 为 expected 的文件名按既有打包命名规则给出，构建后以实际输出为准。",
-      "offlinePolicy": "页面不加载任何外部脚本、样式、字体或图片，可直接用浏览器打开本地文件；<a> 超链接与数据快照中的 Release 下载地址属于点击后才跳转的链接，不参与页面加载。",
+      "offlinePolicy": "页面不加载任何外部脚本、样式、字体或图片，可直接用浏览器打开本地文件；\u003ca> 超链接与数据快照中的 Release 下载地址属于点击后才跳转的链接，不参与页面加载。",
       "statusPolicy": "pending-build = 待构建；available = 本机已构建并实测 SHA256/体积（尚未上传远端时 url 为空）；tagged = 仓库已打 tag，但本机未保留可分发产物；untagged = 只有变更记录、无对应 tag。",
       "availablePolicy": "available 的产物必须有真实 fileName（fileNameConfidence = confirmed）、64 位小写 SHA256 与正整数体积；已上传的直链必须是该 tag 下的 releases/download 地址（由 check-data.js 比对），未上传时 url 必须为 null。"
     }
   },
   "releases": [
     {
-      "version": "2.1.0",
+      "version": "2.2.0",
       "date": "2026-12-23",
       "channel": "stable",
       "status": "available",
       "statusLabel": "已发布",
-      "gitTag": "v2.1.0",
-      "summary": "PDF 预览重构：底层由 pdf.js 切换为本地 MuPDF WASM（离线加载，不新增 Tauri 命令、不新增网络请求），新增适配层 ui/js/pdfmupdf.js；预览管线改为页壳虚拟化（只挂载视口附近 ±1 页，几何定位使用前缀和缓存）+ 双缓冲缩放（缩放期间保留旧位图 CSS 拉伸，停止约 120ms 后按最终比例重建并原子替换，不白屏）+ 目标页优先渲染（跳转只渲染目标页附近，搜索远跳自动挂载目标页，高倍搜索命中按行内字符比例横向滚入视野）。同时将 GitHub / Gitee 发行版收敛为仅保留当前 v2.1.0。",
+      "gitTag": "v2.2.0",
+      "summary": "PDF 高倍清晰 + 面板拖拽流畅度：整页位图超过 canvas 上限时启用 512px 网格高清瓦片（带 256px 过扫描、MuPDF `params.region` 局部栅格化、并发 2、滚动停顿约 60ms 刷新、拖拽忙时延后），高倍横向滚动因 `contain: layout` 截断的问题修复；拖拽期间冻结 ZiroEDA iframe 像素尺寸，图谱 PixiJS 画布延后到空闲时合并 resize；GitHub / Gitee 仅保留当前 v2.2.0 Release。",
       "highlights": [
-        "渲染引擎切换：新增 `ui/js/pdfmupdf.js`（`SF.pdfMuPdf.open`）与 `ui/vendor/mupdf/`（mupdf 1.28.6 本地 WASM 资源）；`toPixmap → putImageData` 直接渲染，采用不透明 DeviceRGB RGB 快路径避免透明组边缘伪影；负责 MuPDF 顶部原点坐标与 PDF 用户空间翻转、链接与书签目标解析",
-        "页壳虚拟化：只挂载视口附近 ±1 页的 `.pdfv-page`，几何定位使用页高 / 页宽前缀和缓存；千页文档 DOM 保持极少量节点，滚动与跳转只更新窗口内节点",
-        "缩放不白屏：双缓冲渲染（`startPageRender` / `commitPageRender`），缩放期间保留旧位图并用 CSS 拉伸，`zoomSettling` 结束后约 120ms 按最终比例重建并原子替换；页位图 LRU 缓存上限 12 页 / 36M 像素",
-        "跳转与搜索更快：`renderPage` 目标页优先队列（`RENDER_CONCURRENCY = 2`）；页内跳转与搜索远跳只渲染目标页附近窗口，`ensurePageRendered` 自动挂载未挂载的搜索目标页；后台文本预取 2 条串行链并在渲染排队 / 进行时让路；`focusMatch` 高倍放大时按命中字符在行内的比例计算横向 `scrollLeft`",
-        "回归用例：`tools/test-pdfview.js` 共 13 个，覆盖页壳虚拟化、双缓冲缩放不白屏、远跳位图缓存、搜索远跳挂载未挂载页、高倍搜索命中横向定位等",
-        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目）、ui/js/app.js:1576 统一为 2.1.0；README / CHANGELOG / 发布说明 / 本站点同步；安装版与独立可执行文件实测 FileVersion / ProductVersion 2.1.0（发布说明 §5 完整回填实测体积与 SHA256）",
-        "发行版收敛：GitHub 与 Gitee 删除 v2.0.0、v1.47.0 两个旧 Release 及其标签，只保留当前 v2.1.0；`site/releases.json` 只保留 v2.1.0 一个条目，`site/check-data.js` 同步为校验当前 2.1.0 实测三资产"
+        "高倍瓦片渲染：`ui/js/pdfmupdf.js` 的 `render()` 新增 `params.region` 分支（`Matrix` / `DrawDevice` / `list.run` 只栅格化页面上一块区域，`putImageData` 写入 tile canvas）；`ui/js/pdfview.js` 新增 `TILE_CSS_SIZE = 512`、`TILE_OVERSCAN = 256`、`TILE_MAX_DIM = 2048`、`TILE_MAX_AREA = 4M`、`TILE_DETAIL_DIM = 2048`、`TILE_DETAIL_AREA = 3M`、`TILE_CONCURRENCY = 2`、`TILE_SCROLL_IDLE_MS = 60`，由 `detailModeFor` / `updateTiles` / `pumpTileQueue` / `startTileRender` / `clearTiles` / `scheduleTilesRefresh` / `scheduleBusyRetry` / `resumeAfterBusy` 管理",
+        "高倍横向滚动修复：`.pdfv-pages` 的 `contain` 由 `layout style` 改为 `style`，高倍时横向滚动条可拖到页面边缘，搜索命中横向滚入视野恢复正常",
+        "ZiroEDA 拖拽：`ui/js/ziro.js` 的 `freezeFrameSize()` / `thawFrameSize()` + `sf:sash-drag-start` / `sf:sash-drag-end` 在拖拽期间把 iframe 固定为开始拖拽时的像素宽高（`flex: none`），松手恢复 100%；未激活标签里的 ZiroEDA 不再在拖拽中每帧重建后备缓冲",
+        "图谱拖拽：`ui/js/nodegraph.js` 的 `dragBusyNow()` / `deferResizeIfBusy()` 在拖拽期间只记 pending 并挂 140ms 重试，`sf:sash-drag-end` 后空闲时合并 resize 一次",
+        "回归用例：`tools/test-pdfview.js` 共 15 个，新增高倍瓦片网格 / 细节模式判定回归；`test-resize-perf` 17/0、`test-find-replace` 23/0、`test-dock-dom` 30/0、`test-dock-presets` 7/0、`test-graph-palette` 5 项、`test-panel-context-menus` 21/0 均通过",
+        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目）、ui/js/app.js:1576 统一为 2.2.0；README / CHANGELOG / 发布说明 / 本站点同步；安装版与独立可执行文件实测 FileVersion / ProductVersion 2.2.0（发布说明 §5 完整回填实测体积与 SHA256）",
+        "发行版收敛：GitHub 与 Gitee 删除旧 v2.1.0 Release 及标签，只保留当前 v2.2.0；`site/releases.json` 只保留 v2.2.0 一个条目，`site/check-data.js` 同步为校验当前 2.2.0 实测三资产"
       ],
       "assets": [
         {
           "kind": "installer",
           "label": "安装版（NSIS 安装器）",
-          "fileName": "TechWriter_2.1.0_x64-setup.exe",
+          "fileName": "TechWriter_2.2.0_x64-setup.exe",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "00da660bc75dac1be2b150d268294ec22be59060042e37327001270a369eac0b",
-          "sizeBytes": 101110886,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/TechWriter_2.1.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/TechWriter_2.1.0_x64-setup.exe",
-          "localPath": "dist/TechWriter_2.1.0_x64-setup.exe",
-          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（96.43 MiB，内含 release 编译 5m24s；FileVersion / ProductVersion 2.1.0）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303780，2026-12-23），体积 101,110,886 B 与本地一致。"
+          "sha256": "2f606328719c76ca3dcc827591a52df677edd5eb014631ebb36b63f5c2fea0ad",
+          "sizeBytes": 101106771,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/TechWriter_2.2.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/TechWriter_2.2.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_2.2.0_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（96.42 MiB；release 编译 5m56s；FileVersion / ProductVersion 2.2.0）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310585，2026-12-23），体积 101,106,771 B 与本地一致。"
         },
         {
           "kind": "portable",
           "label": "便携版（zip 压缩包）",
-          "fileName": "TechWriter_2.1.0_x64-portable.zip",
+          "fileName": "TechWriter_2.2.0_x64-portable.zip",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "76d8302fe55376be634c6b415c06ef4d88f9b2c95d638614c81bb09f9bb42949",
-          "sizeBytes": 85785782,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/TechWriter_2.1.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/TechWriter_2.1.0_x64-portable.zip",
-          "localPath": "dist/TechWriter_2.1.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（暂存 930 个文件、103,398,576 B；zip 内 932 个条目，Compress-Archive Optimal）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303809，2026-12-23），体积 85,785,782 B 与本地一致。"
+          "sha256": "bd592758b1925d2f2f48c5a38f026846b1bb65150e76b1a82ee755f9b2acc82b",
+          "sizeBytes": 85788548,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/TechWriter_2.2.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/TechWriter_2.2.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_2.2.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（暂存 930 个文件、103,402,599 B；zip 内 932 个条目，Compress-Archive Optimal）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310611，2026-12-23），体积 85,788,548 B 与本地一致。"
         },
         {
           "kind": "checksums",
           "label": "校验值文件（SHA256SUMS）",
-          "fileName": "SHA256SUMS-v2.1.0.txt",
+          "fileName": "SHA256SUMS-v2.2.0.txt",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已生成",
-          "sha256": "1b190d0585e9c74a803bcec6ceb0b091093cc182203f59733fa08c9fffa16d43",
+          "sha256": "1093c512be6f70761797ec69441ea4a9582719b6648239c50201b20c4c1edac1",
           "sizeBytes": 316,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/SHA256SUMS-v2.1.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/SHA256SUMS-v2.1.0.txt",
-          "localPath": "dist/SHA256SUMS-v2.1.0.txt",
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/SHA256SUMS-v2.2.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/SHA256SUMS-v2.2.0.txt",
+          "localPath": "dist/SHA256SUMS-v2.2.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303745，2026-12-23），体积 316 B 与本地一致。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310548，2026-12-23），体积 316 B 与本地一致。"
         }
       ],
-      "assetNote": "v2.1.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（101,110,886 / 85,785,782 / 316 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 tech-writer.exe（92,919,808 B，sha256 847367ba4b5fb2182856cd1f12b08b7f60583b8f31f5fa4d3db152648d0e7ca8）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.0.0、v1.47.0 及更早）与旧标签已清理，只保留当前 v2.1.0。",
+      "assetNote": "v2.2.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（101,106,771 / 85,788,548 / 316 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 tech-writer.exe（92,922,880 B，sha256 cfdf065f3425cc53b1b624540d8922c5e5b706512f5ff6a9a99c301e513516c0）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.1.0 及更早）与旧标签已清理，只保留当前 v2.2.0。",
       "published": {
-        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.1.0",
-        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/",
-        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.1.0",
-        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/",
-        "giteeNote": "Gitee Release v2.1.0（release id 1500559，tag v2.1.0，target commit 6ef1b02），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4303780 / 4303809 / 4303745，合计 186,896,984 B）。",
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.2.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.2.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/",
+        "giteeNote": "Gitee Release v2.2.0（release id 1502717，tag v2.2.0，target commit 019dca7），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4310585 / 4310611 / 4310548，合计 186,895,635 B）。",
         "publishedAt": "2026-12-23",
         "verifiedAt": "2026-12-23",
-        "verifyMethod": "GitHub：`gh release view v2.1.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T08:41:25Z，北京时间 2026-12-23 16:41:25）；Gitee：release id 1500559 附件列表回读 3 附件（id 4303745 / 4303780 / 4303809）名称、体积与直链一致。"
+        "verifyMethod": "GitHub：`gh release view v2.2.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T14:57:14Z，北京时间 2026-12-23 22:57:14）；Gitee：release id 1502717 attach_files 返回 3 附件（id 4310548 / 4310585 / 4310611）名称、体积与直链一致。"
       },
       "verification": [
         {
@@ -163,27 +162,27 @@
         },
         {
           "label": "前端检查与回归",
-          "value": "node --check ui/js/pdfmupdf.js、ui/js/pdfview.js、tools/test-pdfview.js exit 0；test-pdfview 13/0、test-resize-perf 17/0、test-find-replace 23/0、test-dock-dom 30/0、test-dock-presets 7/0、test-pdfoutline 13 项"
+          "value": "node --check ui/js/ziro.js、ui/js/nodegraph.js、ui/js/pdfview.js、ui/js/pdfmupdf.js、tools/test-pdfview.js exit 0；test-pdfview 15/0、test-resize-perf 17/0、test-find-replace 23/0、test-dock-dom 30/0、test-dock-presets 7/0、test-graph-palette 5 项、test-panel-context-menus 21/0"
         },
         {
           "label": "后端检查",
-          "value": "cargo build --release --manifest-path src-tauri/Cargo.toml exit 0（5m53s，CARGO_PROFILE_DEV_DEBUG=0 语义同前版，使用 vcvars64）；不新增 Tauri 命令、不新增 Rust 依赖"
+          "value": "cargo check --manifest-path src-tauri/Cargo.toml（vcvars64 + CARGO_PROFILE_DEV_DEBUG=0）exit 0；不新增 Tauri 命令、不新增 Rust 依赖"
         },
         {
           "label": "构建与打包",
-          "value": "release 编译 5m53s；NSIS 打包（内含 release 编译 5m24s）产出安装器 101,110,886 B（96.43 MiB）；便携版 zip 85,785,782 B（932 个条目 / 930 个文件，暂存 103,398,576 B）；dist/SHA256SUMS-v2.1.0.txt 316 B；FileVersion / ProductVersion 2.1.0"
+          "value": "release 编译 5m56s；NSIS 打包产出安装器 101,106,771 B（96.42 MiB）；便携版 zip 85,788,548 B（932 个条目 / 930 个文件，暂存 103,402,599 B）；dist/SHA256SUMS-v2.2.0.txt 316 B；FileVersion / ProductVersion 2.2.0"
         },
         {
           "label": "真机验证",
-          "value": "debug 模式 + CDP 9222（518 页样例）：第 1 页跳到第 400 页约 89ms、挂载 3 页 3 canvas；连续 5 次放大 123%→328% 全程旧 canvas 保留、停止后重建 3012x3898；搜索 DRP Address 1/347 定位第 4 页并横向滚入视野（scrollLeft=761）"
+          "value": "debug 模式 + CDP 9222（518 页样例）：拖分隔条平均帧时间 47.8ms（约 21fps）→ 16.8 / 16.9 / 16.8 / 16.9ms，p95 17.5–18.4ms，over20 仅 2–3/107 帧；PDF 757%（4 瓦片、2 页）16.5–16.9ms；18 个 dock 标签激活 757% PDF 拖拽 16.5–16.8ms；拖标签 16.9ms p95 18.3ms；profiler 中 `resizeView @ pixi.min.js`（优化前 296 samples）消失；高倍 660% 标题采样真实墨色、瓦片覆盖视口并带过扫描、横向滚动条可拖到页面边缘"
         },
         {
           "label": "哈希与发布回读",
-          "value": "dist/SHA256SUMS-v2.1.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v2.1.0 与 Gitee Release 1500559 回读三资产名称与体积同本地一致"
+          "value": "dist/SHA256SUMS-v2.2.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v2.2.0（publishedAt 2026-12-23T14:57:14Z）与 Gitee Release 1502717 回读三资产名称 / 体积 / digest 同本地一致"
         },
         {
           "label": "发行版收敛",
-          "value": "GitHub 已删除 v2.0.0、v1.47.0 两个旧 Release 及标签；Gitee 已删除 release id 1498360、1499075 及标签 v1.47.0、v2.0.0；两端只保留 v2.1.0"
+          "value": "GitHub 与 Gitee 已删除旧 v2.1.0 Release 及标签，仅保留 v2.2.0；两端 releases 列表与 tags 已核对；site/releases.json 只剩 v2.2.0，node site/check-data.js 通过"
         },
         {
           "label": "未执行项",
@@ -191,14 +190,16 @@
         }
       ],
       "knownIssues": [
-        "PDF 首次打开需加载约 10 MB 本地 mupdf-wasm.wasm；文本提取与页面渲染在主线程运行（由异步调度与渲染队列避免长任务阻塞交互）。",
+        "高倍细节层在整页位图超过画布上限（单边 2048 或 3M 像素）时启用；瓦片单块上限 2048px / 4M 像素，超出按比例降采样；细节层只在滚动/缩放稳定后刷新，拖拽期间不新增渲染任务。",
+        "PDF 文本提取与页面渲染在主线程运行（由异步调度与渲染队列避免长任务阻塞交互）；首次打开 PDF 仍需加载约 10 MB 本地 mupdf-wasm.wasm。",
         "页壳仅挂载视口附近 ±1 页，页位图缓存上限 12 页 / 36M 像素；离窗过久页面会释放位图并在滚回时重建。",
-        "旧发行版（v2.0.0、v1.47.0 及更早）的 Release 与标签已从 GitHub / Gitee 移除；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
+        "面板拖拽期间（sash-dragging / dock-dragging / window-resizing）ZiroEDA iframe 与图谱 PixiJS 画布不随拖拽逐帧 resize，松手后约 140ms 内合并 resize 一次并恢复自适应。",
+        "发行版仅保留当前 v2.2.0；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
       ],
       "references": [
         {
           "label": "发布说明",
-          "path": "docs/reports/2026-12-23-2.1.0-发布说明.md"
+          "path": "docs/reports/2026-12-23-2.2.0-发布说明.md"
         },
         {
           "label": "变更记录",
@@ -207,8 +208,7 @@
       ]
     }
   ]
-}
-</script>
+}</script>
 <script src="app.js"></script>
 </body>
 </html>
