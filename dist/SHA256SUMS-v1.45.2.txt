@@ -1,3 +1,0 @@
-﻿c521b555305834df370a5a3f32b76edad8acab04d78c4de1f33e8e185dc00b08  TechWriter_1.45.2_x64-setup.exe  96920316
-4acf0f6ef166e3ff2f6faa294b0ae1dff9f0404e412f053efa2f6f10cf5787db  TechWriter_1.45.2_x64-portable.zip  81603483
-bfc2eb9f5ae68cb839879544d6ed5aac056b8d3376be1c1bc01c4d7d497ddf6b  tech-writer.exe  88722944

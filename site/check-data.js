@@ -7,9 +7,9 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v2.0.0 条目存在，构建状态与发布说明一致（已发布），3 项产物的文件名/体积/SHA256
+ *   3. 最新版本 v2.1.0 条目存在，构建状态与发布说明一致（已发布），3 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
- *      且 published 托管入口与版本号一致；1.x 发行版只保留 v1.47.0 一个长期条目，其 3 项资产与双端直链必须完整；
+ *      且 published 托管入口与版本号一致；发行版收敛为只保留当前 v2.1.0 一个条目（旧版本已从两端清理）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
  *   6. references 里登记的文件在仓库中真实存在；
@@ -195,16 +195,16 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v2.0.0：与发布说明 §5、dist/SHA256SUMS-v2.0.0.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v2.1.0：与发布说明 §5、dist/SHA256SUMS-v2.1.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '2.0.0';
+    const CURRENT = '2.1.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_2.0.0_x64-setup.exe', sizeBytes: 96932712, sha256: '607e204dc0df97e7be6a4b0f2dfcd1a35409c849fa6e7c691f143ab358fbb9ef', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_2.0.0_x64-portable.zip', sizeBytes: 81616769, sha256: '5e4a80003254cf98dd1e64643af25567240681b0228c8f36bac40be65e1f45c1', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.0.0.txt', sizeBytes: 315, sha256: '2a0d4b820e307c69931717a2e8f5c3d698c2ff0cafb3ad5c49c9d3e4104c6a28', uploaded: true }
+      { kind: 'installer', fileName: 'TechWriter_2.1.0_x64-setup.exe', sizeBytes: 101110886, sha256: '00da660bc75dac1be2b150d268294ec22be59060042e37327001270a369eac0b', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_2.1.0_x64-portable.zip', sizeBytes: 85785782, sha256: '76d8302fe55376be634c6b415c06ef4d88f9b2c95d638614c81bb09f9bb42949', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.1.0.txt', sizeBytes: 316, sha256: '1b190d0585e9c74a803bcec6ceb0b091093cc182203f59733fa08c9fffa16d43', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -272,32 +272,11 @@ if (data) {
       }
     }
 
-    /* 3.2 1.x 发行版只保留 v1.47.0 一个长期版本：条目完整、双端可下载；其它 1.x 不得再登记。 */
-    const legacyList = releases.filter((item) => /^1\./.test(String(item.version)));
-    const legacy = legacyList.length === 1 ? legacyList[0] : null;
-    if (legacyList.length !== 1) {
-      fail('1.x 发行版应只保留一个条目', legacyList.map((item) => item.version).join('、') || '一个都没有');
-    } else if (String(legacy.version) !== '1.47.0') {
-      fail('1.x 保留条目应为 v1.47.0', String(legacy.version));
-    } else if (legacy.status !== 'available' || legacy.statusLabel !== '已发布' || legacy.gitTag !== 'v1.47.0') {
-      fail('v1.47.0 历史条目状态 / 标签异常', [legacy.status, legacy.statusLabel, legacy.gitTag].join(' / '));
-    } else if (!Array.isArray(legacy.assets) || legacy.assets.length !== 3) {
-      fail('v1.47.0 历史条目产物条数异常', String(legacy.assets && legacy.assets.length));
-    } else if (
-      legacy.assets.some((asset) => String(asset.url) !== 'https://github.com/xydd945/TechWrite/releases/download/v1.47.0/' + asset.fileName) ||
-      legacy.assets.some((asset) => String(asset.giteeUrl) !== 'https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/' + asset.fileName)
-    ) {
-      fail('v1.47.0 历史条目双端直链不完整');
+    /* 3.2 发行版收敛：站点只保留当前 v2.1.0 一个条目，旧版本 Release 已从 GitHub / Gitee 清理。 */
+    if (releases.length !== 1 || String(releases[0].version) !== CURRENT) {
+      fail('发行版只应保留当前 v' + CURRENT, versions.join('、') || '无');
     } else {
-      pass('v1.47.0 为唯一保留的 1.x 发行版', '已发布；3 项产物（安装版 / 便携版 / SHA256SUMS）含实测 SHA256 / 体积与 GitHub、Gitee 双直链');
-    }
-
-    /* 3.3 2.x 条目检查（当前应只有 2.0.0） */
-    const twoX = releases.filter((item) => /^2\./.test(String(item.version))).map((item) => item.version);
-    if (twoX.length !== 1 || twoX[0] !== CURRENT) {
-      fail('2.x 版本条目应为 v' + CURRENT, twoX.join('、') || '无');
-    } else {
-      pass('2.x 版本条目', 'v' + CURRENT);
+      pass('发行版只保留当前版本', 'v' + CURRENT);
     }
 
     /* 4. 全局哈希与体积纪律 */

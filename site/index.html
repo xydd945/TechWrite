@@ -35,7 +35,7 @@
 
   <section id="history" aria-labelledby="history-h">
     <h2 id="history-h">历史版本</h2>
-    <p class="section-note">按发布日期从新到旧；历史版本列出版本号、日期、变更摘要与 tag 状态。已发布且实测过哈希的版本继续给出核验过的 Release 直链（GitHub / Gitee），没有产物记录的版本不给链接。</p>
+    <p class="section-note">当前仓库只保留最新发行版（旧版本 Release 已从 GitHub / Gitee 清理，变更记录仍保留在 CHANGELOG 中）。若以后重新登记历史版本，按发布日期从新到旧列出，并继续给出核验过的 Release 直链（GitHub / Gitee）。</p>
     <div id="history-body"></div>
   </section>
 
@@ -65,15 +65,11 @@
     "product": "TechWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-23",
-    "latest": "2.0.0",
+    "latest": "2.1.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-23-2.0.0-发布说明.md",
-        "use": "v2.0.0 TechWriter 2.0 里程碑（巨型 PDF 伸缩流畅度、拖动面板黑屏与预设叠挤修复、1.x 发行版收敛）说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.0.0 / Gitee Release 1499075）"
-      },
-      {
-        "name": "docs/reports/2026-12-23-1.47.0-发布说明.md",
-        "use": "v1.47.0 PDF 跳转回撤 / 无限缩放 / 缩放流畅度优化说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v1.47.0 / Gitee Release 1498360）；1.x 唯一长期保留版本"
+        "name": "docs/reports/2026-12-23-2.1.0-发布说明.md",
+        "use": "v2.1.0 PDF 预览重构（MuPDF WASM 引擎 + 页壳虚拟化 + 双缓冲缩放 + 目标页优先渲染）说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.1.0 / Gitee Release 1500559）"
       }
     ],
     "conventions": {
@@ -86,78 +82,79 @@
   },
   "releases": [
     {
-      "version": "2.0.0",
+      "version": "2.1.0",
       "date": "2026-12-23",
       "channel": "stable",
       "status": "available",
       "statusLabel": "已发布",
-      "gitTag": "v2.0.0",
-      "summary": "TechWriter 2.0 里程碑：巨型 PDF 浏览体验升级（面板伸缩 / 窗口拉伸期间不逐帧重排全部页壳，页壳改用 CSS 变量缩放，拖拽结束后约 120ms 按最终尺寸重建可视页并清理过久离屏位图），修复打开 PDF 时拖动面板黑屏与切换布局预设后编辑区与 PDF 叠挤；同时把 1.x 发行版收敛为仅保留 v1.47.0 一个长期版本。不新增 Tauri 命令、不新增依赖。",
+      "gitTag": "v2.1.0",
+      "summary": "PDF 预览重构：底层由 pdf.js 切换为本地 MuPDF WASM（离线加载，不新增 Tauri 命令、不新增网络请求），新增适配层 ui/js/pdfmupdf.js；预览管线改为页壳虚拟化（只挂载视口附近 ±1 页，几何定位使用前缀和缓存）+ 双缓冲缩放（缩放期间保留旧位图 CSS 拉伸，停止约 120ms 后按最终比例重建并原子替换，不白屏）+ 目标页优先渲染（跳转只渲染目标页附近，搜索远跳自动挂载目标页，高倍搜索命中按行内字符比例横向滚入视野）。同时将 GitHub / Gitee 发行版收敛为仅保留当前 v2.1.0。",
       "highlights": [
-        "巨型 PDF 伸缩流畅度：页壳基础尺寸固定在 CSS 变量 `--pdfv-base-w` / `--pdfv-base-h`，`layoutPages()` 只更新 `--pdfv-scale`；可视页用二分定位并按渲染窗口渲染（`setActivePages()` / `activePages()`），`markPagesStale()` 只处理活动页；停靠面板伸缩与窗口拉伸期间延后 fit，结束后约 120ms 按最终尺寸重排一次并释放离屏过久位图",
-        "修复打开 PDF 时拖动面板黑屏：终端等面板拖入编辑区所在分组后，编辑区组标签条此前不同步显示，整个中间区域只剩终端黑底且无「编辑区」标签可点；`onLayoutChange()` 与 `endDrag()` 现在都会调用 `syncEditorHeader()`，拖入后显示标签、拖出且只剩编辑区时自动隐藏",
-        "修复切换布局预设后叠挤：停靠预设重建布局时 `attach()` 不再无条件移除编辑区 `#workspace` 的 `hidden`，PDF / 图片媒体态不会把 Markdown 编辑区重新露出并与 PDF 上下叠挤",
-        "回归用例：`tools/test-pdfview.js` 9 个（新增巨型 PDF 页壳变量 / 活动页定位 / 拖拽期间延后重排与拖拽结束重建用例）；`tools/test-dock-dom.js` 30 个（新增「applyPreset / 重建布局不抹掉编辑区媒体态」与「面板拖入 / 拖出编辑区组后标签条同步」两个回归）",
-        "1.x 发行版收敛：GitHub 删除 v1.36.0–v1.46.0 共 17 个旧 Release 及对应标签，Gitee 删除 v1.40.0–v1.46.0 共 11 个旧 Release 并清理旧标签，两端 1.x Release 仅保留 v1.47.0；`site/releases.json` 仅保留 v2.0.0 与 v1.47.0 两个条目，`site/check-data.js` 改为校验最新 2.0.0 实测三资产与唯一 1.x 长期版本",
-        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目）、ui/js/app.js:1576 统一为 2.0.0；README / CHANGELOG / 发布说明 / 本站点同步；安装版与独立可执行文件实测 FileVersion / ProductVersion 2.0.0（发布说明 §5 完整回填实测体积与 SHA256）"
+        "渲染引擎切换：新增 `ui/js/pdfmupdf.js`（`SF.pdfMuPdf.open`）与 `ui/vendor/mupdf/`（mupdf 1.28.6 本地 WASM 资源）；`toPixmap → putImageData` 直接渲染，采用不透明 DeviceRGB RGB 快路径避免透明组边缘伪影；负责 MuPDF 顶部原点坐标与 PDF 用户空间翻转、链接与书签目标解析",
+        "页壳虚拟化：只挂载视口附近 ±1 页的 `.pdfv-page`，几何定位使用页高 / 页宽前缀和缓存；千页文档 DOM 保持极少量节点，滚动与跳转只更新窗口内节点",
+        "缩放不白屏：双缓冲渲染（`startPageRender` / `commitPageRender`），缩放期间保留旧位图并用 CSS 拉伸，`zoomSettling` 结束后约 120ms 按最终比例重建并原子替换；页位图 LRU 缓存上限 12 页 / 36M 像素",
+        "跳转与搜索更快：`renderPage` 目标页优先队列（`RENDER_CONCURRENCY = 2`）；页内跳转与搜索远跳只渲染目标页附近窗口，`ensurePageRendered` 自动挂载未挂载的搜索目标页；后台文本预取 2 条串行链并在渲染排队 / 进行时让路；`focusMatch` 高倍放大时按命中字符在行内的比例计算横向 `scrollLeft`",
+        "回归用例：`tools/test-pdfview.js` 共 13 个，覆盖页壳虚拟化、双缓冲缩放不白屏、远跳位图缓存、搜索远跳挂载未挂载页、高倍搜索命中横向定位等",
+        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目）、ui/js/app.js:1576 统一为 2.1.0；README / CHANGELOG / 发布说明 / 本站点同步；安装版与独立可执行文件实测 FileVersion / ProductVersion 2.1.0（发布说明 §5 完整回填实测体积与 SHA256）",
+        "发行版收敛：GitHub 与 Gitee 删除 v2.0.0、v1.47.0 两个旧 Release 及其标签，只保留当前 v2.1.0；`site/releases.json` 只保留 v2.1.0 一个条目，`site/check-data.js` 同步为校验当前 2.1.0 实测三资产"
       ],
       "assets": [
         {
           "kind": "installer",
           "label": "安装版（NSIS 安装器）",
-          "fileName": "TechWriter_2.0.0_x64-setup.exe",
+          "fileName": "TechWriter_2.1.0_x64-setup.exe",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "607e204dc0df97e7be6a4b0f2dfcd1a35409c849fa6e7c691f143ab358fbb9ef",
-          "sizeBytes": 96932712,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.0.0/TechWriter_2.0.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.0.0/TechWriter_2.0.0_x64-setup.exe",
-          "localPath": "dist/TechWriter_2.0.0_x64-setup.exe",
-          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.44 MiB，内含 release 编译 5m27s；FileVersion / ProductVersion 2.0.0）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1499075，附件 id 4299030，2026-12-23），体积 96,932,712 B 与本地一致。"
+          "sha256": "00da660bc75dac1be2b150d268294ec22be59060042e37327001270a369eac0b",
+          "sizeBytes": 101110886,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/TechWriter_2.1.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/TechWriter_2.1.0_x64-setup.exe",
+          "localPath": "dist/TechWriter_2.1.0_x64-setup.exe",
+          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（96.43 MiB，内含 release 编译 5m24s；FileVersion / ProductVersion 2.1.0）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303780，2026-12-23），体积 101,110,886 B 与本地一致。"
         },
         {
           "kind": "portable",
           "label": "便携版（zip 压缩包）",
-          "fileName": "TechWriter_2.0.0_x64-portable.zip",
+          "fileName": "TechWriter_2.1.0_x64-portable.zip",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "5e4a80003254cf98dd1e64643af25567240681b0228c8f36bac40be65e1f45c1",
-          "sizeBytes": 81616769,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.0.0/TechWriter_2.0.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.0.0/TechWriter_2.0.0_x64-portable.zip",
-          "localPath": "dist/TechWriter_2.0.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（暂存 930 个文件、99,202,943 B；zip 内 932 个条目，Compress-Archive Optimal）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1499075，附件 id 4299044，2026-12-23），体积 81,616,769 B 与本地一致。"
+          "sha256": "76d8302fe55376be634c6b415c06ef4d88f9b2c95d638614c81bb09f9bb42949",
+          "sizeBytes": 85785782,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/TechWriter_2.1.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/TechWriter_2.1.0_x64-portable.zip",
+          "localPath": "dist/TechWriter_2.1.0_x64-portable.zip",
+          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（暂存 930 个文件、103,398,576 B；zip 内 932 个条目，Compress-Archive Optimal）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303809，2026-12-23），体积 85,785,782 B 与本地一致。"
         },
         {
           "kind": "checksums",
           "label": "校验值文件（SHA256SUMS）",
-          "fileName": "SHA256SUMS-v2.0.0.txt",
+          "fileName": "SHA256SUMS-v2.1.0.txt",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已生成",
-          "sha256": "2a0d4b820e307c69931717a2e8f5c3d698c2ff0cafb3ad5c49c9d3e4104c6a28",
-          "sizeBytes": 315,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.0.0/SHA256SUMS-v2.0.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.0.0/SHA256SUMS-v2.0.0.txt",
-          "localPath": "dist/SHA256SUMS-v2.0.0.txt",
+          "sha256": "1b190d0585e9c74a803bcec6ceb0b091093cc182203f59733fa08c9fffa16d43",
+          "sizeBytes": 316,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/SHA256SUMS-v2.1.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/SHA256SUMS-v2.1.0.txt",
+          "localPath": "dist/SHA256SUMS-v2.1.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1499075，附件 id 4299045，2026-12-23），体积 315 B 与本地一致。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1500559，附件 id 4303745，2026-12-23），体积 316 B 与本地一致。"
         }
       ],
-      "assetNote": "v2.0.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,932,712 / 81,616,769 / 315 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 tech-writer.exe（88,724,480 B，sha256 6bb5da13dadea591aaa2b592394ceec6868f4c5e81ae3b72b6ffef25dd53176a）随便携包分发，不单独上传。GitHub 与 Gitee 上 1.x 旧 Release（v1.36.0–v1.46.0 / v1.40.0–v1.46.0）及标签已清理，1.x 仅保留 v1.47.0。",
+      "assetNote": "v2.1.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（101,110,886 / 85,785,782 / 316 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 tech-writer.exe（92,919,808 B，sha256 847367ba4b5fb2182856cd1f12b08b7f60583b8f31f5fa4d3db152648d0e7ca8）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.0.0、v1.47.0 及更早）与旧标签已清理，只保留当前 v2.1.0。",
       "published": {
-        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.0.0",
-        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.0.0/",
-        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.0.0",
-        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.0.0/",
-        "giteeNote": "Gitee Release v2.0.0（release id 1499075，tag v2.0.0，target commit d1889f6），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4299030 / 4299044 / 4299045，合计 178,479,796 B）。",
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.1.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.1.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.1.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.1.0/",
+        "giteeNote": "Gitee Release v2.1.0（release id 1500559，tag v2.1.0，target commit 6ef1b02），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4303780 / 4303809 / 4303745，合计 186,896,984 B）。",
         "publishedAt": "2026-12-23",
         "verifiedAt": "2026-12-23",
-        "verifyMethod": "GitHub：`gh release view v2.0.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T05:16:27Z，北京时间 2026-12-23 13:16:27）；Gitee：release id 1499075 附件列表回读 3 附件（id 4299030 / 4299044 / 4299045）名称、体积与直链一致。"
+        "verifyMethod": "GitHub：`gh release view v2.1.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T08:41:25Z，北京时间 2026-12-23 16:41:25）；Gitee：release id 1500559 附件列表回读 3 附件（id 4303745 / 4303780 / 4303809）名称、体积与直链一致。"
       },
       "verification": [
         {
@@ -166,149 +163,42 @@
         },
         {
           "label": "前端检查与回归",
-          "value": "node --check ui/js/pdfview.js、ui/js/dock.js、ui/js/app.js、tools/test-pdfview.js、tools/test-dock-dom.js exit 0；test-pdfview 9/0、test-dock-dom 30/0、test-dock-presets 7/0、test-resize-perf 17/0、test-find-replace 23/0、test-health-report 22/0、test-hdl-panel 63/0"
+          "value": "node --check ui/js/pdfmupdf.js、ui/js/pdfview.js、tools/test-pdfview.js exit 0；test-pdfview 13/0、test-resize-perf 17/0、test-find-replace 23/0、test-dock-dom 30/0、test-dock-presets 7/0、test-pdfoutline 13 项"
         },
         {
           "label": "后端检查",
-          "value": "cargo check --manifest-path src-tauri/Cargo.toml（CARGO_PROFILE_DEV_DEBUG=0）exit 0；不新增 Tauri 命令、不新增依赖"
+          "value": "cargo build --release --manifest-path src-tauri/Cargo.toml exit 0（5m53s，CARGO_PROFILE_DEV_DEBUG=0 语义同前版，使用 vcvars64）；不新增 Tauri 命令、不新增 Rust 依赖"
         },
         {
           "label": "构建与打包",
-          "value": "release 编译 5m59s；NSIS 打包（内含 release 编译 5m27s）产出安装器 96,932,712 B（92.44 MiB）；便携版 zip 81,616,769 B（932 个条目 / 930 个文件，暂存 99,202,943 B）；dist/SHA256SUMS-v2.0.0.txt 315 B；FileVersion / ProductVersion 2.0.0"
+          "value": "release 编译 5m53s；NSIS 打包（内含 release 编译 5m24s）产出安装器 101,110,886 B（96.43 MiB）；便携版 zip 85,785,782 B（932 个条目 / 930 个文件，暂存 103,398,576 B）；dist/SHA256SUMS-v2.1.0.txt 316 B；FileVersion / ProductVersion 2.1.0"
+        },
+        {
+          "label": "真机验证",
+          "value": "debug 模式 + CDP 9222（518 页样例）：第 1 页跳到第 400 页约 89ms、挂载 3 页 3 canvas；连续 5 次放大 123%→328% 全程旧 canvas 保留、停止后重建 3012x3898；搜索 DRP Address 1/347 定位第 4 页并横向滚入视野（scrollLeft=761）"
         },
         {
           "label": "哈希与发布回读",
-          "value": "dist/SHA256SUMS-v2.0.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v2.0.0 与 Gitee Release 1499075 回读三资产名称与体积同本地一致"
+          "value": "dist/SHA256SUMS-v2.1.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v2.1.0 与 Gitee Release 1500559 回读三资产名称与体积同本地一致"
         },
         {
           "label": "发行版收敛",
-          "value": "GitHub 已删除 v1.36.0–v1.46.0 共 17 个旧 Release 及对应标签；Gitee 已删除 v1.40.0–v1.46.0 共 11 个旧 Release 并清理旧标签；两端 1.x 仅保留 v1.47.0"
+          "value": "GitHub 已删除 v2.0.0、v1.47.0 两个旧 Release 及标签；Gitee 已删除 release id 1498360、1499075 及标签 v1.47.0、v2.0.0；两端只保留 v2.1.0"
         },
         {
           "label": "未执行项",
-          "value": "真机 e2e、全量 tools/test-*.js 与全量 cargo test 沿用前版状态；独立验收（qa）本版未执行"
+          "value": "全量 tools/test-*.js 与全量 cargo test 沿用前版状态；独立验收（qa）本版未执行"
         }
       ],
       "knownIssues": [
-        "巨型 PDF（数百页以上）伸缩停靠面板或拉伸窗口时只在拖拽结束后约 120ms 按最终尺寸重排一次；拖拽期间的已渲染页使用拉伸位图，停止后重建清晰位图。",
-        "v1.47.0 以前的历史 1.x 版本条目、Release 与标签已移除；git 历史中的旧提交仍保留。"
+        "PDF 首次打开需加载约 10 MB 本地 mupdf-wasm.wasm；文本提取与页面渲染在主线程运行（由异步调度与渲染队列避免长任务阻塞交互）。",
+        "页壳仅挂载视口附近 ±1 页，页位图缓存上限 12 页 / 36M 像素；离窗过久页面会释放位图并在滚回时重建。",
+        "旧发行版（v2.0.0、v1.47.0 及更早）的 Release 与标签已从 GitHub / Gitee 移除；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
       ],
       "references": [
         {
           "label": "发布说明",
-          "path": "docs/reports/2026-12-23-2.0.0-发布说明.md"
-        },
-        {
-          "label": "变更记录",
-          "path": "CHANGELOG.md"
-        }
-      ]
-    },
-    {
-      "version": "1.47.0",
-      "date": "2026-12-23",
-      "channel": "stable",
-      "status": "available",
-      "statusLabel": "已发布",
-      "gitTag": "v1.47.0",
-      "summary": "重做 PDF 预览的浏览体验：跳转回撤（最多 100 步历史 + 工具栏 ↶ 按钮 + Alt+←）、缩放范围放宽到 0.1%–100000%（`MIN_SCALE = 0.001`、`MAX_SCALE = 1000`）并优化缩放流畅度（缩放进行中保留旧位图按新尺寸拉伸，暂停约 120ms 后按最终比例重建清晰位图；canvas 单边 4096 / 面积 12M 像素上限，离屏过久的过期页面释放位图）。只改 PDF 预览前端三个文件，不新增 Tauri 命令、不新增依赖。",
-      "highlights": [
-        "跳转回撤：工具栏新增 ↶ 按钮与 `Alt+←` 快捷键，最多保留 100 步历史（`HISTORY_LIMIT = 100`）；页内链接、外链、搜索定位、页码跳转、大纲定位等跳转前自动记录当前页 / 滚动位置 / 缩放快照，回撤后原样恢复；无历史时按钮 disabled；回撤本身不产生新历史记录",
-        "无限缩放：缩放范围由 25%–400% 放宽到 0.1%–100000%（`MIN_SCALE = 0.001`、`MAX_SCALE = 1000`）；Ctrl+滚轮按 `1.15^(-delta/100)` 以鼠标位置为锚点步进，缩放值按 6 位小数取整；缩放标签高精度格式化",
-        "缩放流畅度：缩放进行中不再逐格重绘整页位图，保留旧位图按新尺寸拉伸；停止缩放约 120ms 后由 `schedulePageRefresh()` 统一按最终比例重建清晰位图；canvas 设单边 4096、面积 12M 像素上限，超出时等比降低像素比（只影响位图清晰度，逻辑缩放比例不变）；离屏过久的过期页面直接释放位图；`destroy()` 清理 `refreshTimer`",
-        "回归用例：`tools/test-pdfview.js` 由 4 个用例扩展到 8 个（静态接线、页内链接、Ctrl+滚轮锚点、跳转回撤、回撤栈深 100 步、无限缩放与位图上限、缩放期间不重绘 / 停止后重建、销毁解绑）",
-        "兼容性：仅改 `ui/js/pdfview.js`、`ui/css/pdfview.css`、`tools/test-pdfview.js` 及版本 / 文档文件；不新增 Tauri 命令、不新增依赖、不新增 ui/js 文件、`ui/index.html` 零 diff",
-        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目 :5289）、ui/js/app.js:1576 统一为 1.47.0；README / CHANGELOG / 本发布说明同步"
-      ],
-      "assets": [
-        {
-          "kind": "installer",
-          "label": "安装版（NSIS 安装器）",
-          "fileName": "TechWriter_1.47.0_x64-setup.exe",
-          "fileNameConfidence": "confirmed",
-          "status": "available",
-          "statusLabel": "已构建",
-          "sha256": "050227798987f253a3729f4432a9ecf2afd858005ad320a7eb44d195ad154b75",
-          "sizeBytes": 96931779,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.47.0/TechWriter_1.47.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/TechWriter_1.47.0_x64-setup.exe",
-          "localPath": "dist/TechWriter_1.47.0_x64-setup.exe",
-          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（92.44 MiB，release 编译 5m 48s；FileVersion / ProductVersion 1.47.0）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1498360，附件 id 4296811，2026-12-23），体积 96,931,779 B 与本地一致。"
-        },
-        {
-          "kind": "portable",
-          "label": "便携版（zip 压缩包）",
-          "fileName": "TechWriter_1.47.0_x64-portable.zip",
-          "fileNameConfidence": "confirmed",
-          "status": "available",
-          "statusLabel": "已构建",
-          "sha256": "24ee4d02f3d1d4cc8d533c882b157296f95719433adc2a7c450a5fca93d3ed50",
-          "sizeBytes": 81614279,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.47.0/TechWriter_1.47.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/TechWriter_1.47.0_x64-portable.zip",
-          "localPath": "dist/TechWriter_1.47.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（共 932 个条目 / 930 个文件，暂存 99,200,846 B，Compress-Archive Optimal 耗时 175.5s）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1498360，附件 id 4296867，2026-12-23），体积 81,614,279 B 与本地一致；上传前因仓库 1 GB 附件配额归档了 v1.43.0 的安装版与便携版附件（id 4171594，96,894,480 B；id 4171600，81,584,864 B）。"
-        },
-        {
-          "kind": "checksums",
-          "label": "校验值文件（SHA256SUMS）",
-          "fileName": "SHA256SUMS-v1.47.0.txt",
-          "fileNameConfidence": "confirmed",
-          "status": "available",
-          "statusLabel": "已生成",
-          "sha256": "af0f47813a1bf4e138d1a2ea87f2c625ade313cddd78e3eabddcdac6bf9719ce",
-          "sizeBytes": 317,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v1.47.0/SHA256SUMS-v1.47.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/SHA256SUMS-v1.47.0.txt",
-          "localPath": "dist/SHA256SUMS-v1.47.0.txt",
-          "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1498360，附件 id 4296770，2026-12-23），体积 317 B 与本地一致。"
-        }
-      ],
-      "assetNote": "v1.47.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（96,931,779 / 81,614,279 / 317 B）；哈希见各条目 sha256，两侧下载内容相同。上传 v1.47.0 前 Gitee 因仓库 1 GB 附件配额归档（删除）了 v1.43.0 的安装版与便携版附件（id 4171594，96,894,480 B；id 4171600，81,584,864 B），保留 SHA256SUMS-v1.43.0.txt（id 4171598，317 B）。独立可执行文件 tech-writer.exe（88,722,944 B，sha256 fa406f182215376af4a3f903571a1ab72df944f293a4b2a81061846f7300b1c7）随便携包分发，不单独上传。",
-      "published": {
-        "github": "https://github.com/xydd945/TechWrite/releases/tag/v1.47.0",
-        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v1.47.0/",
-        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.47.0",
-        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/",
-        "giteeNote": "Gitee Release v1.47.0（release id 1498360，tag v1.47.0），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4296811 / 4296867 / 4296770，合计 178,546,375 B）；上传前因仓库 1 GB 附件配额归档了 v1.43.0 安装版与便携版附件（id 4171594 / 4171600），保留 SHA256SUMS-v1.43.0.txt（id 4171598，317 B）。",
-        "publishedAt": "2026-12-23",
-        "verifiedAt": "2026-12-23",
-        "verifyMethod": "GitHub：`gh release view v1.47.0 --json tagName,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T02:54:35Z，北京时间 2026-12-23 10:54:35）；Gitee：release id 1498360 附件列表回读 3 附件（id 4296770 / 4296811 / 4296867）名称与体积一致。"
-      },
-      "verification": [
-        {
-          "label": "独立验收",
-          "value": "未做独立 qa 验收；本版由队长直接实施并复核（发布流程）"
-        },
-        {
-          "label": "前端检查与回归",
-          "value": "node --check ui/js/pdfview.js、ui/js/app.js exit 0；test-pdfview 8/0、test-find-replace 23/0、test-health-report 22/0、test-hdl-panel 63/0"
-        },
-        {
-          "label": "后端检查",
-          "value": "$env:CARGO_PROFILE_DEV_DEBUG='0'; cargo check --manifest-path src-tauri/Cargo.toml exit 0（1m 51s）；不新增 Tauri 命令、不新增依赖"
-        },
-        {
-          "label": "构建与打包",
-          "value": "release 编译 5m 48s、exit 0（vcvars64 + Tauri CLI 2.13.1 `build --bundles nsis`）；NSIS 安装器 96,931,779 B（92.44 MiB）；便携版 zip 81,614,279 B（932 个条目 / 930 个文件，暂存 99,200,846 B）；dist/SHA256SUMS-v1.47.0.txt 317 B"
-        },
-        {
-          "label": "哈希与发布回读",
-          "value": "dist/SHA256SUMS-v1.47.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v1.47.0 与 Gitee Release 1498360 回读三资产名称与体积同本地一致"
-        },
-        {
-          "label": "未执行项",
-          "value": "真机 e2e、全量 tools/test-*.js 与全量 cargo test 沿用前版状态；独立验收（qa）本版未执行"
-        }
-      ],
-      "knownIssues": [],
-      "references": [
-        {
-          "label": "发布说明",
-          "path": "docs/reports/2026-12-23-1.47.0-发布说明.md"
+          "path": "docs/reports/2026-12-23-2.1.0-发布说明.md"
         },
         {
           "label": "变更记录",
