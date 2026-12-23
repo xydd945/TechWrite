@@ -595,6 +595,62 @@ async function main() {
     await sleep(150);
   });
 
+  await test('媒体态下切换/重建预设布局不抹掉 #workspace 的 hidden，#viewer-pane 保持可见', async function () {
+    const ws = dw.document.getElementById('workspace');
+    const vp = dw.document.getElementById('viewer-pane');
+    assert.ok(ws && vp, '缺少 #workspace / #viewer-pane');
+    /* 模拟打开 PDF 后 app.js viewChrome() 的媒体态：#workspace 隐藏、#viewer-pane 显示 */
+    ws.classList.add('hidden');
+    vp.classList.remove('hidden');
+    try {
+      assert.strictEqual(dw.SF.dock.applyPreset('coding'), true, '切换到编码预设失败');
+      await sleep(150);
+      assert.ok(ws.classList.contains('hidden'), '布局重建后 #workspace 的 hidden 被抹掉（Markdown 编辑区会与 PDF 叠挤）');
+      assert.ok(!vp.classList.contains('hidden'), '布局重建后 #viewer-pane 被隐藏');
+      assert.strictEqual(dw.SF.dock.getLayoutSnapshot().panelCount, 17, '预设重建后丢了面板');
+    } finally {
+      ws.classList.remove('hidden');
+      vp.classList.add('hidden');
+      dw.SF.dock.applyPreset('writing');
+      await sleep(150);
+    }
+  });
+
+  await test('面板移入编辑区组后标签条出现（黑屏根因），移出后单编辑区恢复隐藏', async function () {
+    const api = dw.SF.dock._api();
+    const editorPanel = api.panels.filter((p) => p.id === 'editor')[0];
+    assert.ok(editorPanel, '找不到编辑区面板');
+    const editorGroup = editorPanel.group || (editorPanel.api && editorPanel.api.group);
+    assert.ok(editorGroup && editorGroup.header, '编辑区组缺少 header');
+    assert.strictEqual(JSON.stringify(Array.from(editorGroup.panels, (p) => p.id)), JSON.stringify(['editor']), '初始编辑区组应只含编辑区');
+    assert.strictEqual(editorGroup.header.hidden, true, '单编辑区时标签条应隐藏');
+    let term = api.panels.filter((p) => p.id === 'terminal')[0];
+    if (!term) {
+      assert.strictEqual(dw.SF.dock.openPanel('terminal'), true, '打开终端面板失败');
+      await sleep(120);
+      term = api.panels.filter((p) => p.id === 'terminal')[0];
+    }
+    assert.ok(term, '找不到终端面板');
+    const termGroup = term.group || (term.api && term.api.group);
+    if (termGroup === editorGroup) {
+      /* 终端若和编辑区分在同一组，先移到别的组，保证初始态是「编辑区组只有编辑区」 */
+      const target = api.groups.filter((g) => g.id !== editorGroup.id)[0];
+      assert.ok(target, '找不到可用于安放终端的其它组');
+      term.api.moveTo({ group: target, position: 'center' });
+      await sleep(120);
+    }
+    term.api.moveTo({ group: editorGroup, position: 'center' });
+    await sleep(150);
+    assert.strictEqual(editorGroup.panels.length, 2, '终端未并入编辑区组');
+    assert.strictEqual(editorGroup.header.hidden, false, '拖入其他面板后编辑区标签条仍隐藏（会整块黑屏且无法切回）');
+    const otherGroup = api.groups.filter((g) => g.id !== editorGroup.id)[0];
+    assert.ok(otherGroup, '找不到终端移出目标组');
+    term.api.moveTo({ group: otherGroup, position: 'center' });
+    await sleep(150);
+    assert.strictEqual(JSON.stringify(Array.from(editorGroup.panels, (p) => p.id)), JSON.stringify(['editor']), '终端未移出编辑区组');
+    assert.strictEqual(editorGroup.header.hidden, true, '恢复单编辑区后标签条未重新隐藏');
+  });
+
   await test('浮动当前面板 → 有浮动组；重置布局后浮动组清空、17 面板回到 6 组', async function () {
     const api = dw.SF.dock._api();
     const kb = api.panels.filter((p) => p.id === 'kb')[0];

@@ -399,7 +399,11 @@ window.SF.dock = (function () {
       var rec = remember(node, def.id);
       /* F-14：停靠态不再假装是模态对话框（避免读屏误报），退出时按记录还原 */
       if (def.id === 'calc' && rec && rec.ariaModal != null && node.removeAttribute) node.removeAttribute('aria-modal');
-      node.classList.remove('hidden');
+      /* 编辑区的 #workspace 是否可见由 app.js viewChrome() 按当前文档类型决定
+         （PDF/drawio/电路打开时它必须保持 hidden）。这里若无条件去掉 hidden，
+         布局重建（重置布局/切预设）或面板重挂后会把 Markdown 编辑区与 PDF 叠在一起，
+         挤压 PDF 视口。其它面板的 hidden 表示「经典布局下未激活」，停靠态要显示。 */
+      if (def.id !== 'editor') node.classList.remove('hidden');
       if (node.parentNode !== body) body.appendChild(node);
       (def.extras || []).forEach(function (extraId) {
         var extra = $(extraId);
@@ -1876,6 +1880,9 @@ window.SF.dock = (function () {
       state.preset = 'custom';
       if (state.menus.open === 'presets') renderPresetMenu();
     }
+    /* 分组构成可能因拖入/拖出面板而变化：同步编辑区标题条。
+       只在拖拽结束后才动 header（拖拽中改标签条会打断 ghost），松手由 endDrag 兜底。 */
+    if (!state.building && !state.rebuilding && !state.dragging) syncEditorHeader();
     if (state.dragging) return;               /* 拖拽中不写盘，松手后 onDidDrop 再排 */
     if (state.sashDragging) return;           /* 拉分隔条中同理：松手后一次性排保存 */
     scheduleSave(SAVE_DEBOUNCE);
@@ -1892,6 +1899,10 @@ window.SF.dock = (function () {
     if (!state.dragging) return;
     state.dragging = false;
     document.body.classList.remove(DRAG_CLASS);
+    /* drop 后组内面板可能已变（特别是别的面板被拖进编辑区组）：
+       立刻按最新分组重算编辑区标题条，避免「组里已有两个面板、标签条却还隐藏」
+       导致激活面板是黑底终端时整块编辑区变黑且没有标签可切回。 */
+    if (state.active) syncEditorHeader();
     if (state.active) scheduleSave(SAVE_DEBOUNCE);   /* drop 后恰好 1 次（D.2） */
   }
 
