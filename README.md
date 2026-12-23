@@ -14,6 +14,7 @@
 - PDF 预览支持无限缩放（0.1%–100000%）、跳转回撤（工具栏 ↶ / `Alt+←`，最多 100 步历史）与缩放流畅度优化（v1.47.0）
 - PDF 浏览体验 2.0：巨型 PDF 在面板伸缩/窗口拉伸期间不逐帧重排，拖动停靠面板不再黑屏，切换布局预设不再与 Markdown 编辑区叠挤（v2.0.0）
 - PDF 预览引擎重构：底层切换为本地 MuPDF WASM，页壳虚拟化 + 双缓冲缩放不白屏，跳转只渲染目标页附近，高倍搜索命中自动横向滚入视野（v2.1.0）
+- PDF 高倍清晰与面板拖拽流畅：超高倍缩放时按 512px 瓦片局部重渲染（MuPDF `region` 参数，只栅格化视口附近），放大不再糊、横向滚动可达页面边缘；拖分隔条/拖标签/拉窗口时冻结 ZiroEDA iframe 与图谱 PixiJS 后备缓冲尺寸，拖动帧率稳定 60fps（v2.2.0）
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
@@ -28,16 +29,16 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v2.1.0
+### 获取 v2.2.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.1.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.1.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.2.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.2.0>
 - 发布资产：
-  - `TechWriter_2.1.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_2.1.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v2.1.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v2.1.0 发布说明](docs/reports/2026-12-23-2.1.0-发布说明.md)
-- 发行版仅保留当前 v2.1.0
+  - `TechWriter_2.2.0_x64-setup.exe`：安装版，双击安装
+  - `TechWriter_2.2.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v2.2.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v2.2.0 发布说明](docs/reports/2026-12-23-2.2.0-发布说明.md)
+- 发行版仅保留当前 v2.2.0
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -440,6 +441,8 @@ flowchart LR
 - PDF 缩放范围为 0.1%–100000%；高倍时 canvas 尺寸受单边 4096、面积 12M 像素上限约束（按页面尺寸等比降采样，只影响位图清晰度，不影响逻辑缩放比例）；跳转回撤最多保留 100 步历史（v1.47.0）
 - 巨型 PDF（数百页以上）伸缩停靠面板或拉伸窗口时只在拖拽结束后按最终尺寸重排一次可视页；页面尺寸变化期间已渲染页会短暂使用拉伸位图，停止约 120ms 后按最终比例重建（v2.0.0）
 - PDF 预览底层使用本地 MuPDF WASM（`ui/vendor/mupdf/`），页壳只挂载视口附近 ±1 页，位图缓存上限 12 页 / 36M 像素；跳转与搜索远跳只渲染目标页附近窗口（v2.1.0）
+- 高倍缩放（整页位图超过单边 2048 或 3M 像素时）启用 512px 瓦片细节层，只渲染视口附近瓦片（并发 2、滚动停顿约 60ms 后刷新、带 256px 过扫描），页底座降为低分辨率底图；瓦片单块上限 2048px / 4M 像素，超出时按比例降采样；该细节层只在滚动/缩放稳定后刷新，拖拽期间不新增渲染任务（v2.2.0）
+- 面板拖拽期间（`sash-dragging` / `dock-dragging` / `window-resizing`）ZiroEDA iframe 尺寸冻结为开始拖拽时的像素宽高，图谱面板的 PixiJS 画布延后到空闲时统一 resize 一次，松手后恢复自适应（v2.2.0）
 - UVM RAL / SystemRDL / WaveDrom `reg` 导出为子集（宽于 64 位寄存器只加注释不拆分、未识别 access 按 `RW` 生成、缺地址只写注释）
 - 工作区检索只扫描文本扩展名白名单（32 种），不扫 PDF / 图片 / 二进制；单次最多 1000 个文件、200 处命中（每文件 20 条），超出截断；正则逐行匹配、不跨行
 - 文档体检长列表按每批 50 条展示，导出的 JSON / CSV 为全量；Yosys 前端仍不支持 SystemVerilog `package`，本版只给出文件与行号诊断，需要先移出该文件再综合
@@ -455,7 +458,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.1.0**：PDF 预览引擎重构——底层切换为本地 MuPDF WASM，页壳虚拟化（只挂载视口附近页面）+ 双缓冲缩放（缩放期间旧位图保留并 CSS 拉伸，停止约 120ms 后按最终比例重建，不白屏）+ 目标页优先渲染；跳转与搜索远跳只渲染目标页附近，高倍搜索命中按行内字符比例自动横向滚入视野。同时包含 v2.0.0 的巨型 PDF 伸缩流畅度、拖动面板黑屏与预设叠挤修复，以及 v1.47.0 的 PDF 无限缩放（0.1%–100000%）、跳转回撤（最多 100 步历史）与缩放流畅度优化。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.2.0**：PDF 高倍清晰 + 拖拽流畅度——超高倍缩放按 512px 瓦片（MuPDF `region` 局部栅格化）重建细节层，放大不再发糊、横向滚动不受 `contain: layout` 截断；拖分隔条/拖标签/拉窗口时冻结 ZiroEDA iframe 与图谱 PixiJS 后备缓冲尺寸，只保留一次 resize（真机拖拽平均帧时间从约 47ms 降到约 17ms）。同时包含 v2.1.0 的 MuPDF WASM 引擎重构、页壳虚拟化、双缓冲缩放与目标页优先渲染，以及 v2.0.0 / v1.47.0 的巨型 PDF 伸缩、无限缩放与跳转回撤。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

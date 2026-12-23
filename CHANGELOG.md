@@ -1,5 +1,33 @@
 # 变更记录
 
+## 2026-12-23 · 2.2.0（性能）
+
+这一版解决三个真机反馈：**大型 PDF 放大后发糊、超大 PDF（数百页）+ 多标签 + 伸缩面板时拖动面板卡顿**。PDF 查看器在整页位图超过画布上限、细节不足时，新增 **512px 高清瓦片层**（MuPDF `region` 参数只栅格化视口附近区域，滚动停顿约 60ms 后刷新）；修复 `.pdfv-pages` 的 `contain: layout` 导致高倍横向滚动到不了页面边缘的问题；面板拖拽期间冻结 ZiroEDA iframe 尺寸并延后图谱 PixiJS 画布的 resize，实测拖拽平均帧时间从约 47ms 降到约 17ms（约 60fps），PDF 757%、18 个停靠标签下同样稳定。发行版收敛为仅保留当前 v2.2.0。
+
+### 本版条目
+
+- `ui/js/pdfmupdf.js`：`render()` 支持 `params.region` 局部瓦片——按页基坐标（左上原点）只栅格化一块区域，自己构造 `Matrix` / `DrawDevice` / `list.run`，输出 `pixmapToImageData` 到 tile canvas；整页渲染保持原 RGB 快路径
+- `ui/js/pdfview.js`（高倍瓦片）：新增 `TILE_CSS_SIZE = 512`、`TILE_OVERSCAN = 256`、`TILE_MAX_DIM = 2048`、`TILE_MAX_AREA = 4M`、`TILE_DETAIL_DIM = 2048`、`TILE_DETAIL_AREA = 3M`、`TILE_CONCURRENCY = 2`、`TILE_SCROLL_IDLE_MS = 60`；`detailModeFor(st, scale)` 判定整页位图何时超过画布上限，`updateTiles()` 按视口 ±256px 过扫描计算瓦片网格，`pumpTileQueue()` / `startTileRender()` 并发 2 渲染并原子替换，`clearTiles()` / `scheduleTilesRefresh()` 管理与防抖；页底座在细节模式下按低分辨率渲染；scroll/zoom 后延后 60ms 刷新瓦片，拖拽忙时 `scheduleBusyRetry()` / `resumeAfterBusy()` 等空闲后再做
+- `ui/css/pdfview.css`：瓦片层与页壳样式（`.pdfv-pages` 改为 `contain: style`，修复高倍横向滚动被 `contain: layout` 截断的问题）；瓦片 canvas 绝对定位，高倍下页面宽度可完整滚动
+- `ui/js/ziro.js`（拖拽卡顿）：`freezeFrameSize()` / `thawFrameSize()`，监听 `sf:sash-drag-start` / `sf:sash-drag-end`，拖拽期间把 ZiroEDA iframe 固定为开始拖拽时的像素宽高并 `flex: none`，松手恢复；未激活标签里的 ZiroEDA 不再在拖拽中每帧 `resizeView` / 重建后备缓冲
+- `ui/js/nodegraph.js`（拖拽卡顿）：`dragBusyNow()` 检测 `body` 的 `sash-dragging` / `dock-dragging` / `window-resizing`，`deferResizeIfBusy()` 挂 140ms 重试；拖拽期间图谱面板的 PixiJS 画布不逐帧 `resize()`（原 profiler 热点 `resizeView @ pixi.min.js` 296 samples 消失），结束后合并 resize 一次
+- `ui/js/app.js:1576`：版本标签升至 `v2.2.0`
+- `tools/test-pdfview.js`：回归扩展至 15 个，新增高倍瓦片网格 / 细节模式判定测试
+- 版本号统一升至 2.2.0：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目）、`ui/js/app.js:1576`
+- `README.md`：下载节同步到 v2.2.0，功能列表、已知边界与当前版本说明补充 v2.2.0 内容
+- `docs/reports/2026-12-23-2.2.0-发布说明.md`（新增）：本版主题、交付内容、验证记录、产物清单与发布记录
+- `site/releases.json` / `site/index.html` / `site/check-data.js`：只保留当前 v2.2.0 一个发行版条目，下载页与自检脚本同步
+- 发行版清理：GitHub 与 Gitee 仅保留当前 v2.2.0 Release，旧 Release 与旧标签移除
+
+### 验收口径
+
+- `node --check ui/js/ziro.js` / `ui/js/nodegraph.js` / `ui/js/pdfview.js` / `ui/js/pdfmupdf.js` / `tools/test-pdfview.js` 全部 exit 0
+- `node tools/test-pdfview.js`：PASS=15 FAIL=0；`node tools/test-resize-perf.js`：通过 17，失败 0；`node tools/test-find-replace.js`：通过 23，失败 0；`node tools/test-dock-dom.js`：PASS=30 FAIL=0；`node tools/test-dock-presets.js`：通过 7，失败 0；`node tools/test-graph-palette.js`：5/5；`node tools/test-panel-context-menus.js`：通过 21，失败 0
+- `cargo check --manifest-path src-tauri/Cargo.toml`（`vcvars64.bat` + `CARGO_PROFILE_DEV_DEBUG=0`）exit 0
+- 真机（debug 模式，CDP 9222，`ug576-ultrascale-gth-transceivers.pdf`）：
+  - 拖分隔条：优化前平均 47.8ms（约 21fps、34/51 帧超 20ms）→ 优化后平均 16.8–16.9ms、p95 ≤18.4ms；PDF 放大到 757%（4 瓦片、2 页）与 18 个停靠标签场景下同样 ≤16.9ms；profiler 中 `resizeView @ pixi.min.js` 热点消失
+  - 高倍 PDF：660% 标题采样为真实墨色（清晰不糊）；横向滚动条可拖到页面边缘；滚动到 (1300,1600) 后瓦片覆盖视口并带过扫描
+
 ## 2026-12-23 · 2.1.0（性能）
 
 这一版重构 PDF 预览：底层由 pdf.js 切换为 **MuPDF WASM**（`ui/vendor/mupdf/`，本地离线加载），预览管线改为 **页壳虚拟化 + 双缓冲缩放 + 目标页优先渲染**。只挂载视口附近 ±1 页的页壳，千页文档的 DOM 保持极少量节点；缩放期间保留旧位图并用 CSS 拉伸，停止约 120ms 后按最终比例重建并原子替换，不白屏；跳转 / 搜索远跳只渲染目标页附近窗口，搜索命中在高倍放大下按行内字符比例横向滚入视野。518 页样例真机验证：第 1 页跳到第 400 页约 89ms，连续 5 次放大（123%→328%）每一步旧 canvas 都保留在 DOM 中，搜索定位命中并正确高亮。发行版收敛为仅保留当前 v2.1.0。
