@@ -95,6 +95,7 @@ function harness(options) {
 
   const openedUrls = [];
   const renderCalls = [];
+  const pendingRenders = [];
   const annotations = {
     1: [
       { subtype: 'Link', rect: [50, 700, 200, 720], dest: 'chapter2' },
@@ -124,6 +125,12 @@ function harness(options) {
       getAnnotations: function () { return Promise.resolve(annotations[n] || []); },
       render: function () {
         renderCalls.push(n);
+        if (options.deferRender) {
+          return {
+            promise: new Promise(function (resolve) { pendingRenders.push(resolve); }),
+            cancel: function () {}
+          };
+        }
         return { promise: Promise.resolve(), cancel: function () {} };
       },
       getTextContent: function () { return Promise.resolve({ items: [], styles: {} }); }
@@ -224,6 +231,10 @@ function harness(options) {
   return {
     win: win, doc: win.document, inst: inst, scroller: scroller, openedUrls: openedUrls,
     renderCalls: renderCalls,
+    pendingRenders: pendingRenders,
+    resolveRenders: function (count) {
+      for (var i = 0; i < count && pendingRenders.length; i += 1) pendingRenders.shift()();
+    },
     resizeObservers: resizeObservers,
     setClientWidth: function (v) { clientW = v; },
     settle: settle, fireWheel: fireWheel, fireClick: fireClick
@@ -595,6 +606,33 @@ check('巨型 PDF：拖面板/拉伸窗口期间不逐帧重排，松手后一�
   await h.settle();
   assert.ok(Math.abs(h.inst.getScale() - 898 / 600) < 0.002, '空闲后应自动适应新宽度，实际 ' + h.inst.getScale());
 
+  /* 6.5 面板标签拖拽（dock-dragging / editor-pane-dragging）：同 6.3，拖拽中只记脏，空闲后自动适应 */
+  const scaleAfterWin = h.inst.getScale();
+  h.doc.body.classList.add('dock-dragging');
+  h.setClientWidth(820);
+  for (let i = 0; i < 12; i += 1) {
+    ro.cb([{ target: h.scroller }]);
+    h.win.dispatchEvent(new h.win.Event('resize'));
+  }
+  await wait(60);
+  assert.strictEqual(h.inst.getScale(), scaleAfterWin, 'dock-dragging 拖拽中不应改变缩放比例');
+  h.doc.body.classList.remove('dock-dragging');
+  await wait(260);
+  await h.settle();
+  assert.ok(Math.abs(h.inst.getScale() - 818 / 600) < 0.002, 'dock-dragging 松手后应自动适应，实际 ' + h.inst.getScale());
+
+  const scaleAfterDock = h.inst.getScale();
+  h.doc.body.classList.add('editor-pane-dragging');
+  h.setClientWidth(760);
+  ro.cb([{ target: h.scroller }]);
+  h.win.dispatchEvent(new h.win.Event('resize'));
+  await wait(60);
+  assert.strictEqual(h.inst.getScale(), scaleAfterDock, 'editor-pane-dragging 拖拽中不应改变缩放比例');
+  h.doc.body.classList.remove('editor-pane-dragging');
+  await wait(260);
+  await h.settle();
+  assert.ok(Math.abs(h.inst.getScale() - 758 / 600) < 0.002, 'editor-pane-dragging 松手后应自动适应，实际 ' + h.inst.getScale());
+
   /* 6.4 滚到第 800 页：只渲染可视页，不遍历 1200 页 */
   const callsBefore = h.renderCalls.length;
   h.inst.goToPage(800);
@@ -617,6 +655,56 @@ check('销毁后解绑 wheel 监听，不再响应 Ctrl+滚轮', async function 
   const ev = h.fireWheel(h.scroller, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
   assert.strictEqual(ev.defaultPrevented, false);
   assert.strictEqual(zoomEl.textContent, '133%');
+});
+
+/* ---- 8. 重构后的双缓冲与位图缓存 ---- */
+check('缩放双缓冲：新位图就绪前旧位图一直显示，完成后原子替换（不白屏）', async function () {
+  const h = harness({ deferRender: true });
+  await h.settle();
+  assert.strictEqual(h.pendingRenders.length, 2, '初始应同时开始渲染前两页');
+  h.resolveRenders(2);
+  await h.settle();
+  const p1 = pageEl(h, 1);
+  const oldCanvas = p1.querySelector('canvas.pdfv-canvas');
+  assert.ok(oldCanvas, '初始应挂载第 1 页位图');
+
+  h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.strictEqual(p1.querySelector('canvas.pdfv-canvas'), oldCanvas, '缩放时旧位图不应被移除');
+  await wait(220);
+  await h.settle();
+  assert.ok(h.pendingRenders.length > 0, '停止缩放后应发起新位图渲染');
+  assert.strictEqual(pageEl(h, 1).querySelector('canvas.pdfv-canvas'), oldCanvas,
+    '新位图未就绪前旧位图必须保持在 DOM 中（不白屏）');
+  assert.strictEqual(pageEl(h, 1).querySelectorAll('canvas.pdfv-canvas').length, 1,
+    '双缓冲期间页内只应挂一张 canvas');
+
+  h.resolveRenders(h.pendingRenders.length);
+  await h.settle();
+  const newCanvas = pageEl(h, 1).querySelector('canvas.pdfv-canvas');
+  assert.ok(newCanvas && newCanvas !== oldCanvas, '新位图就绪后应替换旧位图');
+  assert.strictEqual(oldCanvas.parentNode, null, '旧 canvas 应被移除');
+  assert.strictEqual(pageEl(h, 1).querySelectorAll('canvas.pdfv-canvas').length, 1);
+  h.inst.destroy();
+});
+
+check('远距离跳转与位图缓存上限：几何缓存定位、目标页优先渲染、窗口外位图释放', async function () {
+  const h = harness({ numPages: 40 });
+  await h.settle();
+  assert.ok(pageEl(h, 1).querySelector('canvas.pdfv-canvas'), '初始第 1 页应有位图');
+  const callsBefore = h.renderCalls.length;
+
+  h.inst.goToPage(30);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 30);
+  const expectedTop = 29 * (PAGE_H * h.inst.getScale() + MARGIN) - 8; /* goToPage 顶部留 8px 呼吸区 */
+  assert.ok(Math.abs(h.scroller.scrollTop - expectedTop) < 0.001,
+    '跳转应直接用几何缓存定位到第 30 页顶部，实际 ' + h.scroller.scrollTop + ' 期望 ' + expectedTop);
+  assert.ok(pageEl(h, 30).querySelector('canvas.pdfv-canvas'), '目标页应被渲染');
+  assert.ok(!pageEl(h, 1).querySelector('canvas.pdfv-canvas'), '离开窗口的远处旧页位图应释放');
+  const canvases = h.doc.querySelectorAll('canvas.pdfv-canvas').length;
+  assert.ok(canvases <= 4, '应只保留目标页附近位图，实际 ' + canvases);
+  assert.ok(h.renderCalls.length - callsBefore <= 4, '跳转只应渲染目标页附近，实际新增 ' + (h.renderCalls.length - callsBefore) + ' 次');
+  h.inst.destroy();
 });
 
 /* ---- 收尾 ---- */

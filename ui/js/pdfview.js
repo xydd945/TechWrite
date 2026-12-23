@@ -56,6 +56,27 @@ window.SF.pdf = (function () {
   var MAX_CANVAS_AREA = 12 * 1024 * 1024;
   /* 滚轮连续缩放时先只做布局与旧位图拉伸，停下后再按最终比例重建清晰位图。 */
   var ZOOM_RERENDER_DELAY = 120;
+  /* 页面几何：.pdfv-page 之间固定 8px 间距、.pdfv-pages 底部 8px padding（最后一页无下边距）。
+     用前缀和缓存每页顶边位置，跳转 / 缩放 / 滚动定位都不再读 DOM offsetTop，
+     巨型 PDF 不必为一次定位触发整篇 500+ 页壳的布局计算。 */
+  var PAGE_MARGIN = 8;
+  /* 巨文档渲染窗口：视口内最多同时渲染 8 页，前后各最多预取 2 页；
+     已经渲染过的页按 LRU 保留有限张位图（数量 + 像素双重上限），
+     滚远后及时释放 canvas，避免一路翻页累积几百张 canvas 把显存撑爆。 */
+  var MAX_VISIBLE_RENDER = 8;
+  var PREFETCH_PER_SIDE = 1;
+  var MAX_CACHED_PAGES = 12;
+  var MAX_CACHE_PIXELS = 36 * 1024 * 1024;
+  /* 视口外再多保留几页位图：回滚/来回翻页命中缓存不白屏，更远的页立即释放。 */
+  var CACHE_RETAIN_PAGES = 6;
+  /* 后台全文提取：2 条链并发，但只在渲染队列空闲时发请求，
+     避免把 jump 目标页的 getPage / page.render 排在大量文本提取后面。 */
+  var PREFETCH_WORKERS = 2;
+  var PREFETCH_WAIT_MS = 60;
+  /* 同时进行的 page.render 上限（canvas 分配 + 主线程绘制节流）。 */
+  var RENDER_CONCURRENCY = 2;
+  /* .pdfv-pages 底部 padding（与 pdfview.css 保持一致）。 */
+  var PAD = 8;
 
   var WORKER_SETUP = null;
   var WORKER_BLOB = '';
@@ -249,7 +270,22 @@ window.SF.pdf = (function () {
       refreshTimer: 0,
       resizeRaf: 0,
       resizeTimer: 0,
-      resizeDirty: false
+      resizeDirty: false,
+      geoPrefix: [],
+      geoMaxBaseW: 0,
+      renderQueue: [],
+      runningRender: null,
+      prefetchWaiters: [],
+      cacheClock: 0,
+      destinationCache: {},
+      pageIndexCache: {},
+      destViewports: {},
+      outlinePromise: null,
+      outlineFor: null,
+      pageMeta: {},
+      cachesCleared: 0,
+      visibleIndices: [],
+      visibleRange: { first: -1, last: -1 }
     };
 
     var inst = {
@@ -391,6 +427,10 @@ window.SF.pdf = (function () {
           rendering: false,
           renderPromise: null,
           renderTask: null,
+          textTask: null,
+          textScale: 0,
+          linkScale: 0,
+          lastUsed: 0,
           epoch: 0,
           active: false,
           shellW: base.width,
@@ -398,25 +438,101 @@ window.SF.pdf = (function () {
         });
       }
       pagesEl.appendChild(fragment);
+      rebuildGeometry();
     }
 
     function syncShellSize(st) {
       var w = st.baseWidth || (state.baseSize && state.baseSize.width) || 612;
       var ht = st.baseHeight || (state.baseSize && state.baseSize.height) || 792;
+      var changed = false;
       if (st.shellW !== w) {
         st.shellW = w;
         st.el.style.setProperty('--pdfv-base-w', w + 'px');
+        changed = true;
       }
       if (st.shellH !== ht) {
         st.shellH = ht;
         st.el.style.setProperty('--pdfv-base-h', ht + 'px');
+        changed = true;
       }
+      if (changed) rebuildGeometry();
     }
 
     /* 一次写入全文档的缩放比例：各页的 width/height 由 CSS calc() 继承换算，
        巨型 PDF 缩放 / 适应宽度时不再产生 O(页数) 的内联样式写入与重排。 */
     function layoutPages() {
       pagesEl.style.setProperty('--pdfv-scale', String(state.scale));
+    }
+
+    /* ---------- 页面几何缓存（纯计算，不读 DOM 布局） ----------
+       每页顶边 = 前面所有页基础高度之和 × scale + 序号 × 8px 间距；
+       整篇高度 = 基础高度之和 × scale + 页数 × 8px（页间 8px + 底部 8px padding）。
+       跳转 / 滚动定位 / 可视窗口判定全部走这里，避免对 500+ 页壳做 offsetTop 读取。 */
+    function rebuildGeometry() {
+      var list = state.pageStates || [];
+      var n = list.length;
+      var base = state.baseSize || { width: 612, height: 792 };
+      var prefix = new Array(n + 1);
+      prefix[0] = 0;
+      var acc = 0;
+      var maxW = 0;
+      for (var i = 0; i < n; i += 1) {
+        var st = list[i];
+        var w = st.baseWidth || base.width;
+        var ht = st.baseHeight || base.height;
+        if (w > maxW) maxW = w;
+        acc += ht;
+        prefix[i + 1] = acc;
+      }
+      state.geoPrefix = prefix;
+      state.geoMaxBaseW = maxW || base.width;
+    }
+
+    function baseHeightOf(st) {
+      return (st && st.baseHeight) || (state.baseSize && state.baseSize.height) || 792;
+    }
+
+    function baseWidthOf(st) {
+      return (st && st.baseWidth) || (state.baseSize && state.baseSize.width) || 612;
+    }
+
+    function pageTop(index) {
+      var prefix = state.geoPrefix;
+      var baseSum = prefix && prefix[index] != null ? prefix[index] : 0;
+      return baseSum * state.scale + index * PAGE_MARGIN;
+    }
+
+    function pageHeight(index) {
+      var st = state.pageStates[index];
+      return Math.max(1, baseHeightOf(st) * state.scale);
+    }
+
+    function pageWidth(index) {
+      var st = state.pageStates[index];
+      return Math.max(1, baseWidthOf(st) * state.scale);
+    }
+
+    function pageLeft(index) {
+      var w = pageWidth(index);
+      var cw = scroller.clientWidth;
+      return w < cw ? (cw - w) / 2 : 0;
+    }
+
+    function totalContentHeight() {
+      var n = state.pageStates.length;
+      if (!n) return 0;
+      var prefix = state.geoPrefix;
+      var baseSum = prefix && prefix[n] != null ? prefix[n] : 0;
+      return baseSum * state.scale + n * PAGE_MARGIN + PAD;
+    }
+
+    function maxScrollTop() {
+      return Math.max(0, totalContentHeight() - scroller.clientHeight);
+    }
+
+    function maxScrollLeft() {
+      var widest = (state.geoMaxBaseW || (state.baseSize && state.baseSize.width) || 612) * state.scale;
+      return Math.max(0, widest - scroller.clientWidth);
     }
 
     /* 用滚动位置反查当前页：以视口上方 1/3 处作为探针，按页顶坐标二分。 */
@@ -429,23 +545,21 @@ window.SF.pdf = (function () {
       var ans = 0;
       while (lo <= hi) {
         var mid = (lo + hi) >> 1;
-        if (list[mid].el.offsetTop <= probe) { ans = mid; lo = mid + 1; }
+        if (pageTop(mid) <= probe) { ans = mid; lo = mid + 1; }
         else hi = mid - 1;
       }
       return ans;
     }
 
     function pageRatio(index) {
-      var st = state.pageStates[index];
-      if (!st) return 0;
-      var height = Math.max(1, st.el.offsetHeight);
-      return clamp((scroller.scrollTop - st.el.offsetTop + 12) / height, 0, 1);
+      if (!state.pageStates[index]) return 0;
+      var height = pageHeight(index);
+      return clamp((scroller.scrollTop - pageTop(index) + 12) / height, 0, 1);
     }
 
     function restoreScroll(index, ratio) {
-      var st = state.pageStates[index];
-      if (!st) return;
-      scroller.scrollTop = Math.max(0, st.el.offsetTop + ratio * st.el.offsetHeight - 12);
+      if (!state.pageStates[index]) return;
+      scroller.scrollTop = Math.max(0, pageTop(index) + ratio * pageHeight(index) - 12);
     }
 
     /* ---------- 跳转历史（回撤） ---------- */
@@ -499,8 +613,8 @@ window.SF.pdf = (function () {
       var index = clamp(snap.page || 0, 0, state.pageStates.length - 1);
       if (Math.abs(state.scale - snap.scale) >= 0.0005) applyScale(snap.scale);
       state.fitMode = !!snap.fitMode;
-      var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      var maxTop = maxScrollTop();
+      var maxLeft = maxScrollLeft();
       scroller.scrollTop = clamp(snap.top, 0, maxTop);
       scroller.scrollLeft = clamp(snap.left, 0, maxLeft);
       state.currentPage = index;
@@ -524,13 +638,13 @@ window.SF.pdf = (function () {
       var n = parseInt(number, 10);
       if (!isFinite(n)) return;
       n = clamp(n - 1, 0, state.pageStates.length - 1);
-      var st = state.pageStates[n];
-      var targetTop = Math.max(0, st.el.offsetTop - 8);
+      var targetTop = Math.max(0, pageTop(n) - 8);
       if (n !== pageAtScroll() || Math.abs(scroller.scrollTop - targetTop) >= 1) pushHistory('nav');
       scroller.scrollTop = targetTop;
       state.currentPage = n;
       pageInput.value = String(n + 1);
       renderPage(n, true);
+      renderNearby();
       if (typeof inst.onPageChanged === 'function') inst.onPageChanged(n + 1);
     }
 
@@ -594,23 +708,32 @@ window.SF.pdf = (function () {
       };
     }
 
+    /* 目标坐标换算只需要目标页的基础尺寸（scale=1 的 viewport），
+       命中缓存后不再向 worker 取页，跳转路径只剩滚动 + 视口那几页的渲染。 */
+    function destinationViewport(pageIndex) {
+      var cache = state.destViewports;
+      var hit = cache[pageIndex];
+      if (hit) return Promise.resolve(hit);
+      return state.doc.getPage(pageIndex + 1).then(function (page) {
+        var viewport = page.getViewport({ scale: 1 });
+        cache[pageIndex] = viewport;
+        return viewport;
+      });
+    }
+
     function goToDestination(dest) {
       if (!state.pageStates.length) return Promise.resolve(false);
       return resolveDestination(dest).then(function (arr) {
         if (!arr || state.destroyed) return false;
         return destinationPageIndex(arr[0]).then(function (pageIndex) {
           if (state.destroyed || pageIndex < 0 || pageIndex >= state.pageStates.length) return false;
-          var st = state.pageStates[pageIndex];
-          return state.doc.getPage(pageIndex + 1).then(function (page) {
+          return destinationViewport(pageIndex).then(function (baseViewport) {
             if (state.destroyed || !state.pageStates[pageIndex]) return false;
-            var viewport = page.getViewport({ scale: state.scale });
-            var offset = destinationScrollOffset(arr, viewport);
-            var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-            var targetTop = clamp(Math.round(st.el.offsetTop + offset.top - 12), 0, maxTop);
+            var offset = destinationScrollOffset(arr, baseViewport);
+            var targetTop = clamp(Math.round(pageTop(pageIndex) + offset.top * state.scale - 12), 0, maxScrollTop());
             var targetLeft = null;
             if (offset.left != null) {
-              var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-              targetLeft = clamp(Math.round(st.el.offsetLeft + offset.left - 12), 0, maxLeft);
+              targetLeft = clamp(Math.round(pageLeft(pageIndex) + offset.left * state.scale - 12), 0, maxScrollLeft());
             }
             var moved = pageIndex !== pageAtScroll() ||
               Math.abs(scroller.scrollTop - targetTop) >= 1 ||
@@ -620,7 +743,9 @@ window.SF.pdf = (function () {
             if (targetLeft != null) scroller.scrollLeft = targetLeft;
             state.currentPage = pageIndex;
             pageInput.value = String(pageIndex + 1);
+            /* 目标页先入队拿到渲染槽，再补齐新视口附近页；不等 scroll 事件的 rAF 回调。 */
             renderPage(pageIndex, true);
+            renderNearby();
             if (typeof inst.onPageChanged === 'function') inst.onPageChanged(pageIndex + 1);
             return true;
           });
@@ -632,7 +757,6 @@ window.SF.pdf = (function () {
     }
 
     /* 书签目录（PDF outline）：pdf.js 已经解析好树结构，这里只把目标解析成页码。
-    /* 书签目录（PDF outline）：pdf.js 已经解析好树结构，这里只把目标解析成页码。
        dest 有两种形态：字符串（命名目标，要 getDestination 展开）与数组（显式目标，
        数组首元素才是页引用——数字是页索引，{num,gen} 要 getPageIndex）。
        返回扁平的 {title, depth, page}，depth 从 0 起、page 为 1-based；
@@ -641,21 +765,47 @@ window.SF.pdf = (function () {
     function getOutline(noPages) {
       var doc = state.doc;
       if (!doc || typeof doc.getOutline !== 'function') return Promise.resolve([]);
+      /* 同一文档的书签树只解析一次（含每项目标 → 页码的换算），
+         大纲面板反复展开/切换文档时不再重复跑 getDestination/getPageIndex 往返。 */
+      if (state.outlineFor === doc && state.outlinePromise) {
+        if (noPages) {
+          return state.outlinePromise.then(function (list) {
+            return list.map(function (it) {
+              return { title: it.title, depth: it.depth, page: 0 };
+            });
+          });
+        }
+        return state.outlinePromise;
+      }
 
       function pageFromRef(ref) {
         if (ref == null) return 0;
         if (typeof ref === 'number') return ref + 1;
         if (typeof ref !== 'object') return 0;
-        return Promise.resolve()
-          .then(function () { return doc.getPageIndex(ref); })
-          .then(function (index) { return index + 1; }, function () { return 0; });
+        var key = String(ref.num) + '_' + String(ref.gen);
+        var cache = state.pageIndexCache;
+        if (cache[key] == null) {
+          cache[key] = Promise.resolve()
+            .then(function () { return doc.getPageIndex(ref); })
+            .then(function (index) { return index + 1; }, function () { return 0; });
+        }
+        return cache[key];
       }
 
       function pageOf(dest) {
         if (noPages || dest == null) return 0;
         var resolved;
         try {
-          resolved = Array.isArray(dest) ? Promise.resolve(dest) : Promise.resolve(doc.getDestination(dest));
+          if (Array.isArray(dest)) {
+            resolved = Promise.resolve(dest);
+          } else {
+            var cache = state.destinationCache;
+            var key = String(dest);
+            if (!cache[key]) {
+              cache[key] = Promise.resolve(doc.getDestination(dest)).catch(function () { return null; });
+            }
+            resolved = cache[key];
+          }
         } catch (err) {
           return 0;
         }
@@ -683,17 +833,22 @@ window.SF.pdf = (function () {
         }, Promise.resolve());
       }
 
-      return Promise.resolve()
+      var chain = Promise.resolve()
         .then(function () { return doc.getOutline(); })
         .then(function (outline) { return walk(outline, 0); })
-        .then(function () { return flat; })
+        .then(function () { return flat; });
+      state.outlineFor = doc;
+      state.outlinePromise = chain;
+      return chain
         .catch(function (err) {
           if (window.console && console.warn) console.warn('[pdf] 书签读取失败：', err);
+          state.outlinePromise = null;
           return [];
         });
     }
 
-    function stepPage(delta) {      if (!state.pageStates.length) return;
+    function stepPage(delta) {
+      if (!state.pageStates.length) return;
       var index = clamp(pageAtScroll() + delta, 0, state.pageStates.length - 1);
       goToPage(index + 1);
     }
@@ -733,15 +888,40 @@ window.SF.pdf = (function () {
       st.rendered = false;
       st.stale = false;
       st.renderedScale = 0;
+      st.textTask = null;
+      settleRender(st);
+    }
+
+    /* 结束一次排队中/渲染中的请求：唤醒等待者并清掉 Promise 引用。
+       调用方只关心「这次渲染请求结束了」，是否真的画出了位图由 st.rendered 决定。 */
+    function settleRender(st) {
+      if (!st) return;
+      st.queued = false;
       st.rendering = false;
+      st.renderForce = false;
+      var deferred = st.renderDeferred;
+      st.renderDeferred = null;
       st.renderPromise = null;
+      if (deferred && typeof deferred.resolve === 'function') {
+        try { deferred.resolve(); } catch (err) { /* ignore */ }
+      }
+    }
+
+    function resetRenderQueue() {
+      var queue = state.renderQueue;
+      state.renderQueue = [];
+      for (var i = 0; i < queue.length; i += 1) {
+        var st = state.pageStates[queue[i]];
+        if (st && st.queued) settleRender(st);
+      }
     }
 
     /* 缩放瞬间不销毁旧位图：让旧 canvas 通过 CSS 尺寸拉伸到新的页面尺寸，
        文字层/链接层同步做 transform 缩放，先给用户即时的缩放反馈；清晰位图留到
-       缩放停止后再按最终比例重建，避免每个滚轮事件都重绘整页导致卡顿与白屏。 */
+        缩放停止后再按最终比例重建，避免每个滚轮事件都重绘整页导致卡顿与白屏。 */
     function markPagesStale() {
       /* canvas 由 CSS 100% 铺满页壳，缩放时自动跟随，不需要逐页写宽高。 */
+      resetRenderQueue();
       var active = state.activePages;
       for (var i = 0; i < active.length; i += 1) {
         var st = active[i];
@@ -750,9 +930,10 @@ window.SF.pdf = (function () {
           try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
           st.renderTask = null;
         }
-        st.rendering = false;
-        st.renderPromise = null;
-        if (!st.rendered) continue;
+        if (!st.rendered) {
+          settleRender(st);
+          continue;
+        }
         st.stale = true;
         var factor = state.scale / (st.renderedScale || state.scale);
         if (st.textLayer) {
@@ -763,6 +944,8 @@ window.SF.pdf = (function () {
           st.linkLayer.style.transformOrigin = '0 0';
           st.linkLayer.style.transform = 'scale(' + factor + ')';
         }
+        /* 正在渲染新位图的旧位图保持原样继续显示，等新位图完成时原子替换。 */
+        if (st.rendering) settleRender(st);
       }
     }
 
@@ -816,7 +999,9 @@ window.SF.pdf = (function () {
       return st.textPromise;
     }
 
-    /* 后台预取全页文本：3 条串行链并发，每几页让出一次主线程。 */
+    /* 后台预取全页文本：PREFETCH_WORKERS 条串行链并发，每几页让出一次主线程；
+       有页面渲染排队/进行中时先让路，避免大量 getPage/getTextContent 把
+       跳转目标页的渲染排在 pdf.js worker 长队之后。 */
     function startTextPrefetch() {
       if (state.textPromise || !state.doc) return state.textPromise;
       state.textPromise = (function () {
@@ -824,6 +1009,10 @@ window.SF.pdf = (function () {
         var total = state.numPages;
         function worker() {
           if (state.destroyed || nextIndex >= total) return Promise.resolve();
+          if (state.renderQueue.length || state.runningRender > 0 || state.zoomSettling) {
+            return new Promise(function (resolve) { setTimeout(resolve, PREFETCH_WAIT_MS); })
+              .then(worker);
+          }
           var index = nextIndex;
           nextIndex += 1;
           var st = state.pageStates[index];
@@ -837,7 +1026,8 @@ window.SF.pdf = (function () {
             state.readyPages += 1;
           }).then(worker);
         }
-        var workers = [worker(), worker(), worker()];
+        var workers = [];
+        for (var w = 0; w < PREFETCH_WORKERS; w += 1) workers.push(worker());
         return Promise.all(workers).then(function () {
           if (state.destroyed) return;
           state.allTextReady = true;
@@ -847,21 +1037,65 @@ window.SF.pdf = (function () {
       return state.textPromise;
     }
 
+    /* 渲染调度：同一时刻最多 RENDER_CONCURRENCY 页在画（缩放的最终重建即使
+       滚动窗口内有 3~5 页也只两页并发），其余进 FIFO 队列，避免一屏页面同时
+       申请大 canvas 造成内存尖峰与长时间卡住主线程（跳转/缩放的白屏来源之一）。 */
+    function pumpRenderQueue() {
+      if (state.destroyed) return;
+      while (state.runningRender < RENDER_CONCURRENCY && state.renderQueue.length) {
+        var index = state.renderQueue.shift();
+        var st = state.pageStates[index];
+        if (!st || !st.queued) continue;
+        st.queued = false;
+        if (state.zoomSettling && !st.renderForce) { settleRender(st); continue; }
+        if (st.rendered && !st.stale) { settleRender(st); continue; }
+        state.runningRender += 1;
+        startPageRender(st, st.renderForce);
+      }
+    }
+
     function renderPage(index, force) {
       var st = state.pageStates[index];
       if (!st || state.destroyed || !state.doc) return Promise.resolve();
       /* 缩放手势进行中不重建位图，等 stop 后的 refreshTimer 统一重建。 */
       if (state.zoomSettling && !force) return Promise.resolve();
-      if (st.rendered) {
-        if (!st.stale) return Promise.resolve();
-        clearPageVisual(st);
+      if (st.rendered && !st.stale) return Promise.resolve();
+      if (st.renderPromise || st.queued) {
+        /* 排队中的页被跳转/搜索强制点名：升级为强制并挪到队首，不再等预取页先画完。 */
+        if (force && st.queued) {
+          st.renderForce = true;
+          var pos = state.renderQueue.indexOf(index);
+          if (pos > 0) {
+            state.renderQueue.splice(pos, 1);
+            state.renderQueue.unshift(index);
+          }
+        }
+        return st.renderPromise || Promise.resolve();
       }
-      if (st.renderPromise) return st.renderPromise;
+      var deferred = {};
+      deferred.promise = new Promise(function (resolve) { deferred.resolve = resolve; });
+      st.renderPromise = deferred.promise;
+      st.renderDeferred = deferred;
+      st.renderForce = !!force;
+      st.queued = true;
+      state.renderQueue.push(index);
+      pumpRenderQueue();
+      return st.renderPromise;
+    }
+
+    function startPageRender(st, force) {
+      var index = st.index;
       markPageActive(st);
+      st.epoch += 1;
       var epoch = st.epoch;
       var renderScale = state.scale;
       st.rendering = true;
-      st.renderPromise = state.doc.getPage(index + 1).then(function (page) {
+      st.lastUsed = ++state.cacheClock;
+      function done() {
+        state.runningRender = Math.max(0, state.runningRender - 1);
+        pumpRenderQueue();
+      }
+      var chain = state.doc.getPage(index + 1).then(function (page) {
         if (state.destroyed || epoch !== st.epoch) return null;
         var baseViewport = page.getViewport({ scale: 1 });
         st.baseWidth = baseViewport.width;
@@ -890,29 +1124,44 @@ window.SF.pdf = (function () {
         st.renderTask = task;
         return task.promise.then(function () {
           if (state.destroyed || epoch !== st.epoch) return null;
-          st.el.appendChild(canvas);
-          st.canvas = canvas;
-          buildLinkLayer(st, page, viewport, epoch);
-          return buildTextLayer(st, page, viewport, epoch);
+          return commitPageRender(st, page, canvas, viewport, epoch, renderScale);
         });
       }).then(function () {
         if (state.destroyed || epoch !== st.epoch) return;
         st.rendered = true;
         st.stale = false;
         st.renderedScale = renderScale;
-        st.rendering = false;
-        st.renderPromise = null;
         st.renderTask = null;
+        st.lastUsed = ++state.cacheClock;
+        settleRender(st);
       }).catch(function (err) {
         if (state.destroyed || epoch !== st.epoch || isAbortError(err)) return;
         st.rendered = false;
-        st.rendering = false;
-        st.renderPromise = null;
         st.renderTask = null;
         unmarkPageActive(st);
+        settleRender(st);
         showPageError(st, err);
       });
-      return st.renderPromise;
+      /* 持有内部链引用便于错误时清理，但外部等待者拿到的是 deferred.promise。 */
+      chain.then(done, done);
+      return chain;
+    }
+
+    /* 新位图完成后一次性替换旧 canvas / 文本层 / 链接层：
+       旧位图在新位图就绪前一直留在 DOM 里，缩放重建全程没有空白帧（不白屏）。 */
+    function commitPageRender(st, page, canvas, viewport, epoch, renderScale) {
+      if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
+      if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
+      if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
+      st.textLayer = null;
+      st.linkLayer = null;
+      st.textDivs = [];
+      st.painted = {};
+      st.canvas = canvas;
+      st.renderedScale = renderScale;
+      st.el.appendChild(canvas);
+      buildLinkLayer(st, page, viewport, epoch);
+      return buildTextLayer(st, page, viewport, epoch);
     }
 
     function buildTextLayer(st, page, viewport, epoch) {
@@ -928,6 +1177,10 @@ window.SF.pdf = (function () {
         st.textLayer = layer;
         st.textDivs = divs;
         st.el.appendChild(layer);
+        if (st.stale && st.renderedScale) {
+          layer.style.transformOrigin = '0 0';
+          layer.style.transform = 'scale(' + (state.scale / st.renderedScale) + ')';
+        }
         var task = window.pdfjsLib.renderTextLayer({
           textContentSource: textContent,
           container: layer,
@@ -1010,6 +1263,13 @@ window.SF.pdf = (function () {
             if (state.destroyed || epoch !== st.epoch) return;
             st.el.appendChild(layer);
             st.linkLayer = layer;
+            /* 文本/位图已在新比例下重建、链接层还在异步解析时又发生缩放：
+               新挂上去的链接层也要补上同样的 transform，热区才和位图对齐。 */
+            if (st.stale && st.renderedScale) {
+              var factor = state.scale / st.renderedScale;
+              layer.style.transformOrigin = '0 0';
+              layer.style.transform = 'scale(' + factor + ')';
+            }
           }
         })
         .catch(function (err) {
@@ -1027,16 +1287,15 @@ window.SF.pdf = (function () {
     }
 
     /* ---------- 懒渲染 ---------- */
-    /* 二分查到第一张底边落在 y 以下的页，O(log N) 定位可视窗口起点。 */
-    function pageIndexAtY(y) {
+    /* 二分：第一张底边 >= y 的页（可能 = n 表示 y 在所有页之后）。纯几何计算，不读 DOM。 */
+    function pageIndexAtOrBelow(y) {
       var list = state.pageStates;
       var lo = 0;
       var hi = list.length - 1;
       var ans = list.length;
       while (lo <= hi) {
         var mid = (lo + hi) >> 1;
-        var el = list[mid].el;
-        if (el.offsetTop + el.offsetHeight >= y) {
+        if (pageTop(mid) + pageHeight(mid) >= y) {
           ans = mid;
           hi = mid - 1;
         } else {
@@ -1046,29 +1305,82 @@ window.SF.pdf = (function () {
       return ans;
     }
 
+    function pageIndexAtOrAbove(y) {
+      var list = state.pageStates;
+      var lo = 0;
+      var hi = list.length - 1;
+      var ans = -1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (pageTop(mid) <= y) {
+          ans = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return ans;
+    }
+
+    /* 当前视口覆盖的页范围（精确，不含预取）。 */
+    function computeVisibleRange() {
+      var n = state.pageStates.length;
+      if (!n) return { first: -1, last: -1 };
+      var top = scroller.scrollTop;
+      var bottom = top + Math.max(1, scroller.clientHeight);
+      var first = pageIndexAtOrBelow(top);
+      if (first >= n) first = n - 1;
+      var last = pageIndexAtOrAbove(bottom - 1);
+      if (last < 0) last = 0;
+      if (last < first) last = first;
+      if (first < 0) first = 0;
+      return { first: first, last: last };
+    }
+
     function renderNearby() {
       var list = state.pageStates;
       if (!list.length) return;
-      var top = scroller.scrollTop;
-      var bottom = top + scroller.clientHeight;
-      var margin = 800;
-      /* 只遍历与可视窗口相交的几页（前后各预渲染 800px）；巨型 PDF 不再每帧
-         对全部页壳做 offsetTop/offsetHeight 读取。 */
-      var start = pageIndexAtY(top - margin);
-      for (var i = start; i < list.length; i += 1) {
-        var st = list[i];
-        if (st.el.offsetTop > bottom + margin) break;
-        renderPage(i);
+      var visible = computeVisibleRange();
+      state.visibleRange = visible;
+      var first = visible.first;
+      var last = visible.last;
+      /* 极端缩小会让可视范围覆盖大量页，限制同时渲染的页数，围绕视口中心取窗口。 */
+      if (last - first + 1 > MAX_VISIBLE_RENDER) {
+        var center = Math.round((first + last) / 2);
+        first = Math.max(0, center - Math.floor(MAX_VISIBLE_RENDER / 2));
+        last = Math.min(list.length - 1, first + MAX_VISIBLE_RENDER - 1);
       }
-      /* 离开视野范围的旧位图及时释放，避免长时间缩放/翻页累积显存。 */
-      if (!state.zoomSettling && state.activePages.length) {
-        var active = state.activePages.slice();
-        for (var j = 0; j < active.length; j += 1) {
-          var p = active[j];
-          if (!p.stale) continue;
-          var pageTop = p.el.offsetTop;
-          if (pageTop + p.el.offsetHeight < top - margin || pageTop > bottom + margin) clearPageVisual(p);
-        }
+      var keepFrom = Math.max(0, first - PREFETCH_PER_SIDE);
+      var keepTo = Math.min(list.length - 1, last + PREFETCH_PER_SIDE);
+      state.visibleIndices = [];
+      for (var i = first; i <= last; i += 1) state.visibleIndices.push(i);
+      for (var k = keepFrom; k <= keepTo; k += 1) renderPage(k);
+      /* 离开窗口的旧位图及时释放（LRU 保底），避免翻页/缩放一路累积 canvas 撑爆显存。 */
+      if (!state.zoomSettling) evictPageCache(keepFrom, keepTo);
+    }
+
+    /* 保留窗口 [keepFrom, keepTo] 内的页，其余按最近使用时间淘汰；
+       数量上限 MAX_CACHED_PAGES，且估算像素总量不超过 MAX_CACHE_PIXELS。 */
+    function evictPageCache(keepFrom, keepTo) {
+      var active = state.activePages.slice();
+      if (!active.length) return;
+      active.sort(function (a, b) { return (a.lastUsed || 0) - (b.lastUsed || 0); });
+      var totalPixels = 0;
+      var i;
+      for (i = 0; i < active.length; i += 1) {
+        var s = active[i];
+        if (s.canvas) totalPixels += (s.canvas.width || 0) * (s.canvas.height || 0);
+      }
+      for (i = 0; i < active.length; i += 1) {
+        var st = active[i];
+        if (!st.active || st.rendering || st.queued) continue;
+        var outside = st.index < keepFrom - CACHE_RETAIN_PAGES || st.index > keepTo + CACHE_RETAIN_PAGES;
+        var overCount = state.activePages.length > MAX_CACHED_PAGES;
+        var pixels = st.canvas ? (st.canvas.width || 0) * (st.canvas.height || 0) : 0;
+        var overPixels = totalPixels > MAX_CACHE_PIXELS && pixels > 0;
+        if (!outside && !overCount && !overPixels) continue;
+        totalPixels -= pixels;
+        clearPageVisual(st);
       }
     }
 
@@ -1107,13 +1419,15 @@ window.SF.pdf = (function () {
       /* 保留旧位图并拉伸；位图重建延迟到缩放停止之后（见 schedulePageRefresh）。 */
       markPagesStale();
       if (anchor) {
-        var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-        var maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+        var maxTop = maxScrollTop();
+        var maxLeft = maxScrollLeft();
         scroller.scrollTop = clamp(Math.round(keepY - anchorY), 0, maxTop);
         scroller.scrollLeft = clamp(Math.round(keepX - anchorX), 0, maxLeft);
       } else {
         restoreScroll(index, ratio);
       }
+      /* 缩放后可视窗口已变化：同步视口页列表（纯几何计算），等重建时按新窗口渲染。 */
+      state.visibleRange = computeVisibleRange();
       updateZoomLabel();
       updateCurrentPage();
       state.zoomSettling = true;
@@ -1156,9 +1470,13 @@ window.SF.pdf = (function () {
     function isResizeBusy() {
       var body = document.body;
       if (!body || !body.classList) return false;
-      /* 分隔条拖拽（dock  sash / 左栏 sb / 右栏 rb）和窗口拉伸进行中：
-         容器宽度每帧都在变，此时重排全部页壳只会把巨型 PDF 拖垮。 */
+      /* 分隔条拖拽（dock  sash / 左栏 sb / 右栏 rb）、面板标签拖拽（dock-dragging，
+         dockview 预览落点时每帧重排布局）、编辑区面板拖拽（editor-pane-dragging，
+         #editor-tabstrip 自定义拖拽源）和窗口拉伸进行中：容器宽度每帧都在变，
+         此时重排全部页壳只会把巨型 PDF 拖垮（WebView2 渲染进程高频重排崩溃 → 黑屏）。 */
       return body.classList.contains('sash-dragging') ||
+        body.classList.contains('dock-dragging') ||
+        body.classList.contains('editor-pane-dragging') ||
         body.classList.contains('window-resizing') ||
         body.classList.contains('sb-resizing') ||
         body.classList.contains('rb-resizing');
@@ -1491,7 +1809,10 @@ window.SF.pdf = (function () {
           try { st.renderTask.cancel(); } catch (err) { /* ignore */ }
           st.renderTask = null;
         }
+        settleRender(st);
       }
+      state.renderQueue = [];
+      state.runningRender = 0;
       if (state.loading) {
         try { state.loading.destroy(); } catch (err) { /* ignore */ }
         state.loading = null;
@@ -1544,6 +1865,16 @@ window.SF.pdf = (function () {
       state.numPages = doc.numPages || 0;
       if (!state.numPages) { showFail(new Error('这份 PDF 没有页面')); return; }
       state.history = [];
+      state.destinationCache = {};
+      state.pageIndexCache = {};
+      state.destViewports = {};
+      state.outlineFor = null;
+      state.outlinePromise = null;
+      state.renderQueue = [];
+      state.runningRender = 0;
+      state.cacheClock = 0;
+      state.visibleIndices = [];
+      state.visibleRange = { first: -1, last: -1 };
       updateBackButton();
       return doc.getPage(1).then(function (page) {
         var viewport = page.getViewport({ scale: 1 });
@@ -1561,6 +1892,7 @@ window.SF.pdf = (function () {
         setStatus('', true);
         scroller.addEventListener('scroll', onScroll, { passive: true });
         scroller.addEventListener('wheel', onWheel, { passive: false });
+        renderNearby();
         renderPage(0);
         if (state.numPages > 1) renderPage(1);
         startTextPrefetch();
