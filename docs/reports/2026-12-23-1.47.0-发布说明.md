@@ -78,4 +78,8 @@ Get-Item dist\TechWriter_1.47.0_x64-setup.exe, dist\TechWriter_1.47.0_x64-portab
 
 ## 6. 发布记录
 
-- 状态：待发布（构建、tag、GitHub Release、Gitee Release、下载页回填后更新本节）。
+- 状态：**已发布**（2026-12-23，北京时间）。
+- 提交与推送：`main` → `264d133`（`chore(release): 1.47.0 构建产物回填与发布说明`）；tag `v1.47.0` 指向 `264d133`，GitHub（origin）与 Gitee 均已推送 `main` 与 `v1.47.0`。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v1.47.0>，发布时间 2026-12-23T02:54:35Z（北京时间 2026-12-23 10:54:35）；`gh release view v1.47.0 --json tagName,assets` 回读 3 个资产 `state=uploaded`，名称 / 体积 / digest 与本地一致：`TechWriter_1.47.0_x64-setup.exe` 96,931,779 B、`TechWriter_1.47.0_x64-portable.zip` 81,614,279 B、`SHA256SUMS-v1.47.0.txt` 317 B。
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v1.47.0>（release id `1498360`，tag `v1.47.0`）；3 个附件逐个上传并回读名称 / 体积一致：`TechWriter_1.47.0_x64-setup.exe`（附件 id 4296811，96,931,779 B）、`TechWriter_1.47.0_x64-portable.zip`（附件 id 4296867，81,614,279 B）、`SHA256SUMS-v1.47.0.txt`（附件 id 4296770，317 B）。上传前因仓库 1 GB 附件配额归档（删除）了 v1.43.0（release id 1459547）的两个二进制附件：安装版 id 4171594（96,894,480 B）、便携版 id 4171600（81,584,864 B），保留 `SHA256SUMS-v1.43.0.txt`（id 4171598，317 B）。
+- 下载页回填：`site/releases.json` 的 `meta.latest` 更新为 `1.47.0` 并新增 v1.47.0 条目（3 项资产：安装版 / 便携版 / SHA256SUMS，双端直链），`site/index.html` 内嵌快照同步；`node site/check-data.js` 全部 18 项检查通过（含内嵌快照一致、离线检查）。`tech-writer.exe` 随便携包分发，不单独上传。
