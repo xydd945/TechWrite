@@ -31,7 +31,7 @@
 - `node tools/test-dock-dom.js`：SUITES=1 PASS=30 FAIL=0。
 - `node tools/test-dock-presets.js`：通过 7，失败 0。
 - `node tools/test-resize-perf.js`：通过 17，失败 0。
-- 后端：`cargo check --manifest-path src-tauri/Cargo.toml`（`CARGO_PROFILE_DEV_DEBUG=0`）exit 0（见 §5 构建记录）。
+- 后端：`cargo check --manifest-path src-tauri/Cargo.toml`（`CARGO_PROFILE_DEV_DEBUG=0`）exit 0（1m50s）。
 - 真机（debug 模式，CDP 9222 驱动）：
   - 打开 518 页 `ug576-ultrascale-gth-transceivers.pdf`，拖动停靠面板伸缩条（横向 / 纵向）无黑屏，PDF 正常按最终尺寸重排；
   - 将终端标签拖入编辑区组：编辑区标签条正常出现，点击「编辑区」标签 PDF 恢复可见（不再出现只有纯黑区域且无标签可切换的黑屏）；把终端拖出编辑区组后，编辑区组只剩编辑区时标题条自动隐藏；
@@ -88,4 +88,9 @@ Get-Item dist\TechWriter_2.0.0_x64-setup.exe, dist\TechWriter_2.0.0_x64-portable
 
 ## 6. 发布记录
 
-- 状态：**待发布**。
+- 状态：**已发布**（2026-12-23，北京时间）。
+- 提交与推送：`main` → `d1889f6`（`chore(release): 2.0.0 版本号、发布说明与实测校验清单`）；tag `v2.0.0` 指向 `d1889f6`，GitHub（origin）与 Gitee 均已推送 `main` 与 `v2.0.0`。
+- GitHub Release：<https://github.com/xydd945/TechWrite/releases/tag/v2.0.0>，发布时间 2026-12-23T05:16:27Z（北京时间 2026-12-23 13:16:27）；`gh release view v2.0.0 --json tagName,publishedAt,url,assets` 回读 3 个资产 `state=uploaded`，名称 / 体积 / digest 与本地一致：`TechWriter_2.0.0_x64-setup.exe` 96,932,712 B（digest `sha256:607e204dc0df97e7be6a4b0f2dfcd1a35409c849fa6e7c691f143ab358fbb9ef`）、`TechWriter_2.0.0_x64-portable.zip` 81,616,769 B（digest `sha256:5e4a80003254cf98dd1e64643af25567240681b0228c8f36bac40be65e1f45c1`）、`SHA256SUMS-v2.0.0.txt` 315 B（digest `sha256:2a0d4b820e307c69931717a2e8f5c3d698c2ff0cafb3ad5c49c9d3e4104c6a28`）。
+- Gitee Release：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.0.0>（release id `1499075`，tag `v2.0.0`，target commit `d1889f6`）；3 个附件逐个上传并回读名称 / 体积一致：`TechWriter_2.0.0_x64-setup.exe`（附件 id 4299030，96,932,712 B）、`TechWriter_2.0.0_x64-portable.zip`（附件 id 4299044，81,616,769 B）、`SHA256SUMS-v2.0.0.txt`（附件 id 4299045，315 B）。
+- 1.x 发行版收敛：GitHub 删除 v1.36.0–v1.46.0 共 17 个旧 Release 并清理对应标签；Gitee 删除 v1.40.0–v1.46.0 共 11 个旧 Release 并清理旧标签；两端 1.x 仅保留 v1.47.0（GitHub tag `v1.47.0`；Gitee release id 1498360，附件 4296811 / 4296867 / 4296770）。本地与远端标签仅保留 `v1.47.0` 与新增 `v2.0.0`。
+- 下载页回填：`site/releases.json` 的 `meta.latest` 更新为 `2.0.0`，仅保留 v2.0.0 与 v1.47.0 两个条目（v2.0.0 含 3 项资产：安装版 / 便携版 / SHA256SUMS，双端直链）；`site/index.html` 内嵌快照同步；`node site/check-data.js` 全部 18 项检查通过（含内嵌快照一致、离线检查）。`tech-writer.exe` 随便携包分发，不单独上传。

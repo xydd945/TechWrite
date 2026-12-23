@@ -7,9 +7,9 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 历史版本 v1.31.3 条目存在，构建状态与发布说明一致（已发布），4 项产物的文件名/体积/SHA256
- *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址（历史版本批量清理后允许 Gitee 直链归档，但必须带 giteeNote 归档说明；当前版本仍严格要求双直链），
- *      且 published 托管入口与版本号一致；v1.16.0 历史条目与其下载直链必须保留（旧版本仍可访问）；
+ *   3. 最新版本 v2.0.0 条目存在，构建状态与发布说明一致（已发布），3 项产物的文件名/体积/SHA256
+ *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
+ *      且 published 托管入口与版本号一致；1.x 发行版只保留 v1.47.0 一个长期条目，其 3 项资产与双端直链必须完整；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
  *   6. references 里登记的文件在仓库中真实存在；
@@ -195,17 +195,16 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v1.30.0：与发布说明 §3/§4、dist/SHA256SUMS-v1.30.0.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v2.0.0：与发布说明 §5、dist/SHA256SUMS-v2.0.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '1.31.3';
+    const CURRENT = '2.0.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'TechWriter_1.31.3_x64-setup.exe', sizeBytes: 36615047, sha256: '667a5e7f5d1fa27a9b2a5ce55942fe88412811d4af650926e131bf8d34da6d0f', uploaded: true },
-      { kind: 'portable', fileName: 'TechWriter_1.31.3_x64-portable.zip', sizeBytes: 42621315, sha256: '986d8ef6492c9054424771fdfb38796c7cd248bd5a3faceca220f376e6e01474', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v1.31.3.txt', sizeBytes: 284, sha256: 'edc3440c32181dbc641810f7f4e4535003bb56d1a73554dc02cfeaac8a63eb68', uploaded: true },
-      { kind: 'binary', fileName: 'tech-writer.exe', sizeBytes: 36876288, sha256: 'c18e88a9303c8747919598acfd2c853b9d134ac65bebdfeb0c089be5262bb620', uploaded: false }
+      { kind: 'installer', fileName: 'TechWriter_2.0.0_x64-setup.exe', sizeBytes: 96932712, sha256: '607e204dc0df97e7be6a4b0f2dfcd1a35409c849fa6e7c691f143ab358fbb9ef', uploaded: true },
+      { kind: 'portable', fileName: 'TechWriter_2.0.0_x64-portable.zip', sizeBytes: 81616769, sha256: '5e4a80003254cf98dd1e64643af25567240681b0228c8f36bac40be65e1f45c1', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.0.0.txt', sizeBytes: 315, sha256: '2a0d4b820e307c69931717a2e8f5c3d698c2ff0cafb3ad5c49c9d3e4104c6a28', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -226,7 +225,7 @@ if (data) {
       fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
     } else if (current.gitTag !== CURRENT_TAG) {
       fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (String(current.date) !== '2026-12-08') {
+    } else if (String(current.date) !== '2026-12-23') {
       fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
     } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
       fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));
@@ -273,47 +272,32 @@ if (data) {
       }
     }
 
-    /* 3.2 上一版本仍可访问：v1.26.0 的发布信息与 GitHub 直链必须保留；
-       Gitee 二进制允许在批量清理后归档（giteeUrl=null + giteeNote 说明），其它断言保持严格 */
-    const previousRelease = releases.filter((item) => item.version === '1.26.0')[0];
-    if (!previousRelease) {
-      fail('缺少 v1.26.0 历史条目（上一版本应继续可下载）');
+    /* 3.2 1.x 发行版只保留 v1.47.0 一个长期版本：条目完整、双端可下载；其它 1.x 不得再登记。 */
+    const legacyList = releases.filter((item) => /^1\./.test(String(item.version)));
+    const legacy = legacyList.length === 1 ? legacyList[0] : null;
+    if (legacyList.length !== 1) {
+      fail('1.x 发行版应只保留一个条目', legacyList.map((item) => item.version).join('、') || '一个都没有');
+    } else if (String(legacy.version) !== '1.47.0') {
+      fail('1.x 保留条目应为 v1.47.0', String(legacy.version));
+    } else if (legacy.status !== 'available' || legacy.statusLabel !== '已发布' || legacy.gitTag !== 'v1.47.0') {
+      fail('v1.47.0 历史条目状态 / 标签异常', [legacy.status, legacy.statusLabel, legacy.gitTag].join(' / '));
+    } else if (!Array.isArray(legacy.assets) || legacy.assets.length !== 3) {
+      fail('v1.47.0 历史条目产物条数异常', String(legacy.assets && legacy.assets.length));
     } else if (
-      previousRelease.status !== 'available' ||
-      !Array.isArray(previousRelease.assets) ||
-      previousRelease.assets.length !== 4
+      legacy.assets.some((asset) => String(asset.url) !== 'https://github.com/xydd945/TechWrite/releases/download/v1.47.0/' + asset.fileName) ||
+      legacy.assets.some((asset) => String(asset.giteeUrl) !== 'https://gitee.com/wymvelyaten/tech-writer/releases/download/v1.47.0/' + asset.fileName)
     ) {
-      fail(
-        'v1.26.0 历史条目被改动',
-        String(previousRelease.status) + ' / ' + String(previousRelease.assets && previousRelease.assets.length) + ' 项产物'
-      );
-    } else if (!previousRelease.assets.some((asset) => asset.url)) {
-      fail('v1.26.0 GitHub 直链缺失（历史条目应保留 GitHub 下载）');
-    } else if (
-      previousRelease.assets.some((asset) => !asset.giteeUrl) &&
-      !previousRelease.assets.some((asset) => asset.giteeNote && String(asset.giteeNote).indexOf('已归档') !== -1)
-    ) {
-      fail('v1.26.0 Gitee 归档说明缺失（giteeUrl 为空时必须带 giteeNote）');
+      fail('v1.47.0 历史条目双端直链不完整');
     } else {
-      pass('v1.26.0 历史条目保留', '已发布；4 项产物含实测 SHA256/体积；GitHub 直链仍在，Gitee 二进制已归档并登记 giteeNote');
+      pass('v1.47.0 为唯一保留的 1.x 发行版', '已发布；3 项产物（安装版 / 便携版 / SHA256SUMS）含实测 SHA256 / 体积与 GitHub、Gitee 双直链');
     }
 
-    /* 3.3 旧版本仍可访问：v1.16.0 的发布信息与 GitHub 直链必须保留；
-       Gitee 二进制允许在批量清理后归档（giteeUrl=null + giteeNote 说明），其它断言保持严格 */
-    const previous = releases.filter((item) => item.version === '1.16.0')[0];
-    if (!previous) {
-      fail('缺少 v1.16.0 历史条目（旧版本应继续可下载）');
-    } else if (previous.status !== 'available' || !Array.isArray(previous.assets) || previous.assets.length !== 3) {
-      fail('v1.16.0 历史条目被改动', String(previous.status) + ' / ' + String(previous.assets && previous.assets.length) + ' 项产物');
-    } else if (!previous.assets.some((asset) => asset.url)) {
-      fail('v1.16.0 GitHub 直链缺失（历史条目应保留 GitHub 下载）');
-    } else if (
-      previous.assets.some((asset) => !asset.giteeUrl) &&
-      !previous.assets.some((asset) => asset.giteeNote && String(asset.giteeNote).indexOf('已归档') !== -1)
-    ) {
-      fail('v1.16.0 Gitee 归档说明缺失（giteeUrl 为空时必须带 giteeNote）');
+    /* 3.3 2.x 条目检查（当前应只有 2.0.0） */
+    const twoX = releases.filter((item) => /^2\./.test(String(item.version))).map((item) => item.version);
+    if (twoX.length !== 1 || twoX[0] !== CURRENT) {
+      fail('2.x 版本条目应为 v' + CURRENT, twoX.join('、') || '无');
     } else {
-      pass('v1.16.0 历史条目保留', '已发布；3 项产物含实测 SHA256/体积；GitHub 直链仍在，Gitee 二进制已归档并登记 giteeNote');
+      pass('2.x 版本条目', 'v' + CURRENT);
     }
 
     /* 4. 全局哈希与体积纪律 */
