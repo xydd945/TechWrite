@@ -152,6 +152,9 @@ body.kind-pdf #viewer-pane .viewer-bar {
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--paper);
+  /* 隔离 PDF 页面的布局/绘制：拖动面板、滚动时浏览器不必把页内几百个文本 span
+     与画布的重绘扩散到整个应用。 */
+  contain: layout paint;
 }
 
 .pdfv-scroll:focus {
@@ -170,6 +173,9 @@ body.kind-pdf #viewer-pane .viewer-bar {
   position: relative;
   display: block;
   min-height: 100%;
+  /* 只保留 style containment：layout containment 会让绝对定位页壳的横向溢出
+     不再计入 .pdfv-scroll 的 scrollWidth，高倍缩放后无法横向滚动。 */
+  contain: style;
   /* 全文档共用一个缩放比例：缩放/适应宽度时只改这个变量（一次样式写入），
      不再逐页写 width/height，避免巨型 PDF 在上千个页壳上做 O(页数) 重排。 */
   --pdfv-scale: 1;
@@ -196,6 +202,22 @@ body.kind-pdf #viewer-pane .viewer-bar {
   width: 100%;
   height: 100%;
   background: #fff;
+}
+
+/* 高倍缩放瓦片：只在整页位图超过上限时出现，盖在低分辨率底座之上、
+   文本层/链接层之下（z-index 1）。每块只覆盖视口附近，滚动停下后逐块补齐。 */
+.pdfv-tiles {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.pdfv-tile {
+  display: block;
+  position: absolute;
+  background: #fff;
+  pointer-events: none;
 }
 
 /* 文本层：透明文字叠在 canvas 上，负责选择与命中高亮。

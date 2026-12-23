@@ -93,6 +93,7 @@ function harness(options) {
 
   const openedUrls = [];
   const renderCalls = [];
+  const renderParams = [];
   const pendingRenders = [];
   const annotations = {
     1: [
@@ -121,8 +122,9 @@ function harness(options) {
     return {
       getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1); },
       getAnnotations: function () { return Promise.resolve(annotations[n] || []); },
-      render: function () {
+      render: function (params) {
         renderCalls.push(n);
+        if (params) renderParams.push(params);
         if (options.deferRender) {
           return {
             promise: new Promise(function (resolve) { pendingRenders.push(resolve); }),
@@ -243,7 +245,7 @@ function harness(options) {
 
   return {
     win: win, doc: win.document, inst: inst, scroller: scroller, openedUrls: openedUrls,
-    renderCalls: renderCalls,
+    renderCalls: renderCalls, renderParams: renderParams,
     pendingRenders: pendingRenders,
     resolveRenders: function (count) {
       for (var i = 0; i < count && pendingRenders.length; i += 1) pendingRenders.shift()();
@@ -777,6 +779,103 @@ check('放大后搜索命中横向定位：按行内字符比例把命中带进�
   assert.ok(expected > 0, '前置：153% 下页宽超出视口');
   assert.ok(Math.abs(h.scroller.scrollLeft - expected) < 2,
     '放大后应横向滚动到命中附近：scrollLeft=' + h.scroller.scrollLeft + ' 期望 ' + expected);
+  h.inst.destroy();
+});
+
+/* ---- 瓦片渲染（高倍缩放清晰度）---- */
+check('高倍缩放瓦片：整页超上限时底座降分辨率，视口附近按块渲染且每块受尺寸/面积上限保护', async function () {
+  const h = harness();
+  await h.settle();
+  const p1 = () => pageEl(h, 1);
+  for (let i = 0; i < 40; i += 1) h.fireWheel(p1(), { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  assert.ok(h.inst.getScale() > 4);
+  await wait(240);
+  await h.settle();
+  await wait(100);
+  await h.settle();
+  await wait(20);
+  await h.settle();
+
+  const base = p1().querySelector('canvas.pdfv-canvas');
+  assert.ok(base, '应有底座位图');
+  assert.ok(base.width * base.height <= 3 * 1024 * 1024 + 4096,
+    '高倍下底座应限制在 3MP 以内，实际 ' + base.width + 'x' + base.height);
+  const tilesLayer = p1().querySelector('.pdfv-tiles');
+  assert.ok(tilesLayer, '高倍下应创建瓦片层');
+  const tileCanvases = tilesLayer.querySelectorAll('canvas.pdfv-tile');
+  assert.ok(tileCanvases.length > 0, '应为视口附近渲染瓦片');
+  const scale = h.inst.getScale();
+  const tiles = h.renderParams.filter(function (p) { return p && p.region; });
+  assert.ok(tiles.length > 0, '瓦片应通过 page.render 的 region 参数只画局部');
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  tiles.forEach(function (p) {
+    const r = p.region;
+    assert.ok(r.x >= -1e-6 && r.y >= -1e-6 && r.x + r.width <= PAGE_W + 1e-3 && r.y + r.height <= PAGE_H + 1e-3,
+      '瓦片区域应在页面范围内：' + JSON.stringify(r));
+    assert.ok(r.width <= 512 / scale + 1e-3 && r.height <= 512 / scale + 1e-3, '单块瓦片不超过 512 CSS 像素');
+    minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
+    maxX = Math.max(maxX, r.x + r.width); maxY = Math.max(maxY, r.y + r.height);
+  });
+  const viewTop = h.scroller.scrollTop;
+  const viewLeft = h.scroller.scrollLeft;
+  const pageLeft = 0;
+  const wantX0 = Math.max(0, (viewLeft - pageLeft - 256) / scale);
+  const wantY0 = Math.max(0, (viewTop - 256) / scale);
+  const wantX1 = Math.min(PAGE_W, (viewLeft - pageLeft + 800 + 256) / scale);
+  const wantY1 = Math.min(PAGE_H, (viewTop + 600 + 256) / scale);
+  assert.ok(minX <= wantX0 + 1e-3 && maxX >= wantX1 - 1e-3, '瓦片横向应覆盖视口 + overscan 区域');
+  assert.ok(minY <= wantY0 + 1e-3 && maxY >= wantY1 - 1e-3, '瓦片纵向应覆盖视口 + overscan 区域');
+  for (let i = 0; i < tileCanvases.length; i += 1) {
+    const c = tileCanvases[i];
+    assert.ok(c.width <= 2048 && c.height <= 2048, '单块瓦片单边 ≤2048，实际 ' + c.width + 'x' + c.height);
+    assert.ok(c.width * c.height <= 4 * 1024 * 1024 + 4096, '单块瓦片面积 ≤4MP');
+    assert.ok(/%$/.test(c.style.left) && /%$/.test(c.style.top) && /%$/.test(c.style.width) && /%$/.test(c.style.height),
+      '瓦片用百分比定位铺在页壳内');
+  }
+  assert.ok(tileCanvases.length <= 60, '只应为视口附近瓦片建 canvas，实际 ' + tileCanvases.length);
+  h.inst.destroy();
+});
+
+check('拖拽面板/分隔条期间暂停页面渲染与瓦片补清，松手后自动恢复', async function () {
+  const h = harness();
+  await h.settle();
+  assert.strictEqual(h.renderCalls.length, 2);
+
+  /* 拖拽中缩放：缩放进队被暂停，不下发 page.render */
+  h.doc.body.classList.add('dock-dragging');
+  for (let i = 0; i < 12; i += 1) h.fireWheel(pageEl(h, 1), { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  await wait(220);
+  await h.settle();
+  assert.strictEqual(h.renderCalls.length, 2, '拖拽中不应发起页面重渲染，实际 ' + h.renderCalls.length);
+  for (let i = 0; i < 4; i += 1) h.fireWheel(pageEl(h, 1), { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
+  await wait(60);
+  await h.settle();
+  assert.strictEqual(h.renderCalls.length, 2, '拖拽中继续缩放也不渲染');
+  h.doc.body.classList.remove('dock-dragging');
+  h.doc.dispatchEvent(new h.win.Event('sf:sash-drag-end'));
+  await wait(260);
+  await h.settle();
+  await wait(100);
+  await h.settle();
+  assert.ok(h.renderCalls.length > 2, '松手后应恢复页面渲染');
+
+  /* 高倍瓦片已出现后再次进入拖拽：滚动/重排不应补新瓦片 */
+  await wait(80);
+  await h.settle();
+  const tilesBefore = h.renderParams.filter(function (p) { return p && p.region; }).length;
+  assert.ok(tilesBefore > 0, '松手后高倍瓦片应补出');
+  h.doc.body.classList.add('sash-dragging');
+  const callsBefore = h.renderCalls.length;
+  h.scroller.dispatchEvent(new h.win.Event('scroll'));
+  await wait(260);
+  await h.settle();
+  assert.strictEqual(h.renderCalls.length, callsBefore, '拖拽中滚动不应补渲染瓦片');
+  h.doc.body.classList.remove('sash-dragging');
+  h.doc.dispatchEvent(new h.win.Event('sf:sash-drag-end'));
+  await wait(200);
+  await h.settle();
+  const tilesAfter = h.renderParams.filter(function (p) { return p && p.region; }).length;
+  assert.ok(tilesAfter >= tilesBefore, '松手后瓦片补清可继续');
   h.inst.destroy();
 });
 

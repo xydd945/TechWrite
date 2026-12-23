@@ -26,6 +26,30 @@ window.SF.ziro = (function () {
   var lastStrippedDoc = null;
   var timer = 0;
   var state = { url: '', label: '', loading: false, opened: false };
+  var frozenRect = null;
+
+  /* 拖分隔条 / 面板伸缩期间把 iframe 的像素尺寸钉住：
+     ZiroEDA（KiCad 10 移植）的 Pixi 画布会随 iframe 尺寸变化逐帧重建
+     后备缓冲，隐藏标签页里的 iframe 也同样被 ResizeObserver 触发，
+     导致拖动面板掉到 ~20fps。松手后恢复 100% 尺寸，只做一次 resize。 */
+  function freezeFrameSize() {
+    if (!el.frame || frozenRect) return;
+    var r = el.frame.getBoundingClientRect();
+    if (!(r.width > 0) || !(r.height > 0)) return;
+    frozenRect = { w: r.width, h: r.height };
+    el.frame.style.width = r.width + 'px';
+    el.frame.style.height = r.height + 'px';
+    el.frame.style.flex = 'none';
+  }
+
+  function thawFrameSize() {
+    if (!frozenRect) return;
+    frozenRect = null;
+    if (!el.frame) return;
+    el.frame.style.width = '';
+    el.frame.style.height = '';
+    el.frame.style.flex = '';
+  }
 
   function toast(msg) {
     try { if (window.SF && SF.toast) SF.toast(msg); } catch (e) { /* ignore */ }
@@ -269,6 +293,8 @@ window.SF.ziro = (function () {
         stripChat();
       });
     }
+    document.addEventListener('sf:sash-drag-start', freezeFrameSize);
+    document.addEventListener('sf:sash-drag-end', thawFrameSize);
 
     /* 面板第一次真正显示出来就进编辑器主界面，不再有空态引导卡。
        停靠区里面板常驻但默认 hidden，所以用可见性而不是 init 时机触发。 */

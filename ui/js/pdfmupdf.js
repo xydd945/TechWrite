@@ -264,6 +264,40 @@
               var ratio = transform && transform[0] ? Number(transform[0]) : 1;
               var scale = (viewport && viewport.scale ? viewport.scale : 1) * ratio;
               if (!(scale > 0) || !isFinite(scale)) throw new Error('无效的缩放比例：' + scale);
+              var region = params && params.region;
+              if (region && region.width > 0 && region.height > 0) {
+                /* 局部瓦片：只栅格化页面上一块区域（页基坐标、左上原点）。
+                   高倍缩放时整页位图会超出 canvas 尺寸上限被压缩拉伸，按块渲染可保持原生分辨率。 */
+                var pixW = Math.max(1, Math.ceil(region.width * scale));
+                var pixH = Math.max(1, Math.ceil(region.height * scale));
+                pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pixW, pixH], false);
+                pix.clear(0xffffff);
+                var dev = null;
+                var dl = null;
+                try {
+                  var ctm = [
+                    scale, 0, 0, scale,
+                    -x0 * scale - region.x * scale,
+                    -y0 * scale - region.y * scale
+                  ];
+                  dev = new mupdf.DrawDevice(ctm, pix);
+                  dl = rawPage.toDisplayList(false);
+                  dl.run(dev, mupdf.Matrix.identity);
+                  dev.close();
+                  dev = null;
+                  dl.destroy();
+                  dl = null;
+                } finally {
+                  if (dl) { try { dl.destroy(); } catch (err) { /* 已释放 */ } }
+                  if (dev) { try { dev.close(); } catch (err) { /* 已释放 */ } }
+                }
+                if (cancelled || pageDestroyed) { reject(cancelledError()); return; }
+                if (ctx && typeof ctx.putImageData === 'function') {
+                  ctx.putImageData(pixmapToImageData(pix), 0, 0);
+                }
+                resolve();
+                return;
+              }
               var matrix = mupdf.Matrix.scale(scale, scale);
               pix = rawPage.toPixmap(matrix, mupdf.ColorSpace.DeviceRGB, false, false);
               if (cancelled || pageDestroyed) { reject(cancelledError()); return; }

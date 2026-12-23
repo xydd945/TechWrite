@@ -69,6 +69,17 @@ window.SF.pdf = (function () {
      MAX_LAYOUT_HEIGHT + clientHeight，把 scrollTop 线性映射到逻辑位置，
      避免超出 Chromium 约 33,554,432px 的元素高度上限后无法滚到后面的页。 */
   var MAX_LAYOUT_HEIGHT = 8000000;
+  /* 高倍缩放瓦片：整页位图受 MAX_CANVAS_DIM/AREA 限制后会变糊，此时把页壳底座降为
+     低分辨率底图，再按 TILE_CSS_SIZE 铺一层只覆盖视口附近的高清瓦片（带 overscan）。
+     瓦片在滚动/缩放/拖拽面板期间不渲染，停下后按队列逐块补清，避免主线程被大页重绘堵死。 */
+  var TILE_CSS_SIZE = 512;
+  var TILE_OVERSCAN = 256;
+  var TILE_MAX_DIM = 2048;
+  var TILE_MAX_AREA = 4 * 1024 * 1024;
+  var TILE_DETAIL_DIM = 2048;
+  var TILE_DETAIL_AREA = 3 * 1024 * 1024;
+  var TILE_CONCURRENCY = 2;
+  var TILE_SCROLL_IDLE_MS = 60;
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
   function h(tag, cls, text) {
     var el = document.createElement(tag);
@@ -245,7 +256,11 @@ window.SF.pdf = (function () {
       pageMeta: {},
       cachesCleared: 0,
       visibleIndices: [],
-      visibleRange: { first: -1, last: -1 }
+      visibleRange: { first: -1, last: -1 },
+      tileQueue: [],
+      tileRunning: 0,
+      tileTimer: 0,
+      busyTimer: 0
     };
 
     var inst = {
@@ -400,6 +415,10 @@ window.SF.pdf = (function () {
           lastUsed: 0,
           epoch: 0,
           active: false,
+          tiles: null,
+          tileLayer: null,
+          tileToken: 0,
+          tileScale: 0,
           shellW: base.width,
           shellH: base.height
         });
@@ -936,6 +955,7 @@ window.SF.pdf = (function () {
       if (!st) return;
       unmarkPageActive(st);
       st.epoch += 1;
+      clearTiles(st);
       if (st.renderTask) {
         try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
         st.renderTask = null;
@@ -989,6 +1009,7 @@ window.SF.pdf = (function () {
       for (var i = 0; i < active.length; i += 1) {
         var st = active[i];
         st.epoch += 1;
+        clearTiles(st);
         if (st.renderTask) {
           try { st.renderTask.cancel(); } catch (err) { /* 已结束 */ }
           st.renderTask = null;
@@ -1019,6 +1040,7 @@ window.SF.pdf = (function () {
         if (state.destroyed) return;
         state.zoomSettling = false;
         renderNearby();
+        scheduleTilesRefresh(TILE_SCROLL_IDLE_MS);
       }, ZOOM_RERENDER_DELAY);
     }
 
@@ -1070,9 +1092,10 @@ window.SF.pdf = (function () {
       state.textPromise = (function () {
         var nextIndex = 0;
         var total = state.numPages;
+        var yieldEvery = total > 80 ? 1 : 4;
         function worker() {
           if (state.destroyed || nextIndex >= total) return Promise.resolve();
-          if (state.renderQueue.length || state.runningRender > 0 || state.zoomSettling) {
+          if (state.renderQueue.length || state.runningRender > 0 || state.zoomSettling || isResizeBusy()) {
             return new Promise(function (resolve) { setTimeout(resolve, PREFETCH_WAIT_MS); })
               .then(worker);
           }
@@ -1081,7 +1104,7 @@ window.SF.pdf = (function () {
           var st = state.pageStates[index];
           return getPageText(st).then(function () {
             state.readyPages += 1;
-            if (index % 4 === 3) {
+            if (index % yieldEvery === yieldEvery - 1) {
               return new Promise(function (resolve) { setTimeout(resolve, 0); });
             }
           }).catch(function (err) {
@@ -1105,6 +1128,12 @@ window.SF.pdf = (function () {
        申请大 canvas 造成内存尖峰与长时间卡住主线程（跳转/缩放的白屏来源之一）。 */
     function pumpRenderQueue() {
       if (state.destroyed) return;
+      /* 拖拽面板/分隔条/窗口期间不发起新的页面渲染（MuPDF 渲染在主线程上），
+        队列留到松手后由 resumeAfterBusy 统一继续。 */
+      if (isResizeBusy()) {
+        if (state.renderQueue.length) scheduleBusyRetry();
+        return;
+      }
       while (state.runningRender < RENDER_CONCURRENCY && state.renderQueue.length) {
         var index = state.renderQueue.shift();
         var st = state.pageStates[index];
@@ -1171,7 +1200,16 @@ window.SF.pdf = (function () {
            超出后降低像素比，由 CSS 尺寸把位图拉伸铺满页面位置。 */
         var vw = Math.max(1, viewport.width);
         var vh = Math.max(1, viewport.height);
-        var ratio = Math.max(1, window.devicePixelRatio || 1);
+        var dpr = Math.max(1, window.devicePixelRatio || 1);
+        var ratio = dpr;
+        /* 理想像素超过整页上限时进入瓦片模式：底座只画低分辨率底图（面积 ≤ 3MP），
+           清晰细节交给视口附近的瓦片，避免超高缩放时一次性画一整张巨图。 */
+        var detail = vw * dpr > MAX_CANVAS_DIM + 0.5 || vh * dpr > MAX_CANVAS_DIM + 0.5 ||
+          vw * vh * dpr * dpr > MAX_CANVAS_AREA + 4096;
+        if (detail) {
+          ratio = Math.min(ratio, TILE_DETAIL_DIM / vw, TILE_DETAIL_DIM / vh,
+            Math.sqrt(TILE_DETAIL_AREA / (vw * vh)));
+        }
         ratio = Math.min(ratio, MAX_CANVAS_DIM / vw, MAX_CANVAS_DIM / vh,
           Math.sqrt(MAX_CANVAS_AREA / (vw * vh)));
         if (!(ratio > 0) || !isFinite(ratio)) ratio = 1 / Math.max(vw, vh);
@@ -1197,6 +1235,7 @@ window.SF.pdf = (function () {
         st.renderTask = null;
         st.lastUsed = ++state.cacheClock;
         settleRender(st);
+        scheduleTilesRefresh(TILE_SCROLL_IDLE_MS);
       }).catch(function (err) {
         if (state.destroyed || epoch !== st.epoch || isAbortError(err)) return;
         st.rendered = false;
@@ -1433,7 +1472,11 @@ window.SF.pdf = (function () {
       for (var i = first; i <= last; i += 1) state.visibleIndices.push(i);
       for (var k = keepFrom; k <= keepTo; k += 1) renderPage(k);
       /* 离开窗口的旧位图及时释放（LRU 保底），避免翻页/缩放一路累积 canvas 撑爆显存。 */
-      if (!state.zoomSettling) evictPageCache(keepFrom, keepTo);
+      if (!state.zoomSettling) {
+        if (isResizeBusy()) scheduleBusyRetry();
+        else evictPageCache(keepFrom, keepTo);
+      }
+      scheduleTilesRefresh(TILE_SCROLL_IDLE_MS);
     }
 
     /* 保留窗口 [keepFrom, keepTo] 内的页，其余按最近使用时间淘汰；
@@ -1445,15 +1488,14 @@ window.SF.pdf = (function () {
       var totalPixels = 0;
       var i;
       for (i = 0; i < active.length; i += 1) {
-        var s = active[i];
-        if (s.canvas) totalPixels += (s.canvas.width || 0) * (s.canvas.height || 0);
+        totalPixels += pagePixels(active[i]);
       }
       for (i = 0; i < active.length; i += 1) {
         var st = active[i];
         if (!st.active || st.rendering || st.queued) continue;
         var outside = st.index < keepFrom - CACHE_RETAIN_PAGES || st.index > keepTo + CACHE_RETAIN_PAGES;
         var overCount = state.activePages.length > MAX_CACHED_PAGES;
-        var pixels = st.canvas ? (st.canvas.width || 0) * (st.canvas.height || 0) : 0;
+        var pixels = pagePixels(st);
         var overPixels = totalPixels > MAX_CACHE_PIXELS && pixels > 0;
         if (!outside && !overCount && !overPixels) continue;
         totalPixels -= pixels;
@@ -1601,6 +1643,8 @@ window.SF.pdf = (function () {
         }
         state.resizeDirty = false;
         applyFitWidth();
+        renderNearby();
+        scheduleTilesRefresh(0);
       });
     }
 
@@ -1610,6 +1654,237 @@ window.SF.pdf = (function () {
 
     function onSashDragEnd() {
       requestResizeCheck();
+    }
+
+    /* ---------- 高倍瓦片 ---------- */
+    /* 一页当前真正占用的 canvas 像素（底座 + 已完成的瓦片），用于位图缓存淘汰。 */
+    function pagePixels(st) {
+      if (!st) return 0;
+      var px = st.canvas ? (st.canvas.width || 0) * (st.canvas.height || 0) : 0;
+      if (st.tiles) {
+        var keys = Object.keys(st.tiles);
+        for (var i = 0; i < keys.length; i += 1) {
+          var canvas = st.tiles[keys[i]].canvas;
+          if (canvas) px += (canvas.width || 0) * (canvas.height || 0);
+        }
+      }
+      return px;
+    }
+
+    function clearTiles(st) {
+      if (!st) return;
+      st.tileToken = (st.tileToken || 0) + 1;
+      st.tiles = null;
+      st.tileScale = 0;
+      if (st.tileLayer && st.tileLayer.parentNode) st.tileLayer.parentNode.removeChild(st.tileLayer);
+      st.tileLayer = null;
+    }
+
+    /* 当前缩放比例下整页理想位图是否会超过上限——与 startPageRender 的 detail 判定一致。 */
+    function detailModeFor(st, scale) {
+      var dpr = Math.max(1, window.devicePixelRatio || 1);
+      var vw = Math.max(1, (st.baseWidth || 612) * scale);
+      var vh = Math.max(1, (st.baseHeight || 792) * scale);
+      return vw * dpr > MAX_CANVAS_DIM + 0.5 || vh * dpr > MAX_CANVAS_DIM + 0.5 ||
+        vw * vh * dpr * dpr > MAX_CANVAS_AREA + 4096;
+    }
+
+    function scheduleTilesRefresh(delay) {
+      if (state.destroyed) return;
+      if (state.tileTimer) clearTimeout(state.tileTimer);
+      state.tileTimer = setTimeout(function () {
+        state.tileTimer = 0;
+        if (state.destroyed) return;
+        updateTiles();
+      }, delay == null ? TILE_SCROLL_IDLE_MS : delay);
+    }
+
+    function scheduleBusyRetry() {
+      if (state.destroyed || state.busyTimer) return;
+      state.busyTimer = setTimeout(function () {
+        state.busyTimer = 0;
+        if (state.destroyed) return;
+        if (isResizeBusy()) { scheduleBusyRetry(); return; }
+        resumeAfterBusy();
+      }, 120);
+    }
+
+    function resumeAfterBusy() {
+      if (state.destroyed || !state.doc) return;
+      pumpRenderQueue();
+      renderNearby();
+      requestResizeCheck();
+      scheduleTilesRefresh(0);
+    }
+
+    /* 只给视口附近（含 overscan）的瓦片排队；离开视口的瓦片立即丢弃，
+       缩放或重建后 tileScale 不符也会整体清掉由下一轮重建。 */
+    function updateTiles() {
+      if (state.destroyed || !state.doc || !state.baseSize) return;
+      if (state.zoomSettling) return;
+      if (isResizeBusy()) { scheduleBusyRetry(); return; }
+      var dpr = Math.max(1, window.devicePixelRatio || 1);
+      var scale = state.scale;
+      var viewTop = logicalScrollTop();
+      var viewLeft = scroller.scrollLeft || 0;
+      var viewW = scroller.clientWidth || 0;
+      var viewH = scroller.clientHeight || 0;
+      if (!(viewW > 0 && viewH > 0)) return;
+      var visible = state.visibleRange || computeVisibleRange();
+      var first = visible.first;
+      var last = visible.last;
+      if (first < 0 || last < first) return;
+      if (last - first + 1 > MAX_VISIBLE_RENDER) {
+        var center = Math.round((first + last) / 2);
+        first = Math.max(0, center - Math.floor(MAX_VISIBLE_RENDER / 2));
+        last = Math.min(state.pageStates.length - 1, first + MAX_VISIBLE_RENDER - 1);
+      }
+      for (var i = first; i <= last; i += 1) {
+        var st = state.pageStates[i];
+        if (!st) continue;
+        if (!detailModeFor(st, scale) || !st.rendered || st.stale || st.renderedScale !== scale) {
+          if (st.tiles) clearTiles(st);
+          continue;
+        }
+        var bw = st.shellW || 612;
+        var bh = st.shellH || 792;
+        var pageCssW = bw * scale;
+        var pageCssH = bh * scale;
+        var visLeft = viewLeft - pageLeft(i);
+        var visTop = viewTop - pageTop(i);
+        var x0 = clamp((visLeft - TILE_OVERSCAN) / scale, 0, bw);
+        var y0 = clamp((visTop - TILE_OVERSCAN) / scale, 0, bh);
+        var x1 = clamp((visLeft + viewW + TILE_OVERSCAN) / scale, 0, bw);
+        var y1 = clamp((visTop + viewH + TILE_OVERSCAN) / scale, 0, bh);
+        if (!(x1 > x0 && y1 > y0)) {
+          if (st.tiles) clearTiles(st);
+          continue;
+        }
+        var tileW = TILE_CSS_SIZE / scale;
+        var tileH = TILE_CSS_SIZE / scale;
+        var cols = Math.ceil(bw / tileW);
+        var rows = Math.ceil(bh / tileH);
+        var c0 = clamp(Math.floor(x0 / tileW), 0, cols - 1);
+        var c1 = clamp(Math.floor(Math.max(0, x1 - 1e-6) / tileW), 0, cols - 1);
+        var r0 = clamp(Math.floor(y0 / tileH), 0, rows - 1);
+        var r1 = clamp(Math.floor(Math.max(0, y1 - 1e-6) / tileH), 0, rows - 1);
+        if (!st.tiles || st.tileScale !== scale) {
+          clearTiles(st);
+          st.tiles = {};
+          st.tileScale = scale;
+        }
+        if (!st.tileLayer) {
+          st.tileLayer = h('div', 'pdfv-tiles');
+          st.el.appendChild(st.tileLayer);
+        }
+        var wanted = {};
+        for (var r = r0; r <= r1; r += 1) {
+          for (var c = c0; c <= c1; c += 1) {
+            var key = c + ',' + r;
+            wanted[key] = true;
+            if (st.tiles[key]) continue;
+            var tx = c * tileW;
+            var ty = r * tileH;
+            var tile = {
+              key: key,
+              x: tx,
+              y: ty,
+              width: Math.min(tileW, bw - tx),
+              height: Math.min(tileH, bh - ty),
+              scale: scale,
+              canvas: null,
+              rendering: false,
+              cancelled: false,
+              st: st
+            };
+            st.tiles[key] = tile;
+            state.tileQueue.push(tile);
+          }
+        }
+        var keys = Object.keys(st.tiles);
+        for (var k = 0; k < keys.length; k += 1) {
+          if (wanted[keys[k]]) continue;
+          var old = st.tiles[keys[k]];
+          old.cancelled = true;
+          if (old.canvas && old.canvas.parentNode) old.canvas.parentNode.removeChild(old.canvas);
+          delete st.tiles[keys[k]];
+        }
+      }
+      pumpTileQueue();
+    }
+
+    function pumpTileQueue() {
+      if (state.destroyed) return;
+      if (state.zoomSettling) return;
+      if (isResizeBusy()) {
+        if (state.tileQueue.length) scheduleBusyRetry();
+        return;
+      }
+      while (state.tileRunning < TILE_CONCURRENCY && state.tileQueue.length) {
+        var tile = state.tileQueue.shift();
+        var st = tile && tile.st;
+        if (!tile || tile.cancelled || !st || !st.tiles || st.tiles[tile.key] !== tile) continue;
+        if (!st.mounted || st.stale || st.renderedScale !== state.scale || st.tileScale !== state.scale) continue;
+        if (!st.tileLayer) continue;
+        tile.rendering = true;
+        startTileRender(st, tile);
+      }
+    }
+
+    function startTileRender(st, tile) {
+      state.tileRunning += 1;
+      var token = st.tileToken;
+      var scale = tile.scale;
+      var dpr = Math.max(1, window.devicePixelRatio || 1);
+      function done() {
+        tile.rendering = false;
+        state.tileRunning = Math.max(0, state.tileRunning - 1);
+        pumpTileQueue();
+      }
+      var chain = state.doc.getPage(st.index + 1).then(function (page) {
+        if (state.destroyed || token !== st.tileToken || tile.cancelled || !st.tiles || st.tiles[tile.key] !== tile) return null;
+        var baseViewport = page.getViewport({ scale: 1 });
+        var bw = baseViewport.width;
+        var bh = baseViewport.height;
+        var viewport = page.getViewport({ scale: scale });
+        var canvas = document.createElement('canvas');
+        canvas.className = 'pdfv-tile';
+        canvas.style.position = 'absolute';
+        canvas.style.left = (tile.x / bw * 100) + '%';
+        canvas.style.top = (tile.y / bh * 100) + '%';
+        canvas.style.width = (tile.width / bw * 100) + '%';
+        canvas.style.height = (tile.height / bh * 100) + '%';
+        canvas.style.display = 'block';
+        canvas.style.background = '#fff';
+        canvas.style.pointerEvents = 'none';
+        var cw = Math.max(1, tile.width * scale);
+        var ch = Math.max(1, tile.height * scale);
+        var ratio = Math.min(dpr, TILE_MAX_DIM / cw, TILE_MAX_DIM / ch, Math.sqrt(TILE_MAX_AREA / (cw * ch)));
+        if (!(ratio > 0) || !isFinite(ratio)) ratio = 1;
+        canvas.width = Math.max(1, Math.ceil(cw * ratio));
+        canvas.height = Math.max(1, Math.ceil(ch * ratio));
+        var context = canvas.getContext('2d');
+        var task;
+        try {
+          task = page.render({
+            canvasContext: context,
+            viewport: viewport,
+            transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null,
+            region: { x: tile.x, y: tile.y, width: tile.width, height: tile.height }
+          });
+        } catch (err) {
+          if (window.console && console.warn) console.warn('[pdf] 瓦片渲染失败：', err);
+          return null;
+        }
+        return task.promise.then(function () {
+          if (state.destroyed || token !== st.tileToken || tile.cancelled || !st.tiles || st.tiles[tile.key] !== tile) return;
+          tile.canvas = canvas;
+          if (st.tileLayer) st.tileLayer.appendChild(canvas);
+        });
+      }).catch(function (err) {
+        if (!isAbortError(err) && window.console && console.warn) console.warn('[pdf] 瓦片渲染失败：', err);
+      });
+      chain.then(done, done);
     }
 
     /* ---------- 搜索高亮 ---------- */
@@ -1925,6 +2200,16 @@ window.SF.pdf = (function () {
         clearTimeout(state.refreshTimer);
         state.refreshTimer = 0;
       }
+      if (state.tileTimer) {
+        clearTimeout(state.tileTimer);
+        state.tileTimer = 0;
+      }
+      if (state.busyTimer) {
+        clearTimeout(state.busyTimer);
+        state.busyTimer = 0;
+      }
+      state.tileQueue = [];
+      state.tileRunning = 0;
       state.zoomSettling = false;
       state.pendingSeq = 0;
       state.searchSeq += 1;
@@ -1949,6 +2234,7 @@ window.SF.pdf = (function () {
       for (var i = 0; i < state.pageStates.length; i += 1) {
         var st = state.pageStates[i];
         st.epoch += 1;
+        clearTiles(st);
         if (st.renderTask) {
           try { st.renderTask.cancel(); } catch (err) { /* ignore */ }
           st.renderTask = null;
@@ -2006,6 +2292,16 @@ window.SF.pdf = (function () {
       state.outlinePromise = null;
       state.renderQueue = [];
       state.runningRender = 0;
+      state.tileQueue = [];
+      state.tileRunning = 0;
+      if (state.tileTimer) {
+        clearTimeout(state.tileTimer);
+        state.tileTimer = 0;
+      }
+      if (state.busyTimer) {
+        clearTimeout(state.busyTimer);
+        state.busyTimer = 0;
+      }
       state.cacheClock = 0;
       state.visibleIndices = [];
       state.visibleRange = { first: -1, last: -1 };

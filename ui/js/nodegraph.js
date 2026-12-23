@@ -7523,13 +7523,46 @@ window.SF.nodegraph = (function () {
     bindEvents();
     bindMinimap();
     bindFilePicker();
+    /* 拖分隔条 / 面板伸缩 / 连续拉窗口期间只记待办：每帧 ResizeObserver 会通知
+       图谱面板尺寸变化，原先每帧都走 resize() → pixiResize() 重建 WebGL 画布后备
+       缓冲 + fit() + draw()，在 PixiJS 渲染模式下主线程被 resizeView 占满（拖动掉帧
+       的主因）。收尾（sf:sash-drag-end 或 class 移除后的空闲重试）合并成一次。 */
+    var resizePending = false;
+    var resizeRetryTimer = 0;
+    function dragBusyNow() {
+      var cl = document.body && document.body.classList;
+      return !!(cl && (cl.contains('sash-dragging') || cl.contains('dock-dragging') ||
+        cl.contains('window-resizing')));
+    }
+    function deferResizeIfBusy() {
+      if (!dragBusyNow()) return false;
+      resizePending = true;
+      if (!resizeRetryTimer) {
+        resizeRetryTimer = window.setTimeout(function () {
+          resizeRetryTimer = 0;
+          if (dragBusyNow()) { deferResizeIfBusy(); return; }
+          if (!resizePending) return;
+          resizePending = false;
+          if (canvas.offsetParent !== null) scheduleResize(true);
+        }, 140);
+      }
+      return true;
+    }
+    document.addEventListener('sf:sash-drag-end', function () {
+      if (!resizePending) return;
+      resizePending = false;
+      scheduleResize(true);
+    });
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
       if (canvas.offsetParent === null) return;
+      if (deferResizeIfBusy()) return;
       scheduleResize(true);
     }) : null;
     if (ro) ro.observe(wrap);
     window.addEventListener('resize', function () {
-      if (canvas.offsetParent !== null) scheduleResize(true);
+      if (canvas.offsetParent === null) return;
+      if (deferResizeIfBusy()) return;
+      scheduleResize(true);
     });
     /* 切主题后重画一次，否则画布还留着上一套配色。 */
     document.addEventListener('sf-theme', function () {
