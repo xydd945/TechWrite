@@ -168,11 +168,16 @@ body.kind-pdf #viewer-pane .viewer-bar {
   flex-direction: column;
   align-items: center;
   padding: 0 0 8px;
+  /* 全文档共用一个缩放比例：缩放/适应宽度时只改这个变量（一次样式写入），
+     不再逐页写 width/height，避免巨型 PDF 在上千个页壳上做 O(页数) 重排。 */
+  --pdfv-scale: 1;
 }
 
 .pdfv-page {
   position: relative;
   flex: 0 0 auto;
+  width: calc(var(--pdfv-base-w, 612px) * var(--pdfv-scale, 1));
+  height: calc(var(--pdfv-base-h, 792px) * var(--pdfv-scale, 1));
   margin: 0 auto 8px;
   background: #fff;
   box-shadow: 0 1px 4px var(--shadow);
@@ -188,6 +193,9 @@ body.kind-pdf #viewer-pane .viewer-bar {
   position: absolute;
   left: 0;
   top: 0;
+  /* 始终铺满页壳：缩放瞬间旧位图自动跟随新页壳尺寸，无需逐页改写内联宽高。 */
+  width: 100%;
+  height: 100%;
   background: #fff;
 }
 

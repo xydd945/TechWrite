@@ -3,7 +3,8 @@
    覆盖：页内链接注解层（命名目标 / 显式目标 / FitH / Fit / 外链回调 / 键盘 Enter）、
         Ctrl+滚轮缩放（只缩放 PDF 自身、以鼠标为锚点、非 Ctrl 不拦截、无限缩放）、
         缩放流畅度（旧位图拉伸过渡 + 停止后重建 + 位图上限）、
-        跳转回撤（按钮 / Alt+← / 缩放与滚动恢复 / 栈深 100）、销毁后解绑。
+        跳转回撤（按钮 / Alt+← / 缩放与滚动恢复 / 栈深 100）、
+        巨型 PDF 下拖拽面板/拉伸窗口时的尺寸变化合帧（不逐帧重排全部页壳）、销毁后解绑。
    用法：node tools/test-pdfview.js（需要 jsdom） */
 'use strict';
 const fs = require('fs');
@@ -42,7 +43,9 @@ function makeViewport(scale) {
   };
 }
 
-function harness() {
+function harness(options) {
+  options = options || {};
+  const numPages = options.numPages || 3;
   const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', {
     url: 'https://local.test/',
     pretendToBeVisual: true,
@@ -52,12 +55,23 @@ function harness() {
   win.SF = {};
   win.HTMLCanvasElement.prototype.getContext = function () { return {}; };
 
-  /* jsdom 没有布局：给 .pdfv-page 一个和真实浏览器一致的几何（高度/页顶）。 */
+  /* jsdom 没有布局：按真实浏览器的 CSS 变量算页壳几何：
+     height = --pdfv-base-h * --pdfv-scale（变量来自 .pdfv-pages 与页壳内联样式）。 */
+  function pageMetrics(el) {
+    if (!(el && el.classList && el.classList.contains('pdfv-page'))) return { width: 0, height: 0 };
+    var parent = el.parentNode;
+    var scale = parent && parent.style ? parseFloat(parent.style.getPropertyValue('--pdfv-scale')) : NaN;
+    if (!isFinite(scale)) scale = 1;
+    var bw = parseFloat(el.style.getPropertyValue('--pdfv-base-w'));
+    var bh = parseFloat(el.style.getPropertyValue('--pdfv-base-h'));
+    if (!isFinite(bw)) bw = PAGE_W;
+    if (!isFinite(bh)) bh = PAGE_H;
+    return { width: bw * scale, height: bh * scale };
+  }
   Object.defineProperty(win.HTMLElement.prototype, 'offsetHeight', {
     configurable: true,
     get: function () {
-      if (this.classList && this.classList.contains('pdfv-page')) return parseFloat(this.style.height) || 0;
-      return 0;
+      return pageMetrics(this).height;
     }
   });
   Object.defineProperty(win.HTMLElement.prototype, 'offsetTop', {
@@ -69,7 +83,7 @@ function harness() {
       for (var i = 0; i < parent.children.length; i += 1) {
         var child = parent.children[i];
         if (child === this) return top;
-        top += (parseFloat(child.style.height) || 0) + MARGIN;
+        top += pageMetrics(child).height + MARGIN;
       }
       return 0;
     }
@@ -102,7 +116,9 @@ function harness() {
     chapter2: [{ num: 2, gen: 0 }, { name: 'XYZ', left: 40, top: 700, zoom: 0 }]
   };
 
-  const pages = [1, 2, 3].map(function (n) {
+  const pageNumbers = [];
+  for (let n = 1; n <= numPages; n += 1) pageNumbers.push(n);
+  const pages = pageNumbers.map(function (n) {
     return {
       getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1); },
       getAnnotations: function () { return Promise.resolve(annotations[n] || []); },
@@ -114,7 +130,7 @@ function harness() {
     };
   });
   const fakeDoc = {
-    numPages: 3,
+    numPages: numPages,
     getPage: function (n) { return Promise.resolve(pages[n - 1]); },
     getDestination: function (name) { return Promise.resolve(destinations[name] || null); },
     getPageIndex: function (ref) { return Promise.resolve((ref && ref.num ? ref.num : 1) - 1); },
@@ -138,16 +154,17 @@ function harness() {
   /* 给 scroller 装上可控滚动条几何（在文档异步加载完之前同步完成）。 */
   var top = 0;
   var left = 0;
+  var clientW = CLIENT_W;
   function maxTop() { return Math.max(0, scroller.scrollHeight - CLIENT_H); }
-  function maxLeft() { return Math.max(0, scroller.scrollWidth - CLIENT_W); }
-  Object.defineProperty(scroller, 'clientWidth', { configurable: true, get: function () { return CLIENT_W; } });
+  function maxLeft() { return Math.max(0, scroller.scrollWidth - clientW); }
+  Object.defineProperty(scroller, 'clientWidth', { configurable: true, get: function () { return clientW; } });
   Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: function () { return CLIENT_H; } });
   Object.defineProperty(scroller, 'scrollWidth', {
     configurable: true,
     get: function () {
-      var w = CLIENT_W;
+      var w = clientW;
       var els = scroller.querySelectorAll('.pdfv-page');
-      for (var i = 0; i < els.length; i += 1) w = Math.max(w, parseFloat(els[i].style.width) || 0);
+      for (var i = 0; i < els.length; i += 1) w = Math.max(w, pageMetrics(els[i]).width);
       return w;
     }
   });
@@ -156,7 +173,7 @@ function harness() {
     get: function () {
       var h = PAD;
       var els = scroller.querySelectorAll('.pdfv-page');
-      for (var i = 0; i < els.length; i += 1) h += (parseFloat(els[i].style.height) || 0) + MARGIN;
+      for (var i = 0; i < els.length; i += 1) h += pageMetrics(els[i]).height + MARGIN;
       return h;
     }
   });
@@ -171,7 +188,21 @@ function harness() {
     set: function (v) { left = Math.min(maxLeft(), Math.max(0, Number(v) || 0)); }
   });
   scroller.getBoundingClientRect = function () {
-    return { left: 0, top: 0, right: CLIENT_W, bottom: CLIENT_H, width: CLIENT_W, height: CLIENT_H };
+    return { left: 0, top: 0, right: clientW, bottom: CLIENT_H, width: clientW, height: CLIENT_H };
+  };
+
+  /* 假 ResizeObserver：记录回调与观察目标，测试里可手动触发。 */
+  const resizeObservers = [];
+  win.ResizeObserver = function (cb) {
+    const entry = {
+      cb: cb,
+      targets: [],
+      observe: function (t) { this.targets.push(t); },
+      unobserve: function () {},
+      disconnect: function () { this.targets = []; }
+    };
+    resizeObservers.push(entry);
+    return entry;
   };
 
   async function settle() {
@@ -193,6 +224,8 @@ function harness() {
   return {
     win: win, doc: win.document, inst: inst, scroller: scroller, openedUrls: openedUrls,
     renderCalls: renderCalls,
+    resizeObservers: resizeObservers,
+    setClientWidth: function (v) { clientW = v; },
     settle: settle, fireWheel: fireWheel, fireClick: fireClick
   };
 }
@@ -207,6 +240,13 @@ check('静态接线：pdfview.css 链接层样式、app.js 外链回调', async 
   assert.ok(/\.pdf-viewer\s+\.pdfv-links\s*\{[^}]*z-index:\s*3/.test(css), 'pdfv-links 应叠在文本层（z-index 2）之上');
   assert.ok(/\.pdf-viewer\s+\.pdfv-links\s*\{[^}]*pointer-events:\s*none/.test(css));
   assert.ok(/\.pdf-viewer\s+\.pdfv-link\s*\{[^}]*pointer-events:\s*auto/.test(css));
+  assert.ok(/\.pdfv-pages\s*\{[^}]*--pdfv-scale/.test(css), '页壳缩放比例应通过 CSS 变量下发');
+  assert.ok(/\.pdfv-page\s*\{[^}]*width:\s*calc\(var\(--pdfv-base-w[^)]*\)\s*\*\s*var\(--pdfv-scale/.test(css),
+    '页壳宽度应由 CSS calc(base * scale) 计算');
+  assert.ok(/\.pdfv-canvas\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/.test(css),
+    'canvas 应铺满页壳，缩放时随页壳自动拉伸');
+  const view = fs.readFileSync(VIEW_JS, 'utf8');
+  assert.ok(view.indexOf('new IntersectionObserver') < 0, '不再用 IntersectionObserver 观察全部页壳');
   const app = fs.readFileSync(APP_JS, 'utf8');
   assert.ok(app.indexOf('onOpenUrl: openExternalUrl') >= 0, 'app.js 应把外链交给 openExternalUrl');
 });
@@ -310,7 +350,11 @@ check('Ctrl+滚轮：缩放 PDF 自身、锚点保持、不冒泡到全局 wheel
   assert.strictEqual(ev.defaultPrevented, true, 'Ctrl+滚轮应被 PDF 查看器接管');
   assert.strictEqual(windowSaw, 1, 'stopPropagation 后 window 的缩放监听不应触发');
   assert.strictEqual(zoomText(h), '153%');
-  assert.strictEqual(parseFloat(pageEl(h, 1).style.height), Math.ceil(PAGE_H * 1.53));
+  const scale153 = h.inst.getScale();
+  assert.ok(Math.abs(scale153 - 1.53) < 0.002, '应放大到约 153%，实际 ' + scale153);
+  assert.strictEqual(h.doc.querySelector('.pdfv-pages').style.getPropertyValue('--pdfv-scale'), String(scale153));
+  assert.ok(Math.abs(pageEl(h, 1).offsetHeight - PAGE_H * scale153) <= 1, '页壳高度应随缩放变量变化');
+  assert.strictEqual(pageEl(h, 1).style.width, '', '页壳不应写内联宽高');
 
   /* 锚点：鼠标落在 (400, 300)，缩放后该点仍指向同一内容（允许 1px 取整） */
   const anchorY = 300;
@@ -479,8 +523,10 @@ check('缩放流畅度：滚轮期间复用旧位图不重渲染，停止后按�
   h.fireWheel(p1, { deltaY: -100, ctrlKey: true, clientX: 400, clientY: 300 });
   assert.strictEqual(pageEl(h, 1).querySelector('canvas.pdfv-canvas'), oldCanvas,
     '缩放瞬间应保留旧位图，不应销毁造成白屏');
-  const expectedW = Math.ceil(PAGE_W * h.inst.getScale());
-  assert.strictEqual(parseFloat(oldCanvas.style.width), expectedW, '旧位图应立即拉伸到新宽度');
+  assert.strictEqual(h.doc.querySelector('.pdfv-pages').style.getPropertyValue('--pdfv-scale'),
+    String(h.inst.getScale()), '缩放比例应通过 .pdfv-pages 的 CSS 变量下发');
+  assert.strictEqual(oldCanvas.style.width, '', 'canvas 尺寸交给 CSS 100%，不逐页写内联宽高');
+  assert.ok(Math.abs(pageEl(h, 1).offsetHeight - PAGE_H * h.inst.getScale()) < 0.001, '页壳应立即按新比例排版');
   const textLayer = p1.querySelector('.textLayer');
   assert.ok(textLayer, '文本层应存在');
   const tm = /scale\(([^)]+)\)/.exec(textLayer.style.transform || '');
@@ -497,11 +543,70 @@ check('缩放流畅度：滚轮期间复用旧位图不重渲染，停止后按�
   assert.ok(h.renderCalls.length > beforeCalls, '停止缩放后应重新调用 page.render');
   assert.strictEqual(h.inst.getScale() > 1.53, true);
   assert.strictEqual(newCanvas.width, Math.floor(PAGE_W * h.inst.getScale()), '重建位图应按最终比例绘制');
-  assert.ok(Math.abs(parseFloat(newCanvas.style.width) - PAGE_W * h.inst.getScale()) < 0.001);
+  assert.strictEqual(newCanvas.style.width, '', 'canvas 仍由 CSS 铺满页壳');
+  assert.ok(Math.abs(pageEl(h, 1).offsetHeight - PAGE_H * h.inst.getScale()) < 0.001);
   h.inst.destroy();
 });
 
-/* ---- 6. 销毁 ---- */
+/* ---- 6. 巨型 PDF 的尺寸变化合帧 ---- */
+check('巨型 PDF：拖面板/拉伸窗口期间不逐帧重排，松手后一次适应宽度，滚到远处只渲染可视页', async function () {
+  const h = harness({ numPages: 1200 });
+  await h.settle();
+  const pagesEl = h.doc.querySelector('.pdfv-pages');
+  const shells = h.doc.querySelectorAll('.pdfv-page');
+  assert.strictEqual(shells.length, 1200);
+  assert.strictEqual(pagesEl.style.getPropertyValue('--pdfv-scale'), '1.33');
+  for (let i = 0; i < shells.length; i += 1) {
+    assert.ok(!shells[i].style.width && !shells[i].style.height, '页壳不应逐个写内联宽高');
+  }
+
+  /* 6.1 拖分隔条：ResizeObserver 与 window resize 连续触发多帧，只记脏不重排 */
+  const ro = h.resizeObservers[0];
+  assert.ok(ro && ro.targets.indexOf(h.scroller) >= 0, '应对 scroller 安装 ResizeObserver');
+  h.doc.body.classList.add('sash-dragging');
+  h.setClientWidth(1000);
+  for (let i = 0; i < 20; i += 1) {
+    ro.cb([{ target: h.scroller }]);
+    h.win.dispatchEvent(new h.win.Event('resize'));
+  }
+  await wait(60);
+  assert.strictEqual(h.inst.getScale(), 1.33, '拖拽中不应改变缩放比例');
+  assert.strictEqual(pagesEl.style.getPropertyValue('--pdfv-scale'), '1.33');
+  await wait(200);
+  assert.strictEqual(h.inst.getScale(), 1.33, '一直按住拖拽时重试也不应提前应用');
+
+  /* 6.2 松手：sf:sash-drag-end 后一次适应宽度 */
+  h.doc.body.classList.remove('sash-dragging');
+  h.doc.dispatchEvent(new h.win.Event('sf:sash-drag-end'));
+  await wait(60);
+  await h.settle();
+  assert.ok(Math.abs(h.inst.getScale() - 998 / 600) < 0.002, '松手后应适应新宽度，实际 ' + h.inst.getScale());
+  assert.strictEqual(pagesEl.style.getPropertyValue('--pdfv-scale'), String(h.inst.getScale()));
+
+  /* 6.3 拖窗口（window-resizing）：拖拽中只记脏，松手空闲后定时重试自动适应 */
+  const scaleAfterSash = h.inst.getScale();
+  h.doc.body.classList.add('window-resizing');
+  h.setClientWidth(900);
+  h.win.dispatchEvent(new h.win.Event('resize'));
+  await wait(60);
+  assert.strictEqual(h.inst.getScale(), scaleAfterSash, '拖窗口期间不应改变缩放比例');
+  h.doc.body.classList.remove('window-resizing');
+  await wait(260);
+  await h.settle();
+  assert.ok(Math.abs(h.inst.getScale() - 898 / 600) < 0.002, '空闲后应自动适应新宽度，实际 ' + h.inst.getScale());
+
+  /* 6.4 滚到第 800 页：只渲染可视页，不遍历 1200 页 */
+  const callsBefore = h.renderCalls.length;
+  h.inst.goToPage(800);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 800);
+  const callsDelta = h.renderCalls.length - callsBefore;
+  assert.ok(callsDelta > 0 && callsDelta <= 5, '滚到远处只应渲染可视前后几页，实际新增 ' + callsDelta + ' 次');
+
+  h.inst.destroy();
+});
+
+/* ---- 7. 销毁 ---- */
 check('销毁后解绑 wheel 监听，不再响应 Ctrl+滚轮', async function () {
   const h = harness();
   await h.settle();
