@@ -1,6 +1,6 @@
 [package]
 name = "tech-writer"
-version = "1.47.0"
+version = "2.0.0"
 description = "TechWriter — Markdown workspace editor for technical writing"
 authors = ["TechWriter"]
 edition = "2021"

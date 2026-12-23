@@ -1,5 +1,30 @@
 # 变更记录
 
+## 2026-12-23 · 2.0.0（里程碑）
+
+这一版把 PDF 浏览体验升级到 2.0，并把 1.x 发行版收敛为只保留 v1.47.0 一个长期可用版本。在 v1.47.0 的无限缩放、跳转回撤、缩放流畅度基础上：**巨型 PDF 面板伸缩/窗口拉伸不再逐帧重排**（页壳宽高改为 `--pdfv-scale` 变量，可视页二分定位 + 渲染窗口，resize 延后到拖拽结束约 120ms 后只按最终尺寸重排一次）；**修复打开 PDF 时拖动面板黑屏**（面板拖入/拖出编辑区组时同步编辑区标题条，不再因标题条被隐藏而只剩终端黑底无法切回）；**修复切换布局预设后 Markdown 编辑区与 PDF 叠挤**（`attach()` 不再无条件取消编辑区 `#workspace` 的 hidden，保留 PDF / 图片媒体态）。仅改 `ui/js/pdfview.js`、`ui/css/pdfview.css`、`ui/js/dock.js`、`ui/js/app.js`、`tools/test-pdfview.js`、`tools/test-dock-dom.js`、版本与文档，不新增 Tauri 命令、不新增依赖。
+
+### 本版条目
+
+- `ui/js/pdfview.js`（巨型 PDF 伸缩）：页壳基础尺寸存为 `--pdfv-base-w` / `--pdfv-base-h`（px），`layoutPages()` 仅更新 `--pdfv-scale` 变量；`setActivePages()` 用二分定位可视页，`markPagesStale()` 只处理活动页；`onResize()` / `isResizeBusy()` 在面板拖拽、窗口拉伸期间延后 fit，`sf:sash-drag-end` / window resize 结束约 120ms 后只重排一次；`renderNearby()` 清理离屏过期位图
+- `ui/css/pdfview.css`：`.pdfv-pages` 增加 `--pdfv-scale: 1`，`.pdfv-page` 宽高改为 `calc(var(--pdfv-base-w) * var(--pdfv-scale))` / `calc(var(--pdfv-base-h) * var(--pdfv-scale))`
+- `ui/js/dock.js`（黑屏 / 叠挤）：`attach()` 跳过编辑区 `#workspace` 的 `classList.remove('hidden')`；`onLayoutChange()` 在非构建/拖动时调用 `syncEditorHeader()`，`endDrag()` 结束后同步；运行 `applyPreset('coding')` 后 PDF 仍独占编辑区，终端拖入编辑区组后标签条出现，拖出后仅剩编辑区时标题条自动隐藏
+- `ui/js/app.js:1576`：版本标签升至 `v2.0.0`
+- `tools/test-pdfview.js`：新增巨型 PDF 页壳变量化 / 活动页 / resize 延后回归（共 9 个用例）
+- `tools/test-dock-dom.js`：新增 2 个回归——`applyPreset` / 重建布局不抹掉编辑区媒体态（`#workspace` 保持 hidden）、面板拖入/拖出编辑区组后标签条同步（共 30 个用例）
+- 版本号统一升至 2.0.0：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json:4`、`src-tauri/Cargo.lock`（`tech-writer` 条目 `:5289`）、`ui/js/app.js:1576`
+- `README.md`：功能列表、下载节（v2.0.0）、已知边界与当前版本说明同步到 2.0.0；注明 1.x 仅保留 v1.47.0；保留既有章节编号与锚点
+- `docs/reports/2026-12-23-2.0.0-发布说明.md`（新增）：本版主题、交付内容、验证记录、兼容性与已知限制、产物清单与发布记录
+- `site/releases.json` / `site/index.html` / `site/check-data.js`：只保留 2.0.0 与 1.47.0 两个发行版条目，下载页显示最新 2.0.0 与唯一 1.x 长期版本 v1.47.0，校验脚本改为按「最新版本 + 唯一 1.x 历史条目」校验
+- 发行版清理：GitHub 上 1.x Release 仅保留 v1.47.0（v1.36.0–v1.46.0 共 17 个旧 Release 已删除），Gitee 上 1.x Release 仅保留 v1.47.0（v1.40.0–v1.46.0 共 11 个旧 Release 已删除并释放附件配额）
+
+### 验收口径
+
+- `node tools/test-pdfview.js`：PASS=9 FAIL=0；`node tools/test-dock-dom.js`：SUITES=1 PASS=30 FAIL=0；`node tools/test-dock-presets.js`：通过 7 失败 0；`node tools/test-resize-perf.js`：通过 17 失败 0
+- `node --check`（pdfview.js / dock.js / app.js / test-pdfview.js / test-dock-dom.js）全部 exit 0；`cargo check --manifest-path src-tauri/Cargo.toml`（`CARGO_PROFILE_DEV_DEBUG=0`）exit 0
+- 真机（debug 模式 + CDP 9222）：终端标签拖入编辑区组后标签条出现、点击编辑区可回到 PDF（不再黑屏）；终端拖出后标题条隐藏；`applyPreset('coding')` 后 `#workspace` 保持 hidden、PDF 正常铺满；巨型 PDF 518 页滚动与缩放正常
+- 未执行：全量 `tools/test-*.js` 与全量 `cargo test` 沿用前版状态
+
 ## 2026-12-23 · 1.47.0（功能）
 
 这一版重做 PDF 预览的浏览体验：**跳转回撤**（工具栏 ↶ / `Alt+←`，最多 100 步历史，页内链接、搜索定位、页码跳转、大纲定位等跳转前自动记录视图）与**自由缩放**（范围由 25%–400% 放宽到 0.1%–100000%，Ctrl+滚轮以鼠标位置为锚点），并把缩放交互从「每格滚轮重建整页位图」改为「位图拉伸预览 + 停止缩放约 120ms 后按最终比例重建」，同时限制 canvas 单边 4096、面积 12M 像素并释放离屏页面位图，避免高倍缩放卡顿与显存累积。仅改 `ui/js/pdfview.js`、`ui/css/pdfview.css` 与 `tools/test-pdfview.js`，不新增 Tauri 命令、不新增依赖。
