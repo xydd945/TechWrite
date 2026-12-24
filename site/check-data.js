@@ -203,8 +203,8 @@ if (data) {
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
       { kind: 'installer', fileName: 'DigWriter_2.3.0_x64-setup.exe', sizeBytes: 103396529, sha256: '0bb50cd120048d0cc26a86791528fe49be736c7249ede3a6398630bb7882a61b', uploaded: true },
-      { kind: 'portable', fileName: 'DigWriter_2.3.0_x64-portable.zip', sizeBytes: 108708842, sha256: 'ad8d15dcd55d321e09e54b83be81af3997af6f4ab2f8df2d276b2609bf1fbb65', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.3.0.txt', sizeBytes: 314, sha256: '1acf566f833d1cffa2653ae24dbbf7232147574d7e8b1da895125b0e0dc66cc0', uploaded: true }
+      { kind: 'portable', fileName: 'DigWriter_2.3.0_x64-portable.zip', sizeBytes: 86863859, sha256: '322bc03ccdfdcc22c91eedaa94d4161ea6bbfd16543a2c5e9aa16c863e14bbf7', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.3.0.txt', sizeBytes: 313, sha256: '9b24645e1549e4eea53e375d7b59e6faf9eb32c37d1c11b98f8d35a5495dcfad', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {
