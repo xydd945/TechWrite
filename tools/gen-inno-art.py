@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src-tauri", "inno", "assets")
 ICON = os.path.join(ROOT, "src-tauri", "icons", "icon.png")
-VERSION = "2.6.0"
+VERSION = "2.6.1"
 if len(sys.argv) > 1:
     VERSION = sys.argv[1]
 if "--out" in sys.argv:
@@ -116,11 +116,8 @@ def draw_brand(d):
 def draw_bg_page(page):
     cv = Image.new("RGBA", (LOGICAL_W * SS, LOGICAL_H * SS), BG + (255,))
     d = ImageDraw.Draw(cv)
-    draw_hero(d, LOGICAL_W, 216)
-
-    # 白色内容卡片：纯色填充 + 1px 边框，无投影、无顶部高光
-    d.rounded_rectangle([SS * 28, SS * 188, SS * 572, SS * 342], radius=SS * 14,
-                        fill=WHITE + (255,), outline=BORDER + (255,), width=int(round(1.2 * SS)))
+    # 顶部深蓝 Hero 只保留品牌区；内容区直接落在浅色底上，不再套中间白色卡片框
+    draw_hero(d, LOGICAL_W, 168)
 
     icon_tmp, icon_pos = draw_brand(d)
     cv.alpha_composite(icon_tmp, icon_pos)

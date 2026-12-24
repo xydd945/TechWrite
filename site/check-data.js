@@ -197,14 +197,14 @@ if (data) {
 
     /* 3. 最新版本 v2.4.0：与发布说明 §5、dist/SHA256SUMS-v2.4.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '2.6.0';
+    const CURRENT = '2.6.1';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
-            const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_2.6.0_x64-setup.exe', sizeBytes: 103272598, sha256: 'a9abe30c50eccc25f07e6b163819a0b6d1b3976351eaa80274f17d30d7ac400f', uploaded: true },
-      { kind: 'portable', fileName: 'DigWriter_2.6.0_x64-portable.zip', sizeBytes: 86890799, sha256: '2bcf59e1b8017ae25b8745a0d5f485096336afe32076e720385087541f0bc56f', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.6.0.txt', sizeBytes: 313, sha256: 'd66f909047c801d51490acc2f3d9518c168c8f2f4b6aa761b9b34dfe74033b1c', uploaded: true }
+                const EXPECTED_ASSETS = [
+      { kind: 'installer', fileName: 'DigWriter_2.6.1_x64-setup.exe', sizeBytes: 103280418, sha256: 'a69d7da2302eaa52e9019a0fcd36146a8144029b4f40367853ccfdc71a06de83', uploaded: true },
+      { kind: 'portable', fileName: 'DigWriter_2.6.1_x64-portable.zip', sizeBytes: 86890332, sha256: 'd20ad72e2cc3d7d8cc17efc78475151c636c73077c2ffe4f91ae90b845fbbc7f', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.6.1.txt', sizeBytes: 313, sha256: '707a9cfeed9846792001c55fb690ab41349e8f050b402ce6f46ccd65f9b06fdb', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -225,7 +225,7 @@ if (data) {
       fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
     } else if (current.gitTag !== CURRENT_TAG) {
       fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (String(current.date) !== '2026-12-24') {
+    } else if (String(current.date) !== '2026-12-25') {
       fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
     } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
       fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));

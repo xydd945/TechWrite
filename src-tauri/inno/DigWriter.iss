@@ -3,7 +3,7 @@
 ; 由 tools/build-inno.ps1 调用 ISCC 编译；输出到仓库根目录 dist/
 
 #define MyAppName "DigWriter"
-#define MyAppVersion "2.6.0"
+#define MyAppVersion "2.6.1"
 #define MyAppPublisher "xydd945"
 #define MyAppURL "https://github.com/xydd945/TechWrite"
 #define MyAppExeName "dig-writer.exe"
