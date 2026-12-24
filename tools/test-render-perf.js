@@ -9,7 +9,7 @@
  *      耗时只记录不设阈值（CI 机器抖动，且 jsdom 不代表真机帧率）。
  *
  * 用法（仓库根目录）：
- *   NODE_PATH=C:\Users\wymve\Desktop\tech-writer\.tools\node_modules node tools/test-render-perf.js
+ *   NODE_PATH=C:\Users\wymve\Desktop\dig-writer\.tools\node_modules node tools/test-render-perf.js
  * jsdom 仅测试使用，不随应用发布。
  * 重要：本测试只证明「属性与样式规则在位」，不能证明真机 60fps；content-visibility 的实际
  * 跳过效果、滚动条跳动、打印分页、图号跳转必须在 WebView2 真机复验。
@@ -231,7 +231,7 @@ ck('两处 postProcess(holder)（render / renderAsync Rust 快路径）', postCa
 
 /* ====================== C. jsdom：真实渲染管线图片属性 ====================== */
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
-  url: 'https://techwriter.test/doc',
+  url: 'https://digwriter.test/doc',
   runScripts: 'outside-only'
 });
 const window = dom.window;

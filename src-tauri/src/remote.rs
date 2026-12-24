@@ -1,4 +1,4 @@
-//! Remote-SSH 客户端：连接与 bootstrap（平台探测 → 上传并启动 `techwriter-server`
+//! Remote-SSH 客户端：连接与 bootstrap（平台探测 → 上传并启动 `digwriter-server`
 //! → hello 校验）、NDJSON JSON-RPC 客户端、远端文件命令（`fs.*`）与一次性 `exec`。
 //!
 //! 连接复用 `ssh::establish`（与 `ssh_connect` 同一份认证 / host key / SFTP 逻辑），
@@ -15,9 +15,9 @@
 //! # 手工联调
 //!
 //! 1）协议层（不经 SSH）：`cargo test --manifest-path src-tauri/Cargo.toml remote_stdio`
-//!    直接 spawn `src-tauri/target/release/techwriter-server.exe --stdio` 跑完整链路。
+//!    直接 spawn `src-tauri/target/release/digwriter-server.exe --stdio` 跑完整链路。
 //! 2）SSH/SFTP 层：先起本机 ssh2 测试服务（`.tmp-build/ssh-server`，见 `ssh.rs` 注释），
-//!    再 `TECHWRITER_SSH_TEST=1 cargo test --manifest-path src-tauri/Cargo.toml local_sftp_stack`。
+//!    再 `DIGWRITER_SSH_TEST=1 cargo test --manifest-path src-tauri/Cargo.toml local_sftp_stack`。
 //!    该测试服务只实现 SFTP 子系统、没有 exec，所以 `remote_connect` 的「上传并启动
 //!    server」这一步无法在它上面跑；这一半需要真实 OpenSSH（本机 Windows OpenSSH
 //!    Server 或 Linux 主机），在应用里填 `127.0.0.1:22`（tester/密码）连接即可。
@@ -49,7 +49,7 @@ use crate::ssh::{self, ExecCapture, SshConnectRequest, SshState};
 
 /// 与 `remote-server` 的包版本保持一致（设计契约 v1.26.0）。
 ///
-/// 同时用于两处：远端安装目录 `~/.techwriter-server/<version>/`，以及 hello 的
+/// 同时用于两处：远端安装目录 `~/.digwriter-server/<version>/`，以及 hello 的
 /// `version` 校验。发布时随 `remote-server/Cargo.toml` 一起改。
 pub(crate) const SERVER_VERSION: &str = "1.26.0";
 
@@ -198,8 +198,8 @@ fn first_line(stderr: &str, stdout: &str) -> String {
 /// 平台 → 随安装包分发的 server 二进制名（设计契约 §8）。
 pub(crate) fn server_binary_name(platform: &str) -> Result<&'static str, String> {
     match platform {
-        "windows" => Ok("techwriter-server-windows-x64.exe"),
-        "linux" => Ok("techwriter-server-linux-x64"),
+        "windows" => Ok("digwriter-server-windows-x64.exe"),
+        "linux" => Ok("digwriter-server-linux-x64"),
         other => Err(format!("暂不支持的远端平台：{other}")),
     }
 }
@@ -225,9 +225,9 @@ pub(crate) fn remote_join(home: &str, parts: &[&str]) -> String {
     }
 }
 
-/// 远端 server 安装目录：`~/.techwriter-server/<version>/`（设计契约 §5.3）。
+/// 远端 server 安装目录：`~/.digwriter-server/<version>/`（设计契约 §5.3）。
 pub(crate) fn server_install_dir(home: &str, version: &str) -> String {
-    remote_join(home, &[".techwriter-server", version])
+    remote_join(home, &[".digwriter-server", version])
 }
 
 /// 远端 server 可执行文件路径。
@@ -235,7 +235,7 @@ pub(crate) fn server_remote_path(home: &str, platform: &str) -> Result<String, S
     let name = server_binary_name(platform)?;
     Ok(remote_join(
         home,
-        &[".techwriter-server", SERVER_VERSION, name],
+        &[".digwriter-server", SERVER_VERSION, name],
     ))
 }
 
@@ -269,7 +269,7 @@ pub(crate) fn server_start_command(
 pub(crate) fn validate_hello(hello: &HelloParams) -> Result<(), String> {
     if hello.protocol != PROTOCOL_VERSION {
         return Err(format!(
-            "协议版本不匹配：远端 protocol={}，本机要求 protocol={}；请升级 TechWriter 或重新安装远端 server",
+            "协议版本不匹配：远端 protocol={}，本机要求 protocol={}；请升级 DigWriter 或重新安装远端 server",
             hello.protocol, PROTOCOL_VERSION
         ));
     }
@@ -916,18 +916,18 @@ fn local_server_candidates(
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(app) = app {
         if let Ok(dir) = app.path().resource_dir() {
-            candidates.push(dir.join("techwriter-server").join(name));
-            candidates.push(dir.join("resources").join("techwriter-server").join(name));
+            candidates.push(dir.join("digwriter-server").join(name));
+            candidates.push(dir.join("resources").join("digwriter-server").join(name));
         }
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    candidates.push(manifest.join("resources").join("techwriter-server").join(name));
+    candidates.push(manifest.join("resources").join("digwriter-server").join(name));
     if platform == "windows" {
         candidates.push(
             manifest
                 .join("target")
                 .join("release")
-                .join("techwriter-server.exe"),
+                .join("digwriter-server.exe"),
         );
     } else {
         candidates.push(
@@ -935,13 +935,13 @@ fn local_server_candidates(
                 .join("target")
                 .join("x86_64-unknown-linux-musl")
                 .join("release")
-                .join("techwriter-server"),
+                .join("digwriter-server"),
         );
         candidates.push(
             manifest
                 .join("target")
                 .join("release")
-                .join("techwriter-server"),
+                .join("digwriter-server"),
         );
     }
     Ok(candidates)
@@ -1000,7 +1000,7 @@ async fn bootstrap(
         .map_err(|err| format!("读取本机 server 二进制失败（{}）：{err}", local.display()))?;
 
     let install_dir = server_install_dir(home, SERVER_VERSION);
-    let base_dir = remote_join(home, &[".techwriter-server"]);
+    let base_dir = remote_join(home, &[".digwriter-server"]);
     conn.ensure_dir(&base_dir).await?;
     conn.ensure_dir(&install_dir).await?;
 
@@ -1107,7 +1107,7 @@ fn ensure_x11_forward(app: &AppHandle) -> bool {
 }
 
 /// 建立 Remote-SSH 会话：复用既有 SSH 认证与 host key 校验，随后自动安装/启动远端
-/// `techwriter-server` 并校验 hello。
+/// `digwriter-server` 并校验 hello。
 #[tauri::command]
 pub async fn remote_connect(
     app: AppHandle,
@@ -1829,11 +1829,11 @@ mod tests {
     fn remote_binary_names_follow_platform() {
         assert_eq!(
             server_binary_name("windows").expect("windows"),
-            "techwriter-server-windows-x64.exe"
+            "digwriter-server-windows-x64.exe"
         );
         assert_eq!(
             server_binary_name("linux").expect("linux"),
-            "techwriter-server-linux-x64"
+            "digwriter-server-linux-x64"
         );
         assert!(server_binary_name("macos").is_err());
     }
@@ -1842,15 +1842,15 @@ mod tests {
     fn remote_paths_are_absolute_and_versioned() {
         assert_eq!(
             server_install_dir("/home/u", SERVER_VERSION),
-            "/home/u/.techwriter-server/1.26.0"
+            "/home/u/.digwriter-server/1.26.0"
         );
         assert_eq!(
             server_remote_path("/home/u/", "linux").expect("linux"),
-            "/home/u/.techwriter-server/1.26.0/techwriter-server-linux-x64"
+            "/home/u/.digwriter-server/1.26.0/digwriter-server-linux-x64"
         );
         assert_eq!(
             server_remote_path("C:/Users/u", "windows").expect("windows"),
-            "C:/Users/u/.techwriter-server/1.26.0/techwriter-server-windows-x64.exe"
+            "C:/Users/u/.digwriter-server/1.26.0/digwriter-server-windows-x64.exe"
         );
         assert_eq!(remote_join("C:\\Users\\u\\", &["docs", "a.md"]), "C:\\Users\\u/docs/a.md");
     }
@@ -1858,9 +1858,9 @@ mod tests {
     #[test]
     fn remote_start_command_quotes_path() {
         assert_eq!(
-            server_start_command("/home/u/.techwriter-server/1.26.0/techwriter-server", None)
+            server_start_command("/home/u/.digwriter-server/1.26.0/digwriter-server", None)
                 .expect("ok"),
-            "\"/home/u/.techwriter-server/1.26.0/techwriter-server\" --stdio"
+            "\"/home/u/.digwriter-server/1.26.0/digwriter-server\" --stdio"
         );
         assert!(server_start_command("/home/u/\"evil\" --stdio", None).is_err());
         assert!(server_start_command("/home/u/x\nrm -rf /", None).is_err());
@@ -1869,8 +1869,8 @@ mod tests {
     #[test]
     fn remote_start_command_injects_tunnel_display() {
         assert_eq!(
-            server_start_command("/opt/tw/techwriter-server", Some("localhost:0.0")).expect("ok"),
-            "/usr/bin/env DISPLAY='localhost:0.0' \"/opt/tw/techwriter-server\" --stdio"
+            server_start_command("/opt/tw/digwriter-server", Some("localhost:0.0")).expect("ok"),
+            "/usr/bin/env DISPLAY='localhost:0.0' \"/opt/tw/digwriter-server\" --stdio"
         );
         // 白名单：只放行 host:display.screen 这类字符，别的一律拒绝。
         assert!(server_start_command("/opt/tw/tw", Some("localhost:0.0; id")).is_err());
@@ -2315,7 +2315,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_stdio_term_roundtrip_with_real_server() {
         let Some(binary) = test_server_binary() else {
-            eprintln!("跳过 remote_stdio_term_roundtrip_with_real_server：未找到 techwriter-server 二进制");
+            eprintln!("跳过 remote_stdio_term_roundtrip_with_real_server：未找到 digwriter-server 二进制");
             return;
         };
 
@@ -2325,7 +2325,7 @@ mod tests {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .spawn()
-            .expect("spawn techwriter-server");
+            .expect("spawn digwriter-server");
         let mut stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let (client, mut outgoing) = RpcClient::new();
@@ -2395,7 +2395,7 @@ mod tests {
                 METHOD_TERM_WRITE,
                 serde_json::json!({
                     "termId": term_id,
-                    "data": b64_encode("echo TECHWRITER_TERM_TEST\r".as_bytes())
+                    "data": b64_encode("echo DIGWRITER_TERM_TEST\r".as_bytes())
                 }),
                 Duration::from_secs(20),
             )
@@ -2435,13 +2435,13 @@ mod tests {
                 }
                 seen.push_str(&text);
             }
-            if seen.contains("TECHWRITER_TERM_TEST") {
+            if seen.contains("DIGWRITER_TERM_TEST") {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         assert!(
-            seen.contains("TECHWRITER_TERM_TEST"),
+            seen.contains("DIGWRITER_TERM_TEST"),
             "终端应回显输入（收到的输出：{seen:?}）"
         );
 
@@ -2477,13 +2477,13 @@ mod tests {
         let _ = child.wait().await;
     }
 
-    /* 真实协议栈端到端：直接 spawn 本机的 techwriter-server --stdio（不经 SSH），
+    /* 真实协议栈端到端：直接 spawn 本机的 digwriter-server --stdio（不经 SSH），
        验证 NDJSON 分帧、请求 id、fs.*、冲突检测与 exec 的完整链路。
        需要先构建 server（release 任务会把它拷进 resources），否则跳过。 */
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_stdio_end_to_end_with_real_server() {
         let Some(binary) = test_server_binary() else {
-            eprintln!("跳过 remote_stdio_end_to_end_with_real_server：未找到 techwriter-server 二进制");
+            eprintln!("跳过 remote_stdio_end_to_end_with_real_server：未找到 digwriter-server 二进制");
             return;
         };
         eprintln!("remote_stdio_end_to_end_with_real_server 使用 {}", binary.display());
@@ -2494,7 +2494,7 @@ mod tests {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .spawn()
-            .expect("spawn techwriter-server");
+            .expect("spawn digwriter-server");
         let mut stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let (client, mut outgoing) = RpcClient::new();
@@ -2546,7 +2546,7 @@ mod tests {
         assert_eq!(info.protocol, 1);
 
         let dir = std::env::temp_dir().join(format!(
-            "techwriter-remote-e2e-{}-{}",
+            "digwriter-remote-e2e-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -2672,14 +2672,14 @@ mod tests {
         let echo: ExecResult = client
             .request(
                 METHOD_EXEC,
-                serde_json::json!({"command": "echo techwriter-remote"}),
+                serde_json::json!({"command": "echo digwriter-remote"}),
                 Duration::from_secs(30),
             )
             .await
             .expect("exec");
         assert_eq!(echo.code, 0, "exec 退出码应为 0（stderr={}）", echo.stderr);
         assert!(
-            echo.stdout.to_lowercase().contains("techwriter-remote"),
+            echo.stdout.to_lowercase().contains("digwriter-remote"),
             "exec 应回显：{}",
             echo.stdout
         );
@@ -2693,17 +2693,17 @@ mod tests {
     }
 
     /* SSH 真实链路（env 门控）：本机 `.tmp-build/ssh-server`（node ssh2）+ 真实
-       techwriter-server，覆盖 A1：SSH 认证/host key → 平台探测 → SFTP 上传 server →
+       digwriter-server，覆盖 A1：SSH 认证/host key → 平台探测 → SFTP 上传 server →
        exec 启动 → hello 校验 → fs.write/read（冲突不写盘） → term.open/write 回显 → 断开清理。
        沙箱说明：DSH 沙箱禁止 Node 的 child_process 捕获管道（spawn EPERM），所以测试
        脚手架不 spawn 子进程——`--stdio` 命令经 TCP 桥接到测试进程里跑起来的「已上传」
        server 二进制，上传完整性因此也被覆盖；真实 OpenSSH 的 spawn 语义需非沙箱复核。
-       跑法：$env:TECHWRITER_REMOTE_SSH_TEST="1"; cargo test --manifest-path src-tauri/Cargo.toml remote_ssh_e2e -- --nocapture */
+       跑法：$env:DIGWRITER_REMOTE_SSH_TEST="1"; cargo test --manifest-path src-tauri/Cargo.toml remote_ssh_e2e -- --nocapture */
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_ssh_e2e_bootstrap_fs_term_disconnect() {
-        if std::env::var("TECHWRITER_REMOTE_SSH_TEST").is_err() {
+        if std::env::var("DIGWRITER_REMOTE_SSH_TEST").is_err() {
             eprintln!(
-                "跳过 remote_ssh_e2e_bootstrap_fs_term_disconnect：未设置 TECHWRITER_REMOTE_SSH_TEST"
+                "跳过 remote_ssh_e2e_bootstrap_fs_term_disconnect：未设置 DIGWRITER_REMOTE_SSH_TEST"
             );
             return;
         }
@@ -2721,12 +2721,12 @@ mod tests {
         let bridge_port = bridge.local_addr().expect("桥接端口").port();
         let uploaded = node_dir
             .join("root")
-            .join(".techwriter-server")
+            .join(".digwriter-server")
             .join(SERVER_VERSION)
             .join(if cfg!(windows) {
-                "techwriter-server-windows-x64.exe"
+                "digwriter-server-windows-x64.exe"
             } else {
-                "techwriter-server-linux-x64"
+                "digwriter-server-linux-x64"
             });
         let bridge_task = spawn_exec_bridge(bridge, uploaded.clone());
 
@@ -2767,7 +2767,7 @@ mod tests {
         assert!(ready, "测试 SSH 服务未在 20s 内就绪");
 
         let state_dir = std::env::temp_dir().join(format!(
-            "techwriter-ssh-e2e-{}-{}",
+            "digwriter-ssh-e2e-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -2839,7 +2839,7 @@ mod tests {
         // 路径必须是 server 所在机器的真实绝对路径：server 在本地跑，SFTP 的
         // `/home/tester` 只是测试脚手架的虚拟映射（Windows 上不算绝对路径）。
         let fs_dir = std::env::temp_dir().join(format!(
-            "techwriter-ssh-e2e-fs-{}-{}",
+            "digwriter-ssh-e2e-fs-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -2916,7 +2916,7 @@ mod tests {
                 METHOD_TERM_WRITE,
                 serde_json::json!({
                     "termId": term_id,
-                    "data": b64_encode("echo TECHWRITER_SSH_TERM\r".as_bytes())
+                    "data": b64_encode("echo DIGWRITER_SSH_TERM\r".as_bytes())
                 }),
                 Duration::from_secs(20),
             )
@@ -2956,13 +2956,13 @@ mod tests {
                 }
                 seen.push_str(&text);
             }
-            if seen.contains("TECHWRITER_SSH_TERM") {
+            if seen.contains("DIGWRITER_SSH_TERM") {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         assert!(
-            seen.contains("TECHWRITER_SSH_TERM"),
+            seen.contains("DIGWRITER_SSH_TERM"),
             "SSH 会话里的终端应回显输入（收到：{seen:?}）"
         );
         boot.rpc
@@ -3163,30 +3163,30 @@ mod tests {
     /// 测试用：本机已构建的 server 二进制（release 任务会把它拷进 resources）。
     fn test_server_binary() -> Option<PathBuf> {
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let resources = manifest.join("resources").join("techwriter-server");
+        let resources = manifest.join("resources").join("digwriter-server");
         let mut candidates = Vec::new();
         if cfg!(windows) {
-            candidates.push(resources.join("techwriter-server-windows-x64.exe"));
+            candidates.push(resources.join("digwriter-server-windows-x64.exe"));
             candidates.push(
                 manifest
                     .join("target")
                     .join("release")
-                    .join("techwriter-server.exe"),
+                    .join("digwriter-server.exe"),
             );
         } else {
-            candidates.push(resources.join("techwriter-server-linux-x64"));
+            candidates.push(resources.join("digwriter-server-linux-x64"));
             candidates.push(
                 manifest
                     .join("target")
                     .join("x86_64-unknown-linux-musl")
                     .join("release")
-                    .join("techwriter-server"),
+                    .join("digwriter-server"),
             );
             candidates.push(
                 manifest
                     .join("target")
                     .join("release")
-                    .join("techwriter-server"),
+                    .join("digwriter-server"),
             );
         }
         candidates.into_iter().find(|path| path.is_file())

@@ -1,4 +1,4 @@
-/* TechWriter — 寄存器地址映射视图（v1.31.0）与文档寄存器折叠。
+/* DigWriter — 寄存器地址映射视图（v1.31.0）与文档寄存器折叠。
  *
  * 本文件只做两件与 UI 弱耦合的事：
  *  1) buildAddressMap(groups)：把 SF.regmap.load() 的组数据结构算成

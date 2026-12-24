@@ -1,9 +1,9 @@
-# Build a standalone Windows exe for the TechWriter license issuer.
+# Build a standalone Windows exe for the DigWriter license issuer.
 # Requires: Python 3.10+ with tkinter, and PyInstaller (pip install pyinstaller).
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$icon = Join-Path $root "assets\techwriter.ico"
+$icon = Join-Path $root "assets\digwriter.ico"
 
 Push-Location $root
 try {
@@ -19,7 +19,7 @@ try {
         --onefile `
         --runtime-tmpdir "runtime" `
         --windowed `
-        --name "TechWriter-License-Issuer" `
+        --name "DigWriter-License-Issuer" `
         --icon $icon `
         --add-data "$icon;assets" `
         --distpath (Join-Path $root "dist") `
@@ -32,7 +32,7 @@ try {
     }
 
     Copy-Item (Join-Path $root "README.md") (Join-Path $root "dist\README.md") -Force
-    $exe = Join-Path $root "dist\TechWriter-License-Issuer.exe"
+    $exe = Join-Path $root "dist\DigWriter-License-Issuer.exe"
     New-Item -ItemType Directory -Force -Path (Join-Path $root "dist\runtime") | Out-Null
     $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
     Write-Host "Built: $exe ($size MB)" -ForegroundColor Green

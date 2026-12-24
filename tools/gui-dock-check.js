@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /* GUI 停靠布局体检（WebView2 远程调试通道）。
  *
- * 前置：TechWriter 需带 --remote-debugging-port=9222 启动，例如：
+ * 前置：DigWriter 需带 --remote-debugging-port=9222 启动，例如：
  *   set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--no-sandbox --disable-gpu --disable-software-rasterizer --remote-debugging-port=9222
- *   start "" tech-writer.exe
+ *   start "" dig-writer.exe
  *
  * 作用：重新加载页面 → 收集启动期未捕获异常 → 打印停靠状态与面板节点连通性 → 截图。
  * 运行：NODE_PATH=.tmp-build/qa/node_modules node tools/gui-dock-check.js [截图后缀]

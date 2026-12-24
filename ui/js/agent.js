@@ -1,4 +1,4 @@
-/* TechWriter AI assistant panel.
+/* DigWriter AI assistant panel.
  *
  * Self-contained UI for the Rust `agent_*` commands. It talks to a local DSH
  * sidecar over Tauri events and never edits the document by itself.
@@ -19,7 +19,7 @@
     contextWindow: 1048576,
     maxTokens: 8192,
     reasoningEffort: '',
-    systemPrompt: '你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。',
+    systemPrompt: '你是 DigWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。',
     autoApprove: false,
     mcpServers: []
   };
@@ -312,7 +312,7 @@
     var body = node('div', 'agent-settings-body');
 
     body.appendChild(field('agent-base-url', 'API Base URL', 'text', 'https://api.deepseek.com/v1',
-      'OpenAI 兼容接口根地址；TechWriter 通过 DSH 的 llm-pi-ai 路由调用它。'));
+      'OpenAI 兼容接口根地址；DigWriter 通过 DSH 的 llm-pi-ai 路由调用它。'));
     body.appendChild(field('agent-api-key', 'API Key', 'password', 'sk-…',
       '只保存在本机应用数据目录，并通过子进程环境变量传给 DSH，不写入 profile。'));
 
@@ -1342,7 +1342,7 @@
 
   function saveGeometry() {
     try {
-      localStorage.setItem('techwriter.agent.size', JSON.stringify({
+      localStorage.setItem('digwriter.agent.size', JSON.stringify({
         w: el.panel.offsetWidth,
         h: el.panel.offsetHeight,
         left: parseFloat(el.panel.style.left) || 0,
@@ -1567,7 +1567,7 @@
   function applySavedSize() {
     if (docked) return;
     try {
-      var raw = localStorage.getItem('techwriter.agent.size');
+      var raw = localStorage.getItem('digwriter.agent.size');
       if (!raw) return;
       var size = JSON.parse(raw);
       if (size && size.w >= RESIZE_MIN_W) el.panel.style.width = size.w + 'px';

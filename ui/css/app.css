@@ -1,4 +1,4 @@
-﻿/* ---------- 内置 Linux 字体（v1.32.6，离线随包） ---------- */
+/* ---------- 内置 Linux 字体（v1.32.6，离线随包） ---------- */
 @font-face{font-family:'DejaVu Sans';src:url('../fonts/DejaVuSans.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:'DejaVu Serif';src:url('../fonts/DejaVuSerif.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 @font-face{font-family:'DejaVu Sans Mono';src:url('../fonts/DejaVuSansMono.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
@@ -7,7 +7,7 @@
 article#doc,article#preview{font-family:var(--doc-font-family,inherit)}
 
 /* ==========================================================================
-   TechWriter application chrome.
+   DigWriter application chrome.
    ========================================================================== */
 html,body{height:100%}
 html{background:var(--bg)}
@@ -1915,7 +1915,7 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
 .kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}
 
-/* ---------- 内嵌程序员计算器（配色跟随应用主题） ---------- */
+/* ---------- 内嵌DigCalulator（配色跟随应用主题） ---------- */
 #calc-modal.calc-modal{width:min(620px,calc(100vw - 24px));height:auto;max-height:calc(100vh - 24px);
   padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:10px;
   border:1px solid var(--line);box-shadow:0 18px 50px var(--shadow);background:var(--paper)}
@@ -2037,9 +2037,9 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
   padding:1px 8px;white-space:nowrap}
 
 /* >>> calc-visual-v2 */
-/* 程序员计算器 v2 视觉重构：字号刻度化、按键比例、分区对比
+/* DigCalulator v2 视觉重构：字号刻度化、按键比例、分区对比
    生效方式为特异性覆盖上面的基础规则，删除本块即回到改前外观。 */
-/* ---------- 内嵌程序员计算器（配色跟随应用主题；v2 视觉规格） ----------
+/* ---------- 内嵌DigCalulator（配色跟随应用主题；v2 视觉规格） ----------
    字号刻度全部走 --panel-scale（面板字号 / 13），随设置等比缩放：
      --c-xs  10px   序号、单位、极小标签
      --c-sm  11.5px 次级说明（字长、有符号、字段名）
@@ -2244,7 +2244,7 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 #calc-modal .calc-kind{font:500 var(--c-sm)/1.6 var(--font-mono);color:var(--accent);
   border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
 
-/* ---- 窄宿主（停靠面板 / 侧栏计算器视图）：降一档尺寸，保证 6 列键盘不溢出 ---- */
+/* ---- 窄宿主（停靠面板 / 侧栏DigCalulator视图）：降一档尺寸，保证 6 列键盘不溢出 ---- */
 .dock-host-calc .dock-pane-body>#calc-modal,
 .calc-view-host>#calc-modal{
   --c-key-h:clamp(28px,calc(34px * var(--panel-scale,1)),44px);
@@ -2441,7 +2441,7 @@ body.term-open #empty-state{bottom:var(--term-h)}
 
 
 
-/* ---------- 1.25.1：终端侧栏 / 底部上拉 / 浮动窗口，计算器侧栏视图 ---------- */
+/* ---------- 1.25.1：终端侧栏 / 底部上拉 / 浮动窗口，DigCalulator侧栏视图 ---------- */
 .terminal-view-host{flex:1;min-height:0;display:flex;flex-direction:column}
 .terminal-view-host .terminal-panel{flex:1;min-height:0}
 .terminal-panel.in-sidebar{position:static;left:auto;right:auto;bottom:auto;height:100%;width:100%;z-index:auto;
@@ -2466,7 +2466,7 @@ body.term-resizing{cursor:ns-resize;user-select:none}
   max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--paper);transform:none}
 .calc-view-host .calc-modal.calc-docked .calc-head{cursor:default}
 .calc-view-host .calc-modal.calc-docked .calc-head::after{content:'';}
-/* ---------- 计算器铺满面板（v1.31.0）：停靠面板 / 侧栏计算器视图始终 100% 填充，
+/* ---------- DigCalulator铺满面板（v1.31.0）：停靠面板 / 侧栏DigCalulator视图始终 100% 填充，
    内容按 flex 分配：显示区吃剩余高度，进制/位网格/键盘固定在底部，只有内容区可滚。 ---------- */
 .dock-host-calc .dock-pane-body,
 .calc-view-host{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
@@ -2737,7 +2737,7 @@ body.dock-mode .dock-pane-body>#workspace.mode-wysiwyg>#wysiwyg-pane{min-height:
 .dock-pane-body>#workspace::-webkit-scrollbar-thumb:hover{background:var(--ink-faint)}
 
 /* 停靠态：单标签面板即使被业务代码加回 .hidden 也要保持可见（面板本身已在 dock 中）；
-   计算器例外——关闭时用 .dock-pane-note 占位（F-14） */
+   DigCalulator例外——关闭时用 .dock-pane-note 占位（F-14） */
 body.dock-mode .dock-pane-body>#files-panel.hidden,
 body.dock-mode .dock-pane-body>#outline-panel.hidden,
 body.dock-mode .dock-pane-body>#figures-panel.hidden,
@@ -2756,7 +2756,7 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 /* 关闭面板的停泊区：常驻 connected，不做巡检、不参与布局 */
 .dock-hold{display:none!important}
 
-/* 计算器关闭占位（F-14：不再出现空白面板） */
+/* DigCalulator关闭占位（F-14：不再出现空白面板） */
 .dock-pane-note{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:10px;background:var(--paper);
   color:var(--ink-faint);font:12.5px/1.6 var(--font-serif)}

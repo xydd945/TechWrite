@@ -1,4 +1,4 @@
-"""TechWriter 发证核心：纯 Python Ed25519 + 许可证载荷。
+"""DigWriter 发证核心：纯 Python Ed25519 + 许可证载荷。
 
 不依赖第三方包；签名格式与 src-tauri/src/license.rs、tools/license-issuer 完全一致。
 """
@@ -181,7 +181,7 @@ def home_dir() -> Path:
 def default_output_dir() -> Path:
     docs = home_dir() / "Documents"
     base = docs if docs.is_dir() else home_dir()
-    return base / "TechWriter-Licenses"
+    return base / "DigWriter-Licenses"
 
 
 def _bases() -> list[Path]:
@@ -204,7 +204,7 @@ def _bases() -> list[Path]:
 
 
 def find_key_path() -> Path | None:
-    env = os.environ.get("TECHWRITER_ISSUER_KEY", "").strip()
+    env = os.environ.get("DIGWRITER_ISSUER_KEY", "").strip()
     if env:
         candidate = Path(env)
         if candidate.is_file():

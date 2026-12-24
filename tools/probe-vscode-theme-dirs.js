@@ -4,7 +4,7 @@
 const https = require('https');
 function getJson(url) {
   return new Promise((resolve, reject) => {
-    https.get(url, { headers: { 'user-agent': 'tech-writer-theme-build', accept: 'application/vnd.github+json' } }, (res) => {
+    https.get(url, { headers: { 'user-agent': 'dig-writer-theme-build', accept: 'application/vnd.github+json' } }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {

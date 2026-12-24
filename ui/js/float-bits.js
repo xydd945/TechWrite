@@ -1,4 +1,4 @@
-/* TechWriter — IEEE-754 浮点位模式工具（纯函数）。
+/* DigWriter — IEEE-754 浮点位模式工具（纯函数）。
  *
  * 支持 binary16 / bfloat16 / binary32 / binary64：
  *   - 十进制字符串 → 位模式（BigInt 有理数精确舍入，round-to-nearest-even）

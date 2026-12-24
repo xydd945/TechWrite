@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 内置程序员计算器回归：整数 / 浮点 / 定点三种模式 + 窗口拖动。
+/* 内置DigCalulator回归：整数 / 浮点 / 定点三种模式 + 窗口拖动。
    用法：node tools/test-calc.js（需要 jsdom） */
 const fs = require('fs');
 const path = require('path');

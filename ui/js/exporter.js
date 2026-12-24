@@ -887,14 +887,14 @@ window.SF.exporter = (function () {
     return '<!DOCTYPE html>\n<html lang="zh-CN" data-theme="' + SF.escapeHtml(theme) + '"' +
       termAttrs + '>\n' +
       '<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-      '<meta name="generator" content="TechWriter">\n' +
+      '<meta name="generator" content="DigWriter">\n' +
       '<!-- 图片已内联为 base64，本文件可独立分发，无需附带 assets 目录。 -->\n' +
       '<title>' + SF.escapeHtml(title) + '</title>\n' +
       '<style>\n' + (options.docCss || '') + '\n' + EXPORT_CSS + '\n</style>\n</head>\n' +
       '<body>\n<div id="progress"></div>\n' +
       '<button id="sb-toggle" type="button" aria-label="收起或展开目录" title="收起或展开目录"></button>\n' +
       '<aside id="sidebar"><div class="side-head">' + SF.escapeHtml(title) +
-      '<small>TechWriter · 可标注导出</small></div>' +
+      '<small>DigWriter · 可标注导出</small></div>' +
       '<div class="side-tabs"><button class="side-tab active" type="button" data-panel="toc">目录</button>' +
       '<button class="side-tab" type="button" data-panel="notes">标注 <span id="ann-count">0</span></button></div>' +
       '<div id="toc-panel"><nav id="toc">' + prepared.tocHtml + '</nav></div>' +

@@ -20,7 +20,7 @@ const dom = new JSDOM(
   '<!doctype html><html><body><div id="doc"></div>' +
   '<div id="figures-panel" class="side-panel"><div id="fig-list" class="fig-list"></div>' +
   '<div id="figures-empty" class="tree-empty"></div></div></body></html>',
-  { url: 'https://techwriter.test/doc', runScripts: 'outside-only' }
+  { url: 'https://digwriter.test/doc', runScripts: 'outside-only' }
 );
 const window = dom.window;
 const document = window.document;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 真 GUI 冒烟（WebView2 CDP）。
+/* DigWriter 真 GUI 冒烟（WebView2 CDP）。
  *
  * 前置：应用带 --remote-debugging-port=9222 启动，且已打开一个工作区。
  * 覆盖：文件打开（md/代码/PDF/图片/CSV）、停靠 16 面板逐个激活、浮动组、
@@ -23,7 +23,7 @@ const PANEL_NODES = {
   '文件': 'files-panel', '大纲': 'outline-panel', '图表': 'figures-panel', '标注': 'annot-panel',
   '术语': 'terms-panel', '寄存器': 'registers-panel', '附录': 'annex-panel', '图谱': 'kb-panel',
   '参考': 'refs-panel', 'Git': 'git-panel', '远程': 'remote-panel', '编辑区': 'workspace',
-  '终端': 'terminal-panel', '控制': 'control-panel', '计算器': 'calc-modal', 'AI 助手': 'agent-panel'
+  '终端': 'terminal-panel', '控制': 'control-panel', 'DigCalulator': 'calc-modal', 'AI 助手': 'agent-panel'
 };
 
 function getTarget() {

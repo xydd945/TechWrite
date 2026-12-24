@@ -136,13 +136,13 @@ mod tests {
     #[test]
     fn echo_returns_code_stdout_stderr() {
         let result = run(ExecParams {
-            command: echo_command("techwriter-exec"),
+            command: echo_command("digwriter-exec"),
             max_bytes: None,
         })
         .expect("执行 echo");
         assert_eq!(result.code, 0, "退出码应为 0：{result:?}");
         assert!(
-            result.stdout.contains("techwriter-exec"),
+            result.stdout.contains("digwriter-exec"),
             "stdout 应包含回显：{:?}",
             result.stdout
         );

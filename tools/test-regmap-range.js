@@ -25,7 +25,7 @@ const regmapSource = fs.readFileSync(path.join(root, 'ui/js/regmap.js'), 'utf8')
 /* 每个 JS 版本单独一个 jsdom 窗口，避免两次装载互相覆盖。 */
 function regmapContext(source) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', {
-    url: 'https://techwriter.test/doc',
+    url: 'https://digwriter.test/doc',
     runScripts: 'outside-only'
   });
   const window = dom.window;

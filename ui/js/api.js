@@ -129,7 +129,7 @@ window.SF.api = (function () {
         sessionId: sessionId, localPath: localPath, remotePath: remotePath
       });
     },
-    /* Remote-SSH：连接后由远端 techwriter-server 提供工作区文件/exec 能力。
+    /* Remote-SSH：连接后由远端 digwriter-server 提供工作区文件/exec 能力。
        参数命名与 spec §4 一致；fs.read/write 的 content 为 base64（remote-proto 契约）。 */
     remoteConnect: function (request) { return invoke('remote_connect', { request: request }); },
     remoteDisconnect: function (sessionId) {

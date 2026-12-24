@@ -1063,6 +1063,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "dig-writer"
+version = "2.3.0"
+dependencies = [
+ "base64 0.22.1",
+ "portable-pty",
+ "pulldown-cmark",
+ "rand",
+ "remote-proto",
+ "rusqlite",
+ "russh",
+ "russh-sftp",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tokio",
+ "uuid",
+ "webview2-com",
+ "windows-core",
+ "winreg 0.55.0",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5282,34 +5310,6 @@ dependencies = [
  "dunce",
  "embed-resource",
  "toml 1.2.2+spec-1.1.0",
-]
-
-[[package]]
-name = "tech-writer"
-version = "2.2.0"
-dependencies = [
- "base64 0.22.1",
- "portable-pty",
- "pulldown-cmark",
- "rand",
- "remote-proto",
- "rusqlite",
- "russh",
- "russh-sftp",
- "rust_xlsxwriter",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tokio",
- "uuid",
- "webview2-com",
- "windows-core",
- "winreg 0.55.0",
 ]
 
 [[package]]

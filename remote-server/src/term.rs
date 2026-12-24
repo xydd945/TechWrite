@@ -532,7 +532,7 @@ mod tests {
 
     #[test]
     fn open_write_resize_close_echoes_through_pty() {
-        let marker = "techwriter-term-marker";
+        let marker = "digwriter-term-marker";
         let mut terminals = Terminals::new();
         let (output, rx) = test_output();
         let (opened, after) = terminals

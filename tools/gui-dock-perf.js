@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 停靠布局重构 GUI 验收（WebView2 CDP）。
+/* DigWriter 停靠布局重构 GUI 验收（WebView2 CDP）。
  *
  * 覆盖规格 E.2/E.3/E.4/E.5（D.2 预算）：
  *   - 启动/启用耗时、16 面板常驻渲染、未捕获异常

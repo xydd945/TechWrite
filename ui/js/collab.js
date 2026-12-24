@@ -45,13 +45,13 @@ window.SF.collab = (function () {
   function annFile(docPath) {
     var rel = relative(docPath);
     if (!rel) return '';
-    return '.techwriter/annotations/' + rel + '.json';
+    return '.digwriter/annotations/' + rel + '.json';
   }
 
   function metaFile(docPath) {
     var rel = relative(docPath);
     if (!rel) return '';
-    return '.techwriter/docs/' + rel + '.json';
+    return '.digwriter/docs/' + rel + '.json';
   }
 
   async function readJson(rel) {

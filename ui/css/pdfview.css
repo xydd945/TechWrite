@@ -1,4 +1,4 @@
-/* TechWriter — pdf.js 自绘 PDF 查看器（ui/js/pdfview.js 的配套样式）。
+/* DigWriter — pdf.js 自绘 PDF 查看器（ui/js/pdfview.js 的配套样式）。
  *
  * 颜色全部走 doc-theme.css 的 CSS 变量（--accent / --accent-bg / --paper /
  * --line / --ink / --ink-soft / --ink-faint），亮色、暗夜、纸色等主题自动跟随。
@@ -248,8 +248,14 @@ body.kind-pdf #viewer-pane .viewer-bar {
   border: none;
 }
 
-.pdf-viewer .textLayer ::selection {
+.pdf-viewer .textLayer ::selection,
+.pdf-viewer .textLayer span::selection {
   background: var(--accent-bg);
+  /* 文本层字形本身是透明的：选中时若沿用浏览器默认高亮前景色，会在画布文字上
+     再刷一层选中字形的重影。显式保持透明，只保留选区色块。 */
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
 }
 
 /* 命中：普通命中用 accent 低透明度，当前命中加深并描边 */

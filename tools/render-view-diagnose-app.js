@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 1.28.0「渲染状态无法正常操作」诊断 —— 真实 ui（完整 app.js + dock.js）的 jsdom 动态证据
+/* DigWriter 1.28.0「渲染状态无法正常操作」诊断 —— 真实 ui（完整 app.js + dock.js）的 jsdom 动态证据
  *
  * 背景：本轮 DSH 沙箱内 Chromium 系进程无法创建命名管道（Mojo FATAL 拒绝访问），
  *   WebView2/Edge 均启动即崩溃，真机 GUI 不可用（见诊断报告 §1）；本脚本用 jsdom 跑真实

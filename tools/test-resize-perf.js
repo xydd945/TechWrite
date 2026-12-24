@@ -10,7 +10,7 @@
  *      再对真实 app 实例断言 sash 拖拽与窗口拉伸两条链路的结束收尾次数。
  *
  * 用法（仓库根目录）：
- *   NODE_PATH=C:\Users\wymve\Desktop\tech-writer\.tools\node_modules node tools/test-resize-perf.js
+ *   NODE_PATH=C:\Users\wymve\Desktop\dig-writer\.tools\node_modules node tools/test-resize-perf.js
  *
  * 说明：jsdom 没有真实 layout/paint，本测试只证明调度逻辑与接线正确，不能证明真机 60fps；
  * sash 手感、滚动条位置、sticky 标题、跳转偏移必须在 WebView2 真机复验。

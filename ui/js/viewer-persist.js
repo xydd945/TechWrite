@@ -1,4 +1,4 @@
-/* TechWriter — PDF 标签查看器保活。
+/* DigWriter — PDF 标签查看器保活。
  *
  * PDF 由浏览器内嵌阅读器渲染，页码、缩放、滚动位置都在 iframe 内部。
  * 切换标签时若销毁 iframe，切回来会回到第一页；这里给每个 PDF 标签保留

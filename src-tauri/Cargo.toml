@@ -1,8 +1,8 @@
 [package]
-name = "tech-writer"
-version = "2.2.0"
-description = "TechWriter — Markdown workspace editor for technical writing"
-authors = ["TechWriter"]
+name = "dig-writer"
+version = "2.3.0"
+description = "DigWriter — Markdown workspace editor for technical writing"
+authors = ["DigWriter"]
 edition = "2021"
 
 [build-dependencies]

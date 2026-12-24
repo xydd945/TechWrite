@@ -1323,10 +1323,10 @@ mod tests {
     }
 
     /* 真实协议栈端到端：需要本地测试 SSH/SFTP 服务（.tmp-build/ssh-server）。
-       TECHWRITER_SSH_TEST=1 cargo test local_sftp_stack -- --nocapture */
+       DIGWRITER_SSH_TEST=1 cargo test local_sftp_stack -- --nocapture */
     #[tokio::test(flavor = "multi_thread")]
     async fn local_sftp_stack_works() {
-        if std::env::var("TECHWRITER_SSH_TEST").is_err() {
+        if std::env::var("DIGWRITER_SSH_TEST").is_err() {
             return;
         }
         let handler = ClientHandler {
@@ -1584,21 +1584,21 @@ mod tests {
     ///
     /// 运行（本机需先启动内置 X Server）：
     /// ```powershell
-    /// $env:TECHWRITER_X11_E2E_HOST="192.168.125.131"
-    /// $env:TECHWRITER_X11_E2E_USER="<user>"
-    /// $env:TECHWRITER_X11_E2E_PASS="<password>"
-    /// cargo test --bin tech-writer real_host_x11_forwarding_e2e -- --ignored --nocapture
+    /// $env:DIGWRITER_X11_E2E_HOST="192.168.125.131"
+    /// $env:DIGWRITER_X11_E2E_USER="<user>"
+    /// $env:DIGWRITER_X11_E2E_PASS="<password>"
+    /// cargo test --bin dig-writer real_host_x11_forwarding_e2e -- --ignored --nocapture
     /// ```
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "真机联调：需要 TECHWRITER_X11_E2E_* 环境变量，且本地 X Server 在 6000 监听"]
+    #[ignore = "真机联调：需要 DIGWRITER_X11_E2E_* 环境变量，且本地 X Server 在 6000 监听"]
     async fn real_host_x11_forwarding_e2e() {
-        let Ok(host) = std::env::var("TECHWRITER_X11_E2E_HOST") else {
+        let Ok(host) = std::env::var("DIGWRITER_X11_E2E_HOST") else {
             return;
         };
-        let user = std::env::var("TECHWRITER_X11_E2E_USER").expect("缺少 TECHWRITER_X11_E2E_USER");
+        let user = std::env::var("DIGWRITER_X11_E2E_USER").expect("缺少 DIGWRITER_X11_E2E_USER");
         let password =
-            std::env::var("TECHWRITER_X11_E2E_PASS").expect("缺少 TECHWRITER_X11_E2E_PASS");
-        let port = std::env::var("TECHWRITER_X11_E2E_PORT")
+            std::env::var("DIGWRITER_X11_E2E_PASS").expect("缺少 DIGWRITER_X11_E2E_PASS");
+        let port = std::env::var("DIGWRITER_X11_E2E_PORT")
             .ok()
             .and_then(|value| value.trim().parse::<u16>().ok())
             .unwrap_or(22);

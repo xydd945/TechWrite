@@ -1,8 +1,8 @@
 [package]
 name = "remote-server"
 version = "1.26.0"
-description = "TechWriter Remote-SSH 远端 server（techwriter-server）：fs/exec/term over NDJSON stdio"
-authors = ["TechWriter"]
+description = "DigWriter Remote-SSH 远端 server（digwriter-server）：fs/exec/term over NDJSON stdio"
+authors = ["DigWriter"]
 edition = "2021"
 license = "MIT"
 
@@ -11,7 +11,7 @@ name = "remote_server"
 path = "src/lib.rs"
 
 [[bin]]
-name = "techwriter-server"
+name = "digwriter-server"
 path = "src/main.rs"
 
 [dependencies]

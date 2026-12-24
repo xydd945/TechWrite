@@ -1,4 +1,4 @@
-/* TechWriter · HDL 综合配方（worker 与 Node 测试共用）
+/* DigWriter · HDL 综合配方（worker 与 Node 测试共用）
  *
  * 这里只放「怎么调 yosys」和「怎么读它的日志」，不放任何浏览器 API —— 因为
  * tools/test-hdl-pipeline.js 要在 Node 里跑同一条脚本，证明 vendor 里的 wasm

@@ -25,7 +25,7 @@ const exampleDoc = fs.readFileSync(path.join(root, 'docs/example/寄存器体系
 /* ---------------- jsdom 装载真实模块 ---------------- */
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
-  url: 'https://techwriter.test/doc',
+  url: 'https://digwriter.test/doc',
   runScripts: 'outside-only'
 });
 const window = dom.window;

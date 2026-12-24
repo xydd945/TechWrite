@@ -177,9 +177,9 @@ fn probe_x11(port: u16, timeout: Duration) -> bool {
 
 /// 是否允许复用非 VcXsrv 的外部 X Server（MobaXterm / X410 等）。
 /// 公司云桌面常已有安全软件放行的 X Server，而随盘 VcXsrv 被策略拦截；
-/// 此时“复用它”比“硬起自己的”更可靠。设 TECHWRITER_XSERVER_ADOPT=0 可关闭。
+/// 此时“复用它”比“硬起自己的”更可靠。设 DIGWRITER_XSERVER_ADOPT=0 可关闭。
 fn adopt_external_enabled() -> bool {
-    !matches!(std::env::var("TECHWRITER_XSERVER_ADOPT"), Ok(v) if v.trim() == "0")
+    !matches!(std::env::var("DIGWRITER_XSERVER_ADOPT"), Ok(v) if v.trim() == "0")
 }
 
 /// GUI 进程拉控制台子程序会新分配黑窗，统一带 CREATE_NO_WINDOW。
@@ -306,7 +306,7 @@ fn data_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Ok(base) = app.path().app_local_data_dir() {
         candidates.push(base.join("xserver"));
     }
-    candidates.push(std::env::temp_dir().join("techwriter-xserver"));
+    candidates.push(std::env::temp_dir().join("digwriter-xserver"));
     for dir in &candidates {
         if std::fs::create_dir_all(dir.join("tmp")).is_ok() {
             return dir.clone();

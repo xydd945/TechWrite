@@ -63,7 +63,7 @@ const SOURCES = [
 
 function get(url, redirects) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { 'user-agent': 'tech-writer-theme-build' } }, (res) => {
+    const req = https.get(url, { headers: { 'user-agent': 'dig-writer-theme-build' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && (redirects || 0) < 5) {
         res.resume();
         resolve(get(res.headers.location, (redirects || 0) + 1));

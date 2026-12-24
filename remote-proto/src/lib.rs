@@ -1,4 +1,4 @@
-//! TechWriter Remote-SSH 协议 v1（本地客户端与远端 `techwriter-server` 共用）。
+//! DigWriter Remote-SSH 协议 v1（本地客户端与远端 `digwriter-server` 共用）。
 //!
 //! 传输：SSH exec 通道的 stdio，NDJSON（每行一条 JSON，UTF-8）。
 //! 语义：JSON-RPC 2.0 的子集。

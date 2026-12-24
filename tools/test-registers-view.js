@@ -259,7 +259,7 @@ const REGISTER_HTML = '<!doctype html><html><body><article id="doc">' +
 
 function registerWindow() {
   const dom = new JSDOM(REGISTER_HTML, {
-    url: 'https://techwriter.test/doc',
+    url: 'https://digwriter.test/doc',
     runScripts: 'outside-only'
   });
   const win = dom.window;
@@ -405,7 +405,7 @@ function fontWindow() {
     '<input id="settings-reg-font" type="range" min="10" max="18" step="1" value="12">' +
     '<span id="settings-reg-font-val"></span>' +
     '</body></html>', {
-    url: 'https://techwriter.test/',
+    url: 'https://digwriter.test/',
     runScripts: 'outside-only'
   });
   dom.window.eval(fontSizeSource);

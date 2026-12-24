@@ -39,7 +39,7 @@ function getTarget() {
       res.on('end', () => {
         try {
           const pages = JSON.parse(body).filter((t) => t.type === 'page');
-          const app = pages.find((t) => /TechWriter/.test(t.title || '')) || pages[0];
+          const app = pages.find((t) => /DigWriter/.test(t.title || '')) || pages[0];
           app ? resolve(app) : reject(new Error('没有可调试页面'));
         } catch (e) { reject(e); }
       });

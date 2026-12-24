@@ -6207,7 +6207,7 @@ window.SF.nodegraph = (function () {
     }
     function workspaceGraphFile() {
       var root = workspaceRootPath();
-      return root ? root + '/.techwriter/graph.json' : '';
+      return root ? root + '/.digwriter/graph.json' : '';
     }
     function emptyWorkspaceGraph() {
       return { version: 2, docs: {}, links: [], views: {} };

@@ -46,13 +46,13 @@ tools/legacy/license-issuer-py/*.spec
 tools/legacy/license-issuer-py/dist-*/
 
 # 本机素材 / 第三方源码 / 构建产物（不入库）
-.techwriter/*
-!.techwriter/annotations/
-!.techwriter/annotations/**
-!.techwriter/docs/
-!.techwriter/docs/**
-!.techwriter/users.json
-!.techwriter/graph.json
+.digwriter/*
+!.digwriter/annotations/
+!.digwriter/annotations/**
+!.digwriter/docs/
+!.digwriter/docs/**
+!.digwriter/users.json
+!.digwriter/graph.json
 .ux-review/
 .deepseek-harness/
 .dshhome/
@@ -72,7 +72,7 @@ amd-doc-search-guide.md
 icon-render-check.png
 gth_wiz_gen*
 logs/
-tech-writer.exe
+dig-writer.exe
 *.tgz
 *.zip
 .npm-cache2/

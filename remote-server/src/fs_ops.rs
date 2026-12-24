@@ -254,7 +254,7 @@ mod tests {
             .unwrap_or(0);
         let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "techwriter-rs-{tag}-{}-{nanos}-{counter}",
+            "digwriter-rs-{tag}-{}-{nanos}-{counter}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).expect("创建测试临时目录");

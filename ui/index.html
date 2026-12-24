@@ -3,11 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TechWriter</title>
+<title>DigWriter</title>
+<script>
+/* 品牌更名兼容：旧版以 techwriter.* 存储的本地偏好复制到 digwriter.*（保留旧键，可回退）。 */
+(function () {
+  try {
+    var ls = window.localStorage;
+    if (!ls) return;
+    var oldKeys = [];
+    for (var i = 0; i < ls.length; i += 1) {
+      var k = ls.key(i);
+      if (k && k.indexOf('techwriter.') === 0) oldKeys.push(k);
+    }
+    for (var j = 0; j < oldKeys.length; j += 1) {
+      var nk = 'digwriter.' + oldKeys[j].slice('techwriter.'.length);
+      if (ls.getItem(nk) === null) ls.setItem(nk, ls.getItem(oldKeys[j]));
+    }
+  } catch (err) { /* 隐私模式或存储禁用时忽略 */ }
+})();
+</script>
 <style>#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg,#181818);color:var(--ink,#cccccc);font:14px/1.6 var(--font-serif,serif);transition:opacity .22s ease}#boot-splash .boot-mark{font-size:20px;font-weight:600;letter-spacing:.08em}#boot-splash .boot-hint{color:var(--ink-soft,#9d9d9d);font-size:12.5px}#boot-splash.boot-hide{opacity:0}</style>
 <link rel="stylesheet" href="css/doc-theme.css">
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
-<link rel="stylesheet" href="vendor/highlight/hljs-techwriter.css">
+<link rel="stylesheet" href="vendor/highlight/hljs-digwriter.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/listmap.css">
 <link rel="stylesheet" href="css/table-resize.css">
@@ -16,11 +34,11 @@
 <link rel="stylesheet" href="css/agent.css">
 <link rel="stylesheet" href="css/pdfview.css">
 <link rel="stylesheet" href="css/theme-antd.css">
-<link rel="stylesheet" href="css/vscode-themes.css">
 <link rel="stylesheet" href="css/panel-bg.css">
+<link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
-<div id="boot-splash" aria-hidden="true"><div class="boot-mark">TechWriter</div><div class="boot-hint">正在加载界面…</div></div>
+<div id="boot-splash" aria-hidden="true"><div class="boot-mark">DigWriter</div><div class="boot-hint">正在加载界面…</div></div>
 <div id="rs-handles" aria-hidden="true">
   <div class="rs-handle rs-n" data-dir="North"></div>
   <div class="rs-handle rs-s" data-dir="South"></div>
@@ -40,7 +58,7 @@
 <!-- ⑥ 单行 titlebar（40px）：原 #appbar（56px）已取消，控件全部迁入本行；id/事件绑定不变。
      文件信息同源显示在这行 + 原生窗口标题（setDocTitle/setWindowTitle），doc-path/doc-author 移到 .doc-foot。 -->
 <div id="tabbar" class="titlebar" data-tauri-drag-region>
-  <span class="tb-logo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 3.2h10v2.1H9.2v7.5H6.8V5.3H3z"/></svg></span>
+  <span class="tb-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#1D4ED8"/><path fill="#fff" fill-rule="evenodd" d="M6.4 5.6h5.1c4.7 0 7.8 2.5 7.8 6.4s-3.1 6.4-7.8 6.4H6.4zm2.7 2.5v7.8h2.3c2.8 0 4.5-1.4 4.5-3.9s-1.7-3.9-4.5-3.9z"/><rect x="10.6" y="9.4" width="1.4" height="5.2" rx=".7" fill="#F59E0B"/></svg></span>
   <button id="sb-toggle" type="button" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"></button>
   <!-- 文档名与保存态不再显示在标题栏中间（VS Code 口径：靠 tab 的实心圆点表达）。
        元素保留为隐藏元数据，供 AI 上下文与无障碍朗读继续读取。 -->
@@ -140,9 +158,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 14.5H17"/></svg>
     <span class="ab-label">终端</span>
   </button>
-  <button class="activity" type="button" data-view="calc" title="程序员计算器" aria-label="程序员计算器" aria-pressed="false">
+  <button class="activity" type="button" data-view="calc" title="DigCalulator" aria-label="DigCalulator" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7.5h8M8 12h1.5M12 12h1.5M16 12h.5M8 15.5h1.5M12 15.5h1.5M16 15.5h.5M8 19h1.5M12 19h1.5M16 19h.5"/></svg>
-    <span class="ab-label">计算器</span>
+    <span class="ab-label">DigCalulator</span>
   </button>
   <div class="activity-spacer"></div>
   <button class="activity" id="activity-controls" type="button" title="控制面板" aria-label="控制面板">
@@ -172,7 +190,7 @@
 
     <div id="calc-view-panel" class="side-panel hidden">
       <div class="panel-head">
-        <span class="ttl">程序员计算器</span>
+        <span class="ttl">DigCalulator</span>
         <button id="calc-view-float" type="button" title="在浮动窗口中打开">浮动</button>
       </div>
       <div id="calc-view-host" class="calc-view-host"></div>
@@ -464,7 +482,7 @@
         </div>
       </div>
       <div id="remote-list"></div>
-      <div id="remote-empty" class="tree-empty">还没有保存的连接。<br>点击「+ 连接」填写 SSH 主机。连接后会自动部署远端 techwriter-server，提供工作区浏览/编辑与终端能力；server 不可用时回退到 SFTP 浏览/编辑。</div>
+      <div id="remote-empty" class="tree-empty">还没有保存的连接。<br>点击「+ 连接」填写 SSH 主机。连接后会自动部署远端 digwriter-server，提供工作区浏览/编辑与终端能力；server 不可用时回退到 SFTP 浏览/编辑。</div>
       <div id="remote-error" class="remote-error hidden" role="alert"></div>
       <div id="remote-session" class="hidden">
         <div class="remote-session-head">
@@ -549,7 +567,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>TechWriter <em id="app-version">v1.26.0</em></span>
+    <span>DigWriter <em id="app-version">v2.3.0</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
       <section id="ziro-panel" class="side-panel ziro-panel hidden" aria-label="ZiroEDA 设计器">
@@ -709,7 +727,7 @@
   </section>
   <div id="empty-state" class="empty-state">
     <div class="empty-card">
-      <h2>TechWriter</h2>
+      <h2>DigWriter</h2>
       <p>以一个文件夹为工作区，编辑 Markdown，预览 PDF 与图片。选中文字可高亮、记笔记或登记术语，输入 <code>/</code> 调出命令，粘贴截图会自动存入同目录的 <code>assets/</code>。</p>
       <div class="empty-actions">
         <button id="btn-empty-open" class="btn primary" type="button">打开文件夹</button>
@@ -1559,7 +1577,7 @@
           </label>
         </div>
         <label class="settings-check"><input type="checkbox" id="settings-git-autopull"> 打开工作区后自动拉取（仅在干净且仅落后时执行）</label>
-        <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.techwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
+        <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.digwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
       </div>
     </details>
   </div>
@@ -1569,10 +1587,10 @@
   </div>
 </div>
 
-<div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="程序员计算器">
+<div id="calc-modal" class="reg-modal calc-modal hidden" role="dialog" aria-modal="true" aria-label="DigCalulator">
   <div class="calc-head" id="calc-drag-handle" title="拖动移动窗口">
-    <div class="calc-title">程序员计算器
-      <span class="calc-modes" role="tablist" aria-label="计算器模式">
+    <div class="calc-title">DigCalulator
+      <span class="calc-modes" role="tablist" aria-label="DigCalulator模式">
         <button type="button" class="calc-mode active" data-calc-mode="int" role="tab" aria-selected="true">整数</button>
         <button type="button" class="calc-mode" data-calc-mode="float" role="tab" aria-selected="false">浮点</button>
         <button type="button" class="calc-mode" data-calc-mode="fixed" role="tab" aria-selected="false">定点</button>
@@ -1580,7 +1598,7 @@
     </div>
     <div class="calc-actions">
       <button id="calc-copy" class="mini-btn" type="button" title="复制当前结果">复制结果</button>
-      <button id="calc-close" class="settings-close" type="button" aria-label="关闭计算器" title="关闭">×</button>
+      <button id="calc-close" class="settings-close" type="button" aria-label="关闭DigCalulator" title="关闭">×</button>
     </div>
   </div>
   <div class="calc-body">
@@ -1729,7 +1747,7 @@
   </div>
   <div class="help-body">
   <div class="settings-section" id="help-sec-start">
-    <div class="settings-section-title">TechWriter <span id="help-version">v1.26.0</span></div>
+    <div class="settings-section-title">DigWriter <span id="help-version">v2.3.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <!-- ④ 帮助目录：6+1 段锚点（窄窗口自动换行，不横向溢出） -->
@@ -1743,12 +1761,12 @@
     <a href="#help-sec-limits">已知限制</a>
   </nav>
   <div id="donate-editor" class="settings-section donate-in-help">
-    <div class="settings-section-title">支持 TechWriter</div>
+    <div class="settings-section-title">支持 DigWriter</div>
     <div class="donate-hero">
       <div class="donate-hero-copy">
         <div class="donate-kicker">OPEN SOURCE · WEEKLY UPDATE</div>
         <h2>让好工具继续长大</h2>
-        <p>TechWriter 完全免费。没有授权码，没有试用期，也没有功能锁。<br>如果它替我省下了一点时间，就请大肥鱼喝杯咖啡。</p>
+        <p>DigWriter 完全免费。没有授权码，没有试用期，也没有功能锁。<br>如果它替我省下了一点时间，就请大肥鱼喝杯咖啡。</p>
         <div class="donate-token"><span>打赏</span><strong>Token</strong><span>· 金额随意</span></div>
       </div>
       <img class="donate-mascot" src="assets/donate/fatfish.png" alt="大肥鱼">
@@ -1854,7 +1872,7 @@
     <table class="help-table">
       <tr><td>1.28.0 渲染回归</td><td><b>已在 1.28.1 修复</b>：停靠态渲染视图曾因缺少滚动容器导致无法滚动 / 跳转 / 选中后半篇，现由编辑区面板承担滚动根（<code>#workspace overflow:auto</code>）。</td></tr>
       <tr><td>验收口径</td><td>1.28.1 为条件性验收：真机未覆盖项（点击定位、右键菜单、窗口标题等）以发布说明列出的清单为准。</td></tr>
-      <tr><td>窗口标题</td><td>原生窗口标题与 <code>document.title</code> 同源：无文档 <code>TechWriter</code>、有文档 <code>标题 — TechWriter</code>、未保存前缀 <code>*</code>、远程 <code>远程：标题</code>、超 120 字符截断。</td></tr>
+      <tr><td>窗口标题</td><td>原生窗口标题与 <code>document.title</code> 同源：无文档 <code>DigWriter</code>、有文档 <code>标题 — DigWriter</code>、未保存前缀 <code>*</code>、远程 <code>远程：标题</code>、超 120 字符截断。</td></tr>
       <tr><td>本轮不做</td><td>帮助内搜索、主题自定义色、面板预设按钮、终端/AI 快捷入口（见发布说明「不做清单」）。</td></tr>
       <tr><td>反馈</td><td>问题与建议请提到 <a href="https://gitee.com/wymvelyaten/tech-writer">Gitee 仓库 Issues</a>，附版本号与复现步骤。</td></tr>
     </table>

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "TechWriter",
-  "version": "2.2.0",
-  "identifier": "com.techwriter.desk",
+  "productName": "DigWriter",
+  "version": "2.3.0",
+  "identifier": "com.digwriter.desk",
   "build": {
     "frontendDist": "../ui"
   },
@@ -20,47 +20,21 @@
     }
   },
   "bundle": {
-    "active": true,
-    "targets": [
-      "nsis"
-    ],
+    "active": false,
     "icon": [
       "icons/icon.ico"
     ],
     "resources": {
       "resources/billion-context": "billion-context",
       "resources/ai-tools": "ai-tools",
-      "resources/techwriter-server": "techwriter-server",
+      "resources/digwriter-server": "digwriter-server",
       "resources/xserver": "xserver",
-    "resources/xorg": "xorg"
+      "resources/xorg": "xorg"
     },
     "publisher": "wymvelyaten",
     "copyright": "Copyright (C) 2026 wymvelyaten",
     "category": "Productivity",
-    "shortDescription": "Markdown 技术写作工作台",
-    "longDescription": "TechWriter 是面向长篇技术文档的 Markdown 工作台：文档、知识图谱、参考文献、时序图与导出在同一窗口内协作。",
-    "windows": {
-      "webviewInstallMode": {
-        "type": "downloadBootstrapper",
-        "silent": true
-      },
-      "wix": {
-        "language": "zh-CN"
-      },
-      "nsis": {
-        "installMode": "currentUser",
-        "languages": [
-          "SimpChinese",
-          "English"
-        ],
-        "displayLanguageSelector": false,
-        "installerIcon": "icons/icon.ico",
-        "headerImage": "icons/installer-header.bmp",
-        "sidebarImage": "icons/installer-sidebar.bmp",
-        "startMenuFolder": "TechWriter",
-        "compression": "lzma",
-        "template": "nsis/installer.nsi"
-      }
-    }
+    "shortDescription": "面向 FPGA / 数字电路工程师的本地 Markdown 工作台",
+    "longDescription": "DigWriter 是面向 FPGA / 数字电路工程师的本地文档工作台：本地 Markdown 写作、寄存器/时序/电路仿真、PDF 阅读、知识图谱、参考文献与单文件 HTML 交付在同一窗口内协作。"
   }
 }

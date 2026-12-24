@@ -3,7 +3,7 @@ window.SF = window.SF || {};
 window.SF.tableResize = (function () {
   'use strict';
 
-  var STORE_PREFIX = 'techwriter.table-widths:';
+  var STORE_PREFIX = 'digwriter.table-widths:';
   var MIN_COL = 36;
   var dragging = null;
 

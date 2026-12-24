@@ -1,6 +1,6 @@
 /* Global CSL reference library + Pandoc citations.
  *
- * The library itself lives in <workspace>/.techwriter/library.db (Rust side).
+ * The library itself lives in <workspace>/.digwriter/library.db (Rust side).
  * This module is the browser-side boundary:
  *   - loads items through refs_* commands;
  *   - turns [@key] / [@key, p. 12] into citeproc HTML;

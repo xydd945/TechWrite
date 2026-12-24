@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 1.28.0 渲染回归「修复后」门禁 —— 只读、可重复、绑定真实 ui 字节
+/* DigWriter 1.28.0 渲染回归「修复后」门禁 —— 只读、可重复、绑定真实 ui 字节
  *
  * 用途：frontend 完成 PM 实施包（PKG-1 CSS 滚动容器 / PKG-2 scrollRoot / PKG-3 视图入口）后，
  *   由 qa 运行本脚本做「修复前 FAIL → 修复后 PASS」的负/正对照。
@@ -43,7 +43,7 @@ const dockJs = fs.readFileSync(path.join(ui, 'js', 'dock.js'), 'utf8');
 const outlineJs = fs.readFileSync(path.join(ui, 'js', 'outline.js'), 'utf8');
 
 function buildDom(bodyClass, withDockHost) {
-  const dom = new JSDOM(html, { pretendToBeVisual: true, url: 'https://techwriter.invalid/' });
+  const dom = new JSDOM(html, { pretendToBeVisual: true, url: 'https://digwriter.invalid/' });
   const { window } = dom;
   const doc = window.document;
   const style = doc.createElement('style');
@@ -207,7 +207,7 @@ const result = {
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
 
-console.log('== TechWriter 渲染回归 · 修复后门禁（' + (result.pass ? 'PASS' : 'FAIL') + '）==');
+console.log('== DigWriter 渲染回归 · 修复后门禁（' + (result.pass ? 'PASS' : 'FAIL') + '）==');
 checks.forEach((c) => console.log((c.ok ? '  PASS ' : '  FAIL ') + c.id + '  ' + c.desc + '  [' + c.detail + ']'));
 console.log('  bytes: app.css=' + result.source['ui/css/app.css'].slice(0, 12) + '… app.js=' + result.source['ui/js/app.js'].slice(0, 12) + '…');
 console.log('  JSON -> ' + path.relative(root, outPath));

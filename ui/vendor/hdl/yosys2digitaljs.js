@@ -80,7 +80,7 @@ function __sfNormGateFF(a){
 }
 
 
-/* —— Xilinx 原语归一（TechWriter 补丁，见 ui/js/hdl-synth.script.js 的 xc7 配方）——
+/* —— Xilinx 原语归一（DigWriter 补丁，见 ui/js/hdl-synth.script.js 的 xc7 配方）——
  * synth_xilinx 交出来的是 LUT6/FDRE/CARRY4 这些器件，转换器只认通用单元，遇到就
  * 抛 Invalid cell type。这里在转换之前改写 JSON，让图与仿真都还成立：
  *   LUT2..6            → $lut（INIT 真值表原样带走，仿真=查表）

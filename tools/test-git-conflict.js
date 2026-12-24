@@ -169,7 +169,7 @@ function makeRepo() {
   git(dir, ['init', '-b', 'main']);
   git(dir, ['config', 'core.autocrlf', 'false']);
   git(dir, ['config', 'user.email', 'test@example.com']);
-  git(dir, ['config', 'user.name', 'TechWriter Test']);
+  git(dir, ['config', 'user.name', 'DigWriter Test']);
   git(dir, ['config', 'commit.gpgsign', 'false']);
   fs.writeFileSync(path.join(dir, 'file.txt'), 'base\n');
   git(dir, ['add', '-A']);

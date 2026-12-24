@@ -26,7 +26,7 @@ const dom = new JSDOM(
   '<div id="doc-title"></div>' +
   '<span id="doc-path" title="docs/设计说明.md"></span>' +
   '</body></html>',
-  { url: 'https://techwriter.test/doc', runScripts: 'outside-only' }
+  { url: 'https://digwriter.test/doc', runScripts: 'outside-only' }
 );
 const window = dom.window;
 const document = window.document;

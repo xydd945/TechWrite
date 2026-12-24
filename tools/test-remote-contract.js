@@ -103,10 +103,10 @@ test('版本：SERVER_VERSION / remote-server / remote-proto 均为 1.26.0，协
 });
 
 test('spec §5/§8：server 平台二进制名与安装目录/资源路径一致', function () {
-  assert.ok(remoteRs.includes('techwriter-server-windows-x64.exe'), '缺少 Windows server 资源名');
-  assert.ok(remoteRs.includes('techwriter-server-linux-x64'), '缺少 Linux server 资源名');
-  assert.ok(remoteRs.includes('".techwriter-server"'), '缺少远端安装目录 .techwriter-server');
-  assert.ok(remoteRs.includes('"resources"') && remoteRs.includes('"techwriter-server"'), '缺少 src-tauri/resources/techwriter-server 查找路径');
+  assert.ok(remoteRs.includes('digwriter-server-windows-x64.exe'), '缺少 Windows server 资源名');
+  assert.ok(remoteRs.includes('digwriter-server-linux-x64'), '缺少 Linux server 资源名');
+  assert.ok(remoteRs.includes('".digwriter-server"'), '缺少远端安装目录 .digwriter-server');
+  assert.ok(remoteRs.includes('"resources"') && remoteRs.includes('"digwriter-server"'), '缺少 src-tauri/resources/digwriter-server 查找路径');
   assert.ok(/server_start_command[\s\S]{0,400}--stdio/.test(remoteRs), '启动命令缺少 --stdio');
   assert.ok(/hello\.protocol/.test(remoteRs) && /hello\.version/.test(remoteRs), 'hello 校验缺少 protocol/version');
 });

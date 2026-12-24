@@ -1,7 +1,7 @@
-# TechWriter 授权发证台（Python / Tkinter）
+# DigWriter 授权发证台（Python / Tkinter）
 
 厂商侧的离线发证工具。输入用户的机器码，选择授权等级与时长，生成 Ed25519 签名的
-TechWriter 许可证 `.json`，并在同一窗口内校验签名与有效期。
+DigWriter 许可证 `.json`，并在同一窗口内校验签名与有效期。
 
 - **不依赖 WebView、Tauri 或任何第三方 Python 包**，只用标准库 `tkinter` 和 `hashlib`
 - 私钥只在本机读取，不会写入许可证，也不会离开本目录
@@ -15,7 +15,7 @@ TechWriter 许可证 `.json`，并在同一窗口内校验签名与有效期。
 在 `dist` 目录中双击：
 
 ```text
-tools\license-issuer-py\dist\TechWriter-License-Issuer.exe
+tools\license-issuer-py\dist\DigWriter-License-Issuer.exe
 ```
 
 首次启动会在 exe 同目录创建 `runtime\` 解包目录，因此请把 exe 放在**可写目录**
@@ -46,7 +46,7 @@ C:\Python315\pythonw.exe tools\license-issuer-py\license_issuer_gui.pyw
 
 ### 桌面快捷方式
 
-目标填 `dist\TechWriter-License-Issuer.exe`，起始位置填 `dist` 目录；图标直接用 exe。
+目标填 `dist\DigWriter-License-Issuer.exe`，起始位置填 `dist` 目录；图标直接用 exe。
 这样双击即可启动，不会出现命令行窗口。如果仍用源码调试，可把目标改为 `pythonw.exe`、
 参数填 `"<仓库>\tools\license-issuer-py\license_issuer_gui.pyw"`。
 
@@ -61,7 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\license-issuer-py\buil
 脚本用 PyInstaller 生成单文件窗口程序：
 
 ```text
-tools\license-issuer-py\dist\TechWriter-License-Issuer.exe
+tools\license-issuer-py\dist\DigWriter-License-Issuer.exe
 ```
 
 构建参数包含 `--onefile --windowed --runtime-tmpdir "runtime"`。指定相对运行时目录是为了
@@ -69,7 +69,7 @@ tools\license-issuer-py\dist\TechWriter-License-Issuer.exe
 退出后自动清理解包内容。也可用 `sign-local.ps1` 对 exe 做本地签名：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File sign-local.ps1 -Targets "tools\license-issuer-py\dist\TechWriter-License-Issuer.exe"
+powershell -NoProfile -ExecutionPolicy Bypass -File sign-local.ps1 -Targets "tools\license-issuer-py\dist\DigWriter-License-Issuer.exe"
 ```
 
 把 `dist` 目录整体压缩分发即可；`runtime` 是运行期临时目录，不需要预先放入压缩包。
@@ -94,7 +94,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File sign-local.ps1 -Targets "too
 
 ## 私钥查找顺序
 
-1. 环境变量 `TECHWRITER_ISSUER_KEY`
+1. 环境变量 `DIGWRITER_ISSUER_KEY`
 2. `tools/license-issuer/keys/issuer-key.json`（仓库标准位置）
 3. 从 exe/脚本目录向上查找 `keys/issuer-key.json`
 4. 当前目录下的 `issuer-key.json`
@@ -106,7 +106,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File sign-local.ps1 -Targets "too
 
 ## 输出
 
-默认目录：`%USERPROFILE%\Documents\TechWriter-Licenses`；若环境变量被污染，
+默认目录：`%USERPROFILE%\Documents\DigWriter-Licenses`；若环境变量被污染，
 回退到 `HOMEDRIVE` + `HOMEPATH`。文件名：
 
 ```text

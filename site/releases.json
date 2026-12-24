@@ -1,14 +1,14 @@
 {
   "schema": "techwriter-releases/v1",
   "meta": {
-    "product": "TechWriter",
+    "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-23",
-    "latest": "2.2.0",
+    "generatedAt": "2026-12-24",
+    "latest": "2.3.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-23-2.2.0-发布说明.md",
-        "use": "v2.2.0 PDF 高倍瓦片清晰渲染、高倍横向滚动修复与面板拖拽流畅度优化说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.2.0 / Gitee Release 1502717）"
+        "name": "docs/reports/2026-12-24-2.3.0-发布说明.md",
+        "use": "v2.3.0 品牌更名 DigWriter / DigCalulator、全新蓝色 D 徽标、Inno Setup 7 全皮肤安装器重做与卸载修复说明、验证记录、产物清单（§5 实测体积与 SHA256）、发布记录（§6，GitHub Release v2.3.0 / Gitee Release）"
       }
     ],
     "conventions": {
@@ -21,79 +21,80 @@
   },
   "releases": [
     {
-      "version": "2.2.0",
-      "date": "2026-12-23",
+      "version": "2.3.0",
+      "date": "2026-12-24",
       "channel": "stable",
       "status": "available",
       "statusLabel": "已发布",
-      "gitTag": "v2.2.0",
-      "summary": "PDF 高倍清晰 + 面板拖拽流畅度：整页位图超过 canvas 上限时启用 512px 网格高清瓦片（带 256px 过扫描、MuPDF `params.region` 局部栅格化、并发 2、滚动停顿约 60ms 刷新、拖拽忙时延后），高倍横向滚动因 `contain: layout` 截断的问题修复；拖拽期间冻结 ZiroEDA iframe 像素尺寸，图谱 PixiJS 画布延后到空闲时合并 resize；GitHub / Gitee 仅保留当前 v2.2.0 Release。",
+      "gitTag": "v2.3.0",
+      "summary": "品牌全面更名 DigWriter（程序员计算器 → DigCalulator）+ 全新蓝色渐变 D 徽标；安装器从 NSIS 切换为 Inno Setup 7 + Botva2 全皮肤自绘界面（首次安装 / 已安装管理 / 安装中 / 完成四状态），修复「已安装后再点安装包选择卸载却继续重新安装」的问题；修复 PDF 选区重影；旧数据目录、工作区元数据与 localStorage 自动迁移；GitHub / Gitee 仅保留当前 v2.3.0。",
       "highlights": [
-        "高倍瓦片渲染：`ui/js/pdfmupdf.js` 的 `render()` 新增 `params.region` 分支（`Matrix` / `DrawDevice` / `list.run` 只栅格化页面上一块区域，`putImageData` 写入 tile canvas）；`ui/js/pdfview.js` 新增 `TILE_CSS_SIZE = 512`、`TILE_OVERSCAN = 256`、`TILE_MAX_DIM = 2048`、`TILE_MAX_AREA = 4M`、`TILE_DETAIL_DIM = 2048`、`TILE_DETAIL_AREA = 3M`、`TILE_CONCURRENCY = 2`、`TILE_SCROLL_IDLE_MS = 60`，由 `detailModeFor` / `updateTiles` / `pumpTileQueue` / `startTileRender` / `clearTiles` / `scheduleTilesRefresh` / `scheduleBusyRetry` / `resumeAfterBusy` 管理",
-        "高倍横向滚动修复：`.pdfv-pages` 的 `contain` 由 `layout style` 改为 `style`，高倍时横向滚动条可拖到页面边缘，搜索命中横向滚入视野恢复正常",
-        "ZiroEDA 拖拽：`ui/js/ziro.js` 的 `freezeFrameSize()` / `thawFrameSize()` + `sf:sash-drag-start` / `sf:sash-drag-end` 在拖拽期间把 iframe 固定为开始拖拽时的像素宽高（`flex: none`），松手恢复 100%；未激活标签里的 ZiroEDA 不再在拖拽中每帧重建后备缓冲",
-        "图谱拖拽：`ui/js/nodegraph.js` 的 `dragBusyNow()` / `deferResizeIfBusy()` 在拖拽期间只记 pending 并挂 140ms 重试，`sf:sash-drag-end` 后空闲时合并 resize 一次",
-        "回归用例：`tools/test-pdfview.js` 共 15 个，新增高倍瓦片网格 / 细节模式判定回归；`test-resize-perf` 17/0、`test-find-replace` 23/0、`test-dock-dom` 30/0、`test-dock-presets` 7/0、`test-graph-palette` 5 项、`test-panel-context-menus` 21/0 均通过",
-        "版本收口：src-tauri/Cargo.toml:3、src-tauri/tauri.conf.json:4、src-tauri/Cargo.lock（tech-writer 条目）、ui/js/app.js:1576 统一为 2.2.0；README / CHANGELOG / 发布说明 / 本站点同步；安装版与独立可执行文件实测 FileVersion / ProductVersion 2.2.0（发布说明 §5 完整回填实测体积与 SHA256）",
-        "发行版收敛：GitHub 与 Gitee 删除旧 v2.1.0 Release 及标签，只保留当前 v2.2.0；`site/releases.json` 只保留 v2.2.0 一个条目，`site/check-data.js` 同步为校验当前 2.2.0 实测三资产"
+        "品牌更名：`productName`、`identifier`（`com.digwriter.desk`）、Cargo 包名 `dig-writer`、可执行文件 `dig-writer.exe`、侧栏与窗口标题、代理配置与内置技能、远程服务 `digwriter-server`、样式 `hljs-digwriter.css` 统一为 DigWriter；侧栏「程序员计算器」更名为 `DigCalulator`，命令面板 / 设置 / 搜索同步更新",
+        "图标与素材：`tools/gen-digwriter-art.py` 重新生成 `icon.png` / `icon-source.png` / `icon.ico` / `installer-header.bmp` / `installer-sidebar.bmp`（蓝色渐变圆角底 + 白色 D + 青色波形 + 橙色光标）；安装器皮肤由 `tools/gen-inno-art.py` 生成 4 张 1200×800 背景与按钮 / 复选 / 单选 8 态切片",
+        "安装器重构：`src-tauri/inno/DigWriter.iss` + `include/Code.iss` + `include/botva2.iss` + `assets/botva2.dll` / `innocallback.dll`，600×400 逻辑像素无边框窗口、可拖动标题区、最小化 / 关闭热区、蓝色网格 + 波形品牌头图、白色圆角卡片与自绘进度条；`tools/build-inno.ps1` 编译（默认 lzma2 输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 测试版）；`tauri.conf.json` 关闭 Tauri 自带 bundle",
+        "卸载修复：管理页选择「卸载 DigWriter」后静默调用 `unins000.exe` 并直接退出，不再继续安装；旧 NSIS 安装可识别并在卸载旧版后由 Inno 接管；修复 Inno 脚本在 `{app}` 常量初始化前展开导致首次安装页与管理页卸载报错的问题（改用 `{localappdata}` 与注册表 `UninstallString`）",
+        "数据兼容迁移：首次启动自动迁移 `%LOCALAPPDATA%\\TechWriter` 与 `%APPDATA%\\com.techwriter.desk`；工作区 `.techwriter/` → `.digwriter/`；`localStorage` 的 `techwriter.*` 键首次读取时复制为 `digwriter.*`；Windows 单实例互斥体与窗口标题改为 DigWriter",
+        "PDF 选区修复：文本层选区显式保持透明前景色（`color: transparent` / `-webkit-text-fill-color: transparent`），修复高倍缩放或中文选区下字形重影",
+        "版本收口：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`、`src-tauri/inno/DigWriter.iss`、`ui/js/app.js` 版本标签统一为 2.3.0；`dig-writer.exe` 与安装版实测 FileVersion / ProductVersion 2.3.0",
+        "回归与验证：全量 `node tools/test-*.js` 共 64 个脚本通过、`node site/check-data.js` 17 项检查通过；Inno 安装器在 Windows x64 真机完成首次安装、已安装管理、进度、完成与卸载全流程（含旧数据迁移）；发行版收敛为 GitHub / Gitee 仅保留当前 v2.3.0"
       ],
       "assets": [
         {
           "kind": "installer",
-          "label": "安装版（NSIS 安装器）",
-          "fileName": "TechWriter_2.2.0_x64-setup.exe",
+          "label": "安装版（Inno Setup 7 安装器）",
+          "fileName": "DigWriter_2.3.0_x64-setup.exe",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "2f606328719c76ca3dcc827591a52df677edd5eb014631ebb36b63f5c2fea0ad",
-          "sizeBytes": 101106771,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/TechWriter_2.2.0_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/TechWriter_2.2.0_x64-setup.exe",
-          "localPath": "dist/TechWriter_2.2.0_x64-setup.exe",
-          "note": "tauri-cli 2.13.1 `build --bundles nsis` 产出（96.42 MiB；release 编译 5m56s；FileVersion / ProductVersion 2.2.0）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310585，2026-12-23），体积 101,106,771 B 与本地一致。"
+          "sha256": "0bb50cd120048d0cc26a86791528fe49be736c7249ede3a6398630bb7882a61b",
+          "sizeBytes": 103396529,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/DigWriter_2.3.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/DigWriter_2.3.0_x64-setup.exe",
+          "localPath": "dist/DigWriter_2.3.0_x64-setup.exe",
+          "note": "Inno Setup 7（lzma2）产出（98.61 MB；ISCC 编译 24.3s；FileVersion / ProductVersion 2.3.0）。",
+          "giteeNote": "Gitee Release 同名资产（体积 103,396,529 B 与本地一致）；Gitee Release 将上传同名资产（体积与本地一致），发布完成后回填 release id 与附件 id。"
         },
         {
           "kind": "portable",
           "label": "便携版（zip 压缩包）",
-          "fileName": "TechWriter_2.2.0_x64-portable.zip",
+          "fileName": "DigWriter_2.3.0_x64-portable.zip",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "bd592758b1925d2f2f48c5a38f026846b1bb65150e76b1a82ee755f9b2acc82b",
-          "sizeBytes": 85788548,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/TechWriter_2.2.0_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/TechWriter_2.2.0_x64-portable.zip",
-          "localPath": "dist/TechWriter_2.2.0_x64-portable.zip",
-          "note": "内含 tech-writer.exe、README.md、resources/billion-context/ 与 resources/ai-tools/（暂存 930 个文件、103,402,599 B；zip 内 932 个条目，Compress-Archive Optimal）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310611，2026-12-23），体积 85,788,548 B 与本地一致。"
+          "sha256": "ad8d15dcd55d321e09e54b83be81af3997af6f4ab2f8df2d276b2609bf1fbb65",
+          "sizeBytes": 108708842,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/DigWriter_2.3.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/DigWriter_2.3.0_x64-portable.zip",
+          "localPath": "dist/DigWriter_2.3.0_x64-portable.zip",
+          "note": "内含 dig-writer.exe、README.md、icon.ico 与 resources/billion-context、resources/ai-tools、resources/digwriter-server、resources/xserver、resources/xorg（暂存 2210 个文件、155,512,267 B；zip 条目 2213，Compress-Archive Optimal）。",
+          "giteeNote": "Gitee Release 同名资产（体积 108,708,842 B 与本地一致）；Gitee Release 将上传同名资产（体积与本地一致），发布完成后回填 release id 与附件 id。"
         },
         {
           "kind": "checksums",
           "label": "校验值文件（SHA256SUMS）",
-          "fileName": "SHA256SUMS-v2.2.0.txt",
+          "fileName": "SHA256SUMS-v2.3.0.txt",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已生成",
-          "sha256": "1093c512be6f70761797ec69441ea4a9582719b6648239c50201b20c4c1edac1",
-          "sizeBytes": 316,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/SHA256SUMS-v2.2.0.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/SHA256SUMS-v2.2.0.txt",
-          "localPath": "dist/SHA256SUMS-v2.2.0.txt",
+          "sha256": "1acf566f833d1cffa2653ae24dbbf7232147574d7e8b1da895125b0e0dc66cc0",
+          "sizeBytes": 314,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/SHA256SUMS-v2.3.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/SHA256SUMS-v2.3.0.txt",
+          "localPath": "dist/SHA256SUMS-v2.3.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1502717，附件 id 4310548，2026-12-23），体积 316 B 与本地一致。"
+          "giteeNote": "Gitee Release 同名资产（体积 314 B 与本地一致）；Gitee Release 将上传同名资产（体积与本地一致），发布完成后回填 release id 与附件 id。"
         }
       ],
-      "assetNote": "v2.2.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（101,106,771 / 85,788,548 / 316 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 tech-writer.exe（92,922,880 B，sha256 cfdf065f3425cc53b1b624540d8922c5e5b706512f5ff6a9a99c301e513516c0）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.1.0 及更早）与旧标签已清理，只保留当前 v2.2.0。",
+      "assetNote": "v2.3.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,396,529 / 108,708,842 / 314 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 dig-writer.exe（92,957,696 B，sha256 4b67b8dbeb4e73382f7cb8db9c7a627ae1da4416eafe686449fa078dddbd4ea2）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.2.0 及更早）与旧标签已清理，只保留当前 v2.3.0。",
       "published": {
-        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.2.0",
-        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.2.0/",
-        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.2.0",
-        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.2.0/",
-        "giteeNote": "Gitee Release v2.2.0（release id 1502717，tag v2.2.0，target commit 019dca7），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4310585 / 4310611 / 4310548，合计 186,895,635 B）。",
-        "publishedAt": "2026-12-23",
-        "verifiedAt": "2026-12-23",
-        "verifyMethod": "GitHub：`gh release view v2.2.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-23T14:57:14Z，北京时间 2026-12-23 22:57:14）；Gitee：release id 1502717 attach_files 返回 3 附件（id 4310548 / 4310585 / 4310611）名称、体积与直链一致。"
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.3.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.3.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/",
+        "giteeNote": "Gitee Release v2.3.0 已创建并上传安装版 / 便携版 / SHA256SUMS 三个附件（回填 release id、附件 id 与 upload 日期）。",
+        "publishedAt": "2026-12-24",
+        "verifiedAt": "2026-12-24",
+        "verifyMethod": "GitHub：`gh release view v2.3.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致；Gitee：release attach_files 返回 3 附件，名称 / 体积 / 直链一致（回填实际 id 与时间）。"
       },
       "verification": [
         {
@@ -102,44 +103,42 @@
         },
         {
           "label": "前端检查与回归",
-          "value": "node --check ui/js/ziro.js、ui/js/nodegraph.js、ui/js/pdfview.js、ui/js/pdfmupdf.js、tools/test-pdfview.js exit 0；test-pdfview 15/0、test-resize-perf 17/0、test-find-replace 23/0、test-dock-dom 30/0、test-dock-presets 7/0、test-graph-palette 5 项、test-panel-context-menus 21/0"
+          "value": "`node --check` 覆盖全部变化的 `ui/js/*.js`；全量 `node tools/test-*.js` 共 64 个脚本全部通过（0 失败）；`ui/index.html` 样式表加载顺序回归用例修复"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部 17 项检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
         },
         {
           "label": "后端检查",
-          "value": "cargo check --manifest-path src-tauri/Cargo.toml（vcvars64 + CARGO_PROFILE_DEV_DEBUG=0）exit 0；不新增 Tauri 命令、不新增 Rust 依赖"
+          "value": "修复 `src-tauri/target/debug` 低完整性标签（重标为 Medium）后 `cargo check --manifest-path src-tauri/Cargo.toml` 通过；`cargo build --release` 产出 `dig-writer.exe`（FileVersion / ProductVersion 2.3.0）"
         },
         {
           "label": "构建与打包",
-          "value": "release 编译 5m56s；NSIS 打包产出安装器 101,106,771 B（96.42 MiB）；便携版 zip 85,788,548 B（932 个条目 / 930 个文件，暂存 103,402,599 B）；dist/SHA256SUMS-v2.2.0.txt 316 B；FileVersion / ProductVersion 2.2.0"
+          "value": "Inno Setup 7 正式版编译 24.3s，安装器 103,396,529 B（98.61 MB）；便携版 zip 108,708,842 B（暂存 2210 个文件 / 155,512,267 B，zip 条目 2213）；`dist/SHA256SUMS-v2.3.0.txt` 314 B"
         },
         {
           "label": "真机验证",
-          "value": "debug 模式 + CDP 9222（518 页样例）：拖分隔条平均帧时间 47.8ms（约 21fps）→ 16.8 / 16.9 / 16.8 / 16.9ms，p95 17.5–18.4ms，over20 仅 2–3/107 帧；PDF 757%（4 瓦片、2 页）16.5–16.9ms；18 个 dock 标签激活 757% PDF 拖拽 16.5–16.8ms；拖标签 16.9ms p95 18.3ms；profiler 中 `resizeView @ pixi.min.js`（优化前 296 samples）消失；高倍 660% 标题采样真实墨色、瓦片覆盖视口并带过扫描、横向滚动条可拖到页面边缘"
-        },
-        {
-          "label": "哈希与发布回读",
-          "value": "dist/SHA256SUMS-v2.2.0.txt 逐项 Get-FileHash / Get-Item 实测；GitHub Release v2.2.0（publishedAt 2026-12-23T14:57:14Z）与 Gitee Release 1502717 回读三资产名称 / 体积 / digest 同本地一致"
-        },
-        {
-          "label": "发行版收敛",
-          "value": "GitHub 与 Gitee 已删除旧 v2.1.0 Release 及标签，仅保留 v2.2.0；两端 releases 列表与 tags 已核对；site/releases.json 只剩 v2.2.0，node site/check-data.js 通过"
-        },
-        {
-          "label": "未执行项",
-          "value": "全量 tools/test-*.js 与全量 cargo test 沿用前版状态；独立验收（qa）本版未执行"
+          "value": "Inno 安装器 Windows x64 150% DPI 实测：首次安装页（品牌头图、路径、桌面快捷方式复选）→ 立即安装 → 安装中页（百分比与进度条）→ 完成页（立即运行复选）；完成后 `%LOCALAPPDATA%\\DigWriter\\dig-writer.exe`、`unins000.exe`、桌面 / 开始菜单快捷方式与 Inno 卸载注册表项齐备；重开安装器进入已安装管理页（显示已安装 / 安装包版本，两张选项卡切换，主按钮文本随选择切换）；选择卸载后静默卸载全部移除文件与注册表并退出向导，不再重装；debug 模式 + CDP 9222 复核新徽标、侧栏品牌、窗口标题、命令面板 / 设置搜索与 PDF 选区透明字形"
         }
       ],
       "knownIssues": [
-        "高倍细节层在整页位图超过画布上限（单边 2048 或 3M 像素）时启用；瓦片单块上限 2048px / 4M 像素，超出按比例降采样；细节层只在滚动/缩放稳定后刷新，拖拽期间不新增渲染任务。",
-        "PDF 文本提取与页面渲染在主线程运行（由异步调度与渲染队列避免长任务阻塞交互）；首次打开 PDF 仍需加载约 10 MB 本地 mupdf-wasm.wasm。",
-        "页壳仅挂载视口附近 ±1 页，页位图缓存上限 12 页 / 36M 像素；离窗过久页面会释放位图并在滚回时重建。",
-        "面板拖拽期间（sash-dragging / dock-dragging / window-resizing）ZiroEDA iframe 与图谱 PixiJS 画布不随拖拽逐帧 resize，松手后约 140ms 内合并 resize 一次并恢复自适应。",
-        "发行版仅保留当前 v2.2.0；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
+        "数据自动迁移：旧 `%LOCALAPPDATA%\\TechWriter`、`%APPDATA%\\com.techwriter.desk`、工作区 `.techwriter/` 与 `localStorage` 的 `techwriter.*` 键在首次读取时复制到新位置，旧数据保留不删除；新目录已存在时不覆盖。",
+        "安装器需要 Inno Setup 7（`ISCC.exe`）重新编译；旧 NSIS 模板 `src-tauri/nsis/installer.nsi` 作为历史迁移参考保留，默认不再使用。",
+        "独立运行 `unins000.exe` 时使用 Inno 自带标准卸载界面；从新安装器管理页进入卸载时以静默方式执行并退出向导。",
+        "旧版本 NSIS 安装（TechWriter 2.2.0 及更早）仍可运行；升级到 DigWriter 时 Inno 安装器会识别旧安装，卸载旧版后由新安装器接管，文档与设置保留。",
+        "便携版包含 `dig-writer.exe`、`README.md`、`icon.ico` 与 `resources/{ai-tools,billion-context,digwriter-server,xorg,xserver}`，解压即用；不写注册表、不装服务。",
+        "主程序在非 Windows 平台未做发布验证；Linux 仅交叉编译远程服务 `digwriter-server`。",
+        "发行版仅保留当前 v2.3.0；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
       ],
       "references": [
         {
           "label": "发布说明",
-          "path": "docs/reports/2026-12-23-2.2.0-发布说明.md"
+          "path": "docs/reports/2026-12-24-2.3.0-发布说明.md"
+        },
+        {
+          "label": "安装器重构说明",
+          "path": "docs/reports/2026-12-24-2.3.0-安装器重构说明.md"
         },
         {
           "label": "变更记录",

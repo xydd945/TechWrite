@@ -71,7 +71,7 @@ def header():
                 int(w * 0.09), (*CYAN, 200), max(1, SS // 2))
     # 左侧光带
     d.rectangle([0, 0, 3 * SS, h], fill=(*CYAN, 230))
-    d.text((9 * SS, 12 * SS), "TechWriter", font=font("msyhbd.ttc", 15 * SS), fill=WHITE)
+    d.text((9 * SS, 12 * SS), "DigWriter", font=font("msyhbd.ttc", 15 * SS), fill=WHITE)
     d.text((9 * SS, 33 * SS), "FPGA 文档工作台", font=font("msyh.ttc", 9 * SS), fill=DIM)
     return img.resize((150, 57), Image.LANCZOS)
 
@@ -99,8 +99,8 @@ def sidebar():
            fill=(235, 245, 255))
     # 标题
     title = font("msyhbd.ttc", 15 * SS)
-    bb = d.textbbox((0, 0), "TechWriter", font=title)
-    d.text(((w - (bb[2] - bb[0])) / 2, int(h * 0.30)), "TechWriter", font=title, fill=WHITE)
+    bb = d.textbbox((0, 0), "DigWriter", font=title)
+    d.text(((w - (bb[2] - bb[0])) / 2, int(h * 0.30)), "DigWriter", font=title, fill=WHITE)
     sub = font("msyh.ttc", 9 * SS)
     text = "FPGA 文档工作台"
     bb = d.textbbox((0, 0), text, font=sub)

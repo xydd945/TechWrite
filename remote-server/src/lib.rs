@@ -1,4 +1,4 @@
-//! TechWriter Remote-SSH 远端 server 库。
+//! DigWriter Remote-SSH 远端 server 库。
 //!
 //! 通过 SSH exec 通道的 stdio 提供 NDJSON 协议 v1 服务：
 //! `fs.*`、`exec`、`term.*`。**不依赖 tauri**，可交叉编译到

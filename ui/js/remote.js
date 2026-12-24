@@ -1,5 +1,5 @@
 /* Remote-SSH 远端工作区面板。
-   连接后优先走远端 techwriter-server（remote_* 命令）；server 不可用时自动降级为
+   连接后优先走远端 digwriter-server（remote_* 命令）；server 不可用时自动降级为
    现有 SFTP（ssh_*）浏览/编辑，下载/上传始终沿用 SFTP。 */
 window.SF = window.SF || {};
 window.SF.remote = (function () {
@@ -383,7 +383,7 @@ window.SF.remote = (function () {
       }
       els.status.innerHTML =
         '<span class="rs-badge">Remote-SSH</span>' +
-        '<span class="rs-text" title="远端 techwriter-server">server v' + esc(conn.serverVersion || '?') +
+        '<span class="rs-text" title="远端 digwriter-server">server v' + esc(conn.serverVersion || '?') +
         ' · ' + esc(conn.platform || '?') + '/' + esc(conn.arch || '?') +
         ' · 工作区 ' + esc(conn.home || '') + esc(x11Text) +
         (x11Title ? '（' + esc(x11Title) + '）' : '') + '</span>';

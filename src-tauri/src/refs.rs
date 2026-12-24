@@ -21,11 +21,11 @@ fn now_ms() -> u64 {
 }
 
 fn db_path(workspace: &Path) -> PathBuf {
-    workspace.join(".techwriter").join("library.db")
+    workspace.join(".digwriter").join("library.db")
 }
 
 fn open(workspace: &Path) -> Result<Connection, String> {
-    let dir = workspace.join(".techwriter");
+    let dir = workspace.join(".digwriter");
     fs::create_dir_all(&dir).map_err(|e| format!("无法创建文献库目录: {e}"))?;
     let path = db_path(workspace);
     let conn = Connection::open(&path).map_err(|e| format!("无法打开文献库: {e}"))?;
@@ -426,7 +426,7 @@ fn collect_sidecars(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if matches!(name.as_str(), ".techwriter" | "node_modules" | "target" | "dist" | "__pycache__") {
+            if matches!(name.as_str(), ".digwriter" | "node_modules" | "target" | "dist" | "__pycache__") {
                 continue;
             }
             collect_sidecars(&path, out);
@@ -700,7 +700,7 @@ fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
-            if matches!(name.as_str(), ".techwriter" | "node_modules" | "target" | "dist" | "build" | "__pycache__" | ".git") {
+            if matches!(name.as_str(), ".digwriter" | "node_modules" | "target" | "dist" | "build" | "__pycache__" | ".git") {
                 continue;
             }
             collect_markdown(&path, out);

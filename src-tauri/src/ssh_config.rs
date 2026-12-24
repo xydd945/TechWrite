@@ -26,8 +26,8 @@ pub const END: &str = "# <<< techwrite x11 <<<";
 fn managed_block() -> String {
     format!(
         "{BEGIN}\n\
-         # 由 TechWrite 维护：让普通 ssh 自动转发 X11（Windows 无 xauth，只能 trusted 模式）。\n\
-         # 不需要时整块删掉即可；启动前设 TECHWRITE_NO_SSH_CONFIG=1 可让 TechWrite 不再写它。\n\
+         # 由 DigWrite 维护：让普通 ssh 自动转发 X11（Windows 无 xauth，只能 trusted 模式）。\n\
+         # 不需要时整块删掉即可；启动前设 DIGWRITE_NO_SSH_CONFIG=1 可让 DigWrite 不再写它。\n\
          Host *\n\
          \x20   ForwardX11 yes\n\
          \x20   ForwardX11Trusted yes\n\
@@ -114,9 +114,9 @@ fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
 /// 确保托管块就位。
 ///
 /// 返回 `Ok(true)` = 这次真的写了盘；`Ok(false)` = 本来就就绪 / 被环境变量关掉。
-/// 关掉开关：`TECHWRITE_NO_SSH_CONFIG=1`。
+/// 关掉开关：`DIGWRITE_NO_SSH_CONFIG=1`。
 pub fn ensure() -> Result<bool, String> {
-    if std::env::var_os("TECHWRITE_NO_SSH_CONFIG").is_some() {
+    if std::env::var_os("DIGWRITE_NO_SSH_CONFIG").is_some() {
         return Ok(false);
     }
     let path = config_path().ok_or_else(|| "找不到用户目录（USERPROFILE / HOME 都为空）".to_string())?;

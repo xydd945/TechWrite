@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TechWriter · KiCad 工程读取器
+"""DigWriter · KiCad 工程读取器
 
 把 .kicad_sch / .kicad_pcb / .kicad_pro / .kicad_sym / .kicad_mod / .net
 解析成模型能直接读的摘要。只用标准库，随应用打包。

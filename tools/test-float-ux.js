@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 浮动窗视觉与 UX 验收（t22）—— 规格 D.1.1–D.1.10
+/* DigWriter 浮动窗视觉与 UX 验收（t22）—— 规格 D.1.1–D.1.10
  * 规格：docs/reports/2026-12-08-浮动窗视觉与UX修复规格.md §D.1（可计算项）
  * 用法：NODE_PATH=.tools/node_modules node tools/test-float-ux.js
  * 输出：.tmp-build/qa/float-ux-verify.json；退出码 0=必检全 PASS（SKIP 单列）
@@ -135,7 +135,7 @@ ck('D1.10b', '阴影预算注释为「浮动卡片 ≤16px / 其余 ≤8px」',
 
   const f1 = await floatOne('参考');
   const f2 = await floatOne('终端');
-  const f3 = await floatOne('计算器');
+  const f3 = await floatOne('DigCalulator');
   dyn.floats = [f1, f2, f3];
   const pos = dyn.floats.map((f) => f.position).filter(Boolean);
   ck('D1.2b', 'jsdom（mock 1200×760）：前 3 个浮窗相邻 x/y 差 =32（层叠步长生效）',

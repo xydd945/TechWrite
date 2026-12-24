@@ -18,7 +18,7 @@ use crate::dispatch::{self, ServerState};
 
 /// 打印到 stderr 的日志（stdout 是协议通道，绝不能污染）。
 pub fn log_err(message: &str) {
-    eprintln!("[techwriter-server] {message}");
+    eprintln!("[digwriter-server] {message}");
 }
 
 /// 出站消息通道的载荷。
@@ -95,7 +95,7 @@ fn stdout_writer(rx: mpsc::Receiver<OutMsg>) {
     }
 }
 
-/// `techwriter-server --stdio` 的主循环；返回进程退出码。
+/// `digwriter-server --stdio` 的主循环；返回进程退出码。
 pub fn run_stdio() -> i32 {
     let (tx, rx) = mpsc::channel();
     let writer = match std::thread::Builder::new()

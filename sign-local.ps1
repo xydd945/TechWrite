@@ -1,4 +1,4 @@
-# TechWriter local code signing.
+# DigWriter local code signing.
 # Creates a self-signed code-signing certificate once, trusts it for the current
 # user, then signs the built executable(s). A CA-issued certificate is still
 # required to avoid SmartScreen warnings on other machines.
@@ -10,10 +10,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $signDir = Join-Path $root 'src-tauri\target\signing'
-$pfxPath = Join-Path $signDir 'tech-writer-local.pfx'
-$cerPath = Join-Path $signDir 'tech-writer-local.cer'
+$pfxPath = Join-Path $signDir 'dig-writer-local.pfx'
+$cerPath = Join-Path $signDir 'dig-writer-local.cer'
 $passwordPath = Join-Path $signDir 'password.txt'
-$subject = 'CN=TechWriter (Local)'
+$subject = 'CN=DigWriter (Local)'
 
 New-Item -ItemType Directory -Force -Path $signDir | Out-Null
 
@@ -99,8 +99,8 @@ $signtool = Find-SignTool
 
 if (-not $Targets -or $Targets.Count -eq 0) {
     $Targets = @(
-        (Join-Path $root 'src-tauri\target\debug\tech-writer.exe'),
-        (Join-Path $root 'src-tauri\target\release\tech-writer.exe')
+        (Join-Path $root 'src-tauri\target\debug\dig-writer.exe'),
+        (Join-Path $root 'src-tauri\target\release\dig-writer.exe')
     )
 }
 

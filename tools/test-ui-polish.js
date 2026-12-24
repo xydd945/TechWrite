@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter UI 打磨验收 ①–⑤（真实 ui 全脚本 jsdom + 静态 CSS/源码断言）
+/* DigWriter UI 打磨验收 ①–⑤（真实 ui 全脚本 jsdom + 静态 CSS/源码断言）
  * 规格：docs/reports/2026-12-07-UI打磨5项需求规格.md §A.1–§A.5 / §F.2.4
  * 用法：NODE_PATH=.tools/node_modules node tools/test-ui-polish.js
  * 输出：.tmp-build/qa/ui-polish-verify.json；退出码 0=全 PASS（偏差项单列）
@@ -332,7 +332,7 @@ ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 
     JSON.stringify(dynamic.wheelRouting));
 
   /* 浮动框：先激活一个可浮动面板（编辑区 noFloatEntry），再点工具条「浮动」 */
-  const floatTab = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab')).filter((t) => /参考|终端|计算器|AI 助手/.test(t.textContent || ''))[0];
+  const floatTab = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab')).filter((t) => /参考|终端|DigCalulator|AI 助手/.test(t.textContent || ''))[0];
   if (floatTab) { app.click(floatTab); await app.sleep(500); }
   const floatBtn = doc.getElementById('dock-float');
   app.click(floatBtn);

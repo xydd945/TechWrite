@@ -1,4 +1,4 @@
-"""TechWriter 授权发证台（Python / Tkinter 原生界面）。
+"""DigWriter 授权发证台（Python / Tkinter 原生界面）。
 
 不依赖 WebView2、Tauri 或第三方 Python 包；签名核心在 license_core.py。
 """
@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import license_core as core
 
-APP_TITLE = "TechWriter 授权发证台"
+APP_TITLE = "DigWriter 授权发证台"
 APP_VERSION = "1.0.0"
 FONT = "Microsoft YaHei UI"
 BG = "#f4f0e8"
@@ -140,7 +140,7 @@ class LicenseIssuerApp:
 
     def _build_ui(self) -> None:
         self.root.title(f"{APP_TITLE} · {APP_VERSION}")
-        icon = _resource_path("assets/techwriter.ico")
+        icon = _resource_path("assets/digwriter.ico")
         if icon.is_file():
             try:
                 self.root.iconbitmap(default=str(icon))
@@ -171,7 +171,7 @@ class LicenseIssuerApp:
 
     def _build_form(self, parent: tk.Frame) -> None:
         self._section_title(parent, "01 · ISSUE", "签发许可证",
-                            "输入用户机器码，选择授权等级与时长；许可证导入 TechWriter 后生效。")
+                            "输入用户机器码，选择授权等级与时长；许可证导入 DigWriter 后生效。")
 
         _text(parent, "机器码", size=9, color=TEXT_SOFT, bold=True).pack(anchor="w", pady=(4, 3))
         machine_row = tk.Frame(parent, bg=CARD)

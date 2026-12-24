@@ -2,6 +2,15 @@
 
 本目录存放本地开发与回归用的脚本，不参与应用运行时分发。
 
+## 构建与发布脚本
+
+| 脚本 | 用途 |
+| --- | --- |
+| `build-inno.ps1` | 用 Inno Setup 7（ISCC）编译 `src-tauri/inno/DigWriter.iss`；默认 lzma2 正式版输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 压缩版到 `.tmp-build/`（快速验证）。自动校验 `Cargo.toml` 与 `DigWriter.iss` 版本号一致 |
+| `gen-inno-art.py` | 生成安装器皮肤素材（`src-tauri/inno/assets/`：4 张 1200×800 背景、按钮/复选/单选 8 态切片、进度条切片） |
+| `gen-digwriter-art.py` | 生成品牌图标与新图标预览（`src-tauri/icons/icon*.png/ico`、旧安装器位图） |
+| `gen-installer-art.py` / `gen-installer-art-office.py` | 历史 NSIS 安装器素材生成脚本（已由 Inno 皮肤取代，仅存档） |
+
 ## 测试脚本
 
 | 脚本 | 覆盖内容 | 用例数 |
@@ -13,7 +22,7 @@
 | `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
 | `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
 | `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 7 |
-| `test-calc.js` | 内置程序员计算器：整数/浮点/定点三模式切换、IEEE-754 编解码、Q8.8 双向换算、定点位网格整数/小数分组、转换误差、拖动（jsdom） | 7 |
+| `test-calc.js` | 内置DigCalulator：整数/浮点/定点三模式切换、IEEE-754 编解码、Q8.8 双向换算、定点位网格整数/小数分组、转换误差、拖动（jsdom） | 7 |
 | `test-outline-number.js` | 大纲自动编号：章节层级、跳过 H1、附录、源码手动编号剥离、装饰箭头剥离、导出回退（jsdom） | 7 |
 | `test-settings-panel.js` | 设置面板结构：分区归属、用户与 Git 控件位置、ID 唯一、静态引用与保存/打开接线（jsdom） | 6 |
 | `test-preview-collapse.js` | 渲染视图标题层级折叠：嵌套 section、单节切换、全部折叠/展开、重渲染恢复（jsdom） | 6 |

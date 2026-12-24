@@ -1,4 +1,4 @@
-﻿# TechWriter 闈欐€佸洖褰掑叏閲忚窇鎵癸紙tools/test-*.js锛?0 濂楋紱鍙浜у搧浠ｇ爜锛?#
+﻿# DigWriter 闈欐€佸洖褰掑叏閲忚窇鎵癸紙tools/test-*.js锛?0 濂楋紱鍙浜у搧浠ｇ爜锛?#
 # 鐢ㄩ€旓細qa 鍦ㄦ瘡娆′慨澶嶅悗璺戜竴閬嶏紝杈撳嚭姣忓 PASS/FAIL/瓒呮椂锛涗綔涓恒€屼笉鐮村潖鏃㈡湁琛屼负銆嶇殑闈欐€侀棬绂併€?# 璇存槑锛?#   - 涓嶉渶瑕?WebView2 / 缃戠粶锛堜釜鍒敤渚嬭嚜甯﹀亣 Tauri 鍚庣鎴栨湰鍦?server锛涜嫢鍥犵幆澧冨け璐ヤ細鏄惧紡鏍囨敞锛夈€?#   - 鏈剼鏈彧鍐?.tmp-build/qa/regression/ 涓嬬殑鏃ュ織涓?JSON锛涗笉鏀逛换浣曚骇鍝佹枃浠躲€?#   - 鐢ㄦ硶锛堜粨搴撴牴鐩綍锛夛細pwsh -ExecutionPolicy Bypass -File tools\run-static-regression.ps1
 param(
   [int]$TimeoutSec = 120,

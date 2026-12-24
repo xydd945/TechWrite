@@ -16,7 +16,7 @@ const { JSDOM } = require('jsdom');
 
 const root = path.resolve(__dirname, '..');
 const dom = new JSDOM('<!doctype html><html><body><div id="doc"></div></body></html>', {
-  url: 'https://techwriter.test/doc',
+  url: 'https://digwriter.test/doc',
   runScripts: 'outside-only'
 });
 const window = dom.window;

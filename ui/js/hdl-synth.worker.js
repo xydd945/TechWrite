@@ -1,4 +1,4 @@
-/* TechWriter · HDL 综合 Worker
+/* DigWriter · HDL 综合 Worker
  *
  * 把「Verilog 源码 → DigitalJS 网表」整条链放在 worker 里跑，主线程只负责画。
  * 综合配方（哪几个 pass、为什么）与日志解析在 hdl-synth.script.js，这里只做

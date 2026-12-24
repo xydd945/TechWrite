@@ -1,4 +1,4 @@
-//! TechWriter 授权发证工具（离线 Ed25519 许可证签发端）。
+//! DigWriter 授权发证工具（离线 Ed25519 许可证签发端）。
 //!
 //! 与 App 端 `src-tauri/src/license.rs` 的校验逻辑一一对应：
 //! - 许可文件格式：`{ "payload": base64(payload JSON), "signature": base64(Ed25519 签名) }`
@@ -184,7 +184,7 @@ fn normalize_machine(code: &str) -> Result<String, String> {
 /* ---------- 密钥文件 ---------- */
 
 fn default_key_path() -> PathBuf {
-    if let Ok(custom) = std::env::var("TECHWRITER_ISSUER_KEY") {
+    if let Ok(custom) = std::env::var("DIGWRITER_ISSUER_KEY") {
         if !custom.trim().is_empty() {
             return PathBuf::from(custom);
         }
@@ -350,7 +350,7 @@ fn ask(prompt: &str, default: Option<&str>) -> String {
 
 fn banner() {
     println!("╔══════════════════════════════════════════════════╗");
-    println!("║   TechWriter 授权发证工具（离线 Ed25519 许可证）  ║");
+    println!("║   DigWriter 授权发证工具（离线 Ed25519 许可证）  ║");
     println!("╚══════════════════════════════════════════════════╝");
 }
 

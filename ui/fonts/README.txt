@@ -1,4 +1,4 @@
-TechWriter 内置 Linux 字体（v1.32.6）
+DigWriter 内置 Linux 字体（v1.32.6）
 ==========================================
 
 DejaVuSans.ttf / DejaVuSerif.ttf / DejaVuSansMono.ttf

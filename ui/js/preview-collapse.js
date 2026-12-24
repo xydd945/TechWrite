@@ -1,4 +1,4 @@
-/* TechWriter — 渲染视图按标题层级折叠。
+/* DigWriter — 渲染视图按标题层级折叠。
  *
  * 把 #preview 的直接子标题及其后续内容包成：
  *   <section class="sf-collapse" data-level="2">

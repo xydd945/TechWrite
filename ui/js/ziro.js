@@ -1,4 +1,4 @@
-/* TechWriter · ZiroEDA Designer 面板
+/* DigWriter · ZiroEDA Designer 面板
  *
  * ZiroEDA 是浏览器里的 KiCad 10（原理图 + PCB，TypeScript 移植，GPL-3.0），
  * 站点没有 X-Frame-Options / CSP，可以直接嵌进侧栏面板。
@@ -79,7 +79,7 @@ window.SF.ziro = (function () {
     lastStrippedDoc = doc;
 
     var style = doc.createElement('style');
-    style.setAttribute('data-techwriter', 'strip-chat');
+    style.setAttribute('data-digwriter', 'strip-chat');
     style.textContent = '.ze-chat-handle,.ze-chat-close,.ze-chat-frame{display:none!important}';
     (doc.head || doc.documentElement).appendChild(style);
 

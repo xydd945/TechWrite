@@ -1,4 +1,4 @@
-/* TechWriter — MuPDF (WASM) 自绘 PDF 查看器。
+/* DigWriter — MuPDF (WASM) 自绘 PDF 查看器。
  *
  * 为什么不用 Chromium 内嵌 <iframe> 阅读器：Tauri 的 asset 协议不提供 Range
  * 响应，内嵌阅读器会白屏；而且 iframe 内部不可编程，应用里的查找组件拿不到

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 停靠面板卡片化验收（t30）：面板之间 12px 间隔 + 12px 圆角
+/* DigWriter 停靠面板卡片化验收（t30）：面板之间 12px 间隔 + 12px 圆角
  * 规格：本轮用户要求「停靠的窗口之间的间隔和圆角」
  * 用法：NODE_PATH=.tmp-build/qa/node_modules node tools/test-dock-cards.js
  * 输出：.tmp-build/qa/dock-cards-verify.json；退出码 0=全 PASS

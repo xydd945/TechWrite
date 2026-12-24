@@ -56,7 +56,7 @@ window.SF = window.SF || {};
         { id: 'save-layout', label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
         { id: 'my-layouts', label: '我的布局', sub: customLayoutItems },
         { sep: true },
-        { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / 计算器面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
+        { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / DigCalulator面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
       ]
     },
     {

@@ -6,10 +6,10 @@
  * 原作者：DicSo92；许可证：AGPL-3.0（见 licenses/SandboxScience-AGPL-3.0.txt）
  *
  * 保留原项目的力核 getForce 与 3×3 邻域网格思路，去掉 Vue 组件、GPU 与
- * 粒子生命周期相关的部分。TechWriter 的节点、边、锚点与积分策略在
+ * 粒子生命周期相关的部分。DigWriter 的节点、边、锚点与积分策略在
  * ui/js/nodegraph.js 的 field* 函数里。
  *
- * 本文件作为 TechWriter 的一部分按 AGPL-3.0 发布。
+ * 本文件作为 DigWriter 的一部分按 AGPL-3.0 发布。
  */
 (function () {
   'use strict';

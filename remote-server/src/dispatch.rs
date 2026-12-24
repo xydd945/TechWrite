@@ -238,7 +238,7 @@ mod tests {
             .map(|duration| duration.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "techwriter-dispatch-{}-{nanos}",
+            "digwriter-dispatch-{}-{nanos}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).expect("创建临时目录");

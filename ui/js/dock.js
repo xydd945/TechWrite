@@ -1,4 +1,4 @@
-/* TechWriter 停靠布局（1.27 重构；dockview-core 8.11.1 / MIT，本地 vendor，离线）
+/* DigWriter 停靠布局（1.27 重构；dockview-core 8.11.1 / MIT，本地 vendor，离线）
  *
  * 设计要点（对应 docs/reports/2026-12-07-停靠布局重构需求规格.md 的 H1-H8）：
  *   1) 常驻渲染：createDockview({defaultRenderer:'always'})，dockview 把每个面板的内容留在
@@ -65,7 +65,7 @@ window.SF.dock = (function () {
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
-    { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true, note: true },
+    { id: 'calc', title: 'DigCalulator', node: 'calc-modal', group: 'tools', floatable: true, note: true },
     { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
     { id: 'hdl', title: 'HDL View', node: 'hdl-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
@@ -351,7 +351,7 @@ window.SF.dock = (function () {
     var note = document.createElement('div');
     note.className = 'dock-pane-note hidden';
     var text = document.createElement('span');
-    text.textContent = '计算器已关闭';
+    text.textContent = 'DigCalulator已关闭';
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'dock-pane-note-btn';

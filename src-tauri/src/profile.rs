@@ -170,7 +170,7 @@ pub fn profile_set(
     state.save(profile)
 }
 
-/// Merge this profile into the repository's shared `.techwriter/users.json`.
+/// Merge this profile into the repository's shared `.digwriter/users.json`.
 /// The shared registry deliberately contains no email address.
 #[tauri::command]
 pub fn profile_publish(
@@ -184,8 +184,8 @@ pub fn profile_publish(
     }
     profile.repair();
     let workspace = canonical_workspace(&app)?;
-    let dir = workspace.join(".techwriter");
-    fs::create_dir_all(&dir).map_err(|e| format!("无法创建 .techwriter 目录: {e}"))?;
+    let dir = workspace.join(".digwriter");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建 .digwriter 目录: {e}"))?;
     let path = dir.join("users.json");
     let mut root: Value = if path.exists() {
         let text = fs::read_to_string(&path).map_err(|e| format!("读取 users.json 失败: {e}"))?;
@@ -216,7 +216,7 @@ pub fn profile_publish(
 #[tauri::command]
 pub fn profile_users(app: State<'_, AppState>) -> Result<Value, String> {
     let workspace = canonical_workspace(&app)?;
-    let path = workspace.join(".techwriter").join("users.json");
+    let path = workspace.join(".digwriter").join("users.json");
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
     }

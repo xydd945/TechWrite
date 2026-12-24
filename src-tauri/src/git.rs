@@ -1,6 +1,6 @@
 //! Small, explicit wrapper around the system `git` executable.
 //!
-//! TechWriter deliberately does not link libgit2: the user's Git installation
+//! DigWriter deliberately does not link libgit2: the user's Git installation
 //! owns credentials, hooks, filters and configuration. Every command runs with
 //! `-C <repo>` and non-interactive environment variables.
 
@@ -1340,7 +1340,7 @@ mod tests {
     fn clean_relative_accepts_workspace_paths() {
         assert_eq!(clean_relative("docs/readme.md").unwrap(), "docs/readme.md");
         assert_eq!(clean_relative("src\\main.rs").unwrap(), "src/main.rs");
-        assert_eq!(clean_relative(".techwriter/users.json").unwrap(), ".techwriter/users.json");
+        assert_eq!(clean_relative(".digwriter/users.json").unwrap(), ".digwriter/users.json");
     }
 
     #[test]

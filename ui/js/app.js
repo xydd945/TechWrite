@@ -1,4 +1,4 @@
-/* TechWriter application wiring. */
+/* DigWriter application wiring. */
 (function () {
   'use strict';
 
@@ -455,7 +455,7 @@
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
   var SIDE_LABEL = {
     files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: '计算器', ziro: 'ZiroEDA', hdl: 'HDL View', control: '控制'
+    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: 'DigCalulator', ziro: 'ZiroEDA', hdl: 'HDL View', control: '控制'
   };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
@@ -562,7 +562,7 @@
   var savedDocText = '';
 
   var SAMPLE = [
-    '# TechWriter',
+    '# DigWriter',
     '',
     '**Rust + Tauri 本地 Markdown 工作区编辑器**',
     '',
@@ -588,7 +588,7 @@
     '',
     '```rust',
     'fn main() {',
-    '    println!("TechWriter");',
+    '    println!("DigWriter");',
     '}',
     '```',
     '',
@@ -822,8 +822,8 @@
     if (select) select.value = rightView;
     document.body.classList.toggle('sb-hidden', sidebarHidden);
   }
-  /* 计算器：切到「计算器」视图时把浮动弹窗收进侧栏（同一 DOM，状态不丢）；
-     切走时放回 body 并隐藏，浮动入口（控制面板的「程序员计算器…」）不受影响。 */
+  /* DigCalulator：切到「DigCalulator」视图时把浮动弹窗收进侧栏（同一 DOM，状态不丢）；
+     切走时放回 body 并隐藏，浮动入口（控制面板的「DigCalulator…」）不受影响。 */
   function syncCalcPanel() {
     var modal = document.getElementById('calc-modal');
     var host = document.getElementById('calc-view-host');
@@ -1271,9 +1271,9 @@
   var docTitleLast = '';
   function titleFor(label) {
     var text = String(label == null ? '' : label).trim();
-    if (!text) return 'TechWriter';
+    if (!text) return 'DigWriter';
     if (text.length > 120) text = text.slice(0, 119) + '…';
-    return (dirty ? '*' : '') + text + ' — TechWriter';
+    return (dirty ? '*' : '') + text + ' — DigWriter';
   }
   function flushDocTitle() {
     /* 保存完成后立即同步原生标题（不等待 200ms 去抖），保证窗口标题与 document.title 同帧一致 */
@@ -1496,7 +1496,7 @@
       return deltaY > 0 ? -0.1 : 0.1;
     }
     function tableZoomStorageKey() {
-      return 'techwriter.table-zoom:' + ((current && current.path) || '');
+      return 'digwriter.table-zoom:' + ((current && current.path) || '');
     }
     /* 会话内兜底：localStorage 写入失败/被清理时，表格放大比例仍能在本次会话里保持；
        否则下一次 applyTableZooms（滚动等引起的重绘）会把刚放大的表格恢复成 100%。 */
@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v2.2.0';
+  var appVersionLabel = 'v2.3.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -1875,7 +1875,7 @@
     current = {
       path: '',
       dir: '',
-      title: 'TechWriter 预览',
+      title: 'DigWriter 预览',
       md: SAMPLE,
       savedMd: SAMPLE,
       kind: 'md'
@@ -7220,7 +7220,7 @@
     regEditor.addEventListener('change', updateRegFieldRanges);
     bindRegFieldDrag();
     if (SF.regmap.bindHover) SF.regmap.bindHover();
-    /* 弹窗的 Esc 放在 window 捕获阶段：计算器 / 查找条 / 标签菜单等 document 捕获监听
+    /* 弹窗的 Esc 放在 window 捕获阶段：DigCalulator / 查找条 / 标签菜单等 document 捕获监听
        会先吞掉 Esc，导致设置、新建文件等 app 弹窗按 Esc 关不掉。弹窗永远在最上层，
        所以这里优先处理并阻断后续监听。 */
     window.addEventListener('keydown', function (event) {
@@ -14948,10 +14948,10 @@
     ])];
   }
   function ctxCalcContextGroups() {
-    return [ctxGroup('计算器', [
+    return [ctxGroup('DigCalulator', [
       ctxItem('复制结果', function () {
         if (SF.calc && SF.calc.copyResult) SF.calc.copyResult();
-        else SF.toast('计算器未就绪');
+        else SF.toast('DigCalulator未就绪');
       }, { id: 'calc.copy', icon: '⧉', hint: '复制当前结果（当前进制）' }),
       ctxItem('整数模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('int'); }, { id: 'calc.mode-int', icon: '⌗', rank: 2 }),
       ctxItem('浮点模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('float'); }, { id: 'calc.mode-float', icon: '≈', rank: 2 }),
@@ -14959,7 +14959,7 @@
       ctxItem('重置窗口位置', function () {
         if (SF.calc && SF.calc.resetPosition) SF.calc.resetPosition();
       }, { id: 'calc.reset-position', icon: '⌖', rank: 3 }),
-      ctxItem('关闭计算器', function () { if (SF.calc && SF.calc.close) SF.calc.close(); }, { id: 'calc.close', icon: '×', danger: true, rank: 3 })
+      ctxItem('关闭DigCalulator', function () { if (SF.calc && SF.calc.close) SF.calc.close(); }, { id: 'calc.close', icon: '×', danger: true, rank: 3 })
     ])];
   }
   function ctxGitContextGroups() {

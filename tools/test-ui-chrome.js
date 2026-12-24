@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter UI 打磨验收 ⑥：取消 #appbar / 单行 40px titlebar / 文件信息进窗口标题
+/* DigWriter UI 打磨验收 ⑥：取消 #appbar / 单行 40px titlebar / 文件信息进窗口标题
  * 规格：docs/reports/2026-12-07-UI打磨5项需求规格.md §A.6 / §F.2.8
  * 用法：NODE_PATH=.tools/node_modules node tools/test-ui-chrome.js
  * 输出：.tmp-build/qa/ui-chrome-verify.json；退出码 0=全 PASS（偏差项单列）
@@ -84,8 +84,8 @@ ck('⑥.9', 'dock.js DOCK_TOP = 40（与 --chrome-h 同源注释）',
 
 /* ---------- 静态：标题实现 ---------- */
 ck('⑥.10', 'setDocTitle/titleFor：5 格式（无文档/有文档/未保存 */远程：/120 截断）',
-  /function titleFor\(label\)/.test(APPJS) && /return 'TechWriter';/.test(APPJS) &&
-  /\(dirty \? '\*' : ''\)/.test(APPJS) && /— TechWriter/.test(APPJS) && /text\.length > 120/.test(APPJS) &&
+  /function titleFor\(label\)/.test(APPJS) && /return 'DigWriter';/.test(APPJS) &&
+  /\(dirty \? '\*' : ''\)/.test(APPJS) && /— DigWriter/.test(APPJS) && /text\.length > 120/.test(APPJS) &&
   /setDocTitle\('远程：'/.test(APPJS), '');
 ck('⑥.11', '直接 document.title= 赋值仅 1 处（在 setDocTitle 内，7 处旧赋值已清零）',
   (APPJS.match(/document\.title\s*=/g) || []).length === 1, 'count=' + (APPJS.match(/document\.title\s*=/g) || []).length);
@@ -156,11 +156,11 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
   await app.sleep(700);
   const titleOpen = doc.title;
   const docTitleText = (doc.getElementById('doc-title') || {}).textContent;
-  ck('⑥.19', '打开文档后 document.title = "<标题> — TechWriter" 且与 #doc-title 同源',
-    /— TechWriter$/.test(titleOpen) && String(titleOpen).indexOf(String(docTitleText).trim()) >= 0,
+  ck('⑥.19', '打开文档后 document.title = "<标题> — DigWriter" 且与 #doc-title 同源',
+    /— DigWriter$/.test(titleOpen) && String(titleOpen).indexOf(String(docTitleText).trim()) >= 0,
     JSON.stringify({ titleOpen, docTitleText }));
 
-  /* QF-1 三态（pm 裁决口径）：a.md — TechWriter → *a.md — TechWriter（编辑后）→ a.md — TechWriter（保存后）
+  /* QF-1 三态（pm 裁决口径）：a.md — DigWriter → *a.md — DigWriter（编辑后）→ a.md — DigWriter（保存后）
      注意：输入后 app 会 scheduleSave 自动保存，因此 dirty 态必须同步取样（setDocTitle 同步更新 document.title）。 */
   const docEl = doc.getElementById('doc');
   const label = String(docTitleText || '').trim();
@@ -178,12 +178,12 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
     saveStatusAtDirty, saveStatusSaved: saveStatusSaved.textContent,
     setTitleCalls: app.setTitleCalls.slice(-6)
   };
-  const t1 = label + ' — TechWriter';
-  ck('⑥.20a', '三态①：打开文档标题 = "<标题> — TechWriter"', titleOpen2 === t1, JSON.stringify({ titleOpen2, expect: t1 }));
-  ck('⑥.20b', '三态②：编辑后标题 = "*<标题> — TechWriter" 且 save-status=未保存（同步取样）',
+  const t1 = label + ' — DigWriter';
+  ck('⑥.20a', '三态①：打开文档标题 = "<标题> — DigWriter"', titleOpen2 === t1, JSON.stringify({ titleOpen2, expect: t1 }));
+  ck('⑥.20b', '三态②：编辑后标题 = "*<标题> — DigWriter" 且 save-status=未保存（同步取样）',
     titleDirty === '*' + t1 && /未保存/.test(String(saveStatusAtDirty.text || '')) && saveStatusAtDirty.dirty === true,
     JSON.stringify(dyn.title3));
-  ck('⑥.20c', '三态③：保存后标题回 = "<标题> — TechWriter" 且 save-status=已保存',
+  ck('⑥.20c', '三态③：保存后标题回 = "<标题> — DigWriter" 且 save-status=已保存',
     titleSaved === t1 && /已保存/.test(String(saveStatusSaved.textContent || '')), JSON.stringify(dyn.title3));
 
   /* ⑦ v1.31.0 动态：Ctrl+滚轮区域路由（编辑区缩放 / 表格单表缩放 / 其他面板不缩放） */
@@ -244,14 +244,14 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
     app.setTitleCalls.length > 0 && app.setTitleCalls[app.setTitleCalls.length - 1] === doc.title,
     JSON.stringify(dyn.setTitleCalls));
 
-  /* 关闭文档 → 标题回 TechWriter */
+  /* 关闭文档 → 标题回 DigWriter */
   try {
     const closeBtn = doc.querySelector('#tabs .tab.active .tab-close, #tabs .tab.active .tab-x');
     if (closeBtn) { app.click(closeBtn); await app.sleep(800); }
   } catch (err) { /* ignore */ }
   dyn.titleAfterClose = doc.title;
-  ck('⑥.22', '关闭文档后标题回首格式 TechWriter（若关闭按钮可用）',
-    doc.title === 'TechWriter' || doc.title.indexOf('TechWriter') === 0, 'title=' + doc.title);
+  ck('⑥.22', '关闭文档后标题回首格式 DigWriter（若关闭按钮可用）',
+    doc.title === 'DigWriter' || doc.title.indexOf('DigWriter') === 0, 'title=' + doc.title);
 
   dyn.dockRoot = (function () {
     try {

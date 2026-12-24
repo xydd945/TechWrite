@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Remote-SSH 协议 / 服务端进程 E2E（spec §9 A2/A3/A6 的服务端侧）。
  *
- * 直接启动 release 版 `techwriter-server --stdio`（Windows：target/release，
+ * 直接启动 release 版 `digwriter-server --stdio`（Windows：target/release，
  * Linux：target/x86_64-unknown-linux-musl/release），用 NDJSON 逐项验证：
  *   - 首行 hello（协议 1 / 版本 1.26.0 / 平台架构 / home）、server/info；
  *   - fs.stat/list/read/write（含冲突、force、删除后基线冲突、8 MiB 读上限）、
@@ -13,8 +13,8 @@
  *
  * 运行：node tools/test-remote-server.js
  * 环境变量：
- *   TECHWRITER_SERVER_BIN   指定 server 二进制（默认按平台找 release 产物）
- *   TECHWRITER_SKIP_SERVER_E2E=1  临时跳过（打印 SKIP，退出码 0；报告中必须说明）
+ *   DIGWRITER_SERVER_BIN   指定 server 二进制（默认按平台找 release 产物）
+ *   DIGWRITER_SKIP_SERVER_E2E=1  临时跳过（打印 SKIP，退出码 0；报告中必须说明）
  *
  * 沙箱说明：DSH 的 Windows 沙箱禁止 Node 的 child_process 捕获管道（spawn EPERM），
  * 因此 Windows 下用一段 PowerShell 桥（.tmp-build/ 下临时生成）把 TCP 与 server 的
@@ -46,24 +46,24 @@ function unb64(text) {
 }
 
 function resolveServerBinary() {
-  if (process.env.TECHWRITER_SERVER_BIN) {
-    const explicit = path.resolve(process.env.TECHWRITER_SERVER_BIN);
+  if (process.env.DIGWRITER_SERVER_BIN) {
+    const explicit = path.resolve(process.env.DIGWRITER_SERVER_BIN);
     if (!fs.existsSync(explicit)) {
-      throw new Error('TECHWRITER_SERVER_BIN 指向的文件不存在：' + explicit);
+      throw new Error('DIGWRITER_SERVER_BIN 指向的文件不存在：' + explicit);
     }
     return explicit;
   }
   const candidates = IS_WINDOWS
-    ? [path.join(root, 'src-tauri', 'target', 'release', 'techwriter-server.exe')]
+    ? [path.join(root, 'src-tauri', 'target', 'release', 'digwriter-server.exe')]
     : [
-        path.join(root, 'src-tauri', 'target', 'x86_64-unknown-linux-musl', 'release', 'techwriter-server'),
-        path.join(root, 'src-tauri', 'target', 'release', 'techwriter-server')
+        path.join(root, 'src-tauri', 'target', 'x86_64-unknown-linux-musl', 'release', 'digwriter-server'),
+        path.join(root, 'src-tauri', 'target', 'release', 'digwriter-server')
       ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
   }
   throw new Error(
-    '未找到 techwriter-server 产物，已尝试：\n  ' + candidates.join('\n  ') +
+    '未找到 digwriter-server 产物，已尝试：\n  ' + candidates.join('\n  ') +
     '\n请先按 docs/reports/2026-12-04-remote-ssh-design.md §8 构建 release server。'
   );
 }
@@ -452,8 +452,8 @@ async function test(name, fn) {
 }
 
 async function main() {
-  if (process.env.TECHWRITER_SKIP_SERVER_E2E === '1') {
-    info('SKIP  TECHWRITER_SKIP_SERVER_E2E=1，未运行协议/服务端 E2E');
+  if (process.env.DIGWRITER_SKIP_SERVER_E2E === '1') {
+    info('SKIP  DIGWRITER_SKIP_SERVER_E2E=1，未运行协议/服务端 E2E');
     info('SUITES=1 PASS=0 FAIL=0 SKIPPED=1');
     return 0;
   }

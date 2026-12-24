@@ -1,4 +1,4 @@
-/* TechWriter — 程序员计算器（整数 / 浮点 / 定点）。
+/* DigWriter — DigCalulator（整数 / 浮点 / 定点）。
  *
  * 整数：ui/js/fpga-calc.js（BigInt 表达式引擎）
  * 浮点：ui/js/float-bits.js（IEEE-754 精确编解码/字段）

@@ -1,4 +1,4 @@
-/* TechWriter — MuPDF (WASM) PDF 引擎适配层。
+/* DigWriter — MuPDF (WASM) PDF 引擎适配层。
  *
  * 对外暴露 window.SF.pdfMuPdf.open({ url | data }) → 加载任务 { promise, destroy() }，
  * 解析后的文档对象模拟 pdfview.js 使用到的那部分 pdf.js API：

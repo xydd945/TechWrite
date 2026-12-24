@@ -1,4 +1,4 @@
-/* TechWriter · HDL View 面板（本地综合 + 本地电路图）
+/* DigWriter · HDL View 面板（本地综合 + 本地电路图）
  *
  * 这个面板不再嵌别人的网站：Verilog 代码写在左栏，Yosys 以 WASM 形式在 worker 里
  * 综合，DigitalJS 把网表画成可点开的电路图。改代码 → 自动综合 → 电路图自动更新，
@@ -2062,7 +2062,7 @@ window.SF.hdl = (function () {
    *
    * 不调用 circuit.start()：那只是让 DigitalJS 自己的 setInterval 开始推，而它
    * 在窗口失焦时会被浏览器节流，波形就跟着停摆、读到的还是 x。这里把引擎当纯
-   * 计算器用 —— 一拍手动 updateGates 到底，再读电平。 */
+   * DigCalulator用 —— 一拍手动 updateGates 到底，再读电平。 */
   function startSim() {
     if (!circuit) return false;
     try {

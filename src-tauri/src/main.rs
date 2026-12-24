@@ -105,11 +105,11 @@ fn log_line(message: &str) {
     }
 }
 
-/// 用户可写的默认工作区：`%USERPROFILE%\Documents\TechWriter`。
+/// 用户可写的默认工作区：`%USERPROFILE%\Documents\DigWriter`。
 /// 安装目录绝不能当工作区——重装会覆盖其中的 .md/.cir，这是 v1.24.7 之前的数据丢失根因。
 fn user_docs_workspace() -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
-    let dir = home.join("Documents").join("TechWriter");
+    let dir = home.join("Documents").join("DigWriter");
     fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }
@@ -227,11 +227,12 @@ fn set_workspace(
     if !dir.is_dir() {
         return Err("所选路径不是文件夹".to_string());
     }
+    migrate_workspace_metadata(&dir);
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             if path_is_same_or_inside(&dir, parent) {
                 return Err(
-                    "该目录是程序安装目录，重装会覆盖其中的文档。请选择「文档\\TechWriter」或其他工作目录。"
+                    "该目录是程序安装目录，重装会覆盖其中的文档。请选择「文档\\DigWriter」或其他工作目录。"
                         .to_string(),
                 );
             }
@@ -642,7 +643,7 @@ fn export_html(doc_path: String, html: String, state: State<AppState>) -> Result
 
 /* ---- 1.26.0 D.4：交付基线 manifest（纯内部实现，不新增命令、不加依赖） ---- */
 
-const MANIFEST_GENERATOR: &str = "techwriter";
+const MANIFEST_GENERATOR: &str = "digwriter";
 
 #[derive(Serialize)]
 struct ManifestEntry {
@@ -2260,9 +2261,139 @@ fn pick_image(app: tauri::AppHandle) -> Option<String> {
         .map(|p| display_path(&p))
 }
 
+/// 品牌更名（TechWriter → DigWriter）的一次性目录迁移：仅在新目录不存在时整目录改名。
+/// 覆盖 Tauri 应用数据（LOCALAPPDATA / APPDATA 下的 identifier）与旧默认文档目录。
+fn migrate_legacy_app_dirs() {
+    let migrate = |old: PathBuf, new: PathBuf| {
+        if old.is_dir() && !new.exists() {
+            if let Some(parent) = new.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            match fs::rename(&old, &new) {
+                Ok(()) => log_line(&format!(
+                    "migrated dir: {} -> {}",
+                    old.display(),
+                    new.display()
+                )),
+                Err(err) => log_line(&format!(
+                    "migrate dir failed {} -> {}: {err}",
+                    old.display(),
+                    new.display()
+                )),
+            }
+        }
+    };
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let base = PathBuf::from(local);
+        migrate(base.join("com.techwriter.desk"), base.join("com.digwriter.desk"));
+    }
+    if let Some(roaming) = std::env::var_os("APPDATA") {
+        let base = PathBuf::from(roaming);
+        migrate(base.join("com.techwriter.desk"), base.join("com.digwriter.desk"));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        let base = PathBuf::from(home);
+        migrate(
+            base.join("Documents").join("TechWriter"),
+            base.join("Documents").join("DigWriter"),
+        );
+    }
+}
+
+/// 工作区元数据目录从 `.techwriter` 迁移到 `.digwriter`（仅当新目录不存在时）。
+fn migrate_workspace_metadata(workspace: &Path) {
+    let old = workspace.join(".techwriter");
+    let new = workspace.join(".digwriter");
+    if old.is_dir() && !new.exists() {
+        match fs::rename(&old, &new) {
+            Ok(()) => log_line(&format!(
+                "migrated workspace metadata: {} -> {}",
+                old.display(),
+                new.display()
+            )),
+            Err(err) => log_line(&format!("migrate workspace metadata failed: {err}")),
+        }
+    }
+}
+
+#[cfg(windows)]
+mod single_instance {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+
+    static FOUND_HWND: AtomicIsize = AtomicIsize::new(0);
+    static MUTEX_HANDLE: AtomicIsize = AtomicIsize::new(0);
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(
+            attrs: *mut core::ffi::c_void,
+            owner: i32,
+            name: *const u16,
+        ) -> *mut core::ffi::c_void;
+        fn GetLastError() -> u32;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumWindows(cb: extern "system" fn(isize, isize) -> i32, lparam: isize) -> i32;
+        fn GetWindowTextLengthW(hwnd: isize) -> i32;
+        fn GetWindowTextW(hwnd: isize, buf: *mut u16, len: i32) -> i32;
+        fn IsWindowVisible(hwnd: isize) -> i32;
+        fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+        fn SetForegroundWindow(hwnd: isize) -> i32;
+    }
+
+    extern "system" fn enum_cb(hwnd: isize, _lparam: isize) -> i32 {
+        unsafe {
+            if IsWindowVisible(hwnd) == 0 {
+                return 1;
+            }
+            let len = GetWindowTextLengthW(hwnd);
+            if len <= 0 {
+                return 1;
+            }
+            let mut buf = vec![0u16; (len as usize) + 1];
+            let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), len + 1);
+            if n <= 0 {
+                return 1;
+            }
+            let title = String::from_utf16_lossy(&buf[..n as usize]);
+            if title == "DigWriter" || title.ends_with("— DigWriter") {
+                FOUND_HWND.store(hwnd, Ordering::SeqCst);
+                return 0;
+            }
+            1
+        }
+    }
+
+    /// 命名互斥体保证同一会话只有一个 DigWriter；重复启动时把已有主窗口提到前台并返回 true。
+    pub fn ensure_single_instance() -> bool {
+        let name: Vec<u16> = "Local\\DigWriter.SingleInstance\0".encode_utf16().collect();
+        unsafe {
+            let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr()) as isize;
+            if handle == 0 {
+                return false;
+            }
+            MUTEX_HANDLE.store(handle, Ordering::SeqCst);
+            if GetLastError() == 183 {
+                /* ERROR_ALREADY_EXISTS */
+                FOUND_HWND.store(0, Ordering::SeqCst);
+                EnumWindows(enum_cb, 0);
+                let found = FOUND_HWND.load(Ordering::SeqCst);
+                if found != 0 {
+                    ShowWindow(found, 9); /* SW_RESTORE */
+                    SetForegroundWindow(found);
+                }
+                return true;
+            }
+        }
+        false
+    }
+}
+
 fn main() {
     /* 命令行维护入口（不启动 GUI）：
-       `tech-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
+       `dig-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
        给部署脚本/排障用，也让这条能力可以脱离 GUI 验证。 */
     if let Some(arg) = std::env::args().nth(1) {
         let handled = match arg.as_str() {
@@ -2297,12 +2428,18 @@ fn main() {
             return;
         }
     }
+    migrate_legacy_app_dirs();
+    #[cfg(windows)]
+    if single_instance::ensure_single_instance() {
+        return;
+    }
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::force_capture();
         log_line(&format!("PANIC: {info}\n{backtrace}"));
     }));
     log_line("start");
     let cwd = default_workspace();
+    migrate_workspace_metadata(&cwd);
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log_line("second instance callback");
@@ -2323,7 +2460,7 @@ fn main() {
                 }
                 Err(err) => log_line(&format!("app_local_data_dir error: {err}")),
             }
-            candidates.push(std::env::temp_dir().join("techwriter-webview"));
+            candidates.push(std::env::temp_dir().join("digwriter-webview"));
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(parent) = exe.parent() {
                     candidates.push(parent.join("webview-data"));
@@ -2348,7 +2485,7 @@ fn main() {
                创建窗口失败时换一个全新的临时数据目录重试一次。 */
             let mut attempts: Vec<PathBuf> = vec![data_dir];
             attempts.push(std::env::temp_dir().join(format!(
-                "techwriter-webview-{}",
+                "digwriter-webview-{}",
                 std::process::id()
             )));
             let mut last_error: Option<tauri::Error> = None;
@@ -2369,7 +2506,7 @@ fn main() {
                     "main",
                     tauri::WebviewUrl::App("index.html".into()),
                 )
-                .title("TechWriter")
+                .title("DigWriter")
                 .inner_size(1440.0, 940.0)
                 .min_inner_size(940.0, 600.0)
                 .center()

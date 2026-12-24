@@ -28,7 +28,7 @@ function test(name, fn) {
 }
 
 /* ------------------------------ 静态 ------------------------------ */
-test('app.js：面板 id 映射覆盖侧栏/终端/远程/AI/计算器/Git', function () {
+test('app.js：面板 id 映射覆盖侧栏/终端/远程/AI/DigCalulator/Git', function () {
   ['files-panel', 'outline-panel', 'figures-panel', 'annot-panel', 'terms-panel',
     'registers-panel', 'annex-panel', 'refs-panel', 'kb-panel', 'terminal-panel',
     'terminal-view-panel', 'remote-panel', 'agent-panel', 'calc-modal', 'git-panel',
@@ -144,7 +144,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['terminal-panel', ['新建本地终端（PowerShell）', '清空当前终端', '复制选中文本']],
     ['remote-panel', ['新建连接', '刷新目录', '断开连接']],
     ['git-panel', ['刷新状态', '拉取（pull）', '推送（push）']],
-    ['calc-modal', ['复制结果', '整数模式', '关闭计算器']],
+    ['calc-modal', ['复制结果', '整数模式', '关闭DigCalulator']],
     /* 两个工具面板以前没有自己的菜单，落到了通用「应用」菜单 */
     ['hdl-panel', ['综合并仿真', '生成 filelist', '工程', '电路图', '波形图']],
     ['ziro-panel', ['重新加载工程', '打开设计编辑器', '载入示例工程']]

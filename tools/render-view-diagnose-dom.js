@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 1.28.0「渲染状态无法正常操作」诊断 —— 真实 ui/ 字节的 DOM/CSS 证据采集
+/* DigWriter 1.28.0「渲染状态无法正常操作」诊断 —— 真实 ui/ 字节的 DOM/CSS 证据采集
  *
  * 背景：2026-12-07 本轮 DSH 沙箱内 Chromium 系进程无法创建命名管道（Mojo 报
  *   FATAL:mojo\public\cpp\platform\platform_channel.cc:187 Check failed: 拒绝访问(0x5)），
@@ -40,7 +40,7 @@ const stripped = html
   .replace(/<link[^>]+rel="stylesheet"[^>]*>/gi, '');
 
 function buildDom(bodyClass, withDockHost) {
-  const dom = new JSDOM(stripped, { pretendToBeVisual: true, url: 'https://techwriter.invalid/' });
+  const dom = new JSDOM(stripped, { pretendToBeVisual: true, url: 'https://digwriter.invalid/' });
   const { window } = dom;
   const doc = window.document;
   const style = doc.createElement('style');
@@ -175,7 +175,7 @@ fs.writeFileSync(outPath, JSON.stringify(result, null, 2), 'utf8');
 
 /* ---------- 摘要输出 ---------- */
 const pad = (s, n) => String(s).padEnd(n);
-console.log('== TechWriter 1.28.0 渲染视图滚动链（真实 ui/css/app.css + jsdom 级联）==');
+console.log('== DigWriter 1.28.0 渲染视图滚动链（真实 ui/css/app.css + jsdom 级联）==');
 console.log('ui bytes: index.html=' + result.source.html.slice(0, 12) + '… app.css=' + result.source.css.slice(0, 12) +
   '… dock.js=' + result.source.dockJs.slice(0, 12) + '… app.js=' + result.source.appJs.slice(0, 12) + '…');
 result.cases.forEach((c) => {

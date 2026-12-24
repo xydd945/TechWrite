@@ -1,4 +1,4 @@
-# TechWriter
+# DigWriter
 
 **FPGA / 数字电路工程师的本地 Markdown 文档工作台。**
 
@@ -18,7 +18,7 @@
 - 保存保留原文件的 CRLF/LF 与 UTF-8 BOM，`git diff` 只剩真正改动的行
 
 <p align="center">
-  <img src="docs/images/readme/hero.png" alt="TechWriter 主界面：文件树、Markdown 寄存器文档、寄存器面板、终端与 Git 面板">
+  <img src="docs/images/readme/hero.png" alt="DigWriter 主界面：文件树、Markdown 寄存器文档、寄存器面板、终端与 Git 面板">
 </p>
 <p align="center"><sub>主界面：文件 / 大纲 / 术语 / 寄存器面板 + 中间 Markdown 编辑区 + 右侧工具与 Git 面板</sub></p>
 
@@ -29,29 +29,29 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v2.2.0
+### 获取 v2.3.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.2.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.2.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.3.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.3.0>
 - 发布资产：
-  - `TechWriter_2.2.0_x64-setup.exe`：安装版，双击安装
-  - `TechWriter_2.2.0_x64-portable.zip`：便携版，解压后运行 `tech-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v2.2.0.txt`：安装版 / 便携版 / `tech-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v2.2.0 发布说明](docs/reports/2026-12-23-2.2.0-发布说明.md)
-- 发行版仅保留当前 v2.2.0
+  - `DigWriter_2.3.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；已安装状态下可重新安装 / 更新或卸载 DigWriter
+  - `DigWriter_2.3.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v2.3.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v2.3.0 发布说明](docs/reports/2026-12-24-2.3.0-发布说明.md)
+- 发行版仅保留当前 v2.3.0
 
 ## 界面总览：17 个面板，6 个分组
 
-TechWriter 的菜单、命令面板（`Ctrl+Shift+P`）与设置里的「能力」清单，都从同一份面板注册表派生：`ui/js/dock.js` 的 `PANELS` + `GROUPS`。
+DigWriter 的菜单、命令面板（`Ctrl+Shift+P`）与设置里的「能力」清单，都从同一份面板注册表派生：`ui/js/dock.js` 的 `PANELS` + `GROUPS`。
 
 ```mermaid
 flowchart TB
-  W["TechWriter 工作台"]
+  W["DigWriter 工作台"]
   W --> N["导航<br/>文件 · 大纲 · 图表 · 标注"]
   W --> D["数据<br/>术语 · 寄存器 · 附录 · 参考"]
   W --> E["编辑区<br/>Markdown / PDF / 图片 / drawio / 电路"]
   W --> T["终端<br/>终端 · 远程"]
-  W --> U["工具<br/>AI 助手 · 计算器 · ZiroEDA · HDL View"]
+  W --> U["工具<br/>AI 助手 · DigCalulator · ZiroEDA · HDL View"]
   W --> R["资源<br/>图谱 · Git"]
 ```
 
@@ -69,7 +69,7 @@ flowchart TB
 | 终端 | 终端 | 本地 PowerShell / cmd 多标签终端，可插入验证记录到文档 |
 | 终端 | 远程 | SSH 工作区、远端目录浏览与编辑、远端 PTY、端口转发 |
 | 工具 | AI 助手 | 可选接入模型，基于当前文档 / 选择内容问答，回答附出处 |
-| 工具 | 计算器 | 整数 / 浮点 / 定点三种模式，位网格与 IEEE-754 编解码 |
+| 工具 | DigCalulator | 整数 / 浮点 / 定点三种模式，位网格与 IEEE-754 编解码 |
 | 工具 | ZiroEDA | 内置离线原理图编辑器（KiCad 风格工程） |
 | 工具 | HDL View | Yosys wasm 本机综合、DigitalJS 电路图、波形图与工程管理 |
 | 资源 | 图谱 | 标题层级、笔记锚点、跨文档连接组成的动态知识图谱 |
@@ -122,7 +122,7 @@ flowchart TB
 
 - 选中正文文字浮出工具条：高亮、写笔记、加为术语
 - 标注按条目列出，点击跳回原文位置
-- 标注和笔记存到 `.techwriter/`，可随 Git 提交；支持「清除全部标注」
+- 标注和笔记存到 `.digwriter/`，可随 Git 提交；支持「清除全部标注」
 
 ### 数据组
 
@@ -148,7 +148,7 @@ flowchart TB
 - 正文用 `/ref{reg:CTRL}` 引用寄存器
 
 <p align="center">
-  <img src="docs/images/readme/register-render.png" alt="TechWriter 渲染视图：寄存器组与位域图（SPI 控制、状态、中断使能寄存器）">
+  <img src="docs/images/readme/register-render.png" alt="DigWriter 渲染视图：寄存器组与位域图（SPI 控制、状态、中断使能寄存器）">
 </p>
 <p align="center"><sub>渲染视图：多寄存器组与位域图，示例文档「寄存器体系测试」</sub></p>
 
@@ -190,7 +190,7 @@ flowchart TB
 - 交付出口：单文件 HTML（图片、题注、标注、Mermaid、时序图随文档带走）、CSV、图表清单、Excel、UVM RAL、SystemRDL 等
 
 <p align="center">
-  <img src="docs/images/readme/editor-split.png" alt="TechWriter 并排视图：左侧源码、右侧渲染预览">
+  <img src="docs/images/readme/editor-split.png" alt="DigWriter 并排视图：左侧源码、右侧渲染预览">
 </p>
 <p align="center"><sub>并排视图：左侧源码、右侧渲染预览，滚动位置按标题同步</sub></p>
 
@@ -212,7 +212,7 @@ flowchart TB
 
 #### 远程（SSH 工作区）
 
-- 连接 SSH 主机后自动上传并在远端启动 `techwriter-server`，把远端目录当工作区
+- 连接 SSH 主机后自动上传并在远端启动 `digwriter-server`，把远端目录当工作区
 - 支持密码 / 私钥认证与首次连接指纹确认（TOFU）
 - 远端目录树浏览、Markdown 编辑保存（保存前比对 mtime/size，冲突时提示）、多标签远端 PTY 终端、端口转发
 - 远端 server 不可用或平台不支持时自动降级为 SFTP 浏览 / 编辑，面板显示原因
@@ -237,7 +237,7 @@ flowchart TB
 </p>
 <p align="center"><sub>AI 助手面板：基于当前文档上下文问答，回答附可点击出处</sub></p>
 
-#### 计算器
+#### DigCalulator
 
 - 整数模式：QWORD / DWORD / WORD / BYTE、有符号补码、HEX / DEC / OCT / BIN、64 位位网格
 - 浮点模式：IEEE-754 binary16 / bfloat16 / binary32 / binary64 编解码与字段检查
@@ -245,9 +245,9 @@ flowchart TB
 - 可直接打开为浮动面板，计算过程不写入文档
 
 <p align="center">
-  <img src="docs/images/readme/calc.png" alt="计算器面板：表达式输入、进制结果与位网格">
+  <img src="docs/images/readme/calc.png" alt="DigCalulator面板：表达式输入、进制结果与位网格">
 </p>
-<p align="center"><sub>计算器面板：表达式与位网格联动，支持整数 / 浮点 / 定点三种模式</sub></p>
+<p align="center"><sub>DigCalulator面板：表达式与位网格联动，支持整数 / 浮点 / 定点三种模式</sub></p>
 
 #### ZiroEDA
 
@@ -430,7 +430,7 @@ flowchart LR
 
 ## 数据、隐私与已知边界
 
-- 工作区就是普通文件夹；文档、图片、`.techwriter/` 和 Git 仓库都在里面
+- 工作区就是普通文件夹；文档、图片、`.digwriter/` 和 Git 仓库都在里面
 - 文档默认不出本机；Mermaid、WaveDrom、CircuitJS、寄存器图、公式均本地渲染
 - AI 助手只有主动使用时才把选中文档内容发送到所配置的模型服务
 - 保存保留原文件的换行风格（多数行 CRLF 则继续 CRLF，否则 LF）与 UTF-8 BOM
@@ -458,11 +458,11 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.2.0**：PDF 高倍清晰 + 拖拽流畅度——超高倍缩放按 512px 瓦片（MuPDF `region` 局部栅格化）重建细节层，放大不再发糊、横向滚动不受 `contain: layout` 截断；拖分隔条/拖标签/拉窗口时冻结 ZiroEDA iframe 与图谱 PixiJS 后备缓冲尺寸，只保留一次 resize（真机拖拽平均帧时间从约 47ms 降到约 17ms）。同时包含 v2.1.0 的 MuPDF WASM 引擎重构、页壳虚拟化、双缓冲缩放与目标页优先渲染，以及 v2.0.0 / v1.47.0 的巨型 PDF 伸缩、无限缩放与跳转回撤。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.3.0**：全面更名为 **DigWriter**（原 TechWriter），侧栏「程序员计算器」更名 **DigCalulator**，全新蓝色 D 徽标与 `gen-digwriter-art.py` 生成的图标 / 安装器素材；安装器改用 **Inno Setup 7 + Botva2 全皮肤自绘界面**（参考 [MinecraftInstaller](https://github.com/Iseason2000/MinecraftInstaller) 皮肤方案）：无边框 600×400 逻辑像素窗口、蓝色网格 + 波形品牌头图、白色圆角卡片，首次安装 / 已安装管理 / 安装进度 / 完成页全部由 `src-tauri/inno/include/Code.iss` 自绘，`tools/gen-inno-art.py` 生成切片素材，`tools/build-inno.ps1` 编译；并修复「已安装后再点安装包选择卸载却继续重新安装」的问题与 PDF 选区重影；旧数据目录、工作区元数据与本地存储自动迁移。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>
-- 反馈请附：TechWriter 版本、Windows 版本、复现步骤和脱敏后的文档片段
+- 反馈请附：DigWriter 版本、Windows 版本、复现步骤和脱敏后的文档片段
 
 ## 开发与测试
 
@@ -473,6 +473,10 @@ node tools/run-static-regression.ps1 -TimeoutSec 180
 
 # 后端（需要 MSVC 工具链）
 cargo check --manifest-path src-tauri/Cargo.toml
+
+# 安装包（Inno Setup 7 + Botva2 皮肤）
+cargo build --release --manifest-path src-tauri/Cargo.toml
+powershell -ExecutionPolicy Bypass -File tools\build-inno.ps1
 ```
 
 需求规格、测试报告与发布说明统一放在 [`docs/reports/`](docs/reports/)；示例工程与文档在 [`docs/example/`](docs/example/)。

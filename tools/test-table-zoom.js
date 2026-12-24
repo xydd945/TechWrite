@@ -39,7 +39,7 @@ test('Ctrl+滚轮悬停正文表格时只缩放该表并阻止默认缩放', fun
 });
 
 test('表格缩放按「文档 + 表序」持久化，并有会话内兜底', function () {
-  assert.ok(/techwriter\.table-zoom:/.test(app), '缺少持久化 key');
+  assert.ok(/digwriter\.table-zoom:/.test(app), '缺少持久化 key');
   assert.ok(/var tableZoomMemo = \{\};/.test(app), '缺少 tableZoomMemo 会话兜底');
   const body = block('function readTableZoomMap()', 'function writeTableZoomMap');
   assert.ok(/tableZoomMemo\[key\]/.test(body), '读取时未合并会话兜底');

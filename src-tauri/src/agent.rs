@@ -1,7 +1,7 @@
-//! DSH sidecar integration for the TechWriter assistant panel.
+//! DSH sidecar integration for the DigWriter assistant panel.
 //!
 //! The app talks to a local `dsh` process over its newline-delimited JSON-RPC
-//! SDK protocol. A dedicated DSH profile (`techwriter`) is generated from the
+//! SDK protocol. A dedicated DSH profile (`digwriter`) is generated from the
 //! `sdk-minimal` bundle plus an `llm-pi-ai` provider, so the assistant can use
 //! any OpenAI-compatible endpoint. The assistant can read and write files in
 //! the current workspace and run Python/shell commands through DSH's tools.
@@ -19,11 +19,11 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 use tokio::sync::{oneshot, Mutex};
 use uuid::Uuid;
 
-const PROFILE_NAME: &str = "techwriter";
-const PROVIDER_ID: &str = "techwriter";
-const API_KEY_ENV: &str = "TECHWRITER_LLM_API_KEY";
+const PROFILE_NAME: &str = "digwriter";
+const PROVIDER_ID: &str = "digwriter";
+const API_KEY_ENV: &str = "DIGWRITER_LLM_API_KEY";
 
-const DEFAULT_SYSTEM_PROMPT: &str = "你是 TechWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。你可以使用 read/write/edit/apply_patch 读写当前工作区内的文件，也可以使用 pwsh/bash 运行命令和 Python。所有路径都相对当前工作区；不要访问工作区外的文件。修改文件前先读取相关文件；只有用户明确要求时才修改文件，并在回答中说明改了哪些文件。复杂任务可以用 subagent 或 subagent_fork 把工作拆给子代理协同处理；长上下文可用 compress、decompress、search_context、acp_status 系列工具压缩和检索。运行命令要简洁，不要安装全局依赖或执行危险操作。";
+const DEFAULT_SYSTEM_PROMPT: &str = "你是 DigWriter 的文档助手。你帮助用户理解、总结、整理当前 Markdown 文档，制定写作计划，并把复杂内容归纳成清晰的结构。回答使用简体中文，除非用户要求其他语言。不要编造文档中不存在的事实；不确定时明确说明。你可以使用 read/write/edit/apply_patch 读写当前工作区内的文件，也可以使用 pwsh/bash 运行命令和 Python。所有路径都相对当前工作区；不要访问工作区外的文件。修改文件前先读取相关文件；只有用户明确要求时才修改文件，并在回答中说明改了哪些文件。复杂任务可以用 subagent 或 subagent_fork 把工作拆给子代理协同处理；长上下文可用 compress、decompress、search_context、acp_status 系列工具压缩和检索。运行命令要简洁，不要安装全局依赖或执行危险操作。";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -189,17 +189,17 @@ pub struct SkillDetail {
     pub builtin: bool,
 }
 
-const TECHWRITER_GUIDE_NAME: &str = "techwriter-guide";
+const DIGWRITER_GUIDE_NAME: &str = "digwriter-guide";
 const WORKSPACE_GRAPH_NAME: &str = "workspace-graph";
 
-const TECHWRITER_GUIDE: &str = r#"---
-name: techwriter-guide
-description: TechWriter 全部功能的操作指南。用户询问某个功能怎么用、按钮在哪里、快捷键是什么、如何导出/引用/建图谱时使用。
+const DIGWRITER_GUIDE: &str = r#"---
+name: digwriter-guide
+description: DigWriter 全部功能的操作指南。用户询问某个功能怎么用、按钮在哪里、快捷键是什么、如何导出/引用/建图谱时使用。
 ---
 
-# TechWriter 使用指南
+# DigWriter 使用指南
 
-TechWriter 是本地优先的 Markdown 工作区编辑器。所有文件读写都限制在当前工作区内。
+DigWriter 是本地优先的 Markdown 工作区编辑器。所有文件读写都限制在当前工作区内。
 
 ## 工作区与文件
 - 打开工作区：顶部「打开文件夹」或右侧控制面板的「打开文件夹」。上次工作区会被记住。
@@ -263,13 +263,13 @@ TechWriter 是本地优先的 Markdown 工作区编辑器。所有文件读写�
 
 ## 回答要求
 - 先确认用户当前视图（渲染/源码/并排）和是否已打开文档，再给步骤。
-- 只描述 TechWriter 真实存在的入口；不确定时说“界面上以实际按钮为准”，不要编造菜单。
+- 只描述 DigWriter 真实存在的入口；不确定时说“界面上以实际按钮为准”，不要编造菜单。
 - 涉及文件操作时提醒：所有读写都限制在当前工作区。
 "#;
 
 const WORKSPACE_GRAPH: &str = r#"---
 name: workspace-graph
-description: 理解 TechWriter 工作区的文档图谱与引用关系。用户问“哪些文档相关/谁引用了这篇/工作区结构/下一步读什么”时使用。
+description: 理解 DigWriter 工作区的文档图谱与引用关系。用户问“哪些文档相关/谁引用了这篇/工作区结构/下一步读什么”时使用。
 ---
 
 # 工作区图谱
@@ -277,7 +277,7 @@ description: 理解 TechWriter 工作区的文档图谱与引用关系。用户�
 当用户询问工作区结构、文档关系、引用/被引用、主题聚类或阅读顺序时，使用本技能。
 
 ## 数据来源
-- 用户消息中可能带有 `【工作区图谱开始】…【工作区图谱结束】` 块，由 TechWriter 的「工作区」按钮生成。
+- 用户消息中可能带有 `【工作区图谱开始】…【工作区图谱结束】` 块，由 DigWriter 的「工作区」按钮生成。
 - 快照包含：根目录、文档数、每篇文档的标题/标题列表/出链/被引用数，以及 `源 -> 目标` 关系边。
 - 快照是生成时刻的静态切片；用户编辑后可能过期。需要最新数据时，请让用户点击 AI 面板的「工作区」按钮重新附加。
 - 外部 AMD/Xilinx 文档问题可调用 `mcp__amd-doc-search__*` 工具（若会话中可用）。
@@ -295,7 +295,7 @@ description: 理解 TechWriter 工作区的文档图谱与引用关系。用户�
 
 ## 快照格式
 ```text
-# TechWriter 工作区快照
+# DigWriter 工作区快照
 根目录: ...
 文档数: N
 ## 文档索引
@@ -323,7 +323,7 @@ description: FPGA/数字前端开发方法论：RTL 设计、验证、时序约�
 
 # FPGA 开发技能
 
-面向 FPGA/ASIC 数字前端，强调“先证据、后结论”。适用于 TechWriter 工作区里的 RTL、TB、约束与设计文档。
+面向 FPGA/ASIC 数字前端，强调“先证据、后结论”。适用于 DigWriter 工作区里的 RTL、TB、约束与设计文档。
 
 ## 使用场景
 - 设计新模块、修改现有 RTL、增加 AXI-Stream / AXI4-Lite 接口；
@@ -368,7 +368,7 @@ description: FPGA/数字前端开发方法论：RTL 设计、验证、时序约�
 - 先看 WNS/TNS 与违例路径的公共源头，再决定改逻辑、加流水或调约束。
 - 不用 false_path 掩盖真实跨域；CDC 工具报告与 waiver 都要留档。
 
-## 文档约定（TechWriter）
+## 文档约定（DigWriter）
 - 寄存器用 regmap 围栏；接口时序用 wavedrom 围栏；引用文献用 [@key]。
 - 设计决策写“背景-选项-取舍-结论”，方便后续评审。
 
@@ -429,7 +429,7 @@ description: FPGA/ASIC 验证方法论：testbench 结构、UVM/cocotb 选择、
 - 形式验证先限定边界（复位、参数、深度），再逐步放宽；
 - 证明失败时给出反例波形，并判断是设计问题还是约束过强。
 
-## 文档约定（TechWriter）
+## 文档约定（DigWriter）
 - 验证计划用表格列出特性、用例、覆盖点与状态；
 - 失败记录写"现象-复现-根因-修复-回归结果"；
 - 签核结论必须引用覆盖率数字与回归通过率。
@@ -440,20 +440,20 @@ description: FPGA/ASIC 验证方法论：testbench 结构、UVM/cocotb 选择、
 - 形式验证工具（JasperGold/SymbiYosys）的 property 组织方式。
 "#;
 
-const MARKDOWN_SKILL_NAME: &str = "techwriter-markdown";
-const OPERATIONS_SKILL_NAME: &str = "techwriter-operations";
-const PDF_SKILL_NAME: &str = "techwriter-pdf";
-const MEDIA_SKILL_NAME: &str = "techwriter-media";
-const EDA_SKILL_NAME: &str = "techwriter-eda";
+const MARKDOWN_SKILL_NAME: &str = "digwriter-markdown";
+const OPERATIONS_SKILL_NAME: &str = "digwriter-operations";
+const PDF_SKILL_NAME: &str = "digwriter-pdf";
+const MEDIA_SKILL_NAME: &str = "digwriter-media";
+const EDA_SKILL_NAME: &str = "digwriter-eda";
 
-const TECHWRITER_MARKDOWN: &str = r#"---
-name: techwriter-markdown
-description: TechWriter 支持的 Markdown 与扩展格式速查。用户要写时序图、寄存器图、题注、公式、表格、导图或问“这种格式能不能渲染”时使用。
+const DIGWRITER_MARKDOWN: &str = r#"---
+name: digwriter-markdown
+description: DigWriter 支持的 Markdown 与扩展格式速查。用户要写时序图、寄存器图、题注、公式、表格、导图或问“这种格式能不能渲染”时使用。
 ---
 
-# TechWriter Markdown 与扩展格式
+# DigWriter Markdown 与扩展格式
 
-TechWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；不支持的语法会原样显示，不要编造 mermaid/PlantUML/sequenceDiagram 支持。
+DigWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；不支持的语法会原样显示，不要编造 mermaid/PlantUML/sequenceDiagram 支持。
 
 ## 基础
 - 标题 `#`…`######`；粗体 `**x**`、斜体 `*x*`、删除线 `~~x~~`、行内代码 `` `x` ``。
@@ -521,15 +521,15 @@ TechWriter 用 GFM + 若干本地扩展。**只使用下面列出的格式**；�
 - 列表导图只覆盖当前打开文档，不写入全局图谱。
 "#;
 
-const TECHWRITER_OPERATIONS: &str = r#"---
-name: techwriter-operations
-description: TechWriter 的操作 API 与能力清单。用户问“AI 能不能直接操作界面/调用某个功能/导出/打开文件”时使用。
+const DIGWRITER_OPERATIONS: &str = r#"---
+name: digwriter-operations
+description: DigWriter 的操作 API 与能力清单。用户问“AI 能不能直接操作界面/调用某个功能/导出/打开文件”时使用。
 ---
 
-# TechWriter 操作 API 清单
+# DigWriter 操作 API 清单
 
 ## 重要边界
-TechWriter 的 `SF.api`、`SF.appActions` 等是**浏览器 UI 的 JavaScript 接口**。DSH 助手运行在独立 sidecar 中，**不能直接调用它们**；助手能直接使用的是文件读写、shell/Python、Git 命令和 MCP 工具。需要界面动作时，先告诉用户在界面哪里操作，或让用户授权后用文件/shell 完成。
+DigWriter 的 `SF.api`、`SF.appActions` 等是**浏览器 UI 的 JavaScript 接口**。DSH 助手运行在独立 sidecar 中，**不能直接调用它们**；助手能直接使用的是文件读写、shell/Python、Git 命令和 MCP 工具。需要界面动作时，先告诉用户在界面哪里操作，或让用户授权后用文件/shell 完成。
 
 ## 文件与工作区（SF.api）
 - `workspaceRoot()` / `setWorkspace(path)`
@@ -555,19 +555,19 @@ TechWriter 的 `SF.api`、`SF.appActions` 等是**浏览器 UI 的 JavaScript �
 - 不要伪造快捷键；不确定时让用户以界面为准。
 "#;
 
-const TECHWRITER_PDF: &str = r#"---
-name: techwriter-pdf
+const DIGWRITER_PDF: &str = r#"---
+name: digwriter-pdf
 description: 从 PDF 提取文本。用户给 PDF、要总结论文/手册/规格书，或问能否读 PDF 时使用。
 ---
 
 # PDF 文本提取
 
-TechWriter 随包提供 `pypdf` 和 `pdf_extract.py`，通过 shell/Python 调用。
+DigWriter 随包提供 `pypdf` 和 `pdf_extract.py`，通过 shell/Python 调用。
 
 ## 找到工具
-环境变量 `TECHWRITER_AI_TOOLS` 指向工具目录：
-- PowerShell：`python "$env:TECHWRITER_AI_TOOLS\pdf_extract.py" "文件.pdf"`
-- bash：`python "$TECHWRITER_AI_TOOLS/pdf_extract.py" "文件.pdf"`
+环境变量 `DIGWRITER_AI_TOOLS` 指向工具目录：
+- PowerShell：`python "$env:DIGWRITER_AI_TOOLS\pdf_extract.py" "文件.pdf"`
+- bash：`python "$DIGWRITER_AI_TOOLS/pdf_extract.py" "文件.pdf"`
 
 可选页范围：`--pages 1-3,5`。
 
@@ -583,19 +583,19 @@ TechWriter 随包提供 `pypdf` 和 `pdf_extract.py`，通过 shell/Python 调�
 - 不要安装新的 Python 包；使用随包 `pypdf`。
 "#;
 
-const TECHWRITER_EDA: &str = r#"---
-name: techwriter-eda
+const DIGWRITER_EDA: &str = r#"---
+name: digwriter-eda
 description: 读取和理解 KiCad / EDA 工程。用户给 .kicad_sch、.kicad_pcb、.kicad_pro、.kicad_sym、.kicad_mod 或 .net 网表，问原理图/PCB/封装/网表内容，要做设计检查或写硬件文档时使用。
 ---
 
 # KiCad / EDA 工程读取
 
-TechWriter 随包提供 `eda.py`，把 KiCad 文件解析成结构化摘要，不需要装 kicad-cli。
+DigWriter 随包提供 `eda.py`，把 KiCad 文件解析成结构化摘要，不需要装 kicad-cli。
 
 ## 找到工具
-环境变量 `TECHWRITER_AI_TOOLS` 指向工具目录：
-- PowerShell：`python "$env:TECHWRITER_AI_TOOLS\eda.py" "板子.kicad_pcb"`
-- bash：`python "$env:TECHWRITER_AI_TOOLS/eda.py" "board.kicad_pcb"`
+环境变量 `DIGWRITER_AI_TOOLS` 指向工具目录：
+- PowerShell：`python "$env:DIGWRITER_AI_TOOLS\eda.py" "板子.kicad_pcb"`
+- bash：`python "$env:DIGWRITER_AI_TOOLS/eda.py" "board.kicad_pcb"`
 
 `--json` 输出给程序消费；`--limit N` 限制每张表的行数。
 
@@ -629,8 +629,8 @@ TechWriter 随包提供 `eda.py`，把 KiCad 文件解析成结构化摘要，�
 - 解析失败时先确认是 KiCad 6+ 的 S-表达式格式（更老的 .sch 是另一种语法）。
 "#;
 
-const TECHWRITER_MEDIA: &str = r#"---
-name: techwriter-media
+const DIGWRITER_MEDIA: &str = r#"---
+name: digwriter-media
 description: 图片/截图识别。用户发图片、要读图表、看界面截图，或问 AI 能不能看图时使用。
 ---
 
@@ -654,15 +654,15 @@ description: 图片/截图识别。用户发图片、要读图表、看界面截
 
 fn builtin_skills() -> [(&'static str, &'static str); 9] {
     [
-        (TECHWRITER_GUIDE_NAME, TECHWRITER_GUIDE),
+        (DIGWRITER_GUIDE_NAME, DIGWRITER_GUIDE),
         (WORKSPACE_GRAPH_NAME, WORKSPACE_GRAPH),
-        (MARKDOWN_SKILL_NAME, TECHWRITER_MARKDOWN),
-        (OPERATIONS_SKILL_NAME, TECHWRITER_OPERATIONS),
-        (PDF_SKILL_NAME, TECHWRITER_PDF),
-        (MEDIA_SKILL_NAME, TECHWRITER_MEDIA),
+        (MARKDOWN_SKILL_NAME, DIGWRITER_MARKDOWN),
+        (OPERATIONS_SKILL_NAME, DIGWRITER_OPERATIONS),
+        (PDF_SKILL_NAME, DIGWRITER_PDF),
+        (MEDIA_SKILL_NAME, DIGWRITER_MEDIA),
         (FPGA_SKILL_NAME, FPGA_DEVELOPMENT),
         (FPGA_VERIFICATION_NAME, FPGA_VERIFICATION),
-        (EDA_SKILL_NAME, TECHWRITER_EDA),
+        (EDA_SKILL_NAME, DIGWRITER_EDA),
     ]
 }
 
@@ -908,7 +908,7 @@ impl AgentState {
                 .find(|path| path.join("package.json").is_file())
             })
             .or_else(|| {
-                std::env::var_os("TECHWRITER_BILI_DIR")
+                std::env::var_os("DIGWRITER_BILI_DIR")
                     .map(PathBuf::from)
                     .filter(|path| path.join("package.json").is_file())
             });
@@ -925,7 +925,7 @@ impl AgentState {
                 .find(|path| path.join("pdf_extract.py").is_file())
             })
             .or_else(|| {
-                std::env::var_os("TECHWRITER_AI_TOOLS_SRC")
+                std::env::var_os("DIGWRITER_AI_TOOLS_SRC")
                     .map(PathBuf::from)
                     .filter(|path| path.join("pdf_extract.py").is_file())
             });
@@ -1279,7 +1279,7 @@ impl AgentState {
             "- insert:\n    - id: llm-pi-ai\n      name: '@deepseek-ai/dsh-llm-pi-ai'\n      config:\n        providers:\n          {provider}:\n            apiKeyEnv: {api_key_env}\n            displayName: {display_name}\n            api: openai-completions\n            baseURL: {base_url}\n            models:\n              - id: {model_id}\n                name: {model_name}\n                contextWindow: {context_window}\n                maxTokens: {max_tokens}\n",
             provider = PROVIDER_ID,
             api_key_env = yaml_string(API_KEY_ENV),
-            display_name = yaml_string("TechWriter"),
+            display_name = yaml_string("DigWriter"),
             base_url = yaml_string(config.base_url.trim()),
             model_id = yaml_string(config.model_id.trim()),
             model_name = yaml_string(if config.model_name.trim().is_empty() {
@@ -1309,7 +1309,7 @@ impl AgentState {
         );
         patch.push_str(&format!(
             "    - id: skill-filesystem\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: {provider}\n        includeDefaultRoots: false\n        dshHome: {dsh_home}\n        agentsHome: {agents_home}\n        customSkillDirs:\n          - {skills_dir}\n        watch: true\n    - id: tool-skill\n      name: '@deepseek-ai/dsh-tool-skill'\n      config:\n        catalogDescriptionMaxLength: 300\n",
-            provider = yaml_string("techwriter"),
+            provider = yaml_string("digwriter"),
             dsh_home = yaml_string(&self.dsh_home.to_string_lossy()),
             agents_home = yaml_string(&self.work_dir.join("agents-home").to_string_lossy()),
             skills_dir = yaml_string(&self.skills_dir.to_string_lossy()),
@@ -1455,7 +1455,7 @@ impl AgentState {
         command
             .env("DSH_HOME", &self.dsh_home)
             .env("DSH_SYSTEM_PROMPT", system_prompt)
-            .env("TECHWRITER_AI_TOOLS", &tools_dir)
+            .env("DIGWRITER_AI_TOOLS", &tools_dir)
             .env(API_KEY_ENV, &config.api_key)
             .current_dir(&workspace)
             .stdin(std::process::Stdio::piped())
@@ -1997,7 +1997,7 @@ pub fn skill_save(
 #[tauri::command]
 pub fn skill_delete(state: State<'_, AgentState>, name: String) -> Result<(), String> {
     let name = name.trim();
-    if name == TECHWRITER_GUIDE_NAME || name == WORKSPACE_GRAPH_NAME {
+    if name == DIGWRITER_GUIDE_NAME || name == WORKSPACE_GRAPH_NAME {
         return Err("内置技能不能删除；可修改内容，或使用“恢复内置技能”还原。".to_string());
     }
     if !is_valid_skill_name(name) {
@@ -2394,7 +2394,7 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
     }
 
     let mut out = String::new();
-    out.push_str("# TechWriter 工作区快照\n\n");
+    out.push_str("# DigWriter 工作区快照\n\n");
     out.push_str(&format!("根目录: {}\n", workspace.display()));
     out.push_str(&format!("文档数: {}\n\n", docs.len()));
     out.push_str("## 文档索引\n\n");

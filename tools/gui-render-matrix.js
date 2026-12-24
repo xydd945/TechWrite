@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* TechWriter 1.28.0 渲染回归 · 真实 WebView2 GUI 矩阵（CDP，A–F）
+/* DigWriter 1.28.0 渲染回归 · 真实 WebView2 GUI 矩阵（CDP，A–F）
  *
  * 用法（在仓库根目录、应用已带 --remote-debugging-port=9222 启动后）：
  *   set NODE_PATH=%CD%\.tools\node_modules
@@ -48,7 +48,7 @@ function getTarget() {
       res.on('end', () => {
         try {
           const pages = JSON.parse(body).filter((t) => t.type === 'page');
-          const page = pages.find((t) => /TechWriter|tech-writer/i.test(t.title || '')) || pages[0];
+          const page = pages.find((t) => /DigWriter|dig-writer/i.test(t.title || '')) || pages[0];
           page ? resolve(page) : reject(new Error('no page target'));
         } catch (err) { reject(err); }
       });

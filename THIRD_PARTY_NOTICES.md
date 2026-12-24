@@ -1,6 +1,6 @@
 # 第三方代码声明
 
-TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其二进制产物时，请同时遵守相应许可证。
+DigWriter（本仓库）使用了下列第三方代码。分发本仓库或其二进制产物时，请同时遵守相应许可证。
 
 ## SandboxScience
 
@@ -13,11 +13,11 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 
 - `ui/js/particle-field.js`：`getForce` 力核、`buildBuckets` / `forEachPair` 3×3 邻域网格。
   改写自 `components/particle-life/ParticleLifeCpu.vue`，移除了 Vue、GPU 与粒子生命周期相关代码，
-  并把“粒子”换成 TechWriter 的图谱节点。
+  并把“粒子”换成 DigWriter 的图谱节点。
 - `ui/js/nodegraph.js` 中的 `field*` 函数：把力核接到矩形节点、H1 分组矩阵、父子边弹簧、
   锚点回拉与常驻微动循环上。这些接线代码为本仓库原创。
 
-由于上述代码以 AGPL-3.0 授权，TechWriter 作为包含它的组合作品按 AGPL-3.0 分发：仓库根目录的
+由于上述代码以 AGPL-3.0 授权，DigWriter 作为包含它的组合作品按 AGPL-3.0 分发：仓库根目录的
 `LICENSE` 已改为 GNU Affero General Public License v3.0。分发本仓库或其二进制产物时，请一并保留
 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并提供完整对应源码。
 
@@ -88,9 +88,9 @@ TechWriter（本仓库）使用了下列第三方代码。分发本仓库或其�
 
 - `ui/vendor/vscode-themes/*.json`：官方主题定义原样下载（未修改），共 16 套。
 - `ui/css/vscode-themes.css`、`ui/js/vscode-themes.js`：`tools/build-vscode-themes.js` 依据上述 JSON 生成的 CSS 变量与注册表，属本仓库生成的衍生文件，不是 VS Code 源码。
-- `ui/vendor/highlight/hljs-techwriter.css`：按同一批主题的 `tokenColors` 生成 `.hljs-*` 配色的桥接层，本仓库原创。
+- `ui/vendor/highlight/hljs-digwriter.css`：按同一批主题的 `tokenColors` 生成 `.hljs-*` 配色的桥接层，本仓库原创。
 
-TechWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
+DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 
 ## highlight.js
 
@@ -98,7 +98,7 @@ TechWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 - 作者：Josh Goebel 与贡献者
 - 许可：BSD-3-Clause
 - 许可全文：`ui/vendor/highlight/LICENSE`
-- 本地副本：`ui/vendor/highlight/highlight.min.js`、`ui/vendor/highlight/hljs-techwriter.css`（主题桥接，自制）
+- 本地副本：`ui/vendor/highlight/highlight.min.js`、`ui/vendor/highlight/hljs-digwriter.css`（主题桥接，自制）
 - 说明：仅用于代码块与代码视图的语法高亮；语言子集为 common 构建，无网络请求、无 CDN。
 
 ## dockview-core

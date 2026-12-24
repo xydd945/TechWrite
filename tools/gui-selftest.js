@@ -286,8 +286,8 @@ function getTarget() {
   /* 10) 16 面板内容抽查 */
   const EXPECT = {
     '文件': ['gui-ws'], '大纲': [''], '图表': ['图表'], '标注': ['标注'], '术语': ['术语'],
-    '寄存器': ['寄存器'], '附录': ['附录'], '图谱': ['FPS'], '参考': ['文献'], 'Git': ['tech-writer'],
-    '远程': ['连接'], '控制': ['打开文件夹'], '计算器': ['计算器'], 'AI 助手': ['AI'], '终端': [''], '编辑区': ['']
+    '寄存器': ['寄存器'], '附录': ['附录'], '图谱': ['FPS'], '参考': ['文献'], 'Git': ['dig-writer'],
+    '远程': ['连接'], '控制': ['打开文件夹'], 'DigCalulator': ['DigCalulator'], 'AI 助手': ['AI'], '终端': [''], '编辑区': ['']
   };
   const panelResults = {};
   for (const title of Object.keys(EXPECT)) {
@@ -297,7 +297,7 @@ function getTarget() {
       var id = ${JSON.stringify({
         '文件': 'files-panel', '大纲': 'outline-panel', '图表': 'figures-panel', '标注': 'annot-panel', '术语': 'terms-panel',
         '寄存器': 'registers-panel', '附录': 'annex-panel', '图谱': 'kb-panel', '参考': 'refs-panel', 'Git': 'git-panel',
-        '远程': 'remote-panel', '控制': 'control-panel', '计算器': 'calc-modal', 'AI 助手': 'agent-panel', '终端': 'terminal-panel', '编辑区': 'workspace'
+        '远程': 'remote-panel', '控制': 'control-panel', 'DigCalulator': 'calc-modal', 'AI 助手': 'agent-panel', '终端': 'terminal-panel', '编辑区': 'workspace'
       }[title])};
       var n = document.getElementById(id);
       var rect = n ? n.getBoundingClientRect() : null;

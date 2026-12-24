@@ -700,7 +700,7 @@ window.SF.git = (function () {
     if (!action) return;
     setBusy(true);
     try {
-      await api.gitStashPush('TechWriter 切换前自动暂存');
+      await api.gitStashPush('DigWriter 切换前自动暂存');
       state.pendingAction = null;
       await action();
     } catch (err) {
@@ -748,7 +748,7 @@ window.SF.git = (function () {
     if (state.busy) return;
     setBusy(true);
     try {
-      await api.gitStashPush('TechWriter 手动暂存');
+      await api.gitStashPush('DigWriter 手动暂存');
       toast('已暂存当前修改。');
       await refresh({ force: true });
     } catch (err) {

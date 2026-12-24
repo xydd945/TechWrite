@@ -1,4 +1,4 @@
-//! 端到端验收：真正 spawn `techwriter-server --stdio`，通过其 stdin/stdout 走完整协议。
+//! 端到端验收：真正 spawn `digwriter-server --stdio`，通过其 stdin/stdout 走完整协议。
 //!
 //! 覆盖：
 //! * 首行 hello（protocol=1、version、platform、arch、home）；
@@ -29,13 +29,13 @@ struct Server {
 
 impl Server {
     fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_techwriter-server"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_digwriter-server"))
             .arg("--stdio")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .expect("启动 techwriter-server");
+            .expect("启动 digwriter-server");
         let stdin = child.stdin.take().expect("server stdin");
         let stdout = child.stdout.take().expect("server stdout");
         let (tx, rx) = mpsc::channel();
@@ -242,7 +242,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!(
-        "techwriter-server-e2e-{tag}-{}-{nanos}",
+        "digwriter-server-e2e-{tag}-{}-{nanos}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).expect("创建测试临时目录");
@@ -481,7 +481,7 @@ fn term_lifecycle_echoes_and_exits() {
     );
     assert_eq!(resized, json!({}));
 
-    let marker = "techwriter-e2e-term";
+    let marker = "digwriter-e2e-term";
     let written = server.request(
         "term.write",
         json!({ "termId": term_id, "data": b64(format!("echo {marker}\r\n")) }),
@@ -543,7 +543,7 @@ fn term_lifecycle_echoes_and_exits() {
 
 #[test]
 fn version_flag_reports_protocol() {
-    let output = Command::new(env!("CARGO_BIN_EXE_techwriter-server"))
+    let output = Command::new(env!("CARGO_BIN_EXE_digwriter-server"))
         .arg("--version")
         .output()
         .expect("运行 --version");
@@ -563,7 +563,7 @@ fn version_flag_reports_protocol() {
 
 #[test]
 fn unknown_argument_is_rejected() {
-    let output = Command::new(env!("CARGO_BIN_EXE_techwriter-server"))
+    let output = Command::new(env!("CARGO_BIN_EXE_digwriter-server"))
         .arg("--bogus")
         .output()
         .expect("运行未知参数");

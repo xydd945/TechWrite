@@ -2,7 +2,7 @@
 name = "license-issuer"
 version = "1.0.0"
 edition = "2021"
-description = "TechWriter 授权发证工具：离线签发 Ed25519 许可证（等级 + 时长 + 机器绑定）"
+description = "DigWriter 授权发证工具：离线签发 Ed25519 许可证（等级 + 时长 + 机器绑定）"
 
 [[bin]]
 name = "license-issuer"

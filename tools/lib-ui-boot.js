@@ -1,4 +1,4 @@
-/* TechWriter UI 打磨验收 —— 共用 jsdom 启动器（真实 ui/index.html + 全部脚本 + 假 Tauri 后端）
+/* DigWriter UI 打磨验收 —— 共用 jsdom 启动器（真实 ui/index.html + 全部脚本 + 假 Tauri 后端）
  * 用法：const boot = require('./lib-ui-boot'); const app = boot({dock:true, invokeLog:[]});
  * 只读 ui/；不修改产品代码。 */
 'use strict';

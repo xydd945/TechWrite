@@ -84,7 +84,7 @@ fn resolve_tool(tool: Option<&str>) -> Option<PathBuf> {
             return Some(p);
         }
     }
-    if let Ok(t) = std::env::var("TECHWRITE_SLANG") {
+    if let Ok(t) = std::env::var("DIGWRITE_SLANG") {
         let p = PathBuf::from(t);
         if p.is_file() {
             return Some(p);
@@ -292,7 +292,7 @@ fn lint_impl(
     tool: Option<String>,
 ) -> Result<Vec<SlangDiag>, String> {
     let bin = resolve_tool(tool.as_deref())
-        .ok_or_else(|| "未找到 slang，可设置 TECHWRITE_SLANG 指向 slang 可执行文件".to_string())?;
+        .ok_or_else(|| "未找到 slang，可设置 DIGWRITE_SLANG 指向 slang 可执行文件".to_string())?;
     let (raw, tag) = run_multi(&bin, "--diag-json", &path, &content, &others)?;
     let tag = norm(&tag);
     let payload = slice_json(&raw, '[', ']');
@@ -379,7 +379,7 @@ pub async fn slang_symbols(
 
 fn symbols_impl(path: String, content: String, tool: Option<String>) -> Result<Vec<SlangSymbol>, String> {
     let bin = resolve_tool(tool.as_deref())
-        .ok_or_else(|| "未找到 slang，可设置 TECHWRITE_SLANG 指向 slang 可执行文件".to_string())?;
+        .ok_or_else(|| "未找到 slang，可设置 DIGWRITE_SLANG 指向 slang 可执行文件".to_string())?;
     let raw = run(&bin, "--ast-json", &path, &content)?;
     let payload = slice_json(&raw, '{', '}');
     let root: Value = serde_json::from_str(&payload).map_err(|e| format!("解析 AST 失败: {}", e))?;
@@ -488,7 +488,7 @@ mod filter_tests {
     #[test]
     fn absolute_and_relative_locations_both_match() {
         assert!(diag_belongs(
-            "C:\\Users\\x\\AppData\\Local\\Temp\\TECHWRITE_SLANG_42_99\\TOP.SV:2:3",
+            "C:\\Users\\x\\AppData\\Local\\Temp\\DIGWRITE_SLANG_42_99\\TOP.SV:2:3",
             &tag()
         ));
         assert!(diag_belongs(

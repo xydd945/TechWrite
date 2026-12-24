@@ -1,4 +1,4 @@
-/* TechWriter · SystemVerilog「real 消解」预处理器
+/* DigWriter · SystemVerilog「real 消解」预处理器
  *
  * Yosys（0.71 / 0.9 系）不认三样常写的东西：
  *

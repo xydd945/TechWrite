@@ -1,4 +1,4 @@
-/* TechWriter — drawio 标签页。
+/* DigWriter — drawio 标签页。
  *
  * 画布来自 ui/vendor/drawio（drawio v32.7.7 官方离线包），保留 drawio 原生界面：
  * 菜单栏、工具栏、左侧形状库与右侧格式面板都由 drawio 自己提供，应用只负责
@@ -11,7 +11,7 @@
 window.SF.drawio = (function () {
   var FRAME_URL = 'vendor/drawio/index.html?lang=zh&noSaveBtn=1&noExitBtn=1&noAnalytics=1&spin=0';
   var MODEL_BLANK = '<mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
-  var BLANK = '<mxfile host="TechWriter"><diagram id="tw-page-1" name="Page-1">' + MODEL_BLANK + '</diagram></mxfile>';
+  var BLANK = '<mxfile host="DigWriter"><diagram id="tw-page-1" name="Page-1">' + MODEL_BLANK + '</diagram></mxfile>';
 
   var frame = null;
   var path = '';
@@ -121,7 +121,7 @@ window.SF.drawio = (function () {
   function fileXml() {
     var model = modelXml();
     if (!model) return '';
-    return '<mxfile host="TechWriter"><diagram id="tw-page-1" name="Page-1">' + model + '</diagram></mxfile>';
+    return '<mxfile host="DigWriter"><diagram id="tw-page-1" name="Page-1">' + model + '</diagram></mxfile>';
   }
 
   function load(text) {
@@ -187,7 +187,7 @@ window.SF.drawio = (function () {
     if (!doc.getElementById('sf-drawio-style')) {
       var st = doc.createElement('style');
       st.id = 'sf-drawio-style';
-      /* 隐藏 drawio 自带的「修改未保存，点击此处保存」提示条：保存由 TechWriter 负责。 */
+      /* 隐藏 drawio 自带的「修改未保存，点击此处保存」提示条：保存由 DigWriter 负责。 */
       st.textContent = '.geStatusAlert{display:none!important}';
       (doc.head || doc.documentElement).appendChild(st);
     }
