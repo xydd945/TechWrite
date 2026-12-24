@@ -1,5 +1,9 @@
 # 变更记录
 
+## 2026-12-24 · 2.4.0（版本发布）
+
+DigWriter 统一版本号至 **2.4.0** 并重新构建发布：功能集沿用 2.3.0 当前状态（品牌更名 DigWriter / DigCalulator、蓝色 D 徽标、Inno Setup 7 全扁平自绘安装器、32 位无数字二进制 LED 进度计数器、卸载不重装修复、PDF 选区重影修复、启动白屏优化、旧数据自动迁移），全部产物与校验值按 2.4.0 重新实测：`DigWriter_2.4.0_x64-setup.exe` 103,263,403 B（sha256 `3ac29849…4a74f220`）、`DigWriter_2.4.0_x64-portable.zip` 86,862,119 B（`dfd7bc88…124e9589`）、`dig-writer.exe` 92,957,184 B（`5ee1089e…060d9988`）、`SHA256SUMS-v2.4.0.txt` 313 B（`321ebadf…1fffe36f`）；`README.md`、`docs/reports/2026-12-24-2.4.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.4.0。
+
 ## 2026-12-24 · 2.3.0（品牌与安装体验）
 
 全面品牌更名：**TechWriter → DigWriter**，侧栏「程序员计算器」更名 **DigCalulator**；全新蓝色渐变 D 徽标与安装器视觉；安装器改用 **Inno Setup 7 + Botva2 全皮肤自绘界面**（参考 MinecraftInstaller 皮肤方案），修复「已安装后再点安装选择卸载却继续重新安装」的问题与 PDF 选区重影。旧数据目录、工作区元数据与浏览器本地存储自动兼容迁移。

@@ -7,9 +7,9 @@
  * 校验内容：
  *   1. site/releases.json 是合法 JSON，结构完整；
  *   2. 版本号唯一、按日期从新到旧、meta.latest 在列表内；
- *   3. 最新版本 v2.3.0 条目存在，构建状态与发布说明一致（已发布），3 项产物的文件名/体积/SHA256
+ *   3. 最新版本 v2.4.0 条目存在，构建状态与发布说明一致（已发布），3 项产物的文件名/体积/SHA256
  *      必须等于本文件登记的实测值；已上传的产物，其 GitHub 与 Gitee 直链必须是该 tag 下的正式资产地址，
- *      且 published 托管入口与版本号一致；发行版收敛为只保留当前 v2.3.0 一个条目（旧版本已从两端清理）；
+ *      且 published 托管入口与版本号一致；发行版收敛为只保留当前 v2.4.0 一个条目（旧版本已从两端清理）；
  *   4. 任何 SHA256 必须是 64 位小写十六进制，任何体积必须是正整数（空值表示未测量）；
  *   5. index.html 的内嵌快照与 releases.json 内容一致（页面在 file:// 下的同源回退）；
  *   6. references 里登记的文件在仓库中真实存在；
@@ -195,16 +195,16 @@ if (data) {
     });
     pass('逐条字段、引用的文件存在性已检查');
 
-    /* 3. 最新版本 v2.3.0：与发布说明 §5、dist/SHA256SUMS-v2.3.0.txt 及 GitHub/Gitee Release 回读结果一致。
+    /* 3. 最新版本 v2.4.0：与发布说明 §5、dist/SHA256SUMS-v2.4.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '2.3.0';
+    const CURRENT = '2.4.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_2.3.0_x64-setup.exe', sizeBytes: 103255376, sha256: '90e95b74bc0a517d506127743737d9d6e7f1693ae7aef40e12e9301a0057e765', uploaded: true },
-      { kind: 'portable', fileName: 'DigWriter_2.3.0_x64-portable.zip', sizeBytes: 86863859, sha256: '322bc03ccdfdcc22c91eedaa94d4161ea6bbfd16543a2c5e9aa16c863e14bbf7', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.3.0.txt', sizeBytes: 313, sha256: '3d37ee0cbf6c84cb37483c9cd7acdfddb19eb0fd81b872deb1cc1a62b715a22b', uploaded: true }
+      { kind: 'installer', fileName: 'DigWriter_2.4.0_x64-setup.exe', sizeBytes: 103263403, sha256: '3ac29849c14016bb8ea8155cb9ce59e03c18a30c59a51aae643aee1f4a74f220', uploaded: true },
+      { kind: 'portable', fileName: 'DigWriter_2.4.0_x64-portable.zip', sizeBytes: 86862119, sha256: 'dfd7bc88fd56cbd0b8d9b78f7badc5b0a8f675d01ec4edbc6660b0e2124e9589', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.4.0.txt', sizeBytes: 313, sha256: '321ebadf98e6c6496a9c1355608ea2a7fbc9f29084eb6d6dd8a454371fffe36f', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -272,7 +272,7 @@ if (data) {
       }
     }
 
-    /* 3.2 发行版收敛：站点只保留当前 v2.3.0 一个条目，旧版本 Release 已从 GitHub / Gitee 清理。 */
+    /* 3.2 发行版收敛：站点只保留当前 v2.4.0 一个条目，旧版本 Release 已从 GitHub / Gitee 清理。 */
     if (releases.length !== 1 || String(releases[0].version) !== CURRENT) {
       fail('发行版只应保留当前 v' + CURRENT, versions.join('、') || '无');
     } else {
