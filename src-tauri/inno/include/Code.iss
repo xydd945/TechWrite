@@ -20,13 +20,14 @@ var
   LedOn: array[0..31] of Longint;
   LedOff: array[0..31] of Longint;
   LedValue: Integer;
+  LedLit: Integer;
   Botva2Loaded: Boolean;
 
   BtnClose, BtnMin: HWND;
   BtnInstall, BtnReinstall, BtnUninstall, BtnCancelGhost, BtnFinish: HWND;
   ChkDesktop, ChkRun, OptReinstall, OptUninstall: HWND;
 
-  LblDrag, LblPath, LblInstalled, LblStatus: TLabel;
+  LblDrag, LblPath, LblInstalled, LblStatus, LblPct: TLabel;
 
   ManageMode: Boolean;
   ManageChoice: Integer;       // 0 = 重新安装, 1 = 卸载
@@ -35,16 +36,24 @@ var
   InnoVersion: String;
   ExitingSilently: Boolean;
   InInstallPage: Boolean;
+  InPreparingPage: Boolean;
+  PreparingTimer: UINT_PTR;
 
 FUNCTION DwmSetWindowAttribute(hwnd: HWND; attr: DWORD; pvAttribute: DWORD; cbAttribute: DWORD): LONGINT;
   EXTERNAL 'DwmSetWindowAttribute@dwmapi.dll STDCALL';
+
+function SetTimer(hWnd: HWND; nIDEvent: UINT_PTR; uElapse: UINT; lpTimerFunc: NativeInt): UINT_PTR;
+  external 'SetTimer@user32.dll stdcall';
+
+function KillTimer(hWnd: HWND; nIDEvent: UINT_PTR): BOOL;
+  external 'KillTimer@user32.dll stdcall';
 
 function InnoUninstKey(): String;
 begin
   Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1';
 end;
 
-{ 32 位二进制进度 LED（无数字）：索引 0 为最高位（bit31），索引 31 为最低位（bit0） }
+{ 32 段 LED 进度条：索引 0 为最左端，索引 31 为最右端，按真实安装进度从左到右依次点亮 }
 function LedSpriteLeft(Idx: Integer): Integer;
 begin
   Result := ScaleX(60 + Idx * 15);
@@ -178,6 +187,7 @@ begin
   if LblPath <> nil then LblPath.Visible := False;
   if LblInstalled <> nil then LblInstalled.Visible := False;
   if LblStatus <> nil then LblStatus.Visible := False;
+  if LblPct <> nil then LblPct.Visible := False;
   ReleaseLeds();
 end;
 
@@ -189,33 +199,29 @@ end;
 
 procedure UpdateProgress(Cur, Total: Integer);
 var
-  Pct, Rem, I: Integer;
-  BitOn: Boolean;
+  Pct, Lit, I: Integer;
 begin
   if Total <= 0 then Pct := 0 else Pct := (Cur * 100) div Total;
   if Pct < 0 then Pct := 0;
   if Pct > 100 then Pct := 100;
-  { 进度百分比按二进制小数逐位展开为 32 位寄存器：0% 全灭、100% 全亮 }
-  if Pct <> LedValue then
+  if Total <= 0 then Lit := 0 else Lit := (Cur * 32 + Total - 1) div Total;
+  if Lit < 0 then Lit := 0;
+  if Lit > 32 then Lit := 32;
+  { 真实进度：左侧先亮、右侧逐步补满；同时显示实时百分比 }
+  if (Pct <> LedValue) or (Lit <> LedLit) then
   begin
     LedValue := Pct;
-    Rem := Pct;
+    LedLit := Lit;
     for I := 0 to 31 do
     begin
-      Rem := Rem * 2;
-      if Rem >= 100 then
-      begin
-        BitOn := True;
-        Rem := Rem - 100;
-      end
-      else
-        BitOn := False;
       if (LedOn[I] <> 0) and (LedOff[I] <> 0) then
       begin
-        ImgSetVisibility(LedOn[I], BitOn);
-        ImgSetVisibility(LedOff[I], not BitOn);
+        ImgSetVisibility(LedOn[I], I < Lit);
+        ImgSetVisibility(LedOff[I], I >= Lit);
       end;
     end;
+    if LblPct <> nil then
+      LblPct.Caption := IntToStr(Pct) + '%';
     ImgApplyChanges(WizardForm.Handle);
   end;
 end;
@@ -336,6 +342,22 @@ begin
   end;
 end;
 
+{ wpPreparing 页可能因 Restart Manager 检测到占用文件的程序（如随 DigWriter 启动的 Xming）而出现。
+  本安装器隐藏了 Inno 自带向导页，因此在此页显示提示并自动继续（默认选中「自动关闭应用程序」）。 }
+procedure OnPreparingTimer(Arg1: HWND; Arg2: UINT; Arg3: UINT_PTR; Arg4: DWORD);
+begin
+  if PreparingTimer <> 0 then
+  begin
+    KillTimer(0, PreparingTimer);
+    PreparingTimer := 0;
+  end;
+  if InPreparingPage then
+  begin
+    InPreparingPage := False;
+    WizardForm.NextButton.OnClick(WizardForm);
+  end;
+end;
+
 procedure InitializeWizard();
 var
   CornerPref: Longint;
@@ -344,6 +366,7 @@ begin
   Botva2Loaded := False;
   CurBg := 0;
   LedValue := -1;
+  LedLit := -1;
   for I := 0 to 31 do
   begin
     LedOn[I] := 0;
@@ -351,6 +374,8 @@ begin
   end;
   ExitingSilently := False;
   InInstallPage := False;
+  InPreparingPage := False;
+  PreparingTimer := 0;
 
   { 皮肤资源 }
   ExtractTemporaryFile('bg_welcome.png');
@@ -470,6 +495,26 @@ begin
     OnMouseDown := @FormMouseDown;
   end;
 
+  LblPct := TLabel.Create(WizardForm);
+  with LblPct do
+  begin
+    Parent := WizardForm;
+    AutoSize := False;
+    Transparent := True;
+    Left := ScaleX(450);
+    Top := ScaleY(206);
+    Width := ScaleX(92);
+    Height := ScaleY(36);
+    Alignment := taRightJustify;
+    Font.Name := 'Microsoft YaHei';
+    Font.Size := 18;
+    Font.Style := [fsBold];
+    Font.Color := COLOR_ACCENT;
+    Caption := '0%';
+    Visible := False;
+    OnMouseDown := @FormMouseDown;
+  end;
+
   { 右上角窗口按钮 }
   BtnClose := BtnCreate(WizardForm.Handle, ScaleX(566), ScaleY(9), ScaleX(26), ScaleY(26), ExpandConstant('{tmp}\btn_close.png'), 0, False);
   BtnSetEvent(BtnClose, ID_BUTTON_ON_CLICK_EVENT, WrapBtnCallback(@OnCloseClick, 1));
@@ -511,6 +556,8 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   HideAll();
+  InPreparingPage := False;
+  WizardForm.BackButton.Visible := False;
 
   if CurPageID = wpWelcome then
   begin
@@ -550,13 +597,31 @@ begin
     end;
     ImgApplyChanges(WizardForm.Handle);
   end
+  else if CurPageID = wpPreparing then
+  begin
+    InPreparingPage := True;
+    InInstallPage := False;
+    ShowChrome();
+    SetBackground('bg_installing.png');
+    LoadLeds();
+    LblStatus.Caption := '正在关闭占用文件的程序…';
+    LblStatus.Visible := True;
+    LblPct.Visible := True;
+    LedValue := -1;
+    LedLit := -1;
+    UpdateProgress(0, 100);
+    PreparingTimer := SetTimer(0, 0, 150, CreateCallback(@OnPreparingTimer));
+  end
   else if CurPageID = wpInstalling then
   begin
     InInstallPage := True;
     SetBackground('bg_installing.png');
     LoadLeds();
+    LblStatus.Caption := '正在释放程序文件与本地资源…';
     LblStatus.Visible := True;
+    LblPct.Visible := True;
     LedValue := -1;
+    LedLit := -1;
     UpdateProgress(0, 100);
   end
   else if CurPageID = wpFinished then
@@ -589,6 +654,11 @@ end;
 
 procedure DeinitializeSetup();
 begin
+  if PreparingTimer <> 0 then
+  begin
+    KillTimer(0, PreparingTimer);
+    PreparingTimer := 0;
+  end;
   if Botva2Loaded then
   begin
     ReleaseBackground();

@@ -155,10 +155,10 @@ def draw_bg_page(page):
         text(52, 203, "INSTALLING  ·  正在安装", f_eyebrow, ACCENT + (255,))
         text(52, 217, "正在安装 DigWriter", f_title, TEXT + (255,))
         text(52, 258, "正在把程序文件与本地资源写入你的电脑。", f_desc, MUTED + (255,))
-        # 进度区为 32 颗无数字平面 LED 二进制计数器：灯体由 Code.iss 动态点亮
+        # 进度区为 32 段平面 LED 实时进度条：灯体由 Code.iss 按真实进度从左到右点亮
         # 贴图逻辑 14x26，灯体 10x20；摆放 x = 60 + i*15、y = 290。
         f_cap = F("msyh.ttc", 9.8 * SS)
-        text(52, 323, "PROGRESS REGISTER  ·  32 位二进制 LED 计数，完成后自动进入下一步", f_cap,
+        text(52, 323, "PROGRESS  ·  32 段 LED 实时进度，完成后自动进入下一步", f_cap,
              MUTED_LIGHT + (255,))
     elif page == "finish":
         text(52, 203, "ALL SET  ·  安装完成", f_eyebrow, GREEN + (255,))
@@ -340,7 +340,7 @@ def option(name, title, sub):
 
 
 def led_sprite(idx, on):
-    """32 位二进制进度寄存器中的一颗平面 LED（无数字；逻辑 14x26，灯体 10x20）。"""
+    """32 段实时进度条中的一颗平面 LED（逻辑 14x26，灯体 10x20）。"""
     w, h = 14, 26
     W, H = w * SS, h * SS
     bx0, by0, bx1, by1 = SS * 2, SS * 3, SS * 12, SS * 23
