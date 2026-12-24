@@ -1,13 +1,12 @@
 {
-  "title": "PDF 密集链接页拖拽优化 + 发布流程脚本化",
-  "summary": "PDF 密集链接注解页改为坐标表 + 页壳事件委托 + 单一悬浮层，面板拖拽样式收敛、大纲窗口化，消除大型 PDF 拖拽卡顿；新增一键发布脚本与发布 Skill。",
+  "title": "远程 SSH 历史、自动登录终端与拖拽粘贴上传",
+  "summary": "远程面板新增 SSH 历史记录与一键重连：记录 ssh 命令及登录后 cd 目录，点击历史自动打开本地终端、按提示符投递登录命令与密码，并在登录后自动切换到对应远端目录；支持记住密码（Windows DPAPI 加密保存）与拖拽 / 粘贴文件上传。",
   "highlights": [
-    "PDF 密集链接注解页（单页 3000 链接）：改为坐标表 + 页壳事件委托 + 单一悬浮层 `.pdfv-link-hover`，不再生成 6000+ 绝对定位 `<a>` DOM；普通页保持原有逐条链接与键盘行为，密集页用 Enter 激活悬停链接、Ctrl/Cmd+点击后台新标签。",
-    "面板拖拽样式收敛：移除 `body.sash-dragging .dock-root *` 通配过渡/指针规则，消除面板拖拽时触发全树样式重算的根因，保留 iframe 拖拽期指针拦截与圆角。",
-    "大纲面板窗口化：长书签文档仅渲染视口附近条目，120 书签场景拖拽保持流畅。",
-    "真机验证（debug 构建 + CDP，12 页 × 3000 链接/页 + 120 书签）：改前拖拽出现 12 个 63–105ms 长任务，改后 4 次拖拽 longtasks=[]，帧间隔 avg 20.9–23.6ms、p95 36–42ms；悬停浮层、真实点击跳页均正常。",
-    "发布流程脚本化：新增 `tools/release.ps1`、`tools/release-docs.mjs`、`tools/gitee-release.mjs`，自动完成版本号推进、版本点同步、回归、构建、Inno 安装器、便携 zip、实测 SHA256、发布说明 / CHANGELOG / README / 站点数据回填、GitHub 与 Gitee 发布及旧版收敛。",
-    "发布 Skill 更新：`docs/skills/techwriter-release-publish.md` 与 profile 技能同步为 Inno Setup 7 + DigWriter 一键发布流程，下次可直接调用。"
+    "SSH 历史记录：远程列表新增「最近 SSH」区域，记录 用户@主机:端口、登录目录与时间；手动在终端输入 ssh 命令及登录后 cd 的目录也会被记录，支持点击重连和单条删除。",
+    "点击历史自动登录：自动打开本地终端，等待 shell 提示符后输入 ssh 命令；在密码 / 密钥口令提示符出现时自动投递已保存凭据，不提前写入；登录后的 shell 提示符出现后自动 cd 到对应远端目录。",
+    "密码记忆：登录对话框新增「记住密码」，Windows 上凭据经 DPAPI（当前用户作用域）加密保存到 ssh-secrets.json；在系统终端手动输入 SSH 密码时也可自动捕获保存，删除配置或取消记住时清理凭据。",
+    "拖拽 / 粘贴上传：远程面板支持拖入或 Ctrl+V 粘贴本地文件；SSH Agent 模式写入当前远端目录，SFTP 模式通过 ssh_upload_bytes 上传，单文件上限 64MB。",
+    "兼容性增强：支持 ssh config 主机别名解析、密钥口令提示捕获与无末行换行输出；远端终端打开时可携带初始目录。"
   ],
-  "realVerify": "沿用本版 PDF 密集链接优化真机实测（debug 构建 + CDP）：12 页 × 3000 链接/页 + 120 书签，4 次面板拖拽 longtasks=[]，帧间隔 avg 20.9–23.6ms、p95 36–42ms；悬停浮层与点击跳转正常；发布脚本同时复跑 64 个 node 回归与 `node site/check-data.js`。"
+  "realVerify": "真机（debug 构建 + CDP）验证：向 localStorage 写入测试 SSH 历史后刷新远程面板正常渲染，点击历史自动打开终端并按顺序投递 ssh 登录、密码与 cd 命令；Windows DPAPI 凭据保存 / 读取 / 删除往返成功；jsdom 回归覆盖手动 ssh 捕获密码、历史自动登录与目录切换、拖拽与粘贴上传路径；全量 64 个 node 回归、cargo check 与 ssh 单测 11 项通过。"
 }

@@ -481,6 +481,7 @@
           <button id="remote-refresh" type="button" title="刷新">⟳</button>
         </div>
       </div>
+      <div id="remote-history" class="remote-history hidden"></div>
       <div id="remote-list"></div>
       <div id="remote-empty" class="tree-empty">还没有保存的连接。<br>点击「+ 连接」填写 SSH 主机。连接后会自动部署远端 digwriter-server，提供工作区浏览/编辑与终端能力；server 不可用时回退到 SFTP 浏览/编辑。</div>
       <div id="remote-error" class="remote-error hidden" role="alert"></div>
@@ -500,7 +501,8 @@
           <button id="remote-download" type="button" title="下载当前目录到本地">下载目录…</button>
           <button id="remote-terminal" type="button" title="新建远端终端" class="hidden">终端</button>
         </div>
-        <div id="remote-tree" class="remote-tree"></div>
+        <div id="remote-tree" class="remote-tree" tabindex="0"></div>
+        <div id="remote-drop-hint" class="remote-drop-hint hidden">松开鼠标上传到当前目录（拖拽文件 / Ctrl+V 粘贴）</div>
         <div id="remote-forward" class="remote-forward hidden">
           <div class="rf-title">端口转发 <small>本地 127.0.0.1 → 远端</small></div>
           <div class="rf-form">
@@ -513,7 +515,7 @@
           <div id="rf-list" class="rf-list"></div>
         </div>
       </div>
-      <div class="annot-tip">打开远端 Markdown 后可像本地文件一样编辑，Ctrl+S 写回远端（Remote-SSH 走 remote_fs_write，SFTP 降级走 ssh_write_file）；密码与私钥口令只用于本次连接，不会保存到磁盘。</div>
+      <div class="annot-tip">打开远端 Markdown 后可像本地文件一样编辑，Ctrl+S 写回远端（Remote-SSH 走 remote_fs_write，SFTP 降级走 ssh_write_file）。点击 SSH 连接或历史会自动开本地终端并登录；密码/私钥口令可选保存在本机（Windows DPAPI 加密），文件可拖拽或 Ctrl+V 粘贴到远端面板上传。</div>
     </div>
 
   </div>
@@ -567,7 +569,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>DigWriter <em id="app-version">v2.5.0</em></span>
+    <span>DigWriter <em id="app-version">v2.6.0</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
       <section id="ziro-panel" class="side-panel ziro-panel hidden" aria-label="ZiroEDA 设计器">
@@ -1747,7 +1749,7 @@
   </div>
   <div class="help-body">
   <div class="settings-section" id="help-sec-start">
-    <div class="settings-section-title">DigWriter <span id="help-version">v2.5.0</span></div>
+    <div class="settings-section-title">DigWriter <span id="help-version">v2.6.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <!-- ④ 帮助目录：6+1 段锚点（窄窗口自动换行，不横向溢出） -->
@@ -2415,7 +2417,7 @@
   <label class="field-label hidden" id="remote-passphrase-row">私钥口令（可选）
     <input id="remote-passphrase" type="password" autocomplete="off">
   </label>
-  <label class="git-check"><input type="checkbox" id="remote-save-profile" checked> 保存连接（不保存密码与口令）</label>
+  <label class="git-check"><input type="checkbox" id="remote-save-profile" checked> 保存连接（同时加密保存本次密码/口令）</label>
   <div class="annot-editor-btns">
     <button id="remote-cancel" type="button">取消</button>
     <button id="remote-connect" type="button">连接</button>
@@ -2430,6 +2432,7 @@
   <label class="field-label hidden" id="remote-auth-passphrase-row">私钥口令（可选）
     <input id="remote-auth-passphrase" type="password" autocomplete="off">
   </label>
+  <label class="git-check"><input type="checkbox" id="remote-auth-remember" checked> 记住凭据（本机 Windows DPAPI 加密保存）</label>
   <div class="annot-editor-btns">
     <button id="remote-auth-cancel" type="button">取消</button>
     <button id="remote-auth-ok" type="button">连接</button>

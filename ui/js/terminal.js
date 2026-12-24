@@ -245,12 +245,14 @@ window.SF.terminal = (function () {
     return true;
   }
 
-  /* `ssh [选项] [user@]host` → `user@host`；`-l user` 参与拼装，其余带值选项跳过。 */
-  function parseSshTarget(line) {
+  /* `ssh [选项] [user@]host`：解析 user / host / port / -i 私钥。 */
+  function parseSshSpec(line) {
     var head = str(line).replace(/^\s+/, '').match(/^ssh(?:\.exe)?\s+([\s\S]*)$/i);
-    if (!head) return '';
+    if (!head) return null;
     var toks = head[1].split(/\s+/).filter(Boolean);
     var loginUser = '';
+    var port = 22;
+    var keyPath = '';
     var target = '';
     for (var i = 0; i < toks.length; i += 1) {
       var tk = toks[i];
@@ -258,16 +260,59 @@ window.SF.terminal = (function () {
       if (tk.charAt(0) === '-') {
         if (/^-l./i.test(tk)) { loginUser = tk.slice(2); continue; }
         if (/^-l$/i.test(tk)) { loginUser = toks[i + 1] || ''; i += 1; continue; }
-        if (/^-(?:p|i|o|F|J|L|R|D|b|c|E|e|m|O|Q|S|W|w)$/i.test(tk)) i += 1;
+        if (/^-p./i.test(tk)) { port = parseInt(tk.slice(2), 10) || 22; continue; }
+        if (/^-p$/i.test(tk)) { port = parseInt(toks[i + 1], 10) || 22; i += 1; continue; }
+        if (/^-i./i.test(tk)) { keyPath = tk.slice(2); continue; }
+        if (/^-i$/i.test(tk)) { keyPath = toks[i + 1] || ''; i += 1; continue; }
+        if (/^-(?:o|F|J|L|R|D|b|c|E|e|m|O|Q|S|W|w)$/i.test(tk)) i += 1;
         continue;
       }
       target = tk;
       break;
     }
-    if (!target || target.charAt(0) === '-') return '';
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return '';
-    if (target.indexOf('@') < 0 && loginUser) return loginUser + '@' + target;
-    return target;
+    if (!target || target.charAt(0) === '-') return null;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return null;
+    var user = loginUser;
+    var host = target;
+    var at = target.indexOf('@');
+    if (at >= 0) {
+      user = target.slice(0, at) || loginUser;
+      host = target.slice(at + 1);
+    }
+    if (!host) return null;
+    if (!(port >= 1 && port <= 65535)) port = 22;
+    return {
+      host: host,
+      user: user || '',
+      port: port,
+      keyPath: keyPath,
+      label: user ? user + '@' + host : host
+    };
+  }
+
+  /* 兼容旧调用：`ssh ...` → `user@host`（无 user 时为 host）。 */
+  function parseSshTarget(line) {
+    var spec = parseSshSpec(line);
+    return spec ? spec.label : '';
+  }
+
+  function hostSecretKey(spec, kind) {
+    if (!spec || !spec.host) return '';
+    var user = str(spec.user);
+    var host = str(spec.host).trim().toLowerCase();
+    var port = Number(spec.port) || 22;
+    return 'ssh:' + user + '@' + host + ':' + port + ':' + (kind === 'passphrase' ? 'passphrase' : 'password');
+  }
+
+  function recordSshSpec(spec) {
+    if (!spec || !spec.host) return;
+    if (window.SF && SF.remote && typeof SF.remote.recordSshHistory === 'function') {
+      try {
+        SF.remote.recordSshHistory({
+          host: spec.host, user: spec.user || '', port: Number(spec.port) || 22, keyPath: spec.keyPath || ''
+        });
+      } catch (err) {}
+    }
   }
 
   /* 读光标所在行的文本（去掉提示符前缀）。
@@ -301,8 +346,28 @@ window.SF.terminal = (function () {
           var line = inputLineOf(entry) || str(entry.cmdBuf).trim();
           entry.cmdBuf = '';
           if (!line) return;
-          var target = parseSshTarget(line);
-          if (target) applyLabel(entry, target);
+          var spec = parseSshSpec(line);
+          if (spec) {
+            applyLabel(entry, spec.label);
+            recordSshSpec(spec);
+            if (!entry.autoSsh) {
+              entry.autoSsh = {
+                host: spec.host,
+                port: spec.port,
+                user: spec.user,
+                keyPath: spec.keyPath,
+                cwd: '',
+                state: 'auth',
+                tail: '',
+                secret: '',
+                passphrase: '',
+                secretKey: hostSecretKey(spec, 'password'),
+                passphraseKey: hostSecretKey(spec, 'passphrase'),
+                sentPw: false,
+                inputBuf: ''
+              };
+            }
+          }
           return;
         }
         if (data === '\x7f' || data === '\b') { entry.cmdBuf = entry.cmdBuf.slice(0, -1); return; }
@@ -311,6 +376,186 @@ window.SF.terminal = (function () {
         entry.cmdBuf += data;
       });
     } catch (err) {}
+  }
+
+  /* ---------- SSH 自动终端：打开本地终端 → 输入 ssh → 等提示自动填密码 → 登录后 cd 远端目录 ---------- */
+  function stripTermAnsi(text) {
+    return str(text)
+      .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
+      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+      .replace(/\x1b[()][0-9A-Za-z]/g, '');
+  }
+
+  function bytesToText(bytes) {
+    if (!bytes || !bytes.length) return '';
+    try {
+      if (typeof window.TextDecoder === 'function') return new window.TextDecoder('utf-8').decode(bytes);
+    } catch (err) {}
+    var text = '';
+    for (var i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i]);
+    return text;
+  }
+
+  function sendLocalInput(entry, text) {
+    if (!entry || !entry.termId) return;
+    try {
+      api.localTermWrite(entry.termId, encodeText(text)).catch(function () {});
+    } catch (err) {}
+  }
+
+  async function saveCapturedSecret(entry, a, secret) {
+    if (!secret) return;
+    var key = a.secretKey || hostSecretKey(a, 'password');
+    a.secretKey = key;
+    if (api && typeof api.sshSecretSave === 'function') {
+      try { await api.sshSecretSave(key, secret); } catch (err) {}
+    }
+    recordSshSpec(a);
+  }
+
+  function capturePasswordInput(entry, data) {
+    var a = entry.autoSsh;
+    if (!a || !(a.awaitingPassword || a.awaitingPassphrase)) return;
+    var text = str(data);
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (ch === '\r' || ch === '\n') {
+        var secret = a.inputBuf || '';
+        a.inputBuf = '';
+        a.awaitingPassword = false;
+        a.awaitingPassphrase = false;
+        a.sentPw = true;
+        a.state = 'login';
+        a.tail = '';
+        if (secret) {
+          a.secret = secret;
+          saveCapturedSecret(entry, a, secret);
+        }
+        return;
+      }
+      if (ch === '\x7f' || ch === '\b') { a.inputBuf = a.inputBuf.slice(0, -1); continue; }
+      if (ch >= ' ') a.inputBuf += ch;
+    }
+  }
+
+  async function trySendSecret(entry, kind) {
+    var a = entry.autoSsh;
+    if (!a) return;
+    var isPassphrase = kind === 'passphrase';
+    var key = isPassphrase ? (a.passphraseKey || hostSecretKey(a, 'passphrase')) : (a.secretKey || hostSecretKey(a, 'password'));
+    var secret = isPassphrase ? str(a.passphrase) : str(a.secret);
+    if (!secret && api && typeof api.sshSecretGet === 'function') {
+      try { secret = str(await api.sshSecretGet(key)); } catch (err) { secret = ''; }
+    }
+    if (!entry.autoSsh || entry.autoSsh !== a) return;
+    if (!secret) return; /* 没有保存的凭据：等用户手输，capturePasswordInput 会保存 */
+    if (isPassphrase) a.passphrase = secret;
+    else a.secret = secret;
+    a.awaitingPassword = false;
+    a.awaitingPassphrase = false;
+    a.sentPw = true;
+    a.state = 'login';
+    a.tail = '';
+    sendLocalInput(entry, secret + '\r');
+    /* 手输密码的路径不会经过这里，但自动发送后把输入缓冲清掉，避免误捕。 */
+    a.inputBuf = '';
+  }
+
+  /* 仅在本地终端（kind === 'local'）的输出上跑自动 SSH 状态机。 */
+  function feedAutoSsh(entry, text) {
+    var a = entry && entry.autoSsh;
+    if (!a || a.state === 'done') return;
+    var clean = stripTermAnsi(text).replace(/\r\n/g, '\n').replace(/\r/g, '');
+    a.tail = (str(a.tail) + clean).slice(-800);
+    var tail = a.tail;
+    if (a.state === 'boot') {
+      if (!/(?:^|\n)[^\n]*[>$#]\s*$/.test(tail)) return;
+      var cmd = 'ssh';
+      if (Number(a.port) && Number(a.port) !== 22) cmd += ' -p ' + Number(a.port);
+      if (a.keyPath) cmd += ' -i "' + String(a.keyPath).replace(/"/g, '\\"') + '"';
+      cmd += ' ' + (a.user ? a.user + '@' : '') + a.host + '\r';
+      a.state = 'auth';
+      a.tail = '';
+      sendLocalInput(entry, cmd);
+      return;
+    }
+    if (/(?:yes\/no|continue connecting)[^\n]*\??\s*$/i.test(tail)) {
+      if (a.state !== 'yes') {
+        a.state = 'yes';
+        sendLocalInput(entry, 'yes\r');
+      }
+      return;
+    }
+    if (a.state === 'yes') { a.state = 'auth'; a.tail = ''; }
+    if (a.state === 'auth') {
+      if (/passphrase[^\n]*:\s*$/i.test(tail)) {
+        a.awaitingPassphrase = true;
+        a.awaitingPassword = false;
+        a.state = 'passphrase';
+        a.inputBuf = '';
+        trySendSecret(entry, 'passphrase');
+        return;
+      }
+      if (/password[^\n]*:\s*$/i.test(tail) || /密码[^\n]*[:：]\s*$/.test(tail)) {
+        a.awaitingPassword = true;
+        a.awaitingPassphrase = false;
+        a.state = 'pw';
+        a.inputBuf = '';
+        trySendSecret(entry, 'password');
+        return;
+      }
+      return;
+    }
+    if (a.state === 'pw' || a.state === 'passphrase') return;
+    if (a.state === 'login') {
+      if (/(?:^|\n)[^\n]*[#$>]\s*$/.test(tail)) {
+        if (a.cwd) {
+          var dir = str(a.cwd).replace(/'/g, "'\\''");
+          a.cwd = '';
+          sendLocalInput(entry, "cd '" + dir + "'\r");
+        }
+        a.state = 'done';
+        a.tail = '';
+      }
+    }
+  }
+
+  /* 远程列表点击 / 历史点击：自动开本地终端并执行 ssh（有保存凭据则自动填密码），登录后 cd 到远端目录。 */
+  async function openSsh(spec) {
+    if (!spec || !spec.host) return null;
+    var port = Number(spec.port) || 22;
+    var host = str(spec.host);
+    var user = str(spec.user);
+    var password = str(spec.password);
+    var passphrase = str(spec.passphrase);
+    var secretKey = str(spec.secretKey) || hostSecretKey({ host: host, user: user, port: port }, 'password');
+    var passphraseKey = str(spec.passphraseKey) || hostSecretKey({ host: host, user: user, port: port }, 'passphrase');
+    if (!password && api && typeof api.sshSecretGet === 'function') {
+      try { password = str(await api.sshSecretGet(secretKey)); } catch (err) { password = ''; }
+    }
+    if (!passphrase && api && typeof api.sshSecretGet === 'function') {
+      try { passphrase = str(await api.sshSecretGet(passphraseKey)); } catch (err) { passphrase = ''; }
+    }
+    var autoSsh = {
+      host: host,
+      port: port,
+      user: user,
+      keyPath: str(spec.keyPath),
+      cwd: str(spec.cwd),
+      label: str(spec.label) || (user ? user + '@' + host : host),
+      secretKey: secretKey,
+      passphraseKey: passphraseKey,
+      password: password,
+      passphrase: passphrase,
+      state: 'boot',
+      tail: '',
+      secret: password,
+      sentPw: false,
+      inputBuf: ''
+    };
+    var entry = await openLocal(state.localShell, { autoSsh: autoSsh });
+    if (entry) applyLabel(entry, autoSsh.label);
+    return entry;
   }
 
   function showPanel() {
@@ -1027,10 +1272,16 @@ window.SF.terminal = (function () {
     entry.bytes = 0;
     entry.openedAt = Date.now();
     entry.fallbackTried = !!(opts && opts.noFallback);
+    entry.autoSsh = (opts && opts.autoSsh)
+      ? Object.assign({}, opts.autoSsh, { state: 'boot', tail: '', inputBuf: '' })
+      : null;
     fitEntry(entry);
 
     entry.term.onData(function (data) {
       if (!entry.termId) return;
+      if (entry.autoSsh && (entry.autoSsh.awaitingPassword || entry.autoSsh.awaitingPassphrase)) {
+        capturePasswordInput(entry, data);
+      }
       try {
         api.localTermWrite(entry.termId, encodeText(data)).catch(function () {});
       } catch (err) {}
@@ -1203,6 +1454,9 @@ window.SF.terminal = (function () {
       var bytes = b64ToBytes(payload.data);
       entry.bytes = (entry.bytes || 0) + bytes.length;
       try { entry.term.write(bytes); } catch (err) {}
+      if (kind === 'local') {
+        try { feedAutoSsh(entry, bytesToText(bytes)); } catch (err) {}
+      }
       return;
     }
     if (payload.kind === 'exit') {
@@ -2021,6 +2275,9 @@ window.SF.terminal = (function () {
     openTerminal: openTerminal,
     openLocal: openLocal,
     openRemote: openRemote,
+    openSsh: openSsh,
+    parseSshTarget: parseSshTarget,
+    parseSshSpec: parseSshSpec,
     shellKind: function () { return state.localShell; },
     syncDock: syncDock,
     ensureSideDock: ensureSideDock,

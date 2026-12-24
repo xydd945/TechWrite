@@ -105,6 +105,9 @@ window.SF.api = (function () {
     sshProfileList: function () { return invoke('ssh_profile_list'); },
     sshProfileSave: function (profile) { return invoke('ssh_profile_save', { profile: profile }); },
     sshProfileDelete: function (id) { return invoke('ssh_profile_delete', { id: id }); },
+    sshSecretSave: function (key, secret) { return invoke('ssh_secret_save', { key: key, secret: secret }); },
+    sshSecretGet: function (key) { return invoke('ssh_secret_get', { key: key }); },
+    sshSecretDelete: function (key) { return invoke('ssh_secret_delete', { key: key }); },
     sshConnect: function (request) { return invoke('ssh_connect', { request: request }); },
     sshDisconnect: function (sessionId) { return invoke('ssh_disconnect', { sessionId: sessionId }); },
     sshListDir: function (sessionId, path) {
@@ -127,6 +130,11 @@ window.SF.api = (function () {
     sshUpload: function (sessionId, localPath, remotePath) {
       return invoke('ssh_upload', {
         sessionId: sessionId, localPath: localPath, remotePath: remotePath
+      });
+    },
+    sshUploadBytes: function (sessionId, fileName, dataBase64, remotePath) {
+      return invoke('ssh_upload_bytes', {
+        sessionId: sessionId, fileName: fileName, data: dataBase64, remotePath: remotePath
       });
     },
     /* Remote-SSH：连接后由远端 digwriter-server 提供工作区文件/exec 能力。

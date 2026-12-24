@@ -28,11 +28,13 @@ function b64(text) { return Buffer.from(String(text), 'utf8').toString('base64')
 const calls = {
   remoteConnect: [], fsList: [], fsRead: [], fsWrite: [],
   sshConnect: [], list: [], read: [], write: [],
-  download: [], upload: [],
+  download: [], upload: [], uploadBytes: [],
+  localTermOpen: [], localTermWrite: [], localTermResize: [], localTermClose: [],
   termOpen: [], termWrite: [], termResize: [], termClose: [],
   forwardAdd: [], forwardRemove: [], forwardList: [],
   disconnectRemote: 0, disconnectSsh: 0, closeSession: 0
 };
+const secrets = {};
 const opened = [];
 const toasts = [];
 let profiles = [{
@@ -64,6 +66,9 @@ const api = {
     return saved;
   },
   async sshProfileDelete() { return null; },
+  async sshSecretSave(key, secret) { secrets[String(key)] = String(secret); return null; },
+  async sshSecretGet(key) { return secrets[String(key)] || ''; },
+  async sshSecretDelete(key) { delete secrets[String(key)]; return null; },
   async remoteConnect(request) {
     calls.remoteConnect.push(request);
     if (hostKeyUnknown) {
@@ -171,6 +176,10 @@ const api = {
     calls.upload.push([sessionId, localPath, remotePath]);
     return remotePath;
   },
+  async sshUploadBytes(sessionId, fileName, dataBase64, remotePath) {
+    calls.uploadBytes.push({ sessionId: sessionId, fileName: fileName, data: dataBase64, remotePath: remotePath });
+    return remotePath;
+  },
   async pickFolder() { return 'C:\\tmp'; }
 };
 
@@ -221,6 +230,11 @@ const tauri = {
 };
 function emitRemoteTerm(payload) {
   (tauriListeners['remote-term'] || []).forEach(function (handler) {
+    handler({ payload: payload });
+  });
+}
+function emitLocalTerm(payload) {
+  (tauriListeners['local-term'] || []).forEach(function (handler) {
     handler({ payload: payload });
   });
 }
@@ -276,10 +290,12 @@ function statusText() { return $('remote-status').textContent; }
 
 async function connectProfile(password) {
   doc.querySelector('.remote-profile-main').click();
-  assert.ok(visible($('remote-auth-dialog')), '未弹出口令输入');
-  $('remote-auth-pass').value = password || 'secret';
-  $('remote-auth-ok').click();
   await flush();
+  if (visible($('remote-auth-dialog'))) {
+    $('remote-auth-pass').value = password || 'secret';
+    $('remote-auth-ok').click();
+    await flush();
+  }
 }
 
 (async function main() {
@@ -658,6 +674,163 @@ async function connectProfile(password) {
     assert.strictEqual(calls.disconnectRemote, before + 1);
     assert.ok(!visible($('remote-session')), '断开后仍显示会话');
     assert.ok(visible($('remote-list')), '断开后未回到连接列表');
+  });
+
+  /* ---------- 本机 SSH 历史 / 自动终端登录 / 凭据保存 / 拖拽粘贴上传 ---------- */
+
+  let localTermSeq = 0;
+  let currentLocalTermId = '';
+  function decodeLocalWrites() {
+    return calls.localTermWrite.map(function (item) {
+      return Buffer.from(String(item[1]), 'base64').toString('utf8');
+    });
+  }
+  api.localTermOpen = async function (cols, rows, kind, cwd) {
+    calls.localTermOpen.push([cols, rows, kind, cwd]);
+    localTermSeq += 1;
+    currentLocalTermId = 'lt' + localTermSeq;
+    return { termId: currentLocalTermId, pid: 100 + localTermSeq };
+  };
+  api.localTermWrite = async function (termId, data) {
+    calls.localTermWrite.push([termId, data]);
+    return {};
+  };
+  api.localTermResize = async function (termId, cols, rows) {
+    calls.localTermResize.push([termId, cols, rows]);
+    return {};
+  };
+  api.localTermClose = async function (termId) {
+    calls.localTermClose.push(termId);
+    return {};
+  };
+
+  await test('SSH 历史：连接后记录主机/用户/端口/远端目录并可查询', function () {
+    const history = win.SF.remote.sshHistory();
+    assert.ok(history.length >= 1, 'SSH 历史为空');
+    const first = history[0];
+    assert.strictEqual(first.host, '127.0.0.1');
+    assert.strictEqual(first.user, 'tester');
+    assert.strictEqual(first.port, 2222);
+    assert.strictEqual(first.cwd, '/home/tester');
+    assert.ok(visible($('remote-history')), '断开时未显示 SSH 历史');
+    assert.ok($('remote-history').textContent.indexOf('tester@127.0.0.1:2222') >= 0, '历史未渲染目标');
+  });
+
+  await test('记住凭据：连接成功后密码按 profile 与 host 两键保存到本机凭据存储', function () {
+    assert.strictEqual(secrets['profile:p1:password'], 'secret');
+    assert.strictEqual(secrets['ssh:tester@127.0.0.1:2222:password'], 'secret');
+  });
+
+  await test('点击 SSH 历史自动打开本地终端，依次自动输入 ssh、密码并 cd 到远端目录', async function () {
+    const termBefore = mockTerminals.length;
+    const openBefore = calls.localTermOpen.length;
+    doc.querySelector('.remote-history-main').click();
+    await flush(25);
+    assert.strictEqual(mockTerminals.length, termBefore + 1, '未自动创建本地终端');
+    assert.strictEqual(calls.localTermOpen.length, openBefore + 1, '未调用 local_term_open');
+    assert.ok(currentLocalTermId, '未拿到本地 termId');
+
+    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('PS C:\\Users\\me> ') });
+    await flush(6);
+    let writes = decodeLocalWrites();
+    assert.strictEqual(writes[writes.length - 1], 'ssh -p 2222 tester@127.0.0.1\r', '未自动输入 ssh 命令');
+
+    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64("tester@127.0.0.1's password: ") });
+    await flush(8);
+    writes = decodeLocalWrites();
+    assert.strictEqual(writes[writes.length - 1], 'secret\r', '未自动输入已保存密码');
+
+    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('[tester@host ~]$ ') });
+    await flush(8);
+    writes = decodeLocalWrites();
+    assert.strictEqual(writes[writes.length - 1], "cd '/home/tester'\r", '登录后未自动 cd 到远端目录');
+    const tab = doc.querySelector('.terminal-tab');
+    assert.ok(tab && tab.textContent.indexOf('tester@127.0.0.1') >= 0, '终端标签未显示 SSH 目标');
+  });
+
+  await test('手工输入密码时捕获并保存到本机凭据存储', async function () {
+    const term = win.SF.terminal.openSsh({
+      host: '10.0.0.9', port: 22, user: 'u2', cwd: '', label: 'u2@10.0.0.9'
+    });
+    await flush(20);
+    await term;
+    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('PS C:\\Users\\me> ') });
+    await flush(8);
+    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('u2@10.0.0.9 password: ') });
+    await flush(8);
+    mockTerminals[mockTerminals.length - 1].emitData('typedpw\r');
+    await flush(8);
+    assert.strictEqual(secrets['ssh:u2@10.0.0.9:22:password'], 'typedpw', '手输密码未保存');
+  });
+
+  await test('终端手敲 ssh 命令记入 SSH 历史，并在密码提示处捕获手输密码', async function () {
+    await win.SF.terminal.openLocal('powershell');
+    await flush(20);
+    const term = mockTerminals[mockTerminals.length - 1];
+    const termId = currentLocalTermId;
+    const cmd = 'ssh -p 2200 root@box.local';
+    for (let i = 0; i < cmd.length; i += 1) term.emitData(cmd.charAt(i));
+    term.emitData('\r');
+    await flush(8);
+    const history = win.SF.remote.sshHistory();
+    assert.strictEqual(history[0].host, 'box.local', '手敲 ssh 未记入历史');
+    assert.strictEqual(history[0].port, 2200);
+    assert.strictEqual(history[0].user, 'root');
+    emitLocalTerm({ termId: termId, kind: 'data', data: b64('root@box.local password: ') });
+    await flush(8);
+    term.emitData('manualpw\r');
+    await flush(8);
+    assert.strictEqual(secrets['ssh:root@box.local:2200:password'], 'manualpw', '手敲 ssh 的密码未保存');
+  });
+
+  await test('拖拽文件到远程面板：agent 连接用 remote_fs_write 写入远端当前目录', async function () {
+    await connectProfile('secret');
+    assert.ok(visible($('remote-session')), '未重新连接');
+    const before = calls.fsWrite.length;
+    const file = new win.File(['hello drop'], 'drop.txt', { type: 'text/plain' });
+    const evt = new win.Event('drop', { bubbles: true, cancelable: true });
+    evt.dataTransfer = { types: ['Files'], files: [file] };
+    $('remote-panel').dispatchEvent(evt);
+    await flush(40);
+    const last = calls.fsWrite[calls.fsWrite.length - 1];
+    assert.ok(calls.fsWrite.length > before, '未调用 remote_fs_write');
+    assert.strictEqual(last.file, '/home/tester/drop.txt', '上传目标路径错误');
+    assert.strictEqual(Buffer.from(last.content, 'base64').toString('utf8'), 'hello drop', '上传内容错误');
+    assert.strictEqual(last.force, true, '上传应带 force=true 覆盖');
+  });
+
+  await test('粘贴文件到远程面板：SFTP 连接用 ssh_upload_bytes 写入远端当前目录', async function () {
+    $('remote-disconnect').click();
+    await flush();
+    remoteError = 'REMOTE_CMD_MISSING|测试降级';
+    await connectProfile('secret');
+    remoteError = null;
+    assert.ok(statusText().indexOf('SFTP') >= 0, '未进入 SFTP 降级模式');
+    const before = calls.uploadBytes.length;
+    const pasted = new win.File(['paste data'], 'paste.txt', { type: 'text/plain' });
+    const evt = new win.Event('paste', { bubbles: true, cancelable: true });
+    evt.clipboardData = {
+      files: [],
+      items: [{ kind: 'file', getAsFile: function () { return pasted; } }]
+    };
+    $('remote-panel').dispatchEvent(evt);
+    await flush(40);
+    assert.strictEqual(calls.uploadBytes.length, before + 1, '未调用 ssh_upload_bytes');
+    const last = calls.uploadBytes[calls.uploadBytes.length - 1];
+    assert.strictEqual(last.fileName, 'paste.txt');
+    assert.strictEqual(last.remotePath, '/home/tester/paste.txt');
+    assert.strictEqual(Buffer.from(last.data, 'base64').toString('utf8'), 'paste data');
+    $('remote-disconnect').click();
+    await flush();
+  });
+
+  await test('SSH 历史可单条遗忘', async function () {
+    const del = doc.querySelector('.remote-history-del');
+    assert.ok(del, '未渲染历史删除按钮');
+    const before = win.SF.remote.sshHistory().length;
+    del.click();
+    await flush();
+    assert.strictEqual(win.SF.remote.sshHistory().length, before - 1, '历史条目未删除');
   });
 
   console.log('\nSUITES=1 PASS=' + passed + ' FAIL=' + failed);

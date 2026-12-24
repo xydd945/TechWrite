@@ -2323,6 +2323,24 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
   color:var(--ink-faint);cursor:pointer;border-radius:3px;font-size:calc(13px * var(--panel-scale, 1));line-height:1}
 .remote-profile-edit:hover{color:var(--accent);background:var(--paper)}
 .remote-profile-del:hover{color:#c0392b;background:var(--paper)}
+.remote-history{margin:2px 6px 6px;padding:2px 0 6px;border-bottom:1px solid var(--line-soft)}
+.remote-history-title{padding:4px 6px 2px;font-size:calc(11px * var(--panel-scale, 1));font-weight:600;color:var(--ink-soft)}
+.remote-history-title small{margin-left:6px;font-weight:400;font-size:calc(10px * var(--panel-scale, 1));color:var(--ink-faint)}
+.remote-history-row{display:flex;align-items:center;gap:4px;margin:2px 0;padding:2px;border-radius:4px}
+.remote-history-row:hover{background:var(--accent-bg)}
+.remote-history-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;border:0;background:transparent;
+  text-align:left;cursor:pointer;padding:5px 6px;color:var(--ink)}
+.remote-history-main .rph-name{font-size:calc(12px * var(--panel-scale, 1));font-weight:600;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.remote-history-main small{font:10px/1.5 var(--font-mono);color:var(--ink-faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.remote-history-del{flex:0 0 22px;height:22px;border:0;background:transparent;color:var(--ink-faint);cursor:pointer;
+  border-radius:3px;font-size:calc(13px * var(--panel-scale, 1));line-height:1}
+.remote-history-del:hover{color:#c0392b;background:var(--paper)}
+.remote-tree:focus{outline:2px solid var(--accent-bg);outline-offset:-2px}
+.remote-drop-hint{margin:4px 8px 8px;padding:10px;border:1px dashed var(--accent);border-radius:6px;
+  background:var(--accent-bg);color:var(--accent);text-align:center;font-size:calc(11.5px * var(--panel-scale, 1))}
+#remote-panel.is-dragging{outline:2px dashed var(--accent);outline-offset:-3px}
 #remote-key-row{position:relative;margin-top:11px}
 #remote-key-row .field-label{margin-top:0}
 #remote-key-row .remote-browse{position:absolute;right:5px;bottom:4px;padding:2px 8px;

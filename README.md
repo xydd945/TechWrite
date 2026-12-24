@@ -29,16 +29,16 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v2.5.0
+### 获取 v2.6.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.5.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.5.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.6.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.6.0>
 - 发布资产：
-  - `DigWriter_2.5.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
-  - `DigWriter_2.5.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v2.5.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v2.5.0 发布说明](docs/reports/2026-12-24-2.5.0-发布说明.md)
-- 发行版仅保留当前 v2.5.0
+  - `DigWriter_2.6.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
+  - `DigWriter_2.6.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v2.6.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v2.6.0 发布说明](docs/reports/2026-12-24-2.6.0-发布说明.md)
+- 发行版仅保留当前 v2.6.0
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -458,7 +458,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.5.0**：PDF 密集链接注解页改为坐标表 + 页壳事件委托 + 单一悬浮层，面板拖拽样式收敛、大纲窗口化，消除大型 PDF 拖拽卡顿；新增一键发布脚本与发布 Skill；同版重建安装器，修复进度计数器（32 段 LED 单调进度条 + 实时百分比）。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.6.0**：远程面板新增 SSH 历史记录与一键重连：记录 ssh 命令及登录后 cd 目录，点击历史自动打开本地终端、按提示符投递登录命令与密码，并在登录后自动切换到对应远端目录；支持记住密码（Windows DPAPI 加密保存）与拖拽 / 粘贴文件上传。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

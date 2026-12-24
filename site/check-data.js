@@ -197,14 +197,14 @@ if (data) {
 
     /* 3. 最新版本 v2.4.0：与发布说明 §5、dist/SHA256SUMS-v2.4.0.txt 及 GitHub/Gitee Release 回读结果一致。
        下列每项数值都是实测值（Get-Item / Get-FileHash / gh release view / HEAD 请求），改数据必须同步核对，禁止占位或估算。 */
-    const CURRENT = '2.5.0';
+    const CURRENT = '2.6.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
-        const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_2.5.0_x64-setup.exe', sizeBytes: 103262115, sha256: '101495ec05426de188681f96a278b6dccd478e5923f891305fb43d160dd4b9bf', uploaded: true },
-      { kind: 'portable', fileName: 'DigWriter_2.5.0_x64-portable.zip', sizeBytes: 86865670, sha256: '85945bedba7c48fcd939d4568cd8da4c44f055e4875835bce2495695c5d7971d', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.5.0.txt', sizeBytes: 313, sha256: '4fb8782c26c22fa9589857ce04caced0fef742733fb1f1630e552444802c0954', uploaded: true }
+            const EXPECTED_ASSETS = [
+      { kind: 'installer', fileName: 'DigWriter_2.6.0_x64-setup.exe', sizeBytes: 103272598, sha256: 'a9abe30c50eccc25f07e6b163819a0b6d1b3976351eaa80274f17d30d7ac400f', uploaded: true },
+      { kind: 'portable', fileName: 'DigWriter_2.6.0_x64-portable.zip', sizeBytes: 86890799, sha256: '2bcf59e1b8017ae25b8745a0d5f485096336afe32076e720385087541f0bc56f', uploaded: true },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.6.0.txt', sizeBytes: 313, sha256: 'd66f909047c801d51490acc2f3d9518c168c8f2f4b6aa761b9b34dfe74033b1c', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {

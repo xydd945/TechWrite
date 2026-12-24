@@ -18,9 +18,13 @@ window.SF.remote = (function () {
     ready: false,
     error: '',
     forwards: [],
-    forwardsSessionId: ''
+    forwardsSessionId: '',
+    history: [],
+    uploading: false
   };
   var els = {};
+  var HISTORY_KEY = 'digwriter.remote.sshHistory.v1';
+  var HISTORY_MAX = 12;
   /* `remote-status` 订阅状态：与 terminal.js 的 `remote-term` 订阅同构（无 __TAURI__ 时静默降级）。
      `quiet` 在主动断开/重连期间置位——那时后端同样会发 disconnected，不能当成「意外断开」。 */
   var statusLink = { bound: false, unlisten: null, quiet: false };
@@ -103,6 +107,99 @@ window.SF.remote = (function () {
     return window.btoa(bin);
   }
 
+  /* ---------- 本机 SSH 历史 / 凭据键 / 文件拖拽上传辅助 ---------- */
+  function hostSecretKey(spec, kind) {
+    var host = str(spec && spec.host).trim().toLowerCase();
+    var user = str(spec && spec.user);
+    var port = Number(spec && spec.port) || 22;
+    return 'ssh:' + user + '@' + host + ':' + port + ':' + (kind === 'passphrase' ? 'passphrase' : 'password');
+  }
+  function profileSecretKey(profile, kind) {
+    return 'profile:' + str(profile && profile.id) + ':' + (kind === 'passphrase' ? 'passphrase' : 'password');
+  }
+  function historyKeyOf(spec) {
+    var host = str(spec && spec.host).trim().toLowerCase();
+    var user = str(spec && spec.user);
+    var port = Number(spec && spec.port) || 22;
+    return user + '@' + host + ':' + port;
+  }
+  function loadHistory() {
+    try {
+      var raw = window.localStorage.getItem(HISTORY_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      state.history = Array.isArray(list) ? list.filter(function (item) {
+        return item && typeof item === 'object' && item.host;
+      }).slice(0, HISTORY_MAX) : [];
+    } catch (err) {
+      state.history = [];
+    }
+  }
+  function saveHistory() {
+    try { window.localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history)); } catch (err) {}
+  }
+  function recordSshHistory(spec) {
+    if (!spec || !spec.host) return;
+    var item = {
+      key: historyKeyOf(spec),
+      host: str(spec.host).trim(),
+      user: str(spec.user),
+      port: Number(spec.port) || 22,
+      keyPath: str(spec.keyPath),
+      cwd: str(spec.cwd),
+      lastAt: Date.now()
+    };
+    state.history = state.history.filter(function (old) { return old.key !== item.key; });
+    state.history.unshift(item);
+    state.history = state.history.slice(0, HISTORY_MAX);
+    saveHistory();
+    renderHistory();
+  }
+  function sshHistory() {
+    return state.history.map(function (item) {
+      return { key: item.key, host: item.host, user: item.user, port: item.port, keyPath: item.keyPath || '', cwd: item.cwd || '', lastAt: item.lastAt };
+    });
+  }
+  function forgetSshHistory(key) {
+    state.history = state.history.filter(function (item) { return item.key !== key; });
+    saveHistory();
+    renderHistory();
+  }
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var reader = new window.FileReader();
+        reader.onload = function () {
+          var result = str(reader.result);
+          var comma = result.indexOf(',');
+          resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.onerror = function () { reject(new Error('读取本地文件失败')); };
+        reader.readAsDataURL(file);
+      } catch (err) { reject(err); }
+    });
+  }
+  function filesFromTransfer(transfer) {
+    var files = [];
+    if (!transfer) return files;
+    try {
+      if (transfer.files && transfer.files.length) {
+        for (var i = 0; i < transfer.files.length; i += 1) files.push(transfer.files[i]);
+      }
+    } catch (err) {}
+    if (!files.length && transfer.items) {
+      try {
+        for (var j = 0; j < transfer.items.length; j += 1) {
+          var item = transfer.items[j];
+          if (item && item.kind === 'file') {
+            var f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      } catch (err2) {}
+    }
+    return files.filter(function (f) { return f && f.name; });
+  }
+
   function entryOf(raw) {
     var item = raw || {};
     var isDir = item.isDir != null ? !!item.isDir : !!item.is_dir;
@@ -138,6 +235,10 @@ window.SF.remote = (function () {
     els.rfAdd = $('rf-add');
     els.rfList = $('rf-list');
     els.rfError = $('rf-error');
+    els.history = $('remote-history');
+    els.dropHint = $('remote-drop-hint');
+    els.authRemember = $('remote-auth-remember');
+    loadHistory();
 
     $('remote-new').addEventListener('click', function () { openProfileDialog(null); });
     $('remote-refresh').addEventListener('click', refresh);
@@ -158,7 +259,10 @@ window.SF.remote = (function () {
     });
 
     els.list.addEventListener('click', onProfileClick);
+    if (els.history) els.history.addEventListener('click', onHistoryClick);
     els.tree.addEventListener('click', onTreeClick);
+    try { els.tree.setAttribute('tabindex', '0'); } catch (err) {}
+    bindUploadDrop();
     if (els.error) els.error.addEventListener('click', clearError);
     if (els.terminalBtn) els.terminalBtn.addEventListener('click', function () {
       /* 远程面板的「打开终端」明确要远程终端；本地终端走终端面板的 ＋ / ▾ 菜单 */
@@ -196,7 +300,8 @@ window.SF.remote = (function () {
       var isKey = profile.auth === 'key';
       var opts = {
         password: isKey ? '' : $('remote-auth-pass').value,
-        passphrase: isKey ? $('remote-auth-passphrase').value : ''
+        passphrase: isKey ? $('remote-auth-passphrase').value : '',
+        remember: !els.authRemember || !!els.authRemember.checked
       };
       $('remote-auth-dialog').classList.add('hidden');
       connect(profile, opts);
@@ -310,6 +415,7 @@ window.SF.remote = (function () {
     var live = connected && state.conn.status !== 'disconnected';
     els.session.classList.toggle('hidden', !connected);
     els.list.classList.toggle('hidden', live);
+    if (els.history) els.history.classList.toggle('hidden', connected);
     els.empty.classList.toggle('hidden', connected || state.profiles.length > 0);
     if (connected) renderSession();
     else renderProfiles();
@@ -327,8 +433,60 @@ window.SF.remote = (function () {
         '</button>' +
         '<button class="remote-profile-edit" type="button" data-act="edit" title="编辑连接">✎</button>' +
         '<button class="remote-profile-del" type="button" data-act="del" title="删除连接">×</button>' +
-      '</div>';
+        '</div>';
     }).join('');
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (!els.history) return;
+    if (!state.history.length) {
+      els.history.innerHTML = '';
+      els.history.classList.add('hidden');
+      return;
+    }
+    if (state.conn) { els.history.classList.add('hidden'); return; }
+    els.history.classList.remove('hidden');
+    els.history.innerHTML = '<div class="remote-history-title">SSH 历史 <small>点击自动打开终端并登录</small></div>' +
+      state.history.map(function (item) {
+        var label = item.user ? item.user + '@' + item.host : item.host;
+        var tail = item.user + '@' + item.host + ':' + item.port;
+        return '<div class="remote-history-row" data-key="' + esc(item.key) + '">' +
+          '<button class="remote-history-main" type="button" title="自动打开终端并连接 ' + esc(label) + '">' +
+            '<span class="rph-name">' + esc(label) + '</span>' +
+            '<small>' + esc(tail) + ' · 上次 ' + esc(new Date(item.lastAt || Date.now()).toLocaleString()) + '</small>' +
+          '</button>' +
+          '<button class="remote-history-del" type="button" data-act="forget" title="从历史中移除">×</button>' +
+        '</div>';
+      }).join('');
+  }
+
+  function onHistoryClick(event) {
+    var row = event.target.closest('.remote-history-row');
+    if (!row) return;
+    var key = row.getAttribute('data-key');
+    var item = state.history.find(function (h) { return h.key === key; });
+    if (!item) return;
+    if (event.target.closest('[data-act="forget"]')) {
+      forgetSshHistory(key);
+      return;
+    }
+    if (!SF.terminal || typeof SF.terminal.openSsh !== 'function') {
+      SF.toast('终端模块未加载，无法自动打开 SSH 终端');
+      return;
+    }
+    SF.terminal.openSsh({
+      host: item.host,
+      port: Number(item.port) || 22,
+      user: item.user || '',
+      keyPath: item.keyPath || '',
+      cwd: item.cwd || state.cwd || '',
+      label: item.user ? item.user + '@' + item.host : item.host,
+      secretKey: hostSecretKey(item, 'password'),
+      passphraseKey: hostSecretKey(item, 'passphrase')
+    }).catch(function (err) {
+      SF.toast('自动打开 SSH 终端失败：' + errMsg(err));
+    });
   }
 
   function renderSession() {
@@ -425,7 +583,13 @@ window.SF.remote = (function () {
     if (!profile) return;
     if (event.target.closest('[data-act="del"]')) {
       if (window.confirm('删除连接「' + (profile.name || profile.host) + '」？')) {
-        api.sshProfileDelete(profile.id).then(loadProfiles).catch(function (err) {
+        api.sshProfileDelete(profile.id).then(function () {
+          if (api && typeof api.sshSecretDelete === 'function') {
+            try { Promise.resolve(api.sshSecretDelete(profileSecretKey(profile, 'password'))).catch(function () {}); } catch (err) {}
+            try { Promise.resolve(api.sshSecretDelete(profileSecretKey(profile, 'passphrase'))).catch(function () {}); } catch (err) {}
+          }
+          return loadProfiles();
+        }).catch(function (err) {
           SF.toast('删除失败：' + errMsg(err));
         });
       }
@@ -435,7 +599,7 @@ window.SF.remote = (function () {
       openProfileDialog(profile);
       return;
     }
-    connectViaPrompt(profile);
+    connectProfile(profile);
   }
 
   function onTreeClick(event) {
@@ -535,6 +699,108 @@ window.SF.remote = (function () {
       SF.toast('已下载到 ' + local);
     } catch (err) {
       SF.toast('下载失败：' + errMsg(err));
+    }
+  }
+
+  /* 拖拽 / Ctrl+V 粘贴文件 → 上传到远端当前目录（支持多文件）。 */
+  function bindUploadDrop() {
+    if (!els.panel) return;
+    function hasFiles(event) {
+      var dt = event.dataTransfer;
+      if (!dt) return false;
+      try {
+        for (var i = 0; i < (dt.types || []).length; i += 1) {
+          if (dt.types[i] === 'Files') return true;
+        }
+      } catch (err) {}
+      return false;
+    }
+    ['dragenter', 'dragover'].forEach(function (evt) {
+      els.panel.addEventListener(evt, function (event) {
+        if (!state.conn || !hasFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        try { event.dataTransfer.dropEffect = 'copy'; } catch (err) {}
+        els.panel.classList.add('is-dragging');
+        if (els.dropHint) els.dropHint.classList.remove('hidden');
+      });
+    });
+    els.panel.addEventListener('dragleave', function (event) {
+      if (!state.conn) return;
+      if (event.target === els.panel || !els.panel.contains(event.relatedTarget)) {
+        els.panel.classList.remove('is-dragging');
+        if (els.dropHint) els.dropHint.classList.add('hidden');
+      }
+    });
+    els.panel.addEventListener('drop', function (event) {
+      if (!state.conn) return;
+      var files = filesFromTransfer(event.dataTransfer);
+      if (!files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      els.panel.classList.remove('is-dragging');
+      if (els.dropHint) els.dropHint.classList.add('hidden');
+      uploadFileObjects(files);
+    });
+    els.panel.addEventListener('paste', function (event) {
+      if (!state.conn) return;
+      var files = [];
+      var cd = event.clipboardData;
+      if (cd && cd.items) {
+        try {
+          for (var i = 0; i < cd.items.length; i += 1) {
+            var item = cd.items[i];
+            if (item && item.kind === 'file') {
+              var f = item.getAsFile();
+              if (f && f.name) files.push(f);
+            }
+          }
+        } catch (err) {}
+      }
+      if (!files.length && cd && cd.files && cd.files.length) {
+        for (var j = 0; j < cd.files.length; j += 1) {
+          if (cd.files[j] && cd.files[j].name) files.push(cd.files[j]);
+        }
+      }
+      if (!files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      uploadFileObjects(files);
+    });
+  }
+
+  async function uploadFileObjects(files) {
+    if (!state.conn || !files || !files.length) return;
+    if (state.uploading) { SF.toast('已有上传任务在进行，请稍候'); return; }
+    var conn = state.conn;
+    var dir = state.cwd || conn.home || '';
+    state.uploading = true;
+    var done = 0;
+    try {
+      for (var i = 0; i < files.length; i += 1) {
+        var file = files[i];
+        if (!file || !file.name) continue;
+        var target = joinRemote(dir, file.name);
+        SF.toast('正在上传 ' + file.name + '…');
+        var b64 = await fileToBase64(file);
+        if (conn.mode === 'sftp') {
+          await api.sshUploadBytes(conn.sessionId, file.name, b64, target);
+        } else {
+          try {
+            await api.remoteFsWrite(conn.sessionId, target, b64, 0, 0, true);
+          } catch (err) {
+            /* agent 上传失败时退回同一连接上的 SFTP 写文件。 */
+            await api.sshUploadBytes(conn.sessionId, file.name, b64, target);
+          }
+        }
+        done += 1;
+      }
+      SF.toast('已上传 ' + done + ' 个文件到 ' + dir);
+      if (state.conn === conn) await loadDir(dir);
+    } catch (err) {
+      SF.toast('上传失败：' + errMsg(err));
+    } finally {
+      state.uploading = false;
     }
   }
 
@@ -732,7 +998,8 @@ window.SF.remote = (function () {
     if (!profile.name) profile.name = profile.user + '@' + profile.host;
     var opts = {
       password: profile.auth === 'key' ? '' : $('remote-password').value,
-      passphrase: profile.auth === 'key' ? $('remote-passphrase').value : ''
+      passphrase: profile.auth === 'key' ? $('remote-passphrase').value : '',
+      remember: $('remote-save-profile').checked
     };
     if ($('remote-save-profile').checked) {
       try {
@@ -746,6 +1013,23 @@ window.SF.remote = (function () {
     }
     $('remote-dialog').classList.add('hidden');
     await connect(profile, opts);
+  }
+
+  /* 点击连接：有保存的密码/私钥口令就直接连，没有才弹认证框。 */
+  async function connectProfile(profile) {
+    var isKey = profile.auth === 'key';
+    var saved = '';
+    try {
+      saved = str(await api.sshSecretGet(profileSecretKey(profile, isKey ? 'passphrase' : 'password')));
+    } catch (err) { saved = ''; }
+    if (saved) {
+      var opts = { password: '', passphrase: '', remember: true };
+      if (isKey) opts.passphrase = saved;
+      else opts.password = saved;
+      await connect(profile, opts);
+      return;
+    }
+    connectViaPrompt(profile);
   }
 
   function connectViaPrompt(profile) {
@@ -823,6 +1107,48 @@ window.SF.remote = (function () {
     };
   }
 
+  async function saveCredential(profile, opts) {
+    if (!profile || !opts || !opts.remember) return;
+    var isKey = profile.auth === 'key';
+    var kind = isKey ? 'passphrase' : 'password';
+    var secret = str(isKey ? opts.passphrase : opts.password);
+    if (!secret) return;
+    try {
+      if (profile.id && api && typeof api.sshSecretSave === 'function') {
+        await api.sshSecretSave(profileSecretKey(profile, kind), secret);
+      }
+      if (api && typeof api.sshSecretSave === 'function') {
+        await api.sshSecretSave(hostSecretKey(profile, kind), secret);
+      }
+    } catch (err) {}
+  }
+
+  async function openSshTerminal(profile, opts) {
+    if (!SF.terminal || typeof SF.terminal.openSsh !== 'function') return;
+    try {
+      await SF.terminal.openSsh({
+        host: profile.host,
+        port: Number(profile.port) || 22,
+        user: profile.user || '',
+        keyPath: profile.keyPath || '',
+        password: str(opts && opts.password),
+        passphrase: str(opts && opts.passphrase),
+        cwd: state.cwd || (state.conn && state.conn.home) || '',
+        label: profile.user ? profile.user + '@' + profile.host : profile.host,
+        secretKey: hostSecretKey(profile, 'password'),
+        passphraseKey: hostSecretKey(profile, 'passphrase')
+      });
+    } catch (err) {
+      SF.toast('自动打开 SSH 终端失败：' + errMsg(err));
+    }
+  }
+
+  async function afterConnected(profile, opts) {
+    recordSshHistory(Object.assign({}, profile, { cwd: state.cwd || (state.conn && state.conn.home) || '' }));
+    await saveCredential(profile, opts);
+    await openSshTerminal(profile, opts);
+  }
+
   async function connect(profile, opts) {
     opts = opts || {};
     if (state.conn) {
@@ -865,6 +1191,7 @@ window.SF.remote = (function () {
       await loadDir(state.cwd);
       render();
       await loadForwards();
+      await afterConnected(profile, opts);
       var x11 = result.x11 || null;
       var x11Tail = '';
       if (x11 && x11.state === 'ok') x11Tail = ' · X11 已转发';
@@ -891,6 +1218,7 @@ window.SF.remote = (function () {
       render();
       showError('Remote-SSH 不可用：' + reason + '。已回退到 SFTP 模式（浏览/编辑/上传下载仍可用）。');
       SF.toast('server 不可用，已回退到 SFTP 模式');
+      await afterConnected(profile, opts);
     } catch (err2) {
       var message = errMsg(err2);
       if (handleHostKeyError(message, profile, opts)) { render(); return; }
@@ -968,6 +1296,13 @@ window.SF.remote = (function () {
     refresh: refresh,
     disconnect: disconnect,
     saveDoc: saveDoc,
+    recordSshHistory: recordSshHistory,
+    sshHistory: sshHistory,
+    forgetSshHistory: forgetSshHistory,
+    hostSecretKey: hostSecretKey,
+    profileSecretKey: profileSecretKey,
+    connectProfile: connectProfile,
+    uploadFiles: uploadFileObjects,
     currentMode: function () { return state.conn ? state.conn.mode : ''; },
     currentSessionId: function () { return state.conn ? state.conn.sessionId : ''; },
     sessionInfo: function () {
