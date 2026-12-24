@@ -1,8 +1,9 @@
 //! SSH/SFTP remote workspace: connect, browse, open/edit remote markdown,
-//! download and upload files. Credentials are never persisted; only the
-//! non-secret connection profile and the server host-key fingerprint are
-//! stored under the app data directory.
+//! download and upload files. Connection profiles and host-key fingerprints are
+//! stored under the app data directory; remembered passwords / passphrases are
+//! optional and encrypted at rest with Windows DPAPI (current user only).
 
+use base64::Engine as _;
 use russh::client::{self, ChannelOpenHandle, Handle};
 use russh::keys::{load_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, ChannelOpenFailure};
@@ -564,6 +565,7 @@ pub struct SshState {
     sessions: Mutex<HashMap<String, Arc<SshConn>>>,
     profiles: Mutex<Vec<SshProfile>>,
     known_hosts: Mutex<HashMap<String, String>>,
+    secrets: Mutex<HashMap<String, String>>,
 }
 
 impl SshState {
@@ -575,18 +577,21 @@ impl SshState {
         Self::with_dir(dir)
     }
 
-    /// 用显式目录构造（测试与其他入口共用；密码等凭据从不写入这里）。
+    /// 用显式目录构造（测试与其他入口共用）；凭据经 DPAPI 封装后写入同目录的 ssh-secrets.json。
     pub(crate) fn with_dir(dir: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&dir).map_err(|e| format!("无法创建应用数据目录: {e}"))?;
         let profiles: Vec<SshProfile> =
             read_json(&dir.join("ssh-profiles.json")).unwrap_or_default();
         let known_hosts: HashMap<String, String> =
             read_json(&dir.join("ssh-known-hosts.json")).unwrap_or_default();
+        let secrets: HashMap<String, String> =
+            read_json(&dir.join("ssh-secrets.json")).unwrap_or_default();
         Ok(Self {
             dir,
             sessions: Mutex::new(HashMap::new()),
             profiles: Mutex::new(profiles),
             known_hosts: Mutex::new(known_hosts),
+            secrets: Mutex::new(secrets),
         })
     }
 
@@ -597,6 +602,221 @@ impl SshState {
     fn persist_known_hosts(&self, items: &HashMap<String, String>) -> Result<(), String> {
         write_json(&self.dir.join("ssh-known-hosts.json"), items)
     }
+
+    fn persist_secrets(&self, items: &HashMap<String, String>) -> Result<(), String> {
+        write_json(&self.dir.join("ssh-secrets.json"), items)
+    }
+}
+
+const SECRET_ENTROPY: &[u8] = b"DigWriter SSH Secret v1";
+
+#[cfg(windows)]
+fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct DataBlob {
+        cb_data: u32,
+        pb_data: *mut u8,
+    }
+    #[link(name = "crypt32")]
+    extern "system" {
+        fn CryptProtectData(
+            p_data_in: *const DataBlob,
+            sz_data_descr: *const u16,
+            p_optional_entropy: *const DataBlob,
+            pv_reserved: *mut c_void,
+            p_prompt_struct: *const c_void,
+            dw_flags: u32,
+            p_data_out: *mut DataBlob,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+    let mut input = DataBlob {
+        cb_data: data.len() as u32,
+        pb_data: data.as_ptr() as *mut u8,
+    };
+    let mut entropy = DataBlob {
+        cb_data: SECRET_ENTROPY.len() as u32,
+        pb_data: SECRET_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        CryptProtectData(
+            &mut input,
+            std::ptr::null(),
+            &mut entropy,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            0x1, // CRYPTPROTECT_UI_FORBIDDEN
+            &mut out,
+        )
+    };
+    if ok == 0 {
+        return Err("DPAPI 加密失败".to_string());
+    }
+    let result = unsafe { std::slice::from_raw_parts(out.pb_data, out.cb_data as usize) }.to_vec();
+    unsafe {
+        LocalFree(out.pb_data as *mut c_void);
+    }
+    Ok(result)
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct DataBlob {
+        cb_data: u32,
+        pb_data: *mut u8,
+    }
+    #[link(name = "crypt32")]
+    extern "system" {
+        fn CryptUnprotectData(
+            p_data_in: *const DataBlob,
+            ppsz_data_descr: *mut *mut u16,
+            p_optional_entropy: *const DataBlob,
+            pv_reserved: *mut c_void,
+            p_prompt_struct: *const c_void,
+            dw_flags: u32,
+            p_data_out: *mut DataBlob,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+    let mut input = DataBlob {
+        cb_data: data.len() as u32,
+        pb_data: data.as_ptr() as *mut u8,
+    };
+    let mut entropy = DataBlob {
+        cb_data: SECRET_ENTROPY.len() as u32,
+        pb_data: SECRET_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        CryptUnprotectData(
+            &mut input,
+            std::ptr::null_mut(),
+            &mut entropy,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            0x1,
+            &mut out,
+        )
+    };
+    if ok == 0 {
+        return Err("DPAPI 解密失败（凭据可能来自其他用户或机器）".to_string());
+    }
+    let result = unsafe { std::slice::from_raw_parts(out.pb_data, out.cb_data as usize) }.to_vec();
+    unsafe {
+        LocalFree(out.pb_data as *mut c_void);
+    }
+    Ok(result)
+}
+
+fn seal_secret(plain: &str) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let raw = dpapi_protect(plain.as_bytes())?;
+        Ok(format!(
+            "dpapi:{}",
+            base64::engine::general_purpose::STANDARD.encode(raw)
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!(
+            "plain:{}",
+            base64::engine::general_purpose::STANDARD.encode(plain.as_bytes())
+        ))
+    }
+}
+
+fn unseal_secret(stored: &str) -> Result<String, String> {
+    if let Some(encoded) = stored.strip_prefix("dpapi:") {
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(encoded.as_bytes())
+            .map_err(|e| format!("凭据数据损坏：{e}"))?;
+        #[cfg(windows)]
+        {
+            let bytes = dpapi_unprotect(&raw)?;
+            return String::from_utf8(bytes).map_err(|_| "凭据不是有效的 UTF-8".to_string());
+        }
+        #[cfg(not(windows))]
+        {
+            return Err("当前平台无法解密 DPAPI 凭据".to_string());
+        }
+    }
+    if let Some(encoded) = stored.strip_prefix("plain:") {
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(encoded.as_bytes())
+            .map_err(|e| format!("凭据数据损坏：{e}"))?;
+        return String::from_utf8(raw).map_err(|_| "凭据不是有效的 UTF-8".to_string());
+    }
+    Err("凭据格式不受支持".to_string())
+}
+
+fn secret_key_checked(key: &str) -> Result<String, String> {
+    let key = key.trim();
+    if key.is_empty() || key.len() > 200 {
+        return Err("凭据键无效".to_string());
+    }
+    Ok(key.to_string())
+}
+
+/// 保存一条本机加密凭据（Windows 用 DPAPI 绑定当前用户；其他平台退化 base64）。
+/// `secret` 为空表示删除。
+#[tauri::command]
+pub fn ssh_secret_save(
+    state: State<'_, SshState>,
+    key: String,
+    secret: String,
+) -> Result<(), String> {
+    let key = secret_key_checked(&key)?;
+    let mut items = state
+        .secrets
+        .lock()
+        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
+    if secret.is_empty() {
+        items.remove(&key);
+    } else {
+        items.insert(key, seal_secret(&secret)?);
+    }
+    state.persist_secrets(&items)
+}
+
+#[tauri::command]
+pub fn ssh_secret_get(state: State<'_, SshState>, key: String) -> Result<String, String> {
+    let key = secret_key_checked(&key)?;
+    let items = state
+        .secrets
+        .lock()
+        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
+    match items.get(&key) {
+        Some(value) => unseal_secret(value),
+        None => Ok(String::new()),
+    }
+}
+
+#[tauri::command]
+pub fn ssh_secret_delete(state: State<'_, SshState>, key: String) -> Result<(), String> {
+    let key = secret_key_checked(&key)?;
+    let mut items = state
+        .secrets
+        .lock()
+        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
+    items.remove(&key);
+    state.persist_secrets(&items)
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
@@ -1219,6 +1439,51 @@ pub async fn ssh_upload(
     .await
 }
 
+/// 按字节上传（拖拽 / 粘贴文件用）：SFTP 模式下没有本地路径，前端把文件读成 base64 传入。
+#[tauri::command]
+pub async fn ssh_upload_bytes(
+    state: State<'_, SshState>,
+    session_id: String,
+    file_name: String,
+    data: String,
+    remote_path: String,
+) -> Result<String, String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| format!("上传数据无效：{e}"))?;
+    if bytes.len() > 64 * 1024 * 1024 {
+        return Err("单个上传文件超过 64MB 上限".to_string());
+    }
+    let conn = conn_for(&state, &session_id).await?;
+    let inner = conn.inner.lock().await;
+    let mut target = remote_abs(&remote_path, &inner.home);
+    if let Ok(remote_meta) = inner.sftp.metadata(target.as_str()).await {
+        if remote_meta.is_dir() {
+            let name = if file_name.trim().is_empty() {
+                "upload.bin".to_string()
+            } else {
+                safe_component(file_name.trim())
+            };
+            target = remote_join(&target, &name);
+        }
+    }
+    op_timeout(async {
+        let mut dest = inner
+            .sftp
+            .create(target.as_str())
+            .await
+            .map_err(|e| format!("创建远端文件失败：{e}"))?;
+        dest.write_all(&bytes)
+            .await
+            .map_err(|e| format!("上传失败：{e}"))?;
+        dest.flush().await.map_err(|e| format!("刷写远端文件失败：{e}"))?;
+        let _ = dest.sync_all().await;
+        dest.close().await.map_err(|e| format!("关闭远端文件失败：{e}"))?;
+        Ok(target)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1235,6 +1500,41 @@ mod tests {
         assert_eq!(remote_abs("\\\\srv\\share\\a.md", "/home/u"), "\\\\srv\\share\\a.md");
         // 相对路径仍拼 home（含单字母文件名，不误判成盘符）。
         assert_eq!(remote_abs("a.md", "/home/u"), "/home/u/a.md");
+    }
+
+    #[test]
+    fn secrets_are_sealed_and_roundtrip() {
+        let sealed = seal_secret("p@ss wörd").unwrap();
+        assert!(!sealed.contains("p@ss"));
+        assert_eq!(unseal_secret(&sealed).unwrap(), "p@ss wörd");
+        assert!(secret_key_checked(" ").is_err());
+        assert!(unseal_secret("unknown:abc").is_err());
+    }
+
+    #[test]
+    fn secret_store_persists_sealed_values() {
+        let dir = std::env::temp_dir().join(format!(
+            "dw-ssh-secret-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let state = SshState::with_dir(dir.clone()).unwrap();
+        let sealed = seal_secret("hunter2").unwrap();
+        {
+            let mut items = state.secrets.lock().unwrap();
+            items.insert("profile:p1:password".to_string(), sealed);
+            state.persist_secrets(&items).unwrap();
+        }
+        let raw = std::fs::read_to_string(dir.join("ssh-secrets.json")).unwrap();
+        assert!(!raw.contains("hunter2"));
+        let again = SshState::with_dir(dir.clone()).unwrap();
+        {
+            let items = again.secrets.lock().unwrap();
+            assert_eq!(
+                unseal_secret(items.get("profile:p1:password").unwrap()).unwrap(),
+                "hunter2"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

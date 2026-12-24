@@ -254,7 +254,7 @@ try {
   Check-Last 'site/check-data.js'
 
   Step '6/9 提交 feat + 打 tag'
-  $addPaths = @('src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md')
+  $addPaths = @('src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md')
   & git add -A -- @addPaths
   Check-Last 'git add'
   & git status --short
