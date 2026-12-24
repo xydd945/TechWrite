@@ -12,11 +12,14 @@
 - 程序员计算器：所有界面文案、提示与设置项更名为 **DigCalulator**，搜索与命令面板同步更新
 - PDF 选区：文本层选区显式保持透明前景色（`color: transparent` / `-webkit-text-fill-color: transparent`），修复高倍缩放或中文选区下字形重影
 - 安装器彻底重做（Inno Setup 7 + Botva2 皮肤，取代 NSIS 作为默认发行安装器，参考 [MinecraftInstaller](https://github.com/Iseason2000/MinecraftInstaller) 的 `Code.iss` 皮肤架构）：
-  - 新脚本 `src-tauri/inno/DigWriter.iss` + `src-tauri/inno/include/Code.iss`（全流程自绘：600×400 逻辑像素无边框窗口、可拖动标题区、最小化/关闭热区、蓝色网格 + 波形品牌头图、白色圆角卡片、8 位二进制 LED 进度计数器/百分比）与 `include/botva2.iss`、`assets/botva2.dll` / `assets/innocallback.dll`（Botva2 皮肤库）
-  - 四个界面状态：首次安装（欢迎文案、版本、安装路径、创建桌面快捷方式复选、立即安装）；已安装管理（检测 Inno 版与旧 NSIS 版，显示已安装版本、重新安装/更新与卸载 DigWriter 两张选项卡，主按钮随选择切换，卸载后安装向导直接退出不重装）；安装中（进度卡片、百分比、8 位二进制 LED 进度计数器：进度映射为 0–255，128 → 1 位权逐位点亮/熄灭）；完成（立即运行 DigWriter 复选、完成按钮）
-  - 安装素材：`tools/gen-inno-art.py` 生成 `src-tauri/inno/assets/`（`bg_welcome/manage/installing/finish.png` 1200×800、按钮/复选框/单选框 8 态垂直切片、16 张 8 位二进制 LED 进度灯精灵 `led_<128|64|32|16|8|4|2|1>_<on|off>.png`），带 `tools/build-inno.ps1` 编译脚本（-Fast 快速 zip 测试版 / 默认 lzma2 正式版输出到 `dist/`）
+  - 新脚本 `src-tauri/inno/DigWriter.iss` + `src-tauri/inno/include/Code.iss`（全流程自绘：600×400 逻辑像素无边框窗口、可拖动标题区、最小化/关闭热区、蓝色网格 + 波形品牌头图、非渐变扁平纯色 + 细描边界面、白色圆角卡片、32 位无数字二进制 LED 进度计数器）与 `include/botva2.iss`、`assets/botva2.dll` / `assets/innocallback.dll`（Botva2 皮肤库）
+  - 四个界面状态：首次安装（欢迎文案、版本、安装路径、创建桌面快捷方式复选、立即安装）；已安装管理（检测 Inno 版与旧 NSIS 版，显示已安装版本、重新安装/更新与卸载 DigWriter 两张选项卡，主按钮随选择切换，卸载后安装向导直接退出不重装）；安装中（进度卡片、32 位无数字二进制 LED 进度计数器：进度百分比按二进制小数展开为 32 位逐位点亮/熄灭，0% 全灭、100% 全亮，不显示百分比数字）；完成（立即运行 DigWriter 复选、完成按钮）
+  - 安装素材：`tools/gen-inno-art.py` 生成 `src-tauri/inno/assets/`（`bg_welcome/manage/installing/finish.png` 1200×800、按钮/复选框/单选框 8 态垂直切片、64 张 32 位无数字二进制 LED 进度灯精灵 `led_<0..31>_<on|off>.png`（无数字扁平灯块）），带 `tools/build-inno.ps1` 编译脚本（-Fast 快速 zip 测试版 / 默认 lzma2 正式版输出到 `dist/`）
+  - 安装器视觉全面扁平化：`tools/gen-inno-art.py` 重写为纯色块 + 细描边风格（深海军蓝网格头图 + 白色圆角卡片 + 纯色扁平按钮/复选框/单选框 + LED 纯色方块），去除全部渐变、发光、投影与高光；重新生成 `src-tauri/inno/assets/` 全部素材并重建 `dist/DigWriter_2.3.0_x64-setup.exe`（103,255,376 B，`90e95b74…57e765`）
+  - 32 位无数字 LED：删除百分比数字控件 `LblPercent` 与旧 8 位 `LedWeight` 位权逻辑；`LedOn/LedOff` 扩为 `array[0..31]`，`LedSpriteLeft(Idx) = ScaleX(60 + Idx * 15)`（灯块 14×22 逻辑像素）；`UpdateProgress` 将 0–100 的进度按二进制小数逐步 ×2 取整展开为 32 位（高 16 位整数部分 + 低 16 位小数部分）；`gen-inno-art.py` 生成 `led_0`–`led_31` 共 64 张无数字精灵并清理旧 `led_128/64/…` 文件；真机快速版逐帧确认 32 颗 LED 逐位点亮、无数字；正式版 103,255,376 B `90e95b74…57e765`
   - 兼容迁移：Inno 安装器自动识别旧 NSIS 安装（`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DigWriter`）并可静默卸载后改用 Inno 接管；`[InstallDelete]` 清理旧 NSIS 残留文件；升级保留文档/设置/工作区，`tauri.conf.json` 关闭 Tauri 自带 bundle（`bundle.active=false`、`targets=[]`）
   - 修复：卸载选项执行旧 NSIS 卸载后补删 `_?=` 模式不会自删的旧卸载器；修复 Inno Pascal 脚本在 `{app}` 常量初始化前展开导致「首次安装」页与管理页卸载报错的问题（改用 `{localappdata}` 与注册表 `UninstallString`）
+- 启动白屏优化：`src-tauri/src/main.rs` 创建窗口时设置 `.background_color(tauri::window::Color(24, 24, 24, 255))`，WebView2 首帧前不再白屏闪烁；`ui/js/ziro.js` 用 `reallyVisible()`（`getComputedStyle` 判定 `display` / `visibility` + 尺寸）+ `sf:dock-panel-shown` 事件 + MutationObserver 替代 `IntersectionObserver`（后者把 `visibility:hidden` 的非活动页签误判为可见，启动就会加载 ZiroEDA 的 Pixi/WASM）；`ui/js/git.js` 的 `panelVisible()` 改用 `getComputedStyle` 判定 `visibility:hidden`；实测启动探针 `gitCalls: []`、`ziroRes: 0`、首帧截图已是深色启动页
 - 回归修复：`ui/index.html` 中 `panel-bg.css` 提前到 `vscode-themes.css` 之前，满足「主题样式表最后加载」的回归用例
 
 ## 2026-12-23 · 2.2.0（性能）

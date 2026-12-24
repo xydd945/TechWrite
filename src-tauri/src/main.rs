@@ -2514,6 +2514,9 @@ fn main() {
                    拖拽与八向缩放由 ui/js/window-chrome.js 接管。 */
                 .decorations(false)
                 .shadow(true)
+                /* 页面首帧之前 WebView2 默认白底；窗口一创建先铺成启动页的深色，
+                   避免慢机器/冷启动时几秒钟的白屏闪烁。 */
+                .background_color(tauri::window::Color(24, 24, 24, 255))
                 .data_directory(dir.clone())
                 .disable_drag_drop_handler()
                 .build();

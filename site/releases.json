@@ -30,13 +30,13 @@
       "summary": "品牌全面更名 DigWriter（程序员计算器 → DigCalulator）+ 全新蓝色渐变 D 徽标；安装器从 NSIS 切换为 Inno Setup 7 + Botva2 全皮肤自绘界面（首次安装 / 已安装管理 / 安装中 / 完成四状态），修复「已安装后再点安装包选择卸载却继续重新安装」的问题；修复 PDF 选区重影；旧数据目录、工作区元数据与 localStorage 自动迁移；GitHub / Gitee 仅保留当前 v2.3.0。",
       "highlights": [
         "品牌更名：`productName`、`identifier`（`com.digwriter.desk`）、Cargo 包名 `dig-writer`、可执行文件 `dig-writer.exe`、侧栏与窗口标题、代理配置与内置技能、远程服务 `digwriter-server`、样式 `hljs-digwriter.css` 统一为 DigWriter；侧栏「程序员计算器」更名为 `DigCalulator`，命令面板 / 设置 / 搜索同步更新",
-        "图标与素材：`tools/gen-digwriter-art.py` 重新生成 `icon.png` / `icon-source.png` / `icon.ico` / `installer-header.bmp` / `installer-sidebar.bmp`（蓝色渐变圆角底 + 白色 D + 青色波形 + 橙色光标）；安装器皮肤由 `tools/gen-inno-art.py` 生成 4 张 1200×800 背景、按钮 / 复选 / 单选 8 态切片与 16 张 8 位二进制 LED 进度灯精灵",
-        "安装器重构：`src-tauri/inno/DigWriter.iss` + `include/Code.iss` + `include/botva2.iss` + `assets/botva2.dll` / `innocallback.dll`，600×400 逻辑像素无边框窗口、可拖动标题区、最小化 / 关闭热区、蓝色网格 + 波形品牌头图、白色圆角卡片与 8 位二进制 LED 进度计数器（128→1 位权逐位点亮）；`tools/build-inno.ps1` 编译（默认 lzma2 输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 测试版）；`tauri.conf.json` 关闭 Tauri 自带 bundle",
+        "图标与素材：`tools/gen-digwriter-art.py` 重新生成 `icon.png` / `icon-source.png` / `icon.ico`（蓝色渐变圆角底 + 白色 D + 青色波形 + 橙色光标）；安装器皮肤改为**扁平纯色 + 细描边**，由 `tools/gen-inno-art.py` 生成 4 张 1200×800 背景、按钮 / 复选 / 单选 8 态切片与 64 张 32 位无数字二进制 LED 进度灯精灵（`led_0`–`led_31` 各 on/off，无数字扁平灯块）",
+        "安装器重构：`src-tauri/inno/DigWriter.iss` + `include/Code.iss` + `include/botva2.iss` + `assets/botva2.dll` / `innocallback.dll`，600×400 逻辑像素无边框窗口、可拖动标题区、最小化 / 关闭热区、深海军蓝网格 + 波形品牌头图、白色圆角卡片与 32 位无数字二进制 LED 进度计数器（不显示百分比数字，0–100% 按二进制小数展开为 32 位逐位点亮/熄灭，0% 全灭、100% 全亮）；`tools/build-inno.ps1` 编译（默认 lzma2 输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 测试版）；`tauri.conf.json` 关闭 Tauri 自带 bundle",
         "卸载修复：管理页选择「卸载 DigWriter」后静默调用 `unins000.exe` 并直接退出，不再继续安装；旧 NSIS 安装可识别并在卸载旧版后由 Inno 接管；修复 Inno 脚本在 `{app}` 常量初始化前展开导致首次安装页与管理页卸载报错的问题（改用 `{localappdata}` 与注册表 `UninstallString`）",
         "数据兼容迁移：首次启动自动迁移 `%LOCALAPPDATA%\\TechWriter` 与 `%APPDATA%\\com.techwriter.desk`；工作区 `.techwriter/` → `.digwriter/`；`localStorage` 的 `techwriter.*` 键首次读取时复制为 `digwriter.*`；Windows 单实例互斥体与窗口标题改为 DigWriter",
-        "PDF 选区修复：文本层选区显式保持透明前景色（`color: transparent` / `-webkit-text-fill-color: transparent`），修复高倍缩放或中文选区下字形重影",
+        "PDF 选区修复：文本层选区显式保持透明前景色（`color: transparent` / `-webkit-text-fill-color: transparent`），修复高倍缩放或中文选区下字形重影\n启动白屏优化：`src-tauri/src/main.rs` 创建窗口设置 `.background_color(tauri::window::Color(24, 24, 24, 255))`；`ui/js/ziro.js` 用 `reallyVisible()`（`getComputedStyle` + 尺寸）+ `sf:dock-panel-shown` + MutationObserver 替代 `IntersectionObserver`，`ui/js/git.js` 的 `panelVisible()` 改用 `getComputedStyle` 判定 `visibility:hidden`；CDP 探针实测 `gitCalls: []`、`ziroRes: 0`、首帧已是深色启动页",
         "版本收口：`src-tauri/Cargo.toml:3`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.lock`、`src-tauri/inno/DigWriter.iss`、`ui/js/app.js` 版本标签统一为 2.3.0；`dig-writer.exe` 与安装版实测 FileVersion / ProductVersion 2.3.0",
-        "回归与验证：全量 `node tools/test-*.js` 共 64 个脚本通过、`node site/check-data.js` 17 项检查通过；Inno 安装器在 Windows x64 真机完成首次安装、已安装管理、8 位二进制 LED 进度计数、完成与卸载全流程（含旧数据迁移）；发行版收敛为 GitHub / Gitee 仅保留当前 v2.3.0"
+        "回归与验证：全量 `node tools/test-*.js` 共 64 个脚本通过、`node site/check-data.js` 17 项检查通过；Inno 安装器在 Windows x64 真机完成**扁平风格 + 32 位无数字 LED 进度计数**（逐帧确认 32 颗灯块逐位点亮、无百分比数字）、完成与卸载全流程（含旧数据迁移）；发行版收敛为 GitHub / Gitee 仅保留当前 v2.3.0"
       ],
       "assets": [
         {
@@ -46,13 +46,13 @@
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "ce195c1056790693c98bb15de47b92adcae49c9b988446a2dda7c506efb38133",
-          "sizeBytes": 103468741,
+          "sha256": "90e95b74bc0a517d506127743737d9d6e7f1693ae7aef40e12e9301a0057e765",
+          "sizeBytes": 103255376,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/DigWriter_2.3.0_x64-setup.exe",
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/DigWriter_2.3.0_x64-setup.exe",
           "localPath": "dist/DigWriter_2.3.0_x64-setup.exe",
-          "note": "Inno Setup 7（lzma2）产出（98.68 MB；ISCC 编译 26.8s；FileVersion / ProductVersion 2.3.0）。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1504397，附件 id 4316862，2026-12-24），体积 103,468,741 B 与本地一致。"
+          "note": "Inno Setup 7（lzma2）产出（98.47 MB；ISCC 编译 25.6s；扁平风格 + 32 位无数字 LED 进度计数；FileVersion / ProductVersion 2.3.0）。",
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1504397，附件 id 4320615，2026-12-24），体积 103,255,376 B 与本地一致。"
         },
         {
           "kind": "portable",
@@ -76,25 +76,25 @@
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已生成",
-          "sha256": "73176c2f0c94afe356a86df6486f0dbd2bbb7c79b916e377edb7b2f31b2c0cc5",
+          "sha256": "3d37ee0cbf6c84cb37483c9cd7acdfddb19eb0fd81b872deb1cc1a62b715a22b",
           "sizeBytes": 313,
           "url": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/SHA256SUMS-v2.3.0.txt",
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/SHA256SUMS-v2.3.0.txt",
           "localPath": "dist/SHA256SUMS-v2.3.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 已上传同名资产（release id 1504397，附件 id 4316814，2026-12-24），体积 313 B 与本地一致。"
+          "giteeNote": "Gitee Release 已上传同名资产（release id 1504397，附件 id 4320594，2026-12-24），体积 313 B 与本地一致。"
         }
       ],
-      "assetNote": "v2.3.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,468,741 / 86,863,859 / 313 B）；哈希见各条目 sha256，两侧下载内容相同（便携版沿用 v2.2.0 口径，仅含 exe + README + icon.ico + resources/{ai-tools,billion-context,digwriter-server}，满足 Gitee 单附件 100 MB 上限；安装版包含全部资源）。独立可执行文件 dig-writer.exe（92,957,696 B，sha256 4b67b8dbeb4e73382f7cb8db9c7a627ae1da4416eafe686449fa078dddbd4ea2）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.2.0 及更早）与旧标签已清理，只保留当前 v2.3.0。",
+      "assetNote": "v2.3.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,255,376 / 86,863,859 / 313 B）；哈希见各条目 sha256，两侧下载内容相同（便携版沿用 v2.2.0 口径，仅含 exe + README + icon.ico + resources/{ai-tools,billion-context,digwriter-server}，满足 Gitee 单附件 100 MB 上限；安装版包含全部资源）。独立可执行文件 dig-writer.exe（92,957,696 B，sha256 4b67b8dbeb4e73382f7cb8db9c7a627ae1da4416eafe686449fa078dddbd4ea2）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.2.0 及更早）与旧标签已清理，只保留当前 v2.3.0。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.3.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.3.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.3.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.3.0/",
-        "giteeNote": "Gitee Release v2.3.0（release id 1504397，tag v2.3.0，target commit a8db3ef，2026-12-24），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4316862 / 4316224 / 4316814，合计 190,332,913 B）。",
+        "giteeNote": "Gitee Release v2.3.0（release id 1504397，tag v2.3.0，target commit a8db3ef，2026-12-24），安装版 / 便携版 / SHA256SUMS 三个附件逐个上传并按体积校验（附件 id 4320615 / 4316224 / 4320594，合计 190,119,548 B）。",
         "publishedAt": "2026-12-24",
         "verifiedAt": "2026-12-24",
-        "verifyMethod": "GitHub：`gh release view v2.3.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-24T02:40:37Z，北京时间 2026-12-24 10:40:37）；Gitee：release id 1504397 attach_files 返回 3 附件（id 4316862 / 4316224 / 4316814）名称、体积与直链一致；旧 v2.2.0 Release 与标签已在双端清理。"
+        "verifyMethod": "GitHub：`gh release view v2.3.0 --json tagName,publishedAt,url,assets` 回读 3 资产 state=uploaded，名称 / 体积 / digest 与本地一致（publishedAt 2026-12-24T02:40:37Z，北京时间 2026-12-24 10:40:37）；Gitee：release id 1504397 attach_files 返回 3 附件（id 4320615 / 4316224 / 4320594）名称、体积与直链一致；旧 v2.2.0 Release 与标签已在双端清理。"
       },
       "verification": [
         {
@@ -115,11 +115,11 @@
         },
         {
           "label": "构建与打包",
-          "value": "Inno Setup 7 正式版编译 26.8s，安装器 103,468,741 B（98.68 MB）；便携版 zip 86,863,859 B（暂存 933 个文件 / 105,944,727 B，zip 条目 935）；`dist/SHA256SUMS-v2.3.0.txt` 313 B"
+          "value": "Inno Setup 7 正式版（lzma2）编译 25.6s，安装器 103,255,376 B（98.47 MB，扁平风格 + 32 位无数字 LED）；便携版 zip 86,863,859 B（暂存 933 个文件 / 105,944,727 B，zip 条目 935）；`dist/SHA256SUMS-v2.3.0.txt` 313 B；`-Fast` 快速版逐帧验证 32 颗无数字 LED 逐位点亮（14% → 61% → 66% → 100%）"
         },
         {
           "label": "真机验证",
-          "value": "Inno 安装器 Windows x64 150% DPI 实测：首次安装页（品牌头图、路径、桌面快捷方式复选）→ 立即安装 → 安装中页（百分比与 8 位二进制 LED 进度计数器，实测 64% 点亮 128/32/2/1、99% 点亮 128/64/32/16/8/4）→ 完成页（立即运行复选）；完成后 `%LOCALAPPDATA%\\DigWriter\\dig-writer.exe`、`unins000.exe`、桌面 / 开始菜单快捷方式与 Inno 卸载注册表项齐备；重开安装器进入已安装管理页（显示已安装 / 安装包版本，两张选项卡切换，主按钮文本随选择切换）；选择卸载后静默卸载全部移除文件与注册表并退出向导，不再重装；debug 模式 + CDP 9222 复核新徽标、侧栏品牌、窗口标题、命令面板 / 设置搜索与 PDF 选区透明字形"
+          "value": "Inno 安装器 Windows x64 150% DPI 实测：首次安装页（品牌头图、路径、桌面快捷方式复选）→ 立即安装 → 安装中页（扁平风格 32 颗无数字 LED 逐位点亮、无百分比数字，逐帧 14% → 61% → 66% → 100%）→ 完成页（立即运行复选）；完成后 `%LOCALAPPDATA%\\DigWriter\\dig-writer.exe`、`unins000.exe`、桌面 / 开始菜单快捷方式与 Inno 卸载注册表项齐备；重开安装器进入已安装管理页（显示已安装 / 安装包版本，两张选项卡切换，主按钮文本随选择切换）；选择卸载后静默卸载全部移除文件与注册表并退出向导，不再重装；debug 模式 + CDP 9222 复核新徽标、侧栏品牌、窗口标题、命令面板 / 设置搜索与 PDF 选区透明字形；启动白屏 CDP 探针：目标页 1.6–1.7 s、首帧即深色启动页、`gitCalls: []`、`ziroRes: 0`"
         }
       ],
       "knownIssues": [

@@ -7,7 +7,7 @@
 | 脚本 | 用途 |
 | --- | --- |
 | `build-inno.ps1` | 用 Inno Setup 7（ISCC）编译 `src-tauri/inno/DigWriter.iss`；默认 lzma2 正式版输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 压缩版到 `.tmp-build/`（快速验证）。自动校验 `Cargo.toml` 与 `DigWriter.iss` 版本号一致 |
-| `gen-inno-art.py` | 生成安装器皮肤素材（`src-tauri/inno/assets/`：4 张 1200×800 背景、按钮/复选/单选 8 态切片、进度条切片） |
+| `gen-inno-art.py` | 生成安装器扁平皮肤素材（`src-tauri/inno/assets/`：4 张 1200×800 背景、按钮/复选/单选 8 态切片、64 张 32 位无数字 LED 进度灯 `led_0`–`led_31` 各 on/off） |
 | `gen-digwriter-art.py` | 生成品牌图标与新图标预览（`src-tauri/icons/icon*.png/ico`、旧安装器位图） |
 | `gen-installer-art.py` / `gen-installer-art-office.py` | 历史 NSIS 安装器素材生成脚本（已由 Inno 皮肤取代，仅存档） |
 

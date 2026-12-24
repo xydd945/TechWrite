@@ -297,21 +297,57 @@ window.SF.ziro = (function () {
     document.addEventListener('sf:sash-drag-end', thawFrameSize);
 
     /* 面板第一次真正显示出来就进编辑器主界面，不再有空态引导卡。
-       停靠区里面板常驻但默认 hidden，所以用可见性而不是 init 时机触发。 */
-    if (window.IntersectionObserver) {
-      var io = new IntersectionObserver(function (entries) {
-        for (var i = 0; i < entries.length; i += 1) {
-          if (entries[i].isIntersecting) {
-            io.disconnect();
-            if (!state.url) open(BASE, '编辑器');
-            return;
-          }
-        }
-      });
-      io.observe(el.panel);
-    } else if (!state.url) {
+       停靠区的非活动页签用 visibility:hidden 隐藏（元素仍有布局尺寸），
+       IntersectionObserver 会把它们当成「可见」——启动时就会把整套 ZiroEDA
+       （Pixi/WASM 及外链聊天组件）拉起来。这里改为检查计算后的可见性，
+       并用 dock 的显示事件 + 属性变化监听作为触发。 */
+    var watching = false;
+    function reallyVisible() {
+      if (!el.panel || !el.panel.isConnected) return false;
+      try {
+        var cs = getComputedStyle(el.panel);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        var r = el.panel.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      } catch (err) {
+        return false;
+      }
+    }
+    function stopWatching() {
+      if (!watching) return;
+      watching = false;
+      document.removeEventListener('sf:dock-panel-shown', onShown);
+      for (var i = 0; i < observers.length; i += 1) {
+        try { observers[i].disconnect(); } catch (err) { /* ignore */ }
+      }
+      observers.length = 0;
+    }
+    function maybeOpen() {
+      if (state.url || !reallyVisible()) return;
+      stopWatching();
       open(BASE, '编辑器');
     }
+    function onShown(event) {
+      if (event && event.detail && event.detail.id !== 'ziro') return;
+      maybeOpen();
+    }
+    var observers = [];
+    function watchPanel() {
+      if (state.url || !el.panel) return;
+      watching = true;
+      document.addEventListener('sf:dock-panel-shown', onShown);
+      if (window.MutationObserver) {
+        /* 面板自身 .hidden 的切换、停靠区外层 .dv-render-overlay 的 style 切换 */
+        var node = el.panel;
+        for (var depth = 0; node && depth < 5; depth += 1, node = node.parentElement) {
+          var mo = new MutationObserver(maybeOpen);
+          mo.observe(node, { attributes: true, attributeFilter: ['style', 'class'] });
+          observers.push(mo);
+        }
+      }
+      maybeOpen();
+    }
+    watchPanel();
   }
 
   return {

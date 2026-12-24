@@ -458,7 +458,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.3.0**：全面更名为 **DigWriter**（原 TechWriter），侧栏「程序员计算器」更名 **DigCalulator**，全新蓝色 D 徽标与 `gen-digwriter-art.py` 生成的图标 / 安装器素材；安装器改用 **Inno Setup 7 + Botva2 全皮肤自绘界面**（参考 [MinecraftInstaller](https://github.com/Iseason2000/MinecraftInstaller) 皮肤方案）：无边框 600×400 逻辑像素窗口、蓝色网格 + 波形品牌头图、白色圆角卡片，首次安装 / 已安装管理 / 安装进度 / 完成页全部由 `src-tauri/inno/include/Code.iss` 自绘，`tools/gen-inno-art.py` 生成切片素材，`tools/build-inno.ps1` 编译；并修复「已安装后再点安装包选择卸载却继续重新安装」的问题与 PDF 选区重影；旧数据目录、工作区元数据与本地存储自动迁移。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.3.0**：全面更名为 **DigWriter**（原 TechWriter），侧栏「程序员计算器」更名 **DigCalulator**，全新蓝色 D 徽标与 `gen-digwriter-art.py` 生成的图标 / 安装器素材；安装器改用 **Inno Setup 7 + Botva2 全皮肤自绘界面**（参考 [MinecraftInstaller](https://github.com/Iseason2000/MinecraftInstaller) 皮肤方案）：无边框 600×400 逻辑像素窗口、**扁平纯色风格**（深海军蓝网格 + 波形品牌头图、白色圆角卡片 + 细描边、纯色按钮/复选/单选）、**32 位无数字二进制 LED 进度计数器**（32 颗无数字扁平灯块按进度百分比二进制展开逐位点亮，不显示百分比数字），首次安装 / 已安装管理 / 安装进度 / 完成页全部由 `src-tauri/inno/include/Code.iss` 自绘，`tools/gen-inno-art.py` 生成全部切片素材，`tools/build-inno.ps1` 编译；并修复「已安装后再点安装包选择卸载却继续重新安装」的问题与 PDF 选区重影，优化启动白屏（窗口预设深色底 + ZiroEDA / Git 面板按真正可见性懒加载）；旧数据目录、工作区元数据与本地存储自动迁移。详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

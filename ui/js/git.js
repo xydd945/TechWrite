@@ -495,7 +495,16 @@ window.SF.git = (function () {
   function panelVisible() {
     var panel = document.getElementById('git-panel');
     if (!panel || panel.classList.contains('hidden')) return false;
-    return !!(panel.offsetParent || panel.getClientRects().length);
+    try {
+      /* 停靠区非活动页签是 visibility:hidden（仍有布局盒子），
+         offsetParent / getClientRects 判断不出来，按计算样式判定 */
+      var cs = getComputedStyle(panel);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      var rect = panel.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    } catch (err) {
+      return !!(panel.offsetParent || panel.getClientRects().length);
+    }
   }
   async function refresh(options) {
     options = options || {};

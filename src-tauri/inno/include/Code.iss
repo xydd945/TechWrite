@@ -17,8 +17,8 @@ const
 
 var
   CurBg: Longint;
-  LedOn: array[0..7] of Longint;
-  LedOff: array[0..7] of Longint;
+  LedOn: array[0..31] of Longint;
+  LedOff: array[0..31] of Longint;
   LedValue: Integer;
   Botva2Loaded: Boolean;
 
@@ -26,7 +26,7 @@ var
   BtnInstall, BtnReinstall, BtnUninstall, BtnCancelGhost, BtnFinish: HWND;
   ChkDesktop, ChkRun, OptReinstall, OptUninstall: HWND;
 
-  LblDrag, LblPath, LblInstalled, LblStatus, LblPercent: TLabel;
+  LblDrag, LblPath, LblInstalled, LblStatus: TLabel;
 
   ManageMode: Boolean;
   ManageChoice: Integer;       // 0 = 重新安装, 1 = 卸载
@@ -44,22 +44,17 @@ begin
   Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1';
 end;
 
-{ 8 位二进制进度 LED：索引 0 为最高位（128），索引 7 为最低位（1） }
-function LedWeight(Idx: Integer): Integer;
-begin
-  Result := 1 shl (7 - Idx);
-end;
-
+{ 32 位二进制进度 LED（无数字）：索引 0 为最高位（bit31），索引 31 为最低位（bit0） }
 function LedSpriteLeft(Idx: Integer): Integer;
 begin
-  Result := ScaleX(56 + Idx * 61);
+  Result := ScaleX(60 + Idx * 15);
 end;
 
 procedure ReleaseLeds();
 var
   I: Integer;
 begin
-  for I := 0 to 7 do
+  for I := 0 to 31 do
   begin
     if LedOn[I] <> 0 then
     begin
@@ -80,14 +75,14 @@ var
   I: Integer;
 begin
   ReleaseLeds();
-  for I := 0 to 7 do
+  for I := 0 to 31 do
   begin
     LedOff[I] := ImgLoad(WizardForm.Handle,
-      ExpandConstant('{tmp}\led_' + IntToStr(LedWeight(I)) + '_off.png'),
-      LedSpriteLeft(I), ScaleY(290), ScaleX(60), ScaleY(32), True, True);
+      ExpandConstant('{tmp}\led_' + IntToStr(I) + '_off.png'),
+      LedSpriteLeft(I), ScaleY(290), ScaleX(14), ScaleY(26), True, True);
     LedOn[I] := ImgLoad(WizardForm.Handle,
-      ExpandConstant('{tmp}\led_' + IntToStr(LedWeight(I)) + '_on.png'),
-      LedSpriteLeft(I), ScaleY(290), ScaleX(60), ScaleY(32), True, True);
+      ExpandConstant('{tmp}\led_' + IntToStr(I) + '_on.png'),
+      LedSpriteLeft(I), ScaleY(290), ScaleX(14), ScaleY(26), True, True);
     ImgSetVisibility(LedOn[I], False);
     ImgSetVisibility(LedOff[I], False);
   end;
@@ -183,7 +178,6 @@ begin
   if LblPath <> nil then LblPath.Visible := False;
   if LblInstalled <> nil then LblInstalled.Visible := False;
   if LblStatus <> nil then LblStatus.Visible := False;
-  if LblPercent <> nil then LblPercent.Visible := False;
   ReleaseLeds();
 end;
 
@@ -195,24 +189,27 @@ end;
 
 procedure UpdateProgress(Cur, Total: Integer);
 var
-  Pct, Val, I, Weight: Integer;
+  Pct, Rem, I: Integer;
   BitOn: Boolean;
 begin
   if Total <= 0 then Pct := 0 else Pct := (Cur * 100) div Total;
   if Pct < 0 then Pct := 0;
   if Pct > 100 then Pct := 100;
-  if LblPercent <> nil then
-    LblPercent.Caption := IntToStr(Pct) + '%';
-  { 百分比映射到 8 位寄存器值 0..255，100% 时八灯全亮 }
-  Val := (Pct * 255 + 50) div 100;
-  if Val > 255 then Val := 255;
-  if Val <> LedValue then
+  { 进度百分比按二进制小数逐位展开为 32 位寄存器：0% 全灭、100% 全亮 }
+  if Pct <> LedValue then
   begin
-    LedValue := Val;
-    for I := 0 to 7 do
+    LedValue := Pct;
+    Rem := Pct;
+    for I := 0 to 31 do
     begin
-      Weight := LedWeight(I);
-      BitOn := (Val and Weight) <> 0;
+      Rem := Rem * 2;
+      if Rem >= 100 then
+      begin
+        BitOn := True;
+        Rem := Rem - 100;
+      end
+      else
+        BitOn := False;
       if (LedOn[I] <> 0) and (LedOff[I] <> 0) then
       begin
         ImgSetVisibility(LedOn[I], BitOn);
@@ -347,7 +344,7 @@ begin
   Botva2Loaded := False;
   CurBg := 0;
   LedValue := -1;
-  for I := 0 to 7 do
+  for I := 0 to 31 do
   begin
     LedOn[I] := 0;
     LedOff[I] := 0;
@@ -371,10 +368,10 @@ begin
   ExtractTemporaryFile('chk_run.png');
   ExtractTemporaryFile('opt_reinstall.png');
   ExtractTemporaryFile('opt_uninstall.png');
-  for I := 0 to 7 do
+  for I := 0 to 31 do
   begin
-    ExtractTemporaryFile('led_' + IntToStr(LedWeight(I)) + '_on.png');
-    ExtractTemporaryFile('led_' + IntToStr(LedWeight(I)) + '_off.png');
+    ExtractTemporaryFile('led_' + IntToStr(I) + '_on.png');
+    ExtractTemporaryFile('led_' + IntToStr(I) + '_off.png');
   end;
 
   { 检测已安装状态 }
@@ -473,26 +470,6 @@ begin
     OnMouseDown := @FormMouseDown;
   end;
 
-  LblPercent := TLabel.Create(WizardForm);
-  with LblPercent do
-  begin
-    Parent := WizardForm;
-    AutoSize := False;
-    Transparent := True;
-    Left := ScaleX(424);
-    Top := ScaleY(203);
-    Width := ScaleX(128);
-    Height := ScaleY(40);
-    Font.Name := 'Segoe UI';
-    Font.Size := 20;
-    Font.Style := [fsBold];
-    Font.Color := COLOR_ACCENT;
-    Alignment := taRightJustify;
-    Caption := '0%';
-    Visible := False;
-    OnMouseDown := @FormMouseDown;
-  end;
-
   { 右上角窗口按钮 }
   BtnClose := BtnCreate(WizardForm.Handle, ScaleX(566), ScaleY(9), ScaleX(26), ScaleY(26), ExpandConstant('{tmp}\btn_close.png'), 0, False);
   BtnSetEvent(BtnClose, ID_BUTTON_ON_CLICK_EVENT, WrapBtnCallback(@OnCloseClick, 1));
@@ -579,7 +556,6 @@ begin
     SetBackground('bg_installing.png');
     LoadLeds();
     LblStatus.Visible := True;
-    LblPercent.Visible := True;
     LedValue := -1;
     UpdateProgress(0, 100);
   end
