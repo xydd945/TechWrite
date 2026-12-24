@@ -202,9 +202,9 @@ if (data) {
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
     const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_2.3.0_x64-setup.exe', sizeBytes: 103396529, sha256: '0bb50cd120048d0cc26a86791528fe49be736c7249ede3a6398630bb7882a61b', uploaded: true },
+      { kind: 'installer', fileName: 'DigWriter_2.3.0_x64-setup.exe', sizeBytes: 103468741, sha256: 'ce195c1056790693c98bb15de47b92adcae49c9b988446a2dda7c506efb38133', uploaded: true },
       { kind: 'portable', fileName: 'DigWriter_2.3.0_x64-portable.zip', sizeBytes: 86863859, sha256: '322bc03ccdfdcc22c91eedaa94d4161ea6bbfd16543a2c5e9aa16c863e14bbf7', uploaded: true },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.3.0.txt', sizeBytes: 313, sha256: '9b24645e1549e4eea53e375d7b59e6faf9eb32c37d1c11b98f8d35a5495dcfad', uploaded: true }
+      { kind: 'checksums', fileName: 'SHA256SUMS-v2.3.0.txt', sizeBytes: 313, sha256: '73176c2f0c94afe356a86df6486f0dbd2bbb7c79b916e377edb7b2f31b2c0cc5', uploaded: true }
     ];
 
     if (latest !== String(releases[0].version)) {

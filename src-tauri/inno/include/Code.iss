@@ -17,7 +17,9 @@ const
 
 var
   CurBg: Longint;
-  PbFill: Longint;
+  LedOn: array[0..7] of Longint;
+  LedOff: array[0..7] of Longint;
+  LedValue: Integer;
   Botva2Loaded: Boolean;
 
   BtnClose, BtnMin: HWND;
@@ -40,6 +42,56 @@ FUNCTION DwmSetWindowAttribute(hwnd: HWND; attr: DWORD; pvAttribute: DWORD; cbAt
 function InnoUninstKey(): String;
 begin
   Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1';
+end;
+
+{ 8 位二进制进度 LED：索引 0 为最高位（128），索引 7 为最低位（1） }
+function LedWeight(Idx: Integer): Integer;
+begin
+  Result := 1 shl (7 - Idx);
+end;
+
+function LedSpriteLeft(Idx: Integer): Integer;
+begin
+  Result := ScaleX(56 + Idx * 61);
+end;
+
+procedure ReleaseLeds();
+var
+  I: Integer;
+begin
+  for I := 0 to 7 do
+  begin
+    if LedOn[I] <> 0 then
+    begin
+      ImgRelease(LedOn[I]);
+      LedOn[I] := 0;
+    end;
+    if LedOff[I] <> 0 then
+    begin
+      ImgRelease(LedOff[I]);
+      LedOff[I] := 0;
+    end;
+  end;
+end;
+
+{ LED 贴图必须在页面背景之后加载，才能绘制在背景之上 }
+procedure LoadLeds();
+var
+  I: Integer;
+begin
+  ReleaseLeds();
+  for I := 0 to 7 do
+  begin
+    LedOff[I] := ImgLoad(WizardForm.Handle,
+      ExpandConstant('{tmp}\led_' + IntToStr(LedWeight(I)) + '_off.png'),
+      LedSpriteLeft(I), ScaleY(290), ScaleX(60), ScaleY(32), True, True);
+    LedOn[I] := ImgLoad(WizardForm.Handle,
+      ExpandConstant('{tmp}\led_' + IntToStr(LedWeight(I)) + '_on.png'),
+      LedSpriteLeft(I), ScaleY(290), ScaleX(60), ScaleY(32), True, True);
+    ImgSetVisibility(LedOn[I], False);
+    ImgSetVisibility(LedOff[I], False);
+  end;
+  ImgApplyChanges(WizardForm.Handle);
 end;
 
 { 检测已安装的 Inno 版（当前用户安装优先，其次系统级） }
@@ -132,7 +184,7 @@ begin
   if LblInstalled <> nil then LblInstalled.Visible := False;
   if LblStatus <> nil then LblStatus.Visible := False;
   if LblPercent <> nil then LblPercent.Visible := False;
-  if PbFill <> 0 then ImgSetVisibility(PbFill, False);
+  ReleaseLeds();
 end;
 
 procedure ShowChrome();
@@ -143,25 +195,32 @@ end;
 
 procedure UpdateProgress(Cur, Total: Integer);
 var
-  Pct, W: Integer;
+  Pct, Val, I, Weight: Integer;
+  BitOn: Boolean;
 begin
   if Total <= 0 then Pct := 0 else Pct := (Cur * 100) div Total;
   if Pct < 0 then Pct := 0;
   if Pct > 100 then Pct := 100;
   if LblPercent <> nil then
     LblPercent.Caption := IntToStr(Pct) + '%';
-  if PbFill <> 0 then
+  { 百分比映射到 8 位寄存器值 0..255，100% 时八灯全亮 }
+  Val := (Pct * 255 + 50) div 100;
+  if Val > 255 then Val := 255;
+  if Val <> LedValue then
   begin
-    W := (ScaleX(496) * Pct) div 100;
-    if W < ScaleX(2) then
-      ImgSetVisibility(PbFill, False)
-    else
+    LedValue := Val;
+    for I := 0 to 7 do
     begin
-      ImgSetPosition(PbFill, ScaleX(52), ScaleY(300), W, ScaleY(8));
-      ImgSetVisibility(PbFill, True);
+      Weight := LedWeight(I);
+      BitOn := (Val and Weight) <> 0;
+      if (LedOn[I] <> 0) and (LedOff[I] <> 0) then
+      begin
+        ImgSetVisibility(LedOn[I], BitOn);
+        ImgSetVisibility(LedOff[I], not BitOn);
+      end;
     end;
+    ImgApplyChanges(WizardForm.Handle);
   end;
-  ImgApplyChanges(WizardForm.Handle);
 end;
 
 { ---------------- 按钮回调 ---------------- }
@@ -283,10 +342,16 @@ end;
 procedure InitializeWizard();
 var
   CornerPref: Longint;
+  I: Integer;
 begin
   Botva2Loaded := False;
   CurBg := 0;
-  PbFill := 0;
+  LedValue := -1;
+  for I := 0 to 7 do
+  begin
+    LedOn[I] := 0;
+    LedOff[I] := 0;
+  end;
   ExitingSilently := False;
   InInstallPage := False;
 
@@ -306,7 +371,11 @@ begin
   ExtractTemporaryFile('chk_run.png');
   ExtractTemporaryFile('opt_reinstall.png');
   ExtractTemporaryFile('opt_uninstall.png');
-  ExtractTemporaryFile('pb_fill.png');
+  for I := 0 to 7 do
+  begin
+    ExtractTemporaryFile('led_' + IntToStr(LedWeight(I)) + '_on.png');
+    ExtractTemporaryFile('led_' + IntToStr(LedWeight(I)) + '_off.png');
+  end;
 
   { 检测已安装状态 }
   InnoVersion := QueryInnoVersion();
@@ -459,10 +528,6 @@ begin
   BtnSetEvent(OptUninstall, ID_BUTTON_ON_CLICK_EVENT, WrapBtnCallback(@OnOptUninstallClick, 1));
   BtnSetChecked(OptUninstall, False);
 
-  { 进度条前景（初始隐藏） }
-  PbFill := ImgLoad(WizardForm.Handle, ExpandConstant('{tmp}\pb_fill.png'), ScaleX(52), ScaleY(300), 0, 0, True, True);
-  ImgSetVisibility(PbFill, False);
-
   ImgApplyChanges(WizardForm.Handle);
 end;
 
@@ -512,8 +577,10 @@ begin
   begin
     InInstallPage := True;
     SetBackground('bg_installing.png');
+    LoadLeds();
     LblStatus.Visible := True;
     LblPercent.Visible := True;
+    LedValue := -1;
     UpdateProgress(0, 100);
   end
   else if CurPageID = wpFinished then
@@ -549,11 +616,7 @@ begin
   if Botva2Loaded then
   begin
     ReleaseBackground();
-    if PbFill <> 0 then
-    begin
-      ImgRelease(PbFill);
-      PbFill := 0;
-    end;
+    ReleaseLeds();
     gdipShutdown();
   end;
 end;

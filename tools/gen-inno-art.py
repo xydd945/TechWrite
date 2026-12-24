@@ -216,10 +216,11 @@ def draw_bg_page(page):
         text(52, 203, "INSTALLING  ·  正在安装", f_eyebrow, ACCENT + (255,))
         text(52, 217, "正在安装 DigWriter", f_title, TEXT + (255,))
         text(52, 258, "正在把程序文件与本地资源写入你的电脑。", f_desc, MUTED + (255,))
-        # 进度轨道
-        d.rounded_rectangle([SS * 52, SS * 300, SS * 548, SS * 308], radius=SS * 4,
-                            fill=(220, 233, 250, 255))
-        text(52, 318, "安装期间请勿关闭窗口 · 完成后自动进入下一步", f_small, (126, 141, 166, 255))
+        # 进度区改为 8 颗 LED 二进制计数器：灯体由 Code.iss 动态点亮
+        # 灯体逻辑坐标 x = 60 + i*61、y = 294，占 52x24；贴图 60x32 含 4px 光晕边。
+        f_cap = F("msyh.ttc", 9.8 * SS)
+        text(52, 323, "PROGRESS REGISTER  ·  8 位二进制 LED 计数，完成后自动进入下一步", f_cap,
+             (126, 141, 166, 255))
     elif page == "finish":
         text(52, 203, "ALL SET  ·  安装完成", f_eyebrow, GREEN + (255,))
         text(52, 217, "一切就绪，开始创作", f_title, TEXT + (255,))
@@ -441,22 +442,40 @@ def option(name, title, sub):
     make_sprite(name, w, h, lambda st: draw_option_state(w, h, title, sub, st), states=8)
 
 
-def progress_fill():
-    w, h = 496, 8
-    W, H = w * 4, h * 4
+def led_sprite(weight, on):
+    """8 位二进制进度寄存器中的一颗 LED（逻辑 60x32，灯体 52x24 + 4px 光晕边）。"""
+    w, h = 60, 32
+    W, H = w * SS, h * SS
+    bx0, by0, bx1, by1 = SS * 4, SS * 4, SS * 56, SS * 28
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 横向渐变
-    grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(grad)
-    for x in range(W):
-        t = x / max(1, W - 1)
-        c = tuple(int(round(CYAN[i] + (ACCENT[i] - CYAN[i]) * t)) for i in range(3))
-        gd.line([(x, 0), (x, H)], fill=c + (255,))
+    if on:
+        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).rounded_rectangle([bx0, by0, bx1, by1], radius=SS * 7,
+                                               fill=(56, 189, 248, 190))
+        glow = glow.filter(ImageFilter.GaussianBlur(SS * 2.0))
+        img.alpha_composite(glow)
+        top, bottom, edge = (148, 234, 255), (37, 99, 235), (212, 245, 255)
+    else:
+        top, bottom, edge = (32, 56, 98), (13, 28, 56), (66, 102, 160)
+    grad = vertical_gradient(W, H, top, bottom)
     mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, W - 1, H - 1], radius=4 * 4, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle([bx0, by0, bx1, by1], radius=SS * 7, fill=255)
     img.paste(grad, (0, 0), mask)
-    img = downsample(img, 2)
-    img.save(os.path.join(OUT, "pb_fill.png"))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([bx0, by0, bx1, by1], radius=SS * 7, outline=edge + (255,),
+                        width=max(1, SS // 2))
+    hl = (255, 255, 255, 150) if on else (255, 255, 255, 36)
+    d.rounded_rectangle([bx0 + SS * 4, by0 + SS * 2, bx1 - SS * 4, by0 + SS * 5],
+                        radius=SS * 2, fill=hl)
+    f_lbl = F("seguisb.ttf", 9.2 * SS)
+    cx, cy = SS * 30, SS * 15.5
+    if on:
+        d.text((cx, cy + SS * 0.8), str(weight), font=f_lbl, fill=(8, 40, 92, 160), anchor="mm")
+        d.text((cx, cy), str(weight), font=f_lbl, fill=(255, 255, 255, 255), anchor="mm")
+    else:
+        d.text((cx, cy), str(weight), font=f_lbl, fill=(124, 149, 196, 255), anchor="mm")
+    img = downsample(img, SS // 2)
+    img.save(os.path.join(OUT, "led_%d_%s.png" % (weight, "on" if on else "off")))
 
 
 def main():
@@ -474,7 +493,9 @@ def main():
     checkbox("chk_run", "立即运行 DigWriter")
     option("opt_reinstall", "重新安装 / 更新", "覆盖程序文件，保留文档与设置")
     option("opt_uninstall", "卸载 DigWriter", "文档与设置默认保留，可随时重装")
-    progress_fill()
+    for weight in (128, 64, 32, 16, 8, 4, 2, 1):
+        led_sprite(weight, True)
+        led_sprite(weight, False)
     print("Inno art written to", OUT)
 
 

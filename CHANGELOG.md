@@ -12,9 +12,9 @@
 - 程序员计算器：所有界面文案、提示与设置项更名为 **DigCalulator**，搜索与命令面板同步更新
 - PDF 选区：文本层选区显式保持透明前景色（`color: transparent` / `-webkit-text-fill-color: transparent`），修复高倍缩放或中文选区下字形重影
 - 安装器彻底重做（Inno Setup 7 + Botva2 皮肤，取代 NSIS 作为默认发行安装器，参考 [MinecraftInstaller](https://github.com/Iseason2000/MinecraftInstaller) 的 `Code.iss` 皮肤架构）：
-  - 新脚本 `src-tauri/inno/DigWriter.iss` + `src-tauri/inno/include/Code.iss`（全流程自绘：600×400 逻辑像素无边框窗口、可拖动标题区、最小化/关闭热区、蓝色网格 + 波形品牌头图、白色圆角卡片、自绘进度条/百分比）与 `include/botva2.iss`、`assets/botva2.dll` / `assets/innocallback.dll`（Botva2 皮肤库）
-  - 四个界面状态：首次安装（欢迎文案、版本、安装路径、创建桌面快捷方式复选、立即安装）；已安装管理（检测 Inno 版与旧 NSIS 版，显示已安装版本、重新安装/更新与卸载 DigWriter 两张选项卡，主按钮随选择切换，卸载后安装向导直接退出不重装）；安装中（进度卡片、百分比、动态进度填充）；完成（立即运行 DigWriter 复选、完成按钮）
-  - 安装素材：`tools/gen-inno-art.py` 生成 `src-tauri/inno/assets/`（`bg_welcome/manage/installing/finish.png` 1200×800、按钮/复选框/单选框 8 态垂直切片、进度条填充），带 `tools/build-inno.ps1` 编译脚本（-Fast 快速 zip 测试版 / 默认 lzma2 正式版输出到 `dist/`）
+  - 新脚本 `src-tauri/inno/DigWriter.iss` + `src-tauri/inno/include/Code.iss`（全流程自绘：600×400 逻辑像素无边框窗口、可拖动标题区、最小化/关闭热区、蓝色网格 + 波形品牌头图、白色圆角卡片、8 位二进制 LED 进度计数器/百分比）与 `include/botva2.iss`、`assets/botva2.dll` / `assets/innocallback.dll`（Botva2 皮肤库）
+  - 四个界面状态：首次安装（欢迎文案、版本、安装路径、创建桌面快捷方式复选、立即安装）；已安装管理（检测 Inno 版与旧 NSIS 版，显示已安装版本、重新安装/更新与卸载 DigWriter 两张选项卡，主按钮随选择切换，卸载后安装向导直接退出不重装）；安装中（进度卡片、百分比、8 位二进制 LED 进度计数器：进度映射为 0–255，128 → 1 位权逐位点亮/熄灭）；完成（立即运行 DigWriter 复选、完成按钮）
+  - 安装素材：`tools/gen-inno-art.py` 生成 `src-tauri/inno/assets/`（`bg_welcome/manage/installing/finish.png` 1200×800、按钮/复选框/单选框 8 态垂直切片、16 张 8 位二进制 LED 进度灯精灵 `led_<128|64|32|16|8|4|2|1>_<on|off>.png`），带 `tools/build-inno.ps1` 编译脚本（-Fast 快速 zip 测试版 / 默认 lzma2 正式版输出到 `dist/`）
   - 兼容迁移：Inno 安装器自动识别旧 NSIS 安装（`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DigWriter`）并可静默卸载后改用 Inno 接管；`[InstallDelete]` 清理旧 NSIS 残留文件；升级保留文档/设置/工作区，`tauri.conf.json` 关闭 Tauri 自带 bundle（`bundle.active=false`、`targets=[]`）
   - 修复：卸载选项执行旧 NSIS 卸载后补删 `_?=` 模式不会自删的旧卸载器；修复 Inno Pascal 脚本在 `{app}` 常量初始化前展开导致「首次安装」页与管理页卸载报错的问题（改用 `{localappdata}` 与注册表 `UninstallString`）
 - 回归修复：`ui/index.html` 中 `panel-bg.css` 提前到 `vscode-themes.css` 之前，满足「主题样式表最后加载」的回归用例
