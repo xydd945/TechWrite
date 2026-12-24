@@ -113,7 +113,7 @@
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.4.0/DigWriter_2.4.0_x64-setup.exe",
           "localPath": "dist/DigWriter_2.4.0_x64-setup.exe",
           "note": "Inno Setup 7（lzma2）产出（98.48 MB；ISCC 编译 35.4s；扁平风格 + 32 位无数字 LED 进度计数；FileVersion / ProductVersion 2.4.0）。",
-          "giteeNote": "待上传 Gitee Release 后回填（Gitee Release id 与附件 id 见发布说明 §6）。"
+          "giteeNote": "Gitee Release 1505826 附件 id 4321476（2026-12-24 上传，体积与本地实测一致）。"
         },
         {
           "kind": "portable",
@@ -128,7 +128,7 @@
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.4.0/DigWriter_2.4.0_x64-portable.zip",
           "localPath": "dist/DigWriter_2.4.0_x64-portable.zip",
           "note": "内含 dig-writer.exe、README.md、icon.ico 与 resources/billion-context、resources/ai-tools、resources/digwriter-server（沿用 v2.2.0 口径，不打包 X11 相关 xserver/xorg；暂存 933 个文件、105,944,225 B；zip 条目 935，Compress-Archive Optimal）。",
-          "giteeNote": "待上传 Gitee Release 后回填（Gitee Release id 与附件 id 见发布说明 §6）。"
+          "giteeNote": "Gitee Release 1505826 附件 id 4321529（2026-12-24 上传，体积与本地实测一致）。"
         },
         {
           "kind": "checksums",
@@ -143,16 +143,16 @@
           "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.4.0/SHA256SUMS-v2.4.0.txt",
           "localPath": "dist/SHA256SUMS-v2.4.0.txt",
           "note": "3 行，格式 `sha256  name  bytes`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "待上传 Gitee Release 后回填（Gitee Release id 与附件 id 见发布说明 §6）。"
+          "giteeNote": "Gitee Release 1505826 附件 id 4321448（2026-12-24 上传，体积与本地实测一致）。"
         }
       ],
-      "assetNote": "v2.4.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,263,403 / 86,862,119 / 313 B）；哈希见各条目 sha256，两侧下载内容相同（便携版沿用 v2.2.0 口径，仅含 exe + README + icon.ico + resources/{ai-tools,billion-context,digwriter-server}，满足 Gitee 单附件 100 MB 上限；安装版包含全部资源）。独立可执行文件 dig-writer.exe（92,957,184 B，sha256 5ee1089e64c5bea99445e81febe00a2ebf361b35cbf9e828d36af24e060d9988）随便携包分发，不单独上传。GitHub 与 Gitee 上旧 Release（v2.3.0 及更早）与旧标签将清理，只保留当前 v2.4.0。",
+      "assetNote": "v2.4.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,263,403 / 86,862,119 / 313 B）；哈希见各条目 sha256，两侧下载内容相同（便携版沿用 v2.2.0 口径，仅含 exe + README + icon.ico + resources/{ai-tools,billion-context,digwriter-server}，满足 Gitee 单附件 100 MB 上限；安装版包含全部资源）。独立可执行文件 dig-writer.exe（92,957,184 B，sha256 5ee1089e64c5bea99445e81febe00a2ebf361b35cbf9e828d36af24e060d9988）随便携包分发，不单独上传。GitHub 与 Gitee 上的旧 v2.3.0 Release（Gitee id 1504397）与旧标签已清理，当前两个平台均只保留 v2.4.0。",
       "published": {
         "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.4.0",
         "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.4.0/",
         "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.4.0",
         "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.4.0/",
-        "giteeNote": "待发布后回填（Gitee Release id / 附件 id / target commit）。",
+        "giteeNote": "Gitee Release id 1505826（2026-12-24T14:32:23+08:00 创建，target_commitish db73d99145d69e6271341d8a46f196197e1812a3）；附件 id：DigWriter_2.4.0_x64-setup.exe 4321476 / DigWriter_2.4.0_x64-portable.zip 4321529 / SHA256SUMS-v2.4.0.txt 4321448；attach_files 回读体积与本地实测一致。",
         "publishedAt": "2026-12-24",
         "verifiedAt": "2026-12-24",
         "verifyMethod": "发布后回填：GitHub `gh release view v2.4.0` 与 Gitee Release API 回读 3 项资产的名称 / 体积 / digest / 直链。"
