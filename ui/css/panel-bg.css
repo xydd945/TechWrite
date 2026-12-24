@@ -1,101 +1,176 @@
-/* 面板图片背景：面板底色层的纹理 / 自定义图片。
-   纹理只在面板底色上可见，正文、卡片与输入框保持清晰；打印时隐藏。 */
+/* 工作区背景板 + 每面板透明度
+   - 背景图 / 纹理只铺一层在 #dock-root 的 ::before 上，跨面板连续、不随面板裁切。
+   - 停靠面板表面用 color-mix 在 --paper 上按 --sf-panel-surface-pct 控透明度，
+     0% 面板完全不透明，100% 完全透明直接露出背景板。
+   - 面板内部根容器与编辑区底色置透明，避免盖住面板表面；正文卡片、输入框保持自身底色。
+   - 打印时隐藏背景板并恢复面板为纯 --paper。 */
 
-.dock-host.dock-pane.sf-panel-bg {
-  isolation: isolate;
+#dock-root.sf-dock-bg {
   background-color: var(--paper);
+  isolation: isolate;
 }
 
-.dock-host.dock-pane.sf-panel-bg::before {
+#dock-root.sf-dock-bg::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: var(--sf-panel-bg-opacity, .14);
+  opacity: var(--sf-bg-opacity, .5);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: cover;
+  filter: blur(var(--sf-bg-blur, 0px));
+  transform: scale(var(--sf-bg-scale, 1));
+  transform-origin: center center;
 }
 
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"]::before {
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"]::before {
   background-color: var(--ink-soft, var(--ink));
-  -webkit-mask-image: var(--sf-panel-bg-image);
-  mask-image: var(--sf-panel-bg-image);
+  -webkit-mask-image: var(--sf-bg-image);
+  mask-image: var(--sf-bg-image);
   -webkit-mask-repeat: repeat;
   mask-repeat: repeat;
   -webkit-mask-position: 0 0;
   mask-position: 0 0;
-  -webkit-mask-size: var(--sf-panel-bg-size, 96px 96px);
-  mask-size: var(--sf-panel-bg-size, 96px 96px);
+  -webkit-mask-size: var(--sf-bg-size, 96px 96px);
+  mask-size: var(--sf-bg-size, 96px 96px);
 }
 
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="image"]::before {
-  background-image: var(--sf-panel-bg-image);
-  background-repeat: no-repeat;
-  background-position: center center;
-  background-size: cover;
+#dock-root.sf-dock-bg[data-sf-bg-kind="image"]::before {
+  background-image: var(--sf-bg-image);
 }
 
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body {
+#dock-root.sf-dock-bg[data-sf-bg-kind="photo"]::before,
+#dock-root.sf-dock-bg[data-sf-bg-kind="photo"][data-sf-preset="fpga-die"]::before {
+  background-image: url("../assets/panel-bg/fpga-die.jpg");
+}
+
+/* 背景板在底板层，所有 dock 内容层抬到它上面 */
+#dock-root.sf-dock-bg > div {
+  position: relative;
   z-index: 1;
 }
 
-/* 面板内部各根容器原本用不透明的 --paper 铺底，这里让纹理透出来。
-   代码区与编辑区单独处理，行号槽保留底色便于定位。 */
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body > * {
+/* 去掉底下一层层不透明 paper，否则面板透明度看不出背景板 */
+#dock-root.sf-dock-bg .dv-shell,
+#dock-root.sf-dock-bg .dv-dockview,
+#dock-root.sf-dock-bg .dv-view,
+#dock-root.sf-dock-bg .dv-groupview,
+#dock-root.sf-dock-bg .dv-grid-view,
+#dock-root.sf-dock-bg .dv-content-container,
+#dock-root.sf-dock-bg .dv-render-overlay,
+#dock-root.sf-dock-bg .dv-overlay-render-container {
   background: transparent !important;
 }
 
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body #workspace .source-wrap,
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body #workspace #source,
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body #workspace .code-host,
-.dock-host.dock-pane.sf-panel-bg > .dock-pane-body #workspace .code-highlight {
+/* 面板表面：按每面板透明度把 --paper 混成半透明 */
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface {
+  background-color: var(--paper) !important;
+  background-color: color-mix(in srgb, var(--paper) var(--sf-panel-surface-pct, 80%), transparent) !important;
+  isolation: isolate;
+}
+
+/* 面板内部根容器不再各自铺满 --paper，露出半透明的面板表面 */
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body > * {
   background: transparent !important;
 }
 
-.dock-host.dock-pane.sf-panel-bg .side-panel > .panel-head,
-.dock-host.dock-pane.sf-panel-bg .side-panel > .panel-head-row {
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace .source-wrap,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace #source,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace .code-host,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace .code-highlight,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace .doc-wrap,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface > .dock-pane-body #workspace #wysiwyg-pane {
+  background: transparent !important;
+}
+
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface .side-panel > .panel-head,
+#dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface .side-panel > .panel-head-row {
   background: transparent !important;
 }
 
 /* 各预设的本地矢量纹理（mask 只需要形状，颜色由 --ink-soft 决定，主题切换自动适配）。 */
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="grid"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/grid.svg");
-  --sf-panel-bg-size: 160px 160px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="grid"] {
+  --sf-bg-image: url("../assets/panel-patterns/grid.svg");
+  --sf-bg-size: 160px 160px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="dots"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/dots.svg");
-  --sf-panel-bg-size: 48px 48px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="dots"] {
+  --sf-bg-image: url("../assets/panel-patterns/dots.svg");
+  --sf-bg-size: 48px 48px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="diagonal"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/diagonal.svg");
-  --sf-panel-bg-size: 32px 32px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="diagonal"] {
+  --sf-bg-image: url("../assets/panel-patterns/diagonal.svg");
+  --sf-bg-size: 32px 32px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="crosshatch"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/crosshatch.svg");
-  --sf-panel-bg-size: 48px 48px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="crosshatch"] {
+  --sf-bg-image: url("../assets/panel-patterns/crosshatch.svg");
+  --sf-bg-size: 48px 48px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="waves"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/waves.svg");
-  --sf-panel-bg-size: 120px 72px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="waves"] {
+  --sf-bg-image: url("../assets/panel-patterns/waves.svg");
+  --sf-bg-size: 120px 72px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="hex"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/hex.svg");
-  --sf-panel-bg-size: 144px 166.28px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="hex"] {
+  --sf-bg-image: url("../assets/panel-patterns/hex.svg");
+  --sf-bg-size: 144px 166.28px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="carbon"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/carbon.svg");
-  --sf-panel-bg-size: 64px 64px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="carbon"] {
+  --sf-bg-image: url("../assets/panel-patterns/carbon.svg");
+  --sf-bg-size: 64px 64px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="plus"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/plus.svg");
-  --sf-panel-bg-size: 64px 64px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="plus"] {
+  --sf-bg-image: url("../assets/panel-patterns/plus.svg");
+  --sf-bg-size: 64px 64px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="rings"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/rings.svg");
-  --sf-panel-bg-size: 120px 120px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="rings"] {
+  --sf-bg-image: url("../assets/panel-patterns/rings.svg");
+  --sf-bg-size: 120px 120px;
 }
-.dock-host.dock-pane.sf-panel-bg[data-sf-bg-kind="preset"][data-sf-preset="brick"] {
-  --sf-panel-bg-image: url("../assets/panel-patterns/brick.svg");
-  --sf-panel-bg-size: 96px 48px;
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="brick"] {
+  --sf-bg-image: url("../assets/panel-patterns/brick.svg");
+  --sf-bg-size: 96px 48px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="graph"] {
+  --sf-bg-image: url("../assets/panel-patterns/graph.svg");
+  --sf-bg-size: 120px 120px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="squarewave"] {
+  --sf-bg-image: url("../assets/panel-patterns/squarewave.svg");
+  --sf-bg-size: 120px 60px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="sine"] {
+  --sf-bg-image: url("../assets/panel-patterns/sine.svg");
+  --sf-bg-size: 120px 60px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="pcb"] {
+  --sf-bg-image: url("../assets/panel-patterns/pcb.svg");
+  --sf-bg-size: 140px 140px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="pads"] {
+  --sf-bg-image: url("../assets/panel-patterns/pads.svg");
+  --sf-bg-size: 80px 80px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="tri"] {
+  --sf-bg-image: url("../assets/panel-patterns/tri.svg");
+  --sf-bg-size: 96px 83.14px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="diamond"] {
+  --sf-bg-image: url("../assets/panel-patterns/diamond.svg");
+  --sf-bg-size: 64px 64px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="ruler"] {
+  --sf-bg-image: url("../assets/panel-patterns/ruler.svg");
+  --sf-bg-size: 80px 80px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="weave"] {
+  --sf-bg-image: url("../assets/panel-patterns/weave.svg");
+  --sf-bg-size: 40px 40px;
+}
+#dock-root.sf-dock-bg[data-sf-bg-kind="preset"][data-sf-preset="plaid"] {
+  --sf-bg-image: url("../assets/panel-patterns/plaid.svg");
+  --sf-bg-size: 80px 80px;
 }
 
 /* 设置弹窗中的预设画廊 */
@@ -163,6 +238,18 @@
   font-size: 12px;
 }
 
+.panel-bg-thumb-none::after,
+.panel-bg-thumb-photo::after {
+  display: none;
+}
+
+.panel-bg-thumb-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .panel-bg-preset-name {
   overflow: hidden;
   font-size: 12px;
@@ -178,8 +265,54 @@
   margin-top: 6px;
 }
 
+.panel-bg-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 4px 16px;
+  max-height: 240px;
+  margin: 6px 0 10px;
+  padding-right: 4px;
+  overflow: auto;
+}
+
+.panel-bg-panel-row {
+  display: grid;
+  grid-template-columns: 78px 1fr 42px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.panel-bg-panel-name {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-bg-panel-row input[type="range"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.panel-bg-panel-val {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 @media print {
-  .dock-host.dock-pane.sf-panel-bg::before {
+  #dock-root.sf-dock-bg::before {
     display: none !important;
+  }
+  #dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface {
+    background: var(--paper) !important;
+  }
+  #dock-root.sf-dock-bg .dv-shell,
+  #dock-root.sf-dock-bg .dv-dockview,
+  #dock-root.sf-dock-bg .dv-content-container {
+    background: var(--paper) !important;
   }
 }

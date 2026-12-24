@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <g fill="none" stroke="#000" stroke-width="1.2">
+    <path d="M0 20H80M0 60H80"/>
+    <path d="M8 20V10M24 20V6M40 20V12M56 20V6M72 20V10"/>
+    <path d="M8 60V50M24 60V46M40 60V52M56 60V46M72 60V50"/>
+  </g>
+</svg>

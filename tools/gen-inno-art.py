@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src-tauri", "inno", "assets")
 ICON = os.path.join(ROOT, "src-tauri", "icons", "icon.png")
-VERSION = "2.6.1"
+VERSION = "2.7.0"
 if len(sys.argv) > 1:
     VERSION = sys.argv[1]
 if "--out" in sys.argv:

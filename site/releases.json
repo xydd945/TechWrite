@@ -4,11 +4,11 @@
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-25",
-    "latest": "2.6.1",
+    "latest": "2.7.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-25-2.6.1-发布说明.md",
-        "use": "v2.6.1 版本发布：安装向导四个页面去掉中间白色圆角内容卡片与边框，顶部深蓝品牌区收紧至 168 逻辑像素，标题、说明、实时百分比与 32 段 LED 进度条直接落在浅色背景上，整体更简洁通透。"
+        "name": "docs/reports/2026-12-25-2.7.0-发布说明.md",
+        "use": "v2.7.0 版本发布：整个工作区共用一块跨面板连续背景板（整块画布，非逐面板贴图），支持芯片版图照片与 20 套离线 SVG 纹理预设、自定义图片、背景浓度/虚化调节，以及 17 个停靠面板各自的透明度滑杆与「全部重置」，设置实时预览、保存后持久化。"
       }
     ],
     "conventions": {
@@ -21,76 +21,77 @@
   },
   "releases": [
     {
-      "version": "2.6.1",
+      "version": "2.7.0",
       "date": "2026-12-25",
       "channel": "stable",
       "status": "available",
       "statusLabel": "已发布",
-      "gitTag": "v2.6.1",
-      "summary": "安装向导四个页面去掉中间白色圆角内容卡片与边框，顶部深蓝品牌区收紧至 168 逻辑像素，标题、说明、实时百分比与 32 段 LED 进度条直接落在浅色背景上，整体更简洁通透。",
+      "gitTag": "v2.7.0",
+      "summary": "整个工作区共用一块跨面板连续背景板（整块画布，非逐面板贴图），支持芯片版图照片与 20 套离线 SVG 纹理预设、自定义图片、背景浓度/虚化调节，以及 17 个停靠面板各自的透明度滑杆与「全部重置」，设置实时预览、保存后持久化。",
       "highlights": [
-        "去掉首次安装、已安装管理、正在安装、安装完成四页中间的白色圆角卡片与描边，内容直接铺在浅色底上。",
-        "顶部深蓝 Hero 高度从 216 收紧到 168 逻辑像素，保留应用图标、DigWriter 字标、版本徽标与方波装饰，文字与深蓝区不再交叠。",
-        "安装页保留右上角大号实时百分比与 32 段 LED 进度条，浅色背景下对比度清晰；管理页选项卡片与底部按钮位置保持不变。",
-        "安装器美术素材生成脚本 tools/gen-inno-art.py 同步调整，四张背景图由脚本重新生成。"
+        "背景板改成整块工作区画布：面板只做半透明叠加，不再逐面板复制图片，拆分/拖拽面板时背景保持连续不跳变。",
+        "内置 21 套离线可用预设：芯片版图（芯片裸片照片）与 20 套本地 SVG 纹理（细网格、微点阵、斜线、交叉网、波纹、蜂窝、碳纤、校准十字、同心环、砖纹、坐标纸、方波、正弦波、PCB 走线、焊盘阵列、三角网格、菱形格、刻度尺、斜编、格纹），不依赖外链。",
+        "新增背景浓度与虚化滑杆：虚化只对照片/自定义图片生效（0 为清晰），SVG 纹理保持锐利；另支持选择本地自定义图片，设置保存在本机。",
+        "新增面板透明度：文件、大纲、图表、标注、术语、寄存器、编辑区、终端、远程、AI 助手、DigCalculator、ZiroEDA、HDL View、节点图谱、Git、X Server、输出等 17 个面板可分别调节透明度，并提供「全部重置」。",
+        "设置面板内实时预览，取消完整回滚到已保存配置，保存后写入 localStorage 并在刷新后恢复；设置面板与宿主面板在分栏拖拽时保持流畅。"
       ],
       "assets": [
         {
           "kind": "installer",
           "label": "安装版（Inno Setup 7 安装器）",
-          "fileName": "DigWriter_2.6.1_x64-setup.exe",
+          "fileName": "DigWriter_2.7.0_x64-setup.exe",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "a69d7da2302eaa52e9019a0fcd36146a8144029b4f40367853ccfdc71a06de83",
-          "sizeBytes": 103280418,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.6.1/DigWriter_2.6.1_x64-setup.exe",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.6.1/DigWriter_2.6.1_x64-setup.exe",
-          "localPath": "dist/DigWriter_2.6.1_x64-setup.exe",
-          "note": "Inno Setup 7（lzma2）产出（FileVersion / ProductVersion 2.6.1）。",
-          "giteeNote": "Gitee Release 1509535 附件 id 4334834（2026-12-25 上传，体积与本地实测一致）。"
+          "sha256": "71702782f896a19abedf74f4d576072bde1a0735545a95825460d49dc20d3f08",
+          "sizeBytes": 104091928,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.7.0/DigWriter_2.7.0_x64-setup.exe",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.7.0/DigWriter_2.7.0_x64-setup.exe",
+          "localPath": "dist/DigWriter_2.7.0_x64-setup.exe",
+          "note": "Inno Setup 7（lzma2）产出（FileVersion / ProductVersion 2.7.0）。",
+          "giteeNote": "待发布回填"
         },
         {
           "kind": "portable",
           "label": "便携版（zip 压缩包）",
-          "fileName": "DigWriter_2.6.1_x64-portable.zip",
+          "fileName": "DigWriter_2.7.0_x64-portable.zip",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已构建",
-          "sha256": "d20ad72e2cc3d7d8cc17efc78475151c636c73077c2ffe4f91ae90b845fbbc7f",
-          "sizeBytes": 86890332,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.6.1/DigWriter_2.6.1_x64-portable.zip",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.6.1/DigWriter_2.6.1_x64-portable.zip",
-          "localPath": "dist/DigWriter_2.6.1_x64-portable.zip",
+          "sha256": "2e8da7f3cedc446b6baf83655c8ab713801d7a4a2a73e27f4a4ccbceb5f00a88",
+          "sizeBytes": 87689293,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.7.0/DigWriter_2.7.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.7.0/DigWriter_2.7.0_x64-portable.zip",
+          "localPath": "dist/DigWriter_2.7.0_x64-portable.zip",
           "note": "内含 dig-writer.exe、README.md、icon.ico 与 resources/billion-context、resources/ai-tools、resources/digwriter-server（沿用既有口径，不打包 X11 相关 xserver/xorg；Compress-Archive Optimal）。",
-          "giteeNote": "Gitee Release 1509535 附件 id 4334851（2026-12-25 上传，体积与本地实测一致）。"
+          "giteeNote": "待发布回填"
         },
         {
           "kind": "checksums",
           "label": "校验值文件（SHA256SUMS）",
-          "fileName": "SHA256SUMS-v2.6.1.txt",
+          "fileName": "SHA256SUMS-v2.7.0.txt",
           "fileNameConfidence": "confirmed",
           "status": "available",
           "statusLabel": "已生成",
-          "sha256": "707a9cfeed9846792001c55fb690ab41349e8f050b402ce6f46ccd65f9b06fdb",
+          "sha256": "c0f1f095b1376325041e9eb94efdb0ffbbceb4886205fd875e14d46246ec9b19",
           "sizeBytes": 313,
-          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.6.1/SHA256SUMS-v2.6.1.txt",
-          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.6.1/SHA256SUMS-v2.6.1.txt",
-          "localPath": "dist/SHA256SUMS-v2.6.1.txt",
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v2.7.0/SHA256SUMS-v2.7.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.7.0/SHA256SUMS-v2.7.0.txt",
+          "localPath": "dist/SHA256SUMS-v2.7.0.txt",
           "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "Gitee Release 1509535 附件 id 4334852（2026-12-25 上传，体积与本地实测一致）。"
+          "giteeNote": "待发布回填"
         }
       ],
-      "assetNote": "v2.6.1：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（103,280,418 / 86,890,332 / 313 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 dig-writer.exe（93,036,032 B，sha256 1ab1bc9415021751031f221e8c54aa94f366659ff5982dd4e246bac3d70727c4）随便携包分发，不单独上传。GitHub 与 Gitee 上的旧版本 Release 与旧标签已清理，当前两个平台均只保留 v2.6.1。",
+      "assetNote": "v2.7.0：GitHub 与 Gitee 均提供安装版 / 便携版 / SHA256SUMS 三个资产，两侧体积一致（104,091,928 / 87,689,293 / 313 B）；哈希见各条目 sha256，两侧下载内容相同。独立可执行文件 dig-writer.exe（93,840,384 B，sha256 ac6ac58b50c3cbd3dde79d747a8ced7cf05d5b2e71635e2a9bfaea9279e49183）随便携包分发，不单独上传。GitHub 与 Gitee 上的旧版本 Release 与旧标签已清理，当前两个平台均只保留 v2.7.0。",
       "published": {
-        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.6.1",
-        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.6.1/",
-        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.6.1",
-        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.6.1/",
-        "giteeNote": "Gitee Release id 1509535（2026-12-25T01:26:26+08:00 创建）；附件 id：DigWriter_2.6.1_x64-setup.exe 4334834 / DigWriter_2.6.1_x64-portable.zip 4334851 / SHA256SUMS-v2.6.1.txt 4334852；attach_files 回读体积与本地实测一致。",
-        "publishedAt": "2026-12-24T17:26:24Z",
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v2.7.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v2.7.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.7.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v2.7.0/",
+        "giteeNote": "待发布回填",
+        "publishedAt": "2026-12-25",
         "verifiedAt": "2026-12-25",
-        "verifyMethod": "发布后回填：GitHub `gh release view v2.6.1` 与 Gitee Release API 回读 3 项资产的名称 / 体积 / digest / 直链。"
+        "verifyMethod": "发布后回填：GitHub `gh release view v2.7.0` 与 Gitee Release API 回读 3 项资产的名称 / 体积 / digest / 直链。"
       },
       "verification": [
         {
@@ -107,11 +108,11 @@
         },
         {
           "label": "构建与打包",
-          "value": "Tauri CLI 构建 release 可执行文件 dig-writer.exe（93,036,032 B）；ISCC（Inno Setup 7，lzma2）打包安装版（103,280,418 B）；Compress-Archive Optimal 打包便携版（86,890,332 B）。"
+          "value": "Tauri CLI 构建 release 可执行文件 dig-writer.exe（93,840,384 B）；ISCC（Inno Setup 7，lzma2）打包安装版（104,091,928 B）；Compress-Archive Optimal 打包便携版（87,689,293 B）。"
         },
         {
           "label": "真机验证",
-          "value": "真机（Windows，Inno Setup 7 安装器 Fast 构建后经 Stage 到 Medium 完整性目录启动）：管理页、安装中页面（22%、71% 实时百分比与 LED 同步点亮）、完成页均无中间白色卡片，标题、状态文字与按钮对比和布局正常；5 个改动文件与重新生成的 4 张背景图一致。"
+          "value": "真机（Windows，debug 构建 + WebView2 CDP，1440x917）：设置面板选芯片版图预设、背景浓度 55、虚化 10px、编辑区透明度 35% 后保存，根元素/伪元素计算样式与每面板 CSS 变量均正确生效；切换方波预设（浓度 70、虚化 20→纹理保持 0px、编辑区 45%）保存后 `location.reload()` 仍完整恢复；设置里改选 graph 后点取消能回滚到已保存的方波；发现并修复「自定义图片下点无背景未清除 image」的缺陷（新增回归断言）；照片背景 + 虚化 10px 下拖动分栏 24 步：frames=64、avg 16.5ms、p95 22.7ms、max 24.7ms；`node tools/test-panel-bg.js` PASS=10、全量 64 个 Node 测试套件 0 失败。安装器与发布构建由本次发布脚本重新产出并实测。"
         }
       ],
       "knownIssues": [
@@ -121,12 +122,12 @@
         "旧版本 NSIS 安装（TechWriter 2.2.0 及更早）仍可运行；升级到 DigWriter 时 Inno 安装器会识别旧安装，卸载旧版后由新安装器接管，文档与设置保留。",
         "便携版包含 `dig-writer.exe`、`README.md`、`icon.ico` 与 `resources/{ai-tools,billion-context,digwriter-server}`（沿用 v2.2.0 口径，不打包 X11 相关 `xserver/xorg`；需要 ZiroEDA / X11 时使用安装版），解压即用；不写注册表、不装服务。",
         "主程序在非 Windows 平台未做发布验证；Linux 仅交叉编译远程服务 `digwriter-server`。",
-        "发行版仅保留当前 v2.6.1；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
+        "发行版仅保留当前 v2.7.0；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。"
       ],
       "references": [
         {
           "label": "发布说明",
-          "path": "docs/reports/2026-12-25-2.6.1-发布说明.md"
+          "path": "docs/reports/2026-12-25-2.7.0-发布说明.md"
         },
         {
           "label": "变更记录",

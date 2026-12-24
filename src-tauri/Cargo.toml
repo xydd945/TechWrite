@@ -1,6 +1,6 @@
 [package]
 name = "dig-writer"
-version = "2.6.1"
+version = "2.7.0"
 description = "DigWriter — Markdown workspace editor for technical writing"
 authors = ["DigWriter"]
 edition = "2021"

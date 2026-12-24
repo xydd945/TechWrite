@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="83.14" viewBox="0 0 96 83.14">
+  <g fill="none" stroke="#000" stroke-width="1.2">
+    <path d="M0 0H96M0 41.57H96M0 83.14H96"/>
+    <path d="M0 83.14L24 41.57L48 83.14L72 41.57L96 83.14"/>
+    <path d="M24 41.57L48 0L72 41.57"/>
+    <path d="M0 0L24 41.57M48 0L24 41.57M48 0L72 41.57M96 0L72 41.57"/>
+    <path d="M0 83.14L24 41.57M48 83.14L24 41.57M48 83.14L72 41.57M96 83.14L72 41.57"/>
+  </g>
+</svg>

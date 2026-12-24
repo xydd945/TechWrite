@@ -569,7 +569,7 @@
   <div id="rb-panel-host"></div>
 
   <div class="rb-foot">
-    <span>DigWriter <em id="app-version">v2.6.1</em></span>
+    <span>DigWriter <em id="app-version">v2.7.0</em></span>
     <small>Markdown · 代码 · 图片 · PDF</small>
   </div>
       <section id="ziro-panel" class="side-panel ziro-panel hidden" aria-label="ZiroEDA 设计器">
@@ -1483,21 +1483,21 @@
       </div>
     </details>
     <details class="settings-section" id="settings-panel-bg-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>面板图片背景</summary>
+      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>工作区背景板</summary>
       <div class="settings-section-body">
-        <label class="field-label">作用面板
-          <select id="panel-bg-scope">
-            <option value="all">全部面板</option>
-          </select>
+        <p class="settings-hint">整个工作区共用一张背景板，跨面板连续；停靠面板半透明叠在上面。可在下方分别调节每个面板的透明度（0% 不透明，100% 完全透明）。</p>
+        <div class="field-label">预设背景（芯片版图 + 20 套本地 SVG 纹理，离线可用）</div>
+        <div id="panel-bg-presets" class="panel-bg-presets" role="group" aria-label="预设背景"></div>
+        <label class="field-label">背景浓度
+          <input id="panel-bg-opacity" type="range" min="4" max="85" step="1" value="50">
+          <output id="panel-bg-opacity-val">50%</output>
         </label>
-        <p class="settings-hint">给停靠面板的底色加一层图片或纹理；卡片的正文、表格与输入框保持清晰。支持单个面板或全部面板。</p>
-        <div class="field-label">预设纹理（低可视度 · 本地 SVG 矢量高清，离线可用）</div>
-        <div id="panel-bg-presets" class="panel-bg-presets" role="group" aria-label="预设纹理背景"></div>
-        <label class="field-label">纹理浓度
-          <input id="panel-bg-opacity" type="range" min="4" max="50" step="1" value="14">
-          <output id="panel-bg-opacity-val">14%</output>
+        <p class="settings-hint">浓度越低背景越淡；默认 50%，建议结合面板透明度调整以保证正文清晰。</p>
+        <label class="field-label">背景虚化
+          <input id="panel-bg-blur" type="range" min="0" max="40" step="1" value="6">
+          <output id="panel-bg-blur-val">6px</output>
         </label>
-        <p class="settings-hint">预设默认浓度很低（14%），只提供轻微质感，不影响阅读；可随时下调或关闭。</p>
+        <p class="settings-hint">对图片与芯片版图预设生效（0 为清晰）；SVG 纹理预设保持清晰。</p>
         <label class="field-label">自定义图片
           <input id="panel-bg-image-path" type="text" spellcheck="false" placeholder="本地图片路径，或点击「选择图片…」">
         </label>
@@ -1506,7 +1506,12 @@
           <button id="panel-bg-image-apply" type="button" class="btn primary">应用图片</button>
           <button id="panel-bg-clear" type="button" class="btn">清除背景</button>
         </div>
-        <p class="settings-hint">支持 PNG / JPG / WebP / BMP / GIF / SVG；图片按面板尺寸等比铺满。设置保存在本机，图片本身不会复制进工作区。</p>
+        <p class="settings-hint">支持 PNG / JPG / WebP / BMP / GIF / SVG；图片等比铺满整个工作区底板。设置保存在本机，图片本身不会复制进工作区。</p>
+        <div class="field-label">面板透明度（0% 不透明 → 100% 完全透明）</div>
+        <div id="panel-bg-panels" class="panel-bg-panels" role="group" aria-label="各面板透明度"></div>
+        <div class="panel-bg-custom-actions">
+          <button id="panel-bg-reset-panels" type="button" class="btn">全部重置</button>
+        </div>
       </div>
     </details>
     <details class="settings-section">
@@ -1749,7 +1754,7 @@
   </div>
   <div class="help-body">
   <div class="settings-section" id="help-sec-start">
-    <div class="settings-section-title">DigWriter <span id="help-version">v2.6.1</span></div>
+    <div class="settings-section-title">DigWriter <span id="help-version">v2.7.0</span></div>
     <p class="settings-hint">面向技术写作的本地 Markdown 工作区编辑器：渲染与源码编辑、标注笔记、术语表、寄存器图、HTML 导出。</p>
   </div>
   <!-- ④ 帮助目录：6+1 段锚点（窄窗口自动换行，不横向溢出） -->
