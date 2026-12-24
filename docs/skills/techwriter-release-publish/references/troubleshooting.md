@@ -27,3 +27,14 @@
 7. 直链：6 条 `HEAD` 状态码 + `Content-Length` 是否等于本地字节
 8. 未做项：如 `site/` 下载页未回填，写明移交物（`dist/release-assets-<ver>.json` + `node site/check-data.js`）
 9. 工作区状态：他人未提交改动清单（避免把并行工作误算进本次发布）
+
+## 2026-12-24 一键发布脚本（Inno Setup 7 + DigWriter）新增坑
+
+| 症状 | 原因 / 处理 |
+|---|---|
+| `The following paths are ignored by one of your .gitignore files: dist` | `dist/` 本就在 `.gitignore`，发布产物只留本地；提交清单不含 `dist` |
+| `-Resume` 报 `Empty path name is not legal` | 旧版把 `$manifestPath` 定义在 `if (-not $Resume)` 块内；已把定义提前 |
+| Step 9 报 `[ERROR] remote: Powered by GITEE.COM ...` | PS5.1 在 `$ErrorActionPreference='Stop'` 下把 `git push ... *> $null` 的 stderr 当 NativeCommandError；改为局部 EAP=Continue 且 `2>&1 | Out-Null` 后检查 `$LASTEXITCODE`。删除通常已成功，可用 `git ls-remote --tags gitee "refs/tags/v*"` 与 `gitee-release.mjs prune` 复核 |
+| Gitee release 详情没有附件 id/size | 附件列表要走 `GET /releases/{id}/attach_files`（`gitee-release.mjs list` 已改） |
+| 中文 `.ps1` 解析乱码 | 用脚本写文件时确认 UTF-8 **带 BOM** |
+| 发布脚本/说明里的版本与站点不一致 | 统一由 `tools/release.ps1` + `tools/release-docs.mjs` 更新；`site/check-data.js` 为最终门禁 |

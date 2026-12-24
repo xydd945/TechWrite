@@ -359,8 +359,12 @@ try {
       $rtags = @(& git ls-remote --tags $rm 'refs/tags/v*' | ForEach-Object { if ($_ -match 'refs/tags/(v\d+\.\d+\.\d+)$') { $Matches[1] } } | Select-Object -Unique)
       foreach ($rt in $rtags) {
         if ($rt -and $rt -ne $tag) {
-          & git push $rm ":refs/tags/$rt" *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "  removed remote tag $rm $rt" } else { Write-Host "  [warn] failed to delete remote tag $rm $rt" }
+          $eap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          & git push $rm ":refs/tags/$rt" 2>&1 | Out-Null
+          $delCode = $LASTEXITCODE
+          $ErrorActionPreference = $eap
+          if ($delCode -eq 0) { Write-Host "  removed remote tag $rm $rt" } else { Write-Host "  [warn] failed to delete remote tag $rm $rt (exit $delCode)" }
         }
       }
     }
