@@ -436,6 +436,10 @@ body.sb-resizing #sidebar{will-change:auto}
 #toc .node.collapsed>.kids{grid-template-rows:0fr}
 #toc .kids-inner{overflow:hidden;min-height:0;margin-left:6px;padding-left:1px;
   border-left:1px solid var(--line-soft)}
+/* 超多书签窗口化渲染：行高固定，缩进改用 --d 计算（DOM 里不再嵌套 .kids）。 */
+#toc.toc-virtual .node{height:32px;box-sizing:border-box}
+#toc.toc-virtual .row{height:31px;min-height:31px;margin:0 8px;padding-left:calc(2px + var(--d,0) * 8px)}
+#toc .toc-vpad{pointer-events:none}
 
 /* ---------- annotations ---------- */
 .annot-tip{padding:11px 13px;color:var(--ink-faint);font-size:calc(11.5px * var(--panel-scale, 1));line-height:1.65;
@@ -2844,17 +2848,21 @@ body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
 body.dock-dragging iframe{pointer-events:none!important}
 body.dock-dragging .dv-tab{transition:none}
 /* 拉分隔条（sash）拉伸停靠窗时的流畅度（v1.29.3 / 1.34）：
-   只关闭面板内指针事件与过渡，**保留 12px 卡片圆角**——拖动期间去圆角会让面板
-   在每一帧闪成直角，松手后才恢复，用户看到的就是「缩放时圆角消失」。
-   松手后由 JS 移除该类恢复（含 8s 兜底，避免 pointerup 丢失时界面像卡死）。
-   注意：不开 contain（Chrome 在拖拽 + ResizeObserver 组合下有重排风险）。 */
-body.sash-dragging .dock-root .dock-pane-body,
+   **保留 12px 卡片圆角**——拖动期间去圆角会让面板在每一帧闪成直角，松手后才恢复，
+   用户看到的就是「缩放时圆角消失」。松手后由 JS 移除该类恢复（含 8s 兜底，避免
+   pointerup 丢失时界面像卡死）。
+   注意：不开 contain（Chrome 在拖拽 + ResizeObserver 组合下有重排风险）；
+   不要对 `.dock-root *` 批量关 transition/animation，也不要给 .dock-pane-body 设
+   继承的 pointer-events:none：body 加/去 sash-dragging 时 Blink 会为此重算整棵面板
+   子树的样式，PDF 单页有几千个链接热区时一次就是 60~100ms 的长任务，拖动反而卡顿。
+   这里只列真正带过渡的小部件，链接层交给 pdfview.js 的密集链接模式（不打几千个节点）。 */
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
-body.sash-dragging .dock-root .dv-sash{background:var(--accent)}
-/* 拉 sash 期间：阴影/圆角/标签条只换值不补间（与 window-resizing 同一套降载策略） */
-body.sash-dragging .dock-root *,
-body.sash-dragging .dock-root *::before,
-body.sash-dragging .dock-root *::after{transition:none!important;animation:none!important}
+body.sash-dragging .dock-root .dv-sash{background:var(--accent);transition:none!important;animation:none!important}
+body.sash-dragging .dock-root .dv-tab,
+body.sash-dragging .dock-root .dv-resize-container,
+body.sash-dragging .dock-root .dv-dockview,
+body.sash-dragging .dock-root .dv-groupview,
+body.sash-dragging .dock-root .dv-tabs-container{transition:none!important;animation:none!important}
 /* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
 body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */

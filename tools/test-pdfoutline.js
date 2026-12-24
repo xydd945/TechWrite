@@ -230,6 +230,83 @@ ok('detach 让位：移除上下文属性并还原 Markdown 空态文案', funct
   assert.strictEqual(emptyEl.textContent, '当前文档没有标题');
 });
 
+/* ---- 6. 超多书签窗口化渲染（大纲面板伸缩/拖动时的卡顿修复） ---- */
+function FakeHost() {
+  const host = {
+    listeners: {},
+    clientHeight: 400,
+    scrollTop: 0,
+    addEventListener: function (type, fn) {
+      (host.listeners[type] = host.listeners[type] || []).push(fn);
+    },
+    querySelector: function () { return null; },
+    getBoundingClientRect: function () { return { top: 0, bottom: 400, height: 400 }; }
+  };
+  return host;
+}
+
+ok('超多书签窗口化：只渲染视口附近的行，并用占位撑出滚动高度', function () {
+  const host = FakeHost();
+  const nav2 = FakeEl('nav');
+  nav2.parentNode = host;
+  nav2.getBoundingClientRect = function () { return { top: -host.scrollTop, bottom: -host.scrollTop + 96000, height: 96000 }; };
+  const items = [];
+  for (let i = 1; i <= 1000; i += 1) {
+    items.push({ title: 'Bookmark ' + i, depth: 0, page: i, bk: String(i) });
+  }
+  const ctx2 = PO.create({ nav: nav2, emptyEl: null, onActivate: function () {} });
+  ctx2.setItems(items, { page: 1 });
+  assert.ok(nav2.classList.contains('toc-virtual'), '超阈值应进入窗口化模式');
+  const anchors = (nav2.innerHTML.match(/<a class="lvl\d[^"]*" data-bk="/g) || []).length;
+  assert.ok(anchors > 0 && anchors <= 60, '视口窗口内行数应受控，实际 ' + anchors);
+  assert.ok(nav2.innerHTML.indexOf('toc-vpad') >= 0, '应有占位撑出完整滚动高度');
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1"') >= 0, '视口起点行应渲染');
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1000"') < 0, '视口外的行不应渲染');
+});
+
+ok('超多书签窗口化：setActivePage 自动把远端目标行滚入窗口并点亮', function () {
+  const host = FakeHost();
+  const nav2 = FakeEl('nav');
+  nav2.parentNode = host;
+  nav2.getBoundingClientRect = function () { return { top: -host.scrollTop, bottom: -host.scrollTop + 96000, height: 96000 }; };
+  const items = [];
+  for (let i = 1; i <= 1000; i += 1) {
+    items.push({ title: 'Bookmark ' + i, depth: 0, page: i, bk: String(i) });
+  }
+  const ctx2 = PO.create({ nav: nav2, emptyEl: null, onActivate: function () {} });
+  ctx2.setItems(items, { page: 1 });
+  ctx2.setActivePage(900);
+  assert.strictEqual(ctx2.getActive(), '900');
+  assert.ok(host.scrollTop > 20000, '滚动容器应滚到目标书签附近，实际 ' + host.scrollTop);
+  assert.ok(/<a class="lvl1 active" data-bk="900"/.test(nav2.innerHTML), '目标书签应处于窗口内且带 active');
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1"') < 0, '滚走后顶部行应被移出 DOM');
+});
+
+ok('超多书签窗口化：整树折叠/展开与跨折叠跳转一致', function () {
+  const host = FakeHost();
+  const nav2 = FakeEl('nav');
+  nav2.parentNode = host;
+  nav2.getBoundingClientRect = function () { return { top: -host.scrollTop, bottom: -host.scrollTop + 19200, height: 19200 }; };
+  const items = [];
+  for (let i = 1; i <= 300; i += 1) {
+    items.push({ title: 'Chapter ' + i, depth: 0, page: i * 2 - 1, bk: String(i) });
+    items.push({ title: 'Section ' + i + '.1', depth: 1, page: i * 2, bk: i + '.1' });
+  }
+  const ctx2 = PO.create({ nav: nav2, emptyEl: null, onActivate: function () {} });
+  ctx2.setItems(items, { page: 1 });
+  assert.ok(nav2.classList.contains('toc-virtual'));
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1.1"') >= 0, '默认展开时子项可见');
+  ctx2.collapseAll();
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1.1"') < 0, '折叠后子项应从窗口移除');
+  assert.ok(nav2.innerHTML.indexOf('data-bk="1"') >= 0, '父项应保留');
+  assert.ok(nav2.innerHTML.indexOf('collapsed') >= 0, '父项应带 collapsed 状态');
+  ctx2.setActivePage(42);
+  assert.ok(/<a class="lvl2 active" data-bk="21\.1"/.test(nav2.innerHTML), '跳转到被折叠的子项应自动展开祖先并点亮');
+  ctx2.expandAll();
+  /* 此时滚动位置在书签 21 附近，窗口内应重新出现相邻子项。 */
+  assert.ok(nav2.innerHTML.indexOf('data-bk="4.1"') >= 0, 'expandAll 后子项恢复到可见窗口');
+});
+
 /* ---- 收尾 ---- */
 (async function run() {
   for (var i = 0; i < cases.length; i++) {

@@ -1,9 +1,9 @@
-﻿; DigWriter Inno Setup 7 installer script
+; DigWriter Inno Setup 7 installer script
 ; 界面实现参考：https://github.com/Iseason2000/MinecraftInstaller（Botva2 皮肤方案）
 ; 由 tools/build-inno.ps1 调用 ISCC 编译；输出到仓库根目录 dist/
 
 #define MyAppName "DigWriter"
-#define MyAppVersion "2.4.0"
+#define MyAppVersion "2.5.0"
 #define MyAppPublisher "xydd945"
 #define MyAppURL "https://github.com/xydd945/TechWrite"
 #define MyAppExeName "dig-writer.exe"

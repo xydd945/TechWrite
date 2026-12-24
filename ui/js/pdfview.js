@@ -38,6 +38,10 @@ window.SF.pdf = (function () {
   var PAGE_GAP = 18;
   var MAX_MATCHES = 20000;
   var HISTORY_LIMIT = 100;
+  /* 单页链接注解超过该值时改用整页坐标命中测试：不再逐条创建 <a class="pdfv-link">。
+     单页 1000~3000 个跳转链接时，成千上万个绝对定位热区会让拖拽/缩放期间的样式与
+     布局成本成倍增加；密集模式只留一个覆盖层 + 一份坐标表，常规页仍保持逐条锚点。 */
+  var DENSE_LINK_LIMIT = 200;
   /* 单页位图（canvas 后备存储）上限：极端放大时按 CSS 拉伸显示已有位图，
      限制显存/内存占用与绘制耗时，避免大尺寸 canvas 卡死。 */
   var MAX_CANVAS_DIM = 4096;
@@ -401,6 +405,7 @@ window.SF.pdf = (function () {
           canvas: null,
           textLayer: null,
           linkLayer: null,
+          linkCleanup: null,
           textDivs: [],
           painted: {},
           rendered: false,
@@ -962,10 +967,9 @@ window.SF.pdf = (function () {
       }
       if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
       if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
-      if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
+      disposeLinkLayer(st);
       st.canvas = null;
       st.textLayer = null;
-      st.linkLayer = null;
       st.textDivs = [];
       st.painted = {};
       st.rendered = false;
@@ -1254,9 +1258,8 @@ window.SF.pdf = (function () {
     function commitPageRender(st, page, canvas, viewport, epoch, renderScale) {
       if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
       if (st.textLayer && st.textLayer.parentNode) st.textLayer.parentNode.removeChild(st.textLayer);
-      if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
+      disposeLinkLayer(st);
       st.textLayer = null;
-      st.linkLayer = null;
       st.textDivs = [];
       st.painted = {};
       st.canvas = canvas;
@@ -1321,6 +1324,78 @@ window.SF.pdf = (function () {
 
     /* 链接注解层：把 /Annots 里的 Link 注解（页内目录、交叉引用、外部 URL）铺成透明热区。
        没有这一层，PDF 页内跳转只是画在 canvas 上的文字，点击没有反应。 */
+    function disposeLinkLayer(st) {
+      if (st.linkCleanup) {
+        try { st.linkCleanup(); } catch (err) { /* ignore */ }
+        st.linkCleanup = null;
+      }
+      if (st.linkLayer && st.linkLayer.parentNode) st.linkLayer.parentNode.removeChild(st.linkLayer);
+      st.linkLayer = null;
+    }
+
+    /* 密集链接页（单页成百上千个跳转注解）：不再逐条建锚点，改为整页坐标命中测试。
+       链接表存成普通数组，事件委托挂在页壳上；hover 时只移动一个浮层，保持热区反馈。 */
+    function buildDenseLinkLayer(st, entries, viewport) {
+      var layer = h('div', 'pdfv-links pdfv-links-dense');
+      var hover = h('div', 'pdfv-link-hover');
+      hover.style.display = 'none';
+      layer.appendChild(hover);
+      st.el.appendChild(layer);
+      st.linkLayer = layer;
+      var boxW = Math.max(1, viewport.width);
+      var boxH = Math.max(1, viewport.height);
+      var active = null;
+      function locate(ev) {
+        var r = st.el.getBoundingClientRect();
+        var sx = r && r.width > 0 ? r.width / boxW : 1;
+        var sy = r && r.height > 0 ? r.height / boxH : 1;
+        var x = (ev.clientX - (r ? r.left : 0)) / sx;
+        var y = (ev.clientY - (r ? r.top : 0)) / sy;
+        for (var i = entries.length - 1; i >= 0; i -= 1) {
+          var e = entries[i];
+          if (x >= e.left && x < e.left + e.width && y >= e.top && y < e.top + e.height) return e;
+        }
+        return null;
+      }
+      function setHover(entry) {
+        if (entry === active) return;
+        active = entry;
+        if (!entry) {
+          hover.style.display = 'none';
+          st.el.style.cursor = '';
+          st.el.removeAttribute('title');
+          return;
+        }
+        hover.style.display = 'block';
+        hover.style.left = entry.left + 'px';
+        hover.style.top = entry.top + 'px';
+        hover.style.width = entry.width + 'px';
+        hover.style.height = entry.height + 'px';
+        st.el.style.cursor = 'pointer';
+        st.el.setAttribute('title', entry.url || '跳转到目标位置');
+      }
+      function onMove(ev) { setHover(locate(ev)); }
+      function onLeave() { setHover(null); }
+      function onClick(ev) {
+        var entry = locate(ev);
+        if (!entry) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (entry.url) { openLink(entry.url); return; }
+        goToDestination(entry.dest);
+      }
+      st.el.addEventListener('mousemove', onMove);
+      st.el.addEventListener('mouseleave', onLeave);
+      st.el.addEventListener('click', onClick);
+      st.linkCleanup = function () {
+        st.el.removeEventListener('mousemove', onMove);
+        st.el.removeEventListener('mouseleave', onLeave);
+        st.el.removeEventListener('click', onClick);
+        st.el.style.cursor = '';
+        st.el.removeAttribute('title');
+      };
+    }
+
     function buildLinkLayer(st, page, viewport, epoch) {
       if (typeof page.getAnnotations !== 'function') return Promise.resolve();
       return Promise.resolve()
@@ -1328,7 +1403,7 @@ window.SF.pdf = (function () {
         .then(function (annots) {
           if (state.destroyed || epoch !== st.epoch) return;
           var list = Array.isArray(annots) ? annots : [];
-          var layer = null;
+          var entries = [];
           for (var i = 0; i < list.length; i += 1) {
             var ann = list[i];
             if (!ann) continue;
@@ -1348,42 +1423,52 @@ window.SF.pdf = (function () {
             var width = Math.abs(box[2] - box[0]);
             var height = Math.abs(box[3] - box[1]);
             if (!(width > 0.5 && height > 0.5)) continue;
-            if (!layer) layer = h('div', 'pdfv-links');
-            var a = document.createElement('a');
-            a.className = 'pdfv-link';
-            a.href = '#';
-            a.tabIndex = 0;
-            a.title = url || '跳转到目标位置';
-            a.setAttribute('aria-label', url ? ('打开链接：' + url) : '跳到 PDF 内的目标位置');
-            if (url) a.setAttribute('data-url', url);
-            a.style.left = left + 'px';
-            a.style.top = top + 'px';
-            a.style.width = width + 'px';
-            a.style.height = height + 'px';
-            (function (linkUrl, linkDest) {
-              function activate(ev) {
-                if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-                if (linkUrl) { openLink(linkUrl); return; }
-                goToDestination(linkDest);
-              }
-              a.addEventListener('click', activate);
-              a.addEventListener('keydown', function (ev) {
-                if (ev.key === 'Enter' || ev.key === ' ') activate(ev);
-              });
-            })(url, dest);
-            layer.appendChild(a);
+            entries.push({ left: left, top: top, width: width, height: height, url: url, dest: dest });
           }
-          if (layer) {
-            if (state.destroyed || epoch !== st.epoch) return;
+          if (!entries.length) return;
+          if (state.destroyed || epoch !== st.epoch) return;
+          var layer = null;
+          if (entries.length > DENSE_LINK_LIMIT) {
+            buildDenseLinkLayer(st, entries, viewport);
+            layer = st.linkLayer;
+          } else {
+            layer = h('div', 'pdfv-links');
+            for (var e = 0; e < entries.length; e += 1) {
+              var item = entries[e];
+              var a = document.createElement('a');
+              a.className = 'pdfv-link';
+              a.href = '#';
+              a.tabIndex = 0;
+              a.title = item.url || '跳转到目标位置';
+              a.setAttribute('aria-label', item.url ? ('打开链接：' + item.url) : '跳到 PDF 内的目标位置');
+              if (item.url) a.setAttribute('data-url', item.url);
+              a.style.left = item.left + 'px';
+              a.style.top = item.top + 'px';
+              a.style.width = item.width + 'px';
+              a.style.height = item.height + 'px';
+              (function (linkUrl, linkDest) {
+                function activate(ev) {
+                  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+                  if (linkUrl) { openLink(linkUrl); return; }
+                  goToDestination(linkDest);
+                }
+                a.addEventListener('click', activate);
+                a.addEventListener('keydown', function (ev) {
+                  if (ev.key === 'Enter' || ev.key === ' ') activate(ev);
+                });
+              })(item.url, item.dest);
+              layer.appendChild(a);
+            }
             st.el.appendChild(layer);
             st.linkLayer = layer;
-            /* 文本/位图已在新比例下重建、链接层还在异步解析时又发生缩放：
-               新挂上去的链接层也要补上同样的 transform，热区才和位图对齐。 */
-            if (st.stale && st.renderedScale) {
-              var factor = state.scale / st.renderedScale;
-              layer.style.transformOrigin = '0 0';
-              layer.style.transform = 'scale(' + factor + ')';
-            }
+          }
+          if (!layer) return;
+          /* 文本/位图已在新比例下重建、链接层还在异步解析时又发生缩放：
+             新挂上去的链接层也要补上同样的 transform，热区才和位图对齐。 */
+          if (st.stale && st.renderedScale) {
+            var factor = state.scale / st.renderedScale;
+            layer.style.transformOrigin = '0 0';
+            layer.style.transform = 'scale(' + factor + ')';
           }
         })
         .catch(function (err) {

@@ -301,6 +301,21 @@ body.kind-pdf #viewer-pane .viewer-bar {
   outline-offset: 0;
 }
 
+/* 密集链接页（单页超过 200 个链接注解）：不再逐条建锚点，
+   悬停反馈由页壳上的委托命中测试驱动，只移动这一个浮层。 */
+.pdf-viewer .pdfv-links-dense {
+  pointer-events: none;
+}
+
+.pdf-viewer .pdfv-link-hover {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 1px solid var(--accent);
+  border-radius: 2px;
+}
+
 /* ---------- 状态 / 错误 ---------- */
 .pdfv-status {
   position: absolute;

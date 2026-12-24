@@ -243,9 +243,11 @@ const shadowUse = {
 ck('⑥.4', '停靠组/浮动窗(含 --dv-floating-box-shadow)/设置帮助弹窗/终端面板统一引用阴影 token',
   shadowUse.docked && shadowUse.floating && shadowUse.floatingVar && shadowUse.dialog && shadowUse.terminal,
   JSON.stringify(shadowUse));
-ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + body.sash-dragging 关闭全部过渡）',
+ck('⑥.5', 'sash 拖动中不得有 transition（.dv-sash transition:none + 只对 tab/sash/工具栏等少量部件关过渡，不再用通配全量重算）',
   /\.dv-split-view-container>\.dv-sash-container>\.dv-sash\{background:transparent;transition:none\}/.test(CSS) &&
-  /body\.sash-dragging \.dock-root \*[^{]*\{transition:none!important;animation:none!important\}/.test(CSS) &&
+  /body\.sash-dragging \.dock-root \.dv-tab,\s*body\.sash-dragging \.dock-root \.dv-resize-container[\s\S]*?\{transition:none!important;animation:none!important\}/.test(CSS) &&
+  !/body\.sash-dragging \.dock-root \*/.test(CSS) &&
+  !/body\.sash-dragging \.dock-root \.dock-pane-body/.test(CSS) &&
   /--dv-active-sash-transition-duration:0s/.test(CSS), '');
 
 /* ---------- jsdom 动态部分 ---------- */

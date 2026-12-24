@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* PDF 查看器回归（jsdom + 假 MuPDF 引擎适配层，不读真实 PDF）：
-   覆盖：页内链接注解层（命名目标 / 显式目标 / FitH / Fit / 外链回调 / 键盘 Enter）、
+       覆盖：页内链接注解层（命名目标 / 显式目标 / FitH / Fit / 外链回调 / 键盘 Enter / 密集链接页）、
         Ctrl+滚轮缩放（只缩放 PDF 自身、以鼠标为锚点、非 Ctrl 不拦截、无限缩放）、
         缩放流畅度（旧位图拉伸过渡 + 停止后重建 + 位图上限）、
         跳转回撤（按钮 / Alt+← / 缩放与滚动恢复 / 栈深 100）、
@@ -121,7 +121,7 @@ function harness(options) {
   const pages = pageNumbers.map(function (n) {
     return {
       getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1); },
-      getAnnotations: function () { return Promise.resolve(annotations[n] || []); },
+      getAnnotations: function () { return Promise.resolve((options.annotations && options.annotations[n]) || annotations[n] || []); },
       render: function (params) {
         renderCalls.push(n);
         if (params) renderParams.push(params);
@@ -876,6 +876,69 @@ check('拖拽面板/分隔条期间暂停页面渲染与瓦片补清，松手后
   await h.settle();
   const tilesAfter = h.renderParams.filter(function (p) { return p && p.region; }).length;
   assert.ok(tilesAfter >= tilesBefore, '松手后瓦片补清可继续');
+  h.inst.destroy();
+});
+
+/* ---- 16. 密集链接页 ---- */
+check('密集链接页（单页 >200 个跳转注解）：不逐条建锚点，命中测试 / hover 浮层 / 跳转仍可用', async function () {
+  const css = fs.readFileSync(VIEW_CSS, 'utf8');
+  assert.ok(/\.pdf-viewer\s+\.pdfv-link-hover\s*\{[^}]*pointer-events:\s*none/.test(css),
+    '密集链接层的 hover 浮层不应挡住鼠标');
+
+  const dense = [];
+  for (var i = 0; i < 250; i += 1) {
+    var col = i % 10;
+    var row = Math.floor(i / 10);
+    dense.push({
+      subtype: 'Link',
+      rect: [50 + col * 40, 700 - row * 25, 80 + col * 40, 712 - row * 25],
+      dest: i === 5 ? 'chapter2' : [{ num: 2, gen: 0 }, 'XYZ', 0, 500]
+    });
+  }
+  dense.push({ subtype: 'Link', rect: [50, 100, 200, 120], url: 'https://example.com/dense' });
+  const h = harness({ annotations: { 1: dense } });
+  await h.settle();
+
+  const p1 = pageEl(h, 1);
+  assert.strictEqual(p1.querySelectorAll('.pdfv-link').length, 0, '密集页不应创建成百上千个锚点');
+  const layer = p1.querySelector('.pdfv-links');
+  assert.ok(layer && layer.classList.contains('pdfv-links-dense'), '密集页应使用轻量链接层');
+  const hover = layer.querySelector('.pdfv-link-hover');
+  assert.ok(hover, '密集页应有单个 hover 浮层');
+
+  /* 视口比例 1.33：第 6 条（col=5）的 rect [250,700,280,712] → 视口坐标 left 332.5 / top 117.04。
+     jsdom 无布局，页壳 getBoundingClientRect 为 0 → 命中测试按渲染视口坐标直接比对。 */
+  p1.dispatchEvent(new h.win.MouseEvent('mousemove', {
+    bubbles: true, clientX: 340, clientY: 125
+  }));
+  assert.strictEqual(hover.style.display, 'block', '悬停到链接上应显示 hover 浮层');
+  assert.ok(Math.abs(parseFloat(hover.style.left) - 250 * 1.33) < 0.01);
+  assert.ok(Math.abs(parseFloat(hover.style.top) - (PAGE_H - 712) * 1.33) < 0.01);
+
+  const clickEv = new h.win.MouseEvent('click', {
+    bubbles: true, cancelable: true, clientX: 340, clientY: 125
+  });
+  assert.strictEqual(p1.dispatchEvent(clickEv), false, '密集页内部链接点击应 preventDefault');
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(), 2, '命中第 6 条链接应跳到 chapter2 第 2 页');
+
+  h.inst.goToPage(1);
+  h.scroller.scrollTop = 0;
+  await h.settle();
+  const p1b = pageEl(h, 1);
+  /* 外部链接 rect [50,100,200,120] → 视口坐标 x 66.5..266 / y 904.4..931 */
+  const extEv = new h.win.MouseEvent('click', {
+    bubbles: true, cancelable: true, clientX: 210, clientY: 915
+  });
+  assert.strictEqual(p1b.dispatchEvent(extEv), false, '密集页外链点击应 preventDefault');
+  assert.deepStrictEqual(h.openedUrls, ['https://example.com/dense']);
+
+  /* 未命中任何链接的点击应照常冒泡，不拦截 */
+  const missEv = new h.win.MouseEvent('click', {
+    bubbles: true, cancelable: true, clientX: 700, clientY: 1000
+  });
+  assert.strictEqual(p1b.dispatchEvent(missEv), true, '未命中链接的点击不应被拦截');
+
   h.inst.destroy();
 });
 

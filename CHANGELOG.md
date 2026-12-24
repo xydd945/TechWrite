@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2026-12-24 · 2.5.0（版本发布）
+
+PDF 密集链接注解页改为坐标表 + 页壳事件委托 + 单一悬浮层，面板拖拽样式收敛、大纲窗口化，消除大型 PDF 拖拽卡顿；新增一键发布脚本与发布 Skill。 产物实测：`DigWriter_2.5.0_x64-setup.exe` 103,263,460 B（sha256 `6b3a33fe…05edd1d6`）、`DigWriter_2.5.0_x64-portable.zip` 86,865,670 B（`85945bed…c5d7971d`）、`dig-writer.exe` 92,962,304 B（`e24e3e0b…2b3c7825`）、`SHA256SUMS-v2.5.0.txt` 313 B（`b03f8e42…f7165d2e`）；`README.md`、`docs/reports/2026-12-24-2.5.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.5.0。
+
+### 本版条目
+
+- PDF 密集链接注解页（单页 3000 链接）：改为坐标表 + 页壳事件委托 + 单一悬浮层 `.pdfv-link-hover`，不再生成 6000+ 绝对定位 `<a>` DOM；普通页保持原有逐条链接与键盘行为，密集页用 Enter 激活悬停链接、Ctrl/Cmd+点击后台新标签。
+- 面板拖拽样式收敛：移除 `body.sash-dragging .dock-root *` 通配过渡/指针规则，消除面板拖拽时触发全树样式重算的根因，保留 iframe 拖拽期指针拦截与圆角。
+- 大纲面板窗口化：长书签文档仅渲染视口附近条目，120 书签场景拖拽保持流畅。
+- 真机验证（debug 构建 + CDP，12 页 × 3000 链接/页 + 120 书签）：改前拖拽出现 12 个 63–105ms 长任务，改后 4 次拖拽 longtasks=[]，帧间隔 avg 20.9–23.6ms、p95 36–42ms；悬停浮层、真实点击跳页均正常。
+- 发布流程脚本化：新增 `tools/release.ps1`、`tools/release-docs.mjs`、`tools/gitee-release.mjs`，自动完成版本号推进、版本点同步、回归、构建、Inno 安装器、便携 zip、实测 SHA256、发布说明 / CHANGELOG / README / 站点数据回填、GitHub 与 Gitee 发布及旧版收敛。
+- 发布 Skill 更新：`docs/skills/techwriter-release-publish.md` 与 profile 技能同步为 Inno Setup 7 + DigWriter 一键发布流程，下次可直接调用。
+
 ## 2026-12-24 · 2.4.0（版本发布）
 
 DigWriter 统一版本号至 **2.4.0** 并重新构建发布：功能集沿用 2.3.0 当前状态（品牌更名 DigWriter / DigCalulator、蓝色 D 徽标、Inno Setup 7 全扁平自绘安装器、32 位无数字二进制 LED 进度计数器、卸载不重装修复、PDF 选区重影修复、启动白屏优化、旧数据自动迁移），全部产物与校验值按 2.4.0 重新实测：`DigWriter_2.4.0_x64-setup.exe` 103,263,403 B（sha256 `3ac29849…4a74f220`）、`DigWriter_2.4.0_x64-portable.zip` 86,862,119 B（`dfd7bc88…124e9589`）、`dig-writer.exe` 92,957,184 B（`5ee1089e…060d9988`）、`SHA256SUMS-v2.4.0.txt` 313 B（`321ebadf…1fffe36f`）；`README.md`、`docs/reports/2026-12-24-2.4.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.4.0。

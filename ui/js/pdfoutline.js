@@ -17,6 +17,13 @@ window.SF.pdfOutline = (function () {
   var EMPTY_LOADING = '正在读取书签…';
   var EMPTY_UNAVAILABLE = '书签解析未接入';
   var EMPTY_ERROR = '书签解析失败';
+  /* 超多书签（几百上千条）时整棵树全部进 DOM，会让大纲面板的高度达到数万像素：
+     拖动/伸缩面板时浏览器每帧都要重排整棵书签树（数千个节点），实测帧间隔 60ms+。
+     超过阈值后改为窗口化渲染：只生成视口附近的行，上下用占位撑出滚动条。 */
+  var VIRTUAL_THRESHOLD = 300;
+  var ROW_H = 32;
+  var PAD_TOP = 8;
+  var OVERSCAN = 8;
 
   function levelOf(node) { return Math.min(MAX_LEVEL, (node.depth || 0) + 1); }
   function keyOf(node) { return String(node.bk || ''); }
@@ -154,6 +161,125 @@ window.SF.pdfOutline = (function () {
     var failMessage = '';
     var stateKind = 'idle';
     var prevEmptyText = null;
+    var virtualMode = false;
+    var visibleRows = [];
+    var parents = Object.create(null);
+    var nodeByBk = Object.create(null);
+    var winStart = -1;
+    var winEnd = -1;
+    var rafId = 0;
+
+    function esc(value) {
+      if (SF && typeof SF.escapeHtml === 'function') return SF.escapeHtml(value == null ? '' : value);
+      return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function indexBookmarks() {
+      parents = Object.create(null);
+      nodeByBk = Object.create(null);
+      function walk(list, parentBk) {
+        (list || []).forEach(function (node) {
+          var key = keyOf(node);
+          if (parentBk) parents[key] = parentBk;
+          nodeByBk[key] = node;
+          walk(node.children, key);
+        });
+      }
+      walk(tree, '');
+    }
+
+    /* 按折叠状态收集可见行（深度优先，顺序与旧嵌套 DOM 的渲染顺序一致）。 */
+    function collectVisible() {
+      var rows = [];
+      function walk(list, depth) {
+        (list || []).forEach(function (node) {
+          rows.push({ node: node, depth: depth });
+          if (node.children.length && !collapsed[keyOf(node)]) walk(node.children, depth + 1);
+        });
+      }
+      walk(tree, 0);
+      return rows;
+    }
+
+    function rowHtml(entry) {
+      var node = entry.node;
+      var level = levelOf(node);
+      var key = keyOf(node);
+      var keyEsc = esc(key);
+      var hasKids = node.children.length > 0;
+      var isCollapsed = hasKids && !!collapsed[key];
+      var cls = 'node lvl' + level + (hasKids ? '' : ' leaf') + (isCollapsed ? ' collapsed' : '');
+      var toggle = hasKids
+        ? '<button class="tg" type="button" aria-label="展开或收起" aria-expanded="' + (isCollapsed ? 'false' : 'true') + '"></button>'
+        : '<span class="tg"></span>';
+      return '<div class="' + cls + '" data-bk="' + keyEsc + '">' +
+        '<div class="row" style="--d:' + entry.depth + '">' + toggle +
+        '<a class="lvl' + level + (key === activeBk ? ' active' : '') + '" data-bk="' + keyEsc + '" href="#">' +
+        esc(node.text) + '</a></div></div>';
+    }
+
+    function viewRange() {
+      var total = visibleRows.length;
+      if (!total) return { start: 0, end: 0 };
+      var sc = nav && nav.parentNode;
+      var top = 0;
+      var height = 800;
+      if (sc && typeof sc.getBoundingClientRect === 'function' && typeof nav.getBoundingClientRect === 'function') {
+        var scRect = sc.getBoundingClientRect();
+        var navRect = nav.getBoundingClientRect();
+        height = sc.clientHeight || scRect.height || 800;
+        top = Math.max(0, scRect.top - navRect.top);
+      }
+      var first = Math.floor((top - PAD_TOP) / ROW_H) - OVERSCAN;
+      var last = Math.ceil((top + height - PAD_TOP) / ROW_H) + OVERSCAN;
+      first = Math.max(0, Math.min(total, first));
+      last = Math.max(first, Math.min(total, last));
+      return { start: first, end: last };
+    }
+
+    function renderVirtual(force) {
+      if (!nav) return;
+      var range = viewRange();
+      if (!force && range.start === winStart && range.end === winEnd) return;
+      winStart = range.start;
+      winEnd = range.end;
+      var html = '';
+      for (var i = range.start; i < range.end; i += 1) html += rowHtml(visibleRows[i]);
+      var topPad = range.start * ROW_H;
+      var bottomPad = (visibleRows.length - range.end) * ROW_H;
+      nav.innerHTML =
+        (topPad > 0 ? '<div class="toc-vpad" style="height:' + topPad + 'px"></div>' : '') +
+        html +
+        (bottomPad > 0 ? '<div class="toc-vpad" style="height:' + bottomPad + 'px"></div>' : '');
+    }
+
+    function refreshRows() {
+      visibleRows = collectVisible();
+    }
+
+    function onScroll() {
+      if (!virtualMode || rafId || !nav) return;
+      if (nav.getAttribute(CTX_ATTR) !== 'pdf' || !nav.classList.contains('toc-virtual')) return;
+      var schedule = typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : function (fn) { return setTimeout(fn, 16); };
+      rafId = schedule(function () {
+        rafId = 0;
+        if (virtualMode && nav.getAttribute(CTX_ATTR) === 'pdf' && nav.classList.contains('toc-virtual')) {
+          renderVirtual(false);
+        }
+      });
+    }
+
+    var scrollHost = nav && nav.parentNode && typeof nav.parentNode.addEventListener === 'function'
+      ? nav.parentNode
+      : null;
+    if (scrollHost) scrollHost.addEventListener('scroll', onScroll, { passive: true });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', onScroll);
+    }
 
     function renderer() {
       return SF.outline && typeof SF.outline.renderNodeList === 'function'
@@ -195,11 +321,22 @@ window.SF.pdfOutline = (function () {
       if (!nav) return;
       hideMarkdownFilter();
       nav.setAttribute(CTX_ATTR, 'pdf');
-      var draw = renderer();
-      nav.innerHTML = draw && tree.length
-        ? draw(tree, { keyAttr: 'data-bk', keyOf: keyOf, levelOf: levelOf, showNumber: false })
-        : '';
-      if (tree.length) restoreCollapsed();
+      if (flat.length > VIRTUAL_THRESHOLD) {
+        virtualMode = true;
+        nav.classList.add('toc-virtual');
+        winStart = -1;
+        winEnd = -1;
+        refreshRows();
+        renderVirtual(true);
+      } else {
+        virtualMode = false;
+        nav.classList.remove('toc-virtual');
+        var draw = renderer();
+        nav.innerHTML = draw && tree.length
+          ? draw(tree, { keyAttr: 'data-bk', keyOf: keyOf, levelOf: levelOf, showNumber: false })
+          : '';
+        if (tree.length) restoreCollapsed();
+      }
       syncEmpty();
     }
 
@@ -207,6 +344,7 @@ window.SF.pdfOutline = (function () {
       items = Array.isArray(list) ? list.filter(Boolean) : [];
       tree = buildTree(items);
       flat = flatten(tree);
+      indexBookmarks();
       failMessage = '';
       stateKind = flat.length ? 'ok' : 'empty';
       render();
@@ -245,6 +383,7 @@ window.SF.pdfOutline = (function () {
       stateKind = 'idle';
       if (nav) {
         nav.removeAttribute(CTX_ATTR);
+        nav.classList.remove('toc-virtual');
         SF.$$('a.active', nav).forEach(function (a) { a.classList.remove('active'); });
       }
       /* 把 Markdown 自己的筛选栏还回去，否则回到标题树后筛选框会是隐藏的。 */
@@ -255,10 +394,7 @@ window.SF.pdfOutline = (function () {
     }
 
     function byBookmark(bk) {
-      for (var i = 0; i < flat.length; i++) {
-        if (flat[i].bk === bk) return flat[i];
-      }
-      return null;
+      return nodeByBk[bk] || null;
     }
 
     function setActivePage(page) {
@@ -267,6 +403,38 @@ window.SF.pdfOutline = (function () {
       if (bk === activeBk) return;
       activeBk = bk;
       if (!nav) return;
+      if (virtualMode) {
+        if (bk) {
+          /* 折叠的祖先先展开，保证目标行在可见行里。 */
+          var p = parents[bk];
+          while (p) {
+            delete collapsed[p];
+            p = parents[p];
+          }
+        }
+        refreshRows();
+        winStart = -1;
+        winEnd = -1;
+        renderVirtual(true);
+        if (!bk) return;
+        var rowIndex = -1;
+        for (var r = 0; r < visibleRows.length; r += 1) {
+          if (keyOf(visibleRows[r].node) === bk) { rowIndex = r; break; }
+        }
+        var sc = nav.parentNode;
+        if (rowIndex < 0 || !sc || typeof sc.getBoundingClientRect !== 'function') return;
+        var navRect = nav.getBoundingClientRect();
+        var scRect = sc.getBoundingClientRect();
+        var viewH = sc.clientHeight || scRect.height || 0;
+        var rowCenter = navRect.top + PAD_TOP + rowIndex * ROW_H + ROW_H / 2;
+        if (rowCenter < scRect.top + ROW_H || rowCenter > scRect.top + viewH - ROW_H) {
+          sc.scrollTop += rowCenter - (scRect.top + viewH / 2);
+          winStart = -1;
+          winEnd = -1;
+          renderVirtual(true);
+        }
+        return;
+      }
       SF.$$('a.active', nav).forEach(function (a) { a.classList.remove('active'); });
       if (!bk) return;
       var link = nav.querySelector('a[data-bk="' + bk + '"]');
@@ -294,6 +462,12 @@ window.SF.pdfOutline = (function () {
           var bkKey = nodeEl.getAttribute('data-bk');
           if (nodeEl.classList.contains('collapsed')) collapsed[bkKey] = true;
           else delete collapsed[bkKey];
+          if (virtualMode) {
+            refreshRows();
+            winStart = -1;
+            winEnd = -1;
+            renderVirtual(true);
+          }
           return;
         }
         var link = event.target.closest ? event.target.closest('a[data-bk]') : null;
@@ -307,6 +481,18 @@ window.SF.pdfOutline = (function () {
     /* 右键菜单：整树展开/折叠，与 Markdown 大纲的交互一致（就地改 DOM + 同步 collapsed 表）。 */
     function setAllCollapsed(collapse) {
       if (!nav) return;
+      if (virtualMode) {
+        flat.forEach(function (node) {
+          var key = keyOf(node);
+          if (collapse && node.children && node.children.length) collapsed[key] = true;
+          else delete collapsed[key];
+        });
+        refreshRows();
+        winStart = -1;
+        winEnd = -1;
+        renderVirtual(true);
+        return;
+      }
       SF.$$('.node', nav).forEach(function (node) {
         var key = node.getAttribute('data-bk');
         var toggle = node.querySelector('.row>.tg');
