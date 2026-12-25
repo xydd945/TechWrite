@@ -7488,6 +7488,7 @@
     }
     var helpButton = document.getElementById('btn-help');
     if (helpButton) helpButton.addEventListener('click', openHelp);
+    document.querySelector('.tb-logo')?.addEventListener('click',openHelp);
     var donateRepo = document.getElementById('donate-repo');
     if (donateRepo) {
       donateRepo.addEventListener('click', function (event) {
@@ -9022,9 +9023,11 @@
     var versionEl = document.getElementById('help-version');
     if (versionEl) versionEl.textContent = appVersionLabel;
     showRegModal('help-editor');
+    SF.help?.show();
   }
   function closeHelp() {
     hideRegModal('help-editor');
+    SF.help?.dismiss();
   }
 
   /* ---------- 打赏支持 ---------- */

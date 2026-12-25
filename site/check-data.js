@@ -337,6 +337,15 @@ if (/<link rel="stylesheet" href="style\.css">/.test(html)) {
   fail('index.html 未引用本地 style.css');
 }
 
+const mark=readSite('digwriter.svg').replace(/\r\n/g,'\n');
+if (mark===readSite('../ui/assets/digwriter.svg').replace(/\r\n/g,'\n') &&
+    html.includes('href="digwriter.svg"') && html.includes('src="digwriter.svg"') &&
+    !/<(?:script|image|foreignObject)|\bhref=|url\(/i.test(mark)) {
+  pass('页面图标与桌面程序使用相同的本地 SVG');
+} else {
+  fail('品牌图标丢失或不一致');
+}
+
 /* 7. 离线：site/ 下 html/css/js 不含任何网络地址或外部资源 */
 const NEEDLE = 'ht' + 'tp';
 const files = fs

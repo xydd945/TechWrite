@@ -182,3 +182,7 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 - `hdlproject` 和 `hdlscale` 分别用 241 和 1,401 份文件。一次导入、五次取源码、首次检查、最后一个模块的查找与诊断数量均入报告。旧版 `fileReads` 是单文件读取次数。新版以 `cache.reads` 和 `cache.batches` 统计实际读取和批次。
 - `hdlui` 验证真实编辑区、顶部工程选择、端口、跳转、虚拟列表、语法错误、实时缓冲、取消与重试。`hdllayout` 对照同一 DigitalJS 构件的可见同步布局、Worker 和缓存三条路径，比较节点尺寸与坐标、端口、折点及最终 SVG 连线。`hdlcompat` 检查旧清单和超长源码，`hdlassistant` 只接入回环模型，`hdlmenu` 从真实文件树右键激活综合及仿真。
 - `hdlpaint` 和 `hdlprofile` 是单独的耗时分解。前者对大于等于 2 ms 的绘图调用取样。两者均有测量开销，不混入主结果。
+
+## 品牌与帮助
+
+`brand` 和 `brandlight` 分别以深色、浅色启动，对照 `shot-boot.png`、`shot-about.png`、`shot-find.png`、`shot-narrow.png`。取图停顿包含在这两个用例中，请勿混入启动数据。复现记录的标签为 `marks-dark`、`marks-light`、`marks-features` 与 `marks-smoke`。执行 `node tools/test-brand.js .tmp-workbench/bin/dig-writer-bench.exe src-tauri/inno/launcher/target/release/digwriter-setup.exe` 校验图标和程序身份。

@@ -8,7 +8,7 @@
 | --- | --- |
 | `build-inno.ps1` | ISCC 编译 Inno Setup 7 引擎，Cargo 将其与三卡片界面打包成 `dist/DigWriter_<版本>_x64-setup.exe`。用 `-Fast` 生成快速测试包，或用 `-OutputDir` 指定输出目录。`src-tauri/inno/launcher/target/package/` 下的 `DigWriter-Preview.exe` 可预览桌面悬浮效果，`preview.html` 可预览浏览器内动效。两者都不含安装引擎。 |
 | `check-installer.ps1` | 校验 Windows 文件版本和安装器内部名称。默认构建、发布续跑与复用安装包时均检查，防止将预览程序、独立引擎或旧版向导当作安装包。 |
-| `gen-digwriter-art.py` | 用同一组轮廓生成 `ui/assets/digwriter.svg`、PNG 和多尺寸 ICO。修改品牌资源后重新构建主程序及安装包。 |
+| `gen-digwriter-art.py` | 生成桌面端与下载页 SVG、PNG 和 15 档 ICO。用 `--check` 只读校验。修改后重建主程序及安装包，详见[品牌资产](../docs/engineering/品牌资产.md)。 |
 
 向导维护、静默部署和回归步骤见[安装向导变更与验证记录](../docs/reports/2026-12-26-安装向导.md)。
 

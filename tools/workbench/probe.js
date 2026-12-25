@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const cfg = window.__benchConfig;
+  if (cfg.scenario==='brandlight') localStorage.setItem('sf-desk-theme','workbench-light');
   if (cfg.scenario==='hdlcompat') {
     localStorage.setItem('sf-hdl-settings',JSON.stringify({samples:300,device:'xc7',project:[
       {path:'capture.sv',name:'capture.sv'},{name:'stored.v',text:'module retained; endmodule',virtual:true}
@@ -86,7 +87,16 @@
     requestAnimationFrame(onFrame);
     try { await paint(); await task(); await paint(); } finally { active=false; }
   };
-  window.addEventListener('DOMContentLoaded',()=>stage('dom'));
+  window.addEventListener('DOMContentLoaded',()=>{
+    stage('dom');
+    if (!['brand','brandlight'].includes(cfg.scenario)) return;
+    // Keep the real overlay visible just long enough for the WebView capture.
+    // This visual-only profile is intentionally excluded from startup timings.
+    SF.shellReady=Promise.all([SF.shellReady,(async()=>{
+      await $('#boot-splash img').decode();
+      await capture('boot');
+    })().catch(markError)]);
+  },true);
   window.addEventListener('load',async ()=>{
     try {
       stage('load');
@@ -2339,6 +2349,58 @@
     ok(h.projectFiles().length===2,'two files');
     await checkpoint('HDL menu');
   }
+  async function brand() {
+    const ok=(v,t)=>{if(!v)throw Error(t);(out.passed||=[]).push(t);};
+    const fire=(el,key,props={})=>el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...props}));
+    const logo=$('.tb-logo'),box=$('#help-editor'),input=$('#help-search');
+    const query=text=>{input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));};
+    ok(!$('#boot-splash')||$('#boot-splash').classList.contains('boot-hide'),'splash leaves');
+    ok($('.tb-logo img').complete&&$('.tb-logo img').naturalWidth,'logo loaded');
+    logo.focus();logo.click();await paint();
+    ok(document.activeElement===input,'focus in help');
+    ok(box.matches(':modal')&&!logo.matches(':focus'),'background inert');
+    ok(box.clientHeight>400&&box.getBoundingClientRect().bottom<=innerHeight,'modal content visible');
+    ok(!box.classList.contains('hidden')&&$('#help-version').textContent.startsWith('v'),'visible version');
+    await $('#help-sec-start img').decode();
+    ok($$('#help-editor img[src$="digwriter.svg"]').length===1,'about mark');
+    await capture('about');
+    query('F12');await paint();
+    ok($$('#help-editor .help-table tr:not(.hidden)').some(r=>r.textContent.includes('定义')),'HDL shortcut');
+    query('HDL 端口');
+    ok(!$('#help-sec-workshop').classList.contains('hidden'),'help phrases');
+    ok($('#donate-editor').classList.contains('hidden'),'no unrelated results');
+    query('nxrz-invalid-query');
+    ok($('#help-status').textContent.includes('没有找到'),'no results text');
+    fire(input,'Escape');ok(!box.classList.contains('hidden')&&!input.value,'first Escape clears');
+    const link=$('#help-editor a[href="#help-sec-keys"]'),hash=location.hash;
+    link.click();await paint();
+    ok($('.help-body').scrollTop>0&&location.hash===hash,'local navigation');
+    fire(link,'f',{ctrlKey:true});
+    ok(document.activeElement===input,'find scope');
+    query('ctrl+shift+f');
+    ok(!$('#help-sec-keys').classList.contains('hidden'),'compact shortcut');
+    await capture('find');
+    query('');
+    box.style.width='342px';await paint();
+    for (const selector of ['.help-head','#help-sec-start','.help-toc','.help-body']) {
+      const el=box.querySelector(selector);
+      if (el.scrollWidth>el.clientWidth+1) {
+        const edge=el.getBoundingClientRect().right;
+        out.overflow=Array.from(el.querySelectorAll('*')).filter(node=>node.getBoundingClientRect().right>edge+2)
+          .slice(0,6).map(node=>[node.tagName,node.className,node.textContent.slice(0,28)]);
+      }
+      ok(el.scrollWidth<=el.clientWidth+1,'narrow overflow '+selector+' '+el.scrollWidth+' / '+el.clientWidth);
+    }
+    await capture('narrow');
+    box.style.width='';
+    fire(input,'Escape');
+    ok(box.classList.contains('hidden')&&document.activeElement===logo,'restore focus');
+    logo.click();query('1.15.5');
+    ok($('details.help-changes').open,'historical versions');
+    $('#help-close-top').click();logo.click();
+    ok(!input.value&&!$('details.help-changes').open,'reset search');
+    $('#help-close').click();
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -2400,6 +2462,8 @@
       case 'hdlsteady': return hdlsteady();
       case 'hdlpaint': return hdlpaint();
       case 'hdlmenu': return hdlmenu();
+      case 'brandlight':
+      case 'brand': return brand();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -1,0 +1,166 @@
+{
+  "prefix": "marks",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "dark": {
+      "scenario": "brand",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 77,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 216,
+          "p95": 216,
+          "max": 216
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3723,
+          "nodes": 11919,
+          "heapBytes": 9800460
+        },
+        {
+          "name": "end",
+          "elements": 3864,
+          "nodes": 12801,
+          "heapBytes": 12867752
+        }
+      ],
+      "assertions": 22
+    },
+    "features": {
+      "scenario": "features",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 139,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "features.cite": {
+          "count": 1,
+          "p50": 23.7,
+          "p95": 23.7,
+          "max": 23.7
+        },
+        "features.diagrams": {
+          "count": 1,
+          "p50": 156.1,
+          "p95": 156.1,
+          "max": 156.1
+        },
+        "features.graph": {
+          "count": 1,
+          "p50": 19.6,
+          "p95": 19.6,
+          "max": 19.6
+        },
+        "features.terminal": {
+          "count": 1,
+          "p50": 37.6,
+          "p95": 37.6,
+          "max": 37.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 239.8,
+          "p95": 239.8,
+          "max": 239.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3723,
+          "nodes": 11799,
+          "heapBytes": 9831048
+        },
+        {
+          "name": "end",
+          "elements": 3885,
+          "nodes": 13078,
+          "heapBytes": 16860324
+        }
+      ],
+      "assertions": 6
+    },
+    "light": {
+      "scenario": "brandlight",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 67,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 241.1,
+          "p95": 241.1,
+          "max": 241.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3723,
+          "nodes": 11947,
+          "heapBytes": 9805664
+        },
+        {
+          "name": "end",
+          "elements": 3864,
+          "nodes": 11598,
+          "heapBytes": 9553828
+        }
+      ],
+      "assertions": 22
+    },
+    "smoke": {
+      "scenario": "smoke",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 145,
+        "p95": 145,
+        "max": 145
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 216.2,
+          "p95": 216.2,
+          "max": 216.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3723,
+          "nodes": 11804,
+          "heapBytes": 9800500
+        },
+        {
+          "name": "end",
+          "elements": 3864,
+          "nodes": 12506,
+          "heapBytes": 15783032
+        }
+      ]
+    }
+  }
+}

@@ -109,12 +109,22 @@ a {
 }
 
 .eyebrow {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-  font-weight: 600;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:0 0 22px;
+  font-size:21px;
+  letter-spacing:-.035em;
+  color:var(--ink);
+  font-weight:700;
+}
+.eyebrow span {
+  font-size:13px;
+  font-weight:500;
+  letter-spacing:0;
+  color:var(--ink-2);
+  border-inline-start:1px solid var(--line-2);
+  padding-inline-start:10px;
 }
 
 .hero h1 {
