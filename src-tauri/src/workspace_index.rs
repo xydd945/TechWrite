@@ -34,7 +34,7 @@ fn supported(path: &Path) -> bool {
     TEXT_EXTENSIONS.contains(&ext.as_str()) || matches!(ext.as_str(), "pdf" | "html" | "htm")
 }
 
-fn linked(meta: &Metadata) -> bool {
+pub(crate) fn linked(meta: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

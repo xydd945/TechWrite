@@ -127,3 +127,27 @@ node tools/workbench/remote-burst.cjs src-tauri/resources/digwriter-server/digwr
 - `ssh` 使用同一进程内随机端口的 127.0.0.1 服务和短期主机密钥。测试服务仅在基准副本和 Rust 测试中编译，内存文件系统、会回显字节的终端、拒绝执行的测试通道。检查首次确认、凭据隔离、同一连接回退、手动与自动重连、双会话清理、等长冲突、注入写和改名失败、9 MiB 在线读取。自动恢复计时包含 1.5 秒退避。不会接触真实远端主机。
 - `remote-burst.cjs` 只测独立服务进程，参数依次为受信任的本地可执行文件路径和重复次数。记录开机、20 次命令回显、3 万行传输至结束标记、通知数。用仓库内的 xterm 离屏解析全部终端字节并核对每行，校验耗时与传输计时分开。echo 数组依次为次数、P50、P95。样本不应混入桌面 SSH 回环或真实网络时延。
 - 远端服务与桌面端均须使用同一版协议包。Windows 构建先运行 `cargo build --locked --release --manifest-path remote-server/Cargo.toml --target-dir src-tauri/target`，Linux x64 交叉编译再指定 `--target x86_64-unknown-linux-musl` 并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`。对应产物放入 `src-tauri/resources/digwriter-server` 的平台文件名，再重新构建桌面端。
+
+## 问答与工程工具
+
+```powershell
+node tools/workbench/prepare.cjs
+foreach ($n in 1..3) {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "chats-base$n" -Case aiflow -Profile chatorig -Baseline
+}
+foreach ($n in 1..3) {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "assistant-ui$n" -Case aiflow -Profile assistant-new
+}
+foreach ($case in 'ainative','aimodel','aitools','aiquality','aisoak') {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "assistant-$case" -Case $case -Profile "assistant-$case"
+}
+foreach ($n in 2..3) {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "assistant-retry$n" -Case aimodel -Profile "assistant-retry$n"
+}
+node tools/workbench/summarize.cjs assistant docs/engineering/bench/assistant.json chats-base1 chats-base2 chats-base3
+```
+
+- `aiflow` 在 Design.md 上从源码视图连续提问 10 次，使用测试注入的桥接替身，无实际模型。两边都用 Tauri 事件发送 28 段固定回复。计时从单击发送到调用原生命令的入口，以及从开始发送模拟答复到对话 DOM 更新且完成按钮解锁。后者由 MutationObserver 记录，不含下一次屏幕扫描。另记端到端提交和提交后再经过两次动画帧的总用时。首轮新配置，后两轮复用相同工作区。运行前确保对应配置目录尚未创建。
+- 其余用例使用临时回环端口上的 `chat-lab.cjs`，仅响应测试密钥和模型。工具链用例由测试目录的本地脚本应答 JSON-RPC。仅限隔离应用，未调用在线服务或登录账户。图文示例里的 Atlas-Chat 代表这个本机测试服务。
+- `ainative` 验证原生 HTTP、SSE、重试策略、半截回复、超时、取消、历史翻页及 DSH 模拟进程。首段用 21 次请求测发起到 WebView 收到第一条正文事件的时间。夹具刻意拆分 UTF-8，分段间暂停 26 毫秒。
+- `aimodel` 走设置、工作区扫描、选择引用、预览、索引和信号跳转，检查历史、外部图片、停止、恢复。对取消指令额外注入 90 毫秒延迟，确认后续提问会等到上一条退出。 `aitools` 走授权与会话切换。 `aiquality` 验证超预算提示和 PDF 页码来源。 `aisoak` 连续发送 93 条短问答，取回全部分页，检查顺序、DOM 驻留和清空后的堆。强制垃圾回收仅在指定检查点进行。

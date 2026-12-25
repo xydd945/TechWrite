@@ -3461,6 +3461,7 @@
       picked = normalizeFolderPath(picked);
       if (!await closeAllTabs()) return;
       var root = await api.setWorkspace(picked);
+      if (SF.agent && SF.agent.resetWorkspace) SF.agent.resetWorkspace();
       if (SF.workspaceIndex) SF.workspaceIndex.dispose();
       if (SF.workspaceSearch) SF.workspaceSearch.close();
       store('sf-desk-workspace', root);
@@ -17964,6 +17965,43 @@
     ctxGroup: ctxGroup,
     openDocByPath: function (path) { openFile(path); },
     /* v1.44.0 D.1-A：工作区检索结果跳转（line 为 0 基行号） */
+    // Read only after an explicit user action. The PDF viewer and editor
+    // controls are shared by tabs and can still hold an inactive document.
+    assistantSource: async function (what) {
+      var path=current.path, kind=current.kind, tab=findTab(path);
+      if (!path || !tab) return null;
+      var origin={path:path,kind:kind,temporary:!!(tab.temp||tab.remote)};
+      if (what==='identity') return origin;
+      if (kind==='pdf' && pdfViewerPath===path && pdfViewer) {
+        var viewer=pdfViewer, page=viewer.getPage();
+        if(what==='selection') return null;
+        var file=viewer.getDocument();
+        if(!file) return null;
+        var data=await (await file.getPage(page)).getTextContent();
+        if (viewer!==pdfViewer || current.path!==path) return null;
+        origin.hit={kind:'pdf',page:page};
+        origin.text=data.items.map(function (item) {return item.str+(item.hasEOL?'\n':' ');}).join('');
+        return origin;
+      }
+      if (kind!=='md' && kind!=='code') return null;
+      if (what==='selection') {
+        if (kind==='md' && view==='wysiwyg') return null;
+        var input=kind==='code'?codeSource:source;
+        var start=input.selectionStart, end=input.selectionEnd;
+        if (!(end>start)) return null;
+        var body=input.value, line=1, offset=0;
+        while (offset<start) {
+          var pos=body.indexOf('\n',offset);
+          if(pos<0 || pos>=start) break;
+          line++; offset=pos+1;
+        }
+        origin.text=body.slice(start,end);
+        origin.hit={kind:'code',line:line,column:start-offset,width:end-start};
+      } else {
+        origin.text=kind==='code'?codeSource.value:markdownNow();
+      }
+      return origin;
+    },
     searchBuffers: function () {
       var overlays=new Map();
       tabs.forEach(function (tab) {

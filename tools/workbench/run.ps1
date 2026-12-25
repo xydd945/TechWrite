@@ -58,7 +58,22 @@ $env:TMP = $env:TEMP
 $env:DIGWRITER_BILI_DIR = Join-Path $root 'src-tauri\resources\billion-context'
 $env:DIGWRITER_AI_TOOLS_SRC = Join-Path $root 'src-tauri\resources\ai-tools'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-backgrounding-occluded-windows --disable-background-timer-throttling --disable-renderer-backgrounding'
-$env:DW_BENCH_CONFIG = @{label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
+$chatLab = $null
+$modelPort = 0
+if ($Case -in 'aimodel','aigallery','aitools','aiquality','ainative','aisoak') {
+  $portFile = Join-Path $dir ('port-' + [guid]::NewGuid().ToString('N') + '.txt')
+  $nodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+  $fixture = Join-Path $PSScriptRoot 'chat-lab.cjs'
+  Set-Content -Encoding ASCII -LiteralPath "$data\dsh.cmd" -Value ('@echo off' + [Environment]::NewLine + '"'+$nodePath+'" "'+$fixture+'" --dsh')
+  $chatLab = Start-Process -FilePath $nodePath -WindowStyle Hidden -ArgumentList ('"'+$fixture+'" "'+$portFile+'" '+$PID) -PassThru -RedirectStandardError "$dir\lab.log"
+  for ($i=0; $i -lt 120 -and !$modelPort; $i++) {
+    Start-Sleep -Milliseconds 50
+    if (Test-Path -LiteralPath $portFile) { $modelPort = [int](Get-Content -Raw -LiteralPath $portFile) }
+  }
+  if (!$modelPort) { throw 'Unable to start local model fixture' }
+}
+try {
+$env:DW_BENCH_CONFIG = @{modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -92,3 +107,7 @@ $report = Get-Content "$dir\report.json" -Encoding UTF8 -Raw | ConvertFrom-Json
 if (!$report.complete) { throw "Incomplete test: $($report.error)" }
 if ($report.errors.Count) { throw "Uncaught exception in test. $($report.errors[0])" }
 Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"
+
+} finally {
+  if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill() }
+}

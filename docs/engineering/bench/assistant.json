@@ -1,0 +1,839 @@
+{
+  "prefix": "assistant",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "aimodel": {
+      "scenario": "aimodel",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 57,
+        "p95": 143,
+        "max": 143
+      },
+      "samples": {
+        "model.uiCancel": {
+          "count": 1,
+          "p50": 2.7,
+          "p95": 2.7,
+          "max": 2.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 178,
+          "p95": 178,
+          "max": 178
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11464,
+          "heapBytes": 9649772
+        },
+        {
+          "name": "model-ui",
+          "elements": 3785,
+          "nodes": 13057,
+          "heapBytes": 10851580
+        },
+        {
+          "name": "end",
+          "elements": 3785,
+          "nodes": 13057,
+          "heapBytes": 10890160
+        }
+      ],
+      "ai": {
+        "checks": 33,
+        "overflow": 0
+      }
+    },
+    "ainative": {
+      "scenario": "ainative",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 76,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "chat.burst": {
+          "count": 1,
+          "p50": 20.6,
+          "p95": 20.6,
+          "max": 20.6
+        },
+        "chat.cancel": {
+          "count": 1,
+          "p50": 2.2,
+          "p95": 2.2,
+          "max": 2.2
+        },
+        "chat.duration": {
+          "count": 21,
+          "p50": 113,
+          "p95": 127.7,
+          "max": 131.6
+        },
+        "chat.first": {
+          "count": 21,
+          "p50": 9.4,
+          "p95": 25.1,
+          "max": 34.2
+        },
+        "chat.stall": {
+          "count": 1,
+          "p50": 5006,
+          "p95": 5006,
+          "max": 5006
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 185,
+          "p95": 185,
+          "max": 185
+        },
+        "tools.reply": {
+          "count": 1,
+          "p50": 3,
+          "p95": 3,
+          "max": 3
+        },
+        "tools.start": {
+          "count": 1,
+          "p50": 899.7,
+          "p95": 899.7,
+          "max": 899.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11478,
+          "heapBytes": 9661140
+        },
+        {
+          "name": "chat-loopback",
+          "elements": 3759,
+          "nodes": 12159,
+          "heapBytes": 13228276
+        },
+        {
+          "name": "end",
+          "elements": 3759,
+          "nodes": 12159,
+          "heapBytes": 13267012
+        }
+      ],
+      "ai": {
+        "checks": 44
+      }
+    },
+    "aiquality": {
+      "scenario": "aiquality",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 79,
+        "p95": 356,
+        "max": 356
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 217.6,
+          "p95": 217.6,
+          "max": 217.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11471,
+          "heapBytes": 9638968
+        },
+        {
+          "name": "typed-and-pdf",
+          "elements": 4454,
+          "nodes": 245716,
+          "heapBytes": 32320648
+        },
+        {
+          "name": "end",
+          "elements": 4817,
+          "nodes": 245716,
+          "heapBytes": 32549808
+        }
+      ],
+      "ai": {
+        "checks": 6
+      }
+    },
+    "aisoak": {
+      "scenario": "aisoak",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 81,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "chat.93turns": {
+          "count": 1,
+          "p50": 1676.6,
+          "p95": 1676.6,
+          "max": 1676.6
+        },
+        "chat.firstThird": {
+          "count": 31,
+          "p50": 16.3,
+          "p95": 31.9,
+          "max": 32.7
+        },
+        "chat.lastThird": {
+          "count": 31,
+          "p50": 16.1,
+          "p95": 18.5,
+          "max": 30.8
+        },
+        "chat.long.frame": {
+          "count": 104,
+          "p50": 15.9,
+          "p95": 17.7,
+          "max": 20.8
+        },
+        "chat.middleThird": {
+          "count": 31,
+          "p50": 16.3,
+          "p95": 18.5,
+          "max": 33.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 176.8,
+          "p95": 176.8,
+          "max": 176.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11477,
+          "heapBytes": 9689936
+        },
+        {
+          "name": "before",
+          "elements": 3761,
+          "nodes": 11285,
+          "heapBytes": 8659624
+        },
+        {
+          "name": "sixty-one",
+          "elements": 4072,
+          "nodes": 13376,
+          "heapBytes": 9288876
+        },
+        {
+          "name": "trimmed",
+          "elements": 4160,
+          "nodes": 11927,
+          "heapBytes": 8837668
+        },
+        {
+          "name": "after",
+          "elements": 3761,
+          "nodes": 11280,
+          "heapBytes": 8846928
+        },
+        {
+          "name": "end",
+          "elements": 3761,
+          "nodes": 11280,
+          "heapBytes": 8891996
+        }
+      ],
+      "ai": {
+        "checks": 102,
+        "rows": 102
+      }
+    },
+    "aitools": {
+      "scenario": "aitools",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 137,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 196.8,
+          "p95": 196.8,
+          "max": 196.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11463,
+          "heapBytes": 9695504
+        },
+        {
+          "name": "mode-switch",
+          "elements": 3761,
+          "nodes": 13253,
+          "heapBytes": 12861788
+        },
+        {
+          "name": "end",
+          "elements": 3761,
+          "nodes": 13253,
+          "heapBytes": 12899308
+        }
+      ],
+      "ai": {
+        "checks": 8
+      }
+    },
+    "retry2": {
+      "scenario": "aimodel",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 80,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "model.uiCancel": {
+          "count": 1,
+          "p50": 2.4,
+          "p95": 2.4,
+          "max": 2.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 218.7,
+          "p95": 218.7,
+          "max": 218.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11476,
+          "heapBytes": 9641536
+        },
+        {
+          "name": "model-ui",
+          "elements": 3785,
+          "nodes": 13057,
+          "heapBytes": 10850864
+        },
+        {
+          "name": "end",
+          "elements": 3785,
+          "nodes": 13057,
+          "heapBytes": 10888832
+        }
+      ],
+      "ai": {
+        "checks": 33,
+        "overflow": 0
+      }
+    },
+    "retry3": {
+      "scenario": "aimodel",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 82,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "model.uiCancel": {
+          "count": 1,
+          "p50": 2.6,
+          "p95": 2.6,
+          "max": 2.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 175.2,
+          "p95": 175.2,
+          "max": 175.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11472,
+          "heapBytes": 9647684
+        },
+        {
+          "name": "model-ui",
+          "elements": 3785,
+          "nodes": 13136,
+          "heapBytes": 10866680
+        },
+        {
+          "name": "end",
+          "elements": 3785,
+          "nodes": 13139,
+          "heapBytes": 10905112
+        }
+      ],
+      "ai": {
+        "checks": 33,
+        "overflow": 0
+      }
+    },
+    "ui1": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 146,
+        "p95": 364,
+        "max": 364
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 12.9,
+          "p95": 24,
+          "max": 24
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 0.3,
+          "p95": 1.1,
+          "max": 1.1
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 13.3,
+          "p95": 25.2,
+          "max": 25.2
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 32.7,
+          "p95": 57.6,
+          "max": 57.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 160.8,
+          "p95": 160.8,
+          "max": 160.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3617,
+          "nodes": 11453,
+          "heapBytes": 9635112
+        },
+        {
+          "name": "ai-10",
+          "elements": 85043,
+          "nodes": 248529,
+          "heapBytes": 41660020
+        },
+        {
+          "name": "end",
+          "elements": 85051,
+          "nodes": 248602,
+          "heapBytes": 41722948
+        }
+      ],
+      "ai": {
+        "currentAttached": false,
+        "failures": 0,
+        "lateVisible": false,
+        "localPath": false,
+        "maxInput": 22,
+        "requests": 10
+      }
+    },
+    "ui2": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 111,
+        "p95": 219,
+        "max": 219
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 9.8,
+          "p95": 68.7,
+          "max": 68.7
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 0.3,
+          "p95": 0.9,
+          "max": 0.9
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 10.2,
+          "p95": 69.6,
+          "max": 69.6
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 32,
+          "p95": 92.3,
+          "max": 92.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 346.6,
+          "p95": 346.6,
+          "max": 346.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3620,
+          "nodes": 11361,
+          "heapBytes": 10743996
+        },
+        {
+          "name": "ai-10",
+          "elements": 20981,
+          "nodes": 149805,
+          "heapBytes": 29056800
+        },
+        {
+          "name": "end",
+          "elements": 20989,
+          "nodes": 149893,
+          "heapBytes": 29608016
+        }
+      ],
+      "ai": {
+        "currentAttached": false,
+        "failures": 0,
+        "lateVisible": false,
+        "localPath": false,
+        "maxInput": 22,
+        "requests": 10
+      }
+    },
+    "ui3": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 134,
+        "p95": 215,
+        "max": 215
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 9.7,
+          "p95": 23.4,
+          "max": 23.4
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 0.3,
+          "p95": 0.9,
+          "max": 0.9
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 10,
+          "p95": 24.3,
+          "max": 24.3
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 31.1,
+          "p95": 38.7,
+          "max": 38.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 24.8,
+          "p95": 24.8,
+          "max": 24.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 20062,
+          "nodes": 115936,
+          "heapBytes": 34727332
+        },
+        {
+          "name": "ai-10",
+          "elements": 20981,
+          "nodes": 230043,
+          "heapBytes": 29594580
+        },
+        {
+          "name": "end",
+          "elements": 20989,
+          "nodes": 230101,
+          "heapBytes": 30205220
+        }
+      ],
+      "ai": {
+        "currentAttached": false,
+        "failures": 0,
+        "lateVisible": false,
+        "localPath": false,
+        "maxInput": 22,
+        "requests": 10
+      }
+    },
+    "chats-base1": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 8,
+        "p50": 145,
+        "p95": 9550,
+        "max": 9550
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 13.9,
+          "p95": 386.3,
+          "max": 386.3
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 39.6,
+          "p95": 7625.4,
+          "max": 7625.4
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 54.8,
+          "p95": 8011.9,
+          "max": 8011.9
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 97,
+          "p95": 8053.4,
+          "max": 8053.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 140.1,
+          "p95": 140.1,
+          "max": 140.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10860,
+          "heapBytes": 15918508
+        },
+        {
+          "name": "ai-10",
+          "elements": 146766,
+          "nodes": 487550,
+          "heapBytes": 153150564
+        },
+        {
+          "name": "end",
+          "elements": 146776,
+          "nodes": 487590,
+          "heapBytes": 153274712
+        }
+      ],
+      "ai": {
+        "currentAttached": true,
+        "failures": 0,
+        "lateVisible": true,
+        "localPath": true,
+        "maxInput": 30314,
+        "requests": 10
+      }
+    },
+    "chats-base2": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 8,
+        "p50": 352,
+        "p95": 684,
+        "max": 684
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 10.1,
+          "p95": 25.7,
+          "max": 25.7
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 18.3,
+          "p95": 19.7,
+          "max": 19.7
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 28.9,
+          "p95": 44.9,
+          "max": 44.9
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 49.8,
+          "p95": 69.7,
+          "max": 69.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 100.2,
+          "p95": 100.2,
+          "max": 100.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 81815,
+          "nodes": 253405,
+          "heapBytes": 20843020
+        },
+        {
+          "name": "ai-10",
+          "elements": 82762,
+          "nodes": 452537,
+          "heapBytes": 30408112
+        },
+        {
+          "name": "end",
+          "elements": 82772,
+          "nodes": 452576,
+          "heapBytes": 30747384
+        }
+      ],
+      "ai": {
+        "currentAttached": true,
+        "failures": 0,
+        "lateVisible": true,
+        "localPath": true,
+        "maxInput": 30314,
+        "requests": 10
+      }
+    },
+    "chats-base3": {
+      "scenario": "aiflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 8,
+        "p50": 346,
+        "p95": 658,
+        "max": 658
+      },
+      "samples": {
+        "ai.commit": {
+          "count": 10,
+          "p50": 9.9,
+          "p95": 24.4,
+          "max": 24.4
+        },
+        "ai.dispatch": {
+          "count": 10,
+          "p50": 18.4,
+          "p95": 19.8,
+          "max": 19.8
+        },
+        "ai.endToEnd": {
+          "count": 10,
+          "p50": 28.3,
+          "p95": 42.2,
+          "max": 42.2
+        },
+        "ai.paint": {
+          "count": 10,
+          "p50": 47,
+          "p95": 77.4,
+          "max": 77.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 98.1,
+          "p95": 98.1,
+          "max": 98.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 81815,
+          "nodes": 253405,
+          "heapBytes": 20889044
+        },
+        {
+          "name": "ai-10",
+          "elements": 82762,
+          "nodes": 452537,
+          "heapBytes": 30401640
+        },
+        {
+          "name": "end",
+          "elements": 82772,
+          "nodes": 452576,
+          "heapBytes": 30749156
+        }
+      ],
+      "ai": {
+        "currentAttached": true,
+        "failures": 0,
+        "lateVisible": true,
+        "localPath": true,
+        "maxInput": 30314,
+        "requests": 10
+      }
+    }
+  }
+}

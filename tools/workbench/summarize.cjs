@@ -37,6 +37,7 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.ai) summary.ai=data.ai;
   if (data.preview) summary.preview = data.preview;
   if (data.editor) summary.editor = data.editor;
   if (data.panel) {

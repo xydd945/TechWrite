@@ -1426,6 +1426,404 @@
     out.residency.push(snapshot());await checkpoint('shells-closed');
     if(entries.some(e=>e.term||e.el||e.webgl))throw Error('retained terminal');
   }
+  async function aiflow(){
+    const api=SF.api,normal=api.invoke;
+    const log=$('#agent-log'),send=$('#agent-send'),area=$('#agent-input');
+    const calls=[],events=window.__TAURI__.event;
+    let opened=0,stops=0;
+    const info=out.ai={requests:0,failures:0};
+    const emit=value=>events.emit('agent-event',value);
+    const frame=(id,type,data)=>emit({type:'event',sessionId:id,event:{type,data}});
+    api.invoke=async(method,args)=>{
+      if(!method.startsWith('agent_'))return normal(method,args);
+      if(method==='agent_new_session')return 'atlas-test-'+(++opened);
+      if(method==='agent_prompt'){if(args.chat)return new Promise(resolve=>calls.push({...args,resolve}));calls.push({...args});return {};}
+      if(method==='agent_stop'){stops++;return;}
+      if(method==='agent_start')return true;
+      if(method==='agent_config_get')return {baseUrl:'http://127.0.0.1:8493/v1',modelId:'simulation'};
+      throw Error('unexpected '+method);
+    };
+    const run=async i=>{
+      const text='Explain the pipeline '+i;
+      area.value=text;area.dispatchEvent(new Event('input',{bubbles:true}));
+      const start=now();
+      send.click();
+      await wait(()=>calls.length>i,'mock send',3000);
+      record('ai.dispatch',now()-start);
+      const req=calls[i],id=req.sessionId;
+      if(!id)throw Error('no session id');
+      info.requests++;
+      info.maxInput=Math.max(info.maxInput||0,req.text.length);
+      info.currentAttached ||= req.text.includes('【当前文档开始】') || req.text.includes('ADC_DATA');
+      info.localPath ||= req.text.includes('AtlasProject') || req.text.includes(cfg.root);
+      const tag='RESPONSE-'+i+'-OK';
+      const shown=new Promise((resolve,reject)=>{
+        const done=new MutationObserver(()=>{
+          if($('#agent-new').disabled || !log.textContent.includes(tag))return;
+          done.disconnect();clearTimeout(timer);resolve(now());
+        });
+        const timer=setTimeout(()=>{done.disconnect();reject(Error('reply timeout'));},4000);
+        done.observe($('#agent-panel'),{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+      });
+      const first=now();
+      if(!req.chat)await frame(id,'turn/start',{turn:i+1});
+      const answer='## '+tag+'\n\n'+Array.from({length:28},(_,k)=>'**Station '+k+'** · '+String.fromCharCode(96)+'ADC_DATA'+String.fromCharCode(96)+' 输入同步，经 FIFO 完成跨域传输。\n').join('\n');
+      if(req.chat) {
+        await emit({sessionId:id,type:'delta',requestId:req.chat.requestId,text:answer});
+        req.resolve({kind:'chat',text:answer,saved:true,history:i,omitted:0,title:'Atlas'});
+      } else {
+        await frame(id,'assistant/message',{message:{id:tag,content:answer}});
+        await frame(id,'turn/end',{reason:'completed'});
+      }
+      const final=await shown;
+      record('ai.commit',final-first);
+      record('ai.endToEnd',final-start);
+      await paint();
+      record('ai.paint',now()-start);
+    };
+    try{
+      SF.dock.openPanel('agent');await paint();
+      await open('Design.md');
+      await SF.bench.setView('source');await paint();
+      for(let i=0;i<10;i++)await run(i);
+      await checkpoint('ai-10');
+      if(calls[0].chat) {
+        area.value='cancel';area.dispatchEvent(new Event('input'));send.click();
+        await wait(()=>calls.length===11,'stop target');
+      }
+      $('#agent-stop').click();
+      await wait(()=>stops>0,'cancel');
+      if(calls[0].chat){
+        const last=calls[10];
+        await emit({sessionId:last.sessionId,type:'delta',requestId:last.chat.requestId,text:'DROPPED_RESPONSE'});
+        last.resolve({kind:'chat',text:'DROPPED_RESPONSE',saved:true});
+      }
+      await frame(calls[0].sessionId,'assistant/message',{message:{id:'late',content:'DROPPED_RESPONSE'}});
+      await paint();
+      info.lateVisible=log.textContent.includes('DROPPED_RESPONSE');
+      if(calls[0].chat && (info.currentAttached||info.localPath||info.lateVisible))throw Error('Unexpected request or stale answer');
+    }finally{api.invoke=normal;}
+  }
+  async function setupChat() {
+    if (!(cfg.modelPort>0)) throw Error('Missing local model fixture');
+    const config={dshPath:cfg.dsh, baseUrl:'http://127.0.0.1:'+cfg.modelPort+'/v1',
+      modelId:'Atlas-Chat', modelName:'Atlas Chat', apiKey:'workbench-test-only',
+      maxTokens:4096,contextWindow:32768,idleTimeoutSecs:5};
+    const safe=await invoke('agent_config_set',{config});
+    if(safe.apiKey!=='__DW_PROTECTED_VALUE__')throw Error('model config not protected');
+    return safe;
+  }
+  async function ainative(){
+    const info=out.ai={checks:0};
+    const ok=(condition,msg)=>{if(!condition)throw Error(msg);info.checks++;};
+    const conf=await setupChat();
+    const sessionId=crypto.randomUUID(),workspace=await SF.api.workspaceRoot();
+    const events=[];
+    const off=await window.__TAURI__.event.listen('agent-event',({payload})=>events.push({...payload,time:now()}));
+    const request=(tag,opts={})=>{
+      const q='LAB:'+tag,requestId=crypto.randomUUID();
+      const chat={question:q,requestId,workspace,history:false,destination:conf.baseUrl+'\n'+conf.modelId,...opts};
+      const response=invoke('agent_prompt',{sessionId,chat,text:q});
+      return {response,requestId};
+    };
+    const rejects=async(p,re)=>{
+      try{await p;}catch(e){
+        ok(re.test(String(e))&&!String(e).includes('INTERNAL_MESSAGE'),'error handling '+String(e).slice(0,80));return;
+      }
+      throw Error('expected a failure for '+String(re));
+    };
+    await rejects(request('root',{workspace:'other'}).response,/工作区/);
+    await rejects(request('model',{destination:'elsewhere'}).response,/地址/);
+    const history=query=>invoke('agent_chat_history',{query});
+    for(let i=0;i<21;i++){
+      const start=now();
+      const {response,requestId}=request('basic');
+      const res=await response;
+      record('chat.duration',now()-start);
+      const first=events.find(e=>e.requestId===requestId&&e.type==='delta');
+      ok(first&&res.text.startsWith('位宽 🧩')&&res.saved&&res.usage.totalTokens===63,'SSE, usage or history');
+      record('chat.first',first.time-start);
+    }
+    ok(!JSON.stringify(events).includes('PRIVATE_THINKING'),'raw reasoning');
+    const page=await history({op:'page',id:sessionId,before:null});
+    ok(page.items.length===20&&page.before&&page.canContinue,'page one');
+    const more=await history({op:'page',id:sessionId,before:page.before});
+    ok(more.items.length===1&&!more.before,'page two');
+    ok((await request('json',{history:true}).response).history===21,'prior context');
+    const limit=await request('limit').response;
+    ok(limit.text.includes('"count":2')&&events.find(e=>e.type==='retry'&&e.status===429),'retry');
+    await rejects(request('busy').response,/503/);
+    ok(events.filter(e=>e.type==='retry'&&e.status===503).length===1,'retry limit');
+    await rejects(request('deny').response,/401/);
+    await rejects(request('redirect').response,/307/);
+    const partial=await request('cut').response;
+    ok(!partial.saved&&partial.kind==='partial'&&partial.text==='位宽 🧩'&&partial.warning.includes('断开'),'durable partial result');
+    await rejects(request('bad').response,/格式/);
+    const pending=request('wait');
+    await wait(()=>events.some(e=>e.requestId===pending.requestId&&e.type==='thinking'),'waiting');
+    await rejects(request('basic').response,/上一条/);
+    const start=now();
+    await Promise.all([rejects(pending.response,/取消/),invoke('agent_stop',{requestId:pending.requestId})]);
+    record('chat.cancel',now()-start);
+    const idle=now();
+    await rejects(request('idle').response,/长时间|超时/);
+    record('chat.stall',now()-idle);
+    const burst=now();
+    const big=await request('burst').response;
+    record('chat.burst',now()-burst);
+    ok(big.text.endsWith('第1999行。')&&!events.find(e=>e.text?.includes('LATE')),'ordered chunks and no stale event');
+    ok((await history({op:'list',offset:0})).find(u=>u.id===sessionId)?.turns===24,'failed calls not committed');
+    await history({op:'delete',id:sessionId});
+    ok(!(await history({op:'list',offset:0})).some(u=>u.id===sessionId),'delete');
+    const auth=await invoke('agent_tool_scope');
+    const runId=crypto.randomUUID();
+    const init=now();
+    await rejects(invoke('agent_start',{runId,scope:'wrong'}),/授权/);
+    await invoke('agent_start',{runId,scope:auth.scope});
+    record('tools.start',now()-init);
+    await rejects(invoke('agent_prompt',{sessionId,text:'test',runId:'old'}),/断开|启动/);
+    const active=now();
+    await invoke('agent_prompt',{sessionId,text:'question',runId});
+    await wait(()=>events.some(e=>e.runId===runId&&e.event?.type==='assistant/message'),'DSH answer');
+    record('tools.reply',now()-active);
+    await invoke('agent_stop',{runId});
+    const second=crypto.randomUUID();
+    const init2=invoke('agent_start',{runId:second,scope:auth.scope});
+    await sleep(100);
+    await Promise.all([rejects(init2,/已取消|停止|退出/),invoke('agent_stop',{runId:second})]);
+    const third=crypto.randomUUID();
+    await invoke('agent_stop',{runId:third});
+    await rejects(invoke('agent_start',{runId:third,scope:auth.scope}),/取消/);
+    off();
+    await checkpoint('chat-loopback');
+  }
+  async function aiPanel(){
+    SF.dock.openPanel('agent');
+    const panel=$('#agent-panel');
+    await paint();
+    if (!cfg.modelPort)throw Error('Missing model fixture');
+    $('#agent-settings-open').click();
+    await wait(()=>!$('#agent-settings').classList.contains('hidden'),'initial AI settings',5000);
+    $('#agent-base-url').value='http://127.0.0.1:'+cfg.modelPort+'/v1';
+    $('#agent-api-key').value='workbench-test-only';
+    $('#agent-model-id').value='Atlas-Chat';
+    $('#agent-model-name').value='Atlas Chat';
+    $('#agent-dsh-path').value=cfg.dsh;
+    $('#agent-timeout').value=5;
+    $('#agent-max-tokens').value=4096;
+    $('#agent-context-window').value=32768;
+    $('#agent-settings-save').click();
+    await sleep(250);
+    if(!panel.clientHeight||$('.ai-target')?.textContent!=='Atlas-Chat'){
+      await capture('setup');
+      throw Error('AI setup '+panel.clientHeight+' '+$('.ai-target')?.textContent+' '+$('#agent-settings .agent-settings-error')?.textContent);
+    }
+    await paint();
+    const area=$('#agent-input'),send=$('#agent-send'),log=$('#agent-log');
+    const info=out.ai={checks:0};
+    const ok=(v,msg)=>{if(!v)throw Error(msg);info.checks++;};
+    function type(q){area.value=q;area.dispatchEvent(new Event('input',{bubbles:true}));}
+    const response=()=>log.querySelector('.agent-msg.assistant:last-of-type');
+    const ask=async q=>{
+      type(q);
+      const prev=response();
+      ok(!send.disabled,'send disabled');
+      send.click();
+      await wait(()=>response()&&response()!==prev&&!$('#agent-new').disabled,'reply '+q,12000);
+      return response();
+    };
+    const obs=data=>JSON.parse(data.textContent.match(/OBS (\{[^}]+\})/)[1]);
+    async function attach(source){
+      $('#ai-add').click();
+      $('#ai-ref-'+source).click();
+      await wait(()=>$('.ai-picked>div'),'added '+source,3000);
+      $('.ai-dialog footer .primary').click();
+      await wait(()=>!$('.ai-dialog'),'closed');
+    }
+    return {panel,info,log,area,send,type,ask,ok,obs,response,attach};
+  }
+
+  async function aimodel(){
+    const {panel,info,log,area,send,type,ask,ok,obs,response,attach}=await aiPanel();
+    await capture('empty');
+    $('#agent-settings-open').click();
+    ok($('#agent-api-key').value===''&&$('#agent-api-key').placeholder.includes('留空'),'masked key');
+    ok($('#agent-timeout').value==='5','timeout value');
+    $('#agent-base-url').value='http://127.0.0.1:21';
+    $('#agent-settings-save').click();
+    await wait(()=>$('#agent-settings .agent-settings-error')?.textContent.includes('地址'),'address guard',3000);
+    $('#agent-settings-close').click();
+    ok($('#agent-api-key').value==='','settings cleared');
+    $('#agent-workspace-open').click();
+    await wait(()=>!$('#agent-attach-snapshot').disabled,'local scan');
+    if(!$('#agent-scan-next').hidden){
+      const before=$('.agent-workspace-preview').textContent;
+      ok(!before.includes(cfg.root),'snapshot paths relative');
+      $('#agent-scan-next').click();
+      await wait(()=>!$('#agent-attach-snapshot').disabled&&$('.agent-workspace-preview').textContent!==before,'snapshot page');
+      ok(!$('#agent-scan-prev').hidden&&$('.agent-workspace-preview').textContent.includes('161'),'snapshot navigation');
+    }
+    $('#agent-workspace-close').click();
+    const first=obs(await ask('LAB:first'));
+    ok(first.turns===0&&!first.root&&!first.attached,'local scan must not attach');
+    await attach('document');
+    type('LAB:second');
+    $('#ai-inspect').click();
+    const preview=$('.ai-preview pre').textContent;
+    ok(preview.includes('高速采集系统')&&preview.includes('LAB:second')&&!preview.includes(cfg.root),'outgoing preview');
+    await capture('preview');
+    $('.ai-dialog footer .primary').click();
+    await wait(()=>!$('.ai-dialog'),'close preview');
+    const current=obs(await ask('LAB:second'));
+    ok(!current.root&&current.attached&&current.turns===1,'current attachment');
+    const third=obs(await ask('LAB:third'));
+    ok(!third.root&&!third.attached&&!third.prior&&third.turns===2,'attachment only once');
+    $('#ai-history').click();
+    ok(obs(await ask('LAB:fourth')).turns===0,'history off');
+    $('#ai-add').click();
+    $('.ai-search select').value='hdl';
+    $('#ai-query').value='capture_gate';
+    $('#ai-query').dispatchEvent(new Event('input'));
+    await wait(()=>$$('.ai-hit').some(el=>el.title.includes('capture_gate.sv')),'HDL index');
+    const hdl=$$('.ai-hit').find(el=>el.title.includes('capture_gate.sv'));
+    hdl.click();
+    await capture('reference');
+    $('.ai-dialog footer .primary').click();
+    const local=await ask('请分析引用中的信号');
+    const link=local.querySelector('.ai-ref-number');
+    ok(link&&link.title.includes('capture_gate.sv'),'reference link');
+    link.click();
+    await wait(()=>SF.bench.current.path.endsWith('capture_gate.sv'),'reference jump');
+    await paint();await sleep(150);
+    const selection=await SF.appActions.assistantSource('selection');
+    ok(selection?.text.toLowerCase()==='capture_gate','selected symbol');
+    await attach('selection');
+    const selected=obs(await ask('LAB:selection'));
+    ok(selected.attached&&!selected.root,'selected symbol consent');
+    const unsafe=await ask('LAB:unsafe');
+    ok(!unsafe.querySelector('img,a')&&!performance.getEntriesByType('resource').some(r=>r.name.includes('example.invalid')),'no automatic image fetch');
+    type('LAB:wait');send.click();
+    await wait(()=>response()?.textContent.includes('正在推理'),'thinking');
+    const backend=SF.api.invoke;
+    // Force stop IPC to lag behind a following click, also covering slow hosts.
+    SF.api.invoke=async(method,args)=>{
+      if(method==='agent_stop')await sleep(90);
+      return backend(method,args);
+    };
+    const stop=now();$('#agent-stop').click();
+    await wait(()=>!$('#agent-new').disabled,'cancel');
+    record('model.uiCancel',now()-stop);
+    ok(response().textContent.includes('已停止'),'stop status');
+    const failed=await ask('LAB:cut');
+    SF.api.invoke=backend;
+    ok(failed.querySelector('.ai-retry')&&failed.textContent.includes('位宽'),'partial response retained '+failed.textContent.slice(-80));
+    failed.querySelector('.ai-retry').click();
+    ok(area.value==='LAB:cut','recover editor on failure');
+    await ask('LAB:limit');
+    const burst=await ask('LAB:burst');
+    ok(burst.textContent.includes('第1999行'),'burst stream tail');
+    ok((await ask('LAB:short')).textContent.includes('输出上限'),'output limit');
+    await sleep(2450);
+    ok(!log.textContent.includes('LATE')&&!log.textContent.includes('PRIVATE_THINKING'),'no late reply or reasoning');
+    info.overflow=panel.scrollWidth-panel.clientWidth;
+    ok(info.overflow<=2,'panel overflow');
+    $('#agent-new').click();$('#agent-sessions-open').click();
+    await wait(()=>$('.agent-session-item .primary:not(:disabled)'),'session list');
+    $('.agent-session-item .primary:not(:disabled)').click();
+    await wait(()=>!$('#agent-sessions:not(.hidden)')&&log.textContent.includes('LAB:first'),'resume history');
+    ok(!log.textContent.includes('LAB:cut')&&!log.textContent.includes('LAB:wait'),'no failed history');
+    await checkpoint('model-ui');
+  }
+  async function aitools(){
+    const {panel,info,log,area,send,type,ask,ok,obs,response,attach}=await aiPanel();
+    const active=()=>panel.dataset.assistant==='tools';
+    $('#ai-mode-tools').click();
+    await wait(()=>$('#ai-grant-tools'),'tool disclosure');
+    ok($('.ai-scope').textContent.includes(cfg.root),'workspace in consent');
+    await capture('tools');
+    $('.ai-dialog footer button').click();
+    await wait(()=>!$('.ai-dialog'),'declined');
+    ok(!active(),'stayed in chat');
+    $('#ai-mode-tools').click();
+    await wait(()=>$('#ai-grant-tools'),'new consent');
+    $('#ai-grant-tools').click();
+    await wait(active,'tools active');
+    type('question');send.click();await sleep(110);
+    $('#agent-stop').click();await paint();
+    ok(!$('#agent-new').disabled&&!response(),'cancelled handshake');
+    type('question');send.click();
+    await wait(()=>$('#ai-grant-tools'),'reconfirm');
+    $('#ai-grant-tools').click();
+    await wait(()=>log.textContent.includes('助手响应')&&!$('#agent-new').disabled,'tools reply');
+    await ask('/compact');
+    ok(log.textContent.includes('指令响应'),'slash command');
+    type('LAB:wait');send.click();
+    await wait(()=>$('#agent-new').disabled,'tool prompt');
+    $('#agent-stop').click();
+    $('#ai-mode-chat').click();
+    await wait(()=>!active(),'plain mode');
+    ok(!obs(await ask('LAB:resumed')).root,'independent mode');
+    await sleep(2600);
+    ok(!log.textContent.includes('LATE'),'detached DSH event');
+    await checkpoint('mode-switch');
+  }
+  async function aisoak(){
+    const {ok,log,info,ask}=await aiPanel();
+    $('#ai-history').click();
+    await measure('collect');
+    await checkpoint('before');
+    const started=now();
+    await frames('chat.long',async()=>{
+      for(let i=0;i<93;i++){
+        const time=now();
+        const row=await ask('LAB:json '+i);
+        record(i<31?'chat.firstThird':i<62?'chat.middleThird':'chat.lastThird',now()-time);
+        if(!row.textContent.includes('返回整段 JSON'))throw Error('missing chat '+i);
+        if(i===60)await checkpoint('sixty-one');
+      }
+    });
+    record('chat.93turns',now()-started);
+    info.rows=log.querySelectorAll('.ai-saved').length;
+    ok(info.rows<=120&&info.rows>=80,'bounded DOM on saved turns');
+    await measure('collect');await checkpoint('trimmed');
+    $('.ai-reopen').click();
+    await wait(()=>$('.ai-previous'),'latest page');
+    ok(log.querySelectorAll('.assistant').length===20,'20 most recent');
+    for(let i=0;i<4;i++){
+      const old=$('.ai-previous');ok(old&&!old.disabled,'page available '+i);old.click();
+      await wait(()=>!old.isConnected,'older turns');
+    }
+    ok(log.querySelectorAll('.assistant').length===93,'history fully loaded');
+    ok($$('.agent-msg.user').every((e,i)=>e.textContent.endsWith('LAB:json '+i)),'history in original order');
+    $('#agent-new').click();await paint();
+    ok(!$('.agent-msg.assistant'),'conversation cleared');
+    await measure('collect');await checkpoint('after');
+  }
+  async function aiquality(){
+    const {ok,type,ask,info,log,attach,area}=await aiPanel();
+    await open('Design.md');await SF.bench.setView('source');await paint();
+    await attach('document');
+    const huge=await ask('LAB:large');
+    ok(huge.textContent.includes('字节')&&huge.querySelector('.ai-retry'),'large attachment not silently truncated');
+    huge.querySelector('.ai-retry').click();
+    ok($('#ai-add').textContent.includes('1'),'recover references');
+    $('#agent-new').click();type('');
+    await open('Atlas.pdf');
+    await wait(()=>SF.bench.viewer?.getDocument(),'current PDF');
+    await attach('document');
+    $('#ai-inspect').click();
+    const text=$('.ai-preview pre').textContent;
+    ok(text.includes('Atlas.pdf')&&text.includes('第 1 页')&&!text.includes(cfg.root),'PDF page only');
+    $('.ai-dialog footer .primary').click();
+    await wait(()=>!$('.ai-dialog'),'dismiss preview');
+    const answer=await ask('请指出资料出处');
+    ok(answer.querySelector('.ai-ref-number')?.title.includes('第 1 页'),'PDF navigation');
+    await open('Atlas.md');answer.querySelector('.ai-ref-number').click();
+    await wait(()=>SF.bench.current.path.endsWith('Atlas.pdf'),'return to PDF');
+    await wait(()=>SF.bench.viewer?.getDocument(),'active document');
+    await paint();
+    await checkpoint('typed-and-pdf');
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -1457,6 +1855,12 @@
       case 'termsplit': return termSplit();
       case 'ssh': return ssh();
       case 'termsoak': return termsoak();
+      case 'aiflow': return aiflow();
+      case 'ainative': return ainative();
+      case 'aimodel': return aimodel();
+      case 'aitools': return aitools();
+      case 'aisoak': return aisoak();
+      case 'aiquality': return aiquality();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

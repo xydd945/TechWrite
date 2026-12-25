@@ -163,3 +163,7 @@ HDL View（`ui/js/hdl.js`）在本机完成「Verilog → 网表 → 电路图�
   - 说明：把 Yosys `write_json` 的输出翻成 DigitalJS 网表。
 
 版本、文件清单与重新取包的命令见 `ui/vendor/hdl/README.md`。
+
+## 原生问答传输
+
+- [reqwest 0.13.5](https://docs.rs/reqwest/0.13.5/reqwest/) 采用 MIT 或 Apache-2.0 双许可。本工程按 [MIT 许可](licenses/reqwest-MIT.txt) 使用。桌面端使用流式 HTTP、JSON、系统代理和原生 TLS，版本记录在 [Cargo.lock](src-tauri/Cargo.lock)。

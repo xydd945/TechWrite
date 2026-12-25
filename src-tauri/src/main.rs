@@ -24,6 +24,7 @@ mod profile;
 mod refs;
 mod remote;
 mod slang;
+mod secret_store;
 mod ssh;
 mod ssh_config;
 mod xserver;
@@ -2671,9 +2672,11 @@ fn main() {
             remote::remote_forward_list,
             agent::agent_config_get,
             agent::agent_config_set,
+            agent::agent_tool_scope,
             agent::agent_start,
             agent::agent_stop,
             agent::agent_prompt,
+            agent::chat::agent_chat_history,
             agent::agent_new_session,
             agent::agent_session_list,
             agent::agent_session_resume,

@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -19,6 +19,20 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 use tokio::sync::{oneshot, Mutex};
 use uuid::Uuid;
+
+#[path = "ai_chat.rs"]
+pub(crate) mod chat;
+#[path = "ai_history.rs"]
+mod history;
+#[path = "ai_http.rs"]
+mod http;
+#[cfg(windows)]
+#[path = "process_group.rs"]
+mod process_group;
+#[path = "ai_config.rs"]
+mod settings;
+#[path = "ai_stream.rs"]
+mod stream;
 
 const PROFILE_NAME: &str = "digwriter";
 const PROVIDER_ID: &str = "digwriter";
@@ -63,6 +77,8 @@ pub struct AgentConfig {
     /// OpenAI-compatible API root, e.g. https://api.deepseek.com/v1
     pub base_url: String,
     pub api_key: String,
+    /// Maximum time without a model response chunk in plain chat mode.
+    pub idle_timeout_secs: u64,
     pub model_id: String,
     pub model_name: String,
     pub context_window: u64,
@@ -86,6 +102,7 @@ impl Default for AgentConfig {
             dsh_path: String::new(),
             base_url: "https://api.deepseek.com/v1".to_string(),
             api_key: String::new(),
+            idle_timeout_secs: 90,
             model_id: "deepseek-chat".to_string(),
             model_name: "DeepSeek Chat".to_string(),
             context_window: 1_048_576,
@@ -114,6 +131,9 @@ impl AgentConfig {
         }
         if !base.starts_with("http://") && !base.starts_with("https://") {
             return Err("API Base URL 必须以 http:// 或 https:// 开头".to_string());
+        }
+        if !(5..=3600).contains(&self.idle_timeout_secs) {
+            return Err("AI 空闲超时应设在 5 至 3600 秒之间".into());
         }
         if self.model_id.trim().is_empty() {
             return Err("请填写模型 ID".to_string());
@@ -729,7 +749,7 @@ fn parse_skill(text: &str) -> (String, String, String) {
 }
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
-type StderrTail = Arc<Mutex<VecDeque<String>>>;
+type StderrTail = Arc<AtomicU64>;
 
 /// JSON-RPC ids may be numbers or strings; keep the original type so responses
 /// are accepted by whichever DSH version is running.
@@ -753,6 +773,9 @@ fn parse_rpc_id(raw: &str) -> Result<Value, String> {
 }
 
 struct AgentRuntime {
+    #[cfg(windows)]
+    job: std::sync::Mutex<Option<std::os::windows::io::OwnedHandle>>,
+    run_id: String,
     child: Mutex<Child>,
     stdin: Arc<Mutex<ChildStdin>>,
     pending: PendingMap,
@@ -827,16 +850,25 @@ impl AgentRuntime {
 
     async fn stop(&self) {
         {
+            #[cfg(windows)]
+            if let Ok(mut job) = self.job.lock() {
+                job.take();
+            }
             let mut child = self.child.lock().await;
             let _ = child.start_kill();
-            let _ = child.wait().await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
         }
         self.reader.abort();
         self.stderr_reader.abort();
+        for (_, tx) in self.pending.lock().await.drain() {
+            let _ = tx.send(Err("已停止工作区助手".into()));
+        }
     }
 }
 
 pub struct AgentState {
+    chat: chat::Controller,
+    generation: AtomicU64,
     runtime: Mutex<Option<Arc<AgentRuntime>>>,
     start_lock: Mutex<()>,
     config_path: PathBuf,
@@ -893,9 +925,6 @@ impl AgentState {
             .map_err(|e| format!("无法创建 DSH_HOME {}: {e}", dsh_home.display()))?;
         let profile_dir = dsh_home.join("profiles").join(PROFILE_NAME);
         let skills_dir = app_data.join("skills");
-        if let Err(err) = ensure_builtin_skills(&skills_dir) {
-            eprintln!("[agent] 初始化内置技能失败: {err}");
-        }
         let bili_src = app
             .path()
             .resource_dir()
@@ -918,12 +947,9 @@ impl AgentState {
             .resource_dir()
             .ok()
             .and_then(|dir| {
-                [
-                    dir.join("ai-tools"),
-                    dir.join("resources").join("ai-tools"),
-                ]
-                .into_iter()
-                .find(|path| path.join("pdf_extract.py").is_file())
+                [dir.join("ai-tools"), dir.join("resources").join("ai-tools")]
+                    .into_iter()
+                    .find(|path| path.join("pdf_extract.py").is_file())
             })
             .or_else(|| {
                 std::env::var_os("DIGWRITER_AI_TOOLS_SRC")
@@ -931,6 +957,8 @@ impl AgentState {
                     .filter(|path| path.join("pdf_extract.py").is_file())
             });
         Ok(Self {
+            chat: chat::Controller::default(),
+            generation: AtomicU64::new(0),
             runtime: Mutex::new(None),
             start_lock: Mutex::new(()),
             config_path: app_data.join("agent-config.json"),
@@ -944,24 +972,7 @@ impl AgentState {
     }
 
     fn read_config(&self) -> Result<AgentConfig, String> {
-        if !self.config_path.exists() {
-            return Ok(AgentConfig::default());
-        }
-        let text = std::fs::read_to_string(&self.config_path)
-            .map_err(|e| format!("读取 AI 配置失败: {e}"))?;
-        let mut config: AgentConfig =
-            serde_json::from_str(&text).map_err(|e| format!("解析 AI 配置失败: {e}"))?;
-        if config.context_window == 131_072 {
-            config.context_window = 1_048_576;
-            let _ = self.write_config(&config);
-        }
-        Ok(config)
-    }
-
-    fn write_config(&self, config: &AgentConfig) -> Result<(), String> {
-        let text =
-            serde_json::to_string_pretty(config).map_err(|e| format!("序列化 AI 配置失败: {e}"))?;
-        std::fs::write(&self.config_path, text).map_err(|e| format!("保存 AI 配置失败: {e}"))
+        settings::read(&self.config_path)
     }
 
     fn sessions_root(&self) -> PathBuf {
@@ -982,7 +993,7 @@ impl AgentState {
     fn write_session_names(&self, names: &BTreeMap<String, String>) -> Result<(), String> {
         let text =
             serde_json::to_string_pretty(names).map_err(|e| format!("序列化会话名称失败: {e}"))?;
-        std::fs::write(self.session_names_path(), text)
+        crate::document_io::atomic(&self.session_names_path(), text.as_bytes())
             .map_err(|e| format!("保存会话名称失败: {e}"))
     }
 
@@ -990,8 +1001,11 @@ impl AgentState {
         let root = self.sessions_root();
         let cwd_dirs = std::fs::read_dir(root).ok()?;
         for cwd_dir in cwd_dirs.flatten() {
+            if !cwd_dir.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
             let candidate = cwd_dir.path().join(session_id);
-            if candidate.is_dir() {
+            if candidate.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
                 return Some(candidate);
             }
         }
@@ -1036,7 +1050,7 @@ impl AgentState {
                 if !file.is_file() {
                     continue;
                 }
-                let Ok(text) = std::fs::read_to_string(&file) else {
+                let Ok(stream) = std::fs::File::open(&file) else {
                     continue;
                 };
                 let mut created_at = 0u64;
@@ -1044,8 +1058,10 @@ impl AgentState {
                 let mut title = String::new();
                 let mut first_user = String::new();
                 let mut turns = 0u64;
-                for line in text.lines() {
-                    let Ok(value) = serde_json::from_str::<Value>(line) else {
+                for line in
+                    std::io::BufRead::lines(std::io::BufReader::new(stream)).map_while(Result::ok)
+                {
+                    let Ok(value) = serde_json::from_str::<Value>(&line) else {
                         continue;
                     };
                     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
@@ -1118,7 +1134,7 @@ impl AgentState {
                 } else if !default_title.is_empty() {
                     default_title
                 } else {
-                    format!("会话 {}", &id[..id.len().min(8)])
+                    format!("会话 {}", id.chars().take(8).collect::<String>())
                 };
                 sessions.push(SessionInfo {
                     id,
@@ -1131,8 +1147,7 @@ impl AgentState {
                 });
             }
         }
-        sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-        sessions.truncate(50);
+        sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
         sessions
     }
 
@@ -1183,12 +1198,7 @@ impl AgentState {
                     let _ = std::fs::remove_dir_all(&backup);
                 }
                 Err(rename_error) => {
-                    std::fs::remove_dir_all(&self.profile_dir).map_err(|remove_error| {
-                        format!(
-                            "无法重建 DSH profile 目录 {}（rename: {rename_error}; remove: {remove_error}）",
-                            self.profile_dir.display()
-                        )
-                    })?;
+                    return Err(format!("DSH 配置目录正在使用，已保留原配置，请在关闭占用进程后重试。{rename_error}"));
                 }
             }
         }
@@ -1233,8 +1243,7 @@ impl AgentState {
             return Ok(());
         }
         if dest.exists() {
-            std::fs::remove_dir_all(&dest)
-                .map_err(|e| format!("清理旧 AI 工具目录失败: {e}"))?;
+            std::fs::remove_dir_all(&dest).map_err(|e| format!("清理旧 AI 工具目录失败: {e}"))?;
         }
         copy_dir_all(src, &dest).map_err(|e| format!("复制 AI 工具目录失败: {e}"))?;
         Ok(())
@@ -1307,7 +1316,13 @@ impl AgentState {
         // DeepSeek account already signed in through DeepSeek Harness. The
         // app's DSH_HOME is isolated, so point the credentials service at
         // the host DSH credential store when it holds an account grant.
-        if let Some(credentials) = self.account_credentials_path() {
+        if let Some(credentials) = config
+            .api_key
+            .trim()
+            .is_empty()
+            .then(|| self.account_credentials_path())
+            .flatten()
+        {
             let own_credentials = self.dsh_home.join(".credentials.yaml");
             if !same_file_path(&credentials, &own_credentials) {
                 patch.push_str(&format!(
@@ -1364,32 +1379,42 @@ impl AgentState {
                     patch.push_str("        args: []\n");
                 } else {
                     patch.push_str("        args:\n");
-                    for arg in &server.args {
-                        patch.push_str(&format!("          - {}\n", yaml_string(arg)));
+                    for index in 0..server.args.len() {
+                        patch.push_str(&format!(
+                            "          - !!js process.env.{}\n",
+                            settings::variable(server, "ARG", index)
+                        ));
                     }
                 }
                 if !server.env.is_empty() {
                     patch.push_str("        env:\n");
-                    for (key, value) in &server.env {
+                    for (index, key) in server.env.keys().enumerate() {
                         patch.push_str(&format!(
                             "          {}: {}\n",
                             yaml_string(key),
-                            yaml_string(value)
+                            format_args!(
+                                "!!js process.env.{}",
+                                settings::variable(server, "ENV", index)
+                            )
                         ));
                     }
                 }
             } else {
                 patch.push_str(&format!(
                     "        transport: streamable-http\n        url: {}\n        startupTimeoutMs: 15000\n",
-                    yaml_string(server.url.trim())
+                    if server.url.contains('?') { format!("!!js process.env.{}",settings::variable(server,"URL",0)) }
+                    else { yaml_string(server.url.trim()) }
                 ));
                 if !server.headers.is_empty() {
                     patch.push_str("        headers:\n");
-                    for (key, value) in &server.headers {
+                    for (index, key) in server.headers.keys().enumerate() {
                         patch.push_str(&format!(
                             "          {}: {}\n",
                             yaml_string(key),
-                            yaml_string(value)
+                            format_args!(
+                                "!!js process.env.{}",
+                                settings::variable(server, "HEADER", index)
+                            )
                         ));
                     }
                 }
@@ -1426,8 +1451,8 @@ impl AgentState {
         #[cfg(unix)]
         {
             /* Linux/macOS 没有 PowerShell：把默认的 terminal-pwsh 指到系统 bash，
-               并打开 persistent-bash，与 Windows 下 Git Bash 分支保持同一套写法。
-               `-l` 让子进程读到 /etc/profile，保证 PATH 与用户环境一致。 */
+            并打开 persistent-bash，与 Windows 下 Git Bash 分支保持同一套写法。
+            `-l` 让子进程读到 /etc/profile，保证 PATH 与用户环境一致。 */
             let bash = PathBuf::from("/bin/bash");
             if bash.is_file() {
                 patch.push_str(&format!(
@@ -1474,22 +1499,26 @@ impl AgentState {
         app: &tauri::AppHandle,
         workspace: PathBuf,
         resume_session: Option<String>,
+        scope: String,
+        run_id: String,
     ) -> Result<(), String> {
+        let generation = self.generation.load(Ordering::SeqCst);
         let _guard = self.start_lock.lock().await;
-        let same_workspace = self
-            .runtime
-            .lock()
-            .await
-            .as_ref()
-            .map(|runtime| runtime.workspace == workspace)
-            .unwrap_or(false);
-        if same_workspace {
-            return Ok(());
+        if self.chat.cancelled(&run_id) {
+            return Err("已取消".into());
         }
-        self.stop().await;
-
         let config = self.read_config()?;
         config.validate()?;
+        if Uuid::parse_str(&run_id).is_err() || tool_scope_id(&workspace, &config) != scope {
+            return Err("授权范围已改变，请重新确认工作区和模型".into());
+        }
+        if generation != self.generation.load(Ordering::SeqCst) || self.chat.cancelled(&run_id) {
+            return Err("已取消".into());
+        }
+        self.stop_runtime().await;
+        if !config.api_key.trim().is_empty() {
+            http::endpoint(&config.base_url)?;
+        }
         // No explicit API key: use the DeepSeek account route of the full
         // DSH bundle, which reads the signed-in account grant from the host
         // DSH credentials file (see `account_credentials_path`).
@@ -1512,6 +1541,7 @@ impl AgentState {
 
         let mut command = build_command(&dsh, PROFILE_NAME);
         prepend_python_path(&mut command, &dsh);
+        settings::bind_mcp(&mut command, &config);
         let tools_dir = self.ai_tools_dir();
         let mut system_prompt = config.effective_system_prompt().to_string();
         system_prompt.push_str(&format!(
@@ -1545,6 +1575,9 @@ impl AgentState {
             command.as_std_mut().creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
 
+        if generation != self.generation.load(Ordering::SeqCst) || self.chat.cancelled(&run_id) {
+            return Err("已取消".into());
+        }
         let mut child = command.spawn().map_err(|e| {
             format!(
                 "无法启动 DSH（{}）: {e}。可在 AI 设置中填写 dsh 可执行文件路径。",
@@ -1552,12 +1585,21 @@ impl AgentState {
             )
         })?;
 
+        #[cfg(windows)]
+        let job = match process_group::attach(&child) {
+            Ok(job) => Some(job),
+            Err(err) => {
+                // Some managed Windows environments do not permit nested jobs.
+                eprintln!("[agent] 无法跟踪子进程，改用进程停止信号: {err}");
+                None
+            }
+        };
         let stdin = child.stdin.take().ok_or("无法获取 DSH stdin")?;
         let stdout = child.stdout.take().ok_or("无法获取 DSH stdout")?;
         let stderr = child.stderr.take().ok_or("无法获取 DSH stderr")?;
 
         let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
-        let stderr_tail: StderrTail = Arc::new(Mutex::new(VecDeque::new()));
+        let stderr_tail: StderrTail = Arc::new(AtomicU64::new(0));
         let stdin = Arc::new(Mutex::new(stdin));
 
         let reader = tokio::spawn(read_stdout(
@@ -1567,10 +1609,14 @@ impl AgentState {
             stderr_tail.clone(),
             app.clone(),
             config.auto_approve,
+            run_id.clone(),
         ));
         let stderr_reader = tokio::spawn(read_stderr(stderr, stderr_tail));
 
         let runtime = Arc::new(AgentRuntime {
+            #[cfg(windows)]
+            job: std::sync::Mutex::new(job),
+            run_id: run_id.clone(),
             child: Mutex::new(child),
             stdin,
             pending,
@@ -1591,10 +1637,16 @@ impl AgentState {
         if !use_account_provider && !config.reasoning_effort.trim().is_empty() {
             init_params["reasoningEffort"] = json!(config.reasoning_effort.trim());
         }
+        // Make initialization cancellable too, including the first handshake.
+        *self.runtime.lock().await = Some(runtime.clone());
+        if generation != self.generation.load(Ordering::SeqCst) || self.chat.cancelled(&run_id) {
+            self.stop_runtime().await;
+            return Err("已取消".into());
+        }
         let init = runtime.request("initialize", init_params, 60).await;
 
         if let Err(err) = init {
-            runtime.stop().await;
+            self.stop_runtime().await;
             return Err(format!("DSH 初始化失败: {err}"));
         }
 
@@ -1612,7 +1664,7 @@ impl AgentState {
                 Ok(_) => {
                     let _ = app.emit(
                         "agent-event",
-                        json!({ "type": "session_resumed", "sessionId": session_id }),
+                        json!({ "type": "session_resumed", "runId":run_id, "sessionId": session_id }),
                     );
                 }
                 Err(err) => {
@@ -1621,6 +1673,7 @@ impl AgentState {
                         "agent-event",
                         json!({
                             "type": "resume_failed",
+                            "runId": run_id,
                             "sessionId": session_id,
                             "message": err,
                         }),
@@ -1629,12 +1682,40 @@ impl AgentState {
             }
         }
 
-        *self.runtime.lock().await = Some(runtime);
+        if generation != self.generation.load(Ordering::SeqCst) || self.chat.cancelled(&run_id) {
+            return Err("已取消".into());
+        }
         Ok(())
     }
 
+    async fn active_tool(
+        &self,
+        workspace: &Path,
+        run_id: &str,
+    ) -> Result<Arc<AgentRuntime>, String> {
+        let runtime = self
+            .runtime
+            .lock()
+            .await
+            .clone()
+            .ok_or("工作区助手未启动，请重新连接")?;
+        if run_id != runtime.run_id
+            || workspace != runtime.workspace
+            || runtime.reader.is_finished()
+        {
+            return Err("工作区助手已断开或工作区已切换，请重新确认".into());
+        }
+        Ok(runtime)
+    }
+
     async fn stop(&self) {
-        if let Some(runtime) = self.runtime.lock().await.take() {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.stop_runtime().await;
+    }
+
+    async fn stop_runtime(&self) {
+        let current = self.runtime.lock().await.take();
+        if let Some(runtime) = current {
             runtime.stop().await;
         }
     }
@@ -1647,6 +1728,7 @@ async fn read_stdout(
     stderr_tail: StderrTail,
     app: tauri::AppHandle,
     auto_approve: bool,
+    run_id: String,
 ) {
     let mut lines = BufReader::new(stdout).lines();
     loop {
@@ -1659,7 +1741,7 @@ async fn read_stdout(
                 let value: Value = match serde_json::from_str(line) {
                     Ok(value) => value,
                     Err(err) => {
-                        eprintln!("[dsh] 无法解析输出: {err}: {line}");
+                        eprintln!("[dsh] 无法解析消息，位置 {}", err.column());
                         continue;
                     }
                 };
@@ -1687,8 +1769,7 @@ async fn read_stdout(
                 }
 
                 let params = value.get("params").cloned().unwrap_or(Value::Null);
-                let request_id = rpc_id_value
-                    .or_else(|| params.get("requestId").and_then(rpc_id));
+                let request_id = rpc_id_value.or_else(|| params.get("requestId").and_then(rpc_id));
                 let payload = match method {
                     "session.event" => Some(json!({
                         "type": "event",
@@ -1759,7 +1840,8 @@ async fn read_stdout(
                     })),
                     _ => None,
                 };
-                if let Some(payload) = payload {
+                if let Some(mut payload) = payload {
+                    payload["runId"] = json!(run_id);
                     let _ = app.emit("agent-event", payload);
                 }
             }
@@ -1777,16 +1859,16 @@ async fn read_stdout(
     }
     drop(pending);
 
-    let tail = stderr_tail.lock().await;
-    let message = if tail.is_empty() {
-        "DSH 进程已退出".to_string()
+    let message = if stderr_tail.load(Ordering::Relaxed) == 0 {
+        "DSH 进程已退出"
     } else {
-        tail.iter().cloned().collect::<Vec<_>>().join("\n")
+        "DSH 进程异常结束，请检查模型、配置和助手安装状态"
     };
     let _ = app.emit(
         "agent-event",
         json!({
             "type": "exit",
+            "runId":run_id,
             "message": message,
         }),
     );
@@ -1795,12 +1877,8 @@ async fn read_stdout(
 async fn read_stderr(stderr: ChildStderr, stderr_tail: StderrTail) {
     let mut lines = BufReader::new(stderr).lines();
     while let Ok(Some(line)) = lines.next_line().await {
-        eprintln!("[dsh] {line}");
-        let mut tail = stderr_tail.lock().await;
-        if tail.len() >= 20 {
-            tail.pop_front();
-        }
-        tail.push_back(line);
+        // Do not echo sidecar diagnostics containing prompts or credentials.
+        stderr_tail.fetch_add(line.len() as u64, Ordering::Relaxed);
     }
 }
 
@@ -1820,9 +1898,7 @@ fn same_file_path(a: &Path, b: &Path) -> bool {
 
 fn credentials_have_account_grant(path: &Path) -> bool {
     std::fs::read_to_string(path)
-        .map(|text| {
-            text.contains("deepseek-account-platform/default:") && text.contains("token:")
-        })
+        .map(|text| text.contains("deepseek-account-platform/default:") && text.contains("token:"))
         .unwrap_or(false)
 }
 
@@ -1852,7 +1928,11 @@ fn build_command(dsh: &Path, profile: &str) -> tokio::process::Command {
         if extension == "cmd" || extension == "bat" {
             use std::os::windows::process::CommandExt;
 
-            let mut command = tokio::process::Command::new("cmd.exe");
+            let shell = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+                .join(r"System32\cmd.exe");
+            let mut command = tokio::process::Command::new(shell);
             command.arg("/d").arg("/s").arg("/c");
             // `Command::arg` would quote the embedded quotes again (cmd.exe then
             // sees \"...\" literally). Pass the pre-quoted command line verbatim.
@@ -1966,6 +2046,9 @@ fn resolve_dsh_path(config: &AgentConfig) -> Result<PathBuf, String> {
         &["dsh"]
     };
     for path in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        if !path.is_absolute() {
+            continue;
+        }
         for name in names {
             let candidate = path.join(name);
             if candidate.exists() {
@@ -1981,6 +2064,9 @@ fn resolve_dsh_path(config: &AgentConfig) -> Result<PathBuf, String> {
 }
 
 fn normalize_dsh_path(path: PathBuf) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err("请填写已安装的 DSH 的完整路径".into());
+    }
     if path.is_dir() {
         let names: &[&str] = if cfg!(windows) {
             &["dsh.cmd", "dsh.exe", "dsh"]
@@ -2045,10 +2131,17 @@ fn read_skill(skills_dir: &Path, name: &str) -> Result<SkillDetail, String> {
 }
 
 #[tauri::command]
-pub fn skill_list(state: State<'_, AgentState>) -> Result<Vec<SkillInfo>, String> {
+pub async fn skill_list(state: State<'_, AgentState>) -> Result<Vec<SkillInfo>, String> {
+    let dir = state.skills_dir.clone();
+    tokio::task::spawn_blocking(move || list_skills(&dir))
+        .await
+        .map_err(|_| "无法读取技能目录")?
+}
+
+fn list_skills(folder: &Path) -> Result<Vec<SkillInfo>, String> {
+    ensure_builtin_skills(folder)?;
     let mut out = Vec::new();
-    let entries =
-        std::fs::read_dir(&state.skills_dir).map_err(|e| format!("读取技能目录失败: {e}"))?;
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("读取技能目录失败: {e}"))?;
     for entry in entries.flatten() {
         if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             continue;
@@ -2057,7 +2150,7 @@ pub fn skill_list(state: State<'_, AgentState>) -> Result<Vec<SkillInfo>, String
         if !is_valid_skill_name(&name) {
             continue;
         }
-        if let Ok(detail) = read_skill(&state.skills_dir, &name) {
+        if let Ok(detail) = read_skill(folder, &name) {
             out.push(SkillInfo {
                 name: detail.name,
                 description: detail.description,
@@ -2104,7 +2197,8 @@ pub fn skill_save(
         yaml_string(&description),
         body.trim()
     );
-    std::fs::write(dir.join("SKILL.md"), text).map_err(|e| format!("保存技能失败: {e}"))?;
+    crate::document_io::atomic(&dir.join("SKILL.md"), text.as_bytes())
+        .map_err(|e| format!("保存技能失败: {e}"))?;
     read_skill(&state.skills_dir, &name)
 }
 
@@ -2140,6 +2234,9 @@ fn normalize_rel(from_rel: &str, target: &str) -> Option<String> {
         return None;
     }
     let target = target.replace('\\', "/");
+    if target.starts_with("//") || target.contains(':') || target.contains('?') {
+        return None;
+    }
     let mut parts: Vec<String> = if let Some(rest) = target.strip_prefix('/') {
         rest.split('/').map(|part| part.to_string()).collect()
     } else {
@@ -2208,40 +2305,47 @@ fn extract_links(source: &str) -> Vec<String> {
     links
 }
 
-fn collect_docs(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-    if depth > 12 || out.len() >= 500 {
-        return;
-    }
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return,
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') {
+fn collect_docs(root: &Path) -> Vec<PathBuf> {
+    let mut todo = vec![root.to_owned()];
+    let mut out = Vec::new();
+    while let Some(folder) = todo.pop() {
+        let Ok(children) = std::fs::read_dir(folder) else {
             continue;
-        }
-        if path.is_dir() {
-            if matches!(
-                name.as_str(),
-                "node_modules" | "target" | "dist" | "assets" | "vendor"
-            ) {
+        };
+        for item in children.flatten() {
+            let name = item.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') {
                 continue;
             }
-            collect_docs(&path, out, depth + 1);
-        } else if path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
-            .unwrap_or(false)
-        {
-            out.push(path);
-        }
-        if out.len() >= 500 {
-            return;
+            let Ok(meta) = item.metadata() else {
+                continue;
+            };
+            if crate::workspace_index::linked(&meta) {
+                continue;
+            }
+            let path = item.path();
+            if meta.is_dir() {
+                if !matches!(
+                    name.as_ref(),
+                    "node_modules" | "target" | "dist" | "assets" | "vendor"
+                ) {
+                    todo.push(path);
+                }
+            } else if meta.is_file()
+                && path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+                    })
+            {
+                out.push(path);
+            }
         }
     }
+    out.sort_unstable();
+    out
 }
 
 /// 围栏开启判定：返回 (围栏字符, 长度, 是否 `regmap` 数据块)。
@@ -2397,23 +2501,36 @@ fn regmap_name_on_line(line: &str) -> Option<String> {
     let rest = rest.strip_prefix('"')?;
     let end = rest.find('"')?;
     let name = &rest[..end];
-    if name.is_empty() || name.chars().any(|ch| ch.is_whitespace() || ch == '{' || ch == '}') {
+    if name.is_empty()
+        || name
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch == '{' || ch == '}')
+    {
         return None;
     }
     Some(name.to_string())
 }
 
-fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, String> {
+#[derive(Serialize)]
+struct SnapshotPage {
+    text: String,
+    total: usize,
+    offset: usize,
+    count: usize,
+}
+
+fn snapshot_page(workspace: &Path, max_docs: usize, offset: usize) -> Result<SnapshotPage, String> {
     if !workspace.is_dir() {
         return Err(format!("工作区不存在或不是目录: {}", workspace.display()));
     }
-    let mut files = Vec::new();
-    collect_docs(workspace, &mut files, 0);
-    files.sort();
-    files.truncate(max_docs.clamp(1, 300));
+    let files = collect_docs(workspace);
+    let total = files.len();
+    let take = max_docs.clamp(1, 300);
+    let offset = offset.min(total.saturating_sub(1) / take * take);
+    let count = take.min(total - offset);
 
     let mut docs: Vec<(String, String, Vec<String>, Vec<String>, Vec<String>)> = Vec::new();
-    for path in files {
+    for path in files.into_iter().skip(offset).take(count) {
         let rel = path
             .strip_prefix(workspace)
             .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -2478,9 +2595,10 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
                 .unwrap_or_default();
         }
         let mut links = Vec::new();
+        let mut seen = BTreeSet::new();
         for target in extract_links(&source) {
             if let Some(rel) = normalize_rel(&rel, &target) {
-                if !links.contains(&rel) {
+                if seen.insert(rel.clone()) {
                     links.push(rel);
                 }
             }
@@ -2509,7 +2627,14 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
 
     let mut out = String::new();
     out.push_str("# DigWriter 工作区快照\n\n");
-    out.push_str(&format!("根目录: {}\n", workspace.display()));
+    if total > count {
+        out.push_str(&format!(
+            "范围: 第 {}–{} 份，共 {} 份。关系仅统计本页文档。\n",
+            offset + 1,
+            offset + count,
+            total
+        ));
+    }
     out.push_str(&format!("文档数: {}\n\n", docs.len()));
     out.push_str("## 文档索引\n\n");
     for (index, (rel, title, headings, links, _)) in docs.iter().enumerate() {
@@ -2593,18 +2718,37 @@ fn workspace_snapshot(workspace: &Path, max_docs: usize) -> Result<String, Strin
             truncated.push(ch);
         }
         truncated.push_str("\n\n（快照过长，已截断；可减少工作区文档数量或使用更精确的提问。）\n");
-        return Ok(truncated);
+        out = truncated;
     }
-    Ok(out)
+    Ok(SnapshotPage {
+        text: out,
+        total,
+        offset,
+        count,
+    })
 }
 
 #[tauri::command]
-pub fn agent_workspace_context(
+pub async fn agent_workspace_context(
+    state: State<'_, crate::AppState>,
     workspace: String,
     max_docs: Option<usize>,
-) -> Result<String, String> {
-    let path = PathBuf::from(workspace.trim());
-    workspace_snapshot(&path, max_docs.unwrap_or(120))
+    offset: Option<usize>,
+) -> Result<Value, String> {
+    let path = workspace_of(&state)?;
+    if workspace != crate::display_path(&path) {
+        return Err("工作区已改变，请重新扫描".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        let page = snapshot_page(&path, max_docs.unwrap_or(120), offset.unwrap_or(0))?;
+        Ok(if offset.is_some() {
+            json!(page)
+        } else {
+            json!(page.text)
+        })
+    })
+    .await
+    .map_err(|_| "无法读取工作区资料")?
 }
 
 #[cfg(test)]
@@ -2638,6 +2782,8 @@ mod tests {
 
     fn test_state(root: &Path) -> AgentState {
         AgentState {
+            chat: chat::Controller::default(),
+            generation: AtomicU64::new(0),
             runtime: Mutex::new(None),
             start_lock: Mutex::new(()),
             config_path: root.join("agent-config.json"),
@@ -2668,11 +2814,34 @@ mod tests {
     }
 
     #[test]
+    fn assistant_page_is_rootless_and_not_limited_to_first_files() {
+        let root = std::env::temp_dir().join(format!("dw-docs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        for i in 0..4 {
+            std::fs::write(
+                root.join(format!("{i}.md")),
+                format!("# Chapter {i}\n[other](C:/Outside/example.md)"),
+            )
+            .unwrap();
+        }
+        let page = snapshot_page(&root, 2, 2).unwrap();
+        assert_eq!((page.offset, page.count, page.total), (2, 2, 4));
+        assert!(page.text.contains("Chapter 3"));
+        assert!(!page.text.contains("Chapter 0"));
+        assert!(!page.text.contains("Outside"));
+        assert!(!page.text.contains(&root.to_string_lossy().to_string()));
+        for i in 0..4 {
+            std::fs::remove_file(root.join(format!("{i}.md"))).unwrap();
+        }
+        std::fs::remove_dir(&root).unwrap();
+    }
+
+    #[test]
     fn workspace_snapshot_finds_links_and_backlinks() {
         let root = temp_root("workspace-snapshot");
         std::fs::write(root.join("a.md"), "# A\n\n见 [B](b.md)。\n").unwrap();
         std::fs::write(root.join("b.md"), "# B\n\n## Details\n\n[back](a.md)\n").unwrap();
-        let snapshot = workspace_snapshot(&root, 20).unwrap();
+        let snapshot = snapshot_page(&root, 20, 0).unwrap().text;
         assert!(snapshot.contains("文档数: 2"));
         assert!(snapshot.contains("a.md -> b.md"));
         assert!(snapshot.contains("b.md -> a.md"));
@@ -2708,7 +2877,7 @@ mod tests {
         );
         std::fs::write(root.join("a.md"), a).unwrap();
         std::fs::write(root.join("b.md"), "# B\n\n没有锚点的文档。\n").unwrap();
-        let snapshot = workspace_snapshot(&root, 20).unwrap();
+        let snapshot = snapshot_page(&root, 20, 0).unwrap().text;
         assert!(snapshot.contains("## 可引用锚点"));
         let section = snapshot
             .split("## 可引用锚点")
@@ -2792,6 +2961,7 @@ mod tests {
                 name: "amd-doc-search".to_string(),
                 transport: "streamable-http".to_string(),
                 url: "https://ross.amd.com/mcp/doc-search".to_string(),
+                headers: BTreeMap::from([("Authorization".into(), "lab-mcp-header".into())]),
                 ..McpServerConfig::default()
             }],
             ..AgentConfig::default()
@@ -2814,12 +2984,19 @@ mod tests {
         assert!(patch.contains("dsh-mcp-client"));
         assert!(patch.contains("serverName"));
         assert!(patch.contains("amd-doc-search"));
+        assert!(patch.contains("!!js process.env.DW_MCP_"));
+        assert!(!patch.contains("lab-mcp-header"));
         assert!(patch.contains("includeDefaultRoots: false"));
         assert!(patch.contains("read: true"));
         assert!(patch.contains("applyPatch: true"));
         assert!(patch.contains("reasoningEfforts:"));
         assert!(patch.contains("max: max"));
-        for name in [MARKDOWN_SKILL_NAME, OPERATIONS_SKILL_NAME, PDF_SKILL_NAME, MEDIA_SKILL_NAME] {
+        for name in [
+            MARKDOWN_SKILL_NAME,
+            OPERATIONS_SKILL_NAME,
+            PDF_SKILL_NAME,
+            MEDIA_SKILL_NAME,
+        ] {
             assert!(state.skills_dir.join(name).join("SKILL.md").is_file());
         }
         #[cfg(windows)]
@@ -2880,16 +3057,15 @@ mod tests {
 }
 
 fn workspace_of(state: &State<'_, crate::AppState>) -> Result<PathBuf, String> {
-    state
-        .workspace
-        .lock()
-        .map(|path| path.clone())
-        .map_err(|_| "工作区状态锁定失败".to_string())
+    crate::canonical_workspace(state).map(|root| PathBuf::from(crate::display_path(&root)))
 }
 
 #[tauri::command]
-pub fn agent_config_get(state: State<'_, AgentState>) -> Result<AgentConfig, String> {
-    state.read_config()
+pub async fn agent_config_get(state: State<'_, AgentState>) -> Result<AgentConfig, String> {
+    let path = state.config_path.clone();
+    tokio::task::spawn_blocking(move || settings::read(&path).map(settings::masked))
+        .await
+        .map_err(|_| "无法读取模型配置")?
 }
 
 #[tauri::command]
@@ -2898,9 +3074,41 @@ pub async fn agent_config_set(
     config: AgentConfig,
 ) -> Result<AgentConfig, String> {
     config.validate()?;
+    state.chat.stop(None);
     state.stop().await;
-    state.write_config(&config)?;
-    Ok(config)
+    let path = state.config_path.clone();
+    tokio::task::spawn_blocking(move || settings::write(&path, config))
+        .await
+        .map_err(|_| "无法保存模型配置")?
+}
+
+fn tool_scope_id(workspace: &Path, config: &AgentConfig) -> String {
+    use sha2::{Digest, Sha256};
+    let visible = settings::masked(config.clone());
+    let descriptor = json!([workspace.to_string_lossy(), visible]);
+    format!("{:x}", Sha256::digest(descriptor.to_string().as_bytes()))
+}
+
+#[tauri::command]
+pub async fn agent_tool_scope(
+    state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
+) -> Result<Value, String> {
+    let folder = workspace_of(&workspace)?;
+    let config = state.read_config()?;
+    let account = config.api_key.trim().is_empty();
+    let tools = config
+        .mcp_servers
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| s.name.clone())
+        .collect::<Vec<_>>();
+    Ok(json!({
+        "scope":tool_scope_id(&folder,&config),"workspace":folder.to_string_lossy(),
+        "autoApprove":config.auto_approve,"servers":tools,
+        "service":if account{"DeepSeek · DSH 登录账户"}else{&config.base_url},
+        "model":if account{"deepseek-flash"}else{&config.model_id}
+    }))
 }
 
 #[tauri::command]
@@ -2909,15 +3117,45 @@ pub async fn agent_start(
     state: State<'_, AgentState>,
     workspace: State<'_, crate::AppState>,
     resume_session: Option<String>,
+    scope: String,
+    run_id: String,
 ) -> Result<(), String> {
     state
-        .ensure_started(&app, workspace_of(&workspace)?, resume_session)
+        .ensure_started(
+            &app,
+            workspace_of(&workspace)?,
+            resume_session,
+            scope,
+            run_id,
+        )
         .await
 }
 
 #[tauri::command]
-pub async fn agent_stop(state: State<'_, AgentState>) -> Result<(), String> {
-    state.stop().await;
+pub async fn agent_stop(
+    state: State<'_, AgentState>,
+    request_id: Option<String>,
+    run_id: Option<String>,
+) -> Result<(), String> {
+    if let Some(run) = run_id {
+        state.chat.remember_stop(&run);
+        let current = {
+            let mut slot = state.runtime.lock().await;
+            if slot.as_ref().is_some_and(|r| r.run_id == run) {
+                slot.take()
+            } else {
+                None
+            }
+        };
+        if let Some(runtime) = current {
+            runtime.stop().await;
+        }
+    } else {
+        state.chat.stop(request_id.as_deref());
+        if request_id.is_none() {
+            state.stop().await;
+        }
+    }
     Ok(())
 }
 
@@ -2929,14 +3167,29 @@ pub async fn agent_prompt(
     session_id: String,
     text: String,
     time_zone: Option<String>,
+    chat: Option<chat::Options>,
+    run_id: Option<String>,
 ) -> Result<Value, String> {
     if text.trim().is_empty() {
         return Err("消息内容为空".to_string());
     }
-    state
-        .ensure_started(&app, workspace_of(&workspace)?, None)
+    if let Some(options) = chat {
+        return chat::run(
+            app,
+            &state,
+            workspace_of(&workspace)?,
+            session_id,
+            text,
+            options,
+        )
+        .await;
+    }
+    let runtime = state
+        .active_tool(
+            &workspace_of(&workspace)?,
+            run_id.as_deref().ok_or("请先确认工作区助手权限")?,
+        )
         .await?;
-    let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     if text.trim_start().starts_with('/') {
         // Native DSH commands (/compact, /goal, ...) are only dispatched by
         // session/query; its params are an exact two-key object.
@@ -2964,13 +3217,15 @@ pub fn agent_new_session() -> String {
 }
 
 #[tauri::command]
-pub fn agent_session_list(state: State<'_, AgentState>) -> Vec<SessionInfo> {
-    state.list_sessions()
+pub async fn agent_session_list(app: tauri::AppHandle) -> Result<Vec<SessionInfo>, String> {
+    tokio::task::spawn_blocking(move || app.state::<AgentState>().list_sessions())
+        .await
+        .map_err(|_| "无法读取工作区助手会话".into())
 }
 
 #[tauri::command]
 pub async fn agent_session_resume(
-    app: tauri::AppHandle,
+    run_id: String,
     state: State<'_, AgentState>,
     workspace: State<'_, crate::AppState>,
     session_id: String,
@@ -2978,10 +3233,9 @@ pub async fn agent_session_resume(
     if session_id.trim().is_empty() {
         return Err("会话 ID 为空".to_string());
     }
-    state
-        .ensure_started(&app, workspace_of(&workspace)?, None)
+    let runtime = state
+        .active_tool(&workspace_of(&workspace)?, &run_id)
         .await?;
-    let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
     runtime
         .request("session/resume", json!({ "sessionId": session_id }), 60)
         .await?;
@@ -3008,11 +3262,15 @@ pub fn agent_session_rename(
 #[tauri::command]
 pub async fn agent_approve(
     state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
+    run_id: String,
     request_id: String,
     allowed: bool,
 ) -> Result<(), String> {
     let id = parse_rpc_id(&request_id)?;
-    let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
+    let runtime = state
+        .active_tool(&workspace_of(&workspace)?, &run_id)
+        .await?;
     runtime
         .respond(
             id,
@@ -3024,12 +3282,16 @@ pub async fn agent_approve(
 #[tauri::command]
 pub async fn agent_answer(
     state: State<'_, AgentState>,
+    workspace: State<'_, crate::AppState>,
+    run_id: String,
     request_id: String,
     answers: Vec<Value>,
     cancelled: Option<bool>,
 ) -> Result<(), String> {
     let id = parse_rpc_id(&request_id)?;
-    let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
+    let runtime = state
+        .active_tool(&workspace_of(&workspace)?, &run_id)
+        .await?;
     let result = if cancelled.unwrap_or(false) {
         json!({ "cancelled": true })
     } else {
