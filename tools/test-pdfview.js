@@ -33,12 +33,14 @@ let passed = 0;
 let failed = 0;
 function check(name, fn) { cases.push({ name: name, fn: fn }); }
 
-function makeViewport(scale) {
+function makeViewport(scale, w, h) {
+  const pw = w || PAGE_W;
+  const ph = h || PAGE_H;
   return {
-    width: PAGE_W * scale,
-    height: PAGE_H * scale,
+    width: pw * scale,
+    height: ph * scale,
     scale: scale,
-    convertToViewportPoint: function (x, y) { return [x * scale, (PAGE_H - y) * scale]; },
+    convertToViewportPoint: function (x, y) { return [x * scale, (ph - y) * scale]; },
     convertToViewportRectangle: function (rect) {
       var a = this.convertToViewportPoint(rect[0], rect[1]);
       var b = this.convertToViewportPoint(rect[2], rect[3]);
@@ -118,9 +120,11 @@ function harness(options) {
 
   const pageNumbers = [];
   for (let n = 1; n <= numPages; n += 1) pageNumbers.push(n);
+  const pageSizes = options.pageSizes || {};
   const pages = pageNumbers.map(function (n) {
+    const size = pageSizes[n] || { width: PAGE_W, height: PAGE_H };
     return {
-      getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1); },
+      getViewport: function (opts) { return makeViewport((opts && opts.scale) || 1, size.width, size.height); },
       getAnnotations: function () { return Promise.resolve((options.annotations && options.annotations[n]) || annotations[n] || []); },
       render: function (params) {
         renderCalls.push(n);
@@ -1050,6 +1054,81 @@ check('跳转目标高亮框：命中标题行并框选，滚动/滚轮/按下/�
   assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '换页后高亮框应消失');
   h.inst.destroy();
   assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null);
+});
+
+/* ---- 18. 大尺寸原理图 PDF 的跳转定位 ---- */
+check('大尺寸原理图 PDF：FitR 按目标矩形放大并居中框选，巨幅页 Fit 不缩到 100% 以下，FitV 横向定位', async function () {
+  const h = harness({
+    numPages: 2,
+    pageSizes: {
+      1: { width: PAGE_W, height: PAGE_H },
+      2: { width: 3000, height: 2000 }
+    }
+  });
+  await h.settle();
+
+  /* 原理图第 2 页 3000×2000：链接指向 FitR 目标矩形（PDF 用户空间，左下原点）：
+     left=1200, bottom=1300, right=1500, top=1500 → 显示坐标 (1200, 500) 300×200 */
+  const dest = [{ num: 2, gen: 0 }, { name: 'FitR', left: 1200, top: 1500, width: 300, height: 200 }];
+  assert.strictEqual(await h.inst.goToDestination(dest), true);
+  await h.settle();
+
+  const rectFit = Math.min(CLIENT_W * 0.8 / 300, CLIENT_H * 0.8 / 200);
+  assert.ok(Math.abs(h.inst.getScale() - rectFit) < 0.002,
+    'FitR 目标应放大到矩形适配比例，实际 ' + h.inst.getScale());
+  assert.strictEqual(zoomText(h), Math.round(rectFit * 100) + '%');
+
+  /* 目标矩形中心 (1350, 显示 y=600) 应落在视口正中央 */
+  const landedY = h.inst.getPage() === 2 && pageEl(h, 2)
+    ? h.scroller.scrollTop
+    : 0;
+  const pageTop2 = parseFloat(pageEl(h, 2).style.top);
+  const landedTargetY = pageTop2 + 600 * rectFit - landedY;
+  const landedTargetX = 1350 * rectFit - h.scroller.scrollLeft;
+  assert.ok(Math.abs(landedTargetY - CLIENT_H / 2) <= 2,
+    'FitR 目标矩形中心应垂直居中，落点偏移 ' + (landedTargetY - CLIENT_H / 2).toFixed(1) + 'px');
+  assert.ok(Math.abs(landedTargetX - CLIENT_W / 2) <= 2,
+    'FitR 目标矩形中心应水平居中，落点偏移 ' + (landedTargetX - CLIENT_W / 2).toFixed(1) + 'px');
+
+  /* 高亮框应按 FitR 矩形而不是文本行兜底框来绘制 */
+  const frame = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(frame, 'FitR 跳转后应显示矩形高亮框');
+  assert.ok(Math.abs(parseFloat(frame.style.width) - (300 * rectFit + 20)) <= 2,
+    'FitR 高亮框宽度应覆盖目标矩形，实际 ' + frame.style.width + ' / ' + (300 * rectFit + 20));
+  assert.ok(Math.abs(parseFloat(frame.style.height) - (200 * rectFit + 16)) <= 2,
+    'FitR 高亮框高度应覆盖目标矩形，实际 ' + frame.style.height + ' / ' + (200 * rectFit + 16));
+  assert.ok(Math.abs(parseFloat(frame.style.left) - (1200 * rectFit - 10)) <= 2,
+    'FitR 高亮框左边应对齐目标矩形，实际 ' + frame.style.left);
+  assert.ok(Math.abs(parseFloat(frame.style.top) - (pageTop2 + 500 * rectFit - 8)) <= 2,
+    'FitR 高亮框上边应对齐目标矩形，实际 ' + frame.style.top);
+
+  /* FitV：只按 left 做横向居中，纵向回到页顶（且当前已有更大缩放时不缩回） */
+  assert.strictEqual(await h.inst.goToDestination([{ num: 2, gen: 0 }, { name: 'FitV', left: 450 }]), true);
+  await h.settle();
+  const expectedLeft = Math.round(450 * h.inst.getScale() - CLIENT_W / 2);
+  assert.ok(Math.abs(h.scroller.scrollLeft - expectedLeft) <= 2,
+    'FitV 应把 left 坐标放到视口水平中央，实际 ' + h.scroller.scrollLeft + ' 期望 ' + expectedLeft);
+
+  /* 巨幅稿在低缩放（如 <100%）下点 Fit 跳转：聚焦缩放至少 100%，避免整页缩成看不清的小图 */
+  const h2 = harness({
+    numPages: 2,
+    pageSizes: {
+      1: { width: PAGE_W, height: PAGE_H },
+      2: { width: 3000, height: 2000 }
+    }
+  });
+  await h2.settle();
+  h2.fireWheel(pageEl(h2, 1), { deltaY: 500, ctrlKey: true, clientX: 400, clientY: 300 });
+  await h2.settle();
+  assert.ok(h2.inst.getScale() < 1, '先缩到 100% 以下以验证下限，实际 ' + h2.inst.getScale());
+  assert.strictEqual(await h2.inst.goToDestination([{ num: 2, gen: 0 }, { name: 'Fit' }]), true);
+  await h2.settle();
+  assert.ok(Math.abs(h2.inst.getScale() - 1) < 0.002,
+    '巨幅页跳转应至少放大到 100%，实际 ' + h2.inst.getScale());
+  assert.strictEqual(zoomText(h2), '100%');
+  h2.inst.destroy();
+
+  h.inst.destroy();
 });
 
 /* ---- 收尾 ---- */

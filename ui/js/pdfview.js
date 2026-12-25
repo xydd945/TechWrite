@@ -45,6 +45,12 @@ window.SF.pdf = (function () {
   /* 内部跳转的聚焦倍率：跳到页内目标后，在“适应宽度”基础上再放大 50%，
      并把落点放到视口中央，避免小字目标停在左上角难以看清。 */
   var FOCUS_ZOOM_FACTOR = 1.5;
+  /* 巨幅原理图/工程图 PDF 适应宽度后可能只剩十几%：聚焦时至少放到 100%，
+      保证落点附近足以辨认；FitR（带目标矩形）再按目标矩形适配放大，
+      并设一个实用上限，避免极小目标把缩放推到离谱倍率。 */
+  var FOCUS_MIN_SCALE = 1;
+  var FOCUS_RECT_FILL = 0.8;
+  var FOCUS_RECT_MAX_SCALE = 8;
   /* 单页位图（canvas 后备存储）上限：极端放大时按 CSS 拉伸显示已有位图，
      限制显存/内存占用与绘制耗时，避免大尺寸 canvas 卡死。 */
   var MAX_CANVAS_DIM = 4096;
@@ -751,7 +757,28 @@ window.SF.pdf = (function () {
       if (Math.abs(w - jumpFrame.w) > 1 || Math.abs(h - jumpFrame.h) > 1) cancelJumpFocus();
     }
 
+    function jumpTargetOffsetRect(st, offset) {
+      if (!offset || !offset.rect) return null;
+      var baseW = baseWidthOf(st);
+      var baseH = baseHeightOf(st);
+      var rx = Number(offset.rect.left);
+      var ry = Number(offset.rect.top);
+      var rw = Number(offset.rect.width);
+      var rh = Number(offset.rect.height);
+      if (!isFinite(rx) || !isFinite(ry) || !(rw > 0) || !(rh > 0)) return null;
+      var x = clamp(rx, 0, Math.max(0, baseW - 4));
+      var y = clamp(ry, 0, Math.max(0, baseH - 4));
+      return {
+        x: x,
+        y: y,
+        w: clamp(rw, 4, Math.max(4, baseW - x)),
+        h: clamp(rh, 4, Math.max(4, baseH - y))
+      };
+    }
+
     function jumpTargetFallbackRect(st, offset) {
+      var area = jumpTargetOffsetRect(st, offset);
+      if (area) return area;
       var baseW = baseWidthOf(st);
       var baseH = baseHeightOf(st);
       if (offset && offset.hasTop) {
@@ -884,10 +911,12 @@ window.SF.pdf = (function () {
         h: scroller.clientHeight || 0
       };
       jumpFrame = focus;
+      var fixed = jumpTargetOffsetRect(st, offset);
       var cached = st.textContent;
-      var rect = cached ? jumpTargetTextRect(st, offset, cached) : null;
+      var rect = fixed || (cached ? jumpTargetTextRect(st, offset, cached) : null);
       renderJumpFrame(focus, pageIndex, rect || jumpTargetFallbackRect(st, offset));
-      if (cached) return;
+      /* FitR 的矩形本身就是要框选的目标区域，不再按文本行收窄；其余目标等文本层就绪后收紧。 */
+      if (fixed || cached) return;
       getPageText(st).then(function (text) {
         if (jumpFrame !== focus || state.destroyed) return;
         var better = jumpTargetTextRect(st, offset, text);
@@ -945,6 +974,8 @@ window.SF.pdf = (function () {
       var name = mode && typeof mode === 'object' ? mode.name : mode;
       var left = null;
       var top = null;
+      var rectW = null;
+      var rectH = null;
       /* pdf.js 从 worker 结构化克隆过来的显式目标形如 [{num,gen}, {name:'XYZ'}, left, top, zoom]：
          view 名是只带 name 属性的 Name 对象，坐标在数组后续位置；
          也有已解析成 {name,left,top} 的对象形态。两种都兼容。 */
@@ -954,9 +985,25 @@ window.SF.pdf = (function () {
         top = objMode && mode.top != null ? mode.top : arr[3];
       } else if (name === 'FitH' || name === 'FitBH') {
         top = objMode && mode.top != null ? mode.top : arr[2];
+      } else if (name === 'FitV' || name === 'FitBV') {
+        left = objMode && mode.left != null ? mode.left : arr[2];
       } else if (name === 'FitR') {
         left = objMode && mode.left != null ? mode.left : arr[2];
         top = objMode && mode.top != null ? mode.top : arr[5];
+        if (objMode) {
+          if (mode.width != null) rectW = Number(mode.width);
+          if (mode.height != null) rectH = Number(mode.height);
+        } else {
+          /* 旧式数组：[页引用, 'FitR', left, bottom, right, top]（PDF 用户空间 y 向上）。 */
+          var rl = Number(arr[2]);
+          var rb = Number(arr[3]);
+          var rr = Number(arr[4]);
+          var rt = Number(arr[5]);
+          if (isFinite(rl) && isFinite(rb) && isFinite(rr) && isFinite(rt)) {
+            rectW = rr - rl;
+            rectH = rt - rb;
+          }
+        }
       }
       /* Fit / FitB 没有坐标参数：滚到该页顶部即可。null 坐标（如 XYZ 的 left/top 缺省）同样不参与定位。 */
       var hasLeft = left != null && isFinite(Number(left));
@@ -964,6 +1011,17 @@ window.SF.pdf = (function () {
       var point = null;
       if (hasLeft || hasTop) {
         point = viewport.convertToViewportPoint(hasLeft ? Number(left) : 0, hasTop ? Number(top) : 0);
+      }
+      var rect = null;
+      if (name === 'FitR' && hasLeft && hasTop && point &&
+        rectW != null && rectH != null && isFinite(rectW) && isFinite(rectH) && rectW > 0 && rectH > 0) {
+        var vscale = Number(viewport.scale) || 1;
+        rect = {
+          left: point[0],
+          top: point[1],
+          width: rectW * vscale,
+          height: rectH * vscale
+        };
       }
       var zoom = null;
       if (name === 'XYZ') {
@@ -975,17 +1033,33 @@ window.SF.pdf = (function () {
         top: hasTop && point ? point[1] : 0,
         hasLeft: hasLeft,
         hasTop: hasTop,
+        rect: rect,
         zoom: zoom
       };
     }
 
-    /* 跳转聚焦比例：至少放大到适应宽度的 1.5 倍；目标自带更大的 zoom（XYZ）时优先采用；
+    /* 跳转聚焦比例：至少放大到适应宽度的 1.5 倍，巨幅页面至少 100%（保证可读）；
+       FitR 带目标矩形时按矩形适配放大；目标自带更大的 zoom（XYZ）时优先采用；
        当前已经比这些比例更大时不缩回去。 */
-    function focusScaleFor(pageIndex, destZoom) {
+    function focusScaleFor(pageIndex, offset) {
+      var destZoom = offset && offset.zoom;
+      var rect = offset && offset.rect;
       var baseW = baseWidthOf(state.pageStates[pageIndex]) || 612;
       var width = scroller.clientWidth || 0;
       var fit = width > 0 ? Math.max(120, width - PDF_GUTTER) / baseW : state.scale;
-      var want = fit * FOCUS_ZOOM_FACTOR;
+      var want = Math.max(fit * FOCUS_ZOOM_FACTOR, FOCUS_MIN_SCALE);
+      if (rect && rect.width > 0 && rect.height > 0) {
+        var viewW = width || 0;
+        var viewH = scroller.clientHeight || 0;
+        if (viewW > 0 && viewH > 0) {
+          var rectFit = Math.min(
+            viewW * FOCUS_RECT_FILL / rect.width,
+            viewH * FOCUS_RECT_FILL / rect.height
+          );
+          rectFit = clamp(rectFit, MIN_SCALE, Math.min(MAX_SCALE, FOCUS_RECT_MAX_SCALE));
+          if (rectFit > want) want = rectFit;
+        }
+      }
       if (destZoom && isFinite(destZoom) && destZoom > 0) want = Math.max(want, destZoom);
       return clamp(Math.max(state.scale, want), MIN_SCALE, MAX_SCALE);
     }
@@ -1012,23 +1086,32 @@ window.SF.pdf = (function () {
           return destinationViewport(pageIndex).then(function (baseViewport) {
             if (state.destroyed || !state.pageStates[pageIndex]) return false;
             var offset = destinationScrollOffset(arr, baseViewport);
-            var scaleChanged = Math.abs(focusScaleFor(pageIndex, offset.zoom) - state.scale) >= 0.0005;
+            var targetScale = focusScaleFor(pageIndex, offset);
+            var scaleChanged = Math.abs(targetScale - state.scale) >= 0.0005;
             if (scaleChanged) {
               /* 先记录跳转前视图（旧缩放/滚动），再放大并聚焦目标。 */
               state.fitMode = false;
               pushHistory('nav');
-              applyScale(focusScaleFor(pageIndex, offset.zoom));
+              applyScale(targetScale);
             }
             /* 有落点坐标时把落点放到视口中央；Fit/FitB 没有坐标，仍从页顶开始。
-               靠近文档边缘时只能 clamp 到可滚动范围。 */
-            var targetTop = offset.hasTop
-              ? Math.round(pageTop(pageIndex) + offset.top * state.scale - scroller.clientHeight / 2)
+               FitR 带矩形时把矩形中心放到视口中央；靠近文档边缘时只能 clamp 到可滚动范围。 */
+            var focusLeft = offset.hasLeft ? offset.left : null;
+            var focusTop = offset.hasTop ? offset.top : null;
+            if (offset.rect) {
+              focusLeft = offset.rect.left + offset.rect.width / 2;
+              focusTop = offset.rect.top + offset.rect.height / 2;
+            }
+            var hasFocusTop = focusTop != null && isFinite(Number(focusTop));
+            var hasFocusLeft = focusLeft != null && isFinite(Number(focusLeft));
+            var targetTop = hasFocusTop
+              ? Math.round(pageTop(pageIndex) + focusTop * state.scale - scroller.clientHeight / 2)
               : Math.round(pageTop(pageIndex) - 8);
             targetTop = clamp(targetTop, 0, maxScrollTop());
             var targetLeft = null;
-            if (offset.hasLeft) {
+            if (hasFocusLeft) {
               targetLeft = clamp(
-                Math.round(pageLeft(pageIndex) + offset.left * state.scale - scroller.clientWidth / 2),
+                Math.round(pageLeft(pageIndex) + focusLeft * state.scale - scroller.clientWidth / 2),
                 0,
                 maxScrollLeft()
               );

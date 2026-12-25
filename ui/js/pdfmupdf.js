@@ -150,8 +150,11 @@
     }
 
     /* MuPDF 的 LinkDest（0-based 页、左上角原点 y 向下）→ pdf.js 风格的 dest 数组：
-       [pageIndex, { name: 'XYZ'|'FitH'|..., left: x, top: h - y }]。
-       pdfview.js 的 destinationScrollOffset 按 PDF 用户空间（y 向上）处理这些坐标。 */
+       [pageIndex, { name: 'XYZ'|'FitH'|'FitR'|..., left: x, top: h - y }]。
+       这里的 x/y/width/height 已经处于显示页坐标系（CropBox 归一化并应用 Rotate），
+       width/height 只在 FitR 时给出，表示目标矩形尺寸（单位同 PDF 用户空间 1:1）。
+       pdfview.js 的 destinationScrollOffset 按 PDF 用户空间（y 向上）处理这些坐标，
+       同时保留 FitR 的矩形尺寸以便按目标区域居中并放大。 */
     function destArrayFromLinkDest(dest) {
       if (!dest || typeof dest.page !== 'number' || dest.page < 0 || dest.page >= numPages) return null;
       var pageIndex = dest.page;
@@ -164,9 +167,13 @@
         if (isFinite(dest.zoom) && dest.zoom > 0) mode.zoom = dest.zoom;
       } else if (type === 'FitH' || type === 'FitBH') {
         if (isFinite(dest.y)) mode.top = h - dest.y;
+      } else if (type === 'FitV' || type === 'FitBV') {
+        if (isFinite(dest.x)) mode.left = dest.x;
       } else if (type === 'FitR') {
         if (isFinite(dest.x)) mode.left = dest.x;
         if (isFinite(dest.y)) mode.top = h - dest.y;
+        if (isFinite(dest.width) && dest.width > 0) mode.width = dest.width;
+        if (isFinite(dest.height) && dest.height > 0) mode.height = dest.height;
       }
       return [pageIndex, mode];
     }
