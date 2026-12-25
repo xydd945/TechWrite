@@ -176,6 +176,99 @@
     });
     await sleep(500);
   }
+  async function pdfLife() {
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const path=name=>cfg.root+'\\'+name+'.pdf';
+    const get=name=>SF.bench.findTab(path(name))?.viewerLayer?.__viewer;
+    const visual=async name=>{
+      await open(name+'.pdf');
+      await wait(()=>get(name)?.el.querySelector('.pdfv-canvas')?.width>20,'paint '+name);
+      check(get(name)===SF.bench.viewer && get(name).stats().worker,'active binding '+name);
+    };
+    await visual('Routing');
+    const view=get('Routing');
+    await wait(()=>view.el.querySelector('.textLayer'),'text layer');
+    const text=view.el.querySelector('.textLayer');
+    view.el.querySelector('.pdfv-btn[title="放大"]').click();
+    await sleep(380);
+    check(text.isConnected && text===view.el.querySelector('.textLayer'),'zoom retains selection surface');
+    let latest, events=[];
+    view.onResultsChanged=r=>{latest=r;events.push([r.query,r.count,r.scanned]);};
+    view.search('D76800',{});
+    view.search('ADC_CLK|SPI_MOSI',{regex:true});
+    await time('pdf.searchFull',()=>wait(()=>latest && !latest.pending,'full query',60000));
+    check(latest.count===30720 && !latest.error,'all 30720 matches');
+    check(events.length>=2 && events.every(v=>v[0]==='ADC_CLK|SPI_MOSI'),'progress, stale query cancelled');
+    latest=null;
+    await time('pdf.searchWarm',async()=>{
+      view.search('D76800',{wholeWord:true});
+      await wait(()=>latest && !latest.pending,'last page query');
+      await wait(()=>view.el.querySelector('[data-page="128"] .pdf-hit.current'),'last page highlight');
+    });
+    check(latest.count===1 && view.getPage()===128,'jump to evicted geometry');
+    const scale=view.getScale();
+    await checkpoint('full-index');
+    view.clear();
+    await visual('IO');
+    check(view.stats().paused,'hidden viewer suspended');
+    await visual('Routing');
+    check(view===get('Routing')&&view.getPage()===128 && view.getScale()===scale,'warm tab restored');
+    for (const name of ['Power','Atlas','IO','Analog']) await visual(name);
+    const large=get('Analog');
+    await wait(()=>SF.pdfWorkers.stats().queue===0,'size discovery');
+    large.goToPage(320);
+    await wait(()=>large.el.querySelector('[data-page="320"] .pdfv-canvas'),'last sheet');
+    check(large.stats().mounted<=5 && large.getPage()===320,'lazy shells across 320 pages');
+    check(!get('Routing') && SF.pdfWorkers.stats().documents===4,'LRU evicts background engines');
+    await visual('Routing');
+    const cold=get('Routing');
+    await wait(()=>cold.getPage()===128,'cold restore');
+    check(cold!==view && cold.getScale()===scale && cold.canGoBack(),'cold page, scale, history restored');
+    check(SF.pdfWorkers.stats().workers<=2,'bounded worker count');
+    await checkpoint('five-open');
+    await SF.bench.closeAllTabs();
+    check(!SF.pdfWorkers.stats().documents && !SF.pdfWorkers.stats().workers && !$('.pdf-viewer'),'final release');
+    await measure('collect');
+    await checkpoint('closed-gc');
+  }
+  async function pdfParity() {
+    const url=SF.api.convertFileSrc(cfg.root+'\\Routing.pdf');
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const engine=SF.pdfMuPdf;
+    const jobs=[engine.openLocal({url}),engine.open({url})];
+    try {
+      const [a,b]=await Promise.all(jobs.map(t=>t.promise));
+      check(b.worker===true && a.numPages===b.numPages,'worker document');
+      out.docBytes=b.byteLength;
+      const compare=async (name,run)=> {
+        const [left,right]=await Promise.all([run(a),run(b)]);
+        check(JSON.stringify(left)===JSON.stringify(right),name);
+      };
+      await compare('outline',doc=>doc.getOutline());
+      await compare('mixed page sizes',async doc=>(await doc.getPageSizes()).map(s=>[s?.width,s?.height]));
+      for(const n of [1,64,128]){
+        const pages=await Promise.all([a.getPage(n),b.getPage(n)]);
+        await compare('text and glyph positions '+n,async doc=>(await doc.getPage(n)).getTextContent());
+        await compare('annotations '+n,async doc=>(await doc.getPage(n)).getAnnotations());
+        for(const region of [null,{x:143.25,y:90,width:141.5,height:86.5}]) {
+          const images=await Promise.all(pages.map(async page=>{
+            let image;
+            const viewport=page.getViewport({scale:region?3.21:.63});
+            await page.render({viewport,region,transform:[1.5,0,0,1.5,0,0],canvasContext:{putImageData:v=>image=v}}).promise;
+            return image;
+          }));
+          const [a0,b0]=images;
+          check(a0.width===b0.width && a0.height===b0.height && a0.data.every((v,i)=>v===b0.data[i]),'pixel match '+n+(region?' tile':' full'));
+        }
+      }
+      const page=await b.getPage(2);
+      let written=false;
+      const task=page.render({viewport:page.getViewport({scale:1}),canvasContext:{putImageData(){written=true;}}});
+      task.cancel();
+      check(await task.promise.then(()=>false,error=>error.name==='RenderingCancelledException') && !written,'cancelled pixels never committed');
+    } finally {jobs.forEach(job=>job.destroy());}
+    check(SF.pdfWorkers.stats().documents===0 && SF.pdfWorkers.stats().workers===0,'last document releases workers');
+  }
   async function pdf() {
     const layer = '.viewer-pdf-layer:not(.hidden) ';
     const ready = () => $(layer+'.pdfv-canvas')?.width > 20;
@@ -469,6 +562,8 @@
       case 'storage': case 'journal': case 'recovered': return storage();
       case 'features': return features();
       case 'panels': return panels();
+      case 'pdflife': return pdfLife();
+      case 'pdfparity': return pdfParity();
       case 'pdf': return pdf();
       case 'editor': return editor();
       case 'tabrace': return tabRace();

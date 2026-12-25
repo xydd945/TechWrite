@@ -1,15 +1,26 @@
-/* DigWriter — PDF 标签查看器保活。
- *
- * PDF 由浏览器内嵌阅读器渲染，页码、缩放、滚动位置都在 iframe 内部。
- * 切换标签时若销毁 iframe，切回来会回到第一页；这里给每个 PDF 标签保留
- * 一层 viewer-pdf-layer，切换时只隐藏、不销毁，切回来原样显示。
- */
+/* Keep recently used PDF layers warm. A cold layer keeps its view and navigation state
+   and can reacquire the engine from the same local source when selected again. */
 window.SF = window.SF || {};
 window.SF.viewerPersist = (function () {
   'use strict';
 
   var LAYER_CLASS = 'viewer-pdf-layer';
 
+  var clock = 0;
+  function trim(container) {
+    var kept = 0, bytes = 0;
+    Array.from(container.children).filter(function (layer) {
+      return isLayer(layer) && typeof layer.__weight === 'function' && !layer.__cold;
+    }).sort(function (a,b) { return b.__stamp - a.__stamp; }).forEach(function (layer) {
+      var size = layer.__weight();
+      if (layer.classList.contains('hidden') && (kept >= 4 || bytes + size > 320 * 1024 * 1024)) {
+        if (layer.__hibernate) layer.__hibernate();
+        return;
+      }
+      kept++;
+      bytes += size;
+    });
+  }
   function isLayer(el) {
     return !!(el && el.classList && el.classList.contains(LAYER_CLASS));
   }
@@ -19,6 +30,7 @@ window.SF.viewerPersist = (function () {
     if (!container) return;
     Array.prototype.slice.call(container.children).forEach(function (el) {
       if (isLayer(el)) {
+        if (!el.classList.contains('hidden') && el.__setActive) el.__setActive(false);
         el.classList.add('hidden');
       } else if (el.parentNode === container) {
         container.removeChild(el);
@@ -31,7 +43,7 @@ window.SF.viewerPersist = (function () {
     if (!container || !tab) return null;
     hideAll(container);
     var layer = tab.viewerLayer;
-    if (layer && layer.parentNode !== container) layer = null;
+    if (layer && layer.parentNode !== container) { drop(tab); layer = null; }
     if (!layer) {
       layer = createLayer();
       if (!layer) return null;
@@ -40,6 +52,9 @@ window.SF.viewerPersist = (function () {
       container.appendChild(layer);
     }
     layer.classList.remove('hidden');
+    layer.__stamp = ++clock;
+    if (layer.__setActive) layer.__setActive(true);
+    trim(container);
     return layer;
   }
 
@@ -56,5 +71,5 @@ window.SF.viewerPersist = (function () {
     tab.viewerLayer = null;
   }
 
-  return { hideAll: hideAll, show: show, drop: drop };
+  return { hideAll: hideAll, show: show, drop: drop, trim:trim };
 })();

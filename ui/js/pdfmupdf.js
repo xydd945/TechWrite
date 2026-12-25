@@ -15,7 +15,9 @@
 (function () {
   'use strict';
 
-  var SF = window.SF = window.SF || {};
+  var inWorker = typeof window === 'undefined';
+  var scope = inWorker ? self : window;
+  var SF = scope.SF = scope.SF || {};
   var MUPDF_URL = 'vendor/mupdf/mupdf.js';
   var enginePromise = null;
 
@@ -27,7 +29,7 @@
 
   function loadEngine() {
     if (!enginePromise) {
-      var base = (typeof document !== 'undefined' && document.baseURI) || location.href;
+      var base = inWorker ? new URL('../', location.href) : document.baseURI;
       var url = new URL(MUPDF_URL, base).href;
       enginePromise = import(url).then(function (mod) {
         return mod.default || mod;
@@ -39,11 +41,11 @@
     return enginePromise;
   }
 
-  function fetchBytes(url) {
+  function fetchBytes(url, signal) {
     if (typeof fetch !== 'function') {
       return Promise.reject(new Error('当前环境不支持 fetch'));
     }
-    return fetch(url).then(function (res) {
+    return fetch(url, {signal:signal}).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.arrayBuffer();
     });
@@ -86,7 +88,7 @@
     var comps = pix.getNumberOfComponents();
     var pixels = pix.getPixels();
     if (comps === 4 && stride === w * 4 && pixels.length === w * h * 4) {
-      return new ImageData(pixels, w, h);
+      return new ImageData(new Uint8ClampedArray(pixels), w, h);
     }
     var out = new Uint8ClampedArray(w * h * 4);
     if (comps === 3 && (stride === w * 3 || stride === w * 4)) {
@@ -128,6 +130,7 @@
     var numPages = rawDoc.countPages();
     var baseSizes = {};
     var pages = {};
+    var recentPages = new Set();
     var destroyed = false;
     var outlinePromise = null;
 
@@ -185,6 +188,25 @@
        巨幅原理图），页壳几何与跳转定位必须在首屏排版前就知道每页真实尺寸，
        否则未渲染页会按第一页尺寸计算，跳转落点与高亮框都会错位。分批让出事件循环，
        避免五百页以上的文档一次性卡住界面。 */
+    // Only the worker serializes page use. The fallback may have active page handles.
+    function trimPages(keep) {
+      while (recentPages.size > (keep || 0)) {
+        var index = recentPages.values().next().value;
+        recentPages.delete(index);
+        if (pages[index]) pages[index].destroy();
+        delete pages[index];
+      }
+    }
+    function pageSizes(first,end) {
+      var sizes = [];
+      for (var i=first;i<Math.min(end,numPages);i++) {
+        try {
+          var size = baseSize(i);
+          sizes.push({width:size.width,height:size.height});
+        } catch (error) { sizes.push(null); }
+      }
+      return sizes;
+    }
     function getPageSizes() {
       if (destroyed) return Promise.reject(new Error('PDF 文档已销毁'));
       return new Promise(function (resolve) {
@@ -227,6 +249,7 @@
       var textCache = null;
       var linksCache = null;
       var pageDestroyed = false;
+      var displayList = null;
 
       function extractText() {
         if (textCache) return textCache;
@@ -294,7 +317,8 @@
         };
         task.promise = new Promise(function (resolve, reject) {
           /* 让出当前调用栈：连续两页渲染时另一页的取消/调度可以先落定。 */
-          setTimeout(function () {
+          var schedule = inWorker ? function (fn) { fn(); } : setTimeout;
+          schedule(function () {
             if (cancelled || pageDestroyed) { reject(cancelledError()); return; }
             var pix = null;
             try {
@@ -310,7 +334,6 @@
                 pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pixW, pixH], false);
                 pix.clear(0xffffff);
                 var dev = null;
-                var dl = null;
                 try {
                   var ctm = [
                     scale, 0, 0, scale,
@@ -318,15 +341,12 @@
                     -y0 * scale - region.y * scale
                   ];
                   dev = new mupdf.DrawDevice(ctm, pix);
-                  dl = rawPage.toDisplayList(false);
-                  dl.run(dev, mupdf.Matrix.identity);
-                  dev.close();
-                  dev = null;
-                  dl.destroy();
-                  dl = null;
+                  if (!displayList) displayList = rawPage.toDisplayList(false);
+                  displayList.run(dev, mupdf.Matrix.identity);
                 } finally {
-                  if (dl) { try { dl.destroy(); } catch (err) { /* 已释放 */ } }
-                  if (dev) { try { dev.close(); } catch (err) { /* 已释放 */ } }
+                  if (dev) {
+                    try { dev.close(); } finally { dev.destroy(); }
+                  }
                 }
                 if (cancelled || pageDestroyed) { reject(cancelledError()); return; }
                 if (ctx && typeof ctx.putImageData === 'function') {
@@ -381,7 +401,7 @@
             out.push(ann);
           }
         } catch (err) {
-          if (window.console && console.warn) console.warn('[pdf] 读取链接注解失败：', err);
+          if (scope.console && console.warn) console.warn('[pdf] 读取链接注解失败：', err);
         } finally {
           for (var j = 0; j < links.length; j += 1) {
             try { if (links[j] && links[j].destroy) links[j].destroy(); } catch (err) { /* 已释放 */ }
@@ -396,6 +416,7 @@
         pageDestroyed = true;
         textCache = null;
         linksCache = null;
+        if (displayList) { displayList.destroy(); displayList=null; }
         try { rawPage.destroy(); } catch (err) { /* 已释放 */ }
       }
 
@@ -459,6 +480,8 @@
     return {
       get numPages() { return numPages; },
       getPageSizes: getPageSizes,
+      trimPages: trimPages,
+      pageSizes: pageSizes,
       getPage: function (n) {
         if (destroyed) return Promise.reject(new Error('PDF 文档已销毁'));
         var index = (parseInt(n, 10) || 0) - 1;
@@ -471,6 +494,11 @@
           } catch (err) {
             return Promise.reject(err);
           }
+        }
+        if (inWorker) {
+          recentPages.delete(index);
+          recentPages.add(index);
+          trimPages(6);
         }
         return Promise.resolve(pages[index]);
       },
@@ -507,7 +535,8 @@
     };
   }
 
-  function open(opts) {
+  function openLocal(opts) {
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var destroyed = false;
     var adapter = null;
     var options = opts || {};
@@ -515,16 +544,16 @@
       promise: null,
       destroy: function () {
         destroyed = true;
+        if (controller) controller.abort();
         if (adapter) { try { adapter.destroy(); } catch (err) { /* 已释放 */ } adapter = null; }
       }
     };
     var source = options.data != null
       ? Promise.resolve(options.data)
-      : fetchBytes(options.url);
-    task.promise = source.then(function (bytes) {
-      if (destroyed) throw cancelledError();
-      var data = (bytes instanceof Uint8Array) ? bytes : new Uint8Array(bytes);
-      return loadEngine().then(function (mupdf) {
+      : fetchBytes(options.url,controller && controller.signal);
+    task.promise = Promise.all([source,loadEngine()]).then(function (values) {
+        var bytes = values[0], mupdf=values[1];
+        var data = (bytes instanceof Uint8Array) ? bytes : new Uint8Array(bytes);
         if (destroyed) throw cancelledError();
         var rawDoc = mupdf.Document.openDocument(data, 'application/pdf');
         try {
@@ -535,12 +564,20 @@
         } catch (err) {
           if (/加密|password/i.test(String(err && err.message))) throw err;
         }
-        adapter = createDocument(mupdf, rawDoc);
+        try { adapter = createDocument(mupdf, rawDoc); }
+        catch (error) { rawDoc.destroy(); throw error; }
+        adapter.byteLength = data.byteLength;
         return adapter;
-      });
     });
     return task;
   }
 
-  SF.pdfMuPdf = { open: open, engineUrl: MUPDF_URL };
+  function open(opts) {
+    if (!inWorker && SF.pdfWorkers && scope.Worker && !(opts && opts.local)) {
+      try { return SF.pdfWorkers.open(opts, makeViewport); }
+      catch (error) { console.warn('没有可用的 PDF 工作线程，改用本地引擎', error); }
+    }
+    return openLocal(opts);
+  }
+  SF.pdfMuPdf = {open:open, openLocal:openLocal, engineUrl:MUPDF_URL};
 })();

@@ -55,3 +55,7 @@ foreach ($tag in 'before','after') {
 ## 阅读和编辑
 
 `reading` 从阅读模式打开 Design.md，校验表格数，滚动 100 步再切分屏。`md` 和 `excerpt` 打开分屏后持续编辑，检查预览及实际落盘。`editor` 使用测试 WebView 的 Input.insertText 输入，检查 UTF-16 选区、查找替换、撤销和跨标签历史。`tabrace` 通过 Promise 控制读取和渲染先后次序，覆盖失效任务与缓存复用。测试目录都应使用全新 Profile。`mdprofile` 与 `graphprofile` 临时记录慢调用的定位数据，不能用于正式基准对比。
+
+## PDF
+
+`pdfparity` 使用相同的 MuPDF 适配器，比较本地和后台渲染的 RGBA、文本坐标和跳转数据。`pdflife` 需要重新运行 fixtures.cjs 生成额外的 Analog.pdf，测试完整搜索、远跳、页面几何回收和多标签休眠。在该场景全部关闭后显式 GC，普通 `pdf` 场景不强制 GC。Worker 任务队列和匹配器另有 `node tools/test-pdf-workers.js`。

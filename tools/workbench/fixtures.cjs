@@ -91,6 +91,7 @@ out('Atlas.pdf',schematic(8,180));
 out('Routing.pdf',schematic(128,600));
 out('IO.pdf',schematic(72,460));
 out('Power.pdf',schematic(64,320));
+fs.writeFileSync(path.join(work,'Analog.pdf'),schematic(320,60));
 const reg = path.join(root,'docs/example/寄存器体系测试.md');
 if (fs.existsSync(reg)) out('Registers.md',fs.readFileSync(reg));
 for(let i=0; i<1200; i++) {

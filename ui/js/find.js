@@ -493,7 +493,7 @@ window.SF.find = (function () {
     }
     var text = state.replaceInput ? state.replaceInput.value : '';
     var result = all ? target.replaceAll(text) : target.replaceOne(text);
-    if (result) paintResult(result);
+    if (result && typeof result === 'object') paintResult(result);
     updateReplaceButtons();
     if (result && all) toast(result.replaced ? ('已替换 ' + result.replaced + ' 处') : '没有可替换的匹配');
     if (result && result.replaced && !all && state.input.value) run(false);
@@ -525,12 +525,19 @@ window.SF.find = (function () {
     } else if (state.error) {
       counter.textContent = '正则无效';
       counter.classList.add('empty');
+    } else if (state.results.error && !state.results.count) {
+      counter.textContent = state.results.error;
+      counter.classList.add('empty');
+    } else if (state.results.pending && !state.results.count) {
+      counter.textContent = state.results.total ? '检索 '+(state.results.scanned || 0)+'/'+state.results.total+' 页' : '检索中…';
+      counter.classList.remove('empty');
     } else if (!state.results.count) {
       counter.textContent = '无结果';
       counter.classList.add('empty');
     } else {
       counter.textContent = (state.results.index + 1) + '/' + state.results.count +
-        (state.results.capped ? '+' : '');
+        (state.results.capped ? '+' : '') + (state.results.pending ? ' · '+state.results.scanned+'/'+state.results.total+' 页' : '') +
+        (state.results.error ? ' · '+state.results.error : '');
       counter.classList.remove('empty');
     }
     updateReplaceButtons();
@@ -635,7 +642,7 @@ window.SF.find = (function () {
     if (target.onResults) target.onResults(function (result) { paintResult(result); });
     /* pdf.js 查看器用 onResultsChanged（文本还没提取完时先返回 0，再补发一次） */
     else if (target.onResultsChanged !== undefined) {
-      target.onResultsChanged = function (result) { paintResult(result); };
+      target.onResultsChanged = function (result) { if (state.target === target) paintResult(result); };
     }
     run(true);
   }
@@ -651,7 +658,7 @@ window.SF.find = (function () {
     setReplaceMode(!!state.replaceMode && !!target.canReplace);
     if (target.onResults) target.onResults(function (result) { paintResult(result); });
     else if (target.onResultsChanged !== undefined) {
-      target.onResultsChanged = function (result) { paintResult(result); };
+      target.onResultsChanged = function (result) { if (state.target === target) paintResult(result); };
     }
     run(true);
     place();
@@ -682,7 +689,12 @@ window.SF.find = (function () {
 
   function registerSurface(el, factory) {
     if (!el) return;
-    state.surfaces.push({ el: el, factory: factory });
+    var item = {el:el,factory:factory};
+    state.surfaces.push(item);
+    return function unregister() {
+      var index = state.surfaces.indexOf(item);
+      if (index >= 0) state.surfaces.splice(index,1);
+    };
   }
 
   function surfaceFor(node) {

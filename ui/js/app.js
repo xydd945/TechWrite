@@ -3209,26 +3209,52 @@
     var actions = document.createElement('div');
     actions.className = 'pdf-actions';
     actions.hidden = true;
-    var objectUrl = null;
     var viewer = null;
-    var loadSeq = 0;
-    /* 关闭标签/重建预览时先销毁查看器（终止 worker、渲染任务、事件），再回收 blob。 */
+    var unregister = null;
+    var snapshot = tab.pdfState || null;
+    var active = false;
     function release() {
-      if (viewer) {
-        try { viewer.destroy(); } catch (err) {}
-        /* 查看器销毁即与大纲解绑：书签跳页不能再指向一个已销毁的实例。 */
-        viewer.onPageChanged = null;
-        viewer.onDocumentReady = null;
-        if (pdfViewer === viewer) { pdfViewer = null; pdfViewerPath = ''; }
+      if (unregister) { unregister(); unregister=null; }
+      if (!viewer) return;
+      if (pdfViewer === viewer) {
+        pdfViewer = null;
+        pdfViewerPath = '';
         pdfOutlineToken += 1;
-        viewer = null;
       }
-      if (objectUrl) {
-        try { URL.revokeObjectURL(objectUrl); } catch (err) {}
-        objectUrl = null;
-      }
+      viewer.onPageChanged = null;
+      viewer.onDocumentReady = null;
+      viewer.destroy();
+      viewer = null;
+      layer.__viewer = null;
+    }
+    function bindViewer() {
+      if (!active || current.kind !== 'pdf' || current.path !== tab.path || !viewer) return;
+      pdfViewer = viewer;
+      pdfViewerPath = tab.path;
     }
     layer.__release = release;
+    layer.__weight = function () { return viewer && viewer.footprint ? viewer.footprint() : 0; };
+    layer.__hibernate = function () {
+      if (active || !viewer) return;
+      layer.__cold = true;
+      release();
+    };
+    layer.__setActive = function (visible) {
+      active = visible;
+      if (!viewer && visible && layer.__cold) load();
+      if (!viewer) return;
+      if (!visible) {
+        snapshot = viewer.snapshot ? viewer.snapshot() : null;
+        if (snapshot) tab.pdfState = snapshot;
+        if (viewer.pause) viewer.pause();
+        if (pdfViewer === viewer) {
+          pdfViewer = null; pdfViewerPath = ''; pdfOutlineToken++;
+        }
+      } else {
+        bindViewer();
+        if (viewer.resume) viewer.resume();
+      }
+    };
     function openSystem() {
       if (!tab.path || !api.openPath) {
         SF.toast('无法交给系统程序：缺少文件路径');
@@ -3238,31 +3264,23 @@
         SF.toast('打开失败：' + (err && err.message ? err.message : err));
       });
     }
-    /* Tauri 的 asset 协议不提供 Range 响应，pdf.js 直接按 URL 拉取可能失败；
-       仍先 fetch 整包字节，再交给查看器用 blob: URL 解析。 */
-    async function load() {
-      var seq = ++loadSeq;
+    // MuPDF reads the asset directly in its worker. Temporary URLs remain owned by the tab.
+    function load() {
       release();
-      note.hidden = false;
-      note.textContent = '正在加载 PDF…';
+      layer.__cold=false;
       actions.hidden = true;
-      var fallback = tab.blobUrl || api.convertFileSrc(tab.path);
       try {
-        var res = await fetch(fallback);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        var blob = await res.blob();
-        if (seq !== loadSeq) return;
-        objectUrl = URL.createObjectURL(blob);
-        host.innerHTML = '';
+        host.replaceChildren();
         viewer = SF.pdf.create(host, {
-          url: objectUrl,
+          url: tab.blobUrl || api.convertFileSrc(tab.path),
+          restore: snapshot,
           title: tab.fileName || SF.basename(tab.path),
           onOpenUrl: openExternalUrl,
           onNeedSystemOpen: openSystem
         });
         /* 大纲书签的跳页与页码高亮都通过这个实例：它只在「当前面板就是这份 PDF」时绑定。 */
-        pdfViewer = viewer;
-        pdfViewerPath = tab.path;
+        layer.__viewer = viewer;
+        bindViewer();
         viewer.onPageChanged = function (page) {
           if (!pdfOutline) return;
           if (!current || current.kind !== 'pdf' || current.path !== tab.path) return;
@@ -3271,7 +3289,8 @@
         /* 实例先建好、文档后解析完：解析完成后再补一次书签读取，
            否则这一轮读到的是空文档（表现为「没有书签」而不是报错）。 */
         viewer.onDocumentReady = function () {
-          if (!current || current.kind !== 'pdf' || current.path !== tab.path) return;
+          if (SF.viewerPersist && layer.parentNode) SF.viewerPersist.trim(layer.parentNode);
+          if (!viewer || !active || !current || current.kind !== 'pdf' || current.path !== tab.path) return;
           if (pdfOutline && pdfOutline.getState() === 'empty') loadPdfOutline(tab.path);
         };
         if (pdfOutline && current && current.kind === 'pdf' && current.path === tab.path) {
@@ -3284,11 +3303,10 @@
         }
         /* 交给统一查找面板：PDF 文本层由查看器自己维护，Ctrl+F 时按焦点路由到它 */
         if (SF.find && SF.find.registerSurface) {
-          SF.find.registerSurface(viewer.el, function () { return viewer; });
+          unregister = SF.find.registerSurface(viewer.el, function () { return viewer; });
         }
         note.hidden = true;
       } catch (err) {
-        if (seq !== loadSeq) return;
         /* 取字节失败：保留可读错误和系统程序兜底，不再假装能内嵌预览。 */
         note.hidden = false;
         note.textContent = 'PDF 预览加载失败（' + (err && err.message ? err.message : err) + '）；可交给系统默认程序打开。';
@@ -3322,7 +3340,9 @@
         SF.viewerPersist.show(viewerBody, tab, function () { return buildPdfLayer(tab); });
       } else {
         viewerBody.innerHTML = '';
-        viewerBody.appendChild(buildPdfLayer(tab));
+        var layer = buildPdfLayer(tab);
+        viewerBody.appendChild(layer);
+        if (layer.__setActive) layer.__setActive(true);
       }
       return;
     }
@@ -12918,15 +12938,18 @@
       return;
     }
     if (heading.line == null) return;
-    var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
-    source.scrollTo({ top: Math.max(0, heading.line * lineHeight - lineHeight * 2), behavior: SF.motion.behavior() });
-    var offset = 0;
-    var lines = source.value.split('\n');
-    for (var i = 0; i < heading.line; i++) offset += lines[i].length + 1;
-    source.focus();
-    source.setSelectionRange(offset, offset + (lines[heading.line] || '').length);
+    if (source.editor) source.editor.atLine(heading.line);
+    else {
+      var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+      source.scrollTop = Math.max(0, heading.line * lineHeight - lineHeight * 2);
+      var offset = 0;
+      var lines = source.value.split('\n');
+      for (var i = 0; i < heading.line; i++) offset += lines[i].length + 1;
+      source.focus();
+      source.setSelectionRange(offset, offset + (lines[heading.line] || '').length);
+    }
     if (view === 'split') {
-      var heads = $$('h1,h2,h3,h4,h5', preview);
+      var heads = $$('h1,h2,h3,h4,h5,h6', preview);
       var el = heads[heading.index];
       if (el) el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
     }
