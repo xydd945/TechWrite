@@ -1,0 +1,80 @@
+# Runs only the test binary from prepare.cjs, in a generated workspace.
+param (
+  [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label = 'smoke',
+  [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Profile = 'test',
+  [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Case = 'smoke',
+  [int]$TimeoutSec = 240,
+  [switch]$Resources,
+  [switch]$LiveUi,
+  [switch]$Baseline
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$work = Join-Path $root '.tmp-workbench'
+$exe = Join-Path $work 'bin\dig-writer-bench.exe'
+if ($Baseline) { $exe = Join-Path $work 'bin\baseline.exe' }
+$seed = Join-Path $work 'fixtures'
+$dir = Join-Path $work "results\$Label"
+$data = Join-Path $work "profiles\$Profile"
+$workspace = Join-Path $data 'AtlasProject'
+if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
+if (Test-Path "$dir\report.json") { throw "Output already exists: $dir" }
+if (Get-Process -Name 'dig-writer-bench','baseline' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
+New-Item -ItemType Directory -Force -Path $dir, "$data\Local", "$data\Roaming", "$data\Home", "$data\Temp", "$data\DSH" | Out-Null
+if (!(Test-Path -LiteralPath $workspace)) {
+  node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
+  if ($LASTEXITCODE) { throw 'Fixture copy failed' }
+}
+$env:DW_BENCH_OUT = $dir
+$env:DW_BENCH_DATA = $data
+$env:DW_BENCH_SCRIPT = Join-Path $PSScriptRoot 'probe.js'
+$env:DW_BENCH_UI = $null
+if ($LiveUi) {
+  if ($Baseline) { throw 'Cannot override the UI of the baseline' }
+  node (Join-Path $PSScriptRoot 'prepare.cjs') --ui
+  if ($LASTEXITCODE) { throw 'Unable to prepare UI' }
+  $env:DW_BENCH_UI = Join-Path $work 'app\ui'
+}
+$env:LOCALAPPDATA = "$data\Local"
+$env:APPDATA = "$data\Roaming"
+$env:USERPROFILE = "$data\Home"
+$env:HOME = "$data\Home"
+$env:DSH_HOME = "$data\DSH"
+$env:TEMP = "$data\Temp"
+$env:TMP = $env:TEMP
+$env:DIGWRITER_BILI_DIR = Join-Path $root 'src-tauri\resources\billion-context'
+$env:DIGWRITER_AI_TOOLS_SRC = Join-Path $root 'src-tauri\resources\ai-tools'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-backgrounding-occluded-windows --disable-background-timer-throttling --disable-renderer-backgrounding'
+$env:DW_BENCH_CONFIG = @{label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
+$p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
+$processHandle = $p.Handle
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$samples = @()
+while (!$p.WaitForExit(2000)) {
+  if ($clock.Elapsed.TotalSeconds -gt $TimeoutSec) {
+    $p.Kill()
+    throw "Benchmark exceeded $TimeoutSec s. Inspect $dir"
+  }
+  if (!$Resources) { continue }
+  $processes = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -Property ProcessId,ParentProcessId)
+  $ids = @($p.Id)
+  for ($i=0; $i -lt 4; $i++) {
+    $ids += @($processes | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object { $_.ProcessId })
+  }
+  $active = @(Get-Process -Id $ids -ErrorAction SilentlyContinue)
+  $gpu = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Property Name,UtilizationPercentage -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^pid_(\d+)_.*engtype_3D$' -and [int]$Matches[1] -in $ids })
+  $samples += [pscustomobject]@{
+    ms = $clock.ElapsedMilliseconds
+    processes = $active.Count
+    cpuSec = ($active | Measure-Object -Property CPU -Sum).Sum
+    gpu3dMaxPct = ($gpu | Measure-Object -Property UtilizationPercentage -Maximum).Maximum
+    privateBytes = ($active | Measure-Object -Property PrivateMemorySize64 -Sum).Sum
+    workingSetBytes = ($active | Measure-Object -Property WorkingSet64 -Sum).Sum
+  }
+}
+if ($Resources) { $samples | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 "$dir\resources.json" }
+if ($p.ExitCode -ne 0 -or !(Test-Path "$dir\report.json")) { throw "Test app exited $($p.ExitCode) without completion, inspect $dir" }
+$report = Get-Content "$dir\report.json" -Encoding UTF8 -Raw | ConvertFrom-Json
+if (!$report.complete) { throw "Incomplete test: $($report.error)" }
+Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"

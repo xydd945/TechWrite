@@ -1,4 +1,5 @@
 # 构建产物与本地数据
+/.digwriter/
 src-tauri/target/
 src-tauri/inno/launcher/target/
 src-tauri/gen/

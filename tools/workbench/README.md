@@ -1,0 +1,49 @@
+# Windows 工作台验收
+
+本目录只生成测试副本，在本机的 Tauri + WebView2 Release 应用中运行。测试入口、截图命令与内部控制接口不会链接到正式程序。不启动调试服务器。仅在本地生成的 AtlasProject 工作区操作，测试用户目录、写入和输出均位于仓库下被忽略的 `.tmp-workbench`。需要本仓库的 Windows 编译环境、WebView2、Node 及已下载的 Cargo 依赖。
+
+## 构建和对照
+
+在项目根目录使用 PowerShell。可在另一份检出中固定旧版，保留原测试程序。修改 Rust 或进行正式对比时都要重新编译。每次使用新的结果标签，未复用的配置也使用新目录。
+
+```powershell
+node tools/workbench/fixtures.cjs
+# 需要对比时先做这三步。工作树也可以放在任意未占用目录。
+git worktree add --detach ../digwriter-base 182ff42
+node tools/workbench/prepare.cjs ../digwriter-base
+Copy-Item -LiteralPath .tmp-workbench/bin/dig-writer-bench.exe -Destination .tmp-workbench/bin/baseline.exe
+node tools/workbench/prepare.cjs
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case smoke -Profile check -Label check-smoke
+```
+
+同一时间只运行一个实例。以下函数使用新的子进程隔离环境变量。默认每个场景使用新的配置。仅恢复场景复用上一次的工程。
+
+```powershell
+function Invoke-WorkbenchCheck([string]$Tag, [string]$Mode, [string]$UserDir, [switch]$Base) {
+    if (!$UserDir) { $UserDir = $Tag }
+    $opts = @()
+    if ($Base) { $opts += '-Baseline' }
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $Mode -Profile $UserDir -Label $Tag @opts
+    if ($LASTEXITCODE) { Write-Warning "Inspect .tmp-workbench/results/$Tag" }
+}
+foreach ($tag in 'before','after') {
+    $base = $tag -eq 'before'
+    0..6 | ForEach-Object { Invoke-WorkbenchCheck "$tag-cold$_" startup -Base:$base }
+    Invoke-WorkbenchCheck "$tag-seed" seed "$tag-restore" -Base:$base
+    0..6 | ForEach-Object { Invoke-WorkbenchCheck "$tag-warm$_" restore "$tag-restore" -Base:$base }
+    foreach ($mode in 'panels','pdf','md','excerpt','maps','search') {
+        Invoke-WorkbenchCheck "$tag-$mode" $mode -Base:$base
+    }
+    node tools/workbench/summarize.cjs $tag ".tmp-workbench/$tag.json"
+}
+```
+
+## 读数
+
+- 每次运行在 `results/<Label>` 生成 `report.json`。完成前会写检查点。退出失败、超时、`complete=false` 的报告仅作故障诊断，对照时应标出有效样本数。汇总不包含文档、用户路径、原始异常或截图。
+- 首屏以进程拉起至布局、工作区和输入就绪并经过两帧为准。恢复还检查末次文档标题已进入编辑器。冷启动使用空应用配置，操作系统文件缓存保留。启动计时不包含生成测试工程。
+- 面板连续轮换 40 次，记录背景属性修改、同步调用与下一次双帧。PDF 等首个有尺寸的画布，切换 18 次，缩放 12 次并滚动、调整容器、关闭标签。帧间隔由 rAF 采样，不能视作独立显卡帧时间。
+- Markdown 在分屏源码区同一位置插入文本，测量 30 次选区替换和输入事件、至下一帧时间及 5 次等待预览标记可见的时间。该注入方式包含 textarea.setRangeText 的开销。检查失败时保留生成样本的局部标记。
+- maps 生成 5,000 个地址范围及 40,000 个寄存器，然后在已加载的图谱中加入 1,200 个文件。search 执行 5 条工程查询，包含原先被遗漏的尾部信号与不存在的名称。
+- 诊断时可传 `-Resources` 每约 2 秒查询测试应用及其 WebView2 进程树的累计 CPU 时间、专用内存、工作集、可用的 3D 引擎占用。缺失 GPU 计数器保留为空。DOM 计数包括等待 GC 的节点，不能单凭该数值判定泄漏。可用 `-LiveUi` 刷新测试副本中的本地界面快速验证交互，正式计时不启用该参数。
+- 保留基线与当前程序的同一显示器、缩放、硬件与采样选项。报告包含机器信息的原始部分不要发布，示例截图发布前检查路径与身份信息。

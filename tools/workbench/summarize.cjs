@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+// Export aggregate data only. Do not include filesystem paths, exception text or document content.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../../.tmp-workbench/results');
+const prefix = process.argv[2];
+if (!prefix || !/^[\w-]+$/.test(prefix)) throw Error('Usage: node tools/workbench/summarize.cjs PREFIX [output.json]');
+function stats(values) {
+  if (!values.length) return {count:0};
+  const v = values.slice().sort((a,b)=>a-b);
+  const at = p=>v[Math.ceil(p*v.length)-1];
+  return {count:v.length,p50:at(.5),p95:at(.95),max:v.at(-1)};
+}
+const result = {prefix,unit:'ms',startup:{},cases:{}};
+const startup = {};
+for (const dir of fs.readdirSync(root).sort()) {
+  if (!dir.startsWith(prefix+'-')) continue;
+  const file = path.join(root,dir,'report.json');
+  if (!fs.existsSync(file)) continue;
+  const data = JSON.parse(fs.readFileSync(file,'utf8'));
+  const id = dir.slice(prefix.length+1);
+  if (/^(warm|cold)\d+$/.test(id) && data.complete) {
+    const name = id.replace(/\d+$/,'');
+    for (const [key,ms] of Object.entries(data.milestones)) (startup[name+'.'+key] ||= []).push(ms);
+    continue;
+  }
+  const summary = result.cases[id] = {
+    scenario:data.scenario,complete:data.complete,errors:data.errors.length,
+    longTasks:stats(data.longTasks.map(t=>t[1])),
+    samples:Object.fromEntries(Object.entries(data.samples).map(([k,v])=>[k,stats(v)])),
+    checkpoints:data.steps.map(s=>({name:s.name,elements:s.elements,nodes:s.dom?.nodes,heapBytes:s.heap?.usedSize}))
+  };
+  if (data.panel) {
+    const {writes,duplicates,panes} = data.panel;
+    summary.panel = {writes,duplicates,panes};
+  }
+  if (data.results) summary.matches = data.results.map(r=>r.slice(1,4));
+  if (data.registers) summary.registers = data.registers;
+  const resourceFile = path.join(root,dir,'resources.json');
+  if (fs.existsSync(resourceFile) && fs.statSync(resourceFile).size) {
+    const samples = [JSON.parse(fs.readFileSync(resourceFile,'utf8').replace(/^\uFEFF/,''))].flat().filter(Boolean);
+    summary.resources = Object.fromEntries(['privateBytes','workingSetBytes','gpu3dMaxPct'].map(key=>
+      [key,stats(samples.map(s=>s[key]).filter(Number.isFinite))]));
+    summary.resources.elapsedMs = samples.at(-1)?.ms;
+    summary.resources.cpuSeconds = samples.at(-1)?.cpuSec;
+  }
+}
+for (const [key,v] of Object.entries(startup)) result.startup[key] = stats(v);
+if (!Object.keys(result.cases).length && !Object.keys(startup).length) throw Error('No reports for '+prefix);
+const json = JSON.stringify(result,null,2)+'\n';
+if (process.argv[3]) fs.writeFileSync(process.argv[3],json);
+else process.stdout.write(json);

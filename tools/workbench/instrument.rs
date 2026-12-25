@@ -1,0 +1,98 @@
+//! Copied only to the benchmark app. Never linked into production.
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::Value;
+use std::{env, fs, path::PathBuf, sync::mpsc, time::Duration};
+use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+use windows_core::HSTRING;
+
+pub fn out() -> PathBuf {
+    PathBuf::from(env::var_os("DW_BENCH_OUT").expect("Run via tools/workbench/run.ps1"))
+}
+pub fn data() -> PathBuf {
+    PathBuf::from(env::var_os("DW_BENCH_DATA").expect("No isolated user profile"))
+}
+pub fn init_script() -> String {
+    let body = fs::read_to_string(env::var_os("DW_BENCH_SCRIPT").unwrap()).unwrap();
+    let config = env::var("DW_BENCH_CONFIG").unwrap();
+    format!("if (window === top) {{window.__benchConfig = {config};\n{body}\n}}")
+}
+
+// Opt-in for development runs only. Performance comparisons use embedded assets.
+pub fn live_resource(
+    request: tauri::http::Request<Vec<u8>>,
+    response: &mut tauri::http::Response<std::borrow::Cow<'static, [u8]>>,
+) {
+    let Some(base) = env::var_os("DW_BENCH_UI") else { return };
+    let name = request.uri().path().trim_start_matches('/');
+    if !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"/-_.".contains(&c))
+        || name.split('/').any(|s| s.starts_with('.')) { return; }
+    let mime = match name.rsplit('.').next() {
+        Some("js" | "mjs") => "application/javascript",
+        Some("css") => "text/css",
+        Some("html") => "text/html; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        _ => return,
+    };
+    let Ok(bytes) = fs::read(PathBuf::from(base).join(name)) else { return };
+    *response.status_mut() = tauri::http::StatusCode::OK;
+    let headers = response.headers_mut();
+    headers.remove("Content-Length");
+    headers.remove("Content-Encoding");
+    headers.insert("Cache-Control", "no-store".parse().unwrap());
+    headers.insert("Content-Type", mime.parse().unwrap());
+    *response.body_mut() = bytes.into();
+}
+
+#[tauri::command]
+pub fn bench_report(app: tauri::AppHandle, value: Value, done: bool) -> Result<(), String> {
+    fs::write(out().join("report.json"), serde_json::to_vec_pretty(&value).unwrap())
+        .map_err(|e| e.to_string())?;
+    if done {
+        app.exit(0);
+    }
+    Ok(())
+}
+
+// Restrict diagnostics to this test WebView. No listener, network port or
+// arbitrary method exposed. Captures contain only the generated fixtures.
+#[tauri::command]
+pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result<Value, String> {
+    let (method, params) = match name.as_str() {
+        "heap" => ("Runtime.getHeapUsage", "{}"),
+        "collect" => ("HeapProfiler.collectGarbage", "{}"),
+        "insert" => ("Input.insertText", r#"{"text":"Y"}"#),
+        "dom" => ("Memory.getDOMCounters", "{}"),
+        "enable" => ("Performance.enable", "{}"),
+        "metrics" => ("Performance.getMetrics", "{}"),
+        s if s.starts_with("shot-") && s.len() < 64 &&
+            s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') =>
+            ("Page.captureScreenshot", r#"{"format":"png","fromSurface":true}"#),
+        _ => return Err("Unsupported measurement".to_string()),
+    };
+    let (tx, rx) = mpsc::channel();
+    window.with_webview(move |wv| unsafe {
+        let callback = tx.clone();
+        let result = wv.controller().CoreWebView2().and_then(|core| {
+            core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, data| {
+                    let _ = callback.send(hr.map(|_| data).map_err(|e| e.to_string()));
+                    Ok(())
+                })))
+        });
+        if let Err(e) = result {
+            let _ = tx.send(Err(e.to_string()));
+        }
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw = rx.recv_timeout(Duration::from_secs(12)).map_err(|e| e.to_string())??;
+        let json: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        if name.starts_with("shot-") {
+            let png = STANDARD.decode(json["data"].as_str().ok_or("no PNG")?)
+                .map_err(|e| e.to_string())?;
+            fs::write(out().join(format!("{name}.png")), png).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        } else {
+            Ok(json)
+        }
+    }).await.map_err(|e| e.to_string())?
+}

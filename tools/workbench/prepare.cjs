@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// Materialize a private copy of the app for real Windows WebView2 measurements.
+// This script never modifies product sources, profiles or the default workspace.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const root = path.resolve(__dirname, '../..');
+const onlyUi = process.argv[2] === '--ui';
+const source = !onlyUi && process.argv[2] ? path.resolve(process.argv[2]) : root;
+const work = path.join(root, '.tmp-workbench');
+const app = path.join(work, 'app');
+const rust = path.join(app, 'src-tauri');
+function mirror(dir) {
+  fs.cpSync(path.join(source, dir), path.join(app, dir), {
+    recursive: true, filter: (src, dest) => {
+      if (fs.statSync(src).isDirectory()) return true;
+      return !fs.existsSync(dest) || !fs.readFileSync(dest).equals(fs.readFileSync(src));
+    }
+  });
+}
+function patch(relative, changes) {
+  const file = path.join(rust, relative);
+  let s = fs.readFileSync(file, 'utf8');
+  for (const [pattern, replacement] of changes) {
+    const next = s.replace(pattern, replacement);
+    if (s === next) throw new Error(relative + ' injection failed: ' + pattern);
+    s = next;
+  }
+  fs.writeFileSync(file, s);
+}
+mirror('ui');
+// Private accessors exist only in the throwaway app. Leave boot and module code intact.
+patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap} };\n  boot();\n})();']]);
+if (onlyUi) process.exit(0);
+for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
+  'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
+  'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
+patch('Cargo.toml', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
+patch('Cargo.lock', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
+patch('tauri.conf.json', [['com.digwriter.desk','com.digwriter.workbenchtest']]);
+for (const file of ['src/agent.rs','src/profile.rs','src/ssh.rs']) {
+  patch(file, [[/app\s*\.path\(\)\s*\.app_data_dir\(\)/, 'Ok::<_, String>(crate::bench::data().join("config"))']]);
+}
+fs.copyFileSync(path.join(__dirname,'instrument.rs'), path.join(rust,'src/bench.rs'));
+patch('src/main.rs', [
+  ['mod agent;', 'mod bench;\nmod agent;'],
+  ['DigWriter.SingleInstance', 'DigWriter.WorkbenchBenchmark'],
+  ['fn main() {', 'fn main() {\n    let _ = (bench::out(), bench::data());'],
+  ['app.path().app_local_data_dir()', 'Ok::<_, String>(bench::data())'],
+  ['.title("DigWriter")', '.title("DigWriter")\n                .visible(false).focused(false)\n                .on_web_resource_request(bench::live_resource)\n                .initialization_script(bench::init_script())'],
+  ['.invoke_handler(tauri::generate_handler![', '.invoke_handler(tauri::generate_handler![\n            bench::bench_report, bench::bench_measure,'],
+]);
+const args = ['build','--release','--locked','--offline','--manifest-path',path.join(rust,'Cargo.toml'),
+              '--target-dir',path.join(root,'src-tauri/target')];
+const result = spawnSync('cargo', args, {cwd:app, stdio:'inherit'});
+if (result.error) throw result.error;
+if (result.status !== 0) process.exit(result.status || 1);
+const bin = path.join(work, 'bin');
+fs.mkdirSync(bin, {recursive:true});
+fs.copyFileSync(path.join(root, 'src-tauri/target/release/dig-writer-bench.exe'), path.join(bin,'dig-writer-bench.exe'));
+console.log('Built isolated benchmark app in', bin);

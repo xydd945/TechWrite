@@ -1,0 +1,259 @@
+// This script is injected by the isolated test app only, before the page loads.
+(() => {
+  'use strict';
+  const cfg = window.__benchConfig;
+  const now = () => performance.now();
+  const elapsed = () => Math.round(performance.timeOrigin + now() - cfg.start);
+  const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+  const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const paint = async () => { await next(); await next(); };
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const invoke = (name,args={}) => window.__TAURI__.core.invoke(name,args);
+  const measure = name => invoke('bench_measure',{name});
+  const out = {label:cfg.label, scenario:cfg.scenario, start:cfg.start, milestones:{init:elapsed()},
+    visibility:document.visibilityState, userAgent:navigator.userAgent, errors:[], longTasks:[], steps:[], samples:{}};
+  const stage = s => { out.milestones[s] = elapsed(); };
+  const record = (name,n) => (out.samples[name] ||= []).push(+n.toFixed(2));
+  const report = async done => { out.complete = !!done && !out.error; await invoke('bench_report',{value:out,done}); };
+  const markError = e => { if(out.errors.length<12) out.errors.push(String(e?.stack||e).slice(0,700)); };
+  window.addEventListener('error',e=>markError(e.error||e.message));
+  window.addEventListener('unhandledrejection',e=>markError(e.reason));
+  if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+    new PerformanceObserver(entries=>{for (const e of entries.getEntries()) out.longTasks.push([Math.round(e.startTime),Math.round(e.duration)]);})
+      .observe({type:'longtask', buffered:true});
+  }
+  const wait = async (cb,name,timeout=25000) => {
+    const start = now();
+    while(!cb()) {
+      if (now()-start>timeout) throw Error('timeout: '+name);
+      await sleep(15);
+    }
+  };
+  const open = async file => {
+    const path = cfg.root+'\\'+file;
+    await SF.bench.openFile(path);
+    if(SF.bench.current.path!==path) throw Error('Did not open '+file);
+  };
+  const capture = async name => { await paint(); await sleep(300); await measure('shot-'+name); };
+  const time = async (name,fn) => {
+    const start = now(); const ret = await fn(); record(name,now()-start); return ret;
+  };
+  const checkpoint = async name => {
+    const snap = {name, ms:elapsed(), elements:document.getElementsByTagName('*').length};
+    for(const key of ['heap','dom','metrics']) {
+      try {snap[key]=await measure(key);} catch(err) {snap[key]=String(err);}
+    }
+    out.steps.push(snap); await report(false);
+  };
+  const frames = async (name,task) => {
+    let active=true, last=0;
+    function onFrame(ts){ if (!active) return; if(last)record(name+'.frame',ts-last); last=ts; requestAnimationFrame(onFrame); }
+    requestAnimationFrame(onFrame);
+    try { await paint(); await task(); await paint(); } finally { active=false; }
+  };
+  window.addEventListener('DOMContentLoaded',()=>stage('dom'));
+  window.addEventListener('load',async ()=>{
+    try {
+      stage('load');
+      out.window=[innerWidth,innerHeight,devicePixelRatio];
+      await report(false);
+      await wait(()=>window.SF?.dock?.isActive() && SF.appActions?.getWorkspaceRoot(), 'dock + workspace');
+      stage('ready');
+      out.initial = {tabs:SF.bench.tabs.length, theme:document.documentElement.dataset.theme, root:SF.appActions.getWorkspaceRoot()===cfg.root};
+      if (!out.initial.root) throw Error('Unexpected workspace');
+      await wait(()=>!$('#boot-splash') || getComputedStyle($('#boot-splash')).pointerEvents==='none','interactive');
+      await paint();
+      stage('interactive');
+      out.paint=performance.getEntriesByType('paint').map(p=>[p.name,Math.round(p.startTime)]);
+      out.resources=performance.getEntriesByType('resource').filter(e=>e.initiatorType==='script')
+        .map(e=>[e.name.split('/').pop(),Math.round(e.startTime),Math.round(e.duration),e.decodedBodySize]);
+      await measure('enable').catch(markError);
+      await checkpoint('boot');
+      await run();
+      await sleep(180);
+      await checkpoint('end');
+    } catch(err) {out.error=String(err?.stack||err);markError(err);}
+    finally { await report(true); }
+  });
+  async function panels() {
+    SF.panelBg.setPreset('graph');
+    SF.panelBg.saveFromSettings();
+    SF.panelBg.cancelDraft();
+    await sleep(500);
+    let writes=0, duplicates=0;
+    const observer = new MutationObserver(list=>{
+      for(const r of list) {
+        if(!r.target.matches('#dock-root,.dock-host.dock-pane'))continue;
+        if(!['data-sf-panel-transparency','data-sf-bg-kind','data-sf-preset','class','style'].includes(r.attributeName))continue;
+        writes++;
+        if(r.oldValue===r.target.getAttribute(r.attributeName))duplicates++;
+      }
+    });
+    observer.observe($('#dock-root'),{subtree:true,attributes:true,attributeOldValue:true});
+    await frames('switch',async()=>{
+      for(let i=0;i<40;i++) {
+        const id=['outline','files','terms','annot','figures'][i%5];
+        const t=now();
+        if (!SF.dock.openPanel(id)) throw Error('Panel unavailable: '+id);
+        record('switch.sync',now()-t);
+        await paint();
+        record('switch.paint',now()-t);
+        await sleep(32);
+      }
+    });
+    observer.disconnect();
+    out.panel={writes,duplicates,panes:$$('.sf-panel-surface').length,stats:SF.dock.stats()};
+    await checkpoint('switched');
+    await resize();
+  }
+  async function resize() {
+    const root=$('#dock-root');
+    const saved=root.style.width;
+    const width=root.clientWidth;
+    await frames('resize',async()=>{
+      for(let i=0;i<60;i++) {
+        root.style.width=(width-Math.round(160*Math.sin(i/60*Math.PI)))+'px';
+        window.dispatchEvent(new Event('resize'));
+        await next();
+      }
+      root.style.width=saved;
+      window.dispatchEvent(new Event('resize'));
+    });
+    await sleep(500);
+  }
+  async function pdf() {
+    const layer = '.viewer-pdf-layer:not(.hidden) ';
+    const ready = () => $(layer+'.pdfv-canvas')?.width > 20;
+    const sheets=['Routing.pdf','IO.pdf','Power.pdf'];
+    for(const file of sheets) {
+      await time('pdf.first',async()=>{await open(file);await wait(ready,file,60000);await paint();});
+      await checkpoint(file);
+    }
+    await frames('pdf.tabs',async()=>{
+      for(let i=0;i<18;i++) {
+        await time('pdf.switch',async()=>{await open(sheets[i%3]);await wait(ready,'resume');await paint();});
+        await sleep(50);
+      }
+    });
+    await open('Routing.pdf');
+    await wait(ready,'routing');
+    await frames('pdf.zoom',async()=>{
+      for(let i=0;i<12;i++) {
+        const btn=$(layer+'.pdfv-btn[title="'+(i%2?'缩小':'放大')+'"]');
+        await time('pdf.zoom.response',async()=>{btn.click();await paint();});
+        await sleep(140);
+      }
+    });
+    await resize();
+    const scroller=$(layer+'.pdfv-scroll');
+    await frames('pdf.scroll',async()=>{
+      for(let i=0;i<80;i++){scroller.scrollTop+=96;await next();}
+    });
+    await checkpoint('loaded');
+    for(const file of sheets) await SF.bench.closeTab(cfg.root+'\\'+file);
+    await sleep(1500);
+    await checkpoint('closed');
+  }
+  async function markdown(file) {
+    await SF.bench.setView('split');
+    await time('md.load',async()=>{await open(file);await SF.bench.setView('split');await paint();});
+    await checkpoint('loaded');
+    const area=$('#source');
+    const original=area.value;
+    const pos=original.indexOf('通道 1 ');
+    if(pos===-1) throw Error('missing fixture');
+    const edit = value => {
+      const t = now();
+      area.setRangeText(value,pos,pos,'end');
+      const t2 = now();
+      area.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+      record('md.change',t2-t);
+      record('md.handle',now()-t2);
+    };
+    area.focus();
+    try {
+      await frames('md.keys',async()=>{
+        for(let i=0;i<30;i++) {
+          const t=now();
+          edit('X');
+          record('md.input',now()-t);
+          await next();
+          record('md.frameResponse',now()-t);
+          await sleep(24);
+        }
+      });
+      await wait(()=>$('#preview').textContent.includes('X'.repeat(30)),'settle preview',90000);
+      await paint();
+      for(let i=0;i<5;i++){
+        const key='Q'+i+'-';
+        await time('md.settle',async()=>{
+          edit(key);
+          try {
+            await wait(()=>$('#preview').textContent.includes(key),'preview changed',14000);
+          } catch(err) {
+            out.missing = {key, source:area.value.slice(pos,pos+65), current:SF.bench.current.md.slice(pos,pos+65),
+              preview:$('#preview').textContent.slice(0,210)};
+            throw err;
+          }
+          await paint();
+        });
+      }
+    } finally {
+      area.value=original;
+      area.dispatchEvent(new InputEvent('input',{bubbles:true}));
+      await SF.bench.saveNow(true);
+    }
+    await sleep(1200);
+    await checkpoint('edited');
+  }
+  async function maps() {
+    const groups=Array.from({length:5000},(_,i)=>({name:'P'+i,base:'0x'+(0x40000000+i*4096).toString(16),
+      width:32,tables:[{name:'IO',registers:Array.from({length:8},(_,n)=>({name:'DATA'+n,offset:n*4,width:32}))}]}));
+    for(let i=0;i<10;i++) {
+      await time('map.5000',()=>{out.registers=SF.regmapMap.buildAddressMap(groups).registerCount;});
+      await next();
+    }
+    const graph=SF.bench.kb;
+    SF.dock.openPanel('kb');
+    await sleep(600);
+    const paths=Array.from({length:1200},(_,i)=>cfg.root+'\\Channels\\bank-'+String(i%24).padStart(3,'0')+'\\ch-'+String(i).padStart(3,'0')+'.md');
+    await time('graph.add',async()=>{await graph.addFileNodes(paths);await paint();});
+    out.graph=graph.perfStats();
+    await frames('graph.redraw',async()=>{
+      for(let i=0;i<24;i++){graph.resetView();await next();}
+    });
+    await checkpoint('graph');
+  }
+  async function search() {
+    out.results=[];
+    for(const q of ['ADC_DATA_1199','missing_signal_3018','ADC_DATA_1093','SYS_RST_N','missing_signal_3018']) {
+      const r=await time('search',()=>SF.workspaceSearch.search(q));
+      out.results.push([q,r.total,r.filesScanned,r.truncated]);
+    }
+  }
+  async function run() {
+    if(cfg.scenario==='startup') return;
+    if(cfg.scenario==='restore') {
+      await wait(()=>SF.bench.current.path?.endsWith('Atlas.md') && $('#doc h1'), 'restore');
+      await paint(); stage('restored'); return;
+    }
+    await time('open.atlas',()=>open('Atlas.md'));
+    await paint();
+    if(cfg.scenario==='seed') return;
+    if(cfg.scenario==='smoke') {
+      out.sanity={text:$('#doc').textContent.length,dock:SF.dock.stats(),count:SF.dock.panelList().length};
+      await capture('atlas');
+      return;
+    }
+    switch(cfg.scenario) {
+      case 'panels': return panels();
+      case 'pdf': return pdf();
+      case 'md': return markdown('Design.md');
+      case 'excerpt': return markdown('Excerpt.md');
+      case 'maps': return maps();
+      case 'search': return search();
+    }
+    throw new Error('Unknown scenario '+cfg.scenario);
+  }
+})();
