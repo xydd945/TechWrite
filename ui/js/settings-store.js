@@ -22,7 +22,7 @@ window.SF = window.SF || {};
     /* 面板间隔：像素（单边内边距）。历史为 6px（面板间 12px），v1.32.6 默认减半为 3px。 */
     'sf-desk-dock-gap': 3,
     /* v1.42.0 D.1-B：底部状态栏性能 HUD 开关（on/off）。复用本 JSON，不另开 localStorage 键。 */
-    'sf-desk-perf-hud': 'on'
+    'sf-desk-perf-hud': 'off'
   };
 
   function parse(raw) {

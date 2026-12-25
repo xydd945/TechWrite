@@ -38,6 +38,8 @@ if ($LiveUi) {
 $env:LOCALAPPDATA = "$data\Local"
 $env:APPDATA = "$data\Roaming"
 $env:USERPROFILE = "$data\Home"
+$env:USERNAME = 'Atlas Lab'
+$env:USER = $env:USERNAME
 $env:HOME = "$data\Home"
 $env:DSH_HOME = "$data\DSH"
 $env:TEMP = "$data\Temp"

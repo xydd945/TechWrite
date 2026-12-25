@@ -3,6 +3,7 @@
   'use strict';
   const cfg = window.__benchConfig;
   if (cfg.scenario === 'recovered') window.confirm = msg=>msg.includes('本地草稿');
+  if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
   const elapsed = () => Math.round(performance.timeOrigin + now() - cfg.start);
   const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -77,6 +78,31 @@
     } catch(err) {out.error=String(err?.stack||err);markError(err);}
     finally { await report(true); }
   });
+  async function features() {
+    const loaded=p=>performance.getEntriesByType('resource').filter(x=>x.name.endsWith(p)).length;
+    const requireOk=(value,label)=>{ if (!value) throw Error(label); (out.passed ||= []).push(label); };
+    if ($('#dw-libraries')) requireOk(SF.features, 'library loader registered');
+    if (SF.features) {
+      requireOk(['mermaid.min.js','vendor/wavedrom.js','vendor/citeproc.js','vendor/xterm/xterm.js'].every(p=>!loaded(p)),'deferred off initial path');
+    }
+    const source=['```mermaid','flowchart LR','IN --> FIFO --> OUT','```','','```wavedrom',
+      '{"signal":[{"name":"clk","wave":"p...."}]}','```'].join('\n');
+    const html=await time('features.diagrams',()=>SF.markdown.renderAsync(source));
+    const holder=document.createElement('div');
+    holder.innerHTML=html;
+    requireOk(holder.querySelector('figure.sf-mermaid svg'),'Mermaid rendered');
+    requireOk(holder.querySelector('figure.sf-wavedrom svg'),'WaveDrom rendered');
+    if (SF.features) {
+      await time('features.terminal',()=>Promise.all([SF.features.load('terminal'),SF.features.load('terminal')]));
+      await time('features.cite',()=>SF.features.load('cite'));
+      await time('features.graph',()=>SF.features.load('graph'));
+    }
+    requireOk(window.Terminal && window.CSL?.Engine && window.PIXI?.Application,'terminal, citeproc and renderer ready');
+    out.libraries=['mermaid.min.js','vendor/wavedrom.js','vendor/citeproc.js','vendor/xterm/xterm.js'].map(p=>[p,loaded(p),Array.from(document.scripts).filter(s=>s.src.endsWith(p)).length]);
+    requireOk(out.libraries.every(([,requests,tags])=>tags===1 && requests===1),'one script per feature');
+    SF.applyTheme('workbench-light');
+    await capture('light');
+  }
   async function panels() {
     SF.panelBg.setPreset('graph');
     SF.panelBg.saveFromSettings();
@@ -331,6 +357,7 @@
     }
     switch(cfg.scenario) {
       case 'storage': case 'journal': case 'recovered': return storage();
+      case 'features': return features();
       case 'panels': return panels();
       case 'pdf': return pdf();
       case 'md': return markdown('Design.md');

@@ -1,5 +1,4 @@
 # 构建产物与本地数据
-/.digwriter/
 src-tauri/target/
 src-tauri/inno/launcher/target/
 src-tauri/gen/
@@ -53,7 +52,6 @@ tools/legacy/license-issuer-py/dist-*/
 !.digwriter/annotations/**
 !.digwriter/docs/
 !.digwriter/docs/**
-!.digwriter/users.json
 !.digwriter/graph.json
 .ux-review/
 .deepseek-harness/

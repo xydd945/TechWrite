@@ -134,7 +134,8 @@ ck('③.4', '框架色与画布色有可辨识阶差（bg ≠ paper）',
   parsed.filter((t) => String(t.vars.bg).toLowerCase() === String(t.vars.paper).toLowerCase()).map((t) => t.id).join(','));
 
 /* ---------- ④ CSS 变量闭环 ---------- */
-const ALL_CSS = [DOC_CSS, APP_CSS, ANT_CSS].join('\n');
+const ALL_CSS = fs.readdirSync(CSS_DIR).filter(f=>f.endsWith('.css') && f !== 'vscode-themes.css')
+  .map(f=>read(path.join(CSS_DIR,f))).join('\n');
 const defined = new Set();
 let m;
 const defRe = /--([a-z0-9-]+)\s*:/g;

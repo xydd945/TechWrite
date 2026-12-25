@@ -155,71 +155,63 @@
     return s;
   }
 
-  function clearRoot(root) {
-    root.classList.remove('sf-dock-bg');
-    root.removeAttribute('data-sf-bg-kind');
-    root.removeAttribute('data-sf-preset');
-    root.style.removeProperty('--sf-bg-image');
-    root.style.removeProperty('--sf-bg-opacity');
-    root.style.removeProperty('--sf-bg-blur');
-    root.style.removeProperty('--sf-bg-scale');
+  var applied;
+  function attribute(el, key, value) {
+    if (el.getAttribute(key) === value) return;
+    if (value == null) el.removeAttribute(key);
+    else el.setAttribute(key, value);
+  }
+  function variable(el, key, value) {
+    if (el.style.getPropertyValue(key) === (value || '')) return;
+    if (value == null) el.style.removeProperty(key);
+    else el.style.setProperty(key, value);
+  }
+  function resolveConfig(cfg) {
+    var c = normalize(cfg);
+    var preset = c.preset ? presetById(c.preset) : null;
+    var url = !preset && c.image ? resolveImageUrl(c.image) : '';
+    var kind = preset ? (preset.kind === 'photo' ? 'photo' : 'preset') : (url ? 'image' : null);
+    return {config: c, preset: preset, url: url, kind: kind};
   }
 
-  function clearHost(host) {
-    host.classList.remove('sf-panel-surface');
-    host.classList.remove('sf-panel-bg');
-    host.removeAttribute('data-sf-bg-kind');
-    host.removeAttribute('data-sf-preset');
-    host.removeAttribute('data-sf-panel-transparency');
-    host.style.removeProperty('--sf-panel-surface-pct');
-    host.style.removeProperty('--sf-panel-bg-opacity');
-    host.style.removeProperty('--sf-panel-bg-image');
-    host.style.removeProperty('--sf-panel-bg-size');
-    host.style.removeProperty('--sf-panel-bg-repeat');
+  // Called synchronously before a dock component becomes visible. The shared wallpaper
+  // stays mounted while Dockview moves, floats or reactivates individual panels.
+  function mount(el) {
+    if (!el) return;
+    var state = applied || (applied = resolveConfig(settingsOpen ? draft : saved));
+    var c = state.config;
+    var active = !!state.kind;
+    if (el.id === 'dock-root') {
+      var blur = state.kind === 'preset' ? 0 : c.blur;
+      attribute(el, 'data-sf-bg-kind', state.kind);
+      attribute(el, 'data-sf-preset', state.preset ? state.preset.id : null);
+      variable(el, '--sf-bg-image', state.url ? cssUrl(state.url) : null);
+      variable(el, '--sf-bg-opacity', active ? String(c.opacity) : null);
+      variable(el, '--sf-bg-blur', active ? blur + 'px' : null);
+      variable(el, '--sf-bg-scale', active ? String(Number((1 + blur * 0.008).toFixed(3))) : null);
+      el.classList.toggle('sf-dock-bg', active);
+      return;
+    }
+    if (el.classList.contains('sf-panel-bg')) {
+      el.classList.remove('sf-panel-bg');
+      el.removeAttribute('data-sf-bg-kind');
+      el.removeAttribute('data-sf-preset');
+      ['opacity','image','size','repeat'].forEach(function (prop) {
+        el.style.removeProperty('--sf-panel-bg-' + prop);
+      });
+    }
+    var id = el.getAttribute('data-panel-id') || '';
+    var t = Object.prototype.hasOwnProperty.call(c.panels, id) ? c.panels[id] : c.panelTransparency;
+    attribute(el, 'data-sf-panel-transparency', active ? String(t) : null);
+    variable(el, '--sf-panel-surface-pct', active ? Math.round((1 - t) * 100) + '%' : null);
+    el.classList.toggle('sf-panel-surface', active);
   }
 
   function applyConfig(cfg) {
-    var c = normalize(cfg);
-    var root = document.querySelector(ROOT_SEL);
-    var hosts = document.querySelectorAll(HOST_SEL);
-    for (var i = 0; i < hosts.length; i++) clearHost(hosts[i]);
-    if (root) clearRoot(root);
-    if (document.body) document.body.classList.remove('sf-dock-bg-on');
-
-    var preset = c.preset ? presetById(c.preset) : null;
-    var kind = preset ? (preset.kind || 'pattern') : (c.image ? 'image' : '');
-    if (!kind) return;
-
-    if (root) {
-      root.classList.add('sf-dock-bg');
-      var dataKind = kind === 'photo' ? 'photo' : (kind === 'pattern' ? 'preset' : 'image');
-      root.setAttribute('data-sf-bg-kind', dataKind);
-      if (preset) root.setAttribute('data-sf-preset', preset.id);
-      root.style.setProperty('--sf-bg-opacity', String(c.opacity));
-      /* 纹理预设保持清晰；图片/照片预设支持虚化，并用微放大补偿模糊边缘 */
-      var blurPx = dataKind === 'preset' ? 0 : c.blur;
-      root.style.setProperty('--sf-bg-blur', blurPx + 'px');
-      root.style.setProperty('--sf-bg-scale', String(Number((1 + blurPx * 0.008).toFixed(3))));
-      if (dataKind === 'image') {
-        var imageUrl = resolveImageUrl(c.image);
-        if (!imageUrl) {
-          clearRoot(root);
-          return;
-        }
-        root.style.setProperty('--sf-bg-image', cssUrl(imageUrl));
-      }
-    }
-
-    if (document.body) document.body.classList.add('sf-dock-bg-on');
-    for (var j = 0; j < hosts.length; j++) {
-      var host = hosts[j];
-      var id = host.getAttribute('data-panel-id') || '';
-      var t = Object.prototype.hasOwnProperty.call(c.panels, id) ? c.panels[id] : c.panelTransparency;
-      var surfacePct = Math.round((1 - t) * 100);
-      host.classList.add('sf-panel-surface');
-      host.setAttribute('data-sf-panel-transparency', String(t));
-      host.style.setProperty('--sf-panel-surface-pct', surfacePct + '%');
-    }
+    applied = resolveConfig(cfg);
+    mount(document.querySelector(ROOT_SEL));
+    if (document.body) document.body.classList.toggle('sf-dock-bg-on', !!applied.kind);
+    document.querySelectorAll(HOST_SEL).forEach(mount);
   }
 
   function toast(message) {
@@ -549,42 +541,20 @@
   }
 
   function installObservers() {
-    var pending = false;
-    function schedule() {
-      if (pending) return;
-      pending = true;
-      var raf = window.requestAnimationFrame || function (fn) { return window.setTimeout(fn, 16); };
-      raf(function () {
-        pending = false;
-        applyConfig(settingsOpen ? draft : saved);
-      });
-    }
-    document.addEventListener('sf:dock-panel-shown', schedule);
     document.addEventListener('sf:panels-changed', function () {
-      if (settingsOpen) refreshControls(); else applyConfig(saved);
-      schedule();
+      if (settingsOpen) refreshControls();
     });
-    if (window.MutationObserver) {
-      try {
-        var observer = new MutationObserver(function (mutations) {
-          for (var i = 0; i < mutations.length; i++) {
-            var added = mutations[i].addedNodes;
-            if (!added || !added.length) continue;
-            for (var j = 0; j < added.length; j++) {
-              var node = added[j];
-              if (node.nodeType !== 1) continue;
-              if ((node.classList && node.classList.contains('dock-host') && node.classList.contains('dock-pane')) ||
-                  (node.id === 'dock-root') ||
-                  (node.querySelector && node.querySelector('.dock-host.dock-pane, #dock-root'))) {
-                schedule();
-                return;
-              }
-            }
-          }
+    // External top-level hosts (including floating panels). Never inspect mutations
+    // inside articles, PDF canvases, terminal output or graph layers.
+    if (!window.MutationObserver || !document.body) return;
+    var observer = new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        record.addedNodes.forEach(function (node) {
+          if (node.nodeType === 1 && (node.id === 'dock-root' || node.matches(HOST_SEL))) mount(node);
         });
-        observer.observe(document.documentElement, { childList: true, subtree: true });
-      } catch (e) {}
-    }
+      });
+    });
+    observer.observe(document.body, {childList: true});
   }
 
   function init() {
@@ -608,6 +578,7 @@
     normalize: normalize,
     clone: clone,
     applyConfig: applyConfig,
+    mount: mount,
     refresh: refresh,
     syncSettings: syncSettings,
     saveFromSettings: saveFromSettings,

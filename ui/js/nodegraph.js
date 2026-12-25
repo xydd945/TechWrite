@@ -3990,6 +3990,7 @@ window.SF.nodegraph = (function () {
     var pixiEdgeViews = Object.create(null);
     var pixiReady = false;
     var pixiFailed = false;
+    var pixiLoading = false;
     var pixiScreenSig = '';
     var pixiOverlaySig = '';
     var pixiScreenDirty = true;
@@ -4024,6 +4025,16 @@ window.SF.nodegraph = (function () {
 
     function pixiInit() {
       if (pixiReady || pixiFailed) return pixiReady;
+      if (!window.PIXI && SF.features && webglCanvas) {
+        if (!pixiLoading && canvas.offsetParent !== null) {
+          pixiLoading = true;
+          SF.features.load('graph').then(function () {
+            pixiFailed = !window.PIXI;
+            if (canvas.isConnected) scheduleDraw();
+          }, function () { pixiFailed = true; });
+        }
+        return false;
+      }
       if (!window.PIXI || !webglCanvas) { pixiFailed = true; return false; }
       try {
         var pw = Math.max(1, width || wrap.clientWidth || 1);

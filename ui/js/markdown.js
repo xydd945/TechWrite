@@ -1203,6 +1203,8 @@ window.SF.markdown = (function () {
   }
 
   async function renderAsync(source) {
+    var deps = SF.features && SF.features.diagrams(source);
+    if (deps) await deps;
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.notes) text = SF.notes.preprocessMarkdown(text);
     if (SF.links) text = SF.links.preprocessMarkdown(text);

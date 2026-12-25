@@ -2,7 +2,7 @@
 window.SF = (function () {
   'use strict';
 
-  /* 配色不再自研：全部来自 VS Code 官方内置主题（ui/js/vscode-themes.js，
+  /* DigWriter 工程配色与 VS Code 官方内置主题（ui/js/vscode-themes.js，
      由 tools/build-vscode-themes.js 从 microsoft/vscode 的 themes/*.json 生成）。 */
   var REGISTRY = (window.SF_VSCODE_THEMES || []).slice();
   var DEFAULT_THEME = window.SF_VSCODE_DEFAULT_THEME || 'dark-modern';
@@ -220,7 +220,7 @@ window.SF = (function () {
     return win ? resolved.replace(/\//g, '\\') : resolved;
   }
 
-  /* 主题下拉按注册表重建：16 套 VS Code 主题只在 vscode-themes.js 里维护一份。 */
+  /* 主题下拉按注册表重建：工程主题与 16 套 VS Code 主题只在 vscode-themes.js 里维护一份。 */
   function fillThemeSelect(select) {
     if (!select) return;
     var mark = THEMES.length + '@' + THEMES[0].id;
@@ -243,10 +243,11 @@ window.SF = (function () {
 
   /* ---------- 界面动画开关 ---------- */
   var MOTION_KEY = 'sf-desk-motion';
+  var systemMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   function motionEnabled() {
     var saved = null;
     try { saved = localStorage.getItem(MOTION_KEY); } catch (e) { saved = null; }
-    return saved !== '0';
+    return saved !== '0' && (saved === '1' || !systemMotion || !systemMotion.matches);
   }
   function applyMotion(enabled) {
     var on = enabled !== false;
@@ -260,6 +261,9 @@ window.SF = (function () {
   function scrollBehavior() { return motionEnabled() ? 'smooth' : 'auto'; }
   /* 脚本在 index.html 末尾、应用启动前加载，这里先应用一次避免闪烁。 */
   applyMotion(motionEnabled());
+  if (systemMotion && systemMotion.addEventListener) systemMotion.addEventListener('change', function () {
+    applyMotion(motionEnabled());
+  });
 
   function countWords(text) {
     var s = String(text || '');

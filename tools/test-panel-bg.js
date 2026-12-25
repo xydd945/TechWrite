@@ -62,6 +62,31 @@ function makeEnv(options) {
 }
 
 async function main() {
+  await test('反复激活宿主不重置背景或触发相同属性写入', async function () {
+    const {dom, w, doc, SF, hosts, root} = makeEnv();
+    await new Promise(resolve=>setTimeout(resolve,10));
+    const cfg = {preset:'graph', opacity:0.45, panels:{editor:0.2}};
+    SF.panelBg.applyConfig(cfg);
+    const records = new w.MutationObserver(()=>{});
+    [doc.body,root,...Object.values(hosts)].forEach(node=>records.observe(node,{attributes:true}));
+    for(let i=0;i<40;i++) {
+      doc.dispatchEvent(new w.CustomEvent('sf:dock-panel-shown',{detail:{id:'editor'}}));
+      SF.panelBg.mount(hosts.editor);
+      SF.panelBg.applyConfig(cfg);
+    }
+    assert.strictEqual(records.takeRecords().length,0,'重复写回会导致背景闪烁');
+    const host = doc.createElement('div');
+    host.className='dock-host dock-pane';
+    host.dataset.panelId='editor';
+    SF.panelBg.mount(host);
+    assert.strictEqual(host.style.getPropertyValue('--sf-panel-surface-pct'),'80%','插入文档前已具有正确面板透明度');
+    SF.panelBg.applyConfig({image:'test.jpg'});
+    assert.ok(!root.hasAttribute('data-sf-preset'));
+    SF.panelBg.applyConfig(cfg);
+    assert.strictEqual(root.style.getPropertyValue('--sf-bg-image'),'');
+    records.disconnect();
+    dom.window.close();
+  });
   await test('index 引入背景板样式和脚本，设置分区与控件齐全', function () {
     assert.ok(html.indexOf('css/panel-bg.css') >= 0, '缺少 panel-bg.css 链接');
     assert.ok(html.indexOf('css/panel-bg.css') < html.indexOf('</head>'), 'panel-bg.css 应在 head 内');

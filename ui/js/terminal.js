@@ -1243,6 +1243,10 @@ window.SF.terminal = (function () {
     if (!state.ready) init();
     bindTermEvents();
     var kind = normalizeShell(shell || state.localShell);
+    if (typeof window.Terminal !== 'function' && SF.features) {
+      try { await SF.features.load('terminal'); }
+      catch (err) { toast(err.message); return null; }
+    }
     if (typeof window.Terminal !== 'function') {
       toast('xterm.js 未加载，无法打开终端');
       return null;
@@ -1334,6 +1338,10 @@ window.SF.terminal = (function () {
     if (session.mode !== 'agent') {
       toast('远程终端仅在 Remote-SSH 模式可用；当前为 SFTP 降级模式');
       return null;
+    }
+    if (typeof window.Terminal !== 'function' && SF.features) {
+      try { await SF.features.load('terminal'); }
+      catch (err) { toast(err.message); return null; }
     }
     if (typeof window.Terminal !== 'function') {
       toast('xterm.js 未加载，无法打开终端');

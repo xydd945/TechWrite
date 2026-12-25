@@ -186,9 +186,10 @@ window.SF.profile = (function () {
   }
 
   document.addEventListener('DOMContentLoaded', bindSettingsPreview);
-  load();
+  var ready = load();
 
   return {
+    ready: ready,
     load: load,
     current: current,
     authorFields: authorFields,

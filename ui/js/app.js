@@ -1727,14 +1727,11 @@
     bindCiteClick();
     applyViewChrome(view);
     syncJumpOffset();
-    fetchDocCss();
     renderTabs();
-    renderTerms();
-    renderSections(true);
-    if (api.available && (leftView === 'kb' || rightView === 'kb')) openKnowledgeBase();
-
     if (api.available) {
-      bootDesktop();
+      SF.shellReady = new Promise(function (resolve) {
+        bootDesktop(resolve).then(resolve, resolve);
+      });
     } else {
       bootDemo();
     }
@@ -1804,31 +1801,15 @@
 
   /* 导出的独立 HTML 需要两段样式：文档结构（doc-theme.css）+ 全部配色
      （vscode-themes.css，16 套 VS Code 主题逐主题切片，整段内联后导出页也能切主题）。 */
-  function fetchCssInto(url, key) {
-    return fetch(url)
-      .then(function (res) { return res.ok ? res.text() : ''; })
-      .then(function (css) { cssStore[key] = css || ''; })
-      .catch(function () { cssStore[key] = ''; });
-  }
-
-  function fetchDocCss() {
-    fetchCssInto('css/doc-theme.css', 'doc');
-    fetchCssInto('css/vscode-themes.css', 'themes');
-  }
-
   async function ensureDocCss() {
-    if (!cssStore.doc) {
+    await Promise.all([['doc', 'doc-theme'], ['themes','vscode-themes']].map(async function (entry) {
+      var key = entry[0];
+      if (cssStore[key]) return;
       try {
-        var res = await fetch('css/doc-theme.css');
-        if (res.ok) cssStore.doc = await res.text();
+        var res = await fetch('css/' + entry[1] + '.css');
+        if (res.ok) cssStore[key] = await res.text();
       } catch (e) {}
-    }
-    if (!cssStore.themes) {
-      try {
-        var res2 = await fetch('css/vscode-themes.css');
-        if (res2.ok) cssStore.themes = await res2.text();
-      } catch (e) {}
-    }
+    }));
     docCss = [cssStore.doc, cssStore.themes].filter(Boolean).join('\n');
     return docCss;
   }
@@ -1841,7 +1822,7 @@
       value === 'c:\\';
   }
 
-  async function bootDesktop() {
+  async function bootDesktop(shellReady) {
     try {
       var cwd = await api.workspaceRoot();
       var root = cwd;
@@ -1853,12 +1834,9 @@
         root = await api.setWorkspace(cwd);
       }
       store('sf-desk-workspace', root);
-      await workspace.setRoot(root);
+      await Promise.all([workspace.setRoot(root), SF.profile && SF.profile.ready]);
       if (SF.collab) SF.collab.resetRoot();
-      if (SF.profile) {
-        await SF.profile.load();
-        await SF.profile.publish();
-      }
+      if (SF.profile) SF.profile.publish().catch(function () {});
       if (SF.git) SF.git.onWorkspaceChanged();
       loadTermTables();
       loadTermStyle();
@@ -1869,9 +1847,12 @@
       setStatus('就绪', false);
       footLeft.textContent = VIEW_LABEL[view];
 
+      if (leftView === 'kb' || rightView === 'kb') openKnowledgeBase();
+      shellReady();
       var last = read('sf-desk-last');
+      var prefix = cleanPath(root).replace(/[\\/]+$/, '').toLowerCase() + '\\';
       if (last && kindOf(last) !== 'html' &&
-          cleanPath(last).toLowerCase().indexOf(cleanPath(root).toLowerCase()) === 0) {
+          cleanPath(last).replace(/\//g, '\\').toLowerCase().indexOf(prefix.replace(/\//g, '\\')) === 0) {
         try { await openFile(last); } catch (e) { /* ignore stale path */ }
       }
     } catch (err) {
@@ -8261,9 +8242,9 @@
 
   function perfHudOn() {
     try {
-      if (!window.SF || !SF.settings || !SF.settings.get) return true;
-      return SF.settings.get(PERF_KEY) !== 'off';
-    } catch (e) { return true; }
+      if (!window.SF || !SF.settings || !SF.settings.get) return false;
+      return SF.settings.get(PERF_KEY) === 'on';
+    } catch (e) { return false; }
   }
 
   /* 纯函数：只吃 samples（[{dt}] 毫秒），不碰 DOM、不读全局状态，node 里可直接断言。
@@ -8442,6 +8423,14 @@
     var node = perfState.node;
     if (!node) return;
     var stats = perfState.stats || summarize(perfState.samples);
+    var graphFps = document.getElementById('kb-fps');
+    if (graphFps && kbMap && kbMap.perfStats && kbMap.isVisible()) {
+      var graphStats = kbMap.perfStats();
+      var ms = graphStats.drawMs || 0;
+      var fps = stats.frames ? Math.round(stats.fps) : 0;
+      graphFps.textContent = 'FPS ' + (fps || '—') + (ms ? ' · ' + ms.toFixed(1) + 'ms' : '');
+      graphFps.classList.toggle('warn', (!!fps && fps < 45) || ms > 16.7);
+    }
     var fpsEl = node.querySelector('.perf-fps');
     var longEl = node.querySelector('.perf-long');
     if (fpsEl) fpsEl.textContent = (stats.frames ? stats.fps.toFixed(1) : '—') + ' fps';
@@ -8599,7 +8588,10 @@
   }
 
   function applyPerfHud() {
-    if (!perfHudOn()) { unmountPerfHud(); return false; }
+    var enabled = perfHudOn();
+    var graphFps = document.getElementById('kb-fps');
+    if (graphFps) graphFps.classList.toggle('hidden', !enabled);
+    if (!enabled) { unmountPerfHud(); return false; }
     var node = mountPerfHud();
     if (!node) return false;
     paintPerfHud();
@@ -8656,7 +8648,7 @@
     body.innerHTML = '';
     var hint = document.createElement('div');
     hint.className = 'settings-hint';
-    hint.textContent = '帧率与长帧（>50ms）每 1 秒刷新一次；切到后台标签页时自动暂停采样。';
+    hint.textContent = '显示帧率、超过 50 毫秒的长帧与图谱绘制耗时。切到后台时自动暂停采样。';
     var row = document.createElement('label');
     row.className = 'settings-check';
     var box = document.createElement('input');
@@ -16507,36 +16499,6 @@
       renderEdgeMatrix();
       renderHeadingColorSettings();
     })();
-    (function () {
-      var el = document.getElementById('kb-fps');
-      if (!el || el.getAttribute('data-fps-bound')) return;
-      el.setAttribute('data-fps-bound', '1');
-      var frames = 0;
-      var last = 0;
-      function tick(now) {
-        if (!last) last = now;
-        frames++;
-        var elapsed = now - last;
-        if (elapsed >= 500) {
-          var rafFps = Math.round(frames * 1000 / elapsed);
-          var stats = kbMap && kbMap.perfStats ? kbMap.perfStats() : null;
-          /* 静态画面下 rAF 仍是 60，但实际绘制耗时可能只有 30fps；
-             用最近一次 draw 耗时估算可达到的帧率，避免“60fps · 28ms”的矛盾显示。 */
-          var fps = rafFps;
-          if (stats && stats.drawMs > 0) {
-            fps = Math.min(rafFps, Math.round(1000 / stats.drawMs));
-          }
-          var text = 'FPS ' + fps;
-          if (stats && stats.drawMs > 0) text += ' · ' + stats.drawMs.toFixed(1) + 'ms';
-          el.textContent = text;
-          el.classList.toggle('warn', fps < 45 || (stats && stats.drawMs > 16));
-          frames = 0;
-          last = now;
-        }
-        requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
-    })();
     var figCaptionBtn = document.getElementById('btn-fig-caption');
     if (figCaptionBtn) figCaptionBtn.addEventListener('click', insertCaption);
     bindTermEditor();
@@ -16816,8 +16778,14 @@
     if (code) selectElementContents(code);
   }
 
-  function insertTimingTemplate() {
+  async function insertTimingTemplate() {
     if (!isEditable() || current.kind !== 'md') { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view === 'wysiwyg' && !window.WaveDrom && SF.features) {
+      var owner = current;
+      try { await SF.features.load('wave'); }
+      catch (err) { SF.toast(err.message); return; }
+      if (current !== owner) return;
+    }
     captureAppUndo('插入时序图');
     var body = [
       '{',

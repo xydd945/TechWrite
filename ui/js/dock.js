@@ -385,6 +385,7 @@ window.SF.dock = (function () {
     var host = document.createElement('div');
     host.className = 'dock-host dock-pane dock-host-' + (def.id || 'unknown');
     host.setAttribute('data-panel-id', def.id || 'unknown');
+    if (SF.panelBg && SF.panelBg.mount) SF.panelBg.mount(host);
     var body = document.createElement('div');
     body.className = 'dock-pane-body';
     host.appendChild(body);
@@ -774,14 +775,39 @@ window.SF.dock = (function () {
       addPanelById(id);
     });
   }
+  var pendingShown = new Map();
+  var lastShown = new WeakMap();
+  var panelFrame = 0;
   function notifyShown(id) {
     if (!id) return;
-    try {
-      if (typeof window.CustomEvent === 'function') {
-        document.dispatchEvent(new window.CustomEvent('sf:dock-panel-shown', { detail: { id: id } }));
-      }
-    } catch (err) { /* ignore */ }
+    var panel = panelOf(id);
+    if (!panel) return;
+    var group = panel.group || (panel.api && panel.api.group) || panel;
     state.lastFocusId = id;
+    pendingShown.set(group, id);
+    if (panelFrame) return;
+    panelFrame = window.requestAnimationFrame(function () {
+      panelFrame = 0;
+      var batch = pendingShown;
+      pendingShown = new Map();
+      if (!state.active) return;
+      batch.forEach(function (shown, owner) {
+        var host = state.hosts[shown];
+        if (!host || !host.isConnected || (owner.activePanel && owner.activePanel.id !== shown)) return;
+        var prev = lastShown.get(owner);
+        lastShown.set(owner, host);
+        if (prev !== host && !state.dragging && !state.sashDragging && shown !== 'editor' &&
+            !document.documentElement.classList.contains('reduce-motion')) {
+          var body = host.firstElementChild;
+          if (body && body.animate) {
+            if (body._entry) body._entry.cancel();
+            body._entry = body.animate([{opacity:0.86, transform:'translateY(3px)'}, {opacity:1, transform:'none'}],
+              {duration:145, easing:'cubic-bezier(.2,.7,.2,1)'});
+          }
+        }
+        document.dispatchEvent(new window.CustomEvent('sf:dock-panel-shown', {detail:{id:shown}}));
+      });
+    });
   }
   function activatePanel(id) {
     var panel = panelOf(id);
@@ -1882,7 +1908,7 @@ window.SF.dock = (function () {
     }
     /* 分组构成可能因拖入/拖出面板而变化：同步编辑区标题条。
        只在拖拽结束后才动 header（拖拽中改标签条会打断 ghost），松手由 endDrag 兜底。 */
-    if (!state.building && !state.rebuilding && !state.dragging) syncEditorHeader();
+    if (!state.building && !state.rebuilding && !state.dragging && !state.sashDragging) syncEditorHeader();
     if (state.dragging) return;               /* 拖拽中不写盘，松手后 onDidDrop 再排 */
     if (state.sashDragging) return;           /* 拉分隔条中同理：松手后一次性排保存 */
     scheduleSave(SAVE_DEBOUNCE);
@@ -1951,7 +1977,7 @@ window.SF.dock = (function () {
     api.onDidLayoutChange(onLayoutChange);
     if (api.onDidActivePanelChange) {
       api.onDidActivePanelChange(function (event) {
-        var panel = event && event.panel;
+        var panel = event && (event.panel || event);
         var id = panel && panel.id;
         if (!id) return;
         if (state.pending[id] && state.attachFns[id]) {
@@ -1959,7 +1985,7 @@ window.SF.dock = (function () {
         }
         updateToolbar();
         if (!state.building && !state.rebuilding) {
-          window.requestAnimationFrame(function () { if (state.active) notifyShown(id); });
+          notifyShown(id);
         }
       });
     }
@@ -2028,6 +2054,7 @@ window.SF.dock = (function () {
     var root = document.createElement('div');
     root.id = 'dock-root';
     root.className = 'dock-root';
+    if (SF.panelBg && SF.panelBg.mount) SF.panelBg.mount(root);
     document.body.appendChild(root);
     state.root = root;
     bindTabMenu();
@@ -2083,6 +2110,8 @@ window.SF.dock = (function () {
     }
     state.menus.float = null;
     state.menus.open = '';
+    if (panelFrame) { window.cancelAnimationFrame(panelFrame); panelFrame = 0; }
+    pendingShown.clear();
     state.hosts = {};
     state.attachFns = {};
     state.pending = {};

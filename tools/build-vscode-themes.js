@@ -297,6 +297,45 @@ function build(id, label, labelZh, kindHint) {
   return { id, label, labelZh, kind, hc, isLight, tokens, syntax, term, colors };
 }
 
+/* DigWriter palettes. Syntax scopes and ANSI colors inherit the audited Modern variants. */
+function workbench(light) {
+  const t = build(light ? 'light-modern' : 'dark-modern',
+    light ? 'Workbench Light' : 'Workbench Dark', light ? '工程浅色' : '工程深色', light ? 'light' : 'dark');
+  t.id = light ? 'workbench-light' : 'workbench-dark';
+  const colors = light ? {
+    bg:'#edf2f6', paper:'#ffffff', 'paper-2':'#f2f6fa', sidebar:'#f7f9fc', ink:'#1b2b3a',
+    'ink-2':'#35495c', 'ink-3':'#526578', 'ink-soft':'#526578','ink-faint':'#63768a',
+    line:'#ced9e1', 'line-soft':'#e0e7ee', accent:'#007264', 'accent-link':'#096ab5',
+    'code-bg':'#f3f7fa','accent-bg':'#e1f3ef','sel-bg':'#ccebe5','on-accent':'#ffffff',
+    'term-red':'#b83248','term-green':'#08735c','term-blue':'#1f63b7','term-purple':'#7146bb',
+    'term-ochre':'#9b5500','term-slate':'#526578'
+  } : {
+    bg:'#0c131b',paper:'#141e29','paper-2':'#1c2937',sidebar:'#101923',ink:'#e2ebf3',
+    'ink-2':'#c4d1df','ink-3':'#a5b8c9','ink-soft':'#a5b8c9','ink-faint':'#8499ad',
+    line:'#344659','line-soft':'#263647',accent:'#56d9bb','accent-link':'#79bffe',
+    'code-bg':'#0f1923','accent-bg':'#1c3c40','sel-bg':'#22555a','on-accent':'#08251f',
+    'term-red':'#ff8d93','term-green':'#5bd8b1','term-blue':'#86bcff','term-purple':'#c3a2ff',
+    'term-ochre':'#ffc574','term-slate':'#acbdd1'
+  };
+  for (const [key,value] of Object.entries(colors)) t.tokens['--'+key] = value;
+  const shadow = light ? 'rgba(32,55,77,.1)' : 'rgba(0,6,16,.28)';
+  const edge = '0 0 0 1px ' + (light ? colors.line : colors['line-soft']);
+  const veil = withAlpha(parseColor(colors.bg),.88);
+  Object.assign(t.tokens,{
+    '--sel-ink':colors.ink,'--note-bg':withAlpha(parseColor(colors['accent-link']),.12),
+    '--note-line':colors['accent-link'],'--reg-rw':colors['term-green'],'--reg-ro':colors['term-blue'],
+    '--reg-wo':colors['term-ochre'],'--reg-special':colors['term-purple'],
+    '--reg-rsvd':colors['line-soft'],'--reg-empty':colors['paper-2'],'--dock-board':colors.bg,
+    '--shadow':shadow,'--panel-shadow':edge+',0 2px 5px '+shadow,
+    '--sf-shadow':edge+',0 8px 22px '+shadow,'--float-shadow':edge+',0 10px 30px '+shadow,
+    '--dialog-shadow':edge+',0 20px 60px '+shadow,'--term-shadow':'0 -4px 16px '+shadow,
+    '--sf-bg-veil':'linear-gradient('+veil+','+veil+')'
+  });
+  Object.assign(t.term,{background:colors.paper,foreground:colors.ink,cursor:colors.accent,
+    cursorAccent:colors.paper,selectionBackground:colors['sel-bg']});
+  return t;
+}
+
 /* ---------- 输出 ---------- */
 const HLJS = {
   comment: ['.hljs-comment', '.hljs-quote'],
@@ -315,7 +354,7 @@ const SLOT_TO_HLJS = { comment: 'comment', string: 'string', number: 'number', k
 function emitCss(themes) {
   const out = [];
   out.push('/* ==========================================================================');
-  out.push('   VS Code 官方内置配色（生成物，勿手改）');
+  out.push('   DigWriter 工程主题与 VS Code 官方内置配色（生成物，勿手改）');
   // 头部里绝不能出现星号斜杠组合（会提前闭合注释），路径用 [主题] 占位
   out.push('   来源：microsoft/vscode/extensions/[扩展]/themes/[主题].json（MIT）');
   out.push('   重新生成：node tools/build-vscode-themes.js');
@@ -356,10 +395,10 @@ function emitJs(themes) {
     light: t.isLight,
     terminal: t.term
   }));
-  return '/* 生成物：VS Code 内置主题注册表（勿手改）。' +
+  return '/* 生成物：工作台与 VS Code 内置主题注册表（勿手改）。' +
     '重新生成：node tools/build-vscode-themes.js */\n' +
     'window.SF_VSCODE_THEMES = [\n' + rows.join(',\n') + '\n];\n' +
-    'window.SF_VSCODE_DEFAULT_THEME = "dark-modern";\n';
+    'window.SF_VSCODE_DEFAULT_THEME = "workbench-dark";\n';
 }
 
 const themes = META.map(([id, label, labelZh, kind]) => {
@@ -367,6 +406,7 @@ const themes = META.map(([id, label, labelZh, kind]) => {
   catch (e) { console.error('skip ' + id + ': ' + e.message); return null; }
 }).filter(Boolean);
 
+themes.unshift(workbench(false), workbench(true));
 fs.writeFileSync(OUT_CSS, emitCss(themes), 'utf8');
 fs.writeFileSync(OUT_JS, emitJs(themes), 'utf8');
 

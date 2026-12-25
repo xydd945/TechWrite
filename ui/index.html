@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark-modern">
+<html lang="zh-CN" data-theme="workbench-dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,8 @@
   try {
     var ls = window.localStorage;
     if (!ls) return;
+    var theme = ls.getItem('sf-desk-theme');
+    if (theme && /^[a-z0-9-]+$/i.test(theme)) document.documentElement.setAttribute('data-theme', theme);
     var oldKeys = [];
     for (var i = 0; i < ls.length; i += 1) {
       var k = ls.key(i);
@@ -23,7 +25,7 @@
   } catch (err) { /* 隐私模式或存储禁用时忽略 */ }
 })();
 </script>
-<style>#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg,#181818);color:var(--ink,#cccccc);font:14px/1.6 var(--font-serif,serif);transition:opacity .22s ease}#boot-splash .boot-mark{font-size:20px;font-weight:600;letter-spacing:.08em}#boot-splash .boot-hint{color:var(--ink-soft,#9d9d9d);font-size:12.5px}#boot-splash.boot-hide{opacity:0}</style>
+<style>#boot-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg,#181818);color:var(--ink,#cccccc);font:14px/1.6 var(--font-serif,serif);transition:opacity .16s cubic-bezier(.2,0,0,1)}#boot-splash .boot-mark{font-size:20px;font-weight:600;letter-spacing:.08em}#boot-splash .boot-hint{color:var(--ink-soft,#9d9d9d);font-size:12.5px}#boot-splash.boot-hide{opacity:0;pointer-events:none}</style>
 <link rel="stylesheet" href="css/doc-theme.css">
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
 <link rel="stylesheet" href="vendor/highlight/hljs-digwriter.css">
@@ -36,6 +38,7 @@
 <link rel="stylesheet" href="css/pdfview.css">
 <link rel="stylesheet" href="css/theme-antd.css">
 <link rel="stylesheet" href="css/panel-bg.css">
+<link rel="stylesheet" href="css/workbench.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -2463,29 +2466,44 @@
 <script src="vendor/turndown.js"></script>
 <script src="vendor/turndown-plugin-gfm.js"></script>
 <script src="vendor/katex.min.js"></script>
-<script src="vendor/citeproc.js"></script>
-<script src="vendor/pixi.min.js"></script>
-<script src="vendor/wavedrom.js"></script>
-<script src="vendor/wavedrom-skin-default.js"></script>
-<script src="vendor/mermaid.min.js"></script>
-<script src="vendor/xterm/xterm.js"></script>
-<script src="vendor/xterm/addons/addon-fit.js"></script>
-<script src="vendor/xterm/addons/addon-unicode11.js"></script>
-<script src="vendor/xterm/addons/addon-unicode-graphemes.js"></script>
-<script src="vendor/xterm/addons/addon-web-links.js"></script>
-<script src="vendor/xterm/addons/addon-search.js"></script>
-<script src="vendor/xterm/addons/addon-serialize.js"></script>
-<script src="vendor/xterm/addons/addon-clipboard.js"></script>
-<script src="vendor/xterm/addons/addon-image.js"></script>
-<script src="vendor/xterm/addons/addon-attach.js"></script>
-<script src="vendor/xterm/addons/addon-canvas.js"></script>
-<script src="vendor/xterm/addons/addon-webgl.js"></script>
-<script src="vendor/xterm/addons/addon-web-fonts.js"></script>
-<script src="vendor/xterm/addons/addon-ligatures.js"></script>
+<script type="application/json" id="dw-libraries">
+{
+  "cite": [
+    "vendor/citeproc.js"
+  ],
+  "graph": [
+    "vendor/pixi.min.js"
+  ],
+  "wave": [
+    "vendor/wavedrom.js",
+    "vendor/wavedrom-skin-default.js"
+  ],
+  "mermaid": [
+    "vendor/mermaid.min.js"
+  ],
+  "terminal": [
+    "vendor/xterm/xterm.js",
+    "vendor/xterm/addons/addon-fit.js",
+    "vendor/xterm/addons/addon-unicode11.js",
+    "vendor/xterm/addons/addon-unicode-graphemes.js",
+    "vendor/xterm/addons/addon-web-links.js",
+    "vendor/xterm/addons/addon-search.js",
+    "vendor/xterm/addons/addon-serialize.js",
+    "vendor/xterm/addons/addon-clipboard.js",
+    "vendor/xterm/addons/addon-image.js",
+    "vendor/xterm/addons/addon-attach.js",
+    "vendor/xterm/addons/addon-canvas.js",
+    "vendor/xterm/addons/addon-webgl.js",
+    "vendor/xterm/addons/addon-web-fonts.js",
+    "vendor/xterm/addons/addon-ligatures.js"
+  ]
+}
+</script>
 <script src="vendor/highlight/highlight.min.js"></script>
 <script src="vendor/dockview/dockview-core.min.js"></script>
 <script src="js/vscode-themes.js"></script>
 <script src="js/core.js"></script>
+<script src="js/features.js"></script>
 <script src="js/input-context.js"></script>
 <script src="js/settings-store.js"></script>
 <script src="js/ctxmenu.js"></script>
@@ -2546,9 +2564,19 @@
 <script>
 (function () {
   var s = document.getElementById('boot-splash');
-  function hide() { if (!s) return; s.classList.add('boot-hide'); setTimeout(function () { if (s && s.parentNode) s.parentNode.removeChild(s); }, 260); }
-  if (document.readyState === 'complete') setTimeout(hide, 120);
-  else window.addEventListener('load', function () { setTimeout(hide, 120); });
+  var hidden = false;
+  function hide() {
+    if (hidden || !s) return;
+    hidden = true;
+    s.classList.add('boot-hide');
+    s.addEventListener('transitionend', function () { s.remove(); }, {once:true});
+    setTimeout(function () { s.remove(); }, 220);
+  }
+  function ready() {
+    Promise.resolve(window.SF && SF.shellReady).then(function () { requestAnimationFrame(hide); }, hide);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, {once:true});
+  else ready();
   setTimeout(hide, 4000);
 })();
 </script>

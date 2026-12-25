@@ -24,6 +24,7 @@ pub fn live_resource(
 ) {
     let Some(base) = env::var_os("DW_BENCH_UI") else { return };
     let name = request.uri().path().trim_start_matches('/');
+    let name = if name.is_empty() { "index.html" } else { name };
     if !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"/-_.".contains(&c))
         || name.split('/').any(|s| s.starts_with('.')) { return; }
     let mime = match name.rsplit('.').next() {

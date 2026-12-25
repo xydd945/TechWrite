@@ -49,23 +49,33 @@ window.SF.createWorkspace = function (options) {
   function setHeader() {
     if (nameEl) nameEl.textContent = root ? displayName(cleanPath(root)) : '工作区';
     if (pathEl) {
-      pathEl.textContent = root ? shorten(root, 46) : '—';
+      // Keep the full path available on hover without exposing the user profile in the tree.
+      var clean = cleanPath(root);
+      var drive = /^[a-z]:/i.exec(clean);
+      pathEl.textContent = root ? (drive ? drive[0] + '  /  …  /  ' + displayName(clean) :
+        shorten(clean.replace(/^([\\/]{1,2})(?:home|Users)[\\/][^\\/]+/i, '~'), 46)) : '—';
       pathEl.title = cleanPath(root);
     }
     if (emptyEl) emptyEl.style.display = root ? 'none' : 'block';
   }
 
+  var treeIcons = {
+    folder:'M2 6V4h7l2 2h11v13H2ZM2 9h20',
+    md:'M6 3h9l4 4v14H6ZM14 3v5h5M9 12h7M9 16h5',
+    pdf:'M6 3h9l4 4v14H6ZM14 3v5h5M9 17c5-8 1-9 2-6s3 5 5 4-5-1-7 2',
+    hdl:'M6 6h12v12H6ZM9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3M9 9h6v6H9Z',
+    code:'m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
+    diagram:'M4 4h6v6H4ZM14 14h6v6h-6ZM7 10v7h7M14 4h6v6h-6Z',
+    image:'M3 4h18v16H3ZM3 16l5-6 6 6 3-3 4 4M15 8h.1',
+    file:'M6 3h9l4 4v14H6ZM14 3v5h5'
+  };
   function iconFor(entry) {
-    if (entry.is_dir) return '▤';
     var ext = (entry.ext || '').toLowerCase();
-    if (ext === 'md' || ext === 'markdown' || ext === 'mdown') return '¶';
-    if (ext === 'html' || ext === 'htm') return 'H';
-    if (ext === 'v' || ext === 'sv' || ext === 'vh' || ext === 'svh') return 'V';
-    if (ext === 'c' || ext === 'cpp' || ext === 'h') return 'C';
-    if (ext === 'drawio' || ext === 'dio') return 'D';
-    if (ext === 'pdf') return '▥';
-    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].indexOf(ext) >= 0) return '▣';
-    return '·';
+    var kind = entry.is_dir ? 'folder' : /^(md|markdown|mdown)$/.test(ext) ? 'md' : ext === 'pdf' ? 'pdf' :
+      /^(v|sv|svh|vh|vhdl?|xdc|sdc)$/.test(ext) ? 'hdl' :
+      /^(c|cpp|h|hpp|js|ts|py|rs|tcl|json)$/.test(ext) ? 'code' :
+      /^(cir|drawio|dio)$/.test(ext) ? 'diagram' : /^(png|svg|jpe?g|gif|webp|bmp)$/.test(ext) ? 'image' : 'file';
+    return '<svg class="file-glyph glyph-' + kind + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + treeIcons[kind] + '"/></svg>';
   }
 
   function makeRow(entry, depth) {
@@ -79,7 +89,7 @@ window.SF.createWorkspace = function (options) {
     row.style.setProperty('--depth', String(depth));
     row.innerHTML =
       '<span class="tree-caret' + (isDir ? '' : ' empty') + '"></span>' +
-      '<span class="tree-icon">' + SF.escapeHtml(iconFor(entry)) + '</span>' +
+      '<span class="tree-icon">' + iconFor(entry) + '</span>' +
       '<span class="tree-name">' + SF.escapeHtml(entry.name) + '</span>' +
       (!isDir && entry.ext ? '<span class="tree-ext">' + SF.escapeHtml(entry.ext) + '</span>' : '');
     row.title = entry.path;

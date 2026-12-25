@@ -1,9 +1,53 @@
 /* ==========================================================================
-   VS Code 官方内置配色（生成物，勿手改）
+   DigWriter 工程主题与 VS Code 官方内置配色（生成物，勿手改）
    来源：microsoft/vscode/extensions/[扩展]/themes/[主题].json（MIT）
    重新生成：node tools/build-vscode-themes.js
    每个主题一段，用 @theme:<id> 与 @end:<id> 注释标记；导出 HTML 按标记切片。
    ========================================================================== */
+
+/* @theme:workbench-dark */
+[data-theme="workbench-dark"]{
+  --bg:#0c131b; --paper:#141e29; --paper-2:#1c2937; --sidebar:#101923; --ink:#e2ebf3; --ink-2:#c4d1df; --ink-3:#a5b8c9; --ink-soft:#a5b8c9; --ink-faint:#8499ad; --line:#344659; --line-soft:#263647; --accent:#56d9bb; --accent-link:#79bffe; --accent-bg:#1c3c40; --sel-bg:#22555a; --sel-ink:#e2ebf3; --hl-bg:#9e6a03; --hl-line:#9e6a03; --note-bg:rgba(121,191,254,0.12); --note-line:#79bffe; --code-bg:#0f1923; --shadow:rgba(0,6,16,.28); --term-red:#ff8d93; --term-blue:#86bcff; --term-green:#5bd8b1; --term-purple:#c3a2ff; --term-ochre:#ffc574; --term-slate:#acbdd1; --reg-rw:#5bd8b1; --reg-ro:#86bcff; --reg-wo:#ffc574; --reg-special:#c3a2ff; --reg-rsvd:#263647; --reg-empty:#1c2937; --dock-board:#0c131b; --panel-shadow:0 0 0 1px #263647,0 2px 5px rgba(0,6,16,.28); --float-shadow:0 0 0 1px #263647,0 10px 30px rgba(0,6,16,.28); --dialog-shadow:0 0 0 1px #263647,0 20px 60px rgba(0,6,16,.28); --term-shadow:0 -4px 16px rgba(0,6,16,.28); --sf-shadow:0 0 0 1px #263647,0 8px 22px rgba(0,6,16,.28); --sf-bg-veil:linear-gradient(rgba(12,19,27,0.88),rgba(12,19,27,0.88)); --on-accent:#08251f;
+  color-scheme:dark;
+}
+html[data-theme="workbench-dark"] .tok-com{color:#6A9955;font-style:italic}
+html[data-theme="workbench-dark"] .tok-kw{color:#569cd6;font-weight:600}
+html[data-theme="workbench-dark"] .tok-str{color:#ce9178}
+html[data-theme="workbench-dark"] .tok-num{color:#b5cea8}
+html[data-theme="workbench-dark"] .tok-pre{color:#4EC9B0}
+html[data-theme="workbench-dark"] .tok-sys{color:#646695}
+html[data-theme="workbench-dark"] .hljs-comment,html[data-theme="workbench-dark"] .hljs-quote{color:#6A9955}
+html[data-theme="workbench-dark"] .hljs-keyword,html[data-theme="workbench-dark"] .hljs-selector-tag,html[data-theme="workbench-dark"] .hljs-literal,html[data-theme="workbench-dark"] .hljs-type,html[data-theme="workbench-dark"] .hljs-built_in{color:#569cd6}
+html[data-theme="workbench-dark"] .hljs-string,html[data-theme="workbench-dark"] .hljs-regexp,html[data-theme="workbench-dark"] .hljs-addition,html[data-theme="workbench-dark"] .hljs-attribute,html[data-theme="workbench-dark"] .hljs-meta .hljs-string{color:#ce9178}
+html[data-theme="workbench-dark"] .hljs-number,html[data-theme="workbench-dark"] .hljs-symbol,html[data-theme="workbench-dark"] .hljs-bullet,html[data-theme="workbench-dark"] .hljs-link,html[data-theme="workbench-dark"] .hljs-selector-attr,html[data-theme="workbench-dark"] .hljs-selector-pseudo{color:#b5cea8}
+html[data-theme="workbench-dark"] .hljs-title,html[data-theme="workbench-dark"] .hljs-section,html[data-theme="workbench-dark"] .hljs-title.function_{color:#DCDCAA}
+html[data-theme="workbench-dark"] .hljs-variable,html[data-theme="workbench-dark"] .hljs-template-variable,html[data-theme="workbench-dark"] .hljs-params{color:#9CDCFE}
+html[data-theme="workbench-dark"] .hljs-class .hljs-title,html[data-theme="workbench-dark"] .hljs-title.class_{color:#4EC9B0}
+html[data-theme="workbench-dark"] .hljs-attr,html[data-theme="workbench-dark"] .hljs-property,html[data-theme="workbench-dark"] .hljs-selector-class,html[data-theme="workbench-dark"] .hljs-selector-id{color:#9cdcfe}
+html[data-theme="workbench-dark"] .hljs-deletion{color:#f44747}
+/* @end:workbench-dark */
+
+/* @theme:workbench-light */
+[data-theme="workbench-light"]{
+  --bg:#edf2f6; --paper:#ffffff; --paper-2:#f2f6fa; --sidebar:#f7f9fc; --ink:#1b2b3a; --ink-2:#35495c; --ink-3:#526578; --ink-soft:#526578; --ink-faint:#63768a; --line:#ced9e1; --line-soft:#e0e7ee; --accent:#007264; --accent-link:#096ab5; --accent-bg:#e1f3ef; --sel-bg:#ccebe5; --sel-ink:#1b2b3a; --hl-bg:rgba(0,95,184,0.22); --hl-line:#005fb8; --note-bg:rgba(9,106,181,0.12); --note-line:#096ab5; --code-bg:#f3f7fa; --shadow:rgba(32,55,77,.1); --term-red:#b83248; --term-blue:#1f63b7; --term-green:#08735c; --term-purple:#7146bb; --term-ochre:#9b5500; --term-slate:#526578; --reg-rw:#08735c; --reg-ro:#1f63b7; --reg-wo:#9b5500; --reg-special:#7146bb; --reg-rsvd:#e0e7ee; --reg-empty:#f2f6fa; --dock-board:#edf2f6; --panel-shadow:0 0 0 1px #ced9e1,0 2px 5px rgba(32,55,77,.1); --float-shadow:0 0 0 1px #ced9e1,0 10px 30px rgba(32,55,77,.1); --dialog-shadow:0 0 0 1px #ced9e1,0 20px 60px rgba(32,55,77,.1); --term-shadow:0 -4px 16px rgba(32,55,77,.1); --sf-shadow:0 0 0 1px #ced9e1,0 8px 22px rgba(32,55,77,.1); --sf-bg-veil:linear-gradient(rgba(237,242,246,0.88),rgba(237,242,246,0.88)); --on-accent:#ffffff;
+  color-scheme:light;
+}
+html[data-theme="workbench-light"] .tok-com{color:#008000;font-style:italic}
+html[data-theme="workbench-light"] .tok-kw{color:#0000ff;font-weight:600}
+html[data-theme="workbench-light"] .tok-str{color:#a31515}
+html[data-theme="workbench-light"] .tok-num{color:#098658}
+html[data-theme="workbench-light"] .tok-pre{color:#267f99}
+html[data-theme="workbench-light"] .tok-sys{color:#811f3f}
+html[data-theme="workbench-light"] .hljs-comment,html[data-theme="workbench-light"] .hljs-quote{color:#008000}
+html[data-theme="workbench-light"] .hljs-keyword,html[data-theme="workbench-light"] .hljs-selector-tag,html[data-theme="workbench-light"] .hljs-literal,html[data-theme="workbench-light"] .hljs-type,html[data-theme="workbench-light"] .hljs-built_in{color:#0000ff}
+html[data-theme="workbench-light"] .hljs-string,html[data-theme="workbench-light"] .hljs-regexp,html[data-theme="workbench-light"] .hljs-addition,html[data-theme="workbench-light"] .hljs-attribute,html[data-theme="workbench-light"] .hljs-meta .hljs-string{color:#a31515}
+html[data-theme="workbench-light"] .hljs-number,html[data-theme="workbench-light"] .hljs-symbol,html[data-theme="workbench-light"] .hljs-bullet,html[data-theme="workbench-light"] .hljs-link,html[data-theme="workbench-light"] .hljs-selector-attr,html[data-theme="workbench-light"] .hljs-selector-pseudo{color:#098658}
+html[data-theme="workbench-light"] .hljs-title,html[data-theme="workbench-light"] .hljs-section,html[data-theme="workbench-light"] .hljs-title.function_{color:#795E26}
+html[data-theme="workbench-light"] .hljs-variable,html[data-theme="workbench-light"] .hljs-template-variable,html[data-theme="workbench-light"] .hljs-params{color:#001080}
+html[data-theme="workbench-light"] .hljs-class .hljs-title,html[data-theme="workbench-light"] .hljs-title.class_{color:#267f99}
+html[data-theme="workbench-light"] .hljs-attr,html[data-theme="workbench-light"] .hljs-property,html[data-theme="workbench-light"] .hljs-selector-class,html[data-theme="workbench-light"] .hljs-selector-id{color:#e50000}
+html[data-theme="workbench-light"] .hljs-deletion{color:#cd3131}
+/* @end:workbench-light */
 
 /* @theme:dark-modern */
 [data-theme="dark-modern"]{

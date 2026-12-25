@@ -428,6 +428,12 @@
 
   function renderClusters(clusters, style) {
     var info = STYLES[style] || STYLES['gb-t-7714-2015-numeric'];
+    if (!window.CSL && SF.features) {
+      return SF.features.load('cite').then(function () {
+        if (!window.CSL) throw new Error('citeproc-js 未加载');
+        return renderClusters(clusters, style);
+      });
+    }
     if (!window.CSL || typeof window.CSL.Engine !== 'function') {
       return Promise.reject(new Error('citeproc-js 未加载'));
     }
@@ -506,6 +512,7 @@
   }
 
   function renderMarkdown(md) {
+    if (!hasCitations(md)) return SF.markdown.renderAsync(md);
     return ensureLoaded().then(function () {
       var parsed = preprocess(md);
       return SF.markdown.renderAsync(parsed.md).then(function (html) {
