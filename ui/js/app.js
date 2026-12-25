@@ -472,8 +472,8 @@
   var lastNavPosition = null;
   var NAV_HISTORY_LIMIT = 40;
   var dirty = false;
-  var saving = false;
-  var saveQueued = false;
+  var editSerial = 0;
+  var writeSerial = 0;
   var tempSeq = 0;
   var lastRange = null;
   var docCss = '';
@@ -622,7 +622,13 @@
     statusEl.classList.toggle('dirty', !!isDirty);
   }
   function markDirty() {
+    var owner = current;
+    owner.edit = ++editSerial;
     dirty = true;
+    if (SF.localDrafts) SF.localDrafts.schedule(owner, function () {
+      if (current !== owner || !dirty || composing) return null;
+      return owner.kind === 'code' ? codeSource.value : markdownNow();
+    });
     if (isEditable() && view === 'wysiwyg') mdDirty = true;
     var tab = findTab(current.path);
     if (tab) tab.dirty = true;
@@ -630,7 +636,7 @@
     if (active) active.classList.add('dirty');
     setStatus('未保存…', true);
     /* QF-1：dirty 变化后同源刷新窗口标题（* 前缀由 titleFor 统一处理，同串自动跳过） */
-    setDocTitle(current.title);
+    setCurrentDocTitle();
   }
   function markSaved() {
     dirty = false;
@@ -641,7 +647,7 @@
     if (active) active.classList.remove('dirty');
     setStatus('已保存', false);
     /* QF-1：保存完成同源刷新窗口标题（去掉 * 前缀），并立即落地原生标题 */
-    setDocTitle(current.title);
+    setCurrentDocTitle();
     flushDocTitle();
   }
   function hasDoc() { return docLoaded; }
@@ -1283,6 +1289,10 @@
       if (SF.api && SF.api.setWindowTitle) SF.api.setWindowTitle(docTitleLast || document.title);
     } catch (err) { /* ignore */ }
   }
+  function setCurrentDocTitle() {
+    if (current.remote) setDocTitle('远程：' + current.title);
+    else setDocTitle(current.title);
+  }
   function setDocTitle(label) {
     var text = titleFor(label);
     if (text === docTitleLast) return;
@@ -1883,7 +1893,7 @@
     setDocLoaded(true);
     docTitle.textContent = current.title;
     docPath.textContent = '浏览器演示 · 通过 cargo run 启动桌面端';
-    setDocTitle(current.title);
+    setCurrentDocTitle();
     annotations.load(loadAnnotations());
     loadTermTables();
     loadTermStyle();
@@ -2666,6 +2676,7 @@
       title: tab.title,
       md: resolved.md,
       savedMd: tab.savedMd,
+      recovered: !!tab.recovered,
       kind: tab.kind || 'md',
       temp: !!tab.temp,
       fileName: tab.fileName || '',
@@ -2684,7 +2695,7 @@
       ? (remoteKindPrefix + current.remote.label)
       : (current.temp ? ('临时 · ' + (current.fileName || current.title)) : displayPath(current.path));
     docPath.title = current.remote ? current.remote.label : (current.temp ? (current.fileName || current.title) : cleanPath(current.path));
-    setDocTitle(current.title);
+    setCurrentDocTitle();
     if (!current.temp && !current.remote) {
       workspace.reveal(current.path);
       workspace.setActive(current.path);
@@ -2846,7 +2857,7 @@
     if (path === current.path) return;
     var tab = findTab(path);
     if (!tab) return;
-    if (!current.temp && current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     saveAnnotations();
     await showTab(tab);
@@ -2867,7 +2878,7 @@
     }
     var existing = findTab(path);
     if (existing) { await activateTab(path); return; }
-    if (!current.temp && current.path && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     if (current.path) saveAnnotations();
     var openSeq = beginOpenProgress('正在打开 ' + SF.basename(path) + '…');
@@ -2878,11 +2889,17 @@
         updateOpenProgress(openSeq, '正在解析文档…', 42);
         tab.md = md;
         tab.savedMd = md;
-        if (kind === 'md') tab.title = titleFromMarkdown(md, path);
+        if (SF.localDrafts) await SF.localDrafts.recover(tab);
+        if (kind === 'md') tab.title = titleFromMarkdown(tab.md, path);
       } else if (kind === 'drawio') {
         try { tab.xml = await api.readTextFile(path); } catch (err) { tab.xml = ''; }
         tab.savedXml = tab.xml;
       }
+      if ((dirty || current.pendingSave) && !await flushBeforeLeave()) {
+        finishOpenProgress(openSeq);
+        return false;
+      }
+      captureCurrent();
       updateOpenProgress(openSeq, '正在渲染…', 72);
       tabs.push(tab);
       await showTab(tab);
@@ -2912,10 +2929,7 @@
       await activateTab(fullPath);
       return;
     }
-    if (!current.temp && !current.remote && current.path &&
-        (current.kind === 'md' || current.kind === 'code') && dirty) {
-      await saveNow(true);
-    }
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     if (current.path && !current.temp && !current.remote) saveAnnotations();
     var remoteKind = kindOf(info.remotePath);
@@ -3014,7 +3028,9 @@
       return;
     }
     if (tab.path === current.path) {
-      if ((tab.kind === 'md' || tab.kind === 'code') && dirty) await saveNow(true);
+      if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
+      if (tab !== findTab(current.path)) return false;
+      index = tabs.indexOf(tab);
       captureCurrent();
       saveAnnotations();
       if (SF.viewerPersist) SF.viewerPersist.drop(tab);
@@ -3035,24 +3051,27 @@
     }
   }
   async function closeAllTabs() {
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     var tempTabs = tabs.filter(function (tab) { return tab.temp; });
     for (var i = 0; i < tempTabs.length; i++) {
       var tempTab = tempTabs[i];
       if (tempTab.path === current.path) captureCurrent();
       var tempAction = await askTempImport(tempTab);
-      if (tempAction === 'cancel') return;
+      if (tempAction === 'cancel') return false;
       if (tempAction === 'add') {
         try {
           var importedTempPath = await addTempTabToWorkspace(tempTab, tempTab.md);
-          if (!importedTempPath) return;
+          if (!importedTempPath) return false;
         } catch (err) {
           SF.toast('添加到工作区失败：' + (err && err.message ? err.message : err));
-          return;
+          return false;
         }
       }
-      if (tempTab.blobUrl) { try { URL.revokeObjectURL(tempTab.blobUrl); } catch (e) {} tempTab.blobUrl = ''; }
     }
-    if (current && !current.temp && (current.kind === 'md' || current.kind === 'code') && dirty) await saveNow(true);
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
+    tempTabs.forEach(function (tab) {
+      if (tab.blobUrl) { try { URL.revokeObjectURL(tab.blobUrl); } catch (e) {} tab.blobUrl = ''; }
+    });
     saveAnnotations();
     if (SF.viewerPersist) tabs.forEach(function (t) { SF.viewerPersist.drop(t); });
     tabs = [];
@@ -3061,6 +3080,7 @@
     resetDocUI();
     viewChrome();
     renderTabs();
+    return true;
   }
   function resetDocUI() {
     annotations.unwrapAllMarks();
@@ -3290,10 +3310,10 @@
   async function chooseFolder() {
     if (!api.available) { SF.toast('请通过桌面端选择文件夹'); return; }
     try {
-      if (current.path && dirty) await saveNow(true);
       var picked = await api.pickFolder();
       if (!picked) return;
       picked = normalizeFolderPath(picked);
+      if (!await closeAllTabs()) return;
       var root = await api.setWorkspace(picked);
       store('sf-desk-workspace', root);
       await workspace.setRoot(root);
@@ -3303,7 +3323,6 @@
         await SF.profile.publish();
       }
       if (SF.git) SF.git.onWorkspaceChanged();
-      await closeAllTabs();
       loadTermTables();
       loadTermStyle();
       applyTermStyle();
@@ -3590,9 +3609,7 @@
   }
   async function openTempFiles(files) {
     if (!api.available) { SF.toast('浏览器演示模式无法预览临时文件，请用桌面端'); return; }
-    if (current.path && !current.temp && (current.kind === 'md' || current.kind === 'code') && dirty) {
-      await saveNow(true);
-    }
+    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     var opened = 0;
     for (var i = 0; i < files.length; i++) {
       var file = files[i];
@@ -3760,67 +3777,9 @@
       setStatus(api.available ? '就绪' : '演示模式', false);
       return;
     }
-    if (current.remote) {
-      if (saving) { saveQueued = true; return; }
-      saving = true;
-      try {
-        var remoteCode = isCodeDoc();
-        var remoteMd = remoteCode ? codeSource.value : markdownNow();
-        current.md = remoteMd;
-        if (!force && remoteMd === current.savedMd) {
-          dirty = false;
-          setStatus('已保存', false);
-        } else {
-          setStatus('保存到远端…', false);
-          var baseM = current.remote.mtime;
-          var baseS = current.remote.size;
-          if (!SF.remote || typeof SF.remote.saveDoc !== 'function') {
-            throw new Error('远端保存模块未就绪');
-          }
-          /* agent 模式走 remote_fs_write（base64），SFTP 降级走 ssh_write_file；
-             冲突确认与 force 重试由 SF.remote.saveDoc 统一处理。 */
-          var remoteSaved = await SF.remote.saveDoc(current.remote, remoteMd, { force: !!force });
-          if (remoteSaved && remoteSaved.cancelled) {
-            setStatus('未保存：远端已变化', true);
-            return;
-          }
-          var written = remoteSaved ? remoteSaved.written : null;
-          current.savedMd = remoteMd;
-          current.remote.mtime = written ? written.mtime : baseM;
-          current.remote.size = written ? written.size : baseS;
-          dirty = false;
-          setStatus('已保存', false);
-          /* QF-1：远端保存成功 → 同源刷新窗口标题（去 * 前缀）并立即落地 */
-          setDocTitle(current.title);
-          flushDocTitle();
-          if (!remoteCode) {
-            var remoteTitle = titleFromMarkdown(remoteMd, current.remote.path);
-            if (remoteTitle && remoteTitle !== current.title) {
-              current.title = remoteTitle;
-              docTitle.textContent = remoteTitle;
-              setDocTitle('远程：' + remoteTitle);
-            }
-          }
-        }
-        var remoteTab = findTab(current.path);
-        if (remoteTab) {
-          remoteTab.md = remoteMd;
-          remoteTab.savedMd = current.savedMd;
-          remoteTab.dirty = false;
-          remoteTab.title = current.title;
-          remoteTab.remote = current.remote;
-        }
-        renderTabs();
-      } catch (err) {
-        setStatus('保存失败', true);
-        SF.toast('保存到远端失败：' + (err && err.message ? err.message : err));
-      } finally {
-        saving = false;
-        if (saveQueued) { saveQueued = false; saveNow(false); }
-      }
-      return;
-    }
     if (current.temp) {
+      var tempOwner = current;
+      var tempEdit = current.edit;
       var tempTab = findTab(current.path);
       var tempMd = isCodeDoc() ? codeSource.value : markdownNow();
       if (tempTab) { tempTab.md = tempMd; tempTab.dirty = dirty; }
@@ -3831,7 +3790,7 @@
         SF.toast('添加到工作区失败：' + (err && err.message ? err.message : err));
         return;
       }
-      if (!importedPath) return;
+      if (!importedPath || current !== tempOwner || tempEdit !== current.edit) return false;
       current.path = importedPath;
       current.dir = SF.dirname(importedPath);
       current.savedMd = tempMd;
@@ -3853,64 +3812,120 @@
       docTitle.textContent = current.title;
       docPath.textContent = displayPath(importedPath);
       docPath.title = cleanPath(importedPath);
-      setDocTitle(current.title);
+      setCurrentDocTitle();
       store('sf-desk-last', importedPath);
       if (!isCodeDoc()) refreshKbAfterSave(importedPath, tempMd);
       setStatus('已保存', false);
       renderTabs();
       return;
     }
-    if (saving) { saveQueued = true; return; }
-    saving = true;
+    var owner = current;
+    if (owner.recovered && !force) return false;
+    if (owner.pendingSave) {
+      var ok = await owner.pendingSave;
+      if (!ok || current !== owner || !dirty) return ok;
+      return saveNow(force);
+    }
+    // A late write may advance the disk baseline, but must never acknowledge a newer edit.
+    var version = owner.edit;
+    var code = isCodeDoc();
+    var md = code ? codeSource.value : markdownNow();
+    owner.md = md;
+    ++writeSerial;
+    owner.pendingSave = writeSnapshot(owner, version, code, md, force);
+    try { return await owner.pendingSave; }
+    finally { owner.pendingSave = null; }
+  }
+
+  async function writeSnapshot(owner, version, code, md, force) {
+    var path = owner.path;
+    var tab = findTab(path);
     try {
-      var code = isCodeDoc();
-      var md = code ? codeSource.value : markdownNow();
-      current.md = md;
-      if (!force && md === current.savedMd) {
-        dirty = false;
-        setStatus('已保存', false);
-      } else {
-        /* 不再弹「外部已修改」确认框：保存本地写优先；外部改动由
-           pollDocSignature 的轮询静默载入编辑界面。 */
-        setStatus('保存中…', false);
-        await api.writeDoc(current.path, md);
-        current.savedMd = md;
-        dirty = false;
-        setStatus('已保存', false);
-      }
-      /* QF-1：本地保存成功（含「内容未变」与「已写入」两条分支）→ 同源刷新窗口标题并立即落地 */
-      setDocTitle(current.title);
-      flushDocTitle();
-      if (!code) {
-        var title = titleFromMarkdown(md, current.path);
-        if (title && title !== current.title) {
-          current.title = title;
-          docTitle.textContent = title;
-          setDocTitle(title);
+      if (force || md !== owner.savedMd) {
+        if (owner.remote) {
+          if (!SF.remote || !SF.remote.saveDoc) throw new Error('远端保存模块未就绪');
+          setStatus('保存到远端…', false);
+          // Ctrl+S and leaving a tab must still check the remote revision.
+          var remoteSaved = await SF.remote.saveDoc(owner.remote, md, { force: false });
+          if (remoteSaved && remoteSaved.cancelled) {
+            if (current === owner) setStatus('未保存：远端已变化', true);
+            return false;
+          }
+          var written = remoteSaved && remoteSaved.written;
+          if (written) {
+            owner.remote.mtime = written.mtime;
+            owner.remote.size = written.size;
+          }
+        } else {
+          setStatus('保存中…', false);
+          try {
+            await api.writeDoc(path, md, owner.savedMd);
+          } catch (err) {
+            if (String(err).indexOf('DW_EDIT_CONFLICT') === -1) throw err;
+            if (current !== owner) return false;
+            setStatus('磁盘版本已变化 · Ctrl+S 处理', true);
+            if (!force || owner.edit !== version ||
+                !window.confirm('「' + SF.basename(path) + '」在磁盘上已被更改或删除。\n\n确定先将现有文件备份到同目录，再保存当前编辑？取消将保留编辑器和磁盘的各自内容。')) {
+              if (SF.localDrafts) await SF.localDrafts.flush();
+              return false;
+            }
+            var copy = await api.writeDoc(path, md, owner.savedMd, true);
+            if (copy) SF.toast('外部版本已备份为 ' + copy);
+          }
         }
       }
-      var tab = findTab(current.path);
+      owner.savedMd = md;
+      if (tab) tab.savedMd = md;
+      if (current !== owner || owner.path !== path) return false;
+      if (version !== owner.edit) {
+        setStatus('未保存…', true);
+        scheduleSave();
+        return true;
+      }
+      owner.recovered = false;
       if (tab) {
         tab.md = md;
-        tab.savedMd = current.savedMd;
-        tab.dirty = false;
-        tab.title = current.title;
+        tab.recovered = false;
       }
-      if (!code) refreshKbAfterSave(current.path, md);
-      if (!code && SF.collab && current.path) {
-        SF.collab.touchDocMeta(current.path).then(function (meta) {
-          current.docMeta = meta;
+      if (!code) {
+        var title = titleFromMarkdown(md, owner.remote ? owner.remote.path : path);
+        if (title && title !== owner.title) {
+          owner.title = title;
+          docTitle.textContent = title;
+        }
+      }
+      if (tab) tab.title = owner.title;
+      markSaved();
+      if (SF.localDrafts && !owner.remote) SF.localDrafts.remove(owner);
+      if (!code && !owner.remote) {
+        refreshKbAfterSave(path, md);
+        if (SF.collab) SF.collab.touchDocMeta(path).then(function (meta) {
+          if (current !== owner || current.path !== path) return;
+          owner.docMeta = meta;
           renderDocMeta(meta);
         }).catch(function () {});
       }
       renderTabs();
+      return true;
     } catch (err) {
-      setStatus('保存失败', true);
-      SF.toast('保存失败：' + (err && err.message ? err.message : err));
-    } finally {
-      saving = false;
-      if (saveQueued) { saveQueued = false; saveNow(false); }
+      if (current === owner) {
+        setStatus('保存失败 · 保留编辑内容', true);
+        if (SF.localDrafts) await SF.localDrafts.flush();
+      }
+      SF.toast((owner.remote ? '保存到远端失败：' : '保存失败：') + (err && err.message ? err.message : err));
+      return false;
     }
+  }
+
+  async function flushBeforeLeave() {
+    var owner = current;
+    if (!owner.path || owner.temp || (owner.kind !== 'md' && owner.kind !== 'code')) return true;
+    if (owner.recovered && dirty && !window.confirm('保存恢复的草稿后继续？取消将留在当前文档。')) return false;
+    if (owner.pendingSave && !await owner.pendingSave) return false;
+    while (current === owner && dirty) {
+      if (!await saveNow(true)) return false;
+    }
+    return current === owner;
   }
 
   function renderDocMeta(meta) {
@@ -12459,45 +12474,57 @@
     } catch (e) {}
   }
 
-  /* 外部改动：轮询 doc_signature（mtime ^ 长度），一变就静默载入。
-     本地有未保存编辑时先不动，等这次保存完成后的下一轮再载入。 */
+  // A file read can span edits, saves and tab switches. Validate before and after each await.
   function normDocText(text) {
     return String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   }
-  var docWatchPath = '';
-  var docWatchSig = null;
   var docWatchBusy = false;
-  function pollDocSignature() {
-    if (!api.available || !current || !current.path || current.remote || !isEditable() || saving || docWatchBusy) return;
-    if (docWatchPath !== current.path) {
-      docWatchPath = current.path;
-      docWatchSig = null;
+  async function pollDocSignature() {
+    var owner = current;
+    if (!api.available || !owner || !owner.path || owner.temp || owner.remote ||
+        (!isEditable() && !isCodeDoc()) || dirty || owner.pendingSave || docWatchBusy) return;
+    var path = owner.path;
+    var edit = owner.edit;
+    var serial = writeSerial;
+    function stale() {
+      return owner !== current || current.path !== path || owner.edit !== edit ||
+        serial !== writeSerial || dirty || owner.pendingSave || composing;
     }
     docWatchBusy = true;
-    api.docSignature(current.path).then(function (sig) {
-      if (docWatchSig == null) { docWatchSig = sig; return null; }
-      if (sig === docWatchSig) return null;
-      docWatchSig = sig;
-      return api.readDoc(current.path).then(function (text) {
-        var disk = normDocText(Array.isArray(text) ? text[0] : text);
-        if (disk === normDocText(current.md)) return null;
-        if (dirty || mdDirty) return null;
-        current.md = disk;
-        current.savedMd = disk;
-        mdDirty = false;
+    try {
+      var sig = await api.docSignature(path);
+      if (stale() || owner.watchSignature === sig) return;
+      if (owner.watchSignature == null) { owner.watchSignature = sig; return; }
+      var text = await api.readDoc(path);
+      if (stale()) return;
+      var disk = normDocText(Array.isArray(text) ? text[0] : text);
+      owner.watchSignature = sig;
+      if (disk === normDocText(owner.savedMd) || disk === normDocText(owner.md)) return;
+      var tab = findTab(path);
+      if (tab) tab.md = tab.savedMd = disk;
+      owner.md = owner.savedMd = disk;
+      mdDirty = false;
+      if (owner.kind === 'code') {
+        codeSource.value = disk;
+        renderCodeHighlight();
+        updateCodeLines();
+        updateCodeCounts();
+      } else {
         if (source) source.value = disk;
-        return (view === 'wysiwyg' ? renderDoc() : Promise.resolve()).then(function () {
-          renderPreview();
-          markSaved();
-          if (outline && outline.buildFromRoot) outline.buildFromRoot(doc);
-          SF.toast('已载入外部改动');
-        });
-      });
-    }).catch(function () {
-      /* 文件被删除或暂时不可读：保持现状，下一轮再试 */
-    }).then(function () {
+        if (view === 'wysiwyg') await renderDoc();
+        else if (view === 'split') await renderPreview();
+        if (stale()) return;
+        refreshOutline();
+        updateLineNumbers();
+      }
+      if (stale()) return;
+      markSaved();
+      SF.toast('已载入外部改动');
+    } catch (err) {
+      // The editor retains its version while a file is missing or temporarily locked.
+    } finally {
       docWatchBusy = false;
-    });
+    }
   }
   setInterval(pollDocSignature, 1500);
 
@@ -12600,9 +12627,35 @@
     else SF.toast('没有新增文献' + (failures.length ? '（格式不支持或 citation key 冲突）' : ''));
   }
 
+  // Tauri awaits this callback before it destroys the window (including Alt+F4).
+  var closingWindow = false;
+  var nativeWindow = window.__TAURI__ && window.__TAURI__.window;
+  if (nativeWindow && nativeWindow.getCurrentWindow) {
+    var mainWindow = nativeWindow.getCurrentWindow();
+    if (mainWindow && mainWindow.onCloseRequested) mainWindow.onCloseRequested(async function (event) {
+      if (closingWindow) { event.preventDefault(); return; }
+      closingWindow = true;
+      try {
+        if (SF.localDrafts) await SF.localDrafts.flush();
+        if (current.temp) captureCurrent();
+        if (tabs.some(function (tab) { return tab.temp && tab.dirty; }) &&
+            !window.confirm('还有未保存的临时文件。确定放弃这些更改并退出？')) {
+          event.preventDefault();
+          return;
+        }
+        if (current.kind === 'drawio' && SF.drawio) await SF.drawio.flush();
+        if (current.kind === 'circuit' && SF.circuitLab) await SF.circuitLab.save(true);
+        if (!await flushBeforeLeave()) event.preventDefault();
+      } catch (err) {
+        event.preventDefault();
+        SF.toast('保存失败，窗口已保留');
+      } finally { closingWindow = false; }
+    }).catch(function () { SF.toast('未启用退出前保存，请及时手动保存'); });
+  }
+
   /* ---------- editing / autosave ---------- */
   var scheduleSave = SF.debounce(function () {
-    if (current && current.temp) return; /* 临时文件不自动落盘，关闭时再询问是否导入工作区。 */
+    if (!dirty || (current && (current.temp || current.recovered))) return; /* 临时文件不自动落盘，关闭时再询问是否导入工作区。 */
     saveNow(false);
   }, 1400);
   var schedulePreview = perfDebounce('preview', function () { if (view === 'split') renderPreview(); }, 120);
@@ -14056,7 +14109,7 @@
       current.dir = SF.dirname(current.path);
       if (!isDir && currentWasBaseTitle) current.title = newBase;
       docTitle.textContent = current.title;
-      setDocTitle(current.title);
+      setCurrentDocTitle();
       docPath.textContent = displayPath(current.path);
       docPath.title = cleanPath(current.path);
       store('sf-desk-last', current.path);
@@ -17513,7 +17566,7 @@
   async function exportHtml() {
     if (!isEditable() || !current.path) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (!api.available) { SF.toast('导出需要桌面端'); return; }
-    await saveNow(true);
+    if (await saveNow(true) === false) return;
     await ensureDocCss();
     var articleHtml;
     var anns = [];
@@ -17619,7 +17672,7 @@
     refreshCircuitCard: function (path) { refreshCircuitCard(path); },
     prepareGitSwitch: async function () {
       if (dirty && current.path && !current.temp && (current.kind === 'md' || current.kind === 'code')) {
-        await saveNow(true);
+        if (!await flushBeforeLeave()) throw new Error('当前编辑尚未保存，已取消 Git 切换');
       }
     },
     reloadAfterGitChange: async function () {

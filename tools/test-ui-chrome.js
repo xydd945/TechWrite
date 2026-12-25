@@ -90,11 +90,12 @@ ck('⑥.10', 'setDocTitle/titleFor：5 格式（无文档/有文档/未保存 */
 ck('⑥.11', '直接 document.title= 赋值仅 1 处（在 setDocTitle 内，7 处旧赋值已清零）',
   (APPJS.match(/document\.title\s*=/g) || []).length === 1, 'count=' + (APPJS.match(/document\.title\s*=/g) || []).length);
 ck('⑥.12', 'setDocTitle 调用点 ≥7（打开/保存/远程/导入/重命名等）',
-  (APPJS.match(/setDocTitle\(/g) || []).length >= 8, 'calls=' + (APPJS.match(/setDocTitle\(/g) || []).length);
+  (APPJS.match(/set(?:Current)?DocTitle\(/g) || []).length >= 8, 'calls=' + (APPJS.match(/set(?:Current)?DocTitle\(/g) || []).length);
 ck('⑥.13', 'api.setWindowTitle 走 T1（getCurrentWindow().setTitle），失败静默（T2 兜底未实现，T1 已授权故非必须）',
   /setWindowTitle:\s*function/.test(APIJS) && /getCurrentWindow\(\)\.setTitle/.test(APIJS), '');
-ck('⑥.14', 'capabilities 追加 core:window:allow-set-title（且未新增其它权限）',
-  CAP.permissions && CAP.permissions.indexOf('core:window:allow-set-title') >= 0,
+ck('⑥.14', 'capabilities 支持窗口标题及退出前保存',
+  CAP.permissions && ['set-title','close','destroy'].every(action=>CAP.permissions.includes('core:window:allow-'+action)) &&
+  /onCloseRequested\(async function/.test(APPJS) && /if \(!await flushBeforeLeave\(\)\) event.preventDefault/.test(APPJS),
   JSON.stringify(CAP.permissions));
 ck('⑥.15', 'titleFor 200ms 去抖 + 同串跳过（R5）',
   /docTitleTimer = setTimeout/.test(APPJS) && /text === docTitleLast/.test(APPJS), '');

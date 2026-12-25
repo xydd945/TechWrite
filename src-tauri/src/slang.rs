@@ -488,7 +488,7 @@ mod filter_tests {
     #[test]
     fn absolute_and_relative_locations_both_match() {
         assert!(diag_belongs(
-            "C:\\Users\\x\\AppData\\Local\\Temp\\DIGWRITE_SLANG_42_99\\TOP.SV:2:3",
+            "C:\\Users\\x\\AppData\\Local\\Temp\\TECHWRITE_SLANG_42_99\\TOP.SV:2:3",
             &tag()
         ));
         assert!(diag_belongs(

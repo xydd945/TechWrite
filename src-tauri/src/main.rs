@@ -16,6 +16,7 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod agent;
+mod document_io;
 mod git;
 mod local_term;
 mod profile;
@@ -292,7 +293,7 @@ fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> 
     Ok(entries)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_doc(path: String, state: State<AppState>) -> Result<String, String> {
     let file = ensure_inside(Path::new(&path), &state)?;
     if !file.is_file() {
@@ -304,10 +305,6 @@ fn read_doc(path: String, state: State<AppState>) -> Result<String, String> {
         .unwrap_or_default();
     if !TEXT_EXTENSIONS.contains(&ext.as_str()) {
         return Err("仅支持 Markdown 与纯文本文件".to_string());
-    }
-    let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
-    if meta.len() > 16 * 1024 * 1024 {
-        return Err("文件超过 16 MB，已拒绝加载".to_string());
     }
     fs::read_to_string(&file).map_err(|e| format!("读取失败（需为 UTF-8 文本）: {e}"))
 }
@@ -346,29 +343,33 @@ fn doc_signature(path: String, state: State<AppState>) -> Result<u64, String> {
     Ok(mtime ^ meta.len().wrapping_mul(1_099_511_628_211))
 }
 
-#[tauri::command]
-fn write_doc(path: String, content: String, state: State<AppState>) -> Result<(), String> {    let file = PathBuf::from(&path);
+#[tauri::command(async)]
+fn write_doc(
+    path: String,
+    content: String,
+    expected: Option<String>,
+    keep_external: Option<bool>,
+    state: State<AppState>,
+) -> Result<Option<String>, String> {
+    let file = PathBuf::from(&path);
     let parent = file.parent().ok_or("文件路径无效")?;
     ensure_writable_parent(parent, &state)?;
     if !parent.exists() {
         fs::create_dir_all(parent).map_err(|e| format!("无法创建目录: {e}"))?;
     }
     ensure_inside(parent, &state)?;
-    write_doc_preserving_eol(&file, &content)
+    if let Some(base) = expected {
+        if file.exists() {
+            ensure_inside(&file, &state)?;
+        }
+        return document_io::checked(&file, &content, &base, keep_external.unwrap_or(false));
+    }
+    write_doc_preserving_eol(&file, &content)?;
+    Ok(None)
 }
 
 fn write_bytes_atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
-    let tmp = file.with_extension(format!(
-        "{}.tmp",
-        file.extension()
-            .map(|e| e.to_string_lossy().to_string())
-            .unwrap_or_else(|| "md".to_string())
-    ));
-    fs::write(&tmp, bytes).map_err(|e| format!("写入失败: {e}"))?;
-    fs::rename(&tmp, file).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("保存失败: {e}")
-    })
+    document_io::atomic(file, bytes)
 }
 
 fn write_text_atomic(file: &Path, content: &str) -> Result<(), String> {
@@ -381,7 +382,7 @@ fn write_text_atomic(file: &Path, content: &str) -> Result<(), String> {
 // （`write_text_file` 依赖它），两者互不影响。
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
-/// 与 `read_doc` 相同的 16 MB 上限：超过则跳过判定，按内容原样写入。
+/// 旧版无基线写入和导出清单使用该阈值，编辑器打开和校验保存不设此限制。
 const MAX_DOC_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 目标文件既有的排版：换行风格 + 是否带 UTF-8 BOM。
@@ -1073,7 +1074,7 @@ fn git_head_info(start: &Path) -> (Option<String>, Option<String>) {
     }
 }
 
-/// 读 manifest 的源文件：与 `read_doc` / `probe_doc_layout` 同一把 16 MB 尺子（`MAX_DOC_BYTES`）。
+/// 读 manifest 的源文件：与 `probe_doc_layout` 同一把 16 MB 尺子（`MAX_DOC_BYTES`）。
 /// 超限视同「读不到」（`None`）——不整块读入内存，manifest 走既有降级路径：
 /// `source.sha256: null` + 无 `sourceStats` 键（`skip_serializing_if`），JSON 字段一个不加、一个新键不添。
 fn read_manifest_source(doc: &Path) -> Option<Vec<u8>> {
@@ -4669,7 +4670,9 @@ failed output
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("CHANGELOG.md");
-        let original = fs::read_to_string(&source).expect("缺少仓库根目录 CHANGELOG.md");
+        let checked_out = fs::read_to_string(&source).expect("缺少仓库根目录 CHANGELOG.md");
+        // Git checkout can use LF on either platform. Generate the CRLF fixture explicitly.
+        let original = normalize_newlines(&checked_out).replace('\n', "\r\n");
         let (source_crlf, source_lf) = stats(original.as_bytes());
         assert_eq!(source_crlf, source_lf, "CHANGELOG.md 前提：全 CRLF");
         let lines = source_lf;

@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const cfg = window.__benchConfig;
+  if (cfg.scenario === 'recovered') window.confirm = msg=>msg.includes('本地草稿');
   const now = () => performance.now();
   const elapsed = () => Math.round(performance.timeOrigin + now() - cfg.start);
   const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -199,6 +200,13 @@
           await paint();
         });
       }
+      const expected='Q4-Q3-Q2-Q1-Q0-'+'X'.repeat(30);
+      if (![area.value,SF.bench.current.md,$('#preview').textContent].every(s=>s.includes(expected))) {
+        throw Error('Sequential edits not fully retained');
+      }
+      await SF.bench.saveNow(true);
+      if (!(await SF.api.readDoc(SF.bench.current.path)).includes(expected)) throw Error('Disk missed latest edits');
+      out.retained=true;
     } finally {
       area.value=original;
       area.dispatchEvent(new InputEvent('input',{bubbles:true}));
@@ -206,6 +214,81 @@
     }
     await sleep(1200);
     await checkpoint('edited');
+  }
+  async function storage() {
+    await SF.bench.setView('split');
+    const area=$('#source'), owner=SF.bench.current;
+    const path=owner.path, original=area.value;
+    const api=SF.api, save=api.writeDoc, read=api.readDoc, signature=api.docSignature;
+    const edit=text=>{
+      area.value=text;
+      area.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    };
+    const assert=(test,n)=>{if(!test) throw Error(n); (out.passed ||= []).push(n);};
+    const dirty=()=>SF.bench.findTab(path)?.dirty;
+    if(cfg.scenario==='journal') {
+      edit(original+'\nRETAIN THIS LOCAL DRAFT');
+      await SF.localDrafts.flush();
+      assert(!(await read(path)).includes('RETAIN THIS LOCAL DRAFT'),'draft is separate from document');
+      return;
+    }
+    if(cfg.scenario==='recovered') {
+      assert(original.endsWith('RETAIN THIS LOCAL DRAFT') && dirty(),'draft recovered on next launch');
+      assert(!(await read(path)).includes('RETAIN THIS LOCAL DRAFT'),'restoration did not write disk');
+      await SF.bench.saveNow(true);
+      assert((await read(path)).includes('RETAIN THIS LOCAL DRAFT') && !dirty(),'explicit draft save');
+      return;
+    }
+    let release;
+    api.writeDoc=async(...args)=>{await new Promise(r=>release=r);return save(...args);};
+    edit(original+'one');
+    const first=SF.bench.saveNow(false);
+    await wait(()=>release,'pending write');
+    edit(original+'two');
+    api.writeDoc=save;
+    release(); await first;
+    assert(dirty() && area.value.endsWith('two') && owner.savedMd.endsWith('one'),'older save leaves new edit dirty');
+    await SF.bench.saveNow(false);
+    assert((await read(path)).endsWith('two') && !dirty(),'new version committed');
+    api.writeDoc=async()=>{throw Error('simulated write failure');};
+    edit(original+'three');
+    await SF.bench.closeTab(path);
+    assert(SF.bench.current===owner && dirty() && area.value.endsWith('three'),'failed save blocks close');
+    await SF.bench.openFile(cfg.root+'\\Excerpt.md');
+    assert(SF.bench.current===owner && dirty(),'failed save blocks switch');
+    api.writeDoc=save;
+    await SF.bench.saveNow(true);
+    // A completed read for an old path must not alter a newly selected document.
+    if (SF.bench.pollDocSignature) {
+      let releaseRead;
+      owner.watchSignature=1;
+      api.docSignature=async()=>2;
+      api.readDoc=async p=>p===path?new Promise(r=>{releaseRead=r;}):read(p);
+      const pending=SF.bench.pollDocSignature();
+      await wait(()=>releaseRead,'file watcher',3000);
+      api.readDoc=read;
+      api.docSignature=signature;
+      await open('Excerpt.md');
+      releaseRead('stale old document');
+      await pending;
+      assert(!area.value.includes('stale old document') && !SF.bench.current.md.includes('stale old document'),'late poll isolated by tab');
+      await open('Atlas.md');
+    }
+    const external=original+'external';
+    edit(original+'local');
+    await save(path,external);
+    await SF.bench.saveNow(false);
+    assert((await read(path))===external && dirty() && area.value.endsWith('local'),'conflict retains both versions');
+    const confirm=window.confirm;
+    window.confirm=()=>false;
+    await SF.bench.saveNow(true);
+    assert((await read(path))===external && dirty(),'manual conflict cancellation');
+    window.confirm=msg=>msg.includes('备份');
+    await SF.bench.saveNow(true);
+    window.confirm=confirm;
+    assert((await read(path)).endsWith('local') && !dirty(),'manual save with backup');
+    edit(original);
+    await SF.bench.saveNow(true);
   }
   async function maps() {
     const groups=Array.from({length:5000},(_,i)=>({name:'P'+i,base:'0x'+(0x40000000+i*4096).toString(16),
@@ -247,6 +330,7 @@
       return;
     }
     switch(cfg.scenario) {
+      case 'storage': case 'journal': case 'recovered': return storage();
       case 'panels': return panels();
       case 'pdf': return pdf();
       case 'md': return markdown('Design.md');

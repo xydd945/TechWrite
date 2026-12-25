@@ -1,0 +1,177 @@
+//! Local editor commits. Keep the existing file intact until the replacement is durable.
+use crate::{
+    encode_doc_bytes, newline_stats, normalize_newlines, prefers_crlf, DocLayout, UTF8_BOM,
+};
+use std::{
+    fs::{self, OpenOptions},
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use uuid::Uuid;
+
+static COMMITS: Mutex<()> = Mutex::new(());
+const CONFLICT: &str = "DW_EDIT_CONFLICT";
+
+struct Pending(PathBuf);
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn stage(file: &Path, bytes: &[u8]) -> Result<Pending, String> {
+    let path = file.with_file_name(format!(".digwriter-{}.tmp", Uuid::new_v4()));
+    let mut handle = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| format!("无法创建同目录临时文件: {e}"))?;
+    let pending = Pending(path);
+    let result = handle.write_all(bytes).and_then(|_| handle.sync_all());
+    drop(handle);
+    result.map_err(|e| format!("写入临时文件失败: {e}"))?;
+    Ok(pending)
+}
+
+pub fn atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
+    let staged = stage(file, bytes)?;
+    fs::rename(&staged.0, file).map_err(|e| format!("保存失败: {e}"))
+}
+
+fn read_existing(file: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("无法核对磁盘版本: {e}")),
+    }
+}
+
+fn backup(file: &Path, before: &[u8]) -> Result<String, String> {
+    let name = format!(
+        "{}.{}.bak",
+        file.file_name().unwrap_or_default().to_string_lossy(),
+        Uuid::new_v4()
+    );
+    let target = file.with_file_name(&name);
+    let mut out = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("未创建冲突备份，原文件未替换: {e}"))?;
+    if let Err(e) = out.write_all(before).and_then(|_| out.sync_all()) {
+        drop(out);
+        let _ = fs::remove_file(target);
+        return Err(format!("冲突备份失败，原文件未替换: {e}"));
+    }
+    Ok(name)
+}
+
+// Compare the actual text instead of depending on timestamps or truncating a u64 in JS.
+// External editors can rename files independently. Check once more immediately before rename.
+pub fn checked(
+    file: &Path,
+    content: &str,
+    expected: &str,
+    keep_external: bool,
+) -> Result<Option<String>, String> {
+    let _order = COMMITS.lock().map_err(|_| "保存队列异常")?;
+    let before = read_existing(file)?;
+    let raw = before.as_deref().unwrap_or_default();
+    let disk = std::str::from_utf8(raw).map_err(|_| "磁盘文件已不是 UTF-8，无法安全覆盖")?;
+    let plain = |s: &str| normalize_newlines(s.trim_start_matches('\u{feff}')).into_owned();
+    let changed = before.is_none() || (disk != expected && plain(disk) != plain(expected));
+    if changed && !keep_external {
+        return Err(CONFLICT.to_owned());
+    }
+    let layout_source = if before.is_some() { disk } else { expected };
+    let (crlf, lf) = newline_stats(layout_source);
+    let layout = DocLayout {
+        crlf: prefers_crlf(crlf, lf),
+        bom: layout_source.as_bytes().starts_with(&UTF8_BOM),
+    };
+    let body = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let bytes = encode_doc_bytes(&normalize_newlines(body), layout);
+    if before.is_some() && bytes == raw {
+        return Ok(None);
+    }
+    let staged = stage(file, &bytes)?;
+    let copy = if changed && before.is_some() {
+        Some(backup(file, raw)?)
+    } else {
+        None
+    };
+    if read_existing(file)? != before {
+        return Err(CONFLICT.to_owned());
+    }
+    fs::rename(&staged.0, file).map_err(|e| format!("保存失败: {e}"))?;
+    Ok(copy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dw-editor-test-{}", Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        dir.join("设计.md")
+    }
+    #[test]
+    fn same_size_external_edit_is_protected_and_backed_up() {
+        let file = fixture();
+        let dir = file.parent().unwrap();
+        let other = "\u{feff}BCD\r\n";
+        fs::write(&file, other).unwrap();
+        assert_eq!(
+            checked(&file, "new\n", "ABC\n", false).unwrap_err(),
+            CONFLICT
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), other);
+        let copy = checked(&file, "new\n", "ABC\n", true).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(dir.join(copy)).unwrap(), other);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "\u{feff}new\r\n");
+        assert!(checked(&file, "\u{feff}newer\n", "new\n", false)
+            .unwrap()
+            .is_none());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "\u{feff}newer\r\n");
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn missing_or_unreadable_predecessor_never_silently_overwritten() {
+        let file = fixture();
+        assert_eq!(
+            checked(&file, "draft", "previous", false).unwrap_err(),
+            CONFLICT
+        );
+        assert!(!file.exists());
+        fs::write(&file, [0xff, 0x80]).unwrap();
+        assert!(checked(&file, "draft", "previous", true).is_err());
+        assert_eq!(fs::read(&file).unwrap(), vec![0xff, 0x80]);
+        fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn two_writers_with_the_same_base_cannot_both_win() {
+        let file = fixture();
+        fs::write(&file, "initial").unwrap();
+        let sibling = file.with_extension("md.tmp");
+        fs::write(&sibling, "owned by another app").unwrap();
+        let attempts = ["a", "b"].map(|s| {
+            let file = file.clone();
+            std::thread::spawn(move || checked(&file, s, "initial", false))
+        });
+        let outcomes = attempts.map(|h| h.join().unwrap());
+        assert_eq!(outcomes.iter().filter(|s| s.is_ok()).count(), 1);
+        assert_eq!(fs::read_to_string(sibling).unwrap(), "owned by another app");
+        fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn failed_replace_cleans_its_own_temp() {
+        let file = fixture();
+        fs::create_dir(&file).unwrap();
+        assert!(atomic(&file, b"not a directory").is_err());
+        assert!(file.is_dir());
+        assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+        fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+}

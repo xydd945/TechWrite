@@ -41,7 +41,9 @@ window.SF.api = (function () {
     refsRemoveCitations: function (key) { return invoke('refs_remove_citations', { key: key }); },
     listDir: function (path) { return invoke('list_dir', { path: path }); },
     readDoc: function (path) { return invoke('read_doc', { path: path }); },
-    writeDoc: function (path, content) { return invoke('write_doc', { path: path, content: content }); },
+    writeDoc: function (path, content, expected, keepExternal) {
+      return invoke('write_doc', { path: path, content: content, expected: expected, keepExternal: !!keepExternal });
+    },
     docSignature: function (path) { return invoke('doc_signature', { path: path }); },
     createDoc: function (dir, name) { return invoke('create_doc', { dir: dir, name: name }); },
     saveAsset: function (docPath, fileName, data) {

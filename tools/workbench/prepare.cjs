@@ -31,7 +31,7 @@ function patch(relative, changes) {
 }
 mirror('ui');
 // Private accessors exist only in the throwaway app. Leave boot and module code intact.
-patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap} };\n  boot();\n})();']]);
+patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature, setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap} };\n  boot();\n})();']]);
 if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
