@@ -23,6 +23,7 @@ window.SF.createWorkspace = function (options) {
     rs: 1, go: 1, java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
     sh: 1, bash: 1, zsh: 1, ps1: 1, bat: 1, cmd: 1,
     sql: 1, json: 1, jsonc: 1, yaml: 1, yml: 1, toml: 1, ini: 1, conf: 1, cfg: 1,
+    sdc: 1, xdc: 1, f: 1, qsf: 1, ucf: 1, svt: 1, sva: 1, vho: 1, vqm: 1,
     xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1,
     cir: 1, drawio: 1, dio: 1,
     pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1

@@ -434,6 +434,7 @@
     java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
     sh: 1, bash: 1, zsh: 1, ps1: 1, bat: 1, cmd: 1,
     sql: 1, json: 1, jsonc: 1, yaml: 1, yml: 1, toml: 1, ini: 1, conf: 1, cfg: 1,
+    sdc: 1, xdc: 1, f: 1, qsf: 1, ucf: 1, svt: 1, sva: 1, vho: 1, vqm: 1,
     xml: 1, xsd: 1, css: 1, scss: 1, less: 1, tcl: 1, vhd: 1, vhdl: 1,
     csv: 1, tsv: 1
   };
@@ -447,6 +448,7 @@
     sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', bat: '批处理', cmd: '批处理',
     sql: 'SQL', json: 'JSON', jsonc: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', conf: '配置', cfg: '配置',
     csv: 'CSV', tsv: 'TSV',
+    sdc: 'SDC', xdc: 'XDC', f: 'HDL 文件清单', sva: 'SystemVerilog 断言', qsf: 'QSF', ucf: 'UCF',
     xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
   var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent', 'terminal', 'calc'];
@@ -3405,6 +3407,8 @@
       picked = normalizeFolderPath(picked);
       if (!await closeAllTabs()) return;
       var root = await api.setWorkspace(picked);
+      if (SF.workspaceIndex) SF.workspaceIndex.dispose();
+      if (SF.workspaceSearch) SF.workspaceSearch.close();
       store('sf-desk-workspace', root);
       await workspace.setRoot(root);
       if (SF.collab) SF.collab.resetRoot();
@@ -17758,9 +17762,56 @@
     ctxGroup: ctxGroup,
     openDocByPath: function (path) { openFile(path); },
     /* v1.44.0 D.1-A：工作区检索结果跳转（line 为 0 基行号） */
-    openDocAtLine: async function (path, line) {
+    searchBuffers: function () {
+      var overlays=new Map();
+      tabs.forEach(function (tab) {
+        if (!tab.dirty || tab.temp || tab.remote || (tab.kind!=='md' && tab.kind!=='code')) return;
+        var value=tab.path===current.path ? (tab.kind==='code'?codeSource.value:markdownNow()) : tab.md;
+        if (typeof value==='string') overlays.set(tab.path,value);
+      });
+      return overlays;
+    },
+    openDocAtLine: async function (path, line, match) {
+      captureNavLocation();
       await openFile(path);
-      jumpToLine(line);
+      if (current.path !== path) return false;
+      if (match && match.kind === 'file') return true;
+      if (current.kind === 'pdf') {
+        var pdf=pdfViewerPath===path && pdfViewer;
+        if (!pdf || !match || !match.page) return false;
+        if (pdf.ready && !await pdf.ready) return false;
+        if (current.path !== path || pdf!==pdfViewer) return false;
+        if (!match.box) { pdf.goToPage(match.page);return true; }
+        var b=match.box;
+        return pdf.goToDestination([match.page-1,{name:'FitR',left:b[0],top:match.height-b[1],width:b[2],height:b[3]}]);
+      }
+      if (current.kind !== 'md' && current.kind !== 'code') return false;
+      if (isEditable() && view==='wysiwyg') await setView('source');
+      // Let the tab restore its saved selection before applying this explicit jump.
+      await new Promise(function (resolve) {requestAnimationFrame(resolve);});
+      if (current.path!==path || !(line>=0)) return false;
+      var input=isCodeDoc()?codeSource:source;
+      var col=match && match.column || 0;
+      var len=match && Number.isFinite(match.width)?match.width:null;
+      if (input.editor) {
+        input.editor.atLine(line);
+        var start=input.selectionStart,end=input.selectionEnd;
+        if (len!=null) input.editor.reveal(Math.min(end,start+col),Math.min(end,start+col+len));
+        return true;
+      }
+      var body=input.value,offset=0;
+      for (var row=0;row<line;row++) {
+        offset=body.indexOf('\n',offset)+1;
+        if (!offset) return false;
+      }
+      var stop=body.indexOf('\n',offset);
+      if (stop<0) stop=body.length;
+      input.focus();
+      input.setSelectionRange(Math.min(stop,offset+col),len==null?stop:Math.min(stop,offset+col+len));
+      var height=parseFloat(getComputedStyle(input).lineHeight)||22;
+      input.scrollTop=Math.max(0,line*height-input.clientHeight/3);
+      if (input===codeSource) {codeLines.scrollTop=input.scrollTop;syncCodeScroll();}
+      return true;
     },
     refreshWorkspace: function () { return workspace.refresh(); },
     insertCircuitCard: function (path) { insertCircuitCard(path); },

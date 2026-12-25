@@ -11,6 +11,7 @@ SF.schematicSession=(function() {
     let serial=0,epoch=0,closed=false,failed=null,running=false,settling=false;
     let step=null,ocrWorker=null,ocrReject=null;
     let status={done:0,total:0,count:doc.numPages,empty:0,edited:0,ocr:0};
+    function invalidate() {SF.workspaceIndex?.invalidate(path);}
     function emit(value) {
       status={...status,...value,running,settling};
       if(!closed) options.onChange?.(status);
@@ -128,6 +129,7 @@ SF.schematicSession=(function() {
       } finally {
         running=settling=false;
         step=null;
+        invalidate();
         stopOcr();
         emit({tile:''});
       }
@@ -152,8 +154,8 @@ SF.schematicSession=(function() {
     }
     return {ready,scan,cancel,close,stats:()=>status,
       query:filters=>send('query',filters),rows:(start,length)=>send('rows',{start,length}),
-      locate:row=>send('locate',row),clear:()=>send('clear'),
-      async correct(patch) {const result=await send('correct',patch);emit(result);return result;}
+      locate:row=>send('locate',row),async clear() {await send('clear');invalidate();},
+      async correct(patch) {const result=await send('correct',patch);invalidate();emit(result);return result;}
     };
   }
   return {open};

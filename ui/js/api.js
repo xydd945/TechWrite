@@ -22,6 +22,8 @@ window.SF.api = (function () {
     invoke: invoke,
     convertFileSrc: convertFileSrc,
     workspaceRoot: function () { return invoke('workspace_root'); },
+    workspaceSnapshot: function () { return invoke('workspace_snapshot'); },
+    workspaceReadBatch: function (paths) { return invoke('workspace_read_batch', {paths:paths}); },
     setWorkspace: function (path) { return invoke('set_workspace', { path: path }); },
     refsBootstrap: function () { return invoke('refs_bootstrap'); },
     refsList: function (query, collectionId, libraryId) {

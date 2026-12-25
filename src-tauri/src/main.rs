@@ -26,6 +26,7 @@ mod slang;
 mod ssh;
 mod ssh_config;
 mod xserver;
+mod workspace_index;
 pub struct AppState {
     pub workspace: Mutex<PathBuf>,
 }
@@ -51,6 +52,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "xml", "xsd", "css", "scss", "less", "tcl", "vhd", "vhdl",
     // 纯文本表格（1.26 起与前端 CODE_EXT 对齐：CSV/TSV 按代码视图打开）
     "csv", "tsv",
+    "sdc", "xdc", "f", "svt", "sva", "qsf", "ucf", "vho", "vqm",
 ];
 /// 文件树展示工作区里的所有普通文件；能否打开由前端按类型判断。
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
@@ -2591,6 +2593,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             workspace_root,
+            workspace_index::workspace_snapshot,
+            workspace_index::workspace_read_batch,
             set_workspace,
             refs_bootstrap,
             refs_list,

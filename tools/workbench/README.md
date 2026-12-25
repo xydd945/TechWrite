@@ -78,3 +78,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 
 `schematic-bench.cjs` 用原理图中可见的 F0 字段和器件朝向矩阵生成真值，按页、位号去重，比对时合并多单元器件末尾的字母。分类只比较自动识别为器件的条目。位置校验遍历所有类别，要求同名框在真实锚点 10 pt 内，合成图纸要求 2 pt，合成网络名还检查相对坐标。正则对照组扫描独占一行的字母数字串。这个对照组用于评估启发式方法，旧应用没有标签识别功能。真实样本用于开发与回归，不能直接外推到其他厂商的原理图。
 
 `pdflabels` 通过实际大纲控件测试部分缓存恢复、末行、跳转框、校对、分类和跨页展开。`ocr` 在本地创建只包含 JPEG 的单页文档，先验证没有可提取的文字，再检查经 Tesseract 识别的名称和位置。重建内置资源用 `npm.cmd ci --prefix tools/ocr-bundle --ignore-scripts` 和 `node tools/ocr-bundle/build.cjs`。版本、许可和静态依赖说明在 [OCR 目录](../../ui/vendor/ocr/THIRD-PARTY.txt)。
+
+## 工作区检索
+
+`search` 与旧版使用完全相同的工程和五个查询。新版本同时搜索 PDF 和标签。旧版查询触发 1,000 个文件、单文件 20 处或总计 200 处限制时会提前结束，结果数不同。对照应同时报告命中数和耗时。`ixprofile` 拆分文档、HDL、PDF 和批量读取，用于定位冷路径。`indexflow` 使用隔离工程，创建后删除一份临时的 70,102 行文件，检查末行定位、增量替换、文件删除、取消和 UI 跳转。请用独立 Profile。缓存淘汰与非 ASCII 边界见 `node tools/test-workspace-index.js`。

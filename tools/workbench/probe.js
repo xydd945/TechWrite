@@ -542,6 +542,7 @@
     for(const q of ['ADC_DATA_1199','missing_signal_3018','ADC_DATA_1093','SYS_RST_N','missing_signal_3018']) {
       const r=await time('search',()=>SF.workspaceSearch.search(q));
       out.results.push([q,r.total,r.filesScanned,r.truncated]);
+      if(SF.workspaceIndex && (r.error || (q==='ADC_DATA_1199' && r.total!==1))) throw Error(r.error||'Missing late result');
     }
   }
   async function pdfLabels() {
@@ -614,6 +615,8 @@
       await until(()=>state().ready&&state().done===128,'complete cache');
     });
     check(state().edited===1,'persistent correction');
+    const linked=await SF.workspaceSearch.search('D76800_REVIEW',{mode:'symbol',filter:'label'});
+    check(linked.total===1&&linked.files[0].matches[0].page===128,'corrected label in workspace index');
     await filter('=D76800_REVIEW',1);
     $('.sheet-row .sheet-icon').click();
     click('ignore');
@@ -688,6 +691,83 @@
       if(performance.getEntriesByType('resource').some(r=>r.name.includes('://cdn.'))) throw Error('external resource');
     } finally {session.close();job.destroy();}
   }
+  async function ixProfile() {
+    const results=out.profile=[];
+    const api=SF.api,raw=api.workspaceReadBatch;
+    api.workspaceReadBatch=async paths=>time('batch',()=>raw(paths));
+    for(const filter of ['document','hdl','pdf','','']) {
+      const t=now();
+      const r=await time('index.'+(filter||'all'),()=>SF.workspaceSearch.search('ADC_DATA_1199',{filter,progress(data){
+        if(data.value||data.page) results.push([filter,data.page||'text',Math.round(now()-t)]);
+      }}));
+      results.push([filter,'done',r.total,r.filesScanned,r.reused,r.updated,r.skippedFiles,r.indexBytes,r.failure,Math.round(now()-t)]);
+    }
+  }
+  async function indexFlow() {
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const search=SF.workspaceSearch.search;
+    const file=cfg.root+'\\IndexFixture.md';
+    const start=now();
+    let first;
+    const cold=await time('index.cold',()=>search('ADC_DATA_1199',{progress(data){
+      if(!first && data.value?.total) first=now()-start;
+    }}));
+    record('index.firstText',first||now()-start);
+    out.index={cold:cold.filesScanned,bytes:cold.indexBytes};
+    check(cold.total===1 && cold.filesScanned>1200 && !cold.truncated,'no file cutoff');
+    const hot=await time('index.warm',()=>search('ADC_DATA_1199'));
+    check(hot.updated===0 && hot.reused===cold.filesScanned,'hot postings');
+    const stale=search('missing_signal_3018');
+    const abbreviated=await search('ADCD1199',{mode:'fuzzy'});
+    check((await stale).cancelled && abbreviated.total===1,'supersession and abbreviation');
+    check((await search('[' ,{mode:'regex'})).error,'bad regex');
+    check((await search('(?<=ADC_DATA_)1199',{mode:'regex'})).total===1,'lookbehind regex');
+    check((await search('LOOPBACK',{filter:'register'})).total>0,'register fields');
+    check((await search('通道 1199',{filter:'graph'})).total>0,'knowledge links');
+    const many=await search('SYS_RST_N',{filter:'label'});
+    check(many.total>20000&&!many.truncated&&many.files[0].matches.length===80,'paged results');
+    const last=await search('SYS_RST_N',{filter:'label',offset:many.total-1});
+    check(last.files.length===1&&last.files[0].matches[0].page===128,'last result reachable');
+    await SF.api.writeTextFile(file,'module_in_doc\n'+'采样信号 0x8F ABC_DEF\n'.repeat(70100)+'END_OF_ENGINEERING_DOC\n');
+    const large=await time('index.change',()=>search('END_OF_ENGINEERING_DOC'));
+    out.oversize={n:large.total,updated:large.updated,skipped:large.skippedFiles,failure:large.failure,line:large.files[0]?.matches[0]?.line};
+    check(large.total===1&&large.updated===1&&large.files[0].matches[0].line===70102,'large file streamed');
+    await SF.api.writeTextFile(file,'CLOCK_A\n');
+    check((await search('END_OF_ENGINEERING_DOC')).total===0,'old text invalidated');
+    await SF.api.deletePath(file);
+    check((await search('CLOCK_A',{filter:'document'})).total===0,'deleted file invalidated');
+    const clickResult=async(q,mode,filter,match)=>{
+      SF.workspaceSearch.open();
+      await wait(()=>$('#ws-search-input'),'search dialog');
+      const input=$('#ws-search-input');
+      input.value=q;
+      $('#ws-search [data-mode="'+mode+'"]').click();
+      $('#ws-search [data-filter="'+filter+'"]').click();
+      await wait(()=>[...document.querySelectorAll('.ws-result-item')].some(b=>b.textContent.includes(match)),'results '+q);
+      const item=$$('.ws-result-item').find(b=>b.textContent.includes(match));
+      check(item.querySelector('mark'),'match highlighted '+q);
+      item.click();
+    };
+    await clickResult('u_gate','symbol','hdl','u_gate');
+    const code=$('#code-source');
+    await wait(()=>code.value.slice(code.selectionStart,code.selectionEnd)==='u_gate','code selection',5000);
+    check(SF.bench.current.path.endsWith('capture.sv'),'HDL location');
+    await clickResult('ADC_DATA_1199','words','document','ADC_DATA_1199');
+    const area=$('#source');
+    await wait(()=>area.value.slice(area.selectionStart,area.selectionEnd)==='ADC_DATA_1199','source selection',5000);
+    check(SF.bench.current.path.endsWith('ch-1199.md'),'Markdown location');
+    await clickResult('D76800','symbol','label','D76800');
+    await wait(()=>SF.bench.viewer?.getPage()===128 && $('.pdfv-jump-frame')?.dataset.page==='128','PDF cross-file jump',5000);
+    check(SF.bench.current.path.endsWith('Routing.pdf'),'PDF exact location');
+    await open('Atlas.md');
+    SF.workspaceSearch.open();
+    $('#ws-search-input').value='ADC_CLK';
+    $('#ws-search [data-filter=""]').click();
+    await wait(()=>$('#ws-search .ws-page'),'visible page navigator');
+    await capture('search');
+    SF.workspaceSearch.close();
+    await SF.bench.closeAllTabs();
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -706,6 +786,8 @@
       case 'storage': case 'journal': case 'recovered': return storage();
       case 'pdflabels': return pdfLabels();
       case 'ocr': return ocr();
+      case 'ixprofile': return ixProfile();
+      case 'indexflow': return indexFlow();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

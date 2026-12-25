@@ -891,13 +891,8 @@ window.SF.find = (function () {
   };
 })();
 
-/* ── v1.44.0 D.1-A · 工作区全文检索 ─────────────────────────────────────
- * 把「跨文件按词 / 正则 / 符号名查一遍工作区」做成顶部居中浮层：
- *   - 纯 DOM 动态创建，不依赖 index.html 加节点，也不新增 Tauri 命令；
- *   - 遍历只经 SF.api.listDir / readTextFile，每次调用时现取方法（qa 可 stub）；
- *   - 三档上限（单文件 20 行 / 全局 200 行 / 最多读 1000 个文本文件）防止大工程卡死；
- *   - 结果点击 → SF.appActions.openDocAtLine(path, line - 1)（1 基 → 0 基）。
- * 快捷键 Ctrl+Shift+F 由上面 SF.find 的 keydown 分支转发到 open()。 */
+/* Workspace search. The desktop path uses a dedicated worker and native snapshot.
+   The sequential fallback is retained for integrations with the original bridge. */
 window.SF = window.SF || {};
 window.SF.workspaceSearch = (function () {
   'use strict';
@@ -907,7 +902,7 @@ window.SF.workspaceSearch = (function () {
     'c', 'h', 'cpp', 'hpp', 'cc', 'py', 'js', 'ts', 'rs', 'json', 'yaml', 'yml',
     'toml', 'ini', 'csv', 'tsv', 'xml', 'html', 'css', 'tcl', 'f', 'sdc', 'xdc'
   ];
-  var limits = { MAX_FILE_MATCHES: 20, MAX_TOTAL_MATCHES: 200, MAX_FILES_SCANNED: 1000 };
+  var limits = { MAX_FILE_MATCHES: Infinity, MAX_TOTAL_MATCHES: Infinity, MAX_FILES_SCANNED: Infinity };
   var LINE_CLIP = 200;
 
   var rootEl = null;
@@ -915,7 +910,7 @@ window.SF.workspaceSearch = (function () {
   var resultsEl = null;
   var countEl = null;
   var modeEls = [];
-  var state = { open: false, mode: 'words', token: 0, timer: null, openSeq: 0 };
+  var state = { open: false, mode: 'words', filter: '', token: 0, timer: null, openSeq: 0 };
 
   function toast(text) {
     if (window.SF && typeof SF.toast === 'function') SF.toast(text);
@@ -1090,6 +1085,10 @@ window.SF.workspaceSearch = (function () {
     var q = query == null ? '' : String(query);
     var trimmed = q.trim();
     if (!trimmed) return emptyResult();
+    if (SF.workspaceIndex && SF.api && SF.api.workspaceSnapshot && window.Worker) {
+      try { return await SF.workspaceIndex.search(q,options); }
+      catch (err) { return emptyResult({error:err.name==='AbortError'?'':String(err.message||err),cancelled:err.name==='AbortError'}); }
+    }
     var matcher;
     if (mode === 'regex') {
       try {
@@ -1119,7 +1118,7 @@ window.SF.workspaceSearch = (function () {
   }
 
   function setMode(mode) {
-    if (mode !== 'words' && mode !== 'regex' && mode !== 'symbol') mode = 'words';
+    if (mode !== 'words' && mode !== 'regex' && mode !== 'symbol' && mode !== 'fuzzy') mode = 'words';
     state.mode = mode;
     for (var i = 0; i < modeEls.length; i += 1) {
       var btn = modeEls[i];
@@ -1129,85 +1128,131 @@ window.SF.workspaceSearch = (function () {
     }
   }
 
-  function runSearch() {
-    var query = inputEl ? inputEl.value : '';
-    var token = (state.token += 1);
-    search(query, { mode: state.mode }).then(function (res) {
-      if (token !== state.token || !state.open) return;
-      renderResults(res, query);
-    }, function () {
-      if (token !== state.token || !state.open) return;
-      renderResults(emptyResult({ error: '检索失败' }), query);
+  const categories={document:'文档',hdl:'HDL',register:'寄存器',graph:'知识关联',code:'代码',pdf:'PDF',label:'电路标签',file:'文件名'};
+  const number=n=>n.toLocaleString();
+  function runSearch(offset=0) {
+    clearTimeout(state.timer);
+    const query=inputEl.value;
+    const token=++state.token;
+    if(!query.trim()) {
+      SF.workspaceIndex?.cancel();
+      renderResults(emptyResult(),query);
+      return;
+    }
+    let partial=false;
+    countEl.textContent='正在检索工作区…';
+    const progress=msg=>{
+      if(token!==state.token||!state.open) return;
+      if(msg.value?.files.length) {
+        partial=true;
+        renderResults(msg.value,query,true);
+      }
+      const status=msg.page?'PDF · 第 '+msg.page+' / '+msg.pages+' 页':
+        msg.total?'索引 '+msg.scanned+' / '+msg.total+' 个文件':'正在检索…';
+      countEl.textContent=(partial?'已有可用结果  ·  ':'')+status;
+    };
+    search(query,{mode:state.mode,filter:state.filter,offset,limit:80,progress}).then(res=>{
+      if(token!==state.token||!state.open||res.cancelled) return;
+      if(offset && offset>=res.total && !res.error) return runSearch(0);
+      renderResults(res,query,false,partial);
+    },err=>{
+      if(token!==state.token||!state.open) return;
+      renderResults(emptyResult({error:err.message||'检索失败'}),query);
     });
   }
-
   function scheduleSearch() {
-    if (state.timer) clearTimeout(state.timer);
-    state.timer = setTimeout(function () {
-      state.timer = null;
-      runSearch();
-    }, 200);
+    clearTimeout(state.timer);
+    ++state.token;
+    SF.workspaceIndex?.cancel();
+    state.timer=setTimeout(()=>runSearch(),115);
   }
-
-  function openInEditor(path, line) {
+  function openInEditor(path,match) {
     close();
-    var actions = window.SF && SF.appActions;
-    if (!actions || typeof actions.openDocAtLine !== 'function') return;
-    try {
-      var task = actions.openDocAtLine(path, line - 1);
-      if (task && typeof task.catch === 'function') task.catch(function () {});
-    } catch (err) { /* ignore */ }
+    if(!SF.appActions?.openDocAtLine) return;
+    Promise.resolve(SF.appActions.openDocAtLine(path,match.line-1,match)).catch(e=>toast(e.message||'打开结果失败'));
   }
-
-  function renderResults(res, query) {
-    if (!resultsEl || !countEl) return;
-    resultsEl.innerHTML = '';
-    var countText = res.files.length + ' 个文件 · ' + res.total + ' 处';
-    if (res.truncated) countText += '（已达上限 200，结果已截断）';
-    if (res.skippedFiles > 0) countText += ' · 跳过 ' + res.skippedFiles + ' 个文件';
-    countEl.textContent = countText;
-    if (res.error) {
-      var errBox = document.createElement('div');
-      errBox.className = 'ws-search-empty ws-search-error';
-      errBox.textContent = res.error;
-      resultsEl.appendChild(errBox);
+  function add(parent,tag,cls,text) {
+    const node=document.createElement(tag);
+    node.className=cls;node.textContent=text;
+    parent.appendChild(node);return node;
+  }
+  function navigation(res) {
+    const {offset=0,limit=80,total=0}=res;
+    countEl.replaceChildren();
+    const status=add(countEl,'span','ws-status',number(res.matchedFiles??res.files.length)+' 个文件 · '+number(total)+' 处'+
+      (res.skippedFiles?' · 跳过 '+res.skippedFiles+' 项':''));
+    status.title=res.failure||('已检查 '+(res.filesScanned||0)+' 项 · 复用 '+(res.reused||0)+' 项');
+    if(!res.limit||total<=limit) return;
+    function step(text,next,disabled,label) {
+      const b=add(countEl,'button','ws-step',text);
+      b.type='button';b.disabled=disabled;b.title=label;b.setAttribute('aria-label',label);
+      b.onclick=()=>runSearch(next);
+    }
+    const page=Math.floor(offset/limit)+1,pages=Math.ceil(total/limit);
+    step('‹',offset-limit,!offset,'上一页');
+    const input=add(countEl,'input','ws-page','');
+    input.type='number';input.min=1;input.max=pages;input.value=page;
+    input.setAttribute('aria-label','跳到结果页');
+    input.onkeydown=e=>{
+      if(e.key==='Enter') {e.preventDefault();runSearch((Math.min(pages,Math.max(1,Math.floor(input.valueAsNumber)||1))-1)*limit);}
+    };
+    add(countEl,'span','ws-pages','/ '+number(pages));
+    step('›',offset+limit,page>=pages,'下一页');
+  }
+  function renderResults(res,query,partial=false,keep=false) {
+    if(!resultsEl||!countEl) return;
+    const top=keep?resultsEl.scrollTop:0;
+    const focus=keep?Array.from(resultsEl.querySelectorAll('.ws-result-item')).indexOf(document.activeElement):-1;
+    const folded=keep?new Set(Array.from(resultsEl.querySelectorAll('details:not([open])')).map(d=>d.dataset.path)):new Set();
+    resultsEl.replaceChildren();
+    navigation(res);
+    if(res.error) {
+      add(resultsEl,'div','ws-search-empty ws-search-error',res.error);
       return;
     }
-    if (!res.files.length) {
-      if (query == null || String(query).trim() === '') return;
-      var empty = document.createElement('div');
-      empty.className = 'ws-search-empty';
-      empty.textContent = '没有匹配结果';
-      resultsEl.appendChild(empty);
+    if(!res.files.length) {
+      add(resultsEl,'div','ws-search-empty',query.trim()?'没有匹配结果':'输入位号、信号名或关键词，按 ↓ 选择结果，Enter 跳转');
+      if(!query.trim()) countEl.textContent='';
       return;
     }
-    res.files.forEach(function (file) {
-      var details = document.createElement('details');
-      details.className = 'ws-result-file';
-      details.open = true;
-      var summary = document.createElement('summary');
-      summary.className = 'ws-result-summary';
-      var nameEl = document.createElement('span');
-      nameEl.className = 'ws-result-name';
-      nameEl.textContent = file.name || file.path;
-      var numEl = document.createElement('span');
-      numEl.className = 'ws-result-num';
-      numEl.textContent = file.matches.length + ' 处';
-      summary.appendChild(nameEl);
-      summary.appendChild(numEl);
-      details.appendChild(summary);
-      file.matches.forEach(function (match) {
-        var item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'ws-result-item';
-        item.setAttribute('data-path', file.path);
-        item.setAttribute('data-line', String(match.line));
-        item.textContent = '第 ' + match.line + ' 行：' + match.text;
-        item.addEventListener('click', function () { openInEditor(file.path, match.line); });
-        details.appendChild(item);
-      });
-      resultsEl.appendChild(details);
-    });
+    const content=document.createDocumentFragment();
+    for(const file of res.files) {
+      const details=add(content,'details','ws-result-file','');
+      details.dataset.path=file.path;
+      details.open=!folded.has(file.path);
+      const summary=add(details,'summary','ws-result-summary','');
+      const relative=file.path.startsWith(res.root)?file.path.slice(res.root.length+1):file.name;
+      add(summary,'span','ws-result-name',relative||file.path).title=file.path;
+      add(summary,'span','ws-result-num',number(file.total||file.matches.length)+' 处');
+      for(const m of file.matches) {
+        const button=add(details,'button','ws-result-item','');
+        button.type='button';button.dataset.path=file.path;button.dataset.line=m.line;
+        const tag=add(button,'span','ws-kind',categories[m.kind]||'文本');
+        tag.dataset.kind=m.kind||'';
+        const pos=m.page?'第 '+m.page+' 页':m.kind==='file'?'打开':'行 '+m.line;
+        add(button,'span','ws-line',pos);
+        const line=add(button,'span','ws-snippet','');
+        if(m.width>0) {
+          line.append(document.createTextNode(m.text.slice(0,m.mark)));
+          add(line,'mark','',m.text.slice(m.mark,m.mark+m.width));
+          line.append(document.createTextNode(m.text.slice(m.mark+m.width)));
+        } else line.textContent=m.text;
+        button.title=pos+' · '+m.text;
+        button.onclick=()=>openInEditor(file.path,m);
+      }
+    }
+    resultsEl.appendChild(content);
+    resultsEl.scrollTop=top;
+    if(focus>=0) resultsEl.querySelectorAll('.ws-result-item')[focus]?.focus({preventScroll:true});
+  }
+  function moveResult(e) {
+    if(!['ArrowDown','ArrowUp'].includes(e.key) || e.target.closest('input[type=number],select')) return;
+    const buttons=Array.from(resultsEl.querySelectorAll('details[open] .ws-result-item'));
+    if(!buttons.length) return;
+    e.preventDefault();
+    const i=buttons.indexOf(document.activeElement);
+    if(i===0&&e.key==='ArrowUp') {inputEl.focus();return;}
+    buttons[Math.max(0,Math.min(buttons.length-1,i+(e.key==='ArrowUp'?-1:1)))].focus();
   }
 
   function ensureEl() {
@@ -1223,10 +1268,13 @@ window.SF.workspaceSearch = (function () {
           'placeholder="在工作区中搜索（Ctrl+Shift+F）" aria-label="工作区检索关键词">' +
         '<div class="ws-search-modes" role="group" aria-label="检索模式">' +
           '<button type="button" class="ws-mode-btn on" data-mode="words" aria-pressed="true">分词</button>' +
+          '<button type="button" class="ws-mode-btn" data-mode="fuzzy" aria-pressed="false" title="按顺序匹配缩写">模糊</button>' +
           '<button type="button" class="ws-mode-btn" data-mode="regex" aria-pressed="false">正则</button>' +
           '<button type="button" class="ws-mode-btn" data-mode="symbol" aria-pressed="false">符号名</button>' +
         '</div>' +
+        '<button type="button" class="ws-close" aria-label="关闭搜索" title="关闭 (Esc)">×</button>' +
       '</div>' +
+      '<div class="ws-filters" role="group" aria-label="搜索范围"></div>' +
       '<div id="ws-search-results" class="ws-search-results"></div>' +
       '<div id="ws-search-count" class="ws-search-count"></div>';
     document.body.appendChild(rootEl);
@@ -1235,9 +1283,22 @@ window.SF.workspaceSearch = (function () {
     countEl = rootEl.querySelector('#ws-search-count');
     modeEls = Array.prototype.slice.call(rootEl.querySelectorAll('.ws-mode-btn'));
 
-    inputEl.addEventListener('input', function () { scheduleSearch(); });
+    const filters=rootEl.querySelector('.ws-filters');
+    for(const [id,label] of Object.entries({'':'全部',...categories})) {
+      const button=add(filters,'button','ws-filter',label);
+      button.type='button';button.dataset.filter=id;
+      button.setAttribute('aria-pressed',id===state.filter);
+      button.onclick=()=>{
+        state.filter=id;
+        for(const sibling of filters.children) sibling.setAttribute('aria-pressed',sibling===button);
+        runSearch();inputEl.focus();
+      };
+    }
+    rootEl.querySelector('.ws-close').onclick=close;
+    rootEl.addEventListener('keydown',moveResult);
+    inputEl.addEventListener('input',e=>{if(!e.isComposing) scheduleSearch();});
     inputEl.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault();
         if (state.timer) { clearTimeout(state.timer); state.timer = null; }
         runSearch();
@@ -1265,10 +1326,10 @@ window.SF.workspaceSearch = (function () {
       SF.find.close();
     }
     ensureEl();
+    state.lastFocus=document.activeElement;
     rootEl.classList.remove('hidden');
     if (inputEl) inputEl.value = '';
-    if (resultsEl) resultsEl.innerHTML = '';
-    if (countEl) countEl.textContent = '';
+    renderResults(emptyResult(),'');
     if (state.timer) { clearTimeout(state.timer); state.timer = null; }
     state.token += 1;
     state.open = true;
@@ -1278,10 +1339,13 @@ window.SF.workspaceSearch = (function () {
 
   function close() {
     state.open = false;
+    SF.workspaceIndex?.cancel();
     state.openSeq += 1;
     state.token += 1;
     if (state.timer) { clearTimeout(state.timer); state.timer = null; }
     if (rootEl) rootEl.classList.add('hidden');
+    if (state.lastFocus?.isConnected) state.lastFocus.focus({preventScroll:true});
+    state.lastFocus=null;
   }
 
   function open() {

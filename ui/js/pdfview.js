@@ -281,7 +281,10 @@ window.SF.pdf = (function () {
       busyTimer: 0
     };
 
+    var settleReady;
+    var ready = new Promise(function (resolve) { settleReady = resolve; });
     var inst = {
+      ready: ready,
       kind: 'pdf',
       el: root,
       canReplace: false,      // PDF 只读
@@ -341,6 +344,7 @@ window.SF.pdf = (function () {
       statusEl.hidden = !!hidden;
     }
     function showFail(err) {
+      settleReady(false);
       var msg = err && err.message ? err.message : String(err || '未知错误');
       statusEl.className = 'pdfv-status pdfv-failed';
       statusEl.hidden = false;
@@ -2950,6 +2954,7 @@ window.SF.pdf = (function () {
     function destroy() {
       if (state.destroyed) return;
       state.destroyed = true;
+      settleReady(false);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       state.resumeJobs.splice(0).forEach(function (resolve) {resolve();});
       state.geometry.clear();
@@ -3136,6 +3141,7 @@ window.SF.pdf = (function () {
         window.addEventListener('resize', onResize);
         document.addEventListener('sf:sash-drag-end', onSashDragEnd);
         updateCurrentPage();
+        settleReady(true);
         if (typeof inst.onDocumentReady === 'function') inst.onDocumentReady();
       });
     }
