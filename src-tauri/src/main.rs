@@ -2599,6 +2599,7 @@ fn main() {
             workspace_index::workspace_snapshot,
             document_io::read_graph_file,
             document_io::save_workspace_graph,
+            workspace_index::workspace_stamps,
             workspace_index::workspace_read_batch,
             set_workspace,
             refs_bootstrap,

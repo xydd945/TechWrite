@@ -156,6 +156,7 @@
     var here = state.path;
     if (!path || samePath(path, here)) { gotoLine(line, col); return Promise.resolve(); }
     var acts = window.SF && window.SF.appActions;
+    if (acts?.openDocAtLine) return acts.openDocAtLine(path,line-1,{kind:'hdl',column:Math.max(0,(col||1)-1),width:0});
     if (!acts || typeof acts.openDocByPath !== 'function') return Promise.resolve();
     return Promise.resolve(acts.openDocByPath(path)).then(function () {
       // 打开的可能是同一个 tab 的另一份内容，下一拍再定位
@@ -258,83 +259,75 @@
   }
 
   /* ---------- 检查 ---------- */
-  function schedule(path, text) {
-    state.path = path || '';
-    if (langOf(path) !== 'hdl') {
-      state.diags = [];
-      state.error = '';
-      clearUi();
-      return;
-    }
-    clearTimeout(state.timer);
-    state.timer = setTimeout(function () { run(path, text); }, DEBOUNCE_MS);
-  }
-
-  function run(path, text) {
-    state.path = path || '';
-    if (langOf(state.path) !== 'hdl') {
-      state.diags = [];
-      state.error = '';
-      clearUi();
-      return;
-    }
-    var seq = (state.seq += 1);
-    state.running = true;
-    companions(path).then(function (others) {
-      if (seq !== state.seq) return null;
-      /* 工程文件（含当前文件）留一份给模块/声明索引，跨文件跳转靠它 */
-      state.files = [{ path: path, text: text }].concat(others.map(function (o) {
-        return { path: o.path, text: o.content };
-      }));
-      return invoke('slang_lint', { path: path, content: text, others: others });
-    }).then(function (diags) {
-      if (diags === null) return;
-      if (seq !== state.seq) return;
-      state.running = false;
-      state.error = '';
-      state.diags = diags || [];
-      render();
-      loadSymbols(path, text);
-    }, function (err) {
-      if (seq !== state.seq) return;
-      state.running = false;
-      state.diags = [];
-      state.error = '无法运行 slang：' + (err && err.message ? err.message : String(err));
-      render();
-    });
-  }
-
-  /* 同一份源码既是综合的输入，也是语言服务的输入：不把工程里其它文件一起
-     交给 slang，本文件里例化的模块就全成了 unknown module。 */
-  var OTHERS_MAX = 40;
-  var OTHERS_BYTES = 256 * 1024;
   function samePath(a, b) {
-    var n = function (p) { return String(p || '').replace(/\//g, '\\').toLowerCase(); };
-    return n(a) === n(b);
+    var n = function (p) {return String(p||'').replace(/\\/g,'/').toLowerCase();};
+    return n(a)===n(b);
   }
-  function companions(path) {
-    var hdl = window.SF && window.SF.hdl;
-    if (!hdl || typeof hdl.sources !== 'function') return Promise.resolve([]);
-    return hdl.sources().then(function (list) {
-      var out = [];
-      (list || []).some(function (f) {
-        if (out.length >= OTHERS_MAX) return true;
-        if (!f || !f.path || typeof f.text !== 'string') return false;
-        if (samePath(f.path, path)) return false;
-        if (f.text.length > OTHERS_BYTES) return false;
-        out.push({ path: f.path, content: f.text });
-        return false;
-      });
-      return out;
-    }, function () { return []; });
+  function clear() {
+    clearTimeout(state.timer);
+    clearTimeout(state.autoTimer);
+    clearTimeout(state.hoverTimer);
+    state.seq++;
+    state.path='';
+    state.diags=[]; state.symbols=[]; state.files=[];
+    state.semantic=null;state.error='';state.running=false;
+    modCache={files:null,map:Object.create(null)};
+    closePopup();
+    hideHover();
+    if (document.getElementById('slang-badge')) clearUi();
+  }
+  function schedule(path, text) {
+    if (!langOf(path)) {if (state.path) clear();return;}
+    if (!samePath(state.path,path)) clear();
+    clearTimeout(state.timer);
+    state.path=path;
+    state.seq++;
+    state.running=false;
+    state.timer=setTimeout(function () {run(path,text);},DEBOUNCE_MS);
   }
 
-  function loadSymbols(path, text) {
-    if (state.symbolsPath === path && state.symbols.length) return;
-    invoke('slang_symbols', { path: path, content: text }).then(function (syms) {
-      state.symbols = syms || [];
-      state.symbolsPath = path;
-    }, function () { state.symbols = []; });
+  async function run(path,text) {
+    if (!langOf(path)) {clear();return;}
+    if (!samePath(state.path,path)) clear();
+    state.path=path;
+    var seq=++state.seq;
+    state.running=true;
+    try {
+      if (SF.hdlDesign && SF.hdl.checker()!=='cli') {
+        var result=await SF.hdlDesign.analyze(path,text);
+        if (seq!==state.seq||!result) return;
+        var view=SF.hdlDesign.editor(result,path);
+        state.files=result.files;
+        state.semantic=view;
+        state.diags=view.diags;
+        state.symbols=view.symbols;
+      } else {
+        // Optional native Slang. Never select an executable from a document.
+        var files=SF.hdlDesign ? await SF.hdlDesign.sources(path,text)
+          : await (SF.hdl?.sources?.()||Promise.resolve([]));
+        if (seq!==state.seq) return;
+        state.semantic=null;
+        var others=files.filter(f=>!samePath(f.path,path)&&typeof f.text==='string')
+          .map(f=>({path:f.path||f.rel||f.name,content:f.text}));
+        state.files=[{path:path,text:text}].concat(others.map(o=>({path:o.path,text:o.content})));
+        var diags=await invoke('slang_lint',{path:path,content:text,others:others});
+        if (seq!==state.seq) return;
+        state.diags=diags||[];
+        state.symbols=[];
+        invoke('slang_symbols',{path:path,content:text}).then(function (syms) {
+          if (seq===state.seq) state.symbols=(syms||[]).map(s=>({...s,ty:s.ty||s.type||''}));
+        },function () {});
+      }
+      state.error='';
+      render();
+    } catch(err) {
+      if (seq!==state.seq||err?.name==='AbortError') return;
+      state.diags=[];state.files=[];state.semantic=null;state.symbols=[];
+      state.error='无法运行 Slang，'+(err?.message||String(err));
+      render();
+    } finally {
+      if (seq===state.seq) state.running=false;
+    }
   }
 
   /* ---------- 补全 ---------- */
@@ -424,7 +417,7 @@
   /* 候选池：AST 符号 > 宏 > 系统函数 > 关键字，同名先到先得 */
   function buildPool() {
     var pool = [];
-    var seen = {};
+    var seen = Object.create(null);
     function add(name, kind, ty) {
       if (!name || seen[name]) return;
       seen[name] = 1;
@@ -699,7 +692,7 @@
   }
 
   function indexModules(files) {
-    var map = {};
+    var map = Object.create(null);
     for (var f = 0; f < files.length; f += 1) {
       var file = files[f];
       if (!file || !file.text) continue;
@@ -721,13 +714,11 @@
     return map;
   }
 
-  var modCache = { key: '', map: {} };
+  var modCache={files:null,map:Object.create(null)};
   function moduleIndex() {
-    var files = state.files.length ? state.files : currentFiles();
-    var key = files.map(function (f) { return f.path + ':' + (f.text ? f.text.length : 0); }).join('|');
-    if (key !== modCache.key) {
-      modCache = { key: key, map: indexModules(files) };
-    }
+    if (state.semantic) return state.semantic.modules;
+    var files=state.files.length?state.files:currentFiles();
+    if (files!==modCache.files) modCache={files:files,map:indexModules(files)};
     return modCache.map;
   }
 
@@ -757,6 +748,19 @@
   }
 
   function hoverInfo(name, text) {
+    var semantic=state.semantic;
+    if (semantic) {
+      var module=semantic.modules[name],instance=semantic.instances.get(name),symbol=semantic.byName.get(name);
+      var owner=module||instance||symbol;
+      if (owner) return {
+        name:name,kind:module?'Module':instance?'Instance':symbol.kind,ty:instance?.name||symbol?.ty||'',
+        mod:module,inst:instance,decl:null,
+        def:owner.path?{path:owner.path,line:owner.line,col:owner.col}:null
+      };
+      // Never rescan every companion source for each unresolved mouse hover.
+      var local=declOf(name,text);
+      return local?{name:name,kind:kindFromDecl(local.text),decl:local,def:{path:state.path,line:local.line,col:1}}:null;
+    }
     var list = state.symbols || [];
     var sym = null;
     for (var i = 0; i < list.length; i += 1) {
@@ -959,6 +963,15 @@
       if (info && info.def && info.def.line) reveal(info.def.path, info.def.line, info.def.col);
     });
     e.source.addEventListener('keydown', function (ev) {
+      if (ev.key==='F12' && langOf(state.path)) {
+        var word=wordAt(e.source.value,e.source.selectionStart)||wordAt(e.source.value,e.source.selectionStart-1);
+        var target=word&&hoverInfo(word,e.source.value)?.def;
+        if (target?.line) {
+          ev.preventDefault();ev.stopPropagation();
+          closePopup();reveal(target.path,target.line,target.col);
+        }
+        return;
+      }
       if (popupVisible()) {
         if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSel(1); return; }
         if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSel(-1); return; }
@@ -1011,8 +1024,9 @@
   SF.slang = {
     isHdl: function (path) { return langOf(path) === 'hdl'; },
     schedule: schedule,
-    runNow: function (path, text) { clearTimeout(state.timer); run(path, text); },
-    clear: function () { state.diags = []; state.error = ''; state.path = ''; clearUi(); },
+    runNow: function (path, text) { clearTimeout(state.timer);return run(path, text); },
+    recheck: function () {clearTimeout(state.timer);if(state.path) return run(state.path,els().source.value);},
+    clear: clear,
     complete: function () { openSuggest(true); },
     suggest: openSuggest,
     hover: showHoverAt,
@@ -1027,7 +1041,8 @@
     /* 测试缝：直接喂一份「工程文件」清单，免得起 slang */
     _setFiles: function (list) {
       state.files = (list || []).map(function (f) { return { path: f.path, text: f.text }; });
-      modCache.key = '';
+      state.semantic=null;
+      modCache.files=null;
     },
     _hoverHtml: function (name) {
       var info = hoverInfo(name, (els().source || {}).value || '');

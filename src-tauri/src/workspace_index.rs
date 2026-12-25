@@ -156,22 +156,58 @@ fn part(root: &Path, paths: &[String]) -> Vec<u8> {
     out
 }
 
-fn batch(root: &Path, paths: Vec<String>) -> Vec<u8> {
-    // On Windows a first open of hundreds of tiny HDL/includes is dominated
-    // by per-file latency. Parallelize only larger batches, preserving order.
+// Limit concurrent I/O per batch and keep the input order. A large directory
+// should not require one IPC round trip per file, or a scan of unrelated files.
+fn ordered<T: Send>(
+    root: &Path,
+    paths: &[String],
+    part: impl Fn(&Path, &[String]) -> Vec<T> + Sync,
+) -> Vec<T> {
     let lanes = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     if lanes < 2 || paths.len() < 24 {
-        return part(root, &paths);
+        return part(root, paths);
     }
     std::thread::scope(|scope| {
-        let mut work = Vec::new();
-        for chunk in paths.chunks(paths.len().div_ceil(lanes)) {
-            work.push(scope.spawn(move || part(root, chunk)));
-        }
+        let part = &part;
+        let work: Vec<_> = paths
+            .chunks(paths.len().div_ceil(lanes))
+            .map(|chunk| scope.spawn(move || part(root, chunk)))
+            .collect();
         work.into_iter()
-            .flat_map(|handle| handle.join().expect("search read thread"))
+            .flat_map(|handle| handle.join().expect("workspace I/O task"))
             .collect()
     })
+}
+
+fn batch(root: &Path, paths: Vec<String>) -> Vec<u8> {
+    ordered(root, &paths, part)
+}
+
+fn stamps(root: &Path, paths: &[String]) -> Vec<Option<String>> {
+    paths
+        .iter()
+        .map(|name| {
+            let file = Path::new(name).canonicalize().ok()?;
+            if !file.starts_with(root) || !supported(&file) {
+                return None;
+            }
+            let meta = file.metadata().ok()?;
+            let time = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            meta.is_file()
+                .then(|| format!("{}:{}", time.as_nanos(), meta.len()))
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn workspace_stamps(
+    paths: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Option<String>>, String> {
+    let root = canonical_workspace(&state)?;
+    tauri::async_runtime::spawn_blocking(move || ordered(&root, &paths, stamps))
+        .await
+        .map_err(|e| format!("读取工程文件时间戳失败，{e}"))
 }
 
 #[tauri::command]
@@ -200,6 +236,28 @@ mod tests {
     impl Drop for Tree {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    #[test]
+    fn project_stamps_bind_each_slot_to_its_path_and_workspace() {
+        let root = Tree::new();
+        let outside = Tree::new();
+        let mut paths = Vec::new();
+        for i in 0..130 {
+            let dir = if i == 88 { &outside } else { &root };
+            let path = dir.0.join(format!("中文 {i}.SV"));
+            fs::write(&path, "x".repeat(i)).unwrap();
+            paths.push(display_path(&path));
+        }
+        fs::remove_file(&paths[3]).unwrap();
+        let result = ordered(&root.0, &paths, stamps);
+        assert_eq!(result.len(), paths.len());
+        for (i, stamp) in result.iter().enumerate() {
+            if i == 88 || i == 3 {
+                assert!(stamp.is_none());
+            } else {
+                assert!(stamp.as_ref().unwrap().ends_with(&format!(":{i}")));
+            }
         }
     }
     #[test]

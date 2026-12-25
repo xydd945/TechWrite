@@ -208,11 +208,11 @@
         const mode=state.mode==='tools'?'DSH 可使用工程工具':history.checked?'附带本会话近期问答':'不附带历史';
         note.textContent=(destination||'本地')+' · '+(state.authorization?.model||config?.modelId||'')+' · '+mode+'。系统提示词另行附加。';
       }
-      for (const [type,label] of [['selection','选区'],['document','当前文档 / PDF 本页'],['eda','EDA 面板']]){
+      for (const [type,label] of [['selection','选区'],['document','当前文档 / PDF 本页'],['hdl','HDL 实例'],['eda','EDA 面板']]){
         const control=button(label,async()=>{
           try{
             warning.textContent='';
-            const item=type==='eda'?{title:'EDA 工程',text:SF.ziro?.panelContext?.()||''}:await current(type);
+            const item=type==='hdl'?SF.hdlDesign?.reference?.():type==='eda'?{title:'EDA 工程',text:SF.ziro?.panelContext?.()||''}:await current(type);
             if(!valid())return;
             stage(item);draw();
           }catch(e){warning.textContent=e.message||String(e);}

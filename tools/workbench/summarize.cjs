@@ -14,6 +14,7 @@ function stats(values) {
 }
 const result = {prefix,unit:'ms',startup:{},cases:{}};
 const startup = {};
+const series = {};
 for (const dir of fs.readdirSync(root).sort()) {
   if (!dir.startsWith(prefix+'-') && !process.argv.slice(4).includes(dir)) continue;
   const file = path.join(root,dir,'report.json');
@@ -31,12 +32,32 @@ for (const dir of fs.readdirSync(root).sort()) {
     samples:Object.fromEntries(Object.entries(data.samples).map(([k,v])=>[k,stats(v)])),
     checkpoints:data.steps.map(s=>({name:s.name,elements:s.elements,nodes:s.dom?.nodes,heapBytes:s.heap?.usedSize}))
   };
+  // Repetitions ending in -r1, -r2, ... share a distribution. Pool
+  // observations before sorting, never average per-run percentiles.
+  const group=/^(.+)-r[0-9]+$/.exec(id)?.[1];
+  if (group && data.complete) {
+    const sets=(series[group] ||= Object.create(null));
+    for (const [name,values] of Object.entries(data.samples)) {
+      const joined=(sets[name] ||= []);
+      for (const value of values) if (Number.isFinite(value)) joined.push(value);
+    }
+  }
   if (data.passed) summary.assertions = data.passed.length;
   if (data.terminal) summary.terminal = data.terminal;
   if (data.residency) summary.residency=data.residency;
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.hdl) {
+    summary.hdl=data.hdl;
+    if (data.parts) {
+      summary.hdl.profile={};
+      for (const key of ['circuit','display','remove','updateViewsBatch']) {
+        const times=data.parts.filter(p=>p[0]===key).map(p=>p[2]);
+        if (times.length) summary.hdl.profile[key]=stats(times);
+      }
+    }
+  }
   if (data.ai) summary.ai=data.ai;
   if (data.preview) summary.preview = data.preview;
   if (data.editor) summary.editor = data.editor;
@@ -60,6 +81,10 @@ for (const dir of fs.readdirSync(root).sort()) {
 }
 for (const [key,v] of Object.entries(startup)) result.startup[key] = stats(v);
 if (!Object.keys(result.cases).length && !Object.keys(startup).length) throw Error('No reports for '+prefix);
+if (Object.keys(series).length) {
+  result.series=Object.fromEntries(Object.entries(series).map(([group,sets])=>
+    [group,Object.fromEntries(Object.entries(sets).map(([name,values])=>[name,stats(values)]))]));
+}
 const json = JSON.stringify(result,null,2)+'\n';
 if (process.argv[3]) fs.writeFileSync(process.argv[3],json);
 else process.stdout.write(json);

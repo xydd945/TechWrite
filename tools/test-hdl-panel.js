@@ -33,7 +33,7 @@ const WORKER_SRC = read('ui/js/hdl-synth.worker.js');
 const RECIPE_SRC = read('ui/js/hdl-synth.script.js');
 const CSS = read('ui/css/app.css');
 
-const PANEL_HTML = (INDEX.match(/<section id="hdl-panel"[\s\S]*?<\/section>/) || [''])[0];
+const PANEL_HTML = (INDEX.match(/<section id="hdl-panel"[\s\S]*?id="hdl-wave"[\s\S]*?<\/section>/) || [''])[0];
 const EXTERNALS = ['https://8bitworkshop.com/', 'https://useotools.com/zh/online-verilog-compiler', 'https://digitaljs.tilk.eu/'];
 
 /* 波形用例共用的最小网表：一个 clk 输入 + 一个 4 位输出，中间过总线壳。
@@ -84,10 +84,10 @@ function test(name, fn) {
     assert.ok(/hdl: '[^']+'/.test(APP_SRC), 'app.js SIDE_LABEL 缺 hdl');
   });
 
-  await test('结构：一个面板 / 三个标签 project+graph+wave / 编辑器已换成工程列表', function () {
+  await test('结构：一个面板 / 四个标签 project+design+graph+wave / 编辑器已换成工程列表', function () {
     assert.ok(PANEL_HTML, '缺少 #hdl-panel');
     const tabs = (PANEL_HTML.match(/data-hdl-tab="([^"]+)"/g) || []).map((t) => t.replace(/.*="|"/g, ''));
-    assert.deepStrictEqual(tabs.sort(), ['graph', 'project', 'wave'], '标签不是 project/graph/wave：' + tabs.join(','));
+    assert.deepStrictEqual(tabs.sort(), ['design','graph', 'project', 'wave'], '标签不是 project/design/graph/wave：' + tabs.join(','));
     assert.ok(PANEL_HTML.indexOf('<iframe') < 0, '面板里还有 iframe：本地化后不该再内嵌站点');
     ['hdl-proj-files', 'hdl-proj-empty', 'hdl-filelist', 'hdl-paper', 'hdl-status', 'hdl-log', 'hdl-run',
       'hdl-example', 'hdl-top', 'hdl-synth', 'hdl-wave', 'hdl-wave-clear', 'hdl-wave-hint', 'hdl-settings',
@@ -158,16 +158,25 @@ function test(name, fn) {
   const doc = w.document;
 
   /* Worker 打桩：拦住 postMessage，记录请求，供测试手动回包 */
-  const workers = [];
+  const workers = [],posts=[];
+  const currentWorker=()=>workers[workers.length-1];
+  // The application starts fetching DigitalJS alongside synthesis. Manually
+  // signal the external script's load after the stub circuit is installed.
+  const append=doc.head.appendChild.bind(doc.head);
+  doc.head.appendChild=node=>{
+    if (node.src?.includes('digitaljs/main.js')) node.type='application/x-test-digitaljs';
+    return append(node);
+  };
   w.Worker = function FakeWorker(url) {
     this.url = url;
-    this.posts = [];
+    this.posts = posts;
     this.listeners = {};
     workers.push(this);
   };
   w.Worker.prototype.addEventListener = function (type, fn) { this.listeners[type] = fn; };
   w.Worker.prototype.postMessage = function (msg) { this.posts.push(msg); };
-  w.Worker.prototype.reply = function (data) { if (this.listeners.message) this.listeners.message({ data: data }); };
+  w.Worker.prototype.terminate = function () { this.stopped=true; };
+  w.Worker.prototype.reply = function (data) { (this.onmessage||this.listeners.message)?.({data}); };
 
   const ready = await app.waitFor(() => w.SF && w.SF.hdl && doc.readyState === 'complete', 10000);
   const hdl = w.SF && w.SF.hdl;
@@ -275,11 +284,11 @@ function test(name, fn) {
     /* 默认「点了才跑」：连防抖都不该起（面板不可见只是第二道闸） */
     await new Promise((r) => setTimeout(r, 1200));
     assert.strictEqual(workers.length, 0, '默认不该自动综合');
-    assert.ok((w.localStorage.getItem('sf-hdl-settings') || '').indexOf('top.v') >= 0, '工程没落盘');
+    assert.ok((w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '').indexOf('top.v') >= 0, '工程没落盘');
     assert.strictEqual(hdl.synthNow(true), true, '手动综合被拦下了');
     assert.strictEqual(workers.length, 1, '手动综合没有起 worker');
-    assert.strictEqual(workers[0].url, 'js/hdl-synth.worker.js', 'worker 路径不对：' + workers[0].url);
-    const req0 = workers[0].posts[0];
+    assert.strictEqual(currentWorker().url, 'js/hdl-synth.worker.js', 'worker 路径不对：' + currentWorker().url);
+    const req0 = currentWorker().posts[0];
     assert.strictEqual(req0.sources.length, 2, '请求里不是一个工程：' + req0.sources.length);
     assert.strictEqual(JSON.stringify(req0.sources.map((s) => s.name)), JSON.stringify(['blinker.v', 'top.v']), '文件名没带进 worker');
     assert.ok(req0.sources[1].text.indexOf('module top') >= 0, '请求里没有源码');
@@ -290,8 +299,8 @@ function test(name, fn) {
 
   await test('worker 回包成功：状态条出统计、DigitalJS 懒加载一次、图挂上、运行键可用', async function () {
     const netlist = { devices: { d0: { type: 'Not' } }, connectors: [{ from: {}, to: {} }], subcircuits: {} };
-    const req = workers[0].posts[0];
-    workers[0].reply({
+    const req = currentWorker().posts[0];
+    currentWorker().reply({
       id: req.id,
       ok: true,
       netlist: netlist,
@@ -300,6 +309,7 @@ function test(name, fn) {
       log: 'yosys ok',
       ms: 1420
     });
+    await Promise.resolve();
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'ok');
     assert.strictEqual($('hdl-status-text').textContent, '综合成功');
     const meta = $('hdl-status-meta').textContent;
@@ -429,7 +439,8 @@ function test(name, fn) {
 
     const drew = await app.waitFor(() => papers.length === 1, 3000);
     assert.ok(drew, 'DigitalJS 没拿到网表');
-    assert.deepStrictEqual(papers[0].host, $('hdl-paper'), '把图挂到了别处');
+    assert.strictEqual(papers[0].host.parentElement,$('hdl-paper'),'图必须挂到固定宿主内');
+    assert.ok(papers[0].host.classList.contains('hdl-canvas'),'画布应该有自己的生命周期');
     assert.strictEqual(w.__lastCircuitNetlist, undefined);
     assert.ok($('hdl-run').disabled === false, '有图之后运行键仍禁用');
     assert.strictEqual($('hdl-run').textContent, '▶ 运行');
@@ -571,10 +582,10 @@ function test(name, fn) {
   });
 
   await test('综合并仿真：成功后自动开跑并切到电路图', async function () {
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     assert.strictEqual(hdl.synthNow(true, true), true, '「综合并仿真」没发出请求');
-    const req = workers[0].posts[before];
-    workers[0].reply({
+    const req = currentWorker().posts[before];
+    currentWorker().reply({
       id: req.id,
       ok: true,
       netlist: {
@@ -603,6 +614,7 @@ function test(name, fn) {
       log: '',
       ms: 12
     });
+    await Promise.resolve();
     const started = await app.waitFor(() => hdl._state().sim === true, 3000);
     assert.ok(started, '综合成功后没有自动开跑');
     assert.strictEqual(hdl._state().settings.period, 120, '默认每拍间隔不是 120ms');
@@ -718,10 +730,10 @@ function test(name, fn) {
     hdl.moveSignal(0, 1);                        /* 再换成 cnt, clk */
     hdl.clearWave();
     hdl.stopSim();
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     hdl.synthNow(true, true);
-    const req = workers[0].posts[before];
-    workers[0].reply({
+    const req = currentWorker().posts[before];
+    currentWorker().reply({
       id: req.id, ok: true,
       netlist: {
         devices: {
@@ -745,6 +757,7 @@ function test(name, fn) {
       },
       modules: ['blinker'], stats: { devices: 2, connectors: 0, types: [] }, log: '', ms: 5
     });
+    await Promise.resolve();
     /* 回包是异步落到面板上的：先等新端口出现，再看顺序 */
     const arrived = await app.waitFor(() => hdl._signalNames().indexOf('flag') >= 0, 2000);
     assert.ok(arrived, '重新综合的回包没生效：' + j(hdl._signalNames()));
@@ -776,10 +789,10 @@ function test(name, fn) {
     assert.strictEqual(hdl.moveSignal(0, 1), true, '没把顺序换回默认');
     assert.strictEqual(j(hdl._signalNames()), j(['clk', 'cnt', 'flag']),
       '收尾顺序不对：' + j(hdl._signalNames()));
-    const b2 = workers[0].posts.length;
+    const b2 = currentWorker().posts.length;
     hdl.synthNow(true, true);
-    const r2 = workers[0].posts[b2];
-    workers[0].reply({
+    const r2 = currentWorker().posts[b2];
+    currentWorker().reply({
       id: r2.id, ok: true,
       netlist: {
         devices: {
@@ -800,6 +813,7 @@ function test(name, fn) {
       },
       modules: ['blinker'], stats: { devices: 2, connectors: 0, types: [] }, log: '', ms: 4
     });
+    await Promise.resolve();
     const back = await app.waitFor(() => hdl._signalNames().indexOf('flag') < 0, 2000);
     assert.ok(back, '收尾没换回两信号网表：' + j(hdl._signalNames()));
     assert.strictEqual(j(hdl._signalNames()), j(['clk', 'cnt']),
@@ -821,12 +835,17 @@ function test(name, fn) {
     assert.strictEqual(auto.checked, false, '自动综合默认应关闭（点了才综合）');
     auto.checked = true;
     auto.dispatchEvent(new w.Event('change'));
-    let saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    let saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.auto, true, '自动综合没落盘：' + JSON.stringify(saved));
+    assert.strictEqual(w.SF.hdlEngine.state().active,'synth','打开自动综合应该发出任务');
+    $('hdl-cancel-synth').click();
+    assert.ok($('hdl-settings-menu').classList.contains('hidden'),'点击设置外的取消按钮应关闭设置菜单');
+    btn.click();
+    assert.strictEqual(w.SF.hdlEngine.state().active,'','取消综合后仍有任务');
     const samples = $('hdl-set-samples');
     samples.value = '5';
     samples.dispatchEvent(new w.Event('change'));
-    saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.samples, 20, '点数没被夹到下限：' + saved.samples);
     assert.strictEqual(samples.value, '20');
     /* 每拍间隔：太小会把主线程顶死，太大看不出波形在动 —— 夹在 20–2000ms。 */
@@ -834,7 +853,7 @@ function test(name, fn) {
     assert.ok(period, '设置里没有每拍间隔');
     period.value = '5';
     period.dispatchEvent(new w.Event('change'));
-    saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.period, 20, '每拍间隔没被夹到下限：' + saved.period);
     assert.strictEqual(period.value, '20');
     period.value = '300';
@@ -863,17 +882,18 @@ function test(name, fn) {
   });
 
   await test('worker 回包失败：状态条转红、日志自动展开、详情键出现', async function () {
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     assert.strictEqual(hdl.synthNow(true), true);
-    assert.strictEqual(workers[0].posts.length, before + 1, '没有发出新请求');
-    const req = workers[0].posts[before];
-    workers[0].reply({
+    assert.strictEqual(currentWorker().posts.length, before + 1, '没有发出新请求');
+    const req = currentWorker().posts[before];
+    currentWorker().reply({
       id: req.id,
       ok: false,
       error: "ERROR: syntax error, unexpected ';'",
       log: "1. Executing Verilog-2005 frontend.\nERROR: syntax error, unexpected ';'",
       ms: 900
     });
+    await Promise.resolve();
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'error');
     assert.ok($('hdl-status-text').textContent.indexOf('syntax error') >= 0, '状态条没显示错误：' + $('hdl-status-text').textContent);
     assert.ok($('hdl-log').classList.contains('hidden') === false, '出错没展开日志');
@@ -882,20 +902,21 @@ function test(name, fn) {
   });
 
   await test('迟到回包被丢弃：旧 id 的 success 不覆盖当前失败状态', function () {
-    workers[0].reply({ id: 999, ok: true, netlist: { devices: {}, connectors: [] }, modules: [], stats: {}, log: '', ms: 1 });
+    currentWorker().reply({ id: 999, ok: true, netlist: { devices: {}, connectors: [] }, modules: [], stats: {}, log: '', ms: 1 });
     assert.strictEqual($('hdl-status').getAttribute('data-state'), 'error', '旧请求把状态改回去了');
   });
 
   await test('Ctrl+Enter 强制重综合（源码没变也要发）', function () {
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     const ev = new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true });
     $('hdl-panel').dispatchEvent(ev);
-    assert.strictEqual(workers[0].posts.length, before + 1, 'Ctrl+Enter 没触发综合');
+    assert.strictEqual(currentWorker().posts.length, before + 1, 'Ctrl+Enter 没触发综合');
     assert.ok(ev.defaultPrevented, 'Ctrl+Enter 没 preventDefault');
   });
 
   /* 同一个文件不能进工程两次：文件树右键靠 hasFile 决定显示「加入」还是「移除」 */
   await test('重复加入：同一路径第二次被拒，工程里只留一份', function () {
+    w.SF.appActions.getWorkspaceRoot = function () { return ROOT; };
     const real = path.join(ROOT, 'example', 'rtl', 'a.v');
     const first = hdl.addFile(real);
     assert.strictEqual(first.added, true, '第一次应该加入');
@@ -925,13 +946,20 @@ function test(name, fn) {
   /* 源文件的相对路径：\`include 要按「包含者所在目录」找，平铺成 basename 就找不着了 */
   await test('综合请求带相对路径：磁盘文件给工程内路径，虚拟条目给文件名', async function () {
     const prevRead = w.SF.api.readTextFile;
+    const originalStamps=w.SF.api.workspaceStamps,originalBatch=w.SF.api.workspaceReadBatch;
+    w.TextDecoder=TextDecoder;
+    w.SF.api.workspaceStamps=async paths=>paths.map(()=>'0:20');
+    w.SF.api.workspaceReadBatch=async paths=>{
+      const buffers=paths.map(()=>Buffer.from('module a; endmodule\n'));
+      return Buffer.concat(buffers.flatMap(b=>[Buffer.from([b.length,0,0,0]),b]));
+    };
     w.SF.api.readTextFile = function () { return Promise.resolve('module a; endmodule\n'); };
     w.SF.appActions.getWorkspaceRoot = function () { return ROOT; };
     hdl.reset();
     const real = path.join(ROOT, 'example', 'rtl', 'a.v');
     assert.strictEqual(hdl.addFile(real).added, true, 'addFile 失败');
     hdl.addSource('top.v', 'module top; endmodule\n');
-    const wk = workers[0];
+    const wk = currentWorker();
     const before = wk.posts.length;
     hdl.synthNow(true);
     await new Promise((r) => setTimeout(r, 80));
@@ -947,6 +975,8 @@ function test(name, fn) {
     assert.ok(/f\.rel \|\| f\.name/.test(WORKER_SRC), 'worker 没优先用相对路径');
     assert.ok(RECIPE_SRC.indexOf("' -I'") >= 0, '综合脚本没有把目录加进搜索路径');
     w.SF.api.readTextFile = prevRead;
+    w.SF.api.workspaceStamps=originalStamps;
+    w.SF.api.workspaceReadBatch=originalBatch;
   });
 
   /* 同步路径：全是内存源码时也带 rel（示例/粘贴进来的工程没有磁盘路径） */
@@ -954,7 +984,7 @@ function test(name, fn) {
     hdl.reset();
     hdl.addSource('only.v', 'module only; endmodule\n');
     assert.strictEqual(hdl.synthNow(true), true, '内存工程没走同步路径');
-    const wk = workers[0];
+    const wk = currentWorker();
     const req = wk.posts[wk.posts.length - 1];
     assert.ok(req && req.sources.length >= 1, '请求里没有源文件');
     assert.strictEqual(req.sources[0].rel, req.sources[0].name, '内存条目的 rel 应等于文件名');
@@ -977,7 +1007,7 @@ function test(name, fn) {
   await test('filelist：按工程顺序写路径，虚拟文件落成真文件', async function () {
     const written = [];
     w.SF.appActions.getWorkspaceRoot = function () { return ROOT; };
-    w.SF.api.writeTextFile = function (p, text) { written.push({ path: p, text: text }); return Promise.resolve(true); };
+    w.SF.api.writeDoc = function (p, text) { written.push({ path: p, text: text }); return Promise.resolve(true); };
     hdl.reset();
     hdl.addSource('b.v', 'module b; endmodule\n');
     const real = path.join(ROOT, 'example', 'rtl', 'a.v');
@@ -1018,22 +1048,23 @@ function test(name, fn) {
     /* 工程里全是内存源码时综合是同步投递的；清干净再加一个虚拟源，避免真去读盘 */
     hdl.reset();
     hdl.addSource('dev.v', 'module dev; endmodule\n');
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     sel.value = 'xc7';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
-    assert.strictEqual(workers[0].posts.length, before + 1, '换目标器件没有重新综合');
-    const req = workers[0].posts[workers[0].posts.length - 1];
+    assert.strictEqual(currentWorker().posts.length, before + 1, '换目标器件没有重新综合');
+    const req = currentWorker().posts[currentWorker().posts.length - 1];
     assert.strictEqual(req.device, 'xc7', '请求里没带 xc7');
-    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.device, 'xc7', '设置没落盘：' + JSON.stringify(saved));
 
     /* 回一个带 area 的结果：状态条要把映射前的器件计数拼上去 */
-    workers[0].reply({
+    currentWorker().reply({
       id: req.id, ok: true, netlist: { devices: {}, connectors: [], subcircuits: {} },
       modules: ['top'], stats: { devices: 0, connectors: 0, subcircuits: 0, types: [] },
       area: { LUT6: 3, LUT4: 1, FDRE: 5, CARRY4: 4 }, log: '', ms: 30
     });
+    await Promise.resolve();
     const meta = $('hdl-status-meta').textContent;
     assert.ok(meta.indexOf('LUT ×4') >= 0, '面积里的 LUT 计数不对：' + meta);
     assert.ok(meta.indexOf('FF ×5') >= 0, '面积里的 FF 计数不对：' + meta);
@@ -1042,18 +1073,18 @@ function test(name, fn) {
     sel.value = 'generic';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
-    assert.strictEqual(workers[0].posts[workers[0].posts.length - 1].device, 'generic', '切回通用没生效');
+    assert.strictEqual(currentWorker().posts[currentWorker().posts.length - 1].device, 'generic', '切回通用没生效');
   });
 
   await test('示例下拉：四个中文示例齐全，选中即换成工程里的一个文件', function () {
     const sel = $('hdl-example');
     assert.ok(sel.options.length >= 4, '示例少于 4 个：' + sel.options.length);
-    const before = workers[0].posts.length;
+    const before = currentWorker().posts.length;
     assert.strictEqual(hdl.loadExample('fsm'), true);
     const fsm = hdl.getSources().filter((s) => s.name === 'fsm.v')[0];
     assert.ok(fsm && fsm.text.indexOf('localparam IDLE') >= 0, '示例没变成 fsm.v');
     assert.strictEqual(hdl.getSources().filter((s) => s.name === 'blinker.v').length, 0, '换示例没替换掉旧示例');
-    assert.strictEqual(workers[0].posts.length, before + 1, '换示例没有重新综合');
+    assert.strictEqual(currentWorker().posts.length, before + 1, '换示例没有重新综合');
     assert.strictEqual(w.localStorage.getItem('sf-hdl-example'), 'fsm');
     assert.strictEqual(hdl.loadExample('nope'), false, '不存在的示例应返回 false');
   });
@@ -1067,10 +1098,10 @@ function test(name, fn) {
     assert.strictEqual(hdl._traceLog().length, 0, '默认不该记任何事件');
     box.checked = true;
     box.dispatchEvent(new w.Event('change'));
-    assert.ok(/"trace":true/.test(w.localStorage.getItem('sf-hdl-settings') || ''), '勾上没落盘');
+    assert.ok(/"trace":true/.test(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || ''), '勾上没落盘');
     box.checked = false;
     box.dispatchEvent(new w.Event('change'));
-    assert.strictEqual(/"trace":true/.test(w.localStorage.getItem('sf-hdl-settings') || ''), false, '取消勾选没落盘');
+    assert.strictEqual(/"trace":true/.test(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || ''), false, '取消勾选没落盘');
     assert.strictEqual(hdl._trace(false), false, '_trace(false) 没关掉记录');
   });
 
@@ -1095,6 +1126,10 @@ function test(name, fn) {
     assert.strictEqual($('hdl-status-text').textContent, '工程已清空');
     assert.ok($('hdl-run').disabled, '清空后运行键应禁用');
     assert.strictEqual($('hdl-paper').children.length, 0, '清空后画布没收拾干净');
+    const wk=currentWorker(),old=wk.posts[wk.posts.length-1];
+    wk.reply({id:old.id,ok:true,netlist:WAVE_NETLIST,modules:['stale'],stats:{},log:'',ms:8});
+    assert.strictEqual(hdl._state().status,'idle','清空后的旧请求回写状态');
+    assert.strictEqual(hdl._state().wave.signals,0,'旧网表泄漏到空工程');
   });
 
   await test('CSS：新面板的类都在，且用的是主题 token 不是硬编码颜色', function () {
@@ -1165,6 +1200,9 @@ function test(name, fn) {
     host.getBoundingClientRect = function () { return { left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200 }; };
     /* 前面的用例会把电路和采样清掉：这里自己重跑一遍综合，别指望上一段的现场 */
     if (!hdl._state().hasCircuit) {
+      // Reset must reject a late response. Seed a new request instead of
+      // replaying the last request from the project that was just cleared.
+      if (!hdl.projectFiles().length) hdl.addSource('blinker.v','module blinker; endmodule');
       /* 前面可能换过 worker 实例：谁收到就是谁，别认死 workers[last] */
       hdl.synthNow(true, true);
       const wk = workers.slice().reverse().filter(function (x) { return x.posts.length; })[0];
@@ -1413,7 +1451,7 @@ function test(name, fn) {
     sel.value = 'ms';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
     assert.strictEqual(hdl._state().settings.waveUnit, 'ms', '单位没进设置');
-    assert.strictEqual(JSON.parse(w.localStorage.getItem('sf-hdl-settings')).waveUnit, 'ms', '单位没落盘');
+    assert.strictEqual(JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws')).waveUnit, 'ms', '单位没落盘');
     assert.strictEqual(tag(), 'ms', '刻度标签没跟着换单位：' + tag());
     sel.value = 'cycle';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -1657,7 +1695,7 @@ function test(name, fn) {
     assert.strictEqual(hdl.waveLabelWidth(), 148, '拖完宽度不对：' + hdl.waveLabelWidth());
     assert.strictEqual(Number(splitEl().getAttribute('x1')), 148, '重画后分隔线没跟着走');
     assert.strictEqual(firstPathX(), 148, '重画后波形没从新列宽起画：' + firstPathX());
-    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.waveLabelW, 148, '列宽没落盘：' + JSON.stringify(saved.waveLabelW));
     drag(148, -900);
     assert.strictEqual(hdl.waveLabelWidth(), 52, '往左拖过头没夹到 52：' + hdl.waveLabelWidth());
@@ -1686,7 +1724,7 @@ function test(name, fn) {
     assert.ok(hdl.setWavePalette('neon'), '切到霓虹失败');
     assert.strictEqual(host.style.getPropertyValue('--wv-bit').trim(), '#31d0ff', '切换后 CSS 变量没更新：' + host.style.getPropertyValue('--wv-bit'));
     assert.strictEqual($('hdl-wave-scheme').value, 'neon', '工具栏下拉没跟着变：' + $('hdl-wave-scheme').value);
-    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings') || '{}');
+    const saved = JSON.parse(w.localStorage.getItem('sf-hdl-settings:v2:c:/fake/ws') || '{}');
     assert.strictEqual(saved.wavePalette, 'neon', '配色没落盘：' + JSON.stringify(saved.wavePalette));
     assert.strictEqual(hdl.setWavePalette('neon'), false, '重复设置同一套应该返回 false');
     assert.strictEqual(hdl.setWavePalette('nope'), true, '非法名字应回落到 classic');

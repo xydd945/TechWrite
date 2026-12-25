@@ -77,13 +77,8 @@ pub struct ExtraFile {
 }
 
 /// 依次尝试：显式传入 → 环境变量 → PATH。
-fn resolve_tool(tool: Option<&str>) -> Option<PathBuf> {
-    if let Some(t) = tool {
-        let p = PathBuf::from(t);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
+// The renderer may choose the CLI mode, never an arbitrary executable path.
+fn resolve_tool(_tool: Option<&str>) -> Option<PathBuf> {
     if let Ok(t) = std::env::var("DIGWRITE_SLANG") {
         let p = PathBuf::from(t);
         if p.is_file() {
@@ -108,78 +103,77 @@ fn resolve_tool(tool: Option<&str>) -> Option<PathBuf> {
     from_path()
 }
 
-/// PATH 探测结果缓存：只跑一次 `slang --version`，避免每次诊断都多起一个进程。
 fn from_path() -> Option<PathBuf> {
-    static CACHE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    CACHE
-        .get_or_init(|| {
-            let exe = if cfg!(windows) { "slang.exe" } else { "slang" };
-            hidden(Path::new(exe))
-                .arg("--version")
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|_| PathBuf::from(exe))
-        })
-        .clone()
+    let exe = if cfg!(windows) { "slang.exe" } else { "slang" };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|d| d.is_absolute())
+        .map(|dir| dir.join(exe))
+        .find(|path| path.is_file())
 }
 
-fn temp_file(path: &str) -> PathBuf {
-    let ext = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .filter(|e| !e.is_empty())
-        .unwrap_or("sv");
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut p = std::env::temp_dir();
-    p.push(format!("techwrite_slang_{}_{}.{}", std::process::id(), stamp, ext));
-    p
+// Own the complete directory. On cancellation, invalid output and partial
+// writes the source copies and all reports share the same lifetime.
+struct Scratch(PathBuf);
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn run(tool: &Path, flag: &str, path: &str, content: &str) -> Result<String, String> {
-    let tmp = temp_file(path);
-    std::fs::write(&tmp, content.as_bytes()).map_err(|e| format!("写临时文件失败: {}", e))?;
-    // 编辑器里打开的常是 package / 片段，没有顶层模块是常态，别报噪音。
-    let out = hidden(tool)
-        .arg(flag)
+    run_multi(tool, flag, path, content, &[]).map(|(output, _)| output)
+}
+
+fn file_argument(path: &Path) -> Result<String, String> {
+    let name = path.to_string_lossy().replace('\\', "/");
+    if name.contains(['\r', '\n', '"', '\0']) {
+        return Err("HDL 文件名包含无法写入清单的字符".into());
+    }
+    Ok(format!("\"{name}\""))
+}
+
+fn collect_report(
+    mut command: Command,
+    dir: &Path,
+    limit: std::time::Duration,
+) -> Result<String, String> {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let report = dir.join("result.json");
+    let errors = dir.join("compiler.log");
+    let stderr = std::fs::File::create(&errors).map_err(|e| e.to_string())?;
+    let mut child = command
         .arg("-")
-        .arg("-Wno-missing-top")
-        .arg(&tmp)
-        .output();
-    let _ = std::fs::remove_file(&tmp);
-    let out = out.map_err(|e| format!("执行 slang 失败: {}", e))?;
-    // 语法错误时 slang 返回非 0，但诊断 JSON 仍然完整，照常解析。
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn base_name(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .filter(|n| !n.is_empty())
-        .unwrap_or("current.sv")
-        .to_string()
-}
-
-/// 同名文件加序号，避免工程里不同目录下的 `common.sv` 互相覆盖。
-fn unique_name(name: &str, used: &[String]) -> String {
-    if !used.iter().any(|u| u.eq_ignore_ascii_case(name)) {
-        return name.to_string();
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&report).map_err(|e| e.to_string())?)
+        .stderr(stderr)
+        .spawn()
+        .map_err(|e| format!("无法启动本机 Slang，{e}"))?;
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        let error = match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(8));
+                continue;
+            }
+            Ok(None) => format!("本机 Slang 超过 {} 秒，已终止", limit.as_secs()),
+            Err(e) => format!("等待本机 Slang 失败，{e}"),
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    };
+    // Syntax errors have a non-zero exit code but still produce diagnostics.
+    let output = std::fs::read_to_string(&report).unwrap_or_default();
+    if output.trim().is_empty() || (!status.success() && output.trim() == "[]") {
+        let detail = std::fs::read_to_string(errors).unwrap_or_default();
+        return Err(format!(
+            "本机 Slang 未产生有效结果（{status}）{}",
+            detail.chars().take(512).collect::<String>()
+        ));
     }
-    let p = Path::new(name);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("f");
-    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("sv");
-    let mut i = 1;
-    loop {
-        let cand = format!("{}_{}.{}", stem, i, ext);
-        if !used.iter().any(|u| u.eq_ignore_ascii_case(&cand)) {
-            return cand;
-        }
-        i += 1;
-    }
+    Ok(output)
 }
 
 fn norm(p: &str) -> String {
@@ -203,64 +197,78 @@ fn run_multi(
     content: &str,
     others: &[ExtraFile],
 ) -> Result<(String, String), String> {
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let dir_name = format!("techwrite_slang_{}_{}", std::process::id(), stamp);
-    let mut dir = std::env::temp_dir();
-    dir.push(&dir_name);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建临时目录失败: {}", e))?;
-
-    let mut used: Vec<String> = Vec::new();
-    let mut files: Vec<PathBuf> = Vec::new();
-    let mut dirs: Vec<PathBuf> = Vec::new();
-
-    let cur_name = unique_name(&base_name(path), &used);
-    used.push(cur_name.clone());
-    let cur = dir.join(&cur_name);
-    std::fs::write(&cur, content.as_bytes()).map_err(|e| format!("写临时文件失败: {}", e))?;
-    files.push(cur.clone());
-    if let Some(d) = Path::new(path).parent() {
-        dirs.push(d.to_path_buf());
-    }
-
-    for f in others {
-        if f.content.is_empty() {
+    let dir_name = format!("techwrite_slang_{}", uuid::Uuid::new_v4());
+    let root = std::env::temp_dir().join(&dir_name);
+    std::fs::create_dir(&root).map_err(|e| format!("建临时目录失败，{e}"))?;
+    let scratch = Scratch(root);
+    let dir = &scratch.0;
+    let mut args = String::new();
+    let mut dirs = std::collections::HashSet::new();
+    let mut folders = std::collections::HashMap::new();
+    let mut used = std::collections::HashSet::new();
+    let mut tag = String::new();
+    let all = std::iter::once((path, content))
+        .chain(others.iter().map(|f| (f.path.as_str(), f.content.as_str())));
+    for (i, (path, content)) in all.enumerate() {
+        let path = Path::new(path);
+        let parent = path.parent().unwrap_or_else(|| Path::new(""));
+        let key = norm(&parent.to_string_lossy());
+        let index = folders.len();
+        let folder = folders
+            .entry(key)
+            .or_insert_with(|| dir.join(format!("src{index}")));
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("current.sv");
+        if name.contains([':', '\0']) {
+            return Err("HDL 文件名无效".into());
+        }
+        let file = folder.join(name);
+        if !used.insert(norm(&file.to_string_lossy())) {
             continue;
         }
-        let name = unique_name(&base_name(&f.path), &used);
-        used.push(name.clone());
-        let tf = dir.join(&name);
-        if std::fs::write(&tf, f.content.as_bytes()).is_ok() {
-            files.push(tf);
-            if let Some(d) = Path::new(&f.path).parent() {
-                if !dirs.iter().any(|x| norm(&x.to_string_lossy()) == norm(&d.to_string_lossy())) {
-                    dirs.push(d.to_path_buf());
-                }
+        std::fs::create_dir_all(&folder).map_err(|e| format!("创建源文件目录失败，{e}"))?;
+        std::fs::write(&file, content.as_bytes()).map_err(|e| format!("写入 {name} 失败，{e}"))?;
+        if i == 0 {
+            tag = format!("{}\\src0\\{}", dir_name, name);
+        }
+        for d in [folder.as_path(), parent] {
+            if d.is_absolute() && dirs.insert(norm(&d.to_string_lossy())) && d.is_dir() {
+                args.push_str(&format!("-I {}\n", file_argument(d)?));
             }
         }
+        let header = matches!(
+            path.extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .as_str(),
+            "svh" | "vh"
+        );
+        if !header || i == 0 {
+            args.push_str(&format!("{}\n", file_argument(&file)?));
+        }
     }
-
+    // A response file avoids the 32K Windows command-line limit. It is data
+    // for Slang only, never interpreted by a shell.
+    let list = dir.join("sources.f");
+    std::fs::write(&list, args.as_bytes()).map_err(|e| e.to_string())?;
     let mut cmd = hidden(tool);
-    cmd.arg(flag).arg("-").arg("-Wno-missing-top");
-    // 工程里有的文件带 `timescale、有的不带，slang 会为此在每个缺省文件上报
-    // 「design element does not have a time scale defined」。这是「多文件一起编」
-    // 的副产物，不是用户代码的问题，给个默认时标把它压掉。
-    cmd.arg("--timescale").arg("1ns/1ns");
-    for f in &files {
-        cmd.arg(f);
-    }
-    // `include 常见写法是相对工程目录，把每个源文件真实所在目录都挂上。
-    for d in &dirs {
-        cmd.arg("-I").arg(d);
-    }
-    let out = cmd.output();
-    let _ = std::fs::remove_dir_all(&dir);
-    let out = out.map_err(|e| format!("执行 slang 失败: {}", e))?;
-    // 语法错误时 slang 返回非 0，但诊断 JSON 仍然完整，照常解析。
-    let tag = format!("{}\\{}", dir_name, cur_name);
-    Ok((String::from_utf8_lossy(&out.stdout).into_owned(), tag))
+    cmd.args([
+        "-Wno-missing-top",
+        "--timescale",
+        "1ns/1ps",
+        "--diag-column-unit",
+        "byte",
+        "--error-limit",
+        "0",
+        "-f",
+    ])
+    .arg(list)
+    .arg(flag);
+    let output = collect_report(cmd, dir, std::time::Duration::from_secs(60))?;
+    Ok((output, tag))
 }
 
 /// slang 把 JSON 夹在 "Top level design units" 和 "Build failed" 之间，取最外层括号区间。
@@ -296,8 +304,10 @@ fn lint_impl(
     let (raw, tag) = run_multi(&bin, "--diag-json", &path, &content, &others)?;
     let tag = norm(&tag);
     let payload = slice_json(&raw, '[', ']');
-    let raws: Vec<RawDiag> = serde_json::from_str(&payload).unwrap_or_default();
+    let raws: Vec<RawDiag> =
+        serde_json::from_str(&payload).map_err(|e| format!("无法解析 Slang 诊断，{e}"))?;
     let mut out = Vec::with_capacity(raws.len());
+    let lines: Vec<_> = content.split('\n').collect();
     for d in raws {
         // 只留当前文件的诊断：别的文件的行号对不上编辑器，画出来是错的。
         if !diag_belongs(&d.location, &tag) {
@@ -319,8 +329,14 @@ fn lint_impl(
                 end_col = col + 1;
             }
         }
+        col = editor_col(&lines, line, col);
+        end_col = editor_col(&lines, end_line, end_col);
         out.push(SlangDiag {
-            severity: if d.severity.is_empty() { "error".into() } else { d.severity },
+            severity: if d.severity.is_empty() {
+                "error".into()
+            } else {
+                d.severity
+            },
             message: d.message,
             code: d.code,
             line,
@@ -332,10 +348,18 @@ fn lint_impl(
     Ok(out)
 }
 
-fn collect(node: &Value, scope: &str, depth: usize, out: &mut Vec<SlangSymbol>) {
-    if depth > 12 {
-        return;
+fn editor_col(lines: &[&str], line: u32, col: u32) -> u32 {
+    let Some(text) = lines.get(line.wrapping_sub(1) as usize) else {
+        return col;
+    };
+    let mut at = (col.saturating_sub(1) as usize).min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
     }
+    1 + text[..at].encode_utf16().count() as u32
+}
+
+fn collect(node: &Value, scope: &str, out: &mut Vec<SlangSymbol>) {
     let kind = node.get("kind").and_then(|v| v.as_str()).unwrap_or("");
     let name = node.get("name").and_then(|v| v.as_str()).unwrap_or("");
     if !name.is_empty()
@@ -350,7 +374,11 @@ fn collect(node: &Value, scope: &str, depth: usize, out: &mut Vec<SlangSymbol>) 
             name: name.to_string(),
             kind: kind.to_string(),
             ty: ty.to_string(),
-            scope: if scope.is_empty() { String::from("$root") } else { scope.to_string() },
+            scope: if scope.is_empty() {
+                String::from("$root")
+            } else {
+                scope.to_string()
+            },
         });
     }
     let next_scope = if !name.is_empty() { name } else { scope };
@@ -358,10 +386,10 @@ fn collect(node: &Value, scope: &str, depth: usize, out: &mut Vec<SlangSymbol>) 
         match node.get(key) {
             Some(Value::Array(arr)) => {
                 for child in arr {
-                    collect(child, next_scope, depth + 1, out);
+                    collect(child, next_scope, out);
                 }
             }
-            Some(child @ Value::Object(_)) => collect(child, next_scope, depth + 1, out),
+            Some(child @ Value::Object(_)) => collect(child, next_scope, out),
             _ => {}
         }
     }
@@ -373,19 +401,25 @@ pub async fn slang_symbols(
     content: String,
     tool: Option<String>,
 ) -> Result<Vec<SlangSymbol>, String> {
-    let joined = tauri::async_runtime::spawn_blocking(move || symbols_impl(path, content, tool)).await;
+    let joined =
+        tauri::async_runtime::spawn_blocking(move || symbols_impl(path, content, tool)).await;
     joined.map_err(|e| format!("slang 符号任务失败: {}", e))?
 }
 
-fn symbols_impl(path: String, content: String, tool: Option<String>) -> Result<Vec<SlangSymbol>, String> {
+fn symbols_impl(
+    path: String,
+    content: String,
+    tool: Option<String>,
+) -> Result<Vec<SlangSymbol>, String> {
     let bin = resolve_tool(tool.as_deref())
         .ok_or_else(|| "未找到 slang，可设置 DIGWRITE_SLANG 指向 slang 可执行文件".to_string())?;
     let raw = run(&bin, "--ast-json", &path, &content)?;
     let payload = slice_json(&raw, '{', '}');
-    let root: Value = serde_json::from_str(&payload).map_err(|e| format!("解析 AST 失败: {}", e))?;
+    let root: Value =
+        serde_json::from_str(&payload).map_err(|e| format!("解析 AST 失败: {}", e))?;
     let mut out = Vec::new();
     if let Some(design) = root.get("design") {
-        collect(design, "", 0, &mut out);
+        collect(design, "", &mut out);
     }
     // 同名去重，保留第一次出现的（外层作用域优先）。
     let mut seen = std::collections::HashSet::new();
@@ -403,14 +437,93 @@ mod tests {
 
     fn scratch(tag: &str) -> PathBuf {
         let mut d = std::env::temp_dir();
-        d.push(format!("techwrite_slang_test_{}_{}", std::process::id(), tag));
+        d.push(format!(
+            "techwrite_slang_test_{}_{}",
+            std::process::id(),
+            tag
+        ));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
 
     const SUB: &str = "module sub(input logic a, output logic y); assign y = ~a; endmodule\n";
-    const TOP: &str = "module top(input logic a, output logic y); sub u_sub(.a(a), .y(y)); endmodule\n";
+    const TOP: &str =
+        "module top(input logic a, output logic y); sub u_sub(.a(a), .y(y)); endmodule\n";
+
+    #[test]
+    fn long_response_file_separates_same_named_modules_and_header_copies() {
+        if tool().is_none() {
+            return;
+        }
+        let base = scratch("wide");
+        let root = Scratch(base);
+        let main = root.0.join("芯片 示例").join("main.sv");
+        let mut others: Vec<_> = (0..480)
+            .map(|i| ExtraFile {
+                path: root
+                    .0
+                    .join(format!("逻辑 {i}"))
+                    .join("lane.sv")
+                    .to_string_lossy()
+                    .into_owned(),
+                content: format!("module lane{i}(); endmodule"),
+            })
+            .collect();
+        others.push(ExtraFile {
+            path: main
+                .with_file_name("check.svh")
+                .to_string_lossy()
+                .into_owned(),
+            content: "\x60define INST lane479 u();\n".into(),
+        });
+        let diags = lint_impl(
+            main.to_string_lossy().into_owned(),
+            "\x60include \"check.svh\"\nmodule top; lane0 f(); \x60INST endmodule\n".into(),
+            others,
+            None,
+        )
+        .unwrap();
+        assert!(diags.is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn cli_column_accounts_for_cjk_and_surrogate_pairs() {
+        let line = "  /*中文🐳*/ missing x();";
+        let want = 1 + line.split("missing").next().unwrap().encode_utf16().count() as u32;
+        assert_eq!(
+            editor_col(&[line], 1, line.find("missing").unwrap() as u32 + 1),
+            want
+        );
+        if tool().is_none() {
+            return;
+        }
+        let rows = lint_impl(
+            "demo.sv".into(),
+            format!("module demo;\n{line}\nendmodule"),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let diag = rows.iter().find(|d| d.code == "UnknownModule").unwrap();
+        assert_eq!(diag.col, want);
+        assert_eq!(diag.end_col, diag.col + 7);
+    }
+
+    #[test]
+    fn cli_ast_returns_live_symbols() {
+        if tool().is_none() {
+            return;
+        }
+        let symbols = symbols_impl(
+            "demo.sv".into(),
+            "module top(input logic enable, output logic valid);assign valid=enable;endmodule"
+                .into(),
+            None,
+        )
+        .unwrap();
+        assert!(symbols.iter().any(|s| s.name == "enable"));
+    }
 
     #[test]
     fn single_file_cannot_see_other_modules() {
@@ -534,7 +647,8 @@ mod include_tests {
         let file = dir.join("use.sv");
         std::fs::write(&file, src).unwrap();
 
-        let diags = lint_impl(file.to_string_lossy().into(), src.to_string(), vec![], None).unwrap();
+        let diags =
+            lint_impl(file.to_string_lossy().into(), src.to_string(), vec![], None).unwrap();
         assert!(diags.is_empty(), "include 没解析到：{:?}", diags);
         let _ = std::fs::remove_dir_all(&dir);
     }

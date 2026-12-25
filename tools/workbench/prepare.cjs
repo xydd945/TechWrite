@@ -58,6 +58,14 @@ patch('../ui/js/nodegraph.js', [['    bindMinimap();', [
   '    if (window.__graphBench) {',
   ...graphProbes.map(key=>'      '+key+'=window.__graphBench("graph.'+key+'",'+key+');'),
   '    }','    bindMinimap();'].join('\n')]]);
+if (fs.readFileSync(path.join(rust,'../ui/js/hdl.js'),'utf8').includes('function render(netlist, requestId)')) {
+  patch('../ui/js/hdl.js',[
+    ['      var nextCircuit = new dj.Circuit(displayNetlist(netlist));',
+     '      var nextCircuit = window.__rtlTime ? __rtlTime("circuit",()=>new dj.Circuit(displayNetlist(netlist))) : new dj.Circuit(displayNetlist(netlist));'],
+    ['      paper = circuit.displayOn(surface);',
+     '      paper = window.__rtlTime ? __rtlTime("display",()=>circuit.displayOn(surface)) : circuit.displayOn(surface); if(window.__rtlCaptureGraph) __rtlCaptureGraph(circuit,paper,state.layout);']
+  ]);
+}
 if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',

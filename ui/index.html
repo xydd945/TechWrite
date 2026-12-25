@@ -41,6 +41,7 @@
 <link rel="stylesheet" href="css/panel-bg.css">
 <link rel="stylesheet" href="css/workbench.css">
 <link rel="stylesheet" href="css/assistant.css">
+<link rel="stylesheet" href="css/hdl-design.css">
 <link rel="stylesheet" href="css/graph-explorer.css">
 <link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
@@ -660,15 +661,20 @@
         <div class="hdl-head">
           <div class="hdl-tabs" role="tablist" aria-label="HDL View">
             <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="HDL 工程：加入源文件、综合、生成 filelist">工程</button>
+            <button type="button" class="hdl-tab" data-hdl-tab="design" role="tab" aria-selected="false" title="展开模块和实例，追踪端口与信号，跳转到诊断">结构</button>
             <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
             <button type="button" class="hdl-tab" data-hdl-tab="wave" role="tab" aria-selected="false" title="仿真跑起来后，把顶层输入／输出的电平按拍画成波形">波形图</button>
           </div>
-          <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="把一段示例当作工程里的源文件载入">
-            <option value="">示例…</option>
-          </select>
           <div class="hdl-menu-wrap">
             <button type="button" id="hdl-settings" class="hdl-btn" title="设置：自动综合、波形点数、波形是否含输入引脚" aria-haspopup="true" aria-expanded="false">⚙</button>
             <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL View 设置">
+              <label class="hdl-field">综合前端<select id="hdl-frontend" class="hdl-select">
+                <option value="auto">自动选择</option><option value="slang">Slang</option><option value="classic">Yosys</option>
+              </select></label>
+              <label class="hdl-field">编辑器检查<select id="hdl-checker" class="hdl-select">
+                <option value="wasm">内置 WASM</option><option value="cli">本机 Slang</option>
+              </select></label>
+              <p class="hdl-safety">本机模式会启动已安装的 Slang，可访问文件系统。只在信任工具和工程时启用。</p>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">文件一变就重跑 Yosys（默认关，点按钮才综合）</span></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-clock" checked> 自动打时钟<span class="hdl-check-hint">每拍翻一次 clk，一拍记一行波形</span></label>
               <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 波形含输入引脚<span class="hdl-check-hint">关掉只看输出</span></label>
@@ -677,31 +683,71 @@
               <label class="hdl-field">每拍间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
             </div>
           </div>
-          <button type="button" id="hdl-reset" class="hdl-btn" title="清空工程">↺</button>
         </div>
         <div class="hdl-stage">
           <div id="hdl-pane-project" class="hdl-pane hdl-pane-project">
             <div class="hdl-code-bar">
               <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合工程里列出的源文件并开始仿真（Ctrl+Enter）">综合并仿真</button>
               <input id="hdl-top" class="hdl-top" type="text" spellcheck="false" autocomplete="off" placeholder="顶层模块（留空自动）" title="顶层模块名，留空则由 Yosys 自动挑选">
-              <button type="button" id="hdl-filelist" class="hdl-btn" title="把工程的源文件清单写成工作区根目录的 hdl-filelist.f（yosys -f 可直接读）">生成 filelist</button>
+              <button type="button" id="hdl-filelist" class="hdl-btn" title="把工程的源文件清单写成工作区根目录的 hdl-filelist.f（Slang 参数文件）">生成 filelist</button>
               <select id="hdl-device" class="hdl-device" title="综合目标：通用单元（$add/$dff，图可读性最好）或 Xilinx 7 系列原语（LUT6/FDRE/CARRY4，面积真实）">
                 <option value="generic">通用单元</option>
                 <option value="xc7">Xilinx 7 系列</option>
               </select>
             </div>
+            <div class="hdl-source-actions">
+              <button type="button" class="hdl-btn" id="hdl-add-set" title="从当前工作区选择文件，可按文件夹或文件名筛选">＋ 选取源文件</button>
+              <input type="search" id="hdl-proj-filter" aria-label="筛选工程文件" placeholder="筛选工程文件">
+              <span id="hdl-proj-count"></span>
+            </div>
+            <div class="hdl-source-extra">
+          <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="把一段示例当作工程里的源文件载入">
+            <option value="">载入示例…</option>
+          </select>
+              <button type="button" class="hdl-btn" id="hdl-undo-list" title="恢复上一次清空或替换前的源文件清单" hidden>恢复清单</button>
+          <button type="button" id="hdl-reset" class="hdl-btn" title="清空工程">清空工程</button>
+            </div>
             <ul id="hdl-proj-files" class="hdl-proj-files" aria-label="HDL 工程源文件"></ul>
             <div id="hdl-proj-empty" class="hdl-proj-empty">
               工程里还没有源文件。在左侧文件树里右键 <code>.v</code>／<code>.sv</code> 选「加入 HDL View 工程」，或用上面的「示例…」直接载入一段。
             </div>
-            <div class="hdl-hint hdl-proj-hint">综合只读这里列出的文件；include 的搜索目录与 filelist 都照这份清单来。</div>
+            <div class="hdl-hint hdl-proj-hint">分析与综合会使用未保存的修改。请把引用的头文件也加入清单。</div>
             <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
               <span class="hdl-dot" aria-hidden="true"></span>
               <span id="hdl-status-text" class="hdl-status-text">就绪</span>
               <span id="hdl-status-meta" class="hdl-status-meta"></span>
+              <button type="button" class="hdl-btn" id="hdl-cancel-synth" hidden>取消</button>
               <button type="button" id="hdl-detail-toggle" class="hdl-detail hidden" title="显示综合日志">详情</button>
             </div>
             <pre id="hdl-log" class="hdl-log hidden" aria-label="综合日志"></pre>
+          </div>
+          <div id="hdl-pane-design" class="hdl-pane hidden">
+            <div class="rtl-tools">
+              <button type="button" class="hdl-btn hdl-btn-primary" id="rtl-analyze" title="重新读取文件并分析设计">分析</button>
+              <div id="rtl-state" role="status" aria-live="polite"></div>
+              <button type="button" id="rtl-issues" class="hdl-btn" hidden></button>
+            </div>
+            <div class="rtl-query">
+              <input type="search" id="rtl-search" placeholder="实例、端口或信号" aria-label="搜索设计">
+              <select class="hdl-select" id="rtl-scope" aria-label="结构筛选">
+                <option value="all">全部</option><option value="node">模块实例</option>
+                <option value="pin">端口</option><option value="signal">信号</option>
+                <option value="param">参数与类型</option><option value="error">诊断</option>
+              </select>
+            </div>
+            <div class="rtl-panes">
+              <div id="rtl-tree" class="rtl-scroll" role="tree" aria-label="设计层级" tabindex="0"></div>
+              <div id="rtl-inspector">
+                <nav id="rtl-crumbs" aria-label="当前层级"></nav>
+                <div id="rtl-module"></div>
+                <section id="rtl-diagram" aria-label="实例连接图">
+                  <div class="rtl-block-info"></div>
+                  <div id="rtl-pins" class="rtl-scroll"></div>
+                  <div class="rtl-block-foot"></div>
+                </section>
+                <div id="rtl-members" class="rtl-scroll" role="list" aria-label="端口和信号"></div>
+              </div>
+            </div>
           </div>
           <div id="hdl-pane-graph" class="hdl-pane hdl-pane-graph hidden">
             <div class="hdl-toolbar">
@@ -2647,6 +2693,12 @@
 <script src="js/nodegraph.js"></script>
 <script src="js/automd.js"></script>
 <script src="js/ziro.js"></script>
+<script src="js/hdl-layout.js"></script>
+<script src="js/hdl-files.js"></script>
+<script src="js/hdl-engine.js"></script>
+<script src="js/hdl-analysis.js"></script>
+<script src="js/hdl-design.js"></script>
+<script src="js/hdl-picker.js"></script>
 <script src="js/hdl.js"></script>
 <script src="js/listmap.js"></script>
 <script src="js/table-resize.js"></script>

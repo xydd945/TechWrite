@@ -1,0 +1,2623 @@
+{
+  "prefix": "svbench",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "assistant": {
+      "scenario": "hdlassistant",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 78,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 164.3,
+          "p95": 164.3,
+          "max": 164.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11714,
+          "heapBytes": 9760036
+        },
+        {
+          "name": "HDL one-shot reference",
+          "elements": 3847,
+          "nodes": 11706,
+          "heapBytes": 9776488
+        },
+        {
+          "name": "end",
+          "elements": 3847,
+          "nodes": 11720,
+          "heapBytes": 9825240
+        }
+      ],
+      "ai": {
+        "checks": 9,
+        "interface": {
+          "attached": false,
+          "count": 1,
+          "previousStructure": false,
+          "prior": false,
+          "root": false,
+          "source": false,
+          "structure": true,
+          "turns": 1
+        }
+      }
+    },
+    "base-r1": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 63,
+        "p95": 138,
+        "max": 138
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 15.3,
+          "p95": 15.3,
+          "max": 15.3
+        },
+        "hdl.cold.frame": {
+          "count": 116,
+          "p50": 16.7,
+          "p95": 22.6,
+          "max": 144
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1446.6,
+          "p95": 1446.6,
+          "max": 1446.6
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 102.9,
+          "p95": 102.9,
+          "max": 102.9
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 79.9,
+          "p95": 79.9,
+          "max": 79.9
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 30.8,
+          "p95": 30.8,
+          "max": 30.8
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 32.5,
+          "p95": 84.8,
+          "max": 84.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 170.6,
+          "p95": 170.6,
+          "max": 170.6
+        },
+        "wave.frame": {
+          "count": 78,
+          "p50": 16.7,
+          "p95": 16.8,
+          "max": 24
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11698,
+          "heapBytes": 9795676
+        },
+        {
+          "name": "HDL",
+          "elements": 5355,
+          "nodes": 51990,
+          "heapBytes": 64078772
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 52590,
+          "heapBytes": 69146412
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 4,
+        "hierarchyOK": true,
+        "layout": "worker",
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "base-r2": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 12,
+        "p50": 53,
+        "p95": 148,
+        "max": 148
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 15.3,
+          "p95": 15.3,
+          "max": 15.3
+        },
+        "hdl.cold.frame": {
+          "count": 114,
+          "p50": 16.6,
+          "p95": 21.6,
+          "max": 153.6
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1374.6,
+          "p95": 1374.6,
+          "max": 1374.6
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 59.9,
+          "p95": 59.9,
+          "max": 59.9
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 85,
+          "p95": 85,
+          "max": 85
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 31.9,
+          "p95": 31.9,
+          "max": 31.9
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 31.7,
+          "p95": 94.1,
+          "max": 94.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 180.7,
+          "p95": 180.7,
+          "max": 180.7
+        },
+        "wave.frame": {
+          "count": 74,
+          "p50": 16.7,
+          "p95": 17.2,
+          "max": 33.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11697,
+          "heapBytes": 9780548
+        },
+        {
+          "name": "HDL",
+          "elements": 5175,
+          "nodes": 49885,
+          "heapBytes": 60058668
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 50756,
+          "heapBytes": 74770676
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 4,
+        "hierarchyOK": true,
+        "layout": "worker",
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "base-r3": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 10,
+        "p50": 53,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 16.1,
+          "p95": 16.1,
+          "max": 16.1
+        },
+        "hdl.cold.frame": {
+          "count": 116,
+          "p50": 16.7,
+          "p95": 19.8,
+          "max": 143.9
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1333.7,
+          "p95": 1333.7,
+          "max": 1333.7
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 106,
+          "p95": 106,
+          "max": 106
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 74.8,
+          "p95": 74.8,
+          "max": 74.8
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 93.9,
+          "p95": 93.9,
+          "max": 93.9
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 48.6,
+          "p95": 89.2,
+          "max": 89.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 198.2,
+          "p95": 198.2,
+          "max": 198.2
+        },
+        "wave.frame": {
+          "count": 76,
+          "p50": 16.7,
+          "p95": 16.8,
+          "max": 25
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11692,
+          "heapBytes": 9766408
+        },
+        {
+          "name": "HDL",
+          "elements": 5175,
+          "nodes": 51957,
+          "heapBytes": 77476216
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 52828,
+          "heapBytes": 62486824
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 4,
+        "hierarchyOK": true,
+        "layout": "worker",
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "compat": {
+      "scenario": "hdlcompat",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 90,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 169.9,
+          "p95": 169.9,
+          "max": 169.9
+        },
+        "rtl.cli": {
+          "count": 1,
+          "p50": 121.6,
+          "p95": 121.6,
+          "max": 121.6
+        },
+        "rtl.oversize": {
+          "count": 1,
+          "p50": 939.4,
+          "p95": 939.4,
+          "max": 939.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11718,
+          "heapBytes": 9777108
+        },
+        {
+          "name": "HDL compatibility",
+          "elements": 3785,
+          "nodes": 11860,
+          "heapBytes": 24747276
+        },
+        {
+          "name": "end",
+          "elements": 3785,
+          "nodes": 11860,
+          "heapBytes": 24789576
+        }
+      ],
+      "hdl": {
+        "checks": 16,
+        "oversize": 2226099
+      }
+    },
+    "layout": {
+      "scenario": "hdllayout",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 15,
+        "p50": 99,
+        "p95": 261,
+        "max": 261
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 180.2,
+          "p95": 180.2,
+          "max": 180.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11697,
+          "heapBytes": 9757732
+        },
+        {
+          "name": "HDL layout",
+          "elements": 3839,
+          "nodes": 42173,
+          "heapBytes": 92323416
+        },
+        {
+          "name": "end",
+          "elements": 3839,
+          "nodes": 42173,
+          "heapBytes": 92374676
+        }
+      ],
+      "hdl": {
+        "checks": 85,
+        "devices": 261,
+        "layouts": 5,
+        "links": 474,
+        "ports": 727,
+        "reused": 5,
+        "vertices": 1201
+      }
+    },
+    "menu": {
+      "scenario": "hdlmenu",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 101,
+        "p95": 133,
+        "max": 133
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 174.9,
+          "p95": 174.9,
+          "max": 174.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11720,
+          "heapBytes": 9793400
+        },
+        {
+          "name": "HDL menu",
+          "elements": 3863,
+          "nodes": 24195,
+          "heapBytes": 48597324
+        },
+        {
+          "name": "end",
+          "elements": 5793,
+          "nodes": 24662,
+          "heapBytes": 63564888
+        }
+      ],
+      "hdl": {
+        "checks": 9
+      }
+    },
+    "old-base-r1": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 17,
+        "p50": 60,
+        "p95": 275,
+        "max": 275
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 15.4,
+          "p95": 15.4,
+          "max": 15.4
+        },
+        "hdl.cold.frame": {
+          "count": 98,
+          "p50": 16.6,
+          "p95": 32.4,
+          "max": 298.9
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1394.1,
+          "p95": 1394.1,
+          "max": 1394.1
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 99.8,
+          "p95": 99.8,
+          "max": 99.8
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 120.9,
+          "p95": 120.9,
+          "max": 120.9
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 75.4,
+          "p95": 75.4,
+          "max": 75.4
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 136.2,
+          "p95": 161.5,
+          "max": 161.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 172.7,
+          "p95": 172.7,
+          "max": 172.7
+        },
+        "wave.frame": {
+          "count": 64,
+          "p50": 16.7,
+          "p95": 35.5,
+          "max": 64.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10884,
+          "heapBytes": 16011508
+        },
+        {
+          "name": "HDL",
+          "elements": 5502,
+          "nodes": 56762,
+          "heapBytes": 124665620
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 56765,
+          "heapBytes": 125779488
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 3,
+        "hierarchyOK": false,
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "old-base-r2": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 16,
+        "p50": 56,
+        "p95": 269,
+        "max": 269
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 16.4,
+          "p95": 16.4,
+          "max": 16.4
+        },
+        "hdl.cold.frame": {
+          "count": 99,
+          "p50": 16.6,
+          "p95": 33.3,
+          "max": 298.6
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1409.7,
+          "p95": 1409.7,
+          "max": 1409.7
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 92.1,
+          "p95": 92.1,
+          "max": 92.1
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 117.6,
+          "p95": 117.6,
+          "max": 117.6
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 47.4,
+          "p95": 47.4,
+          "max": 47.4
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 126.7,
+          "p95": 164,
+          "max": 164
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 153.5,
+          "p95": 153.5,
+          "max": 153.5
+        },
+        "wave.frame": {
+          "count": 62,
+          "p50": 16.7,
+          "p95": 35.9,
+          "max": 65.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10875,
+          "heapBytes": 15999592
+        },
+        {
+          "name": "HDL",
+          "elements": 5502,
+          "nodes": 56738,
+          "heapBytes": 121336816
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 56742,
+          "heapBytes": 122550968
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 3,
+        "hierarchyOK": false,
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "old-base-r3": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 15,
+        "p50": 59,
+        "p95": 276,
+        "max": 276
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 15.8,
+          "p95": 15.8,
+          "max": 15.8
+        },
+        "hdl.cold.frame": {
+          "count": 95,
+          "p50": 16.7,
+          "p95": 42.3,
+          "max": 286.7
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1316.2,
+          "p95": 1316.2,
+          "max": 1316.2
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 91,
+          "p95": 91,
+          "max": 91
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 113.7,
+          "p95": 113.7,
+          "max": 113.7
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 80,
+          "p95": 80,
+          "max": 80
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 129,
+          "p95": 161,
+          "max": 161
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 146,
+          "p95": 146,
+          "max": 146
+        },
+        "wave.frame": {
+          "count": 62,
+          "p50": 16.6,
+          "p95": 38.8,
+          "max": 66.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10880,
+          "heapBytes": 16026304
+        },
+        {
+          "name": "HDL",
+          "elements": 5502,
+          "nodes": 56730,
+          "heapBytes": 113749636
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 56730,
+          "heapBytes": 114817240
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 3,
+        "hierarchyOK": false,
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "old-project-r1": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 80,
+        "p95": 182,
+        "max": 182
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 151,
+          "p95": 151,
+          "max": 151
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 37.8,
+          "p95": 212.5,
+          "max": 212.5
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 216.1,
+          "p95": 216.1,
+          "max": 216.1
+        },
+        "hdl.check.frame": {
+          "count": 15,
+          "p50": 16.7,
+          "p95": 33.2,
+          "max": 33.2
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0.2,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "hdl.sources.frame": {
+          "count": 42,
+          "p50": 16.6,
+          "p95": 29.5,
+          "max": 40.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 143.3,
+          "p95": 143.3,
+          "max": 143.3
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 126.7,
+          "p95": 126.7,
+          "max": 126.7
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 88.3,
+          "p95": 146.7,
+          "max": 146.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10851,
+          "heapBytes": 15839900
+        },
+        {
+          "name": "HDL project",
+          "elements": 4478,
+          "nodes": 214706,
+          "heapBytes": 26013764
+        },
+        {
+          "name": "HDL structure",
+          "elements": 5489,
+          "nodes": 219842,
+          "heapBytes": 32042484
+        },
+        {
+          "name": "end",
+          "elements": 5489,
+          "nodes": 219842,
+          "heapBytes": 33043076
+        }
+      ],
+      "hdl": {
+        "diagnostics": 21,
+        "fileReads": 1205,
+        "files": 241,
+        "lookup": false,
+        "modules": 41,
+        "rows": 241,
+        "service": "active",
+        "symbols": 0,
+        "totalReads": 1447
+      }
+    },
+    "old-project-r2": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 69,
+        "p95": 180,
+        "max": 180
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 147.1,
+          "p95": 147.1,
+          "max": 147.1
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 46.9,
+          "p95": 215.3,
+          "max": 215.3
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 207.3,
+          "p95": 207.3,
+          "max": 207.3
+        },
+        "hdl.check.frame": {
+          "count": 13,
+          "p50": 16.6,
+          "p95": 64.2,
+          "max": 64.2
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0.2,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "hdl.sources.frame": {
+          "count": 39,
+          "p50": 16.7,
+          "p95": 32.5,
+          "max": 62
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 151.3,
+          "p95": 151.3,
+          "max": 151.3
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 130.7,
+          "p95": 130.7,
+          "max": 130.7
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 89.8,
+          "p95": 137,
+          "max": 137
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10878,
+          "heapBytes": 16007032
+        },
+        {
+          "name": "HDL project",
+          "elements": 4478,
+          "nodes": 214700,
+          "heapBytes": 24649300
+        },
+        {
+          "name": "HDL structure",
+          "elements": 5489,
+          "nodes": 219836,
+          "heapBytes": 24253744
+        },
+        {
+          "name": "end",
+          "elements": 5489,
+          "nodes": 219840,
+          "heapBytes": 25493724
+        }
+      ],
+      "hdl": {
+        "diagnostics": 21,
+        "fileReads": 1205,
+        "files": 241,
+        "lookup": false,
+        "modules": 41,
+        "rows": 241,
+        "service": "active",
+        "symbols": 0,
+        "totalReads": 1447
+      }
+    },
+    "old-project-r3": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 142,
+        "p95": 156,
+        "max": 156
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 121.4,
+          "p95": 121.4,
+          "max": 121.4
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 33.4,
+          "p95": 189.7,
+          "max": 189.7
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 171,
+          "p95": 171,
+          "max": 171
+        },
+        "hdl.check.frame": {
+          "count": 13,
+          "p50": 16.6,
+          "p95": 23,
+          "max": 23
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0.2,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "hdl.sources.frame": {
+          "count": 31,
+          "p50": 16.6,
+          "p95": 21.2,
+          "max": 33.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 190.3,
+          "p95": 190.3,
+          "max": 190.3
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 81.9,
+          "p95": 81.9,
+          "max": 81.9
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 65.7,
+          "p95": 71.4,
+          "max": 71.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10864,
+          "heapBytes": 16004384
+        },
+        {
+          "name": "HDL project",
+          "elements": 4478,
+          "nodes": 214711,
+          "heapBytes": 22665116
+        },
+        {
+          "name": "HDL structure",
+          "elements": 5489,
+          "nodes": 219843,
+          "heapBytes": 32509480
+        },
+        {
+          "name": "end",
+          "elements": 5489,
+          "nodes": 219847,
+          "heapBytes": 33573628
+        }
+      ],
+      "hdl": {
+        "diagnostics": 21,
+        "fileReads": 1205,
+        "files": 241,
+        "lookup": false,
+        "modules": 41,
+        "rows": 241,
+        "service": "active",
+        "symbols": 0,
+        "totalReads": 1447
+      }
+    },
+    "old-steady-r1": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 37,
+        "p50": 73,
+        "p95": 141,
+        "max": 362
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 2263.3,
+          "p95": 2263.3,
+          "max": 2263.3
+        },
+        "first.frame": {
+          "count": 103,
+          "p50": 16.6,
+          "p95": 21.6,
+          "max": 432
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1526.9,
+          "p95": 1526.9,
+          "max": 1526.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 163,
+          "p95": 163,
+          "max": 163
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 294.3,
+          "p95": 346.3,
+          "max": 346.3
+        },
+        "repeat.frame": {
+          "count": 54,
+          "p50": 32,
+          "p95": 183.3,
+          "max": 204.6
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 221.3,
+          "p95": 271.5,
+          "max": 271.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10871,
+          "heapBytes": 15987872
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5502,
+          "nodes": 57604,
+          "heapBytes": 131807552
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 57607,
+          "heapBytes": 132894204
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "old-steady-r2": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 37,
+        "p50": 70,
+        "p95": 160,
+        "max": 353
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 1961.1,
+          "p95": 1961.1,
+          "max": 1961.1
+        },
+        "first.frame": {
+          "count": 88,
+          "p50": 16.7,
+          "p95": 21.4,
+          "max": 402.3
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1271.3,
+          "p95": 1271.3,
+          "max": 1271.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 152.5,
+          "p95": 152.5,
+          "max": 152.5
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 292.9,
+          "p95": 363.1,
+          "max": 363.1
+        },
+        "repeat.frame": {
+          "count": 51,
+          "p50": 33.3,
+          "p95": 183.3,
+          "max": 233.4
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 214.1,
+          "p95": 283,
+          "max": 283
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10879,
+          "heapBytes": 15958768
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5502,
+          "nodes": 40818,
+          "heapBytes": 78903420
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 40821,
+          "heapBytes": 80218580
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "old-steady-r3": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 36,
+        "p50": 70,
+        "p95": 146,
+        "max": 355
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 2089.8,
+          "p95": 2089.8,
+          "max": 2089.8
+        },
+        "first.frame": {
+          "count": 95,
+          "p50": 16.6,
+          "p95": 20.3,
+          "max": 433.3
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1366,
+          "p95": 1366,
+          "max": 1366
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 147.3,
+          "p95": 147.3,
+          "max": 147.3
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 303.9,
+          "p95": 368.3,
+          "max": 368.3
+        },
+        "repeat.frame": {
+          "count": 53,
+          "p50": 31.7,
+          "p95": 198,
+          "max": 207.4
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 230.2,
+          "p95": 289.1,
+          "max": 289.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10864,
+          "heapBytes": 15991940
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5502,
+          "nodes": 45014,
+          "heapBytes": 94471180
+        },
+        {
+          "name": "end",
+          "elements": 5502,
+          "nodes": 45018,
+          "heapBytes": 95608380
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "paint": {
+      "scenario": "hdlpaint",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 11,
+        "p50": 58,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 1891,
+          "p95": 1891,
+          "max": 1891
+        },
+        "first.frame": {
+          "count": 108,
+          "p50": 16.4,
+          "p95": 21,
+          "max": 144
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1405.9,
+          "p95": 1405.9,
+          "max": 1405.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 179,
+          "p95": 179,
+          "max": 179
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 272,
+          "p95": 291.7,
+          "max": 291.7
+        },
+        "repeat.frame": {
+          "count": 154,
+          "p50": 16.6,
+          "p95": 33.3,
+          "max": 66.6
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 31.5,
+          "p95": 112.9,
+          "max": 112.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11692,
+          "heapBytes": 9781012
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5804,
+          "nodes": 13941,
+          "heapBytes": 22584512
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 13941,
+          "heapBytes": 22645524
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89,
+        "profile": {
+          "circuit": {
+            "count": 11,
+            "p50": 8.7,
+            "p95": 22.4,
+            "max": 22.4
+          },
+          "display": {
+            "count": 11,
+            "p50": 39.5,
+            "p95": 78.8,
+            "max": 78.8
+          },
+          "remove": {
+            "count": 10,
+            "p50": 2.8,
+            "p95": 4.1,
+            "max": 4.1
+          },
+          "updateViewsBatch": {
+            "count": 121,
+            "p50": 9.7,
+            "p95": 15.2,
+            "max": 18.2
+          }
+        }
+      }
+    },
+    "profile": {
+      "scenario": "hdlprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 59,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 15.7,
+          "p95": 15.7,
+          "max": 15.7
+        },
+        "hdl.cold.frame": {
+          "count": 120,
+          "p50": 16.7,
+          "p95": 21.9,
+          "max": 164.9
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1378,
+          "p95": 1378,
+          "max": 1378
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 59.3,
+          "p95": 59.3,
+          "max": 59.3
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 32,
+          "p95": 32,
+          "max": 32
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 92.3,
+          "p95": 92.3,
+          "max": 92.3
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 40.3,
+          "p95": 97,
+          "max": 97
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 174.8,
+          "p95": 174.8,
+          "max": 174.8
+        },
+        "wave.frame": {
+          "count": 76,
+          "p50": 16.7,
+          "p95": 17.1,
+          "max": 24.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11692,
+          "heapBytes": 9784988
+        },
+        {
+          "name": "HDL",
+          "elements": 5175,
+          "nodes": 49887,
+          "heapBytes": 75823972
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 50758,
+          "heapBytes": 60426976
+        }
+      ],
+      "hdl": {
+        "cells": 42,
+        "checks": 4,
+        "hierarchyOK": true,
+        "layout": "worker",
+        "packageOK": true,
+        "signals": 6,
+        "profile": {
+          "circuit": {
+            "count": 8,
+            "p50": 10.6,
+            "p95": 20.6,
+            "max": 20.6
+          },
+          "display": {
+            "count": 8,
+            "p50": 39.2,
+            "p95": 83.4,
+            "max": 83.4
+          }
+        }
+      }
+    },
+    "project-r1": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 54,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 1.8,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 15.3,
+          "p95": 16.8,
+          "max": 16.8
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 1067.6,
+          "p95": 1067.6,
+          "max": 1067.6
+        },
+        "hdl.check.frame": {
+          "count": 67,
+          "p50": 16.7,
+          "p95": 17.8,
+          "max": 21.4
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "hdl.sources.frame": {
+          "count": 14,
+          "p50": 15.7,
+          "p95": 17.6,
+          "max": 17.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 194.4,
+          "p95": 194.4,
+          "max": 194.4
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 26.2,
+          "p95": 26.2,
+          "max": 26.2
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 10.3,
+          "p95": 11.4,
+          "max": 11.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11702,
+          "heapBytes": 9833740
+        },
+        {
+          "name": "HDL project",
+          "elements": 3896,
+          "nodes": 12689,
+          "heapBytes": 12877944
+        },
+        {
+          "name": "HDL structure",
+          "elements": 4972,
+          "nodes": 16850,
+          "heapBytes": 12467160
+        },
+        {
+          "name": "end",
+          "elements": 4972,
+          "nodes": 16850,
+          "heapBytes": 12505756
+        }
+      ],
+      "hdl": {
+        "cache": {
+          "batches": 1,
+          "cached": 241,
+          "hits": 1205,
+          "overlays": 0,
+          "reads": 241
+        },
+        "diagnostics": 0,
+        "fileReads": 0,
+        "files": 241,
+        "lookup": true,
+        "modules": 241,
+        "rows": 21,
+        "service": "active",
+        "symbols": 487,
+        "totalReads": 1
+      }
+    },
+    "project-r2": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 141,
+        "p95": 141,
+        "max": 141
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 3.1,
+          "p95": 3.1,
+          "max": 3.1
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 16.7,
+          "p95": 22.9,
+          "max": 22.9
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 1077.1,
+          "p95": 1077.1,
+          "max": 1077.1
+        },
+        "hdl.check.frame": {
+          "count": 67,
+          "p50": 16.7,
+          "p95": 18.5,
+          "max": 21.4
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "hdl.sources.frame": {
+          "count": 14,
+          "p50": 16,
+          "p95": 18.4,
+          "max": 18.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 164,
+          "p95": 164,
+          "max": 164
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 25.8,
+          "p95": 25.8,
+          "max": 25.8
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 9.5,
+          "p95": 11.5,
+          "max": 11.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11697,
+          "heapBytes": 9771004
+        },
+        {
+          "name": "HDL project",
+          "elements": 3896,
+          "nodes": 12679,
+          "heapBytes": 12837332
+        },
+        {
+          "name": "HDL structure",
+          "elements": 4972,
+          "nodes": 16844,
+          "heapBytes": 12461872
+        },
+        {
+          "name": "end",
+          "elements": 4972,
+          "nodes": 16844,
+          "heapBytes": 12500152
+        }
+      ],
+      "hdl": {
+        "cache": {
+          "batches": 1,
+          "cached": 241,
+          "hits": 1205,
+          "overlays": 0,
+          "reads": 241
+        },
+        "diagnostics": 0,
+        "fileReads": 0,
+        "files": 241,
+        "lookup": true,
+        "modules": 241,
+        "rows": 21,
+        "service": "active",
+        "symbols": 487,
+        "totalReads": 1
+      }
+    },
+    "project-r3": {
+      "scenario": "hdlproject",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 59,
+        "p95": 154,
+        "max": 154
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 1.9,
+          "p95": 1.9,
+          "max": 1.9
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 16.6,
+          "p95": 21,
+          "max": 21
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 1097.1,
+          "p95": 1097.1,
+          "max": 1097.1
+        },
+        "hdl.check.frame": {
+          "count": 68,
+          "p50": 16.7,
+          "p95": 17.3,
+          "max": 20.8
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "hdl.sources.frame": {
+          "count": 15,
+          "p50": 15.6,
+          "p95": 19.8,
+          "max": 19.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 186.6,
+          "p95": 186.6,
+          "max": 186.6
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 31.9,
+          "p95": 31.9,
+          "max": 31.9
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 13,
+          "p95": 17.3,
+          "max": 17.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11707,
+          "heapBytes": 9788484
+        },
+        {
+          "name": "HDL project",
+          "elements": 3896,
+          "nodes": 12689,
+          "heapBytes": 12914500
+        },
+        {
+          "name": "HDL structure",
+          "elements": 4972,
+          "nodes": 16839,
+          "heapBytes": 12467124
+        },
+        {
+          "name": "end",
+          "elements": 4972,
+          "nodes": 16839,
+          "heapBytes": 12505488
+        }
+      ],
+      "hdl": {
+        "cache": {
+          "batches": 1,
+          "cached": 241,
+          "hits": 1205,
+          "overlays": 0,
+          "reads": 241
+        },
+        "diagnostics": 0,
+        "fileReads": 0,
+        "files": 241,
+        "lookup": true,
+        "modules": 241,
+        "rows": 21,
+        "service": "active",
+        "symbols": 487,
+        "totalReads": 1
+      }
+    },
+    "scale": {
+      "scenario": "hdlscale",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 114,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "hdl.add": {
+          "count": 1,
+          "p50": 7.1,
+          "p95": 7.1,
+          "max": 7.1
+        },
+        "hdl.add.frame": {
+          "count": 5,
+          "p50": 16.6,
+          "p95": 24.7,
+          "max": 24.7
+        },
+        "hdl.check": {
+          "count": 1,
+          "p50": 1582.6,
+          "p95": 1582.6,
+          "max": 1582.6
+        },
+        "hdl.check.frame": {
+          "count": 96,
+          "p50": 16.7,
+          "p95": 16.8,
+          "max": 33.3
+        },
+        "hdl.lookup": {
+          "count": 8,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "hdl.sources.frame": {
+          "count": 33,
+          "p50": 15.6,
+          "p95": 16.8,
+          "max": 18.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 176.4,
+          "p95": 176.4,
+          "max": 176.4
+        },
+        "project.first": {
+          "count": 1,
+          "p50": 132.8,
+          "p95": 132.8,
+          "max": 132.8
+        },
+        "project.warm": {
+          "count": 4,
+          "p50": 50,
+          "p95": 71.3,
+          "max": 71.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11697,
+          "heapBytes": 9790960
+        },
+        {
+          "name": "HDL project",
+          "elements": 3896,
+          "nodes": 12673,
+          "heapBytes": 13719880
+        },
+        {
+          "name": "HDL structure",
+          "elements": 9612,
+          "nodes": 39995,
+          "heapBytes": 14826076
+        },
+        {
+          "name": "end",
+          "elements": 9612,
+          "nodes": 39995,
+          "heapBytes": 14870164
+        }
+      ],
+      "hdl": {
+        "cache": {
+          "batches": 3,
+          "cached": 1401,
+          "hits": 7005,
+          "overlays": 0,
+          "reads": 1401
+        },
+        "diagnostics": 0,
+        "fileReads": 0,
+        "files": 1401,
+        "lookup": true,
+        "modules": 1401,
+        "rows": 21,
+        "service": "active",
+        "symbols": 2807,
+        "totalReads": 1
+      }
+    },
+    "steady-r1": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 62,
+        "p95": 145,
+        "max": 145
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 1892.2,
+          "p95": 1892.2,
+          "max": 1892.2
+        },
+        "first.frame": {
+          "count": 105,
+          "p50": 16.6,
+          "p95": 21.5,
+          "max": 148.2
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1376.3,
+          "p95": 1376.3,
+          "max": 1376.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 174.1,
+          "p95": 174.1,
+          "max": 174.1
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 268.2,
+          "p95": 300,
+          "max": 300
+        },
+        "repeat.frame": {
+          "count": 153,
+          "p50": 16.6,
+          "p95": 33.3,
+          "max": 66.7
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 31.7,
+          "p95": 32,
+          "max": 32
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11697,
+          "heapBytes": 9807156
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5804,
+          "nodes": 14065,
+          "heapBytes": 49712096
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 14065,
+          "heapBytes": 49765468
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "steady-r2": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 10,
+        "p50": 59,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 1899.6,
+          "p95": 1899.6,
+          "max": 1899.6
+        },
+        "first.frame": {
+          "count": 105,
+          "p50": 16.6,
+          "p95": 21.9,
+          "max": 141
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1280.3,
+          "p95": 1280.3,
+          "max": 1280.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 171.6,
+          "p95": 171.6,
+          "max": 171.6
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 266.3,
+          "p95": 297.3,
+          "max": 297.3
+        },
+        "repeat.frame": {
+          "count": 154,
+          "p50": 16.6,
+          "p95": 33.3,
+          "max": 66.6
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 31.8,
+          "p95": 93,
+          "max": 93
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11714,
+          "heapBytes": 9753192
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5804,
+          "nodes": 33606,
+          "heapBytes": 55030436
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 33606,
+          "heapBytes": 55082600
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "steady-r3": {
+      "scenario": "hdlsteady",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 10,
+        "p50": 58,
+        "p95": 143,
+        "max": 143
+      },
+      "samples": {
+        "first.display": {
+          "count": 1,
+          "p50": 1854.1,
+          "p95": 1854.1,
+          "max": 1854.1
+        },
+        "first.frame": {
+          "count": 102,
+          "p50": 16.6,
+          "p95": 19.9,
+          "max": 142
+        },
+        "first.result": {
+          "count": 1,
+          "p50": 1334,
+          "p95": 1334,
+          "max": 1334
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 199.9,
+          "p95": 199.9,
+          "max": 199.9
+        },
+        "repeat.display": {
+          "count": 10,
+          "p50": 263,
+          "p95": 303.8,
+          "max": 303.8
+        },
+        "repeat.frame": {
+          "count": 155,
+          "p50": 16.6,
+          "p95": 33.3,
+          "max": 66.6
+        },
+        "repeat.result": {
+          "count": 10,
+          "p50": 32,
+          "p95": 90.8,
+          "max": 90.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3677,
+          "nodes": 11723,
+          "heapBytes": 9779968
+        },
+        {
+          "name": "Visible SVG",
+          "elements": 5804,
+          "nodes": 33594,
+          "heapBytes": 69107036
+        },
+        {
+          "name": "end",
+          "elements": 5804,
+          "nodes": 33594,
+          "heapBytes": 69159960
+        }
+      ],
+      "hdl": {
+        "devices": 42,
+        "expected": [
+          42,
+          89
+        ],
+        "wires": 89
+      }
+    },
+    "ui": {
+      "scenario": "hdlui",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 87,
+        "p95": 174,
+        "max": 174
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 164.8,
+          "p95": 164.8,
+          "max": 164.8
+        },
+        "rtl.edited": {
+          "count": 1,
+          "p50": 152.6,
+          "p95": 152.6,
+          "max": 152.6
+        },
+        "rtl.first": {
+          "count": 1,
+          "p50": 1109.4,
+          "p95": 1109.4,
+          "max": 1109.4
+        },
+        "rtl.scroll.frame": {
+          "count": 33,
+          "p50": 16.7,
+          "p95": 23,
+          "max": 23
+        },
+        "rtl.unchanged": {
+          "count": 4,
+          "p50": 11.6,
+          "p95": 13.7,
+          "max": 13.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11692,
+          "heapBytes": 9777468
+        },
+        {
+          "name": "HDL UI",
+          "elements": 7875,
+          "nodes": 28609,
+          "heapBytes": 37718176
+        },
+        {
+          "name": "end",
+          "elements": 7990,
+          "nodes": 28692,
+          "heapBytes": 34777496
+        }
+      ],
+      "hdl": {
+        "checks": 45
+      }
+    }
+  },
+  "series": {
+    "base": {
+      "hdl.broken": {
+        "count": 3,
+        "p50": 15.3,
+        "p95": 16.1,
+        "max": 16.1
+      },
+      "hdl.cold.frame": {
+        "count": 346,
+        "p50": 16.7,
+        "p95": 21.7,
+        "max": 153.6
+      },
+      "hdl.hierarchical": {
+        "count": 3,
+        "p50": 1374.6,
+        "p95": 1446.6,
+        "max": 1446.6
+      },
+      "hdl.package": {
+        "count": 3,
+        "p50": 102.9,
+        "p95": 106,
+        "max": 106
+      },
+      "hdl.recovery": {
+        "count": 3,
+        "p50": 79.9,
+        "p95": 85,
+        "max": 85
+      },
+      "hdl.single": {
+        "count": 3,
+        "p50": 31.9,
+        "p95": 93.9,
+        "max": 93.9
+      },
+      "hdl.warm": {
+        "count": 15,
+        "p50": 35.3,
+        "p95": 94.1,
+        "max": 94.1
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 180.7,
+        "p95": 198.2,
+        "max": 198.2
+      },
+      "wave.frame": {
+        "count": 228,
+        "p50": 16.7,
+        "p95": 16.8,
+        "max": 33.3
+      }
+    },
+    "old-base": {
+      "hdl.broken": {
+        "count": 3,
+        "p50": 15.8,
+        "p95": 16.4,
+        "max": 16.4
+      },
+      "hdl.cold.frame": {
+        "count": 292,
+        "p50": 16.6,
+        "p95": 32.4,
+        "max": 298.9
+      },
+      "hdl.hierarchical": {
+        "count": 3,
+        "p50": 1394.1,
+        "p95": 1409.7,
+        "max": 1409.7
+      },
+      "hdl.package": {
+        "count": 3,
+        "p50": 92.1,
+        "p95": 99.8,
+        "max": 99.8
+      },
+      "hdl.recovery": {
+        "count": 3,
+        "p50": 117.6,
+        "p95": 120.9,
+        "max": 120.9
+      },
+      "hdl.single": {
+        "count": 3,
+        "p50": 75.4,
+        "p95": 80,
+        "max": 80
+      },
+      "hdl.warm": {
+        "count": 15,
+        "p50": 129,
+        "p95": 164,
+        "max": 164
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 153.5,
+        "p95": 172.7,
+        "max": 172.7
+      },
+      "wave.frame": {
+        "count": 188,
+        "p50": 16.7,
+        "p95": 38.7,
+        "max": 66.2
+      }
+    },
+    "old-project": {
+      "hdl.add": {
+        "count": 3,
+        "p50": 147.1,
+        "p95": 151,
+        "max": 151
+      },
+      "hdl.add.frame": {
+        "count": 15,
+        "p50": 37.8,
+        "p95": 215.3,
+        "max": 215.3
+      },
+      "hdl.check": {
+        "count": 3,
+        "p50": 207.3,
+        "p95": 216.1,
+        "max": 216.1
+      },
+      "hdl.check.frame": {
+        "count": 41,
+        "p50": 16.6,
+        "p95": 23,
+        "max": 64.2
+      },
+      "hdl.lookup": {
+        "count": 24,
+        "p50": 0.2,
+        "p95": 0.3,
+        "max": 0.3
+      },
+      "hdl.sources.frame": {
+        "count": 112,
+        "p50": 16.6,
+        "p95": 31.8,
+        "max": 62
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 151.3,
+        "p95": 190.3,
+        "max": 190.3
+      },
+      "project.first": {
+        "count": 3,
+        "p50": 126.7,
+        "p95": 130.7,
+        "max": 130.7
+      },
+      "project.warm": {
+        "count": 12,
+        "p50": 80.6,
+        "p95": 146.7,
+        "max": 146.7
+      }
+    },
+    "old-steady": {
+      "first.display": {
+        "count": 3,
+        "p50": 2089.8,
+        "p95": 2263.3,
+        "max": 2263.3
+      },
+      "first.frame": {
+        "count": 286,
+        "p50": 16.6,
+        "p95": 21.4,
+        "max": 433.3
+      },
+      "first.result": {
+        "count": 3,
+        "p50": 1366,
+        "p95": 1526.9,
+        "max": 1526.9
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 152.5,
+        "p95": 163,
+        "max": 163
+      },
+      "repeat.display": {
+        "count": 30,
+        "p50": 297.1,
+        "p95": 363.1,
+        "max": 368.3
+      },
+      "repeat.frame": {
+        "count": 158,
+        "p50": 32.3,
+        "p95": 184.4,
+        "max": 233.4
+      },
+      "repeat.result": {
+        "count": 30,
+        "p50": 222.5,
+        "p95": 283,
+        "max": 289.1
+      }
+    },
+    "project": {
+      "hdl.add": {
+        "count": 3,
+        "p50": 1.9,
+        "p95": 3.1,
+        "max": 3.1
+      },
+      "hdl.add.frame": {
+        "count": 15,
+        "p50": 16.6,
+        "p95": 22.9,
+        "max": 22.9
+      },
+      "hdl.check": {
+        "count": 3,
+        "p50": 1077.1,
+        "p95": 1097.1,
+        "max": 1097.1
+      },
+      "hdl.check.frame": {
+        "count": 202,
+        "p50": 16.7,
+        "p95": 17.8,
+        "max": 21.4
+      },
+      "hdl.lookup": {
+        "count": 24,
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1
+      },
+      "hdl.sources.frame": {
+        "count": 43,
+        "p50": 15.8,
+        "p95": 17.6,
+        "max": 19.8
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 186.6,
+        "p95": 194.4,
+        "max": 194.4
+      },
+      "project.first": {
+        "count": 3,
+        "p50": 26.2,
+        "p95": 31.9,
+        "max": 31.9
+      },
+      "project.warm": {
+        "count": 12,
+        "p50": 10.5,
+        "p95": 17.3,
+        "max": 17.3
+      }
+    },
+    "steady": {
+      "first.display": {
+        "count": 3,
+        "p50": 1892.2,
+        "p95": 1899.6,
+        "max": 1899.6
+      },
+      "first.frame": {
+        "count": 312,
+        "p50": 16.6,
+        "p95": 21.8,
+        "max": 148.2
+      },
+      "first.result": {
+        "count": 3,
+        "p50": 1334,
+        "p95": 1376.3,
+        "max": 1376.3
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 174.1,
+        "p95": 199.9,
+        "max": 199.9
+      },
+      "repeat.display": {
+        "count": 30,
+        "p50": 266.9,
+        "p95": 300,
+        "max": 303.8
+      },
+      "repeat.frame": {
+        "count": 462,
+        "p50": 16.6,
+        "p95": 33.3,
+        "max": 66.7
+      },
+      "repeat.result": {
+        "count": 30,
+        "p50": 31.8,
+        "p95": 90.8,
+        "max": 93
+      }
+    }
+  }
+}

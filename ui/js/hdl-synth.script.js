@@ -15,6 +15,7 @@
 var ANSI = /\u001b\[[0-9;]*m/g;
 
 export function stripAnsi(text) {
+  if (text instanceof Uint8Array) text = new TextDecoder().decode(text);
   return String(text == null ? '' : text).replace(ANSI, '');
 }
 
@@ -22,18 +23,18 @@ export function stripAnsi(text) {
  * 文件名带斜杠时不能直接当 key —— WASI 那边按目录逐段解析，必须真的建成嵌套对象。
  * 保留相对路径是为了 \`include "sf_defs.vh"\` 这类相对包含能按原目录找到。 */
 export function sourcesToTree(sources) {
-  var tree = {};
+  var tree = Object.create(null);
   (sources || []).forEach(function (f, i) {
-    var rel = String((f && (f.rel || f.name)) || ('source' + i + '.v'))
-      .replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/{2,}/g, '/');
-    var parts = rel.split('/').filter(Boolean);
-    if (!parts.length) return;
+    var rel = safeRelative(f && (f.rel || f.name) || ('source' + i + '.v'));
+    var parts = rel.split('/');
     var name = parts.pop();
     var node = tree;
     for (var p = 0; p < parts.length; p += 1) {
-      if (typeof node[parts[p]] !== 'object' || node[parts[p]] === null) node[parts[p]] = {};
+      if (!(parts[p] in node)) node[parts[p]] = Object.create(null);
+      if (typeof node[parts[p]] !== 'object') throw new Error('文件与目录同名，' + rel);
       node = node[parts[p]];
     }
+    if (name in node) throw new Error('HDL 工程内有重复路径，' + rel);
     node[name] = String(f.text == null ? '' : f.text);
   });
   return tree;
@@ -56,14 +57,57 @@ export function includeDirs(names) {
   return out;
 }
 
+// Restrict control characters at the VFS boundary. Source names only enter
+// the Slang command through a quoted response file, never the Yosys script.
+export function safeRelative(value) {
+  const name = String(value).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+  if (/[\0-\x1f:"*?]/.test(name) || name.split('/').some(p => !p || p === '.' || p === '..')) {
+    throw new Error('工程路径无效，' + value);
+  }
+  return name;
+}
+
+export function checkedTop(top) {
+  if (top && !/^[a-zA-Z_][\w$]*$/.test(top)) throw new Error('顶层模块名无效，请填写标识符或留空自动选择');
+  return top || '';
+}
+
+export function slangList(files) {
+  const names = files.map(safeRelative);
+  const units = names.filter(name => !/\.s?vh$/i.test(name));
+  return includeDirs(names).map(dir => '-I "./' + dir + '"')
+    .concat((units.length ? units : names).map(name => '"./' + name + '"'))
+    .join('\n') + '\n';
+}
+
+export function slangCommand(top, ast) {
+  const flags = ast ? '--dump-ast --ast-compilation-only' : '--best-effort-hierarchy';
+  return 'read_slang -j 1 --timescale 1ns/1ps --error-limit 0 --diag-column-unit byte -Wno-missing-top ' +
+    flags + (top ? ' --top ' + checkedTop(top) : '') + ' --diag-json diag.json -f design.f';
+}
+
+export function classicPath(name) {
+  return /^(?!-)[a-zA-Z0-9_./\-]+$/.test(name);
+}
+
 /* yosys 脚本：一行一条命令（script 文件里 ; 与换行等价，换行更好读日志）。
  * 一个源文件一条 read_verilog —— 顺序不影响层次，顶层由 hierarchy 定。
  * names 为空时退回读 top.v，保持老单文件调用的兼容。 */
 export function buildScript(top, names, opts) {
   var files = Array.isArray(names) && names.length ? names : ['top.v'];
-  var inc = includeDirs(files).map(function (d) { return ' -I' + d; }).join('');
+  top = checkedTop(top);
   var device = (opts && opts.device) || 'generic';
-  var head = files.map(function (n) { return 'read_verilog -sv' + inc + ' ' + n; });
+  var head;
+  if (opts && opts.slang) {
+    head = [slangCommand(top, false)];
+  } else {
+    files = files.map(safeRelative);
+    if (!files.every(classicPath)) throw new Error('该路径请使用自动或 Slang 前端');
+    var all = opts && opts.allNames ? opts.allNames.map(safeRelative) : files;
+    if (!all.every(classicPath)) throw new Error('该路径请使用自动或 Slang 前端');
+    var inc = includeDirs(all).map(function (d) { return ' -I' + d; }).join('');
+    head = files.map(function (n) { return 'read_verilog -sv' + inc + ' ' + n; });
+  }
   var hier = top ? 'hierarchy -top ' + top : 'hierarchy -auto-top';
   /* Xilinx 7 系列：交给 synth_xilinx 出 LUT/FDRE/CARRY4 这些真器件。
    * -noiopad/-noclkbuf 去掉 IBUF/OBUF/BUFG（编辑器里的图不需要焊盘与全局时钟树），

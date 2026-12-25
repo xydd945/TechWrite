@@ -151,3 +151,34 @@ node tools/workbench/summarize.cjs assistant docs/engineering/bench/assistant.js
 - 其余用例使用临时回环端口上的 `chat-lab.cjs`，仅响应测试密钥和模型。工具链用例由测试目录的本地脚本应答 JSON-RPC。仅限隔离应用，未调用在线服务或登录账户。图文示例里的 Atlas-Chat 代表这个本机测试服务。
 - `ainative` 验证原生 HTTP、SSE、重试策略、半截回复、超时、取消、历史翻页及 DSH 模拟进程。首段用 21 次请求测发起到 WebView 收到第一条正文事件的时间。夹具刻意拆分 UTF-8，分段间暂停 26 毫秒。
 - `aimodel` 走设置、工作区扫描、选择引用、预览、索引和信号跳转，检查历史、外部图片、停止、恢复。对取消指令额外注入 90 毫秒延迟，确认后续提问会等到上一条退出。 `aitools` 走授权与会话切换。 `aiquality` 验证超预算提示和 PDF 页码来源。 `aisoak` 连续发送 93 条短问答，取回全部分页，检查顺序、DOM 驻留和清空后的堆。强制垃圾回收仅在指定检查点进行。
+
+## HDL View
+
+先完成上方“基线”和当前代码的隔离构建。基线使用 `182ff42`，两边都用这里的夹具、计时脚本、独立进程和空白用户目录。基准机的仓库外层已有 Slang CLI 12.2.0，旧版可以解析其原本选择的部分工程文件。没有 CLI 的机器请留意结果中的 `service`，无法检查时的耗时不可对比。
+
+```powershell
+foreach ($n in 1..3) {
+  foreach ($test in 'steady','base','project') {
+    $order = if ($n -eq 2) { $false,$true } else { $true,$false }
+    foreach ($old in $order) {
+      $prefix = if ($old) { 'svbench-old-' } else { 'svbench-' }
+      $label = "$prefix$test-r$n"
+      $options = @()
+      if ($old) { $options += '-Baseline' }
+      powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label $label -Case "hdl$test" -Profile $label @options
+      if ($LASTEXITCODE) { throw $label }
+    }
+  }
+}
+foreach ($test in 'scale','ui','layout','compat','assistant','menu','paint','profile') {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "svbench-$test" -Case "hdl$test" -Profile "svbench-$test"
+  if ($LASTEXITCODE) { throw $test }
+}
+node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
+```
+
+- `hdlsteady` 对同一个扁平化 16 位采集电路执行首次综合，随后在电路图页连续强制综合 10 次。结果就绪取 `status=ok`，完整显示等到新的可见 SVG 出现全部元件与连线，随后再过两帧。三轮合并 30 次重画。报告中的 `series` 合并 `-r1` 至 `-r3` 的原始样本，再按最近秩取分位数。
+- `hdlbase` 测含子模块工程、单文件、波形采样、相同源码强制综合、语法错误、package 和恢复。基线的层级网表会被误当成不支持的原语，记录 `hierarchyOK=false` 继续其余测试。仅在 `hdlsteady` 比较完整显示。
+- `hdlproject` 和 `hdlscale` 分别用 241 和 1,401 份文件。一次导入、五次取源码、首次检查、最后一个模块的查找与诊断数量均入报告。旧版 `fileReads` 是单文件读取次数。新版以 `cache.reads` 和 `cache.batches` 统计实际读取和批次。
+- `hdlui` 验证真实编辑区、顶部工程选择、端口、跳转、虚拟列表、语法错误、实时缓冲、取消与重试。`hdllayout` 对照同一 DigitalJS 构件的可见同步布局、Worker 和缓存三条路径，比较节点尺寸与坐标、端口、折点及最终 SVG 连线。`hdlcompat` 检查旧清单和超长源码，`hdlassistant` 只接入回环模型，`hdlmenu` 从真实文件树右键激活综合及仿真。
+- `hdlpaint` 和 `hdlprofile` 是单独的耗时分解。前者对大于等于 2 ms 的绘图调用取样。两者均有测量开销，不混入主结果。

@@ -63,6 +63,8 @@ const lab=http.createServer(async(req,res)=>{
     turns:(messages.length-2)/2, root:/AtlasProject|[a-z]:[\\/]/i.test(data),
     attached:/高速采集系统|双通道采样|capture_gate\.sv|ADC_DATA_1199/.test(prompt),
     prior:/高速采集系统|双通道采样|capture_gate\.sv|ADC_DATA_1199/.test(JSON.stringify(messages.slice(0,-1))),
+    structure:prompt.includes('capture.u_gate')&&/ready(?: 1 bit)? ↔ ready/.test(prompt),
+    source:prompt.includes('always_ff'),previousStructure:JSON.stringify(messages.slice(0,-1)).includes('capture.u_gate'),
     count:n
   };
   const answer=tag==='demo' ? [

@@ -31,7 +31,9 @@ window.SF.hdl = (function () {
 
   /* 设置：默认「点了才跑」——写完代码按「综合并仿真」，综合完直接开仿真并把波形画出来。
    * 想要老式的自动综合，在设置里勾上即可（防抖仍是 900ms，且面板不可见时不跑）。 */
-  var settings = { project: [], device: 'generic', auto: false, clock: true, samples: 120, withInputs: true, period: STEP_MS_DEFAULT, trace: false, waveUnit: 'cycle', waveLabelW: 78, wavePalette: 'classic', waveOrder: [] };
+  var storeName = STORE_SETTINGS, activeRoot = '';
+  function defaults() {return {project: [], top:'', frontend:'auto', checker:'wasm', device: 'generic', auto: false, clock: true, samples: 120, withInputs: true, period: STEP_MS_DEFAULT, trace: false, waveUnit: 'cycle', waveLabelW: 78, wavePalette: 'classic', waveOrder: [] };}
+  var settings = defaults();
 
   var EXAMPLES = {
     blinker: {
@@ -107,7 +109,7 @@ window.SF.hdl = (function () {
   var $ = function (id) { return document.getElementById(id); };
   var el = {};
   var worker = null;
-  var workerReady = false;
+  var drawing = 0;           /* 已挂载、仍等布局回包的电路 */
   var seq = 0;
   var pending = 0;            /* 最近一次发出的综合请求 id */
   var debounceTimer = 0;
@@ -173,15 +175,21 @@ window.SF.hdl = (function () {
     return parts.join(' · ');
   }
 
+  function syncBusy() {
+    var busy=state.status==='running' || !!state.rendering;
+    if ($('hdl-cancel-synth')) $('hdl-cancel-synth').hidden=!busy;
+    if (el.status) el.status.setAttribute('aria-busy',String(busy));
+  }
+
   function setStatus(status, text, meta) {
     state.status = status;
     state.text = text || '';
     state.meta = meta || '';
+    syncBusy();
     if (el.statusText) el.statusText.textContent = state.text;
     if (el.statusMeta) state.meta ? (el.statusMeta.textContent = state.meta) : (el.statusMeta.textContent = '');
     if (el.status) {
       el.status.setAttribute('data-state', status);
-      el.status.setAttribute('aria-busy', status === 'running' ? 'true' : 'false');
     }
   }
   function setLog(text, open) {
@@ -194,9 +202,14 @@ window.SF.hdl = (function () {
   /* ---------- 设置 ---------- */
   function readSettings() {
     try {
-      var raw = JSON.parse(localStorage.getItem(STORE_SETTINGS) || 'null');
+      var raw = JSON.parse(localStorage.getItem(storeName) || 'null');
       if (raw && typeof raw === 'object') {
         settings.project = normalizeProject(raw.project);
+        settings.top = typeof raw.top==='string'?raw.top:'';
+        settings.device = raw.device==='xc7'?'xc7':'generic';
+        settings.auto = raw.auto===true;
+        settings.frontend = ['classic','slang'].includes(raw.frontend)?raw.frontend:'auto';
+        settings.checker = raw.checker==='cli'?'cli':'wasm';
         settings.clock = raw.clock !== false;
         settings.withInputs = raw.withInputs !== false;
         settings.trace = raw.trace === true;
@@ -216,10 +229,91 @@ window.SF.hdl = (function () {
     return settings;
   }
   function writeSettings() {
-    try { localStorage.setItem(STORE_SETTINGS, JSON.stringify(settings)); } catch (e) { /* 存储被禁就只记内存 */ }
+    if (SF.hdlFiles && !activeRoot && SF.api?.available) return;
+    try {localStorage.setItem(storeName,JSON.stringify(settings));}
+    catch (err) {toast('HDL 工程设置未保存，请导出清单，'+err.message);}
+  }
+
+  // Keep the previous global record intact for rollback. Only the first
+  // workspace gets a copy, and only after a round trip verifies it.
+  function activateWorkspace(root) {
+    if (!root || !SF.hdlFiles) return;
+    var key=SF.hdlFiles.key(root).replace(/\/+$/,'');
+    if (activeRoot===key) return;
+    invalidateProject(true);
+    SF.hdlEngine?.dispose();
+    SF.slang?.clear();
+    activeRoot=key;
+    storeName=STORE_SETTINGS+':v2:'+key;
+    undoList=null;
+    try {undoList=JSON.parse(localStorage.getItem(storeName+':undo')||'null');} catch(_) {}
+    if ($('hdl-undo-list')) $('hdl-undo-list').hidden=!Array.isArray(undoList?.project);
+    if ($('hdl-proj-filter')) $('hdl-proj-filter').value='';
+    settings=defaults();
+    var blank=true;
+    try {
+      var owner=STORE_SETTINGS+':owner';
+      var legacy=localStorage.getItem(STORE_SETTINGS);
+      blank=localStorage.getItem(storeName)==null;
+      if (legacy && (!localStorage.getItem(owner)||localStorage.getItem(owner)===key) && blank) {
+        JSON.parse(legacy);
+        localStorage.setItem(storeName,legacy);
+        if (localStorage.getItem(storeName)!==legacy) throw Error('设置校验失败');
+        localStorage.setItem(owner,key);
+        blank=false;
+      }
+    } catch (err) {toast('HDL 旧清单仍保留，迁移失败，'+err.message);}
+    readSettings();
+    if (blank) {
+      var sample=readStore(STORE_EXAMPLE,'blinker');
+      if (!EXAMPLES[sample]) sample='blinker';
+      settings.project=[{path:'',name:sample+'.v',text:EXAMPLES[sample].code,virtual:true,sample:true}];
+    }
+    if (el.top) el.top.value=settings.top;
+    traceOn=settings.trace;
+    syncSettingsUi();
+    renderProject();
+    setStatus('idle','就绪');
+    setLog('',false);
+    if (cur==='design'&&panelIsVisible()) SF.hdlDesign?.open();
+  }
+  function interruptDrawing() {
+    state.rendering=false;
+    if (drawing) {
+      SF.hdlLayout?.reset();
+      destroyCircuit();
+      lastSynthSig='';
+    }
+    syncBusy();
+  }
+  function cancelSynth(reason) {
+    pending=++seq;
+    pendingSig='';
+    state.autoSim=false;
+    var busy=state.status==='running' || state.rendering;
+    interruptDrawing();
+    clearTimeout(debounceTimer);
+    SF.hdlEngine?.cancel('synth');
+    if (busy) setStatus('idle',reason);
+  }
+  function invalidateProject(full) {
+    cancelSynth('工程已更改');
+    pendingSig=lastSynthSig='';
+    state.autoSim=false;
+    SF.hdlDesign?.invalidate();
+    if (full) {
+      SF.hdlFiles?.reset();
+      SF.hdlLayout?.reset();
+      destroyCircuit();
+      wave.netlist=null;
+      resetWave(null);
+      state.stats=null;
+    }
   }
   /* 把设置回填到控件上（初始化和外部改动都走这里）。 */
   function syncSettingsUi() {
+    if ($('hdl-frontend')) $('hdl-frontend').value=settings.frontend;
+    if ($('hdl-checker')) $('hdl-checker').value=settings.checker;
     if (el.device) el.device.value = settings.device === 'xc7' ? 'xc7' : 'generic';
     if (el.setAuto) el.setAuto.checked = settings.auto === true;
     if (el.setClock) el.setClock.checked = settings.clock !== false;
@@ -1717,8 +1811,18 @@ window.SF.hdl = (function () {
   }
 
   function destroyCircuit() {
+    drawing=0;
     if (circuit && typeof circuit.shutdown === 'function') {
       try { circuit.shutdown(); } catch (e) { /* 已经坏了就别再炸一次 */ }
+    }
+    if (paper) {
+      // A JointJS paper owns an animation frame and delegated pointer events.
+      // Only remove the private canvas element, never the permanent host.
+      try {
+        paper.freeze?.();
+        if (paper.el && paper.el!==el.paper) paper.remove?.();
+        else {paper.stopListening?.();paper.undelegateEvents?.();paper.off?.();}
+      } catch (_) {}
     }
     circuit = null;
     paper = null;
@@ -1767,12 +1871,33 @@ window.SF.hdl = (function () {
    * 多路器和总线切片 40 宽、触发器 80 宽，长端口名（clk/srst/en）常和相邻行贴在一起。
    * 第一次出图前把常规元件放大一档、字放大到 8.5/9.5pt，并让多输入门形状同步放大；
    * 这里只改显示用类和尺寸，不改逻辑、端口 id 与网表。 */
+  // Detached SVG text has no metrics. Temporarily mount just the box whose
+  // exact width DigitalJS needs for ELK, leaving the other cell views detached.
+  var widthHost=null;
+  function measureBoxInDocument(proto) {
+    var measure=proto && proto._calculateBoxWidth;
+    if (typeof measure!=='function' || measure.__dwMounted) return;
+    function mounted() {
+      var node=this.el;
+      if (!widthHost || !node || node.isConnected) return measure.apply(this,arguments);
+      var parent=node.parentNode,after=node.nextSibling;
+      widthHost.appendChild(node);
+      try {return measure.apply(this,arguments);}
+      finally {
+        if (parent) parent.insertBefore(node,after);
+        else node.remove();
+      }
+    }
+    mounted.__dwMounted=true;
+    proto._calculateBoxWidth=mounted;
+  }
   function styleDigitaljs(dj) {
     if (!dj || !dj.cells || styledDj === dj) return;
     styledDj = dj;
     var cells = dj.cells;
     Object.keys(cells).forEach(function (name) {
       var C = cells[name];
+      measureBoxInDocument(C && C.prototype);
       var def = C && C.prototype && C.prototype.defaults;
       if (!def) return;
       if (def.size) def.size = Object.assign({}, def.size);
@@ -1844,14 +1969,45 @@ window.SF.hdl = (function () {
   }
 
   /* 把网表画出来。失败一律落到状态条，不让异常冒到全局。 */
-  function render(netlist) {
-    return loadDigitaljs().then(function (dj) {
+  function render(netlist, requestId) {
+    return loadDigitaljs().then(async function (dj) {
+      if (requestId!==pending) return;
+      var engine=SF.hdlLayout;
+      if (engine) await engine.next();
+      if (requestId!==pending) return;
       /* 先确认容器在，再拆旧电路：拆完才失败会把面板留在「有状态条、没电路」的半截里。 */
       if (!el.paper) throw new Error('找不到电路图容器');
-      destroyCircuit();
       styleDigitaljs(dj);
-      circuit = new dj.Circuit(displayNetlist(netlist));
-      paper = circuit.displayOn(el.paper);
+      var nextCircuit = new dj.Circuit(displayNetlist(netlist));
+      destroyCircuit();
+      circuit=nextCircuit;
+      drawing=requestId;
+      var surface=el.paper;
+      if (engine) {
+        surface=document.createElement('div');
+        surface.className='hdl-canvas';
+        widthHost=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        widthHost.setAttribute('class','djs joint-paper');
+        widthHost.style.cssText='position:fixed;visibility:hidden;contain:strict;inset:0;pointer-events:none';
+        document.body.appendChild(widthHost);
+      }
+      // Measure SVG labels before ELK placement, including when the graph tab
+      // is hidden. A detached element reports a zero-width bounding box.
+      try {
+        paper = circuit.displayOn(surface);
+      } finally {
+        if (widthHost) {widthHost.remove();widthHost=null;}
+      }
+      if (engine) {
+        // Split expensive SVG view creation without changing route quality.
+        surface.style.width=surface.style.height='100%';
+        el.paper.appendChild(surface);
+        if (paper.isAsync?.()) paper.freeze();
+        var mode=await engine.ready(circuit._graph);
+        if (requestId!==pending || circuit!==nextCircuit) return;
+        state.layout=mode;
+        if (paper.isAsync?.()) paper.unfreeze({batchSize:12});
+      }
       /* digitaljs 在 _makePaper 里挂了 `render:done → paper.fitToContent(...)`。joint 每
        * 走完一批视图更新就发一次 render:done —— 仿真一跑，每 10 ms 都有信号文本在变，
        * 于是**每一拍把视图重新 fit 一遍**：刚拖出来的平移、刚滚的缩放下一拍就被抹平，
@@ -1921,10 +2077,9 @@ window.SF.hdl = (function () {
     worker = new Ctor('js/hdl-synth.worker.js', { type: 'module' });
     worker.addEventListener('message', onWorkerMessage);
     worker.addEventListener('error', function (ev) {
-      workerReady = false;
+      worker=null;
       setStatus('error', '综合引擎出错：' + ((ev && ev.message) || '未知错误'));
     });
-    workerReady = true;
     return worker;
   }
 
@@ -1940,6 +2095,7 @@ window.SF.hdl = (function () {
     setLog(msg.log || '', false);
     if (el.detailToggle) el.detailToggle.classList.add('hidden');
     var st = msg.stats || {};
+    state.rendering=true;
     setStatus('ok', '综合成功', [
       (msg.modules && msg.modules.length ? msg.modules.join(' / ') : ''),
       (st.devices || 0) + ' 元件',
@@ -1948,16 +2104,24 @@ window.SF.hdl = (function () {
       msg.ms + ' ms'
     ].filter(Boolean).join(' · '));
     state.stats = st;
-    lastSynthSig = pendingSig || lastSynthSig;
     var autoSim = state.autoSim === true;
     state.autoSim = false;
-    render(msg.netlist).then(function () {
+    render(msg.netlist,msg.id).then(function () {
+      if (msg.id!==pending) return;
+      drawing=0;
+      lastSynthSig=pendingSig;
+      state.rendering=false;
+      syncBusy();
       if (!autoSim) return;
       /* 「综合并仿真」：综合完直接开跑，波形从第一拍开始记。 */
       startSim();
       if (cur === 'graph') return;
       show('graph');
     }).catch(function (err) {
+      if (msg.id!==pending) return;
+      state.rendering=false;
+      lastSynthSig='';
+      destroyCircuit();
       setStatus('error', '电路图渲染失败：' + (err && err.message ? err.message : err));
     });
   }
@@ -1969,6 +2133,10 @@ window.SF.hdl = (function () {
       destroyCircuit();
       return false;
     }
+    var requestId=++seq;
+    interruptDrawing();
+    pending=requestId;
+    pendingSig='';
     var top0 = (el.top && el.top.value || '').trim();
     var allInMemory = settings.project.every(function (f) { return typeof f.text === 'string'; });
     if (allInMemory) {
@@ -1978,9 +2146,12 @@ window.SF.hdl = (function () {
         return { name: nm, rel: f.path ? relPath(f.path) : nm, text: f.text };
       }), top0, force, autoSim);
     }
+    setStatus('running','正在读取工程源文件…');
     return readSources().then(function (sources) {
+      if (requestId!==pending) return false;
       return postSynth(sources, top0, force, autoSim);
     }).catch(function (err) {
+      if (requestId!==pending) return false;
       setStatus('error', '读源文件失败：' + (err && err.message ? err.message : err));
       return false;
     });
@@ -1990,23 +2161,31 @@ window.SF.hdl = (function () {
    * synthNow 的返回值：全是内存源码时是 boolean（同步），需要读盘时是 Promise<boolean>。 */
   function postSynth(sources, top, force, autoSim) {
     {
-      var topv = top;
-      var sig = topv + '\u0000' + sources.map(function (s) { return s.name + ':' + s.text.length + ':' + s.text; }).join('\u0001');
-      if (!force && sig === lastSynthSig) {
-        if (state.status === 'idle') setStatus('ok', '已是最新');
+      var sig={top:top,device:settings.device,frontend:settings.frontend,sources:sources};
+      var old=lastSynthSig;
+      if (!force && old && sig.top===old.top && sig.device===old.device && sig.frontend===old.frontend &&
+          (SF.hdlFiles?SF.hdlFiles.same(sources,old.sources):JSON.stringify(sources)===JSON.stringify(old.sources))) {
+        pendingSig=old;
+        if (state.status!=='ok') setStatus('ok', '已是最新');
         return false;
       }
       try {
-        ensureWorker();
+        if (!SF.hdlEngine) ensureWorker();
       } catch (err) {
         setStatus('error', err && err.message ? err.message : String(err));
         return false;
       }
-      pending = ++seq;
+      if (SF.hdlLayout) loadDigitaljs().catch(function () {});
       state.autoSim = autoSim === true;
       pendingSig = sig;
       setStatus('running', '正在综合 ' + sources.length + ' 个源文件…');
-      worker.postMessage({ id: pending, sources: sources, top: top, device: settings.device });
+      var req={id:pending,sources:sources,top:top,device:settings.device,frontend:settings.frontend};
+      if (SF.hdlEngine) {
+        SF.hdlEngine.synthesize(req).then(function (data) {onWorkerMessage({data:data});},function (err) {
+          if (req.id!==pending) return;
+          setStatus(err.name==='AbortError'?'idle':'error',err.message||String(err));
+        });
+      } else worker.postMessage(req);
       return true;
     }
   }
@@ -2022,7 +2201,7 @@ window.SF.hdl = (function () {
 
   /* ---------- 标签 ---------- */
   function show(tab) {
-    if (tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
+    if (tab !== 'design' && tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
     cur = tab;
     writeStore(STORE_TAB, tab);
     var buttons = el.panel ? el.panel.querySelectorAll('[data-hdl-tab]') : [];
@@ -2031,6 +2210,7 @@ window.SF.hdl = (function () {
       buttons[i].classList.toggle('is-active', name === tab);
       buttons[i].setAttribute('aria-selected', name === tab ? 'true' : 'false');
     }
+    $('hdl-pane-design')?.classList.toggle('hidden',tab!=='design');
     if (el.paneProject) el.paneProject.classList.toggle('hidden', tab !== 'project');
     if (el.paneGraph) el.paneGraph.classList.toggle('hidden', tab !== 'graph');
     if (el.paneWave) el.paneWave.classList.toggle('hidden', tab !== 'wave');
@@ -2047,6 +2227,8 @@ window.SF.hdl = (function () {
         }
         setTimeout(function () { updateSimButtons(); }, 0);
       }
+    } else if (tab==='design') {
+      SF.hdlDesign?.open();
     } else if (el.projectList) {
       renderProject();
     }
@@ -2439,9 +2621,36 @@ window.SF.hdl = (function () {
     return true;
   }
 
+  var undoList=null;
+  function saveList() {
+    if (!settings.project.length || settings.project.every(f=>f.sample)) return;
+    undoList={project:settings.project.slice(),top:settings.top};
+    if ($('hdl-undo-list')) $('hdl-undo-list').hidden=false;
+    try {localStorage.setItem(storeName+':undo',JSON.stringify(undoList));}
+    catch(_) {toast('旧清单本次会话内可恢复');}
+  }
+  function restoreList() {
+    if (!Array.isArray(undoList?.project)) return;
+    var restored=undoList;
+    undoList=null;
+    try {localStorage.removeItem(storeName+':undo');}catch(_){}
+    saveList();
+    invalidateProject(true);
+    settings.project=normalizeProject(restored.project);
+    settings.top=restored.top||'';
+    el.top.value=settings.top;
+    if ($('hdl-proj-filter')) $('hdl-proj-filter').value='';
+    $('hdl-undo-list').hidden=!undoList;
+    writeSettings();renderProject();
+    setStatus('idle','已恢复工程清单');setLog('',false);
+  }
   function loadExample(key) {
     var ex = EXAMPLES[key];
     if (!ex) return false;
+    saveList();
+    invalidateProject(true);
+    if (el.top) el.top.value='';
+    settings.top='';
     settings.project = [{ path: '', name: key + '.v', text: ex.code, virtual: true }];
     writeSettings();
     writeStore(STORE_EXAMPLE, key);
@@ -2452,12 +2661,15 @@ window.SF.hdl = (function () {
   }
 
   function reset() {
+    saveList();
+    if ($('hdl-proj-filter')) $('hdl-proj-filter').value='';
+    invalidateProject(true);
+    if (el.top) el.top.value='';
+    settings.top='';
     settings.project = [];
     writeSettings();
     lastSynthSig = '';
     renderProject();
-    destroyCircuit();
-    resetWave(null);
     setStatus('idle', '工程已清空');
     setLog('', false);
     return true;
@@ -2506,7 +2718,7 @@ window.SF.hdl = (function () {
   function relPath(p) {
     var abs = normSlashes(p).replace(/\/+$/, '');
     var root = workspaceRoot().replace(/\/+$/, '');
-    if (root && abs.indexOf(root + '/') === 0) return abs.slice(root.length + 1);
+    if (root && abs.toLowerCase().indexOf(root.toLowerCase() + '/') === 0) return abs.slice(root.length + 1);
     return abs;
   }
 
@@ -2527,16 +2739,17 @@ window.SF.hdl = (function () {
   function normalizeProject(list) {
     if (!Array.isArray(list)) return [];
     var out = [];
-    var seen = {};
+    var seen = Object.create(null);
     list.forEach(function (f) {
       if (!f || typeof f !== 'object') return;
       var path = normSlashes(f.path || '');
       var name = String(f.name || baseName(path) || '');
       if (!name) return;
-      var key = path || ('#' + name);
+      var key = (path || ('#' + name)).toLowerCase();
       if (seen[key]) return;
       seen[key] = true;
       var item = { path: path, name: name };
+      if (f.sample===true && !path && typeof f.text==='string' && EXAMPLES[name.replace(/\.v$/,'')]?.code===f.text) item.sample=true;
       if (typeof f.text === 'string') item.text = f.text;
       if (path && !f.text) item.virtual = false; else item.virtual = true;
       out.push(item);
@@ -2552,7 +2765,7 @@ window.SF.hdl = (function () {
     var abs = absPath(raw);
     var i;
     for (i = 0; i < settings.project.length; i += 1) {
-      if (settings.project[i].path && absPath(settings.project[i].path) === abs) return i;
+      if (settings.project[i].path && absPath(settings.project[i].path).toLowerCase() === abs.toLowerCase()) return i;
     }
     if (raw.indexOf('/') < 0 && raw.indexOf('\\') < 0) {
       for (i = 0; i < settings.project.length; i += 1) {
@@ -2566,23 +2779,44 @@ window.SF.hdl = (function () {
 
   /* 加入工程：给的是文件树里的路径（多半是绝对路径），存相对路径。 */
   function addFile(path) {
-    var abs = absPath(path);
-    if (!abs) return { added: false, reason: '没有路径' };
-    if (!HDL_FILE_RE.test(abs)) return { added: false, reason: '只收 .v / .sv / .vh / .svh' };
-    if (hasFile(abs)) return { added: false, reason: '已经在工程里', name: baseName(abs) };
-    settings.project.push({ path: relPath(abs), name: baseName(abs) });
-    writeSettings();
-    lastSynthSig = '';
-    renderProject();
-    return { added: true, name: baseName(abs) };
+    var result=addFiles([path]);
+    return result.added?{added:true,name:baseName(path)}:{added:false,reason:result.reason,name:baseName(path)};
+  }
+  function addFiles(paths) {
+    var added=0,reason='';
+    var known=new Set(settings.project.filter(f=>f.path).map(f=>absPath(f.path).toLowerCase()));
+    for (var path of paths) {
+      if (!path) {reason='没有路径';continue;}
+      var abs=absPath(path);
+      if (!HDL_FILE_RE.test(abs)) {reason='只收 .v / .sv / .vh / .svh';continue;}
+      if (known.has(abs.toLowerCase())) {reason='已经在工程里';continue;}
+      var rel=relPath(abs);
+      if (/^(?:[a-z]:|\/)|(?:^|\/)\.\.(?:$|\/)/i.test(rel) && workspaceRoot()) {reason='文件不在当前工作区';continue;}
+      known.add(abs.toLowerCase());
+      settings.project.push({path:rel,name:baseName(abs)});
+      added++;
+    }
+    if (added) {
+      settings.project=settings.project.filter(f=>!f.sample);
+      invalidateProject(false);
+      writeSettings();
+      renderProject();
+    }
+    return {added:added,reason:reason};
   }
 
   /* 虚拟条目：没有磁盘路径的源码（示例、AI 生成、粘贴进来的一段）。
    * 综合时直接用正文；生成 filelist 时落到工作区 .hdl-project/ 下变成真文件。 */
+  function validSourceName(name) {
+    return typeof name==='string' && !/[\u0000-\u001f:"<>|?*]/.test(name)
+      && normSlashes(name).split('/').every(p=>p && !/[. ]$/.test(p));
+  }
   function addSource(name, text) {
     var nm = String(name || '').trim();
     if (!nm || !HDL_FILE_RE.test(nm)) return false;
     if (typeof text !== 'string') return false;
+    if (!validSourceName(nm)) return false;
+    invalidateProject(false);
     settings.project = settings.project.filter(function (f) { return f.name !== nm || f.path; });
     settings.project.push({ name: nm, text: text, virtual: true });
     writeSettings();
@@ -2605,6 +2839,7 @@ window.SF.hdl = (function () {
     if (i < 0) return false;
     var name = settings.project[i].name;
     settings.project.splice(i, 1);
+    invalidateProject(!settings.project.length);
     writeSettings();
     lastSynthSig = '';
     renderProject();
@@ -2620,6 +2855,9 @@ window.SF.hdl = (function () {
     var list = settings.project.slice();
     if (!list.length) return Promise.resolve([]);
     var api = window.SF && SF.api;
+    if (SF.hdlFiles && api?.workspaceStamps) return SF.hdlFiles.snapshot(list.map(function (f) {
+      return {name:f.name,rel:f.path?relPath(f.path):f.name,path:f.path?absPath(f.path):'',text:f.text};
+    }));
     return Promise.all(list.map(function (f) {
       var name = f.name || baseName(f.path);
       /* rel = 相对工作区的路径：`include 要按它所在目录解析，平铺只剩文件名就找不到了 */
@@ -2633,30 +2871,25 @@ window.SF.hdl = (function () {
     }));
   }
 
-  /* filelist：一行一个源文件，写在工作区根目录。yosys -f hdl-filelist.f 直接能读。 */
-  /* 语言服务要的工程源文件：path 是绝对路径（虚拟条目为空串），text 是正文。
-     返回顺序与 settings.project 一致。 */
   function sourceFiles() {
+    var entries=settings.project.slice();
     return readSources().then(function (list) {
-      return list.map(function (s, i) {
-        var entry = settings.project[i] || {};
-        return {
-          name: s.name,
-          text: s.text,
-          path: entry.path ? absPath(entry.path) : ''
-        };
+      return list.map(function (s,i) {
+        if (typeof s.path==='string') return s;
+        var entry=entries[i]||{};
+        return {name:s.name,text:s.text,rel:s.rel,path:entry.path?absPath(entry.path):''};
       });
     });
   }
 
   /* virtual map：虚拟条目名 → 落盘后的绝对路径（生成 filelist 时才会有值） */
   function filelistText(virtualAbs) {
-    var lines = ['# HDL View 工程源文件清单（' + settings.project.length + ' 个）', '# 用法：yosys -f hdl-filelist.f'];
+    var lines = ['# HDL View 工程源文件清单（' + settings.project.length + ' 个）', '# 用法：slang -f hdl-filelist.f'];
     settings.project.forEach(function (f) {
       if (f.path) lines.push(absPath(f.path));
       else if (f.name) lines.push((virtualAbs && virtualAbs[f.name]) || '# 虚拟条目 ' + f.name + '（还没落盘）');
     });
-    return lines.join('\n') + '\n';
+    return lines.map(path=>!path.startsWith('#')&&/\s/.test(path)?'"'+path+'"':path).join('\n') + '\n';
   }
 
   function writeFilelist() {
@@ -2666,24 +2899,32 @@ window.SF.hdl = (function () {
     }
     var root = workspaceRoot();
     var api = window.SF && SF.api;
-    if (!root || !api || !api.writeTextFile) {
+    var write=api && (api.writeDoc||api.writeTextFile);
+    if (!root || !write) {
       setStatus('error', '写不了 filelist：没有工作区或没有写文件通道');
       return Promise.resolve({ ok: false, count: 0 });
     }
     var target = root + '/hdl-filelist.f';
+    var project=settings.project.slice();
+    if (project.some(f=>!validSourceName(f.name)||/[\r\n"\0]/.test(f.path||''))) {
+      setStatus('error','工程清单中有无效的文件名，请移除并重新添加该条目');
+      return Promise.resolve({ok:false,count:0});
+    }
     var dir = root + '/.hdl-project';
-    var virtuals = settings.project.filter(function (f) { return f.virtual && typeof f.text === 'string'; });
+    var virtuals = project.filter(function (f) { return f.virtual && typeof f.text === 'string'; });
     /* 虚拟条目没有路径，先写成真文件，否则 filelist 里那行 yosys 读不到 */
     var spill = Promise.all(virtuals.map(function (f) {
       var p = dir + '/' + f.name;
-      return Promise.resolve(api.writeTextFile(p, f.text)).then(function () { return { name: f.name, path: p }; });
+      return Promise.resolve(write(p, f.text)).then(function () { return { name: f.name, path: p }; });
     })).then(function (rows) {
       var map = {};
       rows.forEach(function (r) { map[r.name] = r.path; });
       return map;
     });
     return spill.then(function (map) {
-      return api.writeTextFile(target, filelistText(map));
+      if (root!==workspaceRoot()||project.length!==settings.project.length||project.some((f,i)=>f!==settings.project[i]))
+        throw new Error('工程已切换，请重新导出');
+      return write(target, filelistText(map));
     }).then(function () {
       setStatus('ok', 'filelist 已写到 ' + relPath(target), settings.project.length + ' 个文件');
       if (window.SF && SF.toast) SF.toast('filelist：' + relPath(target));
@@ -2697,8 +2938,27 @@ window.SF.hdl = (function () {
   /* 工程列表：一行一个文件；点名字用编辑区打开，右侧显路径，× 移除。 */
   function renderProject() {
     if (!el.projectList) return;
-    el.projectList.textContent = '';
-    settings.project.forEach(function (f, i) {
+    var list=el.projectList,query=$('hdl-proj-filter')?.value.trim().toLowerCase()||'';
+    var files=query?settings.project.filter(f=>(f.path||f.name).toLowerCase().includes(query)):settings.project;
+    if ($('hdl-proj-count')) $('hdl-proj-count').textContent=files.length+' / '+settings.project.length;
+    var height=31,total=files.length,virtual=total>80;
+    var max=Math.max(0,height*total-list.clientHeight);
+    var y=Math.min(list.scrollTop,max);
+    var first=virtual?Math.max(0,Math.floor(y/height)-6):0;
+    var last=virtual?Math.min(total,first+Math.ceil((list.clientHeight||400)/height)+12):total;
+    var slice=first+'-'+last;
+    if (arguments[0]===true && list.dataset.window===slice) return;
+    list.dataset.window=slice;
+    var fragment=document.createDocumentFragment();
+    function gap(size) {
+      if (!size) return;
+      var spacer=document.createElement('li');
+      spacer.setAttribute('aria-hidden','true');
+      spacer.style.height=size+'px';
+      fragment.appendChild(spacer);
+    }
+    gap(first*height);
+    files.slice(first,last).forEach(function (f, i) {
       var li = document.createElement('li');
       li.className = 'hdl-proj-row';
       li.setAttribute('data-hdl-proj-row', f.path || f.name);
@@ -2709,7 +2969,7 @@ window.SF.hdl = (function () {
       name.title = f.path ? ('在编辑区打开 ' + f.path) : '示例源码（虚拟条目，不落盘）';
       name.addEventListener('click', function () {
         if (f.path && window.SF && SF.appActions && SF.appActions.openDocByPath) {
-          SF.appActions.openDocByPath(absPath(f.path));
+          SF.appActions.openDocByPath(SF.hdlFiles?SF.hdlFiles.native(absPath(f.path)):absPath(f.path));
         }
       });
       var meta = document.createElement('span');
@@ -2725,8 +2985,13 @@ window.SF.hdl = (function () {
       li.appendChild(name);
       li.appendChild(meta);
       li.appendChild(del);
-      el.projectList.appendChild(li);
+      li.setAttribute('aria-posinset',String(first+i+1));
+      li.setAttribute('aria-setsize',String(total));
+      fragment.appendChild(li);
     });
+    gap((total-last)*height);
+    list.replaceChildren(fragment);
+    if (list.scrollTop>max) list.scrollTop=max;
     if (el.projectEmpty) el.projectEmpty.classList.toggle('hidden', settings.project.length > 0);
     el.projectList.classList.toggle('hidden', settings.project.length === 0);
   }
@@ -2774,6 +3039,25 @@ window.SF.hdl = (function () {
 
     renderProject();
 
+    var raf=0;
+    var redraw=function(){
+      if (!raf) raf=requestAnimationFrame(function(){raf=0;renderProject(true);});
+    };
+    el.projectList?.addEventListener('scroll',redraw,{passive:true});
+    if (el.projectList&&window.ResizeObserver) new ResizeObserver(redraw).observe(el.projectList);
+    $('hdl-proj-filter')?.addEventListener('input',function(){el.projectList.scrollTop=0;renderProject();});
+    $('hdl-frontend')?.addEventListener('change',function(){
+      settings.frontend=this.value;writeSettings();invalidateProject(false);
+    });
+    $('hdl-checker')?.addEventListener('change',function(){
+      settings.checker=this.value;writeSettings();SF.slang?.recheck?.();
+    });
+    $('hdl-cancel-synth')?.addEventListener('click',function(){
+      cancelSynth('已取消综合');
+    });
+    el.top?.addEventListener('change',function(){
+      settings.top=this.value.trim();writeSettings();invalidateProject(false);
+    });
     var buttons = el.panel.querySelectorAll('[data-hdl-tab]');
     for (var i = 0; i < buttons.length; i += 1) {
       buttons[i].addEventListener('click', function (ev) {
@@ -2791,6 +3075,7 @@ window.SF.hdl = (function () {
       }
     });
     if (el.filelistBtn) el.filelistBtn.addEventListener('click', function () { writeFilelist(); });
+    $('hdl-undo-list')?.addEventListener('click',restoreList);
     var resetBtn = $('hdl-reset');
     if (resetBtn) resetBtn.addEventListener('click', reset);
     if (el.run) el.run.addEventListener('click', toggleRun);
@@ -2805,8 +3090,10 @@ window.SF.hdl = (function () {
     }
 
     /* 设置：一个 popover，点外面/再点按钮都收起。改动即时生效并落盘。 */
-    readSettings();
+    var deferRoot=SF.hdlFiles && SF.api?.available && !activeRoot;
+    if (!deferRoot) readSettings();
     syncSettingsUi();
+    renderProject();
     function closeSettings() {
       if (el.settingsMenu) el.settingsMenu.classList.add('hidden');
       if (el.settingsBtn) el.settingsBtn.setAttribute('aria-expanded', 'false');
@@ -2917,16 +3204,14 @@ window.SF.hdl = (function () {
         opt.textContent = EXAMPLES[key].title;
         exSelect.appendChild(opt);
       });
-      var last = readStore(STORE_EXAMPLE, 'blinker');
-      if (EXAMPLES[last]) exSelect.value = last;
-      exSelect.addEventListener('change', function () { loadExample(exSelect.value); });
+      exSelect.addEventListener('change', function () { loadExample(exSelect.value);exSelect.value=''; });
     }
 
     var savedTab = readStore(STORE_TAB, 'project');
     cur = (savedTab === 'graph' || savedTab === 'wave') ? savedTab : 'project';
     /* 工程空的时候预置一个示例：新用户第一眼要有东西可点。
        已经有工程（上次保存的）就不动它。 */
-    if (!settings.project.length) {
+    if (!deferRoot && !settings.project.length) {
       var seedKey = EXAMPLES[readStore(STORE_EXAMPLE, 'blinker')] ? readStore(STORE_EXAMPLE, 'blinker') : 'blinker';
       addSource(seedKey + '.v', EXAMPLES[seedKey].code);
     }
@@ -2967,6 +3252,14 @@ window.SF.hdl = (function () {
     show: show,
     /* 工程接口：文件树右键、AI 助手、测试都走这几个 */
     addFile: addFile,
+    addFiles: addFiles,
+    activateWorkspace: activateWorkspace,
+    checker: function () {return settings.checker;},
+    changed: function (path) {
+      if (!hasFile(path)) return;
+      SF.hdlDesign?.dirty();
+      if (settings.auto) scheduleSynth();
+    },
     addSource: addSource,
     getSources: getSources,
     removeFile: removeFile,
@@ -3194,9 +3487,11 @@ window.SF.hdl = (function () {
         },
         sim: simOn,
         hasCircuit: !!circuit,
-        hasWorker: !!worker,
+        rendering: state.rendering===true,
+        layout: state.layout||'',
+        hasWorker: !!worker || !!SF.hdlEngine?.state().live,
         project: settings.project.map(function (f) { return f.path || f.name; }),
-        synced: lastSynthSig !== '' && lastSynthSig !== pendingSig
+        synced: lastSynthSig !== '' && lastSynthSig === pendingSig
       };
     },
 

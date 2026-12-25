@@ -158,6 +158,8 @@ function __sfXilinxCells(t){
     for(var ci=0;ci<ids.length;ci+=1){
       var id=ids[ci], c=m.cells[id], ty=c.type, mt;
       if(!c) continue;
+      /* Project instances are subcircuits, including names shared with vendor cells. */
+      if(Object.prototype.hasOwnProperty.call(mods,ty) && !Number(mods[ty].attributes?.blackbox)) continue;
       if((mt=LUT_RE.exec(ty))){
         var w=+mt[1], A=[];
         for(j=0;j<w;j+=1) A=A.concat(c.connections["I"+j]||[0]);

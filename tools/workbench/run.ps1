@@ -35,6 +35,10 @@ if ($Case -in 'graphstress','graphwide','graphlite','graphui','graphmodes','grap
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
 if ($Case -in 'terminal','termsplit','termflow','termsoak','gallery') { Copy-Item -LiteralPath "$PSScriptRoot\terminal-fixture.cjs" -Destination "$workspace\Lab.cjs" }
+if ($Case -like 'hdl*' -or $Case -eq 'gallery') {
+  node "$PSScriptRoot\hdl-fixture.cjs" $workspace $(if ($Case -eq 'hdlscale') { '1400' } else { '240' }) $(if ($Case -eq 'hdlcompat') { 'oversize' } else { 'regular' })
+  if ($LASTEXITCODE) { throw 'HDL fixture failed' }
+}
 if ($Case -in 'pdflife','soak') { Copy-Item -LiteralPath "$work\Analog.pdf" -Destination "$workspace\Analog.pdf" }
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data
@@ -60,7 +64,7 @@ $env:DIGWRITER_AI_TOOLS_SRC = Join-Path $root 'src-tauri\resources\ai-tools'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-backgrounding-occluded-windows --disable-background-timer-throttling --disable-renderer-backgrounding'
 $chatLab = $null
 $modelPort = 0
-if ($Case -in 'aimodel','aigallery','aitools','aiquality','ainative','aisoak') {
+if ($Case -in 'aimodel','aigallery','hdlassistant','aitools','aiquality','ainative','aisoak') {
   $portFile = Join-Path $dir ('port-' + [guid]::NewGuid().ToString('N') + '.txt')
   $nodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
   $fixture = Join-Path $PSScriptRoot 'chat-lab.cjs'

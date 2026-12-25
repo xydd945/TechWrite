@@ -151,7 +151,17 @@ async function test(name, fn) {
     w.SF.appActions.openDocByPath = prev;
   });
 
-  await test('跳转：跨文件先 openDocByPath，再定位', async () => {
+  await test('跨文件直接定位行列，使用零基偏移',async () => {
+    const calls=[];
+    const original=w.SF.appActions.openDocAtLine;
+    w.SF.appActions.openDocAtLine=async (path,line,hit)=>{calls.push([path,line,hit.column,hit.width]);return true;};
+    await hdl.reveal(SUB,2,3);
+    assert.deepStrictEqual(calls,[[SUB,1,2,0]]);
+    w.SF.appActions.openDocAtLine=original;
+  });
+
+  await test('回退接口跨文件先 openDocByPath 再定位', async () => {
+    w.SF.appActions.openDocAtLine=undefined;
     const calls = [];
     w.SF.appActions.openDocByPath = (p) => { calls.push(p); return Promise.resolve(); };
     await hdl.reveal(SUB, 2, 1);

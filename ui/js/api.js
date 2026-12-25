@@ -25,6 +25,7 @@ window.SF.api = (function () {
     workspaceSnapshot: function (graph) { return invoke('workspace_snapshot', { graph: !!graph }); },
     readGraph: function (path) { return invoke('read_graph_file', { path: path }); },
     saveGraph: function (path, content, expected) { return invoke('save_workspace_graph', { path: path, content: content, expected: expected }); },
+    workspaceStamps: function (paths) { return invoke('workspace_stamps', {paths:paths}); },
     workspaceReadBatch: function (paths) { return invoke('workspace_read_batch', {paths:paths}); },
     setWorkspace: function (path) { return invoke('set_workspace', { path: path }); },
     refsBootstrap: function () { return invoke('refs_bootstrap'); },

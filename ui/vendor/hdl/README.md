@@ -1,64 +1,41 @@
-# `ui/vendor/hdl/` —— HDL View 的本机依赖
+# HDL View 离线依赖
 
-HDL View（`ui/js/hdl.js`）不再嵌外部网站：编辑器里的 Verilog 由 **Yosys** 在本机
-综合成网表，再由 **DigitalJS** 画成可点开的电路图。三份依赖都在这里，全部离线分发，
-运行期没有任何网络请求。
+| 路径 | 发行物 | 用途 |
+| --- | --- | --- |
+| `yosys/` | [@yowasp/yosys 0.71.1284](https://www.npmjs.com/package/@yowasp/yosys/v/0.71.1284) | Worker 中的本地综合和 Slang 设计展开。保留 `bundle.js` 及同目录全部 WASM、资源包。 |
+| `digitaljs/` | [digitaljs 0.14.2](https://www.npmjs.com/package/digitaljs/v/0.14.2) | 电路图和逻辑仿真，`main.js` 包含 ELK。保留随附的 `285.main.js` 和两份 `*.LICENSE.txt`。 |
+| `yosys2digitaljs.js` | [yosys2digitaljs 0.10.3](https://www.npmjs.com/package/yosys2digitaljs/v/0.10.3) | 把 `write_json` 转为 DigitalJS 网表。保留文件中的 `__sfXilinxCells` 和本地导出。 |
 
-| 目录 / 文件 | 上游 | 版本 | 许可证 | 大小 |
-|---|---|---|---|---|
-| `yosys/` | [`@yowasp/yosys`](https://www.npmjs.com/package/@yowasp/yosys)（YoWASP 的 Yosys WASM 构建） | 0.71.1284（稳定版 `release` 标签） | ISC | ~83 MB |
-| `digitaljs/` | [`digitaljs`](https://github.com/tilk/digitaljs) | 0.14.2 | BSD-2-Clause | ~2.9 MB |
-| `yosys2digitaljs.js` | [`yosys2digitaljs`](https://github.com/tilk/yosys2digitaljs) | 0.10.3 | BSD-2-Clause | 133 KB |
+许可、源码与本地改动请查阅[第三方声明](../../../THIRD_PARTY_NOTICES.md#hdl-view)。集成方案与限制见 [HDL 工具链](../../../docs/engineering/HDL工具链.md)。
 
-许可证全文：`licenses/yosys-ISC.txt`、`digitaljs/LICENSE`、`yosys2digitaljs.LICENSE.txt`；
-汇总声明见仓库根的 `THIRD_PARTY_NOTICES.md`。
+## 核对发行物
 
-## 为什么是这几个文件
+在临时目录执行以下命令。每个压缩包都以 `package/` 为根，分目录解压，避免覆盖同名文件。运行时无需 npm 或网络。
 
-```
-yosys/
-  bundle.js               ESM 入口，导出 runYosys / version / commands
-  yosys.core.wasm         Yosys 本体（71 MB）—— 必须与 bundle.js 同目录
-  yosys.core2/3/4.wasm    小体积附属模块
-  yosys-resources.0.tar   虚拟文件系统中的 techlibs（10 MB）
-digitaljs/
-  main.js                 webpack UMD 包（全局名 digitaljs）
-  285.main.js             代码分割出的 chunk（elkjs 布局）—— 必须与 main.js 同目录
-yosys2digitaljs.js        用 esbuild 打的 ESM 单文件，只 re-export 转换器
+```sh
+npm pack --ignore-scripts @yowasp/yosys@0.71.1284 digitaljs@0.14.2 yosys2digitaljs@0.10.3 elkjs@0.11.0
+mkdir digital elk
+tar -xf digitaljs-0.14.2.tgz -C digital
+tar -xf elkjs-0.11.0.tgz -C elk
+node -e "const f=require('node:fs'),m=JSON.parse(f.readFileSync('digital/package/dist/main.js.map','utf8')),i=m.sources.findIndex(x=>x.endsWith('elk.bundled.js'));require('node:assert/strict').equal(m.sourcesContent[i],f.readFileSync('elk/package/lib/elk.bundled.js','utf8'))"
 ```
 
-两条「必须同目录」都是上游实现决定的，不是我们偷懒：
+本轮已逐字验证内嵌 ELK 输入和 0.11.0 一致。DigitalJS 上游 `dist/main.js` 的 SHA-256 是 `abca664efa46e96e92227806665cdb878d06a4720520c115c8fd37f35f3c2a28`。对仓库中的该文件执行 `node tools/patch-digitaljs.cjs` 可重复应用本地补丁。脚本会先反向恢复三处入口、核验上游文件，再生成带 Worker 支持的版本。上游升级需要逐个核对这三处和 Worker 消息协议。
 
-- `@yowasp/yosys` 用 `new URL('./yosys.core.wasm', import.meta.url)` 找本体，用相对路径
-  读 `yosys-resources.0.tar`；
-- `digitaljs` 的 webpack 用自动 `publicPath`（取当前 `<script>` 的目录）去取 chunk。
+- 主线程使用 DigitalJS 的 BrowserSynchEngine 处理交互仿真。布局通过 `hdl-layout.js` 转交同一构件内的 ELK。Worker 环境只初始化 ELK 消息分发，浏览器环境仍使用原来的模块入口。`821.main.js` 对应另一个仿真引擎，本工程未选择该引擎。
+- 转换器原先用 esbuild 生成 ESM 包。上游打包结果无法替代本地 Xilinx 原语适配层。升级时保留适配层及跳过项目子模块的行为。综合命令由 `ui/js/hdl-synth.script.js` 生成。应继续使用虚拟文件系统路径，避免 Node 命令行的转义方式改变文件名。
+- 依赖的 `package.json` 声明模块类型，供 Node 回归用。浏览器按模块 Worker 和经典脚本分别加载。
 
-`package.json` 里只有 `{"type": "module"}`：Node 侧的 `tools/test-hdl-pipeline.js` 要用
-`import()` 引这两个 ESM bundle。浏览器按 `<script src>` / worker 的 `import` 加载，不读它。
+## 回归
 
-## 怎么重新取
+回到仓库根目录执行。
 
-```bash
-npm pack @yowasp/yosys@0.71.1284 digitaljs@0.14.2 yosys2digitaljs@0.10.3
-tar -xzf yowasp-yosys-0.71.1284.tgz   # gen/ 下就是上面那 6 个文件
-tar -xzf digitaljs-0.14.2.tgz         # dist/ 下 4 个文件
-tar -xzf yosys2digitaljs-0.10.3.tgz   # 取其 LICENSE
-# 转换器单独打包（只导出三个函数，不带 Node 侧的 yosys 调用）：
-./node_modules/@esbuild/win32-x64/esbuild.exe conv.entry.mjs \
-  --bundle --format=esm --target=es2020 --minify --legal-comments=none \
-  --outfile=yosys2digitaljs.js
+```sh
+node tools/patch-digitaljs.cjs --check
+node tools/test-hdl-pipeline.js
+node tools/test-hdl-elaboration.js
+node tools/test-hdl-panel.js
+node tools/test-slang-defs.js
 ```
 
-升级后必须跑 `node tools/test-hdl-pipeline.js`：它会真的综合一段 Verilog，并断言
-`version` 报得出版本号、`runYosys` 导出还在、转换器还能吃 `write_json` 的输出。
-只改版本号不改测试的升级等于没验证。
-
-## 维护者备注
-
-- **不要用 `yosys2digitaljs` 的 `prepare_yosys_script()`**。它在 Node 环境给文件名加 shell
-  转义，拼出 `read_verilog "top.v"`，Yosys 会报 `File '"top.v"' not found`。脚本自己写，
-  见 `ui/js/hdl-synth.script.js`。
-- **不要在 Node 里 `require('digitaljs')`**。包 `exports` 不放行 `dist/main.js`，换相对路径
-  也会撞上 webpack 的 `Automatic publicPath is not supported`。它的 API 只能在浏览器里验。
-- Yosys 的日志用 `tee -o synth.log` 落到虚拟文件系统（`e.files['synth.log']`）取，别去捕获
-  stdout：失败时 stdout 往往只有半行。
+另在[真实 WebView2 基准](../../../tools/workbench/README.md)运行 `hdllayout`。它比较原始布局、后台布局和复用结果的元件位置、端点与全部折点。Node 测试只验证综合、分析、调度与面板协议，无法覆盖真实的 SVG 渲染。

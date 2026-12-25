@@ -205,7 +205,12 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     assert.ok(tree && hdl, '文件树或 SF.hdl 不可用');
     const row = doc.createElement('div');
     row.className = 'tree-row';
-    row.setAttribute('data-path', 'C:/tmp/probe_rtl.v');
+    const root=win.SF.appActions.getWorkspaceRoot();
+    assert.ok(root);
+    const path=root+'/rtl/probe_rtl.v';
+    assert.strictEqual(hdl.addFile('C:/tmp/probe_rtl.v').added,false,'不能混入另一个工程的文件');
+    assert.strictEqual(hdl.addFile(root+'/../other/probe_rtl.v').added,false,'不能使用越级相对路径');
+    row.setAttribute('data-path', path);
     row.setAttribute('data-dir', '0');
     row.textContent = 'probe_rtl.v';
     tree.appendChild(row);
@@ -215,18 +220,24 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
       assert.ok(labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }),
         '没有「加入 HDL View 工程」；实际：' + labels.join(' / '));
       assert.ok(labels.some(function (l) { return l.indexOf('在 HDL View 里综合') >= 0; }), '没有「在 HDL View 里综合」');
-      closeMenu();
-
-      const r = hdl.addFile('C:/tmp/probe_rtl.v');
-      assert.strictEqual(r.added, true, '加不进工程：' + JSON.stringify(r));
+      const clickMenu=label=>{
+        const menu=Array.from(doc.querySelectorAll('.dock-menu-tab:not(.hidden) button,#context-menu .ctx-item'))
+          .find(el=>el.textContent.includes(label));
+        assert.ok(menu,'找不到菜单 '+label);
+        menu.click();closeMenu();
+      };
+      clickMenu('加入 HDL View 工程');
+      assert.ok(hdl.hasFile(path),'加不进工程');
+      assert.ok(hdl.projectFiles().includes('rtl/probe_rtl.v'));
       row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
       labels = menuLabels();
       assert.ok(labels.some(function (l) { return l.indexOf('从 HDL View 工程移除') >= 0; }),
         '已在工程里却没给「移除」；实际：' + labels.join(' / '));
       assert.ok(!labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }), '还在提示「加入」');
-      closeMenu();
+      clickMenu('从 HDL View 工程移除');
+      assert.ok(!hdl.hasFile(path),'清单没有移除');
     } finally {
-      hdl.removeFile('C:/tmp/probe_rtl.v');
+      hdl.removeFile(path);
       row.remove();
     }
   });

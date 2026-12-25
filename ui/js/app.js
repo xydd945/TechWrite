@@ -1871,6 +1871,7 @@
       }
       store('sf-desk-workspace', root);
       await Promise.all([workspace.setRoot(root), SF.profile && SF.profile.ready]);
+      SF.hdl?.activateWorkspace?.(root);
       if (SF.collab) SF.collab.resetRoot();
       if (SF.profile) SF.profile.publish().catch(function () {});
       if (SF.git) SF.git.onWorkspaceChanged();
@@ -2701,6 +2702,7 @@
     var drawio = current.kind === 'drawio' && !!current.path;
     var circuit = current.kind === 'circuit' && !!current.path;
     var code = current.kind === 'code' && !!current.path;
+    if (!code && SF.slang?.state().path) SF.slang.clear();
     document.body.classList.toggle('kind-media', media);
     document.body.classList.toggle('kind-code', code);
     document.body.classList.toggle('kind-pdf', current.kind === 'pdf');
@@ -3242,6 +3244,7 @@
     document.getElementById('workspace').classList.remove('mode-code');
     document.getElementById('code-pane').classList.add('hidden');
     codeSource.value = '';
+    if (SF.slang?.state().path) SF.slang.clear();
     codeHighlight.innerHTML = '<code></code>';
     codeLines.textContent = '1';
     applyViewChrome(view);
@@ -3466,6 +3469,7 @@
       if (SF.workspaceSearch) SF.workspaceSearch.close();
       store('sf-desk-workspace', root);
       await workspace.setRoot(root);
+      SF.hdl?.activateWorkspace?.(root);
       if (SF.collab) SF.collab.resetRoot();
       if (SF.profile) {
         await SF.profile.load();
@@ -13624,6 +13628,7 @@
   codeSource.addEventListener('input', function () {
     if (!isCodeDoc()) return;
     current.md = codeSource.value;
+    if (SF.slang?.isHdl(current.path)) SF.hdl?.changed?.(current.path);
     clearCodeWordMatch();
     markDirty();
     scheduleSave();
@@ -14597,7 +14602,7 @@
     items.push(ctxItem('在 HDL View 里综合', function () {
       var r0 = SF.hdl.addFile(path);
       if (r0 && !r0.added && r0.reason && r0.reason !== '已经在工程里') { SF.toast('没加入：' + r0.reason); return; }
-      if (SF.dock && SF.dock.show) SF.dock.show('hdl');
+      SF.dock?.openPanel?.('hdl');
       SF.hdl.show('project');
       SF.hdl.synthNow(true, true);
     }, { id: 'hdl.project-synth', icon: '▶' }));
@@ -15373,7 +15378,7 @@
     var files = h.projectFiles ? h.projectFiles() : [];
     var samples = st && st.wave ? st.wave.samples : 0;
     var groups = [ctxGroup('HDL View', [
-      ctxItem('综合并仿真', function () { h.synthNow(true); },
+      ctxItem('综合并仿真', function () { h.synthNow(true, true); },
         { id: 'hdl.synth', icon: '▶', disabled: !files.length }),
       ctxItem('生成 filelist', function () { h.writeFilelist(); },
         { id: 'hdl.filelist', icon: '≡', rank: 2, disabled: !files.length }),
@@ -15383,6 +15388,8 @@
     groups.push(ctxGroup('切到', [
       ctxItem('工程', function () { h.show('project'); },
         { id: 'hdl.tab-project', icon: '▤', disabled: tab === 'project' }),
+      ctxItem('设计结构', function () { h.show('design'); },
+        { id: 'hdl.tab-design', icon: '◇', disabled: tab === 'design' }),
       ctxItem('电路图', function () { h.show('graph'); },
         { id: 'hdl.tab-graph', icon: '◈', rank: 2, disabled: tab === 'graph' }),
       ctxItem('波形图', function () { h.show('wave'); },

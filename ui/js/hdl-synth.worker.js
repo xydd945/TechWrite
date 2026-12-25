@@ -9,11 +9,30 @@
  */
 import { runYosys, version as yosysVersion } from '../vendor/hdl/yosys/bundle.js';
 import { yosys2digitaljs } from '../vendor/hdl/yosys2digitaljs.js';
-import { buildScript, pickMessage, prepareNetlist, sourcesToTree, stripAnsi } from './hdl-synth.script.js';
-import { preprocessSource, findSvPackages, svPackageHint } from './hdl-preprocess.js';
+import { buildScript, pickMessage, prepareNetlist, sourcesToTree, stripAnsi, slangList, classicPath } from './hdl-synth.script.js';
+import { preprocessSource, findSvPackages } from './hdl-preprocess.js';
+import { elaborate } from './hdl-elaborate.js';
+const sourceCache = new Map();
+
+async function analyze(req) {
+  try {
+    const sources=req.sources.map(f=>{
+      if (typeof f.text==='string') return f;
+      const cached=sourceCache.get(f.rel);
+      if (!cached) throw Error('需要重新读取工程，' + f.rel);
+      return {rel:f.rel,text:cached.text};
+    });
+    const result=await elaborate(sources,req.top,runYosys,sourceCache);
+    self.postMessage({id:req.id,ok:true,result});
+  } catch(err) {
+    sourceCache.clear();
+    self.postMessage({id:req.id,ok:false,error:err?.message||String(err)});
+  }
+}
 
 self.onmessage = async function (ev) {
   var req = ev.data || {};
+  if (req.kind==='analyze') return analyze(req);
   var id = req.id;
   var started = Date.now();
   /* 两种入参：sources = 工程里的源文件清单（新），source = 单份源码（老调用方/测试）。
@@ -29,21 +48,21 @@ self.onmessage = async function (ev) {
     self.postMessage({ id: id, ok: false, error: '工程里没有可综合的源文件', log: '', ms: 0 });
     return;
   }
-  /* Yosys 前端不认 SV package：先记下行首的 package 声明，失败时把原因
-     放进 error 与日志开头。没有 package 时 svHint 为空串，输出与原先一致。 */
-  const svPkgs = findSvPackages(sources);
-  const svHint = svPackageHint(svPkgs);
+  var slang=false;
   try {
     var relOf = function (f, i) {
       return String(f.rel || f.name || ('source' + i + '.v'))
         .replace(/\\/g, '/').replace(/^\/+/, '');
     };
-    var names = usable.map(relOf);
+    var names = sources.map(relOf);
+    slang = req.frontend==='slang' || (req.frontend!=='classic' &&
+      (!names.every(classicPath) || findSvPackages(sources).length>0));
     /* 送进 Yosys 之前先做一遍 real 消解：real'()／real 变量／$ceil(real 参数)
      * 这一版 Yosys 都吃不下，折出来的值记在 notes 里，跟日志一起回给面板。 */
     var notes = [];
-    var fsFiles = sourcesToTree(usable.map(function (f, i) {
+    var fsFiles = sourcesToTree(sources.map(function (f, i) {
       var rel = relOf(f, i);
+      if (slang) return {rel:rel,text:f.text};
       var pre = preprocessSource(f.text);
       if (pre.changed) {
         notes.push('── ' + rel + ' ──');
@@ -52,22 +71,16 @@ self.onmessage = async function (ev) {
       return { rel: rel, text: pre.text };
     }));
     var device = req.device === 'xc7' ? 'xc7' : 'generic';
-    fsFiles['run.ys'] = buildScript(req.top || '', names, { device: device });
+    if (slang) fsFiles['design.f']=slangList(names);
+    var units=names.filter(n=>!/\.s?vh$/i.test(n));
+    fsFiles['run.ys'] = buildScript(req.top || '', units.length?units:names, { device: device, slang: slang, allNames: names });
+    notes.push(slang?'SystemVerilog · Slang':'Verilog · Yosys');
     var files = await runYosys(['-q', '-p', 'tee -o synth.log script run.ys'], fsFiles);
     var log = stripAnsi(files['synth.log'] || '');
-    if (notes.length) log = '── 预处理（real 消解）──\n' + notes.join('\n') + '\n\n' + log;
+    if (notes.length) log = '── 综合前端 ──\n' + notes.join('\n') + '\n\n' + log;
     var raw = files['out.json'];
-    if (!raw) {
-      self.postMessage({
-        id: id,
-        ok: false,
-        error: svHint || pickMessage(log) || '没有产出网表',
-        log: svHint ? ('── 诊断 ──\n' + svHint + '\n' + log) : log,
-        ms: Date.now() - started
-      });
-      return;
-    }
-    var json = JSON.parse(String(raw));
+    if (!raw) throw Object.assign(Error('没有产出网表'),{files:files});
+    var json = JSON.parse(stripAnsi(raw));
     var modules = Object.keys(json.modules || {});
     if (!modules.length) {
       self.postMessage({ id: id, ok: false, error: '综合结果里没有模块', log: log, ms: Date.now() - started });
@@ -105,17 +118,23 @@ self.onmessage = async function (ev) {
       files: names,
       device: device,
       area: area,
+      frontend: slang?'slang':'classic',
       notes: notes.concat(convNotes),
       yosys: yosysVersion
     });
   } catch (err) {
     var failedLog = stripAnsi((err && err.files && err.files['synth.log']) || '');
     var baseLog = failedLog || String(err && err.stack ? err.stack : err);
+    var diag = '';
+    try {
+      const rows=JSON.parse(stripAnsi(err.files?.['diag.json'])||'[]');
+      diag=rows.filter(d=>d.severity==='error').map(d=>[d.location,d.message].join(' ')).join('\n');
+    } catch(_) {}
     self.postMessage({
       id: id,
       ok: false,
-      error: svHint || (err && err.xilinxUnsupported ? String(err.message) : '') || pickMessage(failedLog) || (err && err.message) || '综合失败',
-      log: svHint ? ('── 诊断 ──\n' + svHint + '\n' + baseLog) : baseLog,
+      error: diag.split('\n')[0] || (err?.xilinxUnsupported ? String(err.message) : '') || pickMessage(failedLog) || err?.message || '综合失败',
+      log: (diag?diag+'\n':'')+baseLog,
       ms: Date.now() - started
     });
   }

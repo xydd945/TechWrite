@@ -2,6 +2,11 @@
 (() => {
   'use strict';
   const cfg = window.__benchConfig;
+  if (cfg.scenario==='hdlcompat') {
+    localStorage.setItem('sf-hdl-settings',JSON.stringify({samples:300,device:'xc7',project:[
+      {path:'capture.sv',name:'capture.sv'},{name:'stored.v',text:'module retained; endmodule',virtual:true}
+    ]}));
+  }
   if (cfg.scenario === 'recovered') window.confirm = msg=>msg.includes('本地草稿');
   if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
@@ -1824,6 +1829,516 @@
     await paint();
     await checkpoint('typed-and-pdf');
   }
+  async function hdlbase(){
+    const model=SF.hdl;
+    const info=out.hdl={checks:0};
+    const ok=(v,label)=>{if (!v) throw Error(label);info.checks++;};
+    SF.dock.openPanel('hdl');await paint();
+    model.reset();
+    const add=name=>model.addFile(cfg.root+'\\'+name);
+    ok(add('capture.sv').added&&add('capture_gate.sv').added,'two-file HDL');
+    const state=()=>model._state();
+    const synth=async(label,expectError=false)=>{
+      const started=now();
+      if(!await model.synthNow(true))throw Error('start '+label);
+      await wait(()=>['ok','error'].includes(state().status),'Yosys '+label,30000);
+      record('hdl.'+label,now()-started);
+      if(expectError){
+        ok(state().status==='error','invalid syntax rejected');
+        return;
+      }
+      if(state().status!=='ok')throw Error(label+' '+state().text?.slice(0,140));
+      await wait(()=>state().hasCircuit&&!state().rendering,'DigitalJS render',15000);
+      await paint();
+    };
+    $('#hdl-top').value='capture';
+    await frames('hdl.cold',async()=>{
+      try{await synth('hierarchical');info.hierarchyOK=true;}
+      catch(err){
+        if(SF.hdlDesign||!String(err).includes('capture_gate'))throw err;
+        info.hierarchyOK=false;
+      }
+      model.reset();$('#hdl-top').value='capture';
+      const single=(await SF.api.readTextFile(cfg.root+'\\capture.sv'))
+        .replace(/capture_gate u_gate.*;/,'always_ff @(posedge clk) ready <= rst_n && enable;');
+      model.addSource('capture.sv',single);
+      await synth('single');
+    });
+    info.signals=state().wave.signals;
+    info.cells=state().stats?.devices;
+    info.layout=state().layout;
+    model.show('graph');await paint();
+    ok(info.cells>0&&info.signals>=5,'circuit ports');
+    await capture('schematic');
+    model.show('wave');model.startSim();
+    await frames('wave',async()=>{await wait(()=>state().wave.samples>=10,'sample wave',12000);});
+    model.stopSim();
+    await capture('wave');
+    model.show('project');await paint();
+    for(let i=0;i<5;i++)await synth('warm');
+    model.reset();$('#hdl-top').value='';
+    model.addSource('broken.sv','module broken(input clk); wire ; endmodule');
+    await synth('broken',true);
+    model.reset();
+    add('RTL\\types\\atlas_pkg.sv');add('RTL\\types\\top.sv');
+    $('#hdl-top').value='decoder';
+    const started=now();
+    await model.synthNow(true);
+    await wait(()=>['ok','error'].includes(state().status),'package support',20000);
+    info.packageOK=state().status==='ok';
+    record('hdl.package',now()-started);
+    if(SF.hdlDesign)ok(info.packageOK,'package failed');
+    model.reset();$('#hdl-top').value='capture';
+    model.addSource('capture.sv',(await SF.api.readTextFile(cfg.root+'\\capture.sv'))
+       .replace(/capture_gate u_gate.*;/,'always_ff @(posedge clk) ready <= rst_n && enable;'));
+    await synth('recovery');
+    await checkpoint('HDL');
+  }
+  async function hdlproject(){
+    const model=SF.hdl;
+    const count=cfg.scenario==='hdlscale'?1400:240;
+    const info=out.hdl={files:count+1};
+    const files=[cfg.root+'\\RTL\\fabric.sv',...Array.from({length:count},(_,i)=>cfg.root+'\\RTL\\stages\\lane_'+String(i).padStart(4,'0')+'.sv')];
+    SF.dock.openPanel('hdl');model.reset();await paint();
+    const add=async()=>{
+      const start=now();
+      if(model.addFiles)model.addFiles(files);else for(const f of files)model.addFile(f);
+      record('hdl.add',now()-start);await paint();
+    };
+    await frames('hdl.add',add);
+    info.rows=$$('#hdl-proj-files li').length;
+    if(model.projectFiles().length!==files.length)throw Error('HDL file count');
+    await checkpoint('HDL project');
+    const original=SF.api.readTextFile;
+    let reads=0;
+    SF.api.readTextFile=function(...args){reads++;return original.apply(this,args);};
+    await frames('hdl.sources',async()=>{
+      for(let i=0;i<5;i++){
+        const snapshot=await time(i?'project.warm':'project.first',()=>model.sources());
+        if(snapshot.length!==count+1||!snapshot[0].text.includes('module fabric'))throw Error('incomplete sources');
+        await paint();
+      }
+    });
+    info.fileReads=reads;
+    await open('RTL\\fabric.sv');
+    const text=await original.call(SF.api,files[0]);
+    const check=async()=>{
+      const start=now();
+      SF.slang.runNow(files[0],text);
+      await wait(()=>!SF.slang.state().running,'project check',35000);
+      record('hdl.check',now()-start);
+    };
+    await frames('hdl.check',check);
+    info.service=SF.slang.state().error?'unavailable':'active';
+    info.symbols=SF.slang.symbols().length;
+    info.diagnostics=SF.slang.diagnostics().length;
+    info.modules=SF.slang.modules().length;
+    info.lookup=!!SF.slang.definition('lane_'+String(count-1).padStart(4,'0'));
+    info.totalReads=reads;
+    if(SF.hdlFiles)info.cache=SF.hdlFiles.stats();
+    if(SF.hdlDesign&&(info.service!=='active'||!info.lookup||info.modules!==files.length||info.diagnostics))throw Error('HDL index '+JSON.stringify(info)+' '+SF.slang.state().error?.slice(0,200));
+    for(let i=0;i<8;i++){
+      const start=now();SF.slang.modules();SF.slang.definition('lane_0123');record('hdl.lookup',now()-start);
+    }
+    SF.api.readTextFile=original;
+    await checkpoint('HDL structure');
+  }
+  async function hdlui(){
+    const model=SF.hdl,design=SF.hdlDesign,lang=SF.slang,info=out.hdl={checks:0};
+    const ok=(v,label)=>{if (!v) throw Error(label);info.checks++;};
+    const query=(selector,value)=>{
+      const input=$(selector);input.value=value;input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));
+    };
+    const selected=()=>$('#code-source').value.slice($('#code-source').selectionStart,$('#code-source').selectionEnd);
+    const analyzed=async n=>{
+      await wait(()=>design.status().phase!=='running','design result',40000);
+      const result=design.result();
+      if(!result||design.status().phase!=='ok')throw Error('analysis '+JSON.stringify(design.status()));
+      ok(result.files.length===n,'analyzed '+result.files.length+' vs '+n);return result;
+    };
+    const setRoot=()=>{model.reset();model.show('project');};
+    SF.dock.openPanel('hdl');await paint();setRoot();
+    $('#hdl-add-set').click();
+    await wait(()=>$('.rtl-picker-list label'),'workspace HDL picker');
+    query('.rtl-picker input[type=search]','RTL/stages/');
+    $('.rtl-picker-tools button').click();
+    ok($('.rtl-picker-tools span').textContent.includes('240 已选'),'select matched');
+    query('.rtl-picker input[type=search]','fabric.sv');
+    $('.rtl-picker-list input').click();$('.rtl-picker-tools button:last-child').click();await paint();
+    ok(model.projectFiles().length===241,'add from picker');
+    ok($$('#hdl-proj-files li').length<80,'file window');
+    const fileList=$('#hdl-proj-files');
+    fileList.scrollTop=fileList.scrollHeight;await paint();
+    ok(fileList.textContent.includes('lane_0239.sv'),'window end');
+    query('#hdl-proj-filter','lane_0238');ok($$('#hdl-proj-files .hdl-proj-row').length===1,'project filter');
+    query('#hdl-proj-filter','');
+    await open('RTL\\fabric.sv');
+    const source=$('#code-source'),path=SF.bench.current.path;
+    const s=source.value;
+    await time('rtl.first',()=>lang.runNow(path,s));
+    const result=await analyzed(241);
+    ok(!result.diagnostics.length&&result.nodes.length===241,'241 nodes resolved');
+    ok(lang.definition('u_lane_0239')?.path.endsWith('lane_0239.sv'),'instance F12');
+    const row=result.nodes.find(n=>n.name==='u_lane_0239'),din=row.signals.find(s=>s.name==='din');
+    ok(din.bits===32&&din.net?.startsWith('payload'),'parameterized port '+JSON.stringify(din));
+    ok(row.signals.find(s=>s.name==='delayed')?.bits===32,'logic width');
+    ok(row.signals.find(s=>s.name==='HI')?.value==='31','local parameter');
+    model.show('design');await analyzed(241);await paint();
+    ok($$('#rtl-tree .rtl-row').length<70,'virtual hierarchy');
+    await capture('structure');
+    await frames('rtl.scroll',async()=>{
+      const t=$('#rtl-tree');
+      for(let i=0;i<30;i++){t.scrollTop=i/29*t.scrollHeight;await next();}
+    });
+    await paint();ok($('#rtl-tree').textContent.includes('u_lane_0239'),'hierarchy end');
+    query('#rtl-search','u_lane_0239');
+    $('#rtl-tree .rtl-row').click();
+    ok($('#rtl-module').textContent.includes('lane_0239'),'instance inspector');
+    ok($('#rtl-members').textContent.includes('32 b'),'width shown');
+    SF.dock.toggleGroupMax('hdl');await sleep(350);await paint();
+    ok($('#rtl-members [data-signal="din"] .rtl-net'),'net link');
+    const pinRect=$('#rtl-pins [data-pin="din"]').getBoundingClientRect();
+    const visible=document.elementFromPoint(pinRect.left+4,pinRect.top+5);
+    ok(visible?.closest('[data-pin="din"]'),'diagram visible');
+    ok($('#rtl-pins').scrollHeight<=$('#rtl-pins').clientHeight+1,'no phantom diagram spacer');
+    query('#rtl-search','');
+    await paint();
+    ok($('#rtl-tree [data-chosen=true]')?.textContent.includes('u_lane_0239'),'selection revealed after search');
+    const move=key=>$('#rtl-tree').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    move('Home');move('End');move('ArrowUp');move('ArrowDown');
+    ok($('#rtl-tree [data-focus=true]')?.textContent.includes('u_lane_0239'),'keyboard scroll to end');
+    await capture('wide');
+    $('#rtl-members [data-signal="din"] .rtl-net').click();await paint();
+    ok($('#rtl-members [data-signal="payload"]').dataset.chosen==='true','trace to parent');
+    query('#rtl-scope','signal');query('#rtl-search','delayed');
+    ok($('#rtl-tree').textContent.includes('delayed'),'signal search');
+    query('#rtl-scope','node');query('#rtl-search','u_lane_0239');$('#rtl-tree .rtl-row').click();
+    SF.dock.toggleGroupMax('hdl');await sleep(310);
+    $('#rtl-members [data-signal="din"] button').click();
+    await wait(()=>SF.bench.current.path.endsWith('lane_0239.sv')&&selected()==='din','source selection');
+    ok(source.value.split('\n').slice(0,2).join('\n').length<source.selectionStart,'port in child');
+    await open('RTL\\fabric.sv');await lang.runNow(path,s);
+    source.selectionStart=source.selectionEnd=source.value.indexOf('u_lane_0238')+4;
+    source.dispatchEvent(new KeyboardEvent('keydown',{key:'F12',bubbles:true,cancelable:true}));
+    await wait(()=>SF.bench.current.path.endsWith('lane_0238.sv'),'jump to parameterized instance');
+    await paint();ok(source.selectionStart===7,'F12 column '+source.selectionStart);
+    const lane=source.value,current=SF.bench.current.path;
+    for (let i=0;i<4;i++) await time('rtl.unchanged',()=>lang.runNow(current,lane));
+    await time('rtl.edited',()=>lang.runNow(current,lane.replace('lane_0238','lane_1238')));
+    ok(!lang.modules().includes('lane_0238')&&lang.modules().includes('lane_1238'),'equal length rename');
+    ok(design.result().diagnostics.some(d=>d.code==='UnknownModule'),'caller diagnosis');
+    await lang.runNow(current,lane);
+    ok(!design.result().diagnostics.length,'changed back');
+    const stale=lang.runNow(current,lane.replace('lane_0238','lane_1238'));
+    const newer=lang.runNow(current,lane);
+    await Promise.all([stale,newer]);ok(lang.modules().includes('lane_0238'),'latest check wins');
+    design.open(true);design.cancel();await sleep(40);
+    ok(design.status().phase==='cancelled','explicit cancel');
+    setRoot();model.addFile(cfg.root+'\\RTL\\types\\broken.sv');model.show('design');await analyzed(1);await paint();
+    $('#rtl-issues').click();
+    ok($('#rtl-tree').textContent.includes('UnknownModule'),'diagnosis list');
+    $('#rtl-tree .rtl-row').click();
+    await wait(()=>selected()==='missing_stage','diagnostic selection');
+    ok(SF.bench.current.path.endsWith('broken.sv'),'diagnostic file');
+    await capture('issue');
+    setRoot();model.addFiles([cfg.root+'\\RTL\\include\\span.sv',cfg.root+'\\RTL\\include\\span.svh']);
+    model.show('design');const headers=await analyzed(2);
+    ok(headers.nodes[0].signals.find(s=>s.name==='value').bits===24,'relative header');
+    setRoot();model.addFile(cfg.root+'\\capture.sv');model.addFile(cfg.root+'\\capture_gate.sv');
+    await open('capture.sv');
+    const changed=source.value.replace('WIDTH = 16','WIDTH = 20');
+    source.value=changed;source.dispatchEvent(new InputEvent('input',{bubbles:true,data:'0'}));
+    const files=await model.sources();
+    ok(files.some(f=>f.text.includes('WIDTH = 20')),'live overlay');
+    await lang.runNow(SF.bench.current.path,changed);
+    ok(design.result().nodes[0].signals.find(s=>s.name==='sample').bits===20,'editor drives inspector');
+    await model.synthNow(true,true);
+    await wait(()=>(model._state().hasCircuit&&!model._state().rendering)||model._state().status==='error','fresh circuit');
+    ok(model._state().status==='ok','unsaved synth');
+    const device=Object.values(model._net().devices).find(d=>d.label==='sample'||d.net==='sample');
+    ok(device?.bits===20,'unsaved synth width');
+    model.stopSim();
+    ok(model._state().synced && model._state().hasWorker,'worker and diagram ready');
+    // Hold a real layout just before the SVG paper is thawed. A cancelled
+    // previous request must be unable to discard the newer diagram.
+    const ready=SF.hdlLayout.ready;
+    let release;
+    SF.hdlLayout.ready=async g=>{
+      const mode=await ready(g);
+      return new Promise(resolve=>{release=()=>resolve(mode);});
+    };
+    await model.synthNow(true);
+    await wait(()=>release,'pending layout');
+    ok(!$('#hdl-cancel-synth').hidden&&model._state().rendering,'cancel while rendering');
+    $('#hdl-cancel-synth').click();
+    ok(!model._state().hasCircuit&&!model._state().rendering&&!model._state().synced,'partial drawing released');
+    SF.hdlLayout.ready=ready;
+    ok(await model.synthNow(false),'retry after cancel');
+    await wait(()=>model._state().synced,'diagram commit');
+    release();await paint();
+    ok(model._state().hasCircuit&&$$('#hdl-paper .hdl-canvas').length===1,'new paper survives stale callback');
+    ok(!await model.synthNow(false) && model._state().synced,'cached diagram skips synthesis');
+    await checkpoint('HDL UI');
+  }
+  async function hdllayout(){
+    const model=SF.hdl,engine=SF.hdlLayout,route=engine.route;
+    const info=out.hdl={checks:0,layouts:0,devices:0,links:0,vertices:0,reused:0};
+    if (!window.digitaljs) {
+      const script=document.createElement('script');
+      script.src='vendor/hdl/digitaljs/main.js';
+      document.head.appendChild(script);
+      await wait(()=>window.digitaljs,'DigitalJS');
+    }
+    // Reference must use the original live container. getBBox can otherwise
+    // return zero in both runs and hide a regression in measured label width.
+    const proto=digitaljs.Circuit.prototype,display=proto.displayOn;
+    let reference=false;
+    proto.displayOn=function(surface) {
+      if(reference) {
+        surface.style.cssText='';
+        $('#hdl-paper').appendChild(surface);
+      }
+      return display.call(this,surface);
+    };
+    const ok=(v,label)=>{if(!v)throw Error(label);info.checks++;};
+    let active=null,original,oldPaper;
+    const ready=async mode=>{
+      await wait(()=>active&&model._state().status==='ok'&&!model._state().rendering||model._state().status==='error','layout mode '+mode,20000);
+      if (model._state().status==='error')throw Error('layout failed '+model._state().text);
+      if (mode==='digitaljs') await original;
+      await paint();
+      ok(model._state().layout===mode,'mode '+mode+' vs '+model._state().layout);
+      const graph=active.circuit._graph;
+      const surface=active.paper.el;
+      await wait(()=>surface.querySelectorAll('.joint-element').length>=graph.getElements().length&&
+        surface.querySelectorAll('.joint-link').length>=graph.getLinks().length,'all DOM views',12000);
+      await paint();
+      const points=[...surface.querySelectorAll('.joint-element .joint-port circle')].map(el=>{
+        const group=el.closest('.joint-element'),m=el.getCTM(),inv=group.getCTM().inverse().multiply(m);
+        return [group.getAttribute('model-id'),+inv.e.toFixed(2),+inv.f.toFixed(2)];
+      });
+      const strokes=[...surface.querySelectorAll('.joint-link')].map(e=>e.querySelector('path[d]')?.getAttribute('d'));
+      ok(points.length>0&&strokes.every(Boolean),mode+' SVG routing');
+      if(mode==='worker')info.ports=(info.ports||0)+points.length;
+      const devices=graph.getElements().map(c=>[c.id,c.position(),c.size()]);
+      const links=graph.getLinks().map(c=>[c.get('source'),c.get('target'),c.vertices()]);
+      ok(devices.length>0&&links.length>0,'valid design');
+      if (mode==='worker') {
+        info.devices+=devices.length;info.links+=links.length;
+        info.vertices+=links.reduce((sum,row)=>sum+row[2].length,0);
+      }
+      if (oldPaper) {
+        ok(!oldPaper.el?.isConnected,'old canvas retained');
+        ok(!oldPaper._updates?.id,'old frame still active');
+      }
+      oldPaper=active.paper;
+      active=null;
+      return JSON.stringify({devices,links,points,strokes});
+    };
+    window.__rtlCaptureGraph=(circuit,paper)=>{active={circuit,paper};};
+    model.reset();SF.dock.openPanel('hdl');model.show('graph');await paint();
+    for (const name of ['blinker','mux','fsm','counter8','capture']) {
+      model.reset();
+      const run=async()=>{
+        if(name==='capture'){
+          $('#hdl-top').value='capture';model.addFiles(['capture','capture_gate'].map(n=>cfg.root+'\\'+n+'.sv'));
+          await model.synthNow(true);
+        } else model.loadExample(name);
+      };
+      reference=true;
+      engine.route=(g,graph,Ctor)=>{original=new Ctor().layout(graph);return original;};
+      await run();
+      const ref=await ready('digitaljs');
+      reference=false;
+      engine.route=route;
+      await model.synthNow(true);
+      const moved=await ready('worker');
+      if (ref!==moved) {
+        const first=JSON.parse(ref).devices,second=JSON.parse(moved).devices;
+        const a=JSON.parse(ref),b=JSON.parse(moved);
+        out.diff=Object.keys(a).map(k=>[k,a[k].findIndex((item,i)=>JSON.stringify(item)!==JSON.stringify(b[k][i]))]);
+        out.widthDiff=first.map((node,i)=>[node[0],node[2].width,second[i][2].width]).filter(t=>t[1]!==t[2]);
+      }
+      ok(ref===moved,name+' worker coordinates and bends');
+      info.layouts++;
+      await model.synthNow(true);
+      const reused=await ready('cached');
+      ok(moved===reused,name+' cached coordinates and bends');
+      info.reused++;
+    }
+    const graph=$('#hdl-paper svg');
+    ok(graph&&graph.getBoundingClientRect().width>100,'live svg size');
+    model.reset();
+    ok(!$('#hdl-paper svg')&&!model._state().hasCircuit,'clear old canvas');
+    await checkpoint('HDL layout');
+  }
+  async function hdlcompat() {
+    const h=SF.hdl,design=SF.hdlDesign,info=out.hdl={checks:0};
+    const ok=(v,label)=>{if (!v) throw Error(label);info.checks++;};
+    const legacy=localStorage.getItem('sf-hdl-settings');
+    const file=name=>cfg.root+'\\'+name;
+    ok(h.getSources()[1]?.text==='module retained; endmodule','virtual migrated');
+    ok(h.hasFile(file('capture.sv')),'relative source migrated');
+    ok($('#hdl-device').value==='xc7'&&$('#hdl-set-samples').value==='300','settings preserved');
+    SF.dock.openPanel('hdl');await paint();
+    $('#hdl-reset').click();
+    ok(h.projectFiles().length===0,'reset');
+    $('#hdl-undo-list').click();
+    ok(h.getSources()[1]?.text==='module retained; endmodule','undo');
+    const root=SF.appActions.getWorkspaceRoot();
+    const pick=SF.api.pickFolder;
+    async function switchTo(path) {
+      SF.api.pickFolder=async()=>path;
+      $('#btn-open-folder').click();
+      await wait(()=>SF.appActions.getWorkspaceRoot()===path,'change workspace');
+      await sleep(230);await paint();
+    }
+    const child=file('RTL');
+    await switchTo(child);
+    ok(!h.hasFile('capture.sv')&&!h.hasFile('stored.v'),'no cross-project references');
+    h.addFile(child+'\\types\\top.sv');
+    ok(h.projectFiles().length===1&&h.hasFile('top.sv'),'sample retained only when requested');
+    await switchTo(root);
+    ok(h.hasFile('capture.sv')&&h.getSources()[1].text.includes('retained'),'old project recovered');
+    ok(localStorage.getItem('sf-hdl-settings')===legacy,'v1 record unchanged');
+    SF.api.pickFolder=pick;
+    h.reset();
+    const names=['RTL\\大工程\\host.sv','RTL\\大工程\\metadata.sv'].map(file);
+    h.addFiles(names);
+    const content=await h.sources();
+    info.oversize=content[1].text.length;
+    ok(info.oversize>2*1024*1024,'large UTF8 source');
+    const design1=await time('rtl.oversize',()=>design.analyze());
+    ok(design1.nodes.length===2&&!design1.diagnostics.length,'large companion');
+    ok(design1.modules.find(m=>m.name==='metadata').line>41000,'source position past 1 MiB');
+    await open('RTL\\大工程\\host.sv');
+    $('#hdl-checker').value='cli';
+    await time('rtl.cli',async()=>{
+      $('#hdl-checker').dispatchEvent(new Event('change'));
+      await wait(()=>!SF.slang.state().running,'CLI large file',70000);
+    });
+    ok(!SF.slang.state().error,'CLI unavailable '+SF.slang.state().error);
+    ok(!SF.slang.diagnostics().length&&SF.slang.modules().includes('metadata'),'CLI complete');
+    $('#hdl-checker').value='wasm';$('#hdl-checker').dispatchEvent(new Event('change'));
+    await wait(()=>!SF.slang.state().running,'return to wasm');
+    ok(SF.slang.definition('u_meta')?.line>41000,'WASM restored');
+    $('#hdl-device').value='generic';$('#hdl-device').dispatchEvent(new Event('change'));
+    await wait(()=>h._state().hasCircuit||h._state().status==='error','unicode synthesis',35000);
+    ok(h._state().status==='ok','synthesis with non ASCII path '+h._state().text);
+    h.reset();
+    await checkpoint('HDL compatibility');
+  }
+  async function hdlassistant(){
+    SF.dock.openPanel('hdl');
+    const h=SF.hdl,d=SF.hdlDesign;
+    h.reset();
+    h.addFiles(['capture.sv','capture_gate.sv'].map(n=>cfg.root+'\\'+n));
+    h.show('design');
+    await wait(()=>d.status().phase==='ok','valid hierarchy');
+    $$('#rtl-tree .rtl-row')[1].click();
+    const {ask,obs,attach,ok}=await aiPanel();
+    ok(!obs(await ask('LAB:plain')).structure,'not disclosed by default');
+    await attach('hdl');
+    const current=obs(await ask('LAB:interface'));
+    out.ai.interface=current;
+    ok(current.structure&&!current.root&&!current.source,'only resolved pins and module');
+    const next=obs(await ask('LAB:after'));
+    ok(!next.structure&&!next.previousStructure,'not replayed');
+    await attach('hdl');
+    const message=await ask('检查这个实例的接口');
+    const badge=message.querySelector('.ai-ref-number');
+    ok(badge.title.includes('capture.u_gate'),'selected reference');
+    badge.click();
+    await wait(()=>SF.bench.current.path.endsWith('capture_gate.sv'),'HDL source');
+    await paint();
+    const src=$('#code-source');
+    ok(src.value.slice(src.selectionStart,src.selectionEnd)==='capture_gate','definition highlighted');
+    await checkpoint('HDL one-shot reference');
+  }
+  async function hdlsteady(){
+    const h=SF.hdl,info=out.hdl={};
+    SF.dock.openPanel('hdl');await paint();
+    h.reset();$('#hdl-top').value='capture';
+    const flat=(await SF.api.readTextFile(cfg.root+'\\capture.sv'))
+      .replace(/capture_gate u_gate.*;/,'always_ff @(posedge clk) ready <= rst_n && enable;');
+    h.addSource('capture.sv',flat);
+    h.show('graph');await paint();
+    const host=$('#hdl-paper');
+    const run=async key=>{
+      const old=host.querySelector('svg');
+      const start=now();
+      if(!await h.synthNow(true))throw Error('start '+key);
+      await wait(()=>['ok','error'].includes(h._state().status),'Yosys '+key,30000);
+      if(h._state().status!=='ok')throw Error('failed '+key+' '+h._state().text?.slice(0,120));
+      record(key+'.result',now()-start);
+      const {devices,connectors}=h._state().stats;
+      await wait(()=>{
+        const svg=host.querySelector('svg');
+        if(!svg||old===svg||h._state().rendering||!svg.getBoundingClientRect().width)return false;
+        info.devices=svg.querySelectorAll('.joint-element').length;
+        info.wires=svg.querySelectorAll('.joint-link').length;
+        info.expected=[devices,connectors];
+        return info.devices>=devices&&info.wires>=connectors;
+      },'complete graph',5000);
+      await paint();
+      record(key+'.display',now()-start);
+    };
+    await frames('first',()=>run('first'));
+    await frames('repeat',async()=>{
+      for(let i=0;i<10;i++)await run('repeat');
+    });
+    await capture('repeat');
+    await checkpoint('Visible SVG');
+  }
+  async function hdlpaint(){
+    out.parts=[];
+    window.__rtlTime=(id,fn)=>{
+      const start=now();
+      try{return fn();}finally{
+        const dt=now()-start;
+        if(dt>=2)out.parts.push([id,+start.toFixed(1),+dt.toFixed(1)]);
+      }
+    };
+    window.__rtlCaptureGraph=(c,p)=>{
+      for(const id of ['freeze','unfreeze','remove','sortViews','updateViewsBatch','checkViewport','notifyAfterRender','resetViews','transformToFitContent','getContentBBox','getContentArea','scaleContentToFit','setDimensions','render','resetCells']){
+        const fn=p[id];
+        if(typeof fn==='function')p[id]=function(...args){return __rtlTime(id,()=>fn.apply(this,args));};
+      }
+    };
+    await hdlsteady();
+  }
+  async function hdlmenu(){
+    const h=SF.hdl,info=out.hdl={checks:0};
+    const ok=(v,msg)=>{if(!v)throw Error(msg);info.checks++;};
+    SF.ctxmenu?.setSmartEnabled(false);
+    h.reset();
+    SF.dock.openPanel('files');await paint();
+    const row=n=>$$('#file-tree .tree-row').find(el=>el.dataset.path?.endsWith(n));
+    await wait(()=>row('capture.sv')&&row('capture_gate.sv'),'RTL rows');
+    const command=async(node,name)=>{
+      node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:135,clientY:150,button:2}));
+      await paint();
+      const buttons=$$('.dock-menu-tab:not(.hidden) button,#context-menu .ctx-item').filter(e=>e.getBoundingClientRect().width>0);
+      const cmd=buttons.find(b=>b.textContent.includes(name));
+      ok(cmd,'missing '+name+' '+buttons.map(b=>b.textContent).join(' '));
+      cmd.click();await paint();
+    };
+    await command(row('capture.sv'),'加入 HDL View 工程');
+    ok(h.hasFile(row('capture.sv').dataset.path),'tree add');
+    await command(row('capture.sv'),'从 HDL View 工程移除');
+    ok(!h.hasFile(row('capture.sv').dataset.path),'tree remove');
+    await command(row('capture.sv'),'加入 HDL View 工程');
+    SF.dock.closePanel('hdl');await paint();
+    await command(row('capture_gate.sv'),'在 HDL View 里综合');
+    await wait(()=>h._state().sim&&h._state().wave.samples>1,'tree simulation',12000);
+    ok($('#hdl-paper').getBoundingClientRect().width>0&&h._state().tab==='graph','graph activated');
+    h.stopSim();
+    await command($('#hdl-panel .hdl-tab'),'综合并仿真');
+    await wait(()=>h._state().sim,'menu simulation',8000);
+    h.stopSim();
+    ok(h.projectFiles().length===2,'two files');
+    await checkpoint('HDL menu');
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -1861,6 +2376,30 @@
       case 'aitools': return aitools();
       case 'aisoak': return aisoak();
       case 'aiquality': return aiquality();
+      case 'hdlprofile': {
+        out.parts=[];
+        window.__rtlTime=(id,fn)=>{
+          const start=now();
+          try{return fn();}finally{out.parts.push([id,Math.round(start),+(now()-start).toFixed(1)]);}
+        };
+        if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
+          out.slow=[];
+          new PerformanceObserver(entries=>{for(const e of entries.getEntries())out.slow.push([Math.round(e.startTime),Math.round(e.duration),e.scripts.map(s=>[s.sourceURL.split('/').pop(),s.sourceFunctionName,s.invoker.slice(-35),Math.round(s.duration)])]);})
+            .observe({type:'long-animation-frame',buffered:false});
+        }
+        await hdlbase();
+        return;
+      }
+      case 'hdlbase': return hdlbase();
+      case 'hdlscale':
+      case 'hdlproject': return hdlproject();
+      case 'hdlui': return hdlui();
+      case 'hdllayout': return hdllayout();
+      case 'hdlcompat': return hdlcompat();
+      case 'hdlassistant': return hdlassistant();
+      case 'hdlsteady': return hdlsteady();
+      case 'hdlpaint': return hdlpaint();
+      case 'hdlmenu': return hdlmenu();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();
