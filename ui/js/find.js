@@ -145,6 +145,7 @@ window.SF.find = (function () {
         if (!range) return;
         try {
           el.focus({ preventScroll: true });
+          if (el.editor && el.editor.reveal) { el.editor.reveal(range[0],range[1]); return; }
           el.setSelectionRange(range[0], range[1]);
           // textarea 的选区不会自动滚到眼前，按行号估算 scrollTop
           var line = (el.value || '').slice(0, range[0]).split('\n').length - 1;
@@ -685,6 +686,8 @@ window.SF.find = (function () {
   }
 
   function surfaceFor(node) {
+    var editor = node && node.closest && node.closest('#source.source-host');
+    if (editor) return textareaTarget(editor);
     for (var i = 0; i < state.surfaces.length; i += 1) {
       var surface = state.surfaces[i];
       if (surface.el && surface.el.isConnected && surface.el.contains(node)) return surface.factory();

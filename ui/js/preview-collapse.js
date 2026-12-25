@@ -100,6 +100,9 @@ window.SF.previewCollapse = (function () {
     root.setAttribute('data-sf-collapse-ready', '1');
     var sections = Array.prototype.slice.call(root.querySelectorAll('.sf-collapse'));
     sections.forEach(function (section) {
+      if (root.id === 'doc' && sections.length >= 64 && !section.querySelector('section.sf-collapse')) {
+        section.lastElementChild.classList.add('dw-reading-leaf');
+      }
       var key = section.getAttribute('data-sf-collapse-key');
       if (key && opts.collapsed.has(key)) setCollapsed(section, true, opts);
     });

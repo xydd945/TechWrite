@@ -234,9 +234,8 @@ window.SF.markdown = (function () {
     return (label ? '{#' + label + '} ' : '') + title;
   }
 
-  function buildFigures(root) {
-    var index = 0;
-    var counters = { image: 0, table: 0 };
+  function buildFigures(root, shared) {
+    var counters = shared || { image: 0, table: 0, index: 0 };
     var nodes = Array.prototype.slice.call(root.children);
     nodes.forEach(function (node) {
       var media = null;
@@ -255,7 +254,7 @@ window.SF.markdown = (function () {
       figure.className = 'sf-fig';
       var figNo = counters[kind] += 1;
       figure.id = 'fig-' + kind + '-' + figNo;
-      figure.setAttribute('data-fig-index', String(index++));
+      figure.setAttribute('data-fig-index', String(counters.index++));
       figure.setAttribute('data-fig-kind', kind);
       figure.setAttribute('data-fig-no', String(figNo));
       figure.setAttribute('data-fig-id', figure.id);
@@ -686,7 +685,7 @@ window.SF.markdown = (function () {
     if (!number) no.title = '未被正文引用：' + id;
     var content = document.createElement('div');
     content.className = 'md-fn-body';
-    content.innerHTML = footnoteBodyHtml(body || '');
+    putMarkdownHtml(content, footnoteBodyHtml(body || ''));
     if (String(content.textContent || '').trim().length > 180) item.classList.add('is-long');
     var toggle = document.createElement('button');
     toggle.type = 'button';
@@ -1178,18 +1177,63 @@ window.SF.markdown = (function () {
     if (SF.highlightCodeBlocks) SF.highlightCodeBlocks(root);
   }
 
-  function render(source) {
+  // HTML from either Markdown parser is untrusted. Clean it while detached, before
+  // applying our own math, syntax, diagram and document-specific decorations.
+  var cleaner = window.DOMPurify && window.DOMPurify.isSupported ? window.DOMPurify : null;
+  if (cleaner) cleaner.addHook('uponSanitizeAttribute', function (node, data) {
+    if (data.attrName === 'style') {
+      // Support document formatting without external CSS resources or UI overlays.
+      var safe = [];
+      data.attrValue.split(';').forEach(function (pair) {
+        var parts = pair.match(/^\s*([a-z-]+)\s*:\s*([^\\@{}]*)$/i);
+        if (!parts || !/^(?:color|background-color|font(?:-weight|-style|-size|-family)?|text-(?:decoration|align|indent)|line-height|vertical-align|white-space|(?:min-|max-)?(?:width|height)|border(?:-[a-z-]+)?|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?)$/i.test(parts[1])) return;
+        if (!/(?:url|image-set|expression|var)\s*\(|\/\*/i.test(parts[2])) safe.push(pair);
+      });
+      data.attrValue = safe.join(';');
+      if (!safe.length) data.keepAttr = false;
+    }
+    if (data.attrName === 'contenteditable' && data.attrValue !== 'false') data.keepAttr = false;
+  });
+  function putMarkdownHtml(holder, html) {
+    if (cleaner) {
+      var fragment = cleaner.sanitize(html, {
+        RETURN_DOM_FRAGMENT:true, ADD_ATTR:['contenteditable'],
+        FORBID_TAGS:['style','form','iframe','object','embed','base','link','meta','template'],
+        FORBID_ATTR:['srcset','formaction','autofocus','ping']
+      });
+      holder.replaceChildren(fragment);
+      return;
+    }
+    if (SF.features || window.__TAURI__) {
+      // A damaged bundle may still expose editable source, never execute raw markup.
+      holder.textContent = html;
+      return;
+    }
+    // Standalone Markdown utility hosts without the desktop bridge.
+    var template = document.createElement('template');
+    template.innerHTML = html;
+    Array.from(template.content.querySelectorAll('*')).forEach(function (el) {
+      if (/^(script|style|form|iframe|object|embed|base|link|meta|template)$/i.test(el.tagName)) { el.remove(); return; }
+      Array.from(el.attributes).forEach(function (attr) {
+        if (/^on|^(?:srcdoc|formaction|autofocus|ping)$/i.test(attr.name) ||
+            /^(?:javascript|vbscript):/i.test(attr.value.replace(/\s/g,''))) el.removeAttribute(attr.name);
+      });
+    });
+    holder.replaceChildren(template.content);
+  }
+  function prepare(source) {
     var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
     if (SF.notes) text = SF.notes.preprocessMarkdown(text);
     if (SF.links) text = SF.links.preprocessMarkdown(text);
     if (SF.citations) text = SF.citations.preprocessMarkdown(text);
     if (SF.math) text = SF.math.protect(text);
-    var footnotes = preprocessFootnotes(text);
-    text = footnotes.text;
+    return preprocessFootnotes(text);
+  }
+  function renderMarked(footnotes) {
     if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
-    var html = marked.parse(text, { gfm: true, breaks: false });
+    var html = marked.parse(footnotes.text, { gfm: true, breaks: false });
     var holder = document.createElement('div');
-    holder.innerHTML = html;
+    putMarkdownHtml(holder, html);
     appendFootnotes(holder, footnotes);
     if (SF.math) SF.math.renderIn(holder);
     ensureHeadingIds(holder);
@@ -1199,44 +1243,66 @@ window.SF.markdown = (function () {
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
     if (SF.mermaid) SF.mermaid.renderIn(holder);
     numberFigures(holder);
-    return holder.innerHTML;
+    return holder;
   }
-
-  async function renderAsync(source) {
+  function render(source) {
+    return renderMarked(prepare(source)).innerHTML;
+  }
+  function takeChildren(holder) {
+    var range=document.createRange();
+    range.selectNodeContents(holder);
+    return range.extractContents();
+  }
+  function yieldRender() {
+    if (window.scheduler && window.scheduler.yield) return window.scheduler.yield();
+    return new Promise(function (resolve) { setTimeout(resolve,0); });
+  }
+  async function decorateNative(html, source, footnotes, stale) {
+    var parts=SF.previewIndex && SF.previewIndex.batches(source,html);
+    var output=document.createElement('div');
+    var counters={image:0,table:0,index:0};
+    var slices=parts || [html];
+    for (var i=0;i<slices.length;i++) {
+      if (stale && stale()) return null;
+      var holder=parts ? document.createElement('div') : output;
+      putMarkdownHtml(holder,slices[i]);
+      if (!parts) appendFootnotes(holder,footnotes);
+      if (SF.math) SF.math.renderIn(holder);
+      buildFigures(holder,counters);
+      postProcess(holder);
+      if (SF.regmap) SF.regmap.renderIn(holder);
+      if (SF.wavedrom) SF.wavedrom.renderIn(holder);
+      if (SF.mermaid) SF.mermaid.renderIn(holder);
+      if (parts) {
+        output.appendChild(takeChildren(holder));
+        await yieldRender();
+      }
+    }
+    ensureHeadingIds(output);
+    numberFigures(output);
+    output.nativeMarkdown=true;
+    return output;
+  }
+  async function renderRoot(source, options) {
     var deps = SF.features && SF.features.diagrams(source);
     if (deps) await deps;
-    var text = String(source || '').replace(/^\[TOC\]\s*$/gim, '');
-    if (SF.notes) text = SF.notes.preprocessMarkdown(text);
-    if (SF.links) text = SF.links.preprocessMarkdown(text);
-    if (SF.citations) text = SF.citations.preprocessMarkdown(text);
-    if (SF.math) text = SF.math.protect(text);
-    /* Rust 快路径同样先抽脚注，避免大文档走 pulldown 原生脚注、小文档走 JS
-       脚注造成两种 DOM 结构与保存行为不一致。 */
-    var footnotes = preprocessFootnotes(text);
-    text = footnotes.text;
-    var api = window.SF.api;
-    if (api && api.available && text.length >= 40000) {
+    var footnotes = prepare(source);
+    var text = footnotes.text;
+    var api = SF.api, holder;
+    var native = options && options.native != null ? options.native : text.length >= 40000;
+    if (api && api.available && native) {
       try {
         var html = await api.renderMarkdown(text);
-        var holder = document.createElement('div');
-        holder.innerHTML = html;
-        appendFootnotes(holder, footnotes);
-        if (SF.math) SF.math.renderIn(holder);
-        ensureHeadingIds(holder);
-        buildFigures(holder);
-        postProcess(holder);
-        if (SF.regmap) SF.regmap.renderIn(holder);
-        if (SF.wavedrom) SF.wavedrom.renderIn(holder);
-        if (SF.mermaid) SF.mermaid.renderIn(holder);
-        numberFigures(holder);
-        if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
-        return holder.innerHTML;
-      } catch (e) { /* fall back to marked */ }
+        holder = await decorateNative(html, source, footnotes, options && options.stale);
+        if (!holder) return null;
+      } catch (e) { holder = null; }
     }
-    var holder = document.createElement('div');
-    holder.innerHTML = render(source);
+    if (!holder) holder = renderMarked(footnotes);
     if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
-    return holder.innerHTML;
+    return holder;
+  }
+  async function renderAsync(source) {
+    return (await renderRoot(source)).innerHTML;
   }
 
   function unwrapMarks(root) {
@@ -1333,7 +1399,7 @@ window.SF.markdown = (function () {
     var holder;
     if (typeof source === 'string') {
       holder = document.createElement('div');
-      holder.innerHTML = source;
+      putMarkdownHtml(holder, source);
     } else if (source && source.cloneNode) {
       holder = document.createElement('div');
       holder.appendChild(source.cloneNode(true));
@@ -3359,6 +3425,7 @@ window.SF.markdown = (function () {
   return {
     render: render,
     renderAsync: renderAsync,
+    renderRoot: renderRoot,
     ensureHeadingIds: ensureHeadingIds,
     toMarkdown: toMarkdown,
     expandAlerts: expandAlerts,

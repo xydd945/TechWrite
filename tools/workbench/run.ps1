@@ -79,4 +79,5 @@ if ($Resources) { $samples | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF
 if ($p.ExitCode -ne 0 -or !(Test-Path "$dir\report.json")) { throw "Test app exited $($p.ExitCode) without completion, inspect $dir" }
 $report = Get-Content "$dir\report.json" -Encoding UTF8 -Raw | ConvertFrom-Json
 if (!$report.complete) { throw "Incomplete test: $($report.error)" }
+if ($report.errors.Count) { throw "Uncaught exception in test. $($report.errors[0])" }
 Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"

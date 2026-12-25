@@ -2113,7 +2113,7 @@ fn markdown_to_html(markdown: &str) -> String {
     output
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn render_markdown(markdown: String) -> String {
     let started = std::time::Instant::now();
     let output = markdown_to_html(&markdown);

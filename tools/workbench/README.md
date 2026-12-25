@@ -51,3 +51,7 @@ foreach ($tag in 'before','after') {
 ## 文档可靠性
 
 运行 `storage` 注入写盘延迟和失败，检查冲突保护及跨标签轮询。在同一新配置下先执行 `journal` 再执行 `recovered`，验证未提交的本地草稿可跨进程恢复，只有显式保存才会改动文件。这里让测试应用在草稿落地后直接退出，未模拟断电或磁盘硬件故障。
+
+## 阅读和编辑
+
+`reading` 从阅读模式打开 Design.md，校验表格数，滚动 100 步再切分屏。`md` 和 `excerpt` 打开分屏后持续编辑，检查预览及实际落盘。`editor` 使用测试 WebView 的 Input.insertText 输入，检查 UTF-16 选区、查找替换、撤销和跨标签历史。`tabrace` 通过 Promise 控制读取和渲染先后次序，覆盖失效任务与缓存复用。测试目录都应使用全新 Profile。`mdprofile` 与 `graphprofile` 临时记录慢调用的定位数据，不能用于正式基准对比。

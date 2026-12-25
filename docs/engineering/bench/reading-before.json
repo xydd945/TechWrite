@@ -1,0 +1,64 @@
+{
+  "prefix": "orig",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "read": {
+      "scenario": "reading",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 64,
+        "p50": 75,
+        "p95": 601,
+        "max": 9126
+      },
+      "samples": {
+        "md.readOpen": {
+          "count": 1,
+          "p50": 16521.7,
+          "p95": 16521.7,
+          "max": 16521.7
+        },
+        "md.readScroll.frame": {
+          "count": 103,
+          "p50": 57.9,
+          "p95": 89,
+          "max": 246.2
+        },
+        "md.readSwitch": {
+          "count": 1,
+          "p50": 2170.2,
+          "p95": 2170.2,
+          "max": 2170.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 151.9,
+          "p95": 151.9,
+          "max": 151.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10289,
+          "heapBytes": 12501396
+        },
+        {
+          "name": "reading",
+          "elements": 91418,
+          "nodes": 276027,
+          "heapBytes": 169141604
+        },
+        {
+          "name": "end",
+          "elements": 209835,
+          "nodes": 560836,
+          "heapBytes": 171628568
+        }
+      ]
+    }
+  }
+}

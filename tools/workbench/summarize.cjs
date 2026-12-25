@@ -31,6 +31,9 @@ for (const dir of fs.readdirSync(root).sort()) {
     samples:Object.fromEntries(Object.entries(data.samples).map(([k,v])=>[k,stats(v)])),
     checkpoints:data.steps.map(s=>({name:s.name,elements:s.elements,nodes:s.dom?.nodes,heapBytes:s.heap?.usedSize}))
   };
+  if (data.passed) summary.assertions = data.passed.length;
+  if (data.preview) summary.preview = data.preview;
+  if (data.editor) summary.editor = data.editor;
   if (data.panel) {
     const {writes,duplicates,panes} = data.panel;
     summary.panel = {writes,duplicates,panes};

@@ -5,6 +5,33 @@
   if (cfg.scenario === 'recovered') window.confirm = msg=>msg.includes('本地草稿');
   if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
+  const observed=[];
+  if (cfg.scenario==='mdprofile'||cfg.scenario==='graphprofile') {
+    function wrap(name,fn) {
+      if(typeof fn!=='function') return fn;
+      return function() {
+        const start=now();
+        try {return fn.apply(this,arguments);}
+        finally {
+          if(now()-start>15) observed.push([name+' '+(fn.name||String(fn).slice(0,84)),Math.round(start),Math.round(now()-start)]);
+        }
+      };
+    }
+    window.__graphBench=(name,fn)=>function(){
+      const start=now();
+      try {return fn.apply(this,arguments);} finally {
+        if(now()-start>=1) observed.push([name,Math.round(start),+(now()-start).toFixed(1)]);
+      }
+    };
+    for (const type of ['ResizeObserver','MutationObserver','IntersectionObserver']) {
+      const Base=window[type];
+      window[type]=class extends Base {constructor(fn,opts){super(wrap(type,fn),opts);}};
+    }
+    for (const key of ['setTimeout','requestAnimationFrame','requestIdleCallback']) {
+      const fn=window[key];
+      window[key]=(callback,...args)=>fn.call(window,wrap(key,callback),...args);
+    }
+  }
   const elapsed = () => Math.round(performance.timeOrigin + now() - cfg.start);
   const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
   const next = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -182,12 +209,41 @@
     await sleep(1500);
     await checkpoint('closed');
   }
+  async function editor() {
+    await SF.bench.setView('split');
+    const area=$('#source'), first=area.value, editor=area.editor;
+    const check=(result,label)=>{if(!result)throw Error(label);(out.passed ||= []).push(label);};
+    check(editor && $('.cm-editor'), 'editor active');
+    await capture('split');
+    const pos=first.indexOf('Atlas');
+    area.focus(); area.setSelectionRange(pos,pos);
+    await measure('insert');
+    await wait(()=>area.value!==first,'native input',3500);
+    check(area.value===first.slice(0,pos)+'Y'+first.slice(pos) && SF.bench.current.md===area.value,'native text event');
+    editor.undo(); check(area.value===first,'undo');
+    editor.redo(); check(area.value!==first,'redo');
+    await open('Excerpt.md');
+    check(area.value.includes('通道 1 ')&&!area.value.includes('YAtlas'),'different editor content');
+    await open('Atlas.md');
+    editor.undo(); check(area.value===first,'tab-local undo history');
+    const target=SF.find.textareaTarget(area);
+    const found=target.search('Atlas',{});
+    check(found.count>0,'find with source focus');
+    target.reveal(0);
+    check(area.value.slice(area.selectionStart,area.selectionEnd)==='Atlas','find selects exact span');
+    area.setRangeText('图谱😀',area.selectionStart,area.selectionEnd,'select');
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    check(area.value.slice(area.selectionStart,area.selectionEnd)==='图谱😀','UTF-16 selection');
+    editor.undo(); check(area.value===first,'undo replace');
+    await SF.bench.saveNow(true);
+  }
   async function markdown(file) {
     await SF.bench.setView('split');
     await time('md.load',async()=>{await open(file);await SF.bench.setView('split');await paint();});
     await checkpoint('loaded');
     const area=$('#source');
     const original=area.value;
+    out.editor={virtual:!!area.editor,lines:area.editor?.lines,rendered:$$('.cm-line').length};
     const pos=original.indexOf('通道 1 ');
     if(pos===-1) throw Error('missing fixture');
     const edit = value => {
@@ -233,6 +289,7 @@
       await SF.bench.saveNow(true);
       if (!(await SF.api.readDoc(SF.bench.current.path)).includes(expected)) throw Error('Disk missed latest edits');
       out.retained=true;
+      out.preview=SF.previewIndex?.stats();
     } finally {
       area.value=original;
       area.dispatchEvent(new InputEvent('input',{bubbles:true}));
@@ -240,6 +297,59 @@
     }
     await sleep(1200);
     await checkpoint('edited');
+  }
+  async function tabRace() {
+    const check=(result,label)=>{if(!result)throw Error(label);(out.passed ||= []).push(label);};
+    await SF.bench.setView('split');
+    const api=SF.api, area=$('#source'), original=area.value, path=SF.bench.current.path;
+    const read=api.readDoc, render=api.renderMarkdown;
+    const excerpt=cfg.root+'\\Excerpt.md';
+    let unblock, rendered;
+    try {
+      api.readDoc=p=>p===excerpt?new Promise(r=>unblock=r):read(p);
+      const pending=SF.bench.openFile(excerpt);
+      await wait(()=>unblock,'slow open');
+      await open('Atlas.md');
+      unblock(await read(excerpt));
+      await pending;
+      check(SF.bench.current.path===path && area.value===original,'slow open preserves selection');
+      api.readDoc=read;
+      api.renderMarkdown=async text=>{
+        if (text.length>150000) await new Promise(r=>rendered=r);
+        return render(text);
+      };
+      const pendingRender=SF.bench.openFile(cfg.root+'\\Design.md');
+      await wait(()=>rendered,'delayed preview');
+      await open('Atlas.md');
+      rendered();
+      await pendingRender;
+      api.renderMarkdown=render;
+      await SF.bench.closeTab(cfg.root+'\\Design.md');
+      check(area.value===original && !area.inert && $('#preview h1').textContent.includes('Atlas'),'late render isolated');
+      await open('Excerpt.md');
+      const excerptText=area.value;
+      const first=$('#preview h2');
+      await SF.bench.closeTab(SF.bench.current.path);
+      check(area.value===original && !area.inert && !$('#preview').contains(first),'closed tab released');
+      await open('Excerpt.md');
+      check(area.value===excerptText,'reopen has exact source');
+      const body=$('#preview h2');
+      await open('Atlas.md');
+      await open('Excerpt.md');
+      check(body===$('#preview h2') && $$('#preview h1').length===1,'non-duplicate cache restore');
+      const before=SF.previewIndex.stats().patched;
+      let pos=area.value.indexOf('通道 1 ');
+      pos=area.value.indexOf('\n\n',pos)+2;
+      area.setRangeText('ABC',pos,pos,'end');
+      area.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>$('#preview').textContent.includes('ABC'),'preview after cache');
+      check(SF.previewIndex.stats().patched===before+1,'section index survives tab switches');
+      area.editor.undo();
+      check(area.value===excerptText,'history after cache restore');
+      await SF.bench.saveNow(false);
+      await SF.bench.closeAllTabs();
+      check(!area.value && !$('#doc').firstChild && !$('#preview').firstChild,'close all releases views');
+    } finally {api.readDoc=read;api.renderMarkdown=render;}
   }
   async function storage() {
     await SF.bench.setView('split');
@@ -360,8 +470,39 @@
       case 'features': return features();
       case 'panels': return panels();
       case 'pdf': return pdf();
+      case 'editor': return editor();
+      case 'tabrace': return tabRace();
+      case 'reading': {
+        await SF.bench.setView('wysiwyg');
+        await time('md.readOpen',async()=> {await open('Design.md');await paint();});
+        const root=$('#doc');
+        if(root.querySelectorAll('table').length!==1600) throw Error('Lost a table');
+        await checkpoint('reading');
+        const scroller=(()=>{let el=root.parentElement;while(el&&el.scrollHeight<=el.clientHeight) el=el.parentElement;return el||document.scrollingElement;})();
+        await frames('md.readScroll',async()=> {
+          for(let i=0;i<100;i++){scroller.scrollTop+=96;await next();}
+        });
+        out.scroll=scroller.scrollTop;
+        await time('md.readSwitch',async()=> {await SF.bench.setView('split');await paint();});
+        return;
+      }
+      case 'mdprofile':
+        out.profile = observed;
+        SF.bench.profile((key,fn)=>function() {
+          const start=now();
+          try {return fn.apply(this,arguments);}
+          finally {out.profile.push([key,Math.round(start),+(now()-start).toFixed(1)]);}
+        });
+        await open('Design.md');
+        out.profile.push(['open-end',now()]);
+        await paint();
+        out.profile.push(['open-paint',now()]);
+        await SF.bench.setView('split');
+        await paint();
+        return;
       case 'md': return markdown('Design.md');
       case 'excerpt': return markdown('Excerpt.md');
+      case 'graphprofile': out.profile=observed;return maps();
       case 'maps': return maps();
       case 'search': return search();
     }

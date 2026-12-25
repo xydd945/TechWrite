@@ -10,6 +10,7 @@
   var doc = document.getElementById('doc');
   var preview = document.getElementById('preview');
   var source = document.getElementById('source');
+  if (SF.sourceEditor) source = SF.sourceEditor.create(source);
   var lineNumbers = document.getElementById('line-numbers');
   var progress = document.getElementById('progress');
   var openProgressEl = document.getElementById('open-progress');
@@ -976,7 +977,11 @@
   function scheduleNodeGraph(delay, preserveView) {
     if (!kbMap || !panelVisible('kb')) return;
     clearTimeout(nodeGraphTimer);
-    nodeGraphTimer = setTimeout(function () { kbMap.refresh(false, !!preserveView); }, delay || 80);
+    var owner = current;
+    nodeGraphTimer = setTimeout(function () {
+      nodeGraphTimer = 0;
+      if (owner === current && panelVisible('kb')) kbMap.refresh(false, !!preserveView);
+    }, delay || 80);
   }
   function refreshKbAfterSave(path) {
     if (!path || !/\.md$/i.test(path)) return;
@@ -1930,10 +1935,10 @@
       var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
       /* 用户刚在大纲/正文里定位过时，光标行比「视口顶部行」更能代表意图；
          从大纲跳到 5.2.2 再切渲染，应停在 5.2.2 而不是上一节。 */
-      var topLine = source.scrollTop / lineHeight;
-      if (document.activeElement === source && source.selectionStart != null) {
-        var beforeCaret = source.value.slice(0, source.selectionStart);
-        topLine = beforeCaret.split('\n').length - 1;
+      var topLine = source.editor ? source.editor.topLine() : source.scrollTop / lineHeight;
+      if (source.contains(document.activeElement) && source.selectionStart != null) {
+        topLine = source.editor ? source.editor.lineOf(source.selectionStart) :
+          source.value.slice(0, source.selectionStart).split('\n').length - 1;
       }
       for (var i = 0; i < count; i++) {
         if (srcHeads[i].line <= topLine + 0.5) last = i;
@@ -1949,16 +1954,9 @@
       var scrollY = scrollTop();
       var originY = scrollOriginY();
       var viewTop = scrollY + jumpOffset();
-      var tops = domHeads.slice(0, count).map(function (h) {
-        return h.getBoundingClientRect().top + originY;
-      });
-      for (var j = 0; j < tops.length; j++) {
-        if (tops[j] <= viewTop + 2) last = j;
-        else break;
-      }
-      if (last < 0) last = 0;
-      var start = tops[last];
-      var end = last + 1 < tops.length ? tops[last + 1] : doc.getBoundingClientRect().bottom + originY;
+      last = Math.max(0, SF.outline.headingAt(domHeads, viewTop + 2 - originY, count));
+      var start = domHeads[last].getBoundingClientRect().top + originY;
+      var end = last + 1 < count ? domHeads[last + 1].getBoundingClientRect().top + originY : doc.getBoundingClientRect().bottom + originY;
       frac = end > start ? Math.max(0, Math.min(1, (viewTop - start) / (end - start))) : 0;
       var max = scrollMax();
       ratio = max > 0 ? scrollY / max : 0;
@@ -1968,7 +1966,7 @@
 
   function restoreViewAnchor(anchor, mode) {
     if (!anchor) return;
-    if (mode === 'source') {
+    if (mode === 'source' || mode === 'split') {
       var srcHeads = SF.outline.collectMarkdown(current.md);
       var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
       var line;
@@ -1979,7 +1977,8 @@
       } else {
         line = anchor.ratio * (source.value.split('\n').length || 1);
       }
-      source.scrollTop = Math.max(0, line * lineHeight - 8);
+      if (source.editor) source.editor.scrollToLine(line);
+      else source.scrollTop = Math.max(0, line * lineHeight - 8);
       syncGutterScroll();
       if (view === 'split') syncPreviewScroll('source');
     } else if (mode === 'wysiwyg') {
@@ -1987,9 +1986,8 @@
       if (!domHeads.length) return;
       var idx = Math.min(anchor.index, domHeads.length - 1);
       var originY = scrollOriginY();
-      var tops = domHeads.map(function (h) { return h.getBoundingClientRect().top + originY; });
-      var start = tops[idx];
-      var end = idx + 1 < tops.length ? tops[idx + 1] : doc.getBoundingClientRect().bottom + originY;
+      var start = domHeads[idx].getBoundingClientRect().top + originY;
+      var end = idx + 1 < domHeads.length ? domHeads[idx + 1].getBoundingClientRect().top + originY : doc.getBoundingClientRect().bottom + originY;
       var target = start + anchor.frac * Math.max(0, end - start) - jumpOffset();
       scrollToY(target);
       updateStickyHead();
@@ -2029,7 +2027,7 @@
       return;
     }
     var seq = ++viewSeq;
-    if (!opts.force && view === 'wysiwyg' && docLoaded) {
+    if (!opts.force && view === 'wysiwyg' && docLoaded && !doc.inert) {
       renderedMd = markdownNow();
       saveAnnotations();
       slash.close();
@@ -2038,8 +2036,12 @@
     view = mode;
     store('sf-desk-view', view);
     applyViewChrome(mode);
-    if (mode === 'source' || mode === 'split') scheduleGutterMeasure();
-    if (docLoaded) await syncViewContent(mode);
+    if ((mode === 'source' || mode === 'split') && source.prepare) {
+      await source.prepare();
+      if (seq !== viewSeq) return;
+    }
+    if ((mode === 'source' || mode === 'split') && !source.editor) scheduleGutterMeasure();
+    if (docLoaded) await syncViewContent(mode, seq, !!opts.force);
     if (seq !== viewSeq) return;
     if (viewAnchor) {
       restoreViewAnchor(viewAnchor, mode);
@@ -2048,21 +2050,27 @@
     if (mode === 'wysiwyg') updateProgress();
   }
 
-  async function syncViewContent(mode) {
+  async function syncViewContent(mode, seq, force) {
     if (mode === 'wysiwyg') {
-      if (renderedMd !== current.md) await renderDoc();
-      if (view !== 'wysiwyg') return;
-      if (outline.getMode() !== 'root') {
+      if (renderedMd !== current.md) {
+        doc.inert = true;
+        try { await renderDoc(); }
+        finally { if (seq === viewSeq) doc.inert = false; }
+      } else doc.inert = false;
+      if (seq !== viewSeq || view !== 'wysiwyg') return;
+      if (force || outline.getMode() !== 'root') {
         outline.buildFromRoot(doc);
         lastOutlineSig = outlineSignature();
       }
       updateCounts();
     } else {
-      if (source.value !== current.md) source.value = current.md;
+      if (source.editor) source.editor.bind(findTab(current.path) || current, current.md);
+      else if (source.value !== current.md) source.value = current.md;
+      source.inert = false;
       if (lineNumbersFor !== current.md) updateLineNumbers();
       if (mode === 'split' && previewMd !== current.md) await renderPreview();
-      if (view !== mode) return;
-      if (outline.getMode() !== 'md') {
+      if (seq !== viewSeq || view !== mode) return;
+      if (force || outline.getMode() !== 'md') {
         outline.buildFromMarkdown(current.md);
         lastOutlineSig = outlineSignature();
       }
@@ -2075,7 +2083,11 @@
     var refs = SF.refs && SF.refs.cacheToken ? SF.refs.cacheToken() : '';
     return md + '\u0000' + split + '\u0000' + refs;
   }
-  async function renderMarkdownCached(md) {
+  async function renderMarkdownCached(md, stale) {
+    // Large markup is already a DOM. Skip serialization, the HTML string cache and reparsing.
+    if (md.length >= 32000 && SF.markdown.renderRoot && !(SF.refs && SF.refs.hasCitations(md))) {
+      return SF.markdown.renderRoot(md, {stale:stale});
+    }
     var key = markdownCacheKey(md);
     if (Object.prototype.hasOwnProperty.call(mdHtmlCache, key)) return mdHtmlCache[key];
     var html = '';
@@ -2097,6 +2109,12 @@
 
   /* 引用上标不再使用原生 title（避免与自定义悬浮窗重复弹出），
      悬浮内容由 bindCiteTips 统一渲染。 */
+  function attachRendered(root, rendered) {
+    if (typeof rendered === 'string') { root.innerHTML = rendered; return; }
+    var range = document.createRange();
+    range.selectNodeContents(rendered);
+    root.replaceChildren(range.extractContents());
+  }
   function decorateCitations(root) {
     if (!root) return;
     SF.$$('sup.sf-cite', root).forEach(function (sup) {
@@ -2243,10 +2261,13 @@
   }
   async function renderDoc() {
     var seq = ++docRenderSeq;
+    var owner = current;
     var md = current.md;
-    var html = await renderMarkdownCached(md);
-    if (seq !== docRenderSeq || md !== current.md) return;
-    doc.innerHTML = html;
+    var edit = owner.edit;
+    var stale = function () { return current !== owner || seq !== docRenderSeq || md !== current.md || edit !== owner.edit; };
+    var html = await renderMarkdownCached(md, stale);
+    if (stale() || html == null) return;
+    attachRendered(doc, html);
     SF.markdown.ensureHeadingIds(doc);
     applyDocHeadingNumbers(true);
     if (SF.tableResize) SF.tableResize.enhance(doc);
@@ -2278,17 +2299,43 @@
     if (failed) SF.toast(failed + ' 条标注未能重新定位');
   }
 
+  function patchPreviewBody(body, rendered) {
+    if (SF.tableResize) SF.tableResize.enhance(rendered, body);
+    rewriteImages(rendered);
+    applyTermExclusions(rendered);
+    decorateCitations(rendered);
+    if (terms.length) {
+      SF.$$('span.term-mark',body).forEach(function (mark) {
+        var id = mark.getAttribute('data-term-id');
+        if (termUsage[id]) termUsage[id]--;
+      });
+      wrapTermsIn(rendered);
+      updateTermUsageLabels();
+    }
+    attachRendered(body, rendered);
+  }
+  function previewConfigKey() {
+    return [current.path, headingNumbering, headingSkipH1, markdownCacheKey('')].join('\u0000');
+  }
   async function renderPreview() {
     var seq = ++previewRenderSeq;
-    var md = current.md;
-    var html = await renderMarkdownCached(md);
-    if (seq !== previewRenderSeq || md !== current.md) return;
-    preview.innerHTML = html;
+    var owner = current;
+    var md = owner.md;
+    var stale = function () { return seq !== previewRenderSeq || current !== owner || md !== current.md; };
+    var key = previewConfigKey();
+    if (SF.previewIndex && await SF.previewIndex.update(preview, md, {key:key,stale:stale,patch:patchPreviewBody})) {
+      previewMd = md;
+      scheduleEditorScrollbar();
+      return;
+    }
+    if (stale()) return;
+    var html = await renderMarkdownCached(md, stale);
+    if (stale() || html == null) return;
+    attachRendered(preview, html);
     SF.markdown.ensureHeadingIds(preview);
     numberHeadings(preview, headingNumbering, headingSkipH1, true);
     if (SF.tableResize) SF.tableResize.enhance(preview);
     rewriteImages(preview);
-    applyTermExclusions(preview);
     decorateCitations(preview);
     if (SF.previewCollapse) {
       SF.previewCollapse.enhance(preview, {
@@ -2296,9 +2343,11 @@
         keyPrefix: current.path || ''
       });
     }
+    if (SF.previewIndex) SF.previewIndex.index(preview,md,{key:key,native:!!html.nativeMarkdown});
     decorateDocRegisters();
     previewMd = md;
-    refreshTermHighlights();
+    if (view === 'split') refreshTermHighlights();
+    else applyTermExclusions(preview);
     scheduleEditorScrollbar();
   }
 
@@ -2401,38 +2450,50 @@
     }
     return tab;
   }
-  /* 只缓存当前 DOM 的节点（DocumentFragment），不重新解析 Markdown。 */
-  function detachTabDom(tab) {
+  // Keep text, selection, draft and undo history separate from disposable rendered nodes.
+  // A single large manual can outweigh dozens of typical documents.
+  var cacheSerial = 0;
+  function releaseTabDom(tab) {
+    tab.domCache = tab.previewCache = null;
+    tab.domCacheMd = tab.previewCacheMd = '';
+    tab.cachedElements = 0;
+  }
+  function takeDom(root) {
+    var range = document.createRange();
+    range.selectNodeContents(root);
+    return range.extractContents();
+  }
+  function detachTabDom(tab, next) {
     if (!tab || current.kind !== 'md') return;
-    if (view === 'wysiwyg' || (view === 'split' && renderedMd === current.md)) {
-      if (doc.firstChild) {
-        var frag = document.createDocumentFragment();
-        while (doc.firstChild) frag.appendChild(doc.firstChild);
-        tab.domCache = frag;
-        tab.domCacheMd = current.md;
-      } else {
-        tab.domCache = null;
-        tab.domCacheMd = '';
-      }
+    releaseTabDom(tab);
+    if (view === 'wysiwyg' && doc.firstChild && renderedMd != null) {
+      tab.domCache = takeDom(doc);
+      tab.domCacheMd = current.md;
+    } else if (view === 'split' && preview.firstChild && previewMd === current.md) {
+      tab.previewCache = takeDom(preview);
+      tab.previewCacheMd = current.md;
+      if (SF.previewIndex) SF.previewIndex.move(preview,tab.previewCache);
     }
-    if (view === 'split' && previewMd === current.md) {
-      if (preview.firstChild) {
-        var pf = document.createDocumentFragment();
-        while (preview.firstChild) pf.appendChild(preview.firstChild);
-        tab.previewCache = pf;
-        tab.previewCacheMd = current.md;
-      } else {
-        tab.previewCache = null;
-        tab.previewCacheMd = '';
-      }
-    }
+    var cache = tab.domCache || tab.previewCache;
+    if (!cache) return;
+    tab.cachedConfig = previewConfigKey();
+    tab.cachedElements = cache.querySelectorAll('*').length;
+    tab.lastRendered = ++cacheSerial;
+    var budget = 120000, remaining = 8;
+    tabs.filter(function (t) { return t !== next && (t.domCache || t.previewCache); })
+      .sort(function (a,b) { return b.lastRendered-a.lastRendered; })
+      .forEach(function (t) {
+        if (!remaining || t.cachedElements > budget) { releaseTabDom(t); return; }
+        budget -= t.cachedElements;
+        remaining--;
+      });
   }
   function cachePreviousTab(nextTab) {
     if (!current.path || current.path === nextTab.path) return;
     var prev = findTab(current.path);
     if (!prev) return;
     captureTabState();
-    detachTabDom(prev);
+    detachTabDom(prev, nextTab);
   }
   function restoreTabScroll(tab, mode, seq) {
     requestAnimationFrame(function () {
@@ -2462,6 +2523,7 @@
       syncEditorScrollbar();
     });
   }
+  var tabStripFrame = 0;
   function renderTabs() {
     tabsEl.innerHTML = '';
     tabs.forEach(function (tab) {
@@ -2496,7 +2558,10 @@
       });
       tabsEl.appendChild(el);
     });
-    syncTabStrip();
+    if (!tabStripFrame) tabStripFrame = requestAnimationFrame(function () {
+      tabStripFrame=0;
+      syncTabStrip();
+    });
     updateChrome();
   }
 
@@ -2644,12 +2709,12 @@
     /* P1 文献库已迁移到全局 SQLite；旧 .refs.json 只在显式兼容路径中读取，
        切换标签时不再做 [[cite:]] 重编号或改造正文。 */
 
+    if (tabSeq !== showTabSeq || tabs.indexOf(tab) < 0) return;
     var restoreView = VIEWS.indexOf(tab.view) >= 0 ? tab.view : view;
-    var useDocCache = (restoreView === 'wysiwyg' || restoreView === 'split') &&
-      !!tab.domCache && tab.domCacheMd === tab.md;
-    var usePreviewCache = restoreView === 'split' &&
-      !!tab.previewCache && tab.previewCacheMd === tab.md;
+    ++viewSeq;
     cachePreviousTab(tab);
+    // A stale surface must not accept user input during awaited metadata and lazy imports.
+    doc.inert = source.inert = true;
     view = restoreView;
     current = {
       path: tab.path,
@@ -2683,24 +2748,26 @@
       store('sf-desk-last', current.path);
     }
     if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
-    doc.innerHTML = '';
-    preview.innerHTML = '';
+    if (source.editor && (current.kind !== 'md' || view === 'wysiwyg')) source.editor.bind(null, '');
+    if (SF.previewIndex) SF.previewIndex.reset(preview);
+    if (previousPath !== current.path) invalidateStickyHeadings();
+    var configMatches = tab.cachedConfig === previewConfigKey();
+    var useDocCache = configMatches && restoreView === 'wysiwyg' && !!tab.domCache && tab.domCacheMd === tab.md;
+    var usePreviewCache = configMatches && restoreView === 'split' && !!tab.previewCache && tab.previewCacheMd === tab.md;
+    doc.replaceChildren();
+    preview.replaceChildren();
+    if (useDocCache) doc.appendChild(tab.domCache);
+    if (usePreviewCache) {
+      preview.appendChild(tab.previewCache);
+      if (SF.previewIndex) SF.previewIndex.move(tab.previewCache,preview);
+    }
+    releaseTabDom(tab);
     imageEl = null;
     if (current.kind === 'md') {
       mdDirty = false;
       renderedMd = useDocCache ? tab.md : null;
       previewMd = usePreviewCache ? tab.md : null;
       lineNumbersFor = '';
-      if (useDocCache) {
-        doc.appendChild(tab.domCache);
-        tab.domCache = null;
-        tab.domCacheMd = '';
-      }
-      if (usePreviewCache) {
-        preview.appendChild(tab.previewCache);
-        tab.previewCache = null;
-        tab.previewCacheMd = '';
-      }
       setDocLoaded(true);
       var annotationItems = current.remote ? [] : await loadAnnotationsFor(current.path);
       if (tabSeq !== showTabSeq) return;
@@ -2712,6 +2779,7 @@
           current.docMeta = meta;
           renderDocMeta(meta);
         } catch (err) {
+          if (tabSeq !== showTabSeq) return;
           current.docMeta = null;
           renderDocMeta(null);
         }
@@ -2739,18 +2807,14 @@
       await setView(restoreView, { force: true });
       if (tabSeq !== showTabSeq) return;
       if (kbMap && !current.temp && !current.remote) {
-        kbMap.load(current.path || '');
+        // load() already builds from the freshly attached document.
+        clearTimeout(nodeGraphTimer);
+        nodeGraphTimer = 0;
+        kbMap.load(current.path || '').catch(function (error) { console.warn('图谱加载失败', error); });
       }
-      if (view === 'wysiwyg') outline.buildFromRoot(doc);
-      else outline.buildFromMarkdown(current.md);
-      lastOutlineSig = outlineSignature();
       setStatus(dirty ? '未保存…' : '已保存', dirty);
-      if (view !== 'wysiwyg') {
-        renderSections(true);
-      } else {
-        /* 计数与侧栏列表用刚读入的源码重新统计，避免沿用上一篇文档的数字。 */
-        renderSections(true, current.md);
-      }
+      // A fresh WYSIWYG render already populated the panels.
+      if (view !== 'wysiwyg' || useDocCache) renderSections(true, current.md);
       slash.close();
     } else if (current.kind === 'code') {
       setDocLoaded(true);
@@ -2835,6 +2899,9 @@
     }, 300);
   }
   async function activateTab(path) {
+    if (openProgressEl) openProgressEl.classList.add('hidden');
+    clearTimeout(openProgressTimer);
+    ++openProgressSeq;
     if (path === current.path) return;
     var tab = findTab(path);
     if (!tab) return;
@@ -2862,6 +2929,7 @@
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     if (current.path) saveAnnotations();
+    var readScope = tabScopeSeq;
     var openSeq = beginOpenProgress('正在打开 ' + SF.basename(path) + '…');
     try {
       var tab = { path: path, title: SF.basename(path), kind: kind, md: '', savedMd: '', dirty: false };
@@ -2876,10 +2944,18 @@
         try { tab.xml = await api.readTextFile(path); } catch (err) { tab.xml = ''; }
         tab.savedXml = tab.xml;
       }
+      // A slow read finishing after another open may add an inactive tab, but may
+      // never overwrite the newer selection or register a duplicate path.
+      if (findTab(path) || openSeq !== openProgressSeq) {
+        if (tabScopeSeq === readScope && !findTab(path) && current.path && !tab.dirty) { tabs.push(tab); renderTabs(); }
+        finishOpenProgress(openSeq);
+        return;
+      }
       if ((dirty || current.pendingSave) && !await flushBeforeLeave()) {
         finishOpenProgress(openSeq);
         return false;
       }
+      if (openSeq !== openProgressSeq || findTab(path)) { finishOpenProgress(openSeq); return; }
       captureCurrent();
       updateOpenProgress(openSeq, '正在渲染…', 72);
       tabs.push(tab);
@@ -3063,7 +3139,16 @@
     renderTabs();
     return true;
   }
+  var tabScopeSeq = 0;
   function resetDocUI() {
+    ++tabScopeSeq;
+    current = { path:'', dir:'', title:'', md:'', savedMd:'', kind:'md' };
+    dirty = false;
+    ++viewSeq;
+    ++showTabSeq;
+    ++openProgressSeq;
+    if (openProgressEl) openProgressEl.classList.add('hidden');
+    doc.inert = source.inert = false;
     annotations.unwrapAllMarks();
     annotations.load([]);
     refLib = { path: '', entries: [], loaded: false };
@@ -3075,8 +3160,10 @@
     codeLineCount = 0;
     setDocLoaded(false);
     doc.innerHTML = '';
-    source.value = '';
+    if (source.editor) source.editor.bind(null, '');
+    else source.value = '';
     preview.innerHTML = '';
+    if (SF.previewIndex) SF.previewIndex.reset(preview);
     lineNumbers.textContent = '';
     lnInner = null;
     lnTopsFor = null;
@@ -4888,6 +4975,7 @@
   }
   function applyTermExclusions(root) {
     if (!root) return;
+    if (!root.querySelector('[data-term-off]') && !/\{no-term\}|\{无术语\}/.test(root.textContent)) return;
     SF.$$('[data-term-off]', root).forEach(function (el) {
       el.removeAttribute('data-term-off');
     });
@@ -11430,6 +11518,7 @@
   }
   function jumpToLine(line) {
     if (line == null || line < 0) return;
+    if (source.editor) { source.editor.atLine(line); return; }
     var lines = source.value.split('\n');
     if (line >= lines.length) return;
     var offset = 0;
@@ -11484,7 +11573,7 @@
       snapshot.section = navHeadingText(best);
     } else {
       var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
-      snapshot.line = Math.max(0, Math.round(source.scrollTop / lineHeight));
+      snapshot.line = source.editor ? Math.floor(source.editor.topLine()) : Math.max(0, Math.round(source.scrollTop / lineHeight));
       snapshot.section = navSourceHeading(snapshot.line);
       snapshot.previewScroll = preview ? preview.scrollTop : 0;
     }
@@ -12502,7 +12591,8 @@
         updateCodeLines();
         updateCodeCounts();
       } else {
-        if (source) source.value = disk;
+        if (source.editor) source.editor.reset(disk);
+        else if (source) source.value = disk;
         if (view === 'wysiwyg') await renderDoc();
         else if (view === 'split') await renderPreview();
         if (stale()) return;
@@ -12650,7 +12740,7 @@
     if (!dirty || (current && (current.temp || current.recovered))) return; /* 临时文件不自动落盘，关闭时再询问是否导入工作区。 */
     saveNow(false);
   }, 1400);
-  var schedulePreview = perfDebounce('preview', function () { if (view === 'split') renderPreview(); }, 120);
+  var schedulePreview = perfDebounce('preview', function () { if (view === 'split' && !composing) renderPreview(); }, 72);
   var scheduleOutline = perfDebounce('outline', function () { refreshOutline(); }, 500);
   var scheduleCount = perfDebounce('count', updateCounts, 350);
   var scheduleSections = perfIdleDebounce('sections', function () { renderSections(); }, 900);
@@ -12679,7 +12769,7 @@
   });
 
   doc.addEventListener('input', function (event) {
-    if (!isEditable()) return;
+    if (!isEditable() || doc.inert || view !== 'wysiwyg') return;
     if (automd) automd.handleInput(event);
     outline.invalidatePositions();
     invalidateStickyPositions();
@@ -12699,8 +12789,8 @@
 
   doc.addEventListener('focusout', function () { scheduleListmap(); });
 
-  source.addEventListener('input', function () {
-    if (!isEditable()) return;
+  source.addEventListener('input', function (event) {
+    if (!isEditable() || source.inert || view === 'wysiwyg' || (source.editor && event.target !== source)) return;
     current.md = source.value;
     mdDirty = false;
     markDirty();
@@ -12894,6 +12984,7 @@
     if (lnInner) lnInner.style.transform = 'translateY(' + (-source.scrollTop) + 'px)';
   }
   function paintGutter() {
+    if (source.editor) return;
     ensureGutterDom();
     if (!lnInner) return;
     /* 远程文档可能在源码面板尚未布局时写入：宽为 0 量不到真实行高，
@@ -12927,13 +13018,18 @@
     syncGutterScroll();
   }
   function scheduleGutterMeasure() {
-    if (lnRaf) return;
+    if (lnRaf || source.editor) return;
     lnRaf = requestAnimationFrame(function () {
       lnRaf = 0;
       if (lineNumbers && lineNumbers.offsetParent !== null) paintGutter();
     });
   }
   function updateLineNumbers() {
+    if (source.editor) {
+      lineNumberCount = source.editor.lines;
+      lineNumbersFor = source.value;
+      return;
+    }
     lineNumberCount = source.value.split('\n').length;
     lineNumbersFor = source.value;
     if (!lineNumbers || lineNumbers.offsetParent === null) return;
@@ -12968,9 +13064,10 @@
     var previewPane = document.getElementById('preview-pane');
     var src = from === 'source' ? source : previewPane;
     var dst = from === 'source' ? previewPane : source;
+    var anchored = SF.previewIndex && SF.previewIndex.scroll(preview, source, from, current.md);
     var srcMax = src.scrollHeight - src.clientHeight;
     var dstMax = dst.scrollHeight - dst.clientHeight;
-    if (srcMax > 0 && dstMax > 0) {
+    if (!anchored && srcMax > 0 && dstMax > 0) {
       dst.scrollTop = (src.scrollTop / srcMax) * dstMax;
     }
     setTimeout(function () { syncing = false; }, 30);
@@ -13002,7 +13099,7 @@
           text = sel.toString();
         }
       }
-    } else if (active === source) {
+    } else if (source.contains(active)) {
       var start = source.selectionStart;
       var end = source.selectionEnd;
       if (end > start) text = source.value.slice(start, end);
@@ -13101,24 +13198,27 @@
     });
   }
   function updateStickyHead() {
-    if (view !== 'wysiwyg' || !isEditable() || !doc.textContent.trim()) { hideStickyHead(); return; }
+    if (view !== 'wysiwyg' || !isEditable() || !doc.firstChild) { hideStickyHead(); return; }
     var headings = getStickyHeadings();
     if (!headings.length) { hideStickyHead(); return; }
     var offset = jumpOffset();
-    if (!stickyPositions || stickyPositions.length !== headings.length) {
-      var originY = scrollOriginY();
-      stickyPositions = headings.map(function (heading) {
-        return heading.el.getBoundingClientRect().top + originY;
-      });
-    }
-    var viewY = scrollTop();
-    var target = viewY + offset + 4;
+    var target = scrollTop() + offset + 4;
     var idx = -1;
-    var lo = 0, hi = stickyPositions.length - 1;
-    while (lo <= hi) {
-      var mid = (lo + hi) >> 1;
-      if (stickyPositions[mid] <= target) { idx = mid; lo = mid + 1; }
-      else hi = mid - 1;
+    if (headings.length >= 64) {
+      idx = SF.outline.headingAt(headings,target-scrollOriginY());
+    } else {
+      if (!stickyPositions || stickyPositions.length !== headings.length) {
+        var originY = scrollOriginY();
+        stickyPositions = headings.map(function (heading) {
+          return heading.el.getBoundingClientRect().top + originY;
+        });
+      }
+      var lo = 0, hi = stickyPositions.length - 1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (stickyPositions[mid] <= target) { idx = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
     }
     if (idx < 0) { hideStickyHead(); return; }
     var chain = [headings[idx]];
@@ -16561,7 +16661,7 @@
       if ((event.ctrlKey || event.metaKey) && /^(b|i|u)$/.test(event.key.toLowerCase())) {
         /* 渲染视图用浮动工具条；源码/并排视图没有浮动工具条，快捷键仍可加粗/斜体/下划线。 */
         var inDocEditor = view === 'wysiwyg' && doc && doc.contains(document.activeElement);
-        var inSourceEditor = (view === 'source' || view === 'split') && document.activeElement === source;
+        var inSourceEditor = (view === 'source' || view === 'split') && source.contains(document.activeElement);
         if (inDocEditor || inSourceEditor) {
           event.preventDefault();
           runCommand({ b: 'bold', i: 'italic', u: 'underline' }[event.key.toLowerCase()]);

@@ -29,13 +29,13 @@ window.SF.tableResize = (function () {
     return Math.max(0, tables.indexOf(table));
   }
 
-  function storageKey(table) {
-    return STORE_PREFIX + docKey() + '#' + tableIndex(table) + '#' + headerSig(table);
+  function storageKey(table, index) {
+    return STORE_PREFIX + docKey() + '#' + (index == null ? tableIndex(table) : index) + '#' + headerSig(table);
   }
 
-  function readWidths(table) {
+  function readWidths(table, index) {
     try {
-      var raw = localStorage.getItem(storageKey(table));
+      var raw = localStorage.getItem(storageKey(table, index));
       var list = raw ? JSON.parse(raw) : null;
       if (!Array.isArray(list)) return null;
       var cells = headerCells(table);
@@ -167,7 +167,7 @@ window.SF.tableResize = (function () {
     dragging = null;
   }
 
-  function addHandles(table) {
+  function addHandles(table, indexInDoc) {
     if (!table || table.nodeName !== 'TABLE') return;
     var cells = headerCells(table);
     if (!cells.length) return;
@@ -190,7 +190,7 @@ window.SF.tableResize = (function () {
       });
       cell.appendChild(handle);
     });
-    var saved = readWidths(table);
+    var saved = readWidths(table, indexInDoc);
     if (saved) applyRatios(table, saved);
   }
 
@@ -217,9 +217,17 @@ window.SF.tableResize = (function () {
     }, true);
   }
 
-  function enhance(root) {
+  function enhance(root, replacedBody) {
     if (!root) return;
-    Array.prototype.forEach.call(root.querySelectorAll('table'), addHandles);
+    // The stored address includes the table's ordinal in the whole document. Reuse
+    // a single traversal, including when rendering a detached replacement section.
+    var tables = root.querySelectorAll('table');
+    var offset = 0;
+    if (tables.length && replacedBody) {
+      var prior = replacedBody.querySelector('table');
+      if (prior) offset = tableIndex(prior);
+    }
+    for (var i = 0; i < tables.length; i++) addHandles(tables[i], offset + i);
     bindEdgeDrag(root);
   }
 

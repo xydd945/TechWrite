@@ -31,7 +31,33 @@ function patch(relative, changes) {
 }
 mirror('ui');
 // Private accessors exist only in the throwaway app. Leave boot and module code intact.
-patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature, setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap} };\n  boot();\n})();']]);
+const appProbes=[
+  'attachRendered','numberHeadings','rewriteImages','refreshTermHighlights','applyTermExclusions',
+  'updateRegistersFor','renderFiguresPanel','renderSections','outline.buildFromMarkdown','outline.buildFromRoot',
+  'decorateDocRegisters','updateCounts','viewChrome','syncOutlineContext','renderTabs',
+  'updateSelectionCount','captureCurrent','setDocLoaded','updateProgress','syncGraphCitations',
+  'updateNavHistoryUI','navSnapshot','updateTabMore','refreshOutline','setStatus',
+  'syncEditorScrollbar','updateStickyHead','markdownNow','outline.updateActive','saveAnnotations',
+  'captureViewAnchor','SF.listmap.enhance','SF.markdown.ensureHeadingIds','SF.tableResize.enhance','SF.previewCollapse.enhance',
+  'SF.previewIndex.index'
+];
+const bridge=[
+  '  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature,',
+  '    setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap} };',
+  '  if (window.__benchConfig.scenario === "mdprofile") SF.bench.profile = function (wrap) {',
+  ...appProbes.map(key=>'    '+key+'=wrap("'+key+'",'+key+');'),
+  '  };',
+  '  boot();',
+  '})();'
+].join('\n');
+patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n'+bridge]]);
+const graphProbes=['build','buildFileNodes','buildContentNodes','addAutoLinks','addExplicitLinks','addCitationNodes',
+  'assignTreeParents','addTreeEdges','assignBranches','layout','layoutFileNodes','layoutTargetNodes','fieldRebuild',
+  'startField','draw','drawCanvas','drawPixi','drawMinimap','resize','fieldStep','pixiSpatialBuild'];
+patch('../ui/js/nodegraph.js', [['    bindMinimap();', [
+  '    if (window.__graphBench) {',
+  ...graphProbes.map(key=>'      '+key+'=window.__graphBench("graph.'+key+'",'+key+');'),
+  '    }','    bindMinimap();'].join('\n')]]);
 if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',

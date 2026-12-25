@@ -67,4 +67,23 @@ check('表头右边界 6px 内按下可进入拖拽（手柄被遮挡时的兜�
   assert.ok(!body.classList.contains('sf-col-resizing'), '应退出拖拽态');
 });
 
+check('多表只遍历一次，局部预览仍使用原表序号', () => {
+  const host = document.createElement('article');
+  host.id = 'preview';
+  host.innerHTML = '<section><table><tr><th>A</th><th>B</th></tr></table></section>'.repeat(70);
+  document.body.appendChild(host);
+  let scans = 0;
+  const query = host.querySelectorAll.bind(host);
+  host.querySelectorAll = sel => { if (sel === 'table') scans++; return query(sel); };
+  global.localStorage = {getItem:key=>key === 'digwriter.table-widths:untitled#37#A|B' ? '[33,67]' : null};
+  SF.tableResize.enhance(host);
+  assert.strictEqual(scans,1);
+  assert.strictEqual(host.querySelectorAll('colgroup').length,1);
+  const old=host.children[37], fresh=host.children[1].cloneNode(true);
+  SF.tableResize.enhance(fresh,old);
+  assert.strictEqual(fresh.querySelector('col').style.width, '33%');
+  assert.strictEqual(scans,2);
+  delete global.localStorage;
+});
+
 console.log(`全部 ${n} 项检查通过`);

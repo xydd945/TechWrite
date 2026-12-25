@@ -184,6 +184,8 @@ window.SF.nodegraph = (function () {
     var nodes = [];
     var nodeMap = Object.create(null);
     var edges = [];
+    var edgeKeys = new Set(), documentNodes = new Map(), knownDocuments = new Set();
+    function docIdentity(path) { return canonicalRefPath(path).toLowerCase(); }
     var rootId = '';
     var docPath = '';
     var sidecarPath = '';
@@ -475,6 +477,7 @@ window.SF.nodegraph = (function () {
 
     function addNode(node) {
       if (!node || !node.id || nodeMap[node.id]) return nodeMap[node.id] || null;
+      if (node.type === 'doc' && !node.xref && node.path) documentNodes.set(docIdentity(node.path), node);
       nodeMap[node.id] = node;
       nodes.push(node);
       return node;
@@ -690,14 +693,7 @@ window.SF.nodegraph = (function () {
       return shortText(tail, 30);
     }
     function docNodeForPath(absPath) {
-      var rel = canonicalRefPath(absPath).toLowerCase();
-      if (!rel) return null;
-      for (var i = 0; i < nodes.length; i++) {
-        var n = nodes[i];
-        if (!n || n.type !== 'doc' || n.xref || !n.path) continue;
-        if (canonicalRefPath(n.path).toLowerCase() === rel) return n;
-      }
-      return null;
+      return documentNodes.get(docIdentity(absPath)) || null;
     }
     function addXrefNode(refPath, nodeId) {
       if (!refPath || !nodeId) return null;
@@ -987,12 +983,9 @@ window.SF.nodegraph = (function () {
       if (!edge || !edge.from || !edge.to) return;
       /* 用户在图谱里手动隐藏的自动/引用边：重建时不再出现，但正文不受影响。 */
       if (edge.id && sidecar.hiddenEdges && sidecar.hiddenEdges.indexOf(edge.id) >= 0) return;
-      var key = edge.from + '|' + edge.to.kind + '|' +
-        (edge.to.id || edge.to.url || edge.to.path || '');
-      for (var i = 0; i < edges.length; i++) {
-        var e = edges[i];
-        if (e.from + '|' + e.to.kind + '|' + (e.to.id || e.to.url || e.to.path || '') === key) return;
-      }
+      var key = JSON.stringify([edge.from, edge.to.kind, edge.to.id || edge.to.url || edge.to.path || '']);
+      if (edgeKeys.has(key)) return;
+      edgeKeys.add(key);
       edges.push(edge);
     }
     function addDocNode(path) {
@@ -1010,19 +1003,7 @@ window.SF.nodegraph = (function () {
       if (nodeMap[id]) return nodeMap[id];
       var missing = false;
       if (docsCache || workspaceGraph) {
-        var targetKey = canonicalRefPath(abs).toLowerCase();
-        var known = false;
-        if (docsCache) {
-          known = docsCache.some(function (d) {
-            return canonicalRefPath(d.path).toLowerCase() === targetKey;
-          });
-        }
-        if (!known && workspaceGraph && workspaceGraph.docs) {
-          known = Object.keys(workspaceGraph.docs).some(function (key) {
-            return canonicalRefPath(key).toLowerCase() === targetKey;
-          });
-        }
-        missing = !known;
+        missing = !knownDocuments.has(docIdentity(abs));
       }
       return addNode({
         id: id, type: 'doc', title: basename(abs), path: abs,
@@ -1038,15 +1019,7 @@ window.SF.nodegraph = (function () {
     }
     /* 划词直接建立的 <a> 链接不在笔记 mark 内，也要派生为图谱边：
        源优先取链接所在/之前最近的标题节点，否则回到文档根。 */
-    function nearestHeadingForLink(link, doc) {
-      var h = link.closest ? link.closest('h1,h2,h3,h4,h5,h6') : null;
-      if (!h) {
-        var headings = doc.querySelectorAll('h1,h2,h3,h4,h5,h6');
-        for (var i = 0; i < headings.length; i++) {
-          var cand = headings[i];
-          if (cand.compareDocumentPosition(link) & 4) h = cand;
-        }
-      }
+    function nearestHeadingForLink(h) {
       if (!h || !h.id) return rootId;
       var desc = headingByDomId[h.id];
       var id = desc ? desc.id : 'heading:' + h.id;
@@ -1059,9 +1032,15 @@ window.SF.nodegraph = (function () {
       var anns = options.getAnnotations ? options.getAnnotations() : [];
       var doc = options.getDoc();
       if (!doc) return;
+      var noteMarks = new Map();
+      if (anns && anns.length) SF.$$('mark.annot[data-annot-id]', doc).forEach(function (mark) {
+        var id = mark.getAttribute('data-annot-id');
+        if (!noteMarks.has(id)) noteMarks.set(id, []);
+        noteMarks.get(id).push(mark);
+      });
       (anns || []).forEach(function (a) {
         if (!a || !a.type || a.type !== 'note') return;
-        var marks = SF.$$('mark.annot[data-annot-id="' + a.id + '"]', doc);
+        var marks = noteMarks.get(String(a.id)) || [];
         marks.forEach(function (mark) {
           var anchors = SF.$$('a[href]', mark);
           var parentLink = mark.closest ? mark.closest('a[href]') : null;
@@ -1088,11 +1067,14 @@ window.SF.nodegraph = (function () {
         });
       });
       /* 划词工具条直接生成的普通链接（不在笔记 mark 内）。 */
-      SF.$$('a[href]', doc).forEach(function (link) {
+      // Document order gives the same containing/preceding heading in a single pass.
+      var heading = null;
+      SF.$$('h1,h2,h3,h4,h5,h6,a[href]', doc).forEach(function (link) {
+        if (link.tagName !== 'A' && link.localName !== 'a') { heading = link; return; }
         if (link.closest && link.closest('mark.annot')) return;
         var target = resolveHref(link.getAttribute('href'));
         if (!target) return;
-        var from = nearestHeadingForLink(link, doc);
+        var from = nearestHeadingForLink(heading);
         if (!from) return;
         var to = target;
         if (target.kind === 'xref') {
@@ -1335,17 +1317,14 @@ window.SF.nodegraph = (function () {
         if (typeof n.promoted !== 'boolean') n.promoted = false;
       });
       /* 网址节点挂在第一个指向它的节点下面。 */
+      var inbound = new Map();
+      edges.forEach(function (e) {
+        if (e.shared || !e.to || !e.to.id || e.from === e.to.id || inbound.has(e.to.id)) return;
+        inbound.set(e.to.id, e);
+      });
       nodes.forEach(function (n) {
-        if (n.id === rootId) return;
-        if (n.type !== 'url') return;
-        var incoming = null;
-        for (var i = 0; i < edges.length; i++) {
-          var e = edges[i];
-          /* 跨文档连接只负责“画出来”，不能拿它当树层级，否则会额外生成
-             一条重复的 root→占位节点树边。 */
-          if (e.shared) continue;
-          if (e.to && e.to.id === n.id && e.from !== n.id) { incoming = e; break; }
-        }
+        if (n.id === rootId || n.type !== 'url') return;
+        var incoming = inbound.get(n.id);
         n.parentId = incoming && nodeById(incoming.from) ? incoming.from : rootId;
         if (n.parentId === n.id) n.parentId = rootId;
         n.promoted = false;
@@ -1377,12 +1356,13 @@ window.SF.nodegraph = (function () {
     }
     function addTreeEdges() {
       buildChildren();
+      edges.forEach(function (e) {
+        var child = !e.tree && e.auto && e.to && nodeById(e.to.id);
+        if (child && child.id !== rootId && child.parentId === e.from && nodeById(e.from)) e.treeDuplicate = true;
+      });
       nodes.forEach(function (n) {
         if (n.id === rootId || !n.parentId) return;
         if (!nodeById(n.parentId)) return;
-        edges.forEach(function (e) {
-          if (!e.tree && e.auto && e.from === n.parentId && e.to && e.to.id === n.id) e.treeDuplicate = true;
-        });
         edges.push({ id: 'tree:' + n.id, from: n.parentId, to: { kind: 'node', id: n.id }, tree: true, active: false, promoted: !!n.promoted });
       });
     }
@@ -1461,6 +1441,13 @@ window.SF.nodegraph = (function () {
       stopInitialSettle(false);
       stopField(false);
       nodes = []; nodeMap = Object.create(null); edges = [];
+      edgeKeys.clear();
+      documentNodes.clear();
+      knownDocuments.clear();
+      (docsCache || []).forEach(function (d) { knownDocuments.add(docIdentity(d.path)); });
+      if (workspaceGraph && workspaceGraph.docs) Object.keys(workspaceGraph.docs).forEach(function (key) {
+        knownDocuments.add(docIdentity(key));
+      });
       focusKey = '';
       docPath = options.getCurrentPath() || '';
       buildContentNodes();
@@ -7282,16 +7269,21 @@ window.SF.nodegraph = (function () {
     }
     function addFileNodes(paths) {
       var added = [];
+      if (!Array.isArray(sidecar.files)) sidecar.files = [];
+      var files = new Set(sidecar.files);
+      var known = new Set((docsCache || []).map(function (d) { return docIdentity(d.path); }));
       (paths || []).forEach(function (path) {
         path = filePath(path);
         if (!path) return;
-        if (!Array.isArray(sidecar.files)) sidecar.files = [];
-        if (sidecar.files.indexOf(path) < 0) {
+        if (!files.has(path)) {
+          files.add(path);
           sidecar.files.push(path);
           added.push(path);
           if (workspaceGraph && /\.(md|markdown)$/i.test(path)) {
             graphAddDoc(workspaceGraph, path);
-            if (docsCache && !docsCache.some(function (d) { return sameDocPath(d.path, path); })) {
+            var key = docIdentity(path);
+            if (docsCache && !known.has(key)) {
+              known.add(key);
               docsCache.push({ path: path, title: basename(path) });
             }
           }

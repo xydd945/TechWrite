@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {JSDOM} = require('jsdom');
+
+async function main() {
+  const dom=new JSDOM('<!doctype html><body></body>',{url:'https://local.test/',runScripts:'outside-only'});
+  const w=dom.window;
+  try {
+    for (const script of ['vendor/marked.min','vendor/editor/purify.min','js/core','js/links','js/markdown','js/preview-collapse','js/preview-index']) {
+      w.eval(fs.readFileSync(path.join(__dirname,'..','ui',script+'.js'),'utf8'));
+    }
+    const {markdown,previewIndex,previewCollapse}=w.SF;
+    async function full(text) {
+      const root=await markdown.renderRoot(text);
+      previewCollapse.enhance(root,{keyPrefix:'test.md'});
+      return root;
+    }
+    let md='# Design\n\n## Port A\n\n码 A\n\n|Port|Width|\n|---|---|\n|R|16|\n\n## Port B\n\n~~~sv\nlogic b;\n~~~\n\nEnd\n';
+    let root=await full(md);
+    previewIndex.index(root,md,{key:'test',native:false});
+    const opts={key:'test',stale:()=>false,patch:(body,rendered)=>body.replaceChildren(...rendered.childNodes)};
+    const table=root.querySelector('table');
+    const code=root.querySelector('pre');
+    const normalize=r=>r.innerHTML.replace(/>\s+</g,'><').trim();
+    for (const [before,next] of [['码 A','**多字节字符** 😀'],['16','32'],['logic b;','logic [7:0] b;'],['End','End\n\nAnother paragraph.']]) {
+      const changed=md.replace(before,next);
+      assert.ok(await previewIndex.update(root,changed,opts),'incremental '+before);
+      assert.equal(normalize(root),normalize(await full(changed)),'full render agreement');
+      if (before==='码 A') assert.equal(root.querySelector('pre'),code,'other leaf was reused');
+      if (before==='16') assert.notEqual(root.querySelector('table'),table);
+      md=changed;
+    }
+    assert.equal(previewIndex.stats().patched,4);
+    for (const change of [
+      md.replace('Port A','changed heading'),
+      md.replace('32','\n## Extra\n'),
+      md.replace('~~~sv','~~~mermaid'),
+      md.replace('~~~sv',''),
+      md.replace('\n\n## Port B','## Port B'),
+      md+'[ref]: ./dest.md\n',
+      md+'\nFootnote[^b]\n',
+      md+'\nTitle\n---\n'
+    ]) {
+      assert.equal(await previewIndex.update(root,change,opts),false,'recompute cross-section semantics');
+    }
+    assert.equal(await previewIndex.update(root,md+'next',{...opts,stale:()=>true}),false);
+    assert.equal(await previewIndex.update(root,md+'next',{...opts,key:'different doc'}),false);
+    assert.equal(normalize(root),normalize(await full(md)));
+    // Attributes used by trusted renderers remain intact while active markup is excluded.
+    const markup='<p style="text-align:center" onclick="return false">本文 <strong>强调</strong></p>\n\n<script>0</script>\n\n<iframe></iframe>\n';
+    const verify=r=>{
+      assert.ok(r.querySelector('strong'));
+      assert.ok(r.querySelector('p').getAttribute('style').includes('text-align'));
+      assert.equal(r.querySelector('script,iframe,[onclick]'),null);
+    };
+    verify(await markdown.renderRoot(markup));
+    w.SF.api={available:true,renderMarkdown:async()=>markup};
+    const native=await markdown.renderRoot('native',{native:true});
+    assert.equal(native.nativeMarkdown,true);
+    verify(native);
+    console.log('PASS preview index, equivalent markup, stale work, safe native and browser parsing');
+  } finally {w.close();}
+}
+main().catch(e=>{console.error(e.stack);process.exitCode=1;});

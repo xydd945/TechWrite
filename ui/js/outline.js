@@ -221,6 +221,31 @@ window.SF.outline = (function () {
     return renderNodes(buildTree(collectRoot(root)), { anchors: !!anchors });
   }
 
+  // Intrinsic heights change as offscreen blocks enter layout. Query only log2(n)
+  // actual headings. Hidden descendants share the outer collapsed heading's position.
+  function visibleHeading(el) {
+    var hidden = el.closest && el.closest('.sf-collapsed > .sf-collapse-body');
+    while (hidden) {
+      el = hidden.parentElement.firstElementChild;
+      hidden = el.closest('.sf-collapsed > .sf-collapse-body');
+    }
+    return el;
+  }
+  function headingAt(list, viewportY, max) {
+    var lo=0,hi=max == null ? list.length : Math.min(list.length,max);
+    var match = null;
+    while (lo < hi) {
+      var mid=(lo+hi)>>>1;
+      var node=visibleHeading(list[mid].el || list[mid]);
+      if (node.getBoundingClientRect().top<=viewportY) { lo=mid+1; match=node; }
+      else hi=mid;
+    }
+    if (!match) return -1;
+    if (match === (list[lo-1].el || list[lo-1])) return lo-1;
+    for (var i=lo-2;i>=0;i--) if (match === (list[i].el || list[i])) return i;
+    return -1;
+  }
+
   function create(options) {
     var nav = options.nav;
     var emptyEl = options.emptyEl;
@@ -472,6 +497,11 @@ window.SF.outline = (function () {
       /* 过滤激活期间暂停自动高亮/滚动同步，避免滚动时强行展开被过滤的节点。 */
       if (needleOf()) return;
       if (mode !== 'root' || !headings.length) return;
+      if (headings.length >= 64) {
+        var active = headingAt(headings,outlineScrollTop() + getOffsetTop() - outlineOriginY());
+        if (active >= 0) setActive(headings[active].index);
+        return;
+      }
       if (!positions || positions.length !== headings.length) computePositions();
       var target = outlineScrollTop() + getOffsetTop();
       var lo = 0, hi = positions.length - 1, found = -1;
@@ -540,6 +570,7 @@ window.SF.outline = (function () {
   }
 
   return {
+    headingAt: headingAt,
     collectRoot: collectRoot,
     collectMarkdown: collectMarkdown,
     buildTree: buildTree,

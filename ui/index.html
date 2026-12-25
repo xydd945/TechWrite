@@ -2462,12 +2462,14 @@
 <input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
 
+<script src="vendor/editor/purify.min.js"></script>
 <script src="vendor/marked.min.js"></script>
 <script src="vendor/turndown.js"></script>
 <script src="vendor/turndown-plugin-gfm.js"></script>
 <script src="vendor/katex.min.js"></script>
 <script type="application/json" id="dw-libraries">
 {
+  "source": ["vendor/editor/source.js"],
   "cite": [
     "vendor/citeproc.js"
   ],
@@ -2509,6 +2511,7 @@
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
 <script src="js/local-drafts.js"></script>
+<script src="js/source-editor.js"></script>
 <script src="js/panel-bg.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/collab.js"></script>
@@ -2543,6 +2546,7 @@
 <script src="js/undo-policy.js"></script>
 <script src="js/heading-number.js"></script>
 <script src="js/preview-collapse.js"></script>
+<script src="js/preview-index.js"></script>
 <script src="js/viewer-persist.js"></script>
 <script src="js/decimal-error.js"></script>
 <script src="js/pdfmupdf.js"></script>
