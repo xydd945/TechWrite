@@ -12,7 +12,7 @@
 | `curl: (35) schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS` | 受限令牌下 Windows schannel 取不到凭证 | 不要用 `curl.exe` 调 API 上传；改用 Node `fetch` + `FormData`/`Blob` |
 | 上传附件 `HTTP 400 {"message":"验证失败：文件大小已超出仓库附件配额：1 GB"}` | Gitee 仓库附件总额 1 GB 已满（每个版本的 setup≈36 MB + portable≈42 MB） | 只轮转**最老版本的便携包**（安装版与 SHA256SUMS 保留，旧包仍可从 GitHub 下载）；附件 `id` 只能从 `GET /releases/{id}/attach_files` 拿，release 详情接口不给。v1.32.0 实测删 v1.28.0/v1.28.1 便携包（204，释放 ~59.2 MiB）后重传 201 |
 | `git status` 假报 `[ahead N]`，但远端已是最新 | 用完整 URL 推送不会更新本地 remote-tracking ref | `git update-ref refs/remotes/origin/main <远端 sha>`（sha 用 `git ls-remote` 核） |
-| `npx @tauri-apps/cli@2 build` 报 `Could not create ... sh.exe`（Windows） | MinGit 的 sh 在受限环境不稳定 | 该场景改用仓库内已装好的工具链或直接用 `cargo build --release` + 手工 makensis；本流程已在 v1.32.0 实测通过 |
+| `npx @tauri-apps/cli@2 build` 报 `Could not create ... sh.exe`（Windows） | MinGit 的 sh 在受限环境不稳定 | 在仓库根目录运行 `cargo build --release --manifest-path src-tauri/Cargo.toml`，再用 `powershell -ExecutionPolicy Bypass -File tools\build-inno.ps1` 生成三卡片安装包 |
 
 ## 汇报证据模板
 

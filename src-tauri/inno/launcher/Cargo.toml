@@ -1,0 +1,25 @@
+[package]
+name = "digwriter-setup"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+dirs = "6"
+rfd = { version = "0.17", default-features = false }
+serde_json = "1"
+tao = { version = "0.37", default-features = false, features = ["rwh_06"] }
+uuid = { version = "1", features = ["v4"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_System_LibraryLoader", "Win32_Graphics_Gdi",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.55"
+wry = { version = "0.57", default-features = false, features = ["os-webview"] }
+
+[build-dependencies]
+tauri-winres = "0.3"
+
+[profile.release]
+strip = true
+opt-level = "s"

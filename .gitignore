@@ -1,5 +1,6 @@
 # 构建产物与本地数据
 src-tauri/target/
+src-tauri/inno/launcher/target/
 src-tauri/gen/
 webview-data/
 .edge-profile/

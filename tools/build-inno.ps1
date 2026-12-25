@@ -1,9 +1,9 @@
 <#
-  Build the DigWriter installer with Inno Setup 7 (ISCC).
+  Build the DigWriter WebView2 wizard with an embedded Inno Setup 7 engine.
   Usage:
     tools\build-inno.ps1            # production build (lzma2) -> dist\DigWriter_<ver>_x64-setup.exe
     tools\build-inno.ps1 -Fast      # fast test build (zip) -> .tmp-build\DigWriter_<ver>_x64-setup.exe
-  Requires: src-tauri\target\release\dig-writer.exe + src-tauri\resources\* already built.
+  Requires: the release app, its resources, Rust/MSVC and Inno Setup.
 #>
 param(
   [switch]$Fast,
@@ -21,6 +21,9 @@ if (-not $OutputDir) {
   if ($Fast) { $OutputDir = Join-Path $root '.tmp-build' } else { $OutputDir = Join-Path $root 'dist' }
 }
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
+$launcher = Join-Path $root 'src-tauri\inno\launcher'
+$staging = Join-Path $launcher 'target\package'
+New-Item -ItemType Directory -Force $staging | Out-Null
 
 # Version check: the ISS version must match Cargo.toml so the asset name matches the app version.
 $cargo = Get-Content (Join-Path $root 'src-tauri\Cargo.toml') -Raw -Encoding UTF8
@@ -31,7 +34,7 @@ if ($cargoVer -ne $issVer) { throw "Version mismatch: Cargo.toml=$cargoVer, DigW
 
 $exe = Join-Path $SourceRoot 'dig-writer.exe'
 if (-not (Test-Path $exe)) { throw "Release binary not found: $exe (run tauri build first)" }
-foreach ($res in @('resources\digwriter-server', 'resources\billion-context', 'resources\ai-tools')) {
+foreach ($res in @('resources\digwriter-server', 'resources\billion-context', 'resources\ai-tools', 'resources\xserver', 'resources\xorg')) {
   if (-not (Test-Path (Join-Path $root ("src-tauri\" + $res)))) { throw "Missing resource folder: src-tauri\$res" }
 }
 
@@ -50,7 +53,8 @@ if (-not $IsccPath) { throw 'ISCC.exe (Inno Setup 7) not found. Install Inno Set
 
 $isccArgs = @(
   "/DSourceRoot=$SourceRoot",
-  "/DOutputDir=$OutputDir"
+  "/DOutputDir=$staging"
+  "/Q"
 )
 if ($Fast) { $isccArgs += '/DFAST_TEST=1' }
 $isccArgs += $iss
@@ -60,6 +64,24 @@ Write-Host "Version: $cargoVer$(if ($Fast) { ' (fast)' })"
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
 $out = Join-Path $OutputDir ("DigWriter_{0}_x64-setup.exe" -f $cargoVer)
+$previousEngine = $env:DIGWRITER_ENGINE
+try {
+  # No engine or installation actions in the small desktop preview.
+  $env:DIGWRITER_ENGINE = $null
+  & cargo build --release --locked --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir (Join-Path $launcher 'target')
+  if ($LASTEXITCODE -ne 0) { throw "Preview build failed with exit code $LASTEXITCODE" }
+  Copy-Item -LiteralPath (Join-Path $launcher 'target\release\digwriter-setup.exe') -Destination (Join-Path $staging 'DigWriter-Preview.exe') -Force
+  $env:DIGWRITER_ENGINE = Join-Path $staging 'engine.exe'
+  & cargo build --release --locked --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir (Join-Path $launcher 'target')
+  if ($LASTEXITCODE -ne 0) { throw "Wizard build failed with exit code $LASTEXITCODE" }
+  $built = Join-Path $launcher 'target\release\digwriter-setup.exe'
+  & (Join-Path $PSScriptRoot 'check-installer.ps1') -Path $built -Version $cargoVer
+  Copy-Item -LiteralPath $built -Destination $out -Force
+  Write-Host "Desktop preview: $staging\DigWriter-Preview.exe"
+  Write-Host "Browser preview: $staging\preview.html"
+} finally {
+  $env:DIGWRITER_ENGINE = $previousEngine
+}
 if (-not (Test-Path $out)) { throw "Expected installer not produced: $out" }
 $size = (Get-Item $out).Length
 Write-Host ("Built: {0} ({1:N0} bytes, {2:N2} MB)" -f $out, $size, ($size / 1MB))

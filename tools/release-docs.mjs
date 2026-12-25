@@ -35,9 +35,14 @@ const GITEE_TAG = (v) => `https://gitee.com/wymvelyaten/tech-writer/releases/tag
 const GH_ASSET = (v) => `https://github.com/xydd945/TechWrite/releases/download/v${v}/`;
 const GITEE_ASSET = (v) => `https://gitee.com/wymvelyaten/tech-writer/releases/download/v${v}/`;
 
+const INSTALLER_NOTES = [
+  '三卡片安装向导使用与 DigWriter 相同的 WebView2 运行环境。构建安装版需要 Rust/MSVC 和 Inno Setup 7（`ISCC.exe`）。',
+  '检测到现有安装时，可在第一张卡片更新、重新安装或打开已有版本的卸载程序。卸载需要单独确认。',
+  '升级时会检查旧 NSIS 安装记录。若旧版无法自动卸载，请先在 Windows 应用设置中卸载旧版再重试。',
+];
 const DEFAULT_KNOWN_ISSUES = [
   '便携版包含 `dig-writer.exe`、`README.md`、`icon.ico` 与 `resources/{ai-tools,billion-context,digwriter-server}`（不打包 X11 相关 `xserver/xorg`；需要 ZiroEDA / X11 时使用安装版），解压即用；不写注册表、不装服务。',
-  '安装器需要 Inno Setup 7（`ISCC.exe`）重新编译；旧 NSIS 模板 `src-tauri/nsis/installer.nsi` 仅作历史参考保留。',
+  ...INSTALLER_NOTES,
   '主程序在非 Windows 平台未做发布验证；Linux 仅交叉编译远程服务 `digwriter-server`。',
 ];
 
@@ -106,7 +111,7 @@ function releaseDocText(m, knownIssues, pub) {
   lines.push('', '## 5. 产物清单（实测）', '');
   lines.push(`**状态：已构建**（${m.date}，北京时间）。下表数值来自本次构建产物的 \`Get-FileHash -Algorithm SHA256\` 与 \`Get-Item\` 实测输出。`, '');
   lines.push('| 产物 | 文件名 | 体积（字节） | SHA256 |', '| --- | --- | --- | --- |');
-  lines.push(`| 安装版（Inno Setup 7） | \`${a.installer.fileName}\` | ${fmt(a.installer.sizeBytes)} | \`${a.installer.sha256}\` |`);
+  lines.push(`| 安装版（三卡片向导） | \`${a.installer.fileName}\` | ${fmt(a.installer.sizeBytes)} | \`${a.installer.sha256}\` |`);
   lines.push(`| 便携版（zip） | \`${a.portable.fileName}\` | ${fmt(a.portable.sizeBytes)} | \`${a.portable.sha256}\` |`);
   lines.push(`| 独立可执行文件 | \`${a.binary.fileName}\` | ${fmt(a.binary.sizeBytes)} | \`${a.binary.sha256}\` |`);
   lines.push(`| 校验清单 | \`dist/${a.checksums.fileName}\` | ${fmt(a.checksums.sizeBytes)} | \`${a.checksums.sha256}\`（3 行 \`sha256  name  size\`，UTF-8 BOM、CRLF） |`);
@@ -162,7 +167,7 @@ function siteRelease(m, knownIssues) {
     giteeNote: '待发布回填',
   });
   const assets = [
-    asset('installer', a.installer, '安装版（Inno Setup 7 安装器）', '已构建', `Inno Setup 7（lzma2）产出（FileVersion / ProductVersion ${v}）。`),
+    asset('installer', a.installer, '安装版（三卡片向导）', '已构建', `Rust/WebView2 向导内嵌 Inno Setup 7 引擎（FileVersion / ProductVersion ${v}）。`),
     asset('portable', a.portable, '便携版（zip 压缩包）', '已构建', '内含 dig-writer.exe、README.md、icon.ico 与 resources/billion-context、resources/ai-tools、resources/digwriter-server（沿用既有口径，不打包 X11 相关 xserver/xorg；Compress-Archive Optimal）。'),
     asset('checksums', a.checksums, '校验值文件（SHA256SUMS）', '已生成', '3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。'),
   ];
@@ -262,7 +267,13 @@ if (cmd === 'readme') {
       const old = JSON.parse(readText('site/releases.json'));
       const oldRel = old.releases && old.releases[0];
       if (oldRel && Array.isArray(oldRel.knownIssues) && oldRel.knownIssues.length) {
-        knownIssues = oldRel.knownIssues.map((x) => String(x).split('v' + m.oldVersion).join('v' + m.version));
+        // Refresh the installer and migration notes inherited from older releases.
+        knownIssues = oldRel.knownIssues
+          .map((x) => String(x).split('v' + m.oldVersion).join('v' + m.version))
+          .filter((x) => !/旧 NSIS 模板|从新安装器管理页|^旧版本 NSIS 安装|Botva2/i.test(x));
+        for (const note of INSTALLER_NOTES) {
+          if (!knownIssues.includes(note)) knownIssues.push(note);
+        }
         const last = `发行版仅保留当前 v${m.version}；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。`;
         if (!knownIssues.some((x) => x.includes('发行版仅保留当前'))) knownIssues.push(last);
         else knownIssues = knownIssues.map((x) => x.replace(/发行版仅保留当前 v\d+\.\d+\.\d+.*$/, `发行版仅保留当前 v${m.version}；旧版本文档保留在 CHANGELOG.md 与 docs/reports/ 历史中。`));

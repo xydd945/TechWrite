@@ -1,11 +1,11 @@
 ---
 name: techwriter-release-publish
-description: 一键发布 DigWriter / TechWrite（Tauri v2 + Inno Setup 7，Windows）：运行 tools/release.ps1 自动完成版本号 +1、版本点同步、回归测试、构建 exe 与 Inno 安装器、便携 zip、实测 SHA256、发布说明/CHANGELOG/README/站点数据回填、GitHub + Gitee 双平台 Release 与旧版本收敛。用户说「发布 / 发版 / 出个版本 / 重新发布 / 把发布做成脚本」时先用本技能。
+description: 一键发布 DigWriter / TechWrite（Tauri v2 + Rust/WebView2 三卡片向导，Windows）：运行 tools/release.ps1 自动完成版本号 +1、版本点同步、回归测试、构建 exe 与三卡片安装包、便携 zip、实测 SHA256、发布说明/CHANGELOG/README/站点数据回填、GitHub + Gitee 双平台 Release 与旧版本收敛。用户说「发布 / 发版 / 出个版本 / 重新发布 / 把发布做成脚本」时先用本技能。
 ---
 
 # DigWriter 一键发布流程（v2.5.0 起）
 
-仓库：`xydd945/TechWrite`（GitHub）与 `wymvelyaten/tech-writer`（Gitee）。产品名 **DigWriter**，主程序 `dig-writer.exe`，安装器 **Inno Setup 7 + Botva2**（不再是 NSIS）。
+仓库：`xydd945/TechWrite`（GitHub）与 `wymvelyaten/tech-writer`（Gitee）。产品名 **DigWriter**，主程序 `dig-writer.exe`，Windows 安装版由 **Rust/WebView2 三卡片向导**内嵌 Inno Setup 7 安装引擎。参见[安装向导与验证记录](../reports/2026-12-26-安装向导.md)。
 
 ## 0 铁律
 
@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 | `-NotesFile <path>` | 用指定的 JSON 发布说明文件 |
 | `-SkipPublish` | 只做测试/构建/打包/文档/站点数据并生成待发布资料，不提交、不推送、不发 Release |
 | `-Resume` | 续跑：版本须与当前 `Cargo.toml` 一致，复用已构建产物与 `tools\release-notes.json`（修复中途失败后用） |
-| `-SkipTests` / `-SkipBuild` / `-SkipInno` | 跳过对应步骤（仅在确已做完时用） |
+| `-SkipTests` / `-SkipBuild` / `-SkipInno` | 按需复用结果。`-SkipInno` 和 `-Resume` 均校验安装包的内部名称与文件版本。 |
 | `-NoPruneOld` | 不清理旧版本 Release / 标签（默认清理，两平台只保留当前版本） |
 | `-TokenFile <path>` | 指定 Gitee 令牌文件（默认环境变量或 `..\ai-info\仓库信息.txt`） |
 
@@ -45,9 +45,9 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 脚本 `tools/release.ps1`（主控）+ `tools/release-docs.mjs`（Node，文档/站点回填）+ `tools/gitee-release.mjs`（Node fetch，Gitee API v5）。
 
 - **0 解析**：读 `src-tauri/Cargo.toml` 版本；默认 minor+1，自动跳过已有 tag/远端 tag；解析 `tools/release-notes.json`。
-- **1 版本点**：同步 7 处——`src-tauri/Cargo.toml`、`Cargo.lock`（`name = "dig-writer"` 块）、`src-tauri/tauri.conf.json`（version）、`src-tauri/inno/DigWriter.iss`（`#define MyAppVersion`）、`tools/gen-inno-art.py`（默认 VERSION）、`ui/js/app.js`（`appVersionLabel`）、`ui/index.html`（两处 `vX.Y.Z`）；然后 `python tools\gen-inno-art.py <ver>` 重新生成安装器美术素材；调 `release-docs.mjs readme` 预更新 README。
-- **2 回归**：`node --check` 四个核心文件 + 运行 `tools/test-*.js` 全部 Node 回归（当前 64 个）。
-- **3 构建**：清空 `dist/` → `npx --yes @tauri-apps/cli@2 build`（`bundle.active=false`，只出 `src-tauri/release/dig-writer.exe`）→ `tools\build-inno.ps1` 调 Inno Setup 7 产出 `dist/DigWriter_<ver>_x64-setup.exe`。
+- **1 版本同步**　更新 `src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json`、`src-tauri/inno/DigWriter.iss` 的 `MyAppVersion`、`ui/js/app.js` 和 `ui/index.html`。`launcher/build.rs` 从 `MyAppVersion` 读取产品版本。运行 `python tools/gen-digwriter-art.py` 生成品牌资源，再由 `release-docs.mjs readme` 更新 README。
+- **2 回归**　执行核心 JS 语法检查、`tools/test-*.js` 和安装向导的 `cargo test --release --locked`。
+- **3 构建**　`npx --yes @tauri-apps/cli@2 build` 生成 `src-tauri/target/release/dig-writer.exe`，`tools/build-inno.ps1` 将引擎嵌入向导。`dist/DigWriter_<ver>_x64-setup.exe` 是唯一安装版附件。`tools/check-installer.ps1` 检查内部名称 `DigWriter.CardSetup` 和版本，避免误发单独的引擎、预览程序或旧包。
 - **4 便携包**：`dist/DigWriter_<ver>_x64-portable.zip`（`dig-writer.exe` + `README.md` + `src-tauri/icons/icon.ico` + `resources/{billion-context,ai-tools,digwriter-server}`，`Compress-Archive Optimal`）；实测体积/SHA256，30 秒内完成；写 `dist/SHA256SUMS-v<ver>.txt`（3 行：`大写SHA256  文件名  size`，UTF-8 BOM、CRLF）。
 - **5 文档/站点**：生成 `manifest.json` → `release-docs.mjs apply` 写 `docs/reports/<日期>-<ver>-发布说明.md`（§1 主题、§2 交付内容、§3 验证记录、§4 兼容与限制、§5 产物实测、§6 待回填发布记录）、prepend CHANGELOG、更新 README 下载节+当前版本段、更新 `site/releases.json`、`site/index.html` 内嵌 `releases-inline`、`site/check-data.js`（CURRENT / EXPECTED_ASSETS / 日期）；`dist/RELEASE_NOTES_v<ver>.md` 副本；`node site/check-data.js` 17 项必须全过。
 - **6 首次提交**：显式 `git add`（代码+测试+配置+文档+站点+工具，不含 `dist`）→ `git commit feat(release): DigWriter <ver> 版本发布(<Title>)` → 轻量 tag `v<ver>`（`-SkipPublish` 到此为止）。
@@ -77,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 | cargo 链接 D8050 / exe 启动写 `%TEMP%` 被拒 | 目录完整性 Low → 用 `diagnose-windows-integrity-level` 技能把工作区目录修到 Medium（IL=8192） |
 | `git push` 后仍显示 ahead | `git update-ref refs/remotes/origin/main <sha>` 或直接以 `git ls-remote` 为准 |
 | GitHub 443 不通 | 用 SSH remote（本机 `origin` 已是 `git@github.com:xydd945/TechWrite.git`；Gitee `gitee` 为 SSH） |
-| 需要英文/旧版参考 | `docs/skills/techwriter-release-publish/references/troubleshooting.md`（旧 NSIS 时代的网络坑仍可参考） |
+| 需要英文/旧版参考 | `docs/skills/techwriter-release-publish/references/troubleshooting.md` |
 
 ## 5 发布后验收（逐条要命令输出）
 
@@ -92,7 +92,7 @@ node site/check-data.js
 
 - GitHub release 资产 3 个 `state=uploaded`，`size` 与 `digest` 与本地实测一致；Gitee 附件 3 个 id/大小一致。
 - 两平台只保留当前 Release 与 tag（`git ls-remote --tags origin/gitee refs/tags/v*` 均只剩当前版本）。
-- 版本点：`Cargo.toml`、`tauri.conf.json`、`appVersionLabel`、`ui/index.html`、Inno `MyAppVersion`、`gen-inno-art.py`、README/CHANGELOG/发布说明、`site/*` 与 `check-data.js` 一致。
+- 版本点：`Cargo.toml`、`tauri.conf.json`、`appVersionLabel`、`ui/index.html`、`MyAppVersion`、安装包文件版本、README/CHANGELOG/发布说明、`site/*` 与 `check-data.js` 一致。
 - 工作区干净（`git status --short` 为空或只剩他人明确未提交改动）；无 `.tmp-release-run.log`、`.tmp-build` 等残留。
 
 ## 6 安装到 DSH profile

@@ -6,15 +6,17 @@
 
 | 脚本 | 用途 |
 | --- | --- |
-| `build-inno.ps1` | 用 Inno Setup 7（ISCC）编译 `src-tauri/inno/DigWriter.iss`；默认 lzma2 正式版输出 `dist/DigWriter_<版本>_x64-setup.exe`，`-Fast` 输出 zip 压缩版到 `.tmp-build/`（快速验证）。自动校验 `Cargo.toml` 与 `DigWriter.iss` 版本号一致 |
-| `gen-inno-art.py` | 生成安装器扁平皮肤素材（`src-tauri/inno/assets/`：4 张 1200×800 背景、按钮/复选/单选 8 态切片、64 张 32 位无数字 LED 进度灯 `led_0`–`led_31` 各 on/off） |
-| `gen-digwriter-art.py` | 生成品牌图标与新图标预览（`src-tauri/icons/icon*.png/ico`、旧安装器位图） |
-| `gen-installer-art.py` / `gen-installer-art-office.py` | 历史 NSIS 安装器素材生成脚本（已由 Inno 皮肤取代，仅存档） |
+| `build-inno.ps1` | ISCC 编译 Inno Setup 7 引擎，Cargo 将其与三卡片界面打包成 `dist/DigWriter_<版本>_x64-setup.exe`。用 `-Fast` 生成快速测试包，或用 `-OutputDir` 指定输出目录。`src-tauri/inno/launcher/target/package/` 下的 `DigWriter-Preview.exe` 可预览桌面悬浮效果，`preview.html` 可预览浏览器内动效。两者都不含安装引擎。 |
+| `check-installer.ps1` | 校验 Windows 文件版本和安装器内部名称。默认构建、发布续跑与复用安装包时均检查，防止将预览程序、独立引擎或旧版向导当作安装包。 |
+| `gen-digwriter-art.py` | 用同一组轮廓生成 `ui/assets/digwriter.svg`、PNG 和多尺寸 ICO。修改品牌资源后重新构建主程序及安装包。 |
+
+向导维护、静默部署和回归步骤见[安装向导变更与验证记录](../docs/reports/2026-12-26-安装向导.md)。
 
 ## 测试脚本
 
 | 脚本 | 覆盖内容 | 用例数 |
 | --- | --- | --- |
+| `test-installer.js` | 三卡片切换、进度、错误回退、减少动态效果、预览隔离与窗口裁剪消息 | 3 组 |
 | `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表、标题编号、锚点与折叠包裹剥离 | 38 |
 | `test-collab-merge.js` | 协作标注合并：并集、删除优先、`updatedAt` 冲突、写前合并 | 5 |
 | `test-circuit-examples.js` | 电路示例清单、文件存在性、元素类分块齐全性 | 12 |

@@ -3074,7 +3074,6 @@ body.window-resizing *{transition:none!important;animation:none!important}
 #btn-settings-gear:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tb-logo{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
   width:24px;height:24px;margin:0 2px 0 0;color:var(--accent)}
-.tb-logo svg{width:15px;height:15px;fill:currentColor}
 .tb-spacer{flex:1;align-self:stretch;min-width:8px}
 .tb-winctl{display:flex;align-items:stretch;align-self:stretch;flex:0 0 auto;margin-left:2px}
 .wc-btn{width:44px;padding:0;border:0;background:transparent;color:var(--ink-soft);

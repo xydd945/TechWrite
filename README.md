@@ -34,11 +34,17 @@
 - **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.12.0>
 - **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.12.0>
 - 发布资产：
-  - `DigWriter_2.12.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
+  - `DigWriter_2.12.0_x64-setup.exe` 为 Windows 安装版。双击运行，已安装时可更新、重新安装或卸载 DigWriter。
   - `DigWriter_2.12.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
   - `SHA256SUMS-v2.12.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
 - 本轮变更与实测校验值见 [v2.12.0 发布说明](docs/reports/2026-12-25-2.12.0-发布说明.md)
 - 发行版仅保留当前 v2.12.0
+
+### 从源码构建的 Windows 安装向导
+
+双击安装包后，三张卡片直接悬浮在桌面上。第一张卡片可选择目录、设置桌面快捷方式，检测到已安装版本时还可更新、重新安装或打开卸载程序。第二张卡片显示实际安装进度。第三张卡片可启动 DigWriter 或结束安装。
+
+波纹背景和窗口按钮都在卡片内。拖动卡片顶部可以移动向导。每一步完成后，当前卡片翻到最后，开启系统的“减少动态效果”后直接切换。详见[安装向导变更与验证记录](docs/reports/2026-12-26-安装向导.md)。
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -471,15 +477,21 @@ flowchart LR
 ```powershell
 # 静态回归（jsdom 需要 26；node modules 在 tools 或 .tmp-build/qa/node_modules）
 node --check ui/js/app.js
-node tools/run-static-regression.ps1 -TimeoutSec 180
+powershell -ExecutionPolicy Bypass -File tools\run-static-regression.ps1 -TimeoutSec 180
 
 # 后端（需要 MSVC 工具链）
 cargo check --manifest-path src-tauri/Cargo.toml
 
-# 安装包（Inno Setup 7 + Botva2 皮肤）
+# 安装包（Rust / WebView2 三卡片向导，内嵌 Inno Setup 7 安装引擎）
+node tools/test-installer.js
+cargo test --release --locked --manifest-path src-tauri/inno/launcher/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 powershell -ExecutionPolicy Bypass -File tools\build-inno.ps1
 ```
+
+默认安装包为 `dist/DigWriter_<版本>_x64-setup.exe`。本地重新构建的文件与同版本线上附件可能有不同的校验值。核验下载文件时请使用对应发布页的校验清单。
+
+运行 `src-tauri/inno/launcher/target/package/DigWriter-Preview.exe` 可直接在桌面上预览悬浮卡片。预览程序不含安装引擎，使用模拟进度。同目录的 `preview.html` 可在浏览器中查看，其透明区域会显示浏览器页面的底色。
 
 需求规格、测试报告与发布说明统一放在 [`docs/reports/`](docs/reports/)；示例工程与文档在 [`docs/example/`](docs/example/)。
 

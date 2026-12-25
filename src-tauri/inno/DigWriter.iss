@@ -1,6 +1,4 @@
-; DigWriter Inno Setup 7 installer script
-; 界面实现参考：https://github.com/Iseason2000/MinecraftInstaller（Botva2 皮肤方案）
-; 由 tools/build-inno.ps1 调用 ISCC 编译；输出到仓库根目录 dist/
+; DigWriter installation engine. tools/build-inno.ps1 embeds this in the WebView2 wizard.
 
 #define MyAppName "DigWriter"
 #define MyAppVersion "2.12.0"
@@ -13,7 +11,7 @@
   #define SourceRoot "..\target\release"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\..\dist"
+  #error Use tools/build-inno.ps1 to embed this engine in the DigWriter installer.
 #endif
 
 [Setup]
@@ -35,15 +33,19 @@ VersionInfoVersion={#MyAppVersion}
 DefaultDirName={localappdata}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-DisableDirPage=yes
+DisableDirPage=no
 DisableReadyMemo=yes
 DisableReadyPage=yes
-DisableWelcomePage=no
+DisableWelcomePage=yes
 AllowNoIcons=yes
 AllowCancelDuringInstall=no
+#ifdef SMOKE_TEST
+UsePreviousAppDir=no
+#else
 UsePreviousAppDir=yes
+#endif
 OutputDir={#OutputDir}
-OutputBaseFilename=DigWriter_{#MyAppVersion}_x64-setup
+OutputBaseFilename=engine
 SetupIconFile=..\icons\icon.ico
 #ifdef FAST_TEST
 Compression=zip
@@ -55,17 +57,26 @@ SolidCompression=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#ifdef SMOKE_TEST
+Uninstallable=no
+CreateUninstallRegKey=no
+UsePreviousTasks=no
+#else
 Uninstallable=yes
+#endif
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallFilesDir={app}
 ShowLanguageDialog=no
+#ifndef SMOKE_TEST
 AppMutex=Local\DigWriter.SingleInstance
 SetupMutex=DigWriterSetup,Global\DigWriterSetup
 CloseApplications=yes
+#else
+CloseApplications=no
+#endif
 RestartApplications=no
 SetupLogging=yes
-; 关闭 Inno 自带向导页的绘制：皮肤页全部由 Code.iss 自绘
 WizardStyle=modern
 WizardSizePercent=100
 
@@ -76,13 +87,12 @@ SetupWindowTitle={#MyAppName} 安装
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Files]
-; 皮肤图片与 Botva2 DLL 先解到临时目录，供 InitializeWizard 使用
-Source: "assets\*"; DestDir: "{tmp}"; Flags: dontcopy solidbreak nocompression; Attribs: hidden system
 ; 主程序与运行资源（布局与既有 NSIS 安装版保持兼容：资源位于安装根目录下）
 Source: "{#SourceRoot}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\resources\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+#ifndef SMOKE_TEST
 [InstallDelete]
 ; 升级/迁移自旧 NSIS 版时清除其残留文件（正常路径先由旧卸载器移除）
 Type: files; Name: "{app}\uninstall.exe"
@@ -93,6 +103,7 @@ Type: filesandordirs; Name: "{app}\techwriter-server"
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; Check: ShouldCreateDesktopShortcut
+#endif
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ai-tools"
@@ -102,5 +113,4 @@ Type: filesandordirs; Name: "{app}\xorg"
 Type: filesandordirs; Name: "{app}\xserver"
 
 [Code]
-#include "include\botva2.iss"
-#include "include\Code.iss"
+#include "include\Engine.iss"

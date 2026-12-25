@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'; base-uri 'none'; form-action 'none'">
+  <title>安装 DigWriter</title>
+  <link rel="stylesheet" href="wizard.css">
+</head>
+<body data-version="dev">
+  <svg width="0" height="0" aria-hidden="true" class="symbols">
+    <defs>
+      <linearGradient id="rear" x1="0" x2="1" y1="0" y2="1">
+        <stop stop-color="#7FFDE3"/><stop offset=".55" stop-color="#20B49D"/><stop offset="1" stop-color="#1E6869"/>
+      </linearGradient>
+      <linearGradient id="glass" x1=".15" x2=".75" y1="0" y2="1">
+        <stop stop-color="#A2FFE8"/><stop offset=".36" stop-color="#5BEBCC" stop-opacity=".94"/>
+        <stop offset="1" stop-color="#2DA99F" stop-opacity=".86"/>
+      </linearGradient>
+      <linearGradient id="paper" x1="0" x2=".3" y1="0" y2="1">
+        <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#96EAE6"/>
+      </linearGradient>
+      <linearGradient id="edge" x1=".1" x2=".6" y1="0" y2="1">
+        <stop stop-color="white"/><stop offset="1" stop-color="#7DF8DB" stop-opacity=".36"/>
+      </linearGradient>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6.5-6.5L20 12l-6.5 6.5"/></symbol>
+      <symbol id="drive" viewBox="0 0 24 24">
+        <path d="m3 13 2.6-8a2 2 0 0 1 2-1.4h8.8a2 2 0 0 1 2 1.4l2.6 8"/>
+        <rect x="2.5" y="12" width="19" height="8" rx="2.5"/><path d="M6 16h.1M10 16h.1"/>
+      </symbol>
+      <symbol id="glints" viewBox="0 0 128 100">
+        <path d="M108 12q0 8 7 8-7 0-7 8 0-8-7-8 7 0 7-8M17 52q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5" fill="#9DFFE4"/>
+        <circle cx="24" cy="26" r="1.6" fill="#67F6D3"/><circle cx="108" cy="72" r="1.7" fill="#86BEDA"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <main>
+    <div class="deck">
+      <section class="card" data-depth="0" aria-labelledby="path-title">
+        <canvas id="waves" aria-hidden="true"></canvas>
+        <header>
+          <img src="../../../ui/assets/digwriter.svg" alt="" width="35" height="35">
+          <strong>DigWriter</strong><span id="version"></span>
+          <div id="controls" hidden>
+            <button id="minimize" aria-label="最小化"><svg viewBox="0 0 16 16"><path d="M2 8h12"/></svg></button>
+            <button id="close" aria-label="关闭"><svg viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></svg></button>
+          </div>
+          <span id="preview" hidden>交互预览</span>
+        </header>
+        <svg class="art folder" viewBox="0 0 128 100" aria-hidden="true">
+          <use href="#glints"/>
+          <g transform="rotate(-7 64 50)">
+            <path d="M29 72V29q0-7 7-7h17q3 0 6 4l4 5h26q7 0 7 7v34q0 7-7 7H36q-7 0-7-7Z" fill="url(#rear)" stroke="url(#edge)"/>
+            <g class="sheets">
+              <rect x="39" y="33" width="51" height="38" rx="4" fill="#8BD6DA" transform="rotate(9 64 52)"/>
+              <rect x="36" y="36" width="53" height="36" rx="4" fill="url(#paper)"/>
+              <path d="M43 41h18" stroke="#71B7B8" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
+            <path d="M29 72l5-21q1-6 8-6h53q8 0 6 8l-5 20q-1 6-8 6H36q-8 0-7-7Z" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.4"/>
+            <path d="M40 72h14" stroke="#E1FFFA" stroke-linecap="round" stroke-width="2.3"/>
+          </g>
+        </svg>
+        <h1 id="path-title" tabindex="-1">选择安装位置</h1>
+        <form id="location" novalidate>
+          <div class="field">
+            <svg aria-hidden="true"><use href="#drive"/></svg>
+            <input id="path" type="text" aria-label="安装路径" spellcheck="false" autocomplete="off" required>
+            <button type="button" id="browse">浏览</button>
+          </div>
+          <div class="options">
+            <label><input type="checkbox" id="desktop">创建桌面快捷方式</label>
+            <button type="button" class="link" id="uninstall" hidden>卸载现有版本</button>
+          </div>
+          <button type="submit" class="primary" id="start"><span>开始安装</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </form>
+        <ol aria-label="安装步骤">
+          <li aria-current="step">安装位置</li><li>安装进度</li><li>安装完成</li>
+        </ol>
+        <div id="notice" role="alert" hidden></div>
+      </section>
+
+      <section class="card" data-depth="1" inert aria-labelledby="progress-title">
+        <svg class="art layers" viewBox="0 0 128 100" aria-hidden="true">
+          <use href="#glints"/>
+          <g stroke="url(#edge)" stroke-width="1.2" stroke-linejoin="round">
+            <path id="plate" d="M32 36q-5-3 0-6l27-14q5-3 10 0l27 14q5 3 0 6L69 50q-5 3-10 0Z" fill="url(#rear)" transform="translate(0 32)"/>
+            <use href="#plate" y="-16" opacity=".96"/>
+            <g class="top-layer">
+              <path d="M32 36q-5-3 0-6l27-14q5-3 10 0l27 14q5 3 0 6L69 50q-5 3-10 0Z" fill="url(#glass)"/>
+              <path d="m53 34 11 6 11-6m-22-6 11 6 11-6" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            </g>
+          </g>
+        </svg>
+        <h1 id="progress-title" tabindex="-1">正在安装 DigWriter</h1>
+        <div id="meter" role="progressbar" aria-label="安装进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <canvas id="signal"></canvas>
+        </div>
+        <div class="reading"><span id="stage" role="status">正在准备安装文件</span><span class="count"><b id="percent">0</b>%</span></div>
+      </section>
+
+      <section class="card" data-depth="2" inert aria-labelledby="done-title">
+        <svg class="art success" viewBox="0 0 128 100" aria-hidden="true">
+          <use href="#glints"/>
+          <circle cx="64" cy="50" r="40" fill="none" stroke="#80FDDD" stroke-opacity=".22"/>
+          <circle cx="64" cy="50" r="32" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.5"/>
+          <path class="tick" d="m49 50 10 10 20-21" pathLength="1" stroke="#103B36" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 id="done-title" tabindex="-1">安装完成</h1>
+        <p id="summary">DigWriter 已准备就绪</p>
+        <p id="destination"></p>
+        <div class="actions">
+          <button id="finish">完成</button>
+          <button class="primary" id="launch">启动 DigWriter<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="wizard.js"></script>
+</body>

@@ -1,13 +1,11 @@
 {
-  "title": "启动提速与 XInput2 支持：X Server 按需启动、AI 助手复用 DSH 登录、原理图元件书签精准定位",
-  "summary": "本版重点解决公司电脑启动慢、任务栏卡顿：应用启动不再拉起 X Server，仅在 Remote-SSH 连接或手动开启 X11 时按需启动；默认改用支持 XInput2 2.0 的随盘 VcXsrv，并优化端口复用扫描（8514ms → 340ms）。同时 AI 助手在未填 API Key 时自动复用本机 DeepSeek Harness 已登录账号（deepseek-flash）；PDF 原理图大尺寸书签贴页边时按位号文本重新居中放大并高亮。",
+  "title": "Windows 三卡片安装向导与新版 DigWriter Logo",
+  "summary": "Windows 安装向导改为三张悬浮卡片，依次选择安装位置、显示实际进度和完成安装。修复翻卡时短暂出现的系统外框，主程序和安装向导统一使用新版扁平 Logo。",
   "highlights": [
-    "X Server 改为按需启动：应用启动阶段不再拉起 Xorg/Xming，消除公司电脑启动慢、任务栏被 X Server 挂接卡死的问题；仅在 Remote-SSH 连接前或手动点击 X11 开关时启动。",
-    "默认 VcXsrv 支持 XInput2：调整内置后端顺序为 VcXsrv 优先、Xorg 只作回退；状态与诊断明确标注 XInput2 2.0 支持（Xming 回退仅支持 XInput 1.x）。",
-    "X Server 启动提速：复用探测先跳过空闲端口，避免 Windows loopback 连接超时白等约 8 秒；实测手动启动从 8514ms 降到 340ms；X11 状态轮询改为 15 秒一次且后台标签页跳过。",
-    "AI 助手复用 DSH 登录：未填写 API Key 时自动读取本机 DeepSeek Harness 登录凭据，走 deepseek-account 的 deepseek-flash，无需重复配置（填写 API Key 时仍优先使用自定义配置）。",
-    "原理图元件书签精准定位：Altium 大尺寸原理图中贴页边的 FitR 书签（如 C1/B1/U2）按位号文本中心重新锚定，最高放大 600%，目标居中且橙色框选精准。",
-    "回归验证：全部 Node 回归套件通过（含 test-pdfview 20 项、test-x11-forward 13 项），cargo check 通过。"
+    "波纹背景、品牌标志和窗口按钮全部收进卡片。每个步骤结束后，当前卡片翻到最后，也可按系统设置减少动态效果。",
+    "安装进度与文件写入同步。安装失败时保留所选目录，完成后可以直接启动 DigWriter。",
+    "保留已安装版本识别和静默部署。指定 /DIR 或 /LOG 时仍可使用卡片向导。",
+    "构建和发布统一校验安装包类型与版本，避免误用旧版或预览程序。"
   ],
-  "realVerify": "真机验证（Windows，debug 构建 + WebView2 CDP）：应用启动后约 0.5 秒完成窗口创建，启动阶段不出现 Xming/VcXsrv 进程；手动调用 xserverStart 340ms 成功启动随盘 VcXsrv；Python 探针实测 XInputExtension 2.0、XTEST、XKEYBOARD 均可用；STM32 原理图贴边元件 C1 的书签跳转放大到 499% 并居中显示目标位号、橙色框选精准；PDF 回归 20 项、X11 转发回归 13 项全部通过，cargo check 通过。Release 构建、Inno Setup 7 安装器与便携包由本次 release.ps1 产出并实测。"
+  "realVerify": "Windows 150% 缩放下的隐藏窗口隔离安装测试通过。两次翻卡和退出动画在内的 527 个窗口样本均保留裁剪，标题栏和边框标志为零。测试覆盖中文路径、日志和主程序哈希核对，未执行旧版迁移或卸载。"
 }

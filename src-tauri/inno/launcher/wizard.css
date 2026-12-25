@@ -1,0 +1,190 @@
+:root {
+  --ink: #f4f9fa;
+  --accent: #72f4d3;
+  --muted: #a2b3be;
+  --ease: cubic-bezier(.2, .75, .25, 1);
+  font: 14px/1.5 "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--ink);
+  background: transparent;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: transparent;
+  user-select: none;
+  overflow: hidden;
+}
+#waves, .symbols { position: absolute; inset: 0; pointer-events: none }
+#waves {
+  width: 100%; height: 100%; z-index: -1;
+  mask-image: linear-gradient(transparent 7%, #000 16%, #000 30%, #0001 39%, transparent 60%);
+}
+button, input { font: inherit; color: inherit }
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border: 0; background: none; padding: 0; cursor: pointer;
+  transition: color .2s, background-color .2s, box-shadow .25s, transform .2s var(--ease);
+}
+button:disabled { opacity: .38; cursor: default }
+button:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+button svg, .field svg {
+  width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; fill: none;
+}
+header {
+  position: absolute; inset: 0 0 auto; height: 64px; display: flex; align-items: center;
+  padding: 0 23px;
+}
+header img, header > svg { pointer-events: none; width: 30px; height: 30px }
+header strong { font-size: 17px; letter-spacing: -.45px; margin: -1px 0 0 7px; font-weight: 650 }
+#version, #preview { font-size: 12px; color: #93a9b2; letter-spacing: .4px }
+#version { margin-left: 13px; padding-left: 13px; border-left: 1px solid #ffffff2b; line-height: 1.1 }
+#preview { margin-left: auto }
+#controls { display: flex; margin: 0 -10px 0 auto; gap: 2px }
+#controls button { width: 36px; height: 32px; color: #c7d3da; border-radius: 8px }
+#controls svg { width: 15px; height: 15px; stroke-width: 1.2 }
+#controls button:hover { color: white; background: #ffffff14 }
+#close:hover:enabled { background: #ce3a4c }
+main {
+  min-height: 100vh; padding: 56px 12px 16px; display: grid;
+  place-items: center;
+}
+.deck {
+  position: relative; width: min(100%, 520px); height: 460px;
+  perspective: 1550px;
+}
+.card {
+  color-scheme: dark;
+  position: absolute; inset: 0; border-radius: 28px; overflow: hidden;
+  padding: 60px 40px 28px;
+  border: 1px solid transparent;
+  background: radial-gradient(ellipse at 43% 16%, #142c36, transparent 62%) padding-box,
+              radial-gradient(ellipse at 85% 73%, #101b2e, transparent 60%) padding-box,
+              linear-gradient(#070d15, #070d15) padding-box,
+              linear-gradient(130deg, #74b7b1, #243444 53%, #4f6b82) border-box;
+  box-shadow: 0 10px 28px #02060d42;
+  text-align: center;
+  transform: translate3d(0,0,0);
+  backface-visibility: hidden;
+  z-index: 3;
+}
+.card[data-depth="1"] {
+  transform: translate3d(0,-30px,0) scale(.945) rotate(-1.8deg);
+  z-index: 2;
+}
+.card[data-depth="2"] {
+  transform: translate3d(0,-60px,0) scale(.89) rotate(1.9deg);
+  z-index: 1;
+}
+.card::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  z-index: -1; opacity: 0; border: 1px solid #8de7da57;
+  background: linear-gradient(130deg, #2b4849, #243644 66%);
+}
+.card[data-depth="1"]::before { opacity: 1 }
+.card[data-depth="2"]::before { opacity: .56 }
+.card[inert] { pointer-events: none; box-shadow: 0 9px 24px #0003 }
+.card[inert] > * { opacity: 0 }
+.art { display: block; width: 134px; height: 105px; margin: 0 auto; overflow: visible;
+       filter: drop-shadow(0 8px 15px #02060d91) drop-shadow(0 6px 14px #36f1bb2b) }
+h1 { margin: 3px 0 23px; font-size: 26px; line-height: 36px; font-weight: 600; letter-spacing: .02em; outline: none }
+.field {
+  height: 48px; display: flex; gap: 11px; align-items: center;
+  padding: 0 0 0 14px; border-radius: 12px; background: #080f18a8;
+  border: 1px solid #bfe3ff30; transition: border-color .25s, box-shadow .25s;
+}
+.field:focus-within { border-color: #72f4d3b0; box-shadow: 0 0 0 3px #72f4d315 }
+.field svg { flex-shrink: 0; color: #93a8b4 }
+#path { background: none; padding: 0; font-size: 14px; min-width: 0; flex: 1; border: 0; height: 100%; outline: none; color: #e2ecf1 }
+#browse { padding: 0 17px; height: 100%; position: relative; color: var(--accent); border-radius: 0 11px 11px 0 }
+#browse::before { content: ""; position: absolute; left: 0; height: 18px; width: 1px; background: #c4e6ff25 }
+#browse:hover { background: #72f4d310 }
+.options { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 24px; font-size: 13px; height: 20px; color: #bdcbd4 }
+label { cursor: pointer; display: inline-flex; align-items: center; gap: 8px }
+input[type=checkbox] {
+  appearance: none; margin: 0; width: 16px; height: 16px;
+  border-radius: 5px; border: 1px solid #60737f; display: grid; place-items: center;
+}
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent) }
+input[type=checkbox]:checked::after {
+  content: ""; width: 7px; height: 4px; margin-top: -2px;
+  border: solid #0a2928; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
+.link { color: var(--muted) }
+.link:hover { color: var(--accent) }
+.primary, #finish {
+  height: 48px; border-radius: 12px; width: 100%; font-size: 15px; font-weight: 600;
+  background-color: var(--accent); color: #082b29; box-shadow: 0 5px 22px #3affc517;
+}
+.primary:hover { background-color: #8dffe3; transform: translateY(-2px); box-shadow: 0 9px 26px #3affc52e }
+.primary svg { transition: transform .26s var(--ease); stroke-width: 2 }
+.primary:hover svg { transform: translateX(4px) }
+.primary:active, #finish:active { transform: scale(.985) }
+#meter { height: 65px; margin-top: 37px }
+#signal { width: 100%; height: 100%; display: block }
+.reading { margin-top: 23px; display: flex; align-items: center; justify-content: space-between; color: var(--muted) }
+.count { color: var(--accent); font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1 }
+.count b { font-size: 36px; font-weight: 550; letter-spacing: -1.4px; margin-right: 3px }
+#summary { color: #cedde2; margin: 0 }
+#destination { margin: 7px 0 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text }
+.actions { display: flex; gap: 12px; position: absolute; inset: auto 40px 81px }
+#finish { flex: .55; color: #d7e3e9; border: 1px solid #d2f0ff33; background: #ffffff08; box-shadow: none }
+#finish:hover { background: #ffffff13 }
+#launch { flex: 1 }
+ol {
+  position: absolute; inset: auto 0 30px; margin: 0; list-style: none; display: flex;
+  justify-content: center; padding: 0; color: #94a8b5; font-size: 13px;
+}
+li { display: flex; gap: 8px; align-items: center; transition: color .35s }
+li::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor;
+  transition: background .4s, box-shadow .3s;
+}
+li:not(:last-child)::after {
+  content: ""; height: 1px; width: clamp(18px, 6vw, 50px);
+  background: #93c5d034; margin: 0 17px 0 9px;
+}
+li[aria-current] { color: var(--accent) }
+li[aria-current]::before { background: var(--accent); box-shadow: 0 0 0 4px #72f4d31a, 0 0 13px #72f4d35e }
+li.past::before { width: 9px; height: 5px; border-radius: 0; border: solid var(--accent); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg) }
+#notice {
+  position: absolute; inset: auto 16px 12px; min-height: 55px;
+  display: grid; align-items: center; color: #ffc4b0;
+  font-size: 13px; overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card::before { transition: opacity .38s var(--ease) }
+  .card { transition: box-shadow .38s }
+  .card:not([inert]) .sheets { animation: float 3.8s ease-in-out infinite }
+  .card:not([inert]) .top-layer { animation: float 1.65s ease-in-out infinite }
+  .card:not([inert]) .tick { stroke-dasharray: 1; animation: draw .45s .42s var(--ease) backwards }
+  .card:not([inert]) .success { animation: pop .7s .22s var(--ease) backwards }
+  @keyframes float { 50% { transform: translateY(-5px) } }
+  @keyframes draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+  @keyframes pop { 0% { transform: scale(.55) } 60% { transform: scale(1.1) } }
+  .leaving .deck { animation: fold .52s var(--ease) forwards }
+  .leaving .card[data-depth="0"] { animation: tuck .5s ease-in-out forwards }
+  .leaving ol { opacity: 0; transition: opacity .25s }
+  @keyframes fold { 35% { opacity: 1 } to { transform: translateY(28px) scale(.82); opacity: 0 } }
+  @keyframes tuck {
+    0% { z-index: 3 }
+    48% { transform: translateX(-45%) rotateY(68deg) rotate(-8deg); z-index: 3 }
+    49% { z-index: 0 }
+    100% { transform: translateY(-48px) scale(.85); z-index: 0 }
+  }
+}
+@media (max-width: 520px) {
+  header { padding: 0 18px }
+  .card { padding-inline: 20px }
+  .actions { inset-inline: 20px }
+  li { gap: 6px; font-size: 12px }
+  li:not(:last-child)::after { margin: 0 12px 0 6px }
+  #path { font-size: 13px }
+  #browse { padding: 0 12px }
+  .options { font-size: 12px }
+}
+@media (max-height: 535px) {
+  body { overflow: auto }
+}

@@ -123,7 +123,7 @@ try {
     }
   }
 
-  Step '1/9 同步版本号与安装器素材'
+  Step '1/9 同步版本号与 DigWriter 品牌资源'
   $manifestPath = Join-Path $TmpDir 'release-manifest.json'
   if (-not $Resume) {
   # 注意：下面各文件精确替换版本字面量
@@ -131,12 +131,11 @@ try {
   $p = Join-Path $Root 'src-tauri\Cargo.lock'; $t = [System.IO.File]::ReadAllText($p); if ($t -notmatch '(?s)name = "dig-writer"\r?\nversion = "[^"]+"') { throw 'Cargo.lock 中未找到 dig-writer 版本' }; $nt = [regex]::Replace($t, '(?s)(name = "dig-writer"\r?\nversion = ")[^"]+(")', "`${1}$Version`${2}"); [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated src-tauri\Cargo.lock'
   $p = Join-Path $Root 'src-tauri\tauri.conf.json'; $t = [System.IO.File]::ReadAllText($p); if ($t -notmatch '"version"\s*:\s*"[^"]+"') { throw 'tauri.conf.json 中未找到 version' }; $nt = [regex]::Replace($t, '("version"\s*:\s*")[^"]+(")', "`${1}$Version`${2}"); [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated src-tauri\tauri.conf.json'
   $p = Join-Path $Root 'src-tauri\inno\DigWriter.iss'; $t = [System.IO.File]::ReadAllText($p); if ($t -notmatch '#define MyAppVersion\s+"[^"]+"') { throw 'DigWriter.iss 中未找到 MyAppVersion' }; $nt = [regex]::Replace($t, '(#define MyAppVersion\s+")[^"]+(")', "`${1}$Version`${2}"); [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated src-tauri\inno\DigWriter.iss'
-  $p = Join-Path $Root 'tools\gen-inno-art.py'; $t = [System.IO.File]::ReadAllText($p); if ($t -notmatch '(?m)^VERSION\s*=\s*"[^"]+"') { throw 'gen-inno-art.py 中未找到 VERSION' }; $nt = [regex]::Replace($t, '(?m)(^VERSION\s*=\s*")[^"]+(")', "`${1}$Version`${2}"); [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated tools\gen-inno-art.py'
   $p = Join-Path $Root 'ui\js\app.js'; $t = [System.IO.File]::ReadAllText($p); if ($t -notmatch "var appVersionLabel = 'v[^']+';") { throw "app.js 中未找到 appVersionLabel" }; $nt = [regex]::Replace($t, "(var appVersionLabel = 'v)[^']+(';)", "`${1}$Version`${2}"); [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated ui\js\app.js'
   $p = Join-Path $Root 'ui\index.html'; $t = [System.IO.File]::ReadAllText($p); $nt = $t.Replace("v$OldVersion", "v$Version"); if ($nt -ne $t) { [System.IO.File]::WriteAllText($p, $nt, (New-Object System.Text.UTF8Encoding($false))); Write-Host '  updated ui\index.html' }
 
-  & python tools\gen-inno-art.py $Version
-  Check-Last 'python tools\gen-inno-art.py'
+  & python tools\gen-digwriter-art.py
+  Check-Last 'python tools\gen-digwriter-art.py'
 
   # README 先更新（便携包内带最新 README）
   $pre = [ordered]@{ version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary }
@@ -144,12 +143,12 @@ try {
   & node (Join-Path $Root 'tools\release-docs.mjs') readme $manifestPath
   Check-Last 'release-docs readme'
   } else {
-    Write-Host '  (-Resume) 复用现有版本号、安装器素材与 README'
+    Write-Host '  (-Resume) 复用现有版本号、品牌资源与 README'
   }
 
-  Step '2/9 回归测试（node --check + tools/test-*.js）'
+  Step '2/9 回归测试（前端、安装向导与 Windows 窗口）'
   $testsNote = '按 -SkipTests 跳过'
-  if ($Resume) { $testsNote = '64 个 node 回归脚本（tools/test-*.js）全部通过，node --check 校验 app.js / pdfview.js / pdfoutline.js / dock.js' }
+  if ($Resume) { $testsNote = '续跑时未重复执行回归测试，结果见首次构建日志。' }
   if (-not $Resume -and -not $SkipTests) {
     foreach ($jf in 'ui\js\app.js', 'ui\js\pdfview.js', 'ui\js\pdfoutline.js', 'ui\js\dock.js') {
       & node --check (Join-Path $Root $jf)
@@ -164,17 +163,20 @@ try {
     }
     if ($failed.Count -gt 0) { throw "回归测试失败: $($failed -join ', ')" }
     Write-Host "  ALL PASS ($($tests.Count) suites)"
-    $testsNote = "$($tests.Count) 个 node 回归脚本（tools/test-*.js）全部通过，node --check 校验 app.js / pdfview.js / pdfoutline.js / dock.js"
+    & cargo test --release --locked --manifest-path (Join-Path $Root 'src-tauri\inno\launcher\Cargo.toml')
+    Check-Last 'cargo test digwriter-setup'
+    $testsNote = "$($tests.Count) 个 Node 回归脚本、核心 JS 语法检查和安装向导 Rust 测试全部通过。"
   }
 
-  Step '3/9 构建 Release 可执行文件与 Inno Setup 7 安装器'
+  Step '3/9 构建 Release 主程序与三卡片安装包'
   $exePath = Join-Path $Root 'src-tauri\target\release\dig-writer.exe'
   $setupPath = Join-Path $Root "dist\DigWriter_${Version}_x64-setup.exe"
   $zipPath = Join-Path $Root "dist\DigWriter_${Version}_x64-portable.zip"
   if (-not $Resume -and (-not $SkipBuild -or -not $SkipInno)) {
     $distDir = Join-Path $Root 'dist'
     New-Item -ItemType Directory -Force $distDir | Out-Null
-    Get-ChildItem $distDir -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    Get-ChildItem $distDir -File -ErrorAction SilentlyContinue |
+      Where-Object { -not $SkipInno -or $_.FullName -ne $setupPath } | Remove-Item -Force
     Write-Host '  cleared dist/ (old release assets)'
   }
   if (-not $Resume -and -not $SkipBuild) {
@@ -188,11 +190,10 @@ try {
   if (-not (Test-Path $exePath)) { throw "缺少 Release 可执行文件: $exePath（需要先构建）" }
   if (-not $Resume -and -not $SkipInno) {
     & (Join-Path $Root 'tools\build-inno.ps1')
-    if (-not (Test-Path $setupPath)) { throw "未找到 Inno 安装包: $setupPath" }
   }
+  & (Join-Path $Root 'tools\check-installer.ps1') -Path $setupPath -Version $Version
 
   Step '4/9 打包便携版 zip 并实测哈希'
-  if (-not (Test-Path $setupPath)) { throw "缺少安装版: $setupPath" }
   if (-not $Resume) {
     $stage = Join-Path $TmpDir 'portable-stage'
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -232,7 +233,7 @@ try {
   Write-Host ("  sums    : {0}  {1} B" -f $sumsHash, $sumsSize)
 
   Step '5/9 生成发布说明 / CHANGELOG / README / site 数据'
-  $buildNote = "Tauri CLI 构建 release 可执行文件 dig-writer.exe（$('{0:N0}' -f $binSize) B）；ISCC（Inno Setup 7，lzma2）打包安装版（$('{0:N0}' -f $setupSize) B）；Compress-Archive Optimal 打包便携版（$('{0:N0}' -f $portableSize) B）。"
+  $buildNote = "Tauri CLI 构建 release 可执行文件 dig-writer.exe（$('{0:N0}' -f $binSize) B）；Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（$('{0:N0}' -f $setupSize) B）；Compress-Archive Optimal 打包便携版（$('{0:N0}' -f $portableSize) B）。"
   $manifest = [ordered]@{
     version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary; highlights = @($Highlights);
     tests = $testsNote; build = $buildNote; realVerify = $RealVerify;
@@ -254,7 +255,8 @@ try {
   Check-Last 'site/check-data.js'
 
   Step '6/9 提交 feat + 打 tag'
-  $addPaths = @('src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md')
+  $addPaths = @('src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'src-tauri/icons', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md', '.gitignore', '开发文档.md', 'docs/skills/techwriter-release-publish.md', 'docs/skills/techwriter-release-publish/references/troubleshooting.md')
+  if (& git ls-files -- src-tauri/nsis/installer.nsi) { $addPaths += 'src-tauri/nsis/installer.nsi' }
   & git add -A -- @addPaths
   Check-Last 'git add'
   & git status --short

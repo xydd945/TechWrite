@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DigWriter</title>
+<link rel="icon" href="assets/digwriter.svg">
 <script>
 /* 品牌更名兼容：旧版以 techwriter.* 存储的本地偏好复制到 digwriter.*（保留旧键，可回退）。 */
 (function () {
@@ -38,7 +39,7 @@
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
-<div id="boot-splash" aria-hidden="true"><div class="boot-mark">DigWriter</div><div class="boot-hint">正在加载界面…</div></div>
+<div id="boot-splash" aria-hidden="true"><img src="assets/digwriter.svg" width="56" height="56" alt=""><div class="boot-mark">DigWriter</div><div class="boot-hint">正在加载界面…</div></div>
 <div id="rs-handles" aria-hidden="true">
   <div class="rs-handle rs-n" data-dir="North"></div>
   <div class="rs-handle rs-s" data-dir="South"></div>
@@ -58,7 +59,7 @@
 <!-- ⑥ 单行 titlebar（40px）：原 #appbar（56px）已取消，控件全部迁入本行；id/事件绑定不变。
      文件信息同源显示在这行 + 原生窗口标题（setDocTitle/setWindowTitle），doc-path/doc-author 移到 .doc-foot。 -->
 <div id="tabbar" class="titlebar" data-tauri-drag-region>
-  <span class="tb-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#1D4ED8"/><path fill="#fff" fill-rule="evenodd" d="M6.4 5.6h5.1c4.7 0 7.8 2.5 7.8 6.4s-3.1 6.4-7.8 6.4H6.4zm2.7 2.5v7.8h2.3c2.8 0 4.5-1.4 4.5-3.9s-1.7-3.9-4.5-3.9z"/><rect x="10.6" y="9.4" width="1.4" height="5.2" rx=".7" fill="#F59E0B"/></svg></span>
+  <span class="tb-logo" aria-hidden="true"><img src="assets/digwriter.svg" width="20" height="20" alt=""></span>
   <button id="sb-toggle" type="button" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏"></button>
   <!-- 文档名与保存态不再显示在标题栏中间（VS Code 口径：靠 tab 的实心圆点表达）。
        元素保留为隐藏元数据，供 AI 上下文与无障碍朗读继续读取。 -->
