@@ -1,0 +1,11 @@
+{
+  "name": "digwriter-ocr-assets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reproducible local Tesseract WASM and Latin recognition data",
+  "scripts": { "build": "node build.cjs" },
+  "dependencies": {
+    "tesseract.js-core": "6.1.2",
+    "@tesseract.js-data/eng": "1.0.0"
+  }
+}

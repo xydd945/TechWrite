@@ -260,30 +260,34 @@
         try {
           stext = rawPage.toStructuredText('preserve-whitespace');
           stext.walk({
-            beginLine: function (bbox) {
+            beginLine: function (bbox, mode, dir) {
               cur = {
                 text: '',
-                left: bbox[0],
-                top: bbox[1],
-                bottom: bbox[3],
-                right: bbox[2],
+                left: bbox[0] - x0,
+                top: bbox[1] - y0,
+                bottom: bbox[3] - y0,
+                right: bbox[2] - x0,
+                angle: dir ? Math.round(Math.atan2(dir[1], dir[0]) * 180 / Math.PI) : 0,
                 size: 0,
                 baseline: null
               };
             },
             onChar: function (c, origin, font, size, quad) {
+              // MuPDF wraps each borrowed font in a retained JS handle.
+              if (font && font.destroy) font.destroy();
               if (!cur) return;
               cur.text += c;
               if (size > cur.size) cur.size = size;
-              if (cur.baseline == null && origin) cur.baseline = origin[1];
+              if (cur.baseline == null && origin) cur.baseline = origin[1] - y0;
             },
             endLine: function () {
               if (cur && cur.text) {
                 var fontSize = cur.size || Math.max(1, cur.bottom - cur.top);
-                var top = cur.baseline != null ? cur.baseline - fontSize * 0.8 : cur.top;
+                var top = !cur.angle && cur.baseline != null ? cur.baseline - fontSize * 0.8 : cur.top;
                 if (top < cur.top) top = cur.top;
                 items.push({
                   str: cur.text,
+                  angle: cur.angle,
                   hasEOL: true,
                   fontSize: fontSize,
                   left: cur.left,
@@ -510,7 +514,7 @@
           try { outline = rawDoc.loadOutline(); } catch (err) { outline = null; }
           return buildOutline(outline);
         }).catch(function (err) {
-          if (window.console && console.warn) console.warn('[pdf] 读取书签失败：', err);
+          if (scope.console && console.warn) console.warn('[pdf] 读取书签失败：', err);
           return [];
         });
         return outlinePromise;
@@ -567,6 +571,15 @@
         try { adapter = createDocument(mupdf, rawDoc); }
         catch (error) { rawDoc.destroy(); throw error; }
         adapter.byteLength = data.byteLength;
+        // A cheap extra cache discriminator for in-memory PDFs or coarse timestamps.
+        // This is not used as a file integrity check.
+        var check = 2166136261;
+        for (var part = 0; part < 5; part++) {
+          var start = Math.max(0, Math.floor((data.length - 2048) * part / 4));
+          var end = Math.min(data.length, start + 2048);
+          for (var i = start; i < end; i++) check = Math.imul(check ^ data[i], 16777619);
+        }
+        adapter.cacheTag = (check >>> 0).toString(36);
         return adapter;
     });
     return task;

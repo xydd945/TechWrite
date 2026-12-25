@@ -120,7 +120,7 @@ SF.pdfWorkers = (function () {
           getAnnotations() { return request('links',{index},1).promise; },
           render(params) {
             const scale=(params.viewport && params.viewport.scale || 1)*(params.transform && params.transform[0] || 1);
-            const task=request('paint',{index,scale,region:params.region},0);
+            const task=request('paint',{index,scale,region:params.region},params.background?3:0);
             let aborted=false;
             return {
               cancel() {aborted=true;task.cancel();},
@@ -144,7 +144,8 @@ SF.pdfWorkers = (function () {
         return sizes;
       }
       return {
-        worker:true, numPages, byteLength:bytes, destroy,
+        worker:true, numPages, byteLength:bytes, cacheTag:meta.cacheTag, destroy,
+        labelPage(index) { return request('labels',{index},3); },
         trimPages() { if (alive) request('trim',null,2).promise.catch(()=>{}); },
         getPageSizes() { return sizePromise || (sizePromise=sizesOfDocument()); },
         async getPage(n) {

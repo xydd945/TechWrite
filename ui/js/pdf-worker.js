@@ -14,6 +14,12 @@ async function execute(op, record, data) {
   const page = await doc.getPage(data.index+1);
   if (op === 'links') return page.getAnnotations();
   if (op === 'text') return page.getTextContent();
+  if (op === 'labels') {
+    if (!SF.pdfLabels) importScripts('pdf-labels.js');
+    const {width,height}=page.getViewport({scale:1});
+    const content=await page.getTextContent();
+    return SF.pdfLabels.detectPage(content.items,{page:data.index+1,width,height});
+  }
   if (op === 'compact') {
     const content=await page.getTextContent();
     const parts=[];
@@ -48,7 +54,7 @@ self.onmessage = async function(event) {
       const doc = await task.promise;
       if (documents.get(key) !== record) { doc.destroy(); return; }
       record.doc = doc;
-      value = { numPages:doc.numPages, first:doc.numPages ? doc._baseSize(0) : null, bytes:doc.byteLength };
+      value = { numPages:doc.numPages, first:doc.numPages ? doc._baseSize(0) : null, bytes:doc.byteLength, cacheTag:doc.cacheTag };
     } else if (op === 'close') {
       documents.delete(key);
       if (record) record.task.destroy();

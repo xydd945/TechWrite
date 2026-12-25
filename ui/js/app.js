@@ -3231,6 +3231,7 @@
       if (!active || current.kind !== 'pdf' || current.path !== tab.path || !viewer) return;
       pdfViewer = viewer;
       pdfViewerPath = tab.path;
+      if (SF.schematicOutline) SF.schematicOutline.setContext(tab.path,viewer);
     }
     layer.__release = release;
     layer.__weight = function () { return viewer && viewer.footprint ? viewer.footprint() : 0; };
@@ -3291,6 +3292,7 @@
         viewer.onDocumentReady = function () {
           if (SF.viewerPersist && layer.parentNode) SF.viewerPersist.trim(layer.parentNode);
           if (!viewer || !active || !current || current.kind !== 'pdf' || current.path !== tab.path) return;
+          if (SF.schematicOutline) SF.schematicOutline.setContext(tab.path,viewer);
           if (pdfOutline && pdfOutline.getState() === 'empty') loadPdfOutline(tab.path);
         };
         if (pdfOutline && current && current.kind === 'pdf' && current.path === tab.path) {
@@ -12910,6 +12912,10 @@
 
   function syncOutlineContext() {
     var nav = outlineNavEl();
+    if (SF.schematicOutline) {
+      var activePdf = current && current.kind === 'pdf' ? current.path : '';
+      SF.schematicOutline.setContext(activePdf, activePdf && pdfViewerPath === activePdf ? pdfViewer : null);
+    }
     if (current && current.kind === 'pdf') {
       /* 已经在这份 PDF 的书签上下文里：不重复接管，避免每次刷新都重画 251 个节点。 */
       if (nav && nav.getAttribute('data-outline-ctx') === 'pdf' && pdfOutlinePath === current.path) return;

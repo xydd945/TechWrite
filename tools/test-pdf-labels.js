@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+'use strict';
+const assert=require('node:assert/strict');
+const {detectPage,classify}=require('../ui/js/pdf-labels.js');
+const Index=require('../ui/js/pdf-label-index.js');
+const row=(str,left=25,top=34,width=48,height=9,angle=0)=>({str,left,top,width,height,fontSize:8,angle});
+const page=detectPage([row('Ｒ１０１   NA(1k)'),row('R101   NA(1k)',25.1),row('GND',10,20),row('GND',40,70),
+  row('SYS_RST_N'),row('VCC_3V3'),row('U2B',0,0,12,60,-90),
+  row('R48 C20',31,33,10,70,-90),row('DDR_DQ[7:0]'),row('2026-11-20'),row('1.8V'),row('3.3uF')],
+  {width:595,height:842});
+const one=text=>page.labels.filter(x=>x.text===text);
+assert.equal(one('R101').length,1);
+assert.equal(one('GND').length,2);
+assert.equal(one('DDR_DQ[7:0]')[0].kind,'net');
+assert.equal(one('SYS_RST_N')[0].kind,'net');
+assert.equal(one('VCC_3V3')[0].kind,'power');
+assert.equal(one('1.8V')[0].kind,'power');
+assert.equal(one('3.3uF').length,0);
+assert.equal(one('2026-11-20').length,0);
+assert.equal(one('U2B')[0].kind,'ref');
+assert.ok(one('R48')[0].y>one('C20')[0].y);
+assert.equal(one('R48')[0].h,30);
+assert.equal(classify('ADC_DATA_1199'),'net');
+const pins=detectPage(['A1','B1','C1','D1','E1','F1','K1'].map((s,i)=>row(s,40,i*13)));
+assert.ok(pins.labels.every(l=>l.kind==='pin'));
+const parts=detectPage(['R1','R2','R3','R4','R5'].map((s,i)=>row(s,40,i*13)));
+assert.ok(parts.labels.every(l=>l.kind==='ref'));
+const idx=new Index();
+idx.put(page);
+idx.put({...parts,page:3});
+idx.put(detectPage([],{page:2}));
+assert.deepEqual(idx.remaining(4,false),[4]);
+assert.deepEqual(idx.remaining(4,true),[2,4]);
+assert.equal(idx.query({query:'=GND'}).matches,2);
+assert.equal(idx.query({mode:'cross'}).matches,0);
+assert.equal(idx.query({mode:'name',query:'=r1'}).matches,1);
+assert.equal(idx.window(0,4)[0].text,'R1');
+idx.put({...parts,page:4});
+assert.equal(idx.query({mode:'cross'}).matches,10);
+assert.deepEqual(idx.window(0,3).map(x=>x.page),[3,3,4]);
+assert.equal(idx.query({mode:'cross',closed:['R1']}).length,13);
+assert.equal(idx.query({mode:'cross',collapsed:true}).length,5);
+assert.equal(idx.query({mode:'cross',collapsed:true,closed:['R1']}).length,7);
+idx.put({...parts,page:4},new Map([[0,{kind:'net',text:'SCRUB',key:'SCRUB',hide:true}]]));
+assert.equal(idx.query({mode:'edits'}).matches,1);
+assert.equal(idx.window(1,1)[0].change,2);
+assert.equal(idx.query({query:'SCRUB'}).matches,0);
+idx.put({...parts,page:4});
+assert.equal(idx.query({mode:'edits'}).matches,0);
+for(const mode of ['page','name','cross']) {
+  const {length}=idx.query({mode});
+  const all=idx.window(0,length);
+  assert.equal(all.length,length);
+  for(let i=0;i<length;i++) assert.deepEqual(idx.window(i,3),all.slice(i,i+3));
+}
+console.log('PASS schematic detection, orientation, grouping, corrections, resume and virtual boundaries');

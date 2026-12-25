@@ -32,6 +32,9 @@ pub fn live_resource(
         Some("css") => "text/css",
         Some("html") => "text/html; charset=utf-8",
         Some("svg") => "image/svg+xml",
+        Some("wasm") => "application/wasm",
+        Some("bin") => "application/octet-stream",
+        Some("png") => "image/png",
         _ => return,
     };
     let Ok(bytes) = fs::read(PathBuf::from(base).join(name)) else { return };

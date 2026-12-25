@@ -40,6 +40,8 @@ for (const dir of fs.readdirSync(root).sort()) {
   }
   if (data.results) summary.matches = data.results.map(r=>r.slice(1,4));
   if (data.registers) summary.registers = data.registers;
+  if (data.labels) summary.labels = {pages:data.labels.done,total:data.labels.total,pausedAt:data.pausedAt};
+  if (data.ocr) summary.ocr = {expected:4,correct:data.recognized,recognized:data.ocr.length};
   const resourceFile = path.join(root,dir,'resources.json');
   if (fs.existsSync(resourceFile) && fs.statSync(resourceFile).size) {
     const samples = [JSON.parse(fs.readFileSync(resourceFile,'utf8').replace(/^\uFEFF/,''))].flat().filter(Boolean);

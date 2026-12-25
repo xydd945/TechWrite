@@ -1,0 +1,91 @@
+{
+  "node": "v24.22.3",
+  "commit": "85eee9c17ee13af65617d73bdd94de7ec49cfb42",
+  "bom": 458,
+  "netlist": 445,
+  "real": {
+    "sheets": 4,
+    "bookmarks": 0,
+    "openMs": 26.7,
+    "extract": {
+      "count": 4,
+      "totalMs": 135.5,
+      "p50Ms": 30.3,
+      "p95Ms": 47.2
+    },
+    "analyze": {
+      "count": 4,
+      "totalMs": 13.1,
+      "p50Ms": 2.6,
+      "p95Ms": 5.9
+    },
+    "labels": 2437,
+    "refOccurrences": 449,
+    "designations": {
+      "expected": 448,
+      "reported": 415,
+      "truePositive": 403,
+      "falsePositive": 12,
+      "falseNegative": 45,
+      "precision": 0.97108,
+      "recall": 0.89955,
+      "f1": 0.93395
+    },
+    "plainTokenControl": {
+      "expected": 448,
+      "reported": 1125,
+      "truePositive": 410,
+      "falsePositive": 715,
+      "falseNegative": 38,
+      "precision": 0.36444,
+      "recall": 0.91518,
+      "f1": 0.5213
+    },
+    "anyCategoryMatches": 448,
+    "positionMatches": 473,
+    "positionTargets": 473
+  },
+  "synthetic": {
+    "sheets": 128,
+    "bookmarks": 0,
+    "openMs": 13.3,
+    "extract": {
+      "count": 128,
+      "totalMs": 736.7,
+      "p50Ms": 5.5,
+      "p95Ms": 6.9
+    },
+    "analyze": {
+      "count": 128,
+      "totalMs": 167.7,
+      "p50Ms": 1.2,
+      "p95Ms": 2.3
+    },
+    "labels": 153600,
+    "refOccurrences": 76800,
+    "designations": {
+      "expected": 76800,
+      "reported": 76800,
+      "truePositive": 76800,
+      "falsePositive": 0,
+      "falseNegative": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "plainTokenControl": {
+      "expected": 76800,
+      "reported": 76800,
+      "truePositive": 76800,
+      "falsePositive": 0,
+      "falseNegative": 0,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    "anyCategoryMatches": 76800,
+    "positionMatches": 76800,
+    "positionTargets": 76800,
+    "signalsAtExpectedPosition": 76800
+  }
+}

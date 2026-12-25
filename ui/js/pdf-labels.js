@@ -1,0 +1,120 @@
+/* Page-local schematic analysis. Coordinates are PDF points from the top left.
+   This file runs in the MuPDF worker, the offline recognizer, and Node tests. */
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports=factory();
+  else (root.SF=root.SF||{}).pdfLabels=factory();
+})(globalThis,function () {
+  'use strict';
+  const version=1;
+  const kinds={ref:'器件',net:'信号',power:'电源',pin:'引脚',note:'标注'};
+  const prefixes=new Set(('R C D U L Q T F J P Y X Z S K H W M JP JTAG XTAL OSC XTL XT XU IC MCU CPU GPU FPGA '+
+    'RP RN RM RA RB RC RF RT RTH RV VR POT CP CN CM CA CT CMC CR CD CV CK CX CY DC DS DR BR BD FD FL LED LD DIODE TVS ESD ZD ZR '+
+    'FB FBEAD FUSE FU FS PT PTC CB BT BAT BTY SW BTN KEY LS SP SPK MIC BZ BZR PS PSU REG TH TR SCR TRIAC TP TEST TESTPOINT PAD '+
+    'JMP JN PLUG PWR SK CON CONN HEADER SOCKET FET MOS MOSFET NMOS PMOS REL RLY RELAY ANT LDO USB HDMI SD TF LCD LAN '+
+    'MOUNTING_HOLE MH HOLE STANDOFF FID LOGO HS HEATSINK MOTOR FAN').split(' '));
+  const simpleRef=/^([A-Z][A-Z_]{0,24})\d{1,10}[A-Z]?$/;
+  const power=/^(?:[+-]?(?:\d+(?:\.\d+)?V\d*(?:[_+/-].*)?|V(?:CC|DD|EE|SS|BAT|BUS|REF|IN|OUT|SYS|RTC|CCIO|CORE|CCA|PP|AA|DDA|DDQ|USB)[A-Z0-9_.+-]*|[ADP]?GND(?:[_-]?\d+|[AD]|_.*)?|[ADP]?V(?:CC|DD|SS)(?:[_-].*)?|EARTH|VBUS|VBAT|VSYS))$/;
+  const signal=/^(?:CLK|CLOCK|RST|RESET|BOOT|SCL|SDA|TXD?|RXD?|D[PM]|MOSI|MISO|SCK|N?CS|N?EN|IRQ|TCK|TMS|TDI|TDO|SWDIO|SWCLK|SYNC|SSEL|PWM|INT|NMI|CAN|VIN|VOUT|USB|GPIO|SPI|UART|DDR|SDQ|DQS?|DATA|DAT|ADDR|IO|P[A-Z]|ADC|DAC|SDIO|MCLK|LRCK|RXCLK|SCLK|I2C|I2S)(?:\d*[A-Z]?[+#-]?)$/;
+  const packagePin=/^([A-Z]{1,2})\d{1,2}$/;
+  function plain(s) {return s.normalize('NFKC').replace(/[−–—]/g,'-').toUpperCase();}
+  function classify(key) {
+    if (/^P[A-Z]\d{1,2}$/.test(key) && !/^P[ST]\d/.test(key)) return 'net';
+    const ref=simpleRef.exec(key);
+    if (ref && prefixes.has(ref[1])) return 'ref';
+    if (power.test(key)) return 'power';
+    if (signal.test(key) || /^[A-Z][A-Z0-9_]*\[\d+(?::\d+)?\]$/.test(key) || /^[A-Z][A-Z0-9]*(?:_[A-Z0-9_./+-]+|\[\d+(?::\d+)?\]|[#+-])$/.test(key)) return 'net';
+    if (ref || (/^[A-Z+.\d][A-Z\d_/+.:-]*\d[A-Z]?$/.test(key) && /[A-Z]/.test(key) && /[+/_:-]/.test(key))) return 'note';
+    return '';
+  }
+  function area(item,start,end,length) {
+    const {angle=0,width:w,height:h,left:x,top:y}=item;
+    const rev=angle===-90 || Math.abs(angle)===180;
+    const offset=(rev?length-end:start)/length, span=(end-start)/length;
+    return Math.abs(angle)===90 ? [x,y+h*offset,w,h*span] : [x+w*offset,y,w*span,h];
+  }
+  // BGA coordinates share baselines on one edge and a regular pitch. Only
+  // demote mixed letter columns with evidence from other ball coordinates.
+  function markPins(groups) {
+    for(const col of groups.values()) {
+      if(col.length<4) continue;
+      col.sort((a,b)=>a.pos-b.pos);
+      let first=0;
+      for(let i=1;i<=col.length;i++){
+        if(i<col.length && col[i].pos-col[i-1].pos<=col[i].size*12) continue;
+        if(i-first>=4) {
+          const block=col.slice(first,i);
+          const families=new Set(block.map(x=>x.family));
+          const gaps=new Map();
+          let peak=0;
+          for(let j=1;j<block.length;j++) {
+            const gap=Math.round(3*(block[j].pos-block[j-1].pos)/block[j].size);
+            if(gap<=1) continue;
+            const count=(gaps.get(gap)||0)+1;
+            gaps.set(gap,count);
+            peak=Math.max(count,peak);
+          }
+          if((families.size>=3 && (peak>=(block.length-1)*.32 || families.size>=6) &&
+              (block.some(b=>!prefixes.has(b.family)) || families.size>=5)) ||
+             (families.size<=3 && block.length>=6 && block.every(b=>/^[RGB]\d$/.test(b.row.key)) &&
+              block.some(b=>/0$/.test(b.row.key)))) {
+            for(const entry of block) entry.row.kind='pin';
+          }
+        }
+        first=i;
+      }
+    }
+  }
+  function detectPage(items,{page=1,width=0,height=0,source='text'}={}) {
+    const labels=[], positions=new Map(), columns=new Map();
+    let letters=0;
+    for(const item of items) {
+      if(!item.str || !(item.width>0 && item.height>0)) continue;
+      const raw=item.str.normalize('NFKC').replace(/[−–—]/g,'-');
+      const size=Math.max(.1,item.fontSize||item.height);
+      letters+=raw.replace(/\s/g,'').length;
+      // Keep bus ranges, active-low and differential suffixes. Split fields
+      // that a PDF producer put on one line (e.g. "R127  4K7").
+      const re=/[^\s,;(){}<>"'|=]+/gu;
+      let match;
+      while((match=re.exec(raw))) {
+        const token=match[0].replace(/^[~!/]+|[.,:]+$/g,'');
+        if(!token || token.length>160) continue;
+        const key=plain(token), kind=classify(key);
+        if(!kind) continue;
+        const start=match.index+match[0].indexOf(token);
+        const [x,y,w,h]=area(item,start,start+token.length,raw.length);
+        const cx=x+w/2,cy=y+h/2;
+        // Identical overprints are common in plotted or faux-bold text.
+        // Do not merge a repeated net name at distinct electrical locations.
+        const cell=Math.max(0.5,Math.min(w,h)*.35), gx=Math.floor(cx/cell), gy=Math.floor(cy/cell);
+        let used=positions.get(key);
+        if(!used) positions.set(key,used=new Map());
+        let overlap=false;
+        for(let a=gx-1;a<=gx+1 && !overlap;a++) for(let b=gy-1;b<=gy+1;b++) {
+          const other=used.get(a+':'+b);
+          if(other && Math.abs(other.x-cx)<cell && Math.abs(other.y-cy)<cell) {overlap=true;break;}
+        }
+        if(overlap) continue;
+        used.set(gx+':'+gy,{x:cx,y:cy});
+        const row={text:token,key,kind,x,y,w,h};
+        if(source==='ocr') row.confidence=Math.round(item.confidence||0);
+        labels.push(row);
+        const ball=packagePin.exec(key);
+        if(!ball) continue;
+        const vertical=Math.abs(item.angle)===90;
+        const entry={row,size,family:ball[1],pos:vertical?cx:cy};
+        const alignment=vertical?[y,y+h,cy]:[x,x+w,cx];
+        for(let side=0;side<3;side++) {
+          const id=[Math.round(size*10),vertical,side,Math.round(2*alignment[side]/size)].join(':');
+          if(!columns.has(id)) columns.set(id,[]);
+          columns.get(id).push(entry);
+        }
+      }
+    }
+    markPins(columns);
+    labels.sort((a,b)=>a.y-b.y || a.x-b.x || a.key.localeCompare(b.key));
+    return {page,width,height,labels,source,letters};
+  }
+  return {version,kinds,plain,classify,detectPage};
+});

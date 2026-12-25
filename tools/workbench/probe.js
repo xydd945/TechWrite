@@ -544,6 +544,150 @@
       out.results.push([q,r.total,r.filesScanned,r.truncated]);
     }
   }
+  async function pdfLabels() {
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const panel=SF.schematicOutline;
+    const state=()=>panel.stats();
+    const click=id=>$('#sheet-'+id).click();
+    const fail=()=>{if(state().error||$('#sheet-warning').textContent)throw Error($('#sheet-warning').textContent||state().error);};
+    const until=(f,desc)=>wait(()=>{fail();return f();},desc);
+    const filter=async(q,matches)=>{
+      const field=$('#sheet-search');
+      await time('labels.filter',async()=>{
+        field.value=q;field.dispatchEvent(new Event('input',{bubbles:true}));
+        await until(()=>state().matchCount===matches && (!matches||$('.sheet-jump em')?.textContent===q.replace(/^=/,'')),'filter '+q);
+      });
+    };
+    await open('Routing.pdf');
+    SF.dock.openPanel('outline');
+    await wait(()=>SF.bench.viewer?.getDocument() && $('[data-sheet="labels"]'),'setup');
+    $('[data-sheet="labels"]').click();
+    await until(()=>state().ready,'ready');
+    if(state().done) {
+      click('clear');
+      await until(()=>state().ready&&!state().done,'clear');
+    }
+    await frames('labels.scan',async()=>{
+      click('scan');
+      await until(()=>state().done>=4,'page 4');
+      click('scan');
+      await until(()=>!state().running&&!state().settling,'pause');
+      const d=state().done;
+      await sleep(100);
+      check(d>=4&&d<128&&state().done===d,'pause stops after committed page');
+      $('[data-sheet="bookmarks"]').click();
+      check($('#sheet-panel').hidden,'native outline retained');
+      $('[data-sheet="labels"]').click();
+      await until(()=>state().ready,'partial cache');
+      check(state().done===d,'partial cache restored');
+      out.pausedAt=d;
+      await time('labels.resume',async()=>{
+        click('scan');
+        await until(()=>state().done===128&&!state().running,'complete');
+      });
+    });
+    out.labels=state();
+    await until(()=>state().matchCount===153600,'all labels indexed');
+    check(state().total===153600,'full drawing');
+    check($$('.sheet-row').length<100,'virtualized results');
+    $('#sheet-results').scrollTop=$('#sheet-results').scrollHeight;
+    await sleep(180);
+    out.lastRows=[$('#sheet-results').clientHeight,$('#sheet-results').scrollHeight,$('#sheet-results').scrollTop,
+      $$('.sheet-row').map(e=>[e.getAttribute('aria-posinset'),e.textContent])];
+    await capture('bottom');
+    check(+$$('.sheet-row').at(-1)?.getAttribute('aria-posinset')===153728,'last virtual row');
+    await filter('=D76800',1);
+    $('.sheet-jump').click();
+    await until(()=>SF.bench.viewer.getPage()===128 && $('.pdfv-jump-frame')?.dataset.page==='128','jump to last part');
+    await paint();
+    check($('.pdfv-jump-frame').getBoundingClientRect().width>20,'highlight bounds');
+    $('.sheet-row .sheet-icon').click();
+    $('#sheet-name').value='D76800_REVIEW';
+    $('#sheet-edit').requestSubmit();
+    await until(()=>state().edited===1&&state().matchCount===0,'rename');
+    await filter('=D76800_REVIEW',1);
+    await open('Atlas.md');
+    check($('#sheet-tabs').hidden && $('#sheet-panel').hidden,'markdown outline unaffected');
+    await open('Routing.pdf');
+    await time('labels.warm',async()=>{
+      $('[data-sheet="labels"]').click();
+      await until(()=>state().ready&&state().done===128,'complete cache');
+    });
+    check(state().edited===1,'persistent correction');
+    await filter('=D76800_REVIEW',1);
+    $('.sheet-row .sheet-icon').click();
+    click('ignore');
+    await until(()=>state().matchCount===0,'hidden');
+    $('[data-mode="edits"]').click();
+    await until(()=>$('.sheet-row.is-ignored'),'show ignored');
+    $('.sheet-row .sheet-icon').click();
+    click('reset');
+    await until(()=>!state().edited,'reset');
+    $('[data-mode="cross"]').click();
+    await filter('=ADC_CLK',15360);
+    check($('.sheet-group').textContent.includes('128 页'),'same net across 128 sheets');
+    check(state().length===129 && $('.sheet-copies').textContent==='×120','group by sheet');
+    $('.sheet-copies').click();
+    await until(()=>state().length===121&&state().matchCount===120,'sheet occurrences');
+    click('scope');
+    await until(()=>state().length===129,'back to all sheets');
+    click('fold');
+    await until(()=>state().length===1&&!$('.sheet-jump'),'collapsed');
+    click('fold');
+    await until(()=>!!$('.sheet-jump'),'expanded');
+    await capture('labels');
+    await checkpoint('labels');
+    await SF.bench.closeAllTabs();
+  }
+  async function ocr() {
+    // Image-only original test chart. All words are pixels inside one JPEG.
+    const c=document.createElement('canvas');
+    c.width=1600;c.height=900;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle='#121921';ctx.font='bold 64px Arial';
+    const items=[['R128',114,150],['C105',860,160],['R315',116,515],['CLK',862,530]];
+    for(const [text,x,y] of items) ctx.fillText(text,x,y);
+    ctx.strokeStyle='#14735a';ctx.lineWidth=4;
+    for(const [_,x,y] of items) {
+      ctx.strokeRect(x+45,y+78,178,60);
+      ctx.beginPath();ctx.moveTo(x-46,y+108);ctx.lineTo(x+45,y+108);
+      ctx.moveTo(x+223,y+108);ctx.lineTo(x+310,y+108);ctx.stroke();
+    }
+    const jpg=atob(c.toDataURL('image/jpeg',.99).split(',')[1]);
+    const cmd='q 384 0 0 216 0 0 cm /Im0 Do Q\n';
+    const parts=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 384 216] /Contents 5 0 R >>',
+      '<< /Type /XObject /Subtype /Image /Width 1600 /Height 900 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'+jpg+'\nendstream',
+      '<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream'];
+    let pdf='%PDF-1.4\n',xref='0000000000 65535 f \n';
+    for(let i=0;i<parts.length;i++) {
+      xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';
+      pdf+=(i+1)+' 0 obj\n'+parts[i]+'\nendobj\n';
+    }
+    pdf+='xref\n0 6\n'+xref+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n';
+    const job=SF.pdfMuPdf.open({data:Uint8Array.from(pdf,c=>c.charCodeAt(0))});
+    const doc=await job.promise,session=SF.schematicSession.open('ocr.pdf',doc,{persist:false});
+    try {
+      await session.ready;
+      await session.scan(false);
+      if(session.stats().total || session.stats().empty!==1) throw Error('not an image-only page');
+      await time('labels.ocr',()=>session.scan(true));
+      await session.query({});
+      const rows=await session.rows(0,50);
+      out.ocr=rows.filter(r=>r.slot!=null);
+      for(const row of out.ocr) {
+        const label=await session.locate(row);
+        const pos=items.find(([t])=>t===row.key);
+        if(pos && (Math.abs(label.x-pos[1]*.24)>5 || Math.abs(label.y+label.h-pos[2]*.24)>5)) {
+          throw Error('OCR geometry '+JSON.stringify(label));
+        }
+      }
+      out.recognized=items.filter(([t])=>out.ocr.some(r=>r.key===t)).length;
+      if(out.recognized<3) throw Error('OCR recall '+JSON.stringify(out.ocr));
+      if(performance.getEntriesByType('resource').some(r=>r.name.includes('://cdn.'))) throw Error('external resource');
+    } finally {session.close();job.destroy();}
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -560,6 +704,8 @@
     }
     switch(cfg.scenario) {
       case 'storage': case 'journal': case 'recovered': return storage();
+      case 'pdflabels': return pdfLabels();
+      case 'ocr': return ocr();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

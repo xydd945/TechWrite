@@ -59,3 +59,22 @@ foreach ($tag in 'before','after') {
 ## PDF
 
 `pdfparity` 使用相同的 MuPDF 适配器，比较本地和后台渲染的 RGBA、文本坐标和跳转数据。`pdflife` 需要重新运行 fixtures.cjs 生成额外的 Analog.pdf，测试完整搜索、远跳、页面几何回收和多标签休眠。在该场景全部关闭后显式 GC，普通 `pdf` 场景不强制 GC。Worker 任务队列和匹配器另有 `node tools/test-pdf-workers.js`。
+
+## 电路标签与 OCR
+
+完整运行前在本机生成合成图纸。可选的真实样本命令只下载指定版本的公开硬件资料，验证 7 个 SHA-256 校验和，缓存到已忽略的 `.tmp-workbench/lab`。上传测试报告时请只提交汇总数字。图纸、原理图源文件、网表和 BOM 不随程序分发。
+
+```powershell
+node tools/workbench/fixtures.cjs
+node tools/workbench/schematic-data.cjs --download
+node tools/workbench/schematic-bench.cjs docs/engineering/bench/schematic.json
+node tools/test-pdf-labels.js
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case pdflabels -Label sheet-flow
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case ocr -Label sheet-ocr
+```
+
+真实样本来自 [OLIMEX A64-OLinuXino 硬件 H 版](https://github.com/OLIMEX/OLINUXINO/tree/85eee9c17ee13af65617d73bdd94de7ec49cfb42/HARDWARE/A64-OLinuXino/1.%20Latest%20hardware%20revision/A64-OLinuXino%20hardware%20revision%20H)，版权归 OLIMEX Ltd. 所有。[项目许可说明](https://github.com/OLIMEX/OLINUXINO#licensing)
+
+`schematic-bench.cjs` 用原理图中可见的 F0 字段和器件朝向矩阵生成真值，按页、位号去重，比对时合并多单元器件末尾的字母。分类只比较自动识别为器件的条目。位置校验遍历所有类别，要求同名框在真实锚点 10 pt 内，合成图纸要求 2 pt，合成网络名还检查相对坐标。正则对照组扫描独占一行的字母数字串。这个对照组用于评估启发式方法，旧应用没有标签识别功能。真实样本用于开发与回归，不能直接外推到其他厂商的原理图。
+
+`pdflabels` 通过实际大纲控件测试部分缓存恢复、末行、跳转框、校对、分类和跨页展开。`ocr` 在本地创建只包含 JPEG 的单页文档，先验证没有可提取的文字，再检查经 Tesseract 识别的名称和位置。重建内置资源用 `npm.cmd ci --prefix tools/ocr-bundle --ignore-scripts` 和 `node tools/ocr-bundle/build.cjs`。版本、许可和静态依赖说明在 [OCR 目录](../../ui/vendor/ocr/THIRD-PARTY.txt)。

@@ -1793,6 +1793,11 @@ window.SF.pdf = (function () {
           var fontSize = (Number(item.fontSize) || Number(item.height) || 10) * scale;
           var left = (Number(item.left) || 0) * scale;
           var top = (item.top == null ? 0 : Number(item.top) || 0) * scale;
+          if (item.angle) {
+            if (item.angle === -90 || Math.abs(item.angle) === 180) top += item.height * scale;
+            if (item.angle === 90 || Math.abs(item.angle) === 180) left += item.width * scale;
+            span.style.transform = 'rotate(' + item.angle + 'deg)';
+          }
           span.style.left = left + 'px';
           span.style.top = top + 'px';
           span.style.fontSize = fontSize + 'px';
