@@ -29,16 +29,16 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v2.10.0
+### 获取 v2.11.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.10.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.10.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.11.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.11.0>
 - 发布资产：
-  - `DigWriter_2.10.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
-  - `DigWriter_2.10.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v2.10.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v2.10.0 发布说明](docs/reports/2026-12-25-2.10.0-发布说明.md)
-- 发行版仅保留当前 v2.10.0
+  - `DigWriter_2.11.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
+  - `DigWriter_2.11.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v2.11.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v2.11.0 发布说明](docs/reports/2026-12-25-2.11.0-发布说明.md)
+- 发行版仅保留当前 v2.11.0
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -460,7 +460,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.10.0**：修复大尺寸原理图 PDF（如 Altium / KiCad 导出的巨幅原理图）跳转定位不准的问题：MuPDF FitR 目标保留完整目标矩形（宽高），跳转时按目标矩形适配放大、将目标中心置于视口正中央，并用高亮框框选整个目标区域；巨幅页跳转聚焦至少放大到 100%，FitV / FitBV 目标支持横向精确定位。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.11.0**：修复混合尺寸 PDF（如数据手册夹带巨幅原理图页）跳转定位不准的问题：页面容器改用每页真实尺寸而非第一页尺寸，链接目标坐标按所在页 MediaBox 原点归一化；跳转到不同尺寸页面时同步目标页壳尺寸，适应宽度改为按当前页宽度计算；整页范围的 FitR 链接判定为整页跳转，不再给整页绘制高亮框。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

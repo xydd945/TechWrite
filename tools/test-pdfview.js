@@ -150,6 +150,14 @@ function harness(options) {
     getPageIndex: function (ref) { return Promise.resolve((ref && ref.num ? ref.num : 1) - 1); },
     getOutline: function () { return Promise.resolve([]); }
   };
+  if (!options.noPageSizes) {
+    fakeDoc.getPageSizes = function () {
+      return Promise.resolve(pageNumbers.map(function (n) {
+        var s = pageSizes[n] || { width: PAGE_W, height: PAGE_H };
+        return { width: s.width, height: s.height };
+      }));
+    };
+  }
   const engine = {
     open: function () {
       return { promise: Promise.resolve(fakeDoc), destroy: function () {} };
@@ -1127,6 +1135,76 @@ check('大尺寸原理图 PDF：FitR 按目标矩形放大并居中框选，巨�
     '巨幅页跳转应至少放大到 100%，实际 ' + h2.inst.getScale());
   assert.strictEqual(zoomText(h2), '100%');
   h2.inst.destroy();
+
+  h.inst.destroy();
+});
+
+/* ---- 19. 混合尺寸页面：未渲染前跳转按各页真实尺寸计算；整页 FitR 不显示整页高亮 ---- */
+check('混合尺寸 PDF：未渲染目标页即跳转仍按真实尺寸居中，整页 FitR 不高亮整页', async function () {
+  const h = harness({
+    numPages: 3,
+    deferRender: true,
+    pageSizes: {
+      1: { width: PAGE_W, height: PAGE_H },
+      2: { width: 3000, height: 2000 },
+      3: { width: 1200, height: 900 }
+    }
+  });
+  await h.settle();
+
+  /* 第 2 页是 3000×2000 的巨幅原理图，尚未完成渲染（render promise 挂起）：
+     页壳尺寸在首屏排版时就必须是它自己的尺寸，而不是第一页的 600×800。 */
+  assert.strictEqual(pageEl(h, 2).style.getPropertyValue('--pdfv-base-w'), '3000px',
+    '未渲染目标页壳宽度应为 3000px');
+  assert.strictEqual(pageEl(h, 2).style.getPropertyValue('--pdfv-base-h'), '2000px',
+    '未渲染目标页壳高度应为 2000px');
+
+  /* 目标矩形：PDF 用户空间 left=1200, bottom=1300, right=1500, top=1500
+     → 显示坐标 (1200, 500) 300×200 */
+  const dest = [{ num: 2, gen: 0 }, { name: 'FitR', left: 1200, top: 1500, width: 300, height: 200 }];
+  assert.strictEqual(await h.inst.goToDestination(dest), true);
+  await h.settle();
+
+  const scale = h.inst.getScale();
+  const rectFit = Math.min(CLIENT_W * 0.8 / 300, CLIENT_H * 0.8 / 200);
+  assert.ok(Math.abs(scale - rectFit) < 0.002, '缩放应为矩形适配比例，实际 ' + scale);
+  const pageTop2 = parseFloat(pageEl(h, 2).style.top);
+  const landedX = 1350 * scale - h.scroller.scrollLeft;
+  const landedY = pageTop2 + 600 * scale - h.scroller.scrollTop;
+  assert.ok(Math.abs(landedX - CLIENT_W / 2) <= 2,
+    '目标中心应水平居中，实际偏移 ' + (landedX - CLIENT_W / 2).toFixed(1) + 'px');
+  assert.ok(Math.abs(landedY - CLIENT_H / 2) <= 2,
+    '目标中心应垂直居中，实际偏移 ' + (landedY - CLIENT_H / 2).toFixed(1) + 'px');
+  const frame = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(frame, '目标矩形跳转应显示高亮框');
+  assert.ok(Math.abs(parseFloat(frame.style.width) - (300 * scale + 20)) <= 2,
+    '高亮框宽度应按 300pt 目标矩形计算，实际 ' + frame.style.width);
+  assert.ok(Math.abs(parseFloat(frame.style.left) - (1200 * scale - 10)) <= 2,
+    '高亮框左边应按 1200pt 目标坐标计算，实际 ' + frame.style.left);
+
+  /* 整页 FitR（覆盖 3000×2000 整页）：只定位居中，不再画覆盖整页的高亮框 */
+  assert.strictEqual(await h.inst.goToDestination(
+    [{ num: 2, gen: 0 }, { name: 'FitR', left: 0, top: 2000, width: 3000, height: 2000 }]
+  ), true);
+  await h.settle();
+  const wholeScale = h.inst.getScale();
+  assert.ok(wholeScale >= 1 - 0.002, '整页 FitR 聚焦缩放不应低于 100%，实际 ' + wholeScale);
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null,
+    '整页 FitR 不应画出覆盖整页的高亮框');
+  const pageTop2b = parseFloat(pageEl(h, 2).style.top);
+  const centerX = 1500 * wholeScale - h.scroller.scrollLeft;
+  const centerY = pageTop2b + 1000 * wholeScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(centerX - CLIENT_W / 2) <= 2,
+    '整页目标中心应水平居中，实际偏移 ' + (centerX - CLIENT_W / 2).toFixed(1) + 'px');
+  assert.ok(Math.abs(centerY - CLIENT_H / 2) <= 2,
+    '整页目标中心应垂直居中，实际偏移 ' + (centerY - CLIENT_H / 2).toFixed(1) + 'px');
+
+  /* 适应宽度按当前巨幅页的 3000pt 宽度计算，而不是第一页的 600pt */
+  h.doc.querySelector('.pdfv-fit').dispatchEvent(new h.win.Event('click', { bubbles: true }));
+  await h.settle();
+  const fitScale = (CLIENT_W - 2) / 3000;
+  assert.ok(Math.abs(h.inst.getScale() - fitScale) < 0.003,
+    '适应宽度应按当前页宽度计算，实际 ' + h.inst.getScale() + ' 期望 ' + fitScale);
 
   h.inst.destroy();
 });

@@ -159,23 +159,53 @@
       if (!dest || typeof dest.page !== 'number' || dest.page < 0 || dest.page >= numPages) return null;
       var pageIndex = dest.page;
       var type = dest.type;
-      var h = baseSize(pageIndex).height;
+      var size = baseSize(pageIndex);
+      var h = size.height;
+      var x0 = size.x0 || 0;
+      var y0 = size.y0 || 0;
       var mode = { name: type };
       if (type === 'XYZ') {
-        if (isFinite(dest.x)) mode.left = dest.x;
-        if (isFinite(dest.y)) mode.top = h - dest.y;
+        if (isFinite(dest.x)) mode.left = dest.x - x0;
+        if (isFinite(dest.y)) mode.top = h - (dest.y - y0);
         if (isFinite(dest.zoom) && dest.zoom > 0) mode.zoom = dest.zoom;
       } else if (type === 'FitH' || type === 'FitBH') {
-        if (isFinite(dest.y)) mode.top = h - dest.y;
+        if (isFinite(dest.y)) mode.top = h - (dest.y - y0);
       } else if (type === 'FitV' || type === 'FitBV') {
-        if (isFinite(dest.x)) mode.left = dest.x;
+        if (isFinite(dest.x)) mode.left = dest.x - x0;
       } else if (type === 'FitR') {
-        if (isFinite(dest.x)) mode.left = dest.x;
-        if (isFinite(dest.y)) mode.top = h - dest.y;
+        if (isFinite(dest.x)) mode.left = dest.x - x0;
+        if (isFinite(dest.y)) mode.top = h - (dest.y - y0);
         if (isFinite(dest.width) && dest.width > 0) mode.width = dest.width;
         if (isFinite(dest.height) && dest.height > 0) mode.height = dest.height;
       }
       return [pageIndex, mode];
+    }
+
+    /* 每页原始尺寸（CropBox 归一化后的宽高）：PDF 中常混排不同尺寸页面（如 A4 正文 +
+       巨幅原理图），页壳几何与跳转定位必须在首屏排版前就知道每页真实尺寸，
+       否则未渲染页会按第一页尺寸计算，跳转落点与高亮框都会错位。分批让出事件循环，
+       避免五百页以上的文档一次性卡住界面。 */
+    function getPageSizes() {
+      if (destroyed) return Promise.reject(new Error('PDF 文档已销毁'));
+      return new Promise(function (resolve) {
+        var sizes = new Array(numPages);
+        var i = 0;
+        function step() {
+          if (destroyed) { resolve(sizes); return; }
+          var end = Math.min(numPages, i + 64);
+          for (; i < end; i += 1) {
+            try {
+              var s = baseSize(i);
+              sizes[i] = { width: s.width, height: s.height };
+            } catch (err) {
+              sizes[i] = null;
+            }
+          }
+          if (i < numPages) setTimeout(step, 0);
+          else resolve(sizes);
+        }
+        step();
+      });
     }
 
     function resolveUriToDest(uri) {
@@ -428,6 +458,7 @@
 
     return {
       get numPages() { return numPages; },
+      getPageSizes: getPageSizes,
       getPage: function (n) {
         if (destroyed) return Promise.reject(new Error('PDF 文档已销毁'));
         var index = (parseInt(n, 10) || 0) - 1;

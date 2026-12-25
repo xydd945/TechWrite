@@ -379,23 +379,35 @@ window.SF.pdf = (function () {
       else zoomLabel.textContent = (Math.round(pct * 100) / 100) + '%';
     }
 
+    /* 适应宽度按“当前所在页”的真实宽度计算：混合尺寸 PDF（A4 正文 + 巨幅原理图）里，
+       拿第一页宽度当基准会把巨幅页缩得看不懂或撑爆视口。 */
+    function currentFitBaseWidth() {
+      var st = state.pageStates && state.pageStates[pageAtScroll()];
+      return baseWidthOf(st) || (state.baseSize && state.baseSize.width) || 612;
+    }
+
     /* 页壳虚拟化：只为每页创建（但不挂载）一个页壳节点与状态对象，
        真正进入 DOM 的只有视口窗口 ± PREFETCH_PER_SIDE 的那几页。
        1200 页文档也只会有几个 .pdfv-page 参与样式计算与布局。 */
-    function buildPageShells() {
+    function buildPageShells(sizes) {
       pagesEl.innerHTML = '';
       state.pageStates = [];
       state.mountedFrom = -1;
       state.mountedTo = -1;
       var base = state.baseSize || { width: 612, height: 792 };
       for (var i = 0; i < state.numPages; i += 1) {
+        var pageSize = sizes && sizes[i];
+        var baseW = pageSize && isFinite(Number(pageSize.width)) && Number(pageSize.width) > 0
+          ? Number(pageSize.width) : base.width;
+        var baseH = pageSize && isFinite(Number(pageSize.height)) && Number(pageSize.height) > 0
+          ? Number(pageSize.height) : base.height;
         var shell = h('div', 'pdfv-page');
         shell.setAttribute('data-page', String(i + 1));
         shell.setAttribute('aria-label', '第 ' + (i + 1) + ' 页');
         /* 页壳的排版尺寸交给 CSS calc(var(--pdfv-base-w) * var(--pdfv-scale))，
            缩放时只改容器上一个变量，不再逐页写 style.width/height。 */
-        shell.style.setProperty('--pdfv-base-w', base.width + 'px');
-        shell.style.setProperty('--pdfv-base-h', base.height + 'px');
+        shell.style.setProperty('--pdfv-base-w', baseW + 'px');
+        shell.style.setProperty('--pdfv-base-h', baseH + 'px');
         shell.style.position = 'absolute';
         shell.style.left = '0px';
         shell.style.top = '0px';
@@ -403,8 +415,8 @@ window.SF.pdf = (function () {
           index: i,
           el: shell,
           mounted: false,
-          baseWidth: base.width,
-          baseHeight: base.height,
+          baseWidth: baseW,
+          baseHeight: baseH,
           textContent: null,
           textPromise: null,
           textError: null,
@@ -433,8 +445,8 @@ window.SF.pdf = (function () {
           tileLayer: null,
           tileToken: 0,
           tileScale: 0,
-          shellW: base.width,
-          shellH: base.height
+          shellW: baseW,
+          shellH: baseH
         });
       }
       rebuildGeometry();
@@ -758,7 +770,7 @@ window.SF.pdf = (function () {
     }
 
     function jumpTargetOffsetRect(st, offset) {
-      if (!offset || !offset.rect) return null;
+      if (!offset || offset.wholePage || !offset.rect) return null;
       var baseW = baseWidthOf(st);
       var baseH = baseHeightOf(st);
       var rx = Number(offset.rect.left);
@@ -904,6 +916,9 @@ window.SF.pdf = (function () {
       cancelJumpFocus();
       var st = state.pageStates[pageIndex];
       if (!st) return;
+      /* FitR 覆盖整页时只是一条“跳到该页”的目标，直接框整页既没有信息量也会像页面全部高亮；
+         这时只做定位与聚焦，不再画高亮框。 */
+      if (offset && offset.wholePage) return;
       var focus = {
         top: scroller.scrollTop || 0,
         left: scroller.scrollLeft || 0,
@@ -1023,6 +1038,17 @@ window.SF.pdf = (function () {
           height: rectH * vscale
         };
       }
+      var wholePage = false;
+      if (rect) {
+        var vpW = Number(viewport.width) || 0;
+        var vpH = Number(viewport.height) || 0;
+        if (vpW > 0 && vpH > 0) {
+          var coversW = rect.width >= vpW * 0.9;
+          var coversH = rect.height >= vpH * 0.9;
+          var coversArea = rect.width * rect.height >= vpW * vpH * 0.85;
+          if ((coversW && coversH) || coversArea) wholePage = true;
+        }
+      }
       var zoom = null;
       if (name === 'XYZ') {
         var z = objMode && mode.zoom != null ? mode.zoom : arr[4];
@@ -1034,6 +1060,7 @@ window.SF.pdf = (function () {
         hasLeft: hasLeft,
         hasTop: hasTop,
         rect: rect,
+        wholePage: wholePage,
         zoom: zoom
       };
     }
@@ -1043,7 +1070,7 @@ window.SF.pdf = (function () {
        当前已经比这些比例更大时不缩回去。 */
     function focusScaleFor(pageIndex, offset) {
       var destZoom = offset && offset.zoom;
-      var rect = offset && offset.rect;
+      var rect = offset && !offset.wholePage ? offset.rect : null;
       var baseW = baseWidthOf(state.pageStates[pageIndex]) || 612;
       var width = scroller.clientWidth || 0;
       var fit = width > 0 ? Math.max(120, width - PDF_GUTTER) / baseW : state.scale;
@@ -1085,6 +1112,17 @@ window.SF.pdf = (function () {
           if (state.destroyed || pageIndex < 0 || pageIndex >= state.pageStates.length) return false;
           return destinationViewport(pageIndex).then(function (baseViewport) {
             if (state.destroyed || !state.pageStates[pageIndex]) return false;
+            /* 目标页真实尺寸以 MuPDF 返回的 viewport 为准；即使尺寸表不可用或渲染尚未完成，
+               跳转前也先同步该页页壳尺寸并重建几何，避免按第一页尺寸算落点。 */
+            var targetSt = state.pageStates[pageIndex];
+            var vpW = Number(baseViewport && baseViewport.width) || 0;
+            var vpH = Number(baseViewport && baseViewport.height) || 0;
+            if (targetSt && vpW > 0 && vpH > 0 &&
+              (Math.abs(baseWidthOf(targetSt) - vpW) > 0.5 || Math.abs(baseHeightOf(targetSt) - vpH) > 0.5)) {
+              targetSt.baseWidth = vpW;
+              targetSt.baseHeight = vpH;
+              syncShellSize(targetSt);
+            }
             var offset = destinationScrollOffset(arr, baseViewport);
             var targetScale = focusScaleFor(pageIndex, offset);
             var scaleChanged = Math.abs(targetScale - state.scale) >= 0.0005;
@@ -1975,7 +2013,7 @@ window.SF.pdf = (function () {
       var width = scroller.clientWidth;
       if (!width) return; /* 图层还没插进文档；ResizeObserver 会再触发 */
       var available = Math.max(120, width - PDF_GUTTER);
-      applyScale(available / state.baseSize.width);
+      applyScale(available / currentFitBaseWidth());
     }
 
     /* ---------- 面板/窗口尺寸变化 ---------- */
@@ -1998,7 +2036,7 @@ window.SF.pdf = (function () {
       if (state.destroyed || !state.doc || !state.fitMode || !state.baseSize) return;
       var width = scroller.clientWidth;
       if (!width) return;
-      var next = clamp((width - PDF_GUTTER) / state.baseSize.width, MIN_SCALE, MAX_SCALE);
+      var next = clamp((width - PDF_GUTTER) / currentFitBaseWidth(), MIN_SCALE, MAX_SCALE);
       if (Math.abs(next - state.scale) < 0.01) return;
       applyScale(next);
     }
@@ -2704,10 +2742,15 @@ window.SF.pdf = (function () {
       state.mountedFrom = -1;
       state.mountedTo = -1;
       updateBackButton();
-      return doc.getPage(1).then(function (page) {
+      var sizesPromise = typeof doc.getPageSizes === 'function'
+        ? Promise.resolve().then(function () { return doc.getPageSizes(); }).catch(function () { return null; })
+        : Promise.resolve(null);
+      return Promise.all([doc.getPage(1), sizesPromise]).then(function (loaded) {
+        var page = loaded[0];
+        var pageSizes = Array.isArray(loaded[1]) ? loaded[1] : null;
         var viewport = page.getViewport({ scale: 1 });
         state.baseSize = { width: viewport.width, height: viewport.height };
-        buildPageShells();
+        buildPageShells(pageSizes);
         pageInput.disabled = false;
         totalEl.textContent = '/ ' + state.numPages;
         pageInput.value = '1';
