@@ -1209,6 +1209,88 @@ check('混合尺寸 PDF：未渲染目标页即跳转仍按真实尺寸居中，
   h.inst.destroy();
 });
 
+/* ---- 20. 大尺寸原理图：贴边元件书签按位号文本居中 ---- */
+check('原理图元件书签：贴边 FitR 用位号文本中心放大居中并框选，非贴边仍按矩形', async function () {
+  const PAGE2_W = 842;
+  const PAGE2_H = 595;
+  const c1 = { str: 'C1', hasEOL: false, fontSize: 3.3531, left: 332.7487, top: 54.9339, width: 3.8323, height: 3.3531 };
+  const u2 = { str: 'U2', hasEOL: false, fontSize: 3.3531, left: 321.96, top: 173.25, width: 4.08, height: 3.3531 };
+  const h = harness({
+    numPages: 2,
+    pageSizes: {
+      1: { width: PAGE_W, height: PAGE_H },
+      2: { width: PAGE2_W, height: PAGE2_H }
+    },
+    textByPage: { 2: [c1, u2] }
+  });
+  await h.settle();
+
+  /* Altium Smart PDF：C1 在左上角，FitR 视窗被夹到页边（显示坐标 left=77, top=0, 515×331） */
+  const c1Dest = [{ num: 2, gen: 0 }, { name: 'FitR', left: 77, top: PAGE2_H, width: 515, height: 331 }];
+  assert.strictEqual(await h.inst.goToDestination(c1Dest, { title: 'C1' }), true);
+  await h.settle();
+
+  const c1cx = c1.left + c1.width / 2;
+  const c1cy = c1.top + c1.height / 2;
+  const centerNeed = Math.max(
+    CLIENT_W / (2 * c1cx),
+    CLIENT_W / (2 * (PAGE2_W - c1cx)),
+    CLIENT_H / (2 * c1cy),
+    CLIENT_H / (2 * (PAGE2_H - c1cy))
+  );
+  const focusScale = Math.min(6, Math.max(1, centerNeed + 0.01));
+  assert.ok(Math.abs(h.inst.getScale() - focusScale) < 0.002,
+    '贴边元件书签应放大到刚好把位号置中的倍率，实际 ' + h.inst.getScale() + ' 期望 ' + focusScale);
+  assert.strictEqual(zoomText(h), Math.round(focusScale * 100) + '%', '缩放读数应与聚焦倍率一致');
+
+  const pageTop2 = parseFloat(pageEl(h, 2).style.top);
+  const landedX = c1cx * focusScale - h.scroller.scrollLeft;
+  const landedY = pageTop2 + c1cy * focusScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(landedX - CLIENT_W / 2) <= 2,
+    'C1 位号中心应水平居中，偏移 ' + (landedX - CLIENT_W / 2).toFixed(1) + 'px');
+  assert.ok(Math.abs(landedY - CLIENT_H / 2) <= 2,
+    'C1 位号中心应垂直居中，偏移 ' + (landedY - CLIENT_H / 2).toFixed(1) + 'px');
+
+  const c1Frame = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(c1Frame, '贴边元件书签应显示位号高亮框');
+  /* 高亮框对过小的目标有 4pt 最小矩形兜底（见 jumpTargetOffsetRect），这里 C1 宽高都略小于 4pt */
+  assert.ok(Math.abs(parseFloat(c1Frame.style.width) - Math.round(Math.max(4, c1.width) * focusScale + 20)) <= 1,
+    '高亮框应贴住位号文本宽度，实际 ' + c1Frame.style.width);
+  assert.ok(Math.abs(parseFloat(c1Frame.style.height) - Math.round(Math.max(4, c1.height) * focusScale + 16)) <= 1,
+    '高亮框应贴住位号文本高度，实际 ' + c1Frame.style.height);
+  assert.ok(Math.abs(parseFloat(c1Frame.style.left) - Math.round(c1.left * focusScale - 10)) <= 1,
+    '高亮框左边应贴住位号文本，实际 ' + c1Frame.style.left);
+  assert.ok(Math.abs(parseFloat(c1Frame.style.top) - Math.round(pageTop2 + c1.top * focusScale - 8)) <= 2,
+    '高亮框上边应贴住位号文本，实际 ' + c1Frame.style.top);
+
+  /* 非贴边元件书签（U2 的 FitR 视窗完整，元件在视窗左上角）保持矩形中心，不被位号文本改写 */
+  const u2Dest = [{ num: 1 + 1, gen: 0 }, { name: 'FitR', left: 120, top: PAGE2_H - 71, width: 529, height: 422 }];
+  assert.strictEqual(await h.inst.goToDestination(u2Dest, { title: 'U2' }), true);
+  await h.settle();
+  const rectCx = 120 + 529 / 2;
+  const rectCy = 71 + 422 / 2;
+  const u2LandedX = rectCx * focusScale - h.scroller.scrollLeft;
+  const u2LandedY = pageTop2 + rectCy * focusScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(u2LandedX - CLIENT_W / 2) <= 2,
+    '非贴边 FitR 应按矩形中心水平居中，偏移 ' + (u2LandedX - CLIENT_W / 2).toFixed(1) + 'px');
+  assert.ok(Math.abs(u2LandedY - CLIENT_H / 2) <= 2,
+    '非贴边 FitR 应按矩形中心垂直居中，偏移 ' + (u2LandedY - CLIENT_H / 2).toFixed(1) + 'px');
+  const u2Frame = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(u2Frame, '非贴边 FitR 应显示矩形高亮框');
+  assert.ok(Math.abs(parseFloat(u2Frame.style.width) - Math.round(529 * focusScale + 20)) <= 2,
+    '非贴边 FitR 高亮框应覆盖整个视窗矩形，实际 ' + u2Frame.style.width);
+
+  /* 长标题即使贴边也不当作元件位号，仍按矩形中心定位 */
+  await h.inst.goToDestination(c1Dest, { title: 'Introduction' });
+  await h.settle();
+  const titleLandedX = (77 + 515 / 2) * focusScale - h.scroller.scrollLeft;
+  const titleLandedY = pageTop2 + (0 + 331 / 2) * focusScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(titleLandedX - CLIENT_W / 2) <= 2 && Math.abs(titleLandedY - CLIENT_H / 2) <= 2,
+    '非位号标题的 FitR 应按矩形中心定位');
+
+  h.inst.destroy();
+});
+
 /* ---- 收尾 ---- */
 (async function run() {
   console.log('PDF 查看器（滚动缩放 / 页内链接）');

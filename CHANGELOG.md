@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2026-12-25 · 2.12.0（版本发布）
+
+本版重点解决公司电脑启动慢、任务栏卡顿：应用启动不再拉起 X Server，仅在 Remote-SSH 连接或手动开启 X11 时按需启动；默认改用支持 XInput2 2.0 的随盘 VcXsrv，并优化端口复用扫描（8514ms → 340ms）。同时 AI 助手在未填 API Key 时自动复用本机 DeepSeek Harness 已登录账号（deepseek-flash）；PDF 原理图大尺寸书签贴页边时按位号文本重新居中放大并高亮。 产物实测：`DigWriter_2.12.0_x64-setup.exe` 104,099,404 B（sha256 `c405d4ee…56ef3712`）、`DigWriter_2.12.0_x64-portable.zip` 87,710,548 B（`fe4b2639…17e6b981`）、`dig-writer.exe` 93,870,592 B（`bb586ad3…854cf87d`）、`SHA256SUMS-v2.12.0.txt` 315 B（`5123abb7…4147eac6`）；`README.md`、`docs/reports/2026-12-25-2.12.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.12.0。
+
+### 本版条目
+
+- X Server 改为按需启动：应用启动阶段不再拉起 Xorg/Xming，消除公司电脑启动慢、任务栏被 X Server 挂接卡死的问题；仅在 Remote-SSH 连接前或手动点击 X11 开关时启动。
+- 默认 VcXsrv 支持 XInput2：调整内置后端顺序为 VcXsrv 优先、Xorg 只作回退；状态与诊断明确标注 XInput2 2.0 支持（Xming 回退仅支持 XInput 1.x）。
+- X Server 启动提速：复用探测先跳过空闲端口，避免 Windows loopback 连接超时白等约 8 秒；实测手动启动从 8514ms 降到 340ms；X11 状态轮询改为 15 秒一次且后台标签页跳过。
+- AI 助手复用 DSH 登录：未填写 API Key 时自动读取本机 DeepSeek Harness 登录凭据，走 deepseek-account 的 deepseek-flash，无需重复配置（填写 API Key 时仍优先使用自定义配置）。
+- 原理图元件书签精准定位：Altium 大尺寸原理图中贴页边的 FitR 书签（如 C1/B1/U2）按位号文本中心重新锚定，最高放大 600%，目标居中且橙色框选精准。
+- 回归验证：全部 Node 回归套件通过（含 test-pdfview 20 项、test-x11-forward 13 项），cargo check 通过。
+
 ## 2026-12-25 · 2.11.0（版本发布）
 
 修复混合尺寸 PDF（如数据手册夹带巨幅原理图页）跳转定位不准的问题：页面容器改用每页真实尺寸而非第一页尺寸，链接目标坐标按所在页 MediaBox 原点归一化；跳转到不同尺寸页面时同步目标页壳尺寸，适应宽度改为按当前页宽度计算；整页范围的 FitR 链接判定为整页跳转，不再给整页绘制高亮框。 产物实测：`DigWriter_2.11.0_x64-setup.exe` 104,093,114 B（sha256 `5fdfbee6…e16851c5`）、`DigWriter_2.11.0_x64-portable.zip` 87,697,277 B（`ba635184…2abb244b`）、`dig-writer.exe` 93,850,112 B（`62694bb4…6039811c`）、`SHA256SUMS-v2.11.0.txt` 315 B（`80d55662…d286e627`）；`README.md`、`docs/reports/2026-12-25-2.11.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.11.0。

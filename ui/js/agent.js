@@ -316,12 +316,12 @@
     var body = node('div', 'agent-settings-body');
 
     body.appendChild(field('agent-base-url', 'API Base URL', 'text', 'https://api.deepseek.com/v1',
-      'OpenAI 兼容接口根地址；DigWriter 通过 DSH 的 llm-pi-ai 路由调用它。'));
+      'OpenAI 兼容接口根地址；填写 API Key 后 DigWriter 通过 DSH 的 llm-pi-ai 路由调用它。API Key 留空时自动改用本机 DeepSeek Harness 已登录的 DeepSeek 账号（deepseek-flash）。'));
     body.appendChild(field('agent-api-key', 'API Key', 'password', 'sk-…',
-      '只保存在本机应用数据目录，并通过子进程环境变量传给 DSH，不写入 profile。'));
+      '只保存在本机应用数据目录，并通过子进程环境变量传给 DSH，不写入 profile。留空则复用本机 DeepSeek Harness 的账号登录凭据；两者都没有时会提示配置。'));
 
     var modelRow = node('div', 'agent-field-row');
-    modelRow.appendChild(field('agent-model-id', '模型 ID', 'text', 'deepseek-chat', '上游接口使用的模型名。'));
+    modelRow.appendChild(field('agent-model-id', '模型 ID', 'text', 'deepseek-chat', '填写 API Key 时使用；留空 API Key 时自动使用 deepseek-account 的 deepseek-flash。'));
     modelRow.appendChild(field('agent-model-name', '显示名称', 'text', 'DeepSeek Chat', '仅用于界面展示。'));
     body.appendChild(modelRow);
 
@@ -378,7 +378,7 @@
     el.settingsError = node('p', 'agent-settings-error');
     body.appendChild(el.settingsError);
     body.appendChild(node('p', 'agent-settings-note',
-      '保存后会重启本地 DSH；模型配置会写入应用数据目录下的 profile。修改 API Key 或 Base URL 后，下一次发送会自动使用新配置。'));
+      '保存后会重启本地 DSH；模型配置会写入应用数据目录下的 profile。修改 API Key 或 Base URL 后，下一次发送会自动使用新配置。API Key 留空时不需要单独配置，直接复用 DeepSeek Harness 已登录的账号。'));
 
     box.appendChild(head);
     box.appendChild(body);

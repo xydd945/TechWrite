@@ -1087,7 +1087,7 @@ async fn bootstrap(
 // ---------------------------------------------------------------------------
 
 /// 终端 GUI（Vivado 等）依赖远端 DISPLAY：连接前确保内置 X Server 在监听。
-/// 应用启动时已自动开启；这里再兜底一次（用户手动停过 / 端口被抢后重启 / 进程意外退出），
+/// 按需启动：应用启动时不拉起 X Server，在 Remote-SSH 连接前自动启动一次，
 /// 端口冲突、复用残留 VcXsrv、GLX 回退都在 `xserver::start` 内处理。失败只记日志并按 off 继续连接。
 fn ensure_x11_forward(app: &AppHandle) -> bool {
     match crate::xserver::ensure_running(app) {

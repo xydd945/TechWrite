@@ -2067,8 +2067,8 @@ window.SF.terminal = (function () {
     if (sideDock) sideDock.addEventListener('click', function (event) { event.preventDefault(); setDock('bottom'); });
     var sideDetach = $('terminal-view-detach');
     if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
-    /* 内置 X Server（终端 X11）：v1.32.1 起应用启动即自动开启（MobaXterm 式），
-       端口冲突自动顺延到 6001..6019；Remote-SSH 连接前再兜底确认一次，
+    /* 内置 X Server（终端 X11）：按需启动（不再随应用启动后台拉起，避免拖慢启动），
+       端口冲突自动顺延到 6001..6019；Remote-SSH 连接前自动启动一次，
        并在 SSH 会话通道发 x11-req（x11-req → x11 通道 → 本机端口），
        远端终端里直接跑 xclock/xterm 即可，无需手动 DISPLAY / ssh -R。 */
     var x11Btn = $('terminal-view-x11');
@@ -2200,15 +2200,18 @@ window.SF.terminal = (function () {
     });
     ensureX11Chip();
     initXserverSettings();
-    /* 启动时同步真实状态，并每 5s 探测一次（外部 X Server 被关闭 / 端口变化都能反映） */
+    /* 启动时同步真实状态；之后低频探测（外部 X Server 被关闭 / 端口变化都能反映）。
+       仅当页面可见时查询，避免后台空转/无谓的本机端口探测。 */
     if (api.xserverStatus) {
-      try {
-        Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {});
-      } catch (err) { /* 状态查询失败不影响终端面板 */ }
-      window.setInterval(function () {
+      function refreshX11Status() {
+        if (document.hidden) return;
         try { Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {}); }
-        catch (err) { /* ignore */ }
-      }, 5000);
+        catch (err) { /* 状态查询失败不影响终端面板 */ }
+      }
+      refreshX11Status();
+      window.setInterval(function () {
+        refreshX11Status();
+      }, 15000);
     }
     /* 终端字号缩放：在终端面板上 Ctrl+滚轮（也兼容普通滚轮 + Shift 以外的场景不劫持） */
     (function bindFontZoom() {

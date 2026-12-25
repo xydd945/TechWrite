@@ -2578,11 +2578,10 @@ fn main() {
             // 本地终端（cmd / PowerShell）：PTY 会话表，退出时由 RunEvent::Exit + Drop 清理。
             app.manage(local_term::LocalTerms::default());
             /* 内置 X Server（终端 X11）：随盘 VcXsrv，退出时强杀，避免残留。
-               v1.32.1：应用启动即在后台自动开启（MobaXterm 式），端口冲突/残留复用
-               由 xserver 自己处理；失败只记日志，不影响应用启动。 */
+               按需启动：不再在应用启动时后台拉起（启动会被随盘 X 服务的端口/字体/防火墙
+               拖慢），Remote-SSH 连接前由 remote.rs 调 ensure_running 自动启动，
+               用户也能点终端 X11 胶囊手动启动。 */
             app.manage(xserver::XServerState::default());
-            let x11_handle = app.handle().clone();
-            std::thread::spawn(move || xserver::auto_start(&x11_handle));
             log_line("setup ok");
             Ok(())
         })

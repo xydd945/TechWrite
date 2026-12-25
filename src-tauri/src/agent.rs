@@ -1303,6 +1303,20 @@ impl AgentState {
             );
         }
 
+        // When the user leaves DigWriter's own API key empty, reuse the
+        // DeepSeek account already signed in through DeepSeek Harness. The
+        // app's DSH_HOME is isolated, so point the credentials service at
+        // the host DSH credential store when it holds an account grant.
+        if let Some(credentials) = self.account_credentials_path() {
+            let own_credentials = self.dsh_home.join(".credentials.yaml");
+            if !same_file_path(&credentials, &own_credentials) {
+                patch.push_str(&format!(
+                    "- id: credentials\n  config:\n    path: {}\n",
+                    yaml_string(&credentials.to_string_lossy())
+                ));
+            }
+        }
+
         // The full bundle's system prompt is a coding-agent persona; replace it
         // with DigWriter's document-assistant prompt (passed via env at start).
         patch.push_str(
@@ -1428,6 +1442,33 @@ impl AgentState {
         Ok(())
     }
 
+    /// Locate a DSH `.credentials.yaml` containing a DeepSeek account grant.
+    /// Prefers the host DSH home (env `DSH_HOME`, then `~/.dsh`), and falls
+    /// back to the app's isolated DSH home if it already has one.
+    fn account_credentials_path(&self) -> Option<PathBuf> {
+        let own = self.dsh_home.join(".credentials.yaml");
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(home) = std::env::var_os("DSH_HOME") {
+            if !home.is_empty() {
+                candidates.push(PathBuf::from(home).join(".credentials.yaml"));
+            }
+        }
+        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+            if !home.is_empty() {
+                candidates.push(PathBuf::from(home).join(".dsh").join(".credentials.yaml"));
+            }
+        }
+        for candidate in candidates {
+            if !same_file_path(&candidate, &own) && credentials_have_account_grant(&candidate) {
+                return Some(candidate);
+            }
+        }
+        if credentials_have_account_grant(&own) {
+            return Some(own);
+        }
+        None
+    }
+
     async fn ensure_started(
         &self,
         app: &tauri::AppHandle,
@@ -1449,6 +1490,23 @@ impl AgentState {
 
         let config = self.read_config()?;
         config.validate()?;
+        // No explicit API key: use the DeepSeek account route of the full
+        // DSH bundle, which reads the signed-in account grant from the host
+        // DSH credentials file (see `account_credentials_path`).
+        let use_account_provider = config.api_key.trim().is_empty();
+        if use_account_provider && self.account_credentials_path().is_none() {
+            return Err("未配置 DeepSeek API Key，也没有找到 DeepSeek Harness 的登录凭据。请在 AI 助手设置里填写 API Key，或先打开 DeepSeek Harness 完成账号登录后重试".to_string());
+        }
+        let effective_provider = if use_account_provider {
+            "deepseek-account"
+        } else {
+            PROVIDER_ID
+        };
+        let effective_model = if use_account_provider {
+            "deepseek-flash"
+        } else {
+            config.model_id.trim()
+        };
         self.ensure_profile(&config)?;
         let dsh = resolve_dsh_path(&config)?;
 
@@ -1525,12 +1583,12 @@ impl AgentState {
         let mut init_params = json!({
             "cwd": workspace.to_string_lossy(),
             "approvalRequests": true,
-            "provider": PROVIDER_ID,
-            "model": config.model_id.trim(),
+            "provider": effective_provider,
+            "model": effective_model,
             "maxTokens": config.max_tokens,
             "capabilities": { "userQuestions": true },
         });
-        if !config.reasoning_effort.trim().is_empty() {
+        if !use_account_provider && !config.reasoning_effort.trim().is_empty() {
             init_params["reasoningEffort"] = json!(config.reasoning_effort.trim());
         }
         let init = runtime.request("initialize", init_params, 60).await;
@@ -1748,6 +1806,24 @@ async fn read_stderr(stderr: ChildStderr, stderr_tail: StderrTail) {
 
 fn yaml_string(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+fn same_file_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+fn credentials_have_account_grant(path: &Path) -> bool {
+    std::fs::read_to_string(path)
+        .map(|text| {
+            text.contains("deepseek-account-platform/default:") && text.contains("token:")
+        })
+        .unwrap_or(false)
 }
 
 fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -2781,6 +2857,25 @@ mod tests {
         assert!(patch.contains("contextWindow: 1048576"));
         assert!(patch.contains("id: llm-pi-ai"));
         assert!(!patch.contains("mode: danger-full-access"));
+    }
+
+    #[test]
+    fn credentials_have_account_grant_detects_account_record() {
+        let root = temp_root("cred-check");
+        let path = root.join(".credentials.yaml");
+        assert!(!credentials_have_account_grant(&path));
+        std::fs::write(
+            &path,
+            "version: 1\nrecords:\n  client-connection/browser-session:\n    kind: opaque\n",
+        )
+        .unwrap();
+        assert!(!credentials_have_account_grant(&path));
+        std::fs::write(
+            &path,
+            "version: 1\nrecords:\n  deepseek-account-platform/default:\n    kind: grant\n    payload:\n      token: abc\n",
+        )
+        .unwrap();
+        assert!(credentials_have_account_grant(&path));
     }
 }
 

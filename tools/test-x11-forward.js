@@ -7,7 +7,8 @@
  *     （默认 127.0.0.1:6000，被占用时 6001..6019），未就绪时以 AdministrativelyProhibited 拒绝；
  *   - remote.rs：连接时 ensure_running 复用/启动内置 X Server，结果带 x11 状态；
  *   - 端口口径：X_PORT=6000、X_PORT_MAX=6019，生产路径统一走 local_port()；
- *   - xserver.rs：启动时自动开启、X11 探测复用、字体随盘（-fp）；
+ *   - xserver.rs：按需启动（不在应用启动时拉起）、VcXsrv 优先（支持 XInput2 2.0）、
+ *     X11 探测复用、字体随盘（-fp）；
  *   - UI：连接结果与状态条展示 X11 状态；X11 按钮提示自动转发（不再是手动 ssh -R）。
  *
  * 运行：node tools/test-x11-forward.js
@@ -166,11 +167,26 @@ test('端口口径：X_PORT=6000、顺延到 6019，生产路径统一走 local_
     'X11_LOCAL_PORT 常量应只在测试构建里保留（生产用 local_port()）');
 });
 
-test('xserver.rs：启动时自动开启、X11 端口探测/复用、字体随盘（xterm cannot load font 修复）', function () {
-  assert.ok(/pub fn auto_start\(app: &tauri::AppHandle\)/.test(xserverRs), '缺少 auto_start');
-  assert.ok(/xserver::auto_start\(/.test(mainRs), 'main.rs 未在应用启动时调 auto_start');
+test('xserver.rs：按需启动（不在 app 启动时拉起）、VcXsrv 优先（支持 XInput2）、端口探测/复用、字体随盘', function () {
+  assert.ok(!/fn auto_start\(/.test(xserverRs), 'auto_start 应移除（改按需启动）');
+  assert.ok(!/xserver::auto_start/.test(mainRs), 'main.rs 不应再在应用启动时自动拉起 X Server');
+  assert.ok(/xserver::ensure_running\(/.test(remoteRs), 'Remote-SSH 连接前未调用 ensure_running');
+  const vcStart = xserverRs.indexOf('spawn_vcxsrv(state, &exe, &dir, &log');
+  const xorgStart = xserverRs.indexOf('spawn_xorg(state, &xorg_exe');
+  assert.ok(vcStart >= 0 && xorgStart >= 0, '缺少 VcXsrv/Xorg 启动路径');
+  assert.ok(vcStart < xorgStart, '应先尝试 VcXsrv（支持 XInput2），Xorg 只作回退');
+  assert.ok(/XInputExtension 2\.0/.test(xserverRs), '诊断中应包含 XInput2 支持说明');
+  assert.ok(/XInput2/.test(xserverRs) && /XInput 1\.x/.test(xserverRs), 'Xorg 回退缺少 XInput2 不支持说明');
+  assert.ok(/15000/.test(terminalJs) && /document\.hidden/.test(terminalJs), 'X11 状态轮询应低频且避开后台标签');
   assert.ok(/fn probe_x11\(/.test(xserverRs), '缺少 X11 setup 端口探测（区分别的程序占用）');
   assert.ok(/fn find_adoptable\(\)/.test(xserverRs), '缺少残留 VcXsrv 复用（不误杀别人的 X Server）');
+  {
+    const fnAt = xserverRs.indexOf('fn find_adoptable()');
+    const fnEnd = xserverRs.indexOf('\n}', fnAt);
+    const body = xserverRs.slice(fnAt, fnEnd);
+    assert.ok(/TcpListener::bind\(\("127\.0\.0\.1", port\)\)\.is_ok\(\)/.test(body),
+      'find_adoptable 必须先跳过空闲端口（Windows 上对空闲 loopback 端口 connect_timeout 会扫满 20×400ms）');
+  }
   assert.ok(/"-fp"/.test(xserverRs) && /fonts\/misc/.test(xserverRs),
     '未显式指定 -fp 核心字体路径（xterm 的 fixed/6x13 需要它）');
 });

@@ -1,13 +1,14 @@
-//! 内置 X Server 服务（终端 X11 支持，v1.29.3；v1.32.1 自动启动/端口冲突/字体随盘）。
+//! 内置 X Server 服务（终端 X11 支持，v1.29.3；端口冲突/字体随盘）。
 //!
 //! 随盘携带 VcXsrv 1.20.14（GPLv3，见 `resources/xserver/LICENCE.txt`），启动后监听
 //! 127.0.0.1 的 TCP 6000（DISPLAY `:0`）。端口被占用时顺延 6001..6019（`:1`..`:19`），
 //! 实际端口由 [`local_port`] 动态给出，Remote-SSH 的 x11 通道桥接到该端口。
 //!
-//! v1.32.1 起的行为（对齐 MobaXterm）：
-//! 1. **应用启动即后台拉起**（`main.rs` 调 [`auto_start`]），不再等用户点终端面板 X11；
-//! 连接前 [`ensure_running`] 再兜底一次——先探测 6000..6019 上有没有可复用的 VcXsrv
-//! （上次崩溃残留 / 另一实例），没有才新起一个。
+//! 启动策略：
+//! 1. **按需启动**：应用启动时不再拉起 X Server（公司电脑上会让启动被端口/字体/防火墙
+//! 探测拖慢）。Remote-SSH 连接前 [`ensure_running`] 自动启动，或用户点终端面板
+//! X11 胶囊手动启动；先探测 6000..6019 上有没有可复用的 VcXsrv（上次崩溃残留 /
+//! 另一实例），没有才新起一个。
 //! 2. **端口冲突不再硬失败**：探测端口上跑的到底是不是 X Server（X11 setup 握手），
 //! 是 VcXsrv 就复用，是别的程序就换下一个空闲端口；桥接端口跟着 `local_port()` 走。
 //! 3. **字体随盘**：精简包曾把 `fonts/` 删掉，xterm 报
@@ -15,7 +16,11 @@
 //! 现在补回 `fonts/misc`（含 fonts.dir/fonts.alias）、`fonts/TTF`、`fonts/encodings`
 //! 与 `bitmaps/`，并显式 `-fp`，X 核心字体（xterm/xcalc/Qt 对话框）可用。
 //!
-//! 内置 Xorg（`resources/xorg`，Xming）包内**不带** `fonts/`，只靠默认 font path
+//! 默认后端是随盘 VcXsrv（实测支持 XInputExtension 2.0）；内置 Xorg（`resources/xorg`，
+//! Xming）仅作 VcXsrv 被策略拦截时的回退，实测只支持 XInput 1.x（不支持 XInput2），
+//! 启动日志与诊断里会明确标注，需要 XI2 的程序请用 VcXsrv 或自定义 X410/WSLg。
+//!
+//! 内置 Xorg 包内**不带** `fonts/`，只靠默认 font path
 //! （`<exe 目录>\fonts\{misc,TTF,75dpi,100dpi}`，实际不存在）→ 同样报
 //! `cannot load font "-Misc-Fixed..."`。所以 [`xorg_args`] 也显式给 `-fp`，
 //! 目录借同盘 `xserver/fonts`（两套后端共用一份字体，安装包不重复带 400+ 个 pcf）。
@@ -261,6 +266,12 @@ fn kill_pid_if_vcxsrv(pid: u32) {
 /// 复用已监听的 VcXsrv（必须确认是 vcxsrv.exe，避免把别人的 X Server 当成自己的）。
 fn find_adoptable() -> Option<(u16, Option<u32>)> {
     for port in X_PORT..=X_PORT_MAX {
+        /* 空闲端口直接跳过：Windows 上对没人监听的 loopback 端口 connect_timeout
+           会等满超时，扫 20 个端口可白等 8 秒（公司电脑连接 X11 时明显变慢）。
+           端口被占用（bind 失败）才值得发 X11 探测包。 */
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            continue;
+        }
         let Some(status) = probe_x11_setup(port, PROBE_TIMEOUT) else {
             continue;
         };
@@ -592,38 +603,6 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
         }
     }
 
-    /* 内置 Xorg：公司策略拦 VcXsrv 时换实现，仍不依赖用户安装任何东西。 */
-    {
-        let xorg_dir = xorg_dir(&dir);
-        let xorg_exe = xorg_dir.join("Xming.exe");
-        if xorg_exe.is_file() {
-            let port = (X_PORT..=X_PORT_MAX)
-                .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
-            if let Some(port) = port {
-                let xorg_fonts = xorg_font_path(&xorg_dir, &dir);
-                match spawn_xorg(state, &xorg_exe, &xorg_dir, &tmp, &xorg_fonts, port) {
-                    Ok(()) if wait_listening(state, port) => {
-                        ACTIVE_PORT.store(port, Ordering::SeqCst);
-                        state.lock().last_error = None;
-                        let mut st = status(state);
-                        st.detail = format!("{}（内置 Xorg）", st.detail);
-                        crate::log_line(&format!("xserver: 内置 Xorg 启动成功 {}", st.detail));
-                        return Ok(st);
-                    }
-                    Ok(()) => {
-                        state.stop();
-                        state.lock().last_error =
-                            Some(format!("内置 Xorg 未监听 127.0.0.1:{port}"));
-                    }
-                    Err(err) => {
-                        state.stop();
-                        state.lock().last_error = Some(err);
-                    }
-                }
-            }
-        }
-    }
-
     let ports: Vec<u16> = (X_PORT..=X_PORT_MAX)
         .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
         .take(3)
@@ -660,6 +639,39 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
             state.stop();
         }
     }
+    /* 内置 Xorg（Xming）：只在 VcXsrv 被公司策略拦截/启动失败时回退。
+       注意：Xming 只支持 XInput 1.x，不支持 XInput2（实测 XIQueryVersion 失败）。 */
+    {
+        let xorg_dir = xorg_dir(&dir);
+        let xorg_exe = xorg_dir.join("Xming.exe");
+        if xorg_exe.is_file() {
+            let port = (X_PORT..=X_PORT_MAX)
+                .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok());
+            if let Some(port) = port {
+                let xorg_fonts = xorg_font_path(&xorg_dir, &dir);
+                match spawn_xorg(state, &xorg_exe, &xorg_dir, &tmp, &xorg_fonts, port) {
+                    Ok(()) if wait_listening(state, port) => {
+                        ACTIVE_PORT.store(port, Ordering::SeqCst);
+                        state.lock().last_error = None;
+                        let mut st = status(state);
+                        st.binary = Some(xorg_exe.display().to_string());
+                        st.detail = format!("{}（内置 Xorg，不支持 XInput2）", st.detail);
+                        crate::log_line(&format!("xserver: 内置 Xorg 启动成功 {}", st.detail));
+                        return Ok(st);
+                    }
+                    Ok(()) => {
+                        state.stop();
+                        state.lock().last_error =
+                            Some(format!("内置 Xorg 未监听 127.0.0.1:{port}"));
+                    }
+                    Err(err) => {
+                        state.stop();
+                        state.lock().last_error = Some(err);
+                    }
+                }
+            }
+        }
+    }
     /* 内置 VcXsrv 全部失败：本机可能已有可用的外部 X Server（MobaXterm / X410 等）。
        再扫一遍端口，能复用就复用，避免“MobaXterm 能用、本应用起不来”。 */
     if let Some((port, pid)) = find_adoptable() {
@@ -677,27 +689,16 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     Err(last_detail)
 }
 
-/// 连接前兜底：已在跑就直接用，否则复用/启动一个（远端终端要 DISPLAY）。
+/// 按需启动：Remote-SSH 连接前或用户点 X11 胶囊时调用；已在跑就直接用，否则复用/启动一个。
 pub fn ensure_running(app: &tauri::AppHandle) -> Result<XServerStatus, String> {
     let state = app
         .try_state::<XServerState>()
         .ok_or_else(|| "内置 X Server 状态不可用".to_string())?;
-    /* 快速路径：应用启动时已自动开好（绝大多数情况），不必再扫 20 个端口。 */
+    /* 快速路径：之前已由连接/手动启动开好，不必再扫 20 个端口。 */
     if port_listening() {
         return Ok(status(state.inner()));
     }
     start(app, state.inner())
-}
-
-/// 应用启动时的自动开启（后台线程调用，失败只记日志，不影响应用启动）。
-pub fn auto_start(app: &tauri::AppHandle) {
-    let Some(state) = app.try_state::<XServerState>() else {
-        return;
-    };
-    match start(app, state.inner()) {
-        Ok(st) => crate::log_line(&format!("xserver: 启动时自动开启 {}", st.detail)),
-        Err(err) => crate::log_line(&format!("xserver: 启动时自动开启失败：{err}")),
-    }
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -786,6 +787,26 @@ pub fn xserver_diagnose(
         st.running,
         format!("127.0.0.1:{}（DISPLAY={}）", st.port, st.display),
     ));
+    let bin = st.binary.clone().unwrap_or_default().to_lowercase();
+    let (xi2_ok, xi2_detail) = if custom.is_some() {
+        (
+            true,
+            "自定义后端：由外部 X Server 决定（X410/WSLg 支持 XInput2）".to_string(),
+        )
+    } else if bin.ends_with("xming.exe") {
+        (
+            false,
+            "内置 Xorg（Xming）仅支持 XInput 1.x，不支持 XInput2；请使用随盘 VcXsrv 或自定义后端".to_string(),
+        )
+    } else if bin.ends_with("vcxsrv.exe") {
+        (true, "内置 VcXsrv：支持 XInputExtension 2.0".to_string())
+    } else {
+        (
+            true,
+            "当前未运行：默认随盘 VcXsrv 支持 XInputExtension 2.0（Xorg 回退不支持）".to_string(),
+        )
+    };
+    checks.push(diag_item("XInput2", xi2_ok, xi2_detail));
     let log = work.join("vcxsrv.log");
     let log_text = std::fs::read_to_string(&log).unwrap_or_default();
     let lines: Vec<&str> = log_text.lines().collect();
@@ -801,9 +822,15 @@ pub fn xserver_diagnose(
         display: st.display,
         port: st.port,
         binary: st.binary,
-        backend: custom
-            .map(|c| format!("自定义：{}", c.cmd))
-            .unwrap_or_else(|| "内置 VcXsrv".to_string()),
+        backend: if let Some(c) = &custom {
+            format!("自定义：{}", c.cmd)
+        } else if bin.ends_with("xming.exe") {
+            "内置 Xorg（回退，不支持 XInput2）".to_string()
+        } else if bin.ends_with("vcxsrv.exe") {
+            "内置 VcXsrv（支持 XInput2）".to_string()
+        } else {
+            "内置 VcXsrv（未运行）".to_string()
+        },
         checks,
         log_path: log.display().to_string(),
         log_tail: if tail.is_empty() { "(无日志)".to_string() } else { tail },
