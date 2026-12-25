@@ -322,14 +322,19 @@ window.SF.ziro = (function () {
       }
       observers.length = 0;
     }
+    var pendingCheck=0;
+    function scheduleCheck() {
+      if(state.url || !watching || pendingCheck || !el.panel?.isConnected || el.panel.classList.contains('hidden')) return;
+      pendingCheck=requestAnimationFrame(function(){ pendingCheck=0;maybeOpen(); });
+    }
     function maybeOpen() {
-      if (state.url || !reallyVisible()) return;
+      if (state.url || !watching || !reallyVisible()) return;
       stopWatching();
       open(BASE, '编辑器');
     }
     function onShown(event) {
       if (event && event.detail && event.detail.id !== 'ziro') return;
-      maybeOpen();
+      scheduleCheck();
     }
     var observers = [];
     function watchPanel() {
@@ -340,12 +345,12 @@ window.SF.ziro = (function () {
         /* 面板自身 .hidden 的切换、停靠区外层 .dv-render-overlay 的 style 切换 */
         var node = el.panel;
         for (var depth = 0; node && depth < 5; depth += 1, node = node.parentElement) {
-          var mo = new MutationObserver(maybeOpen);
+          var mo = new MutationObserver(scheduleCheck);
           mo.observe(node, { attributes: true, attributeFilter: ['style', 'class'] });
           observers.push(mo);
         }
       }
-      maybeOpen();
+      scheduleCheck();
     }
     watchPanel();
   }

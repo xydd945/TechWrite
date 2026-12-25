@@ -30,6 +30,10 @@ if ($Case -in 'regload','reglarge','regui','space','regprofile') {
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }
   if ($LASTEXITCODE) { throw 'Register fixture failed' }
 }
+if ($Case -in 'graphstress','graphwide','graphlite','graphui','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+  node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -eq 'graphui') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
+  if ($LASTEXITCODE) { throw 'Graph fixture failed' }
+}
 if ($Case -in 'pdflife','soak') { Copy-Item -LiteralPath "$work\Analog.pdf" -Destination "$workspace\Analog.pdf" }
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data

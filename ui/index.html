@@ -40,6 +40,7 @@
 <link rel="stylesheet" href="css/theme-antd.css">
 <link rel="stylesheet" href="css/panel-bg.css">
 <link rel="stylesheet" href="css/workbench.css">
+<link rel="stylesheet" href="css/graph-explorer.css">
 <link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
@@ -441,6 +442,7 @@
       </div>
       <div class="kb-tools">
         <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">⚓</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
+        <label class="kb-route-mode" title="同一章节内 8 条及以上指向相同文档的自动连接共用一段路径。悬停节点查看独立连线。"><input type="checkbox" id="kb-bundle" checked>合并同向连线</label>
         <span class="kb-settings-hint">显示与布局在「设置 → 知识图谱」中调整</span>
       </div>
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
@@ -1138,7 +1140,9 @@
       </select>
     </label>
     <label class="field-label" id="node-link-target-wrap">目标
+      <input type="search" id="node-link-search" placeholder="搜索节点或路径" hidden>
       <select id="node-link-target"></select>
+      <span id="node-link-pages" hidden><button type="button">上一页</button><span></span><button type="button">下一页</button></span>
     </label>
     <label class="field-label hidden" id="node-link-ref-wrap">节点路径
       <input id="node-link-ref" type="text" placeholder="docs/其他文档.md#anchor:id" autocomplete="off">
@@ -2602,6 +2606,11 @@
 <script src="js/workspace.js"></script>
 <script src="js/particle-field.js"></script>
 <script src="js/edge-kind.js"></script>
+<script src="js/graph-store.js"></script>
+<script src="js/graph-index.js"></script>
+<script src="js/graph-curves.js"></script>
+<script src="js/graph-lens.js"></script>
+<script src="js/graph-explorer.js"></script>
 <script src="js/nodegraph.js"></script>
 <script src="js/automd.js"></script>
 <script src="js/ziro.js"></script>

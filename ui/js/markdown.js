@@ -1426,7 +1426,7 @@ window.SF.markdown = (function () {
     SF.$$('.sf-collapse-toggle', holder).forEach(function (el) {
       if (el.parentNode) el.parentNode.removeChild(el);
     });
-    var collapseWraps = SF.$$('section.sf-collapse, .sf-collapse-body', holder);
+    var collapseWraps = SF.$$('section.sf-collapse, .sf-collapse-body, .dw-page-block', holder);
     for (var ci = collapseWraps.length - 1; ci >= 0; ci--) {
       var wrap = collapseWraps[ci];
       if (!wrap.parentNode) continue;

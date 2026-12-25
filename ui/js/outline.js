@@ -31,6 +31,8 @@ window.SF.outline = (function () {
         .trim();
     };
     if (!el.querySelector('.sf-collapse-toggle, .sf-heading-no')) return plain(el);
+    if (el.childNodes.length === 2 && el.firstElementChild === el.firstChild &&
+        el.firstChild.matches('.sf-collapse-toggle') && el.lastChild.nodeType === 3) return plain(el.lastChild);
     var clone = el.cloneNode(true);
     Array.prototype.forEach.call(clone.querySelectorAll('.sf-collapse-toggle, .sf-heading-no'), function (node) {
       if (node.parentNode) node.parentNode.removeChild(node);
@@ -237,7 +239,11 @@ window.SF.outline = (function () {
     while (lo < hi) {
       var mid=(lo+hi)>>>1;
       var node=visibleHeading(list[mid].el || list[mid]);
-      if (node.getBoundingClientRect().top<=viewportY) { lo=mid+1; match=node; }
+      const group=node.closest?.('.dw-page-block');
+      const region=group && group.getBoundingClientRect();
+      const before=region && (region.top>viewportY || region.bottom<=viewportY) ?
+        region.bottom<=viewportY : node.getBoundingClientRect().top<=viewportY;
+      if (before) { lo=mid+1; match=node; }
       else hi=mid;
     }
     if (!match) return -1;
@@ -331,10 +337,88 @@ window.SF.outline = (function () {
       }
     }
 
+    // Render a moving window of the visible preorder, keeping heading identity
+    // independent from row order, filters and the PDF panel sharing this host.
+    const rowHeight=32;
+    let virtual=false, pendingWindow=0,windowStart=-1,windowEnd=-1;
+    let rows=[],parents=[],position=[];
+    const scrollHost=nav.parentNode;
+    function flatten() {
+      rows=[];
+      parents=[];
+      position=[];
+      function visit(nodes,parent,show) {
+        for (const n of nodes) {
+          parents[n.index]=parent;
+          const include=show && (!visible || visible[n.index]);
+          if (include) {position[n.index]=rows.length;rows.push(n);}
+          if (n.children.length) visit(n.children,n.index,include && (!collapsed[n.index] || !!visible));
+        }
+      }
+      visit(tree,-1,true);
+      windowStart=windowEnd=-1;
+    }
+    function drawRows(initial) {
+      if (!virtual || nav.getAttribute('data-outline-ctx')==='pdf') return;
+      const height=initial?800:scrollHost.clientHeight||800;
+      const top=initial?0:Math.max(0,scrollHost.getBoundingClientRect().top-nav.getBoundingClientRect().top-8);
+      const first=Math.min(Math.max(0,rows.length-48),Math.max(0,Math.floor(top/rowHeight)-10));
+      const last=Math.min(rows.length,Math.ceil((height+top)/rowHeight)+10);
+      if (first===windowStart && last===windowEnd) return;
+      windowStart=first;windowEnd=last;
+      const output=[];
+      function spacer(size) {
+        if(size>0) output.push('<div class="toc-vpad" aria-hidden="true" style="height:'+size*rowHeight+'px"></div>');
+      }
+      spacer(first);
+      for(let i=first;i<last;i++) {
+        const n=rows[i],closed=!visible && collapsed[n.index],expandable=n.children.length;
+        const state=expandable?(closed?' collapsed':''):' leaf';
+        const button=expandable?'<button type="button" class="tg" aria-label="展开或收起" aria-expanded="'+!closed+'"></button>':'<span class="tg"></span>';
+        const number=n.number?'<span class="outline-no">'+SF.escapeHtml(n.number)+'</span>':'';
+        output.push('<div class="node lvl'+n.level+state+'" data-index="'+n.index+'">'+
+          '<div class="row" style="--d:'+n.depth+'">'+button+
+          '<a href="#" class="lvl'+n.level+(activeIndex===n.index?' active':'')+'" data-index="'+n.index+'" title="'+SF.escapeHtml(n.text)+'">'+
+          number+SF.escapeHtml(n.text)+'</a></div></div>');
+      }
+      spacer(rows.length-last);
+      nav.innerHTML=output.join('');
+    }
+    function queueWindow() {
+      if (!virtual || pendingWindow || nav.getAttribute('data-outline-ctx')==='pdf') return;
+      pendingWindow=requestAnimationFrame(()=>{pendingWindow=0;drawRows(false);});
+    }
+    if (scrollHost?.addEventListener) {
+      scrollHost.addEventListener('scroll',queueWindow,{passive:true});
+      if (typeof ResizeObserver!=='undefined') new ResizeObserver(queueWindow).observe(scrollHost);
+    }
+    function displayRows() {
+      flatten();
+      drawRows(true);
+      queueWindow();
+    }
+    function revealVirtual(index) {
+      if (visible && !visible[index]) return;
+      if (position[index]==null) {
+        for(let p=parents[index];p>=0;p=parents[p]) delete collapsed[p];
+        flatten();
+      }
+      if(position[index]==null) return;
+      if (!scrollHost.clientHeight) return;
+      const top=scrollHost.getBoundingClientRect().top-nav.getBoundingClientRect().top;
+      const y=position[index]*rowHeight+8;
+      if(y<top || y+rowHeight>top+scrollHost.clientHeight) {
+        scrollHost.scrollTop+=y-top-scrollHost.clientHeight/2;
+      }
+      drawRows(false);
+      const link=nav.querySelector('a[data-index="'+index+'"]');
+      if (link) link.classList.add('active');
+    }
     function applyFilter() {
       visible = null;
       var needle = needleOf();
       if (!needle) {
+        if(virtual){displayRows();updateCount(null);return;}
         SF.$$('.node', nav).forEach(function (node) { node.style.display = ''; });
         updateCount(null);
         return;
@@ -346,6 +430,7 @@ window.SF.outline = (function () {
       headings.forEach(function (heading) {
         if (hitsHeading(heading, needle)) hits += 1;
       });
+      if(virtual){displayRows();updateCount(hits);return;}
       SF.$$('.node', nav).forEach(function (node) {
         var index = parseInt(node.getAttribute('data-index'), 10);
         node.style.display = out[index] ? '' : 'none';
@@ -435,7 +520,10 @@ window.SF.outline = (function () {
       });
       Object.keys(saved).forEach(function (k) { collapsed[k] = true; });
       tree = buildTree(headings, numberingOptions());
-      nav.innerHTML = headings.length ? renderNodes(tree) : '';
+      virtual=headings.length>=480 && !!scrollHost && !!nav.classList;
+      if(nav.classList) nav.classList.toggle('toc-virtual',virtual);
+      if(!virtual) {rows=[];parents=[];position=[];}
+      nav.innerHTML = headings.length && !virtual ? renderNodes(tree) : '';
       SF.$$('.node', nav).forEach(function (node) {
         if (collapsed[node.getAttribute('data-index')]) node.classList.add('collapsed');
       });
@@ -480,6 +568,7 @@ window.SF.outline = (function () {
       if (index === activeIndex) return;
       activeIndex = index;
       SF.$$('a.active', nav).forEach(function (a) { a.classList.remove('active'); });
+      if(virtual){revealVirtual(index);return;}
       var link = nav.querySelector('a[data-index="' + index + '"]');
       if (!link) return;
       link.classList.add('active');
@@ -526,6 +615,7 @@ window.SF.outline = (function () {
         var idx = node.getAttribute('data-index');
         if (node.classList.contains('collapsed')) collapsed[idx] = true;
         else delete collapsed[idx];
+        if (virtual) {flatten();drawRows(false);}
         return;
       }
       var link = event.target.closest ? event.target.closest('a[data-index]') : null;
@@ -538,6 +628,11 @@ window.SF.outline = (function () {
     /* 右键菜单：整树展开/折叠。直接改 DOM 同时同步 collapsed 表，避免只动 DOM
        被下一次 render 覆盖，也避免整树重绘把滚动位置弹回顶部。 */
     function setAllCollapsed(collapse) {
+      if(virtual) {
+        collapsed=Object.create(null);
+        if(collapse) for(const p of parents) if(p>=0) collapsed[p]=true;
+        displayRows();return;
+      }
       SF.$$('.node', nav).forEach(function (node) {
         var key = node.getAttribute('data-index');
         var toggle = node.querySelector('.row>.tg');
@@ -570,6 +665,7 @@ window.SF.outline = (function () {
   }
 
   return {
+    headingText: headingText,
     headingAt: headingAt,
     collectRoot: collectRoot,
     collectMarkdown: collectMarkdown,

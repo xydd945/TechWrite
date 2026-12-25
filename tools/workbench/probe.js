@@ -6,7 +6,7 @@
   if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
   const observed=[];
-  if (cfg.scenario==='mdprofile'||cfg.scenario==='graphprofile') {
+  if (['mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario)) {
     function wrap(name,fn) {
       if(typeof fn!=='function') return fn;
       return function() {
@@ -946,6 +946,201 @@
     await sleep(400);
     await checkpoint('regprofile');
   }
+  async function graphStress() {
+    const graph=SF.bench.kb;
+    if(cfg.scenario==='graphphysics') out.profile=observed;
+    const trace=cfg.scenario==='graphtrace';
+    const big=cfg.scenario==='graphwide'||trace;
+    const lite=cfg.scenario==='graphlite'||cfg.scenario==='graphmedium';
+    if(trace) {out.profile=observed;SF.bench.profile(window.__graphBench);await measure('enable');}
+    const filename=lite?'Module.md':big?'Chassis.md':'System.md';
+    SF.dock.openPanel('kb');
+    await SF.bench.setView('wysiwyg');await paint();
+    if (['graphdetail','graphmedium','graphphysics'].includes(cfg.scenario)) {
+      $('.ge-tabs [data-mode="full"]').click();await paint();await sleep(250);
+    }
+    await time('network.first',async()=>{
+      await open(filename);
+      await wait(()=>graph.debugState().nodes.length>(lite?72:big?12000:2000),'connected graph');
+      await paint();
+    });
+    const state=graph.debugState();
+    out.network={nodes:state.nodes.length,edges:state.edges.length};
+    if(trace)out.dom0=await measure('dom');
+    await checkpoint('connected');
+    await capture('graph-small');
+    // The pre-upgrade renderer exited after expanding this exact scene.
+    // Retain first-paint data without a second forced renderer crash.
+    if(cfg.label==='networkbase-connected') {out.network.firstOnly=true;return;}
+    await time('network.expand',async()=>{SF.dock.toggleGroupMax('kb');await paint();});
+    await sleep(400);
+    await capture('graph-full');
+    const surface=$('.ge-canvas')?.offsetWidth?$('.ge-canvas'):$('#kb-canvas');
+    const rect=surface.getBoundingClientRect();
+    await frames('network.zoom',async()=>{
+      for(let i=0;i<32;i++) {
+        surface.dispatchEvent(new WheelEvent('wheel',{clientX:rect.x+rect.width*.46,clientY:rect.y+rect.height*.57,
+          bubbles:true,cancelable:true,deltaY:i<20?-103:103}));
+        await next();
+      }
+    });
+    await frames('network.idle',async()=>{await sleep(1500);});
+    await checkpoint('zoom');
+    await time('network.refresh',async()=>{await graph.refresh(false,true);await paint();});
+    SF.dock.toggleGroupMax('kb');await paint();await sleep(300);
+    await frames('network.tabs',async()=>{
+      for(let i=0;i<6;i++) {
+        await time('network.switch',async()=>{await open(i%2?filename:'Atlas.md');await paint();});
+        await sleep(140);
+      }
+    });
+    if(trace) {
+      out.dom1=await measure('dom');
+      out.processMetrics=await measure('metrics');
+    }
+    out.network.perf=graph.perfStats();
+    await open('Atlas.md');await sleep(400);
+    out.network.released=graph.perfStats();
+    await checkpoint('released');
+  }
+  async function graphUi() {
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const graph=SF.bench.kb, state=()=>graph.explorer.inspect();
+    SF.dock.openPanel('kb');
+    await SF.bench.setView('wysiwyg');await paint();
+    await open('System.md');
+    await wait(()=>state()?.projection?.size>2000,'initial scene');
+    await paint();
+    await capture('compact');
+    const {projection:p}=state(), canvas=$('.ge-canvas');
+    check(p.cells.every(c=>c.sx>=0 && c.sx<=canvas.clientWidth && c.sy>=0 && c.sy<=canvas.clientHeight),'compact bounds');
+    check(p.owner.size===2086 && p.cells.length<40,'aggregated 2086');
+    check(p.count===5665 && p.count===p.links.reduce((a,c)=>a+c.count,0)+p.cells.reduce((a,c)=>a+c.internal,0),'all edges');
+    if(canvas.clientWidth<700) SF.dock.toggleGroupMax('kb');await sleep(400);await paint();
+    check(!$('.ge-notice'),'read/write normal');
+    const cell=state().projection.cells.find(c=>c.rows.length>60);
+    const rect=canvas.getBoundingClientRect();
+    out.click={rect:[rect.x,rect.y],size:[canvas.clientWidth,canvas.clientHeight],pos:[cell.sx,cell.sy],target:cell.rows.length};
+    canvas.addEventListener('pointerup',e=>{out.click.at=[e.offsetX,e.offsetY,e.clientX,e.clientY];},{once:true});
+    for(const type of ['pointerdown','pointerup']) canvas.dispatchEvent(new PointerEvent(type,{pointerId:1,
+      clientX:rect.x+cell.sx,clientY:rect.y+cell.sy,bubbles:true,pointerType:'mouse',buttons:type==='pointerdown'?1:0}));
+    await paint();
+    out.click.result=[state().location.length,state().projection.size,state().chosen];
+    check(state().location.length===1 && state().projection.size===cell.rows.length,'group drill down');
+    $('.ge-home').click();await paint();
+    check(state().projection.size===2086,'back to all');
+    const search=async q=>{
+      const field=$('.ge-controls input');field.value=q;
+      field.dispatchEvent(new InputEvent('input',{bubbles:true}));await paint();
+      check($('.ge-list button')?.textContent.includes(q),'search '+q);
+      $('.ge-list button').click();await paint();
+    };
+    const setting=(s,value)=>{const el=$(s);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+    await search('ADC_0003');
+    check(state().projection.size<8 && state().chosen && $('.ge-hops').value==='1','local focus');
+    setting('.ge-hops','2');check(state().projection.size>100,'two hops');
+    setting('.ge-direction','in');check(state().projection.size===3,'incoming');
+    setting('.ge-direction','');
+    $('.ge-pin').click();
+    await search('DSP_0068');
+    check(state().route?.arcs.length>0 && state().route.ids[0]!==state().chosen,'trace');
+    await capture('route');
+    setting('.ge-direction','out');check(!state().route && $('.ge-path').textContent.includes('无路径'),'unreachable');
+    setting('.ge-direction','');
+    $('.ge-reset').click();setting('.ge-type','doc');
+    check(state().projection.size===5,'filter docs');
+    $('.ge-reset').click();setting('.ge-kind','tree');
+    check(state().projection.links.every(l=>l.kind==='tree'),'filter relations');
+    $('.ge-reset').click();
+    const coords=JSON.stringify(state().projection.cells.map(n=>[n.id,n.x,n.y]));
+    await graph.refresh(false,true);await paint();
+    check(JSON.stringify(state().projection.cells.map(n=>[n.id,n.x,n.y]))===coords,'stable coordinates');
+    await search('ADC_0005');
+    $('.ge-link').click();await paint();
+    check(!$('#node-link-search').hidden && $('#node-link-target').length<=100,'bounded target list');
+    $('#node-link-search').value='DSP_2047';
+    $('#node-link-search').dispatchEvent(new Event('input'));
+    check($('#node-link-target').length===1 && $('#node-link-target').value,'last target');
+    graph.closeLinkEditor();
+    await open('Module.md');await paint();await wait(()=>state().projection.size===84,'small scene');
+    $('.ge-tabs [data-mode="full"]').click();await sleep(450);await paint();
+    check(graph.perfStats().visibleNodes>0 && !!$('#kb-canvas').offsetWidth,'full canvas');
+    const expanded=graph.perfStats();
+    const geometry=()=>JSON.stringify(graph.debugState().edges.filter(e=>e.auto).map(e=>e.pts?.at(-1)));
+    const joined=geometry();
+    check(expanded.merged>0,'common routes');
+    $('#kb-bundle').click();await paint();
+    check(!graph.perfStats().merged && geometry()!==joined &&
+      graph.perfStats().edges===expanded.edges,'unbundle without loss');
+    $('#kb-bundle').click();await paint();
+    check(graph.perfStats().merged===expanded.merged,'bundle restored');
+    $('.ge-tabs [data-mode="lens"]').click();await paint();
+    check(!$('#kb-canvas').offsetWidth && state().projection.size===84 && !graph.perfStats().field,'overview stops particle loop');
+    await checkpoint('graph-explore');
+    graph.openFilePicker();
+    await wait(()=>$$('.graph-file-row').length,'picker');
+    check($('#node-file-status').textContent.match(/\d+/)[0]>4000 && $$('.graph-file-row').length<60,'picker virtualization');
+    $('.graph-file-row input').click();
+    $('.graph-file-row input').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
+    check(document.activeElement?.closest('.graph-file-row')?.textContent.includes('Zed-3019'),'last file');
+    const searchFile=$('#node-file-search');
+    searchFile.value='Zed-3019';searchFile.dispatchEvent(new Event('input'));
+    await wait(()=>$$('.graph-file-row').length===1,'last file search');
+    check($('#node-file-status').textContent.includes('含筛选外'),'preserve selection');
+    graph.closeFilePicker();
+    await graph.flush();
+    const file=cfg.root+'/.digwriter/graph.json';
+    const content=await SF.api.readGraph(file), doc=JSON.parse(content);
+    const legacy=Object.values(doc.views).find(v=>v.authors?.['note:legacy']);
+    check(legacy?.colors?.['note:legacy']==='#43b4ae' && legacy?.positions?.['note:legacy']?.x===93,'legacy colors and attribution');
+    await SF.api.saveGraph(file,JSON.stringify({...doc,stamp:'external'}),content);
+    graph.saveView();
+    check(!await graph.flush() && $('.ge-notice')?.textContent.includes('修改'),'concurrent external edit');
+    check(JSON.parse(await SF.api.readGraph(file)).stamp==='external','external preserved');
+    $('.ge-notice button').click();
+    for(let i=0;i<40 && !await graph.flush();i++) await sleep(50);
+    check(await graph.flush(),'explicit recovery copy');
+  }
+  async function graphDamaged() {
+    SF.dock.openPanel('kb');
+    await SF.bench.setView('wysiwyg');await paint();
+    const graph=SF.bench.kb;
+    await wait(()=>$('.ge-notice'),'read-only notice');
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    check($('.ge-notice').textContent.includes('graph.json.bak'),'read-only backup');
+    const file=cfg.root+'/.digwriter/graph.json';
+    graph.saveView();
+    check(!await graph.flush(),'normal write refused');
+    check(await SF.api.readGraph(file)==='{"broken":','keep damaged original');
+    check(JSON.parse(await SF.api.readGraph(file+'.bak')).version===2,'keep backup');
+  }
+  async function graphModes(){
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    SF.dock.openPanel('kb');
+    const graph=SF.bench.kb, input=$('#source');
+    const state=()=>graph.explorer.inspect();
+    await SF.bench.setView('source');
+    await open('Module.md');await paint();
+    for(const mode of ['source','split','wysiwyg','split','source']) {
+      await SF.bench.setView(mode);await graph.refresh();await paint();
+      check(state().projection.size===84 && state().projection.count===205,'all links '+mode);
+      const n=state().network.search('SIM_0071')[0];
+      check(n?.type==='heading','found heading '+mode);
+      if(mode!=='wysiwyg'){
+        graph.explorer.focus(n.id);
+        $('.ge-open').click();await paint();
+        const row=input.value.slice(0,input.selectionStart).split('\n').length-1;
+        check(input.value.split('\n')[row]?.includes('SIM_0071'),'source jump '+mode);
+        $('.ge-reset').click();
+      }
+    }
+    await SF.bench.setView('wysiwyg');await graph.refresh();await paint();
+    const original=state().network;
+    await open('Atlas.md');await paint();
+    await open('Module.md');await paint();
+    await wait(()=>state().projection.size===84,'restored');
+    check(state().network.byId.has(original.search('SIM_0071')[0].id),'restored identity');
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -969,6 +1164,10 @@
       case 'reglarge': case 'regload': return registerLoad();
       case 'regui': return regui();
       case 'regprofile': return regprofile();
+      case 'graphphysics': case 'graphtrace': case 'graphdetail': case 'graphmedium': case 'graphlite': case 'graphwide': case 'graphstress': return graphStress();
+      case 'graphui': return graphUi();
+      case 'graphdamage': return graphDamaged();
+      case 'graphmodes': return graphModes();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

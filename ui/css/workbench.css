@@ -176,3 +176,10 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 .regmap-cluster,.regmap-slot {display:flow-root}
 .regmap-find-active {outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
 .regmap-enums {color:var(--accent);font: .94em/1.7 var(--font-mono);margin-top:3px;overflow-wrap:anywhere}
+
+@media screen {
+  #doc .dw-page-block {content-visibility:auto;contain-intrinsic-block-size:auto var(--block-size,2800px)}
+}
+@media print {
+  #doc .dw-page-block {display:contents}
+}

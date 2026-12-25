@@ -2594,6 +2594,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             workspace_root,
             workspace_index::workspace_snapshot,
+            document_io::read_graph_file,
+            document_io::save_workspace_graph,
             workspace_index::workspace_read_batch,
             set_workspace,
             refs_bootstrap,

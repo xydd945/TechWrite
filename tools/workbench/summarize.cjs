@@ -32,6 +32,8 @@ for (const dir of fs.readdirSync(root).sort()) {
     checkpoints:data.steps.map(s=>({name:s.name,elements:s.elements,nodes:s.dom?.nodes,heapBytes:s.heap?.usedSize}))
   };
   if (data.passed) summary.assertions = data.passed.length;
+  if (data.network) summary.network=data.network;
+  if (data.graph) summary.graph=data.graph;
   if (data.preview) summary.preview = data.preview;
   if (data.editor) summary.editor = data.editor;
   if (data.panel) {

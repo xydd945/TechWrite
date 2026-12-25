@@ -94,3 +94,14 @@ foreach ($scenario in 'regload','reglarge','regui','regprofile','maps') {
 }
 node tools/workbench/summarize.cjs regcheck
 ```
+
+### P8　图谱和长文档
+
+下列命令用独立配置生成连线、旧版侧车、批量文档和损坏样本。不要把测试工作区指向用户目录。原始版密集场景曾导致渲染进程退出，只用小图比较。详细模式的布局和物理参数沿用默认配置。图谱首开包含 Markdown 读取、构建、两帧绘制。每轮 32 次以指针为中心的滚轮缩放，静置 1.5 秒，刷新，再交替切换标签六次。诊断用 `graphtrace` 收集长调用，`graphphysics` 强制完整画布，两者不参加正式计时。`graphdamage` 只针对专门生成的坏文件。首次运行前依照上节生成工作区并编译测试应用。
+
+```powershell
+foreach ($scenario in 'graphmedium','graphlite','graphdetail','graphstress','graphwide','graphui','graphdamage','graphmodes','maps','reading') {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $scenario -Label "graphcheck-$scenario" -Profile "graphcheck-$scenario"
+}
+node tools/workbench/summarize.cjs graphcheck
+```

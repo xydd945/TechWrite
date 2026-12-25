@@ -42,13 +42,54 @@ window.SF.previewCollapse = (function () {
     setCollapsed(section, collapsed, opts);
   }
 
+  const roots=new WeakMap();
+  function bind(root,opts) {
+    if(!roots.has(root)) root.addEventListener('click',function(event){
+      const button=event.target.closest?.('.sf-collapse-toggle');
+      if(!button || !root.contains(button)) return;
+      const section=button.closest('section.sf-collapse');
+      if(!section)return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggle(section,!isCollapsed(section),roots.get(root));
+    });
+    roots.set(root,opts);
+  }
+  // Keep selection, native find and print on real DOM. Contain layout at the
+  // sibling level instead of registering 12,000 visibility observers.
+  function groupSections(sections) {
+    let first=0;
+    while(first<sections.length) {
+      let end=first+1;
+      const parent=sections[first].parentElement;
+      while(end<sections.length && sections[end].parentElement===parent &&
+        sections[end-1].nextElementSibling===sections[end]) end++;
+      if(end-first>=12) {
+        for(let i=first;i<end;i+=24) {
+          const wrapper=document.createElement('div');
+          wrapper.className='dw-page-block';
+          parent.insertBefore(wrapper,sections[i]);
+          let estimate=0;
+          for(let j=i;j<Math.min(i+24,end);j++){
+            const section=sections[j],body=section.lastElementChild;
+            wrapper.appendChild(section);
+            estimate+=isCollapsed(section)?58:64+Math.max(1,body.childElementCount)*51+
+              (body.querySelector('figure,pre,table,.regmap')?200:0);
+          }
+          wrapper.style.setProperty('--block-size',estimate+'px');
+        }
+      }
+      first=end;
+    }
+  }
   function enhance(root, opts) {
     if (!root || !root.childNodes) return [];
     opts = opts || {};
     if (!opts.collapsed || typeof opts.collapsed.add !== 'function' || typeof opts.collapsed.has !== 'function') {
       opts.collapsed = new Set();
     }
-    var existing = root.querySelectorAll(':scope > .sf-collapse');
+    bind(root,opts);
+    var existing = root.querySelectorAll(':scope > .sf-collapse, :scope > .dw-page-block');
     if (existing.length) {
       return Array.prototype.slice.call(root.querySelectorAll('.sf-collapse'));
     }
@@ -84,11 +125,6 @@ window.SF.previewCollapse = (function () {
         btn.setAttribute('aria-expanded', 'true');
         btn.setAttribute('aria-label', '折叠本节');
         btn.setAttribute('contenteditable', 'false');
-        btn.addEventListener('click', function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          toggle(section, !isCollapsed(section), opts);
-        });
         node.insertBefore(btn, node.firstChild);
 
         stack.push({ level: level, section: section, body: body });
@@ -100,12 +136,13 @@ window.SF.previewCollapse = (function () {
     root.setAttribute('data-sf-collapse-ready', '1');
     var sections = Array.prototype.slice.call(root.querySelectorAll('.sf-collapse'));
     sections.forEach(function (section) {
-      if (root.id === 'doc' && sections.length >= 64 && !section.querySelector('section.sf-collapse')) {
+      if (root.id === 'doc' && sections.length >= 64 && sections.length < 480 && !section.querySelector('section.sf-collapse')) {
         section.lastElementChild.classList.add('dw-reading-leaf');
       }
       var key = section.getAttribute('data-sf-collapse-key');
       if (key && opts.collapsed.has(key)) setCollapsed(section, true, opts);
     });
+    if (root.id==='doc' && sections.length>=480) groupSections(sections);
     return sections;
   }
 

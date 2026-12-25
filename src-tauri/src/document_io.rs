@@ -108,6 +108,79 @@ pub fn checked(
     Ok(copy)
 }
 
+// Graph metadata is not a preview. A size-limited text preview used to conflate
+// large, missing, inaccessible and malformed graphs and then overwrite all four.
+#[tauri::command(async)]
+pub fn read_graph_file(
+    path: String,
+    state: tauri::State<crate::AppState>,
+) -> Result<Option<String>, String> {
+    let file = Path::new(&path);
+    let name = file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    if !matches!(name, "graph.json" | "graph.json.bak")
+        && !name.to_lowercase().ends_with(".nodes.json")
+    {
+        return Err("无效图谱文件名".into());
+    }
+    crate::ensure_writable_parent(file.parent().ok_or("缺少图谱目录")?, &state)?;
+    if !file.try_exists().map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    let file = crate::ensure_inside(file, &state)?;
+    fs::read_to_string(file)
+        .map(Some)
+        .map_err(|e| format!("无法读取图谱文件，{e}"))
+}
+
+#[tauri::command(async)]
+pub fn save_workspace_graph(
+    path: String,
+    content: String,
+    expected: Option<String>,
+    state: tauri::State<crate::AppState>,
+) -> Result<(), String> {
+    let target = Path::new(&path);
+    let folder = target.parent().ok_or("缺少图谱目录")?;
+    let base = folder.parent().ok_or("缺少工作区")?;
+    if !target.ends_with(".digwriter/graph.json")
+        || crate::ensure_inside(base, &state)? != crate::canonical_workspace(&state)?
+    {
+        return Err("工作区已改变，未写入图谱".into());
+    }
+    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let parent = crate::ensure_inside(folder, &state)?;
+    for name in ["graph.json", "graph.json.bak"] {
+        let path = parent.join(name);
+        if path.try_exists().map_err(|e| e.to_string())? {
+            crate::ensure_inside(&path, &state)?;
+        }
+    }
+    commit_graph(&parent.join("graph.json"), &content, expected.as_deref())
+}
+
+fn commit_graph(file: &Path, content: &str, expected: Option<&str>) -> Result<(), String> {
+    let _order = COMMITS.lock().map_err(|_| "保存队列异常")?;
+    let old = read_existing(file)?;
+    if old.as_deref() != expected.map(str::as_bytes) {
+        return Err(CONFLICT.to_owned());
+    }
+    let bytes = content.as_bytes();
+    if Some(bytes) == old.as_deref() {
+        return Ok(());
+    }
+    let staged = stage(file, bytes)?;
+    if let Some(before) = old.as_deref() {
+        atomic(&file.with_file_name("graph.json.bak"), before)?;
+    }
+    if read_existing(file)? != old {
+        return Err(CONFLICT.to_owned());
+    }
+    fs::rename(&staged.0, file).map_err(|e| format!("图谱写入失败，{e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,6 +189,35 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         dir.join("设计.md")
     }
+    #[test]
+    fn large_graph_keeps_predecessor_and_checks_new_files() {
+        let file = fixture().with_file_name("graph.json");
+        let dir = file.parent().unwrap();
+        let old = "图".repeat(800_000);
+        commit_graph(&file, &old, None).unwrap();
+        assert_eq!(commit_graph(&file, "new", None).unwrap_err(), CONFLICT);
+        assert!(!dir.join("graph.json.bak").exists());
+        commit_graph(&file, "new", Some(&old)).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("graph.json.bak")).unwrap(), old);
+        assert_eq!(
+            commit_graph(&file, "third", Some(&old)).unwrap_err(),
+            CONFLICT
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn graph_backup_error_keeps_main() {
+        let file = fixture().with_file_name("graph.json");
+        let dir = file.parent().unwrap();
+        fs::write(&file, "old").unwrap();
+        fs::create_dir(dir.join("graph.json.bak")).unwrap();
+        assert!(commit_graph(&file, "new", Some("old")).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn same_size_external_edit_is_protected_and_backed_up() {
         let file = fixture();

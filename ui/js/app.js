@@ -962,6 +962,33 @@
 
   /* ---------- 节点图谱 ---------- */
   var nodeGraphTimer = 0;
+  // Source tabs do not own a live WYSIWYG tree. Parse only when the graph is
+  // requested. A template keeps source HTML, images and custom elements inert.
+  var sourceGraph=null;
+  function graphDocument() {
+    if (view==='split') return preview;
+    if (view==='source' && sourceGraph?.owner===current && sourceGraph.md===current.md) return sourceGraph.root;
+    return doc;
+  }
+  function prepareGraph() {
+    if (view!=='source' || !isEditable() || !panelVisible('kb') || current.remote || current.temp) {
+      sourceGraph=null;
+      return null;
+    }
+    const owner=current,md=current.md;
+    if (sourceGraph?.owner===owner && sourceGraph.md===md) return sourceGraph.ready;
+    const target={owner,md,root:document.createDocumentFragment()};
+    sourceGraph=target;
+    target.ready=Promise.resolve().then(async()=>{
+      const html=api.available ? await api.renderMarkdown(md) : window.marked.parse(md);
+      if (current!==owner || sourceGraph!==target || md!==owner.md) return;
+      const template=document.createElement('template');
+      template.innerHTML=html;
+      SF.markdown.ensureHeadingIds(template.content);
+      target.root=template.content;
+    }).catch(()=>{ if (target===sourceGraph) sourceGraph=null; });
+    return target.ready;
+  }
   function openKnowledgeBase() {
     if (!kbMap) return Promise.resolve();
     return kbMap.load(current.path || '').then(function () {
@@ -1674,7 +1701,9 @@
       statusEl: document.getElementById('kb-status'),
       badgeEl: document.getElementById('kb-count'),
       api: api,
-      getDoc: function () { return doc; },
+      getDoc: graphDocument,
+      getGraphInput: function () { return !dirty && current.kind==='md' ? current.md : null; },
+      prepareGraph: prepareGraph,
       getAnnotations: function () { return annotations ? annotations.getList() : []; },
       getCurrentPath: function () { return current.path; },
       getDocMeta: function () { return current.docMeta || null; },
@@ -2050,6 +2079,7 @@
       settleViewAnchor(viewAnchor, mode);
     }
     if (mode === 'wysiwyg') updateProgress();
+    if (!opts.force && panelVisible('kb') && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
 
   async function syncViewContent(mode, seq, force) {
@@ -2300,7 +2330,8 @@
     renderSections(true);
     refreshTermHighlights();
     invalidateStickyHeadings();
-    updateStickyHead();
+    if (md.length>=40000) scheduleStickyRefresh();
+    else updateStickyHead();
     scheduleEditorScrollbar();
     if (SF.listmap) SF.listmap.enhance(doc);
     if (kbMap) scheduleNodeGraph(80);
@@ -2817,6 +2848,7 @@
       await setView(restoreView, { force: true });
       if (useDocCache || usePreviewCache) decorateDocRegisters();
       if (tabSeq !== showTabSeq) return;
+      sourceGraph=null;
       if (kbMap && !current.temp && !current.remote) {
         // load() already builds from the freshly attached document.
         clearTimeout(nodeGraphTimer);
@@ -12019,8 +12051,15 @@
   function jumpToSourceHeading(el) {
     captureNavLocation();
     var level = parseInt(String(el.tagName || '').charAt(1), 10) || 0;
-    var line = findSourceHeadingLine(el.textContent, level);
-    if (line < 0) line = findSourceHeadingLine(el.textContent, 0);
+    const title=SF.outline.headingText(el);
+    const material=graphDocument();
+    const elements=material.querySelectorAll('h1,h2,h3,h4,h5,h6');
+    const index=Array.prototype.indexOf.call(elements,el);
+    const headings=outline.getMode()==='md'?outline.getHeadings():SF.outline.collectMarkdown(source.value);
+    const match=index>=0 && headings.length===elements.length && headings[index];
+    var line=match && match.level===level && sourcePlainText(match.text)===sourcePlainText(title)
+      ? match.line : findSourceHeadingLine(title,level);
+    if (line < 0) line = findSourceHeadingLine(title, 0);
     if (line >= 0) jumpToLine(line);
     else SF.toast('未在源码中找到标题「' + String(el.textContent || '').trim() + '」');
   }
@@ -12882,6 +12921,11 @@
       closingWindow = true;
       try {
         if (SF.localDrafts) await SF.localDrafts.flush();
+        if (kbMap?.flush && !await kbMap.flush() &&
+            !window.confirm('图谱有未保存的更改。可通过图谱面板另存副本，确定放弃更改并退出？')) {
+          event.preventDefault();
+          return;
+        }
         if (current.temp) captureCurrent();
         if (tabs.some(function (tab) { return tab.temp && tab.dirty; }) &&
             !window.confirm('还有未保存的临时文件。确定放弃这些更改并退出？')) {
@@ -12960,6 +13004,7 @@
     scheduleSave();
     schedulePreview();
     scheduleOutline();
+    if (kbMap) scheduleNodeGraph(650,true);
     scheduleCount();
     scheduleSections();
     updateLineNumbers();
@@ -13299,7 +13344,7 @@
       return {
         index: index,
         level: parseInt(el.tagName.charAt(1), 10),
-        text: el.textContent
+        text: SF.outline.headingText(el)
           .replace(/\{no-term\}|\{无术语\}/g, '')
           .replace(/\s+/g, ' ')
           .trim(),
@@ -13365,6 +13410,14 @@
       fitStickyHead();
       /* 收紧/极窄模式会改变药丸高度，表头吸附点要跟着重算。 */
       syncStickyHeadHeight();
+    });
+  }
+  var stickyRefreshFrame=0;
+  function scheduleStickyRefresh() {
+    if (stickyRefreshFrame) return;
+    stickyRefreshFrame=requestAnimationFrame(function(){
+      stickyRefreshFrame=0;
+      updateStickyHead();
     });
   }
   function updateStickyHead() {
@@ -15106,7 +15159,7 @@
 
     var graphGroup = ctxGroup('图谱', [
       ctxItem('添加工作区文件/文档节点…', function () { kbMap.openFilePicker(); }, { id: 'graph.add-file', icon: '+' }),
-      ctxItem('重新扫描图谱', function () { kbMap.refresh(); }, { id: 'graph.refresh', icon: '⟳' }),
+      ctxItem('重新扫描图谱', function () { kbMap.rescan().catch(function () { SF.toast('重新读取图谱失败'); }); }, { id: 'graph.refresh', icon: '⟳' }),
       ctxItem('恢复隐藏连接', function () {
         if (!kbMap || !kbMap.restoreHiddenEdges) return;
         var count = kbMap.restoreHiddenEdges();
@@ -16583,7 +16636,7 @@
       if (rescan) {
         rescan.addEventListener('click', function () {
           if (!kbMap) return;
-          kbMap.load(current.path || '').then(function () { kbMap.refresh(true); });
+          kbMap.rescan().catch(function () { SF.toast('重新读取图谱失败'); });
         });
       }
       var fit = document.getElementById('btn-kb-fit');

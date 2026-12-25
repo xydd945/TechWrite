@@ -46,7 +46,7 @@ fn linked(meta: &Metadata) -> bool {
     meta.is_symlink()
 }
 
-fn snapshot(root: &Path) -> Result<Snapshot, String> {
+fn snapshot(root: &Path, graph: bool) -> Result<Snapshot, String> {
     let mut result = Snapshot {
         root: display_path(root),
         ..Default::default()
@@ -81,12 +81,14 @@ fn snapshot(root: &Path) -> Result<Snapshot, String> {
             }
             let path = entry.path();
             if meta.is_dir() {
-                if !IGNORED_DIRS.contains(&name.as_ref()) {
+                if !IGNORED_DIRS.contains(&name.as_ref())
+                    && !(graph && name.eq_ignore_ascii_case("venv"))
+                {
                     todo.push(path);
                 }
                 continue;
             }
-            if !meta.is_file() || !supported(&path) {
+            if !meta.is_file() || (!graph && !supported(&path)) {
                 continue;
             }
             let modified = meta
@@ -108,9 +110,12 @@ fn snapshot(root: &Path) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-pub async fn workspace_snapshot(state: State<'_, AppState>) -> Result<Snapshot, String> {
+pub async fn workspace_snapshot(
+    state: State<'_, AppState>,
+    graph: Option<bool>,
+) -> Result<Snapshot, String> {
     let root = canonical_workspace(&state)?;
-    tauri::async_runtime::spawn_blocking(move || snapshot(&root))
+    tauri::async_runtime::spawn_blocking(move || snapshot(&root, graph.unwrap_or(false)))
         .await
         .map_err(|e| format!("读取索引目录失败，{e}"))?
 }
@@ -209,13 +214,13 @@ mod tests {
         fs::write(root.join("a.bin"), "b").unwrap();
         fs::write(root.join(".env.txt"), "private").unwrap();
         fs::write(root.join("big.md"), vec![b'a'; BATCH_BYTES + 1024]).unwrap();
-        let first = snapshot(root).unwrap();
+        let first = snapshot(root, false).unwrap();
         assert_eq!(first.files.len(), 3);
         let big = &first.files[1];
         assert!(big.path.ends_with("big.md"));
         assert_eq!(batch(root, vec![big.path.clone()]), STREAM.to_le_bytes());
         fs::write(&big.path, "updated").unwrap();
-        assert_ne!(big.stamp, snapshot(root).unwrap().files[1].stamp);
+        assert_ne!(big.stamp, snapshot(root, false).unwrap().files[1].stamp);
     }
     #[test]
     fn workspace_index_batch_is_framed_and_bound_to_canonical_workspace() {
