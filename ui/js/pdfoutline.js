@@ -57,10 +57,14 @@ window.SF.pdfOutline = (function () {
       counters[depth] = (counters[depth] || 0) + 1;
       var parent = depth > 0 ? stack[depth - 1] : null;
       var page = parseInt(item.page, 10);
+      var rawDest = item.dest && Array.isArray(item.dest) ? item.dest : null;
+      var dest = rawDest && isFinite(parseInt(rawDest[0], 10)) &&
+        parseInt(rawDest[0], 10) >= 0 ? rawDest : null;
       var node = {
         bk: String(item.bk || ((parent ? parent.bk + '.' : '') + counters[depth])),
         text: text,
         page: isFinite(page) && page > 0 ? page : 0,
+        dest: dest,
         depth: depth,
         index: i,
         children: []
@@ -95,6 +99,8 @@ window.SF.pdfOutline = (function () {
         title: title,
         depth: isFinite(depth) && depth > 0 ? Math.min(depth, MAX_DEPTH) : 0,
         page: isFinite(page) && page > 0 ? page : 0,
+        /* 查看器 getOutline 产出的精确目标（命名目标/XYZ 坐标），后端条目没有此字段 */
+        dest: Array.isArray(it.dest) ? it.dest : null,
         /* bk 只允许数字与点：它会直接进 [data-bk="…"] 选择器。 */
         bk: String(it.bk || '').replace(/[^0-9.]/g, '')
       };

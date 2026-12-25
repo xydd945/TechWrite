@@ -42,6 +42,9 @@ window.SF.pdf = (function () {
      单页 1000~3000 个跳转链接时，成千上万个绝对定位热区会让拖拽/缩放期间的样式与
      布局成本成倍增加；密集模式只留一个覆盖层 + 一份坐标表，常规页仍保持逐条锚点。 */
   var DENSE_LINK_LIMIT = 200;
+  /* 内部跳转的聚焦倍率：跳到页内目标后，在“适应宽度”基础上再放大 50%，
+     并把落点放到视口中央，避免小字目标停在左上角难以看清。 */
+  var FOCUS_ZOOM_FACTOR = 1.5;
   /* 单页位图（canvas 后备存储）上限：极端放大时按 CSS 拉伸显示已有位图，
      限制显存/内存占用与绘制耗时，避免大尺寸 canvas 卡死。 */
   var MAX_CANVAS_DIM = 4096;
@@ -692,6 +695,7 @@ window.SF.pdf = (function () {
 
     function goBack() {
       if (state.destroyed || !state.history.length) return false;
+      cancelJumpFocus();
       var snap = state.history.pop();
       updateBackButton();
       if (!state.pageStates.length) return false;
@@ -719,7 +723,180 @@ window.SF.pdf = (function () {
       if (changed && typeof inst.onPageChanged === 'function') inst.onPageChanged(index + 1);
     }
 
+    /* ---------- 跳转目标高亮框 ----------
+       点击书签或页内链接后，在目标页上叠一个醒目的琥珀色框选 + 呼吸光晕，标出标题/目标文本行。
+       先用目标点附近的兜底区域立即反馈，目标页文本就绪后再收窄到匹配的标题行；
+       用户一旦滚动、缩放、点击拖动、改变窗口/面板尺寸或换页，立即收起。 */
+    var jumpFrame = null;
+    var jumpFrameEl = null;
+
+    function clearJumpFrameEl() {
+      if (jumpFrameEl && jumpFrameEl.parentNode) jumpFrameEl.parentNode.removeChild(jumpFrameEl);
+      jumpFrameEl = null;
+    }
+
+    function cancelJumpFocus() {
+      jumpFrame = null;
+      clearJumpFrameEl();
+    }
+
+    function dismissJumpFocus() {
+      if (jumpFrame) cancelJumpFocus();
+    }
+
+    function dismissJumpFocusIfResized() {
+      if (!jumpFrame) return;
+      var w = scroller.clientWidth || 0;
+      var h = scroller.clientHeight || 0;
+      if (Math.abs(w - jumpFrame.w) > 1 || Math.abs(h - jumpFrame.h) > 1) cancelJumpFocus();
+    }
+
+    function jumpTargetFallbackRect(st, offset) {
+      var baseW = baseWidthOf(st);
+      var baseH = baseHeightOf(st);
+      if (offset && offset.hasTop) {
+        var y = clamp((Number(offset.top) || 0) - 12, 0, Math.max(0, baseH - 48));
+        if (offset.hasLeft) {
+          var x = clamp((Number(offset.left) || 0) - 16, 0, Math.max(0, baseW - 160));
+          return { x: x, y: y, w: Math.min(Math.max(160, baseW * 0.45), Math.max(24, baseW - x)), h: 52 };
+        }
+        return { x: 24, y: y, w: Math.max(60, baseW - 48), h: 52 };
+      }
+      return { x: 24, y: 24, w: Math.max(60, baseW - 48), h: Math.min(120, Math.max(48, baseH * 0.16)) };
+    }
+
+    function jumpTargetTextRect(st, offset, textContent) {
+      var raw = (textContent && textContent.items) || [];
+      var baseW = baseWidthOf(st);
+      var baseH = baseHeightOf(st);
+      var boxes = [];
+      var i;
+      for (i = 0; i < raw.length; i += 1) {
+        var it = raw[i];
+        if (!it || typeof it.str !== 'string') continue;
+        var text = it.str.trim();
+        if (!text) continue;
+        var left = Number(it.left);
+        var top = Number(it.top);
+        if (!isFinite(left) || !isFinite(top)) continue;
+        var fs = Number(it.fontSize) || Number(it.height) || 10;
+        var w = Number(it.width);
+        if (!(w > 0.5)) w = Math.max(1, text.length * fs * 0.55);
+        var ht = Number(it.height) || fs;
+        boxes.push({ left: left, top: top, w: w, h: ht > 0.5 ? ht : fs, fs: fs });
+      }
+      if (!boxes.length) return null;
+      var anchor = null;
+      var bestScore = Infinity;
+      if (offset && offset.hasTop) {
+        var ty = Number(offset.top) || 0;
+        var tx = offset.hasLeft ? (Number(offset.left) || 0) : null;
+        for (i = 0; i < boxes.length; i += 1) {
+          var b = boxes[i];
+          if (b.top + b.h < ty - 6) continue;
+          if (b.top > ty + Math.max(90, b.fs * 4)) continue;
+          var dy = b.top >= ty ? b.top - ty : ty - b.top;
+          var score = dy;
+          if (tx != null) {
+            score += Math.abs(b.left - tx) * 0.4;
+            if (b.left + b.w < tx - b.fs) score += 200;
+          }
+          if (score < bestScore) { bestScore = score; anchor = b; }
+        }
+        if (!anchor) {
+          for (i = 0; i < boxes.length; i += 1) {
+            var nb = boxes[i];
+            var nd = nb.top + nb.h < ty ? ty - (nb.top + nb.h) : (nb.top > ty ? nb.top - ty : 0);
+            if (tx != null) nd += Math.abs(nb.left - tx) * 0.1;
+            if (nd < bestScore) { bestScore = nd; anchor = nb; }
+          }
+        }
+      } else {
+        for (i = 0; i < boxes.length; i += 1) {
+          var topBox = boxes[i];
+          if (!anchor || topBox.top < anchor.top - 0.5 ||
+            (Math.abs(topBox.top - anchor.top) <= 0.5 && topBox.left < anchor.left)) anchor = topBox;
+        }
+      }
+      if (!anchor) return null;
+      var tol = Math.max(2, anchor.fs * 0.45);
+      var x1 = anchor.left;
+      var y1 = anchor.top;
+      var x2 = anchor.left + anchor.w;
+      var y2 = anchor.top + anchor.h;
+      for (i = 0; i < boxes.length; i += 1) {
+        var ob = boxes[i];
+        if (ob === anchor) continue;
+        if (Math.abs((ob.top + ob.h / 2) - (anchor.top + anchor.h / 2)) > tol) continue;
+        var gap = Math.max(x1, ob.left) - Math.min(x2, ob.left + ob.w);
+        if (gap > Math.max(anchor.fs * 2.5, 24)) continue;
+        if (offset && offset.hasLeft && ob.left + ob.w < (Number(offset.left) || 0) - anchor.fs) continue;
+        x1 = Math.min(x1, ob.left);
+        y1 = Math.min(y1, ob.top);
+        x2 = Math.max(x2, ob.left + ob.w);
+        y2 = Math.max(y2, ob.top + ob.h);
+      }
+      x1 = clamp(x1, 0, Math.max(0, baseW - 4));
+      y1 = clamp(y1, 0, Math.max(0, baseH - 4));
+      x2 = clamp(x2, x1 + Math.min(4, baseW - x1), baseW);
+      y2 = clamp(y2, y1 + Math.min(4, baseH - y1), baseH);
+      return { x: x1, y: y1, w: Math.max(4, x2 - x1), h: Math.max(4, y2 - y1) };
+    }
+
+    function renderJumpFrame(focus, pageIndex, rect) {
+      if (jumpFrame !== focus) return;
+      var st = state.pageStates[pageIndex];
+      if (!st) return;
+      var scale = state.scale;
+      var pageL = pageLeft(pageIndex);
+      var pageT = pageTop(pageIndex);
+      var pageW = pageWidth(pageIndex);
+      var pageH = pageHeight(pageIndex);
+      if (!rect) rect = jumpTargetFallbackRect(st, null);
+      var frameW = Math.min(Math.max(24, rect.w * scale + 20), Math.max(24, pageW));
+      var frameH = Math.min(Math.max(20, rect.h * scale + 16), Math.max(20, pageH));
+      var left = clamp(pageL + rect.x * scale - 10, pageL, pageL + Math.max(0, pageW - frameW));
+      var top = clamp(pageT + rect.y * scale - 8, pageT, pageT + Math.max(0, pageH - frameH));
+      if (state.virtualMaxScroll) {
+        top = (scroller.scrollTop || 0) + (top - logicalScrollTop());
+      }
+      if (!jumpFrameEl) {
+        jumpFrameEl = h('div', 'pdfv-jump-frame');
+        jumpFrameEl.setAttribute('aria-hidden', 'true');
+        jumpFrameEl.setAttribute('data-jump-frame', '1');
+        pagesEl.appendChild(jumpFrameEl);
+      }
+      jumpFrameEl.setAttribute('data-page', String(pageIndex + 1));
+      jumpFrameEl.style.left = Math.round(left) + 'px';
+      jumpFrameEl.style.top = Math.round(top) + 'px';
+      jumpFrameEl.style.width = Math.round(frameW) + 'px';
+      jumpFrameEl.style.height = Math.round(frameH) + 'px';
+    }
+
+    function beginJumpFocus(pageIndex, offset) {
+      cancelJumpFocus();
+      var st = state.pageStates[pageIndex];
+      if (!st) return;
+      var focus = {
+        top: scroller.scrollTop || 0,
+        left: scroller.scrollLeft || 0,
+        w: scroller.clientWidth || 0,
+        h: scroller.clientHeight || 0
+      };
+      jumpFrame = focus;
+      var cached = st.textContent;
+      var rect = cached ? jumpTargetTextRect(st, offset, cached) : null;
+      renderJumpFrame(focus, pageIndex, rect || jumpTargetFallbackRect(st, offset));
+      if (cached) return;
+      getPageText(st).then(function (text) {
+        if (jumpFrame !== focus || state.destroyed) return;
+        var better = jumpTargetTextRect(st, offset, text);
+        if (better) renderJumpFrame(focus, pageIndex, better);
+      }).catch(function () { /* 保持兜底框 */ });
+    }
+
     function goToPage(number) {
+      cancelJumpFocus();
       if (!state.pageStates.length) return;
       var n = parseInt(number, 10);
       if (!isFinite(n)) return;
@@ -788,10 +965,29 @@ window.SF.pdf = (function () {
       if (hasLeft || hasTop) {
         point = viewport.convertToViewportPoint(hasLeft ? Number(left) : 0, hasTop ? Number(top) : 0);
       }
+      var zoom = null;
+      if (name === 'XYZ') {
+        var z = objMode && mode.zoom != null ? mode.zoom : arr[4];
+        if (z != null && isFinite(Number(z)) && Number(z) > 0) zoom = Number(z);
+      }
       return {
         left: hasLeft && point ? point[0] : null,
-        top: hasTop && point ? point[1] : 0
+        top: hasTop && point ? point[1] : 0,
+        hasLeft: hasLeft,
+        hasTop: hasTop,
+        zoom: zoom
       };
+    }
+
+    /* 跳转聚焦比例：至少放大到适应宽度的 1.5 倍；目标自带更大的 zoom（XYZ）时优先采用；
+       当前已经比这些比例更大时不缩回去。 */
+    function focusScaleFor(pageIndex, destZoom) {
+      var baseW = baseWidthOf(state.pageStates[pageIndex]) || 612;
+      var width = scroller.clientWidth || 0;
+      var fit = width > 0 ? Math.max(120, width - PDF_GUTTER) / baseW : state.scale;
+      var want = fit * FOCUS_ZOOM_FACTOR;
+      if (destZoom && isFinite(destZoom) && destZoom > 0) want = Math.max(want, destZoom);
+      return clamp(Math.max(state.scale, want), MIN_SCALE, MAX_SCALE);
     }
 
     /* 目标坐标换算只需要目标页的基础尺寸（scale=1 的 viewport），
@@ -816,15 +1012,31 @@ window.SF.pdf = (function () {
           return destinationViewport(pageIndex).then(function (baseViewport) {
             if (state.destroyed || !state.pageStates[pageIndex]) return false;
             var offset = destinationScrollOffset(arr, baseViewport);
-            var targetTop = clamp(Math.round(pageTop(pageIndex) + offset.top * state.scale - 12), 0, maxScrollTop());
+            var scaleChanged = Math.abs(focusScaleFor(pageIndex, offset.zoom) - state.scale) >= 0.0005;
+            if (scaleChanged) {
+              /* 先记录跳转前视图（旧缩放/滚动），再放大并聚焦目标。 */
+              state.fitMode = false;
+              pushHistory('nav');
+              applyScale(focusScaleFor(pageIndex, offset.zoom));
+            }
+            /* 有落点坐标时把落点放到视口中央；Fit/FitB 没有坐标，仍从页顶开始。
+               靠近文档边缘时只能 clamp 到可滚动范围。 */
+            var targetTop = offset.hasTop
+              ? Math.round(pageTop(pageIndex) + offset.top * state.scale - scroller.clientHeight / 2)
+              : Math.round(pageTop(pageIndex) - 8);
+            targetTop = clamp(targetTop, 0, maxScrollTop());
             var targetLeft = null;
-            if (offset.left != null) {
-              targetLeft = clamp(Math.round(pageLeft(pageIndex) + offset.left * state.scale - 12), 0, maxScrollLeft());
+            if (offset.hasLeft) {
+              targetLeft = clamp(
+                Math.round(pageLeft(pageIndex) + offset.left * state.scale - scroller.clientWidth / 2),
+                0,
+                maxScrollLeft()
+              );
             }
             var moved = pageIndex !== pageAtScroll() ||
               Math.abs(logicalScrollTop() - targetTop) >= 1 ||
               (targetLeft != null && Math.abs(scroller.scrollLeft - targetLeft) >= 1);
-            if (moved) pushHistory('nav');
+            if (!scaleChanged && moved) pushHistory('nav');
             setScrollTopLogical(targetTop);
             if (targetLeft != null) scroller.scrollLeft = targetLeft;
             repositionMounted();
@@ -834,6 +1046,7 @@ window.SF.pdf = (function () {
             renderPage(pageIndex, true);
             renderNearby();
             if (typeof inst.onPageChanged === 'function') inst.onPageChanged(pageIndex + 1);
+            beginJumpFocus(pageIndex, offset);
             return true;
           });
         });
@@ -907,11 +1120,12 @@ window.SF.pdf = (function () {
         var items = Array.isArray(list) ? list : [];
         return items.reduce(function (chain, item) {
           return chain.then(function () {
-            return Promise.resolve(pageOf(item && item.dest)).then(function (page) {
+          return Promise.resolve(pageOf(item && item.dest)).then(function (page) {
               flat.push({
                 title: String((item && item.title) || '').replace(/\s+/g, ' ').trim(),
                 depth: depth,
-                page: page
+                page: page,
+                dest: item && item.dest != null ? item.dest : null
               });
               if (item && item.items && item.items.length) return walk(item.items, depth + 1);
               return null;
@@ -1590,6 +1804,11 @@ window.SF.pdf = (function () {
 
     var scrollRaf = 0;
     function onScroll() {
+      if (jumpFrame &&
+        (Math.abs((scroller.scrollTop || 0) - jumpFrame.top) > 1.5 ||
+          Math.abs((scroller.scrollLeft || 0) - jumpFrame.left) > 1.5)) {
+        cancelJumpFocus();
+      }
       /* 虚拟滚动模式下 scrollTop 与逻辑位置线性相关：先同步重定位已挂载页壳，
          避免页壳随原生滚动速度移动时与逻辑位置错位（一帧都不能滞后）。 */
       repositionMounted();
@@ -1603,6 +1822,7 @@ window.SF.pdf = (function () {
 
     function applyScale(nextScale, anchor) {
       if (!state.baseSize) return;
+      cancelJumpFocus();
       var oldScale = state.scale;
       var n = Number(nextScale);
       if (!isFinite(n) || !(n > 0)) return;
@@ -1644,6 +1864,7 @@ window.SF.pdf = (function () {
 
     /* Ctrl/Cmd + 滚轮缩放 PDF 自身（不触发应用全局界面缩放）：以鼠标位置为锚点。 */
     function onWheel(event) {
+      dismissJumpFocus();
       if (!(event.ctrlKey || event.metaKey)) return;
       if (state.destroyed || !state.baseSize) return;
       var delta = Number(event.deltaY) || 0;
@@ -1717,6 +1938,7 @@ window.SF.pdf = (function () {
       state.resizeRaf = requestAnimationFrame(function () {
         state.resizeRaf = 0;
         if (state.destroyed) return;
+        dismissJumpFocusIfResized();
         if (isResizeBusy()) {
           state.resizeDirty = true;
           scheduleResizeRetry();
@@ -1734,6 +1956,7 @@ window.SF.pdf = (function () {
     }
 
     function onResize() {
+      dismissJumpFocusIfResized();
       requestResizeCheck();
     }
 
@@ -2118,6 +2341,7 @@ window.SF.pdf = (function () {
     }
 
     function focusMatch(index) {
+      dismissJumpFocus();
       var s = state.search;
       if (!s || index < 0 || !s.matches[index]) return;
       var match = s.matches[index];
@@ -2281,6 +2505,7 @@ window.SF.pdf = (function () {
     function destroy() {
       if (state.destroyed) return;
       state.destroyed = true;
+      cancelJumpFocus();
       if (state.refreshTimer) {
         clearTimeout(state.refreshTimer);
         state.refreshTimer = 0;
@@ -2315,6 +2540,8 @@ window.SF.pdf = (function () {
       document.removeEventListener('sf:sash-drag-end', onSashDragEnd);
       scroller.removeEventListener('scroll', onScroll);
       scroller.removeEventListener('wheel', onWheel);
+      scroller.removeEventListener('pointerdown', dismissJumpFocus);
+      scroller.removeEventListener('touchstart', dismissJumpFocus);
       if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
       for (var i = 0; i < state.pageStates.length; i += 1) {
         var st = state.pageStates[i];
@@ -2367,6 +2594,7 @@ window.SF.pdf = (function () {
     }
 
     function initDocument(doc) {
+      cancelJumpFocus();
       state.numPages = doc.numPages || 0;
       if (!state.numPages) { showFail(new Error('这份 PDF 没有页面')); return; }
       state.history = [];
@@ -2409,6 +2637,8 @@ window.SF.pdf = (function () {
         setStatus('', true);
         scroller.addEventListener('scroll', onScroll, { passive: true });
         scroller.addEventListener('wheel', onWheel, { passive: false });
+        scroller.addEventListener('pointerdown', dismissJumpFocus, { passive: true });
+        scroller.addEventListener('touchstart', dismissJumpFocus, { passive: true });
         renderNearby();
         renderPage(0);
         if (state.numPages > 1) renderPage(1);

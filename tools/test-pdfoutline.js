@@ -141,7 +141,7 @@ ok('normalize 过滤空标题、裁剪深度、净化 bk', function () {
   const res = PO.normalize({
     pages: 518,
     items: [
-      { title: '  Chapter   1  ', depth: 0, page: 1, bk: '1' },
+      { title: '  Chapter   1  ', depth: 0, page: 1, bk: '1', dest: [0, { name: 'XYZ', left: 40, top: 700, zoom: 0 }] },
       { title: '', depth: 1, page: 2 },
       { title: 'Bad bk', depth: 99, page: '0', bk: 'x1.2y' }
     ]
@@ -153,6 +153,11 @@ ok('normalize 过滤空标题、裁剪深度、净化 bk', function () {
   assert.strictEqual(res.items[1].depth, 32, '深度上限 32');
   assert.strictEqual(res.items[1].page, 0);
   assert.strictEqual(res.items[1].bk, '1.2');
+  assert.deepStrictEqual(res.items[0].dest, [0, { name: 'XYZ', left: 40, top: 700, zoom: 0 }],
+    '精确跳转目标 dest 应原样保留，供书签点击定位到页内坐标');
+  const normalizedTree = PO.buildTree(res.items);
+  assert.deepStrictEqual(normalizedTree[0].dest, res.items[0].dest,
+    'buildTree 节点应携带 dest');
 });
 
 /* ---- 4. load 退化 ---- */

@@ -1573,7 +1573,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v2.8.0';
+  var appVersionLabel = 'v2.9.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -12716,7 +12716,11 @@
       emptyEl: document.getElementById('outline-empty'),
       onActivate: function (item) {
         /* 目标解析不出页码的条目（外链/坏目标）只显示不跳转。 */
-        if (!item || !item.page) return;
+        if (!item || (!item.page && !item.dest)) return;
+        if (item.dest && pdfViewer && typeof pdfViewer.goToDestination === 'function') {
+          pdfViewer.goToDestination(item.dest);
+          return;
+        }
         if (pdfViewer && typeof pdfViewer.goToPage === 'function') pdfViewer.goToPage(item.page);
       }
     });

@@ -1,12 +1,12 @@
 {
-  "title": "AI 助手内嵌完整 DSH：工作区工具 / 技能 / MCP / 子代理 + 原生斜杠命令",
-  "summary": "AI 助手从基础 SDK 调用升级为内嵌完整 DSH 运行时：启用官方 dsh-base + dsh-sdk-app 配置与完整插件面，支持工作区读写、终端与搜索工具、技能、MCP、子代理与跨重启会话恢复；原生斜杠命令（/goal、/plan、/compact、/permission 及中文别名）直接交由 DSH 命令注册表执行，不再被包装成普通提示词；同时修复 Windows 下 dsh.cmd 自动探测与 JSONL 会话持久化兼容问题。",
+  "title": "PDF 跳转目标放大居中与高亮框：链接 / 书签精准定位目标标题",
+  "summary": "PDF 内部链接与书签大纲跳转全面升级：跳转后自动以 1.5 倍适应宽度放大目标页并把目标位置居中于视口，同时用琥珀色高亮框显著框选目标标题；任意滚动、滚轮、点击、回退、跳转或窗口尺寸变化后高亮框自动消失。书签大纲保留命名目标（named destination）的精确定位，无文本层页面也能居中跳转并显示兜底框。",
   "highlights": [
-    "AI 助手内嵌完整 DSH 运行时：配置从 sdk-minimal 切换为官方 dsh-base + dsh-sdk-app 组合，启用完整工作区工具、技能、MCP、子代理与会话持久化，同时保留 DigWriter 文档系统提示词与 llm-pi-ai 模型配置。",
-    "原生斜杠命令直达 DSH 命令注册表：支持 /goal、/plan [off]、/compact、/permission <preset> 及中文别名（如 /目标 clear）；命令输入不再附带文档上下文包装，命令回执通过 query-completed 事件正确渲染，并兼容提前到达的完成事件。",
-    "Windows 自动探测修复：按 dsh.cmd → dsh.exe → dsh 顺序解析可执行入口，修复仅找到无扩展名 dsh 脚本导致启动失败（os error 193）的问题。",
-    "会话持久化兼容：在 profile 中显式配置 session-persistence-jsonl（compression: none），避免 DSH 默认 zstd 压缩与 DigWriter 会话列表读取 JSONL 文件格式不一致，跨重启恢复会话与会话列表保持一致。",
-    "同步更新 README 的 AI 助手能力说明，覆盖内嵌 DSH 运行时与原生斜杠命令用法。"
+    "PDF 跳转聚焦：点击页内链接或书签大纲后，以适应宽度 1.5 倍（不低于当前缩放）聚焦目标页，并将目标坐标居中于视口；手动缩放后回退仍按原有历史记录恢复视图，返回时恢复适应模式。",
+    "显著目标高亮框：到达目标后在标题行叠加琥珀色描边与柔和呼吸动画的高亮框；无文本层时在目标点显示兜底框。滚动、滚轮、按下滑鼠或触摸、回退历史、跳转其他页、窗口尺寸变化都会立即清除高亮框，同尺寸 ResizeObserver 回调不会误删。",
+    "书签目标解析增强：MuPDF 大纲解析保留命名目标（named destination）的精确坐标并传递给大纲与链接统一跳转逻辑，不再丢失书签的精确定位；无目标信息时退回页首或页内搜索。",
+    "新增回归测试：覆盖高亮框命中与位置、同尺寸回调保留、滚动 / 滚轮 / 按下 / 回退清理、无文本页兜底框、书签命名目标解析；64 个 Node 测试套件全部通过。",
+    "真机验证：518 页 Xilinx UG576 手册从第 2 页点击内部链接跳到第 26 页，缩放 112%→167%，Shared Features 标题居中并显示高亮框，滚动后立即消失；书签大纲点击同样生效。"
   ],
-  "realVerify": "真机验证（Windows，debug 构建 + WebView2 CDP）：embed 后的 AI 助手自动探测到 dsh.cmd 并成功启动 dsh 0.2.2 运行时；UI 发送 /goal 返回 No goal is currently set. Usage...，/permission workspace-write 返回 preset workspace-write，/plan 返回 Plan mode on. Use /plan off to leave.，/plan off 返回 Plan mode off.，/目标 clear 返回 No goal to clear.；新会话以明文 session.v4.jsonl 落盘，会话列表正常读取；普通输入（如 /help 非原生命令）按 DSH 注册规则走模型提示词链路。回归：cargo check 通过；64 个 Node 测试套件 0 失败；node site/check-data.js 17 项全部通过。安装器与发布构建由本次 release.ps1 重新产出并实测。"
+  "realVerify": "真机验证（Windows，debug 构建 + WebView2 CDP）：打开 518 页 UG576 手册，从第 2 页点击内部链接跳到第 26 页，缩放 112%→167%，目标 Shared Features 垂直/水平居中并显示琥珀色高亮框，滚动 120px 后高亮框立即消失；大纲点击 Revision History 书签在第 2 页目标处显示高亮框。自动化：node tools/test-pdfview.js 17/17 通过，64 个 tools/test-*.js 测试套件 0 失败；node --check 语法检查通过；Release 构建、Inno Setup 7 安装器与便携包由本次 release.ps1 重新产出并实测。"
 }

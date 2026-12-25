@@ -386,16 +386,17 @@
         if (!it) continue;
         var pageIndex = (typeof it.page === 'number' && it.page >= 0 && it.page < numPages) ? it.page : -1;
         var dest = null;
-        if (pageIndex >= 0) {
+        /* 优先解析 uri 里的命名目标/显式坐标（#nameddest=...、#page=N&view=FitH），
+           它们保留页内落点；解析不到再退回页级 Fit。 */
+        if (it.uri) dest = resolveUriToDest(it.uri);
+        if (!dest && pageIndex >= 0) {
           dest = [pageIndex, { name: 'Fit' }];
-        } else if (it.uri) {
-          dest = resolveUriToDest(it.uri);
-          if (!dest) {
-            try {
-              var idx = rawDoc.resolveLink(it.uri);
-              if (typeof idx === 'number' && idx >= 0 && idx < numPages) dest = [idx, { name: 'Fit' }];
-            } catch (err) { /* 目标无效 */ }
-          }
+        }
+        if (!dest && it.uri) {
+          try {
+            var idx = rawDoc.resolveLink(it.uri);
+            if (typeof idx === 'number' && idx >= 0 && idx < numPages) dest = [idx, { name: 'Fit' }];
+          } catch (err) { /* 目标无效 */ }
         }
         out.push({
           title: String(it.title || ''),

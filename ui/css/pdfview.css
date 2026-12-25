@@ -382,3 +382,37 @@ body.kind-pdf #viewer-pane .viewer-bar {
   .pdfv-bar { gap: 5px; }
   .pdfv-open { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ---------- 跳转目标高亮框 ----------
+   书签 / 页内链接跳转后在目标页上叠一个琥珀色呼吸框，标出目标标题行或目标文本区域；
+   任何滚动、缩放、点击、换页、回到历史或窗口/面板尺寸变化都会由脚本立即移除。 */
+.pdf-viewer .pdfv-jump-frame {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2.5px solid #ff9f1a;
+  border-radius: 6px;
+  background: rgba(255, 159, 26, 0.12);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85) inset, 0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 0 12px 2px rgba(255, 159, 26, 0.55);
+  animation: pdfv-jump-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pdfv-jump-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85) inset, 0 0 0 1px rgba(0, 0, 0, 0.25),
+      0 0 12px 2px rgba(255, 159, 26, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.95) inset, 0 0 0 1px rgba(0, 0, 0, 0.25),
+      0 0 20px 6px rgba(255, 159, 26, 0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdf-viewer .pdfv-jump-frame {
+    animation: none;
+  }
+}

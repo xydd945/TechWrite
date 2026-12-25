@@ -311,15 +311,24 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
   const zoomed = pageEl(h, 1).querySelectorAll('.pdfv-link');
   assert.strictEqual(zoomed.length, 3, '缩放后链接层仍应可用（旧层先拉伸，停止后再重建）');
 
-  /* 2.1 命名目标 'chapter2' → 第 2 页 (top=700, left=40) */
+  /* 2.1 命名目标 'chapter2' → 第 2 页 (top=700, left=40)
+     跳转后应聚焦放大到适应宽度的 1.5 倍（(800-2)/600*1.5 = 1.995），
+     并把目标落点放到视口中央（靠左/靠上边缘时夹到可滚动范围）。 */
   assert.strictEqual(h.fireClick(zoomed[0]), false, '内部链接点击应 preventDefault');
   await h.settle();
   assert.strictEqual(h.inst.getPage(), 2);
   assert.strictEqual(h.doc.querySelector('.pdfv-page-input').value, '2');
-  const expectTop2 = Math.round((pageH + MARGIN) + (PAGE_H - 700) * scale - 12);
+  const focusScale = Math.round((CLIENT_W - 2) / PAGE_W * 1.5 * 1e6) / 1e6;
+  assert.ok(Math.abs(h.inst.getScale() - focusScale) < 0.002,
+    '跳转后应聚焦放大到约 199.5%，实际 ' + h.inst.getScale());
+  assert.strictEqual(zoomText(h), '200%');
+  const focusPageH = Math.ceil(PAGE_H * focusScale);
+  const pageTop2 = focusPageH + MARGIN;
+  const expectTop2 = Math.round(pageTop2 + (PAGE_H - 700) * focusScale - CLIENT_H / 2);
   assert.ok(Math.abs(h.scroller.scrollTop - expectTop2) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + expectTop2);
-  const expectLeft = Math.round(40 * scale - 12);
-  assert.ok(Math.abs(h.scroller.scrollLeft - expectLeft) <= 1, 'scrollLeft=' + h.scroller.scrollLeft + ' 期望 ' + expectLeft);
+  const landedY = pageTop2 + (PAGE_H - 700) * focusScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(landedY - CLIENT_H / 2) <= 1.5, '目标落点应位于视口垂直中央，实际 y=' + landedY);
+  assert.strictEqual(h.scroller.scrollLeft, 0, '靠左边缘的落点应夹在 0');
 
   /* 2.2 外链：交给 onOpenUrl，不改变页码 */
   const ext = zoomed[1];
@@ -333,7 +342,7 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
   await h.settle();
   assert.strictEqual(h.inst.getPage(), 3);
   assert.strictEqual(h.doc.querySelector('.pdfv-page-input').value, '3');
-  const expectTop3 = Math.round(2 * (pageH + MARGIN) + (PAGE_H - 500) * scale - 12);
+  const expectTop3 = Math.round(2 * (focusPageH + MARGIN) + (PAGE_H - 500) * focusScale - CLIENT_H / 2);
   assert.ok(Math.abs(h.scroller.scrollTop - expectTop3) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + expectTop3);
 
   /* 2.4 第 2 页的 FitH 链接 → 回第 1 页，停在 top=600 处 */
@@ -342,7 +351,7 @@ check('页内链接：命名目标 / 显式目标 / 外链回调 / FitH / Fit / 
   assert.strictEqual(h.fireClick(fitH), false);
   await h.settle();
   assert.strictEqual(h.inst.getPage(), 1);
-  const expectFitH = Math.round((PAGE_H - 600) * scale - 12);
+  const expectFitH = Math.round((PAGE_H - 600) * focusScale - CLIENT_H / 2);
   assert.ok(Math.abs(h.scroller.scrollTop - expectFitH) <= 1, 'scrollTop=' + h.scroller.scrollTop + ' 期望 ' + expectFitH);
 
   /* 2.5 第 3 页的 Fit 链接 → 第 1 页顶部 */
@@ -442,10 +451,12 @@ check('跳转回撤：按钮/Alt+← 恢复页码、缩放与滚动，同页不�
   assert.strictEqual(h.inst.canGoBack(), true);
   assert.strictEqual(backBtn.disabled, false);
   assert.ok(/1/.test(backBtn.title), '按钮 title 应显示可回退步数，实际 ' + backBtn.title);
+  const afterJumpScale = h.inst.getScale();
+  assert.ok(Math.abs(afterJumpScale - 1.995) < 0.002, '跳转后应聚焦放大到约 199.5%，实际 ' + afterJumpScale);
 
   /* 4.3 跳转后再缩放到别的比例，回退要恢复到跳转前的比例 */
   h.fireWheel(pageEl(h, 2), { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 });
-  assert.ok(h.inst.getScale() < beforeScale);
+  assert.ok(h.inst.getScale() < afterJumpScale);
 
   /* 4.4 点击回退按钮 */
   h.fireClick(backBtn);
@@ -926,9 +937,10 @@ check('密集链接页（单页 >200 个跳转注解）：不逐条建锚点，�
   h.scroller.scrollTop = 0;
   await h.settle();
   const p1b = pageEl(h, 1);
-  /* 外部链接 rect [50,100,200,120] → 视口坐标 x 66.5..266 / y 904.4..931 */
+  /* 外部链接 rect [50,100,200,120] → 视口坐标按当前聚焦倍率换算（jsdom 无布局，直接用渲染坐标命中） */
+  const denseScale = h.inst.getScale();
   const extEv = new h.win.MouseEvent('click', {
-    bubbles: true, cancelable: true, clientX: 210, clientY: 915
+    bubbles: true, cancelable: true, clientX: 125 * denseScale, clientY: (PAGE_H - 110) * denseScale
   });
   assert.strictEqual(p1b.dispatchEvent(extEv), false, '密集页外链点击应 preventDefault');
   assert.deepStrictEqual(h.openedUrls, ['https://example.com/dense']);
@@ -940,6 +952,104 @@ check('密集链接页（单页 >200 个跳转注解）：不逐条建锚点，�
   assert.strictEqual(p1b.dispatchEvent(missEv), true, '未命中链接的点击不应被拦截');
 
   h.inst.destroy();
+});
+
+/* ---- 17. 跳转目标高亮框 ---- */
+check('跳转目标高亮框：命中标题行并框选，滚动/滚轮/按下/回退后立即消失', async function () {
+  const css = fs.readFileSync(VIEW_CSS, 'utf8');
+  assert.ok(/\.pdf-viewer\s+\.pdfv-jump-frame\s*\{[^}]*pointer-events:\s*none/.test(css),
+    '高亮框不应拦截点击');
+  assert.ok(/\.pdf-viewer\s+\.pdfv-jump-frame\s*\{[^}]*z-index:\s*6/.test(css),
+    '高亮框应叠在文本层与链接层之上');
+
+  const h = harness({
+    numPages: 3,
+    textByPage: {
+      2: [
+        { str: 'Chapter 2', hasEOL: true, fontSize: 21, left: 92, top: 96, width: 84, height: 21 },
+        { str: 'Body text far below', hasEOL: true, fontSize: 14, left: 92, top: 320, width: 120, height: 14 }
+      ]
+    }
+  });
+  await h.settle();
+  const link = pageEl(h, 1).querySelector('.pdfv-link');
+  assert.strictEqual(h.fireClick(link), false);
+  await h.settle();
+
+  const focusScale = Math.round((CLIENT_W - 2) / PAGE_W * 1.5 * 1e6) / 1e6;
+  let frame = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(frame, '跳转后应出现目标高亮框');
+  assert.strictEqual(frame.parentNode.className, 'pdfv-pages', '高亮框应直接挂在页壳容器上');
+  assert.strictEqual(frame.getAttribute('data-page'), '2');
+  assert.strictEqual(frame.getAttribute('aria-hidden'), 'true');
+  const focusPageH = Math.ceil(PAGE_H * focusScale);
+  const pageTop2 = focusPageH + MARGIN;
+  assert.ok(Math.abs(parseFloat(frame.style.left) - Math.round(92 * focusScale - 10)) <= 1,
+    '框左边应贴合标题行 left=' + frame.style.left);
+  assert.ok(Math.abs(parseFloat(frame.style.top) - Math.round(pageTop2 + 96 * focusScale - 8)) <= 1,
+    '框上边应贴合标题行 top=' + frame.style.top);
+  assert.ok(Math.abs(parseFloat(frame.style.width) - Math.round(84 * focusScale + 20)) <= 1,
+    '框宽应包住整行标题 text，实际 ' + frame.style.width);
+  assert.ok(Math.abs(parseFloat(frame.style.height) - Math.round(21 * focusScale + 16)) <= 1,
+    '框高应贴合字号行高，实际 ' + frame.style.height);
+
+  /* 真实应用里缩放后 ResizeObserver 可能触发一次同尺寸回调，不应误杀高亮框 */
+  const ro = h.resizeObservers[h.resizeObservers.length - 1];
+  ro.cb();
+  await h.settle();
+  assert.ok(h.doc.querySelector('.pdfv-jump-frame'), '尺寸未变的布局回调不应移除高亮框');
+
+  /* 面板/窗口尺寸真正变化后高亮框立即消失 */
+  h.setClientWidth(760);
+  ro.cb();
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '尺寸变化后高亮框应消失');
+  h.setClientWidth(800);
+
+  /* 滚动后立即消失 */
+  h.scroller.scrollTop += 40;
+  h.scroller.dispatchEvent(new h.win.Event('scroll'));
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '滚动后高亮框应消失');
+
+  /* 再次跳转后，非 Ctrl 的普通滚轮也应视为用户移动并收起高亮 */
+  await h.inst.goToDestination([{ num: 2, gen: 0 }, { name: 'XYZ', left: 40, top: 700, zoom: 0 }]);
+  await h.settle();
+  assert.ok(h.doc.querySelector('.pdfv-jump-frame'), '再次跳转应重新出现高亮框');
+  h.fireWheel(pageEl(h, 2), { deltaY: 30 });
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '滚轮移动后高亮框应消失');
+
+  /* 按下鼠标（选择文本/点击）也立即消失 */
+  await h.inst.goToDestination([{ num: 2, gen: 0 }, { name: 'XYZ', left: 40, top: 700, zoom: 0 }]);
+  await h.settle();
+  assert.ok(h.doc.querySelector('.pdfv-jump-frame'));
+  h.scroller.dispatchEvent(new h.win.Event('pointerdown', { bubbles: true }));
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '指针按下后高亮框应消失');
+
+  /* 回退历史也会收起高亮、还原缩放与位置 */
+  await h.inst.goToDestination([{ num: 2, gen: 0 }, { name: 'XYZ', left: 40, top: 700, zoom: 0 }]);
+  await h.settle();
+  assert.ok(h.doc.querySelector('.pdfv-jump-frame'));
+  assert.strictEqual(h.inst.goBack(), true);
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '跳转回退后高亮框应消失');
+
+  /* 没有文本层的页（例如扫描页）用目标点附近的兜底框，不报错 */
+  await h.inst.goToDestination([{ num: 3, gen: 0 }, 'Fit']);
+  await h.settle();
+  const fallback = h.doc.querySelector('.pdfv-jump-frame');
+  assert.ok(fallback, '无文字页也应显示兜底高亮框');
+  assert.strictEqual(fallback.getAttribute('data-page'), '3');
+  assert.ok(parseFloat(fallback.style.width) >= 24 && parseFloat(fallback.style.height) >= 20);
+
+  /* 换页 / 销毁后不残留 */
+  h.inst.goToPage(1);
+  await h.settle();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null, '换页后高亮框应消失');
+  h.inst.destroy();
+  assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null);
 });
 
 /* ---- 收尾 ---- */
