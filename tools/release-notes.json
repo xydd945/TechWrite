@@ -1,12 +1,12 @@
 {
-  "title": "工作区背景板：整块画布 + 21 套预设 + 虚化 + 每面板透明度",
-  "summary": "整个工作区共用一块跨面板连续背景板（整块画布，非逐面板贴图），支持芯片版图照片与 20 套离线 SVG 纹理预设、自定义图片、背景浓度/虚化调节，以及 17 个停靠面板各自的透明度滑杆与「全部重置」，设置实时预览、保存后持久化。",
+  "title": "AI 助手内嵌完整 DSH：工作区工具 / 技能 / MCP / 子代理 + 原生斜杠命令",
+  "summary": "AI 助手从基础 SDK 调用升级为内嵌完整 DSH 运行时：启用官方 dsh-base + dsh-sdk-app 配置与完整插件面，支持工作区读写、终端与搜索工具、技能、MCP、子代理与跨重启会话恢复；原生斜杠命令（/goal、/plan、/compact、/permission 及中文别名）直接交由 DSH 命令注册表执行，不再被包装成普通提示词；同时修复 Windows 下 dsh.cmd 自动探测与 JSONL 会话持久化兼容问题。",
   "highlights": [
-    "背景板改成整块工作区画布：面板只做半透明叠加，不再逐面板复制图片，拆分/拖拽面板时背景保持连续不跳变。",
-    "内置 21 套离线可用预设：芯片版图（芯片裸片照片）与 20 套本地 SVG 纹理（细网格、微点阵、斜线、交叉网、波纹、蜂窝、碳纤、校准十字、同心环、砖纹、坐标纸、方波、正弦波、PCB 走线、焊盘阵列、三角网格、菱形格、刻度尺、斜编、格纹），不依赖外链。",
-    "新增背景浓度与虚化滑杆：虚化只对照片/自定义图片生效（0 为清晰），SVG 纹理保持锐利；另支持选择本地自定义图片，设置保存在本机。",
-    "新增面板透明度：文件、大纲、图表、标注、术语、寄存器、编辑区、终端、远程、AI 助手、DigCalculator、ZiroEDA、HDL View、节点图谱、Git、X Server、输出等 17 个面板可分别调节透明度，并提供「全部重置」。",
-    "设置面板内实时预览，取消完整回滚到已保存配置，保存后写入 localStorage 并在刷新后恢复；设置面板与宿主面板在分栏拖拽时保持流畅。"
+    "AI 助手内嵌完整 DSH 运行时：配置从 sdk-minimal 切换为官方 dsh-base + dsh-sdk-app 组合，启用完整工作区工具、技能、MCP、子代理与会话持久化，同时保留 DigWriter 文档系统提示词与 llm-pi-ai 模型配置。",
+    "原生斜杠命令直达 DSH 命令注册表：支持 /goal、/plan [off]、/compact、/permission <preset> 及中文别名（如 /目标 clear）；命令输入不再附带文档上下文包装，命令回执通过 query-completed 事件正确渲染，并兼容提前到达的完成事件。",
+    "Windows 自动探测修复：按 dsh.cmd → dsh.exe → dsh 顺序解析可执行入口，修复仅找到无扩展名 dsh 脚本导致启动失败（os error 193）的问题。",
+    "会话持久化兼容：在 profile 中显式配置 session-persistence-jsonl（compression: none），避免 DSH 默认 zstd 压缩与 DigWriter 会话列表读取 JSONL 文件格式不一致，跨重启恢复会话与会话列表保持一致。",
+    "同步更新 README 的 AI 助手能力说明，覆盖内嵌 DSH 运行时与原生斜杠命令用法。"
   ],
-  "realVerify": "真机（Windows，debug 构建 + WebView2 CDP，1440x917）：设置面板选芯片版图预设、背景浓度 55、虚化 10px、编辑区透明度 35% 后保存，根元素/伪元素计算样式与每面板 CSS 变量均正确生效；切换方波预设（浓度 70、虚化 20→纹理保持 0px、编辑区 45%）保存后 `location.reload()` 仍完整恢复；设置里改选 graph 后点取消能回滚到已保存的方波；发现并修复「自定义图片下点无背景未清除 image」的缺陷（新增回归断言）；照片背景 + 虚化 10px 下拖动分栏 24 步：frames=64、avg 16.5ms、p95 22.7ms、max 24.7ms；`node tools/test-panel-bg.js` PASS=10、全量 64 个 Node 测试套件 0 失败。安装器与发布构建由本次发布脚本重新产出并实测。"
+  "realVerify": "真机验证（Windows，debug 构建 + WebView2 CDP）：embed 后的 AI 助手自动探测到 dsh.cmd 并成功启动 dsh 0.2.2 运行时；UI 发送 /goal 返回 No goal is currently set. Usage...，/permission workspace-write 返回 preset workspace-write，/plan 返回 Plan mode on. Use /plan off to leave.，/plan off 返回 Plan mode off.，/目标 clear 返回 No goal to clear.；新会话以明文 session.v4.jsonl 落盘，会话列表正常读取；普通输入（如 /help 非原生命令）按 DSH 注册规则走模型提示词链路。回归：cargo check 通过；64 个 Node 测试套件 0 失败；node site/check-data.js 17 项全部通过。安装器与发布构建由本次 release.ps1 重新产出并实测。"
 }

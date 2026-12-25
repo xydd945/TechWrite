@@ -1,5 +1,17 @@
 # 变更记录
 
+## 2026-12-25 · 2.8.0（版本发布）
+
+AI 助手从基础 SDK 调用升级为内嵌完整 DSH 运行时：启用官方 dsh-base + dsh-sdk-app 配置与完整插件面，支持工作区读写、终端与搜索工具、技能、MCP、子代理与跨重启会话恢复；原生斜杠命令（/goal、/plan、/compact、/permission 及中文别名）直接交由 DSH 命令注册表执行，不再被包装成普通提示词；同时修复 Windows 下 dsh.cmd 自动探测与 JSONL 会话持久化兼容问题。 产物实测：`DigWriter_2.8.0_x64-setup.exe` 104,092,158 B（sha256 `9a6dfaf9…6236ccaa`）、`DigWriter_2.8.0_x64-portable.zip` 87,690,614 B（`569ca963…bdd21252`）、`dig-writer.exe` 93,844,992 B（`b6cb9cb1…78b0d602`）、`SHA256SUMS-v2.8.0.txt` 313 B（`982916a2…77dde928`）；`README.md`、`docs/reports/2026-12-25-2.8.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.8.0。
+
+### 本版条目
+
+- AI 助手内嵌完整 DSH 运行时：配置从 sdk-minimal 切换为官方 dsh-base + dsh-sdk-app 组合，启用完整工作区工具、技能、MCP、子代理与会话持久化，同时保留 DigWriter 文档系统提示词与 llm-pi-ai 模型配置。
+- 原生斜杠命令直达 DSH 命令注册表：支持 /goal、/plan [off]、/compact、/permission <preset> 及中文别名（如 /目标 clear）；命令输入不再附带文档上下文包装，命令回执通过 query-completed 事件正确渲染，并兼容提前到达的完成事件。
+- Windows 自动探测修复：按 dsh.cmd → dsh.exe → dsh 顺序解析可执行入口，修复仅找到无扩展名 dsh 脚本导致启动失败（os error 193）的问题。
+- 会话持久化兼容：在 profile 中显式配置 session-persistence-jsonl（compression: none），避免 DSH 默认 zstd 压缩与 DigWriter 会话列表读取 JSONL 文件格式不一致，跨重启恢复会话与会话列表保持一致。
+- 同步更新 README 的 AI 助手能力说明，覆盖内嵌 DSH 运行时与原生斜杠命令用法。
+
 ## 2026-12-25 · 2.7.0（版本发布）
 
 整个工作区共用一块跨面板连续背景板（整块画布，非逐面板贴图），支持芯片版图照片与 20 套离线 SVG 纹理预设、自定义图片、背景浓度/虚化调节，以及 17 个停靠面板各自的透明度滑杆与「全部重置」，设置实时预览、保存后持久化。 产物实测：`DigWriter_2.7.0_x64-setup.exe` 104,091,928 B（sha256 `71702782…c20d3f08`）、`DigWriter_2.7.0_x64-portable.zip` 87,689,293 B（`2e8da7f3…b5f00a88`）、`dig-writer.exe` 93,840,384 B（`ac6ac58b…79e49183`）、`SHA256SUMS-v2.7.0.txt` 313 B（`c0f1f095…46ec9b19`）；`README.md`、`docs/reports/2026-12-25-2.7.0-发布说明.md`、`site/` 发布数据同步，GitHub / Gitee 仅保留当前 v2.7.0。

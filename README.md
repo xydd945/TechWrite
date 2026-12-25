@@ -29,16 +29,16 @@
 - Windows 10 / 11 x64
 - Microsoft Edge WebView2（Windows 10/11 通常已内置；缺失时安装微软官方 **Evergreen Standalone Installer x64**：<https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/>）
 
-### 获取 v2.7.0
+### 获取 v2.8.0
 
-- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.7.0>
-- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.7.0>
+- **GitHub Releases**：<https://github.com/xydd945/TechWrite/releases/tag/v2.8.0>
+- **Gitee Releases**：<https://gitee.com/wymvelyaten/tech-writer/releases/tag/v2.8.0>
 - 发布资产：
-  - `DigWriter_2.7.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
-  - `DigWriter_2.7.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
-  - `SHA256SUMS-v2.7.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
-- 本轮变更与实测校验值见 [v2.7.0 发布说明](docs/reports/2026-12-25-2.7.0-发布说明.md)
-- 发行版仅保留当前 v2.7.0
+  - `DigWriter_2.8.0_x64-setup.exe`：安装版（Inno Setup 7 自绘安装器），双击安装；安装过程显示右上角实时百分比与 32 段 LED 水平进度条（随真实安装进度从左到右点亮），已安装状态下可重新安装 / 更新或卸载 DigWriter
+  - `DigWriter_2.8.0_x64-portable.zip`：便携版，解压后运行 `dig-writer.exe`，不写注册表、不装服务
+  - `SHA256SUMS-v2.8.0.txt`：安装版 / 便携版 / `dig-writer.exe` 的实测 SHA256
+- 本轮变更与实测校验值见 [v2.8.0 发布说明](docs/reports/2026-12-25-2.8.0-发布说明.md)
+- 发行版仅保留当前 v2.8.0
 
 ## 界面总览：17 个面板，6 个分组
 
@@ -68,7 +68,7 @@ flowchart TB
 | 编辑区 | 编辑区 | 渲染 / 源码 / 并排三视图，承载全部文档编辑与预览 |
 | 终端 | 终端 | 本地 PowerShell / cmd 多标签终端，可插入验证记录到文档 |
 | 终端 | 远程 | SSH 工作区、远端目录浏览与编辑、远端 PTY、端口转发 |
-| 工具 | AI 助手 | 可选接入模型，基于当前文档 / 选择内容问答，回答附出处 |
+| 工具 | AI 助手 | 内置完整 DSH 运行时（工作区工具、技能、MCP、子代理、会话与原生命令），基于当前文档 / 选择内容问答，回答附出处 |
 | 工具 | DigCalulator | 整数 / 浮点 / 定点三种模式，位网格与 IEEE-754 编解码 |
 | 工具 | ZiroEDA | 内置离线原理图编辑器（KiCad 风格工程） |
 | 工具 | HDL View | Yosys wasm 本机综合、DigitalJS 电路图、波形图与工程管理 |
@@ -228,6 +228,8 @@ flowchart TB
 #### AI 助手（可选）
 
 - 通过 DeepSeek Harness 调用所配置的模型；不主动使用时不联网
+- 内嵌完整 DSH 运行时（官方 `dsh-base` + `dsh-sdk-app` 配置）：工作区读写、终端与搜索工具、技能、MCP、子代理与跨重启会话恢复
+- 原生斜杠命令直达 DSH 注册表：`/compact`、`/permission <preset>`、`/plan [off|…]`、`/goal […]` 及中文别名（如 `/目标 clear`），不包装为普通提示词；其余输入按当前文档上下文提问
 - 可让 AI 总结当前文档、列写作计划、整理提纲、检查结构，或对选中段落提问
 - 回复进行中可插话；停止后可在原会话上继续
 - 回答末尾「出处：」渲染为可点击条目，可定位回图表 / 标题 / 寄存器锚点
@@ -458,7 +460,7 @@ flowchart LR
 
 ## 版本与反馈
 
-当前版本 **v2.7.0**：整个工作区共用一块跨面板连续背景板（整块画布，非逐面板贴图），支持芯片版图照片与 20 套离线 SVG 纹理预设、自定义图片、背景浓度/虚化调节，以及 17 个停靠面板各自的透明度滑杆与「全部重置」，设置实时预览、保存后持久化。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **v2.8.0**：AI 助手从基础 SDK 调用升级为内嵌完整 DSH 运行时：启用官方 dsh-base + dsh-sdk-app 配置与完整插件面，支持工作区读写、终端与搜索工具、技能、MCP、子代理与跨重启会话恢复；原生斜杠命令（/goal、/plan、/compact、/permission 及中文别名）直接交由 DSH 命令注册表执行，不再被包装成普通提示词；同时修复 Windows 下 dsh.cmd 自动探测与 JSONL 会话持久化兼容问题。 详细条目见 [CHANGELOG.md](CHANGELOG.md)。
 
 - GitHub Releases：<https://github.com/xydd945/TechWrite/releases>
 - Gitee Releases：<https://gitee.com/wymvelyaten/tech-writer/releases>

@@ -84,6 +84,10 @@
     compacting: false,
     compactions: 0,
     pendingCompact: null,
+    commandPending: null,
+    commandFallback: 0,
+    commandHadAssistant: false,
+    commandLastCommand: null,
     size: null
   };
   var el = {};
@@ -1628,8 +1632,17 @@
     el.input.value = '';
     updateSendState();
     append('user', interject ? text + '（插话）' : text, interject || !selection ? '' : truncate(selection, 300));
+    var nativeCommand = !interject && isNativeSlashCommand(typed);
+    if (nativeCommand) {
+      state.pendingTraceContext = '';
+      state.requestStartedAt = Date.now();
+      state.stepStartedAt = Date.now();
+      state.commandPending = null;
+      state.commandHadAssistant = false;
+      state.commandLastCommand = null;
+    }
     if (!interject) {
-      state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
+      if (!nativeCommand) state.pendingTraceContext = traceContextDetail(doc, workspace, selection);
       state.activeTrace = null;
       state.traceRows = Object.create(null);
       state.liveThinking = null;
@@ -1637,7 +1650,7 @@
       state.stepStartedAt = Date.now();
       setBusy(true);
     }
-    var prompt = interject ? text : buildPrompt(text, doc, workspace, selection);
+    var prompt = interject ? text : (nativeCommand ? typed : buildPrompt(text, doc, workspace, selection));
     ensureStarted().then(function () {
       if (state.sessionId) return null;
       return api.invoke('agent_new_session').then(function (id) {
@@ -1650,9 +1663,38 @@
         text: prompt,
         timeZone: timeZone()
       });
-    }).then(function () {
+    }).then(function (ack) {
+      if (ack && ack.kind === 'command') {
+        var execution = ack.execution || {};
+        var result = execution.result || {};
+        var commandId = String(execution.commandId || '');
+        var early = state.commandLastCommand;
+        if (early && early.commandId === commandId) {
+          state.commandLastCommand = null;
+          state.commandPending = {
+            commandId: commandId,
+            text: String(early.text || result.text || ''),
+            isError: early.isError || result.kind === 'error'
+          };
+          state.commandHadAssistant = !!early.sawAssistant;
+          finishCommand(state.commandPending.text, state.commandPending.isError);
+          return;
+        }
+        state.commandPending = {
+          commandId: commandId,
+          text: String(result.text || ''),
+          isError: result.kind === 'error'
+        };
+        if (state.commandFallback) window.clearTimeout(state.commandFallback);
+        state.commandFallback = window.setTimeout(function () {
+          state.commandFallback = 0;
+          if (!state.commandPending) return;
+          finishCommand(state.commandPending.text, state.commandPending.isError);
+        }, 600);
+        return;
+      }
       if (selection) clearSelection();
-      if (interject || !workspace) return;
+      if (interject || nativeCommand || !workspace) return;
       state.workspaceText = '';
       state.workspacePath = state.workspacePath || '';
       updateHint();
@@ -1662,6 +1704,38 @@
       updateHint();
       append('error', '请求失败：' + errorText(err));
     });
+  }
+
+  function isNativeSlashCommand(text) {
+    var trimmed = String(text || '').trim();
+    if (trimmed.charAt(0) !== '/') return false;
+    var m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed);
+    if (!m) return false;
+    var name = m[1];
+    var rest = m[2] == null ? '' : m[2].trim();
+    if (name === 'compact' || name === '压缩') return rest === '';
+    if (name === 'permission' || name === '权限') return rest !== '';
+    if (name === 'plan' || name === '计划' || name === 'goal' || name === '目标') return true;
+    return false;
+  }
+
+  function finishCommand(text, isError) {
+    if (state.commandFallback) {
+      window.clearTimeout(state.commandFallback);
+      state.commandFallback = 0;
+    }
+    if (!state.commandPending) return;
+    var sawAssistant = state.commandHadAssistant;
+    state.commandPending = null;
+    state.commandHadAssistant = false;
+    var body = String(text == null ? '' : text).trim();
+    if (body && !sawAssistant) {
+      appendSystem((isError ? '命令未执行：' : '') + body);
+    } else if (isError && !body) {
+      appendSystem('命令执行失败。');
+    }
+    setBusy(false);
+    updateSendState();
   }
 
   function ensureStarted() {
@@ -2101,7 +2175,26 @@
       append('error', '本地助手已退出。' + (payload.message ? '\n' + payload.message : ''));
       return;
     }
-    if (payload.type === 'query-completed') return;
+    if (payload.type === 'query-completed') {
+      var completed = payload.params || {};
+      if (completed.sessionId && state.sessionId && completed.sessionId !== state.sessionId) return;
+      var completedText = String(completed.finalResponse || '');
+      var completedError = String(completed.finishReason || '') === 'error';
+      if (state.commandPending) {
+        if (state.commandPending.commandId && completed.commandId &&
+            state.commandPending.commandId !== String(completed.commandId)) return;
+        finishCommand(completedText || state.commandPending.text, completedError || state.commandPending.isError);
+      } else {
+        state.commandLastCommand = {
+          commandId: String(completed.commandId || ''),
+          text: completedText,
+          isError: completedError,
+          sawAssistant: state.commandHadAssistant
+        };
+        setBusy(false);
+      }
+      return;
+    }
   }
 
   function handleSessionEvent(event) {
@@ -2144,6 +2237,7 @@
       return;
     }
     if (event.type === 'assistant/message') {
+      state.commandHadAssistant = true;
       onAssistantMessage(event.data);
       return;
     }
@@ -2290,14 +2384,30 @@
   function traceToolLabel(name) {
     name = String(name || '');
     if (name === 'pwsh' || name === 'bash') return '运行命令';
-    if (name === 'grep' || name === 'search') return '搜索';
-    if (name === 'read' || name === 'read_image') return '读取文件';
+    if (name === 'grep' || name === 'search' || name === 'glob') return '搜索';
+    if (name === 'read') return '读取文件';
+    if (name === 'read_image') return '读取图片';
     if (name === 'write') return '写入文件';
     if (name === 'edit' || name === 'apply_patch') return '编辑文件';
     if (name === 'subagent' || name === 'subagent_fork') return '子代理';
+    if (name === 'subagent_spawn' || name === 'agent') return '子代理';
+    if (name === 'send_message') return '子代理消息';
     if (name === 'skill') return '技能';
+    if (name === 'web_search') return '网页搜索';
+    if (name === 'web_fetch') return '读取网页';
+    if (name === 'todo_write') return '待办清单';
+    if (name === 'create_goal' || name === 'update_goal' || name === 'get_goal' || name === 'goal') return '目标';
+    if (name === 'workflow') return '工作流';
+    if (name === 'ask_user_question') return '询问用户';
+    if (name === 'present') return '交付文件';
+    if (name === 'plugin_manager') return '插件管理';
+    if (name === 'enter_worktree' || name === 'exit_worktree' || name === 'worktree') return 'Git 工作树';
+    if (name.indexOf('schedule') === 0) return '定时任务';
+    if (name.indexOf('agent_teams') === 0) return 'Agent 团队';
+    if (name.indexOf('office') === 0) return 'Office 文档';
     if (name === 'compress' || name === 'decompress') return '上下文压缩';
     if (name === 'search_context') return '检索上下文';
+    if (name === 'acp_status') return '上下文状态';
     return '工具 · ' + (name || '未知');
   }
 
@@ -2316,7 +2426,12 @@
   function toolPreview(args, raw) {
     var value = '';
     if (args && typeof args === 'object') {
-      value = args.command || args.file_path || args.filePath || args.path || '';
+      value = args.command || args.file_path || args.filePath || args.path || args.file || '';
+      if (!value && args.url) value = args.url;
+      if (!value && args.name) value = args.name;
+      if (!value && args.title) value = args.title;
+      if (!value && args.goal) value = args.goal;
+      if (!value && args.plan) value = args.plan;
       if (!value && args.pattern) value = args.pattern;
       if (!value && args.query) value = args.query;
       if (!value && args.description) value = args.description;

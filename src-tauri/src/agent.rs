@@ -2,9 +2,10 @@
 //!
 //! The app talks to a local `dsh` process over its newline-delimited JSON-RPC
 //! SDK protocol. A dedicated DSH profile (`digwriter`) is generated from the
-//! `sdk-minimal` bundle plus an `llm-pi-ai` provider, so the assistant can use
-//! any OpenAI-compatible endpoint. The assistant can read and write files in
-//! the current workspace and run Python/shell commands through DSH's tools.
+//! full `dsh-base` + `dsh-sdk-app` bundle plus an `llm-pi-ai` provider, so the
+//! assistant keeps the complete DSH tool set (file/shell/web/goal/todo/workflow/
+//! subagent/skills/office/plugin-manager…) while talking to any OpenAI-compatible
+//! endpoint.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1246,7 +1247,10 @@ impl AgentState {
         if let Err(err) = self.ensure_ai_tools() {
             eprintln!("[agent] 准备 PDF 工具失败: {err}");
         }
-        let mut bundles = vec!["@deepseek-ai/dsh-sdk-minimal"];
+        // Official `sdk` profile tuple: dsh-base carries the core agent and tool
+        // plugins, dsh-sdk-app adds the full SDK application surface
+        // (web/office/goal/plan/skills/file-upload/ask-user/present/...).
+        let mut bundles = vec!["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-sdk-app"];
         if bili_ready {
             bundles.push("billion-context");
         }
@@ -1276,7 +1280,7 @@ impl AgentState {
         .map_err(|e| format!("写入 pnpm-workspace.yaml 失败: {e}"))?;
 
         let mut patch = format!(
-            "- insert:\n    - id: llm-pi-ai\n      name: '@deepseek-ai/dsh-llm-pi-ai'\n      config:\n        providers:\n          {provider}:\n            apiKeyEnv: {api_key_env}\n            displayName: {display_name}\n            api: openai-completions\n            baseURL: {base_url}\n            models:\n              - id: {model_id}\n                name: {model_name}\n                contextWindow: {context_window}\n                maxTokens: {max_tokens}\n",
+            "- id: llm-pi-ai\n  config:\n    providers:\n      {provider}:\n        apiKeyEnv: {api_key_env}\n        displayName: {display_name}\n        api: openai-completions\n        baseURL: {base_url}\n        models:\n          - id: {model_id}\n            name: {model_name}\n            contextWindow: {context_window}\n            maxTokens: {max_tokens}\n",
             provider = PROVIDER_ID,
             api_key_env = yaml_string(API_KEY_ENV),
             display_name = yaml_string("DigWriter"),
@@ -1295,20 +1299,26 @@ impl AgentState {
         // without it DSH rejects the initialize reasoningEffort.
         if !config.reasoning_effort.trim().is_empty() {
             patch.push_str(
-                "                reasoningEfforts:\n                  off:\n                  low: low\n                  medium: medium\n                  high: high\n                  max: max\n",
+                "            reasoningEfforts:\n              off:\n              low: low\n              medium: medium\n              high: high\n              max: max\n",
             );
         }
 
+        // The full bundle's system prompt is a coding-agent persona; replace it
+        // with DigWriter's document-assistant prompt (passed via env at start).
         patch.push_str(
-            "    - id: commands\n      name: '@deepseek-ai/dsh-commands'\n    - id: subagent\n      name: '@deepseek-ai/dsh-subagent'\n    - id: agent-team\n      name: '@deepseek-ai/dsh-agent-team'\n      config:\n        maxTasks: 256\n    - id: tool-agent-team\n      name: '@deepseek-ai/dsh-tool-agent-team'\n    - id: subagent-spawn-in-process\n      name: '@deepseek-ai/dsh-subagent-spawn-in-process'\n      config:\n        providerName: spawn\n    - id: subagent-fork-in-process\n      name: '@deepseek-ai/dsh-subagent-fork-in-process'\n      config:\n        providerName: fork\n    - id: tool-subagent-control\n      name: '@deepseek-ai/dsh-tool-subagent-control'\n      config:\n        interrupt: false\n    - id: tool-subagent\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: spawn\n        toolName: subagent\n    - id: tool-subagent-fork\n      name: '@deepseek-ai/dsh-tool-subagent'\n      config:\n        provider: fork\n        toolName: subagent_fork\n",
+            "- id: system-prompt\n  config:\n    personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT ?? ''\n",
         );
 
-        patch.push_str("    - id: skill\n      name: '@deepseek-ai/dsh-skill'\n");
-        patch.push_str(
-            "    - id: user-questions\n      name: '@deepseek-ai/dsh-user-questions'\n    - id: tool-ask-user\n      name: '@deepseek-ai/dsh-tool-ask-user'\n",
-        );
+        // Keep sessions as plain newline-delimited JSONL. DigWriter's Rust
+        // session browser (list/rename/delete) reads `session.v4.jsonl`
+        // directly, and existing sessions on disk use that legacy encoding.
         patch.push_str(&format!(
-            "    - id: skill-filesystem\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: {provider}\n        includeDefaultRoots: false\n        dshHome: {dsh_home}\n        agentsHome: {agents_home}\n        customSkillDirs:\n          - {skills_dir}\n        watch: true\n    - id: tool-skill\n      name: '@deepseek-ai/dsh-tool-skill'\n      config:\n        catalogDescriptionMaxLength: 300\n",
+            "- id: session-persistence-jsonl\n  config:\n    root: {sessions}\n    compression: none\n",
+            sessions = yaml_string(&self.dsh_home.join("sessions").to_string_lossy()),
+        ));
+
+        patch.push_str(&format!(
+            "- id: skill-filesystem\n  config:\n    providerName: {provider}\n    includeDefaultRoots: false\n    dshHome: {dsh_home}\n    agentsHome: {agents_home}\n    customSkillDirs:\n      - {skills_dir}\n    watch: true\n- id: tool-skill\n  config:\n    catalogDescriptionMaxLength: 300\n",
             provider = yaml_string("digwriter"),
             dsh_home = yaml_string(&self.dsh_home.to_string_lossy()),
             agents_home = yaml_string(&self.work_dir.join("agents-home").to_string_lossy()),
@@ -1320,6 +1330,9 @@ impl AgentState {
             .iter()
             .filter(|server| server.enabled && !server.name.trim().is_empty())
             .collect::<Vec<_>>();
+        if !servers.is_empty() {
+            patch.push_str("- insert:\n");
+        }
         for server in servers {
             let name = server.name.trim();
             let id = format!("mcp-{name}");
@@ -1371,9 +1384,6 @@ impl AgentState {
 
         patch.push_str(
             "- id: tool-fs\n  config:\n    read: true\n    readImage: true\n    write: true\n    edit: true\n    applyPatch: true\n",
-        );
-        patch.push_str(
-            "- id: sandbox-policy\n  config:\n    mode: danger-full-access\n    workspaceRoot: !!js process.cwd()\n",
         );
 
         #[cfg(windows)]
@@ -1456,6 +1466,14 @@ impl AgentState {
             .env("DSH_HOME", &self.dsh_home)
             .env("DSH_SYSTEM_PROMPT", system_prompt)
             .env("DIGWRITER_AI_TOOLS", &tools_dir)
+            .env(
+                "DSH_PERMISSION_MODE",
+                if config.auto_approve {
+                    "danger-full-access"
+                } else {
+                    "workspace-write"
+                },
+            )
             .env(API_KEY_ENV, &config.api_key)
             .current_dir(&workspace)
             .stdin(std::process::Stdio::piped())
@@ -1863,8 +1881,16 @@ fn resolve_dsh_path(config: &AgentConfig) -> Result<PathBuf, String> {
         }
     }
 
+    // Windows 上 npm 安装目录里同时存在无扩展名的 POSIX shell 脚本 `dsh`
+    // 和可被 CreateProcess 执行的 `dsh.cmd`；必须优先选后者，否则会报
+    // os error 193（不是有效的 Win32 应用程序）。
+    let names: &[&str] = if cfg!(windows) {
+        &["dsh.cmd", "dsh.exe", "dsh"]
+    } else {
+        &["dsh"]
+    };
     for path in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-        for name in ["dsh", "dsh.cmd", "dsh.exe"] {
+        for name in names {
             let candidate = path.join(name);
             if candidate.exists() {
                 return Ok(candidate);
@@ -1880,7 +1906,12 @@ fn resolve_dsh_path(config: &AgentConfig) -> Result<PathBuf, String> {
 
 fn normalize_dsh_path(path: PathBuf) -> Result<PathBuf, String> {
     if path.is_dir() {
-        for name in ["dsh", "dsh.cmd", "dsh.exe"] {
+        let names: &[&str] = if cfg!(windows) {
+            &["dsh.cmd", "dsh.exe", "dsh"]
+        } else {
+            &["dsh"]
+        };
+        for name in names {
             let candidate = path.join(name);
             if candidate.exists() {
                 return Ok(candidate);
@@ -1890,6 +1921,13 @@ fn normalize_dsh_path(path: PathBuf) -> Result<PathBuf, String> {
     }
     if !path.exists() {
         return Err(format!("找不到 dsh 可执行文件: {}", path.display()));
+    }
+    #[cfg(windows)]
+    if path.extension().is_none() {
+        let cmd = path.with_file_name("dsh.cmd");
+        if cmd.exists() {
+            return Ok(cmd);
+        }
     }
     Ok(path)
 }
@@ -2683,7 +2721,18 @@ mod tests {
             ..AgentConfig::default()
         };
         state.ensure_profile(&config).unwrap();
+        let package = std::fs::read_to_string(state.profile_dir.join("package.json")).unwrap();
         let patch = std::fs::read_to_string(state.profile_dir.join("cordis.patch.yml")).unwrap();
+        assert!(package.contains("@deepseek-ai/dsh-base"));
+        assert!(package.contains("@deepseek-ai/dsh-sdk-app"));
+        assert!(!package.contains("sdk-minimal"));
+        assert!(patch.contains("id: llm-pi-ai"));
+        assert!(patch.contains("id: system-prompt"));
+        assert!(patch.contains("personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT"));
+        assert!(patch.contains("id: session-persistence-jsonl"));
+        assert!(patch.contains("compression: none"));
+        assert!(!patch.contains("name: '@deepseek-ai/dsh-commands'"));
+        assert!(!patch.contains("name: '@deepseek-ai/dsh-tool-ask-user'"));
         assert!(patch.contains("skill-filesystem"));
         assert!(patch.contains("tool-skill"));
         assert!(patch.contains("dsh-mcp-client"));
@@ -2692,12 +2741,6 @@ mod tests {
         assert!(patch.contains("includeDefaultRoots: false"));
         assert!(patch.contains("read: true"));
         assert!(patch.contains("applyPatch: true"));
-        assert!(patch.contains("mode: danger-full-access"));
-        assert!(patch.contains("id: commands"));
-        assert!(patch.contains("id: subagent"));
-        assert!(patch.contains("tool-subagent-fork"));
-        assert!(patch.contains("id: user-questions"));
-        assert!(patch.contains("id: tool-ask-user"));
         assert!(patch.contains("reasoningEfforts:"));
         assert!(patch.contains("max: max"));
         for name in [MARKDOWN_SKILL_NAME, OPERATIONS_SKILL_NAME, PDF_SKILL_NAME, MEDIA_SKILL_NAME] {
@@ -2726,6 +2769,8 @@ mod tests {
         state.ensure_profile(&AgentConfig::default()).unwrap();
         let package = std::fs::read_to_string(state.profile_dir.join("package.json")).unwrap();
         assert!(package.contains("billion-context"));
+        assert!(package.contains("@deepseek-ai/dsh-base"));
+        assert!(package.contains("@deepseek-ai/dsh-sdk-app"));
         assert!(state
             .profile_dir
             .join("node_modules")
@@ -2734,8 +2779,8 @@ mod tests {
             .is_file());
         let patch = std::fs::read_to_string(state.profile_dir.join("cordis.patch.yml")).unwrap();
         assert!(patch.contains("contextWindow: 1048576"));
-        assert!(patch.contains("id: commands"));
-        assert!(patch.contains("id: subagent"));
+        assert!(patch.contains("id: llm-pi-ai"));
+        assert!(!patch.contains("mode: danger-full-access"));
     }
 }
 
@@ -2797,6 +2842,15 @@ pub async fn agent_prompt(
         .ensure_started(&app, workspace_of(&workspace)?, None)
         .await?;
     let runtime = state.runtime.lock().await.clone().ok_or("DSH 进程未启动")?;
+    if text.trim_start().starts_with('/') {
+        // Native DSH commands (/compact, /goal, ...) are only dispatched by
+        // session/query; its params are an exact two-key object.
+        let params = json!({
+            "sessionId": session_id,
+            "contentBlocks": [{"type": "text", "text": text}],
+        });
+        return runtime.request("session/query", params, 180).await;
+    }
     let mut params = json!({
         "sessionId": session_id,
         "contentBlocks": [{"type": "text", "text": text}],
