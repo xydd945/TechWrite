@@ -269,7 +269,7 @@ function baselineSource() {
 
 const baseline = baselineSource();
 
-test('D3-A1/A8 零回归：真实文档 figure.innerHTML 与 C/Verilog/Markdown 生成逐字节一致', function () {
+test('D3-A1/A8 零回归：真实文档仅更新外设称谓，C/Verilog/Markdown 生成逐字节一致', function () {
   if (!baseline || baseline.error || !baseline.source) {
     skipped += 1;
     console.log('       （跳过：未取到 D3 之前的 regmap.js 基线版本 — ' +
@@ -284,7 +284,12 @@ test('D3-A1/A8 零回归：真实文档 figure.innerHTML 与 C/Verilog/Markdown 
     /* normalizeGroup 的 id 来自文档自带 id，渲染结果确定，可直接逐字节比较。 */
     const nowFigure = reg.renderFigure(block);
     const oldFigure = baseReg.renderFigure(block);
-    assert.strictEqual(nowFigure.innerHTML, oldFigure.innerHTML,
+    // Preserve the full historical DOM contract except the two explicitly
+    // migrated UI labels. Do not rewrite names or any source attributes.
+    const expected=oldFigure.innerHTML
+      .replace('<span class="regmap-badge">寄存器组</span>', '<span class="regmap-badge">外设</span>')
+      .replace(/(<span class="regmap-meta-item">\d+) 个表 · /,'$1 个地址块 · ');
+    assert.strictEqual(nowFigure.innerHTML, expected,
       '真实文档渲染结果被 D3 改变（' + (block.name || '') + '）');
     htmlCompared += 1;
 
@@ -301,7 +306,7 @@ test('D3-A1/A8 零回归：真实文档 figure.innerHTML 与 C/Verilog/Markdown 
   });
   assert.strictEqual(htmlCompared, 3, '应比较 3 个寄存器组的渲染结果');
   assert.strictEqual(codeCompared, 15, '应比较 3 组 × 5 类生成的输出');
-  console.log('       基线版本 ' + baseline.rev + '：3 组渲染 + 15 项生成逐字节一致');
+  console.log('       基线版本 ' + baseline.rev + '：3 组渲染仅外设称谓变动，15 项生成逐字节一致');
 });
 
 test('D3 增量最小：D3 之前的版本确实没有越界判定（基线自证用例）', function () {

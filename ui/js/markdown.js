@@ -110,7 +110,7 @@ window.SF.markdown = (function () {
     });
   }
 
-  function collectFigureRefs(root) {
+  function collectFigureRefs(root,skipRegisters) {
     if (!root) return {};
     var kinds = Object.create(null);
     var figureCounters = Object.create(null);
@@ -186,11 +186,12 @@ window.SF.markdown = (function () {
           processFigure(child);
           continue;
         }
-        walk(child);
+        if (!child.classList.contains('regmap')) walk(child);
       }
     }
     walk(root);
 
+    if(skipRegisters) return map;
     /* 寄存器组/表/寄存器也作为 /ref 目标，但不参与图号编号。 */
     SF.$$('[data-regmap-register-key], [data-regmap-table-key], [data-regmap-group-key]', root).forEach(function (el) {
       var key = el.getAttribute('data-regmap-register-key') ||
@@ -1229,7 +1230,7 @@ window.SF.markdown = (function () {
     if (SF.math) text = SF.math.protect(text);
     return preprocessFootnotes(text);
   }
-  function renderMarked(footnotes) {
+  function renderMarked(footnotes,windowed) {
     if (typeof marked === 'undefined') throw new Error('Markdown 解析库未加载');
     var html = marked.parse(footnotes.text, { gfm: true, breaks: false });
     var holder = document.createElement('div');
@@ -1239,7 +1240,7 @@ window.SF.markdown = (function () {
     ensureHeadingIds(holder);
     buildFigures(holder);
     postProcess(holder);
-    if (SF.regmap) SF.regmap.renderIn(holder);
+    if (SF.regmap) SF.regmap.renderIn(holder,windowed);
     if (SF.wavedrom) SF.wavedrom.renderIn(holder);
     if (SF.mermaid) SF.mermaid.renderIn(holder);
     numberFigures(holder);
@@ -1257,7 +1258,7 @@ window.SF.markdown = (function () {
     if (window.scheduler && window.scheduler.yield) return window.scheduler.yield();
     return new Promise(function (resolve) { setTimeout(resolve,0); });
   }
-  async function decorateNative(html, source, footnotes, stale) {
+  async function decorateNative(html, source, footnotes, stale,windowed,plan) {
     var parts=SF.previewIndex && SF.previewIndex.batches(source,html);
     var output=document.createElement('div');
     var counters={image:0,table:0,index:0};
@@ -1270,7 +1271,9 @@ window.SF.markdown = (function () {
       if (SF.math) SF.math.renderIn(holder);
       buildFigures(holder,counters);
       postProcess(holder);
-      if (SF.regmap) SF.regmap.renderIn(holder);
+      if (windowed && SF.regmap?.renderWindowed) {
+        if(!await SF.regmap.renderWindowed(holder,plan,stale,yieldRender)) return null;
+      } else if (SF.regmap) SF.regmap.renderIn(holder,windowed);
       if (SF.wavedrom) SF.wavedrom.renderIn(holder);
       if (SF.mermaid) SF.mermaid.renderIn(holder);
       if (parts) {
@@ -1279,25 +1282,34 @@ window.SF.markdown = (function () {
       }
     }
     ensureHeadingIds(output);
-    numberFigures(output);
+    if(windowed && source.indexOf('/ref{')<0) collectFigureRefs(output,true);
+    else numberFigures(output);
     output.nativeMarkdown=true;
     return output;
   }
   async function renderRoot(source, options) {
     var deps = SF.features && SF.features.diagrams(source);
     if (deps) await deps;
-    var footnotes = prepare(source);
+    var plan = !options?.unshielded && options?.windowed && SF.regmap?.prepareFences?.(source);
+    var footnotes = prepare(plan?plan.text:source);
     var text = footnotes.text;
     var api = SF.api, holder;
-    var native = options && options.native != null ? options.native : text.length >= 40000;
+    var native = options && options.native != null ? options.native : source.length >= 40000;
     if (api && api.available && native) {
       try {
         var html = await api.renderMarkdown(text);
-        holder = await decorateNative(html, source, footnotes, options && options.stale);
+        holder = await decorateNative(html, source, footnotes, options && options.stale, options && options.windowed,plan);
         if (!holder) return null;
       } catch (e) { holder = null; }
     }
-    if (!holder) holder = renderMarked(footnotes);
+    if (!holder) {
+      if(options?.stale?.()) return null;
+      if(plan) {
+        // Ambiguous marker placement gets a fresh parse from the real text.
+        return renderRoot(source,{...options,unshielded:true});
+      }
+      holder = renderMarked(footnotes, options && options.windowed);
+    }
     if (SF.mermaid && SF.mermaid.hydrate) await SF.mermaid.hydrate(holder);
     return holder;
   }

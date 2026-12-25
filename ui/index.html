@@ -40,6 +40,7 @@
 <link rel="stylesheet" href="css/theme-antd.css">
 <link rel="stylesheet" href="css/panel-bg.css">
 <link rel="stylesheet" href="css/workbench.css">
+<link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -387,14 +388,14 @@
     <div id="registers-panel" class="side-panel hidden">
       <div class="panel-head">
         <span class="ttl">寄存器</span>
-        <button id="btn-reg-group-add" type="button">+ 组</button>
+        <button id="btn-reg-group-add" type="button">+ 外设</button>
       </div>
       <div class="reg-tools">
         <button id="btn-reg-import" class="reg-import-btn" type="button">识别代码</button>
         <div class="reg-export" role="group" aria-label="导出寄存器">
           <button type="button" data-format="md" title="导出 Markdown">MD</button>
           <button type="button" data-format="html" title="导出 HTML">HTML</button>
-          <button type="button" data-format="xlsx" title="导出 Excel（每组一个 sheet）">XLSX</button>
+          <button type="button" data-format="xlsx" title="导出 Excel（每个外设一个工作表）">XLSX</button>
         </div>
         <details class="reg-code-more">
           <summary title="导出 C / Verilog 代码">代码</summary>
@@ -408,15 +409,15 @@
       </div>
       <div class="reg-viewbar">
         <div class="reg-view-switch" role="group" aria-label="寄存器视图切换">
-          <button type="button" data-reg-view="list" aria-pressed="true" title="按寄存器组/表列表查看">列表</button>
+          <button type="button" data-reg-view="list" aria-pressed="true" title="按外设和地址块查看">列表</button>
           <button type="button" data-reg-view="map" aria-pressed="false" title="按地址空间从低到高查看">地址映射</button>
         </div>
         <span class="reg-view-tip">Ctrl+滚轮调字号</span>
       </div>
-      <div class="annot-tip">拖拽组标题排序；拖拽寄存器表可跨组移动。点击表名跳到正文，✎ 编辑。数据以 regmap 代码块保存在当前 Markdown 中。</div>
+      <div class="annot-tip">拖动外设排序，拖动地址块可跨外设移动。点击名称跳到正文，点 ✎ 编辑。数据保存在当前 Markdown 的 regmap 代码块中。</div>
       <div id="reg-tree" class="reg-tree"></div>
       <div id="reg-map" class="reg-map hidden" aria-label="寄存器地址映射视图"></div>
-      <div id="registers-empty" class="tree-empty">当前文档还没有寄存器组</div>
+      <div id="registers-empty" class="tree-empty">当前文档还没有外设</div>
     </div>
 
     <div id="annex-panel" class="side-panel hidden">
@@ -908,8 +909,8 @@
   </div>
 </div>
 
-<div id="reggroup-editor" class="reg-modal hidden" role="dialog" aria-label="寄存器组">
-  <div class="annot-editor-title" id="reggroup-title">寄存器组</div>
+<div id="reggroup-editor" class="reg-modal hidden" role="dialog" aria-label="外设">
+  <div class="annot-editor-title" id="reggroup-title">外设</div>
   <div class="term-editor-row">
     <label class="field-label">名称
       <input id="reggroup-name" type="text" placeholder="例如：SPI 控制器">
@@ -919,7 +920,7 @@
     </label>
   </div>
   <div class="term-editor-row">
-    <label class="field-label">地址范围 / 大小
+    <label class="field-label">相对地址范围（含末偏移）
       <input id="reggroup-size" type="text" placeholder="例如：0x000-0x0FF">
     </label>
     <label class="field-label">默认位宽
@@ -935,16 +936,29 @@
   </div>
 </div>
 
-<div id="regtable-editor" class="reg-modal wide hidden" role="dialog" aria-label="寄存器表">
-  <div class="annot-editor-title" id="regtable-title">寄存器表</div>
+<div id="regtable-editor" class="reg-modal wide hidden" role="dialog" aria-label="地址块">
+  <div class="annot-editor-title" id="regtable-title">地址块</div>
   <div class="term-editor-row">
-    <label class="field-label">表名称
-      <input id="regtable-name" type="text" placeholder="例如：SPI 寄存器表">
+    <label class="field-label">地址块名称
+      <input id="regtable-name" type="text" placeholder="例如：SPI 地址块">
     </label>
-    <label class="field-label">表地址
+    <label class="field-label">绝对基地址（默认继承外设）
       <input id="regtable-base" type="text" placeholder="例如：0x40000000">
     </label>
   </div>
+  <div class="term-editor-row">
+    <label class="field-label">寄存器偏移相对于
+      <select id="regtable-origin">
+        <option value="block">地址块基地址</option>
+        <option value="peripheral">外设基地址</option>
+        <option value="">旧格式（保留既有导出口径）</option>
+      </select>
+    </label>
+    <label class="field-label">地址块长度（字节）
+      <input id="regtable-length" type="text" placeholder="可选，例 0x100">
+    </label>
+  </div>
+  <p id="regtable-legacy" class="settings-hint" hidden>旧格式存在两种偏移口径。地址图、C 和 Verilog 按地址块计算，UVM 和 SystemRDL 按外设计算。选择明确的偏移基准即可统一。</p>
   <div class="term-editor-row">
     <label class="field-label">图形拆分单位
       <select id="regtable-split" title="超过该单位时寄存器图形自动拆行">
@@ -970,8 +984,8 @@
   </div>
 </div>
 
-<div id="register-editor" class="reg-modal wide hidden" role="dialog" aria-label="寄存器表项">
-  <div class="annot-editor-title" id="register-title">寄存器表项</div>
+<div id="register-editor" class="reg-modal wide hidden" role="dialog" aria-label="寄存器">
+  <div class="annot-editor-title" id="register-title">寄存器</div>
   <div class="term-editor-row">
     <label class="field-label">名称
       <input id="register-name" type="text" placeholder="例如：CTRL">
@@ -1011,10 +1025,10 @@
   </div>
   <div id="register-preview" class="register-preview"></div>
   <div class="regfield-toolbar">
-    <span>位域定义（从上到下 = 高位到低位，可拖动排序）</span>
+    <span>位域定义（从高到低，可拖动。位号留空按位宽自动排列，输入 7:4 可固定位置）</span>
     <button id="regfield-add" type="button">＋ 位域</button>
   </div>
-  <div class="regfield-head"><span></span><span>位宽</span><span>名称</span><span>访问</span><span>复位</span><span>描述</span><span>位域</span><span></span></div>
+  <div class="regfield-head"><span></span><span>位宽</span><span>名称</span><span>访问</span><span>复位</span><span>描述</span><span>枚举值</span><span>位号</span><span></span></div>
   <div id="regfield-rows" class="regfield-rows"></div>
   <div class="annot-editor-btns">
     <button id="register-cancel" type="button">取消</button>
@@ -1022,15 +1036,15 @@
   </div>
 </div>
 
-<div id="regimport-editor" class="reg-modal wide hidden" role="dialog" aria-label="识别代码插入寄存器表">
-  <div class="annot-editor-title">识别代码插入寄存器表</div>
+<div id="regimport-editor" class="reg-modal wide hidden" role="dialog" aria-label="识别代码插入地址块">
+  <div class="annot-editor-title">识别代码插入地址块</div>
   <p class="reg-hint">支持 Markdown / CSV / TSV 表格、Verilog <code>localparam</code>/<code>parameter</code>、C <code>#define</code>，以及 <code>0x00 CTRL 32 RW 0x0 描述</code> 行。</p>
-  <textarea id="regimport-text" class="regimport-text" placeholder="粘贴寄存器表或代码…"></textarea>
+  <textarea id="regimport-text" class="regimport-text" placeholder="粘贴寄存器清单或代码…"></textarea>
   <div class="term-editor-row">
-    <label class="field-label">新表名称
-      <input id="regimport-name" type="text" value="导入寄存器表">
+    <label class="field-label">新地址块名称
+      <input id="regimport-name" type="text" value="导入地址块">
     </label>
-    <label class="field-label">加入寄存器组
+    <label class="field-label">加入外设
       <select id="regimport-group"></select>
     </label>
   </div>
@@ -1299,7 +1313,7 @@
         </label>
         <label class="settings-check"><input type="checkbox" id="settings-reg-fold-graphic"> 折叠字段表时同时收起位域图</label>
         <p class="settings-hint">默认只折叠字段表，寄存器位域图保持可见；勾选后折叠时位域图一起收起（打印/导出始终展开）。</p>
-        <p class="settings-hint">默认超过 4 字节（32 位）拆行；单张寄存器表可在编辑器中单独覆盖。</p>
+        <p class="settings-hint">默认超过 4 字节（32 位）拆行；每个地址块可在编辑器中单独覆盖。</p>
       </div>
     </details>
     <details class="settings-section">
@@ -2577,6 +2591,8 @@
 <script src="js/refs.js"></script>
 <script src="js/regmap.js"></script>
 <script src="js/regmap-map.js"></script>
+<script src="js/register-space-model.js"></script>
+<script src="js/register-space.js"></script>
 <script src="js/wavedrom.js"></script>
 <script src="js/mermaid.js"></script>
 <script src="js/outline.js"></script>

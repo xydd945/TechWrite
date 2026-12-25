@@ -44,7 +44,7 @@ const appProbes=[
 const bridge=[
   '  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature,',
   '    setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap}, get viewer(){return pdfViewer} };',
-  '  if (window.__benchConfig.scenario === "mdprofile") SF.bench.profile = function (wrap) {',
+  '  if (["mdprofile","regprofile"].includes(window.__benchConfig.scenario)) SF.bench.profile = function (wrap) {',
   ...appProbes.map(key=>'    '+key+'=wrap("'+key+'",'+key+');'),
   '  };',
   '  boot();',

@@ -82,3 +82,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 
 ## 工作区检索
 
 `search` 与旧版使用完全相同的工程和五个查询。新版本同时搜索 PDF 和标签。旧版查询触发 1,000 个文件、单文件 20 处或总计 200 处限制时会提前结束，结果数不同。对照应同时报告命中数和耗时。`ixprofile` 拆分文档、HDL、PDF 和批量读取，用于定位冷路径。`indexflow` 使用隔离工程，创建后删除一份临时的 70,102 行文件，检查末行定位、增量替换、文件删除、取消和 UI 跳转。请用独立 Profile。缓存淘汰与非 ASCII 边界见 `node tools/test-workspace-index.js`。
+
+### 寄存器
+
+`regload` 生成 MapLab.md，32 个外设各含 48 个寄存器，`reglarge` 生成 500 × 80 个寄存器。两个场景均测文档打开、滚动、面板展开、地址图、虚拟列表和首尾往返。基线版没有寄存器级地址图，只测到旧版外设图。`regui` 打开包含保留位、枚举、地址冲突等情况的 Fabric.md，验证输入、保存、工作区聚合、定位、查找、导出与释放。`regprofile` 另记录长调用。推荐每次使用新 `-Label` 和独立配置，避免手工保存的地图状态影响起点。
+
+```powershell
+node tools/test-register-space.js
+foreach ($scenario in 'regload','reglarge','regui','regprofile','maps') {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $scenario -Label "regcheck-$scenario" -Profile "regcheck-$scenario"
+}
+node tools/workbench/summarize.cjs regcheck
+```

@@ -768,6 +768,184 @@
     SF.workspaceSearch.close();
     await SF.bench.closeAllTabs();
   }
+  async function registerLoad() {
+    const big=cfg.scenario==='reglarge';
+    const target=big?'AddressSpace.md':'MapLab.md';
+    await SF.bench.setView('wysiwyg');
+    const t0=now();
+    await time('reg.read',async()=>{await open(target);await paint();});
+    const root=$('#doc');
+    if(root.querySelector('.regmap-slot')&&!root.querySelector('.regmap-register')) {
+      await wait(()=>root.querySelector('.regmap-register'),'first diagram',2500);
+      await paint();
+    }
+    record('reg.diagramReady',now()-t0);
+    out.registers={figures:root.querySelectorAll('figure.regmap').length,blocks:root.querySelectorAll('.regmap-register').length};
+    await checkpoint('registers');
+    const scroll=(()=>{let node=root.parentElement;while(node&&node.scrollHeight<=node.clientHeight)node=node.parentElement;return node||document.scrollingElement;})();
+    await frames('reg.scroll',async()=>{
+      for(let i=0;i<72;i++) {scroll.scrollTop+=110;await next();}
+    });
+    await time('reg.panel',async()=>{SF.dock.openPanel('registers');await paint();});
+    await time('reg.map',async()=>{
+      $('[data-reg-view="map"]').click();
+      if(window.SF.registerSpace) await wait(()=>$('#reg-map .space-node'),'address nodes');
+      else await wait(()=>$('#reg-map .reg-map-block'),'old address nodes');
+      await paint();
+    });
+    out.registers.list=$$('#reg-tree .reg-group').length;
+    out.registers.map=$$('#reg-map .reg-map-block,#reg-map .space-node').length;
+    const tree=$('#reg-map .space-rows')||$('#registers-panel');
+    await frames('reg.mapScroll',async()=>{for(let i=0;i<50;i++){tree.scrollTop+=50;await next();}});
+    await checkpoint('map');
+    await capture('regs');
+    if(SF.registerSpace) {
+      const count=big?40000:1536,last=big?'CH499_CTRL_79':'CH31_CTRL_47';
+      const pick=$('.space-kinds [data-filter=used]');
+      if(+pick.querySelector('small').textContent.replaceAll(',','')!==count) throw Error('missing addresses');
+      pick.click();await wait(()=>$('.space-spacer').offsetHeight===count*36,'filtered list');
+      await frames('reg.jumps',async()=>{
+        for(let i=0;i<18;i++) {
+          await time('reg.address.jump',async()=>{
+            tree.scrollTop=i%2?tree.scrollHeight:0;
+            const value=i%2?last:'CH0_CTRL_0';
+            await wait(()=>$('.space-slice').textContent.includes(value),value,2000);
+            await paint();
+          });
+        }
+      });
+      const visible=$$('.space-node');
+      if(visible.length>80 || !visible.at(-1).textContent.includes(last))throw Error('lost virtual tail');
+      visible.at(-1).click();await wait(()=>$('.space-selected strong')?.textContent===last,'last item inspector');
+      $('.space-open').click();
+      await wait(()=>$('.regmap-slot.regmap-flash .regmap-register')?.textContent.includes(last),'last item mounted');
+      await paint();
+      out.registers.endMounted=$$('#doc .regmap-register').length;
+      if(out.registers.endMounted>48)throw Error('retained too many register drawings');
+    }
+    if(out.registers.figures!==(big?500:32)) throw Error('missing register figure');
+    if((root.querySelectorAll('.regmap-slot').length || out.registers.blocks)!==(big?40000:1536)) throw Error('missing register block');
+  }
+  async function regui() {
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const visible=el=>{const b=el.getBoundingClientRect();return b.height>0 && b.top<innerHeight && b.bottom>0;};
+    await SF.bench.setView('wysiwyg');
+    await open('Fabric.md');
+    SF.dock.openPanel('registers');
+    $('[data-reg-view="map"]').click();
+    await wait(()=>$('.space-node'),'map render');
+    await paint();
+    check(visible($('.space-node')) && $('.space-rows').clientHeight>45,'compact list');
+    await capture('side');
+    $('.space-expand').click();
+    await wait(()=>$('.space-dialog[open]'),'expanded map');
+    const pick=async(f,name)=>{
+      $('.space-kinds [data-filter="'+f+'"]').click();
+      await wait(()=>$('.space-node .space-name')?.textContent.includes(name),'filter '+f,3000);
+    };
+    const search=async(q,name)=>{
+      const el=$('.space-filter input');el.value=q;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>$('.space-selected strong')?.textContent===name,'register '+name,3200);
+    };
+    out.counts=Object.fromEntries($$('.space-kinds button').map(b=>[b.dataset.filter,+b.querySelector('small').textContent]));
+    check(out.counts.all===17 && out.counts.overlap===2 && out.counts.misaligned===2
+      && out.counts.window===2 && out.counts.overflow===1 && out.counts.unknown===6,'diagnostics');
+    await pick('gap','未占用');await pick('overlap','ADC_CTRL');
+    check($('.space-warning')?.textContent.includes('CH0_CTRL_1'),'collision partner');
+    check($$('.space-enum').length===2,'enums');
+    await capture('collision');
+    $('.space-warning button').click();
+    await wait(()=>$('.space-selected strong')?.textContent==='CH0_CTRL_1','linked register');
+    await pick('misaligned','CH0_CTRL_1');
+    await pick('overflow','CH2_CTRL_1');
+    await pick('unknown','UART');
+    await pick('all','ADC_000');
+    await search('0x40000228','CH1_CTRL_5');
+    await search('GPIO','ADC_CTRL');
+    check($$('.space-node').length===1 && $('.space-fields').innerText.includes('29:8'),'enum query');
+    $('.space-focus').click();await wait(()=>!$('.space-reset').hidden,'zoom in');
+    $('.space-reset').click();await wait(()=>$('.space-reset').hidden,'zoom out');
+    await wait(()=>$('.space-node[data-kind=register]'),'tree');
+    $('.space-node[data-kind=register]').click();
+    await wait(()=>$('.space-selected strong')?.textContent==='ADC_CTRL','details');
+    await capture('space');
+    $('.space-edit').click();
+    await wait(()=>!$('#register-editor').classList.contains('hidden'),'editor');
+    const inputs=$$('#regfield-rows [data-k=bits]');
+    check(inputs[0].value==='29:8','sparse bit layout');
+    const enums=$$('#regfield-rows [data-k=enums]')[1];
+    check(enums.value.includes('GPIO'),'legacy enums');
+    enums.value='bad';
+    $('#register-save').click();
+    check(!enums.validity.valid && !$('#register-editor').classList.contains('hidden'),'invalid enum guarded');
+    enums.value='0=AUTO | 连续采样; 1=GPIO | 上升沿; 2=SW | 软件触发';
+    enums.dispatchEvent(new Event('input',{bubbles:true}));
+    await capture('bits');
+    $('#register-save').click();
+    $('#regtable-save').click();
+    await paint();
+    const group=SF.regmap.load(SF.bench.current.md)[0],r=group.tables[0].registers[0];
+    check(group.vendor?.revision==='B' && r.unit==='cycles' && r.fields[0].signal==='clk_div' && r.fields[0].bits==='29:8'
+      && r.fields[1].enums?.length===3 && r.fields.at(-1).bits==='0','metadata after editor save');
+    await SF.bench.saveNow();
+    const raw=await SF.api.readDoc(SF.bench.current.path);
+    check(raw.includes('软件触发') && raw.includes('clk_div'),'persisted in file');
+    await wait(()=>$('.space-node'),'rebuilt map');
+    $('.space-expand').click();
+    const scope=$('.space-title select');
+    scope.value='workspace';
+    await time('reg.workspace',async()=>{
+      scope.dispatchEvent(new Event('change'));
+      await wait(()=>+($('.space-kinds [data-filter=all] small')?.textContent.replaceAll(',','')||0)===1576 && $('.space-node'),'workspace snapshot',6000);
+    });
+    check($('.space-progress').hidden,'workspace read');
+    await search('CH31_CTRL_47','CH31_CTRL_47');
+    $('.space-open').click();
+    await wait(()=>SF.bench.current.path.endsWith('MapLab.md') && $('.regmap-slot.regmap-flash'),'workspace last slot');
+    await paint();await sleep(120);
+    const last=$$('#doc .regmap-slot').at(-1);
+    out.regLast=[last.getBoundingClientRect().toJSON(),last.className, last.dataset.regmapRegisterName, last.querySelector('.regmap-register')?.textContent.slice(0,100)];
+    for(let parent=last.parentElement;parent;parent=parent.parentElement) {
+      if(parent.scrollHeight>parent.clientHeight)out.regLast.push([parent.id,parent.scrollHeight,parent.scrollTop,parent.clientHeight]);
+    }
+    if(!visible(last)) await capture('last');
+    check(visible(last)&&last.querySelector('.regmap-register')?.textContent.includes('CH31_CTRL_47'),'last mounted');
+    const mounted=$$('#doc .regmap-register').length;
+    check(mounted>0 && mounted<=36,'viewport retention');
+    const html=await time('reg.export',async()=>SF.regmap.exportContent($('#doc')));
+    check((html.match(/data-regmap-register-key=/g)||[]).length===1536 &&
+      (html.match(/class="regmap-register\b/g)||[]).length===1536 && html.includes('CH31_CTRL_47')&&!html.includes('regmap-slot'),'complete HTML export');
+    await open('Atlas.md');await open('MapLab.md');await paint();
+    SF.regmap.revealSlot($('#doc .regmap-slot'));
+    check($('#doc .regmap-slot .regmap-register'),'restored view');
+    const target=SF.find.domTarget($('#doc'));
+    const result=target.search('CH31_CTRL_47',{});
+    check(result.count===1 && $('.regmap-find-active')?.dataset.regmapRegisterName==='CH31_CTRL_47','search hidden definition');
+    target.clear();
+    $('[data-reg-view="list"]').click();
+    check(!$('.space-shell')&&$('#reg-tree .reg-group'),'release and list');
+    await checkpoint('registers');
+  }
+  async function regprofile() {
+    const log=out.regTiming=[];
+    const wrap=(key,f)=>function(...args){
+      const t=now();
+      const r=f.apply(this,args);
+      if(now()-t>3) log.push([key,+t.toFixed(1),+(now()-t).toFixed(1)]);
+      return r;
+    };
+    SF.bench.profile(wrap);
+    for(const [obj,key] of [[SF.regmap,'renderIn'],[SF.regmap,'load'],[SF.regmap,'prepareFences'],[SF.notes,'preprocessMarkdown'],
+        [SF.links,'preprocessMarkdown'],[SF.citations,'preprocessMarkdown'],[SF.math,'protect'],[SF.math,'renderIn'],
+        [SF.api,'renderMarkdown'],[SF.api,'readDoc'],[SF.markdown,'renderRoot'],[SF.features,'diagrams'],[SF.markdown,'parseFigures']]) {
+      if(typeof obj?.[key]==='function') obj[key]=wrap(key,obj[key]);
+    }
+    await SF.bench.setView('wysiwyg');
+    await time('reg.read',async()=>{await open('AddressSpace.md');await paint();});
+    await sleep(400);
+    await checkpoint('regprofile');
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -788,6 +966,9 @@
       case 'ocr': return ocr();
       case 'ixprofile': return ixProfile();
       case 'indexflow': return indexFlow();
+      case 'reglarge': case 'regload': return registerLoad();
+      case 'regui': return regui();
+      case 'regprofile': return regprofile();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

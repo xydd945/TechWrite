@@ -1,0 +1,88 @@
+{
+  "prefix": "rpre",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "load": {
+      "scenario": "regload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 146,
+        "p95": 465,
+        "max": 465
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 174,
+          "p95": 174,
+          "max": 174
+        },
+        "reg.map": {
+          "count": 1,
+          "p50": 30,
+          "p95": 30,
+          "max": 30
+        },
+        "reg.mapScroll.frame": {
+          "count": 53,
+          "p50": 16.6,
+          "p95": 21.5,
+          "max": 22.2
+        },
+        "reg.panel": {
+          "count": 1,
+          "p50": 36.8,
+          "p95": 36.8,
+          "max": 36.8
+        },
+        "reg.read": {
+          "count": 1,
+          "p50": 672.6,
+          "p95": 672.6,
+          "max": 672.6
+        },
+        "reg.scroll.frame": {
+          "count": 75,
+          "p50": 16,
+          "p95": 18.8,
+          "max": 22.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3468,
+          "nodes": 10961,
+          "heapBytes": 11950820
+        },
+        {
+          "name": "registers",
+          "elements": 150450,
+          "nodes": 262930,
+          "heapBytes": 14813780
+        },
+        {
+          "name": "map",
+          "elements": 151573,
+          "nodes": 266792,
+          "heapBytes": 24433328
+        },
+        {
+          "name": "end",
+          "elements": 151573,
+          "nodes": 266792,
+          "heapBytes": 25721960
+        }
+      ],
+      "registers": {
+        "blocks": 1536,
+        "figures": 32,
+        "list": 32,
+        "map": 32
+      }
+    }
+  }
+}

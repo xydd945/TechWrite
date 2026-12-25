@@ -263,6 +263,7 @@ if (typeof window !== 'undefined') {
     blocks.forEach(function (block, i) {
       for (var j = i + 1; j < blocks.length; j++) {
         var other = blocks[j];
+        if (other.start > block.end) break; // Sorted by start; all later blocks are disjoint.
         if (!intervalsOverlap(block, other)) continue;
         hasOverlap = true;
         block.overlap = true;
@@ -408,7 +409,8 @@ if (typeof window !== 'undefined') {
     Array.prototype.forEach.call(blocks, function (block, index) {
       var figure = block.closest ? block.closest('figure.regmap') : null;
       var groupKey = figure ? figure.getAttribute('data-regmap-group-key') || '' : '';
-      var registerKey = block.getAttribute('data-regmap-register-key') || block.id ||
+      var registerKey = block.getAttribute('data-regmap-register-key') ||
+        block.parentElement?.getAttribute('data-regmap-register-key') || block.id ||
         ('reg-' + index);
       var key = collapseKey(path, groupKey, registerKey);
       block.setAttribute('data-sf-reg-collapse-key', key);

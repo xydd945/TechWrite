@@ -26,7 +26,7 @@ window.SF.regmap = (function () {
   }
 
   function address(value) {
-    var result = text(value, 80)
+    var result = text(value)
       .replace(/[–—−]/g, '-')
       .replace(/\u3000/g, ' ')
       .replace(/\s*-\s*/g, '-')
@@ -42,47 +42,66 @@ window.SF.regmap = (function () {
     return n;
   }
 
+  // Project-specific metadata (enums, units, vendor notes) must round-trip
+  // through the legacy editor even when no control knows about it.
+  function extras(source, aliases) {
+    var out={};
+    for (var key of Object.keys(source || {})) {
+      if (key==='__proto__' || key==='prototype' || key==='constructor' || aliases.includes(key)) continue;
+      out[key]=source[key];
+    }
+    return out;
+  }
+  function first() {
+    for (var i=0;i<arguments.length;i++) {
+      var value=arguments[i];
+      if (value!=null && value!=='') return value;
+    }
+    return '';
+  }
   function normalizeField(raw) {
     raw = raw || {};
-    var bits = text(raw.bits || raw.range || raw.bit || '', 40);
+    var bits = text(first(raw.bits,raw.range,raw.bit), 40);
     var width = integer(raw.width, 0, 0, 128);
     if (!width && bits) {
       var derived = bitsRange(bits);
       if (derived) width = derived.high - derived.low + 1;
     }
     return {
+      ...extras(raw,['range','bit','field','rw','default','desc','comment']),
       bits: bits,
       width: width,
-      name: text(raw.name || raw.field || '', 80),
-      access: text(raw.access || raw.rw || '', 20).toUpperCase(),
-      reset: text(raw.reset || raw.default || '', 40),
-      description: text(raw.description || raw.desc || raw.comment || '', 500)
+      name: text(raw.name || raw.field || ''),
+      access: text(raw.access || raw.rw || '').toUpperCase(),
+      reset: text(first(raw.reset,raw.default)),
+      description: text(raw.description || raw.desc || raw.comment || '')
     };
   }
 
   function normalizeRegister(raw) {
     raw = raw || {};
-    var offset = address(raw.offset || raw.addr || raw.address || '');
+    var offset = address(first(raw.offset,raw.addr,raw.address));
     var range = address(raw.range || raw.addressRange || raw.addr_range || '');
     if (!range && /-/.test(offset)) {
       range = offset;
       offset = offset.split('-')[0];
     }
     var fields = Array.isArray(raw.fields) ? raw.fields.map(normalizeField) : [];
-    var width = integer(raw.width, 0, 1, 128);
+    var width = integer(raw.width, 0, 0, 128);
     if (!width) {
       var widthRange = bitsRange(raw.bits);
       if (widthRange) width = widthRange.high + 1;
     }
     if (!width) width = 32;
     return {
-      name: text(raw.name || raw.register || raw.reg || raw.regName || '', 80),
+      ...extras(raw,['register','reg','regName','addr','address','addressRange','addr_range','bits','rw','default','desc','comment']),
+      name: text(raw.name || raw.register || raw.reg || raw.regName || ''),
       offset: offset,
       range: range,
       width: width,
-      access: text(raw.access || raw.rw || 'RW', 20).toUpperCase(),
-      reset: text(raw.reset || raw.default || '', 40),
-      description: text(raw.description || raw.desc || raw.comment || '', 600),
+      access: text(raw.access || raw.rw || 'RW').toUpperCase(),
+      reset: text(first(raw.reset,raw.default)),
+      description: text(raw.description || raw.desc || raw.comment || ''),
       fields: fields.filter(function (field) { return field.bits || field.name; })
     };
   }
@@ -95,10 +114,11 @@ window.SF.regmap = (function () {
     var splitBytes = parseInt(raw.splitBytes, 10);
     if (SPLIT_CHOICES.indexOf(splitBytes) < 0) splitBytes = 0;
     return {
-      id: text(raw.id, 80) || uid('rt'),
-      name: text(raw.name || raw.title || '寄存器表', 100),
-      base: address(raw.base || raw.address || ''),
-      description: text(raw.description || raw.desc || '', 600),
+      ...extras(raw,['entries','title','address','desc']),
+      id: text(raw.id) || uid('rt'),
+      name: text(raw.name || raw.title || '寄存器表'),
+      base: address(first(raw.base,raw.address)),
+      description: text(raw.description || raw.desc || ''),
       splitBytes: splitBytes,
       registers: registers.map(normalizeRegister)
         .filter(function (register) { return register.name || register.offset; })
@@ -109,26 +129,29 @@ window.SF.regmap = (function () {
     raw = raw || {};
     var tables = [];
     if (Array.isArray(raw.tables)) tables = raw.tables.map(normalizeTable);
+    else if (Array.isArray(raw.addressBlocks)) tables = raw.addressBlocks.map(normalizeTable);
     else if (Array.isArray(raw.registers)) {
       tables = [normalizeTable({
-        name: text(raw.tableName || raw.name || '寄存器表', 100),
+        name: text(raw.tableName || raw.name || '寄存器表'),
         description: raw.description || '',
         registers: raw.registers
       })];
     }
     return {
-      id: text(raw.id, 80) || uid('rg'),
-      name: text(raw.name || raw.group || raw.title || '寄存器组', 100),
-      base: address(raw.base || raw.baseAddress || raw.address || ''),
-      size: address(raw.size || raw.range || raw.addressRange || ''),
+      ...extras(raw,['addressBlocks','registers','tableName','group','title','baseAddress','address','range','addressRange','defaultWidth','desc']),
+      id: text(raw.id) || uid('rg'),
+      name: text(raw.name || raw.group || raw.title || '寄存器组'),
+      base: address(first(raw.base,raw.baseAddress,raw.address)),
+      size: address(first(raw.size,raw.range,raw.addressRange)),
       width: integer(raw.width || raw.defaultWidth || 32, 32, 1, 128),
-      description: text(raw.description || raw.desc || '', 800),
+      description: text(raw.description || raw.desc || ''),
       tables: tables
     };
   }
 
   function serializeField(field) {
     return {
+      ...field,
       bits: field.bits,
       width: field.width,
       name: field.name,
@@ -140,6 +163,7 @@ window.SF.regmap = (function () {
 
   function serializeRegister(register) {
     return {
+      ...register,
       name: register.name,
       offset: register.offset,
       range: register.range,
@@ -153,6 +177,7 @@ window.SF.regmap = (function () {
 
   function serializeTable(table) {
     var data = {
+      ...table,
       id: table.id,
       name: table.name,
       base: table.base,
@@ -160,11 +185,13 @@ window.SF.regmap = (function () {
       registers: table.registers.map(serializeRegister)
     };
     if (table.splitBytes) data.splitBytes = table.splitBytes;
+    else delete data.splitBytes;
     return data;
   }
 
   function serializeGroup(group) {
     return {
+      ...group,
       id: group.id,
       name: group.name,
       base: group.base,
@@ -176,11 +203,11 @@ window.SF.regmap = (function () {
   }
 
   function newGroup(name) {
-    return normalizeGroup({ id: uid('rg'), name: name || '寄存器组', width: 32, tables: [] });
+    return normalizeGroup({ id: uid('rg'), name: name || '外设', width: 32, tables: [] });
   }
 
   function newTable(name) {
-    return normalizeTable({ id: uid('rt'), name: name || '寄存器表', registers: [] });
+    return normalizeTable({ id: uid('rt'), name: name || '地址块', offsetOrigin:'block', registers: [] });
   }
 
   function newRegister() {
@@ -194,7 +221,16 @@ window.SF.regmap = (function () {
   function parseBlockData(content) {
     var source = text(content);
     if (!source) return null;
-    try { return JSON.parse(source); } catch (e) { return null; }
+    try {
+      // Avoid rounding decimal 64-bit addresses before the BigInt projection.
+      // Skip quoted JSON strings and leave fractional/exponent tokens alone.
+      if(/\d{16}/.test(source)) {
+        source=source.replace(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,function(token) {
+          return /^-?\d{16,}$/.test(token) && !Number.isSafeInteger(Number(token))?'"'+token+'"':token;
+        });
+      }
+      return JSON.parse(source);
+    } catch (e) { return null; }
   }
 
   function parseBlocks(markdown) {
@@ -228,11 +264,11 @@ window.SF.regmap = (function () {
 
   function load(markdown) {
     var source = String(markdown == null ? '' : markdown);
-    if (source.indexOf('regmap') < 0) return [];
+    if (!/regmap/i.test(source)) return [];
     var blocks = parseBlocks(source);
     var groups = [];
     blocks.forEach(function (block) {
-      if (!block.data) return;
+      if (!block.data || typeof block.data!=='object') return;
       var data = block.data;
       if (Array.isArray(data)) {
         groups.push(normalizeGroup({
@@ -243,6 +279,9 @@ window.SF.regmap = (function () {
       }
       groups.push(normalizeGroup(data));
     });
+    return ensureIds(groups);
+  }
+  function ensureIds(groups) {
     var seenGroups = Object.create(null);
     groups.forEach(function (group) {
       if (seenGroups[group.id]) group.id = uid('rg');
@@ -267,7 +306,7 @@ window.SF.regmap = (function () {
   function rewrite(markdown, groups) {
     var md = String(markdown == null ? '' : markdown);
     var list = (groups || []).map(normalizeGroup);
-    var blocks = parseBlocks(md);
+    var blocks = parseBlocks(md).filter(function (block) {return block.data && typeof block.data==='object';});
     if (!blocks.length) {
       if (!list.length) return md;
       var base = md.replace(/\s+$/, '');
@@ -275,21 +314,18 @@ window.SF.regmap = (function () {
       return (base ? base + '\n\n' : '') + heading + insertBlock(list) + '\n';
     }
     var lines = md.split('\n');
-    for (var i = blocks.length - 1; i >= 0; i--) {
-      var replacement = [];
-      if (i < list.length) {
-        replacement = blockText(list[i]).split('\n');
-        if (i === blocks.length - 1 && list.length > blocks.length) {
-          replacement.push('');
-          for (var extra = blocks.length; extra < list.length; extra++) {
-            replacement = replacement.concat(blockText(list[extra]).split('\n'));
-            if (extra < list.length - 1) replacement.push('');
-          }
-        }
-      }
-      lines.splice.apply(lines, [blocks[i].start, blocks[i].end - blocks[i].start + 1].concat(replacement));
-    }
-    return lines.join('\n');
+    // Avoid an argument per Markdown line (RangeError on large blocks).
+    // Invalid fences remain byte-for-byte in place while valid ones change.
+    var result=[],cursor=0;
+    blocks.forEach(function(block,i){
+      for(;cursor<block.start;cursor++) result.push(lines[cursor]);
+      if(i<list.length) result.push(blockText(list[i]));
+      if(i===blocks.length-1) for(var j=blocks.length;j<list.length;j++) result.push('',blockText(list[j]));
+      cursor=block.end+1;
+    });
+    for(;cursor<lines.length;cursor++) result.push(lines[cursor]);
+    return result.join('\n');
+
   }
 
   function countRegisters(groups) {
@@ -485,7 +521,7 @@ window.SF.regmap = (function () {
   function addressSpan(register) {
     if (!register) return null;
     var range = address(register.range || register.addressRange || register.addr_range || '');
-    var offset = address(register.offset || register.addr || register.address || '');
+    var offset = address(first(register.offset,register.addr,register.address));
     if (!range && /-/.test(offset)) {
       range = offset;
       offset = offset.split('-')[0];
@@ -519,30 +555,38 @@ window.SF.regmap = (function () {
   }
 
   /* 纯函数：给定 table，返回按声明顺序排列的重叠问题列表（同一对只报一次）。 */
-  function addressIssues(table) {
-    var registers = (table && (table.registers || table.entries)) || [];
-    var items = [];
-    registers.forEach(function (register) {
-      var span = addressSpan(register);
-      if (!span) return;
-      items.push({ register: register, low: span.low, high: span.high });
+  function addressReport(table,limit) {
+    var registers=(table && (table.registers||table.entries))||[];
+    var items=[];
+    registers.forEach(function(register,index) {
+      var span=addressSpan(register);
+      if(span) items.push({register,index,...span});
     });
-    var issues = [];
-    items.forEach(function (item, position) {
-      for (var next = position + 1; next < items.length; next++) {
-        var other = items[next];
-        var low = Math.max(item.low, other.low);
-        var high = Math.min(item.high, other.high);
-        if (low <= high) {
-          issues.push({
-            type: 'addr-overlap',
-            register: item.register, other: other.register,
-            low: low, high: high
-          });
-        }
+    items.sort(function(a,b){return a.low-b.low||a.index-b.index;});
+    var issues=[],count=0;
+    items.forEach(function(a,i) {
+      // Every later interval that starts at or before a.high overlaps a.
+      var start=i+1,end=items.length;
+      while(start<end) {
+        var mid=(start+end)>>>1;
+        if(items[mid].low<=a.high) start=mid+1;
+        else end=mid;
+      }
+      count+=start-i-1;
+      for(var j=i+1;j<start && issues.length<limit;j++) {
+        var b=items[j],first=a.index<b.index?a:b,second=first===a?b:a;
+        issues.push({
+          i:first.index,j:second.index,
+          detail:{type:'addr-overlap',register:first.register,other:second.register,
+            low:b.low, high:Math.min(a.high,b.high)}
+        });
       }
     });
-    return issues;
+    issues.sort(function(a,b){return a.i-b.i||a.j-b.j;});
+    return {count:count,issues:issues.map(function(item){return item.detail;})};
+  }
+  function addressIssues(table) {
+    return addressReport(table,Infinity).issues;
   }
 
   function addressIssueText(issue) {
@@ -555,14 +599,14 @@ window.SF.regmap = (function () {
 
   /* 表级徽标：最多展开 3 条，其余以「等 N 处」收尾；无问题时返回 null。 */
   function addressBadge(table) {
-    var issues = addressIssues(table);
+    var report = addressReport(table,3), issues=report.issues;
     if (!issues.length) return null;
     var badge = el('div', 'regmap-warn');
     badge.setAttribute('data-sf-regmap-warn', 'addr-overlap');
-    badge.setAttribute('data-sf-regmap-warn-count', String(issues.length));
+    badge.setAttribute('data-sf-regmap-warn-count', String(report.count));
     badge.appendChild(el('span', 'regmap-warn-label', '地址警告'));
     var shown = issues.slice(0, 3).map(addressIssueText);
-    if (issues.length > 3) shown.push('等 ' + (issues.length - 3) + ' 处');
+    if (report.count > 3) shown.push('等 ' + (report.count - 3) + ' 处');
     badge.appendChild(el('span', 'regmap-warn-text', shown.join('；')));
     return badge;
   }
@@ -833,13 +877,16 @@ window.SF.regmap = (function () {
         tr.appendChild(el('td', 'regmap-field-name', field.name || ''));
         tr.appendChild(el('td', '', field.access || ''));
         tr.appendChild(el('td', '', field.reset || ''));
-        tr.appendChild(el('td', '', field.description || ''));
+        var description=el('td', '', field.description || '');
+        var enums=enumText(field);
+        if(enums) description.appendChild(el('div','regmap-enums',enums));
+        tr.appendChild(description);
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
       block.appendChild(table);
     } else {
-      block.appendChild(el('div', 'regmap-no-fields', '未定义位域，可在侧栏编辑寄存器表补充。'));
+      block.appendChild(el('div', 'regmap-no-fields', '未定义位域，可在侧栏编辑地址块补充。'));
     }
     /* D2：位域重叠/超宽徽标，位于寄存器标题与位域条之间；无问题时没有这个节点。 */
     var warning = warnBadge(register);
@@ -848,19 +895,185 @@ window.SF.regmap = (function () {
     return block;
   }
 
-  function renderFigure(group) {
-    group = normalizeGroup(group);
+  function enumValues(field) {
+    var data=field && (field.enums || field.enumeratedValues || field.values || field.enum);
+    if(!data || typeof data!=='object') return [];
+    var list=Array.isArray(data)?data:Object.keys(data).map(function(k){
+      var item=data[k];
+      if(item && typeof item==='object') return {value:k,...item};
+      return /^(?:0[xb][0-9a-f]+|\d+)$/i.test(k)?{name:item,value:k}:{name:k,value:item};
+    });
+    return list.map(function(item,index) {
+      if(item==null||typeof item!=='object') return {value:String(index),name:text(item),description:''};
+      return {value:text(first(item.value,item.code,index)),name:text(first(item.name,item.label)),
+        description:text(first(item.description,item.desc))};
+    });
+  }
+  function enumText(field) {
+    return enumValues(field).map(function(item){
+      return item.value+'='+item.name+(item.description?' | '+item.description:'');
+    }).join('; ');
+  }
+  function parseEnums(value) {
+    if(!String(value||'').trim()) return [];
+    return String(value).split(/[;\n；]+/).filter(function(part){return part.trim();}).map(function(part){
+      var m=/^\s*([^=]+?)\s*=\s*([^|]+?)(?:\s*\|\s*(.*))?\s*$/.exec(part);
+      if(!m || !m[1].trim() || !m[2].trim()) throw Error('枚举格式请用 0=关闭; 1=开启');
+      return {value:m[1].trim(),name:m[2].trim(),description:(m[3]||'').trim()};
+    });
+  }
+  /* Keep one reference anchor and a searchable summary per register. Only
+     visible clusters need the field tables, rulers and bit graphics. */
+  var sessions=new WeakMap();
+  function fieldSummary(field) {
+    return [field.bits,field.name,field.access,field.reset,field.description,enumText(field)].filter(Boolean).join(' ');
+  }
+  function labelSlot(register,splitBits) {
+    var slot=el('div','regmap-slot');
+    slot.__regData={register:register,splitBits:splitBits};
+    slot.style.minHeight=(122+Math.max(1,register.fields.length)*30+
+      Math.ceil(register.width/Math.max(1,splitBits||register.width))*47)+'px';
+    return slot;
+  }
+  function slotInfo(slot) {
+    var info=slot.__regData;
+    if(!info) {
+      // A DOM clone (e.g. an editor undo) has no JS expandos. The canonical
+      // source retained on the owning figure is sufficient to rebuild it.
+      var owner=slot.closest('figure.regmap');
+      if(!owner) return null;
+      var group=owner.__regGroup;
+      if(!group) {
+        var data=parseBlockData(owner.getAttribute('data-regmap-src'));
+        if(!data) return null;
+        group=owner.__regGroup=normalizeGroup(data);
+      }
+      var table=group.tables.find(function(t){return t.id===slot.getAttribute('data-regmap-table-id');});
+      if(!table) return null;
+      info=slot.__regData={register:table.registers[+slot.dataset.regIndex],splitBits:tableSplitBytes(table)*8};
+    }
+    return info.register?info:null;
+  }
+  function slotText(slot) {
+    var info=slotInfo(slot);
+    if(!info) return '';
+    var register=info.register;
+    return [register.offset,register.range,register.name,register.width,register.access,register.reset,
+      register.description].concat(register.fields.map(fieldSummary)).filter(Boolean).join('\n');
+  }
+  function slotBlock(slot) {
+    var info=slotInfo(slot);
+    if(!info) return null;
+    var block=registerNode(info.register,slot.getAttribute('data-regmap-table-id'),info.splitBits);
+    for(var name of ['data-regmap-group-id','data-regmap-table-id','data-regmap-register-name']) {
+      block.setAttribute(name,slot.getAttribute(name));
+    }
+    return block;
+  }
+  function bindViewport(root,opts) {
+    if(!root || !root.querySelector || !window.IntersectionObserver) return;
+    var first=root.querySelector('.regmap-cluster');
+    var previous=sessions.get(root);
+    if(previous && previous.first===first && previous.path===opts.path) return;
+    releaseViewport(root);
+    if(!first) return;
+    var scroll=root;
+    while(scroll && scroll!==document.body && !/auto|scroll/.test(getComputedStyle(scroll).overflowY)) scroll=scroll.parentElement;
+    var measuring=window.ResizeObserver && new ResizeObserver(function(entries){
+      entries.forEach(function(entry){
+        var size=entry.borderBoxSize?.[0]?.blockSize||entry.contentRect.height;
+        if(size>1) entry.target.__regHeight=size;
+      });
+    });
+    function fill(cluster) {
+      if(cluster.__filled || !root.contains(cluster)) return;
+      cluster.__filled=true;
+      for(var slot of cluster.children) {
+        if(!slot.querySelector('.regmap-register')) {
+          var block=slotBlock(slot);
+          if(!block) continue;
+          slot.appendChild(block);
+        }
+        slot.style.minHeight='';
+        if(measuring) measuring.observe(slot);
+      }
+      if(SF.regmapMap) SF.regmapMap.enhanceDocRegisters(cluster,opts);
+    }
+    function empty(cluster) {
+      if(!cluster.__filled || cluster.contains(document.activeElement)) return;
+      var sel=window.getSelection && window.getSelection();
+      if(sel && !sel.isCollapsed && sel.rangeCount && sel.getRangeAt(0).intersectsNode(cluster)) return;
+      cluster.__filled=false;
+      for(var slot of cluster.children) {
+        if(measuring) measuring.unobserve(slot);
+        slot.style.minHeight=(slot.__regHeight||240)+'px';
+        slot.querySelector('.regmap-register')?.remove();
+      }
+    }
+    var observer=new IntersectionObserver(function(entries){
+      for(var entry of entries) {
+        if(!entry.target.isConnected) {observer.unobserve(entry.target);continue;}
+        if(entry.isIntersecting) fill(entry.target);else empty(entry.target);
+      }
+    },{root:scroll===document.body?null:scroll,rootMargin:'1150px 0px'});
+    var clusters=root.querySelectorAll('.regmap-cluster');
+    function watch() {
+      for(var cluster of clusters) observer.observe(cluster);
+    }
+    function beforePrint(){observer.disconnect();clusters.forEach(fill);}
+    function release(){
+      observer.disconnect();
+      if(measuring) measuring.disconnect();
+      window.removeEventListener('beforeprint',beforePrint);
+      window.removeEventListener('afterprint',watch);
+    }
+    window.addEventListener('beforeprint',beforePrint);
+    window.addEventListener('afterprint',watch);
+    sessions.set(root,{first:first,path:opts.path,fill:fill,release:release});
+    watch();
+  }
+  function releaseViewport(root) {
+    var binding=sessions.get(root);
+    if(binding) {binding.release();sessions.delete(root);}
+  }
+  function revealSlot(slot) {
+    if(!slot) return;
+    var cluster=slot.closest('.regmap-cluster');
+    if(!cluster) return;
+    for(var root=cluster;root;root=root.parentElement) {
+      var session=sessions.get(root);
+      if(session) {session.fill(cluster);return;}
+    }
+  }
+  function exportContent(root) {
+    if(!root.querySelector('.regmap-slot')) return root.innerHTML;
+    // Serialize each register individually. A full export never retains the
+    // DOM for every table/bit at once or exports an empty viewport spacer.
+    var source=root.querySelectorAll('.regmap-slot');
+    var clone=root.cloneNode(true),seq=uid('dwexport'),index=0;
+    for(var item of clone.querySelectorAll('.regmap-slot')) item.replaceWith(document.createComment(seq));
+    for(var cluster of clone.querySelectorAll('.regmap-cluster')) cluster.replaceWith(...cluster.childNodes);
+    return clone.innerHTML.replace(new RegExp('<!--'+seq+'-->','g'),function(){
+      var slot=source[index++],block=slotBlock(slot);
+      if(!block) throw Error('无法还原待导出的寄存器');
+      block.id=slot.id;
+      block.setAttribute('data-regmap-register-key',slot.getAttribute('data-regmap-register-key'));
+      return block.outerHTML;
+    });
+  }
+  function renderFigure(group, options) {
+    if (!options || !options.normalized) group = normalizeGroup(group);
     var figure = document.createElement('figure');
     figure.className = 'regmap';
     figure.id = 'regmap-group-' + domId(group.id);
     figure.setAttribute('data-regmap-group-id', group.id);
     figure.setAttribute('data-regmap-group-key', 'reggroup:' + String(group.name || '寄存器组').replace(/[{}]/g, ''));
-    figure.setAttribute('data-regmap-src', JSON.stringify(serializeGroup(group), null, 2));
+    figure.setAttribute('data-regmap-src', options?.source || JSON.stringify(serializeGroup(group), null, 2));
     figure.setAttribute('contenteditable', 'false');
 
     var head = el('div', 'regmap-head');
     var main = el('div', 'regmap-head-main');
-    main.appendChild(el('span', 'regmap-badge', '寄存器组'));
+    main.appendChild(el('span', 'regmap-badge', '外设'));
     main.appendChild(el('span', 'regmap-title', group.name));
     head.appendChild(main);
     var meta = el('div', 'regmap-meta');
@@ -868,7 +1081,7 @@ window.SF.regmap = (function () {
     if (group.size) meta.appendChild(el('span', 'regmap-meta-item', '范围 ' + group.size));
     if (group.width) meta.appendChild(el('span', 'regmap-meta-item', '默认位宽 ' + group.width + ' 位'));
     meta.appendChild(el('span', 'regmap-meta-item',
-      group.tables.length + ' 个表 · ' + countRegisters([group]) + ' 个寄存器'));
+      group.tables.length + ' 个地址块 · ' + countRegisters([group]) + ' 个寄存器'));
     head.appendChild(meta);
     figure.appendChild(head);
 
@@ -885,20 +1098,24 @@ window.SF.regmap = (function () {
     figure.appendChild(legend);
 
     if (!group.tables.length) {
-      figure.appendChild(el('div', 'regmap-empty', '该寄存器组还没有寄存器表。'));
+      figure.appendChild(el('div', 'regmap-empty', '该外设还没有地址块。'));
       return figure;
     }
 
+    var estimate=165;
     group.tables.forEach(function (table) {
+      estimate+=70;
       var section = el('section', 'regmap-table');
       section.id = 'regmap-table-' + domId(table.id);
       section.setAttribute('data-regmap-table-id', table.id);
       section.setAttribute('data-regmap-table-key', 'regtab:' + String(group.name || '') + '/' + String(table.name || '').replace(/[{}]/g, ''));
       var tableHead = el('div', 'regmap-table-head');
       tableHead.appendChild(el('h4', '', table.name));
-      var tableAddress = table.base || group.base;
+      var tableAddress = blockBase(group,table);
       if (tableAddress) tableHead.appendChild(el('span', 'regmap-table-base', '地址 ' + tableAddress));
       tableHead.appendChild(el('span', 'regmap-table-count', table.registers.length + ' 个寄存器'));
+      if (table.offsetOrigin==='peripheral') tableHead.appendChild(el('span','regmap-table-base','偏移相对外设'));
+      if (table.byteLength) tableHead.appendChild(el('span','regmap-table-count',table.byteLength+' B'));
       if (table.splitBytes) {
         tableHead.appendChild(el('span', 'regmap-table-split',
           '按 ' + table.splitBytes + ' 字节拆分'));
@@ -917,22 +1134,33 @@ window.SF.regmap = (function () {
         var splitBits = tableSplitBytes(table) * 8;
         var registerNameCounts = Object.create(null);
         var registerIndex = 0;
+        var cluster=section;
+        var windowed=options && options.windowed && window.IntersectionObserver;
         table.registers.forEach(function (register) {
           registerIndex += 1;
           var baseName = String(register.name || '未命名寄存器').replace(/[{}]/g, '');
           registerNameCounts[baseName] = (registerNameCounts[baseName] || 0) + 1;
           var suffix = registerNameCounts[baseName] > 1 ? '-' + registerNameCounts[baseName] : '';
-          var block = registerNode(register, table.id, splitBits);
+          if (windowed && (registerIndex-1)%6===0) {
+            cluster=el('div','regmap-cluster');
+            section.appendChild(cluster);
+          }
+          var block = windowed ? labelSlot(register,splitBits) : registerNode(register, table.id, splitBits);
+          if(windowed) {
+            block.dataset.regIndex=registerIndex-1;
+            estimate+=parseInt(block.style.minHeight,10);
+          }
           block.id = 'regmap-reg-' + domId(group.id) + '-' + domId(table.id) + '-' + registerIndex;
           block.setAttribute('data-regmap-register-key', 'reg:' + baseName + suffix);
           block.setAttribute('data-regmap-register-name', baseName);
           block.setAttribute('data-regmap-group-id', group.id);
           block.setAttribute('data-regmap-table-id', table.id);
-          section.appendChild(block);
+          cluster.appendChild(block);
         });
       }
       figure.appendChild(section);
     });
+    if(options?.windowed) figure.style.containIntrinsicHeight='auto '+estimate+'px';
     return figure;
   }
 
@@ -940,29 +1168,84 @@ window.SF.regmap = (function () {
     return String(value || '').replace(/[^\w-]/g, '_');
   }
 
-  function renderIn(root) {
-    if (!root) return;
-    var codes = [];
-    SF.$$('pre > code', root).forEach(function (code) {
-      if (/(^|\s)language-regmap(\s|$)/i.test(code.className || '')) codes.push(code);
-    });
-    codes.forEach(function (code) {
-      var pre = code.parentNode;
-      var group;
-      try {
-        var data = JSON.parse(code.textContent || '');
-        if (Array.isArray(data)) {
-          data = { name: '寄存器组', tables: [{ name: '寄存器表', registers: data }] };
+  // A fenced register definition is opaque to Markdown. Keep those bytes in
+  // the WebView instead of round-tripping megabytes of JSON as escaped HTML
+  // over IPC. Only simple top-level fences are eligible. Refuse ambiguous
+  // HTML or indentation and verify that the parser actually returned every
+  // marker before consuming the original local data.
+  function prepareFences(md) {
+    const lines=md.split('\n'),text=[],bodies=new Map(),prefix=uid('dwreg')+'-';
+    let marker='',length=0,open=-1,start=0,closed=true;
+    for(let i=0;i<lines.length;i++) {
+      const line=lines[i];
+      if(!marker) {
+        if(/^ {0,3}<[!/?a-z]/i.test(line)) return null;
+        const match=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+        if(!match) continue;
+        marker=match[1][0];length=match[1].length;
+        open=line[0]===marker && /^\s*regmap\s*$/i.test(match[2])?i:-1;
+        closed=false;
+      } else if(line.trimStart()[0]===marker) {
+        const end=/^ {0,3}(\x60{3,}|~{3,})\s*$/.exec(line);
+        if(!end || end[1].length<length) continue;
+        if(open>=0) {
+          const key=prefix+bodies.size;
+          bodies.set(key,lines.slice(open+1,i).join('\n'));
+          for(;start<=open;start++) text.push(lines[start]);
+          text.push(key);
+          start=i;
         }
-        group = normalizeGroup(data);
-      } catch (e) {
-        if (pre && pre.classList) pre.classList.add('regmap-invalid');
-        return;
+        closed=true;marker='';open=-1;
       }
-      if (!pre || !pre.parentNode) return;
-      var figure = renderFigure(group);
-      pre.parentNode.replaceChild(figure, pre);
+    }
+    if(!bodies.size || !closed) return null;
+    for(;start<lines.length;start++) text.push(lines[start]);
+    return {text:text.join('\n'),bodies,groups:[]};
+  }
+  function definitions(root) {
+    return Array.from(SF.$$('pre > code',root)).filter(function(code){
+      return /(^|\s)language-regmap(\s|$)/i.test(code.className || '');
     });
+  }
+  function renderCode(code,windowed,source) {
+    var pre=code.parentNode;
+    if(!pre?.parentNode) return null;
+    var data=parseBlockData(source);
+    if(!data || typeof data!=='object') {
+      pre.classList.add('regmap-invalid');
+      code.textContent=source;
+      return null;
+    }
+    if(Array.isArray(data)) data={name:'寄存器组',tables:[{name:'寄存器表',registers:data}]};
+    var group=normalizeGroup(data);
+    var figure=renderFigure(group,{normalized:true,windowed:!!windowed,
+      source:windowed && data.id && Array.isArray(data.tables) && data.tables.every(function(t){return t?.id;}) ?
+        source.trim():null});
+    pre.parentNode.replaceChild(figure,pre);
+    return group;
+  }
+  async function renderWindowed(root,plan,stale,yieldRender) {
+    let deadline=performance.now()+12;
+    const codes=definitions(root);
+    if(plan && (codes.length!==plan.bodies.size || codes.some(c=>!plan.bodies.has(c.textContent.trim())))) {
+      throw Error('Markdown fence mismatch');
+    }
+    for(const code of codes) {
+      if(stale?.()) return false;
+      const source=plan?plan.bodies.get(code.textContent.trim()):code.textContent;
+      const group=renderCode(code,true,source);
+      if(plan && group) plan.groups.push(group);
+      if(performance.now()>=deadline) {
+        await yieldRender();
+        deadline=performance.now()+12;
+      }
+    }
+    if(plan) root.registerGroups=ensureIds(plan.groups);
+    return true;
+  }
+  function renderIn(root,windowed) {
+    if(!root) return;
+    for(const code of definitions(root)) renderCode(code,windowed,code.textContent);
   }
 
   function refreshFigures(root) {
@@ -971,8 +1254,8 @@ window.SF.regmap = (function () {
       var source = figure.getAttribute('data-regmap-src');
       if (!source) return;
       try {
-        var group = normalizeGroup(JSON.parse(source));
-        var next = renderFigure(group);
+        var group = normalizeGroup(parseBlockData(source));
+        var next = renderFigure(group,{normalized:true,windowed:!!figure.querySelector('.regmap-slot'),source:source});
         if (figure.parentNode) figure.parentNode.replaceChild(next, figure);
       } catch (e) {}
     });
@@ -1274,6 +1557,8 @@ window.SF.regmap = (function () {
       (group.tables || []).forEach(function (table) {
         lines.push('', '### ' + (table.name || '寄存器表'));
         if (table.base) lines.push('', '地址：`' + table.base + '`');
+        if (table.offsetOrigin) lines.push('', '寄存器偏移相对'+(table.offsetOrigin==='peripheral'?'外设':'地址块')+'基地址');
+        if (table.byteLength) lines.push('', '地址块长度 '+table.byteLength+' B');
         if (table.description) lines.push('', table.description);
         (table.registers || []).forEach(function (register) {
           var title = '#### ' + (register.name || '寄存器');
@@ -1291,7 +1576,7 @@ window.SF.regmap = (function () {
               '| --- | --- | --- | --- | --- | --- |');
             register.fields.forEach(function (field) {
               lines.push('| ' + [field.bits, field.width || '', field.name, field.access,
-                field.reset, field.description].map(mdCell).join(' | ') + ' |');
+                field.reset, [field.description, enumText(field)].filter(Boolean).join(" · ")].map(mdCell).join(' | ') + ' |');
             });
           }
         });
@@ -1346,7 +1631,7 @@ window.SF.regmap = (function () {
       '<title>' + esc(title) + '</title>\n<style>\n' + (opts.css || '') + '\n' + PAGE_CSS + '\n</style></head>\n' +
       '<body class="regmap-page-body">\n' +
       '<header class="regmap-page-head"><h1>' + esc(title) + '</h1>' +
-      '<p>共 ' + (groups || []).length + ' 个寄存器组 · ' + countRegisters(groups) +
+      '<p>共 ' + (groups || []).length + ' 个外设 · ' + countRegisters(groups) +
       ' 个寄存器 · 导出于 ' + esc(exported) + '</p></header>\n' +
       '<main class="regmap-page"><nav class="regmap-toc">' +
       '<input id="regmap-search" class="regmap-search" type="search" placeholder="搜索寄存器或位域…">' +
@@ -1400,24 +1685,32 @@ window.SF.regmap = (function () {
     return name;
   }
   function codeNumber(value) {
-    var text = String(value == null ? '' : value).replace(/_/g, '').trim();
-    if (!text) return null;
-    text = text.split('-')[0];
-    var match = text.match(/^0x([0-9a-f]+)$/i);
-    if (match) return parseInt(match[1], 16);
-    match = text.match(/^(\d+)$/);
-    if (match) return parseInt(match[1], 10);
-    return null;
+    var raw=String(value??'').replace(/_/g,'').trim().split('-')[0];
+    if (!raw) return null;
+    if (SF.spaceModel) return SF.spaceModel.integer(raw);
+    return /^(?:0x[0-9a-f]+|\d+)$/i.test(raw)?BigInt(raw):null;
   }
-  function cNumber(value, bits) {
-    var width = bits > 32 ? 64 : 32;
-    var hex = value.toString(16).padStart(width / 4, '0');
-    return width > 32 ? 'UINT64_C(0x' + hex + ')' : '0x' + hex + 'u';
+  function blockBase(group,table) {
+    if(table.base!=null && table.base!=='') return table.base;
+    if(table.offset==null || table.offset==='') return group.base;
+    var base=codeNumber(group.base),offset=codeNumber(table.offset);
+    return base==null || offset==null?'':'0x'+(base+offset).toString(16);
   }
-  function vNumber(value, bits) {
-    var width = bits > 64 ? 128 : (bits > 32 ? 64 : 32);
-    var hex = value.toString(16).padStart(width / 4, '0');
-    return width + "'h" + hex;
+  function cNumber(value,bits) {
+    var wide=bits>32 || value>0xffffffffn;
+    if(value>0xffffffffffffffffn) {
+      // An explicit pair of 64-bit words avoids truncation on compilers
+      // supporting __uint128_t. Wider addresses need a platform type.
+      if(value>=(1n<<128n)) throw Error('C 宏需要为 128 位以上的地址指定平台类型');
+      return '(((__uint128_t)'+cNumber(value>>64n,64)+' << 64) | '+cNumber(value&0xffffffffffffffffn,64)+')';
+    }
+    var hex=value.toString(16).padStart(wide?16:8,'0');
+    return wide?'UINT64_C(0x'+hex+')':'0x'+hex+'u';
+  }
+  function vNumber(value,bits) {
+    var width=Math.max(bits,value.toString(2).length);
+    width=width<=32?32:width<=64?64:width<=128?128:Math.ceil(width/8)*8;
+    return width+"'h"+value.toString(16).padStart(width/4,'0');
   }
   function cHexString(value, regWidth) {
     var number = codeNumber(value);
@@ -1473,12 +1766,14 @@ window.SF.regmap = (function () {
       };
       (group.tables || []).forEach(function (table, tableIndex) {
         var tableKey = ident(table.name, 'TABLE_' + (tableIndex + 1));
-        var tableBase = codeNumber(table.base);
-        if (tableBase == null) tableBase = groupBase;
+        var tableBase=codeNumber(table.offsetOrigin==='peripheral'?group.base:blockBase(group,table));
         var tableModel = {
           name: table.name,
           key: tableKey,
           base: tableBase,
+          // Unmarked legacy UVM/RDL declarations have always been relative
+          // to the peripheral, even when a table carries an absolute base.
+          blockOffsets: table.offsetOrigin==='block' || (!table.offsetOrigin && table.offset!=null && table.offset!==''),
           registers: []
         };
         (table.registers || []).forEach(function (register, registerIndex) {
@@ -1490,7 +1785,7 @@ window.SF.regmap = (function () {
             key: registerKey,
             prefix: prefix.toUpperCase(),
             typeName: prefix.toLowerCase(),
-            offset: codeNumber(register.offset),
+            offset: codeNumber(first(register.offset,register.range)),
             width: coverage.width,
             access: register.access || '',
             reset: register.reset || '',
@@ -1839,8 +2134,15 @@ window.SF.regmap = (function () {
   }
 
   function uvmHex(value) {
-    var number = typeof value === 'number' && isFinite(value) ? value : 0;
+    var number = typeof value==='bigint' || (typeof value==='number' && isFinite(value)) ? value : 0;
     return "'h" + number.toString(16);
+  }
+
+  function addressBlockOffset(group,table,register) {
+    if(register.offset==null) return null;
+    if(!table.blockOffsets || table.base==null || group.base==null) return register.offset;
+    const value=table.base-group.base+register.offset;
+    return value<0n?null:value;
   }
 
   function uvmRegisterAccess(register) {
@@ -1933,14 +2235,15 @@ window.SF.regmap = (function () {
             wideNotes.push('// NOTE: ' + String(register.key).toUpperCase() + ' 宽 ' +
               register.width + ' 位，需 UVM_REG_DATA_WIDTH >= ' + register.width);
           }
-          if (register.offset == null) {
-            buildLines.push('      // offset 未声明');
+          var relative=addressBlockOffset(group,table,register);
+          if (relative == null) {
+            buildLines.push('      // offset 未声明或地址块位于外设基地址之前');
           } else if (group.base == null) {
             buildLines.push('      // add_reg 待补（default_map 未建立）：' + regKey + ', ' +
-              uvmHex(register.offset) + ', "' + uvmRegisterAccess(register) + '"');
+              uvmHex(relative) + ', "' + uvmRegisterAccess(register) + '"');
           } else {
             buildLines.push('      default_map.add_reg(' + regKey + ', ' +
-              uvmHex(register.offset) + ', "' + uvmRegisterAccess(register) + '");');
+              uvmHex(relative) + ', "' + uvmRegisterAccess(register) + '");');
           }
         });
       });
@@ -2023,7 +2326,7 @@ window.SF.regmap = (function () {
       .trim();
   }
   function rdlHex(number) {
-    return '0x' + (typeof number === 'number' && isFinite(number) ? number : 0).toString(16);
+    return '0x' + (typeof number==='bigint' || (typeof number==='number' && isFinite(number)) ? number : 0).toString(16);
   }
   /* 字段 access：自己声明的优先，缺省继承寄存器（与 UVM RAL :1853 同口径）。 */
   function rdlFieldAccess(field, register) {
@@ -2118,8 +2421,8 @@ window.SF.regmap = (function () {
           if (desc) body.push('        desc = "' + desc + '";');
           fieldLines.forEach(function (line) { body.push(line); });
           body.push('    } ' + regKey +
-            (register.offset == null ? ';' : ' @ ' + rdlHex(register.offset) + ';'));
-          if (register.offset == null) {
+            (addressBlockOffset(group,table,register) == null ? ';' : ' @ ' + rdlHex(addressBlockOffset(group,table,register)) + ';'));
+          if (addressBlockOffset(group,table,register) == null) {
             body.push('    // ' + regKey + ' offset 未声明：未写 @ 地址（不猜值）');
           }
           emittedRegs += 1;
@@ -2388,7 +2691,9 @@ window.SF.regmap = (function () {
     newTable: newTable,
     newRegister: newRegister,
     serializeGroup: serializeGroup,
-    renderIn: renderIn,
+    blockBase:blockBase,renderIn: renderIn,prepareFences:prepareFences,renderWindowed:renderWindowed,
+    slotText:slotText,bindViewport:bindViewport,releaseViewport:releaseViewport,revealSlot:revealSlot,exportContent:exportContent,
+    enumValues:enumValues,enumText:enumText,parseEnums:parseEnums,
     renderFigure: renderFigure,
     renderGroupHtml: renderGroupHtml,
     renderRegisterGraphic: registerGraphic,

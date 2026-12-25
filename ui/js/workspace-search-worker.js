@@ -1,7 +1,7 @@
 /* Isolated matching keeps PDF extraction, UTF-8 decoding, regex execution
    and the text cache out of the WebView's event loop. No network services. */
 'use strict';
-importScripts('workspace-index.js','pdf-labels.js');
+importScripts('workspace-batch.js','workspace-index.js','pdf-labels.js');
 const {Engine,makeBlock}=WorkspaceIndex;
 const nextTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 const abort=()=>Object.assign(Error('已取消检索'),{name:'AbortError'});
@@ -17,18 +17,7 @@ function getBatch(files,ctx) {
 async function batch(files,ctx) {
   const data=await getBatch(files,ctx);
   ctx.check();
-  const view=new DataView(data),result=new Map();
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  let offset=0;
-  for(const f of files) {
-    const length=view.getUint32(offset,true);
-    offset+=4;
-    if(length===0xffffffff) continue;
-    try {result.set(f.path,decoder.decode(new Uint8Array(data,offset,length)));}
-    catch {result.set(f.path,'\0');}
-    offset+=length;
-  }
-  return result;
+  return decodeWorkspaceBatch(files,data);
 }
 async function stream(file,consume,ctx) {
   if(!file.url) throw Error('读取时文件已变化或不可访问');

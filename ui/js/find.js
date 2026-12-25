@@ -212,15 +212,24 @@ window.SF.find = (function () {
     }
 
     function collect() {
-      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+      // Slot summaries are needed only for an active Find, so large
+      // hardware documents need no hidden duplicate text layer.
+      var walker = el.querySelector('.regmap-slot') ?
+        document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            if(node.nodeType===3||node.classList.contains('regmap-slot')) return NodeFilter.FILTER_ACCEPT;
+            if(node.parentElement?.classList.contains('regmap-slot')) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_SKIP;
+          }
+        }) : document.createTreeWalker(el,NodeFilter.SHOW_TEXT,null);
       var map = [];        // [{ node, start, end }] 字符区间
       var text = '';
       var lastBlock = null;
       var node;
       while ((node = walker.nextNode())) {
-        var value = node.nodeValue || '';
+        var value = node.nodeType===1?SF.regmap.slotText(node):node.nodeValue||'';
         if (!value) continue;
-        var block = blockOf(node);
+        var block = node.nodeType===1?node:blockOf(node);
         if (lastBlock && block !== lastBlock) text += '\n';
         lastBlock = block;
         map.push({ node: node, start: text.length, end: text.length + value.length });
@@ -230,11 +239,12 @@ window.SF.find = (function () {
     }
 
     function offsetToPoint(map, offset) {
-      for (var i = 0; i < map.length; i += 1) {
-        if (offset >= map[i].start && offset <= map[i].end) {
-          return { node: map[i].node, offset: offset - map[i].start };
-        }
+      var lo=0,hi=map.length;
+      while(lo<hi) {
+        var middle=(lo+hi)>>>1;
+        if(map[middle].end<offset) lo=middle+1;else hi=middle;
       }
+      if(lo<map.length) return {node:map[lo].node,offset:Math.max(0,offset-map[lo].start)};
       var last = map[map.length - 1];
       return last ? { node: last.node, offset: last.end - last.start } : null;
     }
@@ -242,19 +252,21 @@ window.SF.find = (function () {
     function paint() {
       if (!window.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
       var all = [];
-      ranges.forEach(function (range) {
+      var current;
+      ranges.forEach(function (range,i) {
         var start = offsetToPoint(range.map, range.start);
         var end = offsetToPoint(range.map, range.end);
-        if (!start || !end) return;
+        if (!start || !end || start.node.nodeType===1 || end.node.nodeType===1) return;
         try {
           var domRange = document.createRange();
           domRange.setStart(start.node, start.offset);
           domRange.setEnd(end.node, end.offset);
+          if(i===index) current=domRange;
           all.push(domRange);
         } catch (err) { /* ignore */ }
       });
       CSS.highlights.set('sf-find', new Highlight(...all));
-      if (index >= 0 && all[index]) CSS.highlights.set('sf-find-current', new Highlight(all[index]));
+      if (current) CSS.highlights.set('sf-find-current', new Highlight(current));
       else CSS.highlights.delete('sf-find-current');
     }
 
@@ -301,12 +313,20 @@ window.SF.find = (function () {
         if (!range) return;
         var point = offsetToPoint(range.map, range.start);
         if (!point) return;
-        var box = point.node.parentElement;
-        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        var box = point.node.nodeType===1?point.node:point.node.parentElement;
+        var slot=box?.closest('.regmap-slot');
+        el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
+        if(slot) {
+          SF.regmap?.revealSlot?.(slot);
+          slot.classList.add('regmap-find-active');
+          box=slot;
+        }
+        if (box && box.scrollIntoView) box.scrollIntoView({ block:'center',behavior:slot?'instant':SF.motion?.behavior?.()||'auto' });
       },
       clear: function () {
         ranges = [];
         index = -1;
+        el.querySelector('.regmap-find-active')?.classList.remove('regmap-find-active');
         if (window.CSS && CSS.highlights) {
           CSS.highlights.delete('sf-find');
           CSS.highlights.delete('sf-find-current');

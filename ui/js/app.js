@@ -2088,7 +2088,12 @@
   async function renderMarkdownCached(md, stale) {
     // Large markup is already a DOM. Skip serialization, the HTML string cache and reparsing.
     if (md.length >= 32000 && SF.markdown.renderRoot && !(SF.refs && SF.refs.hasCitations(md))) {
-      return SF.markdown.renderRoot(md, {stale:stale});
+      var holder=await SF.markdown.renderRoot(md,{stale:stale,windowed:md.length>=96000 && /regmap/i.test(md)});
+      if(holder?.registerGroups && !stale?.() && current.md===md) {
+        regGroups=holder.registerGroups;
+        regParsedMd=md;
+      }
+      return holder;
     }
     var key = markdownCacheKey(md);
     if (Object.prototype.hasOwnProperty.call(mdHtmlCache, key)) return mdHtmlCache[key];
@@ -2112,6 +2117,7 @@
   /* 引用上标不再使用原生 title（避免与自定义悬浮窗重复弹出），
      悬浮内容由 bindCiteTips 统一渲染。 */
   function attachRendered(root, rendered) {
+    SF.regmap?.releaseViewport?.(root);
     if (typeof rendered === 'string') { root.innerHTML = rendered; return; }
     var range = document.createRange();
     range.selectNodeContents(rendered);
@@ -2756,6 +2762,8 @@
     var configMatches = tab.cachedConfig === previewConfigKey();
     var useDocCache = configMatches && restoreView === 'wysiwyg' && !!tab.domCache && tab.domCacheMd === tab.md;
     var usePreviewCache = configMatches && restoreView === 'split' && !!tab.previewCache && tab.previewCacheMd === tab.md;
+    SF.regmap?.releaseViewport?.(doc);
+    SF.regmap?.releaseViewport?.(preview);
     doc.replaceChildren();
     preview.replaceChildren();
     if (useDocCache) doc.appendChild(tab.domCache);
@@ -2807,6 +2815,7 @@
         saveRefLibrary();
       }
       await setView(restoreView, { force: true });
+      if (useDocCache || usePreviewCache) decorateDocRegisters();
       if (tabSeq !== showTabSeq) return;
       if (kbMap && !current.temp && !current.remote) {
         // load() already builds from the freshly attached document.
@@ -3161,6 +3170,8 @@
     lineNumberCount = 0;
     codeLineCount = 0;
     setDocLoaded(false);
+    SF.regmap?.releaseViewport?.(doc);
+    SF.regmap?.releaseViewport?.(preview);
     doc.innerHTML = '';
     if (source.editor) source.editor.bind(null, '');
     else source.value = '';
@@ -5658,11 +5669,13 @@
       var fieldWidth = parseInt(field.width, 10);
       if (!isFinite(fieldWidth) || fieldWidth < 1) fieldWidth = 1;
       if (fieldWidth > 128) fieldWidth = 128;
+      var pinned = field.bits && SF.regmap.bitsRange(field.bits);
+      if (pinned) fieldWidth=pinned.high-pinned.low+1;
       field.width = fieldWidth;
       total += fieldWidth;
-      var high = cursor;
-      var low = cursor - fieldWidth + 1;
-      field.bits = low < 0 ? '' : bitRangeLabel(high, low);
+      var high = pinned ? pinned.high : cursor;
+      var low = high - fieldWidth + 1;
+      if (!field.bits) field.bits = low < 0 ? '' : bitRangeLabel(high, low);
       cursor = low - 1;
     });
     return {
@@ -5674,6 +5687,10 @@
     };
   }
   function registersVisible() {
+    if (SF.dock && document.body.classList.contains('dock-mode')) {
+      var panel=document.getElementById('registers-panel');
+      return !!panel && !panel.closest('.hidden') && panel.isConnected;
+    }
     return (leftView === 'registers' && !sidebarHidden) ||
       (rightView === 'registers' && !rightHidden);
   }
@@ -5751,9 +5768,9 @@
     head.appendChild(regEl('span', 'reg-drag', '⋮⋮'));
     head.appendChild(regEl('span', 'reg-group-name', group.name));
     var actions = regEl('div', 'reg-group-actions');
-    actions.appendChild(regAction('＋', '新建寄存器表', 'table-add', group.id, ''));
-    actions.appendChild(regAction('✎', '编辑寄存器组', 'group-edit', group.id, ''));
-    actions.appendChild(regAction('×', '删除寄存器组', 'group-del', group.id, ''));
+    actions.appendChild(regAction('＋', '新建地址块', 'table-add', group.id, ''));
+    actions.appendChild(regAction('✎', '编辑外设', 'group-edit', group.id, ''));
+    actions.appendChild(regAction('×', '删除外设', 'group-del', group.id, ''));
     head.appendChild(actions);
     box.appendChild(head);
 
@@ -5767,20 +5784,20 @@
     baseInput.setAttribute('data-reg-group-base', group.id);
     sub.appendChild(baseInput);
     var widthEl = regEl('span', 'reg-group-width', (group.width || 32) + ' 位');
-    widthEl.title = '组默认位宽';
+    widthEl.title = '外设默认位宽';
     sub.appendChild(widthEl);
     sub.appendChild(regEl('span', 'reg-group-meta',
-      group.tables.length + ' 表 · ' + SF.regmap.countRegisters([group]) + ' 寄存器'));
+      group.tables.length + ' 地址块 · ' + SF.regmap.countRegisters([group]) + ' 寄存器'));
     if (overlap) {
       var overlapEl = regEl('span', 'reg-overlap-badge', '地址重叠');
-      overlapEl.title = '这个组的地址范围与其他组重叠';
+      overlapEl.title = '这个外设的地址范围与其他外设重叠';
       sub.appendChild(overlapEl);
     }
     box.appendChild(sub);
 
     var list = regEl('ul', 'reg-tables');
     if (!group.tables.length) {
-      list.appendChild(regEl('li', 'reg-empty-group', '空组，可拖入寄存器表'));
+      list.appendChild(regEl('li', 'reg-empty-group', '暂无地址块，可从其他外设拖入'));
     } else {
       group.tables.forEach(function (table) {
         var item = regEl('li', 'reg-table-item');
@@ -5790,14 +5807,14 @@
         item.setAttribute('data-table-id', table.id);
         item.appendChild(regEl('span', 'reg-drag', '⋮'));
         item.appendChild(regEl('span', 'reg-table-name', table.name));
-        var address = table.base || group.base;
+        var address = SF.regmap.blockBase(group,table);
         var meta = (address ? address + ' · ' : '') + table.registers.length + ' 项';
         var metaEl = regEl('span', 'reg-table-meta', meta);
-        metaEl.title = address ? '表地址 ' + address : '';
+        metaEl.title = address ? '基地址 ' + address : '';
         item.appendChild(metaEl);
         var acts = regEl('div', 'reg-table-actions');
-        acts.appendChild(regAction('✎', '编辑寄存器表', 'table-edit', group.id, table.id));
-        acts.appendChild(regAction('×', '删除寄存器表', 'table-del', group.id, table.id));
+        acts.appendChild(regAction('✎', '编辑地址块', 'table-edit', group.id, table.id));
+        acts.appendChild(regAction('×', '删除地址块', 'table-del', group.id, table.id));
         item.appendChild(acts);
         list.appendChild(item);
       });
@@ -5830,6 +5847,7 @@
   }
   function syncRegView() {
     var mapActive = regView === 'map';
+    document.getElementById('registers-panel')?.classList.toggle('has-address-space', mapActive && !!SF.registerSpace);
     var tree = document.getElementById('reg-tree');
     var map = document.getElementById('reg-map');
     if (tree) tree.classList.toggle('hidden', mapActive);
@@ -5842,10 +5860,11 @@
     var empty = document.getElementById('registers-empty');
     if (!empty) return;
     var message = '';
-    if (!isEditable()) message = '请先打开一份 Markdown 文档';
-    else if (!regGroups.length) message = '当前文档还没有寄存器组，点击「+ 组」创建';
+    if (mapActive && SF.registerSpace) message='';
+    else if (!isEditable()) message = '请先打开一份 Markdown 文档';
+    else if (!regGroups.length) message = '当前文档还没有外设，点击「+ 外设」创建';
     else if (mapActive && regMapData && !regMapData.blocks.length && !regMapData.unknown.length) {
-      message = '没有可绘制的寄存器地址：请给寄存器组或寄存器表填写基地址';
+      message = '没有可绘制的寄存器地址：请给外设或地址块填写基地址';
     }
     if (message) {
       if (empty.textContent !== message) empty.textContent = message;
@@ -5878,11 +5897,11 @@
     var rangeText = regFormatAddress(block.start) + ' – ' + regFormatAddress(block.end);
     jump.title = block.name + '\n基地址 ' + regFormatAddress(block.base) +
       '\n范围 ' + rangeText +
-      '\n' + block.tableCount + ' 表 · ' + block.registerCount + ' 个寄存器';
+      '\n' + block.tableCount + ' 地址块 · ' + block.registerCount + ' 个寄存器';
     jump.appendChild(regEl('span', 'reg-map-block-name', block.name));
     jump.appendChild(regEl('span', 'reg-map-block-range', rangeText));
     jump.appendChild(regEl('span', 'reg-map-block-count',
-      block.tableCount + ' 表 · ' + block.registerCount + ' 个'));
+      block.tableCount + ' 地址块 · ' + block.registerCount + ' 个'));
     body.appendChild(jump);
     if (block.overlap) {
       var badge = regEl('span', 'reg-map-overlap-badge', '地址重叠');
@@ -5926,10 +5945,10 @@
     var node = regEl('div', 'reg-map-unknown');
     var head = regEl('div', 'reg-map-unknown-head');
     head.appendChild(regEl('span', 'reg-map-unknown-title', '地址未知'));
-    head.appendChild(regEl('span', 'reg-map-unknown-count', groups.length + ' 组'));
+    head.appendChild(regEl('span', 'reg-map-unknown-count', groups.length + ' 个外设'));
     node.appendChild(head);
     node.appendChild(regEl('div', 'reg-map-unknown-tip',
-      '这些组缺少可解析的基地址，未画入地址空间；在组或寄存器表上填写基地址后会自动出现。'));
+      '这些组缺少可解析的基地址，未画入地址空间；在组或地址块上填写基地址后会自动出现。'));
     groups.forEach(function (group) {
       var row = document.createElement('button');
       row.type = 'button';
@@ -5938,19 +5957,57 @@
       row.setAttribute('data-group-id', group.id);
       row.setAttribute('data-group-key', group.key);
       row.title = group.name + '\n' + group.reason + '\n' +
-        group.tableCount + ' 表 · ' + group.registerCount + ' 个寄存器';
+        group.tableCount + ' 地址块 · ' + group.registerCount + ' 个寄存器';
       row.appendChild(regEl('span', 'reg-map-unknown-name', group.name));
       row.appendChild(regEl('span', 'reg-map-unknown-reason', group.reason));
       row.appendChild(regEl('span', 'reg-map-unknown-meta',
-        group.tableCount + ' 表 · ' + group.registerCount + ' 个'));
+        group.tableCount + ' 地址块 · ' + group.registerCount + ' 个'));
       node.appendChild(row);
     });
     return node;
+  }
+  async function locateRegister(target,edit) {
+    captureNavLocation();
+    if(target.path && target.path!==current.path) await openFile(target.path);
+    if((current.path||'')!==target.path || !isEditable()) throw Error('原文档已关闭或已变更');
+    if(view!=='wysiwyg') await setView('wysiwyg');
+    // showTab restores its scroll position on the first frame. Let this
+    // explicit cross-document jump win, unless the user moved to another tab.
+    const seq=showTabSeq;
+    await new Promise(requestAnimationFrame);
+    if(seq!==showTabSeq || (current.path||'')!==target.path) return;
+    const p=refreshRegisterData()[target.peripheral];
+    const b=p?.tables[target.block];
+    const r=b?.registers[target.register];
+    if(!p || p.name!==target.names[0] || b?.name!==target.names[1] || r?.name!==target.names[2] || r?.offset!==target.offset) {
+      throw Error('外设定义已改变，请刷新地址空间');
+    }
+    if(edit && r) {
+      openRegTableEditor(p.id,b.id);
+      openRegisterEditor(target.register);
+      return;
+    }
+    const fig=doc.querySelectorAll('figure.regmap')[target.peripheral];
+    const section=fig?.querySelectorAll('section.regmap-table')[target.block];
+    let node=section||fig;
+    if(r && section) {
+      const slots=section.querySelectorAll('.regmap-slot');
+      node=slots.length?slots[target.register]:section.querySelectorAll('.regmap-register')[target.register];
+      if(slots.length) SF.regmap.revealSlot(node);
+    }
+    if(!node) throw Error('未找到正文锚点');
+    node.scrollIntoView({block:'center',behavior:doc.querySelector('.regmap-slot')?'instant':SF.motion.behavior()});
+    flashRegTarget(node);
   }
   function renderRegMap() {
     var host = document.getElementById('reg-map');
     regMapData = null;
     if (!host) return;
+    if (SF.registerSpace) {
+      if (regView!=='map') SF.registerSpace.dispose();
+      else SF.registerSpace.mount(host,{source:isEditable()?regParsedMd||'':'',path:current.path||'',locate:locateRegister});
+      return;
+    }
     host.innerHTML = '';
     if (!isEditable() || !regGroups.length) return;
     var api = regMapApi();
@@ -5963,10 +6020,10 @@
       head.appendChild(regEl('span', 'reg-map-range',
         '地址 ' + regFormatAddress(data.min) + ' – ' + regFormatAddress(data.max)));
       head.appendChild(regEl('span', 'reg-map-meta',
-        data.blocks.length + ' 组 · ' + data.registerCount + ' 个寄存器'));
+        data.blocks.length + ' 外设 · ' + data.registerCount + ' 个寄存器'));
       if (data.hasOverlap) {
         var overlap = regEl('span', 'reg-map-overlap-chip', '地址重叠');
-        overlap.title = '有寄存器组的地址区间互相重叠，点击组标题可定位到正文核对';
+        overlap.title = '有外设的地址区间互相重叠，点击外设标题可定位到正文核对';
         head.appendChild(overlap);
       }
       host.appendChild(head);
@@ -5986,7 +6043,7 @@
     if (!event.target || !event.target.closest) return;
     var button = event.target.closest('[data-reg-map-jump]');
     if (!button) {
-      /* 点块内空白也跳到该组：块/行的可点击区域不局限于标题与表名 */
+      /* 点块内空白也跳到该外设：块/行的可点击区域不局限于标题与表名 */
       var block = event.target.closest('.reg-map-block');
       if (!block) return;
       event.preventDefault();
@@ -6055,6 +6112,7 @@
     var options = { path: (current && current.path) || '', storage: storage };
     [doc, preview].forEach(function (root) {
       if (!root || !root.querySelector) return;
+      SF.regmap?.bindViewport?.(root,options);
       if (!root.querySelector('.regmap-register')) return;
       /* 已全部装饰过就跳过：MutationObserver 在输入时也会触发，避免每次按键全量扫描 */
       if (!root.querySelector('.regmap-register:not([data-sf-reg-collapse-key])')) return;
@@ -6066,7 +6124,7 @@
     var tree = document.getElementById('reg-tree');
     if (!tree) return;
     tree.innerHTML = '';
-    if (!isEditable() || !regGroups.length) {
+    if ((regView==='map' && SF.registerSpace) || !isEditable() || !regGroups.length) {
       renderRegMap();
       syncRegView();
       return;
@@ -6078,16 +6136,7 @@
     entries.sort(function (a, b) {
       return compareRegIntervals(a.interval, b.interval) || (a.index - b.index);
     });
-    var overlaps = entries.map(function () { return false; });
-    entries.forEach(function (entry, i) {
-      entries.forEach(function (other, j) {
-        if (j <= i) return;
-        if (regIntervalsOverlap(entry.interval, other.interval)) {
-          overlaps[i] = true;
-          overlaps[j] = true;
-        }
-      });
-    });
+    var overlaps = markRegOverlaps(entries);
     entries.forEach(function (entry, index) {
       fragment.appendChild(regGroupNode(entry.group, overlaps[index]));
     });
@@ -6173,13 +6222,13 @@
     var groupAtCursor = regGroupAtSelection();
     var point = captureRegInsertPoint();
     if (kind === 'group' || !groupAtCursor) {
-      var group = SF.regmap.newGroup('默认寄存器组');
+      var group = SF.regmap.newGroup('默认外设');
       var table = null;
       if (kind === 'table') {
-        table = SF.regmap.newTable('默认寄存器表');
+        table = SF.regmap.newTable('默认地址块');
         group.tables.push(table);
       } else if (kind === 'register') {
-        table = SF.regmap.newTable('默认寄存器表');
+        table = SF.regmap.newTable('默认地址块');
         group.tables.push(table);
       }
       regInsertPending = { kind: kind, point: point, group: group, table: table };
@@ -6195,14 +6244,14 @@
       return;
     }
     if (kind === 'table') {
-      openRegTableEditor(groupAtCursor.id, '', '默认寄存器表');
+      openRegTableEditor(groupAtCursor.id, '', '默认地址块');
       return;
     }
     var lastTable = groupAtCursor.tables.length
       ? groupAtCursor.tables[groupAtCursor.tables.length - 1] : null;
     var tempTable = false;
     if (!lastTable) {
-      lastTable = SF.regmap.newTable('默认寄存器表');
+      lastTable = SF.regmap.newTable('默认地址块');
       groupAtCursor.tables.push(lastTable);
       tempTable = true;
     }
@@ -6226,7 +6275,7 @@
     for (var i = 0; i < figures.length; i++) {
       if (figures[i].getAttribute('data-regmap-group-id') === groupId) { figure = figures[i]; break; }
     }
-    if (!figure) { SF.toast('未在正文中找到该寄存器组'); return; }
+    if (!figure) { SF.toast('未在正文中找到该外设'); return; }
     var target = figure;
     if (tableId) {
       var tables = SF.$$('[data-regmap-table-id]', figure);
@@ -6243,15 +6292,15 @@
 
   function deleteRegGroup(group) {
     if (!group) return;
-    if (!window.confirm('删除寄存器组「' + group.name + '」及其全部寄存器表？')) return;
+    if (!window.confirm('删除外设「' + group.name + '」及其全部地址块？')) return;
     regGroups = regGroups.filter(function (item) { return item.id !== group.id; });
-    commitRegisters('已删除寄存器组');
+    commitRegisters('已删除外设');
   }
   function deleteRegTable(group, table) {
     if (!group || !table) return;
-    if (!window.confirm('删除寄存器表「' + table.name + '」（' + table.registers.length + ' 项）？')) return;
+    if (!window.confirm('删除地址块「' + table.name + '」（' + table.registers.length + ' 项）？')) return;
     group.tables = group.tables.filter(function (item) { return item.id !== table.id; });
-    commitRegisters('已删除寄存器表');
+    commitRegisters('已删除地址块');
   }
   function onRegTreeClick(event) {
     if (regJustDragged) return;
@@ -6409,7 +6458,7 @@
       var targetIndex = regGroups.indexOf(targetGroup);
       var insertIndex = regDrop.position === 'before' ? targetIndex : targetIndex + 1;
       regGroups.splice(insertIndex, 0, sourceGroup);
-      commitRegisters('已调整寄存器组顺序');
+      commitRegisters('已调整外设顺序');
       return;
     }
     if (regDrag.type !== 'table') return;
@@ -6425,7 +6474,7 @@
       var toGroup = findRegGroup(regDrop.groupId);
       if (!toGroup) { fromGroup.tables.splice(fromIndex, 0, table); return; }
       toGroup.tables.push(table);
-      commitRegisters('已移动寄存器表');
+      commitRegisters('已移动地址块');
       return;
     }
     var targetGroup = findRegGroup(regDrop.groupId);
@@ -6438,7 +6487,7 @@
     else {
       targetGroup.tables.splice(regDrop.position === 'before' ? targetIndex2 : targetIndex2 + 1, 0, table);
     }
-    commitRegisters('已移动寄存器表');
+    commitRegisters('已移动地址块');
   }
   function onRegDrop(event) {
     if (!regDrag) return;
@@ -6475,7 +6524,7 @@
     } else {
       draft = {
         id: '',
-        name: '寄存器组 ' + (regGroups.length + 1),
+        name: '外设 ' + (regGroups.length + 1),
         base: '',
         size: '',
         width: 32,
@@ -6483,7 +6532,7 @@
       };
       regGroupPending = { id: '', isNew: true };
     }
-    document.getElementById('reggroup-title').textContent = group ? '编辑寄存器组' : '新建寄存器组';
+    document.getElementById('reggroup-title').textContent = group ? '编辑外设' : '新建外设';
     document.getElementById('reggroup-name').value = draft.name || '';
     document.getElementById('reggroup-base').value = draft.base || '';
     document.getElementById('reggroup-size').value = draft.size || '';
@@ -6501,7 +6550,7 @@
   }
   function saveRegGroupEditor() {
     if (!regGroupPending) return;
-    var name = document.getElementById('reggroup-name').value.trim() || '寄存器组';
+    var name = document.getElementById('reggroup-name').value.trim() || '外设';
     var base = document.getElementById('reggroup-base').value.trim();
     var size = document.getElementById('reggroup-size').value.trim();
     var width = parseInt(document.getElementById('reggroup-width').value, 10) || 32;
@@ -6514,7 +6563,7 @@
       created.description = description;
       regGroups.push(created);
       closeRegGroupEditor();
-      commitRegisters('已新建寄存器组「' + name + '」');
+      commitRegisters('已新建外设「' + name + '」');
       return;
     }
     var group = findRegGroup(regGroupPending.id);
@@ -6528,30 +6577,38 @@
     regInsertFinishing = wasInsert;
     closeRegGroupEditor();
     regInsertFinishing = false;
-    if (wasInsert) finishRegInsert(group, '已插入寄存器组「' + name + '」');
-    else commitRegisters('已更新寄存器组');
+    if (wasInsert) finishRegInsert(group, '已插入外设「' + name + '」');
+    else commitRegisters('已更新外设');
   }
 
   function openRegTableEditor(groupId, tableId, defaultName) {
     refreshRegisterData();
     var group = findRegGroup(groupId);
-    if (!group) { SF.toast('寄存器组不存在'); return; }
+    if (!group) { SF.toast('外设不存在'); return; }
     var table = tableId ? findRegTable(groupId, tableId) : null;
     var draft = table ? SF.regmap.normalizeTable(cloneJson(table)) :
-      SF.regmap.newTable(defaultName || ('寄存器表 ' + (group.tables.length + 1)));
-    if (!table) draft.base = group.base || '';
+      SF.regmap.newTable(defaultName || ('地址块 ' + (group.tables.length + 1)));
+    if (!table) draft.base = '';
     regTableEdit = {
       groupId: groupId,
       tableId: table ? table.id : '',
       isNew: !table,
       draft: draft
     };
-    document.getElementById('regtable-title').textContent = table ? '编辑寄存器表' : '新建寄存器表';
+    document.getElementById('regtable-title').textContent = table ? '编辑地址块' : '新建地址块';
     document.getElementById('regtable-name').value = draft.name || '';
     var baseInput = document.getElementById('regtable-base');
     baseInput.value = draft.base || '';
     baseInput.placeholder = group.base ? '默认：' + group.base : '例如：0x40000000';
     document.getElementById('regtable-desc').value = draft.description || '';
+    var origin=document.getElementById('regtable-origin');
+    origin.value=draft.offsetOrigin||'';
+    document.getElementById('regtable-length').value=draft.byteLength??'';
+    origin.onchange=baseInput.oninput=function() {
+      document.getElementById('regtable-legacy').hidden=!!origin.value || !baseInput.value || !group.base ||
+        SF.spaceModel.integer(baseInput.value)===SF.spaceModel.integer(group.base);
+    };
+    origin.onchange();
     var splitSelect = document.getElementById('regtable-split');
     if (splitSelect) {
       var currentSplit = parseInt(draft.splitBytes, 10) || 0;
@@ -6566,6 +6623,8 @@
   function closeRegTableEditor() {
     if (regInsertPending && regInsertPending.kind === 'table' && !regInsertFinishing) cancelRegInsert();
     hideRegModal('regtable-editor');
+    var rows=document.getElementById('regtable-rows');
+    rows.onscroll=null;rows.replaceChildren();
     regTableEdit = null;
     regRegisterEdit = null;
   }
@@ -6612,6 +6671,16 @@
     }
     return { start: add + Math.min(start, end), end: add + Math.max(start, end) };
   }
+  function markRegOverlaps(entries) {
+    // Start-sorted intervals. Any new overlap reaches the previous max end.
+    var flags = new Array(entries.length).fill(false), far = -1;
+    entries.forEach(function (entry,i) {
+      if (!entry.interval) return;
+      if (far>=0 && regIntervalsOverlap(entries[far].interval,entry.interval)) flags[i]=flags[far]=true;
+      if (far<0 || entry.interval.end>entries[far].interval.end) far=i;
+    });
+    return flags;
+  }
   function regIntervalsOverlap(a, b) {
     return !!(a && b && a.start <= b.end && b.start <= a.end);
   }
@@ -6620,7 +6689,7 @@
     var base = regAddressNumber(group.base);
     var start = Infinity, end = -Infinity;
     (group.tables || []).forEach(function (table) {
-      var tableBase = regAddressNumber(table.base);
+      var tableBase = regAddressNumber(table.offsetOrigin==='peripheral'?group.base:SF.regmap.blockBase(group,table));
       if (!isFinite(tableBase)) tableBase = isFinite(base) ? base : 0;
       (table.registers || []).forEach(function (register) {
         var interval = registerAddressInterval(register, tableBase);
@@ -6630,10 +6699,10 @@
       });
     });
     if (group.size) {
-      var size = regAddressNumber(group.size);
-      if (isFinite(size) && isFinite(base)) {
-        start = Math.min(start, base);
-        end = Math.max(end, base + Math.max(0, size) - 1);
+      var bounds=SF.spaceModel?.windowAt(group,SF.spaceModel.integer(group.base));
+      if(bounds) {
+        start=Math.min(start,Number(bounds.lo));
+        end=Math.max(end,Number(bounds.hi));
       }
     }
     if (!isFinite(start) || !isFinite(end)) {
@@ -6655,12 +6724,13 @@
   function renderRegTableRows() {
     var host = document.getElementById('regtable-rows');
     if (!host || !regTableEdit) return;
-    host.innerHTML = '';
+    var initialTop=host.scrollTop;
+    host.onscroll=null;host.replaceChildren();host.classList.remove('windowed');
     var draft = regTableEdit.draft;
     var countEl = document.getElementById('regtable-count');
     if (countEl) countEl.textContent = draft.registers.length + ' 个寄存器';
     if (!draft.registers.length) {
-      host.appendChild(regEl('div', 'reg-empty-group', '还没有表项，点击「＋ 寄存器」添加。'));
+      host.appendChild(regEl('div', 'reg-empty-group', '还没有寄存器，点击「＋ 寄存器」添加。'));
       return;
     }
     var entries = draft.registers.map(function (register, index) {
@@ -6669,17 +6739,8 @@
     entries.sort(function (a, b) {
       return compareRegIntervals(a.interval, b.interval) || (a.index - b.index);
     });
-    var overlaps = entries.map(function () { return false; });
-    entries.forEach(function (entry, i) {
-      entries.forEach(function (other, j) {
-        if (j <= i) return;
-        if (regIntervalsOverlap(entry.interval, other.interval)) {
-          overlaps[i] = true;
-          overlaps[j] = true;
-        }
-      });
-    });
-    entries.forEach(function (entry, listIndex) {
+    var overlaps = markRegOverlaps(entries);
+    function makeRow(entry, listIndex) {
       var register = entry.register;
       var index = entry.index;
       var row = regEl('div', 'regrow' + (overlaps[listIndex] ? ' reg-overlap' : ''));
@@ -6699,14 +6760,14 @@
       var actions = regEl('div', 'regrow-actions');
       var edit = regEl('button', 'reg-act', '✎');
       edit.type = 'button';
-      edit.title = '编辑表项';
+      edit.title = '编辑寄存器';
       edit.addEventListener('click', function (event) {
         event.stopPropagation();
         openRegisterEditor(index);
       });
       var del = regEl('button', 'reg-act', '×');
       del.type = 'button';
-      del.title = '删除表项';
+      del.title = '删除寄存器';
       del.addEventListener('click', function (event) {
         event.stopPropagation();
         draft.registers.splice(index, 1);
@@ -6716,12 +6777,44 @@
       actions.appendChild(del);
       row.appendChild(actions);
       row.addEventListener('click', function () { openRegisterEditor(index); });
-      host.appendChild(row);
-    });
+      return row;
+    }
+    if(entries.length<=240) {
+      entries.forEach(function(entry,i){host.append(makeRow(entry,i));});
+      return;
+    }
+    host.classList.add('windowed');
+    var spacer=regEl('div'), slice=regEl('div');
+    spacer.style.height=(entries.length*40)+'px';
+    host.append(spacer,slice);
+    var start=-1;
+    function render() {
+      var first=Math.max(0,Math.floor(host.scrollTop/40)-8);
+      if(first===start) return;
+      start=first;
+      var end=Math.min(entries.length,first+Math.ceil(innerHeight*.44/40)+18);
+      var fragment=document.createDocumentFragment();
+      for(var i=first;i<end;i++) {
+        var item=makeRow(entries[i],i);
+        item.style.top=(i*40)+'px';fragment.append(item);
+      }
+      slice.replaceChildren(fragment);
+    }
+    host.onscroll=render;
+    host.scrollTop=initialTop;render();
   }
   function saveRegTableEditor() {
     if (!regTableEdit) return;
-    var name = document.getElementById('regtable-name').value.trim() || '寄存器表';
+    var name = document.getElementById('regtable-name').value.trim() || '地址块';
+    var length=document.getElementById('regtable-length').value.trim();
+    var origin=document.getElementById('regtable-origin').value;
+    if(length && !SF.spaceModel.integer(length)) {
+      SF.toast('地址块长度应是正整数');document.getElementById('regtable-length').focus();return;
+    }
+    if(length) regTableEdit.draft.byteLength=length;
+    else delete regTableEdit.draft.byteLength;
+    if(origin) regTableEdit.draft.offsetOrigin=origin;
+    else delete regTableEdit.draft.offsetOrigin;
     regTableEdit.draft.name = name;
     regTableEdit.draft.base = document.getElementById('regtable-base').value.trim();
     regTableEdit.draft.description = document.getElementById('regtable-desc').value.trim();
@@ -6747,8 +6840,8 @@
     regInsertFinishing = wasInsert;
     closeRegTableEditor();
     regInsertFinishing = false;
-    if (wasInsert) finishRegInsert(group, '已插入寄存器表「' + name + '」');
-    else commitRegisters('已保存寄存器表「' + name + '」');
+    if (wasInsert) finishRegInsert(group, '已插入地址块「' + name + '」');
+    else commitRegisters('已保存地址块「' + name + '」');
   }
 
   function fieldInput(key, value, placeholder, type) {
@@ -6769,6 +6862,7 @@
     if (!host) return;
     field = field || {};
     var row = regEl('div', 'regfield-row');
+    row.original=field;
     row.draggable = true;
     row.setAttribute('draggable', 'true');
     var handle = regEl('span', 'regfield-drag', '⋮⋮');
@@ -6776,10 +6870,24 @@
     row.appendChild(handle);
     row.appendChild(fieldInput('width', field.width || defaultWidth || 1, '位宽', 'number'));
     row.appendChild(fieldInput('name', field.name, '位域名'));
-    row.appendChild(regAccessSelect(field.access || 'RW'));
+    var access=regAccessSelect(field.access || 'RW');
+    if(!field.access && field.bits) {
+      access.prepend(new Option('继承',''));
+      access.value='';
+    }
+    row.appendChild(access);
     row.appendChild(fieldInput('reset', field.reset, '复位值'));
     row.appendChild(fieldInput('description', field.description, '描述'));
-    var bits = regEl('span', 'regfield-bits', '—');
+    var enums=fieldInput('enums',SF.regmap.enumText(field),'0=关闭; 1=开启');
+    enums.title='以分号分隔，例 0=关闭; 1=开启 | 同步采样';
+    row.appendChild(enums);
+    var bits=fieldInput('bits','','自动');
+    bits.className='regfield-bits';
+    bits.addEventListener('input',function() {
+      var pinned=SF.regmap.bitsRange(bits.value);
+      if(pinned) row.querySelector('[data-k="width"]').value=pinned.high-pinned.low+1;
+    });
+    row.querySelector('[data-k="width"]').addEventListener('input',function(){bits.value='';});
     row.appendChild(bits);
     var del = document.createElement('button');
     del.type = 'button';
@@ -6797,8 +6905,14 @@
     if (!host) return;
     host.innerHTML = '';
     var list = fields && fields.length ? fields : [{ width: defaultWidth || 1 }];
+    var cursor=(regRegisterEdit?.draft.width||defaultWidth||32)-1;
     list.forEach(function (field) {
       addRegFieldRow(field, defaultWidth);
+      var span=SF.regmap.bitsRange(field.bits);
+      if(field.bits && (!span || span.high!==cursor || span.high-span.low+1!==field.width)) {
+        host.lastChild.querySelector('[data-k="bits"]').value=field.bits;
+      }
+      cursor=span?span.low-1:cursor-(+field.width||1);
     });
   }
   function readRegFieldRow(row) {
@@ -6806,19 +6920,29 @@
       var input = row.querySelector('[data-k="' + key + '"]');
       return input ? input.value : '';
     }
-    return {
+    var original=row.original||{}, enums=row.querySelector('[data-k="enums"]');
+    var result={...original,
+      bits:get('bits').trim(),
       width: get('width'),
       name: get('name').trim(),
       access: get('access').trim(),
       reset: get('reset').trim(),
       description: get('description').trim()
     };
+    enums.setCustomValidity('');
+    if(enums.value!==SF.regmap.enumText(original)) {
+      try {
+        result.enums=SF.regmap.parseEnums(enums.value);
+        delete result.enum;delete result.enumeratedValues;delete result.values;
+      } catch(error) {enums.setCustomValidity(error.message);}
+    }
+    return result;
   }
   function collectRegFields() {
     var fields = [];
     SF.$$('#regfield-rows .regfield-row').forEach(function (row) {
       var field = readRegFieldRow(row);
-      if (!field.name && !field.description) return;
+      if (!field.name && !field.description && !field.bits && !row.original?.bits && !row.querySelector('[data-k="enums"]').value) return;
       fields.push(field);
     });
     return fields;
@@ -6832,8 +6956,8 @@
     SF.$$('#regfield-rows .regfield-row').forEach(function (row) {
       var field = readRegFieldRow(row);
       var bitsEl = row.querySelector('.regfield-bits');
-      if (!field.name && !field.description) {
-        if (bitsEl) bitsEl.textContent = '—';
+      if (!field.name && !field.description && !field.bits && !row.original?.bits && !row.querySelector('[data-k="enums"]').value) {
+        if (bitsEl) bitsEl.placeholder = '自动';
         return;
       }
       entries.push({ row: row, field: field, bitsEl: bitsEl });
@@ -6842,14 +6966,17 @@
     entries.forEach(function (entry, index) {
       var field = computed.fields[index];
       if (!entry.bitsEl) return;
-      entry.bitsEl.textContent = field.bits || '—';
-      entry.bitsEl.classList.toggle('is-invalid', !field.bits);
-      entry.bitsEl.title = field.bits ? '自动计算位域：' + field.bits : '超出寄存器位宽';
+      var range=SF.regmap.bitsRange(field.bits);
+      entry.bitsEl.placeholder = field.bits || '—';
+      entry.bitsEl.classList.toggle('is-invalid', !range || range.high>=width);
+      entry.bitsEl.title = entry.bitsEl.value ? '固定位置，留空恢复自动排列' : '自动计算位号 '+(field.bits||'超出位宽');
     });
     var hint = document.getElementById('register-preview-hint');
     if (hint) {
       var message;
-      if (computed.overflow) {
+      var issue=SF.regmap.fieldIssues(computed).issues[0];
+      if(issue) message=issue.type==='overlap'?'位域相互重叠':'位号超出寄存器范围';
+      else if (computed.overflow) {
         message = '位域总宽 ' + computed.total + ' / ' + width + ' 位，超出 ' + computed.overflow + ' 位';
       } else if (computed.remaining) {
         message = '已分配 ' + computed.total + ' / ' + width + ' 位，剩余 ' + computed.remaining + ' 位显示为保留';
@@ -6857,7 +6984,7 @@
         message = '已分配 ' + computed.total + ' / ' + width + ' 位';
       }
       hint.textContent = message;
-      hint.classList.toggle('warn', !!computed.overflow);
+      hint.classList.toggle('warn', !!computed.overflow||!!issue);
     }
     updateRegPreview(width, computed.fields);
   }
@@ -6986,7 +7113,7 @@
     });
     regRegisterEdit = { index: index, draft: draft };
     document.getElementById('register-title').textContent =
-      index >= 0 ? '编辑寄存器表项' : '新建寄存器表项';
+      index >= 0 ? '编辑寄存器' : '新建寄存器';
     document.getElementById('register-name').value = draft.name || '';
     document.getElementById('register-offset').value =
       draft.range || draft.offset || '';
@@ -7031,12 +7158,20 @@
     if (width < 1) width = 1;
     if (width > 128) width = 128;
     var fields = collectRegFields();
+    var invalid=document.querySelector('#register-editor input:invalid');
+    if(invalid) {invalid.reportValidity();return;}
     var computed = computeFieldRanges(width, fields);
+    var issue=SF.regmap.fieldIssues(computed).issues[0];
+    if(issue || fields.some(field=>!SF.regmap.bitsRange(field.bits))) {
+      SF.toast(issue?.type==='overlap'?'位域相互重叠，请调整位号':'请检查位号格式或位宽，例 7:4');
+      return;
+    }
     if (computed.overflow) {
       SF.toast('位域总宽 ' + computed.total + ' 位，超过寄存器位宽 ' + width + ' 位');
       return;
     }
     var draft = SF.regmap.normalizeRegister({
+      ...regRegisterEdit.draft,range:'',
       name: name,
       offset: offset,
       width: width,
@@ -7078,14 +7213,14 @@
     });
     var option = document.createElement('option');
     option.value = '__new__';
-    option.textContent = '＋ 新建寄存器组';
+    option.textContent = '＋ 新建外设';
     select.appendChild(option);
     select.value = regGroups.length ? regGroups[0].id : '__new__';
   }
   function openRegImport() {
     refreshRegisterData();
     populateRegImportGroups();
-    document.getElementById('regimport-name').value = '导入寄存器表 ' + (regGroups.length + 1);
+    document.getElementById('regimport-name').value = '导入地址块 ' + (regGroups.length + 1);
     showRegModal('regimport-editor');
     var textEl = document.getElementById('regimport-text');
     textEl.focus();
@@ -7096,7 +7231,7 @@
   }
   function runRegImport() {
     var source = document.getElementById('regimport-text').value;
-    if (!source.trim()) { SF.toast('请先粘贴寄存器表或代码'); return; }
+    if (!source.trim()) { SF.toast('请先粘贴地址块或代码'); return; }
     var registers = SF.regmap.parseRegisterText(source);
     if (!registers.length) {
       SF.toast('未识别到寄存器，请检查格式');
@@ -7105,10 +7240,10 @@
     var groupId = document.getElementById('regimport-group').value;
     var group = findRegGroup(groupId);
     if (!group) {
-      group = SF.regmap.newGroup('导入寄存器组');
+      group = SF.regmap.newGroup('导入外设');
       regGroups.push(group);
     }
-    var tableName = document.getElementById('regimport-name').value.trim() || '导入寄存器表';
+    var tableName = document.getElementById('regimport-name').value.trim() || '导入地址块';
     var used = Object.create(null);
     group.tables.forEach(function (table) { used[table.name] = true; });
     if (used[tableName]) {
@@ -7175,7 +7310,9 @@
       'wavedrom-reg': { ext: '-WaveDrom-reg.json', mime: 'application/json' }
     }[format];
     if (codeSpec) {
-      var codeBody = SF.regmap.toCode(groups, format, { stem: stem, version: appVersionLabel });
+      var codeBody;
+      try {codeBody=SF.regmap.toCode(groups,format,{stem:stem,version:appVersionLabel});}
+      catch(error) {SF.toast('代码导出失败，'+(error.message||error));return;}
       /* v1.33.0 D.1 失败边界：没有可导出的寄存器时不写空数组文件，提示与「没有 regmap 块」同口径。 */
       if (format === 'wavedrom-reg' && codeBody === '[]\n') {
         SF.toast('当前文档没有 regmap 块');
@@ -14704,17 +14841,17 @@
   }
   function ctxRegisterGroups(target) {
     var groups = [];
-    var regEl = target.closest ? target.closest('.regmap-register') : null;
+    var regEl = target.closest ? target.closest('[data-regmap-register-key]') : null;
     var regTableEl = target.closest ? target.closest('[data-regmap-table-key]') : null;
     var regFigEl = target.closest ? target.closest('figure.regmap') : null;
     if (regEl) {
       var regItem = copyRefItem(regEl.getAttribute('data-regmap-register-key'), '当前寄存器');
       if (regItem) groups.push(ctxGroup('寄存器引用', [regItem]));
     } else if (regTableEl) {
-      var tableItem = copyRefItem(regTableEl.getAttribute('data-regmap-table-key'), '当前寄存器表');
+      var tableItem = copyRefItem(regTableEl.getAttribute('data-regmap-table-key'), '当前地址块');
       if (tableItem) groups.push(ctxGroup('寄存器表引用', [tableItem]));
     } else if (regFigEl) {
-      var groupItem = copyRefItem(regFigEl.getAttribute('data-regmap-group-key'), '当前寄存器组');
+      var groupItem = copyRefItem(regFigEl.getAttribute('data-regmap-group-key'), '当前外设');
       if (groupItem) groups.push(ctxGroup('寄存器组引用', [groupItem]));
     }
     var head = target.closest('#reg-tree .reg-group-head');
@@ -17673,7 +17810,7 @@
     var anns = [];
     if (view === 'wysiwyg') {
       refreshTermHighlights();
-      articleHtml = doc.innerHTML;
+      articleHtml = SF.regmap?.exportContent ? SF.regmap.exportContent(doc) : doc.innerHTML;
       anns = annotations.getList();
     } else {
       var holder = document.createElement('div');
