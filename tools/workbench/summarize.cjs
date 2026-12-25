@@ -15,11 +15,11 @@ function stats(values) {
 const result = {prefix,unit:'ms',startup:{},cases:{}};
 const startup = {};
 for (const dir of fs.readdirSync(root).sort()) {
-  if (!dir.startsWith(prefix+'-')) continue;
+  if (!dir.startsWith(prefix+'-') && !process.argv.slice(4).includes(dir)) continue;
   const file = path.join(root,dir,'report.json');
   if (!fs.existsSync(file)) continue;
   const data = JSON.parse(fs.readFileSync(file,'utf8'));
-  const id = dir.slice(prefix.length+1);
+  const id = dir.startsWith(prefix+'-') ? dir.slice(prefix.length+1) : dir;
   if (/^(warm|cold)\d+$/.test(id) && data.complete) {
     const name = id.replace(/\d+$/,'');
     for (const [key,ms] of Object.entries(data.milestones)) (startup[name+'.'+key] ||= []).push(ms);
@@ -32,6 +32,9 @@ for (const dir of fs.readdirSync(root).sort()) {
     checkpoints:data.steps.map(s=>({name:s.name,elements:s.elements,nodes:s.dom?.nodes,heapBytes:s.heap?.usedSize}))
   };
   if (data.passed) summary.assertions = data.passed.length;
+  if (data.terminal) summary.terminal = data.terminal;
+  if (data.residency) summary.residency=data.residency;
+  if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
   if (data.preview) summary.preview = data.preview;

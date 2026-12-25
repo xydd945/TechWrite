@@ -19,6 +19,7 @@ mod agent;
 mod document_io;
 mod git;
 mod local_term;
+mod term_flow;
 mod profile;
 mod refs;
 mod remote;
@@ -2579,6 +2580,7 @@ fn main() {
             app.manage(ssh_state);
             app.manage(remote::RemoteState::default());
             // 本地终端（cmd / PowerShell）：PTY 会话表，退出时由 RunEvent::Exit + Drop 清理。
+            app.manage(term_flow::Streams::default());
             app.manage(local_term::LocalTerms::default());
             /* 内置 X Server（终端 X11）：随盘 VcXsrv，退出时强杀，避免残留。
                按需启动：不再在应用启动时后台拉起（启动会被随盘 X 服务的端口/字体/防火墙
@@ -2633,9 +2635,8 @@ fn main() {
             ssh::ssh_profile_list,
             ssh::ssh_profile_save,
             ssh::ssh_profile_delete,
-            ssh::ssh_secret_save,
-            ssh::ssh_secret_get,
-            ssh::ssh_secret_delete,
+            ssh::trust::ssh_credential_status,
+            ssh::trust::ssh_forget_credential,
             ssh::ssh_connect,
             ssh::ssh_disconnect,
             ssh::ssh_list_dir,
@@ -2660,6 +2661,7 @@ fn main() {
             remote::remote_term_write,
             remote::remote_term_resize,
             remote::remote_term_close,
+            term_flow::term_output_ack,
             local_term::local_term_open,
             local_term::local_term_write,
             local_term::local_term_resize,
@@ -2726,6 +2728,9 @@ fn main() {
                        `impl Drop for LocalTerms` 只是兜底——reader 线程持有 AppHandle，
                        managed state 会延迟释放，只靠 Drop 可能来不及，导致子进程残留
                        （规格 §B.6 阻断项）。 */
+                    if let Some(streams) = app_handle.try_state::<term_flow::Streams>() {
+                        streams.clear("", None);
+                    }
                     if let Some(terms) = app_handle.try_state::<local_term::LocalTerms>() {
                         terms.shutdown_all();
                         log_line("exit: local terminals cleaned up");

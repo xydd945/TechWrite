@@ -61,6 +61,25 @@ pub fn bench_report(app: tauri::AppHandle, value: Value, done: bool) -> Result<(
 // arbitrary method exposed. Captures contain only the generated fixtures.
 #[tauri::command]
 pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result<Value, String> {
+    if name.starts_with("lab-") {
+        use crate::ssh::lab::Lab;
+        static LAB: tokio::sync::OnceCell<Lab>=tokio::sync::OnceCell::const_new();
+        let server=LAB.get_or_init(Lab::start).await;
+        match name.as_str(){
+            "lab-stop"=>server.close().await,
+            "lab-drop"=>server.drop_connections().await,
+            "lab-fail-write"=>server.failure.store(1,std::sync::atomic::Ordering::SeqCst),
+            "lab-fail-rename"=>server.failure.store(2,std::sync::atomic::Ordering::SeqCst),
+            "lab-change"=>{server.files.lock().unwrap().get_mut("/lab/Atlas.md").unwrap()[0]=b'!';},
+            "lab-large"=>{server.files.lock().unwrap().insert("/lab/Atlas.md".into(), vec![b'X';9*1024*1024]);},
+            "lab-status"=>{},
+            _=>return Err("Unsupported SSH fixture".into())
+        }
+        let files=server.files.lock().unwrap();
+        return Ok(serde_json::json!({"port":server.port,"fingerprint":server.fingerprint,
+          "logins":server.logins.load(std::sync::atomic::Ordering::Relaxed),
+          "files":files.len(),"saved":files.get("/lab/Atlas.md").is_some_and(|book|book.ends_with(b"TEST_REVISION"))}));
+    }
     let (method, params) = match name.as_str() {
         "heap" => ("Runtime.getHeapUsage", "{}"),
         "collect" => ("HeapProfiler.collectGarbage", "{}"),

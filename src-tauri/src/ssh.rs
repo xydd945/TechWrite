@@ -13,9 +13,20 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU32, AtomicU16, Ordering};
+use zeroize::{Zeroize, Zeroizing};
+#[path = "ssh_trust.rs"]
+pub(crate) mod trust;
+#[cfg(test)]
+#[path="ssh_lab.rs"]
+pub(crate) mod lab;
+#[path="ssh_pty.rs"]
+pub(crate) mod pty;
 use std::time::Duration;
 use tauri::{Manager, State};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
+#[cfg(test)]
+use tokio::io::AsyncReadExt;
 
 const CONNECT_TIMEOUT_SECS: u64 = 20;
 const OP_TIMEOUT_SECS: u64 = 60;
@@ -23,7 +34,8 @@ const OP_TIMEOUT_SECS: u64 = 60;
 const EXEC_TIMEOUT_SECS: u64 = 30;
 /// 一次性 exec 采集的 stdout/stderr 上限（每路）。
 const MAX_EXEC_CAPTURE_BYTES: usize = 64 * 1024;
-const MAX_READ_BYTES: u64 = 8 * 1024 * 1024;
+#[path = "ssh_transfer.rs"]
+mod transfer;
 const MAX_WALK_ENTRIES: usize = 20_000;
 const MAX_WALK_DEPTH: usize = 32;
 
@@ -141,21 +153,23 @@ pub(crate) async fn request_x11_forward(channel: &mut Channel<client::Msg>) -> X
 /// Shared handler: verifies the server key against the stored fingerprint.
 struct ClientHandler {
     expected: Option<String>,
-    accept_unknown: bool,
+    approved: Option<String>,
     seen: Arc<Mutex<Option<String>>>,
     /// 远端 x11 通道要桥接到的本机端口（生产恒为内置 VcXsrv 的 6000；测试可注入临时端口）。
-    x11_port: u16,
+    x11: Arc<ForwardPolicy>,
 }
 
-/// 主机密钥信任判定：已记录指纹时必须完全一致（变化即拒绝，防止中间人）；
-/// 没有记录时按 `accept_unknown` 走 TOFU 首次确认。
-///
-/// 抽成纯函数便于单测（`remote_connect` 与 `ssh_connect` 共用同一条判定）。
-fn host_key_trusted(expected: Option<&str>, actual: &str, accept_unknown: bool) -> bool {
-    match expected {
-        Some(known) => known == actual,
-        None => accept_unknown,
-    }
+#[derive(Default)]
+struct ForwardPolicy {
+    port: AtomicU16,
+    tunnel: AtomicU32,
+    closed: Arc<tokio::sync::Notify>,
+}
+
+/// A previous pin always takes priority. A first-use confirmation applies
+/// exclusively to the key displayed in the prompt, even if DNS changed.
+fn host_key_trusted(expected: Option<&str>, actual: &str, approved: Option<&str>) -> bool {
+    !actual.is_empty() && expected.or(approved) == Some(actual)
 }
 
 /// 把一条远端通道（`x11` 或我们请求的 `forwarded-tcpip`）接到本机 X Server。
@@ -195,6 +209,14 @@ async fn accept_x11_channel(
 impl client::Handler for ClientHandler {
     type Error = russh::Error;
 
+    async fn disconnected(&mut self, reason:client::DisconnectReason<Self::Error>) -> Result<(),Self::Error> {
+        self.x11.closed.notify_one();
+        match reason {
+            client::DisconnectReason::ReceivedDisconnect(_)=>Ok(()),
+            client::DisconnectReason::Error(e)=>Err(e),
+        }
+    }
+
     async fn check_server_key(
         &mut self,
         server_public_key: &PublicKeyOrCertificate,
@@ -207,7 +229,7 @@ impl client::Handler for ClientHandler {
         Ok(host_key_trusted(
             self.expected.as_deref(),
             &fp,
-            self.accept_unknown,
+            self.approved.as_deref(),
         ))
     }
 
@@ -224,7 +246,11 @@ impl client::Handler for ClientHandler {
         reply: ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        let x11_port = self.x11_port;
+        let x11_port = self.x11.port.load(Ordering::Acquire);
+        if x11_port == 0 || self.x11.tunnel.load(Ordering::Acquire) != 0 {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        }
         let label = format!("{originator_address}:{originator_port}");
         accept_x11_channel(channel, reply, x11_port, label).await;
         Ok(())
@@ -248,7 +274,13 @@ impl client::Handler for ClientHandler {
         let label = format!(
             "{originator_address}:{originator_port} → {connected_address}:{connected_port}"
         );
-        accept_x11_channel(channel, reply, self.x11_port, label).await;
+        let x11_port = self.x11.port.load(Ordering::Acquire);
+        let expected = self.x11.tunnel.load(Ordering::Acquire);
+        if x11_port==0 || expected==0 || expected!=connected_port || connected_address!=X11_TUNNEL_BIND {
+            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        }
+        accept_x11_channel(channel, reply, x11_port, label).await;
         Ok(())
     }
 }
@@ -260,7 +292,10 @@ struct SshInner {
 }
 
 pub(crate) struct SshConn {
-    inner: tokio::sync::Mutex<SshInner>,
+    writes: tokio::sync::Mutex<()>,
+    shells: pty::Shells,
+    x11: Arc<ForwardPolicy>,
+    inner: tokio::sync::RwLock<SshInner>,
 }
 
 /// 一次性 exec 的采集结果（bootstrap 的平台探测、Unix chmod 回退等使用）。
@@ -271,6 +306,18 @@ pub(crate) struct ExecCapture {
 }
 
 impl SshConn {
+    pub(crate) fn closed(&self)->Arc<tokio::sync::Notify> {
+        self.x11.closed.clone()
+    }
+
+    pub(crate) fn allow_display(&self, port: u16) {
+        self.x11.port.store(port,Ordering::Release);
+    }
+
+    pub(crate) async fn alive(&self) -> bool {
+        !self.inner.read().await.handle.is_closed()
+    }
+
     /// 在远端 loopback 上开一条反向 TCP 转发：远端 `127.0.0.1:<port>` ↔ 本机 X Server。
     ///
     /// 这是「无感 DISPLAY」的地基，取代对 sshd X11 子系统的依赖：
@@ -280,7 +327,7 @@ impl SshConn {
     ///
     /// 返回远端实际监听的端口，调用方据此换算 DISPLAY（`6000 + n` ↔ `:n`）。
     pub(crate) async fn forward_x11_tunnel(&self) -> Result<u32, String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         if inner.handle.is_closed() {
             return Err("SSH 连接已断开，请重新连接".to_string());
         }
@@ -288,6 +335,9 @@ impl SshConn {
         for port in [X11_TUNNEL_PORT, 0u32] {
             match inner.handle.tcpip_forward(X11_TUNNEL_BIND, port).await {
                 Ok(bound) => {
+                    let bound = if bound==0 {port} else {bound};
+                    if bound==0 { continue; }
+                    self.x11.tunnel.store(bound,Ordering::Release);
                     crate::log_line(&format!(
                         "ssh: X11 反向隧道已建立：远端 127.0.0.1:{bound} → 本机 127.0.0.1:{}",
                         crate::xserver::local_port()
@@ -318,7 +368,7 @@ impl SshConn {
         command: &str,
         x11_forward: bool,
     ) -> Result<(Channel<client::Msg>, X11ForwardInfo), String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         if inner.handle.is_closed() {
             return Err("SSH 连接已断开，请重新连接".to_string());
         }
@@ -345,7 +395,7 @@ impl SshConn {
     ///
     /// 只用于短小的探测类命令；业务命令走 remote.rs 的 NDJSON RPC 通道。
     pub(crate) async fn exec_capture(&self, command: &str) -> Result<ExecCapture, String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         if inner.handle.is_closed() {
             return Err("SSH 连接已断开，请重新连接".to_string());
         }
@@ -400,7 +450,7 @@ impl SshConn {
 
     /// 确保远端目录存在（单层，已存在且是目录视为成功）。
     pub(crate) async fn ensure_dir(&self, remote_dir: &str) -> Result<(), String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         op_timeout(async {
             match inner.sftp.create_dir(remote_dir).await {
                 Ok(()) => Ok(()),
@@ -413,33 +463,25 @@ impl SshConn {
         .await
     }
 
-    /// 写一个远端文件（覆盖写）。
+    /// Publish the agent only after the upload has been acknowledged. A running
+    /// Windows executable cannot be replaced. Reuse it only after verifying bytes.
     pub(crate) async fn write_bytes(&self, remote_path: &str, bytes: &[u8]) -> Result<(), String> {
-        let inner = self.inner.lock().await;
-        op_timeout(async {
-            let mut file = inner
-                .sftp
-                .create(remote_path)
-                .await
-                .map_err(|e| format!("创建远端文件失败（{remote_path}）：{e}"))?;
-            file.write_all(bytes)
-                .await
-                .map_err(|e| format!("写入远端文件失败（{remote_path}）：{e}"))?;
-            file.flush()
-                .await
-                .map_err(|e| format!("刷写远端文件失败：{e}"))?;
-            let _ = file.sync_all().await;
-            file.close()
-                .await
-                .map_err(|e| format!("关闭远端文件失败：{e}"))?;
-            Ok(())
-        })
-        .await
+        let _guard = self.writes.lock().await;
+        let inner = self.inner.read().await;
+        let sftp = &inner.sftp;
+        let same_size = sftp.symlink_metadata(remote_path).await.is_ok_and(|m|
+            !m.is_symlink() && m.size == Some(bytes.len() as u64));
+        if same_size && transfer::revision(sftp, remote_path).await? == transfer::hash(bytes) {
+            return Ok(());
+        }
+        let saved = transfer::replace(sftp, remote_path, bytes, bytes.len() as u64, Default::default()).await?;
+        if saved.conflict { return Err("远端服务文件已变化，请重试".into()); }
+        Ok(())
     }
 
     /// 设置远端文件权限位（Unix）；Windows 远端通常会忽略或返回错误，调用方按需回退。
     pub(crate) async fn set_permissions(&self, remote_path: &str, mode: u32) -> Result<(), String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         let attrs = russh_sftp::protocol::FileAttributes {
             permissions: Some(mode),
             ..Default::default()
@@ -466,7 +508,7 @@ impl SshConn {
         origin: &str,
         origin_port: u16,
     ) -> Result<Channel<client::Msg>, String> {
-        let inner = self.inner.lock().await;
+        let inner = self.inner.read().await;
         if inner.handle.is_closed() {
             return Err("SSH 连接已断开，请重新连接".to_string());
         }
@@ -496,7 +538,15 @@ pub struct SshProfile {
     pub auth: String,
     #[serde(default)]
     pub key_path: String,
+    #[serde(default)]
+    pub x11: bool,
+    #[serde(default)]
+    pub sftp_only: bool,
+    #[serde(default="default_open_shell")]
+    pub open_shell: bool,
 }
+
+fn default_open_shell()->bool {true}
 
 fn default_port() -> u16 {
     22
@@ -521,13 +571,21 @@ pub struct SshConnectRequest {
     pub password: String,
     #[serde(default)]
     pub key_passphrase: String,
-    #[serde(default)]
-    pub accept_unknown_host_key: bool,
+    #[serde(flatten)]
+    pub policy: trust::Policy,
+}
+
+impl Drop for SshConnectRequest {
+    fn drop(&mut self) {
+        self.password.zeroize();
+        self.key_passphrase.zeroize();
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshConnectResult {
+    pub credential_warning: Option<String>,
     pub session_id: String,
     pub home: String,
     pub host_fingerprint: String,
@@ -547,6 +605,7 @@ pub struct RemoteEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteDoc {
+    pub revision: String,
     pub content: String,
     pub mtime: u64,
     pub size: u64,
@@ -555,12 +614,14 @@ pub struct RemoteDoc {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteWriteResult {
+    pub revision: Option<String>,
     pub conflict: bool,
     pub mtime: u64,
     pub size: u64,
 }
 
 pub struct SshState {
+    storage_issue: Option<String>,
     dir: PathBuf,
     sessions: Mutex<HashMap<String, Arc<SshConn>>>,
     profiles: Mutex<Vec<SshProfile>>,
@@ -580,13 +641,12 @@ impl SshState {
     /// 用显式目录构造（测试与其他入口共用）；凭据经 DPAPI 封装后写入同目录的 ssh-secrets.json。
     pub(crate) fn with_dir(dir: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&dir).map_err(|e| format!("无法创建应用数据目录: {e}"))?;
-        let profiles: Vec<SshProfile> =
-            read_json(&dir.join("ssh-profiles.json")).unwrap_or_default();
-        let known_hosts: HashMap<String, String> =
-            read_json(&dir.join("ssh-known-hosts.json")).unwrap_or_default();
-        let secrets: HashMap<String, String> =
-            read_json(&dir.join("ssh-secrets.json")).unwrap_or_default();
+        let mut storage_issue=None;
+        let profiles = read_json(&dir.join("ssh-profiles.json"),&mut storage_issue);
+        let known_hosts = read_json(&dir.join("ssh-known-hosts.json"),&mut storage_issue);
+        let secrets = read_json(&dir.join("ssh-secrets.json"),&mut storage_issue);
         Ok(Self {
+            storage_issue,
             dir,
             sessions: Mutex::new(HashMap::new()),
             profiles: Mutex::new(profiles),
@@ -717,10 +777,10 @@ fn dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     if ok == 0 {
         return Err("DPAPI 解密失败（凭据可能来自其他用户或机器）".to_string());
     }
-    let result = unsafe { std::slice::from_raw_parts(out.pb_data, out.cb_data as usize) }.to_vec();
-    unsafe {
-        LocalFree(out.pb_data as *mut c_void);
-    }
+    let decrypted = unsafe { std::slice::from_raw_parts_mut(out.pb_data,out.cb_data as usize) };
+    let result = decrypted.to_vec();
+    decrypted.zeroize();
+    unsafe { LocalFree(out.pb_data as *mut c_void); }
     Ok(result)
 }
 
@@ -735,10 +795,8 @@ fn seal_secret(plain: &str) -> Result<String, String> {
     }
     #[cfg(not(windows))]
     {
-        Ok(format!(
-            "plain:{}",
-            base64::engine::general_purpose::STANDARD.encode(plain.as_bytes())
-        ))
+        let _ = plain;
+        Err("本平台没有可用的系统凭据保护，本次仅用于认证".into())
     }
 }
 
@@ -757,76 +815,26 @@ fn unseal_secret(stored: &str) -> Result<String, String> {
             return Err("当前平台无法解密 DPAPI 凭据".to_string());
         }
     }
-    if let Some(encoded) = stored.strip_prefix("plain:") {
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(encoded.as_bytes())
-            .map_err(|e| format!("凭据数据损坏：{e}"))?;
-        return String::from_utf8(raw).map_err(|_| "凭据不是有效的 UTF-8".to_string());
-    }
-    Err("凭据格式不受支持".to_string())
+    Err("旧版凭据没有绑定主机指纹，请重新输入".into())
 }
 
-fn secret_key_checked(key: &str) -> Result<String, String> {
-    let key = key.trim();
-    if key.is_empty() || key.len() > 200 {
-        return Err("凭据键无效".to_string());
-    }
-    Ok(key.to_string())
-}
-
-/// 保存一条本机加密凭据（Windows 用 DPAPI 绑定当前用户；其他平台退化 base64）。
-/// `secret` 为空表示删除。
-#[tauri::command]
-pub fn ssh_secret_save(
-    state: State<'_, SshState>,
-    key: String,
-    secret: String,
-) -> Result<(), String> {
-    let key = secret_key_checked(&key)?;
-    let mut items = state
-        .secrets
-        .lock()
-        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
-    if secret.is_empty() {
-        items.remove(&key);
-    } else {
-        items.insert(key, seal_secret(&secret)?);
-    }
-    state.persist_secrets(&items)
-}
-
-#[tauri::command]
-pub fn ssh_secret_get(state: State<'_, SshState>, key: String) -> Result<String, String> {
-    let key = secret_key_checked(&key)?;
-    let items = state
-        .secrets
-        .lock()
-        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
-    match items.get(&key) {
-        Some(value) => unseal_secret(value),
-        None => Ok(String::new()),
-    }
-}
-
-#[tauri::command]
-pub fn ssh_secret_delete(state: State<'_, SshState>, key: String) -> Result<(), String> {
-    let key = secret_key_checked(&key)?;
-    let mut items = state
-        .secrets
-        .lock()
-        .map_err(|_| "SSH 凭据锁不可用".to_string())?;
-    items.remove(&key);
-    state.persist_secrets(&items)
-}
-
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
-    let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+// Broken host records must not turn a known host into a silently new one.
+fn read_json<T: for<'de> Deserialize<'de> + Default>(path:&Path,issue:&mut Option<String>) -> T {
+    let error=match fs::read(path) {
+        Ok(bytes)=>match serde_json::from_slice(&bytes) {
+            Ok(value)=>return value,
+            Err(_)=>"格式损坏",
+        },
+        Err(err) if err.kind()==std::io::ErrorKind::NotFound =>return T::default(),
+        Err(_)=>"文件不可读",
+    };
+    issue.get_or_insert_with(||format!("{}（{error}）",path.file_name().unwrap_or_default().to_string_lossy()));
+    T::default()
 }
 
 fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败: {e}"))?;
-    fs::write(path, body).map_err(|e| format!("写入失败: {e}"))
+    crate::document_io::atomic(path, &body)
 }
 
 fn host_key_id(host: &str, port: u16) -> String {
@@ -898,6 +906,7 @@ async fn op_timeout<T>(
 
 #[tauri::command]
 pub fn ssh_profile_list(state: State<'_, SshState>) -> Result<Vec<SshProfile>, String> {
+    state.intact()?;
     let items = state
         .profiles
         .lock()
@@ -910,6 +919,7 @@ pub fn ssh_profile_save(
     state: State<'_, SshState>,
     mut profile: SshProfile,
 ) -> Result<SshProfile, String> {
+    state.intact()?;
     profile.host = profile.host.trim().to_string();
     profile.user = profile.user.trim().to_string();
     profile.key_path = profile.key_path.trim().to_string();
@@ -936,47 +946,71 @@ pub fn ssh_profile_save(
         .profiles
         .lock()
         .map_err(|_| "SSH 状态锁不可用".to_string())?;
+    let mut next=items.clone();
     if profile.id.is_empty() {
         profile.id = uuid::Uuid::new_v4().to_string();
-        items.push(profile.clone());
-    } else if let Some(slot) = items.iter_mut().find(|item| item.id == profile.id) {
+        next.push(profile.clone());
+    } else if let Some(slot) = next.iter_mut().find(|item| item.id == profile.id) {
+        if !profile.host.eq_ignore_ascii_case(&slot.host) || profile.port!=slot.port ||
+            profile.user!=slot.user || profile.auth!=slot.auth || profile.key_path!=slot.key_path {
+            state.forget_profile(slot)?;
+        }
         *slot = profile.clone();
     } else {
-        items.push(profile.clone());
+        next.push(profile.clone());
     }
-    state.persist_profiles(&items)?;
+    state.persist_profiles(&next)?;
+    *items=next;
     Ok(profile)
 }
 
 #[tauri::command]
 pub fn ssh_profile_delete(state: State<'_, SshState>, id: String) -> Result<(), String> {
+    state.intact()?;
     let mut items = state
         .profiles
         .lock()
         .map_err(|_| "SSH 状态锁不可用".to_string())?;
-    items.retain(|item| item.id != id);
-    state.persist_profiles(&items)
+    let mut next=items.clone();
+    if let Some(profile) = next.iter().find(|item|item.id==id) {state.forget_profile(profile)?;}
+    next.retain(|item| item.id != id);
+    state.persist_profiles(&next)?;
+    *items=next;
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn ssh_connect(
+    app:tauri::AppHandle,
     state: State<'_, SshState>,
     request: SshConnectRequest,
 ) -> Result<SshConnectResult, String> {
-    establish(&state, &request).await
+    let result=establish(&state, &request).await?;
+    let conn=conn_for(&state,&result.session_id).await?;
+    crate::remote::watch_sftp(app,result.session_id.clone(),conn.closed());
+    Ok(result)
 }
 
 /// 建立一条 SSH 连接（TCP/握手/认证/SFTP 子系统/home/known_hosts），并把会话登记进
 /// [`SshState`]（`SshState::sessions`），返回会话 id。
 ///
 /// `ssh_connect` 与 Remote-SSH 的 `remote_connect` 共用这一份实现，因此认证方式、
-/// host key 校验（TOFU 首连确认 + 变化阻止）与「凭据只活在本次调用里、绝不落盘」
+/// 主机指纹校验与凭据使用（默认限本次，显式选择后绑定本地账户）
 /// 的策略对两条路径完全一致。成功后 SFTP 子系统立即可用，供浏览/上传/下载与
 /// bootstrap 的 server 上传复用同一条连接。
 pub(crate) async fn establish(
     state: &SshState,
     request: &SshConnectRequest,
 ) -> Result<SshConnectResult, String> {
+    tokio::time::timeout(Duration::from_secs(45), authenticate(state,request))
+        .await.map_err(|_|"连接超时，SSH 认证或 SFTP 初始化没有响应".to_string())?
+}
+
+async fn authenticate(
+    state: &SshState,
+    request: &SshConnectRequest,
+) -> Result<SshConnectResult, String> {
+    state.intact()?;
     let host = request.host.trim().to_string();
     let user = request.user.trim().to_string();
     if host.is_empty() {
@@ -994,12 +1028,18 @@ pub(crate) async fn establish(
         .get(&key_id)
         .cloned();
     let seen = Arc::new(Mutex::new(None::<String>));
+    let x11=Arc::new(ForwardPolicy::default());
+    let approved=request.policy.approved_host_key.trim();
+    if let Some(known)=&expected {
+        if !approved.is_empty() && known!=approved {
+            return Err(format!("HOST_KEY_MISMATCH|{approved}|{known}|主机确认已失效"));
+        }
+    }
     let handler = ClientHandler {
         expected: expected.clone(),
-        accept_unknown: request.accept_unknown_host_key,
+        approved: (!approved.is_empty()).then(||approved.to_owned()),
         seen: seen.clone(),
-        /* 端口冲突时 VcXsrv 会顺延（6001..6019），桥接目标必须跟着当前实际端口走 */
-        x11_port: crate::xserver::local_port(),
+        x11:x11.clone(),
     };
 
     let mut config = client::Config::default();
@@ -1032,6 +1072,10 @@ pub(crate) async fn establish(
                     ))
                 }
                 Some(_) => return Err(format!("连接失败：{err}")),
+                None if !approved.is_empty() && approved!=actual => {
+                    return Err(format!("HOST_KEY_MISMATCH|{approved}|{actual}|确认后服务器主机指纹发生变化"))
+                }
+                None if !approved.is_empty() => return Err(format!("连接失败：{err}")),
                 None => {
                     return Err(format!(
                         "HOST_KEY_UNKNOWN|{actual}|首次连接该主机，请确认服务器指纹"
@@ -1048,16 +1092,23 @@ pub(crate) async fn establish(
         .and_then(|slot| slot.clone())
         .unwrap_or_default();
 
+    if host_fingerprint.is_empty() {return Err("服务器没有提供主机指纹".into());}
+    let secret = if request.policy.use_saved {
+        state.stored_value(request,&host_fingerprint)?
+    } else if request.auth=="key" {
+        Zeroizing::new(request.key_passphrase.clone())
+    } else {
+        Zeroizing::new(request.password.clone())
+    };
     let auth_result = if request.auth == "key" {
         if request.key_path.trim().is_empty() {
             return Err("请选择私钥文件".to_string());
         }
-        let passphrase = if request.key_passphrase.is_empty() {
-            None
-        } else {
-            Some(request.key_passphrase.as_str())
-        };
-        let key = load_secret_key(request.key_path.trim(), passphrase)
+        let key_path=request.key_path.trim().to_owned();
+        let passphrase=(!secret.is_empty()).then(||secret.clone());
+        let key = tokio::task::spawn_blocking(move ||{
+            load_secret_key(&key_path,passphrase.as_ref().map(|s|s.as_str()))
+        }).await.map_err(|_|"读取私钥任务中断")?
             .map_err(|e| format!("读取私钥失败：{e}"))?;
         let hash_alg = if key.algorithm().is_rsa() {
             handle
@@ -1074,11 +1125,11 @@ pub(crate) async fn establish(
             .await
             .map_err(|e| format!("认证失败：{e}"))?
     } else {
-        if request.password.is_empty() {
+        if secret.is_empty() {
             return Err("请输入密码".to_string());
         }
         handle
-            .authenticate_password(user.clone(), request.password.clone())
+            .authenticate_password(user.clone(), secret.to_string())
             .await
             .map_err(|e| format!("认证失败：{e}"))?
     };
@@ -1104,18 +1155,16 @@ pub(crate) async fn establish(
         .map_err(|e| format!("读取远端主目录失败：{e}"))?;
 
     let host_key_new = expected.is_none();
-    if host_key_new && !host_fingerprint.is_empty() {
-        if let Ok(mut known) = state.known_hosts.lock() {
-            known.insert(key_id, host_fingerprint.clone());
-            let snapshot = known.clone();
-            drop(known);
-            let _ = state.persist_known_hosts(&snapshot);
-        }
-    }
-
+    state.verify_pin(&key_id,&host_fingerprint)?;
+    let credential_warning=if request.policy.remember && !request.policy.use_saved && !secret.is_empty() {
+        state.replace_credential(request,Some((&host_fingerprint,&secret))).err()
+    } else {None};
     let session_id = uuid::Uuid::new_v4().to_string();
     let conn = Arc::new(SshConn {
-        inner: tokio::sync::Mutex::new(SshInner {
+        writes: Default::default(),
+        shells:Default::default(),
+        x11,
+        inner: tokio::sync::RwLock::new(SshInner {
             handle,
             sftp,
             home: home.clone(),
@@ -1128,6 +1177,7 @@ pub(crate) async fn establish(
         .insert(session_id.clone(), conn);
 
     Ok(SshConnectResult {
+        credential_warning,
         session_id,
         home,
         host_fingerprint,
@@ -1136,7 +1186,8 @@ pub(crate) async fn establish(
 }
 
 #[tauri::command]
-pub async fn ssh_disconnect(state: State<'_, SshState>, session_id: String) -> Result<(), String> {
+pub async fn ssh_disconnect(state: State<'_, SshState>, streams:State<'_,crate::term_flow::Streams>, session_id: String) -> Result<(), String> {
+    streams.clear(&session_id,None);
     disconnect_session(&state, &session_id).await;
     Ok(())
 }
@@ -1151,9 +1202,13 @@ pub(crate) async fn disconnect_session(state: &SshState, session_id: &str) {
         Err(_) => None,
     };
     if let Some(conn) = conn {
-        let inner = conn.inner.lock().await;
-        let _ = inner.sftp.close().await;
-        let _ = inner.handle.disconnect(russh::Disconnect::ByApplication, "", "").await;
+        conn.shells.stop_all();
+        conn.x11.closed.notify_one();
+        let _ = tokio::time::timeout(Duration::from_secs(4),async {
+            let inner = conn.inner.read().await;
+            let _ = inner.sftp.close().await;
+            let _ = inner.handle.disconnect(russh::Disconnect::ByApplication, "", "").await;
+        }).await;
     }
 }
 
@@ -1164,7 +1219,7 @@ pub async fn ssh_list_dir(
     path: String,
 ) -> Result<Vec<RemoteEntry>, String> {
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let inner = conn.inner.read().await;
     let target = remote_abs(&path, &inner.home);
     op_timeout(async {
         let entries = inner
@@ -1201,46 +1256,9 @@ pub async fn ssh_read_file(
     path: String,
 ) -> Result<RemoteDoc, String> {
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let inner = conn.inner.read().await;
     let target = remote_abs(&path, &inner.home);
-    op_timeout(async {
-        let meta = inner
-            .sftp
-            .metadata(target.as_str())
-            .await
-            .map_err(|e| format!("读取属性失败：{e}"))?;
-        if meta.is_dir() {
-            return Err("目标是一个目录".to_string());
-        }
-        let size = meta.len();
-        if size > MAX_READ_BYTES {
-            return Err(format!(
-                "文件过大（{} MiB），请下载后在本地打开",
-                size / 1024 / 1024
-            ));
-        }
-        let file = inner
-            .sftp
-            .open(target.as_str())
-            .await
-            .map_err(|e| format!("打开文件失败：{e}"))?;
-        let mut buf = Vec::with_capacity(size as usize);
-        file.take(MAX_READ_BYTES + 1)
-            .read_to_end(&mut buf)
-            .await
-            .map_err(|e| format!("读取文件失败：{e}"))?;
-        if buf.len() as u64 > MAX_READ_BYTES {
-            return Err("文件过大，请下载后在本地打开".to_string());
-        }
-        let content = String::from_utf8(buf)
-            .map_err(|_| "不是 UTF-8 文本文件，暂不支持在线编辑".to_string())?;
-        Ok(RemoteDoc {
-            content,
-            mtime: meta_mtime(&meta),
-            size,
-        })
-    })
-    .await
+    transfer::read(&inner.sftp, &target).await
 }
 
 #[tauri::command]
@@ -1251,50 +1269,23 @@ pub async fn ssh_write_file(
     content: String,
     base_mtime: Option<u64>,
     base_size: Option<u64>,
+    revision: Option<String>,
     force: bool,
 ) -> Result<RemoteWriteResult, String> {
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let _guard = conn.writes.lock().await;
+    let inner = conn.inner.read().await;
     let target = remote_abs(&path, &inner.home);
-    op_timeout(async {
-        if !force {
-            if let (Some(bm), Some(bs)) = (base_mtime, base_size) {
-                if let Ok(meta) = inner.sftp.metadata(target.as_str()).await {
-                    let mtime = meta_mtime(&meta);
-                    let size = meta.len();
-                    if mtime != bm || size != bs {
-                        return Ok(RemoteWriteResult {
-                            conflict: true,
-                            mtime,
-                            size,
-                        });
-                    }
-                }
-            }
-        }
-        let mut file = inner
-            .sftp
-            .create(target.as_str())
-            .await
-            .map_err(|e| format!("写入远端文件失败：{e}"))?;
-        file.write_all(content.as_bytes())
-            .await
-            .map_err(|e| format!("写入远端文件失败：{e}"))?;
-        file.flush().await.map_err(|e| format!("刷写远端文件失败：{e}"))?;
-        let _ = file.sync_all().await;
-        file.close().await.map_err(|e| format!("关闭远端文件失败：{e}"))?;
-        let meta = inner
-            .sftp
-            .metadata(target.as_str())
-            .await
-            .map_err(|e| format!("回读远端属性失败：{e}"))?;
-        Ok(RemoteWriteResult {
-            conflict: false,
-            mtime: meta_mtime(&meta),
-            size: meta.len(),
-        })
-    })
-    .await
+    let base = if force {
+        transfer::Base::default()
+    } else {
+        transfer::Base {mtime: base_mtime, size: base_size, revision}
+    };
+    let mut saved = transfer::replace(&inner.sftp, &target, content.as_bytes(), content.len() as u64, base).await?;
+    if !saved.conflict {
+        saved.revision = Some(transfer::hash(content.as_bytes()));
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -1305,7 +1296,7 @@ pub async fn ssh_download(
     local_dir: String,
 ) -> Result<String, String> {
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let inner = conn.inner.read().await;
     let remote = remote_abs(&remote_path, &inner.home);
     let base = PathBuf::from(local_dir.trim());
     if base.as_os_str().is_empty() {
@@ -1379,18 +1370,27 @@ async fn download_file(sftp: &SftpSession, remote: &str, local: &Path) -> Result
         .open(remote)
         .await
         .map_err(|e| format!("打开远端文件失败：{e}"))?;
-    let mut target = tokio::fs::File::create(local)
-        .await
-        .map_err(|e| format!("创建本地文件失败：{e}"))?;
-    tokio::io::copy(&mut source, &mut target)
-        .await
-        .map_err(|e| format!("下载失败：{e}"))?;
-    target
-        .flush()
-        .await
-        .map_err(|e| format!("写入本地文件失败：{e}"))?;
-    let _ = target.sync_all().await;
-    Ok(())
+    // A failed or interrupted transfer must never truncate an existing download.
+    let temp = local.with_file_name(format!(".dw-download-{}.tmp", uuid::Uuid::new_v4().simple()));
+    struct Staging(PathBuf);
+    impl Drop for Staging {
+        fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+    }
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut target = options.open(&temp).await.map_err(|e| format!("创建本地临时文件失败：{e}"))?;
+    let stage = Staging(temp);
+    let expected = sftp.metadata(remote).await.map_err(|e| format!("读取远端属性失败：{e}"))?;
+    let written = tokio::io::copy(&mut source, &mut target).await.map_err(|e| format!("下载失败：{e}"))?;
+    if expected.size.is_some_and(|v| v != written) {
+        return Err("远端长度已变化，请重新下载".into());
+    }
+    target.flush().await.map_err(|e| format!("写入本地文件失败：{e}"))?;
+    target.sync_all().await.map_err(|e| format!("同步本地文件失败：{e}"))?;
+    drop(target);
+    tokio::fs::rename(&stage.0, local).await.map_err(|e| format!("替换本地文件失败：{e}"))
 }
 
 #[tauri::command]
@@ -1401,7 +1401,7 @@ pub async fn ssh_upload(
     remote_path: String,
 ) -> Result<String, String> {
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let inner = conn.inner.read().await;
     let local = PathBuf::from(local_path.trim());
     let meta = tokio::fs::metadata(&local)
         .await
@@ -1419,24 +1419,11 @@ pub async fn ssh_upload(
             target = remote_join(&target, &safe_component(&name));
         }
     }
-    op_timeout(async {
-        let mut source = tokio::fs::File::open(&local)
-            .await
-            .map_err(|e| format!("打开本地文件失败：{e}"))?;
-        let mut dest = inner
-            .sftp
-            .create(target.as_str())
-            .await
-            .map_err(|e| format!("创建远端文件失败：{e}"))?;
-        tokio::io::copy(&mut source, &mut dest)
-            .await
-            .map_err(|e| format!("上传失败：{e}"))?;
-        dest.flush().await.map_err(|e| format!("刷写远端文件失败：{e}"))?;
-        let _ = dest.sync_all().await;
-        dest.close().await.map_err(|e| format!("关闭远端文件失败：{e}"))?;
-        Ok(target)
-    })
-    .await
+    let file = tokio::fs::File::open(&local).await.map_err(|e| format!("打开本地文件失败：{e}"))?;
+    let _guard = conn.writes.lock().await;
+    let saved = transfer::replace(&inner.sftp, &target, file, meta.len(), Default::default()).await?;
+    if saved.conflict { return Err("远端目标已变化，请重试".into()); }
+    Ok(target)
 }
 
 /// 按字节上传（拖拽 / 粘贴文件用）：SFTP 模式下没有本地路径，前端把文件读成 base64 传入。
@@ -1451,11 +1438,8 @@ pub async fn ssh_upload_bytes(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|e| format!("上传数据无效：{e}"))?;
-    if bytes.len() > 64 * 1024 * 1024 {
-        return Err("单个上传文件超过 64MB 上限".to_string());
-    }
     let conn = conn_for(&state, &session_id).await?;
-    let inner = conn.inner.lock().await;
+    let inner = conn.inner.read().await;
     let mut target = remote_abs(&remote_path, &inner.home);
     if let Ok(remote_meta) = inner.sftp.metadata(target.as_str()).await {
         if remote_meta.is_dir() {
@@ -1467,21 +1451,10 @@ pub async fn ssh_upload_bytes(
             target = remote_join(&target, &name);
         }
     }
-    op_timeout(async {
-        let mut dest = inner
-            .sftp
-            .create(target.as_str())
-            .await
-            .map_err(|e| format!("创建远端文件失败：{e}"))?;
-        dest.write_all(&bytes)
-            .await
-            .map_err(|e| format!("上传失败：{e}"))?;
-        dest.flush().await.map_err(|e| format!("刷写远端文件失败：{e}"))?;
-        let _ = dest.sync_all().await;
-        dest.close().await.map_err(|e| format!("关闭远端文件失败：{e}"))?;
-        Ok(target)
-    })
-    .await
+    let _guard = conn.writes.lock().await;
+    let saved = transfer::replace(&inner.sftp, &target, bytes.as_slice(), bytes.len() as u64, Default::default()).await?;
+    if saved.conflict { return Err("远端目标已变化，请重试".into()); }
+    Ok(target)
 }
 
 #[cfg(test)]
@@ -1502,15 +1475,17 @@ mod tests {
         assert_eq!(remote_abs("a.md", "/home/u"), "/home/u/a.md");
     }
 
+    #[cfg(windows)]
     #[test]
     fn secrets_are_sealed_and_roundtrip() {
         let sealed = seal_secret("p@ss wörd").unwrap();
         assert!(!sealed.contains("p@ss"));
         assert_eq!(unseal_secret(&sealed).unwrap(), "p@ss wörd");
-        assert!(secret_key_checked(" ").is_err());
+        assert!(unseal_secret("plain:YQ==").is_err());
         assert!(unseal_secret("unknown:abc").is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     fn secret_store_persists_sealed_values() {
         let dir = std::env::temp_dir().join(format!(
@@ -1550,15 +1525,14 @@ mod tests {
     }
 
     #[test]
-    fn host_key_change_is_blocked_even_with_accept_unknown() {
+    fn first_use_requires_the_displayed_key_and_reconnect_requires_the_pin() {
         let known = Some("SHA256:aaaa");
-        assert!(host_key_trusted(known, "SHA256:aaaa", false));
-        // 指纹已记录但变了：即使请求里 acceptUnknownHostKey=true 也必须拒绝。
-        assert!(!host_key_trusted(known, "SHA256:bbbb", true));
-        assert!(!host_key_trusted(known, "SHA256:bbbb", false));
-        // 首次连接（无记录）：只有显式接受未知主机时才通过。
-        assert!(host_key_trusted(None, "SHA256:cccc", true));
-        assert!(!host_key_trusted(None, "SHA256:cccc", false));
+        assert!(host_key_trusted(known, "SHA256:aaaa", None));
+        assert!(!host_key_trusted(known, "SHA256:bbbb", Some("SHA256:bbbb")));
+        assert!(!host_key_trusted(None, "SHA256:bbbb", known));
+        assert!(host_key_trusted(None, "SHA256:aaaa", known));
+        assert!(!host_key_trusted(None, "SHA256:aaaa", None));
+        assert!(!host_key_trusted(None, "", Some("")));
     }
 
     #[test]
@@ -1614,6 +1588,7 @@ mod tests {
             user: "u".to_string(),
             auth: "key".to_string(),
             key_path: "C:/k".to_string(),
+            x11:false,sftp_only:false,open_shell:true,
         };
         let text = serde_json::to_string(&profile).expect("serialize");
         assert!(text.contains("\"keyPath\""));
@@ -1631,9 +1606,9 @@ mod tests {
         }
         let handler = ClientHandler {
             expected: None,
-            accept_unknown: true,
+            approved: Some(std::env::var("DIGWRITER_SSH_TEST_FINGERPRINT").expect("设置测试主机指纹")),
             seen: Arc::new(Mutex::new(None)),
-            x11_port: X11_LOCAL_PORT,
+            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(X11_LOCAL_PORT),..Default::default()}),
         };
         let mut config = client::Config::default();
         config.inactivity_timeout = Some(Duration::from_secs(60));
@@ -1809,6 +1784,7 @@ mod tests {
             russh::keys::Algorithm::Ed25519,
         )
         .expect("生成测试主机密钥失败");
+        let fingerprint=host_key.public_key().fingerprint(HashAlg::Sha256).to_string();
         let server_config = Arc::new(russh::server::Config {
             keys: vec![host_key],
             auth_rejection_time: Duration::from_secs(0),
@@ -1826,9 +1802,9 @@ mod tests {
 
         let client_handler = ClientHandler {
             expected: None,
-            accept_unknown: true,
+            approved: Some(fingerprint),
             seen: Arc::new(Mutex::new(None)),
-            x11_port: x_port,
+            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(x_port),..Default::default()}),
         };
         let mut config = client::Config::default();
         config.inactivity_timeout = Some(Duration::from_secs(30));
@@ -1909,9 +1885,9 @@ mod tests {
 
         let handler = ClientHandler {
             expected: None,
-            accept_unknown: true,
+            approved: Some(std::env::var("DIGWRITER_X11_E2E_FINGERPRINT").expect("设置测试主机指纹")),
             seen: Arc::new(Mutex::new(None)),
-            x11_port: X11_LOCAL_PORT,
+            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(X11_LOCAL_PORT),..Default::default()}),
         };
         let mut config = client::Config::default();
         config.inactivity_timeout = Some(Duration::from_secs(60));

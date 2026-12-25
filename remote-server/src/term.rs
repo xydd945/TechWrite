@@ -404,12 +404,16 @@ fn term_io_loop(
     output: Output,
 ) {
     let mut buffer = [0u8; 16 * 1024];
+    #[cfg(windows)]
+    let mut pacer = remote_proto::ConsolePacer::default();
     loop {
         match reader.read(&mut buffer) {
             Ok(0) => break,
             Ok(read) => {
                 let notification = Notification::term_data(&term_id, b64_encode(&buffer[..read]));
                 output.send(&notification);
+                #[cfg(windows)]
+                pacer.after_read(read);
             }
             Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(err) => {
@@ -442,7 +446,7 @@ mod tests {
     use crate::wire::{OutMsg, Output};
 
     fn test_output() -> (Output, mpsc::Receiver<OutMsg>) {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(32);
         (Output::new(tx), rx)
     }
 
@@ -472,10 +476,7 @@ mod tests {
                 spec.program
             );
         }
-        assert!(
-            !spec.program.trim().is_empty(),
-            "默认 shell 程序名不应为空"
-        );
+        assert!(!spec.program.trim().is_empty(), "默认 shell 程序名不应为空");
     }
 
     #[test]

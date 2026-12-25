@@ -2442,7 +2442,7 @@
     return -1;
   }
   function tabIcon(kind, tab) {
-    if (tab && tab.remote) return 'SSH';
+    if (tab && tab.remote) return tab.remote.offline ? '已断开' : 'SSH';
     if (kind === 'pdf') return 'PDF';
     if (kind === 'image') return 'IMG';
     if (kind === 'binary') return 'BIN';
@@ -3011,24 +3011,20 @@
   }
   async function openRemoteDoc(info) {
     if (!info || !info.sessionId || !info.remotePath) return;
-    var fullPath = 'remote://' + info.sessionId + info.remotePath;
-    var existing = findTab(fullPath);
+    // Keep a tab's virtual key stable across reconnects. Its live transport
+    // identifier is held separately, including by pending saves and editors.
+    const existing=tabs.find(t=>t.remote?.sessionId===info.sessionId && t.remote.path===info.remotePath);
     if (existing) {
-      existing.remote = {
-        sessionId: info.sessionId,
-        path: info.remotePath,
-        mode: info.mode || (existing.remote && existing.remote.mode) || 'agent',
-        mtime: info.mtime,
-        size: info.size,
-        label: info.label
-      };
-      if (!existing.dirty) {
-        existing.md = info.content;
-        existing.savedMd = info.content;
+      if (existing.path!==current.path && !existing.dirty && !existing.pendingSave) {
+        Object.assign(existing.remote,{mode:info.mode||existing.remote.mode,mtime:info.mtime,size:info.size,
+          revision:info.revision, bom:info.bom, eol:info.eol,
+          label:info.label,offline:false,reconnected:false});
+        existing.md=existing.savedMd=info.content;
       }
-      await activateTab(fullPath);
+      await activateTab(existing.path);
       return;
     }
+    const fullPath = 'remote://' + info.sessionId + info.remotePath;
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     captureCurrent();
     if (current.path && !current.temp && !current.remote) saveAnnotations();
@@ -3045,6 +3041,7 @@
         sessionId: info.sessionId,
         path: info.remotePath,
         mode: info.mode || 'agent',
+        revision:info.revision, bom:info.bom, eol:info.eol,
         mtime: info.mtime,
         size: info.size,
         label: info.label
@@ -3052,6 +3049,20 @@
     };
     tabs.push(tab);
     await showTab(tab);
+  }
+
+  function remoteOffline(sessionId) {
+    for(const tab of tabs) if(tab.remote?.sessionId===sessionId)tab.remote.offline=true;
+    if(current.remote?.sessionId===sessionId)current.remote.offline=true;
+    renderTabs();
+  }
+
+  function restoreRemoteSession(oldId,sessionId,mode) {
+    for(const tab of [...tabs,current]){
+      if(tab.remote?.sessionId!==oldId)continue;
+      Object.assign(tab.remote,{sessionId,mode,offline:false,reconnected:true});
+    }
+    renderTabs();
   }
 
   async function closeRemoteSession(sessionId) {
@@ -3983,7 +3994,7 @@
           if (!SF.remote || !SF.remote.saveDoc) throw new Error('远端保存模块未就绪');
           setStatus('保存到远端…', false);
           // Ctrl+S and leaving a tab must still check the remote revision.
-          var remoteSaved = await SF.remote.saveDoc(owner.remote, md, { force: false });
+          var remoteSaved = await SF.remote.saveDoc(owner.remote, md, { force: false, previous: owner.savedMd });
           if (remoteSaved && remoteSaved.cancelled) {
             if (current === owner) setStatus('未保存：远端已变化', true);
             return false;
@@ -17942,6 +17953,7 @@
     setRightView: function (name) { setRightView(name); },
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,
+    remoteOffline, restoreRemoteSession,
     hideRightbar: function () { applyRightbar(true); },
     /* 标题栏的「收起次级侧栏」图标已撤：菜单「布局 → 显示 / 隐藏次级侧栏」走这里 */
     toggleRightbar: function () { applyRightbar(!rightHidden); },

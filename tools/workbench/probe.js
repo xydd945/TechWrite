@@ -1141,6 +1141,291 @@
     await wait(()=>state().projection.size===84,'restored');
     check(state().network.byId.has(original.search('SIM_0071')[0].id),'restored identity');
   }
+  async function terminal() {
+    const t=SF.terminal;
+    const data=out.terminal={rpcs:0, calls:0};
+    const line=(term,k)=>term.buffer.active.getLine(k)?.translateToString(true)||'';
+    const tail=(term,needle,limit=10)=>{
+      const n=term.buffer.active.length;
+      for(let i=n-1;i>=Math.max(0,n-limit-term.rows);i--)if(line(term,i).includes(needle))return true;
+      return false;
+    };
+    const until=async(e,needle,limit=12000)=>{
+      if(tail(e,needle))return;
+      await new Promise((resolve,reject)=>{
+        const fail=setTimeout(()=>{on.dispose();reject(Error('missing '+needle));},limit);
+        const on=e.onWriteParsed(()=>{if(tail(e,needle)){clearTimeout(fail);on.dispose();resolve();}});
+      });
+    };
+    const invoke=SF.api.localTermWrite;
+    SF.api.localTermWrite=(...args)=>{data.rpcs++;return invoke(...args);};
+    let a,b;
+    try {
+      a=await time('pty.first',async()=>{
+        const entry=await t.openLocal('cmd');
+        if(!entry?.term)throw Error('cmd');
+        await until(entry.term,'>');
+        return entry;
+      });
+      const term=a.term, write=term.write.bind(term);
+      term.write=(d,cb)=>{data.calls++;return write(d,cb);};
+      data.size=[term.cols,term.rows];
+      term.input('node Lab.cjs\r');
+      await until(term,'ATLAS-PTY-READY');
+      await checkpoint('cmd');
+      async function ping(i){
+        const id='P'+i;
+        await time('pty.echo',async()=>{term.input(id+'\r');await until(term,'OK-'+id);});
+        await next();
+      }
+      for(let i=100;i<125;i++)await ping(i);
+      await frames('pty.burst',async()=>time('pty.parse',async()=>{
+        term.input('BURST\r');
+        await until(term,'ATLAS-PTY-END',75000);
+      }));
+      data.bytes=a.bytes;
+      data.length=term.buffer.active.length;
+      const lines=[];
+      for(let k=0;k<data.length;k++){
+        const match=line(term,k).match(/^(\d{5})/);
+        if(match)lines.push(+match[1]);
+      }
+      data.retained=lines.length;
+      data.ordered=lines.length>500&&lines.at(-1)===29999&&lines.every((v,i)=>!i||v===lines[i-1]+1);
+      await checkpoint('output');
+      for(let i=125;i<135;i++)await ping(i);
+      b=await time('pty.second',async()=>{
+        const item=await t.openLocal('cmd');await until(item.term,'>');return item;
+      });
+      await frames('pty.tabs',async()=>{
+        for(let i=0;i<16;i++){
+          const target=i%2?b:a;
+          await time('pty.tab',async()=>{
+            $('.terminal-tab[data-uid="'+target.uid+'"]').click();await paint();
+            if(t.activeTerm()!==target)throw Error('tab selection');
+          });
+        }
+      });
+      term.input('STOP\r');await until(term,'ATLAS-PTY-FIN');
+      b.term.input('exit 4\r');
+      await wait(()=>b.exited,'exit code');
+      if(!tail(b.term,'退出码 4'))await until(b.term,'退出码 4');
+    } finally { t.closeAll();await wait(()=>!t.count(),'closed'); }
+    if(!data.ordered)throw Error('out of order lines');
+  }
+  async function termSplit() {
+    const t=SF.terminal;
+    const check=(v,label)=>{if(!v)throw Error(label);(out.passed ||= []).push(label);};
+    const tail=(entry,needle)=>{
+      const buf=entry.term.buffer.active;
+      for(let i=buf.length-1;i>=Math.max(0,buf.length-30);i--)
+        if(buf.getLine(i)?.translateToString(true).includes(needle))return true;
+      return false;
+    };
+    try{
+      const a=await t.openLocal('cmd');
+      await wait(()=>tail(a,'>'),'first shell');
+      a.term.input('node Lab.cjs\r');await wait(()=>tail(a,'ATLAS-PTY-READY'),'fixture');
+      await t.toggleSplit();
+      const b=t.activeTerm();
+      await wait(()=>tail(b,'>'),'second shell');
+      await sleep(300);
+      check(a!==b && t.count()===2 && $$('.terminal-instance.active').length===2,'two live terminals');
+      check(t.splitPanes()[0]===a.uid && t.splitPanes()[1]===b.uid,'paired');
+      const left=a.el.getBoundingClientRect(),right=b.el.getBoundingClientRect();
+      check(left.width>60 && right.width>60 && (left.right<right.left || left.bottom<right.top),'separated');
+      b.term.input('node Lab.cjs\r');await wait(()=>tail(b,'ATLAS-PTY-READY'),'fixture b');
+      const w=a.el.clientWidth,h=a.el.clientHeight;
+      $('#term-divider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
+      await sleep(150);
+      check(a.el.clientWidth<w || a.el.clientHeight<h,'keyboard resize');
+      $('#term-divider').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+      await sleep(150);
+      check(a.el.clientWidth===w && a.el.clientHeight===h,'reset size');
+      a.el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+      check(t.activeTerm()===a && t.splitPanes()[0]===a.uid,'focus stable');
+      for (const c of 'P73548\r') a.term.input(c);
+      for (const c of 'P4187\r') b.term.input(c);
+      await wait(()=>tail(a,'OK-P73548')&&tail(b,'OK-P4187'),'ordered on both');
+      check(!tail(a,'OK-P4187') && !tail(b,'OK-P73548'),'isolated');
+      const c=await t.openLocal('cmd');
+      check(t.splitPanes()[0]===c.uid && t.splitPanes()[1]===b.uid,'replace focused pane');
+      $('.tt-close[data-close="'+c.uid+'"]').click();
+      await wait(()=>t.count()===2 && !t.splitPanes().length,'after close');
+      check(t.activeTerm()===b && !a.el.classList.contains('active'),'focus partner');
+      $('.terminal-tab[data-uid="'+a.uid+'"]').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));
+      await paint();
+      check(t.splitPanes()[0]===b.uid && t.splitPanes()[1]===a.uid,'shift selects second');
+      check(tail(a,'OK-P73548'),'scrollback retained');
+      const baseline=a.bytes;
+      a.term.input('BURST\r');
+      await wait(()=>a.bytes>baseline+30000,'burst started');
+      await time('pty.independent',async()=>{b.term.input('P99101\r');await wait(()=>tail(b,'OK-P99101'),'independent');});
+      $('.tt-close[data-close="'+a.uid+'"]').click();await paint();
+      check(t.count()===1 && t.activeTerm()===b && a.disposed,'close during burst');
+      b.term.input('P9900\r');
+      await wait(()=>tail(b,'OK-P9900'),'remaining echo');
+      b.term.input('STOP\r');
+      await wait(()=>tail(b,'ATLAS-PTY-FIN'),'done');
+    }finally{t.closeAll();}
+  }
+  async function ssh() {
+    const lab=await measure('lab-status'), t=SF.terminal, remote=SF.remote;
+    const check=(v,label)=>{if(!v)throw Error(label);(out.passed ||= []).push(label);};
+    const has=(entry,needle)=>{
+      const buf=entry.term.buffer.active;
+      for(let i=buf.length-1;i>=Math.max(0,buf.length-60);i--) if(buf.getLine(i)?.translateToString(true).includes(needle))return true;
+      return false;
+    };
+    SF.dock.openPanel('remote');await paint();
+    const profile={name:'Atlas Lab',host:'127.0.0.1',port:lab.port,user:'atlas',auth:'password',keyPath:'',sftpOnly:false,x11:false,openShell:true};
+    const saved=await SF.api.sshProfileSave(profile);
+    await remote.refresh();
+    try{
+      await remote.connectProfile(saved);
+      check(!$('#remote-auth-dialog').classList.contains('hidden'),'prompt');
+      check(!$('#remote-auth-remember').checked,'opt-in');
+      $('#remote-auth-pass').value='simulated';
+      $('#remote-auth-remember').checked=true;
+      await time('ssh.host',async()=>{
+        $('#remote-auth-ok').click();
+        await wait(()=>!$('#remote-trust').classList.contains('hidden'),'host key',5000);
+      });
+      check(!$('#remote-auth-pass').value,'prompt cleared');
+      check($('#remote-trust-fp').textContent===lab.fingerprint,'displayed fingerprint');
+      check(!(await measure('lab-status')).logins,'no credentials before approval');
+      await time('ssh.ready',async()=>{
+        $('#remote-trust-ok').click();
+        await wait(()=>remote.sessionInfo().connected&&t.activeTerm()?.term && has(t.activeTerm(),'ATLAS-READY'),'connected and shell',17000);
+      });
+      const first=remote.currentSessionId(), entry=t.activeTerm();
+      check(first && remote.currentMode()==='sftp','single-session fallback');
+      check((await measure('lab-status')).logins===1,'no second password attempt');
+      check((await SF.api.sshCredentialStatus({...profile,profileId:saved.id})).ready,'protected credentials');
+      check(!SF.api.sshSecretGet,'no credential getter');
+      await wait(()=>$('.remote-row'),'directory');
+      await checkpoint('remote-open');
+      await capture('remote');
+      const until=async(entry,needle)=>{
+        if(has(entry,needle))return;
+        await new Promise((resolve,reject)=>{
+          const fail=setTimeout(()=>{sub.dispose();reject(Error('echo timed out'));},4000);
+          const sub=entry.term.onWriteParsed(()=>{if(has(entry,needle)){clearTimeout(fail);sub.dispose();resolve();}});
+        });
+      };
+      for(let i=0;i<30;i++){
+        const tag='测试回显 '+(1000+i);
+        await time('ssh.echo',async()=>{entry.term.input(tag+'\r\n');await until(entry,tag);});
+        await next();
+      }
+      $('.remote-row').click();
+      await wait(()=>SF.bench.current.remote?.sessionId===first,'doc');
+      await SF.bench.setView('split');await paint();
+      const area=$('#source'),original=area.value,doc=SF.bench.current;
+      check(original.includes('ADC 与时钟约束'),'sftp read chinese');
+      await measure('lab-drop');
+      await wait(()=>entry.suspended && doc.remote.offline,'disconnect reported',5000);
+      check(t.count()===1 && has(entry,'测试回显 1029'),'scrollback after disconnect');
+      area.value=original+'\nTEST_REVISION';
+      area.dispatchEvent(new InputEvent('input',{bubbles:true}));
+      check(doc.md.endsWith('TEST_REVISION'),'edit offline');
+      await time('ssh.recover',async()=>{
+        $('#remote-reconnect').click();
+        await wait(()=>remote.sessionInfo().connected && !entry.suspended && entry.termId && doc.remote.sessionId!==first,'restore',7000);
+      });
+      check(doc===SF.bench.current && area.value.endsWith('TEST_REVISION') && t.count()===1,'document stable');
+      const after=remote.currentSessionId();
+      check(after!==first && entry.sessionId===after && !doc.remote.offline,'rebound');
+      entry.term.input('AFTER_RESTORE\r\n');await until(entry,'AFTER_RESTORE');
+      await time('ssh.save',()=>SF.bench.saveNow(true));
+      check((await measure('lab-status')).saved,'saved revision');
+      const content=await SF.api.sshReadFile(after,'/lab/Atlas.md');
+      check(content.content===area.value,'readback');
+      check(!(JSON.stringify(remote.sshHistory())+JSON.stringify(localStorage)).includes('simulated'),'no secret in history');
+      check(content.revision===doc.remote.revision && content.revision?.length===64,'revision propagated');
+      const checked=()=>SF.api.sshWriteFile(after,'/lab/Atlas.md','never visible',content.mtime,content.size,false,content.revision);
+      for(const fault of ['write','rename']){
+        await measure('lab-fail-'+fault);
+        const outcome=await checked().then(()=>'',e=>String(e));
+        check(outcome.includes(fault==='rename'?'恢复原件':'失败'),'reject '+fault);
+        const afterFault=await SF.api.sshReadFile(after,'/lab/Atlas.md');
+        check(afterFault.content===content.content && (await measure('lab-status')).files===1,'rollback '+fault);
+      }
+      await measure('lab-change');
+      const conflict=await checked();
+      check(conflict.conflict && conflict.size===content.size && conflict.mtime===content.mtime,'same length conflict within second');
+      check((await SF.api.sshReadFile(after,'/lab/Atlas.md')).content.startsWith('!'),'peer version intact');
+      const peer=await SF.api.sshProfileSave({...profile,name:'Board review',sftpOnly:true,openShell:false});
+      check(peer.id!==saved.id && peer.sftpOnly===true && !peer.openShell,'profile preferences');
+      await remote.connectProfile(peer);
+      check(!$('#remote-auth-dialog').classList.contains('hidden'),'no secret reuse between profiles');
+      $('#remote-auth-pass').value='discarded';$('#remote-auth-cancel').click();
+      check(!$('#remote-auth-pass').value,'cancel clears prompt');
+      await remote.connectProfile(peer);
+      $('#remote-auth-pass').value='simulated';$('#remote-auth-ok').click();
+      await wait(()=>remote.listSessions().length===2 && remote.currentSessionId()!==after && $('.remote-row'),'second session',5000);
+      const other=remote.currentSessionId();
+      check(t.count()===1 && !$('#remote-auto').checked,'second profile did not auto-open or inherit retry');
+      remote.selectSession(after);
+      check(remote.currentSessionId()===after && remote.sessionInfo(other).connected,'switch session');
+      $('#remote-auto').click();
+      check($('#remote-auto').checked,'recovery opt-in');
+      await time('ssh.auto',async()=>{
+        await measure('lab-drop');
+        await wait(()=>!remote.sessionInfo(other).connected && !remote.sessionInfo(after).connected,'lost both');
+        await wait(()=>remote.sessionInfo().connected && !entry.suspended && !!entry.termId,'automatic recovery',7000);
+      });
+      const recovered=remote.currentSessionId();
+      check(recovered!==after && doc.remote.sessionId===recovered && !remote.sessionInfo(other).connected,'isolated recovery');
+      remote.selectSession(other);await remote.disconnect();
+      check(remote.currentSessionId()===recovered && t.count()===1 && remote.listSessions().length===1,'independent close');
+      await measure('lab-large');
+      const big=await time('ssh.read9',()=>SF.api.sshReadFile(recovered,'/lab/Atlas.md'));
+      check(big?.content?.length===9*1024*1024,'large file read');
+      const request={...profile,profileId:saved.id};
+      await SF.api.sshForgetCredential(request);
+      check(!(await SF.api.sshCredentialStatus(request)).ready,'forgotten');
+      await remote.disconnect();
+      out.finalRemote={connected:remote.sessionInfo().connected,terms:t.count(),rebound:entry.sessionId===recovered,exited:entry.exited,openDoc:!!SF.bench.current.remote,stillDirty:doc.md!==doc.savedMd};
+      check(!remote.sessionInfo().connected && !t.count(),'close');
+      await checkpoint('remote-complete');
+    } finally { await measure('lab-stop');t.closeAll(); }
+  }
+  async function termsoak(){
+    const t=SF.terminal,entries=[];
+    const tail=(entry,needle)=>{
+      const buf=entry.term.buffer.active;
+      for(let i=buf.length-1;i>=Math.max(0,buf.length-10);i--)
+        if(buf.getLine(i)?.translateToString(true).trim()===needle)return true;
+      return false;
+    };
+    const snapshot=()=>({live:t.count(),contexts:entries.filter(e=>e.webgl).length,
+      hidden:entries.filter(e=>e.webgl&&!e.el.classList.contains('active')).length,
+      canvases:$$('.terminal-instance canvas').length});
+    out.residency=[];
+    try{
+      for(let i=0;i<12;i++){
+        const entry=await time('pty.create',()=>t.openLocal('cmd'));entries.push(entry);
+        entry.term.input('echo LOG_'+i+'\r');await wait(()=>tail(entry,'LOG_'+i),'echo '+i);
+      }
+      await sleep(280);
+      out.residency.push(snapshot());await checkpoint('12-shells');
+      await frames('pty.rotate',async()=>{
+        for(let i=0;i<40;i++){
+          const n=i%entries.length,e=entries[n];
+          await time('pty.revisit',async()=>{
+            $('.terminal-tab[data-uid="'+e.uid+'"]').click();await paint();
+            if(t.activeTerm()!==e || !tail(e,'LOG_'+n))throw Error('lost scrollback '+n);
+          });
+        }
+      });
+      await sleep(240);out.residency.push(snapshot());
+      await checkpoint('12-revisited');
+    }finally{t.closeAll();}
+    await paint();await measure('collect').catch(()=>{});await sleep(200);
+    out.residency.push(snapshot());await checkpoint('shells-closed');
+    if(entries.some(e=>e.term||e.el||e.webgl))throw Error('retained terminal');
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if(cfg.scenario==='restore') {
@@ -1168,6 +1453,10 @@
       case 'graphui': return graphUi();
       case 'graphdamage': return graphDamaged();
       case 'graphmodes': return graphModes();
+      case 'terminal': return terminal();
+      case 'termsplit': return termSplit();
+      case 'ssh': return ssh();
+      case 'termsoak': return termsoak();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

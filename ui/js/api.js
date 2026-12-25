@@ -111,9 +111,8 @@ window.SF.api = (function () {
     sshProfileList: function () { return invoke('ssh_profile_list'); },
     sshProfileSave: function (profile) { return invoke('ssh_profile_save', { profile: profile }); },
     sshProfileDelete: function (id) { return invoke('ssh_profile_delete', { id: id }); },
-    sshSecretSave: function (key, secret) { return invoke('ssh_secret_save', { key: key, secret: secret }); },
-    sshSecretGet: function (key) { return invoke('ssh_secret_get', { key: key }); },
-    sshSecretDelete: function (key) { return invoke('ssh_secret_delete', { key: key }); },
+    sshCredentialStatus: function (request) { return invoke('ssh_credential_status', { request: request }); },
+    sshForgetCredential: function (request) { return invoke('ssh_forget_credential', { request: request }); },
     sshConnect: function (request) { return invoke('ssh_connect', { request: request }); },
     sshDisconnect: function (sessionId) { return invoke('ssh_disconnect', { sessionId: sessionId }); },
     sshListDir: function (sessionId, path) {
@@ -122,10 +121,10 @@ window.SF.api = (function () {
     sshReadFile: function (sessionId, path) {
       return invoke('ssh_read_file', { sessionId: sessionId, path: path });
     },
-    sshWriteFile: function (sessionId, path, content, baseMtime, baseSize, force) {
+    sshWriteFile: function (sessionId, path, content, baseMtime, baseSize, force, revision) {
       return invoke('ssh_write_file', {
         sessionId: sessionId, path: path, content: content,
-        baseMtime: baseMtime, baseSize: baseSize, force: !!force
+        baseMtime: baseMtime, baseSize: baseSize, force: !!force, revision: revision || null
       });
     },
     sshDownload: function (sessionId, remotePath, localDir) {
@@ -181,9 +180,12 @@ window.SF.api = (function () {
       });
     },
     /* Remote-SSH 终端：data 均为 base64（term/open 由服务端分配 termId）。 */
-    remoteTermOpen: function (sessionId, cols, rows, shell) {
+    termOutputAck: function (sessionId, termId, offset) {
+      return invoke('term_output_ack', { sessionId: sessionId || '', termId: termId, offset: offset });
+    },
+    remoteTermOpen: function (sessionId, cols, rows, shell, direct) {
       return invoke('remote_term_open', {
-        sessionId: sessionId, cols: cols, rows: rows, shell: shell || null
+        sessionId: sessionId, cols: cols, rows: rows, shell: shell || null, direct: !!direct
       });
     },
     remoteTermWrite: function (sessionId, termId, data) {

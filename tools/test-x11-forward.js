@@ -86,7 +86,7 @@ test('ssh.rs：x11-req 应答按 CHANNEL_SUCCESS / CHANNEL_FAILURE 判定并带�
 test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机动态端口', function () {
   indexOfOrFail(sshRs, 'async fn server_channel_open_x11', '未实现 server_channel_open_x11');
   assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), 'xserver 缺少动态端口 local_port()');
-  assert.ok(/x11_port: crate::xserver::local_port\(\)/.test(sshRs),
+  assert.ok(/conn\.allow_display\(crate::xserver::local_port\(\)\)/.test(remoteRs),
     '生产路径必须用动态 local_port()（6000 被占用时会顺延）');
   assert.ok(/TcpStream::connect\(\("127\.0\.0\.1", x11_port\)\)/.test(sshRs), '未连接本机 X Server 端口');
   assert.ok(/channel\.into_stream\(\)/.test(sshRs), 'x11 通道未转成流');
@@ -102,7 +102,7 @@ test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功�
   assert.ok(block.indexOf('reply.accept()') < block.indexOf('.reject('), 'accept/reject 分支顺序异常');
   assert.ok(sshRs.includes('accept_x11_channel(channel, reply, x11_port, label)'),
     'server_channel_open_x11 未复用桥接');
-  assert.ok(sshRs.includes('accept_x11_channel(channel, reply, self.x11_port, label)'),
+  assert.ok(sshRs.match(/accept_x11_channel\(channel, reply, x11_port, label\)/g)?.length===2 && /expected\s*!=\s*connected_port/.test(sshRs),
     'forwarded-tcpip 通道未复用桥接');
 });
 
@@ -111,7 +111,7 @@ test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功�
  * ------------------------------------------------------------------------- */
 test('remote.rs：连接前确保内置 X Server（复用/启动），再决定 x11_forward 交给 bootstrap', function () {
   assert.ok(/fn ensure_x11_forward\(app: &AppHandle\)/.test(remoteRs), '缺少 ensure_x11_forward');
-  assert.ok(/let x11_forward = ensure_x11_forward\(&app\)/.test(remoteRs),
+  assert.ok(/let x11_forward = if request\.policy\.x11[\s\S]{0,200}ensure_x11_forward\(&host\)/.test(remoteRs),
     'remote_connect 未在连接前确保 X Server（否则终端没有 DISPLAY）');
   assert.ok(/crate::xserver::ensure_running\(app\)/.test(remoteRs),
     'ensure_x11_forward 未走 ensure_running（自动复用/启动 X Server）');
@@ -162,7 +162,7 @@ test('端口口径：X_PORT=6000、顺延到 6019，生产路径统一走 local_
   assert.strictEqual(xPort, 6000, 'xserver.rs X_PORT 不是 6000');
   assert.strictEqual(maxOffset, 19, 'X_PORT_MAX 应为 X_PORT + 19（6000–6019）');
   assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), '缺少动态端口 local_port()');
-  assert.ok(/x11_port: crate::xserver::local_port\(\)/.test(sshRs), '生产桥接未用动态端口');
+  assert.ok(/conn\.allow_display\(crate::xserver::local_port\(\)\)/.test(remoteRs), '生产桥接未用动态端口');
   assert.ok(/#\[cfg\(test\)\]\s*pub\(crate\) const X11_LOCAL_PORT: u16 = crate::xserver::X_PORT;/.test(sshRs),
     'X11_LOCAL_PORT 常量应只在测试构建里保留（生产用 local_port()）');
 });
@@ -195,16 +195,16 @@ test('xserver.rs：按需启动（不在 app 启动时拉起）、VcXsrv 优先�
  * 5. UI 接线
  * ------------------------------------------------------------------------- */
 test('remote.js：连接结果与状态条展示 X11 状态（ok/denied/off/error）', function () {
-  assert.ok(/x11: result\.x11 \|\| null/.test(remoteJs), 'connOf 未保存 x11 状态');
+  assert.ok(/x11:\s*result\.x11\s*\|\|\s*null/.test(remoteJs), '连接会话未保存 x11 状态');
   ['ok', 'denied', 'off', 'error'].forEach(function (state) {
     assert.ok(new RegExp("x11\\.state === '" + state + "'").test(remoteJs), '缺少状态分支：' + state);
   });
   assert.ok(/X11 已转发/.test(remoteJs) && /X11 被远端拒绝/.test(remoteJs), '缺少 X11 结果提示文案');
 });
 
-test('terminal.js / index.html：X11 按钮提示自动转发（不再需要手动 ssh -R）', function () {
-  assert.ok(/自动转发 X11/.test(indexHtml), 'index.html 的 X11 按钮 title 未说明自动转发');
-  assert.ok(/自动转发 X11/.test(terminalJs), 'terminal.js 的 X11 提示未说明自动转发');
+test('terminal.js / index.html：X11 按钮只在用户选择的可信主机上转发', function () {
+  assert.ok(/可信主机的连接选项中开启 X11/.test(indexHtml), 'index.html 的 X11 按钮 title 未说明需要明确授权');
+  assert.ok(/可信主机的连接选项中开启 X11/.test(terminalJs), 'terminal.js 的 X11 提示未说明需要明确授权');
   assert.ok(!/远端通过反向端口转发（远端 6000/.test(terminalJs), '仍保留「手动反向转发」旧注释');
 });
 

@@ -1,0 +1,180 @@
+{
+  "units": "ms",
+  "echo": "count/median/p95",
+  "runs": {
+    "before": [
+      {
+        "bytes": 2640192,
+        "frames": 29570,
+        "start": 68.5,
+        "echo": [
+          20,
+          15.4,
+          16
+        ],
+        "ms": 1251.1,
+        "version": "1.26.0",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640168,
+        "frames": 29621,
+        "start": 65,
+        "echo": [
+          20,
+          15.5,
+          15.8
+        ],
+        "ms": 1235.6,
+        "version": "1.26.0",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640201,
+        "frames": 29422,
+        "start": 77.2,
+        "echo": [
+          20,
+          15.3,
+          16.1
+        ],
+        "ms": 1202.9,
+        "version": "1.26.0",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640204,
+        "frames": 29637,
+        "start": 62.4,
+        "echo": [
+          20,
+          15.3,
+          15.8
+        ],
+        "ms": 1242.2,
+        "version": "1.26.0",
+        "rows": 30000,
+        "firstMissing": -1
+      }
+    ],
+    "after": [
+      {
+        "bytes": 2640134,
+        "frames": 3520,
+        "start": 74.8,
+        "echo": [
+          20,
+          15.4,
+          15.9
+        ],
+        "ms": 743.6,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640073,
+        "frames": 3598,
+        "start": 62.7,
+        "echo": [
+          20,
+          15.4,
+          15.8
+        ],
+        "ms": 765.5,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640156,
+        "frames": 3464,
+        "start": 67.1,
+        "echo": [
+          20,
+          15.5,
+          15.9
+        ],
+        "ms": 738.2,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640120,
+        "frames": 3511,
+        "start": 73,
+        "echo": [
+          20,
+          15.4,
+          15.8
+        ],
+        "ms": 756.2,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      }
+    ],
+    "final": [
+      {
+        "bytes": 2640153,
+        "frames": 3470,
+        "start": 79.1,
+        "echo": [
+          20,
+          15.4,
+          30.6
+        ],
+        "ms": 744.6,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640106,
+        "frames": 3528,
+        "start": 68.4,
+        "echo": [
+          20,
+          15.3,
+          15.9
+        ],
+        "ms": 760.8,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640109,
+        "frames": 3558,
+        "start": 71.1,
+        "echo": [
+          20,
+          15.5,
+          29.1
+        ],
+        "ms": 767.4,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      },
+      {
+        "bytes": 2640103,
+        "frames": 3585,
+        "start": 68.7,
+        "echo": [
+          20,
+          15.4,
+          15.9
+        ],
+        "ms": 784.6,
+        "version": "1.26.1",
+        "rows": 30000,
+        "firstMissing": -1
+      }
+    ]
+  }
+}

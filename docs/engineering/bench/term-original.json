@@ -1,0 +1,393 @@
+{
+  "prefix": "termbase",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "1": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 70,
+        "p95": 146,
+        "max": 146
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 142.8,
+          "p95": 142.8,
+          "max": 142.8
+        },
+        "pty.burst.frame": {
+          "count": 77,
+          "p50": 15.9,
+          "p95": 18.4,
+          "max": 23.3
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.2,
+          "p95": 5.4,
+          "max": 7.8
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 404.7,
+          "p95": 404.7,
+          "max": 404.7
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 1202.3,
+          "p95": 1202.3,
+          "max": 1202.3
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 371.5,
+          "p95": 371.5,
+          "max": 371.5
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.4,
+          "p95": 36.9,
+          "max": 36.9
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16.6,
+          "p95": 16.8,
+          "max": 21.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10834,
+          "heapBytes": 15741496
+        },
+        {
+          "name": "cmd",
+          "elements": 3532,
+          "nodes": 10687,
+          "heapBytes": 20282596
+        },
+        {
+          "name": "output",
+          "elements": 3532,
+          "nodes": 10581,
+          "heapBytes": 48864824
+        },
+        {
+          "name": "end",
+          "elements": 3519,
+          "nodes": 11048,
+          "heapBytes": 44755780
+        }
+      ],
+      "terminal": {
+        "bytes": 2640905,
+        "calls": 20990,
+        "length": 5007,
+        "ordered": true,
+        "retained": 5005,
+        "rpcs": 41,
+        "size": [
+          101,
+          7
+        ]
+      }
+    },
+    "2": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 70,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 142.5,
+          "p95": 142.5,
+          "max": 142.5
+        },
+        "pty.burst.frame": {
+          "count": 61,
+          "p50": 16,
+          "p95": 18.3,
+          "max": 32.5
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.5,
+          "p95": 4.8,
+          "max": 8.5
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 402.1,
+          "p95": 402.1,
+          "max": 402.1
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 971.3,
+          "p95": 971.3,
+          "max": 971.3
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 367,
+          "p95": 367,
+          "max": 367
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.9,
+          "p95": 33.2,
+          "max": 33.2
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16,
+          "p95": 16.8,
+          "max": 16.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10866,
+          "heapBytes": 15890920
+        },
+        {
+          "name": "cmd",
+          "elements": 3532,
+          "nodes": 10664,
+          "heapBytes": 23651288
+        },
+        {
+          "name": "output",
+          "elements": 3532,
+          "nodes": 10685,
+          "heapBytes": 51761144
+        },
+        {
+          "name": "end",
+          "elements": 3519,
+          "nodes": 11177,
+          "heapBytes": 49160208
+        }
+      ],
+      "terminal": {
+        "bytes": 2640931,
+        "calls": 21091,
+        "length": 5007,
+        "ordered": true,
+        "retained": 5005,
+        "rpcs": 41,
+        "size": [
+          101,
+          7
+        ]
+      }
+    },
+    "3": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 72,
+        "p95": 155,
+        "max": 155
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 148.5,
+          "p95": 148.5,
+          "max": 148.5
+        },
+        "pty.burst.frame": {
+          "count": 75,
+          "p50": 16,
+          "p95": 18.3,
+          "max": 51.6
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.4,
+          "p95": 5.2,
+          "max": 17.4
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 431.7,
+          "p95": 431.7,
+          "max": 431.7
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 1241,
+          "p95": 1241,
+          "max": 1241
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 379.9,
+          "p95": 379.9,
+          "max": 379.9
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.8,
+          "p95": 35.3,
+          "max": 35.3
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16.1,
+          "p95": 19.1,
+          "max": 21.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10866,
+          "heapBytes": 15875044
+        },
+        {
+          "name": "cmd",
+          "elements": 3532,
+          "nodes": 10670,
+          "heapBytes": 23407028
+        },
+        {
+          "name": "output",
+          "elements": 3532,
+          "nodes": 10695,
+          "heapBytes": 52699852
+        },
+        {
+          "name": "end",
+          "elements": 3519,
+          "nodes": 11186,
+          "heapBytes": 50603040
+        }
+      ],
+      "terminal": {
+        "bytes": 2641053,
+        "calls": 21813,
+        "length": 5007,
+        "ordered": true,
+        "retained": 5005,
+        "rpcs": 41,
+        "size": [
+          101,
+          7
+        ]
+      }
+    },
+    "termold12": {
+      "scenario": "termsoak",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 72,
+        "p95": 163,
+        "max": 163
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 153.7,
+          "p95": 153.7,
+          "max": 153.7
+        },
+        "pty.create": {
+          "count": 12,
+          "p50": 334.6,
+          "p95": 368.6,
+          "max": 368.6
+        },
+        "pty.revisit": {
+          "count": 40,
+          "p50": 31.4,
+          "p95": 35.4,
+          "max": 38.1
+        },
+        "pty.rotate.frame": {
+          "count": 83,
+          "p50": 16.6,
+          "p95": 18.9,
+          "max": 20
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10839,
+          "heapBytes": 15771648
+        },
+        {
+          "name": "12-shells",
+          "elements": 3697,
+          "nodes": 12022,
+          "heapBytes": 25267660
+        },
+        {
+          "name": "12-revisited",
+          "elements": 3697,
+          "nodes": 15443,
+          "heapBytes": 21365276
+        },
+        {
+          "name": "shells-closed",
+          "elements": 3517,
+          "nodes": 15804,
+          "heapBytes": 25965140
+        },
+        {
+          "name": "end",
+          "elements": 3517,
+          "nodes": 15807,
+          "heapBytes": 26894280
+        }
+      ],
+      "residency": [
+        {
+          "canvases": 24,
+          "contexts": 12,
+          "hidden": 11,
+          "live": 12
+        },
+        {
+          "canvases": 24,
+          "contexts": 12,
+          "hidden": 11,
+          "live": 12
+        },
+        {
+          "canvases": 0,
+          "contexts": 0,
+          "hidden": 0,
+          "live": 0
+        }
+      ]
+    }
+  }
+}

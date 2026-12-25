@@ -12,6 +12,8 @@ window.SF.terminal = (function () {
   var state = {
     terms: [],
     activeUid: '',
+    pair: null,
+    share: 50,
     seq: 0,
     seqCmd: 0,
     seqPs: 0,
@@ -73,6 +75,7 @@ window.SF.terminal = (function () {
   function toast(message) { if (SF.toast) SF.toast(message); }
 
   function b64ToBytes(b64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(str(b64));
     var binary = '';
     try { binary = window.atob(str(b64)); } catch (err) { binary = ''; }
     var bytes = new Uint8Array(binary.length);
@@ -106,6 +109,7 @@ window.SF.terminal = (function () {
         for (var i = 0; i < escaped.length; i += 1) bytes[i] = escaped.charCodeAt(i);
       }
     }
+    if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
     var binary = '';
     var CHUNK = 0x8000;
     for (var j = 0; j < bytes.length; j += CHUNK) {
@@ -176,9 +180,9 @@ window.SF.terminal = (function () {
     };
   }
 
-  function sessionOf() {
+  function sessionOf(id) {
     if (!SF.remote || typeof SF.remote.sessionInfo !== 'function') return null;
-    var session = SF.remote.sessionInfo();
+    var session = SF.remote.sessionInfo(id);
     if (!session || !session.connected) return null;
     return session;
   }
@@ -296,14 +300,6 @@ window.SF.terminal = (function () {
     return spec ? spec.label : '';
   }
 
-  function hostSecretKey(spec, kind) {
-    if (!spec || !spec.host) return '';
-    var user = str(spec.user);
-    var host = str(spec.host).trim().toLowerCase();
-    var port = Number(spec.port) || 22;
-    return 'ssh:' + user + '@' + host + ':' + port + ':' + (kind === 'passphrase' ? 'passphrase' : 'password');
-  }
-
   function recordSshSpec(spec) {
     if (!spec || !spec.host) return;
     if (window.SF && SF.remote && typeof SF.remote.recordSshHistory === 'function') {
@@ -333,229 +329,23 @@ window.SF.terminal = (function () {
     }
   }
 
-  /* 手敲 ssh 的场景：PTY 回显把按键原样送进 onData，这里攒一行、回车时把标签改成 user@host。
-     攒下的 cmdBuf 只在读不到 buffer 时兜底；按上键调历史时以 buffer 为准。 */
+  // History only sees commands already visible in the local terminal buffer.
+  // Never retain keystrokes, watch password prompts or synthesize a shell login.
   function watchSshCommand(entry) {
-    if (!entry || !entry.term || entry.sshWatch) return;
-    entry.sshWatch = true;
-    entry.cmdBuf = '';
-    try {
-      entry.term.onData(function (data) {
-        if (!data) return;
-        if (data === '\r' || data === '\n') {
-          var line = inputLineOf(entry) || str(entry.cmdBuf).trim();
-          entry.cmdBuf = '';
-          if (!line) return;
-          var spec = parseSshSpec(line);
-          if (spec) {
-            applyLabel(entry, spec.label);
-            recordSshSpec(spec);
-            if (!entry.autoSsh) {
-              entry.autoSsh = {
-                host: spec.host,
-                port: spec.port,
-                user: spec.user,
-                keyPath: spec.keyPath,
-                cwd: '',
-                state: 'auth',
-                tail: '',
-                secret: '',
-                passphrase: '',
-                secretKey: hostSecretKey(spec, 'password'),
-                passphraseKey: hostSecretKey(spec, 'passphrase'),
-                sentPw: false,
-                inputBuf: ''
-              };
-            }
-          }
-          return;
-        }
-        if (data === '\x7f' || data === '\b') { entry.cmdBuf = entry.cmdBuf.slice(0, -1); return; }
-        if (data.length === 1) { if (data >= ' ') entry.cmdBuf += data; return; }
-        if (/[\x00-\x1f\x7f]/.test(data)) { entry.cmdBuf = ''; return; }
-        entry.cmdBuf += data;
-      });
-    } catch (err) {}
+    if (entry.kind!=='local' || !entry.term || entry.sshWatch) return;
+    entry.sshWatch=true;
+    entry.term.onData(data=>{
+      if (entry.exited || (data!=='\r' && data!=='\n')) return;
+      const spec=parseSshSpec(inputLineOf(entry));
+      if (!spec) return;
+      applyLabel(entry,spec.label);
+      recordSshSpec(spec);
+    });
   }
 
-  /* ---------- SSH 自动终端：打开本地终端 → 输入 ssh → 等提示自动填密码 → 登录后 cd 远端目录 ---------- */
-  function stripTermAnsi(text) {
-    return str(text)
-      .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
-      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
-      .replace(/\x1b[()][0-9A-Za-z]/g, '');
-  }
-
-  function bytesToText(bytes) {
-    if (!bytes || !bytes.length) return '';
-    try {
-      if (typeof window.TextDecoder === 'function') return new window.TextDecoder('utf-8').decode(bytes);
-    } catch (err) {}
-    var text = '';
-    for (var i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i]);
-    return text;
-  }
-
-  function sendLocalInput(entry, text) {
-    if (!entry || !entry.termId) return;
-    try {
-      api.localTermWrite(entry.termId, encodeText(text)).catch(function () {});
-    } catch (err) {}
-  }
-
-  async function saveCapturedSecret(entry, a, secret) {
-    if (!secret) return;
-    var key = a.secretKey || hostSecretKey(a, 'password');
-    a.secretKey = key;
-    if (api && typeof api.sshSecretSave === 'function') {
-      try { await api.sshSecretSave(key, secret); } catch (err) {}
-    }
-    recordSshSpec(a);
-  }
-
-  function capturePasswordInput(entry, data) {
-    var a = entry.autoSsh;
-    if (!a || !(a.awaitingPassword || a.awaitingPassphrase)) return;
-    var text = str(data);
-    for (var i = 0; i < text.length; i += 1) {
-      var ch = text.charAt(i);
-      if (ch === '\r' || ch === '\n') {
-        var secret = a.inputBuf || '';
-        a.inputBuf = '';
-        a.awaitingPassword = false;
-        a.awaitingPassphrase = false;
-        a.sentPw = true;
-        a.state = 'login';
-        a.tail = '';
-        if (secret) {
-          a.secret = secret;
-          saveCapturedSecret(entry, a, secret);
-        }
-        return;
-      }
-      if (ch === '\x7f' || ch === '\b') { a.inputBuf = a.inputBuf.slice(0, -1); continue; }
-      if (ch >= ' ') a.inputBuf += ch;
-    }
-  }
-
-  async function trySendSecret(entry, kind) {
-    var a = entry.autoSsh;
-    if (!a) return;
-    var isPassphrase = kind === 'passphrase';
-    var key = isPassphrase ? (a.passphraseKey || hostSecretKey(a, 'passphrase')) : (a.secretKey || hostSecretKey(a, 'password'));
-    var secret = isPassphrase ? str(a.passphrase) : str(a.secret);
-    if (!secret && api && typeof api.sshSecretGet === 'function') {
-      try { secret = str(await api.sshSecretGet(key)); } catch (err) { secret = ''; }
-    }
-    if (!entry.autoSsh || entry.autoSsh !== a) return;
-    if (!secret) return; /* 没有保存的凭据：等用户手输，capturePasswordInput 会保存 */
-    if (isPassphrase) a.passphrase = secret;
-    else a.secret = secret;
-    a.awaitingPassword = false;
-    a.awaitingPassphrase = false;
-    a.sentPw = true;
-    a.state = 'login';
-    a.tail = '';
-    sendLocalInput(entry, secret + '\r');
-    /* 手输密码的路径不会经过这里，但自动发送后把输入缓冲清掉，避免误捕。 */
-    a.inputBuf = '';
-  }
-
-  /* 仅在本地终端（kind === 'local'）的输出上跑自动 SSH 状态机。 */
-  function feedAutoSsh(entry, text) {
-    var a = entry && entry.autoSsh;
-    if (!a || a.state === 'done') return;
-    var clean = stripTermAnsi(text).replace(/\r\n/g, '\n').replace(/\r/g, '');
-    a.tail = (str(a.tail) + clean).slice(-800);
-    var tail = a.tail;
-    if (a.state === 'boot') {
-      if (!/(?:^|\n)[^\n]*[>$#]\s*$/.test(tail)) return;
-      var cmd = 'ssh';
-      if (Number(a.port) && Number(a.port) !== 22) cmd += ' -p ' + Number(a.port);
-      if (a.keyPath) cmd += ' -i "' + String(a.keyPath).replace(/"/g, '\\"') + '"';
-      cmd += ' ' + (a.user ? a.user + '@' : '') + a.host + '\r';
-      a.state = 'auth';
-      a.tail = '';
-      sendLocalInput(entry, cmd);
-      return;
-    }
-    if (/(?:yes\/no|continue connecting)[^\n]*\??\s*$/i.test(tail)) {
-      if (a.state !== 'yes') {
-        a.state = 'yes';
-        sendLocalInput(entry, 'yes\r');
-      }
-      return;
-    }
-    if (a.state === 'yes') { a.state = 'auth'; a.tail = ''; }
-    if (a.state === 'auth') {
-      if (/passphrase[^\n]*:\s*$/i.test(tail)) {
-        a.awaitingPassphrase = true;
-        a.awaitingPassword = false;
-        a.state = 'passphrase';
-        a.inputBuf = '';
-        trySendSecret(entry, 'passphrase');
-        return;
-      }
-      if (/password[^\n]*:\s*$/i.test(tail) || /密码[^\n]*[:：]\s*$/.test(tail)) {
-        a.awaitingPassword = true;
-        a.awaitingPassphrase = false;
-        a.state = 'pw';
-        a.inputBuf = '';
-        trySendSecret(entry, 'password');
-        return;
-      }
-      return;
-    }
-    if (a.state === 'pw' || a.state === 'passphrase') return;
-    if (a.state === 'login') {
-      if (/(?:^|\n)[^\n]*[#$>]\s*$/.test(tail)) {
-        if (a.cwd) {
-          var dir = str(a.cwd).replace(/'/g, "'\\''");
-          a.cwd = '';
-          sendLocalInput(entry, "cd '" + dir + "'\r");
-        }
-        a.state = 'done';
-        a.tail = '';
-      }
-    }
-  }
-
-  /* 远程列表点击 / 历史点击：自动开本地终端并执行 ssh（有保存凭据则自动填密码），登录后 cd 到远端目录。 */
   async function openSsh(spec) {
-    if (!spec || !spec.host) return null;
-    var port = Number(spec.port) || 22;
-    var host = str(spec.host);
-    var user = str(spec.user);
-    var password = str(spec.password);
-    var passphrase = str(spec.passphrase);
-    var secretKey = str(spec.secretKey) || hostSecretKey({ host: host, user: user, port: port }, 'password');
-    var passphraseKey = str(spec.passphraseKey) || hostSecretKey({ host: host, user: user, port: port }, 'passphrase');
-    if (!password && api && typeof api.sshSecretGet === 'function') {
-      try { password = str(await api.sshSecretGet(secretKey)); } catch (err) { password = ''; }
-    }
-    if (!passphrase && api && typeof api.sshSecretGet === 'function') {
-      try { passphrase = str(await api.sshSecretGet(passphraseKey)); } catch (err) { passphrase = ''; }
-    }
-    var autoSsh = {
-      host: host,
-      port: port,
-      user: user,
-      keyPath: str(spec.keyPath),
-      cwd: str(spec.cwd),
-      label: str(spec.label) || (user ? user + '@' + host : host),
-      secretKey: secretKey,
-      passphraseKey: passphraseKey,
-      password: password,
-      passphrase: passphrase,
-      state: 'boot',
-      tail: '',
-      secret: password,
-      sentPw: false,
-      inputBuf: ''
-    };
-    var entry = await openLocal(state.localShell, { autoSsh: autoSsh });
-    if (entry) applyLabel(entry, autoSsh.label);
-    return entry;
+    if (!spec?.host || !SF.remote?.connectHistory) return null;
+    return SF.remote.connectHistory(spec);
   }
 
   function showPanel() {
@@ -806,7 +596,10 @@ window.SF.terminal = (function () {
       /* 主路径：只 fit 当前可见标签页；隐藏实例量不到尺寸，FitAddon 会抛错或缩成 2 列。 */
       if (!entry.el || !entry.el.classList.contains('active')) return;
       try {
+        const signature = [entry.el.clientWidth,entry.el.clientHeight,termFont(),window.devicePixelRatio].join('/');
+        if (entry.fitSize === signature && entry.el.clientWidth && entry.el.clientHeight) return;
         entry.fit.fit();
+        entry.fitSize = signature;
       } catch (err) {
         /* 面板隐藏 / WebView 尚未布局时忽略，下次 ResizeObserver 会再来 */
       }
@@ -844,7 +637,7 @@ window.SF.terminal = (function () {
      拖动中只记待办，松手后由 sf:sash-drag-end / pointerup 统一补一次。 */
   function layoutDragging() {
     var cl = document.body && document.body.classList;
-    return !!(cl && (cl.contains('sash-dragging') || cl.contains('dock-dragging')));
+    return state.dividing || !!(cl && (cl.contains('sash-dragging') || cl.contains('dock-dragging')));
   }
   function scheduleFit() {
     if (state.fitTimer) { window.clearTimeout(state.fitTimer); state.fitTimer = 0; }
@@ -852,11 +645,13 @@ window.SF.terminal = (function () {
     /* 双帧：dockview 先改容器、xterm 再按最终盒模型 fit，避免量到中间态 */
     state.fitTimer = window.setTimeout(function () {
       state.fitTimer = 0;
+      if (layoutDragging()) { state.fitPending = true; return; }
+      if (state.pair) sizePair();
       state.terms.forEach(fitEntry);
       var raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function (fn) { window.setTimeout(fn, 0); };
       raf(function () {
         raf(function () {
-          state.terms.forEach(fitEntry);
+          if (!state.dividing && !layoutDragging()) state.terms.forEach(fitEntry);
         });
       });
     }, 16);
@@ -871,7 +666,7 @@ window.SF.terminal = (function () {
   function findTermByRemote(sessionId, termId) {
     for (var i = 0; i < state.terms.length; i += 1) {
       var item = state.terms[i];
-      if (item.termId === termId && (!sessionId || item.sessionId === sessionId)) return item;
+      if (item.kind === 'remote' && item.termId === termId && sessionId && item.sessionId === sessionId) return item;
     }
     return null;
   }
@@ -879,9 +674,9 @@ window.SF.terminal = (function () {
   function renderTabs() {
     if (!els.tabs) return;
     els.tabs.innerHTML = state.terms.map(function (item) {
-      var kindText = item.kind === 'local' ? '本地' : 'SSH';
+      var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : 'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
-        (item.exited ? ' exited' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
+        (item.exited ? ' exited' : item.suspended ? ' suspended' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
         ' aria-selected="' + (item.uid === state.activeUid ? 'true' : 'false') + '"' +
         ' title="' + esc(item.label + (item.shell ? '（' + (SHELL_TITLE[item.shell] || item.shell) + '）' : '')) + '">' +
         '<span class="tt-kind">' + esc(kindText) + '</span>' +
@@ -889,34 +684,163 @@ window.SF.terminal = (function () {
         '<button class="tt-close" type="button" data-close="' + esc(item.uid) + '" title="关闭终端">×</button>' +
       '</div>';
     }).join('');
-    state.terms.forEach(function (item) {
-      if (!item.el) return;
-      item.el.classList.toggle('active', item.uid === state.activeUid);
-    });
+    showPanes();
   }
 
-  function activate(uid) {
-    var entry = findTerm(uid);
-    if (!entry) return;
-    /* 只有切换目标才重建标签条：重建会替换 DOM，双击第二下落在新节点上就认不出 dblclick，
-       右键菜单也会在重建中丢掉引用。同一标签重复点击保持 DOM 不动。 */
-    var changed = state.activeUid !== uid;
-    state.activeUid = uid;
-    if (changed) renderTabs();
-    if (entry.el) {
-      state.terms.forEach(function (item) {
-        if (item.el) item.el.classList.toggle('active', item.uid === uid);
-      });
+  function showPanes() {
+    const active=state.activeUid;
+    if (state.pair && state.pair.some(uid=>!findTerm(uid))) state.pair=null;
+    for(const item of state.terms) {
+      if (!item.el) continue;
+      const pane=state.pair ? state.pair.indexOf(item.uid):-1;
+      const shown=state.pair ? pane!==-1 : item.uid===active;
+      item.el.classList.toggle('active',shown);
+      item.el.classList.toggle('term-primary',pane===0);
+      item.el.classList.toggle('term-secondary',pane===1);
+      item.el.classList.toggle('term-focus',shown && item.uid===active);
+      // Preserve the last measured size while hidden. fitEntry compares
+      // dimensions, font and DPR again when the pane becomes visible.
+      if (shown) {
+        if(item.retiring){cancelIdleCallback(item.retiring);item.retiring=0;}
+        item.lastShown=++paneClock;
+        if(item.parked)rebuildWebgl(item);
+      }
     }
-    /* 面板从隐藏切到可见后重排一次：xterm 在 display:none 期间量到的滚动条尺寸可能已过期 */
+    for(const tab of els.tabs.querySelectorAll('.terminal-tab')) {
+      const uid=tab.getAttribute('data-uid'), chosen=uid===active;
+      tab.classList.toggle('active',chosen);
+      tab.classList.toggle('partner',!chosen && !!state.pair?.includes(uid));
+      tab.setAttribute('aria-selected',String(chosen));
+      tab.tabIndex=chosen?0:-1;
+    }
+    if (els.divider) els.divider.hidden=!state.pair;
+    if (els.split) {
+      els.split.setAttribute('aria-pressed',String(!!state.pair));
+      els.split.title=state.pair?'合并分屏，保留两个会话':'分屏查看两个终端（Ctrl+Shift+\\）';
+    }
+    trimRenderers();
+    if (!state.pair) els.body.removeAttribute('data-pair');
+    else sizePair();
+  }
+
+  function sizePair() {
+    if (!state.pair) return;
+    const stacked=els.body.clientWidth < Math.max(490,els.body.clientHeight);
+    const way=stacked?'y':'x';
+    if (els.body.dataset.pair!==way) els.body.dataset.pair=way;
+    if (els.divider) els.divider.setAttribute('aria-orientation',stacked?'horizontal':'vertical');
+    setShare(state.share);
+  }
+
+  function setShare(value) {
+    state.share=Math.max(20,Math.min(80,Math.round(value)||50));
+    els.body.style.setProperty('--term-share',state.share+'%');
+    if (els.divider) els.divider.setAttribute('aria-valuenow',String(state.share));
+  }
+
+  function selectPane(uid) {
+    if (state.pair && !state.pair.includes(uid)) {
+      const slot=state.pair.indexOf(state.activeUid);
+      state.pair[slot<0?1:slot]=uid;
+    }
+    state.activeUid=uid;
+  }
+
+  function activate(uid, focus=true) {
+    const entry=findTerm(uid);
+    if (!entry?.term) return;
+    selectPane(uid);
+    showPanes();
+    const tab=els.tabs.querySelector('.terminal-tab.active');
+    if (tab && tab.scrollIntoView) tab.scrollIntoView({block:'nearest',inline:'nearest'});
     scheduleFit();
-    try { if (entry.term && entry.term.focus) entry.term.focus(); } catch (err) {}
+    if(focus) try {entry.term.focus();} catch {}
+  }
+
+  async function toggleSplit(otherUid) {
+    if (state.splitting) return;
+    const active=activeTerm();
+    if (!active) return;
+    if (state.pair && !otherUid) {
+      state.pair=null;
+      activate(active.uid);
+      return;
+    }
+    state.splitting=true;
+    try {
+      let other=findTerm(otherUid) || state.terms.slice().reverse().find(t=>t!==active && !t.exited);
+      if (!other) other=active.kind==='local' ? await openLocal(active.shell) : await openRemote(active.sessionId);
+      if (!other || other===active || !findTerm(active.uid) || !findTerm(other.uid)) return;
+      state.pair=[active.uid,other.uid];
+      activate(other.uid);
+    } finally {state.splitting=false;}
+  }
+
+  function bindPanes() {
+    els.divider=$('term-divider');
+    els.split=$('terminal-split');
+    if (els.split) els.split.addEventListener('click',()=>toggleSplit());
+    if (!els.body || !els.divider) return;
+    try { setShare(Number(localStorage.getItem('sf-terminal-share'))); } catch {}
+    const divider=els.divider;
+    const focus=e=>{
+      const target=e.target.closest?.('.terminal-instance.active');
+      if (state.pair && target && target.dataset.uid!==state.activeUid) activate(target.dataset.uid,false);
+    };
+    els.body.addEventListener('pointerdown',focus,true);
+    els.body.addEventListener('focusin',focus,true);
+    function finish() {
+      state.dividing=null;
+      els.body.classList.remove('term-sizing');
+      try {localStorage.setItem('sf-terminal-share',String(state.share));} catch {}
+      scheduleFit();
+    }
+    divider.addEventListener('dblclick',()=>{setShare(50);finish();});
+    divider.addEventListener('pointerdown',e=>{
+      if (e.button!==0) return;
+      state.dividing=els.body.getBoundingClientRect();
+      divider.setPointerCapture(e.pointerId);
+      els.body.classList.add('term-sizing');
+      e.preventDefault();
+    });
+    divider.addEventListener('pointermove',e=>{
+      const r=state.dividing;
+      if(!r) return;
+      setShare(100*(els.body.dataset.pair==='y'?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width));
+    });
+    for(const name of ['pointerup','pointercancel','lostpointercapture']) {
+      divider.addEventListener(name,()=>{if(state.dividing) finish();});
+    }
+    divider.addEventListener('keydown',e=>{
+      const amount={ArrowLeft:-5,ArrowRight:5,ArrowUp:-5,ArrowDown:5,Home:-100,End:100}[e.key];
+      if(!amount) return;
+      e.preventDefault();
+      setShare(state.share+amount);
+      finish();
+    });
+    els.tabs.addEventListener('keydown',e=>{
+      if(e.target.tagName==='INPUT' || !e.target.matches('.terminal-tab'))return;
+      const row=state.terms, i=row.findIndex(item=>item.uid===e.target.dataset.uid);
+      const k=({Home:0,End:row.length-1,ArrowLeft:(i+row.length-1)%row.length,ArrowRight:(i+1)%row.length})[e.key];
+      if(k!=null && row[k]){
+        e.preventDefault();
+        activate(row[k].uid,false);
+        els.tabs.querySelector('.terminal-tab.active')?.focus();
+      }
+      if(e.key==='Enter'){e.preventDefault();activate(e.target.dataset.uid);}
+      if(e.key==='Delete' && row[i]){e.preventDefault();closeEntry(row[i]);}
+    });
   }
 
   function disposeEntry(entry) {
     if (!entry) return;
+    entry.disposed = true;
+    if(entry.retiring)cancelIdleCallback(entry.retiring);
+    retireTransport(entry);
+    entry.queuedInput = '';
+    entry.pendingSize = null;
     /* 先卸插件再 dispose 终端：WebGL 上下文与 FitAddon 的 ResizeObserver 都需要显式清理。 */
-    try { if (entry.webgl) entry.webgl.dispose(); } catch (err) {}
+    releaseWebgl(entry);
     try { if (entry.fit) entry.fit.dispose(); } catch (err) {}
     try { if (entry.unicode) entry.unicode.dispose(); } catch (err) {}
     if (entry.term) {
@@ -931,27 +855,24 @@ window.SF.terminal = (function () {
   }
 
   async function closeEntry(entry) {
-    if (!entry) return;
-    var index = state.terms.indexOf(entry);
-    if (index >= 0) state.terms.splice(index, 1);
+    if (!entry || entry.disposed) return;
+    const index=state.terms.indexOf(entry);
+    const partner=state.pair?.includes(entry.uid) && state.pair.find(uid=>uid!==entry.uid);
+    if (index>=0) state.terms.splice(index,1);
     disposeEntry(entry);
-    /* 按 kind 路由关闭（本地 → local_term_close；远程 → remote_term_close），两者都幂等 */
-    if (entry.termId) {
-      try {
-        if (entry.kind === 'local') await api.localTermClose(entry.termId);
-        else if (entry.sessionId) await api.remoteTermClose(entry.sessionId, entry.termId);
-      } catch (err) {}
+    if (state.activeUid===entry.uid) {
+      state.activeUid=partner || state.terms[Math.min(index,state.terms.length-1)]?.uid || '';
     }
-    if (state.activeUid === entry.uid) {
-      state.activeUid = state.terms.length ? state.terms[state.terms.length - 1].uid : '';
-    }
-    if (!state.terms.length) {
-      hidePanel();
-      renderTabs();
-      return;
-    }
+    if (partner) state.pair=null;
+    if (!state.terms.length) hidePanel();
     renderTabs();
     if (state.activeUid) activate(state.activeUid);
+    // Don't hold the UI hostage to a slow remote close.
+    if (!entry.termId) return;
+    try {
+      if (entry.kind==='local') await api.localTermClose(entry.termId);
+      else if (entry.sessionId) await api.remoteTermClose(entry.sessionId,entry.termId);
+    } catch (err) { toast('终端已关闭，远端未确认释放'); }
   }
 
   /* 建 xterm 实例 + 承载 DOM（本地/远程共用）。失败返回 { entry:null, err }。
@@ -1075,19 +996,51 @@ window.SF.terminal = (function () {
 
   /* 系统缩放 / 换显示器会让 devicePixelRatio 变化：WebGL 的字符图集按旧 DPR 烘好，
      不重建整屏就发虚、行列也对不齐 —— 这是「显示问题」的另一主因。 */
+  // xterm keeps the parser and scrollback separate from the GPU renderer.
+  // Keep two warm neighbours. While the user is rapidly cycling tabs, delay
+  // reclamation, with a hard ceiling below the WebView context budget.
+  let paneClock=0, trimTimer=0;
+  function releaseWebgl(entry) {
+    const addon=entry.webgl;
+    entry.webgl=null;
+    try { addon?.dispose(); } catch {}
+  }
+  function trimRenderers(idle=false){
+    clearTimeout(trimTimer);
+    if(state.terms.length<=3)return;
+    const hidden=state.terms.filter(t=>t.webgl && !t.el?.classList.contains('active'))
+      .sort((a,b)=>(b.lastShown||0)-(a.lastShown||0));
+    // Deactivate cold canvases after their final rendered frame. Retiring
+    // one synchronously inside the click handler adds driver work to focus.
+    const keep=idle?2:7;
+    for(const item of hidden.slice(keep)){
+      if(!idle && !item.retiring && hidden.length<=9 && window.requestIdleCallback){
+        item.retiring=requestIdleCallback(()=>{
+          item.retiring=0;
+          if(item.disposed || item.el?.classList.contains('active') || !item.webgl)return;
+          item.parked=true;
+          releaseWebgl(item);
+        },{timeout:75});
+      } else if(idle || !item.retiring || hidden.length>9){
+        item.parked=true;
+        releaseWebgl(item);
+      }
+    }
+    if(!idle && hidden.length>2)trimTimer=setTimeout(()=>trimRenderers(true),180);
+  }
   function rebuildWebgl(entry) {
-    if (!entry || !entry.term || !window.WebglAddon || !window.WebglAddon.WebglAddon) return;
-    try { if (entry.webgl) entry.webgl.dispose(); } catch (err) { /* ignore */ }
-    entry.webgl = null;
+    if (!entry?.term || entry.disposed || !window.WebglAddon?.WebglAddon) return;
+    entry.parked=false;
+    releaseWebgl(entry);
     try {
-      entry.webgl = new window.WebglAddon.WebglAddon();
-      entry.webgl.onContextLoss(function () {
-        try { if (entry.webgl) entry.webgl.dispose(); } catch (err) { /* ignore */ }
-        entry.webgl = null;
+      const addon = new window.WebglAddon.WebglAddon();
+      entry.webgl=addon;
+      addon.onContextLoss(()=>{
+        if(entry.webgl===addon)releaseWebgl(entry);
       });
-      entry.term.loadAddon(entry.webgl);
-    } catch (err) {
-      entry.webgl = null; /* 无 WebGL2 / 驱动被禁：回退 DOM 渲染 */
+      entry.term.loadAddon(addon);
+    } catch {
+      releaseWebgl(entry); // The standard xterm renderer remains available.
     }
   }
 
@@ -1097,6 +1050,7 @@ window.SF.terminal = (function () {
     if (!query || !query.addEventListener) return;
     query.addEventListener('change', function () {
       state.terms.forEach(function (entry) {
+        if (entry.parked)return;
         rebuildWebgl(entry);
         try {
           if (entry.term) entry.term.refresh(0, Math.max(0, entry.term.rows - 1));
@@ -1104,7 +1058,7 @@ window.SF.terminal = (function () {
       });
       scheduleFit();
       watchDevicePixelRatio();
-    });
+    }, {once:true});
   }
 
   /* ---------------- 官方 addon：查找 / 复制全部输出 ---------------- */
@@ -1239,6 +1193,128 @@ window.SF.terminal = (function () {
 
   /* 打开本地终端（cmd / PowerShell）。shell 走白名单，缺省取记忆值（B2-1/B2-2）。
      `opts.noFallback`：自动换 shell 重开时置位，避免两种 shell 都启动失败时来回重开。 */
+  // Serialize writes per PTY. An unresolved network round trip only delays the next
+  // batch on that PTY. Never retry input after an ambiguous transport failure.
+  function retireTransport(entry) {
+    entry.epoch=(entry.epoch||0)+1;
+    for(const d of entry.listeners || []) { try{d?.dispose();}catch{} }
+    entry.listeners=[];
+    entry.writing=entry.resizing=false;
+    entry.queuedInput='';
+    entry.pendingSize=null;
+  }
+  function bindInput(entry) {
+    retireTransport(entry);
+    const epoch=entry.epoch;
+    entry.queuedInput = '';
+    const local = entry.kind === 'local';
+    async function send(data) {
+      entry.writing = true;
+      try {
+        while (entry.epoch===epoch && entry.term && !entry.exited && data) {
+          if (local) await api.localTermWrite(entry.termId, data);
+          else await api.remoteTermWrite(entry.sessionId, entry.termId, data);
+          if(entry.epoch!==epoch)return;
+          data = window.btoa(entry.queuedInput.slice(0,32768));
+          entry.queuedInput = entry.queuedInput.slice(32768);
+        }
+      } catch (err) {
+        if (entry.epoch===epoch && !entry.disposed && !entry.exited) toast('终端输入未确认，已停止发送。请检查会话状态');
+      } finally {
+        if(entry.epoch===epoch) {entry.queuedInput = '';entry.writing = false;}
+      }
+    }
+    function input(data) {
+      if (!data || entry.epoch!==epoch || entry.disposed || entry.exited) return;
+      const encoded = encodeText(data);
+      if (entry.writing || !entry.termId) {
+        entry.queuedInput += window.atob(encoded);
+      } else if (data.length > 32768) {
+        const raw = window.atob(encoded);
+        entry.queuedInput = raw.slice(32768);
+        send(window.btoa(raw.slice(0,32768)));
+      } else send(encoded);
+    }
+    entry.readyInput = function () {
+      if (!entry.queuedInput || entry.writing) return;
+      const data = window.btoa(entry.queuedInput.slice(0,32768));
+      entry.queuedInput = entry.queuedInput.slice(32768);
+      send(data);
+    };
+    entry.listeners.push(entry.term.onData(input));
+    if (entry.term.onBinary) entry.listeners.push(entry.term.onBinary(input));
+    entry.listeners.push(entry.term.onResize(async function resize(size) {
+      if (!size || entry.epoch!==epoch || !entry.termId || entry.exited || entry.disposed) return;
+      entry.pendingSize = size;
+      if (entry.resizing) return;
+      entry.resizing = true;
+      try {
+        while (entry.epoch===epoch && entry.pendingSize && !entry.disposed && !entry.exited) {
+          const {cols,rows} = entry.pendingSize;
+          entry.pendingSize = null;
+          if (entry.ptyCols === cols && entry.ptyRows === rows) continue;
+          if (local) await api.localTermResize(entry.termId,cols,rows);
+          else await api.remoteTermResize(entry.sessionId,entry.termId,cols,rows);
+          if(entry.epoch!==epoch)return;
+          entry.ptyCols = cols;
+          entry.ptyRows = rows;
+        }
+      } catch (err) {
+        if (!entry.disposed && !entry.exited) toast('终端尺寸未同步，请检查会话状态');
+      } finally { if(entry.epoch===epoch)entry.resizing = false; }
+    }));
+  }
+
+  // Tauri can deliver the first notification before resolving the open command.
+  // Hold it only for the matching transport and only for the duration of an open.
+  const opening = new Map();
+  const early = new Map();
+  let generation = 0;
+  function acknowledge(sessionId, termId, offset) {
+    if (!api.termOutputAck) return;
+    Promise.resolve(api.termOutputAck(sessionId,termId,offset))
+      .catch(()=>api.termOutputAck(sessionId,termId,offset))
+      .catch(()=>toast('终端输出同步中断，请重新打开会话'));
+  }
+  async function register(entry, create) {
+    const scope = entry.sessionId;
+    const current = generation;
+    bindInput(entry);
+    opening.set(scope,(opening.get(scope)||0)+1);
+    try {
+      const ready = await bindTermEvents();
+      if (ready && !ready[scope ? 0 : 1]) throw Error('输出通道不可用');
+      if (current !== generation) throw Error('已取消');
+      const opened = await create();
+      if (!opened?.termId) throw Error('未返回 termId');
+      if (entry.disposed || current !== generation || entry.sessionId!==scope || (scope && !sessionOf(scope)?.connected)) {
+        if (scope) await api.remoteTermClose(scope,opened.termId);
+        else await api.localTermClose(opened.termId);
+        throw Error('会话已关闭');
+      }
+      entry.termId=opened.termId;
+      if (!state.terms.includes(entry)) state.terms.push(entry);
+      entry.readyInput();
+      const backlog = early.get(scope);
+      const held = backlog?.get(entry.termId);
+      if (held) {
+        backlog.delete(entry.termId);
+        for (const item of held) handleTermPayload(item,entry.kind);
+      }
+      return opened;
+    } finally {
+      if (opening.get(scope)>1) opening.set(scope,opening.get(scope)-1);
+      else {
+        opening.delete(scope);
+        const stale = early.get(scope);
+        if (stale) for (const [id,items] of stale) {
+          if (items[0]?.offset) acknowledge(scope,id,0);
+        }
+        early.delete(scope);
+      }
+    }
+  }
+
   async function openLocal(shell, opts) {
     if (!state.ready) init();
     bindTermEvents();
@@ -1276,49 +1352,22 @@ window.SF.terminal = (function () {
     entry.bytes = 0;
     entry.openedAt = Date.now();
     entry.fallbackTried = !!(opts && opts.noFallback);
-    entry.autoSsh = (opts && opts.autoSsh)
-      ? Object.assign({}, opts.autoSsh, { state: 'boot', tail: '', inputBuf: '' })
-      : null;
     fitEntry(entry);
-
-    entry.term.onData(function (data) {
-      if (!entry.termId) return;
-      if (entry.autoSsh && (entry.autoSsh.awaitingPassword || entry.autoSsh.awaitingPassphrase)) {
-        capturePasswordInput(entry, data);
-      }
-      try {
-        api.localTermWrite(entry.termId, encodeText(data)).catch(function () {});
-      } catch (err) {}
-    });
-    entry.term.onResize(function (size) {
-      if (!size || !entry.termId) return;
-      try {
-        api.localTermResize(entry.termId, size.cols, size.rows).catch(function () {});
-      } catch (err) {}
-    });
 
     var opened = null;
     try {
-      opened = await api.localTermOpen(entry.term.cols, entry.term.rows, kind, cwdOf());
+      opened = await register(entry,()=>api.localTermOpen(entry.term.cols, entry.term.rows, kind, cwdOf()));
     } catch (err) {
       disposeEntry(entry);
       if (!state.terms.length) hidePanel();
       toast('打开本地终端失败：' + errMsg(err));
       return null;
     }
-    if (!opened || !opened.termId) {
-      disposeEntry(entry);
-      if (!state.terms.length) hidePanel();
-      toast('打开本地终端失败：后端未返回 termId');
-      return null;
-    }
-    entry.termId = opened.termId;
     entry.pid = opened.pid || 0;
     state.lastKind = 'local';
     rememberShell(kind);
-    state.terms.push(entry);
     watchSshCommand(entry);
-    state.activeUid = uid;
+    selectPane(uid);
     renderTabs();
     activate(uid);
     scheduleFit();
@@ -1326,17 +1375,13 @@ window.SF.terminal = (function () {
     return entry;
   }
 
-  /* 打开远程终端（Remote-SSH）。无连接 / SFTP 降级仍按原行为拦截（B7-3/E.9）。 */
-  async function openRemote() {
+  /* 远端工作区使用 agent 的 PTY，纯 SFTP 模式复用已验证的 SSH 传输。 */
+  async function openRemote(sessionId) {
     if (!state.ready) init();
     bindTermEvents();
-    var session = sessionOf();
+    var session = sessionOf(sessionId);
     if (!session) {
       toast('请先连接 Remote-SSH 再新建远程终端');
-      return null;
-    }
-    if (session.mode !== 'agent') {
-      toast('远程终端仅在 Remote-SSH 模式可用；当前为 SFTP 降级模式');
       return null;
     }
     if (typeof window.Terminal !== 'function' && SF.features) {
@@ -1366,39 +1411,18 @@ window.SF.terminal = (function () {
     entry.exited = false;
     fitEntry(entry);
 
-    entry.term.onData(function (data) {
-      if (!entry.termId) return;
-      try {
-        api.remoteTermWrite(entry.sessionId, entry.termId, encodeText(data)).catch(function () {});
-      } catch (err) {}
-    });
-    entry.term.onResize(function (size) {
-      if (!size || !entry.termId) return;
-      try {
-        api.remoteTermResize(entry.sessionId, entry.termId, size.cols, size.rows).catch(function () {});
-      } catch (err) {}
-    });
-
     var opened = null;
     try {
-      opened = await api.remoteTermOpen(entry.sessionId, entry.term.cols, entry.term.rows);
+      opened = await register(entry,()=>api.remoteTermOpen(entry.sessionId, entry.term.cols, entry.term.rows, null, session.mode==='sftp'));
     } catch (err) {
       disposeEntry(entry);
       if (!state.terms.length) hidePanel();
       toast('打开远端终端失败：' + errMsg(err));
       return null;
     }
-    if (!opened || !opened.termId) {
-      disposeEntry(entry);
-      if (!state.terms.length) hidePanel();
-      toast('打开远端终端失败：服务端未返回 termId');
-      return null;
-    }
-    entry.termId = opened.termId;
     state.lastKind = 'remote';
-    state.terms.push(entry);
     watchSshCommand(entry);
-    state.activeUid = uid;
+    selectPane(uid);
     renderTabs();
     activate(uid);
     scheduleFit();
@@ -1410,7 +1434,7 @@ window.SF.terminal = (function () {
      远程只在「上次是远程且当前连接可用」时才沿用，避免无连接时被 toast 拦住。 */
   async function openTerminal() {
     var session = sessionOf();
-    if (state.lastKind === 'remote' && session && session.mode === 'agent') return openRemote();
+    if (state.lastKind === 'remote' && session) return openRemote();
     return openLocal(state.localShell);
   }
 
@@ -1457,13 +1481,26 @@ window.SF.terminal = (function () {
   function handleTermPayload(payload, kind) {
     if (!payload || !payload.termId) return;
     var entry = kind === 'local' ? findTermByLocal(payload.termId) : findTermByRemote(payload.sessionId, payload.termId);
-    if (!entry || !entry.term) return;
+    const scope=kind==='local'?'':payload.sessionId;
+    if (!entry || !entry.term) {
+      if (opening.has(scope)) {
+        if (!early.has(scope)) early.set(scope,new Map());
+        const queue = early.get(scope);
+        if (!queue.has(payload.termId)) queue.set(payload.termId,[]);
+        queue.get(payload.termId).push(payload);
+      } else if (payload.offset) acknowledge(scope,payload.termId,0);
+      return;
+    }
     if (payload.kind === 'data') {
-      var bytes = b64ToBytes(payload.data);
-      entry.bytes = (entry.bytes || 0) + bytes.length;
-      try { entry.term.write(bytes); } catch (err) {}
-      if (kind === 'local') {
-        try { feedAutoSsh(entry, bytesToText(bytes)); } catch (err) {}
+      try {
+        const bytes = b64ToBytes(payload.data);
+        entry.bytes = (entry.bytes || 0) + bytes.length;
+        if (payload.offset) {
+          entry.term.write(bytes,()=>acknowledge(scope,payload.termId,payload.offset));
+        } else entry.term.write(bytes);
+      } catch (err) {
+        if (payload.offset) acknowledge(scope,entry.termId,0);
+        toast('终端输出无法解析，已停止接收');
       }
       return;
     }
@@ -1496,49 +1533,72 @@ window.SF.terminal = (function () {
   }
 
   function bindTermEvents() {
-    var tauri = window.__TAURI__;
-    if (!tauri || !tauri.event || typeof tauri.event.listen !== 'function') return;
-    /* 两个事件各自独立绑定/防重：单布尔会让第二个 listen 被跳过（本地或远程永远收不到输出） */
-    if (!state.bound.remote) {
-      state.bound.remote = true;
-      try {
-        var remotePending = tauri.event.listen('remote-term', function (event) {
-          var payload = event && event.payload !== undefined ? event.payload : event;
-          handleTermPayload(payload, 'remote');
+    const events=window.__TAURI__?.event;
+    if (!events?.listen) return;
+    return Promise.all(['remote','local'].map(kind=>{
+      if (state.bound[kind]) return state.bound[kind];
+      const listener=event=>handleTermPayload(event?.payload ?? event,kind);
+      state.bound[kind]=Promise.resolve().then(()=>kind==='remote'
+        ? window.__TAURI__.event.listen('remote-term', listener)
+        : window.__TAURI__.event.listen('local-term', listener)).then(()=>true,err=>{
+          state.bound[kind]=false;
+          toast('无法订阅终端输出，重新打开时将重试');
+          return false;
         });
-        if (remotePending && typeof remotePending.catch === 'function') {
-          remotePending.catch(function () { state.bound.remote = false; });
-        }
-      } catch (err) {
-        state.bound.remote = false;
-      }
-    }
-    if (!state.bound.local) {
-      state.bound.local = true;
-      try {
-        var localPending = tauri.event.listen('local-term', function (event) {
-          var payload = event && event.payload !== undefined ? event.payload : event;
-          handleTermPayload(payload, 'local');
-        });
-        if (localPending && typeof localPending.catch === 'function') {
-          localPending.catch(function () { state.bound.local = false; });
-        }
-      } catch (err) {
-        state.bound.local = false;
-      }
-    }
+      return state.bound[kind];
+    }));
   }
   /* 兼容旧调用点（app.js/remote.js 早期用 bindRemoteTermEvent 名字） */
   function bindRemoteTermEvent() { bindTermEvents(); }
 
+  function suspendSession(id) {
+    for(const item of state.terms){
+      if(item.sessionId!==id || item.exited || item.suspended)continue;
+      retireTransport(item);
+      item.suspended=true;
+      item.termId='';
+      try {
+        item.term.options.disableStdin=true;
+        item.term.write('\x1b[?1049l\x1b[0m\x1b[?25h\r\n[连接已断开，输出已保留]\r\n');
+      }catch{}
+    }
+    renderTabs();
+  }
+  async function restoreSession(oldId,newId,mode) {
+    const orphaned=state.terms.filter(t=>t.sessionId===oldId && !t.disposed);
+    const paused=orphaned.filter(t=>t.suspended);
+    // Already exited shells keep their transcript and still belong to this
+    // connection for cleanup. Do not reopen them or replay previous commands.
+    for(const item of orphaned)item.sessionId=newId;
+    await Promise.all(paused.map(async item=>{
+      if(item.disposed)return;
+      try {
+        item.ptyCols=item.ptyRows=null;
+        item.term.options.disableStdin=false;
+        item.term.write('\r\n[重新连接后使用新终端，之前的命令不会重放]\r\n');
+        await register(item,()=>api.remoteTermOpen(newId,item.term.cols,item.term.rows,null,mode==='sftp'));
+        item.suspended=false;
+      }catch(err){
+        if(item.disposed || item.sessionId!==newId)return;
+        retireTransport(item);
+        item.suspended=false;
+        item.exited=true;
+        item.term.options.disableStdin=true;
+        item.term.write('\r\n[无法重新打开远端终端，请手动新建]\r\n');
+      }
+    }));
+    renderTabs();
+    scheduleFit();
+    return paused.length;
+  }
+
   async function closeSession(sessionId) {
     var list = state.terms.filter(function (item) { return item.sessionId === sessionId; });
-    for (var i = 0; i < list.length; i += 1) {
-      await closeEntry(list[i]);
-    }
+    await Promise.all(list.map(closeEntry));
   }
 
   function closeAll() {
+    generation++;
     var list = state.terms.slice();
     for (var i = 0; i < list.length; i += 1) {
       state.terms.splice(state.terms.indexOf(list[i]), 1);
@@ -1564,7 +1624,8 @@ window.SF.terminal = (function () {
       return;
     }
     var tab = event.target.closest('.terminal-tab');
-    if (tab) activate(tab.getAttribute('data-uid'));
+    if (tab && event.shiftKey) toggleSplit(tab.dataset.uid);
+    else if (tab) activate(tab.getAttribute('data-uid'));
   }
 
   /* ---------- 终端标签重命名（仅终端面板内的 tab） ----------
@@ -1710,7 +1771,7 @@ window.SF.terminal = (function () {
     var session = sessionOf();
     var remoteItem = menu.querySelector('[data-action="remote"]');
     if (remoteItem) {
-      var canRemote = !!(session && session.mode === 'agent');
+      var canRemote = !!session;
       /* B1-4 取「点击后 toast 且不建标签」这一支：保持可点，仅弱化视觉 + 给出原因提示 */
       remoteItem.disabled = false;
       remoteItem.classList.toggle('is-unavailable', !canRemote);
@@ -1747,7 +1808,7 @@ window.SF.terminal = (function () {
   function validationTermLabel(entry) {
     if (!entry) return '终端';
     if (entry.kind !== 'remote') return SHELL_TITLE[entry.shell] || 'PowerShell';
-    var session = sessionOf();
+    var session = sessionOf(entry.sessionId);
     var host = (session && (session.host || session.hostName || session.name)) || '';
     return 'remote · ' + (host || entry.label || 'SSH');
   }
@@ -2027,6 +2088,9 @@ window.SF.terminal = (function () {
   /* Ctrl+` 新建本地终端；Ctrl+Shift+` 只切换面板显隐（B9-1/B9-2）。Esc 不劫持（B9-3）。 */
   function onKeyDown(event) {
     if (!event || event.altKey || !event.ctrlKey) return;
+    if(event.shiftKey && event.code==='Backslash' && els.panel?.contains(event.target)){
+      event.preventDefault();event.stopPropagation();toggleSplit();return;
+    }
     var key = event.key || '';
     if (key !== '`' && key !== '~' && event.code !== 'Backquote') return;
     event.preventDefault();
@@ -2046,6 +2110,7 @@ window.SF.terminal = (function () {
     if (!els.panel) return;
     els.tabs = $('terminal-tabs');
     els.body = $('terminal-body');
+    bindPanes();
     var newBtn = $('terminal-new');
     if (newBtn) newBtn.addEventListener('click', function (event) {
       event.preventDefault();
@@ -2177,7 +2242,7 @@ window.SF.terminal = (function () {
         x11Btn.setAttribute('data-on', on ? '1' : '0');
         x11Btn.classList.toggle('active', on);
         x11Btn.title = (st && st.detail) ||
-          (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '；远端连接自动转发 X11）'
+          (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '，仅为已启用 X11 的可信主机转发）'
               : 'X Server 已停止');
       }
       updateX11Chip(st);
@@ -2194,7 +2259,7 @@ window.SF.terminal = (function () {
         var display = (st && st.display) || ':0';
         var port = (st && st.port) || 6000;
         toast(on
-          ? 'X Server 已启动：DISPLAY=' + display + '（127.0.0.1:' + port + '）。远端会话下次连接起自动转发 X11'
+          ? 'X Server 已启动：DISPLAY=' + display + '（127.0.0.1:' + port + '）。可在可信主机的连接选项中开启 X11 转发'
           : 'X Server 已停止：远端 X11 转发会失败（需重新启动后再连接）');
       }).catch(function (err) {
         x11LastError = errMsg(err);
@@ -2295,6 +2360,8 @@ window.SF.terminal = (function () {
     setDock: setDock,
     toggleDock: toggleDock,
     toggleFloating: toggleFloating,
+    toggleSplit: toggleSplit,
+    splitPanes: () => state.pair?.slice() || [],
     activeTerm: activeTerm,
     renameTab: renameTab,
     beginRename: beginRename,
@@ -2306,6 +2373,7 @@ window.SF.terminal = (function () {
     hasSelection: hasSelection,
     currentInputLine: function (uid) { return inputLineOf(findTerm(uid || state.activeUid)); },
     closeSession: closeSession,
+    suspendSession, restoreSession,
     closeAll: closeAll,
     count: function () { return state.terms.length; },
     terms: function () {

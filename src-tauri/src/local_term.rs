@@ -39,12 +39,12 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 /// `local-term` 事件名（对照 `remote.rs` 的 `remote-term`）。
 pub const EVENT_LOCAL_TERM: &str = "local-term";
 
-/// reader 单次读取的缓冲（规格 §C.8：8KB 触发一次 emit，避免事件风暴）。
+/// 单次读取上限，term_flow 在前一批解析期间合并连续输出。
 const READ_BUF_BYTES: usize = 8 * 1024;
 
 /// reader 在 EOF 后等退出码的上限（正常情况下 waiter 已先写入，毫秒级返回）。
@@ -180,25 +180,12 @@ fn local_display_var() -> Option<String> {
     Some(display_from_port(crate::xserver::local_port()))
 }
 
-/// 保证 `~/.ssh/config` 里有 X11 转发托管块（每进程只做一次）。
-///
-/// 有了它，用户在本地终端里 `ssh 任意主机`（不敲 `-Y`）也会自动带上转发——
-/// Windows 没有 `xauth`，`-X` 走不通，只有 trusted 模式可用，细节见 `ssh_config` 模块。
-fn ensure_ssh_x11_once() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| match crate::ssh_config::ensure() {
-        Ok(true) => crate::log_line(
-            "local-term: 已写入 ~/.ssh/config 的 X11 转发托管块（普通 ssh 自动转发）",
-        ),
-        Ok(false) => {}
-        Err(err) => crate::log_line(&format!("local-term: ssh config 托管块跳过：{err}")),
-    });
-}
-
-// ---------------------------------------------------------------------------
+// Ordinary terminal opens never change the user's machine-wide SSH defaults.
+// The explicit maintenance commands are kept for users managing X11 profiles.
 // 事件（本地 PTY → 前端）
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
 /// 一条本地终端事件；`data` 是 base64（与 `remote-term` 一致，原样透传）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -211,6 +198,7 @@ pub struct LocalTermEvent {
     pub code: Option<i32>,
 }
 
+#[cfg(test)]
 impl LocalTermEvent {
     fn data(term_id: &str, data: String) -> Self {
         Self {
@@ -232,13 +220,7 @@ impl LocalTermEvent {
 }
 
 /// 终端事件出口：生产环境发 `local-term` 事件，测试里换成 channel（同 `remote.rs` 的 `TermSink`）。
-pub type TermSink = Arc<dyn Fn(LocalTermEvent) + Send + Sync>;
-
-fn emit_local_term(app: &AppHandle, event: LocalTermEvent) {
-    if let Err(err) = app.emit(EVENT_LOCAL_TERM, event) {
-        crate::log_line(&format!("local-term: 发送 {EVENT_LOCAL_TERM} 事件失败：{err}"));
-    }
-}
+pub type TermSink = Arc<dyn Fn(&str, Option<&[u8]>, Option<i32>) + Send + Sync>;
 
 // ---------------------------------------------------------------------------
 // 会话管理
@@ -556,9 +538,6 @@ impl LocalTerms {
         避免给用户一个指向空气的 DISPLAY。 */
         if let Some(display) = local_display_var() {
             command.env("DISPLAY", display);
-            /* 光有 DISPLAY 还不够：用户手动 `ssh 某台机` 时不会敲 `-Y`，而 Windows
-            没有 xauth，`-X` 必然失败。托管块让普通 ssh 默认带 trusted 转发。 */
-            ensure_ssh_x11_once();
         }
         command.cwd(&cwd);
 
@@ -765,11 +744,19 @@ fn io_loop(
     sink: TermSink,
 ) {
     let mut buffer = [0u8; READ_BUF_BYTES];
+    // ConPTY wakes its writer on each read. Only yield after four rapid
+    // short reads. Large transfers and isolated key echoes never wait.
+    #[cfg(windows)]
+    let mut pacer = remote_proto::ConsolePacer::default();
     loop {
         match reader.read(&mut buffer) {
             // 0 = EOF：条目被关闭（master/writer drop）或 waiter 已摘掉条目。
             Ok(0) => break,
-            Ok(read) => sink(LocalTermEvent::data(&term_id, B64.encode(&buffer[..read]))),
+            Ok(read) => {
+                sink(&term_id, Some(&buffer[..read]), None);
+                #[cfg(windows)]
+                pacer.after_read(read);
+            }
             Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(err) => {
                 crate::log_line(&format!(
@@ -794,7 +781,7 @@ fn io_loop(
     crate::log_line(&format!(
         "local-term: exit term={term_id} pid={pid} shell={shell} code={code}"
     ));
-    sink(LocalTermEvent::exit(&term_id, code));
+    sink(&term_id, None, Some(code));
 }
 
 /// 子进程回收线程：`child.wait()` 返回后记录退出码并摘掉条目（关闭 PTY）。
@@ -848,7 +835,7 @@ pub async fn local_term_open(
     cwd: Option<String>,
 ) -> Result<LocalTermOpenResult, String> {
     let terms = state.inner().clone();
-    let sink: TermSink = Arc::new(move |event| emit_local_term(&app, event));
+    let sink = crate::term_flow::local_output(app);
     let request = OpenRequest {
         cols,
         rows,
@@ -898,9 +885,11 @@ pub async fn local_term_resize(
 /// 关闭本地终端（幂等：不存在也返回成功）。
 #[tauri::command]
 pub async fn local_term_close(
+    streams: State<'_, crate::term_flow::Streams>,
     state: State<'_, LocalTerms>,
     term_id: String,
 ) -> Result<(), String> {
+    streams.clear("", Some(&term_id));
     let terms = state.inner().clone();
     // 全局锁内只摘表项；kill 与关闭 ConPTY（可能阻塞）在锁外（§D.4 判据 1：close ≤2s）。
     tauri::async_runtime::spawn_blocking(move || {
@@ -1356,7 +1345,11 @@ mod tests {
         fn open(shell: &str) -> Self {
             let terms = LocalTerms::new();
             let (tx, rx) = mpsc::channel();
-            let sink: TermSink = Arc::new(move |event| {
+            let sink: TermSink = Arc::new(move |id, bytes, code| {
+                let event = match bytes {
+                    Some(bytes) => LocalTermEvent::data(id, B64.encode(bytes)),
+                    None => LocalTermEvent::exit(id, code.unwrap_or(-1)),
+                };
                 let _ = tx.send(event);
             });
             let opened = terms

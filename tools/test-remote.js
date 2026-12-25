@@ -34,7 +34,7 @@ const calls = {
   forwardAdd: [], forwardRemove: [], forwardList: [],
   disconnectRemote: 0, disconnectSsh: 0, closeSession: 0
 };
-const secrets = {};
+let credentialReady=false;
 const opened = [];
 const toasts = [];
 let profiles = [{
@@ -66,11 +66,10 @@ const api = {
     return saved;
   },
   async sshProfileDelete() { return null; },
-  async sshSecretSave(key, secret) { secrets[String(key)] = String(secret); return null; },
-  async sshSecretGet(key) { return secrets[String(key)] || ''; },
-  async sshSecretDelete(key) { delete secrets[String(key)]; return null; },
+  async sshCredentialStatus() { return {ready:credentialReady,legacy:false,supported:true}; },
+  async sshForgetCredential() { credentialReady=false; },
   async remoteConnect(request) {
-    calls.remoteConnect.push(request);
+    calls.remoteConnect.push({...request});
     if (hostKeyUnknown) {
       hostKeyUnknown = false;
       throw 'HOST_KEY_UNKNOWN|SHA256:newfp000|first connect';
@@ -145,7 +144,7 @@ const api = {
     return {};
   },
   async sshConnect(request) {
-    calls.sshConnect.push(request);
+    calls.sshConnect.push({...request});
     if (sshError) throw sshError;
     return {
       sessionId: 'sftp1',
@@ -161,12 +160,14 @@ const api = {
   },
   async sshReadFile(sessionId, file) {
     calls.read.push(file);
-    return { content: '# SFTP\n', mtime: 1, size: 7 };
+    return sessionId === 'rs1'
+      ? {content:'\uFEFF# 远程\r\n\r\n内容\r\n',mtime:1,size:25,revision:'original'}
+      : {content:'# SFTP\n',mtime:1,size:7};
   },
-  async sshWriteFile(sessionId, file, content, baseMtime, baseSize, force) {
-    calls.write.push({ sessionId, file, content, baseMtime, baseSize, force });
+  async sshWriteFile(sessionId, file, content, baseMtime, baseSize, force, revision) {
+    calls.write.push({ sessionId, file, content, baseMtime, baseSize, force, revision });
     if (conflictNext && !force) return { conflict: true, mtime: 9, size: 99 };
-    return { conflict: false, mtime: 2, size: String(content).length };
+    return { conflict:false, mtime:2, size:Buffer.byteLength(content), revision:'saved' };
   },
   async sshDownload(sessionId, remotePath, localDir) {
     calls.download.push([remotePath, localDir]);
@@ -293,6 +294,7 @@ async function connectProfile(password) {
   await flush();
   if (visible($('remote-auth-dialog'))) {
     $('remote-auth-pass').value = password || 'secret';
+    $('remote-auth-shell').checked=false;
     $('remote-auth-ok').click();
     await flush();
   }
@@ -326,7 +328,9 @@ async function connectProfile(password) {
     assert.strictEqual(req.auth, 'password');
     assert.strictEqual(req.password, 'secret');
     assert.strictEqual(req.keyPath, '');
-    assert.strictEqual(req.acceptUnknownHostKey, false);
+    assert.strictEqual(req.approvedHostKey, '');
+    assert.strictEqual(req.remember,false);
+    assert.strictEqual($('remote-auth-pass').value,'');
     assert.strictEqual(calls.sshConnect.length, 0, 'agent 模式不应调用 ssh_connect');
     assert.ok(visible($('remote-session')), '未进入已连接视图');
     assert.ok($('remote-session-label').textContent.indexOf('server v1.25.0') >= 0, '未显示 server 版本');
@@ -338,6 +342,34 @@ async function connectProfile(password) {
     assert.strictEqual(calls.fsList[calls.fsList.length - 1], '/home/tester');
     assert.strictEqual(calls.list.length, 0, 'agent 模式不应走 SFTP 列目录');
     assert.ok($('remote-tree').textContent.indexOf('readme.txt') >= 0, '未渲染远端文件');
+  });
+
+  await test('慢目录请求不会覆盖后来的路径，大目录仅挂载视口，支持跳到底部和筛选',async()=>{
+    const list=api.remoteFsList;
+    let resolve;
+    const delayed=new Promise(done=>{resolve=done;});
+    const go=path=>{$('remote-cwd').value=path;$('remote-go').click();};
+    api.remoteFsList=async(id,path)=>{
+      if(path==='/slow')return delayed;
+      if(path==='/large')return Array.from({length:20000},(_,i)=>({name:'net-'+i+'.sv',path:'/large/net-'+i+'.sv',size:18}));
+      return list(id,path);
+    };
+    try{
+      go('/slow');go('/large');await flush();
+      resolve(entriesFor('/slow'));await flush();
+      const tree=$('remote-tree');
+      assert.strictEqual($('remote-cwd').value,'/large');
+      assert.ok(tree.querySelectorAll('.remote-row').length<100);
+      tree.dispatchEvent(new win.KeyboardEvent('keydown',{key:'End',bubbles:true}));
+      assert.strictEqual(tree.querySelector('[aria-selected="true"]').dataset.name,'net-19999.sv');
+      $('remote-filter').value='net-9052.sv';
+      $('remote-filter').dispatchEvent(new win.Event('input'));
+      assert.strictEqual(tree.querySelectorAll('.remote-row').length,1);
+      assert.strictEqual(tree.querySelector('.remote-row').dataset.path,'/large/net-9052.sv');
+    }finally{
+      api.remoteFsList=list;go('/home/tester');await flush();
+    }
+    assert.strictEqual($('remote-filter').value,'');
   });
 
   await test('路径栏：上一级/刷新/“转到”都使用 remote_fs_list', async function () {
@@ -365,16 +397,19 @@ async function connectProfile(password) {
     assert.strictEqual(calls.fsList[calls.fsList.length - 1], '/home/tester/docs/docs');
   });
 
-  await test('点击文件用 remote_fs_read 读取并交给编辑器打开', async function () {
+  await test('agent 会话复用 SFTP 读取 UTF-8，保留 BOM、换行及原文版本', async function () {
     const fileRow = doc.querySelector('.remote-row[data-dir="0"]');
     assert.ok(fileRow, '未渲染文件行');
     fileRow.click();
     await flush();
-    assert.strictEqual(calls.fsRead[calls.fsRead.length - 1], '/home/tester/docs/docs/readme.txt');
+    assert.strictEqual(calls.read[calls.read.length - 1], '/home/tester/docs/docs/readme.txt');
     assert.strictEqual(opened.length, 1, '未调用 openRemoteDoc');
     assert.strictEqual(opened[0].sessionId, 'rs1');
     assert.strictEqual(opened[0].mode, 'agent');
-    assert.strictEqual(opened[0].content, '# 远程\n\n内容\n', 'base64 content 未正确解码');
+    assert.strictEqual(opened[0].content, '# 远程\n\n内容\n', '编辑区文本未规范化');
+    assert.strictEqual(opened[0].bom,true);
+    assert.strictEqual(opened[0].eol,'\r\n');
+    assert.strictEqual(opened[0].revision,'original');
     assert.strictEqual(opened[0].mtime, 1);
     assert.strictEqual(opened[0].label, 'tester@127.0.0.1:/home/tester/docs/docs/readme.txt');
   });
@@ -399,24 +434,28 @@ async function connectProfile(password) {
     assert.ok(/\/upload\.bin$/.test(calls.upload[0][2]), '上传目标路径不对：' + calls.upload[0][2]);
   });
 
-  await test('保存走 remote_fs_write：base64 + baseMtime/baseSize，冲突取消不覆盖，确认后 force 重试', async function () {
-    const remote = { sessionId: 'rs1', path: '/home/tester/docs/readme.md', mode: 'agent', mtime: 1, size: 9 };
+  await test('两种连接的编辑保存都校验原文版本，冲突取消不覆盖，确认后 force 重试', async function () {
+    const remote = { sessionId: 'rs1', path: '/home/tester/docs/readme.md', mode: 'agent', mtime: 1, size: 9, eol:'\r\n', bom:true, revision:'original' };
     conflictNext = true;
     win.confirm = () => false;
     const first = await win.SF.remote.saveDoc(remote, '# 新内容\n', {});
     assert.strictEqual(first.cancelled, true, '冲突取消未返回 cancelled');
-    assert.strictEqual(calls.fsWrite.length, 1);
-    assert.strictEqual(calls.fsWrite[0].force, false);
-    assert.strictEqual(calls.fsWrite[0].baseMtime, 1);
-    assert.strictEqual(calls.fsWrite[0].baseSize, 9);
-    assert.strictEqual(Buffer.from(calls.fsWrite[0].content, 'base64').toString('utf8'), '# 新内容\n', '内容未按 base64 传');
+    assert.strictEqual(calls.write.length, 1);
+    assert.strictEqual(calls.write[0].force, false);
+    assert.strictEqual(calls.write[0].baseMtime, 1);
+    assert.strictEqual(calls.write[0].baseSize, 9);
+    assert.strictEqual(calls.write[0].content,'\uFEFF# 新内容\r\n');
+    assert.strictEqual(calls.write[0].revision,'original');
+    assert.strictEqual(remote.revision,'original');
     win.confirm = () => true;
     const second = await win.SF.remote.saveDoc(remote, '# 新内容\n', {});
     assert.strictEqual(second.cancelled, false);
-    assert.strictEqual(calls.fsWrite.length, 3, '冲突后应带 force 重试一次');
-    assert.strictEqual(calls.fsWrite[2].force, true);
+    assert.strictEqual(calls.write.length, 3, '冲突后应带 force 重试一次');
+    assert.strictEqual(calls.write[2].force, true);
     assert.strictEqual(second.written.conflict, false);
     assert.strictEqual(second.written.mtime, 2);
+    assert.strictEqual(remote.revision,'saved');
+    calls.write.length=0;
     conflictNext = false;
     /* app.js 接线：Ctrl+S 的远端分支调用 SF.remote.saveDoc，且区分 SFTP/SSH 显示。 */
     assert.ok(appSource.indexOf('SF.remote.saveDoc') >= 0, 'app.js 保存分支未接 remote_fs_write');
@@ -494,16 +533,20 @@ async function connectProfile(password) {
   });
 
   await test('xterm 输入/尺寸变化转发到 remote_term_write/resize', async function () {
+    const writes=calls.termWrite.length;
     mockTerminals[0].emitData('dir\r');
     await flush();
+    assert.strictEqual(calls.termWrite.length,writes,'已退出的终端不能继续发送输入');
+    mockTerminals[1].emitData('dir\r');
+    await flush();
     const write = calls.termWrite[calls.termWrite.length - 1];
-    assert.deepStrictEqual(write.slice(0, 2), ['rs1', 't1']);
+    assert.deepStrictEqual(write.slice(0, 2), ['rs1', 't2']);
     assert.strictEqual(Buffer.from(write[2], 'base64').toString('utf8'), 'dir\r', '输入未 base64 转发');
 
-    mockTerminals[0].resize(100, 30);
+    mockTerminals[1].resize(100, 30);
     await flush();
     const resize = calls.termResize[calls.termResize.length - 1];
-    assert.deepStrictEqual(resize, ['rs1', 't1', 100, 30], 'resize 未转发');
+    assert.deepStrictEqual(resize, ['rs1', 't2', 100, 30], 'resize 未转发');
   });
 
   await test('data-theme 切换后刷新 xterm 主题', async function () {
@@ -578,6 +621,7 @@ async function connectProfile(password) {
     remoteError = 'SERVER_UNAVAILABLE|server 启动失败';
     const closeBefore = calls.closeSession;
     const discBefore = calls.disconnectRemote;
+    await win.SF.remote.disconnect();
     await connectProfile('secret');
     remoteError = null;
     assert.strictEqual(calls.sshConnect.length, 1, '未回退到 ssh_connect');
@@ -589,12 +633,12 @@ async function connectProfile(password) {
     assert.ok(visible($('remote-status')), '降级状态未显示');
     assert.ok($('remote-status').classList.contains('is-warn'), '降级状态缺少警告样式');
     assert.ok(statusText().indexOf('SERVER_UNAVAILABLE') >= 0, '降级原因未展示');
-    assert.ok(visible($('remote-error')), '降级提示未显示');
-    assert.ok($('remote-error').textContent.indexOf('回退到 SFTP') >= 0, '降级提示文案缺失');
+    assert.ok(!visible($('remote-error')), '降级后不应重复显示两条错误');
+    assert.ok(statusText().includes('回退到 SFTP'),'缺少可展开的降级状态');
     assert.strictEqual(calls.list[calls.list.length - 1], '/home/tester');
     assert.ok($('remote-tree').textContent.indexOf('readme.txt') >= 0, '降级后未列出目录');
     assert.ok(!visible($('remote-forward')), 'SFTP 模式不应显示端口转发小节');
-    assert.ok(!visible($('remote-terminal')), 'SFTP 模式不应显示终端入口');
+    assert.ok(visible($('remote-terminal')), '纯 SFTP 模式必须提供原生 SSH 终端入口');
   });
 
   await test('降级后打开文件改走 ssh_read_file（mode=sftp）', async function () {
@@ -627,7 +671,7 @@ async function connectProfile(password) {
     assert.ok(!visible($('remote-session')), '断开后仍显示会话');
   });
 
-  await test('首次连接显示主机指纹，确认后 remote_connect 带 acceptUnknownHostKey 重试', async function () {
+  await test('首次连接显示主机指纹，确认后 remote_connect 仅允许提示中的指纹重试', async function () {
     hostKeyUnknown = true;
     await connectProfile('secret');
     assert.ok(visible($('remote-trust')), '未显示指纹确认');
@@ -635,12 +679,14 @@ async function connectProfile(password) {
     $('remote-trust-ok').click();
     await flush();
     const last = calls.remoteConnect[calls.remoteConnect.length - 1];
-    assert.strictEqual(last.acceptUnknownHostKey, true, '重试未携带 acceptUnknownHostKey');
+    assert.strictEqual(last.approvedHostKey,'SHA256:newfp000','重试必须核对刚确认的指纹');
+    assert(!('acceptUnknownHostKey' in last));
     assert.ok(visible($('remote-session')), '确认指纹后未连接');
     assert.ok(statusText().indexOf('Remote-SSH') >= 0, '确认指纹后未进入 agent 模式');
   });
 
   await test('主机密钥变化阻止连接且不降级', async function () {
+    await win.SF.remote.disconnect();
     const alerts = [];
     win.alert = (message) => alerts.push(String(message));
     const sshBefore = calls.sshConnect.length;
@@ -716,87 +762,75 @@ async function connectProfile(password) {
     assert.ok($('remote-history').textContent.indexOf('tester@127.0.0.1:2222') >= 0, '历史未渲染目标');
   });
 
-  await test('记住凭据：连接成功后密码按 profile 与 host 两键保存到本机凭据存储', function () {
-    assert.strictEqual(secrets['profile:p1:password'], 'secret');
-    assert.strictEqual(secrets['ssh:tester@127.0.0.1:2222:password'], 'secret');
-  });
-
-  await test('点击 SSH 历史自动打开本地终端，依次自动输入 ssh、密码并 cd 到远端目录', async function () {
-    const termBefore = mockTerminals.length;
-    const openBefore = calls.localTermOpen.length;
+  await test('历史只连接已验证的传输，凭据留在原生进程',async function(){
+    const before=calls.localTermOpen.length;
+    credentialReady=true;
     doc.querySelector('.remote-history-main').click();
-    await flush(25);
-    assert.strictEqual(mockTerminals.length, termBefore + 1, '未自动创建本地终端');
-    assert.strictEqual(calls.localTermOpen.length, openBefore + 1, '未调用 local_term_open');
-    assert.ok(currentLocalTermId, '未拿到本地 termId');
-
-    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('PS C:\\Users\\me> ') });
-    await flush(6);
-    let writes = decodeLocalWrites();
-    assert.strictEqual(writes[writes.length - 1], 'ssh -p 2222 tester@127.0.0.1\r', '未自动输入 ssh 命令');
-
-    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64("tester@127.0.0.1's password: ") });
-    await flush(8);
-    writes = decodeLocalWrites();
-    assert.strictEqual(writes[writes.length - 1], 'secret\r', '未自动输入已保存密码');
-
-    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('[tester@host ~]$ ') });
-    await flush(8);
-    writes = decodeLocalWrites();
-    assert.strictEqual(writes[writes.length - 1], "cd '/home/tester'\r", '登录后未自动 cd 到远端目录');
-    const tab = doc.querySelector('.terminal-tab');
-    assert.ok(tab && tab.textContent.indexOf('tester@127.0.0.1') >= 0, '终端标签未显示 SSH 目标');
+    await flush(12);
+    const last=calls.remoteConnect.at(-1);
+    assert.strictEqual(last.useSaved,true);
+    assert.strictEqual(last.password,'');
+    assert.strictEqual(last.keyPassphrase,'');
+    assert.strictEqual(last.profileId,'p1');
+    assert.strictEqual(calls.localTermOpen.length,before);
+    assert.strictEqual(win.SF.terminal.activeTerm().kind,'remote');
+    assert.ok(!JSON.stringify(win.SF.remote.sshHistory()).includes('secret'));
+    await win.SF.remote.disconnect();
+    credentialReady=false;
   });
 
-  await test('手工输入密码时捕获并保存到本机凭据存储', async function () {
-    const term = win.SF.terminal.openSsh({
-      host: '10.0.0.9', port: 22, user: 'u2', cwd: '', label: 'u2@10.0.0.9'
-    });
-    await flush(20);
-    await term;
-    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('PS C:\\Users\\me> ') });
-    await flush(8);
-    emitLocalTerm({ termId: currentLocalTermId, kind: 'data', data: b64('u2@10.0.0.9 password: ') });
-    await flush(8);
-    mockTerminals[mockTerminals.length - 1].emitData('typedpw\r');
-    await flush(8);
-    assert.strictEqual(secrets['ssh:u2@10.0.0.9:22:password'], 'typedpw', '手输密码未保存');
+  await test('本地终端中可见的 ssh 命令记录主机，普通输入和提示不触发保存或代填',async function(){
+    const item=await win.SF.terminal.openLocal('cmd');
+    const visibleText='C:\\Lab>ssh -p 2200 root@box.local';
+    item.term.buffer={active:{baseY:0,cursorY:0,getLine:()=>({translateToString:()=>visibleText})}};
+    item.term.emitData('\r');
+    await flush();
+    assert(win.SF.remote.sshHistory().some(h=>h.host==='box.local' && h.port===2200));
+    const sent=calls.localTermWrite.length;
+    const connections=calls.remoteConnect.length;
+    emitLocalTerm({termId:item.termId,kind:'data',data:b64('password: ')});
+    await flush();
+    assert.strictEqual(calls.localTermWrite.length,sent);
+    assert.strictEqual(calls.remoteConnect.length,connections);
+    assert(!('cmdBuf' in item));
+    assert(!('autoSsh' in item));
+    assert.strictEqual(typeof api.sshSecretGet,'undefined');
+    win.SF.terminal.closeAll();
   });
 
-  await test('终端手敲 ssh 命令记入 SSH 历史，并在密码提示处捕获手输密码', async function () {
-    await win.SF.terminal.openLocal('powershell');
-    await flush(20);
-    const term = mockTerminals[mockTerminals.length - 1];
-    const termId = currentLocalTermId;
-    const cmd = 'ssh -p 2200 root@box.local';
-    for (let i = 0; i < cmd.length; i += 1) term.emitData(cmd.charAt(i));
-    term.emitData('\r');
-    await flush(8);
-    const history = win.SF.remote.sshHistory();
-    assert.strictEqual(history[0].host, 'box.local', '手敲 ssh 未记入历史');
-    assert.strictEqual(history[0].port, 2200);
-    assert.strictEqual(history[0].user, 'root');
-    emitLocalTerm({ termId: termId, kind: 'data', data: b64('root@box.local password: ') });
-    await flush(8);
-    term.emitData('manualpw\r');
-    await flush(8);
-    assert.strictEqual(secrets['ssh:root@box.local:2200:password'], 'manualpw', '手敲 ssh 的密码未保存');
+  await test('取消指纹确认会清理挂起内容，陈旧按钮不能继续认证',async function(){
+    hostKeyUnknown=true;
+    await connectProfile('secret');
+    const count=calls.remoteConnect.length;
+    $('remote-trust-cancel').click();
+    $('remote-trust-ok').click();
+    await flush();
+    assert.strictEqual(calls.remoteConnect.length,count);
+    assert.strictEqual($('remote-trust-fp').textContent,'');
   });
 
-  await test('拖拽文件到远程面板：agent 连接用 remote_fs_write 写入远端当前目录', async function () {
+  await test('认证失败不能再次发送凭据或触发降级',async function(){
+    remoteError='AUTH_FAILED|认证失败';
+    const count=calls.sshConnect.length;
+    await connectProfile('secret');
+    assert.strictEqual(calls.sshConnect.length,count);
+    remoteError=null;
+  });
+
+  await test('拖拽文件到远程面板：agent 连接用 ssh_upload_bytes 写入远端当前目录', async function () {
     await connectProfile('secret');
     assert.ok(visible($('remote-session')), '未重新连接');
-    const before = calls.fsWrite.length;
+    const before = calls.uploadBytes.length;
     const file = new win.File(['hello drop'], 'drop.txt', { type: 'text/plain' });
     const evt = new win.Event('drop', { bubbles: true, cancelable: true });
     evt.dataTransfer = { types: ['Files'], files: [file] };
     $('remote-panel').dispatchEvent(evt);
     await flush(40);
-    const last = calls.fsWrite[calls.fsWrite.length - 1];
-    assert.ok(calls.fsWrite.length > before, '未调用 remote_fs_write');
-    assert.strictEqual(last.file, '/home/tester/drop.txt', '上传目标路径错误');
-    assert.strictEqual(Buffer.from(last.content, 'base64').toString('utf8'), 'hello drop', '上传内容错误');
-    assert.strictEqual(last.force, true, '上传应带 force=true 覆盖');
+    const last = calls.uploadBytes[calls.uploadBytes.length - 1];
+    assert.ok(calls.uploadBytes.length > before, '未调用 ssh_upload_bytes');
+    assert.strictEqual(last.remotePath, '/home/tester/drop.txt', '上传目标路径错误');
+    assert.strictEqual(Buffer.from(last.data, 'base64').toString('utf8'), 'hello drop', '上传内容错误');
+    assert.strictEqual(last.fileName,'drop.txt');
   });
 
   await test('粘贴文件到远程面板：SFTP 连接用 ssh_upload_bytes 写入远端当前目录', async function () {

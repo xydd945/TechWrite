@@ -93,3 +93,29 @@ pub fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
         .decode(text)
         .map_err(|err| format!("base64 解码失败：{err}"))
 }
+
+/// Shared by the desktop and agent. Windows ConPTY can send one write per
+/// console update. Let the pipe accumulate bytes after a burst of short reads.
+/// Isolated echoes and sustained large reads are never delayed or discarded.
+#[cfg(windows)]
+#[derive(Default)]
+pub struct ConsolePacer {
+    last: Option<std::time::Instant>,
+    short: u8,
+}
+#[cfg(windows)]
+impl ConsolePacer {
+    pub fn after_read(&mut self, bytes: usize) {
+        use std::time::{Duration, Instant};
+        if bytes < 512 && self.last.is_some_and(|t|t.elapsed() < Duration::from_micros(500)) {
+            self.short+=1;
+            if self.short == 4 {
+                std::thread::sleep(Duration::from_micros(50));
+                self.short=0;
+            }
+        } else {
+            self.short=0;
+        }
+        self.last=Some(Instant::now());
+    }
+}

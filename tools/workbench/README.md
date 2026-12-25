@@ -105,3 +105,25 @@ foreach ($scenario in 'graphmedium','graphlite','graphdetail','graphstress','gra
 }
 node tools/workbench/summarize.cjs graphcheck
 ```
+
+### P9　终端、远端服务和断线恢复
+
+只在生成的工作区运行测试。需要 Windows ConPTY、Node 在 PATH 中可用。用与基线相同的控制台、系统语言和显示设置，计时期间暂停其他构建。示例在仓库根目录执行。
+
+```powershell
+node tools/workbench/prepare.cjs
+foreach ($n in 1..3) {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "shells-local$n" -Case terminal -Profile "shells-local$n"
+}
+foreach ($c in 'termsplit','termsoak','ssh') {
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label "shells-$c" -Case $c -Profile "shells-$c"
+}
+node tools/workbench/summarize.cjs shells docs/engineering/bench/terminals.json
+node tools/workbench/remote-burst.cjs src-tauri/resources/digwriter-server/digwriter-server-windows-x64.exe 4
+```
+
+- `terminal` 在真实 cmd 中启动 Lab.cjs，只使用自动生成的回显和日志。35 次输入到 xterm 缓冲区出现完整回显，3 万行彩色中文日志，核对保留的末尾行和退出状态。对照用初始二进制加 `-Baseline`。首开和次开含宿主命令往返，标签切换计至两次动画帧。
+- `termsoak` 同时打开 12 个本地终端，轮转 40 次验证各自输出，记录 xterm 的 WebGL 插件和画布计数。插件数不能直接折算显存。`termsplit` 检查分屏、键盘调分隔条、Shift 选配对、一侧正在输出时关闭该侧和另一侧回显。
+- `ssh` 使用同一进程内随机端口的 127.0.0.1 服务和短期主机密钥。测试服务仅在基准副本和 Rust 测试中编译，内存文件系统、会回显字节的终端、拒绝执行的测试通道。检查首次确认、凭据隔离、同一连接回退、手动与自动重连、双会话清理、等长冲突、注入写和改名失败、9 MiB 在线读取。自动恢复计时包含 1.5 秒退避。不会接触真实远端主机。
+- `remote-burst.cjs` 只测独立服务进程，参数依次为受信任的本地可执行文件路径和重复次数。记录开机、20 次命令回显、3 万行传输至结束标记、通知数。用仓库内的 xterm 离屏解析全部终端字节并核对每行，校验耗时与传输计时分开。echo 数组依次为次数、P50、P95。样本不应混入桌面 SSH 回环或真实网络时延。
+- 远端服务与桌面端均须使用同一版协议包。Windows 构建先运行 `cargo build --locked --release --manifest-path remote-server/Cargo.toml --target-dir src-tauri/target`，Linux x64 交叉编译再指定 `--target x86_64-unknown-linux-musl` 并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`。对应产物放入 `src-tauri/resources/digwriter-server` 的平台文件名，再重新构建桌面端。

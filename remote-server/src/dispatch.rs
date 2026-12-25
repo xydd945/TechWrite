@@ -177,7 +177,7 @@ mod tests {
     use crate::wire::OutMsg;
 
     fn test_output() -> (Output, mpsc::Receiver<OutMsg>) {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(32);
         (Output::new(tx), rx)
     }
 

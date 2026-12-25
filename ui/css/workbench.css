@@ -183,3 +183,71 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 @media print {
   #doc .dw-page-block {display:contents}
 }
+
+/* The active session and its peer retain independent xterm viewport, selection and scrollback. */
+.terminal-actions #terminal-split{display:inline-grid;place-items:center}
+#terminal-split[aria-pressed=true],.terminal-tab.partner .tt-kind{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.terminal-tab:focus-visible,#term-divider:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.terminal-body[data-pair] .terminal-instance{overflow:hidden}
+.terminal-body[data-pair=x] .term-primary{right:calc(100% - var(--term-share) + 6px)}
+.terminal-body[data-pair=x] .term-secondary{left:calc(var(--term-share) + 6px)}
+.terminal-body[data-pair=y] .term-primary{bottom:calc(100% - var(--term-share) + 6px)}
+.terminal-body[data-pair=y] .term-secondary{top:calc(var(--term-share) + 6px)}
+.terminal-body[data-pair] .term-focus{box-shadow:0 -2px 0 color-mix(in srgb,var(--accent) 68%,transparent)}
+#term-divider{position:absolute;z-index:2;touch-action:none;user-select:none}
+#term-divider[hidden]{display:none}
+.terminal-body[data-pair=x] #term-divider{left:calc(var(--term-share) - 5px);width:10px;top:0;bottom:0;cursor:col-resize}
+.terminal-body[data-pair=y] #term-divider{top:calc(var(--term-share) - 5px);height:10px;left:0;right:0;cursor:row-resize}
+#term-divider::before{content:"";position:absolute;background:var(--line);border-radius:2px;inset:4px}
+#term-divider:hover::before,.term-sizing #term-divider::before{background:var(--accent)}
+
+/* SSH profile and session controls */
+#remote-switch:not([hidden]),#remote-connecting:not([hidden]),.ssh-options{display:flex;align-items:center;gap:7px;padding:7px 12px}
+#remote-switch select{flex:1;min-width:0;padding:5px 6px;border-radius:5px;color:var(--ink);background:var(--paper);border:1px solid var(--line)}
+#remote-switch button,#remote-connecting button,.ssh-options button{border:0;background:transparent;color:var(--accent);padding:3px;white-space:nowrap;cursor:pointer}
+#remote-connecting span,.ssh-options label{flex:1;min-width:0;overflow-wrap:anywhere}
+#remote-connecting,.ssh-options,#remote-auth-note,.ssh-advanced{font-size:12px;color:var(--ink-soft)}
+#remote-connecting::before{content:"";flex-shrink:0;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--line);border-top-color:var(--accent);animation:ssh-connecting .8s linear infinite}
+@keyframes ssh-connecting{to{transform:rotate(360deg)}}
+.ssh-options input,.ssh-advanced input{accent-color:var(--accent);vertical-align:middle}
+.ssh-advanced{padding:7px 0}
+.ssh-advanced summary{cursor:pointer;color:var(--accent)}
+.ssh-advanced label,.ssh-advanced small{display:block;margin-top:8px;line-height:1.5}
+#remote-dialog,#remote-auth-dialog{max-height:calc(100dvh - 32px);overflow:auto}
+#remote-auth-note{color:var(--ink-soft);line-height:1.6;padding-block:8px}
+.terminal-tab.suspended .tt-kind{color:var(--warning,var(--ink-soft));border-style:dashed}
+#remote-tree .remote-row{content-visibility:auto;contain-intrinsic-block-size:auto 26px}
+
+#remote-filter{display:block;width:calc(100% - 20px);margin:2px 10px 4px;border:1px solid var(--line);background:transparent;border-radius:5px;color:var(--ink);padding:5px 7px;font:inherit}
+#remote-filter[hidden]{display:none}
+#remote-tree.is-large{max-height:clamp(180px,45vh,660px);overflow:auto;contain:layout paint;overflow-anchor:none;position:relative;overscroll-behavior:contain}
+#remote-tree.is-large .remote-row{height:var(--remote-row-height);box-sizing:border-box}
+#remote-tree:focus-within .remote-row[aria-selected="true"]{background:var(--accent-bg);box-shadow:inset 2px 0 var(--accent)}
+#remote-tree .remote-row[aria-selected="true"] .remote-dl{opacity:1}
+#remote-tree[aria-busy="true"]{cursor:progress}
+
+#remote-panel{container:remote / inline-size}
+#remote-panel .panel-head{flex-wrap:wrap;gap:6px}
+#remote-switch:not([hidden]){flex:1;min-width:min(168px,100%);max-width:460px;padding:0}
+#remote-switch select{background-color:var(--paper);font:inherit}
+#remote-panel .panel-actions{margin-left:auto}
+#remote-status details{min-width:0}
+#remote-status summary{cursor:pointer;font-size:12px}
+#remote-status details div{margin:5px 0;line-height:1.45;color:var(--ink-soft);overflow-wrap:anywhere;user-select:text}
+#remote-panel .ssh-files,#remote-panel .ssh-overview{min-width:0}
+@container remote (max-width:395px){
+  #remote-switch:not([hidden]){order:2;flex-basis:100%;padding-top:3px}
+}
+@container remote (min-width:590px){
+  #remote-session:not(.hidden){display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr)}
+  #remote-panel .ssh-overview{border-right:1px solid var(--line)}
+  #remote-forward,#remote-drop-hint{grid-column:1/-1}
+  #remote-panel .remote-toolbar,#remote-panel .remote-path{padding-block:5px}
+  #remote-panel .ssh-options{flex-wrap:wrap}
+  #remote-panel .ssh-options label{min-width:130px}
+}
+@container remote (min-width:800px){
+  #remote-panel .ssh-files{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
+  #remote-tree,#remote-filter{grid-column:1/-1}
+  #remote-panel .remote-toolbar{padding-left:0}
+}

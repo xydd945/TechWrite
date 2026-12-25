@@ -92,13 +92,13 @@ test('spec §4：list 返回字段/读取内容按协议（camelCase isDir/size/
 });
 
 /* --- 版本一致性（release 前最易漂移） --- */
-test('版本：SERVER_VERSION / remote-server / remote-proto 均为 1.26.0，协议为 1', function () {
+test('版本：SERVER_VERSION / remote-server / remote-proto 均为 1.26.1，协议为 1', function () {
   const serverVersion = (remoteRs.match(/SERVER_VERSION:\s*&str\s*=\s*"([^"]+)"/) || [])[1];
-  assert.strictEqual(serverVersion, '1.26.0', 'remote.rs SERVER_VERSION 不是 1.26.0：' + serverVersion);
+  assert.strictEqual(serverVersion, '1.26.1', 'remote.rs SERVER_VERSION 不是 1.26.1：' + serverVersion);
   const serverCargoVersion = (remoteServerCargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
   const protoCargoVersion = (remoteProtoCargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
-  assert.strictEqual(serverCargoVersion, '1.26.0', 'remote-server 版本不符：' + serverCargoVersion);
-  assert.strictEqual(protoCargoVersion, '1.26.0', 'remote-proto 版本不符：' + protoCargoVersion);
+  assert.strictEqual(serverCargoVersion, '1.26.1', 'remote-server 版本不符：' + serverCargoVersion);
+  assert.strictEqual(protoCargoVersion, '1.26.1', 'remote-proto 版本不符：' + protoCargoVersion);
   assert.ok(/PROTOCOL_VERSION:\s*u32\s*=\s*1/.test(remoteProtoLib), 'PROTOCOL_VERSION 不是 1');
 });
 
@@ -139,7 +139,9 @@ test('安全接线：SSH profile 不含密码/口令字段（凭据不落盘）'
   assert.ok(profileBlock.length > 0, '未找到 SshProfile 定义');
   assert.ok(!/password/.test(profileBlock), 'SshProfile 出现了 password 字段');
   assert.ok(!/key_passphrase/.test(profileBlock), 'SshProfile 出现了 key_passphrase 字段');
-  assert.ok(/pub struct SshConnectRequest[\s\S]*?accept_unknown_host_key/.test(sshRs), '连接请求缺少 acceptUnknownHostKey');
+  const trust=read('src-tauri/src/ssh_trust.rs');
+  assert.ok(/pub struct SshConnectRequest[\s\S]*?policy: trust::Policy/.test(sshRs) && /pub approved_host_key: String/.test(trust),'首次授权必须指定指纹');
+  assert.ok(!/ssh_secret_get|sshSecretGet|accept_unknown_host_key/.test(sshRs+apiSource+terminalSource),'旧的明文读取或无条件信任入口仍存在');
 });
 
 console.log('\nSUITES=1 PASS=' + passed + ' FAIL=' + failed);

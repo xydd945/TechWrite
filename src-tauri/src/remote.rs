@@ -47,11 +47,11 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::ssh::{self, ExecCapture, SshConnectRequest, SshState};
 
-/// 与 `remote-server` 的包版本保持一致（设计契约 v1.26.0）。
+/// 与 `remote-server` 的包版本保持一致（设计契约 v1.26.1）。
 ///
 /// 同时用于两处：远端安装目录 `~/.digwriter-server/<version>/`，以及 hello 的
 /// `version` 校验。发布时随 `remote-server/Cargo.toml` 一起改。
-pub(crate) const SERVER_VERSION: &str = "1.26.0";
+pub(crate) const SERVER_VERSION: &str = "1.26.1";
 
 /// 普通 `fs.*` 请求超时。
 const RPC_TIMEOUT_SECS: u64 = 60;
@@ -63,7 +63,7 @@ const HELLO_TIMEOUT_SECS: u64 = 30;
 /// `remote-status` 事件名（设计契约 §4）。
 const EVENT_REMOTE_STATUS: &str = "remote-status";
 /// `remote-term` 事件名（设计契约 §4）。
-const EVENT_REMOTE_TERM: &str = "remote-term";
+pub(crate) const EVENT_REMOTE_TERM: &str = "remote-term";
 /// 端口转发的单次读写缓冲。
 const FORWARD_BUF_BYTES: usize = 32 * 1024;
 
@@ -88,7 +88,7 @@ pub(crate) struct TermEvent {
 }
 
 /// 终端事件出口：生产环境发 `remote-term` 事件，测试里可以换成 channel。
-pub(crate) type TermSink = Arc<dyn Fn(TermEvent) + Send + Sync>;
+pub(crate) type TermSink = Arc<dyn Fn(TermEvent) -> Option<Arc<crate::term_flow::Stream>> + Send + Sync>;
 
 // ---------------------------------------------------------------------------
 // 纯函数：平台探测 / 路径 / 启动命令 / hello 校验 / 错误映射
@@ -246,7 +246,7 @@ pub(crate) fn server_start_command(
     remote_path: &str,
     display: Option<&str>,
 ) -> Result<String, String> {
-    if remote_path.contains('"') || remote_path.contains('\n') || remote_path.contains('\r') {
+    if remote_path.chars().any(|c| c.is_control() || matches!(c, '"' | '\x60' | '$' | '%')) {
         return Err("远端 server 路径包含非法字符，已取消启动".to_string());
     }
     match display {
@@ -438,15 +438,13 @@ impl RpcClient {
     }
 
     /// 把一条终端事件交给出口；没有出口时丢弃（stdio 测试之外的场景都会有）。
-    fn deliver_term(&self, event: TermEvent) {
+    fn deliver_term(&self, event: TermEvent) -> Option<Arc<crate::term_flow::Stream>> {
         let sink = self
             .term_sink
             .lock()
             .ok()
             .and_then(|slot| slot.as_ref().cloned());
-        if let Some(sink) = sink {
-            sink(event);
-        }
+        sink.and_then(|emit| emit(event))
     }
 
     /// 在启动读取任务之前登记 hello 等待者（避免首行到达时没有接收方）。
@@ -528,23 +526,23 @@ impl RpcClient {
     }
 
     /// 处理通道上到来的一行（响应 / 错误 / 通知）。
-    fn dispatch_line(&self, line: &str) {
+    fn dispatch_line(&self, line: &str) -> Option<Arc<crate::term_flow::Stream>> {
         let line = line.trim();
         if line.is_empty() {
-            return;
+            return None;
         }
         let value: Value = match serde_json::from_str(line) {
             Ok(value) => value,
             Err(err) => {
-                crate::log_line(&format!("remote: 无法解析的协议行（{err}）：{line}"));
-                return;
+                crate::log_line(&format!("remote: 无法解析的协议行（{err}）"));
+                return None;
             }
         };
         let message = match Message::from_value(value) {
             Ok(message) => message,
             Err(err) => {
                 crate::log_line(&format!("remote: 非法的协议消息（{err}）"));
-                return;
+                return None;
             }
         };
         match message {
@@ -571,7 +569,7 @@ impl RpcClient {
                 } else if notification.method == NOTIFICATION_TERM_DATA {
                     // data 原样是 base64：不解码、不过滤（含 ESC[6n 等控制序列）。
                     match notification.params_as::<TermDataParams>() {
-                        Ok(params) => self.deliver_term(TermEvent {
+                        Ok(params) => return self.deliver_term(TermEvent {
                             term_id: params.term_id,
                             kind: TermEventKind::Data,
                             data: Some(params.data),
@@ -581,7 +579,7 @@ impl RpcClient {
                     }
                 } else if notification.method == NOTIFICATION_TERM_EXIT {
                     match notification.params_as::<TermExitParams>() {
-                        Ok(params) => self.deliver_term(TermEvent {
+                        Ok(params) => return self.deliver_term(TermEvent {
                             term_id: params.term_id,
                             kind: TermEventKind::Exit,
                             data: None,
@@ -595,6 +593,7 @@ impl RpcClient {
                 crate::log_line("remote: 忽略来自远端的请求消息");
             }
         }
+        None
     }
 
     fn resolve(&self, id: String, result: Result<Value, RpcError>) {
@@ -695,7 +694,9 @@ fn spawn_channel_io(
                 Some(russh::ChannelMsg::Data { data }) => match framer.push(&data) {
                     Ok(lines) => {
                         for line in lines {
-                            client.dispatch_line(&line);
+                            if let Some(stream) = client.dispatch_line(&line) {
+                                stream.capacity().await;
+                            }
                         }
                     }
                     Err(err) => {
@@ -789,6 +790,9 @@ impl RemoteSession {
                 rule.task.abort();
             }
         }
+        if let Some(streams) = self.app.try_state::<crate::term_flow::Streams>() {
+            streams.clear(&self.session_id, None);
+        }
         // 终端随 server 进程（通道）一起消失；这里只清本地登记，避免泄漏。
         if let Ok(mut terms) = self.terms.lock() {
             terms.clear();
@@ -845,36 +849,24 @@ struct RemoteStatusEvent {
     reason: Option<String>,
 }
 
+pub(crate) fn watch_sftp(app:AppHandle,session_id:String,closed:Arc<tokio::sync::Notify>) {
+    tauri::async_runtime::spawn(async move {
+        closed.notified().await;
+        app.state::<crate::term_flow::Streams>().clear(&session_id,None);
+        let ssh=app.state::<SshState>();
+        // An explicit disconnect removes its handle before signalling.
+        if ssh::conn_for(&ssh,&session_id).await.is_ok() {
+            emit_status(&app,RemoteStatusEvent{
+                session_id:session_id.clone(),state:"disconnected",reason:Some("SSH 连接已关闭".into()),
+            });
+            ssh::disconnect_session(&ssh,&session_id).await;
+        }
+    });
+}
+
 fn emit_status(app: &AppHandle, event: RemoteStatusEvent) {
     if let Err(err) = app.emit(EVENT_REMOTE_STATUS, event) {
         crate::log_line(&format!("remote: 发送 {EVENT_REMOTE_STATUS} 事件失败：{err}"));
-    }
-}
-
-/// `remote-term` 事件载荷（设计契约 §4）：
-/// `{sessionId, termId, kind:"data"|"exit", data?, code?}`，`data` 为 base64。
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RemoteTermEvent {
-    session_id: String,
-    term_id: String,
-    kind: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code: Option<i32>,
-}
-
-fn term_kind_str(kind: TermEventKind) -> &'static str {
-    match kind {
-        TermEventKind::Data => "data",
-        TermEventKind::Exit => "exit",
-    }
-}
-
-fn emit_term(app: &AppHandle, event: RemoteTermEvent) {
-    if let Err(err) = app.emit(EVENT_REMOTE_TERM, event) {
-        crate::log_line(&format!("remote: 发送 {EVENT_REMOTE_TERM} 事件失败：{err}"));
     }
 }
 
@@ -886,6 +878,9 @@ fn emit_term(app: &AppHandle, event: RemoteTermEvent) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteConnectResult {
+    pub fallback_reason: Option<String>,
+    pub host_key_new: bool,
+    pub credential_warning: Option<String>,
     pub session_id: String,
     pub home: String,
     pub server_version: String,
@@ -1005,11 +1000,12 @@ async fn bootstrap(
     conn.ensure_dir(&install_dir).await?;
 
     let remote_path = server_remote_path(home, &platform.platform)?;
+    server_start_command(&remote_path, None)?;
     conn.write_bytes(&remote_path, &bytes).await?;
     if platform.platform != "windows" {
         // 设计契约 §5.3：Unix 置 0o755；SFTP 不支持时回退 exec chmod。
         if conn.set_permissions(&remote_path, 0o755).await.is_err() {
-            let command = format!("chmod +x '{}'", remote_path.replace('\'', ""));
+            let command = format!("chmod +x \"{remote_path}\"");
             let capture = conn.exec_capture(&command).await?;
             if capture.code != 0 {
                 return Err(format!(
@@ -1134,6 +1130,13 @@ pub async fn remote_connect(
         };
         if let Some(session) = remote.remove(&close_session_id) {
             session.shutdown(&reason);
+            let app=close_app.clone();
+            let id=close_session_id.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(state)=app.try_state::<SshState>() {
+                    ssh::disconnect_session(&state, &id).await;
+                }
+            });
         }
     });
 
@@ -1148,22 +1151,30 @@ pub async fn remote_connect(
                 set.remove(&event.term_id);
             }
         }
-        emit_term(
-            &sink_app,
-            RemoteTermEvent {
-                session_id: sink_session.clone(),
-                term_id: event.term_id,
-                kind: term_kind_str(event.kind),
-                data: event.data,
-                code: event.code,
-            },
-        );
+        crate::term_flow::deliver(&sink_app, &sink_session, event.term_id, event.data, event.code)
     });
 
-    // 终端里要直接跑 `vivado` / `xclock` 等 GUI 程序，远端必须有 DISPLAY；
-    // 连接前若内置 X Server 没在跑就自动拉起（VcXsrv 默认 GLX，失败再由 xserver 内部回退 -nowgl），
-    // 再在 SSH 会话通道上请求 x11-req，避免用户「先连接、后启动 X Server」导致远端没有 DISPLAY。
-    let x11_forward = ensure_x11_forward(&app);
+    // Reuse the authenticated SFTP session on a bootstrap failure. Never
+    // try the password a second time or change transports after a trust error.
+    let fallback=|reason:String|{
+        watch_sftp(app.clone(),session_id.clone(),conn.closed());
+        RemoteConnectResult {
+        session_id:session_id.clone(),
+        home:established.home.clone(),
+        server_version:String::new(),platform:String::new(),arch:String::new(),
+        host_fingerprint:established.host_fingerprint.clone(),host_key_new:established.host_key_new,
+        credential_warning:established.credential_warning.clone(),
+        fallback_reason:Some(reason),
+        x11:ssh::X11ForwardInfo::off("仅 SFTP"),
+    }};
+    if request.policy.sftp_only {
+        return Ok(fallback(String::new()));
+    }
+    let x11_forward = if request.policy.x11 {
+        let host=app.clone();
+        tauri::async_runtime::spawn_blocking(move||ensure_x11_forward(&host)).await.unwrap_or(false)
+    } else {false};
+    if x11_forward { conn.allow_display(crate::xserver::local_port()); }
     // 优先走反向隧道：远端 `127.0.0.1:<port>` 直接连回本机 X Server，
     // 不再依赖 sshd 的 X11Forwarding/xauth/display 编号——用户侧只需要「连上就能开 GUI」。
     let x11_tunnel_port = if x11_forward {
@@ -1191,7 +1202,9 @@ pub async fn remote_connect(
     {
         Ok(boot) => boot,
         Err(err) => {
-            // 连接失败时清理 server 通道/会话（SSH 连接一并关闭）。
+            if conn.alive().await {
+                return Ok(fallback(err));
+            }
             ssh::disconnect_session(&ssh_state, &session_id).await;
             return Err(err);
         }
@@ -1238,6 +1251,9 @@ pub async fn remote_connect(
     );
 
     Ok(RemoteConnectResult {
+        host_key_new:established.host_key_new,
+        credential_warning:established.credential_warning,
+        fallback_reason:None,
         session_id,
         home: established.home,
         server_version: session.server.version.clone(),
@@ -1452,12 +1468,20 @@ pub async fn remote_exec(
 /// 打开一个远端终端（PTY）；`termId` 由远端 server 分配（多终端并存）。
 #[tauri::command]
 pub async fn remote_term_open(
+    app:AppHandle,
+    ssh_state:State<'_, SshState>,
+    direct: Option<bool>,
     state: State<'_, RemoteState>,
     session_id: String,
     cols: u16,
     rows: u16,
     shell: Option<String>,
 ) -> Result<TermOpenResult, String> {
+    if direct.unwrap_or(false) {
+        let conn=ssh::conn_for(&ssh_state,&session_id).await?;
+        let term_id=ssh::pty::open(app,conn,session_id,cols,rows).await?;
+        return Ok(TermOpenResult{term_id});
+    }
     let session = session_for(&state, &session_id).await?;
     let params = TermOpenParams {
         cols: if cols == 0 { 80 } else { cols },
@@ -1484,11 +1508,17 @@ pub async fn remote_term_open(
 /// 向终端写输入。`data` 是 base64，原样透传：控制序列（包括对 ESC[6n 的应答）不加工。
 #[tauri::command]
 pub async fn remote_term_write(
+    ssh_state:State<'_, SshState>,
     state: State<'_, RemoteState>,
     session_id: String,
     term_id: String,
     data: String,
 ) -> Result<Empty, String> {
+    if term_id.starts_with("direct-") {
+        let conn=ssh::conn_for(&ssh_state,&session_id).await?;
+        ssh::pty::write(conn,&term_id,data).await?;
+        return Ok(Empty{});
+    }
     let session = session_for(&state, &session_id).await?;
     let params = TermWriteParams { term_id, data };
     let value = serde_json::to_value(params).map_err(|err| format!("参数序列化失败：{err}"))?;
@@ -1501,12 +1531,18 @@ pub async fn remote_term_write(
 /// 调整终端尺寸（由前端 xterm.js 的 resize 驱动）。
 #[tauri::command]
 pub async fn remote_term_resize(
+    ssh_state:State<'_, SshState>,
     state: State<'_, RemoteState>,
     session_id: String,
     term_id: String,
     cols: u16,
     rows: u16,
 ) -> Result<Empty, String> {
+    if term_id.starts_with("direct-") {
+        let conn=ssh::conn_for(&ssh_state,&session_id).await?;
+        ssh::pty::resize(conn,&term_id,cols,rows).await?;
+        return Ok(Empty{});
+    }
     let session = session_for(&state, &session_id).await?;
     let params = TermResizeParams {
         term_id,
@@ -1523,11 +1559,20 @@ pub async fn remote_term_resize(
 /// 关闭终端（幂等）：无论远端是否报错都从本地登记表移除。
 #[tauri::command]
 pub async fn remote_term_close(
+    app:AppHandle,
+    ssh_state:State<'_, SshState>,
     state: State<'_, RemoteState>,
     session_id: String,
     term_id: String,
 ) -> Result<Empty, String> {
+    if term_id.starts_with("direct-") {
+        app.state::<crate::term_flow::Streams>().clear(&session_id,Some(&term_id));
+        let conn=ssh::conn_for(&ssh_state,&session_id).await?;
+        ssh::pty::close(conn,&term_id).await;
+        return Ok(Empty{});
+    }
     let session = session_for(&state, &session_id).await?;
+    session.app.state::<crate::term_flow::Streams>().clear(&session_id, Some(&term_id));
     let closing = term_id.clone();
     let params = TermCloseParams { term_id };
     let value = serde_json::to_value(params).map_err(|err| format!("参数序列化失败：{err}"))?;
@@ -1842,15 +1887,15 @@ mod tests {
     fn remote_paths_are_absolute_and_versioned() {
         assert_eq!(
             server_install_dir("/home/u", SERVER_VERSION),
-            "/home/u/.digwriter-server/1.26.0"
+            "/home/u/.digwriter-server/1.26.1"
         );
         assert_eq!(
             server_remote_path("/home/u/", "linux").expect("linux"),
-            "/home/u/.digwriter-server/1.26.0/digwriter-server-linux-x64"
+            "/home/u/.digwriter-server/1.26.1/digwriter-server-linux-x64"
         );
         assert_eq!(
             server_remote_path("C:/Users/u", "windows").expect("windows"),
-            "C:/Users/u/.digwriter-server/1.26.0/digwriter-server-windows-x64.exe"
+            "C:/Users/u/.digwriter-server/1.26.1/digwriter-server-windows-x64.exe"
         );
         assert_eq!(remote_join("C:\\Users\\u\\", &["docs", "a.md"]), "C:\\Users\\u/docs/a.md");
     }
@@ -1858,9 +1903,9 @@ mod tests {
     #[test]
     fn remote_start_command_quotes_path() {
         assert_eq!(
-            server_start_command("/home/u/.digwriter-server/1.26.0/digwriter-server", None)
+            server_start_command("/home/u/.digwriter-server/1.26.1/digwriter-server", None)
                 .expect("ok"),
-            "\"/home/u/.digwriter-server/1.26.0/digwriter-server\" --stdio"
+            "\"/home/u/.digwriter-server/1.26.1/digwriter-server\" --stdio"
         );
         assert!(server_start_command("/home/u/\"evil\" --stdio", None).is_err());
         assert!(server_start_command("/home/u/x\nrm -rf /", None).is_err());
@@ -2008,7 +2053,7 @@ mod tests {
         let hello_rx = client.arm_hello();
         // hello 通知
         client.dispatch_line(
-            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.26.0","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
+            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.26.1","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
         );
         let hello = futures_lite_block_on(client.wait_hello(hello_rx)).expect("hello");
         assert_eq!(hello.version, SERVER_VERSION);
@@ -2125,6 +2170,7 @@ mod tests {
             if let Ok(mut items) = sink_events.lock() {
                 items.push(event);
             }
+            None
         }));
 
         // 两个终端并存：事件按 termId 分发，data 是 base64 原样透传（含 ESC 序列）。
@@ -2153,10 +2199,11 @@ mod tests {
 
     #[test]
     fn remote_term_event_payload_matches_spec() {
-        let data = RemoteTermEvent {
+        let data = crate::term_flow::Frame {
             session_id: "s1".to_string(),
             term_id: "t1".to_string(),
-            kind: term_kind_str(TermEventKind::Data),
+            kind: "data",
+            offset: Some(2),
             data: Some("aGk=".to_string()),
             code: None,
         };
@@ -2167,10 +2214,11 @@ mod tests {
         assert_eq!(value["data"], "aGk=");
         assert!(value.get("code").is_none(), "data 事件不带 code：{value}");
 
-        let exit = RemoteTermEvent {
+        let exit = crate::term_flow::Frame {
             session_id: "s1".to_string(),
             term_id: "t1".to_string(),
-            kind: term_kind_str(TermEventKind::Exit),
+            kind: "exit",
+            offset: None,
             data: None,
             code: Some(7),
         };
@@ -2337,6 +2385,7 @@ mod tests {
             if let Ok(mut items) = sink_events.lock() {
                 items.push(event);
             }
+            None
         }));
 
         let writer = tokio::spawn(async move {
@@ -2776,7 +2825,7 @@ mod tests {
         ));
         let ssh_state = SshState::with_dir(state_dir.clone()).expect("SSH 状态目录");
 
-        let request = SshConnectRequest {
+        let mut request = SshConnectRequest {
             host: "127.0.0.1".to_string(),
             port: ssh_port,
             user: "tester".to_string(),
@@ -2784,8 +2833,12 @@ mod tests {
             key_path: String::new(),
             password: "secret".to_string(),
             key_passphrase: String::new(),
-            accept_unknown_host_key: true,
+            policy:Default::default(),
         };
+        // This generated, loopback-only server has a fresh key for each test.
+        let first=ssh::establish(&ssh_state,&request).await.err().expect("unknown test host");
+        assert!(first.starts_with("HOST_KEY_UNKNOWN|"));
+        request.policy.approved_host_key=first.split('|').nth(1).unwrap().into();
         let established = match ssh::establish(&ssh_state, &request).await {
             Ok(value) => value,
             Err(err) => panic!("SSH 连接失败（测试 SSH 服务在 127.0.0.1:{ssh_port}）：{err}"),
@@ -2801,6 +2854,7 @@ mod tests {
             if let Ok(mut items) = sink_events.lock() {
                 items.push(event);
             }
+            None
         });
 
         // bootstrap：平台探测（windows）→ 上传 → exec 启动 → hello 校验。

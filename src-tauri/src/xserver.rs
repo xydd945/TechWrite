@@ -124,19 +124,17 @@ impl XServerState {
         }
     }
 
-    /// 退出/停止：先温和 kill，再 wait，确保不与应用一起残留。
-    /// 复用来的 VcXsrv 按 PID 结束（只认 vcxsrv.exe，避免误杀别人的 X Server）。
+    /// Only a child we started belongs to this application. Borrowed X servers
+    /// can be in use by other GUI applications, even if they use VcXsrv too.
     pub fn stop(&self) {
-        let (child, adopted_pid) = {
+        let child = {
             let mut inner = self.lock();
-            (inner.child.take(), inner.adopted_pid.take())
+            inner.adopted_pid = None;
+            inner.child.take()
         };
         if let Some(mut child) = child {
             let _ = child.kill();
             let _ = child.wait();
-        }
-        if let Some(pid) = adopted_pid {
-            kill_pid_if_vcxsrv(pid);
         }
         {
             let mut inner = self.lock();
@@ -150,7 +148,9 @@ impl XServerState {
 
 fn connect_ok(port: u16, timeout: Duration) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    TcpStream::connect_timeout(&addr, timeout).is_ok()
+    // On Windows an unused local port incurs the entire connect timeout.
+    // The same fast negative check is used when selecting a display.
+    TcpListener::bind(addr).is_err() && TcpStream::connect_timeout(&addr, timeout).is_ok()
 }
 
 /// 当前端口是否在监听（只看 [`local_port`]，不扫端口，供状态轮询用）。
@@ -245,22 +245,6 @@ fn is_vcxsrv(pid: u32) -> bool {
     image_name(pid)
         .map(|name| name.eq_ignore_ascii_case("vcxsrv.exe"))
         .unwrap_or(false)
-}
-
-#[cfg(windows)]
-fn kill_pid(pid: u32) {
-    let _ = quiet(Command::new("taskkill"))
-        .args(["/PID", &pid.to_string(), "/F"])
-        .output();
-}
-
-#[cfg(not(windows))]
-fn kill_pid(_pid: u32) {}
-
-fn kill_pid_if_vcxsrv(pid: u32) {
-    if is_vcxsrv(pid) {
-        kill_pid(pid);
-    }
 }
 
 /// 复用已监听的 VcXsrv（必须确认是 vcxsrv.exe，避免把别人的 X Server 当成自己的）。

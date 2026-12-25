@@ -34,6 +34,7 @@ if ($Case -in 'graphstress','graphwide','graphlite','graphui','graphmodes','grap
   node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -eq 'graphui') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
+if ($Case -in 'terminal','termsplit','termflow','termsoak','gallery') { Copy-Item -LiteralPath "$PSScriptRoot\terminal-fixture.cjs" -Destination "$workspace\Lab.cjs" }
 if ($Case -in 'pdflife','soak') { Copy-Item -LiteralPath "$work\Analog.pdf" -Destination "$workspace\Analog.pdf" }
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data

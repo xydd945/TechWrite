@@ -62,12 +62,15 @@ if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
+// ssh_lab uses the same ephemeral key generator as cargo test.
+patch('Cargo.toml', [[/^rand = .*$/m, ''], ['[dependencies]', '[dependencies]\nrand = { version = "0.10", features = ["thread_rng"] }']]);
 patch('Cargo.toml', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
 patch('Cargo.lock', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
 patch('tauri.conf.json', [['com.digwriter.desk','com.digwriter.workbenchtest']]);
 for (const file of ['src/agent.rs','src/profile.rs','src/ssh.rs']) {
   patch(file, [[/app\s*\.path\(\)\s*\.app_data_dir\(\)/, 'Ok::<_, String>(crate::bench::data().join("config"))']]);
 }
+patch('src/ssh.rs', [[/#\[cfg\(test\)\]\s*#\[path\s*=\s*"ssh_lab.rs"\]/, '#[path="ssh_lab.rs"]']]);
 fs.copyFileSync(path.join(__dirname,'instrument.rs'), path.join(rust,'src/bench.rs'));
 patch('src/main.rs', [
   ['mod agent;', 'mod bench;\nmod agent;'],

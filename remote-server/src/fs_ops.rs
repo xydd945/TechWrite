@@ -133,47 +133,104 @@ pub fn write(params: FsWriteParams) -> Result<FsWriteResult, RpcError> {
         )));
     }
 
-    let force = params.force.unwrap_or(false);
-    if !force && (params.base_mtime.is_some() || params.base_size.is_some()) {
-        match fs::metadata(&path) {
-            Ok(meta) => {
-                let current_mtime = mtime_secs(&meta);
-                let current_size = meta.len();
-                let mtime_matches = params
-                    .base_mtime
-                    .map(|base| base == current_mtime)
-                    .unwrap_or(true);
-                let size_matches = params
-                    .base_size
-                    .map(|base| base == current_size)
-                    .unwrap_or(true);
-                if !mtime_matches || !size_matches {
-                    return Ok(FsWriteResult {
-                        conflict: true,
-                        mtime: current_mtime,
-                        size: current_size,
-                    });
-                }
-            }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                // 客户端基于"文件存在"的版本写回，但远端已被删除：同样算冲突。
-                return Ok(FsWriteResult {
-                    conflict: true,
-                    mtime: 0,
-                    size: 0,
-                });
-            }
-            Err(err) => return Err(io_error(&path, err)),
+    let original = version(&path)?;
+    let conflicts = |current: Option<&fs::Metadata>| {
+        if params.force.unwrap_or(false) {
+            return false;
         }
+        let Some(meta) = current else {
+            return params.base_mtime.is_some() || params.base_size.is_some();
+        };
+        params.base_mtime.is_some_and(|v| v != mtime_secs(meta))
+            || params.base_size.is_some_and(|v| v != meta.len())
+    };
+    let conflict = |current: Option<&fs::Metadata>| FsWriteResult {
+        conflict: true,
+        mtime: current.map_or(0, mtime_secs),
+        size: current.map_or(0, fs::Metadata::len),
+    };
+    if conflicts(original.as_ref()) {
+        return Ok(conflict(original.as_ref()));
     }
-
-    fs::write(&path, &content).map_err(|err| io_error(&path, err))?;
+    let stage = stage_file(&path, &content, original.as_ref())?;
+    let current = version(&path)?;
+    if conflicts(current.as_ref())
+        || (!params.force.unwrap_or(false)
+            && current.as_ref().map(|m| (m.len(), m.modified().ok()))
+                != original.as_ref().map(|m| (m.len(), m.modified().ok())))
+    {
+        return Ok(conflict(current.as_ref()));
+    }
+    fs::rename(&stage.0, &path).map_err(|err| io_error(&path, err))?;
     let meta = fs::metadata(&path).map_err(|err| io_error(&path, err))?;
     Ok(FsWriteResult {
         conflict: false,
         mtime: mtime_secs(&meta),
         size: meta.len(),
     })
+}
+
+// Preserve the last good copy if the process runs out of disk space or loses
+// permission. Do not turn a symlink into a different file by renaming over it.
+fn version(path: &Path) -> Result<Option<fs::Metadata>, RpcError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(meta)),
+        Ok(_) => Err(RpcError::invalid_params(
+            "请指定普通文件，符号链接需先解析为实际目标",
+        )),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(io_error(path, err)),
+    }
+}
+struct Temp(std::path::PathBuf);
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+fn stage_file(
+    target: &Path,
+    content: &[u8],
+    meta: Option<&fs::Metadata>,
+) -> Result<Temp, RpcError> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = target.with_file_name(format!(
+        ".digwriter-{}-{}-{}.tmp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let handle = options.open(&file).map_err(|e| io_error(target, e))?;
+    let stage = Temp(file);
+    let mut writer = handle;
+    writer
+        .write_all(content)
+        .map_err(|err| io_error(target, err))?;
+    if let Some(meta) = meta {
+        let permissions = meta.permissions();
+        #[cfg(unix)]
+        let permissions = {
+            use std::os::unix::fs::PermissionsExt;
+            fs::Permissions::from_mode(permissions.mode() & 0o777)
+        };
+        writer
+            .set_permissions(permissions)
+            .map_err(|err| io_error(target, err))?;
+    }
+    writer.sync_all().map_err(|err| io_error(target, err))?;
+    Ok(stage)
 }
 
 /// `fs.mkdir`：已存在且是目录视为成功。
@@ -236,7 +293,8 @@ fn io_error(path: &Path, err: io::Error) -> RpcError {
         io::ErrorKind::AlreadyExists => ErrorKind::Conflict,
         _ => ErrorKind::Io,
     };
-    RpcError::new(kind, format!("文件操作失败：{err}")).with_detail(path.to_string_lossy().to_string())
+    RpcError::new(kind, format!("文件操作失败：{err}"))
+        .with_detail(path.to_string_lossy().to_string())
 }
 
 #[cfg(test)]
@@ -278,6 +336,21 @@ mod tests {
         })
         .expect("读取测试文件");
         String::from_utf8(b64_decode(&result.content).expect("解码内容")).expect("内容为 UTF-8")
+    }
+
+    #[test]
+    fn abandoned_stage_keeps_the_old_document_and_removes_only_its_temp() {
+        let dir = temp_dir("abandoned");
+        let file = dir.join("guide.md");
+        write_file(&file, "before");
+        let stage = stage_file(&file, b"replacement", Some(&file.metadata().unwrap())).unwrap();
+        assert_eq!(read_text(&file), "before");
+        assert_eq!(fs::read(&stage.0).unwrap(), b"replacement");
+        drop(stage);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(read_text(&file), "before");
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
 
     #[test]

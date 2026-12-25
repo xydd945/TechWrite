@@ -6,7 +6,7 @@
 //! * 退出时先清理终端进程，再发 `Shutdown` 哨兵让写出线程 flush 并结束。
 
 use std::io::Write;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, SyncSender};
 
 use remote_proto::{
     encode_hello, read_message, ErrorKind, ErrorResponse, HelloParams, Message, Request, RequestId,
@@ -30,11 +30,11 @@ pub(crate) enum OutMsg {
 /// 出站句柄（可克隆，终端线程各持一份）。
 #[derive(Clone)]
 pub struct Output {
-    tx: Sender<OutMsg>,
+    tx: SyncSender<OutMsg>,
 }
 
 impl Output {
-    pub(crate) fn new(tx: Sender<OutMsg>) -> Self {
+    pub(crate) fn new(tx: SyncSender<OutMsg>) -> Self {
         Self { tx }
     }
 
@@ -97,7 +97,9 @@ fn stdout_writer(rx: mpsc::Receiver<OutMsg>) {
 
 /// `digwriter-server --stdio` 的主循环；返回进程退出码。
 pub fn run_stdio() -> i32 {
-    let (tx, rx) = mpsc::channel();
+    // Blocking the dedicated PTY reader propagates pressure to the console
+    // when SSH stalls. Keep FIFO ordering of data, exit and command replies.
+    let (tx, rx) = mpsc::sync_channel(32);
     let writer = match std::thread::Builder::new()
         .name("stdout-writer".to_string())
         .spawn(move || stdout_writer(rx))
@@ -182,10 +184,7 @@ fn handle_request(request: &Request, state: &mut ServerState, output: &Output) {
         }
         Err(_) => {
             log_err(&format!("处理 {method} 时发生内部错误"));
-            output.error(
-                &id,
-                RpcError::new(ErrorKind::Internal, "服务端内部错误"),
-            );
+            output.error(&id, RpcError::new(ErrorKind::Internal, "服务端内部错误"));
         }
     }
 }
@@ -195,13 +194,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn output_sends_lines_to_channel() {
-        let (tx, rx) = mpsc::channel();
+    fn blocked_consumer_backpressures_the_next_frame_without_loss() {
+        use std::time::Duration;
+        let (tx, rx) = mpsc::sync_channel(1);
         let output = Output::new(tx);
-        output.respond(
-            &RequestId::from("1"),
-            &remote_proto::Empty {},
-        );
+        output.send_line("first".into());
+        let (completed, received) = mpsc::sync_channel(1);
+        let worker = std::thread::spawn(move || {
+            output.send_line("second".into());
+            completed.send(()).unwrap();
+        });
+        assert!(received.recv_timeout(Duration::from_millis(20)).is_err());
+        assert!(matches!(rx.recv(), Ok(OutMsg::Line(line)) if line == "first"));
+        received.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(rx.recv(), Ok(OutMsg::Line(line)) if line == "second"));
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn output_sends_lines_to_channel() {
+        let (tx, rx) = mpsc::sync_channel(32);
+        let output = Output::new(tx);
+        output.respond(&RequestId::from("1"), &remote_proto::Empty {});
         match rx.recv().expect("收到输出") {
             OutMsg::Line(line) => {
                 let message = remote_proto::decode_message(line.trim()).expect("解析响应");
@@ -213,7 +227,7 @@ mod tests {
 
     #[test]
     fn error_response_has_kind() {
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(32);
         let output = Output::new(tx);
         output.error(&RequestId::Null, RpcError::method_not_found("未知方法"));
         match rx.recv().expect("收到输出") {

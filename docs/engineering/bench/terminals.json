@@ -1,0 +1,721 @@
+{
+  "prefix": "shells",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "local1": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 55,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 187.7,
+          "p95": 187.7,
+          "max": 187.7
+        },
+        "pty.burst.frame": {
+          "count": 52,
+          "p50": 15.4,
+          "p95": 16.8,
+          "max": 20.2
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.9,
+          "p95": 9.5,
+          "max": 14.2
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 161.9,
+          "p95": 161.9,
+          "max": 161.9
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 776.9,
+          "p95": 776.9,
+          "max": 776.9
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 72.7,
+          "p95": 72.7,
+          "max": 72.7
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.5,
+          "p95": 34.1,
+          "max": 34.1
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16.6,
+          "p95": 16.9,
+          "max": 17.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3592,
+          "nodes": 11392,
+          "heapBytes": 9602972
+        },
+        {
+          "name": "cmd",
+          "elements": 3763,
+          "nodes": 12147,
+          "heapBytes": 21600816
+        },
+        {
+          "name": "output",
+          "elements": 3763,
+          "nodes": 11273,
+          "heapBytes": 35400224
+        },
+        {
+          "name": "end",
+          "elements": 3750,
+          "nodes": 11485,
+          "heapBytes": 24680676
+        }
+      ],
+      "terminal": {
+        "bytes": 2640972,
+        "calls": 625,
+        "length": 5008,
+        "ordered": true,
+        "retained": 5006,
+        "rpcs": 41,
+        "size": [
+          101,
+          8
+        ]
+      }
+    },
+    "local2": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 78,
+        "p95": 143,
+        "max": 143
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 179.8,
+          "p95": 179.8,
+          "max": 179.8
+        },
+        "pty.burst.frame": {
+          "count": 52,
+          "p50": 15.7,
+          "p95": 17.7,
+          "max": 19
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.4,
+          "p95": 6.2,
+          "max": 7.7
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 171.4,
+          "p95": 171.4,
+          "max": 171.4
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 779.5,
+          "p95": 779.5,
+          "max": 779.5
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 73.1,
+          "p95": 73.1,
+          "max": 73.1
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.9,
+          "p95": 38.2,
+          "max": 38.2
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16.6,
+          "p95": 19.9,
+          "max": 21.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3592,
+          "nodes": 11406,
+          "heapBytes": 9598788
+        },
+        {
+          "name": "cmd",
+          "elements": 3763,
+          "nodes": 12155,
+          "heapBytes": 15440364
+        },
+        {
+          "name": "output",
+          "elements": 3763,
+          "nodes": 12320,
+          "heapBytes": 39003740
+        },
+        {
+          "name": "end",
+          "elements": 3750,
+          "nodes": 11435,
+          "heapBytes": 21777820
+        }
+      ],
+      "terminal": {
+        "bytes": 2640828,
+        "calls": 638,
+        "length": 5008,
+        "ordered": true,
+        "retained": 5006,
+        "rpcs": 41,
+        "size": [
+          101,
+          8
+        ]
+      }
+    },
+    "local3": {
+      "scenario": "terminal",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 142,
+        "max": 142
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 171,
+          "p95": 171,
+          "max": 171
+        },
+        "pty.burst.frame": {
+          "count": 63,
+          "p50": 15.4,
+          "p95": 16.7,
+          "max": 18.9
+        },
+        "pty.echo": {
+          "count": 35,
+          "p50": 3.3,
+          "p95": 5.4,
+          "max": 15.4
+        },
+        "pty.first": {
+          "count": 1,
+          "p50": 212.7,
+          "p95": 212.7,
+          "max": 212.7
+        },
+        "pty.parse": {
+          "count": 1,
+          "p50": 934.8,
+          "p95": 934.8,
+          "max": 934.8
+        },
+        "pty.second": {
+          "count": 1,
+          "p50": 63.7,
+          "p95": 63.7,
+          "max": 63.7
+        },
+        "pty.tab": {
+          "count": 16,
+          "p50": 31.9,
+          "p95": 36,
+          "max": 36
+        },
+        "pty.tabs.frame": {
+          "count": 35,
+          "p50": 16.6,
+          "p95": 18.1,
+          "max": 19.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3592,
+          "nodes": 11391,
+          "heapBytes": 9609184
+        },
+        {
+          "name": "cmd",
+          "elements": 3763,
+          "nodes": 12176,
+          "heapBytes": 15199920
+        },
+        {
+          "name": "output",
+          "elements": 3763,
+          "nodes": 11273,
+          "heapBytes": 24233032
+        },
+        {
+          "name": "end",
+          "elements": 3750,
+          "nodes": 11495,
+          "heapBytes": 26393684
+        }
+      ],
+      "terminal": {
+        "bytes": 2640978,
+        "calls": 830,
+        "length": 5008,
+        "ordered": true,
+        "retained": 5006,
+        "rpcs": 41,
+        "size": [
+          101,
+          8
+        ]
+      }
+    },
+    "ssh": {
+      "scenario": "ssh",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 99,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 172.3,
+          "p95": 172.3,
+          "max": 172.3
+        },
+        "ssh.auto": {
+          "count": 1,
+          "p50": 1548.7,
+          "p95": 1548.7,
+          "max": 1548.7
+        },
+        "ssh.echo": {
+          "count": 30,
+          "p50": 2,
+          "p95": 3.3,
+          "max": 10.9
+        },
+        "ssh.host": {
+          "count": 1,
+          "p50": 17.1,
+          "p95": 17.1,
+          "max": 17.1
+        },
+        "ssh.read9": {
+          "count": 1,
+          "p50": 117.5,
+          "p95": 117.5,
+          "max": 117.5
+        },
+        "ssh.ready": {
+          "count": 1,
+          "p50": 121.6,
+          "p95": 121.6,
+          "max": 121.6
+        },
+        "ssh.recover": {
+          "count": 1,
+          "p50": 31.5,
+          "p95": 31.5,
+          "max": 31.5
+        },
+        "ssh.save": {
+          "count": 1,
+          "p50": 5.1,
+          "p95": 5.1,
+          "max": 5.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3585,
+          "nodes": 11403,
+          "heapBytes": 9592684
+        },
+        {
+          "name": "remote-open",
+          "elements": 3772,
+          "nodes": 12231,
+          "heapBytes": 16511184
+        },
+        {
+          "name": "remote-complete",
+          "elements": 3772,
+          "nodes": 12554,
+          "heapBytes": 29681024
+        },
+        {
+          "name": "end",
+          "elements": 3772,
+          "nodes": 12554,
+          "heapBytes": 29741064
+        }
+      ],
+      "assertions": 35,
+      "finalRemote": {
+        "connected": false,
+        "exited": false,
+        "openDoc": false,
+        "rebound": true,
+        "stillDirty": false,
+        "terms": 0
+      }
+    },
+    "ssh2": {
+      "scenario": "ssh",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 75,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 168.1,
+          "p95": 168.1,
+          "max": 168.1
+        },
+        "ssh.auto": {
+          "count": 1,
+          "p50": 1545.2,
+          "p95": 1545.2,
+          "max": 1545.2
+        },
+        "ssh.echo": {
+          "count": 30,
+          "p50": 2.1,
+          "p95": 2.7,
+          "max": 3.4
+        },
+        "ssh.host": {
+          "count": 1,
+          "p50": 16.6,
+          "p95": 16.6,
+          "max": 16.6
+        },
+        "ssh.read9": {
+          "count": 1,
+          "p50": 122.5,
+          "p95": 122.5,
+          "max": 122.5
+        },
+        "ssh.ready": {
+          "count": 1,
+          "p50": 107.1,
+          "p95": 107.1,
+          "max": 107.1
+        },
+        "ssh.recover": {
+          "count": 1,
+          "p50": 32.2,
+          "p95": 32.2,
+          "max": 32.2
+        },
+        "ssh.save": {
+          "count": 1,
+          "p50": 4.2,
+          "p95": 4.2,
+          "max": 4.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3585,
+          "nodes": 11392,
+          "heapBytes": 9557000
+        },
+        {
+          "name": "remote-open",
+          "elements": 3772,
+          "nodes": 12207,
+          "heapBytes": 16503864
+        },
+        {
+          "name": "remote-complete",
+          "elements": 3772,
+          "nodes": 12402,
+          "heapBytes": 29453732
+        },
+        {
+          "name": "end",
+          "elements": 3772,
+          "nodes": 12402,
+          "heapBytes": 29511912
+        }
+      ],
+      "assertions": 35,
+      "finalRemote": {
+        "connected": false,
+        "exited": false,
+        "openDoc": false,
+        "rebound": true,
+        "stillDirty": false,
+        "terms": 0
+      }
+    },
+    "ssh3": {
+      "scenario": "ssh",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 146,
+        "max": 146
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 229.3,
+          "p95": 229.3,
+          "max": 229.3
+        },
+        "ssh.auto": {
+          "count": 1,
+          "p50": 1541,
+          "p95": 1541,
+          "max": 1541
+        },
+        "ssh.echo": {
+          "count": 30,
+          "p50": 2.2,
+          "p95": 3.4,
+          "max": 3.7
+        },
+        "ssh.host": {
+          "count": 1,
+          "p50": 17.4,
+          "p95": 17.4,
+          "max": 17.4
+        },
+        "ssh.read9": {
+          "count": 1,
+          "p50": 117.1,
+          "p95": 117.1,
+          "max": 117.1
+        },
+        "ssh.ready": {
+          "count": 1,
+          "p50": 104.6,
+          "p95": 104.6,
+          "max": 104.6
+        },
+        "ssh.recover": {
+          "count": 1,
+          "p50": 34.7,
+          "p95": 34.7,
+          "max": 34.7
+        },
+        "ssh.save": {
+          "count": 1,
+          "p50": 4.8,
+          "p95": 4.8,
+          "max": 4.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3585,
+          "nodes": 11387,
+          "heapBytes": 9606968
+        },
+        {
+          "name": "remote-open",
+          "elements": 3772,
+          "nodes": 12234,
+          "heapBytes": 16500608
+        },
+        {
+          "name": "remote-complete",
+          "elements": 3772,
+          "nodes": 12380,
+          "heapBytes": 27214388
+        },
+        {
+          "name": "end",
+          "elements": 3772,
+          "nodes": 12380,
+          "heapBytes": 27269312
+        }
+      ],
+      "assertions": 35,
+      "finalRemote": {
+        "connected": false,
+        "exited": false,
+        "openDoc": false,
+        "rebound": true,
+        "stillDirty": false,
+        "terms": 0
+      }
+    },
+    "termsoak": {
+      "scenario": "termsoak",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 136,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 183.1,
+          "p95": 183.1,
+          "max": 183.1
+        },
+        "pty.create": {
+          "count": 12,
+          "p50": 32,
+          "p95": 102.4,
+          "max": 102.4
+        },
+        "pty.revisit": {
+          "count": 40,
+          "p50": 33.1,
+          "p95": 39,
+          "max": 40
+        },
+        "pty.rotate.frame": {
+          "count": 83,
+          "p50": 16.6,
+          "p95": 21.8,
+          "max": 23.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3592,
+          "nodes": 11403,
+          "heapBytes": 9603236
+        },
+        {
+          "name": "12-shells",
+          "elements": 4109,
+          "nodes": 14860,
+          "heapBytes": 16912692
+        },
+        {
+          "name": "12-revisited",
+          "elements": 4108,
+          "nodes": 25276,
+          "heapBytes": 18213684
+        },
+        {
+          "name": "shells-closed",
+          "elements": 3748,
+          "nodes": 11370,
+          "heapBytes": 12396800
+        },
+        {
+          "name": "end",
+          "elements": 3748,
+          "nodes": 11370,
+          "heapBytes": 12443500
+        }
+      ],
+      "residency": [
+        {
+          "canvases": 6,
+          "contexts": 3,
+          "hidden": 2,
+          "live": 12
+        },
+        {
+          "canvases": 6,
+          "contexts": 3,
+          "hidden": 2,
+          "live": 12
+        },
+        {
+          "canvases": 0,
+          "contexts": 0,
+          "hidden": 0,
+          "live": 0
+        }
+      ]
+    },
+    "termsplit": {
+      "scenario": "termsplit",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 95,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 175.3,
+          "p95": 175.3,
+          "max": 175.3
+        },
+        "pty.independent": {
+          "count": 1,
+          "p50": 18.9,
+          "p95": 18.9,
+          "max": 18.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3592,
+          "nodes": 11416,
+          "heapBytes": 9567408
+        },
+        {
+          "name": "end",
+          "elements": 3748,
+          "nodes": 11599,
+          "heapBytes": 16395504
+        }
+      ],
+      "assertions": 12
+    }
+  }
+}
