@@ -1,0 +1,1323 @@
+{
+  "prefix": "directories",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "after-r1": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 19.6,
+          "p95": 30.6,
+          "max": 30.6
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.79,
+          "p95": 4.03,
+          "max": 4.03
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 21,
+          "p95": 26.9,
+          "max": 26.9
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 14.33,
+          "p95": 26.69,
+          "max": 26.69
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 22,
+          "p95": 25.1,
+          "max": 25.1
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 38.9,
+          "p95": 43.1,
+          "max": 43.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.7,
+          "p95": 70.7,
+          "max": 70.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11553,
+          "heapBytes": 14285184
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11204,
+          "heapBytes": 33540616
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "after-r2": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 124,
+        "max": 124
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 17.5,
+          "p95": 25.9,
+          "max": 25.9
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.88,
+          "p95": 20.03,
+          "max": 20.03
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 21,
+          "p95": 39.9,
+          "max": 39.9
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 13.09,
+          "p95": 22.72,
+          "max": 22.72
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 20.5,
+          "p95": 23,
+          "max": 23
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 38,
+          "p95": 46.2,
+          "max": 46.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.2,
+          "p95": 70.2,
+          "max": 70.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11532,
+          "heapBytes": 12534740
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11265,
+          "heapBytes": 42756084
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "after-r3": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 17.9,
+          "p95": 22.3,
+          "max": 22.3
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.78,
+          "p95": 6.07,
+          "max": 6.07
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 20.5,
+          "p95": 26.9,
+          "max": 26.9
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 12.81,
+          "p95": 14.84,
+          "max": 14.84
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 20.7,
+          "p95": 22,
+          "max": 22
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 38.6,
+          "p95": 45,
+          "max": 45
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65,
+          "p95": 65,
+          "max": 65
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11541,
+          "heapBytes": 14264732
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11204,
+          "heapBytes": 33539700
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "before-r1": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 38,
+          "p95": 44,
+          "max": 44
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.97,
+          "p95": 4.67,
+          "max": 4.67
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 21.3,
+          "p95": 25,
+          "max": 25
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 14.8,
+          "p95": 21.16,
+          "max": 21.16
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 22.9,
+          "p95": 34.4,
+          "max": 34.4
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 41.7,
+          "p95": 55.9,
+          "max": 55.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.6,
+          "p95": 72.6,
+          "max": 72.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11552,
+          "heapBytes": 12540748
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11204,
+          "heapBytes": 33186432
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "before-r2": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 37.5,
+          "p95": 45.3,
+          "max": 45.3
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.67,
+          "p95": 3.54,
+          "max": 3.54
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 20.4,
+          "p95": 44.3,
+          "max": 44.3
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 13.31,
+          "p95": 27.38,
+          "max": 27.38
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 20.1,
+          "p95": 24.6,
+          "max": 24.6
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 38.8,
+          "p95": 47.2,
+          "max": 47.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 75.4,
+          "p95": 75.4,
+          "max": 75.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11532,
+          "heapBytes": 12541484
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11204,
+          "heapBytes": 33184988
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "before-r3": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 142,
+        "max": 142
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 37.2,
+          "p95": 64,
+          "max": 64
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 2.61,
+          "p95": 3.02,
+          "max": 3.02
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 21.2,
+          "p95": 37.6,
+          "max": 37.6
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 13.32,
+          "p95": 20.41,
+          "max": 20.41
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 21.5,
+          "p95": 24.7,
+          "max": 24.7
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 39.4,
+          "p95": 51.5,
+          "max": 51.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.8,
+          "p95": 65.8,
+          "max": 65.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3640,
+          "nodes": 11541,
+          "heapBytes": 14196892
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11204,
+          "heapBytes": 33257052
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430114,
+        "size": 2060001
+      }
+    },
+    "original": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 72,
+        "p95": 157,
+        "max": 157
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 196.3,
+          "p95": 204.7,
+          "max": 204.7
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 3.91,
+          "p95": 5.47,
+          "max": 5.47
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 174.3,
+          "p95": 196.7,
+          "max": 196.7
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 167.48,
+          "p95": 522,
+          "max": 522
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 172.5,
+          "p95": 190.6,
+          "max": 190.6
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 196.7,
+          "p95": 209.3,
+          "max": 209.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 171.9,
+          "p95": 171.9,
+          "max": 171.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3397,
+          "nodes": 10933,
+          "heapBytes": 16108268
+        },
+        {
+          "name": "end",
+          "elements": 3517,
+          "nodes": 10608,
+          "heapBytes": 40545876
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430124,
+        "size": 2160001
+      }
+    },
+    "p13": {
+      "scenario": "dirprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 145,
+        "max": 145
+      },
+      "samples": {
+        "dir.app": {
+          "count": 10,
+          "p50": 41.1,
+          "p95": 48.5,
+          "max": 48.5
+        },
+        "dir.encoding": {
+          "count": 11,
+          "p50": 3.4,
+          "p95": 4.5,
+          "max": 4.5
+        },
+        "dir.json": {
+          "count": 10,
+          "p50": 22.1,
+          "p95": 24.4,
+          "max": 24.4
+        },
+        "dir.native": {
+          "count": 11,
+          "p50": 13.08,
+          "p95": 16.02,
+          "max": 16.02
+        },
+        "dir.packed": {
+          "count": 10,
+          "p50": 22.4,
+          "p95": 26.5,
+          "max": 26.5
+        },
+        "dir.raw": {
+          "count": 10,
+          "p50": 41.6,
+          "p95": 45.4,
+          "max": 45.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.2,
+          "p95": 63.2,
+          "max": 63.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3773,
+          "nodes": 11895,
+          "heapBytes": 10059392
+        },
+        {
+          "name": "end",
+          "elements": 3922,
+          "nodes": 11571,
+          "heapBytes": 41492312
+        }
+      ],
+      "directory": {
+        "count": 10000,
+        "packed": 430119,
+        "size": 2110001
+      }
+    },
+    "tree-after-r1": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.3,
+          "p95": 72.3,
+          "max": 72.3
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 30.1,
+          "p95": 30.1,
+          "max": 30.1
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 307.4,
+          "p95": 307.4,
+          "max": 307.4
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 31.7,
+          "p95": 33.6,
+          "max": 33.6
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 272.5,
+          "p95": 272.5,
+          "max": 272.5
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 34.2,
+          "p95": 34.2,
+          "max": 34.2
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 15.8,
+          "p95": 18.3,
+          "max": 20.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11563,
+          "heapBytes": 12522856
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12481,
+          "heapBytes": 21428732
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 21215,
+          "heapBytes": 18189968
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 22001,
+          "heapBytes": 24845560
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    },
+    "tree-after-r2": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 126,
+        "max": 126
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.6,
+          "p95": 72.6,
+          "max": 72.6
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 31.3,
+          "p95": 31.3,
+          "max": 31.3
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 286.3,
+          "p95": 286.3,
+          "max": 286.3
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 31.1,
+          "p95": 33.8,
+          "max": 33.8
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 253.5,
+          "p95": 253.5,
+          "max": 253.5
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 32.4,
+          "p95": 32.4,
+          "max": 32.4
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 16,
+          "p95": 17.9,
+          "max": 22.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3632,
+          "nodes": 11524,
+          "heapBytes": 9649888
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12476,
+          "heapBytes": 21464668
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 18059,
+          "heapBytes": 17442552
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 18845,
+          "heapBytes": 24248344
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    },
+    "tree-after-r3": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 56,
+        "p95": 149,
+        "max": 149
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 83.4,
+          "p95": 83.4,
+          "max": 83.4
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 30.5,
+          "p95": 30.5,
+          "max": 30.5
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 261.4,
+          "p95": 261.4,
+          "max": 261.4
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 32.4,
+          "p95": 35.5,
+          "max": 35.5
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 215.5,
+          "p95": 215.5,
+          "max": 215.5
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 45.2,
+          "p95": 45.2,
+          "max": 45.2
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 16,
+          "p95": 19.5,
+          "max": 20.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11542,
+          "heapBytes": 12523024
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12490,
+          "heapBytes": 21460448
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 21064,
+          "heapBytes": 18166256
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 21848,
+          "heapBytes": 24750336
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    },
+    "tree-before-r1": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 128,
+        "p95": 128,
+        "max": 128
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.8,
+          "p95": 63.8,
+          "max": 63.8
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 33.3,
+          "p95": 33.3,
+          "max": 33.3
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 249.8,
+          "p95": 249.8,
+          "max": 249.8
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 33,
+          "p95": 37.8,
+          "max": 37.8
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 206.2,
+          "p95": 206.2,
+          "max": 206.2
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 43,
+          "p95": 43,
+          "max": 43
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 16,
+          "p95": 18.2,
+          "max": 22.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3632,
+          "nodes": 11532,
+          "heapBytes": 12576320
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12455,
+          "heapBytes": 23080932
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 21316,
+          "heapBytes": 18210776
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 22101,
+          "heapBytes": 23025716
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    },
+    "tree-before-r2": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 152,
+        "p95": 152,
+        "max": 152
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 61.8,
+          "p95": 61.8,
+          "max": 61.8
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 32.3,
+          "p95": 32.3,
+          "max": 32.3
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 302.1,
+          "p95": 302.1,
+          "max": 302.1
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 31.4,
+          "p95": 39.1,
+          "max": 39.1
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 267.2,
+          "p95": 267.2,
+          "max": 267.2
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 34.3,
+          "p95": 34.3,
+          "max": 34.3
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 16,
+          "p95": 18.8,
+          "max": 22.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11527,
+          "heapBytes": 9603832
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12433,
+          "heapBytes": 25312884
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 21326,
+          "heapBytes": 18208728
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 22112,
+          "heapBytes": 23017652
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    },
+    "tree-before-r3": {
+      "scenario": "treesize",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 86,
+        "p95": 140,
+        "max": 140
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 125.1,
+          "p95": 125.1,
+          "max": 125.1
+        },
+        "tree.collapse": {
+          "count": 1,
+          "p50": 31.3,
+          "p95": 31.3,
+          "max": 31.3
+        },
+        "tree.expand": {
+          "count": 1,
+          "p50": 286.3,
+          "p95": 286.3,
+          "max": 286.3
+        },
+        "tree.jump": {
+          "count": 10,
+          "p50": 31.8,
+          "p95": 38.7,
+          "max": 38.7
+        },
+        "tree.read": {
+          "count": 1,
+          "p50": 253.5,
+          "p95": 253.5,
+          "max": 253.5
+        },
+        "tree.render": {
+          "count": 1,
+          "p50": 32.2,
+          "p95": 32.2,
+          "max": 32.2
+        },
+        "tree.scroll.frame": {
+          "count": 96,
+          "p50": 15.9,
+          "p95": 18.2,
+          "max": 20.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3637,
+          "nodes": 11542,
+          "heapBytes": 9595236
+        },
+        {
+          "name": "tree-expanded",
+          "elements": 3875,
+          "nodes": 12491,
+          "heapBytes": 20836152
+        },
+        {
+          "name": "tree-collapsed",
+          "elements": 3712,
+          "nodes": 21382,
+          "heapBytes": 18235420
+        },
+        {
+          "name": "end",
+          "elements": 3858,
+          "nodes": 22167,
+          "heapBytes": 23136324
+        }
+      ],
+      "assertions": 15,
+      "tree": {
+        "collapsed": true,
+        "extent": 280436,
+        "first": true,
+        "last": true,
+        "rows": 25,
+        "seen": 10000,
+        "viewport": 446
+      }
+    }
+  },
+  "series": {
+    "after": {
+      "dir.app": {
+        "count": 30,
+        "p50": 18.2,
+        "p95": 25.9,
+        "max": 30.6
+      },
+      "dir.encoding": {
+        "count": 33,
+        "p50": 2.78,
+        "p95": 6.07,
+        "max": 20.03
+      },
+      "dir.json": {
+        "count": 30,
+        "p50": 21,
+        "p95": 26.9,
+        "max": 39.9
+      },
+      "dir.native": {
+        "count": 33,
+        "p50": 13.09,
+        "p95": 22.72,
+        "max": 26.69
+      },
+      "dir.packed": {
+        "count": 30,
+        "p50": 21.5,
+        "p95": 23.1,
+        "max": 25.1
+      },
+      "dir.raw": {
+        "count": 30,
+        "p50": 38.7,
+        "p95": 45,
+        "max": 46.2
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 70.2,
+        "p95": 70.7,
+        "max": 70.7
+      }
+    },
+    "before": {
+      "dir.app": {
+        "count": 30,
+        "p50": 38,
+        "p95": 57.7,
+        "max": 64
+      },
+      "dir.encoding": {
+        "count": 33,
+        "p50": 2.69,
+        "p95": 3.61,
+        "max": 4.67
+      },
+      "dir.json": {
+        "count": 30,
+        "p50": 21.3,
+        "p95": 37.6,
+        "max": 44.3
+      },
+      "dir.native": {
+        "count": 33,
+        "p50": 13.68,
+        "p95": 21.16,
+        "max": 27.38
+      },
+      "dir.packed": {
+        "count": 30,
+        "p50": 21.9,
+        "p95": 30.5,
+        "max": 34.4
+      },
+      "dir.raw": {
+        "count": 30,
+        "p50": 39.9,
+        "p95": 51.9,
+        "max": 55.9
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 72.6,
+        "p95": 75.4,
+        "max": 75.4
+      }
+    },
+    "tree-after": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 72.6,
+        "p95": 83.4,
+        "max": 83.4
+      },
+      "tree.collapse": {
+        "count": 3,
+        "p50": 30.5,
+        "p95": 31.3,
+        "max": 31.3
+      },
+      "tree.expand": {
+        "count": 3,
+        "p50": 286.3,
+        "p95": 307.4,
+        "max": 307.4
+      },
+      "tree.jump": {
+        "count": 30,
+        "p50": 31.7,
+        "p95": 33.8,
+        "max": 35.5
+      },
+      "tree.read": {
+        "count": 3,
+        "p50": 253.5,
+        "p95": 272.5,
+        "max": 272.5
+      },
+      "tree.render": {
+        "count": 3,
+        "p50": 34.2,
+        "p95": 45.2,
+        "max": 45.2
+      },
+      "tree.scroll.frame": {
+        "count": 288,
+        "p50": 15.9,
+        "p95": 17.9,
+        "max": 22.3
+      }
+    },
+    "tree-before": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 63.8,
+        "p95": 125.1,
+        "max": 125.1
+      },
+      "tree.collapse": {
+        "count": 3,
+        "p50": 32.3,
+        "p95": 33.3,
+        "max": 33.3
+      },
+      "tree.expand": {
+        "count": 3,
+        "p50": 286.3,
+        "p95": 302.1,
+        "max": 302.1
+      },
+      "tree.jump": {
+        "count": 30,
+        "p50": 32.4,
+        "p95": 38.7,
+        "max": 39.1
+      },
+      "tree.read": {
+        "count": 3,
+        "p50": 253.5,
+        "p95": 267.2,
+        "max": 267.2
+      },
+      "tree.render": {
+        "count": 3,
+        "p50": 34.3,
+        "p95": 43,
+        "max": 43
+      },
+      "tree.scroll.frame": {
+        "count": 288,
+        "p50": 16,
+        "p95": 18.2,
+        "max": 22.8
+      }
+    }
+  }
+}

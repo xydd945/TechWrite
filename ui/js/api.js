@@ -44,7 +44,13 @@ window.SF.api = (function () {
     refsLibraryRename: function (id, name) { return invoke('refs_library_rename', { id: id, name: name }); },
     refsLibraryDelete: function (id) { return invoke('refs_library_delete', { id: id }); },
     refsRemoveCitations: function (key) { return invoke('refs_remove_citations', { key: key }); },
-    listDir: function (path) { return invoke('list_dir', { path: path }); },
+    listDir: async function (path) {
+      const data=await invoke('list_dir',{path,compact:true});
+      if (Array.isArray(data)) return data; // A previous desktop process.
+      const {prefix,rows}=data;
+      if (typeof prefix!=='string' || !prefix || !Array.isArray(rows)) throw Error('目录数据无效');
+      return rows.map(([name,ext,is_dir,mtime])=>({name,path:prefix+name,is_dir,ext,mtime}));
+    },
     readDoc: function (path) { return invoke('read_doc', { path: path }); },
     writeDoc: function (path, content, expected, keepExternal) {
       return invoke('write_doc', { path: path, content: content, expected: expected, keepExternal: !!keepExternal });

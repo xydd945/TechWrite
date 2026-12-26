@@ -257,14 +257,32 @@ fn set_workspace(
     Ok(display_path(&dir))
 }
 
-#[tauri::command(async)]
-fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> {
-    let dir = ensure_inside(Path::new(&path), &state)?;
-    list_directory(&dir)
+// The directory path is shared by every result. Keep the full object array
+// for old clients, but omit repeated keys and paths in the desktop bridge.
+type DirectoryRow = (String, String, bool, u64);
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum DirectoryListing {
+    Entries(Vec<Entry>),
+    Compact {
+        prefix: String,
+        rows: Vec<DirectoryRow>,
+    },
 }
 
-fn list_directory(dir: &Path) -> Result<Vec<Entry>, String> {
-    let mut entries = Vec::new();
+#[tauri::command(async)]
+fn list_dir(
+    path: String,
+    state: State<AppState>,
+    compact: Option<bool>,
+) -> Result<DirectoryListing, String> {
+    let dir = ensure_inside(Path::new(&path), &state)?;
+    list_directory(&dir, compact.unwrap_or(false))
+}
+
+fn list_directory(dir: &Path, compact: bool) -> Result<DirectoryListing, String> {
+    let mut rows = Vec::new();
     for item in fs::read_dir(dir).map_err(|e| format!("无法读取目录: {e}"))? {
         let item = item.map_err(|e| e.to_string())?;
         let item_path = item.path();
@@ -291,16 +309,29 @@ fn list_directory(dir: &Path) -> Result<Vec<Entry>, String> {
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map(|duration| duration.as_millis() as u64)
             .unwrap_or(0);
-        entries.push(Entry {
-            name,
-            path: display_path(&item_path),
-            is_dir,
-            ext,
-            mtime,
-        });
+        rows.push((name, ext, is_dir, mtime));
     }
-    entries.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));
-    Ok(entries)
+    rows.sort_by_cached_key(|(name, _, is_dir, _)| (!*is_dir, name.to_lowercase()));
+    // Use the authorized canonical directory, including the correct separator
+    // for UNC shares and volume roots. The requested path may be an alias.
+    let mut prefix = display_path(dir);
+    if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
+        prefix.push(std::path::MAIN_SEPARATOR);
+    }
+    if compact {
+        return Ok(DirectoryListing::Compact { prefix, rows });
+    }
+    Ok(DirectoryListing::Entries(
+        rows.into_iter()
+            .map(|(name, ext, is_dir, mtime)| Entry {
+                path: format!("{prefix}{name}"),
+                name,
+                is_dir,
+                ext,
+                mtime,
+            })
+            .collect(),
+    ))
 }
 
 #[tauri::command(async)]
@@ -2817,7 +2848,20 @@ mod tests {
         for name in [".hidden", "Z.md", "a.SV", "target", "原理图.PDF"] {
             fs::write(dir.join(name), b"test").unwrap();
         }
-        let entries = list_directory(&dir).unwrap();
+        let DirectoryListing::Entries(entries) = list_directory(&dir, false).unwrap() else {
+            panic!("expected original file records");
+        };
+        let DirectoryListing::Compact { prefix, rows } = list_directory(&dir, true).unwrap() else {
+            panic!("expected compact directory rows");
+        };
+        assert_eq!(rows.len(), entries.len());
+        for ((name, ext, folder, stamp), e) in rows.iter().zip(&entries) {
+            assert_eq!(format!("{prefix}{name}"), e.path);
+            assert_eq!(
+                (name, ext, folder, stamp),
+                (&e.name, &e.ext, &e.is_dir, &e.mtime)
+            );
+        }
         let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["adc", "RTL", "a.SV", "target", "Z.md", "原理图.PDF"]);
         for (i, item) in entries.iter().enumerate() {

@@ -84,6 +84,11 @@ for (const file of ['src/agent.rs','src/profile.rs','src/ssh.rs']) {
 }
 if (lab) patch('src/ssh.rs', [[/#\[cfg\(test\)\]\s*#\[path\s*=\s*"ssh_lab.rs"\]/, '#[path="ssh_lab.rs"]']]);
 fs.copyFileSync(path.join(__dirname,'instrument.rs'), path.join(rust,'src/bench.rs'));
+if (!fs.readFileSync(path.join(rust,'src/main.rs'),'utf8').includes('enum DirectoryListing')) {
+  // Older comparison builds expose the same list_dir call without compact.
+  patch('src/bench.rs', [[/let crate::DirectoryListing::Entries\(list\)=[\s\S]*?\n    \};/,
+    'let list=crate::list_dir(dir.to_string_lossy().into_owned(),state)?;']]);
+}
 if (!lab) patch('src/bench.rs', [[/    if name\.starts_with\("lab-"\) \{[\s\S]*?\n    \}\r?\n(?=    let \(method, params\))/, '']]);
 patch('src/main.rs', [
   ['mod agent;', 'mod bench;\nmod agent;'],

@@ -187,7 +187,9 @@ pub async fn bench_measure(
 pub fn bench_directory(state: tauri::State<crate::AppState>, mode: String) -> Result<tauri::ipc::Response,String> {
     let dir=data().join("AtlasProject").join("Cells");
     let start=std::time::Instant::now();
-    let list=crate::list_dir(dir.to_string_lossy().into_owned(),state)?;
+    let crate::DirectoryListing::Entries(list)=crate::list_dir(dir.to_string_lossy().into_owned(),state,None)? else {
+        return Err("Expected full entries".into());
+    };
     let native=start.elapsed().as_secs_f64()*1000.0;
     let size=list.len();
     let encode=std::time::Instant::now();

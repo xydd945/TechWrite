@@ -110,4 +110,23 @@ async function more() {
   ws.clear();assert.equal(tree.textContent,'');
   console.log('PASS shared in-flight reads, latest reveal, case-sensitive entries, error recovery and safe names');
 }
-many().then(more).catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
+async function bridge() {
+  const prefix='\\\\store\\原理图\\';
+  const full=[{name:'Atlas v2.PDF',path:prefix+'Atlas v2.PDF',is_dir:false,ext:'pdf',mtime:433400100255},
+    {name:'目录',path:prefix+'目录',is_dir:true,ext:'',mtime:0}];
+  let data=full;
+  w.__TAURI__={core:{invoke:async(name,args)=>{
+    assert.equal(name,'list_dir');assert.equal(args.path,'S:\\Alias');assert.equal(args.compact,true);return data;
+  }}};
+  w.eval(fs.readFileSync(path.join(__dirname,'../ui/js/api.js'),'utf8'));
+  const list=()=>w.SF.api.listDir('S:\\Alias');
+  assert.equal(await list(),full,'legacy listing remains usable');
+  data={prefix,rows:full.map(e=>[e.name,e.ext,e.is_dir,e.mtime])};
+  assert.deepEqual(JSON.parse(JSON.stringify(await list())),full,'use checked parent, keep entry order');
+  data={prefix:'C:\\',rows:[['系统.sv','sv',false,23]]};
+  assert.equal((await list())[0].path,'C:\\系统.sv');
+  data={prefix,rows:[]};assert.equal((await list()).length,0);
+  data={rows:[]};await assert.rejects(list,/目录数据无效/);
+  console.log('PASS compact IPC, root, UNC, aliases and full entry fallback');
+}
+many().then(more).then(bridge).catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
