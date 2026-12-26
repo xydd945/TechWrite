@@ -610,6 +610,7 @@
   function hasDoc() { return docLoaded; }
   function setDocLoaded(value) {
     docLoaded = !!value;
+    if (figurePanel && !isEditable()) renderFiguresPanel(null);
     updateChrome();
   }
   /* 查找面板跟随「当前文档 + 视图」：切文档/切视图时自动收起，避免它继续指着旧目标 */
@@ -1890,6 +1891,7 @@
       settleViewAnchor(viewAnchor, mode);
     }
     if (mode === 'wysiwyg' && !opts.restoreScroll) updateProgress();
+    if (!opts.restoreScroll && panelVisible('figures')) renderFiguresPanel();
     if (!opts.force && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
 
@@ -9953,8 +9955,7 @@
 
   /* ---------- 图片、电路与表格：题注 ---------- */
   var figFocusIndex = -1;
-  var figureFilter = 'all';
-  var figTabsBound = false;
+  var figurePanel=null,figureOwner=null,figureRevision;
 
   function figureOrdinals(figs) {
     var counters = { image: 0, table: 0, circuit: 0, timing: 0, mermaid: 0 };
@@ -9970,120 +9971,129 @@
   }
 
   function renderFiguresPanel(md) {
-    var listEl = document.getElementById('fig-list');
-    var emptyEl = document.getElementById('figures-empty');
-    var countEl = document.getElementById('fig-count');
-    if (!listEl) return;
-    var markdown = md !== undefined ? md : (isEditable() ? markdownNow() : null);
-    var allFigs = markdown == null ? [] : figureOrdinals(SF.markdown.parseFigures(markdown));
-    var figs = figureFilter === 'all' ? allFigs : allFigs.filter(function (fig) { return fig.kind === figureFilter; });
+    const markdown=md!==undefined ? md : (isEditable()?markdownNow():null);
+    const owner=markdown==null?null:current;
+    const reset=figureOwner!==owner;
+    if (reset) figFocusIndex=-1;
+    figureOwner=owner;
+    figureRevision=owner?.edit;
+    const figures=markdown==null?[]:figureOrdinals(SF.markdown.parseFigures(markdown));
+    document.getElementById('fig-count').textContent=String(figures.length);
+    if (!figurePanel) figurePanel=SF.figurePanel.create(figurePanelRow,()=>{figFocusIndex=-1;});
+    // Numbered captions come from the real preview, never a second counter.
+    const visible=owner && panelVisible('figures');
+    const rendered=visible ? collectFigureListItems(figures) : [];
+    figurePanel.set(visible ? figures : [],figFocusIndex,reset);
+    renderFigureListActions(rendered);
+  }
 
-    var tabs = document.querySelectorAll('#fig-tabs [data-fig-filter]');
-    if (!figTabsBound) {
-      figTabsBound = true;
-      Array.prototype.forEach.call(tabs, function (tab) {
-        tab.addEventListener('click', function () {
-          figureFilter = tab.getAttribute('data-fig-filter') || 'all';
-          figFocusIndex = -1;
-          renderFiguresPanel();
-        });
-      });
-    }
-    Array.prototype.forEach.call(tabs, function (tab) {
-      var filter = tab.getAttribute('data-fig-filter') || 'all';
-      var total = filter === 'all' ? allFigs.length : allFigs.filter(function (fig) { return fig.kind === filter; }).length;
-      tab.classList.toggle('active', filter === figureFilter);
-      tab.textContent = ({ all: '全部', image: '图片', circuit: '电路', mermaid: 'Mermaid', table: '表格' })[filter] + ' ' + total;
-    });
-
-    listEl.innerHTML = '';
-    if (countEl) countEl.textContent = String(allFigs.length);
-    if (emptyEl) {
-      emptyEl.style.display = figs.length ? 'none' : 'block';
-      emptyEl.textContent = figureFilter === 'all'
-        ? '当前文档还没有图片、电路、Mermaid 或表格'
-        : '当前文档还没有' + figureKindLabel(figureFilter);
-    }
-    figs.forEach(function (fig) {
-      var isImage = fig.kind === 'image';
-      var isCircuit = fig.kind === 'circuit';
-      var isMermaid = fig.kind === 'mermaid';
-      var isTiming = fig.kind === 'timing';
-      var isFigureKind = !fig.kind || fig.kind !== 'table';
-      var item = document.createElement('div');
-      item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
-      item.setAttribute('data-fig-index', String(fig.index));
-      item.title = isImage ? (fig.src || '图片') : (isCircuit ? (fig.src || '电路') : (isMermaid ? 'Mermaid 图' : (isTiming ? '时序图' : '表格 ' + fig.ordinal)));
-
-      var media = document.createElement('div');
-      media.className = 'fig-thumb' + (isImage ? '' : (isCircuit ? ' is-circuit' : ' is-table'));
-      if (isCircuit && fig.src) {
-        var cimg = document.createElement('img');
-        cimg.alt = '';
-        var cpng = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.png');
-        var csvg = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.svg');
-        cimg.src = assetUrl(cpng);
-        cimg.setAttribute('data-fallback', assetUrl(csvg));
-        cimg.addEventListener('error', function () {
-          var fallback = cimg.getAttribute('data-fallback');
-          if (fallback && cimg.getAttribute('src') !== fallback) {
-            cimg.setAttribute('src', fallback);
-            return;
-          }
-          cimg.remove();
-        });
-        media.appendChild(cimg);
-      } else if (isImage && fig.src) {
-        var img = document.createElement('img');
-        img.alt = '';
-        img.src = assetUrl(fig.src);
-        img.addEventListener('error', function () { img.remove(); });
-        media.appendChild(img);
-      } else {
-        media.innerHTML = '<span class="fig-thumb-icon">' + (isMermaid ? '◇' : '▦') + '</span>';
+  function figurePanelRow(fig) {
+    const owner=figureOwner, revision=figureRevision;
+    function run(action) {
+      if (!owner || owner!==current || !isEditable()) return;
+      if (owner.edit!==revision) {
+        renderFiguresPanel();
+        SF.toast('正文已修改，图表列表已更新，请重新选择');
+        return;
       }
+      action(fig);
+    }
+    var isImage = fig.kind === 'image';
+    var isCircuit = fig.kind === 'circuit';
+    var isMermaid = fig.kind === 'mermaid';
+    var isTiming = fig.kind === 'timing';
+    var item = document.createElement('div');
+    item.className = 'fig-item' + (fig.index === figFocusIndex ? ' current' : '');
+    item.setAttribute('data-fig-index', String(fig.index));
+    item.title = isImage ? (fig.src || '图片') : (isCircuit ? (fig.src || '电路') : (isMermaid ? 'Mermaid 图' : (isTiming ? '时序图' : '表格 ' + fig.ordinal)));
+    if (fig.caption) item.title+=' · '+fig.caption;
 
-      var body = document.createElement('div');
-      body.className = 'fig-item-body';
-      body.innerHTML =
-        '<div class="fig-item-head"><span class="fig-no">' + (isFigureKind ? '图 ' : '表 ') + fig.ordinal +
-        '</span><span class="fig-src">' + SF.escapeHtml(isCircuit ? SF.basename(fig.src || '') : (isImage ? SF.basename(fig.src || '') : (isMermaid ? 'Mermaid' : (isTiming ? 'WaveDrom' : 'Markdown 表格')))) +
-        '</span></div>' +
-        '<div class="fig-item-caption' + (fig.caption ? '' : ' empty') + '">' +
-        SF.escapeHtml(fig.caption || '（无题注，点击「题注」添加）') + '</div>';
-
-      var actions = document.createElement('div');
-      actions.className = 'fig-item-actions';
-      var capBtn = document.createElement('button');
-      capBtn.type = 'button';
-      capBtn.textContent = fig.caption ? '改题注' : '加题注';
-      capBtn.addEventListener('click', function (event) {
-        event.stopPropagation();
-        editFigureCaption(fig);
+    var media = document.createElement('div');
+    media.className = 'fig-thumb' + (isImage ? '' : (isCircuit ? ' is-circuit' : ' is-table'));
+    if (isCircuit && fig.src) {
+      var cimg = document.createElement('img');
+      cimg.alt = '';
+      cimg.loading='lazy';
+      var cpng = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.png');
+      var csvg = fig.src.replace(/\.cir(?:[?#].*)?$/i, '.svg');
+      cimg.src = assetUrl(cpng);
+      cimg.setAttribute('data-fallback', assetUrl(csvg));
+      cimg.addEventListener('error', function () {
+        var fallback = cimg.getAttribute('data-fallback');
+        if (fallback && cimg.getAttribute('src') !== fallback) {
+          cimg.setAttribute('src', fallback);
+          return;
+        }
+        cimg.remove();
       });
-      actions.appendChild(capBtn);
+      media.appendChild(cimg);
+    } else if (isImage && fig.src) {
+      var img = document.createElement('img');
+      img.loading='lazy';
+      img.alt = '';
+      img.src = assetUrl(fig.src);
+      img.addEventListener('error', function () { img.remove(); });
+      media.appendChild(img);
+    } else {
+      const icon=isTiming?'M2 16h5V7h6v9h5V7h4':isMermaid?'M12 3l9 9-9 9-9-9Z':'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10';
+      media.innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '+
+        'stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="'+icon+'"/></svg>';
+    }
 
-      item.appendChild(media);
-      item.appendChild(body);
-      item.appendChild(actions);
-      item.addEventListener('click', function () { jumpToFigure(fig); });
-      listEl.appendChild(item);
+    var body = document.createElement('button');
+    body.type='button';
+    body.className = 'fig-item-body';
+    body.innerHTML =
+      '<span class="fig-item-head"><span class="fig-no">' + SF.escapeHtml(fig.displayNumber||('行 '+(fig.line+1))) +
+      '</span><span class="fig-src">' + SF.escapeHtml(isCircuit ? SF.basename(fig.src || '') : (isImage ? SF.basename(fig.src || '') : (isMermaid ? 'Mermaid' : (isTiming ? 'WaveDrom' : 'Markdown 表格')))) +
+      '</span></span>' +
+      '<span class="fig-item-caption' + (fig.caption ? '' : ' empty') + '">' +
+      SF.escapeHtml(fig.displayTitle || fig.caption || '（无题注，点击「题注」添加）') + '</span>';
+
+    var actions = document.createElement('div');
+    actions.className = 'fig-item-actions';
+    var capBtn = document.createElement('button');
+    capBtn.type = 'button';
+    capBtn.textContent = fig.caption ? '改题注' : '加题注';
+    capBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      run(editFigureCaption);
     });
-    renderFigureListActions(collectFigureListItems());
+    actions.appendChild(capBtn);
+
+    item.appendChild(media);
+    item.appendChild(body);
+    item.appendChild(actions);
+    item.addEventListener('click', function () { run(jumpToFigure); });
+    return item;
   }
 
   /* D2（v1.21.0）：图表清单的采集与动作。
      编号一律取自渲染结果（.sf-fig-number，由 markdown.js 在渲染期分配），这里不重算，
      因此清单与正文一定一致；源码视图没有渲染 DOM，取不到图号，动作置灰。 */
-  function collectFigureListItems() {
+  function collectFigureListItems(sourceFigures) {
     var root = view === 'wysiwyg' ? doc : (view === 'split' ? preview : null);
     if (!root) return [];
     var items = [];
+    const sources=new Map(),ordinals=new Map();
+    if (sourceFigures) for (const fig of sourceFigures) {
+      if (!sources.has(fig.kind)) sources.set(fig.kind,[]);
+      sources.get(fig.kind).push(fig);
+    }
     $$('figure.sf-fig, figure.sf-wavedrom', root).forEach(function (figure) {
       var noEl = figure.querySelector('.sf-fig-number');
       var noText = noEl ? String(noEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
-      var parts = noText.split(' ');
       var titleEl = figure.querySelector('.sf-fig-title');
+      if (sourceFigures) {
+        const kind=figure.getAttribute('data-fig-kind') || (figure.classList.contains('sf-wavedrom')?'timing':'image');
+        const index=ordinals.get(kind)||0, fig=sources.get(kind)?.[index];
+        if (fig && noText) {
+          fig.displayNumber=noText;
+          fig.displayTitle=titleEl?.textContent.trim();
+        }
+        ordinals.set(kind,index+1);
+      }
+      var parts = noText.split(' ');
       items.push({
         kind: figure.getAttribute('data-fig-kind') === 'table' ? 'table' : 'figure',
         number: parts.length > 1 ? parts[parts.length - 1] : noText,
@@ -10782,12 +10792,11 @@
   };
 
 
-  function refreshFiguresPanel() {
-    renderFiguresPanel(isEditable() ? markdownNow() : null);
-  }
-
   /* 在渲染视图中按「同类型序号 / 题注文本」找回对应的 figure 元素。 */
   function findFigureElement(fig) {
+    var direct=document.getElementById(fig.id);
+    if (direct && doc.contains(direct) && direct.matches('figure.sf-fig') &&
+        direct.getAttribute('data-fig-kind')===fig.kind) return direct;
     var all = $$('figure.sf-fig', doc);
     var same = all.filter(function (el) {
       return el.getAttribute('data-fig-kind') === fig.kind;
@@ -10813,13 +10822,14 @@
     if (!fig) return;
     captureNavLocation();
     figFocusIndex = fig.index;
-    refreshFiguresPanel();
+    figurePanel?.select(fig.index);
     if (view === 'wysiwyg') {
       var el = findFigureElement(fig);
       if (el) { scrollToElement(el); flashElement(el); return; }
     }
+    const owner=current;
     await setView('source');
-    jumpToLine(fig.line);
+    if (current===owner && view==='source') jumpToLine(fig.line);
   }
 
   function currentFigure() {
@@ -10845,7 +10855,7 @@
       var pos = source.selectionStart || 0;
       var caretLine = source.value.slice(0, pos).split('\n').length - 1;
       for (var j = 0; j < figs.length; j++) {
-        if (caretLine >= figs[j].line && caretLine <= figs[j].endLine + 2) return figs[j];
+        if (caretLine >= figs[j].line && caretLine <= Math.max(figs[j].endLine + 2,figs[j].captionLine)) return figs[j];
       }
     }
     for (var k = 0; k < figs.length; k++) if (figs[k].index === figFocusIndex) return figs[k];
@@ -10972,9 +10982,11 @@
     var text = input.replace(/\s+/g, ' ').trim();
     var lines = markdownNow().split('\n');
     if (fig.captionLine >= 0 && fig.captionLine < lines.length) {
-      lines.splice(fig.captionLine, 1);
-    }
-    if (text) {
+      if (text) {
+        const previous=lines[fig.captionLine];
+        lines[fig.captionLine]=previous.match(/^[ \t]*/)[0]+'^ '+text+(previous.endsWith('\r')?'\r':'');
+      } else lines.splice(fig.captionLine,1);
+    } else if (text) {
       var at = fig.endLine + 1;
       if (lines[at] !== undefined && !lines[at].trim()) at += 1;
       lines.splice(at, 0, '^ ' + text);

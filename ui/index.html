@@ -200,10 +200,16 @@
         <button type="button" data-fig-filter="image">图片</button>
         <button type="button" data-fig-filter="circuit">电路</button>
         <button type="button" data-fig-filter="mermaid">Mermaid</button>
+        <button type="button" data-fig-filter="timing">时序图</button>
         <button type="button" data-fig-filter="table">表格</button>
       </div>
-      <div class="annot-tip">图片、电路与表格会自动收录到这里。题注与图表绑定，在正文中紧随其后、以 <code>^</code> 开头。</div>
-      <div id="fig-list" class="fig-list"></div>
+      <div class="fig-search">
+        <input id="fig-query" type="search" placeholder="查找题注、编号或文件" aria-label="搜索图表" aria-controls="fig-list">
+        <span id="fig-matches" role="status" aria-live="polite"></span>
+      </div>
+      <div class="annot-tip">↑↓ 选取，回车跳转。题注以 <code>^</code> 开头。</div>
+      <div id="fig-stride" aria-hidden="true"></div>
+      <div id="fig-list" class="fig-list" role="list" aria-label="文档图表"></div>
       <div id="figures-empty" class="tree-empty">当前文档还没有图片、电路或表格</div>
     </div>
 
@@ -2616,6 +2622,7 @@
 <script src="js/wavedrom.js"></script>
 <script src="js/mermaid.js"></script>
 <script src="js/outline.js"></script>
+<script src="js/figure-panel.js"></script>
 <script src="js/pdfoutline.js"></script>
 <script src="js/annotations.js"></script>
 <script src="js/exporter.js"></script>

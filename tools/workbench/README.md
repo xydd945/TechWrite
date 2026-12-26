@@ -315,3 +315,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 `headingbench` 打开带 4,200 个重名标题的文件，检查后缀、锚点、嵌套折叠和往返切换。当前构建用 `headingcheck` 额外覆盖正准备折叠层时打开下一篇文章。用 `anchorbefore` 和 `anchorverify` 对照链接候选、健康检查器和实际渲染。计时对象是重复 3,200 次的信号名，独立测试语法修饰、名称冲突和缩进。
 
 `handoff` / `handoffcheck` 故意延迟原生正文生成，在连续 10 帧上检查上一份文档。后者接着测试等待时输入、保存和重试。用 `reftrace` / `citeverify` 检查重复文献的归属和延迟刷新。用 `graphwide` 做无包装的图谱计时，`graphtrace` 做独立归因。上述旧版场景仅记录已知缺陷，带断言的新版场景用于验收。
+
+### 图表面板
+
+`catalog` 生成 4,800 张带独立题注的表格，测量源码打开、图表面板展开、筛选、滚动和末行跳转。新版 `catalogcheck` 在原测量完成后检查挂载量、键盘焦点、18 px 字号、检索和实际源码偏移。另用 `figproof` / `figverify` 核对图表编号、标签、题注位置和切到其他文件后的清理。用 `tablesbefore` / `tablesverify` 检查 CRLF、嵌套围栏、无外边线的表格，以及 4,000 行带竖线的普通总线清单。

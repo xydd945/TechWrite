@@ -141,6 +141,21 @@
       await shot('writing',{waitMs:660});
       return;
     }
+    if(f==='guidefigures'){
+      await arrange([356,'figures outline files'],[1084,'editor']);
+      await openFiles('Atlas.md','Timing.md','Figures.md');
+      await b.setView('wysiwyg');
+      dock.openPanel('figures');await stable();
+      await wait(()=>$$('#doc .sf-fig-number').length===4 && $$('#fig-list .fig-item').length===4,'four captions');
+      profile.captions=$$('#fig-list .fig-no').map(el=>el.textContent);
+      const labels=$$('#doc .sf-fig-number').map(el=>el.textContent);
+      if(JSON.stringify(labels)!==JSON.stringify(profile.captions)||!$('#doc .sf-wavedrom svg'))
+        throw Error('figures do not match preview');
+      if($$('#doc .sf-ref').some(el=>!el.getAttribute('href'))||$$('#doc .sf-ref').length!==3)
+        throw Error('missing figure links');
+      await shot('figures');
+      return;
+    }
     if(f==='guideregs'){
       await arrange([838,'editor'],[602,'registers']);
       await openFiles('Atlas.md','Timing.md','Registers.md');

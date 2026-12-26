@@ -5101,6 +5101,179 @@
         throw Error('hardware heading mismatch');
     }
   }
+  async function catalog(){
+    const b=SF.bench,N=4800,info=out.catalog={},strict=cfg.scenario==='catalogcheck';
+    const check=(value,description)=>{
+      if(!value)throw Error(description);
+      (out.passed ||= []).push(description);
+    };
+    const table=i=>'| Field | Bits |\n| --- | --- |\n| DATA_'+i+' | 15:0 |\n\n^ 表 {#tab:t'+i+'} ADC channel '+i+'\n\n';
+    const md='# Table Atlas\n\n'+Array.from({length:N},(_,i)=>table(i+1)).join('');
+    const file=cfg.root+'\\Tables.md';
+    await SF.api.writeTextFile(file,md);
+    await b.setView('source');
+    SF.dock.openPanel('files');
+    await paint();
+    const panel=$('#figures-panel'),rows=()=>$$('#fig-list .fig-item'),filter=name=>$('#fig-tabs [data-fig-filter="'+name+'"]');
+    const snapshot=()=>({mounted:rows().length,elements:$('#fig-list').querySelectorAll('*').length,
+      first:rows()[0]?.dataset.figIndex,last:rows().at(-1)?.dataset.figIndex,
+      count:$('#fig-count').textContent});
+    await time('catalog.first',async()=>{await open('Tables.md');await paint();});
+    info.hidden=snapshot();
+    await sleep(250);
+    await time('catalog.panel',async()=>{
+      SF.dock.openPanel('figures');
+      await wait(()=>panel.clientHeight && rows().length,'catalog entries');
+      await paint();
+    });
+    info.visible=snapshot();
+    check(filter('table').textContent.includes(String(N)),'all rows counted');
+    if(strict)check(info.hidden.mounted===0 && info.visible.mounted<80,'bounded mount');
+    await frames('catalog.filters',async()=>{
+      for(let i=0;i<3;i++) {
+        await time('catalog.empty',async()=>{filter('image').click();await paint();});
+        check(!rows().length,'empty filter');
+        await time('catalog.select',async()=>{filter('table').click();await paint();});
+        check(rows().length>0,'table filter');
+      }
+    });
+    await frames('catalog.scroll',async()=>{
+      for(let i=0;i<40;i++){
+        panel.scrollTop=(panel.scrollHeight-panel.clientHeight)*i/39;
+        await next();
+      }
+    });
+    await paint();
+    info.end=snapshot();
+    const last=$('#fig-list [data-fig-index="'+(N-1)+'"]');
+    check(last, 'last table reachable');
+    const source=$('#source');
+    await time('catalog.jump',async()=>{last.click();await paint();});
+    info.position=source.selectionStart;
+    info.expected=md.lastIndexOf('| Field');
+    info.selection=source.value.slice(source.selectionStart,source.selectionStart+7)==='| Field';
+    check(info.selection && info.position===info.expected,'selected last source line');
+    check(await SF.api.readDoc(file)===md,'no source changes');
+    await checkpoint('last');
+    if(strict){
+      const press=(target,key)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+      const focusAt=i=>document.activeElement.closest('.fig-item')?.dataset.figIndex===String(i);
+      const query=$('#fig-query');
+      const enter=str=>{query.value=str;query.dispatchEvent(new Event('input',{bubbles:true}));};
+      last.querySelector('.fig-item-body').focus();
+      press(document.activeElement,'Home');await paint();
+      check(focusAt(0),'Home returns focus to first row');
+      press(document.activeElement,'PageDown');await paint();
+      check(!focusAt(0),'PageDown selects a later row');
+      press(document.activeElement,'End');await paint();
+      check(focusAt(N-1),'End restores focus to unmounted row');
+      const oldSize=SF.fontSize.panel();
+      localStorage.setItem('sf-desk-panel-font','18');
+      SF.fontSize.apply();
+      await paint();await sleep(100);
+      press(document.activeElement,'Home');await paint();
+      press(document.activeElement,'End');await paint();
+      const rect=el=>el.getBoundingClientRect();
+      const pos=rect(document.activeElement),outer=rect(panel);
+      check(pos.y>=outer.y && pos.bottom<=outer.bottom && focusAt(N-1),'scaled end row in view');
+      const bounds=rows().map(rect).sort((a,b)=>a.y-b.y);
+      check(!bounds.some((r,i)=>i && r.y<bounds[i-1].bottom-0.5),'no overlapping rows');
+      localStorage.setItem('sf-desk-panel-font',String(oldSize));
+      SF.fontSize.apply();await paint();
+      query.focus();
+      enter('ADC channel 4705');await paint();
+      check(rows().length===1 && rows()[0].dataset.figIndex==='4704','filter keeps source index');
+      press(query,'Enter');await paint();
+      check(source.selectionStart===md.indexOf('| Field',md.indexOf('ADC channel 4704\n')),'filtered jump');
+      enter('does not exist');await paint();
+      check(!rows().length&&$('#figures-empty').offsetHeight,'empty query state');
+      enter('');filter('all').click();await paint();
+    }
+    await b.openFile(cfg.root+'\\Atlas.md');await paint();
+    info.reset=snapshot();
+    if(strict)check(info.reset.mounted<10,'previous list released');
+    await b.closeAllTabs();await measure('collect');await checkpoint('closed');
+  }
+  async function catalogMixed(){
+    const b=SF.bench,info=out.figMixed={},strict=cfg.scenario==='figverify';
+    const expect=(v,why)=>{if(!v)throw Error(why);(out.passed??=[]).push(why);};
+    const text=[
+      '# Atlas · 采样检查','','## 传输时序','',
+      '~~~wavedrom','{"signal":[{"name":"ADC_CLK","wave":"p..."},{"name":"DATA","wave":"0.1."}]}','~~~','',
+      '^ 图 {#fig:edge} ADC_CLK 有效边沿','','The next paragraph must stay here.','',
+      '| Pin | Function |','| --- | --- |','| ADC_CLK | Clock |','','^ 表 {#tab:ports} 采样接口','',
+      '## 状态流转','','~~~mermaid','graph LR','  idle --> sample','~~~','',
+      '^ 图 {#fig:state} ADC state','','After the state chart.','',
+      '| Name | Value |','| --- | --- |','| STATUS | 1 |','','^ 表 {#tab:status} 采样状态','','Tail'
+    ].join('\n');
+    const path=cfg.root+'\\Figures.md';
+    await SF.api.writeTextFile(path,text);
+    SF.dock.openPanel('figures');
+    await b.setView('wysiwyg');await paint();
+    await b.openFile(path);await paint();await sleep(320);
+    const filter=name=>$('#fig-tabs [data-fig-filter="'+name+'"]');
+    const items=()=>$$('#fig-list .fig-item');
+    info.numbers=$$('#doc .sf-fig-number').map(e=>e.textContent);
+    info.panel=$$('#fig-list .fig-no').map(e=>e.textContent);
+    info.timing=!!filter('timing');
+    await capture('catalog');
+    if(strict){
+      const r=$('#figures-panel').getBoundingClientRect();
+      await invoke('bench_measure',{name:'shot-catalog-detail',webp:true,crop:[r.x,r.y,r.width,r.height,1.2]});
+    }
+    if(strict){
+      expect(info.numbers.length===4 && JSON.stringify(info.numbers)===JSON.stringify(info.panel),'numbers match rendered figures');
+      expect(items()[0].querySelector('.fig-item-caption').textContent==='ADC_CLK 有效边沿','plain caption title');
+      filter('timing').click();await paint();
+      expect(items().length===1 && items()[0].dataset.figIndex==='0','only timing diagrams');
+      filter('table').click();await paint();
+      expect(items().length===2,'two tables');
+      items()[1].click();await paint();
+      expect($('#doc .sf-fig-flash')?.dataset.sfFigLabel==='tab:status','second table in reading mode');
+      filter('all').click();await paint();
+      const q=$('#fig-query');
+      q.value='fig:state';q.dispatchEvent(new Event('input',{bubbles:true}));
+      expect(items().length===1&&items()[0].dataset.figIndex==='2','search by exact label');
+      q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    await b.setView('source');await paint();
+    if(strict)expect(items()[0].querySelector('.fig-no').textContent==='行 5','source-only line number');
+    const ask=window.prompt;
+    try{
+      for(const [at,caption] of [[0,'图 {#fig:edge} Updated CLK'],[2,'图 {#fig:state} Updated STATE']]){
+        window.prompt=()=>caption;
+        items()[at].querySelector('.fig-item-actions button').click();
+        await paint();await sleep(90);
+      }
+    } finally{window.prompt=ask;}
+    await b.saveNow(true);
+    const saved=await SF.api.readDoc(path);
+    info.placement=saved===text.replace('ADC_CLK 有效边沿','Updated CLK').replace('ADC state','Updated STATE');
+    if(strict) {
+      expect(info.placement,'changes kept both paragraphs in place');
+      await b.setView('wysiwyg');await paint();
+      expect($$('#doc .sf-fig-number').length===4,'caption links kept');
+      await b.openFile(cfg.root+'\\Routing.pdf');await paint();
+      expect(!items().length,'cleared on media view');
+    }
+  }
+  async function tableScan(){
+    const source=Array.from({length:4000},(_,i)=>'| CLK['+i+'] | input | A'+i).join('\n');
+    const fixture=[
+      '~~~~markdown','~~~mermaid','graph LR','A --> B','~~~','| A | B |','| --- | --- |','~~~~',
+      '','Signal | Bits',':---|---:','ADC_CLK | 1','','^ 表 {#tab:edge} 采样接口','',
+      '~~~wavedrom','{"signal":[]}','~~~','','^ 图 {#fig:t} 协议','',
+      '~~~~mermaid','graph TD',' B-->C','~~~~',''
+    ].join('\r\n');
+    out.lists=SF.markdown.parseFigures(fixture).map(f=>[f.kind,f.line,f.captionLine]);
+    for(let i=0;i<4;i++){
+      const items=await time('catalog.parseRows',()=>SF.markdown.parseFigures(source));
+      if(items.length)throw Error('not a table');
+      await paint();
+    }
+    if(cfg.scenario==='tablesverify'&&JSON.stringify(out.lists)!==JSON.stringify([['table',9,13],['timing',15,19],['mermaid',21,-1]]))
+      throw Error('nested examples or table boundaries');
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5240,6 +5413,9 @@
       case 'handoff': return handoff();
       case 'citeverify': case 'reftrace': return reftrace();
       case 'anchorverify': case 'anchorbefore': return anchorIds();
+      case 'catalogcheck': case 'catalog': return catalog();
+      case 'figverify': case 'figproof': return catalogMixed();
+      case 'tablesverify': case 'tablesbefore': return tableScan();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

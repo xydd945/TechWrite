@@ -372,7 +372,6 @@ window.SF.markdown = (function () {
     // Avoid splitting large manuals with only headings, prose and normal links.
     if (!/!\[|\.cir|\||```|~~~/i.test(source)) return [];
     var lines = source.split('\n');
-    var fence = false;
     var figures = [];
     var counters = { image: 0, table: 0, timing: 0, circuit: 0, mermaid: 0 };
     function nextId(kind) { return 'fig-' + kind + '-' + (++counters[kind]); }
@@ -385,55 +384,30 @@ window.SF.markdown = (function () {
       return null;
     }
     for (var i = 0; i < lines.length; i++) {
-      var mm = lines[i].match(/^\s*(```+|~~~+)\s*mermaid\s*$/i);
-      if (mm) {
-        var mclose = -1;
-        for (var mi = i + 1; mi < lines.length; mi++) {
-          if (/^\s*(?:```+|~~~+)\s*$/.test(lines[mi])) { mclose = mi; break; }
+      // Skip ordinary fences as a unit. An example may contain a shorter
+      // fence or a different delimiter without ending the outer block.
+      const fence=/^ {0,3}(\x60{3,}|~{3,})(.*)\r?$/.exec(lines[i]);
+      if (fence) {
+        const marker=fence[1];
+        if (marker[0]==='\x60' && fence[2].includes('\x60')) continue;
+        let close=i+1;
+        for (;close<lines.length;close++) {
+          const end=/^ {0,3}(\x60{3,}|~{3,})\s*$/.exec(lines[close]);
+          if(end && end[1][0]===marker[0] && end[1].length>=marker.length)break;
         }
-        if (mclose < 0) break;
-        var mcap = captionAfter(mclose);
-        figures.push({
-          index: figures.length,
-          id: nextId('mermaid'),
-          kind: 'mermaid',
-          line: i,
-          endLine: mcap ? mcap.line : mclose,
-          src: '',
-          alt: '',
-          source: lines.slice(i + 1, mclose).join('\n'),
-          captionLine: mcap ? mcap.line : -1,
-          caption: mcap ? mcap.text : ''
-        });
-        i = mclose;
+        if(close>=lines.length)break;
+        const lang=fence[2].trim().split(/\s+/,1)[0].toLowerCase();
+        const kind=lang==='mermaid'?'mermaid':/^(wavedrom|wavejson|wavedrom-json)$/.test(lang)?'timing':'';
+        if(kind) {
+          const cap=captionAfter(close);
+          figures.push({
+            index:figures.length,id:nextId(kind),kind,line:i,endLine:close,src:'',alt:'',
+            source:lines.slice(i+1,close).join('\n'),captionLine:cap?cap.line:-1,caption:cap?cap.text:''
+          });
+        }
+        i=close;
         continue;
       }
-      /* WaveDrom 围栏也属于「图」：它没有图片路径，但可以有题注、可被文内链接命中。 */
-      var wave = lines[i].match(/^\s*(```+|~~~+)\s*(?:wavedrom|wavejson|wavedrom-json)\s*$/i);
-      if (wave) {
-        var close = -1;
-        for (var w = i + 1; w < lines.length; w++) {
-          if (/^\s*(?:```+|~~~+)\s*$/.test(lines[w])) { close = w; break; }
-        }
-        if (close < 0) break;
-        var wcap = captionAfter(close);
-        figures.push({
-          index: figures.length,
-          id: nextId('timing'),
-          kind: 'timing',
-          line: i,
-          endLine: wcap ? wcap.line : close,
-          src: '',
-          alt: '',
-          source: lines.slice(i + 1, close).join('\n'),
-          captionLine: wcap ? wcap.line : -1,
-          caption: wcap ? wcap.text : ''
-        });
-        i = close;
-        continue;
-      }
-      if (/^\s*(```+|~~~+)/.test(lines[i])) { fence = !fence; continue; }
-      if (fence) continue;
       var cir = lines[i].match(/^\s*\[([^\]]*)\]\(\s*<?([^)\s>]+\.cir(?:[?#][^)\s>]*)?)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/);
       if (cir) {
         var ccap = captionAfter(i);
@@ -442,7 +416,7 @@ window.SF.markdown = (function () {
           id: nextId('circuit'),
           kind: 'circuit',
           line: i,
-          endLine: ccap ? ccap.line : i,
+          endLine: i,
           src: cir[2],
           alt: cir[1],
           captionLine: ccap ? ccap.line : -1,
@@ -466,24 +440,19 @@ window.SF.markdown = (function () {
         });
         continue;
       }
-      if (!/^\s*\|/.test(lines[i])) continue;
-      var j = i;
-      while (j < lines.length && /^\s*\|/.test(lines[j])) j++;
-      if (j - i >= 2 && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
-        var tcap = captionAfter(j - 1);
-        figures.push({
-          index: figures.length,
-          id: nextId('table'),
-          kind: 'table',
-          line: i,
-          endLine: j - 1,
-          src: '',
-          alt: '',
-          captionLine: tcap ? tcap.line : -1,
-          caption: tcap ? tcap.text : ''
-        });
-        i = j - 1;
-      }
+      // Validate the separator before scanning the body. Bus listings
+      // starting with "|" otherwise rescan the remaining file on every row.
+      const divider=lines[i+1];
+      if (!divider || !divider.includes('|') || !isTableSeparator(divider) ||
+          !lines[i].trim() || splitTableRow(lines[i]).length!==splitTableRow(divider).length) continue;
+      let j=i+2;
+      while (j<lines.length && lines[j].includes('|') && !/^ {0,3}(?:#{1,6}\s|\x60{3,}|~{3,}|>)/.test(lines[j])) j++;
+      const tcap=captionAfter(j-1);
+      figures.push({
+        index:figures.length,id:nextId('table'),kind:'table',line:i,endLine:j-1,src:'',alt:'',
+        captionLine:tcap?tcap.line:-1,caption:tcap?tcap.text:''
+      });
+      i=j-1;
     }
     return figures;
   }

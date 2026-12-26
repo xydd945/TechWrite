@@ -278,6 +278,19 @@ test('图表：时序图围栏里的内容不当作其他围栏吞掉', function
   assert.equal(figs[1].kind, 'image');
 });
 
+test('图表索引忽略整段代码示例，兼容 CRLF、可选外边线和转义管道', function () {
+  const src=['~~~~markdown','~~~mermaid','A --> B','~~~','![图](skip.png)','~~~~','',
+    'Pin \\| Interface | Value',':---|---:','BUS_A | 12','','^ 表 {#tab:bus} IO','','~~~wavejson',
+    '{"signal":[]}','~~~','','^ 图 时序','','~~~mermaid','graph LR','~~~',''].join('\r\n');
+  const items=md.parseFigures(src);
+  assert.deepStrictEqual(Array.from(items,f=>[f.kind,f.line,f.endLine,f.captionLine]),[
+    ['table',7,9,11],['timing',13,15,17],['mermaid',19,21,-1]]);
+  assert.equal(items[0].caption,'表 {#tab:bus} IO');
+  assert.equal(md.parseFigures('a | b\n-- | --- | ---\n1 | 2').length,0);
+  assert.equal(md.parseFigures('~~~~log\n~~~~??\n![sample](none.png)\n').length,0);
+  assert.equal(md.parseFigures(Array(4000).fill('| CLK | net').join('\n')).length,0);
+});
+
 test('图表：带题注的时序图回写围栏和题注', function () {
   const html = '<figure class="sf-wavedrom" data-sf-wave-src="{&quot;signal&quot;:[]}">' +
     '<div class="sf-wavedrom-canvas"></div><figcaption>图 1 握手时序</figcaption></figure>';

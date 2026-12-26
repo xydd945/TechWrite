@@ -827,12 +827,21 @@ body.kind-media .doc-foot{display:none}
 .table-size-row input{width:100%;margin-top:4px}
 
 /* ---------- figures (图片 / 电路 / 表格 管理) ---------- */
-.fig-tabs{display:flex;gap:2px;padding:6px 8px 0;flex-wrap:wrap}
+.fig-tabs{display:grid;gap:4px;padding:7px 10px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.1em),1fr))}
 .fig-tabs button{border:1px solid transparent;background:none;color:var(--ink-faint);
-  font:600 10.5px/1 var(--font-serif);padding:4px 7px;border-radius:2px;cursor:pointer;white-space:nowrap}
+  font:600 11px/1.4 var(--font-serif);padding:4px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fig-tabs button:hover{color:var(--ink);background:var(--paper-2)}
 .fig-tabs button.active{color:var(--accent);background:var(--accent-bg);border-color:var(--line)}
-.fig-list{padding:6px}
+#figures-panel{--fig-step:max(73px,calc(20px + 4.15 * var(--panel-font-size,13px)));overflow-anchor:none}
+#fig-stride{height:var(--fig-step);position:absolute;top:0;visibility:hidden;width:0;pointer-events:none}
+.fig-list{padding:6px;position:relative}
+.fig-window .fig-item{position:absolute;left:6px;right:6px;height:var(--fig-step)}
+.fig-search{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;padding:7px 10px;
+  background:var(--sidebar);border-bottom:1px solid var(--line-soft)}
+.fig-search input{min-width:0;flex:1;border:1px solid var(--line);border-radius:5px;background:var(--paper);
+  padding:5px 7px;font:inherit;color:var(--ink)}
+.fig-search input:focus-visible,.fig-item-body:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#fig-matches{font-size:.86em;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .fig-item{display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:3px;
   border-left:2px solid transparent;cursor:pointer}
 .fig-item:hover{background:var(--paper-2);border-left-color:var(--accent)}
@@ -842,7 +851,8 @@ body.kind-media .doc-foot{display:none}
 .fig-thumb img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .fig-thumb.is-table{background:var(--paper-2);color:var(--ink-faint)}
 .fig-thumb-icon{font-size:18px;line-height:1;opacity:.75}
-.fig-item-body{flex:1;min-width:0}
+.fig-item-body{flex:1;min-width:0;border:0;background:none;text-align:left;font:inherit;padding:0;
+  color:inherit;cursor:pointer;scroll-margin-block:46px;display:block}
 .fig-item-head{display:flex;align-items:baseline;gap:6px;min-width:0}
 .fig-no{flex:0 0 auto;font:700 11px/1.5 var(--font-serif);color:var(--ink)}
 .fig-src{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -852,7 +862,7 @@ body.kind-media .doc-foot{display:none}
   -webkit-box-orient:vertical}
 .fig-item-caption.empty{color:var(--ink-faint);font-style:italic}
 .fig-item-actions{flex:0 0 auto;opacity:0}
-.fig-item:hover .fig-item-actions{opacity:1}
+.fig-item:hover .fig-item-actions,.fig-item:focus-within .fig-item-actions{opacity:1}
 .fig-item-actions button{border:0;background:none;color:var(--ink-faint);cursor:pointer;
   font:600 10.5px/1 var(--font-serif);padding:4px 5px;border-radius:2px;white-space:nowrap}
 .fig-item-actions button:hover{color:var(--accent);background:var(--accent-bg)}
