@@ -109,7 +109,9 @@ async function main() {
     const local=/(?:[a-z]:[\\/]+Users[\\/]+(?!User[\\/]|Public[\\/])[^\s\\/]+|file:\/\/\/[A-Za-z]:|-----BEGIN (?:OPENSSH |RSA )?PRIVATE KEY-----|authorization:\s*bearer\s+\S{15,})/i;
     assert.ok(!local.test(bytes.toString('utf8')),'Review offline attachment '+file);
   }
-  assert.equal(manifest.length,32);
+  assert.equal(manifest.length,35);
+  assert.ok(manifest.some(frame=>frame.name==='panel-menu.webp'));
+  assert.ok(manifest.some(frame=>frame.name==='graph-canvas.webp'));
   assert.equal(typeof version,'string');
   const text=book.toString();
   assert.doesNotMatch(text,/file:\/\/|[a-z]:[\\/]Users[\\/][^<"\s]+|\.tmp-workbench[\\/]profiles[\\/][a-z][\w-]{12,}/i);

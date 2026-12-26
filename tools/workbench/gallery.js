@@ -273,6 +273,35 @@
       await shot('register-fields',{region:[word.x-10,word.y-5,word.width+20,fields.bottom-word.y+13],width:900});
       return;
     }
+    if(f==='guidepanels'){
+      await arrange([385,'files outline'],[1055,'editor']);
+      await openFiles('Review.md','Timing.md','Atlas.md');
+      await stable(440);
+      const tab=$('.dv-tab[data-tab-panel-id="files"]');
+      const rect=tab.getBoundingClientRect();
+      const right=()=>{
+        tab.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,view:window,
+          clientX:rect.left+rect.width*.65,clientY:rect.bottom-3,button:2}));
+      };
+      right();
+      pick('[data-ctx-id="panel.customize"]');
+      pick('#panel-options [data-tone="blue"]');
+      pick('#panel-options [data-density="roomy"]');
+      change('#po-font','15');
+      pick('[data-pin="files.refresh"]');
+      pick('[data-pin="files.new-doc"]');
+      await stable(350);
+      await shot('panel-options',{region:area($('#panel-options'),1),width:1120});
+      pick('#panel-options .po-save');
+      await stable();
+      right();await stable(320);
+      const menu=$('.dock-menu-tab:not(.hidden)');
+      if(!menu || menu.querySelector('[data-ctx-id]')?.dataset.ctxId!=='files.refresh')throw Error('Pin order');
+      const box=menu.getBoundingClientRect();
+      await shot('panel-menu',{region:[0,0,Math.max(400,box.right+28),Math.min(innerHeight,box.bottom+28)],width:810});
+      SF.ctx.hide();
+      return;
+    }
     if(f==='guidepdf'){
       await arrange([334,'outline files'],[1106,'editor']);
       await openFiles('Atlas.md','Timing.md','Board.pdf');
@@ -283,6 +312,7 @@
       if(SF.schematicOutline.stats().matchCount!==3)throw Error('Expected three actual signal labels');
       await shot('pdf',{waitMs:400});
       profile.zoom=b.viewer.getScale();
+      if(profile.zoom>1.15)throw Error('Clock endpoints outside the Atlas overview');
       pick('.sheet-row .sheet-icon');
       await wait(()=>!$('#sheet-edit').hidden,'correction form');
       const [x,y,w,h]=area($('#sheet-edit').parentElement,5);
@@ -362,10 +392,21 @@
       pick('.ge-home');
       await stable();
       const field=$('.ge-controls input');
-      input(field,'采样');await stable();
-      if($('.ge-list button'))pick('.ge-list button');
-      await stable();
+      const choose=async title=>{
+        input(field,title);
+        await wait(()=>$('.ge-list button')?.textContent.includes(title),'graph heading '+title);
+        pick('.ge-list button');await stable();
+      };
+      await choose('接口约定');
+      pick('.ge-pin');
+      await choose('数据路径');
+      if(scene().route?.arcs.length!==2)throw Error('Expected two graph relations');
       await shot('graph-detail',{region:area($('.ge-main')),width:1420});
+      pick('.ge-tabs [data-mode="full"]');
+      await wait(()=>$('#kb-canvas').offsetWidth && b.kb.perfStats().nodes>5,'graph canvas');
+      await stable(420);
+      pick('#btn-kb-fit');
+      await shot('graph-canvas',{region:area($('#kb-panel')),width:1420,waitMs:560});
       return;
     }
     if(f==='guidequery'){

@@ -9,13 +9,14 @@ const target=path.join(root,'docs/images/guide');
 const captureSet={
   hero:['hero'],
   wizard:['setup-location','setup-progress','setup-done'],
+  panels:['panel-options','panel-menu'],
   pdf:['pdf','pdf-correct'],
   animation:Array.from({length:6},(_,i)=>'scene-'+i),
   writing:['writing'],
   figures:['figures'],
   regs:['registers','map','register-fields'],
   hdl:['hdl','hdl-design','netlist','hdl-wave'],
-  graph:['graph','graph-detail'],
+  graph:['graph','graph-detail','graph-canvas'],
   largegraph:['graph-large','graph-route'],
   query:['search','quick-open'],
   calc:['calculator'],
@@ -47,10 +48,28 @@ function entry(name,bytes) {
   const [width,height]=dimensions(bytes);
   return {name,width,height,bytes:bytes.length,sha256:digest(bytes)};
 }
-function collect(run,write=false) {
+function namesFor(scene,names) {
+  return scene==='animation'?['pdf-navigation.gif']:names.map(name=>name+(scene==='wizard'?'.png':'.webp'));
+}
+function collect(run,write=false,selected=null) {
   if(!/^[A-Za-z0-9_-]+$/.test(run||'')) throw Error('Provide a capture run identifier');
   const assets=new Map(),manifest=[];
+  let prior;
+  if(selected){
+    for(const scene of selected)assert.ok(Object.hasOwn(captureSet,scene),'Unknown capture '+scene);
+    prior=new Map(JSON.parse(fs.readFileSync(path.join(target,'index.json'),'utf8')).map(row=>[row.name,row]));
+  }
   for(const [scene,names] of Object.entries(captureSet)) {
+    // Refresh selected scenes only. All retained captures must still exactly
+    // match the reviewed manifest, including dimensions and content hashes.
+    if(prior && !selected.includes(scene)){
+      for(const name of namesFor(scene,names)) {
+        const row=entry(name,fs.readFileSync(path.join(target,name)));
+        assert.deepEqual(row,prior.get(name),'Unreviewed media '+name);
+        manifest.push(row);
+      }
+      continue;
+    }
     const label='handbook-'+run+'-'+scene;
     const dir=path.join(root,'.tmp-workbench/results',label);
     const state=path.join(dir,'runner.state');
@@ -86,8 +105,7 @@ function collect(run,write=false) {
 }
 function verify() {
   const manifest=JSON.parse(fs.readFileSync(path.join(target,'index.json'),'utf8'));
-  const files=Object.entries(captureSet).flatMap(([scene,names])=>scene==='animation' ?
-    ['pdf-navigation.gif'] : names.map(name=>name+(scene==='wizard'?'.png':'.webp')));
+  const files=Object.entries(captureSet).flatMap(([scene,names])=>namesFor(scene,names));
   assert.deepEqual(manifest.map(m=>m.name),files);
   for(const item of manifest) {
     assert.deepEqual(entry(item.name,fs.readFileSync(path.join(target,item.name))),item);
@@ -97,6 +115,7 @@ function verify() {
 module.exports={collect,verify,captureSet};
 if(require.main===module) {
   const option=process.argv[2];
-  const items=option==='--verify'?verify():collect(option,process.argv[3]==='--write');
+  const scenes=process.argv.find(item=>item.startsWith('--only='))?.slice(7).split(',');
+  const items=option==='--verify'?verify():collect(option,process.argv.includes('--write'),scenes);
   console.log(items.length+' assets, '+items.reduce((n,m)=>n+m.bytes,0)+' bytes');
 }

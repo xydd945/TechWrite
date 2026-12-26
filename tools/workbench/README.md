@@ -395,7 +395,7 @@ node tools/workbench/summarize.cjs pagecount .tmp-workbench/sheetsize.json
 
 ```powershell
 $run='NN'
-$scenes='hero pdf animation writing figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
+$scenes='hero panels pdf animation writing figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
 foreach ($s in $scenes) {
   $label="handbook-$run-$s"
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case "guide$s" -Profile $label -Label $label -TimeoutSec 90
@@ -457,3 +457,79 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 
 运行器先在每个结果目录写入 `runner.state`。应用内断言、退出与本轮配置回收都成功后才写入 `complete`。在恢复序列中，前几次按需求保留配置，最后一次回收。若进程意外退出，状态仍为 `pending` 的结果会被标记为未完成，不参加计时合并和素材生成。更早的结果没有状态文件，应同时参考对应阶段的清理记录。
 
 测试安装时 Windows 可能在运行前提示发布者未知。对专门发起的测试，先核对路径、构建来源和摘要，再由操作者决定是否继续。不要通过改变系统保护设置让测试自动通过。
+
+### 首次拖动和 PDF 标签定位
+
+`graphswitchcoldlarge` 首先打开随仓库提供的 SpaceFibre 中文示例。测试目录有 98,304 个无内容的缓存文件条目，通过同一目录内的硬链接创建。全程只用测试程序的 WebView 输入事件，检查指针捕获、松开和画布切换，不移动桌面鼠标。`graphswitchcoldlargecanvas` 在第一篇文档打开后先点画布，避免先拖动消耗掉停顿时间。每轮使用新工作区，故意不先开 Atlas。文献库只应迁入一条真实的样例文献。
+
+`pdftarget` 使用八页合成图纸，红色文字是已知目标。直接读取 PDF 位图像素，分别与高亮框的四边比较。断言覆盖被裁剪和旋转的页面、同名信号、多字段、相似位号、缺失目标、校对、原生链接和全局搜索。图纸由 `target-fixture.cjs` 临时生成，不读取用户 PDF。旧构建的 `pdftargetbefore` 记录原始结果，允许存在偏差。
+
+使用 `node tools/workbench/label-geometry.cjs` 复核已有的 OLIMEX 样本，追加 `--write` 才会写入统计报告。首次准备数据见上文 `schematic-data.cjs`。运行 `pdfrealgeometry` 时，测试脚本先用 KiCad 原理图选取每一页靠近四角和中心的五个独立位号，再从 PDF 面板依次搜索并单击，核对原理图坐标与浏览器实际高亮范围。各页按首次匹配的同名结果核对。脚本不会下载文件或打包样本。
+
+`graphswitchbusy` 在独立测试库上开启一个持续 2 秒的 SQLite 写事务并回滚。等待刷新时拖动概览和切到画布，要求松开鼠标并显示画布时数据库操作仍在等待，解除占用后能读回样本文献。
+
+需要重新编译两套程序时，先准备本节的参考版本。与大规模改造前的 `182ff42` 不同，这个参考版本已有图谱概览和电路标签。
+
+```powershell
+git worktree add --detach ../digwriter-before-navigation 6d5c0f5
+node tools/workbench/prepare.cjs ../digwriter-before-navigation
+Copy-Item -LiteralPath .tmp-workbench/bin/dig-writer-bench.exe -Destination .tmp-workbench/bin/graph-pre6d5.exe
+node tools/workbench/prepare.cjs
+
+# 在已定义 Invoke-WorkbenchCheck 的同一窗口运行，每轮更换前缀
+$run = 'nav-test'
+Invoke-WorkbenchCheck "$run-pdf-old" pdftargetbefore -Base
+Invoke-WorkbenchCheck "$run-pdf-new" pdftarget
+Invoke-WorkbenchCheck "$run-old-scene" graphswitchscene -Base
+Invoke-WorkbenchCheck "$run-new-scene" graphswitchscene
+foreach ($i in 1..3) {
+    $pairs = @('old-pan','new-pan','new-canvas','old-canvas')
+    if ($i -eq 2) { $pairs = @('new-pan','old-pan','old-canvas','new-canvas') }
+    foreach ($item in $pairs) {
+        $mode = 'graphswitchcoldlarge'
+        if ($item.EndsWith('canvas')) { $mode += 'canvas' }
+        Invoke-WorkbenchCheck "$run-$item$i" $mode -Base:($item.StartsWith('old'))
+    }
+}
+node tools/workbench/navigation-report.cjs $run 6d5c0f5 9677b07
+```
+
+如需同时复核 `c789562` 的节点颜色和阅读距离，编译该阶段的测试程序后再执行下列命令。需要准备本地已校验的公开样本。
+
+```powershell
+$cases = @{
+    busy='graphswitchbusy'
+    board='pdfrealgeometry'
+    target='pdftarget'
+    scene='graphswitchscene'
+    pan='graphswitchcoldlarge'
+    canvas='graphswitchcoldlargecanvas'
+}
+foreach ($name in $cases.Keys) {
+    Invoke-WorkbenchCheck "$run-final-$name" $cases[$name]
+}
+node tools/workbench/navigation-report.cjs $run 6d5c0f5 9677b07 --verify=c789562
+```
+
+上面最后一条命令的两项对照提交号和可选的复核提交号应填写实际编译的应用版本。默认输出摘要，追加 `--write` 才会更新 `docs/engineering/bench/graph-labels.json`。缓存条目较多，文件准备及核对清理耗时单独计算。若需要只更新图谱和 PDF 插图，按手册采集步骤运行 `guidegraph`、`guidepdf`、`guideanimation`，用 `node tools/workbench/media/collect.cjs $run --only=graph,pdf,animation` 检查，核对截图后再追加 `--write`。保留的插图必须与上次清单的尺寸和哈希一致。
+
+### 3.0.0 面板操作和边界
+
+`panels3before` 和 `panels3` 分别记录同一视口中所有可见页签的边缘越界量。独立编辑区隐藏自己的组页签。使用 `panelcustom` 核对 17 个面板、编辑区入口、固定命令和多级菜单，保存配置后用相同的测试目录运行 `panelrestore`。自定义偏好仅写入隔离配置。`panelnative` 使用测试 WebView 的真实鼠标输入检查右键、点菜单与关闭，`panelactions` 检查快捷键、菜单层级与图纸操作。原生输入没有系统级鼠标控制接口。
+
+以下命令在上文定义的 `Invoke-WorkbenchCheck` 环境中运行。前一版为 `c789562`，先用 `prepare.cjs` 编译它，再用新程序覆盖测试副本。若前端源文件较新，开发时可在单独调用 `run.ps1` 时给出 `-LiveUi`。发布包使用内嵌资源。
+
+```powershell
+Invoke-WorkbenchCheck panel-prior panels3before
+node tools/workbench/prepare.cjs
+$run='candidate'
+Invoke-WorkbenchCheck "$run-panels" panels3
+Invoke-WorkbenchCheck "$run-panelpref" panelcustom "$run-save" -Keep
+Invoke-WorkbenchCheck "$run-panelrestore" panelrestore "$run-save"
+Invoke-WorkbenchCheck "$run-native" panelnative
+Invoke-WorkbenchCheck "$run-layout" panelactions
+Invoke-WorkbenchCheck "$run-contrast" contrastcheck
+node tools/workbench/panel-report.cjs panel-prior $run 3.0.0
+```
+
+报告只保留预设面板 ID、越界几何、断言数、示例输入框的菜单文字和对比度统计。追加 `--write` 写入 `docs/engineering/bench/panel-actions.json`。
