@@ -58,15 +58,24 @@ SF.schematicOutline=(function() {
       !total && lastStatus?.empty?'此图缺少可用文字。可勾选扫描页 OCR 识别英文和数字。':
       mode==='cross'?'没有在多页出现的同名标签。':mode==='edits'?'在标签右侧选择校对，可在这里还原。':'没有匹配的电路标签。';
   }
+  let readyQuery=0;
+  function invalidate() {
+    ++queryId;++windowId;++jumpId;
+    lastResult=null;
+    results.inert=true;
+    results.setAttribute('aria-busy','true');
+    el('count').textContent='正在筛选…';
+  }
   async function refresh(reset=true) {
     clearTimeout(refreshTimer);
     if(!session) return;
-    if(reset) resetPosition();
+    if(reset) {invalidate();resetPosition();}
     const id=++queryId;
     const filters={query:el('search').value,kind:el('kind').value,mode,closed:[...closed],collapsed};
     if(scope) Object.assign(filters,{query:'='+scope.key,onlyPage:scope.page,mode:'page'});
     const data=await session.query(filters);
     if(id!==queryId || !session) return;
+    readyQuery=id;
     length=data.length;
     matchCount=data.matches;
     describe();
@@ -93,14 +102,16 @@ SF.schematicOutline=(function() {
     return e;
   }
   function rowId(row) {return row.page+'/'+row.slot;}
-  async function jump(row) {
+  let jumpId=0;
+  async function jump(row,detail=false) {
+    const token=++jumpId;
     const origin=session,v=viewer;
-    if(!origin||!v) return false;
+    if(!origin||!v||results.inert) return false;
     const r=await origin.locate(row);
-    if(origin!==session || v!==viewer) return false;
+    if(token!==jumpId || origin!==session || v!==viewer) return false;
     active=rowId(row);
     schedule();
-    return v.goToDestination([r.page-1,{name:'FitR',left:r.x,top:r.height-r.y,width:r.w,height:r.h}]);
+    return v.goToDestination([r.page-1,{name:'FitR',left:r.x,top:r.height-r.y,width:r.w,height:r.h}],{schematicLabel:!detail});
   }
   function editRow(row) {
     edit=row;
@@ -140,8 +151,9 @@ SF.schematicOutline=(function() {
       line.appendChild(b);
       return line;
     }
-    const b=button('sheet-jump','',()=>jump(row).catch(handle));
+    const b=button('sheet-jump','',event=>jump(row,event.shiftKey).catch(handle));
     b.title=row.text+' · 第 '+row.page+' 页'+(row.confidence!=null?' · OCR '+row.confidence+'%':'');
+    b.title+=' · Shift + 点击放大细节';
     line.dataset.id=rowId(row);
     if(active===rowId(row)) line.classList.add('is-active');
     if(row.change===2) line.classList.add('is-ignored');
@@ -165,13 +177,13 @@ SF.schematicOutline=(function() {
     return line;
   }
   async function paint() {
-    const id=++windowId;
-    if(!session) return;
+    if(!session || readyQuery!==queryId) return;
+    const id=++windowId,current=queryId;
     const top=results.scrollTop,visible=Math.ceil(results.clientHeight/rowHeight);
     const first=Math.max(0,Math.min(Math.floor(top/stride),length-visible));
     const start=Math.max(0,first-6);
     const rows=length?await session.rows(start,visible+14):[];
-    if(id!==windowId||!session) return;
+    if(id!==windowId||current!==queryId||!session) return;
     const fragment=document.createDocumentFragment();
     const focus=document.activeElement;
     const focused=focus?.closest?.('.sheet-row')?.dataset.id;
@@ -183,14 +195,18 @@ SF.schematicOutline=(function() {
     }
     lastResult=rows;
     spacer.replaceChildren(fragment);
+    results.inert=false;
+    results.removeAttribute('aria-busy');
     if(focused) spacer.querySelector('[data-id="'+focused+'"] '+selector)?.focus({preventScroll:true});
   }
   function schedule() {
-    if(raf) return;
+    if(raf||results.inert) return;
     raf=requestAnimationFrame(()=>{raf=0;paint().catch(handle);});
   }
   function stop() {
-    ++queryId;++windowId;
+    ++queryId;++windowId;++jumpId;
+    results.inert=false;
+    results.removeAttribute('aria-busy');
     clearTimeout(refreshTimer);
     if(session) session.close();
     clearScope();
@@ -260,6 +276,7 @@ SF.schematicOutline=(function() {
   el('ocr').onchange=()=>{if(lastStatus)status(lastStatus);};
   el('kind').onchange=()=>{clearScope();refresh().catch(handle);};
   el('search').oninput=()=>{
+    invalidate();
     clearScope();
     clearTimeout(refreshTimer);
     refreshTimer=setTimeout(()=>refresh().catch(handle),90);
@@ -268,9 +285,11 @@ SF.schematicOutline=(function() {
     if(e.key!=='Enter') return;
     e.preventDefault();
     try {
-      await refresh();
+      const refreshing=refresh(),id=queryId;
+      await refreshing;
+      if(id!==queryId || results.inert)return;
       const row=lastResult?.find(r=>r.slot!=null);
-      if(row) await jump(row);
+      if(row) await jump(row,e.shiftKey);
     } catch(error) {handle(error);}
   });
   el('edit').onsubmit=e=>{e.preventDefault();saveEdit('save').catch(handle);};

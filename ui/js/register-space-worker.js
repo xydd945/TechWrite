@@ -66,9 +66,9 @@ function rows({start=0,length=60,request}) {
   start=Math.max(0,Math.min(start,Math.max(0,order.length-length)));
   postMessage({op:'rows',request,start,total:order.length,selected,rows:order.slice(start,start+length).map(nodeRef)});
 }
-function select(node) {
+function select(node,request,step) {
   selected=node?.id??null;
-  postMessage({op:'detail',selected,detail:detail(selected)});
+  postMessage({op:'detail',request,step,selected,detail:detail(selected)});
 }
 function search(data) {
   view={filter:'all',query:'',...data.view};
@@ -78,7 +78,7 @@ function search(data) {
   let index=reveal?order.indexOf(reveal):-1;
   if(index<0 && data.retain) index=order.indexOf(model.nodes[selected]);
   const current=order[index<0?0:index];
-  if(!data.retain || !current || current.id!==selected) select(current);
+  if(!data.retain || !current || current.id!==selected) select(current,data.request);
   postMessage({op:'results',total:order.length,selected,request:data.request,index,
     reset:!data.retain,tree:view.filter==='all'&&!view.query.trim()});
   rows({...data,start:!data.retain?Math.max(0,index-10):data.start});
@@ -146,9 +146,12 @@ async function receive(data) {
       if(data.reveal) {
         for(let p=n.parent;p;p=p.parent) expanded.add(p.id);
         search({...data,reveal:n.id});
-      } else select(n);
+      } else select(n,data.request);
       break;
     }
+    case 'at':
+      if(Number.isInteger(data.index) && order[data.index]) select(order[data.index],data.request,data.step);
+      break;
     case 'rows':rows(data);break;
     case 'raster':raster(data);break;
   }

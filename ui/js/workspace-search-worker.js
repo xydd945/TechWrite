@@ -97,7 +97,10 @@ async function pdf(file,consume,ctx) {
       function identity(text,x,y) {return Math.round(x)+':'+Math.round(y)+':'+text.trim();}
       if(labels) for(let i=0;i<labels.labels.length;i++) {
         const label=labels.labels[i],patch=edits?.get(i);
-        seen.add(identity(label.text,label.x,label.y));
+        // The original sentence below includes this token. Avoid a second
+      // synthetic hit unless the user explicitly promoted the mention.
+      if (label.context==='prose' && !patch) continue;
+      seen.add(identity(label.text,label.x,label.y));
         if(!patch?.hide) add(patch?.text||label.text,label.x,label.y,label.w,label.h,true);
       }
       for(const item of items) {

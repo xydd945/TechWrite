@@ -1,0 +1,410 @@
+  // Used only by -Case guide*. Called in the isolated native WebView after
+  // the normal application boot. The pixels come directly from the app.
+  async function gallery(){
+    const b=SF.bench,dock=SF.dock,profile=out.guide={};
+    const layout=()=>dock.captureWorkspaceLayout();
+    const stable=async(waitMs=320)=>{
+      $('#toast.show .toast-close')?.click();
+      await document.fonts.ready;await paint();await sleep(waitMs);
+    };
+    const shot=async(name,{region,width=1680,waitMs,webp=true}={})=>{
+      await stable(waitMs);
+      if ($$('input[type=password]').some(node=>node.offsetWidth && node.value))
+        throw Error('A secret field is visible');
+      const rect=region||[0,0,innerWidth,innerHeight];
+      const [x,y,w,h]=rect;
+      const scale=width/(devicePixelRatio*w);
+      if(x<0||y<0||w<1||h<1||x+w>innerWidth+1||y+h>innerHeight+1||scale>2)throw Error('Invalid region '+rect);
+      (profile.frames??=[]).push([name,rect,width]);
+      await invoke('bench_measure',{name:'shot-'+name,webp,crop:[x,y,w,h,scale]});
+    };
+    const input=(el,text)=>{
+      el.value=text;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    const change=(id,value)=>{
+      const el=$(id);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    const pick=(q)=>{const el=$(q);if(!el)throw Error('No control '+q);el.click();};
+    const setup=async(id)=>{
+      if(!dock.applyPreset(id))throw Error('No preset '+id);
+      await stable();
+    };
+    // Only the workspace layout record is supplied. Dockview constructs the
+    // same groups as a layout saved through the panel controls.
+    const template=layout();
+    const arrange=async (...columns)=>{
+      const record=structuredClone(template),ui=record.grid,all=ui.panels;
+      const included=new Set();
+      let id=40;
+      const height=ui.grid.height;
+      function leaf(names,size) {
+        const views=names.split(' '),uid=String(++id);
+        for(const item of views) {
+          if(!all[item] || included.has(item))throw Error('Missing or duplicate panel '+item);
+          included.add(item);
+        }
+        if(views.includes('editor'))ui.activeGroup=uid;
+        return {type:'leaf',size,data:{id:uid,views,activeView:views[0],hideHeader:views.length===1&&views[0]==='editor'}};
+      }
+      ui.grid.root.data=columns.map(([width,...panes])=>panes.length===1
+        ? leaf(panes[0],width)
+        : {type:'branch',size:width,data:panes.map(([names,weight])=>leaf(names,Math.round(height*weight)))});
+      record.hidden=Object.keys(all).filter(name=>!included.has(name));
+      for(const name of record.hidden) delete all[name];
+      record.maximized=null;
+      if(!dock.restoreWorkspaceLayout(record))throw Error('Custom layout could not be loaded');
+      await stable(460);
+    };
+    const waitPdf=async()=>{
+      await wait(()=>b.viewer?.getDocument()?.numPages===4&&$('.viewer-pdf-layer:not(.hidden) .pdfv-canvas')?.width>20,'Board.pdf',20000);
+      await stable(250);
+    };
+    const scanPdf=async()=>{
+      dock.openPanel('outline');await waitPdf();
+      await wait(()=>$('[data-sheet="labels"]'),'outline');
+      pick('[data-sheet="labels"]');
+      const state=()=>SF.schematicOutline.stats();
+      await wait(()=>state().ready,'label index');
+      if(!state().done)pick('#sheet-scan');
+      await wait(()=>state().done===4&&!state().running&&!state().settling,'scan all pages');
+      profile.labels=state().matchCount;
+      await stable(350);
+    };
+    const openFiles=async (...files)=>{for(const file of files){await open(file);await paint();}};
+    const area=(el,margin=0)=>{
+      const box=el.getBoundingClientRect();
+      const x=Math.max(0,Math.floor(box.left)-margin),y=Math.max(0,Math.floor(box.top)-margin);
+      return [x,y,Math.min(innerWidth,Math.ceil(box.right)+margin)-x,Math.min(innerHeight,Math.ceil(box.bottom)+margin)-y];
+    };
+    const waveScene=async()=>{
+      await atlasFlow();
+      const model=SF.hdl;
+      const signals=['adc_clk','rst_n','csr_wr','csr_addr','csr_wdata','adc_valid','adc_data','sample_valid','sample','csr_rdata','irq'];
+      signals.forEach((name,i)=>{
+        const at=model._signalNames().indexOf(name);
+        if(at>=0&&at!==i)model.moveSignal(at,i);
+        const mode=model.laneOpts(name);mode.bus=true;mode.radix='hex';
+      });
+      model.setWaveLabelWidth(92);model.resetWaveView();
+      await stable();
+    };
+    const highlight=async(name,count)=>{
+      input($('#sheet-search'),'='+name);
+      await wait(()=>$('.sheet-jump em')?.textContent===name&&(!count||SF.schematicOutline.stats().matchCount===count),'filtered '+name,3400);
+      pick('.sheet-jump');
+      await paint();
+    };
+    const f=cfg.scenario;
+    if(f==='guideintro'){
+      await setup('rtl');
+      profile.sample=layout();
+      profile.screen=[innerWidth,innerHeight,devicePixelRatio];
+      await shot('first');
+      return;
+    }
+    if(f==='guidehero'){
+      await arrange([240,['files figures',.48],['outline terms',.52]],[754,'editor'],[446,['hdl',.54],['kb',.46]]);
+      await openFiles('Timing.md','Registers.md','Board.pdf','Atlas.md');
+      await waveScene();
+      await b.setView('wysiwyg');
+      pick('#file-tree .tree-row.dir');
+      $('#doc h1').dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:120,bubbles:true,cancelable:true}));
+      await stable(520);
+      if (b.kb?.load) await b.kb.load(b.current.path);
+      await shot('hero',{waitMs:800});
+      const host=$('#hdl-wave'),r=host.getBoundingClientRect();
+      const lane=SF.hdl._laneRects().find(row=>row.name==='csr_rdata');
+      if(!lane)throw Error('sampling lane missing');
+      const col=SF.hdl.waveLabelWidth(),x=r.left+col+(host.clientWidth-col-10)*.39;
+      host.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:r.top+(lane.top+lane.bottom)/2,bubbles:true}));
+      await paint();
+      const cursor=$('.hdl-wave-readout:not([hidden])');
+      profile.probe=cursor?.textContent||'';
+      if (!/csr_rdata\s+0x[0-9a-f]{8}/.test(profile.probe))throw Error('wave reader');
+      for(const node of $$('.hdl-wave-busval')) {
+        const a=node.getBoundingClientRect();
+        if ($$('.hdl-wave-busval').some(other=>{
+          if(other===node)return false;
+          const b=other.getBoundingClientRect();
+          return Math.abs(a.y-b.y)<2&&a.x<b.right&&b.x<a.right;
+        })) throw Error('overlapping data bus values');
+      }
+      return;
+    }
+    if(f==='guidewriting'){
+      SF.applyTheme('workbench-light');
+      await arrange([248,['files figures',.46],['outline',.54]],[1192,'editor']);
+      await openFiles('Registers.md','Atlas.md','Timing.md');
+      await b.setView('split');
+      await wait(()=>$('#preview svg') && $('#source .cm-line'),'timing diagram');
+      await shot('writing',{waitMs:660});
+      return;
+    }
+    if(f==='guideregs'){
+      await arrange([838,'editor'],[602,'registers']);
+      await openFiles('Atlas.md','Timing.md','Registers.md');
+      await b.setView('wysiwyg');
+      dock.openPanel('registers');await stable();
+      pick('[data-reg-view="map"]');
+      await wait(()=>$('.space-node[data-kind=register]'),'register address map');
+      const ctrl=$$('.space-node').find(node=>node.textContent.includes('CAP_CTRL'));
+      if(!ctrl)throw Error('missing CAP_CTRL');
+      ctrl.click();
+      await wait(()=>$('.space-selected strong')?.textContent==='CAP_CTRL','field selection');
+      const head=$('#doc .regmap-reg-head');
+      if(head)head.click();
+      await shot('registers');
+      pick('.space-expand');
+      await wait(()=>$('.space-dialog[open]'),'expanded map');
+      await wait(()=>$('.space-word .regmap-bit-inner'),'responsive graphic');
+      await stable();
+      const bits=$$('.space-word .regmap-bit-scroll');
+      profile.bits=bits.map(b=>[b.clientWidth,b.scrollWidth]);
+      if(!bits.length || bits.some(b=>b.scrollWidth>b.clientWidth+1))throw Error('clipped bit view');
+      await shot('map',{region:area($('.space-dialog[open]')),width:1520});
+      const inspector=$('.space-inspector');
+      inspector.scrollTop=inspector.scrollHeight;
+      await paint();
+      const word=$('.space-word').getBoundingClientRect(),fields=$('.space-fields').getBoundingClientRect();
+      await shot('register-fields',{region:[word.x-10,word.y-5,word.width+20,fields.bottom-word.y+13],width:900});
+      return;
+    }
+    if(f==='guidepdf'){
+      await arrange([334,'outline files'],[1106,'editor']);
+      await openFiles('Atlas.md','Timing.md','Board.pdf');
+      await scanPdf();
+      change('#sheet-kind','net');
+      await stable(240);
+      await highlight('ADC_CLK',3);
+      if(SF.schematicOutline.stats().matchCount!==3)throw Error('Expected three actual signal labels');
+      await shot('pdf',{waitMs:400});
+      profile.zoom=b.viewer.getScale();
+      pick('.sheet-row .sheet-icon');
+      await wait(()=>!$('#sheet-edit').hidden,'correction form');
+      const [x,y,w,h]=area($('#sheet-edit').parentElement,5);
+      await shot('pdf-correct',{region:[x,y,w,Math.min(580,h)],width:770});
+      pick('#sheet-dismiss');
+      $('.sheet-jump').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));
+      await wait(()=>b.viewer.getScale()>profile.zoom,'detail zoom');
+      profile.detail=b.viewer.getScale();
+      return;
+    }
+    if(f==='guidehdl'){
+      await arrange([660,'editor'],[780,'hdl']);
+      await openFiles('Atlas.md','rtl\\atlas_csr.sv','rtl\\atlas_top.sv');
+      await b.closeTab(cfg.root+'\\Atlas.md');
+      dock.openPanel('hdl');await stable();
+      const h=SF.hdl;h.reset();
+      for(const file of ['atlas_top.sv','atlas_csr.sv','capture_lane.sv'])
+        if(!h.addFile(cfg.root+'\\rtl\\'+file).added)throw Error('invalid project list');
+      $('#hdl-top').value='atlas_top';
+      const code=$('#code-source');
+      await SF.slang.runNow(b.current.path,code.value);
+      const design=SF.hdlDesign;
+      await wait(()=>design.result()&&design.status().phase==='ok','structure',30000);
+      h.show('design');await stable();
+      const lane=$$('#rtl-tree .rtl-row').find(el=>el.textContent.includes('u_lane'));
+      if(!lane)throw Error('missing hierarchy');
+      lane.click();
+      await wait(()=>$('#rtl-module').textContent.includes('capture_lane'),'lane details');
+      code.editor.goto(21);await stable();
+      profile.design=design.result().nodes.length;
+      await shot('hdl');
+      dock.toggleGroupMax('hdl');await stable(540);
+      await shot('hdl-design');
+      dock.toggleGroupMax('hdl');await stable();
+      await waveScene();
+      h.show('graph');await stable(800);h.fitView();await stable();
+      await shot('netlist');
+      h.show('wave');await stable();
+      const wave=$('#hdl-pane-wave');
+      const box=area(wave);
+      const track=$('.hdl-wave-track').getBoundingClientRect();
+      await shot('hdl-wave',{region:[box[0]+1,box[1],box[2]-2,Math.min(box[3],Math.ceil(track.bottom-box[1])+8)],width:1440});
+      return;
+    }
+    if(f==='guidegraph'){
+      await arrange([581,'editor'],[859,'kb']);
+      await openFiles('Review.md','Registers.md','Timing.md','Atlas.md');
+      await b.setView('wysiwyg');
+      dock.openPanel('kb');
+      await b.kb.load(b.current.path);
+      await stable(550);
+      const scene=()=>b.kb.explorer.inspect();
+      await wait(()=>scene()?.projection?.size>5,'knowledge');
+      profile.nodes=scene().projection.size;
+      await shot('graph');
+      pick('.ge-home');
+      await stable();
+      const field=$('.ge-controls input');
+      input(field,'采样');await stable();
+      if($('.ge-list button'))pick('.ge-list button');
+      await stable();
+      await shot('graph-detail',{region:area($('.ge-main')),width:1420});
+      return;
+    }
+    if(f==='guidequery'){
+      await arrange([316,'outline files'],[1124,'editor']);
+      await openFiles('Timing.md','Registers.md','rtl\\atlas_top.sv','Board.pdf');
+      await scanPdf();await open('Atlas.md');
+      SF.workspaceSearch.open();
+      await wait(()=>$('#ws-search-input'),'search field');
+      input($('#ws-search-input'),'ADC_CLK');
+      pick('#ws-search [data-mode="symbol"]');
+      pick('#ws-search [data-filter=""]');
+      await wait(()=>$$('.ws-result-item').some(button=>button.textContent.includes('ADC_CLK')),'project references');
+      await stable(840);
+      profile.results=$$('.ws-result-item').length;
+      await shot('search');
+      SF.workspaceSearch.close();await stable();
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'p',code:'KeyP',ctrlKey:true,bubbles:true,cancelable:true}));
+      await wait(()=>$('#project-quick[open]'),'quick open',4000);
+      await shot('quick-open',{region:area($('#project-quick'),4),width:988});
+      return;
+    }
+    if(f==='guidecalc'){
+      await arrange([824,'editor'],[616,'calc']);
+      await openFiles('Atlas.md','Registers.md');
+      dock.openPanel('calc');await stable();
+      change('#fpga-width','32');
+      input($('#fpga-expr'),'0x4000_0000 + 0x40');
+      await stable();
+      profile.result=$('#fpga-hex').textContent;
+      if(!profile.result.replace(/[^a-f0-9]/gi,'').includes('40000040'))throw Error('calculator input');
+      await shot('calculator',{region:area($('#calc-modal')),width:1030});
+      return;
+    }
+    if(f==='guideanimation'){
+      await arrange([334,'outline files'],[1106,'editor']);
+      await openFiles('Atlas.md','Board.pdf');await scanPdf();
+      const frame=(n,waitMs=440)=>shot('scene-'+n,{webp:false,width:1080,waitMs});
+      await frame(0);
+      change('#sheet-kind','net');await stable();
+      input($('#sheet-search'),'=ADC_CLK');
+      await wait(()=>SF.schematicOutline.stats().matchCount===3&&!$('#sheet-results').inert,'three endpoints');
+      await frame(1);
+      for(const [index,page] of [1,2,4].entries()){
+        $$('.sheet-jump')[index].click();
+        await wait(()=>b.viewer.getPage()===page && $('.pdfv-jump-frame')?.dataset.page===String(page),'sheet '+page);
+        await frame(index+2,480);
+      }
+      pick('#sheet-mode [data-mode=cross]');
+      await frame(5);
+      return;
+    }
+    if(f==='guideassistant'){
+      await arrange([844,'editor'],[596,'agent']);
+      await openFiles('Atlas.md','Registers.md','Review.md');
+      await b.setView('wysiwyg');
+      $('#doc h1').dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:120,bubbles:true,cancelable:true}));
+      const {ask,attach,type}=await aiPanel();
+      await attach('document');
+      const question='固定码采样应怎样验证？按复位、写入、读取的顺序说明。';
+      const response=await ask(question);
+      if(!response.textContent.includes('0x55AA'))throw Error('Unexpected local demo answer');
+      await shot('assistant',{waitMs:620});
+      await attach('document');
+      type('为什么最后一次采样仍保持 0x55AA？请标明依据。');
+      pick('#ai-inspect');
+      await wait(()=>$('.ai-preview pre'),'outgoing preview');
+      if($('.ai-preview pre').textContent.includes(cfg.root))throw Error('absolute path in prompt');
+      await shot('assistant-review',{region:area($('.ai-dialog')),width:1140});
+      return;
+    }
+    if(f==='guideterminals'){
+      const t=SF.terminal;
+      await arrange([296,['files',.5],['hdl',.5]],[1144,['editor',.46],['terminal',.54]]);
+      const h=SF.hdl;
+      h.reset();h.show('project');
+      for(const rel of ['atlas_top.sv','atlas_csr.sv','capture_lane.sv'])h.addFile(cfg.root+'\\rtl\\'+rel);
+      $('#hdl-top').value='atlas_top';
+      await openFiles('Atlas.md','Review.md','Registers.md','rtl\\atlas_top.sv');
+      await SF.slang.runNow(b.current.path,$('#code-source').value);
+      const status=SF.hdlDesign.result();
+      if(status?.files.length!==3||status.diagnostics.length>0)throw Error('HDL project is incomplete');
+      dock.openPanel('terminal');await stable();
+      function visible(entry) {
+        const buf=entry.term.buffer.active;
+        const lines=[];
+        for(let i=buf.viewportY;i<buf.length;i++)lines.push(buf.getLine(i)?.translateToString(true)||'');
+        return lines.join('\n');
+      }
+      async function demo(entry,key) {
+        await wait(()=>visible(entry).includes('>'),'local prompt');
+        entry.term.input('@prompt Atlas$G$S\r');
+        await wait(()=>visible(entry).includes('Atlas> ' )||visible(entry).endsWith('Atlas>')||visible(entry).includes('Atlas>\n'),'demo prompt');
+        entry.term.input('cls\r');
+        await wait(()=>!visible(entry).includes('prompt Atlas'),'clear prompt');
+        entry.term.input('node check.cjs '+key+'\r');
+        await wait(()=>visible(entry).includes('PASS'),'verify '+key);
+        if(/Users[\\/]|[A-Z]:[\\/]/i.test(visible(entry)))throw Error('Private shell path in viewport');
+      }
+      try{
+        const left=await t.openLocal('cmd');
+        await t.toggleSplit();
+        const right=t.activeTerm();
+        await stable(370);
+        await demo(left,'ports');
+        await demo(right,'regs');
+        profile.panes=t.splitPanes().length;
+        if(profile.panes!==2)throw Error('Missing live terminal');
+        await shot('terminals',{waitMs:620});
+      } finally {t.closeAll();}
+      return;
+    }
+    if(f==='guideremote'){
+      const lab=await measure('lab-status'),terminal=SF.terminal,remote=SF.remote;
+      await arrange([375,'remote'],[1065,['editor',.65],['terminal',.35]]);
+      await openFiles('Atlas.md','Timing.md');
+      dock.openPanel('remote');await stable();
+      const session=await SF.api.sshProfileSave({name:'Atlas Lab',host:'127.0.0.1',port:lab.port,user:'atlas',
+        auth:'password',keyPath:'',sftpOnly:false,x11:false,openShell:true});
+      await remote.refresh();
+      try{
+        await remote.connectProfile(session);
+        await wait(()=>!$('#remote-auth-dialog').classList.contains('hidden'),'test authentication');
+        $('#remote-auth-pass').value='simulated';
+        pick('#remote-auth-ok');
+        await wait(()=>!$('#remote-trust').classList.contains('hidden'),'ephemeral key');
+        if($('#remote-trust-fp').textContent!==lab.fingerprint || (await measure('lab-status')).logins)throw Error('identity does not match test server');
+        pick('#remote-trust-ok');
+        await wait(()=>remote.sessionInfo().connected&&terminal.activeTerm()?.term,'connected terminal',17000);
+        await wait(()=>$('.remote-row'),'profile root');
+        if ($('#remote-auth-pass').value)throw Error('authentication prompt not cleared');
+        await stable();
+        const entry=terminal.activeTerm();
+        entry.term.input('Atlas Lab / 127.0.0.1\r\n');
+        entry.term.input('SFTP   /lab/Atlas.md\r\n');
+        const windowTitle=Array.from(document.querySelectorAll('#doc h2')).find(h=>h.textContent.includes('有效窗口'));
+        windowTitle?.scrollIntoView({behavior:'instant',block:'start'});
+        await shot('remote',{waitMs:650});
+        pick('.remote-row');
+        await wait(()=>b.current.remote && b.current.md.includes('时钟约束'),'open test note');
+        await shot('remote-editor');
+      } finally {terminal.closeAll();await measure('lab-stop');}
+      return;
+    }
+    if(f==='guidelargegraph'){
+      dock.openPanel('kb');await open('System.md');
+      const state=()=>b.kb.explorer.inspect();
+      await wait(()=>state()?.projection?.size>2000,'grouped graph');
+      dock.toggleGroupMax('kb');await stable(700);
+      profile.nodes=state().projection.owner.size;
+      profile.links=state().projection.count;
+      await shot('graph-large');
+      async function focus(label){
+        input($('.ge-controls input'),label);
+        await wait(()=>$('.ge-list button')?.textContent.includes(label),'find '+label);
+        pick('.ge-list button');await stable(420);
+      }
+      await focus('ADC_0003');
+      pick('.ge-pin');
+      await focus('DSP_0068');
+      if(!state().route?.arcs.length)throw Error('Missing route');
+      await shot('graph-route');
+      return;
+    }
+    // Guide scenes are kept together to make the examples reproducible.
+    throw Error('Unknown guide chapter '+f);
+  }

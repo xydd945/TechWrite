@@ -752,7 +752,10 @@ window.SF.hdl = (function () {
       row.push(value);
     }
     wave.samples.push({ t: wave.samples.length, v: row });
-    if (cur === 'wave') renderWave();
+    if (cur === 'wave') {
+      renderWave();
+      if (probePointer) readAtPointer({clientX:probePointer.x,clientY:probePointer.y});
+    }
     setWaveHint();
     return true;
   }
@@ -910,8 +913,8 @@ window.SF.hdl = (function () {
   function plotRect() {
     var r = el.wave ? el.wave.getBoundingClientRect() : { left: 0, width: 640 };
     return {
-      left: r.left + WAVE_LABEL_W,
-      width: Math.max(1, r.width - WAVE_LABEL_W - WAVE_RIGHT_PAD),
+      left: r.left + waveLabelWidth(),
+      width: Math.max(1, (el.wave?.clientWidth || r.width) - waveLabelWidth() - WAVE_RIGHT_PAD),
       hostLeft: r.left
     };
   }
@@ -1301,6 +1304,7 @@ window.SF.hdl = (function () {
         /* 单元格轮廓 */
         var dBus = '';
         var busLabels = [];
+        var digitWidth=labelContext?.measureText('0').width || 6;
         busRuns.forEach(function (r) {
           if (!busKnown(r)) return;
           if (r.x1 - r.x0 < 3) {
@@ -1315,7 +1319,11 @@ window.SF.hdl = (function () {
             + 'L' + r.x1.toFixed(1) + ' ' + yMid.toFixed(1)
             + 'L' + (r.x1 - d).toFixed(1) + ' ' + yBot.toFixed(1)
             + 'H' + (r.x0 + d).toFixed(1) + 'Z';
-          if (r.x1 - r.x0 >= 24) busLabels.push(r);
+          var room=r.x1-r.x0-2*d-3;
+          var value=r.val;
+          if ((lane.radix==='hex'||lane.radix==='bin') && value.length*digitWidth>room)
+            value=value.replace(/^0+(?=.)/,'');
+          if (value.length*digitWidth<=room) busLabels.push({x0:r.x0,x1:r.x1,val:value,full:r.val});
         });
         if (dBus) {
           var busPath = document.createElementNS(ns, 'path');
@@ -1331,6 +1339,7 @@ window.SF.hdl = (function () {
           txtEl.setAttribute('x', ((r.x0 + r.x1) / 2).toFixed(1));
           txtEl.setAttribute('y', String(yMid + 3.5));
           txtEl.textContent = r.val;
+          txtEl.setAttribute('aria-label',r.full);
           plot.appendChild(txtEl);
         });
         return;
@@ -1491,6 +1500,7 @@ window.SF.hdl = (function () {
   }
 
   function openWaveMenu(e) {
+    clearReadout();
     var host = el.wave;
     if (!host) return;
     closeWaveMenu();
@@ -1617,6 +1627,7 @@ window.SF.hdl = (function () {
 
   function onWaveWheel(e) {
     if (!wave.samples.length) return;
+    clearReadout();
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey && el.wave.scrollHeight>el.wave.clientHeight+1) return;
     e.preventDefault();
     var n = waveSpanN();
@@ -1628,6 +1639,7 @@ window.SF.hdl = (function () {
   }
 
   function onWaveDown(e) {
+    clearReadout();
     if (e.button !== 0 || !wave.samples.length) return;
     /* 先看是不是按在分隔线上：拖它改标签列宽，不进框选也不进换位 */
     if (isSplitTarget(e.target)) {
@@ -1653,6 +1665,50 @@ window.SF.hdl = (function () {
     try { el.wave.setPointerCapture(e.pointerId); } catch (err) { /* 老 WebView 没有就算了 */ }
     paintWaveSel();
   }
+  var probeFrame=0, probePointer=null;
+  function clearReadout() {
+    if (probeFrame) cancelAnimationFrame(probeFrame);
+    probeFrame=0;
+    probePointer=null;
+    var cursor=el.wave?.querySelector('.hdl-wave-readout');
+    if (cursor) cursor.hidden=true;
+  }
+  function readAtPointer(event) {
+    probePointer={x:event.clientX,y:event.clientY};
+    if (probeFrame) return;
+    probeFrame=requestAnimationFrame(function(){
+      probeFrame=0;
+      if (!wave.samples.length || !el.wave || !probePointer || waveMenuEl) return clearReadout();
+      var pointer=probePointer, host=el.wave;
+      var plot=plotRect();
+      var x=pointer.x-plot.hostLeft;
+      var lane=laneAt(pointer.y);
+      if(!lane || pointer.x<plot.left || pointer.x>plot.left+plot.width)return clearReadout();
+      var v=waveWindow();
+      var at=v.a+(pointer.x-plot.left)/plot.width*(v.b-v.a);
+      var i=Math.max(0,Math.min(wave.samples.length-1,lane.kind==='analog'?Math.round(at):Math.floor(at)));
+      var bits=wave.samples[i].v[lane.sig];
+      var raw=lane.kind==='bit' ? String(bits?.[Math.max(lane.bit,0)]??'x') : busText(bits,lane.radix);
+      if (raw!=='x') raw=(lane.radix==='hex'?'0x':lane.kind!=='bit'&&lane.radix==='bin'?'0b':'')+raw;
+      var cursor=host.querySelector('.hdl-wave-readout');
+      if (!cursor) {
+        cursor=document.createElement('div');
+        cursor.className='hdl-wave-readout';
+        cursor.setAttribute('aria-hidden','true');
+        cursor.appendChild(document.createElement('span'));
+        host.appendChild(cursor);
+      }
+      cursor.hidden=false;
+      cursor.style.top=(host.scrollTop+wavePorts.TOP)+'px';
+      cursor.style.height=Math.max(0,host.clientHeight-wavePorts.TOP)+'px';
+      cursor.style.left=x+'px';
+      var right=pointer.x-plot.left>plot.width/2;
+      cursor.classList.toggle('is-right',right);
+      cursor.firstChild.style.maxWidth=Math.max(50,(right?x:host.clientWidth-x)-12)+'px';
+      cursor.firstChild.textContent='#'+(i+1)+' · '+lane.name+'  '+raw;
+    });
+  }
+
   function onWaveMove(e) {
     if (splitDrag) {
       var next = clampLabelW(splitDrag.w0 + (e.clientX - splitDrag.x0));
@@ -1670,7 +1726,7 @@ window.SF.hdl = (function () {
       }
       return;
     }
-    if (!waveSel) return;
+    if (!waveSel) {readAtPointer(e);return;}
     waveSel.x1 = e.clientX;
     paintWaveSel();
   }
@@ -1722,6 +1778,7 @@ window.SF.hdl = (function () {
       });
     }
     host.addEventListener('scroll',function(){
+      clearReadout();
       if (wave.offset!==host.scrollTop) redrawWave();
     },{passive:true});
     if (window.ResizeObserver) new ResizeObserver(redrawWave).observe(host);
@@ -1732,6 +1789,7 @@ window.SF.hdl = (function () {
     });
     host.addEventListener('pointerdown', onWaveDown);
     host.addEventListener('pointermove', onWaveMove);
+    host.addEventListener('pointerleave',clearReadout);
     host.addEventListener('pointerup', onWaveUp);
     host.addEventListener('pointercancel', onWaveUp);
     host.addEventListener('dblclick', function (e) {

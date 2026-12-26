@@ -73,12 +73,12 @@ if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
   if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }
   Copy-Item -LiteralPath $sheet -Destination "$workspace\Backplane.pdf"
 }
-if ($Case -in 'regload','reglarge','regui','space','regprofile') {
-  if ($Case -in 'reglarge','regprofile') { node "$PSScriptRoot\register-fixture.cjs" $workspace --large }
+if ($Case -in 'regload','reglarge','regkeys','regui','space','regprofile') {
+  if ($Case -in 'reglarge','regkeys','regprofile') { node "$PSScriptRoot\register-fixture.cjs" $workspace --large }
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }
   if ($LASTEXITCODE) { throw 'Register fixture failed' }
 }
-if ($Case -in 'graphstress','graphwide','graphlite','graphui','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+if ($Case -in 'guidelargegraph','graphstress','graphwide','graphlite','graphui','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
   node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -eq 'graphui') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
@@ -107,6 +107,13 @@ if ($Retainers) {
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data
 $env:DW_BENCH_SCRIPT = Join-Path $PSScriptRoot 'probe.js'
+if ($Case -like 'guide*') {
+  $probe = [IO.File]::ReadAllText($env:DW_BENCH_SCRIPT)
+  $chapters = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gallery.js'))
+  if (!$probe.Contains('// inject gallery here')) { throw 'Missing gallery slot' }
+  $env:DW_BENCH_SCRIPT = Join-Path $data 'current-gallery.js'
+  [IO.File]::WriteAllText($env:DW_BENCH_SCRIPT, $probe.Replace('// inject gallery here', $chapters))
+}
 $env:DW_BENCH_UI = $null
 if ($LiveUi) {
   if ($Baseline) { throw 'Cannot override the UI of the baseline' }
@@ -127,7 +134,7 @@ $env:DIGWRITER_BILI_DIR = Join-Path $root 'src-tauri\resources\billion-context'
 $env:DIGWRITER_AI_TOOLS_SRC = Join-Path $root 'src-tauri\resources\ai-tools'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-backgrounding-occluded-windows --disable-background-timer-throttling --disable-renderer-backgrounding'
 $modelPort = 0
-if ($Case -in 'aimodel','aigallery','hdlassistant','aitools','aiquality','ainative','aisoak') {
+if ($Case -in 'guideassistant','aimodel','aigallery','hdlassistant','aitools','aiquality','ainative','aisoak') {
   $portFile = Join-Path $dir ('port-' + [guid]::NewGuid().ToString('N') + '.txt')
   $nodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
   $fixture = Join-Path $PSScriptRoot 'chat-lab.cjs'

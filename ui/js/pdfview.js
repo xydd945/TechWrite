@@ -751,7 +751,9 @@ window.SF.pdf = (function () {
       return true;
     }
 
+    var navigationId=0;
     function goBack() {
+      navigationId++;
       if (state.destroyed || !state.history.length) return false;
       cancelJumpFocus();
       var snap = state.history.pop();
@@ -1051,6 +1053,7 @@ window.SF.pdf = (function () {
 
     var requestedPage = null;
     function goToPage(number) {
+      navigationId++;
       cancelJumpFocus();
       var n = parseInt(number, 10);
       if (!isFinite(n) || state.destroyed) return;
@@ -1181,12 +1184,18 @@ window.SF.pdf = (function () {
     /* 跳转聚焦比例：至少放大到适应宽度的 1.5 倍，巨幅页面至少 100%（保证可读）；
        FitR 带目标矩形时按矩形适配放大；目标自带更大的 zoom（XYZ）时优先采用；
        当前已经比这些比例更大时不缩回去。 */
-    function focusScaleFor(pageIndex, offset) {
+    function focusScaleFor(pageIndex, offset, schematicLabel) {
       var destZoom = offset && offset.zoom;
       var rect = offset && !offset.wholePage && !offset.titleAnchor ? offset.rect : null;
       var baseW = baseWidthOf(state.pageStates[pageIndex]) || 612;
       var width = scroller.clientWidth || 0;
       var fit = width > 0 ? Math.max(120, width - PDF_GUTTER) / baseW : state.scale;
+      if (schematicLabel && rect && rect.height>0 && rect.width>0) {
+        // A net name is an anchor on a wire. Keep enough of that wire and
+        // the adjacent pins in view. Never undo an explicit higher zoom.
+        var readable=Math.min(24/rect.height, (width||612)*0.45/rect.width, FOCUS_RECT_MAX_SCALE);
+        return clamp(Math.max(state.scale,fit,readable),MIN_SCALE,MAX_SCALE);
+      }
       var want = Math.max(fit * FOCUS_ZOOM_FACTOR, FOCUS_MIN_SCALE);
       if (rect && rect.width > 0 && rect.height > 0) {
         var viewW = width || 0;
@@ -1235,14 +1244,15 @@ window.SF.pdf = (function () {
     }
 
     function goToDestination(dest, opts) {
+      var request=++navigationId;
       if (!state.pageStates.length) return Promise.resolve(false);
       opts = opts || {};
       return resolveDestination(dest).then(function (arr) {
-        if (!arr || state.destroyed) return false;
+        if (request!==navigationId || !arr || state.destroyed) return false;
         return destinationPageIndex(arr[0]).then(function (pageIndex) {
           if (state.destroyed || pageIndex < 0 || pageIndex >= state.pageStates.length) return false;
           return destinationViewport(pageIndex).then(function (baseViewport) {
-            if (state.destroyed || !state.pageStates[pageIndex]) return false;
+            if (request!==navigationId || state.destroyed || !state.pageStates[pageIndex]) return false;
             /* 目标页真实尺寸以 MuPDF 返回的 viewport 为准；即使尺寸表不可用或渲染尚未完成，
                跳转前也先同步该页页壳尺寸并重建几何，避免按第一页尺寸算落点。 */
             var targetSt = state.pageStates[pageIndex];
@@ -1264,7 +1274,7 @@ window.SF.pdf = (function () {
               }, function () { return null; });
             }
             return Promise.resolve(titleProbe).then(function (match) {
-              if (state.destroyed || !state.pageStates[pageIndex]) return false;
+              if (request!==navigationId || state.destroyed || !state.pageStates[pageIndex]) return false;
               if (match) {
                 offset = {
                   left: offset.left,
@@ -1277,7 +1287,7 @@ window.SF.pdf = (function () {
                   titleAnchor: { x: match.cx, y: match.cy }
                 };
               }
-              var targetScale = focusScaleFor(pageIndex, offset);
+              var targetScale = focusScaleFor(pageIndex, offset, opts.schematicLabel);
               var scaleChanged = Math.abs(targetScale - state.scale) >= 0.0005;
               if (scaleChanged) {
                 /* 先记录跳转前视图（旧缩放/滚动），再放大并聚焦目标。 */

@@ -159,3 +159,9 @@
 .hdl-panel .hdl-pop-settings .hdl-field{margin-top:2px;padding-block:5px}
 .hdl-panel .hdl-pop-settings .hdl-field:first-child{border-top:0}
 .hdl-panel .hdl-pop-settings .hdl-field .hdl-select{max-width:62%;text-overflow:ellipsis}
+
+.hdl-wave-readout{position:absolute;z-index:3;pointer-events:none;border-left:1px dashed var(--accent);width:1px}
+.hdl-wave-readout span{position:absolute;left:6px;top:2px;width:max-content;box-sizing:border-box;overflow-wrap:anywhere;
+  font:11px/1.55 var(--font-mono);padding:4px 7px;border:1px solid var(--line);border-radius:6px;
+  background:var(--paper-2);color:var(--ink);box-shadow:0 3px 12px #0002}
+.hdl-wave-readout.is-right span{right:6px;left:auto}

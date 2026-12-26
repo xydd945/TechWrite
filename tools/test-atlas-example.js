@@ -40,7 +40,7 @@ async function pdf() {
   const bytes=fs.readFileSync(path.join(folder,'Board.pdf'));
   assert.deepEqual(bytes,schematic.build(),'Rebuild Board.pdf from atlas-schematic.cjs');
   const doc=await SF.pdfMuPdf.openLocal({data:bytes}).promise;
-  const clock=[];
+  const clock=[],clockMentions=[];
   try {
     assert.equal(doc.numPages,4);
     for (let p=1;p<=4;p++) {
@@ -48,6 +48,7 @@ async function pdf() {
       const {width,height}=page.getViewport({scale:1});
       const {items}=await page.getTextContent();
       const {labels}=detectPage(items,{page:p,width,height});
+      clockMentions.push(...labels.filter(l=>l.key==='ADC_CLK').map(l=>[p,l.kind]));
       const [,,a,b,nets]=schematic.sheets[p-1];
       for (const key of [a[0],b[0]]) assert(labels.some(t=>t.kind==='ref'&&t.key===key),key);
       for (const [index,[key]] of nets.entries()) {
@@ -58,6 +59,7 @@ async function pdf() {
       }
     }
     assert.deepEqual(clock,[1,2,4]);
+    assert.deepEqual(clockMentions,[[1,'net'],[1,'note'],[2,'net'],[2,'note'],[4,'net']]);
   } finally { doc.destroy(); }
   console.log('PASS Atlas MuPDF cross-sheet signals, device references and label coordinates');
 }

@@ -302,3 +302,8 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 ## 编辑器调度
 
 `findprofile` 按回调注册来源计时，用于查明空闲解析成本。最终输入计时使用无探针的 `findcheck`。`syntaxdistance` 打开 24,000 行 TypeScript，测量末行文字可见、语法标记就绪、第一行引入未闭合注释后的末行变化及撤销后的逐标记恢复。只对合成文档记录语法标记，不收集用户代码。修改调度后在 `tools/editor-bundle` 运行 `npm ci` 和 `npm run build`，确认版本锁、许可文件与产物一致，再构建测试应用。
+
+## 阅读与截图回归
+
+- `regkeys` 使用与 `reglarge` 相同的 40,000 个寄存器，检查按键越过可见区、首尾往返、选中行与正文定位。`pdflabels` 检查大纲筛选与校对，`ocr` 使用本机 OCR 样本。
+- `guide*` 场景把 `gallery.js` 注入仅供测量的测试程序，操作面板、打开教学工程并调用 WebView2 的截图接口。源码目录、实际工程和正式应用不会加载这个入口。对应的 Atlas 示例可直接运行 `node docs/example/Atlas/check.cjs` 核对顶层端口与寄存器地址。问答、SSH 画面均使用隔离的回环测试服务。

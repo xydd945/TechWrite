@@ -58,6 +58,33 @@ SF.registerSpace=(function(){
     let worker,loading,summary,total=0,selection=null,record,flat=false,expanded=false,closed=false;
     let range=null,filter='all',timer,frame,drawFrame,drag,request=0,drawing=0,pending=0,covered=[0,0];
     const height=36;
+    let activeIndex=0, keyFrame=0,stepId=0,awaitingStep=false,enterAfterStep=false;
+    function cancelStep(){
+      if(keyFrame)cancelAnimationFrame(keyFrame);
+      keyFrame=0;stepId++;awaitingStep=false;enterAfterStep=false;
+    }
+    // Only the selected register owns an observer. Keep the configured split
+    // as the widest row, then wrap to smaller byte boundaries in narrow views.
+    let graphicSlot,graphicFrame=0;
+    const graphicObserver=new ResizeObserver(entries=>{
+      for(const entry of entries){
+        if(closed || entry.target!==graphicSlot || !record?.register || !entry.contentRect.width)continue;
+        const pixels=entry.contentRect.width;
+        const maxBits=SF.regmap.tableSplitBytes({splitBytes:record.splitBytes})*8;
+        const bits=[64,32,16,8].find(n=>n<=maxBits && n*18<=pixels-4)||8;
+        if (+graphicSlot.dataset.bits===bits)continue;
+        // Entries are read-only during resize delivery. A different split
+        // changes the panel height and can itself trigger a new notification.
+        const target=entry.target;
+        if (graphicFrame) cancelAnimationFrame(graphicFrame);
+        graphicFrame=requestAnimationFrame(()=>{
+          graphicFrame=0;
+          if(closed || target!==graphicSlot || !target.isConnected || !record?.register)return;
+          target.dataset.bits=String(bits);
+          target.replaceChildren(SF.regmap.renderRegisterGraphic(record.register,{splitBits:bits}));
+        });
+      }
+    });
     const dialog=el('dialog','space-dialog');
     dialog.setAttribute('aria-label','地址空间');
     const post=(op,props={})=>worker?.postMessage({op,...props});
@@ -99,6 +126,7 @@ SF.registerSpace=(function(){
     }
     async function start() {
       stop();
+      cancelStep();graphicObserver.disconnect();graphicSlot=null;
       summary=range=record=null;selection=null;total=0;
       stat.textContent='';slice.replaceChildren();detail.replaceChildren();spacer.style.height='0px';
       $('.space-menu').replaceChildren();$('.space-kinds').replaceChildren();footer.firstChild.textContent=footer.lastChild.textContent='';
@@ -160,6 +188,7 @@ SF.registerSpace=(function(){
     }
     function refresh(op='view',extras={}) {
       if(!summary) return;
+      cancelStep();
       clearTimeout(timer);
       request++;
       $('.space-menu').value=filter;
@@ -168,10 +197,15 @@ SF.registerSpace=(function(){
     }
     function go(id,reveal=false) {
       if(id==null||!summary) return;
+      cancelStep();
       if(reveal) {
         filter='all';input.value='';range=null;
         refresh('go',{id,reveal:true});draw();
-      } else post('go',{id});
+      } else {
+        const current=slice.querySelector('[data-id="'+Number(id)+'"]');
+        if(current) activeIndex=Number(current.getAttribute('aria-posinset'))-1;
+        post('go',{id,request});
+      }
     }
     function ensureRows() {
       frame=0;
@@ -217,7 +251,7 @@ SF.registerSpace=(function(){
         fragment.appendChild(row);
       });
       slice.replaceChildren(fragment);
-      if(selection!=null) rows.setAttribute('aria-activedescendant','space-item-'+selection);
+      if(selection!=null && slice.querySelector('[aria-selected="true"]')) rows.setAttribute('aria-activedescendant','space-item-'+selection);
       else rows.removeAttribute('aria-activedescendant');
       schedule();
     }
@@ -240,7 +274,7 @@ SF.registerSpace=(function(){
         }
         case 'results':
           total=data.total;flat=!data.tree;
-          selection=data.selected;pending=-1;
+          selection=data.selected;activeIndex=Math.max(0,data.index);pending=-1;
           root.classList.toggle('is-flat',flat);
           spacer.style.height=total*height+'px';
           $('.space-no-rows').hidden=total>0;
@@ -251,10 +285,16 @@ SF.registerSpace=(function(){
           break;
         case 'rows':renderRows(data);break;
         case 'detail':
+          if (data.step!=null && data.step!==stepId) return;
+          if (awaitingStep && data.step==null) return;
+          awaitingStep=false;
           selection=data.selected;record=data.detail;
           for(const row of slice.children) row.setAttribute('aria-selected',String(Number(row.dataset.id)===selection));
-          if(selection!=null) rows.setAttribute('aria-activedescendant','space-item-'+selection);
-          showDetail();mark();break;
+          if(selection!=null && slice.querySelector('[aria-selected="true"]')) rows.setAttribute('aria-activedescendant','space-item-'+selection);
+          else rows.removeAttribute('aria-activedescendant');
+          showDetail();mark();
+          if(enterAfterStep){enterAfterStep=false;jump();}
+          break;
         case 'raster':paint(data);break;
       }
     }
@@ -267,6 +307,7 @@ async function jump(edit=false) {
       catch(error){SF.toast('定位失败，'+(error.message||String(error)));}
     }
     function showDetail() {
+      graphicObserver.disconnect();graphicSlot=null;
       detail.replaceChildren();
       const n=record;
       if(!n) {detail.append(el('p','space-muted','选择条目查看地址和位域。'));return;}
@@ -322,8 +363,9 @@ async function jump(edit=false) {
       }
       if(n.register) {
         const r=n.register;
-        const graphic=SF.regmap.renderRegisterGraphic(r,{splitBits:SF.regmap.tableSplitBytes({splitBytes:n.splitBytes})*8});
-        section.append(graphic);
+        graphicSlot=el('div','space-word');
+        section.append(graphicSlot);
+        graphicObserver.observe(graphicSlot);
         if(r.fields?.length) {
           const table=el('table','space-fields');
           const head=el('tr');
@@ -444,16 +486,29 @@ async function jump(edit=false) {
     });
     rows.addEventListener('keydown',e=>{
       const row=slice.querySelector('[aria-selected="true"]');
-      if(e.key==='Enter') {e.preventDefault();jump();return;}
-      if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
+      if(e.key==='Enter') {e.preventDefault();if(awaitingStep)enterAfterStep=true;else jump();return;}
+      if(!total || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(e.key)) return;
       e.preventDefault();
       if(e.key==='ArrowLeft'||e.key==='ArrowRight') {
         if(row?.hasAttribute('aria-expanded') && (e.key==='ArrowLeft')===(row.getAttribute('aria-expanded')==='true'))
           refresh('toggle',{id:+row.dataset.id});
         return;
       }
-      const next=!row?slice.firstChild:e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling;
-      if(next) {next.scrollIntoView({block:'nearest'});go(+next.dataset.id);}
+      // The selected record can be outside the rendered slice. Step in the
+      // worker's filtered order rather than relying on DOM siblings.
+      const stride=Math.max(1,Math.floor(rows.clientHeight/height)-1);
+      const steps={ArrowUp:-1,ArrowDown:1,Home:-total,End:total,PageUp:-stride,PageDown:stride};
+      activeIndex=Math.max(0,Math.min(total-1,activeIndex+steps[e.key]));
+      const y=activeIndex*height;
+      if(y<rows.scrollTop)rows.scrollTop=y;
+      else if(y+height>rows.scrollTop+rows.clientHeight)rows.scrollTop=y+height-rows.clientHeight;
+      stepId++;
+      awaitingStep=true;
+      if(!keyFrame)keyFrame=requestAnimationFrame(()=>{
+        keyFrame=0;
+        if(!closed && awaitingStep)post('at',{index:activeIndex,request,step:stepId});
+      });
+      schedule();
     });
     root.addEventListener('keydown',e=>e.stopPropagation());
     rows.addEventListener('scroll',schedule,{passive:true});
@@ -469,7 +524,7 @@ async function jump(edit=false) {
     active={same:(node,opts)=>host===node && path===opts.path && source===opts.source,
       dispose(){
         closed=true;
-        stop();observer.disconnect();clearTimeout(timer);clearTimeout(idle);
+        cancelStep();stop();observer.disconnect();graphicObserver.disconnect();cancelAnimationFrame(graphicFrame);clearTimeout(timer);clearTimeout(idle);
         cancelAnimationFrame(frame);cancelAnimationFrame(drawFrame);
         closeDialog();dialog.remove();root.remove();source=null;
       }};

@@ -153,3 +153,6 @@
   .space-title select{flex:1}
   .space-node,.space-heading{grid-template-columns:minmax(68px,1fr) minmax(76px,auto)}
 }
+
+.space-word{min-width:0;max-width:100%}
+.space-word .regmap-bit-inner{min-width:100%!important}

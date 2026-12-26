@@ -65,6 +65,15 @@
       }
     }
   }
+  // A name inside an explanation is a mention, not an electrical
+  // endpoint. Preserve the token and its slot so user corrections and
+  // full-text search remain stable. Do not infer prose from OCR word boxes.
+  function inProse(raw) {
+    if(!/\s/.test(raw)) return false;
+    return (raw.match(/\b[A-Z]?[a-z]{2,}\b/g)||[]).length>=3 ||
+      /[\u3400-\u9fff]{4,}/.test(raw) && /[，。；：！？]/.test(raw);
+  }
+
   function detectPage(items,{page=1,width=0,height=0,source='text'}={}) {
     const labels=[], positions=new Map(), columns=new Map();
     let letters=0;
@@ -72,6 +81,7 @@
       if(!item.str || !(item.width>0 && item.height>0)) continue;
       const raw=item.str.normalize('NFKC').replace(/[−–—]/g,'-');
       const size=Math.max(.1,item.fontSize||item.height);
+      let prose;
       letters+=raw.replace(/\s/g,'').length;
       // Keep bus ranges, active-low and differential suffixes. Split fields
       // that a PDF producer put on one line (e.g. "R127  4K7").
@@ -98,6 +108,10 @@
         if(overlap) continue;
         used.set(gx+':'+gy,{x:cx,y:cy});
         const row={text:token,key,kind,x,y,w,h};
+        if(source==='text' && (kind==='net'||kind==='power') && (prose??=inProse(raw))) {
+          row.kind='note';
+          row.context='prose';
+        }
         if(source==='ocr') row.confidence=Math.round(item.confidence||0);
         labels.push(row);
         const ball=packagePin.exec(key);

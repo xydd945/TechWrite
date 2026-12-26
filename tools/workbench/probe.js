@@ -656,6 +656,7 @@
       $$('.sheet-row').map(e=>[e.getAttribute('aria-posinset'),e.textContent])];
     await capture('bottom');
     check(+$$('.sheet-row').at(-1)?.getAttribute('aria-posinset')===153728,'last virtual row');
+    if($('#sheet-results').inert) throw Error('list remains disabled');
     await filter('=D76800',1);
     $('.sheet-jump').click();
     await until(()=>SF.bench.viewer.getPage()===128 && $('.pdfv-jump-frame')?.dataset.page==='128','jump to last part');
@@ -828,7 +829,7 @@
     await SF.bench.closeAllTabs();
   }
   async function registerLoad() {
-    const big=cfg.scenario==='reglarge';
+    const big=['reglarge','regkeys'].includes(cfg.scenario);
     const target=big?'AddressSpace.md':'MapLab.md';
     await SF.bench.setView('wysiwyg');
     const t0=now();
@@ -876,6 +877,19 @@
       const visible=$$('.space-node');
       if(visible.length>80 || !visible.at(-1).textContent.includes(last))throw Error('lost virtual tail');
       visible.at(-1).click();await wait(()=>$('.space-selected strong')?.textContent===last,'last item inspector');
+      if (cfg.scenario==='regkeys') {
+        const key=k=>tree.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+        const active=()=>$('.space-node[aria-selected=true]');
+        const selected=()=>Number(active()?.getAttribute('aria-posinset'));
+        key('Home');await wait(()=>selected()===1,'first row by key',4500);
+        for(let n=0;n<80;n++)key('ArrowDown');
+        await wait(()=>selected()===81,'past recycled window',4500);
+        key('PageDown');await wait(()=>selected()>81,'page advance',4500);
+        key('PageUp');await wait(()=>selected()===81,'page return',4500);
+        key('End');await wait(()=>selected()===count && $('.space-selected strong')?.textContent===last,'keyboard tail',4500);
+        if(tree.getAttribute('aria-activedescendant')!==active().id)throw Error('aria reference');
+        out.passed=['first','offscreen selection','page forward','page back','last','accessibility'];
+      }
       $('.space-open').click();
       await wait(()=>$('.regmap-slot.regmap-flash .regmap-register')?.textContent.includes(last),'last item mounted');
       await paint();
@@ -4892,6 +4906,7 @@
     });
     await SF.bench.closeAllTabs();
   }
+  // inject gallery here
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4914,6 +4929,7 @@
     }
     await time('open.atlas',()=>open('Atlas.md'));
     await paint();
+    if(cfg.scenario.startsWith('guide'))return gallery();
     if(cfg.scenario==='seed') return;
     if(cfg.scenario==='smoke') {
       out.sanity={text:$('#doc').textContent.length,dock:SF.dock.stats(),count:SF.dock.panelList().length};
@@ -4926,6 +4942,7 @@
       case 'ocr': return ocr();
       case 'ixprofile': return ixProfile();
       case 'indexflow': return indexFlow();
+      case 'regkeys':
       case 'reglarge': case 'regload': return registerLoad();
       case 'regui': return regui();
       case 'regprofile': return regprofile();

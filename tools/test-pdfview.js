@@ -1096,6 +1096,25 @@ check('跳转目标高亮框：命中标题行并框选，滚动/滚轮/按下/�
   assert.strictEqual(h.doc.querySelector('.pdfv-jump-frame'), null);
 });
 
+check('信号标签保留周边连线，细节跳转和用户主动放大保持原倍率', async function () {
+  const h=harness({numPages:2,pageSizes:{2:{width:3000,height:2000}}});
+  try {
+    await h.settle();
+    const dest=[1,{name:'FitR',left:1200,top:1500,width:60,height:8}];
+    assert.ok(await h.inst.goToDestination(dest,{schematicLabel:true}));
+    await h.settle();
+    assert.strictEqual(h.inst.getScale(),3);
+    const focus=h.doc.querySelector('[data-jump-frame]');
+    assert.ok(focus && +focus.dataset.page===2);
+    assert.ok(parseFloat(focus.style.width)<CLIENT_W*.45);
+    assert.ok(await h.inst.goToDestination(dest));
+    await h.settle();
+    assert.strictEqual(h.inst.getScale(),8);
+    assert.ok(await h.inst.goToDestination(dest,{schematicLabel:true}));
+    assert.strictEqual(h.inst.getScale(),8);
+  } finally {h.inst.destroy();h.win.close();}
+});
+
 /* ---- 18. 大尺寸原理图 PDF 的跳转定位 ---- */
 check('大尺寸原理图 PDF：FitR 按目标矩形放大并居中框选，巨幅页 Fit 不缩到 100% 以下，FitV 横向定位', async function () {
   const h = harness({

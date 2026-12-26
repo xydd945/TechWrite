@@ -21,6 +21,16 @@ assert.equal(one('U2B')[0].kind,'ref');
 assert.ok(one('R48')[0].y>one('C20')[0].y);
 assert.equal(one('R48')[0].h,30);
 assert.equal(classify('ADC_DATA_1199'),'net');
+const prose=detectPage([
+  row('ADC_CLK',4,10),
+  row('Sample data on the rising edge of ADC_CLK.',4,50,310),
+  row('ADC_CLK 信号上升沿保持稳定。',4,90,214),
+  row('VCC_3V3 GND CS CLK',4,130,180)
+],{page:1});
+assert.deepEqual(prose.labels.filter(l=>l.key==='ADC_CLK').map(l=>l.kind),['net','note','note']);
+assert.equal(prose.labels.filter(l=>l.context==='prose'&&l.key==='ADC_CLK').length,2);
+assert.equal(prose.labels.find(l=>l.key==='GND').kind,'power');
+assert.equal(prose.labels.find(l=>l.key==='CLK').kind,'net');
 const pins=detectPage(['A1','B1','C1','D1','E1','F1','K1'].map((s,i)=>row(s,40,i*13)));
 assert.ok(pins.labels.every(l=>l.kind==='pin'));
 const parts=detectPage(['R1','R2','R3','R4','R5'].map((s,i)=>row(s,40,i*13)));

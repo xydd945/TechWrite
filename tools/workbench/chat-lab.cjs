@@ -67,7 +67,14 @@ const lab=http.createServer(async(req,res)=>{
     source:prompt.includes('always_ff'),previousStructure:JSON.stringify(messages.slice(0,-1)).includes('capture.u_gate'),
     count:n
   };
-  const answer=tag==='demo' ? [
+  const answer=tag==='demo' && prompt.includes('固定码采样应怎样验证') ? [
+    '### 固定码采样验证\n\n',
+    '按联调步骤 [1]，可以先把时钟和控制字分开检查。\n\n',
+    '1. **复位**　拉低 `rst_n`，经过一个上升沿后释放。\n',
+    '2. **写入**　向 `CAP_CTRL` 写入 `0x03`，让 `csr_wr` 只覆盖一个上升沿。\n',
+    '3. **读取**　保持 `adc_valid` 为高，经过三个上升沿。此时 `CAP_COUNT` 应为 3，`CAP_LAST` 应为 `0x55AA`。\n\n',
+    '最后停用采样，再给一个有效周期，确认计数仍为 3。'
+  ] : tag==='demo' ? [
     '### ADC 采样链路\n\n',
     '根据端口定义 [1]，采样总线为 **16 位**，由 \x60ADC_CLK\x60 驱动。\n\n',
     '跨到系统时钟域时，建议逐项核对以下条件。\n\n',
