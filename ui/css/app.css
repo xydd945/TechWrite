@@ -680,8 +680,8 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
 @media print{.sf-pandoc-cite sup{color:inherit}.sf-bibliography{break-inside:avoid}}
 
 /* ---------- 知识库（思维导图） ---------- */
-.kb-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px 4px}
-.kb-settings-hint{font:10.5px/1.4 var(--font-serif);color:var(--ink-faint);margin-left:auto}
+.kb-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:5px 10px;
+  border-bottom:1px solid var(--line-soft)}
 .kb-tool{display:flex;align-items:center;gap:5px;font:11px/1.4 var(--font-serif);color:var(--ink-faint)}
 .kb-tool input[type="range"]{width:86px;accent-color:var(--accent)}
 .kb-check{gap:3px;cursor:pointer;font-size:calc(10.5px * var(--panel-scale, 1))}
@@ -697,9 +697,10 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
 .kb-canvas-wrap canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
 #kb-webgl{z-index:0;pointer-events:none;background:transparent}
 #kb-canvas{z-index:1;background:transparent}
-.kb-status{position:absolute;left:10px;right:10px;bottom:8px;margin:0;padding:3px 7px;
-  font:10.5px/1.45 var(--font-serif);color:var(--ink-faint);background:color-mix(in srgb,var(--paper) 88%,transparent);
-  border-radius:3px;pointer-events:none;z-index:2}
+.kb-summary{display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0;padding:4px 10px;
+  background:var(--paper-2);border-top:1px solid var(--line-soft);container-type:inline-size}
+.kb-status{flex:1;min-width:0;margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+  font:calc(11px * var(--panel-scale,1))/1.5 var(--interface,var(--font-serif));color:var(--ink-soft);text-align:right}
 #kb-panel{display:flex;flex-direction:column;overflow:hidden;position:relative}
 #kb-panel>.panel-head,#kb-panel>.kb-tools{flex:0 0 auto}
 #kb-panel .settings-hint{display:none;position:absolute;left:10px;right:10px;bottom:5px;margin:0;padding:3px 7px;
@@ -1757,12 +1758,13 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 @media print{.md-spoiler{background:transparent!important;color:inherit!important;padding:0!important}}
 
 /* 图谱分级连线图例（结构 / 跨级 / 跨文档）：随主题 token，字号 12px 保证可读 */
-.kb-edge-legend{position:absolute;left:12px;bottom:10px;display:flex;gap:12px;align-items:center;
-  padding:5px 10px;border-radius:6px;background:var(--paper-2);border:1px solid var(--line-soft);
-  font-size:calc(12px * var(--panel-scale, 1));line-height:1.5;color:var(--ink-soft);z-index:3;pointer-events:none;
-  backdrop-filter:blur(2px)}
-/* 不支持 backdrop-filter 时不透明兜底，避免文字压在画布上不可读 */
-@supports not (backdrop-filter:blur(2px)){.kb-edge-legend{background:var(--paper)}}
+.kb-edge-legend{display:flex;flex:0 1 auto;gap:10px;align-items:center;flex-wrap:wrap;
+  background:var(--paper-2);font-size:calc(12px * var(--panel-scale, 1));line-height:1.5;
+  color:var(--ink-soft);pointer-events:none}
+@container (max-width: 295px) {
+  .kb-summary .kb-edge-legend{gap:6px}
+  .kb-summary .kb-edge-swatch{width:12px}
+}
 .kb-edge-legend.hidden{display:none}
 .kb-edge-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .kb-edge-swatch{display:inline-block;width:18px;height:0;border-top:2px solid}

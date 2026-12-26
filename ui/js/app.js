@@ -16682,6 +16682,17 @@
       if (itemClose) itemClose.addEventListener('click', closeRefItemEditor);
     })();
     (function () {
+      document.getElementById('btn-kb-settings')?.addEventListener('click',function () {
+        openSettings();
+        const section=document.getElementById('kb-static')?.closest('details');
+        if (!section) return;
+        section.open=true;
+        openOnly(section);
+        requestAnimationFrame(()=>{
+          section.querySelector('summary')?.focus({preventScroll:true});
+          section.scrollIntoView?.({block:'start'});
+        });
+      });
       var rescan = document.getElementById('btn-kb-rescan');
       if (rescan) {
         rescan.addEventListener('click', function () {

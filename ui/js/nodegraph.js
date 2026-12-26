@@ -1396,6 +1396,7 @@ window.SF.nodegraph = (function () {
     }
     var citationContext = [];
     var citationSignature = '';
+    var citationsPending = false;
     function citationSignatureOf(list) {
       return list.map(function (cite) {
         return cite && cite.key
@@ -1418,6 +1419,7 @@ window.SF.nodegraph = (function () {
       citationContext = next;
       if (signature === citationSignature) return;
       citationSignature = signature;
+      citationsPending = true;
       if (defer || !nodes.length || !graphVisible()) return;
       build();
       resize();
@@ -1567,10 +1569,12 @@ window.SF.nodegraph = (function () {
       });
     }
     function finishBuild(cached) {
+      citationsPending = false;
       if (badgeEl) badgeEl.textContent = String(nodes.length);
       if (statusEl) {
         var explicit = edges.filter(function (e) { return !e.auto && !e.tree && !e.contain; }).length;
-        statusEl.textContent = nodes.length + ' 个节点 · ' + explicit + ' 条连接 · 根：' +
+        statusEl.textContent = nodes.length + ' 节点 · ' + edges.length + ' 关系';
+        statusEl.title = statusEl.textContent + ' · 手动连接 ' + explicit + ' · 根节点 ' +
           (nodeById(rootId) ? nodeById(rootId).title : '—');
       }
       purgeViews(false);
@@ -1857,11 +1861,10 @@ window.SF.nodegraph = (function () {
         minY = Math.min(minY, n.y - n.h / 2);
         maxY = Math.max(maxY, n.y + n.h / 2);
       });
-      var pad = 58;
+      var pad = Math.max(8,Math.min(58,width*.065,height*.065));
       var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
       var scale = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh, 1.15) * 0.95;
-      scale = Math.max(0.08, Math.min(1.6, scale));
-      if (nodes.length <= 200) scale = Math.max(scale, 0.24);
+      scale = Math.max(0.06, Math.min(1.6, scale));
       view.scale = scale;
       view.x = width / 2 - ((minX + maxX) / 2) * scale;
       view.y = height / 2 - ((minY + maxY) / 2) * scale;
@@ -4678,7 +4681,7 @@ window.SF.nodegraph = (function () {
       var isDoc = displayNodeType(n) === 'doc';
       var style = n.style || nodeStyle(n);
       var shape = nodeShapeOf(n);
-      var radius = Math.max(0, style.radius || 0);
+      var radius = Math.max(0, style.radius || 0) * view.scale;
       var nodeDimmed = hover && !focusNodes[n.id];
       var baseAlpha = nodeDimmed ? 0.18 : 1;
       var fill = nodeFillColor(n, isDoc, isRoot);
@@ -4705,7 +4708,8 @@ window.SF.nodegraph = (function () {
       ctx.globalAlpha = baseAlpha;
       if (!isDoc && style.bar && shape === 'rect') {
         ctx.fillStyle = color;
-        roundRect(s.x - s.w / 2 + 3, s.y - s.h / 2 + 4, style.bar, s.h - 8, 1.5);
+        const scale=view.scale;
+        roundRect(s.x - s.w / 2 + 3*scale, s.y - s.h / 2 + 4*scale, style.bar*scale, Math.max(.1,s.h - 8*scale), 1.5*scale);
         ctx.fill();
       }
       if (isXref) {
@@ -4726,8 +4730,8 @@ window.SF.nodegraph = (function () {
       }
       if (n.authorInitials) {
         var badge = Math.max(7, 13 * view.scale);
-        var bx = s.x + s.w / 2 - badge * 0.9;
-        var by = s.y - s.h / 2 + badge * 0.9;
+        var bx = s.x + s.w / 2;
+        var by = s.y - s.h / 2;
         ctx.globalAlpha = baseAlpha;
         ctx.beginPath();
         ctx.arc(bx, by, badge, 0, Math.PI * 2);
@@ -4743,7 +4747,7 @@ window.SF.nodegraph = (function () {
       if (shape !== 'rect') {
         /* 非矩形节点只画类型图标，不放标题文字，保证图形比例稳定。 */
         var glyph = String(n.icon || '•').trim() || '•';
-        var glyphSize = Math.max(0.1, Math.min(s.w, s.h) * 0.4 * view.scale);
+        var glyphSize = Math.max(0.1, Math.min(s.w, s.h) * 0.4);
         ctx.font = '600 ' + glyphSize + 'px "Segoe UI","Microsoft YaHei",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -4924,6 +4928,14 @@ window.SF.nodegraph = (function () {
             drawMinimap();
             return;
           }
+        }
+        // Full-resolution canvas avoids setting up a scene graph and a GPU
+        // texture per label for a handful of nodes. Reuse an existing Pixi
+        // renderer if a larger document has already paid that cost.
+        if (!pixiReady && nodes.length<=48 && edges.length<=72) {
+          drawCanvas();
+          drawMinimap();
+          return;
         }
         if (webglCanvas && webglCanvas.style.visibility) webglCanvas.style.visibility='';
         if (!pixiReady && !pixiFailed) {
@@ -7464,6 +7476,7 @@ window.SF.nodegraph = (function () {
     var resizeFitPending = false;
     function resize(forceFit) {
       if (!panelShown()) return;
+      if (citationsPending && sidecarDoc===docPath && options.getCurrentPath()===docPath) build(true);
       if (explorer && explorer.active) { explorer.resize(); explorer.draw(); return; }
       var oldW = width, oldH = height;
       width = wrap.clientWidth || canvas.clientWidth || 0;

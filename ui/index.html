@@ -374,24 +374,26 @@
           <button id="btn-kb-rescan" type="button" title="重新读取正文节点与连接">刷新</button>
           <button id="btn-kb-fit" type="button" title="回到中心并缩放适配">复位</button>
           <button id="btn-kb-reset-layout" type="button" title="按初始树形排列，粒子力场下重新稳定">重置布局</button>
+          <button id="btn-kb-settings" type="button" title="知识图谱显示与布局设置">设置</button>
         </div>
       </div>
       <div class="kb-tools">
         <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">⚓</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
         <label class="kb-route-mode" title="同一章节内 8 条及以上指向相同文档的自动连接共用一段路径。悬停节点查看独立连线。"><input type="checkbox" id="kb-bundle" checked>合并同向连线</label>
-        <span class="kb-settings-hint">显示与布局在「设置 → 知识图谱」中调整</span>
       </div>
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
         <canvas id="kb-webgl" aria-hidden="true"></canvas>
         <canvas id="kb-canvas" aria-label="图谱"></canvas>
         <canvas id="kb-minimap" class="kb-minimap" aria-label="全局预览小地图" title="点击或拖动定位视口"></canvas>
+      </div>
+      <div class="kb-summary">
         <div id="kb-edge-legend" class="kb-edge-legend" aria-label="连线图例">
           <span class="kb-edge-legend-item"><i class="kb-edge-swatch structure"></i>结构</span>
           <span class="kb-edge-legend-item"><i class="kb-edge-swatch cross-level"></i>跨级</span>
           <span class="kb-edge-legend-item"><i class="kb-edge-swatch cross-doc"></i>跨文档</span>
         </div>
+        <p id="kb-status" class="kb-status">打开文档后生成图谱。</p>
       </div>
-      <p id="kb-status" class="kb-status">打开文档后生成图谱。</p>
       <p class="settings-hint">被动节点：标题层级；主动节点：静态（划词）与动态（笔记）。H1–H3 默认展开，H4–H6 折叠，悬浮标题可展开；隐藏层级后子节点挂到最近可见父节点并用虚线表示。文件节点和外部文档节点独立显示，可用“独立节点”选择相对根节点的排列；只有主动建立连接时才与当前文档层级连线，显式连接可删除。所有节点可拖动，位置会按文档保存。悬浮节点/边高亮通路，可切换为只高亮选中。</p>
     </div>
 

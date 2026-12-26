@@ -6207,6 +6207,45 @@
         });
         snap('canvas-'+i);
         await frames('canvas',async()=>sleep(450));
+        if(i===0 && cfg.scenario==='graphswitchscene') {
+          const canvas=$('#kb-canvas');
+          const view=()=>canvas.getBoundingClientRect();
+          const footer=$('.kb-summary')?.getBoundingClientRect();
+          if(footer){
+            const legend=$('#kb-edge-legend').getBoundingClientRect(),status=$('#kb-status').getBoundingClientRect();
+            if(footer.top<view().bottom-1 || legend.right>status.left+1) throw Error('Legend obscures diagram or status');
+            out.summary=[footer.width,footer.height,legend.width,status.width];
+          }
+          const shot=async name=>{
+            await paint();const r=$('#kb-panel').getBoundingClientRect();
+            await invoke('bench_measure',{name:'shot-'+name,crop:[r.x,r.y,r.width,r.height,1]});
+          };
+          await shot('detail');
+          const costs=out.drawCosts=[];
+          await frames('field',async()=>{
+            for(let f=0;f<165;f++) {
+              await next();costs.push(+kb.perfStats().drawMs.toFixed(3));
+              if(f>=84 && f<112) {
+                const r=view();
+                canvas.dispatchEvent(new WheelEvent('wheel',{clientX:r.x+r.width/2,clientY:r.y+r.height/2,
+                  bubbles:true,cancelable:true,deltaY:f<98?-97:97}));
+              }
+              if(f===97)await shot('detail-zoom');
+            }
+          });
+          snap('settled');
+          if($('#btn-kb-settings')) {
+            $('#btn-kb-settings').click();await paint();
+            const section=$('#kb-static').closest('details');
+            if(!section.open || !section.offsetWidth) throw Error('Graph settings did not open');
+            $('#settings-close').click();await paint();
+            SF.dock.openPanel('git');await paint();await sleep(100);
+            if(kb.isVisible() || kb.perfStats().field)throw Error('Hidden canvas still animates');
+            SF.dock.openPanel('kb');await paint();await sleep(100);
+            if(!kb.isVisible() || !kb.perfStats().field)throw Error('Restored canvas failed to resume');
+            out.pauseResume=true;
+          }
+        }
         await time('overview',async()=>{
           await click('.ge-tabs [data-mode="lens"]');
           await wait(()=>lens.offsetWidth && kb.perfStats().mode==='overview','overview active',5000);
@@ -6369,7 +6408,7 @@
       SF.api.invoke=(cmd,args)=>cmd==='read_input'?Promise.resolve(false):invoke(cmd,args);
     }
     if(cfg.scenario==='startup') return;
-    if(cfg.scenario.startsWith('graphswitchcold')||cfg.scenario==='graphswitchwarm') return graphGesture();
+    if(cfg.scenario.startsWith('graphswitchcold')||cfg.scenario==='graphswitchwarm'||cfg.scenario==='graphswitchscene') return graphGesture();
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
     if(cfg.scenario==='restore') {
       await wait(()=>SF.bench.current.path?.endsWith('Atlas.md') && $('#doc h1'), 'restore');

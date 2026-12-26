@@ -1,5 +1,5 @@
 /* Relationship overview. The editor canvas remains independent and keeps its own camera. */
-#kb-panel.ge-active :is(.kb-tools,.kb-canvas-wrap,.kb-status,#btn-kb-reset-layout){display:none}
+#kb-panel.ge-active :is(.kb-tools,.kb-canvas-wrap,.kb-summary,#btn-kb-reset-layout){display:none}
 #kb-panel:not(.ge-active) .ge-main,.ge-main [hidden]{display:none!important}
 .ge-main,.ge-bar{font:12px/1.5 var(--interface);color:var(--ink-2)}
 .ge-bar,.ge-tabs,.ge-controls,.ge-controls label,.ge-body,.ge-tools,.ge-trail,.ge-key,
@@ -85,7 +85,12 @@
   .ge-main select{padding:2px}
 }
 
-body.dock-mode #kb-panel.ge-active > .panel-head,#kb-panel:not(.ge-active) .ge-reload{display:none}
+#kb-panel>.panel-head[hidden],#kb-panel.ge-active .ge-bar .panel-actions,
+#kb-panel:not(.ge-active) .ge-bar :is(.ge-count,.ge-reload){display:none}
+#kb-panel:not(.ge-active) .ge-bar{gap:4px;flex-wrap:wrap;padding:5px 8px}
+.ge-bar .panel-actions{margin-left:auto;gap:1px;flex:1}
+.ge-bar .panel-actions button{padding:3px 5px;color:var(--ink-soft);font-size:calc(11px * var(--panel-scale,1))}
+.ge-bar .panel-actions button:hover{color:var(--accent)}
 .ge-bar .ge-reload{font:17px/1 var(--interface);padding:4px}
 @container explorer (max-width:423px){
   .ge-controls label{flex:1;min-width:49px}

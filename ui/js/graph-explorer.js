@@ -10,6 +10,12 @@
     bar.innerHTML='<div class="ge-tabs" role="group" aria-label="图谱视图">'+
       '<button type="button" data-mode="lens">概览</button><button type="button" data-mode="full">画布</button></div>'+
       '<span class="ge-count"></span><button type="button" class="ge-reload" title="重新读取正文节点与连接" aria-label="刷新">↻</button><button class="ge-expand" type="button" title="最大化或还原面板">⛶</button>';
+    const header=panel.querySelector('.panel-head');
+    const actions=header?.querySelector('.panel-actions');
+    if (actions) {
+      bar.insertBefore(actions,bar.querySelector('.ge-expand'));
+      header.hidden=true;
+    }
     panel.insertBefore(bar,panel.querySelector('.kb-tools') || host);
     const root=document.createElement('div');
     root.className='ge-main';
