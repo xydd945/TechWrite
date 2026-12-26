@@ -50,7 +50,8 @@ function realFixture() {
         const [,a,b,c,d]=block.match(/^\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*\r?\n\$EndComp/m).map(Number);
         const x=(cx+a*(fx-cx)+b*(fy-cy))/w;
         const y=(cy+c*(fx-cx)+d*(fy-cy))/h;
-        pages[page-1].push({ref:ref.toUpperCase(),dir,x,y});
+        const unit=Number(block.match(/^U (\d+) /m)?.[1]||1);
+        pages[page-1].push({ref:ref.toUpperCase(),unit,dir,x,y});
       }
     } else if (name.endsWith('.csv')) {
       for(const [,items] of source.matchAll(/^\d+;"([^"]+)"/gm)) for(const ref of items.split(',')) bom.add(ref.trim().toUpperCase());

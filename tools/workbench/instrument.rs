@@ -72,6 +72,28 @@ pub async fn bench_measure(
         window.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
         return Ok(Value::Null);
     }
+    if name == "hold-library" {
+        // Simulate a slow writer in this disposable project only. Never
+        // accept a path from the caller. Roll back without changing any row.
+        let path = data().join("AtlasProject").join(".digwriter").join("library.db");
+        let (ready, wait) = tokio::sync::oneshot::channel::<Result<(), String>>();
+        tauri::async_runtime::spawn_blocking(move || {
+            let locked = rusqlite::Connection::open_with_flags(
+                path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            ).and_then(|db| { db.execute_batch("BEGIN IMMEDIATE")?; Ok(db) });
+            match locked {
+                Ok(db) => {
+                    if ready.send(Ok(())).is_ok() {
+                        std::thread::sleep(Duration::from_millis(2000));
+                    }
+                    let _ = db.execute_batch("ROLLBACK");
+                }
+                Err(error) => { let _ = ready.send(Err(error.to_string())); }
+            }
+        });
+        wait.await.map_err(|e| e.to_string())??;
+        return Ok(Value::Null);
+    }
     if name.starts_with("lab-") {
         use crate::ssh::lab::Lab;
         static LAB: tokio::sync::OnceCell<Lab>=tokio::sync::OnceCell::const_new();

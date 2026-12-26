@@ -1,0 +1,50 @@
+{
+  "commit": "85eee9c17ee13af65617d73bdd94de7ec49cfb42",
+  "sheets": [
+    {
+      "page": 1,
+      "labels": 638,
+      "anchors": 50
+    },
+    {
+      "page": 2,
+      "labels": 353,
+      "anchors": 89
+    },
+    {
+      "page": 3,
+      "labels": 643,
+      "anchors": 147
+    },
+    {
+      "page": 4,
+      "labels": 803,
+      "anchors": 187
+    }
+  ],
+  "anchorsWithin10pt": {
+    "before": 473,
+    "after": 473,
+    "total": 473
+  },
+  "distancePt": {
+    "before": {
+      "n": 473,
+      "p50": 0,
+      "p95": 1.0903,
+      "max": 3.0416
+    },
+    "after": {
+      "n": 473,
+      "p50": 0,
+      "p95": 1.0903,
+      "max": 3.0416
+    }
+  },
+  "boxAreaRelativeToLineEstimate": {
+    "n": 2437,
+    "p50": 0.556,
+    "p95": 0.6674,
+    "max": 1.0382
+  }
+}

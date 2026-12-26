@@ -6257,6 +6257,25 @@
       out.auto=out.refs.length;
       await time('references',()=>SF.refs.ensureLoaded());
       if(!SF.refs.items().some(v=>v.note?.includes('.refs.json'))) throw Error('Legacy reference was lost');
+      if(cfg.scenario==='graphswitchbusy') {
+        await measure('hold-library');
+        const t=now();
+        let settled=false;
+        const activeLoad=SF.refs.ensureLoaded(true).finally(()=>{settled=true;});
+        await wait(()=>out.refs.length===2,'blocked database call');
+        await pan(8);
+        await click('.ge-tabs [data-mode="full"]');
+        await wait(()=>kb.perfStats().mode!=='overview','canvas during lock');
+        await paint();
+        out.duringWrite={responded:+(now()-t).toFixed(2),stillWaiting:!settled,field:kb.perfStats().field};
+        await activeLoad;
+        out.duringWrite.loaded=+(now()-t).toFixed(2);
+        if(!out.duringWrite.stillWaiting || !out.duringWrite.field ||
+            out.duringWrite.loaded<1750 || SF.refs.lastError() || SF.refs.items().length!==1)
+          throw Error('Window could not interact during reference write '+JSON.stringify(out.duringWrite));
+        await click('.ge-tabs [data-mode="lens"]');
+        await wait(()=>kb.perfStats().mode==='overview','return after lock');
+      }
       snap('done');
       await checkpoint('returned');
     } finally {
@@ -6393,6 +6412,44 @@
     if(!baseline && results.some(t=>!t.ok))throw Error('Highlight mismatch '+results.filter(t=>!t.ok).map(t=>t.origin+t.n));
   }
 
+  async function realTargets() {
+    const controls=JSON.parse(cfg.points);
+    if(controls?.length!==20) throw Error('Missing independent F0 controls');
+    await open('Check.pdf');
+    SF.dock.openPanel('outline');
+    const v=SF.bench.viewer,panel=SF.schematicOutline;
+    await wait(()=>v?.getDocument()?.numPages===4 && $('[data-sheet="labels"]'),'public drawing');
+    $('[data-sheet="labels"]').click();
+    await wait(()=>panel.stats().ready,'label database');
+    $('#sheet-scan').click();
+    await wait(()=>panel.stats().done===4 && !panel.stats().running,'four sheets');
+    const field=$('#sheet-search'),results=$('#sheet-results');
+    const points=out.boardJumps=[];
+    for (const p of controls) {
+      field.value='='+p.ref;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      const button=()=>$$('.sheet-jump').find(el=>el.querySelector('em').textContent===p.ref &&
+        el.closest('[data-id]').dataset.id.startsWith(p.page+'/'));
+      await wait(()=>!results.inert&&button(),'anchor on sheet '+p.page,2800);
+      const prior=v.el.querySelector('.pdfv-jump-frame');
+      const box=()=>v.el.querySelector('.pdfv-jump-frame[data-target="label"][data-page="'+p.page+'"]');
+      await time('jump',async()=>{
+        button().click();
+        await wait(()=>box()&&box()!==prior,'fresh label frame',4000);
+        await paint();
+      });
+      const r=box().getBoundingClientRect(),page=v.el.querySelector('.pdfv-page[data-page="'+p.page+'"]').getBoundingClientRect();
+      const view=v.el.querySelector('.pdfv-scroll').getBoundingClientRect();
+      const x=page.left+p.x*page.width,y=page.top+p.y*page.height;
+      const distance=Math.hypot(Math.max(0,r.left-x,x-r.right),Math.max(0,r.top-y,y-r.bottom))/v.getScale();
+      const area=r.width*r.height/(page.width*page.height);
+      const visible=r.left>=view.left-1&&r.right<=view.right+1&&r.top>=view.top-1&&r.bottom<=view.bottom+1;
+      points.push({sheet:p.page,orientation:p.dir,pt:+distance.toFixed(3),area:+area.toFixed(8),visible});
+      if(points.length%5===0)await checkpoint('sheet-'+p.page);
+    }
+    if(points.some(p=>p.pt>10||p.area>.001||!p.visible))throw Error('Large, misplaced or clipped labels');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6408,7 +6465,7 @@
       SF.api.invoke=(cmd,args)=>cmd==='read_input'?Promise.resolve(false):invoke(cmd,args);
     }
     if(cfg.scenario==='startup') return;
-    if(cfg.scenario.startsWith('graphswitchcold')||cfg.scenario==='graphswitchwarm'||cfg.scenario==='graphswitchscene') return graphGesture();
+    if(cfg.scenario.startsWith('graphswitchcold')||['graphswitchwarm','graphswitchscene','graphswitchbusy'].includes(cfg.scenario)) return graphGesture();
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
     if(cfg.scenario==='restore') {
       await wait(()=>SF.bench.current.path?.endsWith('Atlas.md') && $('#doc h1'), 'restore');
@@ -6550,6 +6607,7 @@
       case 'termrapid': return termRapid();
       case 'graphswitch': return graphSwitch();
       case 'pdftarget': case 'pdftargetbefore': return pdfTargets();
+      case 'pdfrealgeometry': return realTargets();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

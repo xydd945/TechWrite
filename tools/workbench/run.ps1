@@ -18,6 +18,10 @@ $work = Join-Path $root '.tmp-workbench'
 $exe = Join-Path $work 'bin\dig-writer-bench.exe'
 if ($Baseline) {
   $exe = Join-Path $work 'bin\baseline.exe'
+  # The original performance baseline predates the overview and label panel.
+  if ($Case -like 'graphswitch*' -or $Case -eq 'pdftargetbefore') {
+    $exe = Join-Path $work 'bin\graph-pre6d5.exe'
+  }
   # Same assets as baseline.exe, rebuilt with the collectGarbage diagnostic.
   if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile','pdfwidepair') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
 }
@@ -31,7 +35,7 @@ $workspace = Join-Path $data 'AtlasProject'
 if ($gitTest) { $workspace = Join-Path $data 'ScopeRepo\AtlasProject' }
 if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
 if (Test-Path -LiteralPath $dir) { throw "Output already exists: $dir" }
-if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
+if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live','graph-pre6d5' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 $chatLab = $null
 $p = $null
 $previous = @{}
@@ -80,6 +84,12 @@ if ($Case -like 'ownershiplabels*') {
   foreach ($name in @('Signal.pdf','Reserved.pdf')) {
     Copy-Item -LiteralPath "$workspace\Atlas.pdf" -Destination "$workspace\board-a\$name"
   }
+}
+$checkPoints=$null
+if ($Case -eq 'pdfrealgeometry') {
+  $points = node "$PSScriptRoot\label-geometry.cjs" --fixture $workspace
+  if ($LASTEXITCODE) { throw 'Real PDF fixture not available. Check schematic-data.cjs.' }
+  $checkPoints=[string]$points
 }
 if ($Case -like 'pdftarget*') {
   node "$PSScriptRoot\target-fixture.cjs" $workspace
@@ -173,7 +183,7 @@ if ($Case -in 'guideassistant','aimodel','aigallery','hdlassistant','aitools','a
   if (!$modelPort) { throw 'Unable to start local model fixture' }
 }
 Assert-WorkbenchSpace $root
-$env:DW_BENCH_CONFIG = @{retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
+$env:DW_BENCH_CONFIG = @{points=$checkPoints;retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Depth 5 -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
 $clock = [Diagnostics.Stopwatch]::StartNew()
