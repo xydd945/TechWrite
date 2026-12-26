@@ -307,3 +307,5 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 
 - `regkeys` 使用与 `reglarge` 相同的 40,000 个寄存器，检查按键越过可见区、首尾往返、选中行与正文定位。`pdflabels` 检查大纲筛选与校对，`ocr` 使用本机 OCR 样本。
 - `guide*` 场景把 `gallery.js` 注入仅供测量的测试程序，操作面板、打开教学工程并调用 WebView2 的截图接口。源码目录、实际工程和正式应用不会加载这个入口。对应的 Atlas 示例可直接运行 `node docs/example/Atlas/check.cjs` 核对顶层端口与寄存器地址。问答、SSH 画面均使用隔离的回环测试服务。
+
+`contrast` 记录 18 套主题中 9 类实心按钮的计算文字与背景对比度，`contrastcheck` 增加最小 4.5 的断言。内置色板由 `node tools/build-vscode-themes.js` 生成。

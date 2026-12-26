@@ -4907,6 +4907,42 @@
     await SF.bench.closeAllTabs();
   }
   // inject gallery here
+  async function contrast(){
+    const paint=document.createElement('canvas');
+    paint.width=paint.height=1;
+    const ctx=paint.getContext('2d',{willReadFrequently:true});
+    function rgb(value){
+      ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);
+      return [...ctx.getImageData(0,0,1,1).data];
+    }
+    function luminance(c){
+      const [r,g,b]=c.map(n=>n/255).map(s=>s<=0.04045?s/12.92:((s+.055)/1.055)**2.4);
+      return r*.2126+g*.7152+b*.0722;
+    }
+    const results=out.contrast={};
+    SF.dock.openPanel('agent');await paintDelay();
+    $('#agent-settings-open').click();
+    await wait(()=>$('#agent-settings-save'),'settings actions',4000);
+    const ids=['#agent-settings-save','#agent-send','#panel-bg-image-apply','#annot-save','#term-save',
+      '#git-commit','#git-diff-switch','#calc-modal .calc-mode.active','.reg-modal .annot-editor-btns button:last-child'];
+    async function paintDelay(){await sleep(270);await next();}
+    for(const theme of window.SF_VSCODE_THEMES) {
+      SF.applyTheme(theme.id);
+      await paintDelay();
+      const row=results[theme.id]={};
+      for(const selector of ids){
+        const el=$(selector);
+        if(!el)continue;
+        const style=getComputedStyle(el),bg=rgb(style.backgroundColor),fg=rgb(style.color);
+        if(bg[3]!==255||fg[3]!==255)continue;
+        const ratio=(Math.max(luminance(bg),luminance(fg))+.05)/(Math.min(luminance(bg),luminance(fg))+.05);
+        row[selector]=+ratio.toFixed(3);
+        if(cfg.scenario==='contrastcheck'&&ratio<4.5)throw Error('Control contrast '+theme.id+' '+selector+' '+ratio.toFixed(2));
+      }
+      if(Object.keys(row).length<5) throw Error('insufficient contrast targets');
+    }
+    $('#agent-settings-close').click();
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5038,6 +5074,8 @@
       case 'ownershipmove': return workspaceMove();
       case 'findprofile': return localProfile();
       case 'syntaxdistance': return syntaxDistance();
+      case 'contrastcheck':
+      case 'contrast': return contrast();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

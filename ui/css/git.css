@@ -213,10 +213,10 @@
 .git-modal-actions .git-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color:var(--on-accent,#fff);
 }
 .git-actions .git-primary:hover,
-.git-modal-actions .git-primary:hover { background: var(--accent); color: #fff; filter: brightness(.94); }
+.git-modal-actions .git-primary:hover { background:var(--accent-hover); color:var(--on-accent,#fff);  }
 
 .git-check {
   display: flex;

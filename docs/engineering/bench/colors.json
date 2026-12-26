@@ -1,0 +1,939 @@
+{
+  "prefix": "color",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "current": {
+      "scenario": "contrast",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.4,
+          "p95": 67.4,
+          "max": 67.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11717,
+          "heapBytes": 13981824
+        },
+        {
+          "name": "end",
+          "elements": 3803,
+          "nodes": 11885,
+          "heapBytes": 10178752
+        }
+      ],
+      "contrast": {
+        "abyss": {
+          "#agent-send": 5.05,
+          "#agent-settings-save": 5.05,
+          "#annot-save": 5.05,
+          "#calc-modal .calc-mode.active": 5.05,
+          "#git-commit": 5.05,
+          "#git-diff-switch": 5.05,
+          "#panel-bg-image-apply": 5.05,
+          "#term-save": 5.05,
+          ".reg-modal .annot-editor-btns button:last-child": 5.05
+        },
+        "dark-modern": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-plus": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-vs": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-black": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-light": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "kimbie-dark": {
+          "#agent-send": 5.488,
+          "#agent-settings-save": 5.488,
+          "#annot-save": 5.488,
+          "#calc-modal .calc-mode.active": 5.488,
+          "#git-commit": 5.488,
+          "#git-diff-switch": 5.488,
+          "#panel-bg-image-apply": 5.488,
+          "#term-save": 5.488,
+          ".reg-modal .annot-editor-btns button:last-child": 5.488
+        },
+        "light-modern": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-plus": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-vs": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "monokai": {
+          "#agent-send": 6.881,
+          "#agent-settings-save": 6.881,
+          "#annot-save": 6.881,
+          "#calc-modal .calc-mode.active": 6.881,
+          "#git-commit": 6.881,
+          "#git-diff-switch": 6.881,
+          "#panel-bg-image-apply": 6.881,
+          "#term-save": 6.881,
+          ".reg-modal .annot-editor-btns button:last-child": 6.881
+        },
+        "quiet-light": {
+          "#agent-send": 5.37,
+          "#agent-settings-save": 5.37,
+          "#annot-save": 5.37,
+          "#calc-modal .calc-mode.active": 5.37,
+          "#git-commit": 5.37,
+          "#git-diff-switch": 5.37,
+          "#panel-bg-image-apply": 5.37,
+          "#term-save": 5.37,
+          ".reg-modal .annot-editor-btns button:last-child": 5.37
+        },
+        "red": {
+          "#agent-send": 5.155,
+          "#agent-settings-save": 5.155,
+          "#annot-save": 5.155,
+          "#calc-modal .calc-mode.active": 5.155,
+          "#git-commit": 5.155,
+          "#git-diff-switch": 5.155,
+          "#panel-bg-image-apply": 5.155,
+          "#term-save": 5.155,
+          ".reg-modal .annot-editor-btns button:last-child": 5.155
+        },
+        "solarized-dark": {
+          "#agent-send": 4.646,
+          "#agent-settings-save": 4.646,
+          "#annot-save": 4.646,
+          "#calc-modal .calc-mode.active": 4.646,
+          "#git-commit": 4.646,
+          "#git-diff-switch": 4.646,
+          "#panel-bg-image-apply": 4.646,
+          "#term-save": 4.646,
+          ".reg-modal .annot-editor-btns button:last-child": 4.646
+        },
+        "solarized-light": {
+          "#agent-send": 5.827,
+          "#agent-settings-save": 5.827,
+          "#annot-save": 5.827,
+          "#calc-modal .calc-mode.active": 5.827,
+          "#git-commit": 5.827,
+          "#git-diff-switch": 5.827,
+          "#panel-bg-image-apply": 5.827,
+          "#term-save": 5.827,
+          ".reg-modal .annot-editor-btns button:last-child": 5.827
+        },
+        "tomorrow-night-blue": {
+          "#agent-send": 14.586,
+          "#agent-settings-save": 14.586,
+          "#annot-save": 14.586,
+          "#calc-modal .calc-mode.active": 14.586,
+          "#git-commit": 14.586,
+          "#git-diff-switch": 14.586,
+          "#panel-bg-image-apply": 14.586,
+          "#term-save": 14.586,
+          ".reg-modal .annot-editor-btns button:last-child": 14.586
+        },
+        "workbench-dark": {
+          "#agent-send": 9.298,
+          "#agent-settings-save": 9.298,
+          "#annot-save": 9.298,
+          "#calc-modal .calc-mode.active": 9.298,
+          "#git-commit": 9.298,
+          "#git-diff-switch": 9.298,
+          "#panel-bg-image-apply": 9.298,
+          "#term-save": 9.298,
+          ".reg-modal .annot-editor-btns button:last-child": 9.298
+        },
+        "workbench-light": {
+          "#agent-send": 5.848,
+          "#agent-settings-save": 5.848,
+          "#annot-save": 5.848,
+          "#calc-modal .calc-mode.active": 5.848,
+          "#git-commit": 5.848,
+          "#git-diff-switch": 5.848,
+          "#panel-bg-image-apply": 5.848,
+          "#term-save": 5.848,
+          ".reg-modal .annot-editor-btns button:last-child": 5.848
+        }
+      }
+    },
+    "latest": {
+      "scenario": "contrastcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.7,
+          "p95": 66.7,
+          "max": 66.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11717,
+          "heapBytes": 14052240
+        },
+        {
+          "name": "end",
+          "elements": 3803,
+          "nodes": 12004,
+          "heapBytes": 10181780
+        }
+      ],
+      "contrast": {
+        "abyss": {
+          "#agent-send": 5.05,
+          "#agent-settings-save": 5.05,
+          "#annot-save": 5.05,
+          "#calc-modal .calc-mode.active": 5.05,
+          "#git-commit": 5.05,
+          "#git-diff-switch": 5.05,
+          "#panel-bg-image-apply": 5.05,
+          "#term-save": 5.05,
+          ".reg-modal .annot-editor-btns button:last-child": 5.05
+        },
+        "dark-modern": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-plus": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-vs": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-black": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-light": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "kimbie-dark": {
+          "#agent-send": 5.488,
+          "#agent-settings-save": 5.488,
+          "#annot-save": 5.488,
+          "#calc-modal .calc-mode.active": 5.488,
+          "#git-commit": 5.488,
+          "#git-diff-switch": 5.488,
+          "#panel-bg-image-apply": 5.488,
+          "#term-save": 5.488,
+          ".reg-modal .annot-editor-btns button:last-child": 5.488
+        },
+        "light-modern": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-plus": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-vs": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "monokai": {
+          "#agent-send": 6.881,
+          "#agent-settings-save": 6.881,
+          "#annot-save": 6.881,
+          "#calc-modal .calc-mode.active": 6.881,
+          "#git-commit": 6.881,
+          "#git-diff-switch": 6.881,
+          "#panel-bg-image-apply": 6.881,
+          "#term-save": 6.881,
+          ".reg-modal .annot-editor-btns button:last-child": 6.881
+        },
+        "quiet-light": {
+          "#agent-send": 5.37,
+          "#agent-settings-save": 5.37,
+          "#annot-save": 5.37,
+          "#calc-modal .calc-mode.active": 5.37,
+          "#git-commit": 5.37,
+          "#git-diff-switch": 5.37,
+          "#panel-bg-image-apply": 5.37,
+          "#term-save": 5.37,
+          ".reg-modal .annot-editor-btns button:last-child": 5.37
+        },
+        "red": {
+          "#agent-send": 5.155,
+          "#agent-settings-save": 5.155,
+          "#annot-save": 5.155,
+          "#calc-modal .calc-mode.active": 5.155,
+          "#git-commit": 5.155,
+          "#git-diff-switch": 5.155,
+          "#panel-bg-image-apply": 5.155,
+          "#term-save": 5.155,
+          ".reg-modal .annot-editor-btns button:last-child": 5.155
+        },
+        "solarized-dark": {
+          "#agent-send": 4.646,
+          "#agent-settings-save": 4.646,
+          "#annot-save": 4.646,
+          "#calc-modal .calc-mode.active": 4.646,
+          "#git-commit": 4.646,
+          "#git-diff-switch": 4.646,
+          "#panel-bg-image-apply": 4.646,
+          "#term-save": 4.646,
+          ".reg-modal .annot-editor-btns button:last-child": 4.646
+        },
+        "solarized-light": {
+          "#agent-send": 5.827,
+          "#agent-settings-save": 5.827,
+          "#annot-save": 5.827,
+          "#calc-modal .calc-mode.active": 5.827,
+          "#git-commit": 5.827,
+          "#git-diff-switch": 5.827,
+          "#panel-bg-image-apply": 5.827,
+          "#term-save": 5.827,
+          ".reg-modal .annot-editor-btns button:last-child": 5.827
+        },
+        "tomorrow-night-blue": {
+          "#agent-send": 14.586,
+          "#agent-settings-save": 14.586,
+          "#annot-save": 14.586,
+          "#calc-modal .calc-mode.active": 14.586,
+          "#git-commit": 14.586,
+          "#git-diff-switch": 14.586,
+          "#panel-bg-image-apply": 14.586,
+          "#term-save": 14.586,
+          ".reg-modal .annot-editor-btns button:last-child": 14.586
+        },
+        "workbench-dark": {
+          "#agent-send": 9.298,
+          "#agent-settings-save": 9.298,
+          "#annot-save": 9.298,
+          "#calc-modal .calc-mode.active": 9.298,
+          "#git-commit": 9.298,
+          "#git-diff-switch": 9.298,
+          "#panel-bg-image-apply": 9.298,
+          "#term-save": 9.298,
+          ".reg-modal .annot-editor-btns button:last-child": 9.298
+        },
+        "workbench-light": {
+          "#agent-send": 5.848,
+          "#agent-settings-save": 5.848,
+          "#annot-save": 5.848,
+          "#calc-modal .calc-mode.active": 5.848,
+          "#git-commit": 5.848,
+          "#git-diff-switch": 5.848,
+          "#panel-bg-image-apply": 5.848,
+          "#term-save": 5.848,
+          ".reg-modal .annot-editor-btns button:last-child": 5.848
+        }
+      }
+    },
+    "original": {
+      "scenario": "contrast",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 51,
+        "p95": 145,
+        "max": 145
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.4,
+          "p95": 70.4,
+          "max": 70.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14021580
+        },
+        {
+          "name": "end",
+          "elements": 3803,
+          "nodes": 11857,
+          "heapBytes": 10177084
+        }
+      ],
+      "contrast": {
+        "abyss": {
+          "#agent-send": 5.05,
+          "#agent-settings-save": 5.05,
+          "#annot-save": 5.05,
+          "#calc-modal .calc-mode.active": 5.05,
+          "#git-commit": 5.05,
+          "#git-diff-switch": 5.05,
+          "#panel-bg-image-apply": 5.05,
+          "#term-save": 5.05,
+          ".reg-modal .annot-editor-btns button:last-child": 5.05
+        },
+        "dark-modern": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-plus": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-vs": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-black": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-light": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "kimbie-dark": {
+          "#agent-send": 3.827,
+          "#agent-settings-save": 3.827,
+          "#annot-save": 3.827,
+          "#calc-modal .calc-mode.active": 3.827,
+          "#git-commit": 3.827,
+          "#git-diff-switch": 3.827,
+          "#panel-bg-image-apply": 3.827,
+          "#term-save": 3.827,
+          ".reg-modal .annot-editor-btns button:last-child": 3.827
+        },
+        "light-modern": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-plus": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-vs": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "monokai": {
+          "#agent-send": 3.052,
+          "#agent-settings-save": 3.052,
+          "#annot-save": 3.052,
+          "#calc-modal .calc-mode.active": 3.052,
+          "#git-commit": 3.052,
+          "#git-diff-switch": 3.052,
+          "#panel-bg-image-apply": 3.052,
+          "#term-save": 3.052,
+          ".reg-modal .annot-editor-btns button:last-child": 3.052
+        },
+        "quiet-light": {
+          "#agent-send": 3.911,
+          "#agent-settings-save": 3.911,
+          "#annot-save": 3.911,
+          "#calc-modal .calc-mode.active": 3.911,
+          "#git-commit": 3.911,
+          "#git-diff-switch": 3.911,
+          "#panel-bg-image-apply": 3.911,
+          "#term-save": 3.911,
+          ".reg-modal .annot-editor-btns button:last-child": 3.911
+        },
+        "red": {
+          "#agent-send": 5.155,
+          "#agent-settings-save": 5.155,
+          "#annot-save": 5.155,
+          "#calc-modal .calc-mode.active": 5.155,
+          "#git-commit": 5.155,
+          "#git-diff-switch": 5.155,
+          "#panel-bg-image-apply": 5.155,
+          "#term-save": 5.155,
+          ".reg-modal .annot-editor-btns button:last-child": 5.155
+        },
+        "solarized-dark": {
+          "#agent-send": 4.646,
+          "#agent-settings-save": 4.646,
+          "#annot-save": 4.646,
+          "#calc-modal .calc-mode.active": 4.646,
+          "#git-commit": 4.646,
+          "#git-diff-switch": 4.646,
+          "#panel-bg-image-apply": 4.646,
+          "#term-save": 4.646,
+          ".reg-modal .annot-editor-btns button:last-child": 4.646
+        },
+        "solarized-light": {
+          "#agent-send": 3.604,
+          "#agent-settings-save": 3.604,
+          "#annot-save": 3.604,
+          "#calc-modal .calc-mode.active": 3.604,
+          "#git-commit": 3.604,
+          "#git-diff-switch": 3.604,
+          "#panel-bg-image-apply": 3.604,
+          "#term-save": 3.604,
+          ".reg-modal .annot-editor-btns button:last-child": 3.604
+        },
+        "tomorrow-night-blue": {
+          "#agent-send": 1.44,
+          "#agent-settings-save": 1.44,
+          "#annot-save": 1.44,
+          "#calc-modal .calc-mode.active": 1.44,
+          "#git-commit": 1.44,
+          "#git-diff-switch": 1.44,
+          "#panel-bg-image-apply": 1.44,
+          "#term-save": 1.44,
+          ".reg-modal .annot-editor-btns button:last-child": 1.44
+        },
+        "workbench-dark": {
+          "#agent-send": 9.298,
+          "#agent-settings-save": 1.744,
+          "#annot-save": 1.744,
+          "#calc-modal .calc-mode.active": 1.744,
+          "#git-commit": 1.744,
+          "#git-diff-switch": 1.744,
+          "#panel-bg-image-apply": 9.298,
+          "#term-save": 1.744,
+          ".reg-modal .annot-editor-btns button:last-child": 1.744
+        },
+        "workbench-light": {
+          "#agent-send": 5.848,
+          "#agent-settings-save": 5.848,
+          "#annot-save": 5.848,
+          "#calc-modal .calc-mode.active": 5.848,
+          "#git-commit": 5.848,
+          "#git-diff-switch": 5.848,
+          "#panel-bg-image-apply": 5.848,
+          "#term-save": 5.848,
+          ".reg-modal .annot-editor-btns button:last-child": 5.848
+        }
+      }
+    },
+    "validation": {
+      "scenario": "contrastcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 144,
+        "p95": 144,
+        "max": 144
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.1,
+          "p95": 66.1,
+          "max": 66.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11711,
+          "heapBytes": 12580420
+        },
+        {
+          "name": "end",
+          "elements": 3803,
+          "nodes": 12044,
+          "heapBytes": 10190748
+        }
+      ],
+      "contrast": {
+        "abyss": {
+          "#agent-send": 5.05,
+          "#agent-settings-save": 5.05,
+          "#annot-save": 5.05,
+          "#calc-modal .calc-mode.active": 5.05,
+          "#git-commit": 5.05,
+          "#git-diff-switch": 5.05,
+          "#panel-bg-image-apply": 5.05,
+          "#term-save": 5.05,
+          ".reg-modal .annot-editor-btns button:last-child": 5.05
+        },
+        "dark-modern": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-plus": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "dark-vs": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-black": {
+          "#agent-send": 4.529,
+          "#agent-settings-save": 4.529,
+          "#annot-save": 4.529,
+          "#calc-modal .calc-mode.active": 4.529,
+          "#git-commit": 4.529,
+          "#git-diff-switch": 4.529,
+          "#panel-bg-image-apply": 4.529,
+          "#term-save": 4.529,
+          ".reg-modal .annot-editor-btns button:last-child": 4.529
+        },
+        "hc-light": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "kimbie-dark": {
+          "#agent-send": 5.488,
+          "#agent-settings-save": 5.488,
+          "#annot-save": 5.488,
+          "#calc-modal .calc-mode.active": 5.488,
+          "#git-commit": 5.488,
+          "#git-diff-switch": 5.488,
+          "#panel-bg-image-apply": 5.488,
+          "#term-save": 5.488,
+          ".reg-modal .annot-editor-btns button:last-child": 5.488
+        },
+        "light-modern": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-plus": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "light-vs": {
+          "#agent-send": 6.308,
+          "#agent-settings-save": 6.308,
+          "#annot-save": 6.308,
+          "#calc-modal .calc-mode.active": 6.308,
+          "#git-commit": 6.308,
+          "#git-diff-switch": 6.308,
+          "#panel-bg-image-apply": 6.308,
+          "#term-save": 6.308,
+          ".reg-modal .annot-editor-btns button:last-child": 6.308
+        },
+        "monokai": {
+          "#agent-send": 6.881,
+          "#agent-settings-save": 6.881,
+          "#annot-save": 6.881,
+          "#calc-modal .calc-mode.active": 6.881,
+          "#git-commit": 6.881,
+          "#git-diff-switch": 6.881,
+          "#panel-bg-image-apply": 6.881,
+          "#term-save": 6.881,
+          ".reg-modal .annot-editor-btns button:last-child": 6.881
+        },
+        "quiet-light": {
+          "#agent-send": 5.37,
+          "#agent-settings-save": 5.37,
+          "#annot-save": 5.37,
+          "#calc-modal .calc-mode.active": 5.37,
+          "#git-commit": 5.37,
+          "#git-diff-switch": 5.37,
+          "#panel-bg-image-apply": 5.37,
+          "#term-save": 5.37,
+          ".reg-modal .annot-editor-btns button:last-child": 5.37
+        },
+        "red": {
+          "#agent-send": 5.155,
+          "#agent-settings-save": 5.155,
+          "#annot-save": 5.155,
+          "#calc-modal .calc-mode.active": 5.155,
+          "#git-commit": 5.155,
+          "#git-diff-switch": 5.155,
+          "#panel-bg-image-apply": 5.155,
+          "#term-save": 5.155,
+          ".reg-modal .annot-editor-btns button:last-child": 5.155
+        },
+        "solarized-dark": {
+          "#agent-send": 4.646,
+          "#agent-settings-save": 4.646,
+          "#annot-save": 4.646,
+          "#calc-modal .calc-mode.active": 4.646,
+          "#git-commit": 4.646,
+          "#git-diff-switch": 4.646,
+          "#panel-bg-image-apply": 4.646,
+          "#term-save": 4.646,
+          ".reg-modal .annot-editor-btns button:last-child": 4.646
+        },
+        "solarized-light": {
+          "#agent-send": 5.827,
+          "#agent-settings-save": 5.827,
+          "#annot-save": 5.827,
+          "#calc-modal .calc-mode.active": 5.827,
+          "#git-commit": 5.827,
+          "#git-diff-switch": 5.827,
+          "#panel-bg-image-apply": 5.827,
+          "#term-save": 5.827,
+          ".reg-modal .annot-editor-btns button:last-child": 5.827
+        },
+        "tomorrow-night-blue": {
+          "#agent-send": 14.586,
+          "#agent-settings-save": 14.586,
+          "#annot-save": 14.586,
+          "#calc-modal .calc-mode.active": 14.586,
+          "#git-commit": 14.586,
+          "#git-diff-switch": 14.586,
+          "#panel-bg-image-apply": 14.586,
+          "#term-save": 14.586,
+          ".reg-modal .annot-editor-btns button:last-child": 14.586
+        },
+        "workbench-dark": {
+          "#agent-send": 9.298,
+          "#agent-settings-save": 9.298,
+          "#annot-save": 9.298,
+          "#calc-modal .calc-mode.active": 9.298,
+          "#git-commit": 9.298,
+          "#git-diff-switch": 9.298,
+          "#panel-bg-image-apply": 9.298,
+          "#term-save": 9.298,
+          ".reg-modal .annot-editor-btns button:last-child": 9.298
+        },
+        "workbench-light": {
+          "#agent-send": 5.848,
+          "#agent-settings-save": 5.848,
+          "#annot-save": 5.848,
+          "#calc-modal .calc-mode.active": 5.848,
+          "#git-commit": 5.848,
+          "#git-diff-switch": 5.848,
+          "#panel-bg-image-apply": 5.848,
+          "#term-save": 5.848,
+          ".reg-modal .annot-editor-btns button:last-child": 5.848
+        }
+      }
+    }
+  }
+}

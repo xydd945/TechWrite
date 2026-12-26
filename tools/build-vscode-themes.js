@@ -63,7 +63,7 @@ const hex2 = (n) => ('0' + Math.max(0, Math.min(255, Math.round(n))).toString(16
 function hexOf(c) { return '#' + hex2(c.r) + hex2(c.g) + hex2(c.b); }
 function cssOf(c) { return c.a >= 0.999 ? hexOf(c) : 'rgba(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ',' + (+c.a.toFixed(3)) + ')'; }
 function lum(c) {
-  const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+  const f = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
   return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
 }
 function contrast(a, b) { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); }
@@ -407,6 +407,18 @@ const themes = META.map(([id, label, labelZh, kind]) => {
 }).filter(Boolean);
 
 themes.unshift(workbench(false), workbench(true));
+// Evaluate the actual rounded CSS colour, not the unrounded mix from the
+// source theme. Hover moves further from the foreground; a brightness filter
+// would also lighten the lettering and could reduce legibility.
+for (const {id,tokens} of themes) {
+  const fill = parseColor(tokens['--accent']);
+  const text = parseColor(tokens['--on-accent'] || (contrast(WHITE,fill) >= 4.5 ? '#ffffff' : '#000000'));
+  const hover = mix(fill,lum(text) > lum(fill) ? BLACK : WHITE,0.1);
+  tokens['--on-accent'] = cssOf(text);
+  tokens['--accent-hover'] = cssOf(hover);
+  if (Math.min(contrast(text,fill),contrast(text,parseColor(tokens['--accent-hover']))) < 4.5)
+    throw Error('Review primary action contrast for '+id);
+}
 fs.writeFileSync(OUT_CSS, emitCss(themes), 'utf8');
 fs.writeFileSync(OUT_JS, emitJs(themes), 'utf8');
 

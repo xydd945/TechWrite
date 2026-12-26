@@ -36,9 +36,9 @@
 .btn.primary{
   background:var(--accent);
   border-color:var(--accent);
-  color:#fff;
+  color:var(--on-accent,#fff);
 }
-.btn.primary:hover{background:color-mix(in srgb,var(--accent) 84%,#000);border-color:color-mix(in srgb,var(--accent) 84%,#000);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--on-accent,#fff)}
 
 #theme-select,
 #settings-editor input[type="text"],#settings-editor input[type="url"],#settings-editor input[type="number"],

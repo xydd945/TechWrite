@@ -133,6 +133,12 @@ ck('③.4', '框架色与画布色有可辨识阶差（bg ≠ paper）',
   parsed.every((t) => String(t.vars.bg).toLowerCase() !== String(t.vars.paper).toLowerCase()),
   parsed.filter((t) => String(t.vars.bg).toLowerCase() === String(t.vars.paper).toLowerCase()).map((t) => t.id).join(','));
 
+const unreadableActions=parsed.filter(({vars}) =>
+  Math.min(contrast(vars['on-accent'],vars.accent),
+    contrast(vars['on-accent'],vars['accent-hover'])) < 4.5);
+ck('③.5', '强调按钮和悬停态与文字的对比度均至少 4.5', unreadableActions.length===0,
+  unreadableActions.map(x=>x.id).join(','));
+
 /* ---------- ④ CSS 变量闭环 ---------- */
 const ALL_CSS = fs.readdirSync(CSS_DIR).filter(f=>f.endsWith('.css') && f !== 'vscode-themes.css')
   .map(f=>read(path.join(CSS_DIR,f))).join('\n');
