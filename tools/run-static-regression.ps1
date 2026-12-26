@@ -1,7 +1,7 @@
-﻿# DigWriter 闈欐€佸洖褰掑叏閲忚窇鎵癸紙tools/test-*.js锛?0 濂楋紱鍙浜у搧浠ｇ爜锛?#
-# 鐢ㄩ€旓細qa 鍦ㄦ瘡娆′慨澶嶅悗璺戜竴閬嶏紝杈撳嚭姣忓 PASS/FAIL/瓒呮椂锛涗綔涓恒€屼笉鐮村潖鏃㈡湁琛屼负銆嶇殑闈欐€侀棬绂併€?# 璇存槑锛?#   - 涓嶉渶瑕?WebView2 / 缃戠粶锛堜釜鍒敤渚嬭嚜甯﹀亣 Tauri 鍚庣鎴栨湰鍦?server锛涜嫢鍥犵幆澧冨け璐ヤ細鏄惧紡鏍囨敞锛夈€?#   - 鏈剼鏈彧鍐?.tmp-build/qa/regression/ 涓嬬殑鏃ュ織涓?JSON锛涗笉鏀逛换浣曚骇鍝佹枃浠躲€?#   - 鐢ㄦ硶锛堜粨搴撴牴鐩綍锛夛細pwsh -ExecutionPolicy Bypass -File tools\run-static-regression.ps1
+﻿# 运行 tools/test-*.js。日志与汇总写入 .tmp-build/qa。
+# 首次运行请在仓库根目录执行 npm.cmd ci --prefix tools --ignore-scripts。
 param(
-  [int]$TimeoutSec = 120,
+  [ValidateRange(1,86400)][int]$TimeoutSec = 120,
   [string[]]$Only = @()
 )
 $ErrorActionPreference = 'Continue'
@@ -9,12 +9,17 @@ $root = Split-Path -Parent $PSScriptRoot
 $qa = Join-Path $root '.tmp-build\qa'
 $outDir = Join-Path $qa 'regression'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-$env:NODE_PATH = Join-Path $root '.tools\node_modules'
+$modules = @((Join-Path $root 'tools\node_modules'), (Join-Path $root '.tools\node_modules'), $env:NODE_PATH) -join [IO.Path]::PathSeparator
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { Write-Error 'node.exe not found in PATH'; exit 2 }
 
 $files = Get-ChildItem (Join-Path $root 'tools') -Filter 'test-*.js' | Sort-Object Name
-if ($Only.Count -gt 0) { $files = $files | Where-Object { $Only -contains $_.Name } }
+if ($Only.Count -gt 0) {
+  $missing = @($Only | Where-Object { $_ -notin $files.Name })
+  if ($missing.Count) { Write-Error ("未找到测试文件 " + ($missing -join ', ')); exit 2 }
+  $files = @($files | Where-Object { $Only -contains $_.Name })
+}
+if (!$files) { Write-Error '未找到测试文件'; exit 2 }
 
 $rows = @()
 foreach ($f in $files) {
@@ -28,9 +33,12 @@ foreach ($f in $files) {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $psi.CreateNoWindow = $true
-  $psi.EnvironmentVariables['NODE_PATH'] = $env:NODE_PATH
+  $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+  $psi.EnvironmentVariables['NODE_PATH'] = $modules
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $timedOut = $false
+  $p = $null
   try {
     $p = [System.Diagnostics.Process]::Start($psi)
     $outTask = $p.StandardOutput.ReadToEndAsync()
@@ -47,11 +55,13 @@ foreach ($f in $files) {
     $stdout = ''
     $stderr = 'spawn error: ' + $_.Exception.Message
     $code = -2
+  } finally {
+    if ($p) { $p.Dispose() }
   }
   $sw.Stop()
   Set-Content -Path $log -Value ($stdout + "`n[stderr]`n" + $stderr) -Encoding UTF8
   $status = if ($timedOut) { 'TIMEOUT' } elseif ($code -eq 0) { 'PASS' } else { 'FAIL' }
-  $tail = (($stdout -split "`n") | Where-Object { $_ -match 'PASS=|FAIL=|SUITES=|鍏ㄩ儴閫氳繃|閫氳繃|failed' } | Select-Object -Last 2) -join ' | '
+  $tail = (($stdout -split "`n") | Where-Object { $_ -match 'PASS=|FAIL=|SUITES=|通过|failed' } | Select-Object -Last 2) -join ' | '
   if ($tail.Length -gt 220) { $tail = $tail.Substring($tail.Length - 220) }
   $rows += [pscustomobject]@{ Suite = $name; Status = $status; ExitCode = $code; Ms = $sw.ElapsedMilliseconds; Tail = $tail }
   Write-Host ("{0,-6} {1,-32} exit={2} {3}ms" -f $status, $name, $code, $sw.ElapsedMilliseconds)

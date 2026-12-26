@@ -1,0 +1,9 @@
+{
+  "name": "digwriter-desktop-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DOM regression tests for the desktop application. Not a runtime dependency.",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
