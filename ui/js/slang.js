@@ -570,7 +570,7 @@
     var e = els();
     if (!e.source || langOf(state.path) !== 'hdl') return;
     if (e.pane && e.pane.classList.contains('hidden')) return;
-    if (!force && !shouldAuto(e.source)) return;
+    if (!force && (!e.source.contains(document.activeElement) || !shouldAuto(e.source))) return;
     state.all = buildPool();
     ensurePopup();
     filterSuggest();

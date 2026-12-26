@@ -138,6 +138,114 @@ function test(name, fn) {
     assert.strictEqual(t.search('bb', {}).count, 2, '替换后的新词没被计入');
   });
 
+  test('48,000 个结果全部可跳转且替换计数准确', () => {
+    const core=w.SF.textQuery;
+    const value='adc_data  '.repeat(48000);
+    const found=core.execute(value,{source:'adc_data',flags:'gm'});
+    assert.strictEqual(found.count,48000);
+    for (const n of [0,2047,2048,4095,4096,47999])
+      assert.deepStrictEqual(Array.from(core.range(found,n)),[n*10,n*10+8]);
+    assert.strictEqual(core.range(found,48000),null);
+    const el=textarea(value);
+    const t=find.textareaTarget(el);
+    assert.strictEqual(t.search('adc_data',{}).count,48000);
+    assert.strictEqual(t.prev().index,47999);
+    assert.strictEqual(el.selectionStart,value.lastIndexOf('adc_data'));
+    assert.strictEqual(t.replaceAll('dac_out').replaced,48000);
+    assert.strictEqual(el.value,'dac_out  '.repeat(48000));
+  });
+
+  test('单次替换保留前后文、捕获组和行首锚点', () => {
+    const el=textarea('段一\nnet1 = clk;\nnet2 = clk;\n');
+    const t=find.textareaTarget(el);
+    assert.strictEqual(t.search('(?<=^net)(\\d)(?= = clk;)',{regex:true}).count,2);
+    t.next();
+    const r=t.replaceOne('A$1');
+    assert.strictEqual(r.replaced,1);
+    assert.strictEqual(el.value,'段一\nnet1 = clk;\nnetA2 = clk;\n');
+    assert.strictEqual(r.count,1);
+    assert.strictEqual(el.selectionStart,6);
+  });
+
+  test('替换包含原词时前进到下一处，不重复替换当前位置',()=>{
+    const el=textarea('pin pin');
+    const t=find.textareaTarget(el);
+    t.search('pin',{});
+    assert.strictEqual(t.replaceOne('pin1').index,1);
+    assert.strictEqual(el.selectionStart,5);
+    assert.strictEqual(t.replaceOne('pin2').index,0);
+    assert.strictEqual(el.value,'pin1 pin2');
+  });
+
+  test('零宽匹配向前推进，Unicode 模式跳过完整码点',()=>{
+    const core=w.SF.textQuery;
+    const empty=core.execute('😀A',{source:'(?=.)',flags:'gu'});
+    assert.strictEqual(empty.count,2);
+    assert.deepStrictEqual(Array.from(core.range(empty,1)),[2,2]);
+    assert.throws(()=>core.execute('x',{source:'x',flags:'i'}),/全局/);
+  });
+
+  test('旧查询、关闭后回包和编辑后替换都不会重写新文本',()=>{
+    const original=w.Worker, workers=[];
+    w.Worker=class {
+      constructor(){workers.push(this);}
+      postMessage({job,value}){this.job=job;if(value!==undefined)this.value=value;}
+      terminate(){this.closed=true;}
+      finish(){this.onmessage({data:w.SF.textQuery.execute(this.value,this.job)});}
+    };
+    const el=textarea('abc XYZ abc');
+    const t=find.textareaTarget(el), results=[];
+    t.onResults(r=>results.push(r));
+    try {
+      assert.strictEqual(t.search('XYZ',{regex:true}).pending,true);
+      assert.strictEqual(t.search('abc',{regex:true}).pending,true);
+      assert.ok(workers[0].closed);
+      workers[0].finish();
+      assert.strictEqual(results.length,0);
+      t.prev();
+      workers[1].finish();
+      assert.strictEqual(results[0].index,1);
+      assert.strictEqual(t.replaceAll('CLK').pending,true);
+      el.value='abc NEW';
+      workers[1].finish();
+      assert.strictEqual(el.value,'abc NEW');
+      assert.strictEqual(results.at(-1).pending,true);
+      workers[1].finish();
+      assert.strictEqual(results.at(-1).count,1);
+      t.replaceAll('must not commit');
+      t.clear();
+      workers[1].finish();
+      assert.strictEqual(el.value,'abc NEW');
+      assert.ok(workers[1].closed);
+    } finally {
+      t.clear();el.remove();w.Worker=original;
+    }
+  });
+
+  test('替换开始后目标失效时只取消本次写入',()=>{
+    const original=w.Worker;
+    let worker;
+    w.Worker=class {
+      constructor(){worker=this;}
+      postMessage({job,value}){this.job=job;if(value!==undefined)this.value=value;}
+      terminate(){this.closed=true;}
+      finish(){this.onmessage({data:w.SF.textQuery.execute(this.value,this.job)});}
+    };
+    const el=textarea('adc_data');
+    const t=find.textareaTarget(el);
+    let last;
+    t.onResults(r=>{last=r;});
+    try {
+      t.search('data',{regex:true});
+      worker.finish();
+      t.replaceOne('out');
+      el.remove();
+      worker.finish();
+      assert.match(last.error,/切换/);
+      assert.strictEqual(el.value,'adc_data');
+    } finally {t.clear();w.Worker=original;}
+  });
+
   /* ------------------------------ 渲染区 ------------------------------ */
   test('渲染区：块与块之间有换行，跨块不误命中', function () {
     const box = d.createElement('div');

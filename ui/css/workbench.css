@@ -122,6 +122,14 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 :is(#source,#code-source) .cm-scroller {font-family:inherit;font-size:inherit;line-height:inherit;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 :is(#source,#code-source) .cm-content {padding:14px 0 40px;caret-color:var(--accent);tab-size:2}
 :is(#source,#code-source) .cm-line {padding:0 16px}
+:is(#source,#code-source) .dw-search-match {
+  background:color-mix(in srgb,var(--accent) 25%,transparent);
+  outline:1px solid color-mix(in srgb,var(--accent) 74%,transparent);
+  border-radius:2px;
+}
+@media (forced-colors:active) {
+  :is(#source,#code-source) .dw-search-match {outline:2px solid Highlight}
+}
 :is(#source,#code-source) .cm-gutters {background:transparent;border-right:1px solid var(--line-soft);color:var(--ink-faint)}
 :is(#source,#code-source) .cm-lineNumbers .cm-gutterElement {min-width:3.4em;padding:0 10px 0 6px;text-align:right}
 :is(#source,#code-source) .cm-activeLineGutter {color:var(--accent);background:var(--accent-bg)}

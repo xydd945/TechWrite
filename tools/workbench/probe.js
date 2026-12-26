@@ -3928,11 +3928,26 @@
     // Late responses and queued changes must never retarget another tab.
     type(q,'channel');type(q,'pin_0\\b');await done();
     info.current=mark()==='pin_0'&&find.state().results.count===1;
-    type(q,'pin_.*');find.close();
-    await open('capture.sv');await sleep(250);
-    info.canceled=!find.isOpen()&&area.value===await api.readDoc(b.current.path);
     if(cfg.scenario==='findcheck') {
-      for(const key of ['focus','last','replaced','undo','context','single','current','canceled']) {
+      info.highlight=!!area.querySelector('.dw-search-match');
+      area.focus();
+      area.setSelectionRange(body.length,body.length);
+      await measure('insert');
+      await wait(()=>area.value.length>body.length,'continued input');
+      const after=area.value.length;
+      await sleep(210);await done();
+      info.caret=area.selectionStart===after && area.selectionEnd===after && area.contains(document.activeElement);
+      if(!area.editor.undo() || area.value!==body)throw Error('continued input altered history');
+      type(q,'channel');await done();
+      type(replace,'aborted');
+      $('.find-replace-all').click();
+    } else type(q,'pin_.*');
+    find.close();
+    await open('capture.sv');await sleep(250);
+    info.canceled=!find.isOpen() && area.value===await api.readDoc(b.current.path) &&
+      b.findTab(cfg.root+'\\'+file)?.md===body;
+    if(cfg.scenario==='findcheck') {
+      for(const key of ['focus','last','replaced','undo','context','single','current','highlight','caret','canceled']) {
         if (!info[key]) throw Error('Search: '+key);
       }
       if (info.results!==count || !info.reported.includes(String(count))) throw Error('match counts');

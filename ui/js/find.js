@@ -59,131 +59,176 @@ window.SF.find = (function () {
     return opts && opts.regex ? text : String(text).replace(/\$/g, '$$$$');
   }
 
-  /* 单次替换也要展开 $1：把 pattern 包一层非捕获组，组号不变，只对匹配串做替换。 */
-  function expandOnce(matched, text, query, opts) {
-    var pattern = opts && opts.regex ? query : escapeRegExp(query || '');
-    var flags = (opts && opts.caseSensitive ? '' : 'i') + 'm';   // 与 compilePattern 同口径：^ $ 按行
-    var repl = replacementText(text, opts);
-    try {
-      return matched.replace(new RegExp('^(?:' + pattern + ')$', flags), repl);
-    } catch (err) {
-      return repl;
-    }
-  }
-
-  /* 命中数：零宽匹配要手动前进，否则同一次替换会被数成无限次。 */
-  function countMatches(text, re) {
-    var hits = 0;
-    var match;
-    re.lastIndex = 0;
-    while ((match = re.exec(text)) !== null) {
-      hits += 1;
-      if (match[0] === '') re.lastIndex += 1;
-      if (hits > 5000) break;
-    }
-    re.lastIndex = 0;
-    return hits;
-  }
-
-  /* ---------------- 目标适配器：textarea ---------------- */
-
+  /* 源码与代码共享查找逻辑。正则和大文件在本地 Worker 运行。 */
   function textareaTarget(el) {
-    var ranges = [];
-    var index = -1;
-    var lastQuery = '';
-    var lastOpts = null;
+    var core=window.SF.textQuery;
+    var hits=null, snapshot=null, pattern=null, binding;
+    var listener, worker, remote, busy=false, revision=0;
+    var watching=false, committing=false, refresh=0, queuedSteps=0;
 
-    /* 写回 textarea 并派发 input：应用靠它标脏、更新大纲与字数 */
-    function commit(nextValue, caret) {
-      el.value = nextValue;
-      try { el.setSelectionRange(caret, caret); } catch (err) { /* ignore */ }
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+    function stateOfHits() {
+      if (busy) return {count:0,index:-1,pending:true};
+      return {count:hits?.count || 0,index:hits?.index ?? -1};
     }
-    var target = {
-      kind: 'textarea',
-      el: el,
-      search: function (query, opts) {
-        ranges = [];
-        index = -1;
-        lastQuery = query;
-        lastOpts = opts;
-        var re = buildRegExp(query, opts);
-        var capped = false;
-        if (re) {
-          var text = el.value || '';
-          var match;
-          var budget = Date.now() + 200;   // 灾难性回溯的兜底：超时就截断，别冻住界面
-          while ((match = re.exec(text)) !== null) {
-            // 零宽匹配要手动前进，否则死循环
-            if (match[0] === '') re.lastIndex += 1;
-            ranges.push([match.index, match.index + match[0].length]);
-            if (ranges.length > 5000) { capped = true; break; }
-            if ((ranges.length & 63) === 0 && Date.now() > budget) { capped = true; break; }
-          }
-        }
-        if (ranges.length) {
-          index = 0;
-          target.reveal(0);
-        }
-        return { count: ranges.length, index: index, capped: capped };
-      },
-      next: function () {
-        if (!ranges.length) return { count: 0, index: -1 };
-        index = (index + 1) % ranges.length;
-        target.reveal(index);
-        return { count: ranges.length, index: index };
-      },
-      prev: function () {
-        if (!ranges.length) return { count: 0, index: -1 };
-        index = (index - 1 + ranges.length) % ranges.length;
-        target.reveal(index);
-        return { count: ranges.length, index: index };
-      },
-      reveal: function (i) {
-        var range = ranges[i];
-        if (!range) return;
-        try {
-          el.focus({ preventScroll: true });
-          if (el.editor && el.editor.reveal) { el.editor.reveal(range[0],range[1]); return; }
-          el.setSelectionRange(range[0], range[1]);
-          // textarea 的选区不会自动滚到眼前，按行号估算 scrollTop
-          var line = (el.value || '').slice(0, range[0]).split('\n').length - 1;
-          var lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 18;
-          var visible = el.clientHeight / lineHeight;
-          var top = (line - visible / 2) * lineHeight;
-          el.scrollTop = Math.max(0, top);
-        } catch (err) { /* ignore */ }
-      },
-      clear: function () { ranges = []; index = -1; },
-      focus: function () { try { el.focus(); } catch (err) {} },
-
-      /* ---- 替换（VS Code 口径：单次替换 / 全部替换） ---- */
-      canReplace: true,
-      replaceOne: function (text) {
-        if (index < 0 || !ranges.length) return { count: ranges.length, index: index, replaced: 0 };
-        var range = ranges[index];
-        var matched = el.value.slice(range[0], range[1]);
-        var out = expandOnce(matched, text, lastQuery, lastOpts);
-        commit(el.value.slice(0, range[0]) + out + el.value.slice(range[1]), range[0] + out.length);
-        target.search(lastQuery, lastOpts);
-        return { count: ranges.length, index: index, replaced: 1 };
-      },
-      replaceAll: function (text) {
-        var re = buildRegExp(lastQuery, lastOpts);
-        if (!re) return { count: 0, index: -1, replaced: 0 };
-        var hits = countMatches(el.value || '', re);
-        if (!hits) return { count: 0, index: -1, replaced: 0 };
-        var caret = 0;
-        try { caret = el.selectionStart || 0; } catch (err) { caret = 0; }
-        var next = el.value.replace(re, replacementText(text, lastOpts));
-        commit(next, Math.min(caret, next.length));   // 全部替换后光标别跳回文首
-        target.search(lastQuery, lastOpts);
-        return { count: ranges.length, index: index, replaced: hits };
+    function terminate() {
+      ++revision;
+      if (worker) worker.terminate();
+      worker=null; remote=undefined; busy=false;
+    }
+    function inputChanged(e) {
+      if (committing || (el.editor && e.target!==el)) return;
+      // CodeMirror emits the update from a transaction. Reveal only after
+      // that transaction finishes, and supersede any earlier result first.
+      if (busy) terminate();
+      clearTimeout(refresh);
+      refresh=setTimeout(function () {
+        if (pattern && listener) listener(execute(null,true));
+      },60);
+    }
+    function clear() {
+      clearTimeout(refresh);
+      terminate();
+      if (watching) el.removeEventListener('input',inputChanged);
+      watching=false;
+      snapshot=hits=pattern=null;
+      queuedSteps=0;
+      el.editor?.clearMatch?.();
+    }
+    function commit(value,caret) {
+      committing=true;
+      try {
+        el.value=value;
+        el.setSelectionRange(caret,caret);
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+      } finally { committing=false; }
+    }
+    function reveal(index) {
+      const match=hits && core.range(hits,index);
+      if (!match || el.value!==snapshot) return;
+      const [start,end]=match;
+      const inWidget=state.widget?.contains(document.activeElement);
+      if (el.editor) {
+        if (inWidget && el.editor.showMatch) el.editor.showMatch(start,end);
+        else el.editor.reveal(start,end);
+        return;
       }
+      if (!inWidget) el.focus({preventScroll:true});
+      el.setSelectionRange(start,end);
+      const line=snapshot.slice(0,start).split('\n').length-1;
+      const height=parseFloat(getComputedStyle(el).lineHeight)||18;
+      el.scrollTop=Math.max(0,(line-el.clientHeight/height/2)*height);
+    }
+    function accept(result,edit,passive) {
+      busy=false;
+      if (result.error) {hits=null;return {count:0,index:-1,error:result.error};}
+      if (listener && (binding!==el.editor?.binding || (edit && (!el.isConnected || el.closest('[inert]'))))) {
+        terminate();
+        return {count:0,index:-1,error:'编辑区已切换'};
+      }
+      if (el.value!==snapshot) {
+        if (edit) remote=undefined;
+        if (edit) toast('文档已更改，已取消本次替换');
+        return execute(null,true);
+      }
+      if (edit) {
+        commit(result.value,result.caret);
+        snapshot=el.value;
+        if (worker) remote=result.value;
+        if (snapshot!==result.value && pattern) return execute();
+      }
+      hits={count:result.count,index:result.index,pages:result.pages};
+      if (hits.count) {
+        hits.index=((hits.index+queuedSteps)%hits.count+hits.count)%hits.count;
+        // Source edits refresh the count only. A delayed query must never
+        // move a user's caret after focus has returned to the editor.
+        if (!passive || queuedSteps) reveal(hits.index);
+      } else el.editor?.clearMatch?.();
+      const meta=stateOfHits();
+      if (edit) meta.replaced=result.replaced;
+      return meta;
+    }
+    function execute(edit,passive=false) {
+      clearTimeout(refresh);
+      if (busy) terminate();
+      snapshot=el.value || '';
+      binding=el.editor?.binding;
+      const inBar=state.widget?.contains(document.activeElement);
+      el.editor?.clearMatch?.();
+      queuedSteps=0;
+      hits=null;
+      const job={source:pattern.re.source,flags:pattern.re.flags,edit};
+      if (passive) job.startAt=el.selectionStart||0;
+      if (listener && window.Worker && (pattern.regex || snapshot.length>=128*1024)) {
+        const ticket=++revision;
+        function fail() {
+          if (ticket!==revision) return;
+          terminate();
+          el.editor?.clearMatch?.();
+          listener({count:0,index:-1,error:'检索中断，请重试'});
+        }
+        try {
+          if (!worker) worker=new Worker(new URL('js/text-query.js',document.baseURI),{name:'DigWriter find'});
+          const lane=worker;
+          busy=true;
+          lane.onmessage=function (e) {
+            if (ticket!==revision || lane!==worker || !busy) return;
+            const leftBar=inBar && !state.widget?.contains(document.activeElement);
+            const info=accept(e.data,edit,passive || leftBar);
+            listener(info);
+            if (edit?.all && info.replaced) toast('已替换 '+info.replaced+' 处');
+          };
+          lane.onerror=function (e) {e.preventDefault();fail();};
+          lane.onmessageerror=fail;
+          lane.postMessage({job,value:remote===snapshot ? undefined : snapshot});
+          remote=snapshot;
+          return stateOfHits();
+        } catch (e) {
+          terminate();
+          if (pattern.regex) return {count:0,index:-1,error:'正则检索不可用'};
+        }
+      }
+      return accept(core.execute(snapshot,job),edit,passive);
+    }
+    function stepMatch(delta) {
+      if (busy) queuedSteps+=delta;
+      else if (pattern && snapshot!==el.value) return execute();
+      else if (hits?.count) {
+        hits.index=(hits.index+delta+hits.count)%hits.count;
+        reveal(hits.index);
+      }
+      return stateOfHits();
+    }
+    function replace(text,all) {
+      if (busy) return stateOfHits();
+      if (!hits?.count) return {...stateOfHits(),replaced:0};
+      if (snapshot!==el.value || binding!==el.editor?.binding) {
+        toast('文档已更改，请核对匹配后再替换');
+        return execute();
+      }
+      const [from,to]=core.range(hits,hits.index);
+      return execute({all,from,to,count:hits.count,caret:el.selectionStart||0,
+        replacement:replacementText(text,pattern)});
+    }
+    return {
+      kind:'textarea',el:el,canReplace:true,
+      onResults(fn){listener=fn;},
+      search(query,opts={}) {
+        const re=buildRegExp(query,opts);
+        if (!re) {clear();return stateOfHits();}
+        pattern={re,regex:opts.regex};
+        if (listener && !watching) {
+          watching=true;
+          el.addEventListener('input',inputChanged);
+        }
+        return execute();
+      },
+      next:()=>stepMatch(1),prev:()=>stepMatch(-1),reveal,clear,
+      focus:()=>el.focus(),
+      replaceOne:text=>replace(text,false),replaceAll:text=>replace(text,true)
     };
-    return target;
   }
+
 
   /* ---------------- 目标适配器：contenteditable（渲染区） ----------------
    * 用 CSS Custom Highlight API 上色，不改 DOM：contenteditable 一旦被包 <mark>
@@ -508,15 +553,14 @@ window.SF.find = (function () {
   function doReplace(all) {
     var target = state.target;
     if (!target || !target.canReplace) {
-      toast('这一区域是只读的，替换只作用于 Markdown 源码');
+      toast('这一区域只读，请在源码或代码编辑器中替换');
       return;
     }
     var text = state.replaceInput ? state.replaceInput.value : '';
     var result = all ? target.replaceAll(text) : target.replaceOne(text);
     if (result && typeof result === 'object') paintResult(result);
     updateReplaceButtons();
-    if (result && all) toast(result.replaced ? ('已替换 ' + result.replaced + ' 处') : '没有可替换的匹配');
-    if (result && result.replaced && !all && state.input.value) run(false);
+    if (all && result?.replaced!==undefined) toast(result.replaced ? ('已替换 ' + result.replaced + ' 处') : '没有可替换的匹配');
     if (state.replaceInput) state.replaceInput.focus();
   }
 
@@ -659,7 +703,7 @@ window.SF.find = (function () {
     if (window.requestAnimationFrame) window.requestAnimationFrame(place);
     state.input.focus();
     state.input.select();
-    if (target.onResults) target.onResults(function (result) { paintResult(result); });
+    if (target.onResults) target.onResults(function (result) { if (state.target===target) paintResult(result); });
     /* pdf.js 查看器用 onResultsChanged（文本还没提取完时先返回 0，再补发一次） */
     else if (target.onResultsChanged !== undefined) {
       target.onResultsChanged = function (result) { if (state.target === target) paintResult(result); };
@@ -676,7 +720,7 @@ window.SF.find = (function () {
     if (target.clear) { try { target.clear(); } catch (err) { /* ignore */ } }
     /* 新目标不可替换就把替换行收起，但记住用户的替换意图（切回可写面再展开） */
     setReplaceMode(!!state.replaceMode && !!target.canReplace);
-    if (target.onResults) target.onResults(function (result) { paintResult(result); });
+    if (target.onResults) target.onResults(function (result) { if (state.target===target) paintResult(result); });
     else if (target.onResultsChanged !== undefined) {
       target.onResultsChanged = function (result) { if (state.target === target) paintResult(result); };
     }

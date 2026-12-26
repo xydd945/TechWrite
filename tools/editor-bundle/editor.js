@@ -1,6 +1,6 @@
 // Source editing stays local. No URL loader, language server, telemetry or network extension.
-import {EditorState, EditorSelection} from '@codemirror/state';
-import {EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, keymap} from '@codemirror/view';
+import {EditorState, EditorSelection, StateEffect, StateField} from '@codemirror/state';
+import {EditorView, Decoration, lineNumbers, highlightActiveLine, highlightActiveLineGutter, keymap} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth} from '@codemirror/commands';
 import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
@@ -17,7 +17,20 @@ const colors = HighlightStyle.define([
   {tag:[tags.string,tags.quote],color:'var(--term-green)'},
   {tag:[tags.monospace,tags.attributeName],color:'var(--accent-link)'}
 ]);
+// A find input owns keyboard focus. Keep its active match visible even
+// when the browser stops painting the inactive native selection.
+const setMatch=StateEffect.define();
+const matchMark=Decoration.mark({class:'dw-search-match'});
+const activeMatch=StateField.define({
+  create:()=>Decoration.none,
+  update(previous,tr) {
+    for (const change of tr.effects) if (change.is(setMatch)) return change.value;
+    return tr.selection || tr.docChanged ? Decoration.none : previous;
+  },
+  provide:field=>EditorView.decorations.from(field)
+});
 const common = [
+  activeMatch,
   lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(),
   history(), keymap.of([...historyKeymap,...defaultKeymap]),
   EditorState.tabSize.of(2)
@@ -33,7 +46,7 @@ function mount(parent, input, select, {code=false}={}) {
   let language='';
   let muted = 0;
   let value = '';
-  let owner;
+  let owner,binding=0;
   // Histories follow the tab object. Closing a tab releases its state without a path cache.
   const states = new WeakMap();
   const extensions = [common,EditorView.updateListener.of(update=>{
@@ -66,6 +79,8 @@ function mount(parent, input, select, {code=false}={}) {
       view.requestMeasure();
       return;
     }
+    binding++;
+    clearMatch();
     if (owner && owner !== tab) states.set(owner,{value,language,state:view.state});
     const cached = tab && states.get(tab);
     if (tab) states.delete(tab);
@@ -104,6 +119,16 @@ function mount(parent, input, select, {code=false}={}) {
     const selection=EditorSelection.range(clamp(from),clamp(to));
     view.dispatch({selection,effects:EditorView.scrollIntoView(selection,{y:'center'})});
   }
+  function showMatch(from,to) {
+    const selection=EditorSelection.range(clamp(from),clamp(to));
+    const marks=selection.empty ? Decoration.none :
+      Decoration.set([matchMark.range(selection.from,selection.to)]);
+    view.dispatch({selection,effects:[setMatch.of(marks),EditorView.scrollIntoView(selection,{y:'center'})]});
+  }
+  function clearMatch() {
+    if (view.state.field(activeMatch).size)
+      view.dispatch({effects:setMatch.of(Decoration.none)});
+  }
   function atLine(index) {
     if (index<0 || index>=view.state.doc.lines) return;
     const line=view.state.doc.line(index+1);
@@ -126,7 +151,7 @@ function mount(parent, input, select, {code=false}={}) {
       states.delete(tab);
       return true;
     },
-    bind, range, replace, reveal, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
+    bind, range, replace, reveal, showMatch, clearMatch, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
     diagnostics(list){ if (code) setDiagnostics(view,list); },
     coordsAtPos:pos=>view.coordsAtPos(clamp(pos)),
     posAtCoords:(x,y)=>view.posAtCoords({x,y}),
@@ -148,6 +173,7 @@ function mount(parent, input, select, {code=false}={}) {
     },
     undo:()=>undo(view), redo:()=>redo(view), scroll:view.scrollDOM,
     get selection(){return view.state.selection.main;},
+    get binding(){return binding;},
     get lines(){return view.state.doc.lines;},
     get value(){return value;},
     set value(text){
@@ -159,6 +185,7 @@ function mount(parent, input, select, {code=false}={}) {
       replace(next.slice(a,d),a,b,'preserve');
     },
     reset(text){
+      binding++;
       value=String(text??'').replace(/\r\n?/g,'\n');
       silent(()=>view.setState(make(value)));
     },
