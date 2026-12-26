@@ -293,7 +293,7 @@
       profile.detail=b.viewer.getScale();
       return;
     }
-    if(f==='guidehdl'){
+    if(f==='guidehdl'||f==='guidehdlbase'){
       await arrange([660,'editor'],[780,'hdl']);
       await openFiles('Atlas.md','rtl\\atlas_csr.sv','rtl\\atlas_top.sv');
       await b.closeTab(cfg.root+'\\Atlas.md');
@@ -317,9 +317,30 @@
       dock.toggleGroupMax('hdl');await stable(540);
       await shot('hdl-design');
       dock.toggleGroupMax('hdl');await stable();
-      await waveScene();
+      const route=SF.hdlLayout.route;
+      let hdlGraph;
+      SF.hdlLayout.route=(graph,...args)=>{hdlGraph=graph;return route(graph,...args);};
+      try {await waveScene();} finally {SF.hdlLayout.route=route;}
       h.show('graph');await stable(800);h.fitView();await stable();
+      const canvas=$('#hdl-paper'),layout=profile.net=netGeometry(canvas,hdlGraph,true);
+      if(f==='guidehdl' && (!layout.rawName||!layout.compact||layout.overlap||layout.centerError>1||
+          layout.inputs!==3||layout.inputOverflow||layout.checked!==2*layout.links||layout.links!==18||layout.off))
+        throw Error('module names, layout, or port positions');
+      dock.toggleGroupMax('hdl');await stable(520);h.fitView();await stable(220);
+      profile.fit=netGeometry(canvas,hdlGraph,true);
       await shot('netlist');
+      if(f==='guidehdl'){
+        if(profile.fit.inputs!==3||profile.fit.inputOverflow||profile.fit.checked!==36||profile.fit.off||profile.fit.overlap||profile.fit.centerError>1)throw Error('maximized diagram');
+        const exported=new DOMParser().parseFromString(h.graphMarkup(),'image/svg+xml');
+        const paths=exported.querySelectorAll('.joint-link path.connection');
+        profile.exported=paths.length;
+        if(exported.querySelector('parsererror')||paths.length!==18)throw Error('exported diagram');
+        h.zoom(2);await paint();
+        profile.enlarged=netGeometry(canvas,hdlGraph);
+        if(profile.enlarged.checked!==36||profile.enlarged.off)throw Error('ports after zoom');
+        h.fitView();
+      }
+      dock.toggleGroupMax('hdl');await stable();
       h.show('wave');await stable();
       const wave=$('#hdl-pane-wave');
       const box=area(wave);

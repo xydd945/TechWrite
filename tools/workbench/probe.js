@@ -2252,6 +2252,57 @@
     ok(!await model.synthNow(false) && model._state().synced,'cached diagram skips synthesis');
     await checkpoint('HDL UI');
   }
+  // Compare the painted SVG endpoints to the physical circles selected
+  // by the ORIGINAL graph's {device, port} identities, after transforms.
+  function netGeometry(canvas,graph,labels=false) {
+    const portKey=(id,name)=>JSON.stringify([String(id),String(name)]);
+    const pins=new Map(Array.from(canvas.querySelectorAll('.joint-element .joint-port circle'),pin=>[
+      portKey(pin.closest('[model-id]').getAttribute('model-id'),pin.closest('[port]').getAttribute('port')),
+      pin.getBoundingClientRect()]));
+    const paths=new Map(Array.from(canvas.querySelectorAll('.joint-link:not(.labels)'),group=>[
+      group.getAttribute('model-id'),group.querySelector('path.connection')]));
+    const links=graph.getLinks();
+    const log={links:links.length,ports:pins.size,checked:0,off:0,maxPx:0};
+    for(const link of links){
+      const stroke=paths.get(String(link.id));
+      if(!stroke)continue;
+      for(const end of ['source','target']){
+        const pin=link.get(end),box=pins.get(portKey(pin.id,pin.port));
+        if(!box?.width)continue;
+        const p=stroke.getPointAtLength(end==='source'?0:stroke.getTotalLength()).matrixTransform(stroke.getScreenCTM());
+        const distance=Math.hypot(p.x-box.left-box.width/2,p.y-box.top-box.height/2);
+        log.checked++;
+        if(distance>1)log.off++;
+        log.maxPx=Math.max(log.maxPx,Math.ceil(distance*100)/100);
+      }
+    }
+    if(!labels)return log;
+    const names=Array.from(canvas.querySelectorAll('svg text')).filter(n=>n.getBoundingClientRect().width);
+    const title=names.find(n=>n.textContent.includes('capture_lane'));
+    log.compact=title?.querySelector('tspan')?.textContent.includes('WIDTH=16');
+    log.rawName=!!title?.getAttribute('aria-label')?.startsWith('$paramod');
+    log.px=Math.round(title?.getBoundingClientRect().width||0);
+    const fields=Array.from(canvas.querySelectorAll('.joint-element .valinput'));
+    log.inputs=fields.length;
+    log.inputOverflow=fields.filter(n=>{
+      const field=n.getBoundingClientRect(),parent=n.closest('.joint-element');
+      const body=parent.querySelector('rect.body,rect')?.getBoundingClientRect();
+      return !body?.width||!field.width||!field.height||field.left<body.left-1||field.top<body.top-1||
+        field.right>body.right+1||field.bottom>body.bottom+1;
+    }).length;
+    const bounds=names.map(n=>n.getBoundingClientRect());
+    log.overlap=0;log.labels=names.length;
+    for(let i=0;i<bounds.length;i++)for(let j=0;j<i;j++){
+      const a=bounds[i],b=bounds[j];
+      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
+          Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)log.overlap++;
+    }
+    const box=canvas.getBoundingClientRect();
+    const area=(canvas.querySelector('.joint-cells-layer')||canvas.querySelector('.joint-viewport')).getBoundingClientRect();
+    log.centerError=Math.round(Math.abs(area.y+area.height/2-box.y-box.height/2));
+    return log;
+  }
+
   async function hdllayout(){
     const model=SF.hdl,engine=SF.hdlLayout,route=engine.route;
     const info=out.hdl={checks:0,layouts:0,devices:0,links:0,vertices:0,reused:0};
@@ -2283,15 +2334,18 @@
       const graph=active.circuit._graph;
       const surface=active.paper.el;
       await wait(()=>surface.querySelectorAll('.joint-element').length>=graph.getElements().length&&
-        surface.querySelectorAll('.joint-link').length>=graph.getLinks().length,'all DOM views',12000);
+        surface.querySelectorAll('.joint-link:not(.labels)').length>=graph.getLinks().length,'all DOM views',12000);
       await paint();
       const points=[...surface.querySelectorAll('.joint-element .joint-port circle')].map(el=>{
         const group=el.closest('.joint-element'),m=el.getCTM(),inv=group.getCTM().inverse().multiply(m);
         return [group.getAttribute('model-id'),+inv.e.toFixed(2),+inv.f.toFixed(2)];
       });
-      const strokes=[...surface.querySelectorAll('.joint-link')].map(e=>e.querySelector('path[d]')?.getAttribute('d'));
+      const strokes=[...surface.querySelectorAll('.joint-link:not(.labels)')].map(e=>e.querySelector('path[d]')?.getAttribute('d'));
       ok(points.length>0&&strokes.every(Boolean),mode+' SVG routing');
       if(mode==='worker')info.ports=(info.ports||0)+points.length;
+      const geometry=netGeometry(surface,graph);
+      (info.geometry??=[]).push({mode,...geometry});
+      ok(geometry.checked===geometry.links*2 && !geometry.off,'all port circles '+mode);
       const devices=graph.getElements().map(c=>[c.id,c.position(),c.size()]);
       const links=graph.getLinks().map(c=>[c.get('source'),c.get('target'),c.vertices()]);
       ok(devices.length>0&&links.length>0,'valid design');
@@ -2448,7 +2502,7 @@
         const svg=host.querySelector('svg');
         if(!svg||old===svg||h._state().rendering||!svg.getBoundingClientRect().width)return false;
         info.devices=svg.querySelectorAll('.joint-element').length;
-        info.wires=svg.querySelectorAll('.joint-link').length;
+        info.wires=svg.querySelectorAll('.joint-link:not(.labels)').length;
         info.expected=[devices,connectors];
         return info.devices>=devices&&info.wires>=connectors;
       },'complete graph',5000);

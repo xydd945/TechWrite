@@ -95,6 +95,10 @@ for (const dir of fs.readdirSync(root).sort()) {
     summary.meter={running:data.guide?.active,paused:data.guide?.paused,
       outputs:data.guide?.voltages?.filter(item=>item[0]==='OutputElm').map(item=>item[1])};
   }
+  if(data.guide?.net) {
+    const {net,enlarged,fit,exported}=data.guide;
+    summary.netlist={net,enlarged,fit,exported};
+  }
   if (data.diffReview) summary.diffReview=data.diffReview;
   if (data.patchCycles) summary.patchCycles=data.patchCycles;
   if (data.alignment) summary.alignment=data.alignment;

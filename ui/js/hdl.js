@@ -2050,10 +2050,14 @@ window.SF.hdl = (function () {
     if (typeof measure!=='function' || measure.__dwMounted) return;
     function mounted() {
       var node=this.el;
-      if (!widthHost || !node || node.isConnected) return measure.apply(this,arguments);
+      const full=()=>{
+        const natural=measure.apply(this,arguments);
+        return SF.hdlDisplay?.width(this,natural)??natural;
+      };
+      if (!widthHost || !node || node.isConnected) return full();
       var parent=node.parentNode,after=node.nextSibling;
       widthHost.appendChild(node);
-      try {return measure.apply(this,arguments);}
+      try {return full();}
       finally {
         if (parent) parent.insertBefore(node,after);
         else node.remove();
@@ -2066,6 +2070,8 @@ window.SF.hdl = (function () {
     if (!dj || !dj.cells || styledDj === dj) return;
     styledDj = dj;
     var cells = dj.cells;
+    SF.hdlDisplay?.prepare(cells.Subcircuit?.prototype);
+    SF.hdlDisplay?.alignInputs(cells);
     Object.keys(cells).forEach(function (name) {
       var C = cells[name];
       measureBoxInDocument(C && C.prototype);
@@ -2133,7 +2139,13 @@ window.SF.hdl = (function () {
       W.prototype.initialize = function () {
         initWire.apply(this, arguments);
         if (this.has && this.has('netname') && typeof this.label === 'function') {
-          try { this.label(0, { attrs: { label: { fontSize: '9pt' } } }); } catch (e) {}
+          try {
+            this.label(0, {
+              position:{distance:0.5,offset:{x:0,y:-12}},
+              attrs:{label:{fontSize:'9pt',textAnchor:'middle',textVerticalAnchor:'middle',
+                fill:'#182e3c',stroke:'#fff',strokeWidth:2.5,paintOrder:'stroke'}}
+            });
+          } catch (e) { /* Preserve a label supplied by another engine. */ }
         }
       };
     }
@@ -2166,6 +2178,7 @@ window.SF.hdl = (function () {
       // is hidden. A detached element reports a zero-width bounding box.
       try {
         paper = circuit.displayOn(surface);
+        SF.hdlDisplay?.usePinAnchors(paper);
       } finally {
         if (widthHost) {widthHost.remove();widthHost=null;}
       }
@@ -2463,9 +2476,9 @@ window.SF.hdl = (function () {
     trace('fit', { host: [host.clientWidth, host.clientHeight], from: stackTop(3) });
     try {
       if (typeof paper.transformToFitContent === 'function') {
-        paper.transformToFitContent({ padding: 20, maxScale: 1.2 });
+        paper.transformToFitContent({padding:20,maxScale:1.2,verticalAlign:'middle',horizontalAlign:'middle'});
       } else if (typeof paper.scaleContentToFit === 'function') {
-        paper.scaleContentToFit({ padding: 20, useModelGeometry: true, maxScale: 1.2 });
+        paper.scaleContentToFit({padding:20,useModelGeometry:true,maxScale:1.2,verticalAlign:'middle',horizontalAlign:'middle'});
       } else if (typeof paper.fitToContent === 'function') {
         paper.fitToContent({ padding: 20, allowNewOrigin: 'any' });
       } else {
