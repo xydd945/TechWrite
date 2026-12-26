@@ -259,6 +259,9 @@ mod tests {
         assert_eq!(first.home, "/lab");
         let conn = conn_for(&state, &first.session_id).await.unwrap();
         assert!(conn.alive().await);
+        let finished = conn.exec_capture("fixture-exit-after-eof").await.unwrap();
+        assert_eq!(finished.stdout, "finished");
+        assert_eq!(finished.code, 17);
         assert_eq!(conn.x11.port.load(Ordering::Relaxed), 0);
         assert_eq!(lab.logins.load(Ordering::Relaxed), 1);
         let (mut channel, early) =

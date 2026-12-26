@@ -144,9 +144,17 @@ impl server::Handler for Peer {
     async fn exec_request(
         &mut self,
         id: ChannelId,
-        _: &[u8],
+        command: &[u8],
         s: &mut Session,
     ) -> Result<(), Self::Error> {
+        if command == b"fixture-exit-after-eof" {
+            s.channel_success(id)?;
+            s.data(id, b"finished".to_vec())?;
+            s.eof(id)?;
+            s.exit_status_request(id, 17)?;
+            s.close(id)?;
+            return Ok(());
+        }
         // This fixture has no workspace agent. Exercise single-login fallback.
         s.channel_failure(id)?;
         s.exit_status_request(id, 127)?;

@@ -20,7 +20,7 @@
 10. [内置 `git` 扩展命令表](#10-内置-git-扩展命令表)
 11. [`build/gulpfile.vscode.ts` 的 win32 任务与产物路径](#11-buildgulpfilevscodets-的-win32-任务与产物路径)
 12. [品牌化资源与 inno 字段](#12-品牌化资源与-inno-字段)
-13. [远端 `wym@192.168.125.131` 连通性](#13-远端-wym192168125131-连通性)
+13. [远端 `labuser@192.0.2.10` 连通性](#13-远端-wym192168125131-连通性)
 14. [远程扩展选型的许可与设置依据](#14-远程扩展选型的许可与设置依据)
 15. [TechWriter 侧基线：48 + 10 个模块](#15-techwriter-侧基线48--10-个模块)
 16. [`pnpm-workspace.yaml` 与 `build/npm/dirs.ts`](#16-pnpm-workspaceyaml-与-buildnpmdirs)
@@ -803,13 +803,13 @@ resources/win32/{c,cpp,go,python,java,typescript,…}.ico   （语言图标，�
 
 ---
 
-## 13. 远端 `wym@192.168.125.131` 连通性（规格 §11.4 R0）
+## 13. 远端 `labuser@192.0.2.10` 连通性（规格 §11.4 R0）
 
 ```powershell
-PS> $r = Test-NetConnection -ComputerName 192.168.125.131 -Port 22 -InformationLevel Detailed -WarningAction SilentlyContinue
+PS> $r = Test-NetConnection -ComputerName 192.0.2.10 -Port 22 -InformationLevel Detailed -WarningAction SilentlyContinue
 PS> "TcpTestSucceeded = $($r.TcpTestSucceeded)"; "RemoteAddress = $($r.RemoteAddress)"; "PingSucceeded = $($r.PingSucceeded)"
 TcpTestSucceeded = True
-RemoteAddress = 192.168.125.131
+RemoteAddress = 192.0.2.10
 PingSucceeded = False
 
 PS> & ssh -V
@@ -1311,7 +1311,7 @@ patchedDependencies: …
 | 每个结论落到具体文件路径或具体 API/贡献点名 | 全文；§5/§7.1 每行都有路径，§8 每行都有 API/贡献点名 | 覆盖 |
 | 远程唯一结论 + 理由 + 未覆盖能力清单（端口转发/X11/techwriter-server 协议） | §11.1、§11.2、§11.5 | 覆盖 |
 | 下游照抄的目录结构与文件清单 + `gulpfile.extensions.ts` 接入点 | §13.1、§13.2、§13.3（+本报告 §4） | 覆盖 |
-| 不得写入口令 | 全文只出现 `<password>` 占位 | 通过：`<password>` 命中 6 处（全部是占位符）；`192.168.125.131` 命中 19 处（仅测试机地址上下文）；`password=` / `passwd:` 赋值形态命中 **0** 处 |
+| 不得写入口令 | 全文只出现 `<password>` 占位 | 通过：`<password>` 命中 6 处（全部是占位符）；`192.0.2.10` 命中 19 处（仅测试机地址上下文）；`password=` / `passwd:` 赋值形态命中 **0** 处 |
 
 ### 17.1 未做/做不了的事（诚实交底）
 

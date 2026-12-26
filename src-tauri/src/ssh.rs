@@ -435,7 +435,10 @@ impl SshConn {
                     }
                     ChannelMsg::ExitStatus { exit_status } => code = exit_status as i32,
                     ChannelMsg::ExitSignal { .. } => code = -1,
-                    ChannelMsg::Eof | ChannelMsg::Close => break,
+                    // RFC 4254 sections 5.3 and 6.10: EOF ends output, not
+                    // the channel. OpenSSH may still send the command status.
+                    ChannelMsg::Eof => {}
+                    ChannelMsg::Close => break,
                     _ => {}
                 },
             }
@@ -1713,97 +1716,8 @@ mod tests {
         server_task.abort();
         x_task.abort();
     }
-
-    /// 真机 X11 端到端（默认忽略；缺环境变量时静默跳过）：
-    /// 连真实 sshd → 请求 X11 转发 → 在同一条会话通道 exec `xdpyinfo`。
-    /// 只有 x11 通道真的把 X11 协议桥接到本机 X Server（6000）时，xdpyinfo 才能输出 display 信息。
-    ///
-    /// 运行（本机需先启动内置 X Server）：
-    /// ```powershell
-    /// $env:DIGWRITER_X11_E2E_HOST="192.168.125.131"
-    /// $env:DIGWRITER_X11_E2E_USER="<user>"
-    /// $env:DIGWRITER_X11_E2E_PASS="<password>"
-    /// cargo test --bin dig-writer real_host_x11_forwarding_e2e -- --ignored --nocapture
-    /// ```
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "真机联调：需要 DIGWRITER_X11_E2E_* 环境变量，且本地 X Server 在 6000 监听"]
-    async fn real_host_x11_forwarding_e2e() {
-        let Ok(host) = std::env::var("DIGWRITER_X11_E2E_HOST") else {
-            return;
-        };
-        let user = std::env::var("DIGWRITER_X11_E2E_USER").expect("缺少 DIGWRITER_X11_E2E_USER");
-        let password =
-            std::env::var("DIGWRITER_X11_E2E_PASS").expect("缺少 DIGWRITER_X11_E2E_PASS");
-        let port = std::env::var("DIGWRITER_X11_E2E_PORT")
-            .ok()
-            .and_then(|value| value.trim().parse::<u16>().ok())
-            .unwrap_or(22);
-        assert!(
-            crate::xserver::port_listening(),
-            "本机 X Server 未在 127.0.0.1:6000 监听，先启动内置 X Server 再跑真机用例"
-        );
-
-        let handler = ClientHandler {
-            expected: None,
-            approved: Some(std::env::var("DIGWRITER_X11_E2E_FINGERPRINT").expect("设置测试主机指纹")),
-            seen: Arc::new(Mutex::new(None)),
-            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(X11_LOCAL_PORT),..Default::default()}),
-        };
-        let mut config = client::Config::default();
-        config.inactivity_timeout = Some(Duration::from_secs(60));
-        let mut handle = tokio::time::timeout(
-            Duration::from_secs(20),
-            client::connect(Arc::new(config), (host.as_str(), port), handler),
-        )
-        .await
-        .expect("连接真机超时")
-        .expect("连接真机失败");
-        let auth = handle
-            .authenticate_password(user.clone(), password)
-            .await
-            .expect("密码认证调用失败");
-        assert!(auth.success(), "认证失败：{user}@{host}");
-
-        let mut channel = handle
-            .channel_open_session()
-            .await
-            .expect("打开会话通道失败");
-        let info = request_x11_forward(&mut channel).await;
-        eprintln!("x11 状态：{} · {}", info.state, info.detail);
-        assert_eq!(info.state, "ok", "远端未接受 X11 转发：{}", info.detail);
-
-        channel
-            .exec(true, "xdpyinfo")
-            .await
-            .expect("启动远端 xdpyinfo 失败");
-        let mut stdout: Vec<u8> = Vec::new();
-        let mut exit = None;
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-        loop {
-            match tokio::time::timeout_at(deadline, channel.wait()).await {
-                Err(_) => panic!("等待远端 xdpyinfo 输出超时"),
-                Ok(None) => break,
-                Ok(Some(ChannelMsg::Data { data })) => stdout.extend_from_slice(&data),
-                Ok(Some(ChannelMsg::ExtendedData { data, ext: 1 })) => {
-                    stdout.extend_from_slice(&data)
-                }
-                Ok(Some(ChannelMsg::ExitStatus { exit_status })) => exit = Some(exit_status),
-                Ok(Some(ChannelMsg::Eof)) | Ok(Some(ChannelMsg::Close)) => break,
-                Ok(Some(_)) => {}
-            }
-        }
-        let text = String::from_utf8_lossy(&stdout);
-        eprintln!("xdpyinfo exit={exit:?}\n{text}");
-        assert!(
-            text.contains("name of display"),
-            "xdpyinfo 未成功连上本机 X Server（X11 转发链路未打通）：{text}"
-        );
-        assert!(
-            text.contains("version number"),
-            "xdpyinfo 输出不完整（可能只完成部分协议）：{text}"
-        );
-        let _ = handle
-            .disconnect(russh::Disconnect::ByApplication, "", "")
-            .await;
-    }
 }
+
+#[cfg(test)]
+#[path = "ssh_live.rs"]
+mod live;

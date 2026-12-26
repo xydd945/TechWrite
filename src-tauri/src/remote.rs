@@ -688,8 +688,15 @@ fn spawn_channel_io(
         let mut framer = LineFramer::default();
         let mut reason = "远端 server 通道已关闭，请重新连接".to_string();
         let mut stderr_bytes = 0usize;
+        let mut after_eof = None;
         loop {
-            match read_half.wait().await {
+            // Permit a final exit status after end of output. Keep a bounded
+            // shutdown if a peer sends EOF but never closes its channel.
+            let event = match after_eof {
+                None => read_half.wait().await,
+                Some(end) => tokio::time::timeout_at(end,read_half.wait()).await.unwrap_or(None),
+            };
+            match event {
                 None => break,
                 Some(russh::ChannelMsg::Data { data }) => match framer.push(&data) {
                     Ok(lines) => {
@@ -717,7 +724,10 @@ fn spawn_channel_io(
                 Some(russh::ChannelMsg::ExitStatus { exit_status }) => {
                     reason = format!("远端 server 已退出（code {exit_status}）");
                 }
-                Some(russh::ChannelMsg::Eof) | Some(russh::ChannelMsg::Close) => break,
+                Some(russh::ChannelMsg::Eof) => {
+                    after_eof.get_or_insert_with(||tokio::time::Instant::now()+Duration::from_secs(2));
+                }
+                Some(russh::ChannelMsg::Close) => break,
                 Some(_) => {}
             }
         }
