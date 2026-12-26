@@ -90,6 +90,7 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.pdfMove) summary.pdfMove=data.pdfMove;
   if (data.catalog) summary.catalog=data.catalog;
   if (data.figMixed) summary.figMixed=data.figMixed;
   if (data.scenario==='tablesbefore'||data.scenario==='tablesverify') summary.indexedFigures=data.lists;

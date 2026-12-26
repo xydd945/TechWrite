@@ -5274,6 +5274,160 @@
     if(cfg.scenario==='tablesverify'&&JSON.stringify(out.lists)!==JSON.stringify([['table',9,13],['timing',15,19],['mermaid',21,-1]]))
       throw Error('nested examples or table boundaries');
   }
+  async function labelMove(){
+    const b=SF.bench,api=SF.api,prompt=window.prompt,strict=cfg.scenario==='ownershiplabelscheck';
+    const info=out.pdfMove={},state=()=>SF.schematicOutline.stats();
+    const full=path=>cfg.root+'\\'+path.replaceAll('/','\\');
+    const original='board-a/Signal.pdf',moved='board-a/Pins.pdf',code='D1440_REVIEW_42';
+    const check=(val,why)=>{if(!val)throw Error(why);(out.passed??=[]).push(why);};
+    const move=async(path,name,dir=false)=>{
+      window.prompt=()=>name;
+      try{return await b.docs.renameWorkspaceEntry(full(path),dir);}
+      finally{window.prompt=prompt;}
+    };
+    const snapshot=async()=>{
+      const read=req=>new Promise((resolve,reject)=>{
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject(req.error);
+      });
+      const db=await read(indexedDB.open('digwriter-schematic-labels'));
+      try{
+        const tx=db.transaction(['pages','edits','docs']);
+        const [pages,edits,docs]=await Promise.all(['pages','edits','docs'].map(k=>read(tx.objectStore(k).count())));
+        return {pages,edits,docs};
+      } finally{db.close();}
+    };
+    const show=async path=>{
+      if(b.current.path!==full(path))await b.openFile(full(path));
+      await wait(()=>b.current.path===full(path)&&b.viewer?.getDocument()?.numPages===8,'show '+path);
+      await paint();SF.dock.openPanel('outline');await paint();
+      $('[data-sheet="labels"]').click();
+      await wait(()=>state().ready&&!state().settling,'label metadata');
+      await paint();
+    };
+    const scan=async()=>{
+      $('#sheet-scan').click();
+      await wait(()=>state().done===8&&!state().running&&!state().settling,'all eight sheets');
+    };
+    const search=async name=>{
+      const q=$('#sheet-search');
+      q.value='='+name;
+      q.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>state().matchCount===1 && $('.sheet-jump em')?.textContent===name,'query '+name);
+    };
+    await show(original);await scan();await search('D1440');
+    $('.sheet-row .sheet-icon').click();$('#sheet-name').value=code;$('#sheet-edit').requestSubmit();
+    await wait(()=>state().edited===1,'commit original correction');
+    await search(code);
+    info.original=await snapshot();
+    const firstSignature=await api.docSignature(full(original));
+    check(info.original.edits===1 && info.original.pages===8,'precondition');
+    if(strict) {
+      // Exercise a schema-v1 entry created before the storage-key field,
+      // plus a conflicting review at the intended destination.
+      const storage=SF.schematicStore,db=await storage.open();
+      let reserved,other;
+      try{
+        const tx=db.transaction(['edits','docs']);
+        const [list,ids]=await Promise.all([storage.request(tx.objectStore('docs').getAll()),
+          storage.request(tx.objectStore('edits').getAllKeys())]);
+        const doc=list[0],first=ids[0];
+        delete doc.pageKey;
+        reserved=[storage.remap(first[0],full(original),full('board-a/Locked.pdf'),false).key,first[1],first[2]];
+        other={page:first[1],slot:first[2],text:'OTHER_NOTE',kind:'ref',key:'OTHER_NOTE',hide:false};
+        await storage.write(db,['docs','edits'],s=>{
+          s('docs').put(doc);
+          s('edits').add(other,reserved);
+        });
+        check(!await move(original,'Locked.pdf'),'conflicting correction refused');
+        await show(original);
+        check(state().done===8&&state().edited===1,'legacy catalog remains readable');
+        const saved=await storage.request(db.transaction('edits').objectStore('edits').get(reserved));
+        check(saved?.text===other.text && (await snapshot()).edits===2,'destination edit left intact');
+        await storage.write(db,['edits'],s=>s('edits').delete(reserved));
+      }finally{db.close();}
+      await search(code);
+      $('.sheet-row .sheet-icon').click();
+      $('#sheet-name').value='DRAFT_INPUT';
+      check(!await move(original,'Hold.pdf'),'unsaved correction remains attached');
+      check(!$('#sheet-edit').hidden && $('#sheet-name').value==='DRAFT_INPUT' && b.current.path===full(original),'draft still visible');
+      $('#sheet-dismiss').click();
+      check(!await move(original,'Reserved.pdf'),'destination exists');
+      await show(original);
+      check(state().edited===1 && state().done===8,'old pages available after failure');
+      info.failed=await snapshot();
+      check(JSON.stringify(info.failed)===JSON.stringify(info.original),'reserved edits rolled back');
+    }
+    await time('move.drawing',()=>move(original,'Pins.pdf'));
+    check(b.current.path===full(moved),'active document follows drawing');
+    await show(moved);
+    info.after={done:state().done,edited:state().edited,...await snapshot()};
+    if(!strict){
+      if(!state().done)await scan();
+      info.afterRescan=state().edited;
+      return;
+    }
+    check(info.after.done===8&&info.after.edited===1,'drawing retains correction and cache');
+    check(info.after.pages===8&&info.after.edits===1&&info.after.docs===1,'no duplicate cache or stale patch');
+    await search(code);
+    check(await move('board-a/Reserved.pdf','Signal.pdf'),'reuse old file name');
+    check(await api.docSignature(full(original))===firstSignature,'same bytes and modification time');
+    await show(original);
+    check(!state().done&&!state().edited,'separate cache namespace for reused path');
+    await scan();await search('D1440');
+    check(!state().edited,'fresh scan remains separate');
+    await show(moved);await search(code);
+    await time('move.directory',()=>move('board-a','board-z',true));
+    check(b.current.path===full('board-z/Pins.pdf'),'active document follows directory');
+    await show('board-z/Pins.pdf');
+    info.directory={done:state().done,edited:state().edited,...await snapshot()};
+    check(state().done===8&&state().edited===1,'directory retains cache and patch');
+    check(info.directory.pages===16 && info.directory.edits===1 && info.directory.docs===2,'directory cache still single copy');
+    await search(code);
+    const hit=await SF.workspaceSearch.search(code,{mode:'symbol',filter:'label'});
+    check(hit.total===1 && hit.files[0].matches[0].page===8 && /Pins\.pdf$/i.test(hit.files[0].path),'workspace index follows renamed file');
+    await show('board-z/Signal.pdf');
+    check(state().done===8 && !state().edited,'other moved document intact');
+    await show('board-z/Pins.pdf');
+    $('#sheet-clear').click();
+    await wait(()=>state().ready&&!state().done,'cache cleared');
+    check((await snapshot()).edits===1,'clear retained manual correction');
+    await scan();await search(code);
+    check(state().edited===1,'correction restored after fresh scan');
+    await show('board-z/Signal.pdf');
+    check(state().done===8 && !state().edited,'clear isolated from sibling');
+    // Only the correction journal survives clearing the page cache.
+    await show('board-z/Pins.pdf');
+    $('#sheet-clear').click();
+    await wait(()=>state().ready&&!state().done,'second cache clear');
+    await move('board-z/Pins.pdf','Retained.pdf');
+    await show('board-z/Retained.pdf');
+    check(!state().done,'no synthetic pages');
+    await scan();await search(code);
+    check(state().edited===1,'uncached correction retained');
+    // Continue a real partial scan under a different name.
+    await open('Routing.pdf');
+    await wait(()=>b.viewer?.getDocument()?.numPages===128,'128-page surface');
+    $('[data-sheet="labels"]').click();
+    await wait(()=>state().ready&&state().count===128,'large labels ready');
+    $('#sheet-scan').click();
+    await wait(()=>state().done>=4,'large labels start');
+    $('#sheet-scan').click();
+    await wait(()=>!state().running&&!state().settling,'large labels pause');
+    const before=state().done;
+    check(before>=4&&before<128,'partial page count');
+    const count=(await snapshot()).pages;
+    await time('move.partial',()=>move('Routing.pdf','Routes.pdf'));
+    await wait(()=>b.current.path===full('Routes.pdf')&&b.viewer?.getDocument()?.numPages===128,'renamed surface');
+    $('[data-sheet="labels"]').click();
+    await wait(()=>state().ready&&state().count===128,'renamed large labels');
+    info.partial={before,after:state().done,pagesBefore:count,pagesAfter:(await snapshot()).pages};
+    check(state().done===before&&info.partial.pagesAfter===count,'partial scan reused in place');
+    $('#sheet-scan').click();
+    await wait(()=>state().done===128&&!state().running,'completed remainder',40000);
+    check(state().total===153600,'all labels after resume');
+
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5416,6 +5570,7 @@
       case 'catalogcheck': case 'catalog': return catalog();
       case 'figverify': case 'figproof': return catalogMixed();
       case 'tablesverify': case 'tablesbefore': return tableScan();
+      case 'ownershiplabelscheck': case 'ownershiplabels': return labelMove();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

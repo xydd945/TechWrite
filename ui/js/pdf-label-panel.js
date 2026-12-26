@@ -298,5 +298,18 @@ SF.schematicOutline=(function() {
   el('dismiss').onclick=()=>{edit=null;el('edit').hidden=true;};
   results.addEventListener('scroll',schedule,{passive:true});
   if(typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{if(session) {layout();schedule();}}).observe(results);
-  return {setContext,select,stats:()=>({...lastStatus,length,matchCount})};
+  function suspendForMove(){
+    if(!session)return null;
+    if(edit)throw Error('请先保存或取消正在编辑的电路标签');
+    const owner=doc,running=lastStatus?.running,useOcr=el('ocr').checked;
+    stop();
+    // A failed rename leaves the original viewer attached. Reopen its
+    // index and continue work only if the user was still scanning.
+    return ()=>{
+      if(doc!==owner || session)return;
+      start();
+      if(running && session)session.scan(useOcr).catch(handle);
+    };
+  }
+  return {setContext,select,suspendForMove,stats:()=>({...lastStatus,length,matchCount})};
 })();

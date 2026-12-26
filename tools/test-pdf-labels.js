@@ -64,3 +64,24 @@ for(const mode of ['page','name','cross']) {
   for(let i=0;i<length;i++) assert.deepEqual(idx.window(i,3),all.slice(i,i+3));
 }
 console.log('PASS schematic detection, orientation, grouping, corrections, resume and virtual boundaries');
+
+const store=require('../ui/js/pdf-label-store.js');
+const documentKey=path=>JSON.stringify([4,path,['312899','6543','a2'],128]);
+const from='C:\\设计\\A.1',to='C:\\设计\\A[2]';
+const old=documentKey(from+'\\Sub\\Signal.pdf'),fresh=documentKey(to+'\\Sub\\Signal.pdf');
+const moved=store.remap(old,from,to,true);
+assert.equal(moved.key,fresh);
+assert.equal(moved.path,to+'\\Sub\\Signal.pdf');
+assert.equal(store.remap(old,from,to,false),null);
+assert.equal(store.remap(old.replace('A.1','A.11'),from,to,true),null);
+assert.equal(store.remap('not JSON',from,to,true),null);
+assert.equal(store.remap(documentKey('C:\\X\\A.pdf'),'c:/x/a.pdf','C:\\X\\B.pdf',false).key,documentKey('C:\\X\\B.pdf'));
+assert.equal(store.pageKey([{key:old}],old),old);
+const catalog=[{key:fresh,pageKey:old}];
+assert.equal(store.pageKey(catalog,fresh),old);
+const copy=store.pageKey(catalog,old);
+assert.notEqual(copy,old);
+catalog.push({key:'other',pageKey:copy});
+assert.notEqual(store.pageKey(catalog,old),copy);
+assert.equal(store.pageKey(catalog,fresh),old);
+console.log('Label storage keeps legacy keys, path boundaries and independent copies OK');

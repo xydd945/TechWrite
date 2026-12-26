@@ -68,6 +68,11 @@ if ($Case -like 'ownership*') {
     Copy-Item -LiteralPath "$root\src-tauri\icons\icon.png" -Destination "$assets\image-113.png"
   }
 }
+if ($Case -like 'ownershiplabels*') {
+  foreach ($name in @('Signal.pdf','Reserved.pdf')) {
+    Copy-Item -LiteralPath "$workspace\Atlas.pdf" -Destination "$workspace\board-a\$name"
+  }
+}
 if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
   $sheet = Join-Path $work 'Backplane.pdf'
   if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }

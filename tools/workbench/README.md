@@ -319,3 +319,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 ### 图表面板
 
 `catalog` 生成 4,800 张带独立题注的表格，测量源码打开、图表面板展开、筛选、滚动和末行跳转。新版 `catalogcheck` 在原测量完成后检查挂载量、键盘焦点、18 px 字号、检索和实际源码偏移。另用 `figproof` / `figverify` 核对图表编号、标签、题注位置和切到其他文件后的清理。用 `tablesbefore` / `tablesverify` 检查 CRLF、嵌套围栏、无外边线的表格，以及 4,000 行带竖线的普通总线清单。
+
+### PDF 文件与文件夹改名
+
+`ownershiplabels` 复现改名后找不到本机校对的情况。新构建使用 `ownershiplabelscheck`，在两个内容与时间相同的测试副本之间检查隔离，构造一个旧版索引项、一个目标校对冲突和一个目标文件冲突。逐项核对新文件、父目录、旧路径复用、工程搜索、清除与重扫。最后对 128 页样本中途暂停、改名、恢复。只操作带有目录标记的演示工作区及其独立用户数据。

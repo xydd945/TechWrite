@@ -1,7 +1,7 @@
 /* Isolated matching keeps PDF extraction, UTF-8 decoding, regex execution
    and the text cache out of the WebView's event loop. No network services. */
 'use strict';
-importScripts('workspace-batch.js','workspace-index.js','pdf-labels.js');
+importScripts('workspace-batch.js','workspace-index.js','pdf-labels.js','pdf-label-store.js');
 const {Engine,makeBlock}=WorkspaceIndex;
 const nextTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 const abort=()=>Object.assign(Error('已取消检索'),{name:'AbortError'});
@@ -46,31 +46,25 @@ async function stream(file,consume,ctx) {
     }
   } finally {await reader.cancel().catch(()=>{});}
 }
-function request(q) {
-  return new Promise((resolve,reject)=>{
-    q.onsuccess=()=>resolve(q.result);
-    q.onerror=()=>reject(q.error);
-  });
-}
+const {request,range}=SF.schematicStore;
 async function corrections(file,doc) {
   let db;
   try {
-    const name='digwriter-schematic-labels';
-    if(indexedDB.databases && !(await indexedDB.databases()).some(row=>row.name===name)) return null;
-    const open=indexedDB.open(name);
-    open.onupgradeneeded=e=>e.target.transaction.abort();
-    db=await request(open);
+    db=await SF.schematicStore.open(true);
+    if(!db)return null;
     const key=JSON.stringify([SF.pdfLabels.version,file.path,[String(file.signature),doc.byteLength,doc.cacheTag],doc.numPages]);
+    const saved=await request(db.transaction('docs').objectStore('docs').get(key));
+    if(!saved){db.close();return null;}
+    const storage=SF.schematicStore.pagesFor(saved);
     const tx=db.transaction(['pages','edits']);
-    const range=IDBKeyRange.bound([key],[key,[]]);
-    const [keys,patches]=await Promise.all([request(tx.objectStore('pages').getAllKeys(range)),
-      request(tx.objectStore('edits').getAll(range))]);
+    const [keys,patches]=await Promise.all([request(tx.objectStore('pages').getAllKeys(range(storage))),
+      request(tx.objectStore('edits').getAll(range(key)))]);
     const changes=new Map(),pages=new Set(keys.map(k=>k[1]));
     for(const patch of patches) {
       if(!changes.has(patch.page)) changes.set(patch.page,new Map());
       changes.get(patch.page).set(patch.slot,patch);
     }
-    return {db,key,pages,changes};
+    return {db,key:storage,pages,changes};
   } catch {db?.close();return null;}
 }
 async function pdf(file,consume,ctx) {

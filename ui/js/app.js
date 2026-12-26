@@ -14602,7 +14602,7 @@
     const next=path.slice(0,path.length-SF.basename(path).length)+name;
     const surface=document.getElementById('dock-root') || document.getElementById('workspace');
     const initial=surface?.inert;
-    let drafts,editor,newPath,reopen;
+    let drafts,editor,newPath,reopen,labelMove,resumeLabels,notice='';
     workspaceChanging=true;
     ++tabScopeSeq;
     ++openProgressSeq;
@@ -14618,8 +14618,19 @@
         if (!editor) throw Error('请等编辑器载入和保存完成后再试');
       }
       drafts=await SF.localDrafts?.prepareMove?.(path,next,isDir);
+      if (isDir || /\.pdf$/i.test(path) || /\.pdf$/i.test(name)) {
+        if (affected && owner.kind==='pdf') resumeLabels=SF.schematicOutline?.suspendForMove?.();
+        labelMove=await SF.schematicStore.prepareMove(path,next,isDir);
+      }
       if (current!==owner || owner.path!==old || (affected && dirty)) throw Error('文档已变化，请保存后重试');
       newPath=await api.renamePath(path,name,true);
+      // The viewer can reopen in retargetTabPaths. Commit its lookup key
+      // before it can start a new scan or search under the new filename.
+      if (labelMove) {
+        try {await labelMove(true);}
+        catch (_) {notice='。校对已预留，索引迁移未完成，可能需要重新识别';}
+        labelMove=null;
+      }
       if (editor) { editor(newPath+old.slice(path.length));editor=null; }
       workspaceChanging=false;
       reopen=retargetTabPaths(path,newPath,isDir);
@@ -14628,6 +14639,8 @@
       return false;
     } finally {
       if (editor)editor();
+      if (labelMove) try {await labelMove(false);} catch(_){SF.toast('校对副本清理失败，原始记录仍在');}
+      if (resumeLabels && !newPath) resumeLabels();
       if (drafts) try {await drafts(!!newPath);} catch(_){SF.toast('未能清理旧草稿，已保留恢复副本');}
       workspaceChanging=false;
       if(surface)surface.inert=initial;
@@ -14636,7 +14649,7 @@
       if (reopen) await showTab(reopen);
       await workspace.refresh();
       workspace.reveal(newPath);
-      SF.toast('已重命名为 '+SF.basename(newPath));
+      SF.toast('已重命名为 '+SF.basename(newPath)+notice);
     } catch(error) {SF.toast('文件已改名，请刷新工作区。'+String(error.message||error));}
     return true;
   }

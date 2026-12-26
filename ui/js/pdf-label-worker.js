@@ -1,39 +1,16 @@
 /* Dedicated indexing lane. A successful page transaction is a resume point.
    Edits are separate so evicting a cached drawing never erases corrections. */
 'use strict';
-importScripts('pdf-labels.js','pdf-label-index.js');
+importScripts('pdf-labels.js','pdf-label-index.js','pdf-label-store.js');
 const index=new SF.LabelIndex();
-let db=null,key='',path='',count=0;
+let db=null,key='',pageKey='',path='',count=0;
 const edits=new Map(),transient=new Map();
-const range=k=>IDBKeyRange.bound([k],[k,[]]);
+const {range,request,pagesFor,write}=SF.schematicStore;
 const cacheBytes=256*1024*1024;
 let estimated=0,warning='';
-const request=req=>new Promise((resolve,reject)=>{
-  req.onsuccess=()=>resolve(req.result);
-  req.onerror=()=>reject(req.error);
-});
-function transaction(stores,write) {
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction(stores,'readwrite');
-    tx.oncomplete=()=>resolve();
-    tx.onabort=()=>reject(tx.error||Error('本地索引写入中断'));
-    try {write(name=>tx.objectStore(name));} catch(error) {tx.abort();reject(error);}
-  });
-}
+const transaction=(stores,queue)=>write(db,stores,queue);
 function get(store,key) {
   return request(db.transaction(store).objectStore(store).get(key));
-}
-async function openDatabase() {
-  const task=indexedDB.open('digwriter-schematic-labels',1);
-  task.onupgradeneeded=()=>{
-    const db=task.result;
-    db.createObjectStore('docs',{keyPath:'key'});
-    db.createObjectStore('pages');
-    db.createObjectStore('edits');
-  };
-  const result=await request(task);
-  result.onversionchange=()=>result.close();
-  return result;
 }
 function stats() {return {...index.progress(),warning};}
 function change(record) {
@@ -46,18 +23,18 @@ async function evict(docs) {
   for(const doc of docs.sort((a,b)=>b.at-a.at)) {
     if(doc.key===key) continue;
     // The active document is exempt, even when it alone exceeds the target.
-    if(doc.path===path || bytes+doc.bytes>cacheBytes) stale.push(doc.key);
+    if(doc.path===path || bytes+doc.bytes>cacheBytes) stale.push(doc);
     else bytes+=doc.bytes;
   }
   if(stale.length) await transaction(['docs','pages'],s=>{
-    for(const id of stale) {
-      s('pages').delete(range(id));
-      s('docs').delete(id);
+    for(const doc of stale) {
+      s('pages').delete(range(pagesFor(doc)));
+      s('docs').delete(doc.key);
     }
   });
 }
 function catalog() {
-  return {key,path,at:Date.now(),bytes:estimated,count,version:SF.pdfLabels.version};
+  return {key,pageKey,path,at:Date.now(),bytes:estimated,count,version:SF.pdfLabels.version};
 }
 async function init(data) {
   ({path,count}=data);
@@ -67,10 +44,12 @@ async function init(data) {
     return stats();
   }
   try {
-    db=await openDatabase();
-    const tx=db.transaction(['docs','pages','edits']);
-    const [docs,keys,patches]=await Promise.all([request(tx.objectStore('docs').getAll()),
-      request(tx.objectStore('pages').getAllKeys(range(key))),request(tx.objectStore('edits').getAll(range(key)))]);
+    db=await SF.schematicStore.open();
+    const tx=db.transaction(['docs','edits']);
+    const [docs,patches]=await Promise.all([request(tx.objectStore('docs').getAll()),
+      request(tx.objectStore('edits').getAll(range(key)))]);
+    pageKey=SF.schematicStore.pageKey(docs,key);
+    const keys=await request(db.transaction('pages').objectStore('pages').getAllKeys(range(pageKey)));
     for(const patch of patches) change(patch);
     for(let i=0;i<keys.length;i+=8) {
       const group=keys.slice(i,i+8);
@@ -95,7 +74,7 @@ async function save(record) {
   if(db) {
     try {
       await transaction(['pages','docs'],s=>{
-        s('pages').put(record,[key,page]);
+        s('pages').put(record,[pageKey,page]);
         s('docs').put(catalog());
       });
       transient.delete(page);
@@ -108,7 +87,7 @@ async function save(record) {
   return stats();
 }
 async function recordFor(row) {
-  const record=transient.get(row.page)||(db && await get('pages',[key,row.page]));
+  const record=transient.get(row.page)||(db && await get('pages',[pageKey,row.page]));
   const label=record?.labels[row.slot];
   if(!label) throw Error('标签已失效，请重新识别该页');
   return record;
@@ -140,7 +119,7 @@ async function processTask(op,data) {
   }
   if(op==='clear') {
     if(db) await transaction(['pages','docs'],s=>{
-      s('pages').delete(range(key));
+      s('pages').delete(range(pageKey));
       s('docs').delete(key);
     });
     transient.clear();
