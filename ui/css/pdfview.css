@@ -399,6 +399,14 @@ body.kind-pdf #viewer-pane .viewer-bar {
   animation: pdfv-jump-pulse 1.6s ease-in-out infinite;
 }
 
+.pdf-viewer .pdfv-jump-frame[data-target="label"] {
+  border: 1.5px solid #ff970c;
+  border-radius: 3px;
+  background: rgba(255, 169, 24, .14);
+  box-shadow: 0 0 0 1px rgba(83, 46, 0, .32), 0 0 5px rgba(255, 159, 26, .40);
+  animation: none;
+}
+
 @keyframes pdfv-jump-pulse {
   0%,
   100% {

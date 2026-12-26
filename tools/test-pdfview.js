@@ -164,6 +164,7 @@ function harness(options) {
     }
   };
   win.SF.pdfMuPdf = engine;
+  win.eval(fs.readFileSync(path.join(root, 'ui/js/pdf-labels.js'), 'utf8'));
   win.eval(fs.readFileSync(VIEW_JS, 'utf8'));
 
   const inst = win.SF.pdf.create(win.document.getElementById('host'), {
@@ -1260,8 +1261,8 @@ check('混合尺寸 PDF：未渲染目标页即跳转仍按真实尺寸居中，
   h.inst.destroy();
 });
 
-/* ---- 20. 大尺寸原理图：贴边元件书签按位号文本居中 ---- */
-check('原理图元件书签：贴边 FitR 用位号文本中心放大居中并框选，非贴边仍按矩形', async function () {
+/* ---- 20. 大尺寸原理图的书签视窗与位号几何 ---- */
+check('原理图元件书签按位号定位，页中和贴边均只框选文字', async function () {
   const PAGE2_W = 842;
   const PAGE2_H = 595;
   const c1 = { str: 'C1', hasEOL: false, fontSize: 3.3531, left: 332.7487, top: 54.9339, width: 3.8323, height: 3.3531 };
@@ -1304,32 +1305,34 @@ check('原理图元件书签：贴边 FitR 用位号文本中心放大居中并�
 
   const c1Frame = h.doc.querySelector('.pdfv-jump-frame');
   assert.ok(c1Frame, '贴边元件书签应显示位号高亮框');
-  /* 高亮框对过小的目标有 4pt 最小矩形兜底（见 jumpTargetOffsetRect），这里 C1 宽高都略小于 4pt */
-  assert.ok(Math.abs(parseFloat(c1Frame.style.width) - Math.round(Math.max(4, c1.width) * focusScale + 20)) <= 1,
-    '高亮框应贴住位号文本宽度，实际 ' + c1Frame.style.width);
-  assert.ok(Math.abs(parseFloat(c1Frame.style.height) - Math.round(Math.max(4, c1.height) * focusScale + 16)) <= 1,
-    '高亮框应贴住位号文本高度，实际 ' + c1Frame.style.height);
-  assert.ok(Math.abs(parseFloat(c1Frame.style.left) - Math.round(c1.left * focusScale - 10)) <= 1,
-    '高亮框左边应贴住位号文本，实际 ' + c1Frame.style.left);
-  assert.ok(Math.abs(parseFloat(c1Frame.style.top) - Math.round(pageTop2 + c1.top * focusScale - 8)) <= 2,
-    '高亮框上边应贴住位号文本，实际 ' + c1Frame.style.top);
+  function tight(frame, item, scale, title) {
+    assert.equal(frame.dataset.target,'label');
+    const actual=['left','top','width','height'].map(k=>parseFloat(frame.style[k]));
+    const want=[item.left*scale-3,pageTop2+item.top*scale-3,item.width*scale+6,item.height*scale+6];
+    actual.forEach((v,i)=>assert.ok(Math.abs(v-want[i])<=1.5,title+' 文字框错位 '+actual+' vs '+want));
+  }
+  tight(c1Frame,c1,focusScale,'C1');
 
-  /* 非贴边元件书签（U2 的 FitR 视窗完整，元件在视窗左上角）保持矩形中心，不被位号文本改写 */
-  const u2Dest = [{ num: 1 + 1, gen: 0 }, { name: 'FitR', left: 120, top: PAGE2_H - 71, width: 529, height: 422 }];
+  const u2Dest = [{ num: 2, gen: 0 }, { name: 'FitR', left: 120, top: PAGE2_H - 71, width: 529, height: 422 }];
   assert.strictEqual(await h.inst.goToDestination(u2Dest, { title: 'U2' }), true);
   await h.settle();
-  const rectCx = 120 + 529 / 2;
-  const rectCy = 71 + 422 / 2;
-  const u2LandedX = rectCx * focusScale - h.scroller.scrollLeft;
-  const u2LandedY = pageTop2 + rectCy * focusScale - h.scroller.scrollTop;
-  assert.ok(Math.abs(u2LandedX - CLIENT_W / 2) <= 2,
-    '非贴边 FitR 应按矩形中心水平居中，偏移 ' + (u2LandedX - CLIENT_W / 2).toFixed(1) + 'px');
-  assert.ok(Math.abs(u2LandedY - CLIENT_H / 2) <= 2,
-    '非贴边 FitR 应按矩形中心垂直居中，偏移 ' + (u2LandedY - CLIENT_H / 2).toFixed(1) + 'px');
-  const u2Frame = h.doc.querySelector('.pdfv-jump-frame');
-  assert.ok(u2Frame, '非贴边 FitR 应显示矩形高亮框');
-  assert.ok(Math.abs(parseFloat(u2Frame.style.width) - Math.round(529 * focusScale + 20)) <= 2,
-    '非贴边 FitR 高亮框应覆盖整个视窗矩形，实际 ' + u2Frame.style.width);
+  const u2LandedX = (u2.left+u2.width/2) * focusScale - h.scroller.scrollLeft;
+  const u2LandedY = pageTop2 + (u2.top+u2.height/2) * focusScale - h.scroller.scrollTop;
+  assert.ok(Math.abs(u2LandedX-CLIENT_W/2)<=2 && Math.abs(u2LandedY-CLIENT_H/2)<=2,'页中书签应按位号中心居中');
+  tight(h.doc.querySelector('.pdfv-jump-frame'),u2,focusScale,'U2');
+
+  const positional=[{num:2,gen:0},{name:'FitR'},120,102,649,524];
+  assert.ok(await h.inst.goToDestination(positional,{title:'U2'}));
+  await h.settle();
+  tight(h.doc.querySelector('.pdfv-jump-frame'),u2,focusScale,'位置数组 U2');
+
+  assert.ok(await h.inst.goToDestination(u2Dest,{title:'U20'}));
+  await h.settle();
+  assert.equal(h.doc.querySelector('.pdfv-jump-frame'),null,'没有准确匹配时不要框住整个视窗');
+  const elsewhere=[{num:2,gen:0},{name:'FitR',left:441,top:440,width:203,height:205}];
+  assert.ok(await h.inst.goToDestination(elsewhere,{title:'U2'}));
+  await h.settle();
+  assert.equal(h.doc.querySelector('.pdfv-jump-frame'),null,'相同位号在目标区外不应误选');
 
   /* 长标题即使贴边也不当作元件位号，仍按矩形中心定位 */
   await h.inst.goToDestination(c1Dest, { title: 'Introduction' });

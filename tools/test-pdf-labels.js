@@ -85,3 +85,25 @@ catalog.push({key:'other',pageKey:copy});
 assert.notEqual(store.pageKey(catalog,old),copy);
 assert.equal(store.pageKey(catalog,fresh),old);
 console.log('Label storage keeps legacy keys, path boundaries and independent copies OK');
+
+const {targetIndex,targetKey}=require('../ui/js/pdf-labels.js');
+for (const [title,key] of [['U2','U2'],['Ｕ２','U2'],['R 1045','R1045'],['U10B - FPGA','U10B'],
+  ['Designator: C1','C1'],['ADC_CLK','ADC_CLK'],['元件说明',''],['Introduction','']])
+  assert.equal(targetKey(title),key,title);
+const anchors=targetIndex();
+anchors.add(row('WW  U2',10,12,46,9),
+  [10,12,24,21, 24,12,38,21, 38,12,42,21, 42,12,46,21, 46,13,52,20, 52,13,56,20]);
+anchors.add(row('U20',39,30,14,7));
+anchors.add(row('GND',10,44,18,8));
+anchors.add(row('GND',90,42,18,8));
+anchors.add(row('R 1045',70,16,25,7));
+const rect={left:7,top:10,width:90,height:30};
+assert.deepEqual(anchors.locate({key:'U2',rect}),{left:46,top:13,width:10,height:7});
+assert.equal(anchors.locate({key:'U',rect}),null);
+assert.equal(anchors.locate({key:'GND',rect}),null,'do not choose a net outside the viewport');
+assert.equal(anchors.locate({key:'GND'}),null,'ambiguous page-only target');
+assert.equal(anchors.locate({key:'GND',point:{x:83,y:41}}).left,90);
+assert.equal(anchors.locate({key:'R1045',rect}).left,70);
+assert.equal(anchors.locate({source:{left:46,top:11,width:14,height:11}}),'U2');
+assert.equal(anchors.locate({source:{left:0,top:0,width:200,height:100}}),'');
+console.log('Label matches use glyph boxes, viewport and complete tokens OK');

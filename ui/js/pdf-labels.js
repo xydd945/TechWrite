@@ -130,5 +130,94 @@
     labels.sort((a,b)=>a.y-b.y || a.x-b.x || a.key.localeCompare(b.key));
     return {page,width,height,labels,source,letters};
   }
-  return {version,kinds,plain,classify,detectPage};
+  // A PDF bookmark describes a viewport. A label describes a text run.
+  // Match the complete electrical token, never a prefix (U2 must not hit U20).
+  function targetKey(title) {
+    const raw=String(title||'').normalize('NFKC').trim()
+      .replace(/^(?:designator|component|net|信号|位号|网络|器件)\s*[:：]\s*/i,'')
+      .split(/\s+(?:[-–—:|]|\()|[:：]\s+/u,1)[0];
+    const token=plain(raw).replace(/^([A-Z]{1,5})\s+(\d+[A-Z]?)$/,'$1$2')
+      .replace(/^[~!/]+|[.,:]+$/g,'');
+    if(token.length>160) return '';
+    if(classify(token) || /^[A-Z]{1,16}\d{1,12}[A-Z]{0,3}$/.test(token) ||
+       (token===raw && /^[A-Z][A-Z0-9_+./-]{1,}$/.test(token))) return token;
+    const part=token.split(/\s+/,1)[0];
+    return classify(part)==='ref'?part:'';
+  }
+
+  // Constructed lazily inside the MuPDF worker, with the same lifetime as the
+  // page. Keep only token boxes. Glyph geometry is discarded after each line.
+  function targetIndex() {
+    const tokens=new Map();
+    function add(item,quads) {
+      if(!item?.str || !(item.width>0 && item.height>0)) return;
+      const raw=item.str.normalize('NFKC').replace(/[−–—]/g,'-');
+      const compact=/^[A-Za-z]{1,5}\s+\d+[A-Za-z]?$/.test(raw) && targetKey(raw);
+      if(compact) {
+        const rect={left:item.left,top:item.top,width:item.width,height:item.height};
+        if(!tokens.has(compact)) tokens.set(compact,[]);
+        tokens.get(compact).push({rect,hintX:rect.left+rect.width/2,hintY:rect.top+rect.height/2});
+      }
+      const re=/[^\s,;(){}<>"'|=]+/gu;
+      let match;
+      while((match=re.exec(raw))) {
+        const text=match[0].replace(/^[~!/]+|[.,:]+$/g,'');
+        if(!text || text.length>160) continue;
+        const key=plain(text);
+        if(!/[A-Z]/.test(key)) continue;
+        const start=match.index+match[0].indexOf(text),end=start+text.length;
+        const [x,y,w,h]=area(item,start,end,raw.length);
+        // Keep the original proportional center solely to identify requests
+        // from existing v1 caches, including several identical nets per line.
+        const entry={hintX:x+w/2,hintY:y+h/2};
+        let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+        if(quads && quads.length===raw.length*4) {
+          for(let i=start*4;i<end*4;i+=4) {
+            left=Math.min(left,quads[i]);
+            top=Math.min(top,quads[i+1]);
+            right=Math.max(right,quads[i+2]);
+            bottom=Math.max(bottom,quads[i+3]);
+          }
+        }
+        entry.rect=right>left && bottom>top && Number.isFinite(left+top+right+bottom) ?
+          {left,top,width:right-left,height:bottom-top} : {left:x,top:y,width:w,height:h};
+        if(!tokens.has(key)) tokens.set(key,[]);
+        tokens.get(key).push(entry);
+      }
+    }
+    function sourceKey(box) {
+      let found='', best=Infinity;
+      const cx=box.left+box.width/2,cy=box.top+box.height/2;
+      for(const [key,items] of tokens) {
+        if(!classify(key)) continue;
+        for (const {rect:r} of items) {
+          const dx=r.left+r.width/2-cx,dy=r.top+r.height/2-cy;
+          if(Math.abs(dx)>box.width/2+1 || Math.abs(dy)>box.height/2+1 ||
+             r.width*r.height*16<box.width*box.height) continue;
+          const d=dx*dx+dy*dy;
+          if(d<best) {found=key;best=d;}
+        }
+      }
+      return found;
+    }
+    function locate({key,rect,point,indexed,source}) {
+      if(source) return sourceKey(source);
+      const matches=tokens.get(key);
+      if(!matches?.length || (!rect && !point && matches.length!==1)) return null;
+      const x=rect?rect.left+rect.width/2:point?.x;
+      const y=rect?rect.top+rect.height/2:point?.y;
+      let best=null, distance=Infinity;
+      for(const candidate of matches) {
+        const b=candidate.rect;
+        const cx=indexed?candidate.hintX:b.left+b.width/2;
+        const cy=indexed?candidate.hintY:b.top+b.height/2;
+        if(rect && (cx<rect.left-2 || cy<rect.top-2 || cx>rect.left+rect.width+2 || cy>rect.top+rect.height+2)) continue;
+        const d=(x==null?0:(cx-x)**2)+(y==null?0:(cy-y)**2);
+        if(d<distance) {distance=d;best=b;}
+      }
+      return best;
+    }
+    return {add,locate};
+  }
+  return {version,kinds,plain,classify,detectPage,targetKey,targetIndex};
 });

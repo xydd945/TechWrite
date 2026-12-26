@@ -83,7 +83,7 @@ async function pdf(file,consume,ctx) {
       const {items}=await sheet.getTextContent();
       const labels=cache?.pages.has(page)?await request(cache.db.transaction('pages').objectStore('pages').get([cache.key,page])):null;
       const edits=cache?.changes.get(page);
-      const words=[],boxes=[],types=new Map(),seen=new Set();
+      const words=[],boxes=[],types=new Map(),seen=new Set(),originals=new Map();
       function add(text,x,y,w,h,tag) {
         if(tag) types.set(words.length,'label');
         words.push(text.replace(/[\r\n]/g,' '));boxes.push(x,y,w,h);
@@ -92,9 +92,10 @@ async function pdf(file,consume,ctx) {
       if(labels) for(let i=0;i<labels.labels.length;i++) {
         const label=labels.labels[i],patch=edits?.get(i);
         // The original sentence below includes this token. Avoid a second
-      // synthetic hit unless the user explicitly promoted the mention.
-      if (label.context==='prose' && !patch) continue;
-      seen.add(identity(label.text,label.x,label.y));
+        // synthetic hit unless the user explicitly promoted the mention.
+        if (label.context==='prose' && !patch) continue;
+        seen.add(identity(label.text,label.x,label.y));
+        if (patch && !patch.hide && patch.text!==label.text) originals.set(words.length,label.text);
         if(!patch?.hide) add(patch?.text||label.text,label.x,label.y,label.w,label.h,true);
       }
       for(const item of items) {
@@ -103,7 +104,7 @@ async function pdf(file,consume,ctx) {
         add(item.str,item.left,item.top,item.width,item.height,tag);
       }
       if(words.length) consume(makeBlock(words.join('\n'),1,'pdf',{},{
-        page,height,types,boxes:new Float32Array(boxes)
+        page,height,types,originals,ocr:labels?.source==='ocr',boxes:new Float32Array(boxes)
       }));
       await ctx.yield(page,doc.numPages);
     }

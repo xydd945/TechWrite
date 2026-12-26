@@ -18075,7 +18075,10 @@
         if (current.path !== path || pdf!==pdfViewer) return false;
         if (!match.box) { pdf.goToPage(match.page);return true; }
         var b=match.box;
-        return pdf.goToDestination([match.page-1,{name:'FitR',left:b[0],top:match.height-b[1],width:b[2],height:b[3]}],{schematicLabel:true});
+        const term=match.text?.slice(match.mark,match.mark+match.width);
+        const labelText=match.labelText || (term && SF.pdfLabels?.targetKey(term));
+        return pdf.goToDestination([match.page-1,{name:'FitR',left:b[0],top:match.height-b[1],width:b[2],height:b[3]}],
+          {schematicLabel:true,labelText,ocr:match.ocr});
       }
       if (current.kind !== 'md' && current.kind !== 'code') return false;
       if (isEditable() && view==='wysiwyg') await setView('source');

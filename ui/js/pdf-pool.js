@@ -123,6 +123,7 @@ SF.pdfWorkers = (function () {
           index,
           getViewport(opts) { return makeViewport(bounds.width,bounds.height,opts && opts.scale); },
           getTextContent(opts) { return request('text',{index},opts && opts.background?3:1).promise; },
+          getLabelTarget(query) { return request('target',{index,query},1).promise; },
           getAnnotations() { return request('links',{index},1).promise; },
           render(params) {
             const scale=(params.viewport && params.viewport.scale || 1)*(params.transform && params.transform[0] || 1);

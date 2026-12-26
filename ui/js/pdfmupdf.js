@@ -190,7 +190,9 @@
       if (type === 'XYZ') {
         if (isFinite(dest.x)) mode.left = dest.x - x0;
         if (isFinite(dest.y)) mode.top = h - (dest.y - y0);
-        if (isFinite(dest.zoom) && dest.zoom > 0) mode.zoom = dest.zoom;
+        // MuPDF reports a percentage (a PDF /XYZ 1.65 resolves to 165).
+        // The viewer accepts a scale factor and preserves higher manual zooms.
+        if (isFinite(dest.zoom) && dest.zoom > 0) mode.zoom = dest.zoom / 100;
       } else if (type === 'FitH' || type === 'FitBH') {
         if (isFinite(dest.y)) mode.top = h - (dest.y - y0);
       } else if (type === 'FitV' || type === 'FitBV') {
@@ -271,18 +273,24 @@
       var pageDestroyed = false;
       var displayList = null;
 
-      function extractText() {
-        if (textCache) return textCache;
+      var labelTargets = null;
+      function extractText(targets) {
+        if (textCache && !targets) return textCache;
         var stext = null;
         var items = [];
         var styles = {};
         var cur = null;
         try {
-          stext = rawPage.toStructuredText('preserve-whitespace');
+          // Use glyph outlines only when resolving a jump. Keep ordinary
+          // search and the v1 label cache on their original text metrics.
+          stext = rawPage.toStructuredText(targets ?
+            'preserve-whitespace,accurate-bboxes' :
+            'preserve-whitespace');
           stext.walk({
             beginLine: function (bbox, mode, dir) {
               cur = {
                 text: '',
+                glyphs: targets ? [] : null,
                 left: bbox[0] - x0,
                 top: bbox[1] - y0,
                 bottom: bbox[3] - y0,
@@ -297,6 +305,15 @@
               if (font && font.destroy) font.destroy();
               if (!cur) return;
               cur.text += c;
+              if (targets && quad) {
+                const left=Math.min(quad[0],quad[2],quad[4],quad[6])-x0;
+                const top=Math.min(quad[1],quad[3],quad[5],quad[7])-y0;
+                const right=Math.max(quad[0],quad[2],quad[4],quad[6])-x0;
+                const bottom=Math.max(quad[1],quad[3],quad[5],quad[7])-y0;
+                // Match normalized UTF-16 indices even for a ligature.
+                const units=c.length===1 && c.charCodeAt(0)<128 ? 1 : c.normalize('NFKC').length;
+                for (let i=0;i<units;i++) cur.glyphs.push(left,top,right,bottom);
+              }
               if (size > cur.size) cur.size = size;
               if (cur.baseline == null && origin) cur.baseline = origin[1] - y0;
             },
@@ -305,7 +322,7 @@
                 var fontSize = cur.size || Math.max(1, cur.bottom - cur.top);
                 var top = !cur.angle && cur.baseline != null ? cur.baseline - fontSize * 0.8 : cur.top;
                 if (top < cur.top) top = cur.top;
-                items.push({
+                const item = {
                   str: cur.text,
                   angle: cur.angle,
                   hasEOL: true,
@@ -315,7 +332,9 @@
                   width: Math.max(0, cur.right - cur.left),
                   height: Math.max(fontSize, cur.bottom - cur.top),
                   fontName: 'sans'
-                });
+                };
+                if (targets) targets.add(item,cur.glyphs);
+                else items.push(item);
               }
               cur = null;
             }
@@ -326,7 +345,7 @@
           }
         }
         styles.sans = { fontFamily: 'sans-serif', ascent: 0.8, descent: -0.2, vertical: false };
-        textCache = { items: items, styles: styles };
+        if (!targets) textCache = { items: items, styles: styles };
         return textCache;
       }
 
@@ -439,6 +458,7 @@
         if (pageDestroyed) return;
         pageDestroyed = true;
         textCache = null;
+        labelTargets = null;
         linksCache = null;
         if (displayList) { displayList.destroy(); displayList=null; }
         try { rawPage.destroy(); } catch (err) { /* 已释放 */ }
@@ -454,6 +474,15 @@
         getTextContent: function () {
           if (pageDestroyed) return Promise.reject(new Error('PDF page destroyed'));
           return Promise.resolve().then(function () { return extractText(); });
+        },
+        getLabelTarget: function (query) {
+          if (pageDestroyed) return Promise.reject(new Error('PDF page destroyed'));
+          if (!labelTargets) {
+            const targets=SF.pdfLabels.targetIndex();
+            extractText(targets);
+            labelTargets=targets;
+          }
+          return Promise.resolve(labelTargets.locate(query));
         },
         getAnnotations: getAnnotations,
         destroy: destroy

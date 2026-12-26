@@ -113,7 +113,9 @@ SF.schematicOutline=(function() {
     if(token!==jumpId || origin!==session || v!==viewer) return false;
     active=rowId(row);
     schedule();
-    return v.goToDestination([r.page-1,{name:'FitR',left:r.x,top:r.height-r.y,width:r.w,height:r.h}],{schematicLabel:!detail});
+    return v.goToDestination([r.page-1,{name:'FitR',left:r.x,top:r.height-r.y,width:r.w,height:r.h}],{
+      schematicLabel:!detail, exactLabel:true, labelText:r.text, ocr:r.source==='ocr'
+    });
   }
   function editRow(row) {
     edit=row;

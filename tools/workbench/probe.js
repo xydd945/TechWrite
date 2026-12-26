@@ -6263,6 +6263,97 @@
     await checkpoint('switched');
   }
 
+  async function pdfTargets() {
+    const baseline=cfg.scenario==='pdftargetbefore';
+    const results=out.targets=[];
+    const labels=['U2','R1403','R47','GND','ADC_CLK','C1','TP93','U7'];
+    await open('Targets.pdf');
+    SF.dock.openPanel('outline');
+    const v=SF.bench.viewer, sheet=SF.schematicOutline;
+    await wait(()=>v?.getDocument()?.numPages===labels.length && $$('#toc a[data-bk]').length===labels.length,'bookmark list');
+    const shell=n=>v.el.querySelector('.pdfv-page[data-page="'+n+'"]');
+    const local=r=>[r.x,r.y,r.width,r.height].map(v=>+v.toFixed(1));
+    // Read pixels from the PDF bitmap, never the overlay or its text layer.
+    // This catches a shared coordinate conversion error in extraction and hit boxes.
+    function ink(n) {
+      const canvas=shell(n)?.querySelector('.pdfv-canvas');
+      if(!canvas?.width || !canvas.height)return null;
+      const r=canvas.getBoundingClientRect(), w=canvas.width,h=canvas.height;
+      if(!r.width||!r.height) return null;
+      const {data}=canvas.getContext('2d').getImageData(0,0,w,h);
+      let x0=w,y0=h,x1=-1,y1=-1;
+      for(let i=0;i<data.length;i+=4) {
+        if(data[i]<100 || data[i]-data[i+1]<55 || data[i]-data[i+2]<55 || data[i+3]<80) continue;
+        const x=i/4%w,y=(i/4/w)|0;
+        x0=Math.min(x0,x);x1=Math.max(x1,x+1);
+        y0=Math.min(y0,y);y1=Math.max(y1,y+1);
+      }
+      return x1<0?null:new DOMRect(r.x+x0*r.width/w,r.y+y0*r.height/h,(x1-x0)*r.width/w,(y1-y0)*r.height/h);
+    }
+    async function verify(n,origin) {
+      const frame=()=>v.el.querySelector('.pdfv-jump-frame[data-page="'+n+'"]');
+      await wait(()=>v.getPage()===n && shell(n)?.querySelector('.pdfv-canvas') && (n===8||frame()),'jump '+n,5500);
+      await paint();await sleep(135);
+      const box=frame()?.getBoundingClientRect(),target=ink(n);
+      const item={n,origin,scale:v.getScale(),box:box?local(box):null,ink:target?local(target):null};
+      results.push(item);
+      if(n===8) {item.ok=!box&&!target;return;}
+      if(!target || !box) throw Error('Missing test glyph or overlay '+origin+' '+n);
+      const view=v.el.querySelector('.pdfv-scroll').getBoundingClientRect();
+      item.delta=[target.left-box.left,target.top-box.top,box.right-target.right,box.bottom-target.bottom].map(d=>+d.toFixed(1));
+      item.ok=item.delta.every(d=>d>=-2.5 && d<Math.max(12,Math.min(target.width,target.height)*.25)) &&
+        target.left>=view.left-1 && target.right<=view.right+1 && target.top>=view.top-1 && target.bottom<=view.bottom+1;
+    }
+    out.outline=await v.getOutline();
+    if(!baseline && Math.abs(out.outline[4].dest[1].zoom-1.65)>.0001)throw Error('XYZ percentage is not a scale');
+    for(let i=0;i<labels.length;i++) {
+      const link=$$('#toc a[data-bk]').find(a=>a.textContent===labels[i]);
+      if(!link) throw Error('Missing bookmark '+labels[i]);
+      link.click();
+      await verify(i+1,'bookmark');
+      if(i===0||i===4||i===6)await checkpoint('bookmark-'+(i+1));
+    }
+    $('[data-sheet="labels"]').click();
+    await wait(()=>sheet.stats().ready,'labels available');
+    $('#sheet-scan').click();
+    await wait(()=>sheet.stats().done===8,'scan');
+    const q=$('#sheet-search');
+    for(const n of [1,2,3,5,6,7]){
+      q.value='='+labels[n-1];q.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>!$('#sheet-results').inert && $('.sheet-jump em')?.textContent===labels[n-1],'query '+labels[n-1]);
+      $('.sheet-jump').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:n===3}));
+      await verify(n,n===3?'shift':'index');
+    }
+    if(!baseline) {
+      q.value='=GND';q.dispatchEvent(new Event('input',{bubbles:true}));
+      const copies=()=>$$('.sheet-row[data-id^="4/"] .sheet-jump');
+      await wait(()=>!$('#sheet-results').inert && copies().length===2,'two GNDs on page 4');
+      copies()[1].click();
+      await verify(4,'duplicate');
+      q.value='=R47';q.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>!$('#sheet-results').inert && $('.sheet-jump em')?.textContent==='R47','edit R47');
+      $('.sheet-row .sheet-icon').click();
+      $('#sheet-name').value='R47_REVIEW';
+      $('#sheet-edit').requestSubmit();
+      await wait(()=>sheet.stats().edited===1,'revised');
+      q.value='=R47_REVIEW';q.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>!$('#sheet-results').inert && $('.sheet-jump em')?.textContent==='R47_REVIEW','edited caption');
+      $('.sheet-jump').click();
+      await verify(3,'corrected');
+      v.goToPage(1);
+      await wait(()=>!!shell(1)?.querySelector('a.pdfv-link'),'active net link');
+      shell(1).querySelector('a.pdfv-link').click();
+      await verify(4,'link');
+      const found=await SF.workspaceSearch.search('R47_REVIEW',{mode:'symbol',filter:'label'});
+      const file=found.files.find(f=>f.path.endsWith('Targets.pdf')),hit=file?.matches[0];
+      if(hit?.labelText!=='R47'||hit.page!==3)throw Error('corrected workspace result lost original token');
+      if(!await SF.appActions.openDocAtLine(file.path,hit.line,hit))throw Error('search jump');
+      await verify(3,'workspace');
+    }
+    await checkpoint('checked');
+    if(!baseline && results.some(t=>!t.ok))throw Error('Highlight mismatch '+results.filter(t=>!t.ok).map(t=>t.origin+t.n));
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6419,6 +6510,7 @@
       case 'importbefore': case 'importdesk': case 'importguard': return importDesk();
       case 'termrapid': return termRapid();
       case 'graphswitch': return graphSwitch();
+      case 'pdftarget': case 'pdftargetbefore': return pdfTargets();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

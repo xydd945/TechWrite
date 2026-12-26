@@ -829,6 +829,11 @@ window.SF.pdf = (function () {
       var rw = Number(offset.rect.width);
       var rh = Number(offset.rect.height);
       if (!isFinite(rx) || !isFinite(ry) || !(rw > 0) || !(rh > 0)) return null;
+      if (offset.label) {
+        const x=Math.max(0,rx),y=Math.max(0,ry);
+        const w=Math.min(baseW,rx+rw)-x,h=Math.min(baseH,ry+rh)-y;
+        return w>0 && h>0 ? {x,y,w,h} : null;
+      }
       var x = clamp(rx, 0, Math.max(0, baseW - 4));
       var y = clamp(ry, 0, Math.max(0, baseH - 4));
       return {
@@ -839,74 +844,28 @@ window.SF.pdf = (function () {
       };
     }
 
-    /* 大尺寸原理图（Altium Smart PDF）书签的 FitR 是一个以元件为中心的“视窗矩形”：
-       元件贴近页边时矩形被夹到页边，中心就不再是元件本身。对贴边的元件书签，
-       用书签标题（如 C1 / B1 / U2）在目标页文本里找同位号，改用文本中心作为锚点。 */
-    function rectTouchesPageEdge(st, rect) {
-      var baseW = baseWidthOf(st);
-      var baseH = baseHeightOf(st);
-      if (!rect || !(baseW > 0) || !(baseH > 0)) return false;
-      var eps = 1;
-      return rect.left <= eps || rect.top <= eps ||
-        rect.left + rect.width >= baseW - eps ||
-        rect.top + rect.height >= baseH - eps;
+    // Only the requested page is inspected. Glyph coordinates stay in the
+    // MuPDF worker. The text-only adapter uses the same token matcher.
+    async function pageTarget(st,query) {
+      const page=await state.doc.getPage(st.index+1);
+      if (page.getLabelTarget) return page.getLabelTarget(query);
+      const text=await getPageText(st);
+      const targets=SF.pdfLabels.targetIndex();
+      for (const item of text?.items || []) targets.add(item);
+      return targets.locate(query);
     }
 
-    function isDesignatorTitle(title) {
-      var t = String(title || '').replace(/\s+/g, '').trim();
-      if (!t) return false;
-      return /^[A-Z]\d{1,3}$/i.test(t) || /^(?:SW|TP|RN|FB|LED|IC|VR|XTAL)\d{1,3}$/i.test(t);
-    }
-
-    function jumpTargetTitleRect(st, offset, title, textContent) {
-      if (!offset || offset.wholePage || !offset.rect || !isDesignatorTitle(title)) return null;
-      if (!rectTouchesPageEdge(st, offset.rect)) return null;
-      var raw = (textContent && textContent.items) || [];
-      var want = String(title || '').replace(/\s+/g, '').toUpperCase();
-      var baseW = baseWidthOf(st);
-      var baseH = baseHeightOf(st);
-      var r = offset.rect;
-      if (!(baseW > 0) || !(baseH > 0) || !(r.width > 0) || !(r.height > 0)) return null;
-      var rcx = r.left + r.width / 2;
-      var rcy = r.top + r.height / 2;
-      var margin = 2;
-      var best = null;
-      var bestScore = Infinity;
-      var i;
-      for (i = 0; i < raw.length; i += 1) {
-        var it = raw[i];
-        if (!it || typeof it.str !== 'string') continue;
-        if (it.str.replace(/\s+/g, '').toUpperCase() !== want) continue;
-        var left = Number(it.left);
-        var top = Number(it.top);
-        if (!isFinite(left) || !isFinite(top)) continue;
-        var fs = Number(it.fontSize) || Number(it.height) || 8;
-        var w = Number(it.width);
-        if (!(w > 0.01)) w = Math.max(1, want.length * fs * 0.55);
-        var h = Number(it.height) || fs;
-        if (!(h > 0.01)) h = fs;
-        var cx = left + w / 2;
-        var cy = top + h / 2;
-        if (cx < r.left - margin || cx > r.left + r.width + margin ||
-          cy < r.top - margin || cy > r.top + r.height + margin) continue;
-        var dx = cx - rcx;
-        var dy = cy - rcy;
-        var score = dx * dx + dy * dy;
-        if (score < bestScore) {
-          bestScore = score;
-          best = { x: left, y: top, w: w, h: h };
-        }
+    async function labelTarget(st,offset,key,indexed) {
+      const query={key,indexed,rect:offset.wholePage?null:offset.rect};
+      if (!offset.rect && (offset.hasLeft || offset.hasTop)) {
+        query.point={x:offset.hasLeft?offset.left:null,y:offset.hasTop?offset.top:null};
       }
-      if (!best) return null;
-      var x = clamp(best.x, 0, Math.max(0, baseW - 2));
-      var y = clamp(best.y, 0, Math.max(0, baseH - 2));
-      var bw = clamp(best.w, 0.5, Math.max(0.5, baseW - x));
-      var bh = clamp(best.h, 0.5, Math.max(0.5, baseH - y));
-      return {
-        rect: { left: x, top: y, width: bw, height: bh },
-        cx: x + bw / 2,
-        cy: y + bh / 2
-      };
+      const match=await pageTarget(st,query);
+      if (!match) return null;
+      const left=Math.max(0,match.left),top=Math.max(0,match.top);
+      const width=Math.min(baseWidthOf(st),match.left+match.width)-left;
+      const height=Math.min(baseHeightOf(st),match.top+match.height)-top;
+      return width>0 && height>0 ? {left,top,width,height} : null;
     }
 
     function jumpTargetFallbackRect(st, offset) {
@@ -1013,10 +972,11 @@ window.SF.pdf = (function () {
       var pageW = pageWidth(pageIndex);
       var pageH = pageHeight(pageIndex);
       if (!rect) rect = jumpTargetFallbackRect(st, null);
-      var frameW = Math.min(Math.max(24, rect.w * scale + 20), Math.max(24, pageW));
-      var frameH = Math.min(Math.max(20, rect.h * scale + 16), Math.max(20, pageH));
-      var left = clamp(pageL + rect.x * scale - 10, pageL, pageL + Math.max(0, pageW - frameW));
-      var top = clamp(pageT + rect.y * scale - 8, pageT, pageT + Math.max(0, pageH - frameH));
+      const px=focus.label?3:10, py=focus.label?3:8;
+      var frameW = Math.min(Math.max(focus.label?6:24,rect.w*scale+2*px),pageW);
+      var frameH = Math.min(Math.max(focus.label?6:20,rect.h*scale+2*py),pageH);
+      var left = clamp(pageL + rect.x * scale - px, pageL, pageL + Math.max(0, pageW - frameW));
+      var top = clamp(pageT + rect.y * scale - py, pageT, pageT + Math.max(0, pageH - frameH));
       if (state.virtualMaxScroll) {
         top = (scroller.scrollTop || 0) + (top - logicalScrollTop());
       }
@@ -1026,6 +986,7 @@ window.SF.pdf = (function () {
         jumpFrameEl.setAttribute('data-jump-frame', '1');
         pagesEl.appendChild(jumpFrameEl);
       }
+      if (focus.label) jumpFrameEl.setAttribute('data-target','label');
       jumpFrameEl.setAttribute('data-page', String(pageIndex + 1));
       jumpFrameEl.style.left = Math.round(left) + 'px';
       jumpFrameEl.style.top = Math.round(top) + 'px';
@@ -1039,8 +1000,9 @@ window.SF.pdf = (function () {
       if (!st) return;
       /* FitR 覆盖整页时只是一条“跳到该页”的目标，直接框整页既没有信息量也会像页面全部高亮；
          这时只做定位与聚焦，不再画高亮框。 */
-      if (offset && offset.wholePage) return;
+      if (offset?.wholePage || offset?.unmatched) return;
       var focus = {
+        label: !!offset?.label,
         top: scroller.scrollTop || 0,
         left: scroller.scrollLeft || 0,
         w: scroller.clientWidth || 0,
@@ -1048,6 +1010,7 @@ window.SF.pdf = (function () {
       };
       jumpFrame = focus;
       var fixed = jumpTargetOffsetRect(st, offset);
+      if (focus.label && !fixed) { cancelJumpFocus(); return; }
       var cached = st.textContent;
       var rect = fixed || (cached ? jumpTargetTextRect(st, offset, cached) : null);
       renderJumpFrame(focus, pageIndex, rect || jumpTargetFallbackRect(st, offset));
@@ -1130,9 +1093,9 @@ window.SF.pdf = (function () {
       } else if (name === 'FitR') {
         left = objMode && mode.left != null ? mode.left : arr[2];
         top = objMode && mode.top != null ? mode.top : arr[5];
-        if (objMode) {
-          if (mode.width != null) rectW = Number(mode.width);
-          if (mode.height != null) rectH = Number(mode.height);
+        if (objMode && mode.width!=null && mode.height!=null) {
+          rectW=Number(mode.width);
+          rectH=Number(mode.height);
         } else {
           /* 旧式数组：[页引用, 'FitR', left, bottom, right, top]（PDF 用户空间 y 向上）。 */
           var rl = Number(arr[2]);
@@ -1202,7 +1165,8 @@ window.SF.pdf = (function () {
       if (schematicLabel && rect && rect.height>0 && rect.width>0) {
         // A net name is an anchor on a wire. Keep enough of that wire and
         // the adjacent pins in view. Never undo an explicit higher zoom.
-        var readable=Math.min(24/rect.height, (width||612)*0.45/rect.width, FOCUS_RECT_MAX_SCALE);
+        var readable=Math.min(24/Math.min(rect.height,rect.width), (width||612)*0.45/rect.width,
+          (scroller.clientHeight||792)*0.45/rect.height, FOCUS_RECT_MAX_SCALE);
         return clamp(Math.max(state.scale,fit,readable),MIN_SCALE,MAX_SCALE);
       }
       var want = Math.max(fit * FOCUS_ZOOM_FACTOR, FOCUS_MIN_SCALE);
@@ -1219,6 +1183,9 @@ window.SF.pdf = (function () {
         }
       }
       if (offset && offset.titleAnchor) {
+        const box=offset.rect;
+        const readable=Math.min(14/Math.min(box.width,box.height),FOCUS_TITLE_MAX_SCALE);
+        want=Math.max(want,readable);
         var anchorW = width || 0;
         var anchorH = scroller.clientHeight || 0;
         var anchorBaseH = baseHeightOf(state.pageStates[pageIndex]) || 1;
@@ -1274,28 +1241,30 @@ window.SF.pdf = (function () {
               syncShellSize(targetSt);
             }
             var offset = destinationScrollOffset(arr, baseViewport);
-            var title = opts.title != null ? String(opts.title) : (opts.text != null ? String(opts.text) : '');
-            var titleProbe = null;
-            if (title && offset.rect && !offset.wholePage && isDesignatorTitle(title) &&
-              rectTouchesPageEdge(targetSt, offset.rect)) {
-              titleProbe = getPageText(targetSt).then(function (textContent) {
-                return jumpTargetTitleRect(targetSt, offset, title, textContent);
-              }, function () { return null; });
-            }
-            return Promise.resolve(titleProbe).then(function (match) {
+            const indexed=!!(opts.labelText || opts.schematicLabel || opts.exactLabel);
+            const title=opts.title || opts.text;
+            let key=opts.labelText ? SF.pdfLabels?.plain(opts.labelText) :
+              !indexed && SF.pdfLabels?.targetKey(title);
+            // Internal PDF links have no bookmark title. Read the text under
+            // the clicked annotation only on demand, even in a dense drawing.
+            const source=opts.link && !key && (offset.rect || (offset.hasLeft && offset.hasTop)) ?
+              pageTarget(opts.link.page,{source:opts.link.rect}).catch(()=>'') : null;
+            return Promise.resolve(source).then(sourceKey=>{
+              if (request!==navigationId || state.destroyed) return null;
+              key=key || sourceKey;
+              return key && !opts.ocr ? labelTarget(targetSt,offset,key,indexed).catch(()=>null) : null;
+            }).then(function (match) {
               if (request!==navigationId || state.destroyed || !state.pageStates[pageIndex]) return false;
               if (match) {
-                offset = {
-                  left: offset.left,
-                  top: offset.top,
-                  hasLeft: offset.hasLeft,
-                  hasTop: offset.hasTop,
-                  rect: match.rect,
-                  wholePage: offset.wholePage,
-                  zoom: offset.zoom,
-                  titleAnchor: { x: match.cx, y: match.cy }
-                };
+                offset.rect=match;
+                offset.wholePage=false;
+                if(!indexed) offset.titleAnchor={x:match.left+match.width/2,y:match.top+match.height/2};
               }
+              // Existing indexed/OCR rows already have a box even when the
+              // text layer is unavailable. A bookmark's camera alone is not
+              // proof of a match. Still navigate, but don't mark that window.
+              offset.label=!!(match || (indexed && offset.rect));
+              offset.unmatched=!!(key && !indexed && !match);
               var targetScale = focusScaleFor(pageIndex, offset, opts.schematicLabel);
               var scaleChanged = Math.abs(targetScale - state.scale) >= 0.0005;
               if (scaleChanged) {
@@ -1877,6 +1846,13 @@ window.SF.pdf = (function () {
       st.linkLayer = null;
     }
 
+    function followPdfLink(page,entry,viewport) {
+      if (entry.url) { openLink(entry.url); return; }
+      const scale=Number(viewport.scale)||1;
+      const rect={left:entry.left/scale,top:entry.top/scale,width:entry.width/scale,height:entry.height/scale};
+      goToDestination(entry.dest,{link:{page,rect}});
+    }
+
     /* 密集链接页（单页成百上千个跳转注解）：不再逐条建锚点，改为整页坐标命中测试。
        链接表存成普通数组，事件委托挂在页壳上；hover 时只移动一个浮层，保持热区反馈。 */
     function buildDenseLinkLayer(st, entries, viewport) {
@@ -1941,8 +1917,7 @@ window.SF.pdf = (function () {
         if (!entry) return;
         ev.preventDefault();
         ev.stopPropagation();
-        if (entry.url) { openLink(entry.url); return; }
-        goToDestination(entry.dest);
+        followPdfLink(st,entry,viewport);
       }
       st.el.addEventListener('mousemove', onMove);
       st.el.addEventListener('mouseleave', onLeave);
@@ -2006,17 +1981,16 @@ window.SF.pdf = (function () {
               a.style.top = item.top + 'px';
               a.style.width = item.width + 'px';
               a.style.height = item.height + 'px';
-              (function (linkUrl, linkDest) {
+              (function (target) {
                 function activate(ev) {
                   if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-                  if (linkUrl) { openLink(linkUrl); return; }
-                  goToDestination(linkDest);
+                  followPdfLink(st,target,viewport);
                 }
                 a.addEventListener('click', activate);
                 a.addEventListener('keydown', function (ev) {
                   if (ev.key === 'Enter' || ev.key === ' ') activate(ev);
                 });
-              })(item.url, item.dest);
+              })(item);
               layer.appendChild(a);
             }
             st.el.appendChild(layer);

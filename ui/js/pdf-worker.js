@@ -14,6 +14,10 @@ async function execute(op, record, data) {
   const page = await doc.getPage(data.index+1);
   if (op === 'links') return page.getAnnotations();
   if (op === 'text') return page.getTextContent();
+  if (op === 'target') {
+    if (!SF.pdfLabels) importScripts('pdf-labels.js');
+    return page.getLabelTarget(data.query);
+  }
   if (op === 'labels') {
     if (!SF.pdfLabels) importScripts('pdf-labels.js');
     const {width,height}=page.getViewport({scale:1});

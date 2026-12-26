@@ -115,7 +115,7 @@
       block.types=types;
     }
     block.cost=2*(text.length+fold.length)+block.mask.byteLength+(block.boxes?.byteLength||0)+
-      (block.types?.size||0)*40+192;
+      (block.types?.size||0)*40+(block.originals?.size||0)*384+192;
     return block;
   }
   function permitted(kind,filter) {
@@ -161,6 +161,12 @@
             hit.page=block.page;
             hit.box=Array.from(block.boxes.subarray(i*4,i*4+4));
             hit.height=block.height;
+            if(kind==='label') {
+              // A corrected caption is searchable. The PDF still contains
+              // its original glyphs and shares the original page coordinates.
+              hit.labelText=block.originals?.get(i)||lines[i].trim();
+              if(block.ocr) hit.ocr=true;
+            }
           }
           return hit;
         });

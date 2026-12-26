@@ -81,6 +81,10 @@ if ($Case -like 'ownershiplabels*') {
     Copy-Item -LiteralPath "$workspace\Atlas.pdf" -Destination "$workspace\board-a\$name"
   }
 }
+if ($Case -like 'pdftarget*') {
+  node "$PSScriptRoot\target-fixture.cjs" $workspace
+  if ($LASTEXITCODE) { throw 'PDF target fixture failed' }
+}
 if ($Case -in 'navpanes','navcheck') {
   node "$PSScriptRoot\fixtures.cjs" --bookmark
   if ($LASTEXITCODE) { throw 'Unable to prepare PDF bookmarks' }
