@@ -47,11 +47,11 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::ssh::{self, ExecCapture, SshConnectRequest, SshState};
 
-/// 与 `remote-server` 的包版本保持一致（设计契约 v1.26.1）。
+/// 与 `remote-server` 的包版本保持一致（设计契约 v1.26.2）。
 ///
 /// 同时用于两处：远端安装目录 `~/.digwriter-server/<version>/`，以及 hello 的
 /// `version` 校验。发布时随 `remote-server/Cargo.toml` 一起改。
-pub(crate) const SERVER_VERSION: &str = "1.26.1";
+pub(crate) const SERVER_VERSION: &str = "1.26.2";
 
 /// 普通 `fs.*` 请求超时。
 const RPC_TIMEOUT_SECS: u64 = 60;
@@ -259,7 +259,7 @@ pub(crate) fn server_start_command(
             if !legal {
                 return Err(format!("DISPLAY 取值非法：{value}"));
             }
-            Ok(format!("/usr/bin/env DISPLAY='{value}' \"{remote_path}\" --stdio"))
+            Ok(format!("/usr/bin/env DISPLAY='{value}' \"{remote_path}\" --stdio --x11-session"))
         }
         None => Ok(format!("\"{remote_path}\" --stdio")),
     }
@@ -648,6 +648,24 @@ struct RemoteIo {
 }
 
 impl RemoteIo {
+    // An orderly close first stops the writer, then drains the peer's final
+    // reply. Never hold the session's std::sync::Mutex across an await.
+    async fn finish(mut self, limit: Duration) -> Result<(), &'static str> {
+        let mut phase="writer stop";
+        let result=tokio::time::timeout(limit,async {
+            (&mut self.writer).await.map_err(|_|"writer failed")?;
+            phase="reader stop";
+            (&mut self.reader).await.map_err(|_|"reader failed")
+        }).await;
+        match result {
+            Ok(Ok(()))=>Ok(()),
+            other=>{
+                self.abort();
+                other.unwrap_or(Err(phase))
+            }
+        }
+    }
+
     fn abort(self) {
         self.reader.abort();
         self.writer.abort();
@@ -663,7 +681,7 @@ fn spawn_channel_io(
     channel: russh::Channel<russh::client::Msg>,
     client: Arc<RpcClient>,
     mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
-    session_label: String,
+    _session_label: String,
     on_close: Arc<dyn Fn(String) + Send + Sync>,
 ) -> RemoteIo {
     let (mut read_half, write_half) = channel.split();
@@ -680,8 +698,11 @@ fn spawn_channel_io(
                 Outgoing::Close => break,
             }
         }
-        let _ = write_half.eof().await;
-        let _ = write_half.close().await;
+        // A full channel close here can discard SSH's remote EOF/status.
+        // The server shuts down when stdin ends and then closes its side.
+        if write_half.eof().await.is_err() {
+            let _ = write_half.close().await;
+        }
     });
 
     let reader = tokio::spawn(async move {
@@ -712,14 +733,9 @@ fn spawn_channel_io(
                     }
                 },
                 Some(russh::ChannelMsg::ExtendedData { data, .. }) => {
-                    // server 的日志走 stderr；只记账，避免占用协议通道（同时消费窗口）。
-                    stderr_bytes += data.len();
-                    if stderr_bytes <= 8 * 1024 {
-                        crate::log_line(&format!(
-                            "remote[{session_label}] stderr: {}",
-                            String::from_utf8_lossy(&data).trim()
-                        ));
-                    }
+                    // Keep draining the SSH window. Do not write server logs,
+                    // home paths, shell output or device names to local logs.
+                    stderr_bytes = stderr_bytes.saturating_add(data.len());
                 }
                 Some(russh::ChannelMsg::ExitStatus { exit_status }) => {
                     reason = format!("远端 server 已退出（code {exit_status}）");
@@ -733,6 +749,9 @@ fn spawn_channel_io(
         }
         if let Some(tail) = framer.finish() {
             client.dispatch_line(&tail);
+        }
+        if stderr_bytes != 0 {
+            crate::log_line(&format!("remote: 标准错误输出共 {stderr_bytes} 字节"));
         }
         client.fail_all(&reason);
         on_close(reason);
@@ -906,6 +925,7 @@ struct Bootstrap {
     rpc: Arc<RpcClient>,
     io: RemoteIo,
     server: HelloParams,
+    #[cfg(test)]
     binary_path: String,
     x11: ssh::X11ForwardInfo,
 }
@@ -1043,6 +1063,13 @@ async fn bootstrap(
     let (channel, x11) = conn
         .open_exec_channel_x11(&command, x11_forward && tunnel_display.is_none())
         .await?;
+    if tunnel_display.is_some() {
+        let grant = conn.display_grant()?;
+        tokio::time::timeout(Duration::from_secs(5),
+            channel.data_bytes(grant.session_key().to_vec()))
+            .await.map_err(|_|"等待 X11 授权超时")?
+            .map_err(|_|"无法发送本次 X11 会话授权")?;
+    }
     let x11 = match (&tunnel_display, x11_tunnel_port) {
         (Some(display), Some(port)) => ssh::X11ForwardInfo::tunnel(display, port),
         _ => x11,
@@ -1075,14 +1102,15 @@ async fn bootstrap(
         }
     };
     crate::log_line(&format!(
-        "remote: server hello version={} platform={}/{} home={}",
-        hello.version, hello.platform, hello.arch, hello.home
+        "remote: server hello version={} platform={}/{}",
+        hello.version, hello.platform, hello.arch
     ));
 
     Ok(Bootstrap {
         rpc: client,
         io,
         server: hello,
+        #[cfg(test)]
         binary_path: remote_path,
         x11,
     })
@@ -1184,7 +1212,13 @@ pub async fn remote_connect(
         let host=app.clone();
         tauri::async_runtime::spawn_blocking(move||ensure_x11_forward(&host)).await.unwrap_or(false)
     } else {false};
-    if x11_forward { conn.allow_display(crate::xserver::local_port()); }
+    let x11_forward=if x11_forward {
+        let port=crate::xserver::local_port();
+        match app.state::<crate::xserver::XServerState>().grant(port) {
+            Ok(grant)=>{conn.allow_display(port,grant);true}
+            Err(_) => {crate::log_line("remote: 本次 X11 授权准备失败");false}
+        }
+    } else {false};
     // 优先走反向隧道：远端 `127.0.0.1:<port>` 直接连回本机 X Server，
     // 不再依赖 sshd 的 X11Forwarding/xauth/display 编号——用户侧只需要「连上就能开 GUI」。
     let x11_tunnel_port = if x11_forward {
@@ -1212,6 +1246,7 @@ pub async fn remote_connect(
     {
         Ok(boot) => boot,
         Err(err) => {
+            conn.release_display().await;
             if conn.alive().await {
                 return Ok(fallback(err));
             }
@@ -1238,10 +1273,7 @@ pub async fn remote_connect(
         ssh::disconnect_session(&ssh_state, &session_id).await;
         return Err(err);
     }
-    crate::log_line(&format!(
-        "remote: 会话 {session_id} 已建立，server 二进制 {}",
-        boot.binary_path
-    ));
+    crate::log_line("remote: 工作区会话已建立");
 
     // 极端情况下通道可能在 insert 与返回之间就关了：此时按失败处理，别留死会话。
     if boot.rpc.is_closed() {
@@ -1282,8 +1314,15 @@ pub async fn remote_disconnect(
     session_id: String,
 ) -> Result<(), String> {
     if let Some(session) = remote_state.remove(&session_id) {
+        let io = session.io.lock().ok().and_then(|mut guard|guard.take());
         session.rpc().close();
         session.shutdown("用户断开连接");
+        if let Some(io)=io {
+            if let Err(phase)=io.finish(Duration::from_secs(3)).await {
+                crate::log_line(&format!("remote: shutdown deadline ({phase})"));
+            }
+        }
+        session.conn.release_display().await;
     }
     ssh::disconnect_session(&ssh_state, &session_id).await;
     Ok(())
@@ -1897,15 +1936,15 @@ mod tests {
     fn remote_paths_are_absolute_and_versioned() {
         assert_eq!(
             server_install_dir("/home/u", SERVER_VERSION),
-            "/home/u/.digwriter-server/1.26.1"
+            "/home/u/.digwriter-server/1.26.2"
         );
         assert_eq!(
             server_remote_path("/home/u/", "linux").expect("linux"),
-            "/home/u/.digwriter-server/1.26.1/digwriter-server-linux-x64"
+            "/home/u/.digwriter-server/1.26.2/digwriter-server-linux-x64"
         );
         assert_eq!(
             server_remote_path("C:/Users/u", "windows").expect("windows"),
-            "C:/Users/u/.digwriter-server/1.26.1/digwriter-server-windows-x64.exe"
+            "C:/Users/u/.digwriter-server/1.26.2/digwriter-server-windows-x64.exe"
         );
         assert_eq!(remote_join("C:\\Users\\u\\", &["docs", "a.md"]), "C:\\Users\\u/docs/a.md");
     }
@@ -1913,9 +1952,9 @@ mod tests {
     #[test]
     fn remote_start_command_quotes_path() {
         assert_eq!(
-            server_start_command("/home/u/.digwriter-server/1.26.1/digwriter-server", None)
+            server_start_command("/home/u/.digwriter-server/1.26.2/digwriter-server", None)
                 .expect("ok"),
-            "\"/home/u/.digwriter-server/1.26.1/digwriter-server\" --stdio"
+            "\"/home/u/.digwriter-server/1.26.2/digwriter-server\" --stdio"
         );
         assert!(server_start_command("/home/u/\"evil\" --stdio", None).is_err());
         assert!(server_start_command("/home/u/x\nrm -rf /", None).is_err());
@@ -1925,7 +1964,7 @@ mod tests {
     fn remote_start_command_injects_tunnel_display() {
         assert_eq!(
             server_start_command("/opt/tw/digwriter-server", Some("localhost:0.0")).expect("ok"),
-            "/usr/bin/env DISPLAY='localhost:0.0' \"/opt/tw/digwriter-server\" --stdio"
+            "/usr/bin/env DISPLAY='localhost:0.0' \"/opt/tw/digwriter-server\" --stdio --x11-session"
         );
         // 白名单：只放行 host:display.screen 这类字符，别的一律拒绝。
         assert!(server_start_command("/opt/tw/tw", Some("localhost:0.0; id")).is_err());
@@ -2063,7 +2102,7 @@ mod tests {
         let hello_rx = client.arm_hello();
         // hello 通知
         client.dispatch_line(
-            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.26.1","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
+            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.26.2","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
         );
         let hello = futures_lite_block_on(client.wait_hello(hello_rx)).expect("hello");
         assert_eq!(hello.version, SERVER_VERSION);
@@ -3265,3 +3304,7 @@ mod tests {
             .block_on(future)
     }
 }
+
+#[cfg(test)]
+#[path = "remote_live.rs"]
+pub(crate) mod live;

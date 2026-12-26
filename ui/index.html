@@ -1614,9 +1614,9 @@
           <input id="settings-xserver-cmd" type="text" spellcheck="false" placeholder="留空用内置 VcXsrv；可填 X410 / Xming 的 exe 路径">
         </label>
         <label class="field-label">启动参数（可选）
-          <input id="settings-xserver-args" type="text" spellcheck="false" placeholder=":{display} -multiwindow -ac -listen tcp -logfile {log}">
+          <input id="settings-xserver-args" type="text" spellcheck="false" placeholder=":{display} -multiwindow -auth {auth} -listen tcp -logfile {log}">
         </label>
-        <p class="settings-hint">占位符：{display} {port} {log} {fonts}；留空用 VcXsrv 等价参数。公司云桌面拦截随盘 VcXsrv 时，可指向已安装的 X410/Xming/WSLg。</p>
+        <p class="settings-hint">可用占位符为 {display}、{port}、{log}、{fonts} 和 {auth}。留空时使用带临时授权的默认参数。自定义后端需自行确认访问控制。</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
           <button type="button" class="btn" id="xserver-save-restart">保存并重启</button>
           <button type="button" class="btn" id="xserver-diagnose">诊断</button>

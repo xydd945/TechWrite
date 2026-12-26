@@ -59,7 +59,7 @@ test('ssh.rs：open_exec_channel_x11 在 exec 之前请求 X11（x11-req 先于�
   const fnAt = indexOfOrFail(sshRs, 'pub(crate) async fn open_exec_channel_x11', '未找到 open_exec_channel_x11');
   const nextFn = sshRs.indexOf('pub(crate) async fn ', fnAt + 10);
   const body = sshRs.slice(fnAt, nextFn > 0 ? nextFn : sshRs.length);
-  const reqAt = indexOfOrFail(body, 'request_x11_forward(&mut channel)', '未在会话通道上请求 X11');
+  const reqAt = indexOfOrFail(body, 'request_x11_forward(&mut channel,', '未在会话通道上请求 X11');
   const execAt = indexOfOrFail(body, '.exec(true, command.as_bytes().to_vec())', '未找到 exec');
   assert.ok(reqAt < execAt, 'x11-req 必须在 exec 之前发送（sshd 只对请求成功的会话注入 DISPLAY）');
 });
@@ -86,7 +86,7 @@ test('ssh.rs：x11-req 应答按 CHANNEL_SUCCESS / CHANNEL_FAILURE 判定并带�
 test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机动态端口', function () {
   indexOfOrFail(sshRs, 'async fn server_channel_open_x11', '未实现 server_channel_open_x11');
   assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), 'xserver 缺少动态端口 local_port()');
-  assert.ok(/conn\.allow_display\(crate::xserver::local_port\(\)\)/.test(remoteRs),
+  assert.ok(/let port\s*=\s*crate::xserver::local_port\(\);[\s\S]*?grant\(port\)[\s\S]*?conn\.allow_display\(port,\s*grant\)/.test(remoteRs),
     '生产路径必须用动态 local_port()（6000 被占用时会顺延）');
   assert.ok(/TcpStream::connect\(\("127\.0\.0\.1", x11_port\)\)/.test(sshRs), '未连接本机 X Server 端口');
   assert.ok(/channel\.into_stream\(\)/.test(sshRs), 'x11 通道未转成流');
@@ -94,16 +94,17 @@ test('ssh.rs：实现 server_channel_open_x11 并把 x11 通道桥接到本机�
   assert.ok(/copy_bidirectional/.test(sshRs), '桥接未做双向拷贝');
 });
 
-test('ssh.rs：本机 X Server 未就绪时拒绝 x11 通道（不伪装成功）', function () {
+test('ssh.rs：校验会话授权后才连接当前显示服务', function () {
   assert.ok(/ChannelOpenFailure::AdministrativelyProhibited/.test(sshRs), '未提供拒绝路径');
   const block = (sshRs.match(/async fn accept_x11_channel\([\s\S]*?\n\}/) || [])[0] || '';
   assert.ok(block, '缺少 accept_x11_channel（x11 与 forwarded-tcpip 共用同一条桥接）');
   assert.ok(block.includes('.reject('), 'accept_x11_channel 内必须 reject');
-  assert.ok(block.indexOf('reply.accept()') < block.indexOf('.reject('), 'accept/reject 分支顺序异常');
-  assert.ok(sshRs.includes('accept_x11_channel(channel, reply, x11_port, label)'),
-    'server_channel_open_x11 未复用桥接');
-  assert.ok(sshRs.match(/accept_x11_channel\(channel, reply, x11_port, label\)/g)?.length===2 && /expected\s*!=\s*connected_port/.test(sshRs),
-    'forwarded-tcpip 通道未复用桥接');
+  assert.ok(block.indexOf('.reject(')<block.indexOf('reply.accept()'), '缺少会话许可必须直接拒绝');
+  assert.ok(block.indexOf('grant.accept(')>0 && block.indexOf('grant.accept(')<block.indexOf('TcpStream::connect'),
+    '访问本机显示前须先验证 X11 连接头');
+  assert.equal(sshRs.match(/accept_x11_channel\(channel, reply, x11_port, self\.x11\.grant\(\)\)/g)?.length,2);
+  assert.ok(/expected\s*!=\s*connected_port/.test(sshRs),'只允许本次授权的目标端口');
+  assert.ok(sshRs.includes('grant.hex().as_str()')&&!sshRs.includes('X11_AUTH_COOKIE: &str = ""'));
 });
 
 /* ---------------------------------------------------------------------------
@@ -134,18 +135,20 @@ test('ssh.rs：反向隧道取代 x11-req（不依赖 sshd X11Forwarding / xauth
   assert.ok(remoteRs.includes('platform.platform != "windows"'), 'Windows 远端不应注入 env DISPLAY');
 });
 
-test('remote-server：PTY 缺 DISPLAY 时从 sshd 转发 socket 反推并注入', function () {
+test('remote-server：仅使用当前连接的显示环境和独立授权文件', function () {
   const termRs = fs.readFileSync(path.join(root, 'remote-server/src/term.rs'), 'utf8');
-  assert.ok(/fn forwarded_x11_env\(\)/.test(termRs), '缺少 forwarded_x11_env');
-  assert.ok(termRs.indexOf('"/tmp/.X11-unix"') >= 0, '未扫描 sshd X11 转发 socket');
-  assert.ok(termRs.indexOf('num >= 10') >= 0, '未限定 OpenSSH 转发显示号（>=10）');
-  assert.ok(/command\.env\("DISPLAY", display\)/.test(termRs), 'PTY 未注入 DISPLAY');
-  assert.ok(/command\.env\("XAUTHORITY", auth\)/.test(termRs), 'PTY 未注入 XAUTHORITY');
-  assert.ok(/fn current_display_usable/.test(termRs), '缺少现有 DISPLAY 有效性判定');
-  assert.ok(/fn local_display_number/.test(termRs), '缺少 DISPLAY 显示号解析');
-  assert.ok(/forwarded\.first\(\)\?/.test(termRs), '缺少「没有 DISPLAY 时落回 sshd 转发」');
-  assert.ok(/current_display_usable\(display, &forwarded\)/.test(termRs),
-    '存在 DISPLAY 时未先判断是否有效（无效的 :0 需要被覆盖）');
+  const session = fs.readFileSync(path.join(root, 'remote-server/src/display.rs'), 'utf8');
+  assert.ok(/fn forwarded_x11_env\(\)/.test(termRs));
+  assert.ok(!termRs.includes('/tmp/.X11-unix')&&!termRs.includes('forwarded_display_numbers'),
+    '不得探测其他会话显示');
+  assert.ok(/command\.env\("DISPLAY", display\)/.test(termRs));
+  assert.ok(/command\.env\("XAUTHORITY", auth\)/.test(termRs));
+  assert.ok(remoteRs.includes('--stdio --x11-session')&&remoteRs.includes('channel.data_bytes(grant.session_key().to_vec())'));
+  assert.ok(session.includes('input.read_exact(&mut token)') && session.includes('0o600')&&session.includes('0o700'));
+  assert.ok(session.includes('impl Drop for Session'));
+  assert.ok(!xserverRs.includes('OsString::from("-ac")'));
+  assert.ok(xserverRs.match(/OsString::from\("-auth"\)/g)?.length===2);
+  assert.ok(xserverRs.includes('probe_x11_setup(port,PROBE_TIMEOUT)==Some(0)'));
 });
 
 test('remote.rs：RemoteConnectResult 回传 x11 状态，供前端提示', function () {
@@ -162,7 +165,7 @@ test('端口口径：X_PORT=6000、顺延到 6019，生产路径统一走 local_
   assert.strictEqual(xPort, 6000, 'xserver.rs X_PORT 不是 6000');
   assert.strictEqual(maxOffset, 19, 'X_PORT_MAX 应为 X_PORT + 19（6000–6019）');
   assert.ok(/pub fn local_port\(\) -> u16/.test(xserverRs), '缺少动态端口 local_port()');
-  assert.ok(/conn\.allow_display\(crate::xserver::local_port\(\)\)/.test(remoteRs), '生产桥接未用动态端口');
+  assert.ok(/let port\s*=\s*crate::xserver::local_port\(\);[\s\S]*?grant\(port\)[\s\S]*?conn\.allow_display\(port,\s*grant\)/.test(remoteRs), '生产桥接未用动态端口');
   assert.ok(/#\[cfg\(test\)\]\s*pub\(crate\) const X11_LOCAL_PORT: u16 = crate::xserver::X_PORT;/.test(sshRs),
     'X11_LOCAL_PORT 常量应只在测试构建里保留（生产用 local_port()）');
 });

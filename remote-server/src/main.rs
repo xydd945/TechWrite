@@ -7,6 +7,7 @@
 //! * 无参数时默认也进入 stdio 模式（方便手工调试）；
 //! * `--version` / `--help` 不进入服务模式。
 
+mod display;
 use std::process::ExitCode;
 
 fn print_help() {
@@ -22,9 +23,11 @@ fn print_help() {
 
 fn main() -> ExitCode {
     let mut stdio = false;
+    let mut session_auth = false;
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
             "--stdio" => stdio = true,
+            "--x11-session" => session_auth = true,
             "--version" | "-V" => {
                 println!(
                     "digwriter-server {} (protocol {})",
@@ -48,6 +51,27 @@ fn main() -> ExitCode {
     if !stdio {
         eprintln!("[digwriter-server] 未指定 --stdio，按 stdio 模式启动（等价于 --stdio）");
     }
+    // The optional, fixed-length preamble is read on the SSH stdio stream
+    // before any RPC or worker threads start. Never print it or put it in argv.
+    let _display = if session_auth {
+        let display = std::env::var("DISPLAY").unwrap_or_default();
+        match display::Session::receive(
+            &display,
+            &mut std::io::stdin().lock(),
+            &std::env::temp_dir(),
+        ) {
+            Ok(authority) => {
+                std::env::set_var("XAUTHORITY", authority.path());
+                Some(authority)
+            }
+            Err(_) => {
+                eprintln!("X11 session authorization could not be initialized");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
     let code = remote_server::run_stdio();
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }

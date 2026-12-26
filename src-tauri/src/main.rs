@@ -29,6 +29,7 @@ mod slang;
 mod secret_store;
 mod ssh;
 mod ssh_config;
+mod x11_auth;
 mod xserver;
 mod workspace_move;
 use workspace_move::rename_entry;

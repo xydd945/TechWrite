@@ -1,6 +1,6 @@
 [package]
 name = "remote-server"
-version = "1.26.1"
+version = "1.26.2"
 description = "DigWriter Remote-SSH 远端 server（digwriter-server）：fs/exec/term over NDJSON stdio"
 authors = ["DigWriter"]
 edition = "2021"

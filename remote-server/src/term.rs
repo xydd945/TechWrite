@@ -33,111 +33,19 @@ pub struct ShellSpec {
     pub args: Vec<String>,
 }
 
-/// sshd / 桌面会话可能把 `XAUTHORITY` 指到临时 cookie 文件；优先用它，其次用
-/// `~/.Xauthority`。只在文件存在时返回，避免把 X 客户端引到不存在的授权文件。
-#[cfg(unix)]
-fn x11_auth_file() -> Option<std::path::PathBuf> {
-    let from_env = std::env::var_os("XAUTHORITY").map(std::path::PathBuf::from);
-    if let Some(path) = from_env.filter(|path| path.is_file()) {
-        return Some(path);
-    }
-    crate::home_dir()
-        .map(|home| home.join(".Xauthority"))
-        .filter(|path| path.is_file())
+/// Keep the display selected for this SSH connection. Never look for a
+/// different user's forwarded sockets or substitute a stale display number.
+fn session_display(display: Option<String>, auth: Option<std::ffi::OsString>)
+    -> Option<(String, Option<std::path::PathBuf>)>
+{
+    let display=display?.trim().to_owned();
+    if display.is_empty(){return None;}
+    Some((display,auth.filter(|a| !a.is_empty()).map(std::path::PathBuf::from)))
 }
-
-/// 解析 DISPLAY 的本地显示号：`:10`、`:10.0`、`localhost:10.0`、`unix:10.0`。
-/// 指向其它主机的 DISPLAY 返回 None（视为用户自己的 X Server，不参与比较）。
-#[cfg(unix)]
-fn local_display_number(display: &str) -> Option<u32> {
-    let text = display.trim();
-    if text.is_empty() {
-        return None;
-    }
-    let (host, rest) = text.rsplit_once(':')?;
-    if !host.is_empty() && host != "localhost" && host != "127.0.0.1" && host != "unix" {
-        return None;
-    }
-    rest.split('.').next()?.parse::<u32>().ok()
-}
-
-/// sshd 的 X11 转发在远端有两条落地方式，必须都探：
-/// 1. `X11UseLocalhost no`：建 `/tmp/.X11-unix/X<display>`；
-/// 2. `X11UseLocalhost yes`（OpenSSH 默认）：**只**监听 `127.0.0.1:60<display>`，
-///    不建 socket 文件 —— 旧实现只看 socket，于是「转发明明开了却判定没有转发」，
-///    用户的 `xclock` 依旧报 `cannot open display`，只能手动 export。
-/// 返回升序去重的显示号，供终端进程反推 `localhost:<N>.0`。
-#[cfg(unix)]
-fn x11_port_open(display: u32) -> bool {
-    use std::net::{SocketAddr, TcpStream};
-    use std::time::Duration;
-    let port = 6000u16.saturating_add(display as u16);
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok()
-}
-
-#[cfg(unix)]
-fn forwarded_display_numbers() -> Vec<u32> {
-    let mut numbers = Vec::new();
-    if let Ok(entries) = std::fs::read_dir("/tmp/.X11-unix") {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let text = name.to_string_lossy();
-            if let Some(num) = text.strip_prefix('X').and_then(|n| n.parse::<u32>().ok()) {
-                if num >= 10 && !numbers.contains(&num) {
-                    numbers.push(num);
-                }
-            }
-        }
-    }
-    /* sshd 从 :10 起分配；本机回环探测不会误判成外网端口。 */
-    for num in 10u32..=19 {
-        if !numbers.contains(&num) && x11_port_open(num) {
-            numbers.push(num);
-        }
-    }
-    numbers.sort_unstable();
-    numbers
-}
-
-/// 现有 DISPLAY 是否值得保留：
-/// - 指向本地 `:N`：只有 N 出现在 sshd 转发 socket 列表里才算可用 —— 云桌面/镜像里
-///   常常继承到 `:0` 但实际没有 X Server，直接保留会让远端 GUI 全部连错地方；
-/// - 指向其它主机：用户自己的 X Server，原样保留。
-#[cfg(unix)]
-fn current_display_usable(display: &str, forwarded: &[u32]) -> bool {
-    match local_display_number(display) {
-        Some(num) => forwarded.contains(&num) || x11_port_open(num),
-        None => !display.trim().is_empty(),
-    }
-}
-
-/// 计算需要显式注入的 DISPLAY。只在以下两种情况返回 `localhost:<N>.0`：
-/// 1. 远端根本没有 DISPLAY；
-/// 2. 远端 DISPLAY 已失效（例如 `:0` 没有对应 socket），但 sshd 已创建转发 socket。
-///
-/// 这是 MobaXterm 式无感体验的关键：终端里的 `xclock` / Vivado 不需要用户
-/// `export DISPLAY`；已有可用 DISPLAY 时不覆盖。
-#[cfg(unix)]
 fn forwarded_x11_env() -> Option<(String, Option<std::path::PathBuf>)> {
-    let current = std::env::var("DISPLAY")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    let forwarded = forwarded_display_numbers();
-    if let Some(display) = current.as_deref() {
-        if current_display_usable(display, &forwarded) {
-            return None;
-        }
-    }
-    let display = forwarded.first()?;
-    Some((format!("localhost:{display}.0"), x11_auth_file()))
+    session_display(std::env::var("DISPLAY").ok(),std::env::var_os("XAUTHORITY"))
 }
 
-#[cfg(not(unix))]
-fn forwarded_x11_env() -> Option<(String, Option<std::path::PathBuf>)> {
-    None
-}
 
 /// 平台默认 shell：Windows `powershell.exe -NoLogo`；
 /// Unix `$SHELL`（可执行且存在），回退 `/bin/bash`。
@@ -249,10 +157,7 @@ impl Terminals {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
-        /* 终端里跑 GUI（vivado/xclock）必须有 DISPLAY。sshd 只在「该会话发过 x11-req」
-        时注入 DISPLAY/XAUTHORITY；某些客户端/时序下 server 进程拿不到，PTY 子进程就全都没有。
-        这里在 DISPLAY 缺失时从 sshd 转发创建的 /tmp/.X11-unix/X<10+> 反推，
-        并带上 ~/.Xauthority，做到用户不需要 export 任何变量。 */
+        // Only inherit the current connection's display and authority.
         if let Some((display, auth)) = forwarded_x11_env() {
             command.env("DISPLAY", display);
             if let Some(auth) = auth {
@@ -702,26 +607,13 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
-    fn display_number_parses_local_and_remote_forms() {
-        assert_eq!(local_display_number(":10"), Some(10));
-        assert_eq!(local_display_number(":10.0"), Some(10));
-        assert_eq!(local_display_number("localhost:10.0"), Some(10));
-        assert_eq!(local_display_number("unix:12.0"), Some(12));
-        assert_eq!(local_display_number("192.168.1.5:0.0"), None);
-        assert_eq!(local_display_number(""), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn stale_local_display_is_not_usable_but_forwarded_is() {
-        /* 云桌面常见：DISPLAY=:0 但没有 :0 的 X Server，必须落回 sshd 的 X10。 */
-        assert!(!current_display_usable(":0", &[10]));
-        assert!(current_display_usable(":10.0", &[10]));
-        assert!(current_display_usable("localhost:10.0", &[10]));
-        /* 外部主机的 DISPLAY 是用户自己的配置，不能被覆盖。 */
-        assert!(current_display_usable("192.168.1.5:0.0", &[10]));
-        assert!(!current_display_usable("", &[10]));
+    fn display_is_scoped_to_this_session() {
+        assert!(session_display(None,Some("Xauthority".into())).is_none());
+        assert!(session_display(Some(" ".into()),None).is_none());
+        let (name,file)=session_display(Some("localhost:13.0".into()),Some("test.auth".into())).unwrap();
+        assert_eq!(name,"localhost:13.0");
+        assert_eq!(file,Some("test.auth".into()));
+        assert_eq!(session_display(Some(":1".into()),None).unwrap().0,":1");
     }
 }

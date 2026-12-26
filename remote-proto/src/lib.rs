@@ -119,3 +119,21 @@ impl ConsolePacer {
         self.last=Some(Instant::now());
     }
 }
+
+pub const X11_AUTH_NAME: &[u8; 18] = b"MIT-MAGIC-COOKIE-1";
+
+/// Write one display-specific Xauthority record. This private record is never
+/// merged into the user's own database, nor part of an RPC trace.
+pub fn write_xauthority(
+    out: &mut impl std::io::Write,
+    display: u16,
+    token: &[u8;16],
+) -> std::io::Result<()> {
+    out.write_all(&u16::MAX.to_be_bytes())?; // FamilyWild, dedicated authority file
+    let number = display.to_string();
+    for field in [&[] as &[u8], number.as_bytes(), X11_AUTH_NAME, token] {
+        out.write_all(&(field.len() as u16).to_be_bytes())?;
+        out.write_all(field)?;
+    }
+    Ok(())
+}

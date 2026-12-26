@@ -4,6 +4,7 @@
 //! optional and encrypted at rest with Windows DPAPI (current user only).
 
 use base64::Engine as _;
+use crate::x11_auth::Grant;
 use russh::client::{self, ChannelOpenHandle, Handle};
 use russh::keys::{load_secret_key, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, ChannelOpenFailure};
@@ -44,10 +45,8 @@ const MAX_WALK_DEPTH: usize = 32;
 /// 保留常量只给测试构造 ClientHandler 用（生产路径必须走 `local_port()`）。
 #[cfg(test)]
 pub(crate) const X11_LOCAL_PORT: u16 = crate::xserver::X_PORT;
-/// RFC 4254 §6.3.1：OpenSSH 走 `MIT-MAGIC-COOKIE-1`，cookie 由 sshd 生成后下发，
-/// 客户端这里给空串即可（本地 VcXsrv 以 `-ac` 关闭访问控制）。
+/// The server receives only an authorization unique to this SSH connection.
 const X11_AUTH_PROTOCOL: &str = "MIT-MAGIC-COOKIE-1";
-const X11_AUTH_COOKIE: &str = "";
 const X11_SCREEN_NUMBER: u32 = 0;
 /// 等 sshd 对 x11-req 回 CHANNEL_SUCCESS/CHANNEL_FAILURE 的上限。
 const X11_REQ_TIMEOUT_SECS: u64 = 6;
@@ -107,13 +106,13 @@ where
 ///
 /// 必须在 `exec`/`shell` 之前调用：sshd 只对请求成功的会话注入 `DISPLAY`/`XAUTHORITY`，
 /// 远端 terminal 里启动的 GUI 程序才会把 X11 协议回连到我们（`x11` 通道 → 本地 VcXsrv）。
-pub(crate) async fn request_x11_forward(channel: &mut Channel<client::Msg>) -> X11ForwardInfo {
+async fn request_x11_forward(channel: &mut Channel<client::Msg>,grant:&Grant) -> X11ForwardInfo {
     if let Err(err) = channel
         .request_x11(
             true,
             false,
             X11_AUTH_PROTOCOL,
-            X11_AUTH_COOKIE,
+            grant.hex().as_str(),
             X11_SCREEN_NUMBER,
         )
         .await
@@ -161,6 +160,7 @@ struct ClientHandler {
 
 #[derive(Default)]
 struct ForwardPolicy {
+    authorization: Mutex<Option<Arc<Grant>>>,
     port: AtomicU16,
     tunnel: AtomicU32,
     closed: Arc<tokio::sync::Notify>,
@@ -172,38 +172,45 @@ fn host_key_trusted(expected: Option<&str>, actual: &str, approved: Option<&str>
     !actual.is_empty() && expected.or(approved) == Some(actual)
 }
 
-/// 把一条远端通道（`x11` 或我们请求的 `forwarded-tcpip`）接到本机 X Server。
-///
-/// 本机 X Server 没起（或端口连不上）时直接拒绝该通道（CHANNEL_OPEN_FAILURE），
-/// 远端 X 客户端会立刻看到「Connection refused」，而不是卡在等待里。
+impl ForwardPolicy {
+    fn grant(&self)->Option<Arc<Grant>> {
+        self.authorization.lock().ok()?.clone()
+    }
+    fn authorize(&self, port:u16,grant:Arc<Grant>) {
+        *self.authorization.lock().unwrap_or_else(|e|e.into_inner())=Some(grant);
+        self.port.store(port,Ordering::Release);
+    }
+}
+
+/// Check the ephemeral authorization issued for this SSH connection
+/// before opening a TCP socket to the local display.
 async fn accept_x11_channel(
     channel: Channel<client::Msg>,
     reply: ChannelOpenHandle,
     x11_port: u16,
-    label: String,
+    grant: Option<Arc<Grant>>,
 ) {
-    match tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await {
-        Ok(x11_stream) => {
-            reply.accept().await;
-            tokio::spawn(async move {
-                let channel_stream = channel.into_stream();
-                match bridge_x11_stream(channel_stream, x11_stream).await {
-                    Ok(()) => crate::log_line(&format!("ssh: X11 通道结束（远端 {label}）")),
-                    Err(err) => {
-                        crate::log_line(&format!("ssh: X11 通道异常断开（远端 {label}）：{err}"))
-                    }
-                }
-            });
+    let Some(grant)=grant else {
+        reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+        return;
+    };
+    reply.accept().await;
+    tokio::spawn(async move {
+        let mut channel_stream = channel.into_stream();
+        let handshake=tokio::time::timeout(Duration::from_secs(8), async {
+            let setup=grant.accept(&mut channel_stream).await?;
+            let mut socket=tokio::net::TcpStream::connect(("127.0.0.1", x11_port)).await?;
+            socket.write_all(&setup).await?;
+            Ok::<_,std::io::Error>(socket)
+        }).await;
+        let Ok(Ok(x11_stream))=handshake else {
+            crate::log_line("ssh: X11 授权无效、已过期或本机显示服务不可用");
+            return;
+        };
+        if let Err(err)=bridge_x11_stream(channel_stream,x11_stream).await {
+            crate::log_line(&format!("ssh: X11 连接已断开（{}）",err.kind()));
         }
-        Err(err) => {
-            crate::log_line(&format!(
-                "ssh: 拒绝 X11 通道（本地 X Server 未就绪，127.0.0.1:{x11_port} 连接失败）：{err}"
-            ));
-            reply
-                .reject(ChannelOpenFailure::AdministrativelyProhibited)
-                .await;
-        }
-    }
+    });
 }
 
 impl client::Handler for ClientHandler {
@@ -233,16 +240,12 @@ impl client::Handler for ClientHandler {
         ))
     }
 
-    /// 服务端打开 X11 通道（sshd 收到远端 X 客户端回连后）：
-    /// 桥接到本机内置 X Server（`127.0.0.1:6000`）。
-    ///
-    /// 本机 X Server 没起（或端口连不上）时直接拒绝该通道（CHANNEL_OPEN_FAILURE），
-    /// 远端 X 客户端会立刻看到「Connection refused」，而不是卡在等待里。
+    /// Only the display authorized by this connection can receive X11 data.
     async fn server_channel_open_x11(
         &mut self,
         channel: Channel<client::Msg>,
-        originator_address: &str,
-        originator_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
         reply: ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
@@ -251,36 +254,28 @@ impl client::Handler for ClientHandler {
             reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
             return Ok(());
         }
-        let label = format!("{originator_address}:{originator_port}");
-        accept_x11_channel(channel, reply, x11_port, label).await;
+        accept_x11_channel(channel, reply, x11_port, self.x11.grant()).await;
         Ok(())
     }
 
-    /// 服务端打开反向 TCP 转发通道（正是我们请求的 `tcpip-forward 127.0.0.1:<port>`）：
-    /// 远端进程连 `127.0.0.1:<port>`，这里桥接到本机 X Server。
-    ///
-    /// 这条路不经过 sshd 的 X11 子系统，所以 `X11Forwarding no`、缺 `xauth`、
-    /// 会话数超限都不影响——「无感 DISPLAY」就落在这里。
+    /// Require the requested loopback binding and the display authorization.
     async fn server_channel_open_forwarded_tcpip(
         &mut self,
         channel: Channel<client::Msg>,
         connected_address: &str,
         connected_port: u32,
-        originator_address: &str,
-        originator_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
         reply: ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        let label = format!(
-            "{originator_address}:{originator_port} → {connected_address}:{connected_port}"
-        );
         let x11_port = self.x11.port.load(Ordering::Acquire);
         let expected = self.x11.tunnel.load(Ordering::Acquire);
         if x11_port==0 || expected==0 || expected!=connected_port || connected_address!=X11_TUNNEL_BIND {
             reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
             return Ok(());
         }
-        accept_x11_channel(channel, reply, x11_port, label).await;
+        accept_x11_channel(channel, reply, x11_port, self.x11.grant()).await;
         Ok(())
     }
 }
@@ -310,8 +305,21 @@ impl SshConn {
         self.x11.closed.clone()
     }
 
-    pub(crate) fn allow_display(&self, port: u16) {
-        self.x11.port.store(port,Ordering::Release);
+    pub(crate) fn allow_display(&self, port: u16, grant: Arc<Grant>) {
+        self.x11.authorize(port,grant);
+    }
+    pub(crate) fn display_grant(&self)->Result<Arc<Grant>,String> {
+        self.x11.grant().ok_or_else(||"请先确认本次 X11 连接".into())
+    }
+    pub(crate) async fn release_display(&self) {
+        self.x11.port.store(0,Ordering::Release);
+        self.x11.authorization.lock().unwrap_or_else(|e|e.into_inner()).take();
+        let port=self.x11.tunnel.swap(0,Ordering::AcqRel);
+        if port!=0 {
+            let inner=self.inner.read().await;
+            let _=tokio::time::timeout(Duration::from_secs(2),
+                inner.handle.cancel_tcpip_forward(X11_TUNNEL_BIND,port)).await;
+        }
     }
 
     pub(crate) async fn alive(&self) -> bool {
@@ -378,7 +386,8 @@ impl SshConn {
             .await
             .map_err(|e| format!("打开远端会话通道失败：{e}"))?;
         let x11 = if x11_forward {
-            let info = request_x11_forward(&mut channel).await;
+            let display=self.display_grant()?;
+            let info = request_x11_forward(&mut channel,&display).await;
             crate::log_line(&format!("ssh: X11 转发 {}", info.detail));
             info
         } else {
@@ -417,7 +426,7 @@ impl SshConn {
             match tokio::time::timeout_at(deadline, channel.wait()).await {
                 Err(_) => {
                     let _ = channel.close().await;
-                    return Err(format!("远端命令超时（{EXEC_TIMEOUT_SECS}s）：{command}"));
+                    return Err(format!("远端命令超时（{EXEC_TIMEOUT_SECS}s）"));
                 }
                 Ok(None) => break,
                 Ok(Some(message)) => match message {
@@ -1575,13 +1584,14 @@ mod tests {
             session: &mut russh::server::Session,
         ) -> Result<(), Self::Error> {
             self.requests.lock().await.push(format!(
-                "{x11_auth_protocol}|{x11_auth_cookie}|{x11_screen_number}|{single_connection}"
+                "{x11_auth_protocol}|{}|{x11_screen_number}|{single_connection}",x11_auth_cookie.len()
             ));
             session.channel_success(channel)?;
             let handle = session.handle();
             let done = self.done.clone();
+            let token=(0..16).map(|i| u8::from_str_radix(&x11_auth_cookie[i*2..i*2+2],16).unwrap()).collect::<Vec<_>>();
             tokio::spawn(async move {
-                let outcome = probe_x11_channel(handle).await;
+                let outcome = probe_x11_channel(handle,token).await;
                 if let Some(tx) = done.lock().await.take() {
                     let _ = tx.send(outcome);
                 }
@@ -1591,13 +1601,18 @@ mod tests {
     }
 
     /// 服务端按 sshd 的方式向客户端打开 x11 通道，发 probe 并等回显（经客户端桥接到假 X Server）。
-    async fn probe_x11_channel(handle: russh::server::Handle) -> Result<String, String> {
+    async fn probe_x11_channel(handle: russh::server::Handle,token:Vec<u8>) -> Result<String, String> {
         let mut channel = handle
             .channel_open_x11("127.0.0.1", 6000)
             .await
             .map_err(|err| format!("打开 x11 通道失败：{err}"))?;
+        let mut setup=vec![b'l',0,11,0,0,0,18,0,16,0,0,0];
+        setup.extend_from_slice(remote_proto::X11_AUTH_NAME);
+        setup.extend_from_slice(&[0,0]);
+        setup.extend_from_slice(&token);
+        setup.extend_from_slice(b"x11-probe");
         channel
-            .data(&b"x11-probe"[..])
+            .data_bytes(setup)
             .await
             .map_err(|err| format!("写 probe 失败：{err}"))?;
         let mut got: Vec<u8> = Vec::new();
@@ -1621,6 +1636,8 @@ mod tests {
         let task = tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 tokio::spawn(async move {
+                    let mut setup=[0u8;12];
+                    if socket.read_exact(&mut setup).await.is_err() || setup!=[108,0,11,0,0,0,0,0,0,0,0,0]{return;}
                     let (mut read, mut write) = socket.split();
                     let _ = tokio::io::copy(&mut read, &mut write).await;
                 });
@@ -1666,11 +1683,12 @@ mod tests {
             let _ = session.await;
         });
 
+        let grant=Grant::new(None).unwrap();
         let client_handler = ClientHandler {
             expected: None,
             approved: Some(fingerprint),
             seen: Arc::new(Mutex::new(None)),
-            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(x_port),..Default::default()}),
+            x11: Arc::new(ForwardPolicy {port:AtomicU16::new(x_port),authorization:Mutex::new(Some(grant.clone())),..Default::default()}),
         };
         let mut config = client::Config::default();
         config.inactivity_timeout = Some(Duration::from_secs(30));
@@ -1687,7 +1705,7 @@ mod tests {
             .channel_open_session()
             .await
             .expect("打开会话通道失败");
-        let info = request_x11_forward(&mut channel).await;
+        let info = request_x11_forward(&mut channel,&grant).await;
         assert_eq!(info.state, "ok", "x11-req 未被 sshd 接受：{}", info.detail);
 
         let echoed = tokio::time::timeout(Duration::from_secs(10), done_rx)

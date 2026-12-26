@@ -1,11 +1,12 @@
-# Opt-in test for a host already verified by the operator. Read-only checks,
+# Opt-in test for a host already verified by the operator. Read-only by default,
 # no profile persistence and no passwords in arguments, files or child env.
 param(
   [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._:-]*$')][string]$ServerName,
   [Parameter(Mandatory)][string]$UserName,
   [ValidateRange(1,65535)][int]$Port=22,
   [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label='live',
-  [switch]$WithDisplay
+  [switch]$WithDisplay,
+  [switch]$TemporaryService
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
@@ -29,8 +30,9 @@ $bins=@(foreach($raw in $build){
   if($item.reason -eq 'compiler-artifact' -and $item.profile.test -and $item.target.name -eq 'dig-writer' -and $item.executable){$item.executable}
 })
 if($bins.Count -ne 1){throw 'Missing or ambiguous test binary'}
-$test=if($WithDisplay){'real_host_x11_forwarding_e2e'}else{'real_host_readonly_ssh_sftp'}
-$id='host-'+[guid]::NewGuid().ToString('N')
+if($TemporaryService -and $WithDisplay){throw 'Select one live test mode'}
+$test=if($TemporaryService){'real_host_temporary_service'}elseif($WithDisplay){'real_host_x11_forwarding_e2e'}else{'real_host_readonly_ssh_sftp'}
+$id='hs-'+[guid]::NewGuid().ToString('N').Substring(0,10)
 $dir=New-WorkbenchProfile $root $id
 try {
   $psi=[System.Diagnostics.ProcessStartInfo]::new()
@@ -49,6 +51,8 @@ try {
   $envs['DIGWRITER_X11_E2E_USER']=$UserName
   $envs['DIGWRITER_X11_E2E_FINGERPRINT']=$fingerprint
   $envs['DIGWRITER_X11_E2E_STDIN']='1'
+  $envs.Remove('DIGWRITER_X11_E2E_TEMP_SERVICE')
+  if ($TemporaryService) {$envs['DIGWRITER_X11_E2E_TEMP_SERVICE']='1'}
   $envs['TEMP']=$dir
   $envs['TMP']=$dir
   $value=Read-Host 'SSH password for the approved test host' -AsSecureString
@@ -75,18 +79,26 @@ try {
   $errors=$stderr.GetAwaiter().GetResult()
   if($p.ExitCode -ne 0 -or $log -notmatch 'DW_LIVE_RESULT (\{[^\r\n]+\})'){
     # Never print the endpoint, remote stdout, fingerprint or authentication input.
-    $why=($errors -split '[\r\n]'|Where-Object {$_ -match '^(Host key|SSH or SFTP|SFTP |Unexpected echo|Display query|X11 |Start the test display|No password|Session missing|Unexpected persistent state)' }|Select-Object -First 1)
+    $why=($errors -split '[\r\n]'|Where-Object {$_ -match '^(Host key|SSH or SFTP|SFTP |Unexpected echo|Display query|X11 |Start the test display|No password|Private display failed|Service check failed|Service check panicked|Pending temporary cleanup|Session missing|Unexpected persistent state)' }|Select-Object -First 1)
     if ($why) {throw ($why -split ':')[0]}
     throw 'Live check did not finish. No result saved.'
   }
   $summary=$Matches[1]|ConvertFrom-Json
   if(!$summary.hostVerified -or $summary.storedCredentials -or $summary.metadataMs.Count -ne 12 -or $summary.echoMs.Count -ne 12){throw 'Invalid live test data'}
+  if ($TemporaryService -and (!$summary.service.cleanup -or !$summary.service.isolatedHome -or !$summary.service.displayMs)){
+    throw 'Temporary operation incomplete'
+  }
   if ($WithDisplay -and !$summary.xdpyinfoMs){throw 'Missing display measurement'}
   New-Item -ItemType Directory -Path $results -Force|Out-Null
   $summary|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $results 'summary.json') -Encoding UTF8
   Write-Output 'Host key, SSH command, SFTP metadata and clean disconnect verified'
   if ($WithDisplay){Write-Output 'X11 display query verified'}
+  if ($TemporaryService){Write-Output 'Verified temporary Linux service, readback, conflict, terminal, X11, shutdown and cleanup'}
 }finally{
   if ($p -and !$p.HasExited){$p.Kill();$null=$p.WaitForExit(5000)}
-  Remove-WorkbenchProfile $root $id
+  if(Test-Path -LiteralPath (Join-Path $dir 'pending-test.txt')) {
+    Write-Warning "Temporary cleanup unconfirmed, preserving the run identifier in test profile $id"
+  } else {
+    Remove-WorkbenchProfile $root $id
+  }
 }

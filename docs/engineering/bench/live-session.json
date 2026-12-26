@@ -70,6 +70,117 @@
         1.1
       ],
       "xdpyinfoMs": null
+    },
+    "display": {
+      "hostVerified": true,
+      "storedCredentials": false,
+      "connectMs": 164,
+      "disconnectMs": 0.1,
+      "echoMs": [
+        61.8,
+        59.7,
+        57.7,
+        57.4,
+        57.8,
+        56.2,
+        56.5,
+        56.1,
+        56.6,
+        61.2,
+        60.6,
+        57.9
+      ],
+      "metadataMs": [
+        1,
+        0.9,
+        1,
+        1.3,
+        1,
+        1.5,
+        0.9,
+        1.1,
+        1,
+        1,
+        0.9,
+        0.9
+      ],
+      "xdpyinfoMs": 559.3
+    },
+    "linux": {
+      "hostVerified": true,
+      "storedCredentials": false,
+      "connectMs": 172.2,
+      "disconnectMs": 0.1,
+      "echoMs": [
+        71.7,
+        66.5,
+        59.4,
+        62.2,
+        60.8,
+        60.4,
+        58.5,
+        57.4,
+        62.3,
+        59.8,
+        60.8,
+        61.2
+      ],
+      "metadataMs": [
+        1.1,
+        1.1,
+        1,
+        1.1,
+        0.9,
+        1.1,
+        1.1,
+        1,
+        1,
+        1.3,
+        1,
+        1
+      ],
+      "xdpyinfoMs": null,
+      "service": {
+        "serverVersion": "1.26.2",
+        "uploadMs": 25.3,
+        "helloMs": 65.2,
+        "writeMs": 2.3,
+        "readMs": [
+          1.2,
+          0.9,
+          1,
+          1.3,
+          1,
+          0.8,
+          0.9,
+          1,
+          0.8,
+          0.8,
+          0.9,
+          0.8
+        ],
+        "ptyOpenMs": 2.3,
+        "ptyEchoMs": [
+          2,
+          1.2,
+          1.1,
+          1.1,
+          1.2,
+          1.1,
+          1.2,
+          1.1,
+          1,
+          1,
+          1,
+          1.3
+        ],
+        "displayMs": 20.3,
+        "shutdownMs": 1.2,
+        "remoteBytes": 1554896,
+        "isolatedHome": true,
+        "conflictPreserved": true,
+        "cleanup": true
+      }
     }
   }
 }
