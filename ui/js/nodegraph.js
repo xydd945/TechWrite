@@ -525,6 +525,17 @@ window.SF.nodegraph = (function () {
       toast(headingIsCollapsed(desc) ? '已收起子标题' : '已展开子标题');
       return true;
     }
+    // Root authorship arrives asynchronously. It is presentation data,
+    // independent of the document hierarchy, link topology and positions.
+    function refreshAuthor(path,meta) {
+      const node=nodeById(rootId);
+      if (!node?.root || node.path!==path) return;
+      const author=meta?.lastEditor||meta?.createdBy;
+      node.authorId=author?.id||'';
+      node.authorName=author?.name||'';
+      node.authorInitials=author?.initials||'';
+      node.authorColor=author?.color||'';
+    }
     function buildContentNodes() {
       var path = options.getCurrentPath();
       docPath = path || '';
@@ -543,12 +554,14 @@ window.SF.nodegraph = (function () {
       if (!doc) return;
       headingByDomId = Object.create(null);
       var headStack = [];
-      SF.$$('h1,h2,h3,h4,h5,h6', doc).forEach(function (h, index) {
+      const known=options.getRenderedHeadings?.();
+      (known || SF.$$('h1,h2,h3,h4,h5,h6', doc)).forEach(function (row,index) {
+        const h=known?row.el:row;
         var id = h.id || ('h-' + hash((h.textContent || '') + ':' + index));
         /* 标题原本可能没有 id：补上稳定 id，图谱里的“到源节点/到目的节点”
            才能用 getElementById 在正文里定位。 */
         if (!h.id) h.id = id;
-        var title = (SF.outline?.headingText ? SF.outline.headingText(h) : String(h.textContent || '')).replace(/\s+/g, ' ').replace(/\{no-term\}|\{无术语\}/g, '').trim();
+        var title = known ? row.text : (SF.outline?.headingText ? SF.outline.headingText(h) : String(h.textContent || '')).replace(/\s+/g, ' ').replace(/\{no-term\}|\{无术语\}/g, '').trim();
         if (!title) return;
         var level = parseInt(h.tagName.charAt(1), 10);
         var desc = {
@@ -1069,6 +1082,7 @@ window.SF.nodegraph = (function () {
       // Document order gives the same containing/preceding heading in a single pass.
       var heading = null;
       const resolved=new Map();
+      const hasNoteMarks=noteMarks.size || !!doc.querySelector('mark.annot');
       function destination(href) {
         if (resolved.has(href)) return resolved.get(href);
         const target=resolveHref(href);
@@ -1086,7 +1100,7 @@ window.SF.nodegraph = (function () {
       }
       SF.$$('h1,h2,h3,h4,h5,h6,a[href]', doc).forEach(function (link) {
         if (link.tagName !== 'A' && link.localName !== 'a') { heading = link; return; }
-        if (link.closest && link.closest('mark.annot')) return;
+        if (hasNoteMarks && link.closest && link.closest('mark.annot')) return;
         var dest = destination(link.getAttribute('href'));
         if (!dest) return;
         var from = nearestHeadingForLink(heading);
@@ -1394,13 +1408,13 @@ window.SF.nodegraph = (function () {
     }
     /* 引用上下文未变化时不重建整张图谱；图谱面板收起时只记录上下文，
        等下次 load()/显示时再重建，避免打开参考文献侧栏时白做一次全图布局与重绘。 */
-    function setCitations(list) {
+    function setCitations(list,defer) {
       var next = Array.isArray(list) ? list.slice() : [];
       var signature = citationSignatureOf(next);
       citationContext = next;
       if (signature === citationSignature) return;
       citationSignature = signature;
-      if (!nodes.length || !graphVisible()) return;
+      if (defer || !nodes.length || !graphVisible()) return;
       build();
       resize();
     }
@@ -1449,11 +1463,12 @@ window.SF.nodegraph = (function () {
       const input=options.getGraphInput?.();
       const cacheable=explorer?.active && material && input!=null;
       const key=cacheable?JSON.stringify([options.getCurrentPath(),headingLevels,expanded,collapsedHeadings,
-        showStatic,showDynamic,citationSignature,options.getAnnotations?.(),options.getDocMeta?.()]):'';
+        showStatic,showDynamic,citationSignature,options.getAnnotations?.()]):'';
       const saved=cacheable && reuse && projections.get(material);
       if (saved && saved.key===key && saved.input===input) {
         ({nodes,nodeMap,edges,edgeKeys,documentNodes,knownDocuments,rootId,headingByDomId,outAdj,inAdj}=saved);
         focusKey='';
+        refreshAuthor(docPath,options.getDocMeta?.());
         finishBuild(saved.index);
         return;
       }
@@ -7481,8 +7496,13 @@ window.SF.nodegraph = (function () {
       docPath = path || '';
       rootId = 'doc:' + docPath;
       var seq = ++loadSeq;
-      return Promise.all([loadSidecar(docPath),options.prepareGraph?.()]).then(function () {
+      return Promise.all([loadSidecar(docPath),options.prepareGraph?.()]).then(async function () {
         if (seq !== loadSeq) return;
+        if (options.getRenderedHeadings?.()?.length>=1000 && !projections.has(options.getDoc()?.firstElementChild)) {
+          if (window.scheduler?.yield) await window.scheduler.yield();
+          else await new Promise(resolve=>setTimeout(resolve,0));
+          if (seq!==loadSeq || options.getCurrentPath()!==path) return;
+        }
         sidecarDoc = docPath;
         build(true);
         resize();
@@ -7976,6 +7996,7 @@ window.SF.nodegraph = (function () {
     }
     var api = {
       load: load,
+      refreshAuthor:refreshAuthor,
       refresh: refresh,
       resize: resize,
       resetView: resetView,

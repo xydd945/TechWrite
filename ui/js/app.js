@@ -753,6 +753,7 @@
       nodeGraphTimer = 0;
       if (owner !== current || !panelVisible('kb')) return;
       graphRefreshPending = false;
+      if (isEditable() && !mdDirty) syncGraphCitations(current.md,true);
       kbMap.refresh(false, !!preserveView);
     }, delay || 80);
   }
@@ -1505,6 +1506,13 @@
       api: api,
       getDoc: graphDocument,
       getGraphInput: function () { return !dirty && current.kind==='md' ? current.md : null; },
+      getRenderedHeadings: function () {
+        if (dirty || current.edit || current.kind!=='md' || view!=='wysiwyg' ||
+            renderedMd!==current.md || outline?.getMode()!=='root') return null;
+        var items=outline.getHeadings();
+        if (!items?.length || !doc.contains(items[0].el) || !doc.contains(items[items.length-1].el)) return null;
+        return items;
+      },
       prepareGraph: prepareGraph,
       getAnnotations: function () { return annotations ? annotations.getList() : []; },
       getCurrentPath: function () { return current.path; },
@@ -1875,29 +1883,30 @@
       if (seq !== viewSeq) return;
     }
     if ((mode === 'source' || mode === 'split') && !source.editor) scheduleGutterMeasure();
-    if (docLoaded) await syncViewContent(mode, seq, !!opts.force);
+    if (docLoaded) await syncViewContent(mode, seq, !!opts.force,opts.reading);
     if (seq !== viewSeq) return;
     if (viewAnchor) {
       restoreViewAnchor(viewAnchor, mode);
       settleViewAnchor(viewAnchor, mode);
     }
-    if (mode === 'wysiwyg') updateProgress();
+    if (mode === 'wysiwyg' && !opts.restoreScroll) updateProgress();
     if (!opts.force && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
 
-  async function syncViewContent(mode, seq, force) {
+  async function syncViewContent(mode, seq, force, ready) {
     if (mode === 'wysiwyg') {
       if (renderedMd !== current.md) {
         doc.inert = true;
-        try { await renderDoc(); }
+        try { ready=await renderDoc(ready?.staged); }
         finally { if (seq === viewSeq) doc.inert = false; }
       } else doc.inert = false;
       if (seq !== viewSeq || view !== 'wysiwyg') return;
       if (force || outline.getMode() !== 'root') {
-        outline.buildFromRoot(doc);
-        lastOutlineSig = outlineSignature();
+        outline.buildFromRoot(doc,ready);
+        lastOutlineSig = ready?.signature ?? outlineSignature(ready?.elements);
+        if (ready?.decorSignature) lastHeadingDecorSig=ready.decorSignature;
       }
-      updateCounts();
+      updateCounts(ready?.words);
     } else {
       if (source.editor) source.editor.bind(findTab(current.path) || current, current.md);
       else if (source.value !== current.md) source.value = current.md;
@@ -1921,12 +1930,7 @@
   async function renderMarkdownCached(md, stale) {
     // Large markup is already a DOM. Skip serialization, the HTML string cache and reparsing.
     if (md.length >= 32000 && SF.markdown.renderRoot && !(SF.refs && SF.refs.hasCitations(md))) {
-      var holder=await SF.markdown.renderRoot(md,{stale:stale,windowed:md.length>=96000 && /regmap/i.test(md)});
-      if(holder?.registerGroups && !stale?.() && current.md===md) {
-        regGroups=holder.registerGroups;
-        regParsedMd=md;
-      }
-      return holder;
+      return SF.markdown.renderRoot(md,{stale:stale,windowed:md.length>=96000 && /regmap/i.test(md)});
     }
     var key = markdownCacheKey(md);
     if (Object.prototype.hasOwnProperty.call(mdHtmlCache, key)) return mdHtmlCache[key];
@@ -1952,6 +1956,10 @@
   function attachRendered(root, rendered) {
     SF.regmap?.releaseViewport?.(root);
     if (typeof rendered === 'string') { root.innerHTML = rendered; return; }
+    if ((root===doc || root===preview) && rendered.registerGroups) {
+      regGroups=rendered.registerGroups;
+      regParsedMd=current.md;
+    }
     var range = document.createRange();
     range.selectNodeContents(rendered);
     root.replaceChildren(range.extractContents());
@@ -2015,7 +2023,7 @@
       }
     }
   }
-  function clearHeadingNumbers(root) {
+  function clearHeadingNumbers(root,elements) {
     if (!root) return;
     /* 历史版本把编号写成了 <span class="sf-heading-no">，迁移时一并清掉。 */
     $$('.sf-heading-no', root).forEach(function (el) {
@@ -2024,7 +2032,7 @@
     $$('[data-sf-heading-no]', root).forEach(function (el) {
       el.removeAttribute('data-sf-heading-no');
     });
-    $$('h1,h2,h3,h4,h5,h6', root).forEach(function (heading) {
+    (elements||SF.$$('h1,h2,h3,h4,h5,h6',root)).forEach(function (heading) {
       if (!heading._sfManualHeadingPrefix) return;
       var node = firstHeadingTextNode(heading);
       if (node) node.nodeValue = heading._sfManualHeadingPrefix + node.nodeValue;
@@ -2033,27 +2041,14 @@
   }
   function appendixHeadingLetter(heading) {
     if (!heading) return '';
-    var clone = heading.cloneNode(true);
-    Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
-    var text = String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    var text=headingPlainText(heading).replace(/\s+/g,' ');
     var match = text.match(/^\s*(?:附录|Appendix)\s*([A-Z])\b/i);
     return match ? match[1].toUpperCase() : '';
   }
   /* 标题里的可见文字（不含历史编号 span；零宽占位不算内容）。 */
   function headingPlainText(heading) {
-    function plain(root) {
-      return String(root.textContent || '').replace(/[\u200b\u00a0]/g, '').trim();
-    }
-    /* 新机制下正文里没有编号节点，直接用 textContent；只有旧文档残留 span
-       时才需要克隆剔除，避免每次键入都为每个标题做一次深拷贝。 */
-    if (!heading.querySelector('.sf-heading-no')) return plain(heading);
-    var clone = heading.cloneNode(true);
-    Array.prototype.forEach.call(clone.querySelectorAll('.sf-heading-no'), function (el) {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
-    return plain(clone);
+    if (heading.firstElementChild) return SF.outline.headingText(heading);
+    return String(heading.textContent||'').replace(/[\u200b\u00a0]/g,'').trim();
   }
   function headingHasEmbed(heading) {
     return !!heading.querySelector('img,hr,table,pre,figure,video,audio,ul,ol');
@@ -2061,12 +2056,12 @@
   /* 编号只写到 data-sf-heading-no 属性上，由 CSS ::before 显示；正文 DOM 里
      没有编号节点，回车分裂/选择/复制都碰不到它。stripLegacy 只在从 Markdown
      渲染时开启，用于清理旧版写进正文的编号前缀（编辑过程中绝不改标题文字）。 */
-  function numberHeadings(root, style, skipH1, stripLegacy) {
+  function numberHeadings(root, style, skipH1, stripLegacy, elements) {
     if (!root) return;
-    clearHeadingNumbers(root);
+    clearHeadingNumbers(root,elements);
     style = normalizeHeadingNumbering(style);
     if (style === 'none') return;
-    var headings = $$('h1,h2,h3,h4,h5,h6', root);
+    var headings=elements||SF.$$('h1,h2,h3,h4,h5,h6',root);
     if (!headings.length) return;
     var entries = headings.map(function (heading) {
       return {
@@ -2084,9 +2079,9 @@
     });
   }
 
-  function headingDecorSignature(root) {
+  function headingDecorSignature(root,elements) {
     var parts = [headingNumbering, headingSkipH1 ? '1' : '0'];
-    var headings = root ? root.querySelectorAll('h1,h2,h3,h4,h5,h6') : [];
+    var headings = elements || (root ? root.querySelectorAll('h1,h2,h3,h4,h5,h6') : []);
     for (var i = 0; i < headings.length; i++) {
       var heading = headings[i];
       var number = heading.getAttribute('data-sf-heading-no') || '';
@@ -2100,17 +2095,38 @@
     numberHeadings(doc, headingNumbering, headingSkipH1, !!stripLegacy);
     lastHeadingDecorSig = headingDecorSignature(doc);
   }
-  async function renderDoc() {
+  // This stage only touches a detached element. Keep the active document
+  // editable until both the incoming text and its annotations are ready.
+  async function prepareReading(owner,md,items,stale) {
+    var html = await renderMarkdownCached(md, stale);
+    if (stale() || html == null) return;
+    // Large documents come from the sanitized native renderer. Keep the
+    // existing annotation order when there are stored ranges to reanchor.
+    var elements=html?.__dwHeadings;
+    var collapseOptions={collapsed:previewCollapsedKeys,keyPrefix:owner.path||''};
+    var prepared=!!(elements?.length>=480 && SF.previewCollapse?.prepare &&
+      !items.length && !(SF.notes && SF.notes.hasInline(md)));
+    if (prepared) {
+      numberHeadings(html,headingNumbering,headingSkipH1,true,elements);
+      if (!await SF.previewCollapse.prepare(html,collapseOptions,stale) || stale()) return;
+    }
+    return {html,elements,collapseOptions,prepared};
+  }
+  async function renderDoc(staged) {
     var seq = ++docRenderSeq;
     var owner = current;
     var md = current.md;
     var edit = owner.edit;
     var stale = function () { return current !== owner || seq !== docRenderSeq || md !== current.md || edit !== owner.edit; };
-    var html = await renderMarkdownCached(md, stale);
-    if (stale() || html == null) return;
-    attachRendered(doc, html);
-    SF.markdown.ensureHeadingIds(doc);
-    applyDocHeadingNumbers(true);
+    const plan=staged || await prepareReading(owner,md,annotations.getList(),stale);
+    if (!plan || stale()) return;
+    let {html,elements,collapseOptions,prepared}=plan;
+    attachRendered(doc,html);
+    if (!elements) elements=SF.markdown.ensureHeadingIds(doc);
+    if (prepared) {
+      SF.previewCollapse.adopt(doc,collapseOptions);
+      lastHeadingDecorSig=headingDecorSignature(doc,elements);
+    } else applyDocHeadingNumbers(true);
     if (SF.tableResize) SF.tableResize.enhance(doc);
     rewriteImages(doc);
     applyTermExclusions(doc);
@@ -2122,12 +2138,7 @@
     if (inlineNotes) annotations.loadFromDom();
     else failed = annotations.applyAll();
     annotations.render();
-    if (SF.previewCollapse) {
-      SF.previewCollapse.enhance(doc, {
-        collapsed: previewCollapsedKeys,
-        keyPrefix: current.path || ''
-      });
-    }
+    if (!prepared && SF.previewCollapse) SF.previewCollapse.enhance(doc,collapseOptions);
     /* v1.31.0：寄存器块默认折叠字段表与位域图（状态按文档 + 寄存器键持久化） */
     decorateDocRegisters();
     renderSections(true);
@@ -2139,6 +2150,7 @@
     if (SF.listmap) SF.listmap.enhance(doc);
     if (kbMap) scheduleNodeGraph(80);
     if (failed) SF.toast(failed + ' 条标注未能重新定位');
+    return {elements};
   }
 
   function patchPreviewBody(body, rendered) {
@@ -2299,6 +2311,7 @@
   var cacheSerial = 0;
   function releaseTabDom(tab) {
     tab.domCache = tab.previewCache = null;
+    tab.outlineCache=null;
     tab.domCacheMd = tab.previewCacheMd = '';
     tab.cachedElements = 0;
   }
@@ -2311,6 +2324,11 @@
     if (!tab || current.kind !== 'md') return;
     releaseTabDom(tab);
     if (view === 'wysiwyg' && doc.firstChild && renderedMd != null) {
+      var list=outline?.getMode()==='root' ? outline.getHeadings() : null;
+      if (!dirty && !current.edit && current.md===renderedMd && list?.length>=480 &&
+          doc.contains(list[0].el) && doc.contains(list[list.length-1].el)) {
+      tab.outlineCache={headings:list,words:current.readingWords,signature:lastOutlineSig,decorSignature:lastHeadingDecorSig};
+    }
       tab.domCache = takeDom(doc);
       tab.domCacheMd = current.md;
     } else if (view === 'split' && preview.firstChild && previewMd === current.md) {
@@ -2627,6 +2645,33 @@
 
     if (tabSeq !== showTabSeq || tabs.indexOf(tab) < 0) return;
     var restoreView = VIEWS.indexOf(tab.view) >= 0 ? tab.view : view;
+    let reading = null;
+    // Never detach a readable Markdown tab to wait for a large cold render.
+    // A second navigation, an IME edit or a view change keeps its priority.
+    if (previousPath && previousPath!==tab.path && findTab(previousPath) &&
+        current.kind==='md' && view==='wysiwyg' && doc.firstChild && !doc.inert &&
+        restoreView==='wysiwyg' && tab.kind==='md' && !tab.temp && !tab.remote &&
+        !tab.domCache && resolved.md.length>=32000 && SF.markdown.renderRoot &&
+        !(SF.refs && SF.refs.hasCitations(resolved.md))) {
+      const prior=current, rev=prior.edit, request=openProgressSeq, modeToken=viewSeq;
+      // No citations here. A background bibliography bootstrap cannot
+      // change the result or invalidate the navigation.
+      const config=()=>[headingNumbering,headingSkipH1,SF.regmap?.getDefaultSplitBytes?.()].join('|');
+      const path=tab.path, key=config();
+      const stale=()=>tabSeq!==showTabSeq || workspaceChanging || prior!==current ||
+        rev!==prior.edit || composing || request!==openProgressSeq || modeToken!==viewSeq ||
+        tab.path!==path || tab.md!==resolved.md || !tabs.includes(tab);
+      const items=await loadAnnotationsFor(path);
+      const staged=!stale() && await prepareReading(tab,resolved.md,items,stale);
+      if (!staged || stale()) {
+        if (!workspaceChanging && tabs.includes(tab)) renderTabs();
+        return false;
+      }
+      if (key!==config()) return showTab(tab);
+      captureCurrent();
+      saveAnnotations();
+      reading={items,staged};
+    }
     ++viewSeq;
     cachePreviousTab(tab);
     sourceGraph=null;
@@ -2670,6 +2715,7 @@
     if (previousPath !== current.path) invalidateStickyHeadings();
     var configMatches = tab.cachedConfig === previewConfigKey();
     var useDocCache = configMatches && restoreView === 'wysiwyg' && !!tab.domCache && tab.domCacheMd === tab.md;
+    if (useDocCache) reading=tab.outlineCache;
     var usePreviewCache = configMatches && restoreView === 'split' && !!tab.previewCache && tab.previewCacheMd === tab.md;
     SF.regmap?.releaseViewport?.(doc);
     SF.regmap?.releaseViewport?.(preview);
@@ -2688,7 +2734,7 @@
       previewMd = usePreviewCache ? tab.md : null;
       lineNumbersFor = '';
       setDocLoaded(true);
-      var annotationItems = current.remote ? [] : await loadAnnotationsFor(current.path);
+      var annotationItems = reading?.items || (current.remote ? [] : await loadAnnotationsFor(current.path));
       if (tabSeq !== showTabSeq) return;
       annotations.load(annotationItems);
       current.annotationSnapshot=JSON.stringify(annotations.getList());
@@ -2719,7 +2765,7 @@
         /* 旧文档首次迁移：把从正文尾部读到的条目落盘成 .refs.json。 */
         saveRefLibrary();
       }
-      await setView(restoreView, { force: true });
+      await setView(restoreView, { force: true, reading, restoreScroll:true });
       if (useDocCache || usePreviewCache) decorateDocRegisters();
       if (tabSeq !== showTabSeq) return;
       sourceGraph=null;
@@ -2797,7 +2843,7 @@
       wordEl.textContent = '';
     }
     /* 面板上下文：Markdown 标题 / PDF 书签，按当前文档类型切换，两套互不干扰。 */
-    syncOutlineContext();
+    syncOutlineContext(current.kind==='md');
     tab.view = restoreView;
     trimTextTabs(tab);
     viewChrome();
@@ -2809,11 +2855,6 @@
       lastNavPosition = navSnapshot();
       updateNavHistoryUI();
     }, 260);
-    setTimeout(function () {
-      if (tabSeq===showTabSeq && SF.refs && current.path && !current.temp && !current.remote) {
-        SF.refs.ensureLoaded().then(syncGraphCitations).catch(function () {});
-      }
-    }, 300);
   }
   async function activateTab(path, options) {
     if (workspaceChanging) return false;
@@ -3354,12 +3395,10 @@
   }
 
   function titleFromMarkdown(md, path) {
-    var match = String(md || '').match(/^#\s+(.+)$/m);
+    var match=String(md||'').match(/^ {0,3}#[ \t]+(.+)$/m);
     if (match) {
-      return match[1]
-        .replace(/[*_`]/g, '')
-        .replace(/\{no-term\}|\{无术语\}/g, '')
-        .trim();
+      var title=SF.markdown.headingSourceText(match[1].replace(/\s+#+\s*$/,''));
+      if (title) return title;
     }
     return SF.basename(path).replace(/\.[^.]+$/, '');
   }
@@ -4063,6 +4102,7 @@
   }
 
   function renderDocMeta(meta) {
+    kbMap?.refreshAuthor?.(current.path,meta);
     if (!docAuthor) return;
     if (!meta || !meta.createdBy) { docAuthor.innerHTML = ''; docAuthor.removeAttribute('title'); return; }
     var created = meta.createdBy || {};
@@ -9228,7 +9268,9 @@
       if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = '参考文献模块未加载'; }
       return;
     }
+    const owner=current,revision=current.edit;
     SF.refs.ensureLoaded().then(function () {
+      if (current!==owner || current.edit!==revision) return;
       renderRefTabs();
       if (refPanelTab === 'current') renderCurrentRefs(md);
       else renderGlobalRefList();
@@ -9321,19 +9363,17 @@
     return md != null ? md : currentRefMarkdown();
   }
 
-  function syncGraphCitations(md) {
+  function syncGraphCitations(md,defer) {
     if (!kbMap || !kbMap.setCitations || !SF.refs) return;
     var cites = SF.refs.citationsInMarkdown(refMarkdown(md));
     var seen = Object.create(null);
     var list = [];
     var sourceByKey = Object.create(null);
-    if (view === 'wysiwyg' && isEditable()) {
-      var headings = Array.prototype.slice.call(doc.querySelectorAll('h1,h2,h3,h4,h5,h6'));
-      Array.prototype.forEach.call(doc.querySelectorAll('.sf-pandoc-cite'), function (span) {
-        var heading = null;
-        headings.forEach(function (h) {
-          if (h.compareDocumentPosition(span) & Node.DOCUMENT_POSITION_FOLLOWING) heading = h;
-        });
+    if (cites.length && view === 'wysiwyg' && isEditable()) {
+      // Keep the same last-occurrence association in one document-order pass.
+      let heading=null;
+      doc.querySelectorAll('h1,h2,h3,h4,h5,h6,.sf-pandoc-cite').forEach(function (span) {
+        if (/^H[1-6]$/.test(span.tagName)) {heading=span;return;}
         if (!heading || !heading.id) return;
         SF.refs.citationsInMarkdown(citeSpanRaw(span)).forEach(function (cite) {
           sourceByKey[String(cite.key).toLowerCase()] = 'heading:' + heading.id;
@@ -9352,7 +9392,7 @@
         source: sourceByKey[lower] || ''
       });
     });
-    kbMap.setCitations(list);
+    kbMap.setCitations(list,defer);
   }
 
   function renderCurrentRefs(md) {
@@ -12011,16 +12051,10 @@
       .trim();
   }
   function findSourceHeadingLine(title, level) {
-    var target = sourcePlainText(title);
+    const target=String(title||'').replace(/\s+/g,' ').trim();
     if (!target) return -1;
-    var lines = source.value.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      var match = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-      if (!match) continue;
-      if (level && match[1].length !== level) continue;
-      if (sourcePlainText(match[2]) === target) return i;
-    }
-    return -1;
+    const entry=SF.markdown.sourceHeadings(source.value).find(h=>(!level || h.level===level) && h.text===target);
+    return entry ? entry.line : -1;
   }
   function findSourceAnchorLine(id) {
     if (!id) return -1;
@@ -12059,7 +12093,7 @@
     const index=Array.prototype.indexOf.call(elements,el);
     const headings=outline.getMode()==='md'?outline.getHeadings():SF.outline.collectMarkdown(source.value);
     const match=index>=0 && headings.length===elements.length && headings[index];
-    var line=match && match.level===level && sourcePlainText(match.text)===sourcePlainText(title)
+    var line=match && match.level===level && match.text===title
       ? match.line : findSourceHeadingLine(title,level);
     if (line < 0) line = findSourceHeadingLine(title, 0);
     if (line >= 0) jumpToLine(line);
@@ -13041,9 +13075,9 @@
     scheduleLiveDecorations();
   });
 
-  function outlineSignature() {
+  function outlineSignature(elements) {
     var heads = view === 'wysiwyg'
-      ? $$('h1,h2,h3,h4,h5', doc)
+      ? elements || $$('h1,h2,h3,h4,h5,h6', doc)
       : SF.outline.collectMarkdown(current.md);
     return heads.map(function (h) {
       var text = h.text || h.textContent;
@@ -13116,7 +13150,7 @@
     });
   }
 
-  function syncOutlineContext() {
+  function syncOutlineContext(alreadyBuilt) {
     var nav = outlineNavEl();
     if (SF.schematicOutline) {
       var activePdf = current && current.kind === 'pdf' ? current.path : '';
@@ -13140,7 +13174,7 @@
     if (nav) nav.removeAttribute('data-outline-ctx');
     pdfOutlinePath = '';
     if (pdfOutline) pdfOutline.detach();
-    refreshOutline();
+    if (!alreadyBuilt) refreshOutline();
   }
 
   function jumpToHeading(heading, mode) {
@@ -13308,10 +13342,11 @@
     setTimeout(function () { syncing = false; }, 30);
   }
 
-  function updateCounts() {
+  function updateCounts(knownWords) {
     if (!isEditable()) { wordEl.textContent = ''; return; }
-    var text = view === 'wysiwyg' ? doc.textContent : source.value;
-    wordEl.textContent = '约 ' + SF.countWords(text).toLocaleString() + ' 字';
+    var words=Number.isSafeInteger(knownWords) ? knownWords : SF.countWords(view === 'wysiwyg' ? doc.textContent : source.value);
+    if (view==='wysiwyg') current.readingWords=words;
+    wordEl.textContent = '约 ' + words.toLocaleString() + ' 字';
     if (current.path) {
       var lines = view === 'wysiwyg' ? null : source.value.split('\n').length;
       footLeft.textContent = VIEW_LABEL[view] + ' · ' + SF.basename(current.path) +

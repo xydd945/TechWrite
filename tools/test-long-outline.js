@@ -8,10 +8,9 @@ const dom=new JSDOM('<div id="panel"><nav></nav></div><article id="doc"></articl
 const w=dom.window,d=w.document,article=d.querySelector('article'),nav=d.querySelector('nav');
 w.SF={
   $$:(s,scope)=>Array.from((scope||d).querySelectorAll(s)),
-  markdown:{ensureHeadingIds(){}},
   escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 };
-for (const name of ['heading-number','outline','preview-collapse']) w.eval(fs.readFileSync(require.resolve('../ui/js/'+name+'.js'),'utf8'));
+for (const name of ['markdown','heading-number','outline','preview-collapse']) w.eval(fs.readFileSync(require.resolve('../ui/js/'+name+'.js'),'utf8'));
 const outline=w.SF.outline.create({nav});
 article.innerHTML='<h1>顶层</h1>'+Array.from({length:600},(_,i)=>'<h2 id="test-'+i+'">端口 '+i+'</h2><p>sample</p>').join('');
 const collapsed=new Set();

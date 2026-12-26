@@ -90,6 +90,10 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.heading) summary.heading=data.heading;
+  if (data.headingIds) summary.headingIds=data.headingIds;
+  if (data.surface) summary.surface=data.surface;
+  if (data.reftrace) summary.citations=data.reftrace;
   if (data.hdl) {
     summary.hdl=data.hdl;
     if (data.parts) {

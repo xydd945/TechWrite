@@ -16,7 +16,6 @@ const dom = new JSDOM('<!doctype html><html><body><div id="toc"></div></body></h
 const win = dom.window;
 const doc = win.document;
 win.SF = {
-  markdown: { ensureHeadingIds: function () {} },
   escapeHtml: function (s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -26,6 +25,7 @@ win.SF = {
     return Array.prototype.slice.call((scope || doc).querySelectorAll(sel));
   }
 };
+for (const script of ['vendor/marked.min','js/links','js/markdown']) win.eval(fs.readFileSync(path.join(root, 'ui',script+'.js'), 'utf8'));
 win.eval(fs.readFileSync(path.join(root, 'ui/js/heading-number.js'), 'utf8'));
 win.eval(fs.readFileSync(path.join(root, 'ui/js/outline.js'), 'utf8'));
 const outline = win.SF.outline;
@@ -131,6 +131,32 @@ test('没有编号配置时（导出 TOC）回退标题上的 data-sf-heading-no
   const html = outline.staticHtml(holder, false);
   assert.ok(html.indexOf('<span class="outline-no">2.1</span>') >= 0, '应使用标题自带编号');
   assert.ok(html.indexOf('导出标题') >= 0);
+});
+
+test('同名信号、特殊字符、代码示例和格式在正文与三种索引中一致', function () {
+  const raw=['# I2C_SDA','## ADC_CLK','## ADC_CLK-2','  ## ADC_CLK',
+    '~~~~verilog','### fake','~~~','## not_yet','~~~~','### **ADC_CLK**',
+    '#### 端口 &lt;bus&gt; \u0060RST_N\u0060','##### [MUX_IN](a.md)','###### _SYNC_ ##',
+    '## B\\_VALID','### [T_READY](#a) *使能*'].join('\r\n');
+  const holder=doc.createElement('div');
+  holder.innerHTML=win.marked.parse(raw);
+  const ids=entries=>Array.from(entries,h=>h.id);
+  const expected=['i2c_sda','adc_clk','adc_clk-2','adc_clk-3','adc_clk-4','端口-bus-rst_n','mux_in','sync','b_valid','t_ready-使能'];
+  const source=outline.collectMarkdown(raw);
+  assert.deepStrictEqual(ids(win.SF.markdown.ensureHeadingIds(holder)),expected);
+  assert.deepStrictEqual(ids(win.SF.markdown.healthHeadingIds(raw.split('\n'))),expected);
+  assert.deepStrictEqual(ids(win.SF.links.collectHeadings(raw)),expected);
+  assert.deepStrictEqual(ids(source),expected);
+  assert.deepStrictEqual(Array.from(source,h=>h.line),[0,1,2,3,9,10,11,12,13,14]);
+  assert.equal(source[5].text,'端口 <bus> RST_N');
+});
+
+test('已有 ID 与保留字严格去重，第二次调用不再改变结果', function () {
+  const holder=doc.createElement('div');
+  holder.innerHTML=['__proto__','foo','foo-2','foo','foo-2','foo','constructor','constructor'].map(id=>
+    '<h2 id="'+id+'">信号</h2>').join('');
+  for (let i=0;i<2;i++) assert.deepStrictEqual(Array.from(win.SF.markdown.ensureHeadingIds(holder),h=>h.id),
+    ['__proto__','foo','foo-2','foo-3','foo-2-2','foo-4','constructor','constructor-2']);
 });
 
 dom.window.close();

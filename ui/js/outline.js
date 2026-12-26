@@ -30,7 +30,7 @@ window.SF.outline = (function () {
         .replace(/\s+/g, ' ')
         .trim();
     };
-    if (!el.querySelector('.sf-collapse-toggle, .sf-heading-no')) return plain(el);
+    if (!el.firstElementChild || !el.querySelector('.sf-collapse-toggle, .sf-heading-no')) return plain(el);
     if (el.childNodes.length === 2 && el.firstElementChild === el.firstChild &&
         el.firstChild.matches('.sf-collapse-toggle') && el.lastChild.nodeType === 3) return plain(el.lastChild);
     var clone = el.cloneNode(true);
@@ -60,9 +60,9 @@ window.SF.outline = (function () {
     return value;
   }
 
-  function collectRoot(root) {
-    SF.markdown.ensureHeadingIds(root);
-    return SF.$$('h1,h2,h3,h4,h5,h6', root).map(function (el, index) {
+  function collectRoot(root,known) {
+    var elements=known || SF.markdown.ensureHeadingIds(root) || SF.$$('h1,h2,h3,h4,h5,h6',root);
+    return elements.map(function (el, index) {
       var text = headingText(el)
         .replace(/\{no-term\}|\{无术语\}/g, '')
         .replace(/\s+/g, ' ')
@@ -72,7 +72,7 @@ window.SF.outline = (function () {
         level: parseInt(el.tagName.charAt(1), 10),
         text: text,
         number: el.getAttribute('data-sf-heading-no') || '',
-        hasEmbed: !!el.querySelector('img,hr,table,pre,figure,video,audio,ul,ol'),
+        hasEmbed: !!el.firstElementChild && !!el.querySelector('img,hr,table,pre,figure,video,audio,ul,ol'),
         sections: sectionNumber(text),
         id: el.id,
         el: el
@@ -81,32 +81,10 @@ window.SF.outline = (function () {
   }
 
   function collectMarkdown(markdown) {
-    var lines = String(markdown || '').split('\n');
-    var headings = [];
-    var fence = false;
-    var index = 0;
-    lines.forEach(function (line, i) {
-      if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
-      if (fence) return;
-      var match = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-      if (!match) return;
-      var text = match[2]
-        .replace(/[*_`~]/g, '')
-        .replace(/\{no-term\}|\{无术语\}/g, '')
-        .trim();
-      headings.push({
-        index: index++,
-        level: match[1].length,
-        text: text,
-        number: '',
-        hasEmbed: false,
-        sections: sectionNumber(text),
-        line: i,
-        id: null,
-        el: null
-      });
+    return SF.markdown.sourceHeadings(markdown).map(function (item,index) {
+      return {index,level:item.level,text:item.text,number:'',hasEmbed:false,
+        sections:sectionNumber(item.text),line:item.line,id:item.id,el:null};
     });
-    return headings;
   }
 
   function appendixLetter(text) {
@@ -534,9 +512,9 @@ window.SF.outline = (function () {
       applyFilter();
     }
 
-    function buildFromRoot(root) {
+    function buildFromRoot(root,ready) {
       mode = 'root';
-      headings = collectRoot(root);
+      headings = ready?.headings || collectRoot(root,ready?.elements);
       render();
     }
 

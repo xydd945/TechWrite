@@ -309,3 +309,9 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 - `guide*` 场景把 `gallery.js` 注入仅供测量的测试程序，操作面板、打开教学工程并调用 WebView2 的截图接口。源码目录、实际工程和正式应用不会加载这个入口。对应的 Atlas 示例可直接运行 `node docs/example/Atlas/check.cjs` 核对顶层端口与寄存器地址。问答、SSH 画面均使用隔离的回环测试服务。
 
 `contrast` 记录 18 套主题中 9 类实心按钮的计算文字与背景对比度，`contrastcheck` 增加最小 4.5 的断言。内置色板由 `node tools/build-vscode-themes.js` 生成。
+
+## 标题和可见内容交接
+
+`headingbench` 打开带 4,200 个重名标题的文件，检查后缀、锚点、嵌套折叠和往返切换。当前构建用 `headingcheck` 额外覆盖正准备折叠层时打开下一篇文章。用 `anchorbefore` 和 `anchorverify` 对照链接候选、健康检查器和实际渲染。计时对象是重复 3,200 次的信号名，独立测试语法修饰、名称冲突和缩进。
+
+`handoff` / `handoffcheck` 故意延迟原生正文生成，在连续 10 帧上检查上一份文档。后者接着测试等待时输入、保存和重试。用 `reftrace` / `citeverify` 检查重复文献的归属和延迟刷新。用 `graphwide` 做无包装的图谱计时，`graphtrace` 做独立归因。上述旧版场景仅记录已知缺陷，带断言的新版场景用于验收。

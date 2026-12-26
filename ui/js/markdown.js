@@ -27,17 +27,84 @@ window.SF.markdown = (function () {
       .replace(/^-|-$/g, '');
   }
 
+  // Reserve actual IDs, including literal "-2" suffixes. Retrying each
+  // duplicate from 2 made the link chooser quadratic on signal names.
+  function headingAllocator() {
+    const used=new Set(),next=new Map();
+    return function allocate(base) {
+      let id=base;
+      if (used.has(id)) {
+        let suffix=next.get(base)||2;
+        do {id=base+'-'+suffix++;}while(used.has(id));
+        next.set(base,suffix);
+      }
+      used.add(id);
+      return id;
+    };
+  }
+
   function ensureHeadingIds(root) {
-    var used = Object.create(null);
-    SF.$$('h1,h2,h3,h4,h5,h6', root).forEach(function (h, index) {
-      var id = h.id && h.id.trim();
-      var text = h.textContent.replace(/\{no-term\}|\{无术语\}/g, '').replace(/\s+/g, ' ').trim();
-      if (!id) id = slugify(text) || ('section-' + (index + 1));
-      var base = id, n = 2;
-      while (used[id]) { id = base + '-' + n; n += 1; }
-      used[id] = true;
-      h.id = id;
+    const allocate=headingAllocator();
+    const headings=SF.$$('h1,h2,h3,h4,h5,h6',root);
+    headings.forEach(function(h,index){
+      const original=h.id;
+      let base=original && original.trim();
+      if (!base) {
+        const text=h.textContent.replace(/\{no-term\}|\{无术语\}/g,'').replace(/\s+/g,' ').trim();
+        base=slugify(text)||('section-'+(index+1));
+      }
+      const id=allocate(base);
+      if(original!==id) h.id=id;
     });
+    return headings;
+  }
+
+  // Read inline Markdown as tokens. No document HTML is inserted and no
+  // linked resource is loaded while indexing a heading in source mode.
+  function headingSourceText(value) {
+    let text=String(value||'').replace(/\{no-term\}|\{无术语\}/g,'');
+    if (/[*~\x60<\[&\\]|(?:^|\W)_|_(?:\W|$)/.test(text)) {
+      if (text.includes('[[') && SF.links?.preprocessMarkdown) text=SF.links.preprocessMarkdown(text);
+      const lex=window.marked?.Lexer?.lexInline;
+      if (lex) {
+        let decoder;
+        function decode(entity) {
+          if (!decoder) decoder=document.createElement('textarea');
+          // Only a single alphanumeric or numeric entity can reach here.
+          decoder.innerHTML=entity;
+          return decoder.value;
+        }
+        function read(tokens) {
+          let result='';
+          for (const token of tokens) {
+            if (token.type==='image' || token.type==='html') continue;
+            if (token.tokens) result+=read(token.tokens);
+            else if (token.type==='text') result+=token.text.replace(/&(?:[a-z][a-z0-9]*|#(?:x[\da-f]+|\d+));/gi,decode);
+            else result+=token.text||'';
+          }
+          return result;
+        }
+        try {text=read(lex(text));} catch (_) { /* Retain malformed source. */ }
+      }
+    }
+    return text.replace(/\s+/g,' ').trim();
+  }
+
+  function sourceHeadings(source,flags) {
+    const lines=Array.isArray(source)?source:String(source||'').split('\n');
+    flags=flags || healthFenceFlags(lines);
+    const allocate=headingAllocator(),result=[];
+    let previous=null,text='';
+    for (let line=0;line<lines.length;line++) {
+      if (flags[line]) continue;
+      const match=/^ {0,3}(#{1,6})(?:[ \t]+(.*?))?\r?$/.exec(lines[line]);
+      if (!match) continue;
+      const raw=(match[2]||'').replace(/(?:^|\s+)#+\s*$/,'');
+      if (raw!==previous) {text=headingSourceText(raw);previous=raw;}
+      const id=allocate(slugify(text)||('section-'+(result.length+1)));
+      result.push({id,text,level:match[1].length,line});
+    }
+    return result;
   }
 
   /* ---------- 题注（与图片/表格绑定） ---------- */
@@ -301,7 +368,10 @@ window.SF.markdown = (function () {
 
   /* 扫描 Markdown 中的图片与表格（含可选题注），供管理侧栏使用。 */
   function parseFigures(markdown) {
-    var lines = String(markdown || '').split('\n');
+    var source=String(markdown || '');
+    // Avoid splitting large manuals with only headings, prose and normal links.
+    if (!/!\[|\.cir|\||```|~~~/i.test(source)) return [];
+    var lines = source.split('\n');
     var fence = false;
     var figures = [];
     var counters = { image: 0, table: 0, timing: 0, circuit: 0, mermaid: 0 };
@@ -1307,7 +1377,7 @@ window.SF.markdown = (function () {
         await yieldRender();
       }
     }
-    ensureHeadingIds(output);
+    output.__dwHeadings=ensureHeadingIds(output);
     if(windowed && source.indexOf('/ref{')<0) collectFigureRefs(output,true);
     else numberFigures(output);
     output.nativeMarkdown=true;
@@ -2109,13 +2179,7 @@ window.SF.markdown = (function () {
 
   /* 标题里的编号 span、链接、强调标记都去掉，只留可读的章节名。 */
   function reviewSection(value) {
-    var text = String(value == null ? '' : value)
-      .replace(/\s+#+\s*$/, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[*_`~]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return text || REVIEW_HEADING_FALLBACK;
+    return headingSourceText(String(value||'').replace(/\s+#+\s*$/,'')) || REVIEW_HEADING_FALLBACK;
   }
 
   function scanReviewSource(source) {
@@ -2292,7 +2356,7 @@ window.SF.markdown = (function () {
     var flags = [];
     var open = null;
     lines.forEach(function (line) {
-      var match = String(line).match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      var match = String(line).match(/^ {0,3}(`{3,}|~{3,})(.*)\r?$/);
       if (!open) {
         if (match) {
           open = { char: match[1].charAt(0), size: match[1].length };
@@ -2498,30 +2562,8 @@ window.SF.markdown = (function () {
     return String(line == null ? '' : line).replace(/`[^`\n]*`/g, ' ');
   }
 
-  /* 标题自动 id：与 ensureHeadingIds()（:30-41）同一口径；返回 [{ id, line }]。 */
   function healthHeadingIds(lines, flags) {
-    var used = Object.create(null);
-    var out = [];
-    var index = 0;
-    for (var i = 0; i < lines.length; i += 1) {
-      if (flags[i]) continue;
-      var body = healthStripInlineCode(lines[i]);
-      var head = body.match(/^\s{0,3}(#{1,6})\s+(.*\S)\s*$/);
-      if (!head) continue;
-      index += 1;
-      var text = String(head[2] || '')
-        .replace(/\s+#+\s*$/, '')
-        .replace(/\{no-term\}|\{无术语\}/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      var id = slugify(text) || ('section-' + index);
-      var base = id;
-      var n = 2;
-      while (used[id]) { id = base + '-' + n; n += 1; }
-      used[id] = true;
-      out.push({ id: id, line: i });
-    }
-    return out;
+    return sourceHeadings(lines,flags).map(({id,line})=>({id,line}));
   }
 
   /* 源码里声明了哪些可跳转 id：标题 id + 行内锚点 + `{#id}` + regmap 寄存器名。 */
@@ -3468,6 +3510,8 @@ window.SF.markdown = (function () {
     renderAsync: renderAsync,
     renderRoot: renderRoot,
     ensureHeadingIds: ensureHeadingIds,
+    headingSourceText: headingSourceText,
+    sourceHeadings: sourceHeadings,
     toMarkdown: toMarkdown,
     expandAlerts: expandAlerts,
     unwrapMarks: unwrapMarks,

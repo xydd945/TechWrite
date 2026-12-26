@@ -4943,6 +4943,164 @@
     }
     $('#agent-settings-close').click();
   }
+  async function duplicateHeadings() {
+    const b=SF.bench,check=(ok,name)=>{if(!ok)throw Error(name);(out.passed ||= []).push(name);};
+    const n=4200,path=cfg.root+'\\Repeat.md';
+    const head='# Fabric\n\n[接收时钟](#adc_clk-4200)\n\n';
+    const text=head+Array.from({length:n},(_,i)=>'## ADC_CLK\n\nBank '+(i+1)+'\n\n'+(i%100===0?'### Flag\n\nReview.\n\n':'')).join('');
+    await SF.api.writeTextFile(path,text);
+    await b.setView('wysiwyg');
+    SF.dock.openPanel('outline');
+    await frames('heading',async()=>{
+      await time('heading.first',async()=>{await open('Repeat.md');await paint();});
+    });
+    const first=$('#doc h2'),last=$$('#doc h2').at(-1);
+    const unique=new Set($$('#doc :is(h1,h2,h3)').map(h=>h.id));
+    const info=out.heading={count:unique.size,first:first.id,last:last.id};
+    check(unique.size===4243,'unique ids including nested headings');
+    check(last.id===first.id+'-'+n,'suffix stability');
+    check($('#doc a[href^="#"]')?.getAttribute('href')==='#'+last.id,'anchor reference');
+    const button=first.querySelector('.sf-collapse-toggle');
+    const section=button.closest('.sf-collapse');
+    check(!!section.querySelector('h3'),'nested child');
+    button.click();await paint();
+    check(button.getAttribute('aria-expanded')==='false'&&section.classList.contains('sf-collapsed'),'collapsed');
+    await frames('heading.tabs',async()=>{
+      for(let i=0;i<6;i++){
+        await time('heading.switch',async()=>{await open(i%2?'Repeat.md':'Atlas.md');await paint();});
+        await sleep(70);
+      }
+    });
+    check($('#doc h2')===first && section.classList.contains('sf-collapsed'),'same section after switching');
+    button.click();await paint();
+    check(!section.classList.contains('sf-collapsed'),'event delegation retained');
+    check(await SF.api.readDoc(path)===text,'no unsolicited writes');
+    check($$('#doc .sf-collapse-toggle').length===unique.size,'no duplicate controls');
+    if(cfg.scenario==='headingcheck'){
+      const original=SF.previewCollapse.prepare;
+      let resolve,release;
+      const blocked=new Promise(r=>resolve=r),gate=new Promise(r=>release=r);
+      const newer=cfg.root+'\\More.md';
+      await SF.api.writeTextFile(newer,text.replace('Fabric','Other document'));
+      try{
+        SF.previewCollapse.prepare=async(...args)=>{resolve();await gate;return original(...args);};
+        const slow=b.openFile(newer);
+        await Promise.race([blocked,sleep(10000).then(()=>{throw Error('no offscreen work');})]);
+        await open('Atlas.md');
+        release();await slow;await paint();await sleep(150);
+        check(b.current.path.endsWith('Atlas.md')&&$('#doc h1').textContent.includes('Atlas')&&!$('#doc').inert &&
+          $$('#doc h2').length===3,'superseded render discarded');
+      }finally{release();SF.previewCollapse.prepare=original;}
+    }
+    await b.closeAllTabs();await measure('collect');await checkpoint('closed');
+  }
+  async function handoff(){
+    const b=SF.bench,d=$('#doc'),info=out.surface={};
+    const original=SF.markdown.renderRoot;
+    await b.setView('wysiwyg');await paint();
+    const payload='# Backplane\n\n'+Array.from({length:1900},(_,i)=>'## Wire '+i+'\n\nBoard lane '+i+' at 125 MHz.\n\n').join('');
+    const file=cfg.root+'\\Bank.md';
+    await SF.api.writeTextFile(file,payload);
+    let release,start,block=new Promise(r=>release=r),triggered=new Promise(r=>start=r);
+    const prior=d.querySelector('h1'),first=b.current.path;
+    SF.markdown.renderRoot=async (text,options)=>{
+      if(text===payload){start();await block;}
+      return original(text,options);
+    };
+    try {
+      const opening=b.openFile(file);
+      await Promise.race([triggered,sleep(12000).then(()=>{throw Error('did not start native reader');})]);
+      let missing=0;
+      for(let i=0;i<10;i++) {
+        await next();
+        if(!d.contains(prior))missing++;
+      }
+      info.missing=missing;
+      info.empty=!d.firstChild;
+      info.owner=b.current.path===first;
+      info.inert=d.inert;
+      release();
+      await opening;await paint();
+      info.arrived=b.current.path===file&&d.querySelector('h1')?.textContent.includes('Backplane')&&$$('#doc h2').length===1900;
+      if(!info.arrived || (cfg.scenario==='handoffcheck'&&(missing||!info.owner||info.empty||info.inert)))throw Error('lost visible source');
+      if(cfg.scenario==='handoffcheck') {
+        await b.openFile(first);
+        const late=cfg.root+'\\Late.md',token='EDIT_DURING_RENDER';
+        await SF.api.writeTextFile(late,payload);
+        block=new Promise(r=>release=r);
+        triggered=new Promise(r=>start=r);
+        const pending=b.openFile(late);
+        await Promise.race([triggered,sleep(12000).then(()=>{throw Error('did not start second reader');})]);
+        const active=d.querySelector('p');
+        active.appendChild(document.createTextNode(' '+token));
+        d.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:token}));
+        release();
+        await pending;await paint();
+        info.editOwner=b.current.path===first && d.contains(active) && !d.inert;
+        await b.saveNow(true);
+        const saved=await SF.api.readDoc(first);
+        info.escaped=saved.includes('EDIT\\_DURING\\_RENDER');
+        info.editSaved=(saved.includes(token)||info.escaped) && !saved.includes('Backplane');
+        info.correctDOM=d.textContent.includes(token) && !d.textContent.includes('Backplane');
+        if(!info.correctDOM)throw Error('edit not present');
+        await b.openFile(late);await paint();
+        info.retry=b.current.path===late && d.querySelectorAll('h2').length===1900 &&
+          b.tabs.filter(t=>t.path===late).length===1 && await SF.api.readDoc(late)===payload;
+        if(!info.editOwner||!info.editSaved||!info.retry)throw Error('edit lost during cold tab navigation');
+      }
+    }finally{release();SF.markdown.renderRoot=original;}
+  }
+  async function reftrace(){
+    const b=SF.bench,kb=b.kb,info=out.reftrace={};
+    SF.dock.openPanel('kb');
+    await b.setView('wysiwyg');await paint();
+    const file=cfg.root+'\\Specs.md';
+    const payload='# Interface\n\nFirst [@sample]\n\n## Digital\n\nExample [@spec]\n\n### Clock\n\nAnother [@Sample] and [@board]\n\n';
+    await SF.api.writeTextFile(file,payload);
+    const source=()=>kb.debugState().edges.filter(e=>e.id.startsWith('citation:')).map(e=>[e.from,e.to.id]).sort();
+    await b.openFile(file);await paint();await sleep(120);
+    info.early=source();
+    info.spans=$$('#doc .sf-pandoc-cite').length;
+    await sleep(550);
+    info.late=source();
+    if(cfg.scenario==='citeverify') {
+      if(info.early.length!==3 || info.spans!==4 || JSON.stringify(info.early)!==JSON.stringify(info.late) ||
+          info.late.filter(pair=>pair[0]==='heading:clock').length!==2 ||
+          info.late.filter(pair=>pair[0]==='heading:digital').length!==1) throw Error('citations changed');
+      await open('Atlas.md'); await sleep(450);
+      if(source().length) throw Error('cross-document citations');
+      await b.openFile(file);await sleep(470);
+      if(JSON.stringify(source())!==JSON.stringify(info.late))throw Error('lost citation on return');
+    }
+  }
+  async function anchorIds(){
+    const b=SF.bench,info=out.headingIds={};
+    const text='# I2C_SDA\n\n## ADC_CLK\n\n## ADC_CLK-2\n\n## ADC_CLK\n\n~~~sv\n## SIM\n~~~\n\n### **ADC_CLK**\n\n#### &LT;bus&GT; \u0060RST_N\u0060\n\n  ##### A_B #\n\n###### [MUX_IN](a.md)\n';
+    const path=cfg.root+'\\Signals.md';
+    await SF.api.writeTextFile(path,text);
+    await b.setView('wysiwyg');await paint();
+    await b.openFile(path);await paint();
+    const rendered=Array.from($('#doc').querySelectorAll('h1,h2,h3,h4,h5,h6'),el=>el.id);
+    const links=SF.links.collectHeadings(text).map(h=>h.id);
+    const lines=text.split('\n'),flags=lines.map(line=>line==='## SIM');
+    const health=SF.markdown.healthHeadingIds(lines,flags).map(h=>h.id);
+    const src=SF.outline.collectMarkdown(text);
+    const labels=src.map(h=>h.text);
+    Object.assign(info,{rendered,links,health,labels,title:b.current.title});
+    const payload=Array(3200).fill('## ADC_CLK\n').join('\n'),rows=payload.split('\n');
+    const fence=rows.map(()=>false);
+    for(let i=0;i<4;i++){
+      const targets=await time('anchor.picker',()=>SF.links.collectHeadings(payload));
+      const checks=await time('anchor.health',()=>SF.markdown.healthHeadingIds(rows,fence));
+      if(cfg.scenario==='anchorverify'&&(targets.at(-1)?.id!=='adc_clk-3200'||checks.at(-1)?.id!=='adc_clk-3200'))throw Error('last heading');
+      await paint();
+    }
+    if(cfg.scenario==='anchorverify'){
+      if(info.title!=='I2C_SDA'||rendered.length!==8||rendered[3]!=='adc_clk-3'||labels[1]!=='ADC_CLK'||labels[4]!=='ADC_CLK'||
+        JSON.stringify(links)!==JSON.stringify(rendered)||JSON.stringify(health)!==JSON.stringify(rendered))
+        throw Error('hardware heading mismatch');
+    }
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5076,6 +5234,12 @@
       case 'syntaxdistance': return syntaxDistance();
       case 'contrastcheck':
       case 'contrast': return contrast();
+      case 'headingcheck':
+      case 'headingbench': return duplicateHeadings();
+      case 'handoffcheck':
+      case 'handoff': return handoff();
+      case 'citeverify': case 'reftrace': return reftrace();
+      case 'anchorverify': case 'anchorbefore': return anchorIds();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

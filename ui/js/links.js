@@ -136,33 +136,8 @@ window.SF.links = (function () {
     return links;
   }
 
-  function plainText(value) {
-    return String(value || '')
-      .replace(MARKER_RE, '')
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
-      .replace(/[*_~`]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
   function collectHeadings(markdown) {
-    var headings = [];
-    var used = Object.create(null);
-    eachLine(markdown, function (line) {
-      var match = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-      if (!match) return;
-      var text = plainText(match[2]);
-      if (!text) return;
-      var id = SF.markdown.slugify(text) || ('section-' + (headings.length + 1));
-      var base = id;
-      var n = 2;
-      while (used[id]) { id = base + '-' + n; n += 1; }
-      used[id] = true;
-      headings.push({ id: id, text: text, level: match[1].length });
-    });
-    return headings;
+    return SF.markdown.sourceHeadings(markdown).filter(h=>h.text).map(({id,text,level})=>({id,text,level}));
   }
 
   /* ---------- DOM helpers ---------- */
