@@ -280,3 +280,9 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 | `pdfinput` | 独立校验 | 对照文件哈希、分段读取版本、取消大文件、共享线程复用、末页位置、拒绝失效文档 |
 
 所有 `std` 对照通过测试入口向 `read_input` 返回“不支持”，使用原始资源加载。其他代码及二进制完全一致。每次都使用新 Profile，交替次序，运行三个循环。将 `report.json` 中的 `sharedReads` 和 `sheetSources` 与哈希一起检查，避免把静默回退算成性能提升。大文件测试请加 `-Resources`。测试配置和捕获数据仅保存在本机。
+
+## 本地查找、波形和 Atlas 教学工程
+
+- `codefind` 在 48,000 行 TypeScript 中做查找、回绕、单次正则替换、全部替换和撤销，保留结果数量及事件到帧的记录。`findcheck` 增加查找框焦点、活动标记、继续编辑的实际输入、关闭后回包等断言。
+- `hdlwaves` 把 64 位输入接到输出，另用带低有效复位的 8 位计数器观察 `adc_clk`。`hdlwavecheck` 检查位宽、符号、模拟值、末端通道、滚动锚点与隐藏输入后的历史。使用 `hdlwaveui` 测试输入驱动、设置和手动复位，`hdldomains` 验证双时钟。`hdlwavestress` 预填 501 点，在波形可见时再记录 80 点并滚动 90 帧。
+- `atlasflow` 从 `docs/example/Atlas` 复制独立工作区，加载示例的三个 RTL 文件，经过 Yosys、DigitalJS、寄存器写入、三个有效上升沿与停止采样后逐项核对 20 个条件。没有使用外部硬件。示例 PDF 和寄存器与 RTL 的位置一致性由 `node tools/test-atlas-example.js` 检查。

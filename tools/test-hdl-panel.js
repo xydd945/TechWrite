@@ -868,15 +868,23 @@ function test(name, fn) {
     clockBox.dispatchEvent(new w.Event('change'));
     const inputs = $('hdl-set-inputs');
     assert.strictEqual(inputs.checked, true, '波形含输入默认应打开');
+    const countBefore=hdl._state().wave.samples;
+    const beforeVisibility=JSON.stringify(hdl._waveCols());
     inputs.checked = false;
     inputs.dispatchEvent(new w.Event('change'));
     assert.strictEqual(hdl._state().settings.withInputs, false, '波形含输入没生效');
-    assert.strictEqual(hdl._state().wave.samples, 0, '改端口集合后旧采样应清掉');
+    assert.ok(countBefore>0,'需要已有采样才能验证保留');
+    assert.strictEqual(hdl._state().wave.samples,countBefore,'隐藏输入不能清空采样');
+    assert.strictEqual(JSON.stringify(hdl._waveCols()),beforeVisibility,'显示设置不得改变信号的历史');
+    assert.ok(!hdl.laneModel().some(l=>l.name==='clk'),'时钟通道应隐藏');
+    assert.ok(hdl._signalNames().includes('clk'),'隐藏时钟不能从仿真中移除它');
     /* 还原成默认，别影响后面的用例 */
     auto.checked = false;
     auto.dispatchEvent(new w.Event('change'));
     inputs.checked = true;
     inputs.dispatchEvent(new w.Event('change'));
+    assert.strictEqual(JSON.stringify(hdl._waveCols()),beforeVisibility,'重新显示输入应还原全部采样');
+    assert.ok(hdl.laneModel().some(l=>l.name==='clk'));
     btn.click();
     assert.ok($('hdl-settings-menu').classList.contains('hidden'), '再点一次没收起');
   });

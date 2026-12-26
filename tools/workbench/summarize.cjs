@@ -55,6 +55,8 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.sharedReads && Object.keys(data.sharedReads).length) summary.sharedReads=data.sharedReads;
   if (data.sheetSources) summary.sheetSources=data.sheetSources;
   if (data.sourceFind) summary.sourceFind=data.sourceFind;
+  if (data.waveTrace) summary.waveTrace=data.waveTrace;
+  if (data.atlasTrace) summary.atlasTrace=data.atlasTrace;
   if (data.references) summary.references=data.references;
   if (data.profiler) summary.profiler=data.profiler;
   if (data.presets) summary.presets=data.presets;

@@ -23,7 +23,7 @@ window.SF.hdl = (function () {
   var STORE_SETTINGS = 'sf-hdl-settings';
   var SYNTH_DEBOUNCE = 900;
   var DIGITALJS_SRC = 'vendor/hdl/digitaljs/main.js';
-  var WAVE_LANES_MAX = 16;
+  var wavePorts=window.SF.hdlWave;
   var STEP_MS_DEFAULT = 120;  /* 每拍之间的间隔（毫秒）：一拍 = 翻一次 clk + 记一行 */
   var PUMP_MAX = 48;          /* 一次最多推引擎几轮，够把整条组合链走到底 */
   var ZOOM_MIN = -12;         /* 缩放档位：digitaljs 自己用 pow(1.1, n)，±12 ≈ 0.32–3.1 倍 */
@@ -32,7 +32,7 @@ window.SF.hdl = (function () {
   /* 设置：默认「点了才跑」——写完代码按「综合并仿真」，综合完直接开仿真并把波形画出来。
    * 想要老式的自动综合，在设置里勾上即可（防抖仍是 900ms，且面板不可见时不跑）。 */
   var storeName = STORE_SETTINGS, activeRoot = '';
-  function defaults() {return {project: [], top:'', frontend:'auto', checker:'wasm', device: 'generic', auto: false, clock: true, samples: 120, withInputs: true, period: STEP_MS_DEFAULT, trace: false, waveUnit: 'cycle', waveLabelW: 78, wavePalette: 'classic', waveOrder: [] };}
+  function defaults() {return {project: [], top:'', frontend:'auto', checker:'wasm', device: 'generic', auto: false, clock: true, clockPort:'', resetPort:'', resetPolarity:'auto', samples: 120, withInputs: true, period: STEP_MS_DEFAULT, trace: false, waveUnit: 'cycle', waveLabelW: 78, wavePalette: 'classic', waveOrder: [] };}
   var settings = defaults();
 
   var EXAMPLES = {
@@ -127,10 +127,11 @@ window.SF.hdl = (function () {
   /* 波形：每拍一行采样，signals 决定画哪些道（顶层输入／输出）。 */
   var wave = {
     signals: [], samples: [], lastTick: -1, full: false, netlist: null, view: null,
-    opts: {},          /* 每道信号的显示选项：{bus, radix, analog, hidden}，按信号名记 */
+    opts: Object.create(null),          /* 每道信号的显示选项：{bus, radix, analog, hidden}，按信号名记 */
     rows: [],          /* 上一帧每道信号占的纵向区间，右键靠它认出点了哪一道 */
     order: []          /* 信号名的手工顺序（拖拽得到），换电路后按名字恢复 */
   };
+  var waveCellCache=new Map();
   var waveSvgEl = null;            /* 当前那张波形 svg，复制时按它克隆 */
   var waveMenuEl = null;           /* 打开着的右键菜单，同一时刻只留一个 */
   var menuClosersBound = false;    /* 「点别处/按 Esc 收菜单」的 window 监听只绑一次 */
@@ -211,6 +212,9 @@ window.SF.hdl = (function () {
         settings.frontend = ['classic','slang'].includes(raw.frontend)?raw.frontend:'auto';
         settings.checker = raw.checker==='cli'?'cli':'wasm';
         settings.clock = raw.clock !== false;
+        settings.clockPort=typeof raw.clockPort==='string'?raw.clockPort:'';
+        settings.resetPort=typeof raw.resetPort==='string'?raw.resetPort:'';
+        settings.resetPolarity=['high','low'].includes(raw.resetPolarity)?raw.resetPolarity:'auto';
         settings.withInputs = raw.withInputs !== false;
         settings.trace = raw.trace === true;
         var n = parseInt(raw.samples, 10);
@@ -219,7 +223,7 @@ window.SF.hdl = (function () {
         if (isFinite(ms)) settings.period = Math.max(20, Math.min(2000, ms));
         settings.waveUnit = (raw.waveUnit === 'ms' || raw.waveUnit === 's') ? raw.waveUnit : 'cycle';
         settings.waveOrder = Array.isArray(raw.waveOrder)
-          ? raw.waveOrder.filter(function (n) { return typeof n === 'string' && n; }).slice(0, 512)
+          ? raw.waveOrder.filter(function (n) { return typeof n === 'string' && n; })
           : [];
         var lw = parseInt(raw.waveLabelW, 10);
         if (isFinite(lw)) settings.waveLabelW = clampLabelW(lw);
@@ -317,6 +321,7 @@ window.SF.hdl = (function () {
     if (el.device) el.device.value = settings.device === 'xc7' ? 'xc7' : 'generic';
     if (el.setAuto) el.setAuto.checked = settings.auto === true;
     if (el.setClock) el.setClock.checked = settings.clock !== false;
+    syncPortControls();
     if (el.setInputs) el.setInputs.checked = settings.withInputs !== false;
     if (el.setTrace) el.setTrace.checked = settings.trace === true;
     if (el.setSamples) el.setSamples.value = String(settings.samples);
@@ -333,9 +338,8 @@ window.SF.hdl = (function () {
       var d = devices[id] || {};
       var dir = d.type === 'Input' ? 'in' : (d.type === 'Output' ? 'out' : '');
       if (!dir) return;
-      if (dir === 'in' && !settings.withInputs) return;
       var name = typeof d.net === 'string' && d.net ? d.net : (d.label || id);
-      out.push({ id: id, name: name, dir: dir, bits: Math.max(1, Math.min(32, d.bits || 1)) });
+      out.push({ id: id, name: name, dir: dir, bits: Number.isSafeInteger(+d.bits) && +d.bits>0 ? +d.bits : 1 });
     });
     /* 稳定顺序：输入在前（clk / rst），输出在后，同组按名字。 */
     out.sort(function (a, b) {
@@ -347,7 +351,7 @@ window.SF.hdl = (function () {
 
   /* 连线索引：谁在驱动某个端口。网表里的连线是 {to:{id,port}, from:{id,port}}。 */
   function buildDriverIndex(netlist) {
-    var idx = {};
+    var idx = Object.create(null);
     var conns = (netlist && netlist.connectors) || [];
     for (var i = 0; i < conns.length; i += 1) {
       var c = conns[i] || {};
@@ -421,12 +425,14 @@ window.SF.hdl = (function () {
   function cellFor(id) {
     var g = circuit && circuit._graph;
     if (!g || typeof g.getCell !== 'function') return null;
+    if (waveCellCache.has(id)) return waveCellCache.get(id);
+    function remember(cell) {waveCellCache.set(id,cell);return cell;}
     /* DigitalJS 画图时给器件 id 加了 "dev" 前缀，网表里没有 —— 两种写法都试。 */
     var keys = [String(id), 'dev' + id, String(id).replace(/^dev/, '')];
     for (var k = 0; k < keys.length; k += 1) {
       var cell = null;
       try { cell = g.getCell(keys[k]); } catch (e) { cell = null; }
-      if (cell) return cell;
+      if (cell) return remember(cell);
     }
     var cells = [];
     try { cells = (typeof g.getCells === 'function' ? g.getCells() : []) || []; } catch (e) { cells = []; }
@@ -436,9 +442,9 @@ window.SF.hdl = (function () {
       var cid = c.id;
       if (typeof c.get === 'function') {
         var stored = c.get('id');
-        if (stored != null && keys.indexOf(String(stored)) >= 0) return c;
+        if (stored != null && keys.indexOf(String(stored)) >= 0) return remember(c);
       }
-      if (cid != null && keys.indexOf(String(cid)) >= 0) return c;
+      if (cid != null && keys.indexOf(String(cid)) >= 0) return remember(c);
     }
     return null;
   }
@@ -492,9 +498,7 @@ window.SF.hdl = (function () {
     return got;
   }
 
-  /* 往顶层输入推一个电平。走 Circuit.setInput —— DigitalJS 自己的开关也走这条，
-   * 它会把改动送进 worker 里真正跑的那份电路；直接对 cell 调 setInput 只改主线程的
-   * 模型，看着电平变了，仿真其实没吃到。 */
+  /* 样本按最低位在前存储。仅在交给 DigitalJS 的二进制文本时翻转。 */
   function driveInput(sig, bits) {
     var cell = cellFor(sig.id);
     if (!cell) return false;
@@ -503,7 +507,7 @@ window.SF.hdl = (function () {
     var Ctor = cur && cur.constructor;
     if (!Ctor || typeof Ctor.fromString !== 'function') return false;
     var vl = null;
-    try { vl = Ctor.fromString(sig.bits + "'b" + bits.join('')); } catch (e) { vl = null; }
+    try { vl = Ctor.fromString(sig.bits + "'b" + bits.slice().reverse().join('')); } catch (e) { vl = null; }
     if (!vl) return false;
     /* 必须走 Input 器件自己的 setInput：它会 set("outputSignals")，
      * WorkerEngine 监听这个变化并给 worker 发 changeInput —— 仿真那边才吃到。
@@ -532,16 +536,23 @@ window.SF.hdl = (function () {
   }
 
   function resetWave(netlist) {
+    waveCellCache.clear();
+    wave.view=null;
+    if (el.wave) el.wave.scrollTop=0;
+    if (el.waveFilter) el.waveFilter.value='';
+    closeWaveMenu();
     wave.signals = collectSignals(netlist || wave.netlist);
     wave.samples = [];
     wave.lastTick = -1;
     wave.full = false;
     wave.zeroed = false;          /* 新电路（或清空）之后，下次开跑要重新把输入按到 0 */
-    wave.drive = {};              /* 我们自己推过的输入电平：引擎读回 x 时以它为准 */
+    wave.drive = Object.create(null);              /* 我们自己推过的输入电平：引擎读回 x 时以它为准 */
     wave.netlist = netlist || wave.netlist;
     /* 采样还没采，这里只按记下的名字排信号（applyStoredOrder 不碰 samples）。 */
     applyStoredOrder();
+    wave.devices=Object.keys(wave.netlist?.devices||{}).length;
     driver = buildDriverIndex(wave.netlist);
+    syncPortControls();
     renderWave();
     setWaveHint();
   }
@@ -553,7 +564,7 @@ window.SF.hdl = (function () {
     if (!wave.signals.length) {
       text = '还没有电路：先点「综合并仿真」';
     } else if (!n) {
-      text = '已就绪：点「电路图」里的 ▶ 运行开始记录';
+      text = '已就绪，点击运行或单步开始记录';
     } else if (wave.full) {
       text = '波形已满（' + n + ' 点）：点「清空」重来，或在设置里调大点数';
     } else {
@@ -564,19 +575,69 @@ window.SF.hdl = (function () {
       var win = waveWindow();
       text += ' · 视窗 ' + Math.round(win.a) + '–' + Math.round(win.b) + '（双击回全览）';
     }
-    el.waveHint.textContent = text;
+    var clk=wavePorts.select(wave.signals,'clock',settings.clockPort);
+    if (settings.clock && clk.index>=0) text+=' · 时钟 '+wave.signals[clk.index].name;
+    if (settings.clock && clk.reason==='ambiguous') text+=' · 请在设置中选择时钟';
+    if (settings.clock && settings.clockPort && clk.index<0) text+=' · 指定的时钟不在当前顶层';
+    if (wavePorts.select(wave.signals,'reset',settings.resetPort).reason==='ambiguous') text+=' · 请在设置中选择复位';
+    el.waveHint.textContent=text;
+    el.waveHint.title=text;
   }
 
-  /* 顶层时钟：DigitalJS 的输入器件要人点才翻转，这里替用户打拍子。
-   * 只认名字像时钟的单比特输入（clk / clock / ck），别的输入不动。 */
-  /* 复位输入：名字像 rst／reset／rst_n 的一位输入。 */
-  function resetIndex() {
-    for (var i = 0; i < wave.signals.length; i += 1) {
-      var sig = wave.signals[i];
-      if (sig.dir === 'in' && sig.bits === 1 && /^(rst|reset|nrst|rst_n|reset_n)$/i.test(sig.name)) return i;
+  function syncPortControls() {
+    var inputs=wave.signals.filter(wavePorts.oneBit);
+    function fill(box,kind,key) {
+      if (!box) return;
+      var choice=settings[key];
+      var automatic=wavePorts.select(wave.signals,kind,'');
+      var label=automatic.index>=0 ? wave.signals[automatic.index].name :
+        automatic.reason==='ambiguous'?'多个候选，请指定':'未找到';
+      var fragment=document.createDocumentFragment();
+      function option(value,text) {
+        var row=document.createElement('option');
+        row.textContent=text;row.value=value;
+        fragment.appendChild(row);
+      }
+      option('','自动 · '+label);
+      if (kind==='reset') option('@none','不自动复位');
+      inputs.forEach(function(sig){option(sig.name,sig.name);});
+      if (choice && choice!=='@none' && !inputs.some(function(sig){return sig.name===choice;}))
+        option(choice,choice+'（不在当前顶层）');
+      box.replaceChildren(fragment);
+      box.value=choice;
     }
-    return -1;
+    fill(el.clockPort,'clock','clockPort');
+    fill(el.resetPort,'reset','resetPort');
+    if (el.resetPolarity) el.resetPolarity.value=settings.resetPolarity;
   }
+
+  function resetIndex() {
+    return wavePorts.select(wave.signals,'reset',settings.resetPort).index;
+  }
+
+  function clockIndex() {
+    var index=wavePorts.select(wave.signals,'clock',settings.clockPort).index;
+    return index>=0 && index!==resetIndex() ? index : -1;
+  }
+
+  function configureSignal(key,control) {
+    if (!control) return;
+    control.addEventListener('change',function(){
+      var old=settings[key];
+      settings[key]=control.value;
+      var clk=wavePorts.select(wave.signals,'clock',settings.clockPort).index;
+      if (clk>=0 && clk===resetIndex()) {
+        settings[key]=old;control.value=old;
+        toast('请为时钟和复位选择不同端口');
+        return;
+      }
+      writeSettings();
+      setWaveHint();
+      updateSimButtons();
+      renderWave();
+    });
+  }
+
 
   /* 翻一次 clk 然后把引擎推到底。Dff 是边沿触发的：光把 rst 拉高不算数，
    * 得等一个时钟沿它才认。 */
@@ -585,7 +646,7 @@ window.SF.hdl = (function () {
     if (idx < 0) return false;
     var sig = wave.signals[idx];
     var prev = (wave.drive && wave.drive[sig.id]) || [0];
-    driveInput(sig, [prev[0] ? 0 : 1]);
+    if (!driveInput(sig, [prev[0] ? 0 : 1])) return false;
     pump();
     return true;
   }
@@ -595,28 +656,52 @@ window.SF.hdl = (function () {
    * 三个坑叠在一起：Dff 的 Q 初值是 x；D 端读到 x 又反过来喂给 Dff（自锁）；
    * 这里的 srst 是**同步**复位 —— 只拉电平不给时钟沿，永远清不掉。所以复位
    * 期间必须打拍。 */
-  function applyReset() {
+  function applyReset(manual) {
     var idx = resetIndex();
     if (idx < 0) return false;
     var sig = wave.signals[idx];
-    var low = /_n$/i.test(sig.name) || /^n/i.test(sig.name);
-    driveInput(sig, [low ? 0 : 1]);
+    var low=wavePorts.activeLow(sig.name,settings.resetPolarity);
+    if (!driveInput(sig,[low?0:1])) return false;
     pump();
-    pulseClock();
-    pulseClock();
-    driveInput(sig, [low ? 1 : 0]);
+    // Include both edges under reset and finish low. Deasserting reset
+    // must not consume a live rising edge before the first single step.
+    var ci=clockIndex(),clockOk=true;
+    if ((manual || settings.clock) && ci>=0) {
+      var clock=wave.signals[ci];
+      // An explicit reset may be requested in the high half of a cycle.
+      for (var level of [0,1,0]) {
+        if (!driveInput(clock,[level])) { clockOk=false;break; }
+        pump();
+      }
+    }
+    if (!driveInput(sig,[low?1:0])) return false;
     pump();
-    pulseClock();
-    return true;
+    return clockOk;
   }
 
-  function clockIndex() {
-    for (var i = 0; i < wave.signals.length; i += 1) {
-      var sig = wave.signals[i];
-      if (sig.dir === 'in' && sig.bits === 1 && /^(clk|clock|ck|clk_i)$/i.test(sig.name)) return i;
-    }
-    return -1;
+  function prepareInputs() {
+    if (wave.zeroed) return;
+    zeroInputs();
+    wave.zeroed=true;
+    if (!applyReset()) pump();
   }
+
+  function resetSim() {
+    if (!circuit || resetIndex()<0) return;
+    if (!wave.zeroed) { zeroInputs();wave.zeroed=true; }
+    if (!applyReset(true)) { toast('复位引脚驱动失败，请检查设置');return; }
+    if (!sampleWave()) toast('复位已执行，波形已满');
+  }
+
+  function setPortValue(sig,text) {
+    var bits=wavePorts.parseDrive(text,sig.bits);
+    if (!circuit || sig.dir!=='in' || !wave.signals.includes(sig)) throw Error('电路已切换');
+    prepareInputs();
+    if (!driveInput(sig,bits)) throw Error('无法驱动 '+sig.name);
+    pump();
+    if (!simOn && !sampleWave()) toast('输入已更新，波形已满');
+  }
+
 
   /* 把引擎手上攒的事件推完，返回推了几轮。
    *
@@ -626,8 +711,7 @@ window.SF.hdl = (function () {
   function pump(max) {
     var e = circuit && circuit._engine;
     if (!e) return 0;
-    var dev = 0;
-    try { dev = Object.keys((wave.netlist && wave.netlist.devices) || {}).length; } catch (err) { dev = 0; }
+    var dev=wave.devices || 0;
     var guard = max || Math.max(8, Math.min(PUMP_MAX, dev + 4));
     var n = 0;
     /* 一步一步把队列排空（引擎自己的 startFast 也是这么做的），每轮只处理
@@ -655,8 +739,18 @@ window.SF.hdl = (function () {
       }
       return false;
     }
-    var row = [];
-    for (var i = 0; i < wave.signals.length; i += 1) row.push(readSignal(wave.signals[i]));
+    var row=[],prev=wave.samples[wave.samples.length-1]?.v;
+    // Each row is immutable. Share unchanged columns across time so a
+    // wide data bus doesn't allocate and format the same value per tick.
+    for (var i=0;i<wave.signals.length;i++) {
+      var value=readSignal(wave.signals[i]), prior=prev?.[i];
+      if (value && prior && value.length===prior.length) {
+        var j=0;
+        while(j<value.length && value[j]===prior[j]) j++;
+        if (j===value.length) value=prior;
+      }
+      row.push(value);
+    }
     wave.samples.push({ t: wave.samples.length, v: row });
     if (cur === 'wave') renderWave();
     setWaveHint();
@@ -667,9 +761,11 @@ window.SF.hdl = (function () {
    * 正是时序，一拍两行的 clk 才看得见高低电平。 */
   function stepOnce(record) {
     if (!circuit) return false;
-    if (settings.clock !== false) {
-      if (!pulseClock()) pump();   /* 没有时钟线的纯组合电路：只推平 */
-    }
+    prepareInputs();
+    // Inputs toggled in the schematic may still be propagating through
+    // address decoders. Settle their setup values before the active edge.
+    pump();
+    if (settings.clock) pulseClock();
     if (record !== false) sampleWave();
     if (wave.full) stopSim();
     return true;
@@ -746,7 +842,7 @@ window.SF.hdl = (function () {
     },
     /* 按 order 里的名字排序（没在 order 里的排后面、互相保持原次序）。 */
     permByOrder: function (names, order) {
-      var pos = {};
+      var pos=Object.create(null);
       (order || []).forEach(function (n, i) { if (pos[n] === undefined) pos[n] = i; });
       var p = names.map(function (_, i) { return i; });
       p.sort(function (a, b) {
@@ -829,7 +925,6 @@ window.SF.hdl = (function () {
    * 相邻标签至少隔 64px，挤了就退一档 —— 刻度是给人读的，不是像素装饰。 */
   var RULER_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
   var WAVE_UNITS = { cycle: '拍', ms: 'ms', s: 's' };
-  var LANE_ROW = { bit: 20, bus: 24, analog: 28 };
   var RADIX_LABELS = [['hex', '十六进制'], ['bin', '二进制'], ['dec', '十进制'], ['signed', '有符号定点']];
 
   /* 拍 → 显示值。拍是采样序号，ms/s 按「设置 → 节拍」换算成墙钟时间。 */
@@ -892,68 +987,12 @@ window.SF.hdl = (function () {
     return ticks.length ? { step: 0, ticks: ticks, cycle: true } : null;
   }
 
-  /* bits[0] 是最低位 —— 和面板上 cnt[0] 的叫法、以及 Yosys 端口位序一致。 */
-  function bitsToNum(bits) {
-    if (!bits || !bits.length) return null;
-    var v = 0;
-    for (var i = 0; i < bits.length; i += 1) {
-      if (bits[i] !== 0 && bits[i] !== 1) return null;      /* x / z 没有数值 */
-      v += bits[i] * Math.pow(2, i);
-    }
-    return v;
+  var busText=wavePorts.busText, analogNorm=wavePorts.analogNorm;
+  function measureLanes() {
+    return wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
   }
-
-  function busText(bits, radix) {
-    var n = bits ? bits.length : 0;
-    if (!n) return 'x';
-    var v = bitsToNum(bits);
-    if (v === null) return 'x';
-    if (radix === 'bin') {
-      var s = '';
-      for (var i = n - 1; i >= 0; i -= 1) s += String(bits[i]);
-      return s;
-    }
-    if (radix === 'dec') return String(v);
-    if (radix === 'signed') return String(v >= Math.pow(2, n - 1) ? v - Math.pow(2, n) : v);
-    var digits = Math.ceil(n / 4);
-    var h = v.toString(16);
-    while (h.length < digits) h = '0' + h;
-    return h;
-  }
-
-  /* 模拟波形的纵向归一化：无符号铺满 0..1；有符号把 0 摆在中间。 */
-  function analogNorm(bits, radix) {
-    var n = bits ? bits.length : 0;
-    var v = bitsToNum(bits);
-    if (!n || v === null) return null;
-    if (radix === 'signed') return (v + Math.pow(2, n - 1)) / Math.pow(2, n);
-    return v / (Math.pow(2, n) - 1 || 1);
-  }
-
-  /* 车道模型：多位信号默认按位展开，右键「折叠成总线」后并成一道；
-   * 总线还能改成模拟波形。选项按信号名记在 wave.opts 里，换电路也不丢。 */
   function laneModel() {
-    var out = [];
-    for (var i = 0; i < wave.signals.length && out.length < WAVE_LANES_MAX; i += 1) {
-      var sig = wave.signals[i];
-      var o = wave.opts[sig.name] || {};
-      if (o.hidden) continue;
-      if (sig.bits > 1 && o.bus) {
-        out.push({ sig: i, kind: o.analog ? 'analog' : 'bus', name: sig.name, bits: sig.bits, radix: o.radix || 'hex' });
-        continue;
-      }
-      for (var b = 0; b < sig.bits && out.length < WAVE_LANES_MAX; b += 1) {
-        out.push({
-          sig: i,
-          kind: 'bit',
-          bit: sig.bits > 1 ? b : -1,
-          bits: 1,
-          radix: 'bin',
-          name: sig.bits > 1 ? sig.name + '[' + b + ']' : sig.name
-        });
-      }
-    }
-    return out;
+    return wavePorts.rows(measureLanes()).map(function (row) {return row.lane;});
   }
 
   /* ---------- 信号顺序：在左栏拖拽改位置 ----------
@@ -963,25 +1002,10 @@ window.SF.hdl = (function () {
   var waveDrag = null;             /* {from, y0, moved, to} 拖拽中的一次重排 */
 
   function visibleSigIndices() {
-    var out = [], seen = {};
-    for (var i = 0; i < wave.rows.length; i += 1) {
-      var s = wave.rows[i].lane.sig;
-      if (seen[s]) continue;
-      seen[s] = 1;
-      out.push(s);
-    }
-    return out;
+    return sigGroups().map(function(group){return group.sig;});
   }
-  /* 每道信号在 svg 里的纵向区间（同一信号的连续多道并成一组） */
   function sigGroups() {
-    var groups = [];
-    for (var i = 0; i < wave.rows.length; i += 1) {
-      var r = wave.rows[i];
-      var g = groups[groups.length - 1];
-      if (!g || g.sig !== r.lane.sig) groups.push({ sig: r.lane.sig, top: r.top, bottom: r.bottom });
-      else g.bottom = r.bottom;
-    }
-    return groups;
+    return (wave.model || measureLanes()).groups;
   }
   /* 落点落在第几组之前（0 = 最上面，groups.length = 最下面） */
   function dropBoundary(clientY) {
@@ -1038,7 +1062,7 @@ window.SF.hdl = (function () {
     });
     if (persist) {
       wave.order = wave.signals.map(function (s) { return s.name; });
-      settings.waveOrder = wave.order.slice(0, 512);
+      settings.waveOrder=wave.order.slice();
       writeSettings();
     }
     renderWave();
@@ -1077,34 +1101,40 @@ window.SF.hdl = (function () {
   }
 
   /* 画波形：刻度 + 每道信号。位道画阶梯线，总线道画一半高的阶梯并标数值，
-   * 模拟道画折线。用 DOM 建节点而不是拼 innerHTML —— 信号名来自用户代码。 */  function renderWave(opts) {
+   * 模拟道画折线。信号名始终以文本节点写入。 */
+  function renderWave(opts) {
     var host = el.wave;
     if (!host) return;
     var dragging = !!(opts && opts.dragging);
     /* 仿真在跑时每拍都会来重画；菜单开着就先记账，收起后补一次，
        否则右键菜单刚弹出就被下一拍冲掉，根本点不到。 */
     if (waveMenuEl) { wavePending = true; return; }
-    while (host.firstChild) host.removeChild(host.firstChild);
     waveSvgEl = null;
-    wave.rows = [];
-
-    var lanes = laneModel();
-    if (!lanes.length || !wave.samples.length) {
-      var empty = document.createElement('div');
-      empty.className = 'hdl-wave-empty';
-      empty.textContent = !wave.signals.length ? '还没有电路：先点「综合并仿真」'
-        : (lanes.length ? '还没开始记录：点「电路图」里的 ▶ 运行' : '信号都藏起来了：在波形上右键 →「显示全部信号」');
-      host.appendChild(empty);
+    var model=wave.model=measureLanes();
+    wave.rows=[];
+    if (!model.rows || !wave.samples.length) {
+      var empty=document.createElement('div');
+      empty.className='hdl-wave-empty';
+      empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':
+        !wave.samples.length?'尚无采样，点击「运行」或「单步」开始记录':
+        el.waveFilter?.value?'没有匹配的端口':'信号都藏起来了：在波形上右键 →「显示全部信号」';
+      host.replaceChildren(empty);
+      host.scrollTop=0;
+      if (el.waveCopy) el.waveCopy.disabled=true;
+      if (el.waveFit) el.waveFit.disabled=true;
       return;
     }
-
-    var W = host.clientWidth || 640;
-    var padTop = 20;
-    var labelW = waveLabelWidth();
-    var plotW = Math.max(1, W - labelW - WAVE_RIGHT_PAD);
-    var bodyH = 0;
-    lanes.forEach(function (lane) { bodyH += LANE_ROW[lane.kind] || 20; });
-    var H = padTop + bodyH + 8;
+    var W=host.clientWidth || 640;
+    var padTop=wavePorts.TOP;
+    var labelW=waveLabelWidth();
+    var plotW=Math.max(1,W-labelW-WAVE_RIGHT_PAD);
+    var H=Math.min(model.height,Math.max(64,host.clientHeight || 640));
+    var virtual=model.height>H;
+    var previousTop=host.scrollTop||0;
+    var offset=Math.min(Math.max(0,previousTop),model.height-H);
+    wave.rows=wavePorts.rows(model,offset+padTop,offset+H);
+    wave.offset=offset;
+    var labelContext=dragging?null:waveLabelFont(host);
     var ns = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('class', 'hdl-wave-svg');
@@ -1183,15 +1213,27 @@ window.SF.hdl = (function () {
       svg.appendChild(text);
     });
 
-    var labelsToFit = [];
-    var yCur = padTop;
-    lanes.forEach(function (lane) {
-      var rowH = LANE_ROW[lane.kind] || 20;
-      var yTop = yCur;
-      yCur += rowH;
-      var yHigh = yTop + 5;
-      var yLow = yTop + rowH - 5;
-      wave.rows.push({ lane: lane, top: yTop, bottom: yCur });
+    // Keep the ruler fixed. The inner group contains only visible lanes.
+    var plot=svg;
+    if (virtual) {
+      var bodyClip=document.createElementNS(ns,'clipPath');
+      bodyClip.setAttribute('id','hdl-wave-plotclip');
+      var clip=document.createElementNS(ns,'rect');
+      clip.setAttribute('y',String(padTop));
+      clip.setAttribute('width',String(W));
+      clip.setAttribute('height',String(H-padTop));
+      bodyClip.appendChild(clip);
+      svg.appendChild(bodyClip);
+      plot=document.createElementNS(ns,'g');
+      plot.setAttribute('clip-path','url(#hdl-wave-plotclip)');
+      svg.appendChild(plot);
+    }
+    wave.rows.forEach(function (row) {
+      var lane=row.lane;
+      var rowH=row.bottom-row.top;
+      var yTop=row.top-offset;
+      var yHigh=yTop+5;
+      var yLow=yTop+rowH-5;
 
       var label = document.createElementNS(ns, 'text');
       label.setAttribute('class', 'hdl-wave-label');
@@ -1199,8 +1241,8 @@ window.SF.hdl = (function () {
       label.setAttribute('y', String(yLow));
       label.setAttribute('clip-path', 'url(#hdl-wave-labelclip)');
       label.textContent = lane.name;
-      svg.appendChild(label);
-      labelsToFit.push(label);
+      fitLabelText(label,labelContext,labelW-10);
+      plot.appendChild(label);
 
       var base = document.createElementNS(ns, 'line');
       base.setAttribute('class', 'hdl-wave-base');
@@ -1208,7 +1250,7 @@ window.SF.hdl = (function () {
       base.setAttribute('y1', String(yLow));
       base.setAttribute('x2', String(W - 6));
       base.setAttribute('y2', String(yLow));
-      svg.appendChild(base);
+      plot.appendChild(base);
 
       var xOf = function (k) {
         var x = labelW + (k - v.a) * dx;
@@ -1229,7 +1271,7 @@ window.SF.hdl = (function () {
         var poly = document.createElementNS(ns, 'path');
         poly.setAttribute('class', 'hdl-wave-analog');
         poly.setAttribute('d', dLine);
-        svg.appendChild(poly);
+        plot.appendChild(poly);
         return;
       }
 
@@ -1245,7 +1287,8 @@ window.SF.hdl = (function () {
         var busFrom = k0;
         var busVal = busText(wave.samples[k0] ? wave.samples[k0].v[lane.sig] : null, lane.radix);
         for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
-          var busNext = m1 <= k1 ? busText(wave.samples[m1].v[lane.sig], lane.radix) : null;
+          var busNext = m1<=k1 ? (wave.samples[m1].v[lane.sig]===wave.samples[m1-1].v[lane.sig]
+            ? busVal : busText(wave.samples[m1].v[lane.sig],lane.radix)) : null;
           var busLast = m1 > k1;
           if (!busLast && busNext === busVal) continue;
           busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });
@@ -1278,7 +1321,7 @@ window.SF.hdl = (function () {
           var busPath = document.createElementNS(ns, 'path');
           busPath.setAttribute('class', 'hdl-wave-bus');
           busPath.setAttribute('d', dBus);
-          svg.appendChild(busPath);
+          plot.appendChild(busPath);
         }
         /* 值写在单元格正中，窄到放不下就不写 */
         busLabels.forEach(function (r) {
@@ -1288,27 +1331,32 @@ window.SF.hdl = (function () {
           txtEl.setAttribute('x', ((r.x0 + r.x1) / 2).toFixed(1));
           txtEl.setAttribute('y', String(yMid + 3.5));
           txtEl.textContent = r.val;
-          svg.appendChild(txtEl);
+          plot.appendChild(txtEl);
         });
         return;
       }
 
       /* 位道：阶梯线，x/z 留缺口 */
-      var d = '';
-      var pen = false;
-      for (var kb = k0; kb <= k1; kb += 1) {
-        var bitsOf = wave.samples[kb].v[lane.sig];
-        var bit = lane.bit >= 0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
-        var xb = xOf(kb);
-        if (bit === null) { pen = false; continue; }
-        var y = bit === 1 ? yHigh : yLow;
-        d += (pen ? ' H' + xb.toFixed(1) + ' V' + y : 'M' + xb.toFixed(1) + ' ' + y);
-        pen = true;
+      var d='',previousBit=null;
+      for (var kb=k0;kb<=k1;kb++) {
+        var bitsOf=wave.samples[kb].v[lane.sig];
+        var bit=lane.bit>=0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
+        if (bit==null) { previousBit=null;continue; }
+        // Only emit a vertex on transitions and the last point before a
+        // gap. Repeated collinear H/V commands have no effect on the trace.
+        if (previousBit===bit && kb<k1) {
+          var following=wave.samples[kb+1].v[lane.sig];
+          if (following && following[Math.max(0,lane.bit)]!=null) continue;
+        }
+        var xb=xOf(kb).toFixed(1);
+        var y=bit===1?yHigh:yLow;
+        d+=previousBit!==null ? ' H'+xb+' V'+y : 'M'+xb+' '+y;
+        previousBit=bit;
       }
       var bitPath = document.createElementNS(ns, 'path');
       bitPath.setAttribute('class', 'hdl-wave-path');
       bitPath.setAttribute('d', d);
-      svg.appendChild(bitPath);
+      plot.appendChild(bitPath);
     });
 
     /* 分隔线画在最上层：拖它改标签列宽（双击回到默认宽度） */
@@ -1328,41 +1376,48 @@ window.SF.hdl = (function () {
     splitHit.setAttribute('height', String(H));
     svg.appendChild(splitHit);
 
-    /* 拖拽中不做文本测量（每帧 60 次 getComputedTextLength 太贵），
-     * 这期间只靠 clipPath 硬裁，松手后再收成省略号。 */
-    if (!dragging) {
-      labelsToFit.forEach(function (node) { fitLabelText(node, labelW - 10); });
+    // A sticky viewport keeps the raster surface independent of signal
+    // count. Replacing just its children preserves scroll and pointer capture.
+    var track=host.querySelector('.hdl-wave-track');
+    if (!track) {
+      track=document.createElement('div');
+      track.className='hdl-wave-track';
+      host.replaceChildren(track);
     }
-
-    host.appendChild(svg);
-    waveSvgEl = svg;
+    track.style.height=model.height+'px';
+    track.replaceChildren(svg);
+    if (previousTop!==offset) host.scrollTop=offset;
+    if (el.waveCopy) el.waveCopy.disabled=false;
+    if (el.waveFit) el.waveFit.disabled=false;
+    waveSvgEl=svg;
     paintWaveSel();
   }
 
-  /* 把标签文字收进 maxW：量一次多余就二分找最长的可放前缀。 */
-  function fitLabelText(node, maxW) {
-    if (!node || maxW <= 8) return;
-    var text = node.textContent || '';
-    if (!text) return;
-    var canMeasure = typeof node.getComputedTextLength === 'function';
-    var width = 0;
-    if (canMeasure) {
-      try { width = node.getComputedTextLength(); } catch (e) { canMeasure = false; }
+  var measureWave;
+  function waveLabelFont(host) {
+    if (!window.CanvasRenderingContext2D) return null;
+    if (!measureWave) measureWave=document.createElement('canvas').getContext('2d');
+    if (!measureWave) return null;
+    var family=getComputedStyle(host).getPropertyValue('--font-mono').trim() || 'monospace';
+    measureWave.font='10.5px '+family;
+    return measureWave;
+  }
+  function fitLabelText(node,ctx,maxWidth) {
+    var name=node.textContent;
+    node.setAttribute('aria-label',name);
+    if (!ctx || ctx.measureText(name).width<=maxWidth) return;
+    var suffix=name.match(/\[\d+\]$/)?.[0]||'';
+    if (ctx.measureText('…'+suffix).width>maxWidth) suffix='';
+    var lo=0,hi=name.length-suffix.length;
+    while(lo<hi) {
+      var mid=Math.ceil((lo+hi)/2);
+      if(ctx.measureText(name.slice(0,mid)+'…'+suffix).width<=maxWidth) lo=mid;
+      else hi=mid-1;
     }
-    /* jsdom 里没有文本度量：直接保留原文，交给 clipPath */
-    if (!canMeasure || !width || width <= maxW) return;
-    function measure(str) {
-      node.textContent = str;
-      try { return node.getComputedTextLength(); } catch (e) { return 0; }
-    }
-    var lo = 1;
-    var hi = text.length;
-    while (lo < hi) {
-      var mid = Math.ceil((lo + hi) / 2);
-      if (measure(text.slice(0, mid) + '…') <= maxW) lo = mid;
-      else hi = mid - 1;
-    }
-    node.textContent = text.slice(0, lo) + '…';
+    node.textContent=name.slice(0,lo)+'…'+suffix;
+    var title=document.createElementNS(node.namespaceURI,'title');
+    title.textContent=name;
+    node.appendChild(title);
   }
 
   /* ---------- 右键菜单：折叠/展开、进制、模拟波形 ---------- */
@@ -1380,11 +1435,9 @@ window.SF.hdl = (function () {
     var host = el.wave;
     if (!host) return null;
     var r = host.getBoundingClientRect();
-    var y = clientY - r.top + host.scrollTop;
-    for (var i = 0; i < wave.rows.length; i += 1) {
-      if (y >= wave.rows[i].top && y < wave.rows[i].bottom) return wave.rows[i].lane;
-    }
-    return null;
+    var y=clientY-r.top;
+    if (y<wavePorts.TOP || !wave.model) return null;
+    return wavePorts.hit(wave.model,y+host.scrollTop);
   }
 
   function laneOpts(name) {
@@ -1409,6 +1462,34 @@ window.SF.hdl = (function () {
     return b;
   }
 
+  function inputRow(sig) {
+    var group=document.createElement('form');
+    group.className='hdl-wave-drive';
+    var field=document.createElement('input');
+    field.type='text';field.spellcheck=false;
+    field.setAttribute('aria-label','驱动 '+sig.name+'，'+sig.bits+' 位');
+    field.placeholder='0x、0b 或整数';
+    var value=busText(readSignal(sig),'hex');
+    if(value!=='x')field.value='0x'+value;
+    var button=document.createElement('button');
+    button.type='submit';
+    button.className='hdl-btn';button.textContent='驱动';
+    var error=document.createElement('span');
+    error.setAttribute('role','alert');
+    group.append(field,button,error);
+    group.addEventListener('submit',function(event){
+      event.preventDefault();
+      try {
+        setPortValue(sig,field.value);
+        closeWaveMenu();
+      } catch (e) {
+        error.textContent=e.message;
+        field.focus();field.select();
+      }
+    });
+    return group;
+  }
+
   function openWaveMenu(e) {
     var host = el.wave;
     if (!host) return;
@@ -1425,6 +1506,7 @@ window.SF.hdl = (function () {
     head.className = 'hdl-wave-menu-head';
     head.textContent = lane ? lane.name : '波形';
     menu.appendChild(head);
+    if (lane && wave.signals[lane.sig].dir==='in') menu.appendChild(inputRow(wave.signals[lane.sig]));
 
     /* 位道也要能给整条信号设显示方式：看位的时候想折叠成总线是常事 */
     var sigBits = lane ? wave.signals[lane.sig].bits : 0;
@@ -1467,7 +1549,7 @@ window.SF.hdl = (function () {
       menu.appendChild(waveMenuItem('复制波形成图片', false, function () { copyWaveImage(); }));
     } else {
       menu.appendChild(waveMenuItem('显示全部信号', false, function () {
-        wave.opts = {};
+        wave.opts = Object.create(null);
         renderWave();
         setWaveHint();
       }));
@@ -1529,10 +1611,13 @@ window.SF.hdl = (function () {
     box.hidden = false;
     box.style.left = Math.round(a - p.hostLeft) + 'px';
     box.style.width = Math.max(1, Math.round(b - a)) + 'px';
+    box.style.top=(el.wave.scrollTop+wavePorts.TOP)+'px';
+    box.style.height=Math.max(0,el.wave.clientHeight-wavePorts.TOP)+'px';
   }
 
   function onWaveWheel(e) {
     if (!wave.samples.length) return;
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && el.wave.scrollHeight>el.wave.clientHeight+1) return;
     e.preventDefault();
     var n = waveSpanN();
     var v = waveWindow();
@@ -1628,6 +1713,23 @@ window.SF.hdl = (function () {
     if (!host || host.dataset.waveBound) return;
     host.dataset.waveBound = '1';
     host.addEventListener('wheel', onWaveWheel, { passive: false });
+    var frame=0;
+    function redrawWave(){
+      if (frame || cur!=='wave') return;
+      frame=requestAnimationFrame(function(){
+        frame=0;
+        if (cur==='wave' && !host.closest('[inert]')) renderWave();
+      });
+    }
+    host.addEventListener('scroll',function(){
+      if (wave.offset!==host.scrollTop) redrawWave();
+    },{passive:true});
+    if (window.ResizeObserver) new ResizeObserver(redrawWave).observe(host);
+    el.waveFilter?.addEventListener('input',function(){
+      host.scrollTop=0;
+      renderWave();
+      setWaveHint();
+    });
     host.addEventListener('pointerdown', onWaveDown);
     host.addEventListener('pointermove', onWaveMove);
     host.addEventListener('pointerup', onWaveUp);
@@ -1812,6 +1914,7 @@ window.SF.hdl = (function () {
 
   function destroyCircuit() {
     drawing=0;
+    waveCellCache.clear();
     if (circuit && typeof circuit.shutdown === 'function') {
       try { circuit.shutdown(); } catch (e) { /* 已经坏了就别再炸一次 */ }
     }
@@ -1843,6 +1946,13 @@ window.SF.hdl = (function () {
       el.run.classList.toggle('is-on', running);
     }
     if (el.step) el.step.disabled = !circuit;
+    if (el.waveRun) {
+      el.waveRun.textContent=running?'⏸ 暂停':'▶ 运行';
+      el.waveRun.classList.toggle('is-on',running);
+      el.waveRun.disabled=!circuit;
+    }
+    if (el.waveStep) el.waveStep.disabled=!circuit;
+    if (el.waveReset) el.waveReset.disabled=!circuit || resetIndex()<0;
     if (el.fit) el.fit.disabled = !paper;
     if (el.graphCopy) el.graphCopy.disabled = !paper;
     if (el.waveCopy) el.waveCopy.disabled = !waveSvgEl;
@@ -2251,11 +2361,7 @@ window.SF.hdl = (function () {
     try {
       if (typeof circuit.stop === 'function') circuit.stop();
     } catch (e) { /* 没起过就没什么可停的 */ }
-    if (!wave.zeroed) {
-      zeroInputs();
-      wave.zeroed = true;
-      applyReset();
-    }
+    prepareInputs();
     simOn = true;
     if (stepTimer) clearInterval(stepTimer);
     stepTimer = setInterval(function () { stepOnce(true); }, settings.period);
@@ -3024,6 +3130,13 @@ window.SF.hdl = (function () {
     el.detailToggle = $('hdl-detail-toggle');
     el.paneWave = $('hdl-pane-wave');
     el.wave = $('hdl-wave');
+    el.waveFilter=$('hdl-wave-filter');
+    el.waveRun=$('hdl-wave-run');
+    el.waveStep=$('hdl-wave-step');
+    el.waveReset=$('hdl-wave-reset');
+    el.clockPort=$('hdl-clock-port');
+    el.resetPort=$('hdl-reset-port');
+    el.resetPolarity=$('hdl-reset-polarity');
     el.waveHint = $('hdl-wave-hint');
     el.waveClear = $('hdl-wave-clear');
     el.waveFit = $('hdl-wave-fit');
@@ -3081,6 +3194,12 @@ window.SF.hdl = (function () {
     if (resetBtn) resetBtn.addEventListener('click', reset);
     if (el.run) el.run.addEventListener('click', toggleRun);
     if (el.step) el.step.addEventListener('click', function () { stepOnce(true); });
+    el.waveRun?.addEventListener('click',toggleRun);
+    el.waveStep?.addEventListener('click',function(){stepOnce(true);});
+    el.waveReset?.addEventListener('click',resetSim);
+    configureSignal('clockPort',el.clockPort);
+    configureSignal('resetPort',el.resetPort);
+    configureSignal('resetPolarity',el.resetPolarity);
     if (el.fit) el.fit.addEventListener('click', fitView);
     if (el.zoomIn) el.zoomIn.addEventListener('click', function () { zoom(1); });
     if (el.zoomOut) el.zoomOut.addEventListener('click', function () { zoom(-1); });
@@ -3095,6 +3214,17 @@ window.SF.hdl = (function () {
     if (!deferRoot) readSettings();
     syncSettingsUi();
     renderProject();
+    function placeSettings(){
+      var menu=el.settingsMenu;
+      if (!menu || menu.classList.contains('hidden')) return;
+      var panel=el.panel.getBoundingClientRect();
+      var anchor=el.settingsBtn.parentElement.getBoundingClientRect();
+      if (!panel.width || !panel.height) return;
+      menu.style.right=Math.round(anchor.right-panel.right+8)+'px';
+      menu.style.width=Math.min(300,Math.max(100,panel.width-16))+'px';
+      menu.style.maxHeight=Math.max(52,panel.bottom-anchor.bottom-12)+'px';
+    }
+    if (window.ResizeObserver) new ResizeObserver(placeSettings).observe(el.panel);
     function closeSettings() {
       if (el.settingsMenu) el.settingsMenu.classList.add('hidden');
       if (el.settingsBtn) el.settingsBtn.setAttribute('aria-expanded', 'false');
@@ -3103,10 +3233,14 @@ window.SF.hdl = (function () {
       if (ev) ev.stopPropagation();
       if (!el.settingsMenu) return;
       var open = el.settingsMenu.classList.toggle('hidden') === false;
+      if (open) placeSettings();
       if (el.settingsBtn) el.settingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
     if (el.settingsBtn) el.settingsBtn.addEventListener('click', toggleSettings);
     if (el.settingsMenu) el.settingsMenu.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    el.settingsMenu?.addEventListener('keydown',function(e){
+      if(e.key==='Escape'){e.stopPropagation();closeSettings();el.settingsBtn.focus();}
+    });
     document.addEventListener('click', closeSettings);
     if (el.device) {
       el.device.addEventListener('change', function () {
@@ -3128,6 +3262,7 @@ window.SF.hdl = (function () {
       el.setClock.addEventListener('change', function () {
         settings.clock = !!el.setClock.checked;
         writeSettings();
+        setWaveHint();
       });
     }
     if (el.setTrace) {
@@ -3142,11 +3277,7 @@ window.SF.hdl = (function () {
       el.setInputs.addEventListener('change', function () {
         settings.withInputs = !!el.setInputs.checked;
         writeSettings();
-        /* 端口集合变了：按新设置重挑信号，已采的点位保留不了就清掉重来。 */
-        wave.signals = collectSignals(wave.netlist);
-        wave.samples = [];
-        wave.lastTick = -1;
-        wave.full = false;
+        // Only change visible rows. Keep the sampling order and all prior inputs.
         renderWave();
         setWaveHint();
       });
@@ -3365,7 +3496,10 @@ window.SF.hdl = (function () {
     _drive: function (name, str) {
       for (var i = 0; i < wave.signals.length; i += 1) {
         var sig = wave.signals[i];
-        if (sig.name === name) return driveInput(sig, str.split('').map(Number));
+        if (sig.name===name && sig.dir==='in') {
+          if (!/^[01]+$/.test(str) || str.length>sig.bits) return false;
+          return driveInput(sig,wavePorts.parseDrive('0b'+str,sig.bits));
+        }
       }
       return false;
     },
@@ -3428,7 +3562,7 @@ window.SF.hdl = (function () {
       });
     },
     _waveCols: function () {
-      var out = {};
+      var out=Object.create(null);
       wave.signals.forEach(function (sig, i) {
         out[sig.name] = wave.samples.map(function (s) { return s.v[i]; });
       });
@@ -3484,6 +3618,7 @@ window.SF.hdl = (function () {
         },
         settings: {
           clock: settings.clock, samples: settings.samples,
+          clockPort:settings.clockPort,resetPort:settings.resetPort,resetPolarity:settings.resetPolarity,
           withInputs: settings.withInputs, period: settings.period, waveUnit: settings.waveUnit
         },
         sim: simOn,

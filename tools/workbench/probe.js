@@ -4165,6 +4165,245 @@
     }
     check(!SF.pdfWorkers.stats().workers,'all workers released');
   }
+  async function hdlWaves() {
+    const m=SF.hdl,info=out.waveTrace={},state=()=>m._state(),host=$('#hdl-wave');
+    const ensure=(ok,label)=>{if(!ok)throw Error(label);(out.passed ||= []).push(label);};
+    SF.dock.openPanel('hdl');await paint();
+    m.reset();
+    m.addSource('sample_bank.sv',[
+      'module sample_bank(input adc_clk, input rst_n, input [63:0] frame,',
+      'output [63:0] mirror, output reg [7:0] sample_count);',
+      'assign mirror = frame;',
+      'always @(posedge adc_clk) begin',
+      "  if (!rst_n) sample_count <= 8'h00;",
+      "  else sample_count <= sample_count + 8'h01;",
+      'end',
+      'endmodule'
+    ].join('\n'));
+    $('#hdl-top').value='sample_bank';
+    await time('wave.synthesis',async()=>{
+      ensure(await m.synthNow(true,false),'synthesis started');
+      await wait(()=>['ok','error'].includes(state().status),'synthesis',30000);
+      ensure(state().status==='ok','synthesis succeeded');
+      await wait(()=>state().hasCircuit&&!state().rendering,'DigitalJS',18000);
+    });
+    const toggle=(id,flag)=>{
+      const el=$(id);el.checked=flag;el.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    const trace=name=>(m._waveCols()[name]||[]).map(v=>v?m.busText(v,'hex'):'?');
+    const last=name=>trace(name).at(-1);
+    m.show('wave');await paint();
+    m.startSim();m.stopSim();m.clearWave();
+    const frame=0x80000000000000a5n;
+    info.manual=m._drive('frame',frame.toString(2));
+    await frames('wave.samples',async()=>{
+      for(let i=0;i<16;i++){
+        const start=now();m.step(true);record('wave.step',now()-start);await next();
+      }
+    });
+    info.ports=m._signalNames();
+    info.rows=m.laneModel().length;
+    info.rendered=$$('#hdl-wave .hdl-wave-label').length;
+    info.bits=m._waveCols().frame?.[0]?.length;
+    info.input=last('frame');info.output=last('mirror');
+    info.clock=trace('adc_clk').join('');
+    info.count=trace('sample_count').join(' ');
+    info.signed=m.analogNorm([0,0,0,1],'signed');
+    info.signedText=m.busText(Array.from({length:64},(_,i)=>i===63||i===0?1:0),'signed');
+    const scroll=async target=>{
+      host.scrollTop=target;
+      await paint();
+      const r=host.getBoundingClientRect();
+      return $$('#hdl-wave .hdl-wave-label').filter(node=>{
+        const b=node.getBoundingClientRect();return b.bottom>r.top&&b.top<r.bottom;
+      }).map(el=>el.getAttribute('aria-label')||el.textContent);
+    };
+    info.view=[host.clientWidth,host.clientHeight,host.scrollHeight];
+    info.bottom=await scroll(host.scrollHeight);
+    const pos=host.scrollTop;
+    m.step(true);await paint();
+    info.stable=pos>0 && pos===host.scrollTop;
+    info.export=m.waveMarkup()?.length;
+    toggle('#hdl-set-inputs',false);
+    info.samples=state().wave.samples;
+    for(let n=0;n<8;n++)m.step(true);
+    info.hidden=last('sample_count');
+    info.hiddenClock=trace('adc_clk').slice(-8).join('');
+    info.outputs=m.laneModel().length;
+    toggle('#hdl-set-inputs',true);await paint();
+    info.restored=state().wave.samples;
+    if(cfg.scenario==='hdlwavestress'){
+      const limit=$('#hdl-set-samples');
+      limit.value='600';limit.dispatchEvent(new Event('change',{bubbles:true}));
+      m.show('graph');
+      for(let i=0;i<476;i++)m.step(true);
+      m.show('wave');await paint();
+      ensure(state().wave.samples===501,'prefilled while hidden');
+      await frames('wave.full',async()=>{
+        for(let i=0;i<80;i++){
+          const start=now();m.step(true);
+          record('wave.late',now()-start);await next();
+        }
+      });
+      await frames('wave.vertical',async()=>{
+        for(let i=0;i<90;i++) {host.scrollTop=Math.round((host.scrollHeight-host.clientHeight)*(i%30)/29);await next();}
+        await paint();
+      });
+      ensure($$('#hdl-wave .hdl-wave-label').some(el=>el.getAttribute('aria-label')==='sample_count[7]'),'last bit visible');
+      ensure(state().wave.samples===581,'long capture intact');
+    }
+    if(cfg.scenario==='hdlwaveui'){
+      const set=(id,value)=>{
+        const node=$(id);node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      const filter=async value=>{
+        const q=$('#hdl-wave-filter');q.value=value;q.dispatchEvent(new Event('input',{bubbles:true}));await paint();
+      };
+      const select=async value=>{
+        await filter(value);
+        const rect=host.getBoundingClientRect();
+        m.openWaveMenu({clientX:rect.left+30,clientY:rect.top+30});await paint();
+      };
+      await filter('frame');
+      await capture('bank');
+      await select('frame');
+      ensure($('.hdl-wave-drive input').value==='0x80000000000000a5','drive menu reads full input');
+      const drive=value=>{$('.hdl-wave-drive input').value=value;$('.hdl-wave-drive button').click();};
+      drive('0x10000000000000000');await paint();
+      ensure($('.hdl-wave-drive [role="alert"]').textContent.includes('超出'),'overflow feedback');
+      drive('0x0000000000000013');await paint();
+      ensure(last('mirror')==='0000000000000013','drive through UI');
+      await select('frame');
+      Array.from(document.querySelectorAll('.hdl-wave-menu-item')).find(el=>el.textContent==='折叠成总线').click();
+      ensure(m.laneModel().length===1 && m.laneModel()[0].kind==='bus','folded filtered bus');
+      await filter('');
+      $('#hdl-settings').click();await paint();
+      await capture('settings');
+      const menu=$('#hdl-settings-menu').getBoundingClientRect(),panel=$('#hdl-panel').getBoundingClientRect();
+      info.settings=[menu.left-panel.left,menu.right-panel.right,menu.top-panel.top,menu.bottom-panel.bottom].map(Math.round);
+      set('#hdl-clock-port','adc_clk');set('#hdl-reset-port','rst_n');
+      set('#hdl-reset-polarity','low');
+      ensure(state().settings.clockPort==='adc_clk'&&state().settings.resetPort==='rst_n','explicit pins');
+      set('#hdl-reset-port','adc_clk');
+      ensure(state().settings.resetPort==='rst_n','conflicting pins refused');
+      $('#hdl-settings').click();await paint();
+      $('#hdl-wave-reset').click();await paint();
+      info.afterReset=last('sample_count');
+      $('#hdl-wave-step').click();await paint();
+      info.afterStep=last('sample_count');
+      ensure(info.afterReset==='00' && info.afterStep==='01','reset releases before next live edge');
+      $('#hdl-wave-reset').click();
+      ensure(last('sample_count')==='00','reset accepted with clock high');
+      toggle('#hdl-set-clock',false);
+      const c=last('adc_clk');$('#hdl-wave-step').click();
+      ensure(c===last('adc_clk'),'manual step leaves clock alone');
+      toggle('#hdl-set-clock',true);
+      $('#hdl-wave-run').click();await wait(()=>state().sim,'wave play');
+      await sleep(270);$('#hdl-wave-run').click();await wait(()=>!state().sim,'wave pause');
+      await paint();await capture('signals');
+    }
+    if(cfg.scenario==='hdlwavecheck'){
+      ensure(info.manual && info.input===frame.toString(16)&&info.output===info.input,'64-bit MSB to LSB path');
+      ensure(info.rows===138 && info.bits===64,'all signals and bits accessible');
+      ensure(info.rendered<info.rows&&info.stable&&info.export>500,'virtualized rows retain scroll across sample');
+      ensure(info.signed===0 && info.signedText==='-9223372036854775807','signed bus and analog normalization');
+      ensure(info.samples===17 && info.restored===25 && info.outputs===72,'visibility preserves history');
+      ensure(/^(01|10){8}$/.test(info.clock) && /^(01|10){4}$/.test(info.hiddenClock),'clock survives hidden inputs');
+      ensure(!info.count.includes('x') && info.hidden!==info.count.split(' ').at(-1),'active low reset and counting');
+    }
+    m.stopSim();
+  }
+  async function domains() {
+    const h=SF.hdl;
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    const set=(id,value)=>{
+      const select=$(id);select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    const last=name=>h.busText(h._waveCols()[name]?.at(-1),'dec');
+    SF.dock.openPanel('hdl');await paint();h.reset();
+    h.addSource('dual_clock.sv',[
+      'module dual_clock(input adc_clk, input bus_clk, input clear, output reg [3:0] a, output reg [3:0] b);',
+      'always @(posedge adc_clk) if (clear) a<=0; else a<=a+1;',
+      'always @(posedge bus_clk) if (clear) b<=0; else b<=b+1;',
+      'endmodule'
+    ].join('\n'));
+    $('#hdl-top').value='dual_clock';
+    check(await h.synthNow(true,false),'dual clock started');
+    await wait(()=>h._state().hasCircuit&&!h._state().rendering,'two domain circuit',30000);
+    h.show('wave');await paint();
+    h.step();h.step();
+    check(last('adc_clk')==='0' && last('bus_clk')==='0','no arbitrary clock');
+    check($('#hdl-wave-hint').textContent.includes('选择时钟'),'ambiguous candidates explained');
+    set('#hdl-clock-port','bus_clk');set('#hdl-reset-port','clear');set('#hdl-reset-polarity','high');
+    $('#hdl-wave-reset').click();
+    check(last('b')==='0'&&last('adc_clk')==='0','reset bus only');
+    h.step();h.step();h.step();h.step();
+    check(last('b')==='2' && last('adc_clk')==='0','bus count while ADC stays low');
+    set('#hdl-clock-port','adc_clk');
+    $('#hdl-wave-reset').click();
+    check(last('a')==='0' && last('b')==='2','reset ADC only');
+    h.step();h.step();h.step();h.step();h.step();
+    check(last('a')==='3'&&last('b')==='2'&&last('bus_clk')==='0','independent ADC count');
+    const key=Object.keys(localStorage).find(k=>k.startsWith('sf-hdl-settings:v2:'));
+    const cfgSaved=key&&JSON.parse(localStorage.getItem(key));
+    check(cfgSaved?.clockPort==='adc_clk'&&cfgSaved.resetPort==='clear'&&cfgSaved.resetPolarity==='high','workspace remembers selection');
+    set('#hdl-reset-port','@none');
+    check($('#hdl-wave-reset').disabled,'disabled reset');
+    h.stopSim();h.reset();
+    check(!h._state().hasCircuit && !h._state().wave.signals && !h._state().wave.samples,'released');
+  }
+  async function atlasFlow() {
+    const m=SF.hdl,info=out.atlasTrace={};
+    const check=(ok,label)=>{if(!ok) throw Error(label);(out.passed ||= []).push(label);};
+    SF.dock.openPanel('hdl');await paint();m.reset();
+    for(const rel of ['atlas_top.sv','atlas_csr.sv','capture_lane.sv'])
+      check(m.addFile(cfg.root+'\\rtl\\'+rel).added,'added '+rel);
+    $('#hdl-top').value='atlas_top';
+    check(await m.synthNow(true,false),'started Atlas');
+    await wait(()=>['ok','error'].includes(m._state().status),'Atlas synthesis',45000);
+    if(m._state().status!=='ok') throw Error(m._state().text.slice(0,160));
+    await wait(()=>m._state().hasCircuit&&!m._state().rendering,'Atlas circuit',45000);
+    info.ports=m._signalNames();
+    info.widths=Object.fromEntries(Object.entries(m._net().devices).filter(([,s])=>['Input','Output'].includes(s.type))
+      .map(([,s])=>[s.net||s.label,s.bits||1]));
+    m.show('wave');m.clearWave();
+    $('#hdl-wave-reset').click();
+    const last=(name)=>m.busText(m._waveCols()[name]?.at(-1),'hex');
+    const assertValue=(name,value,why)=>{
+      const actual=last(name);
+      if(actual!==value) info.inputs=Object.fromEntries(info.ports.map(k=>[k,last(k)]));
+      (info.sequence||=[]).push([name,actual]);
+      check(actual===value,why+' expected '+value+' got '+actual);
+    };
+    const drive=(key,value)=>{
+      const bits=value.toString(2);
+      if(!m._drive(key,bits))throw Error('cannot drive '+key);
+    };
+    const cycle=()=>{m.step(true);m.step(true);};
+    const read=(address,expected)=>{
+      drive('csr_addr',address);
+      cycle();
+      assertValue('csr_rdata',expected.toString(16).padStart(8,'0'),'read '+address.toString(16));
+    };
+    assertValue('sample','0000','reset');
+    read(0x1004,16);
+    drive('csr_addr',0);drive('csr_wdata',3);drive('csr_wr',1);cycle();
+    assertValue('csr_rdata','00000003','enable fixed data');
+    drive('csr_wr',0);drive('adc_valid',1);drive('csr_addr',8);
+    for(let i=1;i<=3;i++) {
+      cycle();
+      assertValue('sample','55aa','fixed data');
+      assertValue('sample_valid','1','accepted');
+      assertValue('csr_rdata',i.toString().padStart(8,'0'),'count');
+    }
+    drive('adc_valid',0);read(12,0x55aa);
+    drive('csr_addr',0);drive('csr_wdata',0);drive('csr_wr',1);cycle();
+    drive('csr_wr',0);drive('adc_valid',1);read(8,3);
+    assertValue('sample','55aa','last preserved');assertValue('sample_valid','0','disabled');
+    info.samples=m._state().wave.samples;
+    await paint();
+    m.stopSim();
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4278,6 +4517,12 @@
       case 'pdfwidestd':
       case 'pdfwide': return pdfWide();
       case 'pdfinput': return pdfInput();
+      case 'hdlwavestress':
+      case 'hdlwaveui':
+      case 'hdlwavecheck':
+      case 'hdlwaves': return hdlWaves();
+      case 'hdldomains': return domains();
+      case 'atlasflow': return atlasFlow();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

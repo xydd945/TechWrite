@@ -22,6 +22,8 @@ if ($Baseline) {
   if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
 }
 $seed = Join-Path $work 'fixtures'
+$demo = $Case -like 'guide*' -or $Case -eq 'atlasflow'
+if ($demo) { $seed = Join-Path $root 'docs\example\Atlas' }
 $dir = Join-Path $work "results\$Label"
 $data = Get-WorkbenchProfileDirectory $root $Profile
 $workspace = Join-Path $data 'AtlasProject'
@@ -47,6 +49,11 @@ New-Item -ItemType Directory -Force -Path $dir, "$data\Local", "$data\Roaming", 
 if (!(Test-Path -LiteralPath $workspace)) {
   node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
   if ($LASTEXITCODE) { throw 'Fixture copy failed' }
+  if ($demo) {
+    # Hide repository metadata outside the demonstration project.
+    git -C $workspace -c init.templateDir= init --quiet --initial-branch=atlas
+    if ($LASTEXITCODE) { throw 'Unable to isolate the demonstration repository' }
+  }
 }
 if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
   $sheet = Join-Path $work 'Backplane.pdf'

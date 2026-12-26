@@ -1,0 +1,117 @@
+/* HDL port semantics, bit order and virtual signal geometry.
+   Samples store bit zero first. Text entered by a human is MSB first. */
+(function (root) {
+  'use strict';
+  const HEIGHT={bit:20,bus:24,analog:28}, TOP=20, BOTTOM=8;
+  const CLOCK=/(?:^|_)(?:clk|clock|ck)(?:_i|_in)?$/i;
+  const RESET=/(?:^|_)(?:[as]?rst|[as]?reset|nrst|nreset|por)(?:_?[nb])?(?:_i|_in)?$/i;
+  const LOW=/(?:^|_)n(?:rst|reset)$|(?:rst|reset|por)_?[nb]$/i;
+
+  function oneBit(s) { return s.dir==='in' && s.bits===1; }
+  function select(signals,kind,choice) {
+    const match=kind==='clock'?CLOCK:RESET;
+    if (choice==='@none') return {index:-1,reason:'disabled'};
+    let index=-1;
+    for(let i=0;i<signals.length;i++){
+      const signal=signals[i];
+      if(!oneBit(signal)) continue;
+      if(choice ? signal.name!==choice : !match.test(signal.name)) continue;
+      if(index>=0) return {index:-1,reason:'ambiguous'};
+      index=i;
+    }
+    return {index,reason:index<0?'missing':choice?'explicit':'auto'};
+  }
+  function activeLow(name,polarity) {
+    if(polarity==='low'||polarity==='high') return polarity==='low';
+    return LOW.test(name.replace(/_(i|in)$/i,''));
+  }
+
+  function busText(bits,radix) {
+    if (!bits?.length) return 'x';
+    let text='';
+    for(let i=bits.length-1;i>=0;i--) {
+      const bit=bits[i];
+      if(bit!==0 && bit!==1) return 'x';
+      text+=bit;
+    }
+    if(radix==='bin') return text;
+    const value=BigInt('0b'+text);
+    if(radix==='signed') return BigInt.asIntN(bits.length,value).toString();
+    if(radix==='dec') return value.toString();
+    return value.toString(16).padStart(Math.ceil(bits.length/4),'0');
+  }
+
+  // The recurrence is bounded even for a bus wider than a Number exponent.
+  function analogNorm(bits,radix) {
+    if (!bits?.length) return null;
+    let value=0;
+    for (const bit of bits) {
+      if (bit!==0 && bit!==1) return null;
+      value=(value+bit)/2;
+    }
+    if(radix==='signed') return value+(bits[bits.length-1]?-0.5:0.5);
+    return value/(1-2**-bits.length);
+  }
+
+  function parseDrive(raw,width) {
+    if (!Number.isSafeInteger(width) || width<1) throw Error('端口位宽无效');
+    const text=String(raw).trim().toLowerCase().replace(/_/g,'');
+    if(!/^(?:0b[01]+|0x[0-9a-f]+|-?[0-9]+)$/.test(text)) throw Error('请输入整数、0b 二进制或 0x 十六进制');
+    const value=BigInt(text), n=BigInt(width);
+    if(value<-(1n<<(n-1n)) || value>=(1n<<n)) throw Error('数值超出 '+width+' 位端口的范围');
+    return BigInt.asUintN(width,value).toString(2).padStart(width,'0').split('').reverse().map(Number);
+  }
+
+  // A group holds the position of the entire port, even for an expanded
+  // thousand-bit bus. Only rows in the requested window are materialized.
+  function layout(signals,opts,withInputs,filter) {
+    const groups=[];
+    let y=TOP, rows=0;
+    const needle=(filter||'').trim().toLowerCase();
+    for(let i=0;i<signals.length;i++) {
+      const s=signals[i], o=opts[s.name]||{};
+      if(o.hidden || (s.dir==='in'&&!withInputs) ||
+          (needle && !s.name.toLowerCase().includes(needle))) continue;
+      const kind=s.bits>1 && o.bus ? (o.analog?'analog':'bus') : 'bit';
+      const count=kind==='bit'?s.bits:1, step=HEIGHT[kind];
+      const bottom=y+count*step;
+      groups.push({sig:i,signal:s,kind,count,step,radix:o.radix||'hex',top:y,bottom});
+      rows+=count;
+      y=bottom;
+    }
+    return {groups,rows,height:y+BOTTOM};
+  }
+  function lowerBound(groups,top) {
+    let lo=0,hi=groups.length;
+    while(lo<hi){
+      const m=(lo+hi)>>>1;
+      if(groups[m].bottom<=top)lo=m+1;
+      else hi=m;
+    }
+    return lo;
+  }
+  function rows(model,from=0,to=Infinity) {
+    const list=[], groups=model.groups;
+    for(let i=lowerBound(groups,from);i<groups.length;i++){
+      const g=groups[i], s=g.signal;
+      if(g.top>=to)break;
+      const first=Math.max(0,Math.floor((from-g.top)/g.step));
+      const end=Math.min(g.count,Math.ceil((to-g.top)/g.step));
+      for(let b=first;b<end;b++){
+        const single=g.kind==='bit', expanded=single && s.bits>1;
+        const lane={sig:g.sig,kind:g.kind,bits:single?1:s.bits,radix:single?'bin':g.radix,
+          name:expanded?s.name+'['+b+']':s.name};
+        if(single)lane.bit=expanded?b:-1;
+        const top=g.top+b*g.step;
+        list.push({lane,top,bottom:top+g.step});
+      }
+    }
+    return list;
+  }
+  function hit(model,y) {
+    return y<TOP?null:rows(model,y,y+1)[0]?.lane||null;
+  }
+  const api={TOP,HEIGHT,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  if(typeof module==='object' && module.exports) module.exports=api;
+  else (root.SF=root.SF||{}).hdlWave=api;
+})(globalThis);

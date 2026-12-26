@@ -139,3 +139,23 @@
   .rtl-anchor::after{content:'';position:absolute;inset-block-start:50%;inset-inline-start:-4px;transform:translateY(-50%);width:6px;height:6px;border:1px solid;border-radius:50%;background:var(--paper)}
   .rtl-anchor[data-bidir=true]::after{width:0;height:0;border-width:4px 6px 4px 0;border-color:transparent currentColor transparent transparent;border-radius:0;background:none}
 }
+
+/* Signal controls and a fixed-size drawing surface for long waveforms. */
+.hdl-pane-wave .hdl-wave{padding:0;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;overflow-anchor:none}
+.hdl-wave-track{position:relative;width:100%}
+.hdl-wave-track .hdl-wave-svg{position:sticky;top:0;width:100%}
+.hdl-wave-controls #hdl-wave-filter,.hdl-wave-drive input{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;min-width:0;padding:4px 7px}
+.hdl-wave-controls #hdl-wave-filter{flex:1 1 94px;max-width:320px;margin-left:auto}
+.hdl-wave-controls #hdl-wave-filter:focus,.hdl-wave-drive input:focus{outline:1px solid var(--accent);outline-offset:-1px}
+.hdl-wave-menu{max-height:calc(100vh - 20px);max-width:calc(100vw - 16px);overflow:auto;overscroll-behavior:contain}
+.hdl-wave-menu-head{overflow-wrap:anywhere}
+.hdl-wave-drive{display:grid;grid-template-columns:minmax(75px,150px) auto;align-items:center;gap:5px;padding:4px}
+.hdl-wave-drive input{font:11px/1.4 var(--font-mono)}
+.hdl-wave-drive [role="alert"]{grid-column:1/-1;font-size:11px;color:var(--danger,var(--ink))}
+.hdl-wave-drive [role="alert"]:empty{display:none}
+.hdl-panel .hdl-pop-settings{box-sizing:border-box;min-width:0;width:min(300px,calc(100vw - 24px));max-height:min(480px,calc(100vh - 145px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:9px 12px;border-radius:10px}
+.hdl-panel .hdl-pop-settings .hdl-check{display:grid;grid-template-columns:auto max-content minmax(0,1fr);gap:6px;align-items:center;line-height:1.5}
+.hdl-panel .hdl-pop-settings .hdl-check-hint{overflow-wrap:anywhere}
+.hdl-panel .hdl-pop-settings .hdl-field{margin-top:2px;padding-block:5px}
+.hdl-panel .hdl-pop-settings .hdl-field:first-child{border-top:0}
+.hdl-panel .hdl-pop-settings .hdl-field .hdl-select{max-width:62%;text-overflow:ellipsis}

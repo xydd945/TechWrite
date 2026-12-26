@@ -538,12 +538,15 @@
                 <option value="wasm">内置 WASM</option><option value="cli">本机 Slang</option>
               </select></label>
               <p class="hdl-safety">本机模式会启动已安装的 Slang，可访问文件系统。只在信任工具和工程时启用。</p>
-              <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">文件一变就重跑 Yosys（默认关，点按钮才综合）</span></label>
-              <label class="hdl-check"><input type="checkbox" id="hdl-set-clock" checked> 自动打时钟<span class="hdl-check-hint">每拍翻一次 clk，一拍记一行波形</span></label>
-              <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 波形含输入引脚<span class="hdl-check-hint">关掉只看输出</span></label>
-              <label class="hdl-check"><input type="checkbox" id="hdl-set-trace"> 视图事件记录<span class="hdl-check-hint">在电路图底部记下「谁动了视图」，排查用</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-auto"> 自动综合<span class="hdl-check-hint">工程改动后重新综合</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-clock" checked> 自动打时钟<span class="hdl-check-hint">每一步翻转一次时钟</span></label>
+              <label class="hdl-field">时钟端口<select class="hdl-select" id="hdl-clock-port"><option value="">自动识别</option></select></label>
+              <label class="hdl-field">复位端口<select class="hdl-select" id="hdl-reset-port"><option value="">自动识别</option></select></label>
+              <label class="hdl-field">复位电平<select class="hdl-select" id="hdl-reset-polarity"><option value="auto">按命名识别</option><option value="low">低电平有效</option><option value="high">高电平有效</option></select></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-inputs" checked> 显示输入引脚<span class="hdl-check-hint">隐藏时仍参与仿真</span></label>
+              <label class="hdl-check"><input type="checkbox" id="hdl-set-trace"> 视图事件记录<span class="hdl-check-hint">记录电路图视图变更</span></label>
               <label class="hdl-field">波形点数<input type="number" id="hdl-set-samples" min="20" max="600" step="20" value="120"></label>
-              <label class="hdl-field">每拍间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
+              <label class="hdl-field">每步间隔<input type="number" id="hdl-set-period" min="20" max="2000" step="10" value="120" title="毫秒。窗口失焦时浏览器会放慢定时器，波形跟着变慢，数据不会错">毫秒</label>
             </div>
           </div>
         </div>
@@ -626,7 +629,13 @@
             <pre id="hdl-trace" class="hdl-trace" hidden aria-label="视图事件记录"></pre>
           </div>
           <div id="hdl-pane-wave" class="hdl-pane hdl-pane-wave hidden">
-            <div class="hdl-toolbar">
+          <div class="hdl-toolbar hdl-wave-controls">
+            <button type="button" id="hdl-wave-run" class="hdl-btn" disabled>▶ 运行</button>
+            <button type="button" id="hdl-wave-step" class="hdl-btn" title="自动模式翻转一次时钟，手动模式仅传播当前输入" disabled>单步</button>
+            <button type="button" id="hdl-wave-reset" class="hdl-btn" title="按所选复位电平驱动，使用自动时钟时包含有效边沿" disabled>复位</button>
+            <input type="search" id="hdl-wave-filter" aria-label="按端口名称筛选波形" placeholder="筛选端口" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="hdl-toolbar">
               <button type="button" id="hdl-wave-clear" class="hdl-btn" title="清空已记录的波形">清空</button>
               <button type="button" id="hdl-wave-fit" class="hdl-btn" title="回到全览（双击波形也行）">全览</button>
               <button type="button" id="hdl-wave-copy" class="hdl-btn" title="把当前视窗里的波形复制成图片（PNG，透明背景）">复制波形</button>
@@ -649,7 +658,7 @@
       </label>
       <span id="hdl-wave-hint" class="hdl-hint">滚轮缩放、拖框放大、双击回全览 · 拖中间分隔线改名字列宽 · 右键设总线/进制/模拟</span>
             </div>
-            <div id="hdl-wave" class="hdl-wave" aria-label="波形图" data-own-context-menu="1"></div>
+            <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 加滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
           </div>
         </div>
       </section>
@@ -2623,6 +2632,7 @@
 <script src="js/hdl-analysis.js"></script>
 <script src="js/hdl-design.js"></script>
 <script src="js/hdl-picker.js"></script>
+<script src="js/hdl-wave.js"></script>
 <script src="js/hdl.js"></script>
 <script src="js/listmap.js"></script>
 <script src="js/table-resize.js"></script>
