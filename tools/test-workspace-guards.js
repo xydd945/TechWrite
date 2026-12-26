@@ -125,6 +125,24 @@ async function diagrams() {
   assert.equal(files.get(f),'three');
   api.writeTextFile=copy;
   text='';assert(!await untouched.flush());assert.equal(files.get(f),'three');
+  const renamed='C:/B/board.cir';
+  text='three';
+  const active=SF.engineeringFile({name:'Test',path:f,raw:text,baseline:text,serialize:()=>text});
+  assert.equal(active.beginMove(renamed),null);
+  const cancel=active.beginMove(f);
+  assert(cancel);assert.equal(active.dispose(),false);
+  cancel();assert.equal(active.path,f);
+  const finish=active.beginMove(f);
+  text='new values';active.edited();
+  assert.equal(await active.flush(false),false);
+  assert.equal(active.beginMove(f),null);
+  files.set(renamed,files.get(f));files.delete(f);
+  finish(renamed);
+  assert.equal(active.path,renamed);
+  assert(await active.flush());
+  assert(!files.has(f));
+  assert.equal(files.get(renamed),'new values');
+  assert(active.dispose());
   console.log('PASS shared canvas writer, backup, concurrent edits, disk conflict and failed backup');
 }
 async function tree() {

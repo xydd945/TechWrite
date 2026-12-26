@@ -2941,6 +2941,38 @@ window.SF.hdl = (function () {
     });
   }
 
+  function moved(from,to,directory) {
+    const left=normSlashes(from),right=normSlashes(to),key=left.toLowerCase();
+    function update(list) {
+      let changed=false;
+      const next=list.map(function(file) {
+        if(!file.path)return file;
+        const path=absPath(file.path),lower=path.toLowerCase();
+        if (lower!==key && !(directory && lower.startsWith(key+'/'))) return file;
+        const pathNow=relPath(right+path.slice(left.length));
+        changed=true;
+        return {...file,path:pathNow,name:baseName(pathNow)};
+      });
+      return changed?normalizeProject(next):null;
+    }
+    if (Array.isArray(undoList?.project)) {
+      const restored=update(undoList.project);
+      if(restored){
+        undoList.project=restored;
+        try {localStorage.setItem(storeName+':undo',JSON.stringify(undoList));}
+        catch(_){toast('移动后的旧清单本次会话内可恢复');}
+      }
+    }
+    const next=update(settings.project);
+    if (!next)return;
+    settings.project=next;
+    invalidateProject(false);
+    SF.hdlFiles?.reset();
+    writeSettings();
+    renderProject();
+    if (settings.auto) scheduleSynth();
+  }
+
   function removeFile(path) {
     var i = projectIndex(path);
     if (i < 0) return false;
@@ -3386,6 +3418,7 @@ window.SF.hdl = (function () {
     addFile: addFile,
     addFiles: addFiles,
     activateWorkspace: activateWorkspace,
+    moved:moved,
     checker: function () {return settings.checker;},
     changed: function (path) {
       if (!hasFile(path)) return;

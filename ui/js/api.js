@@ -85,7 +85,7 @@ window.SF.api = (function () {
     },
     writeTextFile: function (path, content) { return invoke('write_text_file', { path: path, content: content }); },
     writeBinaryFile: function (path, data) { return invoke('write_binary_file', { path: path, data: data }); },
-    renamePath: function (path, newName) { return invoke('rename_path', { path: path, newName: newName }); },
+    renamePath: function (path,newName,includeSidecars=false) { return invoke('rename_path',{path,newName,includeSidecars}); },
     deletePath: function (path) { return invoke('delete_path', { path: path }); },
     importFileBytes: function (dir, name, data) {
       return invoke('import_file_bytes', { dir: dir, name: name, data: data });

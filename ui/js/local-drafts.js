@@ -84,5 +84,58 @@ window.SF.localDrafts = (function () {
     tab.savedMd = draft.base;
     tab.dirty = tab.recovered = true;
   }
-  return {schedule: schedule, flush: flush, recover: recover, remove: remove};
+  // Reserve new journal keys before the native move. Keep old keys until
+  // success so an interrupted rename still has a recoverable snapshot.
+  async function prepareMove(from,to,directory) {
+    if (!window.indexedDB || !SF.api?.available) return null;
+    const a=key({path:from}),b=key({path:to});
+    if (!a || !b || a===b) return null;
+    if (directory && (b.startsWith(a+'/') || a.startsWith(b+'/'))) throw Error('草稿目录不能嵌套移动');
+    await flush();
+    const db=await open();
+    const copies=[];
+    function change(action) {
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('edits','readwrite');
+        tx.oncomplete=()=>resolve();
+        tx.onabort=()=>reject(new Error(tx.error?.name==='ConstraintError'
+          ? '目标位置已有未恢复的草稿，已保留两份记录' : '无法核对本地草稿，已停止迁移'));
+        action(tx.objectStore('edits'));
+      });
+    }
+    await change(store=>{
+      function reserve(oldKey,record) {
+        if (!record) return;
+        const newKey=b+oldKey.slice(a.length);
+        store.add(record,newKey);
+        copies.push({oldKey,newKey,time:record.time});
+      }
+      if (!directory) {
+        const request=store.get(a);
+        request.onsuccess=()=>reserve(a,request.result);
+        return;
+      }
+      const prefix=a+'/';
+      const request=store.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+      request.onsuccess=()=>{
+        const cursor=request.result;
+        if (!cursor)return;
+        reserve(cursor.key,cursor.value);
+        cursor.continue();
+      };
+    });
+    if (!copies.length) return null;
+    return async function finish(committed) {
+      await change(store=>{
+        for (const item of copies) {
+          const obsolete=committed ? item.oldKey : item.newKey;
+          const current=store.get(obsolete);
+          current.onsuccess=()=>{
+            if (current.result && current.result.time===item.time) store.delete(obsolete);
+          };
+        }
+      });
+    };
+  }
+  return {prepareMove:prepareMove, schedule: schedule, flush: flush, recover: recover, remove: remove};
 })();

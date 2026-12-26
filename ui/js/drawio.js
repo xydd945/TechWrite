@@ -195,7 +195,7 @@ window.SF.drawio = (function () {
         decorate(basename(p));
         watch(u,token);
         setStatus('已保存');
-        setTimeout(()=>{if (token===openToken) decorate(basename(p));},400);
+        setTimeout(()=>{if (token===openToken) decorate(basename(path));},400);
       } catch (err) {
         setStatus('draw.io 载入失败');
         SF.toast('无法载入 '+basename(p)+'，原文件已保留。'+String(err.message||err));
@@ -231,6 +231,14 @@ window.SF.drawio = (function () {
   else init();
 
   return {
+    beginMove(expected) {
+      const finish=session?.beginMove(expected);
+      if (!finish)return null;
+      return next=>{
+        finish(next);
+        if (next) {path=next;decorate(basename(next));}
+      };
+    },
     open: openDoc,
     close: closeDoc,
     flush: flush,

@@ -668,6 +668,11 @@
 
     window.SF = window.SF || {};
     SF.circuitLab = {
+      beginMove(expected){
+        const finish=session?.beginMove(expected);
+        if (!finish)return null;
+        return next=>{finish(next);if (next)setPath(next);};
+      },
       open: open,
       openNew: openNew,
       close: hide,

@@ -1,0 +1,516 @@
+{
+  "prefix": "move",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "after-clip": {
+      "scenario": "ownershipcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 128,
+        "p95": 128,
+        "max": 128
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.7,
+          "p95": 64.7,
+          "max": 64.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3685,
+          "nodes": 11774,
+          "heapBytes": 13564664
+        },
+        {
+          "name": "end",
+          "elements": 3765,
+          "nodes": 13177,
+          "heapBytes": 22112924
+        }
+      ],
+      "assertions": 27,
+      "ownership": {
+        "allowed": true,
+        "allowedImage": true,
+        "assetConcurrent": true,
+        "assetUndo": true,
+        "boundImage": true,
+        "captionAsset": true,
+        "captionTarget": true,
+        "captionText": true,
+        "conflict": true,
+        "continued": true,
+        "csv": true,
+        "cutSuccess": true,
+        "cutWait": true,
+        "deniedCut": true,
+        "editOnDisk": true,
+        "fallback": true,
+        "fallbackDisk": true,
+        "imageSwitch": true,
+        "literal": true,
+        "movedCut": true,
+        "oneUndo": true,
+        "paste": true,
+        "pending": true,
+        "renderer": true,
+        "reopened": true,
+        "retry": true,
+        "saved": true
+      }
+    },
+    "after-paint": {
+      "scenario": "ownershippaintcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 130,
+        "p95": 162,
+        "max": 162
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.8,
+          "p95": 67.8,
+          "max": 67.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3685,
+          "nodes": 11764,
+          "heapBytes": 13512960
+        },
+        {
+          "name": "end",
+          "elements": 3693,
+          "nodes": 67879,
+          "heapBytes": 65269932
+        }
+      ],
+      "assertions": 10,
+      "moves": {
+        "drawBound": true,
+        "drawDir": true,
+        "drawEdited": true,
+        "drawFlushed": true,
+        "drawLast": true,
+        "simBackup": true,
+        "simBound": true,
+        "simDir": true,
+        "simFile": true,
+        "simFlushed": true
+      }
+    },
+    "after-text": {
+      "scenario": "ownershipmovecheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.3,
+          "p95": 66.3,
+          "max": 66.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3685,
+          "nodes": 11764,
+          "heapBytes": 13575656
+        },
+        {
+          "name": "end",
+          "elements": 3748,
+          "nodes": 13932,
+          "heapBytes": 15937996
+        }
+      ],
+      "assertions": 16,
+      "sharedReads": {
+        "10416688": 6,
+        "sheet": 2
+      },
+      "moves": {
+        "active": true,
+        "annotations": true,
+        "diskRollback": true,
+        "docMeta": true,
+        "editable": true,
+        "editorKind": true,
+        "journalCollision": true,
+        "migrated": true,
+        "moved": true,
+        "noCollision": true,
+        "oldSidecars": true,
+        "pdf": true,
+        "previousAbsent": true,
+        "saved": true,
+        "sidecars": true,
+        "switchBack": true
+      }
+    },
+    "after-ui": {
+      "scenario": "pdflife",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67,
+          "p95": 67,
+          "max": 67
+        },
+        "pdf.searchFull": {
+          "count": 1,
+          "p50": 634.4,
+          "p95": 634.4,
+          "max": 634.4
+        },
+        "pdf.searchWarm": {
+          "count": 1,
+          "p50": 67,
+          "p95": 67,
+          "max": 67
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3661,
+          "nodes": 11729,
+          "heapBytes": 13432544
+        },
+        {
+          "name": "full-index",
+          "elements": 4943,
+          "nodes": 24887,
+          "heapBytes": 13952444
+        },
+        {
+          "name": "five-open",
+          "elements": 6679,
+          "nodes": 24629,
+          "heapBytes": 11554232
+        },
+        {
+          "name": "closed-gc",
+          "elements": 3670,
+          "nodes": 13785,
+          "heapBytes": 9819524
+        },
+        {
+          "name": "end",
+          "elements": 3670,
+          "nodes": 13785,
+          "heapBytes": 9872220
+        }
+      ],
+      "assertions": 19,
+      "sharedReads": {
+        "10416688": 6,
+        "sheet": 13
+      }
+    },
+    "before-paint": {
+      "scenario": "ownershippaint",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 125,
+        "p95": 171,
+        "max": 171
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.8,
+          "p95": 68.8,
+          "max": 68.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3680,
+          "nodes": 11764,
+          "heapBytes": 13612228
+        },
+        {
+          "name": "end",
+          "elements": 3745,
+          "nodes": 35066,
+          "heapBytes": 55437524
+        }
+      ],
+      "moves": {
+        "drawBound": false,
+        "drawFlushed": false
+      }
+    },
+    "before-text": {
+      "scenario": "ownershipmove",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 126,
+        "max": 126
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.7,
+          "p95": 71.7,
+          "max": 71.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3685,
+          "nodes": 11759,
+          "heapBytes": 13540436
+        },
+        {
+          "name": "end",
+          "elements": 3758,
+          "nodes": 12701,
+          "heapBytes": 15164200
+        }
+      ],
+      "moves": {
+        "active": true,
+        "annotations": false,
+        "docMeta": false,
+        "oldSidecars": false,
+        "previousAbsent": true,
+        "saved": false
+      }
+    },
+    "lists": {
+      "scenario": "ownershipmovecheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 124,
+        "max": 124
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.7,
+          "p95": 64.7,
+          "max": 64.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3682,
+          "nodes": 11764,
+          "heapBytes": 12530456
+        },
+        {
+          "name": "end",
+          "elements": 3748,
+          "nodes": 13965,
+          "heapBytes": 18908696
+        }
+      ],
+      "assertions": 20,
+      "sharedReads": {
+        "10416688": 6,
+        "sheet": 2
+      },
+      "moves": {
+        "active": true,
+        "annotations": true,
+        "diskRollback": true,
+        "docMeta": true,
+        "editable": true,
+        "editorKind": true,
+        "journalCollision": true,
+        "manifest": true,
+        "migrated": true,
+        "module": true,
+        "moved": true,
+        "noCollision": true,
+        "oldSidecars": true,
+        "opened": true,
+        "pdf": true,
+        "previousAbsent": true,
+        "saved": true,
+        "sidecars": true,
+        "switchBack": true,
+        "undoList": true
+      }
+    },
+    "lists-index": {
+      "scenario": "indexflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 55,
+        "p95": 148,
+        "max": 148
+      },
+      "samples": {
+        "index.change": {
+          "count": 1,
+          "p50": 42.5,
+          "p95": 42.5,
+          "max": 42.5
+        },
+        "index.cold": {
+          "count": 1,
+          "p50": 2413.8,
+          "p95": 2413.8,
+          "max": 2413.8
+        },
+        "index.firstText": {
+          "count": 1,
+          "p50": 965.1,
+          "p95": 965.1,
+          "max": 965.1
+        },
+        "index.warm": {
+          "count": 1,
+          "p50": 11.7,
+          "p95": 11.7,
+          "max": 11.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 75.1,
+          "p95": 75.1,
+          "max": 75.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14072656
+        },
+        {
+          "name": "end",
+          "elements": 4954,
+          "nodes": 18736,
+          "heapBytes": 17808724
+        }
+      ],
+      "assertions": 18,
+      "sharedReads": {
+        "10416688": 6,
+        "sheet": 12
+      },
+      "index": {
+        "bytes": 27827824,
+        "cold": 1210,
+        "changedFiles": 1,
+        "lastLine": 70102
+      }
+    },
+    "lists-project": {
+      "scenario": "hdlui",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 98,
+        "p95": 227,
+        "max": 227
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.8,
+          "p95": 63.8,
+          "max": 63.8
+        },
+        "rtl.edited": {
+          "count": 1,
+          "p50": 146.2,
+          "p95": 146.2,
+          "max": 146.2
+        },
+        "rtl.first": {
+          "count": 1,
+          "p50": 597.1,
+          "p95": 597.1,
+          "max": 597.1
+        },
+        "rtl.scroll.frame": {
+          "count": 33,
+          "p50": 16.7,
+          "p95": 22.2,
+          "max": 23
+        },
+        "rtl.unchanged": {
+          "count": 4,
+          "p50": 16.9,
+          "p95": 17.5,
+          "max": 17.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3661,
+          "nodes": 11728,
+          "heapBytes": 14258936
+        },
+        {
+          "name": "HDL UI",
+          "elements": 5818,
+          "nodes": 19000,
+          "heapBytes": 31977108
+        },
+        {
+          "name": "end",
+          "elements": 6437,
+          "nodes": 19838,
+          "heapBytes": 36922908
+        }
+      ],
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "hdl": {
+        "checks": 45
+      }
+    }
+  }
+}

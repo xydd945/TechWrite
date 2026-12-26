@@ -29,6 +29,8 @@ mod secret_store;
 mod ssh;
 mod ssh_config;
 mod xserver;
+mod workspace_move;
+use workspace_move::rename_entry;
 mod workspace_index;
 pub struct AppState {
     pub workspace: Mutex<PathBuf>,
@@ -1561,20 +1563,6 @@ fn validate_entry_name(name: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-fn rename_entry(source: &Path, new_name: &str) -> Result<PathBuf, String> {
-    let name = validate_entry_name(new_name)?;
-    let parent = source.parent().ok_or_else(|| "无法确定所在目录".to_string())?;
-    let target = parent.join(&name);
-    if target == source {
-        return Ok(target);
-    }
-    if target.exists() {
-        return Err("同名文件或文件夹已存在".to_string());
-    }
-    fs::rename(source, &target).map_err(|e| format!("重命名失败: {e}"))?;
-    Ok(target)
-}
-
 fn delete_entry(path: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(path).map_err(|e| format!("读取路径失败: {e}"))?;
     if meta.file_type().is_dir() {
@@ -1584,24 +1572,20 @@ fn delete_entry(path: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-fn rename_path(path: String, new_name: String, state: State<AppState>) -> Result<String, String> {
-    let source = ensure_inside(Path::new(&path), &state)?;
-    let workspace = canonical_workspace(&state)?;
-    if source == workspace {
-        return Err("不能重命名工作区根目录".to_string());
-    }
-    let target = rename_entry(&source, &new_name)?;
+#[tauri::command(async)]
+fn rename_path(path: String, new_name: String, include_sidecars: Option<bool>, state: State<AppState>) -> Result<String, String> {
+    let source = workspace_move::named_entry(Path::new(&path), &state)?;
+    let target = if include_sidecars == Some(true) {
+        workspace_move::rename_workspace_entry(&canonical_workspace(&state)?, &source, &new_name)?
+    } else {
+        rename_entry(&source, &new_name)?
+    };
     Ok(display_path(&target))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_path(path: String, state: State<AppState>) -> Result<(), String> {
-    let source = ensure_inside(Path::new(&path), &state)?;
-    let workspace = canonical_workspace(&state)?;
-    if source == workspace {
-        return Err("不能删除工作区根目录".to_string());
-    }
+    let source = workspace_move::named_entry(Path::new(&path), &state)?;
     delete_entry(&source)
 }
 

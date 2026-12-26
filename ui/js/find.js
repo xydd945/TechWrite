@@ -1473,6 +1473,7 @@ window.SF.workspaceSearch = (function () {
   }, true);
 
   return {
+    refresh: function(){ if (state.open) runSearch(); },
     TEXT_EXT: TEXT_EXT,
     limits: limits,
     open: open,

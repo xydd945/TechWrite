@@ -4,7 +4,8 @@
 window.SF = window.SF || {};
 window.SF.engineeringFile = function (options) {
   'use strict';
-  const api=window.SF.api, path=options.path;
+  const api=window.SF.api;
+  let path=options.path,moving=false;
   let disk=options.raw, baseline=options.baseline, revision=0;
   let unsaved=false, blocked=false, pending=null, disposed=false, needsBackup=!!options.backup;
   function dirty(value) {
@@ -55,6 +56,7 @@ window.SF.engineeringFile = function (options) {
   }
   async function flush(manual=true) {
     if (disposed) return !unsaved;
+    if (moving) return false;
     if (!manual && (blocked || pending)) return false;
     do {
       // A second flush shares the current write, then checks the revision
@@ -68,13 +70,22 @@ window.SF.engineeringFile = function (options) {
     return !unsaved;
   }
   return {
-    path, edited, flush,
+    get path(){return path;}, edited, flush,
+    beginMove(expected) {
+      if (pending || disposed || unsaved || moving || path!==expected) return null;
+      moving=true;
+      return function finish(next) {
+        if (!moving || path!==expected) return;
+        if (next) path=next;
+        moving=false;
+      };
+    },
     get dirty() { return unsaved; },
     get pending() { return !!pending; },
     get blocked() { return blocked; },
     baseline(text) { if (!disposed && !unsaved && !revision) baseline=text; },
     dispose() {
-      if (unsaved || pending) return false;
+      if (unsaved || pending || moving) return false;
       disposed=true;
       return true;
     }

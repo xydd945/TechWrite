@@ -42,6 +42,7 @@ window.SF.collab = (function () {
     annotationPending = Object.create(null);
     inflight = new Map();
     metadata.clear();
+    touches.clear();
     while (authors.length) authors.shift().done(null);
   }
 
@@ -282,7 +283,7 @@ window.SF.collab = (function () {
     const record=await readJson(fileFor('docs',docPath));
     if (epoch!==generation) return null;
     const existing=record.value;
-    if (existing?.createdBy) return existing;
+    if (existing?.createdBy) return Object.assign({},existing,{path:relative(docPath)});
     var gitAuthor = null;
     if (api.gitFileAuthor) {
       try { gitAuthor = gitAuthorAsUser(await authorOfFile(relative(docPath))); } catch (err) { gitAuthor = null; }
@@ -307,7 +308,54 @@ window.SF.collab = (function () {
     return meta;
   }
 
-  async function touchDocMeta(docPath) {
+  const touches=new Map();
+  function touchDocMeta(docPath) {
+    const epoch=generation;
+    const job=Promise.resolve(touches.get(docPath)).catch(()=>null).then(()=>{
+      if (generation===epoch) return commitDocMeta(docPath);
+    }).finally(()=>{if(touches.get(docPath)===job)touches.delete(docPath);});
+    touches.set(docPath,job);
+    return job;
+  }
+
+  function pathMatch(path,from,directory) {
+    const p=normalize(path).toLowerCase(),a=normalize(from).toLowerCase();
+    return p===a || (directory && p.startsWith(a+'/'));
+  }
+
+  async function prepareMove(from,directory) {
+    if (!await flushAll()) return false;
+    const pending=[];
+    for (const jobs of [metadata,touches]) for (const [path,job] of jobs)
+      if (pathMatch(path,from,directory)) pending.push(job);
+    await Promise.all(pending);
+    return true;
+  }
+
+  function moved(from,to,directory) {
+    for (const path of Object.keys(annotationBase)) {
+      if (!pathMatch(path,from,directory))continue;
+      const name=to+path.slice(from.length);
+      annotationBase[name]=annotationBase[path];
+      if (name!==path) delete annotationBase[path];
+    }
+    try {
+      const namespace=legacyKey(''), keys=[];
+      for (let i=0;i<localStorage.length;i++){
+        const k=localStorage.key(i);
+        if (k?.startsWith(namespace) && pathMatch(k.slice(namespace.length),from,directory)) keys.push(k);
+      }
+      for (const k of keys) {
+        const next=legacyKey(to+k.slice(namespace.length+from.length));
+        if(k===next || localStorage.getItem(next)!=null)continue;
+        localStorage.setItem(next,localStorage.getItem(k));
+        localStorage.removeItem(k);
+      }
+    } catch (_) {
+      SF.toast?.('旧版标注缓存未迁移，已保留原缓存');
+    }
+  }
+  async function commitDocMeta(docPath) {
     const epoch=generation;
     if (metadata.has(docPath)) await metadata.get(docPath);
     await root();
@@ -317,6 +365,7 @@ window.SF.collab = (function () {
     const existing = record.value || await ensureDocMeta(docPath,{noWrite:true});
     if (!existing || epoch!==generation) return null;
     const author=currentAuthor();
+    existing.path=relative(docPath);
     if (author) existing.lastEditor=author;
     existing.updatedAt=Date.now();
     await writeJson(record,existing,epoch);
@@ -373,7 +422,7 @@ window.SF.collab = (function () {
   return {
     root: root,
     resetRoot: resetRoot,
-    flushAll: flushAll,
+    flushAll: flushAll,prepareMove:prepareMove,moved:moved,
     relative: relative,
     loadAnnotations: loadAnnotations,
     saveAnnotations: saveAnnotations,

@@ -294,3 +294,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 ## 本地 Git 范围
 
 `gitscope` 在独立配置目录中新建一个没有远程地址的测试仓库，含 3 份改动、2,001 个目录外改动。以子目录为工作区，读取文件列表、差异和历史。对比范围和文件名含方括号时的定位。`gitcheck` 还在该临时仓库里执行单文件提交、2,000 个文件的批量暂存、取消暂存和提交，验证名单外的改动保持原样。该场景禁用测试仓库签名和钩子，运行时不会向任何远程推送。需本机 Git 可执行文件，使用新 Profile。
+
+## 文件树改名
+
+`ownershipmove` 和 `ownershippaint` 采集历史行为。最新构建用 `ownershipmovecheck`、`ownershippaintcheck`，验证未落盘文字、元数据、草稿、PDF、HDL、draw.io 与 CircuitJS 的文件和目录交接。只在带归属标记的新配置目录中创建冲突样本。`node tools/test-workspace-guards.js` 还覆盖写入期间再次编辑、拒绝保存、备份失败以及改名中止。

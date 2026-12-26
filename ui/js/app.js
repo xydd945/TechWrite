@@ -2774,10 +2774,10 @@
       setStatus(dirty ? '未保存…' : '已保存', dirty);
       footLeft.textContent = 'drawio · ' + SF.basename(current.path);
       wordEl.textContent = '';
-      var dwPath = current.path;
+      var dwPath = current.path, drawingOwner=current;
       if (SF.drawio) {
-        SF.drawio.onStatus(function (text) { if (current.path===dwPath) setStatus(text,dirty); });
-        SF.drawio.onDirty(function (value) { engineeringDirty(dwPath,value); });
+        SF.drawio.onStatus(function (text) { if (current===drawingOwner) setStatus(text,dirty); });
+        SF.drawio.onDirty(function (value) { if(current===drawingOwner)engineeringDirty(drawingOwner.path,value); });
         api.readTextFile(dwPath).then(function (xml) {
           if (current.path===dwPath && tabSeq===showTabSeq) SF.drawio.open(dwPath,xml);
         }).catch(function (err) {
@@ -3378,6 +3378,7 @@
   function chooseFolder() { return switchWorkspace(); }
   function switchWorkspace(target) {
     if (workspaceTask) return workspaceTask;
+    if (workspaceChanging) return Promise.resolve(false);
     workspaceTask=Promise.resolve().then(()=>changeRoot(target)).finally(()=>{workspaceTask=null;});
     return workspaceTask;
   }
@@ -14439,39 +14440,85 @@
     if (!child || !parent) return false;
     /* Windows paths are case-insensitive; tab paths may differ from the
        file-tree path in drive-letter casing. */
-    var c = String(child).toLowerCase();
-    var p = String(parent).toLowerCase();
-    if (!isDir) return c === p;
-    return c === p || c.indexOf(p + '\\') === 0 || c.indexOf(p + '/') === 0;
+    var c = String(child).replace(/\\/g,'/').toLowerCase();
+    var p = String(parent).replace(/\\/g,'/').toLowerCase();
+    return c===p || (isDir && c.startsWith(p+'/'));
   }
-  function retargetTabPaths(oldPath, newPath, isDir) {
-    SF.sessions?.changedPath(oldPath,newPath);
-    var oldBase = SF.basename(oldPath);
-    var newBase = SF.basename(newPath);
-    tabs.forEach(function (tab) {
-      if (isPathUnder(tab.path, oldPath, isDir)) {
-        var wasBaseTitle = !tab.title || tab.title === oldBase;
-        tab.path = newPath + tab.path.slice(oldPath.length);
-        if (!isDir && wasBaseTitle) tab.title = newBase;
-        /* 路径变了，旧的 PDF iframe 指向已不存在的地址，丢弃后按新路径重建。 */
-        if (tab.kind === 'pdf' && SF.viewerPersist) SF.viewerPersist.drop(tab);
+  function retargetTabPaths(oldPath,newPath,isDir) {
+    const matches=path=>isPathUnder(path,oldPath,isDir);
+    const move=path=>matches(path) ? newPath+path.slice(oldPath.length) : path;
+    const oldBase=SF.basename(oldPath), newBase=SF.basename(newPath);
+    let reopen=null;
+    for (const tab of tabs) {
+      if (tab.temp || tab.remote || !matches(tab.path)) continue;
+      if (tab.kind==='pdf') {
+        tab.pdfState=tab.viewerLayer?.__viewer?.snapshot?.() || tab.pdfState;
+        SF.viewerPersist?.drop(tab);
       }
-    });
-    if (isPathUnder(current.path, oldPath, isDir)) {
-      var currentWasBaseTitle = !current.title || current.title === oldBase;
-      current.path = newPath + current.path.slice(oldPath.length);
-      current.dir = SF.dirname(current.path);
-      if (!isDir && currentWasBaseTitle) current.title = newBase;
-      docTitle.textContent = current.title;
-      setCurrentDocTitle();
-      docPath.textContent = displayPath(current.path);
-      docPath.title = cleanPath(current.path);
-      SF.sessions?.opened(findTab(current.path));
-      workspace.reveal(current.path);
+      releaseTabDom(tab);
+      const active=tab.path===current.path;
+      tab.path=move(tab.path);
+      if (!isDir) {
+        if (!tab.title || tab.title===oldBase || tab.kind!=='md') tab.title=newBase;
+        if (tab.fileName) tab.fileName=newBase;
+        const kind=kindOf(tab.path);
+        // Only recreate the content when the actual editor type changed.
+        // An existing local HTML preview is handled by the external opener.
+        if (kind!==tab.kind && kind!=='html') {
+          tab.kind=kind;
+          tab.title=newBase;
+          tab.suspended=true;
+          if(active)reopen=tab;
+        }
+      }
     }
+    for (const entry of navHistory) {
+      if (matches(entry.path) && !isDir && entry.title===oldBase) entry.title=newBase;
+      entry.path=move(entry.path);
+    }
+    if (lastNavPosition) lastNavPosition.path=move(lastNavPosition.path);
+    for (const entry of appUndoStack) {
+      entry.path=move(entry.path);
+      for (const op of entry.fileOps||[]) {op.from=move(op.from);op.to=move(op.to);}
+    }
+    SF.sessions?.changedPath(oldPath,newPath);
+    SF.collab?.moved?.(oldPath,newPath,isDir);
+    if (!current.temp && !current.remote && matches(current.path)) {
+      current.path=move(current.path);
+      current.dir=SF.dirname(current.path);
+      const tab=findTab(current.path);
+      current.title=tab?.title||SF.basename(current.path);
+      if(current.fileName)current.fileName=SF.basename(current.path);
+      if(current.docMeta) current.docMeta.path=SF.collab?.relative?.(current.path);
+      docTitle.textContent=current.title;
+      setCurrentDocTitle();
+      docPath.textContent=displayPath(current.path);
+      docPath.title=cleanPath(current.path);
+      SF.sessions?.opened(tab);
+      syncFindScope();
+      if (!reopen) {
+        const base=SF.basename(current.path);
+        if (current.kind==='pdf'||current.kind==='image') renderViewer(tab);
+        if (current.kind==='drawio') footLeft.textContent='drawio · '+base;
+        if (current.kind==='circuit') footLeft.textContent='电路 · '+base;
+        if (current.kind==='code') {
+          footLeft.textContent=codeLabelOf(current.path)+' · '+base;
+          codeSource.editor?.bind(tab,codeSource.value,codeLangOf(current.path));
+          renderCodeHighlight();
+        }
+        if (current.kind==='md') {
+          rewriteImages(doc);
+          rewriteImages(preview);
+          scheduleNodeGraph(0,true);
+        }
+      }
+    }
+    updateNavHistoryUI();
     renderTabs();
-    var renamedActive = findTab(current.path);
-    if (renamedActive && renamedActive.kind === 'pdf' && SF.viewerPersist) renderViewer(renamedActive);
+    SF.hdl?.moved?.(oldPath,newPath,isDir);
+    SF.workspaceIndex?.invalidate(oldPath);
+    SF.workspaceSearch?.refresh?.();
+    return reopen;
   }
   async function removeTabsUnder(path, isDir) {
     SF.sessions?.changedPath(path,'');
@@ -14496,22 +14543,55 @@
       renderTabs();
     }
   }
-  async function renameWorkspaceEntry(path, isDir) {
-    if (!api.available) { SF.toast('请通过桌面端重命名'); return; }
-    var oldName = SF.basename(path);
-    var input = window.prompt(isDir ? '重命名文件夹' : '重命名文件', oldName);
-    if (input === null) return;
-    var name = String(input).trim();
-    if (!name || name === oldName) return;
+  async function renameWorkspaceEntry(path,isDir) {
+    if (!api.available) { SF.toast('请通过桌面端重命名');return false; }
+    if (workspaceChanging || workspaceTask || appUndoBusy) return false;
+    const input=window.prompt(isDir?'重命名文件夹':'重命名文件',SF.basename(path));
+    if(input==null)return false;
+    const name=String(input).trim();
+    if(!name || name===SF.basename(path))return false;
+    if(/[\\/]/.test(name) || name==='.' || name==='..') {SF.toast('名称中不能包含路径');return false;}
+    const owner=current, old=owner.path, affected=isPathUnder(old,path,isDir);
+    const next=path.slice(0,path.length-SF.basename(path).length)+name;
+    const surface=document.getElementById('dock-root') || document.getElementById('workspace');
+    const initial=surface?.inert;
+    let drafts,editor,newPath,reopen;
+    workspaceChanging=true;
+    ++tabScopeSeq;
+    ++openProgressSeq;
+    if (openProgressEl)openProgressEl.classList.add('hidden');
+    if(surface)surface.inert=true;
     try {
-      var newPath = await api.renamePath(path, name);
-      retargetTabPaths(path, newPath, isDir);
+      if (affected && !await flushProjectFiles()) return false;
+      if (SF.collab?.prepareMove && !await SF.collab.prepareMove(path,isDir))
+        throw Error('标注还有未保存的修改');
+      if (affected && (owner.kind==='drawio'||owner.kind==='circuit')) {
+        const controller=owner.kind==='drawio'?SF.drawio:SF.circuitLab;
+        editor=controller?.beginMove?.(old);
+        if (!editor) throw Error('请等编辑器载入和保存完成后再试');
+      }
+      drafts=await SF.localDrafts?.prepareMove?.(path,next,isDir);
+      if (current!==owner || owner.path!==old || (affected && dirty)) throw Error('文档已变化，请保存后重试');
+      newPath=await api.renamePath(path,name,true);
+      if (editor) { editor(newPath+old.slice(path.length));editor=null; }
+      workspaceChanging=false;
+      reopen=retargetTabPaths(path,newPath,isDir);
+    } catch(error) {
+      SF.toast((newPath?'文件已改名，刷新失败：':'重命名失败：')+String(error.message||error));
+      return false;
+    } finally {
+      if (editor)editor();
+      if (drafts) try {await drafts(!!newPath);} catch(_){SF.toast('未能清理旧草稿，已保留恢复副本');}
+      workspaceChanging=false;
+      if(surface)surface.inert=initial;
+    }
+    try {
+      if (reopen) await showTab(reopen);
       await workspace.refresh();
       workspace.reveal(newPath);
-      SF.toast('已重命名为 ' + SF.basename(newPath));
-    } catch (err) {
-      SF.toast('重命名失败：' + (err && err.message ? err.message : err));
-    }
+      SF.toast('已重命名为 '+SF.basename(newPath));
+    } catch(error) {SF.toast('文件已改名，请刷新工作区。'+String(error.message||error));}
+    return true;
   }
   /* 删除文件/文件夹用原生对话框确认：WebView2 里 window.confirm 可能被静默放行，
      原生 dialog 能保证用户真的看到确认按钮。 */

@@ -4681,6 +4681,164 @@
     panel.onWorkspaceChanged();
     ok(!rows().length && !$('#git-diff-body').textContent,'clear old project immediately');
   }
+  async function workspaceMove(){
+    const b=SF.bench,d=b.docs,api=SF.api,info=out.moves={},realPrompt=window.prompt;
+    const full=p=>cfg.root+'\\'+p.replaceAll('/','\\'),read=p=>api.readOptionalText(full(p));
+    const put=(p,value)=>api.writeTextFile(full(p),value);
+    const move=async(name,title,folder=false)=>{
+      window.prompt=()=>title;
+      try {await d.renameWorkspaceEntry(full(name),folder);await paint();}
+      finally {window.prompt=realPrompt;}
+    };
+    const side=(area,p='board-a/start.md')=>'.digwriter/'+area+'/'+p+'.json';
+    const verify=()=>{if(cfg.scenario==='ownershipmovecheck') for(const key of Object.keys(info)){
+      if(!info[key])throw Error('rename '+key); (out.passed ||= []).push(key);
+    }};
+    const contents='# Bus capture\n\nFirst review\n';
+    await put('board-a/start.md',contents);
+    await put(side('annotations'),JSON.stringify({version:1,updatedAt:1,annotations:[],extra:'retain'}));
+    await put(side('docs'),JSON.stringify({version:1,path:'board-a/start.md',createdBy:{name:'Atlas Lab'},extra:'retain'}));
+    await open('board-a\\start.md');await b.setView('source');await paint();
+    const source=$('#source');
+    source.setRangeText('edited',source.value.length,source.value.length,'end');
+    source.dispatchEvent(new Event('input',{bubbles:true}));
+    await move('board-a/start.md','Bus.md');
+    const file='board-a/Bus.md';
+    info.active=b.current.path===full(file) && b.findTab(full(file))?.path===full(file);
+    info.saved=await read(file)===contents+'edited';
+    info.docMeta=(await read(side('docs',file)))?.includes('Atlas Lab')||false;
+    info.annotations=(await read(side('annotations',file)))?.includes('retain')||false;
+    info.oldSidecars=await read(side('annotations'))===null && await read(side('docs'))===null;
+    info.previousAbsent=await read('board-a/start.md')===null;
+    if(cfg.scenario!=='ownershipmovecheck')return;
+    await move('board-a','bus-test',true);
+    const renamed='bus-test/Bus.md';
+    info.moved=b.current.path===full(renamed) && !b.findTab(full(file));
+    info.sidecars=(await read(side('docs',renamed)))?.includes('Atlas Lab') && (await read(side('annotations',renamed)))?.includes('retain');
+    info.editable=source.value===contents+'edited' && !source.inert;
+    const reserved=side('docs','bus-test/existing.md');
+    await put(reserved,'{"extra":"unrelated"}');
+    await move(renamed,'existing.md');
+    info.noCollision=b.current.path===full(renamed) && await read(reserved)==='{"extra":"unrelated"}' &&
+      await read(renamed)===contents+'edited';
+    await open('Atlas.md');await open(renamed.replaceAll('/','\\'));await b.setView('source');await paint();
+    info.switchBack=source.value===contents+'edited';
+    const testDraft=async (name,content)=>{
+      const doc={path:full(name),kind:'md',savedMd:'disk'};
+      SF.localDrafts.schedule(doc,()=>content);await SF.localDrafts.flush();
+    };
+    const draftValue=async name=>{
+      const item={path:full(name),kind:'md',md:'disk',savedMd:'disk'};
+      const confirm=window.confirm;window.confirm=()=>true;
+      try {await SF.localDrafts.recover(item);return item.md;}
+      finally{window.confirm=confirm;}
+    };
+    await put('board-c/draft.md','disk');
+    await testDraft('board-c/draft.md','keep this edit');
+    await move('board-c','carry',true);
+    info.migrated=await draftValue('carry/draft.md')==='keep this edit'&&
+      await draftValue('board-c/draft.md')==='disk';
+    await put('carry/other.md','occupied on disk');
+    await move('carry/draft.md','other.md');
+    info.diskRollback=await draftValue('carry/draft.md')==='keep this edit'&&
+      await draftValue('carry/other.md')==='disk'&&await read('carry/other.md')==='occupied on disk';
+    await testDraft('carry/existing.md','older recovered content');
+    await move('carry/draft.md','existing.md');
+    info.journalCollision=await draftValue('carry/existing.md')==='older recovered content' &&
+      await draftValue('carry/draft.md')==='keep this edit' && await read('carry/draft.md')==='disk'&&
+      await read('carry/existing.md')===null;
+    await put('board-b/convert.md','module sample; endmodule\n');
+    await open('board-b\\convert.md');await move('board-b/convert.md','convert.sv');
+    await wait(()=>b.current.kind==='code'&&$('#code-source')?.value?.includes('endmodule'),'editor type after rename',8000);
+    info.editorKind=!!$('#code-source .cm-content')&&b.current.path===full('board-b/convert.sv');
+    const h=SF.hdl;
+    SF.dock.openPanel('hdl');await paint();h.reset();h.show('project');
+    h.addFile(full('board-b/convert.sv'));
+    await move('board-b/convert.sv','filter.sv');
+    info.module=h.projectFiles()[0]==='board-b/filter.sv';
+    await move('board-b','bus-logic',true);
+    info.manifest=h.projectFiles()[0]==='bus-logic/filter.sv';
+    h.reset();
+    await move('bus-logic','drivers',true);
+    $('#hdl-undo-list').click();
+    info.undoList=h.projectFiles()[0]==='drivers/filter.sv';
+    await open('Atlas.md');
+    await wait(()=>$('#hdl-proj-files .hdl-proj-name')?.textContent==='filter.sv','HDL entry',5000);
+    $('#hdl-proj-files .hdl-proj-name').click();
+    await wait(()=>b.current.path===full('drivers/filter.sv'),'open renamed source',7000);
+    info.opened=b.current.kind==='code' && $('#code-source').value.includes('endmodule');
+    await open('Atlas.pdf');
+    await wait(()=>b.viewer?.getDocument()?.numPages===8,'atlas pdf');
+    b.viewer.goToPage(6);
+    await wait(()=>b.viewer?.el.querySelector('[data-page="6"] .pdfv-canvas'),'page six');
+    await move('Atlas.pdf','Renamed.pdf');
+    await wait(()=>b.viewer?.getDocument()?.numPages===8 && b.viewer?.getPage()===6,'restored PDF',8000);
+    info.pdf=b.current.path===full('Renamed.pdf')&&SF.pdfWorkers.stats().documents===1;
+    verify();
+    await b.closeAllTabs();
+  }
+
+  async function engineeringMove(){
+    const b=SF.bench,d=b.docs,api=SF.api,prompt=window.prompt,outcome=out.moves={};
+    const full=x=>cfg.root+'\\'+x.replaceAll('/','\\');
+    const read=x=>api.readOptionalText(full(x));
+    const move=async(path,name,dir=false)=>{
+      window.prompt=()=>name;
+      try {await d.renameWorkspaceEntry(full(path),dir);await paint();}
+      finally{window.prompt=prompt;}
+    };
+    const drawing='board-a/Clock.drawio';
+    const xml='<mxfile><diagram id="a" name="Clock"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'+
+      '<mxCell id="label" value="Input" vertex="1" parent="1"><mxGeometry x="40" y="42" width="120" height="50" as="geometry"/>'+
+      '</mxCell></root></mxGraphModel></diagram></mxfile>';
+    await api.writeTextFile(full(drawing),xml);await b.openFile(full(drawing));
+    const draw=SF.drawio,frame=$('#drawio-frame');
+    const live=()=>frame.contentWindow.__sfUi?.editor?.graph?.model;
+    await wait(()=>draw.ready() && live()?.getCell('label'),'drawing loaded',40000);
+    const model=live();
+    model.setValue(model.getCell('label'),'Phase A');
+    await move(drawing,'Divider.drawio');
+    const renamed='board-a/Divider.drawio';
+    outcome.drawBound=draw.path===full(renamed)&&draw.ready()&&live()===model;
+    outcome.drawFlushed=(await read(renamed))?.includes('Phase A')||false;
+    if(!outcome.drawBound && cfg.scenario!=='ownershippaintcheck')return;
+    model.setValue(model.getCell('label'),'Phase B');
+    await draw.flush();
+    outcome.drawEdited=(await read(renamed))?.includes('Phase B') && await read(drawing)===null;
+    await move('board-a','stages',true);
+    const after='stages/Divider.drawio';
+    outcome.drawDir=draw.path===full(after)&&live()===model;
+    model.setValue(model.getCell('label'),'Phase C');await draw.flush();
+    outcome.drawLast=(await read(after))?.includes('Phase C') && await read(renamed)===null;
+
+    const circuit='board-b/Filter.cir',lab=SF.circuitLab;
+    const source=r=>['$ 1 5.0E-6 10 63 10.0 62','v 112 368 112 48 0 0 40.0 10.0 0.0',
+      'w 112 48 240 48 0','r 240 48 240 208 0 '+r,'r 240 208 240 368 0 22000','w 112 368 240 368 0','O 240 208 304 208 1',''].join('\n');
+    await api.writeTextFile(full(circuit),source(13000));await b.openFile(full(circuit));
+    await wait(()=>lab.ready() && lab.path===full(circuit),'circuit loaded',40000);
+    const simWin=$('#circuit-lab-frame').contentWindow,sim=simWin.CircuitJS1;
+    const edit=async r=>{
+      simWin.dispatchEvent(new simWin.KeyboardEvent('keydown',{key:'Shift',bubbles:true}));
+      await sim.importCircuit(source(r),false);sim.setSimRunning(false);await paint();
+    };
+    await edit(17000);
+    await move(circuit,'ADC.cir');
+    const changed='board-b/ADC.cir';
+    outcome.simBound=lab.path===full(changed)&&lab.ready()&&simWin.CircuitJS1===sim;
+    outcome.simFlushed=(await read(changed))?.includes('17000')||false;
+    outcome.simBackup=await read(changed+'.bak')===source(13000);
+    await edit(19000);await lab.save(true);
+    outcome.simFile=(await read(changed))?.includes('19000') && await read(circuit)===null;
+    await move('board-b','circuits',true);
+    await edit(33000);await lab.save(true);
+    outcome.simDir=lab.path===full('circuits/ADC.cir')&&simWin.CircuitJS1===sim &&
+      (await read('circuits/ADC.cir'))?.includes('33000')&&await read(changed)===null;
+    for(const key of Object.keys(outcome)){
+      if(!outcome[key])throw Error('engineering rename '+key);
+      (out.passed ||= []).push(key);
+    }
+    await b.closeAllTabs();
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4804,6 +4962,10 @@
       case 'ownership': return ownership();
       case 'gitcheck':
       case 'gitscope': return gitScope();
+      case 'ownershippaint':
+      case 'ownershippaintcheck': return engineeringMove();
+      case 'ownershipmovecheck':
+      case 'ownershipmove': return workspaceMove();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();
