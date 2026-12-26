@@ -2753,6 +2753,7 @@
     var restoreView = VIEWS.indexOf(tab.view) >= 0 ? tab.view : view;
     ++viewSeq;
     cachePreviousTab(tab);
+    sourceGraph=null;
     // A stale surface must not accept user input during awaited metadata and lazy imports.
     doc.inert = source.inert = true;
     view = restoreView;
@@ -3215,6 +3216,7 @@
   var tabScopeSeq = 0;
   function resetDocUI() {
     ++tabScopeSeq;
+    sourceGraph=null;
     current = { path:'', dir:'', title:'', md:'', savedMd:'', kind:'md' };
     dirty = false;
     ++viewSeq;
@@ -3266,6 +3268,9 @@
     codeLines.textContent = '1';
     applyViewChrome(view);
     renderSections(true);
+    if (!workspaceChanging && kbMap && panelVisible('kb')) {
+      openKnowledgeBase().catch(err=>console.warn('重置图谱视图失败',err.message));
+    }
   }
 
   function buildPdfLayer(tab) {

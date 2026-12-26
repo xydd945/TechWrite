@@ -552,7 +552,7 @@ window.SF.nodegraph = (function () {
         if (!title) return;
         var level = parseInt(h.tagName.charAt(1), 10);
         var desc = {
-          id: 'heading:' + id, domId: id, el: h, level: level, title: title,
+          id: 'heading:' + id, domId: id, level: level, title: title,
           visible: headingLevels[level] !== false, parentId: rootId
         };
         while (headStack.length && headStack[headStack.length - 1].level >= level) headStack.pop();
@@ -562,7 +562,7 @@ window.SF.nodegraph = (function () {
         if (!headingVisible(desc)) return;
         addNode({
           id: desc.id, type: 'heading', title: title, heading: id, passive: true,
-          headingLevel: level, el: h, level: 1, x: 0, y: 0, links: []
+          headingLevel: level, level: 1, x: 0, y: 0, links: []
         });
       });
       if (showStatic) SF.$$('a.sf-anchor[data-anchor-id]', doc).forEach(function (a) {
@@ -583,7 +583,7 @@ window.SF.nodegraph = (function () {
         }
         addNode({
           id: key, type: 'anchor', title: a.getAttribute('data-anchor-label') || id,
-          anchorId: id, anchor: id, el: a, active: true, level: 1, x: 0, y: 0, links: [],
+          anchorId: id, anchor: id, active: true, level: 1, x: 0, y: 0, links: [],
           authorId: author.id,
           authorName: author.name,
           authorInitials: author.initials,
@@ -5160,7 +5160,19 @@ window.SF.nodegraph = (function () {
       if (!n) return;
       if (n.type === 'note') { if (options.jumpNote) options.jumpNote(n.annotId); return; }
       if (n.type === 'anchor') { if (options.jumpAnchor) options.jumpAnchor(n.anchorId); return; }
-      if (n.type === 'heading') { if (options.jumpHeading) options.jumpHeading(n.el); else if (n.el) n.el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' }); return; }
+      if (n.type === 'heading') {
+        // Resolve on demand. Detached preview trees must be collectible even
+        // when the last graph stays visible after closing a large document.
+        if ((options.getCurrentPath()||'')!==docPath) return;
+        const root=options.getDoc?.();
+        if (!root || !n.heading) return;
+        const heading=root.getElementById?.(n.heading) ||
+          (window.CSS?.escape ? root?.querySelector('#'+CSS.escape(n.heading)) :
+            SF.$$('h1,h2,h3,h4,h5,h6',root).find(el=>el.id===n.heading));
+        if (heading && options.jumpHeading) options.jumpHeading(heading);
+        else if (heading) heading.scrollIntoView({behavior:SF.motion.behavior(),block:'start'});
+        return;
+      }
       if (n.type === 'url') { if (options.openExternal) options.openExternal(n.url); return; }
       if (n.type === 'file') {
         if (n.missing) { toast('文件不存在：' + n.path); return; }

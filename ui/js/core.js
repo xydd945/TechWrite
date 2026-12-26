@@ -480,12 +480,12 @@ window.SF = (function () {
   function hljsLangName(lang) {
     var key = String(lang == null ? '' : lang).toLowerCase().trim();
     if (!key) return '';
-    return HLJS_ALIASES[key] || key;
+    return Object.prototype.hasOwnProperty.call(HLJS_ALIASES,key) ? HLJS_ALIASES[key] : key;
   }
   /* 返回可直接插入 <code> 的转义 HTML。 */
   function highlightCode(text, lang) {
     var src0 = String(text == null ? '' : text);
-    var hdl0 = lang === 'verilog' || lang === 'systemverilog';
+    var hdl0 = hljsLangName(lang)==='verilog';
     var lib = window.hljs;
     if (!hdl0 && lib && typeof lib.highlight === 'function') {
       var name = hljsLangName(lang);
@@ -499,7 +499,7 @@ window.SF = (function () {
       } catch (err) { /* 回退到自研高亮 */ }
     }
     var src = String(text == null ? '' : text);
-    var hdl = lang === 'verilog' || lang === 'systemverilog';
+    var hdl = hdl0;
     var keywords = hdl ? HDL_KEYWORDS : C_KEYWORDS;
     var out = '';
     var i = 0;
@@ -589,12 +589,36 @@ window.SF = (function () {
     return out;
   }
 
-  /* 预览里的围栏代码块：交给 highlight.js 就地染色（含 auto 检测）。 */
+  // highlightElement logs unsupported languages (and the DOM element) to the
+  // console. A single retained code element pins its whole detached document.
+  // Highlight text only, including the HDL lexer used in the source editor.
   function highlightCodeBlocks(root) {
-    if (!root || !window.hljs || typeof window.hljs.highlightElement !== 'function') return;
-    var nodes = root.querySelectorAll('pre code');
-    for (var i = 0; i < nodes.length; i += 1) {
-      try { window.hljs.highlightElement(nodes[i]); } catch (err) {}
+    if (!root) return;
+    const lib=window.hljs;
+    for (const el of root.querySelectorAll('pre code')) {
+      if (el.dataset.highlighted || el.childElementCount) continue;
+      const classes=el.className+' '+el.parentElement.className;
+      if (/(?:^|\s)(?:no-?highlight)(?:\s|$)/i.test(classes)) continue;
+      const language=classes.match(/(?:^|\s)lang(?:uage)?-([\w-]+)/i)?.[1];
+      let name=hljsLangName(language);
+      try {
+        if (!name && lib?.getLanguage) {
+          name=classes.split(/\s+/).find(x=>x && lib.getLanguage(x)) || '';
+        }
+        let value;
+        if (name==='verilog') value=highlightCode(el.textContent,name);
+        else if (!name && lib?.highlightAuto) {
+          const auto=lib.highlightAuto(el.textContent);
+          value=auto.value;
+          name=auto.language;
+        } else if (name && lib?.getLanguage?.(name)) {
+          value=lib.highlight(el.textContent,{language:name,ignoreIllegals:true}).value;
+        } else continue; // Preserve extensions such as Mermaid and WaveDrom.
+        el.innerHTML=value;
+        el.classList.add('hljs');
+        if (name && !language) el.classList.add('language-'+name);
+        el.dataset.highlighted='yes';
+      } catch (err) { /* Preserve source text on a lexer failure. */ }
     }
   }
 

@@ -1076,6 +1076,14 @@
     await graph.refresh(false,true);await paint();
     check(JSON.stringify(state().projection.cells.map(n=>[n.id,n.x,n.y]))===coords,'stable coordinates');
     await search('ADC_0005');
+    const chosen=state().chosen.replace(/^heading:/,'');
+    const selected=document.getElementById(chosen);
+    check(selected && selected.closest('#doc') && selected.textContent.includes('ADC_0005'),'resolve heading');
+    let opened=false;
+    const scroll=selected.scrollIntoView;
+    selected.scrollIntoView=function(options){opened=true;return scroll.call(this,options);};
+    try {$('.ge-open').click();await paint();} finally {delete selected.scrollIntoView;}
+    check(opened,'selected live heading');
     $('.ge-link').click();await paint();
     check(!$('#node-link-search').hidden && $('#node-link-target').length<=100,'bounded target list');
     $('#node-link-search').value='DSP_2047';
@@ -2542,7 +2550,12 @@
       await checkpoint('closed');
       await measure('collect');await paint();await sleep(350);
       await checkpoint('released');
-      if (trace) await trace.check();
+      if (trace) {
+        // The temporary picker closes over the same scope as the final
+        // scroll port. Restore it before testing reachability.
+        SF.api.pickFolder=pick;
+        await trace.check();
+      }
       state.remaining={tabs:bench.tabs.length,viewers:$$('.pdf-viewer').length,workers:SF.pdfWorkers?.stats()?.workers};
       if(state.remaining.tabs || state.remaining.viewers || state.remaining.workers) throw Error('Resource retained');
     } finally {SF.api.pickFolder=pick;}
