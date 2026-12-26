@@ -469,6 +469,9 @@
     const area=$('#source'), owner=SF.bench.current;
     const path=owner.path, original=area.value;
     const api=SF.api, save=api.writeDoc, read=api.readDoc, signature=api.docSignature;
+    // Saving Atlas.md can enqueue other writes (e.g. collaboration metadata).
+    // Inject delays/failures only on this document, never on the sidecar.
+    const intercept=fn=> (...args)=>args[0]===path?fn(...args):save(...args);
     const edit=text=>{
       area.value=text;
       area.dispatchEvent(new InputEvent('input',{bubbles:true}));
@@ -488,8 +491,44 @@
       assert((await read(path)).includes('RETAIN THIS LOCAL DRAFT') && !dirty(),'explicit draft save');
       return;
     }
+    if(cfg.scenario==='savekey') {
+      const realToast=SF.toast,seen=[];
+      SF.toast=msg=>{seen.push(msg);return realToast(msg);};
+      const submit=async()=>{
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,cancelable:true,bubbles:true}));
+        await paint();
+      };
+      try {
+        let release;
+        api.writeDoc=intercept(async(...args)=>{await new Promise(r=>release=r);return save(...args);});
+        edit(original+'deferred');
+        await submit();
+        assert(!!release&&dirty()&&!seen.includes('已保存'),'no success before write completes');
+        release();await wait(()=>seen.includes('已保存'),'confirmation');
+        assert(!dirty()&&(await read(path)).endsWith('deferred'),'confirmation after successful write');
+        seen.length=0;
+        api.writeDoc=intercept(async()=>{throw Error('simulated write failure');});
+        edit(original+'fail');
+        await submit();
+        await wait(()=>seen.some(m=>m.startsWith('保存失败')),'failure toast');
+        assert(!seen.includes('已保存')&&dirty()&&(await read(path)).endsWith('deferred'),'failure never reports success');
+        seen.length=0;release=null;
+        api.writeDoc=intercept(async(...args)=>{await new Promise(r=>release=r);return save(...args);});
+        edit(original+'earlier');
+        await submit();
+        edit(original+'later');
+        api.writeDoc=save;
+        release();
+        await wait(()=>!owner.pendingSave,'save drain');
+        assert(!seen.includes('已保存')&&dirty()&&area.value.endsWith('later'),'late save does not acknowledge next edit');
+        await submit();
+        await wait(()=>seen.includes('已保存'),'final confirmation');
+        assert((await read(path)).endsWith('later'),'next save is current');
+      } finally {api.writeDoc=save;SF.toast=realToast;}
+      return;
+    }
     let release;
-    api.writeDoc=async(...args)=>{await new Promise(r=>release=r);return save(...args);};
+    api.writeDoc=intercept(async(...args)=>{await new Promise(r=>release=r);return save(...args);});
     edit(original+'one');
     const first=SF.bench.saveNow(false);
     await wait(()=>release,'pending write');
@@ -499,7 +538,7 @@
     assert(dirty() && area.value.endsWith('two') && owner.savedMd.endsWith('one'),'older save leaves new edit dirty');
     await SF.bench.saveNow(false);
     assert((await read(path)).endsWith('two') && !dirty(),'new version committed');
-    api.writeDoc=async()=>{throw Error('simulated write failure');};
+    api.writeDoc=intercept(async()=>{throw Error('simulated write failure');});
     edit(original+'three');
     await SF.bench.closeTab(path);
     assert(SF.bench.current===owner && dirty() && area.value.endsWith('three'),'failed save blocks close');
@@ -3168,6 +3207,225 @@
       await s.clear();
     } finally {api.readDoc=read;api.writeDoc=write;}
   }
+  async function directoryProfile() {
+    const path=cfg.root+'\\Cells',decoder=new TextDecoder();
+    const read=async mode=>{
+      const t0=now();
+      let entries;
+      if(mode==='app') entries=await SF.api.listDir(path);
+      else {
+        const value=await invoke('bench_directory',{mode});
+        const data=mode==='json'?value:JSON.parse(decoder.decode(value));
+        if(mode==='timing') {
+          const [native,encoding,count,size]=data;
+          record('dir.native',native);record('dir.encoding',encoding);
+          out.directory={...out.directory,count,size};return;
+        }
+        if(mode==='raw') entries=data;
+        else {
+          const [root,rows]=data;
+          entries=rows.map(([name,ext,is_dir,mtime])=>({name,ext,is_dir,mtime,path:root+'\\'+name}));
+          if(mode==='packed') out.directory.packed=value.byteLength;
+        }
+      }
+      record('dir.'+mode,now()-t0);
+      if(entries.length!==10000||entries.some((e,i)=>e.path!==path+'\\unit_'+String(i).padStart(5,'0')+'.sv'||
+        e.ext!=='sv'||e.is_dir||!(e.mtime>0))) throw Error('Mismatched listing: '+mode);
+      if(!out.directory)out.directory={};
+    };
+    await read('timing');
+    const order=['app','raw','packed','json','timing'];
+    for(let i=0;i<10;i++){
+      for(const key of order){await read(key);await next();}
+      order.push(order.shift());
+    }
+  }
+  async function codeBench() {
+    const b=SF.bench,api=SF.api,area=$('#code-source');
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed||=[]).push(label);};
+    if(cfg.scenario==='codeprofile') {
+      // The diagnostic run is isolated from all reported A/B timings.
+      const hl=SF.highlightCode;
+      SF.highlightCode=function(...args){
+        const t=now();
+        try{return hl.apply(this,args);}
+        finally{if(args[0].length>1e6)record('profile.highlight',now()-t);}
+      };
+      const desc=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+      Object.defineProperty(Element.prototype,'innerHTML',{...desc,set(value) {
+        if (this.nodeName!=='CODE'||this.parentElement?.id!=='code-highlight') return desc.set.call(this,value);
+        const t=now();
+        desc.set.call(this,value);
+        if(value.length>1e6)record('profile.html',now()-t);
+      }});
+      let start=0;
+      area.addEventListener('input',()=>start=now(),true);
+      area.addEventListener('input',()=>record('profile.input',now()-start));
+      if(SF.perfHud)SF.perfHud.reset();
+    }
+    const count=cfg.scenario==='codegiant'?120000:cfg.scenario==='codemini'?2600:24000;
+    const name='capture_bank.sv',target=cfg.root+'\\'+name;
+    const code=[
+      '// Input bank, dry run',
+      'module capture_bank(input logic [15:0] adc_data,',
+      '                    output wire [15:0] data [0:'+(count-1)+']);',
+      ...Array.from({length:count},(_,i)=>'  assign data['+i+'] = adc_data ^ 16\'h'+(i%65536).toString(16).padStart(4,'0')+';  // sample lane '+i),
+      'endmodule',''
+    ].join('\n');
+    await api.writeTextFile(target,code);
+    const data=out.code={rows:count+5,units:code.length};
+    await paint();
+    await time('code.open',async()=>{await open(name);await paint();});
+    check(area.value===code,'entire file loaded');
+    data.dom=$$('#code-pane *').length;
+    data.lines=$$('#code-source .cm-line').length;
+    await checkpoint('code-open');
+    await frames('code.scroll',async()=>{
+      for(let i=1;i<=56;i++){
+        area.scrollTop=(area.scrollHeight-area.clientHeight)*i/56;
+        await next();
+      }
+      await paint();
+    });
+    check(area.scrollTop>20000,'reached bottom');
+    const offset=area.value.lastIndexOf('sample lane');
+    area.focus();
+    area.setSelectionRange(offset,offset);
+    await paint();
+    let before=code;
+    let selection=offset;
+    await frames('code.type',async()=>{
+      for(let i=0;i<12;i++) {
+        const changed=new Promise(resolve=>area.addEventListener('input',()=>resolve(now()),{once:true}));
+        const start=now();
+        await measure('insert');
+        const committed=await Promise.race([changed,sleep(8000).then(()=>0)]);
+        if(!committed)throw Error('No editor input');
+        record('code.native',committed-start);
+        await paint();
+        record('code.painted',now()-start);
+        before=before.slice(0,selection)+'Y'+before.slice(selection);
+        selection++;
+        if (area.value!==before||b.current.md!==before) throw Error('input lost at '+i);
+        await sleep(100);
+      }
+    });
+    check(area.selectionStart===selection,'editing at last row');
+    await checkpoint('code-typed');
+    const pick=code.lastIndexOf('adc_data');
+    await time('code.occurrence',async()=>{area.setSelectionRange(pick,pick+8);area.dispatchEvent(new Event('select'));await paint();});
+    const marks=$$('#code-pane .code-word-match').length;
+    data.marks=marks;
+    check(marks>0,'occurrences visible');
+    await b.saveNow(false);
+    check(await api.readDoc(target)===before,'save round trip');
+    for(let i=0;i<4;i++) {
+      await open('capture.sv');await paint();
+      await time('code.return',async()=>{await open(name);await paint();});
+      check(area.value===before,'text after switch '+i);
+    }
+    if(cfg.scenario==='codeprofile') out.profiler=SF.perfHud?.tasks?.();
+    await checkpoint('code-return');
+    await b.closeAllTabs();await sleep(350);
+    await measure('collect');await checkpoint('code-end');
+  }
+  async function presetFlow() {
+    const b=SF.bench,dock=SF.dock,active=b.current.path,doc=$('#doc'),html=doc.textContent;
+    const flow=out.presets=[];
+    const shortcut=(key,extra={})=>document.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:true,cancelable:true,bubbles:true,...extra}));
+    shortcut('=');
+    const scale=()=>document.documentElement.style.getPropertyValue('--editor-scale');
+    const zoom=scale();
+    if(!zoom)throw Error('zoom was not set');
+    function check(label) {
+      const state=dock.getLayoutSnapshot();
+      const r=doc.getBoundingClientRect();
+      const visible=r.width>0&&r.height>0&&r.top<innerHeight&&r.left<innerWidth;
+      const saved=doc===$('#doc')&&doc.textContent===html&&b.current.path===active;
+      flow.push({label,preset:state?.preset||'classic',panels:state?.panelCount,hidden:state?.hidden,
+        active:state?.groups.map(g=>g.active),visible,saved,w:Math.round(r.width),h:Math.round(r.height)});
+      if(!visible||!saved||zoom!==scale()) throw Error('lost editor state visiting '+label);
+    }
+    const toggle=()=>shortcut('0',{altKey:true});
+    const menu=id=>{
+      const group=id==='toggle-dock'?'布局':'视图';
+      $$('#menubar .mb-btn').find(el=>el.textContent.includes(group)).click();
+      const el=$('.mb-pop.open [data-item="'+id+'"]');
+      if(!el||el.disabled) throw Error('missing '+id);
+      el.click();
+    };
+    if(!dock.closePanel('hdl')) throw Error('close panel before switch');
+    toggle();
+    await capture('classic');
+    check('shortcut-closes');
+    if(dock.isActive()) throw Error('shortcut ignored');
+    const aliases=$$('#classic-actions [data-command]');
+    const commands=new Set(SF.cmdPalette.list().map(c=>c.id));
+    const invalid=aliases.filter(btn=>!(btn.offsetWidth>0)||!commands.has(btn.dataset.command));
+    if(!aliases.length||invalid.length)throw Error('missing or stale classic command ('+aliases.length+') '+invalid.map(btn=>btn.dataset.command+':'+btn.offsetWidth).join(', '));
+    toggle();
+    await paint();
+    check('shortcut-restores');
+    if(!dock.isActive()||dock.isPanelOpen('hdl')) throw Error('lost newly hidden panel');
+    menu('toggle-dock');
+    if(dock.isActive()) throw Error('menu ignored');
+    for(const [i,{id}] of dock.presetList().entries()) {
+      await time('preset.'+id,async()=>{
+        if(i%2) SF.cmdPalette.run('视图.预设.preset-'+id);
+        else menu('preset-'+id);
+        await paint();
+      });
+      check(id);
+      const s=dock.getLayoutSnapshot();
+      if(s.preset!==id||s.panelCount!==17) throw Error('preset not applied '+id);
+      if(id==='rtl'||id==='verif') await capture(id);
+    }
+    menu('preset-writing');
+    await paint();
+    check('return');
+    toggle();
+    await paint();
+    $('#classic-actions [data-command="布局.toggle-dock"]').click();
+    await paint();
+    if(!dock.isActive())throw Error('classic button did not re-enable docking');
+    check('quick-actions');
+    shortcut('0');
+    if(scale()===zoom) throw Error('normal zoom reset did not work');
+  }
+  async function refCheck() {
+    const md=SF.markdown;
+    const src=['# References','', '![A](a.png)','', '^ 图 {#fig:status} State','',
+      '| Name | Offset |','| --- | --- |','| CTRL | 0x00 |','','^ 表 {#tab:status} Address','',
+      'See /ref{fig:status} /ref{tab:status} /ref{#tab:status} /ref{status}.',''].join('\n');
+    await SF.bench.setView('split');
+    const area=$('#source');
+    area.value=src;
+    area.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    await wait(()=>$$('#preview .sf-ref').length===4,'reference atoms');
+    await paint();
+    const expected=['#fig-image-1','#fig-table-1','#fig-table-1','#fig-image-1'];
+    const refs=$$('#preview .sf-ref').map(el=>el.getAttribute('href'));
+    const back=md.toMarkdown($('#preview').innerHTML);
+    const again=md.healthReportGroups({source:src}).groups;
+    const good=out.references={
+      href:refs,correct:refs.every((id,i)=>id===expected[i]),
+      caption:$('#preview figure[data-fig-kind=table] figcaption')?.textContent||'',
+      preserved:back.includes('{#tab:status}')&&back.includes('/ref{tab:status}')&&back.includes('/ref{#tab:status}'),
+      broken:again.find(g=>g.key==='refs').items.length,
+      unused:again.find(g=>g.key==='unused').items.length
+    };
+    if(md.referenceAtom&&(!good.correct||!good.preserved||good.broken||good.unused)) throw Error('caption and reference mismatch');
+    await SF.bench.saveNow(false);
+    const bad=['# Pending','',...Array.from({length:6000},(_,i)=>'Unbound /ref{tab:missing_'+i+'}.')].join('\n');
+    for (let i=0;i<7;i++) {
+      await paint();
+      const start=now();
+      const report=md.healthReportGroups({source:bad});
+      record('md.referenceHealth',now()-start);
+      const missing=report.groups.find(g=>g.key==='refs').items;
+      if(missing.length!==6000||missing[5999].line!==6001) throw Error('lost source locations');
+    }
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
@@ -3184,7 +3442,7 @@
       return;
     }
     switch(cfg.scenario) {
-      case 'storage': case 'journal': case 'recovered': return storage();
+      case 'savekey': case 'storage': case 'journal': case 'recovered': return storage();
       case 'pdflabels': return pdfLabels();
       case 'ocr': return ocr();
       case 'ixprofile': return ixProfile();
@@ -3242,6 +3500,13 @@
       case 'sessionfill': case 'sessions': return sessions();
       case 'treesize': return treesize();
       case 'sessionrace': return sessionRace();
+      case 'dirprofile': return directoryProfile();
+      case 'codemini':
+      case 'codeprofile':
+      case 'codegiant':
+      case 'codeload': return codeBench();
+      case 'presetflow': return presetFlow();
+      case 'refcheck': return refCheck();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

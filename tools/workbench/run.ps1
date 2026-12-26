@@ -16,7 +16,7 @@ $exe = Join-Path $work 'bin\dig-writer-bench.exe'
 if ($Baseline) {
   $exe = Join-Path $work 'bin\baseline.exe'
   # Same assets as baseline.exe, rebuilt with the collectGarbage diagnostic.
-  if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial') { $exe = Join-Path $work 'bin\baseline-live.exe' }
+  if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
 }
 $seed = Join-Path $work 'fixtures'
 $dir = Join-Path $work "results\$Label"
@@ -51,7 +51,7 @@ if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','sessionf
     if ($LASTEXITCODE) { throw 'Peer fixture failed' }
   }
 }
-if ($Case -eq 'treesize') {
+if ($Case -in 'treesize','dirprofile') {
   node "$PSScriptRoot\tree-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Tree fixture failed' }
 }

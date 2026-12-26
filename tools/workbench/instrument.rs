@@ -60,7 +60,12 @@ pub fn bench_report(app: tauri::AppHandle, value: Value, done: bool) -> Result<(
 // Restrict diagnostics to this test WebView. No listener, network port or
 // arbitrary method exposed. Captures contain only the generated fixtures.
 #[tauri::command]
-pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result<Value, String> {
+pub async fn bench_measure(
+    window: tauri::WebviewWindow,
+    name: String,
+    crop: Option<[f64; 5]>,
+    webp: Option<bool>,
+) -> Result<Value, String> {
     if name.starts_with("lab-") {
         use crate::ssh::lab::Lab;
         static LAB: tokio::sync::OnceCell<Lab>=tokio::sync::OnceCell::const_new();
@@ -94,6 +99,21 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
             ("Page.captureScreenshot", r#"{"format":"png","fromSurface":true}"#),
         _ => return Err("Unsupported measurement".to_string()),
     };
+    let format=if webp.unwrap_or(false) { "webp" } else { "png" };
+    let params=if method=="Page.captureScreenshot" {
+        let mut config=serde_json::json!({
+            "format":format,"fromSurface":true,"captureBeyondViewport":false
+        });
+        if format=="webp" { config["quality"]=Value::from(100); }
+        if let Some([x,y,width,height,scale])=crop {
+            if x<0.0 || y<0.0 || width<1.0 || height<1.0 || scale<=0.0 ||
+                scale>2.0 || width*scale>4000.0 || height*scale>4000.0 {
+                return Err("Invalid capture region".into());
+            }
+            config["clip"]=serde_json::json!({"x":x,"y":y,"width":width,"height":height,"scale":scale});
+        }
+        config.to_string()
+    } else { params.to_owned() };
     let (tx, rx) = mpsc::channel();
     window.with_webview(move |wv| unsafe {
         let callback = tx.clone();
@@ -128,7 +148,7 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
                 )?;
                 Some((receiver,token))
             } else { None };
-            core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params),
+            core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params.as_str()),
                 &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, data| {
                     if let Some((receiver,token)) = listener {
                         let _ = receiver.remove_DevToolsProtocolEventReceived(token);
@@ -145,12 +165,40 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
         let raw = rx.recv_timeout(Duration::from_secs(if name=="retainers" {120} else {12})).map_err(|e| e.to_string())??;
         let json: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
         if name.starts_with("shot-") {
-            let png = STANDARD.decode(json["data"].as_str().ok_or("no PNG")?)
+            let image = STANDARD.decode(json["data"].as_str().ok_or("no image")?)
                 .map_err(|e| e.to_string())?;
-            fs::write(out().join(format!("{name}.png")), png).map_err(|e| e.to_string())?;
+            fs::write(out().join(format!("{name}.{format}")), image).map_err(|e| e.to_string())?;
             Ok(Value::Null)
         } else {
             Ok(json)
         }
     }).await.map_err(|e| e.to_string())?
+}
+
+// Only the generated Cells fixture is used. The production list_dir command,
+// including its workspace check, is called once per measurement. Return counts
+// before testing bulk transfer so the timestamp never includes a JSON decode.
+#[tauri::command(async)]
+pub fn bench_directory(state: tauri::State<crate::AppState>, mode: String) -> Result<tauri::ipc::Response,String> {
+    let dir=data().join("AtlasProject").join("Cells");
+    let start=std::time::Instant::now();
+    let list=crate::list_dir(dir.to_string_lossy().into_owned(),state)?;
+    let native=start.elapsed().as_secs_f64()*1000.0;
+    let size=list.len();
+    let encode=std::time::Instant::now();
+    let payload=match mode.as_str() {
+        "timing"|"raw" => serde_json::to_vec(&list),
+        "packed"|"json" => {
+            let parts:Vec<_>=list.iter().map(|e| (&e.name,&e.ext,e.is_dir,e.mtime)).collect();
+            serde_json::to_vec(&(dir.to_string_lossy(),parts))
+        }
+        _=>return Err("Unknown directory measurement".into())
+    }.map_err(|e|e.to_string())?;
+    let ms=encode.elapsed().as_secs_f64()*1000.0;
+    Ok(match mode.as_str(){
+        "timing"=>tauri::ipc::Response::new(serde_json::to_vec(&(native,ms,size,payload.len())).unwrap()),
+        "json"=>tauri::ipc::Response::new(tauri::ipc::InvokeResponseBody::Json(
+            String::from_utf8(payload).map_err(|e|e.to_string())?)),
+        _=>tauri::ipc::Response::new(payload)
+    })
 }

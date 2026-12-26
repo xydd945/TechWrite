@@ -9,7 +9,9 @@ const root = path.resolve(__dirname, '../..');
 const onlyUi = process.argv[2] === '--ui';
 const source = !onlyUi && process.argv[2] ? path.resolve(process.argv[2]) : root;
 const work = path.join(root, '.tmp-workbench');
-const app = path.join(work, 'app');
+// A previous UI may have removed whole subtrees. Keep the reference build
+// separate from the in-place edited UI used by -LiveUi.
+const app = path.join(work, source===root?'app':'reference');
 const rust = path.join(app, 'src-tauri');
 function mirror(dir) {
   fs.cpSync(path.join(source, dir), path.join(app, dir), {
@@ -45,7 +47,7 @@ const bridge=[
   '  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature,',
   '    setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap}, get viewer(){return pdfViewer} };',
   '  if (["mdprofile","regprofile","graphtrace"].includes(window.__benchConfig.scenario)) SF.bench.profile = function (wrap) {',
-  ...appProbes.map(key=>'    '+key+'=wrap("'+key+'",'+key+');'),
+  ...appProbes.map(key=>'    if (typeof '+key.replaceAll('.','?.')+'==="function") '+key+'=wrap("'+key+'",'+key+');'),
   '  };',
   '  boot();',
   '})();'
@@ -56,7 +58,7 @@ const graphProbes=['build','buildFileNodes','buildContentNodes','addAutoLinks','
   'startField','draw','drawCanvas','drawPixi','drawMinimap','resize','fieldStep','pixiSpatialBuild'];
 patch('../ui/js/nodegraph.js', [['    bindMinimap();', [
   '    if (window.__graphBench) {',
-  ...graphProbes.map(key=>'      '+key+'=window.__graphBench("graph.'+key+'",'+key+');'),
+  ...graphProbes.map(key=>'      if (typeof '+key+'==="function") '+key+'=window.__graphBench("graph.'+key+'",'+key+');'),
   '    }','    bindMinimap();'].join('\n')]]);
 if (fs.readFileSync(path.join(rust,'../ui/js/hdl.js'),'utf8').includes('function render(netlist, requestId)')) {
   patch('../ui/js/hdl.js',[
@@ -70,23 +72,26 @@ if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
-// ssh_lab uses the same ephemeral key generator as cargo test.
-patch('Cargo.toml', [[/^rand = .*$/m, ''], ['[dependencies]', '[dependencies]\nrand = { version = "0.10", features = ["thread_rng"] }']]);
+// Only new trees have a loopback SSH lab. The historical reference must
+// compile with its own dependencies and with no test server.
+const lab=fs.existsSync(path.join(source,'src-tauri/src/ssh_lab.rs'));
+if (lab) patch('Cargo.toml', [[/^rand = .*$/m, ''], ['[dependencies]', '[dependencies]\nrand = { version = "0.10", features = ["thread_rng"] }']]);
 patch('Cargo.toml', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
 patch('Cargo.lock', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
 patch('tauri.conf.json', [['com.digwriter.desk','com.digwriter.workbenchtest']]);
 for (const file of ['src/agent.rs','src/profile.rs','src/ssh.rs']) {
   patch(file, [[/app\s*\.path\(\)\s*\.app_data_dir\(\)/, 'Ok::<_, String>(crate::bench::data().join("config"))']]);
 }
-patch('src/ssh.rs', [[/#\[cfg\(test\)\]\s*#\[path\s*=\s*"ssh_lab.rs"\]/, '#[path="ssh_lab.rs"]']]);
+if (lab) patch('src/ssh.rs', [[/#\[cfg\(test\)\]\s*#\[path\s*=\s*"ssh_lab.rs"\]/, '#[path="ssh_lab.rs"]']]);
 fs.copyFileSync(path.join(__dirname,'instrument.rs'), path.join(rust,'src/bench.rs'));
+if (!lab) patch('src/bench.rs', [[/    if name\.starts_with\("lab-"\) \{[\s\S]*?\n    \}\r?\n(?=    let \(method, params\))/, '']]);
 patch('src/main.rs', [
   ['mod agent;', 'mod bench;\nmod agent;'],
   ['DigWriter.SingleInstance', 'DigWriter.WorkbenchBenchmark'],
   ['fn main() {', 'fn main() {\n    let _ = (bench::out(), bench::data());'],
   ['app.path().app_local_data_dir()', 'Ok::<_, String>(bench::data())'],
   ['.title("DigWriter")', '.title("DigWriter")\n                .visible(false).focused(false)\n                .on_web_resource_request(bench::live_resource)\n                .initialization_script(bench::init_script())'],
-  ['.invoke_handler(tauri::generate_handler![', '.invoke_handler(tauri::generate_handler![\n            bench::bench_report, bench::bench_measure,'],
+  ['.invoke_handler(tauri::generate_handler![', '.invoke_handler(tauri::generate_handler![\n            bench::bench_report, bench::bench_measure, bench::bench_directory,'],
 ]);
 const args = ['build','--release','--locked','--offline','--manifest-path',path.join(rust,'Cargo.toml'),
               '--target-dir',path.join(root,'src-tauri/target')];

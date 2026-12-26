@@ -235,3 +235,21 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 第二轮的后缀使用 `-r2` 并调换每对的顺序，第三轮使用 `-r3`。用 `node tools/workbench/summarize.cjs forest .tmp-workbench/tree.json` 汇总每个样本的真实分布。展开只有三次，直接查看三次值，避免将最慢一次解释为稳定的 P95。
 
 若复测旧探针的 `tree.read` 出现多条记录，可能是后台索引在计时阶段再次读取同一路径。保留原始汇总，在 `excludedFromSeries` 标出重叠的分段，不把它们放进分段分布。新探针只记录点击发起的第一条请求。工程报告为此额外交叉运行了 `forest-new-r4` 和 `forest-old-r4`，展开总耗时展示四轮，分段只取后三轮。
+
+### 目录、源码和布局定位
+
+```powershell
+foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow') {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $c -Profile "local-$c" -Label "local-$c" -TimeoutSec 420
+}
+```
+
+- `dirprofile` 仅使用测试配置下的 AtlasProject/Cells，每轮改变五条路径的先后顺序，运行 10 轮。原生命令计时分为目录读取与 JSON 编码。端到端分别经过应用现有接口、完整 JSON 字节、短数组 JSON 字节和短数组 JSON 返回值。后三条路径仅用于探查传输开销。每次都核对 10,000 个名称、路径、类型、顺序和时间戳。文件缓存预热后才开始交替采样。
+- `codemini`、`codeload` 和 `codegiant` 在工程内写入含 2,600、24,000 或 120,000 条赋值语句的 SystemVerilog 文件。记录从点击打开到两帧的等待、56 次滚动、末行注释连续 12 次输入和全词标记。每个字符使用 WebView2 的输入事件，事件处理结束与两帧后分别计时，每次核对源码和标签内存。检查保存读回、切到另一个 RTL 文件再切回四次、关闭后回收。
+- `refcheck` 会重写测试副本的 Atlas.md，对照同名图与表、短名称、带井号引用、题注往返和体检，另对 6,000 条不同的断链做 7 次完整体检，检查首个出处的行号。旧版报告保留引用匹配结果以便核对。
+- `presetflow` 在关闭一个面板后立刻切换到经典侧栏，再用快捷键返回，轮流从顶栏菜单和命令面板应用六套预设。每步检查文档对象、文件路径和内容。测试截图保存在结果目录。
+- 重新构建历史版本时将检出目录作为 `prepare.cjs` 的第一个参数。旧代码没有 SSH 测试服务时，生成器不注入相关依赖。若此前已单独存放带回收接口的 `baseline-live.exe`，部分资源测试会优先使用它。更换对照版本时请确认两个文件来自同一个提交，或在新目录重新构建。
+
+- `savekey` 从键盘事件触发保存，给测试实例的写入接口注入阻塞、失败和写入期间再次编辑。等待文件读回和通知，核对草稿状态。
+- `codeprofile` 是单独的诊断场景，统计输入监听器、源码高亮函数和完整高亮 HTML 赋值时间，也记录性能面板的阶段数据。这里有函数计时包装，正式延迟对比使用 `codeload`。
+- 如需保存文档图片，测试版的 `bench_measure` 接受形如 `{name:'shot-atlas',webp:true,crop:[x,y,width,height,scale]}` 的命令，通过 WebView2 原生页面捕获接口导出指定区域。矩形使用页面 CSS 像素。请只使用仓库提供的示例工程和隔离的用户配置。
