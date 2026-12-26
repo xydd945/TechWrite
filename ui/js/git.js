@@ -1,4 +1,4 @@
-/* Git sidebar: status, history, branches, stashes, sync. */
+/* Git panel: status, history, branches, stashes, sync. */
 window.SF = window.SF || {};
 window.SF.git = (function () {
   'use strict';
@@ -22,6 +22,82 @@ window.SF.git = (function () {
 
   function $(id) { return document.getElementById(id); }
   function hasApi() { return !!(api && api.available); }
+
+  var epoch=0,request=0,diffRequest=0;
+  var parentAllowed=false;
+  var messages=new Map();
+  var scopeKey='';
+  function nested(){
+    var repo=state.info;
+    return !!(repo?.isRepo && repo.workspace && repo.workspace!==repo.root);
+  }
+  function limited(){return nested() && !parentAllowed;}
+  function target(){
+    if(!state.info?.isRepo)return null;
+    return {root:state.info.root,workspace:state.info.workspace||'',includeParent:parentAllowed};
+  }
+  function identity(info){
+    return info?.isRepo ? JSON.stringify([info.root,info.workspace||'']) : '';
+  }
+  function rememberMessage(){
+    var value=$('git-message')?.value;
+    if(!scopeKey)return;
+    if(value)messages.set(scopeKey,value);else messages.delete(scopeKey);
+    if(messages.size>16)messages.delete(messages.keys().next().value);
+  }
+  function renderScope(){
+    var banner=$('git-scope'),toggle=$('git-scope-toggle');
+    if (banner) banner.hidden=!nested();
+    if (toggle) {
+      toggle.disabled=state.busy;
+      toggle.textContent=limited()?'管理整个仓库':'只看工作区';
+      toggle.title=limited()?'显示上级仓库的全部文件，并启用切换分支、暂存全部与同步':'回到当前目录，隐藏工作区外的文件';
+    }
+    var note=$('git-scope-summary');
+    if(note) note.textContent=limited()?'仅当前工作区':'整个仓库';
+    var header=$('git-repo-name');
+    if (header && nested()) header.title='工作区目录 '+state.info.workspace;
+    for(var id of ['git-fetch','git-pull','git-push','git-stash']) {
+      var button=$(id);
+      if(button)button.disabled=state.busy||limited();
+    }
+    for(var list of ['git-branches','git-stashes']) {
+      var section=$(list)?.closest('details');
+      if(section)section.hidden=limited();
+    }
+    if ($('git-log-all')) $('git-log-all').disabled=limited();
+  }
+  function clearPanelData() {
+    request++;
+    diffRequest++;
+    state.status=[];
+    state.log=[];
+    state.branches=[];
+    state.stashes=[];
+    state.conflict=null;
+    state.pendingAction=null;
+    state.autoPulled=false;
+    closeDiff();
+    if($('git-diff-body')) $('git-diff-body').textContent='';
+    if($('git-diff-title')) $('git-diff-title').textContent='';
+    $('git-dirty-modal')?.classList.add('hidden');
+    $('git-notice')?.classList.add('hidden');
+    for(var id of ['git-changes','git-log','git-branches','git-stashes','git-conflict']) {
+      var el=$(id);if(el){el.onscroll=null;el.replaceChildren();el.scrollTop=0;}
+    }
+    if ($('git-change-count')) $('git-change-count').textContent='0';
+    updateBadge();
+  }
+  function switchScope(){
+    if(!nested()||state.busy)return;
+    epoch++;
+    parentAllowed=!parentAllowed;
+    state.selectionInitialized=true;
+    clearPanelData();
+    renderScope();
+    refresh({force:true});
+  }
+
 
   function escapeHtml(text) {
     return String(text == null ? '' : text)
@@ -85,6 +161,7 @@ window.SF.git = (function () {
       if (el) el.disabled = state.busy;
     });
     var panel = $('git-panel');
+    renderScope();
     if (panel) panel.classList.toggle('git-busy', state.busy);
   }
 
@@ -174,51 +251,107 @@ window.SF.git = (function () {
   }
 
   function renderChanges() {
-    var box = $('git-changes');
-    var count = $('git-change-count');
-    if (count) count.textContent = String(state.status.length);
-    if (!box) return;
-    box.innerHTML = '';
-    if (!state.status.length) {
-      box.innerHTML = '<div class="git-empty-line">工作区没有未提交修改。</div>';
+    var box=$('git-changes'), snapshot=state.status;
+    var count=$('git-change-count');
+    if(count)count.textContent=String(snapshot.length);
+    if(!box)return;
+    var top=box.scrollTop;
+    box.onscroll=null;
+    box.replaceChildren();
+    if(!snapshot.length){
+      box.innerHTML='<div class="git-empty-line">工作区没有未提交修改。</div>';
       return;
     }
-    var all = state.status.every(function (entry) { return state.selected[entry.path]; });
-    var head = document.createElement('div');
-    head.className = 'git-row git-select-head';
-    head.innerHTML = '<input type="checkbox" id="git-select-all"' + (all ? ' checked' : '') + '>' +
-      '<span class="git-file">全选 · ' + state.status.length + ' 个文件</span>';
-    box.appendChild(head);
-    var selectAllBox = head.querySelector('#git-select-all');
-    if (selectAllBox) selectAllBox.addEventListener('change', function () { selectAll(selectAllBox.checked); });
-
-    state.status.forEach(function (entry) {
-      var row = document.createElement('div');
-      row.className = 'git-row';
-      var checked = !!state.selected[entry.path];
-      var code = changeCode(entry);
-      var codeClass = entry.conflict ? ' conflict' : entry.untracked ? ' untracked' : entry.staged ? ' staged' : '';
-      row.innerHTML =
-        '<input type="checkbox" class="git-check-file"' + (checked ? ' checked' : '') + ' data-path="' + escapeHtml(entry.path) + '">' +
-        '<span class="git-code' + codeClass + '" title="' + escapeHtml(code) + '">' + escapeHtml(code) + '</span>' +
-        '<span class="git-file" title="' + escapeHtml(entry.origPath ? entry.origPath + ' → ' + entry.path : entry.path) + '">' +
-        escapeHtml(shortPath(entry.path)) + '</span>' +
-        '<button type="button" class="git-stage-toggle" title="' + (entry.staged ? '取消暂存' : '暂存') + '">' +
-        (entry.staged ? '−' : '+') + '</button>';
-      var check = row.querySelector('.git-check-file');
-      check.addEventListener('change', function () {
-        state.selectionInitialized = true;
-        if (check.checked) state.selected[entry.path] = true;
+    var head=document.createElement('div');
+    head.className='git-row git-select-head';
+    head.innerHTML='<input type="checkbox" id="git-select-all" aria-label="选择全部变更">'+
+      '<label for="git-select-all" class="git-file">全选 · '+snapshot.length+' 个文件</label>';
+    var all=head.firstElementChild;
+    function syncCheck(){
+      var n=Object.keys(state.selected).length;
+      all.checked=n===snapshot.length;
+      all.indeterminate=n>0&&n<snapshot.length;
+    }
+    all.addEventListener('change',function(){selectAll(all.checked);});
+    syncCheck();
+    var table=document.createElement('div');
+    table.setAttribute('role','list');
+    box.append(head,table);
+    var first=-1,last=-1,frame=0;
+    var tiled=snapshot.length>96, size=0;
+    function makeRow(entry,index){
+      var row=document.createElement('div');
+      row.className='git-row';
+      row.setAttribute('role','listitem');
+      row.setAttribute('aria-posinset',String(index+1));
+      row.setAttribute('aria-setsize',String(snapshot.length));
+      row.dataset.index=String(index);
+      if(tiled)row.style.height=size+'px';
+      var status=entry.conflict?' conflict':entry.untracked?' untracked':entry.staged?' staged':'';
+      row.innerHTML='<input type="checkbox" class="git-check-file">'+
+        '<span class="git-code'+status+'"></span><span class="git-file" tabindex="0" role="button"></span>'+
+        '<button type="button" class="git-stage-toggle"></button>';
+      var [check,code,name,toggle]=row.children;
+      check.dataset.path=entry.path;
+      check.checked=!!state.selected[entry.path];
+      check.setAttribute('aria-label','提交 '+entry.path);
+      code.textContent=code.title=changeCode(entry);
+      name.title=entry.origPath ? entry.origPath+' → '+entry.path : entry.path;
+      name.textContent=shortPath(entry.path);
+      toggle.title=entry.staged?'取消暂存':'暂存';
+      toggle.textContent=entry.staged?'−':'+';
+      toggle.setAttribute('aria-label',toggle.title+' '+entry.path);
+      check.addEventListener('change',function(){
+        state.selectionInitialized=true;
+        if(check.checked)state.selected[entry.path]=true;
         else delete state.selected[entry.path];
+        syncCheck();
       });
-      row.querySelector('.git-file').addEventListener('click', function () {
-        openFileDiff(entry);
+      name.addEventListener('click',()=>openFileDiff(entry));
+      name.addEventListener('keydown',event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();openFileDiff(entry);}
       });
-      row.querySelector('.git-stage-toggle').addEventListener('click', function () {
-        toggleStage(entry);
+      toggle.addEventListener('click',()=>toggleStage(entry));
+      return row;
+    }
+    function paint(force){
+      if(snapshot!==state.status || !table.isConnected)return;
+      var scale=parseFloat(getComputedStyle(box).getPropertyValue('--panel-scale'))||1;
+      var height=Math.max(28,Math.ceil(28*scale));
+      var start=tiled?Math.max(0,Math.floor(box.scrollTop/height)-6):0;
+      start=Math.min(start,Math.max(0,snapshot.length-10));
+      var end=tiled?Math.min(snapshot.length,start+Math.ceil((box.clientHeight||220)/height)+14):snapshot.length;
+      if(!force&&first===start&&last===end&&height===size)return;
+      var active=document.activeElement;
+      var focused=table.contains(active)?active.closest('.git-row'):null;
+      var selector=focused?'.'+active.className:'';
+      size=height;first=start;last=end;
+      var list=document.createDocumentFragment();
+      for(var i=first;i<last;i++)list.appendChild(makeRow(snapshot[i],i));
+      table.style.paddingTop=(first*size)+'px';
+      table.style.paddingBottom=((snapshot.length-last)*size)+'px';
+      table.replaceChildren(list);
+      if(focused)table.querySelector('[data-index="'+focused.dataset.index+'"] '+selector)?.focus({preventScroll:true});
+    }
+    paint(true);
+    if(tiled){
+      box.onscroll=function(){
+        if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint(false);});
+      };
+      table.addEventListener('keydown',event=>{
+        if(!['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))return;
+        var row=event.target.closest('[data-index]');
+        if(!row)return;
+        event.preventDefault();
+        var index=Number(row.dataset.index),page=Math.max(1,Math.floor(box.clientHeight/size)-1);
+        var diff={ArrowUp:-1,ArrowDown:1,PageUp:-page,PageDown:page,Home:-index,End:snapshot.length};
+        var dest=Math.max(0,Math.min(snapshot.length-1,index+diff[event.key]));
+        if(dest<first||dest>=last) {box.scrollTop=dest*size;paint(true);}
+        table.querySelector('[data-index="'+dest+'"] .'+event.target.className)?.focus();
       });
-      box.appendChild(row);
-    });
+    }
+    box.scrollTop=top;
+    if(top)paint(false);
   }
 
   /* ---------- 冲突解决 ---------- */
@@ -263,45 +396,57 @@ window.SF.git = (function () {
   }
 
   async function resolveConflict(file, strategy) {
+    var context=epoch;
     if (state.busy) return;
     setBusy(true);
     try {
       await api.gitConflictResolve(file.path, strategy);
+      if (context!==epoch) return;
       toast('已解决：' + shortPath(file.path, 40));
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('解决冲突失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function continueConflict() {
+    var context=epoch;
     if (state.busy) return;
     setBusy(true);
     try {
       var text = await api.gitConflictContinue();
+      if (context!==epoch) return;
       toast(text || '已继续。', 'silent');
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('继续失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function abortConflict() {
+    var context=epoch;
     if (state.busy) return;
     if (!window.confirm('中止后本轮合并/变基的进度与冲突标记会被丢弃，确定吗？')) return;
     setBusy(true);
     try {
       await api.gitConflictAbort();
+      if (context!==epoch) return;
       toast('已中止。', 'silent');
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('中止失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
@@ -509,112 +654,133 @@ window.SF.git = (function () {
   async function refresh(options) {
     options = options || {};
     if (!hasApi()) return;
-    /* 启动/切工作区不再触发 git 命令：面板不可见时只置脏，等用户打开 Git 面板再查 */
     if (!options.force && !panelVisible()) return;
-    if (!options.force && Date.now() - lastRefreshAt < 1500) return;
-    lastRefreshAt = Date.now();
-    if (state.busy && !options.force) return;
+    if (!options.force && (state.busy || Date.now()-lastRefreshAt<1500)) return;
+    lastRefreshAt=Date.now();
+    var id=++request;
     try {
-      var info = await api.gitRepoInfo();
-      state.info = info;
-      if (!info || !info.isRepo) {
-        state.status = [];
-        state.log = [];
-        state.branches = [];
-        state.stashes = [];
-        state.conflict = null;
+      var info=await api.gitRepoInfo();
+      if(id!==request)return;
+      var key=identity(info);
+      if(scopeKey!==key){
+        rememberMessage();
+        parentAllowed=false;
+        state.selected=Object.create(null);
+        state.selectionInitialized=false;
+        clearPanelData();
+        id=request;
+        scopeKey=key;
+        if($('git-message'))$('git-message').value=messages.get(key)||'';
+      }
+      state.info=info;
+      renderScope();
+      if(!info?.isRepo){
+        clearPanelData();
         renderRepo();
-        renderChanges();
-        renderConflict();
-        renderLog();
-        renderBranches();
-        renderStashes();
         return;
       }
-      if (options.fetch) {
-        try { await api.gitFetch(); } catch (err) { toast('获取失败：' + errorText(err), 'warn'); }
-        info = await api.gitRepoInfo();
-        state.info = info;
+      if(options.fetch && !limited()){
+        try { await api.gitFetch(); }
+        catch (err) { if(id===request)toast('获取失败：'+errorText(err),'warn'); }
+        if(id!==request)return;
+        info=await api.gitRepoInfo();
+        if(id!==request)return;
+        if(identity(info)!==key) return onWorkspaceChanged();
+        state.info=info;
       }
-      var results = await Promise.all([
+      var restricted=limited();
+      var all=!restricted && !!$('git-log-all')?.checked;
+      var results=await Promise.all([
         api.gitStatus(),
-        api.gitLog(80, !!(document.getElementById('git-log-all') || {}).checked),
-        api.gitBranches(),
-        api.gitStashList(),
-        api.gitConflictState().catch(function () { return null; })
+        info.head || all ? api.gitLog(80,all) : [],
+        restricted ? [] : api.gitBranches(),
+        restricted ? [] : api.gitStashList(),
+        restricted ? null : api.gitConflictState().catch(()=>null)
       ]);
-      state.status = results[0] || [];
-      state.log = results[1] || [];
-      state.branches = results[2] || [];
-      state.stashes = results[3] || [];
-      state.conflict = results[4] || null;
-      var nextSelected = Object.create(null);
-      state.status.forEach(function (entry) {
-        if (!state.selectionInitialized || state.selected[entry.path]) nextSelected[entry.path] = true;
+      if(id!==request)return;
+      state.status=results[0]||[];
+      state.log=results[1]||[];
+      state.branches=results[2]||[];
+      state.stashes=results[3]||[];
+      state.conflict=results[4]||null;
+      var selected=Object.create(null);
+      state.status.forEach(function(entry){
+        if ((!state.selectionInitialized && !parentAllowed) || state.selected[entry.path]) selected[entry.path]=true;
       });
-      state.selected = nextSelected;
-      state.selectionInitialized = state.status.length > 0;
+      state.selected=selected;
+      state.selectionInitialized=state.status.length>0;
+      renderRepo();renderChanges();renderConflict();
+      renderLog();renderBranches();renderStashes();renderScope();
+      if (!restricted && options.fetch && info.behind>0)
+        toast('远程有 '+info.behind+' 个新提交。','warn');
+      if (!restricted && options.autoPull) autoPullIfNeeded();
+    } catch(err) {
+      if(id!==request)return;
+      clearPanelData();
       renderRepo();
-      renderChanges();
-      renderConflict();
-      renderLog();
-      renderBranches();
-      renderStashes();
-      if (options.fetch && state.info.behind > 0) {
-        toast('远程有 ' + state.info.behind + ' 个新提交。', 'warn');
-      }
-      if (options.autoPull) autoPullIfNeeded();
-    } catch (err) {
-      toast('Git：' + errorText(err), 'error');
+      toast('Git：'+errorText(err),'error');
     }
   }
 
   async function autoPullIfNeeded() {
-    if (!autoPullEnabled() || state.autoPulled) return;
+    var context=epoch;
+    if (!autoPullEnabled() || state.autoPulled || state.busy || limited()) return;
     var info = state.info;
     if (!info || !info.isRepo || !info.upstream || info.behind === 0 || info.ahead > 0) return;
     state.autoPulled = true;
     try {
       var clean = await api.gitCleanCheck();
+      if (context!==epoch) return;
       if (!clean) return;
       setBusy(true);
       await api.gitPull();
+      if (context!==epoch) return;
       toast('已自动拉取远程更新。');
     } catch (err) {
+      if (context!==epoch) return;
       toast('自动拉取失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
-      await refresh({ force: true });
+      if (context===epoch) { setBusy(false);await refresh({ force:true }); }
     }
   }
 
   async function toggleStage(entry) {
+    var context=epoch;
     if (state.busy) return;
     setBusy(true);
     try {
       await api.gitStage([entry.path], !entry.staged);
+      if (context!==epoch) return;
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('暂存失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function openFileDiff(entry) {
+    var ticket=++diffRequest;
     try {
       var text = await api.gitDiff(entry.path, entry.staged && !entry.untracked);
+      if (ticket!==diffRequest) return;
       openDiff('文件差异 · ' + entry.path, text, '');
     } catch (err) {
+      if (ticket!==diffRequest) return;
       toast('读取差异失败：' + errorText(err), 'error');
     }
   }
 
   async function openCommitDiff(commit) {
+    var ticket=++diffRequest;
     try {
       var text = await api.gitShow(commit.hash);
+      if (ticket!==diffRequest) return;
       openDiff('提交 ' + commit.short + ' · ' + commit.subject, text, commit.hash);
     } catch (err) {
+      if (ticket!==diffRequest) return;
       toast('读取提交失败：' + errorText(err), 'error');
     }
   }
@@ -628,70 +794,85 @@ window.SF.git = (function () {
     var switchBtn = $('git-diff-switch');
     if (titleEl) titleEl.textContent = title;
     if (body) body.textContent = text || '（无差异）';
-    if (switchBtn) switchBtn.classList.toggle('hidden', !commitHash);
+    if (switchBtn) switchBtn.classList.toggle('hidden', !commitHash || limited());
     modal.classList.remove('hidden');
   }
 
   function closeDiff() {
+    diffRequest++;
     var modal = $('git-diff-modal');
     if (modal) modal.classList.add('hidden');
     state.diffCommit = '';
   }
 
   async function switchCommit(commit) {
-    if (!commit) return;
+    var context=epoch;
+    if (!commit || limited() || state.busy) return;
     closeDiff();
     await ensureCleanThen(async function () {
       setBusy(true);
       try {
         if (window.SF.appActions && window.SF.appActions.prepareGitSwitch) await window.SF.appActions.prepareGitSwitch();
+        if (context!==epoch) return;
         await api.gitCheckoutCommit(commit);
+        if (context!==epoch) return;
         await afterCheckout('已切换到提交 ' + commit.slice(0, 8));
       } catch (err) {
+      if (context!==epoch) return;
         toast('切换提交失败：' + errorText(err), 'error');
       } finally {
-        setBusy(false);
+        if (context===epoch) setBusy(false);
       }
     });
   }
 
   async function switchBranch(branch) {
-    if (!branch) return;
+    var context=epoch;
+    if (!branch || limited() || state.busy) return;
     await ensureCleanThen(async function () {
       setBusy(true);
       try {
         if (window.SF.appActions && window.SF.appActions.prepareGitSwitch) await window.SF.appActions.prepareGitSwitch();
+        if (context!==epoch) return;
         await api.gitSwitchBranch(branch);
+        if (context!==epoch) return;
         await afterCheckout('已切换到分支 ' + branch);
       } catch (err) {
+      if (context!==epoch) return;
         toast('切换分支失败：' + errorText(err), 'error');
       } finally {
-        setBusy(false);
+        if (context===epoch) setBusy(false);
       }
     });
   }
 
   async function afterCheckout(message) {
+    var context=epoch;
     toast(message);
     await refresh({ force: true });
+    if (context!==epoch) return;
     if (window.SF.appActions && window.SF.appActions.reloadAfterGitChange) {
       try { await window.SF.appActions.reloadAfterGitChange(); } catch (err) { /* reload is best effort */ }
     }
   }
 
   function ensureCleanThen(action) {
+    var context=epoch;
     return api.gitCleanCheck().then(function (clean) {
+      if (epoch!==context || limited()) return;
       if (clean) return action();
       state.pendingAction = action;
       var modal = $('git-dirty-modal');
       if (modal) modal.classList.remove('hidden');
       return null;
     }).catch(function (err) {
+      if (epoch!==context) return;
       toast('检查工作区失败：' + errorText(err), 'error');
     });
   }
 
   async function resolveDirty(mode) {
+    var context=epoch;
     var modal = $('git-dirty-modal');
     if (modal) modal.classList.add('hidden');
     if (mode === 'cancel') { state.pendingAction = null; return; }
@@ -710,16 +891,19 @@ window.SF.git = (function () {
     setBusy(true);
     try {
       await api.gitStashPush('DigWriter 切换前自动暂存');
+      if (context!==epoch) return;
       state.pendingAction = null;
       await action();
     } catch (err) {
+      if (context!==epoch) return;
       toast('暂存失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function commit() {
+    var context=epoch;
     if (state.busy) return;
     var files = Object.keys(state.selected);
     if (!files.length) { toast('请至少勾选一个文件。', 'warn'); return; }
@@ -736,68 +920,84 @@ window.SF.git = (function () {
     setBusy(true);
     try {
       var result = await api.gitCommit(files, message, name, email);
+      if (context!==epoch) return;
       if (messageEl) messageEl.value = '';
       state.selected = Object.create(null);
       state.selectionInitialized = false;
       toast('已提交 ' + (result && result.short ? result.short : '') + ' · ' + (result && result.subject ? result.subject : ''));
       await refresh({ force: true });
+      if (context!==epoch) return;
       var pending = state.pendingAction;
       if (pending) {
         state.pendingAction = null;
         await pending();
       }
     } catch (err) {
+      if (context!==epoch) return;
       toast('提交失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function stashAll() {
+    var context=epoch;
     if (state.busy) return;
     setBusy(true);
     try {
       await api.gitStashPush('DigWriter 手动暂存');
+      if (context!==epoch) return;
       toast('已暂存当前修改。');
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('暂存失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function stashAction(action, selector) {
+    var context=epoch;
     if (state.busy) return;
     if (action === 'drop' && !window.confirm('删除 ' + selector + '？此操作不可撤销。')) return;
     setBusy(true);
     try {
       if (action === 'drop') await api.gitStashDrop(selector);
       else await api.gitStashApply(selector, action === 'pop');
+      if (context!==epoch) return;
       toast(action === 'drop' ? '已删除暂存。' : action === 'pop' ? '已弹出暂存。' : '已应用暂存。');
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast('暂存操作失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   async function networkAction(label, fn) {
+    var context=epoch;
     if (state.busy) return;
     setBusy(true);
     try {
       var result = await fn();
+      if (context!==epoch) return;
       toast((result || label + '完成。').toString().trim() || label + '完成。');
       await refresh({ force: true });
+      if (context!==epoch) return;
     } catch (err) {
+      if (context!==epoch) return;
       toast(label + '失败：' + errorText(err), 'error');
     } finally {
-      setBusy(false);
+      if (context===epoch) setBusy(false);
     }
   }
 
   function bind() {
+    $('git-scope-toggle')?.addEventListener('click',switchScope);
     var refreshBtn = $('git-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', function () { refresh({ force: true }); });
     var fetchBtn = $('git-fetch');
@@ -846,18 +1046,26 @@ window.SF.git = (function () {
   }
 
   function onWorkspaceChanged() {
-    state.autoPulled = false;
-    state.selected = Object.create(null);
-    state.selectionInitialized = false;
-    state.info = null;
-    /* 不自动 git fetch / status：工作区切换只标脏；面板可见时才在后台刷新 */
-    if (panelVisible()) refresh({ force: true });
+    epoch++;
+    rememberMessage();
+    scopeKey='';
+    if($('git-message'))$('git-message').value='';
+    state.selected=Object.create(null);
+    state.selectionInitialized=false;
+    state.info=null;
+    parentAllowed=false;
+    lastRefreshAt=0;
+    clearPanelData();
+    setBusy(false);
+    renderRepo();
+    if (panelVisible()) refresh({force:true});
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
   return {
+    target:target,
     refresh: refresh,
     onWorkspaceChanged: onWorkspaceChanged,
     autoPullEnabled: autoPullEnabled,

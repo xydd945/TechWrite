@@ -464,3 +464,14 @@
 @media (max-width: 720px) {
   .git-conflict-sides { grid-template-columns: 1fr; }
 }
+
+/* The parent repository is an explicit, non-persistent choice. */
+#git-content{overflow-y:auto;overscroll-behavior:contain}
+#git-panel .git-scope:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:7px 10px;background:var(--accent-bg);color:var(--accent);font-size:calc(11px * var(--panel-scale,1))}
+#git-panel [hidden]{display:none!important}
+#git-scope-toggle{margin-left:auto;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:4px 7px;font:inherit;cursor:pointer}
+#git-scope-toggle:hover{color:var(--accent);border-color:var(--accent)}
+#git-panel .git-changes{overflow-anchor:none;overscroll-behavior:contain}
+#git-panel .git-row{box-sizing:border-box}
+#git-panel .git-select-head{position:sticky;top:0;background:var(--paper);z-index:1}
+#git-panel .git-file:focus-visible{outline:1px solid var(--accent);border-radius:3px}

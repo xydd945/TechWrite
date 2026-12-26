@@ -67,21 +67,76 @@ fn git_error(stderr: &str, stdout: &str) -> String {
     text.to_string()
 }
 
+async fn run_git_paths(dir: &Path, flags: &[&str], files: &[String]) -> Result<GitResult, String> {
+    if files.is_empty() {
+        return Err("请至少选择一个文件".into());
+    }
+    // Keep short invocations compatible with older installations. Large
+    // selections exceed the Windows argument buffer even for short paths.
+    let bytes: usize = files.iter().map(|s| s.len() + 3).sum();
+    let mut args = flags.to_vec();
+    if bytes < 16_384 {
+        args.push("--");
+        args.extend(files.iter().map(String::as_str));
+        return run_git_at(dir, &args, DEFAULT_TIMEOUT_SECS).await;
+    }
+    let mut input = Vec::with_capacity(bytes);
+    for file in files {
+        input.extend(file.as_bytes());
+        input.push(0);
+    }
+    args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+    run_git_input(dir, &args, DEFAULT_TIMEOUT_SECS, Some(&input)).await
+}
+
 async fn run_git_at(dir: &Path, args: &[&str], timeout_secs: u64) -> Result<GitResult, String> {
+    run_git_input(dir, args, timeout_secs, None).await
+}
+
+async fn run_git_input(
+    dir: &Path,
+    args: &[&str],
+    timeout_secs: u64,
+    input: Option<&[u8]>,
+) -> Result<GitResult, String> {
+    use tokio::io::AsyncWriteExt;
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(dir)
+        .arg("--literal-pathspecs")
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     no_window(&mut cmd);
 
-    let output = match timeout(Duration::from_secs(timeout_secs), cmd.output()).await {
+    let run = async {
+        let Some(data) = input else {
+            return cmd.output().await;
+        };
+        let mut child = cmd.spawn()?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("缺少 Git 输入管道"))?;
+        // Drain both output pipes while writing. Drop stdin to signal EOF.
+        let send = async move { stdin.write_all(data).await };
+        let (result, write) = tokio::join!(child.wait_with_output(), send);
+        let output = result?;
+        if output.status.success() {
+            write?;
+        }
+        Ok(output)
+    };
+    let output = match timeout(Duration::from_secs(timeout_secs), run).await {
         Ok(Ok(output)) => output,
         Ok(Err(err)) => return Err(format!("无法运行 git: {err}")),
         Err(_) => {
@@ -112,9 +167,99 @@ async fn repo_root(workspace: &Path) -> Result<Option<PathBuf>, String> {
 }
 
 async fn require_root(workspace: &Path) -> Result<PathBuf, String> {
-    repo_root(workspace)
+    let root = repo_root(workspace)
         .await?
-        .ok_or_else(|| "当前工作区不是 Git 仓库。请先把工作区放进一个 Git 仓库。".to_string())
+        .ok_or_else(|| "当前工作区不是 Git 仓库。请先把工作区放进一个 Git 仓库。".to_string())?;
+    if !workspace.starts_with(&root) {
+        return Err("Git 仓库与工作区不匹配".into());
+    }
+    Ok(root)
+}
+
+// The UI records the exact repo and workspace shown when it builds the
+// command. Re-discover both on the native side. A delayed command must not
+// silently acquire a different repository after a project switch.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitTarget {
+    root: String,
+    workspace: String,
+    include_parent: bool,
+}
+
+fn workspace_filter(
+    root: &Path,
+    workspace: &Path,
+    target: Option<&GitTarget>,
+) -> Result<Option<String>, String> {
+    let path = workspace
+        .strip_prefix(root)
+        .map_err(|_| "Git 仓库与工作区不匹配")?;
+    let folder = slash_path(path);
+    if let Some(request) = target {
+        if request.root != slash_path(root) || request.workspace != folder {
+            return Err("工作区或仓库已切换，请刷新 Git 面板".into());
+        }
+        if request.include_parent {
+            return Ok(None);
+        }
+    }
+    Ok((!folder.is_empty()).then_some(folder))
+}
+
+async fn scoped_root(
+    workspace: &Path,
+    target: Option<GitTarget>,
+) -> Result<(PathBuf, Option<String>), String> {
+    let root = require_root(workspace).await?;
+    let prefix = workspace_filter(&root, workspace, target.as_ref())?;
+    Ok((root, prefix))
+}
+
+async fn whole_root(workspace: &Path, target: Option<GitTarget>) -> Result<PathBuf, String> {
+    let (root, prefix) = scoped_root(workspace, target).await?;
+    if prefix.is_some() {
+        return Err("此操作影响整个仓库，请先在 Git 面板切换到整个仓库".into());
+    }
+    Ok(root)
+}
+
+fn check_file_scope(file: &str, prefix: Option<&str>) -> Result<(), String> {
+    if let Some(parent) = prefix {
+        let allowed = file.strip_prefix(parent).and_then(|f| f.strip_prefix('/'));
+        if !allowed.is_some_and(|name| !name.is_empty()) {
+            return Err("所选文件不在当前工作区内".into());
+        }
+    }
+    Ok(())
+}
+
+fn selected_files(paths: &[String], prefix: Option<&str>) -> Result<Vec<String>, String> {
+    let files = clean_paths(paths)?;
+    for file in &files {
+        check_file_scope(file, prefix)?;
+    }
+    Ok(files)
+}
+
+async fn status_for(root: &Path, prefix: Option<&str>) -> Result<Vec<StatusEntry>, String> {
+    let mut args = vec![
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+    ];
+    if let Some(folder) = prefix {
+        // A move across this boundary is a creation/deletion in this view.
+        args.extend(["--no-renames", "--", folder]);
+    }
+    let output = run_git_at(root, &args, DEFAULT_TIMEOUT_SECS).await?;
+    let mut entries = parse_status(&output.stdout);
+    if prefix.is_some() {
+        entries.retain(|row| check_file_scope(&row.path, prefix).is_ok());
+    }
+    Ok(entries)
 }
 
 fn slash_path(path: &Path) -> String {
@@ -128,11 +273,14 @@ fn relative_to(root: &Path, path: &Path) -> String {
 }
 
 fn clean_relative(path: &str) -> Result<String, String> {
-    let path = path.trim().replace('\\', "/");
+    let path = path.replace('\\', "/");
     if path.is_empty() {
         return Err("路径为空".to_string());
     }
-    if path.starts_with('/') || path.contains('\0') || path.split('/').any(|part| part == "..") {
+    if path.starts_with('/')
+        || path.contains('\0')
+        || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+    {
         return Err(format!("非法路径: {path}"));
     }
     if path.len() > 1 && path.as_bytes()[1] == b':' {
@@ -150,10 +298,7 @@ fn clean_paths(paths: &[String]) -> Result<Vec<String>, String> {
 
 fn validate_commit_id(commit: &str) -> Result<String, String> {
     let commit = commit.trim();
-    if commit.len() < 4
-        || commit.len() > 64
-        || !commit.chars().all(|ch| ch.is_ascii_hexdigit())
-    {
+    if commit.len() < 4 || commit.len() > 64 || !commit.chars().all(|ch| ch.is_ascii_hexdigit()) {
         return Err(format!("非法提交 ID: {commit}"));
     }
     Ok(commit.to_string())
@@ -298,13 +443,7 @@ async fn ahead_behind(root: &Path, upstream: &str) -> (u32, u32) {
         return (0, 0);
     }
     let range = format!("{upstream}...HEAD");
-    match run_git_at(
-        root,
-        &["rev-list", "--left-right", "--count", &range],
-        15,
-    )
-    .await
-    {
+    match run_git_at(root, &["rev-list", "--left-right", "--count", &range], 15).await {
         Ok(result) => {
             let mut parts = result.stdout.split_whitespace();
             let behind = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -333,42 +472,38 @@ pub async fn git_repo_info(state: State<'_, AppState>) -> Result<RepoInfo, Strin
         });
     };
 
-    let branch_result = run_git_at(&root, &["symbolic-ref", "--short", "-q", "HEAD"], 10).await;
+    let (branch_result, hash, upstream_result, remotes_result) = tokio::join!(
+        run_git_at(&root, &["symbolic-ref", "--short", "-q", "HEAD"], 10),
+        run_git_at(&root, &["rev-parse", "--short", "HEAD"], 10),
+        run_git_at(
+            &root,
+            &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+            10
+        ),
+        run_git_at(&root, &["remote"], 10)
+    );
     let detached = branch_result.is_err();
-    let branch = branch_result
-        .map(|result| result.stdout.trim().to_string())
-        .unwrap_or_default();
-    let head = run_git_at(&root, &["rev-parse", "--short", "HEAD"], 10)
-        .await
-        .map(|result| result.stdout.trim().to_string())
-        .unwrap_or_default();
-    let upstream = run_git_at(
-        &root,
-        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-        10,
-    )
-    .await
-    .map(|result| result.stdout.trim().to_string())
-    .unwrap_or_default();
+    let value =
+        |r: Result<GitResult, String>| r.map(|v| v.stdout.trim().to_string()).unwrap_or_default();
+    let branch = value(branch_result);
+    let head = value(hash);
+    let upstream = value(upstream_result);
     let (ahead, behind) = ahead_behind(&root, &upstream).await;
-    let remotes = run_git_at(&root, &["remote"], 10)
-        .await
-        .map(|result| {
-            result
-                .stdout
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let remotes = value(remotes_result)
+        .lines()
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned)
+        .collect();
 
     Ok(RepoInfo {
         is_repo: true,
         root: slash_path(&root),
         workspace: relative_to(&root, &workspace),
-        branch: if detached { "detached".to_string() } else { branch },
+        branch: if detached {
+            "detached".to_string()
+        } else {
+            branch
+        },
         head,
         detached,
         upstream,
@@ -379,16 +514,13 @@ pub async fn git_repo_info(state: State<'_, AppState>) -> Result<RepoInfo, Strin
 }
 
 #[tauri::command]
-pub async fn git_status(state: State<'_, AppState>) -> Result<Vec<StatusEntry>, String> {
+pub async fn git_status(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<Vec<StatusEntry>, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
-    let result = run_git_at(
-        &root,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        DEFAULT_TIMEOUT_SECS,
-    )
-    .await?;
-    Ok(parse_status(&result.stdout))
+    let (root, prefix) = scoped_root(&workspace, target).await?;
+    status_for(&root, prefix.as_deref()).await
 }
 
 fn parse_status(stdout: &str) -> Vec<StatusEntry> {
@@ -413,10 +545,7 @@ fn parse_status(stdout: &str) -> Vec<StatusEntry> {
         let x = code.chars().next().unwrap_or(' ');
         let y = code.chars().nth(1).unwrap_or(' ');
         let untracked = code == "??";
-        let conflict = matches!(
-            code,
-            "DD" | "AU" | "UD" | "UA" | "DU" | "AA" | "UU"
-        );
+        let conflict = matches!(code, "DD" | "AU" | "UD" | "UA" | "DU" | "AA" | "UU");
         entries.push(StatusEntry {
             path: path.to_string(),
             orig_path,
@@ -439,25 +568,23 @@ fn parse_status(stdout: &str) -> Vec<StatusEntry> {
 
 #[tauri::command]
 pub async fn git_stage(
+    target: Option<GitTarget>,
     paths: Vec<String>,
     staged: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
-    let files = clean_paths(&paths)?;
-    let mut args: Vec<&str> = if staged {
-        vec!["add", "-A", "--"]
+    let (root, prefix) = scoped_root(&workspace, target).await?;
+    let files = selected_files(&paths, prefix.as_deref())?;
+    let flags = if staged {
+        ["add", "-A"]
     } else {
-        vec!["restore", "--staged", "--"]
+        ["restore", "--staged"]
     };
-    args.extend(files.iter().map(String::as_str));
-    match run_git_at(&root, &args, DEFAULT_TIMEOUT_SECS).await {
+    match run_git_paths(&root, &flags, &files).await {
         Ok(_) => Ok(()),
         Err(err) if !staged && err.contains("could not resolve HEAD") => {
-            let mut args = vec!["rm", "--cached", "--quiet", "--"];
-            args.extend(files.iter().map(String::as_str));
-            run_git_at(&root, &args, DEFAULT_TIMEOUT_SECS).await?;
+            run_git_paths(&root, &["rm", "--cached", "--quiet"], &files).await?;
             Ok(())
         }
         Err(err) => Err(err),
@@ -466,6 +593,7 @@ pub async fn git_stage(
 
 #[tauri::command]
 pub async fn git_commit(
+    target: Option<GitTarget>,
     files: Vec<String>,
     message: String,
     name: String,
@@ -480,15 +608,13 @@ pub async fn git_commit(
         return Err("请先在设置中填写 Git 用户名和邮箱".to_string());
     }
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
-    let files = clean_paths(&files)?;
-    let mut add_args = vec!["add", "-A", "--"];
-    add_args.extend(files.iter().map(String::as_str));
-    run_git_at(&root, &add_args, DEFAULT_TIMEOUT_SECS).await?;
+    let (root, prefix) = scoped_root(&workspace, target).await?;
+    let files = selected_files(&files, prefix.as_deref())?;
+    run_git_paths(&root, &["add", "-A"], &files).await?;
 
     let name_config = format!("user.name={}", name.trim());
     let email_config = format!("user.email={}", email.trim());
-    let mut commit_args = vec![
+    let commit_args = vec![
         "-c",
         name_config.as_str(),
         "-c",
@@ -497,10 +623,8 @@ pub async fn git_commit(
         "--only",
         "-m",
         message,
-        "--",
     ];
-    commit_args.extend(files.iter().map(String::as_str));
-    let result = run_git_at(&root, &commit_args, DEFAULT_TIMEOUT_SECS).await?;
+    let result = run_git_paths(&root, &commit_args, &files).await?;
     let hash = run_git_at(&root, &["rev-parse", "HEAD"], 10)
         .await?
         .stdout
@@ -527,14 +651,19 @@ pub async fn git_commit(
 
 #[tauri::command]
 pub async fn git_diff(
+    target: Option<GitTarget>,
     path: String,
     staged: bool,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let (root, prefix) = scoped_root(&workspace, target).await?;
     let file = clean_relative(&path)?;
-    let mut args = vec!["diff", "--no-ext-diff", "--unified=3"];
+    check_file_scope(&file, prefix.as_deref())?;
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--unified=3"];
+    if prefix.is_some() {
+        args.push("--no-renames");
+    }
     if staged {
         args.push("--cached");
     }
@@ -551,25 +680,31 @@ pub async fn git_diff(
 
 #[tauri::command]
 pub async fn git_show(
+    target: Option<GitTarget>,
     commit: String,
     path: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let (root, prefix) = scoped_root(&workspace, target).await?;
     let commit = validate_commit_id(&commit)?;
     let mut args = vec![
         "show",
         "--format=",
         "--no-ext-diff",
+        "--no-textconv",
         "--unified=3",
         &commit,
     ];
+    if prefix.is_some() {
+        args.push("--no-renames");
+    }
     let file = if let Some(path) = path {
         let file = clean_relative(&path)?;
+        check_file_scope(&file, prefix.as_deref())?;
         Some(file)
     } else {
-        None
+        prefix
     };
     if let Some(file) = &file {
         args.push("--");
@@ -581,7 +716,11 @@ pub async fn git_show(
 
 fn truncate_diff(mut text: String) -> String {
     if text.len() > MAX_DIFF_BYTES {
-        text.truncate(MAX_DIFF_BYTES);
+        let mut end = MAX_DIFF_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
         text.push_str("\n\n… diff 已截断 …\n");
     }
     text
@@ -589,12 +728,13 @@ fn truncate_diff(mut text: String) -> String {
 
 #[tauri::command]
 pub async fn git_log(
+    target: Option<GitTarget>,
     limit: u32,
     all: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<CommitEntry>, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let (root, prefix) = scoped_root(&workspace, target).await?;
     let limit = limit.clamp(1, 500);
     let limit_arg = format!("-n{limit}");
     let mut args = vec!["log", "--topo-order", "--date-order", &limit_arg];
@@ -605,6 +745,9 @@ pub async fn git_log(
     }
     args.push("--parents");
     args.push("--pretty=format:%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%D%x1e");
+    if let Some(folder) = prefix.as_deref() {
+        args.extend(["--", folder]);
+    }
     let result = run_git_at(&root, &args, DEFAULT_TIMEOUT_SECS).await?;
     let mut commits = Vec::new();
     for record in result.stdout.split('\x1e') {
@@ -636,14 +779,17 @@ pub async fn git_log(
 }
 
 #[tauri::command]
-pub async fn git_branches(state: State<'_, AppState>) -> Result<Vec<BranchEntry>, String> {
+pub async fn git_branches(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<Vec<BranchEntry>, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let result = run_git_at(
         &root,
         &[
             "for-each-ref",
-            "--format=%(refname)%x1f%(refname:short)%x1f%(objectname:short)%x1f%(HEAD)%x1f%(upstream:short)",
+            "--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(HEAD)%1f%(upstream:short)",
             "refs/heads",
             "refs/remotes",
         ],
@@ -680,11 +826,12 @@ pub async fn git_branches(state: State<'_, AppState>) -> Result<Vec<BranchEntry>
 
 #[tauri::command]
 pub async fn git_checkout_commit(
+    target: Option<GitTarget>,
     commit: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let commit = validate_commit_id(&commit)?;
     run_git_at(
         &root,
@@ -697,15 +844,21 @@ pub async fn git_checkout_commit(
 
 #[tauri::command]
 pub async fn git_switch_branch(
+    target: Option<GitTarget>,
     branch: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let branch = validate_branch_name(&branch)?;
     let local = run_git_at(
         &root,
-        &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")],
+        &[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
         10,
     )
     .await
@@ -728,20 +881,18 @@ pub async fn git_switch_branch(
         if !remote {
             return Err(format!("分支不存在: {branch}"));
         }
-        run_git_at(
-            &root,
-            &["switch", "--track", &branch],
-            DEFAULT_TIMEOUT_SECS,
-        )
-        .await?;
+        run_git_at(&root, &["switch", "--track", &branch], DEFAULT_TIMEOUT_SECS).await?;
     }
     Ok(())
 }
 
 #[tauri::command]
-pub async fn git_fetch(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn git_fetch(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let result = run_git_at(&root, &["fetch", "--prune"], NETWORK_TIMEOUT_SECS).await?;
     Ok([result.stdout.trim(), result.stderr.trim()]
         .iter()
@@ -752,9 +903,12 @@ pub async fn git_fetch(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn git_pull(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn git_pull(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let result = run_git_at(&root, &["pull", "--ff-only"], NETWORK_TIMEOUT_SECS).await?;
     Ok([result.stdout.trim(), result.stderr.trim()]
         .iter()
@@ -765,9 +919,12 @@ pub async fn git_pull(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn git_push(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn git_push(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let branch = run_git_at(&root, &["rev-parse", "--abbrev-ref", "HEAD"], 10)
         .await?
         .stdout
@@ -817,16 +974,15 @@ pub async fn git_push(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn git_stash_list(state: State<'_, AppState>) -> Result<Vec<StashEntry>, String> {
+pub async fn git_stash_list(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<Vec<StashEntry>, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let result = run_git_at(
         &root,
-        &[
-            "stash",
-            "list",
-            "--pretty=format:%gd%x1f%s%x1f%ci",
-        ],
+        &["stash", "list", "--pretty=format:%gd%x1f%s%x1f%ci"],
         DEFAULT_TIMEOUT_SECS,
     )
     .await?;
@@ -847,11 +1003,12 @@ pub async fn git_stash_list(state: State<'_, AppState>) -> Result<Vec<StashEntry
 
 #[tauri::command]
 pub async fn git_stash_push(
+    target: Option<GitTarget>,
     message: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let message = message.trim();
     let mut args = vec!["stash", "push", "-u"];
     if !message.is_empty() {
@@ -864,12 +1021,13 @@ pub async fn git_stash_push(
 
 #[tauri::command]
 pub async fn git_stash_apply(
+    target: Option<GitTarget>,
     selector: String,
     pop: bool,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let selector = validate_stash_selector(&selector)?;
     let verb = if pop { "pop" } else { "apply" };
     let result = run_git_at(&root, &["stash", verb, &selector], DEFAULT_TIMEOUT_SECS).await?;
@@ -883,11 +1041,12 @@ pub async fn git_stash_apply(
 
 #[tauri::command]
 pub async fn git_stash_drop(
+    target: Option<GitTarget>,
     selector: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let selector = validate_stash_selector(&selector)?;
     run_git_at(&root, &["stash", "drop", &selector], DEFAULT_TIMEOUT_SECS).await?;
     Ok(())
@@ -933,9 +1092,12 @@ pub async fn git_file_author(
 }
 
 #[tauri::command]
-pub async fn git_clean_check(state: State<'_, AppState>) -> Result<bool, String> {
+pub async fn git_clean_check(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let result = run_git_at(
         &root,
         &["status", "--porcelain=v1", "--untracked-files=all"],
@@ -1010,6 +1172,7 @@ async fn run_git_bytes(dir: &Path, args: &[&str], timeout_secs: u64) -> Result<V
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(dir)
+        .arg("--literal-pathspecs")
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
@@ -1121,9 +1284,12 @@ async fn incoming_label(root: &Path, kind: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn git_conflict_state(state: State<'_, AppState>) -> Result<ConflictState, String> {
+pub async fn git_conflict_state(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<ConflictState, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let kind = conflict_kind_now(&root).await;
     if kind.is_empty() {
         return Ok(ConflictState {
@@ -1221,7 +1387,7 @@ async fn stage_side(root: &Path, file: &str, stage: u8, full: &Path) -> Result<(
             let _ = tokio::fs::remove_file(full).await;
             run_git_at(
                 root,
-      &["rm", "-f", "--quiet", "--ignore-unmatch", "--", file],
+                &["rm", "-f", "--quiet", "--ignore-unmatch", "--", file],
                 DEFAULT_TIMEOUT_SECS,
             )
             .await?;
@@ -1232,12 +1398,13 @@ async fn stage_side(root: &Path, file: &str, stage: u8, full: &Path) -> Result<(
 
 #[tauri::command]
 pub async fn git_conflict_resolve(
+    target: Option<GitTarget>,
     path: String,
     strategy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let file = clean_relative(&path)?;
     let full = root.join(&file);
     match strategy.trim().to_lowercase().as_str() {
@@ -1276,7 +1443,7 @@ pub async fn git_conflict_resolve(
             let _ = tokio::fs::remove_file(&full).await;
             run_git_at(
                 &root,
-      &["rm", "-f", "--quiet", "--ignore-unmatch", "--", &file],
+                &["rm", "-f", "--quiet", "--ignore-unmatch", "--", &file],
                 DEFAULT_TIMEOUT_SECS,
             )
             .await?;
@@ -1287,9 +1454,12 @@ pub async fn git_conflict_resolve(
 }
 
 #[tauri::command]
-pub async fn git_conflict_continue(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn git_conflict_continue(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let kind = conflict_kind_now(&root).await;
     let (verb, label) = match kind.as_str() {
         "merge" => ("merge", "合并"),
@@ -1317,9 +1487,12 @@ pub async fn git_conflict_continue(state: State<'_, AppState>) -> Result<String,
 }
 
 #[tauri::command]
-pub async fn git_conflict_abort(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn git_conflict_abort(
+    target: Option<GitTarget>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
     let workspace = canonical_workspace(&state)?;
-    let root = require_root(&workspace).await?;
+    let root = whole_root(&workspace, target).await?;
     let kind = conflict_kind_now(&root).await;
     let (verb, label) = match kind.as_str() {
         "merge" => ("merge", "合并"),
@@ -1335,12 +1508,69 @@ pub async fn git_conflict_abort(state: State<'_, AppState>) -> Result<String, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nested_git_workspaces_require_an_exact_scope() {
+        let root = Path::new("board");
+        let folder = root.join("fpga").join("lanes");
+        let mut request = GitTarget {
+            root: "board".into(),
+            workspace: "fpga/lanes".into(),
+            include_parent: false,
+        };
+        assert_eq!(workspace_filter(root, root, None).unwrap(), None);
+        assert_eq!(
+            workspace_filter(root, &folder, None).unwrap().as_deref(),
+            Some("fpga/lanes")
+        );
+        assert!(workspace_filter(root, Path::new("unrelated"), None).is_err());
+        let prefix = workspace_filter(root, &folder, Some(&request)).unwrap();
+        for path in [
+            "fpga/lanes2/x.sv",
+            "fpga/lanes/../x.sv",
+            "fpga/lanes",
+            "outside.sv",
+            "/outside",
+            "C:/outside",
+        ] {
+            assert!(
+                selected_files(&[path.into()], prefix.as_deref()).is_err(),
+                "{path}"
+            );
+        }
+        let inside = vec![
+            "fpga/lanes/sample[3].sv".into(),
+            "fpga/lanes/空 格.md".into(),
+        ];
+        assert_eq!(selected_files(&inside, prefix.as_deref()).unwrap(), inside);
+        request.include_parent = true;
+        assert!(workspace_filter(root, &folder, Some(&request))
+            .unwrap()
+            .is_none());
+        assert!(workspace_filter(root, &root.join("fpga"), Some(&request)).is_err());
+        assert!(workspace_filter(
+            Path::new("peer"),
+            Path::new("peer/fpga/lanes"),
+            Some(&request)
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn diff_preview_ends_on_a_valid_character() {
+        let source = "线".repeat(MAX_DIFF_BYTES / 3 + 4);
+        let result = truncate_diff(source);
+        assert!(result.starts_with(&"线".repeat(MAX_DIFF_BYTES / 3)));
+        assert!(result.contains("diff 已截断"));
+    }
 
     #[test]
     fn clean_relative_accepts_workspace_paths() {
         assert_eq!(clean_relative("docs/readme.md").unwrap(), "docs/readme.md");
         assert_eq!(clean_relative("src\\main.rs").unwrap(), "src/main.rs");
-        assert_eq!(clean_relative(".digwriter/users.json").unwrap(), ".digwriter/users.json");
+        assert_eq!(
+            clean_relative(".digwriter/users.json").unwrap(),
+            ".digwriter/users.json"
+        );
     }
 
     #[test]

@@ -4589,6 +4589,98 @@
     }
     await b.closeAllTabs();
   }
+  async function gitScope() {
+    const ok=(value,name)=>{if (!value) throw Error(name);(out.passed ||= []).push(name);};
+    const panel=SF.git, api=SF.api, info=out.gitScope={};
+    const active=()=>$('#git-panel')&&!$('#git-panel').classList.contains('hidden');
+    const rows=()=>$$('#git-changes .git-check-file');
+    const paths=()=>rows().map(item=>item.dataset.path);
+    const isLocal=p=>p.startsWith('AtlasProject/');
+    const bounded=cfg.scenario==='gitcheck';
+    const detail=await api.gitRepoInfo();
+    ok(detail.isRepo && detail.workspace==='AtlasProject' && detail.root.endsWith('ScopeRepo'),'isolated nested workspace');
+    await frames('git.load',async()=>{
+      await time('git.visible',async()=>{
+        SF.dock.openPanel('git');
+        await wait(()=>active()&&rows().length>=3,'Git changes',20000);await paint();
+      });
+      await time('git.refresh',async()=>{await panel.refresh({force:true});await paint();});
+    });
+    info.rows=Number($('#git-change-count').textContent);
+    info.mounted=rows().length;info.selected=rows().filter(c=>c.checked).length;
+    info.outer=paths().filter(p=>!isLocal(p)).length;
+    const f='AtlasProject/data[2].sv';
+    const diff=await api.gitDiff(f,false);
+    info.literal=diff.includes('bracket changed')&&!diff.includes('neighbor changed');
+    info.history=(await api.gitLog(80,false)).length;
+    if (!bounded) return;
+    ok(!info.outer && paths().includes(f),'subdirectory status only');
+    ok(info.literal,'brackets select an exact filename');
+    ok(info.history===1,'subdirectory history only');
+    ok($('#git-push').disabled && $('#git-stash').disabled,'whole repo actions require explicit scope');
+    ok(await api.gitDiff('outside.md',false).then(()=>false,()=>true),'unrelated preview refused');
+    ok(await api.gitCleanCheck().then(()=>false,()=>true),'repo action guard');
+    const target=panel.target();
+    ok(await api.invoke('git_status',{target:{...target,workspace:'other'}}).then(()=>false,()=>true),'stale target refused');
+    const log=await api.gitLog(10,false);
+    const patch=await api.gitShow(log[0].hash);
+    ok(!patch.includes('diff --git a/outside.md'),'commit diff limited to workspace');
+    await api.gitStage([f],true);
+    const status=await api.gitStatus();
+    ok(status.some(item=>item.path===f&&item.staged)&&!status.some(item=>item.path!==f&&item.staged),'literal staging');
+    await api.gitStage([f],false);
+    const saved=await api.gitCommit([f],'Update one lane','Atlas Lab','local@atlas.invalid');
+    ok(saved.short && !(await api.gitStatus()).some(item=>item.path===f),'fixture-only commit');
+    await panel.refresh({force:true});await paint();
+    $('#git-scope-toggle').click();
+    await wait(()=>paths().includes('outside.md'),'whole repository');
+    info.whole=Number($('#git-change-count').textContent);
+    info.mountedWhole=rows().length;
+    ok(info.whole>2000 && !$('#git-push').disabled,'explicit whole repository mode');
+    ok(!rows().some(c=>c.checked&&!isLocal(c.dataset.path)),'new outside files not selected');
+    ok(info.mountedWhole<50,'virtualized all changes');
+    const branches=await api.gitBranches();
+    ok(branches.some(b=>b.name==='atlas' && b.current),'current branch visible');
+    const list=$('#git-changes');
+    await frames('git.scroll',async()=>{
+      for(let n=1;n<=45;n++){list.scrollTop=(list.scrollHeight-list.clientHeight)*n/45;await next();}
+      await paint();
+    });
+    const body=await api.gitStatus(),last=body.at(-1).path;
+    ok(paths().includes(last) && rows().length<50,'last change accessible');
+    const box=rows().find(c=>c.dataset.path===last);
+    ok(box&&!box.checked,'last file initially unselected');box.click();
+    list.scrollTop=0;await paint();list.scrollTop=list.scrollHeight;await paint();
+    ok(rows().some(c=>c.dataset.path===last && c.checked),'selection persisted while recycling');
+    const focused=rows().at(-1);focused.focus();
+    focused.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+    await paint();ok(document.activeElement.dataset.path===body[0].path,'keyboard navigation to first file');
+    list.scrollTop=0;await paint();
+    const bulk=body.map(row=>row.path).filter(name=>name.startsWith('sensors/'));
+    ok(bulk.length===2000,'long path fixture');
+    await api.gitStage(bulk,true);
+    ok((await api.gitStatus()).filter(item=>item.staged).length===2000,'large staging set');
+    await api.gitStage(bulk,false);
+    ok(!(await api.gitStatus()).some(item=>item.staged),'large unstaging set');
+    await api.gitCommit(bulk,'Local fixture only','Atlas Lab','local@atlas.invalid');
+    const after=await api.gitStatus();
+    ok(after.length===3&&after.some(e=>e.path==='outside.md'),'commit preserves unselected paths');
+    $('#git-scope-toggle').click();
+    await wait(()=>rows().length && paths().every(isLocal) && !panel.target()?.includeParent,'return to subdirectory');
+    ok(!panel.target().includeParent,'reset to subdirectory scope');
+    const original=api.gitStatus;
+    let release,seen;
+    const held=new Promise(r=>release=r), started=new Promise(r=>seen=r);
+    api.gitStatus=async()=>{seen();await held;return [{path:'stale.sv'}];};
+    const task=panel.refresh({force:true});
+    await started;
+    api.gitStatus=original;
+    await panel.refresh({force:true});
+    release();await task;
+    ok(!paths().includes('stale.sv')&&paths().every(isLocal),'late status cannot replace newer results');
+    panel.onWorkspaceChanged();
+    ok(!rows().length && !$('#git-diff-body').textContent,'clear old project immediately');
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4710,6 +4802,8 @@
       case 'atlasflow': return atlasFlow();
       case 'ownershipcheck':
       case 'ownership': return ownership();
+      case 'gitcheck':
+      case 'gitscope': return gitScope();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

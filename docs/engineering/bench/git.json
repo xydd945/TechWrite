@@ -1,0 +1,785 @@
+{
+  "prefix": "scopegit",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "active-r1": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 120,
+        "p95": 164,
+        "max": 164
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 30,
+          "p50": 16.6,
+          "p95": 19.5,
+          "max": 21
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 204.1,
+          "p95": 204.1,
+          "max": 204.1
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 245.3,
+          "p95": 245.3,
+          "max": 245.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 237.1,
+          "p95": 237.1,
+          "max": 237.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11685,
+          "heapBytes": 9993896
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13492,
+          "heapBytes": 16605224
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "active-r2": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 118,
+        "p95": 167,
+        "max": 167
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 29,
+          "p50": 16.6,
+          "p95": 33.7,
+          "max": 35.5
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 191.2,
+          "p95": 191.2,
+          "max": 191.2
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 267.3,
+          "p95": 267.3,
+          "max": 267.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 237.9,
+          "p95": 237.9,
+          "max": 237.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11685,
+          "heapBytes": 10002916
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13498,
+          "heapBytes": 16639708
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "active-r3": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 121,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 29,
+          "p50": 16.1,
+          "p95": 19.4,
+          "max": 35.2
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 195.2,
+          "p95": 195.2,
+          "max": 195.2
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 249,
+          "p95": 249,
+          "max": 249
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 236.5,
+          "p95": 236.5,
+          "max": 236.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11685,
+          "heapBytes": 9978412
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13487,
+          "heapBytes": 16650332
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "final-r1": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 117,
+        "p95": 162,
+        "max": 162
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 30,
+          "p50": 16.6,
+          "p95": 21.4,
+          "max": 35.2
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 213.1,
+          "p95": 213.1,
+          "max": 213.1
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 252.1,
+          "p95": 252.1,
+          "max": 252.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 236.4,
+          "p95": 236.4,
+          "max": 236.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11685,
+          "heapBytes": 10008924
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13516,
+          "heapBytes": 16713184
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "final-r2": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 117,
+        "p95": 161,
+        "max": 161
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 29,
+          "p50": 16.7,
+          "p95": 22.9,
+          "max": 31.8
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 204.5,
+          "p95": 204.5,
+          "max": 204.5
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 255.4,
+          "p95": 255.4,
+          "max": 255.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 239,
+          "p95": 239,
+          "max": 239
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11685,
+          "heapBytes": 9963012
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13495,
+          "heapBytes": 16572248
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "final-r3": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 122,
+        "p95": 152,
+        "max": 152
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 30,
+          "p50": 16.3,
+          "p95": 19.8,
+          "max": 31.3
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 214.6,
+          "p95": 214.6,
+          "max": 214.6
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 246.7,
+          "p95": 246.7,
+          "max": 246.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 238.8,
+          "p95": 238.8,
+          "max": 238.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3643,
+          "nodes": 11695,
+          "heapBytes": 10009928
+        },
+        {
+          "name": "end",
+          "elements": 3931,
+          "nodes": 13512,
+          "heapBytes": 16616896
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3
+      }
+    },
+    "nested": {
+      "scenario": "gitcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 115,
+        "p95": 168,
+        "max": 168
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 31,
+          "p50": 16.6,
+          "p95": 19.9,
+          "max": 21.4
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 203.2,
+          "p95": 203.2,
+          "max": 203.2
+        },
+        "git.scroll.frame": {
+          "count": 50,
+          "p50": 16.6,
+          "p95": 23,
+          "max": 23.3
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 260,
+          "p95": 260,
+          "max": 260
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 236.1,
+          "p95": 236.1,
+          "max": 236.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3640,
+          "nodes": 11690,
+          "heapBytes": 9984476
+        },
+        {
+          "name": "end",
+          "elements": 3934,
+          "nodes": 19767,
+          "heapBytes": 14646316
+        }
+      ],
+      "assertions": 26,
+      "gitScope": {
+        "history": 1,
+        "literal": true,
+        "mounted": 3,
+        "mountedWhole": 15,
+        "outer": 0,
+        "rows": 3,
+        "selected": 3,
+        "whole": 2003
+      }
+    },
+    "original-r1": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 117,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 51,
+          "p50": 16.6,
+          "p95": 19.8,
+          "max": 149.6
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 450.7,
+          "p95": 450.7,
+          "max": 450.7
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 538,
+          "p95": 538,
+          "max": 538
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 232.2,
+          "p95": 232.2,
+          "max": 232.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3640,
+          "nodes": 11665,
+          "heapBytes": 10001828
+        },
+        {
+          "name": "end",
+          "elements": 13942,
+          "nodes": 45670,
+          "heapBytes": 16017340
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 2,
+        "literal": false,
+        "outer": 2001,
+        "rows": 2004,
+        "selected": 2004
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 299069440,
+          "p95": 299069440,
+          "max": 299069440
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 649359360,
+          "p95": 649359360,
+          "max": 649359360
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "elapsedMs": 2646,
+        "cpuSeconds": 3.421875,
+        "processors": 8,
+        "avgCpuPct": 16.17,
+        "cpuPct": {
+          "count": 1,
+          "p50": 16.17,
+          "p95": 16.17,
+          "max": 16.17
+        },
+        "sampleCount": 1
+      }
+    },
+    "original-r2": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 117,
+        "p95": 170,
+        "max": 170
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 49,
+          "p50": 16.6,
+          "p95": 24.7,
+          "max": 135
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 423.1,
+          "p95": 423.1,
+          "max": 423.1
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 525.3,
+          "p95": 525.3,
+          "max": 525.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 237.1,
+          "p95": 237.1,
+          "max": 237.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3640,
+          "nodes": 11665,
+          "heapBytes": 10003028
+        },
+        {
+          "name": "end",
+          "elements": 13942,
+          "nodes": 45665,
+          "heapBytes": 15992620
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 2,
+        "literal": false,
+        "outer": 2001,
+        "rows": 2004,
+        "selected": 2004
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 305377280,
+          "p95": 305377280,
+          "max": 305377280
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 651542528,
+          "p95": 651542528,
+          "max": 651542528
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "elapsedMs": 2442,
+        "cpuSeconds": 3.765625,
+        "processors": 8,
+        "avgCpuPct": 19.28,
+        "cpuPct": {
+          "count": 1,
+          "p50": 19.28,
+          "p95": 19.28,
+          "max": 19.28
+        },
+        "sampleCount": 1
+      }
+    },
+    "original-r3": {
+      "scenario": "gitscope",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 113,
+        "p95": 149,
+        "max": 149
+      },
+      "samples": {
+        "git.load.frame": {
+          "count": 48,
+          "p50": 16.6,
+          "p95": 20.8,
+          "max": 143.6
+        },
+        "git.refresh": {
+          "count": 1,
+          "p50": 412.3,
+          "p95": 412.3,
+          "max": 412.3
+        },
+        "git.visible": {
+          "count": 1,
+          "p50": 512.5,
+          "p95": 512.5,
+          "max": 512.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 231.2,
+          "p95": 231.2,
+          "max": 231.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3640,
+          "nodes": 11670,
+          "heapBytes": 9953596
+        },
+        {
+          "name": "end",
+          "elements": 13942,
+          "nodes": 45966,
+          "heapBytes": 16020880
+        }
+      ],
+      "assertions": 1,
+      "gitScope": {
+        "history": 2,
+        "literal": false,
+        "outer": 2001,
+        "rows": 2004,
+        "selected": 2004
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 302596096,
+          "p95": 302596096,
+          "max": 302596096
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 656953344,
+          "p95": 656953344,
+          "max": 656953344
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "elapsedMs": 2458,
+        "cpuSeconds": 3.71875,
+        "processors": 8,
+        "avgCpuPct": 18.91,
+        "cpuPct": {
+          "count": 1,
+          "p50": 18.91,
+          "p95": 18.91,
+          "max": 18.91
+        },
+        "sampleCount": 1
+      }
+    }
+  },
+  "series": {
+    "active": {
+      "git.load.frame": {
+        "count": 88,
+        "p50": 16.6,
+        "p95": 19.5,
+        "max": 35.5
+      },
+      "git.refresh": {
+        "count": 3,
+        "p50": 195.2,
+        "p95": 204.1,
+        "max": 204.1
+      },
+      "git.visible": {
+        "count": 3,
+        "p50": 249,
+        "p95": 267.3,
+        "max": 267.3
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 237.1,
+        "p95": 237.9,
+        "max": 237.9
+      }
+    },
+    "final": {
+      "git.load.frame": {
+        "count": 89,
+        "p50": 16.6,
+        "p95": 22.5,
+        "max": 35.2
+      },
+      "git.refresh": {
+        "count": 3,
+        "p50": 213.1,
+        "p95": 214.6,
+        "max": 214.6
+      },
+      "git.visible": {
+        "count": 3,
+        "p50": 252.1,
+        "p95": 255.4,
+        "max": 255.4
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 238.8,
+        "p95": 239,
+        "max": 239
+      }
+    },
+    "original": {
+      "git.load.frame": {
+        "count": 148,
+        "p50": 16.6,
+        "p95": 20.8,
+        "max": 149.6
+      },
+      "git.refresh": {
+        "count": 3,
+        "p50": 423.1,
+        "p95": 450.7,
+        "max": 450.7
+      },
+      "git.visible": {
+        "count": 3,
+        "p50": 525.3,
+        "p95": 538,
+        "max": 538
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 232.2,
+        "p95": 237.1,
+        "max": 237.1
+      }
+    }
+  }
+}

@@ -22,11 +22,13 @@ if ($Baseline) {
   if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
 }
 $seed = Join-Path $work 'fixtures'
+$gitTest = $Case -in 'gitscope','gitcheck'
 $demo = $Case -like 'guide*' -or $Case -eq 'atlasflow'
-if ($demo) { $seed = Join-Path $root 'docs\example\Atlas' }
+if ($demo -or $gitTest) { $seed = Join-Path $root 'docs\example\Atlas' }
 $dir = Join-Path $work "results\$Label"
 $data = Get-WorkbenchProfileDirectory $root $Profile
 $workspace = Join-Path $data 'AtlasProject'
+if ($gitTest) { $workspace = Join-Path $data 'ScopeRepo\AtlasProject' }
 if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
 if (Test-Path "$dir\report.json") { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
@@ -54,6 +56,10 @@ if (!(Test-Path -LiteralPath $workspace)) {
     git -C $workspace -c init.templateDir= init --quiet --initial-branch=atlas
     if ($LASTEXITCODE) { throw 'Unable to isolate the demonstration repository' }
   }
+}
+if ($gitTest) {
+  node "$PSScriptRoot\git-fixture.cjs" $workspace
+  if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
 }
 if ($Case -like 'ownership*') {
   foreach ($folder in @('board-a','board-b','board-c','board-d')) {

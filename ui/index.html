@@ -411,6 +411,10 @@
       </div>
       <div id="git-empty" class="tree-empty">当前工作区不在 Git 仓库内。<br>把工作区放进一个 Git 仓库后即可查看版本轨迹。</div>
       <div id="git-content" class="hidden">
+        <div id="git-scope" class="git-scope" hidden>
+          <span id="git-scope-summary">仅当前工作区</span>
+          <button type="button" id="git-scope-toggle">管理整个仓库</button>
+        </div>
         <div class="git-branch-row">
           <span class="git-branch-name" id="git-branch-name">—</span>
           <span class="git-sync-pill" id="git-sync-pill">同步</span>

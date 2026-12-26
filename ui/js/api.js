@@ -11,6 +11,12 @@ window.SF.api = (function () {
     return core.invoke(command, args || {});
   }
 
+  function gitCommand(command,args) {
+    const target=window.SF.git?.target?.();
+    if(!target) return Promise.reject(new Error('请先刷新 Git 面板'));
+    return invoke(command,{...args,target});
+  }
+
   function convertFileSrc(path) {
     if (core && core.convertFileSrc) return core.convertFileSrc(path);
     if (window.__TAURI__ && window.__TAURI__.convertFileSrc) return window.__TAURI__.convertFileSrc(path);
@@ -89,32 +95,32 @@ window.SF.api = (function () {
     pickFolder: function () { return invoke('pick_folder'); },
     pickImage: function () { return invoke('pick_image'); },
     gitRepoInfo: function () { return invoke('git_repo_info'); },
-    gitStatus: function () { return invoke('git_status'); },
-    gitStage: function (paths, staged) { return invoke('git_stage', { paths: paths, staged: staged }); },
+    gitStatus: function () { return gitCommand('git_status'); },
+    gitStage: function (paths, staged) { return gitCommand('git_stage', { paths: paths, staged: staged }); },
     gitCommit: function (files, message, name, email) {
-      return invoke('git_commit', { files: files, message: message, name: name, email: email });
+      return gitCommand('git_commit', { files: files, message: message, name: name, email: email });
     },
-    gitDiff: function (path, staged) { return invoke('git_diff', { path: path, staged: staged }); },
-    gitShow: function (commit, path) { return invoke('git_show', { commit: commit, path: path || null }); },
-    gitLog: function (limit, all) { return invoke('git_log', { limit: limit, all: all }); },
-    gitBranches: function () { return invoke('git_branches'); },
-    gitCheckoutCommit: function (commit) { return invoke('git_checkout_commit', { commit: commit }); },
-    gitSwitchBranch: function (branch) { return invoke('git_switch_branch', { branch: branch }); },
-    gitFetch: function () { return invoke('git_fetch'); },
-    gitPull: function () { return invoke('git_pull'); },
-    gitPush: function () { return invoke('git_push'); },
-    gitStashList: function () { return invoke('git_stash_list'); },
-    gitStashPush: function (message) { return invoke('git_stash_push', { message: message }); },
+    gitDiff: function (path, staged) { return gitCommand('git_diff', { path: path, staged: staged }); },
+    gitShow: function (commit, path) { return gitCommand('git_show', { commit: commit, path: path || null }); },
+    gitLog: function (limit, all) { return gitCommand('git_log', { limit: limit, all: all }); },
+    gitBranches: function () { return gitCommand('git_branches'); },
+    gitCheckoutCommit: function (commit) { return gitCommand('git_checkout_commit', { commit: commit }); },
+    gitSwitchBranch: function (branch) { return gitCommand('git_switch_branch', { branch: branch }); },
+    gitFetch: function () { return gitCommand('git_fetch'); },
+    gitPull: function () { return gitCommand('git_pull'); },
+    gitPush: function () { return gitCommand('git_push'); },
+    gitStashList: function () { return gitCommand('git_stash_list'); },
+    gitStashPush: function (message) { return gitCommand('git_stash_push', { message: message }); },
     gitStashApply: function (selector, pop) {
-      return invoke('git_stash_apply', { selector: selector, pop: !!pop });
+      return gitCommand('git_stash_apply', { selector: selector, pop: !!pop });
     },
-    gitStashDrop: function (selector) { return invoke('git_stash_drop', { selector: selector }); },
+    gitStashDrop: function (selector) { return gitCommand('git_stash_drop', { selector: selector }); },
     gitFileAuthor: function (path) { return invoke('git_file_author', { path: path }); },
-    gitCleanCheck: function () { return invoke('git_clean_check'); },
-    gitConflictState: function () { return invoke('git_conflict_state'); },
-    gitConflictResolve: function (path, strategy) { return invoke('git_conflict_resolve', { path: path, strategy: strategy }); },
-    gitConflictContinue: function () { return invoke('git_conflict_continue'); },
-    gitConflictAbort: function () { return invoke('git_conflict_abort'); },
+    gitCleanCheck: function () { return gitCommand('git_clean_check'); },
+    gitConflictState: function () { return gitCommand('git_conflict_state'); },
+    gitConflictResolve: function (path, strategy) { return gitCommand('git_conflict_resolve', { path: path, strategy: strategy }); },
+    gitConflictContinue: function () { return gitCommand('git_conflict_continue'); },
+    gitConflictAbort: function () { return gitCommand('git_conflict_abort'); },
     profileGet: function () { return invoke('profile_get'); },
     profileSet: function (profile) { return invoke('profile_set', { profile: profile }); },
     profilePublish: function (profile) { return invoke('profile_publish', { profile: profile }); },
