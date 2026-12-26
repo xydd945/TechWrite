@@ -42,7 +42,6 @@
     { label: '追踪跨页信号', text: '请按页码整理所选信号的连接关系，标明来源并区分已确认的事实与推测。' }
   ];
 
-  var docked = false;
 
   var state = {
     config: null,
@@ -50,7 +49,6 @@
     sessionId: null,
     started: false,
     busy: false,
-    open: false,
     settingsOpen: false,
     title: '',
     rendered: Object.create(null),
@@ -167,9 +165,6 @@
     head.appendChild(el.dot);
     head.appendChild(headTitle);
     head.appendChild(actions);
-    head.title = '拖动标题栏移动面板；双击居中';
-    head.addEventListener('pointerdown', startMove);
-    head.addEventListener('dblclick', onHeadDoubleClick);
 
     el.log = node('div', 'agent-log');
     el.log.id = 'agent-log';
@@ -241,17 +236,6 @@
     composer.appendChild(el.input);
     composer.appendChild(bar);
 
-    el.resize = node('div', 'agent-resize-handles');
-    el.resize.id = 'agent-resize';
-    el.resize.setAttribute('aria-hidden', 'true');
-    ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'].forEach(function (dir) {
-      var handle = node('div', 'agent-resize agent-resize-' + dir);
-      handle.dataset.dir = dir;
-      handle.title = '拖动调整大小';
-      handle.addEventListener('pointerdown', startResize);
-      el.resize.appendChild(handle);
-    });
-
     el.settings = buildSettings();
     el.skills = buildSkills();
     el.workspace = buildWorkspace();
@@ -275,9 +259,7 @@
     el.panel.appendChild(el.workspace);
     el.panel.appendChild(el.sessions);
     el.panel.appendChild(el.stats);
-    el.panel.appendChild(el.resize);
-
-    document.body.appendChild(el.panel);
+    (document.getElementById('dock-hold') || document.body).appendChild(el.panel);
     if (refs && SF.plainChat) {
       attachments=refs.create({el:el,state:state,refresh:refresh,requestText:requestText,openWorkspace:openWorkspace});
       chat=SF.plainChat.create({el:el,state:state,attachments:attachments,node:node,
@@ -315,14 +297,11 @@
         closeSessions();
       } else if (state.statsOpen) {
         closeStats();
-      } else if (state.open) {
+      } else if (el.panel.contains(event.target) && SF.dock?.isPanelVisible?.('agent')) {
         close();
       }
     });
 
-    window.addEventListener('resize', clampPanel);
-    watchViewport();
-    applySavedSize();
     renderEmpty();
     refresh();
   }
@@ -614,38 +593,17 @@
   }
 
   function open() {
-    if (window.SF && SF.appActions && SF.appActions.setRightView) {
-      SF.appActions.setRightView('agent');
-      return;
-    }
-    activate();
-  }
-
-  function activate() {
-    docked = true;
-    state.open = true;
-    el.panel.classList.remove('hidden');
-    document.body.classList.add('agent-open');
+    if (!SF.dock?.revealPanel?.('agent')) return false;
     if (!state.loaded) loadConfig();
     updateStats();
     updateSendState();
-    setTimeout(function () { el.input.focus(); }, 30);
+    el.input.focus({preventScroll:true});
     scrollToBottom();
-  }
-
-  function deactivate() {
-    state.open = false;
-    docked = false;
-    el.panel.classList.add('hidden');
-    document.body.classList.remove('agent-open');
+    return true;
   }
 
   function close() {
-    if (window.SF && SF.appActions && SF.appActions.hideRightbar) {
-      SF.appActions.hideRightbar();
-      return;
-    }
-    deactivate();
+    return SF.dock?.closePanel?.('agent');
   }
 
   function loadConfig() {
@@ -1348,288 +1306,6 @@
     } catch (err) {
       return '';
     }
-  }
-
-  var RESIZE_MIN_W = 360;
-  var RESIZE_MIN_H = 360;
-  var RESIZE_MARGIN = 8;
-  var geometry = null;
-
-  function resizeCursor(dir) {
-    if (dir === 'n' || dir === 's') return 'ns-resize';
-    if (dir === 'e' || dir === 'w') return 'ew-resize';
-    if (dir === 'ne' || dir === 'sw') return 'nesw-resize';
-    return 'nwse-resize';
-  }
-
-  function viewportSize() {
-    return {
-      w: Math.max(1, window.innerWidth || document.documentElement.clientWidth || 0),
-      h: Math.max(1, window.innerHeight || document.documentElement.clientHeight || 0)
-    };
-  }
-
-  function minPanelWidth() {
-    var v = viewportSize();
-    return Math.max(1, Math.min(RESIZE_MIN_W, v.w - RESIZE_MARGIN * 2));
-  }
-
-  function minPanelHeight() {
-    var v = viewportSize();
-    return Math.max(1, Math.min(RESIZE_MIN_H, v.h - RESIZE_MARGIN * 2));
-  }
-
-  function maxPanelWidth() {
-    var v = viewportSize();
-    return Math.max(1, v.w - RESIZE_MARGIN * 2);
-  }
-
-  function maxPanelHeight() {
-    var v = viewportSize();
-    return Math.max(1, v.h - RESIZE_MARGIN * 2);
-  }
-
-  function saveGeometry() {
-    try {
-      localStorage.setItem('digwriter.agent.size', JSON.stringify({
-        w: el.panel.offsetWidth,
-        h: el.panel.offsetHeight,
-        left: parseFloat(el.panel.style.left) || 0,
-        top: parseFloat(el.panel.style.top) || 0
-      }));
-    } catch (err) { /* ignore */ }
-  }
-
-  function centerPanel() {
-    var box = clampGeometry(panelBox());
-    var v = viewportSize();
-    applyGeometry({
-      left: Math.max(RESIZE_MARGIN, (v.w - box.width) / 2),
-      top: Math.max(RESIZE_MARGIN, (v.h - box.height) / 2),
-      width: box.width,
-      height: box.height
-    });
-    saveGeometry();
-  }
-
-  function onHeadDoubleClick(event) {
-    var target = event.target;
-    if (target && target.closest && target.closest('button, input, textarea, select, a')) return;
-    event.preventDefault();
-    centerPanel();
-  }
-
-  function panelBox() {
-    var rect = el.panel.getBoundingClientRect();
-    return {
-      left: rect.left,
-      top: rect.top,
-      width: el.panel.offsetWidth || rect.width,
-      height: el.panel.offsetHeight || rect.height
-    };
-  }
-
-  function clampGeometry(box) {
-    var v = viewportSize();
-    var minW = minPanelWidth();
-    var minH = minPanelHeight();
-    var maxW = maxPanelWidth();
-    var maxH = maxPanelHeight();
-    var width = Math.min(Math.max(box.width || 440, minW), maxW);
-    var height = Math.min(Math.max(box.height || 640, minH), maxH);
-    var left = Math.max(RESIZE_MARGIN, Math.min(box.left, v.w - RESIZE_MARGIN - width));
-    var top = Math.max(RESIZE_MARGIN, Math.min(box.top, v.h - RESIZE_MARGIN - height));
-    if (!isFinite(left)) left = RESIZE_MARGIN;
-    if (!isFinite(top)) top = RESIZE_MARGIN;
-    return { left: left, top: top, width: width, height: height };
-  }
-
-  function applyGeometry(box) {
-    el.panel.style.left = box.left + 'px';
-    el.panel.style.top = box.top + 'px';
-    el.panel.style.right = 'auto';
-    el.panel.style.bottom = 'auto';
-    el.panel.style.maxWidth = 'none';
-    el.panel.style.width = box.width + 'px';
-    el.panel.style.height = box.height + 'px';
-  }
-
-  function beginGeometry(event, mode, dir, captureTarget) {
-    if (geometry) return;
-    var box = clampGeometry(panelBox());
-    geometry = {
-      mode: mode,
-      dir: dir || '',
-      pointerId: event.pointerId,
-      captureTarget: captureTarget || null,
-      startX: event.clientX,
-      startY: event.clientY,
-      left: box.left,
-      top: box.top,
-      width: box.width,
-      height: box.height,
-      moveLeft: box.left,
-      moveTop: box.top
-    };
-    applyGeometry(box);
-    if (mode === 'move') {
-      el.panel.classList.add('agent-moving');
-      el.panel.style.transform = 'translate(0px, 0px)';
-    } else {
-      el.panel.classList.add('agent-resizing');
-      el.panel.style.setProperty('--agent-resize-cursor', resizeCursor(dir));
-    }
-    if (captureTarget && captureTarget.setPointerCapture && event.pointerId != null) {
-      try { captureTarget.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
-    }
-    window.addEventListener('pointermove', onGeometryMove, true);
-    window.addEventListener('pointerup', onGeometryEnd, true);
-    window.addEventListener('pointercancel', onGeometryEnd, true);
-    window.addEventListener('lostpointercapture', onGeometryEnd, true);
-  }
-
-  function onGeometryMove(event) {
-    if (!geometry || event.pointerId !== geometry.pointerId) return;
-    event.preventDefault();
-    var dx = event.clientX - geometry.startX;
-    var dy = event.clientY - geometry.startY;
-    var v = viewportSize();
-    if (geometry.mode === 'move') {
-      var maxLeft = Math.max(RESIZE_MARGIN, v.w - RESIZE_MARGIN - geometry.width);
-      var maxTop = Math.max(RESIZE_MARGIN, v.h - RESIZE_MARGIN - geometry.height);
-      geometry.moveLeft = Math.max(RESIZE_MARGIN, Math.min(geometry.left + dx, maxLeft));
-      geometry.moveTop = Math.max(RESIZE_MARGIN, Math.min(geometry.top + dy, maxTop));
-      el.panel.style.transform = 'translate(' + (geometry.moveLeft - geometry.left) + 'px,' + (geometry.moveTop - geometry.top) + 'px)';
-      return;
-    }
-    var minW = minPanelWidth();
-    var minH = minPanelHeight();
-    var maxW = maxPanelWidth();
-    var maxH = maxPanelHeight();
-    var left = geometry.left;
-    var top = geometry.top;
-    var width = geometry.width;
-    var height = geometry.height;
-    if (geometry.dir.indexOf('w') !== -1) {
-      left = Math.max(RESIZE_MARGIN, Math.min(geometry.left + dx, geometry.left + geometry.width - minW));
-      width = geometry.left + geometry.width - left;
-    } else if (geometry.dir.indexOf('e') !== -1) {
-      width = Math.max(minW, Math.min(geometry.width + dx, maxW));
-      if (geometry.left + width > v.w - RESIZE_MARGIN) {
-        left = Math.max(RESIZE_MARGIN, v.w - RESIZE_MARGIN - width);
-      }
-    }
-    if (geometry.dir.indexOf('n') !== -1) {
-      top = Math.max(RESIZE_MARGIN, Math.min(geometry.top + dy, geometry.top + geometry.height - minH));
-      height = geometry.top + geometry.height - top;
-    } else if (geometry.dir.indexOf('s') !== -1) {
-      height = Math.max(minH, Math.min(geometry.height + dy, maxH));
-      if (geometry.top + height > v.h - RESIZE_MARGIN) {
-        top = Math.max(RESIZE_MARGIN, v.h - RESIZE_MARGIN - height);
-      }
-    }
-    width = Math.max(minW, Math.min(width, maxW));
-    height = Math.max(minH, Math.min(height, maxH));
-    left = Math.max(RESIZE_MARGIN, Math.min(left, v.w - RESIZE_MARGIN - width));
-    top = Math.max(RESIZE_MARGIN, Math.min(top, v.h - RESIZE_MARGIN - height));
-    applyGeometry({ left: left, top: top, width: width, height: height });
-  }
-
-  function onGeometryEnd(event) {
-    if (!geometry) return;
-    if (event.pointerId != null && event.pointerId !== geometry.pointerId) return;
-    var g = geometry;
-    geometry = null;
-    window.removeEventListener('pointermove', onGeometryMove, true);
-    window.removeEventListener('pointerup', onGeometryEnd, true);
-    window.removeEventListener('pointercancel', onGeometryEnd, true);
-    window.removeEventListener('lostpointercapture', onGeometryEnd, true);
-    if (g.captureTarget && g.captureTarget.releasePointerCapture && g.pointerId != null) {
-      try { g.captureTarget.releasePointerCapture(g.pointerId); } catch (err) { /* ignore */ }
-    }
-    el.panel.classList.remove('agent-moving');
-    el.panel.classList.remove('agent-resizing');
-    el.panel.style.removeProperty('--agent-resize-cursor');
-    if (g.mode === 'move') {
-      el.panel.style.transform = '';
-      applyGeometry({ left: g.moveLeft, top: g.moveTop, width: g.width, height: g.height });
-    }
-    clampPanel();
-    saveGeometry();
-  }
-
-  function startMove(event) {
-    if (docked) return;
-    if (event.button !== undefined && event.button !== 0) return;
-    var target = event.target;
-    if (target && target.closest && target.closest('button, input, textarea, select, a')) return;
-    event.preventDefault();
-    beginGeometry(event, 'move', '', event.currentTarget);
-  }
-
-  function startResize(event) {
-    if (docked) return;
-    if (event.button !== undefined && event.button !== 0) return;
-    event.preventDefault();
-    var dir = (event.currentTarget && event.currentTarget.dataset.dir) || 'sw';
-    beginGeometry(event, 'resize', dir, event.currentTarget);
-  }
-
-  function clampPanel() {
-    if (!el.panel || el.panel.classList.contains('hidden')) return;
-    if (docked || geometry) return;
-    applyGeometry(clampGeometry(panelBox()));
-  }
-
-  function watchViewport() {
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', clampPanel);
-      window.visualViewport.addEventListener('scroll', clampPanel);
-    }
-    if (window.ResizeObserver) {
-      try {
-        var observer = new ResizeObserver(function () {
-          if (state.open) clampPanel();
-        });
-        observer.observe(document.documentElement);
-      } catch (err) { /* ignore */ }
-    }
-    var dprQuery = null;
-    function onDprChange() {
-      clampPanel();
-      bindDpr();
-    }
-    function bindDpr() {
-      try {
-        if (dprQuery) {
-          if (dprQuery.removeEventListener) dprQuery.removeEventListener('change', onDprChange);
-          else if (dprQuery.removeListener) dprQuery.removeListener(onDprChange);
-        }
-        dprQuery = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
-        if (dprQuery.addEventListener) dprQuery.addEventListener('change', onDprChange);
-        else if (dprQuery.addListener) dprQuery.addListener(onDprChange);
-      } catch (err) { /* ignore */ }
-    }
-    bindDpr();
-  }
-
-  function applySavedSize() {
-    if (docked) return;
-    try {
-      var raw = localStorage.getItem('digwriter.agent.size');
-      if (!raw) return;
-      var size = JSON.parse(raw);
-      if (size && size.w >= RESIZE_MIN_W) el.panel.style.width = size.w + 'px';
-      if (size && size.h >= RESIZE_MIN_H) el.panel.style.height = size.h + 'px';
-      if (size && typeof size.left === 'number' && typeof size.top === 'number') {
-        el.panel.style.left = Math.max(RESIZE_MARGIN, size.left) + 'px';
-        el.panel.style.top = Math.max(RESIZE_MARGIN, size.top) + 'px';
-        el.panel.style.right = 'auto';
-        el.panel.style.bottom = 'auto';
-        el.panel.style.maxWidth = 'none';
-      }
-      clampPanel();
-    } catch (err) { /* ignore */ }
   }
 
   function resetConversation(id,title) {
@@ -2814,39 +2490,22 @@
   function init() {
     build();
     listenEvents();
-    if(window.IntersectionObserver) {
-      var observer=new IntersectionObserver(function(events){
-        if (events.some(function(e){return e.isIntersecting;})) {
-          observer.disconnect();
-          if (!state.loaded) loadConfig();
-        }
-      });
-      observer.observe(el.panel);
+    function onShown(event) {
+      if (event.detail?.id !== 'agent') return;
+      if (!state.loaded) loadConfig();
+      document.removeEventListener('sf:dock-panel-shown', onShown);
     }
+    document.addEventListener('sf:dock-panel-shown', onShown);
     window.SF.agent = {
       open: open,
       close: close,
-      activate: activate,
-      deactivate: deactivate,
+      activate: open,
+      deactivate: close,
       newSession: newSession,
       resetWorkspace: resetWorkspace,
       parseCitations: parseCitations,
       renderCitations: renderCitations
     };
-    var restoreTries = 0;
-    function restoreRightView() {
-      try {
-        if (localStorage.getItem('sf-desk-rb-view') !== 'agent') return;
-        if (localStorage.getItem('sf-desk-rb-hidden') === '1') return;
-        if (window.SF.appActions && SF.appActions.setRightView &&
-            SF.appActions.setRightWidth) {
-          SF.appActions.setRightView('agent');
-          return;
-        }
-      } catch (err) { /* ignore */ }
-      if (restoreTries++ < 100) setTimeout(restoreRightView, 50);
-    }
-    restoreRightView();
   }
 
   if (document.readyState === 'loading') {

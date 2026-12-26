@@ -62,7 +62,7 @@ test('font-size.js：新增键 + CSS 变量 + 字体族白名单', function () {
 });
 
 test('app.css：界面字体变量落到菜单栏/面板标题/整体界面', function () {
-  assert.ok(/#tabbar,#sidebar,#rightbar,\.menubar/.test(CSS), '缺少界面字体作用域');
+  assert.ok(/#tabbar,\.menubar/.test(CSS), '缺少界面字体作用域');
   assert.ok(/\.mb-btn,\.mb-pop \.mb-item\{font-size:var\(--ui-menubar-font-size/.test(CSS), '菜单栏字号未接线');
   assert.ok(/\.dv-tab \.dv-default-tab-content\{font-size:var\(--panel-title-font-size/.test(CSS), '面板标题字号未接线');
   assert.ok(/#statusbar\{font-size:var\(--ui-font-size/.test(CSS), '整体界面字号未接线');

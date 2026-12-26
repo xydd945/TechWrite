@@ -62,26 +62,22 @@ html:not([data-theme^="workbench-"]) article:is(#doc,#preview) {
 .tree-row.active .file-glyph {color:var(--accent)}
 .tree-row .tree-name {font-family:var(--interface)}
 .tree-row .tree-ext {font-family:var(--font-mono);font-size:10px;line-height:1.4;padding:1px 4px;border-radius:4px}
-[data-theme^="workbench-"] :is(.btn.primary,.rb-btn.primary,.agent-send,.btn-confirm,#rightbar .view-switch button.active) {
+[data-theme^="workbench-"] :is(.btn.primary,.agent-send,.btn-confirm) {
   color:var(--on-accent);
 }
-[data-theme^="workbench-"] :is(.btn.primary,.rb-btn.primary):hover {
+[data-theme^="workbench-"] .btn.primary:hover {
   background:color-mix(in srgb,var(--accent) 92%,var(--ink));
   color:var(--on-accent);
 }
 :where(button,a,input,textarea,select,[tabindex]):focus-visible {
   outline:2px solid var(--accent-link); outline-offset:2px;
 }
-:where(.dv-tab,.tab,.tree-row,.btn,.rb-btn,.menu-btn,.tab-close,.wc-btn,.ctx-item,.dv-default-tab-action) {
+:where(.dv-tab,.tab,.tree-row,.btn,.menu-btn,.tab-close,.wc-btn,.ctx-item,.dv-default-tab-action) {
   transition:color var(--motion-fast) ease, background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease;
 }
-/* The document gets the final width once. Only slide panel content at compositor level. */
-body:not(.dock-mode) :is(#sidebar,#rightbar) {
-  transition:transform var(--motion-panel) var(--motion-curve);
-}
 #main,#workspace,#viewer-pane,#editor-scrollbar {transition-property:opacity}
-body:is(.sash-dragging,.sb-resizing,.rb-resizing) :is(#sidebar,#rightbar,#editor-scrollbar,.dock-pane,.dv-groupview) {
+body.sash-dragging :is(#editor-scrollbar,.dock-pane,.dv-groupview) {
   transition:none!important;
 }
 @keyframes dw-dialog-enter {
@@ -397,14 +393,21 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 #file-tree:focus-visible .tree-cursor {outline:1.5px solid var(--accent);outline-offset:-1.5px}
 @media (forced-colors:active) {#file-tree:focus-visible .tree-cursor {outline:2px solid Highlight}}
 
-/* Commands remain available when the docked panels are parked. */
-#classic-actions {padding:12px 8px;overflow-y:auto}
-#classic-actions h3 {margin:17px 9px 4px;color:var(--ink-soft);font-size:.9em;font-weight:600}
-#classic-actions button {
-  display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;
-  padding:7px 9px;min-height:31px;text-align:left;font:inherit;
-  background:transparent;color:var(--ink);border:0;border-radius:5px;cursor:pointer
+/* 面板控件继承主题和界面缩放。 */
+.mb-panel-count {float:right;margin-left:18px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+#dock-retry, .terminal-empty:not([hidden]) {
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:7px;color:var(--ink-soft);font-size:var(--panel-font-size,13px);padding:10px;
 }
-#classic-actions kbd {font:inherit;font-size:.85em;color:var(--ink-soft)}
-#classic-actions button:hover, #classic-actions button:first-child {color:var(--accent);background:var(--accent-bg)}
-#classic-actions button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#dock-retry {
+  position:fixed;inset:var(--chrome-h) 0 0;background:var(--bg);z-index:80;
+}
+.terminal-empty {height:100%;box-sizing:border-box;overflow:auto;align-content:center}
+.terminal-empty>span {margin-right:4px;font-size:.92em}
+#dock-retry button,.terminal-empty button {
+  background:var(--paper-2);color:var(--ink);font:inherit;line-height:1.3;
+  padding:5px 10px;border:1px solid var(--line);border-radius:5px;cursor:pointer;
+}
+#dock-retry button:hover,.terminal-empty button:hover {
+  color:var(--accent-link);background:var(--accent-bg);border-color:var(--accent)
+}

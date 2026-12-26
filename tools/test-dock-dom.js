@@ -2,7 +2,8 @@
 /* 停靠布局 + 启动接线的 DOM 集成回归（jsdom 加载真实 ui/，假 Tauri 后端）。
  *
  * 历史动机（保留，防止回归）：
- *   - `applyViews()` 若用 `$('.activity[data-view]').forEach` 会在启动时抛 TypeError 并中断后续初始化；
+
+ *   - 面板统一接管所有视图，兼容旧活动项和工作区快照。
  *   - dock 退出时若不记录原始父节点，被搬进 dock 的口令面板无法还原，退出后侧栏面板全部消失。
  *
  * 1.27 重构后的覆盖（对应 docs/reports/2026-12-07-停靠布局重构需求规格.md E.1/F-20）：
@@ -134,6 +135,10 @@ function boot(options) {
       };
       try {
         window.localStorage.setItem('sf-desk-dock-enabled', opts.dock ? '1' : '0');
+        if (opts.legacy) {
+          window.localStorage.setItem('sf-desk-side-view','outline');
+          window.localStorage.setItem('sf-desk-rb-view','hdl');
+        }
         if (opts.dock) {
           if (typeof opts.seedLayout === 'string') window.localStorage.setItem(LAYOUT_KEY, opts.seedLayout);
           else window.localStorage.removeItem(LAYOUT_KEY);
@@ -185,7 +190,7 @@ function rapidLayoutChanges(w, count) {
 async function main() {
   /* ---------- 1) 非停靠：启动接线 + 打开文件夹 + 打开文档 ---------- */
   console.log('\n== 启动接线与打开文件夹（非停靠）==');
-  const plain = boot({ dock: false, initialRoot: 'C:/fake/initial' });
+  const plain = boot({ dock: false, legacy:true, initialRoot: 'C:/fake/initial' });
   await ready(plain, 600);
   await test('启动无未捕获异常（forEach/classList 类）', function () {
     const bad = plain.errors.filter((msg) => /is not a function|classList of null|reading 'classList'/.test(msg));
@@ -235,7 +240,12 @@ async function main() {
     const w = plain.window;
     assert.ok(w.document.getElementById('dock-root'), '未强制停靠：#dock-root 缺失');
     assert.ok(w.document.body.classList.contains('dock-mode'), 'body 缺 dock-mode');
-    assert.strictEqual(w.document.getElementById('dock-exit'), null, '不应再有退出停靠布局按钮');
+    assert.strictEqual(w.document.getElementById('dock-exit'), null);
+    assert.strictEqual(w.localStorage.getItem('sf-desk-dock-enabled'), '0');
+    assert(w.SF.dock.isPanelVisible('outline'));
+    assert(w.SF.dock.isPanelVisible('hdl'));
+    assert(!w.SF.dock.isPanelVisible('files'));
+    assert(w.SF.dock.isPanelOpen('files'));
   });
   plain.window.close();
 
@@ -681,72 +691,65 @@ async function main() {
   });
 
   /* ---------- 3) 退出停靠：完整还原 ---------- */
-  console.log('\n== 退出停靠布局（还原）==');
-  await test('退出后残留 0：无 #dock-root/#dock-hold/.dv-*，body 无 dock-mode', function () {
-    const t0 = Date.now();
-    const ok = dw.SF.dock.disable();
-    const cost = Date.now() - t0;
-    assert.strictEqual(ok, true, 'disable 返回 false');
-    assert.ok(!dw.SF.dock.isActive(), '停靠布局未关闭');
-    assert.ok(cost <= 400, '退出耗时过长：' + cost + 'ms');
-    assert.ok(!dw.document.getElementById('dock-root'), 'dock-root 未移除');
-    assert.ok(!dw.document.getElementById('dock-hold'), 'dock-hold 未移除');
-    assert.ok(!dw.document.getElementById('dock-exit'), '退出按钮未移除');
-    assert.strictEqual(dw.document.querySelectorAll('[class*="dv-"]').length, 0, '仍残留 .dv-* 节点');
-    assert.ok(!dw.document.body.classList.contains('dock-mode'), 'body 仍带 dock-mode');
-    assert.ok(!dw.document.body.classList.contains('dock-dragging'), 'body 仍带 dock-dragging');
-    assert.strictEqual(dw.localStorage.getItem('sf-desk-dock-enabled'), '0', 'enabled 标记不是 0');
-    assert.ok((dw.localStorage.getItem(LAYOUT_KEY) || '').length > 100, '退出时丢掉了布局 JSON');
+  console.log('\n== 仅面板布局 ==');
+  await test('旧入口彻底移除，旧快捷键不再切换布局或修改视图', function () {
+    const dock = dw.SF.dock;
+    assert.strictEqual(dock.disable, undefined);
+    assert.strictEqual(dock.toggle, undefined);
+    assert.strictEqual(dw.document.querySelector('#sidebar,#rightbar,#activitybar,#classic-actions,#rb-panel-host,#side-body,#sb-toggle,#rb-toggle,#dock-toggle,#sb-resize,#rb-resize'), null);
+    const before = dw.document.getElementById('dock-root');
+    dw.document.dispatchEvent(new dw.KeyboardEvent('keydown', {key:'0',ctrlKey:true,altKey:true,bubbles:true}));
+    assert.strictEqual(dw.document.getElementById('dock-root'), before);
+    assert.strictEqual(dw.document.querySelectorAll('#dock-root').length, 1);
+    assert.strictEqual(dw.document.querySelectorAll('#dock-hold').length, 1);
+    assert.ok(dock.isActive());
+    assert.strictEqual(dock.revealPanel('__proto__'), false);
+    assert.strictEqual(dock.revealPanel('constructor'), false);
   });
 
-  await test('被搬走的面板节点回到原始父节点与顺序（16 个）', function () {
-    const parents = panelParents(dw);
-    const expected = {
-      'files-panel': 'side-body',
-      'outline-panel': 'panel-pool',
-      'figures-panel': 'panel-pool',
-      'annot-panel': 'panel-pool',
-      'terms-panel': 'panel-pool',
-      'registers-panel': 'panel-pool',
-      'annex-panel': 'panel-pool',
-      'kb-panel': 'panel-pool',
-      'refs-panel': 'panel-pool',
-      'git-panel': 'panel-pool',
-      'remote-panel': 'panel-pool',
-      'agent-panel': 'panel-pool',
-      'calc-modal': 'BODY',
-      'terminal-panel': 'BODY',
-      workspace: 'main'
-    };
-    const bad = Object.keys(expected).filter((id) => parents[id] !== expected[id]);
-    assert.deepStrictEqual(bad, [], '面板父节点不符：' + bad.map((id) => id + '=' + parents[id]).join(', '));
-    const main = dw.document.getElementById('main');
-    const order = ['workspace', 'viewer-pane', 'circuit-pane', 'drawio-pane'].map((id) => {
-      const node = dw.document.getElementById(id);
-      return node ? Array.prototype.indexOf.call(main.children, node) : -1;
-    });
-    assert.ok(order.every((i) => i >= 0), '编辑器相关节点不在 #main 内：' + order.join(','));
-    assert.strictEqual(JSON.stringify(order.slice().sort((a, b) => a - b)), JSON.stringify(order), '#main 内节点顺序被打乱：' + order.join(','));
-    panelIds().forEach((id) => {
-      const node = dw.document.getElementById(id);
-      assert.ok(node && node.isConnected, id + ' 退出后仍脱离文档');
-      assert.ok(!node.closest('.dock-host'), id + ' 仍在 dock 宿主里');
-    });
-    assert.ok(dw.document.getElementById('remote-list'), '远程面板内容丢失');
+  await test('关闭后重新定位复用原节点，编辑区连同标签、PDF 和画布一起移动', async function () {
+    const d = dw.document, dock = dw.SF.dock;
+    const before = panelIds().map(id=>d.getElementById(id));
+    for (const [id,node] of [['editor','workspace'],['remote','remote-panel'],['agent','agent-panel'],['terminal','terminal-panel']]) {
+      const el=d.getElementById(node);
+      assert(dock.closePanel(id),id);
+      assert(!dock.isPanelOpen(id));
+      assert(!dock.isPanelVisible(id));
+      assert(el.isConnected && el.closest('#dock-hold'),id);
+      assert(dock.revealPanel(id),id);
+      assert(dock.isPanelOpen(id));
+      assert(dock.isPanelVisible(id),id);
+      assert(el.closest('.dock-host-'+id));
+      assert.strictEqual(d.getElementById(node),el);
+    }
+    const group = d.querySelector('.dock-host-editor .dock-pane-body');
+    for (const id of ['editor-tabstrip','workspace','viewer-pane','drawio-pane','circuit-pane']) {
+      assert.strictEqual(d.getElementById(id).parentNode,group,id);
+    }
+    assert.strictEqual(group.firstElementChild.id,'editor-tabstrip');
+    panelIds().forEach((id,i)=>assert.strictEqual(d.getElementById(id),before[i],id));
+    assert.strictEqual(d.querySelectorAll('.dock-host').length,17);
+    assert.ok(d.getElementById('remote-list'));
   });
 
-  await test('可以从停靠模式再次回到停靠模式，并恢复上次布局（P7）', async function () {
-    const before = JSON.parse(dw.localStorage.getItem(LAYOUT_KEY));
-    const ok = dw.SF.dock.toggle(true);
-    assert.strictEqual(ok, true, '再次开启失败');
-    assert.ok(dw.SF.dock.isActive(), '再次开启后未激活');
-    await sleep(500);
-    const snap = dw.SF.dock.getLayoutSnapshot();
-    assert.strictEqual(snap.panelCount, 17, '再次开启面板数不是 17：' + snap.panelCount);
-    assert.strictEqual(snap.groups.length, before.grid.grid ? before.grid.grid.root.type === 'branch' ? snap.groups.length : snap.groups.length : 6, '组数异常');
-    assert.ok(snap.groups.length >= 4 && snap.groups.length <= 6, '再次开启组数异常：' + snap.groups.length);
-    dw.SF.dock.disable();
-    await sleep(80);
+  await test('只剩一个面板也能恢复，工作区快照优先于旧活动项', async function () {
+    const dock=dw.SF.dock;
+    for (const panel of dock.panelList()) if (panel.id!=='editor') dock.closePanel(panel.id);
+    assert.strictEqual(dock.getLayoutSnapshot().panelCount,1);
+    dw.dispatchEvent(new dw.Event('beforeunload'));
+    const seedLayout=dw.localStorage.getItem(LAYOUT_KEY);
+    assert.strictEqual(JSON.parse(seedLayout).hidden.length,16);
+    const restore=boot({dock:true,legacy:true,seedLayout});
+    try {
+      const one=await ready(restore);
+      assert.strictEqual(one.SF.dock.getLayoutSnapshot().panelCount,1);
+      assert(one.SF.dock.isPanelVisible('editor'));
+      assert(!one.SF.dock.isPanelOpen('hdl'));
+      assert(one.SF.dock.revealPanel('hdl'));
+      assert(one.SF.dock.isPanelVisible('hdl'));
+      assert.strictEqual(one.SF.dock.getLayoutSnapshot().panelCount,2);
+    } finally { restore.window.close(); }
+    dock.resetLayout({silent:true});
   });
   dw.close();
 

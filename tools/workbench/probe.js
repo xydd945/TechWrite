@@ -1167,6 +1167,26 @@
     $('.ge-notice button').click();
     for(let i=0;i<40 && !await graph.flush();i++) await sleep(50);
     check(await graph.flush(),'explicit recovery copy');
+    if (SF.dock.revealPanel) {
+      SF.dock.revealPanel('git'); await paint();
+      await SF.bench.setView('source');
+      await open('System.md');
+      await SF.bench.setView('source');
+      await paint();
+      check(!SF.dock.isPanelVisible('kb'),'graph hidden during source load');
+      SF.dock.revealPanel('kb');await paint();
+      await wait(()=>state()?.projection?.size>=2086,'rebuild after hidden load',5000);
+      const before=state().projection.size;
+      SF.dock.revealPanel('git'); await paint();
+      const area=$('#source');
+      area.setRangeText('\n\n## SIDE_HIDDEN_CHECK\n\n',area.value.length,area.value.length,'end');
+      area.dispatchEvent(new Event('input',{bubbles:true}));
+      await sleep(760);
+      check(state().projection.size===before,'no hidden graph rebuild');
+      SF.dock.revealPanel('kb');
+      await wait(()=>state().projection.size>before,'refresh deferred graph',5000);
+      check(state().projection.size>before,'hidden edit applied on reveal');
+    }
   }
   async function graphDamaged() {
     SF.dock.openPanel('kb');
@@ -1302,6 +1322,8 @@
       const left=a.el.getBoundingClientRect(),right=b.el.getBoundingClientRect();
       check(left.width>60 && right.width>60 && (left.right<right.left || left.bottom<right.top),'separated');
       b.term.input('node Lab.cjs\r');await wait(()=>tail(b,'ATLAS-PTY-READY'),'fixture b');
+      if (SF.dock.revealPanel) check([a,b].every(e=>e.term.options.windowsPty.backend==='conpty' &&
+        e.term.options.windowsPty.buildNumber>0),'native ConPTY resize settings');
       const w=a.el.clientWidth,h=a.el.clientHeight;
       $('#term-divider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
       await sleep(150);
@@ -1315,6 +1337,32 @@
       for (const c of 'P4187\r') b.term.input(c);
       await wait(()=>tail(a,'OK-P73548')&&tail(b,'OK-P4187'),'ordered on both');
       check(!tail(a,'OK-P4187') && !tail(b,'OK-P73548'),'isolated');
+      if (SF.dock.revealPanel) {
+        history(a,'OK-P73548');
+        const toggle=()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'~',code:'Backquote',
+          ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
+        const original=$('#terminal-panel'),uids=t.splitPanes().join(',');
+        const same=()=>t.count()===2 && !a.disposed && !b.disposed && original===$('#terminal-panel') &&
+          t.splitPanes().join(',')===uids && t.activeTerm()===a;
+        toggle();await paint();
+        check(same() && !SF.dock.isPanelOpen('terminal') && original.closest('#dock-hold'),'hide keeps both live shells');
+        a.term.input('P3114\r');
+        b.term.input('P4194\r');
+        await wait(()=>tail(a,'OK-P3114')&&tail(b,'OK-P4194'),'background output');
+        history(a,'OK-P73548');
+        toggle();await paint();await sleep(200);
+        history(a,'OK-P73548');
+        check(same() && SF.dock.isPanelVisible('terminal') && a.el.clientWidth>0 && b.el.clientWidth>0,'reveal keeps both split panes');
+        const ratio=()=>a.el.offsetWidth/(a.el.offsetWidth+b.el.offsetWidth);
+        const widthRatio=ratio();
+        for (const floating of [true,false]) {
+          $('#terminal-detach').click(); await paint();await sleep(250);
+          history(a,'OK-P73548');
+          const floated=SF.dock.getLayoutSnapshot().floats.some(x=>x.id==='terminal');
+          check(floated===floating && same() && Math.abs(widthRatio-ratio())<0.03 && tail(a,'OK-P3114') && tail(b,'OK-P4194'),
+            (floating?'float':'redock')+' retained session, output and divider');
+        }
+      }
       const c=await t.openLocal('cmd');
       check(t.splitPanes()[0]===c.uid && t.splitPanes()[1]===b.uid,'replace focused pane');
       $('.tt-close[data-close="'+c.uid+'"]').click();
@@ -1323,7 +1371,16 @@
       $('.terminal-tab[data-uid="'+a.uid+'"]').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));
       await paint();
       check(t.splitPanes()[0]===b.uid && t.splitPanes()[1]===a.uid,'shift selects second');
-      check(tail(a,'OK-P73548'),'scrollback retained');
+      // Query the full xterm history. A taller floating pane can put old
+      // lines outside the last 30 rows even with very little shell output.
+      function history(entry,needle) {
+        const buf=entry.term.buffer.active;
+        const lines=Array.from({length:buf.length},(_,i)=>buf.getLine(i)?.translateToString(true)||'');
+        (out.history||=[]).push({len:buf.length,at:lines.findIndex(line=>line.includes(needle)),rows:entry.term.rows,cols:entry.term.cols,
+          echoes:lines.filter(line=>line.includes('OK-')).length});
+        return lines.some(line=>line.includes(needle));
+      }
+      check(history(a,'OK-P73548'),'scrollback retained');
       const baseline=a.bytes;
       a.term.input('BURST\r');
       await wait(()=>a.bytes>baseline+30000,'burst started');
@@ -2652,6 +2709,17 @@
     check(live.getCell('label')?.value==='Receiver','native page switch');
     await draw.flush();
     check(await api.readTextFile(diagram)===xml,'no write on page navigation');
+    if(SF.dock.revealPanel){
+      set('Pending Route');
+      SF.dock.applyPreset('coding');await paint();
+      const dock=SF.dock;
+      dock.togglePanelFloat('editor'); await paint();
+      dock.togglePanelFloat('editor'); await paint();
+      dock.closePanel('editor'); await paint();
+      dock.revealPanel('editor'); await paint();
+      check(frame.contentWindow.__sfUi===ui && live.getCell('label')?.value==='Pending Route',
+        'same native diagram and current page after move');
+    }
     set('Route 01');
     const write=api.writeDoc;let release,start;
     const gate=new Promise(r=>release=r),pending=new Promise(r=>start=r);
@@ -2731,6 +2799,13 @@
       check(sim.exportCircuit().includes(String(r)),'editor '+r);
     }
     await adjust(17000);
+    if(SF.dock.revealPanel){
+      SF.dock.applyPreset('proof');await paint();
+      SF.dock.closePanel('editor');await paint();
+      SF.dock.revealPanel('editor');await paint();
+      check(frame.contentWindow.CircuitJS1===sim && sim.exportCircuit().includes('17000'),
+        'same simulator and resistance after preset, close and reopen');
+    }
     const save=api.writeDoc;
     api.writeDoc=async()=>{throw Error('test: readonly');};
     await bench.closeTab(path);
@@ -3342,33 +3417,30 @@
       const r=doc.getBoundingClientRect();
       const visible=r.width>0&&r.height>0&&r.top<innerHeight&&r.left<innerWidth;
       const saved=doc===$('#doc')&&doc.textContent===html&&b.current.path===active;
-      flow.push({label,preset:state?.preset||'classic',panels:state?.panelCount,hidden:state?.hidden,
+      flow.push({label,preset:state?.preset||'unknown',panels:state?.panelCount,hidden:state?.hidden,
         active:state?.groups.map(g=>g.active),visible,saved,w:Math.round(r.width),h:Math.round(r.height)});
       if(!visible||!saved||zoom!==scale()) throw Error('lost editor state visiting '+label);
     }
-    const toggle=()=>shortcut('0',{altKey:true});
-    const menu=id=>{
-      const group=id==='toggle-dock'?'布局':'视图';
+    const assert=(ok,msg)=>{if(!ok)throw Error(msg);(out.passed||=[]).push(msg);};
+    const menu=(id,group='视图')=>{
       $$('#menubar .mb-btn').find(el=>el.textContent.includes(group)).click();
       const el=$('.mb-pop.open [data-item="'+id+'"]');
       if(!el||el.disabled) throw Error('missing '+id);
       el.click();
     };
-    if(!dock.closePanel('hdl')) throw Error('close panel before switch');
-    toggle();
-    await capture('classic');
-    check('shortcut-closes');
-    if(dock.isActive()) throw Error('shortcut ignored');
-    const aliases=$$('#classic-actions [data-command]');
-    const commands=new Set(SF.cmdPalette.list().map(c=>c.id));
-    const invalid=aliases.filter(btn=>!(btn.offsetWidth>0)||!commands.has(btn.dataset.command));
-    if(!aliases.length||invalid.length)throw Error('missing or stale classic command ('+aliases.length+') '+invalid.map(btn=>btn.dataset.command+':'+btn.offsetWidth).join(', '));
-    toggle();
+    const root=$('#dock-root');
+    assert(!$('#sidebar,#rightbar,#activitybar,#classic-actions,#sb-resize,#rb-resize,#dock-toggle,#sb-toggle'),'no legacy shell');
+    assert(!SF.cmdPalette.list().some(item=>/toggle-dock|rightbar/.test(item.id)), 'no obsolete commands');
+    assert(dock.closePanel('hdl'),'close one panel');
+    shortcut('0',{altKey:true});
     await paint();
-    check('shortcut-restores');
-    if(!dock.isActive()||dock.isPanelOpen('hdl')) throw Error('lost newly hidden panel');
-    menu('toggle-dock');
-    if(dock.isActive()) throw Error('menu ignored');
+    assert(dock.isActive()&&root===$('#dock-root')&&!dock.isPanelOpen('hdl'),'retired shortcut keeps panel tree and saved state');
+    check('shortcut-ignored');
+    menu('reveal-hdl','布局');
+    await paint();
+    assert(dock.isPanelVisible('hdl')&&!dock.isPanelVisible('agent')&&dock.isPanelOpen('agent'),'hidden and inactive panel distinction');
+    check('reveal');
+    assert(SF.cmdPalette.run('布局.转到面板.reveal-hdl')&&dock.isPanelVisible('hdl'),'reveal never closes a tab');
     for(const [i,{id}] of dock.presetList().entries()) {
       await time('preset.'+id,async()=>{
         if(i%2) SF.cmdPalette.run('视图.预设.preset-'+id);
@@ -3377,18 +3449,65 @@
       });
       check(id);
       const s=dock.getLayoutSnapshot();
+      const {observedHeaders}=s.stats;
+      flow.at(-1).observedHeaders=observedHeaders;
+      assert(Number.isInteger(observedHeaders) && observedHeaders>=5 && observedHeaders<=s.groups.length,
+        'live tab strip observers '+id+' '+observedHeaders+'/'+s.groups.length);
       if(s.preset!==id||s.panelCount!==17) throw Error('preset not applied '+id);
       if(id==='rtl'||id==='verif') await capture(id);
     }
     menu('preset-writing');
     await paint();
     check('return');
-    toggle();
+    const before=$('#agent-panel');
+    SF.agent.close();
+    SF.agent.open();
     await paint();
-    $('#classic-actions [data-command="布局.toggle-dock"]').click();
+    assert(before===$('#agent-panel') && dock.isPanelVisible('agent'),'AI panel reopened with original node');
+    check('AI');
+    assert(dock.closePanel('editor')&&$('#dock-hold').contains(doc),'park closed editor');
+    await b.openFile(active);
     await paint();
-    if(!dock.isActive())throw Error('classic button did not re-enable docking');
-    check('quick-actions');
+    assert(dock.isPanelVisible('editor')&&doc.closest('.dock-host-editor'),'file click reveals same editor');
+    check('same-file');
+    assert(dock.closePanel('editor'),'close editor again');
+    await open('Excerpt.md'); await paint();
+    assert(dock.isPanelVisible('editor')&&doc.closest('.dock-host-editor'),'new file reveals editor');
+    await open('Atlas.md');await paint();
+    check('other-file');
+    const terminal=$('#terminal-panel');
+    assert(!$('#terminal-empty').hidden,'terminal actions visible');
+    $('#terminal-empty [data-launch=remote]').click();
+    await paint();
+    assert(dock.isPanelVisible('remote'),'transfer focus to SSH panel');
+    menu('reveal-terminal','布局');
+    await paint();
+    $('#terminal-detach').click();
+    await sleep(280);
+    const floatRecord=()=>dock.getLayoutSnapshot().floats.find(f=>f.id==='terminal');
+    const content=terminal.getBoundingClientRect();
+    const frame=$('.dv-resize-container')?.getBoundingClientRect();
+    out.floatProbe={float:floatRecord(),frame:frame?.toJSON(),content:content.toJSON(),ancestor:!!terminal.closest('.dv-resize-container')};
+    await capture('terminal-floating');
+    assert(floatRecord() && terminal===$('#terminal-panel') && !!terminal.closest('.dock-host-terminal') &&
+      content.height>0 && frame?.width>0 && content.left>=frame.left-3 && content.top>=frame.top-3 &&
+      content.bottom<=frame.bottom+3 && content.right<=frame.right+3,'terminal floats using dock host');
+    SF.dock.revealPanel('terminal');
+    assert(floatRecord(),'reveal preserves float');
+    $('#terminal-detach').click();
+    await sleep(280);
+    assert(!floatRecord()&&terminal.closest('.dock-host-terminal')&&terminal===$('#terminal-panel'),'redock original terminal');
+    check('terminal');
+    await capture('panels');
+    SF.calc.open();
+    const field=$('#fpga-expr');
+    assert(dock.isPanelVisible('calc') && field.closest('.dock-host-calc'),'open calculator in panel');
+    field.value='0x39 + 0xA';
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    SF.calc.close();
+    assert(!dock.isPanelOpen('calc') && field.closest('#dock-hold'),'park calculator');
+    SF.calc.open();await paint();
+    assert(dock.isPanelVisible('calc')&&field===$('#fpga-expr')&&field.value==='0x39 + 0xA','retain calculator input');
     shortcut('0');
     if(scale()===zoom) throw Error('normal zoom reset did not work');
   }
@@ -3425,6 +3544,170 @@
       const missing=report.groups.find(g=>g.key==='refs').items;
       if(missing.length!==6000||missing[5999].line!==6001) throw Error('lost source locations');
     }
+  }
+  async function compactUi() {
+    const dock=SF.dock, snapshots=out.sizes=[];
+    const check=(ok,msg)=>{if(!ok)throw Error(msg);(out.passed||=[]).push(msg);};
+    const layout=async(id,mode)=>{
+      const value={id,mode,viewport:[innerWidth,innerHeight],panels:{}};
+      snapshots.push(value);
+      const valid=(r)=>r && r.width>0 && r.height>0 && r.left>=-2 && r.top>=-2 && r.right<=innerWidth+2 && r.bottom<=innerHeight+2;
+      const problems=[];
+      for(const item of dock.panelList()) {
+        const name=item.id;
+        if(mode==='all') {
+          check(dock.revealPanel(name),'open '+name);
+          await paint();
+          await sleep(60);
+        } else if(!dock.isPanelVisible(name)) continue;
+        const el=$('.dock-host-'+name);
+        const r=el?.getBoundingClientRect();
+        value.panels[name]=r&&[r.left,r.top,r.width,r.height].map(n=>Math.round(n));
+        if(!dock.isPanelVisible(name)||!valid(r)) problems.push(name);
+      }
+      await capture('small-'+id+'-'+mode);
+      if(dock.isPanelVisible('agent')) {
+        const a=$('#agent-panel').getBoundingClientRect();
+        value.assistant={};
+        for (const sel of ['#agent-settings-open','#agent-log','#agent-input','#ai-add','#ai-inspect','#ai-history','#agent-reasoning','#agent-send']) {
+          const r=$(sel)?.getBoundingClientRect();
+          value.assistant[sel]=r && [r.left-a.left,r.top-a.top,r.width,r.height].map(n=>Math.round(n));
+          if(!valid(r)||r.right>a.right+1||r.bottom>a.bottom+1||r.left<a.left-1||r.top<a.top-1||
+             (sel==='#agent-log' && r.height<52))problems.push(sel);
+        }
+        const segs=$$('.agent-stat-seg').filter(s=>s.clientWidth>0);
+        if(segs.some((s,i)=>i && segs[i-1].getBoundingClientRect().right>s.getBoundingClientRect().left+0.5||
+          s.scrollWidth>s.clientWidth+1))problems.push('agent statistics');
+      }
+      value.strip=[];
+      for(const item of $$('.dv-tabs-and-actions-container .dv-tab.dv-active-tab')) {
+        const r=item.getBoundingClientRect(),clip=item.closest('.dv-scrollable'),row=item.closest('.dv-tabs-container');
+        if(!r.width||!clip)continue;
+        const view=clip.getBoundingClientRect();
+        if(r.left<view.left-2 || r.right>view.right+2) {
+          problems.push(item.textContent.trim());
+          value.strip.push([item.textContent.trim(),r.x,r.width,view.x,view.width,clip.scrollLeft,clip.scrollWidth,
+            row && row.clientWidth,row && row.scrollWidth]);
+        }
+      }
+      if(problems.length)value.problems=problems;
+    };
+    const active=SF.bench.current.path;
+    const editor=$('#doc');
+    await measure('compact');
+    await wait(()=>innerWidth<=1000,'compact window',6000);
+    await sleep(480);
+    const s=dock.getLayoutSnapshot();
+    await layout(s.preset,'all');
+    for(const {id} of dock.presetList()){
+      dock.applyPreset(id);
+      await paint(); await sleep(300);
+      check(dock.getLayoutSnapshot().panelCount===17,'complete compact '+id);
+      await layout(id,'visible');
+    }
+    dock.applyPreset('writing');
+    await sleep(350);
+    dock.toggleGroupMax('editor');
+    await sleep(300);
+    check(dock.isPanelVisible('editor')&& !dock.isPanelVisible('kb')&& !dock.isPanelVisible('files'),'maximize hides others');
+    dock.revealPanel('files');
+    await sleep(360);
+    check(dock.isPanelVisible('files')&&dock.isPanelVisible('editor'),'reveal leaves maximized mode');
+    await measure('usual');
+    await wait(()=>innerWidth>1300,'regular window',5000);
+    await sleep(370);
+    await layout('restored','visible');
+    check(active===SF.bench.current.path && editor===$('#doc'),'survived resize');
+    check(!snapshots.some(x=>x.problems),'panels within client area');
+  }
+  async function rootSteps() {
+    const b=SF.bench, roots=[cfg.root,cfg.root.replace(/\\AtlasProject$/,'\\TestPeer')];
+    if(roots[0]===roots[1]) throw Error('Missing test peer');
+    const names=['Atlas.md','capture_gate.sv','capture.sv','Channels\\bank-023\\ch-1199.md',
+      'Registers.md','Excerpt.md','Atlas.pdf','Power.pdf','IO.pdf','Routing.pdf'];
+    const select=async root=>{
+      if(!await SF.appActions.switchWorkspace(root)) throw Error('Switch rejected');
+    };
+    for(const root of roots){
+      if(root!==SF.appActions.getWorkspaceRoot()) await select(root);
+      for(const name of [...names,names[0]]) await b.openFile(root+'\\'+name);
+      if(b.tabs.length!==names.length) throw Error('Seeding: '+b.tabs.length);
+      await SF.sessions.flush();await paint();
+    }
+    await sleep(650);
+    const track=(obj,method,label)=>{
+      const fn=obj?.[method];
+      if (typeof fn!=='function') return;
+      obj[method]=function(...args) {
+        const start=now(), result=fn.apply(this,args);
+        const done=()=>record('steps.'+label,now()-start);
+        if(result?.then) result.then(done,done);
+        else done();
+        return result;
+      };
+    };
+    for(const method of ['listDir','readDoc','setWorkspace','workspaceSnapshot','workspaceStamps','docSignature'])
+      track(SF.api,method,method);
+    for(const method of ['save','read']) track(SF.sessionStore,method,'idb-'+method);
+    for(const method of ['restore','flush']) track(SF.sessions,method,method);
+    for(const method of ['captureWorkspaceLayout','restoreWorkspaceLayout']) track(SF.dock,method,method);
+    for(const method of ['load','flush']) track(b.kb,method,'graph-'+method);
+    if (cfg.scenario==='rootdiag') {
+      for(const key of ['scrollTop','scrollLeft','scrollHeight','clientHeight']){
+        const d=Object.getOwnPropertyDescriptor(Element.prototype,key);
+        Object.defineProperty(Element.prototype,key,{...d,get:function(){
+          const start=now();
+          const value=d.get.call(this),cost=now()-start;
+          if(cost>.5)record('sync.'+key+'.'+(this.id||this.tagName),cost);
+          return value;
+        }});
+      }
+      const flush=SF.sessions.flush;
+      SF.sessions.flush=function(...args) {
+        const start=now(),v=flush.apply(this,args);
+        record('sync.flush',now()-start);return v;
+      };
+    }
+    out.rootSteps={rounds:30,tabs:names.length};
+    for(let i=0;i<30;i++) {
+      const root=roots[i%2];
+      await frames('change',()=>time('change.painted',async()=>{
+        await time('change.ready',()=>select(root));
+        await paint();
+      }));
+      if(SF.appActions.getWorkspaceRoot()!==root || b.current.path!==root+'\\Atlas.md' ||
+         b.current.md.includes('Second workspace.')!==(i%2===1) || !$('#doc h1') || $('#dock-root').inert ||
+         b.tabs.length!==names.length || b.tabs.some(t=>!t.path.startsWith(root+'\\'))) throw Error('Restore mismatch #'+i);
+      await sleep(120);
+    }
+  }
+  async function panelFrames() {
+    const dock=SF.dock, ids=['drawio-frame','circuit-lab-frame','ziro-frame'];
+    const samples=out.frameContinuity=[];
+    out.atomicMoves=typeof document.body.moveBefore==='function';
+    const targets=ids.map(id=>$('#'+id));
+    const same=targets.map(frame=>frame.contentWindow);
+    const original=targets.map(frame=>frame.parentElement);
+    const inspect=async (label,task)=>{
+      const before=targets.map(frame=>frame.contentWindow);
+      task();
+      await paint(); await sleep(90);
+      samples.push({label,stable:targets.map((frame,i)=>frame.contentWindow===before[i] && !!before[i]),
+        same:targets.map((frame,i)=>frame.contentWindow===same[i] && frame===document.getElementById(ids[i]) &&
+          frame.parentElement===original[i] && frame.isConnected && !!same[i])});
+    };
+    await inspect('switch',()=>{dock.revealPanel('git');dock.revealPanel('hdl');});
+    await inspect('maximize',()=>dock.toggleGroupMax('editor'));
+    await inspect('exit',()=>dock.toggleGroupMax('editor'));
+    await inspect('floating',()=>dock.togglePanelFloat('editor'));
+    await inspect('docked',()=>dock.togglePanelFloat('editor'));
+    await inspect('preset',()=>dock.applyPreset('rtl'));
+    await inspect('close editor',()=>dock.closePanel('editor'));
+    await inspect('open editor',()=>dock.revealPanel('editor'));
+    await inspect('close designer',()=>dock.closePanel('ziro'));
+    await inspect('open designer',()=>dock.revealPanel('ziro'));
+    await inspect('return',()=>dock.applyPreset('writing'));
+    if(samples.some(s=>s.same.some(x=>!x))) throw Error('Embedded editor reloaded');
   }
   async function run() {
     if(cfg.scenario==='startup') return;
@@ -3507,6 +3790,9 @@
       case 'codeload': return codeBench();
       case 'presetflow': return presetFlow();
       case 'refcheck': return refCheck();
+      case 'compactui': return compactUi();
+      case 'rootdiag': case 'rootsteps': return rootSteps();
+      case 'panelframes': return panelFrames();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

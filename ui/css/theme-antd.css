@@ -12,7 +12,7 @@
    组件形态：按钮 / 输入 / 下拉（AntD 的 32px 高、6px 圆角、主色 hover 描边）
    作用域刻意收窄到项目既有类名，避免碰到工具栏图标按钮与画布控件。
    ========================================================================== */
-.btn,.rb-btn{
+.btn{
   border-radius:var(--sf-radius);
   border:1px solid var(--line);
   min-height:32px;
@@ -22,26 +22,25 @@
   box-shadow:none;
   transition:color .2s,border-color .2s,background .2s,box-shadow .2s;
 }
-.btn:hover,.rb-btn:hover{
+.btn:hover{
   color:var(--accent);
   border-color:var(--accent);
   background:var(--paper);
 }
-.btn:active,.rb-btn:active{color:var(--accent);border-color:var(--accent)}
-.btn:focus-visible,.rb-btn:focus-visible{
+.btn:active{color:var(--accent);border-color:var(--accent)}
+.btn:focus-visible{
   outline:none;
   border-color:var(--accent);
   box-shadow:0 0 0 2px var(--accent-bg);
 }
-.btn.primary,.rb-btn.primary{
+.btn.primary{
   background:var(--accent);
   border-color:var(--accent);
   color:#fff;
 }
-.btn.primary:hover,.rb-btn.primary:hover{background:color-mix(in srgb,var(--accent) 84%,#000);border-color:color-mix(in srgb,var(--accent) 84%,#000);color:#fff}
+.btn.primary:hover{background:color-mix(in srgb,var(--accent) 84%,#000);border-color:color-mix(in srgb,var(--accent) 84%,#000);color:#fff}
 
-.rb-select,#theme-select,
-#rightbar input[type="text"],#rightbar input[type="url"],#rightbar input[type="number"],
+#theme-select,
 #settings-editor input[type="text"],#settings-editor input[type="url"],#settings-editor input[type="number"],
 #settings-editor select,#settings-editor textarea{
   border-radius:var(--sf-radius);
@@ -52,8 +51,8 @@
   padding:4px 10px;
   transition:border-color .2s,box-shadow .2s;
 }
-.rb-select:focus,#theme-select:focus,
-#rightbar input:focus,#settings-editor input:focus,
+#theme-select:focus,
+#settings-editor input:focus,
 #settings-editor select:focus,#settings-editor textarea:focus{
   outline:none;
   border-color:var(--accent);
@@ -86,8 +85,7 @@ html.has-bg body::before{
   pointer-events:none;
 }
 /* 有背景图时面板与正文做半透明 + 毛玻璃，保证文字可读；不支持 color-mix 的旧内核回退为实色 */
-html.has-bg #appbar,html.has-bg #tabbar,html.has-bg #sidebar,
-html.has-bg #rightbar,html.has-bg #activitybar{
+html.has-bg #appbar,html.has-bg #tabbar{
   background:var(--paper);
   background:color-mix(in srgb,var(--paper) 88%,transparent);
   backdrop-filter:blur(8px);
@@ -101,13 +99,6 @@ html.has-bg #doc,html.has-bg #preview,html.has-bg #main{
 /* 导出与打印不带背景图（交付件不能带桌面壁纸） */
 @media print{
   html.has-bg body::before{display:none}
-  html.has-bg #appbar,html.has-bg #tabbar,html.has-bg #sidebar,
-  html.has-bg #rightbar,html.has-bg #activitybar,
+  html.has-bg #appbar,html.has-bg #tabbar,
   html.has-bg #doc,html.has-bg #preview,html.has-bg #main{background:transparent;backdrop-filter:none}
 }
-
-/* 背景图设置行（右栏 → 主题） */
-.rb-bg-image{margin-top:8px;display:flex;flex-direction:column;gap:6px}
-.rb-bg-image input{width:100%;font-size:12px}
-.rb-bg-actions{display:flex;gap:6px}
-.rb-bg-actions .rb-btn{flex:1;min-height:28px;padding:2px 8px}

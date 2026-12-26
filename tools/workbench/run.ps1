@@ -44,7 +44,7 @@ if ($Case -like 'hdl*' -or $Case -eq 'gallery') {
   node "$PSScriptRoot\hdl-fixture.cjs" $workspace $(if ($Case -eq 'hdlscale') { '1400' } else { '240' }) $(if ($Case -eq 'hdlcompat') { 'oversize' } else { 'regular' })
   if ($LASTEXITCODE) { throw 'HDL fixture failed' }
 }
-if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards') {
+if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards','rootsteps','rootdiag') {
   $peer = Join-Path $data 'TestPeer'
   if (!(Test-Path -LiteralPath $peer)) {
     node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')});fs.appendFileSync(p.join(process.argv[2],'Atlas.md'),'\n\nSecond workspace.\n')" $seed $peer

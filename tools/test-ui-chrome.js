@@ -30,12 +30,12 @@ function ck(id, desc, ok, detail) {
 ck('⑥.1', '#appbar 已从 DOM 移除', !/id="appbar"/.test(HTML), '');
 ck('⑥.2', '.brand 已移除', !/class="[^"]*\bbrand\b/.test(HTML), '');
 const titlebarStart = HTML.indexOf('<div id="tabbar" class="titlebar"');
-const titlebarEnd = HTML.indexOf('<nav id="activitybar"', titlebarStart);
+const titlebarEnd = HTML.indexOf('<div id="editor-tabstrip"', titlebarStart);
 const titlebar = titlebarStart >= 0 && titlebarEnd > titlebarStart ? HTML.slice(titlebarStart, titlebarEnd) : '';
 const titlebarIds = Array.from(titlebar.matchAll(/id="([^"]+)"/g)).map((m) => m[1]);
-const requiredOrder = ['sb-toggle', 'doc-meta', 'nav-history', 'btn-settings-gear', 'dock-tools', 'tb-winctl'];
+const requiredOrder = ['doc-meta', 'nav-history', 'btn-settings-gear', 'dock-tools', 'tb-winctl'];
 const positions = requiredOrder.map((id) => titlebarIds.indexOf(id));
-ck('⑥.3', 'titlebar 控件顺序：sb-toggle/doc-meta/nav-history/btn-settings-gear/dock-tools/tb-winctl（tabs 在 editor-tabstrip）',
+ck('⑥.3', 'titlebar 控件顺序：doc-meta/nav-history/btn-settings-gear/dock-tools/tb-winctl（tabs 在 editor-tabstrip）',
   positions.every((p, i) => p >= 0 && (i === 0 || p > positions[i - 1])),
   JSON.stringify({ requiredOrder, titlebarIds, positions }));
 const foot = (HTML.match(/class="doc-foot"[\s\S]*?<\/footer>/) || [''])[0];
@@ -50,11 +50,12 @@ function ruleHasVar(sel, prop) {
   const re = new RegExp('(?:^|[\\s,])' + esc + '\\s*(?:,[^{]*)?\\{[^}]*' + (prop || 'top') + ':\\s*var\\(--chrome-h\\)');
   return re.test(CSS);
 }
-const fixedTop = ['#activitybar', '#sidebar', '#rightbar', '#rb-resize', '#sb-resize', '#main', '#viewer-pane', '#empty-state', '#editor-scrollbar', '#workspace.mode-source', '.dock-root', '#sticky-head'].map((sel) => {
-  const prop = sel === '#main' ? 'padding-top' : 'top';
+ck('⑥.5b', '工作台不再生成旧侧栏与拖动条', !/id="(activitybar|sidebar|rightbar|rb-resize|sb-resize)"/.test(HTML), '');
+const fixedTop = ['#main', '#viewer-pane', '#empty-state', '#editor-scrollbar', '#workspace.mode-source', '.dock-root', '#sticky-head'].map((sel) => {
+  const prop = sel === '#main' ? 'padding-top' : sel === '#empty-state' ? 'inset' : 'top';
   return { sel, usesVar: ruleHasVar(sel, prop), has92: false };
 });
-ck('⑥.6', '原 92px 布局点全部改为 var(--chrome-h)（activitybar/sidebar/rightbar/resize/main/viewer/empty/scrollbar/workspace-source/dock-root/sticky）',
+ck('⑥.6', '原 92px 布局点全部改为 var(--chrome-h)（main/viewer/empty/scrollbar/workspace-source/dock-root/sticky）',
   fixedTop.filter((r) => r.sel !== '#sticky-head').every((r) => r.usesVar) && fixedTop.every((r) => !r.has92),
   JSON.stringify(fixedTop.filter((r) => !r.usesVar || r.has92)));
 ck('⑥.7', '#main padding-top 与 #workspace.mode-source top 均走 --chrome-h（dock-root 同）',
@@ -111,7 +112,7 @@ const editorBranchAt = wheelBlock.indexOf("region === 'editor'");
 const zoomCallAt = wheelBlock.indexOf('applyUiZoom(');
 const regionAt = wheelBlock.indexOf('wheelZoomRegion(event.target)');
 ck('⑦.1', 'app.js：wheel 处理器按区域分流（terminal / registers / editor），applyUiZoom 只在 editor 分支（旧「非表格一律缩放」已删）',
-  /function wheelZoomRegion\(/.test(APPJS) && /#terminal-panel, #terminal-view-panel/.test(APPJS) &&
+  /function wheelZoomRegion\(/.test(APPJS) && /#terminal-panel/.test(APPJS) &&
   /#registers-panel/.test(APPJS) && /#workspace, #viewer-pane, #main, \.dock-host-editor/.test(APPJS) &&
   editorBranchAt >= 0 && zoomCallAt > editorBranchAt && regionAt >= 0 &&
   (wheelBlock.match(/applyUiZoom\(/g) || []).length === 1, wheelBlock.slice(0, 260));
@@ -206,8 +207,8 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
     wheelTable = { prevented: res.prevented, zoomBefore, zoomAfter: tableEl.style.zoom };
   }
   const scaleAfterTable = scaleNow();
-  const wheelSidebar = ctrlWheelOn(doc.getElementById('sidebar'), -100);
-  const scaleAfterSidebar = scaleNow();
+  const wheelFiles = ctrlWheelOn(doc.getElementById('files-panel'), -100);
+  const scaleAfterFiles = scaleNow();
   const regFontBefore = win.SF.fontSize && win.SF.fontSize.reg ? win.SF.fontSize.reg() : null;
   const wheelRegisters = ctrlWheelOn(doc.getElementById('registers-panel'), -100);
   const scaleAfterRegisters = scaleNow();
@@ -215,19 +216,19 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
   ctrlWheelOn(doc.getElementById('doc'), 100);          /* 还原编辑区缩放，避免影响后续用例 */
   const scaleRestored = scaleNow();
   dyn.wheelRouting = {
-    scaleStart, scaleAfterEditor, scaleAfterTable, scaleAfterSidebar, scaleAfterRegisters, scaleRestored,
-    wheelEditor, wheelSidebar, wheelRegisters, wheelTable,
+    scaleStart, scaleAfterEditor, scaleAfterTable, scaleAfterFiles, scaleAfterRegisters, scaleRestored,
+    wheelEditor, wheelFiles, wheelRegisters, wheelTable,
     regFontBefore, regFontAfter,
     hasSetReg: !!(win.SF.fontSize && typeof win.SF.fontSize.setReg === 'function')
   };
   ck('⑦.5', 'jsdom：Ctrl+滚轮在编辑区改变 --editor-scale 且 preventDefault',
     wheelEditor.fired && wheelEditor.prevented === true && scaleAfterEditor !== scaleStart,
     JSON.stringify(dyn.wheelRouting));
-  ck('⑦.6', 'jsdom：Ctrl+滚轮在侧栏不缩放也不 preventDefault；寄存器面板只缩寄存器字号且不缩编辑区（setReg 已提供）',
-    wheelSidebar.prevented === false && scaleAfterSidebar === scaleAfterEditor &&
+  ck('⑦.6', 'jsdom：Ctrl+滚轮在文件面板不缩放也不 preventDefault；寄存器面板只缩寄存器字号且不缩编辑区（setReg 已提供）',
+    wheelFiles.fired && wheelFiles.prevented === false && scaleAfterFiles === scaleAfterEditor &&
     wheelRegisters.prevented === true && scaleAfterRegisters === scaleAfterEditor &&
     regFontAfter !== regFontBefore,
-    JSON.stringify({ sidebar: wheelSidebar, registers: wheelRegisters, scaleAfterEditor, scaleAfterSidebar, scaleAfterRegisters, regFontBefore, regFontAfter }));
+    JSON.stringify({ files: wheelFiles, registers: wheelRegisters, scaleAfterEditor, scaleAfterFiles, scaleAfterRegisters, regFontBefore, regFontAfter }));
   ck('⑦.7', 'jsdom：正文表格 Ctrl+滚轮仍只缩放该表（table.style.zoom 变化、--editor-scale 不变）',
     !!wheelTable && wheelTable.prevented === true && wheelTable.zoomAfter !== wheelTable.zoomBefore &&
     scaleAfterTable === scaleAfterEditor, JSON.stringify(wheelTable));
@@ -256,7 +257,7 @@ ck('⑦.4', 'app.js：终端字号不在 app.js 重复实现（terminal.js 自�
 
   dyn.dockRoot = (function () {
     try {
-      win.SF.dock.enable();
+      if (!win.SF.dock.isActive()) throw Error('未初始化面板');
       return { enabled: !!win.SF.dock.isActive(), computedTop: cs(doc.querySelector('.dock-root')).top };
     } catch (e) { return { error: e.message }; }
   })();

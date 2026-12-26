@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 内置DigCalulator回归：整数 / 浮点 / 定点三种模式 + 窗口拖动。
+/* 工程计算器回归。整数 / 浮点 / 定点三种模式和面板事件。
    用法：node tools/test-calc.js（需要 jsdom） */
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +23,7 @@ function test(name, fn) {
 (async function main() {
   test('主界面接线（三种模式，无旧科学计算器）', function () {
     const html = fs.readFileSync(path.join(root, 'ui/index.html'), 'utf8');
-    ['id="btn-calc"', 'id="calc-modal"', 'id="calc-drag-handle"', 'data-calc-mode="int"',
+    ['id="btn-calc"', 'id="calc-modal"', 'class="calc-head"', 'data-calc-mode="int"',
       'data-calc-mode="float"', 'data-calc-mode="fixed"', 'id="fpga-pane"', 'id="float-pane"',
       'id="fixed-pane"', 'id="float-value"', 'id="fixed-m"', 'id="fixed-n"',
       'js/fpga-calc.js', 'js/float-bits.js', 'js/fixed-point.js', 'js/calc.js'].forEach(function (needle) {
@@ -35,7 +35,7 @@ function test(name, fn) {
   const dom = new JSDOM('<!doctype html><html><body>' +
     '<button id="btn-calc"></button>' +
     '<div id="calc-modal" class="hidden">' +
-    '<div id="calc-drag-handle">' +
+    '<div class="calc-head">' +
     '<button class="calc-mode" data-calc-mode="int"></button>' +
     '<button class="calc-mode" data-calc-mode="float"></button>' +
     '<button class="calc-mode" data-calc-mode="fixed"></button>' +
@@ -73,7 +73,20 @@ function test(name, fn) {
     if (dom.window.document.readyState === 'complete') resolve();
     else dom.window.addEventListener('load', resolve);
   });
-  dom.window.SF = {};
+  let shown = false;
+  dom.window.SF = {dock:{
+    revealPanel(id) {
+      if(id !== 'calc') throw Error(id);
+      shown = true;
+      doc.getElementById('calc-modal').classList.remove('hidden');
+      return true;
+    },
+    closePanel(id) {
+      if(id !== 'calc') throw Error(id);
+      shown = false;
+    },
+    isPanelVisible(id) { return id === 'calc' && shown; }
+  }};
   ['fpga-calc.js', 'decimal-error.js', 'float-bits.js', 'fixed-point.js', 'calc.js'].forEach(function (f) {
     dom.window.eval(fs.readFileSync(path.join(root, 'ui/js', f), 'utf8'));
   });
@@ -192,21 +205,26 @@ function test(name, fn) {
     signed.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
 
-  test('标题栏拖动', function () {
-    const modal = doc.getElementById('calc-modal');
-    const handle = doc.getElementById('calc-drag-handle');
-    handle.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }));
-    handle.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 160, clientY: 140 }));
-    handle.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true }));
-    if (modal.style.transform !== 'none') throw new Error('拖动后仍使用 translate 居中');
-    if (!modal.style.left || !modal.style.top) throw new Error('拖动未写入 left/top');
+  test('面板负责显隐，输入和模式在重开后保留，外部 Esc 不影响计算器', function () {
+    const el = doc.getElementById('fixed-value');
+    const original = el.value;
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    if (!shown) throw Error('误处理面板外 Esc');
+    el.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    if (shown) throw Error('Esc 未关闭计算器');
+    doc.getElementById('btn-calc').click();
+    if (!shown || el.value !== original) throw Error('原始输入没有恢复');
+    doc.getElementById('calc-close').click();
+    if (shown) throw Error('关闭按钮失效');
+    doc.getElementById('btn-calc').click();
+    if (!shown) throw Error('重开失败');
   });
 
-  test('计算器在停靠面板/侧栏铺满（v1.31.0）', function () {
+test('计算器铺满面板，键盘和结果区域保留可用尺寸', function () {
     const css = fs.readFileSync(path.join(root, 'ui/css/app.css'), 'utf8');
     [
       '.dock-host-calc .dock-pane-body',
-      '.calc-view-host{display:flex;flex-direction:column',
+    '.dock-host-calc .dock-pane-body{display:flex;flex-direction:column',
       'position:static;inset:auto;transform:none',
       'flex:1 1 auto;min-height:0;width:100%;max-width:none;height:auto;max-height:none',
       '.dock-host-calc .dock-pane-body > #calc-modal .calc-body',

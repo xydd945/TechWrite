@@ -498,12 +498,36 @@ pub struct OpenRequest {
     pub cwd: Option<String>,
 }
 
-/// `local_term_open` 的返回：`{termId, pid}`（camelCase，与既有返回类型一致）。
+/// The bundled xterm uses the Windows build number to select ConPTY's
+/// reflow and line feed rules. Read it once on the PTY worker, never on
+/// startup. No version assumption for non-Windows or a restricted registry.
+#[cfg(windows)]
+fn conpty_build() -> Option<u32> {
+    use std::sync::OnceLock;
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    static BUILD: OnceLock<Option<u32>> = OnceLock::new();
+    *BUILD.get_or_init(|| {
+        let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+            .ok()?;
+        let value: String = key.get_value("CurrentBuildNumber").ok()?;
+        value.trim().parse().ok().filter(|n| *n > 0)
+    })
+}
+
+#[cfg(not(windows))]
+fn conpty_build() -> Option<u32> {
+    None
+}
+
+/// `local_term_open` returns the build only on Windows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalTermOpenResult {
     pub term_id: String,
     pub pid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conpty_build: Option<u32>,
 }
 
 impl LocalTerms {
@@ -650,7 +674,11 @@ impl LocalTerms {
         // 关窗还会残留子进程（§D.4 回归风险 ①）。
         drop(handles);
 
-        Ok(LocalTermOpenResult { term_id, pid })
+        Ok(LocalTermOpenResult {
+            term_id,
+            pid,
+            conpty_build: conpty_build(),
+        })
     }
 
     /// 取一条终端的句柄：全局锁内只做 `HashMap::get` + `Arc` 克隆（0 阻塞 IO）。

@@ -120,7 +120,7 @@ ck('②.5', '浮窗与既有浮窗不重叠：floatRect 按 FLOAT_STACK_STEP 步
 function controlPanelHtml(html) {
   const i = html.indexOf('<div id="control-panel"');
   if (i < 0) return '';
-  const j = html.indexOf('<div id="rb-panel-host">', i);
+  const j = html.indexOf('<div id="panel-counts"', i);
   return html.slice(i, j > i ? j : i + 12000);
 }
 function idsIn(html) {
@@ -141,12 +141,12 @@ function countControls(html) {
   return (html.match(/<(button|select|input)\b/g) || []).length;
 }
 const FUNCTIONAL_IDS = ['btn-open-folder', 'btn-new', 'btn-export-html', 'theme-select', 'bg-image-path',
-  'btn-bg-image-apply', 'btn-bg-image-clear', 'dock-toggle', 'btn-calc', 'btn-settings', 'btn-help'];
+  'btn-bg-image-apply', 'btn-bg-image-clear', 'btn-calc', 'btn-settings', 'btn-help'];
 const ctrlCountNow = countControls(ctrlNow);
-ck('③.3', '菜单命令源：11 个功能控件 id 全部保留（控制面板删除后仍可驱动菜单）',
-  FUNCTIONAL_IDS.every((id) => ctrlIdsNow.indexOf(id) >= 0),
+ck('③.3', '菜单命令源：10 个菜单命令源完整，旧切换键已移除',
+  !ctrlIdsNow.includes('dock-toggle') && FUNCTIONAL_IDS.every((id) => ctrlIdsNow.indexOf(id) >= 0),
   JSON.stringify(FUNCTIONAL_IDS.filter((id) => ctrlIdsNow.indexOf(id) < 0)));
-ck('③.3b', '隐藏命令源控件数 ≥ 11（11 按钮/下拉 + 视图三连）', ctrlCountNow >= 11, 'now=' + ctrlCountNow);
+ck('③.3b', '命令源 10 个 + 视图三连', ctrlCountNow === 13, 'now=' + ctrlCountNow);
 ck('③.4', '控制面板整体隐藏（hidden + display:none）',
   /id="control-panel"[^>]*hidden/.test(ctrlNow) && /display:\s*none/.test(ctrlNow), '');
 ck('③.5', '背景图命令源保留（隐藏控件 id 仍在）',
@@ -334,7 +334,7 @@ ck('⑥.11', 'jsdom：文档标签仍在编辑区标签条 #tabs，#save-status 
     JSON.stringify(dynamic.wheelRouting));
 
   /* 浮动框：先激活一个可浮动面板（编辑区 noFloatEntry），再点工具条「浮动」 */
-  const floatTab = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab')).filter((t) => /参考|终端|DigCalulator|AI 助手/.test(t.textContent || ''))[0];
+  const floatTab = Array.prototype.slice.call(doc.querySelectorAll('.dock-root .dv-tab')).filter((t) => /参考|终端|计算器|AI 助手/.test(t.textContent || ''))[0];
   if (floatTab) { app.click(floatTab); await app.sleep(500); }
   const floatBtn = doc.getElementById('dock-float');
   app.click(floatBtn);

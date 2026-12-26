@@ -886,7 +886,7 @@ window.SF.regmap = (function () {
       table.appendChild(tbody);
       block.appendChild(table);
     } else {
-      block.appendChild(el('div', 'regmap-no-fields', '未定义位域，可在侧栏编辑地址块补充。'));
+      block.appendChild(el('div', 'regmap-no-fields', '未定义位域，可在面板编辑地址块补充。'));
     }
     /* D2：位域重叠/超宽徽标，位于寄存器标题与位域条之间；无问题时没有这个节点。 */
     var warning = warnBadge(register);

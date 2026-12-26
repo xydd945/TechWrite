@@ -78,7 +78,7 @@ async function test(name, fn) {
     assert.strictEqual(dock.applyPreset('constructor'), false);
   });
 
-  await test('切换布局先保存最后的关闭操作，快捷键可往返并尊重输入上下文', async function () {
+  await test('停靠面板始终可用，旧组合键不拦截输入，预设和收藏保留关闭状态', async function () {
     const key = (extra, node = d) => {
       const event = new w.KeyboardEvent('keydown', Object.assign({
         key: '0', bubbles: true, cancelable: true, ctrlKey: true, altKey: true
@@ -91,20 +91,20 @@ async function test(name, fn) {
     assert.strictEqual(key({isComposing: true}), false);
     assert.strictEqual(dock.isActive(), true);
     assert(dock.closePanel('hdl'));
-    assert(key());
-    assert.strictEqual(dock.isActive(), false);
-    assert(JSON.parse(w.localStorage.getItem('sf-desk-dock-layout')).hidden.includes('hdl'));
-    assert(key({repeat: true}));
-    assert.strictEqual(dock.isActive(), false);
-    assert(key());
-    await app.sleep(150);
+    assert.strictEqual(key(), false);
+    assert.strictEqual(key({repeat:true}), false);
     assert.strictEqual(dock.isActive(), true);
+    await app.sleep(150);
+    assert(JSON.parse(w.localStorage.getItem('sf-desk-dock-layout')).hidden.includes('hdl'));
     assert.strictEqual(dock.isPanelOpen('hdl'), false);
     assert.strictEqual(d.getElementById('doc'), doc);
     assert(dock.saveLayoutAs('未打开 HDL'));
     const saved = dock.listCustoms().find(item => item.name === '未打开 HDL');
-    d.querySelector('[data-item="toggle-dock"]').click();
-    assert.strictEqual(dock.isActive(), false);
+    assert.strictEqual(d.querySelector('[data-item="toggle-dock"],[data-item="rightbar"]'), null);
+    assert(w.SF.cmdPalette.run('布局.转到面板.reveal-hdl'));
+    assert(dock.isPanelVisible('hdl'));
+    assert(w.SF.cmdPalette.run('布局.转到面板.reveal-hdl'));
+    assert(dock.isPanelVisible('hdl'));
     assert(w.SF.cmdPalette.run('视图.预设.preset-rtl'));
     await app.sleep(160);
     assert.strictEqual(dock.getLayoutSnapshot().panelCount, 17);

@@ -11,16 +11,9 @@ article#doc,article#preview{font-family:var(--doc-font-family,inherit)}
    ========================================================================== */
 html,body{height:100%}
 html{background:var(--bg)}
-/* --sbw 侧栏自身宽度（拖拽时实时变化）；--sboff 正文让位宽度（松手后才更新，避免大文档连续重排） */
-:root{--rbw:232px;--abw:58px;--sboff:288px;
-  /* 贴边面板的左右让位：与 #main 的 margin 同源。用 position:fixed + 四边定位而不是
-     100vh 计算高，CSS zoom（界面缩放回退路径）下才是对的：zoom 会把 vh 长度一起缩小，
-     面板就短一截，底部露出窗口底色。 */
-  --pane-l:calc(var(--abw) + var(--sboff));--pane-r:var(--rbw);
+:root{--pane-l:0px;--pane-r:0px;
   /* 编辑区缩放比例（Ctrl+滚轮 / Ctrl+= / Ctrl+-）：只作用于源码/代码字号，界面框架不缩放。 */
   --editor-scale:1}
-body.sb-hidden{--pane-l:var(--abw)}
-body.rb-hidden{--pane-r:0}
 body{overflow-x:hidden}
 /* 正文滚动条由 #editor-scrollbar 接管，窗口原生条不再占位。 */
 html{scrollbar-width:none}
@@ -35,14 +28,6 @@ html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce
 #tabbar{position:fixed;top:0;left:0;right:0;right:0;height:var(--chrome-h);z-index:90;display:flex;
   align-items:center;gap:6px;padding:0 8px;background:var(--sidebar);border-bottom:1px solid var(--line);
   font-family:var(--font-serif);overflow:hidden}
-#sb-toggle{flex:0 0 30px;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:3px;
-  background:var(--paper);color:var(--ink-soft);cursor:pointer;position:relative}
-#sb-toggle::before{content:"";position:absolute;left:10px;top:9px;width:7px;height:7px;
-  border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
-  transform:rotate(45deg);transition:transform .2s ease,left .2s ease}
-#sb-toggle:hover{color:var(--accent);border-color:var(--accent)}
-#sb-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-body.sb-hidden #sb-toggle::before{transform:rotate(-135deg);left:12px}
 #doc-title{flex:0 1 auto;max-width:320px;font-size:13.5px;font-weight:600;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #doc-path,#doc-author,.doc-author{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;
@@ -54,15 +39,6 @@ body.sb-hidden #sb-toggle::before{transform:rotate(-135deg);left:12px}
 #save-status{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;flex:0 0 auto}
 #save-status.dirty{color:var(--accent)}
 .spacer{flex:1}
-#rb-toggle{flex:0 0 30px;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:3px;
-  background:var(--paper);color:var(--ink-soft);cursor:pointer;position:relative}
-#rb-toggle::before{content:"";position:absolute;left:9px;top:8px;width:11px;height:12px;
-  border:1.5px solid currentColor;border-radius:1px}
-#rb-toggle::after{content:"";position:absolute;right:6px;top:8px;width:3px;height:12px;
-  background:currentColor;opacity:.55}
-#rb-toggle:hover{color:var(--accent);border-color:var(--accent)}
-#rb-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-body.rb-hidden #rb-toggle{color:var(--ink-faint)}
 .nav-history{position:relative;display:flex;align-items:center;flex:0 0 auto}
 #btn-nav-history{height:30px;min-width:42px;padding:0 7px;border:1px solid var(--line);border-radius:3px;
   background:var(--paper);color:var(--ink-soft);cursor:pointer;display:inline-flex;align-items:center;gap:4px;
@@ -103,85 +79,6 @@ body.rb-hidden #rb-toggle{color:var(--ink-faint)}
   border:1px solid var(--line);border-radius:3px;padding:7px 5px;cursor:pointer}
 .theme-pick select:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
 
-/* ---------- activity bar ---------- */
-#activitybar{position:fixed;top:var(--chrome-h);left:0;bottom:0;width:var(--abw);z-index:86;display:flex;
-  flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--sidebar);
-  border-right:1px solid var(--line)}
-.activity{position:relative;flex:0 0 auto;width:48px;min-height:46px;border:0;border-radius:4px;
-  background:none;color:var(--ink-faint);cursor:pointer;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:3px;padding:5px 0 4px}
-.activity svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;
-  stroke-linecap:round;stroke-linejoin:round}
-.ab-label{max-width:100%;font:400 10px/1.1 var(--font-serif);letter-spacing:0;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.activity:hover{color:var(--ink);background:var(--accent-bg)}
-.activity.active{color:var(--accent);background:var(--accent-bg)}
-.activity.active::before{content:"";position:absolute;left:-6px;top:8px;bottom:8px;width:2px;
-  background:var(--accent);border-radius:1px}
-.activity-spacer{flex:1}
-.ab-badge{position:absolute;top:3px;right:3px;min-width:0;height:auto;padding:0;
-  background:none;color:var(--ink-faint);font:600 9.5px/1 var(--font-mono);
-  text-align:center;letter-spacing:0}
-.ab-badge.is-empty{display:none}
-.activity:hover .ab-badge{color:var(--ink-soft)}
-.activity.active .ab-badge{color:var(--accent)}
-
-/* ---------- information sidebar view ---------- */
-#info-panel .info-panel{flex:1;min-height:0;max-height:none;overflow-y:auto;padding:12px 13px 16px}
-#info-panel .info-content{max-height:none;overflow:visible;padding-right:0}
-#rb-resize{position:fixed;top:var(--chrome-h);bottom:0;right:var(--rbw);width:6px;margin-right:-3px;
-  z-index:87;cursor:col-resize;touch-action:none;background:transparent;transition:background .12s}
-#rb-resize::before{content:"";position:absolute;top:0;bottom:0;left:2px;width:1px;background:transparent}
-#rb-resize:hover,#rb-resize:focus-visible{background:var(--accent-bg);outline:0}
-#rb-resize:hover::before,#rb-resize:focus-visible::before{background:var(--accent)}
-body.rb-hidden #rb-resize{display:none}
-body.rb-resizing #rightbar,body.rb-resizing #main,
-body.rb-resizing #tabbar,body.rb-resizing #empty-state,body.rb-resizing #editor-scrollbar{transition:none!important}
-
-/* ---------- right toolbar (secondary sidebar) ---------- */
-#rightbar{position:fixed;top:var(--chrome-h);right:0;bottom:0;width:var(--rbw);z-index:80;display:flex;
-  flex-direction:column;background:var(--sidebar);border-left:1px solid var(--line);
-  overflow:hidden;font-family:var(--font-serif);transition:transform .22s ease}
-body.rb-hidden #rightbar{transform:translateX(100%)}
-.rb-head{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 10px;
-  border-bottom:1px solid var(--line);background:var(--sidebar)}
-#rb-view-select{flex:1;min-width:0;font:600 11.5px/1 var(--font-serif);color:var(--ink-soft);
-  background:var(--paper);border:1px solid var(--line);border-radius:3px;padding:6px 5px;cursor:pointer}
-#rb-view-select:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
-#rb-collapse{flex:0 0 24px;width:24px;height:26px;border:1px solid var(--line);border-radius:3px;
-  background:var(--paper);color:var(--ink-faint);cursor:pointer;font:600 13px/1 var(--font-serif);padding:0}
-#rb-collapse:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
-#control-panel{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px 8px}
-#control-panel::-webkit-scrollbar,#rightbar .side-panel::-webkit-scrollbar{width:9px}
-#control-panel::-webkit-scrollbar-thumb,#rightbar .side-panel::-webkit-scrollbar-thumb{
-  background:var(--line);border-radius:6px;border:2px solid var(--sidebar)}
-#rb-panel-host{flex:1;min-height:0;display:flex;flex-direction:column}
-.rb-section{padding:9px 0 12px;border-bottom:1px solid var(--line-soft)}
-.rb-section:last-of-type{border-bottom:0}
-.rb-title{font:700 10px/1.4 var(--font-serif);letter-spacing:.16em;color:var(--ink-faint);
-  text-transform:uppercase;margin-bottom:8px}
-.rb-btn{display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--paper);
-  color:var(--ink-soft);cursor:pointer;font:600 12px/1 var(--font-serif);padding:9px 10px;
-  border-radius:3px;text-align:left;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
-.rb-btn:first-of-type{margin-top:0}
-.rb-btn:hover{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
-.rb-btn:active{transform:translateY(1px)}
-#rightbar .view-switch{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:3px;
-  overflow:hidden;background:var(--paper)}
-#rightbar .view-switch button{border:0;border-bottom:1px solid var(--line);background:none;
-  color:var(--ink-soft);cursor:pointer;font:600 12px/1 var(--font-serif);padding:9px 10px;text-align:left}
-#rightbar .view-switch button:last-child{border-bottom:0}
-#rightbar .view-switch button:hover{background:var(--accent-bg);color:var(--accent)}
-#rightbar .view-switch button.active{background:var(--accent);color:#fff}
-.rb-select{width:100%;font:600 12px/1 var(--font-serif);color:var(--ink-soft);background:var(--paper);
-  border:1px solid var(--line);border-radius:3px;padding:8px 6px;cursor:pointer}
-.rb-select:focus{outline:2px solid var(--accent-bg);border-color:var(--accent)}
-.rb-foot{flex:0 0 auto;padding:10px 12px 14px;border-top:1px solid var(--line-soft);
-  color:var(--ink-faint);font-size:10.5px;line-height:1.6}
-.rb-foot span{display:block;font-weight:700;letter-spacing:.06em;color:var(--ink-soft)}
-.rb-foot small{display:block;font-size:9.5px;letter-spacing:.08em}
-.rb-foot em{font-style:normal;font-size:9.5px;letter-spacing:.03em;color:var(--ink-faint);margin-left:3px}
-.rb-btn + .rb-btn{margin-top:6px}
 .help-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11.5px;color:var(--ink-soft)}
 .help-table td{padding:3px 6px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 .help-table td:first-child{white-space:nowrap;font-weight:700;color:var(--ink)}
@@ -316,41 +213,7 @@ body.rb-hidden #rightbar{transform:translateX(100%)}
 .tab.temp.active{border-bottom-color:#b7791f}
 .tab.temp.active .tab-title,.tab.temp.active .tab-kind{color:#b7791f}
 
-/* ---------- sidebar ---------- */
-#sidebar{position:fixed;top:var(--chrome-h);left:var(--abw);bottom:0;width:var(--sbw);z-index:80;display:flex;
-  flex-direction:column;background:var(--sidebar);border-right:1px solid var(--line);
-  transition:transform .22s ease;font-family:var(--font-serif);
-  /* 把侧栏的重排/重绘限制在自己的盒子里，拖拽时不影响正文与工具栏。 */
-  contain:layout paint style}
-body.sb-hidden #sidebar{transform:translateX(-100%)}
-.side-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;
-  min-height:37px;padding:5px 8px 5px 13px;border-bottom:1px solid var(--line)}
-#side-title{font:700 10px/1.4 var(--font-serif);letter-spacing:.16em;color:var(--ink-faint);
-  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#side-collapse{flex:0 0 24px;width:24px;height:26px;border:1px solid transparent;border-radius:3px;
-  background:none;color:var(--ink-faint);cursor:pointer;font:600 14px/1 var(--font-serif);padding:0}
-#side-collapse:hover{color:var(--accent);border-color:var(--line);background:var(--accent-bg)}
-#side-body{flex:1;min-height:0;display:flex;flex-direction:column}
-#side-body>.side-panel,#rb-panel-host>.side-panel,#rb-panel-host>#control-panel{flex:1;min-height:0}
-#sb-resize{position:fixed;top:var(--chrome-h);bottom:0;left:calc(var(--abw) + var(--sbw));width:6px;margin-left:-3px;
-  z-index:81;cursor:col-resize;touch-action:none}
-#sb-resize:hover,#sb-resize:focus{outline:none;background:var(--accent-bg)}
-body.sb-hidden #sb-resize{display:none}
-/* 拖拽侧栏期间：正文宽度保持不动（松手后一次性重排），并禁用让位动画与文本选择 */
-body.sb-resizing{cursor:col-resize;user-select:none}
-body.sb-resizing #main,body.sb-resizing #tabbar,body.sb-resizing #empty-state{transition:none}
-/* 拖拽时不改任何宽度：只移动 1px 参考线，松手才提交布局。 */
-body.sb-resizing #sb-resize{background:transparent}
-body.sb-resizing #sb-resize::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;
-  background:var(--accent);transform:translateX(-50%);box-shadow:0 0 0 1px var(--accent-bg)}
-body.sb-resizing #sidebar{will-change:auto}
-.side-tabs{display:flex;border-bottom:1px solid var(--line);flex:0 0 auto;overflow-x:auto;
-  scrollbar-width:none}
-.side-tabs::-webkit-scrollbar{display:none}
-.side-tab{flex:1 0 auto;border:0;background:none;cursor:pointer;font:600 11.5px/1 var(--font-serif);
-  color:var(--ink-faint);padding:13px 6px 11px;border-bottom:2px solid transparent;white-space:nowrap}
-.side-tab:hover{color:var(--ink)}
-.side-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+/* ---------- 面板内容 ---------- */
 .badge{display:inline-block;min-width:17px;height:17px;line-height:17px;text-align:center;
   background:var(--paper-2);border:1px solid var(--line-soft);border-radius:9px;
   font-size:10.5px;color:var(--ink-soft);padding:0 4px;margin-left:3px}
@@ -869,7 +732,6 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
    页面与工具栏直接贴到面板四边；图片预览仍保留内边距（要留白给图片阴影）。 */
 body.kind-pdf .viewer-body{padding:0;background:var(--paper)}
 body.kind-pdf #viewer-pane{background:var(--paper)}
-body.kind-media #rightbar .view-switch{opacity:.45;pointer-events:none}
 body.kind-media .doc-foot{display:none}
 @keyframes sectionFlash{0%,100%{background-color:transparent}30%,70%{background-color:var(--hl-bg)}}
 #doc .section-flash{animation:sectionFlash 1.2s ease;border-radius:2px}
@@ -1010,10 +872,7 @@ body.kind-media .doc-foot{display:none}
 .figures-actions button:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- main ---------- */
-#main{margin-left:calc(var(--abw) + var(--sboff));margin-right:calc(var(--rbw) + 12px);padding-top:var(--chrome-h);
-  transition:margin-left .22s ease,margin-right .22s ease;min-height:100%}
-body.sb-hidden #main{margin-left:var(--abw)}
-body.rb-hidden #main{margin-right:12px}
+#main{padding-top:var(--chrome-h);min-height:100%}
 .doc-wrap{max-width:none;margin:0;padding:36px clamp(24px,3.2vw,64px) 90px;box-sizing:border-box}
 #doc{outline:none;min-height:50vh}
 #doc:empty::before{content:"输入 / 调出命令，或从左侧打开一份文档…";color:var(--ink-faint)}
@@ -1115,7 +974,6 @@ body.view-source #progress,body.view-split #progress{opacity:0}
 /* ---------- code editor (Verilog / SystemVerilog / C / C++) ---------- */
 body.kind-code .doc-foot{display:none}
 body.kind-code #progress{opacity:0}
-body.kind-code #rightbar .view-switch{opacity:.45;pointer-events:none}
 #workspace.mode-code #code-pane{flex:1;display:flex;flex-direction:column;overflow:hidden}
 #workspace.mode-code .source-wrap{flex:1;display:flex;min-height:0;background:var(--paper)}
 .code-host{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--paper)}
@@ -1270,11 +1128,7 @@ kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;bo
 #ctx-submenu.hidden{display:none}
 
 /* ---------- empty state ---------- */
-#empty-state{position:fixed;top:var(--chrome-h);left:calc(var(--abw) + var(--sboff));right:var(--rbw);bottom:0;z-index:40;
-  display:flex;align-items:center;justify-content:center;background:var(--paper);
-  transition:left .22s ease,right .22s ease}
-body.sb-hidden #empty-state{left:var(--abw)}
-body.rb-hidden #empty-state{right:0}
+#empty-state{position:fixed;inset:var(--chrome-h) 0 0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--paper)}
 body.has-doc #empty-state{display:none}
 .empty-card{max-width:520px;padding:34px 36px;border:1px solid var(--line);border-radius:6px;
   background:var(--paper-2);box-shadow:0 20px 60px var(--shadow);font-family:var(--font-serif)}
@@ -1569,9 +1423,8 @@ figure.sf-wavedrom-invalid .sf-wavedrom-source{margin:0;padding:8px 10px;backgro
 }
 
 /* ---------- editor scrollbar (between content and right sidebar) ---------- */
-#editor-scrollbar{position:fixed;top:var(--chrome-h);right:var(--rbw);bottom:0;width:12px;z-index:79;
+#editor-scrollbar{position:fixed;top:var(--chrome-h);right:0;bottom:0;width:12px;z-index:79;
   touch-action:none;user-select:none;transition:right .22s ease,opacity .15s ease}
-body.rb-hidden #editor-scrollbar{right:0}
 body.view-source #editor-scrollbar,body.view-split #editor-scrollbar,
 body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 #editor-scrollbar-thumb{position:absolute;left:3px;right:3px;top:0;min-height:36px;border-radius:6px;
@@ -1584,31 +1437,8 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 @media (max-width:1180px){
   .brand span{display:none}
   #doc-path{display:none}
-  #tabbar{right:var(--rbw)}
-  #main{margin-right:calc(var(--rbw) + 12px)}
-  body.rb-hidden #main{margin-right:12px}
-  #empty-state{right:var(--rbw)}
-  body.rb-hidden #empty-state{right:0}
-  #editor-scrollbar{right:var(--rbw)}
-  body.rb-hidden #editor-scrollbar{right:0}
 }
 @media (max-width:1000px){
-  /* 侧栏改为抽屉：正文贴到活动栏，贴边面板同步 */
-  body{--pane-l:var(--abw);--pane-r:0}
-  #sidebar{transform:translateX(-100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:95;pointer-events:none}
-  body.sb-hidden #sidebar{transform:translateX(-100%)}
-  body.sb-open #sidebar{transform:none;pointer-events:auto}
-  #sb-resize{display:none}
-  #rb-resize{display:none}
-  #rightbar{transform:translateX(100%);box-shadow:0 0 30px rgba(0,0,0,.25);z-index:96;pointer-events:none}
-  body.rb-open #rightbar{transform:none;pointer-events:auto}
-  body.rb-hidden #rightbar{transform:translateX(100%)}
-  #main,body.sb-hidden #main{margin-left:var(--abw)}
-  #main,body.rb-hidden #main{margin-right:12px}
-  #editor-scrollbar{right:0}
-  #tabbar,body.sb-hidden #tabbar{left:var(--abw);right:0}
-  #empty-state,body.sb-hidden #empty-state{left:var(--abw)}
-  #empty-state,body.rb-hidden #empty-state{right:0}
   #appbar{padding:0 9px;gap:6px}
   .brand{display:none}
   .doc-meta{max-width:none}
@@ -1630,7 +1460,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 
 /* ---------- print ---------- */
 @media print{
-  #appbar,#tabbar,.editor-tabstrip,#sidebar,#rightbar,#sb-resize,#rb-resize,#annot-toolbar,#annot-editor,
+  #appbar,#tabbar,.editor-tabstrip,#annot-toolbar,#annot-editor,
   #term-editor,#viewer-pane,#toast,.doc-foot,#empty-state,#slash-menu,#context-menu,#progress,
   #open-progress,#editor-scrollbar{display:none!important}
   #main{margin:0;padding-top:0}
@@ -1886,12 +1716,8 @@ article .sf-fig-title{color:var(--ink-soft)}
 #drawio-pane.hidden,#circuit-pane.hidden{display:none}
 #drawio-frame,#circuit-lab-frame{flex:1;width:100%;min-height:0;border:0;background:#fff;display:block}
 body.kind-drawio #workspace,body.kind-circuit #workspace{display:none}
-body.kind-drawio #rightbar,body.kind-circuit #rightbar{display:none}
-body.kind-drawio #main,body.kind-circuit #main{margin-right:0!important}
 body.kind-drawio,body.kind-circuit{overflow:hidden;background:var(--paper)}
 body.kind-drawio .doc-foot,body.kind-circuit .doc-foot{display:none}
-/* 全宽标签：右栏隐去，顶栏不再为它留出 --rbw 的空白 */
-body.kind-drawio #tabbar,body.kind-circuit #tabbar{right:0}
 /* 画布面板直接钉在视口上，避免 100vh 偏差、页脚高度或滚动残留把画布挤短，露出底部黑框 */
 body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top:var(--chrome-h);
   left:var(--pane-l);right:0;bottom:0;height:auto;max-height:none;z-index:60}
@@ -1919,16 +1745,7 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
 .kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}
 
-/* ---------- 内嵌DigCalulator（配色跟随应用主题） ---------- */
-#calc-modal.calc-modal{width:min(620px,calc(100vw - 24px));height:auto;max-height:calc(100vh - 24px);
-  padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:10px;
-  border:1px solid var(--line);box-shadow:0 18px 50px var(--shadow);background:var(--paper)}
-#calc-modal.calc-modal.hidden{display:none}
-#calc-modal .calc-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper-2);
-  cursor:grab;user-select:none;touch-action:none}
-#calc-modal.dragging .calc-head{cursor:grabbing}
-#calc-modal .calc-title{font:600 13px/1.3 var(--font-serif);color:var(--ink)}
+/* 工程计算器 */
 #calc-modal .calc-actions{display:flex;align-items:center;gap:8px}
 #calc-modal .calc-body{display:block;min-height:0;overflow:auto}
 #calc-modal .fpga-pane{display:block;padding:0;background:var(--paper-2)}
@@ -2041,9 +1858,9 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
   padding:1px 8px;white-space:nowrap}
 
 /* >>> calc-visual-v2 */
-/* DigCalulator v2 视觉重构：字号刻度化、按键比例、分区对比
+/* 计算器 v2 视觉重构：字号刻度化、按键比例、分区对比
    生效方式为特异性覆盖上面的基础规则，删除本块即回到改前外观。 */
-/* ---------- 内嵌DigCalulator（配色跟随应用主题；v2 视觉规格） ----------
+/* ---------- 内嵌计算器（配色跟随应用主题；v2 视觉规格） ----------
    字号刻度全部走 --panel-scale（面板字号 / 13），随设置等比缩放：
      --c-xs  10px   序号、单位、极小标签
      --c-sm  11.5px 次级说明（字长、有符号、字段名）
@@ -2055,9 +1872,7 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
    分区：显示屏（实底 + 内阴影）→ 进制卡片（描边 + 行分隔）→ 位网格（描边格）
         → 键盘（功能键透明底 = 副区，数字/运算实底 = 主区）。
    -------------------------------------------------------------------- */
-#calc-modal.calc-modal{width:min(600px,calc(100vw - 24px));height:auto;max-height:calc(100vh - 24px);
-  padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:12px;
-  border:1px solid var(--line);box-shadow:0 20px 56px var(--shadow);background:var(--paper);
+#calc-modal.calc-modal{display:flex;flex-direction:column;min-width:0;overflow:hidden;background:var(--paper);
 
   --c-xs:calc(10px * var(--panel-scale,1));
   --c-sm:calc(11.5px * var(--panel-scale,1));
@@ -2075,8 +1890,7 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 /* ---- 标题栏 ---- */
 #calc-modal .calc-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;
   min-height:38px;padding:5px 10px 5px 14px;border-bottom:1px solid var(--line);background:var(--paper);
-  cursor:grab;user-select:none;touch-action:none}
-#calc-modal.dragging .calc-head{cursor:grabbing}
+  user-select:none}
 #calc-modal .calc-title{display:flex;align-items:center;gap:8px;min-width:0;
   font:600 var(--c-md)/1.3 var(--font-serif);color:var(--ink);white-space:nowrap}
 #calc-modal .calc-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
@@ -2248,9 +2062,8 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 #calc-modal .calc-kind{font:500 var(--c-sm)/1.6 var(--font-mono);color:var(--accent);
   border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
 
-/* ---- 窄宿主（停靠面板 / 侧栏DigCalulator视图）：降一档尺寸，保证 6 列键盘不溢出 ---- */
-.dock-host-calc .dock-pane-body>#calc-modal,
-.calc-view-host>#calc-modal{
+/* 紧凑面板使用六列键盘。 */
+.dock-host-calc .dock-pane-body>#calc-modal{
   --c-key-h:clamp(28px,calc(34px * var(--panel-scale,1)),44px);
   --c-result:calc(26px * var(--panel-scale,1));
   --c-key:calc(14px * var(--panel-scale,1));
@@ -2258,20 +2071,13 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
   --c-fn:calc(11px * var(--panel-scale,1));
   --c-gap:4px;
   --c-pad:10px}
-.dock-host-calc .dock-pane-body>#calc-modal .win-display,
-.calc-view-host>#calc-modal .win-display{flex:1 1 auto}
-.dock-host-calc .dock-pane-body>#calc-modal .calc-mode,
-.calc-view-host>#calc-modal .calc-mode{padding:2px 7px}
-.dock-host-calc .dock-pane-body>#calc-modal .calc-title,
-.calc-view-host>#calc-modal .calc-title{font-size:var(--c-sm)}
-.dock-host-calc .dock-pane-body>#calc-modal .win-base,
-.calc-view-host>#calc-modal .win-base{padding:5px 9px 5px 7px;gap:8px}
-.dock-host-calc .dock-pane-body>#calc-modal .win-base code,
-.calc-view-host>#calc-modal .win-base code{font-size:calc(11.5px * var(--panel-scale,1))}
-.dock-host-calc .dock-pane-body>#calc-modal .calc-inputs,
-.calc-view-host>#calc-modal .calc-inputs{grid-template-columns:1fr}
-.dock-host-calc .dock-pane-body>#calc-modal .calc-field input,
-.calc-view-host>#calc-modal .calc-field input{width:100%}
+.dock-host-calc .dock-pane-body>#calc-modal .win-display{flex:1 1 auto}
+.dock-host-calc .dock-pane-body>#calc-modal .calc-mode{padding:2px 7px}
+.dock-host-calc .dock-pane-body>#calc-modal .calc-title{font-size:var(--c-sm)}
+.dock-host-calc .dock-pane-body>#calc-modal .win-base{padding:5px 9px 5px 7px;gap:8px}
+.dock-host-calc .dock-pane-body>#calc-modal .win-base code{font-size:calc(11.5px * var(--panel-scale,1))}
+.dock-host-calc .dock-pane-body>#calc-modal .calc-inputs{grid-template-columns:1fr}
+.dock-host-calc .dock-pane-body>#calc-modal .calc-field input{width:100%}
 
 /* 清除键：把主题红提到可见亮度 */
 #calc-modal .win-keys .fn[data-k="C"],#calc-modal .win-keys .fn[data-key="C"]{color:color-mix(in srgb,var(--term-red, #e06c75) 78%,var(--ink))}
@@ -2399,11 +2205,8 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .rf-del:hover{color:#c0392b}
 .rf-empty{padding:4px 2px;color:var(--ink-faint);font-size:10.5px}
 
-/* ---------- Remote-SSH 底部终端面板（无终端时 .hidden 不占布局） ---------- */
-:root{--term-h:min(300px,36vh)}
-.terminal-panel{position:fixed;left:var(--pane-l);right:var(--pane-r);bottom:0;height:var(--term-h);
-  z-index:75;display:flex;flex-direction:column;background:var(--paper);
-  border-top:1px solid var(--line);box-shadow:0 -6px 18px var(--shadow)}
+/* 终端视图跟随所在面板组。 */
+.terminal-panel{display:flex;flex-direction:column;background:var(--paper)}
 .terminal-panel.hidden{display:none}
 .terminal-head{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 8px;
   background:var(--paper-2);border-bottom:1px solid var(--line)}
@@ -2454,59 +2257,19 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 /* <<< terminal-tab-v1.36 */
 
 .terminal-instance .xterm-viewport{background:transparent!important}
-body.term-open #main{padding-bottom:calc(var(--term-h) + 16px)}
-body.term-open #workspace.mode-source,
-body.term-open #workspace.mode-split,
-body.term-open #workspace.mode-code{bottom:var(--term-h)}
-body.term-open #viewer-pane{bottom:var(--term-h)}
-body.term-open #empty-state{bottom:var(--term-h)}
-
-
-
-/* ---------- 1.25.1：终端侧栏 / 底部上拉 / 浮动窗口，DigCalulator侧栏视图 ---------- */
-.terminal-view-host{flex:1;min-height:0;display:flex;flex-direction:column}
-.terminal-view-host .terminal-panel{flex:1;min-height:0}
-.terminal-panel.in-sidebar{position:static;left:auto;right:auto;bottom:auto;height:100%;width:100%;z-index:auto;
-  box-shadow:none;border-top:0;border-right:0}
-.terminal-panel.in-sidebar .terminal-resize{display:none}
-.terminal-panel.floating{position:fixed;left:120px;top:120px;width:760px;height:360px;z-index:120;
-  border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 18px 40px var(--shadow)}
-.terminal-panel.floating .terminal-head{cursor:move}
-.terminal-panel.dragging{opacity:.94}
-.terminal-resize{flex:0 0 auto;height:6px;cursor:ns-resize;background:transparent;position:relative}
-.terminal-resize::before{content:'';position:absolute;left:50%;top:1px;width:54px;height:3px;margin-left:-27px;
-  border-radius:2px;background:var(--line)}
-.terminal-resize:hover::before{background:var(--accent)}
-body.term-resizing{cursor:ns-resize;user-select:none}
-.terminal-resize-grip{display:none;position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;
-  background:linear-gradient(135deg,transparent 50%,var(--line) 50%);border-bottom-right-radius:9px}
-.terminal-panel.floating .terminal-resize-grip{display:block}
-.term-view-actions{display:flex;gap:4px}
-.term-view-actions button,.calc-view-host + button{font:inherit}
-.calc-view-host{flex:1;min-height:0;overflow:auto;padding:4px 0}
-.calc-view-host .calc-modal.calc-docked{position:static;inset:auto;width:100%;max-width:none;height:auto;
-  max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--paper);transform:none}
-.calc-view-host .calc-modal.calc-docked .calc-head{cursor:default}
-.calc-view-host .calc-modal.calc-docked .calc-head::after{content:'';}
-/* ---------- DigCalulator铺满面板（v1.31.0）：停靠面板 / 侧栏DigCalulator视图始终 100% 填充，
-   内容按 flex 分配：显示区吃剩余高度，进制/位网格/键盘固定在底部，只有内容区可滚。 ---------- */
-.dock-host-calc .dock-pane-body,
-.calc-view-host{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
-.dock-host-calc .dock-pane-body > #calc-modal.calc-modal,
-.calc-view-host > #calc-modal.calc-modal{position:static;inset:auto;transform:none;
+/* 计算器随面板缩放，显示区吃剩余高度。 */
+.dock-host-calc .dock-pane-body{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
+.dock-host-calc .dock-pane-body > #calc-modal.calc-modal{position:static;inset:auto;transform:none;
   flex:1 1 auto;min-height:0;width:100%;max-width:none;height:auto;max-height:none;margin:0;
   border:0;border-radius:0;box-shadow:none;background:var(--paper-2)}
-.dock-host-calc .dock-pane-body > #calc-modal .calc-body,
-.calc-view-host > #calc-modal .calc-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto}
-.dock-host-calc .dock-pane-body > #calc-modal .fpga-pane,
-.calc-view-host > #calc-modal .fpga-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.dock-host-calc .dock-pane-body > #calc-modal .calc-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.dock-host-calc .dock-pane-body > #calc-modal .fpga-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 #calc-modal .win-calc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
 #calc-modal .win-display{flex:1 1 auto;min-height:56px;max-height:none;justify-content:flex-end;overflow:auto}
 #calc-modal .win-bases,#calc-modal .win-bits{flex:0 0 auto}
 #calc-modal .win-keys{flex:0 0 auto;margin-top:auto}
 @media print{
-  .dock-host-calc .dock-pane-body > #calc-modal.calc-modal,
-  .calc-view-host > #calc-modal.calc-modal{position:static;box-shadow:none}
+  .dock-host-calc .dock-pane-body > #calc-modal.calc-modal{position:static;box-shadow:none}
 }
 .pdf-actions{display:flex;gap:8px;justify-content:center;padding:6px 0 12px}
 .pdf-actions button{font:inherit;padding:4px 12px;border:1px solid var(--line);border-radius:6px;
@@ -2539,11 +2302,6 @@ body.term-resizing{cursor:ns-resize;user-select:none}
    - dock 区从 var(--chrome-h)（40px 单行 titlebar）铺到底，取消旧的 84px 死带与 fixed 覆盖按钮
    - .dv-* 无 transition/animation；阴影预算：浮动卡片 ≤16px（现值 16px）/ 其余 .dv-* ≤8px；无 filter/backdrop-filter；无常驻 will-change
    - 面板宿主 .dock-host/.dock-pane 常驻：dockview defaultRenderer:'always' 保证内容不 detach */
-body.dock-mode #activitybar,
-body.dock-mode #sidebar,
-body.dock-mode #rightbar,
-body.dock-mode #sb-resize,
-body.dock-mode #rb-resize,
 body.dock-mode #editor-scrollbar,
 body.dock-mode #main{display:none!important}
 body.dock-mode #tabbar{left:0!important;right:0!important;transition:none}
@@ -2733,8 +2491,6 @@ body.dock-mode .dv-resize-container .dv-tab .dv-default-tab-action{display:none!
   flex:1 1 auto!important;min-height:0}
 .dock-pane-body>.side-panel{overflow-y:auto;height:100%}
 .dock-pane-body>#terminal-panel{display:flex;flex-direction:column;overflow:hidden}
-.dock-pane-body>#terminal-panel .terminal-resize,
-.dock-pane-body>#terminal-panel .terminal-resize-grip{display:none}
 .dock-pane-body>#calc-modal{display:flex;flex-direction:column;overflow:auto;
   left:auto!important;top:auto!important;right:auto!important;bottom:auto!important}
 .dock-pane-body>#agent-panel{display:flex;flex-direction:column;left:auto!important;top:auto!important;
@@ -2758,34 +2514,8 @@ body.dock-mode .dock-pane-body>#workspace.mode-wysiwyg>#wysiwyg-pane{min-height:
   border:2px solid var(--paper);background-clip:padding-box}
 .dock-pane-body>#workspace::-webkit-scrollbar-thumb:hover{background:var(--ink-faint)}
 
-/* 停靠态：单标签面板即使被业务代码加回 .hidden 也要保持可见（面板本身已在 dock 中）；
-   DigCalulator例外——关闭时用 .dock-pane-note 占位（F-14） */
-body.dock-mode .dock-pane-body>#files-panel.hidden,
-body.dock-mode .dock-pane-body>#outline-panel.hidden,
-body.dock-mode .dock-pane-body>#figures-panel.hidden,
-body.dock-mode .dock-pane-body>#annot-panel.hidden,
-body.dock-mode .dock-pane-body>#terms-panel.hidden,
-body.dock-mode .dock-pane-body>#registers-panel.hidden,
-body.dock-mode .dock-pane-body>#annex-panel.hidden,
-body.dock-mode .dock-pane-body>#kb-panel.hidden,
-body.dock-mode .dock-pane-body>#refs-panel.hidden,
-body.dock-mode .dock-pane-body>#git-panel.hidden,
-body.dock-mode .dock-pane-body>#remote-panel.hidden,
-body.dock-mode .dock-pane-body>#control-panel.hidden,
-body.dock-mode .dock-pane-body>#terminal-panel.hidden,
-body.dock-mode .dock-pane-body>#agent-panel.hidden{display:flex!important}
-
 /* 关闭面板的停泊区：常驻 connected，不做巡检、不参与布局 */
 .dock-hold{display:none!important}
-
-/* DigCalulator关闭占位（F-14：不再出现空白面板） */
-.dock-pane-note{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:10px;background:var(--paper);
-  color:var(--ink-faint);font:12.5px/1.6 var(--font-serif)}
-.dock-pane-note.hidden{display:none!important}
-.dock-pane-note-btn{font:inherit;font-size:12px;padding:5px 12px;border:1px solid var(--line);
-  border-radius:6px;background:var(--paper-2);color:var(--ink);cursor:pointer}
-.dock-pane-note-btn:hover{border-color:var(--accent);color:var(--accent)}
 
 /* 工具条：位于 #tabbar 右侧，36px 行内，不覆盖标签与内容（F-09/L4） */
 .dock-tools{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;
@@ -2884,17 +2614,6 @@ body.sash-dragging .dock-root .dv-tabs-container{transition:none!important;anima
 /* 窄窗口：紧凑密度只收紧视觉，不重建骨架（避免节点搬迁，见交付说明） */
 body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;padding:6px 6px}
 /* ---------- 文档体检（v1.27.0 D.2） ---------- */
-/* ③ 控制面板层级：段标题右侧状态小字 + 可折叠子块（背景图） */
-.rb-state{margin-left:auto;font-size:10.5px;font-weight:400;letter-spacing:0;
-  color:var(--ink-faint);white-space:nowrap}
-.rb-section>.rb-title{display:flex;align-items:baseline;gap:8px}
-.rb-sub{margin-top:8px;border-top:1px dashed var(--line-soft);padding-top:6px}
-.rb-sub>summary{cursor:pointer;list-style:none;font-size:11px;color:var(--ink-soft);padding:2px 0}
-.rb-sub>summary::-webkit-details-marker{display:none}
-.rb-sub>summary::before{content:'\25B8';display:inline-block;margin-right:6px;color:var(--ink-faint);
-  font-size:9px;transition:transform .15s ease}
-.rb-sub[open]>summary::before{transform:rotate(90deg)}
-.rb-sub[open]>summary{color:var(--accent)}
 .health-panel-btn{white-space:nowrap}
 .health-report .health-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .health-report .health-title{font-size:13px;color:var(--accent)}
@@ -2958,8 +2677,8 @@ body.dock-mode[data-dock-density="compact"] .dock-root .dv-tab{max-width:96px;pa
   background:var(--paper);border:1px solid var(--line);border-radius:8px;
   box-shadow:0 8px 24px rgba(15,23,42,.14)}
 .mb-item:hover>.mb-sub{display:block}
-/* 取消控制面板与停靠工具条：内容全部进菜单栏；经典布局的侧栏开关一并隐藏 */
-#control-panel,#dock-tools,#sb-toggle{display:none!important}
+/* 功能入口在菜单栏，命令源保持隐藏。 */
+#control-panel,#dock-tools{display:none!important}
 /* 标题栏中段：文档名 + 保存状态居中（菜单栏在左、标签在右） */
 /* 窗口拉伸期间：只关过渡/动画；圆角必须保留（与拉 sash 同一口径，避免缩放时闪直角） */
 body.window-resizing *{transition:none!important;animation:none!important}
@@ -2986,7 +2705,7 @@ body.window-resizing *{transition:none!important;animation:none!important}
 
 /* ---------- 界面字体与字号（v1.32.3） ----------
    由 font-size.js 写入 CSS 变量；未设置时保持既有字号/字族。 */
-#tabbar,#sidebar,#rightbar,.menubar,.mb-pop,#statusbar,.settings-body,.reg-modal,
+#tabbar,.menubar,.mb-pop,#statusbar,.settings-body,.reg-modal,
 .dock-root .dv-tab,.panel-head{font-family:var(--ui-font-family,var(--font-serif))}
 .mb-btn,.mb-pop .mb-item{font-size:var(--ui-menubar-font-size,13px)}
 .dock-root .dv-tab .dv-default-tab-content{font-size:var(--panel-title-font-size,12px)}
@@ -2999,31 +2718,14 @@ body.window-resizing *{transition:none!important;animation:none!important}
    1.34.0 时期为了拖拽/缩放时保持圆角，面板/标题栏/内容区/canvas 逐层补了半径。
    现在面板一律方角：外框不切圆，内部各栏也就不必跟着补半径。 */
 .terminal-panel,
-.terminal-panel.floating,
-.terminal-panel.in-sidebar,
 .dock-pane-body>#terminal-panel{border-radius:0}
 .terminal-panel .terminal-head,
-.terminal-panel.floating .terminal-head,
-.terminal-panel.in-sidebar .terminal-head,
 .dock-pane-body>#terminal-panel .terminal-head{border-radius:0;overflow:hidden}
-.terminal-panel.floating .terminal-body,
-.terminal-panel.in-sidebar .terminal-body,
 .dock-pane-body>#terminal-panel .terminal-body{border-radius:0;overflow:hidden}
-.terminal-panel.floating .terminal-instance,
-.terminal-panel.in-sidebar .terminal-instance,
 .dock-pane-body>#terminal-panel .terminal-instance{border-radius:0;overflow:hidden}
-.terminal-panel.floating .terminal-instance .xterm-screen,
-.terminal-panel.floating .terminal-instance .xterm-screen canvas,
-.terminal-panel.floating .terminal-instance .xterm-viewport,
-.terminal-panel.in-sidebar .terminal-instance .xterm-screen,
-.terminal-panel.in-sidebar .terminal-instance .xterm-screen canvas,
-.terminal-panel.in-sidebar .terminal-instance .xterm-viewport,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-screen,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-screen canvas,
 .dock-pane-body>#terminal-panel .terminal-instance .xterm-viewport{border-radius:0}
-.terminal-panel.floating .terminal-resize-grip{border-bottom-right-radius:0}
-.terminal-panel.floating.dragging,
-.terminal-panel.floating.dragging .terminal-body{border-radius:0}
 
 /* ---------- 1.35.0：统一查找面板（对标 VS Code，终端/源码/渲染区/PDF 共用） ----------
    position:fixed + JS 按 getBoundingClientRect 定位：dock 面板有 overflow:hidden，
@@ -3084,9 +2786,6 @@ body.window-resizing *{transition:none!important;animation:none!important}
 .wc-btn:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
 body.is-maximized .wc-btn:focus-visible{outline-offset:-1px}
 /* 标题行里的旧式描边按钮改为扁平化，贴近 VS Code */
-#sb-toggle,#rb-toggle{flex:0 0 28px;width:28px;height:28px;border:0;border-radius:4px;
-  background:transparent;color:var(--ink-soft)}
-#sb-toggle:hover,#rb-toggle:hover{background:var(--paper-2);color:var(--ink);border-color:transparent}
 #btn-nav-history{height:28px;border:0;border-radius:4px;background:transparent;color:var(--ink-soft)}
 #btn-nav-history:hover{background:var(--paper-2);color:var(--ink);border-color:transparent}
 #btn-nav-history.has-history{color:var(--ink)}

@@ -254,6 +254,17 @@ win.alert = () => {};
 win.__TAURI__ = tauri;
 win.Terminal = MockTerminal;
 win.SF = {
+  dock: {
+    revealPanel(id) {
+      const panel = doc.getElementById(id+'-panel');
+      if (!panel) return false;
+      panel.classList.remove('hidden');
+      this.active = id;
+      return true;
+    },
+    isPanelVisible(id) { return this.active===id; },
+    closePanel(id) { if (this.active===id) this.active=null; }
+  },
   escapeHtml,
   toast(message) { toasts.push(String(message)); },
   api,
@@ -303,11 +314,12 @@ async function connectProfile(password) {
 (async function main() {
   await flush();
 
-  await test('活动栏/面板结构存在且无重复 ID（含状态区与错误提示）', function () {
+  await test('远程面板结构存在且无重复 ID（含状态区与错误提示）', function () {
     assert.ok($('remote-panel'), '缺少 #remote-panel');
     assert.ok($('remote-status'), '缺少 #remote-status');
     assert.ok($('remote-error'), '缺少 #remote-error');
-    assert.ok(doc.querySelector('.activity[data-view="remote"]'), '活动栏缺少远程按钮');
+    assert.ok($('remote-panel').closest('#dock-hold'));
+    assert.ok(!doc.getElementById('activitybar'));
     const ids = Array.prototype.map.call(doc.querySelectorAll('[id]'), (el) => el.id);
     const dups = ids.filter((id, i) => ids.indexOf(id) !== i);
     assert.deepStrictEqual([...new Set(dups)], []);
@@ -493,7 +505,9 @@ async function connectProfile(password) {
     assert.strictEqual(calls.termOpen.length, 1, '未调用 remote_term_open');
     assert.deepStrictEqual(calls.termOpen[0], ['rs1', 80, 24], '初始 cols/rows 或 sessionId 不对');
     assert.ok(visible($('terminal-panel')), '终端面板未显示');
-    assert.ok(doc.body.classList.contains('term-open'), '未标记 term-open');
+    assert.strictEqual(win.SF.dock.active,'terminal');
+    assert($('terminal-empty').hidden);
+    assert(!doc.body.classList.contains('term-open'));
     assert.strictEqual(doc.querySelectorAll('.terminal-tab').length, 1, '终端标签数量不对');
     assert.ok($('terminal-tabs').textContent.indexOf(win.SF.remote.sessionInfo().label) >= 0, '标签标题不对');
     assert.strictEqual(mockTerminals.length, 1, '未创建 xterm 实例');
@@ -571,7 +585,10 @@ async function connectProfile(password) {
     doc.querySelector('.terminal-tab .tt-close').click();
     await flush(4);
     assert.strictEqual(calls.termClose.length, 2, '第二个终端未关闭');
-    assert.ok(!visible($('terminal-panel')), '无终端时面板应隐藏');
+    assert.strictEqual($('terminal-empty').hidden,false);
+    assert.ok(visible($('terminal-panel')), '保留新建会话入口');
+    $('terminal-empty').querySelector('[data-launch="remote"]').click();
+    assert.strictEqual(win.SF.dock.active, 'remote');
     assert.ok(!doc.body.classList.contains('term-open'), 'term-open 未移除');
   });
 
@@ -735,7 +752,7 @@ async function connectProfile(password) {
     calls.localTermOpen.push([cols, rows, kind, cwd]);
     localTermSeq += 1;
     currentLocalTermId = 'lt' + localTermSeq;
-    return { termId: currentLocalTermId, pid: 100 + localTermSeq };
+    return { termId: currentLocalTermId, pid: 100 + localTermSeq, conptyBuild: 19045 };
   };
   api.localTermWrite = async function (termId, data) {
     calls.localTermWrite.push([termId, data]);
@@ -774,6 +791,7 @@ async function connectProfile(password) {
     assert.strictEqual(last.profileId,'p1');
     assert.strictEqual(calls.localTermOpen.length,before);
     assert.strictEqual(win.SF.terminal.activeTerm().kind,'remote');
+    assert.strictEqual(win.SF.terminal.activeTerm().term.options.windowsPty,undefined);
     assert.ok(!JSON.stringify(win.SF.remote.sshHistory()).includes('secret'));
     await win.SF.remote.disconnect();
     credentialReady=false;
@@ -781,6 +799,8 @@ async function connectProfile(password) {
 
   await test('本地终端中可见的 ssh 命令记录主机，普通输入和提示不触发保存或代填',async function(){
     const item=await win.SF.terminal.openLocal('cmd');
+    assert.strictEqual(item.term.options.windowsPty.backend,'conpty');
+    assert.strictEqual(item.term.options.windowsPty.buildNumber,19045);
     const visibleText='C:\\Lab>ssh -p 2200 root@box.local';
     item.term.buffer={active:{baseY:0,cursorY:0,getLine:()=>({translateToString:()=>visibleText})}};
     item.term.emitData('\r');

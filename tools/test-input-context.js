@@ -39,7 +39,8 @@ test('index.html：守卫在 app/calc/dock 之前加载', function () {
 });
 
 test('全局处理器入口统一调用 allowGlobal', function () {
-  assert.ok(CALC.indexOf('SF.input.allowGlobal(event)') >= 0, '计算器 Esc 未守卫');
+  assert.ok(!CALC.includes("document.addEventListener('keydown'"), '计算器不应拦截其他面板的按键');
+  assert.ok(CALC.includes("modal?.addEventListener('keydown'"), '计算器未绑定局部按键');
   assert.ok(DOCK.indexOf('SF.input.allowGlobal(event)') >= 0, 'dock 键盘处理器未守卫');
 });
 
@@ -48,9 +49,9 @@ test('全局处理器入口统一调用 allowGlobal', function () {
   const app = boot({ dock: true });
   const win = app.window;
   const ready = await app.waitFor(function () {
-    return win.SF && win.SF.input && win.SF.calc && win.SF.calc.open;
+    return win.SF && win.SF.input && win.SF.calc?.open && win.SF.dock?.isActive();
   }, 8000);
-  test('终端内 Esc 不再关闭计算器；终端外 Esc 仍关闭', function () {
+  test('只处理来自计算器面板内部的 Escape', function () {
     assert.ok(ready, 'SF.input/SF.calc 未在 8s 内就绪');
     win.SF.calc.open();
     assert.strictEqual(win.SF.calc.isOpen(), true, '计算器未打开');
@@ -69,7 +70,11 @@ test('全局处理器入口统一调用 allowGlobal', function () {
     win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', {
       key: 'Escape', code: 'Escape', bubbles: true, cancelable: true
     }));
-    assert.strictEqual(win.SF.calc.isOpen(), false, '终端外 Esc 应关闭计算器');
+    assert.strictEqual(win.SF.calc.isOpen(), true, '其他面板的 Esc 不应关闭计算器');
+    win.document.getElementById('fpga-expr').dispatchEvent(new win.KeyboardEvent('keydown', {
+      key:'Escape',code:'Escape',bubbles:true,cancelable:true
+    }));
+    assert.strictEqual(win.SF.calc.isOpen(), false, '计算器内 Esc 应关闭计算器');
   });
   console.log('\n通过 ' + passed + '，失败 ' + failed);
   process.exit(failed ? 1 : 0);

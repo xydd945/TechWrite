@@ -135,7 +135,7 @@ ck('D1.10b', '阴影预算注释为「浮动卡片 ≤16px / 其余 ≤8px」',
 
   const f1 = await floatOne('参考');
   const f2 = await floatOne('终端');
-  const f3 = await floatOne('DigCalulator');
+  const f3 = await floatOne('计算器');
   dyn.floats = [f1, f2, f3];
   const pos = dyn.floats.map((f) => f.position).filter(Boolean);
   ck('D1.2b', 'jsdom（mock 1200×760）：前 3 个浮窗相邻 x/y 差 =32（层叠步长生效）',

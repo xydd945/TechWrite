@@ -28,10 +28,10 @@ function test(name, fn) {
 }
 
 /* ------------------------------ 静态 ------------------------------ */
-test('app.js：面板 id 映射覆盖侧栏/终端/远程/AI/DigCalulator/Git', function () {
+test('app.js：面板 id 映射覆盖文件/终端/远程/AI/计算器/Git', function () {
   ['files-panel', 'outline-panel', 'figures-panel', 'annot-panel', 'terms-panel',
     'registers-panel', 'annex-panel', 'refs-panel', 'kb-panel', 'terminal-panel',
-    'terminal-view-panel', 'remote-panel', 'agent-panel', 'calc-modal', 'git-panel',
+    'remote-panel', 'agent-panel', 'calc-modal', 'git-panel',
     'ziro-panel', 'hdl-panel'
   ].forEach(function (id) {
     assert.ok(new RegExp("\\['" + id + "', '").test(APP_SRC), 'CTX_PANEL_IDS 缺少 ' + id);
@@ -51,11 +51,11 @@ test('自管右键的面板：全局菜单与标签菜单都让路', function ()
     'dock.js 的标签菜单没给自管右键的面板让路');
 });
 
-test('app.js：ctxBuildGroups 在侧栏兜底前解析面板 id', function () {
+test('app.js：ctxBuildGroups 直接按面板 id 分流', function () {
   const at = APP_SRC.indexOf('var panelName = ctxPanelName(target);');
   assert.ok(at > 0, '缺少面板解析');
-  assert.ok(at < APP_SRC.indexOf("if (target.closest('#sidebar'))"),
-    '面板解析必须在 #sidebar 兜底之前');
+  assert.ok(at < APP_SRC.indexOf("if (target.closest('#viewer-pane'))", at));
+  assert.ok(!/ctx(?:Sidebar|Rightbar|Activity)ContextGroups/.test(APP_SRC));
   assert.ok(/ctxPanelContextGroups\(panelName, target\)/.test(APP_SRC), '未按面板构建菜单');
 });
 
@@ -121,7 +121,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
         .map(function (el) { return (el.textContent || '').trim(); })
         .filter(Boolean);
     };
-    /* 停靠布局：面板专属项在 dock.js 的标签菜单里；经典布局：在 #context-menu。 */
+    /* 面板操作同时覆盖 Dockview 标签和内容区。 */
     const docked = pick('.dock-menu-tab:not(.hidden) button');
     return docked.length ? docked : pick('#context-menu .ctx-item');
   }
@@ -144,7 +144,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['terminal-panel', ['新建本地终端（PowerShell）', '清空当前终端', '复制选中文本']],
     ['remote-panel', ['新建连接', '刷新目录', '断开连接']],
     ['git-panel', ['刷新状态', '拉取（pull）', '推送（push）']],
-    ['calc-modal', ['复制结果', '整数模式', '关闭DigCalulator']],
+    ['calc-modal', ['复制结果', '整数模式', '关闭计算器']],
     /* 两个工具面板以前没有自己的菜单，落到了通用「应用」菜单 */
     ['hdl-panel', ['综合并仿真', '生成 filelist', '工程', '电路图', '波形图']],
     ['ziro-panel', ['重新加载工程', '打开设计编辑器', '载入示例工程']]

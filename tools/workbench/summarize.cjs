@@ -53,6 +53,11 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.references) summary.references=data.references;
   if (data.profiler) summary.profiler=data.profiler;
   if (data.presets) summary.presets=data.presets;
+  if (data.frameContinuity) summary.frames={atomicMoves:data.atomicMoves,changes:data.frameContinuity};
+  if (data.rootSteps) summary.rootSteps=data.rootSteps;
+  if (data.floatProbe) summary.floatProbe=data.floatProbe;
+  if (data.scenario==='termsplit' && data.history) summary.history=data.history;
+  if (data.scenario==='compactui') summary.sizes=data.sizes;
   if (data.artwork) summary.artwork=data.artwork;
   if (data.switchrisk) summary.switchrisk=data.switchrisk;
   if (data.sessions) summary.sessions=data.sessions;

@@ -47,15 +47,13 @@ window.SF = window.SF || {};
     {
       label: '布局', accel: 'L',
       items: [
-        { id: 'toggle-dock', label: '切换停靠布局', title: 'Ctrl+Alt+0', run: function () { SF.dock?.toggle(); } },
+        { id: 'reveal-panel', label: '转到面板', sub: revealItems },
         { id: 'reset', label: '重置布局', enabled: dockActive, title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
         { id: 'maximize', enabled: dockActive, label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
         { id: 'float', enabled: dockActive, label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
         { sep: true },
         { id: 'save-layout', enabled: dockActive, label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
-        { id: 'my-layouts', label: '我的布局', sub: customLayoutItems },
-        { sep: true },
-        { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / DigCalulator面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
+        { id: 'my-layouts', label: '我的布局', sub: customLayoutItems }
       ]
     },
     {
@@ -121,9 +119,18 @@ window.SF = window.SF || {};
       };
     });
   }
-  /* v1.42.0 D.1-C：面板清单只读 SF.dock.panelList()（唯一事实源），本文件不再维护副本。
-     之前的 16 条静态副本缺 editor，已整段删除（C-小-1）。dock.js 在本文件之前加载，
-     但为了在「停靠未开启 / 加载顺序变化」时也不炸，取数处保留运行时守卫。 */
+  // 转到面板保留原位置，显隐操作只在「视图 → 面板」下进行。
+  var counts = {kb:'kb',terms:'term',refs:'ref',figures:'fig',annot:'annot',registers:'reg',annex:'annex',git:'git'};
+  function revealItems() {
+    return (window.SF?.dock?.panelList() || []).map(function (p) {
+      var badge = counts[p.id] && $(counts[p.id] + '-count');
+      return {
+        id:'reveal-' + p.id, label:p.title, count:badge ? Number(badge.textContent) : 0,
+        title:p.hidden ? '重新打开并定位' : '定位面板',
+        run:function () { SF.dock.revealPanel(p.id); }
+      };
+    });
+  }
   function panelItems() {
     var list = [];
     try { if (window.SF && SF.dock && SF.dock.panelList) list = SF.dock.panelList() || []; } catch (e) { list = []; }
@@ -132,9 +139,9 @@ window.SF = window.SF || {};
       return {
         id: 'panel-' + p.id, label: p.title || p.id, check: !hidden,
         run: function () {
-          if (!window.SF || !SF.dock) return;
-          if (!dockActive() && !SF.dock.enable()) return;
-          if (hidden) SF.dock.openPanel(p.id); else SF.dock.closePanel(p.id);
+          if (!dockActive()) return;
+          if (SF.dock.isPanelOpen(p.id)) SF.dock.closePanel(p.id);
+          else SF.dock.revealPanel(p.id);
         }
       };
     });
@@ -165,6 +172,12 @@ window.SF = window.SF || {};
     if (it.id) btn.setAttribute('data-item', it.id);
     btn.title = it.title || '';
     btn.textContent = (it.check ? '✓ ' : '') + it.label + (it.sub ? '  ▸' : '');
+    if (it.count > 0) {
+      var badge = document.createElement('span');
+      badge.className = 'mb-panel-count';
+      badge.textContent = String(it.count);
+      btn.appendChild(badge);
+    }
     /* enabled 可以是函数，每次重建菜单时求值：面板被关掉后，依赖它的菜单项立刻置灰。 */
     var live = typeof it.enabled === 'function' ? it.enabled() : it.enabled;
     if (live === false) {
@@ -375,7 +388,8 @@ window.SF = window.SF || {};
         group: menuLabel,
         path: trail.slice(),
         hint: it.title || '',
-        hay: (menuLabel + ' ' + trail.join(' ') + ' ' + label).toLowerCase(),
+        hay: (menuLabel + ' ' + trail.join(' ') + ' ' + label +
+          (it.id === 'reveal-calc' ? ' digcalculator digcalulator' : '')).toLowerCase(),
         run: it.run
       });
     }
@@ -781,9 +795,7 @@ window.SF = window.SF || {};
     root = bar;
     var tabbar = $('tabbar');
     if (tabbar) {
-      var anchor = $('sb-toggle');
-      if (anchor && anchor.nextSibling) tabbar.insertBefore(bar, anchor.nextSibling);
-      else tabbar.insertBefore(bar, tabbar.firstChild);
+      tabbar.insertBefore(bar, $('doc-meta') || tabbar.firstChild);
     } else {
       document.body.appendChild(bar);
     }

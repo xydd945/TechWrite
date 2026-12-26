@@ -66,6 +66,11 @@ pub async fn bench_measure(
     crop: Option<[f64; 5]>,
     webp: Option<bool>,
 ) -> Result<Value, String> {
+    if name == "compact" || name == "usual" {
+        let (width, height) = if name == "compact" { (940., 600.) } else { (1440., 917.) };
+        window.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+        return Ok(Value::Null);
+    }
     if name.starts_with("lab-") {
         use crate::ssh::lab::Lab;
         static LAB: tokio::sync::OnceCell<Lab>=tokio::sync::OnceCell::const_new();

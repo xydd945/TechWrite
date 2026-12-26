@@ -2,12 +2,12 @@
 /* DigWriter 停靠布局重构 GUI 验收（WebView2 CDP）。
  *
  * 覆盖规格 E.2/E.3/E.4/E.5（D.2 预算）：
- *   - 启动/启用耗时、16 面板常驻渲染、未捕获异常
+ *   - 启动/启用耗时、17 面板常驻渲染、未捕获异常
  *   - 拖拽标签 / 拖拽 sash 的帧时长、长任务、面板父链搬迁、localStorage 写入
  *   - 布局几何（1440/1280/1024/940 四档 build-time）、重叠/溢出/空白/工具条遮挡
  *   - 标签切换 20 次、空闲 3s、空闲 CPU
  *   - 持久化（拖拽结束→重载恢复）、关闭态持久化、浮动组 clamp、脏数据恢复、重置布局
- *   - 退出停靠还原经典布局 / 再次开启恢复
+ *   - 面板独占布局，关闭与重开保留节点
  *
  * 运行（应用需带 --remote-debugging-port=9222 启动）：
  *   $env:NODE_PATH="$PWD\.tmp-build\qa\node_modules"
@@ -30,12 +30,12 @@ const OUT_JSON = path.join(ROOT, '.tmp-build', 'qa', 'gui-dock-result.json');
 
 const IMG = (name) => path.join(IMG_DIR, '1.27-dock-' + name + '.png');
 
-/* 16 个面板：id → 宿主内产品节点 id（B.2；agent 面板由 agent.js 动态创建，按 id 现查） */
+/* 17 个面板：id → 宿主内产品节点 id（B.2；agent 面板由 agent.js 动态创建，按 id 现查） */
 const PANEL_NODES = {
   files: 'files-panel', outline: 'outline-panel', figures: 'figures-panel', annot: 'annot-panel',
   terms: 'terms-panel', registers: 'registers-panel', annex: 'annex-panel', refs: 'refs-panel',
   editor: 'workspace', terminal: 'terminal-panel', remote: 'remote-panel',
-  control: 'control-panel', agent: 'agent-panel', calc: 'calc-modal', kb: 'kb-panel', git: 'git-panel'
+  agent: 'agent-panel', calc: 'calc-modal', ziro:'ziro-panel', hdl:'hdl-panel', kb: 'kb-panel', git: 'git-panel'
 };
 const PANEL_IDS = Object.keys(PANEL_NODES);
 
@@ -45,10 +45,10 @@ const BLUEPRINT = {
   data: ['terms', 'registers', 'annex', 'refs'],
   editor: ['editor'],
   term: ['terminal', 'remote'],
-  tools: ['control', 'agent', 'calc'],
+  tools: ['agent', 'calc', 'ziro', 'hdl'],
   assets: ['kb', 'git']
 };
-const GROUP_ANCHOR = { nav: 'files', data: 'terms', editor: 'editor', term: 'terminal', tools: 'control', assets: 'kb' };
+const GROUP_ANCHOR = { nav: 'files', data: 'terms', editor: 'editor', term: 'terminal', tools: 'agent', assets: 'kb' };
 
 /* E.4（规格 v1.1/v1.2）四档 build-time 几何期望 */
 const GEOM_EXPECT = {
@@ -205,10 +205,10 @@ async function reloadAndWait(settleMs) {
 const INSTRUMENT_SRC = '(' + function () {
   if (window.__QA) return;
   var ids = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'editor',
-    'terminal', 'remote', 'control', 'agent', 'calc', 'kb', 'git'];
+    'terminal', 'remote', 'agent', 'calc', 'ziro', 'hdl', 'kb', 'git'];
   var nodeIds = ['files-panel', 'outline-panel', 'figures-panel', 'annot-panel', 'terms-panel', 'registers-panel',
-    'annex-panel', 'refs-panel', 'workspace', 'terminal-panel', 'remote-panel', 'control-panel', 'agent-panel',
-    'calc-modal', 'kb-panel', 'git-panel'];
+    'annex-panel', 'refs-panel', 'workspace', 'terminal-panel', 'remote-panel', 'agent-panel',
+    'calc-modal', 'ziro-panel', 'hdl-panel', 'kb-panel', 'git-panel'];
   var Q = window.__QA = {
     longtasks: [], longAll: [], frames: [], frameOn: false, lastTs: 0,
     dockMutations: 0, panelMoves: 0, moveLog: [],
@@ -369,10 +369,10 @@ const INSTRUMENT_SRC = '(' + function () {
 /* 页面状态快照 */
 const STATE_SRC = '(' + function () {
   var nodeIds = ['files-panel', 'outline-panel', 'figures-panel', 'annot-panel', 'terms-panel', 'registers-panel',
-    'annex-panel', 'refs-panel', 'workspace', 'terminal-panel', 'remote-panel', 'control-panel', 'agent-panel',
-    'calc-modal', 'kb-panel', 'git-panel'];
+    'annex-panel', 'refs-panel', 'workspace', 'terminal-panel', 'remote-panel', 'agent-panel',
+    'calc-modal', 'ziro-panel', 'hdl-panel', 'kb-panel', 'git-panel'];
   var panelIds = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'refs', 'editor',
-    'terminal', 'remote', 'control', 'agent', 'calc', 'kb', 'git'];
+    'terminal', 'remote', 'agent', 'calc', 'ziro', 'hdl', 'kb', 'git'];
   function R(n) { if (!n) return null; var r = n.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }
   function tabId(t) { return t.getAttribute('data-tab-panel-id') || t.getAttribute('data-panel-id') || ''; }
   function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -406,7 +406,7 @@ const STATE_SRC = '(' + function () {
     url: location.href,
     viewport: [window.innerWidth, window.innerHeight, window.devicePixelRatio],
     dockActive: !!(window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()),
-    enabledKey: localStorage.getItem('sf-desk-dock-enabled'),
+    singleLayout: !document.querySelector('#sidebar,#rightbar,#activitybar,#classic-actions,#dock-toggle'),
     layoutKey: (function () { try { var s = localStorage.getItem('sf-desk-dock-layout'); return s ? s.length : 0; } catch (e) { return -1; } })(),
     layoutV: (function () { try { return JSON.parse(localStorage.getItem('sf-desk-dock-layout') || '{}').v || null; } catch (e) { return 'parse-error'; } })(),
     preset: (function () { try { return JSON.parse(localStorage.getItem('sf-desk-dock-layout') || '{}').preset || null; } catch (e) { return null; } })(),
@@ -652,10 +652,10 @@ phases.boot = async () => {
     .map((e) => { const d = e.params.exceptionDetails; return ((d.exception && d.exception.description) || d.text || '') + ' @' + (d.url || '') + ':' + (d.lineNumber + 1); });
   if (!st) { record('E.2 启动', false, '停靠布局未就绪（isActive=false / hosts=0）'); return; }
   const s = await state();
-  const ok = s.dockActive && s.hostCount === 16 && s.panelIdsPresent.length === 16 && exceptions.length === 0 && s.layoutV === 7;
+  const ok = s.dockActive && s.hostCount === 17 && s.panelIdsPresent.length === 17 && exceptions.length === 0 && s.layoutV === 7;
   record('E.2 启动体检', ok,
-    'dockActive=' + s.dockActive + ' hosts=' + s.hostCount + ' 面板宿主=' + s.panelIdsPresent.length + '/16 异常=' + exceptions.length + ' schema=v' + s.layoutV,
-    { exceptions: exceptions.slice(0, 5), viewport: s.viewport, enabledKey: s.enabledKey });
+    'dockActive=' + s.dockActive + ' hosts=' + s.hostCount + ' 面板宿主=' + s.panelIdsPresent.length + '/17 异常=' + exceptions.length + ' schema=v' + s.layoutV,
+    { exceptions: exceptions.slice(0, 5), viewport: s.viewport, singleLayout:s.singleLayout });
 };
 
 phases.layout1440 = async () => {
@@ -664,7 +664,7 @@ phases.layout1440 = async () => {
   const data = groupByAnchor(s, 'terms');
   const editor = groupByAnchor(s, 'editor');
   const term = groupByAnchor(s, 'terminal');
-  const tools = groupByAnchor(s, 'control');
+  const tools = groupByAnchor(s, 'agent');
   const assets = groupByAnchor(s, 'kb');
   const probs = [];
   probs.push(...geometryProblems(s, GEOM_EXPECT[1440]));
@@ -681,16 +681,16 @@ phases.layout1440 = async () => {
     if (ids.length !== want.length || want.some((x) => ids.indexOf(x) < 0)) probs.push('组 ' + g + ' 标签=' + ids.join('/') + ' ≠ ' + want.join('/'));
     if (grp.tabsScrollW > grp.tabsClientW + 1) probs.push('组 ' + g + ' 标签条横向溢出 ' + grp.tabsScrollW + '>' + grp.tabsClientW);
   });
-  if (s.tabIds.length !== 16) probs.push('标签总数 ' + s.tabIds.length + '≠16');
+  if (s.tabIds.length !== 17) probs.push('标签总数 ' + s.tabIds.length + '≠17');
   /* C.5/R15：dockview 8.11.1 每组都常驻渲染 ▾ 控件，所以「存在」不代表溢出；
-     只有「组溢出且无可见 ▾」才是「裁剪且无入口」（P0 候选，由 tabs16 的四条判据复核）。 */
+     只有「组溢出且无可见 ▾」才是「裁剪且无入口」（P0 候选，由 tabs17 的四条判据复核）。 */
   s.groups.forEach((g) => {
     if (g.tabsScrollW > g.tabsClientW + 1 && !g.controlVisible) {
       probs.push('组[' + g.tabs.map((t) => t.id).join('/') + '] 标签溢出(' + g.tabsScrollW + '>' + g.tabsClientW + ') 且无可见 ▾（裁剪且无入口）');
     }
   });
-  if (s.hostCount !== 16) probs.push('常驻宿主 ' + s.hostCount + '≠16');
-  if (s.overlays < 16) probs.push('render overlay 数 ' + s.overlays + ' <16（H5 常驻渲染可疑）');
+  if (s.hostCount !== 17) probs.push('常驻宿主 ' + s.hostCount + '≠17');
+  if (s.overlays < 17) probs.push('render overlay 数 ' + s.overlays + ' <17（H5 常驻渲染可疑）');
   for (let i = 0; i < s.groups.length; i++) {
     for (let j = i + 1; j < s.groups.length; j++) {
       const area = intersect(s.groups[i].rect, s.groups[j].rect);
@@ -715,7 +715,7 @@ phases.layout1440 = async () => {
   const miss = s.panelNodes.filter((p) => !p.found || !p.connected || !p.inHost).map((p) => p.node);
   if (miss.length) probs.push('面板节点未常驻宿主: ' + miss.join(','));
   await shot('layout-1440');
-  record('E.4 布局几何 1440', probs.length === 0, probs.length ? probs.join('; ') : '6 组几何/16 标签/无重叠/无溢出/工具条不遮挡', {
+  record('E.4 布局几何 1440', probs.length === 0, probs.length ? probs.join('; ') : '6 组几何/17 标签/无重叠/无溢出/工具条不遮挡', {
     nav: nav && nav.rect, tools: tools && tools.rect, editor: editor && editor.rect, term: term && term.rect,
     data: data && data.rect, assets: assets && assets.rect
   });
@@ -729,13 +729,13 @@ phases.geom = async (width, height) => {
   if (!st) { record('E.4 布局几何 ' + width, false, '重载后停靠未就绪'); await client.send('Emulation.clearDeviceMetricsOverride'); return; }
   const s = await state();
   const nav = groupByAnchor(s, 'files');
-  const tools = groupByAnchor(s, 'control');
+  const tools = groupByAnchor(s, 'agent');
   const editor = groupByAnchor(s, 'editor');
   const term = groupByAnchor(s, 'terminal');
   const probs = [];
   if (s.viewport[0] !== width) probs.push('视口宽 ' + s.viewport[0] + '≠' + width);
   probs.push(...geometryProblems(s, exp));
-  if (s.tabIds.length !== 16) probs.push('标签总数 ' + s.tabIds.length + '≠16');
+  if (s.tabIds.length !== 17) probs.push('标签总数 ' + s.tabIds.length + '≠17');
   s.groups.forEach((g) => {
     if (g.tabsScrollW > g.tabsClientW + 1 && !g.controlVisible) {
       probs.push('组[' + g.tabs.map((t) => t.id).join('/') + '] 标签溢出(' + g.tabsScrollW + '>' + g.tabsClientW + ') 且无可见 ▾（裁剪且无入口）');
@@ -759,10 +759,10 @@ phases.geom = async (width, height) => {
   await client.send('Emulation.clearDeviceMetricsOverride');
 };
 
-phases.tabs16at940 = async () => {
+phases.tabs17at940 = async () => {
   await client.send('Emulation.setDeviceMetricsOverride', { width: 940, height: 600, deviceScaleFactor: 1, mobile: false });
   const st = await reloadFresh(1800);
-  if (!st) { record('R7 940×600 16 标签可点', false, '重载后停靠未就绪'); await client.send('Emulation.clearDeviceMetricsOverride'); return; }
+  if (!st) { record('R7 940×600 17 标签可点', false, '重载后停靠未就绪'); await client.send('Emulation.clearDeviceMetricsOverride'); return; }
   const s0 = await state();
   const probs = [];
   const notes = [];
@@ -779,7 +779,7 @@ phases.tabs16at940 = async () => {
   const seen = new Set();
   const missed = new Set();
   const direct = [];
-  for (let round = 0; round < 6 && seen.size + missed.size < 16; round++) {
+  for (let round = 0; round < 6 && seen.size + missed.size < 17; round++) {
     const s = await state();
     for (const g of s.groups) {
       for (const tab of g.tabs) {
@@ -850,42 +850,37 @@ phases.tabs16at940 = async () => {
     if (!g.controlVisible) probs.push('组[' + g.tabs + '] 标签溢出且无可见 ▾（裁剪且无入口，候选 P0 标签可达）');
   });
   const reached = seen.size;
-  if (reached !== 16) probs.push('可达标签 ' + reached + '/16（直接 ' + direct.length + ' + 溢出 ▾ ' + viaOverflow.length + '）');
+  if (reached !== 17) probs.push('可达标签 ' + reached + '/17（直接 ' + direct.length + ' + 溢出 ▾ ' + viaOverflow.length + '）');
   if (viaOverflow.length) notes.push('存在溢出组，' + viaOverflow.length + ' 个标签经 ▾ 下拉可达：' + viaOverflow.join(','));
-  await shot('tabs16-940');
-  const ok = reached === 16 && probs.length === 0;
-  record('R7 940×600 16 标签可点（含 ▾ 入口）', ok,
-    (ok ? '16/16 可达（直接 ' + direct.length + ' + ▾ ' + viaOverflow.length + '）' : '可达 ' + reached + '/16') + (notes.length ? '；' + notes.join('；') : '') + (probs.length ? ' | ' + probs.slice(0, 4).join('; ') : ''),
-    { activatedDirect: direct, activatedViaOverflow: viaOverflow, overflowGroups, overflowEvidence, probs, toolsWidth: (groupByAnchor(s1, 'control') || {}).rect });
+  await shot('tabs17-940');
+  const ok = reached === 17 && probs.length === 0;
+  record('R7 940×600 17 标签可点（含 ▾ 入口）', ok,
+    (ok ? '17/17 可达（直接 ' + direct.length + ' + ▾ ' + viaOverflow.length + '）' : '可达 ' + reached + '/17') + (notes.length ? '；' + notes.join('；') : '') + (probs.length ? ' | ' + probs.slice(0, 4).join('; ') : ''),
+    { activatedDirect: direct, activatedViaOverflow: viaOverflow, overflowGroups, overflowEvidence, probs, toolsWidth: (groupByAnchor(s1, 'agent') || {}).rect });
   await client.send('Emulation.clearDeviceMetricsOverride');
   await reloadAndWait(1500);
 };
 
-phases.classicBaseline = async () => {
-  const r = await ev('(function(){var t0=performance.now(); var ok=window.SF.dock.disable(); return {ok:ok, ms: Math.round(performance.now()-t0)};})()');
-  await sleep(500);
-  const s = await state();
-  const baseline = await ev('(function(){var ids=' + JSON.stringify(PANEL_NODES) + '; var out={}; Object.keys(ids).forEach(function(k){var n=document.getElementById(ids[k]); if(!n){out[k]=null;return;} var p=n.parentNode; out[k]={parent: p? (p.id||p.className||p.tagName):null, next: n.nextElementSibling? (n.nextElementSibling.id||n.nextElementSibling.tagName):null, hidden: n.classList.contains("hidden"), ariaModal: n.getAttribute("aria-modal")};}); return out;})()');
-  fs.writeFileSync(path.join(ROOT, '.tmp-build', 'qa', 'classic-baseline.json'), JSON.stringify(baseline, null, 2));
-  await shot('classic');
-  const ok = !s.dockActive && s.enabledKey === '0' && s.dvNodes === 0 && s.dockContainers === 0;
-  record('E.5 P6 基线（经典布局）', ok, 'dockActive=' + s.dockActive + ' enabled=' + s.enabledKey + ' .dv-*=' + s.dvNodes + ' dock 容器=' + s.dockContainers + ' 退出耗时=' + r.ms + 'ms', { baseline });
-};
-
-phases.enableTimed = async () => {
-  await ev('__QA.reset()');
-  const r = await ev('(function(){var t0=performance.now(); var ok=window.SF.dock.enable(); var t1=performance.now(); return {ok:ok, ms: Math.round((t1-t0)*10)/10};})()');
-  await sleep(500);
-  const s = await state();
-  const perf = await ev('__QA.stats()');
-  const long100 = perf.longAll.filter((d) => d > 100).length;
-  const probs = [];
-  if (!r.ok || !s.dockActive) probs.push('enable() 返回 ' + r.ok + '/active=' + s.dockActive);
-  if (r.ms > 250) probs.push('启用耗时 ' + r.ms + 'ms >250');
-  if (long100 > 0) probs.push('启用期长任务 >100ms: ' + long100 + ' 个');
-  if (s.hostCount !== 16) probs.push('hosts=' + s.hostCount);
-  record('D.2 启用耗时', probs.length === 0, probs.length ? probs.join('; ') : ('enable=' + r.ms + 'ms，>100ms 长任务 0，hosts=16'), { enableMs: r.ms, longTasks: perf.longAll });
-  return r;
+phases.panelOnly = async () => {
+  const before=await state();
+  const probe=await ev(`(function(){
+    const dock=window.SF.dock;
+    const d=document;
+    const root=d.getElementById('dock-root');
+    const editor=d.getElementById('workspace');
+    const hdl=d.getElementById('hdl-panel');
+    d.dispatchEvent(new KeyboardEvent('keydown',{key:'0',ctrlKey:true,altKey:true,bubbles:true,cancelable:true}));
+    const intact=dock.isActive() && root===d.getElementById('dock-root') &&
+      root.contains(editor) && !dock.toggle && !dock.disable;
+    const parked=dock.closePanel('hdl') && d.getElementById('dock-hold').contains(hdl);
+    const restored=dock.revealPanel('hdl') && dock.isPanelVisible('hdl') &&
+      hdl===d.getElementById('hdl-panel') && root.contains(hdl);
+    dock.revealPanel('agent');
+    return {intact,parked,restored};
+  })()`);
+  const next=await state();
+  record('E.5 P6 保持唯一面板树',before.singleLayout&&next.singleLayout&&probe.intact,JSON.stringify(probe));
+  record('E.5 P7 关闭并重新定位',probe.parked&&probe.restored&&next.hostCount===PANEL_IDS.length,JSON.stringify(probe));
 };
 
 phases.dragTab = async () => {
@@ -999,7 +994,7 @@ phases.switchTabs = async () => {
   const nav = groupByAnchor(s, 'files');
   if (!nav || nav.tabs.length < 2) { record('D.2 标签切换 20 次', false, 'nav 组标签不足'); return; }
   const ids = nav.tabs.map((t) => t.id);
-  /* 预热：先把 16 个面板各显示一次，排除「首次渲染重面板」的冷启动长帧 */
+  /* 预热：先把 17 个面板各显示一次，排除「首次渲染重面板」的冷启动长帧 */
   const allTabs = (await state()).tabIds;
   for (const pid of allTabs) {
     const t = await ev('(function(){var tb=document.querySelector(\'.dv-tab[data-tab-panel-id="' + pid + '"]\'); if(!tb) return null; var b=tb.getBoundingClientRect(); return {x:b.left+b.width/2,y:b.top+b.height/2};})()');
@@ -1080,17 +1075,16 @@ phases.closeReopen = async () => {
   const probs = [];
   if (!c1 || !c2) probs.push('关闭操作失败 registers=' + c1 + ' refs=' + c2);
   if (!hiddenPersist) probs.push('重载后关闭态未保持');
-  if (s2.tabIds.length !== 14) probs.push('重载后标签数 ' + s2.tabIds.length + '≠14');
-  const menuOpened = await ev('(function(){var b=document.getElementById("dock-menu-panels"); if(!b) return false; b.click(); return true;})()');
-  await sleep(200);
-  const itemClicked = await ev('(function(){var m=document.querySelector(".dock-menu"); if(!m) return []; var out=[]; Array.prototype.forEach.call(m.querySelectorAll("button"),function(btn){ var t=(btn.textContent||"").trim(); if(t.indexOf("寄存器")>=0||t.indexOf("参考")>=0){ btn.click(); out.push(t); } }); return out;})()');
+  if (s2.tabIds.length !== 15) probs.push('重载后标签数 ' + s2.tabIds.length + '≠15');
+  const menuOpened = await ev('!!window.SF.cmdPalette');
+  const itemClicked = await ev(`["registers","refs"].filter(id=>SF.cmdPalette.run("布局.转到面板.reveal-"+id))`);
   await sleep(400);
   const s3 = await state();
   const reopened = s3.tabIds.includes('registers') && s3.tabIds.includes('refs');
   if (!reopened) probs.push('菜单重开失败 (菜单=' + menuOpened + ', 点击=' + JSON.stringify(itemClicked) + ')');
-  if (s3.tabIds.length !== 16) probs.push('重开后标签数 ' + s3.tabIds.length + '≠16');
+  if (s3.tabIds.length !== 17) probs.push('重开后标签数 ' + s3.tabIds.length + '≠17');
   await shot('close-reopen');
-  record('E.5 P2 关闭-重开可逆', probs.length === 0, probs.length ? probs.join('; ') : '关闭 2 面板→重载保持关闭(14)→菜单重开恢复 16', { s1: s1.tabIds.length, s2: s2.tabIds.length, s3: s3.tabIds.length });
+  record('E.5 P2 关闭-重开可逆', probs.length === 0, probs.length ? probs.join('; ') : '关闭 2 面板→重载保持关闭(15)→菜单重开恢复 17', { s1: s1.tabIds.length, s2: s2.tabIds.length, s3: s3.tabIds.length });
 };
 
 phases.floatClamp = async () => {
@@ -1162,13 +1156,13 @@ phases.dirtyData = async () => {
     cases.push({ name: '缺 3 面板 + hidden 空', tabs: r.s.tabIds.length, v: r.s.layoutV, bak: r.bak != null && r.bak.length > 0 });
   }
   const probs = [];
-  if (cases[0].v !== 7 || cases[0].tabs !== 16) probs.push('v6 未重建默认 16 面板 (v=' + cases[0].v + ', tabs=' + cases[0].tabs + ')');
+  if (cases[0].v !== 7 || cases[0].tabs !== 17) probs.push('v6 未重建默认 17 面板 (v=' + cases[0].v + ', tabs=' + cases[0].tabs + ')');
   if (!cases[0].bak) probs.push('v6 未生成 .bak 备份');
   else if (!cases[0].bakMatches) probs.push('v6 .bak 内容与旧串不一致（R19 读回应相等）');
-  if (cases[1].v !== 7 || cases[1].tabs !== 16) probs.push('损坏 JSON 未恢复默认 (v=' + cases[1].v + ', tabs=' + cases[1].tabs + ')');
+  if (cases[1].v !== 7 || cases[1].tabs !== 17) probs.push('损坏 JSON 未恢复默认 (v=' + cases[1].v + ', tabs=' + cases[1].tabs + ')');
   if (!cases[1].bak) probs.push('损坏 JSON 未生成 .bak');
   else if (!cases[1].bakMatches) probs.push('损坏 JSON .bak 内容与旧串不一致（R19 读回应相等）');
-  if (cases[2] && cases[2].tabs !== 16) probs.push('缺面板未补齐 (tabs=' + cases[2].tabs + ')');
+  if (cases[2] && cases[2].tabs !== 17) probs.push('缺面板未补齐 (tabs=' + cases[2].tabs + ')');
   await shot('dirty-data');
   record('E.5 P4 脏数据恢复', probs.length === 0, probs.length ? probs.join('; ') : JSON.stringify(cases), { cases });
 };
@@ -1188,7 +1182,7 @@ phases.reset = async () => {
     const floating = await ev('(function(){var g=window.SF.dock._api().groups||[]; return g.filter(function(x){return x.api&&x.api.location&&x.api.location.type==="floating";}).length;})()');
     const snap = await ev('(function(){try{return window.SF.dock.getLayoutSnapshot();}catch(e){return null;}})()');
     const maximized = snap ? snap.maximized : null;
-    if (s.tabIds.length === 16 && s.groups.length === 6 && floating === 0 && !maximized) {
+    if (s.tabIds.length === 17 && s.groups.length === 6 && floating === 0 && !maximized) {
       okState = { ms: Date.now() - t0, s, floating, maximized };
       break;
     }
@@ -1199,47 +1193,9 @@ phases.reset = async () => {
   const probs = [];
   if (!okState) probs.push('重置后未在 1.5s 内回到默认（tabs=' + s.tabIds.length + ' groups=' + s.groups.length + '）');
   else if (okState.ms > 300) probs.push('重置耗时 ' + okState.ms + 'ms >300');
-  record('E.5 P5 重置布局', probs.length === 0, probs.length ? probs.join('; ') : ('重置 ' + (okState && okState.ms) + 'ms 回到 6 组 16 面板无浮动'), { ms: okState && okState.ms });
+  record('E.5 P5 重置布局', probs.length === 0, probs.length ? probs.join('; ') : ('重置 ' + (okState && okState.ms) + 'ms 回到 6 组 17 面板无浮动'), { ms: okState && okState.ms });
 };
 
-phases.exitRestore = async () => {
-  const baseline = JSON.parse(fs.readFileSync(path.join(ROOT, '.tmp-build', 'qa', 'classic-baseline.json'), 'utf8'));
-  const t0 = Date.now();
-  await ev('(function(){window.SF.dock.disable(); return true;})()');
-  const ms = Date.now() - t0;
-  await sleep(500);
-  const s = await state();
-  const now = await ev('(function(){var ids=' + JSON.stringify(PANEL_NODES) + '; var out={}; Object.keys(ids).forEach(function(k){var n=document.getElementById(ids[k]); if(!n){out[k]=null;return;} var p=n.parentNode; out[k]={parent: p? (p.id||p.className||p.tagName):null, next: n.nextElementSibling? (n.nextElementSibling.id||n.nextElementSibling.tagName):null, hidden: n.classList.contains("hidden"), ariaModal: n.getAttribute("aria-modal")};}); return out;})()');
-  const diffs = [];
-  Object.keys(baseline).forEach((k) => {
-    const a = baseline[k], b = now[k];
-    if (!a || !b) { diffs.push(k + ' 缺失'); return; }
-    if (a.parent !== b.parent) diffs.push(k + ' 父节点 ' + a.parent + '→' + b.parent);
-    if (a.next !== b.next) diffs.push(k + ' 顺序 ' + a.next + '→' + b.next);
-    if (a.hidden !== b.hidden) diffs.push(k + ' hidden ' + a.hidden + '→' + b.hidden);
-    if (a.ariaModal !== b.ariaModal) diffs.push(k + ' aria-modal ' + a.ariaModal + '→' + b.ariaModal);
-  });
-  const probs = diffs.slice();
-  if (s.dvNodes !== 0) probs.push('.dv-* 残留 ' + s.dvNodes);
-  if (s.dockContainers !== 0) probs.push('dock 容器残留 ' + s.dockContainers);
-  if (s.enabledKey !== '0') probs.push('enabled key=' + s.enabledKey);
-  if (ms > 200) probs.push('退出耗时 ' + ms + 'ms >200');
-  await shot('exit-restored');
-  record('E.5 P6 退出还原经典布局', probs.length === 0,
-    probs.length ? probs.join('; ') : ('退出 ' + ms + 'ms；16 节点父节点/顺序/hidden/aria-modal 全部还原；.dv-*=0；enabled=0'),
-    { ms, diffs });
-};
-
-phases.reenter = async () => {
-  const t = await ev('(function(){var t0=performance.now(); var ok=window.SF.dock.enable(); return {ok:ok, ms:Math.round((performance.now()-t0)*10)/10};})()');
-  await sleep(800);
-  const s = await state();
-  const probs = [];
-  if (!s.dockActive || s.hostCount !== 16) probs.push('再次开启失败 active=' + s.dockActive + ' hosts=' + s.hostCount);
-  if (s.tabIds.length !== 16) probs.push('标签数 ' + s.tabIds.length);
-  await shot('reenter');
-  record('E.5 P7 退出后再次开启', probs.length === 0, probs.length ? probs.join('; ') : ('再次开启 ' + t.ms + 'ms，16 面板恢复'), { enableMs: t.ms });
-};
 
 /* ---------------- 主流程 ---------------- */
 async function main() {
@@ -1264,9 +1220,8 @@ async function main() {
       await phases.geom(1024, 700);
       await phases.geom(940, 600);
     }
-    if (!only || only === 'tabs16') await phases.tabs16at940();
-    if (!only || only === 'classic') await phases.classicBaseline();
-    if (!only || only === 'enable') await phases.enableTimed();
+    if (!only || only === 'tabs17') await phases.tabs17at940();
+    if (!only || only==='panels') await phases.panelOnly();
     if (!only || only === 'dragtab') {
       await phases.dragTab();
       await phases.persistAfterDrag();
@@ -1284,10 +1239,6 @@ async function main() {
     if (!only || only === 'float') await phases.floatClamp();
     if (!only || only === 'dirty') await phases.dirtyData();
     if (!only || only === 'reset') await phases.reset();
-    if (!only || only === 'exit') {
-      await phases.exitRestore();
-      await phases.reenter();
-    }
   } catch (e) {
     record('EXCEPTION', false, e.message);
   }

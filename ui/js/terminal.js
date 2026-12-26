@@ -26,9 +26,7 @@ window.SF.terminal = (function () {
     themeObserver: null,
     rectObserver: null,
     fitTimer: 0,
-    fitPending: false,
-    dock: 'bottom',
-    floating: null
+    fitPending: false
   };
   var els = {};
   var FONT_FAMILY = "'JetBrains Mono','Cascadia Code',Consolas,'Courier New',monospace";
@@ -349,182 +347,16 @@ window.SF.terminal = (function () {
   }
 
   function showPanel() {
-    if (!els.panel) return;
-    els.panel.classList.remove('hidden');
-    /* 停靠布局下终端是 dock 面板的一部分，不能再用 body.term-open 给 #main 加底部内边距（F-18）。 */
-    var dockActive = !!(window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive());
-    if (document.body && state.dock === 'bottom' && !state.floating && !dockActive) {
-      document.body.classList.add('term-open');
-    }
+    return SF.dock?.revealPanel?.('terminal');
   }
-
-  function hidePanel() {
-    if (!els.panel) return;
-    els.panel.classList.add('hidden');
-    if (document.body) document.body.classList.remove('term-open');
-  }
-
-  /* ---------- 停靠 / 浮动 / 高度拖拽 ---------- */
-  function termHost() { return $('terminal-view-host'); }
-  function applyTermHeight(px) {
-    var h = Math.max(120, Math.min(window.innerHeight * 0.72, px));
-    document.documentElement.style.setProperty('--term-h', Math.round(h) + 'px');
-    return Math.round(h);
-  }
-  function syncDock() {
-    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
-    var panel = els.panel || $('terminal-panel');
-    if (!panel) return;
-    var host = termHost();
-    if (state.dock === 'left' && host) {
-      if (panel.parentNode !== host) host.appendChild(panel);
-      panel.classList.add('in-sidebar');
-      panel.classList.toggle('hidden', !state.terms.length);
-    } else {
-      if (panel.parentNode !== document.body) document.body.appendChild(panel);
-      panel.classList.remove('in-sidebar');
-      if (!state.terms.length) panel.classList.add('hidden');
-    }
-    var empty = $('terminal-view-empty');
-    if (empty) empty.classList.toggle('hidden', state.terms.length > 0);
-    scheduleFit();
-  }
-  function setDock(mode) {
-    state.dock = mode === 'left' ? 'left' : 'bottom';
-    try { localStorage.setItem('sf-desk-term-dock', state.dock); } catch (err) {}
-    syncDock();
-  }
-  function toggleDock() { setDock(state.dock === 'left' ? 'bottom' : 'left'); }
-  /* 首次切到「终端」侧栏视图时自动停靠到侧栏；用户手动选过底部则尊重记忆。 */
-  function ensureSideDock() {
-    try { if (localStorage.getItem('sf-desk-term-dock')) return; } catch (err) { return; }
-    setDock('left');
+  function toggleFloating() {
+    return SF.dock?.togglePanelFloat?.('terminal');
   }
   function activeTerm() {
     var entry = findTerm(state.activeUid);
     if (!entry && state.terms.length) entry = state.terms[state.terms.length - 1];
     return entry || null;
   }
-  /* 浮动窗口：脱离 dock，可拖动标题、拉伸右下角；再次点击按钮收回 dock。 */
-  function setFloating(on, rect) {
-    var panel = els.panel;
-    if (!panel) return;
-    if (on) {
-      panel.classList.add('floating');
-      if (panel.parentNode !== document.body) document.body.appendChild(panel);
-      panel.classList.remove('hidden');
-      if (document.body) document.body.classList.remove('term-open');
-      var r = rect || state.floating || { left: 120, top: 120, width: 760, height: 360 };
-      panel.style.left = r.left + 'px';
-      panel.style.top = r.top + 'px';
-      panel.style.width = r.width + 'px';
-      panel.style.height = r.height + 'px';
-      state.floating = r;
-      try { localStorage.setItem('sf-desk-term-float', JSON.stringify(r)); } catch (err) {}
-    } else {
-      panel.classList.remove('floating');
-      panel.style.left = panel.style.top = panel.style.width = panel.style.height = '';
-      state.floating = null;
-      syncDock();
-      showPanel();
-    }
-    scheduleFit();
-  }
-  function toggleFloating() { setFloating(!state.floating); }
-  function initFloatingDrag() {
-    var panel = els.panel;
-    var head = panel && panel.querySelector('.terminal-head');
-    if (!panel || !head) return;
-    var drag = null;
-    head.addEventListener('pointerdown', function (event) {
-      if (!state.floating) return;
-      if (event.target.closest('button')) return;
-      var rect = panel.getBoundingClientRect();
-      drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-      panel.classList.add('dragging');
-      try { head.setPointerCapture(event.pointerId); } catch (err) {}
-      event.preventDefault();
-    });
-    head.addEventListener('pointermove', function (event) {
-      if (!drag) return;
-      var left = Math.max(0, Math.min(window.innerWidth - 120, drag.left + event.clientX - drag.x));
-      var top = Math.max(0, Math.min(window.innerHeight - 80, drag.top + event.clientY - drag.y));
-      panel.style.left = Math.round(left) + 'px';
-      panel.style.top = Math.round(top) + 'px';
-      event.preventDefault();
-    });
-    var endDrag = function () {
-      if (!drag) return;
-      drag = null;
-      panel.classList.remove('dragging');
-      var rect = panel.getBoundingClientRect();
-      state.floating = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-      try { localStorage.setItem('sf-desk-term-float', JSON.stringify(state.floating)); } catch (err) {}
-    };
-    head.addEventListener('pointerup', endDrag);
-    head.addEventListener('pointercancel', endDrag);
-    var grip = panel.querySelector('.terminal-resize-grip');
-    var resizing = null;
-    if (grip) {
-      grip.addEventListener('pointerdown', function (event) {
-        if (!state.floating) return;
-        var rect = panel.getBoundingClientRect();
-        resizing = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
-        try { grip.setPointerCapture(event.pointerId); } catch (err) {}
-        event.preventDefault();
-        event.stopPropagation();
-      });
-      grip.addEventListener('pointermove', function (event) {
-        if (!resizing) return;
-        var width = Math.max(320, resizing.width + event.clientX - resizing.x);
-        var height = Math.max(160, resizing.height + event.clientY - resizing.y);
-        panel.style.width = Math.round(width) + 'px';
-        panel.style.height = Math.round(height) + 'px';
-        scheduleFit();
-        event.preventDefault();
-      });
-      var endResize = function () {
-        if (!resizing) return;
-        resizing = null;
-        var rect = panel.getBoundingClientRect();
-        state.floating = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-        try { localStorage.setItem('sf-desk-term-float', JSON.stringify(state.floating)); } catch (err) {}
-        scheduleFit();
-      };
-      grip.addEventListener('pointerup', endResize);
-      grip.addEventListener('pointercancel', endResize);
-    }
-  }
-  function initDockResize() {
-    var handle = $('terminal-resize');
-    if (!handle || !els.panel) return;
-    var drag = null;
-    handle.addEventListener('pointerdown', function (event) {
-      if (state.floating || state.dock === 'left') return;
-      var rect = els.panel.getBoundingClientRect();
-      drag = { y: event.clientY, height: rect.height || 220 };
-      handle.setPointerCapture(event.pointerId);
-      document.body.classList.add('term-resizing');
-      event.preventDefault();
-    });
-    handle.addEventListener('pointermove', function (event) {
-      if (!drag) return;
-      applyTermHeight(drag.height + (drag.y - event.clientY));
-      scheduleFit();
-      event.preventDefault();
-    });
-    var stop = function () {
-      if (!drag) return;
-      drag = null;
-      document.body.classList.remove('term-resizing');
-      var cur = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--term-h')) || 220;
-      try { localStorage.setItem('sf-desk-term-h', String(Math.round(cur))); } catch (err) {}
-      scheduleFit();
-    };
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
-  }
-
   /* ---------------- 官方 FitAddon 主路径 + 无插件环境的兜底 ----------------
      主路径：xterm 官方 FitAddon 按容器实际盒模型算 cols/rows，并让 xterm 自己维护
      viewport 高度与滚动条位置。旧实现把 .terminal-instance 高度钉成 rows×cellHeight，
@@ -673,6 +505,8 @@ window.SF.terminal = (function () {
 
   function renderTabs() {
     if (!els.tabs) return;
+    var empty = $('terminal-empty');
+    if (empty) empty.hidden = state.terms.length > 0;
     els.tabs.innerHTML = state.terms.map(function (item) {
       var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : 'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
@@ -864,7 +698,6 @@ window.SF.terminal = (function () {
       state.activeUid=partner || state.terms[Math.min(index,state.terms.length-1)]?.uid || '';
     }
     if (partner) state.pair=null;
-    if (!state.terms.length) hidePanel();
     renderTabs();
     if (state.activeUid) activate(state.activeUid);
     // Don't hold the UI hostage to a slow remote close.
@@ -1292,6 +1125,11 @@ window.SF.terminal = (function () {
         else await api.localTermClose(opened.termId);
         throw Error('会话已关闭');
       }
+      // Select xterm's native Windows resize semantics before playing back
+      // queued data. Shells over SSH are independent of the local OS.
+      if (!scope && Number.isInteger(opened.conptyBuild) && opened.conptyBuild>0 && entry.term.options) {
+        entry.term.options.windowsPty={backend:'conpty',buildNumber:opened.conptyBuild};
+      }
       entry.termId=opened.termId;
       if (!state.terms.includes(entry)) state.terms.push(entry);
       entry.readyInput();
@@ -1335,7 +1173,6 @@ window.SF.terminal = (function () {
     var uid = 'term-' + (++state.seq);
     var view = createTermView(uid);
     if (!view.entry) {
-      if (!state.terms.length) hidePanel();
       toast('终端初始化失败：' + errMsg(view.err));
       return null;
     }
@@ -1359,7 +1196,6 @@ window.SF.terminal = (function () {
       opened = await register(entry,()=>api.localTermOpen(entry.term.cols, entry.term.rows, kind, cwdOf()));
     } catch (err) {
       disposeEntry(entry);
-      if (!state.terms.length) hidePanel();
       toast('打开本地终端失败：' + errMsg(err));
       return null;
     }
@@ -1396,7 +1232,6 @@ window.SF.terminal = (function () {
     var uid = 'term-' + (++state.seq);
     var view = createTermView(uid);
     if (!view.entry) {
-      if (!state.terms.length) hidePanel();
       toast('终端初始化失败：' + errMsg(view.err));
       return null;
     }
@@ -1416,7 +1251,6 @@ window.SF.terminal = (function () {
       opened = await register(entry,()=>api.remoteTermOpen(entry.sessionId, entry.term.cols, entry.term.rows, null, session.mode==='sftp'));
     } catch (err) {
       disposeEntry(entry);
-      if (!state.terms.length) hidePanel();
       toast('打开远端终端失败：' + errMsg(err));
       return null;
     }
@@ -1611,7 +1445,6 @@ window.SF.terminal = (function () {
       }
     }
     state.activeUid = '';
-    hidePanel();
     renderTabs();
   }
 
@@ -2095,7 +1928,7 @@ window.SF.terminal = (function () {
     if (key !== '`' && key !== '~' && event.code !== 'Backquote') return;
     event.preventDefault();
     if (event.shiftKey) {
-      if (els.panel && !els.panel.classList.contains('hidden')) hidePanel();
+      if (SF.dock?.isPanelVisible?.('terminal')) SF.dock.closePanel('terminal');
       else showPanel();
       scheduleFit();
       return;
@@ -2132,19 +1965,17 @@ window.SF.terminal = (function () {
     /* 右键菜单统一走 app.js 的全局菜单（document 捕获阶段），这里不再自绘。 */
     window.addEventListener('resize', scheduleFit);
     watchDevicePixelRatio();
-    var dockBtn = $('terminal-dock');
-    if (dockBtn) dockBtn.addEventListener('click', function (event) { event.preventDefault(); toggleDock(); });
     var floatBtn = $('terminal-detach');
     if (floatBtn) floatBtn.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
-    var sideDock = $('terminal-view-dock');
-    if (sideDock) sideDock.addEventListener('click', function (event) { event.preventDefault(); setDock('bottom'); });
-    var sideDetach = $('terminal-view-detach');
-    if (sideDetach) sideDetach.addEventListener('click', function (event) { event.preventDefault(); toggleFloating(); });
+    $('terminal-empty')?.addEventListener('click', function (event) {
+      var action = event.target.closest('button')?.dataset.launch;
+      if (action === 'remote') SF.dock?.revealPanel?.('remote');
+      else if (action === 'powershell' || action === 'cmd') openLocal(action);
+    });
     /* 内置 X Server（终端 X11）：按需启动（不再随应用启动后台拉起，避免拖慢启动），
        端口冲突自动顺延到 6001..6019；Remote-SSH 连接前自动启动一次，
        并在 SSH 会话通道发 x11-req（x11-req → x11 通道 → 本机端口），
        远端终端里直接跑 xclock/xterm 即可，无需手动 DISPLAY / ssh -R。 */
-    var x11Btn = $('terminal-view-x11');
     var x11Chip = null;
     var x11LastError = '';
     /* 状态胶囊注入 #tabbar（不改 index.html）：X Server 是否已开 / 探测到外部 X Server 一眼可见 */
@@ -2177,7 +2008,7 @@ window.SF.terminal = (function () {
       var baseTitle = st && st.detail ? st.detail
         : (on ? 'X Server 运行中（127.0.0.1:' + port + '）'
               : (x11LastError ? 'X Server 启动失败：' + x11LastError : 'X Server 未运行'));
-      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）');
+      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）') + '\n请仅在可信主机的连接选项中开启 X11 转发';
     }
     function initXserverSettings() {
       var cmdEl = $('settings-xserver-cmd');
@@ -2235,22 +2066,11 @@ window.SF.terminal = (function () {
       });
     }
     function applyX11Status(st) {
-      var on = !!(st && st.running);
-      var display = (st && st.display) || ':0';
-      var port = (st && st.port) || 6000;
-      if (x11Btn) {
-        x11Btn.setAttribute('data-on', on ? '1' : '0');
-        x11Btn.classList.toggle('active', on);
-        x11Btn.title = (st && st.detail) ||
-          (on ? 'X Server 运行中（DISPLAY=' + display + '，端口 ' + port + '，仅为已启用 X11 的可信主机转发）'
-              : 'X Server 已停止');
-      }
       updateX11Chip(st);
     }
     function toggleX11() {
       if (!api.xserverStart) { toast('X Server 不可用：前端 API 缺少 xserverStart'); return; }
-      var running = x11Chip ? x11Chip.getAttribute('data-on') === '1'
-        : !!(x11Btn && x11Btn.getAttribute('data-on') === '1');
+      var running = x11Chip?.getAttribute('data-on') === '1';
       var call = running ? api.xserverStop() : api.xserverStart();
       Promise.resolve(call).then(function (st) {
         x11LastError = '';
@@ -2264,13 +2084,9 @@ window.SF.terminal = (function () {
       }).catch(function (err) {
         x11LastError = errMsg(err);
         applyX11Status(null);
-        toast('X Server 操作失败：' + x11LastError + '（详见终端 X11 按钮提示；可改用 MobaXterm/X410 的 X Server）');
+        toast('X Server 操作失败：' + x11LastError + '（详见顶栏 X11 按钮提示；可改用 MobaXterm/X410 的 X Server）');
       });
     }
-    if (x11Btn) x11Btn.addEventListener('click', function (event) {
-      event.preventDefault();
-      toggleX11();
-    });
     ensureX11Chip();
     initXserverSettings();
     /* 启动时同步真实状态；之后低频探测（外部 X Server 被关闭 / 端口变化都能反映）。
@@ -2292,23 +2108,12 @@ window.SF.terminal = (function () {
         if (!event.ctrlKey) return;
         var target = event.target;
         if (!target || !target.closest) return;
-        if (!target.closest('#terminal-panel, #terminal-view-panel')) return;
+        if (!target.closest('#terminal-panel')) return;
         event.preventDefault();
         setTermFont(termFont() + (event.deltaY < 0 ? 1 : -1));
       }, { passive: false });
     })();
-    initDockResize();
-    initFloatingDrag();
     restoreShell();
-    try {
-      var savedDock = localStorage.getItem('sf-desk-term-dock');
-      if (savedDock === 'left' || savedDock === 'bottom') state.dock = savedDock;
-      var savedH = parseInt(localStorage.getItem('sf-desk-term-h') || '', 10);
-      if (savedH > 0) applyTermHeight(savedH);
-      var savedFloat = JSON.parse(localStorage.getItem('sf-desk-term-float') || 'null');
-      if (savedFloat && savedFloat.width) state.floating = savedFloat;
-    } catch (err) {}
-    syncDock();
     bindTermEvents();
     refreshMenu();
     watchTheme();
@@ -2355,10 +2160,6 @@ window.SF.terminal = (function () {
     parseSshTarget: parseSshTarget,
     parseSshSpec: parseSshSpec,
     shellKind: function () { return state.localShell; },
-    syncDock: syncDock,
-    ensureSideDock: ensureSideDock,
-    setDock: setDock,
-    toggleDock: toggleDock,
     toggleFloating: toggleFloating,
     toggleSplit: toggleSplit,
     splitPanes: () => state.pair?.slice() || [],

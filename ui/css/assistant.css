@@ -1,7 +1,7 @@
 /* Assistant controls scale independently of the reading font. */
-#agent-panel {container: assistant / inline-size;font-family:var(--interface)}
+#agent-panel {container: assistant / size;font-family:var(--interface);overflow-y:auto;overscroll-behavior:contain}
 #agent-panel [hidden]{display:none!important}
-#agent-panel .agent-head {padding:8px 10px;gap:7px;border-bottom:0;background:var(--paper)}
+#agent-panel .agent-head {flex:0 0 auto;padding:8px 10px;gap:7px;border-bottom:0;background:var(--paper)}
 #agent-panel .agent-head-title{flex:1;gap:6px}
 .agent-head-actions svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 #agent-stop svg {fill:currentColor;stroke-width:.75}
@@ -76,7 +76,18 @@
 .ai-hit {display:grid;gap:3px;grid-template-columns:minmax(0,1fr);text-align:left;width:100%;border:0;background:transparent;border-radius:8px;padding:7px 10px;color:var(--ink);cursor:pointer;font:12px/1.4 var(--interface)}
 .ai-hit small{color:var(--accent);font-size:11.5px}
 .ai-hit:hover,.ai-hit.chosen{background:var(--accent-bg)}
+/* 紧凑面板仍保留预览、历史授权、输入、推理和发送。长统计可从详情按钮读取。 */
+.agent-stat-seg,.agent-stat-muted,.agent-stat-strong {overflow:hidden;text-overflow:ellipsis}
+.agent-stat-strong {flex-shrink:0;max-width:100%}
+.agent-stat-context {flex-shrink:0}
+#agent-panel .agent-log {min-height:72px}
 @container assistant (max-width:360px) {
+  #agent-panel .agent-stats-bar {gap:8px;padding:5px 9px}
+  #agent-panel .agent-stat-muted {display:none}
+  #agent-panel .agent-stat-seg {max-width:42%}
+  #agent-panel .agent-stat-context {max-width:28%}
+  #agent-panel .agent-stat-context .agent-stat-strong{flex-shrink:1}
+  #agent-panel .agent-head-title strong {overflow:hidden;text-overflow:ellipsis}
   .agent-head-title span{display:none}
   #agent-panel .agent-head {padding:7px 8px;gap:5px}
   #agent-panel .agent-head-actions {gap:0}
@@ -84,13 +95,35 @@
   #agent-panel .agent-log{padding:12px}
 }
 @container assistant (max-width:260px) {
-  #agent-panel .agent-head{flex-wrap:wrap}
+  #agent-panel .agent-head{padding:5px 6px;gap:4px}
+  #agent-panel .agent-head-actions{min-width:0;flex:1;justify-content:space-between}
+  #agent-panel .agent-head-actions button{min-width:0;flex:0 1 24px;padding:0}
+  #agent-panel .agent-composer{padding:6px 7px 7px}
+  #agent-panel .agent-reasoning{flex:0 1 auto;min-width:0}
+  #agent-panel .ai-materials{gap:4px}
+  #agent-panel .ai-add,#agent-panel .ai-inspect{padding:2px 1px}
+  #agent-panel .ai-history{gap:3px}
+  #agent-panel .ai-modes{padding:0 6px 5px}
+  #agent-panel .ai-modes button{padding:0 7px}
+  #agent-panel .agent-stat-seg:not(:last-child){flex-shrink:1}
+  #agent-panel .agent-stats-bar{gap:6px;padding-inline:7px}
   #agent-panel .agent-head-actions{margin-left:0}
   #agent-panel .agent-head-title{display:none}
   .ai-target{display:none}
   #agent-panel .agent-hint{display:none}
   #agent-panel .agent-send{margin-left:auto}
   #agent-panel .agent-quick{grid-template-columns:1fr}
+}
+@container assistant (max-height:355px) {
+  #agent-panel .agent-head{padding-block:4px}
+  #agent-panel .agent-log{padding:6px 10px;min-height:62px}
+  #agent-panel .agent-empty {padding-block:3px}
+  #agent-panel .agent-composer {padding-block:5px}
+  #agent-panel .ai-modes {padding-bottom:4px}
+  #agent-panel .ai-materials{margin-bottom:4px}
+  #agent-panel .agent-composer textarea{padding:4px 7px;line-height:1.4;min-height:36px;max-height:24cqh}
+  #agent-panel .agent-composer-bar{margin-top:5px}
+  #agent-panel .agent-stats-bar{padding-block:4px}
 }
 @media(prefers-reduced-motion:reduce){
   .ai-dialog[open],.agent-msg.streaming .agent-bubble::after{animation:none}

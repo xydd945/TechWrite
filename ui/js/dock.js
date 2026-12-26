@@ -10,12 +10,9 @@
  *      onDidActivePanelChange 驱动（事件驱动，H2）。
  *   4) 关闭可逆：关闭 = api.removePanel()，产品节点搬进常驻 #dock-hold（仍 connected），
  *      面板菜单可重开，hidden 集合写入持久化（H8）。
- *   5) 退出还原：先置 active=false → dispose dockview → 按「原始父节点 + 原始下一个兄弟」
- *      反序还原全部节点（含 editor extras）与 hidden/aria-modal，残留 DOM = 0。
+ *   5) 窗口只有一棵面板树。重建后通知各分组的可见标签，关闭的节点在 #dock-hold 等待复用。
  *
- * 对外接口：enable / disable / toggle / isActive / available /
- *          resetLayout / applyPreset / openPanel / closePanel /
- *          getLayoutSnapshot / stats / notifyClassicChange / _api（诊断用）
+ * revealPanel 定位面板，openPanel / closePanel 控制显隐，isPanelVisible 查询当前是否可见。
  */
 'use strict';
 window.SF = window.SF || {};
@@ -23,7 +20,6 @@ window.SF.dock = (function () {
   var DV = window['dockview-core'] || null;
   var LAYOUT_KEY = 'sf-desk-dock-layout';
   var LAYOUT_BAK = 'sf-desk-dock-layout.bak';
-  var ENABLED_KEY = 'sf-desk-dock-enabled';
   var CUSTOM_KEY = 'sf-desk-dock-layouts';   /* 用户命名的布局方案集合 */
   var SCHEMA = 7;                 /* v7：grid + floats + hidden + maximized（B.6） */
   var SAVE_DEBOUNCE = 300;        /* 拖拽/缩放结束后 300ms 写 1 次（H3） */
@@ -65,7 +61,7 @@ window.SF.dock = (function () {
     { id: 'terminal', title: '终端', node: 'terminal-panel', group: 'term', floatable: true, minHeight: 120 },
     { id: 'remote', title: '远程', node: 'remote-panel', group: 'term' },
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
-    { id: 'calc', title: 'DigCalulator', node: 'calc-modal', group: 'tools', floatable: true, note: true },
+    { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true },
     { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
     { id: 'hdl', title: 'HDL View', node: 'hdl-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
@@ -262,13 +258,12 @@ window.SF.dock = (function () {
     keyHandler: null,
     resizeRaf: 0,
     lastEditorMinH: 0,
-    lastFocusId: '',
     /* v1.32.0 D.3：会话内单步 undo —— 用户主动关闭浮窗时记 { id, ids, rect, at }，
        「面板 ▾」重开命中则恢复浮动态与原位置。不持久化（不改 SCHEMA v7），刷新即失效。 */
     lastFloatClosed: null
   };
 
-  function defOf(id) { return PANEL_MAP[id] || null; }
+  function defOf(id) { return Object.hasOwn(PANEL_MAP, id) ? PANEL_MAP[id] : null; }
   function available() { return !!(DV && (DV.createDockview || DV.DockviewComponent)); }
   function apiPanels() { return (state.api && state.api.panels) || []; }
   function panelOf(id) {
@@ -304,8 +299,7 @@ window.SF.dock = (function () {
       parent: parent,
       next: node.nextSibling,
       index: index,
-      hidden: node.classList.contains('hidden'),
-      ariaModal: node.getAttribute ? node.getAttribute('aria-modal') : null
+      hidden: node.classList.contains('hidden')
     };
     state.origins.push(rec);
     return rec;
@@ -323,6 +317,8 @@ window.SF.dock = (function () {
   /* 反序还原：后搬走的先回家，记录里的 nextSibling 此时才可能已归位（L10/F-16）。
      失败不再静默：记录并 console.warn。 */
   function restoreOrigins() {
+    headerObserver?.disconnect();
+    tabRows.clear();
     var list = state.origins.slice().sort(function (a, b) { return (b.index || 0) - (a.index || 0); });
     var failed = [];
     list.forEach(function (rec) {
@@ -335,7 +331,6 @@ window.SF.dock = (function () {
         parent.insertBefore(node, next);
         if (rec.hidden) node.classList.add('hidden');
         else node.classList.remove('hidden');
-        if (rec.ariaModal != null && node.setAttribute) node.setAttribute('aria-modal', rec.ariaModal);
       } catch (err) {
         failed.push(rec.id || '?');
         warn('还原 ' + (rec.id || '?') + ' 失败', err);
@@ -346,34 +341,37 @@ window.SF.dock = (function () {
     return failed;
   }
 
-  /* ---------- 面板宿主（常驻：产品节点只搬 1 次） ---------- */
-  function buildNote() {
-    var note = document.createElement('div');
-    note.className = 'dock-pane-note hidden';
-    var text = document.createElement('span');
-    text.textContent = 'DigCalulator已关闭';
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'dock-pane-note-btn';
-    button.textContent = '重新打开';
-    button.addEventListener('click', function () {
-      try { if (window.SF && SF.calc && SF.calc.open) SF.calc.open(); } catch (e) { /* ignore */ }
+  // An iframe loses its browsing context the moment its parent is detached.
+  // Dockview removes the renderer *before* calling dispose. Park the three
+  // frame owners atomically at the synchronous layout boundary instead.
+  const frameOwners = {editor:['drawio-pane','circuit-pane'],ziro:['ziro-panel']};
+  function bindFrameMoves(api) {
+    if (!state.hold?.moveBefore || !api.onWillMutateLayout || !api.onDidMutateLayout) return;
+    api.onWillMutateLayout(function (event) {
+      if (!['clear','load','remove'].includes(event.kind) || !state.hold?.isConnected) return;
+      for (const [id,owners] of Object.entries(frameOwners)) {
+        const host=state.hosts[id];
+        if (!host?.isConnected) continue;
+        for (const owner of owners) {
+          const pane=$(owner);
+          if (!pane || !host.contains(pane)) continue;
+          state.hold.moveBefore(pane,null);
+          state.pending[id]=true;
+        }
+      }
     });
-    note.appendChild(text);
-    note.appendChild(button);
-    return note;
+    api.onDidMutateLayout(function () {
+      for (const id of Object.keys(frameOwners)) {
+        if (state.pending[id] && panelOf(id) && state.hosts[id]?.isConnected) state.attachFns[id]?.();
+      }
+    });
   }
-  function syncCalcNote() {
-    var host = state.hosts.calc;
-    var node = $('calc-modal');
-    if (!host || !node) return;
-    var note = host.querySelector('.dock-pane-note');
-    if (!note) return;
-    var closed = node.classList.contains('hidden');
-    note.classList.toggle('hidden', !closed);
-    host.classList.toggle('is-empty', closed);
+  function appendPane(parent,node) {
+    if (node.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(node,null);
+    else parent.appendChild(node);
   }
 
+  /* ---------- 面板宿主（常驻：产品节点只搬 1 次） ---------- */
   /* componentFactory：一次创建 .dock-host 常驻宿主，产品节点只进一次；
      panel 关闭时节点搬进 #dock-hold（仍 connected），重开时再取回。 */
   function createComponent(options) {
@@ -389,23 +387,28 @@ window.SF.dock = (function () {
     var body = document.createElement('div');
     body.className = 'dock-pane-body';
     host.appendChild(body);
-    if (def.note) host.appendChild(buildNote());
     var attached = false;
 
     function attach() {
       if (!def.node) return false;
-      if (attached && body.firstChild) return true;
+      if (attached && body.firstChild && !state.pending[def.id]) return true;
+      // onDidRemovePanel can fire before the renderer is disposed.
+      if (attached && frameOwners[def.id] && (!panelOf(def.id) || state.hidden[def.id])) return false;
+      // A newly created host is initially detached. Waiting for its first
+      // connection allows a state-preserving move in both directions.
+      if (frameOwners[def.id] && body.moveBefore && !body.isConnected) {
+        state.pending[def.id]=true;
+        return false;
+      }
       var node = $(def.node);
       if (!node) { state.pending[def.id] = true; return false; }
-      var rec = remember(node, def.id);
-      /* F-14：停靠态不再假装是模态对话框（避免读屏误报），退出时按记录还原 */
-      if (def.id === 'calc' && rec && rec.ariaModal != null && node.removeAttribute) node.removeAttribute('aria-modal');
+      remember(node, def.id);
       /* 编辑区的 #workspace 是否可见由 app.js viewChrome() 按当前文档类型决定
          （PDF/drawio/电路打开时它必须保持 hidden）。这里若无条件去掉 hidden，
          布局重建（重置布局/切预设）或面板重挂后会把 Markdown 编辑区与 PDF 叠在一起，
-         挤压 PDF 视口。其它面板的 hidden 表示「经典布局下未激活」，停靠态要显示。 */
+         挤压 PDF 视口。其余面板由各自分组控制可见性。 */
       if (def.id !== 'editor') node.classList.remove('hidden');
-      if (node.parentNode !== body) body.appendChild(node);
+      if (node.parentNode !== body) appendPane(body,node);
       (def.extras || []).forEach(function (extraId) {
         var extra = $(extraId);
         if (!extra) return;
@@ -414,18 +417,17 @@ window.SF.dock = (function () {
         /* tab 条是编辑面板的第一行，必须插到面板体最前面；
            其余 extras（viewer/drawio/circuit）是绝对定位覆盖层，追加即可。 */
         if (extraId === 'editor-tabstrip') body.insertBefore(extra, body.firstChild);
-        else body.appendChild(extra);
+        else appendPane(body,extra);
       });
       attached = true;
       delete state.pending[def.id];
       state.stats.moves += 1;
-      if (def.note) syncCalcNote();
       return true;
     }
     function detachToHold() {
       var nodes = Array.prototype.slice.call(body.childNodes);
       nodes.forEach(function (node) {
-        if (state.hold) state.hold.appendChild(node);
+        if (state.hold) appendPane(state.hold,node);
         else {
           for (var i = 0; i < state.origins.length; i += 1) {
             if (state.origins[i].node === node && state.origins[i].parent) {
@@ -458,7 +460,6 @@ window.SF.dock = (function () {
     Object.keys(state.attachFns).forEach(function (id) {
       try { state.attachFns[id](); } catch (err) { warn('attach ' + id, err); }
     });
-    syncCalcNote();
   }
 
   /* ---------- 尺寸（B.3） ----------
@@ -683,18 +684,21 @@ window.SF.dock = (function () {
     if (!raw) return null;
     var rec = null;
     try { rec = JSON.parse(raw); } catch (err) { rec = null; }
-    if (!rec || rec.v !== SCHEMA) {
+    if (!rec || rec.v !== SCHEMA || (rec.hidden != null && !Array.isArray(rec.hidden)) || !rec.grid?.grid?.root) {
       backupLayout(raw);
       return null;
     }
     return rec;
   }
-  function sanitizeGrid(grid) {
+  function sanitizeGrid(grid, hidden) {
     if (!grid || typeof grid !== 'object' || !grid.grid || !grid.grid.root) return null;
     var panels = grid.panels || {};
     var known = 0;
     Object.keys(panels).forEach(function (id) { if (defOf(id)) known += 1; });
-    if (known < 4) return null;                       /* 组数/面板过少 → 丢弃重建（B.6.3） */
+    // 允许用户刻意精简到 1–3 个面板；缺项没有相应关闭记录时按损坏快照处理。
+    if (!known || (known < 4 && !PANEL_ORDER.every(function (id) {
+      return Object.hasOwn(panels,id) || hidden?.includes(id);
+    }))) return null;
     /* t20 C.2#3：clamp 用停靠区矩形（与落点同口径）；不做数据迁移（见规格 E.2） */
     var area = dockArea();
     var vw = Math.max(1, area.width);
@@ -777,6 +781,85 @@ window.SF.dock = (function () {
       addPanelById(id);
     });
   }
+  // Dockview 常驻所有标签的 DOM。可见性只能由所属组与最大化状态决定。
+  function groupOf(panel) {
+    return panel && (panel.group || panel.api?.group);
+  }
+  function isPanelVisible(id) {
+    var panel = panelOf(id);
+    if (!state.active || !panel || state.hidden[id]) return false;
+    var group = groupOf(panel);
+    if (group?.activePanel && group.activePanel.id !== id) return false;
+    if (state.maximized && !isFloating(panel)) {
+      var maximized = groupOf(panelOf(state.maximized));
+      if (maximized && maximized !== group) return false;
+    }
+    return panel.api?.isVisible !== false && group?.api?.isVisible !== false;
+  }
+  // 定位保留浮窗，用户显式选了另一个分组时才退出最大化。
+  function revealPanel(id) {
+    if (!state.active || !defOf(id)) return false;
+    var panel = panelOf(id);
+    if (state.maximized && groupOf(panelOf(state.maximized)) !== groupOf(panel) &&
+        (!panel || !isFloating(panel))) {
+      state.api.exitMaximizedGroup();
+      state.maximized = null;
+    }
+    if (!panel && !openPanel(id)) return false;
+    return activatePanel(id);
+  }
+  function announceVisible() {
+    (state.api?.groups || []).forEach(function (group) {
+      var id = group.activePanel?.id;
+      if (id && isPanelVisible(id)) notifyShown(id);
+    });
+    broadcastPanels();
+  }
+  // v7 的布局和工作区快照优先。仅首次、没有面板布局时沿用过去的活动视图。
+  // 旧版键保持只读，以便用户回滚。
+  function migratePanelChoice() {
+    try {
+      [['sf-desk-rb-view','sf-desk-rb-hidden'], ['sf-desk-side-view','sf-desk-sb-hidden']].forEach(function (keys) {
+        var id = localStorage.getItem(keys[0]);
+        if (localStorage.getItem(keys[1]) !== '1' && PANEL_ORDER.includes(id)) activatePanel(id);
+      });
+    } catch (err) { warn('读取旧视图失败', err); }
+  }
+  // The tab strip scrolls independently of the document. Read the affected
+  // group headers first, then move only those whose active tab is clipped.
+  // Dockview measures the overflow menu after populating the group. Observe
+  // the row itself so that changes to the menu's width are included too.
+  const tabRows = new Map();
+  const headerObserver = window.ResizeObserver && new ResizeObserver(function (entries) {
+    if (!state.active || state.dragging || state.sashDragging) return;
+    alignActiveTabs(entries.map(e=>tabRows.get(e.target)).filter(Boolean));
+  });
+  function alignActiveTabs(groups) {
+    if (!state.active || state.dragging || state.sashDragging) return;
+    const moves=[];
+    for (const group of groups) {
+      const row=group?.element?.querySelector('.dv-tabs-container');
+      if (row && headerObserver && !tabRows.has(row)) {
+        tabRows.set(row,group);
+        headerObserver.observe(row);
+      }
+      if (!row || !row.clientWidth || row.scrollWidth<=row.clientWidth) continue;
+      const tab=row.querySelector('.dv-tab.dv-active-tab');
+      if (!tab) continue;
+      const clip=row.getBoundingClientRect(), active=tab.getBoundingClientRect();
+      const dx=active.left<clip.left ? active.left-clip.left : Math.max(0,active.right-clip.right);
+      if (Math.abs(dx)>0.5) moves.push([row,row.scrollLeft+dx]);
+    }
+    for (const [row,left] of moves) row.scrollLeft=left;
+  }
+  var tabFrame=0;
+  function alignAfterLayout() {
+    if (tabFrame || !state.active) return;
+    tabFrame=window.requestAnimationFrame(function () {
+      tabFrame=0;
+      alignActiveTabs(state.api?.groups || []);
+    });
+  }
   var pendingShown = new Map();
   var lastShown = new WeakMap();
   var panelFrame = 0;
@@ -785,7 +868,6 @@ window.SF.dock = (function () {
     var panel = panelOf(id);
     if (!panel) return;
     var group = panel.group || (panel.api && panel.api.group) || panel;
-    state.lastFocusId = id;
     pendingShown.set(group, id);
     if (panelFrame) return;
     panelFrame = window.requestAnimationFrame(function () {
@@ -793,9 +875,10 @@ window.SF.dock = (function () {
       var batch = pendingShown;
       pendingShown = new Map();
       if (!state.active) return;
+      if (!tabFrame) alignActiveTabs(batch.keys());
       batch.forEach(function (shown, owner) {
         var host = state.hosts[shown];
-        if (!host || !host.isConnected || (owner.activePanel && owner.activePanel.id !== shown)) return;
+        if (!host || !host.isConnected || !isPanelVisible(shown)) return;
         var prev = lastShown.get(owner);
         lastShown.set(owner, host);
         if (prev !== host && !state.dragging && !state.sashDragging && shown !== 'editor' &&
@@ -849,7 +932,6 @@ window.SF.dock = (function () {
     if (!def || !panel) return false;
     if (def.closable === false) { toast('「' + def.title + '」不可关闭'); return false; }
     try { panel.api.close(); } catch (err) { warn('关闭 ' + id, err); return false; }
-    broadcastPanels();
     return true;
   }
   function groupFor(key) {
@@ -885,6 +967,7 @@ window.SF.dock = (function () {
     state.building = false;
     state.rebuilding = false;
     finishAttach();
+    announceVisible();
     updateToolbar();
     refreshMenus();
     scheduleSave(0);
@@ -1087,13 +1170,6 @@ window.SF.dock = (function () {
     if (typeof window.MutationObserver !== 'function' || !document.documentElement) return;
     var mo = new window.MutationObserver(function () { applyTheme(); });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    state.observers.push(mo);
-  }
-  function observeCalc() {
-    var node = $('calc-modal');
-    if (!node || typeof window.MutationObserver !== 'function') return;
-    var mo = new window.MutationObserver(function () { syncCalcNote(); });
-    mo.observe(node, { attributes: true, attributeFilter: ['class'] });
     state.observers.push(mo);
   }
 
@@ -1930,6 +2006,7 @@ window.SF.dock = (function () {
        立刻按最新分组重算编辑区标题条，避免「组里已有两个面板、标签条却还隐藏」
        导致激活面板是黑底终端时整块编辑区变黑且没有标签可切回。 */
     if (state.active) syncEditorHeader();
+    alignAfterLayout();
     if (state.active) scheduleSave(SAVE_DEBOUNCE);   /* drop 后恰好 1 次（D.2） */
   }
 
@@ -1971,10 +2048,12 @@ window.SF.dock = (function () {
     state.sashDragging = false;
     document.body.classList.remove('sash-dragging');
     dispatchSashEvent('sf:sash-drag-end');
+    alignAfterLayout();
     if (state.active) scheduleSave(SAVE_DEBOUNCE);
   }
 
   function bindApiEvents(api) {
+    bindFrameMoves(api);
     api.onDidLayoutChange(onLayoutChange);
     if (api.onDidActivePanelChange) {
       api.onDidActivePanelChange(function (event) {
@@ -2002,6 +2081,15 @@ window.SF.dock = (function () {
         refreshMenus();
       });
     }
+    if (api.onDidRemoveGroup) {
+      api.onDidRemoveGroup(function (group) {
+        for (const [row,owner] of tabRows) {
+          if (owner!==group && row.isConnected) continue;
+          headerObserver.unobserve(row);
+          tabRows.delete(row);
+        }
+      });
+    }
     if (api.onDidRemovePanel) {
       api.onDidRemovePanel(function (panel) {
         var id = panel && panel.id;
@@ -2012,13 +2100,15 @@ window.SF.dock = (function () {
         finishAttach();
         updateToolbar();
         refreshMenus();
-        scheduleSave(0);                     /* C.4：关闭立即保存（宏任务） */
+        scheduleSave(0);
+        broadcastPanels();
       });
     }
     if (api.onDidMaximizedGroupChange) {
       api.onDidMaximizedGroupChange(function (event) {
         var on = !!(event && event.isMaximized);
         state.maximized = on ? (activePanelId() || state.maximized || null) : null;
+        if (!on && state.active && !state.building && !state.rebuilding) announceVisible();
         updateToolbar();
         scheduleSave(0);
       });
@@ -2047,10 +2137,11 @@ window.SF.dock = (function () {
         state.presetGuard = Date.now() + 600;      /* 纯窗口缩放不把预设标记打成 custom */
         applyConstraints();
       }
+      alignAfterLayout();
     });
   }
 
-  /* ---------- 启用 / 退出 ---------- */
+  /* ---------- 面板树初始化 ---------- */
   function createChrome() {
     var root = document.createElement('div');
     root.id = 'dock-root';
@@ -2060,12 +2151,8 @@ window.SF.dock = (function () {
     state.root = root;
     bindTabMenu();
 
-    var hold = document.createElement('div');
-    hold.id = 'dock-hold';
-    hold.className = 'dock-hold';
-    hold.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(hold);
-    state.hold = hold;
+    state.hold = $('dock-hold');
+    if (!state.hold) throw new Error('缺少面板暂存区');
 
     var tools = $('dock-tools');
     if (!tools) {
@@ -2089,13 +2176,12 @@ window.SF.dock = (function () {
   }
   function cleanupChrome() {
     closeMenus();
-    if (state.hold && state.hold.parentNode) state.hold.parentNode.removeChild(state.hold);
     state.hold = null;
     if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
     state.root = null;
     var tools = state.tools || $('dock-tools');
     if (tools) {
-      /* 槽位是 index.html 的一部分（默认 hidden），退出时清空并隐藏即可，留下空壳不影响经典布局 */
+      /* 初始化失败时保留命令槽以便重试。 */
       tools.innerHTML = '';
       tools.classList.add('hidden');
     }
@@ -2181,7 +2267,6 @@ window.SF.dock = (function () {
     state.presetGuard = Date.now() + 600;
 
     var restored = false;
-    // 从经典侧栏直接切预设时只建一棵布局树。
     var preset = PRESET_ORDER.indexOf(initialPreset) >= 0 ? initialPreset : '';
     var rec = preset ? null : (pendingWorkspaceLayout || readSaved());
     pendingWorkspaceLayout=null;
@@ -2192,6 +2277,7 @@ window.SF.dock = (function () {
       state.custom = '';
       state.maximized = null;
       buildBlueprint(state.preset);
+      if (!preset && !rec) migratePanelChoice();
     }
     syncPanelTitles();
     applyConstraints();
@@ -2206,12 +2292,9 @@ window.SF.dock = (function () {
     window.addEventListener('resize', onWindowResize);
     window.addEventListener('beforeunload', onBeforeUnload);
     observeTheme();
-    observeCalc();
 
     updateToolbar();
     refreshMenus();
-    $('dock-toggle')?.setAttribute('aria-pressed', 'true');
-    try { localStorage.setItem(ENABLED_KEY, '1'); } catch (err) { /* ignore */ }
     /* PKG-2/2.9：停靠态滚动根换成编辑区面板，让 app.js 把滚动监听重绑过来 */
     try { if (window.SF && SF.appActions && SF.appActions.rebindDocScroll) SF.appActions.rebindDocScroll(); } catch (err) { /* ignore */ }
 
@@ -2223,7 +2306,7 @@ window.SF.dock = (function () {
       if (state.root && state.root.clientWidth > 0 && state.root.clientHeight > 0) {
         try { state.api.layout(state.root.clientWidth, state.root.clientHeight); } catch (err) { /* ignore */ }
       }
-      notifyShown(activePanelId());
+      announceVisible();
       updateToolbar();
     });
     scheduleSave(0);
@@ -2261,7 +2344,7 @@ window.SF.dock = (function () {
 
   function restoreFrom(rec) {
     var api = state.api;
-    var grid = sanitizeGrid(rec && rec.grid);
+    var grid = sanitizeGrid(rec && rec.grid, rec && rec.hidden);
     if (!grid) return false;
     var hidden = {};
     (rec && rec.hidden ? rec.hidden : []).forEach(function (id) {
@@ -2321,6 +2404,7 @@ window.SF.dock = (function () {
       return false;
     }
     finishAttach();
+    announceVisible();
     updateToolbar();
     refreshMenus();
     scheduleSave(0);
@@ -2404,38 +2488,6 @@ window.SF.dock = (function () {
     writeLayout(true);
   }
 
-  function disable() {
-    if (!state.active) return false;
-    if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
-    state.saveUrgent = false;
-    // writeLayout 和 collectRecord 都要求 active。先保存尚未防抖落盘的变更，再释放视图。
-    writeLayout(true);
-    state.active = false;
-    state.lastFloatClosed = null;
-    state.rebuilding = true;
-    try { if (state.api) state.api.dispose(); } catch (err) { warn('dispose 失败', err); }
-    state.api = null;
-    state.rebuilding = false;
-    restoreOrigins();
-    cleanupChrome();
-    teardownObservers();
-    $('dock-toggle')?.setAttribute('aria-pressed', 'false');
-    try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
-    /* 经典布局重新联动（F-17）：applyViews 会按 leftView/rightView 重新安置面板 */
-    try { if (window.SF && SF.appActions && SF.appActions.applyViews) SF.appActions.applyViews(); } catch (err) { /* ignore */ }
-    /* PKG-2/2.9：滚动根回到 document，重绑滚动监听（否则经典态滚轮不更新大纲/进度） */
-    try { if (window.SF && SF.appActions && SF.appActions.rebindDocScroll) SF.appActions.rebindDocScroll(); } catch (err) { /* ignore */ }
-    try { if (window.SF && SF.terminal && SF.terminal.syncDock) SF.terminal.syncDock(); } catch (err) { /* ignore */ }
-    return true;
-  }
-
-  function toggle(force) {
-    var want = typeof force === 'boolean' ? force : !state.active;
-    if (want) return enable();
-    disable();
-    return true;
-  }
-
   /* ---------- 对外只读快照（qa / 回归测试用） ---------- */
   function getLayoutSnapshot() {
     if (!state.active || !state.api) return null;
@@ -2465,6 +2517,7 @@ window.SF.dock = (function () {
         saves: state.stats.saves,
         toJSON: state.stats.toJSON,
         moves: state.stats.moves,
+        observedHeaders: tabRows.size,
         restoreFailures: state.stats.restoreFailures
       }
     };
@@ -2482,29 +2535,12 @@ window.SF.dock = (function () {
       hidden: Object.keys(state.hidden)
     };
   }
-  function notifyClassicChange() {
-    /* 经典侧栏视图切换时被 app.js 调用：只刷新菜单勾选态，不搬节点（F-17） */
+  function syncViewButtons() {
     if (!state.active) return;
     if (state.menus.open) refreshMenus();
     updateToolbar();
   }
 
-  /* ---------- 启动（F-15：不再用 900ms 定时器，rAF 一帧后构建） ---------- */
-  function onLayoutToggle(event) {
-    if (event.key !== '0' || !event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey ||
-        event.isComposing || event.defaultPrevented || (window.SF && SF.input && !SF.input.allowGlobal(event))) return;
-    event.preventDefault();
-    if (!event.repeat) toggle();
-  }
-
-  function bindToggle() {
-    // 退出后 teardownObservers 会移除面板热键。往返快捷键跟随窗口的生命周期。
-    document.addEventListener('keydown', onLayoutToggle, true);
-    var btn = $('dock-toggle');
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
-    btn.addEventListener('click', function () { toggle(); });
-  }
   /* 编辑区组的 dockview 标题条是隐藏的（文档标签占那一行），所以它的 × 放在
      #editor-tabstrip 右端，行为与其它面板标签的 × 一致：关掉整个编辑区面板。 */
   function bindEditorPaneClose() {
@@ -2599,7 +2635,6 @@ window.SF.dock = (function () {
   }
 
   function init() {
-    bindToggle();
     bindEditorPaneClose();
     bindEditorPaneDrag();
     /* 拉 sash 的拖拽起止（捕获阶段，dockview 自己的监听不受影响） */
@@ -2627,32 +2662,45 @@ window.SF.dock = (function () {
       if (t && t.closest && t.closest('.dv-sash')) return;
       endSashDrag();
     }, true);
-    /* 启动时沿用 v1.29.3 默认进入停靠布局的行为。经典侧栏只在本次会话生效。 */
-    /* 一帧后构建：此时各模块的 DOMContentLoaded 初始化（calc/agent 等）已经跑完，
-       既不需要 900ms 等待，也避开启动期主线程尖峰（D.2：≤400ms 可用）。 */
-    if (window.requestAnimationFrame) {
-      window.requestAnimationFrame(function () {
-        if (state.active) return;
-        var ok = false;
-        try { ok = enable(); } catch (err) { ok = false; warn('自动开启失败', err); }
-        if (!ok) {
-          try { disable(); } catch (err) { /* ignore */ }
-        }
-      });
-    } else {
-      window.setTimeout(function () {
-        if (state.active) return;
-        try { enable(); } catch (err) { warn('自动开启失败', err); }
-      }, 0);
+    // 各模块在 DOMContentLoaded 注册的面板先完成初始化，下一帧挂载。
+    function mount() {
+      if (state.active) return;
+      try { if (enable()) return; }
+      catch (err) { warn('初始化面板失败', err); }
+      // 保留现有文档 DOM 和持久化快照，只销毁未完成的面板树。
+      state.building = false;
+      state.rebuilding = true;
+      state.active = false;
+      teardownObservers();
+      try { state.api?.dispose(); } catch (err) { warn('面板清理失败',err); }
+      state.api = null;
+      state.rebuilding = false;
+      restoreOrigins();
+      cleanupChrome();
+      var status = $('dock-retry');
+      if (!status) {
+        status = document.createElement('div');
+        status.id = 'dock-retry';
+        status.setAttribute('role','alert');
+        status.textContent = '面板加载失败。请重试或检查本地安装文件。';
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = '重试';
+        retry.addEventListener('click', function () { status.remove(); mount(); });
+        status.appendChild(retry);
+        document.body.appendChild(status);
+      }
     }
+    if (window.requestAnimationFrame) window.requestAnimationFrame(mount);
+    else window.setTimeout(mount, 0);
   }
 
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    enable: enable,
-    disable: disable,
-    toggle: toggle,
+    revealPanel: revealPanel,
+    isPanelVisible: isPanelVisible,
+    togglePanelFloat: function (id) { return toggleFloatOn(panelOf(id)); },
     isActive: function () { return state.active; },
     available: available,
     resetLayout: resetLayout,
@@ -2699,7 +2747,7 @@ window.SF.dock = (function () {
         at: rec.at
       };
     },
-    notifyClassicChange: notifyClassicChange,
+    syncViewButtons: syncViewButtons,
     /* 诊断用（qa / 回归测试触发布局变更、读取断点尺寸）；业务代码不要依赖 */
     _api: function () { return state.api; },
     _floatPanel: function (id) { var p = panelOf(id); return p ? toggleFloatOn(p) : false; },

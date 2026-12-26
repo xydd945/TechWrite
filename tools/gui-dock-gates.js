@@ -274,10 +274,7 @@ async function main() {
       await client.send('Runtime.enable');
     }
     const active = await ev('(function(){return !!(window.SF&&SF.dock&&SF.dock.isActive&&SF.dock.isActive());})()');
-    if (!active) {
-      await ev('(function(){try{window.SF.dock.enable();}catch(e){} return true;})()');
-      await sleep(1200);
-    }
+  if (!active) await sleep(1200);
     record('前置：停靠模式已启用', await ev('(function(){return !!(window.SF&&SF.dock&&SF.dock.isActive&&SF.dock.isActive());})()'), 'dockActive');
     await ev('(function(){try{SF.appActions.refreshWorkspace();}catch(e){} return true;})()');
     await sleep(1000);

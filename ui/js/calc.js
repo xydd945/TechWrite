@@ -1,4 +1,4 @@
-/* DigWriter — DigCalulator（整数 / 浮点 / 定点）。
+/* DigWriter 工程计算器（整数 / 浮点 / 定点）。
  *
  * 整数：ui/js/fpga-calc.js（BigInt 表达式引擎）
  * 浮点：ui/js/float-bits.js（IEEE-754 精确编解码/字段）
@@ -10,7 +10,6 @@ window.SF.calc = (function () {
   'use strict';
 
   var modal = null;
-  var handle = null;
   var fpgaPane = null;
   var fpgaExpr = null;
   var fpgaResultEl = null;
@@ -62,13 +61,11 @@ window.SF.calc = (function () {
   var fixedSource = 'value';
   var fixedInited = false;
 
-  var drag = null;
 
   function byId(id) { return document.getElementById(id); }
 
   function ensure() {
     if (!modal) modal = byId('calc-modal');
-    if (!handle) handle = byId('calc-drag-handle');
     if (!fpgaPane) fpgaPane = byId('fpga-pane');
     if (!fpgaExpr) fpgaExpr = byId('fpga-expr');
     if (!fpgaResultEl) fpgaResultEl = byId('fpga-result');
@@ -111,7 +108,7 @@ window.SF.calc = (function () {
 
   function isOpen() {
     ensure();
-    return !!(modal && !modal.classList.contains('hidden'));
+    return !!SF.dock?.isPanelVisible?.('calc');
   }
 
   function copyText(text, okMessage) {
@@ -641,58 +638,15 @@ window.SF.calc = (function () {
     }
   }
 
-  /* ---------- 窗口拖动 ---------- */
-  function startDrag(event) {
-    ensure();
-    if (!modal || !handle) return;
-    if (event.target.closest('button, input, select, a, .calc-actions, .calc-modes')) return;
-    var rect = modal.getBoundingClientRect();
-    drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-    modal.style.transform = 'none';
-    modal.style.left = rect.left + 'px';
-    modal.style.top = rect.top + 'px';
-    modal.classList.add('dragging');
-    try { handle.setPointerCapture(event.pointerId); } catch (e) {}
-    event.preventDefault();
-  }
-
-  function moveDrag(event) {
-    if (!drag || !modal) return;
-    var rect = modal.getBoundingClientRect();
-    var maxX = Math.max(0, window.innerWidth - rect.width - 6);
-    var maxY = Math.max(0, window.innerHeight - rect.height - 6);
-    var left = Math.min(maxX, Math.max(6, event.clientX - drag.dx));
-    var top = Math.min(maxY, Math.max(6, event.clientY - drag.dy));
-    modal.style.left = left + 'px';
-    modal.style.top = top + 'px';
-    event.preventDefault();
-  }
-
-  function endDrag() {
-    if (!drag) return;
-    drag = null;
-    if (modal) modal.classList.remove('dragging');
-  }
-
-  function resetPosition() {
-    if (!modal) return;
-    modal.style.transform = '';
-    modal.style.left = '';
-    modal.style.top = '';
-  }
-
   function open() {
     ensure();
-    if (!modal) return;
-    modal.classList.remove('hidden');
+    if (!modal || !SF.dock?.revealPanel?.('calc')) return;
     initFpga();
     setMode(mode);
   }
 
   function close() {
-    ensure();
-    if (modal) modal.classList.add('hidden');
-    endDrag();
+    SF.dock?.closePanel?.('calc');
   }
 
   function resultText() {
@@ -724,29 +678,16 @@ window.SF.calc = (function () {
     if (openBtn) openBtn.addEventListener('click', open);
     var closeBtn = byId('calc-close');
     if (closeBtn) closeBtn.addEventListener('click', close);
+    modal?.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !isOpen()) return;
+      event.stopPropagation();
+      close();
+    });
     var copyBtn = byId('calc-copy');
     if (copyBtn) copyBtn.addEventListener('click', copyResult);
-    if (modal) {
-      modal.addEventListener('click', function (event) {
-        if (event.target === modal) close();
-      });
-    }
     Array.prototype.forEach.call(document.querySelectorAll('#calc-modal .calc-mode'), function (btn) {
       btn.addEventListener('click', function () { setMode(btn.getAttribute('data-calc-mode')); });
     });
-    if (handle) {
-      handle.addEventListener('pointerdown', startDrag);
-      handle.addEventListener('pointermove', moveDrag);
-      handle.addEventListener('pointerup', endDrag);
-      handle.addEventListener('pointercancel', endDrag);
-      handle.addEventListener('dblclick', resetPosition);
-    }
-    document.addEventListener('keydown', function (event) {
-      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
-      if (event.key !== 'Escape' || !isOpen()) return;
-      event.stopPropagation();
-      close();
-    }, true);
     initFpga();
     initFloat();
     initFixed();
@@ -766,7 +707,6 @@ window.SF.calc = (function () {
     setMode: setMode,
     resultText: resultText,
     copyResult: copyResult,
-    evaluateFpga: evaluateFpga,
-    resetPosition: resetPosition
+    evaluateFpga: evaluateFpga
   };
 })();

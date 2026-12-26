@@ -239,7 +239,7 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 ### 目录、源码和布局定位
 
 ```powershell
-foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow') {
+foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compactui','panelframes','rootsteps') {
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $c -Profile "local-$c" -Label "local-$c" -TimeoutSec 420
 }
 ```
@@ -247,7 +247,10 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow') {
 - `dirprofile` 仅使用测试配置下的 AtlasProject/Cells，每轮改变五条路径的先后顺序，运行 10 轮。原生命令计时分为目录读取与 JSON 编码。端到端分别经过应用现有接口、完整 JSON 字节、短数组 JSON 字节和短数组 JSON 返回值。后三条路径仅用于探查传输开销。每次都核对 10,000 个名称、路径、类型、顺序和时间戳。文件缓存预热后才开始交替采样。
 - `codemini`、`codeload` 和 `codegiant` 在工程内写入含 2,600、24,000 或 120,000 条赋值语句的 SystemVerilog 文件。记录从点击打开到两帧的等待、56 次滚动、末行注释连续 12 次输入和全词标记。每个字符使用 WebView2 的输入事件，事件处理结束与两帧后分别计时，每次核对源码和标签内存。检查保存读回、切到另一个 RTL 文件再切回四次、关闭后回收。
 - `refcheck` 会重写测试副本的 Atlas.md，对照同名图与表、短名称、带井号引用、题注往返和体检，另对 6,000 条不同的断链做 7 次完整体检，检查首个出处的行号。旧版报告保留引用匹配结果以便核对。
-- `presetflow` 在关闭一个面板后立刻切换到经典侧栏，再用快捷键返回，轮流从顶栏菜单和命令面板应用六套预设。每步检查文档对象、文件路径和内容。测试截图保存在结果目录。
+- `presetflow` 验证旧侧栏节点和命令不存在，旧组合键不影响布局，通过菜单及命令面板切换六套预设，定位已关闭和已打开的面板。关闭编辑区后点原文件和另一份文件，检查编辑器复用与内容恢复。验证终端、远程会话、计算器、浮动定位和已释放的标签条。结果目录包括真实窗口截图。
+- `compactui` 通过独立测试进程把 WebView 窗口调到 940 × 600 逻辑像素。依次定位 17 个面板，检查预设中活动标签、AI 面板输入和发送等控件的边界，最大化后定位另一个分组，最后还原窗口。
+- `panelframes` 检查 draw.io、CircuitJS 和 ZiroEDA 三个嵌入页面在 11 个布局动作中是否保持原窗口。再运行 `artwork` 和 `circuitflow` 验证实际编辑、保存及失败重试。`termsplit` 另检查两个真实本地终端在面板隐藏时仍能收发，恢复分屏、浮动、收回后保留输出历史。
+- `rootsteps` 给两个独立工作区各准备 10 个同名标签，首篇文档内容不同。预热后交替 30 次，校验活跃文档、标签归属和可操作状态。记录保存、读取、目录、重新挂载及绘制两帧各阶段，异步阶段可能重叠。该场景不等同于长时间运行测试。
 - 重新构建历史版本时将检出目录作为 `prepare.cjs` 的第一个参数。旧代码没有 SSH 测试服务时，生成器不注入相关依赖。若此前已单独存放带回收接口的 `baseline-live.exe`，部分资源测试会优先使用它。更换对照版本时请确认两个文件来自同一个提交，或在新目录重新构建。
 
 - `savekey` 从键盘事件触发保存，给测试实例的写入接口注入阻塞、失败和写入期间再次编辑。等待文件读回和通知，核对草稿状态。

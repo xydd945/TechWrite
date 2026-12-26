@@ -418,15 +418,9 @@
     sdc: 'SDC', xdc: 'XDC', f: 'HDL 文件清单', sva: 'SystemVerilog 断言', qsf: 'QSF', ucf: 'UCF',
     xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
-  var SIDE_VIEWS = ['files', 'outline', 'figures', 'annot', 'terms', 'registers', 'annex', 'kb', 'refs', 'git', 'remote', 'agent', 'terminal', 'calc'];
-  /* 设置项的持久化键（活动栏顺序的键与实现已随「侧边栏顺序」一并移除） */
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
   var HEADING_SKIP_H1_KEY = 'sf-desk-heading-skip-h1';
   var AUTO_ADD_TEMP_KEY = 'sf-desk-auto-add-temp';
-  var SIDE_LABEL = {
-    files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', kb: '图谱', refs: '参考', git: 'Git', remote: '远程', agent: 'AI 助手', terminal: '终端', calc: 'DigCalulator', ziro: 'ZiroEDA', hdl: 'HDL View', control: '控制'
-  };
 
   var current = { path: '', dir: '', title: '', md: '', savedMd: '', kind: 'md' };
   var tabs = [];
@@ -468,14 +462,6 @@
   var docRenderSeq = 0;
   var previewRenderSeq = 0;
   var viewSeq = 0;
-  var leftView = read('sf-desk-side-view');
-  if (SIDE_VIEWS.indexOf(leftView) < 0) leftView = 'files';
-  var rightView = read('sf-desk-rb-view') || 'control';
-  if (rightView !== 'control' && SIDE_VIEWS.indexOf(rightView) < 0) rightView = 'control';
-  if (leftView === rightView) rightView = 'control';
-  var agentRestoreWidth = 0;
-  var sidebarHidden = read('sf-desk-sb-hidden') === '1';
-  var rightHidden = read('sf-desk-rb-hidden') === '1';
   var headingNumbering = read(HEADING_NUMBERING_KEY) || 'decimal';
   /* H1 是全文标题，默认不编层级号；只有显式存过 0 的用户保持原设置。 */
   var headingSkipH1 = read(HEADING_SKIP_H1_KEY) !== '0';
@@ -699,236 +685,20 @@
     return SF.clientToRectY ? SF.clientToRectY(y) : y;
   }
 
-  /* ---------- VS Code style view containers ---------- */
-  function panelEl(name) {
-    if (!name) return null;
-    if (name === 'control') return document.getElementById('classic-actions');
-    if (name === 'terminal') return document.getElementById('terminal-view-panel');
-    if (name === 'calc') return document.getElementById('calc-view-panel');
-    return document.getElementById(name + '-panel');
+  /* 面板实例由 dock.js 统一管理，标签未激活时 DOM 仍保持连接。 */
+  function revealPanel(name) {
+    return !!SF.dock?.revealPanel?.(name);
   }
-  /* 活动栏角标：数字改为安静的灰色小字，数量同时显示在侧栏标题里。
-     角标由多个模块分别写入，这里用观察器统一处理 0 值隐藏与标题同步。 */
-  var BADGE_VIEW = {
-    'fig-count': 'figures',
-    'annot-count': 'annot',
-    'term-count': 'terms',
-    'reg-count': 'registers',
-    'annex-count': 'annex',
-    'kb-count': 'kb',
-    'ref-count': 'refs',
-    'git-count': 'git'
-  };
-  function parseCount(el) {
-    var n = parseInt(String(el && el.textContent || '').trim(), 10);
-    return n > 0 ? n : 0;
+  function panelVisible(name) {
+    return !!SF.dock?.isPanelVisible?.(name);
   }
-  function viewCount(name) {
-    for (var id in BADGE_VIEW) {
-      if (BADGE_VIEW[id] !== name) continue;
-      return parseCount(document.getElementById(id));
-    }
-    return 0;
-  }
-  function updateSideTitle() {
-    var title = document.getElementById('side-title');
-    if (!title) return;
-    var label = leftView ? (SIDE_LABEL[leftView] || '主侧边栏') : '主侧边栏';
-    var count = leftView ? viewCount(leftView) : 0;
-    title.textContent = count ? label + ' · ' + count : label;
-  }
-  function initActivityBadges() {
-    Object.keys(BADGE_VIEW).forEach(function (id) {
-      var el = document.getElementById(id);
-      if (!el) return;
-      var sync = function () {
-        var count = parseCount(el);
-        el.classList.toggle('is-empty', !count);
-        if (BADGE_VIEW[id] === leftView) updateSideTitle();
-      };
-      sync();
-      if (!window.MutationObserver) return;
-      new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true });
-    });
-  }
-  initActivityBadges();
-  function applyViews() {
-    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) {
-      /* 停靠态：17 个面板节点在 dock 宿主里，经典侧栏的搬移必须跳过（否则会把节点拽出 dock）。
-         但仍要通知 dock 同步工具条/菜单状态（F-17：停靠态联动不再整体早退）。 */
-      if (SF.dock.notifyClassicChange) {
-        try { SF.dock.notifyClassicChange(); } catch (err) { /* ignore */ }
-      }
-      return;
-    }
-    var leftPanel = panelEl(leftView);
-    var rightPanel = panelEl(rightView);
-    var sideBody = document.getElementById('side-body');
-    var rbHost = document.getElementById('rb-panel-host');
-    var pool = document.getElementById('panel-pool');
-    if (!sideBody || !rbHost || !pool) return;
-    if (leftPanel) {
-      sideBody.appendChild(leftPanel);
-      leftPanel.classList.remove('hidden');
-    }
-    if (rightPanel) {
-      rbHost.appendChild(rightPanel);
-      rightPanel.classList.remove('hidden');
-    }
-    SIDE_VIEWS.forEach(function (name) {
-      if (name === leftView || name === rightView) return;
-      var panel = panelEl(name);
-      if (!panel) return;
-      panel.classList.add('hidden');
-      pool.appendChild(panel);
-    });
-    var control = panelEl('control');
-    if (control && rightView !== 'control') {
-      control.classList.add('hidden');
-      pool.appendChild(control);
-    }
-    updateSideTitle();
-    syncDockedPanels();
-    $$('.activity[data-view]').forEach(function (button) {
-      var active = button.getAttribute('data-view') === leftView && !sidebarHidden;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    var select = document.getElementById('rb-view-select');
-    if (select) select.value = rightView;
-    document.body.classList.toggle('sb-hidden', sidebarHidden);
-  }
-  /* DigCalulator：切到「DigCalulator」视图时把浮动弹窗收进侧栏（同一 DOM，状态不丢）；
-     切走时放回 body 并隐藏，浮动入口（控制面板的「DigCalulator…」）不受影响。 */
-  function syncCalcPanel() {
-    var modal = document.getElementById('calc-modal');
-    var host = document.getElementById('calc-view-host');
-    if (!modal || !host) return;
-    var wantDock = leftView === 'calc' && !sidebarHidden;
-    if (wantDock) {
-      if (modal.parentNode !== host) host.appendChild(modal);
-      modal.classList.remove('hidden');
-      modal.classList.add('calc-docked');
-    } else if (modal.classList.contains('calc-docked')) {
-      modal.classList.remove('calc-docked');
-      if (modal.parentNode !== document.body) document.body.appendChild(modal);
-      modal.classList.add('hidden');
-    }
-  }
-  function syncDockedPanels() {
-    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) return;
-    if (window.SF && SF.terminal && SF.terminal.syncDock) {
-      if (leftView === 'terminal' && !sidebarHidden && SF.terminal.ensureSideDock) SF.terminal.ensureSideDock();
-      SF.terminal.syncDock();
-    }
-    syncCalcPanel();
-    var floatBtn = document.getElementById('calc-view-float');
-    if (floatBtn && !floatBtn.dataset.bound) {
-      floatBtn.dataset.bound = '1';
-      floatBtn.addEventListener('click', function (event) {
-        event.preventDefault();
-        var modal = document.getElementById('calc-modal');
-        if (!modal) return;
-        modal.classList.remove('calc-docked');
-        document.body.appendChild(modal);
-        modal.classList.remove('hidden');
-      });
-    }
-  }
-
-  function applySidebar(hidden) {
-    sidebarHidden = !!hidden;
-    if (!sidebarHidden && !leftView) leftView = 'files';
-    var toggle = document.getElementById('sb-toggle');
-    if (toggle) {
-      toggle.setAttribute('aria-expanded', sidebarHidden ? 'false' : 'true');
-      toggle.setAttribute('aria-label', sidebarHidden ? '展开侧栏' : '收起侧栏');
-      toggle.title = sidebarHidden ? '展开侧栏' : '收起侧栏';
-    }
-    store('sf-desk-sb-hidden', sidebarHidden ? '1' : '0');
-    applyViews();
-  }
-  function applyRightbar(hidden) {
-    rightHidden = !!hidden;
-    var toggle = document.getElementById('rb-toggle');
-    if (toggle) {
-      toggle.setAttribute('aria-expanded', rightHidden ? 'false' : 'true');
-      toggle.setAttribute('aria-label', rightHidden ? '展开次级侧栏' : '收起次级侧栏');
-      toggle.title = rightHidden ? '展开次级侧栏' : '收起次级侧栏';
-    }
-    document.body.classList.toggle('rb-hidden', rightHidden);
-    if (rightHidden && window.innerWidth <= 1000) document.body.classList.remove('rb-open');
-    store('sf-desk-rb-hidden', rightHidden ? '1' : '0');
-    if (window.SF && SF.agent) {
-      if (rightHidden) SF.agent.deactivate();
-      else if (rightView === 'agent') SF.agent.activate();
-    }
-    if (!rightHidden) applyViews();
-  }
-  function setLeftView(name) {
-    if (SIDE_VIEWS.indexOf(name) < 0) return;
-    if (rightView === name) rightView = 'control';
-    leftView = name;
-    sidebarHidden = false;
-    if (window.innerWidth <= 1000) document.body.classList.add('sb-open');
-    store('sf-desk-side-view', leftView);
-    store('sf-desk-rb-view', rightView);
-    store('sf-desk-sb-hidden', '0');
-    applyViews();
-    if (name === 'terms') renderTerms();
-    if (name === 'registers') renderRegisters();
-    if (name === 'links') renderLinks();
-    if (name === 'figures') renderFiguresPanel();
-    if (name === 'annex' || name === 'refs') renderSections();
-    if (name === 'kb') openKnowledgeBase();
-    if (name === 'git' && SF.git) SF.git.refresh();
-    if (name === 'remote' && SF.remote) SF.remote.onShow();
-  }
-  function setRightView(name) {
-    if (name !== 'control' && SIDE_VIEWS.indexOf(name) < 0) name = 'control';
-    if (name !== 'control' && leftView === name) {
-      leftView = null;
-      sidebarHidden = true;
-      store('sf-desk-sb-hidden', '1');
-    }
-    var previous = rightView;
-    var previousWidth = parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--rbw')
-    ) || 0;
-    if (previous === 'agent' && name !== 'agent' && window.SF && SF.agent) {
-      SF.agent.deactivate();
-    }
-    if (name === 'agent' && previous !== 'agent') {
-      var savedBase = parseInt(read('sf-desk-rbw'), 10);
-      var baseWidth = savedBase >= 210 && savedBase <= 520 ? savedBase : previousWidth;
-      agentRestoreWidth = baseWidth >= 210 && baseWidth <= 520 ? baseWidth : 232;
-      if (SF.appActions && SF.appActions.setRightWidth) {
-        SF.appActions.setRightWidth(Math.max(420, previousWidth || 0));
-      }
-    } else if (previous === 'agent' && name !== 'agent' && agentRestoreWidth) {
-      if (SF.appActions && SF.appActions.setRightWidth) {
-        SF.appActions.setRightWidth(agentRestoreWidth);
-      }
-      agentRestoreWidth = 0;
-    }
-    rightView = name;
-    if (name === 'agent' && window.innerWidth <= 1000) document.body.classList.add('rb-open');
-    applyRightbar(false);
-    store('sf-desk-rb-view', rightView);
-    applyViews();
-    if (name === 'agent' && window.SF && SF.agent) SF.agent.activate();
-    if (name === 'terms') renderTerms();
-    if (name === 'registers') renderRegisters();
-    if (name === 'links') renderLinks();
-    if (name === 'figures') renderFiguresPanel();
-    if (name === 'annex' || name === 'refs') renderSections();
-    if (name === 'kb') openKnowledgeBase();
-    if (name === 'git' && SF.git) SF.git.refresh();
-    if (name === 'remote' && SF.remote) SF.remote.onShow();
+  function revealEditor() {
+    if (!panelVisible('editor')) revealPanel('editor');
   }
 
   /* ---------- 节点图谱 ---------- */
   var nodeGraphTimer = 0;
+  var graphRefreshPending = false;
   // Source tabs do not own a live WYSIWYG tree. Parse only when the graph is
   // requested. A template keeps source HTML, images and custom elements inert.
   var sourceGraph=null;
@@ -964,19 +734,23 @@
   }
   function locateNodeInGraph(id) {
     if (!kbMap) return;
-    if (!panelVisible('kb')) setLeftView('kb');
+    if (!panelVisible('kb')) revealPanel('kb');
     setTimeout(function () {
       if (kbMap && kbMap.focusNode) kbMap.focusNode(id);
     }, 120);
   }
   function openNodeGraph() { openKnowledgeBase(); }
   function scheduleNodeGraph(delay, preserveView) {
-    if (!kbMap || !panelVisible('kb')) return;
+    if (!kbMap) return;
     clearTimeout(nodeGraphTimer);
+    graphRefreshPending = true;
+    if (!panelVisible('kb')) return;
     var owner = current;
     nodeGraphTimer = setTimeout(function () {
       nodeGraphTimer = 0;
-      if (owner === current && panelVisible('kb')) kbMap.refresh(false, !!preserveView);
+      if (owner !== current || !panelVisible('kb')) return;
+      graphRefreshPending = false;
+      kbMap.refresh(false, !!preserveView);
     }, delay || 80);
   }
   function refreshKbAfterSave(path) {
@@ -1182,7 +956,7 @@
   if (doc) doc.addEventListener('beforeinput', function () { appUndoArmed = false; });
   if (source) source.addEventListener('beforeinput', function () { appUndoArmed = false; });
   document.addEventListener('beforeinput', function () { appUndoArmed = false; }, true);
-  /* 标注/术语/图表侧栏的操作入口在调用各自模块前统一压栈；
+  /* 标注/术语/图表面板的操作入口在调用各自模块前统一压栈；
      这些模块的回调只能拿到“已修改”状态，拿不到修改前快照。 */
   document.addEventListener('pointerdown', function (event) {
     var target = event.target;
@@ -1247,11 +1021,11 @@
 
   /* ---------- boot ---------- */
   /* 界面缩放（Ctrl+滚轮 / Ctrl+0 / Ctrl+= / Ctrl+-）只缩放「编辑区」：源码与代码视图
-     改字号，渲染视图等比缩放正文；顶栏、标签栏、侧栏等框架始终 100%，与 VS Code 一致。 */
+     改字号，渲染视图等比缩放正文；顶栏、标签栏、面板等框架始终 100%，与 VS Code 一致。 */
   var uiZoom = 1;
   var zoomToastTimer = 0;
 
-  /* 顶部固定栏（顶栏 + 标签栏）底边：窗口宽度或侧栏变化后实时测量，避免跳转偏移。 */
+  /* 顶部固定栏（顶栏 + 标签栏）底边：窗口宽度或面板变化后实时测量，避免跳转偏移。 */
   /* getBoundingClientRect 在 CSS zoom 回退时是「渲染后」的坐标；CSS 变量 / sticky
      的 top 用的是布局像素。这里把两种单位分开，避免缩放后粘性标题被二次放大。 */
   function layoutRectScaleY() {
@@ -1402,7 +1176,7 @@
     }
     return window;
   }
-  /* 停靠启停会换滚动根：监听必须跟着重绑（由 ui/js/dock.js 的 enable/disable 调 rebindDocScroll） */
+  /* 面板初次挂载后绑定滚动监听 */
   var scrollRootBindings = [];
   function bindScrollRoot(fn) {
     var entry = null;
@@ -1452,7 +1226,7 @@
     if (SF.tips && SF.tips.hideAll) SF.tips.hideAll();
     if (SF.mermaid && SF.mermaid.refitAll) SF.mermaid.refitAll();
     syncJumpOffset();
-    /* 缩放/侧栏宽度变化后，标题的屏幕坐标缓存和粘性标题尺寸都要重算。 */
+    /* 缩放/面板宽度变化后，标题的屏幕坐标缓存和粘性标题尺寸都要重算。 */
     invalidateStickyPositions();
     stickyFitDirty = true;
     if (view === 'wysiwyg') updateStickyHead();
@@ -1498,7 +1272,7 @@
        region 之外的旧行为（一律 applyUiZoom）已删除。 */
     function wheelZoomRegion(target) {
       if (!target || !target.closest) return '';
-      if (target.closest('#terminal-panel, #terminal-view-panel')) return 'terminal';
+      if (target.closest('#terminal-panel')) return 'terminal';
       if (target.closest('#registers-panel')) return 'registers';
       if (target.closest('#workspace, #viewer-pane, #main, .dock-host-editor')) return 'editor';
       return '';
@@ -1762,10 +1536,6 @@
       noteWindowResize();
       relayoutFloatingUiSoon();
       if (view === 'wysiwyg') scheduleChromeUpdate();
-      if (window.innerWidth > 1000) {
-        document.body.classList.remove('sb-open');
-        document.body.classList.remove('rb-open');
-      }
     });
     /* 拉分隔条结束：dock.js 广播 sf:sash-drag-end（含 8s 兜底恢复路径），
        这里立刻排一次收尾；拖拽期间所有尺寸变化只置 dirty。 */
@@ -1779,7 +1549,16 @@
       if (id === 'registers') renderRegisters();
       else if (id === 'terms') renderTerms();
       else if (id === 'figures') renderFiguresPanel(isEditable() ? markdownNow() : null);
-      else if (id === 'annex' || id === 'refs') renderSections(true);
+      else if (id === 'annex') renderAnnexPanel(isEditable() ? markdownNow() : null);
+      else if (id === 'refs') renderRefPanel(isEditable() ? markdownNow() : null);
+      else if (id === 'remote') SF.remote?.onShow?.();
+      else if (id === 'kb' && kbMap) {
+        kbMap.resize();
+        // Do not rescan on ordinary focus changes. Replay hidden edits once
+        // when the panel gets a measurable viewport, including source mode.
+        if (graphRefreshPending && isEditable() && !current.temp && !current.remote && !workspaceChanging)
+          scheduleNodeGraph(32,true);
+      }
       else if (id === 'links') renderLinks(isEditable() ? markdownNow() : null);
     });
     /* 只用观察顶部栏与正文区域尺寸变化，重算跳转偏移与大纲高亮。 */
@@ -1852,7 +1631,7 @@
       setStatus('就绪', false);
       footLeft.textContent = VIEW_LABEL[view];
 
-      if (leftView === 'kb' || rightView === 'kb') openKnowledgeBase();
+      if (panelVisible('kb')) openKnowledgeBase();
       shellReady();
       await SF.sessions.restore(root,read('sf-desk-last'));
     } catch (err) {
@@ -1910,10 +1689,7 @@
     });
     footLeft.textContent = VIEW_LABEL[mode];
     if (mode !== 'wysiwyg') { progress.style.width = '0'; hideStickyHead(); }
-    /* 停靠态工具条上的分段视图按钮要同步状态（PKG-3/3B；notifyClassicChange 只刷新文案与勾选） */
-    if (window.SF && SF.dock && SF.dock.notifyClassicChange) {
-      try { SF.dock.notifyClassicChange(); } catch (err) { /* ignore */ }
-    }
+    SF.dock?.syncViewButtons?.();
   }
 
   /* 记录当前视图顶部对应的「最近标题 + 标题内比例」，
@@ -2045,7 +1821,7 @@
       settleViewAnchor(viewAnchor, mode);
     }
     if (mode === 'wysiwyg') updateProgress();
-    if (!opts.force && panelVisible('kb') && kbMap && isEditable()) scheduleNodeGraph(40,true);
+    if (!opts.force && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
 
   async function syncViewContent(mode, seq, force) {
@@ -2559,7 +2335,7 @@
     const preferred=SF.sessionStore.resolve(root,selected);
     renderTabs();
     const first=findTab(preferred) || tabs[0];
-    if (first) await activateTab(first.path);
+    if (first) await activateTab(first.path, {restoring:true});
   }
 
   function sessionHost() {
@@ -2885,6 +2661,7 @@
         // load() already builds from the freshly attached document.
         clearTimeout(nodeGraphTimer);
         nodeGraphTimer = 0;
+        graphRefreshPending = view === 'source' && !panelVisible('kb');
         kbMap.load(current.path || '').catch(function (error) { console.warn('图谱加载失败', error); });
       }
       setStatus(dirty ? '未保存…' : '已保存', dirty);
@@ -2971,14 +2748,15 @@
       }
     }, 300);
   }
-  async function activateTab(path) {
+  async function activateTab(path, options) {
     if (workspaceChanging) return false;
     if (openProgressEl) openProgressEl.classList.add('hidden');
     clearTimeout(openProgressTimer);
     const request=++openProgressSeq;
-    if (path === current.path) return;
     var tab = findTab(path);
     if (!tab) return;
+    if (!options?.restoring) revealEditor();
+    if (path === current.path) return;
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
     if (request!==openProgressSeq || findTab(path)!==tab) return false;
     captureCurrent();
@@ -3039,6 +2817,7 @@
       captureCurrent();
       updateOpenProgress(openSeq, '正在渲染…', 72);
       tabs.push(tab);
+      revealEditor();
       await showTab(tab);
       finishOpenProgress(openSeq);
     } catch (err) {
@@ -3086,6 +2865,7 @@
       }
     };
     tabs.push(tab);
+    revealEditor();
     await showTab(tab);
   }
 
@@ -3919,6 +3699,7 @@
       }
       tabs.push(tab);
       opened++;
+      revealEditor();
       await showTab(tab);
     }
     if (opened) {
@@ -4716,7 +4497,7 @@
       var table = addTermTable(name, parsed.terms);
       SF.toast('已导入术语表「' + table.name + '」：' + table.terms.length + ' 条');
     }
-    showSidePanel('terms');
+    revealPanel('terms');
   }
   function importTermFile(file) {
     if (!file) return;
@@ -5868,12 +5649,7 @@
     };
   }
   function registersVisible() {
-    if (SF.dock && document.body.classList.contains('dock-mode')) {
-      var panel=document.getElementById('registers-panel');
-      return !!panel && !panel.closest('.hidden') && panel.isConnected;
-    }
-    return (leftView === 'registers' && !sidebarHidden) ||
-      (rightView === 'registers' && !rightHidden);
+    return panelVisible('registers');
   }
   function updateRegBadge() {
     var countEl = document.getElementById('reg-count');
@@ -7649,7 +7425,7 @@
     regEditor.addEventListener('change', updateRegFieldRanges);
     bindRegFieldDrag();
     if (SF.regmap.bindHover) SF.regmap.bindHover();
-    /* 弹窗的 Esc 放在 window 捕获阶段：DigCalulator / 查找条 / 标签菜单等 document 捕获监听
+    /* 弹窗的 Esc 放在 window 捕获阶段：计算器 / 查找条 / 标签菜单等 document 捕获监听
        会先吞掉 Esc，导致设置、新建文件等 app 弹窗按 Esc 关不掉。弹窗永远在最上层，
        所以这里优先处理并阻断后续监听。 */
     window.addEventListener('keydown', function (event) {
@@ -8889,11 +8665,7 @@
     node.setAttribute('data-long-frames', String(stats.longFrames));
   }
 
-  /* v1.29.3 起停靠布局恒开（dock.js 的 want=true），body.dock-mode 下 #main 被
-     display:none!important 隐藏，.doc-foot 里的 HUD 永远看不到。停靠态改挂到 body，
-     用 fixed 定位悬浮在窗口右下角（z-index 92：高于 dock-root 60/tabbar 90，低于菜单与弹层）。
-     非停靠态（经典布局/jsdom 用例）仍挂 .foot-right，保持原验收口径不变。
-     左侧 #foot-left 有 9 处 textContent= 整体改写，不能挂进去。 */
+  /* 面板挂载后性能提示悬浮在工作区右下角。 */
   function perfHudHost() {
     if (document.body && document.body.classList && document.body.classList.contains('dock-mode')) return document.body;
     return document.querySelector('.doc-foot .foot-right');
@@ -9313,20 +9085,11 @@
     }
     return current.md;
   }
-  function showSidePanel(name) {
-    if (SIDE_VIEWS.indexOf(name) < 0) return;
-    applySidebar(false);
-    setLeftView(name);
-  }
-  function panelVisible(name) {
-    var panel = panelEl(name);
-    return !!(panel && !panel.classList.contains('hidden') && !panel.closest('#panel-pool'));
-  }
   function renderSections(force, sourceMd) {
     var targets = ['annex', 'refs', 'figures', 'registers'];
     var any = !!force;
     for (var i = 0; i < targets.length && !any; i++) any = panelVisible(targets[i]);
-    /* 所有相关侧栏都收起时无需把整篇文档转成 Markdown，避免键入停顿时的整页重建。 */
+    /* 相关面板都未激活时跳过整篇文档转换。 */
     if (!any) return;
     /* 切换文档时正文就是刚读入的源码，直接用它统计各面板数量，省掉一次整页 DOM→Markdown。 */
     var md = isEditable() ? (sourceMd != null ? sourceMd : markdownNow()) : null;
@@ -9383,7 +9146,7 @@
       listEl.appendChild(item);
     });
   }
-  /* P1 参考文献侧栏：工作区全局库，搜索/样式切换/插入/编辑/删除。 */
+  /* P1 参考文献面板：工作区全局库，搜索/样式切换/插入/编辑/删除。 */
   var refPanelTab = 'current';
   function renderRefPanel(md) {
     var listEl = document.getElementById('ref-list');
@@ -9871,7 +9634,7 @@
     store(REF_GROUPS_KEY, JSON.stringify(map));
   }
 
-  /* 文献引用位置的展开状态按文档记忆，避免每次刷新侧栏都收起。 */
+  /* 文献引用位置的展开状态按文档记忆，避免每次刷新面板都收起。 */
   var REF_USAGE_KEY = 'sf-desk-ref-usage';
   var refUsageState = null;
   function refUsageMap() {
@@ -9917,7 +9680,7 @@
     var next = SF.citations.removeMarker(md, key, index);
     if (next === md) { SF.toast('未找到这处引用'); return; }
     await normalizeCitations(next);
-    showSidePanel('refs');
+    revealPanel('refs');
     SF.toast('已删除这处引用（文献条目保留在库中）');
   }
   /* ---------- anchors & links ---------- */
@@ -11075,7 +10838,7 @@
 
   function editFigureCaption(fig) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
-    if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」侧栏选择一项'); return; }
+    if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」面板选择一项'); return; }
     var input = window.prompt('题注文字（留空则删除题注）', fig.caption || '');
     if (input === null) return;
     captureAppUndo('修改题注');
@@ -11099,7 +10862,7 @@
   function insertCaption() {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     var fig = currentFigure();
-    if (!fig) { SF.toast('未找到可绑定的图表：请把光标放在图片、电路或表格上，或先在「图表」侧栏选择一项'); return; }
+    if (!fig) { SF.toast('未找到可绑定的图表：请把光标放在图片、电路或表格上，或先在「图表」面板选择一项'); return; }
     editFigureCaption(fig);
   }
 
@@ -11244,7 +11007,7 @@
         if (SF.citations.cleanKey(item.key) === key) entry = item;
       });
       if (!entry && !refEntryText(key)) { SF.toast('未找到文献条目 [' + key + ']'); return; }
-      showSidePanel('refs');
+      revealPanel('refs');
       if (entry) jumpToHeadingText('参考文献', entry.line);
     }, true);
   }
@@ -11327,7 +11090,7 @@
       });
     }
 
-    /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接侧栏会同步收录。 */
+    /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接面板会同步收录。 */
     function noteAsAnchor(mark, ann) {
       if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
       if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
@@ -11436,7 +11199,7 @@
     SF.toast('已创建静态节点「' + label + '」');
   }
 
-  function addAnchorFromSidebar() {
+  function addAnchorFromPanel() {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     if (view === 'wysiwyg') {
       var payload = SF.links.selectionPayload(doc);
@@ -12150,7 +11913,7 @@
     updateNavHistoryUI();
   }
 
-  /* 源码/并排视图里从节点图谱或侧栏跳转时，只定位源码行，不把视图切回渲染。 */
+  /* 源码/并排视图里从节点图谱或面板跳转时，只定位源码行，不把视图切回渲染。 */
   function sourcePlainText(value) {
     return String(value || '')
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -12291,7 +12054,7 @@
       return true;
     }
     if (kind === 'ref') {
-      if (typeof setLeftView === 'function') setLeftView('refs');
+      revealPanel('refs');
       return true;
     }
     if (kind === 'file') { openFile(key); return true; }
@@ -12302,7 +12065,7 @@
       return true;
     }
     if (kind === 'cite') {
-      if (typeof setLeftView === 'function') setLeftView('refs');
+      revealPanel('refs');
       return true;
     }
     return false;
@@ -12381,7 +12144,7 @@
     }
     var heading = '## 附录 ' + letter + (title.trim() ? '　' + title.trim() : '');
     insertMarkdownAtEnd(heading + '\n\n');
-    showSidePanel('annex');
+    revealPanel('annex');
     SF.toast('已添加附录 ' + letter);
   }
   function addAnnexSub(annex) {
@@ -12399,7 +12162,7 @@
     var block = ['', '### ' + number + (title.trim() ? '　' + title.trim() : ''), ''];
     lines.splice.apply(lines, [insertAt, 0].concat(block));
     replaceMarkdown(lines.join('\n'));
-    showSidePanel('annex');
+    revealPanel('annex');
     SF.toast('已添加 ' + number);
   }
   /* ---------- citations (文献引用) ---------- */
@@ -12708,7 +12471,7 @@
       nextMd = md.slice(0, start) + SF.citations.marker(key) + md.slice(end);
     }
     await normalizeCitations(nextMd, key, occurrence);
-    showSidePanel('refs');
+    revealPanel('refs');
     markDirty();
     scheduleSave();
     SF.toast('已插入引用');
@@ -12717,11 +12480,11 @@
   async function renumberCitations() {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     var result = await normalizeCitations(markdownNow());
-    showSidePanel('refs');
+    revealPanel('refs');
     if (result.citedCount) SF.toast('已按正文顺序重排 ' + result.citedCount + ' 条引用');
     else SF.toast('正文没有引用，已移出未引用的文献条目');
   }
-  /* 编辑条目文本（正文尾部与侧栏同步更新）。 */
+  /* 编辑条目文本（正文尾部与面板同步更新）。 */
   async function editRefEntry(key) {
     if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
     var currentText = refEntryText(key);
@@ -12733,7 +12496,7 @@
     upsertRefEntry(key, next);
     await saveRefLibrary();
     await normalizeCitations(markdownNow());
-    showSidePanel('refs');
+    revealPanel('refs');
     SF.toast('已更新文献条目');
   }
   /* 删除整条文献：正文标记 + 文献库条目一起删。 */
@@ -12744,7 +12507,7 @@
     dropRefEntry(key);
     var next = SF.citations.removeEntry(markdownNow(), key);
     await normalizeCitations(next);
-    showSidePanel('refs');
+    revealPanel('refs');
     SF.toast('已删除文献条目');
   }
   /* 导出文献库：JSON（可完整还原）+ RIS（EndNote / NoteExpress 可直接导入）。
@@ -12785,7 +12548,7 @@
     }
     if (!added) { SF.toast('没有新增文献（重复或格式不支持）'); return; }
     await normalizeCitations(markdownNow());
-    showSidePanel('refs');
+    revealPanel('refs');
     SF.toast('已导入 ' + added + ' 条文献');
   }
 
@@ -13017,7 +12780,7 @@
     markDirty();
     scheduleSave();
     refreshOutline();
-    showSidePanel('refs');
+    revealPanel('refs');
   }
 
   async function insertCitation(key, locator) {
@@ -14249,7 +14012,7 @@
     '笔记': '✎', '术语': 'T', '引用文献': '[ ]', '链接': '↗', '锚点': '◈',
     '表格': '▦', '图片': '▣', '代码块': '{ }', '水平线': '—', '题注': '№',
     '切换源码': '⌨', '切换渲染': '◉', '对齐表格': '⇥',
-    '打开文件夹': '▤', '设置': '⚙', '帮助': '?', '收起侧栏': '«', '打开侧栏': '»',
+    '打开文件夹': '▤', '设置': '⚙', '帮助': '?',
     '新建笔记节点': '◇', '新建锚点节点': '◈', '重新扫描图谱': '⟳', '适应窗口': '⤢',
     '复制链接路径': '⧉', '当前节点指向剪贴板': '↗', '从剪贴板链出': '↙', '删除链接（置空）': '⌫', '定位到思维导图': '⌖', '子节点星形散布': '✳'
   };
@@ -14492,8 +14255,8 @@
         ctxItem('刷新文件树', function () { workspace.refresh(); }, { id: 'app.refresh', icon: '⟳', rank: 2 })
       ]),
       ctxSecondary(ctxGroup('视图', [
-        ctxItem('显示/隐藏侧栏', function () { applySidebar(!sidebarHidden); }, { id: 'app.toggle-sidebar', icon: '«' }),
-        ctxItem('显示/隐藏右侧栏', function () { applyRightbar(!rightHidden); }, { id: 'app.toggle-rightbar', icon: '»' }),
+        ctxItem('定位文件面板', function () { revealPanel('files'); }, { id: 'app.reveal-files', icon: '▤' }),
+        ctxItem('定位编辑区', revealEditor, { id: 'app.reveal-editor', icon: '▣' }),
         ctxItem('切换源码/渲染', function () { setView(view === 'source' ? 'wysiwyg' : 'source'); }, { id: 'app.toggle-view', icon: '⇄', disabled: !current.path })
       ])),
       ctxGroup('应用', [
@@ -14543,17 +14306,6 @@
     ];
   }
 
-  var CTX_SIDE_LABELS = {
-    files: '文件', outline: '大纲', figures: '图表', annot: '标注',
-    terms: '术语', registers: '寄存器', annex: '附录', refs: '参考', kb: '图谱', info: '信息'
-  };
-  function ctxSidebarTail(name) {
-    var label = CTX_SIDE_LABELS[name] || '侧栏';
-    return ctxSecondary(ctxGroup('侧栏', [
-      ctxItem('打开「' + label + '」', function () { setLeftView(name); applySidebar(false); }, { id: 'sidebar.open-' + name, icon: '»', disabled: leftView === name && !sidebarHidden }),
-      ctxItem('收起侧栏', function () { applySidebar(true); }, { id: 'sidebar.collapse', icon: '«' })
-    ]));
-  }
   function isPathUnder(child, parent, isDir) {
     if (!child || !parent) return false;
     /* Windows paths are case-insensitive; tab paths may differ from the
@@ -14742,7 +14494,7 @@
     items.push(ctxItem('在 HDL View 里综合', function () {
       var r0 = SF.hdl.addFile(path);
       if (r0 && !r0.added && r0.reason && r0.reason !== '已经在工程里') { SF.toast('没加入：' + r0.reason); return; }
-      SF.dock?.openPanel?.('hdl');
+      revealPanel('hdl');
       SF.hdl.show('project');
       SF.hdl.synthNow(true, true);
     }, { id: 'hdl.project-synth', icon: '▶' }));
@@ -15366,27 +15118,12 @@
     if (cleanup.length) groups.push(ctxSecondary(ctxGroup('图谱清理', cleanup)));
     return groups;
   }
-  function ctxPanelCommonGroups(name) {
-    if (name === 'files') return ctxFileTreeGroups(document.createElement('div')).slice(-1);
-    if (name === 'outline') return ctxOutlineGroups(document.createElement('div')).slice(-1);
-    if (name === 'figures') return ctxFigureGroups(document.createElement('div')).slice(-1);
-    if (name === 'annot') return ctxAnnotationGroups(document.createElement('div')).slice(-1);
-    if (name === 'terms') return ctxTermGroups(document.createElement('div')).slice(-1);
-    if (name === 'registers') return ctxRegisterGroups(document.createElement('div')).slice(-1);
-    if (name === 'annex') return ctxAnnexGroups(document.createElement('div')).slice(-1);
-    if (name === 'refs') return ctxRefGroups(document.createElement('div')).slice(-1);
-    if (name === 'kb') return ctxKbGroups();
-    return ctxAppContextGroups();
-  }
-
-  /* ---------- 面板级右键菜单（v1.31.3）：每个面板给各自的常用操作 ----------
-     经典布局下面板在 #sidebar/#rightbar 里，停靠布局下被搬进 .dock-host-*；
-     这里直接按面板容器 id 识别，两种布局共用同一套菜单，避免停靠态全部落到通用应用菜单。 */
+  /* 面板级右键操作跟随面板节点，不依赖位置和浮动状态。 */
   var CTX_PANEL_IDS = [
     ['files-panel', 'files'], ['outline-panel', 'outline'], ['figures-panel', 'figures'],
     ['annot-panel', 'annot'], ['terms-panel', 'terms'], ['registers-panel', 'registers'],
     ['annex-panel', 'annex'], ['refs-panel', 'refs'], ['kb-panel', 'kb'],
-    ['terminal-panel', 'terminal'], ['terminal-view-panel', 'terminal'],
+    ['terminal-panel', 'terminal'],
     ['remote-panel', 'remote'], ['agent-panel', 'agent'], ['calc-modal', 'calc'],
     ['git-panel', 'git'], ['ziro-panel', 'ziro'], ['hdl-panel', 'hdl']
   ];
@@ -15418,7 +15155,7 @@
       }
       return ctxGroup('面板', items);
     }
-    return ctxSidebarTail(name);
+    return null;
   }
   function ctxTerminalContextGroups() {
     var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
@@ -15470,18 +15207,18 @@
     ])];
   }
   function ctxCalcContextGroups() {
-    return [ctxGroup('DigCalulator', [
+    return [ctxGroup('计算器', [
       ctxItem('复制结果', function () {
         if (SF.calc && SF.calc.copyResult) SF.calc.copyResult();
-        else SF.toast('DigCalulator未就绪');
+        else SF.toast('计算器未就绪');
       }, { id: 'calc.copy', icon: '⧉', hint: '复制当前结果（当前进制）' }),
       ctxItem('整数模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('int'); }, { id: 'calc.mode-int', icon: '⌗', rank: 2 }),
       ctxItem('浮点模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('float'); }, { id: 'calc.mode-float', icon: '≈', rank: 2 }),
       ctxItem('定点模式', function () { if (SF.calc && SF.calc.setMode) SF.calc.setMode('fixed'); }, { id: 'calc.mode-fixed', icon: '⊞', rank: 2 }),
-      ctxItem('重置窗口位置', function () {
-        if (SF.calc && SF.calc.resetPosition) SF.calc.resetPosition();
-      }, { id: 'calc.reset-position', icon: '⌖', rank: 3 }),
-      ctxItem('关闭DigCalulator', function () { if (SF.calc && SF.calc.close) SF.calc.close(); }, { id: 'calc.close', icon: '×', danger: true, rank: 3 })
+      ctxItem('浮动 / 收回计算器', function () {
+        SF.dock?.togglePanelFloat?.('calc');
+      }, { id: 'calc.float', icon: '⌖', rank: 3 }),
+      ctxItem('关闭计算器', function () { if (SF.calc && SF.calc.close) SF.calc.close(); }, { id: 'calc.close', icon: '×', danger: true, rank: 3 })
     ])];
   }
   function ctxGitContextGroups() {
@@ -15631,51 +15368,6 @@
     if (tail) groups.push(tail);
     return groups;
   }
-  function ctxSidebarContextGroups(target) {
-    function build(groups, name) {
-      if (groups.length === 1 && groups[0]) ctxPromote(groups[0]);
-      return groups.concat(ctxSidebarTail(name));
-    }
-    if (target.closest('#files-panel')) return ctxFileTreeGroups(target).concat(ctxSidebarTail('files'));
-    if (target.closest('#outline-panel')) return build(ctxOutlineGroups(target), 'outline');
-    if (target.closest('#figures-panel')) return build(ctxFigureGroups(target), 'figures');
-    if (target.closest('#annot-panel')) return build(ctxAnnotationGroups(target), 'annot');
-    if (target.closest('#terms-panel')) return build(ctxTermGroups(target), 'terms');
-    if (target.closest('#registers-panel')) return build(ctxRegisterGroups(target), 'registers');
-    if (target.closest('#annex-panel')) return build(ctxAnnexGroups(target), 'annex');
-    if (target.closest('#refs-panel')) return build(ctxRefGroups(target), 'refs');
-    if (target.closest('#kb-panel')) return build(ctxKbGroups(), 'kb');
-    var active = leftView || 'files';
-    var panelGroups = ctxPanelCommonGroups(active);
-    if (panelGroups.length === 1 && panelGroups[0]) ctxPromote(panelGroups[0]);
-    return [ctxSidebarTail(active)].concat(panelGroups);
-  }
-  function ctxActivityContextGroups(target) {
-    if (target.closest('#activity-controls')) return ctxRightbarContextGroups(target);
-    var activity = target.closest('.activity[data-view]');
-    if (!activity) return ctxAppContextGroups();
-    var name = activity.getAttribute('data-view');
-    var tail = ctxSidebarTail(name);
-    tail.items.forEach(function (item) { if (item) item.rank = 1; });
-    var panelGroups = ctxPanelCommonGroups(name);
-    panelGroups.forEach(function (group) { ctxSecondary(group); });
-    return [tail].concat(panelGroups);
-  }
-  function ctxRightbarContextGroups() {
-    return [
-      ctxSecondary(ctxGroup('工作区', [
-        ctxItem('打开文件夹…', chooseFolder, { id: 'rightbar.open-folder', icon: '▤' }),
-        ctxItem('新建文档…', newFile, { id: 'rightbar.new-doc', icon: '+' }),
-        ctxItem('导出 HTML…', exportHtml, { id: 'rightbar.export', icon: '⇩', disabled: !current.path })
-      ])),
-      ctxGroup('面板', [
-        ctxItem('设置…', openSettings, { id: 'rightbar.settings', icon: '⚙' }),
-        ctxItem('帮助与关于…', openHelp, { id: 'rightbar.help', icon: '?' }),
-        ctxItem('收起右侧栏', function () { applyRightbar(true); }, { id: 'rightbar.collapse', icon: '»' })
-      ])
-    ];
-  }
-
   function ctxDocRange() {
     var sel = window.getSelection();
     var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
@@ -16219,16 +15911,12 @@
     }
     if (target.closest('#tabs .tab')) return { zone: 'tab', groups: ctxTabContextGroups(target.closest('#tabs .tab')), ctx: ctx };
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
-    if (target.closest('#activitybar')) return { zone: 'activity', groups: ctxActivityContextGroups(target), ctx: ctx };
     /* 终端必须排在 ctxPanelName 之前：停靠/浮动态下终端都在面板里，否则命中通用面板菜单。 */
     if (target.closest('.terminal-instance') || target.closest('.terminal-tab')) {
       return { zone: 'terminal', groups: ctxTerminalGroups(target), ctx: ctx };
     }
-    /* 面板级菜单优先于侧栏/右栏的通用菜单：经典布局与停靠布局共用同一套面板操作。 */
     var panelName = ctxPanelName(target);
     if (panelName) return { zone: 'panel:' + panelName, groups: ctxPanelContextGroups(panelName, target), ctx: ctx };
-    if (target.closest('#sidebar')) return { zone: 'sidebar', groups: ctxSidebarContextGroups(target), ctx: ctx };
-    if (target.closest('#rightbar')) return { zone: 'rightbar', groups: ctxRightbarContextGroups(), ctx: ctx };
     if (target.closest('#viewer-pane')) return { zone: 'media', groups: ctxMediaContextGroups(), ctx: ctx };
     if (target.closest('#code-source')) return { zone: 'code', groups: ctxCodeContextGroups(), ctx: ctx };
     if (target.closest('#source')) {
@@ -16436,7 +16124,7 @@
     });
     document.getElementById('btn-export-html').addEventListener('click', exportHtml);
     var anchorBtn = document.getElementById('btn-link-anchor');
-    if (anchorBtn) anchorBtn.addEventListener('click', addAnchorFromSidebar);
+    if (anchorBtn) anchorBtn.addEventListener('click', addAnchorFromPanel);
     var linkNewBtn = document.getElementById('btn-link-new');
     if (linkNewBtn) linkNewBtn.addEventListener('click', function () { openLinkEditor({}); });
     var linkSave = document.getElementById('link-save');
@@ -16512,219 +16200,6 @@
       if (files.length) insertImages(files);
     });
 
-    $$('.activity[data-view]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var name = button.getAttribute('data-view');
-        if (leftView === name && !sidebarHidden) {
-          applySidebar(true);
-          return;
-        }
-        if (window.innerWidth <= 1000) document.body.classList.add('sb-open');
-        setLeftView(name);
-        applySidebar(false);
-      });
-    });
-    document.getElementById('classic-actions')?.addEventListener('click', function (event) {
-      var button = event.target.closest('button');
-      if (!button) return;
-      if (button.dataset.command) SF.cmdPalette.run(button.dataset.command);
-      else if (button.dataset.action === 'commands') SF.cmdPalette.open();
-      else if (button.dataset.action === 'settings') document.getElementById('btn-settings').click();
-    });
-    document.getElementById('activity-controls').addEventListener('click', function () {
-      if (window.innerWidth <= 1000) document.body.classList.add('rb-open');
-      applyRightbar(false);
-      setRightView('control');
-    });
-    document.getElementById('side-collapse').addEventListener('click', function () {
-      applySidebar(true);
-    });
-    document.getElementById('sb-toggle').addEventListener('click', function () {
-      if (window.innerWidth <= 1000) {
-        var opening = !document.body.classList.contains('sb-open');
-        document.body.classList.toggle('sb-open', opening);
-        if (opening) applySidebar(false);
-        return;
-      }
-      applySidebar(!sidebarHidden);
-    });
-    document.getElementById('rb-collapse').addEventListener('click', function () {
-      document.body.classList.remove('rb-open');
-      applyRightbar(true);
-    });
-    document.getElementById('rb-view-select').addEventListener('change', function (event) {
-      setRightView(event.target.value);
-    });
-
-    var handle = document.getElementById('sb-resize');
-    var sidebarEl = document.getElementById('sidebar');
-    var MIN = 220, MAX = 520, DEFAULT = 286;
-    var width = DEFAULT;
-    var savedWidth = parseInt(read('sf-desk-sbw'), 10);
-    if (savedWidth >= MIN && savedWidth <= MAX) width = savedWidth;
-    function setSidebarVar(name, value) {
-      document.documentElement.style.setProperty(name, value + 'px');
-    }
-    /* 拖拽时只移动一条参考线；松手才真正改侧栏宽度。
-       width/--sbw/--sboff 都是布局属性，拖动过程中保持不动，避免逐帧布局。 */
-    function setWidth(value) {
-      width = SF.clamp(value | 0, MIN, MAX);
-      if (sidebarEl) sidebarEl.style.width = '';
-      handle.style.left = '';
-      handle.style.transform = '';
-      setSidebarVar('--sbw', width);
-      setSidebarVar('--sboff', width);
-    }
-    setWidth(width);
-    var dragTarget = width;
-    handle.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 && event.pointerType === 'mouse') return;
-      event.preventDefault();
-      try { handle.setPointerCapture(event.pointerId); } catch (e) {}
-      var startX = event.clientX;
-      var startW = width;
-      dragTarget = startW;
-      var dragRaf = 0;
-      var pendingX = startX;
-      document.body.classList.add('sb-resizing');
-      handle.style.transform = 'translateX(0px)';
-      function applyDrag() {
-        dragRaf = 0;
-        dragTarget = SF.clamp(startW + pendingX - startX, MIN, MAX);
-        /* 只做合成层位移，不写任何布局属性。 */
-        handle.style.transform = 'translateX(' + (dragTarget - startW) + 'px)';
-      }
-      function move(ev) {
-        pendingX = ev.clientX;
-        if (dragRaf) return;
-        dragRaf = requestAnimationFrame(applyDrag);
-      }
-      function up(ev) {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        handle.removeEventListener('pointercancel', up);
-        if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
-        if (ev && ev.type === 'pointerup') pendingX = ev.clientX;
-        dragTarget = SF.clamp(startW + pendingX - startX, MIN, MAX);
-        setWidth(dragTarget);
-        /* 提交阶段仍保持 sb-resizing（transition:none），强制一次样式刷新后再解除，
-           避免松手后播放正文/标签栏的 .22s 让位动画。 */
-        void document.body.offsetWidth;
-        document.body.classList.remove('sb-resizing');
-        store('sf-desk-sbw', String(width));
-        requestAnimationFrame(function () {
-          syncJumpOffset();
-          if (view === 'wysiwyg') outline.updateActive();
-        });
-      }
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      handle.addEventListener('pointercancel', up);
-    });
-    handle.addEventListener('dblclick', function () {
-      /* 双击复位同样跳过让位动画，避免大文档再经历一次 0.22s 的逐帧重排。 */
-      document.body.classList.add('sb-resizing');
-      setWidth(DEFAULT);
-      void document.body.offsetWidth;
-      store('sf-desk-sbw', String(DEFAULT));
-      document.body.classList.remove('sb-resizing');
-      requestAnimationFrame(function () {
-        syncJumpOffset();
-        if (view === 'wysiwyg') outline.updateActive();
-      });
-    });
-
-    var rbHandle = document.getElementById('rb-resize');
-    var RB_MIN = 210, RB_MAX = 520, RB_DEFAULT = 232;
-    var rbWidth = RB_DEFAULT;
-    var savedRbWidth = parseInt(read('sf-desk-rbw'), 10);
-    if (savedRbWidth >= RB_MIN && savedRbWidth <= RB_MAX) rbWidth = savedRbWidth;
-    function setRightWidth(value) {
-      rbWidth = SF.clamp(value | 0, RB_MIN, RB_MAX);
-      if (rbHandle) {
-        rbHandle.style.transform = '';
-        rbHandle.style.right = '';
-      }
-      document.documentElement.style.setProperty('--rbw', rbWidth + 'px');
-    }
-    if (rightView === 'agent') agentRestoreWidth = rbWidth;
-    setRightWidth(rightView === 'agent' ? Math.max(rbWidth, 420) : rbWidth);
-    if (window.SF) {
-      SF.appActions = SF.appActions || {};
-      SF.appActions.setRightWidth = setRightWidth;
-      SF.appActions.getRightWidth = function () { return rbWidth; };
-    }
-    if (rbHandle) {
-      rbHandle.addEventListener('pointerdown', function (event) {
-        if (event.button !== 0 && event.pointerType === 'mouse') return;
-        event.preventDefault();
-        try { rbHandle.setPointerCapture(event.pointerId); } catch (e) {}
-        var startX = event.clientX;
-        var startW = rbWidth;
-        var pendingX = startX;
-        var dragRaf = 0;
-        var dragW = startW;
-        document.body.classList.add('rb-resizing');
-        function applyDrag() {
-          dragRaf = 0;
-          dragW = SF.clamp(startW + startX - pendingX, RB_MIN, RB_MAX);
-          rbHandle.style.transform = 'translateX(' + (startW - dragW) + 'px)';
-        }
-        function move(ev) {
-          pendingX = ev.clientX;
-          if (dragRaf) return;
-          dragRaf = requestAnimationFrame(applyDrag);
-        }
-        function up(ev) {
-          rbHandle.removeEventListener('pointermove', move);
-          rbHandle.removeEventListener('pointerup', up);
-          rbHandle.removeEventListener('pointercancel', up);
-          if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
-          if (ev && ev.type === 'pointerup') pendingX = ev.clientX;
-          dragW = SF.clamp(startW + startX - pendingX, RB_MIN, RB_MAX);
-          setRightWidth(dragW);
-          void document.body.offsetWidth;
-          document.body.classList.remove('rb-resizing');
-          store('sf-desk-rbw', String(rbWidth));
-          requestAnimationFrame(function () {
-            syncEditorScrollbar();
-            if (view === 'wysiwyg') outline.updateActive();
-          });
-        }
-        rbHandle.addEventListener('pointermove', move);
-        rbHandle.addEventListener('pointerup', up);
-        rbHandle.addEventListener('pointercancel', up);
-      });
-      rbHandle.addEventListener('dblclick', function () {
-        document.body.classList.add('rb-resizing');
-        setRightWidth(RB_DEFAULT);
-        void document.body.offsetWidth;
-        document.body.classList.remove('rb-resizing');
-        store('sf-desk-rbw', String(RB_DEFAULT));
-        requestAnimationFrame(function () {
-          syncEditorScrollbar();
-          if (view === 'wysiwyg') outline.updateActive();
-        });
-      });
-    }
-
-    /* 标题栏的「收起次级侧栏」图标已撤，改为菜单入口；这里只保留按钮存在时的绑定 */
-    var rbToggle = document.getElementById('rb-toggle');
-    if (rbToggle) rbToggle.addEventListener('click', function () {
-      if (window.innerWidth <= 1000) {
-        var opening = !document.body.classList.contains('rb-open');
-        document.body.classList.toggle('rb-open', opening);
-        if (opening) {
-          applyRightbar(false);
-        } else {
-          applyRightbar(true);
-        }
-        return;
-      }
-      applyRightbar(!rightHidden);
-    });
-    applyRightbar(rightHidden);
-    applySidebar(sidebarHidden);
 
     document.getElementById('img-zoom-in').addEventListener('click', function () {
       setImageZoom(imageZoom + 0.25);
@@ -16994,7 +16469,7 @@
       if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         /* 应用撤销只在“刚执行过应用命令”时接管；输入过文字后一律交原生撤销，
-           否则点一下侧栏/工具栏再按 Ctrl+Z 会回退到很早的快照，吞掉中间输入。 */
+           否则点一下面板/工具栏再按 Ctrl+Z 会回退到很早的快照，吞掉中间输入。 */
         var undoState = null;
         var sameAsTop = function (entry) {
           if (undoState === null) undoState = snapshotDocumentState();
@@ -17007,7 +16482,7 @@
           sameAsTop: sameAsTop
         });
         if (action === 'skip') {
-          /* 栈顶是侧栏 pointerdown 留下的空记录：弹出后把这次按键交还原生撤销 */
+          /* 栈顶是面板 pointerdown 留下的空记录：弹出后把这次按键交还原生撤销 */
           SF.undoPolicy.dropNoopEntries(appUndoStack, sameAsTop);
           appUndoArmed = false;
         } else if (action === 'app') {
@@ -17777,7 +17252,7 @@
     } else if (id === 'anchor') {
       var info = annotations && annotations.rangeInfo ? annotations.rangeInfo(targetRange) : null;
       if (info) createAnchorFromSelection(info);
-      else if (!hasSelection) addAnchorFromSidebar();
+      else if (!hasSelection) addAnchorFromPanel();
       else SF.toast('节点需要选择同一段落内的文字');
       return;
     } else if (id === 'codeblock') {
@@ -18092,12 +17567,10 @@
         return [];
       }
     },
-    /* 停靠布局退出后需要按 leftView/rightView 重新安置经典侧栏（ui/js/dock.js 退出还原调用） */
-    applyViews: function () { applyViews(); },
     /* PKG-3/3B：停靠工具条的分段视图按钮走这里（appActions 原本没有 setView 出口） */
     setView: function (mode) { return setView(mode); },
     getView: function () { return view; },
-    /* PKG-2/2.9：停靠启停换了滚动根，滚动监听必须重绑（dock.js enable/disable 调用） */
+    /* PKG-2/2.9：面板初次挂载后绑定滚动监听 */
     rebindDocScroll: function () { rebindDocScroll(); },
     /* 拖拽/resize 热路径降载：deferrer 工厂 + 收尾计数（tools/test-resize-perf.js 用注入的
        假 rAF/计时器验证「拖拽中不跑重活、结束恰好一次收尾、rAF 合并」）。 */
@@ -18106,13 +17579,10 @@
       isBusy: function () { return resizeBusy(); },
       stats: function () { return { catchUps: resizeCatchUps, pending: resizeDeferrer.pending() }; }
     },
-    setRightView: function (name) { setRightView(name); },
+    revealPanel: revealPanel,
     openRemoteDoc: openRemoteDoc,
     closeRemoteSession: closeRemoteSession,
     remoteOffline, restoreRemoteSession,
-    hideRightbar: function () { applyRightbar(true); },
-    /* 标题栏的「收起次级侧栏」图标已撤：菜单「布局 → 显示 / 隐藏次级侧栏」走这里 */
-    toggleRightbar: function () { applyRightbar(!rightHidden); },
     getWorkspaceRoot: function () { return workspace.getRoot(); },
     /* 文件树等模块要自己弹右键菜单、按路径打开文件 */
     openContextMenu: function (groups, x, y) { openContextMenu(groups, x, y); },

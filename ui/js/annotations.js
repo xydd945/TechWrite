@@ -458,7 +458,7 @@ window.SF.createAnnotations = function (options) {
 
   document.addEventListener('mouseup', function (event) {
     if (event.target && event.target.closest &&
-        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#cite-editor,#sidebar,#rightbar,#activitybar,#appbar,#slash-menu')) return;
+        event.target.closest('#annot-toolbar,#annot-editor,#term-editor,#link-editor,#cite-editor,.dock-host:not(.dock-host-editor),#tabbar,#slash-menu')) return;
     setTimeout(function () {
       var sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideToolbar(); return; }

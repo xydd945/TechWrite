@@ -1,8 +1,8 @@
 /* 输入上下文（v1.32.4）：全局键盘/快捷键必须先判断事件来自哪里。
  *
  * 背景：xterm 的输入是 document 上的普通 keydown（target 是 xterm 的隐藏 textarea），
- * 所有 document/window 级快捷键都会同时收到——例如DigCalulator面板在 document 捕获阶段监听
- * Escape，用户在终端里按 Esc（或 shell 发出的控制键）会把DigCalulator关掉；dock 的 Esc 还会
+ * 所有 document/window 级快捷键都会同时收到——例如计算器面板在 document 捕获阶段监听
+ * Escape，用户在终端里按 Esc（或 shell 发出的控制键）会把计算器关掉；dock 的 Esc 还会
  * 退出最大化组。这是“终端输入影响其他面板”的结构性原因。
  *
  * 契约：任何「全局」快捷键（改界面/面板/弹窗，而不是输入文本）在入口先调用
