@@ -1,0 +1,757 @@
+{
+  "prefix": "durable",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "after": {
+      "scenario": "soak",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 121,
+        "p50": 65,
+        "p95": 75,
+        "max": 157
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.3,
+          "p95": 69.3,
+          "max": 69.3
+        },
+        "soak.active.frame": {
+          "count": 10213,
+          "p50": 16.7,
+          "p95": 33.3,
+          "max": 107.6
+        },
+        "soak.panel": {
+          "count": 180,
+          "p50": 19.9,
+          "p95": 35,
+          "max": 39.8
+        },
+        "soak.pdf": {
+          "count": 240,
+          "p50": 159.5,
+          "p95": 184.3,
+          "max": 218.4
+        },
+        "soak.root": {
+          "count": 59,
+          "p50": 59.3,
+          "p95": 66.2,
+          "max": 66.5
+        },
+        "soak.scroll.frame": {
+          "count": 3180,
+          "p50": 16.6,
+          "p95": 20.6,
+          "max": 38.5
+        },
+        "soak.tab": {
+          "count": 480,
+          "p50": 53.4,
+          "p95": 87.5,
+          "max": 104
+        },
+        "soak.text": {
+          "count": 300,
+          "p50": 35.3,
+          "p95": 93.5,
+          "max": 149.6
+        },
+        "soak.usable": {
+          "count": 59,
+          "p50": 95.4,
+          "p95": 107.5,
+          "max": 108.2
+        },
+        "soak.zoom": {
+          "count": 120,
+          "p50": 49.1,
+          "p95": 62.3,
+          "max": 65.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3673,
+          "nodes": 11778,
+          "heapBytes": 14082592
+        },
+        {
+          "name": "active-1",
+          "elements": 10787,
+          "nodes": 60986,
+          "heapBytes": 23274448
+        },
+        {
+          "name": "active-11",
+          "elements": 10789,
+          "nodes": 52540,
+          "heapBytes": 22386012
+        },
+        {
+          "name": "active-21",
+          "elements": 10789,
+          "nodes": 53844,
+          "heapBytes": 18691696
+        },
+        {
+          "name": "active-31",
+          "elements": 10789,
+          "nodes": 50654,
+          "heapBytes": 21625088
+        },
+        {
+          "name": "active-41",
+          "elements": 10789,
+          "nodes": 50644,
+          "heapBytes": 20749732
+        },
+        {
+          "name": "active-51",
+          "elements": 10789,
+          "nodes": 52542,
+          "heapBytes": 19081024
+        },
+        {
+          "name": "active-60",
+          "elements": 10790,
+          "nodes": 50577,
+          "heapBytes": 19682896
+        },
+        {
+          "name": "before-close",
+          "elements": 10790,
+          "nodes": 40527,
+          "heapBytes": 17773796
+        },
+        {
+          "name": "closed",
+          "elements": 4219,
+          "nodes": 40586,
+          "heapBytes": 18781860
+        },
+        {
+          "name": "released",
+          "elements": 4219,
+          "nodes": 11796,
+          "heapBytes": 16044996
+        },
+        {
+          "name": "end",
+          "elements": 4219,
+          "nodes": 11796,
+          "heapBytes": 16620800
+        }
+      ],
+      "sharedReads": {
+        "10416688": 360,
+        "sheet": 480
+      },
+      "soak": {
+        "elapsed": 1800015,
+        "rounds": 60,
+        "remaining": {
+          "tabs": 0,
+          "viewers": 0,
+          "workers": 0
+        },
+        "retries": 0,
+        "all": {
+          "busy": {
+            "count": 60,
+            "p50": 3097,
+            "p95": 3173,
+            "max": 3264
+          },
+          "heap": {
+            "count": 60,
+            "p50": 20471300,
+            "p95": 23267340,
+            "max": 23837832
+          },
+          "idleHeap": {
+            "count": 60,
+            "p50": 17376384,
+            "p95": 17707760,
+            "max": 17936680
+          },
+          "nodes": {
+            "count": 60,
+            "p50": 50652,
+            "p95": 53847,
+            "max": 60986
+          },
+          "elements": {
+            "count": 60,
+            "p50": 10789,
+            "p95": 10790,
+            "max": 10790
+          },
+          "tabs": {
+            "count": 60,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 60,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 60,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        },
+        "first10": {
+          "busy": {
+            "count": 10,
+            "p50": 3083,
+            "p95": 3264,
+            "max": 3264
+          },
+          "heap": {
+            "count": 10,
+            "p50": 20978788,
+            "p95": 23267340,
+            "max": 23267340
+          },
+          "idleHeap": {
+            "count": 10,
+            "p50": 16719296,
+            "p95": 17936680,
+            "max": 17936680
+          },
+          "nodes": {
+            "count": 10,
+            "p50": 50655,
+            "p95": 60986,
+            "max": 60986
+          },
+          "elements": {
+            "count": 10,
+            "p50": 10789,
+            "p95": 10790,
+            "max": 10790
+          },
+          "tabs": {
+            "count": 10,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 10,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 10,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        },
+        "last10": {
+          "busy": {
+            "count": 10,
+            "p50": 3063,
+            "p95": 3135,
+            "max": 3135
+          },
+          "heap": {
+            "count": 10,
+            "p50": 19733260,
+            "p95": 23371852,
+            "max": 23371852
+          },
+          "idleHeap": {
+            "count": 10,
+            "p50": 17649740,
+            "p95": 17766972,
+            "max": 17766972
+          },
+          "nodes": {
+            "count": 10,
+            "p50": 50649,
+            "p95": 53839,
+            "max": 53839
+          },
+          "elements": {
+            "count": 10,
+            "p50": 10789,
+            "p95": 10790,
+            "max": 10790
+          },
+          "tabs": {
+            "count": 10,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 10,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 10,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        }
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 769,
+          "p50": 489238528,
+          "p95": 591339520,
+          "max": 628416512
+        },
+        "workingSetBytes": {
+          "count": 769,
+          "p50": 951746560,
+          "p95": 1147011072,
+          "max": 1240133632
+        },
+        "gpu3dMaxPct": {
+          "count": 769,
+          "p50": 0,
+          "p95": 5,
+          "max": 9
+        },
+        "elapsedMs": 1801094,
+        "cpuSeconds": 333.796875,
+        "processors": 8,
+        "avgCpuPct": 2.32,
+        "cpuPct": {
+          "count": 769,
+          "p50": 0.08,
+          "p95": 18.34,
+          "max": 29.24
+        },
+        "sampleCount": 769,
+        "first5min": {
+          "privateBytes": {
+            "count": 128,
+            "p50": 430682112,
+            "p95": 609583104,
+            "max": 612581376
+          },
+          "workingSetBytes": {
+            "count": 128,
+            "p50": 894132224,
+            "p95": 1127759872,
+            "max": 1176944640
+          },
+          "gpu3dMaxPct": {
+            "count": 128,
+            "p50": 0,
+            "p95": 5,
+            "max": 8
+          }
+        },
+        "last5min": {
+          "privateBytes": {
+            "count": 129,
+            "p50": 502616064,
+            "p95": 595230720,
+            "max": 628416512
+          },
+          "workingSetBytes": {
+            "count": 129,
+            "p50": 960585728,
+            "p95": 1140408320,
+            "max": 1233227776
+          },
+          "gpu3dMaxPct": {
+            "count": 129,
+            "p50": 0,
+            "p95": 4,
+            "max": 8
+          }
+        }
+      }
+    },
+    "before": {
+      "scenario": "soak",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1249,
+        "p50": 78,
+        "p95": 128,
+        "max": 274
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 153.5,
+          "p95": 153.5,
+          "max": 153.5
+        },
+        "soak.active.frame": {
+          "count": 10046,
+          "p50": 16.8,
+          "p95": 95.5,
+          "max": 300.1
+        },
+        "soak.panel": {
+          "count": 180,
+          "p50": 21.1,
+          "p95": 165.8,
+          "max": 258.2
+        },
+        "soak.pdf": {
+          "count": 240,
+          "p50": 381.4,
+          "p95": 1243.5,
+          "max": 1918.6
+        },
+        "soak.root": {
+          "count": 59,
+          "p50": 16.1,
+          "p95": 19,
+          "max": 19.6
+        },
+        "soak.scroll.frame": {
+          "count": 3180,
+          "p50": 16.7,
+          "p95": 86.8,
+          "max": 166.7
+        },
+        "soak.tab": {
+          "count": 480,
+          "p50": 71.5,
+          "p95": 217.7,
+          "max": 290.3
+        },
+        "soak.text": {
+          "count": 300,
+          "p50": 45.1,
+          "p95": 191,
+          "max": 503.4
+        },
+        "soak.usable": {
+          "count": 59,
+          "p50": 71,
+          "p95": 82.5,
+          "max": 174.9
+        },
+        "soak.zoom": {
+          "count": 120,
+          "p50": 56.7,
+          "p95": 179.8,
+          "max": 273
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10279,
+          "heapBytes": 13135728
+        },
+        {
+          "name": "active-1",
+          "elements": 10361,
+          "nodes": 65094,
+          "heapBytes": 490916432
+        },
+        {
+          "name": "active-11",
+          "elements": 10363,
+          "nodes": 199701,
+          "heapBytes": 180380724
+        },
+        {
+          "name": "active-21",
+          "elements": 10363,
+          "nodes": 332414,
+          "heapBytes": 253008620
+        },
+        {
+          "name": "active-31",
+          "elements": 10363,
+          "nodes": 458712,
+          "heapBytes": 227193792
+        },
+        {
+          "name": "active-41",
+          "elements": 10363,
+          "nodes": 635053,
+          "heapBytes": 400724268
+        },
+        {
+          "name": "active-51",
+          "elements": 10363,
+          "nodes": 713328,
+          "heapBytes": 242883504
+        },
+        {
+          "name": "active-60",
+          "elements": 10364,
+          "nodes": 827134,
+          "heapBytes": 234128660
+        },
+        {
+          "name": "before-close",
+          "elements": 10364,
+          "nodes": 827492,
+          "heapBytes": 247897336
+        },
+        {
+          "name": "closed",
+          "elements": 3790,
+          "nodes": 827606,
+          "heapBytes": 251075144
+        },
+        {
+          "name": "released",
+          "elements": 3790,
+          "nodes": 785725,
+          "heapBytes": 140197180
+        },
+        {
+          "name": "end",
+          "elements": 3790,
+          "nodes": 785729,
+          "heapBytes": 139983640
+        }
+      ],
+      "soak": {
+        "elapsed": 1800004,
+        "rounds": 60,
+        "remaining": {
+          "tabs": 0,
+          "viewers": 0
+        },
+        "retries": 0,
+        "all": {
+          "busy": {
+            "count": 60,
+            "p50": 4138,
+            "p95": 14343,
+            "max": 15456
+          },
+          "heap": {
+            "count": 60,
+            "p50": 275391900,
+            "p95": 490911068,
+            "max": 609594888
+          },
+          "idleHeap": {
+            "count": 60,
+            "p50": 252484264,
+            "p95": 395907960,
+            "max": 400622708
+          },
+          "nodes": {
+            "count": 60,
+            "p50": 458712,
+            "p95": 812472,
+            "max": 863309
+          },
+          "elements": {
+            "count": 60,
+            "p50": 10363,
+            "p95": 10364,
+            "max": 10364
+          },
+          "tabs": {
+            "count": 60,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 60,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 0
+          }
+        },
+        "first10": {
+          "busy": {
+            "count": 10,
+            "p50": 13402,
+            "p95": 15456,
+            "max": 15456
+          },
+          "heap": {
+            "count": 10,
+            "p50": 449649584,
+            "p95": 609594888,
+            "max": 609594888
+          },
+          "idleHeap": {
+            "count": 10,
+            "p50": 168318564,
+            "p95": 304295552,
+            "max": 304295552
+          },
+          "nodes": {
+            "count": 10,
+            "p50": 116195,
+            "p95": 192996,
+            "max": 192996
+          },
+          "elements": {
+            "count": 10,
+            "p50": 10363,
+            "p95": 10364,
+            "max": 10364
+          },
+          "tabs": {
+            "count": 10,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 10,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 0
+          }
+        },
+        "last10": {
+          "busy": {
+            "count": 10,
+            "p50": 4109,
+            "p95": 4233,
+            "max": 4233
+          },
+          "heap": {
+            "count": 10,
+            "p50": 246933340,
+            "p95": 392936208,
+            "max": 392936208
+          },
+          "idleHeap": {
+            "count": 10,
+            "p50": 256042388,
+            "p95": 396744668,
+            "max": 396744668
+          },
+          "nodes": {
+            "count": 10,
+            "p50": 776731,
+            "p95": 863309,
+            "max": 863309
+          },
+          "elements": {
+            "count": 10,
+            "p50": 10363,
+            "p95": 10364,
+            "max": 10364
+          },
+          "tabs": {
+            "count": 10,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 10,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 0
+          }
+        }
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 770,
+          "p50": 2819801088,
+          "p95": 4014485504,
+          "max": 4262821888
+        },
+        "workingSetBytes": {
+          "count": 770,
+          "p50": 6562492416,
+          "p95": 10586755072,
+          "max": 11109777408
+        },
+        "gpu3dMaxPct": {
+          "count": 770,
+          "p50": 2,
+          "p95": 5,
+          "max": 30
+        },
+        "elapsedMs": 1801599,
+        "cpuSeconds": 1312.140625,
+        "processors": 8,
+        "avgCpuPct": 9.1,
+        "cpuPct": {
+          "count": 770,
+          "p50": 5.39,
+          "p95": 30.77,
+          "max": 40.18
+        },
+        "sampleCount": 770,
+        "first5min": {
+          "privateBytes": {
+            "count": 128,
+            "p50": 1677082624,
+            "p95": 2015076352,
+            "max": 2106793984
+          },
+          "workingSetBytes": {
+            "count": 128,
+            "p50": 2572808192,
+            "p95": 3401707520,
+            "max": 3483201536
+          },
+          "gpu3dMaxPct": {
+            "count": 128,
+            "p50": 2,
+            "p95": 4,
+            "max": 11
+          }
+        },
+        "last5min": {
+          "privateBytes": {
+            "count": 129,
+            "p50": 3881254912,
+            "p95": 4223877120,
+            "max": 4262821888
+          },
+          "workingSetBytes": {
+            "count": 129,
+            "p50": 10269536256,
+            "p95": 10990194688,
+            "max": 11109777408
+          },
+          "gpu3dMaxPct": {
+            "count": 129,
+            "p50": 2,
+            "p95": 4,
+            "max": 11
+          }
+        }
+      }
+    }
+  }
+}
