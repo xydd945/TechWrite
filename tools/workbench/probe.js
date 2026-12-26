@@ -2886,10 +2886,11 @@
       }
       const last=$('#tabs .tab.active').getBoundingClientRect(),container=$('#tabs').getBoundingClientRect();
       check(last.left>=container.left-1 && last.right<=container.right+1,'active tab in viewport');
-      key('p');await paint();
+      check(!key('p'),'quick shortcut');await paint();
       check(!!$('#project-quick[open]'),'quick open');
       const search=$('.pq-find input');
       check($$('.pq-row').length<25,'virtual results');
+      if (cfg.scenario==='sessionhorde') await capture('switcher');
       search.value='ch-1019';search.dispatchEvent(new Event('input'));
       check($$('.pq-row').length===1,'filter last bank');
       search.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
@@ -2936,8 +2937,9 @@
     check(snapshot.layout.hidden.includes('refs'),'hidden panel recorded');
     if (cfg.scenario==='sessionfill') return;
     await b.closeTab(file('capture.sv'));
-    key('T',true);
-    await wait(()=>b.current.path.endsWith('capture.sv'),'reopen');
+    check(s.current().closed[0]?.file==='capture.sv','closed item');
+    check(!key('T',true),'reopen shortcut');
+    await wait(()=>b.current.path.endsWith('capture.sv'),'reopen',4000);
     await paint();
     check($('#code-source').selectionStart===52,'closed state restored');
     key('Tab');
@@ -3031,6 +3033,90 @@
     await checkpoint('tree-collapsed');
     SF.api.listDir=call;
   }
+  async function sessionRace() {
+    const b=SF.bench,s=SF.sessions,api=SF.api,store=SF.sessionStore;
+    const file=x=>cfg.root+'\\'+x;
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed||=[]).push(label);};
+    await s.settled();
+    await b.closeAllTabs();
+    await store.save({root:cfg.root,active:'Atlas.md',tabs:
+      ['Atlas.md','capture.sv','Excerpt.md','Offline.sv','Design.md'].map(file=>({file}))});
+    await s.restore(cfg.root);
+    await paint();
+    const base=b.current,slow=file('capture.sv'),missing=file('Offline.sv');
+    check(base.path===file('Atlas.md')&&b.tabs.length===5,'recovered all descriptors');
+    const read=api.readDoc,write=api.writeDoc;
+    let unblock;
+    try {
+      api.readDoc=async path=>{if(path===slow)await new Promise(resolve=>unblock=resolve);return read(path);};
+      const pending=b.openFile(slow);
+      await wait(()=>unblock,'slow resume');
+      await open('Excerpt.md');
+      unblock();await pending;
+      check(b.current.path===file('Excerpt.md') && b.findTab(slow).suspended,'late resume cannot override newer selection');
+      await open('Atlas.md');
+      unblock=null;
+      const pending2=b.openFile(slow);
+      await wait(()=>unblock,'slow resume 2');
+      await open('Atlas.md');
+      unblock();await pending2;
+      check(b.current.path===file('Atlas.md') && b.findTab(slow).suspended,'click active cancels pending resume');
+      api.readDoc=read;
+      await b.setView('split');await paint();
+      const area=$('#source'),old=area.value;
+      const text=old+'\n\nATLAS_SLOW_SAVE';
+      let finish;
+      api.writeDoc=async(...args)=>{await new Promise(resolve=>finish=resolve);return write(...args);};
+      area.value=text;
+      area.dispatchEvent(new InputEvent('input',{bubbles:true}));
+      const leaving=b.openFile(slow);
+      await wait(()=>finish,'save suspended');
+      await open('Atlas.md');
+      finish();
+      await leaving;
+      check(b.current.path===file('Atlas.md') && area.value===text,'new selection wins during save');
+      check(await read(b.current.path)===text,'pending edit saved before navigation');
+      api.writeDoc=write;
+      await b.openFile(missing);
+      check(b.current.path===file('Atlas.md') && b.findTab(missing).suspended,'missing placeholder retryable');
+      check(await api.readOptionalText(missing)===null,'missing file never created');
+      await api.createTextFile(missing,'module restored; endmodule\n');
+      await open('Offline.sv');
+      check(b.current.md.includes('module restored'),'retry reads new content');
+      // Force one throwaway cache entry over budget without displaying it or
+      // conflating this eviction check with a large-file rendering benchmark.
+      const synthetic=b.findTab(file('Design.md'));
+      synthetic.suspended=false;
+      synthetic.md=synthetic.savedMd='A'.repeat(25*1024*1024);
+      await open('capture.sv');
+      check(synthetic.suspended&&!synthetic.md,'evicted oversized inactive read-only cache');
+      check(!b.findTab(file('Atlas.md')).suspended,'retained edited tab');
+      await open('Atlas.md');await paint();
+      check(area.value===text,'source after resume');
+      await s.clear();
+      await s.flush();
+      check(!await store.read(cfg.root),'clear survives an exit flush');
+      await open('capture.sv');await s.flush();
+      check((await store.read(cfg.root)).recent.length===1,'explicit navigation restarts history');
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('digwriter-project-views');
+        request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+      });
+      const update=version=>new Promise((resolve,reject)=>{
+        const tx=db.transaction('sessions','readwrite');
+        tx.objectStore('sessions').put({version,root:cfg.root},store.key(cfg.root));
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+      await s.flush();
+      await update(1);
+      check((await store.read(cfg.root)).recovered,'fallback to prior complete record');
+      await update(2);
+      check(await store.read(cfg.root).then(()=>false,()=>true),'future format blocks fallback');
+      check(await store.save({root:cfg.root,tabs:[]}).then(()=>false,()=>true),'no downgrade on concurrent save');
+      db.close();
+      await s.clear();
+    } finally {api.readDoc=read;api.writeDoc=write;}
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
@@ -3104,6 +3190,7 @@
       case 'gitreload': return gitreload();
       case 'sessionfill': case 'sessions': return sessions();
       case 'treesize': return treesize();
+      case 'sessionrace': return sessionRace();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

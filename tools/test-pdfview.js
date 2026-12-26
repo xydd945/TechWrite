@@ -1291,6 +1291,17 @@ check('原理图元件书签：贴边 FitR 用位号文本中心放大居中并�
   h.inst.destroy();
 });
 
+check('PDF 几何未就绪时只处理最后一个跳转请求', async function () {
+  const h=harness();
+  h.inst.goToPage(2);
+  h.inst.goToPage(3);
+  assert.ok(await h.inst.ready);
+  await h.settle();
+  assert.strictEqual(h.inst.getPage(),3);
+  assert.strictEqual(h.inst.snapshot().page,2);
+  h.inst.destroy();
+});
+
 /* ---- 收尾 ---- */
 (async function run() {
   console.log('PDF 查看器（滚动缩放 / 页内链接）');

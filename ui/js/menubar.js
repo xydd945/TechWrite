@@ -12,6 +12,8 @@ window.SF = window.SF || {};
       label: '文件', accel: 'F',
       items: [
         { id: 'open-folder', label: '打开文件夹…', title: '选择工作区文件夹', run: function () { clickId('btn-open-folder'); } },
+        { id: 'quick-open', label: '快速打开…', title: 'Ctrl+P · 已打开的标签、最近文件和工作区', run: function () { SF.sessions?.quick(); } },
+        { id: 'reopen-tab', label: '恢复已关闭标签', title: 'Ctrl+Shift+T · 恢复最近关闭的本地文件', run: function () { SF.sessions?.reopen(); } },
         { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
         { sep: true },
         { id: 'export-html', label: '导出 HTML…', title: '导出为独立 HTML（同目录生成 .manifest.json）', run: function () { clickId('btn-export-html'); } }

@@ -1,7 +1,7 @@
 // Source editing stays local. No URL loader, language server, telemetry or network extension.
 import {EditorState, EditorSelection} from '@codemirror/state';
 import {EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, keymap} from '@codemirror/view';
-import {defaultKeymap, history, historyKeymap, undo, redo} from '@codemirror/commands';
+import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth} from '@codemirror/commands';
 import {HighlightStyle, syntaxHighlighting, StreamLanguage, bracketMatching} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
@@ -113,6 +113,12 @@ function mount(parent, input, select) {
     view.scrollDOM.scrollTop=line.top+Math.max(0,Math.min(1,ratio))*line.height;
   }
   return {
+    release(tab) {
+      const cached=states.get(tab);
+      if (owner===tab || (cached && (undoDepth(cached.state)||redoDepth(cached.state)))) return false;
+      states.delete(tab);
+      return true;
+    },
     bind, range, replace, reveal, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
     lineOf:pos=>view.state.doc.lineAt(clamp(pos)).number-1,
     topLine(){

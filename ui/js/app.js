@@ -634,7 +634,7 @@
     });
     if (isEditable() && view === 'wysiwyg') mdDirty = true;
     var tab = findTab(current.path);
-    if (tab) tab.dirty = true;
+    if (tab) {tab.dirty = true;tab.edited=true;}
     var active = tabsEl.querySelector('.tab.active');
     if (active) active.classList.add('dirty');
     setStatus('未保存…', true);
@@ -1758,6 +1758,7 @@
         onInfoHide: function () { SF.info.hideSoon(SF.info.delay(), 'link'); }
       });
     }
+    for (const input of [source,codeSource]) input.addEventListener('select',()=>SF.sessions?.schedule());
     bindNoteTips();
     bindCiteTips();
     bindCiteClick();
@@ -1765,6 +1766,7 @@
     syncJumpOffset();
     renderTabs();
     if (api.available) {
+      SF.sessions=sessionHost();
       SF.shellReady = new Promise(function (resolve) {
         bootDesktop(resolve).then(resolve, resolve);
       });
@@ -1862,14 +1864,13 @@
     try {
       var cwd = await api.workspaceRoot();
       var root = cwd;
-      var storedWorkspace = read('sf-desk-workspace');
+      var storedWorkspace = SF.sessions.enabled() && read('sf-desk-workspace');
       if (storedWorkspace && !looksLikeSystemDir(storedWorkspace)) {
         try { root = await api.setWorkspace(normalizeFolderPath(storedWorkspace)); }
         catch (e) { root = await api.setWorkspace(cwd); }
       } else {
         root = await api.setWorkspace(cwd);
       }
-      store('sf-desk-workspace', root);
       await Promise.all([workspace.setRoot(root), SF.profile && SF.profile.ready]);
       SF.hdl?.activateWorkspace?.(root);
       if (SF.collab) SF.collab.resetRoot();
@@ -1886,12 +1887,7 @@
 
       if (leftView === 'kb' || rightView === 'kb') openKnowledgeBase();
       shellReady();
-      var last = read('sf-desk-last');
-      var prefix = cleanPath(root).replace(/[\\/]+$/, '').toLowerCase() + '\\';
-      if (last && kindOf(last) !== 'html' &&
-          cleanPath(last).replace(/\//g, '\\').toLowerCase().indexOf(prefix.replace(/\//g, '\\')) === 0) {
-        try { await openFile(last); } catch (e) { /* ignore stale path */ }
-      }
+      await SF.sessions.restore(root,read('sf-desk-last'));
     } catch (err) {
       SF.toast('工作区初始化失败：' + (err && err.message ? err.message : err));
       setStatus('工作区不可用', true);
@@ -2067,6 +2063,7 @@
     }
     var viewAnchor = (!opts.force && docLoaded && (view === 'wysiwyg' || view === 'source')) ? captureViewAnchor() : null;
     view = mode;
+    SF.sessions?.schedule();
     store('sf-desk-view', view);
     applyViewChrome(mode);
     if ((mode === 'source' || mode === 'split') && source.prepare) {
@@ -2484,9 +2481,11 @@
       var pv = document.getElementById('preview-pane');
       tab.previewScroll = pv ? pv.scrollTop : 0;
     } else if (current.kind === 'code') {
+      tab.codeSelection=[codeSource.selectionStart,codeSource.selectionEnd];
       tab.codeScroll = codeSource.scrollTop;
       tab.codeScrollLeft = codeSource.scrollLeft;
     } else {
+      if (tab.kind==='pdf') tab.pdfState=tab.viewerLayer?.__viewer?.snapshot?.() || tab.pdfState;
       tab.viewerScroll = viewerBody.scrollTop;
     }
     return tab;
@@ -2540,6 +2539,7 @@
     requestAnimationFrame(function () {
       if (seq !== showTabSeq) return;
       if (current.kind === 'code') {
+        if (tab.codeSelection) codeSource.setSelectionRange(...tab.codeSelection);
         codeSource.scrollTop = tab.codeScroll || 0;
         codeSource.scrollLeft = tab.codeScrollLeft || 0;
         codeLines.scrollTop = codeSource.scrollTop;
@@ -2565,45 +2565,110 @@
     });
   }
   var tabStripFrame = 0;
+  var activityCounter=0;
+  var drawTabStrip=SF.tabStrip(tabsEl,{path:cleanPath,icon:tabIcon,activate:activateTab,close:closeTab});
   function renderTabs() {
-    tabsEl.innerHTML = '';
-    tabs.forEach(function (tab) {
-      var el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'tab' + (tab.path === current.path ? ' active' : '') + (tab.dirty ? ' dirty' : '') + (tab.temp ? ' temp' : '') + (tab.remote ? ' remote' : '');
-      el.setAttribute('data-path', tab.path);
-      el.setAttribute('role', 'tab');
-      el.setAttribute('aria-selected', tab.path === current.path ? 'true' : 'false');
-      /* 等宽 tab 会截断标题：tooltip 第一行给全名，第二行给完整路径 */
-      var fullName = tab.title || (tab.fileName || '') || SF.basename(tab.path);
-      el.title = tab.remote
-        ? ((tab.remote.mode === 'sftp' ? 'SFTP · ' : 'SSH · ') + tab.remote.label + '\n' + fullName)
-        : (tab.temp ? ('临时文件 · ' + fullName) : (fullName + '\n' + cleanPath(tab.path)));
-      el.innerHTML =
-        '<span class="tab-kind">' + tabIcon(tab.kind, tab) + '</span>' +
-        '<span class="tab-title">' + SF.escapeHtml(tab.title || SF.basename(tab.path)) + '</span>' +
-        (tab.temp ? '<span class="tab-temp-badge">临时</span>' : '') +
-        '<span class="tab-dot"></span>' +
-        '<span class="tab-close" role="button" title="关闭">×</span>';
-      el.addEventListener('click', function (event) {
-        if (event.target.closest('.tab-close')) return;
-        activateTab(tab.path);
-      });
-      el.addEventListener('auxclick', function (event) {
-        if (event.button === 1) { event.preventDefault(); closeTab(tab.path); }
-      });
-      var close = el.querySelector('.tab-close');
-      close.addEventListener('click', function (event) {
-        event.stopPropagation();
-        closeTab(tab.path);
-      });
-      tabsEl.appendChild(el);
-    });
-    if (!tabStripFrame) tabStripFrame = requestAnimationFrame(function () {
+    drawTabStrip(tabs,current.path);
+    if (!tabStripFrame) tabStripFrame=requestAnimationFrame(function () {
       tabStripFrame=0;
       syncTabStrip();
     });
+    SF.sessions?.schedule();
     updateChrome();
+  }
+
+  function sessionPlaceholder(root,entry) {
+    const path=SF.sessionStore.resolve(root,entry.file);
+    if (!path || kindOf(path)==='html') return null;
+    return Object.assign({},entry,{
+      path,kind:kindOf(path),title:SF.basename(path),file:null,
+      md:'',savedMd:'',dirty:false,suspended:true
+    });
+  }
+
+  async function mountSession(root,entries,selected) {
+    if (tabs.length || root!==workspace.getRoot()) return;
+    tabs=entries.map(item=>sessionPlaceholder(root,item)).filter(Boolean);
+    const preferred=SF.sessionStore.resolve(root,selected);
+    renderTabs();
+    const first=findTab(preferred) || tabs[0];
+    if (first) await activateTab(first.path);
+  }
+
+  function sessionHost() {
+    return SF.createSessions({
+      tabs:()=>tabs,current:()=>current.path,root:()=>workspace.getRoot(),
+      changing:()=>workspaceChanging,progress:()=>openProgressSeq,
+      capture:captureTabState,activate:activateTab,mount:mountSession,
+      async open(path,entry) {
+        if (workspaceChanging) return false;
+        if (!entry || findTab(path)) return openFile(path);
+        const tab=sessionPlaceholder(workspace.getRoot(),entry);
+        if (!tab || tab.path!==path) return false;
+        tabs.push(tab);
+        renderTabs();
+        return activateTab(path);
+      }
+    });
+  }
+
+  // The user can keep working while a suspended file is read. Never apply a
+  // late result over a newer command or leave an edit made during the read.
+  async function resumeTab(tab) {
+    const path=tab.path, scope=tabScopeSeq;
+    const seq=beginOpenProgress('正在打开 '+tab.title+'…');
+    const pending=()=>!workspaceChanging && scope===tabScopeSeq && seq===openProgressSeq &&
+      findTab(path)===tab && tab.path===path;
+    try {
+      const data={path,kind:tab.kind};
+      if (tab.kind==='md' || tab.kind==='code') {
+        data.md=data.savedMd=await api.readDoc(path);
+        if (!pending()) return false;
+        if (SF.localDrafts) await SF.localDrafts.recover(data);
+        if (tab.kind==='md') data.title=titleFromMarkdown(data.md,path);
+      } else {
+        await api.docSignature(path);
+      }
+      if (!pending()) return false;
+      if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
+      if (!pending()) return false;
+      captureCurrent();
+      saveAnnotations();
+      Object.assign(tab,data,{suspended:false});
+      return true;
+    } catch(err) {
+      if (pending()) {
+        // Keep a retryable placeholder when media are offline. Do not write an
+        // empty file or silently replace the last saved document.
+        SF.toast('暂时无法读取「'+tab.title+'」。'+String(err?.message||err));
+        if (!current.path) {resetSurfaceForSuspended();renderTabs();}
+      }
+      return false;
+    } finally {finishOpenProgress(seq);}
+  }
+  function resetSurfaceForSuspended() {
+    resetDocUI();
+    viewChrome();
+    setStatus('文件暂不可用 · 点击标签重试',false);
+  }
+
+  function trimTextTabs(active) {
+    active.activity=++activityCounter;
+    let budget=48*1024*1024;
+    const candidates=tabs.filter(t=>!t.suspended && !t.temp && !t.remote && !t.dirty &&
+      !t.recovered && !t.pendingSave && !t.edited && (t.kind==='md'||t.kind==='code') && t.md===t.savedMd);
+    let bytes=0;
+    for (const tab of candidates) bytes+=tab.md.length*2;
+    if (bytes<=budget) return;
+    candidates.sort((a,b)=>(b.activity||0)-(a.activity||0));
+    for (const tab of candidates) {
+      const size=tab.md.length*2;
+      if (tab===active || size<=budget) {budget-=size;continue;}
+      if (source.editor?.release?.(tab)===false) continue;
+      releaseTabDom(tab);
+      tab.md=tab.savedMd='';
+      tab.suspended=true;
+    }
   }
 
   /* ---------- tab 条交互：滚轮横滑 / 溢出下拉 / 活动项自动可见（VS Code 口径） ----------
@@ -2619,6 +2684,7 @@
   }
 
   function openTabMenu() {
+    if (tabs.length>48 && SF.sessions) return SF.sessions.quick();
     closeTabMenu();
     var button = tabMoreButton();
     if (!button) return;
@@ -2736,6 +2802,8 @@
   }
   var showTabSeq = 0;
   async function showTab(tab) {
+    if (workspaceChanging || !tab || tabs.indexOf(tab)<0) return false;
+    if (tab.suspended && !await resumeTab(tab)) return false;
     if (tab && tab.path !== current.path && !navHistoryRestoring) captureNavLocation();
     var previousPath = current.path;
     var tabSeq = ++showTabSeq;
@@ -2786,7 +2854,7 @@
     if (!current.temp && !current.remote) {
       workspace.reveal(current.path);
       workspace.setActive(current.path);
-      store('sf-desk-last', current.path);
+      SF.sessions?.opened(tab);
     }
     if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
     if (source.editor && (current.kind !== 'md' || view === 'wysiwyg')) source.editor.bind(null, '');
@@ -2921,6 +2989,7 @@
     /* 面板上下文：Markdown 标题 / PDF 书签，按当前文档类型切换，两套互不干扰。 */
     syncOutlineContext();
     tab.view = restoreView;
+    trimTextTabs(tab);
     viewChrome();
     renderTabs();
     updateSelectionCount();
@@ -2940,14 +3009,15 @@
     if (workspaceChanging) return false;
     if (openProgressEl) openProgressEl.classList.add('hidden');
     clearTimeout(openProgressTimer);
-    ++openProgressSeq;
+    const request=++openProgressSeq;
     if (path === current.path) return;
     var tab = findTab(path);
     if (!tab) return;
     if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
+    if (request!==openProgressSeq || findTab(path)!==tab) return false;
     captureCurrent();
     saveAnnotations();
-    await showTab(tab);
+    return showTab(tab);
   }
   async function openFile(path) {
     if (workspaceChanging) return false;
@@ -2965,8 +3035,11 @@
       return;
     }
     var existing = findTab(path);
-    if (existing) { await activateTab(path); return; }
-    if ((dirty || current.pendingSave) && !await flushBeforeLeave()) return false;
+    if (existing) return activateTab(path);
+    if (dirty || current.pendingSave) {
+      const request=++openProgressSeq;
+      if (!await flushBeforeLeave() || workspaceChanging || openProgressSeq!==request) return false;
+    }
     captureCurrent();
     if (current.path) saveAnnotations();
     var readScope = tabScopeSeq;
@@ -3144,6 +3217,8 @@
       if (tab !== findTab(current.path)) return false;
       index = tabs.indexOf(tab);
       captureCurrent();
+      captureTabState();
+      SF.sessions?.closing(tab);
       saveAnnotations();
       if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
@@ -3157,6 +3232,7 @@
         renderTabs();
       }
     } else {
+      SF.sessions?.closing(tab);
       if (SF.viewerPersist) SF.viewerPersist.drop(tab);
       tabs.splice(index, 1);
       renderTabs();
@@ -3197,7 +3273,11 @@
   }
   async function closeAllTabs() {
     if (workspaceChanging || !await prepareCloseAll() || !releaseEngineeringEditor()) return false;
+    captureTabState();
+    for (const tab of tabs) if (tab.path!==current.path) SF.sessions?.closing(tab);
+    SF.sessions?.closing(findTab(current.path));
     clearAllTabs();
+    await SF.sessions?.flush();
     return true;
   }
   function clearAllTabs() {
@@ -3505,7 +3585,7 @@
       if (surface) surface.inert=true;
       hold=()=>{if(surface) surface.inert=wasInert;workspaceChanging=false;};
       if (!await prepareCloseAll()) return false;
-      SF.sessions?.flush();
+      await SF.sessions?.flush();
       // Keep all live tabs until both the native root and its first listing
       // have succeeded. Nothing below the commit point writes to the old root.
       const root=await api.setWorkspace(picked);
@@ -3526,7 +3606,6 @@
       updateNavHistoryUI();
       SF.collab?.resetRoot();
       await workspace.setRoot(root,entries);
-      store('sf-desk-workspace',root);
       SF.hdl?.activateWorkspace?.(root);
       SF.profile?.publish().catch(function () {});
       SF.git?.onWorkspaceChanged();
@@ -4033,7 +4112,7 @@
       docPath.textContent = displayPath(importedPath);
       docPath.title = cleanPath(importedPath);
       setCurrentDocTitle();
-      store('sf-desk-last', importedPath);
+      SF.sessions?.opened(findTab(importedPath));
       if (!isCodeDoc()) refreshKbAfterSave(importedPath, tempMd);
       setStatus('已保存', false);
       renderTabs();
@@ -13045,7 +13124,7 @@
           event.preventDefault();
           return;
         }
-        SF.sessions?.flush();
+        await SF.sessions?.flush();
       } catch (err) {
         event.preventDefault();
         SF.toast('保存失败，窗口已保留');
@@ -14519,6 +14598,7 @@
     return c === p || c.indexOf(p + '\\') === 0 || c.indexOf(p + '/') === 0;
   }
   function retargetTabPaths(oldPath, newPath, isDir) {
+    SF.sessions?.changedPath(oldPath,newPath);
     var oldBase = SF.basename(oldPath);
     var newBase = SF.basename(newPath);
     tabs.forEach(function (tab) {
@@ -14539,7 +14619,7 @@
       setCurrentDocTitle();
       docPath.textContent = displayPath(current.path);
       docPath.title = cleanPath(current.path);
-      store('sf-desk-last', current.path);
+      SF.sessions?.opened(findTab(current.path));
       workspace.setActive(current.path);
       workspace.reveal(current.path);
     }
@@ -14548,6 +14628,7 @@
     if (renamedActive && renamedActive.kind === 'pdf' && SF.viewerPersist) renderViewer(renamedActive);
   }
   async function removeTabsUnder(path, isDir) {
+    SF.sessions?.changedPath(path,'');
     var focusIndex = tabIndex(current.path);
     var currentRemoved = isPathUnder(current.path, path, isDir);
     tabs = tabs.filter(function (tab) {

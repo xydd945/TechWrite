@@ -676,6 +676,7 @@ window.SF.dock = (function () {
       localStorage.removeItem(LAYOUT_KEY);
     } catch (err) { warn('备份旧布局失败', err); }
   }
+  var pendingWorkspaceLayout=null;
   function readSaved() {
     var raw = null;
     try { raw = localStorage.getItem(LAYOUT_KEY); } catch (err) { return null; }
@@ -762,6 +763,7 @@ window.SF.dock = (function () {
     try {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(rec));
       state.stats.saves += 1;
+      if (window.SF) SF.sessions?.layout(rec);
       state.dirty = false;
       return true;
     } catch (err) { warn('写布局失败', err); return false; }
@@ -2179,7 +2181,8 @@ window.SF.dock = (function () {
     bindApiEvents(state.api);
 
     var restored = false;
-    var rec = readSaved();
+    var rec = pendingWorkspaceLayout || readSaved();
+    pendingWorkspaceLayout=null;
     if (rec) restored = restoreFrom(rec);
     if (!restored || !apiPanels().length) {
       state.hidden = {};
@@ -2279,6 +2282,43 @@ window.SF.dock = (function () {
     if (state.maximized) {
       try { api.maximizeGroup(panelOf(state.maximized)); } catch (err) { state.maximized = null; }
     }
+    return true;
+  }
+
+  function restoreWorkspaceLayout(rec) {
+    if (!rec || rec.v!==SCHEMA || !rec.grid?.grid?.root || !Array.isArray(rec.hidden)) return false;
+    if (!state.active || !state.api) {
+      pendingWorkspaceLayout=rec;
+      return true;
+    }
+    const current=collectRecord();
+    if (current && current.maximized===rec.maximized && current.preset===rec.preset &&
+        JSON.stringify(current.grid)===JSON.stringify(rec.grid)) return true;
+    if (state.saveTimer) {clearTimeout(state.saveTimer);state.saveTimer=0;}
+    state.lastFloatClosed=null;
+    state.saveUrgent=false;
+    state.building=true;
+    let ok=false;
+    try {
+      ok=restoreFrom(rec);
+      if (ok) {
+        state.custom='';
+        state.presetGuard=Date.now()+600;
+        applyConstraints();
+        applyTheme();
+        state.lastEditorMinH=layoutMetrics().editorMinH;
+      }
+    } catch(err) {warn('工作区布局恢复失败',err);}
+    finally {state.building=false;}
+    if (!ok) {
+      if (!current || !restoreFrom(current)) rebuild('writing');
+      toast('无法恢复工作区布局，已保留可用面板');
+      return false;
+    }
+    finishAttach();
+    updateToolbar();
+    refreshMenus();
+    scheduleSave(0);
     return true;
   }
 
@@ -2614,6 +2654,8 @@ window.SF.dock = (function () {
     closeMenus: closeMenus,
     toggleGroupMax: toggleGroupMax,
     getLayoutSnapshot: getLayoutSnapshot,
+    captureWorkspaceLayout: collectRecord,
+    restoreWorkspaceLayout: restoreWorkspaceLayout,
     stats: stats,
     /* v1.32.3：面板菜单取数（唯一事实源）与显隐查询 */
     panelList: publicPanels,

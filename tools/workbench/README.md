@@ -207,3 +207,16 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 #### 关闭后的对象检查
 
 在独立进程中运行 `-Case retention -Retainers -Label retain-a`，再执行 `node tools/workbench/retainers.cjs retain-a`。这会将测试 WebView2 的堆快照写入忽略的 `.tmp-workbench/results/retain-a`，只用于生成的样例工程。输出按标签列出从根到残留对象的最短强引用路径。堆文件可能包含整个测试页面的文字、路径和运行环境，勿提交、分发或套用于实际项目。开启此开关会改变内存和时序，计时、常规 WeakRef 检查及半小时对照均不使用该开关。
+
+#### 多标签与启动恢复
+
+`sessionfill` 和 `sessionopen` 共用一个新测试目录，前者打开四份文档、定位到第 107 页、修改光标和面板布局并保存。后者用新进程读回相同目录，核对源文件选择范围、分栏模式和停靠面板。第二对在 1,200 个文件的项目上做同样的进程重启，检查恢复读取次数、活动位置、虚拟按钮和键盘快速打开。以下命令需已完成测试程序构建，重跑时换一组新名称。
+
+```powershell
+.\tools\workbench\run.ps1 -Case sessionfill  -Label projects-fill   -Profile projects-four
+.\tools\workbench\run.ps1 -Case sessionopen  -Label projects-launch -Profile projects-four
+.\tools\workbench\run.ps1 -Case sessionhorde -Label projects-horde  -Profile projects-many
+.\tools\workbench\run.ps1 -Case sessionmany  -Label projects-many   -Profile projects-many
+```
+
+`sessions` 在同一进程测试项目切换、最近关闭、主记录损坏、关闭记忆和重新启用。`sessionrace` 在夹具中控制读取、写入的完成顺序，模拟暂时离线、缓存压力和高版本写入。后者包含在内存中构造的 25 Mi 个字符标签，仅用于验证回收决策。计时用 `sessiontrial`，每次打开或切换都会等待两帧，插入、移除统计只覆盖标签栏的直接子元素。`tabs.mount` 在进程中直接恢复项目，`sessions.restored` 是新进程启动到测试探针确认当前项目恢复的时间。两者不能互换。

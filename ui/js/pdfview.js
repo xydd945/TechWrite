@@ -1037,11 +1037,14 @@ window.SF.pdf = (function () {
       }).catch(function () { /* 保持兜底框 */ });
     }
 
+    var requestedPage = null;
     function goToPage(number) {
       cancelJumpFocus();
-      if (!state.pageStates.length) return;
       var n = parseInt(number, 10);
-      if (!isFinite(n)) return;
+      if (!isFinite(n) || state.destroyed) return;
+      // Bookmarks and outline hits may arrive after the PDF handle but before
+      // page geometry. Honor the last requested page once layout is possible.
+      if (!state.pageStates.length) { requestedPage=n;return; }
       n = clamp(n - 1, 0, state.pageStates.length - 1);
       var targetTop = Math.max(0, pageTop(n) - 8);
       if (n !== pageAtScroll() || Math.abs(logicalScrollTop() - targetTop) >= 1) pushHistory('nav');
@@ -3110,7 +3113,8 @@ window.SF.pdf = (function () {
         scroller.addEventListener('wheel', onWheel, { passive: false });
         scroller.addEventListener('pointerdown', dismissJumpFocus, { passive: true });
         scroller.addEventListener('touchstart', dismissJumpFocus, { passive: true });
-        renderNearby();
+        if (requestedPage!==null) { goToPage(requestedPage); requestedPage=null; }
+        else renderNearby();
         if (deferredSizes) allSizes().then(function (sizes) {
           if (!sizes || state.destroyed || state.doc!==doc) return;
           var index=pageAtScroll(), ratio=pageRatio(index),changed=false;
