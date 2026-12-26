@@ -45,6 +45,10 @@ async function execute(op, record, data) {
 self.onmessage = async function(event) {
   const {id,key,op,data} = event.data;
   let record = documents.get(key);
+  if (op==='abort') {
+    if (record && !record.doc) record.task.destroy();
+    return;
+  }
   try {
     let value;
     if (op === 'open') {

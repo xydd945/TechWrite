@@ -2075,6 +2075,7 @@ window.SF.hdl = (function () {
     var Ctor = window.Worker;
     if (!Ctor) throw new Error('当前环境没有 Worker，无法综合');
     worker = new Ctor('js/hdl-synth.worker.js', { type: 'module' });
+    SF.inputBridge?.attach(worker);
     worker.addEventListener('message', onWorkerMessage);
     worker.addEventListener('error', function (ev) {
       worker=null;

@@ -12,7 +12,7 @@ const out = (file,data) => {
 };
 const pad = n => String(n).padStart(3,'0');
 
-function schematic(count, perPage) {
+function schematic(count, perPage, truthSet=true) {
   const objects = [null, '<< /Type /Catalog /Pages 2 0 R >>', null,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids = [], truth = [];
@@ -30,7 +30,7 @@ function schematic(count, perPage) {
         '0.1 0.2 0.53 RG 1 1 1 rg '+(x+12)+' '+(y-4)+' 24 8 re B',
         'BT /F 7 Tf 0.04 0.15 0.51 rg '+(x+9)+' '+(y+6)+' Td ('+ref+') Tj ET',
         'BT /F 6 Tf 0.06 0.33 0.16 rg '+x+' '+(y-11)+' Td ('+net+') Tj ET');
-      truth.push([p+1,ref,net,x+9,y+6]);
+      if (truthSet) truth.push([p+1,ref,net,x+9,y+6]);
     }
     cmds.push('BT /F 9 Tf 0.33 g '+(w-215)+' 31 Td (Atlas Lab    PAGE '+(p+1)+' OF '+count+') Tj ET');
     const s = cmds.join('\n')+'\n';
@@ -47,8 +47,15 @@ function schematic(count, perPage) {
     doc += i+' 0 obj\n'+objects[i]+'\nendobj\n';
   }
   doc += offset+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+doc.length+'\n%%EOF\n';
-  fs.writeFileSync(path.join(work,'truth-'+count+'.json'),JSON.stringify(truth));
+  if (truthSet) fs.writeFileSync(path.join(work,'truth-'+count+'.json'),JSON.stringify(truth));
   return doc;
+}
+if(process.argv.includes('--wide-sheet')){
+  fs.mkdirSync(work,{recursive:true});
+  const target=path.join(work,'Backplane.pdf');
+  fs.writeFileSync(target,schematic(1056,600,false));
+  console.log('Backplane.pdf',fs.statSync(target).size);
+  process.exit(0);
 }
 const overview = [
   '# Atlas · 高速采集系统', '',

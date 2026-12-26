@@ -736,6 +736,38 @@ check('缩放双缓冲：新位图就绪前旧位图一直显示，完成后原�
   h.inst.destroy();
 });
 
+check('短页导航保持明确选择，滚动后恢复按位置识别页码', async function () {
+  const h=harness({numPages:4,pageSizes:{
+    3:{width:300,height:100},4:{width:300,height:80}
+  }});
+  try {
+    await h.settle();
+    async function scroll() {
+      h.scroller.dispatchEvent(new h.win.Event('scroll'));
+      await new Promise(resolve=>h.win.requestAnimationFrame(resolve));
+      return h.inst.getPage();
+    }
+    h.inst.goToPage(4);
+    assert.strictEqual(await scroll(),4);
+    assert.strictEqual(h.inst.snapshot().page,3);
+    const end=h.scroller.scrollTop;
+    h.inst.goToPage(3);
+    assert.strictEqual(h.scroller.scrollTop,end);
+    assert.strictEqual(await scroll(),3);
+    assert.ok(h.inst.goBack());
+    assert.strictEqual(await scroll(),4);
+    h.scroller.scrollTop=0;
+    assert.strictEqual(await scroll(),1);
+    h.scroller.scrollTop=end;
+    assert.strictEqual(await scroll(),4);
+    h.inst.goToPage(3);
+    assert.strictEqual(await scroll(),3);
+  } finally {
+    h.inst.destroy();
+    h.win.close();
+  }
+});
+
 check('远距离跳转与位图缓存上限：几何缓存定位、目标页优先渲染、窗口外位图释放', async function () {
   const h = harness({ numPages: 40 });
   await h.settle();

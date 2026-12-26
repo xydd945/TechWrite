@@ -11,6 +11,7 @@ SF.pdfWorkers = (function () {
   }
   function createLane() {
     const worker = new Worker(new URL('js/pdf-worker.js',document.baseURI),{name:'DigWriter PDF'});
+    SF.inputBridge?.attach(worker);
     const lane = {worker, clients:new Set(), queue:[], active:null, closed:false};
     lanes.add(lane);
     function fail(error) {
@@ -42,7 +43,7 @@ SF.pdfWorkers = (function () {
     }
     function request(key,op,data,rank=1,transfer=[]) {
       const id=++serial;
-      const job={id,key,rank,transfer,message:{id,key,op,data}};
+      const job={id,key,op,rank,transfer,message:{id,key,op,data}};
       const promise=new Promise((resolve,reject)=>{
         job.resolve=resolve;job.reject=reject;
         if (lane.closed) return reject(lane.error);
@@ -61,7 +62,12 @@ SF.pdfWorkers = (function () {
       if (!lane.clients.size) { fail(cancelled()); return; }
       for (const job of lane.queue) if (job.key===key) job.reject(cancelled());
       lane.queue=lane.queue.filter(job=>job.key!==key);
-      if (lane.active && lane.active.key===key) lane.active.reject(cancelled());
+      if (lane.active && lane.active.key===key) {
+        lane.active.reject(cancelled());
+        // 'close' runs after the active job. An asynchronous read in a shared
+        // worker can be interrupted now without invalidating a live page.
+        if (lane.active.op==='open') worker.postMessage({op:'abort',key});
+      }
       request(key,'close',null,0).promise.catch(()=>{});
     }
     worker.onmessage=({data})=>{
@@ -100,7 +106,7 @@ SF.pdfWorkers = (function () {
       alive=false;
       lane.release(key);
     }
-    const input=opts.data==null ? {url:opts.url} :
+    const input=opts.data==null ? {url:opts.url,filePath:opts.filePath} :
       {data:opts.transfer ? opts.data : new Uint8Array(opts.data).slice()};
     const transfer=input.data ? [input.data.buffer || input.data] : [];
     const promise=request('open',input,0,transfer).promise.then(meta=>{

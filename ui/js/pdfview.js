@@ -599,14 +599,17 @@ window.SF.pdf = (function () {
       return clamp(raw / state.virtualMaxScroll, 0, 1) * logicalMax;
     }
 
-    function setScrollTopLogical(y) {
+    // Several short sheets can share the last legal scroll position. Remember
+    // an explicit target until the user moves away from that position.
+    var pageAnchor = null;
+    function setScrollTopLogical(y, index) {
       var logicalMax = maxScrollTop();
       var target = clamp(Number(y) || 0, 0, logicalMax);
-      if (!state.virtualMaxScroll) {
-        scroller.scrollTop = target;
-      } else {
-        scroller.scrollTop = logicalMax > 0 ? clamp(target / logicalMax, 0, 1) * state.virtualMaxScroll : 0;
-      }
+      var raw = state.virtualMaxScroll
+        ? (logicalMax > 0 ? target / logicalMax * state.virtualMaxScroll : 0)
+        : target;
+      pageAnchor = Number.isInteger(index) ? { index:index, top:raw } : null;
+      scroller.scrollTop = raw;
     }
 
     /* 页壳挂载/定位：原生布局坐标 top = scrollTop + (逻辑页顶 - 逻辑滚动位置)。
@@ -672,7 +675,16 @@ window.SF.pdf = (function () {
     function pageAtScroll() {
       var list = state.pageStates;
       if (!list.length) return 0;
-      var probe = logicalScrollTop() + Math.min(120, scroller.clientHeight * 0.3);
+      var top = logicalScrollTop();
+      var height = scroller.clientHeight;
+      if (pageAnchor) {
+        var target = pageAnchor.index;
+        if (list[target] && Math.abs(scroller.scrollTop - pageAnchor.top) <= 1 &&
+            pageTop(target) < top + height && pageTop(target) + pageHeight(target) > top) return target;
+        pageAnchor = null;
+      }
+      if (top > 0 && top >= maxScrollTop() - 1) return list.length - 1;
+      var probe = top + Math.min(120, height * 0.3);
       var lo = 0;
       var hi = list.length - 1;
       var ans = 0;
@@ -692,7 +704,7 @@ window.SF.pdf = (function () {
 
     function restoreScroll(index, ratio) {
       if (!state.pageStates[index]) return;
-      setScrollTopLogical(Math.max(0, pageTop(index) + ratio * pageHeight(index) - 12));
+      setScrollTopLogical(Math.max(0, pageTop(index) + ratio * pageHeight(index) - 12), index);
       repositionMounted();
     }
 
@@ -750,7 +762,7 @@ window.SF.pdf = (function () {
       state.fitMode = !!snap.fitMode;
       var maxTop = maxScrollTop();
       var maxLeft = maxScrollLeft();
-      setScrollTopLogical(clamp(snap.top, 0, maxTop));
+      setScrollTopLogical(clamp(snap.top, 0, maxTop), index);
       scroller.scrollLeft = clamp(snap.left, 0, maxLeft);
       repositionMounted();
       state.currentPage = index;
@@ -1048,7 +1060,7 @@ window.SF.pdf = (function () {
       n = clamp(n - 1, 0, state.pageStates.length - 1);
       var targetTop = Math.max(0, pageTop(n) - 8);
       if (n !== pageAtScroll() || Math.abs(logicalScrollTop() - targetTop) >= 1) pushHistory('nav');
-      setScrollTopLogical(targetTop);
+      setScrollTopLogical(targetTop, n);
       state.currentPage = n;
       pageInput.value = String(n + 1);
       renderPage(n, true);
@@ -1299,7 +1311,7 @@ window.SF.pdf = (function () {
                 Math.abs(logicalScrollTop() - targetTop) >= 1 ||
                 (targetLeft != null && Math.abs(scroller.scrollLeft - targetLeft) >= 1);
               if (!scaleChanged && moved) pushHistory('nav');
-              setScrollTopLogical(targetTop);
+              setScrollTopLogical(targetTop, pageIndex);
               if (targetLeft != null) scroller.scrollLeft = targetLeft;
               repositionMounted();
               state.currentPage = pageIndex;
@@ -2691,7 +2703,7 @@ window.SF.pdf = (function () {
         var offset = matchOffsetTop(st, match);
         var target = pageTop(match.page) + offset * state.scale - Math.min(120, scroller.clientHeight * 0.35);
         pushHistory('search');
-        setScrollTopLogical(target);
+        setScrollTopLogical(target, match.page);
         /* 放大后页宽可能超出视口：把命中横向也带进视野（窄页时回到左边）。 */
         if (pageWidth(match.page) * state.scale > scroller.clientWidth + 1) {
           var targetLeft = pageLeft(match.page) + matchOffsetLeft(st, match) * state.scale - Math.min(120, scroller.clientWidth * 0.35);
@@ -3104,7 +3116,7 @@ window.SF.pdf = (function () {
         layoutPages();
         if (saved) {
           if (saved.fitMode) restoreScroll(state.currentPage,saved.ratio || 0);
-          else setScrollTopLogical(clamp(saved.top || 0,0,maxScrollTop()));
+          else setScrollTopLogical(clamp(saved.top || 0,0,maxScrollTop()),state.currentPage);
           scroller.scrollLeft=clamp(saved.left || 0,0,maxScrollLeft());
         }
         updateZoomLabel();
@@ -3157,7 +3169,7 @@ window.SF.pdf = (function () {
         return;
       }
       setStatus('正在加载 PDF…');
-      state.loading = window.SF.pdfMuPdf.open({ url: opts.url });
+      state.loading = window.SF.pdfMuPdf.open({ url: opts.url, filePath:opts.filePath });
       state.loading.promise
         .then(function (doc) {
           if (state.destroyed || !doc) return;
@@ -3166,6 +3178,7 @@ window.SF.pdf = (function () {
         })
         .catch(function (err) {
           if (state.destroyed || isAbortError(err)) return;
+          if (err && err.name==='PdfInputError') { showFail(err); return; }
           retryWithBytes(err);
         });
     }

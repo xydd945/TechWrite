@@ -75,7 +75,7 @@ async function corrections(file,doc) {
 }
 async function pdf(file,consume,ctx) {
   if(!SF.pdfMuPdf) importScripts('pdfmupdf.js');
-  const task=SF.pdfMuPdf.openLocal({url:file.url});
+  const task=SF.pdfMuPdf.openLocal({url:file.url,filePath:file.path});
   let cache;
   ctx.loading=task;
   try {

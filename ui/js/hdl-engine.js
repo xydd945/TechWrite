@@ -27,6 +27,7 @@
   function start(task) {
     if (!worker) {
       const instance=new Worker('js/hdl-synth.worker.js',{type:'module'});
+      SF.inputBridge?.attach(instance);
       worker=instance;
       instance.onmessage=ev=>{
         if (instance===worker && active && ev.data.id===active.data.id) finish(active,null,ev.data);

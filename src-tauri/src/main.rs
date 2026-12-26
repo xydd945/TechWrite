@@ -16,6 +16,7 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod agent;
+mod engine_assets;
 mod document_io;
 mod git;
 mod local_term;
@@ -2636,6 +2637,7 @@ fn main() {
             workspace: Mutex::new(cwd),
         })
         .invoke_handler(tauri::generate_handler![
+            engine_assets::read_input,
             workspace_root,
             workspace_index::workspace_snapshot,
             document_io::read_graph_file,

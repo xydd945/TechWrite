@@ -2062,6 +2062,33 @@
     SF.api.readTextFile=original;
     await checkpoint('HDL structure');
   }
+  async function hdlTransport(useSlices) {
+    // Both references import the same bundled modules. Only omit the
+    // preload of the two-file fetch adapter in the whole-file control.
+    const url=new URL('js/hdl-synth.worker.js',document.baseURI);
+    const original=await (await fetch(url)).text();
+    if(!original.includes("import './engine-assets.js'")) throw Error('unexpected engine worker');
+    const body=(useSlices?original:original.replace("import './engine-assets.js';",''))
+      .replace(/^(import\s+.*?')([.][^']+)('.*)$/gm,(_,a,path,b)=>a+new URL(path,url).href+b);
+    const entry=URL.createObjectURL(new Blob([body],{type:'text/javascript'}));
+    const Base=window.Worker;
+    window.Worker=class extends Base {
+      constructor(path,options) {
+        if (new URL(path,document.baseURI).href===url.href) {
+          out.engineStarts=(out.engineStarts||0)+1;
+          path=entry;
+        }
+        super(path,options);
+      }
+    };
+    try {
+      await hdlui();
+      if(!out.engineStarts) throw Error('no engine instance');
+    } finally {
+      window.Worker=Base;
+      URL.revokeObjectURL(entry);
+    }
+  }
   async function hdlui(){
     const model=SF.hdl,design=SF.hdlDesign,lang=SF.slang,info=out.hdl={checks:0};
     const ok=(v,label)=>{if (!v) throw Error(label);info.checks++;};
@@ -3914,10 +3941,13 @@
   }
   async function bundledIO(){
     const details=out.assets={};
+    const request=cfg.scenario==='engineio' ?
+      (await import(new URL('js/engine-assets.js',document.baseURI).href)).engineFetch : window.fetch.bind(window);
     for(const [kind,file] of [['entry','bundle.js'],['stdlib','yosys-resources.0.tar'],['engine','yosys.core.wasm']]){
       await paint();
       const start=now();
       const row=details[kind]={};
+      let buffer;
       const delta=()=>Math.round(now()-start);
       let busy=true;
       await frames(kind,async()=>{
@@ -3936,18 +3966,204 @@
           await sleep(60);
           row.request=delta();
           const url=new URL('vendor/hdl/yosys/'+file,document.baseURI);
-          if(cfg.scenario==='engineio') url.hostname='dwengine.localhost';
-          const res=await fetch(url,{cache:'no-store'});
+          const res=await request(url,{cache:'no-store'});
           row.headers=delta();
-          row.bytes=(await res.arrayBuffer()).byteLength;
+          buffer=await res.arrayBuffer();
+          row.bytes=buffer.byteLength;
           row.finish=delta();
           if(!res.ok || row.bytes<100000) throw Error('asset '+res.status+' '+row.bytes);
           await sleep(100);
         } finally { busy=false; await Promise.all(traces); }
       });
+      row.sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)))
+        .map(n=>n.toString(16).padStart(2,'0')).join('');
     }
   }
+  async function pdfRuntime(){
+    const ready=()=>$('.viewer-pdf-layer:not(.hidden) .pdfv-canvas')?.width>20;
+    const initial=SF.bench.current.path;
+    const spans=out.assets={};
+    const worker=SF.pdfWorkers.open;
+    const start=now(), ops=out.pdfRequests=[];
+    let seq=0;
+    const Real=window.Worker;
+    window.Worker=class extends Real{
+      constructor(url,opts) {
+        super(url,opts);
+        this.pid=++seq;
+        this.pending=new Map();
+        this.addEventListener('message',e=>{
+          let row=this.pending.get(e.data.id);
+          if(row)row.push(Math.round(now()-start));
+        });
+      }
+      postMessage(data,...rest) {
+        if(data?.op && ops.length<200){
+          const row=[this.pid,data.op,data.data?.index??data.data?.first??null,Math.round(now()-start)];
+          ops.push(row);this.pending.set(data.id,row);
+        }
+        return super.postMessage(data,...rest);
+      }
+    };
+    SF.pdfWorkers.open=function(...args){
+      const task=worker(...args);
+      task.promise.then(doc=>(out.sheetSources=out.sheetSources||[]).push([doc.worker,doc.cacheTag,doc.byteLength]),
+        e=>(out.sheetSources=out.sheetSources||[]).push(String(e)));
+      return task;
+    };
+    for (const file of ['Routing.pdf','IO.pdf','Power.pdf']) {
+      const start=now();
+      let running=true;
+      const samples=spans[file]=[];
+      const signature=(async()=>{
+        while(running) {
+          const time=now();
+          await SF.api.docSignature(initial);
+          const ms=now()-time;
+          record('sheet.bridge',ms);
+          if (ms>20) samples.push({t:Math.round(time-start),ms:Math.round(ms)});
+          await sleep(9);
+        }
+      })();
+      try {
+        await frames('sheet',async()=>{
+          await time('sheet.first',async()=>{
+            await open(file);ops.push([file,Math.round(now()-start)]);await wait(ready,file);await paint();ops.push([file,Math.round(now()-start)]);
+          });
+          await sleep(180);
+        });
+      } finally {running=false;await signature;}
+    }
+    await SF.bench.closeAllTabs();await sleep(220);
+  }
+  async function pdfWide() {
+    const b=SF.bench,file='Backplane.pdf';
+    const invoke=SF.api.invoke;
+    const check=(ok,name)=>{if(!ok) throw Error(name);(out.passed ||= []).push(name);};
+    const ready=page=>b.viewer?.el.querySelector('[data-page="'+page+'"] .pdfv-canvas')?.width>20;
+    const initial=b.current.path;
+    let active=true,phase='wide';
+    const ping=(async()=>{
+      while(active){
+        const t=now();
+        await SF.api.docSignature(initial);
+        record(phase+'.bridge',now()-t);
+        await sleep(10);
+      }
+    })();
+    try {
+      await frames('wide',async()=>{
+        await time('wide.first',async()=>{await open(file);await wait(()=>ready(1),'backplane first',90000);await paint();});
+        check(b.viewer.stats().worker && b.viewer.getDocument().numPages===1056,'1056 mixed pages in worker');
+        await checkpoint('wide-first');
+        phase='wide.jump';
+        for(const page of [1056,3,984,510,930,17,501,1056]){
+          await time('wide.jump',async()=>{
+            b.viewer.goToPage(page);
+            await wait(()=>ready(page),'sheet '+page,15000);
+            await paint();
+          });
+          await sleep(90);
+          check(b.viewer.getPage()===page && b.viewer.stats().mounted<=6,'target '+page);
+        }
+        await checkpoint('wide-jumps');
+        phase='wide.close';
+        await time('wide.close',async()=>{await b.closeTab(cfg.root+'\\'+file);await paint();});
+        check(!SF.pdfWorkers.stats().workers,'last lane released');
+      });
+    } finally {
+      SF.api.invoke=invoke;
+      active=false;
+      await ping;
+    }
+    await measure('collect');await checkpoint('wide-gc');
+  }
+  async function pdfInput() {
+    const bridge=SF.inputBridge,bench=SF.bench,api=SF.api;
+    const check=(ok,name)=>{if(!ok) throw Error(name);(out.passed ||= []).push(name);};
+    const file=name=>cfg.root+'\\'+name+'.pdf';
+    const ready=()=>bench.viewer?.el.querySelector('.pdfv-canvas')?.width>20;
+    const chunk=offset=>bridge.read({pdf:file('Routing')},offset,null);
+    const first=await chunk(0);
+    check(first && first.offset===0 && first.total===15135013,'actual read-only mapping');
+    const bytes=new Uint8Array(first.total);
+    bytes.set(new Uint8Array(first.data));
+    for(let pos=first.data.byteLength;pos<bytes.length;){
+      const packet=await bridge.read({pdf:file('Routing')},pos,first.version);
+      check(packet.offset===pos && packet.version===first.version,'matching part '+pos);
+      bytes.set(new Uint8Array(packet.data),pos);
+      pos+=packet.data.byteLength;
+    }
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+      .map(n=>n.toString(16).padStart(2,'0')).join('');
+    check(digest==='3140d48d594660f1f06525985659387fb63b8980f3dafdc245710313900f5093','document bytes identical');
+    const denied=await chunk(first.data.byteLength).then(()=>false,()=>true);
+    check(denied,'missing revision refused');
+    for(const name of ['Routing','IO']){
+      await open(name+'.pdf');
+      await wait(ready,'initial '+name);
+      check(bench.viewer.stats().worker,'worker '+name);
+    }
+    const invoke=api.invoke;
+    let count=0,release,receiving;
+    const caught=new Promise(r=>receiving=r);
+    const gate=new Promise(r=>release=r);
+    api.invoke=async(cmd,args)=>{
+      const result=await invoke(cmd,args);
+      if(cmd==='read_input' && args.source.pdf?.endsWith('Backplane.pdf')){
+        count++;
+        receiving();
+        await gate;
+      }
+      return result;
+    };
+    try {
+      await open('Backplane.pdf');
+      await Promise.race([caught,sleep(6000).then(()=>{throw Error('no PDF reads');})]);
+      await bench.closeTab(file('Backplane'));
+      await sleep(80);
+      release();
+      await wait(()=>!SF.pdfWorkers.stats().queue,'canceled read');
+      check(count===1,'shared worker canceled after first chunk');
+      check(SF.pdfWorkers.stats().documents===2,'both earlier documents retained');
+      await open('Routing.pdf');
+      await wait(ready,'routing resumed');
+      bench.viewer.goToPage(128);
+      await wait(()=>bench.viewer.el.querySelector('[data-page="128"] .pdfv-canvas')?.width>20,'last page');
+      await paint();
+      const sheet=bench.viewer.el.querySelector('[data-page="128"]').getBoundingClientRect();
+      const visible=bench.viewer.el.querySelector('.pdfv-scroll').getBoundingClientRect();
+      check(sheet.bottom>visible.top && sheet.top<visible.bottom,'last sheet intersects the viewport');
+      check(bench.viewer.getPage()===128 && bench.viewer.snapshot().page===127,
+        'other document remains interactive');
+      api.invoke=async(cmd,args)=>{
+        if(cmd==='read_input' && args.source.pdf?.endsWith('Backplane.pdf') && args.offset)
+          return invoke(cmd,{...args,version:'changed'});
+        return invoke(cmd,args);
+      };
+      await open('Backplane.pdf');
+      await wait(()=>bench.viewer?.el.querySelector('.pdfv-failed'),'stale error');
+      check(bench.viewer.el.textContent.includes('修改') && !ready(),'stale snapshot rejected, no unversioned retry');
+    } finally {
+      release();api.invoke=invoke;
+      await bench.closeAllTabs();
+    }
+    check(!SF.pdfWorkers.stats().workers,'all workers released');
+  }
   async function run() {
+    if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
+      const transfers=out.sharedReads={};
+      window.chrome.webview.addEventListener('sharedbufferreceived',ev=>{
+        const meta=ev.additionalData;
+        if(meta?.digwriterInput===undefined) return;
+        const key=meta.version?'sheet':String(meta.total);
+        transfers[key]=(transfers[key]||0)+1;
+      });
+    }
+    if (['pdfwidestd','pdfiostd','codestd'].includes(cfg.scenario)) {
+      const invoke=SF.api.invoke;
+      SF.api.invoke=(cmd,args)=>cmd==='read_input'?Promise.resolve(false):invoke(cmd,args);
+    }
     if(cfg.scenario==='startup') return;
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
     if(cfg.scenario==='restore') {
@@ -4002,6 +4218,8 @@
       case 'hdlbase': return hdlbase();
       case 'hdlscale':
       case 'hdlproject': return hdlproject();
+      case 'hdlwhole':return hdlTransport(false);
+      case 'hdlslices':return hdlTransport(true);
       case 'hdlui': return hdlui();
       case 'hdllayout': return hdllayout();
       case 'hdlcompat': return hdlcompat();
@@ -4028,6 +4246,7 @@
       case 'codewarm':
       case 'codecpp':
       case 'codegiant':
+      case 'codestd':
       case 'codeload': return codeBench();
       case 'presetflow': return presetFlow();
       case 'refcheck': return refCheck();
@@ -4039,6 +4258,11 @@
       case 'codefind': return codeFind();
       case 'engineio':
       case 'bundledio': return bundledIO();
+      case 'pdfiostd':
+      case 'pdfio': return pdfRuntime();
+      case 'pdfwidestd':
+      case 'pdfwide': return pdfWide();
+      case 'pdfinput': return pdfInput();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

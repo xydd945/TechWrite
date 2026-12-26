@@ -48,6 +48,11 @@ if (!(Test-Path -LiteralPath $workspace)) {
   node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
   if ($LASTEXITCODE) { throw 'Fixture copy failed' }
 }
+if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
+  $sheet = Join-Path $work 'Backplane.pdf'
+  if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }
+  Copy-Item -LiteralPath $sheet -Destination "$workspace\Backplane.pdf"
+}
 if ($Case -in 'regload','reglarge','regui','space','regprofile') {
   if ($Case -in 'reglarge','regprofile') { node "$PSScriptRoot\register-fixture.cjs" $workspace --large }
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }

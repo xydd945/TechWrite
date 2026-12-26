@@ -38,6 +38,7 @@ SF.workspaceIndex=(function(){
   function ensure() {
     if(worker) return;
     const lane=worker=new Worker(new URL('js/workspace-search-worker.js',document.baseURI),{name:'DigWriter workspace'});
+    SF.inputBridge?.attach(worker);
     worker.onmessage=async({data})=>{
       const task=active;
       if(!task || data.id!==task.id || lane!==worker) return;

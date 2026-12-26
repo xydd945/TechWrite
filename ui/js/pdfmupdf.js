@@ -27,11 +27,18 @@
     return err;
   }
 
+  function transferModule() {
+    return inWorker && /^https?:\/\/tauri\.localhost\//.test(location.href)
+      ? import(new URL('engine-assets.js',location.href).href) : null;
+  }
+
   function loadEngine() {
     if (!enginePromise) {
       var base = inWorker ? new URL('../', location.href) : document.baseURI;
       var url = new URL(MUPDF_URL, base).href;
-      enginePromise = import(url).then(function (mod) {
+      // The desktop can stream the bundled WASM into this worker without
+      // holding up input on the other workbench panels.
+      enginePromise = Promise.resolve(transferModule()).then(function () {return import(url);}).then(function (mod) {
         return mod.default || mod;
       }).catch(function (err) {
         enginePromise = null;
@@ -41,7 +48,20 @@
     return enginePromise;
   }
 
-  function fetchBytes(url, signal) {
+  async function fetchBytes(url, signal, path) {
+    if (path && inWorker && /\.pdf$/i.test(path)) {
+      var bridge=await transferModule();
+      try {
+        var data=bridge && await bridge.pdfBytes(path,signal);
+        if (data) return data;
+      } catch (error) {
+        if (signal && signal.aborted) throw cancelledError();
+        // Never follow an interrupted snapshot with an unversioned byte fetch.
+        var failure=new Error(error.message || String(error));
+        failure.name='PdfInputError';
+        throw failure;
+      }
+    }
     if (typeof fetch !== 'function') {
       return Promise.reject(new Error('当前环境不支持 fetch'));
     }
@@ -554,7 +574,7 @@
     };
     var source = options.data != null
       ? Promise.resolve(options.data)
-      : fetchBytes(options.url,controller && controller.signal);
+      : fetchBytes(options.url,controller && controller.signal,options.filePath);
     task.promise = Promise.all([source,loadEngine()]).then(function (values) {
         var bytes = values[0], mupdf=values[1];
         var data = (bytes instanceof Uint8Array) ? bytes : new Uint8Array(bytes);

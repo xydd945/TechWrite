@@ -3191,6 +3191,7 @@
         host.replaceChildren();
         viewer = SF.pdf.create(host, {
           url: tab.blobUrl || api.convertFileSrc(tab.path),
+          filePath: tab.blobUrl ? null : tab.path,
           restore: snapshot,
           title: tab.fileName || SF.basename(tab.path),
           onOpenUrl: openExternalUrl,

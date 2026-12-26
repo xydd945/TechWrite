@@ -7,6 +7,7 @@
  * 日志用 yosys 自己的 `tee -o synth.log` 抓（不靠捕获 stdout）：
  * 成功失败都会落到虚拟文件系统里，失败时用来把 ERROR 行回显到面板状态条。
  */
+import './engine-assets.js';
 import { runYosys, version as yosysVersion } from '../vendor/hdl/yosys/bundle.js';
 import { yosys2digitaljs } from '../vendor/hdl/yosys2digitaljs.js';
 import { buildScript, pickMessage, prepareNetlist, sourcesToTree, stripAnsi, slangList, classicPath } from './hdl-synth.script.js';

@@ -265,3 +265,18 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 - `savekey` 从键盘事件触发保存，给测试实例的写入接口注入阻塞、失败和写入期间再次编辑。等待文件读回和通知，核对草稿状态。
 - `codeprofile` 是单独的诊断场景，统计输入监听器、源码高亮函数和完整高亮 HTML 赋值时间，也记录性能面板的阶段数据。这里有函数计时包装，正式延迟对比使用 `codeload`。
 - 如需保存文档图片，测试版的 `bench_measure` 接受形如 `{name:'shot-atlas',webp:true,crop:[x,y,width,height,scale]}` 的命令，通过 WebView2 原生页面捕获接口导出指定区域。矩形使用页面 CSS 像素。请只使用仓库提供的示例工程和隔离的用户配置。
+
+## 文件读取、引擎加载和标签释放
+
+`node tools/workbench/fixtures.cjs --wide-sheet` 只生成 `.tmp-workbench/Backplane.pdf`。该文件含 1,056 页，混合两种页面尺寸，每页 600 个位号和 600 个网络标记，共 125,485,161 字节。只在 wide 和 input 检查中复制到隔离工作区，避免普通测试写入这份大文件。
+
+| 场景 | 同一构建内的对照 | 检查 |
+| --- | --- | --- |
+| `engineio` | `bundledio` | 只读三个内置文件，比较字节数和 SHA-256，在传输期间测量文件接口、WebView2 请求和帧间隔 |
+| `pdfio` | `pdfiostd` | 顺序打开 Routing、IO、Power 三份图纸，确认 Worker、内容标记和首屏 |
+| `pdfwide` | `pdfwidestd` | 125 MB 混排图纸首屏、8 次远跳、窗口和线程释放 |
+| `codeload` | `codestd` | 24,005 行源文件，实际编辑、输入到两帧、滚动、标签往返 |
+| `hdlslices` | `hdlwhole` | 两边都通过测试入口加载同一个综合模块，控制组不加载分块读取适配，比较 241 个源文件的解析和单次修改 |
+| `pdfinput` | 独立校验 | 对照文件哈希、分段读取版本、取消大文件、共享线程复用、末页位置、拒绝失效文档 |
+
+所有 `std` 对照通过测试入口向 `read_input` 返回“不支持”，使用原始资源加载。其他代码及二进制完全一致。每次都使用新 Profile，交替次序，运行三个循环。将 `report.json` 中的 `sharedReads` 和 `sheetSources` 与哈希一起检查，避免把静默回退算成性能提升。大文件测试请加 `-Resources`。测试配置和捕获数据仅保存在本机。
