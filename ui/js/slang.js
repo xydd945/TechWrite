@@ -85,7 +85,7 @@
   function ensureLayers() {
     var e = els();
     if (!e.pane || !e.lines) return null;
-    if (!e.gutter) {
+    if (!e.source?.editor) {
       e.gutter = document.getElementById('slang-marks');
       if (!e.gutter) {
         e.gutter = document.createElement('div');
@@ -140,6 +140,7 @@
   function gotoLine(line, col) {
     var e = els();
     if (!e.source || !line) return;
+    if (e.source.editor) return e.source.editor.goto(line,col || 1);
     var lines = e.source.value.split('\n');
     var offset = 0;
     for (var i = 0; i < line - 1 && i < lines.length; i += 1) offset += lines[i].length + 1;
@@ -160,7 +161,7 @@
     if (!acts || typeof acts.openDocByPath !== 'function') return Promise.resolve();
     return Promise.resolve(acts.openDocByPath(path)).then(function () {
       // 打开的可能是同一个 tab 的另一份内容，下一拍再定位
-      setTimeout(function () { gotoLine(line, col); }, 60);
+      setTimeout(function () { if (samePath(state.path,path)) gotoLine(line,col); },60);
     }, function () {});
   }
 
@@ -199,6 +200,7 @@
   }
 
   function drawMarks(e) {
+    if (e.source?.editor) { e.source.editor.diagnostics(state.diags); return; }
     if (!e.gutter) return;
     e.gutter.textContent = '';
     var lh = parseFloat(getComputedStyle(e.source).lineHeight) || 20;
@@ -253,6 +255,7 @@
   function clearUi() {
     var e = ensureLayers();
     if (!e) return;
+    e.source?.editor?.diagnostics([]);
     if (e.gutter) e.gutter.textContent = '';
     if (e.badge) e.badge.classList.add('hidden');
     hidePanel();
@@ -269,6 +272,7 @@
     clearTimeout(state.hoverTimer);
     state.seq++;
     state.path='';
+    invalidateContext('');
     state.diags=[]; state.symbols=[]; state.files=[];
     state.semantic=null;state.error='';state.running=false;
     modCache={files:null,map:Object.create(null)};
@@ -276,9 +280,10 @@
     hideHover();
     if (document.getElementById('slang-badge')) clearUi();
   }
-  function schedule(path, text) {
+  function schedule(path, text, changedFrom) {
     if (!langOf(path)) {if (state.path) clear();return;}
     if (!samePath(state.path,path)) clear();
+    if (lexed!==text) invalidateContext(text,changedFrom);
     clearTimeout(state.timer);
     state.path=path;
     state.seq++;
@@ -347,6 +352,12 @@
 
   function caretPos(el) {
     var pos = el.selectionStart;
+    if (el.editor) {
+      var at=el.editor.coordsAtPos(pos);
+      if (!at) return null;
+      var origin=el.getBoundingClientRect();
+      return {top:at.top-origin.top,left:at.left-origin.left,height:at.bottom-at.top};
+    }
     var upto = el.value.slice(0, pos);
     var lineIdx = upto.split('\n').length - 1;
     var col = pos - (upto.lastIndexOf('\n') + 1);
@@ -382,11 +393,32 @@
   function kindRank(k) { var v = KIND_RANK[k]; return v == null ? 20 : v; }
   function glyphOf(k) { return KIND_GLYPH[k] || '?'; }
 
-  /* 光标处处于什么词法状态：0=代码 1=行注释 2=块注释 3=字符串 */
-  function codeContext(text, pos) {
-    var i = 0;
-    var st = 0;
-    while (i < pos) {
+  // Cache at token boundaries. Truncate from the first edit, including
+  // the lookahead used for two-character delimiters. A new document,
+  // reload or text replacement with no change range drops the entire index.
+  var lexed='',points=[];
+  function invalidateContext(text,from) {
+    if (!Number.isInteger(from)) points.length=0;
+    else while (points.length && points[points.length-1].at>=from) points.pop();
+    lexed=text;
+  }
+  /* 光标状态 0 代码，1 行注释，2 块注释，3 字符串 */
+  function codeContext(text,pos) {
+    if (lexed!==text) invalidateContext(text);
+    var lo=0,hi=points.length;
+    while (lo<hi) {
+      var mid=(lo+hi)>>>1;
+      if (points[mid].at<=pos) lo=mid+1;
+      else hi=mid;
+    }
+    var previous=points[lo-1];
+    var i=previous?.at || 0, st=previous?.mode || 0;
+    var checkpoint=(points[points.length-1]?.at || 0)+4096;
+    while (i<pos) {
+      if (i>=checkpoint) {
+        points.push({at:i,mode:st});
+        checkpoint=i+4096;
+      }
       var c = text.charAt(i);
       var n = text.charAt(i + 1);
       if (st === 0) {
@@ -410,8 +442,8 @@
   function shouldAuto(el) {
     if (el.selectionStart !== el.selectionEnd) return false;
     var pos = el.selectionStart;
-    if (codeContext(el.value, pos) !== 0) return false;
-    return /[A-Za-z_$`]/.test(el.value.charAt(pos - 1));
+    if (!/[A-Za-z_$\x60]/.test(el.value.charAt(pos-1))) return false;
+    return codeContext(el.value,pos)===0;
   }
 
   /* 候选池：AST 符号 > 宏 > 系统函数 > 关键字，同名先到先得 */
@@ -505,6 +537,7 @@
 
   function placePopup(pop, el) {
     var rect = caretPos(el);
+    if (!rect) {closePopup(); return;}
     var box = el.getBoundingClientRect();
     var caretTop = box.top + rect.top;
     var left = Math.max(8, Math.min(window.innerWidth - 340, box.left + rect.left + 8));
@@ -561,15 +594,12 @@
     var e = els();
     if (!e.source || !state.items[idx]) return;
     var w = currentWord(e.source);
-    var before = e.source.value.slice(0, w.start);
-    var after = e.source.value.slice(w.end);
-    e.source.value = before + state.items[idx].name + after;
-    var caret = before.length + state.items[idx].name.length;
-    e.source.setSelectionRange(caret, caret);
-    e.source.dispatchEvent(new Event('input', { bubbles: true }));
-    // 插入后别被自己触发的 input 事件又弹一次
-    state.suppress = true;
-    setTimeout(function () { state.suppress = false; }, 200);
+    clearTimeout(state.autoTimer);
+    state.suppress=true;
+    try {
+      e.source.setRangeText(state.items[idx].name,w.start,w.end,'end');
+      e.source.dispatchEvent(new Event('input',{bubbles:true}));
+    } finally {state.suppress=false;}
     closePopup();
   }
 
@@ -591,13 +621,14 @@
 
   /* 鼠标坐标 -> 字符位移：把 padding 和 scrollTop 都扣掉再按格宽/行高反算 */
   function posFromPoint(el, clientX, clientY) {
+    if (el.editor) return el.editor.posAtCoords(clientX,clientY) ?? -1;
     var cs = getComputedStyle(el);
     var box = el.getBoundingClientRect();
     var padL = parseFloat(cs.paddingLeft) || 0;
     var padT = parseFloat(cs.paddingTop) || 0;
     var lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 14) * 1.75;
     var cw = charWidth(el) || 8;
-    var x = clientX - box.left - padL;
+    var x = clientX - box.left - padL + el.scrollLeft;
     var y = clientY - box.top - padT + el.scrollTop;
     if (x < -8 || y < 0) return -1;
     var lines = el.value.split('\n');
@@ -963,6 +994,7 @@
       if (info && info.def && info.def.line) reveal(info.def.path, info.def.line, info.def.col);
     });
     e.source.addEventListener('keydown', function (ev) {
+      if (ev.isComposing || ev.defaultPrevented) return;
       if (ev.key==='F12' && langOf(state.path)) {
         var word=wordAt(e.source.value,e.source.selectionStart)||wordAt(e.source.value,e.source.selectionStart-1);
         var target=word&&hoverInfo(word,e.source.value)?.def;
@@ -973,19 +1005,25 @@
         return;
       }
       if (popupVisible()) {
-        if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSel(1); return; }
-        if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSel(-1); return; }
-        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); acceptItem(state.sel); return; }
-        if (ev.key === 'Escape') { ev.preventDefault(); closePopup(); return; }
+        if (ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopPropagation(); moveSel(1); return; }
+        if (ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); moveSel(-1); return; }
+        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); ev.stopPropagation(); acceptItem(state.sel); return; }
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePopup(); return; }
         if (ev.key === 'Backspace') { setTimeout(filterSuggest, 0); return; }
       }
-      if (ev.key === ' ' && (ev.ctrlKey || ev.metaKey)) {
+      if (ev.key === ' ' && (ev.ctrlKey || ev.metaKey) && langOf(state.path)) {
         ev.preventDefault();
+        ev.stopPropagation();
         openSuggest(true);
       }
     }, true);
-    e.source.addEventListener('input', function () {
-      if (state.suppress) { state.suppress = false; return; }
+    e.source.addEventListener('blur',function () {
+      clearTimeout(state.autoTimer);
+      closePopup();
+    });
+    e.source.addEventListener('input', function (event) {
+      if (!state.path || (e.source.editor && event.target!==e.source)) return;
+      if (state.suppress) return;
       if (popupVisible()) {
         // 还在往词里打字：就地过滤；打了空格/括号之类就收起来
         if (/[A-Za-z0-9_$`]/.test(e.source.value.charAt(e.source.selectionStart - 1))) {
@@ -996,12 +1034,12 @@
         return;
       }
       clearTimeout(state.autoTimer);
-      if (!shouldAuto(e.source)) return;
-      // 连打时不要每个字符都重排，停 130ms 再弹
+      // Only inspect the lexical context once, when typing pauses.
+      if (!/[A-Za-z_$\x60]/.test(e.source.value.charAt(e.source.selectionStart-1))) return;
       state.autoTimer = setTimeout(function () { openSuggest(false); }, 100);
     });
     e.source.addEventListener('scroll', function () {
-      var g = document.getElementById('slang-marks');
+      var g = !e.source.editor && document.getElementById('slang-marks');
       if (g) {
         var lh = parseFloat(getComputedStyle(e.source).lineHeight) || 20;
         var padTop = parseFloat(getComputedStyle(e.source).paddingTop) || 0;

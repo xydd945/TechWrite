@@ -71,7 +71,28 @@ window.SF = window.SF || {};
   function $(id) { return document.getElementById(id); }
   function clickId(id) { var el = $(id); if (el) el.click(); }
   function click(sel) { var el = document.querySelector(sel); if (el) el.click(); }
-  function exec(cmd) { try { document.execCommand(cmd); } catch (e) { /* noop */ } }
+  // The menu and palette take focus. Remember which text surface owned
+  // the command without retaining a discarded editor or modal.
+  var textSurface='';
+  function rememberSurface(target) {
+    if (!target || target.closest?.('.menubar,.mb-pop,#cmd-palette')) return;
+    textSurface=target.closest?.('.source-host')?.id || '';
+  }
+  document.addEventListener('focusin',e=>rememberSurface(e.target),true);
+  document.addEventListener('pointerdown',e=>{
+    if (e.target.closest?.('.menubar')) rememberSurface(document.activeElement);
+  },true);
+  function exec(cmd) {
+    var host=document.activeElement?.closest?.('.source-host') ||
+      (textSurface && document.getElementById(textSurface));
+    if (host?.editor && host.getClientRects().length && !host.closest('[inert]')) {
+      host.focus();
+      if (cmd==='selectAll') host.select();
+      else if (cmd==='undo' || cmd==='redo') host.editor[cmd]();
+      return;
+    }
+    try { document.execCommand(cmd); } catch (e) { /* noop */ }
+  }
 
   function themeItems() {
     var list = (window.SF && SF.THEMES) || [{ id: 'dark-modern', label: 'Dark Modern' }, { id: 'light-modern', label: 'Light Modern' }];
@@ -707,6 +728,7 @@ window.SF = window.SF || {};
   }
 
   function openPalette() {
+    rememberSurface(document.activeElement);
     if (!paletteEl) buildPalette();
     else if (paletteEl.parentNode !== document.body) document.body.appendChild(paletteEl);
     paletteEl.classList.remove('hidden');

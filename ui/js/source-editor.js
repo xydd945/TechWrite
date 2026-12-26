@@ -3,7 +3,7 @@
 window.SF = window.SF || {};
 window.SF.sourceEditor = (function () {
   'use strict';
-  function create(native) {
+  function create(native, options = {}) {
     if (!native || !SF.features || !window.ResizeObserver || !window.Range ||
         !Range.prototype.getClientRects) return native;
     var host = document.createElement('div');
@@ -11,11 +11,14 @@ window.SF.sourceEditor = (function () {
     native.parentNode.insertBefore(host, native);
     host.id = native.id;
     host.className = 'source-host';
-    native.id = 'source-native';
+    native.id = host.id + '-native';
     host.appendChild(native);
     var scrollNode = function () { return editor ? editor.scroll : native; };
     function onScroll() { host.dispatchEvent(new Event('scroll')); }
-    function onInput() { host.dispatchEvent(new Event('input',{bubbles:true})); }
+    function onInput(from) {
+      host.dispatchEvent(options.code ? new CustomEvent('input',{bubbles:true,detail:{from:from}}) :
+        new Event('input',{bubbles:true}));
+    }
     function onSelect() { host.dispatchEvent(new Event('select')); }
     native.addEventListener('scroll',onScroll,{passive:true});
     host.addEventListener('focusout',function (event) {
@@ -59,10 +62,13 @@ window.SF.sourceEditor = (function () {
     };
     host.prepare = async function () {
       if (editor || failed) return;
-      if (!loading) loading = SF.features.load('source').then(function () {
-        editor = window.DigWriterSource.mount(host,onInput,onSelect);
+      if (!loading) loading = Promise.all([
+        SF.features.load('source'),
+        options.code && SF.features.load('codeLanguages')
+      ]).then(function () {
+        editor = window.DigWriterSource.mount(host,onInput,onSelect,options);
         editor.scroll.addEventListener('scroll',onScroll,{passive:true});
-        host.parentNode.classList.add('virtual-source');
+        host.closest('.source-wrap')?.classList.add('virtual-source');
         native.hidden = true;
         native.value = '';
       }).catch(function () {

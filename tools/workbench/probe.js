@@ -3339,7 +3339,7 @@
       if(SF.perfHud)SF.perfHud.reset();
     }
     const count=cfg.scenario==='codegiant'?120000:cfg.scenario==='codemini'?2600:24000;
-    const name='capture_bank.sv',target=cfg.root+'\\'+name;
+    const name=cfg.scenario==='codecpp'?'capture_bank.cpp':'capture_bank.sv',target=cfg.root+'\\'+name;
     const code=[
       '// Input bank, dry run',
       'module capture_bank(input logic [15:0] adc_data,',
@@ -3355,6 +3355,22 @@
     data.dom=$$('#code-pane *').length;
     data.lines=$$('#code-source .cm-line').length;
     await checkpoint('code-open');
+    // Compare a cold HDL engine with an already-loaded one, and a non-HDL file.
+    const origin=now();
+    let tracing=cfg.scenario==='codeipc'||cfg.scenario==='codecpp'||cfg.scenario==='codewarm';
+    if(tracing) {
+      const spans=data.delayed=[];
+      (async()=>{
+        while(tracing){
+          const t=now();
+          await measure('metrics');
+          record('bridge.turn',now()-t);
+          if(now()-t>35) spans.push({at:Math.round(t-origin),to:Math.round(now()-origin)});
+          await sleep(25);
+        }
+      })().catch(markError);
+    }
+    if (cfg.scenario==='codewarm') await sleep(2100);
     await frames('code.scroll',async()=>{
       for(let i=1;i<=56;i++){
         area.scrollTop=(area.scrollHeight-area.clientHeight)*i/56;
@@ -3371,20 +3387,36 @@
     let selection=offset;
     await frames('code.type',async()=>{
       for(let i=0;i<12;i++) {
-        const changed=new Promise(resolve=>area.addEventListener('input',()=>resolve(now()),{once:true}));
+        // WebView2 can acknowledge a CDP insert much later than the input
+        // event. Keep the end-to-end number and independently sample paint.
         const start=now();
+        let rendered,delivered;
+        function arrived() { delivered=now();record('code.arrival',delivered-start); }
+        area.addEventListener('beforeinput',arrived,{once:true,capture:true});
+        const changed=new Promise(resolve=>area.addEventListener('input',()=>{
+          if (delivered) record('code.apply',now()-delivered);
+          resolve(now());
+          rendered=paint().then(()=>{
+            record('code.inputPaint',now()-start);
+            if (delivered) record('code.visible',now()-delivered);
+          });
+        },{once:true}));
         await measure('insert');
+        record('code.command',now()-start);
         const committed=await Promise.race([changed,sleep(8000).then(()=>0)]);
         if(!committed)throw Error('No editor input');
         record('code.native',committed-start);
         await paint();
         record('code.painted',now()-start);
+        await rendered;
+        area.removeEventListener('beforeinput',arrived,true);
         before=before.slice(0,selection)+'Y'+before.slice(selection);
         selection++;
         if (area.value!==before||b.current.md!==before) throw Error('input lost at '+i);
         await sleep(100);
       }
     });
+    tracing=false;
     check(area.selectionStart===selection,'editing at last row');
     await checkpoint('code-typed');
     const pick=code.lastIndexOf('adc_data');
@@ -3709,6 +3741,212 @@
     await inspect('return',()=>dock.applyPreset('writing'));
     if(samples.some(s=>s.same.some(x=>!x))) throw Error('Embedded editor reloaded');
   }
+  async function codeCommands() {
+    const b=SF.bench,api=SF.api,area=$('#code-source');
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed||=[]).push(label);};
+    const enter=async(name,code)=>{
+      await api.writeTextFile(cfg.root+'\\'+name,code);
+      await open(name);await paint();
+      if (area.value!==code) throw Error('Lost bytes '+name);
+    };
+    const key=(key,options={})=>!$('#code-source .cm-content').dispatchEvent(
+      new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key,...options}));
+    const selection=()=>area.value.slice(area.selectionStart,area.selectionEnd);
+    const input=(value,from,to=from)=>{
+      area.setRangeText(value,from,to,'end');
+      area.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    const src='// 示例 — 直连\nmodule dac(input logic clk, output logic hit);\n\tassign hit = clk;\nendmodule\n';
+    const first='dac.sv',other='filter.ts';
+    await enter(first,src);
+    check(area.editor?.lines===5 && area.querySelector('.cm-content'),'mounted project editor');
+    check(!$('#code-highlight').offsetWidth&&!$('#code-lines').offsetWidth,'only one renderer');
+    check($$('#code-source .cm-line span').length>2,'syntax applied');
+    check(!!window.DigWriterCodeModes?.python,'offline languages available');
+    area.focus();area.editor.goto(3,10);await paint();
+    const at=src.indexOf('hit',src.indexOf('\t'))+1;
+    check(area.selectionStart===at,'one-based line and column with tab');
+    const coords=area.editor.coordsAtPos(at);
+    check(coords && area.editor.posAtCoords(coords.left,coords.top+1)===at,'coordinate roundtrip');
+    const a=src.indexOf('clk');
+    area.setSelectionRange(a,a+3);await paint();
+    check($$('#code-source .code-word-match').length===2,'same name in declaration and use');
+    check(key('f',{ctrlKey:true}) && SF.find.targetInfo()?.id==='code-source','Ctrl+F targets code');
+    SF.find.close();await paint();
+    const find=SF.find.textareaTarget(area);
+    check(find.search('clk',{}).count===2&&selection()==='clk','matches in virtual text');
+    check(find.replaceAll('strobe').replaced===2,'replace all');
+    const edited=src.replaceAll('clk','strobe');
+    check(area.value===edited&&b.current.md===edited,'replace in buffer');
+    await b.saveNow(false);
+    const ts='export const enabled: boolean = false;\n';
+    await enter(other,ts);
+    check(!SF.slang.state().path,'no pending HDL source in TypeScript');
+    check(!area.editor.undo() && area.value===ts,'history initially empty per file');
+    await open(first);await paint();area.focus();
+    check(area.value===edited,'replacement after reopen');
+    SF.cmdPalette.open();await paint();
+    check(SF.cmdPalette.run('编辑.undo') && area.value===src,'palette undo returns to original tab');
+    check(SF.cmdPalette.run('编辑.redo') && area.value===edited,'palette redo');
+    area.focus();
+    check(key('z',{ctrlKey:true})&&area.value===src,'Ctrl+Z');
+    check(key('y',{ctrlKey:true})&&area.value===edited,'Ctrl+Y');
+    for (const id of ['undo','redo']) {
+      const trigger=$$('.menubar .mb-btn').find(btn=>btn.textContent.startsWith('编辑'));
+      trigger.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+      trigger.focus();trigger.click();
+      const btn=$('.mb-pop.open [data-item="'+id+'"]');
+      btn.focus();btn.click();
+      check(area.value===(id==='undo'?src:edited),'edit menu '+id);
+    }
+    await b.saveNow(false);
+    await SF.slang.runNow(b.current.path,area.value);await paint();
+    const symbol=SF.slang.definition('strobe');
+    check(symbol?.line===2,'Slang declaration index');
+    area.setSelectionRange(edited.lastIndexOf('strobe')+2,edited.lastIndexOf('strobe')+2);
+    check(key('F12')&&area.editor.lineOf(area.selectionStart)===1,'F12 navigation');
+    const p=edited.indexOf('endmodule');
+    input('alway',p);
+    SF.slang.complete();await paint();
+    const popup=()=>$('#slang-complete:not(.hidden)');
+    check(popup()&&$('#slang-complete .slang-item'),'completion at caret');
+    check(key('Tab') && area.value.includes('always') && !popup(),'accept without inserting a tab');
+    area.editor.undo();
+    check(area.value===edited.slice(0,p)+'alway'+edited.slice(p),'undo completion as one edit');
+    area.editor.undo();
+    check(area.value===edited,'undo prefix');
+    area.focus();area.setSelectionRange(0,0);
+    check(key('Tab')&&area.value==='  '+edited,'insert two spaces');
+    area.editor.undo();
+    input('/* always\nalw',p);
+    await sleep(180);
+    check(!popup(),'no suggestion in block comment');
+    area.editor.undo();
+    const body='/*\n'+(' // 0123456789abcdef\n').repeat(750)+'alwa';
+    await enter('comments.sv',body);
+    const typeAt=async(from,to=from)=>{
+      area.focus();area.editor.reveal(from,to);await paint();
+      await measure('insert');await sleep(170);
+    };
+    await typeAt(body.length);
+    check(area.value.endsWith('alwaY')&&!popup(),'native edit in a long block comment');
+    area.editor.undo();
+    await typeAt(0,2);
+    check(!area.value.startsWith('/*'),'edited opening delimiter');
+    await typeAt(area.value.length);
+    check(!!popup(),'invalidated cached comment across three checkpoints');
+    key('Escape');
+    const err='module failed(input logic clk);\nassign = ;\nendmodule\n';
+    await enter('failed.sv',err);
+    await SF.slang.runNow(b.current.path,err);await paint();
+    check(SF.slang.diagnostics().some(d=>d.line===2)&&!!$('#code-source .code-issue.is-error'),'Slang diagnostic in gutter');
+    input('/*',0);await paint();
+    check(!$('#code-source .code-issue'),'outdated gutter cleared when text changes');
+    await open(other);await paint();
+    check(area.value===ts && !$('#code-source .code-issue') && !SF.slang.state().path,'no cross-tab diagnostics');
+    const languages=['py','go','rs','vhd','sdc','cpp','c','java','cs','kt','m','ps1','bat','sh','php','rb','r','lua','sql','toml','json','ini','yaml','xml','css','scss','less','jsx','tsx','csv','tsv','f'];
+    for(const ext of languages) {
+      const content=ext==='php'?'<?php echo "sample"; ?>\n':'x = 123, "sample"\n';
+      await enter('syntax.'+ext,content);
+      if(!area.editor||area.value!==content) throw Error('language '+ext);
+    }
+    check(out.errors.length===0,'32 language modes loaded');
+    await b.closeAllTabs();await measure('collect');
+    await checkpoint('code-commands');
+  }
+  async function codeFind() {
+    const b=SF.bench,api=SF.api,area=$('#code-source'),find=SF.find;
+    const count=48000,info=out.sourceFind={count};
+    const body=Array.from({length:count},(_,i)=>'const pin_'+i+' = adc_data['+i+']; // channel '+i+'\n').join('');
+    const file='bank.ts';
+    await api.writeTextFile(cfg.root+'\\'+file,body);
+    await open(file);await paint();
+    if(!area.editor || area.value!==body)throw Error('source read');
+    const mark=()=>area.value.slice(area.selectionStart,area.selectionEnd);
+    const type=(el,s)=>{el.value=s;el.dispatchEvent(new Event('input',{bubbles:true}));};
+    find.open(find.textareaTarget(area),'');
+    const q=$('.find-widget .find-input'),replace=$('.find-widget .find-replace');
+    const done=async()=>{
+      await wait(()=>!find.state().results.pending,'search completion');await paint();
+    };
+    const search=async needle=>{
+      q.focus();const start=now();type(q,needle);
+      record('localSearch.input',now()-start);await done();
+      record('localSearch.painted',now()-start);
+    };
+    await frames('localSearch',async()=>{
+      for (const needle of ['adc','adc_data','channel','pin_','adc_data']) await search(needle);
+    });
+    info.results=find.state().results.count;
+    info.focus=document.activeElement===q;
+    info.selected=mark();
+    $('.find-step[data-step="-1"]').click();await done();
+    info.last=area.selectionStart===body.lastIndexOf('adc_data');
+    $('.find-expand').click();
+    type(replace,'dac_out');
+    let notices=[];
+    const toast=SF.toast;SF.toast=s=>{notices.push(s);toast(s);};
+    await time('localSearch.replace',async()=>{$('.find-replace-all').click();await done();});
+    SF.toast=toast;
+    info.reported=notices.find(message=>message.includes('已替换'))||'';
+    info.replaced=area.value===body.replaceAll('adc_data','dac_out')&&area.value===b.current.md;
+    info.undo=area.editor.undo()&&area.value===body;
+    await search('(?<=adc_)data(?=\\[47999\\])');
+    $('.find-toggle[data-opt="regex"]').click();await done();
+    info.context=mark()==='data';
+    type(replace,'monitor');
+    $('.find-replace-one').click();await done();
+    info.single=area.value===body.slice(0,body.lastIndexOf('data'))+'monitor'+body.slice(body.lastIndexOf('data')+4);
+    if (area.value!==body) area.editor.undo();
+    // Late responses and queued changes must never retarget another tab.
+    type(q,'channel');type(q,'pin_0\\b');await done();
+    info.current=mark()==='pin_0'&&find.state().results.count===1;
+    type(q,'pin_.*');find.close();
+    await open('capture.sv');await sleep(250);
+    info.canceled=!find.isOpen()&&area.value===await api.readDoc(b.current.path);
+    if(cfg.scenario==='findcheck') {
+      for(const key of ['focus','last','replaced','undo','context','single','current','canceled']) {
+        if (!info[key]) throw Error('Search: '+key);
+      }
+      if (info.results!==count || !info.reported.includes(String(count))) throw Error('match counts');
+    }
+    await b.closeAllTabs();await measure('collect');await checkpoint('search-end');
+  }
+  async function bundledIO(){
+    const details=out.assets={};
+    for(const [kind,file] of [['entry','bundle.js'],['stdlib','yosys-resources.0.tar'],['engine','yosys.core.wasm']]){
+      await paint();
+      const start=now();
+      const row=details[kind]={};
+      const delta=()=>Math.round(now()-start);
+      let busy=true;
+      await frames(kind,async()=>{
+        const query=async(name,fn)=>{
+          const spans=row[name]=[];
+          do{
+            const at=delta(),began=now();
+            await fn();
+            record(kind+'.'+name,now()-began);
+            if(now()-began>25)spans.push([at,delta()]);
+            await sleep(10);
+          }while(busy);
+        };
+        const traces=[query('chrome',()=>measure('metrics')),query('native',()=>SF.api.docSignature(SF.bench.current.path))];
+        try {
+          await sleep(60);
+          row.request=delta();
+          const url=new URL('vendor/hdl/yosys/'+file,document.baseURI);
+          if(cfg.scenario==='engineio') url.hostname='dwengine.localhost';
+          const res=await fetch(url,{cache:'no-store'});
+          row.headers=delta();
+          row.bytes=(await res.arrayBuffer()).byteLength;
+          row.finish=delta();
+          if(!res.ok || row.bytes<100000) throw Error('asset '+res.status+' '+row.bytes);
+          await sleep(100);
+        } finally { busy=false; await Promise.all(traces); }
+      });
+    }
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
@@ -3786,6 +4024,9 @@
       case 'dirprofile': return directoryProfile();
       case 'codemini':
       case 'codeprofile':
+      case 'codeipc':
+      case 'codewarm':
+      case 'codecpp':
       case 'codegiant':
       case 'codeload': return codeBench();
       case 'presetflow': return presetFlow();
@@ -3793,6 +4034,11 @@
       case 'compactui': return compactUi();
       case 'rootdiag': case 'rootsteps': return rootSteps();
       case 'panelframes': return panelFrames();
+      case 'codecommands': return codeCommands();
+      case 'findcheck':
+      case 'codefind': return codeFind();
+      case 'engineio':
+      case 'bundledio': return bundledIO();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

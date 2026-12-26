@@ -2,12 +2,10 @@
 import {EditorState, EditorSelection} from '@codemirror/state';
 import {EditorView, lineNumbers, highlightActiveLine, highlightActiveLineGutter, keymap} from '@codemirror/view';
 import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth} from '@codemirror/commands';
-import {HighlightStyle, syntaxHighlighting, StreamLanguage, bracketMatching} from '@codemirror/language';
+import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
-import {verilog} from '@codemirror/legacy-modes/mode/verilog';
-
-const hdl = StreamLanguage.define(verilog);
+import {hdl,codeExtensions,languageFor,setDiagnostics} from './code-view.js';
 const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
   {tag:tags.strong, fontWeight:'700'},
@@ -22,13 +20,17 @@ const colors = HighlightStyle.define([
 const common = [
   lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(),
   history(), keymap.of([...historyKeymap,...defaultKeymap]),
-  EditorState.tabSize.of(2), EditorView.lineWrapping,
+  EditorState.tabSize.of(2)
+];
+const mdExtensions=[
+  EditorView.lineWrapping,
   EditorView.contentAttributes.of({'aria-label':'Markdown 源码',spellcheck:'false', autocapitalize:'off'}),
   markdown({base:markdownLanguage,codeLanguages:info=>/^(?:v|sv|verilog|systemverilog)\b/i.test(info)?hdl:null}),
   syntaxHighlighting(colors)
 ];
 
-function mount(parent, input, select) {
+function mount(parent, input, select, {code=false}={}) {
+  let language='';
   let muted = 0;
   let value = '';
   let owner;
@@ -38,36 +40,41 @@ function mount(parent, input, select) {
     if (muted) return;
     if (update.docChanged) {
       // Compute just the changed spans. CM offsets, the bridge and JS strings all use UTF-16.
-      let end = 0, pieces = [];
+      let end=0, first=value.length, pieces=[];
       update.changes.iterChanges((a,b,_c,_d,text)=>{
+        first=Math.min(first,a);
         pieces.push(value.slice(end,a),text.toString());
         end=b;
       });
       pieces.push(value.slice(end));
       value=pieces.join('');
-      input();
+      input(first);
     }
     if (update.selectionSet) select();
   })];
-  const make = doc=>EditorState.create({doc,extensions});
+  const make = doc=>EditorState.create({
+    doc,extensions:[extensions,code ? [codeExtensions,languageFor(language)] : mdExtensions]
+  });
   const view = new EditorView({parent,state:make('')});
   function silent(fn) {
     muted++;
     try { fn(); } finally { muted--; }
   }
-  function bind(tab, text) {
+  function bind(tab, text, nextLang='') {
     text = String(text ?? '').replace(/\r\n?/g, '\n');
-    if (owner === tab && value === text) {
+    if (owner === tab && language===nextLang && value === text) {
       view.requestMeasure();
       return;
     }
-    if (owner && owner !== tab) states.set(owner,{value,state:view.state});
+    if (owner && owner !== tab) states.set(owner,{value,language,state:view.state});
     const cached = tab && states.get(tab);
     if (tab) states.delete(tab);
-    const next = cached && cached.value === text ? cached.state : make(text);
+    language=nextLang;
+    const next = cached && cached.language===language && cached.value===text ? cached.state : make(text);
     owner = tab;
     value = text;
     silent(()=>view.setState(next));
+    if (code && cached) setDiagnostics(view,[]);
     view.requestMeasure();
   }
   const clamp = i=>Math.min(Math.max(0,Number(i)||0),value.length);
@@ -120,6 +127,16 @@ function mount(parent, input, select) {
       return true;
     },
     bind, range, replace, reveal, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
+    diagnostics(list){ if (code) setDiagnostics(view,list); },
+    coordsAtPos:pos=>view.coordsAtPos(clamp(pos)),
+    posAtCoords:(x,y)=>view.posAtCoords({x,y}),
+    goto(line,col=1) {
+      if (!Number.isInteger(line) || line<1 || line>view.state.doc.lines) return false;
+      const row=view.state.doc.line(line);
+      view.focus();
+      reveal(Math.min(row.to,row.from+Math.max(0,col-1)));
+      return true;
+    },
     lineOf:pos=>view.state.doc.lineAt(clamp(pos)).number-1,
     topLine(){
       const top=offsetAtTop();

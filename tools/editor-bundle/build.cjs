@@ -4,7 +4,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const root = path.resolve(__dirname,'../../ui/vendor/editor');
 const result = esbuild.buildSync({
-  absWorkingDir:__dirname,entryPoints:['editor.js'],bundle:true,format:'iife',target:'es2020',
+  absWorkingDir:__dirname,entryPoints:{source:'editor.js','code-languages':'modes.js'},outdir:root,bundle:true,format:'iife',target:'es2020',
   minify:true,legalComments:'eof',charset:'utf8',metafile:true,write:false,
   banner:{js:'/* DigWriter editor, built by tools/editor-bundle. Licenses in LICENSES.txt. */'}
 });
@@ -21,9 +21,12 @@ for (const pkg of Array.from(packages).sort()) {
   notices.push(pkg+' '+data.version+'\n'+fs.readFileSync(path.join(dir,'LICENSE'),'utf8').trim());
 }
 fs.mkdirSync(root,{recursive:true});
-fs.writeFileSync(path.join(root,'source.js'),result.outputFiles[0].contents);
+for (const output of result.outputFiles) {
+  fs.writeFileSync(output.path,output.contents);
+  console.log(path.basename(output.path),output.contents.length,'bytes');
+}
 fs.writeFileSync(path.join(root,'LICENSES.txt'),notices.join('\n\n--------------------\n\n')+'\n');
-console.log(result.outputFiles[0].contents.length+' bytes, '+packages.size+' notices');
+console.log(packages.size+' notices');
 
 // The purifier is used in both source and rendered modes. Distribute the upstream files unchanged.
 const purify = path.join(__dirname,'node_modules','dompurify');

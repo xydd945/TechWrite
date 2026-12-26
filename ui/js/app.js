@@ -415,7 +415,7 @@
     sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', bat: '批处理', cmd: '批处理',
     sql: 'SQL', json: 'JSON', jsonc: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', ini: 'INI', conf: '配置', cfg: '配置',
     csv: 'CSV', tsv: 'TSV',
-    sdc: 'SDC', xdc: 'XDC', f: 'HDL 文件清单', sva: 'SystemVerilog 断言', qsf: 'QSF', ucf: 'UCF',
+    sdc: 'SDC', xdc: 'XDC', f: 'HDL 文件清单', sva: 'SystemVerilog 断言', svt: 'SystemVerilog', vho: 'VHDL', vqm: 'Verilog', qsf: 'QSF', ucf: 'UCF',
     xml: 'XML', xsd: 'XML', css: 'CSS', scss: 'SCSS', less: 'Less', tcl: 'Tcl', vhd: 'VHDL', vhdl: 'VHDL'
   };
   var HEADING_NUMBERING_KEY = 'sf-desk-heading-numbering';
@@ -486,6 +486,7 @@
   var viewerTools = document.getElementById('viewer-tools');
   var codePane = document.getElementById('code-pane');
   var codeSource = document.getElementById('code-source');
+  if (SF.sourceEditor) codeSource=SF.sourceEditor.create(codeSource,{code:true});
   var codeHighlight = document.getElementById('code-highlight');
   var codeLines = document.getElementById('code-lines');
   var codeLabel = document.getElementById('code-label');
@@ -666,11 +667,13 @@
   var CODE_LANG = {
     v: 'verilog', vh: 'verilog', sv: 'systemverilog', svh: 'systemverilog',
     c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp',
-    py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
-    ts: 'typescript', tsx: 'typescript', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin', kts: 'kotlin',
+    py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'jsx',
+    ts: 'typescript', tsx: 'tsx', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin', kts: 'kotlin',
     cs: 'csharp', rb: 'ruby', php: 'php', lua: 'lua', r: 'r', m: 'objectivec',
     sh: 'bash', bash: 'bash', zsh: 'bash', ps1: 'powershell', bat: 'batch', cmd: 'batch',
-    sql: 'sql', json: 'json', jsonc: 'json', yaml: 'yaml', yml: 'yaml', toml: 'ini', ini: 'ini', conf: 'ini', cfg: 'ini',
+    sql: 'sql', json: 'json', jsonc: 'json', yaml: 'yaml', yml: 'yaml', toml: 'toml', ini: 'ini', conf: 'ini', cfg: 'ini',
+    sva: 'systemverilog', svt: 'systemverilog', vho: 'vhdl', vqm: 'verilog',
+    sdc: 'tcl', xdc: 'tcl', qsf: 'tcl', ucf: 'tcl', f: 'filelist', csv: 'csv', tsv: 'tsv',
     xml: 'xml', xsd: 'xml', css: 'css', scss: 'scss', less: 'less', tcl: 'tcl', vhd: 'vhdl', vhdl: 'vhdl'
   };
   function codeLangOf(path) {
@@ -2285,7 +2288,7 @@
         if (tab.codeSelection) codeSource.setSelectionRange(...tab.codeSelection);
         codeSource.scrollTop = tab.codeScroll || 0;
         codeSource.scrollLeft = tab.codeScrollLeft || 0;
-        codeLines.scrollTop = codeSource.scrollTop;
+        if (!codeSource.editor) codeLines.scrollTop = codeSource.scrollTop;
       } else if (current.kind !== 'md') {
         viewerBody.scrollTop = tab.viewerScroll || 0;
       } else if (mode === 'wysiwyg') {
@@ -2407,7 +2410,7 @@
     for (const tab of candidates) {
       const size=tab.md.length*2;
       if (tab===active || size<=budget) {budget-=size;continue;}
-      if (source.editor?.release?.(tab)===false) continue;
+      if ((tab.kind==='code'?codeSource:source).editor?.release?.(tab)===false) continue;
       releaseTabDom(tab);
       tab.md=tab.savedMd='';
       tab.suspended=true;
@@ -2550,6 +2553,10 @@
     if (tab && tab.path !== current.path && !navHistoryRestoring) captureNavLocation();
     var previousPath = current.path;
     var tabSeq = ++showTabSeq;
+    if (tab.kind==='code' && codeSource.prepare && !codeSource.editor) {
+      await codeSource.prepare();
+      if (tabSeq!==showTabSeq || workspaceChanging || !tabs.includes(tab)) return false;
+    }
     if (previousPath && (current.kind==='drawio' || current.kind==='circuit')) {
       if (!await flushBeforeLeave() || tabSeq!==showTabSeq || workspaceChanging) return false;
       if (!releaseEngineeringEditor()) return false;
@@ -2599,6 +2606,7 @@
       SF.sessions?.opened(tab);
     }
     if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
+    if (current.kind!=='code') codeSource.editor?.bind(null,'');
     if (source.editor && (current.kind !== 'md' || view === 'wysiwyg')) source.editor.bind(null, '');
     if (SF.previewIndex) SF.previewIndex.reset(preview);
     if (previousPath !== current.path) invalidateStickyHeadings();
@@ -2677,7 +2685,8 @@
       slash.close();
       codeLabel.textContent = codeLabelOf(current.path);
       clearCodeWordMatch();
-      codeSource.value = current.md;
+      if (codeSource.editor) codeSource.editor.bind(tab,current.md,codeLangOf(current.path));
+      else codeSource.value = current.md;
       codeSource.scrollTop = 0;
       codeSource.scrollLeft = 0;
       renderCodeHighlight();
@@ -3088,7 +3097,8 @@
     document.body.classList.remove('kind-media', 'kind-pdf', 'kind-image', 'kind-code');
     document.getElementById('workspace').classList.remove('mode-code');
     document.getElementById('code-pane').classList.add('hidden');
-    codeSource.value = '';
+    if (codeSource.editor) codeSource.editor.bind(null,'');
+    else codeSource.value = '';
     if (SF.slang?.state().path) SF.slang.clear();
     codeHighlight.innerHTML = '<code></code>';
     codeLines.textContent = '1';
@@ -12704,7 +12714,8 @@
       owner.md = owner.savedMd = disk;
       mdDirty = false;
       if (owner.kind === 'code') {
-        codeSource.value = disk;
+        if (codeSource.editor) codeSource.editor.reset(disk);
+        else codeSource.value = disk;
         renderCodeHighlight();
         updateCodeLines();
         updateCodeCounts();
@@ -13482,6 +13493,7 @@
     return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(word) ? word : '';
   }
   function syncCodeWordMatch() {
+    if (codeSource.editor) return;
     if (current.kind !== 'code') {
       clearCodeWordMatch();
       clearCodeWordMarks();
@@ -13496,6 +13508,10 @@
   }
   function renderCodeHighlight() {
     if (current.kind !== 'code') return;
+    if (codeSource.editor) {
+      SF.slang?.schedule(current.path,codeSource.value);
+      return;
+    }
     var codeEl = codeHighlight.querySelector('code');
     if (!codeEl) {
       codeEl = document.createElement('code');
@@ -13509,6 +13525,7 @@
     if (SF.slang) SF.slang.schedule(current.path, codeSource.value);
   }
   function updateCodeLines() {
+    if (codeSource.editor) return;
     var count = codeSource.value.split('\n').length;
     if (count !== codeLineCount) {
       var text = '';
@@ -13519,23 +13536,25 @@
     codeLines.scrollTop = codeSource.scrollTop;
   }
   function syncCodeScroll() {
+    if (codeSource.editor) return;
     codeHighlight.scrollTop = codeSource.scrollTop;
     codeHighlight.scrollLeft = codeSource.scrollLeft;
   }
   function updateCodeCounts() {
     if (!isCodeDoc()) return;
-    wordEl.textContent = codeSource.value.split('\n').length + ' 行';
+    wordEl.textContent = (codeSource.editor?.lines ?? codeSource.value.split('\n').length) + ' 行';
   }
   var scheduleCodeHighlight = perfDebounce('codeHighlight', renderCodeHighlight, 60);
 
-  codeSource.addEventListener('input', function () {
-    if (!isCodeDoc()) return;
+  codeSource.addEventListener('input', function (event) {
+    if (!isCodeDoc() || (codeSource.editor && event.target!==codeSource)) return;
     current.md = codeSource.value;
     if (SF.slang?.isHdl(current.path)) SF.hdl?.changed?.(current.path);
     clearCodeWordMatch();
     markDirty();
     scheduleSave();
-    scheduleCodeHighlight();
+    if (codeSource.editor) SF.slang?.schedule(current.path,codeSource.value,event.detail?.from);
+    else scheduleCodeHighlight();
     updateCodeCounts();
   });
   codeSource.addEventListener('select', syncCodeWordMatch);
@@ -13547,7 +13566,7 @@
     if (document.activeElement === codeSource) syncCodeWordMatch();
   });
   codeSource.addEventListener('scroll', function () {
-    if (!isCodeDoc()) return;
+    if (!isCodeDoc() || codeSource.editor) return;
     codeLines.scrollTop = codeSource.scrollTop;
     syncCodeScroll();
   });
@@ -13555,7 +13574,7 @@
     if (dirty && !(current && current.temp)) saveNow(false);
   });
   codeSource.addEventListener('keydown', function (event) {
-    if (event.key !== 'Tab') return;
+    if (event.defaultPrevented || codeSource.editor || event.key !== 'Tab') return;
     event.preventDefault();
     var start = codeSource.selectionStart;
     var end = codeSource.selectionEnd;

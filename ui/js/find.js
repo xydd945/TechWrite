@@ -718,7 +718,7 @@ window.SF.find = (function () {
   }
 
   function surfaceFor(node) {
-    var editor = node && node.closest && node.closest('#source.source-host');
+    var editor = node && node.closest && node.closest('#source.source-host,#code-source.source-host');
     if (editor) return textareaTarget(editor);
     for (var i = 0; i < state.surfaces.length; i += 1) {
       var surface = state.surfaces[i];
@@ -771,6 +771,8 @@ window.SF.find = (function () {
         return surface.factory();
       }
     }
+    var code = document.getElementById('code-source');
+    if (code && code.offsetParent) return textareaTarget(code);
     var doc = document.getElementById('doc');
     if (doc && doc.offsetParent) return domTarget(doc);
     var source = document.getElementById('source');
