@@ -1403,7 +1403,11 @@ window.SF.nodegraph = (function () {
           : '';
       }).join('\u001e');
     }
+    // Dockview keeps inactive tabs mounted and measurable. Geometry alone
+    // cannot tell us whether it is safe to run the particle loop.
+    function panelShown() { return options.panelVisible?.() !== false; }
     function graphVisible() {
+      if (!panelShown()) return false;
       return explorer && explorer.active ? explorer.visible : canvas.clientWidth > 0 && canvas.clientHeight > 0;
     }
     /* 引用上下文未变化时不重建整张图谱；图谱面板收起时只记录上下文，
@@ -3635,7 +3639,7 @@ window.SF.nodegraph = (function () {
 
     function fieldFrame(now) {
       fieldRaf = 0;
-      if (!fieldActive() || !fieldState) return;
+      if (!fieldActive() || !fieldState || !panelShown()) return;
       if (!canvas.clientWidth || !canvas.clientHeight || document.hidden) {
         scheduleFieldRetry();
         return;
@@ -3653,7 +3657,7 @@ window.SF.nodegraph = (function () {
     }
 
     function startField() {
-      if (!fieldActive() || !fieldState) return false;
+      if (!fieldActive() || !fieldState || !panelShown()) return false;
       if (!canvas.clientWidth || !canvas.clientHeight) {
         scheduleFieldRetry();
         return false;
@@ -4908,6 +4912,7 @@ window.SF.nodegraph = (function () {
       return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
     }
     function draw() {
+      if (!panelShown()) return;
       if (explorer && explorer.active) { explorer.draw(); return; }
       if (!width || !height) return;
       var drawStarted = perfNow();
@@ -7458,7 +7463,8 @@ window.SF.nodegraph = (function () {
     var resizeRaf = 0;
     var resizeFitPending = false;
     function resize(forceFit) {
-      if (explorer && explorer.active) { explorer.resize(); return; }
+      if (!panelShown()) return;
+      if (explorer && explorer.active) { explorer.resize(); explorer.draw(); return; }
       var oldW = width, oldH = height;
       width = wrap.clientWidth || canvas.clientWidth || 0;
       height = wrap.clientHeight || canvas.clientHeight || 0;
@@ -7534,6 +7540,7 @@ window.SF.nodegraph = (function () {
     bindMinimap();
     bindFilePicker();
     var explorer = SF.graphExplorer && SF.graphExplorer(wrap,{
+      visible:panelShown,
       open:activate, link:openLinkEditor, hover:notifyNodeHover,
       switch:function (enabled) {
         if (enabled) {

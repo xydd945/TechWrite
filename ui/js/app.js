@@ -1526,6 +1526,7 @@
       onOpen: openFile
     });
     kbMap = SF.nodegraph.init({
+      panelVisible: () => panelVisible('kb'),
       canvas: document.getElementById('kb-canvas'),
       webglCanvas: document.getElementById('kb-webgl'),
       wrap: document.getElementById('kb-canvas-wrap'),
@@ -1720,6 +1721,7 @@
       } else {
         root = await api.setWorkspace(cwd);
       }
+      SF.refs?.setWorkspace?.(root);
       await Promise.all([workspace.setRoot(root), SF.profile && SF.profile.ready]);
       SF.hdl?.activateWorkspace?.(root);
       if (SF.collab) SF.collab.resetRoot();
@@ -3537,6 +3539,8 @@
       SF.agent?.resetWorkspace?.();
       SF.workspaceIndex?.dispose();
       SF.workspaceSearch?.close();
+      SF.refs?.setWorkspace?.(root);
+      refPanelTab='current';
       clearAllTabs();
       navHistory.length=0;
       lastNavPosition=null;
@@ -9356,12 +9360,20 @@
       if (emptyEl) { emptyEl.style.display = 'block'; emptyEl.textContent = '参考文献模块未加载'; }
       return;
     }
+    // The graph only needs citation data for documents that cite something.
+    // Do not bootstrap a whole SQLite library just to clear a hidden list.
+    if (!panelVisible('refs') && (!md?.includes('@') || !SF.refs.citationsInMarkdown(md).length)) {
+      kbMap?.setCitations?.([],true);
+      return;
+    }
     const owner=current,revision=current.edit;
     SF.refs.ensureLoaded().then(function () {
       if (current!==owner || current.edit!==revision) return;
-      renderRefTabs();
-      if (refPanelTab === 'current') renderCurrentRefs(md);
-      else renderGlobalRefList();
+      if (panelVisible('refs')) {
+        renderRefTabs();
+        if (refPanelTab === 'current') renderCurrentRefs(md);
+        else renderGlobalRefList();
+      }
       syncGraphCitations(md);
     });
   }

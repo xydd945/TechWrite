@@ -12,7 +12,7 @@
   if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
   const observed=[];
-  if (['mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario)) {
+  if (['mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
     function wrap(name,fn) {
       if(typeof fn!=='function') return fn;
       return function() {
@@ -6123,6 +6123,146 @@
     }
   }
 
+  // Warm-up via Atlas would hide a native stall during initial references
+  // migration. Open the manual as the first document and interact immediately.
+  async function graphGesture() {
+    const kb=SF.bench.kb, states=out.graphSwitch=[];
+    out.profile=observed;
+    const snap=name=>states.push({name,ms:elapsed(),visible:SF.dock.isPanelVisible('kb'),...kb.perfStats()});
+    const input=(name,x,y)=>invoke('bench_measure',{name,point:[x,y]});
+    const click=async selector=>{
+      const el=$(selector), r=el?.getBoundingClientRect();
+      if (!r?.width || !r.height || !el.contains(document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5)))
+        throw Error('Unavailable graph control '+selector);
+      await input('mousePressed',r.x+r.width*.5,r.y+r.height*.5);
+      await input('mouseReleased',r.x+r.width*.5,r.y+r.height*.5);
+    };
+    const lens=$('.ge-canvas');
+    const activity=out.activity={};
+    for(const name of ['pointerdown','pointermove','pointerup','gotpointercapture','lostpointercapture']) {
+      lens.addEventListener(name,event=>{if(event.isTrusted)activity[name]=(activity[name]||0)+1;});
+    }
+    const pan=async steps=>{
+      const r=lens.getBoundingClientRect();
+      const x=r.left+r.width*.39,y=r.top+r.height*.35;
+      if(!r.width || document.elementFromPoint(x,y)!==lens) throw Error('Overview unavailable');
+      const before=activity.pointerup||0;
+      await time('pan.start',()=>input('mousePressed',x,y));
+      for(let i=0;i<steps;i++) {
+        await time('pan.step',async()=>{
+          await input('mouseMoved',x+Math.min(r.width*.23,90)*(i+1)/steps,y+Math.cos(i*.26)*Math.min(15,r.height*.06));
+          await next();
+        });
+      }
+      if (lens.style.cursor!=='grabbing') throw Error('View did not move');
+      await input('mouseReleased',x+Math.min(r.width*.23,90),y);
+      await paint();
+      if(activity.pointerup!==before+1 || !activity.gotpointercapture) throw Error('Pointer capture failed');
+    };
+    await wait(()=>SF.dock.isPanelVisible('kb') && lens?.offsetWidth,'overview');
+    const boot=SF.api.refsBootstrap;
+    out.refs=[];
+    SF.api.refsBootstrap=async(...args)=>{
+      const event={start:elapsed()};
+      out.refs.push(event);
+      const result=await boot(...args);
+      event.end=elapsed();
+      event.rows=result.items;
+      event.migration=result.migration?.ran;
+      return result;
+    };
+    let active=true;
+    const pulse=(async()=>{
+      while(active) {
+        await time('native',()=>invoke('workspace_root'));
+        await sleep(35);
+      }
+    })();
+    try {
+      snap('start');
+      await time('first',()=>open('docs\\example\\SpaceFibre-ECSS-E-ST-50-11C-中文版.md'));
+      snap('opened');
+      // Do not call checkpoint() between open and the first gesture. It
+      // shares the window thread and would wait out a native stall.
+      if(cfg.scenario.endsWith('canvas')) {
+        await time('first.canvas',async()=>{
+          await click('.ge-tabs [data-mode="full"]');
+          await wait(()=>$('#kb-canvas')?.offsetWidth && kb.perfStats().mode!=='overview','canvas entered',5000);
+          await paint();
+        });
+        snap('first-canvas');
+        await click('.ge-tabs [data-mode="lens"]');
+        await wait(()=>lens.offsetWidth && kb.perfStats().mode==='overview','overview restored',5000);
+        await paint();
+      }
+      await frames('pan',()=>pan(24));
+      await wait(()=>kb.perfStats().nodes>20,'manual graph');
+      snap('panned');
+      await checkpoint('panned');
+      for(let i=0;i<3;i++) {
+        await time('canvas',async()=>{
+          await click('.ge-tabs [data-mode="full"]');
+          await wait(()=>$('#kb-canvas')?.offsetWidth && kb.perfStats().mode!=='overview','canvas active',5000);
+          await paint();
+        });
+        snap('canvas-'+i);
+        await frames('canvas',async()=>sleep(450));
+        await time('overview',async()=>{
+          await click('.ge-tabs [data-mode="lens"]');
+          await wait(()=>lens.offsetWidth && kb.perfStats().mode==='overview','overview active',5000);
+          await paint();
+        });
+        snap('overview-'+i);
+        await frames('pan',()=>pan(20));
+      }
+      out.auto=out.refs.length;
+      await time('references',()=>SF.refs.ensureLoaded());
+      if(!SF.refs.items().some(v=>v.note?.includes('.refs.json'))) throw Error('Legacy reference was lost');
+      snap('done');
+      await checkpoint('returned');
+    } finally {
+      active=false;
+      await pulse;
+    }
+  }
+  async function graphSwitch() {
+    const kb=SF.bench.kb;
+    out.profile=observed;
+    const tab=id=>$('.dv-tab[data-tab-panel-id="'+id+'"]');
+    const states=out.graphSwitch=[];
+    const snap=name=>states.push({name,ms:elapsed(),visible:SF.dock.isPanelVisible('kb'),hasSize:kb.isVisible(),...kb.perfStats()});
+    const click=id=>{
+      const el=tab(id);
+      if(!el?.offsetWidth) throw Error('missing panel '+id);
+      const r=el.getBoundingClientRect();
+      for (const type of ['pointerdown','mousedown','pointerup','mouseup','click']) {
+        const C=type.startsWith('pointer')?PointerEvent:MouseEvent;
+        el.dispatchEvent(new C(type,{bubbles:true,cancelable:true,clientX:r.left+12,clientY:r.top+9,view:window,
+          button:0,buttons:type.endsWith('down')?1:0,pointerId:1,pointerType:'mouse',isPrimary:true}));
+      }
+    };
+    SF.dock.openPanel('git');
+    await SF.bench.setView('wysiwyg');
+    await paint();await sleep(300);
+    snap('hidden');
+    await checkpoint('preopen');
+    await time('doc',()=>open('docs\\example\\SpaceFibre-ECSS-E-ST-50-11C-中文版.md'));
+    snap('document');await checkpoint('loaded');
+    await wait(()=>kb.perfStats().nodes>20,'manual graph');
+    await sleep(1000);snap('ready');
+    await checkpoint('before-click');
+    await frames('switch',async()=>{
+      for(let i=0;i<4;i++) {
+        await time('show',async()=>{click('kb');await wait(()=>SF.dock.isPanelVisible('kb'),'KB visible',3000);await paint();});
+        snap('show-'+i);await checkpoint('shown-'+i);
+        await sleep(i?300:1600);snap('steady-'+i);
+        await time('hide',async()=>{click('git');await wait(()=>!SF.dock.isPanelVisible('kb'),'KB hidden',3000);await paint();});
+        snap('hide-'+i);await sleep(250);
+      }
+    });
+    await checkpoint('switched');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6138,6 +6278,7 @@
       SF.api.invoke=(cmd,args)=>cmd==='read_input'?Promise.resolve(false):invoke(cmd,args);
     }
     if(cfg.scenario==='startup') return;
+    if(cfg.scenario.startsWith('graphswitchcold')||cfg.scenario==='graphswitchwarm') return graphGesture();
     if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
     if(cfg.scenario==='restore') {
       await wait(()=>SF.bench.current.path?.endsWith('Atlas.md') && $('#doc h1'), 'restore');
@@ -6277,6 +6418,7 @@
       case 'patchmemory': return patchMemory();
       case 'importbefore': case 'importdesk': case 'importguard': return importDesk();
       case 'termrapid': return termRapid();
+      case 'graphswitch': return graphSwitch();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -96,6 +96,10 @@ if ($Case -in 'regload','reglarge','regkeys','regui','space','regprofile') {
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }
   if ($LASTEXITCODE) { throw 'Register fixture failed' }
 }
+if ($Case -like 'graphswitch*') {
+  node "$PSScriptRoot\graph-switch.cjs" $workspace $Case
+  if ($LASTEXITCODE) { throw 'Graph switch fixture failed' }
+}
 if ($Case -in 'guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
   node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }

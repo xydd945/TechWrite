@@ -65,6 +65,7 @@ pub async fn bench_measure(
     name: String,
     crop: Option<[f64; 5]>,
     webp: Option<bool>,
+    point: Option<[f64; 2]>,
 ) -> Result<Value, String> {
     if name == "compact" || name == "usual" {
         let (width, height) = if name == "compact" { (940., 600.) } else { (1440., 917.) };
@@ -95,6 +96,7 @@ pub async fn bench_measure(
         "retainers" if env::var_os("DW_BENCH_RETAINERS").is_some() =>
             ("HeapProfiler.takeHeapSnapshot", r#"{"reportProgress":false,"captureNumericValue":false}"#),
         "collect" => ("HeapProfiler.collectGarbage", "{}"),
+        "mousePressed" | "mouseMoved" | "mouseReleased" => ("Input.dispatchMouseEvent", "{}"),
         "insert" => ("Input.insertText", r#"{"text":"Y"}"#),
         "dom" => ("Memory.getDOMCounters", "{}"),
         "enable" => ("Performance.enable", "{}"),
@@ -105,7 +107,17 @@ pub async fn bench_measure(
         _ => return Err("Unsupported measurement".to_string()),
     };
     let format=if webp.unwrap_or(false) { "webp" } else { "png" };
-    let params=if method=="Page.captureScreenshot" {
+    let params=if method=="Input.dispatchMouseEvent" {
+        // Only in this test WebView. Exercise real pointer capture without ever
+        // moving the Windows cursor or interacting with a production app.
+        let [x,y]=point.ok_or("Missing pointer coordinates")?;
+        if ![x,y].iter().all(|v| (0.0..4096.0).contains(v)) {
+            return Err("Invalid test coordinate".into());
+        }
+        serde_json::json!({"type":name,"x":x,"y":y,"button":"left",
+          "buttons":if name=="mouseReleased"{0}else{1},
+          "clickCount":if name=="mouseMoved"{0}else{1}}).to_string()
+    } else if method=="Page.captureScreenshot" {
         let mut config=serde_json::json!({
             "format":format,"fromSurface":true,"captureBeyondViewport":false
         });

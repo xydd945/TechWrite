@@ -11,6 +11,10 @@ window.SF.api = (function () {
     return core.invoke(command, args || {}, options);
   }
 
+  function referenceCommand(command, args) {
+    return invoke(command, {...args, root:window.SF.refs?.workspaceRoot?.() || null});
+  }
+
   function gitCommand(command,args) {
     const target=window.SF.git?.target?.();
     if(!target) return Promise.reject(new Error('请先刷新 Git 面板'));
@@ -40,22 +44,22 @@ window.SF.api = (function () {
     workspaceStamps: function (paths) { return invoke('workspace_stamps', {paths:paths}); },
     workspaceReadBatch: function (paths) { return invoke('workspace_read_batch', {paths:paths}); },
     setWorkspace: function (path) { return invoke('set_workspace', { path: path }); },
-    refsBootstrap: function () { return invoke('refs_bootstrap'); },
+    refsBootstrap: function () { return referenceCommand('refs_bootstrap'); },
     refsList: function (query, collectionId, libraryId) {
-      return invoke('refs_list', {
+      return referenceCommand('refs_list', {
         query: query || '',
         collectionId: collectionId || '',
         libraryId: libraryId || ''
       });
     },
-    refsUpsert: function (item) { return invoke('refs_upsert', { item: item }); },
-    refsDelete: function (id) { return invoke('refs_delete', { id: id }); },
-    refsCollections: function () { return invoke('refs_collections'); },
-    refsLibraries: function () { return invoke('refs_libraries'); },
-    refsLibraryCreate: function (name) { return invoke('refs_library_create', { name: name }); },
-    refsLibraryRename: function (id, name) { return invoke('refs_library_rename', { id: id, name: name }); },
-    refsLibraryDelete: function (id) { return invoke('refs_library_delete', { id: id }); },
-    refsRemoveCitations: function (key) { return invoke('refs_remove_citations', { key: key }); },
+    refsUpsert: function (item) { return referenceCommand('refs_upsert', { item: item }); },
+    refsDelete: function (id) { return referenceCommand('refs_delete', { id: id }); },
+    refsCollections: function () { return referenceCommand('refs_collections'); },
+    refsLibraries: function () { return referenceCommand('refs_libraries'); },
+    refsLibraryCreate: function (name) { return referenceCommand('refs_library_create', { name: name }); },
+    refsLibraryRename: function (id, name) { return referenceCommand('refs_library_rename', { id: id, name: name }); },
+    refsLibraryDelete: function (id) { return referenceCommand('refs_library_delete', { id: id }); },
+    refsRemoveCitations: function (key) { return referenceCommand('refs_remove_citations', { key: key }); },
     listDir: async function (path) {
       const data=await invoke('list_dir',{path,compact:true});
       if (Array.isArray(data)) return data; // A previous desktop process.

@@ -164,64 +164,137 @@ fn workspace_root(state: State<AppState>) -> Result<String, String> {
     Ok(display_path(&canonical_workspace(&state)?))
 }
 
-#[tauri::command]
-fn refs_bootstrap(state: State<AppState>) -> Result<Value, String> {
-    refs::bootstrap(&canonical_workspace(&state)?)
+// A reference lookup can include the first legacy migration or wait for a
+// SQLite writer. Neither filesystem traversal nor SQLite belongs to the
+// window's IPC dispatcher. Snapshot the root without keeping the mutex over I/O.
+async fn reference_task<T: Send + 'static>(
+    state: State<'_, AppState>,
+    root: Option<String>,
+    task: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let workspace = state
+        .workspace
+        .lock()
+        .map_err(|_| "工作区状态不可用")?
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = workspace
+            .canonicalize()
+            .map_err(|e| format!("工作区路径无效: {e}"))?;
+        if root
+            .as_deref()
+            .is_some_and(|expected| Path::new(expected) != Path::new(&display_path(&workspace)))
+        {
+            return Err("工作区已改变，已取消文献库操作".into());
+        }
+        task(&workspace)
+    })
+    .await
+    .map_err(|e| format!("文献库后台任务失败，{e}"))?
 }
 
 #[tauri::command]
-fn refs_list(
+async fn refs_bootstrap(state: State<'_, AppState>, root: Option<String>) -> Result<Value, String> {
+    reference_task(state, root, refs::bootstrap).await
+}
+
+#[tauri::command]
+async fn refs_list(
     query: Option<String>,
     collection_id: Option<String>,
     library_id: Option<String>,
-    state: State<AppState>,
+    state: State<'_, AppState>,
+    root: Option<String>,
 ) -> Result<Value, String> {
-    refs::list(
-        &canonical_workspace(&state)?,
-        &query.unwrap_or_default(),
-        &collection_id.unwrap_or_default(),
-        &library_id.unwrap_or_default(),
-    )
+    reference_task(state, root, move |workspace| {
+        refs::list(
+            workspace,
+            &query.unwrap_or_default(),
+            &collection_id.unwrap_or_default(),
+            &library_id.unwrap_or_default(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-fn refs_upsert(item: Value, state: State<AppState>) -> Result<Value, String> {
-    refs::upsert(&canonical_workspace(&state)?, item)
+async fn refs_upsert(
+    item: Value,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<Value, String> {
+    reference_task(state, root, move |workspace| refs::upsert(workspace, item)).await
 }
 
 #[tauri::command]
-fn refs_delete(id: String, state: State<AppState>) -> Result<(), String> {
-    refs::delete(&canonical_workspace(&state)?, &id)
+async fn refs_delete(
+    id: String,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<(), String> {
+    reference_task(state, root, move |workspace| refs::delete(workspace, &id)).await
 }
 
 #[tauri::command]
-fn refs_collections(state: State<AppState>) -> Result<Value, String> {
-    refs::collections(&canonical_workspace(&state)?)
+async fn refs_collections(
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<Value, String> {
+    reference_task(state, root, refs::collections).await
 }
 
 #[tauri::command]
-fn refs_libraries(state: State<AppState>) -> Result<Value, String> {
-    refs::libraries(&canonical_workspace(&state)?)
+async fn refs_libraries(state: State<'_, AppState>, root: Option<String>) -> Result<Value, String> {
+    reference_task(state, root, refs::libraries).await
 }
 
 #[tauri::command]
-fn refs_library_create(name: String, state: State<AppState>) -> Result<Value, String> {
-    refs::library_create(&canonical_workspace(&state)?, &name)
+async fn refs_library_create(
+    name: String,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<Value, String> {
+    reference_task(state, root, move |workspace| {
+        refs::library_create(workspace, &name)
+    })
+    .await
 }
 
 #[tauri::command]
-fn refs_library_rename(id: String, name: String, state: State<AppState>) -> Result<(), String> {
-    refs::library_rename(&canonical_workspace(&state)?, &id, &name)
+async fn refs_library_rename(
+    id: String,
+    name: String,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<(), String> {
+    reference_task(state, root, move |workspace| {
+        refs::library_rename(workspace, &id, &name)
+    })
+    .await
 }
 
 #[tauri::command]
-fn refs_library_delete(id: String, state: State<AppState>) -> Result<(), String> {
-    refs::library_delete(&canonical_workspace(&state)?, &id)
+async fn refs_library_delete(
+    id: String,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<(), String> {
+    reference_task(state, root, move |workspace| {
+        refs::library_delete(workspace, &id)
+    })
+    .await
 }
 
 #[tauri::command]
-fn refs_remove_citations(key: String, state: State<AppState>) -> Result<Value, String> {
-    refs::remove_citations(&canonical_workspace(&state)?, &key)
+async fn refs_remove_citations(
+    key: String,
+    state: State<'_, AppState>,
+    root: Option<String>,
+) -> Result<Value, String> {
+    reference_task(state, root, move |workspace| {
+        refs::remove_citations(workspace, &key)
+    })
+    .await
 }
 
 #[tauri::command(async)]

@@ -191,7 +191,7 @@
     }
     function paint() {
       handle=0;
-      if (!graph || !w || !h || !canvas.offsetWidth) return;
+      if (!graph || !w || !h || hooks.visible?.()===false || !canvas.offsetWidth) return;
       const start=performance.now();
       if (!palette) palette = theme();
       ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -266,6 +266,7 @@
     });
     canvas.addEventListener('pointermove', e => {
       if (drag) {
+        if (drag.id!==e.pointerId) return;
         const point=local(e,drag.rect);
         const dx=point.x-drag.x, dy=point.y-drag.y;
         if (!drag.moved && Math.hypot(dx,dy)<4) return;
@@ -290,7 +291,13 @@
       canvas.style.cursor=hit?'pointer':'grab';
       if (!moved) hooks.select(hit);
     });
-    canvas.addEventListener('lostpointercapture', () => { drag=null; });
+    function cancelDrag(event) {
+      if (!drag || event.pointerId!==drag.id) return;
+      drag=null;
+      canvas.style.cursor='grab';
+    }
+    canvas.addEventListener('lostpointercapture',cancelDrag);
+    canvas.addEventListener('pointercancel',cancelDrag);
     canvas.addEventListener('dblclick',e=>{ const c=at(e); if (c?.rows.length===1) hooks.open(c.node); });
     canvas.addEventListener('keydown', e=>{
       switch(e.key) {

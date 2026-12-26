@@ -86,6 +86,20 @@
     if (bump !== false) state.version++;
   }
 
+  let workspaceRoot='', generation=0;
+  function resetLibrary(root) {
+    workspaceRoot=root;
+    generation++;
+    state.loaded=false;
+    state.loading=null;
+    state.libraries=[];
+    state.activeLibraryId=state.error='';
+    setItems([]);
+  }
+  function checkScope(token) {
+    if (generation!==token) throw Error('已切换工作区，文献库操作已停止');
+  }
+
   function ensureLoaded(force) {
     if (state.loaded && !force) return Promise.resolve(state.items);
     if (state.loading) return state.loading;
@@ -95,39 +109,34 @@
       state.error = '文献库 API 不可用';
       return Promise.resolve(state.items);
     }
-    state.loading = Promise.resolve()
-      .then(function () { return bridge.refsBootstrap(); })
-      .then(function () { return bridge.refsLibraries ? bridge.refsLibraries() : null; })
-      .then(function (libs) {
-        state.libraries = (libs && libs.libraries) || [];
-        if (!state.libraries.length) {
-          state.libraries = [{ id: 'default', name: '默认文献库', count: 0 }];
-        }
-        var known = state.libraries.some(function (lib) { return lib.id === state.activeLibraryId; });
-        if (!known) state.activeLibraryId = state.libraries[0].id;
-        return bridge.refsList('', '', state.activeLibraryId);
-      })
-      .then(function (result) {
-        setItems((result && result.items) || [], false);
-        state.loaded = true;
-        state.error = '';
-        state.version++;
-        return state.items;
-      })
-      .catch(function (err) {
-        state.loaded = true;
-        state.error = err && err.message ? err.message : String(err);
-        state.version++;
-        return state.items;
-      })
-      .then(function (items) {
-        state.loading = null;
-        return items;
-      }, function (err) {
-        state.loading = null;
-        throw err;
-      });
-    return state.loading;
+    // A late result (or error) must not replace the next workspace's
+    // reference list, or clear its pending load.
+    const token=generation;
+    const task=Promise.resolve().then(async()=>{
+      if (state.loading!==task) return [];
+      await bridge.refsBootstrap();
+      if (state.loading!==task) return [];
+      const result=await bridge.refsLibraries?.();
+      if (state.loading!==task) return [];
+      const libs=result?.libraries?.length ? result.libraries : [{ id:'default', name:'默认文献库', count:0 }];
+      const id=libs.some(lib=>lib.id===state.activeLibraryId) ? state.activeLibraryId : libs[0].id;
+      const rows=await bridge.refsList('','',id);
+      if (state.loading!==task) return [];
+      state.libraries=libs;
+      state.activeLibraryId=id;
+      setItems(rows?.items || []);
+      state.loaded=true;
+      state.error='';
+      return state.items;
+    }).catch(err=>{
+      if (generation!==token || state.loading!==task) return [];
+      state.loaded=false;
+      state.error=err?.message || String(err);
+      state.version++;
+      return state.items;
+    }).finally(()=>{ if (state.loading===task) state.loading=null; });
+    state.loading=task;
+    return task;
   }
 
   function items() { return state.items.slice(); }
@@ -237,7 +246,9 @@
     var bridge = api();
     if (!bridge || !bridge.refsUpsert) return Promise.reject(new Error('文献库 API 不可用'));
     var payload = normalizeForSave(item);
+    const token=generation;
     return bridge.refsUpsert(payload).then(function (result) {
+      checkScope(token);
       var saved = (result && result.item) || payload;
       var oldId = payload.id;
       var found = -1;
@@ -259,7 +270,9 @@
   function removeItem(id) {
     var bridge = api();
     if (!bridge || !bridge.refsDelete) return Promise.reject(new Error('文献库 API 不可用'));
+    const token=generation;
     return bridge.refsDelete(id).then(function () {
+      checkScope(token);
       setItems(state.items.filter(function (item) { return item.id !== id; }));
     });
   }
@@ -642,12 +655,15 @@
   function importText(raw, filename) {
     var itemsToSave = parseImport(raw, filename);
     if (!itemsToSave.length) return Promise.resolve({ added: 0, errors: [] });
+    const token=generation;
     return ensureLoaded().then(function () {
+      checkScope(token);
       var added = 0;
       var errors = [];
       var chain = Promise.resolve();
       itemsToSave.forEach(function (item) {
         chain = chain.then(function () {
+          checkScope(token);
           var payload = normalizeForSave(item);
           if (!payload.title && !payload.author.length) return null;
           return saveItem(payload).then(function () { added++; })
@@ -705,13 +721,16 @@
   }
   function setActiveLibrary(id) {
     state.activeLibraryId = id || 'default';
+    state.loading=null;
     state.loaded = false;
     return ensureLoaded(true);
   }
   function createLibrary(name) {
     var bridge = api();
     if (!bridge || !bridge.refsLibraryCreate) return Promise.reject(new Error('文献库 API 不可用'));
+    const token=generation;
     return bridge.refsLibraryCreate(name).then(function () {
+      checkScope(token);
       state.loaded = false;
       return ensureLoaded(true);
     });
@@ -719,7 +738,9 @@
   function removeLibrary(id) {
     var bridge = api();
     if (!bridge || !bridge.refsLibraryDelete) return Promise.reject(new Error('文献库 API 不可用'));
+    const token=generation;
     return bridge.refsLibraryDelete(id).then(function () {
+      checkScope(token);
       if (state.activeLibraryId === id) state.activeLibraryId = 'default';
       state.loaded = false;
       return ensureLoaded(true);
@@ -798,6 +819,8 @@
     createLibrary: createLibrary,
     removeLibrary: removeLibrary,
     citationsInMarkdown: citationsInMarkdown,
-    reset: function () { state.loaded = false; state.loading = null; setItems([], false); return ensureLoaded(true); }
+    workspaceRoot: () => workspaceRoot,
+    setWorkspace(root) { if (root!==workspaceRoot) resetLibrary(root); },
+    reset() { resetLibrary(workspaceRoot); return ensureLoaded(true); }
   };
 })();

@@ -54,7 +54,7 @@
     let active=true, location=[], page=0, searchFrame=0;
     const pageSize=48;
     try { active=localStorage.getItem(choice)!=='full'; } catch {}
-    const lens = SF.graphLens(canvas, { select,open:hooks.open,zoom:text=>{ if (fit.textContent!==text) fit.textContent=text; } });
+    const lens = SF.graphLens(canvas, { visible:hooks.visible,select,open:hooks.open,zoom:text=>{ if (fit.textContent!==text) fit.textContent=text; } });
     function compact() { return root.clientWidth < 722; }
     function listOpen(open) {
       root.classList.toggle('ge-show',open);

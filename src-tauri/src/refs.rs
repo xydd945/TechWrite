@@ -293,22 +293,12 @@ fn insert_or_update_item(
 }
 
 pub fn bootstrap(workspace: &Path) -> Result<Value, String> {
-    let conn = open(workspace)?;
-    let migrated: Option<String> = conn
-        .query_row("SELECT value FROM meta WHERE key='legacy_migrated_at'", [], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
-    let mut migration = json!({ "ran": false, "items": 0, "errors": [] });
-    if migrated.is_none() {
-        migration = migrate_legacy(&conn, workspace)?;
-        conn.execute(
-            "INSERT INTO meta(key, value) VALUES('legacy_migrated_at', ?1)
-             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            params![now_ms().to_string()],
-        )
-        .map_err(|e| e.to_string())?;
-        migration["ran"] = json!(true);
-    }
+    let mut conn = open(workspace)?;
+    let migration = if migrated(&conn)? {
+        json!({ "ran": false, "items": 0, "errors": [] })
+    } else {
+        migrate_legacy(&mut conn, workspace)?
+    };
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM items", [], |r| r.get(0))
         .map_err(|e| e.to_string())?;
@@ -319,10 +309,24 @@ pub fn bootstrap(workspace: &Path) -> Result<Value, String> {
     }))
 }
 
-fn migrate_legacy(conn: &Connection, workspace: &Path) -> Result<Value, String> {
-    let mut sidecars = Vec::new();
-    collect_sidecars(workspace, &mut sidecars);
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+fn migrated(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM meta WHERE key='legacy_migrated_at')",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn migrate_legacy(conn: &mut Connection, workspace: &Path) -> Result<Value, String> {
+    let sidecars = collect_sources(workspace, Source::Sidecar);
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    // Another open may have finished the migration during our directory scan.
+    if migrated(&tx)? {
+        return Ok(json!({ "ran": false, "items": 0, "errors": [] }));
+    }
     let mut imported = 0usize;
     let mut errors: Vec<String> = Vec::new();
     for sidecar in sidecars {
@@ -414,28 +418,80 @@ fn migrate_legacy(conn: &Connection, workspace: &Path) -> Result<Value, String> 
         )
         .ok();
     }
+    tx.execute(
+        "INSERT INTO meta(key, value) VALUES('legacy_migrated_at', ?1)",
+        params![now_ms().to_string()],
+    )
+    .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(json!({ "ran": true, "items": imported, "errors": errors }))
 }
 
-fn collect_sidecars(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if path.is_dir() {
-            if matches!(name.as_str(), ".digwriter" | "node_modules" | "target" | "dist" | "__pycache__") {
+#[derive(Clone, Copy)]
+enum Source {
+    Sidecar,
+    Markdown,
+}
+
+// read_dir already gives us a file type on Windows. Calling path.is_dir()
+// on every cache entry instead used to open hundreds of thousands of handles.
+fn collect_sources(root: &Path, source: Source) -> Vec<PathBuf> {
+    let mut pending = vec![root.to_owned()];
+    let mut files = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_symlink() {
                 continue;
             }
-            collect_sidecars(&path, out);
-            continue;
-        }
-        if name.ends_with(".refs.json") {
-            out.push(path);
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if kind.is_dir() {
+                // Preserve legacy user folders such as .notes. Skip generated
+                // caches, VCS metadata and junctions (including cycles).
+                let lower = name.to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    ".git"
+                        | ".svn"
+                        | ".hg"
+                        | ".digwriter"
+                        | ".tmp"
+                        | ".cache"
+                        | "node_modules"
+                        | "target"
+                        | "dist"
+                        | "__pycache__"
+                ) || lower.starts_with(".tmp-")
+                    || (matches!(source, Source::Markdown) && lower == "build")
+                {
+                    continue;
+                }
+                if entry
+                    .metadata()
+                    .is_ok_and(|m| !crate::workspace_index::linked(&m))
+                {
+                    pending.push(entry.path());
+                }
+            } else if kind.is_file()
+                && match source {
+                    Source::Sidecar => name.ends_with(".refs.json"),
+                    Source::Markdown => name
+                        .rsplit_once('.')
+                        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("md")),
+                }
+            {
+                files.push(entry.path());
+            }
         }
     }
+    files.sort_unstable();
+    files
 }
 
 pub fn list(
@@ -692,40 +748,20 @@ fn remove_citation_key_in_text(text: &str, key: &str) -> (String, usize) {
     (out, removed)
 }
 
-fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if path.is_dir() {
-            if matches!(name.as_str(), ".digwriter" | "node_modules" | "target" | "dist" | "build" | "__pycache__" | ".git") {
-                continue;
-            }
-            collect_markdown(&path, out);
-            continue;
-        }
-        if name.to_lowercase().ends_with(".md") {
-            out.push(path);
-        }
-    }
-}
-
 pub fn remove_citations(workspace: &Path, key: &str) -> Result<Value, String> {
     let key = key.trim();
     if key.is_empty() {
         return Err("citation key 为空".into());
     }
-    let mut files = Vec::new();
-    collect_markdown(workspace, &mut files);
+    let files = collect_sources(workspace, Source::Markdown);
     let mut documents = 0usize;
     let mut removed = 0usize;
     for path in files {
         let Ok(text) = fs::read_to_string(&path) else { continue; };
         let (next, count) = remove_citation_key_in_text(&text, key);
         if count > 0 {
-            fs::write(&path, next).map_err(|e| format!("写入 {} 失败: {e}", path.to_string_lossy()))?;
+            crate::document_io::checked(&path, &next, &text, false)
+                .map_err(|e| format!("写入 {} 失败: {e}", path.to_string_lossy()))?;
             documents += 1;
             removed += count;
         }
@@ -736,6 +772,52 @@ pub fn remove_citations(workspace: &Path, key: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_cache_and_links_but_migrates_real_documents_once() {
+        let root = std::env::temp_dir().join(format!("digwriter-refs-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let dir = root.join("workspace");
+        let raw = r#"{"entries":[{"key":"ref42","text":"Hardware manual"}]}"#;
+        for name in [
+            "manual",
+            ".git/objects",
+            ".tmp-workbench/profiles/Cache",
+            "node_modules/a",
+            "target/debug",
+        ] {
+            let child = dir.join(name);
+            fs::create_dir_all(&child).unwrap();
+            fs::write(child.join("index.refs.json"), raw).unwrap();
+            fs::write(child.join("index.md"), "see [@ref42]").unwrap();
+        }
+        let outside = root.join("external");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("private.refs.json"), raw).unwrap();
+        fs::write(outside.join("private.md"), "see [@ref42]").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, dir.join("linked")).unwrap();
+        #[cfg(windows)]
+        {
+            // Creating symlinks is optional for a non-elevated Windows account.
+            let _ = std::os::windows::fs::symlink_dir(&outside, dir.join("linked"));
+        }
+        let first = bootstrap(&dir).unwrap();
+        let second = bootstrap(&dir).unwrap();
+        let edits = remove_citations(&dir, "ref42").unwrap();
+        let clean = fs::read_to_string(dir.join("manual/index.md")).unwrap();
+        let cached =
+            fs::read_to_string(dir.join(".tmp-workbench/profiles/Cache/index.md")).unwrap();
+        let untouched = fs::read_to_string(outside.join("private.md")).unwrap();
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(first["migration"]["items"], 1);
+        assert_eq!(second["migration"]["ran"], false);
+        assert_eq!(second["items"], 1);
+        assert_eq!(edits["documents"], 1);
+        assert!(!clean.contains("ref42"));
+        assert_eq!(cached, "see [@ref42]");
+        assert_eq!(untouched, "see [@ref42]");
+    }
 
     #[test]
     fn bootstrap_list_upsert_delete() {
