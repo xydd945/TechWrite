@@ -907,6 +907,9 @@ async fn authenticate(
 
     let mut config = client::Config::default();
     config.inactivity_timeout = Some(Duration::from_secs(30 * 60));
+    // PTY and SFTP alternate short application packets. Do not hold a
+    // request behind the acknowledgement of the preceding channel message.
+    config.nodelay = true;
     config.keepalive_interval = Some(Duration::from_secs(30));
     config.keepalive_max = 3;
 
