@@ -735,7 +735,7 @@
   /* ---------- VS Code style view containers ---------- */
   function panelEl(name) {
     if (!name) return null;
-    if (name === 'control') return document.getElementById('control-panel');
+    if (name === 'control') return document.getElementById('classic-actions');
     if (name === 'terminal') return document.getElementById('terminal-view-panel');
     if (name === 'calc') return document.getElementById('calc-view-panel');
     return document.getElementById(name + '-panel');
@@ -4115,7 +4115,7 @@
       if (!isCodeDoc()) refreshKbAfterSave(importedPath, tempMd);
       setStatus('已保存', false);
       renderTabs();
-      return;
+      return true;
     }
     var owner = current;
     if (owner.recovered && !force) return false;
@@ -16564,6 +16564,13 @@
         applySidebar(false);
       });
     });
+    document.getElementById('classic-actions')?.addEventListener('click', function (event) {
+      var button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.command) SF.cmdPalette.run(button.dataset.command);
+      else if (button.dataset.action === 'commands') SF.cmdPalette.open();
+      else if (button.dataset.action === 'settings') document.getElementById('btn-settings').click();
+    });
     document.getElementById('activity-controls').addEventListener('click', function () {
       if (window.innerWidth <= 1000) document.body.classList.add('rb-open');
       applyRightbar(false);
@@ -17023,6 +17030,7 @@
     bindRegisters();
 
     document.addEventListener('keydown', function (event) {
+      if (event.defaultPrevented || event.isComposing || (event.altKey && (event.ctrlKey || event.metaKey))) return;
       if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         /* 应用撤销只在“刚执行过应用命令”时接管；输入过文字后一律交原生撤销，
@@ -17049,8 +17057,12 @@
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        saveNow(true);
-        if (isEditable() || isCodeDoc()) SF.toast('已保存');
+        var saving = current;
+        saveNow(true).then(function (ok) {
+          if (ok && current === saving && !dirty && (isEditable() || isCodeDoc())) SF.toast('已保存');
+        }).catch(function (err) {
+          SF.toast('保存失败：' + (err && err.message ? err.message : err));
+        });
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
         if (!current.path) return;

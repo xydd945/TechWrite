@@ -64,6 +64,58 @@ async function test(name, fn) {
     assert.ok(/硬件开发/.test(labels) && /RTL 设计/.test(labels) && /波形验证/.test(labels), '菜单文案缺新预设：' + labels);
   });
 
+  await test('顶部菜单与命令面板共用完整的预设清单', function () {
+    const expected = 'writing,proof,coding,hw,rtl,verif';
+    const list = dock.presetList();
+    assert.strictEqual(list.map(p => p.id).join(','), expected);
+    const buttons = Array.from(d.querySelectorAll('[data-item^="preset-"]'));
+    assert.strictEqual(buttons.map(el => el.dataset.item.slice(7)).join(','), expected);
+    assert.strictEqual(buttons.map(el => el.textContent.trim()).join('/'), list.map(p => p.label).join('/'));
+    const prefix = '视图.预设.preset-';
+    assert.strictEqual(w.SF.cmdPalette.list().filter(c => c.id.startsWith(prefix)).map(c => c.id.slice(prefix.length)).join(','), expected);
+    list[0].label = '改名';
+    assert.strictEqual(dock.presetList()[0].label, '写作');
+    assert.strictEqual(dock.applyPreset('constructor'), false);
+  });
+
+  await test('切换布局先保存最后的关闭操作，快捷键可往返并尊重输入上下文', async function () {
+    const key = (extra, node = d) => {
+      const event = new w.KeyboardEvent('keydown', Object.assign({
+        key: '0', bubbles: true, cancelable: true, ctrlKey: true, altKey: true
+      }, extra));
+      node.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const doc = d.getElementById('doc');
+    assert.strictEqual(key({}, d.getElementById('terminal-panel')), false);
+    assert.strictEqual(key({isComposing: true}), false);
+    assert.strictEqual(dock.isActive(), true);
+    assert(dock.closePanel('hdl'));
+    assert(key());
+    assert.strictEqual(dock.isActive(), false);
+    assert(JSON.parse(w.localStorage.getItem('sf-desk-dock-layout')).hidden.includes('hdl'));
+    assert(key({repeat: true}));
+    assert.strictEqual(dock.isActive(), false);
+    assert(key());
+    await app.sleep(150);
+    assert.strictEqual(dock.isActive(), true);
+    assert.strictEqual(dock.isPanelOpen('hdl'), false);
+    assert.strictEqual(d.getElementById('doc'), doc);
+    assert(dock.saveLayoutAs('未打开 HDL'));
+    const saved = dock.listCustoms().find(item => item.name === '未打开 HDL');
+    d.querySelector('[data-item="toggle-dock"]').click();
+    assert.strictEqual(dock.isActive(), false);
+    assert(w.SF.cmdPalette.run('视图.预设.preset-rtl'));
+    await app.sleep(160);
+    assert.strictEqual(dock.getLayoutSnapshot().panelCount, 17);
+    assert(groupOfActive('hdl'));
+    assert(dock.applyCustom(saved.id));
+    assert.strictEqual(dock.isPanelOpen('hdl'), false);
+    assert(dock.deleteCustom(saved.id));
+    d.querySelector('[data-item="preset-writing"]').click();
+    assert.strictEqual(dock.getLayoutSnapshot().panelCount, 17);
+  });
+
   await test('硬件开发：AI 面板 + ZiroEDA + Git 三块同时在场', async function () {
     apply('hw');
     await app.sleep(400);

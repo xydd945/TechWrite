@@ -873,6 +873,7 @@ window.SF.dock = (function () {
     try { state.api.clear(); } catch (err) { warn('clear 失败', err); }
     state.hidden = {};
     state.maximized = null;
+    state.custom = '';
     state.preset = PRESETS[presetName] ? presetName : 'writing';
     state.presetGuard = Date.now() + 600;
     /* D.3 边界：重置布局 / 切预设后，旧浮窗位置不再被「重开恢复」套用 */
@@ -904,9 +905,8 @@ window.SF.dock = (function () {
     return true;
   }
   function applyPreset(name) {
-    if (!PRESETS[name]) return false;
-    if (!state.active) { state.preset = name; return false; }
-    rebuild(name);
+    if (PRESET_ORDER.indexOf(name) < 0) return false;
+    if (!(state.active ? rebuild(name) : enable(name))) return false;
     toast('已切换到「' + PRESETS[name].label + '」预设');
     return true;
   }
@@ -1865,7 +1865,6 @@ window.SF.dock = (function () {
     }
     if (key === 'ArrowLeft') { event.preventDefault(); cycleTab(-1); return; }
     if (key === 'ArrowRight') { event.preventDefault(); cycleTab(1); return; }
-    if (key === '0') { event.preventDefault(); disable(); return; }
     var lower = key.toLowerCase();
     if (lower === 'm') { event.preventDefault(); toggleMaximize(); }
     else if (lower === 'f') { event.preventDefault(); toggleFloat(); }
@@ -2136,7 +2135,7 @@ window.SF.dock = (function () {
     window.removeEventListener('beforeunload', onBeforeUnload);
   }
 
-  function enable() {
+  function enable(initialPreset) {
     if (state.active) return true;
     if (!available()) {
       toast('停靠框架未加载（ui/vendor/dockview）');
@@ -2179,16 +2178,20 @@ window.SF.dock = (function () {
     }
 
     bindApiEvents(state.api);
+    state.presetGuard = Date.now() + 600;
 
     var restored = false;
-    var rec = pendingWorkspaceLayout || readSaved();
+    // 从经典侧栏直接切预设时只建一棵布局树。
+    var preset = PRESET_ORDER.indexOf(initialPreset) >= 0 ? initialPreset : '';
+    var rec = preset ? null : (pendingWorkspaceLayout || readSaved());
     pendingWorkspaceLayout=null;
     if (rec) restored = restoreFrom(rec);
     if (!restored || !apiPanels().length) {
       state.hidden = {};
-      state.preset = 'writing';
+      state.preset = preset || 'writing';
+      state.custom = '';
       state.maximized = null;
-      buildBlueprint('writing');
+      buildBlueprint(state.preset);
     }
     syncPanelTitles();
     applyConstraints();
@@ -2207,13 +2210,15 @@ window.SF.dock = (function () {
 
     updateToolbar();
     refreshMenus();
+    $('dock-toggle')?.setAttribute('aria-pressed', 'true');
     try { localStorage.setItem(ENABLED_KEY, '1'); } catch (err) { /* ignore */ }
     /* PKG-2/2.9：停靠态滚动根换成编辑区面板，让 app.js 把滚动监听重绑过来 */
     try { if (window.SF && SF.appActions && SF.appActions.rebindDocScroll) SF.appActions.rebindDocScroll(); } catch (err) { /* ignore */ }
 
     /* 一帧后补齐动态节点（#agent-panel 由 agent.js 创建）并通知首个可见面板 */
+    var mounted = state.api;
     window.requestAnimationFrame(function () {
-      if (!state.active) return;
+      if (!state.active || state.api !== mounted) return;
       finishAttach();
       if (state.root && state.root.clientWidth > 0 && state.root.clientHeight > 0) {
         try { state.api.layout(state.root.clientWidth, state.root.clientHeight); } catch (err) { /* ignore */ }
@@ -2367,7 +2372,11 @@ window.SF.dock = (function () {
     var hit = null;
     for (var i = 0; i < items.length; i += 1) { if (items[i].id === id) { hit = items[i]; break; } }
     if (!hit) return false;
-    if (!restoreFrom(hit.rec)) { toast('布局「' + hit.name + '」恢复失败'); return false; }
+    if (!state.active && !enable()) return false;
+    // 老的命名布局可能没有版本号与 hidden。与工作区恢复共用校验和失败回退。
+    var rec = Object.assign({ hidden: [] }, hit.rec);
+    if (!rec.v || rec.v < SCHEMA) rec.v = SCHEMA;
+    if (!restoreWorkspaceLayout(rec)) { toast('布局「' + hit.name + '」恢复失败'); return false; }
     state.custom = hit.id;
     refreshMenus();
     toast('已切换到布局「' + hit.name + '」');
@@ -2397,11 +2406,12 @@ window.SF.dock = (function () {
 
   function disable() {
     if (!state.active) return false;
-    state.active = false;                        /* 先置位：dispose 期间不再记录关闭/保存 */
-    state.lastFloatClosed = null;                /* D.3：退出停靠后旧浮窗位置作废 */
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
     state.saveUrgent = false;
-    writeLayout(true);                           /* 退出前同步落盘 1 次（拖拽中也强制） */
+    // writeLayout 和 collectRecord 都要求 active。先保存尚未防抖落盘的变更，再释放视图。
+    writeLayout(true);
+    state.active = false;
+    state.lastFloatClosed = null;
     state.rebuilding = true;
     try { if (state.api) state.api.dispose(); } catch (err) { warn('dispose 失败', err); }
     state.api = null;
@@ -2409,6 +2419,7 @@ window.SF.dock = (function () {
     restoreOrigins();
     cleanupChrome();
     teardownObservers();
+    $('dock-toggle')?.setAttribute('aria-pressed', 'false');
     try { localStorage.setItem(ENABLED_KEY, '0'); } catch (err) { /* ignore */ }
     /* 经典布局重新联动（F-17）：applyViews 会按 leftView/rightView 重新安置面板 */
     try { if (window.SF && SF.appActions && SF.appActions.applyViews) SF.appActions.applyViews(); } catch (err) { /* ignore */ }
@@ -2479,14 +2490,20 @@ window.SF.dock = (function () {
   }
 
   /* ---------- 启动（F-15：不再用 900ms 定时器，rAF 一帧后构建） ---------- */
+  function onLayoutToggle(event) {
+    if (event.key !== '0' || !event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey ||
+        event.isComposing || event.defaultPrevented || (window.SF && SF.input && !SF.input.allowGlobal(event))) return;
+    event.preventDefault();
+    if (!event.repeat) toggle();
+  }
+
   function bindToggle() {
+    // 退出后 teardownObservers 会移除面板热键。往返快捷键跟随窗口的生命周期。
+    document.addEventListener('keydown', onLayoutToggle, true);
     var btn = $('dock-toggle');
     if (!btn) return;
     btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
-    btn.addEventListener('click', function () {
-      toggle();
-      btn.setAttribute('aria-pressed', state.active ? 'true' : 'false');
-    });
+    btn.addEventListener('click', function () { toggle(); });
   }
   /* 编辑区组的 dockview 标题条是隐藏的（文档标签占那一行），所以它的 × 放在
      #editor-tabstrip 右端，行为与其它面板标签的 × 一致：关掉整个编辑区面板。 */
@@ -2610,9 +2627,7 @@ window.SF.dock = (function () {
       if (t && t.closest && t.closest('.dv-sash')) return;
       endSashDrag();
     }, true);
-    /* v1.29.3：取消经典布局——停靠布局恒开，旧版本留下的 enabled=0 一律忽略 */
-    var want = true;
-    if (!want) return;
+    /* 启动时沿用 v1.29.3 默认进入停靠布局的行为。经典侧栏只在本次会话生效。 */
     /* 一帧后构建：此时各模块的 DOMContentLoaded 初始化（calc/agent 等）已经跑完，
        既不需要 900ms 等待，也避开启动期主线程尖峰（D.2：≤400ms 可用）。 */
     if (window.requestAnimationFrame) {
@@ -2642,6 +2657,9 @@ window.SF.dock = (function () {
     available: available,
     resetLayout: resetLayout,
     applyPreset: applyPreset,
+    presetList: function () {
+      return PRESET_ORDER.map(function (id) { return { id: id, label: PRESETS[id].label }; });
+    },
     /* 命名布局方案 */
     saveLayoutAs: saveLayoutAs,
     applyCustom: applyCustom,

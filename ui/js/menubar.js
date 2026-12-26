@@ -41,21 +41,18 @@ window.SF = window.SF || {};
         { sep: true },
         { id: 'theme', label: '主题', sub: themeItems },
         { id: 'panels', label: '面板', sub: panelItems },
-        { id: 'presets', label: '预设', sub: [
-          { id: 'preset-writing', label: '写作', run: function () { applyPreset('writing'); } },
-          { id: 'preset-proof', label: '校对', run: function () { applyPreset('proof'); } },
-          { id: 'preset-coding', label: '编码', run: function () { applyPreset('coding'); } }
-        ] }
+        { id: 'presets', label: '预设', sub: presetItems }
       ]
     },
     {
       label: '布局', accel: 'L',
       items: [
-        { id: 'reset', label: '重置布局', title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
-        { id: 'maximize', label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
-        { id: 'float', label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
+        { id: 'toggle-dock', label: '切换停靠布局', title: 'Ctrl+Alt+0', run: function () { SF.dock?.toggle(); } },
+        { id: 'reset', label: '重置布局', enabled: dockActive, title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
+        { id: 'maximize', enabled: dockActive, label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
+        { id: 'float', enabled: dockActive, label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
         { sep: true },
-        { id: 'save-layout', label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
+        { id: 'save-layout', enabled: dockActive, label: '保存当前布局…', title: '把当前面板分布存成命名方案', run: function () { askSaveLayout(); } },
         { id: 'my-layouts', label: '我的布局', sub: customLayoutItems },
         { sep: true },
         { id: 'rightbar', label: '显示 / 隐藏次级侧栏', title: '右侧 AI 助手 / DigCalulator面板', run: function () { if (window.SF && SF.appActions && SF.appActions.toggleRightbar) SF.appActions.toggleRightbar(); } }
@@ -114,8 +111,15 @@ window.SF = window.SF || {};
     });
   }
 
-  function applyPreset(name) {
-    if (window.SF && SF.dock && SF.dock.applyPreset) SF.dock.applyPreset(name);
+  function dockActive() { return !!window.SF?.dock?.isActive?.(); }
+
+  function presetItems() {
+    return (window.SF?.dock?.presetList?.() || []).map(function (preset) {
+      return {
+        id: 'preset-' + preset.id, label: preset.label,
+        run: function () { SF.dock.applyPreset(preset.id); }
+      };
+    });
   }
   /* v1.42.0 D.1-C：面板清单只读 SF.dock.panelList()（唯一事实源），本文件不再维护副本。
      之前的 16 条静态副本缺 editor，已整段删除（C-小-1）。dock.js 在本文件之前加载，
@@ -129,6 +133,7 @@ window.SF = window.SF || {};
         id: 'panel-' + p.id, label: p.title || p.id, check: !hidden,
         run: function () {
           if (!window.SF || !SF.dock) return;
+          if (!dockActive() && !SF.dock.enable()) return;
           if (hidden) SF.dock.openPanel(p.id); else SF.dock.closePanel(p.id);
         }
       };
@@ -214,7 +219,7 @@ window.SF = window.SF || {};
   function editorOpen() {
     var open = true;
     try {
-      if (window.SF && SF.dock && SF.dock.panelList) {
+      if (dockActive() && SF.dock.panelList) {
         var list = SF.dock.panelList();
         for (var k = 0; k < list.length; k += 1) {
           if (list[k].id === 'editor') { open = !list[k].hidden; break; }

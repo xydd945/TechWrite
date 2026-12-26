@@ -396,3 +396,15 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 #file-tree:focus-visible {outline:none}
 #file-tree:focus-visible .tree-cursor {outline:1.5px solid var(--accent);outline-offset:-1.5px}
 @media (forced-colors:active) {#file-tree:focus-visible .tree-cursor {outline:2px solid Highlight}}
+
+/* Commands remain available when the docked panels are parked. */
+#classic-actions {padding:12px 8px;overflow-y:auto}
+#classic-actions h3 {margin:17px 9px 4px;color:var(--ink-soft);font-size:.9em;font-weight:600}
+#classic-actions button {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;
+  padding:7px 9px;min-height:31px;text-align:left;font:inherit;
+  background:transparent;color:var(--ink);border:0;border-radius:5px;cursor:pointer
+}
+#classic-actions kbd {font:inherit;font-size:.85em;color:var(--ink-soft)}
+#classic-actions button:hover, #classic-actions button:first-child {color:var(--accent);background:var(--accent-bg)}
+#classic-actions button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
