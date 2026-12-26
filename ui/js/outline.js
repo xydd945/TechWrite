@@ -317,7 +317,8 @@ window.SF.outline = (function () {
 
     // Render a moving window of the visible preorder, keeping heading identity
     // independent from row order, filters and the PDF panel sharing this host.
-    const rowHeight=32;
+    const lineSize=()=>32+(SF.panelOptions?.step('outline')||0);
+    let rowHeight=lineSize();
     let virtual=false, pendingWindow=0,windowStart=-1,windowEnd=-1;
     let rows=[],parents=[],position=[];
     const scrollHost=nav.parentNode;
@@ -368,6 +369,17 @@ window.SF.outline = (function () {
     }
     if (scrollHost?.addEventListener) {
       scrollHost.addEventListener('scroll',queueWindow,{passive:true});
+      window.document?.addEventListener?.('sf:panel-options',event=>{
+        if(event.detail?.id!=='outline' || rowHeight===lineSize())return;
+        const before=rowHeight;
+        rowHeight=lineSize();
+        if(!virtual||nav.getAttribute('data-outline-ctx')==='pdf')return;
+        windowStart=windowEnd=-1;
+        const pos=scrollHost.scrollTop/before;
+        drawRows(false);
+        scrollHost.scrollTop=pos*rowHeight;
+        queueWindow();
+      });
       if (typeof ResizeObserver!=='undefined') new ResizeObserver(queueWindow).observe(scrollHost);
     }
     function displayRows() {

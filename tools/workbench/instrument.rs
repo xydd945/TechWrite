@@ -118,7 +118,8 @@ pub async fn bench_measure(
         "retainers" if env::var_os("DW_BENCH_RETAINERS").is_some() =>
             ("HeapProfiler.takeHeapSnapshot", r#"{"reportProgress":false,"captureNumericValue":false}"#),
         "collect" => ("HeapProfiler.collectGarbage", "{}"),
-        "mousePressed" | "mouseMoved" | "mouseReleased" => ("Input.dispatchMouseEvent", "{}"),
+        "mousePressed" | "mouseMoved" | "mouseReleased" | "contextPress" | "contextRelease" =>
+            ("Input.dispatchMouseEvent", "{}"),
         "insert" => ("Input.insertText", r#"{"text":"Y"}"#),
         "dom" => ("Memory.getDOMCounters", "{}"),
         "enable" => ("Performance.enable", "{}"),
@@ -136,9 +137,14 @@ pub async fn bench_measure(
         if ![x,y].iter().all(|v| (0.0..4096.0).contains(v)) {
             return Err("Invalid test coordinate".into());
         }
-        serde_json::json!({"type":name,"x":x,"y":y,"button":"left",
-          "buttons":if name=="mouseReleased"{0}else{1},
-          "clickCount":if name=="mouseMoved"{0}else{1}}).to_string()
+        let (event,button,buttons) = match name.as_str() {
+            "contextPress" => ("mousePressed","right",2),
+            "contextRelease" => ("mouseReleased","right",0),
+            "mouseReleased" => ("mouseReleased","left",0),
+            other => (other,"left",1),
+        };
+        serde_json::json!({"type":event,"x":x,"y":y,"button":button,
+          "buttons":buttons,"clickCount":if name=="mouseMoved"{0}else{1}}).to_string()
     } else if method=="Page.captureScreenshot" {
         let mut config=serde_json::json!({
             "format":format,"fromSurface":true,"captureBeyondViewport":false

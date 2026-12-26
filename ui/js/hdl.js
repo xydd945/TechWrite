@@ -1580,14 +1580,20 @@ window.SF.hdl = (function () {
     document.body.appendChild(menu);
     waveMenuEl = menu;
     /* 键盘也能用：焦点进菜单，Esc 收、Enter 选中，Tab 走项 */
-    var first = menu.querySelector('.hdl-wave-menu-item');
-    if (first) first.focus();
-    var mw = menu.offsetWidth || 180;
-    var mh = menu.offsetHeight || 140;
-    menu.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - mw - 8)) + 'px';
-    menu.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - mh - 8)) + 'px';
-    var first = menu.querySelector('button');
-    if (first) first.focus();
+    SF.actionMenu?.hide();
+    SF.panelOptions?.decorate(menu,'hdl');
+    if (SF.actionMenu) SF.actionMenu.position(menu,e.clientX,e.clientY);
+    else {menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';}
+    const entries=()=>Array.from(menu.querySelectorAll('button:not(:disabled)'));
+    entries()[0]?.focus({preventScroll:true});
+    menu.addEventListener('keydown',event=>{
+      if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.target.closest('input,select,textarea'))return;
+      event.preventDefault();event.stopPropagation();
+      const rows=entries(),pos=rows.indexOf(document.activeElement);
+      const k=event.key==='Home'?0:event.key==='End'?rows.length-1:
+        (pos+rows.length+(event.key==='ArrowUp'?-1:1))%rows.length;
+      rows[k]?.focus();
+    });
   }
 
   function onWaveContextMenu(e) {
@@ -3154,7 +3160,7 @@ window.SF.hdl = (function () {
     var list=el.projectList,query=$('hdl-proj-filter')?.value.trim().toLowerCase()||'';
     var files=query?settings.project.filter(f=>(f.path||f.name).toLowerCase().includes(query)):settings.project;
     if ($('hdl-proj-count')) $('hdl-proj-count').textContent=files.length+' / '+settings.project.length;
-    var height=31,total=files.length,virtual=total>80;
+    var height=31+(window.SF.panelOptions?.step('hdl')||0),total=files.length,virtual=total>80;
     var max=Math.max(0,height*total-list.clientHeight);
     var y=Math.min(list.scrollTop,max);
     var first=virtual?Math.max(0,Math.floor(y/height)-6):0;
@@ -3266,6 +3272,7 @@ window.SF.hdl = (function () {
     el.projectList?.addEventListener('scroll',redraw,{passive:true});
     if (el.projectList&&window.ResizeObserver) new ResizeObserver(redraw).observe(el.projectList);
     $('hdl-proj-filter')?.addEventListener('input',function(){el.projectList.scrollTop=0;renderProject();});
+    document.addEventListener('sf:panel-options',e=>{if(e.detail?.id==='hdl')renderProject();});
     $('hdl-frontend')?.addEventListener('change',function(){
       settings.frontend=this.value;writeSettings();invalidateProject(false);
     });

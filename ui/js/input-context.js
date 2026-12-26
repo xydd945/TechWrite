@@ -38,7 +38,7 @@ window.SF = window.SF || {};
 
   /* 终端里的按键一律不作为全局快捷键（终端的 Ctrl+C / Esc / 方向键都有自身语义）。 */
   function allowGlobal(event) {
-    return !inTerminal(event);
+    return !inTerminal(event) && !event?.target?.closest?.('#panel-options[open]');
   }
 
   /* 需要区分“正在输入”的全局快捷键（如单字母快捷键）：终端与可编辑控件里都不触发。 */

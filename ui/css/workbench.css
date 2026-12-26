@@ -406,7 +406,7 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
 
 /* The side panel is the one scroll container for the header and tree.
    A single height applies both to the visible rows and the range ruler. */
-#files-panel {position:relative;--tree-line:max(28px,calc(var(--panel-font-size,13px) + 14px))}
+#files-panel {position:relative;--tree-line:calc(max(28px,var(--panel-font-size,13px) + 14px) + var(--dw-step,0px))}
 #file-tree {outline-offset:-2px;overflow-anchor:none}
 .tree-stage {position:relative}
 .tree-stage>.tree-row {position:absolute;left:0;right:0;height:var(--tree-line,28px)}

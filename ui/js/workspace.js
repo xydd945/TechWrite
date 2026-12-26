@@ -278,9 +278,15 @@ window.SF.createWorkspace = function (options) {
   }
   host.addEventListener('scroll',queue,{passive:true});
   if (window.ResizeObserver) {
-    const observer=new ResizeObserver(()=>{
-      if (!visible.length || !host.clientHeight) return;
+    let layoutFrame=0;
+    function syncRows(){
+      layoutFrame=0;
+      if (!host.clientHeight) return;
       const next=Number.parseFloat(getComputedStyle(ruler).height);
+      if (!visible.length) {
+        if(next>0)rowHeight=next;
+        return;
+      }
       const resized=next>0 && next!==rowHeight;
       if (resized) {
         const anchor=Math.max(0,(host.scrollTop-offset())/rowHeight);
@@ -290,6 +296,12 @@ window.SF.createWorkspace = function (options) {
       }
       if (delayed && positions.has(delayed)) focus(delayed);
       draw(resized);
+    }
+    // A taller row may introduce a scrollbar, changing observed width.
+    // Finish geometry after the observer delivery instead of resizing its
+    // own ancestor again during the same delivery.
+    const observer=new ResizeObserver(()=>{
+      if(!layoutFrame)layoutFrame=window.requestAnimationFrame(syncRows);
     });
     observer.observe(host);
     // The stage inherits the panel font. Its measuring element also

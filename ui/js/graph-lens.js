@@ -314,7 +314,7 @@
     });
     new ResizeObserver(resize).observe(canvas);
     document.addEventListener('sf-theme',()=>{palette=null;request();});
-    return { scene,view,fit,request,resize,focus,zoom,
+    return { scene,view,fit,request,resize,focus,zoom,at,
       mark(id, results) { current=id;marked=results?.length ? new Set(results.map(n=>graph.owner.get(n.id))) : null;request(); },
       clear() {
         if(handle) cancelAnimationFrame(handle);

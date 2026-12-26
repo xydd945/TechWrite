@@ -317,7 +317,8 @@ window.SF.git = (function () {
     function paint(force){
       if(snapshot!==state.status || !table.isConnected)return;
       var scale=parseFloat(getComputedStyle(box).getPropertyValue('--panel-scale'))||1;
-      var height=Math.max(28,Math.ceil(28*scale));
+      var height=Math.max(28,Math.ceil(28*scale))+(SF.panelOptions?.step('git')||0);
+      if(tiled && size && size!==height) box.scrollTop=box.scrollTop*height/size;
       var start=tiled?Math.max(0,Math.floor(box.scrollTop/height)-6):0;
       start=Math.min(start,Math.max(0,snapshot.length-10));
       var end=tiled?Math.min(snapshot.length,start+Math.ceil((box.clientHeight||220)/height)+14):snapshot.length;

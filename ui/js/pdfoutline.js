@@ -21,7 +21,7 @@ window.SF.pdfOutline = (function () {
      拖动/伸缩面板时浏览器每帧都要重排整棵书签树（数千个节点），实测帧间隔 60ms+。
      超过阈值后改为窗口化渲染：只生成视口附近的行，上下用占位撑出滚动条。 */
   var VIRTUAL_THRESHOLD = 300;
-  var ROW_H = 32;
+  const rowSize=()=>32+(SF.panelOptions?.step('outline')||0);
   var PAD_TOP = 8;
   var OVERSCAN = 8;
 
@@ -171,6 +171,7 @@ window.SF.pdfOutline = (function () {
     var visibleRows = [];
     var parents = Object.create(null);
     var nodeByBk = Object.create(null);
+    let ROW_H=rowSize();
     var winStart = -1;
     var winEnd = -1;
     var rafId = 0;
@@ -285,6 +286,16 @@ window.SF.pdfOutline = (function () {
     if (scrollHost) scrollHost.addEventListener('scroll', onScroll, { passive: true });
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onScroll);
+      window.document?.addEventListener?.('sf:panel-options',e=>{
+        if(e.detail?.id!=='outline'||ROW_H===rowSize())return;
+        const old=ROW_H;
+        ROW_H=rowSize();
+        if(!virtualMode || !scrollHost || nav.getAttribute(CTX_ATTR)!=='pdf')return;
+        const pos=scrollHost.scrollTop/old;
+        renderVirtual(true);
+        scrollHost.scrollTop=pos*ROW_H;
+        onScroll();
+      });
     }
 
     function renderer() {

@@ -83,7 +83,7 @@ SF.schematicOutline=(function() {
     await paint();
   }
   function layout() {
-    rowHeight=Math.max(30,Math.ceil((parseFloat(getComputedStyle(results).fontSize)||12)*2.6));
+    rowHeight=Math.max(30,Math.ceil((parseFloat(getComputedStyle(results).fontSize)||12)*2.6))+(SF.panelOptions?.step('outline')||0);
     // A compressed scrollbar also works past Chromium's physical height limit.
     stride=Math.min(rowHeight,16000000/Math.max(1,length));
     spacer.style.height=Math.ceil(length*stride)+'px';
@@ -301,6 +301,14 @@ SF.schematicOutline=(function() {
   el('reset').onclick=()=>saveEdit('reset').catch(handle);
   el('dismiss').onclick=()=>{edit=null;el('edit').hidden=true;};
   results.addEventListener('scroll',schedule,{passive:true});
+  document.addEventListener('sf:panel-options',e=>{
+    if(e.detail?.id!=='outline'||!session)return;
+    const index=results.scrollTop/stride;
+    layout();
+    results.scrollTop=index*stride;
+    lastResult=null;
+    schedule();
+  });
   if(typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{if(session) {layout();schedule();}}).observe(results);
   function suspendForMove(){
     if(!session)return null;

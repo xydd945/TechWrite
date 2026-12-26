@@ -91,13 +91,13 @@
   function rankOf(item, ctx) {
     var rank;
     try { rank = typeof item.rank === 'function' ? item.rank(ctx) : item.rank; } catch (e) { rank = 1; }
-    return rank === 2 ? 2 : 1;
+    return rank >= 2 || item.danger ? 2 : 1;
   }
   function isEnabled(item) { return !item.disabled; }
 
   function normalize(groups, ctx) {
     var out = [];
-    var seen = {};
+    var seen = Object.create(null);
     (groups || []).forEach(function (group) {
       if (!group || !group.items) return;
       var items = [];
@@ -195,7 +195,7 @@
         var group = more[gi];
         var picked = [];
         for (var ii = 0; ii < group.items.length && promoted < 3; ii++) {
-          if (!isEnabled(group.items[ii])) continue;
+          if (!isEnabled(group.items[ii]) || group.items[ii].danger) continue;
           picked.push(group.items[ii]);
           promoted += 1;
         }

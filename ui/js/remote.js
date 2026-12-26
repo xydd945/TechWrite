@@ -229,6 +229,7 @@ window.SF.remote = (function () {
     els.filter=$('remote-filter');
     els.tree.addEventListener('keydown',treeKey);
     els.tree.addEventListener('scroll',scheduleRows,{passive:true});
+    document.addEventListener('sf:panel-options',e=>{if(e.detail?.id==='remote')scheduleRows();});
     els.filter.addEventListener('input',()=>{
       if(!state.conn)return;
       state.conn.filter=els.filter.value;
@@ -633,7 +634,9 @@ window.SF.remote = (function () {
     if(!conn || !rows.length || rowOwner!==conn)return;
     const large=rows.length>200;
     if(large){
-      rowHeight=Math.max(30,Math.ceil((parseFloat(getComputedStyle(tree).fontSize)||13)*1.45)+10);
+      const size=Math.max(30,Math.ceil((parseFloat(getComputedStyle(tree).fontSize)||13)*1.45)+10)+(SF.panelOptions?.step('remote')||0);
+      if(rowHeight!==size)tree.scrollTop=tree.scrollTop*size/rowHeight;
+      rowHeight=size;
       tree.style.setProperty('--remote-row-height',rowHeight+'px');
       conn.scroll=tree.scrollTop;
     }

@@ -8458,7 +8458,7 @@
 
   /* 行 ← 面板：勾选即 SF.dock.openPanel / closePanel；文案带组名，方便对照 §D.1-C 的 6 组 17 面板。 */
   function abilityRowNode(item) {
-    var row = document.createElement('label');
+    var row = document.createElement('div');
     row.className = 'ability-row';
     row.setAttribute('data-panel', item.id);
     var box = document.createElement('input');
@@ -8479,8 +8479,19 @@
       } catch (err) { /* 单行失败不抛，交给 syncAbilityRows 以停靠状态回写 */ }
       syncAbilityRows();
     });
-    row.appendChild(box);
-    row.appendChild(text);
+    const label=document.createElement('label');
+    label.append(box,text);
+    row.appendChild(label);
+    const customize=document.createElement('button');
+    customize.type='button';
+    customize.className='ability-customize';
+    customize.textContent='自定义…';
+    customize.setAttribute('aria-label','自定义'+item.title+'面板');
+    customize.addEventListener('click',e=>{
+      e.preventDefault();e.stopPropagation();
+      SF.panelOptions.open(item.id);
+    });
+    row.appendChild(customize);
     return row;
   }
 
@@ -9405,6 +9416,7 @@
           renderGlobalRefList();
         });
       });
+      btn.setAttribute('data-own-context-menu','1');
       btn.addEventListener('contextmenu', function (event) {
         event.preventDefault();
         if (lib.id === 'default') return;
@@ -14299,35 +14311,16 @@
   /* ---------- context menu ---------- */
   var ctxMenuEl = document.getElementById('context-menu');
   var ctxMenuBound = false;
-  var ctxMenuOpen = false;
-  var ctxZone = '';
-  var CTX_GLYPHS = {
-    '打开': '↗', '打开链接': '↗', '关闭': '×', '关闭标签': '×', '关闭全部标签': '×',
-    '复制': '⧉', '复制路径': '⧉', '复制链接地址': '⧉', '复制标题': '⧉', '复制全部大纲': '⧉',
-    '剪切': '✂', '粘贴': '⇩', '全选': '▣', '保存': '⤓', '导出': '⇩',
-    '刷新': '⟳', '在文件树中显示': '⌖', '定位': '⌖',
-    '编辑': '✎', '编辑标注': '✎', '编辑术语': '✎', '编辑文献': '✎', '编辑链接': '✎',
-    '删除': '⌫', '删除标注': '⌫', '删除术语': '⌫', '删除文献': '⌫', '删除引用': '⌫',
-    '新建文档': '+', '新建术语': '+', '新增小节': '+', '新增附录': '+',
-    '加粗': 'B', '斜体': 'I', '下划线': 'U', '行内代码': '</>', '高亮': '▮',
-    '笔记': '✎', '术语': 'T', '引用文献': '[ ]', '链接': '↗', '锚点': '◈',
-    '表格': '▦', '图片': '▣', '代码块': '{ }', '水平线': '—', '题注': '№',
-    '切换源码': '⌨', '切换渲染': '◉', '对齐表格': '⇥',
-    '打开文件夹': '▤', '设置': '⚙', '帮助': '?',
-    '新建笔记节点': '◇', '新建锚点节点': '◈', '重新扫描图谱': '⟳', '适应窗口': '⤢',
-    '复制链接路径': '⧉', '当前节点指向剪贴板': '↗', '从剪贴板链出': '↙', '删除链接（置空）': '⌫', '定位到思维导图': '⌖', '子节点星形散布': '✳'
-  };
-  function ctxGlyph(label) {
-    return CTX_GLYPHS[String(label || '').replace(/…$/, '')] || '·';
-  }
   function ctxItem(label, action, opts) {
     opts = opts || {};
     return {
       label: label,
       action: action,
-      icon: opts.icon != null ? opts.icon : ctxGlyph(label),
+      icon: opts.icon || '',
+      glyph: opts.glyph || '',
+      checked: opts.checked,
       hint: opts.hint || '',
-      disabled: !!opts.disabled,
+      disabled: !!opts.disabled || !!(action?.control && document.getElementById(action.control)?.disabled),
       danger: !!opts.danger,
       children: opts.children || null,
       id: opts.id || '',
@@ -14434,14 +14427,7 @@
     ctx.inTable = !!target.closest('#doc table');
     ctx.inCaption = !!target.closest('#doc figure');
     try { ctx.editorNode = editorNodeFromTarget(target) || null; } catch (e) { ctx.editorNode = null; }
-    var panels = [
-      ['files', '#files-panel'], ['outline', '#outline-panel'], ['figures', '#figures-panel'],
-      ['annot', '#annot-panel'], ['terms', '#terms-panel'], ['registers', '#registers-panel'],
-      ['annex', '#annex-panel'], ['refs', '#refs-panel'], ['kb', '#kb-panel']
-    ];
-    for (var i = 0; i < panels.length; i++) {
-      if (target.closest(panels[i][1])) { ctx.panel = panels[i][0]; break; }
-    }
+    ctx.panel=ctxPanelName(target)||target.closest('.dock-pane')?.dataset.panelId||'';
     if (ctx.panel === 'outline') ctx.panelItem = target.closest('#toc [data-index]') ? 'heading' : '';
     else if (ctx.panel === 'figures') ctx.panelItem = target.closest('#fig-list .fig-item') ? 'figure' : '';
     else if (ctx.panel === 'annot') ctx.panelItem = target.closest('#annot-list .annot-item') ? 'annotation' : '';
@@ -14557,14 +14543,15 @@
     }
     var selection = ctxInputSelection(target);
     var hasSelection = !!(selection && selection.end > selection.start);
-    var hasText = !!(selection ? selection.text : target.value);
+    var privateField = target.type==='password';
+    var hasText = !privateField && !!(selection?.text || target.value);
     var editable = !target.disabled && !target.readOnly;
     return [
       ctxGroup('编辑', [
-        ctxItem('剪切', function () { ctxCutInput(target, selection); }, { id: 'input.cut', icon: '✂', disabled: !editable, when: function () { return hasSelection; } }),
-        ctxItem('复制', function () { copyText(hasSelection ? selection.text : target.value); }, { id: 'input.copy', icon: '⧉', when: function () { return hasText; } }),
-        ctxItem('粘贴', function () { ctxPasteInput(target, selection); }, { id: 'input.paste', icon: '⇩', disabled: !editable }),
-        ctxItem('全选', function () { target.focus(); if (target.select) target.select(); }, { id: 'input.select-all', icon: '▣', disabled: !editable })
+      ctxItem('剪切', function () { ctxCutInput(target, selection); }, { id:'input.cut',hint:'Ctrl+X',disabled:!editable,when:()=>hasSelection&&!privateField }),
+      ctxItem('复制', function () { copyText(hasSelection ? selection.text : target.value); }, { id:'input.copy',hint:'Ctrl+C',when:()=>hasText }),
+      ctxItem('粘贴', function () { ctxPasteInput(target, selection); }, { id:'input.paste',hint:'Ctrl+V',disabled:!editable }),
+      ctxItem('全选', function () { target.focus(); target.select?.(); }, { id:'input.select-all',hint:'Ctrl+A',disabled:target.disabled||!target.value })
       ])
     ];
   }
@@ -14947,6 +14934,7 @@
   }
 
   function ctxOutlineGroups(target) {
+    if(current.kind==='pdf')return ctxSheetGroups(target);
     var link = target.closest('#toc [data-index]');
     var headings = outline.getHeadings();
     var foldable = !!(document.querySelector('#toc .node'));
@@ -15474,6 +15462,16 @@
       if (layoutItems.length) groups.push(ctxGroup('散布方式', layoutItems));
     }
 
+    if(!node) {
+      const overview=!!kbMap?.explorer?.active;
+      const change=mode=>{revealPanel('kb');document.querySelector('.ge-tabs [data-mode="'+mode+'"]')?.click();};
+      groups.push(ctxGroup('图谱视图',[
+        ctxItem('概览',()=>change('lens'),{id:'graph.overview',checked:overview,glyph:'kb'}),
+        ctxItem('画布',()=>change('full'),{id:'graph.canvas',checked:!overview,glyph:'kb'}),
+        ctxItem('在图谱中查找',()=>{change('lens');document.querySelector('.ge-controls input')?.focus();},{id:'graph.search'}),
+        ctxItem('图谱设置…',ctxClickId('btn-kb-settings'),{id:'graph.settings'})
+      ]));
+    }
     var graphGroup = ctxGroup('图谱', [
       ctxItem('添加工作区文件/文档节点…', function () { kbMap.openFilePicker(); }, { id: 'graph.add-file', icon: '+' }),
       ctxItem('重新扫描图谱', function () { kbMap.rescan().catch(function () { SF.toast('重新读取图谱失败'); }); }, { id: 'graph.refresh', icon: '⟳' }),
@@ -15542,10 +15540,6 @@
     ['remote-panel', 'remote'], ['agent-panel', 'agent'], ['calc-modal', 'calc'],
     ['git-panel', 'git'], ['ziro-panel', 'ziro'], ['hdl-panel', 'hdl']
   ];
-  var DOCK_CLOSABLE = {
-    files: 1, outline: 1, figures: 1, annot: 1, terms: 1, registers: 1, annex: 1,
-    refs: 1, kb: 1, terminal: 1, remote: 1, agent: 1, git: 1, ziro: 1, hdl: 1
-  };
   function ctxPanelName(target) {
     for (var i = 0; i < CTX_PANEL_IDS.length; i += 1) {
       var entry = CTX_PANEL_IDS[i];
@@ -15554,23 +15548,28 @@
     return '';
   }
   function ctxClickId(id) {
-    return function () {
-      var el = document.getElementById(id);
-      if (el && !el.disabled) el.click();
+    const run=()=>{
+      const el=document.getElementById(id);
+      if(el && !el.disabled)el.click();
     };
+    run.control=id;
+    return run;
   }
-  function ctxPanelTail(name) {
-    if (window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive()) {
-      var items = [ctxItem('重置停靠布局', function () {
-        if (SF.dock.resetLayout) SF.dock.resetLayout();
-      }, { id: 'panel.reset-layout', icon: '▦' })];
-      if (DOCK_CLOSABLE[name] && SF.dock.closePanel) {
-        items.push(ctxItem('关闭面板', function () { SF.dock.closePanel(name); },
-          { id: 'panel.close', icon: '×', danger: true, rank: 2 }));
-      }
-      return ctxGroup('面板', items);
-    }
-    return null;
+  function ctxPanelTail(name,tab) {
+    if(!name || !SF.dock?.isActive?.())return null;
+    const meta=SF.dock.panelState(name);
+    if(!meta)return null;
+    const items=[];
+    if(!meta.floating)items.push(ctxItem(meta.maximized?'还原布局':'最大化此组',
+      ()=>SF.dock.toggleGroupMax(name),{id:'panel.maximize',rank:tab?1:2}));
+    if(meta.floatable || meta.floating)items.push(ctxItem(meta.floating?'收回到停靠区':'浮动此面板',
+      ()=>SF.dock.togglePanelFloat(name),{id:'panel.float',rank:tab?1:2}));
+    items.push(ctxItem('自定义面板…',()=>SF.panelOptions.open(name),{id:'panel.customize'}));
+    if(!tab)items.push(ctxItem('重置停靠布局',()=>SF.dock.resetLayout(),
+      {id:'panel.reset-layout',rank:2}));
+    if(meta.closable)items.push(ctxItem('关闭面板',function () { SF.dock.closePanel(name); },
+      {id:'panel.close',danger:true,rank:2}));
+    return {...ctxGroup('布局与外观',items),panelControl:true};
   }
   function ctxTerminalContextGroups() {
     var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
@@ -15585,6 +15584,7 @@
       ctxItem('新建 SSH 终端', function () {
         if (SF.terminal && SF.terminal.openRemote) SF.terminal.openRemote();
       }, { id: 'terminal.new-ssh', icon: '↗', rank: 2, disabled: !connected, hint: connected ? '在当前 Remote-SSH 会话里开终端' : '先连接 Remote-SSH' }),
+      ctxItem('切换终端分屏',ctxClickId('terminal-split'),{id:'terminal.split',disabled:!!document.getElementById('terminal-split')?.disabled}),
       ctxItem('清空当前终端', function () {
         var entry = SF.terminal && SF.terminal.activeTerm ? SF.terminal.activeTerm() : null;
         if (entry && entry.term && entry.term.clear) entry.term.clear();
@@ -15615,6 +15615,7 @@
       ctxItem('新建会话', function () {
         if (SF.agent && SF.agent.newSession) SF.agent.newSession();
       }, { id: 'agent.new-session', icon: '+', hint: '清空当前对话并新开一轮' }),
+      ctxItem('会话管理…',ctxClickId('agent-sessions-open'),{id:'agent.sessions',glyph:'annot'}),
       ctxItem('AI 设置…', ctxClickId('agent-settings-open'), { id: 'agent.settings', icon: '⚙', rank: 2 }),
       ctxItem('关闭 AI 面板', function () {
         if (SF.agent && SF.agent.close) SF.agent.close();
@@ -15766,7 +15767,9 @@
               : name === 'registers' ? ctxRegisterGroups(target)
                 : name === 'annex' ? ctxAnnexGroups(target)
                   : name === 'refs' ? ctxRefGroups(target)
-                    : ctxKbGroups());
+      : name === 'kb' ? ctxKbGroups()
+      : name === 'editor' ? ctxEditorPanelGroups()
+      : []);
     groups = groups.slice();
     if (name === 'registers') {
       groups.unshift(ctxGroup('寄存器视图', [
@@ -15775,6 +15778,75 @@
       ]));
     }
     return groups;
+  }
+
+  // Capture the specific row rather than operating on whatever happens to
+  // be selected when the popup closes. A virtual row may have been recycled.
+  function ctxRowGroup(name,target,event) {
+    const stale=()=>SF.toast('列表已更新，请重新选择');
+    if(name==='kb'){
+      const hit=kbMap?.explorer?.target(event);
+      if(hit)return ctxGroup(hit.group?'节点组':'关系节点',[
+        ctxItem(hit.group?'展开节点组':'查看关联',hit.select,{id:'kb.inspect',glyph:'kb'}),
+        !hit.group&&!hit.root && ctxItem('定位到原文',hit.open,{id:'kb.locate'}),
+        ctxItem('复制名称',()=>copyText(hit.title),{id:'kb.copy-name'}),
+        !hit.group && ctxItem('建立连接…',hit.link,{id:'kb.link'})
+      ]);
+    }
+    if(name==='git'){
+      const row=target.closest('.git-row');
+      const file=row?.querySelector('.git-check-file')?.dataset.path;
+      const toggle=row?.querySelector('.git-stage-toggle');
+      if(row && file){
+        const use=sel=>()=>row.isConnected&&row.querySelector('.git-check-file')?.dataset.path===file ?
+          row.querySelector(sel)?.click():stale();
+        return ctxGroup('文件变更',[
+          ctxItem('查看差异',use('.git-file'),{id:'git.diff',glyph:'split'}),
+          toggle && ctxItem(toggle.title,use('.git-stage-toggle'),{id:'git.stage',glyph:'git',disabled:toggle.disabled}),
+          ctxItem('复制相对路径',()=>copyText(file),{id:'git.copy-file'})
+        ]);
+      }
+    }
+    if(name==='remote'){
+      const row=target.closest('.remote-row[data-path]');
+      if(row){
+        const file=row.dataset.path,session=SF.remote.currentSessionId();
+        const use=el=>()=>row.isConnected && row.dataset.path===file && SF.remote.currentSessionId()===session ? el.click():stale();
+        const dl=row.querySelector('.remote-dl');
+        return ctxGroup('远程文件',[
+          ctxItem(row.dataset.dir==='1'?'进入目录':'打开远程文件',use(row),{id:'remote.open-row',glyph:'files'}),
+          ctxItem('复制远程路径',()=>copyText(file),{id:'remote.copy-path'}),
+          dl && ctxItem('下载到本地…',use(dl),{id:'remote.get-row',disabled:dl.disabled})
+        ]);
+      }
+    }
+    if(name==='hdl'){
+      const row=target.closest('.hdl-proj-row');
+      if(row){
+        const path=row.dataset.hdlProjRow,virtual=row.querySelector('.hdl-proj-path')?.textContent==='示例';
+        const use=sel=>()=>row.isConnected&&row.dataset.hdlProjRow===path?row.querySelector(sel)?.click():stale();
+        return ctxGroup('工程源文件',[
+          !virtual && ctxItem('打开源文件',use('.hdl-proj-name'),{id:'hdl.open-row'}),
+          ctxItem(virtual?'复制文件名':'复制工程路径',()=>copyText(path),{id:'hdl.copy-path'}),
+          ctxItem('从工程移除',use('.hdl-proj-del'),{id:'hdl.remove-row',danger:true,hint:'仅从 HDL 工程清单中移除，保留磁盘文件'})
+        ]);
+      }
+    }
+    if(name==='agent'){
+      const bubble=target.closest('.agent-bubble');
+      if(bubble){
+        const selection=window.getSelection();
+        const text=selection && !selection.isCollapsed && bubble.contains(selection.anchorNode) && bubble.contains(selection.focusNode)
+          ?selection.toString():'';
+        const code=target.closest('pre');
+        return ctxGroup('消息',[
+          text && ctxItem('复制选中文字',()=>copyText(text),{id:'agent.copy-text',hint:'Ctrl+C'}),
+          code && ctxItem('复制代码',()=>copyText(code.textContent),{id:'agent.copy-code'}),
+          ctxItem('复制这条消息',()=>copyText(bubble.innerText||bubble.textContent),{id:'agent.copy-message'})
+        ]);
+      }
+    }
+    return null;
   }
 
   function ctxPanelContextGroups(name, target) {
@@ -16022,6 +16094,59 @@
     }
     return groups;
   }
+  function ctxEditorPanelGroups() {
+    if (current.kind==='pdf' || current.kind==='image')return ctxMediaContextGroups();
+    const groups=ctxTabbarContextGroups();
+    if(current.kind==='md') {
+      groups.unshift(ctxGroup('编辑视图',[
+        ctxItem('渲染视图',()=>setView('wysiwyg'),{id:'editor.rendered',checked:view==='wysiwyg'}),
+        ctxItem('源码视图',()=>setView('source'),{id:'editor.source',checked:view==='source'}),
+        ctxItem('并排视图',()=>setView('split'),{id:'editor.split',checked:view==='split'})
+      ]));
+    }
+    if(current.path) {
+      const path=current.path;
+      groups.unshift(ctxGroup('当前文档',[
+        ctxItem('查找',()=>SF.find.openActive(false),{id:'editor.find',hint:'Ctrl+F'}),
+        ctxItem('保存',()=>saveNow(true),{id:'editor.save',hint:'Ctrl+S',disabled:!isEditable()&&current.kind!=='code'}),
+        ctxItem('复制路径',()=>copyText(path),{id:'editor.copy-path',disabled:!!current.temp})
+      ]));
+    }
+    return groups;
+  }
+  function ctxSheetGroups(target) {
+    const groups=[],row=target.closest('.sheet-row[data-id]');
+    const bookmark=target.closest('#toc a[data-bk]');
+    const pick=mode=>{ revealPanel('outline');document.querySelector('[data-sheet="'+mode+'"]')?.click(); };
+    const label=row?.querySelector('.sheet-jump');
+    if(label){
+      const text=label.querySelector('em')?.textContent||'';
+      const run=fn=>()=>{if(row.isConnected)return fn();SF.toast('结果已刷新，请重新选择标签');};
+      groups.push(ctxGroup('电路标签',[
+        ctxItem('定位到走线',run(()=>label.click()),{id:'sheet.locate'}),
+        ctxItem('放大标签细节',run(()=>label.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))),{id:'sheet.detail'}),
+        ctxItem('复制标签名',()=>copyText(text),{id:'sheet.copy'}),
+        ctxItem('校对此处…',run(()=>row.querySelector('.sheet-icon')?.click()),{id:'sheet.correct'})
+      ]));
+    }else if(bookmark){
+      const text=bookmark.textContent;
+      groups.push(ctxGroup('文档书签',[
+        ctxItem('跳转到此书签',()=>bookmark.isConnected&&bookmark.click(),{id:'bookmark.jump'}),
+        ctxItem('复制书签名',()=>copyText(text),{id:'bookmark.copy'})
+      ]));
+    }
+    const labels=document.getElementById('sheet-panel')?.hidden===false;
+    groups.push(ctxGroup('图纸大纲',[
+      ctxItem('文档书签',()=>pick('bookmarks'),{id:'sheet.bookmarks',checked:!labels}),
+      ctxItem('电路标签',()=>pick('labels'),{id:'sheet.labels',checked:labels}),
+      ctxItem('查找电路标签',()=>{pick('labels');const q=document.getElementById('sheet-search');q?.focus();q?.select();},{id:'sheet.search'})
+    ]));
+    if(!labels)groups.push(ctxGroup('层级',[
+      ctxItem('展开所有层级',()=>ctxOutlineFoldAll(false),{id:'outline.expand-all'}),
+      ctxItem('折叠所有层级',()=>ctxOutlineFoldAll(true),{id:'outline.collapse-all',rank:2})
+    ]));
+    return groups;
+  }
   function ctxMediaContextGroups() {
     var groups = [];
     var path = current.path || '';
@@ -16031,7 +16156,21 @@
       ctxItem('在文件树中显示', function () { workspace.reveal(path); }, { id: 'media.reveal', icon: '⌖', disabled: !path }),
       ctxItem('关闭此文件', function () { closeTab(path); }, { id: 'media.close', icon: '×', disabled: !path })
     ]);
-    if (hasImage) {
+    if (current.kind==='pdf' && pdfViewer) {
+      const v=pdfViewer;
+      const selected=v.selection?.();
+      const act=fn=>()=>{if(pdfViewer===v)return fn();};
+      groups.push(ctxGroup('PDF 图纸',[
+        selected && ctxItem('复制所选文字',()=>copyText(selected),{id:'pdf.copy',hint:'Ctrl+C'}),
+        ctxItem('查找',act(()=>SF.find.open(v,selected||'')),{id:'pdf.find',hint:'Ctrl+F'}),
+        ctxItem('电路标签',act(()=>{revealPanel('outline');document.querySelector('[data-sheet="labels"]')?.click();}),{id:'pdf.labels',glyph:'outline'}),
+        ctxItem('返回跳转前视图',act(()=>v.goBack()),{id:'pdf.back',disabled:!v.canGoBack(),hint:'Alt+←'}),
+        ctxItem('适应宽度',act(()=>v.el.querySelector('.pdfv-fit')?.click()),{id:'pdf.fit'}),
+        ctxItem('上一页',act(()=>v.goToPage(v.getPage()-1)),{id:'pdf.prev',disabled:v.getPage()<=1}),
+        ctxItem('下一页',act(()=>v.goToPage(v.getPage()+1)),{id:'pdf.next',disabled:v.getPage()>=v.getDocument()?.numPages})
+      ]));
+      groups.push(ctxSecondary(fileGroup));
+    } else if (hasImage) {
       groups.push(ctxGroup('图片', [
         ctxItem('放大', function () { setImageZoom(imageZoom * 1.2); }, { id: 'media.zoom-in', icon: '＋' }),
         ctxItem('缩小', function () { setImageZoom(imageZoom / 1.2); }, { id: 'media.zoom-out', icon: '－' }),
@@ -16044,234 +16183,45 @@
     return groups;
   }
 
-  var ctxSubEl = null;
-  function ensureCtxSubmenu() {
-    if (!ctxSubEl) {
-      ctxSubEl = document.createElement('div');
-      ctxSubEl.id = 'ctx-submenu';
-      ctxSubEl.className = 'hidden';
-      ctxSubEl.setAttribute('role', 'menu');
-      /* 与主菜单同父：菜单挂在面板内时（例如面板最大化）子菜单也跟着放在
-         同一层，免得挂到 body 上被上层元素挡住，条目看起来“点不到”。 */
-      var host = (ctxMenuEl && ctxMenuEl.parentNode) || document.body;
-      host.appendChild(ctxSubEl);
-    }
-    return ctxSubEl;
-  }
-  function hideCtxSubmenu() {
-    if (ctxSubEl) {
-      ctxSubEl.classList.add('hidden');
-      ctxSubEl.innerHTML = '';
-    }
-  }
-  function showCtxSubmenu(button, payload) {
-    var sub = ensureCtxSubmenu();
-    sub.innerHTML = '';
-    var groups = payload && payload.groups
-      ? payload.groups
-      : [{ title: '', items: (payload && payload.items) || payload || [] }];
-    groups.forEach(function (group) {
-      if (!group || !group.items || !group.items.length) return;
-      var box = document.createElement('div');
-      box.className = 'ctx-group';
-      if (group.title) {
-        var label = document.createElement('div');
-        label.className = 'ctx-label';
-        label.textContent = group.title;
-        box.appendChild(label);
-      }
-      group.items.forEach(function (item) {
-        if (item) box.appendChild(createCtxButton(item, true));
-      });
-      if (box.querySelector('.ctx-item')) sub.appendChild(box);
-    });
-    sub.classList.remove('hidden');
-    var vp = SF.layoutViewport ? SF.layoutViewport() : null;
-    var sx = vp && vp.rectScaleX ? vp.rectScaleX : 1;
-    var sy = vp && vp.rectScaleY ? vp.rectScaleY : 1;
-    var viewportWidth = vp && vp.width ? vp.width : (document.documentElement.clientWidth || window.innerWidth);
-    var viewportHeight = vp && vp.height ? vp.height : (document.documentElement.clientHeight || window.innerHeight);
-    sub.style.left = '0px';
-    sub.style.top = '0px';
-    sub.style.maxHeight = '';
-    var br = button.getBoundingClientRect();
-    var sr = sub.getBoundingClientRect();
-    var width = Math.ceil((sr.width || sub.offsetWidth) / sx);
-    var height = Math.ceil((sr.height || sub.offsetHeight) / sy);
-    var left = br.right / sx;
-    var top = br.top / sy;
-    if (left + width > viewportWidth) left = Math.max(0, br.left / sx - width);
-    if (height > viewportHeight - 8) {
-      height = Math.max(96, viewportHeight - 8);
-      sub.style.maxHeight = height + 'px';
-    }
-    if (top + height > viewportHeight) top = Math.max(0, viewportHeight - height);
-    if (top < 0) top = 0;
-    sub.style.left = left + 'px';
-    sub.style.top = top + 'px';
-  }
-  function createCtxButton(item, inSubmenu) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ctx-item' + (item.danger ? ' danger' : '') +
-      ((item.children && item.children.length) || (item.childrenGroups && item.childrenGroups.length) ? ' has-sub' : '');
-    btn.setAttribute('role', 'menuitem');
-    btn.disabled = !!item.disabled;
-    var icon = document.createElement('span');
-    icon.className = 'ctx-ic';
-    icon.textContent = item.icon || '·';
-    var text = document.createElement('span');
-    text.className = 'ctx-text';
-    text.textContent = item.label;
-    btn.appendChild(icon);
-    btn.appendChild(text);
-    if (item.hint) {
-      var hint = document.createElement('span');
-      hint.className = 'ctx-hint';
-      hint.textContent = item.hint;
-      btn.appendChild(hint);
-    }
-    if ((item.childrenGroups && item.childrenGroups.length) || (item.children && item.children.length)) {
-      var arrow = document.createElement('span');
-      arrow.className = 'ctx-arrow';
-      arrow.textContent = '›';
-      btn.appendChild(arrow);
-      var openSub = function () {
-        if (item.childrenGroups && item.childrenGroups.length) showCtxSubmenu(btn, { groups: item.childrenGroups });
-        else showCtxSubmenu(btn, { items: item.children });
-      };
-      btn.addEventListener('mouseenter', openSub);
-      btn.addEventListener('click', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!btn.disabled) openSub();
-      });
-      return btn;
-    }
-    /* 子菜单里的叶子项不能把自己所在的子菜单关掉——只有主菜单里的叶子项负责收起子菜单。 */
-    if (!inSubmenu) btn.addEventListener('mouseenter', hideCtxSubmenu);
-    btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
-    btn.addEventListener('click', function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (btn.disabled) return;
-      if (SF.ctxmenu && ctxZone && item.id && SF.ctxmenu.smartEnabled()) SF.ctxmenu.noteUse(ctxZone, item.id);
-      closeContextMenu();
-      try {
-        var result = item.action && item.action();
-        if (result && typeof result.catch === 'function') {
-          result.catch(function (err) { console.error(err); SF.toast('操作失败'); });
-        }
-      } catch (err) {
-        console.error(err);
-        SF.toast('操作失败');
-      }
-    });
-    return btn;
-  }
-  function renderContextMenu(result) {
-    if (!ctxMenuEl) return false;
-    ctxMenuEl.innerHTML = '';
-    hideCtxSubmenu();
-    var main = (result && result.main) || [];
-    var more = (result && result.more) || [];
-    var rendered = 0;
-    main.forEach(function (group) {
-      if (!group || !group.items || !group.items.length) return;
-      var box = document.createElement('div');
-      box.className = 'ctx-group';
-      if (group.title) {
-        var title = document.createElement('div');
-        title.className = 'ctx-label';
-        title.textContent = group.title;
-        box.appendChild(title);
-      }
-      group.items.forEach(function (item) {
-        if (!item) return;
-        box.appendChild(createCtxButton(item));
-        rendered++;
-      });
-      if (box.querySelector('.ctx-item')) ctxMenuEl.appendChild(box);
-    });
-    if (more.length) {
-      var boxMore = document.createElement('div');
-      boxMore.className = 'ctx-group';
-      boxMore.appendChild(createCtxButton({
-        id: '__more',
-        label: '更多操作',
-        icon: '⋯',
-        action: null,
-        childrenGroups: more
-      }));
-      ctxMenuEl.appendChild(boxMore);
-      rendered += 1;
-    }
-    return rendered > 0;
-  }
-  function openContextMenu(payload, x, y) {
-    if (!ctxMenuEl) return;
-    var state = (payload && payload.groups) ? payload : { zone: 'app', groups: payload || [], ctx: {} };
-    var ctx = state.ctx || {};
-    ctx.zone = ctx.zone || state.zone || 'app';
-    var result = SF.ctxmenu ? SF.ctxmenu.apply(state.groups, ctx) : { main: state.groups, more: [] };
-    /* 智能裁剪后主菜单为空（例如全部条目此刻不可用）：回退到应用菜单，避免空白。 */
-    if ((!result.main || !result.main.length) && state.zone && state.zone !== 'app') {
-      result = SF.ctxmenu ? SF.ctxmenu.apply(ctxAppContextGroups(), { zone: 'app' }) : { main: ctxAppContextGroups(), more: [] };
-    }
+  function openContextMenu(payload,x,y) {
+    const state=payload?.groups?payload:{groups:payload||[],zone:'app'};
+    const ctx=state.ctx||{};
+    const target=ctx.target||state.trigger;
+    const panel=state.panel||ctx.panel||target?.closest?.('.dock-pane')?.dataset.panelId||'';
+    const zone=state.zone||ctx.zone||'app';
+    ctx.zone=zone;
+    const root=state.root||ctxMenuEl;
+    if(!root || !SF.actionMenu)return false;
     closeContextMenu();
-    /* 与停靠面板菜单互斥：任何时刻最多一个右键菜单在场 */
-    if (window.SF && SF.dock && SF.dock.closeMenus) SF.dock.closeMenus();
-    ctxZone = state.zone || 'app';
-    if (!result.main || !result.main.length) return;
-    ctxMenuEl.classList.remove('hidden');
-    ctxMenuEl.style.left = '0px';
-    ctxMenuEl.style.top = '0px';
-    ctxMenuEl.style.maxHeight = '';
-    if (!renderContextMenu(result)) {
-      ctxMenuEl.classList.add('hidden');
-      return;
+    SF.dock?.closeMenus?.();
+    let footer=state.footer||state.groups.find(group=>group?.panelControl);
+    const result=SF.ctxmenu.apply(state.groups.filter(group=>!group?.panelControl),ctx);
+    // Panel preferences must remain reachable without navigating an unrelated
+    // submenu, including the editor group when Dockview hides its single tab.
+    if(footer && !state.footer && SF.ctxmenu.smartEnabled()) {
+      const secondary=footer.items.filter(item=>item.rank>=2);
+      if(secondary.length)result.more.push({...footer,items:secondary});
+      footer={...footer,items:footer.items.filter(item=>item.rank<2)};
     }
-    var vp = SF.layoutViewport ? SF.layoutViewport() : null;
-    var sx = vp && vp.rectScaleX ? vp.rectScaleX : 1;
-    var sy = vp && vp.rectScaleY ? vp.rectScaleY : 1;
-    var viewportWidth = vp && vp.width ? vp.width : (document.documentElement.clientWidth || window.innerWidth);
-    var viewportHeight = vp && vp.height ? vp.height : (document.documentElement.clientHeight || window.innerHeight);
-    var rect = ctxMenuEl.getBoundingClientRect();
-
-    // clientX/clientY 是视觉像素，#context-menu 的 left/top 是 style 像素。
-    // 界面缩放时两者不一致，必须先换算，否则菜单会离鼠标越来越远。
-    var width = Math.ceil((rect.width || ctxMenuEl.offsetWidth) / sx);
-    var height = Math.ceil((rect.height || ctxMenuEl.offsetHeight) / sy);
-    var left = x / sx;
-    var top = y / sy;
-
-    // 菜单左上角直接贴住鼠标；只有对应方向放不下时才翻转，不再做视口夹取。
-    if (left + width > viewportWidth && width <= left) {
-      left = left - width;
-    }
-    if (left < 0) left = 0;
-
-    if (top + height > viewportHeight) {
-      if (height <= top) {
-        top = top - height;
-      } else {
-        // 上方也放不下：保持菜单上边贴鼠标，限制高度并内部滚动。
-        ctxMenuEl.style.maxHeight = Math.max(96, viewportHeight - top) + 'px';
+    SF.panelOptions?.prioritize(panel,result);
+    const groups=result.main.slice();
+    if(result.more.length){
+      const single=result.more.length===1 && result.more[0].items.length===1 && result.more[0].items[0];
+      if(!groups.length || (single&&!single.danger&&!single.disabled&&result.stats.main<14)){
+        for(const group of result.more){
+          const existing=groups.find(g=>g.title===group.title);
+          if(existing)existing.items.push(...group.items);
+          else groups.push(group);
+        }
       }
+      else groups.push({items:[{id:'__more',label:'更多操作',glyph:'more',childrenGroups:result.more}]});
     }
-    if (top < 0) top = 0;
-
-    ctxMenuEl.style.left = left + 'px';
-    ctxMenuEl.style.top = top + 'px';
-    ctxMenuOpen = true;
+    if(footer?.items?.length)groups.push(footer);
+    if(!groups.length)return false;
+    root.setAttribute('aria-label',state.title||groups[0].title||'操作');
+    return SF.actionMenu.show({root,groups,x,y,zone,panel,trigger:target,onClose:state.onClose});
   }
-  function closeContextMenu() {
-    hideCtxSubmenu();
-    if (!ctxMenuEl) return;
-    ctxMenuEl.classList.add('hidden');
-    ctxMenuEl.innerHTML = '';
-    ctxMenuOpen = false;
-  }
+  function closeContextMenu() { SF.actionMenu?.hide(); }
   function ctxCiteGroups(span) {
     return [ctxGroup('引用', [
       ctxItem('删除引用（解除引用）', function () {
@@ -16314,10 +16264,15 @@
     ];
   }
 
-  function ctxBuildGroups(target) {
+  function ctxBuildGroups(target,event) {
     if (!target || !target.closest) return { zone: 'app', groups: ctxAppContextGroups(), ctx: ctxCollectContext(null) };
     if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return null;
     var ctx = ctxCollectContext(target);
+    const control=target.closest('textarea,input');
+    if(control && !control.closest('.terminal-instance,#source,#code-source,#doc,#preview') &&
+        !/^(file|checkbox|radio|range|button|color|submit|reset|hidden)$/.test(control.type||'')) {
+      return {zone:'input',groups:ctxInputContextGroups(control),ctx};
+    }
     var modal = target.closest('#settings-editor, #annot-editor, #term-editor, #link-editor, #cite-editor');
     if (modal) {
       var modalField = target.closest('input, textarea, select');
@@ -16325,15 +16280,22 @@
         ? { zone: 'input', groups: ctxInputContextGroups(modalField), ctx: ctx }
         : { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
     }
-    if (target.closest('#tabs .tab')) return { zone: 'tab', groups: ctxTabContextGroups(target.closest('#tabs .tab')), ctx: ctx };
+    if (target.closest('#tabs .tab')) return {zone:'tab',groups:ctxTabContextGroups(target.closest('#tabs .tab')),ctx,footer:ctxPanelTail('editor',true)};
+    if (target.closest('#editor-tabstrip') || target.id==='workspace')
+      return {zone:'panel:editor',groups:ctxPanelContextGroups('editor',target),ctx};
     if (target.closest('#tabbar')) return { zone: 'tabbar', groups: ctxTabbarContextGroups(), ctx: ctx };
     /* 终端必须排在 ctxPanelName 之前：停靠/浮动态下终端都在面板里，否则命中通用面板菜单。 */
     if (target.closest('.terminal-instance') || target.closest('.terminal-tab')) {
       return { zone: 'terminal', groups: ctxTerminalGroups(target), ctx: ctx };
     }
     var panelName = ctxPanelName(target);
-    if (panelName) return { zone: 'panel:' + panelName, groups: ctxPanelContextGroups(panelName, target), ctx: ctx };
-    if (target.closest('#viewer-pane')) return { zone: 'media', groups: ctxMediaContextGroups(), ctx: ctx };
+    if (panelName) {
+      const groups=ctxPanelContextGroups(panelName, target);
+      const row=ctxRowGroup(panelName,target,event);
+      if(row)groups.unshift(row);
+      return {zone:'panel:'+panelName,groups,ctx};
+    }
+    if (target.closest('#viewer-pane')) return {zone:'media',groups:ctxMediaContextGroups().concat(ctxPanelTail('editor',false)).filter(Boolean),ctx};
     if (target.closest('#code-source')) return { zone: 'code', groups: ctxCodeContextGroups(), ctx: ctx };
     if (target.closest('#source')) {
       ctx.zone = ctx.hasSelection ? 'source:selection' : 'source:caret';
@@ -16373,20 +16335,19 @@
     }
     var field = target.closest('input, textarea, select');
     if (field) return { zone: 'input', groups: ctxInputContextGroups(field), ctx: ctx };
+    if(ctx.panel==='editor')return {zone:'panel:editor',groups:ctxPanelContextGroups('editor',target),ctx};
     return { zone: 'app', groups: ctxAppContextGroups(), ctx: ctx };
   }
   function onContextMenu(event) {
     var target = event.target;
     if (!target || !target.closest) return;
-    if (target.closest('#context-menu') || target.closest('#ctx-submenu')) return;
-    /* 面板自己管右键（例如波形图的信号菜单）：宿主标了 data-own-context-menu 就让路 */
+    if (target.closest('.dw-menu')) return;
     if (target.closest('[data-own-context-menu]')) return;
-    if (target.closest('.dv-tab')) return;   /* 停靠面板标签：dock.js 自己弹菜单 */
-    /* 停靠面板整组（标签条、前后动作区、内容区）都归 dock 自己弹菜单。
-       这里必须和 dock.js bindTabMenu 的判定范围一致，否则组内非内容区
-       （.dv-pre-actions-container 之类）会被两边同时认领，弹出两个重叠菜单。 */
-    if (target.closest('.dv-groupview')) return;
+    // Dockview owns only the strip and blank group chrome. A mounted panel
+    // routes to the actual field, row, or canvas underneath the pointer.
+    if (target.closest('.dv-tab,.dv-floating-titlebar') || (target.closest('.dv-groupview') && !target.closest('.dock-pane'))) return;
     event.preventDefault();
+    event.stopPropagation();
     if (target.closest('#kb-canvas')) {
       var graphCtx = ctxCollectContext(target);
       var graphEdge = kbMap && kbMap.edgeContextMenuAt ? kbMap.edgeContextMenuAt(event) : null;
@@ -16402,7 +16363,7 @@
       openContextMenu({ zone: graphCtx.zone, groups: ctxKbGroups(graphNode), ctx: graphCtx }, event.clientX, event.clientY);
       return;
     }
-    var built = ctxBuildGroups(target);
+    var built = ctxBuildGroups(target,event);
     if (!built || !built.groups || !built.groups.length) { closeContextMenu(); return; }
     openContextMenu(built, event.clientX, event.clientY);
   }
@@ -16410,25 +16371,6 @@
     if (ctxMenuBound) return;
     ctxMenuBound = true;
     document.addEventListener('contextmenu', onContextMenu, true);
-    document.addEventListener('pointerdown', function (event) {
-      if (!ctxMenuOpen || !ctxMenuEl) return;
-      if (!ctxMenuEl.contains(event.target) && !(ctxSubEl && ctxSubEl.contains(event.target))) closeContextMenu();
-    }, true);
-    document.addEventListener('keydown', function (event) {
-      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
-      if (!ctxMenuOpen) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        closeContextMenu();
-      }
-    }, true);
-    window.addEventListener('resize', function () {
-      if (ctxMenuOpen) closeContextMenu();
-    });
-    window.addEventListener('blur', function () {
-      if (ctxMenuOpen) closeContextMenu();
-    });
   }
 
   /* 分级连线开关与图例共用同一状态；图谱未初始化时按默认开启处理。 */
@@ -17985,7 +17927,8 @@
   window.SF.setView = setView;
   window.SF.ctx = {
     open: openContextMenu,
-    hide: closeContextMenu
+    hide: closeContextMenu,
+    panelTail:ctxPanelTail
   };
 
   window.SF.appActions = {
@@ -17994,8 +17937,9 @@
     switchWorkspace: switchWorkspace,
     workspaceSettled: function () { return workspaceTask || Promise.resolve(); },
     /* 停靠面板标签/内容区右键（dock.js 的 showTabMenu 调）：返回该面板的专属菜单组。
-     * 停靠布局下 app.js 的全局右键会被 .dv-groupview 挡掉，专属项只能从这里出去。 */
+     * 空白组与面板页签使用面板级操作，正文中的右键操作使用实际命中的内容。 */
     dockPanelGroups: function (id) {
+      if (id==='editor') return ctxEditorPanelGroups();
       var name = DOCK_CTX_NAME[id] || '';
       if (!name) return [];
       var panel = document.getElementById(DOCK_CTX_PANEL[id] || '');

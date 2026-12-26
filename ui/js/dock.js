@@ -384,6 +384,7 @@ window.SF.dock = (function () {
     host.className = 'dock-host dock-pane dock-host-' + (def.id || 'unknown');
     host.setAttribute('data-panel-id', def.id || 'unknown');
     if (SF.panelBg && SF.panelBg.mount) SF.panelBg.mount(host);
+    SF.panelOptions?.mount(host);
     var body = document.createElement('div');
     body.className = 'dock-pane-body';
     host.appendChild(body);
@@ -1421,7 +1422,8 @@ window.SF.dock = (function () {
     renderPresetMenu();
   }
   function closeMenus() {
-    ['panels', 'presets', 'tab'].forEach(function (key) {
+    if(state.menus.open==='tab' || state.menus.open==='float') SF.actionMenu?.hide();
+    ['panels', 'presets', 'tab', 'float'].forEach(function (key) {
       var menu = state.menus[key];
       if (menu) menu.classList.add('hidden');
     });
@@ -1597,69 +1599,24 @@ window.SF.dock = (function () {
     scheduleSave(0);
     return true;
   }
-  function hideFloatMenu() {
-    var menu = state.menus.float;
-    if (menu) menu.classList.add('hidden');
-  }
-  function showFloatMenu(event, group) {
-    closeMenus();
-    var menu = state.menus.float;
-    if (!menu) {
-      menu = document.createElement('div');
-      menu.className = 'dock-menu dock-menu-float hidden';
-      menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', '浮动组');
-      menu.style.position = 'fixed';
+  function showFloatMenu(event,group) {
+    if(!SF.ctx)return;
+    let menu=state.menus.float;
+    if(!menu){
+      menu=document.createElement('div');
+      menu.className='dock-menu dock-menu-float hidden';
       document.body.appendChild(menu);
-      state.menus.float = menu;
+      state.menus.float=menu;
     }
-    menu.innerHTML = '';
-    var item = document.createElement('button');
-    item.type = 'button';
-    item.setAttribute('role', 'menuitem');
-    item.textContent = '关闭此浮动组';
-    item.addEventListener('click', function () {
-      hideFloatMenu();
-      closeFloatingGroup(group);
-    });
-    menu.appendChild(item);
-    var vw = window.innerWidth || 1280;
-    var vh = window.innerHeight || 800;
-    menu.style.left = Math.round(Math.min(event.clientX, Math.max(0, vw - 210))) + 'px';
-    menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 90))) + 'px';
-    menu.classList.remove('hidden');
-  }
-  /* ---------- 面板标签右键菜单：最大化 / 还原 / 关闭（1.38） ----------
-     停靠区的标签由 dockview 渲染，能拿到的只有 data-tab-panel-id；菜单自建，
-     视觉与浮窗右键菜单一致（position:fixed + .dock-menu）。app.js 的全局
-     右键菜单对 .dv-tab 直接放行，保证同一处只弹一个菜单。 */
-  function tabMenuItem(menu, text, run, opts) {
-    opts = opts || {};
-    var item = document.createElement('button');
-    item.type = 'button';
-    item.setAttribute('role', 'menuitem');
-    item.textContent = text;
-    if (opts.id) item.setAttribute('data-ctx-id', opts.id);
-    if (opts.disabled) { item.disabled = true; item.setAttribute('aria-disabled', 'true'); }
-    if (opts.danger) item.classList.add('is-danger');
-    item.addEventListener('click', run);
-    menu.appendChild(item);
-  }
-
-  function tabMenuSep(menu) {
-    if (!menu) return;
-    var sep = document.createElement('div');
-    sep.className = 'dock-menu-sep';
-    sep.setAttribute('role', 'separator');
-    menu.appendChild(sep);
-  }
-
-  function tabMenuLabel(menu, text) {
-    if (!menu || !text) return;
-    var label = document.createElement('div');
-    label.className = 'dock-menu-label';
-    label.textContent = text;
-    menu.appendChild(label);
+    const id=group.activePanel?.id||group.panels?.[0]?.id;
+    const groups=[{title:'浮动组',items:[
+      {id:'float.restore',label:'收回到停靠区',action:()=>toggleFloatOn(panelOf(id))},
+      {id:'float.customize',label:'自定义面板…',action:()=>SF.panelOptions.open(id)},
+      {id:'float.close',label:'关闭此浮动组',danger:true,action:()=>closeFloatingGroup(group)}
+    ]}];
+    if(SF.ctx.open({root:menu,zone:'floating',panel:id,trigger:event.target,groups,
+      onClose:()=>{if(state.menus.open==='float')state.menus.open='';}
+    },event.clientX,event.clientY))state.menus.open='float';
   }
 
   function toggleGroupMax(id) {
@@ -1676,69 +1633,28 @@ window.SF.dock = (function () {
     scheduleSave(0);
   }
 
-  function showTabMenu(event, id, def) {
-    /* 与宿主全局右键菜单互斥：组内非内容区两条路径都可能命中，先关掉对方 */
-    if (window.SF && SF.ctx && SF.ctx.hide) SF.ctx.hide();
-    closeMenus();
-    var menu = state.menus.tab;
-    if (!menu) {
-      menu = document.createElement('div');
-      menu.className = 'dock-menu dock-menu-tab hidden';
-      menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', '面板标签');
-      menu.style.position = 'fixed';
+  function panelState(id) {
+    const def=defOf(id),panel=panelOf(id);
+    if(!def)return null;
+    return {title:def.title,open:!!panel,closable:def.closable!==false,
+      floatable:!!def.floatable,floating:!!panel && isFloating(panel),
+      maximized:!!state.api?.hasMaximizedGroup?.()};
+  }
+  function showTabMenu(event,id,def) {
+    if(!SF.ctx)return;
+    let menu=state.menus.tab;
+    if(!menu){
+      menu=document.createElement('div');
+      menu.className='dock-menu dock-menu-tab hidden';
       document.body.appendChild(menu);
-      state.menus.tab = menu;
+      state.menus.tab=menu;
     }
-    menu.innerHTML = '';
-    menu.setAttribute('data-tab-panel', id);
-
-    var on = false;
-    try { on = !!(state.api && state.api.hasMaximizedGroup && state.api.hasMaximizedGroup()); } catch (err) { on = false; }
-
-    /* 面板自己的常用操作（app.js 那边按面板定义）：有就放在最上面，
-     * 与「最大化/关闭」之间加一条分隔线；没有这一组就还是老样子。 */
-    var own = [];
-    try {
-      if (window.SF && SF.appActions && SF.appActions.dockPanelGroups) own = SF.appActions.dockPanelGroups(id) || [];
-    } catch (err) { own = []; }
-    var ownCount = 0;
-    own.forEach(function (group) {
-      var items = (group && group.items) || [];
-      items.forEach(function (item) {
-        if (!item) return;
-        if (ownCount === 0 && group.title) tabMenuLabel(menu, group.title);
-        tabMenuItem(menu, (item.icon ? item.icon + ' ' : '') + item.label, function () {
-          closeMenus();
-          try { if (!item.disabled && item.action) item.action(); } catch (err) { warn('面板菜单动作失败', err); }
-        }, { disabled: !!item.disabled, danger: !!item.danger, id: item.id });
-        ownCount += 1;
-      });
-    });
-    if (ownCount) tabMenuSep(menu);
-
-    tabMenuItem(menu, on ? '还原布局' : '最大化此组', function () {
-      closeMenus();
-      toggleGroupMax(id);
-    });
-    if (def && def.closable !== false) {
-      tabMenuItem(menu, '关闭面板', function () {
-        closeMenus();
-        closePanel(id);
-      });
-    }
-
-    var vw = window.innerWidth || 1280;
-    var vh = window.innerHeight || 800;
-    /* .dock-menu 的基础样式带 right:6px（原本靠右对齐贴在按钮下方）。
-       这里改成按 left 定位时必须把 right 显式清成 auto，否则 left 与 right
-       同时生效、width 又是 auto，菜单会被从左键位置一路拉伸到视口右缘。 */
-    menu.style.position = 'fixed';
-    menu.style.right = 'auto';
-    menu.style.left = Math.round(Math.min(event.clientX, Math.max(0, vw - 190))) + 'px';
-    menu.style.top = Math.round(Math.min(event.clientY, Math.max(0, vh - 100))) + 'px';
-    menu.classList.remove('hidden');
-    state.menus.open = 'tab';
+    menu.dataset.tabPanel=id;
+    const own=SF.appActions.dockPanelGroups(id);
+    if(SF.ctx.open({root:menu,zone:'panel:'+id,panel:id,title:def.title+'面板',
+      trigger:event.target,groups:own,footer:SF.ctx.panelTail(id,true),
+      onClose:()=>{if(state.menus.open==='tab')state.menus.open='';}
+    },event.clientX,event.clientY))state.menus.open='tab';
   }
 
   /* 捕获阶段绑定：先于 dockview 自己的标签处理，避免拖拽起手与菜单冲突 */
@@ -1750,6 +1666,7 @@ window.SF.dock = (function () {
       var target = event.target;
       if (!target || !target.closest) return;
       if (target.closest('[data-own-context-menu]')) return;   /* 面板自己弹菜单 */
+      if (target.closest('.dock-pane,.dv-floating-titlebar')) return;
       var id = '';
       var tab = target.closest('.dv-tab');
       if (tab && root.contains(tab)) {
@@ -1913,7 +1830,7 @@ window.SF.dock = (function () {
     /* 标签右键菜单挂在 body 上，不在 state.tools 里。若不排除它，按下鼠标的
        那一刻菜单就被 hidden 掉，随后的 mouseup 落空、click 根本不会生成——
        表现为「菜单项点了没反应」（程序化的 element.click() 反而正常）。 */
-    if (event.target && event.target.closest && event.target.closest('.dock-menu')) return;
+    if (event.target && event.target.closest && event.target.closest('.dock-menu,.dw-menu')) return;
     closeMenus();
   }
   function onDocumentKeyDown(event) {
@@ -2700,6 +2617,8 @@ window.SF.dock = (function () {
   return {
     revealPanel: revealPanel,
     isPanelVisible: isPanelVisible,
+    panelState: panelState,
+    currentPanel: function () { return state.api?.activePanel?.id || 'editor'; },
     togglePanelFloat: function (id) { return toggleFloatOn(panelOf(id)); },
     isActive: function () { return state.active; },
     available: available,

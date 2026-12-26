@@ -51,6 +51,7 @@ window.SF = window.SF || {};
       label: '布局', accel: 'L',
       items: [
         { id: 'reveal-panel', label: '转到面板', sub: revealItems },
+        { id: 'panel-options', label: '自定义面板…', enabled:dockActive, run: function () { SF.panelOptions.open(SF.dock.currentPanel?.()); } },
         { id: 'reset', label: '重置布局', enabled: dockActive, title: 'Ctrl+Alt+R', run: function () { clickId('dock-tools-reset'); } },
         { id: 'maximize', enabled: dockActive, label: '最大化 / 还原', title: 'Ctrl+Alt+M', run: function () { clickId('dock-tools-max'); } },
         { id: 'float', enabled: dockActive, label: '浮动 / 收回', title: 'Ctrl+Alt+F', run: function () { clickId('dock-float'); } },
@@ -170,87 +171,49 @@ window.SF = window.SF || {};
       };
     });
   }
-  /* 每次打开「视图 → 面板」前按 dock 的当前状态重建子菜单：
-     菜单不是快照，勾选与面板显隐永远同源。 */
-  /* 弹层打开后会被搬到 body 上，必须从 document 找；root 内只剩关闭态的一份。 */
+  // Keep commands, shortcuts and enabled predicates in the menu model. The
+  // same renderer handles mouse, keyboard and edge placement for all levels.
+  function actionGroups(items){
+    const groups=[];
+    let group=[];
+    function end(){
+      if(group.length)groups.push({items:group});
+      group=[];
+    }
+    for(const it of items){
+      if(it.sep){end();continue;}
+      const id=String(it.id||'');
+      const button={id:'menu.'+id,dataItem:id,label:it.label,title:it.title||'',
+        hint:it.title?.match(/^(?:Ctrl|Alt|Shift)(?:\+[A-Za-z0-9]+)+/)?.[0]||'',
+        count:it.count,checked:it.check,action:it.run,del:it.del,
+        disabled:(typeof it.enabled==='function'?it.enabled():it.enabled)===false};
+      if(id.startsWith('theme-'))button.checked=it.id==='theme-'+document.documentElement.dataset.theme;
+      if(id.startsWith('view-'))button.checked=it.id==='view-'+SF.appActions?.getView?.();
+      if(id.startsWith('reveal-'))button.glyph=it.id.slice(7);
+      if(it.sub)button.getGroups=()=>actionGroups(typeof it.sub==='function'?it.sub():it.sub);
+      group.push(button);
+    }
+    end();
+    return groups;
+  }
   function refreshPanelsMenu() {
-    if (!root) return;
-    var item = document.querySelector('.mb-pop [data-item="panels"]');
-    if (!item) return;
-    var sub = item.querySelector('.mb-sub');
-    if (!sub) return;
-    sub.innerHTML = '';
-    panelItems().forEach(function (child) { sub.appendChild(buildItem(child)); });
+    if(openIndex<0)return;
+    const item=document.querySelector('.mb-pop [data-item="panels"]');
+    if(!item || item.getAttribute('aria-expanded')!=='true')return;
+    const sub=document.getElementById(item.getAttribute('aria-controls'));
+    if(!sub)return;
+    const checked=new Map(panelItems().map(it=>[it.id,it.check]));
+    for(const btn of sub.querySelectorAll('[data-item]')){
+      if(!checked.has(btn.dataset.item))continue;
+      const on=checked.get(btn.dataset.item);
+      btn.setAttribute('aria-checked',String(on));
+      const icon=btn.querySelector('.ctx-ic');
+      icon.replaceChildren();
+      if(on)icon.append(SF.glyph.icon('check'));
+    }
   }
-  function buildItem(it) {
-    if (it.sep) {
-      var sep = document.createElement('div');
-      sep.className = 'mb-sep';
-      sep.setAttribute('role', 'separator');
-      return sep;
-    }
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'mb-item';
-    btn.setAttribute('role', 'menuitem');
-    if (it.id) btn.setAttribute('data-item', it.id);
-    btn.title = it.title || '';
-    btn.textContent = (it.check ? '✓ ' : '') + it.label + (it.sub ? '  ▸' : '');
-    if (it.count > 0) {
-      var badge = document.createElement('span');
-      badge.className = 'mb-panel-count';
-      badge.textContent = String(it.count);
-      btn.appendChild(badge);
-    }
-    /* enabled 可以是函数，每次重建菜单时求值：面板被关掉后，依赖它的菜单项立刻置灰。 */
-    var live = typeof it.enabled === 'function' ? it.enabled() : it.enabled;
-    if (live === false) {
-      btn.disabled = true;
-      btn.setAttribute('aria-disabled', 'true');
-      btn.classList.add('is-disabled');
-      return btn;
-    }
-    if (it.sub) {
-      var sub = document.createElement('div');
-      sub.className = 'mb-sub';
-      sub.setAttribute('role', 'menu');
-      var children = typeof it.sub === 'function' ? it.sub() : it.sub;
-      children.forEach(function (child) { sub.appendChild(buildItem(child)); });
-      btn.appendChild(sub);
-      return btn;
-    }
-    if (it.del) {
-      /* 命名布局：右键删除，左键应用。子菜单里放不下独立按钮，用右键区分。 */
-      btn.addEventListener('contextmenu', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-        try { it.del(); } catch (err) { /* ignore */ }
-      });
-    }
-    btn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      close();
-      try { it.run(); } catch (err) { /* 单项失败不拖垮菜单 */ }
-    });
-    return btn;
-  }
-
   function close() {
-    openIndex = -1;
-    if (!root) return;
-    Array.prototype.forEach.call(root.querySelectorAll('.mb-menu'), function (m) { m.classList.remove('open'); });
-    Array.prototype.forEach.call(root.querySelectorAll('.mb-btn'), function (b) { b.setAttribute('aria-expanded', 'false'); });
-    Array.prototype.forEach.call(document.querySelectorAll('body > .mb-pop'), function (p) { p.classList.remove('open'); });
-  }
-
-  /* 每次展开都重建成动态项，enabled 才有机会随面板显隐重新求值。 */
-  function rebuildMenu(i) {
-    var pop = popups[i];
-    var menu = MENUS[i];
-    if (!pop || !menu || !menu.items) return;
-    pop.innerHTML = '';
-    menu.items.forEach(function (it) { pop.appendChild(buildItem(it)); });
+    if(openIndex>=0)SF.actionMenu.hide();
   }
 
   function editorOpen() {
@@ -759,28 +722,27 @@ window.SF = window.SF || {};
     return e.code === 'KeyP';
   }
 
-  function open(i) {
-    /* #tabbar 有 overflow:hidden，弹层留在里面会被裁掉：打开时把 .mb-pop 挂到 body 上做浮层 */
+  function open(i,keyboard=false) {
+    const button=root.querySelectorAll('.mb-btn')[i],pop=popups[i];
+    if(!pop||!button)return;
     close();
-    rebuildMenu(i);
-    refreshPanelsMenu();
-    openIndex = i;
-    var menus = root.querySelectorAll('.mb-menu');
-    var btns = root.querySelectorAll('.mb-btn');
-    for (var k = 0; k < menus.length; k++) {
-      btns[k].setAttribute('aria-expanded', k === i ? 'true' : 'false');
-    }
-    var menu = menus[i];
-    var btn = btns[i];
-    if (!menu || !btn) return;
-    var pop = popups[i];
-    if (!pop) return;
-    var r = btn.getBoundingClientRect();
-    pop.style.position = 'fixed';
-    pop.style.left = Math.max(4, Math.min(r.left, (window.innerWidth || 1200) - 220)) + 'px';
-    pop.style.top = Math.round(r.bottom + 2) + 'px';
-    if (pop.parentNode !== document.body) document.body.appendChild(pop);
+    SF.dock?.closeMenus?.();
+    const rect=button.getBoundingClientRect();
+    document.body.appendChild(pop);
     pop.classList.add('open');
+    button.setAttribute('aria-expanded','true');
+    pop.setAttribute('aria-label',MENUS[i].label);
+    openIndex=i;
+    SF.actionMenu.show({
+      root:pop,trigger:button,zone:'menubar',keyboard,
+      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].items),
+      onCycle:delta=>open((i+delta+MENUS.length)%MENUS.length,true),
+      onClose(){
+        pop.classList.remove('open');
+        button.setAttribute('aria-expanded','false');
+        openIndex=-1;
+      }
+    });
   }
 
   function build() {
@@ -798,18 +760,28 @@ window.SF = window.SF || {};
       btn.type = 'button';
       btn.className = 'mb-btn';
       btn.textContent = menu.label + (menu.accel ? '(' + menu.accel + ')' : '');
-      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('role','menuitem');
+      btn.setAttribute('aria-haspopup','menu');
+      btn.setAttribute('aria-keyshortcuts','Alt+'+menu.accel);
+      btn.addEventListener('mousedown',e=>e.preventDefault());
+      btn.addEventListener('keydown',e=>{
+        if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+          e.preventDefault();e.stopPropagation();
+          open(i,true);
+        }
+      });
       btn.setAttribute('aria-expanded', 'false');
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        if (openIndex === i) close(); else open(i);
+        if (openIndex === i) close(); else open(i,e.detail===0);
       });
       btn.addEventListener('mouseenter', function () { if (openIndex >= 0 && openIndex !== i) open(i); });
 
       var pop = document.createElement('div');
       pop.className = 'mb-pop';
       pop.setAttribute('role', 'menu');
-      menu.items.forEach(function (it) { pop.appendChild(buildItem(it)); });
+      pop.id='app-menu-'+menu.accel;
+      btn.setAttribute('aria-controls',pop.id);
 
       wrap.appendChild(btn);
       wrap.appendChild(pop);
@@ -826,6 +798,13 @@ window.SF = window.SF || {};
     }
     document.addEventListener('click', function () { if (openIndex >= 0) close(); });
     document.addEventListener('sf:panels-changed', function () { refreshPanelsMenu(); });
+    window.addEventListener('keydown',function(e){
+      if(!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || e.defaultPrevented ||
+          SF.input?.allowGlobal(e)===false || document.querySelector('dialog[open],.reg-modal:not(.hidden):not(#calc-modal)'))return;
+      const i=MENUS.findIndex(menu=>menu.accel===e.key.toUpperCase());
+      if(i<0)return;
+      e.preventDefault();e.stopPropagation();open(i,true);
+    },true);
     /* 命令面板打开时 Esc 必须在 window 捕获阶段就被吃掉：calc.js(:744)、find.js(:594)、
        dock 都在 document 捕获阶段对 Escape 调 stopPropagation，浮层挂在 body 上就收不到
        target 阶段的事件（A-5：面板打开后 Esc 关不掉）。window 捕获早于 document，最稳。 */

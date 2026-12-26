@@ -265,6 +265,19 @@
     return { attach,fit:lens.fit,resize:lens.resize,draw:lens.request,stats:lens.stats,
       get active(){ return active; }, get visible(){ return !!canvas.offsetWidth; },
       focus(id) {choose(id,true,true);},
+      target(event) {
+        if(!active || !network || !event)return null;
+        const row=event.target.closest?.('.ge-row[data-id]');
+        const cell=event.target===canvas?lens.at(event):null;
+        const node=row?network.byId.get(row.dataset.id):cell?.node;
+        const group=cell?.rows?.length>1;
+        if(!node && !group)return null;
+        const current=network,view=projection;
+        const wrap=fn=>()=>{ if(active && current===network && projection===view)fn(); };
+        return { title:group?cell.title:title(node),group,root:!!node?.root,
+          select:wrap(()=>group?select(cell):choose(node.id,true,false)),
+          open:wrap(()=>hooks.open(node)),link:wrap(()=>hooks.link(node)) };
+      },
       inspect(){return { projection, network, chosen, route, location, view:lens.view };} };
   };
 })(window.SF);

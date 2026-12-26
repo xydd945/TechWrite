@@ -300,8 +300,8 @@ html.reduce-motion,html.reduce-motion *,html.reduce-motion *::before,html.reduce
 #toc .kids-inner{overflow:hidden;min-height:0;margin-left:6px;padding-left:1px;
   border-left:1px solid var(--line-soft)}
 /* 超多书签窗口化渲染：行高固定，缩进改用 --d 计算（DOM 里不再嵌套 .kids）。 */
-#toc.toc-virtual .node{height:32px;box-sizing:border-box}
-#toc.toc-virtual .row{height:31px;min-height:31px;margin:0 8px;padding-left:calc(2px + var(--d,0) * 8px)}
+#toc.toc-virtual .node{height:calc(32px + var(--dw-step,0px));box-sizing:border-box}
+#toc.toc-virtual .row{height:calc(31px + var(--dw-step,0px));min-height:calc(31px + var(--dw-step,0px));margin:0 8px;padding-left:calc(2px + var(--d,0) * 8px)}
 #toc .toc-vpad{pointer-events:none}
 
 /* ---------- annotations ---------- */
@@ -833,7 +833,7 @@ body.kind-media .doc-foot{display:none}
   font:600 11px/1.4 var(--font-serif);padding:4px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fig-tabs button:hover{color:var(--ink);background:var(--paper-2)}
 .fig-tabs button.active{color:var(--accent);background:var(--accent-bg);border-color:var(--line)}
-#figures-panel{--fig-step:max(73px,calc(20px + 4.15 * var(--panel-font-size,13px)));overflow-anchor:none}
+#figures-panel{--fig-step:calc(max(73px,20px + 4.15 * var(--panel-font-size,13px)) + var(--dw-step,0px));overflow-anchor:none}
 #fig-stride{height:var(--fig-step);position:absolute;top:0;visibility:hidden;width:0;pointer-events:none}
 .fig-list{padding:6px;position:relative}
 .fig-window .fig-item{position:absolute;left:6px;right:6px;height:var(--fig-step)}
@@ -1112,31 +1112,6 @@ body.kind-code #progress{opacity:0}
 .slash-foot{border-top:1px solid var(--line-soft);padding:7px 10px;font-size:10px;color:var(--ink-faint)}
 kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;border-radius:2px;
   background:var(--paper-2);padding:0 4px;margin:0 2px;font:10px/1.5 var(--font-mono);color:var(--ink-soft)}
-
-/* ---------- context menu ---------- */
-#context-menu{position:fixed;z-index:140;min-width:218px;max-width:320px;max-height:min(70vh,560px);
-  overflow-y:auto;padding:4px;background:var(--paper);border:1px solid var(--line);border-radius:5px;
-  box-shadow:0 16px 44px var(--shadow);font-family:var(--font-serif);color:var(--ink);user-select:none;
-  overscroll-behavior:contain;box-sizing:border-box}
-#context-menu.hidden{display:none}
-.ctx-group{padding:3px 0}
-.ctx-group + .ctx-group{border-top:1px solid var(--line-soft);margin-top:3px;padding-top:5px}
-.ctx-label{padding:5px 9px 3px;font-size:10px;letter-spacing:.12em;color:var(--ink-faint);text-transform:uppercase}
-.ctx-item{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;
-  padding:7px 9px;border-radius:3px;font:13px/1.35 var(--font-serif);color:var(--ink);cursor:pointer}
-.ctx-item:hover:not(:disabled),.ctx-item:focus-visible{background:var(--accent-bg);outline:none}
-.ctx-item:disabled{opacity:.38;cursor:default}
-.ctx-ic{flex:0 0 18px;text-align:center;font-size:12px;color:var(--ink-soft)}
-.ctx-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ctx-hint{font-size:10px;color:var(--ink-faint);white-space:nowrap}
-.ctx-item.danger{color:#9f1239}
-.ctx-item.danger .ctx-ic{color:#9f1239}
-.ctx-arrow{flex:0 0 auto;margin-left:6px;color:var(--ink-faint);font-size:13px}
-#ctx-submenu{position:fixed;z-index:141;min-width:168px;max-width:280px;max-height:min(60vh,460px);
-  overflow-y:auto;padding:4px;background:var(--paper);border:1px solid var(--line);border-radius:5px;
-  box-shadow:0 16px 44px var(--shadow);font-family:var(--font-serif);color:var(--ink);user-select:none;
-  overscroll-behavior:contain;box-sizing:border-box}
-#ctx-submenu.hidden{display:none}
 
 /* ---------- empty state ---------- */
 #empty-state{position:fixed;inset:var(--chrome-h) 0 0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--paper)}
@@ -2384,7 +2359,7 @@ body.dock-mode #tabs{flex:1 1 auto;min-width:0}
 .dock-root .dv-tab{min-width:44px!important;max-width:120px;height:30px;padding:5px 6px!important;
   font-size:12px!important;box-shadow:none;transition:none;border-radius:0}
 .dock-root .dv-tab .dv-default-tab .dv-default-tab-content{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dock-root .dv-tab.dv-active-tab{color:var(--accent)!important;box-shadow:inset 0 -2px 0 var(--accent)!important}
+.dock-root .dv-tab.dv-active-tab{color:var(--dw-tone,var(--accent))!important;box-shadow:inset 0 -2px 0 var(--dw-tone,var(--accent))!important}
 .dock-root .dv-tab.dv-tab-dragging{opacity:.6}
 /* 关闭按钮：命中 20×20（C.4）。编辑区自 v1.38.3 起可关闭，
    这里不能再把它单独隐藏掉，否则它的标签没有 ×，和邻居面板行为不一致。 */

@@ -12,6 +12,20 @@
   if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(2048);
   const now = () => performance.now();
   const observed=[];
+  if(cfg.scenario==='paneltrace'){
+    const Base=window.ResizeObserver,recent=[];
+    window.ResizeObserver=class extends Base{
+      constructor(callback){
+        const site=(new Error()).stack.split('\n').slice(2,4).join(' ').replaceAll(/https?:\/\/tauri.localhost\//g,'');
+        super((changes,self)=>{
+          recent.push([Math.round(now()),site,changes.slice(0,4).map(c=>[c.target.id||c.target.className,c.contentRect.width,c.contentRect.height])]);
+          if(recent.length>40)recent.shift();
+          callback(changes,self);
+        });
+      }
+    };
+    window.addEventListener('error',()=>{out.resizeTrace=recent.slice();out.atAction=out.actions?.at(-1);});
+  }
   if (['mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
     function wrap(name,fn) {
       if(typeof fn!=='function') return fn;
@@ -6450,6 +6464,304 @@
     if(points.some(p=>p.pt>10||p.area>.001||!p.visible))throw Error('Large, misplaced or clipped labels');
   }
 
+  async function panelChecks() {
+    const before=cfg.scenario==='panels3before';
+    const dock=SF.dock;
+    const activeMenu=()=>$$('#context-menu,.dock-menu-tab,.dock-menu-float').find(e=>e.offsetWidth&&!e.classList.contains('hidden'));
+    const escape=()=>document.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Escape'}));
+    function clickRight(el,x,y) {
+      if(!el) throw Error('Missing target');
+      const r=el.getBoundingClientRect();
+      const event=new MouseEvent('contextmenu',{button:2,clientX:x??(r.left+8),clientY:y??(r.top+9),view:window,bubbles:true,cancelable:true});
+      const handled=!el.dispatchEvent(event);
+      if(!handled || !activeMenu()) throw Error('No context menu for '+el.tagName+' '+el.id);
+      return activeMenu();
+    }
+    function measureMenu(menu) {
+      const r=menu.getBoundingClientRect();
+      const labels=Array.from(menu.querySelectorAll('button[role^="menuitem"]')).map(b=>b.querySelector('.ctx-text')?.textContent||b.textContent);
+      return {size:[r.width,r.height,menu.scrollHeight].map(Math.round),
+        offscreen:Math.max(0,Math.ceil(Math.max(-r.left,-r.top,r.right-innerWidth,r.bottom-innerHeight)-.5)),
+        labels,menu:menu.id||menu.className,keys:labels.length};
+    }
+    const tab=id=>$('.dv-tab[data-tab-panel-id="'+id+'"]');
+    const list=dock.panelList();
+    if (list.length!==17)throw Error('Incomplete panel inventory '+list.length);
+    const offered=out.offered={};
+    await capture('panel-desktop');
+    for(const {id} of list){
+      dock.revealPanel(id);
+      await wait(()=>dock.isPanelVisible(id),'panel '+id);
+      await paint();await sleep(170);
+      const button=tab(id);
+      if(!button?.offsetWidth && id==='editor'){
+        // An editor-only group deliberately hides its strip.
+        offered[id]={headerHidden:true};continue;
+      }
+      if(!button)throw Error('No panel tab '+id);
+      await time('menu.open',async()=>{
+        const menu=clickRight(button,innerWidth-6,innerHeight-8);
+        await paint();
+        offered[id]=measureMenu(menu);
+      });
+      if(['hdl','files','kb','terminal'].includes(id))await capture('tab-'+id);
+      escape();await paint();
+      if(activeMenu())throw Error('Escape did not close '+id);
+      if(!before && offered[id].offscreen>0)throw Error('Clipped menu '+id);
+    }
+    await checkpoint('tabs');
+    dock.openPanel('files');
+    await paint();await sleep(220);
+    const row=$$('#files-panel .tree-row').find(r=>r.offsetWidth&&r.textContent.includes('Atlas.md'));
+    if(row) {
+      offered.fileItem=measureMenu(clickRight(row));
+      await capture('file-item');
+      escape();await paint();
+    }
+    dock.openPanel('agent');await paint();await sleep(200);
+    const input=$$('#agent-panel textarea').find(el=>el.offsetWidth);
+    if(input){
+      input.focus();input.value='Atlas local note';input.select();
+      offered.input=measureMenu(clickRight(input));
+      await capture('agent-input');
+      escape();await paint();
+      input.value='';
+    }
+    await checkpoint('content');
+  }
+
+  async function panelDetails(){
+    const dock=SF.dock, checks=out.actions=[];
+    const ok=(v,msg)=>{if(!v)throw Error(msg);checks.push(msg);};
+    const tab=id=>$('.dv-tab[data-tab-panel-id="'+id+'"]');
+    const host=id=>$('.dock-pane[data-panel-id="'+id+'"]');
+    const menu=()=>$$('.dw-menu:not(.hidden)').filter(e=>e.offsetWidth).at(-1);
+    const key=(key,el=document,init={})=>el.dispatchEvent(new KeyboardEvent('keydown',
+      {key,bubbles:true,cancelable:true,...init}));
+    const select=(el,value)=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+    const clickRight=(el,x=innerWidth-4,y=innerHeight-4)=>{
+      if(!el)throw Error('No context target');
+      el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,view:window,button:2,clientX:x,clientY:y}));
+      if(!menu())throw Error('No popup for '+el.id);
+      return menu();
+    };
+    const has=(id,root=menu())=>root?.querySelector('[data-ctx-id="'+id+'"]');
+    const bounded=el=>{
+      const r=el.getBoundingClientRect();
+      return r.width>0 && r.height>0 && r.x>=-1 && r.y>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
+        el.scrollWidth<=el.clientWidth+2;
+    };
+    const openPanel=async id=>{dock.revealPanel(id);await wait(()=>dock.isPanelVisible(id),id);await paint();await sleep(150);};
+    await openPanel('files');
+    const initial=$('#doc').innerText;
+    const faces=$$('.dock-pane[data-panel-id]');
+    const prior=getComputedStyle(host('outline')).getPropertyValue('--panel-font-size');
+    const restore=cfg.scenario==='panelrestore';
+    const pref=()=>JSON.parse(localStorage.getItem('sf-desk-panel-options-v1')||'{}');
+    if(restore){
+      ok(host('files').dataset.dwTone==='blue' && host('files').dataset.dwDensity==='roomy','saved panel appearance');
+      ok(clickRight(tab('files')).querySelector('[data-ctx-id]').dataset.ctxId==='files.refresh','pinned order after restart');
+      key('Escape');
+      ok(pref().files?.font===16 && pref().editor?.tone==='rose','both custom panels survived restart');
+      return;
+    }
+    const d=()=>$('#panel-options[open]');
+    const control=()=>$('#po-panel');
+    const open=async(id)=>{
+      const target=id==='editor'?$('#workspace'):tab(id);
+      const root=clickRight(target);
+      const cmd=has('panel.customize',root);
+      if(!cmd)throw Error('No panel preference for '+id);
+      cmd.click();await paint();
+      if(!d() || control().value!==id)throw Error('Wrong panel preferences for '+id);
+    };
+    await open('files');
+    out.choices={};
+    for(const {id} of dock.panelList()){
+      select(control(),id);
+      out.choices[id]=$$('#panel-options [data-pin]').map(item=>item.dataset.pin);
+      ok(bounded(d())&&control().value===id && d().querySelector('.po-save').offsetWidth,'preferences '+id);
+    }
+    select(control(),'files');
+    $('#panel-options [data-density="roomy"]').click();
+    $('#panel-options [data-tone="blue"]').click();
+    select($('#po-font'),'16');
+    const pin=id=>$('#panel-options [data-pin="'+id+'"]');
+    pin('files.new-circuit').click();
+    pin('files.refresh').click();
+    pin('files.refresh').parentNode.querySelector('[data-move="-1"]').click();
+    ok(host('files').dataset.dwDensity==='roomy'&&getComputedStyle(host('files')).getPropertyValue('--panel-font-size')==='16px','local preview');
+    ok(getComputedStyle(host('outline')).getPropertyValue('--panel-font-size')===prior,'sibling unchanged');
+    await capture('custom');
+    select(control(),'editor');
+    $('#panel-options [data-tone="rose"]').click();
+    $('#panel-options .po-save').click();
+    await paint();
+    ok(!d() && pref().files.pins.join()==='files.refresh,files.new-circuit' && pref().editor.tone==='rose','save both panels');
+    const popup=clickRight(tab('files'));
+    ok(popup.querySelector('[data-ctx-id]').dataset.ctxId==='files.refresh' && has('files.new-circuit'),'pinned secondary command promoted');
+    ok(popup.querySelectorAll('[data-ctx-id="files.new-circuit"]').length===1,'no duplicate pins');
+    key('Escape');
+    await open('editor');
+    $('#panel-options .po-reset').click();
+    key('Escape',document.activeElement);await paint();
+    ok(host('editor').dataset.dwTone==='rose' && !d(),'cancel restores prior appearance');
+    await open('files');
+    select(control(),'agent');
+    $('#panel-options [data-tone="violet"]').click();
+    $('#panel-options .po-cancel').click();await paint();
+    ok(!pref().agent && host('agent').dataset.dwTone==='theme','cancelled draft isolated');
+    dock.closePanel('files');await paint();await openPanel('files');
+    ok(host('files').dataset.dwTone==='blue' && tab('files').dataset.dwTone==='blue','close and reopen');
+    await checkpoint('appearance');
+    const title=tab('files');title.focus();
+    key('F10',title,{shiftKey:true});await paint();
+    ok(menu()?.getAttribute('aria-activedescendant') && menu()===document.activeElement,'keyboard popup');
+    key('End');ok(menu().querySelector('.ctx-active')?.dataset.ctxId==='panel.close','last enabled command');
+    key('Home');ok(menu().querySelector('.ctx-active')?.dataset.ctxId==='files.refresh','first enabled command');
+    key('Escape');ok(!menu() && document.activeElement===title,'restore keyboard focus');
+    let hits=0;
+    SF.ctx.open({zone:'qa',groups:[{title:'Commands',items:[
+      {id:'qa.disabled',label:'Disabled',disabled:true},
+      {id:'qa.parent',label:'Nested',children:[{id:'qa.child',label:'Child',children:[{label:'Run',action:()=>hits++}]}]}
+    ]}]},innerWidth-5,innerHeight-5);
+    key('ArrowDown');key('ArrowRight');key('ArrowRight');await paint();
+    ok($$('.dw-menu:not(.hidden)').length===3 && $$('.dw-menu:not(.hidden)').every(bounded),'three nested levels inside viewport');
+    key('ArrowLeft');ok($$('.dw-menu:not(.hidden)').length===2,'left returns one level');
+    key('ArrowRight');key('Enter');
+    ok(hits===1&&!menu(),'invoke leaf exactly once');
+    await openPanel('agent');
+    const field=$$('#agent-panel textarea').find(v=>v.offsetWidth);
+    field.focus();field.value='Atlas';field.setSelectionRange(1,3);
+    const actual=clickRight(field);
+    ok(has('input.copy',actual)&&has('input.cut',actual)&&!has('agent.new-session',actual),'input precedes panel');
+    key('Escape');ok(field.selectionStart===1&&field.selectionEnd===3,'selection restored');
+    field.value='';
+    const password=document.createElement('input');
+    password.type='password';password.value='test';host('remote').appendChild(password);password.select();
+    clickRight(password);
+    ok(!has('input.cut')&&!has('input.copy')&&!!has('input.paste'),'no password extraction');
+    key('Escape');password.remove();
+    await measure('compact');await sleep(240);
+    for(const t of ['workbench-light','workbench-dark']){
+      SF.applyTheme(t);await paint();await sleep(180);
+      await openPanel('files');
+      clickRight(tab('files'));
+      await paint();ok(bounded(menu()),'right edge '+t);
+      ok(!has('__more')&&has('files.new-drawio'),'single secondary action stays visible '+t);
+      key('Escape');await openPanel('terminal');
+      clickRight(tab('terminal'));
+      has('__more')?.click();await paint();
+      ok($$('.dw-menu:not(.hidden)').length===2&&$$('.dw-menu:not(.hidden)').every(bounded),'left-opening nested menu '+t);
+      await capture('nested-'+t);
+      key('Escape');key('Escape');
+      await open('files');await paint();
+      ok(bounded(d()),'compact dialog '+t);
+      await capture('compact-'+t);
+      $('#panel-options .po-cancel').click();
+    }
+    await measure('usual');await sleep(220);
+    ok($('#doc').innerText===initial&&faces.length>0,'editor unchanged');
+    await checkpoint('menus');
+  }
+
+  async function surfaceActions(){
+    const checks=out.surfaceChecks=[];
+    const ok=(value,label)=>{if(!value)throw Error(label);checks.push(label);};
+    const dock=SF.dock;
+    const show=async id=>{dock.revealPanel(id);await paint();await sleep(210);};
+    const popup=()=>$$('.dw-menu:not(.hidden)').filter(el=>el.offsetWidth).at(-1);
+    const menuItem=id=>popup()?.querySelector('[data-item="'+id+'"]');
+    const command=id=>popup()?.querySelector('[data-ctx-id="'+id+'"]');
+    const key=(value,extra={})=>(document.activeElement||document.body).dispatchEvent(
+      new KeyboardEvent('keydown',{key:value,cancelable:true,bubbles:true,...extra}));
+    const right=(target,x,y)=>{
+      if(!target)throw Error('No context target');
+      const r=target.getBoundingClientRect();
+      target.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true,view:window,
+        clientX:x??r.x+Math.min(10,r.width/2),clientY:y??r.y+Math.min(12,r.height/2)}));
+      if(!popup())throw Error('Missing menu on '+target.id+' '+target.className);
+    };
+    const bounds=el=>{
+      const b=el?.getBoundingClientRect();
+      return b?.width && b.x>=-1&&b.y>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1;
+    };
+    await show('files');
+    const top=$$('.mb-btn');
+    ok(top.length===5,'all menu groups');
+    for(const el of top){
+      el.click();await paint();
+      ok(bounds(popup())&&el.getAttribute('aria-expanded')==='true','header '+el.textContent);
+      key('Escape');await paint();
+      ok(!popup() && el.getAttribute('aria-expanded')==='false','restore '+el.textContent);
+    }
+    key('f',{altKey:true});await paint();
+    ok(menuItem('open-folder')&&popup()===document.activeElement,'Alt F');
+    key('ArrowRight');await paint();
+    ok(menuItem('undo'),'right opens Edit');
+    key('ArrowRight');await paint();
+    ok(menuItem('panels'),'right opens View');
+    const panels=menuItem('panels');
+    panels.click();await paint();
+    ok(popup().querySelectorAll('button').length===17 && bounds(popup()),'17 panel actions');
+    await capture('panel-list');
+    key('ArrowLeft');ok(menuItem('panels'),'left returns to View');
+    key('ArrowRight');ok(menuItem('panel-files'),'reenter folder commands');
+    key('Escape');key('Escape');ok(!popup(),'exit menu tree');
+    await measure('compact');await sleep(300);
+    for(const theme of ['workbench-light','workbench-dark']){
+      SF.applyTheme(theme);await paint();
+      top[2].click();menuItem('theme').click();await paint();
+      ok(bounds(popup())&&popup().querySelector('[aria-checked=true]'),'theme list '+theme);
+      await capture('theme-'+theme);
+      key('Escape');key('Escape');
+    }
+    top[3].click();menuItem('panel-options').click();await paint();
+    ok($('#panel-options')?.open && $('#po-panel').options.length===17,'customization from Layout');
+    $('#panel-options .po-cancel').click();await paint();
+    $('#btn-settings')?.click();await paint();
+    if(!$('#settings-editor.hidden')){
+      const item=$('#settings-editor .ability-row[data-panel="remote"]');
+      const section=item?.closest('details');
+      if(section)section.open=true;
+      const was=dock.isPanelOpen('remote');
+      item.querySelector('.ability-customize').click();await paint();
+      ok($('#po-panel').value==='remote' && was===dock.isPanelOpen('remote'),'no toggle in settings');
+      key('Escape');await paint();ok(!$('#panel-options').open&&!$('#settings-editor.hidden'),'return to settings');
+      $('#settings-close').click();await paint();
+    }
+    await show('hdl');
+    const virtual=$('.hdl-proj-row');
+    right(virtual);
+    ok(command('hdl.copy-path')&&!command('hdl.open-row'),'virtual HDL item');
+    key('Escape');
+    await show('kb');
+    dock.toggleGroupMax('kb');await sleep(400);
+    await wait(()=>$('.ge-row')?.offsetWidth,'graph inspector');
+    right($('.ge-row'));
+    ok(command('kb.inspect') && command('kb.copy-name'),'graph row');
+    command('kb.inspect').click();await paint();
+    dock.toggleGroupMax('kb');await sleep(350);
+    await checkpoint('menus');
+    await open('Atlas.pdf');
+    await show('outline');
+    const v=SF.bench.viewer;
+    await wait(()=>v?.getDocument(),'PDF loaded');
+    right(v.el.querySelector('.pdfv-scroll'));
+    ok(command('pdf.find') && command('pdf.labels')&&command('pdf.fit'),'PDF viewer');
+    command('pdf.labels').click();
+    await wait(()=>SF.schematicOutline.stats().ready,'PDF controls');
+    $('#sheet-scan').click();
+    await wait(()=>SF.schematicOutline.stats().done===8 && $('.sheet-jump')?.offsetWidth,'text labels');
+    right($('.sheet-jump'));
+    ok(command('sheet.locate')&&command('sheet.detail')&&command('sheet.correct'),'label row');
+    command('sheet.locate').click();
+    await wait(()=>!!v.el.querySelector('[data-target="label"]'),'exact label frame');
+    const theme=$('#theme-select')?.value;
+    await capture('sheet-jump');
+    await checkpoint('surface-actions');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6608,6 +6920,9 @@
       case 'graphswitch': return graphSwitch();
       case 'pdftarget': case 'pdftargetbefore': return pdfTargets();
       case 'pdfrealgeometry': return realTargets();
+      case 'panels3': case 'panels3before': return panelChecks();
+      case 'paneltrace': case 'panelrestore': case 'panelcustom': return panelDetails();
+      case 'panelactions': return surfaceActions();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

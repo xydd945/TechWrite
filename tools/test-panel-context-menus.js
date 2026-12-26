@@ -77,8 +77,8 @@ test('dock.js：标签菜单合并面板专属项（停靠布局下不再只有�
   const DOCK_SRC = fs.readFileSync(path.join(ROOT, 'ui/js/dock.js'), 'utf8');
   assert.ok(/SF\.appActions\.dockPanelGroups\(id\)/.test(DOCK_SRC),
     'dock.js 没有去取面板专属组');
-  assert.ok(/function tabMenuSep\(/.test(DOCK_SRC) && /dock-menu-sep/.test(DOCK_SRC),
-    '专属项与「最大化/关闭」之间没有分隔');
+  const menuSource=fs.readFileSync(path.join(ROOT,'ui/js/action-menu.js'),'utf8');
+  assert.ok(/SF\.ctx\.open\(/.test(DOCK_SRC) && /'separator'/.test(menuSource), '未通过共享菜单按组分隔操作');
   assert.ok(/dockPanelGroups: function \(id\)/.test(APP_SRC), 'appActions 没暴露 dockPanelGroups');
   ['ziro', 'hdl'].forEach(function (id) {
     assert.ok(new RegExp('DOCK_CTX_NAME = \\{[\\s\\S]*?' + id + ": '" + id + "'").test(APP_SRC),
@@ -188,13 +188,16 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     const menu = doc.querySelector('.dock-menu-tab');
     const labels = menu ? Array.prototype.slice.call(menu.querySelectorAll('button'))
       .map(function (el) { return (el.textContent || '').trim(); }) : [];
-    closeMenu();
-    if (!labels.length) return;               /* 该组没有可识别的面板定义就跳过 */
+    assert.ok(labels.length,'面板组右键必须生成操作');
     assert.ok(labels.some(function (l) { return /最大化此组|还原布局/.test(l); }),
       '停靠菜单缺少最大化项；实际：' + labels.join(' / '));
     assert.ok(labels.length > 2,
       '停靠菜单只有最大化/关闭，没有面板专属项：' + labels.join(' / '));
-    assert.ok(menu.querySelector('.dock-menu-sep'), '专属项与面板操作之间没有分隔线');
+    assert.ok(menu.querySelector('[role="separator"]'), '专属项与面板操作之间没有分隔线');
+    assert.ok(menu.querySelector('[data-ctx-id="panel.customize"]'),'缺少自定义入口');
+    assert.ok(menu.querySelector('[data-ctx-id="panel.close"]'),'缺少关闭面板');
+    closeMenu();
+    assert.equal(menu.childElementCount,0,'关闭后应释放菜单引用');
   });
 
   /* 文件树里的 RTL 文件：右键要给出「加入 HDL View 工程」，加入后再右键变成「移除」。
