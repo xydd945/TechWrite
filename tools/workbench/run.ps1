@@ -73,6 +73,11 @@ if ($Case -like 'ownershiplabels*') {
     Copy-Item -LiteralPath "$workspace\Atlas.pdf" -Destination "$workspace\board-a\$name"
   }
 }
+if ($Case -in 'navpanes','navcheck') {
+  node "$PSScriptRoot\fixtures.cjs" --bookmark
+  if ($LASTEXITCODE) { throw 'Unable to prepare PDF bookmarks' }
+  Copy-Item -LiteralPath (Join-Path $work 'Booklet.pdf') -Destination "$workspace\Booklet.pdf"
+}
 if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
   $sheet = Join-Path $work 'Backplane.pdf'
   if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }
@@ -83,8 +88,8 @@ if ($Case -in 'regload','reglarge','regkeys','regui','space','regprofile') {
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }
   if ($LASTEXITCODE) { throw 'Register fixture failed' }
 }
-if ($Case -in 'guidelargegraph','graphstress','graphwide','graphlite','graphui','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
-  node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -eq 'graphui') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
+if ($Case -in 'guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+  node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
 if ($Case -in 'terminal','termsplit','termflow','termsoak','gallery') { Copy-Item -LiteralPath "$PSScriptRoot\terminal-fixture.cjs" -Destination "$workspace\Lab.cjs" }

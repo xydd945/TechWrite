@@ -12,7 +12,7 @@ const out = (file,data) => {
 };
 const pad = n => String(n).padStart(3,'0');
 
-function schematic(count, perPage, truthSet=true) {
+function schematic(count, perPage, truthSet=true, withOutline=false) {
   const objects = [null, '<< /Type /Catalog /Pages 2 0 R >>', null,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids = [], truth = [];
@@ -40,6 +40,12 @@ function schematic(count, perPage, truthSet=true) {
     objects.push('<< /Length '+s.length+' >>\nstream\n'+s+'endstream');
   }
   objects[2] = '<< /Type /Pages /Count '+count+' /Kids ['+kids.join(' ')+'] >>';
+  if(withOutline){
+    const index=objects.length,first=index+1;
+    objects[1]='<< /Type /Catalog /Pages 2 0 R /Outlines '+index+' 0 R >>';
+    objects.push('<< /Type /Outlines /Count 1 /First '+first+' 0 R /Last '+first+' 0 R >>',
+      '<< /Title (Clock tree) /Parent '+index+' 0 R /Dest ['+kids[4]+' /Fit] >>');
+  }
   let doc = '%PDF-1.4\n';
   let offset = 'xref\n0 '+objects.length+'\n0000000000 65535 f \n';
   for (let i = 1; i < objects.length; i++) {
@@ -49,6 +55,11 @@ function schematic(count, perPage, truthSet=true) {
   doc += offset+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+doc.length+'\n%%EOF\n';
   if (truthSet) fs.writeFileSync(path.join(work,'truth-'+count+'.json'),JSON.stringify(truth));
   return doc;
+}
+if(process.argv.includes('--bookmark')){
+  fs.mkdirSync(work,{recursive:true});
+  fs.writeFileSync(path.join(work,'Booklet.pdf'),schematic(8,180,false,true));
+  process.exit(0);
 }
 if(process.argv.includes('--wide-sheet')){
   fs.mkdirSync(work,{recursive:true});

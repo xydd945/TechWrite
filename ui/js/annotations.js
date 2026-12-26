@@ -423,6 +423,7 @@ window.SF.createAnnotations = function (options) {
       if (target && applyAnn(target)) marks = marksOf(id);
     }
     if (!marks.length) { SF.toast('未能在正文中定位该标注'); return; }
+    SF.previewCollapse?.reveal?.(marks[0]);
     marks[0].scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
     marks.forEach(function (mark) {
       mark.classList.remove('annot-flash');

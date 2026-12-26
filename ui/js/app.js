@@ -457,6 +457,8 @@
   var stickySig = '';
   var stickyFitDirty = true;
   var stickyFitRaf = 0;
+  // The first navigation may precede the first visible breadcrumb.
+  var stickyReserve=32, stickyMeasured=0;
   var mdHtmlCache = Object.create(null);
   var mdHtmlCacheOrder = [];
   var docRenderSeq = 0;
@@ -696,8 +698,32 @@
   function panelVisible(name) {
     return !!SF.dock?.isPanelVisible?.(name);
   }
+  let editorLayout=null,editorJump=0;
   function revealEditor() {
-    if (!panelVisible('editor')) revealPanel('editor');
+    if (!panelVisible('editor') && revealPanel('editor') && !editorLayout) {
+      // Dockview restores the pane on its next frame. A large document
+      // must lay out at that width before we calculate the destination.
+      editorLayout=new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        editorLayout=null;
+        resolve();
+      })));
+    }
+    return editorLayout;
+  }
+  function withVisibleEditor(fn) {
+    const owner=current,mode=viewSeq,request=++editorJump;
+    const pending=revealEditor();
+    if(!pending)return fn();
+    return pending.then(()=>{
+      if (current===owner && viewSeq===mode && request===editorJump && panelVisible('editor')) return fn();
+    });
+  }
+  function centerEditorTarget(el) {
+    return withVisibleEditor(()=>{
+      if (!el?.isConnected) return;
+      SF.previewCollapse?.reveal?.(el);
+      el.scrollIntoView({behavior:SF.motion.behavior(),block:'center'});
+    });
   }
 
   /* ---------- 节点图谱 ---------- */
@@ -1165,26 +1191,23 @@
     }
     return chromeHCss();
   }
+  function readingInset() {
+    return Math.max(32,stickyReserve)+8;
+  }
   function jumpOffset() {
-    /* 停靠态：滚动根是编辑区面板（见下方 scrollRoot），顶栏 chrome 已经在滚动区之外，
-       只需要留一个小间距；经典态仍按 chrome 实际高度让位。 */
-    if (dockActive()) return 14;
-    return chromeBottom() + 14;
+    return (dockActive()?0:chromeBottom())+readingInset();
   }
   function syncJumpOffset() {
-    /* 停靠态滚动区里没有顶栏，scroll-margin-top 只是「标题离窗格顶的小间距」；
-       仍用 chrome 高度会让原生 scrollIntoView（大纲/锚点/图片定位）整体多让 92px。 */
-    var offset = dockActive() ? 0 : chromeBottomCss();
-    document.documentElement.style.setProperty('--sf-jump-offset', (offset + 14) + 'px');
+    // Keep native scrollIntoView and explicit panel jumps in the same
+    // coordinate system, including the sticky chapter trail.
+    var offset=dockActive()?0:chromeBottomCss();
+    const value=(offset+readingInset())+'px';
+    const style=document.documentElement.style;
+    if(style.getPropertyValue('--sf-jump-offset')!==value)style.setProperty('--sf-jump-offset',value);
     return offset;
   }
 
-  /* ---------- 滚动根（单一事实来源） ----------
-     经典态 = 文档滚动根（等价原来的 window/documentElement）；
-     停靠态 = 编辑区面板 #workspace（滚动能力由 ui/css/app.css 的
-     `body.dock-mode .dock-pane-body>#workspace{overflow:auto}` 提供）。
-     停靠态 document 本身不可滚：#main 被 display:none，其余 chrome 均 position:fixed，
-     #workspace 又脱离文档流搬进了 dock 宿主 —— 所以「读/写文档滚动位置」必须走这层抽象（H2）。 */
+  /* 面板就绪后 #workspace 是唯一的正文滚动根，挂载前使用页面的滚动元素。 */
   function dockActive() {
     return !!(window.SF && SF.dock && SF.dock.isActive && SF.dock.isActive());
   }
@@ -1219,9 +1242,7 @@
       root.scrollTop = top;
     }
   }
-  /* 视口坐标 → 「滚动内容」坐标的平移量：内容坐标 = rect.top - 面板顶端 + scrollTop。
-     经典态面板顶端=0（文档滚动根），等价原来的 rect.top + scrollY；
-     停靠态要减去编辑区面板自身的视口顶端，否则标题的绝对坐标会整体偏一整个顶栏高度。 */
+  /* 视口坐标转换为内容坐标时，扣除编辑面板自身的顶部位置。 */
   function scrollOriginY() {
     var root = scrollRoot();
     var y = scrollTop();
@@ -1230,8 +1251,7 @@
     try { rectTop = root.getBoundingClientRect().top || 0; } catch (err) { rectTop = 0; }
     return y - rectTop;
   }
-  /* 滚动监听的目标：经典态文档滚动的 scroll 事件只在 window/document 上派发，
-     不会冒泡到 documentElement 的子节点链，所以经典态必须继续绑 window。 */
+  /* 面板就绪前使用窗口事件。挂载后重新绑定到面板。 */
   function scrollTarget() {
     if (dockActive()) {
       var panel = document.querySelector('body.dock-mode .dock-pane-body>#workspace');
@@ -1268,10 +1288,17 @@
   }
 
   function scrollToElement(el) {
-    if (!el) return;
-    syncJumpOffset();
-    var top = scrollOriginY() + el.getBoundingClientRect().top - jumpOffset();
-    scrollToY(top, SF.motion.behavior());
+    return withVisibleEditor(()=>{
+      if(!el?.isConnected)return;
+      SF.previewCollapse?.reveal?.(el);
+      syncJumpOffset();
+      if (/^H[1-6]$/.test(el.tagName)) {
+        el.scrollIntoView({behavior:SF.motion.behavior(),block:'start'});
+        return;
+      }
+      var top = scrollOriginY() + el.getBoundingClientRect().top - jumpOffset();
+      scrollToY(top, SF.motion.behavior());
+    });
   }
 
   /* 缩放不再动 documentElement：一旦给 html 加 zoom，vh 长度和整个界面都会跟着变，
@@ -1464,7 +1491,7 @@
       editorEl: document.getElementById('annot-editor'),
       onChange: function () { saveAnnotations(); markDirty(); scheduleSave(); appUndoArmed = true; if (kbMap) scheduleNodeGraph(40, true); },
       onBeforeJump: function () {
-        if (view !== 'wysiwyg') return setView('wysiwyg');
+        return withVisibleEditor(()=>view!=='wysiwyg' ? setView('wysiwyg') : undefined);
       },
       onTerm: onSelectionTerm,
       onAnchor: createAnchorFromSelection,
@@ -1533,12 +1560,12 @@
       jumpHeading: function (el) {
         if (!el) return;
         if (view !== 'wysiwyg') { jumpToSourceHeading(el); return; }
-        el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
+        scrollToElement(el);
       },
       jumpImage: function (img) {
         if (!img) return;
-        if (view !== 'wysiwyg') setView('wysiwyg').then(function () { img.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' }); });
-        else img.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+        if (view!=='wysiwyg') setView('wysiwyg').then(()=>centerEditorTarget(img));
+        else centerEditorTarget(img);
       },
       deleteNode: deleteGraphNode,
       createNode: createGraphNode,
@@ -1600,6 +1627,12 @@
        停靠启停换根时，由 ui/js/dock.js 调 SF.appActions.rebindDocScroll() 重绑。 */
     bindScrollRoot(scheduleChromeUpdate);
     bindScrollRoot(scheduleEditorScrollbar);
+      doc.addEventListener('sf:fold-change',function(){
+        invalidateStickyHeadings();
+        outline.invalidatePositions();
+        scheduleChromeUpdate();
+        scheduleEditorScrollbar();
+      });
     window.addEventListener('resize', scheduleEditorScrollbar);
     window.addEventListener('resize', function () {
       /* 连续拉伸期间打 .window-resizing 标记：重活压到 120ms 空闲后一次做完。 */
@@ -6171,7 +6204,7 @@
       SF.toast('未在正文中找到该寄存器内容，可能已被删除或尚未渲染');
       return;
     }
-    element.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+    centerEditorTarget(element);
     flashRegTarget(element);
   }
   /* 文档渲染出的寄存器块折叠增强（按钮注入 + localStorage 状态恢复；打印由 CSS 展开） */
@@ -6354,7 +6387,7 @@
         if (tables[j].getAttribute('data-regmap-table-id') === tableId) { target = tables[j]; break; }
       }
     }
-    target.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+    centerEditorTarget(target);
     figure.classList.remove('regmap-flash');
     void figure.offsetWidth;
     figure.classList.add('regmap-flash');
@@ -9137,7 +9170,7 @@
     var marks = SF.$$('span.term-mark', doc);
     for (var i = 0; i < marks.length; i++) {
       if (marks[i].getAttribute('data-term-id') !== term.id) continue;
-      marks[i].scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+        centerEditorTarget(marks[i]);
       marks[i].classList.add('term-flash');
       (function (mark) {
         setTimeout(function () { mark.classList.remove('term-flash'); }, 1400);
@@ -9182,7 +9215,7 @@
       sel.addRange(range);
       doc.focus();
       var host = range.startContainer.nodeType === 3 ? range.startContainer.parentNode : range.startContainer;
-      if (host && host.scrollIntoView) host.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+      if (host && host.scrollIntoView) centerEditorTarget(host);
       return true;
     }
     SF.toast('未在当前文档中找到该术语的原文');
@@ -9777,7 +9810,7 @@
         return sup.getAttribute('data-cite-key') === SF.citations.cleanKey(key);
       });
       if (sups[index]) {
-        sups[index].scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
+        centerEditorTarget(sups[index]);
         sups[index].classList.remove('cite-flash');
         void sups[index].offsetWidth;
         sups[index].classList.add('cite-flash');
@@ -10828,6 +10861,7 @@
       if (el) { scrollToElement(el); flashElement(el); return; }
     }
     const owner=current;
+    revealEditor();
     await setView('source');
     if (current===owner && view==='source') jumpToLine(fig.line);
   }
@@ -11751,10 +11785,10 @@
   function jumpToHeadingText(text, line) {
     captureNavLocation();
     if (view === 'wysiwyg' && text) {
-      var heads = SF.$$('h1,h2,h3,h4,h5', doc);
+      var heads = SF.$$('h1,h2,h3,h4,h5,h6', doc);
       for (var i = 0; i < heads.length; i++) {
         if (heads[i].textContent.indexOf(text) >= 0) {
-          heads[i].scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
+          scrollToElement(heads[i]);
           heads[i].classList.remove('section-flash');
           void heads[i].offsetWidth;
           heads[i].classList.add('section-flash');
@@ -11762,20 +11796,25 @@
         }
       }
     }
-    if (view === 'wysiwyg') setView('source');
+    if (view==='wysiwyg') {
+      const owner=current;
+      return setView('source').then(()=>{if (owner===current && view==='source') jumpToLine(line);});
+    }
     jumpToLine(line);
   }
   function jumpToLine(line) {
     if (line == null || line < 0) return;
-    if (source.editor) { source.editor.atLine(line); return; }
-    var lines = source.value.split('\n');
-    if (line >= lines.length) return;
-    var offset = 0;
-    for (var i = 0; i < line; i++) offset += lines[i].length + 1;
-    source.focus();
-    source.setSelectionRange(offset, offset + lines[line].length);
-    var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
-    source.scrollTop = Math.max(0, line * lineHeight - source.clientHeight / 3);
+    return withVisibleEditor(()=>{
+      if (source.editor) { source.editor.atLine(line); return; }
+      var lines = source.value.split('\n');
+      if (line >= lines.length) return;
+      var offset = 0;
+      for (var i = 0; i < line; i++) offset += lines[i].length + 1;
+      source.focus();
+      source.setSelectionRange(offset, offset + lines[line].length);
+      var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+      source.scrollTop = Math.max(0, line * lineHeight - source.clientHeight / 3);
+    });
   }
 
   /* ---------- 浏览跳转回退栈 ---------- */
@@ -12156,7 +12195,7 @@
         el = findHeadingByTitle(detail && (detail.displayTitle || detail.title));
       }
       if (!el) { SF.toast('正文里没有找到这个标题'); return false; }
-      if (view === 'wysiwyg') el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
+      if (view === 'wysiwyg') scrollToElement(el);
       else jumpToSourceHeading(el);
       return true;
     }
@@ -13126,11 +13165,13 @@
       onActivate: function (item) {
         /* 目标解析不出页码的条目（外链/坏目标）只显示不跳转。 */
         if (!item || (!item.page && !item.dest)) return;
-        if (item.dest && pdfViewer && typeof pdfViewer.goToDestination === 'function') {
-          pdfViewer.goToDestination(item.dest, { title: item.text || item.title || '' });
-          return;
-        }
-        if (pdfViewer && typeof pdfViewer.goToPage === 'function') pdfViewer.goToPage(item.page);
+        return withVisibleEditor(()=>{
+          if (item.dest && pdfViewer && typeof pdfViewer.goToDestination === 'function') {
+            pdfViewer.goToDestination(item.dest, { title: item.text || item.title || '' });
+            return;
+          }
+          if (pdfViewer && typeof pdfViewer.goToPage === 'function') pdfViewer.goToPage(item.page);
+        });
       }
     });
     return pdfOutline;
@@ -13196,21 +13237,26 @@
       return;
     }
     if (heading.line == null) return;
-    if (source.editor) source.editor.atLine(heading.line);
-    else {
-      var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
-      source.scrollTop = Math.max(0, heading.line * lineHeight - lineHeight * 2);
-      var offset = 0;
-      var lines = source.value.split('\n');
-      for (var i = 0; i < heading.line; i++) offset += lines[i].length + 1;
-      source.focus();
-      source.setSelectionRange(offset, offset + (lines[heading.line] || '').length);
-    }
-    if (view === 'split') {
-      var heads = $$('h1,h2,h3,h4,h5,h6', preview);
-      var el = heads[heading.index];
-      if (el) el.scrollIntoView({ behavior: SF.motion.behavior(), block: 'start' });
-    }
+    return withVisibleEditor(()=>{
+      if (source.editor) source.editor.atLine(heading.line);
+      else {
+        var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
+        source.scrollTop = Math.max(0, heading.line * lineHeight - lineHeight * 2);
+        var offset = 0;
+        var lines = source.value.split('\n');
+        for (var i = 0; i < heading.line; i++) offset += lines[i].length + 1;
+        source.focus();
+        source.setSelectionRange(offset, offset + (lines[heading.line] || '').length);
+      }
+      if (view === 'split') {
+        var heads = $$('h1,h2,h3,h4,h5,h6', preview);
+        var el = heads[heading.index];
+        if (el) {
+          SF.previewCollapse?.reveal?.(el);
+          el.scrollIntoView({behavior:SF.motion.behavior(),block:'start'});
+        }
+      }
+    });
   }
 
   /* ---------- 源码行号：软换行感知 ---------- */
@@ -13407,7 +13453,9 @@
   function invalidateStickyPositions() { stickyPositions = null; }
   function getStickyHeadings() {
     if (stickyHeadings) return stickyHeadings;
-    stickyHeadings = $$('h1,h2,h3', doc).map(function (el, index) {
+    const all=$$('h1,h2,h3',doc);
+    const shown=all.length<64 ? all.filter(el=>!el.closest('.sf-collapsed > .sf-collapse-body')) : all;
+    stickyHeadings=shown.map(function (el,index) {
       return {
         index: index,
         level: parseInt(el.tagName.charAt(1), 10),
@@ -13435,7 +13483,13 @@
     var h = 0;
     if (!stickyHead.classList.contains('hidden') && stickyInner.childNodes.length) {
       var rect = stickyInner.getBoundingClientRect();
-      h = Math.round(rect.height) + 4;
+      h = Math.ceil(rect.height) + 4;
+    }
+    if (h===stickyMeasured) return;
+    stickyMeasured=h;
+    if (h && h!==stickyReserve) {
+      stickyReserve=h;
+      syncJumpOffset();
     }
     var root = document.documentElement;
     if (!root) return;
@@ -13488,7 +13542,7 @@
     });
   }
   function updateStickyHead() {
-    if (view !== 'wysiwyg' || !isEditable() || !doc.firstChild) { hideStickyHead(); return; }
+    if (view !== 'wysiwyg' || !isEditable() || !doc.firstChild || scrollTop()<=1) { hideStickyHead(); return; }
     var headings = getStickyHeadings();
     if (!headings.length) { hideStickyHead(); return; }
     var offset = jumpOffset();
@@ -13521,6 +13575,7 @@
     }
     if (chain.length > 2) chain = chain.slice(-2);
     var sig = chain.map(function (h) { return h.index + ':' + h.level + ':' + h.text; }).join('|');
+    if (sig===stickySig && !stickyFitDirty && !stickyHead.classList.contains('hidden')) return;
     if (sig !== stickySig) {
       stickySig = sig;
       stickyInner.innerHTML = '';
@@ -17832,6 +17887,7 @@
   };
 
   window.SF.appActions = {
+    withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
     switchWorkspace: switchWorkspace,
     workspaceSettled: function () { return workspaceTask || Promise.resolve(); },

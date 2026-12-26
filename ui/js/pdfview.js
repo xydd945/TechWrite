@@ -658,6 +658,9 @@ window.SF.pdf = (function () {
       to = clamp(to, from, list.length - 1);
       var prevFrom = state.mountedFrom;
       var prevTo = state.mountedTo;
+      // Keep horizontal overflow alive during a disjoint change of pages.
+      // Removing every old shell first makes Chromium clamp scrollLeft to 0.
+      for (var k=from;k<=to;k++) mountShell(list[k]);
       if (prevFrom >= 0 && prevFrom <= prevTo) {
         for (var i = prevFrom; i <= prevTo; i += 1) {
           if (i < from || i > to) {
@@ -666,9 +669,14 @@ window.SF.pdf = (function () {
           }
         }
       }
-      for (var k = from; k <= to; k += 1) mountShell(list[k]);
       state.mountedFrom = from;
       state.mountedTo = to;
+    }
+
+    function mountDestination(index) {
+      var st=state.pageStates[index];
+      if(!st || st.mounted)return;
+      setMountedWindow(Math.max(0,index-PREFETCH_PER_SIDE),Math.min(state.numPages-1,index+PREFETCH_PER_SIDE));
     }
 
     /* 用滚动位置反查当前页：以视口上方 1/3 处作为探针，按页顶坐标二分。 */
@@ -765,6 +773,7 @@ window.SF.pdf = (function () {
       var maxTop = maxScrollTop();
       var maxLeft = maxScrollLeft();
       setScrollTopLogical(clamp(snap.top, 0, maxTop), index);
+      mountDestination(index);
       scroller.scrollLeft = clamp(snap.left, 0, maxLeft);
       repositionMounted();
       state.currentPage = index;
@@ -1322,6 +1331,9 @@ window.SF.pdf = (function () {
                 (targetLeft != null && Math.abs(scroller.scrollLeft - targetLeft) >= 1);
               if (!scaleChanged && moved) pushHistory('nav');
               setScrollTopLogical(targetTop, pageIndex);
+              // A cached page can be wider than every currently mounted
+              // shell. Restore its native scroll extent before setting x.
+              mountDestination(pageIndex);
               if (targetLeft != null) scroller.scrollLeft = targetLeft;
               repositionMounted();
               state.currentPage = pageIndex;
@@ -2640,11 +2652,7 @@ window.SF.pdf = (function () {
       if (!st) return Promise.resolve();
       /* 虚拟化后目标页的页壳可能不在 DOM 中：先把它所在的窗口挂上，
          否则文本层/链接层建在被卸载的节点上，命中高亮与滚动都找不到。 */
-      if (!st.mounted) {
-        var from = Math.max(0, index - PREFETCH_PER_SIDE);
-        var to = Math.min(state.numPages - 1, index + PREFETCH_PER_SIDE);
-        setMountedWindow(from, to);
-      }
+      mountDestination(index);
       if (st.rendered) return Promise.resolve();
       return renderPage(index, true);
     }
@@ -2715,7 +2723,8 @@ window.SF.pdf = (function () {
         pushHistory('search');
         setScrollTopLogical(target, match.page);
         /* 放大后页宽可能超出视口：把命中横向也带进视野（窄页时回到左边）。 */
-        if (pageWidth(match.page) * state.scale > scroller.clientWidth + 1) {
+        mountDestination(match.page);
+        if (pageWidth(match.page) > scroller.clientWidth + 1) {
           var targetLeft = pageLeft(match.page) + matchOffsetLeft(st, match) * state.scale - Math.min(120, scroller.clientWidth * 0.35);
           scroller.scrollLeft = Math.max(0, Math.min(maxScrollLeft(), targetLeft));
         } else {
@@ -3127,6 +3136,7 @@ window.SF.pdf = (function () {
         if (saved) {
           if (saved.fitMode) restoreScroll(state.currentPage,saved.ratio || 0);
           else setScrollTopLogical(clamp(saved.top || 0,0,maxScrollTop()),state.currentPage);
+          mountDestination(state.currentPage);
           scroller.scrollLeft=clamp(saved.left || 0,0,maxScrollLeft());
         }
         updateZoomLabel();

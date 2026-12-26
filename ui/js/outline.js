@@ -272,7 +272,7 @@ window.SF.outline = (function () {
     function computePositions() {
       var y = outlineOriginY();
       positions = headings.map(function (heading) {
-        return heading.el ? heading.el.getBoundingClientRect().top + y : Infinity;
+        return heading.el ? visibleHeading(heading.el).getBoundingClientRect().top + y : Infinity;
       });
     }
 
@@ -577,7 +577,11 @@ window.SF.outline = (function () {
         if (positions[mid] <= target) { found = mid; lo = mid + 1; }
         else hi = mid - 1;
       }
-      if (found >= 0 && headings[found]) setActive(headings[found].index);
+      if (found>=0 && headings[found]) {
+        const target=visibleHeading(headings[found].el);
+        while(found>0 && headings[found].el!==target)found--;
+        setActive(headings[found].index);
+      }
     }
 
     nav.addEventListener('click', function (event) {

@@ -1137,6 +1137,18 @@
     selected.scrollIntoView=function(options){opened=true;return scroll.call(this,options);};
     try {$('.ge-open').click();await paint();} finally {delete selected.scrollIntoView;}
     check(opened,'selected live heading');
+    const locate=()=>{
+      const box=selected.getBoundingClientRect(),editor=$('#workspace').getBoundingClientRect();
+      const trail=$('#sticky-inner').getBoundingClientRect();
+      out.graphJump={editor:SF.dock.isPanelVisible('editor'),height:Math.round(editor.height),
+        offset:Math.round(box.top-editor.top),gap:Math.round(box.top-Math.max(editor.top,trail.bottom)),
+        target:Math.round(box.height),selected:$('#sticky-inner').textContent.includes('ADC_0005')};
+      return out.graphJump.editor && box.height>0 && box.top>=Math.max(editor.top,trail.bottom) &&
+        box.top<=editor.top+80 && box.bottom<=editor.bottom;
+    };
+    if(cfg.scenario==='graphlocation'){await sleep(1250);locate();return;}
+    await wait(locate,'selected heading clear of sticky controls',4000);
+    await sleep(400);check(locate(),'settled editor location');
     $('.ge-link').click();await paint();
     check(!$('#node-link-search').hidden && $('#node-link-target').length<=100,'bounded target list');
     $('#node-link-search').value='DSP_2047';
@@ -5428,6 +5440,131 @@
     check(state().total===153600,'all labels after resume');
 
   }
+  async function crumbs(){
+    const b=SF.bench,strict=cfg.scenario==='crumbverify',log=out.headroom={};
+    const path=cfg.root+'\\Jump.md',root=$('#workspace');
+    const md='# 控制系统\n\n'+Array.from({length:12},(_,i)=>
+      '## 通道 '+i+'\n\n输入沿与寄存器的有效性。\n\n### ADC_CLK_'+i+'\n\n通道 '+i+' 的波形。\n\n'+
+      Array.from({length:5},()=> '采样信号的时序关系和约束。\n\n').join('')).join('');
+    await SF.api.writeTextFile(path,md);
+    SF.dock.openPanel('outline');await b.setView('wysiwyg');await paint();
+    await b.openFile(path);await paint();await sleep(200);
+    const head=$$('#doc h2')[6],leaf=$$('#doc h3')[6],other=$$('#doc h2')[8];
+    const nav=el=>$$('#toc a[data-index]').find(a=>a.textContent.includes(el===leaf?'ADC_CLK_6':'通道 6'));
+    const y=el=>el.getBoundingClientRect().top;
+    async function sample(name,el){
+      await sleep(120);
+      let stable=0,top=root.scrollTop;
+      await wait(()=>{
+        if(top!==root.scrollTop){top=root.scrollTop;stable=0;}else stable++;
+        return stable>=9;
+      },'settled scroll');
+      await paint();
+      const chip=$('#sticky-inner').getBoundingClientRect(),rect=el.getBoundingClientRect();
+      const floor=Math.max(y(root),chip.bottom);
+      const result=log[name]={gap:Math.round(rect.top-floor),visible:!!rect.height,
+        inFrame:!!rect.height&&rect.top>=floor&&rect.bottom<=root.getBoundingClientRect().bottom,
+        matched:$('#sticky-inner').textContent.includes(el===leaf?'ADC_CLK_6':'通道 6')};
+      if(strict&&!(result.visible&&result.inFrame&&result.gap>=2))throw Error('covered target '+name);
+    }
+    head.scrollIntoView({block:'start',behavior:'instant'});
+    await sample('native',head);
+    root.scrollTo({top:0,behavior:'instant'});await paint();
+    nav(head).click();await sample('outline',head);
+    if(strict&&(!log.outline.matched||!log.native.matched))throw Error('current path not visible');
+    other.querySelector('button').click();head.querySelector('button').click();
+    await paint();
+    nav(leaf).click();await sample('folded',leaf);
+    if(strict){
+      if(!other.closest('.sf-collapse').classList.contains('sf-collapsed'))throw Error('unrelated block opened');
+      if(!log.folded.matched)throw Error('folded path');
+      head.querySelector('button').click();
+      if(!SF.links.jumpToId($('#doc'),leaf.id))throw Error('link absent');
+      await sample('link',leaf);
+      if(!log.link.matched)throw Error('link path');
+      for(const scale of [11,18,13]){
+        localStorage.setItem('sf-desk-panel-font',String(scale));SF.fontSize.apply();
+        head.scrollIntoView({block:'start',behavior:'instant'});
+        await sample('scale'+scale,head);
+      }
+      await open('Atlas.md');await b.openFile(path);await paint();
+      if(!other.closest('.sf-collapse').classList.contains('sf-collapsed')||
+         head.closest('.sf-collapse').classList.contains('sf-collapsed'))throw Error('fold state changed on return');
+    }
+  }
+  async function navPanes(){
+    const b=SF.bench,log=out.navPanes={},strict=cfg.scenario==='navcheck';
+    const visible=()=>SF.dock.isPanelVisible('editor');
+    const maximize=async()=>{
+      SF.dock.openPanel('outline');await paint();
+      if(visible())SF.dock.toggleGroupMax('outline');
+      await wait(()=>!visible(),'maximized navigation');await paint();
+    };
+    const reset=async()=>{
+      if(!visible())SF.dock.toggleGroupMax('outline');
+      await paint();await sleep(240);
+    };
+    const assert=(v,label)=>{if(!v)throw Error('panel navigation '+label);(out.passed??=[]).push(label);};
+    const PDF='Booklet.pdf';
+    await open(PDF);SF.dock.openPanel('outline');await paint();
+    await wait(()=>b.viewer?.getDocument()?.numPages===8 && $('#toc a[data-bk]'),'real PDF bookmark');
+    const viewer=b.viewer;
+    await maximize();
+    $('#toc a[data-bk]').click();
+    await sleep(800);await paint();
+    log.bookmark={visible:visible(),page:viewer.getPage(),same:viewer===b.viewer};
+    if(strict)assert(visible()&&viewer.getPage()===5&&b.viewer===viewer,'page bookmark');
+    await reset();
+    $('[data-sheet="labels"]').click();
+    const state=()=>SF.schematicOutline.stats();
+    await wait(()=>state().ready,'label database');
+    $('#sheet-scan').click();await wait(()=>state().done===8&&!state().running,'eight pages');
+    const q=$('#sheet-search');
+    q.value='=D1440';q.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>state().matchCount===1 && $('.sheet-jump em')?.textContent==='D1440','last reference');
+    await maximize();
+    $('.sheet-jump').click();await sleep(850);await paint();
+    const frame=$('.pdfv-jump-frame');
+    const mark=frame?.getBoundingClientRect(),pane=viewer.el.getBoundingClientRect();
+    const inside=mark && mark.top<pane.bottom && mark.left<pane.right && mark.bottom>pane.top && mark.right>pane.left;
+    const rect=r=>r?[r.x,r.y,r.width,r.height].map(Math.round):null;
+    log.geometry={target:rect(mark),viewer:rect(pane),page:rect(viewer.el.querySelector('[data-page="8"] .pdfv-canvas')?.getBoundingClientRect())};
+    if(strict&&!inside)await capture('outside');
+    log.reference={visible:visible(),page:viewer.getPage(),same:viewer===b.viewer,highlight:frame?.dataset.page==='8'&&frame.offsetWidth>0&&inside};
+    if(strict)assert(visible()&&viewer.getPage()===8&&log.reference.highlight&&b.viewer===viewer,'highlighted reference');
+    await reset();
+    await open('Atlas.md');await b.setView('source');await paint();
+    await maximize();
+    const link=$$('#toc a[data-index]').at(-1);
+    const last=$('#source').value.lastIndexOf('## ');
+    link.click();await sleep(500);await paint();
+    log.source={visible:visible(),position:$('#source').selectionStart,expected:last};
+    if(strict)assert(visible()&&last>=0&&$('#source').selectionStart===last,'Markdown source');
+  }
+  async function sheetEdges(){
+    await open('Atlas.pdf');
+    const b=SF.bench,v=b.viewer,info=out.edges=[];
+    await wait(()=>v?.getDocument()?.numPages===8 && v.el.querySelector('canvas')?.width>0,'ready');
+    const scroll=v.el.querySelector('.pdfv-scroll');
+    async function target(page) {
+      const w=page%5===3?1224:1684;
+      const tick=now();
+      await v.goToDestination([page-1,{name:'FitR',left:w-100,top:520,width:25,height:10}],{schematicLabel:true});
+      await wait(()=>+v.el.querySelector('.pdfv-jump-frame')?.dataset.page===page,'jump '+page);
+      await paint();record('edges.hit',now()-tick);
+      await sleep(340);
+      const frame=v.el.querySelector('.pdfv-jump-frame')?.getBoundingClientRect(),pane=scroll.getBoundingClientRect();
+      const visible=!!(frame && frame.left>=pane.left && frame.right<=pane.right &&
+        frame.top>=pane.top && frame.bottom<=pane.bottom);
+      info.push({page,visible,active:v.getPage(),x:Math.round(scroll.scrollLeft),width:Math.round(scroll.clientWidth),
+        right:frame&&Math.round(frame.right-pane.right),mounted:v.stats().mounted});
+    }
+    for(const n of [8,1,7,3,6,2,8,4])await target(n);
+    const before=info.at(-2);
+    v.goBack();await paint();await sleep(280);
+    out.edgeBack=v.getPage()===before.page && Math.abs(scroll.scrollLeft-before.x)<2;
+    if(cfg.scenario==='edgeverify' && (!out.edgeBack || !info.every(r=>r.visible&&r.active===r.page&&r.mounted<=5)))throw Error('far horizontal navigation');
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5468,7 +5605,7 @@
       case 'regui': return regui();
       case 'regprofile': return regprofile();
       case 'graphphysics': case 'graphtrace': case 'graphdetail': case 'graphmedium': case 'graphlite': case 'graphwide': case 'graphstress': return graphStress();
-      case 'graphui': return graphUi();
+      case 'graphlocation': case 'graphui': return graphUi();
       case 'graphdamage': return graphDamaged();
       case 'graphmodes': return graphModes();
       case 'terminal': return terminal();
@@ -5571,6 +5708,9 @@
       case 'figverify': case 'figproof': return catalogMixed();
       case 'tablesverify': case 'tablesbefore': return tableScan();
       case 'ownershiplabelscheck': case 'ownershiplabels': return labelMove();
+      case 'crumbverify': case 'crumbbefore': return crumbs();
+      case 'navcheck': case 'navpanes': return navPanes();
+      case 'edgeverify': case 'edgebefore': return sheetEdges();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -44,5 +44,22 @@ outline.setQuery('CLK');
 assert.equal(nav.querySelector('.node').style.display,'none');
 outline.setQuery('');
 assert.equal(nav.querySelector('.node').style.display,'');
+// Reveal a hidden destination without changing the unrelated branch, then
+// verify that a heading does not open its own folded body on navigation.
+const first=d.getElementById('test-0'),outer=first.closest('section').parentElement.closest('section');
+const untouched=d.getElementById('test-598').closest('section');
+first.firstElementChild.click();
+outer.firstElementChild.firstElementChild.click();
+const hidden=el=>!!el.closest('.sf-collapsed > .sf-collapse-body');
+assert.ok(hidden(first));
+w.SF.previewCollapse.reveal(first);
+assert.ok(!hidden(first));
+assert.ok(first.closest('section').classList.contains('sf-collapsed'));
+const sample=first.closest('section').querySelector('p');
+w.SF.previewCollapse.reveal(sample);
+assert.ok(!hidden(sample));
+assert.ok(untouched.classList.contains('sf-collapsed'));
+assert.ok(collapsed.has('test::test-598'));
+assert.ok(!collapsed.has('test::test-0'));
 w.close();
 console.log('Large outline, groups, filters, fold state and return to short Markdown OK');

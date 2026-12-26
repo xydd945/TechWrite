@@ -107,7 +107,9 @@ SF.schematicOutline=(function() {
     const token=++jumpId;
     const origin=session,v=viewer;
     if(!origin||!v||results.inert) return false;
-    const r=await origin.locate(row);
+    const visible=SF.appActions?.withVisibleEditor ? SF.appActions.withVisibleEditor(()=>true) : true;
+    const [r,ready]=await Promise.all([origin.locate(row),visible]);
+    if(!ready)return false;
     if(token!==jumpId || origin!==session || v!==viewer) return false;
     active=rowId(row);
     schedule();

@@ -255,6 +255,8 @@ window.SF.links = (function () {
 
   function targetOf(root, id) {
     if (!id) return null;
+    const direct=root.ownerDocument?.getElementById(id);
+    if (direct && direct!==root && root.contains(direct)) return direct;
     var nodes = root.querySelectorAll('[id]');
     var i;
     for (i = 0; i < nodes.length; i++) {
@@ -303,8 +305,15 @@ window.SF.links = (function () {
   function jumpToId(root, id) {
     var target = targetOf(root, id);
     if (!target) return false;
-    target.scrollIntoView({ behavior: SF.motion.behavior(), block: 'center' });
-    flashTarget(target);
+    const jump=()=>{
+      if (!root.contains(target)) return;
+      SF.previewCollapse?.reveal?.(target);
+      target.scrollIntoView({behavior:SF.motion.behavior(),block:/^H[1-6]$/.test(target.tagName)?'start':'center'});
+      flashTarget(target);
+    };
+    if((root.id==='doc'||root.id==='preview') && SF.appActions?.withVisibleEditor)
+      SF.appActions.withVisibleEditor(jump);
+    else jump();
     return true;
   }
 

@@ -1353,6 +1353,31 @@ check('PDF 几何未就绪时只处理最后一个跳转请求', async function 
   h.inst.destroy();
 });
 
+check('窄页到远端宽页时先挂载目标页，再对齐右侧高亮并恢复返回位置', async function () {
+  const h=harness({numPages:10,pageSizes:{9:{width:1900,height:850}}});
+  try {
+    await h.inst.ready;await h.settle();
+    assert.ok(!pageEl(h,9));
+    const hit=async(index,x)=>{
+      assert.ok(await h.inst.goToDestination([index,{name:'FitR',left:x,top:420,width:30,height:12}],{schematicLabel:true}));
+      await h.settle();
+      const frame=h.doc.querySelector('.pdfv-jump-frame');
+      const start=parseFloat(frame.style.left)-h.scroller.scrollLeft;
+      assert.equal(+frame.dataset.page,index+1);
+      assert.ok(start>=0 && start+parseFloat(frame.style.width)<=CLIENT_W,'高亮完整可见 '+start);
+      return h.scroller.scrollLeft;
+    };
+    const far=await hit(8,1820);
+    assert.ok(far>PAGE_W*h.inst.getScale(),'超出原窄页宽度');
+    await hit(1,490);
+    assert.equal(h.inst.goBack(),true);
+    await h.settle();
+    assert.equal(h.inst.getPage(),9);
+    assert.ok(Math.abs(h.scroller.scrollLeft-far)<2);
+    assert.ok(h.inst.stats().mounted<=5);
+  } finally {h.inst.destroy();}
+});
+
 /* ---- 收尾 ---- */
 (async function run() {
   console.log('PDF 查看器（滚动缩放 / 页内链接）');

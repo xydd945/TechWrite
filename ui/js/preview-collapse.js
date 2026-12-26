@@ -21,8 +21,21 @@ window.SF.previewCollapse = (function () {
     return section ? section.querySelector('.sf-collapse-toggle') : null;
   }
 
+  const pending=new WeakSet();
+  function schedulePositions(section) {
+    if (!section.isConnected) return;
+    const root=section.closest('#doc,#preview');
+    if(!root || pending.has(root))return;
+    pending.add(root);
+    queueMicrotask(()=>{
+      pending.delete(root);
+      root.dispatchEvent(new CustomEvent('sf:fold-change'));
+    });
+  }
+
   function setCollapsed(section, collapsed, opts) {
     if (!section) return;
+    if (isCollapsed(section)!==!!collapsed) schedulePositions(section);
     section.classList.toggle('sf-collapsed', !!collapsed);
     var btn = buttonOf(section);
     if (btn) {
@@ -191,6 +204,20 @@ window.SF.previewCollapse = (function () {
     return sections.length;
   }
 
+  // Open just the ancestors that hide the requested target. A jump to a
+  // heading does not imply expanding the body of that heading itself.
+  function reveal(element) {
+    const root=element?.closest?.('#doc,#preview');
+    if (!root)return;
+    const options=roots.get(root);
+    let body=element.closest('.sf-collapsed > .sf-collapse-body');
+    while(body && root.contains(body)) {
+      const section=body.parentElement;
+      setCollapsed(section,false,options);
+      body=section.closest('.sf-collapsed > .sf-collapse-body');
+    }
+  }
+
   function sectionFor(el) {
     if (!el || !el.closest) return null;
     return el.closest('.sf-collapse');
@@ -204,6 +231,7 @@ window.SF.previewCollapse = (function () {
     toggle: toggle,
     setCollapsed: setCollapsed,
     isCollapsed: isCollapsed,
+    reveal: reveal,
     sectionFor: sectionFor
   };
 })();
