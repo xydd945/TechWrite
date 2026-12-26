@@ -20,7 +20,7 @@ const files=new Map(),api={
     commits.push(f);files.set(f,s);
   }
 };
-const SF=w.SF={api,toast:t=>toasts.push(t),escapeHtml:s=>s,basename:s=>s.split('/').at(-1),$$:(s,o)=>Array.from(o.querySelectorAll(s))};
+const SF=w.SF={api,toast:t=>toasts.push(t),escapeHtml:s=>s,basename:s=>s.split('/').at(-1),dirname:s=>s.slice(0,s.lastIndexOf('/')),$$:(s,o)=>Array.from(o.querySelectorAll(s))};
 for(const module of ['collab','engineering-file','workspace']) {
   w.eval(fs.readFileSync(path.join(__dirname,'../ui/js/'+module+'.js'),'utf8'));
 }

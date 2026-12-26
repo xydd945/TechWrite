@@ -12,18 +12,32 @@ window.SF.createWorkspace = function (options) {
   var onOpen = options.onOpen || function () {};
 
   var root = '';
-  var activePath = '';
-  var loaded = Object.create(null);
-  var expanded = Object.create(null);
-  var generation = 0, revealSerial = 0;
-  var rowsByPath=new Map(), loading=new Map();
+  var activePath = '', cursor = '', activeDir = '';
+  var generation = 0, revealSerial = 0, sequence=0;
+  const host=treeEl.closest('.side-panel') || treeEl;
+  const stage=document.createElement('div');
+  stage.className='tree-stage';
+  const byPath=new Map(), open=new Set(), pending=new Map(), rendered=new Map(), positions=new Map();
+  const spare=[], collapsed=new Set(), folded=new Map();
+  let top=[], visible=[], frame=0, rowHeight=28, first=-1, last=-1, delayed='';
+  treeEl.tabIndex=0;
+  treeEl.setAttribute('role','tree');
+  treeEl.setAttribute('aria-label','工作区文件');
+  // Discard in-flight directory reads along with their original project.
   function invalidateTree() {
     ++generation;
     ++revealSerial;
-    rowsByPath.clear();
-    loading.clear();
-    loaded=Object.create(null);
+    pending.clear();
+    byPath.clear();
+    positions.clear();
+    top=visible=[];
+    first=last=-1;
+    folded.clear();
+    collapsed.clear();
+    delayed='';
   }
+
+
   var supported = {
     md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1, csv: 1, tsv: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
@@ -38,8 +52,6 @@ window.SF.createWorkspace = function (options) {
     pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1
   };
 
-  function sep() { return root.indexOf('\\') >= 0 ? '\\' : '/'; }
-  function join(a, b) { return String(a).replace(/[\\/]+$/, '') + sep() + b; }
   function norm(p) { return String(p || '').replace(/\\/g, '/'); }
   function displayName(path) { return SF.basename(path) || path; }
 
@@ -88,204 +100,411 @@ window.SF.createWorkspace = function (options) {
     return '<svg class="file-glyph glyph-' + kind + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + treeIcons[kind] + '"/></svg>';
   }
 
-  function makeRow(entry, depth) {
-    var row = document.createElement('div');
-    var isDir = !!entry.is_dir;
-    var isSupported = !isDir && !!supported[(entry.ext || '').toLowerCase()];
-    row.className = 'tree-row ' + (isDir ? 'dir' : 'file') + (isSupported || isDir ? '' : ' unsupported');
-    rowsByPath.set(entry.path,row);
-    row.dataset.path = entry.path;
-    row.dataset.dir = isDir ? '1' : '0';
-    row.dataset.depth = String(depth);
-    row.style.setProperty('--depth', String(depth));
-    row.innerHTML =
-      '<span class="tree-caret' + (isDir ? '' : ' empty') + '"></span>' +
-      '<span class="tree-icon">' + iconFor(entry) + '</span>' +
-      '<span class="tree-name">' + SF.escapeHtml(entry.name) + '</span>' +
-      (!isDir && entry.ext ? '<span class="tree-ext">' + SF.escapeHtml(entry.ext) + '</span>' : '');
-    row.title = entry.path;
-    var frag = document.createDocumentFragment();
-    frag.appendChild(row);
-    if (isDir) {
-      var kids = document.createElement('div');
-      kids.className = 'tree-children collapsed';
-      frag.appendChild(kids);
+  // File entries live independently of the rendered viewport. Index only the
+  // visible sequence on a folder change. Moving selection is a map lookup.
+  const normalize=path=>norm(cleanPath(path));
+  const windows=path=>/^(?:[a-z]:\/|\/\/)/i.test(path);
+  function identify(path) {
+    const key=normalize(path);
+    if (byPath.has(key) || !windows(key)) return key;
+    // The real directory entry has priority, even in case-sensitive NTFS
+    // directories containing two files whose names differ only in case.
+    return folded.get(key.toLowerCase()) || key;
+  }
+  function children(entries,parent) {
+    const level=parent?parent.depth+1:0;
+    return entries.map((item,i)=>{
+      const path=normalize(item.path);
+      if (windows(path)) {
+        const lower=path.toLowerCase();
+        folded.set(lower,folded.has(lower)?null:path);
+      }
+      const entry={
+        item,path,parent,depth:level,order:i+1,total:entries.length,
+        id:'tree-item-'+(++sequence),items:null
+      };
+      byPath.set(path,entry);
+      return entry;
+    });
+  }
+  function makeRow() {
+    const row=document.createElement('div');
+    row.setAttribute('role','treeitem');
+    row.innerHTML='<span class="tree-caret"></span><span class="tree-icon"></span><span class="tree-name"></span><span class="tree-ext" aria-hidden="true"></span>';
+    return row;
+  }
+  function bind(row,node) {
+    const {item,depth,id,order,total}=node;
+    const isDir=!!item.is_dir;
+    row.id=id;
+    row.title=row.dataset.path=item.path;
+    row.dataset.dir=isDir?'1':'0';
+    row.dataset.depth=String(depth);
+    row.style.setProperty('--depth',String(depth));
+    row.setAttribute('aria-level',depth+1);
+    row.setAttribute('aria-posinset',order);
+    row.setAttribute('aria-setsize',total);
+    row.className='tree-row '+(isDir?'dir':'file')+
+      (!isDir && !supported[(item.ext||'').toLowerCase()]?' unsupported':'');
+    row.children[0].className=isDir?'tree-caret':'tree-caret empty';
+    const icon=iconFor(item);
+    if (row.__icon!==icon) {
+      row.children[1].innerHTML=icon;
+      row.__icon=icon;
     }
-    return frag;
+    row.children[2].textContent=item.name;
+    row.children[3].hidden=isDir||!item.ext;
+    row.children[3].textContent=isDir?'':item.ext||'';
+    if (!isDir) row.removeAttribute('aria-expanded');
+  }
+  function state(row,node) {
+    const isActive=node.path===activePath;
+    const expanded=open.has(node.path);
+    row.classList.toggle('open',expanded);
+    row.children[0].classList.toggle('open',expanded);
+    row.classList.toggle('active',isActive);
+    row.classList.toggle('tree-cursor',node.path===cursor);
+    if (row.getAttribute('aria-selected')!==String(isActive)) row.setAttribute('aria-selected',isActive);
+    if (node.item.is_dir) {
+      const busy=pending.has(node.path);
+      if (row.getAttribute('aria-expanded')!==String(expanded)) row.setAttribute('aria-expanded',expanded);
+      if (row.getAttribute('aria-busy')!==String(busy)) row.setAttribute('aria-busy',busy);
+    } else if (row.hasAttribute('aria-busy')) row.removeAttribute('aria-busy');
+  }
+  function offset() {
+    return stage.offsetTop || 0;
+  }
+  function draw(force) {
+    if (!visible.length || !stage.isConnected) return;
+    const count=visible.length;
+    const virtual=count>96;
+    const at=virtual?Math.floor((host.scrollTop-offset())/rowHeight):0;
+    const start=virtual?Math.max(0,Math.min(count-1,at)-7):0;
+    const end=virtual?Math.min(count,Math.max(start,at)+Math.ceil((host.clientHeight||720)/rowHeight)+9):count;
+    if (!force && start===first && end===last) return;
+    first=start;last=end;
+    for (const [key,row] of rendered) {
+      const index=positions.get(key);
+      if (index!==undefined && index>=start && index<end) continue;
+      row.remove();
+      if (spare.length<72) spare.push(row);
+      rendered.delete(key);
+    }
+    // Retain rows common to both ranges. During normal scrolling only the
+    // newly exposed rows need an icon, name, attributes or a DOM insertion.
+    let insert=stage.firstChild;
+    for (let i=start;i<end;i++) {
+      const node=visible[i];
+      let row=rendered.get(node.path);
+      const fresh=!row || row.id!==node.id;
+      if (fresh) {
+        row=row || spare.pop() || makeRow();
+        bind(row,node);
+        rendered.set(node.path,row);
+      }
+      if (fresh || force) {
+        const y=i*rowHeight+'px';
+        if (row.style.top!==y) row.style.top=y;
+        state(row,node);
+      }
+      if (insert!==row) stage.insertBefore(row,insert);
+      insert=row.nextSibling;
+    }
+    syncCursor();
+  }
+  function syncCursor() {
+    const focus=rendered.get(cursor);
+    if (focus) {
+      if (treeEl.getAttribute('aria-activedescendant')!==focus.id) treeEl.setAttribute('aria-activedescendant',focus.id);
+    }
+    else treeEl.removeAttribute('aria-activedescendant');
+  }
+  function queue() {
+    if (frame || visible.length<=96) return;
+    frame=window.requestAnimationFrame(()=>{frame=0;draw(false);});
+  }
+  function size() {
+    stage.style.height=visible.length*rowHeight+'px';
+  }
+  function resetRows(message) {
+    treeEl.removeAttribute('aria-busy');
+    rendered.clear();
+    spare.length=0;
+    stage.replaceChildren();
+    treeEl.replaceChildren();
+    treeEl.removeAttribute('aria-activedescendant');
+    if (message) {
+      const info=document.createElement('div');
+      info.className='tree-empty';
+      info.textContent=message;
+      treeEl.appendChild(info);
+    }
+  }
+  function flatten() {
+    visible=[];
+    positions.clear();
+    function append(list) {
+      for (const item of list) {
+        positions.set(item.path,visible.length);
+        visible.push(item);
+        if (item.items && open.has(item.path)) append(item.items);
+      }
+    }
+    append(top);
+    if (!visible.length) {resetRows('工作区为空，点击「新建」创建文档。');return;}
+    if (!positions.has(cursor)) cursor=positions.has(activePath)?activePath:visible[0].path;
+    if (stage.parentNode!==treeEl) treeEl.replaceChildren(stage);
+    size();
+    draw(true);
+  }
+  function focus(path,scroll=true) {
+    const index=positions.get(path);
+    if (index===undefined) return;
+    const previous=cursor;
+    cursor=path;
+    const h=host.clientHeight;
+    if (scroll && h>0) {
+      const topOfRow=offset()+index*rowHeight;
+      const y=host.scrollTop;
+      if (topOfRow<y) host.scrollTop=topOfRow;
+      else if (topOfRow+rowHeight>y+h) host.scrollTop=topOfRow+rowHeight-h;
+      delayed='';
+    } else if (scroll) delayed=path;
+    if (previous!==path) rendered.get(previous)?.classList.remove('tree-cursor');
+    if (scroll && h>0) draw(false);
+    const anchor=rendered.get(path);
+    if (anchor) state(anchor,visible[index]);
+    syncCursor();
+  }
+  host.addEventListener('scroll',queue,{passive:true});
+  if (window.ResizeObserver) {
+    const observer=new ResizeObserver(()=>{
+      if (!visible.length || !host.clientHeight) return;
+      const next=Number.parseFloat(getComputedStyle(ruler).height);
+      const resized=next>0 && next!==rowHeight;
+      if (resized) {
+        const anchor=Math.max(0,(host.scrollTop-offset())/rowHeight);
+        rowHeight=next;
+        size();
+        if (host.scrollTop>offset()) host.scrollTop=offset()+anchor*rowHeight;
+      }
+      if (delayed && positions.has(delayed)) focus(delayed);
+      draw(resized);
+    });
+    observer.observe(host);
+    // The stage inherits the panel font. Its measuring element also
+    // signals a settings change that leaves the panel rectangle untouched.
+    const ruler=document.createElement('span');
+    ruler.className='tree-ruler';
+    ruler.setAttribute('aria-hidden','true');
+    if (treeEl.parentElement && treeEl!==host) treeEl.parentElement.appendChild(ruler);
+    observer.observe(ruler);
   }
 
-  function findRow(path) {
-    return rowsByPath.get(path) || null;
+  // Never evict visible entries or expanded descendants. Large collapsed
+  // leaf directories can be read again on demand without losing tree state.
+  function prune() {
+    if (byPath.size<=20000) return;
+    for (const node of collapsed) {
+      if (!node.items || node.items.some(n=>n.items || pending.has(n.path))) continue;
+      for (const item of node.items) {
+        byPath.delete(item.path);
+        if (windows(item.path)) folded.delete(item.path.toLowerCase());
+        collapsed.delete(item);
+      }
+      node.items=null;
+      collapsed.delete(node);
+      if (byPath.size<=20000) break;
+    }
   }
-
-  function loadChildren(path,container,depth) {
-    if (loading.has(path)) return loading.get(path);
+  async function expand(node,force=false,batch=false) {
+    if (!node?.item.is_dir) return;
+    const {path}=node;
+    if (open.has(path) && !force) {
+      open.delete(path);
+      cursor=path;
+      collapsed.add(node);
+      prune();
+      flatten();
+      return;
+    }
+    open.add(path);
+    collapsed.delete(node);
+    if (node.items) {if (!batch) flatten();return;}
+    if (pending.has(path)) {
+      const row=rendered.get(path);
+      if (row) state(row,node);
+      return pending.get(path);
+    }
     const epoch=generation;
-    const task=api.listDir(path).then(entries=>{
-      if (epoch!==generation || !treeEl.contains(container)) return;
-      const chunk=document.createDocumentFragment();
-      entries.forEach(entry=>chunk.appendChild(makeRow(entry,depth)));
-      container.replaceChildren(chunk);
-      loaded[path]=true;
-    }).finally(()=>{if (loading.get(path)===task) loading.delete(path);});
-    loading.set(path,task);
+    const task=api.listDir(node.item.path).then(entries=>{
+      if (epoch!==generation || byPath.get(path)!==node) return;
+      node.items=children(entries,node);
+    }).catch(err=>{
+      if (epoch!==generation) return;
+      open.delete(path);
+      SF.toast(String(err?.message || err));
+    }).finally(()=>{
+      if (pending.get(path)!==task) return;
+      pending.delete(path);
+      prune();
+      if (!batch && positions.has(path)) flatten();
+    });
+    pending.set(path,task);
+    const row=rendered.get(path);
+    if (row) state(row,node);
     return task;
   }
 
-  async function expandRow(row, force) {
-    if (!row || row.dataset.dir !== '1') return;
-    var kids = row.nextElementSibling;
-    if (!kids || !kids.classList.contains('tree-children')) return;
-    var path = row.dataset.path;
-    var wasOpen = row.classList.contains('open');
-    if (!force && wasOpen) {
-      row.classList.remove('open');
-      kids.classList.add('collapsed');
-      expanded[path] = false;
-      return;
-    }
-    row.classList.add('open');
-    kids.classList.remove('collapsed');
-    expanded[path] = true;
-    if (!loaded[path]) {
-      const epoch=generation;
-      var depth = (parseInt(row.dataset.depth, 10) || 0) + 1;
-      try {
-        await loadChildren(path, kids, depth);
-      } catch (err) {
-        if (generation!==epoch) return;
-        SF.toast(err && err.message ? err.message : String(err));
-        row.classList.remove('open');
-        kids.classList.add('collapsed');
-      }
-    }
-  }
-
   async function loadRoot(prepared) {
+    const refresh=stage.isConnected && !!visible.length;
+    const selected=activePath;
     invalidateTree();
     const epoch=generation;
-    if (!root) {
-      treeEl.innerHTML = '';
-      setHeader();
-      return;
-    }
+    if (!root) {resetRows();setHeader();return;}
+    if (refresh) treeEl.setAttribute('aria-busy','true');
     try {
-      var entries = Array.isArray(prepared) ? prepared : await api.listDir(root);
+      const entries=Array.isArray(prepared)?prepared:await api.listDir(root);
       if (epoch!==generation) return;
-      rowsByPath.clear();
-      treeEl.innerHTML = '';
-      loaded[root] = true;
-      if (!entries.length) {
-        treeEl.innerHTML = '<div class="tree-empty">工作区为空，点击「新建」创建文档。</div>';
-        return;
+      top=children(entries,null);
+      // Refresh in place. Publishing an incomplete short list first would
+      // reset scrollTop before the expanded folders can be filled.
+      if (!refresh) flatten();
+      // Reload expanded folders breadth first, including the ancestors of a
+      // deep active file. Avoid starting an unbounded number of Tauri calls.
+      let parents=top;
+      while (epoch===generation && open.size) {
+        const next=parents.filter(node=>node.item.is_dir && open.has(node.path) && !node.items);
+        if (!next.length) break;
+        for (let i=0;i<next.length;i+=4) {
+          await Promise.all(next.slice(i,i+4).filter(n=>open.has(n.path)).map(n=>expand(n,true,true)));
+          if (epoch!==generation) return;
+        }
+        if (!refresh) flatten();
+        parents=next.flatMap(n=>n.items || []);
       }
-      const chunk=document.createDocumentFragment();
-      entries.forEach(entry=>chunk.appendChild(makeRow(entry,0)));
-      treeEl.appendChild(chunk);
-      var keep = Object.keys(expanded).filter(function (p) { return expanded[p]; })
-        .sort(function (a, b) { return a.length - b.length; });
-      for (var i = 0; i < keep.length; i++) {
-        if (epoch!==generation) return;
-        var row = findRow(keep[i]);
-        if (row) await expandRow(row, true);
-      }
-      if (epoch===generation && activePath) setActive(activePath);
+      if (epoch!==generation) return;
+      if (refresh) flatten();
+      if (activePath && (activePath!==selected || !refresh)) focus(activePath);
     } catch (err) {
-      if (epoch!==generation) return;
-      treeEl.innerHTML = '<div class="tree-empty">无法读取工作区：' + SF.escapeHtml(err && err.message ? err.message : String(err)) + '</div>';
+      if (epoch===generation) resetRows('无法读取工作区：'+String(err?.message || err));
+    } finally {
+      if (epoch===generation) treeEl.removeAttribute('aria-busy');
     }
   }
 
   async function setRoot(path,prepared) {
-    root = path || '';
-    activePath = '';
-    loaded = Object.create(null);
-    expanded = Object.create(null);
+    root=path || '';
+    open.clear();
+    activePath=activeDir=cursor='';
+    host.scrollTop=0;
+    resetRows();
     setHeader();
     await loadRoot(prepared);
   }
-
   async function reveal(path) {
     if (!root || !path) return;
     const serial=++revealSerial;
-    var rootNorm = norm(root).replace(/\/+$/, '');
-    var pathNorm = norm(path);
-    if (!pathNorm.toLowerCase().startsWith(rootNorm.toLowerCase()+'/')) return;
-    var rel = pathNorm.slice(rootNorm.length).replace(/^\//, '');
-    var parts = rel.split('/');
-    parts.pop();
-    var current = root;
-    for (var i = 0; i < parts.length; i++) {
-      current = join(current, parts[i]);
-      var row = findRow(current);
-      if (!row) break;
-      if (!row.classList.contains('open') || !loaded[current]) await expandRow(row,true);
-      if (serial!==revealSerial) return;
+    const prefix=identify(root).replace(/\/+$/,'')+'/';
+    const key=identify(path);
+    if (!key.startsWith(prefix) && (!windows(key) || !key.toLowerCase().startsWith(prefix.toLowerCase()))) return;
+    select(path);
+    if (!positions.has(key)) {
+      const parts=key.slice(prefix.length).split('/');
+      let parent=prefix.slice(0,-1);
+      parts.pop();
+      for (const part of parts) {
+        parent=identify(parent+'/'+part);
+        const node=byPath.get(parent);
+        if (!node) break;
+        if (!open.has(parent) || !node.items) await expand(node,true);
+        if (serial!==revealSerial || !open.has(parent)) return;
+      }
+      select(path);
     }
-    setActive(path);
   }
-
   function setActive(path) {
-    activePath = path || '';
-    SF.$$('.tree-row.active', treeEl).forEach(function (row) { row.classList.remove('active'); });
-    var row = findRow(activePath);
-    if (row) {
-      row.classList.add('active');
-      row.scrollIntoView({ block: 'nearest' });
-    }
+    ++revealSerial;
+    select(path);
   }
-
-  /* 右键菜单不在这里做：文件树的菜单由 app.js 统一开（ctxHdlGroup），
-     同一个树挂两个 contextmenu 会开出两个菜单。 */
-
-  treeEl.addEventListener('click', function (event) {
-    var row = event.target.closest ? event.target.closest('.tree-row') : null;
-    if (!row) return;
-    if (row.dataset.dir === '1') {
-      expandRow(row, false);
-      return;
+  function select(path) {
+    const key=identify(path);
+    const previous=activePath;
+    activePath=key;
+    const node=byPath.get(key);
+    activeDir=node?.item.is_dir?node.item.path:SF.dirname(node?.item.path || path || '');
+    if (previous!==key && rendered.has(previous) && byPath.has(previous))
+      state(rendered.get(previous),byPath.get(previous));
+    if (positions.has(key)) focus(key);
+  }
+  function launch(node) {
+    if (!node) return;
+    if (node.item.is_dir) {expand(node);return;}
+    const path=node.item.path;
+    if (!supported[SF.extname(path)]) {SF.toast('暂不支持该文件类型');return;}
+    onOpen(path);
+  }
+  treeEl.addEventListener('click',event=>{
+    const row=event.target.closest?.('.tree-row');
+    if (!row || !visible.length) return;
+    const key=identify(row.dataset.path);
+    focus(key,false);
+    launch(byPath.get(key));
+  });
+  // One focus stop and an active descendant keep keyboard focus on the tree
+  // even when the corresponding DOM row was recycled hundreds of rows away.
+  treeEl.addEventListener('keydown',event=>{
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !visible.length) return;
+    const i=positions.get(cursor)??0;
+    const node=visible[i], page=Math.max(1,Math.floor(host.clientHeight/rowHeight)-1);
+    let next=i;
+    switch(event.key) {
+      case 'ArrowDown': next++; break;
+      case 'ArrowUp': next--; break;
+      case 'Home': next=0; break;
+      case 'End': next=visible.length-1; break;
+      case 'PageUp': next-=page; break;
+      case 'PageDown': next+=page; break;
+      case 'ArrowRight':
+        if (node.item.is_dir) {
+          if (!open.has(node.path)) expand(node);
+          else if (node.items?.length) next++;
+        }
+        break;
+      case 'ArrowLeft':
+        if (open.has(node.path)) expand(node);
+        else if (node.parent) next=positions.get(node.parent.path);
+        break;
+      case ' ':
+      case 'Enter': launch(node);break;
+      default: return;
     }
-    var ext = SF.extname(row.dataset.path);
-    if (!supported[ext]) {
-      SF.toast('暂不支持该文件类型');
-      return;
-    }
-    onOpen(row.dataset.path);
+    event.preventDefault();
+    event.stopPropagation();
+    if (next!==i) focus(visible[Math.max(0,Math.min(visible.length-1,next))].path);
   });
 
   function clear() {
     invalidateTree();
-    root = '';
-    activePath = '';
-    loaded = Object.create(null);
-    expanded = Object.create(null);
-    treeEl.innerHTML = '';
+    open.clear();
+    root=activePath=activeDir=cursor='';
+    resetRows();
     setHeader();
   }
-
   function setUnavailable(message) {
-    invalidateTree();
-    root = '';
-    setHeader();
-    if (emptyEl) emptyEl.style.display = 'none';
-    treeEl.innerHTML = '<div class="tree-empty">' + SF.escapeHtml(message) + '</div>';
+    clear();
+    if (emptyEl) emptyEl.style.display='none';
+    resetRows(message);
   }
-
   setHeader();
-
   return {
-    setRoot: setRoot,
-    clear: clear,
-    refresh: loadRoot,
-    reveal: reveal,
-    setActive: setActive,
-    getRoot: function () { return root; },
-    getActiveDir: function () {
-      if (!root) return '';
-      if (!activePath) return root;
-      var dir = SF.dirname(activePath);
-      return dir && dir.length >= root.length ? dir : root;
-    },
-    setUnavailable: setUnavailable
+    setRoot,clear,refresh:loadRoot,reveal,setActive,setUnavailable,
+    getRoot:()=>root,
+    getActiveDir:()=>{
+      if (!root || !activeDir) return root;
+      const dir=identify(activeDir), prefix=normalize(root).replace(/\/+$/,'');
+      if (dir===prefix || dir.startsWith(prefix+'/')) return activeDir;
+      return root;
+    }
   };
 };

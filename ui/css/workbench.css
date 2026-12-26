@@ -382,3 +382,17 @@ html:not(.reduce-motion) .modal-overlay:not(.hidden) > .modal-card {
   #boot-splash .boot-track::before {animation:none;width:100%}
   #tabbar button.tb-logo {transition:none;transform:none}
 }
+
+/* The side panel is the one scroll container for the header and tree.
+   A single height applies both to the visible rows and the range ruler. */
+#files-panel {position:relative;--tree-line:max(28px,calc(var(--panel-font-size,13px) + 14px))}
+#file-tree {outline-offset:-2px;overflow-anchor:none}
+.tree-stage {position:relative}
+.tree-stage>.tree-row {position:absolute;left:0;right:0;height:var(--tree-line,28px)}
+.tree-ruler {position:absolute;top:0;left:0;pointer-events:none;visibility:hidden;width:1px;height:var(--tree-line,28px)}
+.tree-stage .tree-ext[hidden] {display:none}
+.tree-stage .tree-row[aria-busy=true] .tree-icon {opacity:.6}
+.tree-stage .tree-caret::before {transition:transform var(--motion-fast) var(--motion-curve)}
+#file-tree:focus-visible {outline:none}
+#file-tree:focus-visible .tree-cursor {outline:1.5px solid var(--accent);outline-offset:-1.5px}
+@media (forced-colors:active) {#file-tree:focus-visible .tree-cursor {outline:2px solid Highlight}}

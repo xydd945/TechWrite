@@ -2853,7 +2853,6 @@
     setCurrentDocTitle();
     if (!current.temp && !current.remote) {
       workspace.reveal(current.path);
-      workspace.setActive(current.path);
       SF.sessions?.opened(tab);
     }
     if (SF.viewerPersist) SF.viewerPersist.hideAll(viewerBody);
@@ -14620,7 +14619,6 @@
       docPath.textContent = displayPath(current.path);
       docPath.title = cleanPath(current.path);
       SF.sessions?.opened(findTab(current.path));
-      workspace.setActive(current.path);
       workspace.reveal(current.path);
     }
     renderTabs();
@@ -14661,7 +14659,6 @@
       var newPath = await api.renamePath(path, name);
       retargetTabPaths(path, newPath, isDir);
       await workspace.refresh();
-      workspace.setActive(newPath);
       workspace.reveal(newPath);
       SF.toast('已重命名为 ' + SF.basename(newPath));
     } catch (err) {

@@ -2989,10 +2989,14 @@
     const folder=()=>Array.from(tree.querySelectorAll('.tree-row.dir')).find(el=>el.dataset.path===path);
     const first=()=>tree.querySelector('[data-path$="unit_00000.sv"]');
     const call=SF.api.listDir;
-    let nativeDone=0,seen=0;
+    let nativeDone=0,seen=0,requested=false;
     SF.api.listDir=async name=>{
+      // The legacy indexer can concurrently scan Cells during the first
+      // paint. Attribute only the directory request initiated by the click.
+      const primary=name===path&&!requested;
+      if(primary)requested=true;
       const start=now(),items=await call(name);
-      if(name===path){nativeDone=now();seen=items.length;record('tree.read',nativeDone-start);}
+      if(primary){nativeDone=now();seen=items.length;record('tree.read',nativeDone-start);}
       return items;
     };
     let scroll=tree;
@@ -3032,6 +3036,53 @@
     if(!info.collapsed) throw Error('Directory did not collapse');
     await checkpoint('tree-collapsed');
     SF.api.listDir=call;
+    if (tree.getAttribute('role')!=='tree') return;
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed||=[]).push(label);};
+    const focused=()=>document.getElementById(tree.getAttribute('aria-activedescendant'));
+    const key=key=>tree.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    const fits=row=>{
+      const rect=row?.getBoundingClientRect(),view=scroll.getBoundingClientRect();
+      return rect && rect.top>=view.top-1 && rect.bottom<=view.bottom+1;
+    };
+    tree.focus({preventScroll:true});
+    check(focused()===folder(),'cursor stayed on folder');
+    key('ArrowRight');await paint();
+    check(!!first() && folder().getAttribute('aria-expanded')==='true','keyboard reopen');
+    key('ArrowRight');
+    check(focused()===first(),'arrow to first child');
+    key('End');await paint();
+    check(fits(focused()),'end visible');
+    key('Home');await paint();
+    check(focused()===folder(),'home visible');
+    key('PageDown');await paint();
+    check(fits(focused()) && focused()!==folder(),'page within viewport');
+    key('ArrowLeft');await paint();
+    check(focused()===folder(),'back to parent');
+    key('ArrowRight');key('Enter');
+    await wait(()=>SF.bench.current.path.endsWith('unit_00000.sv'),'enter file');
+    await paint();
+    check(tree.querySelector('.active')===first(),'keyboard file current');
+    scroll.scrollTop=140000;await paint();
+    const y=scroll.scrollTop;
+    const activeItem=()=>Array.from(tree.querySelectorAll('.tree-row')).find(fits);
+    const old=activeItem().dataset.path;
+    const refreshing=SF.appActions.refreshWorkspace();
+    await paint();
+    check(scroll.scrollTop===y && activeItem()?.dataset.path===old,'no flash to root during reload');
+    await refreshing;await paint();
+    check(scroll.scrollTop===y && activeItem()?.dataset.path===old,'same viewport after refresh');
+    tree.style.removeProperty('font-size');
+    const doc=document.documentElement.style, size=doc.getPropertyValue('--panel-font-size');
+    doc.setProperty('--panel-font-size','22px');
+    await paint();await paint();
+    check(activeItem()?.getBoundingClientRect().height>=36,'large panel font');
+    check(activeItem()?.dataset.path===old,'first row stable on resize');
+    doc.setProperty('--panel-font-size',size);await paint();await paint();
+    check(Math.abs(scroll.scrollTop-y)<=2,'size round trip');
+    await open('Cells\\unit_09999.sv');await paint();
+    check(fits(tree.querySelector('.active')),'last file remains visible');
+    check(tree.querySelectorAll('.tree-row').length<100,'bounded row count');
+    await capture('tree');
   }
   async function sessionRace() {
     const b=SF.bench,s=SF.sessions,api=SF.api,store=SF.sessionStore;

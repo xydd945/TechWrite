@@ -260,15 +260,25 @@ fn set_workspace(
 #[tauri::command(async)]
 fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> {
     let dir = ensure_inside(Path::new(&path), &state)?;
+    list_directory(&dir)
+}
+
+fn list_directory(dir: &Path) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
-    for item in fs::read_dir(&dir).map_err(|e| format!("无法读取目录: {e}"))? {
+    for item in fs::read_dir(dir).map_err(|e| format!("无法读取目录: {e}"))? {
         let item = item.map_err(|e| e.to_string())?;
         let item_path = item.path();
         let name = item.file_name().to_string_lossy().to_string();
         if name.starts_with('.') {
             continue;
         }
-        let is_dir = item_path.is_dir();
+        // On Windows DirEntry already holds the directory metadata. Only
+        // follow links explicitly to preserve the original Path::is_dir.
+        let metadata = item.metadata().ok();
+        let is_dir = match metadata.as_ref() {
+            Some(meta) if !meta.file_type().is_symlink() => meta.is_dir(),
+            _ => item_path.is_dir(),
+        };
         if is_dir && IGNORED_DIRS.contains(&name.as_str()) {
             continue;
         }
@@ -276,9 +286,7 @@ fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> 
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        let mtime = item
-            .metadata()
-            .ok()
+        let mtime = metadata
             .and_then(|meta| meta.modified().ok())
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map(|duration| duration.as_millis() as u64)
@@ -291,11 +299,7 @@ fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> 
             mtime,
         });
     }
-    entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-    });
+    entries.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));
     Ok(entries)
 }
 
@@ -2802,6 +2806,28 @@ mod tests {
         let dir = base.join(format!("{}-{}", tag, timestamp_ms()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    #[test]
+    fn directory_listing_preserves_names_metadata_and_filtering() {
+        let dir = temp_dir("workspace-list");
+        for folder in ["RTL", "adc", ".cache", "node_modules", "build"] {
+            fs::create_dir(dir.join(folder)).unwrap();
+        }
+        for name in [".hidden", "Z.md", "a.SV", "target", "原理图.PDF"] {
+            fs::write(dir.join(name), b"test").unwrap();
+        }
+        let entries = list_directory(&dir).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["adc", "RTL", "a.SV", "target", "Z.md", "原理图.PDF"]);
+        for (i, item) in entries.iter().enumerate() {
+            assert_eq!(item.is_dir, i < 2);
+            assert_eq!(item.path, display_path(&dir.join(&item.name)));
+            assert!(item.mtime > 0);
+        }
+        assert_eq!(entries[2].ext, "sv");
+        assert_eq!(entries[5].ext, "pdf");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

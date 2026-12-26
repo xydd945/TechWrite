@@ -220,3 +220,18 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 ```
 
 `sessions` 在同一进程测试项目切换、最近关闭、主记录损坏、关闭记忆和重新启用。`sessionrace` 在夹具中控制读取、写入的完成顺序，模拟暂时离线、缓存压力和高版本写入。后者包含在内存中构造的 25 Mi 个字符标签，仅用于验证回收决策。计时用 `sessiontrial`，每次打开或切换都会等待两帧，插入、移除统计只覆盖标签栏的直接子元素。`tabs.mount` 在进程中直接恢复项目，`sessions.restored` 是新进程启动到测试探针确认当前项目恢复的时间。两者不能互换。
+
+#### 文件树对照
+
+`treesize` 使用 `tree-fixture.cjs` 新建 10,000 个 SystemVerilog 文件。计时从点击展开到首行出现后再等待两帧。`tree.read` 覆盖目录枚举、排序、IPC 和反序列化，`tree.render` 从收到结果开始。90 次滚动后校验最后一行，10 次跳转均核对活动文件的路径和位置。计时完成后再验证方向键、父子目录、刷新时稳定性及放大字号后的定位。运行前后版本时给每个样本分配独立项目，交错测试顺序，避免把目录缓存差异全部算到一个版本。
+
+```powershell
+.\tools\workbench\run.ps1 -Case treesize -Label forest-old-r1 -Profile forest-old-r1 -Baseline
+.\tools\workbench\run.ps1 -Case treesize -Label forest-new-r1 -Profile forest-new-r1
+.\tools\workbench\run.ps1 -Case sessiontrial -Label forest-tabsnew-r1 -Profile forest-tabsnew-r1
+.\tools\workbench\run.ps1 -Case sessiontrial -Label forest-tabsold-r1 -Profile forest-tabsold-r1 -Baseline
+```
+
+第二轮的后缀使用 `-r2` 并调换每对的顺序，第三轮使用 `-r3`。用 `node tools/workbench/summarize.cjs forest .tmp-workbench/tree.json` 汇总每个样本的真实分布。展开只有三次，直接查看三次值，避免将最慢一次解释为稳定的 P95。
+
+若复测旧探针的 `tree.read` 出现多条记录，可能是后台索引在计时阶段再次读取同一路径。保留原始汇总，在 `excludedFromSeries` 标出重叠的分段，不把它们放进分段分布。新探针只记录点击发起的第一条请求。工程报告为此额外交叉运行了 `forest-new-r4` 和 `forest-old-r4`，展开总耗时展示四轮，分段只取后三轮。

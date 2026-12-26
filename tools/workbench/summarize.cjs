@@ -35,9 +35,12 @@ for (const dir of fs.readdirSync(root).sort()) {
   // Repetitions ending in -r1, -r2, ... share a distribution. Pool
   // observations before sorting, never average per-run percentiles.
   const group=/^(.+)-r[0-9]+$/.exec(id)?.[1];
+  const ambiguous=data.scenario==='treesize' && data.samples['tree.read']?.length>1;
+  if (ambiguous) summary.excludedFromSeries=['tree.read','tree.render'];
   if (group && data.complete) {
     const sets=(series[group] ||= Object.create(null));
     for (const [name,values] of Object.entries(data.samples)) {
+      if (summary.excludedFromSeries?.includes(name)) continue;
       const joined=(sets[name] ||= []);
       for (const value of values) if (Number.isFinite(value)) joined.push(value);
     }
