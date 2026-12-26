@@ -230,7 +230,18 @@
           for (const n of c.rows) owner.set(n.id, c);
         }
       }
-      place(columns);
+      if (path) {
+        // Walk in reading order, turning at row ends. The next connection
+        // is always adjacent even when a path is longer than the viewport.
+        // Only projected cells move. Source geometry and arrow direction stay intact.
+        const across=rows.length<=3?rows.length:Math.ceil(Math.sqrt(rows.length));
+        cells.forEach((cell,step)=>{
+          const row=Math.floor(step/across),col=step%across;
+          cell.step=step;
+          cell.x=(row%2?across-1-col:col)*300;
+          cell.y=row*178;
+        });
+      } else place(columns);
       const merged = new Map(), links = [];
       let count = 0;
       for (const arc of path ? path.arcs : this.arcs) {
@@ -248,7 +259,7 @@
         }
         link.count++;
       }
-      return { cells, links, owner, count, size:rows.length };
+      return { cells, links, owner, count, size:rows.length, tracing:!!path };
     }
   }
   return { Network, types, kinds, title, tileTree };

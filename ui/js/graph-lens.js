@@ -142,7 +142,9 @@
         ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-6,-3); ctx.lineTo(-6,3); ctx.fill();
       }
       ctx.restore();
-      if (link.count>1 && (strong || (!dim && graph.links.length < 20)) && s>.57) {
+      if (graph.tracing && s>.52) {
+        labels.push({x:(ax+bx)/2+r*.75,y:(ay+by)/2,text:SF.graphIndex.kinds[link.kind]||'连接',ink});
+      } else if (link.count>1 && (strong || (!dim && graph.links.length < 20)) && s>.57) {
         labels.push({ x:(ax+bx)/2+r*.75, y:(ay+by)/2, text:'×'+link.count, ink });
       }
     }
@@ -174,9 +176,10 @@
       const label = hw < 42 && c.rows.length>1 ? String(c.rows.length) : c.title;
       ctx.fillText(crop(label,hw*2-inset*2-14),left+14,top);
       if (wide) {
-        const tag = c.rows.length>1 ? c.rows.length+' 节点' : n.root ? '当前文档' :
+        const tag = graph.tracing ? (c.step===0?'起点':c.step===graph.size-1?'终点':'第 '+c.step+' 跳') :
+          c.rows.length>1 ? c.rows.length+' 节点' : n.root ? '当前文档' :
           n.type === 'heading' ? 'H'+(n.headingLevel||n.level||1) : type[n.type] || type.misc;
-        const sub = c.rows.length>1 ? c.internal+' 条内部关系' : (n.links?.length||0)+' 条关系';
+        const sub = graph.tracing ? type[n.type]||type.misc : c.rows.length>1 ? c.internal+' 条内部关系' : (n.links?.length||0)+' 条关系';
         ctx.fillStyle=tone;
         ctx.font='500 '+limit(size*.82,10.5,14)+'px '+p.font;
         ctx.fillText(tag,left+14,y+hh*.39);
@@ -208,7 +211,7 @@
       }
       const high=[];
       for (const l of graph.links) {
-        if (active && (l.a===active || l.b===active)) {
+        if (graph.tracing || (active && (l.a===active || l.b===active))) {
           near.add(l.a); near.add(l.b);
           high.push(l);
         } else route(l,false,!!active,labels);
@@ -216,7 +219,8 @@
       for (const l of high) route(l,true,false,labels);
       for (const c of graph.cells) {
         const mark = marked?.has(c);
-        paintCell(c,c===active || mark,near.has(c),active&&!near.has(c) || marked&&!mark);
+        const endpoint=graph.tracing && (c.step===0 || c.step===graph.size-1);
+        paintCell(c,endpoint || c===active || mark,near.has(c),!graph.tracing && (active&&!near.has(c) || marked&&!mark));
       }
       // Avoid placing a multiplicity label over another annotation or node.
       const occupied=[];

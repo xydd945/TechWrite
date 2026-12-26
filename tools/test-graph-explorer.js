@@ -45,6 +45,24 @@ assert.equal(model.project({type:'doc'}).size,2);
 assert.equal(model.project({kind:'tree'}).count,1);
 assert.equal(model.project({path:model.trace('z','root')}).links[0].a.node.id,'y');
 
+{
+  const chain=Array.from({length:41},(_,i)=>node('clk-'+i));
+  const arrows=chain.slice(1).map((n,i)=>i%2?edge(n.id,chain[i].id):edge(chain[i].id,n.id));
+  const net=new Network(chain,arrows);
+  const route=net.trace(chain[0].id,chain.at(-1).id);
+  const projection=net.project({path:route});
+  assert(projection.tracing);
+  assert.equal(projection.links.length,40);
+  const points=new Set(projection.cells.map(c=>c.x+':'+c.y));
+  assert.equal(points.size,chain.length);
+  for(const [i,link] of projection.links.entries()){
+    assert.equal(link.a.step,i%2?i+1:i);
+    assert.equal(link.b.step,i%2?i:i+1);
+    assert.ok((Math.abs(link.a.x-link.b.x)===300&&link.a.y===link.b.y)||
+      (Math.abs(link.a.y-link.b.y)===178&&link.a.x===link.b.x));
+  }
+  assert.equal(net.project().tracing,false);
+}
 function validate(network, members) {
   const scene=network.project({members});
   assert.equal(scene.owner.size,members.length);

@@ -305,6 +305,9 @@ window.SF.hdl = (function () {
     pendingSig=lastSynthSig='';
     state.autoSim=false;
     SF.hdlDesign?.invalidate();
+    setStatus('idle',settings.project.length
+      ? (circuit && !full ? '工程已变更，当前显示上次综合结果' : '工程已就绪，等待综合')
+      : '工程已清空');
     if (full) {
       SF.hdlFiles?.reset();
       SF.hdlLayout?.reset();
@@ -2981,9 +2984,9 @@ window.SF.hdl = (function () {
     if (!nm || !HDL_FILE_RE.test(nm)) return false;
     if (typeof text !== 'string') return false;
     if (!validSourceName(nm)) return false;
-    invalidateProject(false);
     settings.project = settings.project.filter(function (f) { return f.name !== nm || f.path; });
     settings.project.push({ name: nm, text: text, virtual: true });
+    invalidateProject(false);
     writeSettings();
     lastSynthSig = '';
     renderProject();

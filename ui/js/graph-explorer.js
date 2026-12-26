@@ -184,7 +184,7 @@
       if (!data) return;
       list.replaceChildren();
       const slice=data.slice(page*pageSize,(page+1)*pageSize);
-      for (const item of slice) {
+      for (const [i,item] of slice.entries()) {
         const n=item.arc?network.byId.get(item.id):item;
         const btn=document.createElement('button');
         btn.type='button'; btn.dataset.id=n.id;
@@ -194,6 +194,15 @@
         const tag=document.createElement('span');
         tag.textContent=item.arc ? (item.dir==='out'?'→ ':'← ')+kinds[item.arc.kind] : types[n.type]||types.misc;
         tag.dataset.kind=item.arc?.kind || (n.type==='heading'?'tree':'cross');
+        if(route && !field.value.trim()) {
+          const step=page*pageSize+i;
+          const edge=route.arcs[step-1];
+          tag.textContent=step===0?'起点':step===route.ids.length-1?'终点':String(step)+' 跳';
+          if(edge){
+            tag.dataset.kind=edge.kind;
+            tag.textContent+=(edge.to===n.id?' → ':' ← ')+kinds[edge.kind];
+          }
+        }
         const name=document.createElement('span');name.textContent=title(n);
         btn.append(tag,name);
         list.append(btn);
