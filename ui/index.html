@@ -71,6 +71,16 @@
   <div class="rs-handle rs-se" data-dir="SouthEast"></div>
 </div>
 <div id="progress"></div>
+<section id="file-import" aria-label="正在导入" hidden>
+  <div class="file-import-info">
+    <strong id="file-import-name"></strong>
+    <span id="file-import-count"></span>
+  </div>
+  <button type="button" id="file-import-stop">取消</button>
+  <div id="file-import-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+       aria-valuenow="0" aria-labelledby="file-import-name"><span id="file-import-fill"></span></div>
+</section>
+
 <div id="open-progress" class="hidden" role="status" aria-live="polite" aria-atomic="true">
   <div id="open-progress-label">正在打开文档…</div>
   <div class="open-progress-track"><span id="open-progress-fill"></span></div>
@@ -2609,6 +2619,7 @@
 <script src="js/settings-store.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/api.js"></script>
+<script src="js/file-import.js"></script>
 <script src="js/input-bridge.js"></script>
 <script src="js/local-drafts.js"></script>
 <script src="js/source-editor.js"></script>

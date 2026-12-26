@@ -42,7 +42,7 @@ pub fn atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
 // Publish a fully staged *new* sidecar without replacing a file which
 // another instance or a Git update created during serialization.
 #[cfg(windows)]
-fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
+pub(crate) fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     let wide = |p: &Path| {
         p.as_os_str()
@@ -62,7 +62,7 @@ fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
     }
 }
 #[cfg(not(windows))]
-fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
+pub(crate) fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
     // The pending guard unlinks the staging name after publication.
     fs::hard_link(staged, target)
 }

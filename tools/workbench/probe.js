@@ -5880,6 +5880,208 @@
       }
     }
   }
+  // A deterministic, valid PDF with one large uncompressed stream. Each
+  // repeated blob references the same backing store. No project file is read.
+  function importPdf(mib=130) {
+    const offsets=['0000000000 65535 f \n'];
+    const fragments=[];
+    let size=0;
+    const write=chunk=>{
+      fragments.push(chunk);
+      size+=typeof chunk==='string'?chunk.length:chunk.size;
+    };
+    const object=(id,...chunks)=>{
+      offsets.push(String(size).padStart(10,'0')+' 00000 n \n');
+      write(id+' 0 obj\n');
+      chunks.forEach(write);
+      write('\nendobj\n');
+    };
+    write('%PDF-1.5\n');
+    object(1,'<< /Type /Catalog /Pages 2 0 R >>');
+    object(2,'<< /Type /Pages /Count 1 /Kids [3 0 R] >>');
+    object(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>');
+    const text='BT /F 16 Tf 48 700 Td (ADC_CLK     /     Packet 130) Tj ET\n';
+    object(4,'<< /Length '+text.length+' >>\nstream\n'+text+'endstream');
+    object(5,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    const block=new Blob([Uint8Array.from({length:1048576},(_,i)=>i*37+Math.floor(i/8192))]);
+    object(6,'<< /Length '+mib*block.size+' >>\nstream\n',...Array(mib).fill(block),'\nendstream');
+    const at=size;
+    write('xref\n0 7\n'+offsets.join('')+'trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n'+at+'\n%%EOF\n');
+    return new File(fragments,'Capture 目录.pdf',{type:'application/pdf'});
+  }
+  async function importDesk() {
+    const b=SF.bench,api=SF.api,original=SF.toast;
+    const old=cfg.scenario==='importbefore',timed=cfg.scenario==='importdesk'||old;
+    const trace=out.incoming={checks:0};
+    const check=(value,why)=>{if(!value)throw Error(why);trace.checks++;};
+    const drop=(files,where=document)=>{
+      const payload=new DataTransfer();
+      for(const f of files)payload.items.add(f);
+      const event=new DragEvent('drop',{dataTransfer:payload,bubbles:true,cancelable:true});
+      where.dispatchEvent(event);
+      check(event.defaultPrevented,'file drop accepted by document');
+    };
+    const list=async()=>new Set((await api.listDir(cfg.root)).map(r=>r.name));
+    const path=name=>cfg.root+'\\'+name;
+    const file=importPdf(),bin=new File([file.slice(0,24*1024*1024+257)],'Transfer Δ.bin');
+    trace.pdfBytes=file.size;
+    trace.binaryBytes=bin.size;
+    const messages=[];
+    SF.toast=function(s,...args){messages.push(String(s));return original.call(this,s,...args);};
+    async function send(files) {
+      messages.length=0;
+      drop(files);
+      await wait(()=>messages.some(s=>/^(已导入|部分未导入|导入失败|已取消导入)/.test(s)),'import settled',120000);
+      await paint();
+      return messages.some(s=>s.startsWith('已导入'));
+    }
+    // Compare against the exact supplied bytes using streams, after timing.
+    async function verify(source,name=source.name) {
+      const response=await fetch(api.convertFileSrc(path(name)));
+      check(response.ok,'open imported bytes');
+      const reader=response.body.getReader();
+      let pos=0;
+      for(;;) {
+        const chunk=await reader.read();
+        if(chunk.done)break;
+        const span=source.slice(pos,pos+chunk.value.length);
+        const input=new Uint8Array(await span.arrayBuffer());
+        if(input.length!==chunk.value.length)throw Error('size changed');
+        for(let i=0;i<input.length;i++)if(input[i]!==chunk.value[i])throw Error('mismatch at '+(pos+i));
+        pos+=chunk.value.length;
+      }
+      check(pos===source.size,'all bytes including end');
+    }
+    try {
+      if(timed) {
+        await frames('drop24',async()=>{
+          check(await time('drop24.copy',()=>send([bin])),'24 MiB import');
+        });
+        await checkpoint('copied');
+        await verify(bin);
+        await frames('drop130',async()=>{
+          trace.direct=await time('drop130.copy',()=>send([file]));
+        });
+        check(trace.direct!==old,'130 MiB direct import result');
+        check((await list()).has(file.name)===trace.direct,'direct file status');
+        if(trace.direct) {
+          await wait(()=>$('.viewer-pdf-layer:not(.hidden) .pdfv-canvas')?.width>20,'render imported PDF');
+          check(b.current.path===path(file.name),'opened imported page');
+          await verify(file);
+          await b.closeTab(path(file.name));
+        } else check(messages.some(s=>s.includes('128 MB')),'reported size restriction');
+        await open('Atlas.md');await b.setView('wysiwyg');await paint();
+        drop([file],$('#doc'));
+        await wait(()=>b.current.temp&&b.current.kind==='pdf','temporary PDF');
+        const temp=b.current.path;
+        messages.length=0;
+        const closed=b.closeTab(temp);
+        await wait(()=>!$('#temp-import-editor').classList.contains('hidden'),'add temporary');
+        await time('temp130.copy',async()=>{$('#temp-import-add').click();await closed;await paint();});
+        trace.temporary=!b.findTab(temp);
+        check(trace.temporary!==old,'temporary tab closing');
+        if(trace.temporary) {
+          check((await list()).has('Capture 目录 (2).pdf'),'new unique name');
+          await verify(file,'Capture 目录 (2).pdf');
+        } else check(messages.some(s=>s.includes('128 MB')),'temporary size warning');
+      } else {
+        const begin=(name,size)=>api.beginFileImport(cfg.root,name,size);
+        const raw=text=>new TextEncoder().encode(text).buffer;
+        const rejects=async(promise,label)=>{
+          let failed=false;
+          try {await promise;}catch {failed=true;}
+          check(failed,label);
+        };
+        const textFile=name=>api.readTextFile(path(name));
+        const legacy=await api.importFileBytes(cfg.root,'bridge.txt',btoa('Legacy'));
+        check(SF.basename(legacy)==='bridge.txt' && await textFile('bridge.txt')==='Legacy','plugin compatibility');
+        const [a,c]=await Promise.all([begin('bridge.txt',1),begin('bridge.txt',1)]);
+        await Promise.all([api.appendFileImport(a,0,raw('A')),api.appendFileImport(c,0,raw('C'))]);
+        const [aa,cc]=await Promise.all([api.finishFileImport(a),api.finishFileImport(c)]);
+        check(aa!==cc && await api.readTextFile(aa)==='A' && await api.readTextFile(cc)==='C','concurrent import');
+        check(await textFile('bridge.txt')==='Legacy','no overwrite');
+        const bad=await begin('wrong.txt',6);
+        await rejects(api.appendFileImport(bad,1,raw('X')),'offset check');
+        await rejects(api.finishFileImport(bad),'wrong index discarded');
+        const short=await begin('short.txt',10);
+        await api.appendFileImport(short,0,raw('ABC'));
+        await rejects(api.finishFileImport(short),'partial rejected');
+        check(!(await list()).has('short.txt') && !(await list()).has('wrong.txt'),'no partial targets');
+        const reset=await begin('old.txt',3);
+        await api.appendFileImport(reset,0,raw('ABC'));
+        try {
+          await api.setWorkspace(path('Channels'));
+          await rejects(api.finishFileImport(reset),'workspace changed');
+          await rejects(begin('outside.txt',1),'no cross-workspace start');
+        } finally {await api.setWorkspace(cfg.root);}
+        check(!(await list()).has('old.txt'),'no cross-workspace publication');
+        // Hold one acknowledgement after the real native write. Do not let
+        // file size or scheduler differences decide the cancellation race.
+        const hold=()=>{
+          const append=api.appendFileImport;
+          let release,hit=0;
+          const gate=new Promise(r=>{release=r;});
+          api.appendFileImport=async(...args)=>{
+            const count=await append(...args);
+            hit++;
+            await gate;
+            return count;
+          };
+          return {entered:()=>hit,done:()=>{api.appendFileImport=append;release();}};
+        };
+        const token=hold();
+        const copying=send([bin,new File(['later'],'queued.txt')]);
+        try {
+          await wait(token.entered,'first write');
+          check(!$('#file-import').hidden,'visible progress');
+          $('#file-import-stop').click();
+        } finally {token.done();}
+        check(!(await copying) && token.entered()===1,'cancel after one chunk');
+        const items=await list();
+        check(!items.has(bin.name)&&!items.has('queued.txt')&&!SF.fileImport.pending()&&$('#file-import').hidden,'cancel current batch');
+        const payload=new File([Uint8Array.of(239,187,191),'# Demo\r\n\r\nTiming\r\n'],'原文.md');
+        check(await send([new File([],'empty.bin'),payload]),'empty and UTF8 files');
+        await verify(payload);
+        await verify(new File([],'empty.bin'));
+        await open('Atlas.md');await b.setView('wysiwyg');await paint();
+        drop([new File(['# Live\n\n'], '临时.md')],$('#doc'));
+        await wait(()=>b.current.temp && b.current.kind==='md','temporary Markdown');
+        await b.setView('source');await paint();
+        const temp=b.current.path,source=$('#source');
+        const edit=value=>{
+          const pos=source.value.length;
+          source.setRangeText(value,pos,pos,'end');
+          source.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+        };
+        edit('before');await paint();
+        const gate=hold();
+        const closing=b.closeTab(temp);
+        try {
+          await wait(()=>!$('#temp-import-editor').classList.contains('hidden'),'temp edit dialog');
+          $('#temp-import-add').click();
+          await wait(gate.entered,'pending commit');
+          edit(' after');await paint();
+        } finally {gate.done();}
+        await closing;
+        check(b.current.temp && b.findTab(temp) && source.value.includes('before after'),'keep newer edits');
+        check(!(await list()).has('临时.md'),'cancel older snapshot');
+        const retry=hold();
+        const closed=b.closeTab(temp);
+        try {
+          await wait(()=>!$('#temp-import-editor').classList.contains('hidden'),'temp retry dialog');
+          $('#temp-import-add').click();
+          await wait(retry.entered,'retry progress');
+          await b.closeTab(path('Atlas.md'));
+        } finally {retry.done();}
+        await closed;
+        check(!b.findTab(temp)&&!b.findTab(path('Atlas.md')),'close still targets the same tab');
+        check((await textFile('临时.md')).includes('before after'),'saved exact newer version');
+        check(!SF.fileImport.pending(),'queue drained');
+      }
+      await checkpoint('imported');
+    } finally {SF.toast=original;}
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6032,6 +6234,7 @@
       case 'circuitverify': case 'circuitdump': return circuitAnalysis();
       case 'patchcheck': case 'patchbefore': return reviewPatch();
       case 'patchmemory': return patchMemory();
+      case 'importbefore': case 'importdesk': case 'importguard': return importDesk();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -6,9 +6,9 @@ window.SF.api = (function () {
   var core = window.__TAURI__ && window.__TAURI__.core;
   var available = !!(core && core.invoke);
 
-  function invoke(command, args) {
+  function invoke(command, args, options) {
     if (!available) return Promise.reject(new Error('Tauri 后端不可用'));
-    return core.invoke(command, args || {});
+    return core.invoke(command, args || {}, options);
   }
 
   function gitCommand(command,args) {
@@ -93,6 +93,12 @@ window.SF.api = (function () {
     writeBinaryFile: function (path, data) { return invoke('write_binary_file', { path: path, data: data }); },
     renamePath: function (path,newName,includeSidecars=false) { return invoke('rename_path',{path,newName,includeSidecars}); },
     deletePath: function (path) { return invoke('delete_path', { path: path }); },
+    beginFileImport(dir,name,size) {return invoke('begin_file_import',{dir,name,size});},
+    appendFileImport(id,offset,buffer) {
+      return invoke('append_file_import',buffer,{headers:{'x-dw-import':id,'x-dw-offset':String(offset)}});
+    },
+    finishFileImport(id) {return invoke('finish_file_import',{id});},
+    abortFileImport(id) {return invoke('abort_file_import',{id});},
     importFileBytes: function (dir, name, data) {
       return invoke('import_file_bytes', { dir: dir, name: name, data: data });
     },

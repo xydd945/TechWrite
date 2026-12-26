@@ -54,6 +54,7 @@ for (const dir of fs.readdirSync(root).sort()) {
   }
   if (data.passed) summary.assertions = data.passed.length;
   if (data.retained) summary.retained=data.retained;
+  if (data.incoming) summary.incoming=data.incoming;
   if (data.tree) summary.tree=data.tree;
   if (data.directory) summary.directory=data.directory;
   if (data.code) summary.code=data.code;

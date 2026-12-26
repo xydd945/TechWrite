@@ -204,6 +204,19 @@ if ($p.ExitCode -ne 0 -or !(Test-Path "$dir\report.json")) { throw "Test app exi
 $report = Get-Content "$dir\report.json" -Encoding UTF8 -Raw | ConvertFrom-Json
 if (!$report.complete) { throw "Incomplete test: $($report.error)" }
 if ($report.errors.Count) { throw "Uncaught exception in test. $($report.errors[0])" }
+if ($Case -in 'importdesk','importguard','importbefore') {
+  if(Get-ChildItem -LiteralPath $workspace -Filter '.digwriter-*.tmp' -Force -File) {
+    throw 'A staged file was left in the import directory'
+  }
+  if ($Case -eq 'importdesk') {
+    $copies=@(Get-ChildItem -LiteralPath $workspace -Filter 'Capture *.pdf' -File)
+    if($copies.Count -ne 2 -or $copies[0].Length -ne $report.incoming.pdfBytes -or
+        (Get-FileHash -LiteralPath $copies[0].FullName -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $copies[1].FullName -Algorithm SHA256).Hash) {
+      throw 'Expected two identical large PDFs from distinct import paths'
+    }
+  }
+}
 Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"
 
 } finally {

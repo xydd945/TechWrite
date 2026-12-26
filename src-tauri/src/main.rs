@@ -18,6 +18,7 @@ use tauri_plugin_dialog::DialogExt;
 mod agent;
 mod engine_assets;
 mod document_io;
+mod file_import;
 mod git;
 mod local_term;
 mod term_flow;
@@ -256,6 +257,9 @@ fn set_workspace(
         .workspace
         .lock()
         .map_err(|_| "工作区状态不可用".to_string())?;
+    if *guard != dir {
+        app.state::<file_import::Imports>().reset();
+    }
     *guard = dir.clone();
     Ok(display_path(&dir))
 }
@@ -1652,26 +1656,14 @@ fn unique_import_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{stem}-{}{ext}", timestamp_ms()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_file_bytes(
     dir: String,
     name: String,
     data: String,
     state: State<AppState>,
 ) -> Result<String, String> {
-    let dir = ensure_inside(Path::new(&dir), &state)?;
-    if !dir.is_dir() {
-        return Err("导入目标不是文件夹".to_string());
-    }
-    let bytes = STANDARD
-        .decode(data.as_bytes())
-        .map_err(|e| format!("文件内容无效: {e}"))?;
-    if bytes.len() > 128 * 1024 * 1024 {
-        return Err("文件超过 128 MB，已拒绝导入".to_string());
-    }
-    let target = unique_import_path(&dir, &name);
-    fs::write(&target, bytes).map_err(|e| format!("写入失败: {e}"))?;
-    Ok(display_path(&target))
+    file_import::from_base64(&state, &dir, name, &data)
 }
 
 /// 从 `start` 起数连续相同字节的个数，最多数到 `end`（不含）。
@@ -2617,6 +2609,7 @@ fn main() {
             log_line("setup ok");
             Ok(())
         })
+        .manage(file_import::Imports::default())
         .manage(AppState {
             workspace: Mutex::new(cwd),
         })
@@ -2661,6 +2654,10 @@ fn main() {
             rename_path,
             delete_path,
             import_file_bytes,
+            file_import::begin_file_import,
+            file_import::append_file_import,
+            file_import::finish_file_import,
+            file_import::abort_file_import,
             ssh::ssh_profile_list,
             ssh::ssh_profile_save,
             ssh::ssh_profile_delete,
