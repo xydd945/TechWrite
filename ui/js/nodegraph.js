@@ -169,6 +169,34 @@ window.SF.nodegraph = (function () {
     return mixHex(base, '#ffffff', 0.72);
   }
 
+  // A palette colour may be a good stroke on paper and almost disappear
+  // inside the tinted node. Keep the accent and adjust only its foreground.
+  const nodeInkCache=new Map();
+  function nodeInk(fill,preferred) {
+    const key=fill+'|'+preferred;
+    const cached=nodeInkCache.get(key);
+    if (cached) return cached;
+    function channel(v) {
+      const s=(v&255)/255;
+      return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;
+    }
+    function brightness(hex) {
+      const rgb=parseInt(normalizeHexColor(hex).slice(1),16);
+      return .05+.2126*channel(rgb>>16)+.7152*channel(rgb>>8)+.0722*channel(rgb);
+    }
+    const bg=brightness(fill);
+    const limit=bg*bg>1.05*.05?'#000000':'#ffffff';
+    let ink=preferred;
+    for (let step=1;step<=10;step++) {
+      const value=brightness(ink)/bg;
+      if (value>=4.5 || value<=1/4.5) break;
+      ink=mixHex(preferred,limit,step/10);
+    }
+    if (nodeInkCache.size>=512) nodeInkCache.clear();
+    nodeInkCache.set(key,ink);
+    return ink;
+  }
+
   function init(options) {
     var canvas = options.canvas;
     var wrap = options.wrap;
@@ -4368,7 +4396,7 @@ window.SF.nodegraph = (function () {
       var color = nodeColor(n);
       var style = n.style || nodeStyle(n);
       var fill = nodeFillColor(n, isDoc, isRoot);
-      var textColor = n.missing ? color : (isRoot ? '#fffaf0' : color);
+      var textColor = nodeInk(fill, isRoot && !n.missing ? '#fffaf0' : color);
       var borderAlpha = n.type === 'heading' && style.level <= 2 ? 0.72 : (isDoc && !isRoot ? 0.62 : 0.5);
       return {
         isRoot: isRoot, isDoc: isDoc, isXref: isXref, color: color, fill: fill, textColor: textColor,
@@ -4737,13 +4765,13 @@ window.SF.nodegraph = (function () {
         ctx.arc(bx, by, badge, 0, Math.PI * 2);
         ctx.fillStyle = n.authorColor || '#8b8b8b';
         ctx.fill();
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = nodeInk(n.authorColor || '#8b8b8b','#ffffff');
         ctx.font = '600 ' + Math.max(5, badge) + 'px "Segoe UI","Microsoft YaHei",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(n.authorInitials).slice(0, 2), bx, by + 0.5);
       }
-      ctx.fillStyle = n.missing ? color : (isRoot ? '#fffaf0' : color);
+      ctx.fillStyle = nodeInk(fill, isRoot && !n.missing ? '#fffaf0' : color);
       if (shape !== 'rect') {
         /* 非矩形节点只画类型图标，不放标题文字，保证图形比例稳定。 */
         var glyph = String(n.icon || '•').trim() || '•';

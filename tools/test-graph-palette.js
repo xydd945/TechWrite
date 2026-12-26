@@ -64,4 +64,37 @@ check('同类语义色在各方案里不是同一个颜色（换方案有明显�
   }
 });
 
+check('实际节点填色与文字对比度，包括跨文档、八套主题和自选标题色', () => {
+  const context={window:{}};
+  // Export the private functions only in this VM, without creating a WebView.
+  require('node:vm').runInNewContext(src.replace('return { init: init };',
+    'return {nodeInk,nodeFillColor,nodeColor,palette(value){graphPalette=value},heading(value){headingLevelColors[1]=value}};'),context);
+  const graph=context.window.SF.nodegraph;
+  let count=0,min=Infinity;
+  function verify(fill,preferred) {
+    const ink=graph.nodeInk(fill,preferred),a=lum(fill)+.05,b=lum(ink)+.05;
+    const ratio=Math.max(a,b)/Math.min(a,b);
+    assert.ok(ratio>=4.5,'low contrast '+JSON.stringify({fill,preferred,ink,ratio}));
+    min=Math.min(min,ratio);count++;
+  }
+  for(const name of keys) {
+    graph.palette(name);
+    for (const type of TYPES) {
+      const node={type};
+      verify(graph.nodeFillColor(node,type==='doc',false),graph.nodeColor(node));
+      if(type==='doc') verify(graph.nodeFillColor(node,true,true),'#fffaf0');
+    }
+    for(const branchColor of palettes[name].branch) {
+      const node={type:'heading',branchColor,headingLevel:1};
+      verify(graph.nodeFillColor(node,false,false),graph.nodeColor(node));
+    }
+  }
+  for(const color of ['#ffffff','#000000','#777777','#ffee00','#06e4cd','#123a45','#f70000']) {
+    graph.heading(color);
+    verify(graph.nodeFillColor({type:'heading',headingLevel:1},false,false),color);
+    verify(color,'#ffffff');
+  }
+  console.log(count+' node colours, minimum '+min.toFixed(3));
+});
+
 console.log(`全部 ${n} 项检查通过`);

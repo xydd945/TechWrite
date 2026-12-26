@@ -1116,6 +1116,36 @@ check('信号标签保留周边连线，细节跳转和用户主动放大保持�
   } finally {h.inst.destroy();h.win.close();}
 });
 
+check('精确框不会改变普通跳转的阅读距离，迟到的定位也不会覆盖新目标', async function () {
+  const size={width:1200,height:850};
+  const h=harness({numPages:2,pageSizes:{1:size,2:size}});
+  try {
+    await h.settle();
+    const page=await h.inst.getDocument().getPage(2);
+    const initial=h.inst.getScale();
+    const dest=[1,{name:'FitR',left:400,top:550,width:72,height:24}];
+    const opts={schematicLabel:true,labelText:'ADC_CLK'};
+    page.getLabelTarget=async()=>({left:404,top:303,width:68,height:12});
+    assert.ok(await h.inst.goToDestination(dest,opts));
+    await h.settle();
+    const scale=h.inst.getScale(),frame=h.doc.querySelector('[data-jump-frame]');
+    assert.ok(Math.abs(scale-Math.max(initial,1))<.001,'按原始行高选择普通跳转倍率');
+    assert.equal(parseFloat(frame.style.height),Math.round(12*scale+6));
+    let done;
+    page.getLabelTarget=()=>new Promise(resolve=>{done=resolve;});
+    const delayed=h.inst.goToDestination(dest,opts);
+    await h.settle();
+    assert.equal(typeof done,'function');
+    const next=[0,{name:'FitR',left:40,top:800,width:17,height:9}];
+    assert.ok(await h.inst.goToDestination(next,{...opts,ocr:true}));
+    done({left:404,top:303,width:68,height:12});
+    assert.equal(await delayed,false);
+    await h.settle();
+    assert.equal(h.doc.querySelector('[data-jump-frame]').dataset.page,'1');
+    assert.equal(h.inst.getPage(),1);
+  } finally {h.inst.destroy();h.win.close();}
+});
+
 /* ---- 18. 大尺寸原理图 PDF 的跳转定位 ---- */
 check('大尺寸原理图 PDF：FitR 按目标矩形放大并居中框选，巨幅页 Fit 不缩到 100% 以下，FitV 横向定位', async function () {
   const h = harness({

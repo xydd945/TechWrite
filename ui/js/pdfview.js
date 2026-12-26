@@ -1165,7 +1165,11 @@ window.SF.pdf = (function () {
       if (schematicLabel && rect && rect.height>0 && rect.width>0) {
         // A net name is an anchor on a wire. Keep enough of that wire and
         // the adjacent pins in view. Never undo an explicit higher zoom.
-        var readable=Math.min(24/Math.min(rect.height,rect.width), (width||612)*0.45/rect.width,
+        // Use the original line height for reading distance. Tightening the
+        // mark to capital-letter ink must not zoom away nearby ICs and pins.
+        const thickness=Math.min(rect.height,rect.width);
+        const line=clamp(offset.lineSize||thickness,thickness,thickness*2);
+        var readable=Math.min(24/line, (width||612)*0.45/rect.width,
           (scroller.clientHeight||792)*0.45/rect.height, FOCUS_RECT_MAX_SCALE);
         return clamp(Math.max(state.scale,fit,readable),MIN_SCALE,MAX_SCALE);
       }
@@ -1256,6 +1260,7 @@ window.SF.pdf = (function () {
             }).then(function (match) {
               if (request!==navigationId || state.destroyed || !state.pageStates[pageIndex]) return false;
               if (match) {
+                if(indexed && offset.rect) offset.lineSize=Math.min(offset.rect.width,offset.rect.height);
                 offset.rect=match;
                 offset.wholePage=false;
                 if(!indexed) offset.titleAnchor={x:match.left+match.width/2,y:match.top+match.height/2};
