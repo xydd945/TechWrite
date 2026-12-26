@@ -61,6 +61,10 @@ if ($gitTest) {
   node "$PSScriptRoot\git-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
 }
+if ($Case -eq 'guidegit') {
+  node "$PSScriptRoot\guide-repo.cjs" $workspace
+  if ($LASTEXITCODE) { throw 'Cannot prepare the guide repository' }
+}
 if ($Case -like 'ownership*') {
   foreach ($folder in @('board-a','board-b','board-c','board-d')) {
     $assets=Join-Path $workspace "$folder\assets"

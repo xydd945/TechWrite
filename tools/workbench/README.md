@@ -335,3 +335,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 `alignbefore` / `alignverify` 从渲染正文、首次打开的源码和并排视图来回切换，核对起始位置、当前标题、手动滚动优先级与跨文档的延迟任务。`pairbefore` / `pairverify` 使用 210 节文档，两个方向各连续写入 90 次滚动位置，记录另一侧出现的不同位置、反向跳动、首尾对齐和帧间隔。
 
 `mdburst` 与 `md` 使用相同的 30 次连续输入，结束时核对源码、预览和实际磁盘内容。`md` 在保存前还有 5 次单独输入并等待预览完成。长场景发生超时的轮次保留诊断，不能当作完整的通过样本。
+
+### 电路分析
+
+`circuitdump` 记录旧版读取 3,202 个电路对象后的数量、末项和运行状态。`circuitverify` 通过菜单导出，再读回 JSON、检查原始文件。该电路以并联负载构造，适合验证大量探针读取，不能用来预测同规模多节点求解耗时。用 `guidecircuit` 复核 [Divider.cir](../../docs/example/Atlas/Divider.cir) 的两个输出，用 `guidedrawing` 核对框图元件。ZiroEDA 场景加载本地 ECC83 示例。Git 差异图仅在新建的隔离工作区生成。

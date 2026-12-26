@@ -90,6 +90,11 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.netlist && data.scenario.startsWith('circuit')) summary.netlist=data.netlist;
+  if (data.scenario==='guidecircuit') {
+    summary.meter={running:data.guide?.active,paused:data.guide?.paused,
+      outputs:data.guide?.voltages?.filter(item=>item[0]==='OutputElm').map(item=>item[1])};
+  }
   if (data.alignment) summary.alignment=data.alignment;
   if (data.pairFlow) summary.pairFlow=data.pairFlow;
   if (data.scenario==='md' && !data.complete && /^Q[0-4]-$/.test(data.missing?.key||'')) {

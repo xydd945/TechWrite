@@ -301,15 +301,13 @@
     if (saveTimer) { clearInterval(saveTimer); saveTimer = null; }
   }
 
-  function afterSave() {
-    writeAnalysis().catch(function (err) {
-      if (SF.toast) SF.toast('分析数据生成失败：' + (err && err.message ? err.message : err));
-    });
-    return writeArtifacts().catch(function (err) {
-      /* 预览失败不阻断 .cir 保存 */
+  async function afterSave() {
+    // Capture both derivatives before a later document can own the frame.
+    const jobs=await Promise.all([writeAnalysis(),writeArtifacts().catch(function (err) {
       if (SF.toast) SF.toast('预览生成失败：' + (err && err.message ? err.message : err));
       return false;
-    });
+    })]);
+    return jobs[1];
   }
 
   async function saveAs() {
@@ -469,76 +467,45 @@
     });
   }
 
-  function elementSnapshot(item) {
-    try {
-      return {
-        type: typeof item.getType === 'function' ? String(item.getType()) : null,
-        info: Array.prototype.slice.call(item.getInfo() || []),
-        voltageDiff: Number(item.getVoltageDiff()),
-        current: Number(item.getCurrent()),
-        posts: typeof item.getPostCount === 'function' ? Number(item.getPostCount()) : null
-      };
-    } catch (err) {
-      return { error: String(err && err.message ? err.message : err) };
-    }
-  }
-
   function analysis() {
-    if (!sim) return null;
-    var elements = [];
-    var nodes = [];
-    var seen = {};
-    try {
-      var list = sim.getElements() || [];
-      for (var i = 0; i < list.length && i < 3000; i++) {
-        var item = list[i];
-        var snap = elementSnapshot(item);
-        elements.push(snap);
-        try {
-          if (item.getLabelName) {
-            var name = item.getLabelName();
-            if (name && !seen[name]) {
-              seen[name] = 1;
-              nodes.push({ name: String(name), voltage: Number(sim.getNodeVoltage(name)) });
-            }
-          }
-        } catch (e) {}
-      }
-    } catch (err) {}
-    var selected = null;
-    try {
-      var sel = sim.getSelectedElement ? sim.getSelectedElement() : null;
-      if (!sel) {
-        var all = sim.getElements() || [];
-        for (var k = 0; k < all.length; k++) {
-          if (all[k].selected) { sel = all[k]; break; }
-        }
-      }
-      if (sel) selected = elementSnapshot(sel);
-    } catch (e) {}
-    var running = false;
-    try { running = !!sim.isSimRunning(); } catch (e) {}
-    return {
-      path: currentPath,
-      generatedAt: new Date().toISOString(),
-      running: running,
-      elements: elements,
-      nodes: nodes,
-      selected: selected
-    };
+    return sim ? SF.circuitSnapshot(sim,currentPath) : null;
   }
 
+  let reportQueue=Promise.resolve();
   function writeAnalysis() {
-    if (!currentPath || !SF.api || !SF.api.writeTextFile) return Promise.resolve(false);
-    var data = analysis();
-    if (!data) return Promise.resolve(false);
-    var target = currentPath.replace(/\.cir$/i, '') + '.analysis.json';
-    return SF.api.writeTextFile(target, JSON.stringify(data, null, 2)).then(function () {
-      return true;
-    }).catch(function (err) {
-      if (SF.toast) SF.toast('分析数据写入失败：' + (err && err.message ? err.message : err));
-      return false;
+    if (!currentPath || !session || !SF.api?.writeTextFile) return Promise.resolve(false);
+    const target=currentPath.replace(/\.cir$/i,'')+'.analysis.json';
+    const owner=session,path=currentPath;
+    let text;
+    try {
+      const data=analysis();
+      if(!data)throw Error('电路仿真尚未就绪');
+      text=JSON.stringify(data,null,2);
+    } catch(error) {
+      if(SF.toast)SF.toast('无法读取电路分析，已保留现有文件。'+String(error.message||error));
+      return Promise.resolve(false);
+    }
+    reportQueue=reportQueue.then(async()=>{
+      if(session!==owner || path!==currentPath)return false;
+      try {
+        await SF.api.writeTextFile(target,text);
+        return true;
+      } catch(error) {
+        if(SF.toast)SF.toast('分析数据写入失败：'+String(error.message||error));
+        return false;
+      }
     });
+    return reportQueue;
+  }
+
+  async function exportAnalysis() {
+    if (!baselineReady || !session) {
+      if(SF.toast)SF.toast('请先打开电路，等待加载完成');
+      return false;
+    }
+    const ok=await writeAnalysis();
+    if (ok && SF.toast) SF.toast('分析数据已写入 .analysis.json');
+    return ok;
   }
 
   function insertCard() {
@@ -655,12 +622,7 @@
     if (saveasBtn) saveasBtn.addEventListener('click', saveAs);
     if (snapBtn) snapBtn.addEventListener('click', snapshot);
     if (insertBtn) insertBtn.addEventListener('click', insertCard);
-    if (analysisBtn) analysisBtn.addEventListener('click', function () {
-      writeAnalysis().then(function (ok) {
-        if (!ok) return;
-        if (SF.toast) SF.toast('分析数据已写入 .analysis.json');
-      });
-    });
+    if (analysisBtn) analysisBtn.addEventListener('click',exportAnalysis);
     if (exampleEl) exampleEl.addEventListener('change', function () {
       loadExample(exampleEl.value);
     });
@@ -683,6 +645,7 @@
       saveAs: saveAs,
       snapshot: snapshot,
       analysis: analysis,
+      exportAnalysis: exportAnalysis,
       insertCard: insertCard,
       buildExampleMenu: buildExampleMenu,
       loadExampleIndex: loadExampleIndex

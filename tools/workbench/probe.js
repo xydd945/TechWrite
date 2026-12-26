@@ -5654,6 +5654,46 @@
     await run('source',source,pane);
     await run('preview',pane,source);
   }
+  async function circuitAnalysis(){
+    const b=SF.bench,api=SF.api,model=SF.circuitLab,strict=cfg.scenario==='circuitverify';
+    const status=out.netlist={},file=cfg.root+'\\Stress.cir';
+    const nets=['$ 1 0.000005 10 50 3.3 50 5e-11','v 80 320 80 80 0 0 40 3.3 0 0 0.5',
+      'w 80 80 256 80 0','g 80 320 80 368 0','w 80 320 256 320 0',
+      ...Array(3196).fill('r 256 80 256 320 0 10000000'),
+      'x 150 48 250 51 4 14 STRESS_TEST','r 256 80 256 320 0 330000'].join('\n')+'\n';
+    await api.writeTextFile(file,nets);
+    await b.openFile(file);
+    await wait(()=>model.ready(),'full CircuitJS design',45000);
+    const sim=$('#circuit-lab-frame').contentWindow.CircuitJS1;
+    sim.setSimRunning(true);await sleep(450);
+    status.expected=sim.getElements().length;
+    const actual=await time('circuit.snapshot',()=>model.analysis());
+    status.actual=actual.elements.length;
+    status.errors=actual.elements.filter(e=>e.error).length;
+    status.label=actual.elements.at(-2)?.type;
+    status.running=actual.running;
+    status.engine=sim.isRunning();
+    status.last=actual.elements.at(-1)?.type||'';
+    status.finalCurrent=actual.elements.at(-1)?.current;
+    if(strict) {
+      if(status.expected!==3202 || status.actual!==status.expected || !status.running || !status.engine ||
+         status.last!=='ResistorElm'||Math.abs(status.finalCurrent-.00001)>1e-9) throw Error('incomplete analysis');
+      if(!actual.elements.at(-2)?.type)throw Error('missing text label');
+      await time('circuit.export',async()=>{
+        $$('#menubar .mb-btn').find(e=>e.textContent.startsWith('文件')).click();
+        const button=$('.mb-pop.open [data-item="export-circuit"]');
+        if (!button || button.disabled)throw Error('analysis command unavailable');
+        button.click();
+        await wait(()=>$('#toast')?.textContent.includes('分析数据已写入'),'analysis wrote to disk');
+      });
+      const data=JSON.parse(await api.readOptionalText(cfg.root+'\\Stress.analysis.json'));
+      if(data.elements.length!==status.expected||!data.running||data.elements.at(-1).type!==status.last)throw Error('missing full disk output');
+      sim.setSimRunning(false);
+      if(model.analysis().running)throw Error('paused state');
+      if(await api.readOptionalText(file)!==nets)throw Error('original changed');
+      status.verified=true;
+    }
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5802,6 +5842,7 @@
       case 'edgeverify': case 'edgebefore': return sheetEdges();
       case 'alignverify': case 'alignbefore': return alignedSplit();
       case 'pairverify': case 'pairbefore': return splitDrive();
+      case 'circuitverify': case 'circuitdump': return circuitAnalysis();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

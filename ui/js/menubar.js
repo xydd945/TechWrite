@@ -16,7 +16,10 @@ window.SF = window.SF || {};
         { id: 'reopen-tab', label: '恢复已关闭标签', title: 'Ctrl+Shift+T · 恢复最近关闭的本地文件', run: function () { SF.sessions?.reopen(); } },
         { id: 'new-doc', label: '新建文档', title: '新建 Markdown 文件', run: function () { clickId('btn-new'); } },
         { sep: true },
-        { id: 'export-html', label: '导出 HTML…', title: '导出为独立 HTML（同目录生成 .manifest.json）', run: function () { clickId('btn-export-html'); } }
+        { id: 'export-html', label: '导出 HTML…', title: '导出为独立 HTML（同目录生成 .manifest.json）', run: function () { clickId('btn-export-html'); } },
+        { id: 'export-circuit', label: '导出电路分析', title: '用当前仿真状态更新同名 .analysis.json',
+          enabled: function () { return !!SF.circuitLab?.ready?.(); },
+          run: function () { return SF.circuitLab?.exportAnalysis(); } }
       ]
     },
     {

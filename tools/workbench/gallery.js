@@ -132,6 +132,88 @@
       }
       return;
     }
+    if(f==='guidegit'){
+      await arrange([913,'editor'],[527,'git']);
+      await openFiles('Atlas.md','rtl/capture_lane.sv');
+      dock.openPanel('git');await stable();
+      const key='#git-changes input[data-path="rtl/capture_lane.sv"]';
+      await wait(()=>$(key),'changes ready',12000);
+      $(key).parentElement.querySelector('.git-file').click();
+      await wait(()=>$('#git-diff-body').textContent.includes('enable && adc_valid'),'condition diff');
+      if(/Users[\\/]|[\w.-]+@[\w.-]+/.test($('#git-diff-body').textContent))throw Error('private text in diff');
+      await shot('review',{region:area($('#git-diff-modal .git-modal-card')),width:1440});
+      return;
+    }
+    if(f==='guidedrawing'){
+      await arrange([228,'files'],[1212,'editor']);
+      await openFiles('Atlas.md','BlockDiagram.drawio');
+      await wait(()=>SF.drawio.ready(),'draw.io session',40000);
+      await stable(850);
+      const frame=$('#drawio-frame'),ui=frame.contentWindow.__sfUi;
+      const graph=ui.editor.graph;
+      profile.nodes=graph.getChildVertices(graph.getDefaultParent()).length;
+      const ports=['ctrl','lane','csr','count','last','pins'];
+      if(!ports.every(id=>graph.model.getCell(id)))throw Error('incomplete diagram');
+      graph.fit(32,true,8,true,false,false,1.25);
+      await stable(450);
+      graph.center();
+      await shot('drawing',{waitMs:650});
+      return;
+    }
+    if(f==='guidecircuit'){
+      await arrange([238,'files'],[1202,'editor']);
+      await openFiles('Atlas.md','Divider.cir');
+      await wait(()=>SF.circuitLab.ready(),'CircuitJS ready',45000);
+      const frame=$('#circuit-lab-frame');
+      const sim=frame.contentWindow.CircuitJS1;
+      if(!sim.isRunning())sim.setSimRunning(true);
+      await stable(850);
+      const a=SF.circuitLab.analysis();
+      profile.active=[sim.isRunning(),a.running];
+      profile.voltages=a.elements.map(e=>[e.type,Number(e.voltageDiff?.toFixed(5))]);
+      await shot('circuit',{waitMs:550});
+      sim.setSimRunning(false);await stable();
+      profile.paused=[sim.isRunning(),SF.circuitLab.analysis().running];
+      if(!profile.active.every(Boolean)||profile.paused.some(Boolean))throw Error('simulation state mismatch');
+      const values=profile.voltages.map(e=>Math.abs(e[1]));
+      if(![3.3,1.65,1.1].every(t=>values.some(v=>Math.abs(v-t)<.001)))throw Error('unexpected divider readings');
+      return;
+    }
+    if(f==='guideziro'){
+      await arrange([258,'files'],[1182,'ziro']);
+      dock.openPanel('ziro');
+      const frame=$('#ziro-frame'),doc=()=>frame.contentDocument;
+      await wait(()=>doc()?.querySelector('input[type=file][accept*="kicad_pro"]'),'ZiroEDA project loader',32000);
+      const names=['ecc83-pp.kicad_pro','ecc83-pp.kicad_sch','ecc83-pp.kicad_pcb'];
+      const files=await Promise.all(names.map(async name=>{
+        const res=await fetch('vendor/ziroeda/demos/ecc83/'+name);
+        if(!res.ok)throw Error('Local demo not found');
+        const blob=await res.blob();
+        if(blob.size<14000)throw Error('Demo file missing');
+        return {name,blob};
+      }));
+      await SF.ziro.loadProject(files);
+      await wait(()=>doc().body.innerText.includes('ecc83-pp.kicad_sch'),'demo schematic entry',18000);
+      await stable(2200);
+      const schematic=Array.from(doc().querySelectorAll('span,div,button')).find(node=>
+        !node.childElementCount && node.textContent.trim()==='ecc83-pp.kicad_sch');
+      profile.link=schematic?.className;
+      if(!schematic)throw Error('demo schematic link');
+      schematic.dispatchEvent(new frame.contentWindow.MouseEvent('dblclick',{bubbles:true,cancelable:true,view:frame.contentWindow,detail:2}));
+      await stable(3600);
+      await wait(()=>doc().body.innerText.includes('ecc83') && doc().body.innerText.includes('原理图编辑器'),'schematic opened',15000);
+      const port=frame.contentWindow;
+      const x=port.innerWidth*.65,y=port.innerHeight*.53;
+      const target=doc().elementFromPoint(x,y);
+      for(let i=0;i<2;i++){
+        target.dispatchEvent(new port.WheelEvent('wheel',{bubbles:true,cancelable:true,clientX:x,clientY:y,deltaY:-100}));
+        await stable(300);
+      }
+      profile.demo=doc().body.innerText.includes('ecc83');
+      profile.canvases=Array.from(doc().querySelectorAll('canvas'),el=>[el.width,el.height]);
+      await shot('ziro',{waitMs:800});
+      return;
+    }
     if(f==='guidewriting'){
       SF.applyTheme('workbench-light');
       await arrange([248,['files figures',.46],['outline',.54]],[1192,'editor']);
