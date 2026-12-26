@@ -49,6 +49,9 @@ for (const dir of fs.readdirSync(root).sort()) {
       for (const value of values) if (Number.isFinite(value)) joined.push(value);
     }
   }
+  if (data.scenario==='search' && Array.isArray(data.results)) {
+    summary.lookups=data.results.map(([,hits,files,truncated])=>({hits,files,truncated}));
+  }
   if (data.passed) summary.assertions = data.passed.length;
   if (data.retained) summary.retained=data.retained;
   if (data.tree) summary.tree=data.tree;

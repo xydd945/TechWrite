@@ -4133,9 +4133,14 @@
   }
   async function pdfWide() {
     const b=SF.bench,file='Backplane.pdf';
+    const paired=cfg.scenario==='pdfwidepair';
     const invoke=SF.api.invoke;
     const check=(ok,name)=>{if(!ok) throw Error(name);(out.passed ||= []).push(name);};
-    const ready=page=>b.viewer?.el.querySelector('[data-page="'+page+'"] .pdfv-canvas')?.width>20;
+    // 182ff42 exposes a page counter and an input but no stable viewer
+    // accessor. Use the visible controls on both sides of a paired run.
+    const layer=()=>paired?$('.viewer-pdf-layer:not(.hidden)'):b.viewer?.el;
+    const pageField=()=>layer().querySelector('.pdfv-page-input');
+    const ready=page=>layer()?.querySelector('[data-page="'+page+'"] .pdfv-canvas')?.width>20;
     const initial=b.current.path;
     let active=true,phase='wide';
     const ping=(async()=>{
@@ -4148,23 +4153,35 @@
     })();
     try {
       await frames('wide',async()=>{
-        await time('wide.first',async()=>{await open(file);await wait(()=>ready(1),'backplane first',90000);await paint();});
-        check(b.viewer.stats().worker && b.viewer.getDocument().numPages===1056,'1056 mixed pages in worker');
+        await time('wide.first',async()=>{
+          await open(file);
+          await wait(()=>ready(1),'backplane first',90000);
+          await paint();
+        });
+        if(paired)check(layer().querySelector('.pdfv-total')?.textContent.trim()==='/ 1056','1056 pages in page counter');
+        else check(b.viewer.stats().worker && b.viewer.getDocument().numPages===1056,'1056 mixed pages in worker');
         await checkpoint('wide-first');
         phase='wide.jump';
         for(const page of [1056,3,984,510,930,17,501,1056]){
           await time('wide.jump',async()=>{
-            b.viewer.goToPage(page);
+            if(paired) {
+              const input=pageField();
+              input.focus();
+              input.value=String(page);
+              input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+            } else b.viewer.goToPage(page);
             await wait(()=>ready(page),'sheet '+page,15000);
             await paint();
           });
           await sleep(90);
-          check(b.viewer.getPage()===page && b.viewer.stats().mounted<=6,'target '+page);
+          check(paired ? Number(pageField().value)===page :
+            b.viewer.getPage()===page && b.viewer.stats().mounted<=6,'target '+page);
         }
         await checkpoint('wide-jumps');
         phase='wide.close';
         await time('wide.close',async()=>{await b.closeTab(cfg.root+'\\'+file);await paint();});
-        check(!SF.pdfWorkers.stats().workers,'last lane released');
+        if(paired)check(b.current.path===initial,'back to original tab');
+        else check(!SF.pdfWorkers.stats().workers,'last lane released');
       });
     } finally {
       SF.api.invoke=invoke;
@@ -5976,6 +5993,7 @@
       case 'pdfiostd':
       case 'pdfio': return pdfRuntime();
       case 'pdfwidestd':
+      case 'pdfwidepair':
       case 'pdfwide': return pdfWide();
       case 'pdfinput': return pdfInput();
       case 'hdlwavestress':

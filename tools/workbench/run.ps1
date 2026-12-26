@@ -19,7 +19,7 @@ $exe = Join-Path $work 'bin\dig-writer-bench.exe'
 if ($Baseline) {
   $exe = Join-Path $work 'bin\baseline.exe'
   # Same assets as baseline.exe, rebuilt with the collectGarbage diagnostic.
-  if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
+  if (($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','codeload','codemini','codegiant','dirprofile','pdfwidepair') -and (Test-Path -LiteralPath (Join-Path $work 'bin\baseline-live.exe'))) { $exe = Join-Path $work 'bin\baseline-live.exe' }
 }
 $seed = Join-Path $work 'fixtures'
 $gitTest = $Case -in 'gitscope','gitcheck'
@@ -84,7 +84,7 @@ if ($Case -in 'navpanes','navcheck') {
   if ($LASTEXITCODE) { throw 'Unable to prepare PDF bookmarks' }
   Copy-Item -LiteralPath (Join-Path $work 'Booklet.pdf') -Destination "$workspace\Booklet.pdf"
 }
-if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
+if ($Case -in 'pdfwide','pdfwidestd','pdfwidepair','pdfinput') {
   $sheet = Join-Path $work 'Backplane.pdf'
   if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }
   Copy-Item -LiteralPath $sheet -Destination "$workspace\Backplane.pdf"
