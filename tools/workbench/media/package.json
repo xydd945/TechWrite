@@ -1,0 +1,10 @@
+{
+  "name": "digwriter-guide-frames",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Assemble WebView2 capture sequences for the offline user guide.",
+  "devDependencies": {
+    "gifenc": "1.0.3",
+    "pngjs": "7.0.0"
+  }
+}

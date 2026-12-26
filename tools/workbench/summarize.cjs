@@ -20,6 +20,9 @@ for (const dir of fs.readdirSync(root).sort()) {
   const file = path.join(root,dir,'report.json');
   if (!fs.existsSync(file)) continue;
   const data = JSON.parse(fs.readFileSync(file,'utf8'));
+  const runner=path.join(root,dir,'runner.state');
+  const pending=fs.existsSync(runner)&&fs.readFileSync(runner,'utf8').trim()!=='complete';
+  if(pending)data.complete=false;
   const id = dir.startsWith(prefix+'-') ? dir.slice(prefix.length+1) : dir;
   if (/^(warm|cold)\d+$/.test(id) && data.complete) {
     const name = id.replace(/\d+$/,'');
@@ -52,6 +55,7 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.scenario==='search' && Array.isArray(data.results)) {
     summary.lookups=data.results.map(([,hits,files,truncated])=>({hits,files,truncated}));
   }
+  if(pending)summary.runnerIncomplete=true;
   if (data.passed) summary.assertions = data.passed.length;
   if (data.retained) summary.retained=data.retained;
   if (data.incoming) summary.incoming=data.incoming;

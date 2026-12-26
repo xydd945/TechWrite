@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+// Only stage the reviewed Atlas frames. Never publish a full results directory,
+// a profile, raw traces, absolute paths or screenshots from a normal session.
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+const root=path.resolve(__dirname,'../../..');
+const target=path.join(root,'docs/images/guide');
+const captureSet={
+  hero:['hero'],
+  wizard:['setup-location','setup-progress','setup-done'],
+  pdf:['pdf','pdf-correct'],
+  animation:Array.from({length:6},(_,i)=>'scene-'+i),
+  writing:['writing'],
+  figures:['figures'],
+  regs:['registers','map','register-fields'],
+  hdl:['hdl','hdl-design','netlist','hdl-wave'],
+  graph:['graph','graph-detail'],
+  largegraph:['graph-large','graph-route'],
+  query:['search','quick-open'],
+  calc:['calculator'],
+  drawing:['drawing'],
+  circuit:['circuit'],
+  ziro:['ziro'],
+  git:['review'],
+  assistant:['assistant','assistant-review'],
+  terminals:['terminals'],
+  remote:['remote','remote-editor']
+};
+
+function dimensions(bytes) {
+  if(bytes.toString('hex',0,8)==='89504e470d0a1a0a') {
+    assert.equal(bytes.toString('ascii',12,16),'IHDR');
+    assert.equal(bytes[25],6,'RGBA preview expected');
+    return [bytes.readUInt32BE(16),bytes.readUInt32BE(20)];
+  }
+  if(bytes.toString('ascii',0,6)==='GIF89a')
+    return [bytes.readUInt16LE(6),bytes.readUInt16LE(8)];
+  assert.equal(bytes.toString('ascii',0,4),'RIFF');
+  assert.equal(bytes.readUInt32LE(4)+8,bytes.length);
+  assert.equal(bytes.toString('ascii',8,16),'WEBPVP8L','Expected a direct lossless WebView2 capture');
+  assert.equal(bytes[20],47);
+  const header=bytes.readUInt32LE(21);
+  return [1+(header&16383),1+((header>>>14)&16383)];
+}
+function entry(name,bytes) {
+  const [width,height]=dimensions(bytes);
+  return {name,width,height,bytes:bytes.length,sha256:digest(bytes)};
+}
+function collect(run,write=false) {
+  if(!/^[A-Za-z0-9_-]+$/.test(run||'')) throw Error('Provide a capture run identifier');
+  const assets=new Map(),manifest=[];
+  for(const [scene,names] of Object.entries(captureSet)) {
+    const label='handbook-'+run+'-'+scene;
+    const dir=path.join(root,'.tmp-workbench/results',label);
+    const state=path.join(dir,'runner.state');
+    if(fs.existsSync(state))assert.equal(fs.readFileSync(state,'utf8').trim(),'complete',label);
+    const data=JSON.parse(fs.readFileSync(path.join(dir,'report.json'),'utf8'));
+    assert.equal(data.scenario,scene==='wizard'?'wizard-preview':'guide'+scene,scene);
+    assert.equal(data.label,label);
+    assert.equal(data.complete,true,label);
+    assert.equal(data.errors.length,0,label);
+    if(scene==='wizard')assert.equal(data.transparent,5,'transparent wizard outline');
+    const frames=scene==='wizard'?data.frames:data.guide.frames;
+    assert.deepEqual(frames.map(frame=>frame[0]),names,scene);
+    for(const [name,box,width] of frames) {
+      const recording=scene==='animation';
+      if(recording && name!==names[0])continue;
+      const file=recording?'pdf-navigation.gif':name+(scene==='wizard'?'.png':'.webp');
+      const bytes=recording ? require('./sequence.cjs')(dir) :
+        fs.readFileSync(path.join(dir,'shot-'+file));
+      const row=entry(file,bytes);
+      assert.equal(assets.has(file),false);
+      assert.ok(Math.abs(row.width-width)<=1 && Math.abs(row.height-box[3]*width/box[2])<=3,file);
+      assets.set(file,bytes);
+      manifest.push(row);
+    }
+  }
+  // All input validation happens before writing. Do not prune any other files.
+  if(write) {
+    fs.mkdirSync(target,{recursive:true});
+    for(const [file,bytes] of assets) fs.writeFileSync(path.join(target,file),bytes);
+    fs.writeFileSync(path.join(target,'index.json'),JSON.stringify(manifest,null,2)+'\n');
+  }
+  return manifest;
+}
+function verify() {
+  const manifest=JSON.parse(fs.readFileSync(path.join(target,'index.json'),'utf8'));
+  const files=Object.entries(captureSet).flatMap(([scene,names])=>scene==='animation' ?
+    ['pdf-navigation.gif'] : names.map(name=>name+(scene==='wizard'?'.png':'.webp')));
+  assert.deepEqual(manifest.map(m=>m.name),files);
+  for(const item of manifest) {
+    assert.deepEqual(entry(item.name,fs.readFileSync(path.join(target,item.name))),item);
+  }
+  return manifest;
+}
+module.exports={collect,verify,captureSet};
+if(require.main===module) {
+  const option=process.argv[2];
+  const items=option==='--verify'?verify():collect(option,process.argv[3]==='--write');
+  console.log(items.length+' assets, '+items.reduce((n,m)=>n+m.bytes,0)+' bytes');
+}

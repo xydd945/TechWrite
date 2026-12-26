@@ -148,3 +148,22 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 ## 原生问答传输
 
 - [reqwest 0.13.5](https://docs.rs/reqwest/0.13.5/reqwest/) 采用 MIT 或 Apache-2.0 双许可。本工程按 [MIT 许可](licenses/reqwest-MIT.txt) 使用。桌面端使用流式 HTTP、JSON、系统代理和原生 TLS，版本记录在 [Cargo.lock](src-tauri/Cargo.lock)。
+
+## 编辑器与离线识别
+
+- CodeMirror 6 与语言支持包的版本、作者和许可见[编辑器依赖](ui/vendor/editor/LICENSES.txt)。DOMPurify 随附[许可原文](ui/vendor/editor/DOMPurify-LICENSE.txt)。
+- 电路图英文 OCR 使用 Tesseract 核心及本机英文模型。保留 [Apache License 2.0](ui/vendor/ocr/LICENSE) 和 [图像处理与识别依赖声明](ui/vendor/ocr/THIRD-PARTY.txt)。
+
+## ZiroEDA 与 KiCad 资源
+
+- [ZiroEDA](https://github.com/ZiroEDA/ziro-designer) 和 KiCad 移植组件保留 [GPL 许可](licenses/ziroeda/LICENSE) 及[上游声明](licenses/ziroeda/NOTICE.md)。手册中 ECC83 示例来自 The KiCad Developers，随设计器发布的示例说明标注 GPL-3.0-or-later。
+- KiCad Libraries Team 及贡献者提供的资源库保留 [CC BY-SA 4.0 及 KiCad 例外](licenses/ziroeda/kicad-libraries.md)。[官方说明](https://www.kicad.org/libraries/license/)和[工作版来源与本地构建](docs/engineering/EDA资源.md)。
+
+## X11 会话授权
+
+- [getrandom 0.4.3](https://docs.rs/crate/getrandom/0.4.3) 用于生成临时授权数据。本项目采用其 [MIT 许可](licenses/getrandom-MIT.txt)。
+- [subtle 2.6.1](https://docs.rs/crate/subtle/2.6.1) 用于校验会话标记，随附 [BSD-3-Clause 许可](licenses/subtle-BSD-3-Clause.txt)。
+
+## 终端宿主
+
+桌面终端和远端服务使用 [portable-pty 0.9.0](https://github.com/wezterm/wezterm/tree/f8921727a11b9f8b073e8c24821d72fd41283500/pty)，Copyright (c) 2018 Wez Furlong。保留 [MIT 许可](licenses/portable-pty-MIT.txt)。`vendor/portable-pty/` 内的 Windows 实现调整了独立控制台的初始光标模式和结束返回值判断。源码出处、补丁范围和测试见该目录的 README。

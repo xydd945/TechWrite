@@ -30,7 +30,7 @@ $data = Get-WorkbenchProfileDirectory $root $Profile
 $workspace = Join-Path $data 'AtlasProject'
 if ($gitTest) { $workspace = Join-Path $data 'ScopeRepo\AtlasProject' }
 if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
-if (Test-Path "$dir\report.json") { throw "Output already exists: $dir" }
+if (Test-Path -LiteralPath $dir) { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 $chatLab = $null
 $p = $null
@@ -48,6 +48,8 @@ $discard = !$KeepProfile
 try {
 $data = New-WorkbenchProfile $root $Profile
 New-Item -ItemType Directory -Force -Path $dir, "$data\Local", "$data\Roaming", "$data\Home", "$data\Temp", "$data\DSH" | Out-Null
+$runnerStatus=Join-Path $dir 'runner.state'
+[IO.File]::WriteAllText($runnerStatus, 'pending')
 if (!(Test-Path -LiteralPath $workspace)) {
   node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
   if ($LASTEXITCODE) { throw 'Fixture copy failed' }
@@ -217,7 +219,7 @@ if ($Case -in 'importdesk','importguard','importbefore') {
     }
   }
 }
-Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"
+$elapsed=$clock.ElapsedMilliseconds
 
 } finally {
   foreach ($key in $previous.Keys) {
@@ -227,3 +229,6 @@ Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"
   if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill(); $null = $chatLab.WaitForExit(5000) }
   if ($discard) { Remove-WorkbenchProfile $root $Profile }
 }
+# Successful UI checks alone do not prove that the profile was released.
+[IO.File]::WriteAllText($runnerStatus, "complete")
+Write-Output "$Label OK, $elapsed ms. See $dir\report.json"

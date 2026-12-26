@@ -5,6 +5,16 @@
 - Windows 安装版统一使用三张悬浮卡片，依次选择安装目录、显示实际进度、完成并启动。波纹背景随卡片切换，已完成的卡片翻到最后。
 - 修复翻卡或退出时短暂出现 Windows 标题栏和外框的问题。主程序和安装向导共用新版扁平 Logo。
 - 移除 Botva2 皮肤、旧 NSIS 构建模板和专用素材。保留已安装版本识别、升级、卸载入口和静默部署。构建与发布脚本会拒绝旧包、独立引擎和预览版。
+- 工作台统一为面板，移除经典侧边栏及其开关。保留旧布局的活动项、浮动、尺寸和六套预设，修复切换时背景重写、导航到被遮挡的文档等问题。
+- 启动按需加载视图，恢复工作区时按需打开标签。文件树、标签栏、图表目录和大型 Git 差异采用可见区域渲染。修复慢读取、异步粘贴、重命名、恢复草稿和跨项目保存中的状态错配。
+- PDF 复用 Worker 与页面缓存，支持混合页面、大倍率瓦片、跨页电路标签、离线 OCR、续算和校对。规格书和源码编辑采用 CodeMirror 6，预览按改动更新，撤销与重做后同步查找结果，全文编号等语义改变时保留完整解析。
+- 工程检索联通文档、图纸、HDL 和寄存器。知识图谱支持聚合、邻域与方向追踪。寄存器展示外设、地址块、寄存器和位域，提供地址空洞、重叠和冲突检查，兼容原有 Markdown 数据。
+- HDL View 补充结构分析、跨文件定位、综合缓存、波形驱动和多时钟检查，修复后台综合后导线与引脚错位的问题。CircuitJS 分析导出和 Git 差异保留完整结果。
+- 本机终端和远程服务改进输出处理、会话恢复与冲突检查。SSH 首次连接核对主机，模型问答增加发送预览、可移除的资料引用与独立的流式取消。工程助手和普通问答采用不同的授权边界。
+- 拖入工程和临时标签另存支持分块写入，取消和异常退出时回收未完成数据。修复同名文件覆盖和异步关闭时的标签错位。
+- Windows 终端独立初始化光标，修复快速关标签后无窗口控制台仍可能占用工作目录的问题。未打开 X11 时跳过本地终端创建期间的端口等待。
+- 修正 SSH 输出结束后丢失退出码和断开收尾超时。远端服务升级为 `1.26.2`。X11 使用独立的短期授权，外部显示复用需手动开启。补充 [Linux 工作区实测](docs/engineering/验收.md#linux-真机)。
+- 统一桌面、图标、启动和帮助标识。增加 [Atlas 教学工程](docs/example/Atlas/)、[图文手册](docs/guide/README.md)、离线阅读和[前后对照记录](docs/engineering/验收.md)。同号历史发行版的哈希和已知问题只适用于原发布包。
 - [安装向导变更与验证记录](docs/reports/2026-12-26-安装向导.md)
 
 ## 2026-12-25 · 2.12.0（版本发布）
@@ -1186,7 +1196,7 @@ Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 
 
 ### 修复
 - `activate()` 之前无条件重建标签条：双击的第二下落在新节点上，浏览器不再派发 `dblclick`，右键弹出的菜单也会在重建中丢掉引用。改为仅在切换目标时重绘。
-- **在终端里手敲 `ssh` 不改标签名**：上一版只在 Remote-SSH 面板建终端时取 `user@host`，用户直接在本地终端敲 `ssh wym@192.168.125.131 -p 1212` 时标签还是 `PowerShell 1`。现在给每个终端挂 `watchSshCommand()`：从 `term.onData` 攒命令行，回车时用 `parseSshTarget()` 解析 `ssh [选项] [user@]host`（支持 `-p`/`-p1212`/`-i`/`-l`/`-o` 等带值选项，`-l user host` 会拼成 `user@host`），命中就调用 `applyLabel()` 改名。`applyLabel()` **不置 `customLabel`**，所以用户双击手动改过的标签不会被后续 ssh 覆盖；同名标签由 `uniqueLabel()` 加 ` (2)` 序号。
+- **在终端里手敲 `ssh` 不改标签名**：上一版只在 Remote-SSH 面板建终端时取 `user@host`，用户直接在本地终端敲 `ssh labuser@192.0.2.10 -p 1212` 时标签还是 `PowerShell 1`。现在给每个终端挂 `watchSshCommand()`：从 `term.onData` 攒命令行，回车时用 `parseSshTarget()` 解析 `ssh [选项] [user@]host`（支持 `-p`/`-p1212`/`-i`/`-l`/`-o` 等带值选项，`-l user host` 会拼成 `user@host`），命中就调用 `applyLabel()` 改名。`applyLabel()` **不置 `customLabel`**，所以用户双击手动改过的标签不会被后续 ssh 覆盖；同名标签由 `uniqueLabel()` 加 ` (2)` 序号。
   - 命令行来源以**终端 buffer 为准**（`inputLineOf()` 读光标行、去掉 `> $ # %` 提示符前缀）：按 `↑` 从 PSReadLine/readline 历史里调出的命令只送来一段 `ESC[A`，攒按键看不到真实内容，但从屏幕读则手敲和翻历史一视同仁。按键累积仅在读不到 buffer 时兜底。
 - **右键弹出两个重叠菜单**：终端原来自绘了一份 `.term-ctxmenu`，而 `app.js` 早已在 `document` 上用**捕获阶段**监听 `contextmenu` 弹全局 `#context-menu`，两者同时出现。现改为复用全局菜单：`ctxBuildGroups()` 增加 `terminal` 分区（排在 `ctxPanelName` 之前，否则停靠/浮动态会命中通用面板菜单），菜单项由新增的 `ctxTerminalGroups()` 生成，动作转调 `SF.terminal` 的 `pasteClipboard / copySelection / selectAllText / clearTerm / beginRename / closeTerminal`；自绘菜单的 DOM、样式与事件绑定已全部移除。
 
@@ -1480,7 +1490,7 @@ Git 面板现在能自己收尾冲突：合并 / 变基 / 拣选 / 回退卡在 
 
 - 修复：**寄存器位域图字体过小**——位域图（`.regmap-seg` 字段名/bit 标注、位号标尺、悬浮标签、泳道高度）由固定 8–9px 改为跟随「寄存器字号」变量 `--reg-font-size` 缩放：默认 12px 时字段名约 10.8px（原 9px）、bit 标注约 9px（原 8px），设置滑杆（10–18px）或寄存器面板 −/+/Ctrl+滚轮可放大到字段名约 16.2px；`ui/css/doc-theme.css` 与设置提示同步（`ui/index.html`）。
 - 验证：`cargo check` 0 warning；`cargo test` **104 passed / 0 failed / 6 ignored**（新增 3 条自动用例：协议级端到端 `x11-req → x11 通道 → 桥接回显`、双向桥接单测、状态序列化；另 1 条 `#[ignore]` 真机用例）；Node 全量 **35/35 PASS**（新增 `tools/test-x11-forward.js` 10 条静态回归）。
-- 真机：**2026-12-08 实测通过**（192.168.125.131 / RHEL 8.10）：`x11 状态：ok`，远端 `xdpyinfo` exit=0，`name of display: localhost:10.0`、`version number: 11.0`、`vendor string: HC-Consult`（本机 VcXsrv 1.20.14）。详见 `docs/reports/2026-12-08-X11自动转发实现与验证.md`。
+- 真机：**2026-12-08 实测通过**（192.0.2.10 / RHEL 8.10）：`x11 状态：ok`，远端 `xdpyinfo` exit=0，`name of display: localhost:10.0`、`version number: 11.0`、`vendor string: HC-Consult`（本机 VcXsrv 1.20.14）。详见 `docs/reports/2026-12-08-X11自动转发实现与验证.md`。
 - 限制：远端 sshd 需 `X11Forwarding yes`（被拒时状态为 denied，连接本身不受影响）；X Server 在连接之后才启动的会话需重连一次；本机 X Server 未运行时按 `off` 处理、不发 x11-req。
 
 ## 2026-12-08 · v1.29.2

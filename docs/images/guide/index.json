@@ -1,0 +1,226 @@
+[
+  {
+    "name": "hero.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 76262,
+    "sha256": "9b0fb9359f3d124333df550acfcccb4444782c0913271fc83d61c56d69bcb6da"
+  },
+  {
+    "name": "setup-location.png",
+    "width": 828,
+    "height": 803,
+    "bytes": 296733,
+    "sha256": "e11c3241e2688fb07df8174061d1086196e69873a979384d31f1bf57597fd622"
+  },
+  {
+    "name": "setup-progress.png",
+    "width": 828,
+    "height": 803,
+    "bytes": 308405,
+    "sha256": "85c34d7f29fefc4f943e82247185167520b501908def7cd77bf4b7b08f83fd49"
+  },
+  {
+    "name": "setup-done.png",
+    "width": 828,
+    "height": 803,
+    "bytes": 308501,
+    "sha256": "50b6f68556d01deebc7583c637b361cf78dcc0c5ec9ebd1af2c73c9548dcedea"
+  },
+  {
+    "name": "pdf.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 83566,
+    "sha256": "910473d68a5f3d14845c2f80da8f133c8d56445e00a90b87443ea69004c94e4a"
+  },
+  {
+    "name": "pdf-correct.webp",
+    "width": 770,
+    "height": 1329,
+    "bytes": 34100,
+    "sha256": "d21f32d6fe1c380d44ab6761880f29aec21a2f6f35adde23e8f06b7a8d60c502"
+  },
+  {
+    "name": "pdf-navigation.gif",
+    "width": 1080,
+    "height": 705,
+    "bytes": 275421,
+    "sha256": "d760dcd918de8b96bc2eea3580b6313093852f720e0e742c23238dd52ce14b70"
+  },
+  {
+    "name": "writing.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 65972,
+    "sha256": "7546dd0f2d37e5f11beda19edae74ff6d325caa24165fdb0ed8c9848cc2903e7"
+  },
+  {
+    "name": "figures.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 40000,
+    "sha256": "b4f711a123beca642b3cd589c1b21d369f11bb744f06d9d41ffa2cf938f88180"
+  },
+  {
+    "name": "registers.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 54838,
+    "sha256": "9631c9c70bc52c8f9c26339a891cf63d2402f7e7ef145f7e4f00a8dbb9c5a23b"
+  },
+  {
+    "name": "map.webp",
+    "width": 1520,
+    "height": 1059,
+    "bytes": 44350,
+    "sha256": "1a6814be7c75649bd2d33f116a7b6395c99c22980337f095c5b78260baa249f0"
+  },
+  {
+    "name": "register-fields.webp",
+    "width": 900,
+    "height": 947,
+    "bytes": 33034,
+    "sha256": "83254173f94c78dc771828565a8675843f620c25670860cde0558415c908d6e3"
+  },
+  {
+    "name": "hdl.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 49142,
+    "sha256": "7cfacc3b23d2a89f072685a92253b85a8b15e1130b062927f31558318357a0bc"
+  },
+  {
+    "name": "hdl-design.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 56914,
+    "sha256": "a31aa53ae708692c2b6ea1d046b923c9719efdf706a2d42cd4ddb901bda21e64"
+  },
+  {
+    "name": "netlist.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 41652,
+    "sha256": "2bd50f26398a80a9eef043ae6a597a8a9406951ebcc7d857d8af988663cfa8ec"
+  },
+  {
+    "name": "hdl-wave.webp",
+    "width": 1440,
+    "height": 668,
+    "bytes": 33590,
+    "sha256": "8a8cde417d77c6e723bb396172ef10c800ee99f0bcc7607b806c371213d09b40"
+  },
+  {
+    "name": "graph.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 52988,
+    "sha256": "e1d0ea8802300d695d0161640cab0737f96361c487c5e5f53e9596b8dbc75d49"
+  },
+  {
+    "name": "graph-detail.webp",
+    "width": 1420,
+    "height": 1360,
+    "bytes": 41954,
+    "sha256": "0c4a7f2cabb57ab268cb84dca6d8802a75cd4cfcc2eb3a201e971a30753a1749"
+  },
+  {
+    "name": "graph-large.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 158774,
+    "sha256": "a6fb028ec536b0b94229594fbfa82b1905f9b9239d5452d51b305e336b340a18"
+  },
+  {
+    "name": "graph-route.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 41646,
+    "sha256": "92d2f463e6b016af8d775755c15638fb8bff96f7091507441ef7bea1783813f3"
+  },
+  {
+    "name": "search.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 47824,
+    "sha256": "42cf68c42d025b0a9c3d5ca3b8a8af850cd30f5c0efaa5d97cdc2551b5c99810"
+  },
+  {
+    "name": "quick-open.webp",
+    "width": 988,
+    "height": 865,
+    "bytes": 35254,
+    "sha256": "ab840f5324faa969077ad0528d6d74e620c38dfee2ec3d92355862c7c3a3b9d9"
+  },
+  {
+    "name": "calculator.webp",
+    "width": 1030,
+    "height": 1459,
+    "bytes": 46038,
+    "sha256": "3674e0a9a8b62a7ec9c3e7a59a02d0324a3d9f8cf53c7618b37a8cf6deb009b9"
+  },
+  {
+    "name": "drawing.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 92636,
+    "sha256": "731c70d83321abeec459edbc6b93a68c13016a3a5d5f9a69b7661d70a95db82e"
+  },
+  {
+    "name": "circuit.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 57598,
+    "sha256": "5d3acb7fb753d10a79ea40de1c463a6aebd1fd7081b3fda8d506488424b6b8db"
+  },
+  {
+    "name": "ziro.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 108298,
+    "sha256": "e06bf12a84a65b23a83368cd1036fb0e9004c85efb455e4cbb6ed1460543bcf1"
+  },
+  {
+    "name": "review.webp",
+    "width": 1440,
+    "height": 694,
+    "bytes": 26174,
+    "sha256": "d33653428d0df1f2424ee078f03d5d17ff6368e87ec138a27699ac231c4fdbb7"
+  },
+  {
+    "name": "assistant.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 59112,
+    "sha256": "8fa709ecff23563f74a877d608fac11904ea8982d74b3a8aab7d03ffe6912fc6"
+  },
+  {
+    "name": "assistant-review.webp",
+    "width": 1140,
+    "height": 1226,
+    "bytes": 70472,
+    "sha256": "34320fe42581919410748f5a3f6d3e6e4bcf06e7fef8789f011be02d72d5cc80"
+  },
+  {
+    "name": "terminals.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 91072,
+    "sha256": "ddf26f5582ac9982a1cf2c2efb759976377d2eb8ff4ea556121e6243a7307a36"
+  },
+  {
+    "name": "remote.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 43398,
+    "sha256": "64ea522f8e7f5ba3d6b590b8e089319f1d80011a096ab1e78286d3022a917de8"
+  },
+  {
+    "name": "remote-editor.webp",
+    "width": 1420,
+    "height": 398,
+    "bytes": 13548,
+    "sha256": "9f38a7b298a8e8aa759ccc08c4831687207ad9f899755142f819c2e6592cc34b"
+  }
+]

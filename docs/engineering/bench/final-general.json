@@ -1,0 +1,1719 @@
+{
+  "prefix": "final-general",
+  "unit": "ms",
+  "startup": {
+    "cold.dom": {
+      "count": 7,
+      "p50": 481,
+      "p95": 800,
+      "max": 800
+    },
+    "cold.init": {
+      "count": 7,
+      "p50": 330,
+      "p95": 625,
+      "max": 625
+    },
+    "cold.interactive": {
+      "count": 7,
+      "p50": 760,
+      "p95": 1100,
+      "max": 1100
+    },
+    "cold.load": {
+      "count": 7,
+      "p50": 666,
+      "p95": 1007,
+      "max": 1007
+    },
+    "cold.ready": {
+      "count": 7,
+      "p50": 703,
+      "p95": 1074,
+      "max": 1074
+    },
+    "warm.dom": {
+      "count": 7,
+      "p50": 446,
+      "p95": 485,
+      "max": 485
+    },
+    "warm.init": {
+      "count": 7,
+      "p50": 314,
+      "p95": 326,
+      "max": 326
+    },
+    "warm.interactive": {
+      "count": 7,
+      "p50": 701,
+      "p95": 772,
+      "max": 772
+    },
+    "warm.load": {
+      "count": 7,
+      "p50": 606,
+      "p95": 634,
+      "max": 634
+    },
+    "warm.ready": {
+      "count": 7,
+      "p50": 637,
+      "p95": 659,
+      "max": 659
+    },
+    "warm.restored": {
+      "count": 7,
+      "p50": 828,
+      "p95": 851,
+      "max": 851
+    }
+  },
+  "cases": {
+    "excerpt": {
+      "scenario": "excerpt",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 88,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "md.change": {
+          "count": 35,
+          "p50": 2,
+          "p95": 2.9,
+          "max": 4.9
+        },
+        "md.frameResponse": {
+          "count": 30,
+          "p50": 8.4,
+          "p95": 12.7,
+          "max": 18.8
+        },
+        "md.handle": {
+          "count": 35,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.4
+        },
+        "md.input": {
+          "count": 30,
+          "p50": 2.1,
+          "p95": 3.1,
+          "max": 5.3
+        },
+        "md.keys.frame": {
+          "count": 63,
+          "p50": 16.6,
+          "p95": 18.7,
+          "max": 21
+        },
+        "md.load": {
+          "count": 1,
+          "p50": 134.7,
+          "p95": 134.7,
+          "max": 134.7
+        },
+        "md.settle": {
+          "count": 5,
+          "p50": 115.8,
+          "p95": 134.3,
+          "max": 134.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 71,
+          "p95": 71,
+          "max": 71
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11797,
+          "heapBytes": 14189488
+        },
+        {
+          "name": "loaded",
+          "elements": 9535,
+          "nodes": 24213,
+          "heapBytes": 14307592
+        },
+        {
+          "name": "edited",
+          "elements": 9537,
+          "nodes": 25522,
+          "heapBytes": 28642876
+        },
+        {
+          "name": "end",
+          "elements": 9537,
+          "nodes": 25522,
+          "heapBytes": 28684556
+        }
+      ],
+      "retained": true,
+      "preview": {
+        "built": 2,
+        "fullChars": 38363,
+        "parsedChars": 2019,
+        "patched": 6
+      },
+      "editor": {
+        "lines": 2042,
+        "rendered": 35,
+        "virtual": true
+      }
+    },
+    "maps": {
+      "scenario": "maps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 142,
+        "p95": 142,
+        "max": 142
+      },
+      "samples": {
+        "graph.add": {
+          "count": 1,
+          "p50": 32.8,
+          "p95": 32.8,
+          "max": 32.8
+        },
+        "graph.redraw.frame": {
+          "count": 27,
+          "p50": 16.1,
+          "p95": 19.3,
+          "max": 19.6
+        },
+        "map.5000": {
+          "count": 10,
+          "p50": 7.3,
+          "p95": 16.1,
+          "max": 16.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.1,
+          "p95": 68.1,
+          "max": 68.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11792,
+          "heapBytes": 14184900
+        },
+        {
+          "name": "graph",
+          "elements": 3948,
+          "nodes": 11732,
+          "heapBytes": 28266880
+        },
+        {
+          "name": "end",
+          "elements": 3948,
+          "nodes": 11732,
+          "heapBytes": 28307392
+        }
+      ],
+      "graph": {
+        "drawMs": 0.30000000074505806,
+        "edges": 5,
+        "field": false,
+        "mode": "overview",
+        "nodes": 1206,
+        "objects": 0,
+        "visibleEdges": 4,
+        "visibleNodes": 11
+      },
+      "registers": 40000
+    },
+    "md": {
+      "scenario": "md",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 147,
+        "p95": 189,
+        "max": 189
+      },
+      "samples": {
+        "md.change": {
+          "count": 35,
+          "p50": 2.4,
+          "p95": 3.7,
+          "max": 6.5
+        },
+        "md.frameResponse": {
+          "count": 30,
+          "p50": 7.6,
+          "p95": 11.3,
+          "max": 16.5
+        },
+        "md.handle": {
+          "count": 35,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.4
+        },
+        "md.input": {
+          "count": 30,
+          "p50": 2.5,
+          "p95": 4,
+          "max": 7
+        },
+        "md.keys.frame": {
+          "count": 63,
+          "p50": 16.6,
+          "p95": 18.2,
+          "max": 20.2
+        },
+        "md.load": {
+          "count": 1,
+          "p50": 731.3,
+          "p95": 731.3,
+          "max": 731.3
+        },
+        "md.settle": {
+          "count": 5,
+          "p50": 132.8,
+          "p95": 134.2,
+          "max": 134.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.6,
+          "p95": 65.6,
+          "max": 65.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11792,
+          "heapBytes": 14222588
+        },
+        {
+          "name": "loaded",
+          "elements": 69738,
+          "nodes": 150555,
+          "heapBytes": 31317160
+        },
+        {
+          "name": "edited",
+          "elements": 69740,
+          "nodes": 141625,
+          "heapBytes": 25831452
+        },
+        {
+          "name": "end",
+          "elements": 69740,
+          "nodes": 141625,
+          "heapBytes": 25882056
+        }
+      ],
+      "retained": true,
+      "preview": {
+        "built": 2,
+        "fullChars": 510565,
+        "parsedChars": 2019,
+        "patched": 6
+      },
+      "editor": {
+        "lines": 27202,
+        "rendered": 35,
+        "virtual": true
+      }
+    },
+    "panels": {
+      "scenario": "panels",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.1,
+          "p95": 70.1,
+          "max": 70.1
+        },
+        "resize.frame": {
+          "count": 63,
+          "p50": 16.6,
+          "p95": 21.8,
+          "max": 38.2
+        },
+        "switch.frame": {
+          "count": 158,
+          "p50": 16,
+          "p95": 18,
+          "max": 21.4
+        },
+        "switch.paint": {
+          "count": 40,
+          "p50": 30,
+          "p95": 33.7,
+          "max": 34.8
+        },
+        "switch.sync": {
+          "count": 40,
+          "p50": 1.5,
+          "p95": 2.1,
+          "max": 2.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11792,
+          "heapBytes": 14167284
+        },
+        {
+          "name": "switched",
+          "elements": 3899,
+          "nodes": 11626,
+          "heapBytes": 10271832
+        },
+        {
+          "name": "end",
+          "elements": 3899,
+          "nodes": 11655,
+          "heapBytes": 10867032
+        }
+      ],
+      "panel": {
+        "writes": 0,
+        "duplicates": 0,
+        "panes": 17
+      }
+    },
+    "parity": {
+      "scenario": "pdfparity",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 139,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.5,
+          "p95": 69.5,
+          "max": 69.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3684,
+          "nodes": 11797,
+          "heapBytes": 14131000
+        },
+        {
+          "name": "end",
+          "elements": 3820,
+          "nodes": 11430,
+          "heapBytes": 13653208
+        }
+      ],
+      "assertions": 17,
+      "sharedReads": {
+        "10416688": 3
+      }
+    },
+    "pdf": {
+      "scenario": "pdf",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 52,
+        "p95": 151,
+        "max": 151
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.9,
+          "p95": 71.9,
+          "max": 71.9
+        },
+        "pdf.first": {
+          "count": 3,
+          "p50": 166.8,
+          "p95": 235.2,
+          "max": 235.2
+        },
+        "pdf.scroll.frame": {
+          "count": 83,
+          "p50": 16.6,
+          "p95": 24.1,
+          "max": 36.2
+        },
+        "pdf.switch": {
+          "count": 18,
+          "p50": 36.8,
+          "p95": 52.8,
+          "max": 52.8
+        },
+        "pdf.tabs.frame": {
+          "count": 94,
+          "p50": 16.6,
+          "p95": 32.9,
+          "max": 35.5
+        },
+        "pdf.zoom.frame": {
+          "count": 132,
+          "p50": 16.7,
+          "p95": 21.2,
+          "max": 38.1
+        },
+        "pdf.zoom.response": {
+          "count": 12,
+          "p50": 39.5,
+          "p95": 69.4,
+          "max": 69.4
+        },
+        "resize.frame": {
+          "count": 63,
+          "p50": 16.7,
+          "p95": 29.8,
+          "max": 44.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3684,
+          "nodes": 11797,
+          "heapBytes": 14181576
+        },
+        {
+          "name": "Routing.pdf",
+          "elements": 4948,
+          "nodes": 16854,
+          "heapBytes": 14042520
+        },
+        {
+          "name": "IO.pdf",
+          "elements": 7111,
+          "nodes": 24310,
+          "heapBytes": 12178912
+        },
+        {
+          "name": "Power.pdf",
+          "elements": 8715,
+          "nodes": 28325,
+          "heapBytes": 13753180
+        },
+        {
+          "name": "loaded",
+          "elements": 11766,
+          "nodes": 58681,
+          "heapBytes": 18081624
+        },
+        {
+          "name": "closed",
+          "elements": 3820,
+          "nodes": 59262,
+          "heapBytes": 15507476
+        },
+        {
+          "name": "end",
+          "elements": 3820,
+          "nodes": 59262,
+          "heapBytes": 15563468
+        }
+      ],
+      "sharedReads": {
+        "10416688": 6,
+        "sheet": 7
+      }
+    },
+    "retention": {
+      "scenario": "retention",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 77,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.2,
+          "p95": 71.2,
+          "max": 71.2
+        },
+        "soak.active.frame": {
+          "count": 516,
+          "p50": 16.7,
+          "p95": 33.3,
+          "max": 101.7
+        },
+        "soak.panel": {
+          "count": 9,
+          "p50": 21.4,
+          "p95": 33,
+          "max": 33
+        },
+        "soak.pdf": {
+          "count": 12,
+          "p50": 165.3,
+          "p95": 199.2,
+          "max": 199.2
+        },
+        "soak.root": {
+          "count": 2,
+          "p50": 57.7,
+          "p95": 67.6,
+          "max": 67.6
+        },
+        "soak.scroll.frame": {
+          "count": 159,
+          "p50": 16.5,
+          "p95": 19.5,
+          "max": 23.5
+        },
+        "soak.tab": {
+          "count": 24,
+          "p50": 49.8,
+          "p95": 76.1,
+          "max": 81.5
+        },
+        "soak.text": {
+          "count": 15,
+          "p50": 39.2,
+          "p95": 140.2,
+          "max": 140.2
+        },
+        "soak.usable": {
+          "count": 2,
+          "p50": 91.7,
+          "p95": 102,
+          "max": 102
+        },
+        "soak.zoom": {
+          "count": 6,
+          "p50": 44.2,
+          "p95": 59.2,
+          "max": 59.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3684,
+          "nodes": 11797,
+          "heapBytes": 14157504
+        },
+        {
+          "name": "active-1",
+          "elements": 10795,
+          "nodes": 61005,
+          "heapBytes": 23403424
+        },
+        {
+          "name": "active-3",
+          "elements": 10797,
+          "nodes": 50675,
+          "heapBytes": 29124076
+        },
+        {
+          "name": "before-close",
+          "elements": 10797,
+          "nodes": 50677,
+          "heapBytes": 29184140
+        },
+        {
+          "name": "closed",
+          "elements": 4227,
+          "nodes": 50742,
+          "heapBytes": 22833764
+        },
+        {
+          "name": "released",
+          "elements": 4227,
+          "nodes": 11814,
+          "heapBytes": 14731728
+        },
+        {
+          "name": "settled",
+          "elements": 4227,
+          "nodes": 11769,
+          "heapBytes": 14733112
+        },
+        {
+          "name": "end",
+          "elements": 4227,
+          "nodes": 11769,
+          "heapBytes": 14797960
+        }
+      ],
+      "retained": {
+        ".pdf-viewer": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        },
+        ".pdfv-canvas": {
+          "alive": 0,
+          "created": 24,
+          "detached": 0
+        },
+        ".pdfv-page": {
+          "alive": 0,
+          "created": 36,
+          "detached": 0
+        },
+        ".pdfv-scroll": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        },
+        ".tab": {
+          "alive": 0,
+          "created": 30,
+          "detached": 0
+        },
+        ".tree-row": {
+          "alive": 85,
+          "created": 255,
+          "detached": 0
+        },
+        ".viewer-pdf-layer": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        },
+        "large-H1": {
+          "alive": 0,
+          "created": 3,
+          "detached": 0
+        },
+        "large-H2": {
+          "alive": 0,
+          "created": 360,
+          "detached": 0
+        },
+        "large-P": {
+          "alive": 0,
+          "created": 1080,
+          "detached": 0
+        },
+        "large-PRE": {
+          "alive": 0,
+          "created": 360,
+          "detached": 0
+        },
+        "large-TABLE": {
+          "alive": 0,
+          "created": 360,
+          "detached": 0
+        },
+        "owner-code": {
+          "alive": 0,
+          "created": 6,
+          "detached": 0
+        },
+        "owner-md": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        },
+        "owner-pdf": {
+          "alive": 0,
+          "created": 36,
+          "detached": 0
+        },
+        "register-H1": {
+          "alive": 0,
+          "created": 3,
+          "detached": 0
+        },
+        "register-H2": {
+          "alive": 0,
+          "created": 15,
+          "detached": 0
+        },
+        "register-P": {
+          "alive": 0,
+          "created": 102,
+          "detached": 0
+        },
+        "register-PRE": {
+          "alive": 0,
+          "created": 9,
+          "detached": 0
+        },
+        "register-TABLE": {
+          "alive": 0,
+          "created": 69,
+          "detached": 0
+        },
+        "register-svg": {
+          "alive": 0,
+          "created": 84,
+          "detached": 0
+        },
+        "small-H1": {
+          "alive": 0,
+          "created": 6,
+          "detached": 0
+        },
+        "small-H2": {
+          "alive": 0,
+          "created": 9,
+          "detached": 0
+        },
+        "small-P": {
+          "alive": 0,
+          "created": 19,
+          "detached": 0
+        },
+        "small-PRE": {
+          "alive": 0,
+          "created": 3,
+          "detached": 0
+        },
+        "small-TABLE": {
+          "alive": 0,
+          "created": 3,
+          "detached": 0
+        },
+        "tab-code": {
+          "alive": 0,
+          "created": 6,
+          "detached": 0
+        },
+        "tab-md": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        },
+        "tab-pdf": {
+          "alive": 0,
+          "created": 36,
+          "detached": 0
+        },
+        "viewer": {
+          "alive": 0,
+          "created": 12,
+          "detached": 0
+        }
+      },
+      "sharedReads": {
+        "10416688": 18,
+        "sheet": 24
+      },
+      "soak": {
+        "elapsed": 9512,
+        "rounds": 3,
+        "remaining": {
+          "tabs": 0,
+          "viewers": 0,
+          "workers": 0
+        },
+        "retries": 0,
+        "all": {
+          "busy": {
+            "count": 3,
+            "p50": 3122,
+            "p95": 3262,
+            "max": 3262
+          },
+          "heap": {
+            "count": 3,
+            "p50": 23396352,
+            "p95": 29117860,
+            "max": 29117860
+          },
+          "idleHeap": {
+            "count": 3,
+            "p50": 23445128,
+            "p95": 29179136,
+            "max": 29179136
+          },
+          "nodes": {
+            "count": 3,
+            "p50": 60351,
+            "p95": 61005,
+            "max": 61005
+          },
+          "elements": {
+            "count": 3,
+            "p50": 10797,
+            "p95": 10798,
+            "max": 10798
+          },
+          "tabs": {
+            "count": 3,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 3,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 3,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        },
+        "first10": {
+          "busy": {
+            "count": 3,
+            "p50": 3122,
+            "p95": 3262,
+            "max": 3262
+          },
+          "heap": {
+            "count": 3,
+            "p50": 23396352,
+            "p95": 29117860,
+            "max": 29117860
+          },
+          "idleHeap": {
+            "count": 3,
+            "p50": 23445128,
+            "p95": 29179136,
+            "max": 29179136
+          },
+          "nodes": {
+            "count": 3,
+            "p50": 60351,
+            "p95": 61005,
+            "max": 61005
+          },
+          "elements": {
+            "count": 3,
+            "p50": 10797,
+            "p95": 10798,
+            "max": 10798
+          },
+          "tabs": {
+            "count": 3,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 3,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 3,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        },
+        "last10": {
+          "busy": {
+            "count": 3,
+            "p50": 3122,
+            "p95": 3262,
+            "max": 3262
+          },
+          "heap": {
+            "count": 3,
+            "p50": 23396352,
+            "p95": 29117860,
+            "max": 29117860
+          },
+          "idleHeap": {
+            "count": 3,
+            "p50": 23445128,
+            "p95": 29179136,
+            "max": 29179136
+          },
+          "nodes": {
+            "count": 3,
+            "p50": 60351,
+            "p95": 61005,
+            "max": 61005
+          },
+          "elements": {
+            "count": 3,
+            "p50": 10797,
+            "p95": 10798,
+            "max": 10798
+          },
+          "tabs": {
+            "count": 3,
+            "p50": 10,
+            "p95": 10,
+            "max": 10
+          },
+          "surfaces": {
+            "count": 3,
+            "p50": 4,
+            "p95": 4,
+            "max": 4
+          },
+          "workers": {
+            "count": 3,
+            "p50": 2,
+            "p95": 2,
+            "max": 2
+          }
+        }
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 5,
+          "p50": 624967680,
+          "p95": 721117184,
+          "max": 721117184
+        },
+        "workingSetBytes": {
+          "count": 5,
+          "p50": 1061322752,
+          "p95": 1288601600,
+          "max": 1288601600
+        },
+        "gpu3dMaxPct": {
+          "count": 5,
+          "p50": 4,
+          "p95": 5,
+          "max": 5
+        },
+        "elapsedMs": 11767,
+        "cpuSeconds": 17.609375,
+        "processors": 8,
+        "avgCpuPct": 18.71,
+        "cpuPct": {
+          "count": 5,
+          "p50": 19.06,
+          "p95": 30.81,
+          "max": 30.81
+        },
+        "sampleCount": 5,
+        "first5min": {
+          "privateBytes": {
+            "count": 5,
+            "p50": 624967680,
+            "p95": 721117184,
+            "max": 721117184
+          },
+          "workingSetBytes": {
+            "count": 5,
+            "p50": 1061322752,
+            "p95": 1288601600,
+            "max": 1288601600
+          },
+          "gpu3dMaxPct": {
+            "count": 5,
+            "p50": 4,
+            "p95": 5,
+            "max": 5
+          }
+        },
+        "last5min": {
+          "privateBytes": {
+            "count": 5,
+            "p50": 624967680,
+            "p95": 721117184,
+            "max": 721117184
+          },
+          "workingSetBytes": {
+            "count": 5,
+            "p50": 1061322752,
+            "p95": 1288601600,
+            "max": 1288601600
+          },
+          "gpu3dMaxPct": {
+            "count": 5,
+            "p50": 4,
+            "p95": 5,
+            "max": 5
+          }
+        }
+      }
+    },
+    "search": {
+      "scenario": "search",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 160,
+        "max": 160
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.4,
+          "p95": 67.4,
+          "max": 67.4
+        },
+        "search": {
+          "count": 5,
+          "p50": 12.7,
+          "p95": 2536.4,
+          "max": 2536.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11802,
+          "heapBytes": 14152752
+        },
+        {
+          "name": "end",
+          "elements": 3820,
+          "nodes": 12474,
+          "heapBytes": 15523888
+        }
+      ],
+      "lookups": [
+        {
+          "hits": 1,
+          "files": 1210,
+          "truncated": false
+        },
+        {
+          "hits": 0,
+          "files": 1210,
+          "truncated": false
+        },
+        {
+          "hits": 1,
+          "files": 1210,
+          "truncated": false
+        },
+        {
+          "hits": 26369,
+          "files": 1210,
+          "truncated": false
+        },
+        {
+          "hits": 0,
+          "files": 1210,
+          "truncated": false
+        }
+      ],
+      "sharedReads": {
+        "10416688": 3,
+        "sheet": 8
+      },
+      "matches": [
+        [
+          1,
+          1210,
+          false
+        ],
+        [
+          0,
+          1210,
+          false
+        ],
+        [
+          1,
+          1210,
+          false
+        ],
+        [
+          26369,
+          1210,
+          false
+        ],
+        [
+          0,
+          1210,
+          false
+        ]
+      ]
+    },
+    "seed": {
+      "scenario": "seed",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 146,
+        "max": 146
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.8,
+          "p95": 71.8,
+          "max": 71.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11797,
+          "heapBytes": 14171364
+        },
+        {
+          "name": "end",
+          "elements": 3820,
+          "nodes": 12412,
+          "heapBytes": 13139904
+        }
+      ]
+    },
+    "typing": {
+      "scenario": "mdburst",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 151,
+        "p95": 183,
+        "max": 183
+      },
+      "samples": {
+        "md.change": {
+          "count": 30,
+          "p50": 2.3,
+          "p95": 3.7,
+          "max": 5.8
+        },
+        "md.frameResponse": {
+          "count": 30,
+          "p50": 7.4,
+          "p95": 12.8,
+          "max": 15.4
+        },
+        "md.handle": {
+          "count": 30,
+          "p50": 0.2,
+          "p95": 0.2,
+          "max": 0.5
+        },
+        "md.input": {
+          "count": 30,
+          "p50": 2.4,
+          "p95": 3.9,
+          "max": 6.3
+        },
+        "md.keys.frame": {
+          "count": 63,
+          "p50": 16.2,
+          "p95": 17.5,
+          "max": 20.9
+        },
+        "md.load": {
+          "count": 1,
+          "p50": 716.4,
+          "p95": 716.4,
+          "max": 716.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 59.8,
+          "p95": 59.8,
+          "max": 59.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3681,
+          "nodes": 11787,
+          "heapBytes": 14121564
+        },
+        {
+          "name": "loaded",
+          "elements": 69734,
+          "nodes": 150543,
+          "heapBytes": 25404192
+        },
+        {
+          "name": "edited",
+          "elements": 69736,
+          "nodes": 151314,
+          "heapBytes": 41464876
+        },
+        {
+          "name": "end",
+          "elements": 69736,
+          "nodes": 151314,
+          "heapBytes": 41505652
+        }
+      ],
+      "retained": true,
+      "preview": {
+        "built": 2,
+        "fullChars": 510565,
+        "parsedChars": 329,
+        "patched": 1
+      },
+      "editor": {
+        "lines": 27202,
+        "rendered": 35,
+        "virtual": true
+      }
+    },
+    "wide-r1": {
+      "scenario": "pdfwide",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 148,
+        "p95": 148,
+        "max": 148
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.5,
+          "p95": 62.5,
+          "max": 62.5
+        },
+        "wide.bridge": {
+          "count": 39,
+          "p50": 3.4,
+          "p95": 23.3,
+          "max": 69.9
+        },
+        "wide.close": {
+          "count": 1,
+          "p50": 32.3,
+          "p95": 32.3,
+          "max": 32.3
+        },
+        "wide.close.bridge": {
+          "count": 4,
+          "p50": 3,
+          "p95": 12.5,
+          "max": 12.5
+        },
+        "wide.first": {
+          "count": 1,
+          "p50": 524.9,
+          "p95": 524.9,
+          "max": 524.9
+        },
+        "wide.frame": {
+          "count": 115,
+          "p50": 16.7,
+          "p95": 27.6,
+          "max": 47.9
+        },
+        "wide.jump": {
+          "count": 8,
+          "p50": 49,
+          "p95": 75.6,
+          "max": 75.6
+        },
+        "wide.jump.bridge": {
+          "count": 38,
+          "p50": 3.9,
+          "p95": 51.7,
+          "max": 54.1
+        },
+        "wide.last64.frame": {
+          "count": 64,
+          "p50": 16.6,
+          "p95": 23.7,
+          "max": 47.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3688,
+          "nodes": 11810,
+          "heapBytes": 14169412
+        },
+        {
+          "name": "wide-first",
+          "elements": 4959,
+          "nodes": 17437,
+          "heapBytes": 14982244
+        },
+        {
+          "name": "wide-jumps",
+          "elements": 7366,
+          "nodes": 18595,
+          "heapBytes": 13477536
+        },
+        {
+          "name": "wide-gc",
+          "elements": 3827,
+          "nodes": 11379,
+          "heapBytes": 9768704
+        },
+        {
+          "name": "end",
+          "elements": 3827,
+          "nodes": 11384,
+          "heapBytes": 9824492
+        }
+      ],
+      "assertions": 10,
+      "sharedReads": {
+        "10416688": 3,
+        "sheet": 30
+      }
+    },
+    "wide-r2": {
+      "scenario": "pdfwide",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 151,
+        "p95": 151,
+        "max": 151
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.2,
+          "p95": 62.2,
+          "max": 62.2
+        },
+        "wide.bridge": {
+          "count": 39,
+          "p50": 3.2,
+          "p95": 8.7,
+          "max": 9
+        },
+        "wide.close": {
+          "count": 1,
+          "p50": 34,
+          "p95": 34,
+          "max": 34
+        },
+        "wide.close.bridge": {
+          "count": 4,
+          "p50": 2.8,
+          "p95": 9,
+          "max": 9
+        },
+        "wide.first": {
+          "count": 1,
+          "p50": 514.3,
+          "p95": 514.3,
+          "max": 514.3
+        },
+        "wide.frame": {
+          "count": 113,
+          "p50": 16.6,
+          "p95": 30.9,
+          "max": 35.2
+        },
+        "wide.jump": {
+          "count": 8,
+          "p50": 46.8,
+          "p95": 66.1,
+          "max": 66.1
+        },
+        "wide.jump.bridge": {
+          "count": 36,
+          "p50": 8.1,
+          "p95": 39,
+          "max": 53.4
+        },
+        "wide.last64.frame": {
+          "count": 64,
+          "p50": 16.7,
+          "p95": 21.5,
+          "max": 34.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3691,
+          "nodes": 11805,
+          "heapBytes": 14112616
+        },
+        {
+          "name": "wide-first",
+          "elements": 4959,
+          "nodes": 16205,
+          "heapBytes": 11367024
+        },
+        {
+          "name": "wide-jumps",
+          "elements": 7366,
+          "nodes": 28224,
+          "heapBytes": 16525588
+        },
+        {
+          "name": "wide-gc",
+          "elements": 3827,
+          "nodes": 11379,
+          "heapBytes": 9780192
+        },
+        {
+          "name": "end",
+          "elements": 3827,
+          "nodes": 11384,
+          "heapBytes": 9835788
+        }
+      ],
+      "assertions": 10,
+      "sharedReads": {
+        "10416688": 3,
+        "sheet": 30
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 769556480,
+          "p95": 769556480,
+          "max": 769556480
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 1224536064,
+          "p95": 1224536064,
+          "max": 1224536064
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 3,
+          "p95": 3,
+          "max": 3
+        },
+        "elapsedMs": 2426,
+        "cpuSeconds": 5.328125,
+        "processors": 8,
+        "avgCpuPct": 27.45,
+        "cpuPct": {
+          "count": 1,
+          "p50": 27.45,
+          "p95": 27.45,
+          "max": 27.45
+        },
+        "sampleCount": 1
+      }
+    },
+    "wide-r3": {
+      "scenario": "pdfwide",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 141,
+        "p95": 141,
+        "max": 141
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.5,
+          "p95": 64.5,
+          "max": 64.5
+        },
+        "wide.bridge": {
+          "count": 39,
+          "p50": 3.3,
+          "p95": 10.6,
+          "max": 24.2
+        },
+        "wide.close": {
+          "count": 1,
+          "p50": 30.9,
+          "p95": 30.9,
+          "max": 30.9
+        },
+        "wide.close.bridge": {
+          "count": 3,
+          "p50": 5.7,
+          "p95": 6.7,
+          "max": 6.7
+        },
+        "wide.first": {
+          "count": 1,
+          "p50": 527.3,
+          "p95": 527.3,
+          "max": 527.3
+        },
+        "wide.frame": {
+          "count": 114,
+          "p50": 16.6,
+          "p95": 29.7,
+          "max": 36.6
+        },
+        "wide.jump": {
+          "count": 8,
+          "p50": 54.6,
+          "p95": 71.1,
+          "max": 71.1
+        },
+        "wide.jump.bridge": {
+          "count": 37,
+          "p50": 5,
+          "p95": 53.4,
+          "max": 60.9
+        },
+        "wide.last64.frame": {
+          "count": 64,
+          "p50": 16.7,
+          "p95": 24,
+          "max": 36.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3688,
+          "nodes": 11815,
+          "heapBytes": 14155412
+        },
+        {
+          "name": "wide-first",
+          "elements": 4959,
+          "nodes": 16195,
+          "heapBytes": 11387664
+        },
+        {
+          "name": "wide-jumps",
+          "elements": 7366,
+          "nodes": 49890,
+          "heapBytes": 19750252
+        },
+        {
+          "name": "wide-gc",
+          "elements": 3827,
+          "nodes": 11379,
+          "heapBytes": 9763344
+        },
+        {
+          "name": "end",
+          "elements": 3827,
+          "nodes": 11386,
+          "heapBytes": 9819084
+        }
+      ],
+      "assertions": 10,
+      "sharedReads": {
+        "10416688": 3,
+        "sheet": 30
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 704155648,
+          "p95": 704155648,
+          "max": 704155648
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 1128116224,
+          "p95": 1128116224,
+          "max": 1128116224
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 2,
+          "p95": 2,
+          "max": 2
+        },
+        "elapsedMs": 2418,
+        "cpuSeconds": 5.71875,
+        "processors": 8,
+        "avgCpuPct": 29.56,
+        "cpuPct": {
+          "count": 1,
+          "p50": 29.56,
+          "p95": 29.56,
+          "max": 29.56
+        },
+        "sampleCount": 1
+      }
+    }
+  },
+  "series": {
+    "wide": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 62.5,
+        "p95": 64.5,
+        "max": 64.5
+      },
+      "wide.bridge": {
+        "count": 117,
+        "p50": 3.3,
+        "p95": 9.9,
+        "max": 69.9
+      },
+      "wide.close": {
+        "count": 3,
+        "p50": 32.3,
+        "p95": 34,
+        "max": 34
+      },
+      "wide.close.bridge": {
+        "count": 11,
+        "p50": 5.7,
+        "p95": 12.5,
+        "max": 12.5
+      },
+      "wide.first": {
+        "count": 3,
+        "p50": 524.9,
+        "p95": 527.3,
+        "max": 527.3
+      },
+      "wide.frame": {
+        "count": 342,
+        "p50": 16.6,
+        "p95": 27.6,
+        "max": 47.9
+      },
+      "wide.jump": {
+        "count": 24,
+        "p50": 50.4,
+        "p95": 71.1,
+        "max": 75.6
+      },
+      "wide.jump.bridge": {
+        "count": 111,
+        "p50": 6.3,
+        "p95": 42.9,
+        "max": 60.9
+      },
+      "wide.last64.frame": {
+        "count": 192,
+        "p50": 16.7,
+        "p95": 24,
+        "max": 47.9
+      }
+    }
+  }
+}
