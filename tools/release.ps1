@@ -118,6 +118,9 @@ try {
     }
   }
   if (-not $SkipPublish) {
+    $branch = (& git branch --show-current | Out-String).Trim()
+    if ($branch -ne 'main') { throw '发布目标是 main，请先合并待发布提交。' }
+    if (& git tag --list "v$Version") { throw "标签 v$Version 已存在，未改动旧版。" }
     if (-not $env:GITEE_TOKEN) {
       if (-not $TokenFile -or -not (Test-Path $TokenFile)) { throw "缺少 Gitee 令牌：设置 `$env:GITEE_TOKEN 或提供 -TokenFile" }
       $hasTok = [bool]((Get-Content $TokenFile -Encoding UTF8 | Where-Object { $_ -match '^\s*[0-9a-fA-F]{32}\s*$' }) | Select-Object -First 1)
@@ -242,6 +245,8 @@ try {
   $manifest = [ordered]@{
     version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary; highlights = @($Highlights);
     tests = $testsNote; build = $buildNote; realVerify = $RealVerify;
+    keepHistory = [bool]$NoPruneOld;
+    knownIssues = @($notes.knownIssues | Where-Object { $_ });
     assets = [ordered]@{
       installer = [ordered]@{ fileName = (Split-Path $setupPath -Leaf); sizeBytes = [long]$setupSize; sha256 = $setupHash };
       portable = [ordered]@{ fileName = (Split-Path $zipPath -Leaf); sizeBytes = [long]$portableSize; sha256 = $portableHash };
@@ -259,6 +264,11 @@ try {
   & node (Join-Path $Root 'site\check-data.js')
   Check-Last 'site/check-data.js'
 
+  if ($SkipPublish) {
+    Step '6-9/9 已生成待发布资料，跳过提交、标签与远端发布'
+    return
+  }
+
   Step '6/9 提交 feat + 打 tag'
   $addPaths = @('src-tauri/src', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src-tauri/inno', 'src-tauri/icons', 'tools', 'ui', 'docs/reports', 'site', 'README.md', 'CHANGELOG.md', '.gitignore', '开发文档.md', 'docs/skills/techwriter-release-publish.md', 'docs/skills/techwriter-release-publish/references/troubleshooting.md')
   if (& git ls-files -- src-tauri/nsis/installer.nsi) { $addPaths += 'src-tauri/nsis/installer.nsi' }
@@ -273,19 +283,13 @@ try {
   Check-Last "git tag $tag"
   $docPath = Join-Path $Root "docs\reports\$Date-$Version-发布说明.md"
 
-  if ($SkipPublish) {
-    Step '7-9/9 跳过发布（-SkipPublish）'
-    Write-Host "已构建并提交 $tag；发布说明：$docPath"
-    exit 0
-  }
-
   Step '7/9 推送 commit 与 tag，创建 GitHub / Gitee Release'
   & git push origin main; Check-Last 'git push origin main'
   & git push origin $tag; Check-Last "git push origin $tag"
   & git push gitee main; Check-Last 'git push gitee main'
   & git push gitee $tag; Check-Last "git push gitee $tag"
 
-  & gh release create $tag $setupPath $zipPath $sumsPath --repo $RepoGh --title "DigWriter $tag" --notes-file $docPath
+  & gh release create $tag --verify-tag $setupPath $zipPath $sumsPath --repo $RepoGh --title "DigWriter $tag" --notes-file $docPath
   Check-Last 'gh release create'
   $ghViewRaw = (& gh release view $tag --repo $RepoGh --json tagName,url,publishedAt,assets | Out-String)
   Check-Last 'gh release view'

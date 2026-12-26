@@ -19,7 +19,9 @@ import path from 'path';
 const API = 'https://gitee.com/api/v5/repos';
 
 function fail(msg) {
-  console.error(msg);
+  // Never include an authentication parameter reflected in a service error.
+  console.error(String(msg).replace(/(access_token[\\\s"'=:]+)[a-z0-9_-]+/gi, '$1***')
+    .replace(/\b[0-9a-f]{32}\b/gi, '[redacted]'));
   process.exit(1);
 }
 
@@ -65,7 +67,7 @@ async function api(method, url, token, { json, form, rawBody, headers } = {}) {
   const u = url + sep + 'access_token=' + encodeURIComponent(token);
   let res;
   try {
-    res = await fetch(u, { method, headers: h, body });
+    res = await fetch(u, { method, headers: h, body, redirect: 'error', signal: AbortSignal.timeout(240_000) });
   } catch (e) {
     fail(`${method} ${redact(url)} network error: ${e && e.message ? e.message : e}`);
   }

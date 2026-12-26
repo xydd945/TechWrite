@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// Build and publish a synthetic manifest in a private copy. Never invoke git
+// or a hosting provider from this test.
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const qa=path.join(root,'.tmp-build/qa');
+fs.mkdirSync(qa,{recursive:true});
+const work=fs.mkdtempSync(path.join(qa,'release-meta-'));
+function copy(file){
+  fs.mkdirSync(path.dirname(path.join(work,file)),{recursive:true});
+  fs.copyFileSync(path.join(root,file),path.join(work,file));
+}
+const read=name=>fs.readFileSync(path.join(work,name),'utf8');
+const write=(name,data)=>fs.writeFileSync(path.join(work,name),JSON.stringify(data));
+const run=(...args)=>execFileSync(process.execPath,args,{cwd:work,stdio:'pipe',encoding:'utf8',windowsHide:true});
+try{
+  for(const file of ['README.md','CHANGELOG.md','ui/assets/digwriter.svg','tools/release-docs.mjs',
+    ...['app.js','index.html','style.css','check-data.js','releases.json','digwriter.svg'].map(name=>'site/'+name)])copy(file);
+  const prior=JSON.parse(read('site/releases.json')).releases;
+  for (const item of prior)for(const ref of item.references)copy(ref.path);
+  const version='99.42.1',date='2099-01-01',assets={};
+  for(const [kind,name] of Object.entries({installer:'DigWriter_'+version+'_x64-setup.exe',
+    portable:'DigWriter_'+version+'_x64-portable.zip',checksums:'SHA256SUMS-v'+version+'.txt',binary:'dig-writer.exe'})){
+    const data=Buffer.from('test fixture '+kind);
+    assets[kind]={fileName:name,sha256:require('node:crypto').createHash('sha256').update(data).digest('hex'),sizeBytes:data.length};
+  }
+  const manifest={version,date,assets,oldVersion:prior[0].version,keepHistory:true,
+    title:'test build',summary:'Isolated metadata fixture for comparing the published state and local draft.',highlights:['This local check never uploads a file or contacts a service.'],verification:[{label:'test',value:'fixture'}],
+    knownIssues:['local test']};
+  const listing=()=>JSON.parse(read('site/releases.json')).releases;
+  const check=()=>run('site/check-data.js');
+  const doc='docs/reports/'+date+'-'+version+'-发布说明.md';
+  write('meta.json',manifest);
+  run('tools/release-docs.mjs','apply','meta.json');
+  run('tools/release-docs.mjs','apply','meta.json');
+  check();
+  assert.deepEqual(listing().slice(1),prior);
+  const built=listing()[0];
+  assert.equal(built.statusLabel,'已构建');
+  assert.equal(built.published,null);
+  assert.ok(built.assets.every(a=>!a.url&&!a.giteeUrl));
+  const files=Object.values(assets).slice(0,3);
+  const data={
+    github:{url:'https://github.com/xydd945/TechWrite/releases/tag/v'+version,publishedAt:date,
+      assets:files.map(f=>({name:f.fileName,size:f.sizeBytes,digest:'sha256:'+f.sha256}))},
+    gitee:{id:99,createdAt:date,attachments:files.map((f,i)=>({name:f.fileName,size:f.sizeBytes,id:i+1}))}
+  };
+  const publish=p=>{write('response.json',p);run('tools/release-docs.mjs','publish','meta.json','response.json');};
+  for(const change of [x=>x.github.assets.pop(),x=>x.github.assets[1].digest='invalid',
+    x=>x.gitee.attachments[0].size++,x=>x.gitee.attachments[0].id=null]){
+    const invalid=structuredClone(data);
+    change(invalid);
+    assert.throws(()=>publish(invalid));
+    assert.deepEqual(listing()[0],built);
+    assert.doesNotMatch(read(doc),/两端均已发布/);
+  }
+  publish(data);check();
+  assert.deepEqual(listing().slice(1),prior);
+  assert.equal(listing()[0].statusLabel,'已发布');
+  assert.ok(listing()[0].assets.every(a=>a.url&&a.giteeUrl));
+  assert.ok(read(doc).includes('保留之前的发行版'));
+  assert.equal(read(doc),read('dist/RELEASE_NOTES_v'+version+'.md'));
+  console.log('Release metadata verified for local build, rejected responses, publication and retained downloads.');
+} finally {
+  if(fs.realpathSync(path.dirname(work))===fs.realpathSync(qa) && path.basename(work).startsWith('release-meta-'))
+    fs.rmSync(work,{recursive:true,force:true});
+}
