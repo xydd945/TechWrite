@@ -7,10 +7,13 @@ param (
   [switch]$Resources,
   [switch]$Retainers,
   [switch]$LiveUi,
-  [switch]$Baseline
+  [switch]$Baseline,
+  [switch]$KeepProfile
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+. (Join-Path $PSScriptRoot 'storage.ps1')
+Assert-WorkbenchSpace $root 22GB
 $work = Join-Path $root '.tmp-workbench'
 $exe = Join-Path $work 'bin\dig-writer-bench.exe'
 if ($Baseline) {
@@ -20,11 +23,26 @@ if ($Baseline) {
 }
 $seed = Join-Path $work 'fixtures'
 $dir = Join-Path $work "results\$Label"
-$data = Join-Path $work "profiles\$Profile"
+$data = Get-WorkbenchProfileDirectory $root $Profile
 $workspace = Join-Path $data 'AtlasProject'
 if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
 if (Test-Path "$dir\report.json") { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
+$chatLab = $null
+$p = $null
+$previous = @{}
+foreach ($key in @(
+  'APPDATA','DIGWRITER_AI_TOOLS_SRC','DIGWRITER_BILI_DIR','DSH_HOME',
+  'DW_BENCH_CONFIG','DW_BENCH_DATA','DW_BENCH_OUT','DW_BENCH_RETAINERS',
+  'DW_BENCH_SCRIPT','DW_BENCH_UI','HOME','LOCALAPPDATA',
+  'TEMP','TMP','USER','USERNAME',
+  'USERPROFILE','WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'
+)) {
+  $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
+}
+$discard = !$KeepProfile
+try {
+$data = New-WorkbenchProfile $root $Profile
 New-Item -ItemType Directory -Force -Path $dir, "$data\Local", "$data\Roaming", "$data\Home", "$data\Temp", "$data\DSH" | Out-Null
 if (!(Test-Path -LiteralPath $workspace)) {
   node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
@@ -83,7 +101,6 @@ $env:TMP = $env:TEMP
 $env:DIGWRITER_BILI_DIR = Join-Path $root 'src-tauri\resources\billion-context'
 $env:DIGWRITER_AI_TOOLS_SRC = Join-Path $root 'src-tauri\resources\ai-tools'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-backgrounding-occluded-windows --disable-background-timer-throttling --disable-renderer-backgrounding'
-$chatLab = $null
 $modelPort = 0
 if ($Case -in 'aimodel','aigallery','hdlassistant','aitools','aiquality','ainative','aisoak') {
   $portFile = Join-Path $dir ('port-' + [guid]::NewGuid().ToString('N') + '.txt')
@@ -97,13 +114,14 @@ if ($Case -in 'aimodel','aigallery','hdlassistant','aitools','aiquality','ainati
   }
   if (!$modelPort) { throw 'Unable to start local model fixture' }
 }
-try {
+Assert-WorkbenchSpace $root
 $env:DW_BENCH_CONFIG = @{retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $samples = @()
 while (!$p.WaitForExit(2000)) {
+  Assert-WorkbenchSpace $root
   if ($clock.Elapsed.TotalSeconds -gt $TimeoutSec) {
     $p.Kill()
     throw "Benchmark exceeded $TimeoutSec s. Inspect $dir"
@@ -141,5 +159,10 @@ if ($report.errors.Count) { throw "Uncaught exception in test. $($report.errors[
 Write-Output "$Label OK, $($clock.ElapsedMilliseconds) ms. See $dir\report.json"
 
 } finally {
-  if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill() }
+  foreach ($key in $previous.Keys) {
+    [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
+  }
+  if ($p -and !$p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
+  if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill(); $null = $chatLab.WaitForExit(5000) }
+  if ($discard) { Remove-WorkbenchProfile $root $Profile }
 }

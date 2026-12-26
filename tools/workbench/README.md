@@ -2,6 +2,14 @@
 
 本目录只生成测试副本，在本机的 Tauri + WebView2 Release 应用中运行。测试入口、截图命令与内部控制接口不会链接到正式程序。不启动调试服务器。仅在本地生成的 AtlasProject 工作区操作，测试用户目录、写入和输出均位于仓库下被忽略的 `.tmp-workbench`。需要本仓库的 Windows 编译环境、WebView2、Node 及已下载的 Cargo 依赖。
 
+## 磁盘和隔离数据
+
+测试程序构建前要求所在卷至少剩余 28 GiB。场景启动前检查 22 GiB，运行中每两秒检查一次，低于 20 GiB 终止测试进程并进入清理。此预留只适用于本机测试工具。
+
+`run.ps1` 默认在结束、失败或超时后删除由脚本创建且带 `.bench-owner` 标记的独立配置、WebView2 缓存和样本副本。不会清理上级目录、已有的无标记配置或正式工作区。保留 `results/<Label>` 下的报告和截图。要复用工作区，请对前面的各轮传 `-KeepProfile`，最后一轮用同名 `-Profile` 且省略 `-KeepProfile`。机器意外重启时，已中断的配置可在确认测试进程已退出后手动调用 `Remove-WorkbenchProfile` 回收。
+
+执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/test-storage.ps1` 可校验空间预留、路径边界、标记归属与目录回收。
+
 ## 构建和对照
 
 在项目根目录使用 PowerShell。可在另一份检出中固定旧版，保留原测试程序。修改 Rust 或进行正式对比时都要重新编译。每次使用新的结果标签，未复用的配置也使用新目录。
@@ -19,18 +27,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 
 同一时间只运行一个实例。以下函数使用新的子进程隔离环境变量。默认每个场景使用新的配置。仅恢复场景复用上一次的工程。
 
 ```powershell
-function Invoke-WorkbenchCheck([string]$Tag, [string]$Mode, [string]$UserDir, [switch]$Base) {
+function Invoke-WorkbenchCheck([string]$Tag, [string]$Mode, [string]$UserDir, [switch]$Base, [switch]$Keep) {
     if (!$UserDir) { $UserDir = $Tag }
     $opts = @()
     if ($Base) { $opts += '-Baseline' }
+    if ($Keep) { $opts += '-KeepProfile' }
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $Mode -Profile $UserDir -Label $Tag @opts
     if ($LASTEXITCODE) { Write-Warning "Inspect .tmp-workbench/results/$Tag" }
 }
 foreach ($tag in 'before','after') {
     $base = $tag -eq 'before'
     0..6 | ForEach-Object { Invoke-WorkbenchCheck "$tag-cold$_" startup -Base:$base }
-    Invoke-WorkbenchCheck "$tag-seed" seed "$tag-restore" -Base:$base
-    0..6 | ForEach-Object { Invoke-WorkbenchCheck "$tag-warm$_" restore "$tag-restore" -Base:$base }
+    Invoke-WorkbenchCheck "$tag-seed" seed "$tag-restore" -Base:$base -Keep
+    0..6 | ForEach-Object { Invoke-WorkbenchCheck "$tag-warm$_" restore "$tag-restore" -Base:$base -Keep:($_ -lt 6) }
     foreach ($mode in 'panels','pdf','md','excerpt','maps','search') {
         Invoke-WorkbenchCheck "$tag-$mode" $mode -Base:$base
     }
@@ -213,9 +222,9 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 `sessionfill` 和 `sessionopen` 共用一个新测试目录，前者打开四份文档、定位到第 107 页、修改光标和面板布局并保存。后者用新进程读回相同目录，核对源文件选择范围、分栏模式和停靠面板。第二对在 1,200 个文件的项目上做同样的进程重启，检查恢复读取次数、活动位置、虚拟按钮和键盘快速打开。以下命令需已完成测试程序构建，重跑时换一组新名称。
 
 ```powershell
-.\tools\workbench\run.ps1 -Case sessionfill  -Label projects-fill   -Profile projects-four
+.\tools\workbench\run.ps1 -Case sessionfill  -Label projects-fill   -Profile projects-four -KeepProfile
 .\tools\workbench\run.ps1 -Case sessionopen  -Label projects-launch -Profile projects-four
-.\tools\workbench\run.ps1 -Case sessionhorde -Label projects-horde  -Profile projects-many
+.\tools\workbench\run.ps1 -Case sessionhorde -Label projects-horde  -Profile projects-many -KeepProfile
 .\tools\workbench\run.ps1 -Case sessionmany  -Label projects-many   -Profile projects-many
 ```
 

@@ -7,6 +7,10 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 const onlyUi = process.argv[2] === '--ui';
+const volume = fs.statfsSync(root);
+const required = onlyUi ? 20 : 28;
+if (volume.bavail * volume.bsize < required * 1024 ** 3)
+  throw Error('Benchmark preparation requires '+required+' GiB of free space on the build volume.');
 const source = !onlyUi && process.argv[2] ? path.resolve(process.argv[2]) : root;
 const work = path.join(root, '.tmp-workbench');
 // A previous UI may have removed whole subtrees. Keep the reference build
