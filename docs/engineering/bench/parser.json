@@ -1,0 +1,4470 @@
+{
+  "prefix": "budget",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "final-codeload-r1": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 129,
+        "p95": 129,
+        "max": 129
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5.1,
+          "p95": 8.1,
+          "max": 8.1
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 1.9,
+          "p95": 5.2,
+          "max": 5.2
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9,
+          "p95": 15.2,
+          "max": 15.2
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.7,
+          "p95": 33.8,
+          "max": 33.8
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7,
+          "p95": 13.3,
+          "max": 13.3
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 20.5,
+          "p95": 20.5,
+          "max": 20.5
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 114.9,
+          "p95": 114.9,
+          "max": 114.9
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 32.7,
+          "p95": 33.9,
+          "max": 33.9
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 34.6,
+          "p95": 38.8,
+          "max": 38.8
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16.2,
+          "p95": 17.4,
+          "max": 23.5
+        },
+        "code.type.frame": {
+          "count": 103,
+          "p50": 16.7,
+          "p95": 23.3,
+          "max": 24.4
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.9,
+          "p95": 31.6,
+          "max": 31.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.6,
+          "p95": 64.6,
+          "max": 64.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14330560
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13150,
+          "heapBytes": 22165004
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 12326,
+          "heapBytes": 50128908
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 18762,
+          "heapBytes": 60892004
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17315712
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17361416
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "final-codeload-r2": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 54,
+        "p95": 141,
+        "max": 141
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5.2,
+          "p95": 8.3,
+          "max": 8.3
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.3,
+          "max": 2.3
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9.7,
+          "p95": 12.7,
+          "max": 12.7
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.1,
+          "p95": 33.4,
+          "max": 33.4
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7.4,
+          "p95": 10.4,
+          "max": 10.4
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 18.8,
+          "p95": 18.8,
+          "max": 18.8
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 111.8,
+          "p95": 111.8,
+          "max": 111.8
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 32.6,
+          "p95": 41.3,
+          "max": 41.3
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 33.3,
+          "p95": 38.3,
+          "max": 38.3
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 15.9,
+          "p95": 17.6,
+          "max": 19.9
+        },
+        "code.type.frame": {
+          "count": 105,
+          "p50": 16.7,
+          "p95": 20.8,
+          "max": 24.3
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 29.9,
+          "p95": 31.4,
+          "max": 31.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.7,
+          "p95": 71.7,
+          "max": 71.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11693,
+          "heapBytes": 12778676
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13164,
+          "heapBytes": 22132228
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 12317,
+          "heapBytes": 59481392
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 18753,
+          "heapBytes": 37780732
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17320912
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17367076
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "final-codeload-r3": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5,
+          "p95": 8.9,
+          "max": 8.9
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.4,
+          "max": 2.4
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9.1,
+          "p95": 14.8,
+          "max": 14.8
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.9,
+          "p95": 34.5,
+          "max": 34.5
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 6.9,
+          "p95": 11.3,
+          "max": 11.3
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 21,
+          "p95": 21,
+          "max": 21
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 119.1,
+          "p95": 119.1,
+          "max": 119.1
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 32.9,
+          "p95": 39.3,
+          "max": 39.3
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 31.6,
+          "p95": 34.1,
+          "max": 34.1
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 15.8,
+          "p95": 16.7,
+          "max": 20.9
+        },
+        "code.type.frame": {
+          "count": 105,
+          "p50": 16.7,
+          "p95": 19.2,
+          "max": 24.8
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.7,
+          "p95": 32.4,
+          "max": 32.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.1,
+          "p95": 69.1,
+          "max": 69.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11708,
+          "heapBytes": 12778232
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13159,
+          "heapBytes": 22894624
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 12305,
+          "heapBytes": 48109164
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 18743,
+          "heapBytes": 58869808
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17320620
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17366588
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "final-commands": {
+      "scenario": "codecommands",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.4,
+          "p95": 67.4,
+          "max": 67.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14306928
+        },
+        {
+          "name": "code-commands",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13308584
+        },
+        {
+          "name": "end",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13357092
+        }
+      ],
+      "assertions": 35,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "final-distance-r1": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 428,
+          "p95": 428,
+          "max": 428
+        },
+        "language.frame": {
+          "count": 57,
+          "p50": 16.6,
+          "p95": 17.3,
+          "max": 33
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 52.3,
+          "p95": 52.3,
+          "max": 52.3
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 370.8,
+          "p95": 370.8,
+          "max": 370.8
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 5.7,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.9,
+          "p95": 70.9,
+          "max": 70.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14326892
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12562,
+          "heapBytes": 54748992
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "final-distance-r2": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 126,
+        "p95": 126,
+        "max": 126
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 418.9,
+          "p95": 418.9,
+          "max": 418.9
+        },
+        "language.frame": {
+          "count": 56,
+          "p50": 16.6,
+          "p95": 19.1,
+          "max": 30.6
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 48.3,
+          "p95": 48.3,
+          "max": 48.3
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 373.3,
+          "p95": 373.3,
+          "max": 373.3
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 6.5,
+          "p95": 6.5,
+          "max": 6.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.9,
+          "p95": 64.9,
+          "max": 64.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14369444
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12569,
+          "heapBytes": 54281500
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "final-distance-r3": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 54,
+        "p95": 143,
+        "max": 143
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 435.6,
+          "p95": 435.6,
+          "max": 435.6
+        },
+        "language.frame": {
+          "count": 58,
+          "p50": 16.6,
+          "p95": 17.4,
+          "max": 39.3
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 55.4,
+          "p95": 55.4,
+          "max": 55.4
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 386.4,
+          "p95": 386.4,
+          "max": 386.4
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 6.8,
+          "p95": 6.8,
+          "max": 6.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.7,
+          "p95": 71.7,
+          "max": 71.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11714,
+          "heapBytes": 12778360
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12568,
+          "heapBytes": 49310000
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "final-findcheck-r1": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 133,
+        "max": 133
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 16,
+          "p95": 19.4,
+          "max": 19.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 2.2,
+          "max": 2.2
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 48,
+          "p95": 51,
+          "max": 51
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 63.7,
+          "p95": 63.7,
+          "max": 63.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.1,
+          "p95": 68.1,
+          "max": 68.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14255272
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14707984
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14761348
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "final-findcheck-r2": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 128,
+        "max": 128
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 15.6,
+          "p95": 20.3,
+          "max": 20.3
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 2.1,
+          "max": 2.1
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 45.7,
+          "p95": 57.8,
+          "max": 57.8
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 59.6,
+          "p95": 59.6,
+          "max": 59.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.5,
+          "p95": 67.5,
+          "max": 67.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14280064
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14700220
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14753432
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "final-findcheck-r3": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 16,
+          "p95": 17.7,
+          "max": 17.7
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.7,
+          "max": 1.7
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 48.3,
+          "p95": 50.4,
+          "max": 50.4
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 62.3,
+          "p95": 62.3,
+          "max": 62.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.4,
+          "p95": 65.4,
+          "max": 65.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14329932
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14699516
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14752784
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "final-findprofile-r1": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 129,
+        "max": 129
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 16,
+          "p50": 4.5,
+          "p95": 8.8,
+          "max": 8.8
+        },
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 15.9,
+          "p95": 17.7,
+          "max": 17.7
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.6,
+          "p95": 2,
+          "max": 2
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47,
+          "p95": 50.9,
+          "max": 50.9
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 46.4,
+          "p95": 46.4,
+          "max": 46.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.2,
+          "p95": 68.2,
+          "max": 68.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14430096
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14609656
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14662032
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 16,
+        "others": 0
+      }
+    },
+    "final-findprofile-r2": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 127,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 20,
+          "p50": 4.8,
+          "p95": 8.8,
+          "max": 8.9
+        },
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 15.8,
+          "p95": 17.5,
+          "max": 17.5
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.3,
+          "p95": 1.7,
+          "max": 1.7
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.1,
+          "p95": 51,
+          "max": 51
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 63.2,
+          "p95": 63.2,
+          "max": 63.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.4,
+          "p95": 64.4,
+          "max": 64.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11711,
+          "heapBytes": 12800416
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14608868
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14662272
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 20,
+        "others": 0
+      }
+    },
+    "final-findprofile-r3": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 125,
+        "p95": 125,
+        "max": 125
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 19,
+          "p50": 4.7,
+          "p95": 8.8,
+          "max": 8.8
+        },
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 15.9,
+          "p95": 24.8,
+          "max": 24.8
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.3,
+          "p95": 1.9,
+          "max": 1.9
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 46.6,
+          "p95": 48.1,
+          "max": 48.1
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 61.4,
+          "p95": 61.4,
+          "max": 61.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.5,
+          "p95": 70.5,
+          "max": 70.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11711,
+          "heapBytes": 11159032
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11085,
+          "heapBytes": 14655320
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11085,
+          "heapBytes": 14707716
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 19,
+        "others": 0
+      }
+    },
+    "final-giant": {
+      "scenario": "codegiant",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 66,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5.4,
+          "p95": 11.2,
+          "max": 11.2
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.7,
+          "max": 2.7
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9.3,
+          "p95": 20.3,
+          "max": 20.3
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.8,
+          "p95": 34.2,
+          "max": 34.2
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7.4,
+          "p95": 13.9,
+          "max": 13.9
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 21.1,
+          "p95": 21.1,
+          "max": 21.1
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 235.9,
+          "p95": 235.9,
+          "max": 235.9
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33,
+          "p95": 47.5,
+          "max": 47.5
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 40.3,
+          "p95": 96.5,
+          "max": 96.5
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16,
+          "p95": 17.8,
+          "max": 23.5
+        },
+        "code.type.frame": {
+          "count": 105,
+          "p50": 16.7,
+          "p95": 23.4,
+          "max": 28.8
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.7,
+          "p95": 32.1,
+          "max": 32.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.4,
+          "p95": 66.4,
+          "max": 66.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 14146620
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 12222,
+          "heapBytes": 49391900
+        },
+        {
+          "name": "code-typed",
+          "elements": 4072,
+          "nodes": 31748,
+          "heapBytes": 148263304
+        },
+        {
+          "name": "code-return",
+          "elements": 4086,
+          "nodes": 37256,
+          "heapBytes": 159690248
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36372488
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36418584
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 120005,
+        "units": 7937919
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "final-md": {
+      "scenario": "editor",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 53,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.9,
+          "p95": 68.9,
+          "max": 68.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14070964
+        },
+        {
+          "name": "end",
+          "elements": 3957,
+          "nodes": 27056,
+          "heapBytes": 18921696
+        }
+      ],
+      "assertions": 10
+    },
+    "pilot-codeload-r1": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 54,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5,
+          "p95": 8.5,
+          "max": 8.5
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.6,
+          "max": 2.6
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9,
+          "p95": 13.4,
+          "max": 13.4
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.1,
+          "p95": 33.9,
+          "max": 33.9
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7.1,
+          "p95": 11.1,
+          "max": 11.1
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 20.4,
+          "p95": 20.4,
+          "max": 20.4
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 117.6,
+          "p95": 117.6,
+          "max": 117.6
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.5,
+          "p95": 39.3,
+          "max": 39.3
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 34.7,
+          "p95": 35.6,
+          "max": 35.6
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16.6,
+          "p95": 23.6,
+          "max": 24.8
+        },
+        "code.type.frame": {
+          "count": 104,
+          "p50": 16.7,
+          "p95": 16.8,
+          "max": 24.7
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.2,
+          "p95": 32.1,
+          "max": 32.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 73.8,
+          "p95": 73.8,
+          "max": 73.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11711,
+          "heapBytes": 14419916
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13160,
+          "heapBytes": 22089020
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 29938,
+          "heapBytes": 36971508
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 36379,
+          "heapBytes": 47884116
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17300572
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17346648
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "pilot-codeload-r2": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 53,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 4.7,
+          "p95": 11.4,
+          "max": 11.4
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 1.9,
+          "p95": 3.1,
+          "max": 3.1
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 8.5,
+          "p95": 18.2,
+          "max": 18.2
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.8,
+          "p95": 34.2,
+          "max": 34.2
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 6.6,
+          "p95": 14.5,
+          "max": 14.5
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 20.6,
+          "p95": 20.6,
+          "max": 20.6
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 119.4,
+          "p95": 119.4,
+          "max": 119.4
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 32.9,
+          "p95": 48.8,
+          "max": 48.8
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 32.7,
+          "p95": 39.6,
+          "max": 39.6
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16.2,
+          "p95": 20.8,
+          "max": 22.9
+        },
+        "code.type.frame": {
+          "count": 104,
+          "p50": 16.7,
+          "p95": 22.3,
+          "max": 24.9
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.7,
+          "p95": 32.3,
+          "max": 32.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.7,
+          "p95": 69.7,
+          "max": 69.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 14334416
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13150,
+          "heapBytes": 22023644
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 30904,
+          "heapBytes": 36834068
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 37345,
+          "heapBytes": 47507376
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17299940
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17346000
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "pilot-codeload-r3": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 53,
+        "p95": 128,
+        "max": 128
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5.3,
+          "p95": 8.7,
+          "max": 8.7
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.8,
+          "max": 2.8
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9.5,
+          "p95": 13.5,
+          "max": 13.5
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.4,
+          "p95": 34.1,
+          "max": 34.1
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7.2,
+          "p95": 11.5,
+          "max": 11.5
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 19.4,
+          "p95": 19.4,
+          "max": 19.4
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 105.2,
+          "p95": 105.2,
+          "max": 105.2
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.7,
+          "p95": 40.1,
+          "max": 40.1
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 31.5,
+          "p95": 33.2,
+          "max": 33.2
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16.6,
+          "p95": 23.3,
+          "max": 23.7
+        },
+        "code.type.frame": {
+          "count": 104,
+          "p50": 16.7,
+          "p95": 19.1,
+          "max": 24.4
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.5,
+          "p95": 32.1,
+          "max": 32.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.6,
+          "p95": 69.6,
+          "max": 69.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 14268152
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13144,
+          "heapBytes": 21814960
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 29621,
+          "heapBytes": 36848792
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 36064,
+          "heapBytes": 48376848
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17292924
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17338952
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "pilot-commands": {
+      "scenario": "codecommands",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 127,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.4,
+          "p95": 64.4,
+          "max": 64.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14240868
+        },
+        {
+          "name": "code-commands",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13320712
+        },
+        {
+          "name": "end",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13369292
+        }
+      ],
+      "assertions": 35,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "pilot-findcheck-r1": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 122,
+        "p95": 122,
+        "max": 122
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 15.8,
+          "p95": 21.2,
+          "max": 21.2
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.3,
+          "p95": 1.9,
+          "max": 1.9
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 44.6,
+          "p95": 52.8,
+          "max": 52.8
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 52.1,
+          "p95": 52.1,
+          "max": 52.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.5,
+          "p95": 62.5,
+          "max": 62.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11721,
+          "heapBytes": 14316476
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11089,
+          "heapBytes": 14705964
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11089,
+          "heapBytes": 14758220
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "pilot-findcheck-r2": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 50,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 15.6,
+          "p95": 19.4,
+          "max": 19.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.7,
+          "p95": 2,
+          "max": 2
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 46.3,
+          "p95": 50.7,
+          "max": 50.7
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 48.3,
+          "p95": 48.3,
+          "max": 48.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.9,
+          "p95": 64.9,
+          "max": 64.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14376624
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14683672
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14736848
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "pilot-findcheck-r3": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 135,
+        "max": 135
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 16.1,
+          "p95": 18.4,
+          "max": 18.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 2.3,
+          "max": 2.3
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 46.9,
+          "p95": 50.9,
+          "max": 50.9
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 64.5,
+          "p95": 64.5,
+          "max": 64.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.1,
+          "p95": 66.1,
+          "max": 66.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11726,
+          "heapBytes": 14407556
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14707772
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14760576
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "pilot-findprofile-r1": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 13,
+          "p50": 6.1,
+          "p95": 9.2,
+          "max": 9.2
+        },
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 16,
+          "p95": 17.3,
+          "max": 17.3
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.7,
+          "max": 1.7
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.3,
+          "p95": 51.2,
+          "max": 51.2
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 44.9,
+          "p95": 44.9,
+          "max": 44.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 66.3,
+          "p95": 66.3,
+          "max": 66.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14565844
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14606040
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14658280
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 13,
+        "others": 0
+      }
+    },
+    "pilot-findprofile-r2": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 53,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 13,
+          "p50": 6.6,
+          "p95": 7.5,
+          "max": 7.5
+        },
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 16.1,
+          "p95": 24.7,
+          "max": 24.7
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.7,
+          "max": 1.7
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 46.8,
+          "p95": 50,
+          "max": 50
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 62.3,
+          "p95": 62.3,
+          "max": 62.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 70.6,
+          "p95": 70.6,
+          "max": 70.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14484696
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11085,
+          "heapBytes": 14647248
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11085,
+          "heapBytes": 14699388
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 13,
+        "others": 0
+      }
+    },
+    "pilot-findprofile-r3": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 52,
+        "p95": 150,
+        "max": 150
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 13,
+          "p50": 6.2,
+          "p95": 7.2,
+          "max": 7.2
+        },
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 15.9,
+          "p95": 18.9,
+          "max": 18.9
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.9,
+          "max": 1.9
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 45.4,
+          "p95": 51.2,
+          "max": 51.2
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 61.1,
+          "p95": 61.1,
+          "max": 61.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 71.2,
+          "p95": 71.2,
+          "max": 71.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3649,
+          "nodes": 11711,
+          "heapBytes": 14433992
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14604064
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14657356
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 13,
+        "others": 0
+      }
+    },
+    "pilot-giant": {
+      "scenario": "codegiant",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 63,
+        "p95": 124,
+        "max": 124
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 4.8,
+          "p95": 9.2,
+          "max": 9.2
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 1.9,
+          "p95": 3.1,
+          "max": 3.1
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 8.6,
+          "p95": 14.8,
+          "max": 14.8
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 33.3,
+          "p95": 36.1,
+          "max": 36.1
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 6.9,
+          "p95": 12.3,
+          "max": 12.3
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 19.5,
+          "p95": 19.5,
+          "max": 19.5
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 246.3,
+          "p95": 246.3,
+          "max": 246.3
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.4,
+          "p95": 36.1,
+          "max": 36.1
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 31.1,
+          "p95": 34.9,
+          "max": 34.9
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16.6,
+          "p95": 21.5,
+          "max": 23
+        },
+        "code.type.frame": {
+          "count": 104,
+          "p50": 16.7,
+          "p95": 18.6,
+          "max": 24.1
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 31.2,
+          "p95": 33.4,
+          "max": 33.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.3,
+          "p95": 67.3,
+          "max": 67.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14080448
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 12221,
+          "heapBytes": 49188768
+        },
+        {
+          "name": "code-typed",
+          "elements": 4072,
+          "nodes": 12680,
+          "heapBytes": 145894256
+        },
+        {
+          "name": "code-return",
+          "elements": 3996,
+          "nodes": 19758,
+          "heapBytes": 157984876
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36348956
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36398504
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 120005,
+        "units": 7937919
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "pilot-md": {
+      "scenario": "editor",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 52,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.2,
+          "p95": 67.2,
+          "max": 67.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11721,
+          "heapBytes": 14111364
+        },
+        {
+          "name": "end",
+          "elements": 3957,
+          "nodes": 27266,
+          "heapBytes": 18401764
+        }
+      ],
+      "assertions": 10
+    },
+    "plain-codeload-r1": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 53,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 3.2,
+          "p95": 9.2,
+          "max": 9.2
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 3.4,
+          "max": 3.4
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 7.1,
+          "p95": 14.4,
+          "max": 14.4
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 33.2,
+          "p95": 35.6,
+          "max": 35.6
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 5.3,
+          "p95": 12.3,
+          "max": 12.3
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 19.8,
+          "p95": 19.8,
+          "max": 19.8
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 117.2,
+          "p95": 117.2,
+          "max": 117.2
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.2,
+          "p95": 35.6,
+          "max": 35.6
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 31.1,
+          "p95": 40.6,
+          "max": 40.6
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16,
+          "p95": 19.9,
+          "max": 24.9
+        },
+        "code.type.frame": {
+          "count": 103,
+          "p50": 16.7,
+          "p95": 21.1,
+          "max": 24.1
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 31,
+          "p95": 33.5,
+          "max": 33.5
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.3,
+          "p95": 68.3,
+          "max": 68.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14287880
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13155,
+          "heapBytes": 21954236
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 32074,
+          "heapBytes": 33683840
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 38514,
+          "heapBytes": 42356184
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17200908
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17246760
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "plain-codeload-r2": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 132,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 3.3,
+          "p95": 6.4,
+          "max": 6.4
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.8,
+          "max": 2.8
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 7.2,
+          "p95": 11.3,
+          "max": 11.3
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.6,
+          "p95": 33.7,
+          "max": 33.7
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 5.1,
+          "p95": 9.2,
+          "max": 9.2
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 20.3,
+          "p95": 20.3,
+          "max": 20.3
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 105.3,
+          "p95": 105.3,
+          "max": 105.3
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.1,
+          "p95": 37.4,
+          "max": 37.4
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 33.1,
+          "p95": 42.9,
+          "max": 42.9
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16,
+          "p95": 16.8,
+          "max": 29.5
+        },
+        "code.type.frame": {
+          "count": 105,
+          "p50": 16.7,
+          "p95": 18.5,
+          "max": 24.8
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 30.5,
+          "p95": 31.7,
+          "max": 31.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.4,
+          "p95": 64.4,
+          "max": 64.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14293364
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13145,
+          "heapBytes": 22027304
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 32557,
+          "heapBytes": 33916008
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 38996,
+          "heapBytes": 42690652
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17205252
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17251348
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "plain-codeload-r3": {
+      "scenario": "codeload",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 131,
+        "p95": 131,
+        "max": 131
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 3.2,
+          "p95": 6.8,
+          "max": 6.8
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 2,
+          "p95": 2.8,
+          "max": 2.8
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 7.5,
+          "p95": 12.3,
+          "max": 12.3
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 33.6,
+          "p95": 35.5,
+          "max": 35.5
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 5.3,
+          "p95": 9.6,
+          "max": 9.6
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 21.8,
+          "p95": 21.8,
+          "max": 21.8
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 99.3,
+          "p95": 99.3,
+          "max": 99.3
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33.6,
+          "p95": 38.2,
+          "max": 38.2
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 32.3,
+          "p95": 34.7,
+          "max": 34.7
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 15.9,
+          "p95": 16.8,
+          "max": 23.8
+        },
+        "code.type.frame": {
+          "count": 105,
+          "p50": 16.7,
+          "p95": 17.3,
+          "max": 24.2
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 31.6,
+          "p95": 33.6,
+          "max": 33.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.3,
+          "p95": 62.3,
+          "max": 62.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 11099172
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 13155,
+          "heapBytes": 22013940
+        },
+        {
+          "name": "code-typed",
+          "elements": 4121,
+          "nodes": 32456,
+          "heapBytes": 33745720
+        },
+        {
+          "name": "code-return",
+          "elements": 3982,
+          "nodes": 38895,
+          "heapBytes": 42413500
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17203208
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 17249268
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 24005,
+        "units": 1561918
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "plain-commands": {
+      "scenario": "codecommands",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 134,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.6,
+          "p95": 67.6,
+          "max": 67.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 14211992
+        },
+        {
+          "name": "code-commands",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13296672
+        },
+        {
+          "name": "end",
+          "elements": 3773,
+          "nodes": 11211,
+          "heapBytes": 13345172
+        }
+      ],
+      "assertions": 35,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "plain-distance-r1": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 100,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 571.6,
+          "p95": 571.6,
+          "max": 571.6
+        },
+        "language.frame": {
+          "count": 57,
+          "p50": 16.7,
+          "p95": 83.3,
+          "max": 98.8
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 155.2,
+          "p95": 155.2,
+          "max": 155.2
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 429.8,
+          "p95": 429.8,
+          "max": 429.8
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 6,
+          "p95": 6,
+          "max": 6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69,
+          "p95": 69,
+          "max": 69
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11711,
+          "heapBytes": 14290272
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12560,
+          "heapBytes": 55241300
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "plain-distance-r2": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 100,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 562,
+          "p95": 562,
+          "max": 562
+        },
+        "language.frame": {
+          "count": 56,
+          "p50": 16.6,
+          "p95": 83.4,
+          "max": 101.4
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 145.7,
+          "p95": 145.7,
+          "max": 145.7
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 441.2,
+          "p95": 441.2,
+          "max": 441.2
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 6.6,
+          "p95": 6.6,
+          "max": 6.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.6,
+          "p95": 65.6,
+          "max": 65.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 14307044
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12500,
+          "heapBytes": 54992308
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "plain-distance-r3": {
+      "scenario": "syntaxdistance",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 100,
+        "p95": 126,
+        "max": 126
+      },
+      "samples": {
+        "language.colored": {
+          "count": 1,
+          "p50": 515.8,
+          "p95": 515.8,
+          "max": 515.8
+        },
+        "language.frame": {
+          "count": 56,
+          "p50": 16.6,
+          "p95": 81,
+          "max": 83.4
+        },
+        "language.recolor": {
+          "count": 1,
+          "p50": 144.6,
+          "p95": 144.6,
+          "max": 144.6
+        },
+        "language.undo": {
+          "count": 1,
+          "p50": 438,
+          "p95": 438,
+          "max": 438
+        },
+        "language.visible": {
+          "count": 1,
+          "p50": 6.1,
+          "p95": 6.1,
+          "max": 6.1
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.4,
+          "p95": 63.4,
+          "max": 63.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11721,
+          "heapBytes": 11128724
+        },
+        {
+          "name": "end",
+          "elements": 3678,
+          "nodes": 12565,
+          "heapBytes": 37825916
+        }
+      ],
+      "syntax": {
+        "original": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ],
+        "restored": [
+          "const",
+          "number",
+          "0x55",
+          ";",
+          "// channel 23999"
+        ]
+      }
+    },
+    "plain-findcheck-r1": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 100,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 16.1,
+          "p95": 23.4,
+          "max": 23.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47,
+          "p95": 120.2,
+          "max": 120.2
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 46.9,
+          "p95": 46.9,
+          "max": 46.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.6,
+          "p95": 65.6,
+          "max": 65.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11716,
+          "heapBytes": 11103288
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14694960
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14748492
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "plain-findcheck-r2": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 100,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 15.8,
+          "p95": 21.7,
+          "max": 21.7
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.6,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.1,
+          "p95": 144.3,
+          "max": 144.3
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 45.3,
+          "p95": 45.3,
+          "max": 45.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.3,
+          "p95": 63.3,
+          "max": 63.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14351748
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14701540
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14755028
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "plain-findcheck-r3": {
+      "scenario": "findcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 7,
+        "p50": 100,
+        "p95": 137,
+        "max": 137
+      },
+      "samples": {
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 16.1,
+          "p95": 22.4,
+          "max": 22.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 2.1,
+          "max": 2.1
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.8,
+          "p95": 130.2,
+          "max": 130.2
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 160,
+          "p95": 160,
+          "max": 160
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.5,
+          "p95": 68.5,
+          "max": 68.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11726,
+          "heapBytes": 14316936
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14704944
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11088,
+          "heapBytes": 14758508
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "caret": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "highlight": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      }
+    },
+    "plain-findprofile-r1": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 100,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 5,
+          "p50": 26.8,
+          "p95": 100.8,
+          "max": 100.8
+        },
+        "localSearch.frame": {
+          "count": 17,
+          "p50": 16.1,
+          "p95": 24.9,
+          "max": 24.9
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.4,
+          "p95": 127,
+          "max": 127
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 45.3,
+          "p95": 45.3,
+          "max": 45.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.4,
+          "p95": 67.4,
+          "max": 67.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11716,
+          "heapBytes": 14497800
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14591752
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14645296
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 5,
+        "others": 0,
+        "over": [
+          [
+            279,
+            27,
+            "editor"
+          ],
+          [
+            607,
+            101,
+            "editor"
+          ],
+          [
+            837,
+            101,
+            "editor"
+          ]
+        ]
+      }
+    },
+    "plain-findprofile-r2": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 101,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 4,
+          "p50": 0.1,
+          "p95": 101.1,
+          "max": 101.1
+        },
+        "localSearch.frame": {
+          "count": 16,
+          "p50": 15.8,
+          "p95": 24.6,
+          "max": 24.6
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.3,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 40.9,
+          "p95": 119.7,
+          "max": 119.7
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 46,
+          "p95": 46,
+          "max": 46
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.8,
+          "p95": 68.8,
+          "max": 68.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11721,
+          "heapBytes": 14415092
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14582072
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14635500
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 4,
+        "others": 0,
+        "over": [
+          [
+            278,
+            28,
+            "editor"
+          ],
+          [
+            572,
+            101,
+            "editor"
+          ]
+        ]
+      }
+    },
+    "plain-findprofile-r3": {
+      "scenario": "findprofile",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 100,
+        "p95": 132,
+        "max": 132
+      },
+      "samples": {
+        "idle.editor": {
+          "count": 4,
+          "p50": 0.1,
+          "p95": 100.4,
+          "max": 100.4
+        },
+        "localSearch.frame": {
+          "count": 18,
+          "p50": 15.9,
+          "p95": 30.4,
+          "max": 30.4
+        },
+        "localSearch.input": {
+          "count": 6,
+          "p50": 1.4,
+          "p95": 2,
+          "max": 2
+        },
+        "localSearch.painted": {
+          "count": 6,
+          "p50": 47.1,
+          "p95": 119.6,
+          "max": 119.6
+        },
+        "localSearch.replace": {
+          "count": 1,
+          "p50": 46.4,
+          "p95": 46.4,
+          "max": 46.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.9,
+          "p95": 69.9,
+          "max": 69.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3657,
+          "nodes": 11721,
+          "heapBytes": 11053888
+        },
+        {
+          "name": "search-end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14584752
+        },
+        {
+          "name": "end",
+          "elements": 3695,
+          "nodes": 11068,
+          "heapBytes": 14638192
+        }
+      ],
+      "sourceFind": {
+        "canceled": true,
+        "context": true,
+        "count": 48000,
+        "current": true,
+        "focus": true,
+        "last": true,
+        "replaced": true,
+        "reported": "已替换 48000 处",
+        "results": 48000,
+        "selected": "adc_data",
+        "single": true,
+        "undo": true
+      },
+      "idleBreakdown": {
+        "editor": 4,
+        "others": 0,
+        "over": [
+          [
+            281,
+            28,
+            "editor"
+          ],
+          [
+            635,
+            100,
+            "editor"
+          ]
+        ]
+      }
+    },
+    "plain-giant": {
+      "scenario": "codegiant",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 60,
+        "p95": 124,
+        "max": 124
+      },
+      "samples": {
+        "code.apply": {
+          "count": 12,
+          "p50": 5,
+          "p95": 9.1,
+          "max": 9.1
+        },
+        "code.arrival": {
+          "count": 12,
+          "p50": 1.9,
+          "p95": 2.6,
+          "max": 2.6
+        },
+        "code.command": {
+          "count": 12,
+          "p50": 9.1,
+          "p95": 13.9,
+          "max": 13.9
+        },
+        "code.inputPaint": {
+          "count": 12,
+          "p50": 32.9,
+          "p95": 35.5,
+          "max": 35.5
+        },
+        "code.native": {
+          "count": 12,
+          "p50": 7.2,
+          "p95": 11.2,
+          "max": 11.2
+        },
+        "code.occurrence": {
+          "count": 1,
+          "p50": 20.7,
+          "p95": 20.7,
+          "max": 20.7
+        },
+        "code.open": {
+          "count": 1,
+          "p50": 237.2,
+          "p95": 237.2,
+          "max": 237.2
+        },
+        "code.painted": {
+          "count": 12,
+          "p50": 33,
+          "p95": 35.5,
+          "max": 35.5
+        },
+        "code.return": {
+          "count": 4,
+          "p50": 34.8,
+          "p95": 37.9,
+          "max": 37.9
+        },
+        "code.scroll.frame": {
+          "count": 61,
+          "p50": 16,
+          "p95": 18.2,
+          "max": 23.8
+        },
+        "code.type.frame": {
+          "count": 106,
+          "p50": 16.7,
+          "p95": 18.6,
+          "max": 24.3
+        },
+        "code.visible": {
+          "count": 12,
+          "p50": 31.1,
+          "p95": 33.4,
+          "max": 33.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.8,
+          "p95": 63.8,
+          "max": 63.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3652,
+          "nodes": 11711,
+          "heapBytes": 14065924
+        },
+        {
+          "name": "code-open",
+          "elements": 3996,
+          "nodes": 12221,
+          "heapBytes": 49202896
+        },
+        {
+          "name": "code-typed",
+          "elements": 4072,
+          "nodes": 12225,
+          "heapBytes": 121324720
+        },
+        {
+          "name": "code-return",
+          "elements": 4143,
+          "nodes": 20973,
+          "heapBytes": 142222072
+        },
+        {
+          "name": "code-end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36319592
+        },
+        {
+          "name": "end",
+          "elements": 3727,
+          "nodes": 11123,
+          "heapBytes": 36369204
+        }
+      ],
+      "assertions": 9,
+      "code": {
+        "dom": 300,
+        "lines": 36,
+        "marks": 44,
+        "rows": 120005,
+        "units": 7937919
+      },
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "plain-md": {
+      "scenario": "editor",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 52,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.9,
+          "p95": 68.9,
+          "max": 68.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3654,
+          "nodes": 11711,
+          "heapBytes": 14092940
+        },
+        {
+          "name": "end",
+          "elements": 3961,
+          "nodes": 27062,
+          "heapBytes": 19429692
+        }
+      ],
+      "assertions": 10
+    }
+  },
+  "series": {
+    "final-codeload": {
+      "code.apply": {
+        "count": 36,
+        "p50": 5.2,
+        "p95": 8.3,
+        "max": 8.9
+      },
+      "code.arrival": {
+        "count": 36,
+        "p50": 2,
+        "p95": 2.4,
+        "max": 5.2
+      },
+      "code.command": {
+        "count": 36,
+        "p50": 9.3,
+        "p95": 14.8,
+        "max": 15.2
+      },
+      "code.inputPaint": {
+        "count": 36,
+        "p50": 32.7,
+        "p95": 33.8,
+        "max": 34.5
+      },
+      "code.native": {
+        "count": 36,
+        "p50": 7.2,
+        "p95": 11.3,
+        "max": 13.3
+      },
+      "code.occurrence": {
+        "count": 3,
+        "p50": 20.5,
+        "p95": 21,
+        "max": 21
+      },
+      "code.open": {
+        "count": 3,
+        "p50": 114.9,
+        "p95": 119.1,
+        "max": 119.1
+      },
+      "code.painted": {
+        "count": 36,
+        "p50": 32.8,
+        "p95": 41,
+        "max": 41.3
+      },
+      "code.return": {
+        "count": 12,
+        "p50": 33.9,
+        "p95": 38.8,
+        "max": 38.8
+      },
+      "code.scroll.frame": {
+        "count": 183,
+        "p50": 15.9,
+        "p95": 17.5,
+        "max": 23.5
+      },
+      "code.type.frame": {
+        "count": 313,
+        "p50": 16.7,
+        "p95": 21.8,
+        "max": 24.8
+      },
+      "code.visible": {
+        "count": 36,
+        "p50": 30.7,
+        "p95": 31.6,
+        "max": 32.4
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 69.1,
+        "p95": 71.7,
+        "max": 71.7
+      }
+    },
+    "final-distance": {
+      "language.colored": {
+        "count": 3,
+        "p50": 428,
+        "p95": 435.6,
+        "max": 435.6
+      },
+      "language.frame": {
+        "count": 171,
+        "p50": 16.6,
+        "p95": 17.6,
+        "max": 39.3
+      },
+      "language.recolor": {
+        "count": 3,
+        "p50": 52.3,
+        "p95": 55.4,
+        "max": 55.4
+      },
+      "language.undo": {
+        "count": 3,
+        "p50": 373.3,
+        "p95": 386.4,
+        "max": 386.4
+      },
+      "language.visible": {
+        "count": 3,
+        "p50": 6.5,
+        "p95": 6.8,
+        "max": 6.8
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 70.9,
+        "p95": 71.7,
+        "max": 71.7
+      }
+    },
+    "final-findcheck": {
+      "localSearch.frame": {
+        "count": 53,
+        "p50": 16,
+        "p95": 18.1,
+        "max": 20.3
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 2.2,
+        "max": 2.2
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 48,
+        "p95": 57.8,
+        "max": 57.8
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 62.3,
+        "p95": 63.7,
+        "max": 63.7
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 67.5,
+        "p95": 68.1,
+        "max": 68.1
+      }
+    },
+    "final-findprofile": {
+      "idle.editor": {
+        "count": 55,
+        "p50": 4.7,
+        "p95": 8.8,
+        "max": 8.9
+      },
+      "localSearch.frame": {
+        "count": 53,
+        "p50": 15.9,
+        "p95": 17.5,
+        "max": 24.8
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 2,
+        "max": 2
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 47,
+        "p95": 51,
+        "max": 51
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 61.4,
+        "p95": 63.2,
+        "max": 63.2
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 68.2,
+        "p95": 70.5,
+        "max": 70.5
+      }
+    },
+    "pilot-codeload": {
+      "code.apply": {
+        "count": 36,
+        "p50": 5,
+        "p95": 8.7,
+        "max": 11.4
+      },
+      "code.arrival": {
+        "count": 36,
+        "p50": 1.9,
+        "p95": 2.8,
+        "max": 3.1
+      },
+      "code.command": {
+        "count": 36,
+        "p50": 9,
+        "p95": 13.5,
+        "max": 18.2
+      },
+      "code.inputPaint": {
+        "count": 36,
+        "p50": 32.7,
+        "p95": 34.1,
+        "max": 34.2
+      },
+      "code.native": {
+        "count": 36,
+        "p50": 7.1,
+        "p95": 11.5,
+        "max": 14.5
+      },
+      "code.occurrence": {
+        "count": 3,
+        "p50": 20.4,
+        "p95": 20.6,
+        "max": 20.6
+      },
+      "code.open": {
+        "count": 3,
+        "p50": 117.6,
+        "p95": 119.4,
+        "max": 119.4
+      },
+      "code.painted": {
+        "count": 36,
+        "p50": 33.5,
+        "p95": 40.1,
+        "max": 48.8
+      },
+      "code.return": {
+        "count": 12,
+        "p50": 33.2,
+        "p95": 39.6,
+        "max": 39.6
+      },
+      "code.scroll.frame": {
+        "count": 183,
+        "p50": 16.6,
+        "p95": 22.9,
+        "max": 24.8
+      },
+      "code.type.frame": {
+        "count": 312,
+        "p50": 16.7,
+        "p95": 19.1,
+        "max": 24.9
+      },
+      "code.visible": {
+        "count": 36,
+        "p50": 30.7,
+        "p95": 32.3,
+        "max": 32.3
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 69.7,
+        "p95": 73.8,
+        "max": 73.8
+      }
+    },
+    "pilot-findcheck": {
+      "localSearch.frame": {
+        "count": 51,
+        "p50": 16,
+        "p95": 19.4,
+        "max": 21.2
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 2.3,
+        "max": 2.3
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 46.3,
+        "p95": 52.8,
+        "max": 52.8
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 52.1,
+        "p95": 64.5,
+        "max": 64.5
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 64.9,
+        "p95": 66.1,
+        "max": 66.1
+      }
+    },
+    "pilot-findprofile": {
+      "idle.editor": {
+        "count": 39,
+        "p50": 6.2,
+        "p95": 7.5,
+        "max": 9.2
+      },
+      "localSearch.frame": {
+        "count": 52,
+        "p50": 16,
+        "p95": 17.7,
+        "max": 24.7
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 1.9,
+        "max": 1.9
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 47,
+        "p95": 51.2,
+        "max": 51.2
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 61.1,
+        "p95": 62.3,
+        "max": 62.3
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 70.6,
+        "p95": 71.2,
+        "max": 71.2
+      }
+    },
+    "plain-codeload": {
+      "code.apply": {
+        "count": 36,
+        "p50": 3.3,
+        "p95": 6.8,
+        "max": 9.2
+      },
+      "code.arrival": {
+        "count": 36,
+        "p50": 2,
+        "p95": 3.1,
+        "max": 3.4
+      },
+      "code.command": {
+        "count": 36,
+        "p50": 7.3,
+        "p95": 12.3,
+        "max": 14.4
+      },
+      "code.inputPaint": {
+        "count": 36,
+        "p50": 33.1,
+        "p95": 35.5,
+        "max": 35.6
+      },
+      "code.native": {
+        "count": 36,
+        "p50": 5.3,
+        "p95": 9.6,
+        "max": 12.3
+      },
+      "code.occurrence": {
+        "count": 3,
+        "p50": 20.3,
+        "p95": 21.8,
+        "max": 21.8
+      },
+      "code.open": {
+        "count": 3,
+        "p50": 105.3,
+        "p95": 117.2,
+        "max": 117.2
+      },
+      "code.painted": {
+        "count": 36,
+        "p50": 33.3,
+        "p95": 37.4,
+        "max": 38.2
+      },
+      "code.return": {
+        "count": 12,
+        "p50": 33.1,
+        "p95": 42.9,
+        "max": 42.9
+      },
+      "code.scroll.frame": {
+        "count": 183,
+        "p50": 16,
+        "p95": 18,
+        "max": 29.5
+      },
+      "code.type.frame": {
+        "count": 313,
+        "p50": 16.7,
+        "p95": 20.4,
+        "max": 24.8
+      },
+      "code.visible": {
+        "count": 36,
+        "p50": 31,
+        "p95": 33.5,
+        "max": 33.6
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 64.4,
+        "p95": 68.3,
+        "max": 68.3
+      }
+    },
+    "plain-distance": {
+      "language.colored": {
+        "count": 3,
+        "p50": 562,
+        "p95": 571.6,
+        "max": 571.6
+      },
+      "language.frame": {
+        "count": 169,
+        "p50": 16.6,
+        "p95": 81,
+        "max": 101.4
+      },
+      "language.recolor": {
+        "count": 3,
+        "p50": 145.7,
+        "p95": 155.2,
+        "max": 155.2
+      },
+      "language.undo": {
+        "count": 3,
+        "p50": 438,
+        "p95": 441.2,
+        "max": 441.2
+      },
+      "language.visible": {
+        "count": 3,
+        "p50": 6.1,
+        "p95": 6.6,
+        "max": 6.6
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 65.6,
+        "p95": 69,
+        "max": 69
+      }
+    },
+    "plain-findcheck": {
+      "localSearch.frame": {
+        "count": 53,
+        "p50": 16.1,
+        "p95": 22.3,
+        "max": 23.4
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 2.1,
+        "max": 2.1
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 47.8,
+        "p95": 144.3,
+        "max": 144.3
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 46.9,
+        "p95": 160,
+        "max": 160
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 65.6,
+        "p95": 68.5,
+        "max": 68.5
+      }
+    },
+    "plain-findprofile": {
+      "idle.editor": {
+        "count": 13,
+        "p50": 26.8,
+        "p95": 101.1,
+        "max": 101.1
+      },
+      "localSearch.frame": {
+        "count": 51,
+        "p50": 16,
+        "p95": 24.6,
+        "max": 30.4
+      },
+      "localSearch.input": {
+        "count": 18,
+        "p50": 1.4,
+        "p95": 2,
+        "max": 2
+      },
+      "localSearch.painted": {
+        "count": 18,
+        "p50": 47,
+        "p95": 127,
+        "max": 127
+      },
+      "localSearch.replace": {
+        "count": 3,
+        "p50": 46,
+        "p95": 46.4,
+        "max": 46.4
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 68.8,
+        "p95": 69.9,
+        "max": 69.9
+      }
+    }
+  }
+}

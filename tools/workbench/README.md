@@ -298,3 +298,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 ## 文件树改名
 
 `ownershipmove` 和 `ownershippaint` 采集历史行为。最新构建用 `ownershipmovecheck`、`ownershippaintcheck`，验证未落盘文字、元数据、草稿、PDF、HDL、draw.io 与 CircuitJS 的文件和目录交接。只在带归属标记的新配置目录中创建冲突样本。`node tools/test-workspace-guards.js` 还覆盖写入期间再次编辑、拒绝保存、备份失败以及改名中止。
+
+## 编辑器调度
+
+`findprofile` 按回调注册来源计时，用于查明空闲解析成本。最终输入计时使用无探针的 `findcheck`。`syntaxdistance` 打开 24,000 行 TypeScript，测量末行文字可见、语法标记就绪、第一行引入未闭合注释后的末行变化及撤销后的逐标记恢复。只对合成文档记录语法标记，不收集用户代码。修改调度后在 `tools/editor-bundle` 运行 `npm ci` 和 `npm run build`，确认版本锁、许可文件与产物一致，再构建测试应用。

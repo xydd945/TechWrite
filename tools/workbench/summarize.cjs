@@ -61,6 +61,8 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.sourceFind) summary.sourceFind=data.sourceFind;
   if (data.ownership) summary.ownership=data.ownership;
   if (data.moves) summary.moves=data.moves;
+  if (data.idleBreakdown) summary.idleBreakdown=data.idleBreakdown;
+  if (data.syntax) summary.syntax=data.syntax;
   if (data.gitScope) summary.gitScope=data.gitScope;
   if (data.waveTrace) summary.waveTrace=data.waveTrace;
   if (data.atlasTrace) summary.atlasTrace=data.atlasTrace;

@@ -4839,6 +4839,59 @@
     }
     await b.closeAllTabs();
   }
+  async function localProfile() {
+    const original=window.requestIdleCallback;
+    const info=out.idleBreakdown={editor:0,others:0};
+    const begin=now();
+    window.requestIdleCallback=function(fn,opts) {
+      const source=new Error().stack?.includes('/vendor/editor/')?'editor':'others';
+      return original.call(window,function(deadline){
+        const t=now();
+        try{return fn(deadline);}
+        finally{
+          const elapsed=now()-t;
+          info[source]++;
+          record('idle.'+source,elapsed);
+          if(elapsed>=16)(info.over||=[]).push([Math.round(t-begin),Math.round(elapsed),source]);
+        }
+      },opts);
+    };
+    try {await codeFind();}finally{window.requestIdleCallback=original;}
+  }
+  async function syntaxDistance() {
+    const n=24000,q=$('#code-source');
+    const text=Array.from({length:n},(_,i)=>'const pin_'+i+': number = 0x55; // channel '+i+'\n').join('');
+    await SF.api.writeTextFile(cfg.root+'\\bank.ts',text);
+    await open('bank.ts');await paint();
+    const result=out.syntax={};
+    const row=()=>$$('#code-source .cm-line').find(item=>item.textContent.includes('pin_23999:'));
+    await frames('language',async()=>{
+      const start=now();
+      q.focus();q.editor.goto(n,8);
+      await wait(row,'destination text',3000);
+      record('language.visible',now()-start);
+      await wait(()=>row()?.querySelector('span')&&Array.from(row().querySelectorAll('span')).some(s=>s.textContent==='const'),
+        'destination syntax',15000);
+      record('language.colored',now()-start);
+      const token=()=>Array.from(row().querySelectorAll('span')).map(s=>s.textContent);
+      result.original=token();
+      q.setRangeText('/* comment opens here\n',0,0,'preserve');
+      q.dispatchEvent(new Event('input',{bubbles:true}));
+      q.editor.goto(n+1,8);
+      const after=now();
+      await wait(()=>row()&&Array.from(row().querySelectorAll('span')).some(s=>s.textContent.includes('const pin_23999:')),
+        'open comment reaches last declaration',15000);
+      record('language.recolor',now()-after);
+      if(!q.editor.undo())throw Error('missing undo');
+      q.editor.goto(n,8);
+      const undo=now();
+      await wait(()=>row()&&token().includes('const'),'restore grammar',15000);
+      record('language.undo',now()-undo);
+      result.restored=token();
+      if (q.value!==text || JSON.stringify(result.original)!==JSON.stringify(result.restored)) throw Error('syntax round trip');
+    });
+    await SF.bench.closeAllTabs();
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4966,6 +5019,8 @@
       case 'ownershippaintcheck': return engineeringMove();
       case 'ownershipmovecheck':
       case 'ownershipmove': return workspaceMove();
+      case 'findprofile': return localProfile();
+      case 'syntaxdistance': return syntaxDistance();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();
