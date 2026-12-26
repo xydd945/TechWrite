@@ -381,7 +381,7 @@
       });
       await wait(()=>$('#preview').textContent.includes('X'.repeat(30)),'settle preview',90000);
       await paint();
-      for(let i=0;i<5;i++){
+      if(cfg.scenario!=='mdburst')for(let i=0;i<5;i++){
         const key='Q'+i+'-';
         await time('md.settle',async()=>{
           edit(key);
@@ -395,7 +395,7 @@
           await paint();
         });
       }
-      const expected='Q4-Q3-Q2-Q1-Q0-'+'X'.repeat(30);
+      const expected=(cfg.scenario==='mdburst'?'':'Q4-Q3-Q2-Q1-Q0-')+'X'.repeat(30);
       if (![area.value,SF.bench.current.md,$('#preview').textContent].every(s=>s.includes(expected))) {
         throw Error('Sequential edits not fully retained');
       }
@@ -5565,6 +5565,95 @@
     out.edgeBack=v.getPage()===before.page && Math.abs(scroll.scrollLeft-before.x)<2;
     if(cfg.scenario==='edgeverify' && (!out.edgeBack || !info.every(r=>r.visible&&r.active===r.page&&r.mounted<=5)))throw Error('far horizontal navigation');
   }
+  async function alignedSplit(){
+    const b=SF.bench,info=out.alignment={},strict=cfg.scenario==='alignverify';
+    const editor=$('#source'),preview=$('#preview-pane'),root=$('#workspace');
+    const click=(query,n=0)=>$$(query)[n].click();
+    const settle=async(ms=340)=>{await paint();await sleep(ms);await paint();};
+    const check=(v,label)=>{if(strict&&!v)throw Error(label);if(v)(out.passed??=[]).push(label);};
+    const text='# 接口与时钟\n\n'+Array.from({length:26},(_,i)=>{
+      return '## ADC_CLK_'+i+'\n\n'+Array.from({length:6},(_,j)=>'第 '+j+' 次采样。检查 enable、adc_valid 和完整的字节计数。\n\n').join('');
+    }).join('');
+    const line=i=>text.slice(0,text.indexOf('## ADC_CLK_'+i+'\n')).split('\n').length-1;
+    for(const id of ['Split','Source','Late'])await SF.api.writeTextFile(cfg.root+'\\'+id+'.md',text);
+    function gap(selector,bar) {
+      const heading=selector.getBoundingClientRect();
+      return Math.round(heading.top-Math.max(root.getBoundingClientRect().top,bar.getBoundingClientRect().bottom));
+    }
+    const position=i=>gap($$('#doc h2')[i],$('#sticky-inner'));
+    const aligned=gap=>gap>=1&&gap<=68;
+    await b.setView('wysiwyg');
+    await open('Split.md');await settle(150);
+    await b.setView('split');await settle();
+    const bar=$('#preview-pane .pane-label');
+    info.first={top:Math.round(editor.scrollTop),preview:Math.round(preview.scrollTop),
+      gap:gap($('#preview h1'),bar),line:+editor.editor.topLine().toFixed(2)};
+    editor.editor.scrollToLine(line(8));await settle();
+    info.scroll={gap:gap($$('#preview h2')[8],bar),line:+editor.editor.topLine().toFixed(2),expected:line(8)};
+    editor.editor.atLine(line(8));await settle();
+    await b.setView('wysiwyg');await settle(530);
+    info.splitToRead=position(8);
+    await b.setView('source');await settle(220);
+    await open('Source.md');await settle();
+    editor.editor.atLine(line(11));await settle();
+    await b.setView('wysiwyg');await settle(540);
+    info.coldSource=position(11);
+    await b.setView('source');await settle();
+    editor.editor.atLine(line(12));await settle(150);
+    await b.setView('wysiwyg');await paint();
+    root.scrollTo({top:0,behavior:'instant'});
+    await settle(530);info.userScroll=Math.round(root.scrollTop);
+    await b.setView('source');await settle();
+    editor.editor.atLine(line(16));await settle(170);
+    await b.setView('wysiwyg');await paint();
+    await open('Late.md');await settle(540);
+    info.otherScroll=Math.round(root.scrollTop);
+    check(info.first.gap>=1&&info.first.top<2&&info.first.preview<2,'split first heading');
+    check(aligned(info.scroll.gap),'right section below sticky label');
+    check(aligned(info.splitToRead),'selection from split');
+    check(aligned(info.coldSource),'selection from cold source');
+    check(info.userScroll<2,'user navigation takes priority');
+    check(info.otherScroll<2,'no carryover from delayed layout');
+    check(await SF.api.readDoc(cfg.root+'\\Split.md')===text,'no document changes');
+  }
+  async function splitDrive() {
+    const b=SF.bench,source=$('#source'),pane=$('#preview-pane'),info=out.pairFlow={};
+    const path=cfg.root+'\\Lanes.md';
+    const text=Array.from({length:210},(_,i)=>'## Channel '+i+'\n\n'+
+      Array.from({length:9},(_,j)=>'Sample '+i+' / '+j+' at rising edge\n\n').join('')).join('');
+    await SF.api.writeTextFile(path,text);await b.setView('split');await b.openFile(path);
+    await paint();await sleep(360);
+    const run=async(name,driver,output)=>{
+      driver.scrollTop=0;await sleep(150);
+      let positions=[],prior=output.scrollTop,backwards=0;
+      await frames('pair.'+name,async()=>{
+        for(let i=0;i<90;i++){
+          driver.scrollTop=120+i*67;
+          await next();
+          const value=Math.round(output.scrollTop);
+          if(value<prior-5)backwards++;
+          positions.push(value);prior=value;
+        }
+      });
+      await sleep(240);
+      const last=Math.round(output.scrollTop),first=Math.round(driver.scrollTop);
+      await sleep(350);
+      info[name]={moved:new Set(positions).size,backwards,last,
+        driverMoved:Math.abs(first-Math.round(driver.scrollTop))>1,
+        outputMoved:Math.abs(last-Math.round(output.scrollTop))>1};
+      driver.scrollTop=driver.scrollHeight;await sleep(220);
+      const remaining=node=>Math.round(node.scrollHeight-(node.editor?.scroll||node).clientHeight-node.scrollTop);
+      info[name].remaining=[remaining(driver),remaining(output)];
+      info[name].end=remaining(output)<3;
+      driver.scrollTop=0;await sleep(220);
+      info[name].start=output.scrollTop<2;
+      if(cfg.scenario==='pairverify' && !(info[name].moved>=72 && backwards<=2 &&
+        !info[name].driverMoved&&!info[name].outputMoved&&info[name].end&&info[name].start))
+        throw Error('linked scrolling '+name);
+    };
+    await run('source',source,pane);
+    await run('preview',pane,source);
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5711,6 +5800,8 @@
       case 'crumbverify': case 'crumbbefore': return crumbs();
       case 'navcheck': case 'navpanes': return navPanes();
       case 'edgeverify': case 'edgebefore': return sheetEdges();
+      case 'alignverify': case 'alignbefore': return alignedSplit();
+      case 'pairverify': case 'pairbefore': return splitDrive();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();
@@ -5746,7 +5837,7 @@
         await SF.bench.setView('split');
         await paint();
         return;
-      case 'md': return markdown('Design.md');
+      case 'mdburst': case 'md': return markdown('Design.md');
       case 'excerpt': return markdown('Excerpt.md');
       case 'graphprofile': out.profile=observed;return maps();
       case 'maps': return maps();

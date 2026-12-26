@@ -1799,29 +1799,44 @@
      切换源码/渲染时按同一标题恢复，而不是保留另一个视图的滚动位置。 */
   function captureViewAnchor() {
     if (!docLoaded || current.kind !== 'md') return null;
-    var md = view === 'wysiwyg' ? markdownNow() : current.md;
+    const reading=view==='wysiwyg';
+    // Do not map the space above the first heading to the middle of
+    // the first section in the other view.
+    if (reading && scrollTop()<=1) return {start:true};
+    var md = reading ? markdownNow() : current.md;
     var srcHeads = SF.outline.collectMarkdown(md);
-    var domHeads = $$('h1,h2,h3,h4,h5,h6', doc);
-    if (!srcHeads.length || !domHeads.length) return null;
-    var count = Math.min(srcHeads.length, domHeads.length);
-    if (count < 1) return null;
+    var domHeads = reading ? $$('h1,h2,h3,h4,h5,h6',doc) : null;
+    var count = reading ? Math.min(srcHeads.length,domHeads.length) : srcHeads.length;
+    if (!count) {
+      const extent=reading?scrollMax():source.scrollHeight-source.clientHeight;
+      return {relative:true,ratio:extent>0?(reading?scrollTop():source.scrollTop)/extent:0};
+    }
     var last = -1, frac = 0, ratio = 0;
-    if (view === 'source') {
+    if (!reading) {
       var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
       /* 用户刚在大纲/正文里定位过时，光标行比「视口顶部行」更能代表意图；
          从大纲跳到 5.2.2 再切渲染，应停在 5.2.2 而不是上一节。 */
       var topLine = source.editor ? source.editor.topLine() : source.scrollTop / lineHeight;
-      if (source.contains(document.activeElement) && source.selectionStart != null) {
-        topLine = source.editor ? source.editor.lineOf(source.selectionStart) :
-          source.value.slice(0, source.selectionStart).split('\n').length - 1;
+      if (source.contains(document.activeElement) && source.selectionStart!=null) {
+        // A cursor left at line 1 must not override a subsequent scroll.
+        const caret=source.editor?.coordsAtPos(source.selectionStart);
+        const port=source.editor?.scroll.getBoundingClientRect();
+        if (source.editor) {
+          if(caret && caret.bottom>port.top && caret.top<port.bottom)
+            topLine=source.editor.lineOf(source.selectionStart);
+        } else {
+          const selected=source.value.slice(0,source.selectionStart).split('\n').length-1;
+          if (selected>=topLine-1 && selected<=topLine+source.clientHeight/lineHeight) topLine=selected;
+        }
       }
+      if(topLine<=0.1 && source.scrollTop<2)return {start:true};
       for (var i = 0; i < count; i++) {
         if (srcHeads[i].line <= topLine + 0.5) last = i;
         else break;
       }
       if (last < 0) last = 0;
       var startLine = srcHeads[last].line;
-      var endLine = last + 1 < count ? srcHeads[last + 1].line : topLine + 1;
+      var endLine = last+1<count ? srcHeads[last+1].line : source.editor?.lines || source.value.split('\n').length;
       frac = endLine > startLine ? Math.max(0, Math.min(1, (topLine - startLine) / (endLine - startLine))) : 0;
       var srcMax = source.scrollHeight - source.clientHeight;
       ratio = srcMax > 0 ? source.scrollTop / srcMax : 0;
@@ -1841,13 +1856,26 @@
 
   function restoreViewAnchor(anchor, mode) {
     if (!anchor) return;
+    if (anchor.start || anchor.relative) {
+      const ratio=anchor.start?0:anchor.ratio;
+      if (mode==='wysiwyg') scrollToY(ratio*scrollMax());
+      else {
+        source.scrollTop=ratio*Math.max(0,source.scrollHeight-source.clientHeight);
+        syncGutterScroll();
+        if(mode==='split'){
+          const pane=document.getElementById('preview-pane');
+          pane.scrollTop=ratio*Math.max(0,pane.scrollHeight-pane.clientHeight);
+        }
+      }
+      return;
+    }
     if (mode === 'source' || mode === 'split') {
       var srcHeads = SF.outline.collectMarkdown(current.md);
       var lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 23;
       var line;
       if (anchor.index < srcHeads.length) {
         var startLine = srcHeads[anchor.index].line;
-        var endLine = anchor.index + 1 < srcHeads.length ? srcHeads[anchor.index + 1].line : startLine + 40;
+        var endLine = anchor.index + 1 < srcHeads.length ? srcHeads[anchor.index + 1].line : source.editor?.lines || current.md.split('\n').length;
         line = startLine + anchor.frac * Math.max(1, endLine - startLine);
       } else {
         line = anchor.ratio * (source.value.split('\n').length || 1);
@@ -1860,6 +1888,7 @@
       var domHeads = $$('h1,h2,h3,h4,h5,h6', doc);
       if (!domHeads.length) return;
       var idx = Math.min(anchor.index, domHeads.length - 1);
+      SF.previewCollapse?.reveal?.(domHeads[idx]);
       var originY = scrollOriginY();
       var start = domHeads[idx].getBoundingClientRect().top + originY;
       var end = idx + 1 < domHeads.length ? domHeads[idx + 1].getBoundingClientRect().top + originY : doc.getBoundingClientRect().bottom + originY;
@@ -1873,18 +1902,28 @@
   /* 图片/字体在切到渲染后仍可能异步撑高版面；同一锚点补算两次，
      避免「源码里刚跳到 5.2.2，渲染完成后却停在 5.2.1」。 */
   function settleViewAnchor(anchor, mode) {
-    if (!anchor || mode !== 'wysiwyg') return;
-    var token = ++anchorSettleSeq;
+    if (!anchor || mode !== 'wysiwyg' || anchor.start) return;
+    const token=++anchorSettleSeq,owner=current,edit=current.edit,seq=viewSeq;
+    let expected=scrollTop(),frame=0;
+    const stale=()=>token!==anchorSettleSeq || seq!==viewSeq || current!==owner ||
+      view!=='wysiwyg' || owner.edit!==edit || Math.abs(scrollTop()-expected)>1.5;
     function again() {
-      if (token !== anchorSettleSeq || view !== 'wysiwyg') return;
-      restoreViewAnchor(anchor, mode);
+      if (frame || token!==anchorSettleSeq) return;
+      frame=requestAnimationFrame(function(){
+        frame=0;
+        if (stale()) {
+          if(token===anchorSettleSeq)anchorSettleSeq++;
+          return;
+        }
+        restoreViewAnchor(anchor,mode);
+        expected=scrollTop();
+      });
     }
-    var imgs = $$('img', doc);
-    imgs.forEach(function (img) {
-      if (!img.complete) img.addEventListener('load', again, { once: true });
+    $$('img', doc).forEach(function (img) {
+      if (!img.complete) img.addEventListener('load',again,{once:true});
     });
-    setTimeout(again, 120);
-    setTimeout(again, 420);
+    setTimeout(again,120);
+    setTimeout(again,420);
   }
 
   /* Ctrl+E：渲染 ↔ 源码一键互换。并排视图算"正在编辑"，按一次回渲染视图。 */
@@ -1907,7 +1946,7 @@
       saveAnnotations();
       slash.close();
     }
-    var viewAnchor = (!opts.force && docLoaded && (view === 'wysiwyg' || view === 'source')) ? captureViewAnchor() : null;
+    var viewAnchor = !opts.force && docLoaded ? captureViewAnchor() : null;
     view = mode;
     SF.sessions?.schedule();
     store('sf-desk-view', view);
@@ -2394,7 +2433,7 @@
   }
   function restoreTabScroll(tab, mode, seq) {
     requestAnimationFrame(function () {
-      if (seq !== showTabSeq) return;
+      if (seq!==showTabSeq || (current.kind==='md' && view!==mode)) return;
       if (current.kind === 'code') {
         if (tab.codeSelection) codeSource.setSelectionRange(...tab.codeSelection);
         codeSource.scrollTop = tab.codeScroll || 0;
@@ -13374,30 +13413,55 @@
   document.getElementById('preview-pane').addEventListener('scroll', function () {
     if (view === 'split') syncPreviewScroll('preview');
   });
-  var syncing = false;
-  var syncScrollRaf = 0;
-  var syncScrollFrom = '';
+  let mappedScroll=null,syncScrollRaf=0,scrollRequest=null,scrollRevision=0;
   function syncPreviewScroll(from) {
-    syncScrollFrom = from;
-    if (syncScrollRaf) return;
-    syncScrollRaf = requestAnimationFrame(function () {
-      syncScrollRaf = 0;
-      applyPreviewScroll(syncScrollFrom);
+    const pane=document.getElementById('preview-pane');
+    const src=from==='source' ? source : pane;
+    // Ignore the specific scroll we just wrote. A timer also discarded real
+    // wheel and trackpad input for the next two or three frames.
+    if(mappedScroll?.node===src && mappedScroll.seq===viewSeq){
+      const own=Math.abs(src.scrollTop-mappedScroll.y)<1;
+      mappedScroll=null;
+      if(own)return;
+    }
+    scrollRevision++;
+    scrollRequest={from,seq:viewSeq};
+    if(syncScrollRaf)return;
+    syncScrollRaf=requestAnimationFrame(function(){
+      syncScrollRaf=0;
+      const request=scrollRequest;
+      scrollRequest=null;
+      if(view==='split' && request.seq===viewSeq)applyPreviewScroll(request.from);
     });
   }
   function applyPreviewScroll(from) {
-    if (syncing) return;
-    syncing = true;
-    var previewPane = document.getElementById('preview-pane');
-    var src = from === 'source' ? source : previewPane;
-    var dst = from === 'source' ? previewPane : source;
-    var anchored = SF.previewIndex && SF.previewIndex.scroll(preview, source, from, current.md);
-    var srcMax = src.scrollHeight - src.clientHeight;
-    var dstMax = dst.scrollHeight - dst.clientHeight;
-    if (!anchored && srcMax > 0 && dstMax > 0) {
-      dst.scrollTop = (src.scrollTop / srcMax) * dstMax;
+    const pane=document.getElementById('preview-pane');
+    const src=from==='source' ? source : pane;
+    const dst=from==='source' ? pane : source;
+    const max=node=>node.scrollHeight-(node.editor?.scroll||node).clientHeight;
+    const atEnd=src.scrollTop>1 && max(src)-src.scrollTop<2;
+    if(!SF.previewIndex?.scroll(preview,source,from,current.md)) {
+      const srcMax=max(src),dstMax=max(dst);
+      if(srcMax>0 && dstMax>0)dst.scrollTop=src.scrollTop/srcMax*dstMax;
     }
-    setTimeout(function () { syncing = false; }, 30);
+    mappedScroll={node:dst,seq:viewSeq,y:dst.scrollTop};
+    if(atEnd) {
+      // The final section may replace its intrinsic size with its measured
+      // height after scrolling. Follow it without stealing later input.
+      const seq=viewSeq,revision=scrollRevision,edit=current.edit;
+      let expected=dst.scrollTop,remaining=2;
+      function settleEnd(){
+        if (revision!==scrollRevision || seq!==viewSeq || current.edit!==edit ||
+            Math.abs(dst.scrollTop-expected)>1 || max(src)-src.scrollTop>=2)return;
+        if (max(dst)-dst.scrollTop>=2) {
+          dst.scrollTop=dst.scrollHeight;
+          expected=dst.scrollTop;
+          mappedScroll={node:dst,seq,y:expected};
+        }
+        if (--remaining)requestAnimationFrame(settleEnd);
+      }
+      requestAnimationFrame(settleEnd);
+    }
   }
 
   function updateCounts(knownWords) {

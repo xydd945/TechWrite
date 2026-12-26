@@ -90,6 +90,13 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
   if (data.network) summary.network=data.network;
   if (data.graph) summary.graph=data.graph;
+  if (data.alignment) summary.alignment=data.alignment;
+  if (data.pairFlow) summary.pairFlow=data.pairFlow;
+  if (data.scenario==='md' && !data.complete && /^Q[0-4]-$/.test(data.missing?.key||'')) {
+    const piece=data.missing;
+    summary.missedEdit={step:piece.key,source:piece.source.includes(piece.key),
+      current:piece.current.includes(piece.key),preview:piece.preview.includes(piece.key)};
+  }
   if (data.headroom) summary.headroom=data.headroom;
   if (data.graphJump) summary.graphJump=data.graphJump;
   if (data.navPanes) summary.navPanes=data.navPanes;

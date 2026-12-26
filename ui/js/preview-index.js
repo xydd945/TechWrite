@@ -128,15 +128,16 @@ window.SF.previewIndex = (function () {
     var rec=records.get(root), editor=source.editor;
     if (!rec || rec.text!==text || !editor || !root.contains(rec.rows[0].node)) return false;
     var pane=root.closest('#preview-pane') || root.parentElement;
-    if (source.scrollTop < 1 && from==='source') { pane.scrollTop=0; return true; }
-    if (pane.scrollTop < 1 && from==='preview') { source.scrollTop=0; return true; }
-    if (from==='source' && source.scrollHeight-source.clientHeight-source.scrollTop<2) {
+    if (source.scrollTop < 2 && from==='source') { pane.scrollTop=0; return true; }
+    if (pane.scrollTop < 2 && from==='preview') { source.scrollTop=0; return true; }
+    if (from==='source' && source.scrollHeight-(editor.scroll||source).clientHeight-source.scrollTop<2) {
       pane.scrollTop=pane.scrollHeight;return true;
     }
     if (from==='preview' && pane.scrollHeight-pane.clientHeight-pane.scrollTop<2) {
       source.scrollTop=source.scrollHeight;return true;
     }
     var rows=rec.rows;
+    const inset=(pane.querySelector('.pane-label')?.getBoundingClientRect().height||0)+8;
     if (from==='source') {
       var top=editor.offsetAtTop();
       var row=rows[lowerIndex(rows,top.pos,'start')];
@@ -144,10 +145,10 @@ window.SF.previewIndex = (function () {
       var y=row.node.getBoundingClientRect().top-pane.getBoundingClientRect().top;
       var size=row.leaf?row.node.offsetHeight:row.node.firstElementChild.offsetHeight;
       var ratio=Math.min(1,(top.pos-row.start)/Math.max(1,row.end-row.start));
-      pane.scrollTop+=y+size*ratio-8;
+      pane.scrollTop+=y+size*ratio-inset;
       return true;
     }
-    var origin=pane.getBoundingClientRect().top+8;
+    var origin=pane.getBoundingClientRect().top+inset;
     var l=0,r=rows.length;
     while (l<r) {
       var m=(l+r)>>>1;

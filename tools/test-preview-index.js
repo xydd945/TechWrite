@@ -49,6 +49,38 @@ async function main() {
     assert.equal(await previewIndex.update(root,md+'next',{...opts,stale:()=>true}),false);
     assert.equal(await previewIndex.update(root,md+'next',{...opts,key:'different doc'}),false);
     assert.equal(normalize(root),normalize(await full(md)));
+    // The sticky preview label is part of the viewport, not the document.
+    const splitText='# Document\n\n## ADC_CLK\n\nBody\n\n## Other\n\nNext\n';
+    const pane=w.document.createElement('div'),header=w.document.createElement('div');
+    pane.id='preview-pane';header.className='pane-label';
+    const content=await full(splitText);
+    pane.append(header,content);w.document.body.appendChild(pane);
+    previewIndex.index(content,splitText,{key:'split',native:false});
+    Object.defineProperty(pane,'clientHeight',{value:400});
+    Object.defineProperty(pane,'scrollHeight',{value:1900});
+    pane.getBoundingClientRect=()=>({top:100});
+    header.getBoundingClientRect=()=>({height:30});
+    const chapters=content.querySelectorAll('section');
+    chapters.forEach((chapter,i)=>{
+      chapter.getBoundingClientRect=()=>({top:[100,300,700][i]-pane.scrollTop,height:300});
+      Object.defineProperty(chapter,'offsetHeight',{value:300});
+    });
+    const line=splitText.indexOf('## ADC_CLK');
+    let landed=null;
+    const source={scrollTop:200,scrollHeight:1000,clientHeight:200,editor:{
+      offsetAtTop:()=>({pos:line}),scrollToOffset:at=>{landed=at;}
+    }};
+    assert.ok(previewIndex.scroll(content,source,'source',splitText));
+    assert.equal(pane.scrollTop,162);
+    assert.ok(previewIndex.scroll(content,source,'preview',splitText));
+    assert.equal(landed,line);
+    source.scrollTop=1;
+    assert.ok(previewIndex.scroll(content,source,'source',splitText));
+    assert.equal(pane.scrollTop,0);
+    source.scrollTop=800;
+    assert.ok(previewIndex.scroll(content,source,'source',splitText));
+    assert.equal(pane.scrollTop,pane.scrollHeight);
+    pane.remove();
     // Attributes used by trusted renderers remain intact while active markup is excluded.
     const markup='<p style="text-align:center" onclick="return false">本文 <strong>强调</strong></p>\n\n<script>0</script>\n\n<iframe></iframe>\n';
     const verify=r=>{
