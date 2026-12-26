@@ -19,6 +19,7 @@ try {
   [IO.File]::WriteAllText($marker, 'unowned')
   Remove-WorkbenchProfile $root $name
   if (!(Test-Path -LiteralPath $marker)) { throw 'Unowned directory was removed' }
+  Assert-BenchGuardRejects {New-WorkbenchProfile $root $name}
   [IO.File]::WriteAllText($marker,$identity)
   $part = Join-Path $path 'AtlasProject'
   New-Item -ItemType Directory -Path $part | Out-Null
@@ -30,3 +31,28 @@ try {
 if (Test-Path -LiteralPath $path) { throw 'Test profile not released' }
 Remove-WorkbenchProfile $root $name
 Write-Output 'PASS reserve, path boundaries, ownership marker, reuse, cleanup and idempotence.'
+
+# Long cache paths and temporarily locked children must preserve the owner.
+Assert-WorkbenchSpace $root 22GB
+$id='paths-'+[guid]::NewGuid().ToString('N')
+$dir=New-WorkbenchProfile $root $id
+$marker=Join-Path $dir '.bench-owner'
+$base=if($dir.StartsWith('\\')){'\\?\UNC\'+$dir.Substring(2)}else{'\\?\'+$dir}
+$child=[IO.Path]::Combine($base,('a'*112),('b'*91))
+$cache=[IO.Path]::Combine($child,'sample-cache-index')
+$held=Join-Path $dir 'locked.bin'
+$stream=$null
+try {
+  [IO.Directory]::CreateDirectory($child)|Out-Null
+  [IO.File]::WriteAllText($cache,'generated cache')
+  [IO.File]::SetAttributes($cache,[IO.FileAttributes]::ReadOnly)
+  $stream=[IO.File]::Open($held,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $retained=$false
+  try {Remove-WorkbenchProfile $root $id} catch {$retained=$true}
+  if(!$retained -or !(Test-Path -LiteralPath $marker)){throw 'Owner lost while cache was locked'}
+} finally {
+  if($stream){$stream.Dispose()}
+  Remove-WorkbenchProfile $root $id
+}
+if(Test-Path -LiteralPath $dir){throw 'Owned profile remains'}
+Write-Output "Owner retained on sharing violation. Cleaned $($cache.Length)-character test path."

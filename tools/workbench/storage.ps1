@@ -1,5 +1,5 @@
 # Keep the benchmark's throwaway user profiles separate from its evidence.
-# This script is dot-sourced by run.ps1, never by the product.
+# Reused by local test and packaging scripts. Not loaded by the installed product.
 function Assert-WorkbenchSpace([string]$Root, [long]$MinimumBytes = 20GB) {
   $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
   if ($volume.AvailableFreeSpace -lt $MinimumBytes) {
@@ -28,6 +28,9 @@ function New-WorkbenchProfile([string]$Root, [string]$Name) {
   if (!(Test-Path -LiteralPath $path)) {
     New-Item -Path $path -ItemType Directory -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $path '.bench-owner'), "DigWriter WebView2 fixture v1 $Name")
+  } elseif (!(Test-Path -LiteralPath (Join-Path $path '.bench-owner') -PathType Leaf) -or
+      [IO.File]::ReadAllText((Join-Path $path '.bench-owner')) -cne "DigWriter WebView2 fixture v1 $Name") {
+    throw "This profile is not owned by the test runner. Choose a new name."
   }
   return $path
 }
@@ -39,30 +42,56 @@ function Remove-WorkbenchProfile([string]$Root, [string]$Name) {
       [IO.File]::ReadAllText($marker) -cne "DigWriter WebView2 fixture v1 $Name") {
     return # Never remove profiles which predate ownership tracking.
   }
-  # Inspect entries without descending into junctions. The legacy Windows
-  # PowerShell recursive provider is unsafe on directories containing links.
-  $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
-  $stack.Push([IO.DirectoryInfo]::new($path))
-  while ($stack.Count) {
-    $folder = $stack.Pop()
-    foreach ($item in $folder.EnumerateFileSystemInfos()) {
-      if ($item.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
-        throw "Retaining profile containing a link. Inspect $path"
-      }
-      if ($item -is [IO.DirectoryInfo]) { $stack.Push($item) }
-    }
+  # Win32 PowerShell's recursive provider can truncate long WebView2 cache
+  # paths. Enumerate with .NET extended paths and leave the owner marker in
+  # place until all verified descendants have gone. Never follow junctions.
+  $native = $path
+  if ($env:OS -eq 'Windows_NT') {
+    if($path.StartsWith('\\')){$native='\\?\UNC\'+$path.Substring(2)}
+    else {$native='\\?\'+$path}
   }
-  # WebView2 may still be flushing its cache just after the app exits.
-  for ($i = 0; $i -lt 8; $i++) {
+  for ($attempt=0; $attempt -lt 8; $attempt++) {
     try {
-      [IO.Directory]::Delete($path,$true)
+      $path=Get-WorkbenchProfileDirectory $Root $Name
+      if(!(Test-Path -LiteralPath $path)){return}
+      if([IO.File]::ReadAllText($marker) -cne "DigWriter WebView2 fixture v1 $Name") {
+        throw 'Unexpected test directory owner'
+      }
+      $pending=[Collections.Generic.Stack[string]]::new()
+      $folders=[Collections.Generic.Stack[string]]::new()
+      $files=[Collections.Generic.List[string]]::new()
+      $pending.Push($native)
+      while ($pending.Count) {
+        $folder=$pending.Pop()
+        foreach($item in [IO.Directory]::EnumerateFileSystemEntries($folder)) {
+          if(!$item.StartsWith($native+'\',[StringComparison]::OrdinalIgnoreCase) -and $env:OS -eq 'Windows_NT'){
+            throw 'Unexpected cache path'
+          }
+          $flags=[IO.File]::GetAttributes($item)
+          if($flags.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+            throw "Retaining profile containing a link. Inspect $path"
+          }
+          if ($flags.HasFlag([IO.FileAttributes]::Directory)){
+            $folders.Push($item)
+            $pending.Push($item)
+          } elseif ($item -ne [IO.Path]::Combine($native,'.bench-owner')){
+            $files.Add($item)
+          }
+        }
+      }
+      foreach($file in $files) {
+        $flags=[IO.File]::GetAttributes($file)
+        if($flags.HasFlag([IO.FileAttributes]::ReadOnly)){
+          [IO.File]::SetAttributes($file,($flags -band (-bnot [IO.FileAttributes]::ReadOnly)))
+        }
+        [IO.File]::Delete($file)
+      }
+      while($folders.Count){[IO.Directory]::Delete($folders.Pop(),$false)}
+      [IO.File]::Delete($marker)
+      [IO.Directory]::Delete($path,$false)
       return
     } catch {
-      if (!(Test-Path -LiteralPath $path)) { return }
-      if ($i -eq 7) {
-        Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
-        return
-      }
+      if ($attempt -eq 7){throw}
       Start-Sleep -Milliseconds 250
     }
   }
