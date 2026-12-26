@@ -197,15 +197,15 @@ if (data) {
 
     /* The tag records measured build outputs. Only enable public links
        after the publication step validates both sets of remote assets. */
-    const HOSTED = true;
-    const CURRENT = '2.12.0';
+    const HOSTED = false;
+    const CURRENT = '3.0.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
     const GITEE_ASSET = 'https://gitee.com/wymvelyaten/tech-writer/releases/download/' + CURRENT_TAG + '/';
-                                        const EXPECTED_ASSETS = [
-      { kind: 'installer', fileName: 'DigWriter_2.12.0_x64-setup.exe', sizeBytes: 104099404, sha256: 'c405d4ee24d38001ee4fb20b72836d78d210569c72fd4dfe64bc16f956ef3712', uploaded: HOSTED },
-      { kind: 'portable', fileName: 'DigWriter_2.12.0_x64-portable.zip', sizeBytes: 87710548, sha256: 'fe4b263900210000d6d251d0486c0bb4758f5eeb42dfbb32eca5504f17e6b981', uploaded: HOSTED },
-      { kind: 'checksums', fileName: 'SHA256SUMS-v2.12.0.txt', sizeBytes: 315, sha256: '5123abb7d3a9ca0b11b367120dafe6bf3aecbb2abf492249f33b75dd4147eac6', uploaded: HOSTED }
+                                            const EXPECTED_ASSETS = [
+      { kind: 'installer', fileName: 'DigWriter_3.0.0_x64-setup.exe', sizeBytes: 112373248, sha256: 'd97dc5e5abd68af5cdf2c451155f36da214fbc63e34aa7853576a4b14d54273d', uploaded: HOSTED },
+      { kind: 'portable', fileName: 'DigWriter_3.0.0_x64-portable.zip', sizeBytes: 100325517, sha256: '079e10f681ada5f21636b60f7ca7cda455839101baf3824590ca03d43b11584d', uploaded: HOSTED },
+      { kind: 'checksums', fileName: 'SHA256SUMS-v3.0.0.txt', sizeBytes: 315, sha256: 'e204d54f1262ccaf79a6818374228431c76f3ebae926a9799f0294d5473d155a', uploaded: HOSTED }
     ];
 
     if (latest !== String(releases[0].version)) {
@@ -226,7 +226,7 @@ if (data) {
       fail('v' + CURRENT + ' 构建状态与发布说明不一致', current.status + ' / ' + current.statusLabel);
     } else if (current.gitTag !== CURRENT_TAG) {
       fail('v' + CURRENT + ' 已发布却未登记正确的 gitTag', String(current.gitTag));
-    } else if (String(current.date) !== '2026-12-25') {
+    } else if (String(current.date) !== '2026-12-27') {
       fail('v' + CURRENT + ' 发布日期与发布说明不一致', String(current.date));
     } else if (!Array.isArray(current.assets) || current.assets.length !== EXPECTED_ASSETS.length) {
       fail('v' + CURRENT + ' 产物条数异常', String(current.assets && current.assets.length));

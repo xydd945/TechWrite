@@ -64,12 +64,12 @@
   "meta": {
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
-    "generatedAt": "2026-12-25",
-    "latest": "2.12.0",
+    "generatedAt": "2026-12-27",
+    "latest": "3.0.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-25-2.12.0-发布说明.md",
-        "use": "v2.12.0 版本发布：本版重点解决公司电脑启动慢、任务栏卡顿：应用启动不再拉起 X Server，仅在 Remote-SSH 连接或手动开启 X11 时按需启动；默认改用支持 XInput2 2.0 的随盘 VcXsrv，并优化端口复用扫描（8514ms → 340ms）。同时 AI 助手在未填 API Key 时自动复用本机 DeepSeek Harness 已登录账号（deepseek-flash）；PDF 原理图大尺寸书签贴页边时按位号文本重新居中放大并高亮。"
+        "name": "docs/reports/2026-12-27-3.0.0-发布说明.md",
+        "use": "v3.0.0 版本发布：17 个面板可单独调整外观和常用操作。图谱首开不再被文献扫描阻塞，PDF 高亮按器件位号和信号文字定位。"
       }
     ],
     "conventions": {
@@ -81,6 +81,111 @@
     }
   },
   "releases": [
+    {
+      "version": "3.0.0",
+      "date": "2026-12-27",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.0.0",
+      "summary": "17 个面板可单独调整外观和常用操作。图谱首开不再被文献扫描阻塞，PDF 高亮按器件位号和信号文字定位。",
+      "highlights": [
+        "所有工具使用面板布局。右键页签可调整密度、字号和强调色，固定常用操作并排序。顶部菜单、面板和编辑区共享边界定位与键盘导航。",
+        "图谱支持大规模节点聚合、关系筛选与路径追踪。文献库按需加载，移出窗口线程，隐藏画布暂停动画。",
+        "电路图支持标签索引、跨页分组、离线 OCR、断点续扫和人工校对。按文字边界高亮同名标签，修复书签将 165% 误作 165 倍的缩放错误。",
+        "改进 Markdown 增量预览、超长源码编辑、PDF 多标签缓存、工作区恢复、全局搜索与保存冲突保护。",
+        "寄存器地址空间展示外设、地址块、位域、空洞与重叠。HDL View 增加设计层级、跨文件定位、波形驱动与多时钟检查。",
+        "优化终端分屏、SSH 重连、远端文件冲突处理和 X11 按需启动。AI 问答可在发送前检查和删除引用。",
+        "更新桌面图标和三卡片安装向导，沿用 DigWriter 应用标识。安装版和便携包均提供可离线检索的图文手册和 Atlas 教学工程。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.0.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "d97dc5e5abd68af5cdf2c451155f36da214fbc63e34aa7853576a4b14d54273d",
+          "sizeBytes": 112373248,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.0.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.0.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.0.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "079e10f681ada5f21636b60f7ca7cda455839101baf3824590ca03d43b11584d",
+          "sizeBytes": 100325517,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.0.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.0.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "e204d54f1262ccaf79a6818374228431c76f3ebae926a9799f0294d5473d155a",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.0.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "桌面应用",
+          "value": "Windows x64 正式主程序的文件版本与产品版本均为 3.0.0。93 组前端脚本和 212 项常规 Rust 测试通过。另有 11 项独立环境测试，执行记录按阶段列在工作台验收文档中。"
+        },
+        {
+          "label": "面板与菜单",
+          "value": "18 轮隔离桌面回归通过。150% 显示缩放下，16 个可见页签的右下角菜单均未越界。独占组的编辑区另行核对。17 个面板的偏好与固定操作可独立保存。"
+        },
+        {
+          "label": "图谱与图纸",
+          "value": "在含 98,304 个缓存条目的测试工程中，首次按下响应中位数从 2,588.9 ms 降至 35.1 ms，直接切入画布到两帧从 2,807.1 ms 降至 182.9 ms。每项每版 3 次。18 项合成图纸定位检查和 20 次公开原理图跳转均通过。"
+        },
+        {
+          "label": "构建与安装向导",
+          "value": "使用锁定依赖构建 Tauri 桌面程序与 Rust/WebView2 卡片向导，内嵌 Inno Setup 7 安装引擎。4 项向导测试、三个步骤及两次切换的预览、程序标识和图标检查通过。未在现有安装上执行覆盖升级或卸载。"
+        },
+        {
+          "label": "便携包和手册",
+          "value": "重新打开便携包并逐项比对 1,103 个文件。离线手册含 27 章和 35 份图像资料，通过两种窗口宽度下的 54 项浏览器检查，Atlas 示例包已回读。"
+        }
+      ],
+      "knownIssues": [
+        "面向 Windows 10 / 11 x64，需要 Microsoft Edge WebView2 运行时。当前程序没有发布者数字签名，请核对下载来源和对应版本的 SHA-256。",
+        "更新前请保存并退出正在运行的 DigWriter，备份项目和 .digwriter 元数据。便携版需要完整解压。需要随附的 X Server 时请选择安装版。",
+        "没有文字层的图纸依赖 OCR。扫描质量、旋转小字与重复网络名仍需人工核对。HDL 综合与仿真仅覆盖工具所支持的语法。",
+        "问答和工程助手的数据权限不同。连接外部模型前请核对发送内容，SSH 主机指纹应单独确认。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-27-3.0.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "2.12.0",
       "date": "2026-12-25",

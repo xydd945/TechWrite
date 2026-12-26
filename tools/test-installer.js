@@ -57,7 +57,7 @@ async function test(reduced, preview = false) {
   w.eval(read('wizard.js'));
   assert.equal(calls.pop().action, 'ready');
   checkSurface(0);
-  w.setupEvent({type: 'config', version: '2.12.0', path: 'C:\\DigWriter', desktop: false,
+  w.setupEvent({type: 'config', version: '3.0.0', path: 'C:\\DigWriter', desktop: false,
                 installed: preview ? null : '2.11.0', preview});
   if (preview) {
     assert.equal($('uninstall').hidden, true);

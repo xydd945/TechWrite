@@ -215,7 +215,7 @@ function siteRelease(m, knownIssues) {
       latest: v,
       dataSources: [{ name: docRel(m), use: `v${v} 版本发布：${m.summary}` }],
     }),
-    releases: [rel,...(m.keepHistory ? (oldData.releases||[]).filter(item=>item.version!==v) : [])],
+    releases: [rel,...(m.keepHistory ? (oldData.releases||[]).filter(item=>item.version!==v && item.statusLabel==='已发布' && item.published?.github) : [])],
   };
   writeText('site/releases.json', JSON.stringify(data, null, 2) + '\n');
   // 内嵌快照

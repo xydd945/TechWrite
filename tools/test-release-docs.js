@@ -18,7 +18,7 @@ const run=(...args)=>execFileSync(process.execPath,args,{cwd:work,stdio:'pipe',e
 try{
   for(const file of ['README.md','CHANGELOG.md','ui/assets/digwriter.svg','tools/release-docs.mjs',
     ...['app.js','index.html','style.css','check-data.js','releases.json','digwriter.svg'].map(name=>'site/'+name)])copy(file);
-  const prior=JSON.parse(read('site/releases.json')).releases;
+  const prior=JSON.parse(read('site/releases.json')).releases.filter(r=>r.statusLabel==='已发布');
   for (const item of prior)for(const ref of item.references)copy(ref.path);
   const version='99.42.1',date='2099-01-01',assets={};
   for(const [kind,name] of Object.entries({installer:'DigWriter_'+version+'_x64-setup.exe',

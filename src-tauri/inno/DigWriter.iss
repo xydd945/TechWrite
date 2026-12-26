@@ -1,7 +1,7 @@
 ; DigWriter installation engine. tools/build-inno.ps1 embeds this in the WebView2 wizard.
 
 #define MyAppName "DigWriter"
-#define MyAppVersion "2.12.0"
+#define MyAppVersion "3.0.0"
 #define MyAppPublisher "xydd945"
 #define MyAppURL "https://github.com/xydd945/TechWrite"
 #define MyAppExeName "dig-writer.exe"
