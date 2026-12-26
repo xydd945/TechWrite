@@ -6,6 +6,7 @@ import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/l
 import {tags} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
 import {hdl,codeExtensions,languageFor,setDiagnostics} from './code-view.js';
+import {mountPatch} from './patch-view.js';
 const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
   {tag:tags.strong, fontWeight:'700'},
@@ -192,4 +193,4 @@ function mount(parent, input, select, {code=false}={}) {
     destroy(){view.destroy();owner=null;value='';}
   };
 }
-window.DigWriterSource = {mount};
+window.DigWriterSource = {mount,mountPatch};

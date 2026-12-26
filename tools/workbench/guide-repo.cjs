@@ -16,6 +16,24 @@ const git=(...args)=>execFileSync('git',['-c','user.name=Atlas Lab','-c','user.e
   {cwd:dir,env,windowsHide:true,encoding:'utf8'});
 if(p.resolve(git('rev-parse','--show-toplevel').trim())!==dir || git('remote').trim())throw Error('Wrong guide repository');
 fs.writeFileSync(p.join(dir,'.gitignore'),'.digwriter/\n.sf-desk/\n');
+if(process.argv.includes('--patch')){
+  const path=p.join(dir,'bus[31].tsv');
+  function revision(tag){
+    const items=Array.from({length:48000},(_,i)=>{
+      const number=i+1;
+      return '数据通道\tBUS_'+String(number).padStart(5,'0')+'\t'+(number%12===0?tag:'base')+'\tADC_CLK';
+    });
+    fs.writeFileSync(path,items.join('\n')+'\n');
+  }
+  revision('R0');
+  git('add','--','.');
+  git('commit','--quiet','-m','Atlas • 初始通道表');
+  revision('R1');
+  git('-c','core.quotePath=false','--literal-pathspecs','add','--','bus[31].tsv');
+  git('commit','--quiet','-m','Atlas • 复核第 12 通道');
+  revision('R2');
+  process.exit(0);
+}
 const target=p.join(dir,'rtl','capture_lane.sv'),source=fs.readFileSync(target,'utf8');
 const prior=source.replaceAll('enable && adc_valid','enable');
 if(prior===source)throw Error('Atlas fixture changed');

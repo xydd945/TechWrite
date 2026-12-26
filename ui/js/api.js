@@ -17,6 +17,12 @@ window.SF.api = (function () {
     return invoke(command,{...args,target});
   }
 
+  function patchText(value) {
+    if (typeof value==='string') return value;
+    const bytes=Array.isArray(value)?Uint8Array.from(value):value;
+    return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  }
+
   function convertFileSrc(path) {
     if (core && core.convertFileSrc) return core.convertFileSrc(path);
     if (window.__TAURI__ && window.__TAURI__.convertFileSrc) return window.__TAURI__.convertFileSrc(path);
@@ -100,8 +106,8 @@ window.SF.api = (function () {
     gitCommit: function (files, message, name, email) {
       return gitCommand('git_commit', { files: files, message: message, name: name, email: email });
     },
-    gitDiff: function (path, staged) { return gitCommand('git_diff', { path: path, staged: staged }); },
-    gitShow: function (commit, path) { return gitCommand('git_show', { commit: commit, path: path || null }); },
+    gitDiff: function (path, staged) { return gitCommand('git_diff', { path: path, staged: staged }).then(patchText); },
+    gitShow: function (commit, path) { return gitCommand('git_show', { commit: commit, path: path || null }).then(patchText); },
     gitLog: function (limit, all) { return gitCommand('git_log', { limit: limit, all: all }); },
     gitBranches: function () { return gitCommand('git_branches'); },
     gitCheckoutCommit: function (commit) { return gitCommand('git_checkout_commit', { commit: commit }); },

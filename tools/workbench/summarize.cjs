@@ -95,6 +95,8 @@ for (const dir of fs.readdirSync(root).sort()) {
     summary.meter={running:data.guide?.active,paused:data.guide?.paused,
       outputs:data.guide?.voltages?.filter(item=>item[0]==='OutputElm').map(item=>item[1])};
   }
+  if (data.diffReview) summary.diffReview=data.diffReview;
+  if (data.patchCycles) summary.patchCycles=data.patchCycles;
   if (data.alignment) summary.alignment=data.alignment;
   if (data.pairFlow) summary.pairFlow=data.pairFlow;
   if (data.scenario==='md' && !data.complete && /^Q[0-4]-$/.test(data.missing?.key||'')) {

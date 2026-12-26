@@ -761,48 +761,112 @@ window.SF.git = (function () {
     }
   }
 
-  async function openFileDiff(entry) {
-    var ticket=++diffRequest;
-    try {
-      var text = await api.gitDiff(entry.path, entry.staged && !entry.untracked);
-      if (ticket!==diffRequest) return;
-      openDiff('文件差异 · ' + entry.path, text, '');
-    } catch (err) {
-      if (ticket!==diffRequest) return;
-      toast('读取差异失败：' + errorText(err), 'error');
-    }
+  function openFileDiff(entry) {
+    return openDiff('文件差异 · '+entry.path, '', ()=>api.gitDiff(entry.path,entry.staged && !entry.untracked));
   }
 
-  async function openCommitDiff(commit) {
-    var ticket=++diffRequest;
-    try {
-      var text = await api.gitShow(commit.hash);
-      if (ticket!==diffRequest) return;
-      openDiff('提交 ' + commit.short + ' · ' + commit.subject, text, commit.hash);
-    } catch (err) {
-      if (ticket!==diffRequest) return;
-      toast('读取提交失败：' + errorText(err), 'error');
-    }
+  function openCommitDiff(commit) {
+    return openDiff('提交 '+commit.short+' · '+commit.subject,commit.hash,()=>api.gitShow(commit.hash));
   }
 
-  function openDiff(title, text, commitHash) {
-    var modal = $('git-diff-modal');
-    if (!modal) return;
-    state.diffCommit = commitHash || '';
-    var titleEl = $('git-diff-title');
-    var body = $('git-diff-body');
-    var switchBtn = $('git-diff-switch');
-    if (titleEl) titleEl.textContent = title;
-    if (body) body.textContent = text || '（无差异）';
-    if (switchBtn) switchBtn.classList.toggle('hidden', !commitHash || limited());
+  let patchView=null,patchFocus=null;
+  function releasePatch() {
+    patchView?.destroy();
+    patchView=null;
+    const body=$('git-diff-body');
+    if(body) {
+      body.replaceChildren();
+      body.classList.remove('is-virtual');
+      body.style.removeProperty('--patch-lines');
+      body.removeAttribute('aria-busy');
+    }
+    if ($('git-patch-tools')) $('git-patch-tools').hidden=true;
+  }
+  function patchPosition(index) {
+    const field=$('git-patch-number');
+    field.value=String(index);
+    field.max=String(patchView.count);
+    field.disabled=patchView.count<=1;
+    $('git-patch-count').textContent='/ '+patchView.count.toLocaleString();
+  }
+  function stepPatch(delta) {
+    if(!patchView?.count)return;
+    patchPosition(patchView.step(delta));
+  }
+  async function openDiff(title,commitHash,read) {
+    const modal=$('git-diff-modal'),body=$('git-diff-body');
+    if (!modal || !body) return;
+    const ticket=++diffRequest;
+    if(modal.classList.contains('hidden'))patchFocus=document.activeElement;
+    releasePatch();
+    state.diffCommit='';
+    $('git-diff-title').textContent=title;
+    $('git-diff-switch')?.classList.add('hidden');
+    if($('git-patch-copy'))$('git-patch-copy').disabled=true;
+    body.textContent='正在读取差异…';
+    body.setAttribute('aria-busy','true');
     modal.classList.remove('hidden');
+    $('git-diff-close')?.focus({preventScroll:true});
+    const stale=()=>ticket!==diffRequest || modal.classList.contains('hidden');
+    let text;
+    try {
+      // Request the virtual viewer and local Git in parallel. A close or
+      // workspace switch invalidates both the read and the in-flight index.
+      const loading=window.DigWriterSource?.mountPatch ? null : SF.features?.load?.('source')?.catch(()=>null);
+      text=await read();
+      if(stale())return;
+      if(loading)await loading;
+    } catch(error) {
+      if (!stale()){
+        closeDiff();
+        toast('读取差异失败：'+errorText(error),'error');
+      }
+      return;
+    }
+    try {
+      if (stale())return;
+      if(text && window.DigWriterSource?.mountPatch && $('git-patch-tools')){
+        body.classList.add('is-virtual');
+        const view=await window.DigWriterSource.mountPatch(body,text,stale,patchPosition);
+        if(stale()){view?.destroy();return;}
+        if(view) {
+          patchView=view;
+          $('git-patch-add').textContent='+'+view.additions.toLocaleString();
+          $('git-patch-del').textContent='−'+view.deletions.toLocaleString();
+          $('git-patch-tools').hidden=!view.count;
+          $('git-patch-prev').disabled=$('git-patch-next').disabled=view.count<2;
+          patchPosition(view.count?1:0);
+          view.focus();
+          return;
+        }
+      }
+    } catch(error) {
+      if (stale())return;
+      console.warn('差异查看器加载失败，使用纯文本',error);
+    } finally {
+      if (!stale()) {
+        body.removeAttribute('aria-busy');
+        state.diffCommit=commitHash||'';
+        $('git-diff-switch')?.classList.toggle('hidden',!commitHash || limited());
+        if($('git-patch-copy'))$('git-patch-copy').disabled=!text;
+      }
+    }
+    // Preserve the complete text when the optional editor cannot be loaded.
+    body.classList.remove('is-virtual');
+    body.textContent=text || '（无差异）';
+    body.scrollTop=body.scrollLeft=0;
+    body.focus({preventScroll:true});
   }
 
   function closeDiff() {
     diffRequest++;
-    var modal = $('git-diff-modal');
-    if (modal) modal.classList.add('hidden');
-    state.diffCommit = '';
+    const modal=$('git-diff-modal');
+    if(modal)modal.classList.add('hidden');
+    if($('git-diff-title'))$('git-diff-title').textContent='';
+    state.diffCommit='';
+    releasePatch();
+    if (patchFocus?.isConnected)patchFocus.focus({preventScroll:true});
+    patchFocus=null;
   }
 
   async function switchCommit(commit) {
@@ -1021,6 +1085,37 @@ window.SF.git = (function () {
     if (diffSwitch) diffSwitch.addEventListener('click', function () { switchCommit(state.diffCommit); });
     var diffModal = $('git-diff-modal');
     if (diffModal) diffModal.addEventListener('click', function (e) { if (e.target === diffModal) closeDiff(); });
+    $('git-patch-number')?.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||!patchView)return;
+      event.preventDefault();
+      event.stopPropagation();
+      patchPosition(patchView.jump(event.currentTarget.valueAsNumber));
+      patchView.focus();
+    });
+    $('git-patch-prev')?.addEventListener('click',()=>stepPatch(-1));
+    $('git-patch-next')?.addEventListener('click',()=>stepPatch(1));
+    $('git-patch-copy')?.addEventListener('click',async()=>{
+      const text=patchView?.text() || $('git-diff-body')?.textContent;
+      if (!text || $('git-diff-body')?.hasAttribute('aria-busy'))return;
+      try {await navigator.clipboard.writeText(text);toast('已复制完整差异');}
+      catch (_) {toast('复制失败，请在差异区全选后复制','warn');}
+    });
+    diffModal?.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDiff();return;}
+      if(e.key==='F7'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+        e.preventDefault();e.stopPropagation();
+        stepPatch(e.shiftKey?-1:1);
+      }
+      if(e.key==='Tab'){
+        const items=Array.from(diffModal.querySelectorAll('button:not(:disabled),.cm-content,[tabindex="0"]'))
+          .filter(el=>el.offsetWidth>0 && !(el.id==='git-diff-body' && patchView));
+        const current=items.indexOf(document.activeElement);
+        if(items.length && (current<0 || (e.shiftKey?current===0:current===items.length-1))){
+          e.preventDefault();e.stopPropagation();
+          items[e.shiftKey?items.length-1:0].focus({preventScroll:true});
+        }
+      }
+    });
 
     var dirtyClose = $('git-dirty-close');
     if (dirtyClose) dirtyClose.addEventListener('click', function () { resolveDirty('cancel'); });

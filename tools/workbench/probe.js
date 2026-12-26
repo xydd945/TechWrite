@@ -5694,6 +5694,121 @@
       status.verified=true;
     }
   }
+  async function reviewPatch(){
+    const strict=cfg.scenario==='patchcheck',log=out.diffReview={};
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed??=[]).push(label);};
+    const visible=()=>!$('#git-diff-modal').classList.contains('hidden');
+    const text=$('#git-diff-body'),name='bus[31].tsv';
+    SF.dock.openPanel('git');await paint();
+    const entry=()=>$('#git-changes .git-check-file[data-path="'+name+'"]');
+    await wait(()=>entry() && $('#git-log .git-commit'),'local changes and history');
+    const selected=entry().parentElement.querySelector('.git-file');
+    const expected=await SF.api.gitDiff(name,false);
+    let copied='';
+    if(strict)Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async value=>{copied=value;}
+    }});
+    const copy=async()=>{
+      copied='';
+      $('#git-patch-copy').click();
+      await wait(()=>copied,'copied patch');
+      const result=copied;copied='';
+      return result;
+    };
+    await measure('collect');await checkpoint('before');
+    for(const kind of ['working','history']){
+      if(kind==='history')$('#git-log').closest('details').open=true;
+      await frames('patch.'+kind,async()=>{
+        await time('patch.'+kind,async()=>{
+          (kind==='working'?selected:$('#git-log .git-commit')).click();
+          await wait(()=>visible()&&!text.hasAttribute('aria-busy')&&
+            (strict?text.querySelector('.cm-content'):text.textContent.startsWith('diff --git ')),'Git patch');
+          await paint();
+        });
+      });
+      await sleep(200);
+      const raw=strict?await copy():text.textContent,tag=kind==='working'?'R2':'R1';
+      const item=log[kind]={size:new TextEncoder().encode(raw).length,count:(raw.match(/^@@ /gm)||[]).length,
+        tail:raw.includes('BUS_48000\t'+tag),truncated:raw.includes('diff 已截断'),
+        children:text.querySelectorAll('*').length};
+      await checkpoint(kind);
+      if(strict){
+        check(item.tail&&!item.truncated&&item.count===4000,'all '+kind+' hunks');
+        const content=text.querySelector('.cm-content'),scroll=text.querySelector('.cm-scroller');
+        const lines=()=>text.querySelectorAll('.cm-line').length;
+        check($('#git-patch-count').textContent.replaceAll(',','').endsWith('4000'),'correct hunk count');
+        check(lines()>0&&lines()<200,'bounded visible rows');
+        const original=kind==='working'?expected:await SF.api.gitShow((await SF.api.gitLog(2,false))[0].hash);
+        check(raw===original,'complete unmodified patch');
+        check(text.querySelector('.dw-patch-add') && text.querySelector('.dw-patch-del'),'both kinds marked');
+        const key=(k,code,extra={})=>content.dispatchEvent(new KeyboardEvent('keydown',
+          {key:k,keyCode:code,which:code,bubbles:true,cancelable:true,...extra}));
+        content.focus();
+        key('a',65,{ctrlKey:true});await paint();
+        const data=new DataTransfer();
+        content.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));
+        check(data.getData('text/plain')===raw,'lossless selection through virtual rows');
+        $('#git-patch-prev').click();await paint();await sleep(200);
+        check(scroll.scrollTop>scroll.scrollHeight*.99&&text.textContent.includes('BUS_48000'),'navigate to last hunk');
+        key('F7',118);await paint();await sleep(200);
+        check(scroll.scrollTop<scroll.clientHeight&&text.textContent.includes('BUS_00012'),'navigate to first hunk');
+        const jump=$('#git-patch-number');
+        jump.focus();jump.value='2375';
+        jump.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+        await paint();await sleep(160);
+        check(text.textContent.includes('BUS_28500')&&jump.value==='2375','jump to block 2375');
+        await frames('patch.scroll',async()=>{
+          for(let i=0;i<=36;i++){scroll.scrollTop=i*(scroll.scrollHeight-scroll.clientHeight)/36;await next();}
+        });
+        check(await copy()===raw && lines()<200,'scroll retains raw text');
+        check(jump.value==='4000','scroll position follows last visible hunk');
+      }
+      $('#git-diff-close').click();await paint();
+      item.retainedChars=text.textContent.length;
+      if(strict)check(!item.retainedChars&&!text.childElementCount,'release on close');
+    }
+    if(strict){
+      const originalDiff=SF.api.gitDiff;
+      let release;
+      const gate=new Promise(resolve=>release=resolve);
+      try {
+        SF.api.gitDiff=()=>gate;
+        selected.click();
+        check(visible()&&text.getAttribute('aria-busy')==='true'&&$('#git-patch-copy').disabled,'immediate pending state');
+        $('#git-diff-close').click();
+        release('late result');
+        await paint();await sleep(100);
+        check(!visible()&&!text.textContent&&!$('#git-diff-title').textContent,'ignore result after close');
+      }finally {release('');SF.api.gitDiff=originalDiff;}
+    }
+    await measure('collect');await checkpoint('after');
+  }
+  async function patchMemory(){
+    const sample=out.patchCycles=[],weak=[];
+    SF.dock.openPanel('git');await paint();
+    const button=()=>$('#git-changes .git-check-file[data-path="bus[31].tsv"]')?.parentElement?.querySelector('.git-file');
+    await wait(()=>button()&&$('#git-log .git-commit'),'review fixture');
+    const body=$('#git-diff-body');
+    for(let i=0;i<12;i++){
+      if(i%2)$('#git-log').closest('details').open=true;
+      (i%2?$('#git-log .git-commit'):button()).click();
+      await wait(()=>$('.git-diff-body .cm-content')&&$('.dw-patch-add'),'diff renderer');
+      await paint();
+      weak.push(new WeakRef(body.querySelector('.cm-editor')));
+      let inner=body.querySelector('.cm-scroller');
+      inner.scrollTop=inner.scrollHeight;
+      inner=null;
+      await paint();await sleep(100);
+      if(!body.textContent.includes('BUS_48000'))throw Error('last block missing');
+      $('#git-diff-close').click();await paint();
+      if(body.childNodes.length)throw Error('view left attached');
+      if((i+1)%3===0){
+        await sleep(350);await measure('collect');await sleep(90);await measure('collect');
+        const state=await measure('dom'),mem=await measure('heap');
+        sample.push({iteration:i+1,nodes:state.nodes,heap:mem.usedSize,views:weak.filter(ref=>ref.deref()).length});
+      }
+    }
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -5843,6 +5958,8 @@
       case 'alignverify': case 'alignbefore': return alignedSplit();
       case 'pairverify': case 'pairbefore': return splitDrive();
       case 'circuitverify': case 'circuitdump': return circuitAnalysis();
+      case 'patchcheck': case 'patchbefore': return reviewPatch();
+      case 'patchmemory': return patchMemory();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

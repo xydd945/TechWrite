@@ -339,3 +339,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 ### 电路分析
 
 `circuitdump` 记录旧版读取 3,202 个电路对象后的数量、末项和运行状态。`circuitverify` 通过菜单导出，再读回 JSON、检查原始文件。该电路以并联负载构造，适合验证大量探针读取，不能用来预测同规模多节点求解耗时。用 `guidecircuit` 复核 [Divider.cir](../../docs/example/Atlas/Divider.cir) 的两个输出，用 `guidedrawing` 核对框图元件。ZiroEDA 场景加载本地 ECC83 示例。Git 差异图仅在新建的隔离工作区生成。
+
+### 大型 Git 补丁
+
+`patchbefore` 与 `patchcheck` 使用同一份 48,000 行夹具，比较文件与提交差异。前者通过旧版读取器复现截断，后者在界面检查 4,000 个块、首尾定位、跳转到第 2,375 块和完整复制。仅在新建测试仓库运行，使用本地虚拟作者。用 `patchmemory` 交替开关 12 次，每 3 次主动回收，测试脚本在回收前解除对滚动容器的强引用。

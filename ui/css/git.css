@@ -475,3 +475,43 @@
 #git-panel .git-row{box-sizing:border-box}
 #git-panel .git-select-head{position:sticky;top:0;background:var(--paper);z-index:1}
 #git-panel .git-file:focus-visible{outline:1px solid var(--accent);border-radius:3px}
+
+/* Keep the original line signs and line numbers readable without relying on colour. */
+#git-diff-modal .git-modal-card{width:min(980px,94vw);border-radius:12px}
+#git-diff-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#git-patch-tools:not([hidden]){display:flex;gap:8px;align-items:center;padding:6px 14px;
+  border-bottom:1px solid var(--line);font-size:12px;background:var(--paper)}
+#git-patch-add,#git-patch-del{font:600 12px/1.6 var(--font-mono);padding:0 7px;color:var(--ink);border-radius:4px}
+#git-patch-add{background:color-mix(in srgb,#21b684 22%,var(--paper))}
+#git-patch-del{background:color-mix(in srgb,#e65869 22%,var(--paper))}
+#git-patch-tools label{margin-left:auto;color:var(--ink-soft)}
+#git-patch-number{width:8ch;text-align:center;background:var(--paper-2);color:var(--ink);font:12px var(--font-mono);
+  border:1px solid var(--line);border-radius:4px;padding:4px;appearance:textfield}
+#git-patch-number:disabled{background:none;border-color:transparent;padding-inline:0;width:2ch}
+#git-patch-number::-webkit-inner-spin-button{appearance:none}
+#git-patch-count{color:var(--ink-soft);font-variant-numeric:tabular-nums}
+#git-patch-tools button{padding:3px 9px;background:var(--paper-2);color:var(--ink);border:1px solid var(--line);
+  border-radius:4px;font-size:13px;cursor:pointer}
+#git-patch-tools button:hover:enabled{color:var(--accent);background:var(--accent-bg)}
+#git-patch-tools button:disabled{opacity:.48;cursor:default}
+#git-patch-copy{margin-right:auto}
+.git-diff-body.is-virtual{flex:0 1 auto;overflow:hidden;white-space:normal;
+  padding:0;font:12.5px/1.6 var(--font-mono);color:var(--ink);
+  height:min(62vh,calc(var(--patch-lines,4) * 1.6em + 32px));background:var(--paper)}
+.git-diff-body .cm-editor{height:100%;color:inherit;outline:none}
+.git-diff-body .cm-scroller{font:inherit;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+.git-diff-body .cm-content{padding:12px 0;caret-color:var(--accent)}
+.git-diff-body .cm-content::selection,.git-diff-body .cm-line::selection{background:var(--sel-bg);color:var(--sel-ink)}
+.git-diff-body .cm-line{padding:0 14px}
+.git-diff-body .cm-gutters{background:var(--sidebar);border-right:1px solid var(--line);color:var(--ink-soft)}
+.git-diff-body .dw-patch-nums .cm-gutterElement>span{display:flex;font-variant-numeric:tabular-nums}
+.git-diff-body .dw-patch-nums .cm-gutterElement>span>span{display:inline-block;min-width:5ch;padding:0 6px;text-align:right}
+.git-diff-body .dw-patch-add{background:color-mix(in srgb,#21b684 17%,var(--paper))}
+.git-diff-body .dw-patch-del{background:color-mix(in srgb,#e65869 16%,var(--paper))}
+.git-diff-body .dw-patch-file{color:var(--ink-soft);background:var(--paper-2)}
+.git-diff-body .dw-patch-hunk{background:color-mix(in srgb,#5796df 17%,var(--paper))}
+@media(max-width:480px){
+  #git-patch-tools:not([hidden]){padding-inline:7px;gap:4px;flex-wrap:wrap}
+  .git-diff-body .dw-patch-nums .cm-gutterElement>span>span{min-width:4ch;padding:0 3px}
+  .git-diff-body .cm-line{padding:0 8px}
+}

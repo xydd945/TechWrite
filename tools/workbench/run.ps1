@@ -23,7 +23,7 @@ if ($Baseline) {
 }
 $seed = Join-Path $work 'fixtures'
 $gitTest = $Case -in 'gitscope','gitcheck'
-$demo = $Case -like 'guide*' -or $Case -eq 'atlasflow'
+$demo = $Case -like 'guide*' -or $Case -in 'atlasflow','patchbefore','patchcheck','patchmemory'
 if ($demo -or $gitTest) { $seed = Join-Path $root 'docs\example\Atlas' }
 $dir = Join-Path $work "results\$Label"
 $data = Get-WorkbenchProfileDirectory $root $Profile
@@ -61,8 +61,10 @@ if ($gitTest) {
   node "$PSScriptRoot\git-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
 }
-if ($Case -eq 'guidegit') {
-  node "$PSScriptRoot\guide-repo.cjs" $workspace
+if ($Case -in 'guidegit','patchbefore','patchcheck','patchmemory') {
+  $patchArgs=@()
+  if ($Case -ne 'guidegit') { $patchArgs+='--patch' }
+  node "$PSScriptRoot\guide-repo.cjs" $workspace @patchArgs
   if ($LASTEXITCODE) { throw 'Cannot prepare the guide repository' }
 }
 if ($Case -like 'ownership*') {

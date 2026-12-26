@@ -140,6 +140,9 @@
       await wait(()=>$(key),'changes ready',12000);
       $(key).parentElement.querySelector('.git-file').click();
       await wait(()=>$('#git-diff-body').textContent.includes('enable && adc_valid'),'condition diff');
+      profile.lines=$$('#git-diff-body .cm-line').length;
+      if(!profile.lines || $$('#git-diff-body .dw-patch-add').length!==2 ||
+          $$('#git-diff-body .dw-patch-del').length!==2)throw Error('missing diff marks');
       if(/Users[\\/]|[\w.-]+@[\w.-]+/.test($('#git-diff-body').textContent))throw Error('private text in diff');
       await shot('review',{region:area($('#git-diff-modal .git-modal-card')),width:1440});
       return;
@@ -220,7 +223,10 @@
       await openFiles('Registers.md','Atlas.md','Timing.md');
       await b.setView('split');
       await wait(()=>$('#preview svg') && $('#source .cm-line'),'timing diagram');
-      await shot('writing',{waitMs:660});
+      await stable(660);
+      const title=$('#preview h1').getBoundingClientRect(),header=$('#preview-pane .pane-label').getBoundingClientRect();
+      if(title.top<header.bottom)throw Error('Preview heading behind sticky label');
+      await shot('writing');
       return;
     }
     if(f==='guidefigures'){
@@ -478,7 +484,8 @@
         await shot('remote',{waitMs:650});
         pick('.remote-row');
         await wait(()=>b.current.remote && b.current.md.includes('时钟约束'),'open test note');
-        await shot('remote-editor');
+        const laptop=$('#remote-panel .remote-row').getBoundingClientRect();
+        await shot('remote-editor',{region:[0,0,innerWidth,Math.ceil(laptop.bottom)+18],width:1420});
       } finally {terminal.closeAll();await measure('lab-stop');}
       return;
     }

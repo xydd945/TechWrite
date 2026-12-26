@@ -16,7 +16,6 @@ use crate::{canonical_workspace, display_path, AppState};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 const NETWORK_TIMEOUT_SECS: u64 = 120;
-const MAX_DIFF_BYTES: usize = 320_000;
 const MAX_CONFLICT_BYTES: usize = 120_000;
 
 #[derive(Debug)]
@@ -655,12 +654,18 @@ pub async fn git_diff(
     path: String,
     staged: bool,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<tauri::ipc::Response, String> {
     let workspace = canonical_workspace(&state)?;
     let (root, prefix) = scoped_root(&workspace, target).await?;
     let file = clean_relative(&path)?;
     check_file_scope(&file, prefix.as_deref())?;
-    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--unified=3"];
+    let mut args = vec![
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--unified=3",
+    ];
     if prefix.is_some() {
         args.push("--no-renames");
     }
@@ -675,7 +680,7 @@ pub async fn git_diff(
     } else {
         result.stdout
     };
-    Ok(truncate_diff(text))
+    Ok(diff_response(text))
 }
 
 #[tauri::command]
@@ -684,12 +689,13 @@ pub async fn git_show(
     commit: String,
     path: Option<String>,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<tauri::ipc::Response, String> {
     let workspace = canonical_workspace(&state)?;
     let (root, prefix) = scoped_root(&workspace, target).await?;
     let commit = validate_commit_id(&commit)?;
     let mut args = vec![
         "show",
+        "--no-color",
         "--format=",
         "--no-ext-diff",
         "--no-textconv",
@@ -711,19 +717,13 @@ pub async fn git_show(
         args.push(file);
     }
     let result = run_git_at(&root, &args, DEFAULT_TIMEOUT_SECS).await?;
-    Ok(truncate_diff(result.stdout))
+    Ok(diff_response(result.stdout))
 }
 
-fn truncate_diff(mut text: String) -> String {
-    if text.len() > MAX_DIFF_BYTES {
-        let mut end = MAX_DIFF_BYTES;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-        text.push_str("\n\n… diff 已截断 …\n");
-    }
-    text
+// Send the complete decoded patch as bytes. The frontend only mounts
+// visible rows, and does not have to parse a second JSON-escaped copy.
+fn diff_response(text: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(text.into_bytes())
 }
 
 #[tauri::command]
@@ -1556,11 +1556,14 @@ mod tests {
     }
 
     #[test]
-    fn diff_preview_ends_on_a_valid_character() {
-        let source = "线".repeat(MAX_DIFF_BYTES / 3 + 4);
-        let result = truncate_diff(source);
-        assert!(result.starts_with(&"线".repeat(MAX_DIFF_BYTES / 3)));
-        assert!(result.contains("diff 已截断"));
+    fn response_preserves_tail_of_large_multilingual_patch() {
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        let source = format!("{}\n+末行 BUS[31] = 1\n", "线\t旧值\n".repeat(120_000));
+        let raw = diff_response(source.clone()).body().unwrap();
+        let InvokeResponseBody::Raw(bytes) = raw else {
+            panic!("expected a raw patch response")
+        };
+        assert_eq!(bytes, source.as_bytes());
     }
 
     #[test]
