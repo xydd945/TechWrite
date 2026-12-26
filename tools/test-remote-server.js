@@ -638,16 +638,19 @@ await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.26.2 
       assert.strictEqual(empty.data.kind, 'invalid_params');
     });
 
-    await test('A3/terminal：open 后收到 ESC[6n → 应答 → 输入回显 → resize → close/exit', async function () {
+    await test('A3/terminal：启动无需继承光标，输入回显、调整、关闭和退出均可用', async function () {
       const opened = await peer.call('term.open', { cols: 80, rows: 24 }, 30000);
       assert.ok(opened.termId, 'term.open 应返回 termId');
       const termId = opened.termId;
 
       const handshake = await pumpTerm(peer, termId, {
-        until: (state) => state.replies >= 1,
+        until: (state) => state.replies >= 1 || (process.platform === 'win32' ? state.collected.includes('>') : !!state.collected),
         timeoutMs: 25000
       });
-      assert.ok(handshake.collected.includes('\u001b[6n'), 'ConPTY 应发出 ESC[6n：' + JSON.stringify(handshake.collected.slice(0, 200)));
+      if (process.platform==='win32') {
+        assert.ok(handshake.collected.includes('>'),'ConPTY 应直接给出提示符');
+        assert.equal(handshake.replies,0,'新终端不应等待父光标应答');
+      }
 
       const marker = 'QA_TERM_MARKER_' + process.pid;
       await peer.call('term.write', { termId: termId, data: b64('echo ' + marker + '\r\n') }, 15000);
@@ -673,7 +676,7 @@ await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.26.2 
       const shell = IS_WINDOWS ? 'cmd.exe' : '/bin/sh';
       const opened = await peer.call('term.open', { cols: 60, rows: 20, shell: shell }, 30000);
       const termId = opened.termId;
-      await pumpTerm(peer, termId, { until: (state) => state.replies >= 1, timeoutMs: 25000 });
+      await pumpTerm(peer, termId, { until: (state) => state.replies>=1 || !!state.collected, timeoutMs: 25000 });
       const marker = 'QA_SHELL_' + process.pid;
       await peer.call('term.write', { termId: termId, data: b64('echo ' + marker + '\r\n') }, 15000);
       const echoed = await pumpTerm(peer, termId, {

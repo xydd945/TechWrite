@@ -6082,6 +6082,47 @@
     } finally {SF.toast=original;}
   }
 
+  async function termRapid() {
+    const t=SF.terminal,stats=out.rapid={opened:0,closed:0,restored:0};
+    const list=uid=>$$('.tt-close').find(el=>el.dataset.close===uid);
+    const base=await t.openLocal('cmd');
+    try {
+      await wait(()=>list(base.uid),'baseline term');
+      for(let i=0;i<24;i++) {
+        const start=now();
+        const entry=await t.openLocal('cmd');
+        const ready=now();
+        stats.opened++;
+        record('fastpty.create',ready-start);
+        if(!list(entry.uid)||t.count()!==2)throw Error('fresh tab missing');
+        const delay=[0,8,18,32][i%4];
+        if(delay)await sleep(delay);
+        const close=now();
+        list(entry.uid).click();
+        record('fastpty.lifetime',close-ready);
+        await wait(()=>entry.disposed && t.count()===1,'fresh tab disposed',4000);
+        stats.closed++;
+        await paint();
+        record('fastpty.closed',now()-close);
+        if(t.activeTerm()!==base || !list(base.uid))throw Error('original term lost');
+        stats.restored++;
+      }
+      base.term.input('echo READY-%COMSPEC%\r');
+      await wait(()=>{
+        const buf=base.term.buffer.active;
+        for(let i=0;i<buf.length;i++) {
+          const text=buf.getLine(i)?.translateToString(true)||'';
+          if(text.includes('READY-')&&/cmd\.exe/i.test(text))return true;
+        }
+        return false;
+      },'surviving shell response');
+    } finally {
+      list(base.uid)?.click();
+      await wait(()=>t.count()===0,'close remaining terminal');
+      await paint();
+    }
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6235,6 +6276,7 @@
       case 'patchcheck': case 'patchbefore': return reviewPatch();
       case 'patchmemory': return patchMemory();
       case 'importbefore': case 'importdesk': case 'importguard': return importDesk();
+      case 'termrapid': return termRapid();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

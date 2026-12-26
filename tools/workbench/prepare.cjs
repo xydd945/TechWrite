@@ -77,6 +77,9 @@ if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
+if (fs.existsSync(path.join(source,'vendor/portable-pty/Cargo.toml'))) {
+  for (const file of ['src','Cargo.toml','LICENSE.md']) mirror('vendor/portable-pty/'+file);
+}
 // Only new trees have a loopback SSH lab. The historical reference must
 // compile with its own dependencies and with no test server.
 const lab=fs.existsSync(path.join(source,'src-tauri/src/ssh_lab.rs'));

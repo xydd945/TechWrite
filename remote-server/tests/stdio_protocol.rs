@@ -175,10 +175,8 @@ impl Server {
         stdin.flush().expect("flush 裸数据");
     }
 
-    /// 处理 ConPTY 光标位置握手：portable-pty 以 `PSUEDOCONSOLE_INHERIT_CURSOR`
-    /// 创建伪控制台，conhost 启动时会向"终端"发 ESC[6n 并等待 ESC[row;colR，
-    /// 否则 shell 不会真正开始执行。真实客户端是 xterm.js（其 deviceStatus 会
-    /// 自动回应）；这里模拟终端回应一次，返回握手期间收到的输出。
+    /// Return the startup output. Answer any cursor query so an older
+    /// server also exits cleanly while the caller reports the regression.
     fn pump_term_handshake(&mut self, term_id: &str, timeout: Duration) -> String {
         let deadline = Instant::now() + timeout;
         let mut collected = String::new();
@@ -190,6 +188,7 @@ impl Server {
             if value["method"] == "term/data" && value["params"]["termId"] == term_id {
                 let bytes = unb64(value["params"]["data"].as_str().expect("term/data.data"));
                 collected.push_str(&String::from_utf8_lossy(&bytes));
+                if !cfg!(windows) || collected.contains('>') {return collected;}
                 if collected.contains("\u{1b}[6n") {
                     self.request(
                         "term.write",
@@ -456,10 +455,9 @@ fn term_lifecycle_echoes_and_exits() {
         .to_string();
 
     let handshake = server.pump_term_handshake(&term_id, WAIT);
-    assert!(
-        handshake.contains("\u{1b}[6n"),
-        "ConPTY 应发出 ESC[6n 光标请求：{handshake:?}"
-    );
+    if cfg!(windows) {
+        assert!(handshake.contains('>') && !handshake.contains("\u{1b}[6n"));
+    }
 
     // 默认 shell（Windows powershell.exe / Unix $SHELL）也应能打开并完成握手后关闭。
     let default_open = server.request("term.open", json!({ "cols": 80, "rows": 24 }));
@@ -468,10 +466,9 @@ fn term_lifecycle_echoes_and_exits() {
         .expect("默认 shell termId")
         .to_string();
     let default_handshake = server.pump_term_handshake(&default_id, WAIT);
-    assert!(
-        default_handshake.contains("\u{1b}[6n"),
-        "默认 shell 也应完成 ConPTY 光标握手：{default_handshake:?}"
-    );
+    if cfg!(windows) {
+        assert!(default_handshake.contains('>') && !default_handshake.contains("\u{1b}[6n"));
+    }
     let default_closed = server.request("term.close", json!({ "termId": default_id }));
     assert_eq!(default_closed, json!({}));
 

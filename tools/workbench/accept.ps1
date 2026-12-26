@@ -66,7 +66,7 @@ switch($Set) {
         Invoke-WorkbenchSequence "$case-r$n=$case"
       }
     }
-    foreach($case in 'termsplit','termsoak','ainative','aitools','aiquality','aisoak','hdlui',
+    foreach($case in 'termsplit','termrapid','termsoak','ainative','aitools','aiquality','aisoak','hdlui',
         'hdllayout','hdlwavestress','hdldomains','atlasflow','graphmodes','graphlocation',
         'graphdamage','regkeys','regui','indexflow','pdflabels','ocr'){
       Invoke-WorkbenchSequence $case

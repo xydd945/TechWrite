@@ -6,10 +6,7 @@
 //!   `termId` 再收到该终端的 `term/data`。
 //! * `term.close` 幂等（不存在也算成功），实际 kill 延后到响应写出之后。
 //!
-//! Windows 注意：portable-pty 以 `PSUEDOCONSOLE_INHERIT_CURSOR` 创建 ConPTY，
-//! 启动时 conhost 会向"终端"发 `ESC[6n` 并等待 `ESC[row;colR` 回应，否则 shell
-//! 不会真正开始输出。真实客户端是 xterm.js（其 `deviceStatus` 会自动回应）；
-//! 其它终端实现必须同样回应，测试里由 `reply_cursor_query` 模拟。
+//! Windows 终端独立创建，Shell 程序主动发出的光标请求仍由客户端应答。
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -296,7 +293,6 @@ impl Drop for Terminals {
     fn drop(&mut self) {
         // 防御性清理：即使调用方忘了 close_all（或测试中途 panic），也要先杀掉
         // 子进程再关闭伪控制台，否则关闭 ConPTY 可能阻塞
-        //（INHERIT_CURSOR 握手未完成时尤其明显）。
         self.close_all();
     }
 }
@@ -394,8 +390,6 @@ mod tests {
 
     /// 模拟终端对 ConPTY `ESC[6n`（光标位置查询）的回应。
     ///
-    /// portable-pty 用 `PSUEDOCONSOLE_INHERIT_CURSOR` 创建 ConPTY，启动时 conhost
-    /// 会向"终端"发 ESC[6n 并等待 ESC[row;colR 回应，否则 shell 不会真正开始输出。
     /// 真实客户端是 xterm.js（其 deviceStatus 会自动回应），测试里手工回应一次。
     fn reply_cursor_query(
         terminals: &mut Terminals,
@@ -416,6 +410,7 @@ mod tests {
                                 collected.push_str(&String::from_utf8_lossy(
                                     &b64_decode(&params.data).expect("解码输出"),
                                 ));
+                                if !cfg!(windows)||collected.contains('>') {return collected;}
                                 if collected.contains("\u{1b}[6n") {
                                     terminals
                                         .write(TermWriteParams {
@@ -456,10 +451,10 @@ mod tests {
         let term_id = opened.term_id.clone();
 
         let handshake = reply_cursor_query(&mut terminals, &rx, &term_id);
-        assert!(
-            handshake.contains("\u{1b}[6n"),
-            "ConPTY 应发出 ESC[6n 光标请求：{handshake:?}"
-        );
+        if cfg!(windows) {
+            assert!(handshake.contains('>') && !handshake.contains("\u{1b}[6n"),
+                "独立终端应直接给出提示符");
+        }
 
         // 覆盖 term.resize 路径。
         terminals

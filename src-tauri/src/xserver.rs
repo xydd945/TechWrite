@@ -46,7 +46,7 @@ pub const X_PORT: u16 = 6000;
 pub const X_PORT_MAX: u16 = X_PORT + 19;
 
 /// 当前实际使用的端口（桥接与状态查询都读它）。0 表示还没确定，按 [`X_PORT`] 处理。
-static ACTIVE_PORT: AtomicU16 = AtomicU16::new(X_PORT);
+static ACTIVE_PORT: AtomicU16 = AtomicU16::new(0);
 
 /// 单次启动等待监听的时长；GLX/nowgl 两次尝试 × 最多 3 个端口。
 const START_TIMEOUT: Duration = Duration::from_secs(6);
@@ -104,6 +104,27 @@ pub struct XServerStatus {
 }
 
 impl XServerState {
+    /// A normal terminal needs no network round trip. Propagate only an
+    /// explicitly started display, with its file name for local X clients.
+    pub(crate) fn terminal_display(&self) -> Option<(u16, Option<PathBuf>)> {
+        let mut inner = self.lock();
+        if inner.port == 0 || inner.port != ACTIVE_PORT.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Some(child) = inner.child.as_mut() {
+            if !matches!(child.try_wait(), Ok(None)) {
+                inner.child = None;
+                inner.authority = None;
+                inner.port = 0;
+                return None;
+            }
+        } else if !adopt_external_enabled() {
+            return None;
+        }
+        Some((inner.port, inner.authority.as_ref().map(|a|a.path().to_owned())))
+    }
+
+
     pub(crate) fn grant(&self, port: u16) -> Result<Arc<Grant>,String> {
         let inner = self.lock();
         if port==0 || inner.port!=port { return Err("本机显示服务已变化，请重新连接".into()); }
@@ -150,7 +171,7 @@ impl XServerState {
             inner.binary = None;
             inner.last_error = None;
         }
-        ACTIVE_PORT.store(X_PORT, Ordering::SeqCst);
+        ACTIVE_PORT.store(0, Ordering::SeqCst);
     }
 }
 
@@ -163,7 +184,8 @@ fn connect_ok(port: u16, timeout: Duration) -> bool {
 
 /// 当前端口是否在监听（只看 [`local_port`]，不扫端口，供状态轮询用）。
 pub fn port_listening() -> bool {
-    connect_ok(local_port(), Duration::from_millis(300))
+    let port = ACTIVE_PORT.load(Ordering::SeqCst);
+    port != 0 && connect_ok(port, Duration::from_millis(300))
 }
 
 /// 端口上跑的是不是 X Server：发一个最小的 X11 连接建立包（小端、协议 11.0、无 auth），
@@ -948,6 +970,8 @@ impl Drop for TestDisplay {
 fn private_display_requires_authorization(){
     let display=TestDisplay::launch().expect("Test display");
     let path=display.state.lock().authority.as_ref().unwrap().path().to_owned();
+    ACTIVE_PORT.store(display.port, Ordering::SeqCst);
+    assert_eq!(display.state.terminal_display(),Some((display.port,Some(path.clone()))));
     assert_eq!(probe_x11_setup(display.port,PROBE_TIMEOUT),Some(0));
     let port=display.port;
     drop(display);
@@ -972,6 +996,11 @@ mod tests {
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
+    }
+
+    #[test]
+    fn plain_local_terminals_do_not_probe_or_inherit_an_unmanaged_display() {
+        assert!(XServerState::default().terminal_display().is_none());
     }
 
     #[test]

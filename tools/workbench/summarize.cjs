@@ -89,6 +89,7 @@ for (const dir of fs.readdirSync(root).sort()) {
     summary.soak={elapsed,rounds:cycles.length,remaining,retries:cycles.filter(c=>c.retry).length,
       all:sample(cycles),first10:sample(cycles.slice(0,10)),last10:sample(cycles.slice(-10))};
   }
+  if (data.rapid) summary.rapid = data.rapid;
   if (data.terminal) summary.terminal = data.terminal;
   if (data.residency) summary.residency=data.residency;
   if (data.finalRemote) summary.finalRemote=data.finalRemote;

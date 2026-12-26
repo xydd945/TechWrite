@@ -181,6 +181,82 @@
         "conflictPreserved": true,
         "cleanup": true
       }
+    },
+    "shipped": {
+      "hostVerified": true,
+      "storedCredentials": false,
+      "connectMs": 166.4,
+      "disconnectMs": 0.1,
+      "echoMs": [
+        64.9,
+        59.6,
+        57.2,
+        57.7,
+        57.6,
+        59.7,
+        58.2,
+        60.1,
+        58.3,
+        55.9,
+        58.4,
+        58.6
+      ],
+      "metadataMs": [
+        1.1,
+        1,
+        1.2,
+        1.3,
+        1.3,
+        1,
+        0.9,
+        1.1,
+        0.9,
+        1.2,
+        1.2,
+        0.9
+      ],
+      "xdpyinfoMs": null,
+      "service": {
+        "serverVersion": "1.26.2",
+        "uploadMs": 27,
+        "helloMs": 60.8,
+        "writeMs": 1.8,
+        "readMs": [
+          1,
+          0.8,
+          0.7,
+          0.9,
+          1.1,
+          0.8,
+          0.8,
+          0.9,
+          1,
+          0.8,
+          0.8,
+          0.9
+        ],
+        "ptyOpenMs": 1.6,
+        "ptyEchoMs": [
+          1.5,
+          1.1,
+          1.1,
+          1,
+          1,
+          1.2,
+          1,
+          1,
+          1,
+          1,
+          0.9,
+          1.2
+        ],
+        "displayMs": 21,
+        "shutdownMs": 1.6,
+        "remoteBytes": 1554992,
+        "isolatedHome": true,
+        "conflictPreserved": true,
+        "cleanup": true
+      }
     }
   }
 }

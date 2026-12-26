@@ -22,10 +22,7 @@
 //! 因此必须显式初始化 UTF-8 —— cmd 走 `/k chcp 65001>nul`，PowerShell 走
 //! `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8`；否则 `echo 中文测试` 会乱码。
 //!
-//! ConPTY 说明（同 `remote-server/src/term.rs:9-12`）：portable-pty 以
-//! `PSUEDOCONSOLE_INHERIT_CURSOR` 创建 ConPTY，启动时 conhost 会向"终端"发 `ESC[6n`
-//! 并等待 `ESC[row;colR` 回应，否则 shell 不会真正开始输出。真实客户端是 xterm.js
-//! （其 `deviceStatus` 自动回应）；单元测试里由 `TermProbe` 手工回应。
+//! 独立终端不继承父窗口光标。应用程序主动发出的光标查询由 xterm.js 应答。
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -39,7 +36,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 /// `local-term` 事件名（对照 `remote.rs` 的 `remote-term`）。
 pub const EVENT_LOCAL_TERM: &str = "local-term";
@@ -172,14 +169,6 @@ fn display_from_port(port: u16) -> String {
     )
 }
 
-/// 本地 shell 该不该带 `DISPLAY`：只有 X Server 真的在监听时才给。
-fn local_display_var() -> Option<String> {
-    if !crate::xserver::port_listening() {
-        return None;
-    }
-    Some(display_from_port(crate::xserver::local_port()))
-}
-
 // Ordinary terminal opens never change the user's machine-wide SSH defaults.
 // The explicit maintenance commands are kept for users managing X11 profiles.
 // 事件（本地 PTY → 前端）
@@ -282,10 +271,7 @@ impl TermIo for PtyIo {
     }
 }
 
-/// 注意 portable-pty 0.9.0 的 **Windows 分支把 `TerminateProcess` 的返回值判反了**
-/// （`src/win/mod.rs`：成功时返回 `Err(last_os_error)`、失败时返回 `Ok(())`），
-/// 所以这里的 `Err` **不能**当作「没杀掉」——进程是否真的退出，以 waiter 线程
-/// 打出的 `local-term: reap …` 行为准（wait 返回即代表进程已结束）。
+/// A successful termination request is confirmed by the waiter thread.
 impl TermKill for PtyKill {
     fn kill_child(&mut self) -> Result<(), String> {
         self.0.kill().map_err(|err| err.to_string())
@@ -325,7 +311,7 @@ impl TermEntry {
         if let Some(mut killer) = taken {
             if let Err(err) = killer.kill_child() {
                 crate::log_line(&format!(
-                    "local-term: kill pid={} 返回 {err}（portable-pty 0.9.0 Windows 分支的已知误报，忽略）",
+                    "local-term: termination request pid={} failed: {err}",
                     self.pid
                 ));
             }
@@ -416,7 +402,7 @@ impl Drop for LocalTerms {
             return;
         }
         // 兜底：即使 main.rs 的 RunEvent 钩子没跑到（窗口被强制关闭/事件循环异常退出），
-        // 也要先杀掉子进程再关闭伪控制台——否则关闭 ConPTY 可能阻塞（INHERIT_CURSOR 握手中）。
+        // 也要先杀掉子进程再关闭伪控制台——否则关闭 ConPTY 可能阻塞。
         // 同样：锁内只 drain，kill / drop 都在锁外。
         let drained: Vec<(String, SharedHandles)> = {
             let mut table = lock_inner(&self.table);
@@ -496,6 +482,7 @@ pub struct OpenRequest {
     pub rows: u16,
     pub shell: Option<String>,
     pub cwd: Option<String>,
+    display: Option<(u16, Option<PathBuf>)>,
 }
 
 /// The bundled xterm uses the Windows build number to select ConPTY's
@@ -556,12 +543,13 @@ impl LocalTerms {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
-        /* 本机已起 X Server 时给本地 shell 注入 DISPLAY（`127.0.0.1:0.0`）。
-        这样在本地终端里手动 `ssh -X 远端` 再跑 `vivado` / `xclock` 也有可转发的目标——
-        App 自己的远端会话走反向隧道，不依赖这个变量。没起 X Server 时不注入，
-        避免给用户一个指向空气的 DISPLAY。 */
-        if let Some(display) = local_display_var() {
-            command.env("DISPLAY", display);
+        // Use the approved display of this app only. Never probe a TCP
+        // port for a plain local shell, or place the credential in argv.
+        if let Some((port, authority)) = request.display {
+            command.env("DISPLAY", display_from_port(port));
+            if let Some(file) = authority {
+                command.env("XAUTHORITY", file);
+            }
         }
         command.cwd(&cwd);
 
@@ -863,12 +851,15 @@ pub async fn local_term_open(
     cwd: Option<String>,
 ) -> Result<LocalTermOpenResult, String> {
     let terms = state.inner().clone();
+    let display = app.try_state::<crate::xserver::XServerState>()
+        .and_then(|server| server.terminal_display());
     let sink = crate::term_flow::local_output(app);
     let request = OpenRequest {
         cols,
         rows,
         shell,
         cwd,
+        display,
     };
     // PTY 启动是阻塞调用（ConPTY 握手 ≤300ms）：放到阻塞线程池，不占用 async 运行时。
     // 全局表锁只在登记表项的瞬间持有，`openpty`/`spawn_command` 都在锁外（§D.4）。
@@ -1387,6 +1378,7 @@ mod tests {
                         rows: 30,
                         shell: Some(shell.to_string()),
                         cwd: None,
+                        display: None,
                     },
                     sink,
                 )
@@ -1410,7 +1402,7 @@ mod tests {
                         .decode(event.data.unwrap_or_default().as_bytes())
                         .expect("base64 解码");
                     self.collected.push_str(&String::from_utf8_lossy(&bytes));
-                    // ConPTY 启动/缩放后发 ESC[6n，需要回应（xterm.js 在真实客户端里自动做）。
+                    // 程序运行中可用 ESC[6n 查询位置，需要回应（xterm.js 在真实客户端里自动做）。
                     // 终端已被 shutdown_all/close 摘掉时写入会报错——这里只做尽力而为，不 panic。
                     while self.collected.matches("\u{1b}[6n").count() > self.cursor_replies {
                         let _ = self.terms.write(&self.term_id, b"\x1b[1;1R");
@@ -1460,12 +1452,31 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Opens real ConPTY sessions to verify independent cursor startup and closure"]
+    fn pty_does_not_require_a_parent_cursor_response() {
+        // Reply if asked, so even the baseline can finish and release its
+        // console. New xterm panels have no pre-existing cursor to inherit.
+        let mut initial_queries=0;
+        for _ in 0..8 {
+            let mut probe=TermProbe::open("cmd");
+            probe.pump(Duration::from_secs(6),|p|p.collected.contains('>'));
+            assert!(probe.collected.contains('>'));
+            initial_queries+=probe.cursor_replies;
+            probe.write("exit 0\r\n");
+            probe.pump(Duration::from_secs(5),|p|p.exit_code.is_some());
+            assert_eq!(probe.exit_code,Some(0));
+        }
+        assert_eq!(initial_queries,0,"standalone consoles must not block on an inherited cursor");
+    }
+
     #[test]
     #[ignore = "启动真实 cmd.exe（ConPTY），用 cargo test -- --ignored 手动验证"]
     fn pty_cmd_reports_utf8_code_page() {
         let mut probe = TermProbe::open("cmd");
-        // 先等启动握手完成，再问代码页。
-        probe.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
+        // 先等 Shell 提示符，再问代码页。
+        probe.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
         probe.write("chcp\r\n");
         probe.pump(Duration::from_secs(20), |p| p.collected.contains("65001"));
         assert!(
@@ -1481,7 +1492,7 @@ mod tests {
         // 关闭标签 → kill → 进程真的退出（waiter 的 wait 返回）→ exit 事件带退出码。
         // 若 kill 没生效，wait 不会返回，2s 兜底会给出 -1（下方断言即失败）。
         let mut probe = TermProbe::open("cmd");
-        probe.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
+        probe.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
         probe.terms.close(&probe.term_id);
         probe.pump(Duration::from_secs(15), |p| p.exit_code.is_some());
         assert_eq!(
@@ -1498,7 +1509,7 @@ mod tests {
         // 1.28 既定三条判据中可机器判定的两条（`tools/gui-local-term.js` E.7c 的等价物，不需要 GUI）：
         // ① 直开 → close ≤2s；② 随后 write/resize/close 均立刻响应（不再被全局锁拖住）。
         let mut probe = TermProbe::open("cmd");
-        probe.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
+        probe.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
 
         let started = Instant::now();
         probe.terms.close(&probe.term_id);
@@ -1543,8 +1554,8 @@ mod tests {
         // 这里证明它确实杀掉进程：kill 生效 → waiter 的 wait 返回 → exit 事件带退出码 1。
         let mut cmd = TermProbe::open("cmd");
         let mut ps = TermProbe::open("powershell");
-        cmd.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
-        ps.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
+        cmd.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
+        ps.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
 
         // 两个探针各自持有独立的 LocalTerms，分别 shutdown_all（等价于应用退出时逐表清理）。
         cmd.terms.shutdown_all();
@@ -1573,7 +1584,7 @@ mod tests {
     #[ignore = "启动真实 powershell.exe（ConPTY），用 cargo test -- --ignored 手动验证"]
     fn pty_powershell_echoes_chinese_without_mojibake() {
         let mut probe = TermProbe::open("powershell");
-        probe.pump(Duration::from_secs(25), |p| p.cursor_replies > 0);
+        probe.pump(Duration::from_secs(25), |p| p.collected.contains('>'));
         // 输入里刻意不含连续的「中文测试」，确保匹配到的是 shell 的**输出**而非回显。
         probe.write("Write-Output ('中'+'文'+'测'+'试')\r\n");
         probe.pump(Duration::from_secs(25), |p| p.collected.contains("中文测试"));
@@ -1588,7 +1599,7 @@ mod tests {
     #[ignore = "启动真实 cmd.exe（ConPTY），用 cargo test -- --ignored 手动验证"]
     fn pty_cmd_exit_code_is_reported() {
         let mut probe = TermProbe::open("cmd");
-        probe.pump(Duration::from_secs(20), |p| p.cursor_replies > 0);
+        probe.pump(Duration::from_secs(20), |p| p.collected.contains('>'));
         probe.write("exit 3\r\n");
         probe.pump(Duration::from_secs(20), |p| p.exit_code.is_some());
         assert_eq!(
