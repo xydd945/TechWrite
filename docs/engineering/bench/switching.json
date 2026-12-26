@@ -1,0 +1,2859 @@
+{
+  "prefix": "switching",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "access-filled": {
+      "scenario": "sessionfill",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 92,
+        "p95": 131,
+        "max": 131
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.6,
+          "p95": 64.6,
+          "max": 64.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11536,
+          "heapBytes": 13219388
+        },
+        {
+          "name": "end",
+          "elements": 18083,
+          "nodes": 55680,
+          "heapBytes": 24141804
+        }
+      ],
+      "assertions": 5,
+      "sessions": {}
+    },
+    "access-guard": {
+      "scenario": "sessionrace",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 86,
+        "p95": 131,
+        "max": 131
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.1,
+          "p95": 64.1,
+          "max": 64.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11526,
+          "heapBytes": 13211188
+        },
+        {
+          "name": "end",
+          "elements": 3740,
+          "nodes": 27477,
+          "heapBytes": 20980992
+        }
+      ],
+      "assertions": 16
+    },
+    "access-reopen": {
+      "scenario": "sessionopen",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 106,
+        "p95": 158,
+        "max": 158
+      },
+      "samples": {},
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3652,
+          "nodes": 11951,
+          "heapBytes": 11746684
+        },
+        {
+          "name": "return-to-file",
+          "elements": 5073,
+          "nodes": 26004,
+          "heapBytes": 14382656
+        },
+        {
+          "name": "end",
+          "elements": 7481,
+          "nodes": 30868,
+          "heapBytes": 15560300
+        }
+      ],
+      "assertions": 8,
+      "sessions": {
+        "reads": 1,
+        "restored": 1074
+      }
+    },
+    "access-restore": {
+      "scenario": "sessiontrial",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 51,
+        "p95": 138,
+        "max": 138
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 63.4,
+          "p95": 63.4,
+          "max": 63.4
+        },
+        "tabs.add": {
+          "count": 120,
+          "p50": 33.4,
+          "p95": 51.1,
+          "max": 63.7
+        },
+        "tabs.busy.frame": {
+          "count": 85,
+          "p50": 15.9,
+          "p95": 19.8,
+          "max": 23.5
+        },
+        "tabs.close": {
+          "count": 1,
+          "p50": 37.3,
+          "p95": 37.3,
+          "max": 37.3
+        },
+        "tabs.jump": {
+          "count": 40,
+          "p50": 31.7,
+          "p95": 39.5,
+          "max": 62.2
+        },
+        "tabs.open.frame": {
+          "count": 282,
+          "p50": 16.1,
+          "p95": 19.1,
+          "max": 31.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3630,
+          "nodes": 11520,
+          "heapBytes": 11797324
+        },
+        {
+          "name": "tabs-loaded",
+          "elements": 3861,
+          "nodes": 21273,
+          "heapBytes": 22530736
+        },
+        {
+          "name": "tabs-switched",
+          "elements": 3891,
+          "nodes": 15445,
+          "heapBytes": 16643544
+        },
+        {
+          "name": "tabs-gc",
+          "elements": 3786,
+          "nodes": 11418,
+          "heapBytes": 10792240
+        },
+        {
+          "name": "end",
+          "elements": 3786,
+          "nodes": 11418,
+          "heapBytes": 10869088
+        }
+      ],
+      "sessions": {
+        "buttons": 8,
+        "inserted": 179,
+        "removed": 174,
+        "tabs": 121
+      }
+    },
+    "access-root": {
+      "scenario": "projectguards",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 56,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.3,
+          "p95": 72.3,
+          "max": 72.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11531,
+          "heapBytes": 13163140
+        },
+        {
+          "name": "end",
+          "elements": 3641,
+          "nodes": 11634,
+          "heapBytes": 15952376
+        }
+      ],
+      "assertions": 18
+    },
+    "access-switch": {
+      "scenario": "switchrisk",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 2,
+        "p50": 85,
+        "p95": 142,
+        "max": 142
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.3,
+          "p95": 64.3,
+          "max": 64.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3625,
+          "nodes": 11541,
+          "heapBytes": 13147796
+        },
+        {
+          "name": "end",
+          "elements": 10528,
+          "nodes": 26095,
+          "heapBytes": 11259304
+        }
+      ],
+      "switchrisk": {
+        "cancelKeepsTabs": true,
+        "failureKeepsRoot": true,
+        "failureKeepsTabs": true,
+        "requests": 1,
+        "visible": 2
+      }
+    },
+    "diagnose-switch": {
+      "scenario": "rootdiag",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 117,
+        "p95": 126,
+        "max": 126
+      },
+      "samples": {
+        "change.frame": {
+          "count": 209,
+          "p50": 16.6,
+          "p95": 21,
+          "max": 35
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.4,
+          "p95": 79.2,
+          "max": 80.4
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 41.9,
+          "p95": 52.7,
+          "max": 56.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.6,
+          "p95": 65.6,
+          "max": 65.6
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3.9,
+          "p95": 7.1,
+          "max": 7.1
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.7,
+          "p95": 12.6,
+          "max": 13.4
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 14.2,
+          "p95": 17.7,
+          "max": 17.8
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.8,
+          "p95": 11.9,
+          "max": 12.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 4.6,
+          "max": 4.9
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.7,
+          "p95": 6,
+          "max": 7.5
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 3.3,
+          "p95": 11.1,
+          "max": 11.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 22,
+          "p95": 28.9,
+          "max": 29.1
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.6,
+          "p95": 6.3,
+          "max": 6.6
+        },
+        "sync.clientHeight.files-panel": {
+          "count": 3,
+          "p50": 3.2,
+          "p95": 5.9,
+          "max": 5.9
+        },
+        "sync.flush": {
+          "count": 30,
+          "p50": 6.9,
+          "p95": 8.1,
+          "max": 9.8
+        },
+        "sync.scrollHeight.workspace": {
+          "count": 56,
+          "p50": 1.1,
+          "p95": 6.2,
+          "max": 7.3
+        },
+        "sync.scrollTop.workspace": {
+          "count": 70,
+          "p50": 1.4,
+          "p95": 7.6,
+          "max": 9.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3625,
+          "nodes": 11510,
+          "heapBytes": 9611580
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22086,
+          "heapBytes": 18799688
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "roots-adjust-guard": {
+      "scenario": "projectguards",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 1,
+        "p50": 134,
+        "p95": 134,
+        "max": 134
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 61.9,
+          "p95": 61.9,
+          "max": 61.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11534,
+          "heapBytes": 13241860
+        },
+        {
+          "name": "end",
+          "elements": 3641,
+          "nodes": 11623,
+          "heapBytes": 16192064
+        }
+      ],
+      "assertions": 18
+    },
+    "roots-adjust-r1": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 82,
+        "p95": 191,
+        "max": 191
+      },
+      "samples": {
+        "change.frame": {
+          "count": 211,
+          "p50": 16.6,
+          "p95": 20.4,
+          "max": 24.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 63.8,
+          "p95": 90.6,
+          "max": 97.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 42.6,
+          "p95": 71.9,
+          "max": 82.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 69.2,
+          "p95": 69.2,
+          "max": 69.2
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 3.7,
+          "p95": 4.9,
+          "max": 4.9
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.9,
+          "p95": 13.5,
+          "max": 37.6
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 15.2,
+          "p95": 17.6,
+          "max": 43.3
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.8,
+          "p95": 12.6,
+          "max": 12.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 10.2,
+          "p95": 13,
+          "max": 36.9
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2.2,
+          "p95": 6.3,
+          "max": 7.4
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 12,
+          "max": 34.3
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 22.6,
+          "p95": 52.2,
+          "max": 57.6
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 10.1,
+          "p95": 12.5,
+          "max": 13.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11550,
+          "heapBytes": 13221392
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 25221,
+          "heapBytes": 33785568
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "roots-adjust-r2": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 107,
+        "p95": 133,
+        "max": 133
+      },
+      "samples": {
+        "change.frame": {
+          "count": 207,
+          "p50": 16.6,
+          "p95": 17.7,
+          "max": 34.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.4,
+          "p95": 70.8,
+          "max": 108.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 42.1,
+          "p95": 51.4,
+          "max": 89
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 57.5,
+          "p95": 57.5,
+          "max": 57.5
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 3.1,
+          "p95": 4.5,
+          "max": 4.5
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.5,
+          "p95": 13.9,
+          "max": 16.1
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.9,
+          "p95": 20.1,
+          "max": 30.3
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 3.5,
+          "p95": 12.1,
+          "max": 29.4
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.9,
+          "p95": 13.3,
+          "max": 15.4
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2,
+          "p95": 6.2,
+          "max": 6.5
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 10,
+          "max": 10.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 23,
+          "p95": 30.4,
+          "max": 64.2
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 10,
+          "p95": 12.2,
+          "max": 13.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3630,
+          "nodes": 11515,
+          "heapBytes": 11916688
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22189,
+          "heapBytes": 30673296
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "roots-adjust-r3": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 116,
+        "p95": 133,
+        "max": 133
+      },
+      "samples": {
+        "change.frame": {
+          "count": 206,
+          "p50": 16.6,
+          "p95": 18.1,
+          "max": 29.5
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 61.8,
+          "p95": 76.9,
+          "max": 85.7
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 42.7,
+          "p95": 54.8,
+          "max": 69.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.5,
+          "p95": 64.5,
+          "max": 64.5
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 2.6,
+          "p95": 5.7,
+          "max": 5.7
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.9,
+          "p95": 14.1,
+          "max": 14.5
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.7,
+          "p95": 17.1,
+          "max": 17.5
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 9.6,
+          "p95": 12.6,
+          "max": 16.4
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 10.3,
+          "p95": 13.2,
+          "max": 13.8
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2.3,
+          "p95": 7.1,
+          "max": 7.3
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 2.3,
+          "p95": 10.5,
+          "max": 11.4
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 23.1,
+          "p95": 29.8,
+          "max": 50.2
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 10.2,
+          "p95": 13.4,
+          "max": 13.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11541,
+          "heapBytes": 13252636
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22417,
+          "heapBytes": 32166004
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "roots-adjust-restore": {
+      "scenario": "sessions",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 91,
+        "p95": 127,
+        "max": 127
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.8,
+          "p95": 65.8,
+          "max": 65.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11526,
+          "heapBytes": 13389816
+        },
+        {
+          "name": "end",
+          "elements": 3920,
+          "nodes": 26500,
+          "heapBytes": 18379792
+        }
+      ],
+      "assertions": 19,
+      "sessions": {}
+    },
+    "roots-adjust-trace": {
+      "scenario": "rootdiag",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 93,
+        "p95": 128,
+        "max": 128
+      },
+      "samples": {
+        "change.frame": {
+          "count": 216,
+          "p50": 16.6,
+          "p95": 18.3,
+          "max": 24.2
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.2,
+          "p95": 109.2,
+          "max": 128.5
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 40.6,
+          "p95": 81.1,
+          "max": 111.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.7,
+          "p95": 64.7,
+          "max": 64.7
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3.6,
+          "p95": 11.3,
+          "max": 11.3
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.5,
+          "p95": 15.5,
+          "max": 54.2
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 14.7,
+          "p95": 18.9,
+          "max": 19
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.9,
+          "p95": 12.1,
+          "max": 14.3
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.8,
+          "p95": 14.8,
+          "max": 53.6
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2,
+          "p95": 7.3,
+          "max": 11.7
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 2.8,
+          "p95": 18.6,
+          "max": 28.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 23.2,
+          "p95": 43.8,
+          "max": 53.6
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 9.9,
+          "p95": 14.9,
+          "max": 64.5
+        },
+        "sync.clientHeight.files-panel": {
+          "count": 10,
+          "p50": 6,
+          "p95": 7.5,
+          "max": 7.5
+        },
+        "sync.flush": {
+          "count": 30,
+          "p50": 0.2,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "sync.scrollHeight.workspace": {
+          "count": 49,
+          "p50": 1.2,
+          "p95": 6.2,
+          "max": 6.7
+        },
+        "sync.scrollTop.workspace": {
+          "count": 38,
+          "p50": 1.1,
+          "p95": 1.5,
+          "max": 2.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11526,
+          "heapBytes": 13297452
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22091,
+          "heapBytes": 25303440
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "after-r1": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 87,
+        "p95": 139,
+        "max": 139
+      },
+      "samples": {
+        "change.frame": {
+          "count": 212,
+          "p50": 16.6,
+          "p95": 19.2,
+          "max": 33.3
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 61.9,
+          "p95": 84,
+          "max": 85.3
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 40.1,
+          "p95": 61.8,
+          "max": 62.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 67.5,
+          "p95": 67.5,
+          "max": 67.5
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3.3,
+          "p95": 4,
+          "max": 4
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.5,
+          "p95": 11.7,
+          "max": 14.6
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.9,
+          "p95": 21.9,
+          "max": 50.9
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.5,
+          "max": 0.5
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.3,
+          "p95": 11.5,
+          "max": 14.5
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.7,
+          "p95": 4.7,
+          "max": 5.5
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 10.8,
+          "p95": 12.7,
+          "max": 16.7
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 20.5,
+          "p95": 31.5,
+          "max": 35.3
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.4
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.5,
+          "p95": 7,
+          "max": 22.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11531,
+          "heapBytes": 13122596
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22134,
+          "heapBytes": 21220044
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "after-r2": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 86,
+        "p95": 138,
+        "max": 138
+      },
+      "samples": {
+        "change.frame": {
+          "count": 210,
+          "p50": 16.6,
+          "p95": 20.6,
+          "max": 24.8
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.9,
+          "p95": 78,
+          "max": 84.6
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 41.5,
+          "p95": 55.6,
+          "max": 67.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.2,
+          "p95": 64.2,
+          "max": 64.2
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3.5,
+          "p95": 9,
+          "max": 9
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.4,
+          "p95": 10.8,
+          "max": 15.3
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.5,
+          "p95": 17.7,
+          "max": 21.7
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.5,
+          "max": 0.5
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.3,
+          "p95": 10.5,
+          "max": 15.2
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.8,
+          "p95": 5.6,
+          "max": 7.1
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 10.4,
+          "p95": 15.5,
+          "max": 17.2
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 20.9,
+          "p95": 26.9,
+          "max": 27.5
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.8,
+          "p95": 13.5,
+          "max": 17.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11539,
+          "heapBytes": 13070032
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22902,
+          "heapBytes": 33023996
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "after-r3": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 110,
+        "p95": 125,
+        "max": 125
+      },
+      "samples": {
+        "change.frame": {
+          "count": 206,
+          "p50": 16.6,
+          "p95": 18.7,
+          "max": 34.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62,
+          "p95": 70.3,
+          "max": 71
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 40,
+          "p95": 53,
+          "max": 54.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 61.4,
+          "p95": 61.4,
+          "max": 61.4
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 2.5,
+          "p95": 4,
+          "max": 4
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.6,
+          "p95": 12,
+          "max": 14
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.1,
+          "p95": 17.9,
+          "max": 18.6
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.6,
+          "max": 0.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.4,
+          "p95": 11.7,
+          "max": 13.7
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.9,
+          "p95": 7.1,
+          "max": 7.4
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 10.5,
+          "p95": 12.3,
+          "max": 15.7
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 20,
+          "p95": 24.1,
+          "max": 27.2
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.6
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.9,
+          "p95": 5.9,
+          "max": 7.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3630,
+          "nodes": 11535,
+          "heapBytes": 11769176
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22136,
+          "heapBytes": 21194196
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "before-r1": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 118,
+        "p95": 136,
+        "max": 136
+      },
+      "samples": {
+        "change.frame": {
+          "count": 210,
+          "p50": 16.6,
+          "p95": 20.7,
+          "max": 35.3
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 63.5,
+          "p95": 74.7,
+          "max": 94.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 44.8,
+          "p95": 53.3,
+          "max": 67.7
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65.3,
+          "p95": 65.3,
+          "max": 65.3
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 2.9,
+          "p95": 5.3,
+          "max": 5.3
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.9,
+          "p95": 12.6,
+          "max": 13.1
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 14.9,
+          "p95": 17.8,
+          "max": 27
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 9.2,
+          "p95": 12.1,
+          "max": 12.2
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 3.1,
+          "p95": 4.1,
+          "max": 4.9
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2.1,
+          "p95": 8.4,
+          "max": 9.7
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 3.1,
+          "p95": 9.9,
+          "max": 11
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 22.8,
+          "p95": 26.5,
+          "max": 29.7
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.8,
+          "p95": 6.8,
+          "max": 8.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11555,
+          "heapBytes": 13746040
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22087,
+          "heapBytes": 18602456
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "before-r2": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 96,
+        "p95": 155,
+        "max": 155
+      },
+      "samples": {
+        "change.frame": {
+          "count": 209,
+          "p50": 16.6,
+          "p95": 19.9,
+          "max": 36.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.4,
+          "p95": 69.8,
+          "max": 79.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 42.6,
+          "p95": 52.3,
+          "max": 55.6
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 96.5,
+          "p95": 96.5,
+          "max": 96.5
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.3,
+          "max": 0.3
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3,
+          "p95": 12.8,
+          "max": 12.8
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.8,
+          "p95": 11.2,
+          "max": 14
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.5,
+          "p95": 17.2,
+          "max": 21.9
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 1,
+          "p95": 12,
+          "max": 12.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 2.9,
+          "p95": 3.5,
+          "max": 4.4
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.8,
+          "p95": 7.5,
+          "max": 8.3
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 4.1,
+          "p95": 11,
+          "max": 11.2
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 21.9,
+          "p95": 25.8,
+          "max": 27.8
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 4.8,
+          "max": 5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3630,
+          "nodes": 11559,
+          "heapBytes": 12202948
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 21413,
+          "heapBytes": 18634316
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "before-r3": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 92,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "change.frame": {
+          "count": 213,
+          "p50": 16.6,
+          "p95": 19.9,
+          "max": 33.7
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.2,
+          "p95": 80.6,
+          "max": 83.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 41.9,
+          "p95": 55.1,
+          "max": 62.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 68.4,
+          "p95": 68.4,
+          "max": 68.4
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 3.7,
+          "p95": 4.5,
+          "max": 4.5
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.6,
+          "p95": 11.4,
+          "max": 12.9
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 14,
+          "p95": 17.2,
+          "max": 17.6
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 9.1,
+          "p95": 12.8,
+          "max": 14
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 3,
+          "p95": 3.7,
+          "max": 3.9
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.8,
+          "p95": 7,
+          "max": 8
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 4.1,
+          "p95": 10.7,
+          "max": 10.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 22.5,
+          "p95": 29.2,
+          "max": 32.3
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 5.2,
+          "max": 7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11555,
+          "heapBytes": 13800828
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22847,
+          "heapBytes": 30316368
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "details": {
+      "scenario": "rootdiag",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 83,
+        "p95": 131,
+        "max": 131
+      },
+      "samples": {
+        "change.frame": {
+          "count": 208,
+          "p50": 16.6,
+          "p95": 20,
+          "max": 34.7
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 62.1,
+          "p95": 68.6,
+          "max": 80.8
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 41.2,
+          "p95": 53.5,
+          "max": 64.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 80.7,
+          "p95": 80.7,
+          "max": 80.7
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 2.8,
+          "p95": 4.2,
+          "max": 4.2
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 9.6,
+          "p95": 12.5,
+          "max": 12.9
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 15.5,
+          "p95": 18.7,
+          "max": 19.7
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 1,
+          "max": 2.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.4,
+          "p95": 12.2,
+          "max": 12.8
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.8,
+          "p95": 5.9,
+          "max": 7.2
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 10.7,
+          "p95": 13.8,
+          "max": 15.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 21.3,
+          "p95": 28.5,
+          "max": 44.2
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 1.1
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 5.2,
+          "max": 5.9
+        },
+        "sync.flush": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "sync.scrollHeight.workspace": {
+          "count": 54,
+          "p50": 1.2,
+          "p95": 6.9,
+          "max": 7.7
+        },
+        "sync.scrollTop.workspace": {
+          "count": 37,
+          "p50": 1.2,
+          "p95": 1.8,
+          "max": 2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11531,
+          "heapBytes": 13241712
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22960,
+          "heapBytes": 31042016
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "prime-check": {
+      "scenario": "rootdiag",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 110,
+        "p95": 121,
+        "max": 121
+      },
+      "samples": {
+        "change.frame": {
+          "count": 196,
+          "p50": 16.6,
+          "p95": 20.6,
+          "max": 24.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 59.3,
+          "p95": 70.1,
+          "max": 71.5
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 37.2,
+          "p95": 51.1,
+          "max": 52.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64.2,
+          "p95": 64.2,
+          "max": 64.2
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.1,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 4.3,
+          "p95": 6.2,
+          "max": 6.2
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.3,
+          "p95": 13.6,
+          "max": 13.8
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 15.1,
+          "p95": 19.2,
+          "max": 21
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.6,
+          "max": 1.5
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.6,
+          "p95": 13,
+          "max": 13.3
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2,
+          "p95": 6.1,
+          "max": 7.4
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 6.3,
+          "p95": 20,
+          "max": 24.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 19.5,
+          "p95": 24.5,
+          "max": 27.8
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 9.7,
+          "p95": 13.1,
+          "max": 13.2
+        },
+        "sync.clientHeight.files-panel": {
+          "count": 16,
+          "p50": 6.3,
+          "p95": 7.2,
+          "max": 7.2
+        },
+        "sync.flush": {
+          "count": 30,
+          "p50": 0.2,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "sync.scrollHeight.workspace": {
+          "count": 39,
+          "p50": 1,
+          "p95": 6,
+          "max": 7
+        },
+        "sync.scrollTop.workspace": {
+          "count": 49,
+          "p50": 1,
+          "p95": 1.5,
+          "max": 1.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11531,
+          "heapBytes": 13348432
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22094,
+          "heapBytes": 25771284
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "prime-r1": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 124,
+        "p95": 125,
+        "max": 125
+      },
+      "samples": {
+        "change.frame": {
+          "count": 201,
+          "p50": 16.6,
+          "p95": 18.9,
+          "max": 22.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 60.4,
+          "p95": 83,
+          "max": 111.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 39.7,
+          "p95": 62.5,
+          "max": 90
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 65,
+          "p95": 65,
+          "max": 65
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 5.8,
+          "p95": 6.7,
+          "max": 6.7
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.6,
+          "p95": 14.6,
+          "max": 14.6
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.2,
+          "p95": 18.6,
+          "max": 19.1
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.5,
+          "max": 0.7
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 10,
+          "p95": 13.7,
+          "max": 13.9
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 1.9,
+          "p95": 6.5,
+          "max": 13.5
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 12.2,
+          "p95": 22.8,
+          "max": 27.1
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 21.5,
+          "p95": 39.7,
+          "max": 70.9
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 9.8,
+          "p95": 14,
+          "max": 14
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3625,
+          "nodes": 11515,
+          "heapBytes": 11761524
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22184,
+          "heapBytes": 20821600
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "prime-r2": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 87,
+        "p95": 130,
+        "max": 130
+      },
+      "samples": {
+        "change.frame": {
+          "count": 197,
+          "p50": 16.6,
+          "p95": 20.1,
+          "max": 24.9
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 58.8,
+          "p95": 71,
+          "max": 71.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 40.4,
+          "p95": 51.9,
+          "max": 52.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.1,
+          "p95": 62.1,
+          "max": 62.1
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 5,
+          "p50": 3.1,
+          "p95": 5.1,
+          "max": 5.1
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.9,
+          "p95": 14.3,
+          "max": 21.3
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.5,
+          "p95": 18.5,
+          "max": 24.6
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.8,
+          "max": 1.8
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 10.2,
+          "p95": 13.5,
+          "max": 20.7
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2.1,
+          "p95": 6.3,
+          "max": 6.4
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 7.1,
+          "p95": 19,
+          "max": 25.6
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 19.6,
+          "p95": 26.3,
+          "max": 28.7
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.3
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 10.4,
+          "p95": 13.4,
+          "max": 13.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3628,
+          "nodes": 11531,
+          "heapBytes": 13083908
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 49596,
+          "heapBytes": 30660072
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    },
+    "prime-r3": {
+      "scenario": "rootsteps",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 4,
+        "p50": 83,
+        "p95": 151,
+        "max": 151
+      },
+      "samples": {
+        "change.frame": {
+          "count": 196,
+          "p50": 16.6,
+          "p95": 20.9,
+          "max": 24.6
+        },
+        "change.painted": {
+          "count": 30,
+          "p50": 54.2,
+          "p95": 72,
+          "max": 95.1
+        },
+        "change.ready": {
+          "count": 30,
+          "p50": 36.6,
+          "p95": 53.3,
+          "max": 77.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 73,
+          "p95": 73,
+          "max": 73
+        },
+        "steps.captureWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2
+        },
+        "steps.docSignature": {
+          "count": 4,
+          "p50": 3.3,
+          "p95": 3.6,
+          "max": 3.6
+        },
+        "steps.flush": {
+          "count": 30,
+          "p50": 10.2,
+          "p95": 13.8,
+          "max": 14.8
+        },
+        "steps.graph-flush": {
+          "count": 30,
+          "p50": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "steps.graph-load": {
+          "count": 30,
+          "p50": 13.5,
+          "p95": 16.2,
+          "max": 17.7
+        },
+        "steps.idb-read": {
+          "count": 30,
+          "p50": 0.4,
+          "p95": 0.8,
+          "max": 13.9
+        },
+        "steps.idb-save": {
+          "count": 30,
+          "p50": 9.7,
+          "p95": 13.1,
+          "max": 14.3
+        },
+        "steps.listDir": {
+          "count": 30,
+          "p50": 2,
+          "p95": 7,
+          "max": 14.6
+        },
+        "steps.readDoc": {
+          "count": 30,
+          "p50": 6.4,
+          "p95": 18.7,
+          "max": 25.8
+        },
+        "steps.restore": {
+          "count": 30,
+          "p50": 20.1,
+          "p95": 28.3,
+          "max": 42.5
+        },
+        "steps.restoreWorkspaceLayout": {
+          "count": 30,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.5
+        },
+        "steps.setWorkspace": {
+          "count": 30,
+          "p50": 9.7,
+          "p95": 12.6,
+          "max": 14.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3633,
+          "nodes": 11539,
+          "heapBytes": 13301712
+        },
+        {
+          "name": "end",
+          "elements": 3843,
+          "nodes": 22828,
+          "heapBytes": 30366868
+        }
+      ],
+      "rootSteps": {
+        "rounds": 30,
+        "tabs": 10
+      }
+    }
+  },
+  "series": {
+    "roots-adjust": {
+      "change.frame": {
+        "count": 624,
+        "p50": 16.6,
+        "p95": 18.2,
+        "max": 34.6
+      },
+      "change.painted": {
+        "count": 90,
+        "p50": 63,
+        "p95": 83.5,
+        "max": 108.1
+      },
+      "change.ready": {
+        "count": 90,
+        "p50": 42.5,
+        "p95": 63.9,
+        "max": 89
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 64.5,
+        "p95": 69.2,
+        "max": 69.2
+      },
+      "steps.captureWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.3
+      },
+      "steps.docSignature": {
+        "count": 13,
+        "p50": 3.1,
+        "p95": 5.7,
+        "max": 5.7
+      },
+      "steps.flush": {
+        "count": 90,
+        "p50": 10.8,
+        "p95": 13.9,
+        "max": 37.6
+      },
+      "steps.graph-flush": {
+        "count": 90,
+        "p50": 0,
+        "p95": 0,
+        "max": 0.1
+      },
+      "steps.graph-load": {
+        "count": 90,
+        "p50": 14,
+        "p95": 18.5,
+        "max": 43.3
+      },
+      "steps.idb-read": {
+        "count": 90,
+        "p50": 0.9,
+        "p95": 12.6,
+        "max": 29.4
+      },
+      "steps.idb-save": {
+        "count": 90,
+        "p50": 10.2,
+        "p95": 13.2,
+        "max": 36.9
+      },
+      "steps.listDir": {
+        "count": 90,
+        "p50": 2.2,
+        "p95": 6.5,
+        "max": 7.4
+      },
+      "steps.readDoc": {
+        "count": 90,
+        "p50": 2.5,
+        "p95": 11,
+        "max": 34.3
+      },
+      "steps.restore": {
+        "count": 90,
+        "p50": 23.1,
+        "p95": 30.4,
+        "max": 64.2
+      },
+      "steps.restoreWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.3,
+        "max": 0.3
+      },
+      "steps.setWorkspace": {
+        "count": 90,
+        "p50": 10.2,
+        "p95": 12.7,
+        "max": 13.9
+      }
+    },
+    "after": {
+      "change.frame": {
+        "count": 628,
+        "p50": 16.6,
+        "p95": 19.4,
+        "max": 34.6
+      },
+      "change.painted": {
+        "count": 90,
+        "p50": 62.2,
+        "p95": 78,
+        "max": 85.3
+      },
+      "change.ready": {
+        "count": 90,
+        "p50": 40.3,
+        "p95": 55,
+        "max": 67.8
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 64.2,
+        "p95": 67.5,
+        "max": 67.5
+      },
+      "steps.captureWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.3
+      },
+      "steps.docSignature": {
+        "count": 14,
+        "p50": 3.3,
+        "p95": 9,
+        "max": 9
+      },
+      "steps.flush": {
+        "count": 90,
+        "p50": 9.6,
+        "p95": 11.7,
+        "max": 15.3
+      },
+      "steps.graph-flush": {
+        "count": 90,
+        "p50": 0,
+        "p95": 0,
+        "max": 0.1
+      },
+      "steps.graph-load": {
+        "count": 90,
+        "p50": 13.5,
+        "p95": 17.9,
+        "max": 50.9
+      },
+      "steps.idb-read": {
+        "count": 90,
+        "p50": 0.4,
+        "p95": 0.5,
+        "max": 0.7
+      },
+      "steps.idb-save": {
+        "count": 90,
+        "p50": 9.3,
+        "p95": 11.5,
+        "max": 15.2
+      },
+      "steps.listDir": {
+        "count": 90,
+        "p50": 1.8,
+        "p95": 6.1,
+        "max": 7.4
+      },
+      "steps.readDoc": {
+        "count": 90,
+        "p50": 10.6,
+        "p95": 13,
+        "max": 17.2
+      },
+      "steps.restore": {
+        "count": 90,
+        "p50": 20.5,
+        "p95": 26.9,
+        "max": 35.3
+      },
+      "steps.restoreWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.3,
+        "max": 0.6
+      },
+      "steps.setWorkspace": {
+        "count": 90,
+        "p50": 2.8,
+        "p95": 7.2,
+        "max": 22.6
+      }
+    },
+    "before": {
+      "change.frame": {
+        "count": 632,
+        "p50": 16.6,
+        "p95": 20.1,
+        "max": 36.6
+      },
+      "change.painted": {
+        "count": 90,
+        "p50": 62.6,
+        "p95": 76.1,
+        "max": 94.1
+      },
+      "change.ready": {
+        "count": 90,
+        "p50": 43.4,
+        "p95": 53.3,
+        "max": 67.7
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 68.4,
+        "p95": 96.5,
+        "max": 96.5
+      },
+      "steps.captureWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.3
+      },
+      "steps.docSignature": {
+        "count": 14,
+        "p50": 3.1,
+        "p95": 12.8,
+        "max": 12.8
+      },
+      "steps.flush": {
+        "count": 90,
+        "p50": 9.8,
+        "p95": 11.7,
+        "max": 14
+      },
+      "steps.graph-flush": {
+        "count": 90,
+        "p50": 0,
+        "p95": 0,
+        "max": 0.1
+      },
+      "steps.graph-load": {
+        "count": 90,
+        "p50": 14.2,
+        "p95": 17.3,
+        "max": 27
+      },
+      "steps.idb-read": {
+        "count": 90,
+        "p50": 9.1,
+        "p95": 12.1,
+        "max": 14
+      },
+      "steps.idb-save": {
+        "count": 90,
+        "p50": 3,
+        "p95": 3.9,
+        "max": 4.9
+      },
+      "steps.listDir": {
+        "count": 90,
+        "p50": 1.9,
+        "p95": 7.9,
+        "max": 9.7
+      },
+      "steps.readDoc": {
+        "count": 90,
+        "p50": 3.7,
+        "p95": 10.7,
+        "max": 11.2
+      },
+      "steps.restore": {
+        "count": 90,
+        "p50": 22.5,
+        "p95": 26.5,
+        "max": 32.3
+      },
+      "steps.restoreWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.3
+      },
+      "steps.setWorkspace": {
+        "count": 90,
+        "p50": 2.8,
+        "p95": 5.3,
+        "max": 8.8
+      }
+    },
+    "prime": {
+      "change.frame": {
+        "count": 594,
+        "p50": 16.6,
+        "p95": 19.5,
+        "max": 24.9
+      },
+      "change.painted": {
+        "count": 90,
+        "p50": 59.6,
+        "p95": 75.3,
+        "max": 111.1
+      },
+      "change.ready": {
+        "count": 90,
+        "p50": 39.2,
+        "p95": 56.7,
+        "max": 90
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 65,
+        "p95": 73,
+        "max": 73
+      },
+      "steps.captureWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2
+      },
+      "steps.docSignature": {
+        "count": 13,
+        "p50": 3.3,
+        "p95": 6.7,
+        "max": 6.7
+      },
+      "steps.flush": {
+        "count": 90,
+        "p50": 10.6,
+        "p95": 14.3,
+        "max": 21.3
+      },
+      "steps.graph-flush": {
+        "count": 90,
+        "p50": 0,
+        "p95": 0,
+        "max": 0.1
+      },
+      "steps.graph-load": {
+        "count": 90,
+        "p50": 13.5,
+        "p95": 18.5,
+        "max": 24.6
+      },
+      "steps.idb-read": {
+        "count": 90,
+        "p50": 0.4,
+        "p95": 0.7,
+        "max": 13.9
+      },
+      "steps.idb-save": {
+        "count": 90,
+        "p50": 10,
+        "p95": 13.5,
+        "max": 20.7
+      },
+      "steps.listDir": {
+        "count": 90,
+        "p50": 2.1,
+        "p95": 6.4,
+        "max": 14.6
+      },
+      "steps.readDoc": {
+        "count": 90,
+        "p50": 7.1,
+        "p95": 22,
+        "max": 27.1
+      },
+      "steps.restore": {
+        "count": 90,
+        "p50": 20.2,
+        "p95": 28.7,
+        "max": 70.9
+      },
+      "steps.restoreWorkspaceLayout": {
+        "count": 90,
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.5
+      },
+      "steps.setWorkspace": {
+        "count": 90,
+        "p50": 9.9,
+        "p95": 13.4,
+        "max": 14.4
+      }
+    }
+  }
+}
