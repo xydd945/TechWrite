@@ -90,7 +90,7 @@ function boot(options) {
     state.cmds.push(cmd);
     switch (cmd) {
       case 'set_workspace': return Promise.resolve(args && args.path);
-      case 'workspace_root': return Promise.resolve(WORKSPACE);
+      case 'workspace_root': return Promise.resolve(opts.initialRoot || WORKSPACE);
       case 'list_dir': return Promise.resolve(TREE);
       case 'read_doc': return Promise.resolve('# Hello dock\n\n正文内容。\n');
       case 'app_version': return Promise.resolve('1.27.0');
@@ -185,7 +185,7 @@ function rapidLayoutChanges(w, count) {
 async function main() {
   /* ---------- 1) 非停靠：启动接线 + 打开文件夹 + 打开文档 ---------- */
   console.log('\n== 启动接线与打开文件夹（非停靠）==');
-  const plain = boot({ dock: false });
+  const plain = boot({ dock: false, initialRoot: 'C:/fake/initial' });
   await ready(plain, 600);
   await test('启动无未捕获异常（forEach/classList 类）', function () {
     const bad = plain.errors.filter((msg) => /is not a function|classList of null|reading 'classList'/.test(msg));
@@ -221,6 +221,15 @@ async function main() {
     assert.ok(/Hello dock/.test(doc.textContent), '编辑区没有渲染文档内容：' + String(doc.textContent).slice(0, 60));
     const pathEl = w.document.getElementById('doc-path');
     assert.ok(pathEl && /guide\.md/.test(pathEl.textContent), '标题栏未显示文档名：' + (pathEl && pathEl.textContent));
+  });
+  await test('再选当前工作区只刷新树，已打开的文档仍可编辑', async function () {
+    const w = plain.window;
+    plain.cmds.length = 0;
+    w.document.getElementById('btn-open-folder').click();
+    await sleep(180);
+    assert.ok(plain.cmds.includes('list_dir'), '未刷新目录');
+    assert.ok(!plain.cmds.includes('set_workspace'), '重复启动工作区');
+    assert.match(w.document.getElementById('doc').textContent, /Hello dock/);
   });
   await test('v1.29.3 取消经典布局：即使 localStorage enabled=0，启动也强制停靠', function () {
     const w = plain.window;

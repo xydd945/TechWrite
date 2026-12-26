@@ -186,3 +186,24 @@ node tools/workbench/summarize.cjs svbench docs/engineering/bench/hdl.json
 ## 品牌与帮助
 
 `brand` 和 `brandlight` 分别以深色、浅色启动，对照 `shot-boot.png`、`shot-about.png`、`shot-find.png`、`shot-narrow.png`。取图停顿包含在这两个用例中，请勿混入启动数据。复现记录的标签为 `marks-dark`、`marks-light`、`marks-features` 与 `marks-smoke`。执行 `node tools/test-brand.js .tmp-workbench/bin/dig-writer-bench.exe src-tauri/inno/launcher/target/release/digwriter-setup.exe` 校验图标和程序身份。
+
+## 工程切换、图表和资源回收
+
+运行长测前，关闭其他高负载构建与测试。用相同分辨率、WebView2 设置、虚拟机和生成器分别跑前后版本。每个标签都需要未使用的 Profile。基线来自 `182ff42`，程序资源嵌入隔离版 `baseline-live.exe`，新增的私有诊断只在结束后执行 GC。这里的文件名表示该版本带有调试功能，计时命令均不传 `-LiveUi`。
+
+```powershell
+.\tools\workbench\run.ps1 -Case soak -Profile longevity-before -Label longevity-before -Baseline -Resources -TimeoutSec 3200
+.\tools\workbench\run.ps1 -Case soak -Profile longevity-after -Label longevity-after -Resources -TimeoutSec 3200
+```
+
+- 两个独立生成的目录存在同名文件，第二个项目的 `Atlas.md` 带内容标记。每轮以 30 秒为周期，60 轮共 30 分钟。每个项目打开 10 个标签，含两份 SystemVerilog、四份 Markdown 及四份 PDF，共 272 页。每轮重复 8 次 PDF 标签切换、50 帧滚动、放大和缩小、三次面板切换，再回到首份文档。空闲时间不参与帧分位数。仅在读写隔离的夹具目录中运行，交互脚本以浏览为主。
+- `soak.root` 到根目录可见。`soak.usable` 包括旧标签退出、新项目首份文档恢复和两帧绘制。对旧版等待之前项目的标签关闭，避免启动切换与文件打开竞争。只在首份文件没有打开时重试一次，并记录次数。`soak.tab` 是已打开 PDF 之间切换到画布就绪、再等两帧的用时。`soaktrial` 只跑三轮，缩短轮间等待，不能替代正式计时。
+- `-Resources` 使用 Windows 进程树和 GPU Engine 性能计数器，每次采样后间隔至少两秒。私有字节和工作集均为应用与 WebView2 子进程之和，工作集可能重复计入共享内存。CPU 累计秒数按观察到的各进程时间增量相加，平均值按逻辑处理器数归一化。未采到的短命进程会造成低估。GPU 为匹配到的单个 3D 引擎利用率最大值，受虚拟化与采样频率影响。导出文件只保留聚合值。
+- 每轮记录页面主上下文堆、节点、可见层数量。结束后先自然关闭所有标签，再单独收集一次脚本垃圾。CDP 计数包含脱离文档的节点，脚本堆不涵盖所有 PDF、Worker、图形或原生分配。仅凭短期峰值、回收后占用或一次长测都无法证明没有泄漏。`retention` 是独立三轮诊断，按类别以 WeakRef 检查两次额外回收后的可达对象，原始数据在本地报告 `retained` 中。
+- `switchrisk` 依次取消文件夹选择和打开不存在的目录。`projectguards` 覆盖新目录首读失败时回退、重复点击、延迟读取、标注落盘失败与同名项目隔离。`gitreload` 在夹具中模拟检出后的刷新回调，验证远程标签和未完成的编辑，不改动仓库。
+- `artwork` 在真实 draw.io 画布检验两页图表、正在写入时继续编辑、快速关闭、只读、超过 1 MiB 的压缩格式与损坏文件。`circuitflow` 在 CircuitJS 中导入可验证阻值的分压器，检查打开不改盘、首写备份、写入失败后重试和自动保存。
+- `sessiontrial` 在已有的首个标签外依次打开 120 份通道文档，跳转 40 次，再关闭全部标签。`treesize` 在 Cells 目录生成 10,000 份 HDL 文件，分别测列表访问和渲染，滚到底部再对照活动文件跳转。两种用例仅使用固定生成数据。
+
+#### 关闭后的对象检查
+
+在独立进程中运行 `-Case retention -Retainers -Label retain-a`，再执行 `node tools/workbench/retainers.cjs retain-a`。这会将测试 WebView2 的堆快照写入忽略的 `.tmp-workbench/results/retain-a`，只用于生成的样例工程。输出按标签列出从根到残留对象的最短强引用路径。堆文件可能包含整个测试页面的文字、路径和运行环境，勿提交、分发或套用于实际项目。开启此开关会改变内存和时序，计时、常规 WeakRef 检查及半小时对照均不使用该开关。

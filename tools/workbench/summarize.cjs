@@ -43,6 +43,18 @@ for (const dir of fs.readdirSync(root).sort()) {
     }
   }
   if (data.passed) summary.assertions = data.passed.length;
+  if (data.retained) summary.retained=data.retained;
+  if (data.tree) summary.tree=data.tree;
+  if (data.artwork) summary.artwork=data.artwork;
+  if (data.switchrisk) summary.switchrisk=data.switchrisk;
+  if (data.sessions) summary.sessions=data.sessions;
+  if (data.soak) {
+    const {cycles,remaining,elapsed}=data.soak;
+    const columns=['busy','heap','idleHeap','nodes','elements','tabs','surfaces','workers'];
+    const sample=rows=>Object.fromEntries(columns.map(k=>[k,stats(rows.map(r=>r[k]).filter(Number.isFinite))]));
+    summary.soak={elapsed,rounds:cycles.length,remaining,retries:cycles.filter(c=>c.retry).length,
+      all:sample(cycles),first10:sample(cycles.slice(0,10)),last10:sample(cycles.slice(-10))};
+  }
   if (data.terminal) summary.terminal = data.terminal;
   if (data.residency) summary.residency=data.residency;
   if (data.finalRemote) summary.finalRemote=data.finalRemote;
@@ -77,6 +89,29 @@ for (const dir of fs.readdirSync(root).sort()) {
       [key,stats(samples.map(s=>s[key]).filter(Number.isFinite))]));
     summary.resources.elapsedMs = samples.at(-1)?.ms;
     summary.resources.cpuSeconds = samples.at(-1)?.cpuSec;
+    if (samples.length && samples.every(s=>s.byId && s.processors)) {
+      const previous=new Map(),rates=[];
+      let ms=0,cpu=0;
+      for (const s of samples) {
+        let dt=0;
+        for (const [id,seconds] of Object.entries(s.byId)) {
+          if (!Number.isFinite(seconds)) continue;
+          const last=previous.get(id)||0;
+          dt+=seconds>=last?seconds-last:seconds;
+          previous.set(id,seconds);
+        }
+        if(s.ms>ms) rates.push(+(dt*100000/((s.ms-ms)*s.processors)).toFixed(2));
+        ms=s.ms;cpu+=dt;
+      }
+      Object.assign(summary.resources,{processors:samples[0].processors,cpuSeconds:cpu,
+        avgCpuPct:+(cpu*100000/(ms*samples[0].processors)).toFixed(2),cpuPct:stats(rates),
+        sampleCount:samples.length});
+      if (data.soak) {
+        for (const [tag,part] of [['first5min',samples.filter(s=>s.ms<=300000)],['last5min',samples.filter(s=>ms-s.ms<300000)]])
+          summary.resources[tag]=Object.fromEntries(['privateBytes','workingSetBytes','gpu3dMaxPct'].map(k=>
+            [k,stats(part.map(s=>s[k]).filter(Number.isFinite))]));
+      }
+    }
   }
 }
 for (const [key,v] of Object.entries(startup)) result.startup[key] = stats(v);

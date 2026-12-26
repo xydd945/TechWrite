@@ -11,13 +11,9 @@
   var opening = 0;
   var exampleEl = null;
   var exampleIndexLoaded = false;
-  var savedText = '';
+  var session = null;
   var baselineReady = false;
   var dirty = false;
-  /* 每打开一个 .cir，首次写回前先留一份 .bak，防止再出现"全没了"。 */
-  var backedUp = false;
-  var backupPath = '';
-  var writing = false;
   var saveTimer = null;
 
   function el(id) { return document.getElementById(id); }
@@ -28,19 +24,30 @@
     modal.setAttribute('aria-hidden', 'false');
   }
 
-  function hide() {
-    if (!modal) return;
-    /* 关闭前补一次静默保存，避免丢掉最后一次修改。 */
-    autosaveTick();
-    modal.classList.add('hidden');
-    modal.setAttribute('aria-hidden', 'true');
-    try { if (sim) sim.setSimRunning(false); } catch (e) {}
+  function dispose() {
+    if (session && !session.dispose()) return false;
+    if (!session && dirty) return false;
+    stopAutosave();
+    ++opening;
+    session=null;
+    dirty=baselineReady=false;
+    setPath('');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden','true');
+    }
+    try { sim?.setSimRunning(false); } catch (e) {}
+    if (frame) frame.inert=true;
+    return true;
+  }
+
+  async function hide() {
+    const seq=opening;
+    return await save(true) && seq===opening && dispose();
   }
 
   function setPath(path) {
     currentPath = path || '';
-    backedUp = false;
-    backupPath = '';
     if (pathEl) {
       pathEl.textContent = currentPath || '未命名.cir';
       pathEl.title = currentPath || '';
@@ -52,7 +59,9 @@
     if (!frame) throw new Error('电路仿真窗口不存在');
     if (!frame.src || frame.src === 'about:blank') {
       var src = frame.getAttribute('data-src') || 'circuitjs/circuitjs.html';
-      frame.src = src;
+      // Start empty. Otherwise CircuitJS asynchronously loads an example
+      // that can finish *after* the first user netlist has been imported.
+      frame.src = src + (src.includes('?') ? '&' : '?') + 'cct=%20&running=false';
     }
     return frame;
   }
@@ -95,12 +104,15 @@
     });
   }
 
-  function importText(text) {
+  async function importText(text) {
     if (!sim) return Promise.reject(new Error('电路仿真尚未就绪'));
     /* 先清掉 CircuitJS 自带的示例电路 / 上一张电路：空 .cir 就是空白画布，
        绝不把默认电路「注入」回来；非空文件也保证是整张替换而不是叠加。 */
     try { sim.setSimRunning(false); } catch (e) {}
-    try { sim.clearCircuit(); } catch (e) {}
+    // CircuitJS 117 has no clearCircuit(). Its non-retaining import of an
+    // empty string resets the canvas, including before a model-library import.
+    if (typeof sim.clearCircuit==='function') sim.clearCircuit();
+    else await sim.importCircuit('',false);
     var body = String(text == null ? '' : text);
     if (!body.trim()) return Promise.resolve();
     return Promise.resolve(sim.importCircuit(body, false)).then(function () {
@@ -116,9 +128,12 @@
       if (seq !== opening) return;
       var now = safeExport();
       tries += 1;
-      if (last !== null && now === last) { savedText = now; dirty = false; baselineReady = true; return; }
-      last = now;
-      if (tries >= 12) { savedText = now; dirty = false; baselineReady = true; return; }
+      if (dirty || (last !== null && now === last) || tries >= 12) {
+        if (!dirty) session?.baseline(now);
+        baselineReady=true;
+        return;
+      }
+      last=now;
       setTimeout(sample, 250);
     }
     setTimeout(sample, 250);
@@ -143,40 +158,79 @@
       if (!doc || doc.__sfCircuitDirtyBound) return;
       doc.__sfCircuitDirtyBound = true;
       var win = doc.defaultView || doc;
+      win.addEventListener('keydown',event=>{
+        if (!session || frame?.inert || !(event.ctrlKey || event.metaKey) ||
+            event.shiftKey || event.altKey || event.key?.toLowerCase()!=='s') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        save(false);
+      },true);
       ['pointerdown', 'keydown', 'wheel', 'input', 'change', 'paste', 'drop'].forEach(function (type) {
-        win.addEventListener(type, function () { dirty = true; }, true);
+        win.addEventListener(type, function () {
+          if (frame?.inert) return;
+          if (!baselineReady) {
+            session?.baseline(safeExport());
+            baselineReady=true;
+          }
+          edited();
+        },true);
       });
     } catch (err) {}
   }
 
-  function open(path) {
+  function attachSession(raw) {
+    const seq=opening;
+    session=SF.engineeringFile({
+      name:'电路', path:currentPath, raw, baseline:safeExport(), serialize:exportText, backup:true,
+      changed:value=>{
+        if (seq!==opening) return;
+        dirty=value;
+        SF.appActions?.engineeringDirty?.(currentPath,value);
+      }
+    });
+  }
+  function edited() {
+    if (session) session.edited();
+    else dirty=true;
+  }
+
+  async function open(path) {
     if (!window.SF || !SF.api || !SF.api.readTextFile) {
       if (window.SF && SF.toast) SF.toast('请通过桌面端打开电路文件');
       return;
+    }
+    if (session || dirty) {
+      if (session?.path===path) {show();return true;}
+      if (!await hide()) return false;
     }
     var seq = ++opening;
     show();
     setPath(path);
     baselineReady = false;
     ensureFrame();
+    frame.inert=true;
+    frame.style.visibility='hidden';
     var load = Promise.resolve();
     if (path) {
       load = SF.api.readTextFile(path);
     } else {
       pendingText = '';
     }
-    Promise.all([whenReady(), load]).then(function (result) {
+    return Promise.all([whenReady(), load]).then(function (result) {
       if (seq !== opening) return;
       var text = path ? result[1] : '';
       pendingText = null;
       return importText(text).then(function () {
+        if (seq!==opening) return;
         /* 不立刻取基线：CircuitJS 载入是「先建元素、再做一轮规范化」的两段式，
            import 返回时 exportCircuit() 还不是终态；马上取基线会让 2 秒后的
            自动保存把规范化结果当成用户改动写回 .cir。
            这里先清空基线让 autosaveTick 直接跳过，等导出稳定后再落基线。 */
-        savedText = '';
-        dirty = false;
+        dirty=false;
+        if (path) attachSession(text);
         bindUserEdits();
+        frame.style.visibility='';
+        frame.inert=false;
         if (path) {
           startAutosave();
           /* 非空文件：等 CircuitJS 规范化稳定后落基线；空文件：直接空画布 + 立即可写。 */
@@ -194,22 +248,28 @@
     });
   }
 
-  function openNew() {
+  async function openNew() {
     if (!window.SF || !SF.api || !SF.api.writeTextFile) {
       if (window.SF && SF.toast) SF.toast('请通过桌面端打开电路仿真');
       return;
     }
-    ++opening;
+    if ((session || dirty) && !await hide()) return false;
+    const seq=++opening;
     show();
     setPath('');
     baselineReady = false;
     ensureFrame();
-    whenReady().then(function () {
+    frame.inert=true;
+    return whenReady().then(function () {
+      if (seq!==opening) return;
       /* 新建电路 = 空白画布：不注入任何默认网表/示例电路。 */
       return importText('');
     }).then(function () {
-      savedText = '';
-      dirty = false;
+      if (seq!==opening) return;
+      bindUserEdits();
+      frame.inert=false;
+      frame.style.visibility='';
+      dirty=false;
       baselineReady = true;
       stopAutosave();
     }).catch(function (err) {
@@ -226,34 +286,10 @@
     try { return exportText(); } catch (err) { return ''; }
   }
 
-  /* 首次写回前把旧内容存成 `<file>.cir.bak`（每个路径只做一次）。 */
-  function backupCurrentFile() {
-    if (backedUp || !currentPath || !SF.api || !SF.api.readTextFile) return Promise.resolve();
-    backedUp = true;
-    backupPath = currentPath + '.bak';
-    return SF.api.readTextFile(currentPath).then(function (old) {
-      return SF.api.writeTextFile(backupPath, String(old == null ? '' : old));
-    }).catch(function () {});
-  }
-
-  /* 侧栏里的「保存」按钮已随电路面板一起移除，这里做静默自动保存：
-     只在网表内容变化时写回 .cir，不重写分析/预览产物（那些仍由显式保存触发）。 */
   function autosaveTick() {
-    if (!currentPath || !sim || writing || !dirty || !baselineReady) return;
-    if (!SF.api || !SF.api.writeTextFile) return;
-    var text = safeExport();
-    if (!text) return;
-    if (text === savedText) { dirty = false; return; }
-    writing = true;
-    backupCurrentFile().then(function () {
-      return SF.api.writeTextFile(currentPath, text);
-    }).then(function () {
-      writing = false;
-      savedText = text;
-      dirty = false;
-    }).catch(function () {
-      writing = false;
-    });
+    if (!session || !dirty || !baselineReady) return;
+    // Explicit saves generate preview assets. Background writes touch the netlist only.
+    return session.flush(false);
   }
 
   function startAutosave() {
@@ -276,7 +312,7 @@
     });
   }
 
-  function saveAs() {
+  async function saveAs() {
     var text;
     try { text = exportText(); } catch (err) {
       if (SF.toast) SF.toast(err.message);
@@ -287,35 +323,46 @@
     if (input == null) return;
     var target = resolvePath(input);
     if (!/\.cir$/i.test(target)) target += '.cir';
-    SF.api.writeTextFile(target, text).then(function () {
+    const seq=opening;
+    if (frame) frame.inert=true;
+    try {
+      if (session?.pending && !await session.flush()) return false;
+      const disk=await SF.api.readOptionalText(target);
+      if (seq!==opening) return false;
+      if (disk===null) await SF.api.createTextFile(target,text);
+      else {
+        if (!window.confirm('文件已存在，覆盖 '+target+'？')) return false;
+        await SF.api.writeDoc(target,text,disk);
+      }
+      if (seq!==opening) return false;
+      ++opening;
       setPath(target);
-      savedText = text;
+      dirty=false;
+      attachSession(text);
       startAutosave();
-      if (SF.toast) SF.toast('已保存 ' + target);
-      return afterSave();
-    }).catch(function (err) {
-      if (SF.toast) SF.toast('保存失败：' + (err && err.message ? err.message : err));
-    });
+      if (SF.toast) SF.toast('已保存 '+target);
+      await afterSave();
+      return true;
+    } catch(err) {
+      SF.toast('保存失败：'+String(err.message||err));
+      return false;
+    } finally {
+      if (frame && (seq===opening || currentPath===target)) frame.inert=false;
+    }
   }
 
-  function save(silent) {
-    if (!currentPath) { if (!silent) saveAs(); return; }
-    /* 没有用户改动就不写盘：单纯打开/仿真不应产生文件变更。 */
-    if (!dirty) { if (!silent && SF.toast) SF.toast('没有需要保存的改动'); return; }
-    var text;
-    try { text = exportText(); } catch (err) {
-      if (SF.toast) SF.toast(err.message);
-      return;
+  async function save(silent) {
+    if (!currentPath) return dirty || !silent ? !!await saveAs() : true;
+    if (!session) return !dirty;
+    if (!dirty) {
+      if (!silent && SF.toast) SF.toast('没有需要保存的改动');
+      return true;
     }
-    return backupCurrentFile().then(function () {
-      return SF.api.writeTextFile(currentPath, text);
-    }).then(function () {
-      savedText = text;
-      if (!silent && SF.toast) SF.toast('电路已保存');
-      return afterSave();
-    }).catch(function (err) {
-      if (SF.toast) SF.toast('保存失败：' + (err && err.message ? err.message : err));
-    });
+    const active=session;
+    if (!await active.flush() || session!==active) return false;
+    if (!silent && SF.toast) SF.toast('电路已保存');
+    await afterSave();
+    return session===active && active.flush();
   }
 
   function getSvg() {
@@ -544,7 +591,7 @@
 
   function loadExample(name) {
     if (!name) return;
-    var targetPath = currentPath;
+    var targetPath = currentPath, seq=opening;
     if (targetPath && !window.confirm('载入示例会替换当前电路，未保存的修改将丢失。继续？')) {
       if (exampleEl) exampleEl.value = '';
       return;
@@ -555,18 +602,22 @@
       if (!res.ok) throw new Error('示例文件不存在');
       return res.text();
     }).then(function (text) {
+      if (seq!==opening) return;
       if (exampleEl) exampleEl.value = '';
       return importText(text).then(function () {
+        if (seq!==opening) return;
         /* 已经打开 .cir 时，示例必须写回原文件；否则关闭再打开会回到旧网表。 */
         if (!targetPath) {
           setPath('');
+          dirty=true;
           stopAutosave();
           if (SF.toast) SF.toast('已载入示例：' + name);
           return;
         }
-        var next = safeExport();
-        return SF.api.writeTextFile(targetPath, next).then(function () {
-          savedText = next;
+        if (!session) throw Error('电路文件未载入');
+        edited();
+        return session.flush().then(function (ok) {
+          if (!ok || seq!==opening) return;
           startAutosave();
           if (SF.toast) SF.toast('已载入示例并写入 ' + targetPath.split(/[\\/]/).pop());
         });
@@ -600,7 +651,7 @@
     var analysisBtn = el('circuit-lab-analysis');
     exampleEl = el('circuit-lab-example');
 
-    if (saveBtn) saveBtn.addEventListener('click', save);
+    if (saveBtn) saveBtn.addEventListener('click', function () { save(false); });
     if (saveasBtn) saveasBtn.addEventListener('click', saveAs);
     if (snapBtn) snapBtn.addEventListener('click', snapshot);
     if (insertBtn) insertBtn.addEventListener('click', insertCard);
@@ -620,6 +671,9 @@
       open: open,
       openNew: openNew,
       close: hide,
+      dispose: dispose,
+      get path() { return currentPath; },
+      ready: function () { return !!session && baselineReady; },
       save: save,
       saveAs: saveAs,
       snapshot: snapshot,

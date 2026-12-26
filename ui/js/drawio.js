@@ -9,19 +9,19 @@
  * 不再使用 embed 模式的 postMessage 协议，从而保留完整原生界面。
  */
 window.SF.drawio = (function () {
-  var FRAME_URL = 'vendor/drawio/index.html?lang=zh&noSaveBtn=1&noExitBtn=1&noAnalytics=1&spin=0';
+  var FRAME_URL = 'vendor/drawio/index.html?lang=zh&noSaveBtn=1&noExitBtn=1&noAnalytics=1&spin=0&offline=1&splash=0';
   var MODEL_BLANK = '<mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
   var BLANK = '<mxfile host="DigWriter"><diagram id="tw-page-1" name="Page-1">' + MODEL_BLANK + '</diagram></mxfile>';
 
   var frame = null;
   var path = '';
-  var savedXml = '';
-  var currentXml = '';
+  var session = null;
+  var uncompressed = true;
+  var unwatch = null;
   var dirtyHandler = null;
   var statusHandler = null;
   var saveTimer = null;
   var readyTimer = null;
-  var writing = false;
   var openToken = 0;
 
   function frameWindow() {
@@ -41,7 +41,9 @@ window.SF.drawio = (function () {
 
   function isReady() {
     var e = editor();
-    return !!(e && typeof e.getGraphXml === 'function' && typeof e.setGraphXml === 'function' && e.graph && e.graph.model);
+    // App starts an asynchronous blank document after EditorUi.init().
+    // Loading sooner lets fileLoaded() clear or overwrite our first page.
+    return !!(e && ui().getCurrentFile?.() && typeof e.getGraphXml === 'function' && typeof e.setGraphXml === 'function' && e.graph && e.graph.model);
   }
 
   function basename(p) {
@@ -81,103 +83,58 @@ window.SF.drawio = (function () {
     }, 120);
   }
 
-  /* 把 drawio 文件文本解析成 mxGraphModel 节点（同源，用 iframe 内的 mxUtils）。 */
-  function parseModel(text) {
-    var win = frameWindow();
-    if (!win) return null;
-    try {
-      var doc = win.mxUtils.parseXml(text || BLANK);
-      var root = doc.documentElement;
-      if (!root) return null;
-      if (root.nodeName === 'mxfile') {
-        var diagram = root.getElementsByTagName('diagram')[0];
-        if (!diagram) return null;
-        var model = diagram.firstElementChild;
-        if (model && model.nodeName === 'mxGraphModel') return model;
-        if (typeof win.Graph.decompress !== 'function') return null;
-        var decoded = win.Graph.decompress(diagram.textContent, diagram);
-        return win.mxUtils.parseXml(decoded).documentElement;
-      }
-      return root;
-    } catch (err) {
-      return null;
-    }
-  }
-
-  /* 当前画布的 mxGraphModel 序列化文本。 */
-  function modelXml() {
-    var win = frameWindow();
-    var e = editor();
-    if (!win || !e) return '';
-    try {
-      var node = e.getGraphXml();
-      return new win.XMLSerializer().serializeToString(node);
-    } catch (err) {
-      return '';
-    }
-  }
-
-  /* 当前画布写成 .drawio 文件内容（mxfile 包装，未压缩 diagram）。 */
   function fileXml() {
-    var model = modelXml();
-    if (!model) return '';
-    return '<mxfile host="DigWriter"><diagram id="tw-page-1" name="Page-1">' + model + '</diagram></mxfile>';
+    const u=ui(), win=frameWindow();
+    if (!u || !win || !u.currentPage || !u.pages?.length) throw Error('图表尚未载入');
+    // The document API retains all pages, page IDs and mxfile attributes.
+    // editor.getGraphXml() alone returns the active graph only.
+    const node=u.getXmlFileData(true,false,uncompressed);
+    if (node?.nodeName!=='mxfile' || node.getElementsByTagName('diagram').length!==u.pages.length)
+      throw Error('图表页数与画布不一致');
+    return new win.XMLSerializer().serializeToString(node);
   }
 
-  function load(text) {
-    var e = editor();
-    var node = parseModel(text);
-    if (!e || !node) return false;
-    try {
-      e.setGraphXml(node);
-      e.setModified(false);
-      return true;
-    } catch (err) {
-      return false;
-    }
+  function watch(u,token) {
+    const win=frameWindow(), graph=u.editor.graph, model=graph.getModel();
+    const listener=(_,event)=>{
+      if (token!==openToken || !session) return;
+      // draw.io marks selection-only page changes as ignored.
+      if (event.getProperty('edit')?.ignoreEdit) return;
+      session.edited();
+    };
+    const type=win.mxEvent;
+    model.addListener(type.CHANGE,listener);
+    model.addListener(type.UNDO,listener);
+    // Key events from the embedded editor don't bubble into the workbench.
+    const saveKey=event=>{
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key?.toLowerCase()!=='s') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      flush();
+    };
+    win.addEventListener('keydown',saveKey,true);
+    unwatch=()=>{
+      model.removeListener(listener);
+      win.removeEventListener('keydown',saveKey,true);
+    };
+    // Serialize only changed drawings. Viewport changes must not rewrite the file.
+    saveTimer=setInterval(()=>{
+      if (session?.dirty && !graph.isEditing()) session.flush(false);
+    },1200);
   }
 
-  function writeNow() {
-    if (!path || writing) return Promise.resolve(false);
-    var target = path;
-    var xml = currentXml;
-    if (!xml || xml === savedXml) { setDirty(false); return Promise.resolve(false); }
-    writing = true;
-    return SF.api.writeTextFile(target, xml).then(function () {
-      writing = false;
-      savedXml = xml;
-      setDirty(false);
-      setStatus('已保存');
-      var u = ui();
-      try { if (u && u.editor && u.editor.setModified) u.editor.setModified(false); } catch (err) {}
-      return true;
-    }).catch(function (err) {
-      writing = false;
-      setStatus('保存失败');
-      SF.toast('保存 drawio 失败：' + (err && err.message ? err.message : err));
-      return false;
-    });
-  }
-
-  function tick() {
-    if (!path || !isReady() || writing) return;
-    var xml = fileXml();
-    if (!xml) return;
-    currentXml = xml;
-    if (xml !== savedXml) {
-      setDirty(true);
-      setStatus('未保存…');
-      writeNow();
-    }
-  }
-
-  function startAutosave() {
+  function dispose() {
+    if (session && !session.dispose()) return false;
+    ++openToken;
+    if (unwatch) unwatch();
+    unwatch=null;
     if (saveTimer) clearInterval(saveTimer);
-    saveTimer = setInterval(tick, 1200);
-  }
-
-  function stopAutosave() {
-    if (saveTimer) { clearInterval(saveTimer); saveTimer = null; }
+    if (readyTimer) clearInterval(readyTimer);
+    readyTimer=saveTimer=null;
+    session=null;
+    path='';
+    if (frame) frame.inert=true;
+    return true;
   }
 
   function decorate(name) {
@@ -195,62 +152,71 @@ window.SF.drawio = (function () {
     if (title && name) title.textContent = name;
   }
 
-  function openDoc(p, xml) {
-    path = p || '';
-    savedXml = xml || BLANK;
-    currentXml = savedXml;
+  function openDoc(p,xml) {
+    if (!dispose()) throw Error('上一张图表尚未保存');
+    path=p;
     setDirty(false);
     setStatus('正在载入…');
     ensureFrame();
-    var token = ++openToken;
+    if (frame) {
+      frame.inert=true;
+      frame.style.visibility='hidden';
+    }
+    const token=++openToken;
     waitReady(function (ok) {
-      if (token !== openToken) return;
-      if (!ok) { setStatus('drawio 载入失败'); return; }
-      if (!path) return;
-      if (!load(currentXml)) {
-        setStatus('drawio 载入失败');
-        SF.toast('无法载入 drawio 文件：' + basename(path));
-        return;
-      }
+      if (token!==openToken || !path) return;
       try {
-        decorate(basename(path));
-        setTimeout(function () { if (token === openToken && path) decorate(basename(path)); }, 400);
-      } catch (err) {}
-      /* 载入后 drawio 会补全默认属性，取一次基准，避免刚打开就触发保存。 */
-      setTimeout(function () {
-        if (token !== openToken) return;
-        var base = fileXml();
-        if (base) { savedXml = base; currentXml = base; }
-        setDirty(false);
+        if (!ok) throw Error('编辑器未就绪');
+        const u=ui(), e=u.editor, win=frameWindow();
+        const content=xml.trim() ? xml.replace(/^\uFEFF/,'') : BLANK;
+        const root=win.mxUtils.parseXml(content).documentElement;
+        if (!root || !['mxfile','mxGraphModel'].includes(root.nodeName)) throw Error('文件格式无法识别');
+        const first=root.getElementsByTagName('diagram')[0];
+        if (root.nodeName==='mxfile' && !first) throw Error('没有可载入的图页');
+        uncompressed=!first || !!first.firstElementChild;
+        if (e.graph.isEditing()) e.graph.stopEditing(true);
+        u.setFileData(content);
+        e.undoManager?.clear();
+        u.updateTabContainer?.();
+        e.setModified(false);
+        const base=fileXml();
+        session=SF.engineeringFile({
+          name:'draw.io',path:p,raw:xml,baseline:base,serialize:fileXml,
+          changed:function (value) {
+            if (token!==openToken) return;
+            setDirty(value);
+            setStatus(value?'未保存…':'已保存');
+            if (!value) e.setModified(false);
+          },
+          failed:function () { setStatus('保存失败 · 保留编辑内容'); }
+        });
+        frame.style.visibility='';
+        frame.inert=false;
+        decorate(basename(p));
+        watch(u,token);
         setStatus('已保存');
-        startAutosave();
-      }, 500);
+        setTimeout(()=>{if (token===openToken) decorate(basename(p));},400);
+      } catch (err) {
+        setStatus('draw.io 载入失败');
+        SF.toast('无法载入 '+basename(p)+'，原文件已保留。'+String(err.message||err));
+      }
     });
   }
 
-  function closeDoc() {
-    stopAutosave();
-    var p = path;
-    path = '';
-    var done = p ? writeNow() : Promise.resolve(false);
-    return done.then(function () {
-      savedXml = '';
-      currentXml = '';
-      setDirty(false);
-      return true;
-    });
+  async function closeDoc() {
+    const token=openToken;
+    return await flush() && token===openToken && dispose();
   }
 
   function flush() {
-    if (!path) return Promise.resolve(false);
-    var xml = isReady() ? fileXml() : currentXml;
-    if (xml) currentXml = xml;
-    return writeNow();
+    if (!session) return Promise.resolve(true);
+    const graph=editor()?.graph;
+    if (graph?.isEditing()) graph.stopEditing(false);
+    return session.flush();
   }
 
-  function serialize() {
-    var xml = fileXml();
-    return Promise.resolve(xml || currentXml || savedXml || '');
+  async function serialize() {
+    return session ? fileXml() : '';
   }
 
   function bindFrame() {
@@ -268,6 +234,8 @@ window.SF.drawio = (function () {
     open: openDoc,
     close: closeDoc,
     flush: flush,
+    dispose: dispose,
+    ready: function () { return !!session; },
     serialize: serialize,
     isOpen: function () { return !!path; },
     get path() { return path; },

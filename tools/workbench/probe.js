@@ -89,6 +89,11 @@
   };
   window.addEventListener('DOMContentLoaded',()=>{
     stage('dom');
+    if (cfg.scenario.startsWith('session')) {
+      const read=SF.api.readDoc;
+      out.reads=0;
+      SF.api.readDoc=function(...args){out.reads++;return read(...args);};
+    }
     if (!['brand','brandlight'].includes(cfg.scenario)) return;
     // Keep the real overlay visible just long enough for the WebView capture.
     // This visual-only profile is intentionally excluded from startup timings.
@@ -2401,8 +2406,621 @@
     ok(!input.value&&!$('details.help-changes').open,'reset search');
     $('#help-close').click();
   }
+  function keepDiagnostics() {
+    const list=[];
+    function watch(value,type) {
+      if (cfg.retain && value && ['large-H1','small-H1','viewer','tab-pdf'].includes(type)) {
+        Object.defineProperty(value,'__benchView',{configurable:true,value:type});
+      }
+      if (value) list.push({ref:new WeakRef(value),type});
+    }
+    function documentState() {
+      const bench=SF.bench;
+      watch(bench.current,'owner-'+bench.current.kind);
+      for (const tab of bench.tabs) {
+        if (tab.path!==bench.current.path) continue;
+        watch(tab,'tab-'+tab.kind);
+        if (tab.kind==='md') {
+          const name=tab.path.endsWith('Excerpt.md')?'large':tab.path.endsWith('Registers.md')?'register':'small';
+          for (const el of $$('#doc h1,#doc h2,#doc p,#doc table,#doc pre,#doc svg,#doc .regmap-slot'))
+            watch(el,name+'-'+el.tagName);
+        }
+      }
+    }
+    function finish() {
+      for(const name of ['.pdfv-scroll','.pdfv-canvas','.pdf-viewer','.pdfv-page','.viewer-pdf-layer','.tree-row','.tab'])
+        for (const el of $$(name)) watch(el,name);
+      for(const tab of SF.bench.tabs) watch(tab.viewerLayer?.__viewer,'viewer');
+    }
+    async function check() {
+      await sleep(1500);await measure('collect');await paint();await sleep(120);await measure('collect');await paint();
+      if(cfg.retain) await measure('retainers');
+      const result=out.retained={};
+      for(const {ref,type} of list) {
+        const count=(result[type]||={created:0,alive:0,detached:0});
+        count.created++;
+        const node=ref.deref();
+        if (!node) continue;
+        count.alive++;
+        if (node.isConnected===false) count.detached++;
+      }
+      await checkpoint('settled');
+    }
+    return {documentState,finish,check};
+  }
+  // Fixed work and cadence. Do not include long idle spans in frame quantiles.
+  async function soak() {
+    const bench=SF.bench,pick=SF.api.pickFolder;
+    const peer=cfg.root.replace(/\\AtlasProject$/,'\\TestPeer');
+    if (peer===cfg.root) throw Error('Unexpected fixture path');
+    const rounds=cfg.scenario==='soak'?60:3;
+    const layer='.viewer-pdf-layer:not(.hidden) ';
+    const ready=()=>$(layer+'.pdfv-canvas')?.width>20;
+    const state=out.soak={cycles:[],rounds};
+    const trace=cfg.scenario==='retention'?keepDiagnostics():null;
+    const pause=ms=>sleep(Math.max(0,ms));
+    const period=rounds===60?30000:3000;
+    const begin=now();
+    let root=cfg.root;
+    async function file(name) {
+      const path=root+'\\'+name;
+      await bench.openFile(path);
+      if (bench.current.path!==path) throw Error('Did not open '+name);
+      if (name.endsWith('.pdf')) await wait(ready,'paint '+name);
+      trace?.documentState();
+      if (bench.current.path.endsWith('\\Atlas.md') && bench.current.md.includes('Second workspace.')!==(root===peer))
+        throw Error('Incorrect contents');
+      await paint();
+    }
+    try {
+      for(let i=0;i<rounds;i++) {
+        const start=now();
+        const cycle={round:i,ms:Math.round(start-begin)};
+        state.cycles.push(cycle);
+        await frames('soak.active',async()=>{
+          if(i) {
+            root=i%2?peer:cfg.root;
+            SF.api.pickFolder=async()=>root;
+            await time('soak.usable',async()=>{
+              await time('soak.root',async()=>{
+                $('#btn-open-folder').click();
+                await wait(()=>SF.appActions.getWorkspaceRoot()===root,'change workspace');
+              });
+              // Include session restore when supported. Legacy boots to a blank tab strip.
+              if (SF.sessions?.settled) await SF.sessions.settled();
+              else await wait(()=>!bench.tabs.length,'previous project closed');
+              if (bench.current.path!==root+'\\Atlas.md') {
+                await bench.openFile(root+'\\Atlas.md');
+                if (bench.current.path!==root+'\\Atlas.md') {
+                  cycle.retry=1;
+                  await sleep(400);
+                  await file('Atlas.md');
+                }
+              }
+              await wait(()=>$('#doc h1') && bench.current.path===root+'\\Atlas.md','first doc');
+              await paint();
+            });
+          }
+          if (bench.current.md.includes('Second workspace.')!==(root===peer)) throw Error('Restored wrong project');
+          for(const name of ['capture_gate.sv','capture.sv','Channels\\bank-023\\ch-1199.md','Registers.md','Excerpt.md'])
+            await time('soak.text',()=>file(name));
+          const sheets=['Atlas.pdf','Power.pdf','IO.pdf','Routing.pdf'];
+          for(const name of sheets) await time('soak.pdf',()=>file(name));
+          for(let n=0;n<8;n++) await time('soak.tab',()=>file(sheets[n%4]));
+          const scroll=$(layer+'.pdfv-scroll');
+          await frames('soak.scroll',async()=>{
+            for(let k=0;k<50;k++){scroll.scrollTop+=30;await next();}
+            scroll.scrollTop=0;
+          });
+          for(const label of ['放大','缩小']) {
+            await time('soak.zoom',async()=>{$(layer+'.pdfv-btn[title="'+label+'"]').click();await paint();});
+            await sleep(180);
+          }
+          for(const id of ['outline','annot','files']) {
+            await time('soak.panel',async()=>{if(!SF.dock.openPanel(id)) throw Error(id);await paint();});
+            await sleep(60);
+          }
+          await file('Atlas.md');
+          if(bench.tabs.length!==10) throw Error('Tab count '+bench.tabs.length);
+        });
+        trace?.finish();
+        cycle.busy=Math.round(now()-start);
+        cycle.tabs=bench.tabs.length;
+        cycle.surfaces=$$('.pdf-viewer').length;
+        cycle.nodes=(await measure('dom')).nodes;
+        cycle.heap=(await measure('heap')).usedSize;
+        cycle.elements=document.getElementsByTagName('*').length;
+        cycle.workers=SF.pdfWorkers?.stats()?.workers;
+        if(i%10===0 || i===rounds-1) await checkpoint('active-'+(i+1));
+        else await report(false);
+        await pause(begin+(i+1)*period-now());
+        cycle.idleHeap=(await measure('heap')).usedSize;
+      }
+      state.elapsed=Math.round(now()-begin);
+      await checkpoint('before-close');
+      await bench.closeAllTabs();await paint();await sleep(600);
+      await checkpoint('closed');
+      await measure('collect');await paint();await sleep(350);
+      await checkpoint('released');
+      if (trace) await trace.check();
+      state.remaining={tabs:bench.tabs.length,viewers:$$('.pdf-viewer').length,workers:SF.pdfWorkers?.stats()?.workers};
+      if(state.remaining.tabs || state.remaining.viewers || state.remaining.workers) throw Error('Resource retained');
+    } finally {SF.api.pickFolder=pick;}
+  }
+  async function switchrisk() {
+    const b=SF.bench, api=SF.api, pick=api.pickFolder, status=out.switchrisk={};
+    const active=cfg.root+'\\Excerpt.md';
+    await open('Excerpt.md');
+    await paint();
+    try {
+      let count=0;
+      api.pickFolder=async()=>null;
+      $('#btn-open-folder').click();await sleep(200);await paint();
+      status.cancelKeepsTabs=b.tabs.length===2 && b.current.path===active;
+      const change=api.setWorkspace;
+      api.setWorkspace=async path=>{count++;return change(path);};
+      api.pickFolder=async()=>cfg.root+'\\missing';
+      $('#btn-open-folder').click();await sleep(500);await paint();
+      status.failureKeepsTabs=b.tabs.length===2 && b.current.path===active;
+      status.failureKeepsRoot=SF.appActions.getWorkspaceRoot()===cfg.root && await api.workspaceRoot()===cfg.root;
+      status.requests=count;
+      status.visible=b.tabs.length;
+      api.setWorkspace=change;
+      if(SF.sessions && !Object.values(status).every(Boolean)) throw Error('Lost an existing session');
+    } finally {api.pickFolder=pick;}
+  }
+  async function artwork() {
+    const api=SF.api, bench=SF.bench;
+    const diagram=cfg.root+'\\Atlas.drawio';
+    const check=(ok,label)=>{if (!ok) throw Error(label);(out.passed||=[]).push(label);};
+    const page=(id,name,text)=>'<diagram id="'+id+'" name="'+name+'"><mxGraphModel dx="800" dy="600" grid="1"><root>'+
+      '<mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="label" value="'+text+'" vertex="1" parent="1">'+
+      '<mxGeometry x="60" y="140" width="190" height="72" as="geometry"/></mxCell></root></mxGraphModel></diagram>';
+    const xml='<mxfile host="Atlas" version="1">'+page('one','Capture','ADC')+page('two','Route','Receiver')+'</mxfile>';
+    await api.writeTextFile(diagram,xml);
+    await bench.openFile(diagram);
+    const frame=$('#drawio-frame');
+    await wait(()=>frame.contentWindow.__sfUi?.editor?.graph?.model?.getCell('label'),'native drawing',40000);
+    await sleep(1600);
+    const draw=SF.drawio, ui=frame.contentWindow.__sfUi, live=ui.editor.graph.model;
+    const set=value=>live.setValue(live.getCell('label'),value);
+    const parse=text=>new DOMParser().parseFromString(text,'application/xml');
+    const snap=async()=>parse(await draw.serialize());
+    const doc=await snap(), info=out.artwork={pages:doc.querySelectorAll('diagram').length};
+    check((await api.readTextFile(diagram))===xml,'no write on open');
+    if(!draw.ready) {
+      set('Edited before close');
+      await bench.closeTab(diagram);await sleep(200);
+      info.immediate=(await api.readTextFile(diagram)).includes('Edited before close');
+      return;
+    }
+    check(draw.ready() && info.pages===2 && ui.pages.length===2,'two editable pages');
+    check(doc.querySelector('diagram[id="two"] mxCell[id="label"]').getAttribute('value')==='Receiver','inactive page');
+    ui.selectPage(ui.pages[1]);await paint();
+    check(live.getCell('label')?.value==='Receiver','native page switch');
+    await draw.flush();
+    check(await api.readTextFile(diagram)===xml,'no write on page navigation');
+    set('Route 01');
+    const write=api.writeDoc;let release,start;
+    const gate=new Promise(r=>release=r),pending=new Promise(r=>start=r);
+    api.writeDoc=async(...args)=>{start();await gate;return write(...args);};
+    const saving=draw.flush();
+    await Promise.race([pending,sleep(1800)]);
+    set('Route 02');release();check(await saving,'await last edit');
+    api.writeDoc=write;
+    ui.selectPage(ui.pages[0]);await paint();set('ADC 02');
+    await bench.closeTab(diagram);
+    const contents=await api.readTextFile(diagram),result=parse(contents);
+    info.immediate=contents.includes('ADC 02');
+    check(!bench.findTab(diagram) && info.immediate,'last edit on close');
+    for (const [id,value] of [['one','ADC 02'],['two','Route 02']]) {
+      check(result.querySelector('diagram[id="'+id+'"] mxCell[id="label"]')?.getAttribute('value')===value,'retained '+id);
+    }
+    check(result.documentElement.getAttribute('host')==='Atlas','file metadata');
+    await bench.openFile(diagram);await wait(()=>draw.ready(),'reopen');
+    check(live.getCell('label')?.value==='ADC 02','read saved diagram');
+    set('Keyboard save');
+    const native=frame.contentWindow;
+    const saveKey=new native.KeyboardEvent('keydown',{key:'s',ctrlKey:true,cancelable:true,bubbles:true});
+    native.dispatchEvent(saveKey);
+    check(saveKey.defaultPrevented,'key belongs to host');
+    await wait(()=>!bench.findTab(diagram)?.dirty,'draw keyboard save',3000);
+    const keyed=await api.readTextFile(diagram);
+    check(keyed.includes('Keyboard save'),'saved from native editor');
+    set('Retry');
+    api.writeDoc=async()=>{throw Error('test: readonly');};
+    await bench.closeTab(diagram);
+    check(bench.current.path===diagram && draw.isOpen() && bench.findTab(diagram)?.dirty,'failed save keeps editor');
+    check(await api.readTextFile(diagram)===keyed,'failed save keeps disk');
+    api.writeDoc=write;
+    await open('Atlas.md');
+    check((await api.readTextFile(diagram)).includes('Retry')&&!draw.isOpen(),'retry then switch');
+    await bench.closeTab(diagram);
+    const compressed=cfg.root+'\\XL.dio';
+    const Win=frame.contentWindow;
+    const comp=xml.replace(/<mxGraphModel[^>]*>.*?<\/mxGraphModel>/g,v=>Win.Graph.compress(v))
+      .replace('<mxfile ','<mxfile extra="'+'x'.repeat(1100000)+'" ');
+    await api.writeTextFile(compressed,comp);
+    await bench.openFile(compressed);await wait(()=>draw.ready(),'large compressed diagram');
+    check(live.getCell('label')?.value==='ADC','compressed pages load');
+    set('Compressed');
+    await bench.closeTab(compressed);
+    const stored=parse(await api.readTextFile(compressed));
+    check(stored.documentElement.getAttribute('extra')?.length===1100000,'large file metadata');
+    check(Win.Graph.decompress(stored.querySelector('diagram[id="one"]').textContent).includes('Compressed'),'compressed edits');
+    check(Win.Graph.decompress(stored.querySelector('diagram[id="two"]').textContent).includes('Receiver'),'compressed inactive page');
+    await api.writeTextFile(diagram,'<invalid/>');
+    await bench.openFile(diagram);await sleep(200);
+    info.invalid={ready:draw.ready(),active:bench.current.path===diagram,inert:frame.inert,visible:frame.style.visibility,status:$('#save-status').textContent};
+    check(!draw.ready() && frame.inert,'invalid graph disables editing');
+    await bench.closeTab(diagram);
+    check((await api.readTextFile(diagram))==='<invalid/>','invalid graph preserved');
+  }
+  async function circuitflow() {
+    const path=cfg.root+'\\Vref.cir',api=SF.api,bench=SF.bench;
+    const check=(ok,label)=>{if (!ok) throw Error(label);(out.passed||=[]).push(label);};
+    const data=r=>['$ 1 5.0E-6 10 63 10.0 62','v 112 368 112 48 0 0 40.0 10.0 0.0',
+      'w 112 48 240 48 0','r 240 48 240 208 0 '+r,'r 240 208 240 368 0 22000','w 112 368 240 368 0','O 240 208 304 208 1',''].join('\n');
+    const body=data(13000);
+    await api.writeTextFile(path,body);
+    const lab=SF.circuitLab;
+    await bench.openFile(path);
+    await wait(()=>lab.ready()&&lab.path===path,'native sim import',40000);
+    const frame=$('#circuit-lab-frame'),win=frame.contentWindow,sim=win.CircuitJS1;
+    check(sim.exportCircuit().includes('13000'),'resistance loaded');
+    await sleep(2300);
+    check(await api.readTextFile(path)===body,'normalization does not rewrite file');
+    check(await api.readOptionalText(path+'.bak')===null,'no premature backup');
+    async function adjust(r) {
+      win.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Shift',bubbles:true}));
+      await sim.importCircuit(data(r),false);
+      sim.setSimRunning(false);
+      await paint();
+      check(sim.exportCircuit().includes(String(r)),'editor '+r);
+    }
+    await adjust(17000);
+    const save=api.writeDoc;
+    api.writeDoc=async()=>{throw Error('test: readonly');};
+    await bench.closeTab(path);
+    check(bench.current.path===path&&lab.ready(),'failure keeps original canvas');
+    check(await api.readTextFile(path)===body,'failed save keeps original bits');
+    check(await api.readTextFile(path+'.bak')===body,'backup matches original bits');
+    api.writeDoc=save;
+    await bench.closeTab(path);
+    check((await api.readTextFile(path)).includes('17000'),'committed on close');
+    check(!bench.findTab(path) && !lab.path,'editor released');
+    await bench.openFile(path);await wait(()=>lab.ready(),'native sim reload');
+    check(sim.exportCircuit().includes('17000'),'resistance restored');
+    await adjust(27000);
+    await wait(()=>!bench.findTab(path)?.dirty,'background save',6500);
+    check((await api.readTextFile(path)).includes('27000'),'auto-saved netlist');
+    await adjust(37000);
+    const saveKey=new win.KeyboardEvent('keydown',{key:'s',ctrlKey:true,cancelable:true,bubbles:true});
+    win.dispatchEvent(saveKey);
+    check(saveKey.defaultPrevented,'Ctrl+S consumed by circuit editor');
+    await wait(()=>!bench.findTab(path)?.dirty,'circuit keyboard save',3000);
+    check((await api.readTextFile(path)).includes('37000'),'key saved netlist');
+    const blank=cfg.root+'\\Empty.cir';
+    await api.writeTextFile(blank,'');
+    await bench.openFile(blank);await wait(()=>lab.ready()&&lab.path===blank,'open empty');
+    check(sim.getElements().length===0,'empty does not inherit the previous circuit');
+    await bench.closeTab(blank);
+    check((await api.readTextFile(blank))==='','empty retained on disk');
+    await open('Atlas.md');
+    check(!lab.path && frame.inert,'hidden simulation released');
+  }
+  async function sessiontrial() {
+    const bench=SF.bench;
+    const pad=n=>String(n).padStart(3,'0');
+    const paths=Array.from({length:120},(_,i)=>cfg.root+'\\Channels\\bank-'+pad(i%24)+'\\ch-'+pad(i)+'.md');
+    const stat=out.sessions={};
+    async function go(path) {
+      await bench.openFile(path);await paint();
+      if (bench.current.path!==path) throw Error('Active path lost');
+    }
+    await frames('tabs.open',async()=>{
+      for(const path of paths) await time('tabs.add',()=>go(path));
+    });
+    stat.tabs=bench.tabs.length;
+    stat.buttons=$$('#tabs .tab').length;
+    if(stat.tabs!==paths.length+1) throw Error('Tab mismatch');
+    await checkpoint('tabs-loaded');
+    let added=0,removed=0;
+    const observer=new MutationObserver(m=>{
+      for (const item of m) {added+=item.addedNodes.length;removed+=item.removedNodes.length;}
+    });
+    observer.observe($('#tabs'),{childList:true});
+    await frames('tabs.busy',async()=>{
+      for(let i=0;i<40;i++) await time('tabs.jump',()=>go(paths[i*73%paths.length]));
+    });
+    observer.disconnect();
+    stat.inserted=added;stat.removed=removed;
+    await checkpoint('tabs-switched');
+    await time('tabs.close',async()=>{await bench.closeAllTabs();await paint();});
+    await sleep(450);
+    await measure('collect');await paint();await checkpoint('tabs-gc');
+    if (bench.tabs.length) throw Error('Tabs not released');
+  }
+  async function projectguards() {
+    const api=SF.api,bench=SF.bench,actions=SF.appActions;
+    const peer=cfg.root.replace(/\\AtlasProject$/,'\\TestPeer');
+    const check=(ok,label)=>{if (!ok) throw Error(label);(out.passed||=[]).push(label);};
+    const select=path=>actions.switchWorkspace(path);
+    const owner=bench.current;
+    const target=cfg.root+'\\Atlas.md';
+    const before=api.listDir;
+    api.listDir=async path=>{if(path===peer)throw Error('test: access changed');return before(path);};
+    check(!await select(peer),'directory listing failed');
+    check(await api.workspaceRoot()===cfg.root && actions.getWorkspaceRoot()===cfg.root,'both roots restored');
+    check(bench.current===owner&&bench.tabs.length===1,'previous tab kept');
+    check(!$('#dock-root').inert,'surface unlocked');
+    api.listDir=before;
+    const note={note:'keep',quote:'Atlas',updatedAt:1,id:'test',start:0,end:1,path:[0]};
+    const ann=cfg.root+'/.digwriter/annotations/Atlas.md.json';
+    const write=api.createTextFile;
+    check(await api.readOptionalText(ann)===null,'no empty note on read');
+    api.createTextFile=async function (name,content) {
+      if (name.endsWith('/annotations/Atlas.md.json')) throw Error('test: unavailable');
+      return write(name,content);
+    };
+    SF.collab.saveAnnotations(target,[note]);
+    check(!await select(peer),'annotation failure cancels switch');
+    check(await api.workspaceRoot()===cfg.root && bench.current===owner,'annotation preserves owner');
+    api.createTextFile=write;
+    let unblock;
+    const raw=api.readDoc;
+    api.readDoc=async path=> {
+      if (path===cfg.root+'\\Design.md') {
+        const value=await raw(path);
+        await new Promise(resolve=>unblock=resolve);
+        return value;
+      }
+      return raw(path);
+    };
+    const reading=bench.openFile(cfg.root+'\\Design.md');
+    await wait(()=>unblock,'pending read');
+    let requests=0;
+    const set=api.setWorkspace;
+    api.setWorkspace=async picked=>{requests++;await sleep(65);return set(picked);};
+    const once=select(peer);
+    check(once===select(peer),'double click shares work');
+    await sleep(28);check($('#dock-root').inert,'surface temporarily isolated');
+    check(await once,'commit root');
+    check(requests===1,'one request');
+    unblock();await reading;
+    api.readDoc=raw;api.setWorkspace=set;
+    check(actions.getWorkspaceRoot()===peer && !(bench.tabs.some(t=>t.path.startsWith(cfg.root))),'late read cancelled');
+    await bench.openFile(peer+'\\Atlas.md');
+    check(bench.current.md.includes('Second workspace.'),'peer contents');
+    check(await api.readOptionalText(peer+'/.digwriter/annotations/Atlas.md.json')===null,'no peer notes');
+    check(await select(cfg.root),'return success');
+    check(JSON.parse(await api.readTextFile(ann)).annotations[0].note==='keep','flushed under previous root');
+    if (!bench.current.path) await open('Atlas.md');
+    check(!bench.current.md.includes('Second workspace.'),'original contents');
+    await bench.closeAllTabs();
+    check(!bench.tabs.length && !bench.current.path,'user close all');
+  }
+  async function gitreload() {
+    // Invoke the same lifecycle callbacks as an actual checkout, without touching any repository.
+    const api=SF.api,actions=SF.appActions,b=SF.bench;
+    const check=(ok,label)=>{if (!ok)throw Error(label);(out.passed||=[]).push(label);};
+    const file=cfg.root+'\\Atlas.md', code=cfg.root+'\\capture.sv';
+    const original=await api.readDoc(file);
+    await open('capture.sv');
+    await actions.openRemoteDoc({sessionId:'fixture',remotePath:'/home/lab/test.sv',mode:'agent',label:'loopback',content:'module shadow; endmodule'});
+    const remote=b.current;
+    check(remote.remote?.sessionId==='fixture','in-memory remote tab');
+    await actions.prepareGitSwitch();
+    const read=api.readDoc,calls=[];
+    api.readDoc=async path=>{calls.push(path);if(path===code)throw Error('test: temporarily unavailable');return read(path);};
+    await api.writeTextFile(file,original+'\nUpdated fixture.\n');
+    await actions.reloadAfterGitChange();
+    check(!calls.some(f=>f.startsWith('remote://')),'local reads only');
+    check(remote===b.current && b.findTab(remote.path)?.md.includes('shadow'),'active remote retained');
+    check(!!b.findTab(code)?.md,'unreadable local remains open');
+    await open('Atlas.md');
+    check(b.current.md.endsWith('Updated fixture.\n'),'refreshed local');
+    await b.setView('source');await paint();
+    const area=$('#source'),before=area.value;
+    let release;
+    api.readDoc=async path=>{
+      if(path===file) {
+        await new Promise(r=>release=r);
+        return 'stale';
+      }
+      return read(path);
+    };
+    const reload=actions.reloadAfterGitChange();
+    await wait(()=>release,'delayed Git refresh');
+    area.setRangeText('edited',0,0);area.dispatchEvent(new Event('input',{bubbles:true}));
+    release();await reload;
+    check(b.findTab(file).dirty && area.value==='edited'+before,'edit outranks stale reload');
+    api.readDoc=read;
+    await b.saveNow(true);
+    check((await read(file)).startsWith('edited'),'durable edit');
+    await actions.closeRemoteSession('fixture');
+  }
+  async function sessions() {
+    const b=SF.bench,s=SF.sessions,actions=SF.appActions,api=SF.api,store=SF.sessionStore;
+    const file=x=>cfg.root+'\\'+x;
+    const check=(ok,label)=>{if(!ok)throw Error(label);(out.passed||=[]).push(label);};
+    const stat=out.sessions={};
+    const peer=cfg.root.replace(/\\AtlasProject$/,'\\TestPeer');
+    const key=(code,shift=false)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{
+      key:code,bubbles:true,ctrlKey:true,shiftKey:shift,cancelable:true}));
+    await s.settled();
+    if(cfg.scenario==='sessionhorde'||cfg.scenario==='sessionmany') {
+      const pad=n=>String(n).padStart(3,'0');
+      const all=Array.from({length:1200},(_,i)=>({file:'Channels/bank-'+pad(i%24)+'/ch-'+pad(i)+'.md'}));
+      if (cfg.scenario==='sessionhorde') {
+        await b.closeAllTabs();await s.flush();
+        await store.save({root:cfg.root,tabs:all,active:all.at(-1).file});
+        out.reads=0;
+        await time('tabs.mount',()=>s.restore(cfg.root));
+      } else stat.restored=elapsed();
+      await paint();
+      stat.reads=out.reads;
+      stat.active=b.current.path.endsWith('ch-1199.md');
+      stat.buttons=$$('#tabs .tab').length;stat.tabs=b.tabs.length;
+      stat.suspended=b.tabs.filter(t=>t.suspended).length;
+      check(stat.active && stat.tabs===1200,'1200 ordered entries');
+      check(stat.reads===1 && stat.suspended===1199,'read one file');
+      check(stat.buttons<40 && $('#tabs .tab.active').dataset.path===b.current.path,'virtual strip');
+      const clicks=[2,501,50,3,1195,1,17,114,463,200,1199];
+      for(const n of clicks) {
+        await time('tabs.pick',async()=>{await b.openFile(b.tabs[n].path);await paint();});
+        check(b.current.path===b.tabs[n].path,'load '+n);
+      }
+      const last=$('#tabs .tab.active').getBoundingClientRect(),container=$('#tabs').getBoundingClientRect();
+      check(last.left>=container.left-1 && last.right<=container.right+1,'active tab in viewport');
+      key('p');await paint();
+      check(!!$('#project-quick[open]'),'quick open');
+      const search=$('.pq-find input');
+      check($$('.pq-row').length<25,'virtual results');
+      search.value='ch-1019';search.dispatchEvent(new Event('input'));
+      check($$('.pq-row').length===1,'filter last bank');
+      search.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      await wait(()=>b.current.path.endsWith('ch-1019.md'),'keyboard pick');
+      await paint();await checkpoint('many-tabs');
+      await b.openFile(b.tabs.at(-1).path);await paint();
+      await s.flush();
+      return;
+    }
+    if (cfg.scenario==='sessionopen') {
+      stat.restored=elapsed();stat.reads=out.reads;
+      check(b.current.path===file('Excerpt.md')&&b.tabs.length===4,'same active document after restart');
+      check(stat.reads===1,'single startup read');
+      check(b.tabs.filter(t=>t.suspended).length===3,'three cold tabs');
+      check(!$('.pdf-viewer')&&!SF.pdfWorkers.stats().documents,'no inactive PDF');
+      await paint();
+      check(SF.appActions.getView()==='split'&&$('#source').selectionStart===1500,'source mode and caret');
+      check(!SF.dock.isPanelOpen('refs'),'project layout');
+      await open('Routing.pdf');
+      await wait(()=>b.viewer?.getPage()===107,'PDF position restored');
+      check(b.viewer.getScale()>0,'valid scale');
+      await open('capture.sv');await paint();
+      check($('#code-source').selectionStart===52,'code caret');
+      await checkpoint('return-to-file');
+      return;
+    }
+    await open('Routing.pdf');
+    await wait(()=>b.viewer?.getDocument(),'document');
+    b.viewer.goToPage(107);
+    await wait(()=>b.viewer.getPage()===107,'jump');
+    await sleep(250);
+    await open('capture.sv');await paint();
+    $('#code-source').setSelectionRange(52,56);
+    await open('Excerpt.md');
+    await b.setView('split');await paint();
+    $('#source').setSelectionRange(1500,1508);
+    SF.dock.closePanel('refs');await sleep(230);await paint();
+    await s.flush();
+    const snapshot=await store.read(cfg.root);
+    check(snapshot.active==='Excerpt.md' && snapshot.tabs.length===4,'manifest');
+    check(snapshot.tabs[1].pdfState.page===106,'page stored');
+    check(snapshot.tabs[2].codeSelection[1]===56,'range stored');
+    check(snapshot.tabs[3].sourceSelection[0]===1500,'caret stored');
+    check(snapshot.layout.hidden.includes('refs'),'hidden panel recorded');
+    if (cfg.scenario==='sessionfill') return;
+    await b.closeTab(file('capture.sv'));
+    key('T',true);
+    await wait(()=>b.current.path.endsWith('capture.sv'),'reopen');
+    await paint();
+    check($('#code-source').selectionStart===52,'closed state restored');
+    key('Tab');
+    await wait(()=>b.current.path===file('Atlas.md'),'cycle');
+    key('Tab',true);await wait(()=>b.current.path===file('capture.sv'),'reverse cycle');
+    await open('Excerpt.md');
+    await actions.openRemoteDoc({sessionId:'fixture',remotePath:'/home/lab/private.sv',mode:'agent',label:'console',content:'SECRET_FIXTURE'});
+    await s.flush();
+    const publicData=JSON.stringify(await store.read(cfg.root));
+    check(!publicData.includes('private.sv') && !publicData.includes('SECRET_FIXTURE') && !publicData.includes('remote://'),'exclude SSH');
+    await actions.closeRemoteSession('fixture');
+    await open('Excerpt.md');
+    await actions.switchWorkspace(peer);
+    check(actions.getWorkspaceRoot()===peer && !b.tabs.length,'fresh project');
+    SF.dock.openPanel('refs');await paint();
+    await b.openFile(peer+'\\Atlas.md');await paint();
+    check(b.current.md.includes('Second workspace.'),'peer data');
+    await actions.switchWorkspace(cfg.root);await paint();
+    check(b.tabs.length===4 && b.current.path===file('Excerpt.md'),'project tabs');
+    check(!SF.dock.isPanelOpen('refs'),'restored layout');
+    check(!SF.pdfWorkers.stats().documents,'no inactive PDF reopen');
+    await s.flush();await s.flush();
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('digwriter-project-views',1);
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('sessions','readwrite');
+      tx.objectStore('sessions').put({version:1,root:cfg.root,tabs:[{file:'../outside.md'}]},store.key(cfg.root));
+      tx.oncomplete=resolve;tx.onerror=reject;
+    });
+    db.close();
+    const backup=await store.read(cfg.root);
+    check(backup?.recovered && backup.tabs.length===4,'damaged primary recovered from previous');
+    await b.closeAllTabs();await s.flush();
+    check((await store.read(cfg.root)).tabs.length===0,'intentional empty session');
+    await s.setEnabled(false);
+    check(!(await store.read(cfg.root)) && !(await store.read(peer)) && !(await store.list()).length,'forget all');
+    await open('Atlas.md');await s.flush();
+    check(!localStorage.getItem('sf-desk-workspace')&&!localStorage.getItem('sf-desk-last')&&!(await store.read(cfg.root)),'history disabled');
+    await s.setEnabled(true);
+    await s.flush();
+    check((await store.list()).length===1,'re-enable');
+  }
+  async function treesize() {
+    const tree=$('#file-tree'),path=cfg.root+'\\Cells';
+    const folder=()=>Array.from(tree.querySelectorAll('.tree-row.dir')).find(el=>el.dataset.path===path);
+    const first=()=>tree.querySelector('[data-path$="unit_00000.sv"]');
+    const call=SF.api.listDir;
+    let nativeDone=0,seen=0;
+    SF.api.listDir=async name=>{
+      const start=now(),items=await call(name);
+      if(name===path){nativeDone=now();seen=items.length;record('tree.read',nativeDone-start);}
+      return items;
+    };
+    let scroll=tree;
+    while(scroll.parentElement && !/auto|scroll/.test(getComputedStyle(scroll).overflowY))scroll=scroll.parentElement;
+    await time('tree.expand',async()=>{
+      folder().click();
+      await wait(()=>nativeDone && first(),'first row',60000);
+      await paint();
+      record('tree.render',now()-nativeDone);
+    });
+    const info=out.tree={seen,first:!!first(),rows:tree.querySelectorAll('.tree-row').length,
+      extent:scroll.scrollHeight,viewport:scroll.clientHeight};
+    if (seen!==10000 || scroll.scrollHeight<150000) throw Error('Missing tree rows');
+    await checkpoint('tree-expanded');
+    await frames('tree.scroll',async()=>{
+      for(let i=0;i<=90;i++) {
+        scroll.scrollTop=(scroll.scrollHeight-scroll.clientHeight)*i/90;
+        await next();
+      }
+      await paint();
+    });
+    const last=tree.querySelector('[data-path$="unit_09999.sv"]');
+    info.last=!!last;
+    if(!last) throw Error('Last row is not reachable');
+    for (const id of ['09999','00019','04500','00001','05000','09999','00019','04500','00001','05000']) {
+      await time('tree.jump',async()=>{
+        await open('Cells\\unit_'+id+'.sv');await paint();
+        const active=tree.querySelector('.tree-row.active');
+        if(!active?.dataset.path.endsWith('unit_'+id+'.sv')) throw Error('Wrong active file');
+        const rect=active.getBoundingClientRect(),view=scroll.getBoundingClientRect();
+        if(rect.top<view.top-1||rect.bottom>view.bottom+1) throw Error('Active file offscreen');
+      });
+    }
+    scroll.scrollTop=0;await paint();
+    await time('tree.collapse',async()=>{folder().click();await paint();});
+    info.collapsed=scroll.scrollHeight<5000;
+    if(!info.collapsed) throw Error('Directory did not collapse');
+    await checkpoint('tree-collapsed');
+    SF.api.listDir=call;
+  }
   async function run() {
     if(cfg.scenario==='startup') return;
+    if (['sessionhorde','sessionmany','sessionopen'].includes(cfg.scenario)) return sessions();
     if(cfg.scenario==='restore') {
       await wait(()=>SF.bench.current.path?.endsWith('Atlas.md') && $('#doc h1'), 'restore');
       await paint(); stage('restored'); return;
@@ -2464,6 +3082,15 @@
       case 'hdlmenu': return hdlmenu();
       case 'brandlight':
       case 'brand': return brand();
+      case 'retention': case 'soaktrial': case 'soak': return soak();
+      case 'switchrisk': return switchrisk();
+      case 'artwork': return artwork();
+      case 'circuitflow': return circuitflow();
+      case 'sessiontrial': return sessiontrial();
+      case 'projectguards': return projectguards();
+      case 'gitreload': return gitreload();
+      case 'sessionfill': case 'sessions': return sessions();
+      case 'treesize': return treesize();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

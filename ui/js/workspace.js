@@ -15,6 +15,15 @@ window.SF.createWorkspace = function (options) {
   var activePath = '';
   var loaded = Object.create(null);
   var expanded = Object.create(null);
+  var generation = 0, revealSerial = 0;
+  var rowsByPath=new Map(), loading=new Map();
+  function invalidateTree() {
+    ++generation;
+    ++revealSerial;
+    rowsByPath.clear();
+    loading.clear();
+    loaded=Object.create(null);
+  }
   var supported = {
     md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1, csv: 1, tsv: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
@@ -84,6 +93,7 @@ window.SF.createWorkspace = function (options) {
     var isDir = !!entry.is_dir;
     var isSupported = !isDir && !!supported[(entry.ext || '').toLowerCase()];
     row.className = 'tree-row ' + (isDir ? 'dir' : 'file') + (isSupported || isDir ? '' : ' unsupported');
+    rowsByPath.set(entry.path,row);
     row.dataset.path = entry.path;
     row.dataset.dir = isDir ? '1' : '0';
     row.dataset.depth = String(depth);
@@ -105,20 +115,21 @@ window.SF.createWorkspace = function (options) {
   }
 
   function findRow(path) {
-    var rows = SF.$$('.tree-row', treeEl);
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].dataset.path === path) return rows[i];
-    }
-    return null;
+    return rowsByPath.get(path) || null;
   }
 
-  async function loadChildren(path, container, depth) {
-    var entries = await api.listDir(path);
-    loaded[path] = true;
-    container.innerHTML = '';
-    entries.forEach(function (entry) {
-      container.appendChild(makeRow(entry, depth));
-    });
+  function loadChildren(path,container,depth) {
+    if (loading.has(path)) return loading.get(path);
+    const epoch=generation;
+    const task=api.listDir(path).then(entries=>{
+      if (epoch!==generation || !treeEl.contains(container)) return;
+      const chunk=document.createDocumentFragment();
+      entries.forEach(entry=>chunk.appendChild(makeRow(entry,depth)));
+      container.replaceChildren(chunk);
+      loaded[path]=true;
+    }).finally(()=>{if (loading.get(path)===task) loading.delete(path);});
+    loading.set(path,task);
+    return task;
   }
 
   async function expandRow(row, force) {
@@ -137,10 +148,12 @@ window.SF.createWorkspace = function (options) {
     kids.classList.remove('collapsed');
     expanded[path] = true;
     if (!loaded[path]) {
+      const epoch=generation;
       var depth = (parseInt(row.dataset.depth, 10) || 0) + 1;
       try {
         await loadChildren(path, kids, depth);
       } catch (err) {
+        if (generation!==epoch) return;
         SF.toast(err && err.message ? err.message : String(err));
         row.classList.remove('open');
         kids.classList.add('collapsed');
@@ -148,52 +161,56 @@ window.SF.createWorkspace = function (options) {
     }
   }
 
-  async function loadRoot() {
+  async function loadRoot(prepared) {
+    invalidateTree();
+    const epoch=generation;
     if (!root) {
       treeEl.innerHTML = '';
       setHeader();
       return;
     }
     try {
-      loaded = Object.create(null);
-      var entries = await api.listDir(root);
+      var entries = Array.isArray(prepared) ? prepared : await api.listDir(root);
+      if (epoch!==generation) return;
+      rowsByPath.clear();
       treeEl.innerHTML = '';
       loaded[root] = true;
       if (!entries.length) {
         treeEl.innerHTML = '<div class="tree-empty">工作区为空，点击「新建」创建文档。</div>';
         return;
       }
-      entries.forEach(function (entry) {
-        treeEl.appendChild(makeRow(entry, 0));
-      });
+      const chunk=document.createDocumentFragment();
+      entries.forEach(entry=>chunk.appendChild(makeRow(entry,0)));
+      treeEl.appendChild(chunk);
       var keep = Object.keys(expanded).filter(function (p) { return expanded[p]; })
         .sort(function (a, b) { return a.length - b.length; });
       for (var i = 0; i < keep.length; i++) {
+        if (epoch!==generation) return;
         var row = findRow(keep[i]);
         if (row) await expandRow(row, true);
       }
+      if (epoch===generation && activePath) setActive(activePath);
     } catch (err) {
+      if (epoch!==generation) return;
       treeEl.innerHTML = '<div class="tree-empty">无法读取工作区：' + SF.escapeHtml(err && err.message ? err.message : String(err)) + '</div>';
     }
   }
 
-  async function setRoot(path) {
+  async function setRoot(path,prepared) {
     root = path || '';
     activePath = '';
     loaded = Object.create(null);
     expanded = Object.create(null);
     setHeader();
-    await loadRoot();
+    await loadRoot(prepared);
   }
 
   async function reveal(path) {
     if (!root || !path) return;
+    const serial=++revealSerial;
     var rootNorm = norm(root).replace(/\/+$/, '');
     var pathNorm = norm(path);
-    if (pathNorm.indexOf(rootNorm) !== 0) {
-      setActive(path);
-      return;
-    }
+    if (!pathNorm.toLowerCase().startsWith(rootNorm.toLowerCase()+'/')) return;
     var rel = pathNorm.slice(rootNorm.length).replace(/^\//, '');
     var parts = rel.split('/');
     parts.pop();
@@ -202,7 +219,8 @@ window.SF.createWorkspace = function (options) {
       current = join(current, parts[i]);
       var row = findRow(current);
       if (!row) break;
-      if (!row.classList.contains('open')) await expandRow(row, true);
+      if (!row.classList.contains('open') || !loaded[current]) await expandRow(row,true);
+      if (serial!==revealSerial) return;
     }
     setActive(path);
   }
@@ -236,6 +254,7 @@ window.SF.createWorkspace = function (options) {
   });
 
   function clear() {
+    invalidateTree();
     root = '';
     activePath = '';
     loaded = Object.create(null);
@@ -245,6 +264,7 @@ window.SF.createWorkspace = function (options) {
   }
 
   function setUnavailable(message) {
+    invalidateTree();
     root = '';
     setHeader();
     if (emptyEl) emptyEl.style.display = 'none';

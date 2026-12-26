@@ -219,20 +219,19 @@ fn refs_remove_citations(key: String, state: State<AppState>) -> Result<Value, S
     refs::remove_citations(&canonical_workspace(&state)?, &key)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_workspace(
     path: String,
     app: tauri::AppHandle,
     state: State<AppState>,
 ) -> Result<String, String> {
-    log_line(&format!("set_workspace: {path}"));
+    log_line("set_workspace: validating");
     let dir = PathBuf::from(&path)
         .canonicalize()
         .map_err(|e| format!("无法打开文件夹: {e}"))?;
     if !dir.is_dir() {
         return Err("所选路径不是文件夹".to_string());
     }
-    migrate_workspace_metadata(&dir);
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             if path_is_same_or_inside(&dir, parent) {
@@ -243,9 +242,12 @@ fn set_workspace(
             }
         }
     }
+    // Verify directory access before changing the active root or migrating data.
+    fs::read_dir(&dir).map_err(|e| format!("无法读取所选目录: {e}"))?;
     app.asset_protocol_scope()
         .allow_directory(&dir, true)
         .map_err(|e| format!("无法授权工作区图片: {e}"))?;
+    migrate_workspace_metadata(&dir);
     log_line("set_workspace: scope allowed");
     let mut guard = state
         .workspace
@@ -255,7 +257,7 @@ fn set_workspace(
     Ok(display_path(&dir))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_dir(path: String, state: State<AppState>) -> Result<Vec<Entry>, String> {
     let dir = ensure_inside(Path::new(&path), &state)?;
     let mut entries = Vec::new();
@@ -1445,21 +1447,21 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-#[tauri::command]
-fn read_text_file(path: String, state: State<AppState>) -> Result<String, String> {
-    let file = ensure_inside(Path::new(&path), &state)?;
-    let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
-    if meta.len() > 1024 * 1024 {
-        return Err("文件过大".to_string());
+#[tauri::command(async)]
+fn read_text_file(path: String, missing_ok: Option<bool>, state: State<AppState>) -> Result<Option<String>, String> {
+    let requested = Path::new(&path);
+    if missing_ok == Some(true) {
+        ensure_writable_parent(requested.parent().ok_or("文件路径无效")?, &state)?;
+        if !requested.try_exists().map_err(|e| format!("无法核对文件: {e}"))? {
+            return Ok(None);
+        }
     }
-    fs::read_to_string(&file).map_err(|e| format!("读取失败: {e}"))
+    let file = ensure_inside(requested, &state)?;
+    fs::read_to_string(file).map(Some).map_err(|e| format!("读取失败: {e}"))
 }
 
-#[tauri::command]
-fn write_text_file(path: String, content: String, state: State<AppState>) -> Result<(), String> {
-    if content.len() > 16 * 1024 * 1024 {
-        return Err("内容过大".to_string());
-    }
+#[tauri::command(async)]
+fn write_text_file(path: String, content: String, create_only: Option<bool>, state: State<AppState>) -> Result<(), String> {
     let requested = PathBuf::from(&path);
     let parent = requested.parent().ok_or("文件路径无效")?;
     ensure_writable_parent(parent, &state)?;
@@ -1468,10 +1470,14 @@ fn write_text_file(path: String, content: String, state: State<AppState>) -> Res
     }
     let parent = ensure_inside(parent, &state)?;
     let name = requested.file_name().ok_or("文件路径无效")?;
-    write_text_atomic(&parent.join(name), &content)
+    let target = parent.join(name);
+    if create_only == Some(true) {
+        return document_io::create(&target, content.as_bytes());
+    }
+    write_text_atomic(&target, &content)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn write_binary_file(path: String, data: String, state: State<AppState>) -> Result<(), String> {
     let bytes = STANDARD
         .decode(data.as_bytes())

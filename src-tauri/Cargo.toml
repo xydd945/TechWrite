@@ -36,7 +36,7 @@ winreg = "0.55"
 # 版本与 tauri 依赖的 webview2-com 对齐（Cargo.lock: 0.39.1）。
 webview2-com = "0.39"
 windows-core = "0.62"
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [dev-dependencies]
 # 仅 X11 自动转发的协议级集成测试用：生成测试用 sshd 主机密钥。

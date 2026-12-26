@@ -5,6 +5,7 @@ param (
   [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Case = 'smoke',
   [int]$TimeoutSec = 240,
   [switch]$Resources,
+  [switch]$Retainers,
   [switch]$LiveUi,
   [switch]$Baseline
 )
@@ -12,14 +13,18 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $work = Join-Path $root '.tmp-workbench'
 $exe = Join-Path $work 'bin\dig-writer-bench.exe'
-if ($Baseline) { $exe = Join-Path $work 'bin\baseline.exe' }
+if ($Baseline) {
+  $exe = Join-Path $work 'bin\baseline.exe'
+  # Same assets as baseline.exe, rebuilt with the collectGarbage diagnostic.
+  if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial') { $exe = Join-Path $work 'bin\baseline-live.exe' }
+}
 $seed = Join-Path $work 'fixtures'
 $dir = Join-Path $work "results\$Label"
 $data = Join-Path $work "profiles\$Profile"
 $workspace = Join-Path $data 'AtlasProject'
 if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'Prepare the app and fixtures first' }
 if (Test-Path "$dir\report.json") { throw "Output already exists: $dir" }
-if (Get-Process -Name 'dig-writer-bench','baseline' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
+if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 New-Item -ItemType Directory -Force -Path $dir, "$data\Local", "$data\Roaming", "$data\Home", "$data\Temp", "$data\DSH" | Out-Null
 if (!(Test-Path -LiteralPath $workspace)) {
   node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')})" $seed $workspace
@@ -39,7 +44,23 @@ if ($Case -like 'hdl*' -or $Case -eq 'gallery') {
   node "$PSScriptRoot\hdl-fixture.cjs" $workspace $(if ($Case -eq 'hdlscale') { '1400' } else { '240' }) $(if ($Case -eq 'hdlcompat') { 'oversize' } else { 'regular' })
   if ($LASTEXITCODE) { throw 'HDL fixture failed' }
 }
-if ($Case -in 'pdflife','soak') { Copy-Item -LiteralPath "$work\Analog.pdf" -Destination "$workspace\Analog.pdf" }
+if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards') {
+  $peer = Join-Path $data 'TestPeer'
+  if (!(Test-Path -LiteralPath $peer)) {
+    node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')});fs.appendFileSync(p.join(process.argv[2],'Atlas.md'),'\n\nSecond workspace.\n')" $seed $peer
+    if ($LASTEXITCODE) { throw 'Peer fixture failed' }
+  }
+}
+if ($Case -eq 'treesize') {
+  node "$PSScriptRoot\tree-fixture.cjs" $workspace
+  if ($LASTEXITCODE) { throw 'Tree fixture failed' }
+}
+if ($Case -in 'pdflife') { Copy-Item -LiteralPath "$work\Analog.pdf" -Destination "$workspace\Analog.pdf" }
+$env:DW_BENCH_RETAINERS = $null
+if ($Retainers) {
+  if ($Case -ne 'retention' -or $Baseline) { throw 'Snapshot requires -Case retention and the current bench binary' }
+  $env:DW_BENCH_RETAINERS = 'yes'
+}
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data
 $env:DW_BENCH_SCRIPT = Join-Path $PSScriptRoot 'probe.js'
@@ -77,7 +98,7 @@ if ($Case -in 'aimodel','aigallery','hdlassistant','aitools','aiquality','ainati
   if (!$modelPort) { throw 'Unable to start local model fixture' }
 }
 try {
-$env:DW_BENCH_CONFIG = @{modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
+$env:DW_BENCH_CONFIG = @{retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -93,10 +114,17 @@ while (!$p.WaitForExit(2000)) {
   for ($i=0; $i -lt 4; $i++) {
     $ids += @($processes | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object { $_.ProcessId })
   }
-  $active = @(Get-Process -Id $ids -ErrorAction SilentlyContinue)
   $gpu = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Property Name,UtilizationPercentage -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -match '^pid_(\d+)_.*engtype_3D$' -and [int]$Matches[1] -in $ids })
+  if ($p.HasExited) { break }
+  $active = @(Get-Process -Id $ids -ErrorAction SilentlyContinue)
+  $perProcess = @{}
+  foreach ($running in $active) {
+    $perProcess[$running.Id.ToString()] = $running.CPU
+  }
   $samples += [pscustomobject]@{
+    byId = $perProcess
+    processors = [Environment]::ProcessorCount
     ms = $clock.ElapsedMilliseconds
     processes = $active.Count
     cpuSec = ($active | Measure-Object -Property CPU -Sum).Sum

@@ -47,7 +47,8 @@ test('打开电路前先 clearCircuit，空文件保留空白画布', function (
   const body = block('function importText(', 'function captureBaseline');
   assert.ok(/sim\.clearCircuit\(\)/.test(body), 'importText 未清空 CircuitJS 自带/上一张电路');
   assert.ok(/if \(!body\.trim\(\)\) return Promise\.resolve\(\)/.test(body), '空文件仍在继续导入（会保留默认电路）');
-  assert.ok(body.indexOf('clearCircuit') < body.indexOf('importCircuit'), '必须先清空再导入');
+  assert.ok(body.includes("else await sim.importCircuit('',false)"), '内置模拟器没有 clearCircuit，需要空导入');
+  assert.ok(body.indexOf("sim.importCircuit('',false)") < body.indexOf('if (!body.trim())'), '空文件也必须清空');
 });
 
 test('打开 .cir 时未就绪不会沿用旧基线；空文件可直接进入自动保存', function () {

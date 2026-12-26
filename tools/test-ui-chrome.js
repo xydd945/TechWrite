@@ -95,7 +95,7 @@ ck('⑥.13', 'api.setWindowTitle 走 T1（getCurrentWindow().setTitle），失�
   /setWindowTitle:\s*function/.test(APIJS) && /getCurrentWindow\(\)\.setTitle/.test(APIJS), '');
 ck('⑥.14', 'capabilities 支持窗口标题及退出前保存',
   CAP.permissions && ['set-title','close','destroy'].every(action=>CAP.permissions.includes('core:window:allow-'+action)) &&
-  /onCloseRequested\(async function/.test(APPJS) && /if \(!await flushBeforeLeave\(\)\) event.preventDefault/.test(APPJS),
+  /onCloseRequested\(async function/.test(APPJS) && /if \(!await flushBeforeLeave\(\) \|\| \(SF\.collab\?\.flushAll && !await SF\.collab\.flushAll\(\)\)\) \{\s*event\.preventDefault/.test(APPJS),
   JSON.stringify(CAP.permissions));
 ck('⑥.15', 'titleFor 200ms 去抖 + 同串跳过（R5）',
   /docTitleTimer = setTimeout/.test(APPJS) && /text === docTitleLast/.test(APPJS), '');

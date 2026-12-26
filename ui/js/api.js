@@ -67,6 +67,10 @@ window.SF.api = (function () {
     },
     appVersion: function () { return invoke('app_version'); },
     readTextFile: function (path) { return invoke('read_text_file', { path: path }); },
+    readOptionalText: function (path) { return invoke('read_text_file', { path: path, missingOk: true }); },
+    createTextFile: function (path, content) {
+      return invoke('write_text_file', { path: path, content: content, createOnly: true });
+    },
     writeTextFile: function (path, content) { return invoke('write_text_file', { path: path, content: content }); },
     writeBinaryFile: function (path, data) { return invoke('write_binary_file', { path: path, data: data }); },
     renamePath: function (path, newName) { return invoke('rename_path', { path: path, newName: newName }); },

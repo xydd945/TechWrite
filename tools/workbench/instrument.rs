@@ -82,6 +82,8 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
     }
     let (method, params) = match name.as_str() {
         "heap" => ("Runtime.getHeapUsage", "{}"),
+        "retainers" if env::var_os("DW_BENCH_RETAINERS").is_some() =>
+            ("HeapProfiler.takeHeapSnapshot", r#"{"reportProgress":false,"captureNumericValue":false}"#),
         "collect" => ("HeapProfiler.collectGarbage", "{}"),
         "insert" => ("Input.insertText", r#"{"text":"Y"}"#),
         "dom" => ("Memory.getDOMCounters", "{}"),
@@ -96,8 +98,41 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
     window.with_webview(move |wv| unsafe {
         let callback = tx.clone();
         let result = wv.controller().CoreWebView2().and_then(|core| {
+            // One explicitly requested dump of the test WebView only, under the ignored
+            // result directory. Stream chunks to avoid keeping a second copy in memory.
+            let listener = if method == "HeapProfiler.takeHeapSnapshot" {
+                use std::io::Write;
+                use webview2_com::{take_pwstr, DevToolsProtocolEventReceivedEventHandler};
+                let receiver = core.GetDevToolsProtocolEventReceiver(
+                    &HSTRING::from("HeapProfiler.addHeapSnapshotChunk"),
+                )?;
+                let mut token = 0;
+                let mut file = fs::File::create_new(out().join("views.heapsnapshot"))
+                    .map_err(|_| windows_core::Error::from_hresult(windows_core::HRESULT(-2147467259)))?;
+                receiver.add_DevToolsProtocolEventReceived(
+                    &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, event| {
+                        if let Some(event) = event {
+                            let mut raw = windows_core::PWSTR::null();
+                            event.ParameterObjectAsJson(&mut raw)?;
+                            if let Ok(data) = serde_json::from_str::<Value>(&take_pwstr(raw)) {
+                                if let Some(chunk) = data["chunk"].as_str() {
+                                    if let Err(error) = file.write_all(chunk.as_bytes()) {
+                                        eprintln!("Writing diagnostic snapshot: {error}");
+                                    }
+                                }
+                            }
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )?;
+                Some((receiver,token))
+            } else { None };
             core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params),
                 &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, data| {
+                    if let Some((receiver,token)) = listener {
+                        let _ = receiver.remove_DevToolsProtocolEventReceived(token);
+                    }
                     let _ = callback.send(hr.map(|_| data).map_err(|e| e.to_string()));
                     Ok(())
                 })))
@@ -107,7 +142,7 @@ pub async fn bench_measure(window: tauri::WebviewWindow, name: String) -> Result
         }
     }).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let raw = rx.recv_timeout(Duration::from_secs(12)).map_err(|e| e.to_string())??;
+        let raw = rx.recv_timeout(Duration::from_secs(if name=="retainers" {120} else {12})).map_err(|e| e.to_string())??;
         let json: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
         if name.starts_with("shot-") {
             let png = STANDARD.decode(json["data"].as_str().ok_or("no PNG")?)

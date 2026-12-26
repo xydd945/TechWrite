@@ -39,6 +39,46 @@ pub fn atomic(file: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::rename(&staged.0, file).map_err(|e| format!("保存失败: {e}"))
 }
 
+// Publish a fully staged *new* sidecar without replacing a file which
+// another instance or a Git update created during serialization.
+#[cfg(windows)]
+fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| {
+        p.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<u16>>()
+    };
+    let (from, to) = (wide(staged), wide(target));
+    // SAFETY: two distinct owned, terminated buffers live through the synchronous call.
+    // MoveFileW (without REPLACE_EXISTING) refuses to overwrite an existing target.
+    let moved =
+        unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(from.as_ptr(), to.as_ptr()) };
+    if moved == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+#[cfg(not(windows))]
+fn publish_new(staged: &Path, target: &Path) -> std::io::Result<()> {
+    // The pending guard unlinks the staging name after publication.
+    fs::hard_link(staged, target)
+}
+
+pub fn create(file: &Path, bytes: &[u8]) -> Result<(), String> {
+    let _order = COMMITS.lock().map_err(|_| "保存队列异常")?;
+    let pending = stage(file, bytes)?;
+    publish_new(&pending.0, file).map_err(|err| {
+        if err.kind() == ErrorKind::AlreadyExists {
+            CONFLICT.to_owned()
+        } else {
+            format!("创建失败，未覆盖目标文件: {err}")
+        }
+    })
+}
+
 fn read_existing(file: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(file) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -189,6 +229,18 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         dir.join("设计.md")
     }
+    #[test]
+    fn new_sidecar_is_exclusive_and_keeps_existing_bytes() {
+        let file = fixture().with_file_name("设计.drawio");
+        let dir = file.parent().unwrap();
+        let large = "图".repeat(6_000_000);
+        create(&file, large.as_bytes()).unwrap();
+        assert_eq!(create(&file, b"late").unwrap_err(), CONFLICT);
+        assert_eq!(fs::read_to_string(&file).unwrap(), large);
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn large_graph_keeps_predecessor_and_checks_new_files() {
         let file = fixture().with_file_name("graph.json");
