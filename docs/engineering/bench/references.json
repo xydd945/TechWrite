@@ -1,0 +1,552 @@
+{
+  "prefix": "captions",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "app": {
+      "scenario": "md",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 77,
+        "p95": 320,
+        "max": 320
+      },
+      "samples": {
+        "md.change": {
+          "count": 35,
+          "p50": 2.4,
+          "p95": 3.4,
+          "max": 5.9
+        },
+        "md.frameResponse": {
+          "count": 30,
+          "p50": 7.4,
+          "p95": 10.2,
+          "max": 14.3
+        },
+        "md.handle": {
+          "count": 35,
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.4
+        },
+        "md.input": {
+          "count": 30,
+          "p50": 2.7,
+          "p95": 3.6,
+          "max": 6.3
+        },
+        "md.keys.frame": {
+          "count": 63,
+          "p50": 16.6,
+          "p95": 16.8,
+          "max": 20.3
+        },
+        "md.load": {
+          "count": 1,
+          "p50": 914.6,
+          "p95": 914.6,
+          "max": 914.6
+        },
+        "md.settle": {
+          "count": 5,
+          "p50": 130.7,
+          "p95": 134.2,
+          "max": 134.2
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 60.3,
+          "p95": 60.3,
+          "max": 60.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3766,
+          "nodes": 11889,
+          "heapBytes": 9991576
+        },
+        {
+          "name": "loaded",
+          "elements": 85818,
+          "nodes": 166113,
+          "heapBytes": 18987916
+        },
+        {
+          "name": "edited",
+          "elements": 85820,
+          "nodes": 194527,
+          "heapBytes": 38290412
+        },
+        {
+          "name": "end",
+          "elements": 85820,
+          "nodes": 194527,
+          "heapBytes": 38338524
+        }
+      ],
+      "retained": true,
+      "preview": {
+        "built": 2,
+        "fullChars": 510565,
+        "parsedChars": 2019,
+        "patched": 6
+      },
+      "editor": {
+        "lines": 27202,
+        "rendered": 35,
+        "virtual": true
+      }
+    },
+    "control-r1": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 279,
+        "p95": 289,
+        "max": 289
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 280.4,
+          "p95": 285.3,
+          "max": 285.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 158.9,
+          "p95": 158.9,
+          "max": 158.9
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10827,
+          "heapBytes": 16115664
+        },
+        {
+          "name": "end",
+          "elements": 3555,
+          "nodes": 11434,
+          "heapBytes": 28786604
+        }
+      ],
+      "references": {
+        "broken": 1,
+        "caption": "表 0-1 {#tab:status} Address",
+        "correct": false,
+        "href": [
+          "#fig-image-1",
+          null,
+          null,
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "control-r2": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 279,
+        "p95": 295,
+        "max": 295
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 277.4,
+          "p95": 291.3,
+          "max": 291.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 164.6,
+          "p95": 164.6,
+          "max": 164.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10312,
+          "heapBytes": 12861472
+        },
+        {
+          "name": "end",
+          "elements": 3555,
+          "nodes": 12260,
+          "heapBytes": 33276816
+        }
+      ],
+      "references": {
+        "broken": 1,
+        "caption": "表 0-1 {#tab:status} Address",
+        "correct": false,
+        "href": [
+          "#fig-image-1",
+          null,
+          null,
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "control-r3": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 282,
+        "p95": 290,
+        "max": 290
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 278.7,
+          "p95": 286.3,
+          "max": 286.3
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 151.4,
+          "p95": 151.4,
+          "max": 151.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10826,
+          "heapBytes": 16068088
+        },
+        {
+          "name": "end",
+          "elements": 3555,
+          "nodes": 11409,
+          "heapBytes": 29155640
+        }
+      ],
+      "references": {
+        "broken": 1,
+        "caption": "表 0-1 {#tab:status} Address",
+        "correct": false,
+        "href": [
+          "#fig-image-1",
+          null,
+          null,
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "final-r1": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 63,
+        "p95": 157,
+        "max": 157
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 6.8,
+          "p95": 10,
+          "max": 10
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 58.7,
+          "p95": 58.7,
+          "max": 58.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3761,
+          "nodes": 11873,
+          "heapBytes": 9989020
+        },
+        {
+          "name": "end",
+          "elements": 3971,
+          "nodes": 11744,
+          "heapBytes": 13993248
+        }
+      ],
+      "references": {
+        "broken": 0,
+        "caption": "表 0-1 Address",
+        "correct": true,
+        "href": [
+          "#fig-image-1",
+          "#fig-table-1",
+          "#fig-table-1",
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "final-r2": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 59,
+        "p95": 147,
+        "max": 147
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 6.5,
+          "p95": 10.4,
+          "max": 10.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 60.6,
+          "p95": 60.6,
+          "max": 60.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3766,
+          "nodes": 11878,
+          "heapBytes": 9994096
+        },
+        {
+          "name": "end",
+          "elements": 3971,
+          "nodes": 11744,
+          "heapBytes": 14188560
+        }
+      ],
+      "references": {
+        "broken": 0,
+        "caption": "表 0-1 Address",
+        "correct": true,
+        "href": [
+          "#fig-image-1",
+          "#fig-table-1",
+          "#fig-table-1",
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "final-r3": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 3,
+        "p50": 64,
+        "p95": 151,
+        "max": 151
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 6.5,
+          "p95": 10,
+          "max": 10
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 64,
+          "p95": 64,
+          "max": 64
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3766,
+          "nodes": 11878,
+          "heapBytes": 9973428
+        },
+        {
+          "name": "end",
+          "elements": 3971,
+          "nodes": 11744,
+          "heapBytes": 13930900
+        }
+      ],
+      "references": {
+        "broken": 0,
+        "caption": "表 0-1 Address",
+        "correct": true,
+        "href": [
+          "#fig-image-1",
+          "#fig-table-1",
+          "#fig-table-1",
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "refs-origin": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 10,
+        "p50": 285,
+        "p95": 293,
+        "max": 293
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 282.3,
+          "p95": 289.8,
+          "max": 289.8
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 159.5,
+          "p95": 159.5,
+          "max": 159.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3392,
+          "nodes": 10846,
+          "heapBytes": 16089256
+        },
+        {
+          "name": "end",
+          "elements": 3555,
+          "nodes": 11394,
+          "heapBytes": 28542812
+        }
+      ],
+      "references": {
+        "broken": 1,
+        "caption": "表 0-1 {#tab:status} Address",
+        "correct": false,
+        "href": [
+          "#fig-image-1",
+          null,
+          null,
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    },
+    "refs-p13": {
+      "scenario": "refcheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 9,
+        "p50": 284,
+        "p95": 291,
+        "max": 291
+      },
+      "samples": {
+        "md.referenceHealth": {
+          "count": 7,
+          "p50": 284.1,
+          "p95": 291.4,
+          "max": 291.4
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 62.3,
+          "p95": 62.3,
+          "max": 62.3
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3745,
+          "nodes": 11816,
+          "heapBytes": 10010020
+        },
+        {
+          "name": "end",
+          "elements": 3959,
+          "nodes": 11641,
+          "heapBytes": 29578624
+        }
+      ],
+      "references": {
+        "broken": 1,
+        "caption": "表 0-1 {#tab:status} Address",
+        "correct": false,
+        "href": [
+          "#fig-image-1",
+          null,
+          null,
+          "#fig-image-1"
+        ],
+        "preserved": true,
+        "unused": 0
+      }
+    }
+  },
+  "series": {
+    "control": {
+      "md.referenceHealth": {
+        "count": 21,
+        "p50": 278.7,
+        "p95": 286.3,
+        "max": 291.3
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 158.9,
+        "p95": 164.6,
+        "max": 164.6
+      }
+    },
+    "final": {
+      "md.referenceHealth": {
+        "count": 21,
+        "p50": 6.5,
+        "p95": 10,
+        "max": 10.4
+      },
+      "open.atlas": {
+        "count": 3,
+        "p50": 60.6,
+        "p95": 64,
+        "max": 64
+      }
+    }
+  }
+}

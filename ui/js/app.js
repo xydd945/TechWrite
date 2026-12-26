@@ -214,18 +214,7 @@
     if (!key) return;
     captureAppUndo('插入图表引用');
     var map = SF.markdown && SF.markdown.figureRefMap ? SF.markdown.figureRefMap(doc) : {};
-    var entry = map[key] || map[key.replace(/^fig:/, '')];
-    var atom = document.createElement(entry ? 'a' : 'span');
-    atom.className = entry ? 'sf-ref' : 'sf-ref sf-ref-broken';
-    atom.setAttribute('contenteditable', 'false');
-    atom.setAttribute('data-ref-key', key);
-    if (entry) {
-      atom.setAttribute('href', '#' + entry.id);
-      atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
-    } else {
-      atom.textContent = '图 ?';
-      atom.title = '未找到图表引用：' + key;
-    }
+    var atom = SF.markdown.referenceAtom(key, map);
     var start = range.startOffset - match[0].length;
     var frag = document.createDocumentFragment();
     if (start > 0) frag.appendChild(document.createTextNode(node.nodeValue.slice(0, start)));
@@ -250,18 +239,7 @@
     if (!map) return;
     Array.prototype.forEach.call(root.querySelectorAll('.sf-ref[data-ref-key], .sf-ref-broken[data-ref-key]'), function (atom) {
       var key = atom.getAttribute('data-ref-key') || '';
-      var entry = map[key] || map[key.replace(/^fig:/, '')];
-      if (entry) {
-        atom.setAttribute('href', '#' + entry.id);
-        atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
-        atom.classList.remove('sf-ref-broken');
-        atom.removeAttribute('title');
-      } else {
-        atom.removeAttribute('href');
-        atom.textContent = '图 ?';
-        atom.classList.add('sf-ref-broken');
-        atom.title = '未找到图表引用：' + key;
-      }
+      SF.markdown.referenceAtom(key, map, atom);
     });
   }
 
@@ -344,18 +322,7 @@
     if (!key || key === oldKey) return;
     captureAppUndo('修改图表引用');
     var map = SF.markdown && SF.markdown.figureRefMap ? SF.markdown.figureRefMap(doc) : {};
-    var entry = map[key] || map[key.replace(/^fig:/, '')];
-    atom.setAttribute('data-ref-key', key);
-    atom.classList.toggle('sf-ref-broken', !entry);
-    if (entry) {
-      atom.setAttribute('href', '#' + entry.id);
-      atom.textContent = entry.prefix + ' ' + entry.number;
-      atom.removeAttribute('title');
-    } else {
-      atom.removeAttribute('href');
-      atom.textContent = '图 ?';
-      atom.title = '未找到图表引用：' + key;
-    }
+    SF.markdown.referenceAtom(key, map, atom);
     appUndoArmed = true;
     markDirty();
     scheduleSave();
@@ -11017,7 +10984,7 @@
     var extMatch = oldRel.match(/\.([a-z0-9]+)(?:[?#].*)?$/i);
     var ext = extMatch ? extMatch[1].toLowerCase() : 'png';
     var base = String(caption || '')
-      .replace(/\{#fig:[^}]+\}/g, '')
+      .replace(/\{#(?:fig|tab):[^}]+\}/g, '')
       .replace(/^\s*[图表]\s*(?:[\d.]+(?:[-–—][\d.]+)*\s*)?/, '')
       .replace(/[\\/:*?"<>|]/g, '-')
       .replace(/\s+/g, '-')
@@ -14850,16 +14817,9 @@
       var explicit = source.getAttribute('data-sf-fig-label') || '';
       if (explicit) return explicit;
       var cap = source.querySelector('figcaption');
-      var m = cap ? String(cap.textContent || '').match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/) : null;
-      if (m) return m[1];
-      return source.id || '';
+      return SF.markdown.captionKey(cap && cap.textContent) || source.id || '';
     }
-    if (source.id) {
-      var label = source.label || '';
-      var mm = String(source.caption || '').match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
-      return mm ? mm[1] : source.id;
-    }
-    return '';
+    return source.label || SF.markdown.captionKey(source.caption) || source.id || '';
   }
   function copyRefItem(key, label) {
     if (!key) return null;

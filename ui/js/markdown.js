@@ -53,18 +53,57 @@ window.SF.markdown = (function () {
     if (first) first.nodeValue = first.nodeValue.replace(/^\s*[\^＾]\s*/, '');
   }
   /* 全局图号与 /ref{...} 交叉引用：图片、时序图、电路图、表格共用一套序号。
-     图号只在渲染层生成，源码题注不被改写；标签 {#fig:xxx} 不显示。 */
+     图号只在渲染层生成，源码题注不被改写；图表命名空间分别为 fig: 和 tab:。 */
+  var captionAnchor = /\{#((?:fig|tab):[A-Za-z0-9_:-]+)\}/;
+  function captionKey(text) {
+    var match = String(text || '').match(captionAnchor);
+    return match ? match[1] : '';
+  }
+
+  // 兼容旧版 fig: 的短名和图题查找。显式表号不应退回同名图片，反之亦然。
+  function referenceAtom(key, map, current) {
+    var lookup = key.replace(/^#/, '');
+    var entry = map[lookup];
+    if (!entry && /^fig:/.test(lookup)) {
+      var bare = lookup.slice(4);
+      if (!map['tab:' + bare]) entry = map[bare];
+    }
+    var tag = entry ? 'A' : 'SPAN';
+    var atom = current && current.nodeName === tag ? current : document.createElement(tag);
+    atom.className = entry ? 'sf-ref' : 'sf-ref sf-ref-broken';
+    atom.setAttribute('contenteditable', 'false');
+    atom.setAttribute('data-ref-key', key);
+    if (entry) {
+      atom.setAttribute('href', '#' + entry.id);
+      atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
+      atom.removeAttribute('title');
+    } else {
+      atom.removeAttribute('href');
+      atom.textContent = /^tab:/.test(lookup) ? '表 ?' : '图 ?';
+      atom.title = '未找到图表引用：' + key;
+    }
+    if (current && current !== atom) current.replaceWith(atom);
+    return atom;
+  }
+
   function figureCaptionInfo(figure) {
     var label = figure.getAttribute('data-sf-fig-label') || '';
     var raw = '';
     var cap = figure.querySelector('figcaption');
-    if (cap) raw = String(cap.textContent || '').replace(/\s+/g, ' ').trim();
-    var m = raw.match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
+    var serial = cap && cap.firstElementChild;
+    var numbered = serial && serial.classList.contains('sf-fig-number');
+    if (cap) {
+      raw = String(cap.textContent || '');
+      // Second pass (e.g. editing a reference) must not consume the generated number as the title.
+      if (numbered && raw.startsWith(serial.textContent)) raw = raw.slice(serial.textContent.length);
+      raw = raw.replace(/\s+/g, ' ').trim();
+    }
+    var m = raw.match(captionAnchor);
     if (m) {
       if (!label) label = m[1];
       raw = raw.replace(m[0], ' ');
     }
-    raw = raw.replace(/^\s*[图表]\s+(?:[\d.]+(?:[-–—][\d.]+)*\s+)?/, '');
+    if (!numbered) raw = raw.replace(/^\s*[图表]\s+(?:[\d.]+(?:[-–—][\d.]+)*\s+)?/, '');
     return { label: label, title: raw.replace(/\s+/g, ' ').trim(), hasCaption: !!cap };
   }
 
@@ -87,22 +126,7 @@ window.SF.markdown = (function () {
       while ((match = re.exec(text))) {
         if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
         var key = match[1].trim();
-        var lookup = key.charAt(0) === '#' ? key.slice(1) : key;
-        var entry = map[lookup] || map[lookup.replace(/^fig:/, '')];
-        if (entry) {
-          var a = document.createElement('a');
-          a.className = 'sf-ref';
-          a.setAttribute('href', '#' + entry.id);
-          a.setAttribute('data-ref-key', key);
-          a.textContent = entry.text || (entry.prefix + ' ' + entry.number);
-          frag.appendChild(a);
-        } else {
-          var broken = document.createElement('span');
-          broken.className = 'sf-ref sf-ref-broken';
-          broken.setAttribute('data-ref-key', key);
-          broken.textContent = '图 ?';
-          frag.appendChild(broken);
-        }
+        frag.appendChild(referenceAtom(key, map));
         last = match.index + match[0].length;
       }
       if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
@@ -158,7 +182,9 @@ window.SF.markdown = (function () {
       map[figure.id] = entry;
       if (info.label) {
         map[info.label] = entry;
-        map[info.label.replace(/^fig:/, '')] = entry;
+        var bare = info.label.replace(/^(?:fig|tab):/, '');
+        // 同名时短名保持原来的 fig: 语义，显式键始终精确定位。
+        if (/^fig:/.test(info.label) || !map[bare]) map[bare] = entry;
       }
       /* 方便直接写题注名：不在多个图重名时可用；稳定引用仍推荐 {#fig:xxx}。 */
       if (info.title && !map[info.title]) map[info.title] = entry;
@@ -2095,7 +2121,7 @@ window.SF.markdown = (function () {
   function scanReviewSource(source) {
     var text = String(source == null ? '' : source).replace(/<!--\s*sf-notes[\s\S]*?-->/g, '');
     var lines = text.split('\n');
-    var out = { alerts: [], spoilers: [], notes: [], refs: [], anchors: {} };
+    var out = { alerts: [], spoilers: [], notes: [], refs: [], anchors: Object.create(null) };
     var section = REVIEW_HEADING_FALLBACK;
     var fence = false;
     var fenceChar = '';
@@ -2113,7 +2139,7 @@ window.SF.markdown = (function () {
       if (heading) { section = reviewSection(heading[2]); continue; }
       /* 行内代码里的示例不算未决项。 */
       var body = line.replace(/`[^`\n]*`/g, ' ');
-      var anchorRe = /\{#([^{}\s]+)\}/g;
+      var anchorRe = /(?<!\/ref)\{#([^{}\s]+)\}/g;
       var anchor = null;
       while ((anchor = anchorRe.exec(body))) out.anchors[anchor[1].trim()] = true;
       var alert = body.match(/^\s{0,3}>\s*\[!([A-Za-z][A-Za-z0-9_-]*)\][+-]?\s*(.*)$/);
@@ -2150,7 +2176,7 @@ window.SF.markdown = (function () {
     var keys = [];
     var seen = Object.create(null);
     function push(key) {
-      var clean = String(key == null ? '' : key).trim();
+      var clean = String(key == null ? '' : key).trim().replace(/^#/, '');
       if (!clean || seen[clean]) return;
       seen[clean] = true;
       keys.push(clean);
@@ -2166,6 +2192,7 @@ window.SF.markdown = (function () {
       if (!key) return;
       var clean = key.charAt(0) === '#' ? key.slice(1) : key;
       if (anchors[key] || anchors[clean]) return;
+      if (!/^(?:fig|tab):/.test(clean) && (anchors['fig:' + clean] || anchors['tab:' + clean])) return;
       if (reviewRefIsAuto(clean)) return;
       var reg = clean.match(/^reg:(.+)$/i);
       if (reg && regmapNames && regmapNames[String(reg[1]).toUpperCase()]) return;
@@ -2340,7 +2367,7 @@ window.SF.markdown = (function () {
     return issues;
   }
 
-  /* H2/H3：缺题注（caption === ''）与「有 {#fig:x} 但正文 0 处 /ref」的图。 */
+  /* H2/H3：缺题注（caption === ''）与「带标签但正文 0 处 /ref」的图表。 */
   function healthFigureIssues(figures, scan) {
     var missing = [];
     var unused = [];
@@ -2351,7 +2378,10 @@ window.SF.markdown = (function () {
       if (!key) return;
       var clean = key.charAt(0) === '#' ? key.slice(1) : key;
       refKeys[clean] = true;
-      refKeys[clean.replace(/^fig:/, '')] = true;
+      if (!/^(?:fig|tab):/.test(clean)) {
+        var kind = scan.anchors && scan.anchors['fig:' + clean] ? 'fig:' : 'tab:';
+        refKeys[kind + clean] = true;
+      }
     });
     (Array.isArray(figures) ? figures : []).forEach(function (figure, index) {
       if (!figure) return;
@@ -2366,11 +2396,8 @@ window.SF.markdown = (function () {
           text: kindLabel + '缺少 ^ 题注'
         });
       }
-      var labelMatch = caption.match(/\{#(fig:[A-Za-z0-9_:\-]+)\}/);
-      if (!labelMatch) return;
-      var label = labelMatch[1];
-      var bare = label.replace(/^fig:/, '');
-      if (refKeys[label] || refKeys[bare]) return;
+      var label = captionKey(caption);
+      if (!label || refKeys[label]) return;
       unused.push({
         tag: '未被引用图表',
         line: figure.line == null ? null : figure.line,
@@ -2510,7 +2537,7 @@ window.SF.markdown = (function () {
     for (var i = 0; i < lines.length; i += 1) {
       if (flags[i]) continue;
       var body = healthStripInlineCode(lines[i]);
-      var anchorRe = /\{#([^{}\s]+)\}/g;
+      var anchorRe = /(?<!\/ref)\{#([^{}\s]+)\}/g;
       var markerRe = /\[\[(?:anchor|n):([A-Za-z0-9_-]+)\|/g;
       var match = null;
       while ((match = anchorRe.exec(body))) {
@@ -3277,12 +3304,14 @@ window.SF.markdown = (function () {
     var figureIssues = healthFigureIssues(figures, scan);
 
     var brokenKeys = collectBrokenRefKeys(scan, input.brokenRefs, healthRegmapNames(lines));
+    // 断链很多时，逐项回扫所有引用会形成平方开销。一次记录每个键首次出现的位置。
+    var firstRef = new Map();
+    if (brokenKeys.length) scan.refs.forEach(function (ref) {
+      var key = ref.key.replace(/^#/, '');
+      if (!firstRef.has(key)) firstRef.set(key, ref);
+    });
     var refs = brokenKeys.map(function (key) {
-      var meta = null;
-      for (var r = 0; r < scan.refs.length; r += 1) {
-        var refKey = String(scan.refs[r] && scan.refs[r].key || '').trim();
-        if (refKey === key || refKey.replace(/^#/, '') === key) { meta = scan.refs[r]; break; }
-      }
+      var meta = firstRef.get(key.replace(/^#/, ''));
       return {
         tag: '断链引用',
         section: meta && meta.section ? meta.section : '',
@@ -3471,6 +3500,8 @@ window.SF.markdown = (function () {
     HEALTH_CONSISTENCY_GROUP: HEALTH_CONSISTENCY_GROUP,
     numberFigures: numberFigures,
     figureRefMap: collectFigureRefs,
+    referenceAtom: referenceAtom,
+    captionKey: captionKey,
     buildFigures: buildFigures,
     formatTables: formatTables,
     slugify: slugify

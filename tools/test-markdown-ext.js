@@ -306,6 +306,10 @@ test('图表：附录按字母编号', function () {
   const caps = div.querySelectorAll('figure.sf-fig figcaption');
   assert.equal(caps[0].textContent.trim(), '图 A-1 测试拓扑');
   assert.equal(caps[1].textContent.trim(), '表 A-1 测试数据');
+  md.figureRefMap(div);
+  md.figureRefMap(div);
+  assert.equal(caps[0].textContent.trim(), '图 A-1 测试拓扑');
+  assert.equal(caps[1].textContent.trim(), '表 A-1 测试数据');
 });
 
 test('图表：Mermaid 围栏可被解析为图', function () {
@@ -351,6 +355,42 @@ test('图表：标签可被 /ref 使用，往返保留标签', function () {
   const back = md.toMarkdown(div.innerHTML);
   assert.ok(back.indexOf('{#fig:arch} 总体') >= 0, '标签丢失：\n' + back);
   assert.ok(back.indexOf('/ref{fig:arch}') >= 0, '引用丢失：\n' + back);
+});
+
+test('表格键与同名图片共存，显式引用、短名、行内示例和往返不串键', function () {
+  const grid = '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n^ 表 {#tab:x} Address\n\n';
+  const image = '![Clock](clk.png)\n\n^ 图 {#fig:x} Timing\n\n';
+  const refs = '/ref{tab:x} /ref{#tab:x} /ref{fig:x} /ref{x} ' + String.fromCharCode(96) + '/ref{tab:sample}' + String.fromCharCode(96);
+  for (const body of [grid + image, image + grid]) {
+    const src = body + refs;
+    const div = renderDiv(src);
+    const ids = Array.from(div.querySelectorAll('a.sf-ref'), el=>el.getAttribute('href'));
+    assert.deepStrictEqual(ids, ['#fig-table-1','#fig-table-1','#fig-image-1','#fig-image-1']);
+    const table = div.querySelector('#fig-table-1');
+    assert.equal(table.dataset.sfFigLabel, 'tab:x');
+    assert.equal(table.querySelector('figcaption').textContent, '表 0-1 Address');
+    const back = md.toMarkdown(div.innerHTML);
+    assert.ok(back.includes('{#tab:x} Address') && back.includes('/ref{#tab:x}'), back);
+    assert.equal(renderDiv(back).querySelectorAll('a.sf-ref').length, 4);
+    const report = md.healthReportGroups({source:src});
+    assert.equal(report.groups.find(g=>g.key==='refs').items.length, 0);
+    assert.equal(report.groups.find(g=>g.key==='unused').items.length, 0);
+    const unused = md.healthReportGroups({source:body+'/ref{fig:x}'})
+      .groups.find(g=>g.key==='unused').items;
+    assert.equal(unused.length, 1);
+    assert.ok(unused[0].text.includes('tab:x'));
+  }
+  const div = renderDiv(grid + '/ref{fig:x} /ref{tab:y} /ref{x}');
+  assert.equal(div.querySelectorAll('.sf-ref-broken').length, 2);
+  const map = md.figureRefMap(div);
+  const missing = div.querySelector('[data-ref-key="tab:y"]');
+  assert.equal(missing.textContent, '表 ?');
+  const fixed = md.referenceAtom('tab:x', map, missing);
+  assert.equal(fixed.nodeName, 'A');
+  assert.equal(fixed.getAttribute('href'), '#fig-table-1');
+  assert.equal(fixed.parentNode.tagName, 'P');
+  assert.ok(md.toMarkdown(div.innerHTML).includes('/ref{tab:x}'));
+  assert.equal(md.referenceAtom('tab:unknown', map, fixed).nodeName,'SPAN');
 });
 
 test('图表：寄存器引用显示寄存器名而不是图号', function () {

@@ -109,7 +109,7 @@ const FIXTURE = [
   '![未引用](unused.png)',
   '^ 图 2 未被引用 {#fig:unused}',
   '',
-  '正文引用：/ref{fig:ok}、/ref{nope}、/ref{fig-ghost-9}。',
+  '正文引用：/ref{fig:ok}、/ref{tab:bad}、/ref{nope}、/ref{fig-ghost-9}。',
   '',
   '[框图](block.drawio)',
   '',
@@ -289,6 +289,18 @@ test('A6-同源 同一夹具：H1 条数 == reviewListMarkdown 断链条数', fu
   assert.strictEqual(h1Of(report).length, brokenLinesOf(review).length,
     'H1=' + h1Of(report).length + ' 与评审清单断链=' + brokenLinesOf(review).length + ' 必须相等');
   assert.strictEqual(h1Of(report).length, 1, '夹具应只 1 条断链');
+});
+
+test('A6-同源 井号引用不自建锚点，短键与显式键、重复报告一致', function () {
+  const source = '# Header\n\n/ref{#tab:nope}\n/ref{tab:nope}\n\n| T |\n| --- |\n| Y |\n\n^ 表 {#tab:good} Good\n\n/ref{good} /ref{#tab:good}';
+  const report = md.healthReportGroups({ source, brokenRefs: [{key:'#tab:nope'}] });
+  assert.strictEqual(h1Of(report).length, 1);
+  assert.strictEqual(h1Of(report)[0].line, 2);
+  const ids = md.healthDeclaredIds(source.split('\n'), [], []);
+  assert.strictEqual(ids.length, 1);
+  assert.equal(ids[0].id, 'tab:good');
+  assert.equal(h1Of(md.healthReportGroups({source:'/ref{#tab:miss}'})).length, 1);
+  assert.equal(h1Of(md.healthReportGroups({source:'/ref{toString}'})).length, 1);
 });
 
 test('A6-同源 并入运行时 .sf-ref-broken（brokenRefs）后两处仍相等', function () {
