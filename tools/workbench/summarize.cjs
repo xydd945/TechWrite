@@ -26,6 +26,10 @@ for (const dir of fs.readdirSync(root).sort()) {
     for (const [key,ms] of Object.entries(data.milestones)) (startup[name+'.'+key] ||= []).push(ms);
     continue;
   }
+  // Compare the same number of final frames across the eight jumps.
+  // A long wait for the original file transfer otherwise dilutes stalls.
+  if (data.samples['wide.frame']?.length>=64 && data.samples['wide.jump']?.length===8)
+    data.samples['wide.last64.frame']=data.samples['wide.frame'].slice(-64);
   const summary = result.cases[id] = {
     scenario:data.scenario,complete:data.complete,errors:data.errors.length,
     longTasks:stats(data.longTasks.map(t=>t[1])),
@@ -55,6 +59,7 @@ for (const dir of fs.readdirSync(root).sort()) {
   if (data.sharedReads && Object.keys(data.sharedReads).length) summary.sharedReads=data.sharedReads;
   if (data.sheetSources) summary.sheetSources=data.sheetSources;
   if (data.sourceFind) summary.sourceFind=data.sourceFind;
+  if (data.ownership) summary.ownership=data.ownership;
   if (data.waveTrace) summary.waveTrace=data.waveTrace;
   if (data.atlasTrace) summary.atlasTrace=data.atlasTrace;
   if (data.references) summary.references=data.references;
