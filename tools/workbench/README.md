@@ -286,3 +286,7 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 - `codefind` 在 48,000 行 TypeScript 中做查找、回绕、单次正则替换、全部替换和撤销，保留结果数量及事件到帧的记录。`findcheck` 增加查找框焦点、活动标记、继续编辑的实际输入、关闭后回包等断言。
 - `hdlwaves` 把 64 位输入接到输出，另用带低有效复位的 8 位计数器观察 `adc_clk`。`hdlwavecheck` 检查位宽、符号、模拟值、末端通道、滚动锚点与隐藏输入后的历史。使用 `hdlwaveui` 测试输入驱动、设置和手动复位，`hdldomains` 验证双时钟。`hdlwavestress` 预填 501 点，在波形可见时再记录 80 点并滚动 90 帧。
 - `atlasflow` 从 `docs/example/Atlas` 复制独立工作区，加载示例的三个 RTL 文件，经过 Yosys、DigitalJS、寄存器写入、三个有效上升沿与停止采样后逐项核对 20 个条件。没有使用外部硬件。示例 PDF 和寄存器与 RTL 的位置一致性由 `node tools/test-atlas-example.js` 检查。
+
+## 文档异步操作
+
+用 `-Case ownership` 采集原有行为，用 `-Case ownershipcheck` 开启全部断言。测试以独立文件夹中四份同名 Markdown 和 PNG 为输入，替换测试窗口内的剪贴板接口，延迟文件改名和渲染回包，核对磁盘内容及交互状态。请使用新配置。报告只包含通过情况。

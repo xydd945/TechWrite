@@ -1,0 +1,1657 @@
+{
+  "prefix": "trace",
+  "unit": "ms",
+  "startup": {},
+  "cases": {
+    "active-r1": {
+      "scenario": "hdlwavecheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 121,
+        "p95": 186,
+        "max": 186
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 79.4,
+          "p95": 79.4,
+          "max": 79.4
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.6,
+          "p95": 20.2,
+          "max": 20.2
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.2,
+          "p95": 4,
+          "max": 4
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1579.7,
+          "p95": 1579.7,
+          "max": 1579.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11723,
+          "heapBytes": 13540164
+        },
+        {
+          "name": "end",
+          "elements": 5246,
+          "nodes": 16738,
+          "heapBytes": 24779732
+        }
+      ],
+      "assertions": 9,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 418127872,
+          "p95": 418127872,
+          "max": 418127872
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 784687104,
+          "p95": 784687104,
+          "max": 784687104
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "elapsedMs": 2535,
+        "cpuSeconds": 6.96875,
+        "processors": 8,
+        "avgCpuPct": 34.36,
+        "cpuPct": {
+          "count": 1,
+          "p50": 34.36,
+          "p95": 34.36,
+          "max": 34.36
+        },
+        "sampleCount": 1
+      }
+    },
+    "active-r2": {
+      "scenario": "hdlwavecheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 126,
+        "p95": 195,
+        "max": 195
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 89.6,
+          "p95": 89.6,
+          "max": 89.6
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.6,
+          "p95": 19.2,
+          "max": 19.2
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.2,
+          "p95": 5.2,
+          "max": 5.2
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1630.5,
+          "p95": 1630.5,
+          "max": 1630.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11713,
+          "heapBytes": 13582688
+        },
+        {
+          "name": "end",
+          "elements": 5246,
+          "nodes": 16738,
+          "heapBytes": 27041812
+        }
+      ],
+      "assertions": 9,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 512925696,
+          "p95": 512925696,
+          "max": 512925696
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 889233408,
+          "p95": 889233408,
+          "max": 889233408
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "elapsedMs": 2483,
+        "cpuSeconds": 6.796875,
+        "processors": 8,
+        "avgCpuPct": 34.22,
+        "cpuPct": {
+          "count": 1,
+          "p50": 34.22,
+          "p95": 34.22,
+          "max": 34.22
+        },
+        "sampleCount": 1
+      }
+    },
+    "active-r3": {
+      "scenario": "hdlwavecheck",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 115,
+        "p95": 172,
+        "max": 172
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 81.3,
+          "p95": 81.3,
+          "max": 81.3
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.6,
+          "p95": 24.2,
+          "max": 24.2
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.7,
+          "p95": 5.1,
+          "max": 5.1
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1661.1,
+          "p95": 1661.1,
+          "max": 1661.1
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11692,
+          "heapBytes": 12185248
+        },
+        {
+          "name": "end",
+          "elements": 5246,
+          "nodes": 18989,
+          "heapBytes": 25559660
+        }
+      ],
+      "assertions": 9,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      },
+      "resources": {
+        "privateBytes": {
+          "count": 1,
+          "p50": 521732096,
+          "p95": 521732096,
+          "max": 521732096
+        },
+        "workingSetBytes": {
+          "count": 1,
+          "p50": 876130304,
+          "p95": 876130304,
+          "max": 876130304
+        },
+        "gpu3dMaxPct": {
+          "count": 1,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "elapsedMs": 2475,
+        "cpuSeconds": 6.5625,
+        "processors": 8,
+        "avgCpuPct": 33.14,
+        "cpuPct": {
+          "count": 1,
+          "p50": 33.14,
+          "p95": 33.14,
+          "max": 33.14
+        },
+        "sampleCount": 1
+      }
+    },
+    "atlas": {
+      "scenario": "atlasflow",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 115,
+        "p95": 388,
+        "max": 388
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 229.8,
+          "p95": 229.8,
+          "max": 229.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3619,
+          "nodes": 11621,
+          "heapBytes": 9932612
+        },
+        {
+          "name": "end",
+          "elements": 4571,
+          "nodes": 16328,
+          "heapBytes": 34259492
+        }
+      ],
+      "assertions": 20,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "atlasTrace": {
+        "ports": [
+          "adc_clk",
+          "adc_data",
+          "adc_valid",
+          "csr_addr",
+          "csr_wdata",
+          "csr_wr",
+          "rst_n",
+          "csr_rdata",
+          "irq",
+          "sample",
+          "sample_valid"
+        ],
+        "samples": 17,
+        "sequence": [
+          [
+            "sample",
+            "0000"
+          ],
+          [
+            "csr_rdata",
+            "00000010"
+          ],
+          [
+            "csr_rdata",
+            "00000003"
+          ],
+          [
+            "sample",
+            "55aa"
+          ],
+          [
+            "sample_valid",
+            "1"
+          ],
+          [
+            "csr_rdata",
+            "00000001"
+          ],
+          [
+            "sample",
+            "55aa"
+          ],
+          [
+            "sample_valid",
+            "1"
+          ],
+          [
+            "csr_rdata",
+            "00000002"
+          ],
+          [
+            "sample",
+            "55aa"
+          ],
+          [
+            "sample_valid",
+            "1"
+          ],
+          [
+            "csr_rdata",
+            "00000003"
+          ],
+          [
+            "csr_rdata",
+            "000055aa"
+          ],
+          [
+            "csr_rdata",
+            "00000003"
+          ],
+          [
+            "sample",
+            "55aa"
+          ],
+          [
+            "sample_valid",
+            "0"
+          ]
+        ],
+        "widths": {
+          "adc_clk": 1,
+          "adc_data": 16,
+          "adc_valid": 1,
+          "csr_addr": 13,
+          "csr_rdata": 32,
+          "csr_wdata": 32,
+          "csr_wr": 1,
+          "irq": 1,
+          "rst_n": 1,
+          "sample": 16,
+          "sample_valid": 1
+        }
+      }
+    },
+    "controls": {
+      "scenario": "hdlwaveui",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 104,
+        "p95": 154,
+        "max": 154
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.8,
+          "p95": 72.8,
+          "max": 72.8
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.1,
+          "p95": 17.8,
+          "max": 17.8
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.1,
+          "p95": 3.9,
+          "max": 3.9
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1554.4,
+          "p95": 1554.4,
+          "max": 1554.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11718,
+          "heapBytes": 13454256
+        },
+        {
+          "name": "end",
+          "elements": 5253,
+          "nodes": 18343,
+          "heapBytes": 34261252
+        }
+      ],
+      "assertions": 11,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "afterReset": "00",
+        "afterStep": "01",
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "settings": [
+          26,
+          -8,
+          35,
+          -69
+        ],
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      }
+    },
+    "demos": {
+      "scenario": "hdlbase",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 12,
+        "p50": 72,
+        "p95": 168,
+        "max": 168
+      },
+      "samples": {
+        "hdl.broken": {
+          "count": 1,
+          "p50": 17.8,
+          "p95": 17.8,
+          "max": 17.8
+        },
+        "hdl.cold.frame": {
+          "count": 106,
+          "p50": 16.6,
+          "p95": 19.5,
+          "max": 183.3
+        },
+        "hdl.hierarchical": {
+          "count": 1,
+          "p50": 1065.5,
+          "p95": 1065.5,
+          "max": 1065.5
+        },
+        "hdl.package": {
+          "count": 1,
+          "p50": 137,
+          "p95": 137,
+          "max": 137
+        },
+        "hdl.recovery": {
+          "count": 1,
+          "p50": 31.8,
+          "p95": 31.8,
+          "max": 31.8
+        },
+        "hdl.single": {
+          "count": 1,
+          "p50": 119.3,
+          "p95": 119.3,
+          "max": 119.3
+        },
+        "hdl.warm": {
+          "count": 5,
+          "p50": 60.2,
+          "p95": 126.9,
+          "max": 126.9
+        },
+        "open.atlas": {
+          "count": 1,
+          "p50": 80.7,
+          "p95": 80.7,
+          "max": 80.7
+        },
+        "wave.frame": {
+          "count": 76,
+          "p50": 16.7,
+          "p95": 18.3,
+          "max": 24.4
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11723,
+          "heapBytes": 13511772
+        },
+        {
+          "name": "HDL",
+          "elements": 5349,
+          "nodes": 52762,
+          "heapBytes": 53542868
+        },
+        {
+          "name": "end",
+          "elements": 5798,
+          "nodes": 53363,
+          "heapBytes": 57488644
+        }
+      ],
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "hdl": {
+        "cells": 42,
+        "checks": 4,
+        "hierarchyOK": true,
+        "layout": "worker",
+        "packageOK": true,
+        "signals": 6
+      }
+    },
+    "domains": {
+      "scenario": "hdldomains",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 107,
+        "p95": 148,
+        "max": 148
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 80.8,
+          "p95": 80.8,
+          "max": 80.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11713,
+          "heapBytes": 13568844
+        },
+        {
+          "name": "end",
+          "elements": 3828,
+          "nodes": 16033,
+          "heapBytes": 20044392
+        }
+      ],
+      "assertions": 10,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      }
+    },
+    "long-r1": {
+      "scenario": "hdlwavestress",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 96,
+        "p95": 187,
+        "max": 187
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 81.6,
+          "p95": 81.6,
+          "max": 81.6
+        },
+        "wave.full.frame": {
+          "count": 83,
+          "p50": 16.6,
+          "p95": 19.5,
+          "max": 22.4
+        },
+        "wave.late": {
+          "count": 80,
+          "p50": 1.3,
+          "p95": 2,
+          "max": 2.2
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.1,
+          "p95": 19.6,
+          "max": 19.6
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.4,
+          "p95": 4.6,
+          "max": 4.6
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1629.3,
+          "p95": 1629.3,
+          "max": 1629.3
+        },
+        "wave.vertical.frame": {
+          "count": 95,
+          "p50": 16.6,
+          "p95": 19.8,
+          "max": 23.8
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11713,
+          "heapBytes": 13446976
+        },
+        {
+          "name": "end",
+          "elements": 5257,
+          "nodes": 31061,
+          "heapBytes": 24228944
+        }
+      ],
+      "assertions": 5,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      }
+    },
+    "long-r2": {
+      "scenario": "hdlwavestress",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 6,
+        "p50": 105,
+        "p95": 170,
+        "max": 170
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 93.5,
+          "p95": 93.5,
+          "max": 93.5
+        },
+        "wave.full.frame": {
+          "count": 83,
+          "p50": 16.7,
+          "p95": 19.6,
+          "max": 22.4
+        },
+        "wave.late": {
+          "count": 80,
+          "p50": 1.2,
+          "p95": 1.8,
+          "max": 2.2
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16,
+          "p95": 22.3,
+          "max": 22.3
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.3,
+          "p95": 4.2,
+          "max": 4.2
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1694.9,
+          "p95": 1694.9,
+          "max": 1694.9
+        },
+        "wave.vertical.frame": {
+          "count": 95,
+          "p50": 16.3,
+          "p95": 19.1,
+          "max": 20.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11682,
+          "heapBytes": 12156144
+        },
+        {
+          "name": "end",
+          "elements": 5257,
+          "nodes": 31060,
+          "heapBytes": 26205248
+        }
+      ],
+      "assertions": 5,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      }
+    },
+    "long-r3": {
+      "scenario": "hdlwavestress",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 113,
+        "p95": 162,
+        "max": 162
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 72.3,
+          "p95": 72.3,
+          "max": 72.3
+        },
+        "wave.full.frame": {
+          "count": 83,
+          "p50": 16.3,
+          "p95": 19.1,
+          "max": 23.1
+        },
+        "wave.late": {
+          "count": 80,
+          "p50": 1.1,
+          "p95": 1.6,
+          "max": 2.2
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.1,
+          "p95": 22.1,
+          "max": 22.1
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 1.1,
+          "p95": 5.1,
+          "max": 5.1
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1632.2,
+          "p95": 1632.2,
+          "max": 1632.2
+        },
+        "wave.vertical.frame": {
+          "count": 95,
+          "p50": 16.6,
+          "p95": 19.7,
+          "max": 22.5
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11708,
+          "heapBytes": 13497156
+        },
+        {
+          "name": "end",
+          "elements": 5257,
+          "nodes": 33351,
+          "heapBytes": 27452144
+        }
+      ],
+      "assertions": 5,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 64,
+        "bottom": [
+          "mirror[55]",
+          "mirror[56]",
+          "mirror[57]",
+          "mirror[58]",
+          "mirror[59]",
+          "mirror[60]",
+          "mirror[61]",
+          "mirror[62]",
+          "mirror[63]",
+          "sample_count[0]",
+          "sample_count[1]",
+          "sample_count[2]",
+          "sample_count[3]",
+          "sample_count[4]",
+          "sample_count[5]",
+          "sample_count[6]",
+          "sample_count[7]"
+        ],
+        "clock": "1010101010101010",
+        "count": "01 01 02 02 03 03 04 04 05 05 06 06 07 07 08 08",
+        "export": 37346,
+        "hidden": "0d",
+        "hiddenClock": "01010101",
+        "input": "80000000000000a5",
+        "manual": true,
+        "output": "80000000000000a5",
+        "outputs": 72,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 18,
+        "restored": 25,
+        "rows": 138,
+        "samples": 17,
+        "signed": 0,
+        "signedText": "-9223372036854775807",
+        "stable": true,
+        "view": [
+          324,
+          367,
+          2788
+        ]
+      }
+    },
+    "old-r1": {
+      "scenario": "hdlwaves",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 112,
+        "p95": 182,
+        "max": 182
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 81.1,
+          "p95": 81.1,
+          "max": 81.1
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.2,
+          "p95": 26,
+          "max": 26
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 0.8,
+          "p95": 1.8,
+          "max": 1.8
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1632,
+          "p95": 1632,
+          "max": 1632
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3639,
+          "nodes": 11556,
+          "heapBytes": 13505548
+        },
+        {
+          "name": "end",
+          "elements": 5146,
+          "nodes": 17950,
+          "heapBytes": 23762952
+        }
+      ],
+      "assertions": 2,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 32,
+        "bottom": [
+          "adc_clk",
+          "frame[0]",
+          "frame[1]",
+          "frame[2]",
+          "frame[3]",
+          "frame[4]",
+          "frame[5]",
+          "frame[6]",
+          "frame[7]",
+          "frame[8]",
+          "frame[9]",
+          "frame[10]",
+          "frame[11]",
+          "frame[12]",
+          "frame[13]",
+          "frame[14]"
+        ],
+        "clock": "0000000000000000",
+        "count": "x x x x x x x x x x x x x x x x",
+        "export": 27550,
+        "hidden": "x",
+        "hiddenClock": "",
+        "input": "x",
+        "manual": false,
+        "output": "?",
+        "outputs": 16,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 16,
+        "restored": 0,
+        "rows": 16,
+        "samples": 0,
+        "signed": 1,
+        "signedText": "-9223372036854776000",
+        "stable": false,
+        "view": [
+          334,
+          411,
+          411
+        ]
+      }
+    },
+    "old-r2": {
+      "scenario": "hdlwaves",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 108,
+        "p95": 159,
+        "max": 159
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 79.3,
+          "p95": 79.3,
+          "max": 79.3
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16,
+          "p95": 21.5,
+          "max": 21.5
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 0.8,
+          "p95": 1.4,
+          "max": 1.4
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1569.2,
+          "p95": 1569.2,
+          "max": 1569.2
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3639,
+          "nodes": 11556,
+          "heapBytes": 13538844
+        },
+        {
+          "name": "end",
+          "elements": 5146,
+          "nodes": 15704,
+          "heapBytes": 19136668
+        }
+      ],
+      "assertions": 2,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 32,
+        "bottom": [
+          "adc_clk",
+          "frame[0]",
+          "frame[1]",
+          "frame[2]",
+          "frame[3]",
+          "frame[4]",
+          "frame[5]",
+          "frame[6]",
+          "frame[7]",
+          "frame[8]",
+          "frame[9]",
+          "frame[10]",
+          "frame[11]",
+          "frame[12]",
+          "frame[13]",
+          "frame[14]"
+        ],
+        "clock": "0000000000000000",
+        "count": "x x x x x x x x x x x x x x x x",
+        "export": 27550,
+        "hidden": "x",
+        "hiddenClock": "",
+        "input": "x",
+        "manual": false,
+        "output": "?",
+        "outputs": 16,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 16,
+        "restored": 0,
+        "rows": 16,
+        "samples": 0,
+        "signed": 1,
+        "signedText": "-9223372036854776000",
+        "stable": false,
+        "view": [
+          334,
+          411,
+          411
+        ]
+      }
+    },
+    "old-r3": {
+      "scenario": "hdlwaves",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 5,
+        "p50": 103,
+        "p95": 153,
+        "max": 153
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 74.5,
+          "p95": 74.5,
+          "max": 74.5
+        },
+        "wave.samples.frame": {
+          "count": 19,
+          "p50": 16.6,
+          "p95": 21.4,
+          "max": 21.4
+        },
+        "wave.step": {
+          "count": 16,
+          "p50": 0.8,
+          "p95": 1.5,
+          "max": 1.5
+        },
+        "wave.synthesis": {
+          "count": 1,
+          "p50": 1539.7,
+          "p95": 1539.7,
+          "max": 1539.7
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3639,
+          "nodes": 11561,
+          "heapBytes": 13600600
+        },
+        {
+          "name": "end",
+          "elements": 5146,
+          "nodes": 15702,
+          "heapBytes": 20112188
+        }
+      ],
+      "assertions": 2,
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "waveTrace": {
+        "bits": 32,
+        "bottom": [
+          "adc_clk",
+          "frame[0]",
+          "frame[1]",
+          "frame[2]",
+          "frame[3]",
+          "frame[4]",
+          "frame[5]",
+          "frame[6]",
+          "frame[7]",
+          "frame[8]",
+          "frame[9]",
+          "frame[10]",
+          "frame[11]",
+          "frame[12]",
+          "frame[13]",
+          "frame[14]"
+        ],
+        "clock": "0000000000000000",
+        "count": "x x x x x x x x x x x x x x x x",
+        "export": 27550,
+        "hidden": "x",
+        "hiddenClock": "",
+        "input": "x",
+        "manual": false,
+        "output": "?",
+        "outputs": 16,
+        "ports": [
+          "adc_clk",
+          "frame",
+          "rst_n",
+          "mirror",
+          "sample_count"
+        ],
+        "rendered": 16,
+        "restored": 0,
+        "rows": 16,
+        "samples": 0,
+        "signed": 1,
+        "signedText": "-9223372036854776000",
+        "stable": false,
+        "view": [
+          334,
+          411,
+          411
+        ]
+      }
+    },
+    "project": {
+      "scenario": "hdlui",
+      "complete": true,
+      "errors": 0,
+      "longTasks": {
+        "count": 8,
+        "p50": 91,
+        "p95": 256,
+        "max": 256
+      },
+      "samples": {
+        "open.atlas": {
+          "count": 1,
+          "p50": 79.3,
+          "p95": 79.3,
+          "max": 79.3
+        },
+        "rtl.edited": {
+          "count": 1,
+          "p50": 167.1,
+          "p95": 167.1,
+          "max": 167.1
+        },
+        "rtl.first": {
+          "count": 1,
+          "p50": 689.1,
+          "p95": 689.1,
+          "max": 689.1
+        },
+        "rtl.scroll.frame": {
+          "count": 33,
+          "p50": 16.7,
+          "p95": 24,
+          "max": 24.9
+        },
+        "rtl.unchanged": {
+          "count": 4,
+          "p50": 17.9,
+          "p95": 19.6,
+          "max": 19.6
+        }
+      },
+      "checkpoints": [
+        {
+          "name": "boot",
+          "elements": 3658,
+          "nodes": 11707,
+          "heapBytes": 12148964
+        },
+        {
+          "name": "HDL UI",
+          "elements": 6083,
+          "nodes": 26388,
+          "heapBytes": 48088440
+        },
+        {
+          "name": "end",
+          "elements": 6434,
+          "nodes": 26436,
+          "heapBytes": 54215504
+        }
+      ],
+      "sharedReads": {
+        "10598400": 3,
+        "74923157": 18
+      },
+      "hdl": {
+        "checks": 45
+      }
+    }
+  },
+  "series": {
+    "active": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 81.3,
+        "p95": 89.6,
+        "max": 89.6
+      },
+      "wave.samples.frame": {
+        "count": 57,
+        "p50": 16.6,
+        "p95": 19.2,
+        "max": 24.2
+      },
+      "wave.step": {
+        "count": 48,
+        "p50": 1.4,
+        "p95": 4,
+        "max": 5.2
+      },
+      "wave.synthesis": {
+        "count": 3,
+        "p50": 1630.5,
+        "p95": 1661.1,
+        "max": 1661.1
+      }
+    },
+    "long": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 81.6,
+        "p95": 93.5,
+        "max": 93.5
+      },
+      "wave.full.frame": {
+        "count": 249,
+        "p50": 16.6,
+        "p95": 19.6,
+        "max": 23.1
+      },
+      "wave.late": {
+        "count": 240,
+        "p50": 1.2,
+        "p95": 1.8,
+        "max": 2.2
+      },
+      "wave.samples.frame": {
+        "count": 57,
+        "p50": 16.1,
+        "p95": 21.2,
+        "max": 22.3
+      },
+      "wave.step": {
+        "count": 48,
+        "p50": 1.4,
+        "p95": 4.2,
+        "max": 5.1
+      },
+      "wave.synthesis": {
+        "count": 3,
+        "p50": 1632.2,
+        "p95": 1694.9,
+        "max": 1694.9
+      },
+      "wave.vertical.frame": {
+        "count": 285,
+        "p50": 16.6,
+        "p95": 19.3,
+        "max": 23.8
+      }
+    },
+    "old": {
+      "open.atlas": {
+        "count": 3,
+        "p50": 79.3,
+        "p95": 81.1,
+        "max": 81.1
+      },
+      "wave.samples.frame": {
+        "count": 57,
+        "p50": 16.1,
+        "p95": 21.4,
+        "max": 26
+      },
+      "wave.step": {
+        "count": 48,
+        "p50": 0.8,
+        "p95": 1.5,
+        "max": 1.8
+      },
+      "wave.synthesis": {
+        "count": 3,
+        "p50": 1569.2,
+        "p95": 1632,
+        "max": 1632
+      }
+    }
+  }
+}

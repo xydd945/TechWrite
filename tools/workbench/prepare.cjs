@@ -50,6 +50,7 @@ const appProbes=[
 const bridge=[
   '  SF.bench = { openFile, showTab, findTab, closeTab, closeAllTabs, saveNow, pollDocSignature,',
   '    setView, renderPreview, renderDoc, get current(){return current}, get tabs(){return tabs}, get kb(){return kbMap}, get viewer(){return pdfViewer} };',
+  '  if (window.__benchConfig.scenario.startsWith("ownership")) SF.bench.docs={ctxPasteInput,ctxInputSelection,ctxCutInput,insertImages,pasteTableFromCsv,editFigureCaption,undoAppEdit,replaceMarkdown,renameWorkspaceEntry,get dirty(){return dirty;}};',
   '  if (["mdprofile","regprofile","graphtrace"].includes(window.__benchConfig.scenario)) SF.bench.profile = function (wrap) {',
   ...appProbes.map(key=>'    if (typeof '+key.replaceAll('.','?.')+'==="function") '+key+'=wrap("'+key+'",'+key+');'),
   '  };',

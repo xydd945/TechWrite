@@ -4404,6 +4404,191 @@
     await paint();
     m.stopSim();
   }
+  async function ownership(){
+    const b=SF.bench,d=b.docs,api=SF.api,src=$('#source');
+    const values=out.ownership={};
+    const path=file=>cfg.root+'\\'+file;
+    const shown=name=>b.current.path===path(name);
+    function deferred() {
+      let resolve;const promise=new Promise(r=>resolve=r);
+      return {promise,resolve};
+    }
+    const seed='![接口](assets/image-113.png)\n\n普通文字 assets/image-113.png\n';
+    const doc=n=>'board-'+n+'\\notes.md';
+    const text=n=>'# '+n+'\n\n'+seed;
+    const on=async(n,view='source')=>{await open(doc(n));await b.setView(view);await paint();};
+    for(const n of ['a','b','c','d'])await api.writeTextFile(path(doc(n)),text(n));
+    const beforeClip=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    const fake=fn=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:fn}});
+    const paste=()=>d.ctxPasteInput(src,d.ctxInputSelection(src));
+    function type(value){
+      const offset=src.value.length;
+      src.setRangeText(value,offset,offset,'end');
+      src.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    await on('a');
+    const same=deferred();
+    fake(()=>same.promise);
+    src.setSelectionRange(0,0);paste();
+    type('continued');same.resolve('stray');
+    await paint();
+    values.continued=src.value===text('a')+'continued';
+    const other=deferred();fake(()=>other.promise);
+    src.setSelectionRange(0,0);paste();
+    await on('b');
+    other.resolve('CROSS-TAB');await sleep(80);
+    values.paste=shown(doc('b')) && src.value===text('b') && !d.dirty;
+    const csv=deferred();fake(()=>csv.promise);
+    d.pasteTableFromCsv();
+    await on('c');
+    csv.resolve('a,b\n1,2');await sleep(80);
+    values.csv=src.value===text('c') && !d.dirty;
+    const valid=deferred();fake(()=>valid.promise);
+    src.focus();src.setSelectionRange(src.value.length,src.value.length);paste();
+    valid.resolve('tail');
+    await paint();
+    values.allowed=src.value.endsWith('tail');
+    if(beforeClip)Object.defineProperty(navigator,'clipboard',beforeClip);else delete navigator.clipboard;
+
+    // A frozen renderer must not make a synchronous model edit look clean.
+    await on('d','wysiwyg');
+    const render=SF.refs.renderMarkdown;
+    const rendering=deferred(), unblock=deferred();
+    SF.refs.renderMarkdown=async function(md,...args){
+      if(md.includes('pending update')) {rendering.resolve();await unblock.promise;}
+      return render.call(this,md,...args);
+    };
+    const changed=text('d')+'\npending update\n';
+    const task=d.replaceMarkdown(changed);
+    await Promise.race([rendering.promise,sleep(5000).then(()=>{throw Error('not rendering');})]);
+    values.pending=d.dirty;
+    const nextDoc=on('c');
+    await sleep(180);unblock.resolve();
+    await Promise.all([task,nextDoc]);
+    SF.refs.renderMarkdown=render;await paint();
+    values.renderer=shown(doc('c')) && !d.dirty;
+    values.saved=(await api.readDoc(path(doc('d'))))===changed;
+    await on('d','wysiwyg');
+    values.reopened=$('#doc').textContent.includes('pending update');
+
+    const ask=window.prompt,rename=api.renamePath;
+    const caption=label=>{
+      window.prompt=()=>label;
+      try {d.editFigureCaption(SF.markdown.parseFigures(b.current.md)[0]);}
+      finally {window.prompt=ask;}
+    };
+    const barrier=deferred(),started=deferred();
+    api.renamePath=async function(file,newName) {
+      if(file.endsWith('image-113.png')) {started.resolve();await barrier.promise;}
+      return rename(file,newName);
+    };
+    await on('a');
+    const aBefore=b.current.md;
+    const destination=await api.readDoc(path(doc('b')));
+    caption('Scope trace');
+    await Promise.race([started.promise,sleep(4000).then(()=>{throw Error('missing rename');})]);
+    const switched=on('b');await sleep(150);barrier.resolve();
+    await switched;await sleep(300);api.renamePath=rename;
+    values.captionTarget=shown(doc('b')) && b.current.md===destination && !d.dirty;
+    await on('a');
+    values.captionText=b.current.md.includes('^ Scope trace');
+    const rel=SF.markdown.parseFigures(b.current.md)[0].src;
+    values.captionAsset=await api.docSignature(path('board-a\\'+rel.replaceAll('/','\\'))).then(()=>true,()=>false);
+    await on('d');
+    const before=b.current.md;
+    caption('Data lane');
+    await wait(()=>b.current.md.includes('assets/Data-lane.png'),'named image');
+    await paint();
+    values.literal=b.current.md.includes('普通文字 assets/image-113.png');
+    await d.undoAppEdit();
+    await paint();
+    values.oneUndo=before===b.current.md;
+    values.assetUndo=await api.docSignature(path('board-d\\assets\\image-113.png')).then(()=>true,()=>false);
+    if (cfg.scenario==='ownershipcheck'){
+      // An unrelated new file occupies the previous name. Undo must
+      // remain retryable without clobbering that file or the document.
+      caption('Read port');
+      await wait(()=>b.current.md.includes('assets/Read-port.png'),'renamed before collision');
+      await paint();
+      const committed=b.current.md;
+      const claimed=path('board-d\\assets\\image-113.png');
+      await api.invoke('write_text_file',{path:claimed,content:'unrelated file',createOnly:true});
+      const noUndo=await d.undoAppEdit();
+      values.conflict=!noUndo && b.current.md===committed && await api.readTextFile(claimed)==='unrelated file';
+      await api.renamePath(claimed,'replacement.txt');
+      values.retry=await d.undoAppEdit() && b.current.md===before;
+      const a=deferred(),done=deferred();
+      api.renamePath=async function(from,to){
+        const out=await rename(from,to);
+        if (from.endsWith('image-113.png')) {a.resolve();await done.promise;}
+        return out;
+      };
+      caption('In progress');
+      await Promise.race([a.promise,sleep(5000).then(()=>{throw Error('asset operation did not start');})]);
+      type('typing during rename');
+      done.resolve();await b.saveNow(true);
+      api.renamePath=rename;
+      values.assetConcurrent=b.current.md.includes('typing during rename') &&
+        b.current.md.includes('![接口](assets/image-113.png)') &&
+        await api.docSignature(claimed).then(()=>true,()=>false);
+      values.editOnDisk=await api.readDoc(path(doc('d')))===b.current.md;
+      const clip=Object.getOwnPropertyDescriptor(navigator,'clipboard'),command=document.execCommand;
+      try {
+        const content=src.value;
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(Error('refused'))}});
+        document.execCommand=()=>false;
+        const cut=()=>d.ctxCutInput(src,d.ctxInputSelection(src));
+        src.focus();src.setSelectionRange(0,3);
+        cut();await paint();
+        values.deniedCut=content===src.value;
+        const gate=deferred();
+        navigator.clipboard.writeText=()=>gate.promise;
+        src.focus();src.setSelectionRange(0,3);cut();
+        values.cutWait=src.value===content;
+        src.setSelectionRange(4,5);gate.resolve();await paint();
+        values.movedCut=src.value===content;
+        let saved;
+        navigator.clipboard.writeText=async value=>{saved=value;};
+        src.setSelectionRange(0,3);cut();await paint();
+        values.cutSuccess=src.value===content.slice(3)&&saved===content.slice(0,3);
+      } finally {
+        document.execCommand=command;
+        if(clip)Object.defineProperty(navigator,'clipboard',clip);else delete navigator.clipboard;
+      }
+      const asset=api.saveAsset,received=deferred(),delayed=deferred();
+      const fakeImage=new File(['sample image payload'],'chip.png',{type:'image/png'});
+      try {
+        let calls=0,sourcePath=b.current.path;
+        api.saveAsset=async target=>{
+          calls++;received.resolve(target);await delayed.promise;return 'assets/synthetic-test.png';
+        };
+        const inserting=d.insertImages([fakeImage,fakeImage]);
+        values.boundImage=await received.promise===sourcePath;
+        await on('c');const otherBefore=src.value;
+        delayed.resolve();await inserting;await paint();
+        values.imageSwitch=src.value===otherBefore&&calls===1&&!d.dirty;
+        src.focus();src.setSelectionRange(0,0);await d.insertImages([fakeImage]);await paint();
+        values.allowedImage=src.value.includes('assets/synthetic-test.png');
+      } finally {delayed.resolve();api.saveAsset=asset;}
+
+      const rethrow=SF.markdown.renderAsync,ref=SF.refs.renderMarkdown;
+      await on('b','wysiwyg');
+      const failText=b.current.md+'\n\nretry-editor-unique-785\n';
+      try {
+        SF.refs.renderMarkdown=SF.markdown.renderAsync=async()=>{throw Error('fixture renderer unavailable');};
+        await d.replaceMarkdown(failText);
+        await paint();
+        values.fallback=src.value===failText && !src.inert && src.offsetWidth>0 && d.dirty;
+        await b.saveNow(true);
+        values.fallbackDisk=await api.readDoc(path(doc('b')))===failText;
+      } finally {SF.markdown.renderAsync=rethrow;SF.refs.renderMarkdown=ref;}
+      for(const key of Object.keys(values)){
+        if(!values[key])throw Error('Ownership guard '+key);
+        (out.passed||=[]).push(key);
+      }
+    }
+    await b.closeAllTabs();
+  }
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -4523,6 +4708,8 @@
       case 'hdlwaves': return hdlWaves();
       case 'hdldomains': return domains();
       case 'atlasflow': return atlasFlow();
+      case 'ownershipcheck':
+      case 'ownership': return ownership();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

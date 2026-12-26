@@ -907,49 +907,107 @@
     return true;
   }
 
+  // An asset rename and its Markdown reference have one owner. Serialize them
+  // with that document's save and close, without locking other workspaces.
+  function queueImageChange(owner,run) {
+    var previous=owner.imageChange;
+    var task=Promise.resolve(previous).then(async function(){
+      if (owner.pendingSave && !await owner.pendingSave) return false;
+      return await run();
+    }).catch(function(error){
+      SF.toast('图片改名未完成，'+(error.message||error));
+      return false;
+    });
+    owner.imageChange=task;
+    task.then(function(){if (owner.imageChange===task) owner.imageChange=null;});
+    return task;
+  }
+  async function finishImageChanges(owner) {
+    while (owner.imageChange) await owner.imageChange;
+    return owner===current;
+  }
+
+  function updateImageReferences(markdown,from,to) {
+    var fence='';
+    return markdown.split('\n').map(function(line){
+      var delimiter=line.match(/^ {0,3}(```+|~~~+)/);
+      if (fence) {
+        if (delimiter && delimiter[1][0]===fence[0] && delimiter[1].length>=fence.length &&
+            !line.slice(delimiter[0].length).trim()) fence='';
+        return line;
+      }
+      if (delimiter) {fence=delimiter[1];return line;}
+      // Preserve literal filenames, alt text, titles and longer filenames.
+      return line.replace(/(!\[(?:\\.|[^\]\\])*\]\(\s*<?)([^)>\s]+)(?=>?[\s)])/g,
+        function(whole,prefix,src){return src===from ? prefix+to : whole;});
+    }).join('\n');
+  }
+
+  async function undoImageChanges(entry,owner) {
+    var version=owner.edit,completed=[];
+    try {
+      for (var op of entry.fileOps.slice().reverse()) {
+        if (op.stamp!=null && api.docSignature && await api.docSignature(op.to)!==op.stamp)
+          throw new Error('图片已在外部更新');
+        var restored=await api.renamePath(op.to,SF.basename(op.from));
+        completed.push({from:restored,to:op.to});
+        if (current!==owner || owner.path!==entry.path || owner.edit!==version ||
+            appUndoStack[appUndoStack.length-1]!==entry) throw new Error('文档已更改');
+      }
+      return true;
+    } catch (error) {
+      for (var moved of completed.reverse()) {
+        try { await api.renamePath(moved.from,SF.basename(moved.to)); }
+        catch (_) { SF.toast('请检查图片文件 '+moved.from); }
+      }
+      SF.toast('未撤销题注，'+(error.message||error));
+      return false;
+    }
+  }
+
   async function undoAppEdit() {
-    if (appUndoBusy) return false;
-    if (!appUndoStack.length) return false;
-    if (!current.path || !isEditable() || current.kind !== 'md') return false;
-    var entry = appUndoStack[appUndoStack.length - 1];
-    if (entry.path !== current.path) {
+    if (appUndoBusy || !appUndoStack.length || !current.path || !isEditable()) return false;
+    var owner=current;
+    var entry=appUndoStack[appUndoStack.length-1];
+    if (entry.path!==owner.path) {
       SF.toast('最近的撤销记录不属于当前文档');
       return false;
     }
-    appUndoStack.pop();
-    appUndoBusy = true;
-    appUndoArmed = false;
-    appUndoSuppress = true;
+    appUndoBusy=true;
     try {
+      if (owner.imageChange && !await finishImageChanges(owner)) return false;
+      if (owner!==current || appUndoStack[appUndoStack.length-1]!==entry) return false;
+      if (entry.fileOps?.length && api.available) {
+        var restored=await queueImageChange(owner,function(){return undoImageChanges(entry,owner);});
+        if (!restored || owner!==current) return false;
+      }
+      appUndoStack.pop();
+      appUndoArmed=false;
+      appUndoSuppress=true;
       if (annotations && entry.annotations) annotations.load(cloneJson(entry.annotations));
       if (entry.terms) {
-        termTables = cloneJson(entry.terms);
-        activeTermTableId = entry.activeTermTableId || (termTables[0] && termTables[0].id) || '';
+        termTables=cloneJson(entry.terms);
+        activeTermTableId=entry.activeTermTableId || (termTables[0] && termTables[0].id) || '';
         saveTermTables();
         renderTermTableSelect();
         renderTerms();
         refreshTermHighlights();
       }
-      await replaceMarkdown(entry.md);
-      if (kbMap && kbMap.importViewState && entry.sidecar) {
+      var changed=replaceMarkdown(entry.md);
+      appUndoSuppress=false;
+      var restoredContent=await Promise.all([changed,entry.fileOps?.length && SF.localDrafts?.flush()]);
+      if (!restoredContent[0] || owner!==current) return false;
+      if (kbMap && kbMap.importViewState && entry.sidecar)
         await Promise.resolve(kbMap.importViewState(entry.sidecar));
+      if (current===owner) {
+        scheduleNodeGraph(40,true);
+        SF.toast('已撤销'+(entry.label||'上一步操作'));
       }
-      /* 图片改名不是 Markdown 状态，撤销时把文件也改回旧名。 */
-      if (entry.fileOps && api.available) {
-        for (var fi = entry.fileOps.length - 1; fi >= 0; fi--) {
-          var op = entry.fileOps[fi];
-          try {
-            await api.renamePath(op.to, op.from.replace(/\\/g, '/').split('/').pop());
-          } catch (e) { /* 文件已不在或被占用时保留现状 */ }
-        }
-      }
-      scheduleNodeGraph(40, true);
-      SF.toast('已撤销' + (entry.label || '上一步操作'));
       return true;
     } finally {
-      appUndoSuppress = false;
-      appUndoBusy = false;
-      appUndoArmed = appUndoStack.length > 0;
+      appUndoSuppress=false;
+      appUndoBusy=false;
+      appUndoArmed=appUndoStack.length>0;
     }
   }
 
@@ -3820,6 +3878,7 @@
   }
 
   async function saveNow(force) {
+    if (current.imageChange && !await finishImageChanges(current)) return false;
     if (current.kind === 'drawio') {
       if (SF.drawio) await SF.drawio.flush();
       return;
@@ -3990,6 +4049,7 @@
   }
   async function flushBeforeLeave() {
     var owner = current;
+    if (owner.imageChange && !await finishImageChanges(owner)) return false;
     if (owner.kind==='drawio' && SF.drawio) return await SF.drawio.flush() && owner===current;
     if (owner.kind==='circuit' && SF.circuitLab) return await SF.circuitLab.save(true) && owner===current;
     if (!owner.path || owner.temp || (owner.kind !== 'md' && owner.kind !== 'code')) return true;
@@ -10751,43 +10811,58 @@
     return figs.length === 1 ? figs[0] : null;
   }
 
-  async function renamePastedImageByCaption(fig, caption) {
-    if (!api.available || !current.path || !fig || fig.kind !== 'image') return;
-    var oldRel = String(fig.src || '');
-    if (!/^assets\/image-/i.test(oldRel)) return;
-    var extMatch = oldRel.match(/\.([a-z0-9]+)(?:[?#].*)?$/i);
-    var ext = extMatch ? extMatch[1].toLowerCase() : 'png';
-    var base = String(caption || '')
-      .replace(/\{#(?:fig|tab):[^}]+\}/g, '')
-      .replace(/^\s*[图表]\s*(?:[\d.]+(?:[-–—][\d.]+)*\s*)?/, '')
-      .replace(/[\\/:*?"<>|]/g, '-')
-      .replace(/\s+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40);
-    if (!base) base = '图片';
-    var dir = current.path.replace(/[\\/][^\\/]+$/, '');
-    var abs = dir + '\\' + oldRel.replace(/\//g, '\\');
-    var targetName = base + '.' + ext;
-    var newAbs = '';
-    for (var n = 0; n < 20 && !newAbs; n++) {
-      try {
-        newAbs = await api.renamePath(abs, n ? base + '-' + (n + 1) + '.' + ext : targetName);
-      } catch (e) {
-        if (String(e && e.message || e).indexOf('已存在') < 0) break;
+  function renamePastedImageByCaption(fig,caption,entry) {
+    var owner=current, path=owner.path, version=owner.edit;
+    if (!entry || !api.available || !path || owner.remote || owner.temp || fig?.kind!=='image') return;
+    var oldRel=String(fig.src||'');
+    var match=/^assets\/image-[^\/\\?#]+\.((?:png|jpe?g|gif|bmp|webp|svg))$/i.exec(oldRel);
+    if (!match) return;
+    var base=String(caption||'').replace(/\{#(?:fig|tab):[^}]+\}/g,'')
+      .replace(/^\s*[图表]\s*(?:[\d.]+(?:[-–—][\d.]+)*\s*)?/,'')
+      .replace(/[\\/:*?"<>|()\s%#]+/g,'-').replace(/^-+|-+$/g,'');
+    base=Array.from(base).slice(0,40).join('')||'图片';
+    var dir=SF.dirname(path);
+    var abs=dir+'\\'+oldRel.replace(/\//g,'\\');
+    var valid=function(){
+      return current===owner && owner.path===path && version===owner.edit && !workspaceChanging &&
+        appUndoStack[appUndoStack.length-1]===entry;
+    };
+    return queueImageChange(owner,async function(){
+      if (!valid()) return false;
+      if (tabs.some(function(tab){
+        return tab.path!==path && tab.kind==='md' && SF.dirname(tab.path)===dir && tab.md?.includes(oldRel);
+      })) {
+        SF.toast('其他文档也使用了这张图片，已保留原文件名');
+        return false;
       }
-    }
-    if (!newAbs) return;
-    var lastEntry = appUndoStack[appUndoStack.length - 1];
-    if (lastEntry && lastEntry.path === current.path) {
-      lastEntry.fileOps = lastEntry.fileOps || [];
-      lastEntry.fileOps.push({ from: abs, to: newAbs });
-    }
-    var newRel = oldRel.slice(0, oldRel.lastIndexOf('/') + 1) + newAbs.replace(/\\/g, '/').split('/').pop();
-    if (newRel === oldRel) return;
-    var markdown = markdownNow();
-    if (markdown.indexOf(oldRel) < 0) return;
-    replaceMarkdown(markdown.split(oldRel).join(newRel));
-    SF.toast('图片已按题注重命名');
+      var text=markdownNow();
+      if (updateImageReferences(text,oldRel,'')===text) return false;
+      var stamp=api.docSignature ? await api.docSignature(abs) : null;
+      var next;
+      for (var n=1;n<=20 && valid();n++) {
+        try {
+          next=await api.renamePath(abs,base+(n>1?'-'+n:'')+'.'+match[1].toLowerCase());
+          break;
+        } catch (e) {
+          if (!String(e.message||e).includes('已存在')) throw e;
+        }
+      }
+      if (!next) return false;
+      var newRel='assets/'+SF.basename(next);
+      if (oldRel===newRel) return false;
+      if (!valid() || markdownNow()!==text) {
+        // Editing continued while the filesystem was busy. Restore the
+        // original reference instead of applying a diff to another owner.
+        await api.renamePath(next,SF.basename(abs));
+        return false;
+      }
+      entry.fileOps=entry.fileOps||[];
+      entry.fileOps.push({from:abs,to:next,stamp:stamp});
+      var changed=replaceMarkdown(updateImageReferences(text,oldRel,newRel),entry);
+      var results=await Promise.all([changed,SF.localDrafts?.flush()]);
+      if (results[0] && owner===current) SF.toast('图片已按题注重命名');
+      return true;
+    });
   }
 
   function figureFromDom(el) {
@@ -10852,7 +10927,7 @@
     if (!fig) { SF.toast('请先把光标放在图片、电路或表格上，或在「图表」面板选择一项'); return; }
     var input = window.prompt('题注文字（留空则删除题注）', fig.caption || '');
     if (input === null) return;
-    captureAppUndo('修改题注');
+    var undo=captureAppUndo('修改题注') ? appUndoStack[appUndoStack.length-1] : null;
     var text = input.replace(/\s+/g, ' ').trim();
     var lines = markdownNow().split('\n');
     if (fig.captionLine >= 0 && fig.captionLine < lines.length) {
@@ -10864,8 +10939,8 @@
       lines.splice(at, 0, '^ ' + text);
     }
     figFocusIndex = typeof fig.index === 'number' ? fig.index : figFocusIndex;
-    replaceMarkdown(lines.join('\n'));
-    if (text && fig.kind === 'image') renamePastedImageByCaption(fig, text);
+    replaceMarkdown(lines.join('\n'),undo);
+    if (text && fig.kind==='image') renamePastedImageByCaption(fig,text,undo);
     appUndoArmed = true;
     SF.toast(text ? '题注已更新，与' + figureKindLabel(fig.kind) + '绑定' : '题注已删除');
   }
@@ -12081,26 +12156,39 @@
     }
     return false;
   }
-  async function replaceMarkdown(md) {
-    if (!appUndoSuppress && md !== current.md) captureAppUndo('编辑');
-    current.md = md;
-    mdDirty = false;
-    saveAnnotations();
-    if (view === 'wysiwyg') {
-      await renderDoc();
-      outline.buildFromRoot(doc);
-    } else {
-      source.value = md;
+  async function replaceMarkdown(md, undoOwner) {
+    if (!appUndoSuppress && md !== current.md && (!undoOwner || undoOwner!==appUndoStack[appUndoStack.length-1]))
+      captureAppUndo('编辑');
+    var owner=current,mode=view;
+    owner.md=md;
+    mdDirty=false;
+    if (mode==='wysiwyg') renderedMd=null; // never cache the old DOM under the new snapshot
+    else {
+      source.value=md;
       updateLineNumbers();
-      if (view === 'split') await renderPreview();
-      outline.buildFromMarkdown(md);
     }
-    lastOutlineSig = outlineSignature();
+    // Persist the model even if navigation invalidates the pending view.
     markDirty();
-    mdDirty = false;
+    mdDirty=false;
+    var version=owner.edit;
     scheduleSave();
     scheduleCount();
+    saveAnnotations();
+    try {
+      if (mode==='wysiwyg') await syncViewContent(mode,++viewSeq,true);
+      else if (mode==='split') await renderPreview();
+    } catch (error) {
+      if (owner!==current || owner.edit!==version || mode!==view) return false;
+      console.warn('文档渲染中断',error);
+      SF.toast('已保留编辑内容，渲染失败，切回源码');
+      await setView('source',{force:true});
+      return false;
+    }
+    if (owner!==current || owner.edit!==version || owner.md!==md || mode!==view) return false;
+    if (mode!=='wysiwyg') outline.buildFromMarkdown(md);
+    lastOutlineSig=outlineSignature();
     renderSections(true);
+    return true;
   }
   function insertMarkdownAtEnd(block) {
     var md = markdownNow().replace(/\s+$/, '');
@@ -14182,7 +14270,10 @@
     var value = String(text || '').replace(/\s+/g, ' ').trim();
     return value.length > max ? value.slice(0, max - 1) + '…' : value;
   }
-  function copyText(text, message) {
+  function copyText(text,message,onCopied) {
+    function complete(){
+      if (!onCopied || onCopied()!==false) SF.toast(message || '已复制');
+    }
     var value = String(text == null ? '' : text);
     if (!value) { SF.toast('没有可复制的内容'); return; }
     function fallback() {
@@ -14197,24 +14288,41 @@
       try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(area);
       if (previous && previous.focus) { try { previous.focus(); } catch (e2) {} }
-      SF.toast(ok ? (message || '已复制') : '复制失败');
+      if (ok) complete();else SF.toast('复制失败');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(value).then(function () {
-        SF.toast(message || '已复制');
-      }, fallback);
+      navigator.clipboard.writeText(value).then(complete,fallback);
     } else {
       fallback();
     }
   }
-  function ctxReadClipboard(callback, allowEmpty) {
-    if (navigator.clipboard && navigator.clipboard.readText) {
-      navigator.clipboard.readText().then(function (text) {
-        if (text || allowEmpty) callback(text || '');
-      }, function () { SF.toast('无法读取剪贴板'); });
-    } else {
-      SF.toast('无法读取剪贴板');
-    }
+  function documentTicket() {
+    var owner=current,path=owner.path,edit=owner.edit,mode=view,root=workspace.getRoot();
+    return function(){
+      return owner===current && owner.path===path && owner.edit===edit && mode===view &&
+        !workspaceChanging && workspace.getRoot()===root;
+    };
+  }
+  function inputTicket(el,selection) {
+    var original=el.value, binding=el.editor?.binding, valid=documentTicket();
+    return function(){
+      return valid() && el.isConnected && !el.readOnly && !el.disabled && !el.closest('[inert]') &&
+        original===el.value && binding===el.editor?.binding &&
+        (!selection || (el.selectionStart===selection.start && el.selectionEnd===selection.end &&
+          selection.text===el.value.slice(selection.start,selection.end)));
+    };
+  }
+  function ctxReadClipboard(callback,allowEmpty) {
+    if (!navigator.clipboard?.readText) { SF.toast('无法读取剪贴板');return; }
+    var valid=documentTicket();
+    navigator.clipboard.readText().then(function (text) {
+      if (!valid()) {
+        SF.toast('目标已更改，已取消粘贴');
+        return;
+      }
+      if (text || allowEmpty) return callback(text || '');
+    },function(){ SF.toast('无法读取剪贴板'); })
+      .catch(function(){ SF.toast('无法粘贴到当前目标'); });
   }
   function ctxInputSelection(el) {
     if (!el || typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') return null;
@@ -14224,29 +14332,30 @@
       text: el.value.slice(el.selectionStart, el.selectionEnd)
     };
   }
-  function ctxPasteInput(el, selection) {
-    ctxReadClipboard(function (text) {
-      el.focus();
-      var start = selection ? selection.start : el.value.length;
-      var end = selection ? selection.end : el.value.length;
-      if (typeof el.setRangeText === 'function') {
-        el.setRangeText(text, start, end, 'end');
-      } else {
-        el.value = el.value.slice(0, start) + text + el.value.slice(end);
-      }
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+  function replaceInputText(el, selection, text) {
+    el.focus();
+    var start=selection ? selection.start : el.value.length;
+    var end=selection ? selection.end : start;
+    if (typeof el.setRangeText==='function') el.setRangeText(text,start,end,'end');
+    else el.value=el.value.slice(0,start)+text+el.value.slice(end);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function ctxPasteInput(el,selection) {
+    var valid=inputTicket(el,selection);
+    ctxReadClipboard(function(text) {
+      if (!valid()) { SF.toast('输入位置已改变，已取消粘贴');return; }
+      replaceInputText(el,selection,text);
     });
   }
-  function ctxCutInput(el, selection) {
-    if (!selection || selection.end <= selection.start) return;
-    copyText(selection.text, '已剪切');
-    el.focus();
-    if (typeof el.setRangeText === 'function') {
-      el.setRangeText('', selection.start, selection.end, 'end');
-    } else {
-      el.value = el.value.slice(0, selection.start) + el.value.slice(selection.end);
-    }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+  function ctxCutInput(el,selection) {
+    if (!selection || selection.end<=selection.start) return;
+    var valid=inputTicket(el,selection);
+    if (!valid()) return;
+    copyText(selection.text,'已剪切',function(){
+      if (!valid()) { SF.toast('选区已变，仅复制了原内容');return false; }
+      replaceInputText(el,selection,'');
+      return true;
+    });
   }
   function ctxInputContextGroups(target) {
     var tag = target.tagName;
@@ -15501,6 +15610,7 @@
         ctxItem('复制', function () { copyText(text); }, { id: 'doc.copy', icon: '⧉', when: selWhen }),
         ctxItem('粘贴', function () {
           ctxReadClipboard(function (value) {
+            if (!isEditable() || (range && !doc.contains(range.commonAncestorContainer))) return;
             ctxRestoreDocRange(range);
             document.execCommand('insertText', false, value);
           });
@@ -16904,30 +17014,40 @@
     });
   }
 
-  async function persistImage(file) {
-    var dataUrl = await readDataUrl(file);
-    if (api.available && current.path) {
-      var ext = (file.type.split('/')[1] || 'png').toLowerCase();
-      if (ext === 'jpeg') ext = 'jpg';
-      if (ext === 'svg+xml') ext = 'svg';
-      var base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      return api.saveAsset(current.path, 'image.' + ext, base64);
+  async function persistImage(file,owner,valid) {
+    var dataUrl=await readDataUrl(file);
+    if (!valid()) return null;
+    if (api.available && owner.path) {
+      var ext=(file.type.split('/')[1] || 'png').toLowerCase();
+      if (ext==='jpeg') ext='jpg';
+      if (ext==='svg+xml') ext='svg';
+      var base64=dataUrl.slice(dataUrl.indexOf(',')+1);
+      return api.saveAsset(owner.path,'image.'+ext,base64);
     }
     return dataUrl;
   }
 
   async function insertImages(files) {
-    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
-    captureAppUndo('插入图片');
-    var rels = [];
-    for (var i = 0; i < files.length; i++) {
-      try { rels.push(await persistImage(files[i])); }
-      catch (err) { SF.toast('图片保存失败：' + (err && err.message ? err.message : err)); }
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档');return; }
+    var owner=current,inDoc=view==='wysiwyg';
+    var range=inDoc && lastRange && doc.contains(lastRange.startContainer) ? lastRange.cloneRange() : null;
+    var valid=inDoc ? documentTicket() : inputTicket(source,ctxInputSelection(source));
+    var rels=[];
+    for (var i=0;i<files.length && valid();i++) {
+      try {
+        var rel=await persistImage(files[i],owner,valid);
+        if (rel) rels.push(rel);
+      } catch (err) { SF.toast('图片保存失败：'+(err && err.message ? err.message : err)); }
+    }
+    if (!valid() || (range && !doc.contains(range.commonAncestorContainer))) {
+      SF.toast('文档或插入位置已改变，未插入图片');
+      return;
     }
     if (!rels.length) return;
-    if (view === 'wysiwyg') {
-      doc.focus();
-      restoreCaret();
+    captureAppUndo('插入图片');
+    if (inDoc) {
+      if (range) ctxRestoreDocRange(range);
+      else doc.focus();
       var html = rels.map(function (rel) {
         var src = /^data:/.test(rel) ? rel : assetUrl(rel);
         return '<figure class="sf-fig" data-fig-kind="image">' +
@@ -16948,7 +17068,7 @@
     scheduleSave();
     scheduleOutline();
     appUndoArmed = true;
-    SF.toast('图片已保存到 assets/');
+    SF.toast(api.available && owner.path ? '图片已保存到 assets/' : '已插入图片');
   }
 
   doc.addEventListener('paste', function (event) {

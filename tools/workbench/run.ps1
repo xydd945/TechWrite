@@ -55,6 +55,13 @@ if (!(Test-Path -LiteralPath $workspace)) {
     if ($LASTEXITCODE) { throw 'Unable to isolate the demonstration repository' }
   }
 }
+if ($Case -like 'ownership*') {
+  foreach ($folder in @('board-a','board-b','board-c','board-d')) {
+    $assets=Join-Path $workspace "$folder\assets"
+    New-Item -ItemType Directory -Path $assets -Force | Out-Null
+    Copy-Item -LiteralPath "$root\src-tauri\icons\icon.png" -Destination "$assets\image-113.png"
+  }
+}
 if ($Case -in 'pdfwide','pdfwidestd','pdfinput') {
   $sheet = Join-Path $work 'Backplane.pdf'
   if (!(Test-Path -LiteralPath $sheet)) { node "$PSScriptRoot\fixtures.cjs" --wide-sheet }
