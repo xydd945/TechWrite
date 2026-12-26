@@ -15,7 +15,11 @@
 #endif
 
 [Setup]
+#ifdef SMOKE_TEST
+AppId=DigWriter.Isolated.Package.Smoke
+#else
 AppId={{#MyAppId}
+#endif
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
@@ -30,7 +34,11 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductVersion={#MyAppVersion}
 VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}
+#ifdef SMOKE_TEST
+DefaultDirName={#OutputDir}\payload
+#else
 DefaultDirName={localappdata}\{#MyAppName}
+#endif
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
@@ -45,7 +53,11 @@ UsePreviousAppDir=no
 UsePreviousAppDir=yes
 #endif
 OutputDir={#OutputDir}
+#ifdef SMOKE_TEST
+OutputBaseFilename=engine-smoke
+#else
 OutputBaseFilename=engine
+#endif
 SetupIconFile=..\icons\icon.ico
 #ifdef FAST_TEST
 Compression=zip
@@ -89,8 +101,10 @@ Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 [Files]
 ; 主程序与运行资源（布局与既有 NSIS 安装版保持兼容：资源位于安装根目录下）
 Source: "{#SourceRoot}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\resources\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#include OutputDir + "\package-resources.iss"
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#OutputDir}\DigWriter-Guide.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#OutputDir}\DigWriter-Licenses.zip"; DestDir: "{app}"; Flags: ignoreversion
 
 #ifndef SMOKE_TEST
 [InstallDelete]
@@ -102,6 +116,7 @@ Type: filesandordirs; Name: "{app}\techwriter-server"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
+Name: "{group}\{#MyAppName} 使用手册"; Filename: "{app}\DigWriter-Guide.html"; IconFilename: "{app}\icon.ico"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; Check: ShouldCreateDesktopShortcut
 #endif
 

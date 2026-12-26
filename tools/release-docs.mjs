@@ -41,7 +41,7 @@ const INSTALLER_NOTES = [
   '升级时会检查旧 NSIS 安装记录。若旧版无法自动卸载，请先在 Windows 应用设置中卸载旧版再重试。',
 ];
 const DEFAULT_KNOWN_ISSUES = [
-  '便携版包含 `dig-writer.exe`、`README.md`、`icon.ico` 与 `resources/{ai-tools,billion-context,digwriter-server}`（不打包 X11 相关 `xserver/xorg`；需要 ZiroEDA / X11 时使用安装版），解压即用；不写注册表、不装服务。',
+  '便携版请完整解压后运行。保留资源、离线手册和随包许可。需要随附的 X Server 时请使用安装版。',
   ...INSTALLER_NOTES,
   '主程序在非 Windows 平台未做发布验证；Linux 仅交叉编译远程服务 `digwriter-server`。',
 ];
@@ -58,6 +58,16 @@ function updateReadme(m) {
   let s = readText('README.md');
   const hadCrlf = s.includes('\r\n');
   s = s.replace(/\r\n/g, '\n');
+  const section = /<!-- digwriter-version -->[\s\S]*?<!-- \/digwriter-version -->/;
+  if (section.test(s)) {
+    const note = String(m.summary || '').trim().replace(/\s+/g,' ');
+    const line = '当前版本 **v' + v + '**。' + (note ? ' ' + note : '') +
+      ' TechWrite 是仓库名，应用沿用 DigWriter 产品身份。' +
+      ' [发布页](' + GH_TAG(v) + ') · [变更记录](CHANGELOG.md)';
+    s = s.replace(section, () => '<!-- digwriter-version -->\n' + line + '\n<!-- /digwriter-version -->');
+    writeText('README.md', hadCrlf ? s.replace(/\n/g, '\r\n') : s);
+    return;
+  }
   if (old) {
     s = s.replace(new RegExp(`docs/reports/\\d{4}-\\d{2}-\\d{2}-${escapeRe(old)}-发布说明\\.md`, 'g'), doc);
     s = s.split(`v${old}`).join(`v${v}`);
@@ -167,8 +177,8 @@ function siteRelease(m, knownIssues) {
     giteeNote: '待发布回填',
   });
   const assets = [
-    asset('installer', a.installer, '安装版（三卡片向导）', '已构建', `Rust/WebView2 向导内嵌 Inno Setup 7 引擎（FileVersion / ProductVersion ${v}）。`),
-    asset('portable', a.portable, '便携版（zip 压缩包）', '已构建', '内含 dig-writer.exe、README.md、icon.ico 与 resources/billion-context、resources/ai-tools、resources/digwriter-server（沿用既有口径，不打包 X11 相关 xserver/xorg；Compress-Archive Optimal）。'),
+    asset('installer', a.installer, '安装版（三卡片向导）', '已构建', `Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 ${v}。`),
+    asset('portable', a.portable, '便携版（zip 压缩包）', '已构建', '内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。'),
     asset('checksums', a.checksums, '校验值文件（SHA256SUMS）', '已生成', '3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。'),
   ];
   const rel = Object.assign({}, oldRel, {

@@ -32,6 +32,7 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 | `-Version 2.6.0` | 指定版本（默认自动取 Cargo.toml 版本的下一 minor，如 2.5.0 → 2.6.0） |
 | `-Title` / `-Summary` / `-HighlightsFile` / `-RealVerify` | 覆盖 `tools/release-notes.json` |
 | `-NotesFile <path>` | 用指定的 JSON 发布说明文件 |
+| `-PublisherThumbprint` | 可选的发布者证书指纹。检查两份已有签名及便携包内程序的一致性。该选项只校验文件，签名由企业构建流程另行执行 |
 | `-SkipPublish` | 只做测试/构建/打包/文档/站点数据并生成待发布资料，不提交、不推送、不发 Release |
 | `-Resume` | 续跑：版本须与当前 `Cargo.toml` 一致，复用已构建产物与 `tools\release-notes.json`（修复中途失败后用） |
 | `-SkipTests` / `-SkipBuild` / `-SkipInno` | 按需复用结果。`-SkipInno` 和 `-Resume` 均校验安装包的内部名称与文件版本。 |
@@ -47,13 +48,13 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 - **0 解析**：读 `src-tauri/Cargo.toml` 版本；默认 minor+1，自动跳过已有 tag/远端 tag；解析 `tools/release-notes.json`。
 - **1 版本同步**　更新 `src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json`、`src-tauri/inno/DigWriter.iss` 的 `MyAppVersion`、`ui/js/app.js` 和 `ui/index.html`。`launcher/build.rs` 从 `MyAppVersion` 读取产品版本。运行 `python tools/gen-digwriter-art.py` 生成品牌资源，再由 `release-docs.mjs readme` 更新 README。
 - **2 回归**　执行核心 JS 语法检查、`tools/test-*.js` 和安装向导的 `cargo test --release --locked`。
-- **3 构建**　`npx --yes @tauri-apps/cli@2 build` 生成 `src-tauri/target/release/dig-writer.exe`，`tools/build-inno.ps1` 将引擎嵌入向导。`dist/DigWriter_<ver>_x64-setup.exe` 是唯一安装版附件。`tools/check-installer.ps1` 检查内部名称 `DigWriter.CardSetup` 和版本，避免误发单独的引擎、预览程序或旧包。
-- **4 便携包**：`dist/DigWriter_<ver>_x64-portable.zip`（`dig-writer.exe` + `README.md` + `src-tauri/icons/icon.ico` + `resources/{billion-context,ai-tools,digwriter-server}`，`Compress-Archive Optimal`）；实测体积/SHA256，30 秒内完成；写 `dist/SHA256SUMS-v<ver>.txt`（3 行：`大写SHA256  文件名  size`，UTF-8 BOM、CRLF）。
-- **5 文档/站点**：生成 `manifest.json` → `release-docs.mjs apply` 写 `docs/reports/<日期>-<ver>-发布说明.md`（§1 主题、§2 交付内容、§3 验证记录、§4 兼容与限制、§5 产物实测、§6 待回填发布记录）、prepend CHANGELOG、更新 README 下载节+当前版本段、更新 `site/releases.json`、`site/index.html` 内嵌 `releases-inline`、`site/check-data.js`（CURRENT / EXPECTED_ASSETS / 日期）；`dist/RELEASE_NOTES_v<ver>.md` 副本；`node site/check-data.js` 17 项必须全过。
+- **3 构建**　`npx --yes @tauri-apps/cli@2 build` 生成 `src-tauri/target/release/dig-writer.exe`，`tools/build-inno.ps1` 生成离线手册、随包许可并将引擎嵌入向导。先通过 `npm.cmd ci --prefix tools --ignore-scripts` 安装锁定依赖。`dist/DigWriter_<ver>_x64-setup.exe` 是唯一安装版附件。`tools/check-installer.ps1` 检查内部名称 `DigWriter.CardSetup` 和版本，避免误发单独的引擎、预览程序或旧包。
+- **4 便携包**　`node tools/handbook/portable.cjs` 生成 `dist/DigWriter_<ver>_x64-portable.zip`。收录主程序、图标、手册、示例、许可和 `billion-context`、`ai-tools`、`digwriter-server` 三个运行资源目录。按 Git 索引选取文件，使用当前工作树内容。解压核对每项哈希，再生成 UTF-8 BOM、CRLF 格式的三行 SHA-256 清单。每行依次为大写摘要、文件名和字节数，字段间使用两个空格。
+- **5 文档/站点**：生成 `manifest.json` → `release-docs.mjs apply` 写 `docs/reports/<日期>-<ver>-发布说明.md`（§1 主题、§2 交付内容、§3 验证记录、§4 兼容与限制、§5 产物实测、§6 待回填发布记录）、prepend CHANGELOG、只更新 README 的 `digwriter-version` 区域、更新 `site/releases.json`、`site/index.html` 内嵌 `releases-inline`、`site/check-data.js`（CURRENT / EXPECTED_ASSETS / 日期）；`dist/RELEASE_NOTES_v<ver>.md` 副本；`node site/check-data.js` 17 项必须全过。
 - **6 首次提交**：显式 `git add`（代码+测试+配置+文档+站点+工具，不含 `dist`）→ `git commit feat(release): DigWriter <ver> 版本发布(<Title>)` → 轻量 tag `v<ver>`（`-SkipPublish` 到此为止）。
 - **7 双平台发布**：push `origin` 与 `gitee` 的 `main` 和 tag；`gh release create v<ver> <setup> <portable> <sums> --repo xydd945/TechWrite --title "DigWriter v<ver>" --notes-file <发布说明>` 并用 `gh release view` 校验 size/digest；Gitee：`gitee-release.mjs create` → `upload` 3 附件（multipart `access_token` + `file`）→ `list` 拿附件 id/size 与本地比对。
 - **8 回填**：`release-docs.mjs publish` 填发布说明 §6（GitHub URL/时间、Gitee release id/附件 id/大小、发行版收敛、下载页数据）、更新 site 的 `giteeNote` 及内嵌快照 → `node site/check-data.js` → 第二次提交 `docs(release): <ver> 发布记录与 Gitee 附件回填` → push 两远端 main → `gh release edit` 用回填后的发布说明更新正文 → `gitee-release.mjs body` 更新 Gitee 正文。
-- **9 收敛旧版**：删除两平台旧 Release 与旧 tag（GitHub `gh release delete <tag> --yes --cleanup-tag`；本地 tag `git tag -d`；远端 tag `git push <remote> :refs/tags/<tag>`；Gitee `gitee-release.mjs prune <owner/repo> <keepTag>`），只保留当前版本；最后清理 `.tmp-build` 与 `.tmp-app-*.txt`。
+- **9 收敛旧版**：删除两平台旧 Release 与旧 tag（GitHub `gh release delete <tag> --yes --cleanup-tag`；本地 tag `git tag -d`；远端 tag `git push <remote> :refs/tags/<tag>`；Gitee `gitee-release.mjs prune <owner/repo> <keepTag>`），只保留当前版本；最后清理本轮专属的 `.tmp-build/release-<随机编号>/` 中的临时元数据，保留其他回归记录和已有文件。
 - **兜底**：任一步失败即停止并打印 `[FAIL]/[ERROR]`；`finally` 清理临时目录。修完问题后用 `-Resume` 续跑（版本保持当前 Cargo.toml 版本）；如失败发生在 tag 已推之后，确认远端状态后再决定是否手工 `prune`。
 
 ## 3 `release-docs.mjs` 与站点数据约定

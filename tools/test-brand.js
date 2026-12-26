@@ -16,10 +16,17 @@ const wizard=read('src-tauri/inno/DigWriter.iss');
 assert.match(wizard,/#define MyAppId "\{6E2C8D54-2E6F-4C0B-9B7E-6A4B0D2C7E11\}"/);
 assert.match(wizard,/SetupIconFile=\.\.\\icons\\icon\.ico/);
 assert.match(wizard,/UninstallDisplayIcon=\{app\}\\\{#MyAppExeName\}/);
-assert.equal(wizard.match(/IconFilename: "\{app\}\\icon.ico"/g).length,2);
+const shortcuts=wizard.split('[Icons]')[1].split('#endif')[0].split('\n').filter(line=>line.startsWith('Name:'));
+assert.equal(shortcuts.length,3);
+assert.equal(shortcuts.filter(line=>line.includes('Filename: "{app}\\{#MyAppExeName}"')).length,2);
+assert.equal(shortcuts.filter(line=>line.startsWith('Name: "{group}\\') && line.includes('Filename: "{app}\\DigWriter-Guide.html"')).length,1);
+for(const item of shortcuts)assert.ok(item.includes('IconFilename: "{app}\\icon.ico"'));
+for(const item of ['DigWriter-Guide.html','DigWriter-Licenses.zip'])
+  assert.ok(wizard.includes('Source: "{#OutputDir}\\'+item+'"; DestDir: "{app}"'));
 const resources=read('src-tauri/inno/launcher/build.rs');
 assert.ok(resources.includes('.set_icon("../../icons/icon.ico")'));
 assert.ok(resources.includes('include_str!("../../../ui/assets/digwriter.svg")'));
+assert.match(resources,/engine-smoke\.exe[\s\S]+DigWriter\.CardSmoke[\s\S]+DigWriter\.CardSetup/);
 const logo=read('ui/assets/digwriter.svg');
 assert.equal(logo,read('site/digwriter.svg'));
 assert.doesNotMatch(logo,/<script|<image|foreignObject|\bhref=|\bstyle=|url\(/i);

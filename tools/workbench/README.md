@@ -349,3 +349,111 @@ foreach ($c in 'dirprofile','codemini','codeload','refcheck','presetflow','compa
 `guidehdlbase` 在 `cb6bb4d` 版测试程序记录隐藏标签综合的几何读数。`guidehdl` 先验证 Atlas 实例层级，保持波形图可见并综合，再进入电路图、最大化、导出 SVG、放大并还原。直接读取原始图中的设备与端口 ID，比对屏幕坐标下导线路径的首尾与引脚圆心。端点误差超过 1 个 CSS 像素、任一端缺失、数值框越界、名称重叠或导出线路缺失都会中止。文本重叠按包围框两个维度都大于 1 像素计算。
 
 `hdllayout` 对五个设计分别运行内置布局、后台布局和缓存还原。比较元件位置、尺寸、引脚、路径和折点，检查上一个画布和调度器已经解除。标签图层不能算成第二条线路。用 `node tools/test-hdl-display.js` 单独复核参数格式、局部矩阵和不支持情形的回退。
+
+## 同版本的验收与复现
+
+先按上文生成夹具，确认应用测试副本与对应提交匹配，运行时不要传 `-LiveUi`。汇总中的“冷启动”使用新的程序配置目录，未清空操作系统缓存。用于长期比较的常规场景不会访问用户数据或线上服务。
+
+### 按组运行
+
+在仓库根目录选一组运行。每次使用新的前缀，结果汇总写到 `.tmp-workbench/results/<前缀>.json`。脚本生成随机隔离配置，只有需要跨进程恢复的同一序列会复用配置。失败会跳过该序列的后续步骤，其他独立场景继续，最终返回非零状态。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Common -Prefix old01 -Baseline
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Common -Prefix current01
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Wide -Prefix pages01
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Tools -Prefix engineering01
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Workspace -Prefix interaction01
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/accept.ps1 -Set Endurance -Prefix long01
+```
+
+- `Common` 含启动、恢复、Markdown、面板、PDF、检索和数据结构。基线的长文档追加编辑可能失败，保留该项诊断。简短连续输入另测，不能替代失败项。
+- `Wide` 在两版间交替执行下方的 1,056 页场景。`Endurance` 串行运行两次 30 分钟测试，应先准备基线测试程序。
+- `Tools` 需要本机 ConPTY、Node 和程序自带的运行资源。外部服务通过隔离环境中的本机测试服务替代。`Workspace` 需要本地 Git、已生成的样本及 `.tmp-workbench/Analog.pdf`。运行时关闭并发构建，先完成短测再跑长测。
+
+### 1,056 页，两版都用界面操作
+
+`pdfwidepair` 打开同一份 125,485,161 字节夹具，使用可见页码输入框和回车事件。两版均要求总数为 1,056，逐次检查目标页码和对应页面上已附着的画布，关闭后回到 Atlas。用 `pdfwide` 另行检查新版 Worker、挂载上限和回收机制。两个场景的入口有差异，勿合并计时。
+
+```powershell
+foreach ($n in 1..7) {
+  $versions = if ($n % 2) { 'old','new' } else { 'new','old' }
+  foreach ($v in $versions) {
+    $label = "pagecount-$v-r$n"
+    $options = @()
+    if ($v -eq 'old') { $options += '-Baseline' }
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case pdfwidepair -Profile $label -Label $label -Resources -TimeoutSec 160 @options
+    if ($LASTEXITCODE) { throw "Failed $label" }
+  }
+}
+node tools/workbench/summarize.cjs pagecount .tmp-workbench/sheetsize.json
+```
+
+### 手册配图
+
+仅对演示工程生成截图。下面的 `NN` 是一次采集的唯一编号。不要重复使用已有目录。切勿将日常工作区设为样本根目录。终端运行 Atlas 本机检查。SSH 使用本机回环服务，模型问答由隔离的测试服务器响应。大图谱由固定生成器提供。ZiroEDA 需要先准备[设计器资源](../../docs/engineering/EDA资源.md)。Git 操作只作用于演示目录新建的仓库。
+
+```powershell
+$run='NN'
+$scenes='hero pdf animation writing figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
+foreach ($s in $scenes) {
+  $label="handbook-$run-$s"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case "guide$s" -Profile $label -Label $label -TimeoutSec 90
+  if ($LASTEXITCODE) { throw "Failed $label" }
+}
+npm.cmd ci --prefix tools/workbench/media --ignore-scripts
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/handbook/check.ps1 -Label "handbook-$run-wizard" -Cards
+node tools/workbench/media/collect.cjs $run
+```
+
+逐张查看 `.tmp-workbench/results/handbook-<编号>-<场景>/shot-*`。核对界面内容、用户名、工程路径和连接细节。确认适合公开后用 `node tools/workbench/media/collect.cjs $run --write` 更新受版本控制的素材。脚本只读取批准清单里的图片和指定场景的状态，在任一场景未完成时拒绝写入。六帧 PDF 导航使用原始 PNG 帧生成 GIF。安装卡片另由 Cargo 编译的交互预览采集。采集前核对当前 SVG、CSS 与脚本，在三个静止位置和两次切换中检查透明背景。该检查不覆盖 Windows 原生窗口样式。截图保留无损 WebP，整图宽 1,680 像素，细节图按实际内容裁取。最终以 `node tools/workbench/media/collect.cjs --verify` 和 `node tools/test-handbook.js` 验证。
+
+### 安装与便携包
+
+先按[开发指南](../../docs/guide/development.md)构建正式桌面程序。需先安装锁定的工具依赖，准备 Inno Setup 7、Rust/MSVC 和安装向导所需 Cargo 缓存。预留至少 28 GiB，测试脚本使用单独的临时子目录。
+
+```powershell
+node tools/test-installer.js
+cargo test --release --locked --manifest-path src-tauri/inno/launcher/Cargo.toml
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/installer-smoke.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/build-inno.ps1
+node tools/handbook/portable.cjs
+node tools/handbook/portable.cjs --verify
+```
+
+`installer-smoke.ps1` 给测试版指定独立标识和目标，禁止创建快捷方式、登记卸载项、自动迁移旧安装。它只启动内嵌测试引擎的 `DigWriter.CardSmoke`，调用前检查生产包验证器拒绝该文件，并逐字节确认引擎确实嵌入。随后校验写入的文件、内容和退出状态，再清理本轮临时目录。若测试程序尚未退出，会报告并保留目录。该流程复用 Cargo 目标目录，完成后应按上面顺序另行构建正式包。可分发安装器必须通过 `tools/check-installer.ps1`。正式打包和测试不可同时运行。
+
+### 可选的授权真机验证
+
+测试使用本机 OpenSSH 已独立核对并保存的 ED25519 记录。没有可信记录时会停止。不要在脚本、命令历史、环境变量或报告中写入密码，使用测试脚本的隐藏输入提示。每次用新标签。下面各条命令的主机名和账户仅为示例。运行前先核对授权范围与连接目标。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/live-ssh.ps1 -ServerName lab.example.org -UserName labuser -Label live01
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/live-ssh.ps1 -ServerName lab.example.org -UserName labuser -Label display01 -WithDisplay
+```
+
+第一条运行 SSH 固定回显和 SFTP 元数据查询。第二条还启动专属 VcXsrv，通过当前 SSH 连接运行远端 `xdpyinfo`，结束后停止本次进程。测试环境需要完整的 X Server 资源。不得把真实主机的数据用于配图。
+
+用 `-TemporaryService` 代替 `-WithDisplay` 会在 Linux 主机上执行写入与运行操作。只在已明确授权的 Linux x64 主机执行。首次运行前核对随附的远端服务版本、来源和校验值。程序新建私有目录，在其中放置服务、测试数据与 X11 授权，检查完整性后才启动。随后核对协议、HOME、文件内容、冲突保护、PTY、显示和清理。不会修改用户配置来允许连接。如果连接在清理时中断，脚本保留本轮标记并报告本地目录。先核对本轮随机编号和进程状态，再由获授权的操作者检查同名临时目录。
+
+### 临时配置回收
+
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/test-storage.ps1` 在新建目录内构造长路径、只读和被锁定的文件。第一次清理应保留标记，再次清理在解锁后完成。运行器拒绝重复使用无标记的旧配置。按组运行时使用短随机名，失败也在同一序列的退出路径清理临时副本。`results/` 的汇总数据与 `profiles/` 分开存放。
+
+### Windows 终端快速关闭
+
+`termrapid` 保持一份基准终端，依次打开 24 个 cmd 标签，在打开调用返回后等待 0、8、18 或 32 毫秒再点关闭。核对每次都选回原标签，最后用由命令展开的标记验证可继续输入。计时分为创建、打开后保留时间和点击关闭至收到回调再过两帧。最后检查目录清理。交互断言全部通过之后如果测试目录仍被锁住，这一轮仍要查明原因。
+
+```powershell
+cargo test --locked --manifest-path src-tauri/Cargo.toml local_term::tests::pty_ -- --ignored --test-threads=1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label rapid01 -Profile rapid01 -Case termrapid
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label split01 -Profile split01 -Case termsplit
+```
+
+桌面和远端共享本地维护的 `vendor/portable-pty`。固定依赖来自同一个注册表包。Windows 不再继承父窗口光标，正常的终端查询、缩放、键盘输入及退出事件仍需覆盖。测试进程与真实终端分开，不按名称结束系统进程。
+
+### 完整运行状态
+
+运行器先在每个结果目录写入 `runner.state`。应用内断言、退出与本轮配置回收都成功后才写入 `complete`。在恢复序列中，前几次按需求保留配置，最后一次回收。若进程意外退出，状态仍为 `pending` 的结果会被标记为未完成，不参加计时合并和素材生成。更早的结果没有状态文件，应同时参考对应阶段的清理记录。
+
+测试安装时 Windows 可能在运行前提示发布者未知。对专门发起的测试，先核对路径、构建来源和摘要，再由操作者决定是否继续。不要通过改变系统保护设置让测试自动通过。

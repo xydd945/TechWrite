@@ -1,71 +1,52 @@
-# tools — 开发辅助脚本
+[DigWriter](../README.md) / [开发指南](../docs/guide/development.md) / 工具
 
-本目录存放本地开发与回归用的脚本，不参与应用运行时分发。
+# 构建、测试和桌面验收
 
-## 构建与发布脚本
+从仓库根目录运行。工作台运行时使用 `ui/` 和 `src-tauri/` 内的资源。这里的测试包只用于开发。
 
-| 脚本 | 用途 |
-| --- | --- |
-| `build-inno.ps1` | ISCC 编译 Inno Setup 7 引擎，Cargo 将其与三卡片界面打包成 `dist/DigWriter_<版本>_x64-setup.exe`。用 `-Fast` 生成快速测试包，或用 `-OutputDir` 指定输出目录。`src-tauri/inno/launcher/target/package/` 下的 `DigWriter-Preview.exe` 可预览桌面悬浮效果，`preview.html` 可预览浏览器内动效。两者都不含安装引擎。 |
-| `check-installer.ps1` | 校验 Windows 文件版本和安装器内部名称。默认构建、发布续跑与复用安装包时均检查，防止将预览程序、独立引擎或旧版向导当作安装包。 |
-| `gen-digwriter-art.py` | 生成桌面端与下载页 SVG、PNG 和 15 档 ICO。用 `--check` 只读校验。修改后重建主程序及安装包，详见[品牌资产](../docs/engineering/品牌资产.md)。 |
+## 从干净环境开始
 
-向导维护、静默部署和回归步骤见[安装向导变更与验证记录](../docs/reports/2026-12-26-安装向导.md)。
-
-## 测试脚本
-
-| 脚本 | 覆盖内容 | 用例数 |
-| --- | --- | --- |
-| `test-installer.js` | 三卡片切换、进度、错误回退、减少动态效果、预览隔离与窗口裁剪消息 | 3 组 |
-| `test-markdown-ext.js` | 渲染扩展与 DOM→Markdown 往返：脚注、提示块、高亮、上下标、任务列表、定义列表、标题编号、锚点与折叠包裹剥离 | 38 |
-| `test-collab-merge.js` | 协作标注合并：并集、删除优先、`updatedAt` 冲突、写前合并 | 5 |
-| `test-circuit-examples.js` | 电路示例清单、文件存在性、元素类分块齐全性 | 12 |
-| `test-undo-policy.js` | Ctrl+Z 归属策略：应用撤销与原生的分工、空记录清理、跨文档旧记录（无需 jsdom） | 9 |
-| `test-heading-number.js` | 标题编号：层级路径、跳过 H1、空标题不占号、中文/罗马/附录（无需 jsdom） | 10 |
-| `test-edge-kind.js` | 图谱连线分类：结构 / 同文档跨级 / 跨文档、层级跨度（无需 jsdom） | 7 |
-| `test-mermaid-fit.js` | Mermaid 随渲染窗放大：2 倍上限、视口高度约束、缺尺寸回退（无需 jsdom） | 7 |
-| `test-calc.js` | 内置DigCalulator：整数/浮点/定点三模式切换、IEEE-754 编解码、Q8.8 双向换算、定点位网格整数/小数分组、转换误差、拖动（jsdom） | 7 |
-| `test-outline-number.js` | 大纲自动编号：章节层级、跳过 H1、附录、源码手动编号剥离、装饰箭头剥离、导出回退（jsdom） | 7 |
-| `test-settings-panel.js` | 设置面板结构：分区归属、用户与 Git 控件位置、ID 唯一、静态引用与保存/打开接线（jsdom） | 6 |
-| `test-preview-collapse.js` | 渲染视图标题层级折叠：嵌套 section、单节切换、全部折叠/展开、重渲染恢复（jsdom） | 6 |
-| `test-viewer-persist.js` | PDF 标签查看器保活：层复用、iframe 不重建、一次性内容清理、关闭释放与接线（jsdom） | 7 |
-| `test-float-fixed.js` | 浮点 IEEE-754 编码/解码/特殊值 + 定点 Qm.n 换算、舍入、饱和/回绕、转换误差（无需 jsdom） | 9 |
-| `test-fpga-calc.js` | FPGA 进制/位运算引擎：位宽截断、补码、移位、Verilog 字面量、错误处理（无需 jsdom） | 9 |
-| `test-csv-table.js` | 表格 ⇄ CSV/TSV（RFC 4180）：CRLF 行尾、逗号/引号/换行转义、往返、TSV 判定、列数/引号校验文案、`\|` 与 `<br>` 处理、右键菜单接线（jsdom） | 13 |
-| `test-figure-list.js` | 图表清单（图目录/表目录）：条目模板逐字符、空分组省略、真实文档 103 figure（99 图 + 4 无题注表）口径、面板动作区 disabled/title、源码视图禁用、样式作用域（jsdom） | 13 |
-| `test-regmap-range.js` | 寄存器地址越界（超出组 `size`）：真实文档零误报、整段/跨界/单值 size/无 size、并存顺序、多条收尾、纯函数契约、与 D3 前版本逐字节零回归（jsdom） | 12 |
-
-运行前提：Node 18+ 与 `jsdom`（装在工作区外，避免提交依赖）：
+本轮在 Windows x64、Node.js 24 和 jsdom 26.1.0 下验证。安装本目录的锁定依赖后，单个脚本和全量回归使用同一版本。已有 `.tools/node_modules` 和环境中的模块路径仍可作后备。安装时可能看到 jsdom 间接依赖 `whatwg-encoding` 的弃用提示，该包不随桌面程序分发。
 
 ```powershell
-npm i jsdom@24 --cache "$env:TEMP\npm-cache"
-$env:NODE_PATH = "$env:TEMP\tw-verify\node_modules"
-node tools\test-markdown-ext.js
-node tools\test-collab-merge.js
-node tools\test-circuit-examples.js
-node tools\test-undo-policy.js
-node tools\test-heading-number.js
-node tools\test-edge-kind.js
-node tools\test-mermaid-fit.js
-node tools\test-calc.js
-node tools\test-outline-number.js
-node tools\test-settings-panel.js
-node tools\test-preview-collapse.js
-node tools\test-viewer-persist.js
-node tools\test-fpga-calc.js
-node tools\test-csv-table.js
-node tools\test-figure-list.js
-node tools\test-regmap-range.js
+npm.cmd ci --prefix tools --ignore-scripts --no-audit --no-fund
+node tools/test-outline-number.js
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/run-static-regression.ps1 -TimeoutSec 180
 ```
 
-v1.21.0 新增的三套（`test-csv-table.js` / `test-figure-list.js` / `test-regmap-range.js`）需要
-`jsdom`（同上，装在 `.tools\node_modules`，用 `$env:NODE_PATH` 指过去即可）；其中
-`test-regmap-range.js` 的零回归用例会调用本机 `git` 取「D3 之前」的 `ui/js/regmap.js`
-作基线，取不到时该用例标记为「跳过」并在汇总行给出，不影响其它用例。
+未安装网络依赖时请先准备 npm 缓存，再使用 `--offline`。只跑一组可在最后一条命令末尾追加 `-Only test-long-outline.js`。不匹配的文件名返回 2，套件失败或超时返回 1。日志在 `.tmp-build/qa/regression/`，UTF-8 汇总在 `.tmp-build/qa/regression-summary.json`。部分历史对照需要 Git 对象，缺失时请检查单独日志里的跳过项。
 
-## legacy/
+## 根据变更选择检查
 
-- `license-issuer/`：Rust 实现的历史离线发证 CLI（Ed25519 许可证），随许可证功能移除而归档。
-- `license-issuer-py/`：对应的 Python 发证 GUI。
+|变更|重点脚本|进一步验证|
+|---|---|---|
+|图标、窗口、安装器|`test-brand.js`、`test-installer.js`|安装向导 Rust 测试、PE 资源和预览|
+|面板、恢复、主题|`test-dock-dom.js`、`test-dock-presets.js`、`test-session-store.js`、`test-vscode-themes.js`|实际应用中拖拽、浮动、重新打开，检查主题对比度|
+|Markdown 与图表|`test-markdown-ext.js`、`test-preview-index.js`、`test-figure-list.js`、`test-figure-panel.js`、`test-long-outline.js`|带编号、引用和折叠层级的长文档及最后一项跳转|
+|PDF 与检索|`test-pdfview.js`、`test-pdf-workers.js`、`test-pdf-labels.js`、`test-workspace-index.js`|真实 WebView2 缩放、跨页标签、OCR 与改名|
+|寄存器、图谱与 HDL|`test-register-space.js`、`test-graph-explorer.js`、`test-hdl-elaboration.js`、`test-hdl-wave.js`|[Atlas 工程](../docs/example/Atlas/)、大型合成设计、逐拍读数|
+|保存、Git、会话与终端|`test-workspace-guards.js`、`test-git-scope.js`、`test-remote.js`、`test-terminal-layout.js`|本机冲突、回环 SSH、长输出和断线|
+|AI|`test-assistant-context.js`、`test-assistant-lifecycle.js`、`test-agent-citations.js`|只连接隔离的本机测试服务，验证预览、取消和重试|
 
-两者仅作存档，不参与构建与发布；私钥位于 `license-issuer/keys/`，不入库。
+全量入口自动发现 `tools/test-*.js`。上表只列常见入口。带界面的验收与性能基线请按 [Windows 工作台验收](workbench/README.md) 执行。工具会单独检查磁盘空间并清理本轮配置。
+
+## 生成与分发
+
+|脚本|用途|
+|---|---|
+|[gen-digwriter-art.py](gen-digwriter-art.py)|由同一组参数生成 SVG、PNG 和多尺寸 ICO。用 `--check` 只读检查。[品牌规范](../docs/engineering/品牌资产.md)|
+|[build-vscode-themes.js](build-vscode-themes.js)|从本地色板生成主题并验证按钮文字对比度|
+|[editor-bundle](editor-bundle/)、[ocr-bundle](ocr-bundle/)|各自保留依赖锁。先在相应目录执行 `npm.cmd ci --ignore-scripts`，再按项目脚本生成编辑器或 OCR 资源|
+|[build-inno.ps1](build-inno.ps1)|使用 Inno Setup 7 编译静默引擎，Cargo 嵌入三卡片向导，默认生成到 `dist/`。快速测试可用 `-Fast`|
+|[check-installer.ps1](check-installer.ps1)|检查安装器的内部名称和版本，排除预览包、旧向导及单独引擎|
+|[release.ps1](release.ps1)|完整发布流程包含版本写入、推送和发行资产维护。仅本地编译或验证时按[开发指南](../docs/guide/development.md)单独构建|
+
+向导细节见[安装记录](../docs/reports/2026-12-26-安装向导.md)。`legacy/` 中的历史许可证工具不参与当前运行及发布。
+
+## 打包手册和便携版
+
+- `node tools/test-handbook.js` 校验文档、插图摘要、可下载的 Atlas、离线许可和发布更新范围。测试在全量回归中自动发现。
+- `node tools/handbook/build.cjs` 将手册与教学工程写到 `dist/`。阅读文件中不加载外部脚本。用 `--check` 只生成内存副本。
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/handbook/check.ps1 -Label reader-01 -Dist` 验证实际文件。需要 Edge 和支持全局 WebSocket 的 Node。去掉 `-Dist` 可在临时目录检查当前源文件。
+- `node tools/handbook/portable.cjs` 需要当前仓库的 Git 索引、本地资源和匹配版本的 Release 桌面程序。打包后比较所有文件的 SHA-256。单独验证已生成的包时用 `--verify`。
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/installer-smoke.ps1` 验证测试引擎和释放后的文件。不会运行正式安装版。详细条件见[验收流程](workbench/README.md)。

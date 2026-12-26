@@ -3,7 +3,7 @@
   Usage:
     tools\build-inno.ps1            # production build (lzma2) -> dist\DigWriter_<ver>_x64-setup.exe
     tools\build-inno.ps1 -Fast      # fast test build (zip) -> .tmp-build\DigWriter_<ver>_x64-setup.exe
-  Requires: the release app, its resources, Rust/MSVC and Inno Setup.
+  Requires: the release app, its resources, Rust/MSVC, Inno Setup and the locked Node tools.
 #>
 param(
   [switch]$Fast,
@@ -13,6 +13,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'workbench\storage.ps1')
+Assert-WorkbenchSpace $root 28GB
 $iss = Join-Path $root 'src-tauri\inno\DigWriter.iss'
 if (-not (Test-Path $iss)) { throw "ISS script not found: $iss" }
 
@@ -51,6 +53,10 @@ if (-not $IsccPath) {
 }
 if (-not $IsccPath) { throw 'ISCC.exe (Inno Setup 7) not found. Install Inno Setup 7 or pass -IsccPath.' }
 
+# Generate the guide from reviewed materials for this build, never from dist.
+& node (Join-Path $PSScriptRoot 'handbook\build.cjs') --installer
+if ($LASTEXITCODE -ne 0) { throw 'Handbook build failed. Run npm.cmd ci --prefix tools --ignore-scripts first.' }
+Assert-WorkbenchSpace $root 22GB
 $isccArgs = @(
   "/DSourceRoot=$SourceRoot",
   "/DOutputDir=$staging"
@@ -71,6 +77,7 @@ try {
   & cargo build --release --locked --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir (Join-Path $launcher 'target')
   if ($LASTEXITCODE -ne 0) { throw "Preview build failed with exit code $LASTEXITCODE" }
   Copy-Item -LiteralPath (Join-Path $launcher 'target\release\digwriter-setup.exe') -Destination (Join-Path $staging 'DigWriter-Preview.exe') -Force
+  Assert-WorkbenchSpace $root 22GB
   $env:DIGWRITER_ENGINE = Join-Path $staging 'engine.exe'
   & cargo build --release --locked --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir (Join-Path $launcher 'target')
   if ($LASTEXITCODE -ne 0) { throw "Wizard build failed with exit code $LASTEXITCODE" }

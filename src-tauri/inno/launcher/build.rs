@@ -65,8 +65,13 @@ fn main() {
 
     println!("cargo:rerun-if-env-changed=DIGWRITER_ENGINE");
     if let Some(engine) = env::var_os("DIGWRITER_ENGINE") {
-        res.set("InternalName", "DigWriter.CardSetup");
         let engine = PathBuf::from(engine);
+        let identity = if engine.file_name().is_some_and(|n| n == "engine-smoke.exe") {
+            "DigWriter.CardSmoke"
+        } else {
+            "DigWriter.CardSetup"
+        };
+        res.set("InternalName", identity);
         assert!(engine.is_file());
         println!("cargo:rerun-if-changed={}", engine.display());
         let path = engine.to_str().unwrap().replace('\\', "/");

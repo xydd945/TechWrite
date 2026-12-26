@@ -174,6 +174,43 @@ mod tests {
             let contains = |x, y| PtInRegion(rgn, px(x), px(y)) != 0;
             assert!(contains(80, 315) && contains(440, 72) && contains(440, 563));
             assert!(!contains(440, 18) && !contains(3, 315) && !contains(877, 315));
+            // Path, progress and completion share one HWND. Exercise the
+            // actual resting-mask path as well as the wider turning mask.
+            let card = |left, top, right, bottom| {
+                [
+                    [px(left + 24), px(top)],
+                    [px(right - 24), px(top)],
+                    [px(right), px(top + 24)],
+                    [px(right), px(bottom - 24)],
+                    [px(right - 24), px(bottom)],
+                    [px(left + 24), px(bottom)],
+                    [px(left), px(bottom - 24)],
+                    [px(left), px(top + 24)],
+                ]
+            };
+            let mut cards = [
+                card(180, 106, 700, 566),
+                card(192, 88, 688, 539),
+                card(210, 68, 670, 516),
+            ];
+            for _ in 0..3 {
+                cards.rotate_left(1);
+                set_outline(&window, serde_json::to_value(cards).unwrap());
+                SetWindowLongW(hwnd, GWL_STYLE, (WS_POPUP | WS_SYSMENU | FRAME) as i32);
+                SetWindowLongW(hwnd, GWL_EXSTYLE, (WS_EX_APPWINDOW | EDGES) as i32);
+                assert_eq!((GetWindowLongW(hwnd, GWL_STYLE) as u32) & FRAME, 0);
+                assert_eq!((GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & EDGES, 0);
+                assert!(GetWindowRgn(hwnd, rgn) > 1);
+                assert!(contains(440, 72) && contains(440, 315) && contains(440, 563));
+                assert!(!contains(80, 315) && !contains(181, 106) && !contains(701, 240));
+                // A malformed update must not remove the existing mask.
+                set_outline(&window, Value::Null);
+                assert!(GetWindowRgn(hwnd, rgn) > 1);
+                assert!(!contains(80, 315) && contains(440, 72));
+                allow_turn(&window);
+                assert!(GetWindowRgn(hwnd, rgn) > 1);
+                assert!(contains(80, 315) && !contains(3, 315));
+            }
             DeleteObject(rgn);
         }
     }

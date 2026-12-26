@@ -22,6 +22,7 @@ param(
   [string]$NotesFile = '',
   [string]$RealVerify = '',
   [string]$TokenFile = '',
+  [string]$PublisherThumbprint = '',
   [switch]$Resume,
   [switch]$SkipTests,
   [switch]$SkipBuild,
@@ -34,8 +35,13 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
-$TmpDir = Join-Path $Root '.tmp-build'
-New-Item -ItemType Directory -Force $TmpDir | Out-Null
+. (Join-Path $PSScriptRoot 'workbench\storage.ps1')
+Assert-WorkbenchSpace $Root 28GB
+$releaseWork = Join-Path $Root '.tmp-build'
+New-Item -ItemType Directory -Path $releaseWork -Force | Out-Null
+if ((Get-Item -LiteralPath $releaseWork -Force).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw 'Invalid staging directory' }
+$TmpDir = Join-Path $releaseWork ('release-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $TmpDir | Out-Null
 $RepoGh = 'xydd945/TechWrite'
 $RepoGitee = 'wymvelyaten/tech-writer'
 
@@ -53,6 +59,9 @@ function Check-Last([string]$what) { if ($LASTEXITCODE -ne 0) { throw "命令失
 function Get-Sha([string]$p) { (Get-FileHash -Algorithm SHA256 -Path $p).Hash.ToLowerInvariant() }
 
 try {
+  if ($PublisherThumbprint -and $PublisherThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
+    throw 'PublisherThumbprint must be a 40-digit hexadecimal certificate identifier'
+  }
   Step '0/9 解析版本与发布说明'
   $cargoPath = Join-Path $Root 'src-tauri\Cargo.toml'
   $cargoText = [System.IO.File]::ReadAllText($cargoPath)
@@ -175,9 +184,8 @@ try {
   if (-not $Resume -and (-not $SkipBuild -or -not $SkipInno)) {
     $distDir = Join-Path $Root 'dist'
     New-Item -ItemType Directory -Force $distDir | Out-Null
-    Get-ChildItem $distDir -File -ErrorAction SilentlyContinue |
-      Where-Object { -not $SkipInno -or $_.FullName -ne $setupPath } | Remove-Item -Force
-    Write-Host '  cleared dist/ (old release assets)'
+    # The upload list is explicit. Leave other versions, user files and evidence intact.
+    Assert-WorkbenchSpace $Root 28GB
   }
   if (-not $Resume -and -not $SkipBuild) {
     $npx = Get-Command npx.cmd -ErrorAction SilentlyContinue
@@ -193,26 +201,23 @@ try {
   }
   & (Join-Path $Root 'tools\check-installer.ps1') -Path $setupPath -Version $Version
 
+  if ($PublisherThumbprint) {
+    & (Join-Path $PSScriptRoot 'check-publisher.ps1') -Path @($exePath,$setupPath) -PublisherThumbprint $PublisherThumbprint
+  }
+
   Step '4/9 打包便携版 zip 并实测哈希'
   if (-not $Resume) {
-    $stage = Join-Path $TmpDir 'portable-stage'
-    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-    New-Item -ItemType Directory -Force $stage | Out-Null
-    Copy-Item $exePath (Join-Path $stage 'dig-writer.exe') -Force
-    Copy-Item (Join-Path $Root 'README.md') $stage -Force
-    Copy-Item (Join-Path $Root 'src-tauri\icons\icon.ico') $stage -Force
-    $resStage = Join-Path $stage 'resources'
-    New-Item -ItemType Directory -Force $resStage | Out-Null
-    foreach ($r in 'billion-context', 'ai-tools', 'digwriter-server') {
-      Copy-Item (Join-Path $Root "src-tauri\resources\$r") $resStage -Recurse -Force
-    }
-    if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    & node (Join-Path $PSScriptRoot 'handbook\portable.cjs')
+    Check-Last 'portable build and verification'
   } else {
     Write-Host '  (-Resume) 复用已有便携包'
   }
   if (-not (Test-Path $zipPath)) { throw "便携包未生成: $zipPath" }
 
+  if ($Resume -or $PublisherThumbprint) {
+    & node (Join-Path $PSScriptRoot 'handbook\portable.cjs') --verify-binary
+    Check-Last 'portable executable verification'
+  }
   $binOut = Join-Path $Root 'dist\dig-writer.exe'
   Copy-Item $exePath $binOut -Force
   $setupHash = Get-Sha $setupPath; $setupSize = (Get-Item $setupPath).Length
@@ -233,7 +238,7 @@ try {
   Write-Host ("  sums    : {0}  {1} B" -f $sumsHash, $sumsSize)
 
   Step '5/9 生成发布说明 / CHANGELOG / README / site 数据'
-  $buildNote = "Tauri CLI 构建 release 可执行文件 dig-writer.exe（$('{0:N0}' -f $binSize) B）；Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（$('{0:N0}' -f $setupSize) B）；Compress-Archive Optimal 打包便携版（$('{0:N0}' -f $portableSize) B）。"
+  $buildNote = "Tauri CLI 构建 release 可执行文件 dig-writer.exe（$('{0:N0}' -f $binSize) B）；Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（$('{0:N0}' -f $setupSize) B）；便携包包含图文手册，逐文件验证完成（$('{0:N0}' -f $portableSize) B）。"
   $manifest = [ordered]@{
     version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary; highlights = @($Highlights);
     tests = $testsNote; build = $buildNote; realVerify = $RealVerify;
@@ -390,8 +395,14 @@ catch {
   exit 1
 }
 finally {
-  # 清理临时构建目录（保留 dist 正式产物）
-  $tmp = Join-Path $Root '.tmp-build'
-  if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
-  foreach ($f in '.tmp-app-out.txt', '.tmp-app-err.txt') { $p = Join-Path $Root $f; if (Test-Path $p) { Remove-Item -Force $p -ErrorAction SilentlyContinue } }
+  # Remove only metadata created by this release. The parent also holds QA logs.
+  if ((Test-Path -LiteralPath $TmpDir -PathType Container) -and
+      !(Get-Item -LiteralPath $TmpDir -Force).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -and
+      !(Get-Item -LiteralPath $releaseWork -Force).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+    foreach ($name in 'gh-view.json','release-manifest.json','release-pub.json') {
+      $path = Join-Path $TmpDir $name
+      if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Continue }
+    }
+    if (!(Get-ChildItem -LiteralPath $TmpDir -Force)) { [IO.Directory]::Delete($TmpDir) }
+  }
 }
