@@ -1,0 +1,78 @@
+{
+  "version": "3.0.0",
+  "fixture": "Atlas",
+  "viewport": [
+    1440,
+    940,
+    1.5
+  ],
+  "before": {
+    "visibleTabs": 16,
+    "overflows": 16,
+    "maxOverflowCSSpx": 259,
+    "byPanel": {
+      "agent": 123,
+      "annex": 54,
+      "annot": 54,
+      "calc": 225,
+      "figures": 157,
+      "files": 191,
+      "git": 259,
+      "hdl": 259,
+      "kb": 259,
+      "outline": 157,
+      "refs": 88,
+      "registers": 191,
+      "remote": 225,
+      "terminal": 191,
+      "terms": 88,
+      "ziro": 157
+    },
+    "input": [
+      "新建会话",
+      "重置停靠布局",
+      "更多操作"
+    ]
+  },
+  "after": {
+    "visibleTabs": 16,
+    "overflows": 0,
+    "maxOverflowCSSpx": 0,
+    "byPanel": {
+      "agent": 0,
+      "annex": 0,
+      "annot": 0,
+      "calc": 0,
+      "figures": 0,
+      "files": 0,
+      "git": 0,
+      "hdl": 0,
+      "kb": 0,
+      "outline": 0,
+      "refs": 0,
+      "registers": 0,
+      "remote": 0,
+      "terminal": 0,
+      "terms": 0,
+      "ziro": 0
+    },
+    "input": [
+      "剪切",
+      "复制",
+      "粘贴",
+      "全选"
+    ]
+  },
+  "settings": {
+    "panels": 17,
+    "customization": 44,
+    "restore": 3,
+    "trustedMouse": 9,
+    "contexts": 27
+  },
+  "controls": {
+    "themes": 18,
+    "checks": 162,
+    "minRatio": 4.529
+  }
+}

@@ -50,7 +50,9 @@ function Remove-WorkbenchProfile([string]$Root, [string]$Name) {
     if($path.StartsWith('\\')){$native='\\?\UNC\'+$path.Substring(2)}
     else {$native='\\?\'+$path}
   }
-  for ($attempt=0; $attempt -lt 8; $attempt++) {
+  # WebView can release BrowserMetrics several seconds after the host exits.
+  # Revalidate the owner marker and paths on every attempt.
+  for ($attempt=0; $attempt -lt 12; $attempt++) {
     try {
       $path=Get-WorkbenchProfileDirectory $Root $Name
       if(!(Test-Path -LiteralPath $path)){return}
@@ -91,8 +93,8 @@ function Remove-WorkbenchProfile([string]$Root, [string]$Name) {
       [IO.Directory]::Delete($path,$false)
       return
     } catch {
-      if ($attempt -eq 7){throw}
-      Start-Sleep -Milliseconds 250
+      if ($attempt -eq 11){throw}
+      Start-Sleep -Milliseconds ([Math]::Min(1250,250*($attempt+1)))
     }
   }
 }

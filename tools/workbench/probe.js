@@ -6762,6 +6762,55 @@
     await checkpoint('surface-actions');
   }
 
+  async function nativeMenu(){
+    const send=(name,point)=>invoke('bench_measure',{name,point});
+    const center=el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left+r.width/2,r.top+r.height/2];
+    };
+    const click=async(el,context=false)=>{
+      const point=center(el);
+      await send(context?'contextPress':'mousePressed',point);
+      await send(context?'contextRelease':'mouseReleased',point);
+      await paint();
+    };
+    const popup=()=>$$('.dw-menu').find(el=>el.offsetWidth);
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.nativeChecks||=[]).push(name);};
+    let trusted=0;
+    document.addEventListener('contextmenu',e=>{if(e.isTrusted)trusted++;},true);
+    await measure('compact');
+    await sleep(260);
+    SF.dock.revealPanel('files');
+    await paint();await sleep(230);
+    const tab=$('.dv-tab[data-tab-panel-id="files"] .dv-default-tab-content');
+    await click(tab,true);
+    await wait(()=>popup()?.querySelector('[data-ctx-id="panel.customize"]'),'trusted context menu',3200);
+    check(trusted>0,'real WebView menu');
+    await click(popup().querySelector('[data-ctx-id="panel.customize"]'));
+    check($('#panel-options').open,'finish pointerup and invoke');
+    await click($('#panel-options [data-tone="blue"]'));
+    await click($('#panel-options [data-density="roomy"]'));
+    await click($('#panel-options [data-pin="files.refresh"]'));
+    await click($('#panel-options .po-save'));
+    check(!$('#panel-options').open && tab.closest('.dv-tab').dataset.dwTone==='blue','native preference save');
+    await click(tab,true);
+    check(popup().querySelector('[data-ctx-id]').dataset.ctxId==='files.refresh','stable pin');
+    const original=popup();
+    await click(popup().querySelector('[data-ctx-id="files.refresh"]'));
+    check(!popup() && !original.children.length,'run pinned command once');
+    await wait(()=>$('#file-tree .tree-row[data-path$="Atlas.md"]'),'file ready');
+    const file=$('#file-tree .tree-row[data-path$="Atlas.md"]');
+    await click(file,true);
+    check(popup()?.querySelector('[data-ctx-id="file.copy-path"]'),'file context');
+    await click($('#doc'));
+    check(!popup(),'outside dismissal');
+    await click($$('.mb-btn')[2]);
+    check(popup()?.querySelector('[data-item="panels"]'),'top-level popup by pointer');
+    await click($$('.mb-btn')[2]);
+    check(!popup(),'same trigger closes');
+    await checkpoint('trusted');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6923,6 +6972,7 @@
       case 'panels3': case 'panels3before': return panelChecks();
       case 'paneltrace': case 'panelrestore': case 'panelcustom': return panelDetails();
       case 'panelactions': return surfaceActions();
+      case 'panelnative': return nativeMenu();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -64,11 +64,25 @@ async function test(name, fn) {
     assert.ok(/硬件开发/.test(labels) && /RTL 设计/.test(labels) && /波形验证/.test(labels), '菜单文案缺新预设：' + labels);
   });
 
+  function openPresets() {
+    const view=Array.from(d.querySelectorAll('.mb-btn')).find(b=>b.textContent.startsWith('视图'));
+    assert.ok(view,'视图菜单必须可用');
+    view.click();
+    const trigger=d.querySelector('.mb-pop.open [data-item="presets"]');
+    assert.ok(trigger,'视图菜单未显示预设入口');
+    trigger.click();
+    assert.equal(trigger.getAttribute('aria-expanded'),'true');
+    return d.getElementById(trigger.getAttribute('aria-controls'));
+  }
+
   await test('顶部菜单与命令面板共用完整的预设清单', function () {
     const expected = 'writing,proof,coding,hw,rtl,verif';
     const list = dock.presetList();
     assert.strictEqual(list.map(p => p.id).join(','), expected);
-    const buttons = Array.from(d.querySelectorAll('[data-item^="preset-"]'));
+    const popup=openPresets();
+    const buttons = Array.from(popup.querySelectorAll('[data-item^="preset-"]'));
+    w.SF.actionMenu.hide();
+    assert.equal(popup.isConnected,false,'关闭时应释放预设子菜单');
     assert.strictEqual(buttons.map(el => el.dataset.item.slice(7)).join(','), expected);
     assert.strictEqual(buttons.map(el => el.textContent.trim()).join('/'), list.map(p => p.label).join('/'));
     const prefix = '视图.预设.preset-';
@@ -112,7 +126,8 @@ async function test(name, fn) {
     assert(dock.applyCustom(saved.id));
     assert.strictEqual(dock.isPanelOpen('hdl'), false);
     assert(dock.deleteCustom(saved.id));
-    d.querySelector('[data-item="preset-writing"]').click();
+    openPresets().querySelector('[data-item="preset-writing"]').click();
+    assert.strictEqual(dock.getLayoutSnapshot().preset,'writing');
     assert.strictEqual(dock.getLayoutSnapshot().panelCount, 17);
   });
 

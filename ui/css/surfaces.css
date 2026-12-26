@@ -185,6 +185,20 @@
 }
 @keyframes dw-menu-in{from{opacity:.35;translate:0 -2px}}
 html:not(.reduce-motion) .dw-menu{animation:dw-menu-in var(--motion-fast) var(--motion-curve)}
+/* The graph search label is itself the field outline, including its icon. */
+.dock-pane .ge-main .ge-controls label{
+  height:var(--dw-control);border-radius:var(--dw-radius);
+}
+.dock-pane .ge-main .ge-controls label input,
+.dock-pane .ge-main .ge-controls label input:focus-visible{
+  border:0;outline:0;background:transparent;min-height:0;height:100%;padding:0 6px;
+}
+.dock-pane .ge-main .ge-controls label:focus-within{
+  outline:2px solid color-mix(in srgb,var(--dw-tone) 28%,transparent);
+  border-color:var(--dw-tone);outline-offset:1px
+}
+.dock-pane .ge-main .ge-controls :is(select,.ge-toggle){height:var(--dw-control);min-height:var(--dw-control)}
+
 /* Per-panel preferences */
 #panel-options {
   width:min(634px,calc(100vw - 28px));max-width:100%;max-height:calc(100dvh - 32px);
