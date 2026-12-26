@@ -94,7 +94,8 @@ function publishRecordLines(m, pub) {
   const geAssets = Array.isArray(ge.attachments) && ge.attachments.length
     ? ge.attachments.map((a) => `${a.name} id ${a.id}（${fmt(a.size)} B）`).join('、')
     : '见 Gitee Release 附件列表';
-  lines.push(`- [Gitee Release](${GITEE_TAG(v)}) 编号为 ${ge.id}，创建时间为 ${ge.createdAt || m.date}。经接口回读确认三个附件的名称、编号和大小。`, `  ${geAssets}`);
+  lines.push(`- [Gitee Release](${GITEE_TAG(v)}) 编号为 ${ge.id}，创建时间为 ${ge.createdAt || m.date}。接口回读确认 ${ge.attachments.length} 个附件的名称、编号和大小。`, `  ${geAssets}`);
+  if(ge.verified)lines.push('- Gitee 公开下载文件的 SHA-256 已逐项核对，合并后的安装程序与 GitHub 完整版一致。');
   if(m.keepHistory)lines.push('- 本次发布保留之前的发行版和标签。');
   lines.push(`- 下载页与内嵌数据已同步至 v${v}。使用 \`node site/check-data.js\` 可核对文件名、字节数及 SHA-256。`);
   return lines;
@@ -253,21 +254,62 @@ function updateInlineSnapshot() {
 }
 
 /* ---------- 命令 ---------- */
+function giteeFiles(m,ge) {
+  const parts=ge.installerParts;
+  if (parts===undefined) return [m.assets.installer];
+  const file=m.assets.installer;
+  if(!Array.isArray(parts) || parts.length<2 || parts.length>999 ||
+     parts.reduce((sum,a)=>sum+a.size,0)!==file.sizeBytes)throw Error('安装分卷长度不符');
+  return parts.map((p,i)=>{
+    if(p.name!==file.fileName+'.'+String(i+1).padStart(3,'0') ||
+       !Number.isSafeInteger(p.size) || p.size<=0 || !/^[a-f0-9]{64}$/.test(p.sha256))
+      throw Error('安装分卷清单无效');
+    return {fileName:p.name,sizeBytes:p.size,sha256:p.sha256};
+  });
+}
 function validatePublication(m,pub) {
-  const artifacts=['installer','portable','checksums'].map(k=>m.assets[k]);
-  if(pub.github?.url!==GH_TAG(m.version) || !pub.github?.publishedAt || !pub.gitee?.id)
+  const gh=pub.github,ge=pub.gitee;
+  if(gh?.url!==GH_TAG(m.version) || !gh.publishedAt || !ge?.id)
     throw Error('缺少本版本的发布记录');
-  for (const [host,assets] of [['GitHub',pub.github.assets],['Gitee',pub.gitee.attachments]]) {
+  const common=[m.assets.portable,m.assets.checksums];
+  const githubFiles=[m.assets.installer,...common],mirrorFiles=[...giteeFiles(m,ge),...common];
+  for (const [host,assets,artifacts] of [['GitHub',gh.assets,githubFiles],['Gitee',ge.attachments,mirrorFiles]]) {
     if(!Array.isArray(assets) || assets.length!==artifacts.length)throw Error(host+' 附件数量不符');
     for(const a of artifacts){
       const item=assets.find(b=>b.name===a.fileName);
       if(!item || item.size!==a.sizeBytes)throw Error(host+' 附件名称或体积不符 '+a.fileName);
       if(host==='GitHub' && item.digest?.toLowerCase()!=='sha256:'+a.sha256.toLowerCase())
         throw Error('GitHub 附件摘要不符 '+a.fileName);
-      if(host==='Gitee' && !item.id)throw Error('缺少 Gitee 附件 ID '+a.fileName);
+      if(host==='Gitee' && (!item.id || (ge.verified && ge.verified.records?.[a.fileName]!==a.sha256)))
+        throw Error('Gitee 附件编号或摘要不符 '+a.fileName);
     }
   }
+  if(ge.installerParts && ge.verified?.merged!==m.assets.installer.sha256)
+    throw Error('未核对合并后的安装程序');
 }
+
+function volumeNote(m,parts) {
+  const setup=m.assets.installer.fileName;
+  return [
+    '## Windows x64 下载',
+    '',
+    '[直接下载安装程序]('+GH_ASSET(m.version)+setup+') · [Gitee 便携版]('+GITEE_ASSET(m.version)+m.assets.portable.fileName+') · [SHA-256 校验清单]('+GH_ASSET(m.version)+m.assets.checksums.fileName+')',
+    '',
+    'GitHub 提供完整安装程序。Gitee 的安装版按顺序分卷，便携包无需合并。请将下面的分卷全部保存到同一个空文件夹。',
+    '',
+    ...parts.map(p=>'- ['+p.name+']('+GITEE_ASSET(m.version)+p.name+')　'+fmt(p.size)+' 字节，SHA-256 为 `'+p.sha256+'`'),
+    '',
+    '在该文件夹打开 Windows **命令提示符**（cmd.exe）执行以下命令。第一行只合并文件，第二行计算校验值。',
+    '',
+    '```bat',
+    'copy /b '+parts.map(p=>p.name).join('+')+' '+setup,
+    'certutil -hashfile '+setup+' SHA256',
+    '```',
+    '',
+    '核对结果与 `'+m.assets.installer.sha256+'` 一致后再运行合并出的安装程序。分卷不能单独运行。'
+  ].join('\n');
+}
+
 
 const [cmd, manifestPath, pubPath] = process.argv.slice(2);
 if (!cmd || !manifestPath) {
@@ -318,31 +360,35 @@ if (cmd === 'readme') {
       throw Error('站点与待发文件不符 '+a.fileName);
   }
   // 1) 发布说明 §6
-  let doc = readText(docRel(m));
-  const lines = publishRecordLines(m, pub);
-  if (/## 6\. 发布记录\n[\s\S]*$/.test(doc)) {
-    doc = doc.replace(/## 6\. 发布记录\n[\s\S]*$/, '## 6. 发布记录\n\n' + lines.join('\n') + '\n');
-  } else {
-    doc += '\n## 6. 发布记录\n\n' + lines.join('\n') + '\n';
-  }
+  let doc = releaseDocText(m,rel.knownIssues,pub);
+  if(pub.gitee.installerParts)doc=doc.replace('## 1. 本版主题',()=>volumeNote(m,pub.gitee.installerParts)+'\n\n## 1. 本版主题');
   writeText(docRel(m), doc);
   writeText(`dist/RELEASE_NOTES_v${m.version}.md`, doc);
   // 2) site 数据回填 gitee 信息
   rel.statusLabel='已发布';
+  if (m.verification?.length)rel.verification=m.verification;
   rel.published={github:GH_TAG(m.version),githubAssets:GH_ASSET(m.version),
     gitee:GITEE_TAG(m.version),giteeAssets:GITEE_ASSET(m.version),
     verifyMethod:'GitHub 核对名称、字节数和 SHA-256。Gitee 核对名称、字节数和附件编号。'};
-  rel.assetNote='安装版、便携包和校验清单可从 GitHub 或 Gitee 获取。主程序包含在便携包中。两端三个附件的大小已与本地文件逐项核对。';
+  rel.assetNote=pub.gitee.installerParts ? 'GitHub 提供完整安装程序。Gitee 提供安装分卷，下载全部分卷后在本页合并。便携包和校验清单可从任一平台直接下载。' : '安装版、便携包和校验清单可从 GitHub 或 Gitee 获取。主程序包含在便携包中。两端三个附件的大小已与本地文件逐项核对。';
   const ge = pub.gitee || {};
   const gh = pub.github || {};
   const atts = Array.isArray(ge.attachments) ? ge.attachments : [];
   rel.published.publishedAt = gh.publishedAt || m.date;
   rel.published.verifiedAt = m.date;
   if (ge.id) {
-    rel.published.giteeNote = `Gitee Release id ${ge.id}（${ge.createdAt || m.date} 创建${ge.url ? '，' + ge.url : ''}）；附件 id：${atts.map((x) => `${x.name} ${x.id}`).join(' / ')}；attach_files 回读体积与本地实测一致。`;
+    rel.published.giteeNote = `Gitee 发行版 ${ge.id} 已核对 ${atts.length} 个附件的体积。附件编号为 ${atts.map((x) => `${x.name} ${x.id}`).join(' / ')}。`;
+    if(ge.verified)rel.published.verifyMethod='GitHub 核对上传状态及 SHA-256。Gitee 回读各附件，校验分卷和合并后的安装程序、便携包及清单的 SHA-256。';
   }
   for (const asset of rel.assets || []) {
     asset.url=GH_ASSET(m.version)+asset.fileName;
+    if(ge.installerParts && asset.kind==='installer'){
+      asset.giteeUrl=null;
+      asset.giteeParts=ge.installerParts.map(p=>({...p,id:atts.find(a=>a.name===p.name).id,url:GITEE_ASSET(m.version)+p.name}));
+      asset.giteeNote='安装程序分卷已按文件名顺序合并并核对 SHA-256。';
+      continue;
+    }
+    delete asset.giteeParts;
     asset.giteeUrl=GITEE_ASSET(m.version)+asset.fileName;
     const att = atts.find((x) => x.name === asset.fileName);
     if (att) {

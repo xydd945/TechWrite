@@ -131,6 +131,90 @@
     return parts.join(' · ');
   }
 
+  function downloadLink(url,text) {
+    const a=el('a','asset-link',text);
+    a.href=url;
+    a.target='_blank';
+    a.rel='noreferrer noopener';
+    return a;
+  }
+
+  async function fileHash(file) {
+    const bytes=await file.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+
+  function volumeControls(asset) {
+    const volumes=asset.giteeParts;
+    const panel=el('section','volume-controls');
+    const group=el('div','volume-links');
+    append(panel,el('h4',null,'从 Gitee 获取完整安装版'),
+      el('p',null,'下载所有分卷，一次选中这些文件。浏览器在本机按顺序合并，校验一致后即可保存安装包。文件不会上传。'));
+    for (const p of volumes) {
+      const code=p.name.slice(-3);
+      const link=downloadLink(p.url,'分卷 '+code+' · '+(p.size/1048576).toFixed(2).replace(/\.00$/,'')+' MiB');
+      link.title=p.name;
+      group.appendChild(link);
+    }
+    const open=el('button','volume-pick','选择分卷并校验');
+    open.type='button';
+    const input=el('input','volume-input');
+    input.type='file';
+    input.multiple=true;
+    input.hidden=true;
+    input.accept=volumes.map(p=>'.'+p.name.slice(-3)).join(',');
+    const status=el('p','volume-status');
+    status.setAttribute('role','status');
+    const save=el('a','volume-save','保存完整安装版');
+    save.hidden=true;
+    save.download=asset.fileName;
+    function release() {
+      if(save.hasAttribute('href'))URL.revokeObjectURL(save.href);
+      save.removeAttribute('href');
+      save.hidden=true;
+    }
+    window.addEventListener('pagehide',release);
+    open.onclick=()=>input.click();
+    input.addEventListener('change',async()=>{
+      if(open.disabled)return;
+      const files=Array.from(input.files);
+      input.value='';
+      if(!files.length)return;
+      release();
+      if(files.length!==volumes.length || files.reduce((n,f)=>n+f.size,0)!==asset.sizeBytes) {
+        status.textContent='需要本版本全部 '+volumes.length+' 个分卷，请核对文件数量和大小。';
+        return;
+      }
+      open.disabled=true;
+      status.textContent='正在核对各分卷的 SHA-256…';
+      try {
+        const ordered=[];
+        for(const file of files){
+          const hash=await fileHash(file);
+          const index=volumes.findIndex((p,i)=>!ordered[i] && p.size===file.size && p.sha256===hash);
+          if(index===-1) throw Error('volume');
+          ordered[index]=file;
+        }
+        const blob=new Blob(ordered,{type:'application/octet-stream'});
+        if(blob.size!==asset.sizeBytes || await fileHash(blob)!==asset.sha256)throw Error('merged');
+        save.href=URL.createObjectURL(blob);
+        save.hidden=false;
+        status.textContent='校验通过，合并后的 SHA-256 与完整安装包一致。';
+      } catch {
+        release();
+        status.textContent='校验失败。请确认文件属于同一版本且下载完整，再重新选择。';
+      } finally {open.disabled=false;}
+    });
+    append(group,open,input,save);
+    append(panel,group,status);
+    if(!window.crypto?.subtle){
+      open.disabled=true;
+      status.textContent='此浏览器不支持本地摘要校验。请按发布说明中的命令合并并核对。';
+    }
+    return panel;
+  }
+
   function assetTable(release) {
     var table = el('table', 'assets');
     var caption = el('caption', 'sr-only', 'v' + release.version + ' 产物清单');
@@ -161,7 +245,7 @@
          避免页面给出不存在的直链。 */
       var linkCell = el('td', 'cell-download');
       if (asset.url) {
-        var link = el('a', 'asset-link', '下载');
+        var link = el('a','asset-link','GitHub');
         link.setAttribute('href', asset.url);
         link.setAttribute('target', '_blank');
         link.setAttribute('rel', 'noreferrer noopener');
@@ -175,6 +259,7 @@
         linkCell.appendChild(document.createTextNode(' '));
         linkCell.appendChild(gitee);
       }
+      if(asset.giteeParts)linkCell.appendChild(el('span','cell-note','Gitee 分卷见上方'));
       if (!asset.url && !asset.giteeUrl) {
         linkCell.appendChild(el('span', 'muted', asset.status === 'pending-build' ? '待构建' : '未上传'));
       }
@@ -240,6 +325,14 @@
 
     append(card, el('p', 'summary', release.summary));
 
+    const downloads=el('div','download-bar');
+    for(const asset of release.assets || []) {
+      if(asset.url)downloads.appendChild(downloadLink(asset.url,asset.kind==='installer'?'下载安装版 · Windows x64':KIND_LABEL[asset.kind]));
+    }
+    if(downloads.children.length)append(card,downloads);
+    const split=(release.assets||[]).find(a=>a.kind==='installer' && a.giteeParts);
+    if(split)append(card,volumeControls(split));
+
     if (release.highlights && release.highlights.length) {
       append(card, el('h4', null, '变更摘要'));
       var ul = el('ul', 'highlights');
@@ -267,10 +360,15 @@
     }
 
     if (release.knownIssues && release.knownIssues.length) {
-      append(card, el('h4', null, '已知问题'));
+      append(card,el('h4',null,'兼容性与已知限制'));
       var issueList = el('ul', 'issues');
       release.knownIssues.forEach(function (issue) {
         var li = el('li');
+        if(typeof issue==='string'){
+          append(li,el('p','issue-text',issue));
+          issueList.appendChild(li);
+          return;
+        }
         append(li,
           el('span', 'issue-id', issue.id),
           el('span', 'issue-sev', '严重度：' + issue.severity),
@@ -330,7 +428,7 @@
 
       /* 已发布的历史版本：把核验过的 Release 直链继续暴露出来，避免旧版本随「最新版本」换代而失去入口。 */
       var downloadLinks = (release.assets || []).filter(function (asset) {
-        return asset.url || asset.giteeUrl;
+        return asset.url || asset.giteeUrl || asset.giteeParts;
       });
       if (downloadLinks.length) {
         var linksLine = el('p', 'rel-links');
@@ -343,6 +441,10 @@
             ghLink.setAttribute('target', '_blank');
             ghLink.setAttribute('rel', 'noreferrer noopener');
             linksLine.appendChild(ghLink);
+          }
+          if(asset.giteeParts){
+            for(const p of asset.giteeParts)
+              linksLine.appendChild(downloadLink(p.url,shortLabel+' · Gitee '+p.name.slice(-3)));
           }
           if (asset.giteeUrl) {
             var giteeLink = el('a', 'asset-link', shortLabel + ' · Gitee');

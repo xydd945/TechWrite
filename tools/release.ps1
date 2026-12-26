@@ -316,12 +316,30 @@ try {
   $geId = [string]$geCreate.id
   if (-not $geId) { throw "Gitee release 创建返回异常: $createRaw" }
   Write-Host "  gitee release id=$geId"
-  $uploadRaw = (& node tools\gitee-release.mjs upload $RepoGitee $geId $setupPath $zipPath $sumsPath @tokArg | Select-Object -Last 1 | Out-String).Trim()
+  $mirrorFiles = @($setupPath,$zipPath,$sumsPath)
+  $parts = $null
+  if ($setupSize -gt 100MB) {
+    # Keep the original desktop installer and published checksums immutable.
+    $volumeDir = Join-Path $Root "dist\gitee-v$Version"
+    $partInfo = (& node tools\split-installer.cjs $setupPath $volumeDir | Out-String).Trim()
+    Check-Last 'split installer for mirror'
+    $parts = $partInfo | ConvertFrom-Json
+    if ($parts.sha256 -ne $setupHash -or $parts.size -ne $setupSize) {throw 'Unexpected split input'}
+    $volumeReceipt = Join-Path $TmpDir 'volumes.json'
+    Write-Utf8 $volumeReceipt $partInfo
+    $localSizes.Remove((Split-Path $setupPath -Leaf))
+    $mirrorFiles = @($zipPath,$sumsPath)
+    foreach ($part in $parts.parts) {
+      $localSizes[$part.name]=[long]$part.size
+      $mirrorFiles += Join-Path $volumeDir $part.name
+    }
+  }
+  $uploadRaw = (& node tools\gitee-release.mjs upload $RepoGitee $geId @mirrorFiles @tokArg | Select-Object -Last 1 | Out-String).Trim()
   Check-Last 'gitee upload'
   $listRaw = (& node tools\gitee-release.mjs list $RepoGitee $geId @tokArg | Select-Object -Last 1 | Out-String).Trim()
   Check-Last 'gitee list'
   $ge = $listRaw | ConvertFrom-Json
-  if (@($ge.assets).Count -ne 3) { throw "Gitee 附件数量异常: $(@($ge.assets).Count)" }
+  if (@($ge.assets).Count -ne $mirrorFiles.Count) { throw "Gitee 附件数量异常: $(@($ge.assets).Count)" }
   foreach ($a in $ge.assets) {
     if (-not $localSizes.ContainsKey($a.name)) { throw "Gitee 出现未知附件: $($a.name)" }
     if ([long]$a.size -ne $localSizes[$a.name]) { throw "Gitee 附件体积不符: $($a.name) size=$($a.size) local=$($localSizes[$a.name])" }
@@ -330,6 +348,12 @@ try {
   $pub = [ordered]@{
     github = [ordered]@{ url = [string]$ghView.url; publishedAt = [string]$ghView.publishedAt; assets = @($ghAssets) };
     gitee = [ordered]@{ id = [long]$ge.id; createdAt = [string]$ge.created_at; url = [string]$ge.html_url; attachments = @($ge.assets | ForEach-Object { [ordered]@{ id = [long]$_.id; name = [string]$_.name; size = [long]$_.size } }) }
+  }
+  if ($parts) {
+    $actual = (& node tools\verify-gitee-downloads.cjs $manifestPath $volumeReceipt | Out-String).Trim()
+    Check-Last 'Gitee public download verification'
+    $pub.gitee['installerParts'] = @($parts.parts)
+    $pub.gitee['verified'] = $actual | ConvertFrom-Json
   }
   Write-Utf8 (Join-Path $TmpDir 'release-pub.json') ($pub | ConvertTo-Json -Depth 8)
 
@@ -403,7 +427,7 @@ finally {
   if ((Test-Path -LiteralPath $TmpDir -PathType Container) -and
       !(Get-Item -LiteralPath $TmpDir -Force).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -and
       !(Get-Item -LiteralPath $releaseWork -Force).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
-    foreach ($name in 'gh-view.json','release-manifest.json','release-pub.json') {
+    foreach ($name in 'gh-view.json','release-manifest.json','release-pub.json','volumes.json') {
       $path = Join-Path $TmpDir $name
       if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Continue }
     }

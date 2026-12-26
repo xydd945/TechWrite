@@ -155,7 +155,18 @@ if (data) {
               fail(id + ' 下载直链不是该 tag 下的正式资产地址', asset.kind + ' → ' + asset.url);
             }
           }
-          if (asset.giteeUrl !== null && asset.giteeUrl !== undefined) {
+          if (asset.giteeParts !== undefined) {
+          const parts=asset.giteeParts;
+          if (asset.kind!=='installer' || asset.giteeUrl!=null || !Array.isArray(parts) ||
+              parts.length<2 || parts.length>999 || parts.some((p,i)=>
+                p.name!==asset.fileName+'.'+String(i+1).padStart(3,'0') ||
+                p.url!=='https://gitee.com/wymvelyaten/tech-writer/releases/download/v'+release.version+'/'+p.name ||
+                !Number.isSafeInteger(p.size) || p.size<1 || !p.id || !SHA256.test(p.sha256)) ||
+              parts.reduce((sum,p)=>sum+p.size,0)!==asset.sizeBytes) {
+            fail(id+' Gitee 安装分卷清单错误',asset.fileName);
+          }
+        }
+        if (asset.giteeUrl !== null && asset.giteeUrl !== undefined) {
             const expectedGitee =
               'https://gitee.com/wymvelyaten/tech-writer/releases/download/v' + release.version + '/' + asset.fileName;
             if (String(asset.giteeUrl) !== expectedGitee) {
@@ -197,7 +208,7 @@ if (data) {
 
     /* The tag records measured build outputs. Only enable public links
        after the publication step validates both sets of remote assets. */
-    const HOSTED = false;
+    const HOSTED = true;
     const CURRENT = '3.0.0';
     const CURRENT_TAG = 'v' + CURRENT;
     const GH_ASSET = 'https://github.com/xydd945/TechWrite/releases/download/' + CURRENT_TAG + '/';
@@ -250,10 +261,10 @@ if (data) {
           if (String(asset.url) !== GH_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' GitHub 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.url));
           }
-          if (String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
+          if (!asset.giteeParts && String(asset.giteeUrl) !== GITEE_ASSET + expected.fileName) {
             fail('v' + CURRENT + ' Gitee 直链不是该 tag 下的正式资产地址', expected.fileName + ' → ' + String(asset.giteeUrl));
           }
-          } else if (asset.url != null || asset.giteeUrl != null) {
+          } else if (asset.url != null || asset.giteeUrl != null || asset.giteeParts) {
           fail('v' + CURRENT + ' 未上传的产物不应有下载直链', expected.fileName + ' → ' + String(asset.url));
         }
       });
@@ -369,7 +380,7 @@ files.forEach((name) => {
   const text = linkFreeText(name, readSite(name));
   const lower = text.toLowerCase();
   if (lower.indexOf(NEEDLE) !== -1) external.push(name + ' 含网络地址片段');
-  const urlRef = /url\s*\(\s*['"]?(?!data:)[^)]*\)/gi;
+  const urlRef = /\burl\s*\(\s*['"]?(?!data:)[^)]*\)/gi;
   const found = text.match(urlRef) || [];
   found.forEach((hit) => {
     if (hit.indexOf('data:') === -1 && hit.indexOf('#') === -1) external.push(name + ' 含 url() 资源：' + hit);

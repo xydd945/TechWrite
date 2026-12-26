@@ -62,7 +62,36 @@ try{
   assert.ok(listing()[0].assets.every(a=>a.url&&a.giteeUrl));
   assert.ok(read(doc).includes('保留之前的发行版'));
   assert.equal(read(doc),read('dist/RELEASE_NOTES_v'+version+'.md'));
-  console.log('Release metadata verified for local build, rejected responses, publication and retained downloads.');
+  const {split}=require('./split-installer.cjs');
+  const dir=path.join(work,'parts');
+  const installer=path.join(work,assets.installer.fileName);
+  fs.writeFileSync(installer,'test fixture installer');
+  const splitFile=split(installer,dir,12);
+  assert.equal(splitFile.sha256,assets.installer.sha256);
+  assert.equal(splitFile.parts.length,2);
+  const mirror=structuredClone(data);
+  mirror.gitee.installerParts=splitFile.parts;
+  mirror.gitee.attachments=mirror.gitee.attachments.slice(1).concat(
+    splitFile.parts.map((p,index)=>({name:p.name,size:p.size,id:index+10})));
+  assert.throws(()=>publish(mirror));
+  mirror.gitee.verified={records:{},merged:splitFile.sha256};
+  for(const part of splitFile.parts)mirror.gitee.verified.records[part.name]=part.sha256;
+  for(const item of files.slice(1))mirror.gitee.verified.records[item.fileName]=item.sha256;
+  const reordered=structuredClone(mirror);
+  reordered.gitee.installerParts.reverse();
+  assert.throws(()=>publish(reordered));
+  const corrupt=structuredClone(mirror);
+  corrupt.gitee.verified.records[splitFile.parts[1].name]='0'.repeat(64);
+  assert.throws(()=>publish(corrupt));
+  publish(mirror);check();
+  const setup=listing()[0].assets.find(a=>a.kind==='installer');
+  assert.equal(setup.giteeUrl,null);
+  assert.equal(setup.giteeParts.length,2);
+  assert.ok(read(doc).includes('copy /b '));
+  fs.writeFileSync(path.join(dir,splitFile.parts[0].name),'wrong file');
+  assert.throws(()=>split(installer,dir,12));
+  assert.equal(fs.readFileSync(path.join(dir,splitFile.parts[0].name),'utf8'),'wrong file');
+  console.log('Release metadata verified for drafts, rejected responses, full and split publications and retained downloads.');
 } finally {
   if(fs.realpathSync(path.dirname(work))===fs.realpathSync(qa) && path.basename(work).startsWith('release-meta-'))
     fs.rmSync(work,{recursive:true,force:true});

@@ -718,3 +718,43 @@ table.assets tbody tr:last-child td {
     display: none;
   }
 }
+
+/* The full installer and local volume picker are usable without network
+   resources. Public links are opened only by a user click. */
+.download-bar,.volume-links{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.download-bar{margin:20px 0}
+.download-bar .asset-link,.volume-links .asset-link,.volume-pick,.volume-save{
+  display:inline-flex;min-height:38px;align-items:center;justify-content:center;
+  padding:7px 14px;border:1px solid var(--line-2);border-radius:7px;
+  background:var(--paper);color:var(--ink);font:600 14px/1.4 var(--sans);
+  cursor:pointer;text-decoration:none
+}
+.download-bar .asset-link:first-child,.volume-save{
+  background:var(--accent-ink);border-color:var(--accent-ink);color:var(--paper)
+}
+.volume-save[hidden]{display:none}
+.volume-controls{
+  background:var(--paper-2);border:1px solid var(--line);
+  border-radius:10px;padding:17px 19px;margin:12px 0 22px
+}
+.card .volume-controls h4{margin:0 0 4px;font-size:16px}
+.volume-controls p{font-size:14px;color:var(--ink-2);line-height:1.6;margin:4px 0 12px}
+.volume-controls p.volume-status{margin:10px 0 0;font-size:13px;color:var(--ink)}
+.volume-controls p.volume-status:empty{display:none}
+.volume-links .asset-link,.volume-pick{font-size:13px;min-height:34px;padding:6px 11px}
+.volume-pick{color:var(--accent-ink);background:var(--accent-soft);border-color:var(--accent)}
+.volume-pick:disabled{opacity:.6;cursor:wait}
+.download-bar .asset-link:hover,.volume-links .asset-link:hover,
+.volume-pick:not(:disabled):hover,.volume-save:hover{border-color:var(--accent);background:var(--accent);color:var(--paper)}
+.cell-download .asset-link:hover,.cell-download .asset-link:focus-visible {color:var(--paper)}
+@media print{.volume-controls,.download-bar{display:none}}
+
+.card :is(.hint,.issue-text,.summary,.source-use,.ref-label,code){overflow-wrap:anywhere}
+.card .volume-controls h4{letter-spacing:0;text-transform:none;color:var(--ink)}
+@media (max-width:520px) {
+  .wrap{padding-inline:14px}
+  .volume-controls{padding:14px}
+  .volume-links,.download-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .volume-pick,.volume-save,.download-bar .asset-link:first-child{grid-column:1/-1}
+  .volume-links .asset-link{font-size:12px;padding-inline:5px}
+}

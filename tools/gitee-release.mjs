@@ -15,6 +15,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import {createHash} from 'node:crypto';
 
 const API = 'https://gitee.com/api/v5/repos';
 
@@ -126,7 +127,8 @@ async function list(repo, releaseId, token) {
   const j = parseJson(text, 'list');
   const att = await api('GET', `${API}/${repo}/releases/${releaseId}/attach_files?per_page=100`, token);
   const assets = parseJson(att.text, 'list-attach').map((a) => ({ id: a.id, name: a.name, size: a.size, browser_download_url: a.browser_download_url }));
-  console.log(JSON.stringify({ op: 'list', http: status, id: j.id, tag_name: j.tag_name, name: j.name, created_at: j.created_at, target_commitish: j.target_commitish, html_url: j.html_url, assets }));
+  const bodySha256 = createHash('sha256').update(String(j.body||'').replaceAll('\r\n','\n').trim()).digest('hex');
+  console.log(JSON.stringify({ op: 'list', bodySha256, http: status, id: j.id, tag_name: j.tag_name, name: j.name, created_at: j.created_at, target_commitish: j.target_commitish, html_url: j.html_url, assets }));
 }
 
 async function body(repo, releaseId, notes, name, tag, token) {

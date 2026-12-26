@@ -50,10 +50,10 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1
 - **2 回归**　执行核心 JS 语法检查、`tools/test-*.js` 和安装向导的 `cargo test --release --locked`。
 - **3 构建**　`npx --yes @tauri-apps/cli@2 build` 生成 `src-tauri/target/release/dig-writer.exe`，`tools/build-inno.ps1` 生成离线手册、随包许可并将引擎嵌入向导。先通过 `npm.cmd ci --prefix tools --ignore-scripts` 安装锁定依赖。`dist/DigWriter_<ver>_x64-setup.exe` 是唯一安装版附件。`tools/check-installer.ps1` 检查内部名称 `DigWriter.CardSetup` 和版本，避免误发单独的引擎、预览程序或旧包。
 - **4 便携包**　`node tools/handbook/portable.cjs` 生成 `dist/DigWriter_<ver>_x64-portable.zip`。收录主程序、图标、手册、示例、许可和 `billion-context`、`ai-tools`、`digwriter-server` 三个运行资源目录。按 Git 索引选取文件，使用当前工作树内容。解压核对每项哈希，再生成 UTF-8 BOM、CRLF 格式的三行 SHA-256 清单。每行依次为大写摘要、文件名和字节数，字段间使用两个空格。
-- **5 文档/站点**：生成 `manifest.json` → `release-docs.mjs apply` 写 `docs/reports/<日期>-<ver>-发布说明.md`（§1 主题、§2 交付内容、§3 验证记录、§4 兼容与限制、§5 产物实测、§6 待回填发布记录）、prepend CHANGELOG、只更新 README 的 `digwriter-version` 区域、更新 `site/releases.json`、`site/index.html` 内嵌 `releases-inline`、`site/check-data.js`（CURRENT / EXPECTED_ASSETS / 日期）；`dist/RELEASE_NOTES_v<ver>.md` 副本；`node site/check-data.js` 17 项必须全过。
-- **6 首次提交**：显式 `git add`（代码+测试+配置+文档+站点+工具，不含 `dist`）→ `git commit feat(release): DigWriter <ver> 版本发布(<Title>)` → 轻量 tag `v<ver>`（`-SkipPublish` 到此为止）。
-- **7 双平台发布**：push `origin` 与 `gitee` 的 `main` 和 tag；`gh release create v<ver> <setup> <portable> <sums> --repo xydd945/TechWrite --title "DigWriter v<ver>" --notes-file <发布说明>` 并用 `gh release view` 校验 size/digest；Gitee：`gitee-release.mjs create` → `upload` 3 附件（multipart `access_token` + `file`）→ `list` 拿附件 id/size 与本地比对。
-- **8 回填**：`release-docs.mjs publish` 填发布说明 §6（GitHub URL/时间、Gitee release id/附件 id/大小、发行版收敛、下载页数据）、更新 site 的 `giteeNote` 及内嵌快照 → `node site/check-data.js` → 第二次提交 `docs(release): <ver> 发布记录与 Gitee 附件回填` → push 两远端 main → `gh release edit` 用回填后的发布说明更新正文 → `gitee-release.mjs body` 更新 Gitee 正文。
+- **5 文档和站点**　`release-docs.mjs apply` 生成待发布记录、CHANGELOG、README 的版本段落和站点快照。显示已构建状态，待核验前不提供新版本直链。使用 `-NoPruneOld` 保留已核验的历史入口。运行 `node site/check-data.js` 完成 18 项静态检查。`-SkipPublish` 在此返回。
+- **6 首次提交**　在 main 分支显式暂存代码、测试、配置、文档和站点。提交版本发布记录并建立对应的轻量标签，跳过 `dist/`。
+- **7 双平台发布**　推送两端 main 与标签。GitHub 保持完整安装版、便携包、校验清单三项。安装程序超过 100 MiB 时，Gitee 镜像改用 `tools/split-installer.cjs` 生成的有序分卷。便携包和原始校验清单保持不变。用 `tools/verify-gitee-downloads.cjs` 流式核验每个公开下载和完整安装程序，发布说明列出合并步骤与各卷摘要。分卷场景的本地输入位于 `dist/gitee-v<版本>/`。
+- **8 回填**　`release-docs.mjs publish` 核对附件清单及摘要，填写发布记录，开启下载页直链。分卷下载支持在本地浏览器校验并合并。运行站点检查，二次提交发布说明和站点，再同步两端说明正文。
 - **9 收敛旧版**：删除两平台旧 Release 与旧 tag（GitHub `gh release delete <tag> --yes --cleanup-tag`；本地 tag `git tag -d`；远端 tag `git push <remote> :refs/tags/<tag>`；Gitee `gitee-release.mjs prune <owner/repo> <keepTag>`），只保留当前版本；最后清理本轮专属的 `.tmp-build/release-<随机编号>/` 中的临时元数据，保留其他回归记录和已有文件。
 - **兜底**：任一步失败即停止并打印 `[FAIL]/[ERROR]`；`finally` 清理临时目录。修完问题后用 `-Resume` 续跑（版本保持当前 Cargo.toml 版本）；如失败发生在 tag 已推之后，确认远端状态后再决定是否手工 `prune`。
 
@@ -91,8 +91,8 @@ node tools\gitee-release.mjs list wymvelyaten/tech-writer <giteeReleaseId> --tok
 node site/check-data.js
 ```
 
-- GitHub release 资产 3 个 `state=uploaded`，`size` 与 `digest` 与本地实测一致；Gitee 附件 3 个 id/大小一致。
-- 两平台只保留当前 Release 与 tag（`git ls-remote --tags origin/gitee refs/tags/v*` 均只剩当前版本）。
+- GitHub 三个附件的上传状态、字节数和摘要应与实测值一致。Gitee 为三个完整附件，或便携包、清单和安装分卷。分卷总字节数及拼接后摘要应与安装包完全一致。
+- 确认两端 main 一致、版本标签仍指向首次发布提交。保留历史版本时一并核对旧标签与下载页入口。
 - 版本点：`Cargo.toml`、`tauri.conf.json`、`appVersionLabel`、`ui/index.html`、`MyAppVersion`、安装包文件版本、README/CHANGELOG/发布说明、`site/*` 与 `check-data.js` 一致。
 - 工作区干净（`git status --short` 为空或只剩他人明确未提交改动）；无 `.tmp-release-run.log`、`.tmp-build` 等残留。
 

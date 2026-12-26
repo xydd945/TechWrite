@@ -86,7 +86,7 @@
       "date": "2026-12-27",
       "channel": "stable",
       "status": "available",
-      "statusLabel": "已构建",
+      "statusLabel": "已发布",
       "gitTag": "v3.0.0",
       "summary": "17 个面板可单独调整外观和常用操作。图谱首开不再被文献扫描阻塞，PDF 高亮按器件位号和信号文字定位。",
       "highlights": [
@@ -108,11 +108,27 @@
           "statusLabel": "已构建",
           "sha256": "d97dc5e5abd68af5cdf2c451155f36da214fbc63e34aa7853576a4b14d54273d",
           "sizeBytes": 112373248,
-          "url": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.0.0/DigWriter_3.0.0_x64-setup.exe",
           "giteeUrl": null,
           "localPath": "dist/DigWriter_3.0.0_x64-setup.exe",
           "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.0.0。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "安装程序分卷已按文件名顺序合并并核对 SHA-256。",
+          "giteeParts": [
+            {
+              "name": "DigWriter_3.0.0_x64-setup.exe.001",
+              "size": 67108864,
+              "sha256": "e8bbd3148fd28aaa7b45f675d6974ce88833bb8ac98cb1b149570f9230ebbec3",
+              "id": 4380300,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.0.0/DigWriter_3.0.0_x64-setup.exe.001"
+            },
+            {
+              "name": "DigWriter_3.0.0_x64-setup.exe.002",
+              "size": 45264384,
+              "sha256": "041cf107067520d99ed99175fe9a67820ac7d0f5258e8518716c445abff6d366",
+              "id": 4380304,
+              "url": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.0.0/DigWriter_3.0.0_x64-setup.exe.002"
+            }
+          ]
         },
         {
           "kind": "portable",
@@ -123,11 +139,11 @@
           "statusLabel": "已构建",
           "sha256": "079e10f681ada5f21636b60f7ca7cda455839101baf3824590ca03d43b11584d",
           "sizeBytes": 100325517,
-          "url": null,
-          "giteeUrl": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.0.0/DigWriter_3.0.0_x64-portable.zip",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.0.0/DigWriter_3.0.0_x64-portable.zip",
           "localPath": "dist/DigWriter_3.0.0_x64-portable.zip",
           "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee Release 1521647 附件 id 4380280（2026-12-27 上传，体积与本地实测一致）。"
         },
         {
           "kind": "checksums",
@@ -138,15 +154,24 @@
           "statusLabel": "已生成",
           "sha256": "e204d54f1262ccaf79a6818374228431c76f3ebae926a9799f0294d5473d155a",
           "sizeBytes": 315,
-          "url": null,
-          "giteeUrl": null,
+          "url": "https://github.com/xydd945/TechWrite/releases/download/v3.0.0/SHA256SUMS-v3.0.0.txt",
+          "giteeUrl": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.0.0/SHA256SUMS-v3.0.0.txt",
           "localPath": "dist/SHA256SUMS-v3.0.0.txt",
           "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
-          "giteeNote": "待发布回填"
+          "giteeNote": "Gitee Release 1521647 附件 id 4380281（2026-12-27 上传，体积与本地实测一致）。"
         }
       ],
-      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
-      "published": null,
+      "assetNote": "GitHub 提供完整安装程序。Gitee 提供安装分卷，下载全部分卷后在本页合并。便携包和校验清单可从任一平台直接下载。",
+      "published": {
+        "github": "https://github.com/xydd945/TechWrite/releases/tag/v3.0.0",
+        "githubAssets": "https://github.com/xydd945/TechWrite/releases/download/v3.0.0/",
+        "gitee": "https://gitee.com/wymvelyaten/tech-writer/releases/tag/v3.0.0",
+        "giteeAssets": "https://gitee.com/wymvelyaten/tech-writer/releases/download/v3.0.0/",
+        "verifyMethod": "GitHub 核对上传状态及 SHA-256。Gitee 回读各附件，校验分卷和合并后的安装程序、便携包及清单的 SHA-256。",
+        "publishedAt": "2026-12-26T18:42:36Z",
+        "verifiedAt": "2026-12-27",
+        "giteeNote": "Gitee 发行版 1521647 已核对 4 个附件的体积。附件编号为 DigWriter_3.0.0_x64-portable.zip 4380280 / SHA256SUMS-v3.0.0.txt 4380281 / DigWriter_3.0.0_x64-setup.exe.001 4380300 / DigWriter_3.0.0_x64-setup.exe.002 4380304。"
+      },
       "verification": [
         {
           "label": "桌面应用",
@@ -162,7 +187,7 @@
         },
         {
           "label": "构建与安装向导",
-          "value": "使用锁定依赖构建 Tauri 桌面程序与 Rust/WebView2 卡片向导，内嵌 Inno Setup 7 安装引擎。4 项向导测试、三个步骤及两次切换的预览、程序标识和图标检查通过。未在现有安装上执行覆盖升级或卸载。"
+          "value": "使用锁定依赖构建 Tauri 桌面程序与 Rust/WebView2 卡片向导，内嵌 Inno Setup 7 安装引擎。4 项向导测试、三个步骤及两次切换的预览、程序标识和图标检查通过。未在现有安装上执行覆盖升级或卸载。 另一次隔离静默安装在 Windows 等待未签名测试包的启动确认时取消，未计为通过。"
         },
         {
           "label": "便携包和手册",
