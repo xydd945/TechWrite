@@ -11,6 +11,9 @@ for name in digwriter-server ai-tools billion-context; do
   cp -R "src-tauri/resources/$name" "$pkg/usr/lib/dig-writer/"
 done
 cp -R licenses LICENSE THIRD_PARTY_NOTICES.md "$pkg/usr/lib/dig-writer/"
+ln -s dig-writer "$pkg/usr/lib/DigWriter"
+fc-match -f '%{family}\n' 'sans-serif:lang=zh-cn' | tee "$out/font.txt"
+test -n "$(fc-list :lang=zh-cn family)"
 cat > "$pkg/usr/share/applications/dig-writer.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -28,7 +31,7 @@ Priority: optional
 Section: devel
 Architecture: amd64
 Maintainer: DigWriter
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libssl3, libayatana-appindicator3-1, libxdo3, librsvg2-2, libglib2.0-0, libdbus-1-3, libgcc-s1, libc6
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libssl3, libayatana-appindicator3-1, libxdo3, librsvg2-2, libglib2.0-0, libdbus-1-3, libgcc-s1, libc6, fonts-noto-cjk | fonts-wqy-zenhei
 Description: DigWriter hardware development workbench (Linux preview)
 CONTROL
 ldd "$pkg/usr/bin/dig-writer" > "$out/runtime.txt"
@@ -53,5 +56,9 @@ xvfb-run -a -s "-screen 0 1440x940x24" dbus-run-session -- bash -euc '
   sleep 6
   import -window root "$DW_SCREEN"
   test "$(identify -format "%k" "$DW_SCREEN")" -gt 100
+  xdotool mousemove 318 20 click 1
+  sleep 1
+  import -window root "$(dirname "$DW_SCREEN")/menu.png"
+  xdotool key Escape
   kill -0 "$pid"
 '
