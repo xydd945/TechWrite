@@ -18,6 +18,7 @@ use tauri_plugin_dialog::DialogExt;
 mod agent;
 mod engine_assets;
 mod document_io;
+mod studio_tools;
 mod file_import;
 mod git;
 mod hdl_tasks;
@@ -337,6 +338,7 @@ fn set_workspace(
         .map_err(|_| "工作区状态不可用".to_string())?;
     if *guard != dir {
         app.state::<file_import::Imports>().reset();
+        app.state::<studio_tools::Services>().shutdown();
     }
     *guard = dir.clone();
     Ok(display_path(&dir))
@@ -2709,6 +2711,7 @@ fn main() {
             log_line("setup ok");
             Ok(())
         })
+        .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
         .manage(AppState {
@@ -2736,6 +2739,9 @@ fn main() {
             list_dir,
             read_doc,
             document_io::apply_code_edits,
+            studio_tools::studio_tool_open,
+            studio_tools::studio_tool_send,
+            studio_tools::studio_tool_close,
             write_doc,
             doc_signature,
             create_doc,
@@ -2858,6 +2864,9 @@ fn main() {
         .and_then(|app| {
             app.run(|app_handle, event| {
                 if let tauri::RunEvent::Exit = event {
+                    if let Some(tools) = app_handle.try_state::<studio_tools::Services>() {
+                        tools.shutdown();
+                    }
                     /* 应用退出：显式杀掉所有本地终端子进程（cmd.exe / powershell.exe）。
                        `impl Drop for LocalTerms` 只是兜底——reader 线程持有 AppHandle，
                        managed state 会延迟释放，只靠 Drop 可能来不及，导致子进程残留

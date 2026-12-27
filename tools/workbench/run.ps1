@@ -37,6 +37,7 @@ if (!(Test-Path "$seed\Atlas.md") -or !(Test-Path -LiteralPath $exe)) { throw 'P
 if (Test-Path -LiteralPath $dir) { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live','graph-pre6d5' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 $chatLab = $null
+$attachLab = $null
 $p = $null
 $previous = @{}
 foreach ($key in @(
@@ -66,6 +67,14 @@ if (!(Test-Path -LiteralPath $workspace)) {
 if ($gitTest) {
   node "$PSScriptRoot\git-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
+}
+if($Case -eq 'guidehwtools'){
+  $tools = Join-Path $work 'interop-venv\Scripts'
+  $spec = [ordered]@{ jedi=(Join-Path $tools 'jedi-language-server.exe'); debugpy=(Join-Path $tools 'debugpy-adapter.exe'); python=(Join-Path $tools 'python.exe') }
+  foreach ($program in $spec.Values) { if(!(Test-Path -LiteralPath $program -PathType Leaf)) {throw 'Missing private language tool environment'} }
+  [IO.File]::WriteAllText((Join-Path $workspace 'tools.json'), ($spec|ConvertTo-Json -Compress))
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'attach-test.py') -Destination (Join-Path $workspace 'attach-test.py')
+  $attachLab = Start-Process -FilePath $spec.python -ArgumentList '-I','-Xfrozen_modules=off','attach-test.py' -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\attach-errors.log" -RedirectStandardOutput "$dir\attach-output.log"
 }
 if($Case -eq 'guidehwsdk'){
   Copy-Item -LiteralPath (Join-Path $root 'sdk\atlas-monitor\atlas-monitor.dwpanel') -Destination (Join-Path $workspace 'atlas-monitor.dwpanel')
@@ -279,6 +288,7 @@ $elapsed=$clock.ElapsedMilliseconds
   }
   if ($p -and !$p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
   if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill(); $null = $chatLab.WaitForExit(5000) }
+  if ($attachLab -and !$attachLab.HasExited -and !$attachLab.WaitForExit(1500)) { $attachLab.Kill(); $null=$attachLab.WaitForExit(5000) }
   if ($discard) { Remove-WorkbenchProfile $root $Profile }
 }
 # Successful UI checks alone do not prove that the profile was released.

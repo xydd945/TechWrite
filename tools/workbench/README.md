@@ -629,3 +629,9 @@ node tools/test-hover-export.js
 - `hoverdetails` 使用测试文献和拆行寄存器。核对未渲染寄存器不会因预览而挂载到正文，以及工程相对链接在本地打开。
 - `hovergraph` 在 12,390 节点的样例中连续发送 120 个指针移动事件，检查未停留时详情读取次数为 0，再验证分组展开。这个计数不衡量整张图谱的绘制速度。
 - `hoverhdl` 检查 Ctrl 门控、固定和跳转定义。`hoverreader` 把导出件放在隔离的 iframe 中，验证无持久存储时的交互以及桌面固定内容不会进入导出文件。
+
+### 源码和工具验证
+
+- `guidehweditor` 在桌面编辑器操作 Makefile、EditorConfig、空白标记、按键输入、撤销、折叠、多光标和片段。
+- `guidehwrename` 在 Atlas 工作副本中按 F2，核对两份源码和四个位置，提交、反向定位、撤销和重新应用。可用 `-KeepProfile` 保留本次副本，在其 `AtlasProject/rtl` 运行 `verilator --lint-only --top-module atlas_top atlas_top.sv atlas_csr.sv capture_lane.sv`。核对后用 storage.ps1 中的 `Remove-WorkbenchProfile` 清理本次生成的配置。
+- `guidehwtools` 单独依赖 Python 3.12。先执行 `python -m venv .tmp-workbench/interop-venv` 和 `.tmp-workbench/interop-venv/Scripts/python.exe -m pip install --only-binary=:all: jedi-language-server==0.47.0 debugpy==1.8.23`。测试仅调试自己启动的临时目标。服务器使用标准输入输出，附加目标监听操作系统分配的 IPv4 回环端口。禁止把用例改为附加现有用户进程。

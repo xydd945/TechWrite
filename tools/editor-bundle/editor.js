@@ -5,7 +5,7 @@ import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth}
 import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
-import {hdl,codeExtensions,languageFor,setDiagnostics,policy,inputPolicy,insertSnippet,codeActions} from './code-view.js';
+import {hdl,codeExtensions,languageFor,setDiagnostics,policy,inputPolicy,insertSnippet,codeActions,setBreakpoints} from './code-view.js';
 import {mountPatch} from './patch-view.js';
 const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
@@ -158,6 +158,7 @@ function mount(parent, input, select, {code=false}={}) {
     snippet(text){if(code)insertSnippet(view,text);},
     get ranges(){return view.state.selection.ranges;},
     get tabSize(){return view.state.tabSize;},
+    breaks(lines,verified,paused){if(code)setBreakpoints(view,lines,verified,paused);},
     diagnostics(list){ if (code) setDiagnostics(view,list); },
     coordsAtPos:pos=>view.coordsAtPos(clamp(pos)),
     posAtCoords:(x,y)=>view.posAtCoords({x,y}),

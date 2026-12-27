@@ -138,3 +138,34 @@ vcs-sim:
 - **工具边界**　内置功能在本机处理工程。使用本机命令行工具时，它有当前用户的文件权限。Verilator 和 Icarus Verilog 的集成评估、许可与分发取舍见[工具链说明](../engineering/HDL工具链.md)，本版没有捆绑这两套程序。
 
 [时序文档](writing.md) · [寄存器](registers.md) · [测试结果与已知代价](../engineering/工作台升级.md#hdl-view)
+
+## 接入语言服务器和本地调试器
+
+在 **工程 → 语言与调试** 中连接可信工具。工具需要自行安装，工作台不会根据工程里的配置自动执行程序。启动程序具有当前账户的文件访问权限，请先核实可执行文件和参数。工具自行访问网络、加载插件或运行编译命令的权限应按工程要求在系统中约束。启动参数、调试配置和工具标准错误不写入工作台设置。
+
+### 语言服务
+
+1. 打开本地源码，选 **连接 LSP**，选择语言，填入服务器可执行文件的完整路径。参数使用 JSON 字符串数组。Jedi Language Server 的程序为 `jedi-language-server.exe`，参数为 `[]`。
+2. 在编辑器查找定义、引用或按 F2 预览重命名。可用能力由服务器返回。代码补全不自动执行外部命令，服务端申请直接改写文档的请求会被拒绝。
+3. 按语言分别连接，离开工作区时断开。支持 [LSP 的标准输入输出传输](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/)、UTF-16 位置、全文或增量同步、基础补全与诊断以及本地文件的文本编辑。资源重命名、创建、删除及跨工作区批量操作不在自动应用范围。
+
+### 在调试器中查看一个样本
+
+新建本地 `sample.py`，输入下列代码。在计算 `result` 的行上按 **F9**。也可以点行号区左侧的空白处切换断点。
+
+```python
+# 采样通道
+def capture(count):
+    lane_value = count + 1
+    result = lane_value * 3
+    return result
+
+print(capture(7))
+```
+
+1. 在 **启动或附加调试** 中选 **启动 Launch**，适配器 ID 填 `debugpy`，程序选 `debugpy-adapter.exe`。按 [debugpy 配置说明](https://github.com/microsoft/debugpy/wiki/Debug-configuration-settings) 将内部控制台、脚本和解释器配置在下方。这个例子可设 `stopOnEntry` 为 `false`、`redirectOutput` 为 `true`。
+2. 断点暂停后查看 `capture` 调用帧。局部变量 `lane_value` 应为 8，**单步跳过** 后 `result` 为 24。点 **继续** 后查看输出和退出状态。
+3. 目标已经开放本机 [DAP](https://microsoft.github.io/debug-adapter-protocol/overview) 接口时，选 **本机 DAP 端口 · Attach**，填写目标提供的环回端口。只连接已获授权的调试目标。需要由另一个进程提供适配器时可选 **适配器进程 · Attach**。两种模式的配置取决于调试工具，断开附加时客户端请求保留目标。
+4. 不同语言和适配器对断点、单步和变量的支持不同。当前示例验证了 Python。调试适配器的源码断点与 HDL 仿真时间控制属于各自的会话。
+
+![独立 Python 示例实际停在第 4 行，可在调试面板中查看参数和局部变量](../images/guide/python-debug.webp)

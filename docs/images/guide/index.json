@@ -306,5 +306,12 @@
     "height": 1097,
     "bytes": 63404,
     "sha256": "dd0ba2590d2afd1c6e5bf03b7d44517578c3e1c433d1ee762955e04dfde175cd"
+  },
+  {
+    "name": "python-debug.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 42544,
+    "sha256": "0d9e4b8b1d587d745cef0b127c73c5c55a9e81ddb20962a0b2f29236b29838e9"
   }
 ]

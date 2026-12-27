@@ -115,6 +115,71 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok((await read('capture_lane')).includes('capture_en'),'re-applied for lint');
     return;
   }
+  if(f==='guidehwtools'){
+    await arrange([1070,'editor'],[370,'files']);
+    const lib=SF.languageTools,nav=SF.codeNavigation,a=SF.appActions;
+    const paths=JSON.parse(await SF.api.readDoc(cfg.root+'\\tools.json'));
+    const path=cfg.root+'\\sample.py';
+    const code='# 采样通道\ndef capture(count):\n    lane_value = count + 1\n    result = lane_value * 3\n    return result\n\nprint(capture(7))\n';
+    await SF.api.writeTextFile(path,code);
+    await a.openDocAtLine(path,2,{column:6,width:0});
+    await stable(160);
+    const wb=SF.workbench;
+    wb.open('lab-services',{referencePanel:'editor',direction:'right'});await stable(160);
+    const t=performance.now();
+    const s=await lib.connect({program:paths.jedi,language:'python'});
+    profile.lspOpenMs=Math.round(performance.now()-t);
+    ok(lib.linked('python')&&s.doc.text===code,'Jedi initialization');
+    const found=await nav.find(true);
+    ok(found?.refs?.length===2&&found.languageTarget,'semantic references from Jedi');
+    const preview=await nav.preview('sample_code');
+    ok(preview.changes.length===1&&preview.changes[0].content===code.replaceAll('lane_value','sample_code'),'LSP rename workspace edits');
+    await nav.apply();ok(await SF.api.readDoc(path)===code.replaceAll('lane_value','sample_code'),'apply LSP edit');
+    await nav.undo();
+    ok(await SF.api.readDoc(path)===code,'restore source before DAP');
+    await a.openDocAtLine(path,3,{column:15,width:0});
+    const suggestions=await lib.suggest(a.codeState(),a.codeState().offset);
+    ok(suggestions.some(x=>x.label==='lane_value'),'completion includes local name');
+    await lib.disconnect('python');ok(!lib.linked('python'),'language server closed');
+    dock.closePanel('lab-symbols');
+    await a.openDocAtLine(path,3,{column:4,width:0});
+    const bp=await lib.toggleBreakpoint();ok(bp.join(',')==='4','record breakpoint');
+    const start=performance.now();
+    const d=await lib.start({program:paths.debugpy,adapterId:'debugpy',mode:'launch',config:{
+      type:'debugpy',request:'launch',name:'Atlas',program:path,cwd:cfg.root,console:'internalConsole',python:paths.python,
+      justMyCode:true,redirectOutput:true}});
+    await wait(()=>d.status==='paused'&&d.variables.some(v=>v.name==='lane_value'),'debugpy stopped and locals',25000);
+    profile.launchToBreakpointMs=Math.round(performance.now()-start);
+    ok(d.frames[0].name==='capture'&&d.frame.line===4,'debugpy breakpoint frame');
+    ok(d.variables.find(v=>v.name==='lane_value')?.value==='8','local value equals eight');
+    ok(d.points.get(path)?.[0]?.verified,'real verified breakpoint');
+    await stable(160);
+    ok($('#code-source .code-bp.paused'),'paused line marker');
+    await shot('python-debug');
+    await lib.move('next');await wait(()=>d.status==='paused'&&d.frame?.line===5&&d.variables.some(v=>v.name==='result'),'debugpy next',14000);
+    ok(d.variables.find(x=>x.name==='result')?.value==='24','next step updates result');
+    await lib.move('continue');await wait(()=>d.status==='ended','debugpy exit',15000);
+    ok(d.output.includes('24')&&d.exitCode===0,'debugpy output and exit status');
+    await lib.stop();ok(!lib.state(),'session cleanup');
+    const attachPath=cfg.root+'\\attach-test.py';
+    const [host,port]=JSON.parse(await SF.api.readDoc(cfg.root+'\\attach-target.json'));
+    ok(host==='127.0.0.1'&&port>0,'loopback fixture is ready');
+    await a.openDocAtLine(attachPath,11,{column:0,width:0});
+    await lib.toggleBreakpoint();
+    const attached=await lib.start({localPort:port,adapterId:'debugpy',mode:'attach',
+      config:{type:'debugpy',name:'Atlas local only',request:'attach',connect:{host,port},justMyCode:true}});
+    await wait(()=>attached.status==='paused'&&attached.frame?.line===12&&attached.variables.some(v=>v.name==='sample'),'debugpy attach',16000);
+    ok(attached.variables.find(x=>x.name==='sample')?.value==='21','attached to a paused local target');
+    await lib.stop();
+    const answer=cfg.root+'\\attach-answer.txt';
+    let result='';
+    for(let j=0;j<140&&result!=='42';j++){
+      await new Promise(resolve=>setTimeout(resolve,50));
+      result=await SF.api.readOptionalText(answer);
+    }
+    ok(result==='42','attached program survived disconnect and finished');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

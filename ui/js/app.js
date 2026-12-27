@@ -3990,6 +3990,7 @@
       }
       if (tab) tab.title = owner.title;
       markSaved();
+      if (code && !owner.remote) document.dispatchEvent(new CustomEvent('sf:source-saved',{detail:{path}}));
       if (SF.localDrafts && !owner.remote) SF.localDrafts.remove(owner);
       if (!code && !owner.remote) {
         refreshKbAfterSave(path, md);

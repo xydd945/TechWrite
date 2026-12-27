@@ -164,6 +164,7 @@
     const old=saved;
     if(!old||old.root!==project())throw Error('当前工程没有可撤销的重命名');
     await SF.appActions.applySourceEdits(old.root,old.changes);saved=null;clearView();
+    wb.status('已撤销上一次重命名');
     if(ui)ui.note.textContent='已恢复上一次重命名前的内容。';
     wb.refresh();
   }

@@ -32,7 +32,8 @@ const captureSet={
   hweditor:['code-settings'],
   hwrename:['atlas-rename'],
   hwcommands:['workbench-actions'],
-  hwsdk:['sdk-panel']
+  hwsdk:['sdk-panel'],
+  hwtools:['python-debug']
 };
 
 function dimensions(bytes) {

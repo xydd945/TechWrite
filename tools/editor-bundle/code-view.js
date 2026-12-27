@@ -172,7 +172,46 @@ async function completions(context){
   return {from:word?.from??context.pos,options:options.map(opt=>opt.template?
     {...opt,apply:snippet(opt.template)}:opt),validFor:/[\w$]*/};
 }
+class Breakpoint extends GutterMarker {
+  constructor(current,verified,point){
+    super();this.current=current;this.verified=verified;this.point=point;
+  }
+  eq(other){return this.current===other.current&&this.verified===other.verified&&this.point===other.point;}
+  toDOM(){
+    const mark=document.createElement('span');
+    mark.className='code-bp'+(this.current?' paused':'')+(this.verified?' verified':'');
+    mark.textContent=this.current?'▸':this.verified?'●':'○';
+    mark.title=this.current?'当前执行位置':this.verified?'调试器已确认断点':'待调试器确认';
+    return mark;
+  }
+}
+const updateBreakpoints=StateEffect.define();
+const points=StateField.define({
+  create:()=>RangeSet.empty,
+  update(prev,tr){
+    for(const e of tr.effects)if(e.is(updateBreakpoints))return e.value;
+    return tr.docChanged?prev.map(tr.changes):prev;
+  }
+});
+export function setBreakpoints(view,lines,verified=[],paused=0){
+  const doc=view.state.doc,markers=[];
+  for(const line of new Set([...lines,paused])){
+    if(!Number.isInteger(line)||line<1||line>doc.lines)continue;
+    markers.push(new Breakpoint(line===paused,verified.includes(line),lines.includes(line)).range(doc.line(line).from));
+  }
+  if(markers.length||view.state.field(points).size)view.dispatch({effects:updateBreakpoints.of(RangeSet.of(markers,true))});
+}
+const debugGutter=gutter({
+  class:'code-breaks',markers:view=>view.state.field(points),renderEmptyElements:true,
+  domEventHandlers:{mousedown(view,line,event){
+    if(event.button!==0||!window.SF?.languageTools)return false;
+    const n=view.state.doc.lineAt(line.from).number;
+    window.SF.languageTools.toggleBreakpoint(n).catch(e=>window.SF.toast(e.message));
+    return true;
+  }}
+});
 export const codeExtensions=[
+  points,debugGutter,
   EditorState.allowMultipleSelections.of(true),drawSelection(),rectangularSelection({eventFilter:e=>e.altKey&&e.shiftKey&&e.button===0}),
   crosshairCursor({key:'Alt'}),foldGutter(),foldService.of(indentationFold),
   autocompletion({override:[completions],maxRenderedOptions:40,activateOnTypingDelay:160}),
