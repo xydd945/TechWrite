@@ -7,6 +7,7 @@ mod preview;
 mod query;
 mod sampling;
 mod source;
+pub mod spectrum;
 mod vcd;
 
 pub use cache::{cache_usage, clear_cache, CacheMode, Policy};

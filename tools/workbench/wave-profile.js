@@ -49,7 +49,7 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
       stage.indexMs=round(probe.parsed-start);
       stage.installMs=round(probe.paintedAt-start);
     }else{
-      const result=await SF.traceNative.open(path,{visible:80,backend:mode,transport:mode==='CS'?'shared':'binary'});
+      const result=await SF.traceNative.open(path,{visible:80,backend:mode,transport:mode==='CS'?'shared':(f==='guidehwprofilebeats'||f==='guidehwprofileauto')?'auto':'binary'});
       mark('readyAt');stage.installMs=round(stamp()-start);
       complete=result;
     }
@@ -190,7 +190,69 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
     if(withTrace)await native.close();
     observer?.disconnect();
   }
-  if(f.startsWith('guidehwprofilemix')||f==='guidehwprofilecontrol')await mixed();
+  async function beats(){
+    await load();await probe();await indexed();
+    const n=SF.traceNative,t=SF.tracks;
+    const token=n.active(),signals=token.signals;
+    const map=SF.protocolMap.guess('axis',signals).find(v=>!v.missing.length);
+    ok(!!map,'AXI stream recognized');
+    const spec=SF.protocolMap.template('axis',{lookup:token.byName},map);
+    const count=Math.floor(capture.timestamps/2);
+    // At rising edge 2k + 1 the source holds sample k. Backpressure
+    // excludes multiples of five and seven, including k=0.
+    const expected=count-Math.ceil(count/5)-Math.ceil(count/7)+Math.ceil(count/35);
+    mark('decodeStart');
+    const lane=await t.add(spec);
+    mark('decodeEnd');
+    if(lane.error)throw Error(lane.error);
+    ok(lane.paged?.length===expected,'all qualified rising edges counted');
+    const reader=lane.paged;
+    const counts=await SF.traceSampling.prepare(SF.clockedTrack.config(spec)).count();
+    ok(counts===BigInt(expected),'counter and directory agree');
+    const locate=i=>{
+      let k=35*Math.floor(i/24),j=i%24;
+      while(true){if(k%5&&k%7){if(!j)return k;j--;}k++;}
+    };
+    for(const i of [0,1,2047,2048,Math.floor(expected/2),expected-1]){
+      const hit=await reader.read(i),k=locate(i);
+      ok(hit?.start===k*2+1&&hit.fields.data===k%65536&&hit.bytes[0]===k%256,'exact time and bytes '+i);
+    }
+    stage.decodeStats=reader.stats();
+    stage.accepted=expected;
+    t.openList(lane);await paint();
+    const panel='#wb-view-lab-transactions',entries=panel+' .scope-record';
+    await wait(()=>$(entries+':not(.is-loading)'),'paged rows in native view');
+    const pos=Math.floor(expected*.71),view=JSON.stringify(h.waveView());
+    await t.select(lane,pos,'preview');
+    await paint();
+    ok(JSON.stringify(h.waveView())===view&&t.chosen()?.i===pos,'deep preview keeps window');
+    await wait(()=>$(entries+'.is-active:not(.is-loading)'),'visible highlight');
+    await t.select(lane,pos,'locate');
+    await n.settled();await paint();
+    ok(h.waveView().a<=locate(pos)*2+1&&h.waveView().b>=locate(pos)*2+1,'deep transfer located');
+    await wait(()=>$('#hdl-wave [data-track-hit]'),'protocol glyphs');
+    const search=$(panel+' input[type=search]');
+    if(cfg.waveInfo.id==='medium'){
+      const needle='0x1f3';
+      search.value=needle;search.dispatchEvent(new Event('input',{bubbles:true}));
+      await sleep(260);
+      await wait(()=>$(entries+':not(.is-loading)')&&!$(panel+' .wb-note')?.textContent?.includes('正在筛选'),'all blocks filtered',30000);
+      let hit=await reader.read(t.chosen().i);
+      $(entries+':not(.is-loading)').click();
+      await sleep(200);hit=t.chosen()?.r;
+      ok(('0x'+hit.fields.data.toString(16)).includes(needle),'filter hit not limited to current view');
+      search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));await sleep(190);
+    }
+    t.remove(lane.id);await paint();ok(!t.list().length&&!reader.valid(),'closing track releases analysis reader');
+    mark('fullBegin');h.setWaveView(0,limit);await n.settled();await paint();mark('fullEnd');
+    const raw=await n.values(['capture.clk','capture.tdata'],111);
+    ok(raw['capture.clk']==='1'&&parseInt(raw['capture.tdata'],2)===55,'zoom all preserves exact reads');
+    stage.backendAfter=n.stats();
+    await n.close();await paint();await measure('collect');await measurements('closed');
+    ok(!n.active(),'reader released');
+  }
+  if(f==='guidehwprofilebeats')await beats();
+  else if(f.startsWith('guidehwprofilemix')||f==='guidehwprofilecontrol')await mixed();
   else if(f==='guidehwprofilecancel'){
     const n=SF.traceNative;
     SF.scope.open(SF.samples.atlas());h.setWaveView(99,201);
@@ -214,13 +276,13 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
     const original=await n.values([restart.signals[0].name],121);
     ok(Object.values(original)[0]==='1','fresh exact value');
     await n.close();
-  }else if(['guidehwprofilecycle','guidehwprofiletrial','guidehwprofilestress'].includes(f))await lifecycle();
-  else if(f==='guidehwprofile'){
+  }else if(f.startsWith('guidehwprofilelife')||['guidehwprofilecycle','guidehwprofiletrial','guidehwprofilestress'].includes(f))await lifecycle();
+  else if(f==='guidehwprofile'||f==='guidehwprofileauto'){
     await load();await probe();await indexed();await interactions();
     if(js)src.live();else {
       await SF.traceNative.close();await paint();
       mark('reopenAt');const begin=stamp();
-      const warm=await SF.traceNative.open(path,{visible:80,backend:mode,transport:mode==='CS'?'shared':'binary'});
+      const warm=await SF.traceNative.open(path,{visible:80,backend:mode,transport:mode==='CS'?'shared':(f==='guidehwprofilebeats'||f==='guidehwprofileauto')?'auto':'binary'});
       const values=await SF.traceNative.values([warm.signals[0].name],Math.min(120,src.info().to));
       await next();stage.warmMs=round(stamp()-begin);
       stage.warmClock=Object.values(values)[0];stage.reused=warm.progress.reused;
@@ -243,7 +305,10 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
     SF.api.invoke=(name,args,...extra)=>send(name,name==='panel_window_action'&&args.action==='show'?
       {...args,action:'move'}:args,...extra);
     const stress=f==='guidehwprofilestress',trial=f==='guidehwprofiletrial';
-    const count=trial?4:100,minutes=stress?30:0;
+    const inspect=f.startsWith('guidehwprofilelife'),kind=inspect?f.slice('guidehwprofilelife'.length):'';
+    const blocks=inspect&&!['trace','window'].includes(kind);
+    const hasPdf=['pdf','mix','dock','full'].includes(kind);
+    const count=trial?4:inspect?cfg.waveFrames:100,minutes=stress?30:0;
     const checks=stage.cycles=[],deadline=performance.now()+minutes*60000;
     const openWindow=window.open;
     const created=stage.windowCreation=[];
@@ -273,14 +338,14 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
       if(native.stats().error)throw Error(native.stats().error);
       const val=await native.values([token.signals[0].name],stamp);
       if(Object.values(val)[0]!==String(stamp%2))throw Error('wrong cursor after reuse');
-      if(!(i%2)||!stress){
+      if(inspect?['window','dock','full'].includes(kind):!(i%2)||!stress){
         await windows.detach('hdl',{silent:true});await next();
         if(!windows.has('hdl')||token!==native.active())throw Error('external window lost session');
         await windows.collect('hdl');await next();
       }
-      if(stress||trial){
+      if(stress||trial||blocks){
         const source=root+'\\rtl\\capture_lane.sv';
-        for(const name of ['Atlas.md','Board.pdf','Registers.md','Timing.md'])await SF.bench.openFile(root+'\\'+name);
+        for(const name of ['Atlas.md',...(hasPdf||!inspect?['Board.pdf']:[]),'Registers.md','Timing.md'])await SF.bench.openFile(root+'\\'+name);
         await a.openDocAtLine(source,5,{column:0,width:0});
         const editor=a.codeState()?.editor;
         if(!editor)throw Error('editor missing during load');
@@ -289,7 +354,7 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
         if(editor.value!=='Y'+text||!editor.undo()||editor.value!==text)throw Error('source edit did not roundtrip');
         await a.saveCode();
         if(!await SF.workspaceIndex.search('capture_lane',{mode:'literal'}))throw Error('search failed');
-        if(stress||trial){
+        if(stress||trial||hasPdf){
           await SF.bench.openFile(root+'\\Board.pdf');
           await wait(()=>SF.bench.viewer?.getDocument()?.numPages>0,'PDF restore',12000);
           const doc=SF.bench.viewer.getDocument();
@@ -297,7 +362,7 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
           try{await scan.ready;await scan.scan(false);if(scan.stats().done!==doc.numPages)throw Error('PDF incomplete');}
           finally{scan.close();}
           await SF.bench.openFile(root+'\\Atlas.md');
-          if(!i||i%12===0){
+          if((!inspect||kind==='mix'||kind==='full')&&(!i||i%12===0)){
             SF.dock.revealPanel('kb');await paint();SF.bench.kb?.refresh?.(true,true);await paint();
             SF.dock.revealPanel('hdl');
           }
@@ -324,10 +389,18 @@ async function waveProfile({f,arrange,openFiles,stable,profile,ok}){
       if(i%10===0&&performance.now()-stage.cycleStart>2250000)throw Error('lifecycle run budget');
     }while(i<count||performance.now()<deadline);
     SF.api.invoke=send;window.open=openWindow;
-    mark('cycleEnd');
+    mark('cycleEnd');stage.pdfPool=SF.pdfWorkers?.stats();
     ok(i>=count&&stage.cycleEnd-stage.cycleStart>=minutes*60000,'completed cycle/time target');
     ok(!native.active()&&!(await invoke('trace_cache',{action:'inspect'})).active,'released all sessions');
     await measure('collect');await measurements('closed');
+    if(inspect){
+      stage.tail=[];
+      for(let i=0;i<5;i++){
+        await sleep(1000);await measure('collect');
+        const info=await measure('heap'),stats=await measure('dom');
+        stage.tail.push([round(performance.now()),info.usedSize,info.backingStorageSize,stats.nodes,stats.jsEventListeners]);
+      }
+    }
   }
   async function concurrent(){
     // A second tab owns actual CodeMirror input while the waveform is prepared.

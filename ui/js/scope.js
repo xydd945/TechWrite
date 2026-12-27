@@ -58,6 +58,7 @@
   }
   function down(e,lane,signals){
     if(e.target?.closest?.('[data-track-hit],[data-scope-command]'))return true;
+    if(SF.measures?.down(e))return true;
     if(!lane)return false;
     if(e.ctrlKey||e.metaKey||e.shiftKey){
       pick(signals[lane.sig]?.name,e.shiftKey?'range':'toggle');
@@ -99,7 +100,7 @@
     return source.open(data);
   }
   function demo(){
-    const kinds=[['atlas','Atlas · 双通道、门控时钟和寄存器'],...['axis','axil','axi','ahb','apb','wishbone','uart','spi','qspi','i2c','i2s','onewire']
+    const kinds=[['atlas','Atlas · 双通道、门控时钟和寄存器'],['adc','ADC · 反压与复数频谱'],...['axis','axil','axi','ahb','apb','wishbone','uart','spi','qspi','i2c','i2s','onewire']
       .map(id=>[id,SF.protocolMap.catalog.get(id).title]),
       ['tlp','PCIe · TLP'],['dllp','PCIe · DLLP'],['usb','USB 2.0 · DATA0'],['jesd','JESD204B · 对齐样本'],
       ['can','SocketCAN'],['canfd','SocketCAN FD'],['ethernet','Ethernet II / VLAN → IPv4 → UDP'],['modbusRtu','Modbus RTU'],['modbusTcp','Modbus TCP']];
@@ -107,6 +108,7 @@
     const dlg=modal('载入协议示例',{apply:'载入并检查映射',
       text:'用生成的波形替换当前记录。请先导出需要保留的编辑。不会启动硬件或访问网络。',submit:async()=>{
         const id=choose.value;
+        if(id==='adc'){SF.spectrum.example().catch(e=>SF.toast(SF.lab.reason(e)));return;}
         const data=SF.samples.example(id);
         open(data);
         setTimeout(()=>SF.tracks.configure(null,id==='atlas'?'csr':id),0);

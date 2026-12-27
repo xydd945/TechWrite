@@ -35,7 +35,10 @@ const captureSet={
   hwsdk:['sdk-panel'],
   hwtools:['python-debug'],
   hwdecode:['protocol-tracks','protocol-mapping','protocol-error'],
-  hwscreens:['detached-wave','screen-picker']
+  hwscreens:['detached-wave','screen-picker'],
+  hwtracemeasure:['measurement'],
+  hwtracefft:['spectral-analysis','spectral-setup'],
+  hwlink:['atlas-link']
 };
 
 function dimensions(bytes) {

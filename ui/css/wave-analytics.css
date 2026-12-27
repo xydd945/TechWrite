@@ -1,0 +1,78 @@
+/* Signal analysis surfaces share workbench typography and spacing. */
+#wb-view-lab-measure{container:measurement / inline-size;display:flex;flex-direction:column;min-width:0;gap:10px;overflow:auto;padding:10px}
+#wb-view-lab-measure[hidden],#wb-view-lab-measure.hidden,.probe-grid[hidden],.lab-modal .lab-row[hidden],.lab-modal .lab-field[hidden]{display:none!important}
+.probe-marker{cursor:ew-resize;outline:none}
+.probe-marker:focus-visible rect,.probe-marker:hover rect{stroke:var(--ink);stroke-width:1.5}
+.probe-controls{flex-shrink:0}
+.probe-grid,.probe-clocks,.probe-pins,.probe-extra{display:grid;gap:7px;min-width:0}
+.probe-grid{align-content:start;padding-bottom:12px}
+.probe-grid .lab-control{width:100%}
+.probe-grid button,.probe-controls button{font-size:12px;line-height:1.55}
+.probe-line,.probe-heading,.probe-pair{display:flex;align-items:center;gap:6px;min-width:0}
+.probe-line button,.probe-grid .probe-heading button,.probe-pair button,.probe-context button{border:0;background:transparent;color:var(--ink-2);padding:4px 6px;min-width:0;border-radius:5px;cursor:pointer}
+.probe-line button:hover,.probe-grid .probe-heading button:hover,.probe-pair button:hover,.probe-context button:hover{background:var(--accent-bg);color:var(--accent)}
+.probe-line svg,.probe-pair svg,.probe-heading svg{width:14px;height:14px;display:block}
+.probe-line .probe-id{min-width:29px;border:1px solid color-mix(in srgb,var(--probe) 36%,transparent);background:color-mix(in srgb,var(--probe) 12%,transparent);color:color-mix(in srgb,var(--probe) 75%,var(--ink));font-family:var(--font-mono);font-weight:700}
+.probe-line .probe-time,.probe-pair code{font:12px/1.6 var(--font-mono);color:var(--ink);flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.probe-pair{padding:4px 0;border-bottom:1px solid var(--line-soft)}
+.probe-pair code{text-align:right;font-weight:600}
+.probe-heading span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font:12px/1.6 var(--font-mono)}
+.probe-readout,.probe-context{display:grid;grid-template-columns:1fr 1fr;background:var(--paper-2);border:1px solid var(--line);border-radius:8px;padding:8px 11px;gap:6px;min-width:0}
+.probe-context{grid-template-columns:minmax(0,1fr) auto}
+.probe-heading,.probe-context small{grid-column:1/-1}
+.probe-context code{font:12px/1.6 var(--font-mono);overflow-wrap:anywhere}
+.probe-readout small,.probe-context small{font-size:11px;color:var(--ink-soft)}
+.probe-readout strong{display:block;font:600 18px/1.5 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+.probe-readout div:last-child strong{color:var(--ink)}
+@container measurement (width < 230px){.probe-readout,.probe-context{grid-template-columns:minmax(0,1fr)}.probe-line{gap:1px}}
+@container measurement (width > 600px){.probe-clocks{grid-template-columns:repeat(auto-fit,minmax(245px,1fr))}.probe-pins{grid-template-columns:repeat(auto-fit,minmax(225px,1fr))}}
+
+/* FFT. Wrap controls before reducing plot height. */
+#wb-view-lab-spectrum{container:frequency / size;display:flex;min-height:0;flex-direction:column;gap:7px;
+  background:var(--paper);padding:10px 12px;overflow:auto;overscroll-behavior:contain}
+#wb-view-lab-spectrum.hidden,#wb-view-lab-spectrum [hidden]{display:none!important}
+#wb-view-lab-spectrum>.wb-note{font-size:11px;padding:0;overflow-wrap:anywhere;line-height:1.5}
+.freq-controls,.freq-legend,.freq-pins,.freq-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:none}
+.freq-controls,.freq-meta,.freq-summary,.freq-hint{color:var(--ink-soft);font-size:11px}
+.freq-summary{margin-inline-start:auto;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.freq-pill{background:var(--paper-2);border:1px solid var(--line-soft);border-radius:6px;min-width:0;display:flex;gap:2px;align-items:center}
+.freq-pill.is-active{border-color:color-mix(in srgb,var(--series) 62%,var(--line));background:color-mix(in srgb,var(--series) 8%,var(--paper))}
+.wb-surface .freq-pill button{background:transparent;border:none;min-width:0;padding:3px;border-radius:5px}
+.wb-surface .freq-pill button:hover{background:var(--accent-bg)}
+.wb-surface .freq-pill .freq-name{font:11px/1.45 var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:292px}
+.wb-surface .freq-pill .freq-toggle{width:16px;height:18px;margin-inline-start:5px;flex:none}
+.freq-toggle:before{content:"";display:block;background:var(--series);border-radius:3px;height:9px;border:1px solid var(--series)}
+.freq-toggle[aria-pressed=false]:before{background:none}
+.freq-remove svg{width:12px;height:12px;margin:0 2px}
+.freq-plot{position:relative;isolation:isolate;flex:1 0 172px;min-height:172px;min-width:0;overflow:hidden;
+  background:color-mix(in srgb,var(--paper-2) 44%,var(--paper));border:1px solid var(--line-soft);border-radius:7px}
+.freq-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.freq-canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.freq-pointer,.freq-select{position:absolute;top:22px;bottom:27px;pointer-events:none;border-left:1px solid var(--accent)}
+.freq-select{border-right:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.freq-hint{position:absolute;top:37px;pointer-events:none;border:1px solid var(--line);background:var(--paper);color:var(--ink);
+  border-radius:5px;padding:4px 6px;box-shadow:0 3px 10px #0002;font-family:var(--font-mono);white-space:nowrap}
+.freq-readings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(116px,100%),1fr));gap:6px;flex:none}
+.freq-readings:empty,.freq-legend:empty{display:none}
+.freq-reading{padding:7px 9px;background:var(--paper-2);border:1px solid var(--line-soft);border-radius:7px;min-width:0;font-variant-numeric:tabular-nums}
+.freq-reading small,.freq-reading span{color:var(--ink-soft);font:11px/1.4 var(--interface)}
+.freq-reading small{display:block;margin-block-end:3px}
+.freq-reading strong{font:600 14px/1.35 var(--font-mono);color:var(--ink);overflow-wrap:anywhere}
+.freq-reading:first-child strong,.freq-reading:last-child strong{color:var(--accent)}
+.freq-reading span{margin-left:5px}
+.wb-surface .freq-button{font-size:11.5px;white-space:nowrap;padding:4px 9px}
+.wb-surface .freq-pins .freq-button{border-left:2px solid var(--series);font:11px/1.5 var(--font-mono)}
+.freq-meta{gap:8px 14px;font-variant-numeric:tabular-nums}
+.freq-caution{color:var(--term-ochre)}
+.freq-empty{margin:auto;display:grid;gap:9px;text-align:center;padding:24px 10px;max-width:400px}
+.freq-empty strong{font-size:15px}.freq-empty .lab-row{justify-content:center}
+.freq-settings .freq-band>.lab-field:first-child{flex:2 1 165px}
+.freq-settings .lab-row>.lab-row{flex:2 1 205px}
+.freq-settings .lab-control[type=checkbox]{justify-self:start}
+@container frequency (height < 410px){
+  .freq-controls,.freq-meta,#wb-view-lab-spectrum>.wb-note:not([data-error=true]){display:none}
+  .freq-reading{padding:4px 6px}.freq-reading small{display:inline;margin-inline-end:6px}.freq-reading strong{font-size:12px}
+  .freq-plot{min-height:128px;flex-basis:128px}
+}
+@container frequency (width < 540px){.freq-summary{margin-inline-start:0}.freq-readings{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container frequency (width < 280px){.freq-readings{grid-template-columns:repeat(2,minmax(0,1fr))}}

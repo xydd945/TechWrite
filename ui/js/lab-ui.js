@@ -128,5 +128,35 @@
       if(frame)cancelAnimationFrame(frame);
     }};
   }
-  SF.lab={virtual,wb,el,btn,field,options,label,row,note,reason,handle,modal,read,save,download,file,project};
+  let signalSeq=0;
+  // Use a bounded suggestion list even for a hierarchy with millions of nets.
+  // The text value always accepts any full name in the catalog.
+  function signalField(caption,value,available,{optional=false,bit=false}={}){
+    const input=field(caption,value||'',null,{autocomplete:'off',spellcheck:false,placeholder:optional?'留空不使用':'输入层级或信号名'});
+    const data=el('datalist'),control=label(input);
+    data.id='lab-sig-'+(++signalSeq);input.setAttribute('list',data.id);control.append(data);
+    let delay=0,serial=0;
+    function search(){
+      clearTimeout(delay);
+      const token=++serial;
+      const list=typeof available==='function'?available():available;
+      const term=input.value.trim().toLowerCase();
+      let i=0;const seen=[];
+      function extend(){
+        if(token!==serial||!input.isConnected)return;
+        const start=performance.now();
+        while(i<list.length&&seen.length<96){
+          const item=list[i++];
+          if((!bit||item.bits===1)&&(!term||item.name.toLowerCase().includes(term)))seen.push(new Option(item.bits+' bit',item.name));
+          if(!(i%256)&&performance.now()-start>3)break;
+        }
+        if(i===list.length||seen.length===96)data.replaceChildren(...seen);
+        else delay=setTimeout(extend,1);
+      }
+      extend();
+    }
+    input.onfocus=search;input.oninput=search;
+    return {input,control};
+  }
+  SF.lab={signalField,virtual,wb,el,btn,field,options,label,row,note,reason,handle,modal,read,save,download,file,project};
 })(window.SF);

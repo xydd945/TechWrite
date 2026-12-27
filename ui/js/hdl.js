@@ -633,7 +633,7 @@ window.SF.hdl = (function () {
   const traceSource={
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
     checkpoint(){
-      return wave.trace?{record:{...wave},editor:lab?.saveState(),scroll:el.wave?.scrollTop||0,filter:el.waveFilter?.value||''}:null;
+      return wave.trace?{record:{...wave},editor:lab?.saveState(),measures:SF.measures?.book(),scroll:el.wave?.scrollTop||0,filter:el.waveFilter?.value||''}:null;
     },
     restore(checkpoint){
       if(!checkpoint){liveWave();return;}
@@ -643,7 +643,7 @@ window.SF.hdl = (function () {
       if(el.wave)el.wave.scrollTop=checkpoint.scroll;
       $('trace-live').hidden=false;
       $('trace-state').textContent=wave.trace.name;
-      newRecording();updateSimButtons();renderWave();setWaveHint();
+      newRecording();SF.measures?.restore(checkpoint.measures);updateSimButtons();renderWave();setWaveHint();
     },
     timeAt(x){const v=waveWindow();return v.a+fracAt(x)*(v.b-v.a);},
     locate(time,end=time){
@@ -663,12 +663,22 @@ window.SF.hdl = (function () {
       const i=wave.signals.findIndex(s=>s.name===name);
       if(i>=0)lab?.select(i);
     },
-    async selectRange(a,b){
+    async selectRange(a,b,locked=true,current=()=>true){
+      const id=traceSerial;
+      let left,right;
+      lab?.prepareRange();
       if(wave.trace?.native){
-        const [left,right]=await Promise.all([SF.traceNative.indexOf(a),SF.traceNative.indexOf(b)]);
-        lab?.rangeAt(left,right);
-      }else lab?.rangeAt(toIndex(a),toIndex(b));
+        [left,right]=await Promise.all([SF.traceNative.indexOf(a),SF.traceNative.indexOf(b)]);
+        if(id!==traceSerial||!current())return;
+        if(await SF.traceNative.timeOf(left)<a)left++;
+      }else if(wave.trace){
+        left=SF.traceData.lower(wave.trace.times,Number(a));right=SF.traceData.upper(wave.trace.times,Number(b))-1;
+      }else{left=toIndex(Number(a));right=toIndex(Number(b));}
+      if(id!==traceSerial||!current())return;
+      if(left>right)throw Error('区间内没有记录采样点');
+      lab?.rangeAt(left,right,locked);
     },
+    unlockRange(){lab?.unlockRange();},
     run:startSim,stop:stopSim,step:()=>stepOnce(true),reset:resetWave,
     zoom(factor,anchor=.5){wave.view=waveMath.zoom(waveSpanN(),wave.view,anchor,factor);renderWave();setWaveHint();}
   };

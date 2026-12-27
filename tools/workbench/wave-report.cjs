@@ -18,7 +18,7 @@ function run(label){
   const stats=fs.existsSync(path.join(folder,'resources.json'))?[JSON.parse(read('resources.json'))].flat():[];
   const gpu=stats.filter(Boolean).map(s=>[s.ms,s.gpu3dMaxPct??null,s.processors]);
   const roles=['native','webview','gpuProcess'];
-  const resources=mem.map(m=>{const point={t:Math.round(m.unixMs-w.origin),available:m.freeRam};
+  const resources=mem.map(m=>{const point={t:Math.round(m.unixMs-w.origin),available:m.freeRam,parts:m.parts};
     for(const k of roles)if(m[k])point[k]=m[k];return point;});
   // Position 1 is Process.private_bytes, not working set or graphics-allocated VRAM.
   const peak=key=>Math.round(q(resources.map(s=>(key?[key]:roles).reduce((n,k)=>n+(s[k]?.[1]||0),0)),1)/mib*10)/10;
@@ -28,7 +28,7 @@ function run(label){
   const fields={};
   // The concurrent workload deliberately probes the cursor after typing.
   // Only the dedicated waveform workload measures time-to-first-use.
-  const numbers=w.modeName==='guidehwprofile'?['firstMs','indexMs','installMs']:['indexMs','installMs'];
+  const numbers=['guidehwprofile','guidehwprofileauto','guidehwprofilebeats'].includes(w.modeName)?['firstMs','indexMs','installMs']:['indexMs','installMs'];
   for(const k of numbers)if(Number.isFinite(w[k]))fields[k]=w[k];
   for(const [k,v] of Object.entries(w.parse||{}))fields[k]=v;
   for(const k of roles)fields[k+'PeakMiB']=peak(k);

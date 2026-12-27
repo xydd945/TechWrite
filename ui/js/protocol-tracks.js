@@ -56,7 +56,7 @@
   function remove(id,forget=false){
     const t=tracks.get(id);if(!t)return;
     if(forget)api.store([t.spec],true);
-    t.controller?.abort();tracks.delete(id);
+    t.controller?.abort();t.reader?.abort();tracks.delete(id);
     if(presentation?.t===t)presentation=null;
     if(choice?.t===t)choice=null;
     if(focus===id)focus=null;
@@ -64,6 +64,7 @@
   }
   async function compute(t){
     if(t.busy){t.dirty=true;return;}
+    if(t.controller!==t.reader)t.controller?.abort();
     const controller=t.controller=new AbortController(),owner=session;
     t.busy=true;t.error='';state();
     const task=SF.jobs?.start({title:'协议解码',stage:t.title,file:t.spec.instance,owner:'track.'+t.uid,panel:'lab-transactions',
@@ -72,9 +73,22 @@
     t.paused=false;
     try{
       const names=Object.values(t.spec.mapping),native=info().native;
-      const raw=native?await SF.traceNative.range(names,0,undefined,controller.signal):source.snapshot(names);
+      const page=native&&SF.clockedTrack?.config(t.spec)?await SF.clockedTrack.open(t.spec,controller.signal,task,
+        ()=>{
+          if(t!==tracks.get(t.id)||owner!==session||controller!==t.reader)return;
+          if(focus===t.id)ui?.list.refresh();
+          if(enabled&&!t.hidden)paintSoon();
+        },
+        err=>{if(!controller.signal.aborted&&controller===t.reader){t.error=reason(err);state();}}
+      ):null;
+      if(controller.signal.aborted||owner!==session||tracks.get(t.id)!==t)return;
+      if(page&&!page.eager){
+        t.reader?.abort();t.reader=controller;t.paged=page;t.rows={length:page.length};t.starts=t.ends=[];task?.done();
+        return t;
+      }
+      const raw=page?null:native?await SF.traceNative.range(names,0,undefined,controller.signal):source.snapshot(names);
       if(controller.signal.aborted||owner!==session)return;
-      const rows=await api.decode(raw,t.spec,controller.signal);
+      const rows=page?page.eager:await api.decode(raw,t.spec,controller.signal);
       if(controller.signal.aborted||owner!==session||tracks.get(t.id)!==t)return;
       const times=new Float64Array(rows.length),ends=new Float64Array(rows.length);
       let last=-Infinity;
@@ -84,15 +98,20 @@
           throw Error('波形解码器必须按时间返回有效的起止刻度');
         times[i]=last=r.start;ends[i]=Math.max(r.end,ends[i-1]??0);
       }
-      t.rows=rows;t.starts=times;t.ends=ends;task?.done();
+      t.reader?.abort();t.reader=null;t.paged=null;t.rows=rows;t.starts=times;t.ends=ends;task?.done();
     }catch(e){
-      if(!controller.signal.aborted){task?.fail(e);t.error=reason(e);t.rows=[];t.starts=t.ends=[];}
+      if(!controller.signal.aborted){task?.fail(e);t.error=reason(e);if(t.paged&&!t.paged.valid()){t.reader?.abort();t.paged=null;t.rows=[];t.starts=t.ends=[];}}
     }finally{
       if(controller.signal.aborted)task?.invalidate('轨道已关闭');
       if(t.controller===controller)t.busy=false;
       if(owner===session&&!controller.signal.aborted){
-        if(presentation?.t===t&&!t.rows[presentation.i])presentation=null;
-        if(choice?.t===t&&!t.rows[choice.i])choice=null;
+        for(const selection of [choice,presentation]){
+          if(selection?.t!==t)continue;
+          const record=get(t,selection.i);
+          if(record&&record.start===selection.r?.start)selection.r=record;
+          else if(selection===choice)choice=null;
+          else presentation=null;
+        }
         refresh();
         if(t.dirty){t.dirty=false;schedule();}
       }
@@ -122,7 +141,7 @@
   }
   function clear(){
     session++;clearTimeout(timer);timer=0;
-    for(const t of tracks.values())t.controller?.abort();
+    for(const t of tracks.values()){t.controller?.abort();t.reader?.abort();}
     tracks.clear();choice=presentation=focus=null;
     const prefs=storageKey()?read(storageKey(),{}):{};
     enabled=prefs.enabled!==false;
@@ -149,35 +168,50 @@
   });
   when('indexed',schedule);
   document.addEventListener('sf:workspace-changed',()=>{clear();paintSoon();});
-  function select(t,i,intent='preview',origin=panel){
-    const r=t.rows[i];if(!r)return;
+  let selectionRequest=0;
+  const get=(t,i)=>t?.paged?t.paged.get(i):t?.rows?.[i];
+  const rank=(entries,i)=>{
+    if(!entries)return i;
+    if(entries.rank)return entries.rank(i);
+    const j=td.lower(entries,i);
+    return entries[j]===i?j:-1;
+  };
+  async function select(t,i,intent='preview',origin=panel){
+    const pulse=++selectionRequest,stream=t.paged;
+    let r=get(t,i);
+    if(!r&&stream){
+      try{r=await stream.read(i);}catch(e){if(e.name!=='AbortError')SF.toast(reason(e));return;}
+    }
+    if(!r||pulse!==selectionRequest||stream!==t.paged||t!==tracks.get(t.id))return;
     const summary=brief(r),stamp=clock(r.start),label=t.title+' · '+summary;
     const fields={'时间':stamp,'结束':clock(r.end),'实例':t.spec.instance,...r.fields};
     if(r.errors?.length)fields['异常']=r.errors.join(' · ');
     const event={source:origin,intent,kind:'协议事务',title:label,time:r.start,trackId:t.id,trackIndex:i,
       fields,signals:[...t.signals],transaction:r,mapping:t.spec.mapping,registers:r.registers||[],
       status:stamp+' · '+label,actions:[{label:'定位波形',action:()=>select(t,i,'locate')}]};
-    if(origin==='hdl'||!wb.locked('hdl'))showOnWave(t,i,intent);
-    if(origin===panel||!wb.locked(panel))showInList(t,i);
+    if(origin==='hdl'||!wb.locked('hdl'))showOnWave(t,i,intent,r);
+    if(origin===panel||!wb.locked(panel))showInList(t,i,r);
     wb.inspect(event);
   }
-  function showOnWave(t,i,intent){
-    const r=t.rows[i];presentation={t,i};
+  function showOnWave(t,i,intent,r){
+    presentation={t,i,r};
     if(intent==='locate'){
       wb.open('hdl');SF.hdl.show('wave');source.locate(r.start,r.end);
     }else paintSoon();
   }
-  function showInList(t,i){
-    choice={t,i};
+  function showInList(t,i,r=get(t,i)){
+    choice={t,i,r};
     if(!ui)return;
     if(focus!==t.id){focus=t.id;drawList(true);}
-    const index=ui.filtered?td.lower(ui.filtered,i):i;
-    if(!ui.filtered||ui.filtered[index]===i)ui.list.select(index);else ui.list.select(-1,false);
+    const index=rank(ui.filtered,i);
+    ui.list.select(index,index>=0);
     details();
   }
   function openList(t,index){
+    const switched=t&&focus!==t.id;
     if(t)focus=t.id;
     wb.open(panel,{referencePanel:'hdl',direction:'below'});
+    if(switched)drawList(true);
     if(t&&index!=null)showInList(t,index);
     else drawList();
   }
@@ -216,18 +250,28 @@
         svg(plot,'text',{x:labelW+8,y:y+21,class:t.error?'scope-bad':'scope-instance'},
           t.error|| (t.busy?'解码中…':'范围内没有传输'));continue;
       }
-      let i=td.lower(t.ends,v.a),right=td.upper(t.starts,v.b);
-      while(i<right){
-        const r=t.rows[i],x=Math.max(labelW,labelW+(r.start-v.a)*dx);
-        const cell=Math.max(0,Math.floor((x-labelW)/3));
-        const next=t.starts[i+1]<(v.a+(cell+1)*3/dx)?Math.min(right,td.lower(t.starts,v.a+(cell+1)*3/dx)):i+1;
-        const count=next-i;
+      let groups;
+      if(t.paged)groups=t.paged.visible(v.a,v.b,dx);
+      else{
+        groups=[];
+        let i=td.lower(t.ends,v.a),right=td.upper(t.starts,v.b);
+        while(i<right){
+          const r=t.rows[i],x=Math.max(labelW,labelW+(r.start-v.a)*dx);
+          const cell=Math.max(0,Math.floor((x-labelW)/3));
+          const next=t.starts[i+1]<(v.a+(cell+1)*3/dx)?Math.min(right,td.lower(t.starts,v.a+(cell+1)*3/dx)):i+1;
+          groups.push({r,i,start:r.start,count:next-i});i=next;
+        }
+      }
+      for(let k=0;k<groups.length;k++){
+        const {i,count,start,loading}=groups[k],next=i+count;
+        const r=groups[k].r||{start,end:start,label:loading?'正在读取…':count.toLocaleString()+' 笔',fields:{},errors:[]};
+        const x=Math.max(labelW,labelW+(start-v.a)*dx);
         const isPoint=r.end===r.start;
-        const bound=next<right?labelW+(t.starts[next]-v.a)*dx:xend;
+        const bound=k+1<groups.length?labelW+(groups[k+1].start-v.a)*dx:xend;
         const end=Math.min(xend,Math.max(x+2.7,isPoint?Math.min(x+134,bound-2):labelW+(r.end-v.a)*dx));
         const width=Math.max(2,end-x-1);
         const selected=t===presentation?.t&&presentation.i>=i&&presentation.i<next;
-        const group=svg(plot,'g',{'data-track-hit':i,'data-track':t.uid,'data-count':count,role:'button',
+        const group=svg(plot,'g',{'data-track-hit':loading?null:i,'data-track':t.uid,'data-count':count,role:'button',
           class:'scope-event'+(r.errors.length?' is-error':'')+(selected?' is-active':'')});
         svg(group,'rect',{x,y:y+4,width,height:height-9,rx:Math.min(5,width/3)});
         if(isPoint&&width>8)svg(group,'path',{d:'M'+(x+1)+' '+(y+4)+'v'+(height-9)});
@@ -238,14 +282,13 @@
         }
         svg(group,'title',{},clock(r.start)+' · '+brief(r)+(count>1?' · '+count+' 笔，双击放大':'')+
           (r.errors.length?'\n'+r.errors.join('，'):''));
-        i=next;
       }
     }
   }
   when('paint',paint);
   when('lane',(f,row,sig,text)=>{
     if(!enabled||!presentation||presentation.t.hidden||!presentation.t.signals.has(sig.name))return;
-    const r=presentation.t.rows[presentation.i];if(!r)return;
+    const r=presentation.r;if(!r)return;
     text.classList.add('scope-match');
     if(r.start>f.v.b||r.end<f.v.a)return;
     const left=f.labelW+Math.max(0,r.start-f.v.a)*f.dx,right=f.labelW+(Math.min(f.v.b,r.end)-f.v.a)*f.dx;
@@ -292,7 +335,7 @@
   },true);
   function details(){
     if(!ui)return;
-    const f=document.createDocumentFragment(),t=choice?.t,r=t?.rows?.[choice?.i];
+    const f=document.createDocumentFragment(),t=choice?.t,r=choice?.r;
     if(!r||focus!==t.id)f.append(note('单击预览，双击定位。右键波形轨道可配置、隐藏或关闭。'));
     else{
       f.append(row(el('strong','',r.label),el('code','',clock(r.start)+' – '+clock(r.end))));
@@ -309,7 +352,8 @@
   }
   function focusLane(){return tracks.get(focus)||list()[0];}
   function renderRow(i){
-    const t=focusLane(),index=ui.filtered?ui.filtered[i]:i,r=t.rows[index];
+    const t=focusLane(),index=ui.filtered?ui.filtered.at(i):i,r=get(t,index);
+    if(!r)return btn('读取第 '+(index+1).toLocaleString()+' 笔…',null,()=>select(t,index),'scope-record is-loading');
     const button=btn(clock(r.start)+' '+brief(r),null,()=>select(t,index),'scope-record');
     button.replaceChildren(el('time','',clock(r.start)),el('span','',brief(r)),el('small','',r.errors.length?'异常':r.label));
     button.dataset.state=r.errors.length?'error':'ok';
@@ -327,7 +371,28 @@
     ui.hide.textContent=t?.hidden?'显示轨道':'隐藏轨道';
     const q=ui.search.value.trim().toLowerCase(),bad=ui.bad.checked;
     const filter=t&&(bad||q);
-    ui.filtered=null;
+    ui.lookup?.abort();ui.lookup=null;ui.filtered=null;
+    const commit=matches=>{
+      ui.filtered=matches;
+      const n=matches?.length??t?.rows.length??0;
+      ui.caption.textContent=t?.error||(!t?'尚无解码记录。使用「添加协议」选择信号。':t.busy?'正在解析…':n.toLocaleString()+' 笔 · '+t.title);
+      ui.caption.dataset.error=String(!!t?.error);
+      ui.list.set(n,reset||prev!==focus);
+      ui.list.select(t&&choice?.t===t?rank(matches,choice.i):-1,false);
+      details();
+    };
+    if(filter&&t.paged){
+      const task=ui.lookup=new AbortController(),rows=t.paged;
+      ui.list.set(0);ui.caption.textContent='正在筛选传输…';
+      rows.find({q,bad},task.signal,(done,total)=>{
+        if(ui?.lookup===task)ui.caption.textContent='正在筛选 · '+done.toLocaleString()+' / '+total.toLocaleString();
+      }).then(hits=>{
+        if(ui?.lookup===task&&rows===t.paged&&rows.valid())commit(hits);
+      }).catch(e=>{
+        if(ui?.lookup===task&&e.name!=='AbortError'){ui.caption.textContent=reason(e);ui.caption.dataset.error='true';}
+      });
+      return;
+    }
     if(filter){
       const entries=[];
       t.rows.forEach((r,i)=>{
@@ -335,17 +400,8 @@
         if(q&&!(brief(r)+' '+r.label+' '+JSON.stringify(r.fields)+' '+r.errors.join(' ')).toLowerCase().includes(q))return;
         entries.push(i);
       });
-      ui.filtered=entries;
-    }
-    const n=ui.filtered?.length??t?.rows.length??0;
-    ui.caption.textContent=t?.error||(!t?'尚无解码记录。使用「添加协议」选择信号。':t.busy?'正在解析…':n.toLocaleString()+' 笔 · '+t.title);
-    ui.caption.dataset.error=String(!!t?.error);
-    ui.list.set(n,reset||prev!==focus);
-    if(t&&choice?.t===t){
-      const idx=ui.filtered?td.lower(ui.filtered,choice.i):choice.i;
-      ui.list.select(!ui.filtered||ui.filtered[idx]===choice.i?idx:-1,false);
-    }else ui.list.select(-1,false);
-    details();
+      commit(entries);
+    }else commit(null);
   }
   function mount(node,{signal}){
     const track=field('协议轨道','',[]),search=field('过滤事务','',null,{type:'search',placeholder:'搜索地址、字段、值…'});
@@ -363,7 +419,7 @@
     let delay;search.oninput=()=>{clearTimeout(delay);delay=setTimeout(()=>drawList(true),130);};
     bad.onchange=()=>drawList(true);
     drawList();
-    signal.addEventListener('abort',()=>{clearTimeout(delay);ui?.list.dispose();ui=null;},{once:true});
+    signal.addEventListener('abort',()=>{clearTimeout(delay);ui?.lookup?.abort();ui?.list.dispose();ui=null;},{once:true});
   }
   function actions(){
     const ready=!!info().signals.length;

@@ -18,6 +18,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
+pub mod spectrum;
 const MIB: u64 = 1 << 20;
 struct Slot {
     stop: Arc<AtomicBool>,
@@ -56,6 +57,7 @@ impl Slot {
 }
 #[derive(Clone)]
 pub struct Waves {
+    spectra: Arc<spectrum::Store>,
     jobs: Arc<Mutex<HashMap<String, Arc<Slot>>>>,
     grants: Arc<Mutex<HashMap<String, PathBuf>>>,
     builds: Arc<Semaphore>,
@@ -65,6 +67,7 @@ pub struct Waves {
 impl Default for Waves {
     fn default() -> Self {
         Self {
+            spectra: Default::default(),
             jobs: Default::default(),
             grants: Default::default(),
             builds: Arc::new(Semaphore::new(2)),
@@ -83,6 +86,7 @@ impl Waves {
             .ok_or_else(|| "波形会话已释放".to_owned())
     }
     pub fn clear(&self) {
+        self.spectra.clear();
         self.grants.lock().unwrap().clear();
         let removed = std::mem::take(&mut *self.jobs.lock().unwrap());
         for item in removed.values() {
@@ -561,7 +565,11 @@ pub fn trace_abort(
 ) -> Result<(), String> {
     owner(&window)?;
     let key = Uuid::parse_str(&task).map_err(|_| "分析任务标识无效")?;
-    let owner = waves.get(&session)?;
+    let owner = if session == spectrum::LOCAL {
+        waves.spectra.local.clone()
+    } else {
+        waves.get(&session)?
+    };
     if let Some(stop) = owner.analyses.lock().map_err(|e| e.to_string())?.get(&key) {
         stop.store(true, Ordering::Release);
     }

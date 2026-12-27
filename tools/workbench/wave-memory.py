@@ -25,6 +25,7 @@ with target.open("x", encoding="utf-8", buffering=1) as fh:
                 break
             refresh = current + 0.45
         counters = {}
+        components = {}
         for proc in group:
             try:
                 with proc.oneshot():
@@ -32,9 +33,17 @@ with target.open("x", encoding="utf-8", buffering=1) as fh:
                     if proc != root and name != "msedgewebview2.exe":
                         continue
                     role = "native" if proc == root else "webview"
-                    if role == "webview" and "--type=gpu-process" in proc.cmdline():
-                        role = "gpuProcess"
                     mem = proc.memory_info()
+                    if role == "webview":
+                        kind = next((a[7:] for a in proc.cmdline() if a.startswith("--type=")), "browser")
+                        if kind == "gpu-process":
+                            role = "gpuProcess"
+                        else:
+                            if kind not in ("browser", "renderer", "utility"):
+                                kind = "other"
+                            private = components.setdefault(kind, [0, 0])
+                            private[0] += 1
+                            private[1] += mem.private
                     cpu = proc.cpu_times()
                     io = proc.io_counters()
                     row = counters.setdefault(role, [0, 0, 0, 0, 0, 0, 0])
@@ -49,7 +58,7 @@ with target.open("x", encoding="utf-8", buffering=1) as fh:
                 continue
         avail = psutil.virtual_memory().available
         stamp = int(time.time() * 1000)
-        sample = {"unixMs": stamp, "freeRam": avail, **counters}
+        sample = {"parts": components, "unixMs": stamp, "freeRam": avail, **counters}
         if avail < 2304 * 1024**2 and root.is_running():
             sample["aborted"] = "available RAM fell below 2304 MiB"
             if root.create_time() == root_created:

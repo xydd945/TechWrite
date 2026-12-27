@@ -164,7 +164,7 @@ if ($Case -like 'graphswitch*') {
   if ($LASTEXITCODE) { throw 'Graph switch fixture failed' }
 }
 if ($Case -like 'guidehwprofilemix*'){Copy-Item -LiteralPath (Join-Path $work 'fixtures\Routing.pdf') -Destination $workspace}
-if ($Case -like 'guidehwprofilemix*' -or $Case -in 'guidehwprofilecontrol','guidehwprofilestress','hovergraph','sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+if ($Case -like 'guidehwprofilemix*' -or $Case -in 'guidehwprofilelifemix','guidehwprofilelifefull', 'guidehwprofilecontrol','guidehwprofilestress','hovergraph','sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
   node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'hovergraph','sashsweep','sashprofile','graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
@@ -173,7 +173,7 @@ if ($Case -like 'hdl*' -or $Case -eq 'gallery') {
   node "$PSScriptRoot\hdl-fixture.cjs" $workspace $(if ($Case -eq 'hdlscale') { '1400' } else { '240' }) $(if ($Case -eq 'hdlcompat') { 'oversize' } else { 'regular' })
   if ($LASTEXITCODE) { throw 'HDL fixture failed' }
 }
-if ($Case -in 'guidehwprofilecycle','guidehwprofilestress','guidehwprofiletrial','soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards','rootsteps','rootdiag') {
+if ($Case -like 'guidehwprofilelife*' -or $Case -in 'guidehwprofilecycle','guidehwprofilestress','guidehwprofiletrial','soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards','rootsteps','rootdiag') {
   $peer = Join-Path $data 'TestPeer'
   if (!(Test-Path -LiteralPath $peer)) {
     node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')});fs.appendFileSync(p.join(process.argv[2],'Atlas.md'),'\n\nSecond workspace.\n')" $seed $peer
@@ -190,7 +190,7 @@ if ($Retainers) {
   if ($Case -ne 'retention' -or $Baseline) { throw 'Snapshot requires -Case retention and the current bench binary' }
   $env:DW_BENCH_RETAINERS = 'yes'
 }
-if($Case -in 'guidehwprofilecycle','guidehwprofiletrial','guidehwprofilestress'){
+if($Case -like 'guidehwprofilelife*' -or $Case -in 'guidehwprofilecycle','guidehwprofiletrial','guidehwprofilestress'){
   $peer=Join-Path $data 'TestPeer'
   if(!(Test-Path -LiteralPath "$peer\benchmark.vcd")){
     $null=New-Item -ItemType HardLink -Path "$peer\benchmark.vcd" -Target (Join-Path $work "wave-fixtures-v1\$WaveInput.vcd")

@@ -28,6 +28,68 @@
       return {name:r.name,fields,ref:r.ref,address:r.address,source:r.source};
     });
   }
+  const same=(a,b)=>String(a||'').replace(/\\/g,'/').toLowerCase()===String(b||'').replace(/\\/g,'/').toLowerCase();
+  function registerRefs(spec,r){
+    if(!r)return [];
+    let address;
+    try{
+      if(r.fields.address!=null)address='0x'+(BigInt(r.fields.address)+BigInt(spec.options?.addressBase||0)).toString(16);
+    }catch{}
+    const data=typeof r.fields.data==='number'?'0x'+r.fields.data.toString(16):r.fields.data;
+    if(r.registers?.length)return r.registers.map(reg=>({
+      ...reg.ref,name:reg.name,absolute:reg.ref?.absolute??(spec.options?.addressBase!=null?address:null),
+      data,decoded:reg.fields,source:reg.source}));
+    if(address!=null&&['csr','axi','axil','apb','ahb','wishbone','tlp'].includes(spec.protocol))
+      return [{absolute:address,data}];
+    return [];
+  }
+  function matches(spec,r,ref){
+    return registerRefs(spec,r).some(item=>{
+      if(ref.name&&item.name&&ref.name!==item.name)return false;
+      if(ref.path&&item.path&&!same(ref.path,item.path))return false;
+      if(ref.absolute!=null&&item.absolute!=null){
+        try{return BigInt(ref.absolute)===BigInt(item.absolute);}catch{return false;}
+      }
+      return item.name&&item.name===ref.name;
+    });
+  }
+  function transaction(spec,label,start,end,fields={},issues=[],other={}){
+    const rec={protocol:spec.protocol,instance:spec.instance||'',label,start,end,fields,errors:issues,...other};
+    if(fields.address!=null&&fields.data!=null&&spec.options?.registers?.length){
+      rec.registers=register(fields.address,fields.data,spec.options.registers);
+      if(rec.registers.length===1){
+        const r=rec.registers[0];rec.label+=' · '+r.name;rec.fields={...fields,...r.fields};
+      }
+    }
+    return rec;
+  }
+  function octets(value,mask,msbFirst){
+    const n=Math.ceil(value.length/8),bytes=[],issues=[];
+    if(mask&&mask.length!==n)issues.push('KEEP 与数据字节数不匹配');
+    for(let k=0;k<n;k++){
+      const i=msbFirst?n-1-k:k;
+      if(mask&&mask.at(-1-i)!=='1'){
+        if(mask.at(-1-i)!=='0')issues.push('KEEP 未知');
+        continue;
+      }
+      const stop=value.length-8*i,byte=td.number(value.slice(Math.max(0,stop-8),stop));
+      if(byte==null)issues.push('数据含有 X/Z');else bytes.push(byte);
+    }
+    return {bytes,issues};
+  }
+  // Qualifying edges may be produced by the native directory or JS iterator.
+  // Decode the accepted value through the exact same field and error rules.
+  function beat(spec,time,get){
+    if(spec.protocol==='csr'){
+      const issues=[],fields={address:unpack(get('addr'),issues,'addr'),data:unpack(get('data'),issues,'data'),write:true};
+      if(spec.mapping.strb)fields.strobe=unpack(get('strb'),issues,'strb');
+      return transaction(spec,'写入',time,time,fields,issues);
+    }
+    const value=get('tdata'),{bytes,issues}=octets(value,get('tkeep'),spec.options?.msbFirst);
+    const fields={data:unpack(value,issues,'TDATA')};
+    for(const role of ['tkeep','tstrb','tlast','tid','tdest','tuser'])if(spec.mapping[role])fields[role]=unpack(get(role),issues,role);
+    return transaction(spec,'AXI-Stream',time,time,fields,issues,{bytes:issues.length?[]:bytes});
+  }
   function decode(raw,spec,range={}){
     const trace=raw.lookup?raw:td.index(raw),proto=spec.protocol;
     const def=maps.catalog.get(proto),map=spec.mapping,opts=spec.options||{},instance=spec.instance||'';
@@ -40,14 +102,8 @@
     const val=(key,t,errors=[])=>unpack(read(key,t),errors,key);
     const on=(key,t)=>!sig[key]||high(key,t);
     const out=[];
-    const emit=(label,start,end,fields={},issues=[],other={})=>{
-      const rec={protocol:proto,instance,label,start,end,fields,errors:issues,...other};
-      if(fields.address!=null&&fields.data!=null&&opts.registers?.length){
-        rec.registers=register(fields.address,fields.data,opts.registers);
-        if(rec.registers.length===1){
-          const r=rec.registers[0];rec.label+=' · '+r.name;rec.fields={...fields,...r.fields};
-        }
-      }
+    const emit=(...args)=>{
+      const rec=transaction(spec,...args);
       out.push(rec);
       return rec;
     };
@@ -193,9 +249,7 @@
         const issues=[];
         if(proto==='csr'){
           if(!high('wr',t))continue;
-          const fields={address:val('addr',t,issues),data:val('data',t,issues),write:true};
-          if(sig.strb)fields.strobe=val('strb',t,issues);
-          emit('写入',t,t,fields,issues);continue;
+          out.push(beat(spec,t,k=>read(k,t)));continue;
         }
         if(proto==='ahb'){
           if(!high('hready',t))continue;
@@ -345,25 +399,12 @@
       for(const t of td.edges(sig.clk,opts.edge||'rising',from,to)){
         if(!on('reset_n',t)){if(start!=null)flush(end,true);continue;}
         if(!high(valid,t)||!on(ready,t))continue;
-        const value=read(data,t),mask=read(keep,t),n=Math.ceil(value.length/8);
-        const octets=[],problems=[];
-        if(mask&&mask.length!==n)problems.push('KEEP 与数据字节数不匹配');
-        for(let k=0;k<n;k++){
-          const i=opts.msbFirst?n-1-k:k;
-          if(mask&&mask.at(-1-i)!=='1'){
-            if(mask.at(-1-i)!=='0')problems.push('KEEP 未知');
-            continue;
-          }
-          const stop=value.length-8*i,byte=td.number(value.slice(Math.max(0,stop-8),stop));
-          if(byte==null)problems.push('数据含有 X/Z');else octets.push(byte);
-        }
         if(axis){
-          const fields={data:unpack(value,problems,'TDATA')};
-          for(const role of ['tkeep','tstrb','tlast','tid','tdest','tuser'])if(sig[role])fields[role]=val(role,t,problems);
-          emit('AXI-Stream',t,t,fields,problems,{bytes:problems.length?[]:octets});
+          out.push(beat(spec,t,k=>read(k,t)));
         }else{
+          const {bytes:items,issues:problems}=octets(read(data,t),read(keep,t),opts.msbFirst);
           if(start==null)start=t;
-          end=t;issues.push(...problems);buffer.push(...octets);
+          end=t;issues.push(...problems);buffer.push(...items);
           if(high(last,t)||!sig[last]&&(!opts.frameBytes||buffer.length>=opts.frameBytes))flush(t);
         }
       }
@@ -389,5 +430,5 @@
     }
     return {bytes,times,ends,byteErrors};
   }
-  return {decode,register,flattened};
+  return {decode,register,flattened,beat,registerRefs,matches};
 });

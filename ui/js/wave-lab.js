@@ -33,7 +33,9 @@
         row[pos.get(sig.name)]=sig.formula.get(name=>record?valueAt(record,pos.get(name)):row[pos.get(name)]).map(b=>b===0||b===1?b:null);
       }
     }
+    let rangePending=false;
     function range(){
+      if(rangePending)throw Error("编辑区间没有就绪");
       const last=wave.samples.length?lastIndex():-1;
       const a=Number($('a').value||0),b=$('b').value===''?last:Number($('b').value);
       if(last<0||!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<a||b>last)
@@ -57,7 +59,7 @@
       $('delta').textContent='Δ '+(Number($('b').value||$('b').placeholder)-Number($('a').value||0))+' 点';
     }
     function reset(){
-      abort();anchorTimes.clear();busy=false;undo.length=redo.length=derived.length=0;
+      unlockRange();abort();anchorTimes.clear();busy=false;undo.length=redo.length=derived.length=0;
       derived.push(...wave.signals.filter(s=>s.formula).sort((a,b)=>a.sequence-b.sequence));
       $('b').value='';$('a').value='0';markers=false;
       cache=columns=selected=null;info('');update();
@@ -150,6 +152,18 @@
     function fft(){
       const [a,b]=range(),rate=Number($('rate').value);
       if(!selected)throw Error('请先选择信号');
+      if(wave.trace?.native&&SF.spectrum){
+        const owner=wave.trace;
+        return Promise.all([SF.traceNative.timeOf(a),SF.traceNative.timeOf(b)]).then(([start,end])=>{
+          if(owner!==wave.trace)return;
+          const config=SF.spectralSetup.defaults(selected.name);
+          config.from=String(start);config.to=String(end);config.follow=!!SF.measures.book().frequency();
+          config.channels[0].encoding=$('signed').checked?'signed':config.channels[0].encoding;
+          config.settings.window=$('window').value;
+          if(rate>0&&$('rate').value!==$('rate').defaultValue)config.settings.rate=rate;
+          SF.spectralSetup.setup(null,config);
+        });
+      }
       const signed=$('signed').checked,index=positions().get(selected.name);
       let actual=rate;
       if(wave.trace && b>a){
@@ -223,7 +237,10 @@
     }
     action('undo',()=>history('undo'));action('redo',()=>history('redo'));
     host.ontoggle=()=>{update();render();};
-    function rangeAt(a,b){
+    function prepareRange(){rangePending=true;$('edit').disabled=true;markers=false;}
+    function unlockRange(){rangePending=false;$('edit').disabled=false;$('a').readOnly=$('b').readOnly=false;}
+    function rangeAt(a,b,locked){
+      unlockRange();$('a').readOnly=$('b').readOnly=locked;
       $('a').value=String(a);$('b').value=String(b);markers=false;update();
     }
     function saveState(){return {undo:undo.slice(),redo:redo.slice(),selected,markers,a:$('a').value,b:$('b').value};}
@@ -232,6 +249,6 @@
       undo.splice(0,undo.length,...s.undo);redo.splice(0,redo.length,...s.redo);
       selected=s.selected;markers=s.markers;$('a').value=s.a;$('b').value=s.b;update();
     }
-    return {select,reset,update,calculate,annotate,cursor,rangeAt,saveState,restoreState};
+    return {select,reset,update,calculate,annotate,cursor,rangeAt,prepareRange,unlockRange,saveState,restoreState};
   };
 })(window.SF);

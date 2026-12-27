@@ -348,5 +348,33 @@
     "height": 1097,
     "bytes": 53284,
     "sha256": "92285b37858d652b050cf4145d0373c2ab12134b6dc984bfe0d5142053104ee7"
+  },
+  {
+    "name": "measurement.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 60956,
+    "sha256": "e09717bf312cd998d785526bc7c8e425f67c8846f66b17c3f4f9f3a2ea47c5c8"
+  },
+  {
+    "name": "spectral-analysis.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 86818,
+    "sha256": "4d8bf51312336ba6de518ede9c0893b3257caa76d940bd1dd2ef6cd5be46cf79"
+  },
+  {
+    "name": "spectral-setup.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 80152,
+    "sha256": "aacf278780b53ccd2c4a8ec471b91078effa5f42b772e5b6449f07b525d39d59"
+  },
+  {
+    "name": "atlas-link.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 159614,
+    "sha256": "a549dffa7a6ddcd3561c0da5b4fb0f05bf6a4ccc1c61f88c1579d905e572f9c2"
   }
 ]

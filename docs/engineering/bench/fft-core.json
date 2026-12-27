@@ -1,0 +1,564 @@
+{
+  "reference": "tools/workbench/signal-profile.cjs",
+  "rust": "wave-core/examples/fft.rs",
+  "timings": [
+    {
+      "count": 4096,
+      "jsMs": 1.087,
+      "rustColdUs": 366,
+      "rustWarmUs": 94,
+      "rustWarmKernelUs": 5
+    },
+    {
+      "count": 262144,
+      "jsMs": 56.653,
+      "rustColdUs": 8543,
+      "rustWarmUs": 6278,
+      "rustWarmKernelUs": 1144
+    },
+    {
+      "count": 1048576,
+      "jsMs": 239.918,
+      "rustColdUs": 36468,
+      "rustWarmUs": 26406,
+      "rustWarmKernelUs": 5917
+    }
+  ],
+  "runs": [
+    {
+      "legacy": {
+        "node": "v24.22.3",
+        "fft": [
+          {
+            "count": 4096,
+            "sourceMs": 0.284,
+            "fftMs": 1.199,
+            "peak": 127,
+            "amplitude": 16384.042
+          },
+          {
+            "count": 262144,
+            "sourceMs": 4.845,
+            "fftMs": 56.653,
+            "peak": 127,
+            "amplitude": 16384.002
+          },
+          {
+            "count": 1048576,
+            "sourceMs": 14.437,
+            "fftMs": 229.103,
+            "peak": 127,
+            "amplitude": 16384.001
+          }
+        ],
+        "virtual": {
+          "rows": 65536,
+          "result": 8355840,
+          "ms": 121.403
+        }
+      },
+      "rust": [
+        {
+          "amplitude": 16384.04188089981,
+          "cached": false,
+          "fftUs": 36,
+          "metricsUs": 46,
+          "peak": 127,
+          "planUs": 342,
+          "samples": 4096,
+          "sourceUs": 108,
+          "totalUs": 487,
+          "windowUs": 47
+        },
+        {
+          "amplitude": 16384.04188089981,
+          "cached": true,
+          "fftUs": 5,
+          "metricsUs": 29,
+          "peak": 127,
+          "planUs": 15,
+          "samples": 4096,
+          "sourceUs": 108,
+          "totalUs": 87,
+          "windowUs": 36
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": false,
+          "fftUs": 1336,
+          "metricsUs": 1688,
+          "peak": 127,
+          "planUs": 2681,
+          "samples": 262144,
+          "sourceUs": 4761,
+          "totalUs": 8543,
+          "windowUs": 2580
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": true,
+          "fftUs": 1213,
+          "metricsUs": 1525,
+          "peak": 127,
+          "planUs": 712,
+          "samples": 262144,
+          "sourceUs": 4761,
+          "totalUs": 6029,
+          "windowUs": 2369
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": false,
+          "fftUs": 5406,
+          "metricsUs": 7201,
+          "peak": 127,
+          "planUs": 9492,
+          "samples": 1048576,
+          "sourceUs": 15803,
+          "totalUs": 32773,
+          "windowUs": 9494
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": true,
+          "fftUs": 5014,
+          "metricsUs": 6162,
+          "peak": 127,
+          "planUs": 2520,
+          "samples": 1048576,
+          "sourceUs": 15803,
+          "totalUs": 24162,
+          "windowUs": 9382
+        }
+      ]
+    },
+    {
+      "legacy": {
+        "node": "v24.22.3",
+        "fft": [
+          {
+            "count": 4096,
+            "sourceMs": 0.255,
+            "fftMs": 1.021,
+            "peak": 127,
+            "amplitude": 16384.042
+          },
+          {
+            "count": 262144,
+            "sourceMs": 4.427,
+            "fftMs": 57.22,
+            "peak": 127,
+            "amplitude": 16384.002
+          },
+          {
+            "count": 1048576,
+            "sourceMs": 14.913,
+            "fftMs": 223.499,
+            "peak": 127,
+            "amplitude": 16384.001
+          }
+        ],
+        "virtual": {
+          "rows": 65536,
+          "result": 8355840,
+          "ms": 108.328
+        }
+      },
+      "rust": [
+        {
+          "amplitude": 16384.04188089981,
+          "cached": false,
+          "fftUs": 18,
+          "metricsUs": 48,
+          "peak": 127,
+          "planUs": 203,
+          "samples": 4096,
+          "sourceUs": 97,
+          "totalUs": 315,
+          "windowUs": 41
+        },
+        {
+          "amplitude": 16384.04188089981,
+          "cached": true,
+          "fftUs": 6,
+          "metricsUs": 29,
+          "peak": 127,
+          "planUs": 15,
+          "samples": 4096,
+          "sourceUs": 97,
+          "totalUs": 93,
+          "windowUs": 36
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": false,
+          "fftUs": 826,
+          "metricsUs": 1512,
+          "peak": 127,
+          "planUs": 2211,
+          "samples": 262144,
+          "sourceUs": 4463,
+          "totalUs": 7224,
+          "windowUs": 2462
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": true,
+          "fftUs": 1016,
+          "metricsUs": 1757,
+          "peak": 127,
+          "planUs": 590,
+          "samples": 262144,
+          "sourceUs": 4463,
+          "totalUs": 6023,
+          "windowUs": 2408
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": false,
+          "fftUs": 5383,
+          "metricsUs": 6707,
+          "peak": 127,
+          "planUs": 9990,
+          "samples": 1048576,
+          "sourceUs": 15754,
+          "totalUs": 32609,
+          "windowUs": 9472
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": true,
+          "fftUs": 5703,
+          "metricsUs": 6320,
+          "peak": 127,
+          "planUs": 3306,
+          "samples": 1048576,
+          "sourceUs": 15754,
+          "totalUs": 25971,
+          "windowUs": 9487
+        }
+      ]
+    },
+    {
+      "legacy": {
+        "node": "v24.22.3",
+        "fft": [
+          {
+            "count": 4096,
+            "sourceMs": 0.28,
+            "fftMs": 1.138,
+            "peak": 127,
+            "amplitude": 16384.042
+          },
+          {
+            "count": 262144,
+            "sourceMs": 4.748,
+            "fftMs": 65.546,
+            "peak": 127,
+            "amplitude": 16384.002
+          },
+          {
+            "count": 1048576,
+            "sourceMs": 14.502,
+            "fftMs": 245.174,
+            "peak": 127,
+            "amplitude": 16384.001
+          }
+        ],
+        "virtual": {
+          "rows": 65536,
+          "result": 8355840,
+          "ms": 121.379
+        }
+      },
+      "rust": [
+        {
+          "amplitude": 16384.04188089981,
+          "cached": false,
+          "fftUs": 18,
+          "metricsUs": 43,
+          "peak": 127,
+          "planUs": 213,
+          "samples": 4096,
+          "sourceUs": 97,
+          "totalUs": 321,
+          "windowUs": 42
+        },
+        {
+          "amplitude": 16384.04188089981,
+          "cached": true,
+          "fftUs": 5,
+          "metricsUs": 29,
+          "peak": 127,
+          "planUs": 20,
+          "samples": 4096,
+          "sourceUs": 97,
+          "totalUs": 96,
+          "windowUs": 36
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": false,
+          "fftUs": 1132,
+          "metricsUs": 1695,
+          "peak": 127,
+          "planUs": 12085,
+          "samples": 262144,
+          "sourceUs": 4470,
+          "totalUs": 17506,
+          "windowUs": 2349
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": true,
+          "fftUs": 1221,
+          "metricsUs": 1809,
+          "peak": 127,
+          "planUs": 585,
+          "samples": 262144,
+          "sourceUs": 4470,
+          "totalUs": 6405,
+          "windowUs": 2490
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": false,
+          "fftUs": 6173,
+          "metricsUs": 7895,
+          "peak": 127,
+          "planUs": 11068,
+          "samples": 1048576,
+          "sourceUs": 16863,
+          "totalUs": 36813,
+          "windowUs": 10434
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": true,
+          "fftUs": 5917,
+          "metricsUs": 7399,
+          "peak": 127,
+          "planUs": 3354,
+          "samples": 1048576,
+          "sourceUs": 16863,
+          "totalUs": 27843,
+          "windowUs": 10016
+        }
+      ]
+    },
+    {
+      "legacy": {
+        "node": "v24.22.3",
+        "fft": [
+          {
+            "count": 4096,
+            "sourceMs": 0.298,
+            "fftMs": 1.087,
+            "peak": 127,
+            "amplitude": 16384.042
+          },
+          {
+            "count": 262144,
+            "sourceMs": 4.572,
+            "fftMs": 55.979,
+            "peak": 127,
+            "amplitude": 16384.002
+          },
+          {
+            "count": 1048576,
+            "sourceMs": 14.514,
+            "fftMs": 248.737,
+            "peak": 127,
+            "amplitude": 16384.001
+          }
+        ],
+        "virtual": {
+          "rows": 65536,
+          "result": 8355840,
+          "ms": 123.968
+        }
+      },
+      "rust": [
+        {
+          "amplitude": 16384.04188089981,
+          "cached": false,
+          "fftUs": 21,
+          "metricsUs": 48,
+          "peak": 127,
+          "planUs": 250,
+          "samples": 4096,
+          "sourceUs": 100,
+          "totalUs": 366,
+          "windowUs": 41
+        },
+        {
+          "amplitude": 16384.04188089981,
+          "cached": true,
+          "fftUs": 5,
+          "metricsUs": 29,
+          "peak": 127,
+          "planUs": 17,
+          "samples": 4096,
+          "sourceUs": 100,
+          "totalUs": 94,
+          "windowUs": 36
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": false,
+          "fftUs": 1271,
+          "metricsUs": 1955,
+          "peak": 127,
+          "planUs": 2876,
+          "samples": 262144,
+          "sourceUs": 5831,
+          "totalUs": 9013,
+          "windowUs": 2635
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": true,
+          "fftUs": 1019,
+          "metricsUs": 1956,
+          "peak": 127,
+          "planUs": 535,
+          "samples": 262144,
+          "sourceUs": 5831,
+          "totalUs": 6278,
+          "windowUs": 2486
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": false,
+          "fftUs": 5789,
+          "metricsUs": 7130,
+          "peak": 127,
+          "planUs": 9427,
+          "samples": 1048576,
+          "sourceUs": 19063,
+          "totalUs": 46251,
+          "windowUs": 22469
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": true,
+          "fftUs": 7869,
+          "metricsUs": 6912,
+          "peak": 127,
+          "planUs": 3872,
+          "samples": 1048576,
+          "sourceUs": 19063,
+          "totalUs": 29700,
+          "windowUs": 9692
+        }
+      ]
+    },
+    {
+      "legacy": {
+        "node": "v24.22.3",
+        "fft": [
+          {
+            "count": 4096,
+            "sourceMs": 0.259,
+            "fftMs": 1.008,
+            "peak": 127,
+            "amplitude": 16384.042
+          },
+          {
+            "count": 262144,
+            "sourceMs": 4.455,
+            "fftMs": 52.394,
+            "peak": 127,
+            "amplitude": 16384.002
+          },
+          {
+            "count": 1048576,
+            "sourceMs": 13.877,
+            "fftMs": 239.918,
+            "peak": 127,
+            "amplitude": 16384.001
+          }
+        ],
+        "virtual": {
+          "rows": 65536,
+          "result": 8355840,
+          "ms": 109.29
+        }
+      },
+      "rust": [
+        {
+          "amplitude": 16384.04188089981,
+          "cached": false,
+          "fftUs": 19,
+          "metricsUs": 90,
+          "peak": 127,
+          "planUs": 235,
+          "samples": 4096,
+          "sourceUs": 113,
+          "totalUs": 390,
+          "windowUs": 41
+        },
+        {
+          "amplitude": 16384.04188089981,
+          "cached": true,
+          "fftUs": 8,
+          "metricsUs": 31,
+          "peak": 127,
+          "planUs": 18,
+          "samples": 4096,
+          "sourceUs": 113,
+          "totalUs": 98,
+          "windowUs": 36
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": false,
+          "fftUs": 967,
+          "metricsUs": 1747,
+          "peak": 127,
+          "planUs": 2697,
+          "samples": 262144,
+          "sourceUs": 4769,
+          "totalUs": 8158,
+          "windowUs": 2491
+        },
+        {
+          "amplitude": 16384.002014389913,
+          "cached": true,
+          "fftUs": 1144,
+          "metricsUs": 1839,
+          "peak": 127,
+          "planUs": 713,
+          "samples": 262144,
+          "sourceUs": 4769,
+          "totalUs": 6452,
+          "windowUs": 2472
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": false,
+          "fftUs": 5863,
+          "metricsUs": 8141,
+          "peak": 127,
+          "planUs": 11095,
+          "samples": 1048576,
+          "sourceUs": 16810,
+          "totalUs": 36468,
+          "windowUs": 10088
+        },
+        {
+          "amplitude": 16384.00064236348,
+          "cached": true,
+          "fftUs": 6336,
+          "metricsUs": 6379,
+          "peak": 127,
+          "planUs": 2537,
+          "samples": 1048576,
+          "sourceUs": 16810,
+          "totalUs": 26406,
+          "windowUs": 10041
+        }
+      ]
+    }
+  ]
+}

@@ -571,6 +571,105 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(w.info().signals.some(s=>s.name==='atlas_top.enable')&&w.names().includes('atlas_top.enable'),'RTL to waveform');
     return;
   }
+  if(f==='guidehwtracemeasure'){
+    await arrange([1440,'hdl']);
+    const m=SF.measures,w=SF.scope,n=SF.traceNative,td=SF.traceData;
+    const list=()=>m.book().spans().map(p=>String(p.delta)).join(',');
+    const open=()=>{m.show();return wait(()=>$('#wb-view-lab-measure .probe-grid'),'measurement pane');};
+    w.open(SF.samples.atlas());await stable(150);await open();
+    m.create(100);m.create(120);m.create(150);await stable(160);
+    ok(list()==='20,30'&&$$('#hdl-wave [data-cursor]').length===3,'three draggable cursors');
+    m.mode('reference','A');ok(list()==='20,50','relative deltas');
+    m.pair('A','C');m.pair('B','C');ok(list()==='50,30','two manual pairs');
+    m.move('B',200);m.mode('adjacent');
+    m.clock('A','B',{signal:'atlas_top.gated_clk',edge:'rising',hz:1e8});
+    m.clock('A','B',{signal:'atlas_top.adc_clk',edge:'falling',hz:1e8});
+    await m.interval('A','B');m.spectrum('A','B');
+    await wait(()=>$$('.probe-readout strong').map(n=>n.textContent).join(',')==='6,10,10,10','gated and nominal');
+    ok(m.book().edit.to===200n,'locked copy');
+    await stable(160);await shot('measurement');
+    const spec=SF.protocolMap.template('csr',w.snapshot(),SF.protocolMap.guess('csr',w.info().signals)[0],{registers:SF.samples.registers});
+    const lane=await SF.tracks.add(spec);
+    const a=$('[data-lab="a"]'),b=$('[data-lab="b"]'),range=a.value+'..'+b.value;
+    ok(a.readOnly&&b.readOnly,'write span protected');
+    await SF.tracks.select(lane,0,'locate');
+    m.move('B',300);await m.ready();
+    ok(m.book().frequency().to===300n&&m.book().edit.to===200n&&a.value+'..'+b.value===range,'editor stays locked after zoom and B moves');
+    const snapshot=w.snapshot(),samples=SF.samples.atlas(),sig='atlas_top.csr_wdata';
+    w.source.selectSignal(sig);await stable(140);$('[data-lab="values"]').value='7';pick('[data-lab="edit"]');
+    await stable(100);const changed=w.snapshot([sig]);
+    ok(td.integer(changed.read(sig,120))===7n&&td.integer(changed.read(sig,220))===3n,'locked writes never target later samples');
+    pick('[data-lab="undo"]');await stable(120);
+    ok(td.integer(w.snapshot([sig]).read(sig,120))===5n,'undo restores prior data');
+    const token=await n.open(cfg.root+'\\capture.fst',{policy:{disk:false}});await n.waitComplete(token);
+    ok(!m.book().points.size,'no cursor migration between recordings');
+    m.create(100);m.create(200);m.clock('A','B',{signal:'tb_capture.adc_clk',edge:'rising',hz:1e8});
+    await m.interval('A','B');
+    await wait(()=>$('.probe-readout strong')?.textContent==='10','native clock counting');
+    ok(await n.timeOf(+a.value)===100n&&await n.timeOf(+b.value)===200n,'native exact editing indices');
+    await n.close();
+    return;
+  }
+  if(f==='guidehwtracefft'){
+    await arrange([1440,'hdl']);h.show('wave');await stable(120);
+    const fft=SF.spectrum,w=SF.scope,m=SF.measures,host='#wb-view-lab-spectrum';
+    const waitLine=async previous=>{
+      await wait(()=>{
+        if($(host+' .wb-note[data-error=true]'))throw Error($(host+' .wb-note[data-error=true]').textContent);
+        return fft.current()?.id!==previous&&fft.current()?.info;
+      },'spectrum changed',10000);
+      await stable(170);return fft.current();
+    };
+    const tone=await fft.example(true);await stable(270);
+    profile.spectrum=[];
+    const add=(s)=>profile.spectrum.push({title:s.title,info:s.info,timing:s.timing});
+    add(tone);
+    const freq=125e6*117/2048,peak=s=>s.info.first+s.info.peak*s.info.step;
+    ok(tone.info.count===2048&&tone.info.complex&&peak(tone)===freq,'desktop IQ qualified samples and positive peak');
+    const zero=await SF.spectralEngine.point(tone,freq);
+    ok(Math.abs(zero.amplitude-15200)<1,'IQ coherent gain');
+    await fft.mark(freq);await fft.mark(freq*2);await stable(110);
+    ok(fft.markers().length===2&&$$(host+' .freq-pins button').length===2,'independent spectral cursors');
+    const canvas=$(host+' .freq-canvas'),bounds=canvas.getBoundingClientRect();
+    ok(bounds.width>250&&bounds.height>90&&canvas.width>bounds.width,'DPI canvas rendered');
+    const initial=fft.range();
+    canvas.dispatchEvent(new WheelEvent('wheel',{bubbles:true,clientX:bounds.left+bounds.width*.5,deltaY:-150,cancelable:true}));await stable(130);
+    ok(fft.range()[1]-fft.range()[0]<initial[1]-initial[0],'spectrum wheel zoom');
+    fft.full();
+    const overlay=await fft.run({...tone.config,channels:tone.config.channels.slice(0,1),settings:{...tone.config.settings,window:'blackmanHarris'}},{overlay:true});
+    add(overlay);
+    ok(fft.lines().length===2&&overlay.info.cached&&peak(overlay)===freq,'overlay and reusable plan');
+    await stable(210);await shot('spectral-analysis');
+    let csv='';
+    for await(const part of SF.spectralEngine.exportCsv(overlay))csv+=part;
+    const rows=csv.trim().split(/\r?\n/);
+    ok(rows.length===1026&&Number(rows[118].split(',')[1])===freq,'CSV has all exact frequency bins');
+    fft.setup(null,tone.config);
+    await wait(()=>$('.freq-settings[open]'),'setup');
+    ok($('.freq-settings [aria-label="条件"]').value.includes('adc.tready'),'condition binding visible');
+    await shot('spectral-setup');$('.freq-settings').close();
+    m.create(0);m.create(10000);m.spectrum('A','B');
+    const moved=await waitLine(overlay.id);
+    ok(moved.info.count>250&&moved.info.count<2048,'select a cursor pair for a new spectrum');
+    await m.interval('A','B');
+    m.move('B',15000);
+    const grown=await waitLine(moved.id);
+    ok(grown.info.count>moved.info.count&&m.book().edit.to===10000n,'FFT follows independent of locked edit');
+    const token=await SF.traceNative.open(cfg.root+'\\capture.fst',{policy:{disk:false}});await SF.traceNative.waitComplete(token);
+    const p='tb_capture.u_tlp.',signals=w.info().signals;
+    const disk=await fft.run({channels:[SF.sampleData.channel(signals,p+'data')],from:'0',to:'405',
+      settings:{length:16,window:'hann',rate:125e6,removeDc:true,harmonics:5},
+      sampling:{clock:p+'clk',edge:'rising',tests:[[p+'valid',true],[p+'ready',true]]}});
+    add(disk);ok(disk.source==='file'&&disk.info.count===16&&disk.info.step===125e6/16&&disk.timing.inputBytes===0,'Rust samples FST source without copying waveform');
+    const actual=await SF.spectralEngine.query(disk.id,0,disk.bins);
+    const ref=SF.waveSignal.fft(Float64Array.from([64,0,0,1,18,52,86,15,64,0,0,8,222,173,190,239]),125e6);
+    ok([...actual].slice(1).every((x,i)=>Math.abs(x-ref.bins[i+1])<.00001),'bin amplitudes match legacy independent check');
+    fft.clear();await stable(80);
+    let denied=false;try{await SF.spectralEngine.query(disk.id,0,1);}catch{denied=true;}
+    ok(denied&&!fft.lines().length,'closed FFT data is inaccessible');
+    await SF.traceNative.close();
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

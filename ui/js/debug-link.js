@@ -4,7 +4,6 @@
   'use strict';
   const {wb,el,btn,row,modal,note,virtual,handle,field,project}=SF.lab;
   const wave=SF.scope,tracks=SF.tracks;
-  const same=(a,b)=>String(a||'').replace(/\\/g,'/').toLowerCase()===String(b||'').replace(/\\/g,'/').toLowerCase();
   let generation=0;
   function choose(title,items,render,open,{force=false,empty='没有匹配项'}={}){
     if(!items.length){SF.toast(empty);return;}
@@ -28,20 +27,7 @@
     dlg.dialog.addEventListener('close',()=>list.dispose(),{once:true});
     dlg.show(filter);filt();
   }
-  function registerRefs(t,r){
-    if(!r)return [];
-    let address;
-    try{
-      if(r.fields.address!=null)address='0x'+(BigInt(r.fields.address)+BigInt(t.spec.options?.addressBase||0)).toString(16);
-    }catch{}
-    const data=typeof r.fields.data==='number'?'0x'+r.fields.data.toString(16):r.fields.data;
-    if(r.registers?.length)return r.registers.map(reg=>({
-      ...reg.ref,name:reg.name,absolute:reg.ref?.absolute||(t.spec.options.addressBase?address:null),
-      data,decoded:reg.fields,source:reg.source}));
-    if(address!=null&&['csr','axi','axil','apb','ahb','wishbone','tlp'].includes(t.spec.protocol))
-      return [{absolute:address,data}];
-    return [];
-  }
+  const registerRefs=(t,r)=>SF.bus.registerRefs(t.spec,r);
   const session=evt=>tracks.list().find(t=>t.id===evt.trackId);
   function locateRegister(t,r){
     if(wb.locked('registers'))return;
@@ -56,23 +42,54 @@
     if(!tracks.list().includes(t))return;
     tracks.openList(t,i);tracks.select(t,i,'locate','registers');
   }
-  function fromRegister(ref){
-    const hits=[];
+  const describeHit=({t,r})=>[t.spec.instance,SF.traceData.scaled(r.start,wave.info().seconds),r.label,r.fields.data].join(' · ');
+  async function fromRegister(ref){
+    const hits=[],paged=[];
     for(const t of tracks.list()){
+      if(t.paged){
+        if(t.spec.protocol==='csr')paged.push(t);
+        continue;
+      }
       for(let i=0;i<t.rows.length;i++){
         const r=t.rows[i];
-        const matches=registerRefs(t,r).some(item=>{
-          if(ref.name&&item.name&&ref.name!==item.name)return false;
-          if(ref.path&&item.path&&!same(ref.path,item.path))return false;
-          if(ref.absolute!=null&&item.absolute!=null)return BigInt(ref.absolute)===BigInt(item.absolute);
-          return item.name&&item.name===ref.name;
-        });
-        if(matches)hits.push({t,r,i});
+        if(SF.bus.matches(t.spec,r,ref))hits.push({t,r,i});
       }
     }
-    return choose((ref.name||ref.absolute)+' · 匹配事务',hits,({t,r})=>[
-      t.spec.instance,SF.traceData.scaled(r.start,wave.info().seconds),r.label,r.fields.data].join(' · '),
-      moveTransaction,{empty:'当前解码轨道内没有此寄存器的传输'});
+    const title=(ref.name||ref.absolute)+' · 匹配事务';
+    if(!paged.length)return choose(title,hits,describeHit,moveTransaction,{empty:'当前解码轨道内没有此寄存器的传输'});
+    const dlg=modal(title,{wide:true});
+    const controller=new AbortController(),status=note('正在核对各总线实例…'),picker=el('div','scope-picker');
+    dlg.body.append(status,picker);dlg.show();
+    let count=hits.length;
+    const segments=[];
+    const list=virtual(picker,j=>{
+      if(j<hits.length)return btn(describeHit(hits[j]),null,()=>{dlg.close();moveTransaction(hits[j]);},'scope-option');
+      const part=segments.find(b=>j>=b.first&&j<b.end);if(!part)return;
+      const {t,reader}=part,i=part.items.at(j-part.first);
+      const button=btn('读取传输 '+(i+1)+'…',null,()=>{
+        if(reader===t.paged){dlg.close();moveTransaction({t,i});}
+      },'scope-option');
+      reader.read(i).then(r=>{if(r&&reader===t.paged)button.textContent=describeHit({t,r});})
+        .catch(e=>{button.disabled=true;button.textContent=SF.lab.reason(e);});
+      return button;
+    },33);
+    dlg.dialog.addEventListener('close',()=>{controller.abort();list.dispose();},{once:true});
+    try{
+      for(const t of paged){
+        const reader=t.paged;if(!reader)continue;
+        const items=await reader.find({ref},controller.signal,(n,total)=>{
+          status.textContent=t.spec.instance+' · '+n.toLocaleString()+' / '+total.toLocaleString();
+        });
+        if(controller.signal.aborted||reader!==t.paged)return;
+        segments.push({t,reader,items,first:count,end:count+items.length});count+=items.length;
+      }
+      if(count===1){
+        const one=hits[0]||segments.find(v=>v.items.length);
+        dlg.close();moveTransaction(hits[0]||{t:one.t,i:one.items.at(0)});return;
+      }
+      status.textContent=count?count.toLocaleString()+' 笔传输，选择实例和时刻':'当前解码轨道内没有此寄存器的传输';
+      list.set(count,true);
+    }catch(e){if(!controller.signal.aborted)status.textContent=SF.lab.reason(e);}
   }
   function sources(design,name){
     const parts=name.replace(/\[\d+(?::\d+)?\]$/,'').split('.'),leaf=parts.pop();

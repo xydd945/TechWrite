@@ -1,0 +1,291 @@
+{
+  "baseline": "236182b + measurement UI, final group adds compiled MuPDF reuse",
+  "samples": "wave-isolation.json.gz",
+  "summary": {
+    "trace": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "C",
+      "scene": "guidehwprofilelifetrace",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 35.9,
+        "webviewPeakMiB": 264.7,
+        "gpuProcessPeakMiB": 55.4,
+        "groupPeakMiB": 306,
+        "inputCount": 0,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": 23.16,
+        "gpuMaxPercent": 11
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-isolate2-trace",
+          "metrics": {
+            "nativePeakMiB": 35.9,
+            "webviewPeakMiB": 264.7,
+            "gpuProcessPeakMiB": 55.4,
+            "groupPeakMiB": 306,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": 23.16,
+            "gpuMaxPercent": 11
+          }
+        }
+      ]
+    },
+    "window": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "C",
+      "scene": "guidehwprofilelifewindow",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 34,
+        "webviewPeakMiB": 377.5,
+        "gpuProcessPeakMiB": 55.1,
+        "groupPeakMiB": 432,
+        "inputCount": 0,
+        "longestTaskMs": 142,
+        "longTasks": 21,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": 24.44,
+        "gpuMaxPercent": 11
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 142,
+      "runs": [
+        {
+          "label": "hw-isolate2-window",
+          "metrics": {
+            "nativePeakMiB": 34,
+            "webviewPeakMiB": 377.5,
+            "gpuProcessPeakMiB": 55.1,
+            "groupPeakMiB": 432,
+            "inputCount": 0,
+            "longestTaskMs": 142,
+            "longTasks": 21,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": 24.44,
+            "gpuMaxPercent": 11
+          }
+        }
+      ]
+    },
+    "docs": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "C",
+      "scene": "guidehwprofilelifedocs",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 119.6,
+        "webviewPeakMiB": 592.9,
+        "gpuProcessPeakMiB": 60.6,
+        "groupPeakMiB": 692.8,
+        "inputCount": 0,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": 31.02,
+        "gpuMaxPercent": 7
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-isolate1-docs",
+          "metrics": {
+            "nativePeakMiB": 119.6,
+            "webviewPeakMiB": 592.9,
+            "gpuProcessPeakMiB": 60.6,
+            "groupPeakMiB": 692.8,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": 31.02,
+            "gpuMaxPercent": 7
+          }
+        }
+      ]
+    },
+    "pdf": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "C",
+      "scene": "guidehwprofilelifepdf",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 50.1,
+        "webviewPeakMiB": 554.3,
+        "gpuProcessPeakMiB": 49.7,
+        "groupPeakMiB": 603.7,
+        "inputCount": 0,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": 33.39,
+        "gpuMaxPercent": 7
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-isolate2-pdf",
+          "metrics": {
+            "nativePeakMiB": 50.1,
+            "webviewPeakMiB": 554.3,
+            "gpuProcessPeakMiB": 49.7,
+            "groupPeakMiB": 603.7,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": 33.39,
+            "gpuMaxPercent": 7
+          }
+        }
+      ]
+    },
+    "shared": {
+      "input": {
+        "bytes": 67108864,
+        "format": "digwriter.bench-wave/1",
+        "id": "medium",
+        "sha256": "1f8d37fea49eacba9fb8052bab84ea43be5af479b9ad3bc72a922206590ad103",
+        "signals": 256,
+        "timestamps": 123827,
+        "updates": 495794,
+        "visible": 80
+      },
+      "mode": "C",
+      "scene": "guidehwprofilelifepdf",
+      "display": [
+        1440,
+        940,
+        1.5
+      ],
+      "median": {
+        "nativePeakMiB": 53.7,
+        "webviewPeakMiB": 556.6,
+        "gpuProcessPeakMiB": 46.9,
+        "groupPeakMiB": 606.6,
+        "inputCount": 0,
+        "longestTaskMs": 0,
+        "longTasks": 0,
+        "jsRetainedMiB": null,
+        "jsReleasedMiB": 33.37,
+        "gpuMaxPercent": 8
+      },
+      "frameMs": null,
+      "syncMs": null,
+      "pathsMs": null,
+      "svgSwapMs": null,
+      "requestFrameMs": null,
+      "inputMs": null,
+      "inputToFrameMs": null,
+      "duringLoadInputMs": null,
+      "longestTaskMs": 0,
+      "runs": [
+        {
+          "label": "hw-isolate3-pdf",
+          "metrics": {
+            "nativePeakMiB": 53.7,
+            "webviewPeakMiB": 556.6,
+            "gpuProcessPeakMiB": 46.9,
+            "groupPeakMiB": 606.6,
+            "inputCount": 0,
+            "longestTaskMs": 0,
+            "longTasks": 0,
+            "jsRetainedMiB": null,
+            "jsReleasedMiB": 33.37,
+            "gpuMaxPercent": 8
+          }
+        }
+      ]
+    }
+  }
+}
