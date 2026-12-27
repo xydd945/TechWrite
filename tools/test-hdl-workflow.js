@@ -17,6 +17,29 @@ assert.deepEqual(targets.map(s=>s.name),['test','all','tb','regression','clean']
 assert.equal(targets[0].help,'Run VCS');
 assert.equal(targets[2].deps,'rtl.f');
 
+const vcs=flow.diagnostics([
+  'Error-[SE] Syntax error',
+  '  Following verilog source has syntax error :',
+  `  "tb.sv", 4: token is ';'`,
+  'Fatal: "tb.sv", 40: tb: at time 120000 ps',
+  'Fatal: "tb.sv", 40: duplicate',
+  '  "rtl with spaces/defs.svh", 12',
+  '%Error-WIDTH: rtl/alu.sv:14:8: message',
+  'Warning: ".\\rtl\\a.v", 2: some warning',
+  'ip/core.vh:92: another message'
+].join('\n'));
+assert.equal(vcs.vcsFatal,true);
+assert.deepEqual(vcs.issues,[
+  {path:'tb.sv',row:4,column:1},{path:'tb.sv',row:40,column:1},
+  {path:'rtl with spaces/defs.svh',row:12,column:1},{path:'rtl/alu.sv',row:14,column:8},
+  {path:'rtl/a.v',row:2,column:1},{path:'ip/core.vh',row:92,column:1}
+]);
+assert.deepEqual(flow.diagnostics(['../rtl.v:2:3:', '"/etc/rtl.sv", 7:', '"C:\\rtl.sv", 2:',
+  'x/../../y.sv:8:', 'Fatal: clean exit', 'good.sv:0:', 'not_a_module.txt:4:',
+  'bad.sv:999999999999999999999:'].join('\n')),{issues:[],vcsFatal:false});
+assert.equal(flow.diagnostics('%Error: top.sv:18:3: Fatal: model').vcsFatal,false);
+assert.equal(flow.diagnostics('Fatal: "/remote/tb.sv", 21: tb: at time 1 ns').vcsFatal,true);
+
 const sigs=[{name:'din',bits:64},{name:'u.enable',bits:1},{name:'other',bits:4}];
 const values={din:wave.literal('0x80000000000000AF',64),'u.enable':[1],other:[null,1,0,1]};
 const evalBits=s=>wave.compile(s,sigs).get(k=>values[k]);

@@ -571,7 +571,17 @@ window.SF.hdl = (function () {
       stopSim();closeWaveMenu();
       if(!storedLive)storedLive={...wave};
       const opts=Object.create(null);
-      for(const sig of data.signals)opts[sig.name]={bus:sig.bits>1};
+      let longest='';
+      for(const sig of data.signals){
+        opts[sig.name]={bus:sig.bits>1};
+        if(sig.name.length>longest.length)longest=sig.name;
+      }
+      // Use the spare room for hierarchical VCD names. This suggestion
+      // belongs to this trace only and never overwrites the user's setting.
+      if(settings.waveLabelW===WAVE_LABEL_W){
+        const label=waveLabelFont(el.wave);
+        data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
+      }
       Object.assign(wave,{signals:data.signals,trace:data,opts,view:null,full:false,order:[],
         samples:data.times.map(t=>({t,v:[]}))});
       lab?.reset();
@@ -862,10 +872,17 @@ window.SF.hdl = (function () {
     if (!isFinite(n)) return WAVE_LABEL_W;
     return Math.max(WAVE_LABEL_MIN, Math.min(WAVE_LABEL_MAX, n));
   }
-  function waveLabelWidth() { return clampLabelW(settings.waveLabelW); }
+  function waveLabelWidth(available) {
+    if(wave.trace?.autoLabelWidth){
+      const width=available||el.wave?.clientWidth||0;
+      return clampLabelW(Math.max(WAVE_LABEL_W,Math.min(wave.trace.autoLabelWidth,width*.38)));
+    }
+    return clampLabelW(settings.waveLabelW);
+  }
   function setWaveLabelWidth(w, save) {
     var next = clampLabelW(w);
-    if (next === settings.waveLabelW) return false;
+    if (next === settings.waveLabelW && !wave.trace?.autoLabelWidth) return false;
+    if(wave.trace)delete wave.trace.autoLabelWidth;
     settings.waveLabelW = next;
     if (save !== false) writeSettings();
     return true;
@@ -1184,7 +1201,7 @@ window.SF.hdl = (function () {
     }
     var W=host.clientWidth || 640;
     var padTop=wavePorts.TOP;
-    var labelW=waveLabelWidth();
+    var labelW=waveLabelWidth(W);
     var plotW=Math.max(1,W-labelW-WAVE_RIGHT_PAD);
     var H=Math.min(model.height,Math.max(64,host.clientHeight || 640));
     var virtual=model.height>H;
@@ -1265,7 +1282,9 @@ window.SF.hdl = (function () {
       svg.appendChild(tick);
       var text = document.createElementNS(ns, 'text');
       text.setAttribute('class', 'hdl-wave-tick-label');
-      text.setAttribute('x', String(Math.round(labelW + t.x) + 2));
+      const edge=wave.trace && t.x+String(t.label).length*7+4>plotW;
+      if(edge)text.setAttribute('text-anchor','end');
+      text.setAttribute('x', String(Math.round(labelW + t.x) + (edge?-2:2)));
       text.setAttribute('y', String(padTop - 9));
       text.textContent = t.label;
       svg.appendChild(text);
@@ -1473,6 +1492,10 @@ window.SF.hdl = (function () {
     node.setAttribute('aria-label',name);
     if (!ctx || ctx.measureText(name).width<=maxWidth) return;
     var suffix=name.match(/\[\d+\]$/)?.[0]||'';
+    if(wave.trace && name.includes('.')){
+      const leaf=name.slice(name.lastIndexOf('.')+1);
+      if(ctx.measureText('…'+leaf).width<=maxWidth)suffix=leaf;
+    }
     if (ctx.measureText('…'+suffix).width>maxWidth) suffix='';
     var lo=0,hi=name.length-suffix.length;
     while(lo<hi) {
@@ -1794,10 +1817,7 @@ window.SF.hdl = (function () {
   function onWaveMove(e) {
     if (splitDrag) {
       var next = clampLabelW(splitDrag.w0 + (e.clientX - splitDrag.x0));
-      if (next !== settings.waveLabelW) {
-        settings.waveLabelW = next;
-        renderWave({ dragging: true });
-      }
+      if (setWaveLabelWidth(next,false)) renderWave({ dragging: true });
       return;
     }
     if (waveDrag) {

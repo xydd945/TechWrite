@@ -13,7 +13,9 @@
 #flow-build button:hover,#flow-bar button:hover,.wave-lab button:hover{background:var(--accent-bg);border-color:var(--accent);cursor:pointer}
 #flow-build #flow-run,#flow-bar #flow-scan,.wave-lab .wave-submit{background:var(--accent);border-color:transparent;color:var(--on-accent);font-weight:600}
 #flow-targets button,#flow-issues button{color:var(--accent-link);font:12px var(--font-mono)}
-#flow-stop{color:var(--term-red)}
+#flow-stop,#flow-state[data-status=error]{color:var(--term-red)}
+#flow-state[data-status=warning]{color:var(--term-ochre)}
+#flow-state[data-status=ok]{color:var(--term-green)}
 #flow-code,#flow-log{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);padding:10px;font:12px/1.6 var(--font-mono);user-select:text}
 #flow-bar span,#flow-state{font-size:11px;color:var(--ink-3);overflow-wrap:anywhere}
 #flow-top{max-width:45%}

@@ -42,12 +42,34 @@
       'sim: build ## 运行测试平台','\t./obj_dir/dw_sim',''
     ].join('\n');
   }
-  if(typeof module==='object'&&module.exports){module.exports={recipes,template};return;}
+  // A VCS compiler diagnostic can put its location on the following line.
+  // Runtime Fatal can also be reported with a successful process exit.
+  function diagnostics(text){
+    const issues=[],seen=new Set();
+    let vcsFatal=false;
+    for(const line of text.replace(/\x1b\[[\d;]*m/g,'').split(/\r?\n/)){
+      const vcs=/^\s*(?:(Fatal|Error|Warning|Info)(?:-\[[^\]]+\])?:?\s*)?"([^"]+\.s?vh?)",\s*(\d+)(?=[:\s,]|$)/i.exec(line);
+      const normal=!vcs && /(?:^|:\s+)([^:\n"]+\.s?vh?):(\d+)(?::(\d+))?(?=[:\s]|$)/i.exec(line);
+      if(!vcs && !normal)continue;
+      if(vcs && /^fatal$/i.test(vcs[1]))vcsFatal=true;
+      const path=(vcs?vcs[2]:normal[1]).trim().replace(/\\/g,'/').replace(/^(\.\/)+/,'');
+      // A remote path outside the selected directory is not a local file.
+      if(/[:\x00-\x1f]/.test(path) || path.split('/').some(p=>!p || !p.trim().replace(/\.+$/,'')))continue;
+      const row=Number(vcs?vcs[3]:normal[2]),column=Number(normal?.[3]||1);
+      if(!Number.isSafeInteger(row)||row<1||!Number.isSafeInteger(column)||column<1)continue;
+      const key=path+':'+row+':'+column;
+      if(seen.has(key))continue;
+      seen.add(key);
+      issues.push({path,row,column});
+    }
+    return {issues,vcsFatal};
+  }
+  if(typeof module==='object'&&module.exports){module.exports={recipes,template,diagnostics};return;}
   const SF=root.SF,$=id=>document.getElementById('flow-'+id);
   const workspace=()=>SF.appActions?.getWorkspaceRoot?.()||'';
   const norm=s=>s.replace(/\\/g,'/').replace(/\/+$/,'');
   const invoke=(name,args)=>SF.api.invoke(name,args);
-  const note=s=>$('state').textContent=String(s?.message||s);
+  const note=s=>{$('state').removeAttribute('data-status');$('state').textContent=String(s?.message||s);};
   const guard=fn=>async()=>{try{await fn();}catch(e){note(e);}};
   let loose=null, generation=0, buildId='', config=null,dir='',makeRevision=0,selection=0;
   const selected=()=>loose?.root===workspace()?loose.files:null;
@@ -154,21 +176,37 @@
       if(follow)stream.scrollTop=stream.scrollHeight;
     }
     log.onmessage=msg=>{if(id===buildId){chunks+=msg;if(!frame)frame=requestAnimationFrame(flush);}};
-    const begin=performance.now();note('正在执行 '+target);
+    const begin=performance.now(),owner=workspace();
+    note('正在执行 '+target);
+    let code;
     try{
-      const code=await invoke('hdl_run',{directory,file,target,id,log});
-      note(target+' · '+(code?'失败，退出码 '+code:'成功')+' · '+((performance.now()-begin)/1000).toFixed(2)+' s');
+      code=await invoke('hdl_run',{directory,file,target,id,log});
     }finally{
-      if(frame)cancelAnimationFrame(frame);flush();
-      for(const m of stream.textContent.matchAll(/(?:^|:\s+)([^\n:]+\.s?vh?):(\d+):(\d+)?:?/gmi)){
-        const path=m[1].trim();
-        if(path.includes('..')||path.startsWith('/'))continue;
-        const link=document.createElement('button');
-        link.textContent=path+':'+m[2];
-        link.onclick=()=>SF.appActions.openDocAtLine(directory+'/'+path,Number(m[2])-1,{kind:'hdl',column:Math.max(0,Number(m[3]||1)-1)});
-        $('issues').append(link);
-      }
+      if(frame)cancelAnimationFrame(frame);
+      flush();
       buildId='';$('run').disabled=false;$('stop').hidden=true;
+      const {issues,vcsFatal}=diagnostics(stream.textContent);
+      if(code!=null){
+        const result=code?'失败，Make 退出码 '+code:vcsFatal?'Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus':'成功';
+        note(target+' · '+result+' · '+((performance.now()-begin)/1000).toFixed(2)+' s');
+        $('state').dataset.status=code?'error':vcsFatal?'warning':'ok';
+      }
+      const fragment=document.createDocumentFragment();
+      for(const {path,row,column} of issues){
+        const link=document.createElement('button');
+        link.type='button';
+        link.textContent=path+':'+row;
+        link.title='跳转到 '+path+' 第 '+row+' 行，第 '+column+' 列';
+        link.onclick=guard(async()=>{
+          if(workspace()!==owner)throw Error('工作区已切换，请重新构建');
+          const full=SF.hdlFiles.native(directory+'/'+path);
+          const opened=await SF.appActions.withVisibleEditor(()=>SF.appActions.openDocAtLine(full,row-1,
+            {kind:'hdl',column:column-1,width:1}));
+          if(opened===false)SF.toast?.('无法定位到 '+link.textContent);
+        });
+        fragment.append(link);
+      }
+      $('issues').replaceChildren(fragment);
     }
   }
   function reset(){
