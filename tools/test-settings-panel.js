@@ -101,6 +101,7 @@ test('设置保存/打开仍接到用户与 Git 控件', function () {
 const appCss = fs.readFileSync(path.join(root, 'ui/css/app.css'), 'utf8');
 const agentCss = fs.readFileSync(path.join(root, 'ui/css/agent.css'), 'utf8');
 const gitCss = fs.readFileSync(path.join(root, 'ui/css/git.css'), 'utf8');
+const remoteCss = fs.readFileSync(path.join(root, 'ui/css/remote.css'),'utf8');
 const fontSize = fs.readFileSync(path.join(root, 'ui/js/font-size.js'), 'utf8');
 
 function ruleHasScale(css, selector) {
@@ -118,9 +119,16 @@ test('面板字号覆盖所有面板文字（编辑区/渲染视图/终端除外
   [appCss, agentCss, gitCss].forEach(function (css) {
     assert.ok(css.indexOf('--panel-scale') >= 0, '存在未接入面板字号的样式表');
   });
-  ['#toc', '.tree-icon', '.term-name', '.ref-text', '.annex-title', '.remote-row', '.annot-item-note'].forEach(function (sel) {
+  ['#toc', '.tree-icon', '.term-name', '.ref-text', '.annex-title', '.annot-item-note'].forEach(function (sel) {
     assert.ok(ruleHasScale(appCss, sel), sel + ' 未接入面板字号缩放');
   });
+  // The remote browser uses the per-panel pixel token and relative file
+  // text. Its viewport must use the same computed font for virtual rows.
+  assert.ok(doc.querySelector('link[href="css/remote.css"]'));
+  assert.match(fontSize,/setProperty\('--panel-font-size'/);
+  assert.match(remoteCss,/:is\(#remote-panel,\.rm-modal\)\{[^}]*font:var\(--panel-font-size/);
+  assert.match(remoteCss,/#remote-panel \.remote-name\{[^}]*font-size:1em/);
+  assert.doesNotMatch(remoteCss,/\.remote-row\s*\{[^}]*font(?:-size)?:\s*\d+(?:\.\d+)?px/);
   assert.ok(!/\.terminal-instance[^{]*\{[^}]*--panel-scale/.test(appCss), '终端字号不应跟随面板字号');
   assert.ok(!/article[^{]*\{[^}]*--panel-scale/.test(appCss), '渲染视图不应跟随面板字号');
   assert.ok(/\.reg-group-name\{font-size:calc\(12\.5px \* var\(--reg-scale/.test(appCss), '寄存器内容未跟随寄存器字号');

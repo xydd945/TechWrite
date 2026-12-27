@@ -544,16 +544,163 @@
       } finally {t.closeAll();}
       return;
     }
+    if(f==='guideremoteui'){
+      // A local UI fixture with reserved non-routable hostnames. All SSH
+      // entry points used here are supplied by this private test workspace.
+      const api=SF.api,remote=SF.remote, panel=$('#remote-panel');
+      const dest=(user,name,host)=>({id:user,name,user,host,port:2222,auth:'password',x11:false,sftpOnly:false,openShell:false});
+      const hosts=[dest('atlas','Atlas Lab','build.example.invalid'),dest('fpga','FPGA 验证环境','rtl.example.invalid'),
+        dest('test','回归测试 · 长名称的服务器在小尺寸下应当截断','nightly.example.invalid')];
+      const ensure=(p,why)=>{if(!p)throw Error(why);};
+      const files=['constraints','reports','rtl','sim','testbench','Atlas.md','Makefile','capture.sv','top_level_system_wrapper.sv','waves.vcd'];
+      api.sshProfileList=async()=>hosts;
+      api.sshCredentialStatus=async()=>({ready:true});
+      api.remoteConnect=async req=>({sessionId:req.user,home:'/home/'+req.user+'/Atlas',platform:'Linux',arch:'x86_64',
+        serverVersion:'1.26.2',x11:{state:'off'},hostFingerprint:'SHA256:ExampleOnlyNotAHostKey'});
+      api.remoteFsList=async(id,path)=>files.map((name,i)=>({name,path:path+'/'+name,isDir:i<5,size:63*(i+2)**3,mtime:1710626000+i*132}));
+      api.remoteForwardList=async()=>[{ruleId:'http',localPort:8181,remoteHost:'127.0.0.1',remotePort:8080}];
+      api.remoteDisconnect=async()=>{};
+      const geometry=(name)=>{
+        const bar=$('.rm-bar'),tree=$('#remote-tree'),rect=panel.getBoundingClientRect();
+        const tooWide=[panel,bar,...panel.querySelectorAll('.rm-location,.rm-tabs,.rm-file-tools,.rm-session-head,.rm-host,.rm-catalog,.rf-form')].filter(x=>x.clientWidth && x.scrollWidth>x.clientWidth+2);
+        (profile.geometry??=[]).push({name,width:rect.width,height:rect.height,tree:tree.clientHeight,
+          overflow:tooWide.map(x=>x.id||x.className)});
+      };
+      const take=async(name,el=panel)=>{
+        await stable(150);
+        const region=area(el,el===panel?0:16);
+        await shot(name,{region,width:Math.round(region[2]*1.5),waitMs:100});
+        geometry(name);
+      };
+      await arrange([356,'remote'],[1084,'editor']);dock.openPanel('remote');
+      await remote.refresh();await take('hosts');
+      pick('#remote-new');await stable(250);
+      ensure(document.activeElement.id==='remote-host','initial host focus');
+      await take('connect',$('#remote-dialog'));
+      change('#remote-auth-kind','key');pick('#remote-sftp-only');
+      ensure($('#remote-use-x11').disabled,'X11 limited to workspace');
+      await take('key',$('#remote-dialog'));pick('#remote-cancel');
+      await remote.connectProfile(hosts[0]);
+      await take('files');pick('#remote-ports-tab');await take('ports');
+      pick('#remote-info-tab');await take('details');
+      pick('#remote-files-tab');
+      const shortcut=(target,key)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,ctrlKey:true}));
+      $('#remote-tree').focus();shortcut($('#remote-tree'),'f');
+      ensure(document.activeElement===$('#remote-filter'),'scope Ctrl+F to the current directory');
+      shortcut($('#remote-filter'),'l');
+      ensure(document.activeElement===$('#remote-cwd'),'Ctrl+L focuses the editable address');
+      input($('#remote-cwd'),'/new/uncommitted');await remote.connectProfile(hosts[1]);
+      remote.selectSession(hosts[0].id);
+      ensure($('#remote-cwd').value==='/new/uncommitted'&&!$('#remote-path-edit').hidden,'path draft retained');
+      pick('#remote-path-cancel');
+      pick('#remote-browse');await take('active');
+      const hostButton=$('.remote-profile-main');
+      hostButton.focus();shortcut(hostButton,'f');
+      ensure(document.activeElement===$('#remote-search'),'host list search shortcut');
+      input($('#remote-search'),'rtl.example');
+      ensure($$('.remote-profile').length===1,'host filter');
+      input($('#remote-search'),'');
+      pick('#remote-browse');await stable();
+      document.documentElement.dataset.theme='workbench-light';
+      await arrange([248,'remote'],[1192,'editor']);dock.openPanel('remote');await take('narrow');
+      await arrange([903,'remote'],[537,'editor']);dock.openPanel('remote');await take('wide');
+      ensure($('#remote-library').offsetWidth && $('#remote-tree').offsetWidth,'wide host browser and files are both visible');
+      await arrange([398,['remote',.32],['terminal',.68]],[1042,'editor']);dock.openPanel('remote');await take('short');
+      ensure($('#remote-tree').clientHeight>=85,'short panel needs room for file rows');
+      await arrange([215,'remote'],[1225,'editor']);dock.openPanel('remote');
+      panel.style.setProperty('--panel-font-size','17px');
+      panel.style.setProperty('--dw-control','32px');
+      document.dispatchEvent(new CustomEvent('sf:panel-options',{detail:{id:'remote'}}));
+      await take('zoomed');
+      const sizes=profile.scaling=[];
+      for(const font of [11,13,17]){
+        panel.style.setProperty('--panel-font-size',font+'px');
+        document.dispatchEvent(new CustomEvent('sf:panel-options',{detail:{id:'remote'}}));
+        await paint();
+        const row=$('#remote-tree .remote-row');
+        const text=parseFloat(getComputedStyle(row.querySelector('.remote-name')).fontSize);
+        const height=row.getBoundingClientRect().height;
+        ensure(text===font && height>=font*1.4,'file label must inherit panel font, measured '+text+' vs '+font);
+        sizes.push({font,text,height});
+      }
+      ensure(sizes[0].height<sizes[2].height,'row height follows panel type');
+      ensure(profile.geometry.every(s=>s.overflow.length===0),'horizontal overflow in remote panel');
+      return;
+    }
+    if(f==='guideremoteswitch'){
+      // Two isolated, deterministic SFTP directories. Time the WebView and
+      // count transport requests separately, without timing a real network.
+      await arrange([375,'remote'],[1065,'editor']);
+      dock.openPanel('remote');await stable();
+      const remote=SF.remote,api=SF.api,tree=$('#remote-tree');
+      const items=20000,switches=24,reads=[],sync=[],nextFrame=[];
+      const fixtures=new Map(['alpha','beta'].map(id=>[id,Array.from({length:items},(_,i)=>({
+        name:id+'-'+String(i).padStart(5,'0')+'.sv',isDir:false,size:2048+i,mtime:1704000000+i
+      }))]));
+      const percentile=(a,q)=>+a.slice().sort((a,b)=>a-b)[Math.ceil(a.length*q)-1].toFixed(2);
+      api.sshCredentialStatus=async()=>({ready:true});
+      api.sshConnect=async req=>({sessionId:req.user,home:'/rtl/'+req.user});
+      api.sshListDir=async(id,dir)=>{
+        reads.push([id,dir]);await sleep(12);
+        return fixtures.get(id);
+      };
+      api.sshDisconnect=async()=>{};
+      for(const user of fixtures.keys()){
+        await remote.connectProfile({name:user,id:user,user,host:'example.invalid',port:22,
+          auth:'password',sftpOnly:true,openShell:false});
+      }
+      await stable();
+      const initial=reads.length;
+      let maxRows=0;
+      for(let i=0;i<switches;i++){
+        const id=i%2?'beta':'alpha';
+        await paint();
+        const start=performance.now();
+        remote.selectSession(id);
+        sync.push(performance.now()-start);
+        await new Promise(requestAnimationFrame);
+        nextFrame.push(performance.now()-start);
+        await wait(()=>tree.getAttribute('aria-busy')!=='true','switch listing');
+        const rows=tree.querySelectorAll('.remote-row');
+        if(!rows[0]?.dataset.name.startsWith(id+'-'))throw Error('Another host is displayed');
+        maxRows=Math.max(maxRows,rows.length);
+      }
+      profile.switches={items,switches,initialReads:initial,additionalReads:reads.length-initial,maxRows,
+        sync:[percentile(sync,.5),percentile(sync,.95)],frame:[percentile(nextFrame,.5),percentile(nextFrame,.95)]};
+      await remote.refresh();
+      if(reads.length!==initial+profile.switches.additionalReads+1)throw Error('Explicit refresh must read once');
+      // Exercise restoration after timing so this cannot affect the samples.
+      tree.focus();tree.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));
+      await paint();
+      const top=tree.scrollTop;
+      const selected=()=>tree.querySelector('[aria-selected=true]')?.dataset.name;
+      if(selected()!=='beta-19999.sv'||top<=0)throw Error('End did not reach last entry');
+      remote.selectSession('alpha');await paint();
+      remote.selectSession('beta');await paint();
+      profile.switches.restoredDelta=Math.abs(top-tree.scrollTop);
+      if(profile.switches.restoredDelta>1||selected()!=='beta-19999.sv')throw Error('List position was not restored');
+      return;
+    }
     if(f==='guideremote'){
       const lab=await measure('lab-status'),terminal=SF.terminal,remote=SF.remote;
       await arrange([375,'remote'],[1065,['editor',.65],['terminal',.35]]);
       await openFiles('Atlas.md','Timing.md');
       dock.openPanel('remote');await stable();
-      const session=await SF.api.sshProfileSave({name:'Atlas Lab',host:'127.0.0.1',port:lab.port,user:'atlas',
-        auth:'password',keyPath:'',sftpOnly:false,x11:false,openShell:true});
       await remote.refresh();
       try{
-        await remote.connectProfile(session);
+        const create=$('#remote-new').offsetWidth?$('#remote-new'):$('#remote-create');
+        if(!create.offsetWidth)throw Error('No visible connection button');
+        create.click();
+        input($('#remote-name'),'Atlas Lab');
+        input($('#remote-host'),'127.0.0.1');
+        input($('#remote-port'),String(lab.port));
+        input($('#remote-user'),'atlas');
+        await stable();
+        await shot('remote-connect',{region:area($('#remote-dialog'),14),width:900});
+        pick('#remote-save-only');
+        await wait(()=>$('#remote-dialog').classList.contains('hidden')&&$('.remote-profile-main'),'save only');
+        if((await measure('lab-status')).logins)throw Error('save only authenticated');
+        pick('.remote-profile-main');
         await wait(()=>!$('#remote-auth-dialog').classList.contains('hidden'),'test authentication');
         $('#remote-auth-pass').value='simulated';
         pick('#remote-auth-ok');

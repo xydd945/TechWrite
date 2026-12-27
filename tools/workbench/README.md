@@ -137,6 +137,27 @@ node tools/workbench/remote-burst.cjs src-tauri/resources/digwriter-server/digwr
 - `remote-burst.cjs` 只测独立服务进程，参数依次为受信任的本地可执行文件路径和重复次数。记录开机、20 次命令回显、3 万行传输至结束标记、通知数。用仓库内的 xterm 离屏解析全部终端字节并核对每行，校验耗时与传输计时分开。echo 数组依次为次数、P50、P95。样本不应混入桌面 SSH 回环或真实网络时延。
 - 远端服务与桌面端均须使用同一版协议包。Windows 构建先运行 `cargo build --locked --release --manifest-path remote-server/Cargo.toml --target-dir src-tauri/target`，Linux x64 交叉编译再指定 `--target x86_64-unknown-linux-musl` 并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`。对应产物放入 `src-tauri/resources/digwriter-server` 的平台文件名，再重新构建桌面端。
 
+### 远程面板交互与会话切换
+
+先执行 `node tools/test-remote.js`、`node tools/test-remote-panel.js` 和 `node tools/test-panel-context-menus.js`。使用上面的 `prepare.cjs` 构建嵌入界面的测试程序。计时前结束其他构建。每次测试用新标签，下面以 `remoteA` 为例。
+
+```powershell
+foreach ($n in 1..3) {
+  $id = "remoteA-switch-$n"
+  powershell.exe -NoProfile -File tools/workbench/run.ps1 -Case guideremoteswitch -Label $id -Profile $id
+  if ($LASTEXITCODE) { throw 'Remote switch check failed' }
+}
+foreach ($case in 'guideremoteui','ssh','guideremote') {
+  $id = "remoteA-$case"
+  powershell.exe -NoProfile -File tools/workbench/run.ps1 -Case $case -Label $id -Profile $id
+  if ($LASTEXITCODE) { throw 'Remote panel check failed' }
+}
+```
+
+- `guideremoteswitch` 在真实 WebView2 内模拟两份 SFTP 列表，每份 20,000 个条目。每次读取额外等待 12 ms，两份目录加载完成后交替切换 24 次。查看 `report.json` 的 `guide.switches`。两组数组依次为本轮 P50 和 P95，单位为毫秒。`sync` 计时至会话切换调用返回，`frame` 计时至下一次动画帧回调。另计目录请求数和已挂载文件行数。计时后单独验证手动刷新和目录底部位置恢复。
+- `guideremoteui` 使用示例域名和内存中的文件及转发规则，在不同宽高下检查主机列表、两种认证表单、文件、转发、详情、触发快捷键和切换后保留草稿。截图仅供布局检查。
+- `guideremote` 操作真正的 SSH 配置表单、仅保存、指纹核对、登录、SFTP 和终端，使用与 `ssh` 相同的本机回环服务。登录前与输入口令时禁止采集包含口令的界面。对照版也须使用同一份计时脚本，结果保留各轮数据。
+
 ## 问答与工程工具
 
 ```powershell
