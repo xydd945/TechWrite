@@ -96,6 +96,7 @@
       await paint();
     };
     const f=cfg.scenario;
+    if (f.startsWith('guidehw')) return engineering({f,arrange,openFiles,shot,area,stable,change,input,pick,profile});
     if(f==='guidehover'){
       await arrange([222,'files'],[892,'editor'],[326,'kb']);
       await b.setView('wysiwyg');await stable();

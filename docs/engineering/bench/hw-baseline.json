@@ -1,0 +1,243 @@
+{
+  "environment": "Windows x64, WebView2 159, 1440 x 940 at 150%, embedded panel before engineering changes",
+  "scenario": "guidehwbase",
+  "measurements": "Milliseconds. Arrays are [n, P50, P95, max]. Frame timing ends at the next animation callback. Process bytes are sampled, not an upper bound. Synthetic VCD in memory, no disk cache.",
+  "rounds": [
+    {
+      "window": [
+        1440,
+        940,
+        1.5
+      ],
+      "atlasMs": 2237.6,
+      "trace": {
+        "bytes": 9951720,
+        "changes": 1400000,
+        "events": 350000,
+        "signals": 256
+      },
+      "firstMs": 939.5,
+      "jump": {
+        "frame": [
+          28,
+          16.6,
+          23.9,
+          915.5
+        ],
+        "sync": [
+          28,
+          8.2,
+          10,
+          10.3
+        ]
+      },
+      "zoom": {
+        "frame": [
+          24,
+          20.4,
+          55.8,
+          56.4
+        ],
+        "sync": [
+          24,
+          5.1,
+          52.3,
+          52.9
+        ]
+      },
+      "heapBytes": [
+        [
+          "boot",
+          10471584
+        ],
+        [
+          "atlas-sim",
+          31417384
+        ],
+        [
+          "whole-trace",
+          64884952
+        ],
+        [
+          "reset-zoom",
+          72796416
+        ],
+        [
+          "end",
+          72847680
+        ]
+      ],
+      "nativeSamples": [
+        {
+          "ms": 8482,
+          "privateBytes": 686952448,
+          "workingSetBytes": 1100713984
+        }
+      ]
+    },
+    {
+      "window": [
+        1440,
+        940,
+        1.5
+      ],
+      "atlasMs": 2108.6,
+      "trace": {
+        "bytes": 9951720,
+        "changes": 1400000,
+        "events": 350000,
+        "signals": 256
+      },
+      "firstMs": 930.5,
+      "jump": {
+        "frame": [
+          28,
+          16.3,
+          24.1,
+          808
+        ],
+        "sync": [
+          28,
+          8.3,
+          9.9,
+          10.1
+        ]
+      },
+      "zoom": {
+        "frame": [
+          24,
+          19.2,
+          55.4,
+          57.4
+        ],
+        "sync": [
+          24,
+          4.4,
+          51.4,
+          51.9
+        ]
+      },
+      "heapBytes": [
+        [
+          "boot",
+          10481120
+        ],
+        [
+          "atlas-sim",
+          31578972
+        ],
+        [
+          "whole-trace",
+          64673956
+        ],
+        [
+          "reset-zoom",
+          72903024
+        ],
+        [
+          "end",
+          72954344
+        ]
+      ],
+      "nativeSamples": [
+        {
+          "ms": 2445,
+          "privateBytes": 343252992,
+          "workingSetBytes": 703176704
+        },
+        {
+          "ms": 4787,
+          "privateBytes": 636502016,
+          "workingSetBytes": 1027686400
+        },
+        {
+          "ms": 7116,
+          "privateBytes": 672751616,
+          "workingSetBytes": 1080307712
+        }
+      ]
+    },
+    {
+      "window": [
+        1440,
+        940,
+        1.5
+      ],
+      "atlasMs": 2075.3,
+      "trace": {
+        "bytes": 9951720,
+        "changes": 1400000,
+        "events": 350000,
+        "signals": 256
+      },
+      "firstMs": 938.8,
+      "jump": {
+        "frame": [
+          28,
+          17.1,
+          23.3,
+          830.2
+        ],
+        "sync": [
+          28,
+          8.2,
+          10.5,
+          16.9
+        ]
+      },
+      "zoom": {
+        "frame": [
+          24,
+          18.6,
+          54.3,
+          59.3
+        ],
+        "sync": [
+          24,
+          4.1,
+          51.1,
+          54.2
+        ]
+      },
+      "heapBytes": [
+        [
+          "boot",
+          10650128
+        ],
+        [
+          "atlas-sim",
+          31752448
+        ],
+        [
+          "whole-trace",
+          64795700
+        ],
+        [
+          "reset-zoom",
+          72846028
+        ],
+        [
+          "end",
+          72893524
+        ]
+      ],
+      "nativeSamples": [
+        {
+          "ms": 2434,
+          "privateBytes": 341176320,
+          "workingSetBytes": 731987968
+        },
+        {
+          "ms": 4790,
+          "privateBytes": 635342848,
+          "workingSetBytes": 1025486848
+        },
+        {
+          "ms": 7134,
+          "privateBytes": 674349056,
+          "workingSetBytes": 1081257984
+        }
+      ]
+    }
+  ]
+}

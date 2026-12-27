@@ -156,6 +156,9 @@ $env:DW_BENCH_SCRIPT = Join-Path $PSScriptRoot 'probe.js'
 if ($Case -like 'guide*') {
   $probe = [IO.File]::ReadAllText($env:DW_BENCH_SCRIPT)
   $chapters = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gallery.js'))
+  if($Case -like 'guidehw*'){
+    $chapters += [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'engineering.js'))
+  }
   if (!$probe.Contains('// inject gallery here')) { throw 'Missing gallery slot' }
   $env:DW_BENCH_SCRIPT = Join-Path $data 'current-gallery.js'
   [IO.File]::WriteAllText($env:DW_BENCH_SCRIPT, $probe.Replace('// inject gallery here', $chapters))
