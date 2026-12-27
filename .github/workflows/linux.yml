@@ -1,0 +1,37 @@
+name: Linux desktop build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_RELEASE_LTO: "thin"
+      CARGO_BUILD_JOBS: "3"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libdbus-1-dev libasound2-dev libudev-dev xvfb xauth imagemagick xdotool dbus-x11
+          rustup default stable
+          rustc --version
+      - name: Build desktop with pinned dependencies
+        run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+      - name: Verify native packet and device code
+        run: cargo test --locked --manifest-path device-core/Cargo.toml --target-dir src-tauri/target
+      - name: Package and check the graphical session
+        run: bash tools/linux-preview/native.sh
+      - name: Upload Linux preview and smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: digwriter-linux-x64
+          path: dist/linux/
+          retention-days: 7
+          if-no-files-found: ignore

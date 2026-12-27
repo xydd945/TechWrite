@@ -55,7 +55,12 @@ window.SF.terminal = (function () {
   }
   var SHELL_KEY = 'sf-desk-local-shell';
   var SHELLS = ['cmd', 'powershell'];
-  var SHELL_TITLE = { cmd: 'cmd', powershell: 'PowerShell' };
+  var linuxHost=/Linux/i.test(navigator.platform||'');
+  var SHELL_TITLE = linuxHost?{cmd:'sh',powershell:'Bash'}:{cmd:'cmd',powershell:'PowerShell'};
+  if(linuxHost)for(const btn of document.querySelectorAll('[data-launch="powershell"],[data-launch="cmd"],[data-shell]')){
+    const name=SHELL_TITLE[btn.dataset.shell||btn.dataset.launch];
+    if(name)btn.textContent=(btn.dataset.shell?'新建 ':'')+name;
+  }
 
   function $(id) { return document.getElementById(id); }
   function esc(value) { return SF.escapeHtml(value == null ? '' : String(value)); }
@@ -1380,8 +1385,8 @@ window.SF.terminal = (function () {
     }
     if (payload.kind === 'exit') {
       var code = payload.code == null ? '未知' : payload.code;
-      var shellName = entry.shell === 'cmd' ? 'cmd' : 'PowerShell';
-      var otherName = entry.shell === 'cmd' ? 'PowerShell' : 'cmd';
+      var shellName = SHELL_TITLE[entry.shell]||SHELL_TITLE.powershell;
+      var otherName = entry.shell === 'cmd' ? SHELL_TITLE.powershell : SHELL_TITLE.cmd;
       /* 本地 shell「启动即退出、且一个字都没输出」：多半是该机器上这个 shell 被策略/
          组件拦截（或 ComSpec / PowerShell 组件异常）。自动换另一个白名单 shell 重开一次，
          避免用户只看到「进程已退出（退出码 1）」却无从下手；两种都坏时只兜底一次。 */

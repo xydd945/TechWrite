@@ -104,6 +104,12 @@ pub struct ShellSpec {
 
 /// 白名单 shell 的启动参数（规格 §B2-3；参数逐项固定，前端无法注入）。
 pub fn shell_spec(kind: ShellKind) -> ShellSpec {
+    #[cfg(target_os="linux")]
+    {
+        let shell=if kind==ShellKind::PowerShell&&std::path::Path::new("/bin/bash").is_file(){"/bin/bash"}else{"/bin/sh"};
+        ShellSpec{program:shell.into(),args:vec!["-i".into()]}
+    }
+    #[cfg(not(target_os="linux"))]
     match kind {
         ShellKind::Cmd => ShellSpec {
             program: cmd_program(),
@@ -536,7 +542,7 @@ impl LocalTerms {
         };
         let pair = native_pty_system()
             .openpty(size)
-            .map_err(|err| format!("PTY 不可用（需 Windows 10 1809+）：{err}"))?;
+            .map_err(|err| format!("系统伪终端不可用：{err}"))?;
 
         let mut command = CommandBuilder::new(&spec.program);
         for arg in &spec.args {

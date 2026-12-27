@@ -126,6 +126,9 @@ fn log_line(message: &str) {
 /// 用户可写的默认工作区：`%USERPROFILE%\Documents\DigWriter`。
 /// 安装目录绝不能当工作区——重装会覆盖其中的 .md/.cir，这是 v1.24.7 之前的数据丢失根因。
 fn user_docs_workspace() -> Option<PathBuf> {
+    #[cfg(target_os="linux")]
+    let home=std::env::var_os("HOME").map(PathBuf::from)?;
+    #[cfg(not(target_os="linux"))]
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
     let dir = home.join("Documents").join("DigWriter");
     fs::create_dir_all(&dir).ok()?;
@@ -152,7 +155,8 @@ fn default_workspace() -> PathBuf {
     if lower.starts_with("\\\\?\\") {
         lower = lower[4..].to_string();
     }
-    let system_dir = lower.starts_with("c:\\windows")
+    let system_dir = (cfg!(target_os="linux") && (cwd==Path::new("/") || cwd.starts_with("/usr") || std::env::var_os("HOME").map(PathBuf::from).as_ref()==Some(&cwd)))
+        || lower.starts_with("c:\\windows")
         || lower.starts_with("c:\\program files")
         || lower == "c:\\";
     if inside_install || system_dir {
