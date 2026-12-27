@@ -61,6 +61,7 @@ const notices = [
       'fmt-MIT','getrandom-MIT','portable-pty-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
 ];
 const samplePanel = [
+  'sdk/trace/README.md','sdk/trace/reference.py','sdk/trace/atlas.json',
   'sdk/simulation/README.md','sdk/simulation/model.cpp','sdk/simulation/session.py','sdk/simulation/Makefile','sdk/simulation/debug_dut.sv',
   'sdk/README.md','sdk/digwriter.d.ts','sdk/atlas-monitor/atlas-monitor.dwpanel',
   'sdk/atlas-monitor/main.ts','sdk/atlas-monitor/panel.json','sdk/atlas-monitor/panel.html','sdk/atlas-monitor/panel.css',

@@ -18,6 +18,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
+mod cache_ledger;
 pub mod memory;
 pub mod spectrum;
 const MIB: u64 = 1 << 20;
@@ -115,21 +116,51 @@ pub struct Preferences {
     disk_mib: Option<u64>,
     reserve_mib: Option<u64>,
 }
-fn paths(app: &AppHandle, root: &Path) -> Result<(PathBuf, PathBuf), String> {
+struct CacheLocation {
+    base: PathBuf,
+    cfg: PathBuf,
+    directory: PathBuf,
+    available: bool,
+}
+
+fn paths(app: &AppHandle, root: &Path) -> Result<CacheLocation, String> {
     let base = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let name = format!("{:x}", Sha256::digest(root.as_os_str().as_encoded_bytes()));
-    let settings = base.join("wave-folders").join(format!("{name}.json"));
-    let folder = std::fs::read(&settings)
-        .ok()
-        .and_then(|v| serde_json::from_slice::<PathBuf>(&v).ok())
-        .filter(|p| p.is_absolute() && p.is_dir())
-        .unwrap_or_else(|| base.join("cache"));
-    Ok((settings, folder.join("DigWriterWaves").join(name)))
+    let cfg = base.join("wave-folders").join(format!("{name}.json"));
+    // If a selected disk goes away, do not silently fill the system drive.
+    let default = base.join("cache");
+    let (folder, available) = if cfg.try_exists().unwrap_or(true) {
+        match std::fs::read(&cfg)
+            .ok()
+            .and_then(|v| serde_json::from_slice::<PathBuf>(&v).ok())
+            .filter(|p| p.is_absolute())
+        {
+            Some(dir) => {
+                let ok = dir.is_dir();
+                (dir, ok)
+            }
+            None => (default, false),
+        }
+    } else {
+        (default, true)
+    };
+    Ok(CacheLocation {
+        base,
+        cfg,
+        directory: folder.join("DigWriterWaves").join(name),
+        available,
+    })
 }
 pub(crate) fn policy(app: &AppHandle, root: &Path, p: Preferences) -> Result<Policy, String> {
-    Ok(Policy {
-        directory: paths(app, root)?.1,
-        mode: if p.disk {
+    let CacheLocation {
+        base,
+        directory,
+        available,
+        ..
+    } = paths(app, root)?;
+    let policy = Policy {
+        directory,
+        mode: if p.disk && available {
             CacheMode::Disk
         } else {
             CacheMode::Memory
@@ -141,20 +172,38 @@ pub(crate) fn policy(app: &AppHandle, root: &Path, p: Preferences) -> Result<Pol
             .unwrap_or(28 * 1024)
             .max(512)
             .saturating_mul(MIB),
-    })
+    };
+    // Disposable accounting must never prevent opening a recording.
+    let _ = cache_ledger::remember(&base, root, &policy);
+    Ok(policy)
 }
 #[tauri::command(async)]
 pub fn trace_cache(
     window: WebviewWindow,
     state: State<AppState>,
     action: String,
+    entry: Option<String>,
     waves: State<Waves>,
 ) -> Result<Value, String> {
     owner(&window)?;
     let root = canonical_workspace(&state)?;
     let app = window.app_handle();
-    let (cfg, folder) = paths(app, &root)?;
+    let CacheLocation {
+        base,
+        cfg,
+        directory: folder,
+        available,
+    } = paths(app, &root)?;
     match action.as_str() {
+        "list" | "clearEntry" => {
+            let clear = if action == "clearEntry" {
+                Some(entry.as_deref().ok_or("缺少缓存标识")?)
+            } else {
+                None
+            };
+            let active = waves.jobs.lock().unwrap().len() + waves.remote.len();
+            return cache_ledger::inventory(&base, &folder, active, clear);
+        }
         "choose" => {
             if let Some(dir) = app
                 .dialog()
@@ -179,6 +228,9 @@ pub fn trace_cache(
             }
         }
         "clear" => {
+            if !available {
+                return Err("缓存位置不可用，请检查磁盘或重新选择目录".into());
+            }
             if waves.remote.len() > 0 || !waves.jobs.lock().unwrap().is_empty() {
                 return Err("请先关闭此工程的波形会话".into());
             }
@@ -187,9 +239,13 @@ pub fn trace_cache(
         "inspect" => {}
         _ => return Err("缓存操作无效".into()),
     }
-    let folder = paths(app, &root)?.1;
+    let CacheLocation {
+        directory: folder,
+        available,
+        ..
+    } = paths(app, &root)?;
     Ok(
-        json!({"path":display_path(&folder),"usage":dw_wave::cache_usage(&folder),"active":waves.jobs.lock().unwrap().len()+waves.remote.len()}),
+        json!({"available":available,"path":display_path(&folder),"usage":dw_wave::cache_usage(&folder),"active":waves.jobs.lock().unwrap().len()+waves.remote.len()}),
     )
 }
 #[tauri::command(async)]

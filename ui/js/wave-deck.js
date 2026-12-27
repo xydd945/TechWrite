@@ -39,15 +39,16 @@
     filter.focus();filter.select();
   }
   wb.provide('hdl',()=>{
-    const s=w.info(),valid=!!s.count,session=SF.simSession.active();
+    const s=w.info(),valid=!!s.count,session=SF.simSession.active(),readOnly=SF.traceAdapter?.readonly();
+    const reason=readOnly?'此读取器只提供只读波形':noData;
     const control=(id,label,glyph,action,enabled=valid,reason=noData)=>({id:'wave.'+id,label,glyph,action,disabled:!enabled,reason});
     return [
       control('filter','筛选可见信号…','scopeFilter',find,true),
       control('showAll','显示全部信号','expand',src.revealAll,s.signals.length>0),
       control('out','缩小波形','scopeOut',()=>src.zoom(2)),
       control('copy','复制波形为 PNG','copy',()=>get('hdl-wave-copy').click(),valid&&!get('hdl-wave-copy').disabled),
-      control('edit','编辑采样记录…','edit',()=>edit('edit')),
-      control('derive','快速运算…','calc',()=>edit('derive')),
+      control('edit','编辑采样记录…','edit',()=>edit('edit'),valid&&!readOnly,reason),
+      control('derive','快速运算…','calc',()=>edit('derive'),valid&&!readOnly,reason),
       control('quickFFT','快速频谱…','scopeSpectrum',()=>edit('fft')),
       control('undo','撤销采样编辑','back',()=>src.history('undo'),src.canChange('undo'),'没有可撤销的编辑'),
       control('redo','重做采样编辑','forward',()=>src.history('redo'),src.canChange('redo'),'没有可重做的编辑'),
@@ -74,8 +75,8 @@
     const viewId=cmd('trace.close')&&!cmd('trace.close').disabled?'trace.close':'wave.live';
     const file=cmd('trace.native')||cmd('wave.file');
     return {
-      file:[group(file,cmd('trace.legacy'),cmd('wave.example'),cmd('wave.fft.demo')),
-        group(set('wave.copy wave.sim.export'),remotes,cmd('trace.cache')),
+      file:[group(file,cmd('trace.legacy'),cmd('trace.adapter'),cmd('wave.example'),cmd('wave.fft.demo')),
+        group(set('wave.copy wave.sim.export'),remotes,set('trace.cache trace.inventory')),
         group(cmd(viewId),cmd('wave.clear'))],
       signals:[group(set('wave.signals wave.filter wave.showAll')),
         group(set('wave.group wave.expandCollections wave.collapseCollections')),
@@ -235,7 +236,7 @@
     else first.push(byId('wave.signals'),byId('wave.showAll'));
     const caption=sig?(count>1?'已选择 '+count+' 条信号':name||sig.name):'波形';
     const tools=parts.analysis||[];
-    if(sig)tools.unshift({id:'lane.edit',label:'编辑采样记录…',glyph:'edit',action:()=>src.selectSignal(sig.name)});
+    if(sig&&!SF.traceAdapter?.readonly())tools.unshift({id:'lane.edit',label:'编辑采样记录…',glyph:'edit',action:()=>src.selectSignal(sig.name)});
     const groups=[
       {title:caption,...group(count>1?parts.groups:[],first)},
       group(count<=1?sub('groups','信号组','files'):null,

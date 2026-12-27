@@ -188,6 +188,18 @@
   let counting;
   function cancelCount(){counting?.abort();counting=null;}
   async function count(group,signal){
+    if(SF.traceAdapter?.readonly()){
+      let n=0n;
+      for await(const page of SF.traceNative.raw([group.signal],group.from,group.to,signal)){
+        const pin=page.signals[0],net=pin.net;
+        for(let i=1;i<net.ticks.length;i++){
+          if(net.ticks[i]<=group.from)continue;
+          const before=SF.traceWire.bit(net,i-1,0),after=SF.traceWire.bit(net,i,0);
+          if((group.edge!=='falling'&&before==='0'&&after==='1')||(group.edge!=='rising'&&before==='1'&&after==='0'))n++;
+        }
+      }
+      return n;
+    }
     if(info().native)return SF.traceSampling.prepare({clock:group.signal,edge:group.edge,
       from:group.from,to:group.to,excludeStart:true}).count(signal);
     const sampler=w.snapshot([group.signal]).signal(group.signal);

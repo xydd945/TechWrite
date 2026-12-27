@@ -90,6 +90,9 @@
     }
     function redraw(){abort();cache=null;update();render();}
     function mode(name){
+      const viewOnly=SF.traceAdapter?.readonly();
+      if(viewOnly)name='fft';
+      for(const b of host.querySelectorAll('[data-mode]'))b.disabled=!!viewOnly&&b.dataset.mode!=='fft';
       for(const b of host.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===name));
       for(const part of host.querySelectorAll('[data-for]'))part.hidden=!part.dataset.for.split(' ').includes(name);
       info('');update();

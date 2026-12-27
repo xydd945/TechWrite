@@ -59,7 +59,7 @@
     if(!Number.isSafeInteger(settings.length)||settings.length<0)throw Error('FFT 点数无效');
     const memoryMib=budget();
     if(sd.estimate(settings.length)>memoryMib*1048576)throw Error('FFT 点数超出内存预算，可在波形缓存设置中调整');
-    const ctx=w.info(),kind=input.samples?'samples':ctx.native?'file':'simulation';
+    const ctx=w.info(),kind=input.samples?'samples':SF.traceAdapter?.readonly()?'reader':ctx.native?'file':'simulation';
     const session=kind==='file'?ctx.native:'samples',id=crypto.randomUUID();
     const options={task:id,session,settings,memoryMib,complex:input.samples?input.complex===true:input.channels?.length===2};
     let inputBytes=0,last=null,signalTask;
@@ -89,8 +89,18 @@
           frame={...options,source,events};
         }else{
           const names=new Set([sampling.clock,...sampling.tests.map(x=>x[0]),...channels.map(c=>c.name)].filter(Boolean));
-          const trace=w.source.snapshot([...names]);
-          const prepared=await decodeInWorker(trace,{...input,sampling,memoryMib},options,signal,progress);
+          const config={...input,sampling,memoryMib};
+          let trace;
+          if(kind==='reader'){
+            const start=BigInt(input.from),end=BigInt(input.to);
+            if(end-start>BigInt(Number.MAX_SAFE_INTEGER))throw Error('请缩短外部采样的时间区间');
+            trace=await SF.traceNative.range([...names],start,end,signal);
+            for(const sig of trace.signals){
+              sig.net.at=Float64Array.from(sig.net.ticks,t=>Number(t-start));
+            }
+            config.from=trace.from=0;config.to=trace.to=Number(end-start);
+          }else trace=w.source.snapshot([...names]);
+          const prepared=await decodeInWorker(trace,config,options,signal,kind==='reader'?t=>progress(BigInt(input.from)+BigInt(t)):progress);
           signalTask=prepared;frame=prepared.data;
         }
       }

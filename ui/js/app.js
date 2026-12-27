@@ -2796,6 +2796,7 @@
     if (workspaceChanging) return false;
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
+    if(/\.fsdb$/i.test(path)&&SF.traceAdapter){SF.traceAdapter.choose(path);return true;}
     if(/\.(vcd|fst)$/i.test(path)&&SF.traceNative){
       try{await SF.traceNative.open(path);workspace.setActive(path);return true;}
       catch(e){if(e?.name!=='AbortError')SF.toast(String(e?.message||e));return false;}

@@ -1075,6 +1075,45 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     bar.style.cssText=original;await stable(80);
     return;
   }
+  if(f==='guidehwtracereader'){
+    const n=SF.traceNative,w=SF.scope,base=cfg.root+'\\';
+    await arrange([1440,'hdl']);h.show('wave');await stable(130);
+    const cache=(action,entry)=>invoke('trace_cache',{action,entry:entry||null});
+    const disk=await n.open(base+'capture.vcd',{policy:{disk:true}});await n.waitComplete(disk);
+    const slots=await cache('list'),stored=slots.entries.find(x=>x.current);
+    ok(stored&&stored.usage.bytes>0&&stored.active,'active cache visible');
+    let refused=false;
+    try{await cache('clearEntry',stored.id);}catch{refused=true;}
+    ok(refused,'active cache protected');
+    await n.close();await n.inventory();await stable(120);
+    ok($('.trace-store .trace-store-head strong')?.textContent.includes('当前目录'),'rendered inventory');
+    pick('.trace-store button');await stable(80);pick('.lab-modal[open]:last-of-type .wb-accent');
+    await wait(()=>!$('.trace-store'),'cleared test cache');
+    ok(!(await cache('list')).entries.length,'cleared only user-selected project');
+    $('.lab-modal[open]').close();
+    const reader=JSON.parse(await SF.api.readDoc(base+'reader.json'));
+    const source=await SF.traceAdapter.open(base+'atlas.json',{program:reader.python,arguments:['-I','-B',base+'reference.py']});
+    await n.waitComplete(source);await stable(100);
+    ok(source.type==='atlas-json'&&source.signals.length===4&&source.progress.last==='320','adapter handshake');
+    const pin='atlas.ctrl',value=async t=>(await n.values([pin],t))[pin];
+    ok(await value(0)==='00xz'&&await value(119)==='00xz'&&await value(120)==='0101'&&await value(299)==='1111','carry in and 4-state');
+    const raw=await n.range(['atlas.clk',pin],0,320);
+    ok(raw.signals[0].net.at.length===65&&raw.signals[1].net.at.length===3,'continuations do not duplicate events');
+    ok(await n.timeOf(await n.indexOf(122))===120n,'index roundtrip');
+    ok(SF.workbench.actions('hdl').get('wave.edit').disabled,'read-only adapter');
+    await n.absoluteWindow(115,138);ok(h.waveView().a<=120&&h.waveView().b>=120,'zoom preserves source');
+    const spec=await SF.spectrum.run({channels:[SF.sampleData.channel(w.info().signals,'atlas.sample')],from:'0',to:'320',
+      settings:{length:32,window:'rect',rate:32e6,removeDc:true,harmonics:3},
+      sampling:{clock:'atlas.clk',edge:'rising',tests:[]}});
+    const bins=await SF.spectralEngine.query(spec.id,0,spec.bins);
+    ok(spec.info.count===32&&bins.indexOf(Math.max(...bins))===4,'32-point coherent reader spectrum');
+    await SF.api.writeTextFile(base+'atlas.json','{}');
+    let changed=false;try{await value(120);}catch(e){changed=/changed/.test(String(e));}
+    ok(changed,'changed source rejected');await n.close();
+    ok(!SF.traceRemote.readers.size,'adapter session released');
+    waveCommand('file','trace.adapter');ok(!!$('.lab-modal[open]'),'reader explicit confirmation');$('.lab-modal[open]').close();
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

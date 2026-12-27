@@ -204,12 +204,12 @@
     return dlg;
   }
   w.when('menu:analysis',({menu,item,sig})=>{
-    if(!sig)return;
+    if(!sig||SF.traceAdapter?.readonly())return;
     menu.append(item('创建虚拟信号…',false,handle(()=>configure(sig.name))),
       item('多维重组与字节序…',false,handle(()=>configure(sig.name,true))));
   });
   wb.provide('hdl',()=>{
-    const disabled=!w.info().count,why='请打开或采集波形';
+    const disabled=!w.info().count||SF.traceAdapter?.readonly(),why=SF.traceAdapter?.readonly()?'外部格式只支持读取':'请打开或采集波形';
     return [{id:'wave.expression',label:'创建虚拟信号…',glyph:'hdl',action:handle(()=>configure()),disabled,reason:why},
       {id:'wave.arrange',label:'多维重组与字节序…',glyph:'tune',action:handle(()=>configure(null,true)),disabled,reason:why}];
   });

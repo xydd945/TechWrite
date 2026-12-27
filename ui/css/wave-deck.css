@@ -53,3 +53,10 @@
 #wave-lab input[type=checkbox]{height:auto;vertical-align:middle}
 #wave-lab input:read-only:not([type=checkbox]){color:var(--ink-3);background:var(--paper-2)}
 #wave-lab :disabled{cursor:default;opacity:.5}
+.trace-stores{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:49dvh;overflow:auto;scrollbar-width:thin}
+.trace-store{border:1px solid var(--line);border-radius:8px;background:var(--paper-2);padding:8px 11px}
+.trace-store-head{display:flex;gap:12px;align-items:center;margin-bottom:5px}
+.trace-store-head strong{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.trace-store-head b{color:var(--accent);font:12px var(--font-mono)}
+.trace-store code{font:11px var(--font-mono);overflow-wrap:anywhere;color:var(--ink-2);user-select:text}
+.trace-store meter{display:block;width:100%;height:9px;accent-color:var(--accent)}

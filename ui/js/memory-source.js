@@ -90,11 +90,16 @@
   async function fromPort(port,signal,progress){
     const ctx=w.info(),pins=[port.address,port.data,port.mask,port.clock,port.enable,port.ready,port.resetN].filter(Boolean);
     const label=port.name||port.data;
-    if(!ctx.native){
+    if(!ctx.native||SF.traceAdapter?.readonly()){
       const channel=worker(),abort=()=>channel.close();
       signal?.addEventListener('abort',abort,{once:true});
       try{
-        const trace=w.source.snapshot(pins);
+        const trace=ctx.native?await n.range(pins,0,undefined,signal):w.source.snapshot(pins);
+        if(ctx.native){
+          if(BigInt(n.active().progress.last)>BigInt(Number.MAX_SAFE_INTEGER))throw Error('外部读取器的写入跟踪需要精确时间范围');
+          for(const sig of trace.signals)sig.net.at=Float64Array.from(sig.net.ticks,Number);
+          trace.from+=Number(ctx.base);trace.to+=Number(ctx.base);
+        }
         const data=await channel.request('port',{trace,port});
         if(signal?.aborted||ctx.id!==w.info().id)throw stale();
         return {...local(channel,data,label,'write'),port};

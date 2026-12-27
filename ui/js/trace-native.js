@@ -138,7 +138,7 @@
     ++s.displays;
   }
   async function directory(s,msg){
-    s.version=msg.version;s.name=msg.name;s.type=msg.name.toLowerCase().endsWith('.fst')?'fst':'vcd';
+    s.version=msg.version;s.name=msg.name;s.type=msg.format?.toLowerCase()||(msg.name.toLowerCase().endsWith('.fst')?'fst':'vcd');
     s.unit=msg.unit;s.seconds=msg.seconds;
     s.task.update({stage:'信号目录',processed:0,total:msg.count,unit:'路'});
     let start=performance.now();
@@ -406,6 +406,56 @@
       submit:()=>absoluteWindow(begin.value,end.value)});
     dlg.body.append(label(begin),label(end));dlg.show(begin);
   }
+  const bytesLabel=n=>n==null?'未知':n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':n.toLocaleString()+' B';
+  async function inventory(onChange){
+    const scope=key();
+    const dlg=modal('工作区波形缓存',{wide:true,text:'按工程列出可回收的本地索引和远端波形片段。清理只删除已校验的缓存文件，原始数据和采样编辑保持不变。'});
+    const summary=note('正在核对缓存目录…'),list=el('div','trace-stores');
+    const filter=field('筛选工程或目录','',null,{type:'search',placeholder:'筛选工程或目录'});
+    let entries=[],busy=false;
+    const render=()=>{
+      const token=filter.value.trim().toLowerCase();
+      const group=entries.filter(it=>[it.label,it.path,it.project].some(s=>s?.toLowerCase().includes(token)));
+      if(!group.length){list.replaceChildren(note(token?'未匹配到工程':'没有可回收的磁盘缓存'));return;}
+      list.replaceChildren(...group.map(item=>{
+        const view=el('article','trace-store');
+        const clear=btn('清理…',null,()=>{
+          const check=modal('清理此位置的缓存',{text:'清理 '+bytesLabel(item.usage.bytes)+'，下次打开时将重建或重新读取。',apply:'清理',submit:()=>load(item.id)});
+          check.body.append(note(item.path));check.show();
+        });
+        clear.disabled=item.active;
+        if(clear.disabled)clear.title='请先关闭该工程的波形会话';
+        const title=el('strong','',(item.label||'工程 '+item.project.slice(0,10))+(item.current?' · 当前目录':''));
+        const amount=el('b','',bytesLabel(item.usage.bytes));
+        const header=el('div','trace-store-head');header.append(title,amount,clear);
+        const desc=item.limit==null?'旧索引，未记录写入策略':'写入上限 '+bytesLabel(item.limit)+' · 最低余量 '+bytesLabel(item.reserve);
+        const origin=el('code','',item.path);origin.title=item.path;
+        view.append(header,origin,note(item.usage.files+' 个文件 · 磁盘可用 '+bytesLabel(item.usage.free)+' · '+desc));
+        if(item.limit){
+          const meter=el('meter');meter.min=0;meter.max=item.limit;meter.value=item.usage.bytes;
+          meter.setAttribute('aria-label','缓存用量 '+amount.textContent);view.append(meter);
+        }
+        return view;
+      }));
+    };
+    async function load(entry){
+      if(busy)return false;
+      if(key()!==scope)throw Error('工程已变化，请重新打开缓存管理');
+      busy=true;
+      try{
+        const res=await invoke('trace_cache',{action:entry?'clearEntry':'list',entry:entry||null});
+        if(!dlg.dialog.isConnected)return;
+        entries=res.entries.sort((a,b)=>Number(b.current)-Number(a.current)||b.usage.bytes-a.usage.bytes);
+        summary.textContent=new Set(entries.map(o=>o.project)).size+' 个工程 · '+entries.length+' 个位置 · 合计 '+bytesLabel(entries.reduce((a,o)=>a+o.usage.bytes,0));
+        render();
+        if(entry)await onChange?.();
+      }catch(err){summary.textContent=reason(err);throw err;}
+      finally{busy=false;}
+    }
+    filter.oninput=render;
+    dlg.body.append(row(filter,btn('刷新',null,handle(()=>load()))),summary,list);
+    dlg.show(filter);await load();
+  }
   async function configure(){
     const prefs=settings(),scope=key();
     const mode=field('缓存方式',prefs.disk?'disk':'memory',[['disk','本地磁盘与内存'],['memory','仅内存，不写波形索引']]);
@@ -418,7 +468,7 @@
     const act=async action=>{
       const data=await invoke('trace_cache',{action});
       const fmt=n=>n==null?'未知':(n/1048576).toFixed(1)+' MiB';
-      path.textContent=data.path;
+      path.textContent=data.available===false?'所选目录不可用，临时使用仅内存模式。请恢复磁盘或重新选择目录。':data.path;
       size.textContent=data.usage.files+' 个索引 · 使用 '+fmt(data.usage.bytes)+' · 可用 '+fmt(data.usage.free)+' · '+data.active+' 个会话';
     };
     const dlg=modal('当前工程 · 波形缓存',{wide:true,text:'设置对下一次打开生效。原文件保持只读。仅内存模式会在数据块被淘汰后按需重读原文件。',
@@ -430,6 +480,7 @@
     const operation=(name,action)=>btn(name,null,handle(()=>act(action)));
     dlg.body.append(row(label(mode),label(transport)),label(remoteDisk,'只在本地磁盘模式生效。敏感工程请使用仅内存模式。'),row(label(ram),label(disk),label(reserve)),path,size,
       row(operation('选择目录…','choose'),operation('恢复系统目录','default'),operation('清理本工程索引','clear')));
+    dlg.body.append(btn('查看与清理各工程占用…',null,handle(()=>inventory(()=>act('inspect')))));
     await act('inspect');dlg.show(mode);
   }
   SF.scope.when('bind',()=>{
@@ -452,11 +503,12 @@
     wb.provide('hdl',()=>[
       {id:'trace.native',label:'按需打开 VCD / FST…',glyph:'files',action:pick},
       {id:'trace.legacy',label:'兼容读取 VCD 文件…',glyph:'files',action:()=>document.getElementById('trace-input').click()},
-      {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开本机波形'},
+      {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开波形'},
+      {id:'trace.inventory',label:'各工程波形缓存占用…',action:()=>inventory(),glyph:'files'},
       {id:'trace.cache',label:'波形缓存与磁盘余量…',action:configure,glyph:'tune'},
       {id:'trace.close',label:'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening,reason:'没有活动的文件会话'}
     ]);
   }
   SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
-    frame,configure,absoluteWindow,overview,settled,settings};
+    frame,configure,inventory,absoluteWindow,overview,settled,settings};
 })(window.SF);

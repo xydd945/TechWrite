@@ -73,7 +73,7 @@
     t.paused=false;
     try{
       const names=Object.values(t.spec.mapping),native=info().native;
-      const page=native&&SF.clockedTrack?.config(t.spec)?await SF.clockedTrack.open(t.spec,controller.signal,task,
+      const page=native&&!SF.traceAdapter?.readonly()&&SF.clockedTrack?.config(t.spec)?await SF.clockedTrack.open(t.spec,controller.signal,task,
         ()=>{
           if(t!==tracks.get(t.id)||owner!==session||controller!==t.reader)return;
           if(focus===t.id)ui?.list.refresh();
