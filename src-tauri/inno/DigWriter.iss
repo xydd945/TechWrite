@@ -37,7 +37,8 @@ VersionInfoVersion={#MyAppVersion}
 #ifdef SMOKE_TEST
 DefaultDirName={#OutputDir}\payload
 #else
-DefaultDirName={localappdata}\{#MyAppName}
+; The launcher always supplies the checked /DIR for both UI and silent setup.
+DefaultDirName={autopf}\{#MyAppName}
 #endif
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -47,11 +48,8 @@ DisableReadyPage=yes
 DisableWelcomePage=yes
 AllowNoIcons=yes
 AllowCancelDuringInstall=no
-#ifdef SMOKE_TEST
+; Do not resurrect stale or inaccessible paths from a second registry lookup.
 UsePreviousAppDir=no
-#else
-UsePreviousAppDir=yes
-#endif
 OutputDir={#OutputDir}
 #ifdef SMOKE_TEST
 OutputBaseFilename=engine-smoke
@@ -67,14 +65,17 @@ Compression=lzma2/max
 SolidCompression=yes
 #endif
 PrivilegesRequired=lowest
+#ifndef SMOKE_TEST
+PrivilegesRequiredOverridesAllowed=commandline
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+Uninstallable=yes
 #ifdef SMOKE_TEST
-Uninstallable=no
+; Exercise the same uninstall log and overwrite behaviour without
+; registering, modifying or discovering a production installation.
 CreateUninstallRegKey=no
 UsePreviousTasks=no
-#else
-Uninstallable=yes
 #endif
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}

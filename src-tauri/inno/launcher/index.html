@@ -24,6 +24,7 @@
         <stop stop-color="white"/><stop offset="1" stop-color="#7DF8DB" stop-opacity=".36"/>
       </linearGradient>
       <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6.5-6.5L20 12l-6.5 6.5"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3.5 8.4-8 11-4.5-2.6-8-6-8-11V5Z"/><path d="m8.4 11.7 2.5 2.6 4.9-5"/></symbol>
       <symbol id="drive" viewBox="0 0 24 24">
         <path d="m3 13 2.6-8a2 2 0 0 1 2-1.4h8.8a2 2 0 0 1 2 1.4l2.6 8"/>
         <rect x="2.5" y="12" width="19" height="8" rx="2.5"/><path d="M6 16h.1M10 16h.1"/>
@@ -65,14 +66,18 @@
         <form id="location" novalidate>
           <div class="field">
             <svg aria-hidden="true"><use href="#drive"/></svg>
-            <input id="path" type="text" aria-label="安装路径" spellcheck="false" autocomplete="off" required>
+            <input id="path" type="text" aria-label="安装路径" aria-describedby="access-hint notice" spellcheck="false" autocomplete="off" required>
             <button type="button" id="browse">浏览</button>
+          </div>
+          <div id="access">
+            <span id="access-hint" role="status"></span>
+            <button class="link" id="reset-dir" type="button" hidden>使用个人目录</button>
           </div>
           <div class="options">
             <label><input type="checkbox" id="desktop">创建桌面快捷方式</label>
             <button type="button" class="link" id="uninstall" hidden>卸载现有版本</button>
           </div>
-          <button type="submit" class="primary" id="start"><span>开始安装</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button type="submit" class="primary" id="start"><span>开始安装</span><svg aria-hidden="true"><use id="start-icon" href="#arrow"/></svg></button>
         </form>
         <ol aria-label="安装步骤">
           <li aria-current="step">安装位置</li><li>安装进度</li><li>安装完成</li>

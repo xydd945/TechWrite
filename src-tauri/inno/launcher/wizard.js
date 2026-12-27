@@ -120,7 +120,7 @@
       await moveTo(0);
     }
     busy = false;
-    $('close').disabled = false;
+    setPending(false);
     $('path').focus();
     notify(message);
   }
@@ -139,26 +139,79 @@
     }, 100);
   }
 
+  let config = {}, label = '开始安装', needsConsent = false;
+  const clean = s => s.trim().replace(/\//g, '\\').replace(/\\+$/, '');
+  function refreshAccess() {
+    const dir = clean($('path').value).toLowerCase();
+    const system = (config.systemRoots || []).some(root => {
+      const base = clean(root).toLowerCase();
+      return dir === base || dir.startsWith(base + '\\');
+    });
+    const original = config.installedPath;
+    const reset = original || config.personalDir;
+    const moving = original && dir !== clean(original).toLowerCase();
+    const scope = original && config.perUser ? '仅当前用户安装' : '为所有用户安装';
+    needsConsent = !!(system && !moving && !config.admin && !preview);
+    $('access').dataset.mode = moving ? 'move' : system ? 'admin' : 'user';
+    $('access-hint').textContent = moving ? '更换位置前需先卸载现有版本'
+      : system ? scope + (config.admin ? ' · 已有管理员权限' : ' · 需管理员授权')
+      : original && !config.perUser ? '全机安装 · 请以管理员身份重装'
+      : '仅当前用户安装';
+    $('reset-dir').hidden = !reset || dir === clean(reset).toLowerCase();
+    $('reset-dir').textContent = original ? '恢复原目录' : '使用个人目录';
+    $('reset-dir').title = reset || '';
+    $('start-icon').setAttribute('href', needsConsent ? '#shield' : '#arrow');
+    $('start').firstElementChild.textContent = (needsConsent ? '授权并' : '') + label;
+  }
+
+  function setPending(pending) {
+    $('location').setAttribute('aria-busy', String(pending));
+    for (const el of $('location').elements) el.disabled = pending;
+    $('close').disabled = pending;
+    if (pending) {
+      $('start').firstElementChild.textContent = needsConsent ? '等待 Windows 授权…' : '正在检查安装位置…';
+    } else refreshAccess();
+  }
+
+  function setPath(value) {
+    if (busy) return;
+    $('path').value = value;
+    notify('');
+    refreshAccess();
+    $('path').focus();
+  }
+
   function configure(info) {
+    config = info;
     preview = !host || info.preview === true;
     $('version').textContent = 'v' + info.version + (preview && host ? ' · 预览' : '');
     $('path').value = info.path;
     $('desktop').checked = info.desktop;
     $('uninstall').hidden = !info.installed;
+    label = '开始安装';
     if (preview) {
-      $('start').firstElementChild.textContent = '预览安装';
+      label = '预览安装';
       $('summary').textContent = '预览结束，未安装任何文件';
       $('launch').firstChild.textContent = '重新预览';
     } else if (info.installed) {
-      $('start').firstElementChild.textContent = info.installed === info.version ? '重新安装' : '更新 DigWriter';
+      label = info.installed === info.version ? '重新安装' : '更新 DigWriter';
       $('uninstall').title = '已安装 ' + info.installed;
     }
+    refreshAccess();
+  }
+
+  function startProgress() {
+    if (!busy || current !== 0) return;
+    shown = target = 0;
+    update(0);
+    transition = moveTo(1);
   }
 
   window.setupEvent = event => {
     switch (event.type) {
       case 'config': configure(event); break;
-      case 'path': $('path').value = event.path; $('path').focus(); break;
+      case 'path': setPath(event.path); break;
+      case 'started': startProgress(); break;
       case 'progress': update(event.percent); break;
       case 'done': complete(event.path); break;
       case 'error': failed(event.message); break;
@@ -172,10 +225,20 @@
     }
   };
 
+  function completeRoot() {
+    const dir = clean($('path').value);
+    if (config.systemRoots?.some(root => clean(root).toLowerCase() === dir.toLowerCase())) {
+      setPath(dir + '\\DigWriter');
+    }
+  }
+
+  $('path').oninput = () => { notify(''); refreshAccess(); };
+  $('reset-dir').onclick = () => setPath(config.installedPath || config.personalDir);
   $('location').onsubmit = event => {
     event.preventDefault();
     if (busy || current !== 0) return;
-    const path = $('path').value.trim().replace(/\//g, '\\').replace(/\\+$/, '');
+    completeRoot();
+    const path = clean($('path').value);
     if (!/^[a-z]:\\[^<>:"|?*\x00-\x1f]+$/i.test(path) ||
         path.slice(3).split('\\').some(part => !part || /[. ]$/.test(part))) {
       $('path').focus();
@@ -183,14 +246,22 @@
       return;
     }
     notify('');
-    busy = true;
-    $('close').disabled = true;
     $('path').value = path;
-    shown = target = 0;
-    update(0);
-    transition = moveTo(1);
-    if (preview) previewInstall(path);
-    else send('install', {path, desktop: $('desktop').checked});
+    refreshAccess();
+    if ($('access').dataset.mode === 'move') {
+      $('reset-dir').focus();
+      notify('请恢复原目录重装。更换位置前请先卸载现有版本。');
+      return;
+    }
+    busy = true;
+    if (preview) {
+      $('close').disabled = true;
+      startProgress();
+      previewInstall(path);
+    } else {
+      setPending(true);
+      send('install', {path, desktop: $('desktop').checked});
+    }
   };
 
   $('browse').onclick = () => {

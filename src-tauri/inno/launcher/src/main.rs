@@ -1,6 +1,10 @@
 #![windows_subsystem = "windows"]
 
+mod destination;
+mod elevation;
 mod engine;
+#[cfg(all(test, digwriter_smoke))]
+mod smoke;
 mod surface;
 
 use rfd::{FileDialog, MessageDialog, MessageLevel};
@@ -18,7 +22,7 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder},
     platform::{
         run_return::EventLoopExtRunReturn,
-        windows::{IconExtWindows, WindowBuilderExtWindows},
+        windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
     },
     window::{Icon, WindowBuilder},
 };
@@ -27,7 +31,10 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilder
 // Without an embedded engine this binary is a display-only desktop preview.
 const PREVIEW: bool = option_env!("DIGWRITER_ENGINE").is_none();
 
+const SMOKE: bool = cfg!(digwriter_smoke);
+
 enum Message {
+    Started,
     Action(Value),
     Progress(u16),
     Result(PathBuf, Result<(), String>),
@@ -38,18 +45,28 @@ fn emit(view: &WebView, event: Value) {
 }
 
 fn run() -> Result<i32, Box<dyn std::error::Error>> {
-    let options = engine::options(env::args_os().skip(1));
+    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    if let Some(code) = elevation::worker(&args) {
+        return Ok(code);
+    }
+    let options = engine::options(args.iter().cloned());
     if !PREVIEW && options.direct {
-        return Ok(engine::command_line()?.code().unwrap_or(1));
+        return Ok(engine::command_line(&options, args)
+            .unwrap_or_else(|error| error.raw_os_error().unwrap_or(1)));
+    }
+    if SMOKE {
+        // The independent engine fixture has no interactive installation path.
+        return Ok(87);
     }
     let previous = if PREVIEW { None } else { engine::installed() };
     let local = dirs::data_local_dir().ok_or("无法定位本地应用目录")?;
-    let default_dir = options
-        .dir
-        .or_else(|| previous.as_ref().map(|p| p.dir.clone()))
-        .unwrap_or_else(|| local.join("DigWriter"));
+    let personal = local.join("DigWriter");
+    let roots = destination::program_dirs();
+    let default_dir = engine::default_dir(&options, previous.as_ref(), &roots, &personal);
     let desktop = options.desktop.unwrap_or_else(|| {
-        previous.is_none() || dirs::desktop_dir().is_some_and(|p| p.join("DigWriter.lnk").is_file())
+        previous
+            .as_ref()
+            .is_none_or(|p| destination::has_desktop_shortcut(p.scope))
     });
     let mut events = EventLoopBuilder::<Message>::with_user_event().build();
     let proxy = events.create_proxy();
@@ -124,6 +141,9 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                 "ready" if !ready => {
                     ready = true;
                     emit(&view, json!({"type":"config", "path":default_dir, "desktop":desktop, "preview":PREVIEW,
+                        "systemRoots":roots, "personalDir":personal, "admin":destination::is_admin(),
+                        "installedPath": previous.as_ref().map(|p| &p.dir),
+                        "perUser": previous.as_ref().is_some_and(|p| p.scope == destination::Scope::User),
                         "installed":previous.as_ref().map(|p| &p.version), "version":env!("APP_VERSION")}));
                     window.set_visible(true);
                     window.set_focus();
@@ -149,17 +169,16 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                 }
                 "install" if !PREVIEW && !busy && completed.is_none() => {
                     let path = arg["path"].as_str().unwrap_or("");
-                    if let Err(message) = engine::validate(path) {
-                        emit(&view, json!({"type":"error", "message":message}));
-                        return;
-                    }
                     busy = true;
                     let dest = PathBuf::from(path);
                     let desktop = arg["desktop"] == true;
-                    let extra = options.extra.clone();
+                    let options = options.clone();
+                    let owner = window.hwnd();
                     let proxy = proxy.clone();
                     thread::spawn(move || {
-                        let result = engine::install(&dest, desktop, &extra, |n| {
+                        let result = engine::install(&dest, desktop, &options, owner, || {
+                            let _ = proxy.send_event(Message::Started);
+                        }, |n| {
                             let _ = proxy.send_event(Message::Progress(n));
                         });
                         let _ = proxy.send_event(Message::Result(dest, result));
@@ -167,11 +186,12 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                 }
                 "uninstall" if !PREVIEW && !busy && completed.is_none() => {
                     // The installed uninstaller owns its confirmation and cancellation UI.
-                    if let Some(p) = &previous {
-                        if Command::new(&p.uninstaller).spawn().is_ok() {
-                            *flow = ControlFlow::Exit;
-                        } else {
-                            emit(&view, json!({"type":"notice","message":"无法启动卸载程序，请从 Windows 应用设置卸载。"}));
+                    if destination::app_running() {
+                        emit(&view, json!({"type":"notice","message":destination::BUSY}));
+                    } else if let Some(p) = &previous {
+                        match elevation::uninstall(window.hwnd(), p) {
+                            Ok(()) => *flow = ControlFlow::Exit,
+                            Err(message) => emit(&view, json!({"type":"notice","message": message})),
                         }
                     }
                 }
@@ -186,6 +206,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
                 }
                 _ => {}
             },
+            Event::UserEvent(Message::Started) => emit(&view, json!({"type":"started"})),
             Event::UserEvent(Message::Progress(n)) => {
                 emit(&view, json!({"type":"progress","percent":f64::from(n) / 10.0}));
             }
@@ -212,9 +233,7 @@ fn main() {
     let code = run().unwrap_or_else(|error| {
         MessageDialog::new()
             .set_title("DigWriter 安装程序")
-            .set_description(format!(
-                "无法启动安装程序，请检查 WebView2 运行环境。\n{error}"
-            ))
+            .set_description(format!("无法启动安装程序。\n{error}"))
             .set_level(MessageLevel::Error)
             .show();
         1

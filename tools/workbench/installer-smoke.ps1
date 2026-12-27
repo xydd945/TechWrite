@@ -1,6 +1,6 @@
 # Exercise a new, unregistered test payload only. No production setup path or
 # installation destination is accepted. Run the release build separately.
-param([string]$IsccPath='')
+param([string]$IsccPath='',[switch]$Standalone)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 . (Join-Path $PSScriptRoot 'storage.ps1')
@@ -22,7 +22,7 @@ $dir=New-WorkbenchProfile $root $id
 $previous=@{TEMP=$env:TEMP;TMP=$env:TMP;DIGWRITER_ENGINE=$env:DIGWRITER_ENGINE}
 $proc=$null
 try {
-  $dest=Join-Path $dir 'test installation'
+  $dest=Join-Path $dir (''+[char]0x6D4B+[char]0x8BD5+' installation')
   $log=Join-Path $dir 'setup.log'
   $temp=Join-Path $dir 'temp'
   New-Item -ItemType Directory -Path $temp |Out-Null
@@ -52,11 +52,32 @@ try {
   if($LASTEXITCODE){throw 'Unexpected embedded engine'}
   $env:TEMP=$temp
   $env:TMP=$temp
-  $opts=@('/VERYSILENT','/SP-','/NORESTART','/SUPPRESSMSGBOXES',('/DIR="'+$dest+'"'),('/LOG="'+$log+'"'))
-  $proc=Start-Process -FilePath $package -ArgumentList $opts -WorkingDirectory $dir -WindowStyle Hidden -PassThru
-  if(!$proc.WaitForExit(120000)){throw 'Test engine did not exit in two minutes'}
-  if($proc.ExitCode -ne 0){throw "Test engine exit $($proc.ExitCode)"}
+  # Keep an old application log in place through both installs and removal.
+  New-Item -ItemType Directory -Path $dest |Out-Null
+  $residual=Join-Path $dest 'sf-desk.log'
+  [IO.File]::WriteAllText($residual,'test fixture only')
+  function Invoke-DigWriterEngineTest([string]$TestName) {
+    & cargo test --release --locked --offline --manifest-path (Join-Path $launcher 'Cargo.toml') --target-dir $target ("smoke::"+$TestName) -- --ignored --exact --nocapture
+    if($LASTEXITCODE){throw "Smoke integration test failed: $TestName"}
+  }
+  $uninstall=Join-Path $dest 'unins000.exe'
+  $record=Join-Path $dest 'unins000.dat'
+  if ($Standalone) {
+    # Additional manual run for checking Windows publisher dialogs.
+    $opts=@('/VERYSILENT','/SP-','/NORESTART','/SUPPRESSMSGBOXES',('/DIR="'+$dest+'"'),('/LOG="'+$log+'"'))
+    $proc=Start-Process -FilePath $package -ArgumentList $opts -WorkingDirectory $dir -WindowStyle Hidden -PassThru
+    if(!$proc.WaitForExit(120000)){throw 'Test engine did not exit in two minutes'}
+    if($proc.ExitCode -ne 0){throw "Test engine exit $($proc.ExitCode)"}
+  } else {
+    Invoke-DigWriterEngineTest 'setup_and_reinstall'
+    if (!(Test-Path -LiteralPath (Join-Path $dir 'reinstall.log') -PathType Leaf)) {throw 'Missing reinstall log'}
+  }
+  foreach($file in @($record,$uninstall,$log)) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) {throw "Missing test file $file"}
+  }
+  $before=(Get-FileHash -Algorithm SHA256 -LiteralPath $uninstall).Hash
   $expect=@{
+    'digwriter-3.ico'=(Join-Path $root 'src-tauri\icons\icon.ico')
     'icon.ico'=(Join-Path $root 'src-tauri\icons\icon.ico')
     'dig-writer.exe'=(Join-Path $release 'dig-writer.exe')
   }
@@ -67,7 +88,7 @@ try {
     $expect[$name]=Join-Path $resources $name
   }
   if (! (Test-Path -LiteralPath $log -PathType Leaf)) {throw 'Missing installation log'}
-  $actual=Get-ChildItem -LiteralPath $dest -Recurse -File -Force
+  $actual=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force | Where-Object { $_.FullName -notin @($residual,$uninstall,$record) })
   if($actual|Where-Object { $_.Extension -eq '.log' }) {throw 'Unexpected log included in payload'}
   if($actual.Count -ne $expect.Count){throw "Unexpected installed file count $($actual.Count) vs $($expect.Count)"}
   foreach ($key in $expect.Keys) {
@@ -76,7 +97,20 @@ try {
     if($a -ne $b){throw "Installed content differs for $key"}
   }
   if (Get-ChildItem -LiteralPath $temp -Recurse -Filter engine.exe){throw 'Engine extraction not released'}
-  Write-Output "Verified silent wizard, $($actual.Count) installed files and refusal by release identity check"
+  if ([IO.File]::ReadAllText($residual) -cne 'test fixture only') {throw 'Setup touched the old application log'}
+  if ((Get-Item -LiteralPath $uninstall).FullName -ne (Join-Path $dest 'unins000.exe') -or
+      (Get-FileHash -Algorithm SHA256 -LiteralPath $uninstall).Hash -ne $before) {throw 'Unexpected test uninstaller'}
+  if ($Standalone) {
+    Write-Output "Verified external wizard exit status, $($actual.Count) file hashes and test identity"
+    return
+  }
+  Invoke-DigWriterEngineTest 'uninstall'
+  if (!(Test-Path -LiteralPath (Join-Path $dir 'uninstall.log') -PathType Leaf)) {throw 'Missing uninstall log'}
+  for ($attempt=0; $attempt -lt 30 -and (Test-Path -LiteralPath $uninstall); $attempt++) { Start-Sleep -Milliseconds 100 }
+  $left=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Force)
+  if($left.Count -ne 1 -or $left[0].FullName -ne $residual -or
+     [IO.File]::ReadAllText($residual) -cne 'test fixture only') {throw "Unexpected uninstall leftovers $($left.Count)"}
+  Write-Output "Verified first install, read-only rejection, reinstall, $($actual.Count) file hashes, uninstall, previous log preservation and test identity"
 } finally {
   foreach($key in $previous.Keys){[Environment]::SetEnvironmentVariable($key,$previous[$key],'Process')}
   if($proc -and !$proc.HasExited) {Write-Warning "Still running, retained test profile $id"}

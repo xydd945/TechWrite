@@ -47,12 +47,17 @@ var
   RC: Integer;
 begin
   Result := '';
-  { Preserve migration from the original NSIS package. }
+  { A user registry value must never supply a program to an elevated process.
+    The launcher handles protected Inno upgrades without running legacy code. }
+  if IsAdmin or IsAdminInstallMode then Exit;
+  { Migrate the original NSIS version only in its own verified directory. }
   if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\DigWriter',
       'UninstallString', Legacy) then
   begin
     Legacy := RemoveQuotes(Trim(Legacy));
-    if FileExists(Legacy) and (CompareText(ExtractFileName(Legacy), 'uninstall.exe') = 0) then
+    if FileExists(Legacy) and (CompareText(ExtractFileName(Legacy), 'uninstall.exe') = 0)
+       and (CompareText(ExtractFileDir(Legacy), ExpandConstant('{app}')) = 0)
+       and FileExists(ExpandConstant('{app}\{#MyAppExeName}')) then
     begin
       if not Exec(Legacy, '/S _?=' + ExtractFileDir(Legacy), '', SW_HIDE, ewWaitUntilTerminated, RC)
          or (RC <> 0) then

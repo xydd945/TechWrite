@@ -63,10 +63,12 @@ fn main() {
     )
     .unwrap();
 
+    println!("cargo:rustc-check-cfg=cfg(digwriter_smoke)");
     println!("cargo:rerun-if-env-changed=DIGWRITER_ENGINE");
     if let Some(engine) = env::var_os("DIGWRITER_ENGINE") {
         let engine = PathBuf::from(engine);
         let identity = if engine.file_name().is_some_and(|n| n == "engine-smoke.exe") {
+            println!("cargo:rustc-cfg=digwriter_smoke");
             "DigWriter.CardSmoke"
         } else {
             "DigWriter.CardSetup"

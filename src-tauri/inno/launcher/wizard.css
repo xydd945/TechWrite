@@ -90,6 +90,8 @@ main {
 .art { display: block; width: 134px; height: 105px; margin: 0 auto; overflow: visible;
        filter: drop-shadow(0 8px 15px #02060d91) drop-shadow(0 6px 14px #36f1bb2b) }
 h1 { margin: 3px 0 23px; font-size: 26px; line-height: 36px; font-weight: 600; letter-spacing: .02em; outline: none }
+#path-title { margin: 0 0 14px }
+.folder { height: 98px }
 .field {
   height: 48px; display: flex; gap: 11px; align-items: center;
   padding: 0 0 0 14px; border-radius: 12px; background: #080f18a8;
@@ -101,7 +103,17 @@ h1 { margin: 3px 0 23px; font-size: 26px; line-height: 36px; font-weight: 600; l
 #browse { padding: 0 17px; height: 100%; position: relative; color: var(--accent); border-radius: 0 11px 11px 0 }
 #browse::before { content: ""; position: absolute; left: 0; height: 18px; width: 1px; background: #c4e6ff25 }
 #browse:hover { background: #72f4d310 }
-.options { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 24px; font-size: 13px; height: 20px; color: #bdcbd4 }
+
+#access {
+  display: flex; align-items: center; justify-content: space-between; text-align: left;
+  font-size: 12px; min-height: 20px; gap: 10px; margin-top: 7px; color: #9eb5c2;
+}
+#access[data-mode="admin"] { color: #99d8ff }
+#access[data-mode="move"] { color: #ffd4a6 }
+#reset-dir { color: var(--accent); flex-shrink: 0; min-height: 22px }
+#reset-dir:hover { text-decoration: underline; text-underline-offset: 3px }
+#location[aria-busy="true"] .primary { opacity: .8; transform: none; cursor: progress }
+.options { display: flex; align-items: center; justify-content: space-between; margin: 9px 0 17px; font-size: 13px; height: 20px; color: #bdcbd4 }
 label { cursor: pointer; display: inline-flex; align-items: center; gap: 8px }
 input[type=checkbox] {
   appearance: none; margin: 0; width: 16px; height: 16px;
