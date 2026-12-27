@@ -101,11 +101,17 @@ if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
+if (fs.existsSync(path.join(source,'wave-core/Cargo.toml'))) {
+  for (const file of ['src','Cargo.toml']) mirror('wave-core/'+file);
+}
 if (fs.existsSync(path.join(source,'vendor/portable-pty/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml','LICENSE.md']) mirror('vendor/portable-pty/'+file);
 }
 // Only new trees have a loopback SSH lab. The historical reference must
 // compile with its own dependencies and with no test server.
+if(fs.existsSync(path.join(rust,'src/wave_service.rs'))){
+  patch('src/wave_service.rs',[[/app\s*\.path\(\)\s*\.app_local_data_dir\(\)/,'Ok::<_, String>(crate::bench::data().join("traceCache"))']]);
+}
 const lab=fs.existsSync(path.join(source,'src-tauri/src/ssh_lab.rs'));
 if (lab) patch('Cargo.toml', [[/^rand = .*$/m, ''], ['[dependencies]', '[dependencies]\nrand = { version = "0.10", features = ["thread_rng"] }']]);
 patch('Cargo.toml', [['name = "dig-writer"', 'name = "dig-writer-bench"']]);
@@ -131,7 +137,7 @@ patch('src/main.rs', [
   ['.invoke_handler(tauri::generate_handler![', '.invoke_handler(tauri::generate_handler![\n            bench::bench_report, bench::bench_measure, bench::bench_directory,'],
 ]);
 if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
-  patch('src/panel_windows.rs', [['.window_features(features)', '.window_features(features)\n        .on_web_resource_request(crate::bench::live_resource)']]);
+  patch('src/panel_windows.rs', [['.disable_drag_drop_handler()', '.disable_drag_drop_handler()\n        .on_web_resource_request(crate::bench::live_resource)']]);
 }
 const args = ['build','--release','--locked','--offline','--manifest-path',path.join(rust,'Cargo.toml'),
               '--target-dir',path.join(root,'src-tauri/target')];

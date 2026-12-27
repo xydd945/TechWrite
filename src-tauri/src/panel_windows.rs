@@ -37,13 +37,68 @@ fn is_child(label: &str) -> bool {
         .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 #[tauri::command]
-pub fn panel_window_reserve(window: WebviewWindow) -> Result<String, String> {
+pub async fn panel_window_reserve(
+    window: WebviewWindow,
+    immediate: Option<bool>,
+) -> Result<String, String> {
     authorized(&window)?;
-    let state = window.state::<Pending>();
-    let mut waiting = state.0.lock().map_err(|e| e.to_string())?;
-    waiting.retain(|_, t| t.elapsed() < Duration::from_secs(30));
     let label = format!("panel-{}", uuid::Uuid::new_v4().simple());
-    waiting.insert(label.clone(), Instant::now());
+    // Construct the target during the asynchronous reservation. Waiting for
+    // WebView2 creation inside window.open would block the editor JS thread.
+    #[cfg(windows)]
+    if immediate != Some(true) {
+        let app = window.app_handle().clone();
+        let key = label.clone();
+        let url = window
+            .url()
+            .map_err(|e| e.to_string())?
+            .join(&format!("/panel-window.html?slot={key}"))
+            .map_err(|e| e.to_string())?;
+        if !allowed(&url) {
+            return Err("窗口来源无效".into());
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window
+            .with_webview(move |view| {
+                let builder = new_child(&app, &key).with_environment(view.environment());
+                let opened = matches!(
+                    build_child(&app, builder, url, key.clone()),
+                    NewWindowResponse::Create { .. }
+                );
+                if tx.send(opened).is_err() && opened {
+                    if let Some(unclaimed) = app.get_webview_window(&key) {
+                        let _ = unclaimed.destroy();
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        if !rx.await.unwrap_or(false) {
+            return Err("无法预备独立窗口".into());
+        }
+    }
+    window
+        .state::<Pending>()
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(label.clone(), Instant::now());
+    let app = window.app_handle().clone();
+    let key = label.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        let unused = app
+            .state::<Pending>()
+            .0
+            .lock()
+            .ok()
+            .and_then(|mut pool| pool.remove(&key))
+            .is_some();
+        if unused {
+            if let Some(child) = app.get_webview_window(&key) {
+                let _ = child.destroy();
+            }
+        }
+    });
     Ok(label)
 }
 pub fn open(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<Wry> {
@@ -66,25 +121,38 @@ pub fn open(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindow
     {
         return NewWindowResponse::Deny;
     }
-    let target = url.clone();
-    let builder = WebviewWindowBuilder::new(
+    if let Some(window) = app.get_webview_window(&label) {
+        return NewWindowResponse::Create { window };
+    }
+    let builder = new_child(app, &label).window_features(features);
+    build_child(app, builder, url, label)
+}
+fn new_child<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    WebviewWindowBuilder::new(
         app,
-        label.clone(),
+        label.to_owned(),
         WebviewUrl::External("about:blank".parse().expect("blank URL")),
     )
-    .window_features(features)
-    .title("DigWriter")
-    .inner_size(860., 620.)
-    .min_inner_size(290., 210.)
-    .visible(false)
-    .focused(false)
-    .resizable(true)
-    .decorations(true)
-    .shadow(true)
-    .background_color(tauri::window::Color(20, 29, 37, 255))
-    .disable_drag_drop_handler()
-    .on_new_window(|_, _| NewWindowResponse::Deny)
-    .on_navigation(move |url| url.as_str() == "about:blank" || *url == target);
+}
+fn build_child(
+    app: &AppHandle,
+    builder: WebviewWindowBuilder<'_, Wry, AppHandle>,
+    target: Url,
+    label: String,
+) -> NewWindowResponse<Wry> {
+    let builder = builder
+        .title("DigWriter")
+        .inner_size(860., 620.)
+        .min_inner_size(290., 210.)
+        .visible(false)
+        .focused(false)
+        .resizable(true)
+        .decorations(true)
+        .shadow(true)
+        .background_color(tauri::window::Color(20, 29, 37, 255))
+        .disable_drag_drop_handler()
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_navigation(move |url| url.as_str() == "about:blank" || *url == target);
     let icon = tauri::include_image!("./icons/window.png");
     let win = match builder.icon(icon).and_then(|b| b.build()) {
         Ok(w) => w,
