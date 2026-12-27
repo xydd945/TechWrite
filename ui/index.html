@@ -823,7 +823,7 @@
     </section>
 
     <section id="code-pane" class="pane hidden">
-      <div class="pane-label" id="code-label">代码</div>
+      <div class="pane-label code-caption"><span id="code-label">代码</span><button id="code-indent" type="button" title="缩进、空白标记和代码片段">缩进</button></div>
       <div class="source-wrap">
         <div id="code-lines" class="line-numbers" aria-hidden="true">1</div>
         <div class="code-host">
@@ -2776,7 +2776,8 @@
 <script src="js/file-import.js"></script>
 <script src="js/input-bridge.js"></script>
 <script src="js/local-drafts.js"></script>
-<script src="js/source-editor.js"></script>
+<script src="js/code-style.js"></script>
+  <script src="js/source-editor.js"></script>
 <script src="js/panel-bg.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/collab.js"></script>
@@ -2861,7 +2862,9 @@
 <script src="js/panel-package.js"></script>
 <script src="js/panel-runtime.js"></script>
 <script src="js/panel-host.js"></script>
-<script src="js/menubar.js"></script>
+<script src="js/lab-ui.js"></script>
+  <script src="js/code-desk.js"></script>
+  <script src="js/menubar.js"></script>
 <script src="js/window-chrome.js"></script>
 <script src="js/font-size.js"></script>
 <script src="js/fpga-calc.js"></script>

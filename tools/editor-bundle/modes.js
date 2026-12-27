@@ -65,7 +65,21 @@ function table(separator) {
     }
   };
 }
+const makefile={
+  name:'makefile',languageData:{commentTokens:{line:'#'}},
+  token(s){
+    if(s.sol()&&s.match(/^\t/))return 'meta';
+    if(s.sol()&&s.match(/^[^#:=\t ]+(?=\s*:(?!=))/))return 'def';
+    if(s.sol()&&s.match(/^\s*(?:include|-include|ifeq|ifneq|ifdef|ifndef|else|endif|define|endef|export|override|unexport)\b/))return 'keyword';
+    if(s.match(/^#.*/))return 'comment';
+    if(s.match(/^\$(?:\([^)]+\)|\{[^}]+\}|.)/))return 'variableName';
+    if(s.match(/^(?:[:?+]?=|::?)/))return 'operator';
+    if(s.match(/^[^#:=?$+]+/))return null;
+    s.next();return null;
+  }
+};
 window.DigWriterCodeModes=Object.freeze({
+  makefile,
   vhdl,tcl,json,c,cpp,java,csharp,kotlin,objectivec:objectiveC,
   bash:shell,powershell:powerShell,go,rust,python,ruby,r,xml,
   scss:sCSS,less,sql:standardSQL,toml,ini:properties,yaml,lua,

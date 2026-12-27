@@ -7,7 +7,7 @@
   const esc = value => SF.escapeHtml(str(value));
   const message = err => str(err?.message || err);
   let byName,date;
-  const TEXT_EXT = /\.(md|markdown|mdown|txt|v|sv|vh|svh|c|cpp|cc|h|hpp|rs|py|js|mjs|ts|json|ya?ml|toml|ini|cfg|log|csv|tex|sql|sh|ps1|bat|vhd|vhdl|xdc|sdc|tcl|do|f|mk|xml|html|css)$/i;
+  const TEXT_EXT = /\.(md|markdown|mdown|txt|v|sv|vh|svh|c|cpp|cc|h|hpp|rs|py|js|mjs|ts|json|ya?ml|toml|ini|cfg|log|csv|tex|sql|sh|ps1|bat|vhd|vhdl|xdc|sdc|sva|svt|tcl|do|f|mk|mak|editorconfig|xml|html|css)$/i;
   const isText = name => TEXT_EXT.test(name) || /^(GNUmakefile|Makefile|Dockerfile|\.gitignore)$/i.test(name);
   function baseName(path) {
     var clean = str(path).replace(/[\\/]+$/, '');

@@ -63,7 +63,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "xml", "xsd", "css", "scss", "less", "tcl", "vhd", "vhdl",
     // 纯文本表格（1.26 起与前端 CODE_EXT 对齐：CSV/TSV 按代码视图打开）
     "csv", "tsv",
-    "sdc", "xdc", "f", "svt", "sva", "qsf", "ucf", "vho", "vqm",
+    "mk", "mak", "editorconfig", "sdc", "xdc", "f", "svt", "sva", "qsf", "ucf", "vho", "vqm",
 ];
 /// 文件树展示工作区里的所有普通文件；能否打开由前端按类型判断。
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
@@ -429,7 +429,11 @@ fn read_doc(path: String, state: State<AppState>) -> Result<String, String> {
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if !TEXT_EXTENSIONS.contains(&ext.as_str()) {
+    let makefile = file.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+        name.eq_ignore_ascii_case("makefile") || name.eq_ignore_ascii_case("gnumakefile")
+            || name.eq_ignore_ascii_case(".editorconfig")
+    });
+    if !makefile && !TEXT_EXTENSIONS.contains(&ext.as_str()) {
         return Err("仅支持 Markdown 与纯文本文件".to_string());
     }
     fs::read_to_string(&file).map_err(|e| format!("读取失败（需为 UTF-8 文本）: {e}"))
@@ -2731,6 +2735,7 @@ fn main() {
             refs_remove_citations,
             list_dir,
             read_doc,
+            document_io::apply_code_edits,
             write_doc,
             doc_signature,
             create_doc,

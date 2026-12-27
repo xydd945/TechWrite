@@ -29,6 +29,54 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     }
     return new File(parts,['capture.vcd'],{type:'text/plain'});
   }
+  if(f==='guidehweditor'){
+    await arrange([280,'files'],[1160,'editor']);
+    const path=cfg.root+'\\Makefile',sv=cfg.root+'\\rtl\\capture_lane.sv';
+    const recipe='all:\r\n\t@echo INDENT_OK\r\n',a=SF.appActions,desk=SF.codeDesk;
+    await SF.api.writeTextFile(path,recipe);
+    await SF.api.writeTextFile(cfg.root+'\\.editorconfig','root = true\n[*]\nindent_style=space\nindent_size = 2\n[Makefile]\ntab_width=2\n');
+    const go=async(p,line=0,column=0)=>{
+      ok(await a.openDocAtLine(p,line,{column,width:0}),'Go to '+SF.basename(p));
+      await desk.ready();await stable(130);
+      return desk.current()?.editor;
+    };
+    const keyboard=(key,props={})=>{
+      const ev=new KeyboardEvent('keydown',{key,code:key,bubbles:true,cancelable:true,...props});
+      $('#code-source .cm-content').dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    let ed=await go(path,1);
+    ok(ed&&desk.current().language==='makefile'&&ed.tabSize===2,'Makefile and .editorconfig '+ed?.tabSize);
+    ok($('#code-source .cm-highlightTab')&&$('#code-source .cm-highlightSpace'),'space and tab marks visible');
+    const original=ed.value;
+    pick('#code-indent');const dlg=$('.lab-modal[open]');
+    const display=dlg.querySelector('[aria-label="Tab 显示宽度"]');
+    display.value='4';dlg.querySelector('.wb-accent').click();await stable(90);
+    ok(ed.tabSize===4&&ed.value===original&&ed.value.includes('\t@echo'),'width only leaves literal tab unchanged');
+    ok(keyboard('Tab')&&ed.value.includes('\t\t@echo'),'Tab inserts real tab');
+    ok(ed.undo()&&ed.value===original,'Tab edit undone in one step');
+    await a.saveCode();ok(await SF.api.readDoc(path)===recipe,'CRLF recipe roundtrip');
+    ed=await go(sv,4);
+    ok(ed.tabSize===2&&desk.style().unit==='  ','source .editorconfig');
+    const code=ed.value;
+    ok(keyboard('Tab')&&ed.value.length===code.length+2,'two spaces');
+    ok(ed.undo()&&ed.value===code,'source undo');
+    ed.reveal(ed.value.indexOf('enable'),ed.value.indexOf('enable')+6);
+    ok(ed.action('selectNextOccurrence')&&ed.ranges.length===2,'multi selection Ctrl+D');
+    ok(ed.action('addCursorBelow')&&ed.ranges.length>=3,'add cursors');
+    ed.atLine(16);
+    ok(ed.action('toggleFold'),'fold clocked block');
+    await stable(150);ok($('#code-source .cm-foldPlaceholder'),'painted fold');
+    ed.action('toggleFold');
+    ed.reveal(0);ed.snippet('logic ${name};');
+    ok(ed.value.startsWith('logic name;')&&ed.selection.to-ed.selection.from===4,'snippet and placeholder');
+    ed.undo();
+    ed=await go(path);
+    ok(ed.tabSize===4&&ed.value===original,'file setting restored after tab switch');
+    ed=await go(sv,6,27);pick('#code-indent');await stable(150);
+    await shot('code-settings');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

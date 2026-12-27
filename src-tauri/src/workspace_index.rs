@@ -31,7 +31,11 @@ fn supported(path: &Path) -> bool {
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    TEXT_EXTENSIONS.contains(&ext.as_str()) || matches!(ext.as_str(), "pdf" | "html" | "htm")
+    TEXT_EXTENSIONS.contains(&ext.as_str())
+        || matches!(ext.as_str(), "pdf" | "html" | "htm")
+        || path.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+            name.eq_ignore_ascii_case("makefile") || name.eq_ignore_ascii_case("gnumakefile")
+        })
 }
 
 pub(crate) fn linked(meta: &Metadata) -> bool {

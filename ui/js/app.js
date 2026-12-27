@@ -249,6 +249,7 @@
   var TEXT_EXT = { md: 1, markdown: 1, mdown: 1, txt: 1 };
   var IMAGE_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, bmp: 1, svg: 1 };
   var CODE_EXT = {
+    mk: 1, mak: 1, editorconfig: 1,
     v: 1, vh: 1, sv: 1, svh: 1, c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
     py: 1, pyw: 1, js: 1, mjs: 1, cjs: 1, jsx: 1, ts: 1, tsx: 1, rs: 1, go: 1,
     java: 1, kt: 1, kts: 1, cs: 1, rb: 1, php: 1, lua: 1, r: 1, m: 1,
@@ -509,7 +510,7 @@
   function kindOf(path) {
     var ext = SF.extname(path);
     if (BROWSER_EXT[ext]) return 'html';
-    if (CODE_EXT[ext]) return 'code';
+    if (CODE_EXT[ext] || SF.codeStyle?.makefile(path)) return 'code';
     if (ext === 'drawio' || ext === 'dio') return 'drawio';
     if (ext === 'cir') return 'circuit';
     if (ext === 'pdf') return 'pdf';
@@ -534,9 +535,13 @@
   };
   function codeLangOf(path) {
     var ext = SF.extname(path);
+    if (SF.codeStyle?.makefile(path)) return 'makefile';
+    if (ext==='editorconfig') return 'ini';
     return CODE_LANG[ext] || '';
   }
   function codeLabelOf(path) {
+    if (SF.codeStyle?.makefile(path)) return 'Makefile';
+    if (SF.extname(path)==='editorconfig') return 'EditorConfig';
     return CODE_LABEL[SF.extname(path)] || '代码';
   }
   /* 鼠标事件坐标是视觉像素；元素矩形是布局像素，比较前用实测比例换算。 */
@@ -2607,6 +2612,7 @@
       remote: tab.remote || null
     };
     dirty = resolved.dirty;
+    if (current.kind!=='code') SF.codeDesk?.leave();
     /* 撤销记录只对生成它的文档有效：切换文档时清空，避免旧记录吞掉 Ctrl+Z。 */
     if (previousPath !== current.path) {
       appUndoStack.length = 0;
@@ -2706,6 +2712,7 @@
       clearCodeWordMatch();
       if (codeSource.editor) codeSource.editor.bind(tab,current.md,codeLangOf(current.path));
       else codeSource.value = current.md;
+      SF.codeDesk?.bind();
       codeSource.scrollTop = 0;
       codeSource.scrollLeft = 0;
       renderCodeHighlight();
@@ -3119,6 +3126,7 @@
     document.body.classList.remove('kind-media', 'kind-pdf', 'kind-image', 'kind-code');
     document.getElementById('workspace').classList.remove('mode-code');
     document.getElementById('code-pane').classList.add('hidden');
+    SF.codeDesk?.leave();
     if (codeSource.editor) codeSource.editor.bind(null,'');
     else codeSource.value = '';
     if (SF.slang?.state().path) SF.slang.clear();
@@ -13458,7 +13466,7 @@
     event.preventDefault();
     var start = codeSource.selectionStart;
     var end = codeSource.selectionEnd;
-    codeSource.setRangeText('  ', start, end, 'end');
+    codeSource.setRangeText(SF.codeDesk?.style()?.unit || (SF.codeStyle?.makefile(current.path)?'\t':'    '), start, end, 'end');
     codeSource.dispatchEvent(new Event('input'));
   });
 
@@ -14095,6 +14103,7 @@
         if (current.kind==='code') {
           footLeft.textContent=codeLabelOf(current.path)+' · '+base;
           codeSource.editor?.bind(tab,codeSource.value,codeLangOf(current.path));
+        SF.codeDesk?.bind();
           renderCodeHighlight();
         }
         if (current.kind==='md') {
@@ -17369,6 +17378,13 @@
   window.SF.appActions = {
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
+    codeState() {
+      if(!isCodeDoc()) return null;
+      return {path:current.path,root:workspace.getRoot(),language:codeLangOf(current.path),label:codeLabelOf(current.path),
+        remote:!!current.remote,temp:!!current.temp,editor:codeSource.editor,host:codeSource,
+        value:codeSource.value,offset:codeSource.selectionStart,end:codeSource.selectionEnd,dirty:dirty||!!current.pendingSave};
+    },
+    saveCode(){if(isCodeDoc())return saveNow(true);},
     switchWorkspace: switchWorkspace,
     workspaceSettled: function () { return workspaceTask || Promise.resolve(); },
     /* 停靠面板标签/内容区右键（dock.js 的 showTabMenu 调）：返回该面板的专属菜单组。

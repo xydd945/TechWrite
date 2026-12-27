@@ -5,7 +5,7 @@ import {defaultKeymap, history, historyKeymap, undo, redo, undoDepth, redoDepth}
 import {HighlightStyle, syntaxHighlighting, bracketMatching} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
-import {hdl,codeExtensions,languageFor,setDiagnostics} from './code-view.js';
+import {hdl,codeExtensions,languageFor,setDiagnostics,policy,inputPolicy,insertSnippet,codeActions} from './code-view.js';
 import {mountPatch} from './patch-view.js';
 const colors = HighlightStyle.define([
   {tag:tags.heading, color:'var(--accent)', fontWeight:'650'},
@@ -33,10 +33,10 @@ const activeMatch=StateField.define({
 const common = [
   activeMatch,
   lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(),
-  history(), keymap.of([...historyKeymap,...defaultKeymap]),
-  EditorState.tabSize.of(2)
+  history(), keymap.of([...historyKeymap,...defaultKeymap])
 ];
 const mdExtensions=[
+  EditorState.tabSize.of(2),
   EditorView.lineWrapping,
   EditorView.contentAttributes.of({'aria-label':'Markdown 源码',spellcheck:'false', autocapitalize:'off'}),
   markdown({base:markdownLanguage,codeLanguages:info=>/^(?:v|sv|verilog|systemverilog)\b/i.test(info)?hdl:null}),
@@ -153,6 +153,11 @@ function mount(parent, input, select, {code=false}={}) {
       return true;
     },
     bind, range, replace, reveal, showMatch, clearMatch, atLine, offsetAtTop, scrollToOffset, focus:()=>view.focus(),
+    configure(style){if(code)view.dispatch({effects:inputPolicy.reconfigure(policy(style))});},
+    action(id){if(!code||!Object.hasOwn(codeActions,id))return false;view.focus();return codeActions[id](view);},
+    snippet(text){if(code)insertSnippet(view,text);},
+    get ranges(){return view.state.selection.ranges;},
+    get tabSize(){return view.state.tabSize;},
     diagnostics(list){ if (code) setDiagnostics(view,list); },
     coordsAtPos:pos=>view.coordsAtPos(clamp(pos)),
     posAtCoords:(x,y)=>view.posAtCoords({x,y}),

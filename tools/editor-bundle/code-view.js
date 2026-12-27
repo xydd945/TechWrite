@@ -1,9 +1,11 @@
 // Project source editing. Only matches in the visible ranges become DOM
 // nodes. Diagnostics live at document positions and scroll with line numbers.
-import {StateEffect, StateField, RangeSet} from '@codemirror/state';
-import {EditorView, Decoration, ViewPlugin, gutter, GutterMarker, keymap} from '@codemirror/view';
-import {indentLess, indentMore} from '@codemirror/commands';
-import {StreamLanguage, HighlightStyle, syntaxHighlighting} from '@codemirror/language';
+import {StateEffect, StateField, RangeSet, Compartment, Prec, EditorState, countColumn} from '@codemirror/state';
+import {EditorView, Decoration, ViewPlugin, gutter, GutterMarker, keymap, drawSelection, rectangularSelection, crosshairCursor, highlightWhitespace} from '@codemirror/view';
+import {indentLess, indentMore, copyLineUp, copyLineDown, moveLineUp, moveLineDown, deleteLine, addCursorAbove, addCursorBelow, toggleComment} from '@codemirror/commands';
+import {StreamLanguage, HighlightStyle, syntaxHighlighting, indentUnit, foldService, foldGutter, foldKeymap, toggleFold} from '@codemirror/language';
+import {selectNextOccurrence} from '@codemirror/search';
+import {autocompletion, startCompletion, snippet, nextSnippetField, prevSnippetField, acceptCompletion} from '@codemirror/autocomplete';
 import {tags} from '@lezer/highlight';
 import {javascript} from '@codemirror/lang-javascript';
 import {css} from '@codemirror/lang-css';
@@ -110,16 +112,73 @@ export function setDiagnostics(view, list) {
   }
   view.dispatch({effects:diagnostics.of(RangeSet.of(ranges,true))});
 }
+export const inputPolicy=new Compartment();
+export const codeActions={
+  copyLineUp,copyLineDown,moveLineUp,moveLineDown,deleteLine,addCursorAbove,addCursorBelow,
+  toggleComment,selectNextOccurrence,toggleFold,startCompletion
+};
+const defaults={
+  addCursorAbove:'Mod-Alt-ArrowUp',addCursorBelow:'Mod-Alt-ArrowDown',
+  copyLineUp:'Alt-Shift-ArrowUp',copyLineDown:'Alt-Shift-ArrowDown',
+  moveLineUp:'Alt-ArrowUp',moveLineDown:'Alt-ArrowDown',deleteLine:'Mod-Shift-k',
+  selectNextOccurrence:'Mod-d',toggleComment:'Mod-/',toggleFold:'Mod-Shift-['
+};
+function indentationFold(state,start,end){
+  const {doc,tabSize}=state;
+  const line=doc.lineAt(start);
+  if(!line.text.trim()||line.number===doc.lines)return null;
+  const depth=countColumn(line.text,tabSize,line.text.search(/\S/));
+  let to=end;
+  for(let i=line.number+1;i<=doc.lines;i++){
+    const next=doc.line(i),indent=next.text.search(/\S/);
+    if(indent===-1)continue;
+    if(countColumn(next.text,tabSize,indent)<=depth)break;
+    to=next.to;
+  }
+  return to>end?{from:end,to}:null;
+}
+function tab(view) {
+  if(acceptCompletion(view)||nextSnippetField(view))return true;
+  const state=view.state;
+  if(state.selection.ranges.some(r=>!r.empty))return indentMore(view);
+  const unit=state.facet(indentUnit);
+  const change=state.changeByRange(range=>{
+    const row=state.doc.lineAt(range.head);
+    const amount=unit.length-countColumn(row.text,state.tabSize,range.head-row.from)%unit.length;
+    const insert=unit.slice(0,amount);
+    return {changes:{from:range.head,insert},range:range.map(state.changes({from:range.head,insert}),1)};
+  });
+  view.dispatch(change,{scrollIntoView:true,userEvent:'input'});
+  return true;
+}
+export function policy({tab:cols=4,unit='    ',visible=true,bindings={},make=false}={}){
+  const keys=Object.entries(defaults).map(([id,d])=>({key:bindings[id]??d,run:codeActions[id]})).filter(b=>b.key);
+  return [
+    EditorState.tabSize.of(cols),indentUnit.of(unit),visible?highlightWhitespace():[],
+    // A recipe already in progress must keep its literal tab even when the stream mode has no indent parser.
+    make?EditorState.languageData.of(()=>[{commentTokens:{line:'#'}}]):[],
+    Prec.highest(keymap.of([{key:'Tab',shift:v=>prevSnippetField(v)||indentLess(v),run:tab},...keys,...foldKeymap]))
+  ];
+}
+export function insertSnippet(view,text,from=view.state.selection.main.from,to=view.state.selection.main.to){
+  snippet(text)(view,{label:'片段'},from,to);
+  view.focus();
+}
+async function completions(context){
+  const word=context.matchBefore(/[\w$]+/);
+  if(!context.explicit && (!word || word.text.length<2))return null;
+  const options=await window.SF?.codeDesk?.complete(context.pos,word?.text||'',context.explicit);
+  if(context.aborted||!options?.length)return null;
+  return {from:word?.from??context.pos,options:options.map(opt=>opt.template?
+    {...opt,apply:snippet(opt.template)}:opt),validFor:/[\w$]*/};
+}
 export const codeExtensions=[
+  EditorState.allowMultipleSelections.of(true),drawSelection(),rectangularSelection({eventFilter:e=>e.altKey&&e.shiftKey&&e.button===0}),
+  crosshairCursor({key:'Alt'}),foldGutter(),foldService.of(indentationFold),
+  autocompletion({override:[completions],maxRenderedOptions:40,activateOnTypingDelay:160}),
+  inputPolicy.of(policy()),
   EditorView.contentAttributes.of({'aria-label':'代码编辑器',spellcheck:'false',autocapitalize:'off'}),
   matchingWords,issues,
   gutter({class:'code-issues',markers:view=>view.state.field(issues)}),
-  syntaxHighlighting(syntax),keymap.of([{
-    key:'Tab',shift:indentLess,run(view) {
-      const state=view.state;
-      if (!state.selection.main.empty) return indentMore(view);
-      view.dispatch(state.replaceSelection('  '),{scrollIntoView:true,userEvent:'input'});
-      return true;
-    }
-  }])
+  syntaxHighlighting(syntax)
 ];

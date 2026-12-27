@@ -148,6 +148,113 @@ pub fn checked(
     Ok(copy)
 }
 
+// All files in a refactoring share the normal save queue. Prepare durable
+// replacements and independent backups before publishing the first change.
+#[derive(serde::Deserialize)]
+pub struct SourceEdit {
+    path: PathBuf,
+    expected: String,
+    content: String,
+}
+
+struct Prepared {
+    edit: SourceEdit,
+    staged: Pending,
+    backup: PathBuf,
+}
+
+#[tauri::command(async)]
+pub fn apply_code_edits(
+    changes: Vec<SourceEdit>,
+    state: tauri::State<crate::AppState>,
+) -> Result<Vec<PathBuf>, String> {
+    apply_batch(&crate::canonical_workspace(&state)?, changes, |_, item| {
+        fs::rename(&item.staged.0, &item.edit.path).map_err(|e| format!("提交失败 {e}"))
+    })
+}
+
+fn apply_batch(
+    root: &Path,
+    changes: Vec<SourceEdit>,
+    publish: impl Fn(usize, &Prepared) -> Result<(), String>,
+) -> Result<Vec<PathBuf>, String> {
+    let _queue = COMMITS.lock().map_err(|_| "保存队列异常")?;
+    let mut paths = std::collections::HashSet::new();
+    let mut plan = Vec::new();
+    for mut edit in changes {
+        let path = edit.path.canonicalize().map_err(|e| e.to_string())?;
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        if !path.starts_with(root)
+            || !path.is_file()
+            || !crate::TEXT_EXTENSIONS.contains(&ext.as_str())
+            || !paths.insert(path.clone())
+            || edit.expected.contains('\0')
+            || edit.content.contains('\0')
+        {
+            return Err("重构仅支持当前工作区内不重复的源码文件".into());
+        }
+        if read_existing(&path)?.as_deref() != Some(edit.expected.as_bytes()) {
+            return Err(format!("{CONFLICT} {}", path.display()));
+        }
+        if edit.expected == edit.content {
+            continue;
+        }
+        let staged = stage(&path, edit.content.as_bytes())?;
+        let permissions = fs::metadata(&path)
+            .map_err(|e| e.to_string())?
+            .permissions();
+        if permissions.readonly() {
+            return Err(format!("只读文件 {}", path.display()));
+        }
+        fs::set_permissions(&staged.0, permissions).map_err(|e| e.to_string())?;
+        edit.path = path;
+        plan.push(Prepared {
+            edit,
+            staged,
+            backup: PathBuf::new(),
+        });
+    }
+    for item in &mut plan {
+        let file = &item.edit.path;
+        item.backup = file.with_file_name(backup(file, item.edit.expected.as_bytes())?);
+    }
+    for (index, item) in plan.iter().enumerate() {
+        let result = read_existing(&item.edit.path).and_then(|disk| {
+            if disk.as_deref() == Some(item.edit.expected.as_bytes()) {
+                publish(index, item)
+            } else {
+                Err(CONFLICT.to_string())
+            }
+        });
+        if let Err(err) = result {
+            let mut manual = Vec::new();
+            for done in plan[..index].iter().rev() {
+                // Never overwrite a third party's edit during recovery.
+                let file = &done.edit.path;
+                if fs::read(file).ok().as_deref() != Some(done.edit.content.as_bytes())
+                    || fs::copy(&done.backup, &done.staged.0).is_err()
+                    || fs::rename(&done.staged.0, file).is_err()
+                {
+                    manual.push(done.backup.display().to_string());
+                }
+            }
+            return Err(if manual.is_empty() {
+                format!("{err}，重构已中止。原始文件备份保留在同目录。")
+            } else {
+                format!(
+                    "{err}，外部更改阻止了回滚，请检查备份 {}",
+                    manual.join(", ")
+                )
+            });
+        }
+    }
+    Ok(plan.into_iter().map(|f| f.backup).collect())
+}
+
 // Graph metadata is not a preview. A size-limited text preview used to conflate
 // large, missing, inaccessible and malformed graphs and then overwrite all four.
 #[tauri::command(async)]
@@ -229,6 +336,44 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         dir.join("设计.md")
     }
+    #[test]
+    fn refactor_stages_every_file_and_rolls_back_only_its_own_writes() {
+        let dir = fixture().parent().unwrap().canonicalize().unwrap();
+        let a = dir.join("a.sv");
+        let b = dir.join("b.sv");
+        let original = "\u{feff}module a;\r\n\tlogic en;\nendmodule\r\n";
+        for path in [&a, &b] {
+            fs::write(path, original).unwrap();
+        }
+        let edit = |p: &Path| SourceEdit {
+            path: p.to_path_buf(),
+            expected: original.into(),
+            content: original.replace(" en;", " capture_en;"),
+        };
+        assert!(apply_batch(&dir, vec![edit(&a), edit(&a)], |_, _| panic!()).is_err());
+        fs::write(&b, "changed").unwrap();
+        assert!(apply_batch(&dir, vec![edit(&a), edit(&b)], |_, _| panic!()).is_err());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::write(&b, original).unwrap();
+        let attempt = apply_batch(&dir, vec![edit(&a), edit(&b)], |index, p| {
+            if index == 1 {
+                return Err("busy".into());
+            }
+            fs::rename(&p.staged.0, &p.edit.path).map_err(|e| e.to_string())
+        });
+        assert!(attempt.unwrap_err().contains("busy"));
+        assert_eq!(fs::read_to_string(&a).unwrap(), original);
+        assert_eq!(fs::read_to_string(&b).unwrap(), original);
+        let copies = apply_batch(&dir, vec![edit(&a), edit(&b)], |_, p| {
+            fs::rename(&p.staged.0, &p.edit.path).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(fs::read_to_string(&copies[0]).unwrap(), original);
+        assert_eq!(fs::read_to_string(&a).unwrap(), edit(&a).content);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn new_sidecar_is_exclusive_and_keeps_existing_bytes() {
         let file = fixture().with_file_name("设计.drawio");

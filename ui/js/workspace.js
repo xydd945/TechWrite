@@ -39,6 +39,7 @@ window.SF.createWorkspace = function (options) {
 
 
   var supported = {
+    mk: 1, mak: 1, editorconfig: 1,
     md: 1, markdown: 1, mdown: 1, txt: 1, html: 1, htm: 1, csv: 1, tsv: 1,
     v: 1, sv: 1, vh: 1, svh: 1,
     c: 1, h: 1, cpp: 1, cc: 1, cxx: 1, hpp: 1, hh: 1,
@@ -145,7 +146,7 @@ window.SF.createWorkspace = function (options) {
     row.setAttribute('aria-posinset',order);
     row.setAttribute('aria-setsize',total);
     row.className='tree-row '+(isDir?'dir':'file')+
-      (!isDir && !supported[(item.ext||'').toLowerCase()]?' unsupported':'');
+      (!isDir && !supported[(item.ext||'').toLowerCase()] && !SF.codeStyle?.makefile(item.name) && item.name!=='.editorconfig'?' unsupported':'');
     row.children[0].className=isDir?'tree-caret':'tree-caret empty';
     const icon=iconFor(item);
     if (row.__icon!==icon) {
@@ -453,7 +454,7 @@ window.SF.createWorkspace = function (options) {
     if (!node) return;
     if (node.item.is_dir) {expand(node);return;}
     const path=node.item.path;
-    if (!supported[SF.extname(path)]) {SF.toast('暂不支持该文件类型');return;}
+    if (!supported[SF.extname(path)] && !SF.codeStyle?.makefile(path)) {SF.toast('暂不支持该文件类型');return;}
     onOpen(path);
   }
   treeEl.addEventListener('click',event=>{
