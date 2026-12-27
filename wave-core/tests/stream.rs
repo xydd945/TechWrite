@@ -593,3 +593,150 @@ fn virtual_signal_uses_source_events_for_display_cursor_and_clock_sampling() {
     t.supersede(RequestId(11));
     assert_eq!(t.query(&q).unwrap_err(), dw_wave::STALE);
 }
+
+#[test]
+fn memory_writes_match_with_checkpoints_disabled_or_budget_exhausted() {
+    use dw_wave::{
+        memory::{address, MemoryImage, WritePort},
+        Sampling,
+    };
+    let temp = Temp::create();
+    let mut file = std::io::BufWriter::new(fs::File::create(temp.file()).unwrap());
+    write!(file,"$timescale 1ns $end\n$scope module ram $end\n$var wire 1 c clk $end\n$var wire 3 a addr $end\n$var wire 16 d data $end\n$var wire 2 m mask $end\n$upscope $end\n$enddefinitions $end\n").unwrap();
+    for k in 0..330u64 {
+        let key = if k == 300 {
+            "xxx".into()
+        } else {
+            format!("{:03b}", k % 3)
+        };
+        let val = if k == 1 {
+            "xzzx0000x1110011".into()
+        } else {
+            format!("{:016b}", k * 13)
+        };
+        let en = if k == 1 {
+            "11"
+        } else if k % 2 == 0 {
+            "10"
+        } else {
+            "01"
+        };
+        writeln!(
+            file,
+            "#{}\n0c\nb{key} a\nb{val} d\nb{en} m\n#{}\n1c",
+            2 * k,
+            2 * k + 1
+        )
+        .unwrap();
+    }
+    file.flush().unwrap();
+    drop(file);
+    let t = scan(&temp.file(), Policy::default());
+    let port = WritePort {
+        sampling: Sampling {
+            clock: Some(id(&t, "ram.clk")),
+            ..Default::default()
+        },
+        address: id(&t, "ram.addr"),
+        data: id(&t, "ram.data"),
+        mask: Some(id(&t, "ram.mask")),
+        base: "0x10000000000000000".into(),
+    };
+    let slots = (0..4)
+        .map(|i| address(&format!("0x1000000000000000{i}")).unwrap())
+        .collect::<Vec<_>>();
+    let builds = [1 << 22, 1 << 12, 0]
+        .map(|n| MemoryImage::build(&t, port.clone(), n, &|| false, |_| {}).unwrap());
+    assert_eq!(builds[0].info.writes, 329);
+    assert_eq!(builds[0].info.unknown_address, 1);
+    assert_eq!(builds[0].info.replay_from.as_deref(), Some("601"));
+    assert_eq!(builds[2].info.cached_bytes, 0);
+    for tick in [0, 1, 3, 7, 97, 244, 278, 365, 490, 600, 601, 605, 645, 659] {
+        let read = |n: usize| builds[n].read(&t, &slots, Tick(tick), &|| false).unwrap();
+        let expected = read(2);
+        assert_eq!(read(0), expected);
+        assert_eq!(read(1), expected);
+        if tick == 1 {
+            assert_eq!(expected[0].value.as_deref(), Some("00000000????????"));
+        }
+        if tick == 3 {
+            assert_eq!(expected[1].value.as_deref(), Some("xzzx0000x1110011"));
+        }
+        if tick == 601 {
+            assert!(expected.iter().all(|cell| cell.value.is_none()));
+        }
+        assert_eq!(expected[3].value, None);
+    }
+}
+#[test]
+fn atlas_register_ports_rebuild_on_native_fst_and_vcd() {
+    use dw_wave::{
+        memory::{address, MemoryImage, WritePort},
+        Action, Edit, Sampling,
+    };
+    for file in ["capture.fst", "capture.vcd"] {
+        let t = scan(
+            &base().join("docs/example/Protocols").join(file),
+            Policy::default(),
+        );
+        let find = |n: &str| id(&t, &format!("tb_capture.dut.{n}"));
+        let port = WritePort {
+            sampling: Sampling {
+                clock: Some(find("adc_clk")),
+                tests: vec![(find("csr_wr"), true)],
+                ..Default::default()
+            },
+            address: find("csr_addr"),
+            data: find("csr_wdata"),
+            mask: None,
+            base: "0".into(),
+        };
+        let image = MemoryImage::build(&t, port, 65536, &|| false, |_| {}).unwrap();
+        let keys = vec![address("0").unwrap(), address("0x40").unwrap()];
+        assert_eq!(image.info.writes, 3);
+        let code = format!("{:032b}", 1);
+        assert_eq!(
+            image
+                .find(
+                    &t,
+                    address("0").unwrap(),
+                    address("0xffffffffffffffff").unwrap(),
+                    Tick(240),
+                    &code,
+                    &|| false
+                )
+                .unwrap(),
+            Some(address("0x40").unwrap())
+        );
+        assert_eq!(
+            image
+                .find(
+                    &t,
+                    address("0").unwrap(),
+                    address("0xffffffffffffffff").unwrap(),
+                    Tick(120),
+                    &code,
+                    &|| false
+                )
+                .unwrap(),
+            None
+        );
+        let first = image.read(&t, &keys, Tick(150), &|| false).unwrap();
+        assert!(first[0].value.as_ref().unwrap().ends_with("0101"));
+        assert!(first[1].value.is_none());
+        let last = image.read(&t, &keys, Tick(260), &|| false).unwrap();
+        assert_eq!(last[0].event.as_deref(), Some("220"));
+        assert_eq!(last[1].event.as_deref(), Some("160"));
+        t.edit(
+            0,
+            Action::Write(Edit {
+                signal: find("csr_wdata"),
+                first: 24,
+                last: 24,
+                values: vec!["111".into()],
+            }),
+        )
+        .unwrap();
+        assert!(image.read(&t, &keys, Tick(200), &|| false).is_err());
+    }
+}

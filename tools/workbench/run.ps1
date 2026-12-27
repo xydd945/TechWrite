@@ -95,6 +95,11 @@ if($Case -like 'guidehwtrace*'){
   }
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trace-edge.vcd') -Destination (Join-Path $workspace 'trace-edge.vcd')
 }
+if($Case -eq 'guidehwtracefsm'){
+  foreach($file in 'monitor.sv','monitor.vcd'){
+    Copy-Item -LiteralPath (Join-Path $root "docs\example\StateMachine\$file") -Destination (Join-Path $workspace $file)
+  }
+}
 if($Case -eq 'guidehwtools'){
   $tools = Join-Path $work 'interop-venv\Scripts'
   $spec = [ordered]@{ jedi=(Join-Path $tools 'jedi-language-server.exe'); debugpy=(Join-Path $tools 'debugpy-adapter.exe'); python=(Join-Path $tools 'python.exe') }

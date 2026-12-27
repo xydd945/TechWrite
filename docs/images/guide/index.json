@@ -383,5 +383,19 @@
     "height": 1097,
     "bytes": 58722,
     "sha256": "2b79f9d0fe19722a7027a5c1f0a93a7357f3b2f230de358ec838b1f7de9eb27b"
+  },
+  {
+    "name": "memory-map.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 58414,
+    "sha256": "71f3bb26c57257b9bb46bc0f1c4944f0a53788dbe34407a63dfe1766e289c475"
+  },
+  {
+    "name": "fsm.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 51076,
+    "sha256": "da7aa3aa37e14e27c086b716ec8067df74e36d12aa14fcc7df600f8a3b16aac5"
   }
 ]

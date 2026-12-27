@@ -65,7 +65,8 @@ const samplePanel = [
   'sdk/atlas-monitor/main.ts','sdk/atlas-monitor/panel.json','sdk/atlas-monitor/panel.html','sdk/atlas-monitor/panel.css',
   'tools/studio/pack.mjs','tools/studio/package.json','tools/studio/package-lock.json','ui/js/panel-package.js'
 ];
-const protocolFiles = ['tb_capture.sv','records.json','capture.vcd','capture.fst'].map(f=>'docs/example/Protocols/'+f);
+const protocolFiles = ['tb_capture.sv','records.json','capture.vcd','capture.fst'].map(f=>'docs/example/Protocols/'+f)
+  .concat(['monitor.sv','monitor.vcd'].map(f=>'docs/example/StateMachine/'+f));
 const artwork = [
   brand,'site/digwriter.svg','src-tauri/icons/icon.png','src-tauri/icons/icon-source.png','src-tauri/icons/icon.ico'
 ];

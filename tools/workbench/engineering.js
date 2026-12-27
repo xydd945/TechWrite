@@ -712,6 +712,96 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     await n.close();
     return;
   }
+  if(f==='guidehwtracememory'){
+    await arrange([1440,'hdl']);h.show('wave');
+    const wave=SF.scope,m=SF.measures,ram=SF.memory,n=SF.traceNative,root='#wb-view-lab-memory',td=SF.traceData;
+    const show=()=>$('#wb-view-lab-memory .mem-cell');
+    wave.open(SF.samples.atlas());m.create(130);m.create(230);ram.show();
+    await wait(()=>ram.current()?.source==='capture'&&show(),'direct memory array');
+    await ram.times('B','A');await stable(160);
+    const captured=ram.read();
+    ok(captured[0].changed&&td.integer(captured[0].value)===3n&&td.integer(captured[0].previous)===5n,'RAM diff at two cursor moments');
+    ok(captured.some(v=>v.previous==='zzzzzzzz'),'Z preserved');
+    ok($(root+' .mem-cell.is-changed')?.dataset.address==='0','change visible');
+    await ram.locate(captured[0]);ok(wave.cursor()===220,'captured value changes jump to 220');
+    const map=base=>({name:'Atlas · 写端口',clock:base+'adc_clk',address:base+'csr_addr',data:base+'csr_wdata',
+      enable:base+'csr_wr',resetN:base+'rst_n',base:0,edge:'rising'});
+    await ram.port(map('atlas_top.'));await ram.times('B','A');
+    ok(ram.read()[0].origin==='write'&&ram.read()[0].event===220n&&ram.read()[64].event===160n,'port reconstruction in worker');
+    ok(ram.read()[1].value===null&&ram.read()[1].origin==='missing','address holes never become zero');
+    const sample=Array.from({length:512},(_,i)=>((i*57+i%11)&255).toString(16).padStart(2,'0')).join(' ');
+    const file=new File([sample],'capture.hex');
+    const image=await ram.imported(file,{width:8,base:'0x8000000000000000'});
+    await ram.go(0x80000000000000ffn);
+    ok(ram.read()[255].origin==='import'&&td.integer(ram.read()[255].value)===BigInt((255*57+255%11)&255),'exact high word address');
+    const tap=$$(root+' .mem-filter button').find(b=>b.textContent==='热力图');tap.click();await stable(120);
+    ok($(root+' .mem-cell')?.style.getPropertyValue('--heat'),'matrix hue');
+    await shot('memory-map');
+  const address=await ram.search('0x00');ok(address!=null&&address>=image.first,'search across high addresses');
+    for(const kind of ['csv','bin','mif','coe','hex']){
+      const blobs=[];for await(const piece of ram.chunks(image,kind,image.first,image.last,'little',0n))blobs.push(piece);
+      const data=new Blob(blobs);const raw=kind==='bin'?await data.arrayBuffer():await data.text();
+      const copy=SF.memoryData.parse(kind,raw,{width:8,base:0n});
+      ok(copy.at((kind==='bin'||kind==='coe'?0n:image.first)+37n,0n).value===ram.read()[37].value,'roundtrip '+kind);
+    }
+    for(const path of ['capture.vcd','capture.fst']){
+      const token=await n.open(cfg.root+'\\'+path,{policy:{disk:false}});await n.waitComplete(token);
+      m.create(130);m.create(230);
+      const v=await ram.port(map('tb_capture.dut.'));await ram.times('B','A');
+      const rows=ram.read();
+      ok(v.info.writes===3&&rows[0].changed&&td.integer(rows[0].previous)===5n,'native checkpoint '+path);
+      ok(td.integer(rows[64].value)===1n&&rows[64].previous==null,'partial capture '+path);
+      ok(await ram.search('0x01')===64n,'sparse native memory search '+path);
+      await ram.locate(rows[64]);await n.settled();ok(wave.cursor()===160,'last recorded write '+path);
+      const time=await n.indexOf(120);
+      await n.write('tb_capture.dut.csr_wdata',time,time,['111']);
+      await wait(()=>ram.read()[0]?.previous&&td.integer(ram.read()[0].previous)===7n,'memory reindexed after edit');
+      await n.timeline('undo');await wait(()=>ram.read()[0]?.previous&&td.integer(ram.read()[0].previous)===5n,'memory restores after undo');
+    }
+    await n.close();ok(!ram.current(),'closing trace releases memory');
+    return;
+  }
+  if(f==='guidehwtracefsm'){
+    const fsm=SF.fsm,n=SF.traceNative,w=SF.scope,wb=SF.workbench;
+    await arrange([1440,'hdl']);h.show('wave');
+    const current=await n.open(cfg.root+'\\monitor.vcd',{policy:{disk:false}});
+    await n.waitComplete(current);fsm.show();await stable(150);
+    await fsm.discover();
+    await wait(()=>$('.fsm-choice'),'instance picker');
+    ok($$('.fsm-choice input:checked').length===3&&$$('.fsm-choice').length===3,'unambiguous instance matches');
+    $('.lab-modal[open] [aria-label^="停留提示"]').value='90';
+    $('.lab-modal[open] .wb-accent').click();
+    await wait(()=>fsm.list().length===3,'all state models',7000).catch(e=>{throw Error(e.message+' '+$('#wb-view-lab-fsm>.wb-note').textContent);});
+    w.setTime(220);
+    await wait(()=>fsm.list().find(x=>x.pin==='tb_monitor.u_lane_a.state')?.current?.name==='COMMIT','cursor state at 220');
+    const [arb,a,b]=fsm.list();
+    ok(a.current.name==='COMMIT'&&b.current.name==='IDLE'&&arb.current.name==='HOLD','same instant in three independent machines');
+    ok(a.summary.expected===4&&a.summary.covered===3&&a.summary.states[1].dwell===100n&&b.summary.covered===2,'distinct static and observed counts');
+    const button=$$('.fsm-tab').find(node=>node.textContent.includes('u_lane_a'));
+    button.click();await n.settled();await stable(210);
+    ok($('.fsm-state.is-current').textContent.includes('COMMIT')&&$('.fsm-edge.is-current')?.dataset.edge==='1/2','node and transition highlight');
+    ok($('#hdl-wave').textContent.includes('ACQUIRE'),'waveform bus labels');
+    await shot('fsm');
+    wb.lock('lab-fsm',true);w.setTime(55);await stable(100);
+    ok(a.current.name==='COMMIT','FSM lock independent of waveform');
+    wb.lock('lab-fsm',false);
+    await wait(()=>a.current?.name==='IDLE','resume following');
+    $('.fsm-edge[data-edge="1/2"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+    await wait(()=>SF.appActions.codeState()?.path.endsWith('monitor.sv'),'RTL edge');
+    const position=()=>{const c=SF.codeDesk.current();return c&&[c.offset,c.end,c.value.slice(c.offset,c.end),SF.codeNavigation.position(c).line];};
+    profile.firstSelection=position();
+    await wait(()=>position()?.[2]==='COMMIT'&&position()?.[3]===16,'exact transition assignment',2500).catch(e=>{throw Error(e.message+' '+JSON.stringify([profile.firstSelection,position()]));});
+    await stable(160);
+    ok(position()?.[2]==='COMMIT'&&position()?.[3]===16,'selected RHS of exact guarded transition');
+    const anomaly=await a.anomaly(1);ok(anomaly.at===210n&&anomaly.run.name==='ACQUIRE','long dwell exact threshold');
+    await fsm.example();
+    await wait(()=>fsm.selected()?.current?.name==='COMMIT','new simulated trace');
+    ok(fsm.list().length===1&&fsm.selected().summary.alerts===4,'new source releases old indices');
+    const test=fsm.selected();const errors=await Promise.all([0,1,2,3].map(i=>test.anomaly(i)));
+    ok(errors.some(x=>x.run.code==='xx')&&errors.some(x=>x.run.code==='11'),'illegal and X encoding distinct');
+    fsm.clear();ok(!fsm.list().length,'all state workers released');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

@@ -18,6 +18,7 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
+pub mod memory;
 pub mod spectrum;
 const MIB: u64 = 1 << 20;
 struct Slot {
@@ -30,6 +31,7 @@ struct Slot {
     ended: tokio::sync::watch::Sender<bool>,
     interrupt: tokio::sync::Notify,
     analyses: Mutex<HashMap<Uuid, Arc<AtomicBool>>>,
+    images: Mutex<HashMap<Uuid, Arc<dw_wave::memory::MemoryImage>>>,
     idle: tokio::sync::Notify,
 }
 impl Slot {
@@ -44,6 +46,7 @@ impl Slot {
             ended: tokio::sync::watch::channel(false).0,
             interrupt: tokio::sync::Notify::new(),
             analyses: Mutex::new(HashMap::new()),
+            images: Mutex::new(HashMap::new()),
             idle: tokio::sync::Notify::new(),
         }
     }

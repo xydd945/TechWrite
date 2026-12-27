@@ -252,5 +252,6 @@
     if(evt.intent==='locate'&&evt.rtl?.path&&Number.isInteger(evt.rtl.line))return goto(evt.rtl);
   });
   SF.codeNavigation={find,preview,apply,undo,goto,position,summary:async()=>(await index()).summary,
+    machines:async()=>(await index()).ask('machines'),
     lookup:async target=>(await index()).ask('collect',target),cancel:()=>{++request;clearView();}};
 })(window.SF);

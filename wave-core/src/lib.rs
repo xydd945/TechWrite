@@ -5,6 +5,7 @@ mod derived;
 mod edits;
 mod fst;
 pub mod logic;
+pub mod memory;
 mod preview;
 mod query;
 mod sampling;

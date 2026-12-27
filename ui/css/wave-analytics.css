@@ -90,3 +90,93 @@
 .logic-dialog .lab-field:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;justify-content:flex-start}
 .logic-dialog .lab-field input[type=checkbox]{order:-1}
 .logic-dialog .wb-note{padding:2px 0;font-size:11px}
+
+/* MDA uses word addresses. Matrix columns scroll together with the header. */
+#wb-view-lab-memory{display:flex;flex-direction:column;container:ram / size;min-height:0;overflow:auto;gap:7px;padding:10px}
+#wb-view-lab-memory.hidden,#wb-view-lab-memory [hidden]{display:none!important}
+.mem-tools,.mem-filter,.mem-footer{flex:none;gap:6px}
+.mem-filter .lab-control,.mem-tools .lab-control{font-size:12px}
+.mem-filter>.lab-control{flex:1 1 87px;min-height:28px}
+.mem-filter>.lab-control:is(input[type=search]){flex:1.35 1 115px}
+.mem-filter button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.mem-toggle{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--ink-soft)}
+.mem-toggle input{margin:0}
+.mem-head,.mem-row{display:grid;grid-template-columns:var(--memory-address,88px) repeat(var(--memory-columns,8),minmax(var(--memory-cell,50px),1fr));align-items:center;gap:3px;
+  font:12px/1 var(--font-mono);font-variant-numeric:tabular-nums}
+.mem-head{overflow:hidden;color:var(--ink-soft);text-align:center;min-height:22px;margin-bottom:-5px}
+.mem-head span:first-child{text-align:left;padding-left:8px}
+.mem-grid{flex:1 0 105px;border-block:1px solid var(--line-soft);min-height:105px;position:relative}
+.mem-grid .lab-spacer{width:max(100%,calc(var(--memory-address) + var(--memory-columns) * (var(--memory-cell) + 3px)))}
+.mem-address{color:var(--ink-soft);padding:0 8px}
+.wb-surface button.mem-cell{background:var(--paper-2);height:28px;line-height:20px;border:1px solid var(--line-soft);
+  background:color-mix(in srgb,var(--accent) var(--heat,0%),var(--paper-2));padding:2px 6px;border-radius:4px;
+  font:inherit;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wb-surface button.mem-cell[data-origin=missing]{color:var(--ink-faint);background:transparent}
+.wb-surface button.mem-cell.has-unknown{color:var(--term-ochre)}
+.wb-surface button.mem-cell.is-changed{box-shadow:inset 0 -2px 0 var(--term-ochre);border-color:color-mix(in srgb,var(--term-ochre) 60%,var(--line))}
+.wb-surface button.mem-cell:hover,.wb-surface button.mem-cell[aria-pressed=true]{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:-2px}
+.mem-empty{display:grid;gap:6px;align-content:center;justify-items:center;flex:1;text-align:center}
+.mem-details{display:grid;gap:5px;flex:none;max-height:145px;overflow:auto}
+.mem-details code,.mem-details strong{color:var(--ink);font:600 12px/1.45 var(--font-mono);overflow-wrap:anywhere}
+.mem-details .mem-bits{font-weight:400;color:var(--ink-soft)}
+.mem-origin,.mem-tags{font-size:11px;color:var(--ink-soft)}
+.mem-tags{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px}
+.mem-tags span,.mem-origin{display:inline-flex;align-items:center;gap:5px}
+.mem-tags span:before,.mem-origin:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink-faint)}
+.mem-tags [data-kind=capture]:before,.mem-origin[data-kind=capture]:before{background:var(--accent)}
+.mem-tags [data-kind=import]:before,.mem-origin[data-kind=import]:before{background:#5e94de}
+.mem-tags [data-kind=write]:before,.mem-origin[data-kind=write]:before{background:var(--term-ochre)}
+.mem-was,.mem-footer>span{color:var(--ink-soft);font-size:11px}
+.mem-footer>span{flex:1;min-width:90px}
+#wb-view-lab-memory>.wb-note{padding:2px 0}
+@container ram (height<410px){.mem-tags,.mem-bits{display:none}.mem-footer>span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}}
+@container ram (width<450px){.mem-tools button,.mem-footer button{padding:4px 7px;font-size:11px}.mem-head,.mem-row{font-size:11px}}
+
+/* Stable state chart and a separately scrollable table of visits. */
+#wb-view-lab-fsm{container:state / size;padding:10px 12px;display:flex;flex-direction:column;min-height:0;overflow:auto;gap:8px}
+#wb-view-lab-fsm.hidden,#wb-view-lab-fsm [hidden]{display:none!important}
+.fsm-tabs,.fsm-modes{display:flex;gap:6px;overflow:auto;flex:none;scrollbar-width:thin}
+.fsm-tabs:empty{display:none}
+.wb-surface .fsm-tab{display:flex;flex-direction:column;gap:4px;min-width:140px;max-width:350px;align-items:start;flex:1 0 auto;
+  text-align:left;white-space:nowrap;background:var(--paper-2);border:1px solid var(--line-soft);padding:6px 10px;border-radius:7px}
+.fsm-tab small,.fsm-tab strong,.fsm-line span,.fsm-line code,.fsm-line strong{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fsm-tab small{font:11px/1.4 var(--font-mono);color:var(--ink-soft)}
+.fsm-tab strong{font:600 12px/1.4 var(--font-mono)}
+.fsm-tab[aria-pressed=true],.fsm-modes [aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+.fsm-empty{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:8px}
+.fsm-info{flex:none;gap:10px;font-size:12px}
+.fsm-info code{color:var(--accent);font-size:12px}
+.fsm-info span{margin-right:auto;color:var(--ink-soft)}
+.fsm-main{display:grid;flex:1 0 195px;grid-template-columns:minmax(0,1.2fr) minmax(330px,1fr);min-height:195px;gap:12px}
+.fsm-graph{display:flex;min-width:0;overflow:auto;border-radius:8px;border:1px solid var(--line-soft);
+  background:radial-gradient(circle at 1px 1px,var(--line) .66px,transparent .9px) 0 0/15px 15px,var(--paper-2)}
+.fsm-map{width:100%;height:100%;min-height:185px}
+.fsm-map text{text-anchor:middle;fill:var(--ink);font:12px var(--font-mono);user-select:none}
+.fsm-state,.fsm-edge{cursor:pointer;outline:none;--edge:var(--ink-soft)}
+.fsm-state rect{fill:var(--paper);stroke:var(--line);stroke-width:1.7px}
+.fsm-state .fsm-caption{font-size:14px;font-weight:700}
+.fsm-state .fsm-sub,.fsm-map .fsm-local{fill:var(--ink-soft);font-size:11px}
+.fsm-state[data-hit=false] rect,.fsm-edge[data-hit=false] .fsm-edge-path{stroke-dasharray:5 4}
+.fsm-state[data-hit=false] text,.fsm-edge[data-hit=false] text{fill:var(--ink-faint)}
+.fsm-state[data-problem=true] rect,.fsm-edge[data-source=trace] .fsm-edge-path{stroke:var(--term-ochre)}
+.fsm-state.is-current rect,.fsm-state:hover rect,.fsm-state:focus-visible rect{stroke:var(--accent);stroke-width:2.3px;fill:color-mix(in srgb,var(--accent) 16%,var(--paper))}
+.fsm-state.is-current .fsm-caption{fill:var(--accent)}
+.fsm-edge path{fill:none}
+.fsm-edge .fsm-edge-path{stroke:var(--edge);stroke-width:1.45px}
+.fsm-edge text{paint-order:stroke fill;stroke:var(--paper-2);stroke-width:4px;stroke-linejoin:round;fill:var(--edge);font:11px var(--interface)}
+.fsm-edge .fsm-arrow{fill:var(--edge)}
+.fsm-edge .fsm-hit{stroke:transparent;stroke-width:12px}
+.fsm-edge:hover,.fsm-edge:focus-visible,.fsm-edge.is-current{--edge:var(--accent)}
+.fsm-edge.is-current .fsm-edge-path{stroke-width:2.8px}
+.fsm-right{display:flex;flex-direction:column;gap:5px;min-height:0;min-width:0}
+.fsm-rows{min-height:90px}
+.wb-surface .fsm-line{display:flex;align-items:center;gap:10px;font:12px var(--font-mono);color:var(--ink-soft);border:0;
+  border-radius:0;background:transparent;text-align:left;min-width:0;border-bottom:1px solid var(--line-soft);padding-inline:9px}
+.fsm-line code{flex:0 1 76px;color:var(--ink-soft);text-align:right}
+.fsm-line small{width:38px;flex:none}.fsm-line strong{flex:1 1 140px}.fsm-line span{flex:0 1 105px;font-size:11px}
+.fsm-line.is-observed{color:var(--ink)}.fsm-line:hover,.fsm-line.is-current{color:var(--accent);background:var(--accent-bg)}
+.fsm-detail,#wb-view-lab-fsm>.wb-note{font-size:11px;line-height:1.6;color:var(--ink-soft);flex:none;padding:2px;overflow-wrap:anywhere}
+.fsm-choice{display:flex;align-items:center;gap:12px;padding:9px 8px;border-block-end:1px solid var(--line-soft);cursor:pointer}
+.fsm-choice:hover{background:var(--paper-2)}.fsm-choice .wb-note{padding:3px 0 0}
+@container state (width < 750px){.fsm-main{grid-template-columns:1fr;grid-template-rows:minmax(185px,1fr) minmax(145px,1fr);flex-basis:350px}}
+@container state (height < 390px){#wb-view-lab-fsm>.wb-note:not([data-error=true]){display:none}.fsm-info button{font-size:11px;padding:3px 6px}}

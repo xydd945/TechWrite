@@ -39,7 +39,9 @@ const captureSet={
   hwtracemeasure:['measurement'],
   hwtracefft:['spectral-analysis','spectral-setup'],
   hwlink:['atlas-link'],
-  hwtracelogic:['signal-expression']
+  hwtracelogic:['signal-expression'],
+  hwtracememory:['memory-map'],
+  hwtracefsm:['fsm']
 };
 
 function dimensions(bytes) {

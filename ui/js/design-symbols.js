@@ -290,7 +290,17 @@
         instances:m.instances.map(it=>({type:it.type,name:it.name,...m.file.locate(it.at),
           connections:Object.fromEntries([...it.links].map(([key,v])=>[key,v.implicit?key:v.actual?.v]))}))}));
     }
-    return {summary,resolve,collect};
+    let stateMachines;
+    function machines(){
+      if(stateMachines)return stateMachines;
+      if(typeof module==='object'&&module.exports)stateMachines=require('./fsm-syntax').extract(all);
+      else{
+        if(typeof importScripts==='function'&&!globalThis.SF?.fsmSyntax)importScripts('fsm-syntax.js');
+        stateMachines=globalThis.SF.fsmSyntax.extract(all);
+      }
+      return stateMachines;
+    }
+    return {summary,resolve,collect,machines};
   }
   return {build,pathKey,scan};
 });

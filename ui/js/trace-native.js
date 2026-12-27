@@ -292,6 +292,12 @@
     return Object.fromEntries([...result.columns].map(([id,net])=>[s.signals[id].name,
       net.at.length?wire.word(net,net.at.length-1):'x'.repeat(net.width)]));
   }
+  async function lastRecord(name,time,s=active){
+    if(!alive(s))throw cancelled();
+    const t=tick(s,time),ids=idsFor(s,[name]);
+    const batch=await query(s,ids,t,t,0,'value'),net=batch.columns.get(ids[0]);
+    return net.ticks.at(-1)??null;
+  }
   async function* raw(names,from,to,signal,s=active){
     if(!alive(s))throw cancelled();
     let cursor=tick(s,from??0);
@@ -448,6 +454,6 @@
       {id:'trace.close',label:'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening,reason:'没有活动的文件会话'}
     ]);
   }
-  SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,range,raw,
+  SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,lastRecord,range,raw,
     frame,configure,absoluteWindow,overview,settled,settings};
 })(window.SF);

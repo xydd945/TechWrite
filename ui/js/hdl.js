@@ -631,6 +631,12 @@ window.SF.hdl = (function () {
     return traceSerial;
   }
   const traceSource={
+    latest(name){
+      const j=wave.signals.findIndex(s=>s.name===name),row=wave.samples.at(-1);
+      if(j<0||!row||wave.trace?.native)return null;
+      const value=valueAt(row,j);
+      return value?Array.from(value,b=>b===1?'1':b===0?'0':b==='z'?'z':'x').reverse().join(''):null;
+    },
     derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
     checkpoint(){
@@ -1507,14 +1513,15 @@ window.SF.hdl = (function () {
               const last=busRuns.at(-1);
               if(last?.thin && last.x1===x0){last.x1=x1;return;}
               busRuns.push({x0,x1,val:'',thin:true});
-            }else busRuns.push({x0,x1,val:busText(SF.vcd.read(traceSig,start),lane.radix)});
+            }else busRuns.push({x0,x1,val:SF.fsm?.label(traceSig,raw)??busText(SF.vcd.read(traceSig,start),lane.radix)});
           });
         }else{
           var busFrom = k0;
-          var busVal = busText(wave.samples.at(k0) ? valueAt(wave.samples.at(k0),lane.sig) : null, lane.radix);
+          const displayBus=value=>SF.fsm?.label(traceSig,value)??busText(value,lane.radix);
+          var busVal=displayBus(wave.samples.at(k0)?valueAt(wave.samples.at(k0),lane.sig):null);
           for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
             var busNext = m1<=k1 ? (valueAt(wave.samples.at(m1),lane.sig)===valueAt(wave.samples.at(m1-1),lane.sig)
-              ? busVal : busText(valueAt(wave.samples.at(m1),lane.sig),lane.radix)) : null;
+              ? busVal : displayBus(valueAt(wave.samples.at(m1),lane.sig))) : null;
             var busLast = m1 > k1;
             if (!busLast && busNext === busVal) continue;
             busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });

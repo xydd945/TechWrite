@@ -2765,6 +2765,7 @@ fn main() {
             wave_service::trace_expression,
             wave_service::trace_supersede,
             wave_service::trace_sample,
+            wave_service::memory::trace_memory,
             wave_service::trace_abort,
             wave_service::spectrum::trace_spectrum,
             wave_service::spectrum::trace_bins,
