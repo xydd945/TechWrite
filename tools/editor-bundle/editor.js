@@ -146,6 +146,11 @@ function mount(parent, input, select, {code=false}={}) {
     view.scrollDOM.scrollTop=line.top+Math.max(0,Math.min(1,ratio))*line.height;
   }
   return {
+    rehome(){
+      const doc=view.dom.ownerDocument;
+      if(view.root!==doc)view.setRoot(doc);
+      view.requestMeasure();
+    },
     release(tab) {
       const cached=states.get(tab);
       if (owner===tab || (cached && (undoDepth(cached.state)||redoDepth(cached.state)))) return false;

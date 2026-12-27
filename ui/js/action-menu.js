@@ -2,6 +2,7 @@
    current selection until an action is invoked. Never execute on hover. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   let current,keyboardOrigin=false,seq=0;
   const margin=7;
   const enabled=entry=>Array.from(entry.menu.querySelectorAll('.ctx-item:not(:disabled)'));
@@ -13,11 +14,12 @@
       sx:vp?.rectScaleX||1,sy:vp?.rectScaleY||1};
   }
   function position(menu,x,y,parent){
-    const {w,h,sx,sy}=viewport();
+    const doc=menu.ownerDocument,external=doc!==globalThis.document;
+    const {w,h,sx,sy}=external?{w:doc.defaultView.innerWidth,h:doc.defaultView.innerHeight,sx:1,sy:1}:viewport();
     Object.assign(menu.style,{position:'fixed',inset:'auto',left:'0',top:'0',
       maxWidth:Math.max(0,w-margin*2)+'px',maxHeight:Math.max(0,h-margin*2)+'px'});
     const width=menu.offsetWidth,height=menu.offsetHeight;
-    let left=(SF.clientToRectX?.(x)??x)/sx,top=(SF.clientToRectY?.(y)??y)/sy;
+    let left=external?x:(SF.clientToRectX?.(x)??x)/sx,top=external?y:(SF.clientToRectY?.(y)??y)/sy;
     if(parent){
       const rect=parent.getBoundingClientRect();
       top=rect.top/sy-5;
@@ -283,6 +285,8 @@
     const origin=keyboard?trigger:document.activeElement;
     const modal=trigger?.closest('dialog[open]');
     const owner=root.parentElement;
+    const destination=modal||trigger?.ownerDocument?.body||SF.surfaces?.here().body;
+    if(destination && root.ownerDocument!==destination.ownerDocument) destination.appendChild(root);
     if(modal && owner!==modal) modal.appendChild(root);
     current={root,owner,zone,panel,x,y,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
     const entry=render(root,groups);
@@ -355,6 +359,8 @@
     if(target)focusItem(entry,target);
   }
   window.addEventListener('keydown',keydown,true);
+  SF.surfaces?.onWindow('keydown',keydown,true);
+  SF.surfaces?.onWindow('blur',()=>hide());
   document.addEventListener('pointerdown',e=>{
     if(!current || contains(e.target))return;
     if(current.zone==='menubar' && current.trigger?.contains(e.target))return;

@@ -8,6 +8,7 @@
 window.SF = window.SF || {};
 window.SF.terminal = (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var api = window.SF.api;
   var state = {
     terms: [],

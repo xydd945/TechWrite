@@ -45,7 +45,7 @@
   function handle(fn,onError=e=>SF.toast(reason(e))){
     return (...args)=>{try{return Promise.resolve(fn(...args)).catch(onError);}catch(e){return onError(e);}};
   }
-  function modal(title,{text='',apply='应用',wide=false,submit,reset}={}){
+  function modal(title,{text='',apply='应用',wide=false,submit,reset,owner}={}){
     const dialog=el('dialog','wb-settings lab-modal'+(wide?' lab-wide':''));
     dialog.setAttribute('aria-label',title);
     const head=el('header'),body=el('div','lab-body'),foot=el('footer'),error=note('',true);
@@ -69,7 +69,7 @@
     dialog.append(body,error,foot);
     dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    document.body.append(dialog);
+    (owner||SF.surfaces?.here()||document).body.append(dialog);
     return {dialog,body,head,foot,confirm,close,show(focus){dialog.showModal();focus?.focus();}};
   }
   function download(name,data,type='application/octet-stream'){

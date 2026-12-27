@@ -2,6 +2,7 @@
    and transaction selection remain independent from measurement and edits. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const {wb,el,btn,field,label,row,note,virtual,read,save,handle,reason,project}=SF.lab;
   const wave=SF.scope,{host,source,td,info,svg,when,paintSoon}=wave;
   const api=SF.protocol,roles=SF.protocolMap,panel='lab-transactions';

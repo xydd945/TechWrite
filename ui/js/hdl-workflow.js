@@ -65,6 +65,7 @@
     return {issues,vcsFatal};
   }
   if(typeof module==='object'&&module.exports){module.exports={recipes,template,diagnostics};return;}
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const SF=root.SF,$=id=>document.getElementById('flow-'+id);
   const workspace=()=>SF.appActions?.getWorkspaceRoot?.()||'';
   const norm=s=>s.replace(/\\/g,'/').replace(/\/+$/,'');

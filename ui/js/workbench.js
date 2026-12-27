@@ -2,6 +2,7 @@
    context menus and extensions request fresh descriptors when invoked. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const views=new Map(),providers=new Map(),listeners=new Map(),locks=new Set(),headers=new Set();
   const registryKey='sf-desk-toolbar-v1',lockKey='sf-desk-follow-locks-v1';
   const el=(tag,css,text)=>{
@@ -193,6 +194,8 @@
     if(id==='lab-properties')list.push({id:'props.sync',label:'显示最新选择',glyph:'refresh',action:()=>showProperties(selection)});
     else list.push({id:'wb.properties',label:'查看对象属性',glyph:'tune',action:()=>open('lab-properties',{referencePanel:id,direction:'right'})});
     list.push({id:'wb.lock',label:locks.has(id)?'恢复跟随':'锁定当前视图',checked:locks.has(id),glyph:locks.has(id)?'lock':'link',action:()=>lock(id)});
+    if(SF.screens?.can())list.push({id:'wb.window',label:SF.screens.has(id)?'停靠回主窗口':'移到独立窗口',hint:'Ctrl+Alt+O',
+      glyph:'window',action:()=>SF.screens.toggle(id)});
     list.push({id:'wb.adjust',label:'自定义常用操作…',glyph:'tune',action:()=>configure(id)});
     return list.filter(Boolean);
   }
@@ -370,7 +373,7 @@
     function focus(key){Array.from(content.children).find(c=>c.dataset.key===key)?.querySelector('input')?.focus();}
     footer.append(reset,btn('取消',null,()=>dialog.close()),apply);
     dialog.append(header,el('p','','勾选并排序标题栏按钮。空间不足的操作可在更多菜单中找到。'),content,footer);
-    document.body.append(dialog);render();
+    (SF.surfaces?.here()||document).body.append(dialog);render();
     const dismiss=()=>dialog.remove();
     dialog.addEventListener('close',dismiss,{once:true});
     if(!dialog.showModal){dialog.showModal=()=>dialog.setAttribute('open','');dialog.close=dismiss;}

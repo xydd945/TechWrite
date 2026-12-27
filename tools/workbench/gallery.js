@@ -7,16 +7,17 @@
       $('#toast.show .toast-close')?.click();
       await document.fonts.ready;await paint();await sleep(waitMs);
     };
-    const shot=async(name,{region,width=1680,waitMs,webp=true}={})=>{
+    const shot=async(name,{region,width=1680,waitMs,webp=true,panel}={})=>{
       await stable(waitMs);
-      if ($$('input[type=password]').some(node=>node.offsetWidth && node.value))
+      const screen=panel?SF.screens.document(panel).defaultView:window;
+      if ([...screen.document.querySelectorAll('input[type=password]')].some(node=>node.offsetWidth && node.value))
         throw Error('A secret field is visible');
-      const rect=region||[0,0,innerWidth,innerHeight];
+      const rect=region||[0,0,screen.innerWidth,screen.innerHeight];
       const [x,y,w,h]=rect;
-      const scale=width/(devicePixelRatio*w);
-      if(x<0||y<0||w<1||h<1||x+w>innerWidth+1||y+h>innerHeight+1||scale>2)throw Error('Invalid region '+rect);
+      const scale=width/(screen.devicePixelRatio*w);
+      if(x<0||y<0||w<1||h<1||x+w>screen.innerWidth+1||y+h>screen.innerHeight+1||scale>2)throw Error('Invalid region '+rect);
       (profile.frames??=[]).push([name,rect,width]);
-      await invoke('bench_measure',{name:'shot-'+name,webp,crop:[x,y,w,h,scale]});
+      await invoke('bench_measure',{name:'shot-'+name,webp,panel:panel?SF.screens.label(panel):undefined,crop:[x,y,w,h,scale]});
     };
     const input=(el,text)=>{
       el.value=text;

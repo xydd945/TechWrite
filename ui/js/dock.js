@@ -94,6 +94,7 @@ window.SF.dock = (function () {
   }
 
   function unregisterView(id){
+    if(SF.screens?.has(id))SF.screens.collect(id);
     const def=defOf(id);
     if(!def?.optional)return false;
     if(panelOf(id)&&!closePanel(id))return false;
@@ -107,9 +108,10 @@ window.SF.dock = (function () {
     node?.remove();broadcastPanels();scheduleSave(0);return true;
   }
 
+  const external=id=>!!SF.screens?.has(id);
   function publicPanels() {
     return PANELS.filter(function (d) { return d.closable !== false; }).map(function (d) {
-      return { id: d.id, title: d.title, hidden: !panelOf(d.id) || !!state.hidden[d.id] };
+      return { id: d.id, title: d.title, hidden: !external(d.id) && (!panelOf(d.id) || !!state.hidden[d.id]) };
     });
   }
   function broadcastPanels() {
@@ -139,7 +141,7 @@ window.SF.dock = (function () {
         title: d.title,
         group: d.group,
         groupLabel: g ? g.label : '',
-        open: !!panelOf(d.id) && !state.hidden[d.id],
+        open: external(d.id) || !!panelOf(d.id) && !state.hidden[d.id],
         closable: d.closable !== false,
         floatable: d.floatable === true
       };
@@ -426,6 +428,7 @@ window.SF.dock = (function () {
 
     function attach() {
       if (!def.node) return false;
+      if (external(def.id)) {delete state.pending[def.id];return true;}
       if (attached && body.firstChild && !state.pending[def.id]) return true;
       // onDidRemovePanel can fire before the renderer is disposed.
       if (attached && frameOwners[def.id] && (!panelOf(def.id) || state.hidden[def.id])) return false;
@@ -624,7 +627,7 @@ window.SF.dock = (function () {
     var firsts = {};
 
     function addGroup(key, position, sizes) {
-      var ids = lists[key] || [];
+      var ids = (lists[key] || []).filter(id=>{if(!external(id))return true;state.hidden[id]=true;return false;});
       var head = null;
       ids.forEach(function (id, index) {
         var pos = index === 0 ? position : { referencePanel: head, direction: 'within' };
@@ -823,6 +826,7 @@ window.SF.dock = (function () {
     return panel && (panel.group || panel.api?.group);
   }
   function isPanelVisible(id) {
+    if(external(id))return true;
     var panel = panelOf(id);
     if (!state.active || !panel || state.hidden[id]) return false;
     var group = groupOf(panel);
@@ -835,6 +839,7 @@ window.SF.dock = (function () {
   }
   // 定位保留浮窗，用户显式选了另一个分组时才退出最大化。
   function revealPanel(id) {
+    if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !defOf(id)) return false;
     var panel = panelOf(id);
     if (state.maximized && groupOf(panelOf(state.maximized)) !== groupOf(panel) &&
@@ -949,12 +954,14 @@ window.SF.dock = (function () {
     });
   }
   function activatePanel(id) {
+    if(external(id)){SF.screens.focus(id);return true;}
     var panel = panelOf(id);
     if (!panel || !panel.api || !panel.api.setActive) return false;
     try { panel.api.setActive(); } catch (err) { warn('激活 ' + id, err); return false; }
     return true;
   }
   function openPanel(id, placement) {
+    if(external(id)){SF.screens.focus(id);return true;}
     if (!state.active || !state.api) return false;
     var def = defOf(id);
     if (!def) return false;
@@ -968,7 +975,7 @@ window.SF.dock = (function () {
       return true;
     }
     var pos=placement?.referencePanel?{referencePanel:panelOf(placement.referencePanel),direction:placement.direction}:null;
-    var created = addPanelById(id,pos?.referencePanel?pos:null);
+    var created = addPanelById(id,pos?.referencePanel?pos:null,placement);
     if (!created) return false;
     delete state.hidden[id];
     finishAttach();
@@ -982,6 +989,7 @@ window.SF.dock = (function () {
     return true;
   }
   function closePanel(id) {
+    if(external(id)){SF.screens.collect(id);return true;}
     var def = defOf(id);
     var panel = panelOf(id);
     if (!def || !panel) return false;
@@ -1690,7 +1698,7 @@ window.SF.dock = (function () {
   function panelState(id) {
     const def=defOf(id),panel=panelOf(id);
     if(!def)return null;
-    return {title:def.title,open:!!panel,closable:def.closable!==false,
+    return {title:def.title,open:external(id)||!!panel,detached:external(id),closable:def.closable!==false,
       floatable:!!def.floatable,floating:!!panel && isFloating(panel),
       maximized:!!state.api?.hasMaximizedGroup?.()};
   }
@@ -2073,7 +2081,7 @@ window.SF.dock = (function () {
         var def = defOf(id);
         if (!state.building && !state.rebuilding && def && def.closable !== false) state.hidden[id] = true;
         if (state.building || state.rebuilding) return;
-        SF.workbench?.closed(id);
+        if(!external(id))SF.workbench?.closed(id);
         finishAttach();
         updateToolbar();
         refreshMenus();
@@ -2333,6 +2341,10 @@ window.SF.dock = (function () {
     var ok = false;
     try {
       api.fromJSON(grid);
+      for(const id of SF.screens?.list()||[]){
+        const duplicate=panelOf(id);
+        if(duplicate){duplicate.api.close();hidden[id]=true;}
+      }
       ok = true;
     } catch (err) {
       warn('fromJSON 失败，改回默认布局', err);
@@ -2596,6 +2608,7 @@ window.SF.dock = (function () {
       var g = started ? groupAtPoint(e.clientX, e.clientY) : null;
       var own = d.panel.group && d.panel.group.id;
       endEditorDrag();
+      if(!g&&started){SF.screens?.dragOutside?.('editor',e);return;}
       if (!g || g.id === own) return;
       try {
         d.panel.api.moveTo({ group: g, position: 'center' });
@@ -2712,7 +2725,41 @@ window.SF.dock = (function () {
     /* v1.42.0 D.1-C：能力清单（只读）与三方自检（停靠蓝图 / 菜单 / 设置行） */
     abilityList: abilityList,
     abilityAudit: abilityAudit,
-    isPanelOpen: function (id) { var p = panelOf(id); return !!p && !state.hidden[id]; },
+    isPanelOpen: function (id) { var p = panelOf(id); return external(id)||!!p && !state.hidden[id]; },
+    externalSlot(id) {
+      const p=panelOf(id),host=state.hosts[id],group=groupOf(p);
+      const sibling=group?.panels?.find(other=>other.id!==id);
+      if(!host||!p)return null;
+      let placement=sibling?{referencePanel:sibling.id,direction:'within'}:null;
+      if(!sibling&&!isFloating(p)&&group?.element){
+        const a=group.element.getBoundingClientRect();
+        let score=Infinity;
+        for(const other of state.api.groups){
+          if(group===other||!other.element||!other.activePanel||isFloating(other.activePanel))continue;
+          const b=other.element.getBoundingClientRect();
+          const h=Math.min(a.right,b.right)-Math.max(a.left,b.left);
+          const v=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+          if(h<=0&&v<=0)continue;
+          const side=v>h;
+          const gap=side?Math.min(Math.abs(a.left-b.right),Math.abs(a.right-b.left)):
+            Math.min(Math.abs(a.top-b.bottom),Math.abs(a.bottom-b.top));
+          const weight=gap-Math.max(0,side?v:h)*.001;
+          if(weight>=score)continue;
+          score=weight;
+          placement={referencePanel:other.activePanel.id,
+            direction:side?(a.left<b.left?'left':'right'):(a.top<b.top?'above':'below'),
+            ...(side?{initialWidth:a.width}:{initialHeight:a.height})};
+        }
+      }
+      return {host,body:host.querySelector('.dock-pane-body'),placement,
+        title:defOf(id).title,maximized:state.maximized===id,close(){p.api.close();}};
+    },
+    parkFromWindow(id,nodes,placement) {
+      for(const node of nodes)state.hold.appendChild(node);
+      if(!panelOf(id))openPanel(id,placement);
+      state.pending[id]=true;finishAttach();revealPanel(id);notifyShown(id);scheduleSave(0);
+      return !!state.hosts[id]?.querySelector('.dock-pane-body')?.firstElementChild;
+    },
     /* v1.31.0：编辑区组标签条状态（只读；qa/回归用，业务代码不要依赖） */
     editorHeader: function () { return { hidden: editorHeader.hidden, groupId: editorHeader.groupId }; },
     /* v1.32.0 D.3：会话内「刚被 × 关掉的浮窗」记录（只读；qa/回归用，业务代码不要依赖） */

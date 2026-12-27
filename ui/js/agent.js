@@ -2,6 +2,7 @@
  * A separately authorized DSH process owns project tools and its RPC log. */
 (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
 
   if (window.SF && window.SF.agent) return;
   var api = window.SF && window.SF.api;

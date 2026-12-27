@@ -334,5 +334,19 @@
     "height": 1097,
     "bytes": 60854,
     "sha256": "aa52eac83a7f7e6ac597d03561c0afd8ae8c7fb915c24bf748235b765ea6e6ff"
+  },
+  {
+    "name": "detached-wave.webp",
+    "width": 1440,
+    "height": 930,
+    "bytes": 60904,
+    "sha256": "ea35d2cf4bb3509e100e4568f3dc7a2eabda7fea85d891db8cdafbede9997a7e"
+  },
+  {
+    "name": "screen-picker.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 53284,
+    "sha256": "92285b37858d652b050cf4145d0373c2ab12134b6dc984bfe0d5142053104ee7"
   }
 ]

@@ -2,6 +2,7 @@
    debug launch settings or server addresses are sourced from the project. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const {wb,el,btn,row,label,field,note,modal,read,save,handle,project,reason}=SF.lab;
   const {open,uri,localPath,linesOf,edits}=SF.stdio;
   const view='lab-services',current=SF.codeDesk.current;

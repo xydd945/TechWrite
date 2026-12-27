@@ -15,6 +15,7 @@ window.SF = window.SF || {};
 
 window.SF.find = (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
 
   var state = {
     widget: null,

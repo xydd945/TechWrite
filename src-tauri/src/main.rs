@@ -19,6 +19,7 @@ mod agent;
 mod engine_assets;
 mod document_io;
 mod studio_tools;
+mod panel_windows;
 mod file_import;
 mod git;
 mod hdl_tasks;
@@ -2498,6 +2499,48 @@ mod single_instance {
     }
 }
 
+fn configure_desktop_window(win: &tauri::WebviewWindow) {
+    // Tao sets ICON_SMALL for the window. The taskbar queries
+    // ICON_BIG independently, before falling back to shell caches.
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
+        };
+        // SAFETY: this is our live application window on its UI thread.
+        // Tao owns the 64px HICON for the lifetime of the window.
+        // Both slots borrow it. Never destroy the borrowed handle.
+        unsafe {
+            let icon = SendMessageW(hwnd.0, WM_GETICON, ICON_SMALL as usize, 0);
+            if icon != 0 {
+                SendMessageW(hwnd.0, WM_SETICON, ICON_BIG as usize, icon);
+            }
+        }
+    }
+    /* WebView2 默认把 Ctrl+F / F3 / Ctrl+P 当浏览器快捷键，会在页面里弹出
+       白色原生查找条，且页面 preventDefault 拦不住（加速键在浏览器进程先处理）。
+       这里直接关掉加速键，查找/替换全部交给 ui/js/find.js 的自绘面板。 */
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2Controller, ICoreWebView2Settings3,
+        };
+        use windows_core::Interface;
+        let handle = win.clone();
+        let _ = handle.with_webview(|webview| unsafe {
+            let controller: ICoreWebView2Controller = webview.controller();
+            if let Ok(core) = controller.CoreWebView2() {
+                if let Ok(settings) = core.Settings() {
+                    // AreBrowserAcceleratorKeysEnabled 在 Settings3 上（WebView2 运行时 ≥ 1.0.774）
+                    if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                        let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+                    }
+                }
+            }
+        });
+    }
+}
+
 fn main() {
     /* 命令行维护入口（不启动 GUI）：
        `dig-writer.exe --ensure-ssh-x11` 写入托管块，`--remove-ssh-x11` 摘掉。
@@ -2608,6 +2651,7 @@ fn main() {
                     }
                     log_line(&format!("retry webview data dir: {}", dir.display()));
                 }
+                let app_for_panels = app.handle().clone();
                 let window = tauri::WebviewWindowBuilder::new(
                     app,
                     "main",
@@ -2625,50 +2669,19 @@ fn main() {
                 /* 页面首帧之前 WebView2 默认白底；窗口一创建先铺成启动页的深色，
                    避免慢机器/冷启动时几秒钟的白屏闪烁。 */
                 .background_color(tauri::window::Color(24, 24, 24, 255))
+                .on_new_window(move |url, features| panel_windows::open(&app_for_panels,url,features))
                 .data_directory(dir.clone())
                 .disable_drag_drop_handler()
                 .build();
                 match window {
                     Ok(win) => {
-                        // Tao sets ICON_SMALL for the window. The taskbar queries
-                        // ICON_BIG independently, before falling back to shell caches.
-                        #[cfg(windows)]
-                        if let Ok(hwnd) = win.hwnd() {
-                            use windows_sys::Win32::UI::WindowsAndMessaging::{
-                                SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
-                            };
-                            // SAFETY: this is our live main window on its UI thread.
-                            // Tao owns the 64px HICON for the lifetime of the window.
-                            // Both slots borrow it. Never destroy the borrowed handle.
-                            unsafe {
-                                let icon = SendMessageW(hwnd.0, WM_GETICON, ICON_SMALL as usize, 0);
-                                if icon != 0 {
-                                    SendMessageW(hwnd.0, WM_SETICON, ICON_BIG as usize, icon);
-                                }
+                        let handle = app.handle().clone();
+                        win.on_window_event(move |event| {
+                            if matches!(event, tauri::WindowEvent::Destroyed) {
+                                panel_windows::close_children(&handle);
                             }
-                        }
-                        /* WebView2 默认把 Ctrl+F / F3 / Ctrl+P 当浏览器快捷键，会在页面里弹出
-                           白色原生查找条，且页面 preventDefault 拦不住（加速键在浏览器进程先处理）。
-                           这里直接关掉加速键，查找/替换全部交给 ui/js/find.js 的自绘面板。 */
-                        #[cfg(windows)]
-                        {
-                            use webview2_com::Microsoft::Web::WebView2::Win32::{
-                                ICoreWebView2Controller, ICoreWebView2Settings3,
-                            };
-                            use windows_core::Interface;
-                            let handle = win.clone();
-                            let _ = handle.with_webview(|webview| unsafe {
-                                let controller: ICoreWebView2Controller = webview.controller();
-                                if let Ok(core) = controller.CoreWebView2() {
-                                    if let Ok(settings) = core.Settings() {
-                                        // AreBrowserAcceleratorKeysEnabled 在 Settings3 上（WebView2 运行时 ≥ 1.0.774）
-                                        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
-                                            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
-                                        }
-                                    }
-                                }
-                            });
-                        }
+                        });
+                        configure_desktop_window(&win);
                         log_line("webview: browser accelerator keys disabled (Ctrl+F 交给自绘查找面板)");
                         log_line(&format!("window created (data dir: {})", dir.display()));
                         window_ready = true;
@@ -2711,6 +2724,7 @@ fn main() {
             log_line("setup ok");
             Ok(())
         })
+        .manage(panel_windows::Pending::default())
         .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
@@ -2739,6 +2753,9 @@ fn main() {
             list_dir,
             read_doc,
             document_io::apply_code_edits,
+            panel_windows::panel_window_reserve,
+            panel_windows::panel_desktop,
+            panel_windows::panel_window_action,
             studio_tools::studio_tool_open,
             studio_tools::studio_tool_send,
             studio_tools::studio_tool_close,

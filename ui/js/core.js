@@ -30,9 +30,9 @@ window.SF = (function () {
   }
   function themeKind(id) { return themeInfo(id).kind || 'dark'; }
 
-  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $(sel, root) { return (root || window.SF?.surfaces?.uiDocument || document).querySelector(sel); }
   function $$(sel, root) {
-    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+    return Array.prototype.slice.call((root || window.SF?.surfaces?.uiDocument || document).querySelectorAll(sel));
   }
   function escapeHtml(value) {
     return String(value == null ? '' : value)

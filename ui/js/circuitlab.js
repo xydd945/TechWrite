@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
 
   var frame = null;
   var pathEl = null;
@@ -81,6 +82,8 @@
   }
 
   function whenReady() {
+    // The iframe element survives a panel move, its browsing context does not.
+    try{if(sim&&sim!==frame?.contentWindow?.CircuitJS1)sim=null;}catch{sim=null;}
     if (sim) return Promise.resolve(sim);
     return new Promise(function (resolve, reject) {
       var started = Date.now();

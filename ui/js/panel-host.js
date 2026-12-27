@@ -78,6 +78,7 @@
   }
   function attach(p){
     if(!p.node||!p.live)return;
+    if(p.node.ownerDocument!==document){p.live.showIn(p.node);return;}
     const frame=p.live.frame;
     if(p.node.contains(frame))return;
     if(!p.node.moveBefore)throw Error('请更新 WebView2 以便保持插件面板状态');
@@ -358,7 +359,12 @@
       const p=plugin(meta);records.set(meta.id,p);announce(p);
     }catch(error){console.warn('Invalid extension descriptor',error.message);}
   }catch{}
-  SF.extensions={install,remove,versions,decoders,service,watch,unwatch,rollback:id=>rollback(id,true),
+  SF.extensions={install,remove,versions,decoders,service,watch,unwatch,
+    parkView(id){
+      const p=records.get(id.slice(4));
+      if(!id.startsWith('ext-')||!p||!p.node)return null;
+      p.live?.park();return ()=>attach(p);
+    },rollback:id=>rollback(id,true),
     list:()=>Array.from(records.values(),p=>structuredClone({...p.meta,enabled:p.enabled})),
     open:id=>records.get(id)?.enabled&&SF.workbench.open(handle(id)),
     run:(id,command)=>run(records.get(id),command)};

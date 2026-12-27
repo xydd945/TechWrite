@@ -257,6 +257,169 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     tracks.visible(false);await stable(180);ok(!$('#hdl-wave [data-track-hit]'),'toggle off after restart');
     return;
   }
+  if(f==='guidehwmonitor'){
+    const x=SF.screens,a=SF.appActions,wb=SF.workbench;
+    await arrange([340,'files'],[680,'editor'],[420,'calc hdl']);
+    await openFiles('Timing.md');await stable(250);
+    const before=await x.desktop();profile.screenCount=before.screens.length;
+    ok(before.screens.length>0&&before.main.width>0,'main window and monitor bounds');
+    const calc=$('#calc-modal'),code=$('#code-source');
+    const t=performance.now();
+    ok(await x.detach('calc',{silent:true}),'native calculator opened');
+    profile.windowOpen=Math.round(performance.now()-t);
+    await stable(240);
+    const child=x.document('calc'),cs=await x.desktop(),label=x.label('calc');
+    ok(cs.children[label]?.visible&&cs.children[label]?.width>0,'native window visible with physical dimensions');
+    ok(calc.ownerDocument===child&&child.getElementById('calc-modal')===calc&&calc.isConnected,'calculator adopted intact');
+    ok(calc.offsetWidth>100&&calc.offsetHeight>100,'detached content laid out '+calc.offsetWidth+' '+calc.offsetHeight);
+    child.querySelector('[data-calc-mode="float"]').click();await stable(100);
+    ok(child.querySelector('[data-calc-mode="float"]').getAttribute('aria-selected')==='true','detached calculator changes mode');
+    ok(await x.detach('files',{silent:true}),'second independent window');
+    const data=await x.desktop();ok(Object.keys(data.children).length===2,'two native windows exist');
+    const staged=dock.captureWorkspaceLayout();
+    ok(dock.applyPreset('writing'),'preset switch while detached');await stable(160);
+    ok(!dock.externalSlot('calc')&&!dock.externalSlot('files')&&calc.ownerDocument===child,'no duplicate host after preset');
+    ok(dock.restoreWorkspaceLayout(staged),'restore layout around native windows');await stable(160);
+    child.querySelector('.dw-out-home').click();
+    await wait(()=>!x.has('calc')&&calc.isConnected&&calc.ownerDocument===document,'re-docked calculator');await stable(200);
+    ok(dock.isPanelOpen('calc')&&$('[data-calc-mode="float"]').getAttribute('aria-selected')==='true','calculator mode retained after return');
+    const files=x.document('files').getElementById('files-panel');
+    await SF.api.invoke('panel_window_action',{label:x.label('files'),action:'close'});
+    await wait(()=>!x.has('files')&&files.ownerDocument===document,'native close requests docking');await stable(220);
+    ok(document.getElementById('files-panel')===files&&dock.isPanelOpen('files')&&code.isConnected,'same file tree restored on native close');
+    ok(Object.keys((await x.desktop()).children).length===0,'no detached native windows left');
+    return;
+  }
+  if(f==='guidehwscreens'){
+    const x=SF.screens,wave=SF.scope,a=SF.appActions,wb=SF.workbench;
+    await arrange([880,'editor'],[560,'hdl']);h.show('wave');await openFiles('Timing.md');
+    await a.openDocAtLine(cfg.root+'\\rtl\\capture_lane.sv',6,{column:27,width:0});
+    await stable(300);
+    const state=a.codeState();if(!state)throw Error('No source editor');const ed=state.editor,original=ed.value;
+    const target=$('#code-source .cm-content');
+    const key=(node,k,opts={})=>node.dispatchEvent(new KeyboardEvent('keydown',{key:k,code:k,bubbles:true,cancelable:true,...opts}));
+    key(target,'Tab');
+    const text=ed.value;ok(text!==original,'source edit recorded');
+    await x.detach('editor',{silent:true});await stable(200);
+    let child=x.document('editor');
+    ok(target.ownerDocument===child&&target.offsetWidth>20&&ed.value===text,'editor detached with same source buffer');
+    ok(ed.undo()&&ed.value===original,'existing history undo in detached editor');
+    ed.reveal(0);key(target,'Tab');ok(ed.value.startsWith('  //'),'keyboard still edits in detached editor');
+    ed.undo();await a.saveCode();
+    child.getElementById('code-indent').click();
+    await stable(100);
+    ok(child.querySelector('dialog.lab-modal[open]')&&!$('dialog.lab-modal[open]'),'settings dialog belongs to editor window');
+    child.querySelector('dialog').close();
+    x.collect('editor');await stable(180);
+    ok(a.codeState().editor===ed&&ed.value===original&&target.isConnected,'re-docking returns original editor and text');
+    wave.open(SF.samples.atlas());await stable(100);
+    const tr=SF.tracks;
+    const trace=wave.snapshot();
+    const spec=SF.protocolMap.template('csr',trace,SF.protocolMap.guess('csr',trace.signals)[0],{atlas:true,registers:SF.samples.registers});
+    await tr.add(spec);await stable(100);
+    const old=h.waveView();await x.detach('hdl',{silent:true});await stable(330);
+    child=x.document('hdl');
+    ok(child.querySelectorAll('.scope-event').length===3&&wave.info().count===121,'waveform and records preserved');
+    const plot=child.querySelector('#hdl-wave');
+    ok(plot.offsetHeight>100&&plot.querySelector('svg').offsetWidth!==0,'waveform dimensions '+plot.clientWidth+'×'+plot.clientHeight);
+    child.querySelector('#scope-visibility').click();await stable(100);
+    ok(!child.querySelector('.scope-event'),'child can hide protocol tracks');
+    child.querySelector('#scope-visibility').click();await stable(100);
+    child.querySelector('.scope-event').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    ok(tr.chosen().i===0&&h.waveView().a===old.a&&h.waveView().b===old.b,'child preview leaves range');
+    await shot('detached-wave',{panel:'hdl',width:1440});
+    child.querySelector('#scope-decode').click();await stable(100);
+    ok(child.querySelector('.protocol-modal[open]'),'mapping opens in detached wave window');
+    child.querySelector('.protocol-modal[open]').close();
+    const line=plot.querySelector('.hdl-wave-label'),b=line.getBoundingClientRect();
+    line.dispatchEvent(new MouseEvent('contextmenu',{clientX:b.left+13,clientY:b.top+4,bubbles:true,cancelable:true}));
+    await stable(120);
+    ok(child.querySelector('.hdl-wave-menu')?.offsetWidth>50,'child right-click opens on correct screen');
+    h.closeWaveMenu();
+    key(child.body,'o',{ctrlKey:true,altKey:true});await stable(200);
+    ok(!x.has('hdl')&&h.waveView().b===old.b&&$('#hdl-wave .scope-event'),'shortcut returns live waveform');
+    const term=SF.terminal;
+    dock.openPanel('terminal');
+    const tty=await term.openLocal('cmd');
+    function output(value){
+      const buf=tty.term.buffer.active;
+      for(let i=buf.length-1;i>=Math.max(0,buf.length-tty.term.rows-30);i--)if(buf.getLine(i)?.translateToString(true).trim()===value)return true;
+    }
+    try{
+      await x.detach('terminal',{silent:true});await stable(240);
+      tty.term.input('echo SCREEN_ONE\r');
+      await wait(()=>output('SCREEN_ONE'),'child PTY output',8000);
+      const pid=tty.pid;
+      x.collect('terminal');await stable(250);
+      tty.term.input('echo SCREEN_BACK\r');
+      await wait(()=>output('SCREEN_BACK'),'returned PTY output',5000);
+      ok(term.activeTerm()===tty&&tty.pid===pid&&output('SCREEN_ONE'),'same local PTY process and scrollback');
+    }finally{await term.closeAll();}
+    await x.detach('calc',{silent:true});await stable(360);
+    dock.revealPanel('editor');await stable(140);
+    ok(Math.abs($('#workspace').closest('.dock-host').getBoundingClientRect().width-880)<132,'return placement recovers editor column');
+    await x.manage();await stable(150);
+    ok($('.dw-displays')&&$('.dw-screen-line'),'monitor manager');
+    await shot('screen-picker');
+    $('.dw-displays').closest('dialog').close();
+    return;
+  }
+  if(f==='guidehwscreensrestore'){
+    const x=SF.screens;
+    const settings=SF.lab.read('screens.'+SF.lab.project(),{});
+    profile.saved={flag:settings.calc?.detached,keys:Object.keys(settings)};
+    await wait(()=>x.has('calc'),'recover detached calculator after restart',7000).catch(err=>{throw Error(err.message+' '+JSON.stringify(profile.saved)+' '+($('#toast')?.textContent||'').slice(0,140));});
+    await stable(250);
+    ok(x.document('calc')?.getElementById('calc-modal')?.offsetWidth>240,'restored native calculator and geometry');
+    const state=await x.desktop(),s=SF.screenLayout.monitors(state);
+    ok(SF.screenLayout.reachable(state.children[x.label('calc')],s),'restored title is reachable');
+    x.collectAll();await stable(220);ok(!Object.keys((await x.desktop()).children).length,'collect all windows');
+    return;
+  }
+  if(f==='guidehwpluginwindow'){
+    const x=SF.screens,ex=SF.extensions,id='volatile-panel',panel='ext-'+id;
+    await arrange([730,'editor'],[710,'files']);await openFiles('Atlas.md');
+    const pkg={format:'digwriter.panel/1',manifest:{id,title:'计数器',version:'1.0.0',permissions:[],commands:[{id:'inc',title:'递增'}]},
+     html:'<p id="count">0</p>',css:'',main:"let value=0;DW.onCommand('inc',()=>{DW.text('count',++value);return value})"};
+    await ex.install(pkg,[]);ex.open(id);await stable(360);
+    const frame=$('#wb-view-'+panel+' iframe'),win=frame.contentWindow;
+    ok(await ex.run(id,'inc')===1,'fresh volatile counter');
+    await x.detach(panel,{silent:true});
+    const d=x.document(panel);
+    await wait(()=>d.querySelector('.wb-sandbox[data-ready="1"]'),'render port ready',5500);
+    ok(win===frame.contentWindow&&frame.isConnected&&frame.closest('#dock-hold'),'worker and private channel stay connected');
+    ok(await ex.run(id,'inc')===2,'detached command continues volatile counter');
+    x.collect(panel);await stable(150);
+    ok(win===frame.contentWindow&&frame.closest('#wb-view-'+panel),'returned original sandbox');
+    ok(await ex.run(id,'inc')===3,'volatile state retained without storage permission');
+    await ex.remove(id);ok(!x.has(panel)&&!frame.isConnected,'complete removal');
+    return;
+  }
+  if(f==='guidehwframes'){
+    const x=SF.screens;
+    await arrange([315,'files'],[1125,'editor']);
+    await openFiles('BlockDiagram.drawio');
+    await wait(()=>SF.drawio.ready(),'first drawing',35000);
+    const drawing=cfg.root+'\\BlockDiagram.drawio',raw=await SF.api.readTextFile(drawing);
+    const graph=()=>SF.surfaces.id('drawio-frame').contentWindow.__sfUi?.editor?.graph;
+    ok(!!graph().model.getCell('ctrl'),'drawing contains CTRL');
+    await x.detach('editor',{silent:true});
+    await wait(()=>SF.drawio.ready()&&graph()?.model?.getCell('ctrl'),'drawing in child window',40000);
+    ok(!!graph().model.getCell('lane')&&await SF.api.readTextFile(drawing)===raw,'undisturbed diagram after move');
+    graph().model.setValue(graph().model.getCell('lane'),'Detached test lane');
+    await stable(150);await x.collect('editor');
+    await wait(()=>!x.has('editor')&&SF.drawio.ready()&&graph()?.model?.getCell('lane'),'restored drawing',35000);
+    ok(graph().model.getCell('lane').value==='Detached test lane'&&(await SF.api.readTextFile(drawing)).includes('Detached test lane'),'edited diagram checked and restored without loss');
+    await openFiles('Divider.cir');await wait(()=>SF.circuitLab.ready(),'CircuitJS ready',35000);
+    const file=cfg.root+'\\Divider.cir',baseline=await SF.api.readTextFile(file);
+    const total=()=>SF.circuitLab.analysis().elements.length;
+    const n=total();
+    await x.detach('editor',{silent:true});await wait(()=>SF.circuitLab.ready(),'detached circuit',35000);
+    ok(n>0&&n===total(),'detached circuit retains all parts');
+    await x.collect('editor');await wait(()=>!x.has('editor')&&SF.circuitLab.ready(),'returned circuit',35000);
+    ok(n===total()&&baseline===await SF.api.readTextFile(file),'circuit returned with byte-identical netlist');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

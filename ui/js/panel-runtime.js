@@ -49,7 +49,20 @@
     const root=document.getElementById('view');
     const allowed=new Set('article section header main footer div span h1 h2 h3 h4 p label small strong em b i hr br ul ol li table thead tbody tfoot tr th td input button meter progress select option textarea details summary output canvas pre code svg g path circle line rect polyline polygon text'.split(' '));
     const attribute=/^(?:id|class|tabindex|title|lang|dir|for|name|data-(?:action|field)|aria-[a-z-]+|placeholder|value|checked|selected|disabled|open|readonly|min|max|step|colspan|rowspan|rows|cols|width|height|type|role|viewbox|cx|cy|r|x|y|x[12]|y[12]|d|fill|stroke|stroke-width|points|transform)$/i;
+    const plots=new Map();
+    let mirror;
+    const controls=()=>[...root.querySelectorAll('input,select,textarea,details')];
+    const state=()=>controls().map(el=>[el.value,el.checked,el.open]);
+    function restore(values){
+      controls().forEach((element,i)=>{
+        const v=values[i];if(!v)return;
+        if(v[0]!==undefined)element.value=v[0];
+        if(v[1]!==undefined)element.checked=v[1];
+        if(v[2]!==undefined)element.open=v[2];
+      });
+    }
     function view(html){
+      plots.clear();
       const template=document.createElement('template');
       template.innerHTML=html;
       for(const element of template.content.querySelectorAll('*')){
@@ -84,10 +97,7 @@
       theme(spec.theme);
       const style=document.createElement('style');style.textContent=spec.css;document.head.append(style);
       view(spec.html);
-      const url=URL.createObjectURL(new Blob([spec.program],{type:'text/javascript'}));
-      let worker;
-      const failed=message=>port.postMessage({type:'fatal',message});
-      try{worker=new Worker(url);}catch(error){failed(error.message);return;}
+
       let userEvent=0;
       function handle(event){
         const button=event.target.closest('[data-action]');
@@ -101,24 +111,58 @@
         port.postMessage({type:'action',key:button.dataset.action,value:{fields,value:button.value,id:button.id,sequence:++userEvent}});
       }
       root.addEventListener('click',handle);root.addEventListener('change',handle);
-      worker.onerror=error=>failed(error.message||'插件运行失败');
-      worker.onmessage=({data})=>{
-        if(!data||typeof data!=='object')return;
-        if(data.type==='boot')URL.revokeObjectURL(url);
+      function display(data){
         if(data.type==='view'){view(data.html);return;}
+        if(data.type==='theme'){theme(data.theme);return;}
         if(data.type==='text'||data.type==='plot'){
           const target=document.getElementById(String(data.id));
           if(target && root.contains(target)){
             if(data.type==='text')target.textContent=data.text;
-            else plot(target,data.values);
+            else{plots.set(String(data.id),data.values);plot(target,data.values);}
           }
           return;
         }
+      }
+      // A pop-out gets only a rendering port. The isolated worker and its
+      // pending service requests stay in the original, connected document.
+      if(spec.viewer){
+        root.addEventListener('input',()=>port.postMessage({type:'controls',values:state()}));
+        root.addEventListener('change',()=>port.postMessage({type:'controls',values:state()}));
+        port.onmessage=({data})=>{
+          if(data.type==='initial'){
+            view(data.html);restore(data.controls);
+            for(const [id,values] of data.plots)display({type:'plot',id,values});
+            port.postMessage({type:'viewer-ready'});
+          }else display(data);
+        };
+        return;
+      }
+      const url=URL.createObjectURL(new Blob([spec.program],{type:'text/javascript'}));
+      let worker;
+      const failed=message=>port.postMessage({type:'fatal',message});
+      try{worker=new Worker(url);}catch(error){failed(error.message);return;}
+      worker.onerror=error=>failed(error.message||'插件运行失败');
+      worker.onmessage=({data})=>{
+        if(!data||typeof data!=='object')return;
+        if(data.type==='boot')URL.revokeObjectURL(url);
+        if(['view','text','plot'].includes(data.type)){
+          display(data);mirror?.postMessage(data);return;
+        }
         if(['boot','reply','request','status'].includes(data.type))port.postMessage(data);
       };
-      port.onmessage=({data})=>{
-        if(data.type==='dispose'){worker.terminate();URL.revokeObjectURL(url);port.close();}
-        else if(data.type==='theme')theme(data.theme);
+      port.onmessage=({data,ports})=>{
+        if(data.type==='dispose'){mirror?.close();worker.terminate();URL.revokeObjectURL(url);port.close();}
+        else if(data.type==='viewer'){
+          mirror?.close();mirror=ports[0];
+          if(!mirror)return;
+          mirror.onmessage=({data})=>{
+            if(data.type==='viewer-ready')port.postMessage({type:'viewer-ready'});
+            if(data.type==='controls')restore(data.values);
+            if(data.type==='action')port.postMessage(data);
+          };
+          mirror.postMessage({type:'initial',html:root.innerHTML,controls:state(),plots:[...plots]});
+        }
+        else if(data.type==='theme'){theme(data.theme);mirror?.postMessage(data);}
         else worker.postMessage(data);
       };
     }
@@ -139,8 +183,31 @@
     let active=false,disposed=false,next=0,resolveBoot,rejectBoot;
     const boot=new Promise((resolve,reject)=>{resolveBoot=resolve;rejectBoot=reject;});
     const timer=setTimeout(()=>fail('插件启动超时'),6000);
+    let viewer=null;
+    function park(){
+      if(viewer){viewer.remove();viewer=null;port.postMessage({type:'viewer'});}
+      const hold=document.getElementById('dock-hold');
+      if(frame.isConnected&&frame.parentNode!==hold)hold.moveBefore(frame,null);
+    }
+    function showIn(node){
+      if(viewer&&viewer.parentNode===node)return;
+      park();
+      const doc=node.ownerDocument;
+      viewer=doc.createElement('iframe');
+      viewer.className=frame.className;viewer.title=frame.title;
+      viewer.setAttribute('sandbox','allow-scripts');viewer.referrerPolicy='no-referrer';
+      const target=viewer;
+      viewer.addEventListener('load',()=>{
+        if(disposed||viewer!==target)return;
+        const sync=new MessageChannel();
+        port.postMessage({type:'viewer'},[sync.port1]);
+        doc.defaultView.dwPanelViewer(target,{type:'dw-init',viewer:true,theme:theme(),css:spec.css,html:''},sync.port2);
+      },{once:true});
+      viewer.srcdoc=documentText;node.replaceChildren(viewer);
+    }
     function dispose(){
       if(disposed)return;
+      viewer?.remove();viewer=null;
       disposed=true;active=false;clearTimeout(timer);
       port.postMessage({type:'dispose'});port.close();frame.remove();
       for(const item of pending.values()){clearTimeout(item.timer);item.reject(Error('插件已停止'));}
@@ -164,6 +231,7 @@
     const observer=new MutationObserver(()=>port.postMessage({type:'theme',theme:theme()}));
     port.onmessage=async({data})=>{
       if(disposed || !data)return;
+      if(data.type==='viewer-ready'){if(viewer)viewer.dataset.ready='1';return;}
       if(data.type==='fatal'){fail(String(data.message).slice(0,256));return;}
       if(data.type==='boot'){
         if(active)return;
@@ -194,7 +262,7 @@
     document.getElementById('dock-hold').append(frame);
     observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     try{await boot;}catch(err){dispose();throw err;}
-    return {frame,call,dispose,activate(){active=true;return call('ready');}};
+    return {frame,call,dispose,park,showIn,activate(){active=true;return call('ready');}};
   }
   SF.panelRuntime={create};
 })(window.SF);

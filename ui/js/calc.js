@@ -62,7 +62,7 @@ window.SF.calc = (function () {
   var fixedInited = false;
 
 
-  function byId(id) { return document.getElementById(id); }
+  function byId(id) { return (modal?.ownerDocument||document).getElementById(id); }
 
   function ensure() {
     if (!modal) modal = byId('calc-modal');
@@ -615,12 +615,12 @@ window.SF.calc = (function () {
   function setMode(next) {
     ensure();
     mode = next === 'float' || next === 'fixed' ? next : 'int';
-    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal .calc-mode'), function (btn) {
+    Array.prototype.forEach.call(modal.querySelectorAll('.calc-mode'), function (btn) {
       var on = btn.getAttribute('data-calc-mode') === mode;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal [data-calc-pane]'), function (pane) {
+    Array.prototype.forEach.call(modal.querySelectorAll('[data-calc-pane]'), function (pane) {
       pane.classList.toggle('hidden', pane.getAttribute('data-calc-pane') !== mode);
     });
     var copyBtn = byId('calc-copy');
@@ -738,7 +738,7 @@ window.SF.calc = (function () {
     });
     var copyBtn = byId('calc-copy');
     if (copyBtn) copyBtn.addEventListener('click', copyResult);
-    Array.prototype.forEach.call(document.querySelectorAll('#calc-modal .calc-mode'), function (btn) {
+    Array.prototype.forEach.call(modal.querySelectorAll('.calc-mode'), function (btn) {
       btn.addEventListener('click', function () { setMode(btn.getAttribute('data-calc-mode')); });
     });
     initFpga();

@@ -2,6 +2,7 @@
    panel. Navigation commits on successful replies, never on request start. */
 (function (SF) {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const $ = id => document.getElementById(id);
   const str = value => value == null ? '' : String(value);
   const esc = value => SF.escapeHtml(str(value));

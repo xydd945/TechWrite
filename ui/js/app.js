@@ -1,6 +1,7 @@
 /* DigWriter application wiring. */
 (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
 
   var SF = window.SF;
   var api = SF.api;
@@ -1584,6 +1585,7 @@
       if (panelVisible('kb')) openKnowledgeBase();
       shellReady();
       await SF.sessions.restore(root,read('sf-desk-last'));
+      SF.screens?.restore?.(root);
     } catch (err) {
       SF.toast('工作区初始化失败：' + (err && err.message ? err.message : err));
       setStatus('工作区不可用', true);
@@ -3385,6 +3387,7 @@
         if (previous) await api.setWorkspace(previous);
         throw err;
       }
+      await SF.screens?.collectAll?.(true);
       SF.agent?.resetWorkspace?.();
       SF.workspaceIndex?.dispose();
       SF.workspaceSearch?.close();
@@ -3406,7 +3409,9 @@
       renderTerms();
       renderRegisters();
       hold();hold=null;
+      document.dispatchEvent(new CustomEvent('sf:workspace-changed',{detail:{previous,root}}));
       if (SF.sessions) await SF.sessions.restore(root);
+      SF.screens?.restore?.(root);
       if (!current.path && kbMap) openKnowledgeBase();
       SF.toast('工作区：' + displayPath(root));
       return true;
@@ -14983,14 +14988,16 @@
     const meta=SF.dock.panelState(name);
     if(!meta)return null;
     const items=[];
-    if(!meta.floating)items.push(ctxItem(meta.maximized?'还原布局':'最大化此组',
+    if(SF.screens?.can())items.push(ctxItem(meta.detached?'停靠回主窗口':'移到独立窗口',
+      ()=>SF.screens.toggle(name),{id:'panel.detach',hint:'Ctrl+Alt+O',rank:1}));
+    if(!meta.detached&&!meta.floating)items.push(ctxItem(meta.maximized?'还原布局':'最大化此组',
       ()=>SF.dock.toggleGroupMax(name),{id:'panel.maximize',rank:tab?1:2}));
-    if(meta.floatable || meta.floating)items.push(ctxItem(meta.floating?'收回到停靠区':'浮动此面板',
+    if(!meta.detached&&(meta.floatable || meta.floating))items.push(ctxItem(meta.floating?'收回到停靠区':'浮动此面板',
       ()=>SF.dock.togglePanelFloat(name),{id:'panel.float',rank:tab?1:2}));
     items.push(ctxItem('自定义面板…',()=>SF.panelOptions.open(name),{id:'panel.customize'}));
     if(!tab)items.push(ctxItem('重置停靠布局',()=>SF.dock.resetLayout(),
       {id:'panel.reset-layout',rank:2}));
-    if(meta.closable)items.push(ctxItem('关闭面板',function () { SF.dock.closePanel(name); },
+    if(meta.closable&&!meta.detached)items.push(ctxItem('关闭面板',function () { SF.dock.closePanel(name); },
       {id:'panel.close',danger:true,rank:2}));
     return {...ctxGroup('布局与外观',items),panelControl:true};
   }
@@ -17380,6 +17387,26 @@
   window.SF.appActions = {
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
+    // Iframes cannot retain browsing contexts across documents. Re-open a
+    // saved diagram only after a checked save of the same logical file.
+    editorWindowMove(){
+      const owner=current,diagram=owner.kind==='drawio',circuit=owner.kind==='circuit';
+      if(!diagram&&!circuit)return null;
+      return (async()=>{
+        const path=owner.path;
+        if(!path||owner.remote||owner.temp||!(diagram?SF.drawio:SF.circuitLab)?.ready())
+          throw Error('请等待画布加载完成并保存到当前工作区，再移动编辑区');
+        if(!await flushBeforeLeave()||owner!==current||owner.path!==path)
+          throw Error('画布正在保存或文件已切换，保留原窗口');
+        const raw=await api.readTextFile(path);
+        if(current!==owner||!releaseEngineeringEditor())throw Error('画布有未保存的改动，保留原窗口');
+        return ()=>{
+          if(current!==owner)return;
+          if(diagram)SF.drawio.open(path,raw);
+          else SF.circuitLab.open(path).catch(e=>SF.toast(String(e)));
+        };
+      })();
+    },
     codeState() {
       if(!isCodeDoc()) return null;
       return {path:current.path,root:workspace.getRoot(),language:codeLangOf(current.path),label:codeLabelOf(current.path),

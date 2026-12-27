@@ -107,6 +107,9 @@ patch('src/main.rs', [
   ['.title("DigWriter")', '.title("DigWriter")\n                .visible(false).focused(false)\n                .on_web_resource_request(bench::live_resource)\n                .initialization_script(bench::init_script())'],
   ['.invoke_handler(tauri::generate_handler![', '.invoke_handler(tauri::generate_handler![\n            bench::bench_report, bench::bench_measure, bench::bench_directory,'],
 ]);
+if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
+  patch('src/panel_windows.rs', [['.window_features(features)', '.window_features(features)\n        .on_web_resource_request(crate::bench::live_resource)']]);
+}
 const args = ['build','--release','--locked','--offline','--manifest-path',path.join(rust,'Cargo.toml'),
               '--target-dir',path.join(root,'src-tauri/target')];
 const result = spawnSync('cargo', args, {cwd:app, stdio:'inherit'});

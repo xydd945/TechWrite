@@ -66,7 +66,15 @@ pub async fn bench_measure(
     crop: Option<[f64; 5]>,
     webp: Option<bool>,
     point: Option<[f64; 2]>,
+    panel: Option<String>,
 ) -> Result<Value, String> {
+    // Only a private panel of this isolated WebView2 benchmark may be
+    // captured. Never enumerate or capture another application's windows.
+    let window=if let Some(label)=panel {
+        use tauri::Manager;
+        if !label.starts_with("panel-") || !name.starts_with("shot-") {return Err("Unexpected panel target".into());}
+        window.get_webview_window(&label).ok_or("Missing panel window")?
+    }else{window};
     if name == "compact" || name == "usual" {
         let (width, height) = if name == "compact" { (940., 600.) } else { (1440., 917.) };
         window.set_size(tauri::LogicalSize::new(width, height)).map_err(|e| e.to_string())?;

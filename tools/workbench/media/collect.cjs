@@ -34,7 +34,8 @@ const captureSet={
   hwcommands:['workbench-actions'],
   hwsdk:['sdk-panel'],
   hwtools:['python-debug'],
-  hwdecode:['protocol-tracks','protocol-mapping','protocol-error']
+  hwdecode:['protocol-tracks','protocol-mapping','protocol-error'],
+  hwscreens:['detached-wave','screen-picker']
 };
 
 function dimensions(bytes) {

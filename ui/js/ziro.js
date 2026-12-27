@@ -14,6 +14,7 @@
 'use strict';
 window.SF = window.SF || {};
 window.SF.ziro = (function () {
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   /* 本地版：ZiroEDA 构建产物随应用打包，路径相对 ui/index.html。
      没有 Supabase 变量时账号/云同步自动关闭，编辑与打开 .kicad_* 全离线可用。 */
   var BASE = 'vendor/ziroeda/index.html';

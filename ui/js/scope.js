@@ -2,6 +2,7 @@
    surface. Tools share its coordinate system and keep their own view locks. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const {wb,handle,field,modal,note,row,label,btn}=SF.lab;
   const source=SF.hdl.traceSource,td=SF.traceData;
   const host=document.getElementById('hdl-wave'),selected=new Set(),hooks=new Map();

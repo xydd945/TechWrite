@@ -3,6 +3,7 @@
 window.SF = window.SF || {};
 window.SF.nodegraph = (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var SF = window.SF;
   var TYPE_LABEL = { doc: '文档', anchor: '静态节点', note: '动态节点', heading: '标题', url: '网址', file: '文件' };
   /* 图谱配色方案：节点/连线的类型色统一从这里取，并同步写入 CSS 变量，

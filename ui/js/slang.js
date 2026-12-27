@@ -2,6 +2,7 @@
    只对代码视图里的 HDL 文件生效（.sv/.svh/.v/.vh），不碰文档正文与预览。 */
 (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var SF = window.SF || (window.SF = {});
   var HDL_EXT = { sv: 1, svh: 1, v: 1, vh: 1, svi: 1, svp: 1 };
   var DEBOUNCE_MS = 700;

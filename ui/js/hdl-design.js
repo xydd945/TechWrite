@@ -2,6 +2,7 @@
 // (elaboration) lives in the worker. Both lists window only the visible rows.
 (function (SF) {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const design=SF.hdlDesign,$=id=>document.getElementById(id);
   const tree=$('rtl-tree'),inspector=$('rtl-inspector'),members=$('rtl-members');
   const field=$('rtl-search'),scope=$('rtl-scope'),issues=$('rtl-issues');

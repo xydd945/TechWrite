@@ -3,6 +3,7 @@
 window.SF = window.SF || {};
 window.SF.remote = (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const api=SF.api;
   const $=id=>document.getElementById(id);
   const str=value=>value==null?'':String(value);

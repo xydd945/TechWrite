@@ -2,6 +2,7 @@
 (function(SF){
   'use strict';
   const paths={
+    window:'M3 3h9v3M3 3v9h3M8 8h10v9H8ZM8 11h10M14.5 2.5H18V6M17.8 2.7l-4.4 4.4',
     files:'M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1ZM2 8.5h16',
     outline:'M4 4h13M4 10h13M4 16h13M2 4h.1M2 10h.1M2 16h.1',
     figures:'M3 3h14v14H3ZM4 14l4-4 3 3 3-4 3 3M7 6.5h.01',

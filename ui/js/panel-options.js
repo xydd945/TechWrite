@@ -2,6 +2,7 @@
    No paths, command payloads, labels or document data enter storage. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const key='sf-desk-panel-options-v1';
   const densities={normal:'标准',compact:'紧凑',roomy:'舒展'};
   const tones={theme:'跟随主题',jade:'青碧',blue:'蓝色',violet:'紫色',ochre:'琥珀',rose:'玫红'};

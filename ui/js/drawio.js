@@ -9,6 +9,7 @@
  * 不再使用 embed 模式的 postMessage 协议，从而保留完整原生界面。
  */
 window.SF.drawio = (function () {
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var FRAME_URL = 'vendor/drawio/index.html?lang=zh&noSaveBtn=1&noExitBtn=1&noAnalytics=1&spin=0&offline=1&splash=0';
   var MODEL_BLANK = '<mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
   var BLANK = '<mxfile host="DigWriter"><diagram id="tw-page-1" name="Page-1">' + MODEL_BLANK + '</diagram></mxfile>';

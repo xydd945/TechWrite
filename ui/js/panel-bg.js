@@ -5,6 +5,7 @@
    配置保存在 localStorage('sf-desk-panel-bg')，图片本身不复制进工作区。 */
 (function () {
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   if (!window.SF) window.SF = {};
 
   var KEY = 'sf-desk-panel-bg';

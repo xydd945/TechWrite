@@ -17,6 +17,7 @@
 'use strict';
 window.SF = window.SF || {};
 window.SF.hdl = (function () {
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   var STORE_PROJECT = 'sf-hdl-project';   /* 工程里列着的源文件：[{path,name,text?}] */
   var STORE_TAB = 'sf-hdl-tab';
   var STORE_EXAMPLE = 'sf-hdl-example';
@@ -1767,7 +1768,7 @@ window.SF.hdl = (function () {
       }));
     });
 
-    document.body.appendChild(menu);
+    host.ownerDocument.body.appendChild(menu);
     waveMenuEl = menu;
     /* 键盘也能用：焦点进菜单，Esc 收、Enter 选中，Tab 走项 */
     SF.actionMenu?.hide();

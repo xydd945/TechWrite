@@ -2,6 +2,7 @@
    the compiler. No workspace-provided executable or script is ever launched. */
 (function(SF){
   'use strict';
+  const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const {wb,el,btn,row,label,field,note,handle,project,virtual}=SF.lab;
   const panel='lab-symbols',current=SF.codeDesk.current;
   const sv=/\.(?:v|vh|sv|svh|svt|sva|vqm)$/i;
