@@ -54,9 +54,10 @@ pub(crate) async fn service_check(
         let info:ServerInfo=client.request(METHOD_SERVER_INFO,json!({}),WAIT).await.map_err(|_|"server/info")?;
         if info.protocol!=1{return Err("unexpected protocol".into());}
         let (write,read)=document(&client,root).await?;
+        let traces=wave_check(&client,root).await?;
         let (open,echo,display)=terminal(&client,events).await?;
         Ok(json!({"serverVersion":SERVER_VERSION,"helloMs":ready,"writeMs":write,"readMs":read,
-            "ptyOpenMs":open,"ptyEchoMs":echo,"displayMs":display,"conflictPreserved":true,"isolatedHome":true}))
+            "waves":traces,"ptyOpenMs":open,"ptyEchoMs":echo,"displayMs":display,"conflictPreserved":true,"isolatedHome":true}))
     }.await;
     let stopped=Instant::now();
     client.close();
@@ -204,4 +205,38 @@ async fn terminal(
         }
     }
     Ok((started, echo, query))
+}
+
+async fn wave_check(client:&RpcClient,root:&str)->Result<Vec<Value>,String>{
+    let mut proof=vec![];
+    for (name,source) in [("capture.vcd",include_bytes!("../../docs/example/Protocols/capture.vcd").as_slice()),("capture.fst",include_bytes!("../../docs/example/Protocols/capture.fst").as_slice())] {
+        let path=format!("{root}/{name}");
+        let saved:FsWriteResult=client.request(METHOD_FS_WRITE,json!({"path":path,"content":b64_encode(source)}),WAIT).await.map_err(|_|"wave fixture")?;
+        if saved.conflict||saved.size!=source.len()as u64{return Err("fixture length".into());}
+        let start=Instant::now();
+        let session=uuid::Uuid::new_v4().to_string();
+        let wave=|mut params:Value|{params["session"]=json!(session);client.request::<Value>(remote_proto::METHOD_TRACE,params,WAIT)};
+        let meta=wave(json!({"op":"open","path":path,"memoryMib":4})).await?;
+        let version=&meta["version"];
+        let catalog=wave(json!({"op":"catalog","start":0,"version":version})).await?;
+        let id=catalog.as_array().and_then(|rows|rows.iter().find(|v|v["name"]=="tb_capture.dut.csr_wdata")).ok_or("wave catalog")?["id"].clone();
+        loop{
+            let state=wave(json!({"op":"status","version":version})).await?;
+            if state["progress"]["stage"]=="complete"{break;}
+            if start.elapsed()>WAIT{return Err("wave indexing timeout".into());}
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let query=Instant::now();
+        let answer=wave(json!({"op":"query","version":version,"revision":0,"request":9,"mode":"raw","pixels":0,
+            "from":"115","to":"135","signals":[id]})).await?;
+        let bytes=b64_decode(answer["bytes"].as_str().ok_or("missing block")?).map_err(|_|"remote block")?;
+        if bytes.len()>8192||bytes.len()<4||u32::from_le_bytes(bytes[..4].try_into().unwrap())>65536{return Err("remote block size".into());}
+        let raw=lz4_flex::block::decompress_size_prepended(&bytes).map_err(|_|"remote compressed block")?;
+        let decoded=dw_wave::Batch::decode(&raw)?;
+        let selected=decoded.signals.first().and_then(|s|s.at_time(120)).ok_or("event not found")?.text(32);
+        if u32::from_str_radix(&selected,2)!=Ok(5){return Err("event value".into());}
+        proof.push(json!({"format":name,"valueAt120":5,"bytes":bytes.len(),"queryMs":millis(query),"openToReadMs":millis(start)}));
+        wave(json!({"op":"close"})).await?;
+    }
+    Ok(proof)
 }

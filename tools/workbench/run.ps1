@@ -97,6 +97,11 @@ if($Case -like 'guidehwtrace*'){
   }
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trace-edge.vcd') -Destination (Join-Path $workspace 'trace-edge.vcd')
 }
+if($Case -eq 'guidehwtraceagent'){
+  $info=node "$PSScriptRoot\wave-input.cjs" board1g | ConvertFrom-Json
+  if($LASTEXITCODE -or $info.bytes -ne 1GB){throw 'Need a 1 GiB benchmark fixture'}
+  $null=New-Item -ItemType HardLink -Path "$workspace\shared.vcd" -Target "$work\wave-fixtures-v1\board1g.vcd"
+}
 if($Case -eq 'guidehwtracefsm'){
   foreach($file in 'monitor.sv','monitor.vcd'){
     Copy-Item -LiteralPath (Join-Path $root "docs\example\StateMachine\$file") -Destination (Join-Path $workspace $file)

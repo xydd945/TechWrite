@@ -4,7 +4,7 @@
   'use strict';
   const {wb,el,btn,field,row,label,note,modal,project,read,save,handle,reason}=SF.lab;
   const source=SF.hdl.traceSource,wire=SF.traceWire,td=SF.traceData;
-  const invoke=SF.api.invoke;
+  const invoke=SF.traceRemote?.route||SF.api.invoke;
   const MAX=9007199254740991n;
   const status=()=>SF.surfaces.id('trace-state');
   const report=message=>{if(status())status().textContent=message;};
@@ -217,7 +217,9 @@
       retry:path?()=>open(path,options):pick,locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('wave');}});
     report('正在打开 '+s.name);
     try{
-      await invoke('trace_open',{session:s.id,path:path||null,ticket:options.ticket||null,settings:{...settings(),...options.policy},events});
+      if(options.remote)await SF.traceRemote.begin(s,path,options.remote,{...settings(),...options.policy},msg=>receive(s,msg));
+      else if(options.adapter)await options.adapter(s,msg=>receive(s,msg));
+      else await invoke('trace_open',{session:s.id,path:path||null,ticket:options.ticket||null,settings:{...settings(),...options.policy},events});
       if(s.closed)await invoke('trace_close',{session:s.id}).catch(()=>{});
     }catch(e){fail(s,e);}
     return s.ready.promise;
@@ -407,6 +409,7 @@
   async function configure(){
     const prefs=settings(),scope=key();
     const mode=field('缓存方式',prefs.disk?'disk':'memory',[['disk','本地磁盘与内存'],['memory','仅内存，不写波形索引']]);
+    const remoteDisk=field('允许在本机保存远端波形片段',!!prefs.remoteDisk,null,{type:'checkbox'});
     const transport=field('视口传输',prefs.transport||'auto',[['auto','自动 · 浏览优先共享缓冲'],['binary','仅二进制 IPC']]);
     const n=(title,value,min,max)=>field(title,value,null,{type:'number',min,max,step:1});
     const ram=n('内存预算 MiB',prefs.memoryMib,1,4096),disk=n('磁盘上限 MiB',prefs.diskMib,0,1048576),
@@ -422,10 +425,10 @@
       submit(){
         if(key()!==scope)throw Error('工程已更改');
         if([ram,disk,reserve].some(x=>!x.value||!x.checkValidity()))throw Error('请检查容量范围');
-        return save(scope,{transport:transport.value,memoryMib:+ram.value,diskMib:+disk.value,reserveMib:+reserve.value,disk:mode.value==='disk'});
+        return save(scope,{remoteDisk:remoteDisk.checked&&mode.value==='disk',transport:transport.value,memoryMib:+ram.value,diskMib:+disk.value,reserveMib:+reserve.value,disk:mode.value==='disk'});
       }});
     const operation=(name,action)=>btn(name,null,handle(()=>act(action)));
-    dlg.body.append(row(label(mode),label(transport)),row(label(ram),label(disk),label(reserve)),path,size,
+    dlg.body.append(row(label(mode),label(transport)),label(remoteDisk,'只在本地磁盘模式生效。敏感工程请使用仅内存模式。'),row(label(ram),label(disk),label(reserve)),path,size,
       row(operation('选择目录…','choose'),operation('恢复系统目录','default'),operation('清理本工程索引','clear')));
     await act('inspect');dlg.show(mode);
   }

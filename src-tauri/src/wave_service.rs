@@ -60,6 +60,7 @@ impl Slot {
 }
 #[derive(Clone)]
 pub struct Waves {
+    pub(crate) remote: Arc<crate::remote::traces::Directory>,
     spectra: Arc<spectrum::Store>,
     jobs: Arc<Mutex<HashMap<String, Arc<Slot>>>>,
     grants: Arc<Mutex<HashMap<String, PathBuf>>>,
@@ -71,6 +72,7 @@ impl Default for Waves {
     fn default() -> Self {
         Self {
             spectra: Default::default(),
+            remote: Default::default(),
             jobs: Default::default(),
             grants: Default::default(),
             builds: Arc::new(Semaphore::new(2)),
@@ -90,6 +92,7 @@ impl Waves {
     }
     pub fn clear(&self) {
         self.spectra.clear();
+        self.remote.clear();
         self.grants.lock().unwrap().clear();
         let removed = std::mem::take(&mut *self.jobs.lock().unwrap());
         for item in removed.values() {
@@ -123,7 +126,7 @@ fn paths(app: &AppHandle, root: &Path) -> Result<(PathBuf, PathBuf), String> {
         .unwrap_or_else(|| base.join("cache"));
     Ok((settings, folder.join("DigWriterWaves").join(name)))
 }
-fn policy(app: &AppHandle, root: &Path, p: Preferences) -> Result<Policy, String> {
+pub(crate) fn policy(app: &AppHandle, root: &Path, p: Preferences) -> Result<Policy, String> {
     Ok(Policy {
         directory: paths(app, root)?.1,
         mode: if p.disk {
@@ -176,7 +179,7 @@ pub fn trace_cache(
             }
         }
         "clear" => {
-            if !waves.jobs.lock().unwrap().is_empty() {
+            if waves.remote.len() > 0 || !waves.jobs.lock().unwrap().is_empty() {
                 return Err("请先关闭此工程的波形会话".into());
             }
             dw_wave::clear_cache(&folder)?;
@@ -186,7 +189,7 @@ pub fn trace_cache(
     }
     let folder = paths(app, &root)?.1;
     Ok(
-        json!({"path":display_path(&folder),"usage":dw_wave::cache_usage(&folder),"active":waves.jobs.lock().unwrap().len()}),
+        json!({"path":display_path(&folder),"usage":dw_wave::cache_usage(&folder),"active":waves.jobs.lock().unwrap().len()+waves.remote.len()}),
     )
 }
 #[tauri::command(async)]

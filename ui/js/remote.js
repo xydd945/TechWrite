@@ -549,7 +549,7 @@ window.SF.remote = (function () {
     if ((payload?.state||payload?.status)!=='disconnected')return;
     const conn=sessions.get(str(payload.sessionId));
     if (!active(conn) || conn.closing)return;
-    conn.status='disconnected';
+    conn.status='disconnected';SF.traceRemote?.offline(conn.sessionId);
     conn.disconnectReason=str(payload.reason).slice(0,512);
     conn.loadEpoch++;
     conn.loading=false;
@@ -1148,7 +1148,7 @@ window.SF.remote = (function () {
     };
     const foreground=opts.automatic?state.conn===target&&!choosing:ticket.intent===foregroundSeq;
     if(target){files.release(target);sessions.delete(target.sessionId);}
-    sessions.set(conn.sessionId,conn);
+    sessions.set(conn.sessionId,conn);SF.traceRemote?.online(conn);
     if(target) SF.appActions?.restoreRemoteSession?.(target.sessionId,conn.sessionId,conn.mode);
     if(foreground)choose(conn);
     else {
@@ -1177,7 +1177,7 @@ window.SF.remote = (function () {
     catch(err){showError('关闭会话失败 · '+errMsg(err));return;}
     finally { conn.confirming=false; }
     if(sessions.get(conn.sessionId)!==conn)return;
-    conn.closing=true;
+    conn.closing=true;SF.traceRemote?.offline(conn.sessionId);
     clearTimeout(conn.timer);
     const attempt=attempts.get(routeKey(conn.profile));
     if(attempt){attempt.cancelled=true;attempts.delete(routeKey(conn.profile));updateProgress();}

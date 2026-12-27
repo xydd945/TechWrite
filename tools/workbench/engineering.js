@@ -956,6 +956,56 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(!c.get().length,'new source does not inherit old group');
     return;
   }
+  if(f==='guidehwtraceagent'){
+    const n=SF.traceNative,remote=SF.traceRemote,w=SF.scope,base=cfg.root+'\\';
+    await arrange([1440,'hdl']);h.show('wave');await stable(110);
+    const conn={mode:'agent',name:'Atlas Lab',user:'synthetic',host:'loopback',port:22,sessionId:'bench-wave',fingerprint:'local-agent-test'};
+    const next={...conn,sessionId:'bench-wave-next'};
+    const source=await remote.open(conn,base+'shared.vcd',{policy:{disk:true},visible:12});
+    await n.waitComplete(source);
+    ok(source.progress.ticks===1976581,'remote directory and full timeline');
+    h.setWaveView(110001,110641);await n.settled();await paint();
+    const check=async t=>(await n.values(['capture.clk'],t))['capture.clk'];
+    ok(await check(110501)==='1'&&await check(110502)==='0','selected window precise readings');
+    const metrics=profile.remote=await remote.stats();
+    ok(metrics.received>0&&metrics.received<1024*1024,'small slices only');
+    await SF.api.writeTextFile(base+'offline.marker','disconnect');
+    remote.offline(conn.sessionId);
+    ok(await check(110501)==='1','cached precise sample available offline');
+    let missing=false;
+    try{await check(1500777);}catch(e){missing=/缓存|离线/.test(String(e));}
+    ok(missing,'offline data gaps are explicit');
+    await remote.reconnect(next);
+    ok(await check(1500777)==='1','reconnected to same version');
+    const second=await remote.open(next,base+'capture.fst',{policy:{disk:false}});
+    await n.waitComplete(second);
+    const pin='tb_capture.dut.csr_wdata',word=async()=>parseInt((await n.values([pin],120))[pin],2);
+    ok(await word()===5,'FST source');
+    await w.source.derive('computed',pin+'[7:0] ^ 0xFF');
+    const point=await n.indexOf(120);await n.write(pin,point,point,['111']);
+    ok(await word()===7&&parseInt((await n.values(['computed'],120)).computed,2)===248,'remote edit overlay reaches derived signal');
+    await n.timeline('undo');ok(await word()===5,'remote undo');
+    const mapping=SF.protocolMap.guess('csr',second.signals).find(m=>m.instance==='tb_capture.dut');
+    const lane=await SF.tracks.add(SF.protocolMap.template('csr',{lookup:second.byName},mapping,{registers:SF.samples.registers}));
+    ok(lane.rows.length===3&&lane.rows[0].fields.source===2,'remote condition sampling');
+    const baseName='tb_capture.u_tlp.';
+    const spec=await SF.spectrum.run({channels:[SF.sampleData.channel(w.info().signals,baseName+'data')],from:'0',to:'405',
+      settings:{length:16,window:'hann',rate:125e6,removeDc:true,harmonics:5},
+      sampling:{clock:baseName+'clk',edge:'rising',tests:[[baseName+'valid',true],[baseName+'ready',true]]}});
+    const bins=await SF.spectralEngine.query(spec.id,0,spec.bins);
+    ok(spec.info.count===16&&bins.length===9&&bins[2]>1,'remote spectrum and numeric bins');
+    const top='tb_capture.dut.';
+    await SF.memory.port({name:'CSR',address:top+'csr_addr',data:top+'csr_wdata',enable:top+'csr_wr',clock:top+'adc_clk',base:0});
+    w.setTime(250);await SF.memory.load();
+    ok(SF.memory.read()[0].event===220n&&SF.memory.read()[64].event===160n,'remote memory direct snapshots');
+    const target=base+'capture.vcd',vcd=await remote.open(next,target);await n.waitComplete(vcd);
+    await SF.api.writeTextFile(target,(await SF.api.readTextFile(target))+'\n#600\n');
+    let changed=false;
+    try{await remote.reconnect(next);}catch(e){changed=/版本/.test(String(e));}
+    ok(changed&&remote.source().stale&&n.active()===vcd,'replacement cannot overwrite old trace');
+    await n.close();ok(!remote.readers.size&&!(await invoke('trace_cache',{action:'inspect'})).active,'cache session freed');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

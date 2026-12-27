@@ -3,7 +3,7 @@
    re-reading samples or copying every bin to WebView2. */
 (function(SF){
   'use strict';
-  const {invoke}=SF.api,w=SF.scope,sd=SF.sampleData;
+  const invoke=SF.traceRemote?.route||SF.api.invoke,w=SF.scope,sd=SF.sampleData;
   const taskAbort=()=>new DOMException('分析已取消','AbortError');
   const budget=()=>SF.traceNative.settings().memoryMib;
   const release=async id=>{if(id)await invoke('trace_spectrum_drop',{id}).catch(()=>{});};

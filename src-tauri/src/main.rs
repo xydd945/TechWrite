@@ -2816,6 +2816,7 @@ fn main() {
             ssh::ssh_upload,
             ssh::ssh_upload_bytes,
             remote::remote_connect,
+            remote::traces::remote_wave,
             slang::slang_lint,
             slang::slang_symbols,
             remote::remote_disconnect,

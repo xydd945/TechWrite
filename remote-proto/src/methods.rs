@@ -15,6 +15,7 @@ use crate::PROTOCOL_VERSION;
 // ---------------------------------------------------------------------------
 
 pub const METHOD_SERVER_HELLO: &str = "server/hello";
+pub const METHOD_TRACE:&str="waveform";
 pub const METHOD_SERVER_INFO: &str = "server/info";
 
 pub const METHOD_FS_STAT: &str = "fs.stat";

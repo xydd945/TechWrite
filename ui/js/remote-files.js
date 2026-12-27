@@ -532,6 +532,13 @@
     async function openRemote(entry) {
       const conn=current();
       if(!active(conn) || conn.opening===entry.path)return;
+      if(/\.(vcd|fst)$/i.test(entry.name)&&conn.mode==='agent'&&SF.traceRemote){
+        conn.opening=entry.path;conn.reading='正在打开远端波形…';renderTransfer(conn);
+        try{await SF.traceRemote.open(conn,entry.path);}
+        catch(e){if(isCurrent(conn))SF.toast('按需读取失败 · '+message(e)+'。可点下载后本地导入。');}
+        finally{conn.opening=conn.reading='';renderTransfer(conn);}
+        return;
+      }
       if(!isText(entry.name)) {
         SF.toast('该类型暂不支持在线编辑，请用右侧下载按钮在本地打开');
         return;

@@ -39,7 +39,7 @@
     async function request(method,signal,part,progress){
       if(!valid(signal))throw cancelled();
       const task=crypto.randomUUID();
-      const cancel=()=>SF.api.invoke('trace_abort',{task,session:s.id}).catch(()=>{});
+      const cancel=()=>(SF.traceRemote?.route||SF.api.invoke)('trace_abort',{task,session:s.id}).catch(()=>{});
       signal?.addEventListener('abort',cancel,{once:true});
       const events=progress?new window.__TAURI__.core.Channel():null;
       if(events)events.onmessage=value=>{
@@ -48,7 +48,7 @@
       const query={method,task,input,signals,version:s.version,revision,
         from:String(part?.start??a),to:String(part?.end??b)};
       try{
-        const data=rawBuffer(await SF.api.invoke('trace_sample',{session:s.id,query,events}));
+        const data=rawBuffer(await (SF.traceRemote?.route||SF.api.invoke)('trace_sample',{session:s.id,query,events}));
         if(!valid(signal))throw cancelled();
         received+=data.byteLength;calls++;
         if(method==='count')return new DataView(data).getBigUint64(0,true);

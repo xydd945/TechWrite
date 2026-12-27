@@ -1079,6 +1079,7 @@ dependencies = [
  "base64 0.22.1",
  "dw-wave",
  "getrandom 0.4.3",
+ "lz4_flex",
  "portable-pty",
  "pulldown-cmark",
  "rand",
@@ -4087,7 +4088,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "remote-proto"
-version = "1.26.2"
+version = "1.27.0"
 dependencies = [
  "base64 0.22.1",
  "serde",

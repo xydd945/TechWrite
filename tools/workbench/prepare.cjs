@@ -141,6 +141,11 @@ patch('src/main.rs', [
 if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
   patch('src/panel_windows.rs', [['.disable_drag_drop_handler()', '.disable_drag_drop_handler()\n        .on_web_resource_request(crate::bench::live_resource)']]);
 }
+if(fs.existsSync(path.join(rust,'src/remote/traces.rs'))){
+  const test=fs.readFileSync(path.join(root,'tools/workbench/trace-transport.rs'),'utf8');
+  const sig='async fn transport(state: &RemoteState, id: &str) -> Result<Transport, String> {';
+  patch('src/remote/traces.rs',[[sig,test+'\n'+sig+'\n    if matches!(id,"bench-wave"|"bench-wave-next"){return trace_transport_fixture(id).await;}']]);
+}
 const args = ['build','--release','--locked','--offline','--manifest-path',path.join(rust,'Cargo.toml'),
               '--target-dir',path.join(root,'src-tauri/target')];
 const result = spawnSync('cargo', args, {cwd:app, stdio:'inherit'});

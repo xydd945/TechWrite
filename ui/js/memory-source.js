@@ -2,7 +2,7 @@
    the same snapshot interface. Only visible cells are read for painting. */
 (function(SF){
   'use strict';
-  const w=SF.scope,md=SF.memoryData,n=SF.traceNative,invoke=SF.api.invoke;
+  const w=SF.scope,md=SF.memoryData,n=SF.traceNative,invoke=SF.traceRemote?.route||SF.api.invoke;
   function stale(){return new DOMException('内存视图已关闭或来源已更改','AbortError');}
   function worker(){
     const channel=new Worker('js/memory-worker.js');

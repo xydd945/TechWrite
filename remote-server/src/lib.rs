@@ -12,6 +12,7 @@ pub mod fs_ops;
 pub mod paths;
 pub mod term;
 pub mod wire;
+pub mod waves;
 
 pub use wire::{log_err, run_stdio, Output};
 

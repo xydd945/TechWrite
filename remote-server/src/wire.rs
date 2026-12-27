@@ -123,11 +123,21 @@ pub fn run_stdio() -> i32 {
     ));
 
     let mut state = ServerState::new();
+    let mut waves:Option<crate::waves::Service>=None;
     let stdin = std::io::stdin();
     let mut reader = std::io::BufReader::new(stdin.lock());
 
     loop {
         match read_message(&mut reader) {
+            Ok(Some(Message::Request(request))) if request.method==remote_proto::METHOD_TRACE=>{
+                if waves.is_none(){
+                    match crate::waves::Service::start(){
+                        Ok(service)=>waves=Some(service),
+                        Err(e)=>{output.error(&request.id,RpcError::internal(e));continue;}
+                    }
+                }
+                waves.as_mut().unwrap().submit(request,output.clone());
+            }
             Ok(Some(Message::Request(request))) => {
                 handle_request(&request, &mut state, &output);
             }
@@ -160,6 +170,7 @@ pub fn run_stdio() -> i32 {
         }
     }
 
+    drop(waves);
     state.terminals.close_all();
     let _ = tx.send(OutMsg::Shutdown);
     drop(output);

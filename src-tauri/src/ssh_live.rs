@@ -426,7 +426,7 @@ async fn cleanup(conn: &SshConn, root: &str) -> bool {
             return false;
         }
     }
-    for name in ["demo.md", "run.pid", "server"] {
+    for name in ["demo.md", "capture.vcd", "capture.fst", "run.pid", "server"] {
         let path = format!("{root}/{name}");
         if let Ok(meta) = sftp.symlink_metadata(path.as_str()).await {
             if meta.is_dir() || meta.is_symlink() || sftp.remove_file(path.as_str()).await.is_err()

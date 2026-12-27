@@ -47,7 +47,7 @@ const api={
   remoteConnect:async req=>{
     const sessionId=req.profileId+'-'+(++serial);
     sessions.push(sessionId);
-    return {sessionId,home:'/home/'+req.profileId,platform:'Linux',arch:'x86_64',serverVersion:'1.26.2'};
+    return {sessionId,home:'/home/'+req.profileId,platform:'Linux',arch:'x86_64',serverVersion:'1.27.0'};
   },
   remoteForwardList:async id=>forwards.filter(f=>f.sessionId===id),
   remoteForwardAdd:async(sessionId,localPort,remoteHost,remotePort)=>{

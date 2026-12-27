@@ -1,0 +1,55 @@
+{
+  "linux": {
+    "serverVersion": "1.27.0",
+    "waves": [
+      {
+        "bytes": 67,
+        "format": "capture.vcd",
+        "openToReadMs": 5.7,
+        "queryMs": 1.4,
+        "valueAt120": 5
+      },
+      {
+        "bytes": 67,
+        "format": "capture.fst",
+        "openToReadMs": 4.9,
+        "queryMs": 1,
+        "valueAt120": 5
+      }
+    ],
+    "cleanup": true,
+    "isolatedHome": true,
+    "shutdownMs": 2.5,
+    "hostVerified": true,
+    "storedCredentials": false
+  },
+  "windowsStdio": {
+    "bytes": 1073741824,
+    "scope": "Isolated WebView2 and separate agent process, no SSH",
+    "profile": {
+      "checks": [
+        "remote directory and full timeline",
+        "selected window precise readings",
+        "small slices only",
+        "cached precise sample available offline",
+        "offline data gaps are explicit",
+        "reconnected to same version",
+        "FST source",
+        "remote edit overlay reaches derived signal",
+        "remote undo",
+        "remote condition sampling",
+        "remote spectrum and numeric bins",
+        "remote memory direct snapshots",
+        "replacement cannot overwrite old trace",
+        "cache session freed"
+      ],
+      "remote": {
+        "bytes": 413872,
+        "changed": false,
+        "entries": 3,
+        "hits": 2,
+        "received": 138991
+      }
+    }
+  }
+}
