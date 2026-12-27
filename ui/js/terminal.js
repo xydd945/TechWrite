@@ -508,7 +508,7 @@ window.SF.terminal = (function () {
     var empty = $('terminal-empty');
     if (empty) empty.hidden = state.terms.length > 0;
     els.tabs.innerHTML = state.terms.map(function (item) {
-      var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : item.x11?'SSH · X11':'SSH';
+      var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : item.x11?(item.displayExpired?'X11 需重开':'SSH · X11'):'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
         (item.exited ? ' exited' : item.suspended ? ' suspended' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
         ' aria-selected="' + (item.uid === state.activeUid ? 'true' : 'false') + '"' +
@@ -522,6 +522,7 @@ window.SF.terminal = (function () {
   }
 
   function showPanes() {
+    document.dispatchEvent(new CustomEvent('sf:terminal-active'));
     const active=state.activeUid;
     if (state.pair && state.pair.some(uid=>!findTerm(uid))) state.pair=null;
     for(const item of state.terms) {
@@ -1215,22 +1216,38 @@ window.SF.terminal = (function () {
   // A DISPLAY belongs to the SSH channel that negotiated it. A one-off
   // approval must not silently authorize a replacement SSH connection.
   async function startRemoteChannel(entry, session, preference) {
-    const wantX11=preference ?? session.x11Default ?? false;
+    const wantX11=preference ?? session.x11Default ?? true;
     const direct=session.mode==='sftp' || preference===false || (wantX11 && !session.agentDisplay);
     const requestX11=direct && wantX11;
     entry.x11Preference=preference;
+    entry.displayExpired=false;
+    const create=forward=>api.remoteTermOpen(entry.sessionId,entry.term.cols,entry.term.rows,null,direct,forward);
+    let fallback='';
     try {
-      const result=await register(entry,()=>api.remoteTermOpen(
-        entry.sessionId,entry.term.cols,entry.term.rows,null,direct,requestX11));
-      entry.x11=!!(requestX11 || !direct && session.agentDisplay);
-      if(requestX11) {
-        SF.remote?.reportDisplay?.(entry.sessionId,true);
-        document.dispatchEvent(new CustomEvent('sf:x11-refresh'));
+      const result=await register(entry,async()=>{
+        try{return await create(requestX11);}
+        catch(err){
+          const detail=errMsg(err);
+          // Only an explicit rejection BEFORE request_shell is safe to retry.
+          // No reauthentication, duplicate shell, or command replay.
+          if(!requestX11 || preference===true || !detail.startsWith('X11_UNAVAILABLE|') ||
+              entry.disposed || !sessionOf(entry.sessionId))throw err;
+          fallback=detail.slice('X11_UNAVAILABLE|'.length);
+          return create(false);
+        }
+      });
+      entry.x11=!fallback && !!(requestX11 || !direct && session.agentDisplay);
+      if(requestX11){
+        SF.remote?.reportDisplay?.(entry.sessionId,!fallback,fallback);
+        if(fallback)toast('X11 不可用，已打开普通远程终端。'+fallback);
       }
+      if(entry.x11)document.dispatchEvent(new CustomEvent('sf:x11-refresh'));
       return result;
-    } catch(err) {
-      if(requestX11)SF.remote?.reportDisplay?.(entry.sessionId,false,errMsg(err));
-      throw err;
+    }catch(err){
+      if(!requestX11)throw err;
+      const detail=errMsg(err).replace(/^X11_UNAVAILABLE\|/,'');
+      SF.remote?.reportDisplay?.(entry.sessionId,false,detail);
+      throw Error(detail);
     }
   }
 
@@ -2013,7 +2030,9 @@ window.SF.terminal = (function () {
       x11Chip.type = 'button';
       x11Chip.className = 'x11-chip';
       x11Chip.setAttribute('aria-live', 'polite');
-      x11Chip.addEventListener('click', function (event) { event.preventDefault(); toggleX11(); });
+      x11Chip.setAttribute('aria-haspopup','dialog');
+      x11Chip.setAttribute('aria-expanded','false');
+      x11Chip.addEventListener('click', event=>{event.preventDefault();showDisplayMenu();});
       /* 状态胶囊与「浏览跳转历史」同组左对齐：紧跟在 #nav-history 之后 */
       var bar = document.getElementById('tabbar');
       var nav = document.getElementById('nav-history');
@@ -2025,18 +2044,110 @@ window.SF.terminal = (function () {
       else bar.appendChild(x11Chip);
       return x11Chip;
     }
-    function updateX11Chip(st) {
-      var chip = ensureX11Chip();
-      if (!chip) return;
-      var on = !!(st && st.running);
-      var port = (st && st.port) || 6000;
-      chip.setAttribute('data-on', on ? '1' : '0');
-      chip.textContent = on ? 'X11 已开' : 'X11 未运行';
-      var baseTitle = st && st.detail ? st.detail
-        : (on ? 'X Server 运行中（127.0.0.1:' + port + '）'
-              : (x11LastError ? 'X Server 启动失败：' + x11LastError : 'X Server 未运行'));
-      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）') + '\n此处仅管理本机显示服务。图形程序请在远程面板点击 X11 新开终端。请仅在可信主机的连接选项中开启 X11 转发';
+    let displayStatus=null, statusSeq=0, changing=false, view, targetId='';
+    function currentDisplay() {
+      const entry=activeTerm();
+      const terminal=entry?.kind==='remote'&&!entry.exited&&!entry.suspended&&sessionOf(entry.sessionId)?entry:null;
+      const session=sessionOf(terminal?.sessionId);
+      const on=!!displayStatus?.running;
+      const stage=terminal?.x11?(on&&!terminal.displayExpired?'ready':'expired'):
+        terminal?'text':on?'local':'off';
+      return {terminal,session,on,stage};
     }
+    function updateX11Chip() {
+      const chip=ensureX11Chip();
+      if(!chip)return;
+      const {stage,session,terminal,on}=currentDisplay();
+      const names={ready:'X11 已转发',text:'X11 未转发',expired:'X11 需重开',local:'X11 仅本机',off:'X11 未运行'};
+      chip.dataset.on=on?'1':'0';
+      chip.dataset.stage=stage;
+      if(chip.textContent!==names[stage])chip.textContent=names[stage];
+      const endpoint=session?.connected?session.label+(session.port?':'+session.port:''):'未连接远端主机';
+      const message=stage==='ready'?'此终端已协商图形转发，可直接运行 GUI 程序。':
+        stage==='expired'?'本机显示服务发生变化。请新开图形终端，原窗口不会自动恢复。':
+        stage==='text'?'这个终端没有转发 DISPLAY。请新建图形终端。':
+        session?.connected?'打开新终端后才能在远端运行图形程序。':'先从远程面板连接主机。';
+      chip.title=names[stage]+' · '+message+'\n请仅在可信主机的连接选项中开启 X11 转发';
+      if(!view || view.hidden)return;
+      targetId=session?.sessionId||'';
+      $('x11-local-state').textContent=on?'运行中 · '+displayStatus.display:changing?'处理中…':'未运行';
+      $('x11-local-action').textContent=on?'停止服务':'启动服务';
+      $('x11-local-action').disabled=changing;
+      $('x11-inspect').disabled=!on||changing;
+      $('x11-session-title').textContent=terminal?'当前远程终端':'当前远程会话';
+      $('x11-session-host').textContent=endpoint;
+      $('x11-session-note').textContent=x11LastError||message;
+      $('x11-session-open').textContent=targetId?'新建 X11 终端':'打开远程面板';
+      $('x11-session-open').disabled=changing;
+    }
+    function hideDisplayMenu(restore=false) {
+      if(view)view.hidden=true;
+      x11Chip?.setAttribute('aria-expanded','false');
+      if(restore)x11Chip?.focus();
+    }
+    async function inspectDisplay() {
+      const label=$('x11-version');
+      if(!label || !displayStatus?.running)return;
+      const port=displayStatus.port;
+      const seq=++inspectSeq;
+      label.textContent='正在协商…';
+      try{
+        const result=await api.xserverDiagnose();
+        if(seq!==inspectSeq || !displayStatus?.running || port!==displayStatus.port)return;
+        const xi=result?.checks?.find(c=>c.name==='XInput2');
+        label.textContent=xi?.detail||'未取得版本';
+        label.dataset.ready=String(!!xi?.ok);
+      }catch(err){if(seq===inspectSeq)label.textContent=errMsg(err);}
+    }
+    let inspectSeq=0;
+    function showDisplayMenu(){
+      if(view&&!view.hidden){hideDisplayMenu();return;}
+      if(!view){
+        view=document.createElement('section');
+        view.id='x11-popover';
+        view.setAttribute('role','dialog');view.setAttribute('aria-label','X11 图形转发');
+        view.innerHTML='<header><strong>X11 图形转发</strong><button type="button" id="x11-menu-close" aria-label="关闭">×</button></header>'+
+          '<div class="x11-row"><span>本机显示服务</span><span id="x11-local-state"></span><button id="x11-local-action" type="button"></button></div>'+
+          '<div class="x11-row"><span>XInput2</span><span id="x11-version">尚未检测</span><button id="x11-inspect" type="button">检测</button></div>'+
+          '<div class="x11-current"><small id="x11-session-title"></small><strong id="x11-session-host"></strong>'+
+          '<p id="x11-session-note" role="status"></p><button id="x11-session-open" type="button"></button></div>';
+        document.body.append(view);
+        $('x11-local-action').onclick=toggleX11;
+        $('x11-inspect').onclick=inspectDisplay;
+        $('x11-menu-close').onclick=()=>hideDisplayMenu(true);
+        $('x11-session-open').onclick=()=>{
+          const session=targetId;
+          hideDisplayMenu();
+          if(session)SF.remote?.openDisplayTerminal?.(session);
+          else SF.dock?.revealPanel?.('remote');
+        };
+        document.addEventListener('pointerdown',event=>{
+          if(!view.hidden&&!view.contains(event.target)&&!x11Chip.contains(event.target))hideDisplayMenu();
+        },true);
+        document.addEventListener('keydown',event=>{
+          if(event.key==='Escape'&&!view.hidden){event.preventDefault();event.stopPropagation();hideDisplayMenu(true);}
+        },true);
+        window.addEventListener('resize',()=>hideDisplayMenu());
+      }
+      view.hidden=false;
+      x11Chip.setAttribute('aria-expanded','true');
+      updateX11Chip();
+      const spot=x11Chip.getBoundingClientRect();
+      view.style.left=Math.max(6,Math.min(innerWidth-view.offsetWidth-8,spot.left))+'px';
+      view.style.top=Math.max(0,spot.bottom+6)+'px';
+      $('x11-session-open').focus();
+      refreshX11Status(true);
+    }
+    function refreshX11Status(inspect=false) {
+      if(document.hidden||changing||!api.xserverStatus)return;
+      const seq=++statusSeq;
+      Promise.resolve(api.xserverStatus()).then(st=>{
+        if(seq!==statusSeq)return;
+        applyX11Status(st);
+        if(inspect&&view&&!view.hidden)inspectDisplay();
+      }).catch(()=>{});
+    }
+
     function initXserverSettings() {
       var cmdEl = $('settings-xserver-cmd');
       var argsEl = $('settings-xserver-args');
@@ -2093,42 +2204,44 @@ window.SF.terminal = (function () {
       });
     }
     function applyX11Status(st) {
-      updateX11Chip(st);
+      const lost=displayStatus?.running && (!st?.running||st.port!==displayStatus.port||
+        (st.instance && st.instance!==displayStatus.instance));
+      displayStatus=st;
+      if(lost) {
+        for(const item of state.terms)if(item.x11)item.displayExpired=true;
+        SF.remote?.displayStopped?.();
+        renderTabs();
+      }
+      if(!st?.running && view){
+        inspectSeq++;
+        $('x11-version').textContent='尚未检测';
+        $('x11-version').dataset.ready='false';
+      }
+      updateX11Chip();
     }
-    function toggleX11() {
-      if (!api.xserverStart) { toast('X Server 不可用：前端 API 缺少 xserverStart'); return; }
-      var running = x11Chip?.getAttribute('data-on') === '1';
-      var call = running ? api.xserverStop() : api.xserverStart();
-      Promise.resolve(call).then(function (st) {
-        x11LastError = '';
-        applyX11Status(st);
-        var on = !!(st && st.running);
-        var display = (st && st.display) || ':0';
-        var port = (st && st.port) || 6000;
-        toast(on
-          ? 'X Server 已启动：DISPLAY=' + display + '（127.0.0.1:' + port + '）。可在可信主机的连接选项中开启 X11 转发'
-          : 'X Server 已停止：远端 X11 转发会失败（需重新启动后再连接）');
-      }).catch(function (err) {
-        x11LastError = errMsg(err);
-        applyX11Status(null);
-        toast('X Server 操作失败：' + x11LastError + '（详见顶栏 X11 按钮提示；可改用 MobaXterm/X410 的 X Server）');
-      });
+    async function toggleX11() {
+      if(changing || !api.xserverStart || !api.xserverStop)return;
+      const running=!!displayStatus?.running;
+      if(running && state.terms.some(t=>t.x11&&!t.exited&&!t.suspended&&!t.displayExpired)
+        && !window.confirm('停止本机 X Server 将中断正在显示的远端图形程序。请先保存工作。仍要停止吗？'))return;
+      changing=true;statusSeq++;updateX11Chip();
+      try{
+        const st=await (running?api.xserverStop():api.xserverStart());
+        x11LastError='';applyX11Status(st);
+        if(st?.running)inspectDisplay();
+      }catch(err){
+        x11LastError='本机显示服务操作失败 · '+errMsg(err);
+        toast(x11LastError);
+      }finally{changing=false;updateX11Chip();}
     }
     ensureX11Chip();
     initXserverSettings();
-    /* 启动时同步真实状态；之后低频探测（外部 X Server 被关闭 / 端口变化都能反映）。
-       仅当页面可见时查询，避免后台空转/无谓的本机端口探测。 */
-    if (api.xserverStatus) {
-      function refreshX11Status() {
-        if (document.hidden) return;
-        try { Promise.resolve(api.xserverStatus()).then(applyX11Status).catch(function () {}); }
-        catch (err) { /* 状态查询失败不影响终端面板 */ }
-      }
+    document.addEventListener('sf:remote-session',updateX11Chip);
+    document.addEventListener('sf:terminal-active',updateX11Chip);
+    document.addEventListener('sf:x11-refresh',()=>refreshX11Status(false));
+    if(api.xserverStatus) {
       refreshX11Status();
-      document.addEventListener('sf:x11-refresh',refreshX11Status);
-      window.setInterval(function () {
-        refreshX11Status();
-      }, 15000);
+      window.setInterval(()=>refreshX11Status(),15000);
     }
     /* 终端字号缩放：在终端面板上 Ctrl+滚轮（也兼容普通滚轮 + Shift 以外的场景不劫持） */
     (function bindFontZoom() {

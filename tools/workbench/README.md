@@ -416,7 +416,7 @@ node tools/workbench/summarize.cjs pagecount .tmp-workbench/sheetsize.json
 
 ```powershell
 $run='NN'
-$scenes='hero panels pdf animation writing hover figures regs hdl graph query calc assistant terminals remote largegraph drawing circuit ziro git'.Split(' ')
+$scenes='hero panels pdf animation writing hover figures regs hdl graph query calc assistant terminals remote x11status largegraph drawing circuit ziro git'.Split(' ')
 foreach ($s in $scenes) {
   $label="handbook-$run-$s"
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case "guide$s" -Profile $label -Label $label -TimeoutSec 90
@@ -459,6 +459,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/live-ssh
 ```
 
 需要验证空白 Vivado 2024.2 图形界面时，在具备工具使用权限、Python 3 和私有临时目录的测试环境下单独使用 `-WithVivado`。它包含 `-WithDisplay`，另外在独立 PTY 里运行限时的 Tcl 图形启动与退出检查。可能短暂出现空白工具窗口。检查不读取工程，脚本不记录远端输出。图形测试的 `xdpyinfoMs` 覆盖完整显示检查，包括显式请求的 Vivado 启停时间。
+
+如需验证图形运行库，使用单独的 `-GuiChecks` 场景。它只在新建的交互式 X11 终端调用远端已有工具，不安装运行库。检查包括 libXi 版本协商、GTK、Qt、Tk、xterm、Swing、GLX。若本机 PATH 含 `javac`，会先在临时目录编译 `DisplayCheck.java`，传送这个空白窗口样例。结果中 `advertised` 表示服务公布了扩展，`ok` 表示具体检查通过，`failed`、`timeout`、`unavailable` 均不能判为通过。仅在已授权的主机上运行。
 
 第一条运行 SSH 固定回显和 SFTP 元数据查询。第二条还启动专属 VcXsrv，通过当前 SSH 连接运行远端 `xdpyinfo`，结束后停止本次进程。测试环境需要完整的 X Server 资源。不得把真实主机的数据用于配图。
 

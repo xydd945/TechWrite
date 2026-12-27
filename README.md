@@ -174,7 +174,7 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 **本机验证**　打开两个终端并分屏，分别运行 `node check.cjs ports` 与 `node check.cjs regs`。选定输出后可把命令和结果插入验证记录。终端内的 `Ctrl+Shift+F` 查找回滚内容，工作区搜索请先点击编辑区。
 
-**远程联调**　在远程面板粘贴 `ssh atlas@lab.example.org -p 2222`，可以先保存主机配置，或核对指纹后登录。文件、端口转发和连接详情分开显示。切换会话会保留各自的目录、筛选与浏览位置。用 `Ctrl+L` 输入路径，按 `Ctrl+F` 筛选文件，写回前检查远端版本。远端服务和 X11 需要额外授权，只访问文件与终端时可选 SSH / SFTP。另见 [Linux 真机验证](docs/engineering/验收.md#linux-真机)。
+**远程联调**　在远程面板粘贴 `ssh atlas@lab.example.org -p 2222`，可以先保存主机配置，或核对指纹后登录。文件、端口转发和连接详情分开显示。切换会话会保留各自的目录、筛选与浏览位置。用 `Ctrl+L` 输入路径，按 `Ctrl+F` 筛选文件，写回前检查远端版本。新远程连接默认申请 X11，请只对可信主机保留此选项。SSH / SFTP 直连即可使用[图形转发](docs/guide/terminals.md#使用图形转发)，不要求部署工作区服务。另见 [Linux 真机验证](docs/engineering/验收.md#linux-真机)。
 
 [连接与分屏操作](docs/guide/terminals.md) · [新建连接](docs/images/guide/remote-connect.webp) · [回环 SSH 演示](docs/images/guide/remote.webp) · [远程文件标识](docs/images/guide/remote-editor.webp) · [双会话大目录测试](docs/engineering/验收.md#远程面板与会话切换)
 

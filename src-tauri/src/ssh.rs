@@ -566,8 +566,12 @@ pub struct SshProfile {
     pub auth: String,
     #[serde(default)]
     pub key_path: String,
-    #[serde(default)]
+    #[serde(default = "default_open_shell")]
     pub x11: bool,
+    /// Older SFTP-only forms disabled and forcibly cleared the X11 checkbox.
+    /// A saved preference from the new form must survive future upgrades.
+    #[serde(default)]
+    pub x11_explicit: bool,
     #[serde(default)]
     pub sftp_only: bool,
     #[serde(default="default_open_shell")]
@@ -799,7 +803,14 @@ pub fn ssh_profile_list(state: State<'_, SshState>) -> Result<Vec<SshProfile>, S
         .profiles
         .lock()
         .map_err(|_| "SSH 状态锁不可用".to_string())?;
-    Ok(items.clone())
+    Ok(items.iter().cloned().map(profile_for_display).collect())
+}
+
+fn profile_for_display(mut profile: SshProfile) -> SshProfile {
+    if !profile.x11_explicit && profile.sftp_only {
+        profile.x11 = true;
+    }
+    profile
 }
 
 #[tauri::command]
@@ -808,6 +819,7 @@ pub fn ssh_profile_save(
     mut profile: SshProfile,
 ) -> Result<SshProfile, String> {
     state.intact()?;
+    profile.x11_explicit = true;
     profile.host = profile.host.trim().to_string();
     profile.user = profile.user.trim().to_string();
     profile.key_path = profile.key_path.trim().to_string();
@@ -1470,6 +1482,18 @@ mod tests {
     }
 
     #[test]
+    fn legacy_direct_display_defaults_and_opt_out() {
+        let src=r#"{"host":"host.test","user":"dev","sftpOnly":true,"x11":false}"#;
+        let old:SshProfile=serde_json::from_str(src).unwrap();
+        assert!(profile_for_display(old.clone()).x11);
+        let mut manual=old.clone();
+        manual.x11_explicit=true;
+        assert!(!profile_for_display(manual).x11);
+        let mut agent=old;
+        agent.sftp_only=false;
+        assert!(!profile_for_display(agent).x11);
+    }
+    #[test]
     fn profile_json_roundtrip() {
         let profile = SshProfile {
             id: "x".to_string(),
@@ -1479,7 +1503,7 @@ mod tests {
             user: "u".to_string(),
             auth: "key".to_string(),
             key_path: "C:/k".to_string(),
-            x11:false,sftp_only:false,open_shell:true,
+            x11:false,x11_explicit:true,sftp_only:false,open_shell:true,
         };
         let text = serde_json::to_string(&profile).expect("serialize");
         assert!(text.contains("\"keyPath\""));

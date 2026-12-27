@@ -102,7 +102,8 @@ async function test(name,run){await run();passed++;console.log('ok',name);}
       assert.equal(saved.length,0);
     }
     edit('remote-port','22');
-    click('remote-use-x11');click('remote-sftp-only');
+    assert.equal($('remote-use-x11').checked,true,'new profiles request X11 by default');
+    click('remote-sftp-only');
     assert.ok(!$('remote-use-x11').disabled&&$('remote-use-x11').checked);
     edit('remote-password','not-storable');
     click('remote-save-only');click('remote-save-only');

@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-27",
+  "local": {
+    "method": "authenticated QueryExtension and XIQueryVersion",
+    "vcxsrv": {
+      "version": "1.20.14.0",
+      "negotiated": "2.4"
+    },
+    "xming": {
+      "version": "6.9.0.31",
+      "negotiated": null
+    },
+    "appMenu": "已协商 XInput 2.4（XIQueryVersion）"
+  },
+  "ssh": {
+    "hostVerified": true,
+    "storedCredentials": false,
+    "forwardedShells": 2,
+    "ordinaryDisplay": false,
+    "probes": {
+      "GLX": "advertised",
+      "GTK3": "ok",
+      "QtSample": "unavailable",
+      "RANDR": "advertised",
+      "RENDER": "advertised",
+      "SHAPE": "advertised",
+      "Swing": "failed",
+      "SwingX11": "failed",
+      "TkWish": "unavailable",
+      "XIQueryVersion": "2.4",
+      "XKEYBOARD": "advertised",
+      "cleanup": "ok",
+      "glxinfo": "ok",
+      "hasgpp": "installed",
+      "hasjava": "installed",
+      "hasjavac": "unavailable",
+      "haspython3": "installed",
+      "hasqmake": "unavailable",
+      "hasqmlscene": "unavailable",
+      "haswish": "unavailable",
+      "headless": "detected",
+      "libQt5Widgets": "unavailable",
+      "libQt6Widgets": "unavailable",
+      "libQtGui": "unavailable",
+      "libgtk3": "installed",
+      "libgtkx1120": "installed",
+      "libtk": "unavailable",
+      "tkinter": "unavailable",
+      "xterm": "ok",
+      "xtermChild": "ok"
+    }
+  },
+  "vivado": {
+    "version": "2024.2",
+    "emptyGui": true,
+    "commands": [
+      "start_gui",
+      "stop_gui",
+      "exit"
+    ],
+    "opensProject": false
+  }
+}

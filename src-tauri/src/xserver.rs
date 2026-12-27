@@ -40,6 +40,10 @@ use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
+#[path = "x11_caps.rs"]
+mod caps;
+
+
 /// 首选监听端口（display :0 → 6000）。
 pub const X_PORT: u16 = 6000;
 /// 冲突顺延上限（display :19 → 6019）；再往后就不再尝试，避免扫全端口。
@@ -97,6 +101,7 @@ pub struct XServerState {
 #[derive(serde::Serialize, Clone)]
 pub struct XServerStatus {
     pub running: bool,
+    pub instance: Option<u32>,
     pub display: String,
     pub port: u16,
     pub binary: Option<String>,
@@ -104,6 +109,25 @@ pub struct XServerStatus {
 }
 
 impl XServerState {
+    fn xi2(&self,port:u16)->Result<Option<(u16,u16)>,String> {
+        let (pid,auth) = {
+            let state = self.lock();
+            if state.port != port || port == 0 { return Err("显示服务已变化，请重新检查".into()); }
+            (state.child.as_ref().map(Child::id).or(state.adopted_pid),state.authority.clone())
+        };
+        // Check ownership again before sending the managed display token.
+        #[cfg(windows)]
+        if pid.is_none() || port_owner_pid(port)!=pid {
+            return Err("无法确认本机显示服务归属，未发送授权信息".into());
+        }
+        #[cfg(not(windows))]
+        let _ = pid;
+        let probe = auth.map(|a|a.probe());
+        let empty = [b'l',0,11,0,0,0,0,0,0,0,0,0];
+        let packet=probe.as_ref().map(|p|p.as_slice()).unwrap_or(&empty);
+        caps::version(port,packet).map_err(|e|e.to_string())
+    }
+
     /// A normal terminal needs no network round trip. Propagate only an
     /// explicitly started display, with its file name for local X clients.
     pub(crate) fn terminal_display(&self) -> Option<(u16, Option<PathBuf>)> {
@@ -332,19 +356,69 @@ fn resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Err("未找到内置 X Server（resources/xserver/vcxsrv.exe）".to_string())
 }
 
-fn data_dir(app: &tauri::AppHandle) -> PathBuf {
-    /* 优先应用数据目录；不可写（受限账户 / 沙箱）时回退系统 TEMP，两者都不行再用前者兜底 */
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Ok(base) = app.path().app_local_data_dir() {
+// The bundled X servers validate individual command-line arguments before
+// parsing options. Keep authentication and log files inside a user-writable
+// directory, with room for the full random authorization filename.
+fn service_paths_fit(base: &Path) -> bool {
+    ["tmp/dwx-000000000000.auth", "vcxsrv.log"].iter().all(|file| {
+        let path=base.join(file);
+        let name=path.to_string_lossy();
+        name.is_ascii() && name.len()<=128 && !name.chars().any(char::is_control)
+    })
+}
+
+#[cfg(windows)]
+fn short_directory(path: &Path) -> Option<PathBuf> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+    let input:Vec<u16>=path.as_os_str().encode_wide().chain([0]).collect();
+    let mut output=[0u16;260];
+    // Both buffers are live, input is NUL-terminated, output size is in WCHARs.
+    let n=unsafe{GetShortPathNameW(input.as_ptr(),output.as_mut_ptr(),output.len() as u32)} as usize;
+    (n>0 && n<output.len()).then(||PathBuf::from(OsString::from_wide(&output[..n])))
+}
+
+fn data_dir(app:&tauri::AppHandle)->PathBuf {
+    let temp=std::env::temp_dir();
+    let mut candidates=Vec::new();
+    if let Ok(base)=app.path().app_local_data_dir(){
         candidates.push(base.join("xserver"));
     }
-    candidates.push(std::env::temp_dir().join("digwriter-xserver"));
+    candidates.push(temp.join("dwx"));
+    if let Some(local)=std::env::var_os("LOCALAPPDATA"){candidates.push(PathBuf::from(local).join("DWX11"));}
+    let mut fallback=None;
     for dir in &candidates {
-        if std::fs::create_dir_all(dir.join("tmp")).is_ok() {
-            return dir.clone();
+        if std::fs::create_dir_all(dir.join("tmp")).is_err(){continue;}
+        if service_paths_fit(dir){return dir.clone();}
+        #[cfg(windows)]
+        if let Some(short)=short_directory(dir).filter(|p|service_paths_fit(p)){return short;}
+        fallback.get_or_insert_with(||dir.clone());
+    }
+    fallback.unwrap_or_else(||candidates.remove(0))
+}
+
+// Do not give a bundled GUI helper the IDE's project, toolchain, model or
+// credential environment. Its own tools live alongside it. External backends
+// keep their user-configured environment.
+fn bundled_command(exe:&Path,dir:&Path)->Command {
+    let mut command=quiet(Command::new(exe));
+    #[cfg(windows)]
+    {
+        command.env_clear();
+        for name in ["SystemRoot","WINDIR","SystemDrive","ComSpec","USERPROFILE",
+                     "USERNAME","USERDOMAIN","LOCALAPPDATA","APPDATA","LANG","LC_ALL"] {
+            if let Some(value)=std::env::var_os(name){
+                if value.len()<1950 {command.env(name,value);}
+            }
+        }
+        if let Some(root)=std::env::var_os("SystemRoot").map(PathBuf::from) {
+            if let Ok(path)=std::env::join_paths([dir.to_path_buf(),root.join("System32"),root]){
+                command.env("PATH",path);
+            }
         }
     }
-    candidates.remove(0)
+    command.current_dir(dir);
+    command
 }
 
 /// X 核心字体路径：misc（fixed/6x13 等）、TTF（Luxi/Vera）、以及 XWin 内置字体。
@@ -356,13 +430,14 @@ fn font_path(dir: &Path) -> String {
 }
 
 pub fn status(state: &XServerState) -> XServerStatus {
-    let (stored_port, binary, adopted, last_error) = {
+    let (stored_port, binary, adopted, last_error, instance) = {
         let inner = state.lock();
         (
             inner.port,
             inner.binary.clone(),
             inner.adopted_pid.is_some(),
             inner.last_error.clone(),
+            inner.child.as_ref().map(Child::id).or(inner.adopted_pid),
         )
     };
     let port = if stored_port == 0 { local_port() } else { stored_port };
@@ -370,6 +445,7 @@ pub fn status(state: &XServerState) -> XServerStatus {
     let display = format!(":{}", port.saturating_sub(X_PORT));
     XServerStatus {
         running: listening,
+        instance,
         display: display.clone(),
         port,
         binary,
@@ -536,7 +612,7 @@ fn spawn_xorg(
 ) -> Result<(), String> {
     let display = port.saturating_sub(X_PORT);
     let authority = Local::create(tmp,display).map_err(|e|format!("X11 认证文件创建失败: {e}"))?;
-    let child = quiet(Command::new(exe))
+    let child = bundled_command(exe,dir)
         .args(xorg_args(display, fonts,authority.path()))
         .env("XAUTHORITY", authority.path())
         .env("TEMP", tmp)
@@ -569,7 +645,7 @@ fn spawn_vcxsrv(
     let authority = Local::create(tmp,port-X_PORT).map_err(|e|format!("X11 认证文件创建失败: {e}"))?;
     // VcXsrv resolves the -auth argument independently of the process CWD.
     // Use a short absolute file name. Its random suffix is not the credential.
-    let child = quiet(Command::new(exe))
+    let child = bundled_command(exe,dir)
         .args(vcxsrv_args(log, disable_glx, port - X_PORT, fonts,authority.path()))
         .args(if cfg!(test) { &["-noclipboard", "-notrayicon"][..] } else { &[][..] })
         .env("XAUTHORITY", authority.path())
@@ -654,6 +730,9 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
         }
     }
 
+    if !service_paths_fit(&work) {
+        return Err("内置 X Server 的认证目录过长或含有后端不支持的字符，请为当前账户设置较短的本机临时目录。".into());
+    }
     let ports: Vec<u16> = (X_PORT..=X_PORT_MAX)
         .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
         .take(3)
@@ -786,7 +865,7 @@ pub fn xserver_set_backend(cmd: Option<String>, args: Option<String>) -> Result<
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn xserver_diagnose(
     app: tauri::AppHandle,
     state: tauri::State<'_, XServerState>,
@@ -840,23 +919,14 @@ pub fn xserver_diagnose(
         format!("127.0.0.1:{}（DISPLAY={}）", st.port, st.display),
     ));
     let bin = st.binary.clone().unwrap_or_default().to_lowercase();
-    let (xi2_ok, xi2_detail) = if custom.is_some() {
-        (
-            true,
-            "自定义后端：由外部 X Server 决定（X410/WSLg 支持 XInput2）".to_string(),
-        )
-    } else if bin.ends_with("xming.exe") {
-        (
-            false,
-            "内置 Xorg（Xming）仅支持 XInput 1.x，不支持 XInput2；请使用随盘 VcXsrv 或自定义后端".to_string(),
-        )
-    } else if bin.ends_with("vcxsrv.exe") {
-        (true, "内置 VcXsrv：支持 XInputExtension 2.0".to_string())
+    let (xi2_ok, xi2_detail) = if st.running {
+        match state.xi2(st.port) {
+            Ok(Some((major,minor))) => (true, format!("已协商 XInput {major}.{minor}（XIQueryVersion）")),
+            Ok(None) => (false, "当前显示服务不支持 XInput 2。请切换到内置 VcXsrv。".to_string()),
+            Err(detail) => (false,format!("未能确认 XInput 2。{detail}")),
+        }
     } else {
-        (
-            true,
-            "当前未运行：默认随盘 VcXsrv 支持 XInputExtension 2.0（Xorg 回退不支持）".to_string(),
-        )
+        (false, "尚未检测，请先启动本机 X Server 再运行诊断。".to_string())
     };
     checks.push(diag_item("XInput2", xi2_ok, xi2_detail));
     let log = work.join("vcxsrv.log");
@@ -877,7 +947,7 @@ pub fn xserver_diagnose(
         backend: if let Some(c) = &custom {
             format!("自定义：{}", c.cmd)
         } else if bin.ends_with("xming.exe") {
-            "内置 Xorg（回退，不支持 XInput2）".to_string()
+            "内置 Xorg（回退）".to_string()
         } else if bin.ends_with("vcxsrv.exe") {
             "内置 VcXsrv（支持 XInput2）".to_string()
         } else {
@@ -895,11 +965,11 @@ pub fn xserver_status(state: tauri::State<'_, XServerState>) -> XServerStatus {
 }
 
 #[tauri::command]
-pub fn xserver_start(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, XServerState>,
-) -> Result<XServerStatus, String> {
-    let out = start(&app, &state);
+pub async fn xserver_start(app:tauri::AppHandle) -> Result<XServerStatus, String> {
+    let out = tauri::async_runtime::spawn_blocking(move||{
+        let state=app.state::<XServerState>();
+        start(&app,&state)
+    }).await.map_err(|_| "本机显示服务启动任务异常退出")?;
     let detail = match &out {
         Ok(st) => format!("xserver start ok: {}", st.detail),
         Err(err) => format!("xserver start failed: {err}"),
@@ -908,7 +978,7 @@ pub fn xserver_start(
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn xserver_stop(state: tauri::State<'_, XServerState>) -> XServerStatus {
     state.stop();
     let mut st = status(&state);
@@ -927,7 +997,8 @@ pub(crate) struct TestDisplay {
 }
 #[cfg(test)]
 impl TestDisplay {
-    pub fn launch()->Result<Self,String> {
+    pub fn launch()->Result<Self,String> {Self::launch_backend(false)}
+    fn launch_backend(fallback:bool)->Result<Self,String> {
         let source=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/xserver");
         let port=(X_PORT..=X_PORT_MAX).find(|p|TcpListener::bind(("127.0.0.1",*p)).is_ok())
             .ok_or("No free test display")?;
@@ -935,8 +1006,13 @@ impl TestDisplay {
         std::fs::create_dir(&dir).map_err(|_|"No temporary X11 directory")?;
         let display=Self{state:XServerState::default(),port,dir};
         let log=display.dir.join("test.log");
-        spawn_vcxsrv(&display.state,&source.join("vcxsrv.exe"),&source,&log,&display.dir,
-            &font_path(&source),port,false)?;
+        if fallback {
+            let xorg=xorg_dir(&source);
+            spawn_xorg(&display.state,&xorg.join("Xming.exe"),&xorg,&display.dir,&xorg_font_path(&xorg,&source),port)?;
+        } else {
+            spawn_vcxsrv(&display.state,&source.join("vcxsrv.exe"),&source,&log,&display.dir,
+                &font_path(&source),port,false)?;
+        }
         if !wait_listening(&display.state,port) {
             let pid=display.state.lock().child.as_ref().map(Child::id);
             let key=display.state.lock().authority.clone().filter(|_|port_owner_pid(port)==pid);
@@ -952,6 +1028,7 @@ impl TestDisplay {
         }
         Ok(display)
     }
+    pub fn xi2(&self)->Result<Option<(u16,u16)>,String>{self.state.xi2(self.port)}
     pub fn binding(&self)->(u16,Arc<Grant>) {
         (self.port,self.state.grant(self.port).expect("Test X11 grant"))
     }
@@ -962,6 +1039,19 @@ impl Drop for TestDisplay {
         self.state.stop();
         let _=std::fs::remove_file(self.dir.join("test.log"));
         let _=std::fs::remove_dir(&self.dir);
+    }
+}
+
+#[cfg(all(test,windows))]
+#[test]
+#[ignore="Starts and closes the two private bundled X displays for XI2 negotiation"]
+fn bundled_xi2_versions(){
+    for fallback in [false,true]{
+        let display=TestDisplay::launch_backend(fallback).expect("private display");
+        let result=display.xi2().expect("XIQueryVersion failed");
+        println!("DW_XI2 {} {:?}", if fallback{"Xming"}else{"VcXsrv"},result);
+        if !fallback {assert!(result.is_some());}
+        drop(display);
     }
 }
 

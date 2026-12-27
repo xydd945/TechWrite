@@ -178,7 +178,11 @@ test('xserver.rs：按需启动（不在 app 启动时拉起）、VcXsrv 优先�
   const xorgStart = xserverRs.indexOf('spawn_xorg(state, &xorg_exe');
   assert.ok(vcStart >= 0 && xorgStart >= 0, '缺少 VcXsrv/Xorg 启动路径');
   assert.ok(vcStart < xorgStart, '应先尝试 VcXsrv（支持 XInput2），Xorg 只作回退');
-  assert.ok(/XInputExtension 2\.0/.test(xserverRs), '诊断中应包含 XInput2 支持说明');
+  const caps=read('src-tauri/src/x11_caps.rs');
+  assert.ok(/state\.xi2\(st\.port\)/.test(xserverRs) && /caps::version\(port,packet\)/.test(xserverRs),
+    '诊断必须使用当前显示服务和授权数据');
+  assert.ok(/XInputExtension/.test(caps) && /opcode, 47, 2, 0, 2, 0, 4, 0/.test(caps), '未发送 XIQueryVersion 版本协商');
+  assert.ok(/X11_UNAVAILABLE/.test(read('src-tauri/src/ssh_pty.rs')), '转发不可用应与认证失败分开');
   assert.ok(/XInput2/.test(xserverRs) && /XInput 1\.x/.test(xserverRs), 'Xorg 回退缺少 XInput2 不支持说明');
   assert.ok(/15000/.test(terminalJs) && /document\.hidden/.test(terminalJs), 'X11 状态轮询应低频且避开后台标签');
   assert.ok(/fn probe_x11\(/.test(xserverRs), '缺少 X11 setup 端口探测（区分别的程序占用）');

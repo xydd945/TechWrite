@@ -416,3 +416,34 @@
   .rf-form{grid-template-columns:1.7fr 1fr 1fr;gap:12px}
   .rf-form label:first-child{grid-column:auto}
 }
+
+/* Local display service and the active SSH channel have independent lifetimes. */
+#x11-indicator{font-family:var(--interface);font-size:11px}
+#x11-indicator[data-stage="text"]::before,#x11-indicator[data-stage="expired"]::before{
+  background:var(--term-ochre);box-shadow:none
+}
+#x11-indicator[data-stage="local"]::before{background:var(--ink-soft);box-shadow:none}
+#x11-indicator[data-stage="ready"]{color:var(--ink);background:var(--accent-bg)}
+#x11-popover[hidden]{display:none!important}
+#x11-popover{
+  position:fixed;z-index:4400;width:min(338px,calc(100vw - 16px));max-height:calc(100dvh - 60px);
+  overflow:auto;background:var(--paper);border:1px solid var(--dw-edge);border-radius:12px;
+  box-shadow:var(--dw-shadow);font:13px/1.5 var(--interface);color:var(--ink);padding:12px;user-select:text
+}
+#x11-popover header,.x11-row{display:flex;align-items:center;justify-content:space-between;gap:9px}
+#x11-popover header{padding-left:4px;margin-bottom:6px;font-size:14px}
+#x11-popover button{font:inherit;font-size:12px;color:var(--accent);padding:4px 8px;border:0;
+  background:var(--accent-bg);border-radius:6px;cursor:pointer;white-space:nowrap}
+#x11-popover button:hover{color:var(--ink)}
+#x11-popover button:disabled{opacity:.5;cursor:default}
+#x11-popover button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#x11-popover header button{font-size:19px;line-height:1;background:transparent;color:var(--ink-soft)}
+.x11-row{border-top:1px solid var(--line-soft);padding:8px 3px}
+.x11-row>span:first-child{flex:0 0 6.4em}
+.x11-row>span:nth-child(2){flex:1;color:var(--ink-soft);font-size:12px;overflow-wrap:anywhere}
+#x11-version[data-ready=true]{color:var(--accent)}
+.x11-current{border-radius:8px;background:color-mix(in srgb,var(--ink) 5%,transparent);padding:11px;margin-top:3px}
+.x11-current small{display:block;color:var(--ink-soft);font-size:12px;margin-bottom:2px}
+.x11-current strong{font:600 13px var(--font-mono);overflow-wrap:anywhere}
+.x11-current p{color:var(--ink-soft);font-size:12px;margin:6px 0 12px;overflow-wrap:anywhere}
+#x11-popover #x11-session-open{width:100%;background:var(--accent);color:var(--paper);font-weight:600;padding:7px}

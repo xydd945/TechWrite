@@ -545,6 +545,26 @@
       } finally {t.closeAll();}
       return;
     }
+    if(f==='guidex11status'){
+      const chip=$('#x11-indicator');
+      if(!chip)throw Error('X11 menu not found');
+      const st=await SF.api.xserverStatus();
+      if(st.running)throw Error('A test display was already running');
+      pick('#x11-indicator');
+      await wait(()=>$('#x11-popover')?.offsetWidth,'opened X11 menu');
+      try {
+        pick('#x11-local-action');
+        await wait(()=>chip.dataset.stage==='local','local X server',25000);
+        await wait(()=>$('#x11-version').dataset.ready==='true','queried XInput version',10000);
+        profile.xi2=$('#x11-version').textContent;
+        if(!/2\.\d+/.test(profile.xi2))throw Error('Missing negotiated XI2 version');
+        await shot('x11-menu',{region:area($('#x11-popover'),10),width:600});
+        pick('#x11-menu-close');pick('#x11-indicator');await stable();
+        if(!(await SF.api.xserverStatus()).running)throw Error('Opening a menu stopped the display');
+        pick('#x11-local-action');await wait(()=>chip.dataset.stage==='off','stopped test display');
+      }finally{await SF.api.xserverStop();}
+      return;
+    }
     if(f==='guideremoteui'){
       // A local UI fixture with reserved non-routable hostnames. All SSH
       // entry points used here are supplied by this private test workspace.
@@ -579,9 +599,9 @@
       ensure(document.activeElement.id==='remote-host','initial host focus');
       await take('connect',$('#remote-dialog'));
       change('#remote-auth-kind','key');pick('#remote-sftp-only');
-      ensure(!$('#remote-use-x11').disabled&&!$('#remote-use-x11').checked,'direct X11 requires opt-in');
+      ensure(!$('#remote-use-x11').disabled&&$('#remote-use-x11').checked,'direct SSH uses X11 by default');
       pick('#remote-use-x11');
-      ensure($('#remote-use-x11').checked,'direct SSH permits X11 without agent');
+      ensure(!$('#remote-use-x11').checked,'direct SSH permits a per-profile opt-out');
       await take('key',$('#remote-dialog'));pick('#remote-cancel');
       await remote.connectProfile(hosts[0]);
       await take('files');pick('#remote-ports-tab');await take('ports');
@@ -700,6 +720,8 @@
         input($('#remote-user'),'atlas');
         await stable();
         await shot('remote-connect',{region:area($('#remote-dialog'),14),width:900});
+        // The isolated echo server intentionally has no X11 backend.
+        if($('#remote-use-x11').checked)pick('#remote-use-x11');
         pick('#remote-save-only');
         await wait(()=>$('#remote-dialog').classList.contains('hidden')&&$('.remote-profile-main'),'save only');
         if((await measure('lab-status')).logins)throw Error('save only authenticated');

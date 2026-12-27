@@ -27,7 +27,8 @@ const captureSet={
   git:['review'],
   assistant:['assistant','assistant-review'],
   terminals:['terminals'],
-  remote:['remote-connect','remote','remote-editor']
+  remote:['remote-connect','remote','remote-editor'],
+  x11status:['x11-menu']
 };
 
 function dimensions(bytes) {

@@ -210,6 +210,52 @@ report("OK")
     assert!(text.contains("DW_GUI_VERSION_2024_2"),"X11 unexpected Vivado version");
 }
 
+// Runs the display test over an authenticated PTY, not an exec-only channel.
+async fn check_gui_toolkits(conn:&SshConn, grant:&Grant) -> serde_json::Value {
+    let (mut channel,_) = tokio::time::timeout(Duration::from_secs(20),pty::shell(conn,132,26,Some(grant)))
+        .await.expect("X11 terminal timeout").expect("X11 terminal could not open");
+    let mut probe=include_str!("../../tools/workbench/gui-capabilities.py").to_owned();
+    if std::env::var_os("DIGWRITER_X11_E2E_SWING").is_some() {
+        let data=std::fs::read(std::env::temp_dir().join("DisplayCheck.class")).expect("X11 missing Swing probe");
+        assert!(data.starts_with(&[0xca,0xfe,0xba,0xbe]) && data.len()<8192);
+        let literal=data.chunks(96).map(|part|{
+            let row=part.iter().map(|byte|format!("{byte:02x}")).collect::<String>();
+            format!("    \"{row}\"\n")
+        }).collect::<String>();
+        probe=probe.replace("JAVA_CLASS = None",&format!("JAVA_CLASS = bytes.fromhex(\n{literal})"));
+    }
+    let script=format!("HISTFILE=/dev/null; python3 - <<'DW_END_GUI'\n{}\nDW_END_GUI\nexit $?\n",probe.trim_end())
+        .replace("\r\n","\n").replace('\n',"\r");
+    channel.data_bytes(script.into_bytes()).await.expect("X11 GUI probe could not start");
+    let stop=tokio::time::Instant::now()+Duration::from_secs(100);
+    let mut bytes=Vec::new();
+    let mut code=None;
+    loop {
+        match tokio::time::timeout_at(stop,channel.wait()).await {
+            Err(_)=>panic!("X11 GUI probe timed out"),
+            Ok(None|Some(ChannelMsg::Close))=>break,
+            Ok(Some(ChannelMsg::Data{data})) if bytes.len()<256*1024=>bytes.extend(data),
+            Ok(Some(ChannelMsg::ExitStatus{exit_status}))=>code=Some(exit_status),
+            _=>{}
+        }
+    }
+    let mut caps=serde_json::Map::new();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        let cols:Vec<_>=line.split_ascii_whitespace().collect();
+        if let ["DW_CAP",name,value]=cols.as_slice() {
+            if name.len()<=20 && name.chars().all(|c|c.is_ascii_alphanumeric())
+                && (matches!(*value,"ok"|"advertised"|"failed"|"detected"|"installed"|"absent"|"timeout"|"unavailable")
+                || (value.len()<8 && value.chars().all(|c|c.is_ascii_digit() || c=='.'))) {
+                caps.insert(name.to_string(),serde_json::json!(value));
+            }
+        }
+    }
+    assert!(code==Some(0) && caps.get("cleanup").and_then(|v|v.as_str())==Some("ok"),
+        "X11 GUI probe incomplete");
+    assert!(caps.contains_key("XIQueryVersion"),"X11 XIQueryVersion unavailable");
+    caps.into()
+}
+
 async fn check_display(conn: &SshConn) -> serde_json::Value {
     let display = crate::xserver::TestDisplay::launch().expect("Private display failed");
     let (port, grant) = display.binding();
@@ -250,7 +296,10 @@ async fn check_display(conn: &SshConn) -> serde_json::Value {
     assert!(one.1 && two.1, "X11 interactive xdpyinfo failed");
     let vivado = std::env::var("DIGWRITER_X11_E2E_VIVADO").as_deref()==Ok("1");
     if vivado {check_vivado(conn,&second).await;}
-    serde_json::json!({"vivadoGui":vivado,"plainHasDisplay":plain.0,"forwardedShells":2,"xdpyinfo":true,"vivadoOnPath":one.2,"xtermOnPath":one.3})
+    let caps=if std::env::var("DIGWRITER_X11_E2E_GUI_CHECKS").as_deref()==Ok("1"){
+        Some(check_gui_toolkits(conn,&second).await)
+    }else{None};
+    serde_json::json!({"capabilities":caps,"vivadoGui":vivado,"plainHasDisplay":plain.0,"forwardedShells":2,"xdpyinfo":true,"vivadoOnPath":one.2,"xtermOnPath":one.3})
 }
 
 #[tokio::test(flavor = "multi_thread")]

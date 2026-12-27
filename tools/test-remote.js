@@ -39,7 +39,7 @@ const opened = [];
 const toasts = [];
 let profiles = [{
   id: 'p1', name: '测试机', host: '127.0.0.1', port: 2222,
-  user: 'tester', auth: 'password', keyPath: ''
+  user: 'tester', auth: 'password', keyPath: '', x11:false
 }];
 let remoteError = null;      // remote_connect 抛错（非指纹）
 let sshError = null;         // ssh_connect 抛错（降级失败）
@@ -706,6 +706,38 @@ async function connectProfile(password) {
     await flush();
     assert.strictEqual(calls.disconnectSsh, before + 1);
     assert.ok(!visible($('remote-session')), '断开后仍显示会话');
+  });
+
+  await test('直连默认协商 X11，只有明确的转发失败才改用文本会话', async()=>{
+    const peer={id:'gui',name:'GUI',host:'127.0.0.1',user:'atlas',port:22,sftpOnly:true,openShell:true};
+    credentialReady=true;
+    const start=api.remoteTermOpen;
+    try{
+      await win.SF.remote.connectProfile(peer);
+      assert.equal(calls.sshConnect.at(-1).x11,true);
+      assert.equal(calls.terminalOptions.at(-1).x11,true);
+      assert.match(doc.querySelector('.terminal-tab.active .tt-kind').textContent,/X11/);
+      $('x11-indicator').click();
+      assert.equal($('x11-popover').hidden,false);
+      assert.match($('x11-session-host').textContent,/atlas@127.0.0.1/);
+      $('x11-menu-close').click();
+      const requests=[];
+      api.remoteTermOpen=async(...args)=>{
+        requests.push(args[5]);
+        if(args[5])throw Error('X11_UNAVAILABLE|测试主机拒绝转发');
+        return start(...args);
+      };
+      await win.SF.terminal.openRemote('sftp1');
+      assert.deepEqual(requests,[true,false]);
+      assert.equal(doc.querySelector('.terminal-tab.active .tt-kind').textContent,'SSH');
+      assert.match($('remote-status').textContent,/拒绝转发/);
+      api.remoteTermOpen=async(...args)=>{requests.push(args[5]);throw Error('other failure');};
+      await win.SF.terminal.openRemote('sftp1');
+      assert.deepEqual(requests,[true,false,true]);
+    }finally{
+      api.remoteTermOpen=start;credentialReady=false;
+      await win.SF.remote.disconnect();
+    }
   });
 
   await test('首次连接显示主机指纹，确认后 remote_connect 仅允许提示中的指纹重试', async function () {

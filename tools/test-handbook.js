@@ -109,7 +109,8 @@ async function main() {
     const local=/(?:[a-z]:[\\/]+Users[\\/]+(?!User[\\/]|Public[\\/])[^\s\\/]+|file:\/\/\/[A-Za-z]:|-----BEGIN (?:OPENSSH |RSA )?PRIVATE KEY-----|authorization:\s*bearer\s+\S{15,})/i;
     assert.ok(!local.test(bytes.toString('utf8')),'Review offline attachment '+file);
   }
-  assert.equal(manifest.length,39);
+  assert.equal(manifest.length,40);
+  assert.ok(manifest.some(frame=>frame.name==='x11-menu.webp'));
   assert.ok(manifest.some(frame=>frame.name==='remote-connect.webp'));
   assert.ok(manifest.some(frame=>frame.name==='setup-reinstall.png'));
   for(const name of ['hover-term.webp','hover-note.webp'])assert.ok(manifest.some(frame=>frame.name===name));

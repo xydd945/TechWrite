@@ -7,10 +7,12 @@ param(
   [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label='live',
   [switch]$WithDisplay,
   [switch]$WithVivado,
+  [switch]$GuiChecks,
   [switch]$TemporaryService
 )
 $ErrorActionPreference='Stop'
-if($WithVivado){$WithDisplay=$true}
+if($WithVivado -and $GuiChecks){throw 'Use separate private displays for Vivado and toolkit checks'}
+if($WithVivado -or $GuiChecks){$WithDisplay=$true}
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 . (Join-Path $PSScriptRoot 'storage.ps1')
 Assert-WorkbenchSpace $root 28GB
@@ -48,6 +50,17 @@ try {
   $psi.WorkingDirectory=$dir
   $envs=$psi.EnvironmentVariables
   $envs.Remove('DIGWRITER_X11_E2E_PASS')
+  $envs.Remove('DIGWRITER_X11_E2E_GUI_CHECKS')
+  $envs.Remove('DIGWRITER_X11_E2E_SWING')
+  if($GuiChecks){
+    $envs['DIGWRITER_X11_E2E_GUI_CHECKS']='1'
+    $javac=Get-Command javac.exe -ErrorAction SilentlyContinue
+    if ($javac) {
+      & $javac.Source -g:none -source 8 -target 8 -d $dir (Join-Path $PSScriptRoot 'DisplayCheck.java')
+      if ($LASTEXITCODE) {throw 'Unable to compile Swing display fixture'}
+      $envs['DIGWRITER_X11_E2E_SWING']='1'
+    }
+  }
   $envs.Remove('DIGWRITER_X11_E2E_VIVADO')
   if($WithVivado){$envs['DIGWRITER_X11_E2E_VIVADO']='1'}
   $envs['DIGWRITER_X11_E2E_HOST']=$ServerName

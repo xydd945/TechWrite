@@ -87,7 +87,7 @@ pub(super) async fn shell(
         let info = request_x11_forward(&mut channel, grant).await;
         if info.state != "ok" {
             let _ = channel.close().await;
-            return Err(format!("X11 转发未建立。{}。可在连接详情中打开普通终端。", info.detail));
+            return Err(format!("X11_UNAVAILABLE|{}", info.detail));
         }
     }
     channel

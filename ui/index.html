@@ -2650,7 +2650,7 @@
       <label class="rm-check"><input type="checkbox" id="remote-save-profile" checked>保存连接配置</label>
       <label class="rm-check"><input type="checkbox" id="remote-remember">记住密码或口令</label>
       <label class="rm-check"><input type="checkbox" id="remote-shell" checked>连接后打开终端</label>
-      <label class="rm-check" title="请仅在可信主机的连接选项中开启 X11 转发，远端应用可访问本地显示"><input type="checkbox" id="remote-use-x11">启用 X11 转发</label>
+      <label class="rm-check" title="请仅在可信主机的连接选项中开启 X11 转发，远端应用可访问本地显示"><input type="checkbox" id="remote-use-x11" checked>启用 X11 转发</label>
     </div>
     <p class="rm-dialog-hint" id="remote-mode-note"></p>
     <p id="remote-form-error" class="rm-form-error" role="alert" hidden></p>
@@ -2677,6 +2677,7 @@
     <div id="remote-auth-note" class="rm-dialog-hint" role="status" hidden></div>
     <label class="rm-check"><input type="checkbox" id="remote-auth-remember">记住密码或口令（当前 Windows 账户）</label>
     <label class="rm-check"><input type="checkbox" id="remote-auth-shell" checked>连接后打开终端</label>
+    <label class="rm-check"><input type="checkbox" id="remote-auth-x11" checked>为此可信主机启用 X11 图形转发</label>
   </div>
   <footer><button id="remote-auth-cancel" class="rm-secondary" type="button">取消</button>
     <button id="remote-auth-ok" class="rm-primary" type="button">连接</button></footer>
@@ -2704,6 +2705,7 @@
   <div class="rm-dialog-body">
     <p id="remote-trust-text"></p>
     <code id="remote-trust-fp" dir="ltr"></code>
+    <p id="remote-trust-display" hidden>本次将启用 X11，远端图形程序可访问本机显示和输入。只连接你信任的主机。</p>
     <p class="rm-dialog-hint">请通过独立的可信渠道核对指纹。确认后会在本机记录，之后若指纹变化将阻止连接。</p>
   </div>
   <footer>

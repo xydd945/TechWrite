@@ -290,14 +290,15 @@ window.SF.remote = (function () {
   }
 
 
-  async function openDisplayTerm() {
-    const conn=state.conn;
+  async function openDisplayTerm(id) {
+    const conn=id?sessions.get(id):state.conn;
     if(!active(conn)||conn.openingDisplay)return;
     if(!conn.profile.x11){
       const allowed=await review(conn,'允许本次 X11 转发？',
         '此远端主机上的图形程序将能访问本机显示和输入。请仅允许你信任的主机。确认后会打开新终端，原终端保持不变。','打开 X11 终端',null,'display');
-      if(!allowed||conn!==state.conn||!active(conn))return;
+      if(!allowed||!active(conn))return;
     }
+    if(state.conn!==conn)choose(conn);
     conn.openingDisplay=true;
     $('remote-x11-terminal').disabled=true;
     try{
@@ -359,7 +360,7 @@ window.SF.remote = (function () {
       try{ await SF.terminal.openRemote(conn.sessionId); }
       catch(err){ SF.toast('远程终端未打开 · '+errMsg(err)); }
     };
-    $('remote-x11-terminal').onclick=openDisplayTerm;
+    $('remote-x11-terminal').onclick=()=>openDisplayTerm();
     $('remote-plain-terminal').onclick=()=>{
       const conn=state.conn;
       if(active(conn))SF.terminal?.openRemote?.(conn.sessionId,{x11:false});
@@ -450,6 +451,7 @@ window.SF.remote = (function () {
     if(!state.ready)return;
     const conn=state.conn;
     toolbar();
+    document.dispatchEvent(new CustomEvent('sf:remote-session'));
     const inSession=conn&&!choosing;
     $('remote-library').hidden=!!inSession&&!state.wide;
     $('remote-session').classList.toggle('hidden',!inSession);
@@ -776,8 +778,8 @@ window.SF.remote = (function () {
     };
     $('remote-auth-cancel').addEventListener('click',cancelAuth);
     $('remote-auth-ok').addEventListener('click',()=>{
-      const profile=state.authProfile;
-      if (!profile) return;
+      if (!state.authProfile) return;
+      const profile={...state.authProfile,x11:$('remote-auth-x11').checked};
       const key=profile.auth==='key';
       const opts={
         password:key?'':$('remote-auth-pass').value,
@@ -860,7 +862,7 @@ window.SF.remote = (function () {
     $('remote-remember').checked=false;
     $('remote-agent').checked=!profile?.sftpOnly;
     $('remote-sftp-only').checked=!!profile?.sftpOnly;
-    $('remote-use-x11').checked=!!profile?.x11;
+    $('remote-use-x11').checked=profile?.x11!==false;
     $('remote-shell').checked=profile?.openShell!==false;
     $('remote-form-error').hidden=true;
     $('remote-dialog').querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
@@ -944,7 +946,7 @@ window.SF.remote = (function () {
     return {id:str(item.id),name:str(item.name),host:str(item.host).trim(),
       user:str(item.user).trim(),port:Number(item.port)||22,auth,
       keyPath:auth==='key'?str(item.keyPath).trim():'',
-      x11:!!item.x11,sftpOnly:!!item.sftpOnly,openShell:item.openShell!==false};
+      x11:item.x11!==false,sftpOnly:!!item.sftpOnly,openShell:item.openShell!==false};
   }
 
   async function connectHistory(item) {
@@ -996,6 +998,7 @@ window.SF.remote = (function () {
     $('remote-auth-remember').checked=false;
     $('remote-auth-remember').disabled=info?.supported===false;
     $('remote-auth-shell').checked=profile.openShell;
+    $('remote-auth-x11').checked=profile.x11!==false;
     const note=$('remote-auth-note');
     note.textContent=info?.message || (info?.legacy?'旧版凭据未绑定主机指纹，请重新输入。勾选记住后将替换旧记录。':info?.supported===false?'当前系统不支持本地凭据保护，认证信息仅用于本次连接。':'');
     note.hidden=!note.textContent;
@@ -1020,6 +1023,7 @@ window.SF.remote = (function () {
       state.pendingOpts={...opts,approvedHostKey:unknown[1]};
       $('remote-trust-text').textContent='首次连接 '+profile.user+'@'+profile.host+':'+profile.port+'，服务器的 SHA256 指纹如下。';
       $('remote-trust-fp').textContent=unknown[1];
+      $('remote-trust-display').hidden=!profile.x11;
       openDialog('remote-trust','remote-trust-cancel');
       return true;
     }
@@ -1061,7 +1065,7 @@ window.SF.remote = (function () {
     const conn=id?sessions.get(id):state.conn;
     if(!conn)return {connected:false,sessionId:'',mode:'',label:''};
     return {connected:active(conn),sessionId:conn.sessionId,mode:conn.mode,host:conn.host,
-      label:conn.user+'@'+conn.host,status:conn.status,
+      label:conn.user+'@'+conn.host,status:conn.status,port:conn.port,
       x11Default:!!conn.profile.x11,agentDisplay:conn.mode==='agent'&&conn.x11?.state==='ok'};
   }
 
@@ -1235,7 +1239,15 @@ window.SF.remote = (function () {
     connectProfile: connectProfile,
     uploadFiles: items=>files.upload(items),
     browsing:isBrowser,
+    displayStopped(){
+      for(const conn of sessions.values()){
+        if(conn.x11?.state==='ok')conn.x11={state:'error',detail:'本机显示服务已变化，请重连工作区。'};
+        if(conn.directDisplay?.state==='ok')conn.directDisplay={state:'error',detail:'本机显示服务已变化，请新开 X11 终端。'};
+      }
+      renderStatus();
+    },
     reportDisplay,
+    openDisplayTerminal:openDisplayTerm,
     refreshHosts:loadProfiles,
     refreshDirectory:()=>files.refresh(),
     currentMode: function () { return state.conn ? state.conn.mode : ''; },

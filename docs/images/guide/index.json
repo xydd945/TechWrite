@@ -255,21 +255,28 @@
     "name": "remote-connect.webp",
     "width": 900,
     "height": 981,
-    "bytes": 38646,
-    "sha256": "f3d0fe5b3c9e0e605aa8bff3f05c61b8fac7278fb29f70c20cee78182da7aec0"
+    "bytes": 39504,
+    "sha256": "b98cf34c82e716ea3b9e76ef5ef8641184f5d41a0629fc4411a8574858e3479b"
   },
   {
     "name": "remote.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 45830,
-    "sha256": "497eea291b6a6a839c1e1f71d6d5279cf48434872da29dae1fa2c27fd5cad334"
+    "bytes": 46020,
+    "sha256": "c7cc05345266b8e462972d06ca2813cf4a38d8454169352164e13b9d2b48e86f"
   },
   {
     "name": "remote-editor.webp",
     "width": 1420,
     "height": 365,
-    "bytes": 17048,
-    "sha256": "577adce67ec2679d23376e747806b365424d2b0c4ca94a48d76020e14a0990ee"
+    "bytes": 17146,
+    "sha256": "32733676338f1394e89df13f8b8f06687072dfc5cc066a4f26c3a23f4e0556b4"
+  },
+  {
+    "name": "x11-menu.webp",
+    "width": 600,
+    "height": 513,
+    "bytes": 16638,
+    "sha256": "a19438021dce93c8c42862b845068c2031740d103cc7b446135de5370505fa1e"
   }
 ]
