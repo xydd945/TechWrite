@@ -41,7 +41,8 @@ const captureSet={
   hwlink:['atlas-link'],
   hwtracelogic:['signal-expression'],
   hwtracememory:['memory-map'],
-  hwtracefsm:['fsm']
+  hwtracefsm:['fsm'],
+  hwmodel:['interactive-sim']
 };
 
 function dimensions(bytes) {

@@ -120,7 +120,10 @@ pub async fn studio_tool_open(
     state: State<'_, crate::AppState>,
     services: State<'_, Services>,
 ) -> Result<String, String> {
-    if !matches!(protocol.as_str(), "lsp" | "dap" | "trace" | "device") {
+    if !matches!(
+        protocol.as_str(),
+        "lsp" | "dap" | "trace" | "device" | "verilator"
+    ) {
         return Err("未识别的工具协议".into());
     }
     let root = crate::canonical_workspace(&state)?;
@@ -133,8 +136,12 @@ pub async fn studio_tool_open(
     #[cfg(windows)]
     let mut process_guard = None;
     let (mut input, output, mut errors): (Writer, Reader, Reader) = if let Some(port) = local_port {
-        if protocol != "dap" || port == 0 || !program.is_empty() || !arguments.is_empty() {
-            return Err("只允许直连用户指定的本地 DAP 端口".into());
+        if !matches!(protocol.as_str(), "dap" | "trace" | "device")
+            || port == 0
+            || !program.is_empty()
+            || !arguments.is_empty()
+        {
+            return Err("仅可附加到用户指定的本机调试端口".into());
         }
         let socket = tokio::time::timeout(
             std::time::Duration::from_secs(5),
@@ -152,7 +159,17 @@ pub async fn studio_tool_open(
         )
     } else {
         let path = executable(Path::new(&program))?;
-        let mut cmd = Command::new(&path);
+        let mut cmd = if protocol == "verilator" {
+            if !arguments.is_empty() {
+                return Err("内置仿真桥只接受编译模型的路径".into());
+            }
+            let mut tool = Command::new(crate::hdl_tasks::simulation_python()?);
+            tool.args(["-I", "-B", "-c", crate::hdl_tasks::SIMULATION_DRIVER])
+                .arg(&path);
+            tool
+        } else {
+            Command::new(&path)
+        };
         cmd.args(arguments)
             .current_dir(crate::display_path(&root))
             .stdin(Stdio::piped())

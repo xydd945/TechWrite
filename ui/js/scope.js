@@ -151,8 +151,8 @@
       {id:'wave.signals',label:'查找和选择信号…',glyph:'search',action:viaMenu,core:wave&&valid?2:0},
       {id:'wave.overview',label:'波形全览',glyph:'zoom',action:()=>SF.hdl.resetWaveView(),disabled:!valid,reason:'请先采集或打开波形',core:wave?4:0},
       {id:'wave.zoom',label:'放大波形',glyph:'zoom',action:()=>source.zoom(.5),disabled:!valid,reason:'请先采集或打开波形'},
-      {id:'wave.sim',label:s.running?'暂停仿真':'继续仿真',glyph:s.running?'pause':'run',action:s.running?source.stop:source.run,
-        disabled:s.offline||!s.circuit,reason:'需要可控制的内置仿真',core:wave&&!s.offline&&s.circuit?1:0}
+      {id:'wave.sim',label:s.running?'暂停仿真':'继续仿真',glyph:s.running?'pause':'run',action:s.stream?handle(()=>SF.simSession.act(s.running?'pause':'resume')):s.running?source.stop:source.run,
+        disabled:s.stream?!SF.simSession?.capability(s.running?'pause':'resume'):s.offline||!s.circuit,reason:'需要可控制的仿真',core:wave&&!s.offline&&(s.stream||s.circuit)?1:0}
     ];
   });
   SF.scope={source,host,td,info,when,trigger,svg,snapshot,bind,open,down,pick,context,decorate,tap,paintSoon,demo,viaMenu,names,

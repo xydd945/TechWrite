@@ -89,8 +89,9 @@ function instrumentWave() {
   change('hdl-vcd.js','const trace=p.finish(),buffers=transfer(trace);',
     'const trace=p.finish(),_parsed='+stamp+',buffers=transfer(trace);trace.probe={start:_parseStart,parsed:_parsed,packed:'+stamp+',bufferBytes:buffers.reduce((a,b)=>a+b.byteLength,0)};');
   change('hdl.js','try{setRecording(data);}', 'if(data.probe){window.__recordingStats={...data.probe,received:'+stamp+'};}try{setRecording(data);}');
-  change('hdl.js','    Object.assign(wave,{signals:data.signals,trace:data,',
-    '    const _bench=window.__recordingStats;if(_bench)_bench.createdAt='+stamp+';\n    Object.assign(wave,{signals:data.signals,trace:data,');
+  change('hdl.js','    Object.assign(wave,{signals:data.',
+    '    const _bench=window.__recordingStats;if(_bench)_bench.createdAt='+stamp+';\n    Object.assign(wave,{signals:data.');
+  if(!fs.readFileSync(hdl,'utf8').includes('const _bench=window.__recordingStats'))throw Error('Missing waveform startup probe');
   change('hdl.js','    lab?.reset();\n    if(el.waveFilter)', '    if(_bench)_bench.rowsAt='+stamp+';\n    lab?.reset();\n    if(el.waveFilter)');
   change('hdl.js','    return traceSerial;', '    if(_bench)_bench.paintedAt='+stamp+';\n    return traceSerial;');
   change('hdl.js','    var model=wave.model=measureLanes();', '    const _timing=window.__benchWavePaint,_before=_timing?performance.now():0;\n    var model=wave.model=measureLanes();');
@@ -101,6 +102,7 @@ if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
+if(fs.existsSync(path.join(source,'sdk/simulation/session.py')))mirror('sdk/simulation');
 if (fs.existsSync(path.join(source,'wave-core/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml']) mirror('wave-core/'+file);
 }

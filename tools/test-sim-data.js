@@ -1,0 +1,38 @@
+'use strict';
+const assert=require('node:assert/strict');
+const sim=require('../ui/js/sim-data'),vcd=require('../ui/js/hdl-vcd'),wire=require('../ui/js/trace-wire');
+const ctx=sim.hello({protocol:'digwriter.sim/1',session:'test',precision:-9,time:0,
+  capabilities:{write:true,force:false},signals:[{id:0,name:'test.clk',bits:1},{id:11,name:'test.d',bits:16}]});
+assert(ctx.can.write&&!ctx.can.force);
+assert.throws(()=>sim.hello({protocol:'invalid'}));
+assert.throws(()=>sim.tick(-1));assert.throws(()=>sim.tick(2**54));
+const data=new sim.Tape(ctx);
+data.append([1,'0',[[0,'0'],[11,'x'.repeat(16)]]]);
+data.append([2,'1',[[0,'1'],[11,'0011zzzz00001111']]]);data.commit({time:'1'});
+assert(!data.append([1,'0',[[0,'0']]]));
+assert.throws(()=>data.append([4,'1',[[0,'0']]]));
+assert.throws(()=>data.append([3,'0',[[0,'0']]]));
+assert.throws(()=>data.append([3,'2',[[0,'0'],[12,'0']]]));
+assert.equal(data.after,2);assert.equal(data.columns.get(0).size,2);
+for(let i=3;i<1500;i++)data.append([i,String(i>>1),[[0,String(i%2)]]]);
+data.commit({time:751});
+const pin=data.columns.get(11);assert.equal(wire.word(pin.net,1),'0011zzzz00001111');
+const t=(1n<<53n)+103n,precision=new sim.Tape(ctx);
+precision.append([1,String(t),[[0,'0']]]);precision.append([2,String(t+1n),[[0,'1']]]);
+assert.equal(precision.record.base,t);assert.equal(precision.record.to,1);
+assert(data.bytes>0&&data.bytes<50000);
+const gap=new sim.Tape(ctx);
+gap.append([1,2,[[0,'1']]]);gap.subscription(2,5,[]);gap.append([2,5,[]]);gap.commit({time:6});
+assert.equal(wire.word(gap.columns.get(0).net,1),'x');
+gap.append([3,9,[[0,'0']]]);gap.commit({time:10});
+assert.deepEqual(gap.columns.get(0).signal.gaps,[[5,9]]);
+(async()=>{
+  let text='';for await(const part of sim.vcd(data))text+=part;
+  const p=vcd.parser();p.feed(text);const check=p.finish();
+  const signal=check.signals.find(q=>q.name==='test.d');
+  assert.equal(vcd.word(signal,1),'0011zzzz00001111');
+  assert.equal(check.times.at(-1),751);assert.equal(check.signals.length,2);
+  const changes=text.split('\n').filter(row=>row==='0v0'||row==='1v0');
+  assert.equal(changes.length,data.columns.get(0).size);
+  console.log('live recording, exact ticks, reacquisition, VCD delta cycles and invalid input passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

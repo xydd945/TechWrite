@@ -221,11 +221,28 @@
     $('mode').value='project';$('build').open=false;$('scan').hidden=$('top').hidden=true;
     $('scan-state').textContent='';document.getElementById('hdl-panel').classList.remove('flow-loose');
   }
-  SF.hdlWorkflow={reset,selected,scan,roots,top:()=>selected()?$('top').value:null,recipes,template};
+  let openingBuild=false;
+  async function selectBuild(folder,target){
+    if(buildId)throw Error('请等待或停止当前构建');
+    SF.hdl.show('project');
+    dir=norm(folder);
+    if(!$('build').open){
+      openingBuild=true;
+      $('build').open=true;
+    }
+    await discover(dir);
+    $('target').value=target;
+    $('target').focus();
+    $('run').scrollIntoView?.({block:'nearest'});
+  }
+  SF.hdlWorkflow={reset,selected,scan,roots,selectBuild,top:()=>selected()?$('top').value:null,recipes,template};
   $('mode').onchange=()=>mode($('mode').value);
   $('scan').onclick=scan;
   $('top').onchange=()=>SF.hdlDesign.focusTop?.($('top').value);
-  $('build').ontoggle=guard(async()=>{if($('build').open&&!buildId)await discover();});
+  $('build').ontoggle=guard(async()=>{
+    if(openingBuild){openingBuild=false;return;}
+    if($('build').open&&!buildId)await discover();
+  });
   $('dir').onclick=guard(async()=>{const folder=await SF.api.pickFolder();if(folder)await discover(folder);});
   $('file').onchange=guard(chooseFile);
   $('refresh').onclick=guard(()=>discover());

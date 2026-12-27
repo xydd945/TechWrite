@@ -802,6 +802,125 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     fsm.clear();ok(!fsm.list().length,'all state workers released');
     return;
   }
+  if(f==='guidehwmodel'){
+    const sim=SF.simSession,w=SF.scope;
+    await arrange([1440,'hdl']);h.show('wave');await stable(100);
+    const dir=await sim.demo();
+    ok(dir.endsWith('DigWriter-Sim'),'example created in active workspace');
+    let blocked=false;try{await SF.api.invoke('hdl_simulation_example',{workspace:cfg.root});}catch{blocked=true;}
+    ok(blocked,'existing example contents protected');
+    const log=new window.__TAURI__.core.Channel();
+    let text='';log.onmessage=s=>text=(text+s).slice(-7000);
+    const before=performance.now();
+    const code=await SF.api.invoke('hdl_run',{directory:dir,file:'Makefile',target:'dw-model',id:crypto.randomUUID(),log});
+    if(code!==0)throw Error('simulation build '+code+' '+text.split(/\r?\n/).filter(x=>/error|failed/i.test(x)).slice(-3).join(' ').slice(-340));
+    const ready=performance.now();
+    const s=await sim.start({method:'verilator',program:dir+'\\obj_dw\\Vdw.exe',label:'Verilator · debug_dut'});
+    profile.timing={build:Math.round(ready-before),start:Math.round(performance.now()-ready)};
+    ok(sim.active()===s&&w.info().stream===s.ctx.id,'recognized session');
+    const id=key=>s.ctx.names.get(key).id;
+    const pin=['TOP.clk','TOP.rst_n','TOP.enable','TOP.data_out','TOP.stimulus','TOP.samples','TOP.readback','debug_dut.held','debug_dut.state'];
+    const word=(key)=>s.tape.columns.get(id(key)).word;
+    await sim.watch(s,pin.map(id));
+    ok(s.tape.columns.get(id('debug_dut.clk')).signal.unsubscribed&&s.tape.columns.get(id('debug_dut.clk')).word==='x','sampling gap on unsubscribe');
+    await sim.send(s,'clock',{pin:id('TOP.clk'),halfPeriod:5});
+    await sim.act('step');ok(s.status.time==='5'&&word('TOP.clk')==='1','single step raises clock');
+    await sim.act('step');
+    await sim.ctl('write','TOP.rst_n','1');await sim.ctl('write','TOP.enable','1');await sim.ctl('write','TOP.stimulus','0x34');
+    const def=(await SF.codeNavigation.machines()).find(r=>r.module==='debug_dut');
+    ok(def?.states.length===3,'state analysis of compiled model');
+    const machine=await SF.fsm.define('debug_dut.state',def);
+    await sim.breakOn('debug_dut.state','1');
+    await sim.act('resume',100);
+    await wait(()=>s.status.time==='15'&&!s.status.running,'conditional breakpoint',4500);
+    ok(s.status.reason.kind==='condition'&&word('TOP.data_out')==='01101110','HDL control stopped on CAPTURE');
+    await wait(()=>machine.current?.name==='CAPTURE','FSM synchronized',5000);
+    await sim.ctl('force','debug_dut.held','0x42');
+    ok(word('TOP.data_out')==='01000010','VPI force affects user-visible signal');
+    await sim.act('resume',20);await wait(()=>s.status.time==='20'&&!s.status.running,'until 20');
+    await sim.ctl('release','debug_dut.held');
+    ok(word('TOP.data_out')==='01101110','release restores combinational result');
+    await sim.ctl('write','TOP.index','4');
+    const memory=await sim.addWord('debug_dut.ram',4,'0xCC');
+    ok(word(memory.name)==='11001100'&&word('TOP.readback')==='11001100','online memory write and readback');
+    await sim.ctl('write','TOP.write_strobe','1');await sim.act('step');
+    ok(word('TOP.readback')==='01101110','next RTL write overrides memory deposit');
+    await sim.breakOn('debug_dut.state',null);
+    await sim.act('resume');await wait(()=>s.status.running,'live running');
+    await sim.watch(s,[...s.status.watched,id('TOP.write_strobe')]);
+    await sim.act('pause');
+    await wait(()=>!s.status.running&&s.tape.columns.has(id('TOP.write_strobe')),'watch added during runtime');
+    sim.show();h.setWaveView(0,35);await stable(180);
+    ok(h.waveView().a===0&&h.waveView().b===35,'paused session leaves manual view alone');
+    await shot('interactive-sim');
+    let raw='';for await(const data of SF.simData.vcd(s.tape))raw+=data;
+    const p=SF.vcd.parser();p.feed(raw);const verify=SF.traceData.index(p.finish());
+    ok(verify.read('TOP.data_out',15)==='01000010'&&verify.read('TOP.data_out',20)==='01101110','VCD replay matches controlled output');
+    await sim.disconnect(s,true);await stable(100);
+    ok(!sim.sessions().length&&!sim.active(),'simulator and connection released');
+    return;
+  }
+  if(f==='guidehwattach'){
+    const sim=SF.simSession;
+    await arrange([1440,'hdl']);h.show('wave');await stable(160);
+    const options={method:'attach',port:cfg.simEndpoint.port,key:cfg.simEndpoint.key,label:'Verilator · Attach'};
+    let blocked=false;
+    try{await sim.start({...options,key:'invalid_test_only'});}catch{blocked=true;}
+    ok(blocked&&!sim.sessions().length,'incorrect key rejected, no stale client');
+    const before=performance.now(),s=await sim.start(options);profile.readyMs=+(performance.now()-before).toFixed(1);
+    const pin=key=>s.ctx.names.get(key).id;
+    const clk=pin('TOP.clk'),counter=pin('TOP.samples');
+    await sim.watch(s,[clk,counter,pin('debug_dut.held')]);await sim.send(s,'clock',{pin:clk,halfPeriod:5});
+    await sim.ctl('write','TOP.enable','1');await sim.ctl('write','TOP.rst_n','1');
+    await sim.act('resume',65);
+    await wait(()=>!s.status.running&&s.status.time==='65','external target reached');
+    await sim.ctl('force','debug_dut.held','42');
+    const cursor=s.tape.after,stamp=s.ctx.id,observed=s.tape.record.times.slice();
+    ok(s.status.forced.includes(pin('debug_dut.held')),'held state observed');
+    await sim.disconnect(s);
+    ok(!s.client&&sim.active()===s&&!sim.capability('resume'),'offline view retained after detach');
+    await stable(150);
+    const resume=performance.now();const same=await sim.reconnect(s);profile.returnMs=+(performance.now()-resume).toFixed(1);
+    ok(same.ctx.id===stamp&&same.status.time==='65'&&same.tape.after===cursor&&JSON.stringify(observed)===JSON.stringify(same.tape.record.times),'same task reattached without duplicating samples');
+    ok(s.status.forced.includes(pin('debug_dut.held')),'force state survived reconnect');
+    await sim.ctl('release','debug_dut.held');
+    await sim.act('step');ok(s.status.time==='70'&&s.tape.after>cursor,'new events continue from preserved cursor');
+    await sim.disconnect(s,true);
+    ok(sim.sessions().length===0&&SF.scope.info().origin==='simulation','explicit shutdown ends temporary model');
+    return;
+  }
+  if(f==='guidehwembedded'){
+    await arrange([1440,'hdl']);h.reset();
+    h.addSource('counter.sv',[
+      'module counter(input clk, input rst_n, input [7:0] stimulus,output [7:0] echo,output reg [7:0] count);',
+      'assign echo=stimulus;',
+      'always @(posedge clk) begin if(!rst_n) count<=0;else count<=count+1;end',
+      'endmodule'
+    ].join('\n'));
+    $('#hdl-top').value='counter';
+    ok(await h.synthNow(true,false),'start Yosys');
+    await wait(()=>['ok','error'].includes(h._state().status),'HDL synthesis',45000);
+    if(h._state().status==='error')throw Error(h._state().text);
+    await wait(()=>h._state().hasCircuit&&!h._state().rendering,'DigitalJS',30000);
+    h.show('wave');h.clearWave();await stable(100);
+    const w=SF.scope,sim=SF.simSession;sim.show();
+    const value=name=>parseInt(w.source.latest(name),2);
+    sim.ctl('write','stimulus','0x33');ok(value('echo')===51,'input drives mirror');
+    sim.ctl('force','stimulus','0x5a');ok(value('echo')===90&&w.source.forced().includes('stimulus'),'forced input');
+    let denied=false;try{sim.ctl('write','stimulus','0x01');}catch{denied=true;}ok(denied&&value('echo')===90,'direct writes cannot disturb force');
+    sim.ctl('release','stimulus');ok(value('echo')===51,'release restores previous stimulus');
+    sim.breakOn('count','3');sim.act('resume');
+    await wait(()=>!w.info().running,'condition paused',11000);
+    ok(value('count')===3,'breakpoint on internal simulation output');
+    const prior=w.info().to;sim.act('step');ok(w.info().to===prior+1,'DigitalJS single step');
+    sim.breakOn('count',null);const target=prior+8;
+    sim.act('resume',target);
+    await wait(()=>!w.info().running,'timed stop',12000);
+    ok(w.info().to===target,'exact target in builtin ticks');
+    w.open(SF.samples.atlas());ok(!sim.capability('force')&&!sim.capability('step'),'offline wave cannot control circuit');
+    sim.presentLocal();ok(w.info().to===target,'back to preserved live circuit');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

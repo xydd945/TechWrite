@@ -506,6 +506,8 @@ window.SF.hdl = (function () {
 
   /* 样本按最低位在前存储。仅在交给 DigitalJS 的二进制文本时翻转。 */
   function driveInput(sig, bits) {
+    const force=wave.forces?.get(sig.id);
+    if(force)bits=force.bits;
     var cell = cellFor(sig.id);
     if (!cell) return false;
     var cur = null;
@@ -569,7 +571,7 @@ window.SF.hdl = (function () {
     return {id:traceSerial,signals:wave.signals,from:wave.trace?.from??0,to:wave.trace?.to??wave.samples.at(-1)?.t??0,
       count:wave.trace?.available??wave.samples.length,native:wave.trace?.native,base:wave.trace?.base||0n,
       seconds:wave.trace?.seconds||0,unit:wave.trace?.unit||'tick',name:wave.trace?.name||'内置仿真',
-      origin:wave.trace?.origin||'simulation',offline:!!wave.trace,running:!!simOn,active:cur==='wave',circuit:!!circuit};
+      origin:wave.trace?.origin||'simulation',stream:wave.trace?.stream,offline:!!wave.trace&&!wave.trace.stream,running:wave.trace?.stream?!!wave.trace.running:!!simOn,active:cur==='wave',circuit:!!circuit};
   }
   function traceSnapshot(names){
     const pick=names?new Set(names):null;
@@ -619,7 +621,7 @@ window.SF.hdl = (function () {
       const label=waveLabelFont(el.wave);
       data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
     }
-    Object.assign(wave,{signals:data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
+    Object.assign(wave,{signals:data.stream?data.signals.slice():data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
     lab?.reset();
     if(el.waveFilter)el.waveFilter.value='';
@@ -636,6 +638,43 @@ window.SF.hdl = (function () {
       if(j<0||!row||wave.trace?.native)return null;
       const value=valueAt(row,j);
       return value?Array.from(value,b=>b===1?'1':b===0?'0':b==='z'?'z':'x').reverse().join(''):null;
+    },
+    stream(data,follow,updated){
+      if(!wave.trace||wave.trace!==data)return;
+      for(const s of data.signals)if(!wave.opts[s.name]){
+        if(!wave.signals.includes(s))wave.signals.push(s);
+        wave.opts[s.name]={bus:s.bits>1,radix:s.signed?'signed':'hex'};
+      }
+      if(follow&&wave.view){
+        const span=wave.view.b-wave.view.a;
+        wave.view=waveMath.clamp(waveSpanN(),Math.max(0,data.to-span),data.to);
+      }
+      if(updated)SF.scope?.sample(data.to);
+      SF.scope?.paintSoon();setWaveHint();
+    },
+    forced:()=>wave.trace?[]:wave.signals.filter(s=>wave.forces?.has(s.id)).map(s=>s.name),
+    control(op,name,text){
+      if(!circuit||wave.trace||simOn)throw Error('请先暂停内置仿真');
+      const signal=wave.signals.find(s=>s.name===name&&s.dir==='in');
+      if(!signal)throw Error('内置引擎只允许驱动顶层输入');
+      prepareInputs();
+      const set=wave.forces??=new Map(),existing=set.get(signal.id);
+      if(op==='write')return setPortValue(signal,text);
+      if(op==='force'){
+        const bits=wavePorts.parseDrive(text,signal.bits);
+        const prior=existing?.prior||wave.drive?.[signal.id]?.slice()||readSignal(signal);
+        if(!prior||prior.some(v=>v==null))throw Error('输入初值不确定，请先设置激励');
+        set.set(signal.id,{bits,prior});
+        if(!driveInput(signal,bits)){
+          if(existing)set.set(signal.id,existing);else set.delete(signal.id);
+          throw Error('强制赋值失败');
+        }
+      }else if(op==='release'){
+        if(!existing)throw Error('此信号当前没有强制');
+        set.delete(signal.id);
+        if(!driveInput(signal,existing.prior)){set.set(signal.id,existing);throw Error('恢复输入失败');}
+      }else throw Error('未识别的控制操作');
+      pump();sampleWave();
     },
     derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
@@ -730,6 +769,7 @@ window.SF.hdl = (function () {
     wave.lastTick = -1;
     wave.full = false;
     wave.zeroed = false;          /* 新电路（或清空）之后，下次开跑要重新把输入按到 0 */
+    wave.forces = new Map();
     wave.drive = Object.create(null);              /* 我们自己推过的输入电平：引擎读回 x 时以它为准 */
     wave.netlist = netlist || wave.netlist;
     /* 采样还没采，这里只按记下的名字排信号（applyStoredOrder 不碰 samples）。 */
@@ -883,6 +923,7 @@ window.SF.hdl = (function () {
     var bits=wavePorts.parseDrive(text,sig.bits);
     if (!circuit || sig.dir!=='in' || !wave.signals.includes(sig)) throw Error('电路已切换');
     prepareInputs();
+    if(wave.forces?.has(sig.id))throw Error('请先解除强制赋值');
     if (!driveInput(sig,bits)) throw Error('无法驱动 '+sig.name);
     pump();
     if (!simOn && !sampleWave()) toast('输入已更新，波形已满');
@@ -1453,7 +1494,7 @@ window.SF.hdl = (function () {
       label.setAttribute('x', '4');
       label.setAttribute('y', String(yLow));
       label.setAttribute('clip-path', 'url(#hdl-wave-labelclip)');
-      label.textContent = lane.name;
+      label.textContent = lane.name+(traceSig?.unsubscribed?' · 已停采':'');
       fitLabelText(label,labelContext,labelW-10);
       SF.scope?.decorate(frame,row,traceSig,label);
       plot.appendChild(label);

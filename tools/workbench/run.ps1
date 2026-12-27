@@ -41,6 +41,8 @@ if (Test-Path -LiteralPath $dir) { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live','graph-pre6d5' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 $chatLab = $null
 $attachLab = $null
+$simProcess = $null
+$simEndpoint = $null
 $memoryProbe = $null
 $waveInfo = $null
 $p = $null
@@ -48,7 +50,7 @@ $previous = @{}
 foreach ($key in @(
   'APPDATA','DIGWRITER_AI_TOOLS_SRC','DIGWRITER_BILI_DIR','DSH_HOME',
   'DW_BENCH_CONFIG','DW_BENCH_DATA','DW_BENCH_OUT','DW_BENCH_RETAINERS',
-  'DW_BENCH_SCRIPT','DW_BENCH_UI','HOME','LOCALAPPDATA',
+  'DW_BENCH_SCRIPT','DW_BENCH_UI','HOME','LOCALAPPDATA','DIGWRITER_HDL_ROOT',
   'TEMP','TMP','USER','USERNAME',
   'USERPROFILE','WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'
 )) {
@@ -235,6 +237,40 @@ if ($Case -eq 'vcsflow') {
     $checkPoints=[BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-','')
   } finally { $hash.Dispose() }
 }
+if($Case -in 'guidehwmodel','guidehwattach'){
+  $env:DIGWRITER_HDL_ROOT=Join-Path $env:LOCALAPPDATA 'DigWriterTools\msys64'
+}
+if($Case -eq 'guidehwattach'){
+  $example=Join-Path $workspace 'DigWriter-Sim'
+  $null=New-Item -ItemType Directory -Path $example
+  foreach($name in 'Makefile','model.cpp','debug_dut.sv','session.py'){
+    Copy-Item -LiteralPath (Join-Path $root "sdk\simulation\$name") -Destination $example
+  }
+  $bash=Join-Path $env:DIGWRITER_HDL_ROOT 'usr\bin\bash.exe'
+  $prior=@($env:MSYSTEM,$env:CHERE_INVOKING,$env:HOME)
+  Push-Location -LiteralPath $example
+  try{
+    $env:MSYSTEM='UCRT64';$env:CHERE_INVOKING='1';$env:HOME='/home/digwriter'
+    & $bash -lc 'make dw-model 2>&1' >"$dir\test-model.log"
+    if($LASTEXITCODE -or !(Test-Path -LiteralPath 'obj_dw\Vdw.exe')){throw 'Failed to build independent test model'}
+  }finally{
+    Pop-Location
+    $env:MSYSTEM,$env:CHERE_INVOKING,$env:HOME=$prior
+  }
+  $launch=New-Object System.Diagnostics.ProcessStartInfo
+  $launch.FileName=Join-Path $env:DIGWRITER_HDL_ROOT 'ucrt64\bin\python.exe'
+  $launch.Arguments='-I -B session.py --listen obj_dw/Vdw.exe'
+  $launch.WorkingDirectory=$example
+  $launch.UseShellExecute=$false
+  $launch.RedirectStandardOutput=$true
+  $launch.CreateNoWindow=$true
+  $launch.WindowStyle=[System.Diagnostics.ProcessWindowStyle]::Hidden
+  $simProcess=[Diagnostics.Process]::Start($launch)
+  $line=$simProcess.StandardOutput.ReadLineAsync()
+  if(!$line.Wait(20000) -or !$line.Result){throw 'No control endpoint from the temporary test model'}
+  $simEndpoint=ConvertFrom-Json -InputObject $line.Result
+  if(!$simEndpoint.port -or !$simEndpoint.key){throw 'Simulation adapter startup error'}
+}
 if ($Case -in 'ideflow','vcsflow') {
   $tools = Join-Path $env:LOCALAPPDATA 'DigWriterTools\msys64'
   if (Test-Path -LiteralPath "$tools\usr\bin\make.exe") {
@@ -268,7 +304,7 @@ if ($Case -in 'guideassistant','aimodel','aigallery','hdlassistant','aitools','a
   if (!$modelPort) { throw 'Unable to start local model fixture' }
 }
 Assert-WorkbenchSpace $root
-$env:DW_BENCH_CONFIG = @{waveInfo=$waveInfo;wavePath=$WavePath;waveFrames=$WaveFrames;points=$checkPoints;retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Depth 5 -Compress
+$env:DW_BENCH_CONFIG = @{simEndpoint=$simEndpoint;waveInfo=$waveInfo;wavePath=$WavePath;waveFrames=$WaveFrames;points=$checkPoints;retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Depth 5 -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
 if($Case -like 'guidehwprofile*'){
@@ -334,6 +370,14 @@ $elapsed=$clock.ElapsedMilliseconds
   if ($p -and !$p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
   if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill(); $null = $chatLab.WaitForExit(5000) }
   if ($attachLab -and !$attachLab.HasExited -and !$attachLab.WaitForExit(1500)) { $attachLab.Kill(); $null=$attachLab.WaitForExit(5000) }
+  if($simProcess -and !$simProcess.HasExited -and !$simProcess.WaitForExit(2000)){
+    $target=Join-Path $workspace 'DigWriter-Sim\obj_dw\Vdw.exe'
+    $children=Get-CimInstance Win32_Process -Filter ('ParentProcessId='+$simProcess.Id)
+    foreach($c in $children){
+      if($c.ExecutablePath -eq $target){ Stop-Process -Id $c.ProcessId -ErrorAction SilentlyContinue }
+    }
+    if(!$simProcess.HasExited){$simProcess.Kill();$null=$simProcess.WaitForExit(3000)}
+  }
   if($memoryProbe -and !$memoryProbe.HasExited -and !$memoryProbe.WaitForExit(3000)){$memoryProbe.Kill();$null=$memoryProbe.WaitForExit(1000)}
   if ($discard) { Remove-WorkbenchProfile $root $Profile }
 }

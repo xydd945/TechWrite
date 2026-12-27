@@ -34,7 +34,7 @@
     }
   };
   function arraysForCurrent(){
-    if(sourceId!==w.info().id){sourceId=w.info().id;arrays=md.directArrays(w.info().signals);}
+    if(sourceId!==w.info().id||w.info().stream){sourceId=w.info().id;arrays=md.directArrays(w.info().signals);}
     if(ui){
       const items=arrays.map((g,i)=>[String(i),g.name+' · '+g.width+' b']);
       const key=model?.group?arrays.indexOf(model.group):-1;

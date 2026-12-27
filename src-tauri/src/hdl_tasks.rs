@@ -25,8 +25,13 @@ pub struct Tools {
     files: Vec<String>,
 }
 fn private_root() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(|root| PathBuf::from(root).join("DigWriterTools/msys64"))
+    std::env::var_os("DIGWRITER_HDL_ROOT")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .map(|root| PathBuf::from(root).join("DigWriterTools/msys64"))
+        })
+        .filter(|p| p.is_absolute())
         .filter(|p| {
             p.join("usr/bin/make.exe").is_file() && p.join("ucrt64/bin/verilator_bin.exe").is_file()
         })
@@ -197,4 +202,66 @@ mod tests {
             assert!(!valid_target(t));
         }
     }
+}
+
+/// The default simulator bootstrap is distributed with the desktop.
+/// Do not resolve Python in a design folder or via the user's shell.
+pub(crate) const SIMULATION_DRIVER: &str = include_str!("../../sdk/simulation/session.py");
+pub(crate) fn simulation_python() -> Result<PathBuf, String> {
+    let python = private_root()
+        .map(|dir| dir.join("ucrt64/bin/python.exe"))
+        .filter(|v| v.is_file());
+    #[cfg(not(windows))]
+    let python = python.or_else(|| {
+        ["/usr/bin/python3", "/usr/local/bin/python3"]
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|v| v.is_file())
+    });
+    python.ok_or_else(|| {
+        "没有检测到配套 Python。请安装 HDL 工具链，或用自定义适配器明确选择解释器。".to_string()
+    })
+}
+#[tauri::command(async)]
+pub fn hdl_simulation_example(
+    window: tauri::WebviewWindow,
+    workspace: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    use std::io::Write;
+    if window.label() != "main" {
+        return Err("示例只能从工作台创建".into());
+    }
+    let path = crate::canonical_workspace(&state)?;
+    if Path::new(&workspace).canonicalize().ok().as_ref() != Some(&path) {
+        return Err("工作区已切换".into());
+    }
+    let dest = path.join("DigWriter-Sim");
+    std::fs::create_dir(&dest)
+        .map_err(|e| format!("无法新建 DigWriter-Sim 文件夹，同名内容会保留。{e}"))?;
+    let actual = ensure_inside(&dest, &state)?;
+    if dest != actual {
+        return Err("示例目录已变更".into());
+    }
+    for (name, text) in [
+        ("model.cpp", include_str!("../../sdk/simulation/model.cpp")),
+        ("Makefile", include_str!("../../sdk/simulation/Makefile")),
+        (
+            "debug_dut.sv",
+            include_str!("../../sdk/simulation/debug_dut.sv"),
+        ),
+        ("session.py", SIMULATION_DRIVER),
+    ] {
+        let file = dest.join(name);
+        let mut output = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|e| e.to_string())?;
+        output
+            .write_all(text.as_bytes())
+            .and_then(|_| output.sync_all())
+            .map_err(|e| format!("示例文件写入失败 {name} · {e}"))?;
+    }
+    Ok(display_path(&dest))
 }

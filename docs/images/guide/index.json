@@ -397,5 +397,12 @@
     "height": 1097,
     "bytes": 51076,
     "sha256": "da7aa3aa37e14e27c086b716ec8067df74e36d12aa14fcc7df600f8a3b16aac5"
+  },
+  {
+    "name": "interactive-sim.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 57518,
+    "sha256": "e8aca829c3f1e499f9373c8dc3e235b049fd711a14a2d94eda189a4a132bbc30"
   }
 ]

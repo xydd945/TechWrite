@@ -2858,6 +2858,7 @@ fn main() {
             hdl_tasks::hdl_run,
             hdl_tasks::hdl_stop,
             hdl_tasks::hdl_info,
+            hdl_tasks::hdl_simulation_example,
             agent::skill_list,
             agent::skill_read,
             agent::skill_save,
