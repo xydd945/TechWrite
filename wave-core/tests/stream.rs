@@ -402,3 +402,101 @@ fn overview_equals_uncached_cells_including_delta_cycles_edits_and_boundaries() 
     }
     assert_eq!(col.at.last(), Some(&(origin + 183776)));
 }
+
+#[test]
+fn clocks_filter_before_sampling_and_preserve_backpressure() {
+    use dw_wave::{Action, Edge, Edit, Sampling};
+    for name in ["capture.vcd", "capture.fst"] {
+        let t = scan(
+            &base().join("docs/example/Protocols").join(name),
+            Policy::default(),
+        );
+        let pin = |n: &str| id(&t, &format!("tb_capture.{n}"));
+        let mut spec = Sampling {
+            clock: Some(pin("adc_clk")),
+            tests: vec![(pin("csr_wr"), true), (pin("rst_n"), true)],
+            ..Default::default()
+        };
+        let fields = [pin("csr_addr"), pin("csr_wdata")];
+        let beats = spec
+            .sample(&t, Tick(0), Tick(405), &fields, &|| false)
+            .unwrap();
+        assert_eq!(beats.signals[1].at, [120, 160, 220]);
+        let read =
+            |i| u32::from_str_radix(&beats.signals[1].value(i).unwrap().text(32), 2).unwrap();
+        assert_eq!([read(0), read(1), read(2)], [5, 1, 3]);
+        assert_eq!(spec.count(&t, Tick(120), Tick(220), &|| false).unwrap(), 3);
+        spec.exclude_start = true;
+        assert_eq!(spec.count(&t, Tick(120), Tick(220), &|| false).unwrap(), 2);
+        spec.exclude_start = false;
+        spec.tests = vec![(pin("u_tlp.valid"), true), (pin("u_tlp.ready"), true)];
+        let data = spec
+            .sample(&t, Tick(0), Tick(405), &[pin("u_tlp.data")], &|| false)
+            .unwrap();
+        let d = &data.signals[0];
+        assert_eq!(d.at.len(), 16);
+        assert!(d.at.windows(2).any(|t| t[1] - t[0] == 20));
+        let actual = (0..16)
+            .map(|i| u8::from_str_radix(&d.value(i).unwrap().text(8), 2).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            0x40000001_1234560F_40000008_DEADBEEFu128.to_be_bytes()
+        );
+        let tick = t.sample_index(Tick(d.at[0])).unwrap();
+        t.edit(
+            0,
+            Action::Write(Edit {
+                signal: pin("u_tlp.ready"),
+                first: tick,
+                last: tick,
+                values: vec!["x".into()],
+            }),
+        )
+        .unwrap();
+        assert_eq!(spec.count(&t, Tick(0), Tick(405), &|| false).unwrap(), 15);
+        spec.tests.clear();
+        spec.edge = Edge::Falling;
+        assert_eq!(spec.count(&t, Tick(5), Tick(35), &|| false).unwrap(), 4);
+    }
+}
+#[test]
+fn sampled_directory_is_stable_across_chunks_and_rejects_stale_requests() {
+    use dw_wave::Sampling;
+    let dir = Temp::create();
+    fixture(&dir.file(), 490000);
+    let t = scan(&dir.file(), Policy::default());
+    let data = id(&t, "dut.data");
+    let clock = Sampling {
+        clock: Some(id(&t, "dut.clk")),
+        ..Default::default()
+    };
+    let pages = clock
+        .directory(&t, Tick(0), Tick(489999), &[data], &|| false, |_| {})
+        .unwrap();
+    assert_eq!(pages.iter().map(|p| p.count).sum::<u64>(), 245000);
+    assert!(pages.windows(2).all(|p| p[0].last + 2 == p[1].first));
+    for p in pages.iter().step_by(13) {
+        let r = clock
+            .sample(&t, Tick(p.first), Tick(p.last), &[data], &|| false)
+            .unwrap();
+        assert_eq!(r.signals[0].at.len() as u64, p.count);
+        assert_eq!(r.signals[0].at[0], p.first);
+        for (i, &at) in r.signals[0].at.iter().enumerate().step_by(47) {
+            let expected = ((at - at % 11) * 13) & 4095;
+            assert_eq!(
+                r.signals[0].value(i).unwrap().text(12),
+                format!("{expected:012b}")
+            );
+        }
+    }
+    assert!(clock.count(&t, Tick(0), Tick(400), &|| true).is_err());
+    let by_time = Sampling {
+        period: Some(13),
+        ..Default::default()
+    };
+    assert_eq!(by_time.count(&t, Tick(10), Tick(36), &|| false).unwrap(), 3);
+    let mut bad = clock;
+    bad.clock = Some(data);
+    assert!(bad.count(&t, Tick(0), Tick(1), &|| false).is_err());
+}

@@ -136,6 +136,13 @@ impl Trace {
     }
 }
 pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
+    fetch_cancellable(trace, q, &|| false)
+}
+pub(crate) fn fetch_cancellable(
+    trace: &Trace,
+    q: &Fetch,
+    interrupt: &dyn Fn() -> bool,
+) -> Result<Batch> {
     trace.check()?;
     let from = q.from.0;
     let to = if q.mode == ReadKind::Value {
@@ -149,7 +156,7 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
     if q.mode == ReadKind::View {
         trace.supersede(q.request);
     }
-    let stopped = || trace.stop.load(Ordering::Relaxed);
+    let stopped = || trace.stop.load(Ordering::Relaxed) || interrupt();
     let stale = || {
         q.mode == ReadKind::View && u64::from(q.request.0) < trace.request.load(Ordering::Acquire)
     };
@@ -208,7 +215,7 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
         }
         // Raw consumers request subsequent batches using the exact next
         // timestamp. Never discard a record to meet a display budget.
-        if q.mode == ReadKind::Raw && i > begin && bytes >= 2 * 1024 * 1024 {
+        if q.mode == ReadKind::Raw && i > begin && (bytes >= 2 * 1024 * 1024 || i - begin >= 128) {
             more = Some(Tick(m.start));
             last = m.start - 1;
             break;

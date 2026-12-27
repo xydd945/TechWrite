@@ -28,6 +28,8 @@ struct Slot {
     opened: Instant,
     ended: tokio::sync::watch::Sender<bool>,
     interrupt: tokio::sync::Notify,
+    analyses: Mutex<HashMap<Uuid, Arc<AtomicBool>>>,
+    idle: tokio::sync::Notify,
 }
 impl Slot {
     fn new() -> Self {
@@ -40,6 +42,8 @@ impl Slot {
             opened: Instant::now(),
             ended: tokio::sync::watch::channel(false).0,
             interrupt: tokio::sync::Notify::new(),
+            analyses: Mutex::new(HashMap::new()),
+            idle: tokio::sync::Notify::new(),
         }
     }
     fn source(&self, version: &str) -> Result<&Arc<Trace>, String> {
@@ -438,6 +442,9 @@ pub async fn trace_close(
     if let Some(item) = item {
         item.stop.store(true, Ordering::Release);
         item.interrupt.notify_one();
+        while !item.analyses.lock().map_err(|e| e.to_string())?.is_empty() {
+            item.idle.notified().await;
+        }
         let mut receiver = item.ended.subscribe();
         receiver
             .wait_for(|done| *done)
@@ -506,4 +513,152 @@ pub async fn trace_timeline(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+// Sampling tasks are scoped to a single file and edit revision. The guard
+// remains in the blocking worker until it stops, even if its caller closes.
+struct Work {
+    owner: Arc<Slot>,
+    key: Uuid,
+    cancel: Arc<AtomicBool>,
+}
+impl Work {
+    fn register(owner: Arc<Slot>, key: &str) -> Result<Self, String> {
+        let key = Uuid::parse_str(key).map_err(|_| "分析任务标识无效")?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut tasks = owner.analyses.lock().map_err(|e| e.to_string())?;
+            if owner.stop.load(Ordering::Acquire) {
+                return Err(dw_wave::CANCELLED.into());
+            }
+            if tasks.contains_key(&key) {
+                return Err("分析任务已启动".into());
+            }
+            tasks.insert(key, cancel.clone());
+        }
+        Ok(Self { owner, key, cancel })
+    }
+    fn interrupted(&self) -> bool {
+        self.cancel.load(Ordering::Acquire) || self.owner.stop.load(Ordering::Acquire)
+    }
+}
+impl Drop for Work {
+    fn drop(&mut self) {
+        if let Ok(mut tasks) = self.owner.analyses.lock() {
+            tasks.remove(&self.key);
+            if tasks.is_empty() {
+                self.owner.idle.notify_one();
+            }
+        }
+    }
+}
+#[tauri::command]
+pub fn trace_abort(
+    window: WebviewWindow,
+    waves: State<Waves>,
+    session: String,
+    task: String,
+) -> Result<(), String> {
+    owner(&window)?;
+    let key = Uuid::parse_str(&task).map_err(|_| "分析任务标识无效")?;
+    let owner = waves.get(&session)?;
+    if let Some(stop) = owner.analyses.lock().map_err(|e| e.to_string())?.get(&key) {
+        stop.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleRequest {
+    task: String,
+    version: String,
+    revision: u64,
+    from: String,
+    to: String,
+    method: String,
+    input: dw_wave::Sampling,
+    signals: Vec<SignalId>,
+}
+#[tauri::command]
+pub async fn trace_sample(
+    window: WebviewWindow,
+    waves: State<'_, Waves>,
+    session: String,
+    query: SampleRequest,
+    events: Option<tauri::ipc::JavaScriptChannelId>,
+) -> Result<Response, String> {
+    owner(&window)?;
+    let slot = waves.get(&session)?;
+    let src = slot.source(&query.version)?.clone();
+    let events: Option<Channel<String>> = events.map(|ch| ch.channel_on(window.as_ref().clone()));
+    let work = Work::register(slot.clone(), &query.task)?;
+    let from = Tick(query.from.parse().map_err(|_| "起点不是整数")?);
+    let to = Tick(query.to.parse().map_err(|_| "终点不是整数")?);
+    let permit = waves
+        .background
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        if query.revision != src.revision() {
+            return Err("波形编辑版本已切换".to_owned());
+        }
+        let stop = || work.interrupted();
+        let start = Instant::now();
+        let mut last = start;
+        let outputs = &query.signals;
+        let response = match query.method.as_str() {
+            "directory" => {
+                let index = query
+                    .input
+                    .directory(&src, from, to, outputs, &stop, |at| {
+                        if last.elapsed().as_millis() >= 105 {
+                            if let Some(ch) = &events {
+                                if ch.send(at.0.to_string()).is_err() {
+                                    work.cancel.store(true, Ordering::Release);
+                                }
+                            }
+                            last = Instant::now();
+                        }
+                    })?;
+                let mut bytes = Vec::with_capacity(16 + index.len() * 24);
+                bytes.extend_from_slice(b"DWI1");
+                bytes.extend_from_slice(&(index.len() as u32).to_le_bytes());
+                bytes.extend_from_slice(&(start.elapsed().as_micros() as u64).to_le_bytes());
+                for span in index {
+                    for value in [span.first, span.last, span.count] {
+                        bytes.extend_from_slice(&value.to_le_bytes());
+                    }
+                }
+                bytes
+            }
+            "page" => {
+                query
+                    .input
+                    .sample(&src, from, to, outputs, &stop)?
+                    .encode(start.elapsed().as_micros() as u64)
+                    .0
+            }
+            "count" => query
+                .input
+                .count(&src, from, to, &stop)?
+                .to_le_bytes()
+                .to_vec(),
+            _ => return Err("未识别的采样请求".to_owned()),
+        };
+        if query.revision != src.revision() {
+            return Err("波形编辑版本已切换".to_owned());
+        }
+        if work.interrupted() {
+            return Err(dw_wave::CANCELLED.into());
+        }
+        slot.queries.fetch_add(1, Ordering::Relaxed);
+        slot.bytes
+            .fetch_add(response.len() as u64, Ordering::Relaxed);
+        Ok(Response::new(response))
+    })
+    .await
+    .map_err(|e| format!("采样任务中断 {e}"))?
 }

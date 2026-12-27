@@ -5,6 +5,7 @@ mod edits;
 mod fst;
 mod preview;
 mod query;
+mod sampling;
 mod source;
 mod vcd;
 
@@ -12,6 +13,7 @@ pub use cache::{cache_usage, clear_cache, CacheMode, Policy};
 pub use column::{Catalog, Signal, SignalId, Tick, Word};
 pub use edits::{Action, Edit};
 pub use query::{Batch, Fetch, ReadKind, RequestId, Snapshot, WireFrame};
+pub use sampling::{Edge, Sampled, Sampling, Span};
 pub use source::{Progress, Stage, Trace, TraceSource};
 pub type Result<T> = std::result::Result<T, String>;
 pub const CANCELLED: &str = "波形任务已取消";

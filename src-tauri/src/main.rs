@@ -2762,6 +2762,8 @@ fn main() {
             wave_service::trace_catalog,
             wave_service::trace_timeline,
             wave_service::trace_query,
+            wave_service::trace_sample,
+            wave_service::trace_abort,
             wave_service::trace_status,
             wave_service::trace_close,
             panel_windows::panel_window_reserve,
