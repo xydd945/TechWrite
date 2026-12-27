@@ -67,7 +67,13 @@ def assets():
     ico = BytesIO()
     frames = [badge(n) for n in SIZES]
     frames[-1].save(ico, format='ICO', append_images=frames[:-1], sizes=[f.size for f in frames])
-    yield 'src-tauri/icons/icon.ico', ico.getvalue()
+    packed = ico.getvalue()
+    yield 'src-tauri/icons/icon.ico', packed
+    # Keep the window and taskbar image byte-identical to the ICO frame.
+    entry = 6 + 16 * SIZES.index(64)
+    length = int.from_bytes(packed[entry + 8:entry + 12], 'little')
+    offset = int.from_bytes(packed[entry + 12:entry + 16], 'little')
+    yield 'src-tauri/icons/window.png', packed[offset:offset + length]
 
 
 if __name__ == "__main__":

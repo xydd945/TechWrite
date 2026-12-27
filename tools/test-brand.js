@@ -55,6 +55,7 @@ const frames=sizes.map((size,index)=>{
 assert.ok(frames[sizes.indexOf(64)].equals(bytes('src-tauri/icons/window.png')));
 assert.ok(read('src-tauri/src/main.rs').includes('tauri::include_image!("./icons/window.png")'));
 assert.ok(wizard.includes('DestName: "digwriter-3.ico"'));
+assert.match(read('src-tauri/src/main.rs'),/WM_GETICON, ICON_SMALL as usize, 0[\s\S]*WM_SETICON, ICON_BIG as usize, icon/);
 const source=bytes('src-tauri/icons/icon-source.png');
 png(source,1024);
 assert.ok(source.equals(bytes('src-tauri/icons/icon.png')));

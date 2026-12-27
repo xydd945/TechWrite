@@ -2624,6 +2624,23 @@ fn main() {
                 .build();
                 match window {
                     Ok(win) => {
+                        // Tao sets ICON_SMALL for the window. The taskbar queries
+                        // ICON_BIG independently, before falling back to shell caches.
+                        #[cfg(windows)]
+                        if let Ok(hwnd) = win.hwnd() {
+                            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                                SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
+                            };
+                            // SAFETY: this is our live main window on its UI thread.
+                            // Tao owns the 64px HICON for the lifetime of the window.
+                            // Both slots borrow it. Never destroy the borrowed handle.
+                            unsafe {
+                                let icon = SendMessageW(hwnd.0, WM_GETICON, ICON_SMALL as usize, 0);
+                                if icon != 0 {
+                                    SendMessageW(hwnd.0, WM_SETICON, ICON_BIG as usize, icon);
+                                }
+                            }
+                        }
                         /* WebView2 默认把 Ctrl+F / F3 / Ctrl+P 当浏览器快捷键，会在页面里弹出
                            白色原生查找条，且页面 preventDefault 拦不住（加速键在浏览器进程先处理）。
                            这里直接关掉加速键，查找/替换全部交给 ui/js/find.js 的自绘面板。 */
