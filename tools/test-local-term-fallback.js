@@ -67,11 +67,20 @@ test('terminal.js：零输出快速退出 → 自动换另一个白名单 shell 
   assert.ok(/var silent = !\(entry\.bytes > 0\);/.test(terminalJs), '缺少零输出判定');
   assert.ok(/!entry\.fallbackTried && quick && silent/.test(terminalJs), '兜底条件不完整');
   assert.ok(/entry\.fallbackTried = true;/.test(terminalJs), '兜底前未置标记（可能无限重开）');
-  assert.ok(/openLocal\(otherName === 'cmd' \? 'cmd' : 'powershell', \{ noFallback: true \}\)/.test(terminalJs),
+  assert.ok(/openLocal\(alternateShell, \{ noFallback: true \}\)/.test(terminalJs),
     '未用 noFallback 重开另一个 shell');
   assert.ok(/closeEntry\(entry\)\.then\(/.test(terminalJs), '重开前未关闭失败的终端');
-  assert.ok(/var shellName = entry\.shell === 'cmd' \? 'cmd' : 'PowerShell';/.test(terminalJs),
-    '退出提示未带 shell 名');
+  const vm = require('node:vm');
+  const labels = terminalJs.match(/var linuxHost=[^\n]+;\s+var SHELL_TITLE = [^\n]+;/)[0];
+  const fallback = terminalJs.match(/var shellName = [^\n]+;\s+var alternateShell = [^\n]+;\s+var otherName = [^\n]+;/)[0];
+  for(const [platform,primary,backup] of [['Win32','PowerShell','cmd'],['Linux x86_64','Bash','sh']]){
+    for(const [shell,current,next,expected] of [['powershell',primary,backup,'cmd'],['cmd',backup,primary,'powershell']]){
+      const c={navigator:{platform},entry:{shell}};
+      vm.runInNewContext(labels+'\n'+fallback,c);
+      assert.equal(c.shellName,current);assert.equal(c.otherName,next);
+      assert.equal(c.alternateShell,expected);
+    }
+  }
   assert.ok(/可在终端菜单改用/.test(terminalJs), '退出提示缺少切换建议');
 });
 

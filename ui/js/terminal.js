@@ -1386,7 +1386,8 @@ window.SF.terminal = (function () {
     if (payload.kind === 'exit') {
       var code = payload.code == null ? '未知' : payload.code;
       var shellName = SHELL_TITLE[entry.shell]||SHELL_TITLE.powershell;
-      var otherName = entry.shell === 'cmd' ? SHELL_TITLE.powershell : SHELL_TITLE.cmd;
+      var alternateShell = entry.shell === 'cmd' ? 'powershell' : 'cmd';
+      var otherName = SHELL_TITLE[alternateShell];
       /* 本地 shell「启动即退出、且一个字都没输出」：多半是该机器上这个 shell 被策略/
          组件拦截（或 ComSpec / PowerShell 组件异常）。自动换另一个白名单 shell 重开一次，
          避免用户只看到「进程已退出（退出码 1）」却无从下手；两种都坏时只兜底一次。 */
@@ -1398,7 +1399,7 @@ window.SF.terminal = (function () {
           entry.term.write('\r\n[本地 ' + shellName + ' 启动即退出（退出码 ' + code + '），自动改用 ' + otherName + ' 重开]\r\n');
         } catch (err) {}
         toast('本地 ' + shellName + ' 启动即退出（退出码 ' + code + '），已自动改用 ' + otherName);
-        closeEntry(entry).then(function () { return openLocal(otherName === 'cmd' ? 'cmd' : 'powershell', { noFallback: true }); });
+        closeEntry(entry).then(function () { return openLocal(alternateShell, { noFallback: true }); });
         return;
       }
       entry.exited = true;

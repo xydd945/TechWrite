@@ -230,7 +230,7 @@ pub async fn remote_wave(
         let version = text(&meta, "version")?.to_string();
         let count = meta["count"]
             .as_u64()
-            .filter(|x| *x > 0 && *x <= u32::MAX.into())
+            .filter(|x| *x > 0 && *x <= u64::from(u32::MAX))
             .ok_or("远端信号目录无效")?;
         let identity = format!("{}\0{}", peer.peer, path);
         let name = version.clone();
