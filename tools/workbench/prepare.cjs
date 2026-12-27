@@ -144,6 +144,12 @@ patch('src/main.rs', [
 if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
   patch('src/panel_windows.rs', [['.disable_drag_drop_handler()', '.disable_drag_drop_handler()\n        .on_web_resource_request(crate::bench::live_resource)']]);
 }
+if(fs.readFileSync(path.join(rust,'src/xserver.rs'),'utf8').includes('fn xserver_location(')){
+  patch('src/xserver.rs',[
+    ['app.path().app_local_data_dir().map(|p|p.join("x11-preferences.json"))','Ok::<_,String>(crate::bench::data().join("x11-preferences.json"))'],
+    ['app.dialog().file().blocking_pick_folder()', 'Some(tauri_plugin_dialog::FilePath::Path(crate::bench::data()))']
+  ]);
+}
 if(fs.existsSync(path.join(rust,'src/device_archive.rs'))){
   patch('src/device_archive.rs', [['let Some(path) = select(&window)', 'let Some(path) = Some(crate::bench::data().join("AtlasProject").join("wire-log.pcapng"))']]);
 }

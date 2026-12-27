@@ -251,6 +251,7 @@ window.SF.api = (function () {
       return invoke('local_term_close', { termId: termId });
     },
     /* 内置 X Server（终端 X11）：随盘 VcXsrv，启动后监听 127.0.0.1:6000（DISPLAY=:0）。 */
+    xserverLocation: function (action) { return invoke('xserver_location',{action}); },
     xserverStart: function () { return invoke('xserver_start'); },
     xserverStop: function () { return invoke('xserver_stop'); },
     xserverStatus: function () { return invoke('xserver_status'); },

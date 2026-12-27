@@ -2903,6 +2903,7 @@ fn main() {
             xserver::xserver_stop,
             xserver::xserver_status,
             xserver::xserver_set_backend,
+            xserver::xserver_location,
             xserver::xserver_diagnose
         ])
         .build(tauri::generate_context!())

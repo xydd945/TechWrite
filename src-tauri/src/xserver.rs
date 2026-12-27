@@ -378,6 +378,79 @@ fn short_directory(path: &Path) -> Option<PathBuf> {
     (n>0 && n<output.len()).then(||PathBuf::from(OsString::from_wide(&output[..n])))
 }
 
+fn location_file(app:&tauri::AppHandle)->Result<PathBuf,String>{
+    app.path().app_local_data_dir().map(|p|p.join("x11-preferences.json")).map_err(|e|e.to_string())
+}
+fn check_writable(folder:&Path)->bool{
+    use std::fs::OpenOptions;
+    let path=folder.join(format!(".probe-{}",uuid::Uuid::new_v4().simple()));
+    let Ok(mut handle)=OpenOptions::new().write(true).create_new(true).open(&path) else{return false;};
+    let success=handle.write_all(b"ok").is_ok();
+    drop(handle);
+    std::fs::remove_file(path).is_ok() && success
+}
+fn selected_location(app:&tauri::AppHandle)->Option<PathBuf>{
+    let raw=std::fs::read(location_file(app).ok()?).ok()?;
+    serde_json::from_slice::<PathBuf>(&raw).ok().filter(|p|p.is_absolute()&&p.ends_with("DigWriterX11"))
+}
+fn prepare_directory(folder:&Path)->Result<PathBuf,String>{
+    let tmp=folder.join("tmp");
+    for path in [folder,tmp.as_path()]{
+        match std::fs::create_dir(path){
+            Ok(())=>{},
+            Err(error) if error.kind()==std::io::ErrorKind::AlreadyExists=>{},
+            Err(_)=>return Err("X11 工作目录不可用，请检查磁盘和写入权限".into()),
+        }
+        let meta=std::fs::symlink_metadata(path).map_err(|_|"无法读取目录")?;
+        if meta.is_symlink()||!meta.is_dir(){return Err("请选择普通文件夹，不要使用链接".into());}
+        #[cfg(windows)]{
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes()&0x400!=0{return Err("工作目录不能为重解析点".into());}
+        }
+        if !check_writable(path){return Err("X11 目录不可写，请选择另一个本机私有目录".into());}
+    }
+    if service_paths_fit(folder){return Ok(folder.to_path_buf());}
+    #[cfg(windows)]
+    if let Some(p)=short_directory(folder).filter(|p|service_paths_fit(p)){return Ok(p);}
+    Err("请使用较短的本机 ASCII 目录，方便 X11 后端读取".into())
+}
+#[tauri::command(async)]
+pub fn xserver_location(window:tauri::WebviewWindow,action:String)->Result<Option<String>,String>{
+    use tauri_plugin_dialog::DialogExt;
+    if window.label()!="main"{return Err("请从工作台设置中选择工作目录".into());}
+    let app=window.app_handle();
+    let file=location_file(app)?;
+    match action.as_str(){
+        "choose"=>{
+            if let Some(value)=app.dialog().file().blocking_pick_folder(){
+                let chosen=value.into_path().map_err(|_|"请选择本机目录")?;
+                let parent=chosen.canonicalize().map_err(|_|"目录不可用")?;
+                let local=PathBuf::from(crate::display_path(&parent));
+                #[cfg(windows)]{
+                    use std::os::windows::ffi::OsStrExt;
+                    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+                    let drive=local.ancestors().last().ok_or("缺少盘符")?;
+                    let root:Vec<u16>=drive.as_os_str().encode_wide().chain([0]).collect();
+                    // SAFETY: a live null-terminated root path, no writable pointers.
+                    if !matches!(unsafe{GetDriveTypeW(root.as_ptr())},2|3|6){
+                        return Err("请选择本机私有文件夹，不使用网络目录".into());
+                    }
+                }
+                let base=local.join("DigWriterX11");
+                prepare_directory(&base)?;
+                std::fs::create_dir_all(file.parent().unwrap()).map_err(|e|e.to_string())?;
+                crate::document_io::atomic(&file,&serde_json::to_vec(&base).map_err(|e|e.to_string())?)?;
+            }
+        }
+        "default"=>{
+            if file.is_file(){std::fs::remove_file(&file).map_err(|e|e.to_string())?;}
+        }
+        "get"=>{},
+        _=>return Err("未知的显示目录操作".into())
+    }
+    Ok(selected_location(app).map(|p|crate::display_path(&p)))
+}
+
 fn data_dir(app:&tauri::AppHandle)->PathBuf {
     let temp=std::env::temp_dir();
     let mut candidates=Vec::new();
@@ -697,7 +770,10 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
 
     let dir = resource_dir(app)?;
     let exe = dir.join("vcxsrv.exe");
-    let work = data_dir(app);
+    let work = match selected_location(app){
+        Some(base)=>prepare_directory(&base)?,
+        None=>data_dir(app),
+    };
     let log = work.join("vcxsrv.log");
     let tmp = work.join("tmp");
     let fonts = font_path(&dir);
@@ -744,7 +820,7 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
     }
 
     let mut last_detail = String::new();
-    for port in ports {
+    'ports: for port in ports {
         for disable_glx in [false, true] {
             if let Err(err) = spawn_vcxsrv(state, &exe, &dir, &log, &tmp, &fonts, port, disable_glx) {
                 last_detail = err;
@@ -760,6 +836,11 @@ pub fn start(app: &tauri::AppHandle, state: &XServerState) -> Result<XServerStat
                     if disable_glx { "off" } else { "on" }
                 ));
                 return Ok(st);
+            }
+            if !log.exists(){
+                last_detail = format!("内置 X Server 未能创建日志 {}，请在设置中选择可写的 X11 工作目录后重启",log.display());
+                state.stop();
+                break 'ports;
             }
             last_detail = format!(
                 "X Server 未能监听 127.0.0.1:{port}（{}，日志：{}）",
@@ -906,12 +987,9 @@ pub fn xserver_diagnose(
     } else {
         checks.push(diag_item("自定义后端", false, "未配置（使用内置 VcXsrv）".to_string()));
     }
-    let work = data_dir(&app);
-    let tmp = work.join("tmp");
-    let _ = std::fs::create_dir_all(&tmp);
-    let marker = tmp.join(".write-test");
-    let writable = std::fs::write(&marker, b"ok").is_ok();
-    let _ = std::fs::remove_file(&marker);
+    let work=selected_location(&app).unwrap_or_else(||data_dir(&app));
+    let tmp=work.join("tmp");
+    let writable=check_writable(&work)&&check_writable(&tmp);
     checks.push(diag_item("临时目录可写", writable, tmp.display().to_string()));
     checks.push(diag_item(
         "端口监听",
@@ -1002,7 +1080,14 @@ impl TestDisplay {
         let source=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/xserver");
         let port=(X_PORT..=X_PORT_MAX).find(|p|TcpListener::bind(("127.0.0.1",*p)).is_ok())
             .ok_or("No free test display")?;
-        let dir=std::env::temp_dir().join(format!("vx-{}",&uuid::Uuid::new_v4().simple().to_string()[..10]));
+        // The launcher and the X helper need a common writable location.
+        // Prefer a test-only directory in the build tree; never use a live
+        // application's authorization directory or override its log.
+        let target=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target");
+        let name=format!("vx-{}",&uuid::Uuid::new_v4().simple().to_string()[..10]);
+        let dir=if service_paths_fit(&target.join(&name)) && std::fs::create_dir_all(&target).is_ok() && check_writable(&target){
+            target.join(&name)
+        }else{std::env::temp_dir().join(&name)};
         std::fs::create_dir(&dir).map_err(|_|"No temporary X11 directory")?;
         let display=Self{state:XServerState::default(),port,dir};
         let log=display.dir.join("test.log");
@@ -1038,6 +1123,7 @@ impl Drop for TestDisplay {
     fn drop(&mut self) {
         self.state.stop();
         let _=std::fs::remove_file(self.dir.join("test.log"));
+        let _=std::fs::remove_file(self.dir.join(format!("Xming.{}.log",self.port-X_PORT)));
         let _=std::fs::remove_dir(&self.dir);
     }
 }

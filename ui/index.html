@@ -1738,9 +1738,13 @@
         </label>
         <p class="settings-hint">可用占位符为 {display}、{port}、{log}、{fonts} 和 {auth}。留空时使用带临时授权的默认参数。自定义后端需自行确认访问控制。</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <button type="button" class="btn" id="xserver-location">选择 X11 工作目录</button>
+          <button type="button" class="btn" id="xserver-location-reset">恢复默认目录</button>
           <button type="button" class="btn" id="xserver-save-restart">保存并重启</button>
           <button type="button" class="btn" id="xserver-diagnose">诊断</button>
         </div>
+        <p class="settings-hint" id="xserver-location-result" role="status"></p>
+        <p class="settings-hint">工作目录保存日志和短期授权文件。仅选择本机私有目录，避开工程、共享盘和云同步目录。下次启动显示服务时生效。</p>
         <pre id="xserver-diag-out" class="settings-hint" style="white-space:pre-wrap;max-height:240px;overflow:auto;display:none"></pre>
       </div>
     </section>

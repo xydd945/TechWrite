@@ -1374,6 +1374,24 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     await s.dispose();
     return;
   }
+  if(f==='guidehwxloc'){
+    const api=SF.api;
+    ok(!await api.xserverLocation('get'),'clean isolated runtime');
+    const dir=await api.xserverLocation('choose');
+    ok(!!dir?.endsWith('DigWriterX11')&&dir.includes('.tmp-workbench'),'selected private path');
+    try{
+      await api.xserverStart();const status=await api.xserverDiagnose();
+      ok(status.running&&status.log_path.includes('DigWriterX11'),'logs in selected location');
+      const xi=status.checks.find(c=>c.name==='XInput2');
+      ok(xi?.ok&&xi.detail.includes('2.4'),'authenticated XI2 handshake');
+      profile.xi=xi.detail;
+    }finally{
+      await api.xserverStop();
+      await api.xserverLocation('default');
+    }
+    ok(!await api.xserverLocation('get')&&!(await api.xserverStatus()).running,'runtime reset and server stopped');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

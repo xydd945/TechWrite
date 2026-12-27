@@ -33,5 +33,13 @@ test('前端：API 与设置入口/诊断输出齐全', function () {
   assert.ok(TERM.indexOf('initXserverSettings') >= 0, 'terminal 未初始化 X Server 设置');
   assert.ok(TERM.indexOf('sf-desk-xserver-args') >= 0, '未持久化参数');
 });
+test('独立工作目录只通过目录选择器设置，诊断不覆盖原有文件', function () {
+  assert.match(RS,/pub fn xserver_location\(/);
+  assert.match(RS,/\.blocking_pick_folder\(\)/);
+  assert.match(RS,/\.create_new\(true\)/);
+  assert.doesNotMatch(RS,/\.join\("\.write-test"\)/);
+  assert.match(HTML,/id="xserver-location"/);
+  assert.match(TERM,/api\.xserverLocation/);
+});
 console.log('\n通过 ' + passed + '，失败 ' + failed);
 process.exit(failed ? 1 : 0);

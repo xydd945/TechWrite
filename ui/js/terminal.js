@@ -2154,6 +2154,18 @@ window.SF.terminal = (function () {
       var argsEl = $('settings-xserver-args');
       var saveBtn = $('xserver-save-restart');
       var diagBtn = $('xserver-diagnose');
+      const locationOut=$('xserver-location-result');
+      if(locationOut&&api.xserverLocation){
+        const setDirectory=async action=>{
+          try{
+            const dir=await api.xserverLocation(action);
+            locationOut.textContent=dir?'X11 工作目录 · '+dir:'X11 工作目录 · 自动选择';
+          }catch(err){if(action!=='get')toast(errMsg(err));}
+        };
+        $('xserver-location')?.addEventListener('click',()=>setDirectory('choose'));
+        $('xserver-location-reset')?.addEventListener('click',()=>setDirectory('default'));
+        setDirectory('get');
+      }
       var out = $('xserver-diag-out');
       if (!cmdEl || !api.xserverSetBackend) return;
       var store = (window.SF && SF.settings) ? SF.settings : null;
