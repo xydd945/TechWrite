@@ -543,7 +543,8 @@ window.SF.hdl = (function () {
   let storedLive=null,traceWorker=null;
   function valueAt(row,i){
     const sig=wave.signals[i];
-    return row.v[i]===undefined && sig?.net ? SF.vcd.read(sig,row.t) : row.v[i];
+    const patch=row.v?.[i];
+    return patch===undefined && sig?.net ? SF.vcd.read(sig,row.t) : patch;
   }
   function toIndex(t){return wave.trace?Math.max(0,SF.vcd.index(wave.trace.times,t)):Math.floor(t);}
   function liveWave(redraw=true){
@@ -583,7 +584,7 @@ window.SF.hdl = (function () {
         data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
       }
       Object.assign(wave,{signals:data.signals,trace:data,opts,view:null,full:false,order:[],
-        samples:data.times.map(t=>({t,v:[]}))});
+        samples:Array.from(data.times,t=>({t}))});
       lab?.reset();
       if(el.waveFilter)el.waveFilter.value='';
       if(el.wave)el.wave.scrollTop=0;
@@ -1038,9 +1039,9 @@ window.SF.hdl = (function () {
     var W = Math.max(1, plotW);
     var edges = [];
     var cycle = 0;
-    var prev = (wave.samples[0].v[id] || [])[0];
+    var prev = valueAt(wave.samples[0], id)?.[0];
     for (var k = 1; k < wave.samples.length; k += 1) {
-      var bit = (wave.samples[k].v[id] || [])[0];
+      var bit = valueAt(wave.samples[k], id)?.[0];
       if (bit === 1 && prev === 0) {
         cycle += 1;
         if (k >= view.a - 1 && k <= view.b + 1) edges.push({ k: k, cycle: cycle });
@@ -1131,6 +1132,7 @@ window.SF.hdl = (function () {
     var oldSignals = wave.signals.slice();
     wave.signals = perm.map(function (i) { return oldSignals[i]; });
     wave.samples.forEach(function (s) {
+      if(!s.v)return;
       var oldV = s.v.slice();
       s.v = perm.map(function (i) { return oldV[i]; });
     });
@@ -1307,6 +1309,9 @@ window.SF.hdl = (function () {
     }
     wave.rows.forEach(function (row) {
       var lane=row.lane;
+      const traceSig=wave.signals[lane.sig];
+      const sparse=wave.trace && traceSig?.net && !traceSig.patched;
+      const plotX=t=>labelW+(t-v.a)*dx;
       var rowH=row.bottom-row.top;
       var yTop=row.top-offset;
       var yHigh=yTop+5;
@@ -1339,7 +1344,14 @@ window.SF.hdl = (function () {
       if (lane.kind === 'analog') {
         var dLine = '';
         var open = false;
-        for (var ka = k0; ka <= k1; ka += 1) {
+        if(sparse) {
+          SF.vcd.runs(traceSig,v.a,v.b,(start,end)=>{
+            const n=analogNorm(SF.vcd.read(traceSig,start),lane.radix);
+            if(n===null){open=false;return;}
+            dLine+=(open?' L':'M')+plotX(start).toFixed(2)+' '+(yLow-n*(yLow-yHigh)).toFixed(2)+' H'+plotX(end).toFixed(2);
+            open=true;
+          });
+        }else for (var ka = k0; ka <= k1; ka += 1) {
           var norm = analogNorm(valueAt(wave.samples[ka],lane.sig), lane.radix);
           if (norm === null) { open = false; continue; }
           dLine += (open ? ' L' : 'M') + xOf(ka).toFixed(1) + ' ' + (yLow - norm * (yLow - yHigh)).toFixed(1);
@@ -1361,16 +1373,28 @@ window.SF.hdl = (function () {
         var yTop = yMid - 6;
         var yBot = yMid + 6;
         var busRuns = [];
-        var busFrom = k0;
-        var busVal = busText(wave.samples[k0] ? valueAt(wave.samples[k0],lane.sig) : null, lane.radix);
-        for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
-          var busNext = m1<=k1 ? (valueAt(wave.samples[m1],lane.sig)===valueAt(wave.samples[m1-1],lane.sig)
-            ? busVal : busText(valueAt(wave.samples[m1],lane.sig),lane.radix)) : null;
-          var busLast = m1 > k1;
-          if (!busLast && busNext === busVal) continue;
-          busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });
-          busFrom = m1;
-          busVal = busNext;
+        if(sparse){
+          SF.vcd.runs(traceSig,v.a,v.b,(start,end,raw)=>{
+            const x0=plotX(start),x1=plotX(end);
+            if(x1-x0<3){
+              if(/[xz]/.test(raw))return;
+              const last=busRuns.at(-1);
+              if(last?.thin && last.x1===x0){last.x1=x1;return;}
+              busRuns.push({x0,x1,val:'',thin:true});
+            }else busRuns.push({x0,x1,val:busText(SF.vcd.read(traceSig,start),lane.radix)});
+          });
+        }else{
+          var busFrom = k0;
+          var busVal = busText(wave.samples[k0] ? valueAt(wave.samples[k0],lane.sig) : null, lane.radix);
+          for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
+            var busNext = m1<=k1 ? (valueAt(wave.samples[m1],lane.sig)===valueAt(wave.samples[m1-1],lane.sig)
+              ? busVal : busText(valueAt(wave.samples[m1],lane.sig),lane.radix)) : null;
+            var busLast = m1 > k1;
+            if (!busLast && busNext === busVal) continue;
+            busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });
+            busFrom = m1;
+            busVal = busNext;
+          }
         }
         var busKnown = function (r) { return r.val !== 'x' && r.val !== 'z'; };
         var busSlant = function (r) { return Math.max(2, Math.min(9, (r.x1 - r.x0) / 4)); };
@@ -1381,7 +1405,7 @@ window.SF.hdl = (function () {
         var digitWidth=labelContext?.measureText('0').width || 6;
         busRuns.forEach(function (r) {
           if (!busKnown(r)) return;
-          if (r.x1 - r.x0 < 3) {
+          if (r.thin || r.x1 - r.x0 < 3) {
             /* 区间被视窗切得只剩几像素：画一条平线，硬画斜边会画成反向的 H */
             dBus += 'M' + r.x0.toFixed(1) + ' ' + yMid.toFixed(1) + 'H' + r.x1.toFixed(1);
             return;
@@ -1421,7 +1445,8 @@ window.SF.hdl = (function () {
 
       /* 位道：阶梯线，x/z 留缺口 */
       var d='',previousBit=null;
-      for (var kb=k0;kb<=k1;kb++) {
+      if(sparse)d=SF.vcd.bitPath(traceSig,Math.max(0,lane.bit),v.a,v.b,labelW,dx,yHigh,yLow,window.devicePixelRatio||1);
+      else for (var kb=k0;kb<=k1;kb++) {
         var bitsOf=valueAt(wave.samples[kb],lane.sig);
         var bit=lane.bit>=0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
         if (bit==null) { previousBit=null;continue; }
@@ -3738,7 +3763,7 @@ window.SF.hdl = (function () {
     /* 调试用：最近 n 行采样（每行各信号位串，null 记作 x）。 */
     _samples: function (n) {
       return wave.samples.slice(-(n || 8)).map(function (r) {
-        return r.v.map(function (bits) {
+        return wave.signals.map((_,i)=>valueAt(r,i)).map(function (bits) {
           if (!bits) return 'x';
           return bits.map(function (b) { return b == null ? 'x' : String(b); }).join('');
         }).join('|');

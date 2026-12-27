@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+'use strict';
+const assert=require('node:assert/strict');
+const trace=require('../ui/js/hdl-vcd.js');
+const src='$timescale 1 ns $end\n$scope module top $end\n$var wire 1 ! clk $end\n$var wire 8 # data [1:0][3:0] $end\n$var wire 1 ! alias $end\n$upscope $end\n$enddefinitions $end\n#0\n0! b001 #\n#1\n1!\n#5\nx! bz #\n#7\nz!\n#8\n1! bxx #\n#9\n0! b110 #\n#12\n';
+const parser=trace.parser();
+for(let i=0;i<src.length;i+=3)parser.feed(src.slice(i,i+3));
+const doc=parser.finish();
+const before=doc.signals.map(sig=>doc.times.map(t=>trace.word(sig,t)));
+const move=trace.transfer(doc);
+const fresh=structuredClone(doc,{transfer:move});
+const [clk,bus,alias]=fresh.signals;
+assert.equal(clk.net,alias.net);
+assert.deepEqual(bus.dimensions,[[1,0],[3,0]]);
+assert.equal(trace.word(bus,6),'zzzzzzzz');
+assert.equal(trace.word(bus,8),'xxxxxxxx');
+assert.deepEqual(fresh.signals.map(sig=>Array.from(fresh.times,t=>trace.word(sig,t))),before);
+const spans=[];
+trace.runs(bus,2,12,(a,b,v)=>spans.push([a,b,v]));
+assert.deepEqual(spans,[[2,5,'001'],[5,8,'z'],[8,9,'xx'],[9,12,'110']]);
+const path=trace.bitPath(clk,0,0,12,20,10,2,16,2);
+assert.match(path,/M20.00 16 H30.00 V2 H70.00 M100.00 2 H110.00 V16 H140.00/);
+const dense={bits:1,net:{at:[],values:[]}};
+for(let i=0;i<1e5;i++){dense.net.at.push(i);dense.net.values.push(String(i%2));}
+trace.transfer({times:[0],signals:[dense]});
+const compact=trace.bitPath(dense,0,0,99999,0,.002,2,18,2);
+assert.ok(compact.length<26000 && compact.includes('V2')&&compact.includes('V18'));
+assert.equal(dense.net.at.length,100000);
+assert.deepEqual(trace.read(dense,99998),[0]);
+assert.equal((trace.bitPath(dense,0,88880,88890,0,10,2,18).match(/ V/g)||[]).length,10);
+console.log('Sparse trace transfers, aliases, X/Z, dimensions, exact zoom and dense transitions OK');

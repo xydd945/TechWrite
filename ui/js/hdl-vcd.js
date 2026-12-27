@@ -22,7 +22,8 @@
       let label=base,n=1;
       while(names.has(label))label=base+'_'+(++n);
       names.add(label);
-      signals.push({name:label,bits,net,dir:'trace'});
+      const dimensions=[...slice.join('').matchAll(/\[(-?\d+):(-?\d+)\]/g)].map(m=>[+m[1],+m[2]]);
+      signals.push({name:label,bits,net,dir:'trace',scope:scope.join('.'),reference:name,dimensions});
     }
     function put(id,value){
       const net=nets.get(id);if(!net)return;
@@ -68,10 +69,96 @@
     while(a<b){const m=(a+b)>>>1;if(list[m]<=t)a=m+1;else b=m;}
     return a-1;
   }
+  const four='01xz';
+  function raw(net,i){
+    if(i<0)return 'x';
+    const value=net.values[i];
+    return typeof value==='number'?four[value]:value||'x';
+  }
+  // Convert bit nets to transferable storage in the reader worker. Preserve
+  // aliases, exact timestamps and all four values; never resample the trace.
+  function transfer(data){
+    const buffers=[],seen=new Set();
+    const pack=array=>{
+      const out=Float64Array.from(array);
+      buffers.push(out.buffer);
+      return out;
+    };
+    data.times=pack(data.times);
+    for(const sig of data.signals){
+      const net=sig.net;
+      if(!net||seen.has(net))continue;
+      seen.add(net);
+      net.at=pack(net.at);
+      if(sig.bits===1&&net.values.every(s=>s.length===1)){
+        const values=new Uint8Array(net.values.length);
+        let toggles=true;
+        for(let i=0;i<values.length;i++){
+          values[i]=four.indexOf(net.values[i]);
+          if(values[i]>1||values[i]===values[i-1])toggles=false;
+        }
+        net.values=values;net.toggles=toggles;
+        buffers.push(values.buffer);
+      }
+    }
+    return buffers;
+  }
+  function word(sig,t){
+    const s=raw(sig.net,index(sig.net.at,t));
+    return s.slice(-sig.bits).padStart(sig.bits,/[xz]/.test(s[0])?s[0]:'0');
+  }
+  function atBit(net,i,bit){
+    const s=raw(net,i),p=s.length-1-bit;
+    return p>=0?s[p]:/[xz]/.test(s[0])?s[0]:'0';
+  }
+  // Iterate only changes intersecting [a,b], including the value at a.
+  function runs(sig,a,b,visit){
+    const net=sig.net;
+    let i=index(net.at,a);
+    for(let t=a;t<b;i++){
+      const end=Math.min(b,net.at[i+1]??b);
+      visit(t,end,raw(net,i),i);
+      t=end;
+    }
+  }
+  function bitPath(sig,bit,a,b,x,dx,hi,lo,dpr=1){
+    const net=sig.net,times=net.at;
+    const pos=t=>(x+(t-a)*dx).toFixed(2);
+    const y=v=>v==='1'?hi:lo;
+    let i=index(times,a),v=atBit(net,i,bit),known=v==='1'||v==='0';
+    let d=known?'M'+pos(a)+' '+y(v):'';
+    const end=index(times,b);
+    const scale=dx*Math.max(1,dpr);
+    // If a physical pixel contains multiple edges of a binary clock, draw
+    // its complete vertical extent and keep the exact value on either side.
+    // No unknown or high-impedance span is ever skipped by this fast path.
+    while(++i<=end){
+      const time=times[i],next=atBit(net,i,bit);
+      if(next===v)continue;
+      if(known)d+=' H'+pos(time);
+      if(next==='0'||next==='1'){
+        d+=known?' V'+y(next):' M'+pos(time)+' '+y(next);
+        v=next;known=true;
+        if(net.toggles && bit===0 && i+2<=end && (times[i+2]-time)*scale<1){
+          const boundary=a+(Math.floor((time-a)*scale)+1)/scale;
+          let last=i;
+          if(boundary>times[i+2])last=Math.min(end,index(times,boundary));
+          if(last>i&&times[last]>=boundary)last--;
+          if(last>i){
+            const final=atBit(net,last,0);
+            d+=' H'+pos(times[last])+(final!==v?' V'+y(final):'');
+            v=final;i=last;
+          }
+        }
+      }else{known=false;v=next;}
+    }
+    if(known)d+=' H'+pos(b);
+    return d;
+  }
   function read(sig,t){
     const slot=index(sig.net.at,t);
     if(sig.last===slot)return sig.value;
-    const s=sig.net.values[slot]||'x',pad=/[xz]/.test(s[0])?null:0;
+    const s=raw(sig.net,slot),pad=/[xz]/.test(s[0])?null:0;
     sig.last=slot;
     return sig.value=Array.from({length:sig.bits},(_,i)=>i>=s.length?pad:s[s.length-i-1]==='0'?0:s[s.length-i-1]==='1'?1:null);
   }
@@ -87,13 +174,15 @@
     }
     return {ticks};
   }
-  if(typeof module==='object'&&module.exports)module.exports={parser,index,read,ticks};
-  else if(root.document)root.SF.vcd={index,read,ticks};
+  const api={parser,index,read,ticks,word,raw,bitPath,runs,transfer};
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else if(root.document)root.SF.vcd=api;
   else root.onmessage=async e=>{
     try{
       const p=parser(),reader=e.data.stream().pipeThrough(new TextDecoderStream()).getReader();
       while(true){const {value,done}=await reader.read();if(done)break;p.feed(value);}
-      root.postMessage(p.finish());
+      const trace=p.finish(),buffers=transfer(trace);
+      root.postMessage(trace,buffers);
     }catch(err){root.postMessage({error:err.message||String(err)});}
   };
 })(globalThis);

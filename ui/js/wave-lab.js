@@ -68,11 +68,12 @@
       if(!selected||selected.formula)throw Error('请选中一条原始信号，派生值会自动更新');
       const values=$('values').value.trim().split(/[\s,]+/).map(s=>
         math.literal(s,selected.bits).map(bit=>bit===0||bit===1?bit:null));
-      const rows=wave.samples.slice(a,b+1),old=rows.map(r=>r.v[positions().get(selected.name)]);
+      const rows=wave.samples.slice(a,b+1),old=rows.map(r=>r.v?.[positions().get(selected.name)]);
       const sig=selected;
       function write(seq){
         const id=positions().get(sig.name);
-        rows.forEach((row,i)=>{row.v[id]=seq[i%seq.length];calculate(row.v,row);});
+        if(sig.net)sig.patched=(sig.patched||0)+(seq===old?-1:1);
+        rows.forEach((row,i)=>{(row.v??=[])[id]=seq[i%seq.length];calculate(row.v,row);});
       }
       commit({apply:()=>write(values),undo:()=>write(old)});
       info('已修改 '+rows.length+' 点，仅影响当前记录');
@@ -85,11 +86,11 @@
       commit({apply(){
         wave.signals.push(sig);derived.push(sig);
         wave.opts[name]={bus:true};selected=sig;
-        for(const row of wave.samples)calculate(row.v,row);
+        for(const row of wave.samples)calculate(row.v??=[],row);
       },undo(){
         const i=wave.signals.indexOf(sig);
         wave.signals.splice(i,1);derived.pop();
-        for(const row of wave.samples)row.v.splice(i,1);
+        for(const row of wave.samples)row.v?.splice(i,1);
         delete wave.opts[name];
       }});
       info(name+' = '+expression+' · '+formula.bits+' 位');
