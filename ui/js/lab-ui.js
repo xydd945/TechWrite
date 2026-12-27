@@ -83,5 +83,50 @@
     input.click();
   }
   function project(){return SF.appActions?.getWorkspaceRoot?.()||'';}
-  SF.lab={wb,el,btn,field,options,label,row,note,reason,handle,modal,read,save,download,file,project};
+  // Fixed-height lists keep only a viewport of elements alive. The scroll
+  // range is scaled when the backing record count exceeds DOM pixel limits.
+  function virtual(container,render,height=32){
+    const layer=el('div','lab-spacer'),strip=el('div','lab-strip');
+    container.classList.add('lab-scroll','lab-virtual');layer.append(strip);container.replaceChildren(layer);
+    let count=0,from=-1,to=-1,scale=1,frame=0,active=-1;
+    function paint(force=false){
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      const h=container.clientHeight,top=container.scrollTop;
+      const full=Math.max(0,count*height-h),max=Math.max(1,Math.min(12000000,count*height)-h);
+      scale=Math.max(1,full/max);
+      const actual=top*scale;
+      const start=Math.max(0,Math.floor(actual/height)-5),end=Math.min(count,Math.ceil((actual+h)/height)+5);
+      strip.style.transform='translateY('+(start*height+(top-actual))+'px)';
+      if(!force&&start===from&&end===to)return;
+      from=start;to=end;
+      const children=[];
+      for(let n=start;n<end;n++){
+        const item=render(n);
+        if(!item)continue;
+        item.dataset.row=String(n);item.style.height=height+'px';item.classList.toggle('is-active',active===n);
+        children.push(item);
+      }
+      strip.replaceChildren(...children);
+    }
+    const resize=()=>{if(!frame)frame=requestAnimationFrame(()=>paint());};
+    container.addEventListener('scroll',resize,{passive:true});
+    const observer=window.ResizeObserver&&new ResizeObserver(resize);
+    observer?.observe(container);
+    return {set(n,reset=false){
+      count=Math.max(0,Math.trunc(n));layer.style.height=Math.min(count*height,12000000)+'px';
+      if(reset){container.scrollTop=0;active=-1;}
+      paint(true);
+    },select(i,reveal=true){
+      active=i;
+      if(reveal&&(i*height<container.scrollTop*scale||i*height+height>container.scrollTop*scale+container.clientHeight)){
+        container.scrollTop=Math.max(0,(i*height-container.clientHeight*.35)/scale);paint();
+      }
+      for(const child of strip.children)child.classList.toggle('is-active',+child.dataset.row===active);
+    },refresh(){paint(true);},dispose(){
+      observer?.disconnect();container.removeEventListener('scroll',resize);
+      if(frame)cancelAnimationFrame(frame);
+    }};
+  }
+  SF.lab={virtual,wb,el,btn,field,options,label,row,note,reason,handle,modal,read,save,download,file,project};
 })(window.SF);

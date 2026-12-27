@@ -28,7 +28,11 @@ const captureSet={
   assistant:['assistant','assistant-review'],
   terminals:['terminals'],
   remote:['remote-connect','remote','remote-editor'],
-  x11status:['x11-menu']
+  x11status:['x11-menu'],
+  hweditor:['code-settings'],
+  hwrename:['atlas-rename'],
+  hwcommands:['workbench-actions'],
+  hwsdk:['sdk-panel']
 };
 
 function dimensions(bytes) {

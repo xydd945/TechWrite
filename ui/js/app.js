@@ -15498,7 +15498,8 @@
   }
   function ctxCodeContextGroups() {
     var codeEl = document.getElementById('code-source');
-    return ctxInputContextGroups(codeEl).concat(ctxDocumentGroups(true));
+    const tools=SF.workbench?.extra('editor').filter(item=>item.id.startsWith('code.'))||[];
+    return [...(tools.length?[ctxGroup('源码工具',tools)]:[]),...ctxInputContextGroups(codeEl),...ctxDocumentGroups(true)];
   }
   function previewFoldAll() {
     if (!SF.previewCollapse || !preview) return;
@@ -17385,6 +17386,40 @@
         value:codeSource.value,offset:codeSource.selectionStart,end:codeSource.selectionEnd,dirty:dirty||!!current.pendingSave};
     },
     saveCode(){if(isCodeDoc())return saveNow(true);},
+    async applySourceEdits(root,changes){
+      if(workspaceChanging||workspace.getRoot()!==root)throw Error('工程已切换，重构未应用');
+      const key=p=>p.replace(/\\/g,'/').replace(/^\/\/\?\//,'').toLowerCase();
+      const byPath=new Map(changes.map(f=>[key(f.path),f]));
+      const touched=tabs.filter(t=>byPath.has(key(t.path))&&!t.remote&&!t.temp&&!t.suspended);
+      for(const tab of touched){
+        if(tab.kind!=='code'||tab.dirty||tab.recovered||(tab.path===current.path&&(dirty||current.pendingSave)))
+          throw Error('请先保存 '+SF.basename(tab.path)+' 再重新分析');
+      }
+      const saved=await api.invoke('apply_code_edits',{changes});
+      if(workspaceChanging||workspace.getRoot()!==root)return saved;
+      ++writeSerial;
+      for(const tab of tabs){
+        const item=byPath.get(key(tab.path));
+        if(!item||tab.remote||tab.temp||tab.suspended||tab.dirty||tab.recovered||tab.kind!=='code')continue;
+        if(tab.path===current.path){
+          if(dirty||current.pendingSave||normDocText(codeSource.value)!==normDocText(item.expected))continue;
+          current.md=current.savedMd=item.content;
+          current.watchSignature=null;
+          const offset=codeSource.selectionStart;
+          const scroll=codeSource.scrollTop;
+          if(codeSource.editor)codeSource.editor.reset(item.content);
+          else codeSource.value=item.content;
+          codeSource.setSelectionRange(offset,offset);
+          codeSource.scrollTop=scroll;
+          SF.codeDesk?.bind();renderCodeHighlight();updateCodeLines();updateCodeCounts();
+        }
+        tab.md=tab.savedMd=item.content;
+      }
+      SF.hdlDesign?.invalidate();
+      renderTabs();
+      document.dispatchEvent(new CustomEvent('sf:source-committed',{detail:{paths:changes.map(f=>f.path)}}));
+      return saved;
+    },
     switchWorkspace: switchWorkspace,
     workspaceSettled: function () { return workspaceTask || Promise.resolve(); },
     /* 停靠面板标签/内容区右键（dock.js 的 showTabMenu 调）：返回该面板的专属菜单组。

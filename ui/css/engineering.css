@@ -103,3 +103,18 @@
 .lab-ok{color:var(--term-green)}
 .lab-pad{padding:10px 14px}
 .lab-modal [hidden]{display:none!important}
+
+.lab-virtual{position:relative;overflow-anchor:none}
+.lab-spacer{position:relative;contain:strict;box-sizing:border-box;min-width:0}
+.lab-strip{position:absolute;inset:0 0 auto;display:flex;flex-direction:column}
+.lab-strip>*{flex:none;box-sizing:border-box}
+.wb-surface button.lab-hit{display:flex;align-items:stretch;flex-direction:column;
+  justify-content:center;gap:3px;border:none;border-block-end:1px solid var(--line-soft);
+  border-radius:0;text-align:left;padding-inline:13px}
+.lab-hit .lab-row{flex-wrap:nowrap;justify-content:space-between;color:var(--ink-soft)}
+.lab-hit code,.lab-hit small,.lab-hit-role{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.lab-hit code{color:var(--ink)}
+.lab-hit ins,.lab-hit-role{color:var(--term-green);font-size:11px;text-decoration:none}
+.lab-hit mark{color:var(--accent-link);background:var(--accent-bg)}
+.lab-strip>.is-active{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
+.lab-hits{border-top:1px solid var(--line-soft);margin-top:10px}

@@ -278,5 +278,33 @@
     "height": 513,
     "bytes": 16638,
     "sha256": "a19438021dce93c8c42862b845068c2031740d103cc7b446135de5370505fa1e"
+  },
+  {
+    "name": "code-settings.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 56852,
+    "sha256": "97c72a29507266e6b9056fad155537efdcde5cb0f3b3ae7b7130377f8b333fae"
+  },
+  {
+    "name": "atlas-rename.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 55928,
+    "sha256": "304b05881728c3cca411ddc3c8d22d83f3ef4da0c92c0cf7388ad53e0eec2432"
+  },
+  {
+    "name": "workbench-actions.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 62310,
+    "sha256": "340550af3ec3a521940af6205b1d8e280eb39bd101dbf797bb337858fd3730ff"
+  },
+  {
+    "name": "sdk-panel.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 63404,
+    "sha256": "dd0ba2590d2afd1c6e5bf03b7d44517578c3e1c433d1ee762955e04dfde175cd"
   }
 ]

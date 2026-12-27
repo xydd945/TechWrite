@@ -947,7 +947,7 @@
     e.source.addEventListener('mousedown', hideHover);
     /* Alt+点击标识符 = 跳到定义（VS Code 的 Ctrl+点击在 Here 上留给多光标） */
     e.source.addEventListener('click', function (ev) {
-      if (!ev.altKey) return;
+      if (!ev.altKey || ev.shiftKey) return;
       var pos = posFromPoint(e.source, ev.clientX, ev.clientY);
       if (pos < 0) return;
       var name = wordAt(e.source.value, pos) || wordAt(e.source.value, pos - 1);
@@ -958,7 +958,7 @@
     });
     e.source.addEventListener('keydown', function (ev) {
       if (ev.isComposing || ev.defaultPrevented) return;
-      if (ev.key==='F12' && langOf(state.path)) {
+      if (ev.key==='F12' && !ev.shiftKey && langOf(state.path)) {
         var word=wordAt(e.source.value,e.source.selectionStart)||wordAt(e.source.value,e.source.selectionStart-1);
         var target=word&&hoverInfo(word,e.source.value)?.def;
         if (target?.line) {

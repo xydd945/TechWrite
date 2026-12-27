@@ -77,6 +77,44 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     await shot('code-settings');
     return;
   }
+  if(f==='guidehwrename'){
+    await arrange([270,'files'],[1170,'editor']);
+    const nav=SF.codeNavigation,a=SF.appActions;
+    const path=name=>cfg.root+'\\rtl\\'+name+'.sv',read=name=>SF.api.readDoc(path(name));
+    const top=await read('atlas_top'),csr=await read('atlas_csr'),lane=await read('capture_lane');
+    await a.openDocAtLine(path('atlas_top'),22,{column:5,width:0});
+    await a.openDocAtLine(path('capture_lane'),6,{column:27,width:0});
+    await stable(120);
+    const symbols=await nav.summary(),finger=symbols.find(m=>m.name==='capture_lane');
+    ok(symbols.length===3&&finger?.symbols?.some(s=>s.name==='sample'&&s.packed==='[WIDTH-1:0]'),'Atlas workspace and packed dimensions');
+    const at=SF.codeDesk.current(),pos=nav.position(at);
+    ok(pos.line===6&&pos.column===27,'source caret on enable '+pos.line+' '+pos.column);
+    const key=new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true});
+    $('#code-source .cm-content').dispatchEvent(key);
+    ok(key.defaultPrevented,'F2 consumed by code editor');
+    const root='#wb-view-lab-symbols';
+    await wait(()=>$(root+' .wb-object')?.textContent==='capture_lane.enable','F2 references');
+    await stable(200);
+    const name=$(root+' [aria-label="新名称"]');ok(document.activeElement===name,'F2 focus '+document.activeElement?.tagName+' '+document.activeElement?.className+' visible '+name.offsetWidth);
+    name.value='capture_en';name.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await wait(()=>!$(root+' .wb-accent').disabled,'preview edits');await stable();
+    ok($$(root+' .lab-hit').length===4&&$$(root+' .lab-hit ins').length===4,'four displayed edits');
+    ok((await read('atlas_top'))===top&&await read('capture_lane')===lane,'preview does not write');
+    await shot('atlas-rename');
+    const files=await nav.apply();
+    ok(files.length===2&&await read('capture_lane')===lane.replaceAll('enable','capture_en'),'updated port and its references');
+    ok((await read('atlas_top'))===top.replace('.enable(enable)','.capture_en(enable)')&&await read('atlas_csr')===csr,'only u_lane formal name');
+    ok(a.codeState().value.includes('capture_en')&&!a.codeState().dirty,'current editor refreshed');
+    await a.openDocAtLine(path('atlas_top'),22,{column:5,width:0});
+    ok(a.codeState().value.includes('.capture_en(enable)'),'inactive clean tab refreshed');
+    const r=await nav.find();ok(r.refs.length===4&&r.target.module==='capture_lane','lookup from named connection');
+    await nav.undo();
+    ok(await read('atlas_top')===top&&await read('capture_lane')===lane&&await read('atlas_csr')===csr,'cross-file undo');
+    await a.openDocAtLine(path('capture_lane'),6,{column:27,width:0});
+    await nav.find();await nav.preview('capture_en');await nav.apply();
+    ok((await read('capture_lane')).includes('capture_en'),'re-applied for lint');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';
@@ -164,13 +202,14 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     wb.lock('lab-properties',true);wb.inspect({source:'one',title:'Other'});
     ok($('#wb-view-lab-properties').textContent.includes('CAP_CTRL'),'locked properties retained');
     const saved=dock.captureWorkspaceLayout();
-    await shot('workbench-actions');
+
     dock.closePanel('ext-bench-demo');
     ok(!dock.isPanelOpen('ext-bench-demo'),'close external panel');
     ok(dock.restoreWorkspaceLayout(saved),'restore recorded layout');await stable();
     ok(dock.isPanelOpen('ext-bench-demo')&&$$('#wb-view-ext-bench-demo').length===1,'restored exactly once');
     test();
     ok(!dock.isPanelOpen('ext-bench-demo'),'removed tool');
+    wb.configure('files');await stable(180);await shot('workbench-actions');
     return;
   }
   if(f==='guidehwbase'){
