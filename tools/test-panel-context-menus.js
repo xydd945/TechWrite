@@ -94,7 +94,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['ctxCalcContextGroups', "calc.copy"],
     ['ctxGitContextGroups', "git.refresh"]
   ].forEach(function (pair) {
-    const re = new RegExp('function ' + pair[0] + '\\(\\)[\\s\\S]*?' + pair[1].replace(/\./g, '\\.'));
+    const re = new RegExp('function ' + pair[0] + '\\((?:target)?\\)[\\s\\S]*?' + pair[1].replace(/\./g, '\\.'));
     assert.ok(re.test(APP_SRC), pair[0] + ' 缺少 ' + pair[1]);
   });
   assert.ok(/panel\.reset-layout/.test(APP_SRC), '缺少停靠布局重置项');
@@ -142,7 +142,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     ['outline-panel', ['复制全部大纲']],
     ['registers-panel', ['地址映射']],
     ['terminal-panel', ['新建本地终端（PowerShell）', '清空当前终端', '复制选中文本']],
-    ['remote-panel', ['新建连接', '刷新目录', '断开连接']],
+    ['remote-panel', ['新建连接', '搜索主机', '刷新主机列表']],
     ['git-panel', ['刷新状态', '拉取（pull）', '推送（push）']],
     ['calc-modal', ['复制结果', '整数模式', '关闭计算器']],
     /* 两个工具面板以前没有自己的菜单，落到了通用「应用」菜单 */
@@ -166,6 +166,41 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     });
     closeMenu();
   });
+
+  // Use the real remote controls with a private, in-memory transport.
+  const ssh = {id:'sample',host:'example.invalid',user:'test',name:'Test Lab',port:22,auth:'password',sftpOnly:true,openShell:false};
+  const remote = win.SF.remote;
+  Object.assign(win.SF.api, {
+    sshProfileList:async()=>[ssh],sshCredentialStatus:async()=>({ready:true}),
+    sshConnect:async()=>({sessionId:'session-one',home:'/test'}),
+    sshListDir:async()=>[{name:'timing.sv',path:'/test/timing.sv'}],
+    sshDisconnect:async()=>{}
+  });
+  remote.onShow();
+  await remote.refreshHosts();
+  test('远程主机菜单只作用于当前行',function(){
+    const labels=openPanelMenu(doc.querySelector('#remote-list .remote-profile')).join('|');
+    assert.match(labels,/编辑连接/);
+    assert.match(labels,/复制连接地址/);
+    assert.match(labels,/删除连接配置/);
+    assert.doesNotMatch(labels,/下载|断开连接/);
+  });
+  closeMenu();
+  await remote.connectProfile(ssh);
+  test('远端文件菜单保留会话操作和文件目标',function(){
+    const labels=openPanelMenu(doc.querySelector('#remote-tree .remote-row')).join('|');
+    for(const item of ['新建连接','刷新目录','编辑远程路径','打开远程文件','复制远程路径','下载到本地','断开连接'])assert.ok(labels.includes(item),item+' '+labels);
+  });
+  closeMenu();
+  doc.getElementById('remote-browse').click();
+  test('活动会话菜单指向所选会话',function(){
+    const labels=openPanelMenu(doc.querySelector('#remote-live .rm-peer')).join('|');
+    assert.match(labels,/切换到此会话/);
+    assert.match(labels,/断开此会话/);
+    assert.doesNotMatch(labels,/删除连接配置/);
+  });
+  closeMenu();
+  await remote.disconnect();
 
   test('各面板菜单互不相同（首项去重）', function () {
     const firsts = seen.map(function (s) { return s.split('|')[0]; });

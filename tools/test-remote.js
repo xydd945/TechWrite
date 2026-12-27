@@ -270,6 +270,8 @@ win.SF = {
   api,
   appActions
 };
+win.eval(fs.readFileSync(path.join(root,'ui/js/glyph.js'),'utf8'));
+win.eval(fs.readFileSync(path.join(root,'ui/js/remote-files.js'),'utf8'));
 win.eval(source);
 win.eval(themesSource);
 win.eval(terminalSource);
@@ -704,13 +706,18 @@ async function connectProfile(password) {
 
   await test('主机密钥变化阻止连接且不降级', async function () {
     await win.SF.remote.disconnect();
-    const alerts = [];
-    win.alert = (message) => alerts.push(String(message));
+
     const sshBefore = calls.sshConnect.length;
     hostKeyMismatch = true;
     await connectProfile('secret');
-    assert.strictEqual(alerts.length, 1, '未报警阻止连接');
-    assert.ok(alerts[0].indexOf('已阻止连接') >= 0);
+    assert.ok(visible($('remote-review')), '未显示指纹变化警告');
+    assert.match($('remote-review-title').textContent,/已阻止连接/);
+    assert.equal($('remote-old-key').textContent,'SHA256:old');
+    assert.equal($('remote-new-key').textContent,'SHA256:bad');
+    assert.equal($('remote-review-confirm').hidden,true,'主机密钥变化不得提供继续登录按钮');
+    assert.equal(visible($('remote-trust')),false);
+    $('remote-review-cancel').click();
+    assert.equal($('remote-new-key').textContent,'');
     assert.strictEqual(calls.sshConnect.length, sshBefore, '指纹不一致时不应降级连接');
     assert.ok(!visible($('remote-session')), '指纹不一致后仍显示会话');
   });

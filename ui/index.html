@@ -54,6 +54,7 @@
 <link rel="stylesheet" href="css/surfaces.css">
 <link rel="stylesheet" href="css/studio.css">
 <link rel="stylesheet" href="css/hover-info.css">
+<link rel="stylesheet" href="css/remote.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -475,67 +476,121 @@
       </div>
     </div>
 
-    <div id="remote-panel" class="side-panel hidden">
-      <div class="panel-head">
-        <span class="ttl">远程</span>
-        <div id="remote-switch" hidden>
-          <select id="remote-sessions" aria-label="选择远程会话"></select>
-          <button id="remote-reconnect" type="button" hidden>重连</button>
-        </div>
-        <div class="panel-actions">
-          <button id="remote-browse" type="button" title="切换连接列表" aria-expanded="false" hidden>列表</button>
-          <button id="remote-new" type="button" title="新建 SSH 连接">+ 连接</button>
-          <button id="remote-refresh" type="button" title="刷新">⟳</button>
-        </div>
-      </div>
-      <div id="remote-connecting" class="ssh-progress" role="status" hidden>
+    <section id="remote-panel" class="side-panel hidden" data-view="hosts" aria-label="远程连接">
+      <header class="rm-bar">
+        <strong id="remote-title" data-rm-icon="server">连接管理</strong>
+        <button id="remote-browse" title="主机列表" class="rm-plain" type="button" aria-controls="remote-library" aria-expanded="false" hidden>
+          <i data-rm-icon="left"></i><span>主机列表</span>
+        </button>
+        <span class="rm-fill"></span>
+        <button id="remote-refresh" class="rm-icon-btn" type="button" title="刷新连接列表" aria-label="刷新连接列表" data-rm-icon="refresh"></button>
+        <button id="remote-new" class="rm-new" type="button" title="新建 SSH 连接" data-rm-icon="plus" aria-label="新建连接"><span>新建连接</span></button>
+      </header>
+      <div id="remote-connecting" role="status" hidden>
         <span></span><button id="remote-stop" type="button">取消</button>
       </div>
-      <div id="remote-history" class="remote-history hidden"></div>
-      <div id="remote-list"></div>
-      <div id="remote-empty" class="tree-empty">还没有保存的连接。<br>选择「+ 连接」填写主机和用户名。可使用远程工作区，或只通过 SSH 与 SFTP 访问文件和终端。</div>
-      <div id="remote-error" class="remote-error hidden" role="alert"></div>
-      <div id="remote-session" class="hidden">
-        <div class="ssh-overview">
-        <div class="remote-session-head">
-          <span id="remote-session-label" class="remote-session-label">—</span>
-          <button id="remote-disconnect" type="button">断开</button>
-        </div>
-        <div id="remote-status" class="remote-status hidden" role="status"></div>
-        <div class="ssh-options">
-          <label title="仅复用此主机已确认的加密凭据。最多重试三次，不会重放命令。"><input id="remote-auto" type="checkbox"> 断线自动重连</label>
-          <button id="remote-forget" type="button">忘记凭据</button>
-        </div>
-        </div>
-        <div class="ssh-files">
-        <div class="remote-path">
-          <button id="remote-up" type="button" title="上一级目录" aria-label="上一级目录">↑</button>
-          <input id="remote-cwd" type="text" spellcheck="false" placeholder="/home/user" aria-label="远端路径">
-          <button id="remote-go" type="button">转到</button>
-        </div>
-        <div class="remote-toolbar">
-          <button id="remote-upload" type="button" title="上传本地文件到当前目录">上传…</button>
-          <button id="remote-download" type="button" title="下载当前目录到本地">下载目录…</button>
-          <button id="remote-terminal" type="button" title="新建远端终端" class="hidden">终端</button>
-        </div>
-        <input id="remote-filter" type="search" placeholder="筛选当前目录" aria-label="筛选远程目录" autocomplete="off" hidden>
-        <div id="remote-tree" class="remote-tree" role="listbox" aria-label="远程目录" tabindex="0"></div>
-        </div>
-        <div id="remote-drop-hint" class="remote-drop-hint hidden">松开鼠标上传到当前目录（拖拽文件 / Ctrl+V 粘贴）</div>
-        <div id="remote-forward" class="remote-forward hidden">
-          <div class="rf-title">端口转发 <small>本地 127.0.0.1 → 远端</small></div>
-          <div class="rf-form">
-            <input id="rf-local" type="number" min="0" max="65535" placeholder="本地端口 0=随机" aria-label="本地端口">
-            <input id="rf-port" type="number" min="1" max="65535" placeholder="远端端口" aria-label="远端端口">
-            <input id="rf-host" type="text" value="127.0.0.1" placeholder="远端 host" aria-label="远端主机">
-            <button id="rf-add" type="button">添加转发</button>
+      <div id="remote-error" class="remote-error hidden" role="alert">
+        <span></span><button type="button" id="remote-dismiss" class="rm-icon-btn" data-rm-icon="close" aria-label="关闭提示"></button>
+      </div>
+      <div class="rm-body">
+        <section id="remote-library" aria-label="主机列表">
+          <label class="rm-search" data-rm-icon="search">
+            <input id="remote-search" type="search" autocomplete="off" spellcheck="false"
+              placeholder="搜索名称、主机或用户" aria-label="搜索远程连接">
+          </label>
+          <div class="rm-library-scroll">
+            <div id="remote-live" hidden></div>
+            <div class="rm-catalog" role="group" aria-label="主机来源">
+              <button type="button" id="remote-saved-tab" aria-pressed="true" aria-controls="remote-list">已保存 <span></span></button>
+              <button type="button" id="remote-recent-tab" aria-pressed="false" aria-controls="remote-history">最近连接 <span></span></button>
+            </div>
+            <div id="remote-list"></div>
+            <div id="remote-history" class="remote-history hidden"></div>
+            <div id="remote-empty" class="rm-empty">
+              <div class="rm-illustration" data-rm-icon="server"></div>
+              <strong>连接第一台主机</strong><p>通过 SSH 打开终端、浏览文件或使用远程工作区。</p>
+              <button id="remote-create" class="rm-primary" type="button" data-rm-icon="plus">新建连接</button>
+            </div>
           </div>
-          <div id="rf-error" class="rf-error hidden" role="alert"></div>
-          <div id="rf-list" class="rf-list"></div>
+        </section>
+        <div id="remote-session" class="hidden">
+          <div class="rm-session-head">
+            <div class="rm-avatar" data-rm-icon="remote"></div>
+            <div class="rm-identity">
+              <div id="remote-switch" hidden>
+                <select id="remote-sessions" aria-label="切换远程会话"></select><i data-rm-icon="downSmall"></i>
+              </div>
+              <span id="remote-session-label"></span>
+            </div>
+            <button id="remote-terminal" type="button" class="rm-terminal hidden" data-rm-icon="terminal" aria-label="新建远程终端" title="新建远程终端"><span>终端</span></button>
+            <button id="remote-reconnect" class="rm-primary" type="button" hidden>重连</button>
+            <button id="remote-disconnect" class="rm-icon-btn rm-danger" type="button" aria-label="断开连接" title="断开连接" data-rm-icon="power"></button>
+          </div>
+          <div id="remote-status" class="remote-status hidden" role="status"></div>
+          <nav class="rm-tabs" role="tablist" aria-label="会话工具">
+            <button id="remote-files-tab" type="button" role="tab" data-rm-tab="files" aria-controls="remote-files" aria-selected="true">文件</button>
+            <button id="remote-ports-tab" type="button" role="tab" data-rm-tab="ports" aria-controls="remote-forward" aria-selected="false">端口转发 <span id="remote-rules-count"></span></button>
+            <button id="remote-info-tab" type="button" role="tab" data-rm-tab="info" aria-controls="remote-info" aria-selected="false">连接详情</button>
+          </nav>
+          <div id="remote-files" role="tabpanel" aria-labelledby="remote-files-tab">
+            <div class="rm-location">
+              <button id="remote-back" class="rm-icon-btn" type="button" data-rm-icon="left" title="后退 (Alt+←)" aria-label="后退" disabled></button>
+              <button id="remote-next" class="rm-icon-btn" type="button" data-rm-icon="arrow" title="前进 (Alt+→)" aria-label="前进" disabled></button>
+              <button id="remote-up" class="rm-icon-btn" type="button" data-rm-icon="parent" title="上一级目录 (Alt+↑)" aria-label="上一级目录"></button>
+              <div id="remote-address">
+                <nav id="remote-trail" aria-label="当前位置"></nav>
+                <button id="remote-edit-path" type="button" class="rm-icon-btn" aria-label="编辑路径" title="编辑路径 (Ctrl+L)" data-rm-icon="edit"></button>
+              </div>
+              <div id="remote-path-edit" hidden>
+                <input id="remote-cwd" type="text" spellcheck="false" autocomplete="off" placeholder="/home/user" aria-label="远端路径">
+                <button id="remote-go" type="button" title="转到此目录 (Enter)">转到</button>
+                <button id="remote-path-cancel" type="button" class="rm-icon-btn" data-rm-icon="close" aria-label="取消编辑路径" title="取消 (Esc)"></button>
+              </div>
+            </div>
+            <div class="rm-file-tools">
+              <label class="rm-search" data-rm-icon="search"><input id="remote-filter" type="search" placeholder="筛选当前目录" aria-label="筛选远程目录" autocomplete="off" spellcheck="false"></label>
+              <label class="rm-sort rm-icon-btn" data-rm-icon="sort" title="排序">
+                <select id="remote-sort" aria-label="文件排序方式">
+                  <option value="name">名称 A → Z</option><option value="reverse">名称 Z → A</option>
+                  <option value="time">最近修改</option><option value="size">文件大小</option>
+                </select>
+              </label>
+              <button id="remote-upload" class="rm-icon-btn" type="button" title="上传文件到当前目录" aria-label="上传文件" data-rm-icon="up"></button>
+              <button id="remote-download" class="rm-icon-btn" type="button" title="下载当前目录到本地" aria-label="下载当前目录" data-rm-icon="down"></button>
+            </div>
+            <div id="remote-file-error" class="rm-notice" role="alert" hidden><span></span><button id="remote-retry-dir" type="button">重试</button></div>
+            <div id="remote-tree" class="remote-tree" role="listbox" aria-label="远程目录" tabindex="0"></div>
+            <div id="remote-transfer" role="status" hidden></div>
+            <footer class="rm-file-foot">
+              <span id="remote-file-count" role="status"></span>
+              <button id="remote-home-dir" type="button" title="返回远端主目录" data-rm-icon="home">主目录</button>
+            </footer>
+            <div id="remote-drop-hint" class="remote-drop-hint hidden" data-rm-icon="up">松开即可上传到当前目录</div>
+          </div>
+          <section id="remote-forward" class="remote-forward hidden" role="tabpanel" aria-labelledby="remote-ports-tab" hidden>
+            <div class="rm-section-title">新建转发</div>
+            <p>仅在本机 127.0.0.1 监听。留空本地端口可自动分配。</p>
+            <div class="rf-form">
+              <label>远端主机<input id="rf-host" type="text" value="127.0.0.1" placeholder="127.0.0.1" spellcheck="false" aria-label="远端主机"></label>
+              <label>远端端口<input id="rf-port" type="number" min="1" max="65535" placeholder="8080" aria-label="远端端口"></label>
+              <label>本地端口<input id="rf-local" type="number" min="0" max="65535" placeholder="自动" aria-label="本地端口"></label>
+              <button id="rf-add" class="rm-primary" type="button" data-rm-icon="plus">添加转发</button>
+            </div>
+            <div id="rf-error" class="rf-error hidden" role="alert"></div>
+            <div class="rm-section-title">正在转发</div>
+            <div id="rf-list" class="rf-list"></div>
+          </section>
+          <section id="remote-info" role="tabpanel" aria-labelledby="remote-info-tab" hidden>
+            <div class="rm-section-title">会话信息</div>
+            <dl id="remote-facts"></dl>
+            <div class="rm-section-title">连接选项</div>
+            <label class="rm-check"><input id="remote-auto" type="checkbox">断线自动重连</label>
+            <p id="remote-auto-note"></p>
+            <button id="remote-forget" class="rm-secondary" type="button">忘记凭据</button>
+          </section>
         </div>
       </div>
-      <div class="annot-tip">首次连接请先独立核对主机指纹。点「终端」打开远程 Shell，拖放或粘贴本地文件可以上传。按 Ctrl+S 保存远端文本时会先检查文件是否已被修改。</div>
-    </div>
+    </section>
       <section id="ziro-panel" class="side-panel ziro-panel hidden" aria-label="ZiroEDA 设计器">
         <div class="ziro-stage">
           <div id="ziro-loading" class="ziro-loading hidden">
@@ -2549,84 +2604,109 @@
     <div class="drop-overlay-hint">Markdown / 纯文本会导入当前文件夹并打开，图片等素材请用编辑器内的插入功能</div>
   </div>
 </div>
-<div id="remote-dialog" class="reg-modal hidden" role="dialog" aria-label="SSH 连接">
-  <div class="annot-editor-title">SSH 连接</div>
-  <div class="term-editor-row">
-    <label class="field-label">名称
-      <input id="remote-name" type="text" placeholder="例如：构建机">
-    </label>
-    <label class="field-label">主机
-      <input id="remote-host" type="text" placeholder="192.168.1.10 或 example.com">
-    </label>
+<dialog id="remote-dialog" class="rm-modal hidden" aria-labelledby="remote-dialog-title">
+  <header><i class="rm-avatar" data-rm-icon="server"></i>
+    <div><h2 id="remote-dialog-title">新建 SSH 连接</h2><p>可直接粘贴 ssh user@host -p 端口</p></div>
+    <button class="rm-icon-btn" type="button" data-rm-icon="close" data-rm-cancel="remote-cancel" aria-label="关闭"></button>
+  </header>
+  <div class="rm-dialog-body">
+    <div class="rm-form-grid">
+      <label class="rm-field">主机地址<input id="remote-host" type="text" spellcheck="false" autocomplete="off" placeholder="主机名、IP 或 user@host:22" autofocus></label>
+      <label class="rm-field">端口<input id="remote-port" type="number" min="1" max="65535" value="22"></label>
+    </div>
+    <div class="rm-form-grid rm-equal">
+      <label class="rm-field">用户名<input id="remote-user" type="text" autocomplete="off" spellcheck="false" placeholder="远端账户"></label>
+      <label class="rm-field">连接名称<input id="remote-name" type="text" autocomplete="off" placeholder="可选，例如 FPGA 构建机"></label>
+    </div>
+    <div class="rm-form-grid rm-auth-grid">
+      <label class="rm-field">认证方式<select id="remote-auth-kind">
+        <option value="password">密码</option><option value="key">私钥</option>
+      </select></label>
+      <label class="rm-field" id="remote-password-row">密码
+        <input id="remote-password" type="password" autocomplete="off" placeholder="留空可在连接时输入">
+      </label>
+      <label class="rm-field hidden" id="remote-passphrase-row">私钥口令
+        <input id="remote-passphrase" type="password" autocomplete="off" placeholder="无口令可留空">
+      </label>
+    </div>
+    <div id="remote-key-row" class="hidden">
+      <label class="rm-field">私钥文件<input id="remote-key" type="text" autocomplete="off" spellcheck="false" placeholder="选择本机私钥文件"></label>
+      <button id="remote-key-pick" type="button" class="rm-secondary">浏览…</button>
+    </div>
+    <fieldset class="rm-mode">
+      <legend>连接模式</legend>
+      <label><input id="remote-agent" type="radio" name="rm-mode" value="workspace" checked>
+        <span><strong>远程工作区</strong><small>部署工作区服务，可转发端口</small></span>
+      </label>
+      <label><input id="remote-sftp-only" type="radio" name="rm-mode" value="sftp">
+        <span><strong>SSH / SFTP</strong><small>仅文件与终端，无需部署服务</small></span>
+      </label>
+    </fieldset>
+    <div class="rm-choices">
+      <label class="rm-check"><input type="checkbox" id="remote-save-profile" checked>保存连接配置</label>
+      <label class="rm-check"><input type="checkbox" id="remote-remember">记住密码或口令</label>
+      <label class="rm-check"><input type="checkbox" id="remote-shell" checked>连接后打开终端</label>
+      <label class="rm-check" title="请仅在可信主机的连接选项中开启 X11 转发，远端应用可访问本地显示"><input type="checkbox" id="remote-use-x11">启用 X11 转发</label>
+    </div>
+    <p class="rm-dialog-hint" id="remote-mode-note"></p>
+    <p id="remote-form-error" class="rm-form-error" role="alert" hidden></p>
   </div>
-  <div class="term-editor-row three">
-    <label class="field-label">端口
-      <input id="remote-port" type="number" min="1" max="65535" value="22">
+  <footer>
+    <button id="remote-save-only" type="button" class="rm-plain" data-rm-icon="save">仅保存配置</button>
+    <span class="rm-fill"></span>
+    <button id="remote-cancel" type="button" class="rm-secondary">取消</button>
+    <button id="remote-connect" type="button" class="rm-primary" data-rm-icon="link">连接</button>
+  </footer>
+</dialog>
+<dialog id="remote-auth-dialog" class="rm-modal hidden" aria-labelledby="remote-auth-title">
+  <header><i class="rm-avatar" data-rm-icon="key"></i>
+    <div><h2>SSH 身份验证</h2><p id="remote-auth-title"></p></div>
+    <button class="rm-icon-btn" type="button" data-rm-icon="close" data-rm-cancel="remote-auth-cancel" aria-label="关闭"></button>
+  </header>
+  <div class="rm-dialog-body">
+    <label class="rm-field" id="remote-auth-pass-row">密码
+      <input id="remote-auth-pass" type="password" autocomplete="off">
     </label>
-    <label class="field-label">用户名
-      <input id="remote-user" type="text" placeholder="root">
+    <label class="rm-field hidden" id="remote-auth-passphrase-row">私钥口令（可选）
+      <input id="remote-auth-passphrase" type="password" autocomplete="off">
     </label>
-    <label class="field-label">认证方式
-      <select id="remote-auth-kind">
-        <option value="password">密码</option>
-        <option value="key">私钥</option>
-      </select>
-    </label>
+    <div id="remote-auth-note" class="rm-dialog-hint" role="status" hidden></div>
+    <label class="rm-check"><input type="checkbox" id="remote-auth-remember">记住密码或口令（当前 Windows 账户）</label>
+    <label class="rm-check"><input type="checkbox" id="remote-auth-shell" checked>连接后打开终端</label>
   </div>
-  <div id="remote-key-row" class="hidden">
-    <label class="field-label">私钥文件
-      <input id="remote-key" type="text" placeholder="C:\Users\you\.ssh\id_ed25519">
-    </label>
-    <button id="remote-key-pick" class="remote-browse" type="button">浏览…</button>
+  <footer><button id="remote-auth-cancel" class="rm-secondary" type="button">取消</button>
+    <button id="remote-auth-ok" class="rm-primary" type="button">连接</button></footer>
+</dialog>
+<dialog id="remote-review" class="rm-modal hidden" aria-labelledby="remote-review-title" aria-describedby="remote-review-text">
+  <header><i class="rm-avatar" data-rm-icon="shield"></i>
+    <div><h2 id="remote-review-title"></h2><p id="remote-review-host"></p></div>
+  </header>
+  <div class="rm-dialog-body">
+    <p id="remote-review-text"></p>
+    <div id="remote-fingerprints" hidden>
+      <span>原指纹</span><code id="remote-old-key" dir="ltr"></code>
+      <span>本次收到的指纹</span><code id="remote-new-key" dir="ltr"></code>
+    </div>
   </div>
-  <label class="field-label" id="remote-password-row">密码
-    <input id="remote-password" type="password" autocomplete="off">
-  </label>
-  <label class="field-label hidden" id="remote-passphrase-row">私钥口令（可选）
-    <input id="remote-passphrase" type="password" autocomplete="off">
-  </label>
-  <label class="git-check"><input type="checkbox" id="remote-save-profile" checked> 保存连接配置</label>
-  <label class="git-check"><input type="checkbox" id="remote-remember"> 记住密码或口令（当前 Windows 账户）</label>
-  <details class="ssh-advanced">
-    <summary>连接选项</summary>
-    <label><input type="checkbox" id="remote-sftp-only"> 仅 SSH 与 SFTP，不部署远端服务</label>
-    <label><input type="checkbox" id="remote-use-x11" title="请仅在可信主机的连接选项中开启 X11 转发，远端应用可访问本地显示"> 向此可信主机开放本地 X11 显示</label>
-    <label><input type="checkbox" id="remote-shell" checked> 连接后打开终端</label>
-    <small>工作区模式会在远端用户目录部署 digwriter-server。只对可信主机启用 X11。</small>
-  </details>
-  <div class="annot-editor-btns">
-    <button id="remote-cancel" type="button">取消</button>
-    <button id="remote-connect" type="button">连接</button>
+  <footer>
+    <button id="remote-review-cancel" type="button" class="rm-secondary" autofocus>取消</button>
+    <button id="remote-review-confirm" type="button" hidden></button>
+  </footer>
+</dialog>
+<dialog id="remote-trust" class="rm-modal hidden" aria-labelledby="remote-trust-title">
+  <header><i class="rm-avatar" data-rm-icon="shield"></i>
+    <div><h2 id="remote-trust-title">核对主机指纹</h2><p>首次连接需确认服务器身份</p></div>
+  </header>
+  <div class="rm-dialog-body">
+    <p id="remote-trust-text"></p>
+    <code id="remote-trust-fp" dir="ltr"></code>
+    <p class="rm-dialog-hint">请通过独立的可信渠道核对指纹。确认后会在本机记录，之后若指纹变化将阻止连接。</p>
   </div>
-</div>
-
-<div id="remote-auth-dialog" class="reg-modal hidden" role="dialog" aria-label="SSH 认证">
-  <div class="annot-editor-title" id="remote-auth-title">连接</div>
-  <label class="field-label" id="remote-auth-pass-row">密码
-    <input id="remote-auth-pass" type="password" autocomplete="off">
-  </label>
-  <label class="field-label hidden" id="remote-auth-passphrase-row">私钥口令（可选）
-    <input id="remote-auth-passphrase" type="password" autocomplete="off">
-  </label>
-  <div id="remote-auth-note" role="status" hidden></div>
-  <label class="git-check"><input type="checkbox" id="remote-auth-remember"> 记住密码或口令（当前 Windows 账户）</label>
-  <label class="git-check"><input type="checkbox" id="remote-auth-shell" checked> 连接后打开终端</label>
-  <div class="annot-editor-btns">
-    <button id="remote-auth-cancel" type="button">取消</button>
-    <button id="remote-auth-ok" type="button">连接</button>
-  </div>
-</div>
-
-<div id="remote-trust" class="reg-modal hidden" role="dialog" aria-label="主机指纹确认">
-  <div class="annot-editor-title">首次连接确认</div>
-  <p id="remote-trust-text" class="remote-trust-text"></p>
-  <code id="remote-trust-fp" class="remote-fp"></code>
-  <p class="settings-hint">信任后指纹会记录在本机；之后若服务器指纹变化，连接会被阻止。</p>
-  <div class="annot-editor-btns">
-    <button id="remote-trust-cancel" type="button">取消</button>
-    <button id="remote-trust-ok" type="button">信任并连接</button>
-  </div>
-</div>
+  <footer>
+    <button id="remote-trust-cancel" type="button" class="rm-secondary" autofocus>取消</button>
+    <button id="remote-trust-ok" type="button" class="rm-primary">信任并连接</button>
+  </footer>
+</dialog>
 
 <input id="ref-import-input" type="file" accept=".json,.ris,.bib,.txt" multiple hidden>
 <input id="image-input" type="file" accept="image/*" multiple hidden>
@@ -2765,6 +2845,7 @@
 <script src="js/sessions.js"></script>
 <script src="js/session-dialog.js"></script>
 <script src="js/app.js"></script>
+<script src="js/remote-files.js"></script>
 <script src="js/remote.js"></script>
 <script src="js/terminal.js"></script>
 <script src="js/slang.js"></script>

@@ -879,6 +879,12 @@ window.SF.find = (function () {
       return;
     }
     if (mod && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+      // The SSH panel has a local search for hosts and the selected directory.
+      // Leave Ctrl+Shift+F routed to workspace search above.
+      if (window.SF?.remote && event.target?.closest?.('#remote-library,#remote-files')) {
+        if (isOpen()) close();
+        return;
+      }
       /* 焦点在终端：不接管。Ctrl+F 只对编辑区生效，终端交还 shell。 */
       if (isTerminalNode(event.target)) return;
       var target = activeTarget();

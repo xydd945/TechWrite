@@ -15006,16 +15006,33 @@
       }, { id: 'terminal.copy', icon: '⧉', rank: 3 })
     ])];
   }
-  function ctxRemoteContextGroups() {
-    var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
-    var connected = !!(session && session.connected);
-    return [ctxGroup('远程会话', [
-      ctxItem('新建连接…', ctxClickId('remote-new'), { id: 'remote.new', icon: '+' }),
-      ctxItem('刷新目录', ctxClickId('remote-refresh'), { id: 'remote.refresh', icon: '⟳', disabled: !connected }),
-      ctxItem('上传到远端…', ctxClickId('remote-upload'), { id: 'remote.upload', icon: '↑', rank: 2, disabled: !connected }),
-      ctxItem('从远端下载…', ctxClickId('remote-download'), { id: 'remote.download', icon: '↓', rank: 2, disabled: !connected }),
-      ctxItem('在终端打开', ctxClickId('remote-terminal'), { id: 'remote.terminal', icon: '▸', rank: 3, disabled: !connected }),
-      ctxItem('断开连接', ctxClickId('remote-disconnect'), { id: 'remote.disconnect', icon: '×', danger: true, rank: 3, disabled: !connected })
+  function ctxRemoteContextGroups(target) {
+    const remote=SF.remote;
+    const session=remote?.sessionInfo?.();
+    const connected=!!session?.connected;
+    const add=ctxItem('新建连接…',ctxClickId('remote-new'),{id:'remote.new',glyph:'plus'});
+    if(target?.closest?.('#remote-library') || (remote && !document.getElementById('remote-library')?.hidden && !document.getElementById('remote-panel')?.hasAttribute('data-dual'))){
+      return [ctxGroup('主机列表',[
+        add,
+        ctxItem('搜索主机',()=>document.getElementById('remote-search')?.focus(),{id:'remote.find-host',glyph:'search'}),
+        ctxItem('刷新主机列表',()=>remote?.refreshHosts?.(),{id:'remote.host-refresh',glyph:'refresh'})
+      ])];
+    }
+    // Switching sessions while a menu is open must not retarget transfers.
+    const scoped=fn=>()=>{
+      if (!session?.sessionId || session.sessionId!==remote?.currentSessionId?.()) return SF.toast('会话已切换，请重新选择');
+      return fn();
+    };
+    const browser=connected && (remote?.browsing?.()??true);
+    return [ctxGroup('远程会话',[
+      add,
+      ctxItem('刷新目录',scoped(()=>remote.refreshDirectory()),{id:'remote.refresh',glyph:'refresh',disabled:!connected}),
+      browser && ctxItem('编辑远程路径',scoped(ctxClickId('remote-edit-path')),{id:'remote.path',glyph:'edit',hint:'Ctrl+L'}),
+      ctxItem('上传到远端…',scoped(ctxClickId('remote-upload')),{id:'remote.upload',glyph:'up',rank:2,disabled:!browser}),
+      ctxItem('从远端下载…',scoped(ctxClickId('remote-download')),{id:'remote.download',glyph:'down',rank:2,disabled:!browser}),
+      ctxItem('在终端打开',scoped(ctxClickId('remote-terminal')),{id:'remote.terminal',glyph:'terminal',rank:3,disabled:!connected}),
+      !connected && session?.sessionId && ctxItem('重连',scoped(ctxClickId('remote-reconnect')),{id:'remote.reconnect',glyph:'link'}),
+      ctxItem(connected||!session?.sessionId?'断开连接':'关闭会话',scoped(ctxClickId('remote-disconnect')),{id:'remote.disconnect',glyph:'power',danger:true,rank:3,disabled:!session?.sessionId})
     ])];
   }
   function ctxAgentContextGroups() {
@@ -15161,7 +15178,7 @@
   function ctxPanelCoreGroups(name, target) {
     var groups;
     if (name === 'terminal') groups = ctxTerminalContextGroups();
-    else if (name === 'remote') groups = ctxRemoteContextGroups();
+    else if (name === 'remote') groups = ctxRemoteContextGroups(target);
     else if (name === 'agent') groups = ctxAgentContextGroups();
     else if (name === 'calc') groups = ctxCalcContextGroups();
     else if (name === 'git') groups = ctxGitContextGroups();
@@ -15216,6 +15233,18 @@
       }
     }
     if(name==='remote'){
+      const host=target.closest('.rm-host,.rm-peer');
+      if(host){
+        const use=selector=>()=>host.isConnected&&!host.closest('[hidden],.hidden')?host.querySelector(selector)?.click():stale();
+        const live=host.matches('.rm-peer'),saved=host.matches('.remote-profile');
+        return ctxGroup(live?'已打开的会话':saved?'已保存的主机':'最近连接',[
+          ctxItem(live?'切换到此会话':'连接主机',use('.rm-host-main'),{id:'remote.connect-row',glyph:'remote',disabled:host.querySelector('.rm-host-main')?.disabled}),
+          saved && ctxItem('编辑连接…',use('[data-act="edit"]'),{id:'remote.edit-row',glyph:'edit'}),
+          host.dataset.endpoint && ctxItem('复制连接地址',()=>copyText(host.dataset.endpoint),{id:'remote.copy-host',glyph:'copy'}),
+          live && ctxItem(host.dataset.online==='true'?'断开此会话':'关闭此会话',use('[data-act="close"]'),{id:'remote.close-row',glyph:'power',danger:true}),
+          !live && ctxItem(saved?'删除连接配置':'从最近连接移除',use(saved?'[data-act="del"]':'[data-act="forget"]'),{id:'remote.remove-host',glyph:'trash',danger:true})
+        ]);
+      }
       const row=target.closest('.remote-row[data-path]');
       if(row){
         const file=row.dataset.path,session=SF.remote.currentSessionId();
