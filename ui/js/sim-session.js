@@ -112,6 +112,25 @@
     if(previous.running!==status.running||previous.finished!==status.finished||count||s.forceRender){s.forceRender=false;changed();}
     return status;
   }
+  async function tunnel(route,port){
+    const sessions=SF.remote.listSessions().filter(c=>c.connected&&c.mode==='agent');
+    const identity=c=>[c.label,c.port,c.fingerprint].join('\n');
+    let target=sessions.find(c=>c.sessionId===route.sessionId);
+    if(!target&&route.identity){
+      const matches=sessions.filter(c=>c.fingerprint&&identity(c)===route.identity);
+      if(matches.length===1)target=matches[0];
+    }
+    if(!target||route.identity&&identity(target)!==route.identity)throw Error('原 SSH 工作区未连接或身份已变化，请核对主机后再附加');
+    const sessionId=target.sessionId;
+    const rule=await SF.api.remoteForwardAdd(sessionId,0,'127.0.0.1',port);
+    let removed;
+    const release=()=>removed??=SF.api.remoteForwardRemove(sessionId,rule.ruleId)
+      .catch(()=>{if(SF.remote.sessionInfo(sessionId).connected)report('临时转发未能关闭，请在远程面板检查端口');});
+    if(!Number.isInteger(rule.localPort)||!rule.localPort||!SF.remote.sessionInfo(sessionId).connected){
+      await release();throw Error('未建立仿真转发，请检查 SSH 连接和远端端口');
+    }
+    return {port:rule.localPort,release,host:target.label,route:{sessionId,identity:identity(target)}};
+  }
   async function start(options,old=null){
     const workspace=project();if(!workspace)throw Error('请先打开工作区');
     const attached=options.method==='attach',bridge=options.method==='verilator';
@@ -121,11 +140,21 @@
     if(!attached&&!spec.program)throw Error('请选择可信的仿真程序');
     if(attached&&(!Number.isInteger(spec.localPort)||spec.localPort<1||spec.localPort>65535||!options.key))throw Error('请填入端口和本次会话控制密钥');
     const controller=new AbortController();
-    let s,client;
+    let s,client,route;
     const job=SF.jobs.start({owner:'sim.open.'+crypto.randomUUID(),panel:id,title:'仿真连接',
       stage:attached?'附加':'启动',cancel:()=>controller.abort(),locate:show});
     try{
-      client=await SF.stdio.open(spec,{closed:e=>failed(s,client,e),warning:report});
+      if(attached&&options.remote){
+        route=await tunnel(options.remote,spec.localPort);
+        options={...options,remote:route.route,label:options.label||'远端仿真 · '+route.host};
+        spec.localPort=route.port;
+        if(controller.signal.aborted||own!==inc||workspace!==project())throw abort();
+      }
+      client=await SF.stdio.open(spec,{closed:e=>{route?.release();failed(s,client,e);},warning:report});
+      if(route){
+        const close=client.close;
+        client.close=async()=>{try{await close();}finally{await route.release();}};
+      }
       clients.add(client);
       if(controller.signal.aborted)throw abort();
       const hello=await client.request('session.hello',{protocol:'digwriter.sim/1',...(attached?{key:options.key}:{})},{signal:controller.signal,timeout:12000});
@@ -159,6 +188,7 @@
       if(s&&!old&&services.get(s.ctx.id)===s){services.delete(s.ctx.id);s.closed=true;}
       if(old&&old.client===client)old.client=null;
       if(client){clients.delete(client);await client.close().catch(()=>{});}
+      else if(route)await route.release();
       if(controller.signal.aborted||own!==inc||e.name==='AbortError'){job.invalidate('连接已取消');throw abort();}
       job.fail(e);throw e;
     }
@@ -308,7 +338,7 @@
     dlg.show();
   }
   function connect(method='verilator'){
-    const type=field('会话方式',method,[['verilator','启动 Verilator 模型'],['attach','附加本机调试端口'],['adapter','启动自定义适配器']]);
+    const type=field('会话方式',method,[['verilator','启动 Verilator 模型'],['attach','附加本机或远端端口'],['adapter','启动自定义适配器']]);
     const exe=field('程序完整路径',method==='verilator'?nextModel:'');
     const browse=btn('浏览…',null,handle(async()=>{
       const path=await SF.api.invoke('plugin:dialog|open',{options:{multiple:false,directory:false,title:'选择受信任的调试程序'}});
@@ -318,17 +348,21 @@
     const key=field('会话控制密钥','',null,{type:'password',autocomplete:'off',spellcheck:false});
     const args=field('参数字符串数组','[]',null,{rows:2,spellcheck:false});
     const title=field('会话名','');
-    const launch=row(label(exe),browse),custom=label(args),attach=row(label(port),label(key));
+    const remotes=SF.remote.listSessions().filter(c=>c.connected&&c.mode==='agent');
+    const remote=field('仿真所在位置','',[['','本机回环'],...remotes.map(c=>[c.sessionId,c.label])]);
+    const launch=row(label(exe),browse),custom=label(args),attach=el('div','device-form');
+    attach.append(label(remote,'远端会话通过当前 SSH 工作区建立临时转发。调试程序须主动监听回环端口。'),row(label(port),label(key)));
     const hint=note('');
     const dlg=modal('打开仿真会话',{text:'仅启动可信程序。它将以当前账户访问工程。控制密钥仅用于本次连接和重连。',apply:'连接',async submit(){
       const values=type.value==='adapter'?JSON.parse(args.value):[];
       if(!Array.isArray(values)||values.some(v=>typeof v!=='string'))throw Error('需要 JSON 字符串数组');
-      await start({method:type.value,label:title.value.trim(),program:exe.value.trim(),port:port.value,key:key.value,arguments:values});
+      await start({method:type.value,label:title.value.trim(),program:exe.value.trim(),port:port.value,key:type.value==='attach'?key.value:'',arguments:values,
+        remote:type.value==='attach'&&remote.value?{sessionId:remote.value}:null});
       key.value='';
     }});
     type.onchange=()=>{
       launch.hidden=type.value==='attach';attach.hidden=!launch.hidden;custom.hidden=type.value!=='adapter';
-      hint.textContent=type.value==='attach'?'使用 session.py --listen 输出的本机端口和控制密钥。':type.value==='verilator'?
+      hint.textContent=type.value==='attach'?'使用 session.py --listen 输出的回环端口和控制密钥。':type.value==='verilator'?
         '选择由调试模板生成的 obj_dw/Vdw 可执行文件。无需提供额外参数。':'程序需实现 digwriter.sim/1 协议，通过标准输入输出提供服务。';
     };
     dlg.body.append(row(label(type),label(title)),launch,custom,attach,hint);

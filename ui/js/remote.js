@@ -1066,7 +1066,7 @@ window.SF.remote = (function () {
     const conn=id?sessions.get(id):state.conn;
     if(!conn)return {connected:false,sessionId:'',mode:'',label:''};
     return {connected:active(conn),sessionId:conn.sessionId,mode:conn.mode,host:conn.host,
-      label:conn.user+'@'+conn.host,status:conn.status,port:conn.port,
+      label:conn.user+'@'+conn.host,status:conn.status,port:conn.port,fingerprint:conn.fingerprint,
       x11Default:!!conn.profile.x11,agentDisplay:conn.mode==='agent'&&conn.x11?.state==='ok'};
   }
 
