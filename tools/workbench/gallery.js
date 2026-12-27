@@ -578,7 +578,9 @@
       ensure(document.activeElement.id==='remote-host','initial host focus');
       await take('connect',$('#remote-dialog'));
       change('#remote-auth-kind','key');pick('#remote-sftp-only');
-      ensure($('#remote-use-x11').disabled,'X11 limited to workspace');
+      ensure(!$('#remote-use-x11').disabled&&!$('#remote-use-x11').checked,'direct X11 requires opt-in');
+      pick('#remote-use-x11');
+      ensure($('#remote-use-x11').checked,'direct SSH permits X11 without agent');
       await take('key',$('#remote-dialog'));pick('#remote-cancel');
       await remote.connectProfile(hosts[0]);
       await take('files');pick('#remote-ports-tab');await take('ports');

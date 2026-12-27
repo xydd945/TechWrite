@@ -10,6 +10,7 @@ const JSZip=require('../../ui/vendor/drawio/js/jszip/jszip.min.js');
 const {root,version,read,pack}=require('./sources.cjs');
 const {build,reserve,writeArtifact,digest}=require('./build.cjs');
 const filename='DigWriter_'+version+'_x64-portable.zip';
+const displayFilename='DigWriter_'+version+'_x64-portable-x11.zip';
 const dist=path.join(root,'dist');
 function desktop() {
   const exe=read('src-tauri/target/release/dig-writer.exe');
@@ -21,11 +22,11 @@ function desktop() {
   return exe;
 }
 
-async function payload() {
+async function payload(withDisplay=false) {
   const {book,files}=await build();
   const inputs=new Map([['dig-writer.exe',desktop()],['icon.ico',read('src-tauri/icons/icon.ico')],
     ['DigWriter-Guide.html',book],...files]);
-  for(const file of runtime())inputs.set(file.slice('src-tauri/'.length),read(file));
+  for(const file of runtime(withDisplay))inputs.set(file.slice('src-tauri/'.length),read(file));
   const names=new Set();
   for(const key of inputs.keys()) {
     const folded=key.toLowerCase();
@@ -49,10 +50,13 @@ async function verify(bytes,inputs) {
   console.log('Verified',inputs.size,'portable files against build inputs');
 }
 async function main() {
-  const flag=process.argv[2];
-  if(flag && !['--verify','--verify-binary'].includes(flag))throw Error('Use --verify, --verify-binary or no arguments');
+  const args=process.argv.slice(2);
+  const withDisplay=args.includes('--with-display');
+  const artifact=withDisplay?displayFilename:filename;
+  const flag=args.find(value=>value!=='--with-display');
+  if(flag && !['--verify','--verify-binary'].includes(flag))throw Error('Use --verify or --verify-binary and optionally --with-display');
   if(flag==='--verify-binary') {
-    const zip=await JSZip.loadAsync(fs.readFileSync(path.join(dist,filename)));
+    const zip=await JSZip.loadAsync(fs.readFileSync(path.join(dist,artifact)));
     const members=Object.keys(zip.files).filter(name=>name.toLowerCase()==='dig-writer.exe');
     assert.deepEqual(members,['dig-writer.exe']);
     const entry=zip.file(members[0]);
@@ -62,11 +66,11 @@ async function main() {
     return;
   }
   reserve(root);
-  const inputs=await payload();
-  if(flag) return verify(fs.readFileSync(path.join(dist,filename)),inputs);
+  const inputs=await payload(withDisplay);
+  if(flag) return verify(fs.readFileSync(path.join(dist,artifact)),inputs);
   const bytes=await pack(inputs);
   await verify(bytes,inputs);
-  writeArtifact(dist,filename,bytes);
+  writeArtifact(dist,artifact,bytes);
 }
-module.exports={runtime,desktop,verify,filename,payload};
+module.exports={runtime,desktop,verify,filename,displayFilename,payload};
 if(require.main===module)main().catch(err=>{console.error(err);process.exitCode=1;});

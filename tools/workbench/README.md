@@ -440,6 +440,9 @@ pwsh.exe -NoProfile -File tools/workbench/installer-smoke.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/build-inno.ps1
 node tools/handbook/portable.cjs
 node tools/handbook/portable.cjs --verify
+# 可选，另建带本机 X Server 的完整便携包
+node tools/handbook/portable.cjs --with-display
+node tools/handbook/portable.cjs --with-display --verify
 ```
 
 使用 PowerShell 7 运行 `installer-smoke.ps1`。脚本为测试版指定独立 AppId 和临时目标，禁用快捷方式、卸载登记和旧版本迁移。它先检查构建出的 `DigWriter.CardSmoke` 包含测试引擎，且生产包验证器拒绝这个测试身份。默认通过 Cargo 集成测试调用向导的真实安装代码和同一内嵌引擎。测试从只有 `sf-desk.log` 的目录开始，核对进度回调、只读卸载文件拦截、原地静默重装、卸载日志追加、逐文件 SHA-256 和卸载后的日志保留。完成后清理本轮临时目录。
@@ -454,6 +457,8 @@ node tools/handbook/portable.cjs --verify
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/live-ssh.ps1 -ServerName lab.example.org -UserName labuser -Label live01
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/live-ssh.ps1 -ServerName lab.example.org -UserName labuser -Label display01 -WithDisplay
 ```
+
+需要验证空白 Vivado 2024.2 图形界面时，在具备工具使用权限、Python 3 和私有临时目录的测试环境下单独使用 `-WithVivado`。它包含 `-WithDisplay`，另外在独立 PTY 里运行限时的 Tcl 图形启动与退出检查。可能短暂出现空白工具窗口。检查不读取工程，脚本不记录远端输出。图形测试的 `xdpyinfoMs` 覆盖完整显示检查，包括显式请求的 Vivado 启停时间。
 
 第一条运行 SSH 固定回显和 SFTP 元数据查询。第二条还启动专属 VcXsrv，通过当前 SSH 连接运行远端 `xdpyinfo`，结束后停止本次进程。测试环境需要完整的 X Server 资源。不得把真实主机的数据用于配图。
 

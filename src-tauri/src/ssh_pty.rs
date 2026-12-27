@@ -56,6 +56,7 @@ pub(super) async fn shell(
     conn: &SshConn,
     cols: u16,
     rows: u16,
+    display: Option<&Grant>,
 ) -> Result<(Channel<client::Msg>, Vec<Vec<u8>>), String> {
     let mut early = vec![];
     let mut channel = conn
@@ -79,6 +80,16 @@ pub(super) async fn shell(
         .await
         .map_err(|e| e.to_string())?;
     reply(&mut channel, &mut early).await?;
+    // X11 is a request on this specific session channel. An exec request
+    // on a different channel or starting an X server locally cannot set the
+    // environment of a shell that is already running.
+    if let Some(grant) = display {
+        let info = request_x11_forward(&mut channel, grant).await;
+        if info.state != "ok" {
+            let _ = channel.close().await;
+            return Err(format!("X11 转发未建立。{}。可在连接详情中打开普通终端。", info.detail));
+        }
+    }
     channel
         .request_shell(true)
         .await
@@ -93,8 +104,9 @@ pub(crate) async fn open(
     session: String,
     cols: u16,
     rows: u16,
+    display: Option<Arc<Grant>>,
 ) -> Result<String, String> {
-    let (channel, early) = timeout(Duration::from_secs(15), shell(&conn, cols, rows))
+    let (channel, early) = timeout(Duration::from_secs(15), shell(&conn, cols, rows, display.as_deref()))
         .await
         .map_err(|_| "等待 SSH 终端超时")??;
     let (mut read, write) = channel.split();

@@ -15031,6 +15031,7 @@
       ctxItem('上传到远端…',scoped(ctxClickId('remote-upload')),{id:'remote.upload',glyph:'up',rank:2,disabled:!browser}),
       ctxItem('从远端下载…',scoped(ctxClickId('remote-download')),{id:'remote.download',glyph:'down',rank:2,disabled:!browser}),
       ctxItem('在终端打开',scoped(ctxClickId('remote-terminal')),{id:'remote.terminal',glyph:'terminal',rank:3,disabled:!connected}),
+      ctxItem('新建 X11 图形终端…',scoped(ctxClickId('remote-x11-terminal')),{id:'remote.x11',glyph:'remote',rank:3,disabled:!connected}),
       !connected && session?.sessionId && ctxItem('重连',scoped(ctxClickId('remote-reconnect')),{id:'remote.reconnect',glyph:'link'}),
       ctxItem(connected||!session?.sessionId?'断开连接':'关闭会话',scoped(ctxClickId('remote-disconnect')),{id:'remote.disconnect',glyph:'power',danger:true,rank:3,disabled:!session?.sessionId})
     ])];

@@ -104,7 +104,8 @@ const api = {
     return { conflict: false, mtime: 2, size: Buffer.from(String(content), 'base64').length };
   },
   async remoteExec() { return { code: 0, stdout: '', stderr: '', truncated: false }; },
-  async remoteTermOpen(sessionId, cols, rows) {
+  async remoteTermOpen(sessionId, cols, rows, shell, direct, x11) {
+    (calls.terminalOptions??=[]).push({sessionId,direct,x11});
     calls.termOpen.push([sessionId, cols, rows]);
     termSeq += 1;
     return { termId: 't' + termSeq };
@@ -680,6 +681,23 @@ async function connectProfile(password) {
     assert.strictEqual(calls.write[0].baseMtime, 1);
     assert.strictEqual(calls.write[0].baseSize, 7);
     assert.strictEqual(result.written.mtime, 2);
+  });
+
+  await test('SSH 直连的图形转发按终端单独确认，不给普通终端或下一次连接授权', async()=>{
+    const id=win.SF.remote.currentSessionId();
+    const count=calls.termOpen.length;
+    $('remote-x11-terminal').click();
+    assert.equal($('remote-review').dataset.kind,'display');
+    $('remote-review-cancel').click();await flush();
+    assert.equal(calls.termOpen.length,count);
+    $('remote-x11-terminal').click();
+    $('remote-review-confirm').click();await flush();
+    assert.deepEqual(calls.terminalOptions.at(-1),{sessionId:id,direct:true,x11:true});
+    assert.match(doc.querySelector('.terminal-tab.active .tt-kind').textContent,/X11/);
+    assert.equal(win.SF.remote.sessionInfo().x11Default,false);
+    $('remote-plain-terminal').click();await flush();
+    assert.deepEqual(calls.terminalOptions.at(-1),{sessionId:id,direct:true,x11:false});
+    win.SF.terminal.closeAll();
   });
 
   await test('降级模式断开走 ssh_disconnect', async function () {

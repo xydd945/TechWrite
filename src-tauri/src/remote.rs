@@ -1520,6 +1520,7 @@ pub async fn remote_term_open(
     app:AppHandle,
     ssh_state:State<'_, SshState>,
     direct: Option<bool>,
+    x11: Option<bool>,
     state: State<'_, RemoteState>,
     session_id: String,
     cols: u16,
@@ -1528,7 +1529,22 @@ pub async fn remote_term_open(
 ) -> Result<TermOpenResult, String> {
     if direct.unwrap_or(false) {
         let conn=ssh::conn_for(&ssh_state,&session_id).await?;
-        let term_id=ssh::pty::open(app,conn,session_id,cols,rows).await?;
+        let display = if x11 == Some(true) {
+            let host = app.clone();
+            let (port, grant) = tauri::async_runtime::spawn_blocking(move || {
+                let status = crate::xserver::ensure_running(&host)?;
+                if !status.running {
+                    return Err(format!("本机 X Server 未启动。{}", status.detail));
+                }
+                let port = crate::xserver::local_port();
+                let grant = host.state::<crate::xserver::XServerState>().grant(port)?;
+                Ok::<_, String>((port, grant))
+            }).await.map_err(|_| "启动 X11 显示服务的任务异常退出")??;
+            Some(conn.direct_display(port, grant)?)
+        } else {
+            None
+        };
+        let term_id=ssh::pty::open(app,conn,session_id,cols,rows,display).await?;
         return Ok(TermOpenResult{term_id});
     }
     let session = session_for(&state, &session_id).await?;

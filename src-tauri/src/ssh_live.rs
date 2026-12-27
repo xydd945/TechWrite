@@ -89,9 +89,10 @@ async fn check(display: bool, service: bool) {
         None
     };
     let mut display_ms = None;
+    let mut interactive = None;
     if display {
         let start = Instant::now();
-        check_display(&conn).await;
+        interactive = Some(check_display(&conn).await);
         display_ms = Some(ms(start));
     }
     let start = Instant::now();
@@ -105,16 +106,114 @@ async fn check(display: bool, service: bool) {
     fs::remove_dir(work).expect("Unexpected persistent state");
     let mut report = serde_json::json!({"connectMs":connected,"metadataMs":metadata,"echoMs":echo,
         "xdpyinfoMs":display_ms,"disconnectMs":disconnected,"hostVerified":true,"storedCredentials":false});
+    if let Some(data) = interactive { report["terminal"] = data; }
     if let Some(service) = service_report {
         report["service"] = service;
     }
     println!("DW_LIVE_RESULT {report}");
 }
 
-async fn check_display(conn: &SshConn) {
+// Exercise a real interactive shell, including its startup scripts. The exec
+// channel above is a separate SSH session and cannot validate a terminal's
+// DISPLAY. Never print shell banners, command output or authentication material.
+async fn interactive_display(conn: &SshConn, grant: Option<&Grant>) -> (bool, bool, bool, bool) {
+    let (mut channel, _) = tokio::time::timeout(Duration::from_secs(20), pty::shell(conn, 132, 26, grant))
+        .await.expect("Display query timeout").expect("X11 interactive session could not open");
+    // Deliberately split the markers so the PTY echo cannot satisfy the checks.
+    let script = concat!(
+        "test -n \"$DISPLAY\" && printf 'DW_%s\\n' DISPLAY; ",
+        "if test -n \"$DISPLAY\" && xdpyinfo >/dev/null 2>&1; then printf 'DW_%s\\n' READY; fi; ",
+        "command -v vivado >/dev/null 2>&1 && printf 'DW_%s\\n' VIVADO; ",
+        "command -v xterm >/dev/null 2>&1 && printf 'DW_%s\\n' XTERM; ",
+        "printf 'DW_%s\\n' FINISHED; exit 0\r"
+    );
+    channel.data_bytes(script.as_bytes().to_vec()).await.expect("X11 interactive command failed");
+    let mut text = Vec::new();
+    let stop = tokio::time::Instant::now() + Duration::from_secs(25);
+    loop {
+        match tokio::time::timeout_at(stop, channel.wait()).await {
+            Err(_) => panic!("Display query timeout"),
+            Ok(None | Some(ChannelMsg::Close)) => break,
+            Ok(Some(ChannelMsg::Data {data})) if text.len()<65536 => text.extend(data),
+            _ => {}
+        }
+    }
+    let out = String::from_utf8_lossy(&text);
+    assert!(out.contains("DW_FINISHED"), "X11 interactive command did not finish");
+    (out.contains("DW_DISPLAY"),out.contains("DW_READY"),out.contains("DW_VIVADO"),out.contains("DW_XTERM"))
+}
+
+// Optional, distinct from a plain SSH display check. Start an empty Vivado
+// instance only under the explicitly authorized test account. All generated
+// files, user settings and the Tcl driver belong to one temporary directory.
+async fn check_vivado(conn:&SshConn, grant:&Grant) {
+    let (mut channel,_) = tokio::time::timeout(Duration::from_secs(20),pty::shell(conn,132,26,Some(grant)))
+        .await.expect("X11 interactive session timeout").expect("X11 interactive session failed");
+    let probe = r#"import os, tempfile, subprocess, shutil, signal
+def report(s):
+    print("DW_GUI_" + s,flush=True)
+with tempfile.TemporaryDirectory(prefix="dw-gui-",dir="/tmp") as work:
+    env=os.environ.copy()
+    auth=env.get("XAUTHORITY") or os.path.join(env["HOME"],".Xauthority")
+    tool=shutil.which("vivado")
+    if not tool or not env.get("DISPLAY"):
+        report("NO_TOOL_OR_DISPLAY")
+        raise SystemExit(2)
+    env.update(HOME=work,TMPDIR=work,XAUTHORITY=auth,XILINX_LOCAL_USER_DATA=work)
+    with open(os.path.join(work,"verify.tcl"),"w") as f:
+        f.write("if {[catch {start_gui} why]} {exit 21}\nafter 600\nstop_gui\nputs [join {DW UI STARTED} _]\nexit 0\n")
+    p=subprocess.Popen([tool,"-mode","tcl","-nolog","-nojournal","-notrace","-source","verify.tcl"],cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
+    try:
+        output=p.communicate(timeout=75)[0]
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid,signal.SIGTERM)
+        try:
+            p.communicate(timeout=6)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid,signal.SIGKILL)
+            p.communicate()
+        report("TIMEOUT")
+        raise SystemExit(3)
+    if p.returncode!=0 or b"DW_UI_STARTED" not in output.splitlines() or b"17-1374" in output:
+        reason="DISPLAY_ERROR" if b"17-1374" in output else "TOOL_ERROR"
+        report(reason)
+        raise SystemExit(4)
+    if b"Vivado v2024.2" in output:
+        report("VERSION_2024_2")
+report("OK")
+"#;
+    // The test driver is fixed. Do not save it in the login shell history.
+    // No commands are injected into an existing user's shell.
+    assert!(!probe.contains('\''));
+    let script=format!("HISTFILE=/dev/null; python3 -c '{probe}'; exit $?\n").replace('\n',"\r");
+    channel.data_bytes(script.into_bytes()).await.expect("X11 Vivado command failed");
+    let mut output=Vec::new();
+    let deadline=tokio::time::Instant::now()+Duration::from_secs(99);
+    let mut code=None;
+    loop {
+        match tokio::time::timeout_at(deadline,channel.wait()).await {
+            Err(_)=>panic!("X11 Vivado session timeout"),
+            Ok(None|Some(ChannelMsg::Close))=>break,
+            Ok(Some(ChannelMsg::Data{data})) if output.len()<256*1024=>output.extend(data),
+            Ok(Some(ChannelMsg::ExitStatus{exit_status}))=>code=Some(exit_status),
+            _=>{}
+        }
+    }
+    let text=String::from_utf8_lossy(&output);
+    if !text.lines().any(|s|s.trim()=="DW_GUI_OK")||code!=Some(0) {
+        if text.contains("DW_GUI_DISPLAY_ERROR"){panic!("X11 Vivado display test failed");}
+        if text.contains("DW_GUI_NO_TOOL_OR_DISPLAY"){panic!("X11 Vivado not on PATH or no display");}
+        if text.contains("DW_GUI_TOOL_ERROR"){panic!("X11 Vivado returned a startup error");}
+        if text.contains("DW_GUI_TIMEOUT"){panic!("X11 Vivado startup timeout");}
+        panic!("X11 Vivado test could not run");
+    }
+    assert!(text.contains("DW_GUI_VERSION_2024_2"),"X11 unexpected Vivado version");
+}
+
+async fn check_display(conn: &SshConn) -> serde_json::Value {
     let display = crate::xserver::TestDisplay::launch().expect("Private display failed");
     let (port, grant) = display.binding();
-    conn.allow_display(port, grant);
+    conn.allow_display(port, grant.clone());
     let (mut channel, info) = conn
         .open_exec_channel_x11("xdpyinfo", true)
         .await
@@ -141,6 +240,17 @@ async fn check_display(conn: &SshConn) {
         text.contains("name of display") && text.contains("version number") && code == Some(0),
         "Display query did not complete"
     );
+    let plain = interactive_display(conn, None).await;
+    let first = conn.direct_display(port, display.binding().1).expect("X11 interactive grant");
+    let one = interactive_display(conn, Some(&first)).await;
+    let second = conn.direct_display(port, display.binding().1).expect("X11 second grant");
+    assert!(Arc::ptr_eq(&first,&second), "X11 grant changed across interactive shells");
+    let two = interactive_display(conn, Some(&second)).await;
+    assert!(one.0 && two.0, "X11 interactive DISPLAY is unset");
+    assert!(one.1 && two.1, "X11 interactive xdpyinfo failed");
+    let vivado = std::env::var("DIGWRITER_X11_E2E_VIVADO").as_deref()==Ok("1");
+    if vivado {check_vivado(conn,&second).await;}
+    serde_json::json!({"vivadoGui":vivado,"plainHasDisplay":plain.0,"forwardedShells":2,"xdpyinfo":true,"vivadoOnPath":one.2,"xtermOnPath":one.3})
 }
 
 #[tokio::test(flavor = "multi_thread")]

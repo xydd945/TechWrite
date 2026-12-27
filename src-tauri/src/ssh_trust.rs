@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(conn.x11.port.load(Ordering::Relaxed), 0);
         assert_eq!(lab.logins.load(Ordering::Relaxed), 1);
         let (mut channel, early) =
-            tokio::time::timeout(Duration::from_secs(4), pty::shell(&conn, 80, 24))
+            tokio::time::timeout(Duration::from_secs(4), pty::shell(&conn, 80, 24, None))
                 .await
                 .unwrap()
                 .unwrap();

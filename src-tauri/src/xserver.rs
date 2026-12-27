@@ -316,9 +316,10 @@ fn find_adoptable() -> Option<(u16, Option<u32>)> {
 
 fn resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     if let Ok(dir) = app.path().resource_dir() {
-        let p = dir.join("xserver");
-        if p.join("vcxsrv.exe").exists() {
-            return Ok(p);
+        for p in [dir.join("xserver"), dir.join("resources").join("xserver")] {
+            if p.join("vcxsrv.exe").is_file() {
+                return Ok(p);
+            }
         }
     }
     /* 开发态回退：仓库内资源目录 */

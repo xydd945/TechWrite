@@ -103,14 +103,14 @@ async function test(name,run){await run();passed++;console.log('ok',name);}
     }
     edit('remote-port','22');
     click('remote-use-x11');click('remote-sftp-only');
-    assert.ok($('remote-use-x11').disabled&&!$('remote-use-x11').checked);
+    assert.ok(!$('remote-use-x11').disabled&&$('remote-use-x11').checked);
     edit('remote-password','not-storable');
     click('remote-save-only');click('remote-save-only');
     await wait(()=>$('remote-dialog').classList.contains('hidden'));
     assert.equal(sessions.length,0);
     assert.equal(saved.length,1);
     assert.equal(saved[0].sftpOnly,true);
-    assert.equal(saved[0].x11,false);
+    assert.equal(saved[0].x11,true);
     assert.equal($('remote-password').value,'');
     assert.ok(!('password' in saved[0])&&!JSON.stringify(saved).includes('not-storable'));
   });

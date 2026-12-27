@@ -6,9 +6,11 @@ param(
   [ValidateRange(1,65535)][int]$Port=22,
   [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label='live',
   [switch]$WithDisplay,
+  [switch]$WithVivado,
   [switch]$TemporaryService
 )
 $ErrorActionPreference='Stop'
+if($WithVivado){$WithDisplay=$true}
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 . (Join-Path $PSScriptRoot 'storage.ps1')
 Assert-WorkbenchSpace $root 28GB
@@ -46,6 +48,8 @@ try {
   $psi.WorkingDirectory=$dir
   $envs=$psi.EnvironmentVariables
   $envs.Remove('DIGWRITER_X11_E2E_PASS')
+  $envs.Remove('DIGWRITER_X11_E2E_VIVADO')
+  if($WithVivado){$envs['DIGWRITER_X11_E2E_VIVADO']='1'}
   $envs['DIGWRITER_X11_E2E_HOST']=$ServerName
   $envs['DIGWRITER_X11_E2E_PORT']=[string]$Port
   $envs['DIGWRITER_X11_E2E_USER']=$UserName
@@ -88,7 +92,8 @@ try {
   if ($TemporaryService -and (!$summary.service.cleanup -or !$summary.service.isolatedHome -or !$summary.service.displayMs)){
     throw 'Temporary operation incomplete'
   }
-  if ($WithDisplay -and !$summary.xdpyinfoMs){throw 'Missing display measurement'}
+  if ($WithDisplay -and (!$summary.xdpyinfoMs -or !$summary.terminal.xdpyinfo -or $summary.terminal.forwardedShells -ne 2)){throw 'Missing interactive display measurement'}
+  if ($WithVivado -and !$summary.terminal.vivadoGui){throw 'Missing Vivado GUI verification'}
   New-Item -ItemType Directory -Path $results -Force|Out-Null
   $summary|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $results 'summary.json') -Encoding UTF8
   Write-Output 'Host key, SSH command, SFTP metadata and clean disconnect verified'

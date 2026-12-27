@@ -508,7 +508,7 @@ window.SF.terminal = (function () {
     var empty = $('terminal-empty');
     if (empty) empty.hidden = state.terms.length > 0;
     els.tabs.innerHTML = state.terms.map(function (item) {
-      var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : 'SSH';
+      var kindText = item.suspended ? '已断开' : item.kind === 'local' ? '本地' : item.x11?'SSH · X11':'SSH';
       return '<div class="terminal-tab' + (item.uid === state.activeUid ? ' active' : '') +
         (item.exited ? ' exited' : item.suspended ? ' suspended' : '') + '" data-uid="' + esc(item.uid) + '" role="tab"' +
         ' aria-selected="' + (item.uid === state.activeUid ? 'true' : 'false') + '"' +
@@ -1212,7 +1212,29 @@ window.SF.terminal = (function () {
   }
 
   /* 远端工作区使用 agent 的 PTY，纯 SFTP 模式复用已验证的 SSH 传输。 */
-  async function openRemote(sessionId) {
+  // A DISPLAY belongs to the SSH channel that negotiated it. A one-off
+  // approval must not silently authorize a replacement SSH connection.
+  async function startRemoteChannel(entry, session, preference) {
+    const wantX11=preference ?? session.x11Default ?? false;
+    const direct=session.mode==='sftp' || preference===false || (wantX11 && !session.agentDisplay);
+    const requestX11=direct && wantX11;
+    entry.x11Preference=preference;
+    try {
+      const result=await register(entry,()=>api.remoteTermOpen(
+        entry.sessionId,entry.term.cols,entry.term.rows,null,direct,requestX11));
+      entry.x11=!!(requestX11 || !direct && session.agentDisplay);
+      if(requestX11) {
+        SF.remote?.reportDisplay?.(entry.sessionId,true);
+        document.dispatchEvent(new CustomEvent('sf:x11-refresh'));
+      }
+      return result;
+    } catch(err) {
+      if(requestX11)SF.remote?.reportDisplay?.(entry.sessionId,false,errMsg(err));
+      throw err;
+    }
+  }
+
+  async function openRemote(sessionId, options={}) {
     if (!state.ready) init();
     bindTermEvents();
     var session = sessionOf(sessionId);
@@ -1248,7 +1270,7 @@ window.SF.terminal = (function () {
 
     var opened = null;
     try {
-      opened = await register(entry,()=>api.remoteTermOpen(entry.sessionId, entry.term.cols, entry.term.rows, null, session.mode==='sftp'));
+      opened = await startRemoteChannel(entry,session,options?.x11);
     } catch (err) {
       disposeEntry(entry);
       toast('打开远端终端失败：' + errMsg(err));
@@ -1410,7 +1432,12 @@ window.SF.terminal = (function () {
         item.ptyCols=item.ptyRows=null;
         item.term.options.disableStdin=false;
         item.term.write('\r\n[重新连接后使用新终端，之前的命令不会重放]\r\n');
-        await register(item,()=>api.remoteTermOpen(newId,item.term.cols,item.term.rows,null,mode==='sftp'));
+        const session=sessionOf(newId);
+        if(!session)throw Error('远程连接已关闭');
+        if(item.x11Preference===true && !session.x11Default) {
+          item.term.write('\r\n[单次 X11 授权已结束，需要图形程序时请重新点击远程面板的 X11。]\r\n');
+        }
+        await startRemoteChannel(item,session,item.x11Preference===false?false:undefined);
         item.suspended=false;
       }catch(err){
         if(item.disposed || item.sessionId!==newId)return;
@@ -2008,7 +2035,7 @@ window.SF.terminal = (function () {
       var baseTitle = st && st.detail ? st.detail
         : (on ? 'X Server 运行中（127.0.0.1:' + port + '）'
               : (x11LastError ? 'X Server 启动失败：' + x11LastError : 'X Server 未运行'));
-      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）') + '\n请仅在可信主机的连接选项中开启 X11 转发';
+      chip.title = baseTitle + (on ? ' · 点击停止' : ' · 点击启动（会重试）') + '\n此处仅管理本机显示服务。图形程序请在远程面板点击 X11 新开终端。请仅在可信主机的连接选项中开启 X11 转发';
     }
     function initXserverSettings() {
       var cmdEl = $('settings-xserver-cmd');
@@ -2098,6 +2125,7 @@ window.SF.terminal = (function () {
         catch (err) { /* 状态查询失败不影响终端面板 */ }
       }
       refreshX11Status();
+      document.addEventListener('sf:x11-refresh',refreshX11Status);
       window.setInterval(function () {
         refreshX11Status();
       }, 15000);

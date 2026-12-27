@@ -523,6 +523,7 @@
               <span id="remote-session-label"></span>
             </div>
             <button id="remote-terminal" type="button" class="rm-terminal hidden" data-rm-icon="terminal" aria-label="新建远程终端" title="新建远程终端"><span>终端</span></button>
+            <button id="remote-x11-terminal" type="button" class="rm-x11" title="为可信主机新建 X11 图形终端" aria-label="新建 X11 图形终端">X11</button>
             <button id="remote-reconnect" class="rm-primary" type="button" hidden>重连</button>
             <button id="remote-disconnect" class="rm-icon-btn rm-danger" type="button" aria-label="断开连接" title="断开连接" data-rm-icon="power"></button>
           </div>
@@ -583,6 +584,9 @@
           <section id="remote-info" role="tabpanel" aria-labelledby="remote-info-tab" hidden>
             <div class="rm-section-title">会话信息</div>
             <dl id="remote-facts"></dl>
+            <div class="rm-section-title">图形转发</div>
+            <p id="remote-x11-note">点击 X11 新建图形终端后再运行 Vivado。已启动的终端不会自动获得 DISPLAY。</p>
+            <button id="remote-plain-terminal" type="button" class="rm-secondary" data-rm-icon="terminal">新建普通 SSH 终端</button>
             <div class="rm-section-title">连接选项</div>
             <label class="rm-check"><input id="remote-auto" type="checkbox">断线自动重连</label>
             <p id="remote-auto-note"></p>

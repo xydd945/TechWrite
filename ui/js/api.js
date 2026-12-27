@@ -216,9 +216,9 @@ window.SF.api = (function () {
     termOutputAck: function (sessionId, termId, offset) {
       return invoke('term_output_ack', { sessionId: sessionId || '', termId: termId, offset: offset });
     },
-    remoteTermOpen: function (sessionId, cols, rows, shell, direct) {
+    remoteTermOpen: function (sessionId, cols, rows, shell, direct, x11) {
       return invoke('remote_term_open', {
-        sessionId: sessionId, cols: cols, rows: rows, shell: shell || null, direct: !!direct
+        sessionId: sessionId, cols: cols, rows: rows, shell: shell || null, direct: !!direct, x11: !!direct && x11 === true
       });
     },
     remoteTermWrite: function (sessionId, termId, data) {

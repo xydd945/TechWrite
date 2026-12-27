@@ -40,10 +40,27 @@ function dimensions(bytes) {
     return [bytes.readUInt16LE(6),bytes.readUInt16LE(8)];
   assert.equal(bytes.toString('ascii',0,4),'RIFF');
   assert.equal(bytes.readUInt32LE(4)+8,bytes.length);
-  assert.equal(bytes.toString('ascii',8,16),'WEBPVP8L','Expected a direct lossless WebView2 capture');
-  assert.equal(bytes[20],47);
-  const header=bytes.readUInt32LE(21);
-  return [1+(header&16383),1+((header>>>14)&16383)];
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+  let chunk=12,canvas;
+  if(bytes.toString('ascii',chunk,chunk+4)==='VP8X'){
+    // Some WebView2 captures include a standard sRGB profile in front
+    // of VP8L. Reject animation, EXIF, XMP and any unrelated metadata.
+    assert.equal(bytes.readUInt32LE(16),10);
+    assert.equal(bytes.readUInt32LE(20),32);
+    canvas=[1+bytes.readUIntLE(24,3),1+bytes.readUIntLE(27,3)];
+    assert.equal(bytes.toString('ascii',30,34),'ICCP');
+    const size=bytes.readUInt32LE(34);
+    assert.ok(size<=65536 && bytes.toString('ascii',74,78)==='acsp');
+    chunk=38+size+(size%2);
+  }
+  assert.equal(bytes.toString('ascii',chunk,chunk+4),'VP8L','Expected a lossless WebView2 capture');
+  const size=bytes.readUInt32LE(chunk+4);
+  assert.equal(chunk+8+size+(size%2),bytes.length);
+  assert.equal(bytes[chunk+8],47);
+  const header=bytes.readUInt32LE(chunk+9);
+  const result=[1+(header&16383),1+((header>>>14)&16383)];
+  if(canvas)assert.deepEqual(canvas,result);
+  return result;
 }
 function entry(name,bytes) {
   const [width,height]=dimensions(bytes);

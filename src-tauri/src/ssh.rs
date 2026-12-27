@@ -308,6 +308,22 @@ impl SshConn {
     pub(crate) fn allow_display(&self, port: u16, grant: Arc<Grant>) {
         self.x11.authorize(port,grant);
     }
+    // One authorization belongs to one verified SSH transport. Sharing it
+    // across explicitly enabled PTYs keeps earlier GUI clients functional.
+    pub(crate) fn direct_display(&self, port: u16, fresh: Arc<Grant>) -> Result<Arc<Grant>, String> {
+        if port == 0 || self.x11.tunnel.load(Ordering::Acquire) != 0 {
+            return Err("当前工作区使用独立的 X11 隧道，请重新连接工作区。".into());
+        }
+        let mut slot = self.x11.authorization.lock().map_err(|_| "X11 授权状态不可用")?;
+        if self.x11.port.load(Ordering::Acquire) == port {
+            if let Some(current) = slot.as_ref().filter(|old| old.same_display(&fresh)) {
+                return Ok(current.clone());
+            }
+        }
+        *slot = Some(fresh.clone());
+        self.x11.port.store(port, Ordering::Release);
+        Ok(fresh)
+    }
     pub(crate) fn display_grant(&self)->Result<Arc<Grant>,String> {
         self.x11.grant().ok_or_else(||"请先确认本次 X11 连接".into())
     }

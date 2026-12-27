@@ -109,6 +109,16 @@ impl Grant {
         }))
     }
 
+    /// A second PTY can reuse this connection's proxy cookie only while it
+    /// still points at the same live display, even if a TCP port is recycled.
+    pub fn same_display(&self, other: &Self) -> bool {
+        match (&self.local, &other.local) {
+            (Some(a), Some(b)) => a.ptr_eq(b) && a.strong_count() != 0,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
     pub fn hex(&self) -> Zeroizing<String> {
         use std::fmt::Write;
         let mut hex = Zeroizing::new(String::with_capacity(32));

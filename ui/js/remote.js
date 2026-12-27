@@ -16,7 +16,7 @@ window.SF.remote = (function () {
   const active=conn=>!!conn && !conn.closing && conn.status==='connected' && sessions.get(conn.sessionId)===conn;
   const endpoint=p=>(p.user?p.user+'@':'')+(p.host.includes(':')?'['+p.host+']':p.host)+':'+(p.port||22);
   const routeKey=p=>JSON.stringify([str(p.host).trim().toLowerCase(),Number(p.port)||22,
-    str(p.user).trim(),p.auth||'password',p.auth==='key'?str(p.keyPath):'',p.id||'',!!p.sftpOnly,!!p.x11&&!p.sftpOnly]);
+    str(p.user).trim(),p.auth||'password',p.auth==='key'?str(p.keyPath):'',p.id||'',!!p.sftpOnly,!!p.x11]);
   const liveFor=p=>Array.from(sessions.values()).find(c=>routeKey(c.profile)===routeKey(p));
   const isBrowser=()=>!!state.conn && !choosing && state.conn.tab==='files';
   const modeName=conn=>conn.mode==='agent'?'远程工作区':'SSH / SFTP';
@@ -290,6 +290,33 @@ window.SF.remote = (function () {
   }
 
 
+  async function openDisplayTerm() {
+    const conn=state.conn;
+    if(!active(conn)||conn.openingDisplay)return;
+    if(!conn.profile.x11){
+      const allowed=await review(conn,'允许本次 X11 转发？',
+        '此远端主机上的图形程序将能访问本机显示和输入。请仅允许你信任的主机。确认后会打开新终端，原终端保持不变。','打开 X11 终端',null,'display');
+      if(!allowed||conn!==state.conn||!active(conn))return;
+    }
+    conn.openingDisplay=true;
+    $('remote-x11-terminal').disabled=true;
+    try{
+      const opened=await SF.terminal?.openRemote?.(conn.sessionId,{x11:true});
+      if(opened && state.conn===conn)SF.toast('请在带有 SSH · X11 标记的新终端中运行 vivado');
+    }catch(err){reportDisplay(conn.sessionId,false,errMsg(err));}
+    finally{
+      conn.openingDisplay=false;
+      if(state.conn===conn)$('remote-x11-terminal').disabled=false;
+    }
+  }
+  function reportDisplay(sessionId,ok,detail) {
+    const conn=sessions.get(sessionId);
+    if(!active(conn))return;
+    conn.directDisplay=ok?{state:'ok',detail:'服务器已接受此终端的转发请求'}:
+      {state:'error',detail:detail||'X11 转发失败'};
+    if(state.conn===conn)renderStatus();
+  }
+
   function bindSessions() {
     $('remote-sessions').onchange=event=>choose(sessions.get(event.target.value));
     $('remote-browse').onclick=()=>{
@@ -331,6 +358,11 @@ window.SF.remote = (function () {
       if(!SF.terminal?.openRemote){SF.toast('终端模块未加载');return;}
       try{ await SF.terminal.openRemote(conn.sessionId); }
       catch(err){ SF.toast('远程终端未打开 · '+errMsg(err)); }
+    };
+    $('remote-x11-terminal').onclick=openDisplayTerm;
+    $('remote-plain-terminal').onclick=()=>{
+      const conn=state.conn;
+      if(active(conn))SF.terminal?.openRemote?.(conn.sessionId,{x11:false});
     };
     $('remote-disconnect').onclick=()=>disconnect();
     $('remote-stop').onclick=()=>{
@@ -446,6 +478,9 @@ window.SF.remote = (function () {
     $('remote-reconnect').hidden=live;
     $('remote-reconnect').disabled=attempts.has(routeKey(conn.profile));
     $('remote-terminal').classList.toggle('hidden',!live);
+    $('remote-x11-terminal').hidden=!live;
+    $('remote-x11-terminal').disabled=!!conn.openingDisplay;
+    $('remote-plain-terminal').disabled=!live;
     const close=$('remote-disconnect');
     close.title=live?'断开连接':'关闭会话';
     close.setAttribute('aria-label',close.title);
@@ -465,7 +500,10 @@ window.SF.remote = (function () {
   function renderStatus() {
     const conn=state.conn,box=$('remote-status');
     if(!conn)return;
-    const x11=conn.x11;
+    const x11=conn.directDisplay||conn.x11;
+    const forwarded=conn.mode==='agent' && conn.x11?.state==='ok';
+    $('remote-x11-note').textContent=forwarded?'此工作区已启用 X11。可在新终端直接启动图形程序。':
+      '点击上方 X11 新建图形终端，再在新终端里运行 vivado。旧终端不会自动获得 DISPLAY。';
     let x11Text='未启用';
     if(x11){
       if (x11.state === 'ok') x11Text='X11 已转发';
@@ -474,10 +512,11 @@ window.SF.remote = (function () {
       else if (x11.state === 'error') x11Text='X11 异常';
     }
     const agent=conn.mode==='agent';
+    if(!forwarded && !conn.directDisplay && conn.profile.x11)x11Text='新终端将请求转发';
     const platform=[conn.platform,conn.arch].filter(Boolean).join('/');
     const facts=[['连接方式',modeName(conn)],['地址',endpoint(conn)],['认证方式',conn.auth==='key'?'私钥':'密码'],
       ['主目录',conn.home],['平台',platform],['服务版本',conn.serverVersion],
-      ['X11',agent?x11Text.replace(/^X11 /,'')+(x11?.detail?' · '+x11.detail:''):''],['主机指纹',conn.fingerprint]];
+      ['X11',x11Text.replace(/^X11 /,'')+(x11?.detail&&x11.state!=='off'?' · '+x11.detail:'')],['主机指纹',conn.fingerprint]];
     $('remote-facts').innerHTML=facts.filter(([,v])=>v).map(([k,v])=>'<dt>'+k+'</dt><dd dir="auto">'+esc(v)+'</dd>').join('');
     const note=details=>{
       const open=box.querySelector('details')?.open && box.dataset.owner===conn.sessionId;
@@ -488,6 +527,9 @@ window.SF.remote = (function () {
     if(!active(conn)){
       box.className='remote-status is-error';
       note('<b>已断开</b><span>'+esc(attempts.has(routeKey(conn.profile))?'正在重新连接…':conn.recovery||conn.disconnectReason||'编辑内容与终端输出已保留')+'</span>');
+    }else if(conn.directDisplay?.state==='error'){
+      box.className='remote-status is-error';
+      note('<b>X11 未连接</b><span>'+esc(conn.directDisplay.detail)+'</span>');
     }else if(agent&&(x11?.state==='denied'||x11?.state==='error')){
       box.className='remote-status is-warn';
       note('<details><summary>'+esc(x11Text)+'，终端与文件仍可用</summary><p>'+esc(x11.detail||'请检查本机显示服务及远端转发设置。')+'</p></details>');
@@ -684,7 +726,8 @@ window.SF.remote = (function () {
     $('remote-review-confirm').hidden=true;
     resolve?.(ok);
   }
-  function review(profile,title,description,action='',keys=null) {
+  function review(profile,title,description,action='',keys=null,kind='warning') {
+    $('remote-review').dataset.kind=kind;
     if(state.review)endReview();
     $('remote-review-title').textContent=title;
     $('remote-review-host').textContent=endpoint(profile);
@@ -826,10 +869,8 @@ window.SF.remote = (function () {
   }
   function syncMode(){
     const limited=$('remote-sftp-only').checked,x11=$('remote-use-x11');
-    x11.disabled=limited;
-    if(limited)x11.checked=false;
-    $('remote-mode-note').textContent=limited?'使用已验证的 SSH 通道访问文件和终端，不会部署远端服务。':
-      x11.checked?'仅向可信主机开放 X11。远端应用将可以访问本机显示。':'工作区模式会在远端用户目录部署 digwriter-server。';
+    const scope=limited?'SSH / SFTP 不部署工作区服务。':'工作区模式会在远端用户目录部署 digwriter-server。';
+    $('remote-mode-note').textContent=scope+(x11.checked?'仅向可信主机开启 X11。远端图形程序可访问本机显示和输入。':'需要 Vivado 等图形程序时请勾选 X11。');
   }
   function syncAuthFields(){
     const key=$('remote-auth-kind').value==='key';
@@ -856,7 +897,7 @@ window.SF.remote = (function () {
       id:state.editing?.id,name:$('remote-name').value.trim(),
       host:$('remote-host').value,port:$('remote-port').value,user:$('remote-user').value,
       auth:$('remote-auth-kind').value,keyPath:$('remote-key').value,
-      x11:!$('remote-sftp-only').checked && $('remote-use-x11').checked,
+      x11:$('remote-use-x11').checked,
       sftpOnly:$('remote-sftp-only').checked,openShell:$('remote-shell').checked
     });
     if(!$('remote-port').value||!$('remote-port').validity.valid||!Number.isInteger(profile.port))
@@ -967,7 +1008,7 @@ window.SF.remote = (function () {
       auth:profile.auth||'password',keyPath:profile.keyPath||'',
       password:opts.password||'',keyPassphrase:opts.passphrase||'',
       remember:!!opts.remember,useSaved:!!opts.useSaved,approvedHostKey:opts.approvedHostKey||'',
-      x11:!!profile.x11 && !profile.sftpOnly,sftpOnly:!!profile.sftpOnly
+      x11:!!profile.x11,sftpOnly:!!profile.sftpOnly
     };
   }
 
@@ -1020,7 +1061,8 @@ window.SF.remote = (function () {
     const conn=id?sessions.get(id):state.conn;
     if(!conn)return {connected:false,sessionId:'',mode:'',label:''};
     return {connected:active(conn),sessionId:conn.sessionId,mode:conn.mode,host:conn.host,
-      label:conn.user+'@'+conn.host,status:conn.status};
+      label:conn.user+'@'+conn.host,status:conn.status,
+      x11Default:!!conn.profile.x11,agentDisplay:conn.mode==='agent'&&conn.x11?.state==='ok'};
   }
 
   async function connect(input,opts={}) {
@@ -1193,6 +1235,7 @@ window.SF.remote = (function () {
     connectProfile: connectProfile,
     uploadFiles: items=>files.upload(items),
     browsing:isBrowser,
+    reportDisplay,
     refreshHosts:loadProfiles,
     refreshDirectory:()=>files.refresh(),
     currentMode: function () { return state.conn ? state.conn.mode : ''; },
