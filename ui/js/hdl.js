@@ -617,7 +617,7 @@ window.SF.hdl = (function () {
       data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
     }
     Object.assign(wave,{signals:data.signals,trace:data,opts,view:data.from>0?{a:data.from,b:data.to}:null,full:false,order:[],
-      samples:Array.from(data.times,t=>({t}))});
+      samples:new SF.vcd.Timeline(data.times)});
     lab?.reset();
     if(el.waveFilter)el.waveFilter.value='';
     if(el.wave)el.wave.scrollTop=0;
@@ -879,7 +879,7 @@ window.SF.hdl = (function () {
       }
       return false;
     }
-    var row=[],prev=wave.samples[wave.samples.length-1]?.v;
+    var row=[],prev=wave.samples.at(wave.samples.length-1)?.v;
     // Each row is immutable. Share unchanged columns across time so a
     // wide data bus doesn't allocate and format the same value per tick.
     for (var i=0;i<wave.signals.length;i++) {
@@ -1117,9 +1117,9 @@ window.SF.hdl = (function () {
     var W = Math.max(1, plotW);
     var edges = [];
     var cycle = 0;
-    var prev = valueAt(wave.samples[0], id)?.[0];
+    var prev = valueAt(wave.samples.at(0), id)?.[0];
     for (var k = 1; k < wave.samples.length; k += 1) {
-      var bit = valueAt(wave.samples[k], id)?.[0];
+      var bit = valueAt(wave.samples.at(k), id)?.[0];
       if (bit === 1 && prev === 0) {
         cycle += 1;
         if (k >= view.a - 1 && k <= view.b + 1) edges.push({ k: k, cycle: cycle });
@@ -1211,7 +1211,7 @@ window.SF.hdl = (function () {
     if (same) return false;
     var oldSignals = wave.signals.slice();
     wave.signals = perm.map(function (i) { return oldSignals[i]; });
-    wave.samples.forEach(function (s) {
+    (wave.samples.visitEdits||wave.samples.forEach).call(wave.samples,function (s) {
       if(!s.v)return;
       var oldV = s.v.slice();
       s.v = perm.map(function (i) { return oldV[i]; });
@@ -1435,7 +1435,7 @@ window.SF.hdl = (function () {
             open=true;
           });
         }else for (var ka = k0; ka <= k1; ka += 1) {
-          var norm = analogNorm(valueAt(wave.samples[ka],lane.sig), lane.radix);
+          var norm = analogNorm(valueAt(wave.samples.at(ka),lane.sig), lane.radix);
           if (norm === null) { open = false; continue; }
           dLine += (open ? ' L' : 'M') + xOf(ka).toFixed(1) + ' ' + (yLow - norm * (yLow - yHigh)).toFixed(1);
           open = true;
@@ -1468,10 +1468,10 @@ window.SF.hdl = (function () {
           });
         }else{
           var busFrom = k0;
-          var busVal = busText(wave.samples[k0] ? valueAt(wave.samples[k0],lane.sig) : null, lane.radix);
+          var busVal = busText(wave.samples.at(k0) ? valueAt(wave.samples.at(k0),lane.sig) : null, lane.radix);
           for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
-            var busNext = m1<=k1 ? (valueAt(wave.samples[m1],lane.sig)===valueAt(wave.samples[m1-1],lane.sig)
-              ? busVal : busText(valueAt(wave.samples[m1],lane.sig),lane.radix)) : null;
+            var busNext = m1<=k1 ? (valueAt(wave.samples.at(m1),lane.sig)===valueAt(wave.samples.at(m1-1),lane.sig)
+              ? busVal : busText(valueAt(wave.samples.at(m1),lane.sig),lane.radix)) : null;
             var busLast = m1 > k1;
             if (!busLast && busNext === busVal) continue;
             busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });
@@ -1530,13 +1530,13 @@ window.SF.hdl = (function () {
       var d='',previousBit=null;
       if(sparse)d=SF.vcd.bitPath(traceSig,Math.max(0,lane.bit),v.a,v.b,labelW,dx,yHigh,yLow,window.devicePixelRatio||1);
       else for (var kb=k0;kb<=k1;kb++) {
-        var bitsOf=valueAt(wave.samples[kb],lane.sig);
+        var bitsOf=valueAt(wave.samples.at(kb),lane.sig);
         var bit=lane.bit>=0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
         if (bit==null) { previousBit=null;continue; }
         // Only emit a vertex on transitions and the last point before a
         // gap. Repeated collinear H/V commands have no effect on the trace.
         if (previousBit===bit && kb<k1) {
-          var following=valueAt(wave.samples[kb+1],lane.sig);
+          var following=valueAt(wave.samples.at(kb+1),lane.sig);
           if (following && following[Math.max(0,lane.bit)]!=null) continue;
         }
         var xb=xOf(kb).toFixed(1);
@@ -1544,7 +1544,7 @@ window.SF.hdl = (function () {
         d+=previousBit!==null ? ' H'+xb+' V'+y : 'M'+xb+' '+y;
         previousBit=bit;
       }
-      if (wave.trace && previousBit!==null && k1<last && wave.samples[k1].t<v.b) d+=' H'+(labelW+plotW).toFixed(1);
+      if (wave.trace && previousBit!==null && k1<last && wave.samples.at(k1).t<v.b) d+=' H'+(labelW+plotW).toFixed(1);
       var bitPath = document.createElementNS(ns, 'path');
       bitPath.setAttribute('class', 'hdl-wave-path');
       bitPath.setAttribute('d', d);
@@ -1903,7 +1903,7 @@ window.SF.hdl = (function () {
       var v=waveWindow();
       var at=v.a+(pointer.x-plot.left)/plot.width*(v.b-v.a);
       var i=Math.max(0,Math.min(wave.samples.length-1,!wave.trace&&lane.kind==='analog'?Math.round(at):toIndex(at)));
-      var bits=valueAt(wave.samples[i],lane.sig);
+      var bits=valueAt(wave.samples.at(i),lane.sig);
       var raw=lane.kind==='bit' ? String(bits?.[Math.max(lane.bit,0)]??'x') : busText(bits,lane.radix);
       if (raw!=='x') raw=(lane.radix==='hex'?'0x':lane.kind!=='bit'&&lane.radix==='bin'?'0b':'')+raw;
       var cursor=host.querySelector('.hdl-wave-readout');
@@ -1921,7 +1921,7 @@ window.SF.hdl = (function () {
       var right=pointer.x-plot.left>plot.width/2;
       cursor.classList.toggle('is-right',right);
       cursor.firstChild.style.maxWidth=Math.max(50,(right?x:host.clientWidth-x)-12)+'px';
-      cursor.firstChild.textContent=(wave.trace?wave.samples[i].t+'×'+wave.trace.unit+' · #'+i:'#'+(i+1))+' · '+lane.name+'  '+raw;
+      cursor.firstChild.textContent=(wave.trace?wave.samples.at(i).t+'×'+wave.trace.unit+' · #'+i:'#'+(i+1))+' · '+lane.name+'  '+raw;
     });
   }
 
@@ -3950,7 +3950,7 @@ window.SF.hdl = (function () {
           signals: wave.signals.length,
           samples: wave.samples.length,
           full: wave.full,
-          last: wave.samples.length ? wave.samples[wave.samples.length - 1].v : null
+          last: wave.samples.length ? wave.samples.at(wave.samples.length - 1).v : null
         },
         settings: {
           clock: settings.clock, samples: settings.samples,

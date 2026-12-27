@@ -174,7 +174,42 @@
     }
     return {ticks};
   }
-  const api={parser,index,read,ticks,word,raw,bitPath,runs,transfer};
+  // A time index is already a dense numeric vector. Allocate a row only
+  // when an editor needs it and retain only lanes with actual overrides.
+  class Point {
+    constructor(owner,index){this.owner=owner;this.index=index;}
+    get t(){return this.owner.times[this.index];}
+    get v(){return this.owner.patches.get(this.index);}
+    set v(values){
+      if(values===undefined)this.owner.patches.delete(this.index);
+      else this.owner.patches.set(this.index,values);
+    }
+  }
+  class Timeline {
+    constructor(times){this.times=times;this.patches=new Map();}
+    get length(){return this.times.length;}
+    at(i){
+      if(i<0)i+=this.length;
+      return i<0||i>=this.length?undefined:new Point(this,i);
+    }
+    *[Symbol.iterator](){for(let i=0;i<this.length;i++)yield this.at(i);}
+    forEach(fn){for(let i=0;i<this.length;i++)fn(this.at(i),i);}
+    map(fn){return Array.from(this,fn);}
+    slice(a=0,b=this.length){
+      if(a<0)a=Math.max(0,a+this.length);
+      if(b<0)b+=this.length;
+      const out=[];
+      for(let i=a;i<Math.min(this.length,b);i++)out.push(this.at(i));
+      return out;
+    }
+    visitEdits(fn){
+      for(const [i,values] of this.patches){
+        fn(this.at(i),i);
+        if(!values.some(v=>v!==undefined))this.patches.delete(i);
+      }
+    }
+  }
+  const api={parser,index,read,ticks,word,raw,bitPath,runs,transfer,Timeline};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else if(root.document)root.SF.vcd=api;
   else root.onmessage=async e=>{

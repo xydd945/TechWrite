@@ -29,3 +29,18 @@ assert.equal(dense.net.at.length,100000);
 assert.deepEqual(trace.read(dense,99998),[0]);
 assert.equal((trace.bitPath(dense,0,88880,88890,0,10,2,18).match(/ V/g)||[]).length,10);
 console.log('Sparse trace transfers, aliases, X/Z, dimensions, exact zoom and dense transitions OK');
+
+const table=new trace.Timeline(Float64Array.from({length:1_000_000},(_,i)=>i*7));
+assert.equal(table.at(-1).t,6999993);
+assert.equal(table.at(12).v,undefined);
+assert.equal(table.patches.size,0);
+const target=table.at(12);
+(target.v??=[])[3]=[1,0];
+assert.deepEqual(table.at(12).v[3],[1,0]);
+assert.equal(table.patches.size,1);
+let seen=0;
+table.visitEdits(row=>{seen++;row.v[3]=undefined;});
+assert.equal(seen,1);
+assert.equal(table.patches.size,0);
+assert.deepEqual(table.slice(-2).map(row=>row.t),[6999986,6999993]);
+console.log('One million timestamps retained zero per-event row objects, edited overlay reclaimed');

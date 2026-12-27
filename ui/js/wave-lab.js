@@ -73,7 +73,9 @@
       function write(seq){
         const id=positions().get(sig.name);
         if(sig.net)sig.patched=(sig.patched||0)+(seq===old?-1:1);
-        rows.forEach((row,i)=>{(row.v??=[])[id]=seq[i%seq.length];calculate(row.v,row);});
+        rows.forEach((row,i)=>{(row.v??=[])[id]=seq[i%seq.length];calculate(row.v,row);
+          if(wave.samples.patches&&seq===old&&!row.v.some(value=>value!==undefined))row.v=undefined;
+        });
       }
       commit({apply:()=>write(values),undo:()=>write(old)});
       info('已修改 '+rows.length+' 点，仅影响当前记录');
@@ -129,7 +131,7 @@
       }
       const samples=new Float64Array(b-a+1);
       for(let i=a;i<=b;i++){
-        const n=math.number(valueAt(wave.samples[i],index));
+        const n=math.number(valueAt(wave.samples.at(i),index));
         samples[i-a]=n===null?NaN:Number(signed?BigInt.asIntN(selected.bits,n):n);
       }
       abort();info('正在计算频谱…');
