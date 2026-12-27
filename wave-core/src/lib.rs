@@ -9,7 +9,10 @@ pub mod memory;
 mod preview;
 mod query;
 mod sampling;
+mod segments;
 mod source;
+mod wire;
+pub use segments::Segments;
 pub mod spectrum;
 mod vcd;
 

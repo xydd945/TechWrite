@@ -740,3 +740,104 @@ fn atlas_register_ports_rebuild_on_native_fst_and_vcd() {
         assert!(image.read(&t, &keys, Tick(200), &|| false).is_err());
     }
 }
+
+#[test]
+fn cached_remote_segments_obey_project_identity_version_and_sampling_rules() {
+    use dw_wave::{Batch, Segments};
+    let dir = Temp::create();
+    fixture(&dir.file(), 48000);
+    let original = scan(&dir.file(), Policy::default());
+    let disk = dir.disk();
+    let path = disk.directory.clone();
+    let complete = Fetch::exact(vec![SignalId(0), SignalId(2)], 900, 4100);
+    let raw = original.query(&complete).unwrap().encode(21).0;
+    for n in [0, 1, 48, 49, 94, raw.len() - 1] {
+        assert!(Batch::decode(&raw[..n]).is_err());
+    }
+    let mut truncated = raw.clone();
+    truncated[56..60].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(Batch::decode(&truncated).is_err());
+    let mut value = Fetch::exact(vec![SignalId(2)], 1055, 1055);
+    value.mode = ReadKind::Value;
+    value.request = RequestId(77);
+    let rec = Segments::new(disk.clone(), "fixture-A", original.version());
+    rec.put(raw.clone(), 0).unwrap();
+    let result = Batch::decode(&rec.get(&value).unwrap()).unwrap();
+    assert_eq!(
+        result.signals[0].value(0),
+        original.query(&value).unwrap().signals[0].at_time(1055)
+    );
+    assert_eq!(result.request, value.request);
+    assert!(rec.get(&Fetch::exact(vec![SignalId(2)], 5, 6)).is_none());
+    assert!(rec
+        .get(&Fetch::exact(vec![SignalId(1)], 1200, 1201))
+        .is_none());
+    assert!(Segments::new(disk.clone(), "fixture-B", original.version())
+        .get(&value)
+        .is_none());
+    assert!(Segments::new(disk.clone(), "fixture-A", "replacement")
+        .get(&value)
+        .is_none());
+    let mut reduced = Fetch::exact(vec![SignalId(0)], 0, 47999);
+    reduced.mode = ReadKind::View;
+    reduced.pixels = 300;
+    reduced.request = RequestId(8);
+    rec.put(original.query(&reduced).unwrap().encode(0).0, 300)
+        .unwrap();
+    let mut cursor = Fetch::exact(vec![SignalId(0)], 17801, 17801);
+    cursor.mode = ReadKind::Value;
+    assert!(rec.get(&cursor).is_none());
+    assert!(rec.get(&reduced).is_some());
+    let mut resize = reduced.clone();
+    resize.pixels = 600;
+    assert!(rec.get(&resize).is_none());
+    drop(rec);
+    let no_disk = Segments::new(
+        Policy {
+            mode: CacheMode::Memory,
+            ..disk.clone()
+        },
+        "fixture-A",
+        original.version(),
+    );
+    assert!(no_disk.get(&value).is_none());
+    no_disk.put(raw.clone(), 0).unwrap();
+    assert!(no_disk.get(&value).is_some());
+    if fs2::available_space(&dir.0).unwrap() < disk.reserve_bytes + (32 << 20) {
+        return;
+    }
+    let session = Segments::new(disk.clone(), "fixture-A", original.version());
+    assert_eq!(session.usage(), (2, 0));
+    assert!(session.get(&value).is_some());
+    assert!(session.usage().1 > 0);
+    drop(session);
+    let mut foreign = path.join("local.txt");
+    fs::write(&foreign, "user data").unwrap();
+    for file in fs::read_dir(&path).unwrap().flatten().map(|e| e.path()) {
+        if !file.extension().is_some_and(|ext| ext == "dwseg") {
+            continue;
+        }
+        let mut f = fs::OpenOptions::new().write(true).open(file).unwrap();
+        f.seek(SeekFrom::End(-4)).unwrap();
+        f.write_all(&[0x42; 4]).unwrap();
+    }
+    assert!(Segments::new(disk.clone(), "fixture-A", original.version())
+        .get(&value)
+        .is_none());
+    foreign = path.join(format!("{}.dwseg", "0".repeat(64)));
+    fs::write(&foreign, ["DWSEG001", &"1".repeat(64)].concat()).unwrap();
+    dw_wave::clear_cache(&path).unwrap();
+    assert!(foreign.is_file() && path.join("local.txt").is_file());
+    let low = Segments::new(
+        Policy {
+            reserve_bytes: u64::MAX,
+            memory_bytes: 16,
+            ..disk.clone()
+        },
+        "fixture-A",
+        original.version(),
+    );
+    low.put(raw, 0).unwrap();
+    assert_eq!(low.usage().1, 0);
+    assert_eq!(dw_wave::cache_usage(&path).files, 0);
+}

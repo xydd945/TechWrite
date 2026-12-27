@@ -47,7 +47,14 @@ pub struct Usage {
     pub free: Option<u64>,
 }
 fn owned(name: &OsStr, file: &Path) -> bool {
-    let Some(key) = name.to_str().and_then(|s| s.strip_suffix(".dwidx")) else {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    let (key, magic) = if let Some(k) = name.strip_suffix(".dwidx") {
+        (k, MAGIC)
+    } else if let Some(k) = name.strip_suffix(".dwseg") {
+        (k, crate::segments::MAGIC)
+    } else {
         return false;
     };
     if key.len() != 64 || !key.bytes().all(|n| n.is_ascii_hexdigit()) {
@@ -59,13 +66,14 @@ fn owned(name: &OsStr, file: &Path) -> bool {
     if !meta.is_file() || meta.is_symlink() {
         return false;
     }
-    let mut head = [0u8; 8];
+    let mut head = [0u8; 72];
     File::open(file)
         .and_then(|mut f| f.read_exact(&mut head))
         .is_ok()
-        && &head == MAGIC
+        && &head[..8] == magic
+        && &head[8..] == key.as_bytes()
 }
-fn entries(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
+pub(crate) fn entries(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && !m.is_symlink()) {
         return vec![];
     }
@@ -98,7 +106,7 @@ pub fn clear_cache(dir: &Path) -> Result<Usage> {
     }
     Ok(cache_usage(dir))
 }
-fn room(policy: &Policy, need: u64, keep: &Path) -> bool {
+pub(crate) fn room(policy: &Policy, need: u64, keep: &Path) -> bool {
     let mut files = entries(&policy.directory);
     let Ok(mut free) = fs2::available_space(&policy.directory) else {
         return false;
@@ -275,7 +283,7 @@ impl Drop for Writer {
         }
     }
 }
-fn cache_path(policy: &Policy, key: &str) -> Option<PathBuf> {
+pub(crate) fn cache_path(policy: &Policy, key: &str) -> Option<PathBuf> {
     if policy.mode != CacheMode::Disk
         || !policy.directory.is_absolute()
         || key.len() != 64
