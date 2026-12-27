@@ -635,3 +635,30 @@ node tools/test-hover-export.js
 - `guidehweditor` 在桌面编辑器操作 Makefile、EditorConfig、空白标记、按键输入、撤销、折叠、多光标和片段。
 - `guidehwrename` 在 Atlas 工作副本中按 F2，核对两份源码和四个位置，提交、反向定位、撤销和重新应用。可用 `-KeepProfile` 保留本次副本，在其 `AtlasProject/rtl` 运行 `verilator --lint-only --top-module atlas_top atlas_top.sv atlas_csr.sv capture_lane.sv`。核对后用 storage.ps1 中的 `Remove-WorkbenchProfile` 清理本次生成的配置。
 - `guidehwtools` 单独依赖 Python 3.12。先执行 `python -m venv .tmp-workbench/interop-venv` 和 `.tmp-workbench/interop-venv/Scripts/python.exe -m pip install --only-binary=:all: jedi-language-server==0.47.0 debugpy==1.8.23`。测试仅调试自己启动的临时目标。服务器使用标准输入输出，附加目标监听操作系统分配的 IPv4 回环端口。禁止把用例改为附加现有用户进程。
+
+### 大波形磁盘对照
+
+原始 A 组冻结在 `032694a`，沿用 JS Worker + SVG。固定 Windows x64、1440 × 940 CSS 像素、150% 缩放、Release 和独立用户配置。后台测试窗口在测试专用 WebView2 环境里运行。只有测试副本注入计时点。原始工作区文件不可用于此脚本。
+
+```powershell
+python -m venv .tmp-workbench/interop-venv
+.tmp-workbench/interop-venv/Scripts/python.exe -m pip install --only-binary=:all: psutil==7.2.2
+node tools/workbench/prepare.cjs
+node tools/workbench/wave-input.cjs history
+node tools/workbench/wave-input.cjs medium
+node tools/workbench/wave-input.cjs board1g
+foreach ($name in 'history','medium','board1g') {
+    foreach ($pass in 1..3) {
+        $label="hw-pa-$name-$pass"
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Label $label -Profile $label -Case guidehwprofile -WavePath A -WaveInput $name -WaveFrames 360 -Resources -TimeoutSec 460
+    }
+}
+```
+
+使用不同的标签运行 `guidehwprofileidle` 和 `guidehwprofilebusy`。分别执行 380、420 次 WebView2 输入，记录驱动请求到下一帧、实际 input 事件到下一帧的间隔。忙时这一路只核对输入和文件完整性，游标在输入结束后才探测，不能用作首次可用时间。用 `node tools/workbench/wave-report.cjs wave-a 032694a pa-history pa-medium pa-board1g` 汇总。每个场景的逐帧序列、长任务、资源记录和启动里程碑存入配套的 `.json.gz`，使用 gzip 解压为 JSON。
+
+`wave-input.cjs` 使用同卷私有硬链接，不复制第二份大文件。board10g 需要显式生成或选择。每次写入前核对 28 GiB 最低余量，仅能用 `node tools/workbench/wave-input.cjs board10g --clean` 清理此生成器标记且无其他硬链接的文件。整表路径先估算额外内存再启动。约 75 ms 一次的独立进程组采样在可用内存不足 2304 MiB 时停止测试进程。单次采样可能错过短峰值。
+
+原始资源向量按进程数、私有字节、工作集字节、累计 CPU 毫秒、句柄数、读写 I/O 字节排列。native 是宿主，webview 不含 GPU 进程，gpuProcess 为 GPU 进程的系统内存，不能替代显存计数。gpu 数组为取样时间、3D 引擎最高占用百分比与逻辑处理器数。帧时间数组按请求起点、同步调用耗时、至下一次帧回调耗时和相邻帧回调间隔排列。帧回调不等于实际屏幕扫描输出。三轮合计满 1000 帧才汇报 P99。磁盘文件可受系统页缓存影响，未清除系统缓存。
+
+候选库独立跑法为 `cargo build --release --locked --manifest-path tools/workbench/wellen/Cargo.toml --target-dir .tmp-workbench/wellen-target`，随后用私有环境运行 `tools/workbench/compare-readers.py`。Wellen 在测试程序中读取固定只读样本，分别使用单线程和两个 Rayon 线程。工具输出只覆盖解析、索引及前 80 路信号加载，不能与完整 UI 时间直接相减。

@@ -74,6 +74,29 @@ if (fs.readFileSync(path.join(rust,'../ui/js/hdl.js'),'utf8').includes('function
      '      paper = window.__rtlTime ? __rtlTime("display",()=>circuit.displayOn(surface)) : circuit.displayOn(surface); if(window.__rtlCaptureGraph) __rtlCaptureGraph(circuit,paper,state.layout);']
   ]);
 }
+// Test-only timestamps are on a shared absolute clock so worker startup,
+// parsing, packing and UI hand-off do not collapse into one measurement.
+function instrumentWave() {
+  const hdl=path.join(rust,'../ui/js/hdl.js');
+  if(!fs.readFileSync(hdl,'utf8').includes('function setRecording(data)'))return;
+  function change(name,before,after){
+    const p=path.join(rust,'../ui/js/',name);
+    const src=fs.readFileSync(p,'utf8');
+    if(src.includes(before))fs.writeFileSync(p,src.replace(before,()=>after));
+  }
+  const stamp='performance.timeOrigin+performance.now()';
+  change('hdl-vcd.js','const p=parser(),reader=e.data.stream()', 'const _parseStart='+stamp+';const p=parser(),reader=e.data.stream()');
+  change('hdl-vcd.js','const trace=p.finish(),buffers=transfer(trace);',
+    'const trace=p.finish(),_parsed='+stamp+',buffers=transfer(trace);trace.probe={start:_parseStart,parsed:_parsed,packed:'+stamp+',bufferBytes:buffers.reduce((a,b)=>a+b.byteLength,0)};');
+  change('hdl.js','try{setRecording(data);}', 'if(data.probe){window.__recordingStats={...data.probe,received:'+stamp+'};}try{setRecording(data);}');
+  change('hdl.js','    Object.assign(wave,{signals:data.signals,trace:data,',
+    '    const _bench=window.__recordingStats;if(_bench)_bench.createdAt='+stamp+';\n    Object.assign(wave,{signals:data.signals,trace:data,');
+  change('hdl.js','    lab?.reset();\n    if(el.waveFilter)', '    if(_bench)_bench.rowsAt='+stamp+';\n    lab?.reset();\n    if(el.waveFilter)');
+  change('hdl.js','    return traceSerial;', '    if(_bench)_bench.paintedAt='+stamp+';\n    return traceSerial;');
+  change('hdl.js','    var model=wave.model=measureLanes();', '    const _timing=window.__benchWavePaint,_before=_timing?performance.now():0;\n    var model=wave.model=measureLanes();');
+  change('hdl.js','    track.replaceChildren(svg);','    const _swap=_timing?performance.now():0;\n    track.replaceChildren(svg);if(_timing)_timing.push([_swap-_before,performance.now()-_swap]);');
+}
+instrumentWave();
 if (onlyUi) process.exit(0);
 for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','src-tauri/resources',
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',

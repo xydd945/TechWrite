@@ -122,6 +122,9 @@ pub async fn bench_measure(
           "files":files.len(),"saved":files.get("/lab/Atlas.md").is_some_and(|book|book.ends_with(b"TEST_REVISION"))}));
     }
     let (method, params) = match name.as_str() {
+        "wave-doc" => ("DOM.getDocument", r#"{"depth":0}"#),
+        "wave-control" => ("DOM.querySelector", "{}"),
+        "wave-open" => ("DOM.setFileInputFiles", "{}"),
         "heap" => ("Runtime.getHeapUsage", "{}"),
         "retainers" if env::var_os("DW_BENCH_RETAINERS").is_some() =>
             ("HeapProfiler.takeHeapSnapshot", r#"{"reportProgress":false,"captureNumericValue":false}"#),
@@ -138,7 +141,20 @@ pub async fn bench_measure(
         _ => return Err("Unsupported measurement".to_string()),
     };
     let format=if webp.unwrap_or(false) { "webp" } else { "png" };
-    let params=if method=="Input.dispatchMouseEvent" {
+    let params=if name=="wave-control"||name=="wave-open" {
+        // The generated input is linked into this run's private workspace.
+        let node=point.ok_or("Missing node")?[0] as u32;
+        if node==0{return Err("Missing file control".into());}
+        if name=="wave-control"{
+            serde_json::json!({"nodeId":node,"selector":"#trace-input"}).to_string()
+        }else{
+            let file=data().join("AtlasProject").join("benchmark.vcd");
+            if !fs::symlink_metadata(&file).is_ok_and(|m|m.is_file()&&!m.is_symlink()){
+                return Err("Missing private trace".into());
+            }
+            serde_json::json!({"nodeId":node,"files":[file]}).to_string()
+        }
+    }else if method=="Input.dispatchMouseEvent" {
         // Only in this test WebView. Exercise real pointer capture without ever
         // moving the Windows cursor or interacting with a production app.
         let [x,y]=point.ok_or("Missing pointer coordinates")?;

@@ -1,0 +1,33 @@
+$version DigWriter generated event correctness fixture $end
+$timescale 10fs $end
+$scope module dut $end
+$var wire 1 ! clk $end
+$var wire 1 ! other_clock $end
+$var reg 4 @ flags [3:0] $end
+$var reg 16 % words [1:0][7:0] $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+bxxz1 @
+b1010 %
+$end
+#4
+1!
+0!
+b1x @
+bz @
+#5
+1!
+#9007199254740991
+0!
+#9007199254740992
+1!
+b1010 @
+#9007199254740993
+0!
+b0011 @
+#9007199254740994
+1!
+#9007199254740995
+bx0z1 @

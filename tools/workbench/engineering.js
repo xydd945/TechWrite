@@ -2,6 +2,7 @@
 async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pick,profile}) {
   const h=SF.hdl, dock=SF.dock;
   const ok=(value,why)=>{if(!value)throw Error(why);(profile.checks??=[]).push(why);};
+  if(f.startsWith('guidehwprofile'))return waveProfile({f,arrange,openFiles,stable,profile,ok});
   function percentile(list) {
     const a=list.toSorted((a,b)=>a-b);
     return [a.length,...[.5,.95,1].map(q=>+a[Math.ceil(a.length*q)-1].toFixed(2))];

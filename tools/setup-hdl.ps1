@@ -39,7 +39,7 @@ try {
     if ($LASTEXITCODE) { throw 'MSYS2 initialization failed.' }
   }
   if (!$Check) {
-    & $bash -lc 'pacman -Sy --needed --noconfirm make perl mingw-w64-ucrt-x86_64-verilator mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libatomic mingw-w64-ucrt-x86_64-python'
+    & $bash -lc 'pacman -Sy --needed --noconfirm make perl mingw-w64-ucrt-x86_64-verilator mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libatomic mingw-w64-ucrt-x86_64-lz4 mingw-w64-ucrt-x86_64-python'
     if ($LASTEXITCODE) { throw 'Cannot install required packages.' }
   }
   'module smoke; initial begin $display("HDL toolchain OK"); $finish; end endmodule' |

@@ -8,6 +8,9 @@ param (
   [switch]$Retainers,
   [switch]$LiveUi,
   [switch]$Baseline,
+  [ValidateSet('history','medium','board1g','board10g')][string]$WaveInput = 'history',
+  [ValidateSet('A','B','C','D')][string]$WavePath = 'A',
+  [ValidateRange(1,10000)][int]$WaveFrames = 360,
   [switch]$KeepProfile
 )
 $ErrorActionPreference = 'Stop'
@@ -38,6 +41,8 @@ if (Test-Path -LiteralPath $dir) { throw "Output already exists: $dir" }
 if (Get-Process -Name 'dig-writer-bench','baseline','baseline-live','graph-pre6d5' -ErrorAction SilentlyContinue) { throw 'Another benchmark is running' }
 $chatLab = $null
 $attachLab = $null
+$memoryProbe = $null
+$waveInfo = $null
 $p = $null
 $previous = @{}
 foreach ($key in @(
@@ -67,6 +72,22 @@ if (!(Test-Path -LiteralPath $workspace)) {
 if ($gitTest) {
   node "$PSScriptRoot\git-fixture.cjs" $workspace
   if ($LASTEXITCODE) { throw 'Unable to create nested Git fixture' }
+}
+if($Case -like 'guidehwprofile*'){
+  $py = Join-Path $work 'interop-venv\Scripts\python.exe'
+  if(!(Test-Path -LiteralPath $py)){throw 'Missing private profiler environment'}
+  if($Case -ne 'guidehwprofileidle'){
+    $waveInfo=node "$PSScriptRoot\wave-input.cjs" $WaveInput | ConvertFrom-Json
+    if(!$waveInfo -or $LASTEXITCODE){throw 'Unable to prepare test wave'}
+    $ram=([long](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory)*1KB
+    $estimate=if($WavePath -in 'A','B'){[long]$waveInfo.bytes*4+512MB}else{1300MB}
+    if($ram -lt ($estimate+3GB)){
+      [IO.File]::WriteAllText("$dir\skip.json",(@{reason="estimated memory plus 3 GiB reserve exceeds free RAM";available=$ram;estimate=$estimate;path=$WavePath;inputId=$WaveInput}|ConvertTo-Json))
+      throw 'Skipped per memory guard'
+    }
+    $source=Join-Path $work "wave-fixtures-v1\$WaveInput.vcd"
+    $null=New-Item -ItemType HardLink -Path "$workspace\benchmark.vcd" -Target $source
+  }
 }
 if($Case -eq 'guidehwtools'){
   $tools = Join-Path $work 'interop-venv\Scripts'
@@ -170,6 +191,9 @@ if ($Case -like 'guide*') {
   $chapters = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'gallery.js'))
   if($Case -like 'guidehw*'){
     $chapters += [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'engineering.js'))
+    if($Case -like 'guidehwprofile*'){
+      $chapters += [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'wave-profile.js'))
+    }
   }
   if (!$probe.Contains('// inject gallery here')) { throw 'Missing gallery slot' }
   $env:DW_BENCH_SCRIPT = Join-Path $data 'current-gallery.js'
@@ -226,9 +250,12 @@ if ($Case -in 'guideassistant','aimodel','aigallery','hdlassistant','aitools','a
   if (!$modelPort) { throw 'Unable to start local model fixture' }
 }
 Assert-WorkbenchSpace $root
-$env:DW_BENCH_CONFIG = @{points=$checkPoints;retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Depth 5 -Compress
+$env:DW_BENCH_CONFIG = @{waveInfo=$waveInfo;wavePath=$WavePath;waveFrames=$WaveFrames;points=$checkPoints;retain=[bool]$Retainers;modelPort=$modelPort;dsh=("$data\dsh.cmd");label=$Label; scenario=$Case; root=$workspace; start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()} | ConvertTo-Json -Depth 5 -Compress
 $p = Start-Process -FilePath $exe -WorkingDirectory $workspace -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\stderr.log" -RedirectStandardOutput "$dir\stdout.log"
 $processHandle = $p.Handle
+if($Case -like 'guidehwprofile*'){
+  $memoryProbe=Start-Process -FilePath $py -ArgumentList '-I',('"'+$PSScriptRoot+'\wave-memory.py"'),$p.Id,('"'+$dir+'\memory.ndjson"') -WorkingDirectory $work -WindowStyle Hidden -PassThru -RedirectStandardError "$dir\monitor.err" -RedirectStandardOutput "$dir\monitor.log"
+}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $samples = @()
 while (!$p.WaitForExit(2000)) {
@@ -289,6 +316,7 @@ $elapsed=$clock.ElapsedMilliseconds
   if ($p -and !$p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
   if ($chatLab -and !$chatLab.HasExited) { $chatLab.Kill(); $null = $chatLab.WaitForExit(5000) }
   if ($attachLab -and !$attachLab.HasExited -and !$attachLab.WaitForExit(1500)) { $attachLab.Kill(); $null=$attachLab.WaitForExit(5000) }
+  if($memoryProbe -and !$memoryProbe.HasExited -and !$memoryProbe.WaitForExit(3000)){$memoryProbe.Kill();$null=$memoryProbe.WaitForExit(1000)}
   if ($discard) { Remove-WorkbenchProfile $root $Profile }
 }
 # Successful UI checks alone do not prove that the profile was released.
