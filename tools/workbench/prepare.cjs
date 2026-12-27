@@ -103,6 +103,7 @@ for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','s
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
 if(fs.existsSync(path.join(source,'sdk/simulation/session.py')))mirror('sdk/simulation');
+if(fs.existsSync(path.join(source,'sdk/hdl/Makefile')))mirror('sdk/hdl');
 if (fs.existsSync(path.join(source,'device-core/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml']) mirror('device-core/'+file);
 }

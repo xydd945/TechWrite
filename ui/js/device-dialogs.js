@@ -33,7 +33,7 @@
     const dest=form(label(target,'例如 127.0.0.1:9000，IPv6 地址使用方括号。UDP 可稍后填写。'));
     const driver=note(''),interfaces=el('div','device-interfaces'),protocol=field('测试协议','udp',[['udp','UDP'],['tcp','TCP']]);
     const testPort=num('测试端口',9000,1,65535),confirm=check('已获授权采集所选测试接口和端口');
-    const capture=form(driver,interfaces,labeled(protocol,testPort),label(confirm,'仅记录匹配的 TCP 或 UDP 流量。不申请混杂模式，不自动提升权限。'));
+    const capture=form(driver,interfaces,labeled(protocol,testPort),label(confirm,'内置采集无需额外安装。仅保留所选 TCP 或 UDP 端口，使用系统授予的权限。内置和外部接口请分开建会话。'));
     const tip=note(''),refresh=btn('刷新设备',null,()=>load(true));
     const devices=()=>interfaces.querySelectorAll('input:checked');
     let token=0,latest='',loading=false;
@@ -93,6 +93,7 @@
           }
         }else if(type==='capture'){
           driver.textContent=result.driver+' · '+result.interfaces.length+' 个接口';
+          tip.textContent='只需记录本应用收发时，可直接在 TCP 或 UDP 会话中点击“录制”，无需管理员权限。';
           interfaces.replaceChildren(...result.interfaces.map(([id,name])=>{
             const input=check(name);input.value=id;return label(input);
           }));

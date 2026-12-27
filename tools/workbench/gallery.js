@@ -578,7 +578,7 @@
       api.sshProfileList=async()=>hosts;
       api.sshCredentialStatus=async()=>({ready:true});
       api.remoteConnect=async req=>({sessionId:req.user,home:'/home/'+req.user+'/Atlas',platform:'Linux',arch:'x86_64',
-        serverVersion:'1.28.0',x11:{state:'off'},hostFingerprint:'SHA256:ExampleOnlyNotAHostKey'});
+        serverVersion:'1.29.0',x11:{state:'off'},hostFingerprint:'SHA256:ExampleOnlyNotAHostKey'});
       api.remoteFsList=async(id,path)=>files.map((name,i)=>({name,path:path+'/'+name,isDir:i<5,size:63*(i+2)**3,mtime:1710626000+i*132}));
       api.remoteForwardList=async()=>[{ruleId:'http',localPort:8181,remoteHost:'127.0.0.1',remotePort:8080}];
       api.remoteDisconnect=async()=>{};

@@ -2,6 +2,8 @@
 //! activity at startup. Each connection is explicitly opened and owned by the
 //! caller, and readers survive view changes and UI pauses.
 mod capture;
+#[cfg(any(windows, target_os = "linux"))]
+mod pcap;
 mod serial;
 mod sockets;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -301,7 +303,7 @@ impl Devices {
         let key = data["session"].as_str().unwrap_or_default().to_owned();
         match data["op"].as_str().unwrap_or_default() {
             "features" => Ok(
-                json!({"version":1,"kinds":["client","server","udp","serial","loop"],"capture":capture::driver().is_some()}),
+                json!({"version":1,"kinds":["client","server","udp","serial","loop"],"capture":cfg!(any(windows,target_os="linux"))||capture::driver().is_some()}),
             ),
             "ports" => serial::ports(),
             "interfaces" => sockets::interfaces(),

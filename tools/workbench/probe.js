@@ -7003,35 +7003,31 @@
     SF.dock.toggleGroupMax('hdl');await sleep(350);
     const result=out.ide={};
     const original=SF.hdl.projectFiles();
-    $('#flow-mode').value='scan';$('#flow-mode').dispatchEvent(new Event('change'));
-    $('#flow-scan').click();
+    await SF.hdlWorkflow.scan();
     await wait(()=>SF.hdlDesign.status().phase==='ok','automatic hierarchy',35000);
     const design=SF.hdlDesign.result();
     result.top=$('#flow-top').value;
     result.signals=design.nodes.filter(n=>n.kind==='instance').map(n=>[n.type,n.signals.map(s=>s.name)]);
     if(result.top!=='capture'||result.signals.length!==2||!result.signals[0][1].includes('ready'))throw Error('Unresolved design');
     await capture('hierarchy');
-    $('#flow-build').open=true;
-    await wait(()=>$('#flow-where').textContent,'tool discovery');
-    $('#flow-create').click();
-    await wait(()=>$('#flow-targets').children.length>=4,'make targets');
-    result.recipes=$$('#flow-targets button').map(b=>b.textContent);
+    await SF.hdlWorkflow.ensure();
+    await SF.hdlWorkflow.create();
+    result.recipes=SF.hdlWorkflow.state().rules.map(t=>t.name);
     if(result.recipes.join()!=='lint,model,build,sim')throw Error('default target list');
     const previous=window.confirm;
     try{
       // Only run the generated fixture with known inputs and template.
       const expected=SF.hdlWorkflow.template(SF.hdlWorkflow.selected().map(f=>f.rel),'capture');
-      if($('#flow-code').textContent!==expected||$('#flow-file').value!=='Makefile')throw Error('unexpected file');
+      if(SF.hdlWorkflow.preview()!==expected||SF.hdlWorkflow.state().file!=='Makefile')throw Error('unexpected file');
       window.confirm=()=>true;
       for(const target of ['lint','build']){
-        $('#flow-target').value=target;$('#flow-run').click();
-        await wait(()=>!$('#flow-run').disabled,'make '+target,120000);
+        await SF.hdlWorkflow.run(target);
         result[target]=$('#flow-state').textContent;
         if(!result[target].includes('成功')){result.tail=$('#flow-log').textContent.slice(-900);throw Error(result[target]);}
       }
     }finally{window.confirm=previous;}
     await capture('make');
-    $('#flow-mode').value='project';$('#flow-mode').dispatchEvent(new Event('change'));
+    SF.hdlWorkflow.mode('project');
     if(JSON.stringify(SF.hdl.projectFiles())!==JSON.stringify(original))throw Error('project list changed');
   }
 
@@ -7078,29 +7074,23 @@
     const panel=SF.hdl, state=out.vcs={};
     const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
     SF.dock.openPanel('hdl');await paint();SF.dock.toggleGroupMax('hdl');await sleep(350);
-    $('#flow-mode').value='scan';$('#flow-mode').dispatchEvent(new Event('change'));
-    $('#flow-scan').click();
+    await SF.hdlWorkflow.scan();
     await wait(()=>SF.hdlDesign.status().phase==='ok','VCS fixture design analysis',35000);
     state.top=$('#flow-top').value;
     state.instances=SF.hdlDesign.result().nodes.filter(n=>n.kind==='instance').map(n=>n.type);
     check(state.top==='tb' && state.instances.includes('capture') && state.instances.includes('capture_gate'),'tb hierarchy resolved');
-    $('#flow-build').open=true;
-    await wait(()=>$('#flow-targets').children.length===5,'VCS targets');
-    const file=$('#flow-code').textContent;
+    await SF.hdlWorkflow.load(cfg.root+'\\Makefile');
+    check(SF.hdlWorkflow.state().rules.length===5,'VCS targets');
+    const file=SF.hdlWorkflow.preview();
     const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(file))),
       n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
-    check(sha===cfg.points && $('#flow-file').value==='Makefile','only the known VCS fixture can run');
-    state.recipes=$$('#flow-targets button').map(b=>b.textContent);
+    check(sha===cfg.points && SF.hdlWorkflow.state().file==='Makefile','only the known VCS fixture can run');
+    state.recipes=SF.hdlWorkflow.state().rules.map(r=>r.name);
     const previous=window.confirm;
     const execute=async (target,success,marker)=>{
-      const btn=$$('#flow-targets button').find(b=>b.textContent===target);
-      if(!btn)throw Error('missing recipe '+target);
-      btn.click();
-      check($('#flow-target').value===target,'selected '+target);
-      const t=now(),run=$('#flow-run');
-      run.click();
-      if(!run.disabled)throw Error('not started '+target);
-      await wait(()=>!run.disabled,'remote make '+target,210000);
+      SF.hdlWorkflow.pickTarget(target);
+      check(SF.hdlWorkflow.state().target===target,'selected '+target);
+      const t=now();await SF.hdlWorkflow.run(target);
       record(target,now()-t);
       const status=$('#flow-state').textContent,log=$('#flow-log').textContent;
       const command={target,status,issues:$$('#flow-issues button').map(b=>b.textContent)};

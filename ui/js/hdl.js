@@ -2604,6 +2604,7 @@ window.SF.hdl = (function () {
   function show(tab) {
     if (tab !== 'design' && tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
     cur = tab;
+    SF.projectDeck?.tab(tab);
     SF.workbench?.refresh?.();
     writeStore(STORE_TAB, tab);
     var buttons = el.panel ? el.panel.querySelectorAll('[data-hdl-tab]') : [];
@@ -3415,6 +3416,11 @@ window.SF.hdl = (function () {
       del.title = '从工程里移除';
       del.setAttribute('aria-label', '移除 ' + f.name);
       del.addEventListener('click', function () { removeFile(f.path || f.name); });
+      li.dataset.virtual=String(!f.path);
+      const mark=document.createElement('span');mark.className='project-source-kind';
+      const ext=f.name.split('.').pop();mark.textContent=/^s?vh?$/i.test(ext)?ext.toUpperCase():'RTL';
+      li.appendChild(mark);
+      if(!f.path)name.addEventListener('click',()=>SF.projectDeck?.preview(f.name,f.text||''));
       li.appendChild(name);
       li.appendChild(meta);
       li.appendChild(del);
@@ -3427,6 +3433,7 @@ window.SF.hdl = (function () {
     if (list.scrollTop>max) list.scrollTop=max;
     if (el.projectEmpty) el.projectEmpty.classList.toggle('hidden', settings.project.length > 0);
     el.projectList.classList.toggle('hidden', settings.project.length === 0);
+    if(arguments[0]!==true)SF.projectDeck?.changed();
   }
 
   /* ---------- 初始化（幂等） ---------- */
@@ -3497,7 +3504,7 @@ window.SF.hdl = (function () {
       cancelSynth('已取消综合');
     });
     el.top?.addEventListener('change',function(){
-      settings.top=this.value.trim();writeSettings();invalidateProject(false);
+      settings.top=this.value.trim();writeSettings();invalidateProject(false);SF.projectDeck?.changed();
     });
     var buttons = el.panel.querySelectorAll('[data-hdl-tab]');
     for (var i = 0; i < buttons.length; i += 1) {
@@ -3716,12 +3723,14 @@ window.SF.hdl = (function () {
     moved:moved,
     checker: function () {return settings.checker;},
     changed: function (path) {
+      SF.hdlWorkflow?.saved(path);
       if (!hasFile(path) && !SF.hdlWorkflow?.selected()?.some(f=>SF.hdlFiles.key(f.path)===SF.hdlFiles.key(path))) return;
       SF.hdlDesign?.dirty();
       if (settings.auto) scheduleSynth();
     },
     addSource: addSource,
     getSources: getSources,
+    sourceCount:()=>settings.project.length,
     removeFile: removeFile,
     hasFile: hasFile,
     projectFiles: projectFiles,

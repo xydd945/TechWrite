@@ -1,0 +1,76 @@
+/* The menu and the source list stay in the same flow at every width. */
+#hdl-pane-project{min-width:0;container:project / inline-size;overflow:hidden;background:var(--paper)}
+#hdl-project-commands[hidden],#hdl-flow-console[hidden],#hdl-pane-project [hidden],#rtl-state[hidden],#flow-scan-state[hidden]{display:none!important}
+#project-deck,.project-menus,.project-run,.project-identity,.project-sources,#project-flow,#project-output{display:flex;align-items:center;min-width:0}
+#project-deck{justify-content:space-between;flex:none;gap:6px;height:37px;padding:4px 9px;box-sizing:border-box;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+.project-menus{flex:none;gap:1px}
+#project-deck button,#project-find,#project-flow,#project-output{font:12px/1.4 var(--interface);padding:0 8px;color:var(--ink-2);background:transparent;border:0;border-radius:5px;cursor:pointer}
+#project-deck button,#project-find{height:27px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+#project-deck button:enabled:is(:hover,[aria-expanded=true]),#project-find:is(:hover,[aria-pressed=true]),#project-flow:is(:hover,[aria-expanded=true]){color:var(--accent);background:var(--accent-bg)}
+#project-deck button:disabled{cursor:default;opacity:.56}
+#project-deck button:focus-visible,#project-flow:focus-visible,#project-find:focus-visible,#project-output:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+#project-deck .project-run{border-radius:6px;overflow:hidden;flex:none;max-width:45%;background:var(--accent-bg);color:var(--accent)}
+#project-deck .project-run[data-running=true]{background:color-mix(in srgb,var(--term-ochre) 12%,transparent);color:var(--term-ochre)}
+#project-deck .project-run button{min-width:0;color:inherit;border-radius:0;font:600 12px var(--font-mono)}
+#project-deck .project-run button:last-child{padding:0 5px;flex:none;border-left:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+#project-deck .project-run button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+#project-deck button svg,#project-flow svg{flex:none;width:14px;height:14px}
+#project-run span,.project-caption h2,#project-flow span,#project-top,#flow-state{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.project-identity{padding:16px 16px 14px;gap:11px;flex:none}
+.project-mark{flex:none;display:grid;place-items:center;width:37px;height:37px;border-radius:10px;background:var(--accent-bg);color:var(--accent)}
+.project-mark svg{width:22px;height:22px}
+.project-caption{min-width:0;flex:1}
+.project-caption h2{margin:0 0 1px;font:600 15px/1.45 var(--interface);color:var(--ink)}
+#project-flow{max-width:100%;padding:3px 5px;margin-left:-5px;gap:6px;color:var(--ink-soft);font:11px/1.4 var(--font-mono)}
+#project-flow[data-warning=true]{color:var(--term-ochre)}
+#project-top{max-width:30%;font:11px/1.5 var(--font-mono);color:var(--ink-soft)}
+.project-sources{flex:none;gap:7px;padding:0 9px 0 15px;min-height:30px;background:var(--paper-2);border-block:1px solid var(--line-soft);color:var(--ink-2)}
+.project-sources strong{flex:none;font-size:12px;font-weight:600}
+#hdl-proj-count{display:inline-flex;white-space:nowrap;color:var(--ink-soft);font:11px var(--font-mono);margin-right:auto}
+#hdl-pane-project #hdl-proj-filter{min-width:0;flex:1;max-width:260px;font:12px var(--interface);padding:3px 6px;border:1px solid var(--line);color:var(--ink);background:var(--paper);border-radius:5px}
+#project-find{flex:none;height:23px;padding:0 4px;color:var(--ink-soft)}
+#project-find svg{width:14px;height:14px}
+#hdl-pane-project .hdl-proj-files{padding:5px 7px}
+#hdl-pane-project .hdl-proj-row{padding:0 8px;gap:9px;max-width:100%;overflow:hidden}
+#hdl-pane-project .hdl-proj-row:hover{background:var(--accent-bg)}
+#hdl-pane-project .hdl-proj-name{font:12px/1.45 var(--font-mono);color:var(--ink);max-width:52%;padding-inline:0}
+#hdl-pane-project .hdl-proj-path{font-size:11px;color:var(--ink-3);text-align:right}
+#hdl-pane-project .hdl-proj-del{opacity:0}
+#hdl-pane-project .hdl-proj-row:is(:hover,:focus-within) .hdl-proj-del{opacity:1}
+.project-source-kind{flex:none;width:29px;border-radius:4px;background:var(--accent-bg);text-align:center;font:600 10px/17px var(--font-mono);color:var(--accent)}
+#hdl-pane-project .hdl-proj-row[data-virtual=true] .project-source-kind{background:var(--paper-2);color:var(--ink-soft)}
+#hdl-proj-empty,#project-scan-summary{flex:1;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;text-align:center;color:var(--ink-soft);font:12px/1.7 var(--interface);padding:16px}
+#hdl-proj-empty strong{color:var(--ink);font-size:14px}
+#hdl-proj-empty span{max-width:27em}
+#project-output{flex:none;justify-content:space-between;width:100%;gap:10px;min-height:30px;padding:4px 11px;text-align:left;border-top:1px solid var(--line-soft);border-radius:0}
+#project-output:hover{background:var(--paper-2)}
+.project-output-action{color:var(--accent);font-size:11px;white-space:nowrap}
+#hdl-pane-project:has(#project-output:not([hidden])) #hdl-status[data-state=idle]{display:none}
+#hdl-flow-console{flex:1;display:flex;flex-direction:column;min-height:0}
+#flow-outcome{padding:7px 11px;border-bottom:1px solid var(--line-soft);flex:none}
+#flow-outcome:empty:after{content:"暂无执行记录";color:var(--ink-soft)}
+#flow-issues{flex:none;display:flex;gap:4px;padding:4px 10px;overflow:auto}
+#flow-issues:empty{display:none}
+#flow-issues button{flex:none;color:var(--accent-link);font:11px var(--font-mono)}
+#flow-log,.project-preview{font:12px/1.65 var(--font-mono);white-space:pre;overflow:auto;color:var(--ink);padding:10px 13px;margin:0;user-select:text;tab-size:4;scrollbar-width:thin}
+#flow-log{flex:1;min-height:0}
+.project-preview{max-height:52dvh;min-height:70px;background:var(--paper-2);border:1px solid var(--line-soft);border-radius:7px}
+:is(#flow-state,#flow-outcome)[data-status=ok]{color:var(--term-green,var(--accent))}
+:is(#flow-state,#flow-outcome)[data-status=error]{color:var(--term-red)}
+:is(#flow-state,#flow-outcome)[data-status=warning]{color:var(--term-ochre)}
+#flow-scan-state{color:var(--ink-soft);font-size:11px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.project-targets{height:min(42dvh,360px)}
+.project-targets button.project-target{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);text-align:left;width:100%;gap:10px;align-items:center}
+.project-target :is(code,span){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-target code{color:var(--ink);font-family:var(--font-mono)}
+.project-target.is-active{background:var(--accent-bg)}
+.project-target.is-active code{color:var(--accent)}
+@container project (max-width:370px){
+  .project-identity{padding:10px;gap:8px}
+  .project-mark{width:30px;height:30px}
+  #project-top{display:none}
+  #project-deck .project-run{max-width:58%}
+  #hdl-pane-project .hdl-proj-name{max-width:100%;flex:1}
+  #hdl-pane-project .hdl-proj-path{display:none}
+  .project-sources{padding-inline:9px}
+}

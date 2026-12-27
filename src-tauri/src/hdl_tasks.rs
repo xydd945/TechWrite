@@ -1,6 +1,6 @@
 //! HDL jobs are local, user-initiated builds. Discovery never evaluates Makefiles.
 use crate::{display_path, ensure_inside, AppState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use std::{
 };
 use tauri::{ipc::Channel, State};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::Command,
     sync::oneshot,
 };
@@ -19,6 +19,7 @@ pub struct Runs(Mutex<HashMap<String, oneshot::Sender<()>>>);
 
 #[derive(Serialize)]
 pub struct Tools {
+    builtin: &'static str,
     make: Option<String>,
     verilator: Option<String>,
     directory: String,
@@ -49,8 +50,11 @@ fn make_path() -> Option<PathBuf> {
         .or_else(|| find(&["make.exe", "mingw32-make.exe", "make", "gmake"]))
 }
 fn make_name(s: &str) -> bool {
-    matches!(s.to_ascii_lowercase().as_str(), "makefile" | "gnumakefile")
-        || s.to_ascii_lowercase().ends_with(".mk")
+    let lower = s.to_ascii_lowercase();
+    matches!(lower.as_str(), "makefile" | "gnumakefile")
+        || lower.starts_with("makefile.")
+        || lower.ends_with(".mk")
+        || lower.ends_with(".mak")
 }
 #[tauri::command]
 pub async fn hdl_info(directory: String, state: State<'_, AppState>) -> Result<Tools, String> {
@@ -68,6 +72,7 @@ pub async fn hdl_info(directory: String, state: State<'_, AppState>) -> Result<T
         .map(|p| p.join("ucrt64/bin/verilator_bin.exe"))
         .or_else(|| find(&["verilator", "verilator.exe", "verilator_bin.exe"]));
     Ok(Tools {
+        builtin: DEFAULT_FLOW,
         directory: display_path(&dir),
         files,
         make: make_path().as_deref().map(display_path),
@@ -111,9 +116,115 @@ async fn output(mut stream: impl AsyncRead + Unpin, log: Channel<String>) {
         let _ = log.send(String::from_utf8_lossy(&carry).into_owned());
     }
 }
+const DEFAULT_FLOW: &str = include_str!("../../sdk/hdl/Makefile");
+#[derive(Deserialize)]
+pub struct ProjectInput {
+    name: String,
+    text: Option<String>,
+}
+#[derive(Deserialize)]
+pub struct ProjectFlow {
+    top: String,
+    files: Vec<ProjectInput>,
+}
+// Only in-memory example sources are materialized. Never reuse the user's
+// Makefile, and only remove files created by this job.
+#[derive(Default)]
+struct Scratch {
+    paths: Vec<PathBuf>,
+    dir: Option<PathBuf>,
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        for p in &self.paths {
+            let _ = std::fs::remove_file(p);
+        }
+        if let Some(p) = &self.dir {
+            let _ = std::fs::remove_dir(p);
+        }
+    }
+}
+fn safe_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with(['-', '/'])
+        && name
+            .split('/')
+            .all(|s| !s.is_empty() && s != ".." && s != ".")
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_. +/@-".contains(c))
+}
+fn default_flow(
+    dir: &Path,
+    options: ProjectFlow,
+    scratch: &mut Scratch,
+    state: &AppState,
+) -> Result<String, String> {
+    let top = options.top;
+    if !top.is_empty()
+        && (!top.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            || top.as_bytes()[0].is_ascii_digit())
+    {
+        return Err("顶层模块名无效".into());
+    }
+    let mut sources = Vec::new();
+    let mut includes = Vec::new();
+    for entry in options.files {
+        let mut name = entry.name;
+        if !safe_name(&name) {
+            return Err("源文件路径包含特殊字符，请使用独立 Makefile".into());
+        }
+        let lower = name.to_lowercase();
+        let header = lower.ends_with(".vh") || lower.ends_with(".svh");
+        if !header && !lower.ends_with(".sv") && !lower.ends_with(".v") {
+            continue;
+        }
+        if let Some(text) = entry.text {
+            if name.contains('/') {
+                return Err("虚拟源文件需要简单文件名".into());
+            }
+            let tmp = scratch.dir.as_ref().ok_or("缺少构建临时目录")?;
+            let path = tmp.join(&name);
+            let mut f = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&path)
+                .map_err(|e| e.to_string())?;
+            scratch.paths.push(path);
+            std::io::Write::write_all(&mut f, text.as_bytes()).map_err(|e| e.to_string())?;
+            name = format!("{}/{}", tmp.file_name().unwrap().to_string_lossy(), name);
+        } else if !ensure_inside(&dir.join(&name), state)?.is_file() {
+            return Err("工程源文件不可用".into());
+        }
+        if header {
+            let folder = name
+                .rsplit_once('/')
+                .map(|(dir, _)| format!("{dir}/"))
+                .unwrap_or_else(|| ".".into());
+            let inc = format!("-I\"{folder}\"");
+            if !includes.contains(&inc) {
+                includes.push(inc);
+            }
+        } else {
+            sources.push(format!("\"{name}\""));
+        }
+    }
+    if sources.is_empty() {
+        return Err("请先加入 .sv 或 .v 源文件".into());
+    }
+    Ok(DEFAULT_FLOW
+        .replace("\r\n", "\n")
+        .replace("TOP ?=\n", &format!("TOP ?= {top}\n"))
+        .replace(
+            "SRC := $(wildcard *.sv *.v)",
+            &format!("SRC := {}", sources.join(" ")),
+        )
+        .replace("$(TOP))\n", &format!("$(TOP)) {}\n", includes.join(" "))))
+}
 fn prepare(dir: &Path, file: &str, target: &str) -> Result<Command, String> {
+    let preset = file.is_empty();
     if !valid_target(target)
-        || !make_name(file)
+        || (!preset && !make_name(file))
         || file.contains(['\\', '/'])
         || file.starts_with('-')
     {
@@ -122,8 +233,12 @@ fn prepare(dir: &Path, file: &str, target: &str) -> Result<Command, String> {
     let make = make_path().ok_or("未检测到 GNU Make，请配置工具链")?;
     let mut cmd = Command::new(make);
     cmd.current_dir(dir)
-        .args(["-f", file, "--", target])
-        .stdin(Stdio::null())
+        .args(["-f", if preset { "-" } else { file }, "--", target])
+        .stdin(if preset {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stderr(Stdio::piped())
         .stdout(Stdio::piped())
         .kill_on_drop(true);
@@ -150,6 +265,7 @@ fn prepare(dir: &Path, file: &str, target: &str) -> Result<Command, String> {
 pub async fn hdl_run(
     directory: String,
     file: String,
+    preset: Option<ProjectFlow>,
     target: String,
     id: String,
     log: Channel<String>,
@@ -158,10 +274,30 @@ pub async fn hdl_run(
 ) -> Result<i32, String> {
     let dir = ensure_inside(Path::new(&directory), &state)?;
     let mut cmd = prepare(&dir, &file, &target)?;
-    let path = ensure_inside(&dir.join(file), &state)?;
-    if path.parent() != Some(&dir) || !path.is_file() {
-        return Err("无效的工程文件".into());
-    }
+    let mut scratch = Scratch::default();
+    // MSYS Make spools "-" into TMPDIR. Its global /tmp can be read-only.
+    // Keep any temporary input and unsaved sources private to this job.
+    let content = if file.is_empty() {
+        let tmp = dir.join(format!(".dw-sources-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir(&tmp).map_err(|e| format!("无法准备临时构建目录 {e}"))?;
+        cmd.env("TMPDIR", display_path(&tmp).replace('\\', "/"));
+        scratch.dir = Some(tmp);
+        if !matches!(target.as_str(), "lint" | "model" | "build" | "sim") {
+            return Err("内置流程不包含这个目标".into());
+        }
+        Some(default_flow(
+            &dir,
+            preset.ok_or("缺少工程清单")?,
+            &mut scratch,
+            &state,
+        )?)
+    } else {
+        let path = ensure_inside(&dir.join(file), &state)?;
+        if path.parent() != Some(&dir) || !path.is_file() {
+            return Err("无效的工程文件".into());
+        }
+        None
+    };
     let (tx, rx) = oneshot::channel();
     {
         let mut guard = runs.0.lock().map_err(|e| e.to_string())?;
@@ -177,6 +313,14 @@ pub async fn hdl_run(
             crate::process_group::attach(&child).map_err(|e| format!("建立构建进程组失败 {e}"))?;
         let stdout = tokio::spawn(output(child.stdout.take().unwrap(), log.clone()));
         let stderr = tokio::spawn(output(child.stderr.take().unwrap(), log));
+        if let Some(makefile) = content {
+            let mut input = child.stdin.take().ok_or("Make 标准输入未就绪")?;
+            input
+                .write_all(makefile.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            input.shutdown().await.map_err(|e| e.to_string())?;
+        }
         let result = tokio::select! {
             status=child.wait()=>status.map(|v|v.code().unwrap_or(-1)).map_err(|e|e.to_string()),
             _=rx=>{let _=child.kill().await;Err("构建已停止".to_string())},
@@ -193,6 +337,27 @@ pub async fn hdl_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preset_paths_and_recipes() {
+        for s in ["rtl/test.sv", "defs/a b.svh", "中文/demo.v"] {
+            assert!(safe_name(s));
+        }
+        for s in [
+            "../escape.sv",
+            "/etc/a.v",
+            "x\ncommand",
+            "a#file.v",
+            "$(shell pwd).v",
+            "-f",
+            "a;cmd",
+        ] {
+            assert!(!safe_name(s));
+        }
+        for t in ["lint:", "model:", "build:", "sim:"] {
+            assert!(DEFAULT_FLOW.contains(t));
+        }
+        assert!(make_name("Makefile.vcs") && make_name("fpga.mak"));
+    }
     #[test]
     fn jobs_accept_targets_not_flags_or_assignments() {
         for t in ["sim", "rtl/test", "vcs.test", "test-1"] {

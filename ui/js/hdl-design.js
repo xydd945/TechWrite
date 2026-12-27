@@ -325,7 +325,7 @@
         if(SF.hdlWorkflow?.selected()){
           const select=$('flow-top');
           if(![...select.options].some(o=>o.value===node.type))select.add(new Option(node.type,node.type));
-          select.value=node.type;return;
+          select.value=node.type;SF.projectDeck?.changed();return;
         }
         const input=$('hdl-top');
         input.value=node.type;

@@ -1392,6 +1392,92 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(!await api.xserverLocation('get')&&!(await api.xserverStatus()).running,'runtime reset and server stopped');
     return;
   }
+  if(f==='guidehwproject'){
+    const wf=SF.hdlWorkflow,wb=SF.workbench,base=cfg.root+'\\',bar=$('#project-deck');
+    await arrange([420,'files'],[1020,'hdl']);h.show('project');await stable(100);await wf.ensure();
+    const top=()=>wf.state(),open=(name)=>pick('.project-menus [data-project-menu="'+name+'"]');
+    const cmd=id=>pick('.dw-menu [data-ctx-id="'+id+'"]');
+    const write=(p,v)=>SF.api.writeTextFile(base+p,v);
+    ok(!$('#flow-build')&&!$('#flow-bar')&&!$$('#hdl-pane-project input').some(n=>n.offsetWidth),'no legacy build drawer or permanent inputs');
+    ok(top().builtin&&top().target==='lint'&&top().rules.map(r=>r.name).join()==='lint,model,build,sim','preinstalled defaults');
+    ok(!!top().config.make&&!!top().config.verilator,'native Make and Verilator');
+    const existing=await SF.api.readOptionalText(base+'Makefile');
+    h.reset();
+    await write('lane.sv','module lane(input logic clk,output logic q); always_ff @(posedge clk) q<=1; endmodule\n');
+    h.addFile(base+'lane.sv');await stable(100);
+    let confirmations=0;
+    const prior=window.confirm;
+    window.confirm=()=>{confirmations++;return true;};
+    try{
+      open('file');cmd('flow.preview');await stable(100);
+      ok($('#flow-code').textContent.includes('lane.sv')&&$('#flow-code').textContent.includes('\t$(VERILATOR) --lint-only'),'default preview and real recipe tabs');
+      $('.lab-modal[open]').close();
+      pick('#project-run');await wait(()=>$('#flow-state').textContent.includes('成功')||$('#flow-state').dataset.status==='error','built-in lint',20000);
+      ok($('#flow-state').dataset.status==='ok','actual built-in lint '+$('#flow-log').textContent.slice(-200));
+      ok((await SF.api.readOptionalText(base+'Makefile'))===existing,'built-in flow did not touch Makefile');
+      await write('common.mk','check:\n\t@echo CHECK_INCLUDED\n');
+      const body=['.DEFAULT_GOAL := simulate','include common.mk','.PHONY: clean lint simulate','lint: ## Compile RTL','\t@echo LINT_OK','simulate: lint ## Simulate ADC','\t@echo SIMULATION_OK','clean:','\t@echo CLEAN_DRY_TEST',''].join('\n');
+      await write('Makefile.atlas',body);
+      const before=confirmations;
+      const nativeInvoke=SF.api.invoke;
+      SF.api.invoke=(name,args)=>name==='plugin:dialog|open'?Promise.resolve(base+'Makefile.atlas'):nativeInvoke(name,args);
+      try{
+        open('file');cmd('flow.load');
+        await wait(()=>wf.state().file==='Makefile.atlas','loaded dialog selection');
+      }finally{SF.api.invoke=nativeInvoke;}
+      await stable(180);
+      ok(top().target==='simulate'&&top().rules.length===4&&top().rules.some(r=>r.name==='check'&&r.source==='common.mk'),'load external Makefile, .DEFAULT_GOAL, literal include');
+      ok(before===confirmations&&!$('#flow-log').textContent.includes('SIMULATION_OK'),'no execution on load');
+      h.addFiles(['rtl\\capture_lane.sv','rtl\\atlas_top.sv','rtl\\atlas_csr.sv'].map(p=>base+p));
+      await stable(140);await shot('project-flow');
+      open('file');await shot('project-menu');SF.actionMenu.hide();
+      pick('#project-deck .project-run [data-project-menu=targets]');await shot('project-targets');
+      const idx=top().rules.findIndex(r=>r.name==='check');cmd('flow.target.'+idx);await stable(100);
+      ok(top().target==='check'&&!$('#flow-log').textContent.includes('CHECK_INCLUDED'),'choosing target does not execute it');
+      const code=await wf.run();ok(code===0&&$('#flow-log').textContent.includes('CHECK_INCLUDED'),'source include recipe');
+      wf.pickTarget('simulate');
+      await wf.run();await stable(80);
+      ok($('#flow-log').textContent.includes('LINT_OK')&&$('#flow-log').textContent.includes('SIMULATION_OK'),'GNU Make prerequisites');
+      pick('#project-output');await stable(140);
+      ok($('#wb-view-lab-make-output #flow-log')?.offsetHeight>0,'independent output pane');
+      dock.closePanel('lab-make-output');await stable(100);
+      await write('Makefile.atlas',body+'\nlate:\n\t@echo LATE\n');
+      let refused=false;try{await wf.run();}catch(e){refused=/变更/.test(String(e));}
+      ok(refused&&top().rules.some(r=>r.name==='late'),'external edit refresh without running changed recipe');
+      await wf.run('late');
+      ok($('#flow-log').textContent.includes('LATE'),'closed output still receives results');
+      await write('common.mk','check:\n\t@echo CHANGED_ACTION\n');
+      let changedInc=false;try{await wf.run('check');}catch(e){changedInc=/变更/.test(String(e));}
+      ok(changedInc&&!$('#flow-log').textContent.includes('CHANGED_ACTION'),'changed include blocked until review');
+      await write('slow.mk','delay:\n\t@sleep 12\n');
+      await wf.load(base+'slow.mk');
+      const job=wf.run();
+      await wait(()=>wf.state().busy,'job running',2000);await stable(230);
+      pick('#project-run');await job;
+      ok(!wf.state().busy&&$('#flow-state').textContent.includes('停止'),'stop from the compact toolbar');
+      await wf.load(base+'Makefile.atlas','simulate');
+      const original=bar.style.cssText;
+      for(const n of [700,410,365,268,190]){
+        bar.style.width=n+'px';await stable(80);
+        ok(bar.scrollWidth<=bar.clientWidth+1,'single row at '+n);
+        if(n===268){open('all');cmd('flow.branch.file');ok($('.dw-menu [data-ctx-id="flow.load"]')?.offsetWidth>0,'narrow file menu');SF.actionMenu.hide();}
+      }
+      bar.style.cssText=original;
+      await wf.builtin();ok(top().builtin&&top().target==='lint','return to built-in');
+      await wf.load(base+'Makefile.atlas','check');h.show('wave');h.show('project');await stable(100);
+      ok(top().target==='check','tab change keeps target');
+      ok((await SF.api.readTextFile(base+'Makefile.atlas')).includes('LATE'),'custom source unchanged');
+      profile.confirmations=confirmations;
+    }finally{window.confirm=prior;}
+    return;
+  }
+  if(f==='guidehwprojectrestore'){
+    const wf=SF.hdlWorkflow;await arrange([1440,'hdl']);h.show('project');await stable(140);await wf.ensure();
+    const active=wf.state();ok(active.file==='Makefile.atlas'&&active.target==='check','flow and target survive application restart');
+    ok(!$('#flow-log').textContent,'no auto-run');
+    await wf.builtin();ok(wf.state().builtin,'default restored');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

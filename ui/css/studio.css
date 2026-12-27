@@ -1,26 +1,11 @@
 /* Workspace, preferences, project workflows and command surfaces */
-#flow-bar,.flow-row,#flow-targets,#flow-issues{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-#flow-bar,#flow-build{flex:none;border-bottom:1px solid var(--line-soft);padding:5px 9px;color:var(--ink-2);font-size:12px}
-#flow-bar:has(#flow-mode option:first-child:checked){padding:4px 9px}
-#flow-build{min-height:0;max-height:52%;overflow:auto;overscroll-behavior:contain;background:var(--paper-2)}
-#flow-build>summary{color:var(--ink);font-weight:600}
-#flow-build summary{padding:4px 0;cursor:pointer}
-#flow-build summary span{float:right;color:var(--ink-3);font:11px var(--font-mono)}
-.flow-row,#flow-targets:not(:empty),#flow-state{margin:6px 0}
-#flow-where,#flow-target,#flow-file{flex:1 1 100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#flow-bar :is(button,select),#flow-build :is(button,input,select),.wave-lab :is(button,input,select){
+.flow-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:6px 0}
+.wave-lab :is(button,input,select){
   color:var(--ink);font:inherit;min-width:0;max-width:100%;background:var(--paper);border:1px solid var(--line);padding:4px 8px;border-radius:6px}
-#flow-build button:hover,#flow-bar button:hover,.wave-lab button:hover{background:var(--accent-bg);border-color:var(--accent);cursor:pointer}
-#flow-build #flow-run,#flow-bar #flow-scan,.wave-lab .wave-submit{background:var(--accent);border-color:transparent;color:var(--on-accent);font-weight:600}
-#flow-targets button,#flow-issues button{color:var(--accent-link);font:12px var(--font-mono)}
-#flow-stop,#flow-state[data-status=error]{color:var(--term-red)}
-#flow-state[data-status=warning]{color:var(--term-ochre)}
-#flow-state[data-status=ok]{color:var(--term-green)}
-#flow-code,#flow-log{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);padding:10px;font:12px/1.6 var(--font-mono);user-select:text}
-#flow-bar span,#flow-state{font-size:11px;color:var(--ink-3);overflow-wrap:anywhere}
+.wave-lab button:hover{background:var(--accent-bg);border-color:var(--accent);cursor:pointer}
+.wave-lab .wave-submit{background:var(--accent);color:var(--on-accent);font-weight:600}
 #flow-top{max-width:45%}
-#hdl-panel.flow-loose :is(.hdl-source-actions,.hdl-source-extra,#hdl-proj-files,#hdl-proj-empty,.hdl-proj-hint,#hdl-top,#hdl-filelist){display:none!important}
-#hdl-panel.flow-loose #hdl-pane-project::before{content:"扫描模式 · 从结构页选择实例查看端口和信号。切回工程模式可管理原清单。";font-size:12px;color:var(--ink-2);padding:10px}
+#hdl-panel.flow-loose :is(.project-sources,#hdl-proj-files,#hdl-proj-empty){display:none!important}
 
 /* Common workbench surfaces. Use existing theme and per-panel tokens. */
 :root{--studio-radius:10px;--studio-inset:color-mix(in srgb,var(--paper-2) 68%,var(--paper));--studio-ring:color-mix(in srgb,var(--accent) 42%,transparent)}
@@ -135,7 +120,6 @@
 @container calcbox (max-width:350px){#calc-modal .calc-mode{padding:4px 7px}#calc-modal .win-keys{gap:3px}#calc-modal .win-keys button{font-size:12px;padding:3px}#calc-modal .win-bits{gap:2px}}
 @container calcbox (min-width:650px){#calc-modal .win-calc{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;align-content:start}#calc-modal .win-calc>*{grid-column:1}#calc-modal .win-keys{grid-column:2;grid-row:1/6;margin:0;align-self:stretch}}
 
-#hdl-panel:has(.hdl-tab.is-active:is([data-hdl-tab=wave],[data-hdl-tab=graph])) :is(#flow-bar,#flow-build){display:none}
 #hdl-panel .hdl-toolbar{gap:5px;padding:6px 9px}
 #hdl-panel .hdl-btn{border-radius:6px}
 #calc-modal .win-display .win-expr{min-width:0;width:100%;box-sizing:border-box}

@@ -28,7 +28,7 @@
     head.append(title,close);
     toolbar.append(toggle,count,accept);
     dialog.append(head,query,toolbar,viewport);
-    document.body.append(dialog);
+    opener.ownerDocument.body.append(dialog);
     dialog.showModal();
     let all=[],rows=[],selected=new Set(),raf=0,revision=0;
     const height=33;
@@ -36,7 +36,7 @@
     observer.observe(viewport);
     dialog.onclose=()=>{
       observer.disconnect();cancelAnimationFrame(raf);dialog.remove();
-      opener.focus({preventScroll:true});
+      (opener.ownerDocument.querySelector('#project-deck button')||opener).focus({preventScroll:true});
     };
     function update() {
       count.textContent=selected.size+' 已选 · '+rows.length+' 匹配';

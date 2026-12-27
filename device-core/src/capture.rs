@@ -73,8 +73,28 @@ fn list(bin: &Path) -> Result<Vec<(String, String)>> {
     Ok(out)
 }
 pub(super) fn interfaces() -> Result<Value> {
-    let bin = driver().ok_or("未找到 Wireshark dumpcap 或 Linux tcpdump。可使用离线 PCAP 文件")?;
-    Ok(json!({"driver":bin.file_name().unwrap().to_string_lossy(),"interfaces":list(&bin)?}))
+    #[cfg(any(windows, target_os = "linux"))]
+    let mut all = crate::pcap::catalog()?
+        .into_iter()
+        .map(|(id, name)| (id, format!("内置 · {name}")))
+        .collect::<Vec<_>>();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let mut all: Vec<(String, String)> = vec![];
+    if let Some(bin) = driver() {
+        if let Ok(extra) = list(&bin) {
+            all.extend(
+                extra
+                    .into_iter()
+                    .map(|(id, name)| (id, format!("外部 · {name}"))),
+            );
+        }
+    }
+    let native = if cfg!(windows) {
+        "内置 PCAP · IPv4 · 需要管理员权限"
+    } else {
+        "内置 PCAP · Ethernet · 需要 CAP_NET_RAW"
+    };
+    Ok(json!({"driver":native,"interfaces":all}))
 }
 pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
     if !options.consent || options.interfaces.is_empty() || options.capture_port == 0 {
@@ -83,7 +103,11 @@ pub(super) fn open(link: &Arc<Link>, options: Options) -> Result<Value> {
     if !matches!(options.capture_protocol.as_str(), "udp" | "tcp") {
         return Err("请指定测试协议".into());
     }
-    let bin = driver().ok_or("未检测到受支持的采集工具")?;
+    #[cfg(any(windows, target_os = "linux"))]
+    if options.interfaces.iter().any(|v| crate::pcap::internal(v)) {
+        return crate::pcap::start(link, options);
+    }
+    let bin = driver().ok_or("当前系统未配置外部采集工具，请选择内置接口")?;
     let choices = list(&bin)?;
     let ids = &options.interfaces;
     for name in ids {

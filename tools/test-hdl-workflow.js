@@ -5,6 +5,9 @@ const wave=require('../ui/js/wave-signal');
 const vcd=require('../ui/js/hdl-vcd');
 const ports=require('../ui/js/hdl-wave');
 
+const installed=require('node:fs').readFileSync(require('node:path').join(__dirname,'../sdk/hdl/Makefile'),'utf8').replaceAll('\r\n','\n');
+assert.equal(flow.template([], '',true),installed,'Empty UI preview matches shipped Makefile');
+assert.deepEqual(flow.recipes('all: # Good\n\t@echo fake:\n.DEFAULT_GOAL := all\n.DEFAULT:\n.PHONY: all lint\n').map(r=>r.name),['all','lint']);
 const make=flow.template(['rtl/core.sv','shared defs/bus.svh'],'core');
 assert.deepEqual(flow.recipes(make).map(o=>o.name),['lint','model','build','sim']);
 assert.ok(make.includes('-I"shared defs/"'));

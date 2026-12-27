@@ -201,6 +201,9 @@
     return list.filter(Boolean);
   }
   function context(id) {
+    if(id==='hdl'&&SF.projectDeck?.active())return [{items:[
+      {id:'wb.flow',label:'工程操作',glyph:'hdl',getGroups:()=>SF.projectDeck.combined()}
+    ]}];
     if(id==='hdl'&&SF.waveDeck?.active())return [{items:[
       {id:'wb.wave',label:'波形操作',glyph:'hdl',getGroups:()=>SF.waveDeck.combined()}
     ]}];
@@ -253,6 +256,7 @@
     return [...actions(panel).values()].map(a=>({...a,action:()=>invoke(panel,a.id),title:a.reason||a.hint||a.label}));
   }
   function menu(panel,trigger,keyboard=false){
+    if(panel==='hdl'&&SF.projectDeck?.active())return SF.projectDeck.all(trigger,keyboard);
     if(panel==='hdl'&&SF.waveDeck?.active())return SF.waveDeck.all(trigger,keyboard);
     const box=trigger.getBoundingClientRect();
     const root=el('div','dw-menu wb-more');
@@ -295,7 +299,7 @@
         const size=width||bar.parentElement?.clientWidth||300;
         const cap=editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
         const items=actions(id);
-        const ids=id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:preferred(id,items).slice(0,cap);
+        const ids=id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:id==='hdl'&&SF.projectDeck?.active()?profileItems(SF.projectDeck.profile(),items).slice(0,cap):preferred(id,items).slice(0,cap);
         const signature=id+'|'+JSON.stringify(ids.map(k=>{const a=items.get(k);return [k,a.label,a.hint,a.reason,a.checked,!!a.disabled,a.glyph];}))+'|'+locks.has(id);
         if(signature===key)return;
         key=signature;bar.dataset.wbPanel=id;
@@ -330,7 +334,7 @@
   }
   function configure(id,focusId) {
     if(!id)return;
-    const profile=id==='hdl'&&SF.waveDeck?.active()?SF.waveDeck.profile():null;
+    const profile=id==='hdl'&&SF.waveDeck?.active()?SF.waveDeck.profile():id==='hdl'&&SF.projectDeck?.active()?SF.projectDeck.profile():null;
     const key=profile?.key||id;
     const dialog=el('dialog','wb-settings');
     dialog.setAttribute('aria-label','自定义常用操作');
@@ -430,7 +434,7 @@
     function sections(id,groups){
       return groups.filter(g=>g.items.length).flatMap((g,i)=>[...(i?[{sep:true}]:[]),...convert(id,g.items)]);
     }
-    const submenu=id=>id==='hdl'&&SF.waveDeck?.active()?sections(id,SF.waveDeck.combined(true)):convert(id,menuItems(id));
+    const submenu=id=>id==='hdl'&&SF.waveDeck?.active()?sections(id,SF.waveDeck.combined(true)):id==='hdl'&&SF.projectDeck?.active()?sections(id,SF.projectDeck.combined()):convert(id,menuItems(id));
     const tools=Array.from(views.values(),v=>({id:'open-'+v.id,label:v.title,glyph:v.glyph||'open',run:()=>open(v.id)}));
     return [
       {id:'current',label:title(focus)+' · 当前操作',sub:()=>submenu(focus)},

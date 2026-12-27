@@ -59,6 +59,7 @@
   <link rel="stylesheet" href="css/scope.css">
   <link rel="stylesheet" href="css/wave-analytics.css">
   <link rel="stylesheet" href="css/wave-deck.css">
+  <link rel="stylesheet" href="css/project-deck.css">
   <link rel="stylesheet" href="css/devices.css">
   <link rel="stylesheet" href="css/tasks.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
@@ -602,7 +603,7 @@
       <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL IDE">
         <div class="hdl-head">
           <div class="hdl-tabs" role="tablist" aria-label="HDL IDE">
-            <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="HDL 工程：加入源文件、综合、生成 filelist">工程</button>
+            <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="源文件、Makefile 与工程流程">工程</button>
             <button type="button" class="hdl-tab" data-hdl-tab="design" role="tab" aria-selected="false" title="展开模块和实例，追踪端口与信号，跳转到诊断">结构</button>
             <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
             <button type="button" class="hdl-tab" data-hdl-tab="wave" role="tab" aria-selected="false" title="仿真跑起来后，把顶层输入／输出的电平按拍画成波形">波形图</button>
@@ -629,24 +630,28 @@
             </div>
           </div>
         </div>
-        <div id="flow-bar">
-          <select id="flow-mode" aria-label="工程模式"><option value="project">工程模式</option><option value="scan">扫描工作区</option></select>
-          <button type="button" id="flow-scan" hidden>扫描 .sv</button><select id="flow-top" aria-label="分析顶层" hidden></select>
-          <span id="flow-scan-state" role="status"></span>
+        <div id="hdl-flow-console" hidden>
+          <div id="flow-outcome" role="status"></div><div id="flow-issues"></div>
+          <pre id="flow-log" aria-label="Make 构建输出" tabindex="0"></pre>
         </div>
-        <details id="flow-build">
-          <summary>构建与仿真 <span id="flow-tools">Makefile · Verilator</span></summary>
-          <div class="flow-row"><button id="flow-dir">选择目录</button><span id="flow-where"></span><button id="flow-refresh">刷新</button></div>
-          <div class="flow-row"><select id="flow-file" aria-label="构建文件"></select><button id="flow-create" title="在工作区根目录创建，已有文件不会覆盖">生成 Makefile</button></div>
-          <div id="flow-targets"></div>
-          <div class="flow-row"><input id="flow-target" placeholder="目标，例如 lint 或 sim" aria-label="Make 目标"><button id="flow-run">运行</button><button id="flow-stop" hidden>停止</button></div>
-          <div id="flow-state" role="status"></div><div id="flow-issues"></div>
-          <details><summary>查看配方源码</summary><pre id="flow-code"></pre></details>
-          <details id="flow-output"><summary>构建输出</summary><pre id="flow-log"></pre></details>
-        </details>
-        <div class="hdl-stage">
           <div id="hdl-pane-project" class="hdl-pane hdl-pane-project">
-            <div class="hdl-code-bar">
+            <nav id="project-deck" aria-label="HDL 工程命令">
+              <div class="project-menus" role="menubar" aria-label="工程菜单"></div>
+              <div class="project-run" role="group" aria-label="运行当前目标"></div>
+            </nav>
+            <header class="project-identity">
+              <div class="project-mark" aria-hidden="true"></div>
+              <div class="project-caption"><h2 id="project-name">HDL 工程</h2>
+                <button type="button" id="project-flow" aria-haspopup="menu" title="选择工程流程"></button>
+              </div>
+              <span id="project-top" title="综合顶层"></span>
+            </header>
+            <div class="project-sources">
+              <strong>源文件</strong><span id="hdl-proj-count"></span>
+              <input type="search" id="hdl-proj-filter" aria-label="筛选工程文件" placeholder="筛选文件…" hidden>
+              <button type="button" id="project-find" title="筛选源文件" aria-label="筛选源文件"></button>
+            </div>
+            <div id="hdl-project-commands" hidden>
               <button type="button" id="hdl-synth" class="hdl-btn hdl-btn-primary" title="综合工程里列出的源文件并开始仿真（Ctrl+Enter）">综合并仿真</button>
               <input id="hdl-top" class="hdl-top" type="text" spellcheck="false" autocomplete="off" placeholder="顶层模块（留空自动）" title="顶层模块名，留空则由 Yosys 自动挑选">
               <button type="button" id="hdl-filelist" class="hdl-btn" title="把工程的源文件清单写成工作区根目录的 hdl-filelist.f（Slang 参数文件）">生成 filelist</button>
@@ -654,13 +659,7 @@
                 <option value="generic">通用单元</option>
                 <option value="xc7">Xilinx 7 系列</option>
               </select>
-            </div>
-            <div class="hdl-source-actions">
               <button type="button" class="hdl-btn" id="hdl-add-set" title="从当前工作区选择文件，可按文件夹或文件名筛选">＋ 选取源文件</button>
-              <input type="search" id="hdl-proj-filter" aria-label="筛选工程文件" placeholder="筛选工程文件">
-              <span id="hdl-proj-count"></span>
-            </div>
-            <div class="hdl-source-extra">
           <select id="hdl-example" class="hdl-select" aria-label="载入示例" title="把一段示例当作工程里的源文件载入">
             <option value="">载入示例…</option>
           </select>
@@ -669,9 +668,12 @@
             </div>
             <ul id="hdl-proj-files" class="hdl-proj-files" aria-label="HDL 工程源文件"></ul>
             <div id="hdl-proj-empty" class="hdl-proj-empty">
-              工程里还没有源文件。在左侧文件树里右键 <code>.v</code>／<code>.sv</code> 选「加入 HDL IDE 工程」，或用上面的「示例…」直接载入一段。
+              <strong>添加设计源文件</strong><span>在“源码”菜单选择工作区文件或载入示例，也可以从“流程”打开已有 Makefile。</span>
             </div>
-            <div class="hdl-hint hdl-proj-hint">分析与综合会使用未保存的修改。请把引用的头文件也加入清单。</div>
+            <div id="project-scan-summary" hidden></div>
+            <button type="button" id="project-output" aria-label="打开工程输出" hidden>
+              <span id="flow-state" role="status"></span><span class="project-output-action">查看输出</span>
+            </button>
             <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
               <span class="hdl-dot" aria-hidden="true"></span>
               <span id="hdl-status-text" class="hdl-status-text">就绪</span>
@@ -683,6 +685,9 @@
           </div>
           <div id="hdl-pane-design" class="hdl-pane hidden">
             <div class="rtl-tools">
+              <button type="button" id="project-scan-mode" class="hdl-btn" aria-haspopup="menu">工程</button>
+              <select id="flow-top" aria-label="分析顶层" hidden></select>
+              <span id="flow-scan-state" role="status" hidden></span>
               <button type="button" class="hdl-btn hdl-btn-primary" id="rtl-analyze" title="重新读取文件并分析设计">分析</button>
               <div id="rtl-state" role="status" aria-live="polite"></div>
               <button type="button" id="rtl-issues" class="hdl-btn" hidden></button>
@@ -804,7 +809,7 @@
   <span id="kb-count">0</span>
   <span id="ref-count">0</span>
   <span id="git-count">0</span>
-  <span>DigWriter <em id="app-version">v3.0.0</em></span>
+  <span>DigWriter <em id="app-version">v3.1.0</em></span>
 </div>
 
 <main id="main">
@@ -1955,7 +1960,7 @@
   <div class="settings-section" id="help-sec-start">
     <img src="assets/digwriter.svg" width="56" height="56" alt="">
     <div class="help-identity">
-      <div class="settings-section-title">DigWriter <span id="help-version">v3.0.0</span></div>
+      <div class="settings-section-title">DigWriter <span id="help-version">v3.1.0</span></div>
       <p class="settings-hint">在同一个工作区阅读原理图、核对 HDL 与寄存器，编写设计文档。</p>
     </div>
   </div>
@@ -2915,6 +2920,7 @@
   <script src="js/debug-link.js"></script>
   <script src="js/wave-formula.js"></script>
   <script src="js/wave-deck.js"></script>
+  <script src="js/project-deck.js"></script>
   <script src="js/capture-file.js"></script>
   <script src="js/device-data.js"></script>
   <script src="js/device-session.js"></script>

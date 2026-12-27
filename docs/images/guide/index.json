@@ -453,5 +453,26 @@
     "height": 1097,
     "bytes": 24274,
     "sha256": "8d4a0d0c7f0ddd7ba1f51b160e1e712f583e5d3ecfc1ef59100a03a4402cfbdb"
+  },
+  {
+    "name": "project-flow.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 24780,
+    "sha256": "e600e5fd81f752718a850039f9ad40842a916ea26f812fab3f23a147f89990d3"
+  },
+  {
+    "name": "project-menu.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 30576,
+    "sha256": "d759d6e087746ce7c4919f3e0f019fb4dfbe97428a5367d4eb14631a116c8701"
+  },
+  {
+    "name": "project-targets.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 29520,
+    "sha256": "01f10813b2b7233ed88a2e5b567f0189bb6183e16c9a05d54a2f7c766b49e96e"
   }
 ]

@@ -178,4 +178,4 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 
 - 串口访问使用未修改的 [serialport 4.10.1](https://crates.io/crates/serialport/4.10.1)，按 MPL-2.0 分发。可下载与此版本对应的[完整源代码](https://crates.io/api/v1/crates/serialport/4.10.1/download)。MPL 覆盖部分保留其许可所赋予的全部权利。
 - 接口枚举使用 [if-addrs 0.16.0](https://crates.io/crates/if-addrs/0.16.0)，Linux 串口适配使用 [nix 0.26.4](https://crates.io/crates/nix/0.26.4) 和 [scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)，均选择 MIT 许可。详见[随附许可与版权声明](licenses/device-runtime.txt)。
-- Wireshark dumpcap、tcpdump 和各厂商驱动由使用者独立安装及授权，没有打包分发。
+- 内置网卡采集使用 [pcap-file 2.0.0](https://crates.io/crates/pcap-file/2.0.0) 写入 PCAPNG，使用 socket2 调用系统网络接口，随附 [MIT 许可与版权声明](licenses/pcap-runtime.txt)。不随包分发 Npcap、WinPcap、Wireshark dumpcap、tcpdump 或厂商驱动。已安装的外部工具可选用。

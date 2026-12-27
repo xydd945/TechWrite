@@ -45,7 +45,8 @@ const captureSet={
   hwmodel:['interactive-sim'],
   hwwavemenu:['wave-menu','wave-tools','wave-context'],
   hwgroups:['groups'],
-  hwinstruments:['network-lab','serial-lab','pcie-lab']
+  hwinstruments:['network-lab','serial-lab','pcie-lab'],
+  hwproject:['project-flow','project-menu','project-targets']
 };
 
 function dimensions(bytes) {

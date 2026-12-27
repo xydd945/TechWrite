@@ -1,11 +1,12 @@
 /* Makefile discovery is text-only. No -p/-n or shell expansion on open. */
 (function(root){
   'use strict';
+  const validTarget=s=>/^(?:[a-zA-Z0-9_]|\.[a-zA-Z0-9_])[\w.+/@-]*$/.test(s)&&!/^\.(?:DEFAULT|SUFFIXES|PRECIOUS|INTERMEDIATE|SECONDARY|SECONDEXPANSION|DELETE_ON_ERROR|IGNORE|LOW_RESOLUTION_TIME|SILENT|EXPORT_ALL_VARIABLES|NOTPARALLEL|ONESHELL|POSIX|WAIT)$/i.test(s);
   function recipes(text) {
     const rules=new Map();
-    let define=0, phony=new Set();
+    let define=0, phony=new Set(),at=0;
     for(const line of text.replace(/\\\r?\n[ \t]*/g,' ').split(/\r?\n/)) {
-      if(line.startsWith('\t'))continue;
+      ++at;if(line.startsWith('\t'))continue;
       if(/^\s*define\s/.test(line))define++;
       if(/^\s*endef\b/.test(line)){define=Math.max(0,define-1);continue;}
       if(define)continue;
@@ -13,17 +14,17 @@
       if(!match)continue;
       if(match[1]==='.PHONY'){for(const item of match[2].split(/\s+/))phony.add(item);continue;}
       for(const name of match[1].trim().split(/\s+/)){
-        if(!/^[a-zA-Z0-9_][\w.+/@-]*$/.test(name))continue;
-        rules.set(name,{name,deps:match[2].trim(),help:(match[3]||'').replace(/^#\s*/,'')});
+        if(!validTarget(name))continue;
+        rules.set(name,{name,line:at,deps:match[2].trim(),help:(match[3]||'').replace(/^#\s*/,'')});
       }
     }
     for(const name of phony)if(/^[a-zA-Z0-9_][\w.+/@-]*$/.test(name)&&!rules.has(name))rules.set(name,{name});
     return [...rules.values()].map(r=>({...r,phony:phony.has(r.name)}));
   }
-  function template(files,top){
+  function template(files,top,empty=false){
     if(top && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(top))throw Error('请使用普通顶层模块名，或直接编写 Makefile');
     const units=files.filter(path=>/\.(sv|v)$/i.test(path));
-    if(!units.length)throw Error('请先选择并保存 .sv 或 .v 源文件');
+    if(!units.length&&!empty)throw Error('请先选择并保存 .sv 或 .v 源文件');
     const quote=path=>{
       const name=path.replace(/\\/g,'/');
       if(!/^[\p{L}\p{N}_. +/@-]+$/u.test(name)||name.startsWith('-')||name.split('/').includes('..'))
@@ -32,9 +33,9 @@
     };
     const includes=[...new Set(files.filter(p=>/\.s?vh$/i.test(p)).map(p=>p.replace(/\\/g,'/').replace(/[^/]+$/,'')||'.'))];
     return [
-      '# DigWriter HDL IDE · GNU Make','VERILATOR ?= verilator','TOP ?= '+top,
-      'SRC := '+units.map(quote).join(' '),
-      'FLAGS := --timing --trace $(if $(TOP),--top-module $(TOP)) '+includes.map(p=>'-I'+quote(p)).join(' '),
+      '# DigWriter HDL IDE · GNU Make','VERILATOR ?= verilator',top?'TOP ?= '+top:'TOP ?=',
+      units.length?'SRC := '+units.map(quote).join(' '):'SRC := $(wildcard *.sv *.v)',
+      ('FLAGS := --timing --trace $(if $(TOP),--top-module $(TOP)) '+includes.map(p=>'-I'+quote(p)).join(' ')).trimEnd(),
       '.PHONY: lint model build sim',
       'lint: ## 检查语法和设计告警','\t$(VERILATOR) --lint-only $(FLAGS) $(SRC)',
       'model: ## 生成 C++ 模型','\t$(VERILATOR) --cc $(FLAGS) $(SRC)',
@@ -68,185 +69,296 @@
   const document=globalThis.SF?.surfaces?.uiDocument||globalThis.document;
   const SF=root.SF,$=id=>document.getElementById('flow-'+id);
   const workspace=()=>SF.appActions?.getWorkspaceRoot?.()||'';
-  const norm=s=>s.replace(/\\/g,'/').replace(/\/+$/,'');
+  const norm=s=>String(s||'').replace(/\\/g,'/').replace(/\/+$/,'');
+  const inside=(path,rootPath=workspace())=>{
+    const base=norm(rootPath)+'/',name=norm(path);
+    return (/^[a-z]:/i.test(base)?name.toLowerCase().startsWith(base.toLowerCase()):name.startsWith(base))&&
+      !name.slice(base.length).split('/').some(p=>p==='..'||p==='.');
+  };
+  const relative=(path,base=workspace())=>norm(path).slice(norm(base).length+1);
+  const makePath=(directory,file)=>norm(directory)+'/'+file;
   const invoke=(name,args)=>SF.api.invoke(name,args);
-  const note=s=>{$('state').removeAttribute('data-status');$('state').textContent=String(s?.message||s);};
-  const guard=fn=>async()=>{try{await fn();}catch(e){note(e);}};
-  let loose=null, generation=0, buildId='', config=null,dir='',makeRevision=0,selection=0;
+  const key=()=> 'make-flow.v1.'+workspace();
+  const stored=()=>SF.lab?.read(key(),null);
+  const changed=()=>{SF.projectDeck?.changed();SF.workbench?.refresh();};
+  const report=(text,status='')=>{
+    const line=$('state');if(!line)return;
+    line.textContent=String(text?.message||text||'');line.dataset.status=status;
+    $('outcome').textContent=line.textContent;
+    $('outcome').dataset.status=status;
+    document.getElementById('project-output').hidden=!line.textContent;
+    changed();
+  };
+  const isMakefile=path=>/^(?:gnumakefile|makefile(?:\..+)?|[^/]+\.(?:mk|mak))$/i.test(norm(path).split('/').at(-1));
+  const guard=fn=>async(...args)=>{try{return await fn(...args);}catch(e){SF.toast?.(e?.message||String(e));return false;}};
+  let loose=null,generation=0,buildId='',revision=0,flow=null,pending=null,loadError='',stale=false,runOwner=0;
   const selected=()=>loose?.root===workspace()?loose.files:null;
-  function roots(answer) {
+  const top=()=>selected()?$('top').value:document.getElementById('hdl-top').value.trim();
+  function roots(answer){
     if(!answer||!selected())return;
-    const names=answer.roots.map(i=>answer.nodes[i]).filter(n=>n.kind==='instance').map(n=>n.type);
-    const prev=$('top').value;
+    const names=answer.roots.map(i=>answer.nodes[i]).filter(n=>n.kind==='instance').map(n=>n.type),prev=$('top').value;
     $('top').replaceChildren(...names.map(n=>new Option(n,n)));
     if(names.includes(prev))$('top').value=prev;
     $('top').hidden=!names.length;
     $('scan-state').textContent=selected().length+' 文件 · '+names.length+' 个顶层';
+    changed();
   }
   function mode(value){
-    generation++;
-    if (value==='project') $('top').replaceChildren();
+    generation++;$('top').replaceChildren();
     loose=value==='scan'?{root:workspace(),files:[]}:null;
-    $('mode').value=value;$('top').hidden=true;
-    $('scan').hidden=!loose;
+    $('top').hidden=true;$('scan-state').hidden=!loose;
     $('scan-state').textContent=loose?'仅读取工作区，不修改工程清单':'';
     document.getElementById('hdl-panel').classList.toggle('flow-loose',!!loose);
-    SF.hdlDesign.invalidate();
-    if(SF.hdl?.show)SF.hdl.show(loose?'design':'project');
+    SF.hdlDesign.invalidate();changed();
+    SF.hdl?.show(loose?'design':'project');
   }
   async function scan(){
     if(!loose)mode('scan');
     const ticket=++generation,root=workspace();
-    $('top').hidden=true;
-    loose={root,files:[]};
-    SF.hdlDesign.invalidate();
-    $('scan-state').textContent='正在扫描…';
-    $('scan').disabled=true;
+    $('top').hidden=true;loose={root,files:[]};
+    SF.hdlDesign.invalidate();$('scan-state').textContent='正在扫描…';changed();
     try{
       const snapshot=await SF.api.workspaceSnapshot();
       if(root!==workspace()||ticket!==generation)return;
       const files=snapshot.files.filter(f=>/\.svh?$/i.test(f.path)).map(f=>{
-        const rel=norm(f.path).slice(norm(snapshot.root).length+1);
+        const rel=relative(f.path,snapshot.root);
         return {name:rel.split('/').pop(),path:f.path,rel};
       });
-      loose={root,files};
-      $('scan-state').textContent=files.length?'正在分析 '+files.length+' 个文件':'没有找到 .sv 源文件';
-      if(!files.length)return;
+      loose={root,files};$('scan-state').textContent=files.length?'正在分析 '+files.length+' 个文件':'没有找到 .sv 源文件';
       SF.hdl.show('design');
     }catch(e){if(ticket===generation)$('scan-state').textContent=String(e);}
-    finally{$('scan').disabled=false;}
+    finally{changed();}
   }
-  async function chooseFile(){
-    const token=++selection,target=$('file').value;
-    $('targets').replaceChildren();$('code').textContent='';
-    if(!target)return;
-    const source=await SF.api.readTextFile(dir+'/'+target);
-    if(token!==selection)return;
-    $('code').textContent=source;
-    const rows=recipes(source);
-    for(const row of rows){
-      const button=document.createElement('button');
-      button.type='button';button.textContent=row.name;button.title=[row.help,row.deps].filter(Boolean).join(' · ')||row.name;
-      button.onclick=()=>{$('target').value=row.name;$('target').focus();note(button.title);};
-      $('targets').append(button);
+  function input(){
+    const list=selected()||SF.hdl.getSources();
+    return {top:top(),files:list.map(f=>{
+      if(f.path&&!inside(f.path))throw Error('请将工程源文件放在工作区内');
+      return f.path?{name:relative(f.path)}:{name:f.name,text:f.text};
+    })};
+  }
+  function preview(){
+    if(!flow)return '';
+    if(!flow.builtin)return flow.text;
+    const {files,top}=input();
+    const paths=files.map(f=>f.name);
+    return paths.some(f=>/\.s?v$/i.test(f))?template(paths,top):flow.text;
+  }
+  const presets=()=>[
+    {name:'lint',help:'检查语法与设计告警'},{name:'model',help:'生成 C++ 模型'},
+    {name:'build',help:'编译可执行仿真模型'},{name:'sim',deps:'build',help:'运行测试平台'}
+  ];
+  function state(){
+    const active=flow||{builtin:true,file:'',directory:norm(workspace()),target:'lint',rules:presets(),available:[],text:''};
+    return {...active,root:workspace(),loading:!!pending,ready:!!flow&&!pending&&!loadError,
+      error:loadError,busy:!!buildId,mode:selected()?'scan':'project',stale};
+  }
+  function remember(){
+    if(!flow||!workspace()||!SF.lab)return;
+    const previous=stored()||{},value=flow.builtin?'':relative(makePath(flow.directory,flow.file));
+    const recent=(Array.isArray(previous.recent)?previous.recent:[]).filter(p=>p!==value&&typeof p==='string');
+    if(value)recent.unshift(value);
+    SF.lab.save(key(),{file:value,target:flow.target,recent:recent.slice(0,9)});
+  }
+  function setTarget(name,arbitrary=false){
+    if(!flow||buildId||pending)throw Error('请等待流程就绪');
+    if(!validTarget(name)||(!arbitrary||flow.builtin)&&!flow.rules.some(r=>r.name===name))throw Error('请输入有效的独立 Make 目标');
+    flow.target=name;remember();changed();
+  }
+  async function readPlan(directory,file,ticket){
+    const paths=new Set(),parts=new Map(),map=new Map(),warnings=[];
+    const work=[file];let text='';
+    while(work.length){
+      const rel=work.shift(),full=makePath(directory,rel);
+      if(paths.has(full)||!inside(full))continue;
+      paths.add(full);
+      let body;
+      try{body=await SF.api.readTextFile(SF.hdlFiles.native(full));}
+      catch(e){if(rel===file)throw e;warnings.push(rel);continue;}
+      if(ticket!==revision)return null;
+      parts.set(full,body);
+      if(rel===file)text=body;
+      for(const rule of recipes(body)){
+        const prev=map.get(rule.name);
+        if(!prev||!prev.line||!prev.help&&rule.help)map.set(rule.name,{...rule,source:rel,phony:!!(prev?.phony||rule.phony)});
+        else if(rule.phony)prev.phony=true;
+      }
+      // Only inspect literal includes inside this workspace. Never evaluate a
+      // shell expression, expand make variables or run a discovery recipe.
+      for(const line of body.split(/\r?\n/)){
+        const m=/^ *-?include +([^#]+)/.exec(line);if(!m)continue;
+        for(const p of m[1].trim().split(/\s+/)){
+          if(!/^[\p{L}\p{N}_.+/-]+$/u.test(p)||p.startsWith('/')||p.split('/').includes('..'))continue;
+          const child=p.replace(/^(\.\/)+/,'');if(child)work.push(child);
+        }
+      }
     }
-    $('target').value=rows[0]?.name||'';
-    note(rows.length?rows.length+' 个目标 · 选择后点运行':'动态目标可直接输入名称');
+    return {text,rules:[...map.values()],paths,parts,warnings};
   }
-  async function discover(folder=dir||workspace()){
-    const revision=++makeRevision;selection++;
-    config=null;
-    $('file').replaceChildren();$('targets').replaceChildren();$('target').value='';$('code').textContent='';
-    $('where').textContent='';$('tools').textContent='正在检测…';note('');
-    const result=await invoke('hdl_info',{directory:folder});
-    if(revision!==makeRevision)return;
-    config=result;dir=norm(config.directory);
-    $('where').textContent=dir;$('where').title=dir;
-    $('tools').textContent=[config.make?'GNU Make':'未找到 Make',config.verilator?'Verilator':'未找到 Verilator'].join('  ·  ');
-    $('tools').title=[config.make,config.verilator].filter(Boolean).join('\n');
-    $('file').replaceChildren(...config.files.map(f=>new Option(f,f)));
-    if(config.files.length)await chooseFile();
-    else note('目录中没有 Makefile，可生成或切换构建目录');
+  async function apply(requested,preferred,manual=false){
+    if(buildId)throw Error('请先停止当前构建');
+    const ticket=++revision,owner=workspace(),path=norm(requested);
+    const builtin=!path,folder=builtin?norm(owner):path.slice(0,path.lastIndexOf('/'));
+    if(!builtin&&(!isMakefile(path)||!inside(path))){
+      loadError='请选择工程中的 Makefile、GNUmakefile、Makefile.*、.mk 或 .mak';
+      changed();throw Error(loadError);
+    }
+    const file=builtin?'':path.split('/').at(-1);
+    const init=async()=>{
+      const info=SF.api.available&&owner?await invoke('hdl_info',{directory:SF.hdlFiles.native(folder)}):null;
+      const config=info||{directory:folder,files:[],make:null,verilator:null};
+      if(ticket!==revision||owner!==workspace())return false;
+      const directory=norm(config.directory);
+      const exists=config.files.includes(file)||/^[A-Za-z]:/.test(directory)&&config.files.some(f=>f.toLowerCase()===file.toLowerCase());
+      if(!builtin&&!exists)throw Error('没有找到 '+file+'。请选择其他流程或切回内置 Makefile。');
+      const data=builtin?{text:config.builtin||template([], '',true),rules:config.builtin?recipes(config.builtin):presets(),paths:new Set(),warnings:[]}:
+        await readPlan(directory,file,ticket);
+      if(ticket!==revision||owner!==workspace()||!data)return false;
+      const goal=/^ *\.DEFAULT_GOAL\s*(?::?=)\s*([a-zA-Z0-9_][\w.+/@-]*)/m.exec(data.text)?.[1];
+      const target=[preferred,goal].find(v=>v&&data.rules.some(r=>r.name===v))||data.rules[0]?.name||'';
+      flow={...data,builtin,file,directory,target,config,available:config.files,owner};
+      stale=false;loadError='';
+      if(manual)remember();
+      return true;
+    };
+    const task=pending=Promise.resolve().then(init);
+    changed();
+    try{return await task;}
+    catch(e){
+      if(ticket!==revision||owner!==workspace())return false;
+      if(!manual||!flow){loadError=String(e?.message||e);flow=null;report(loadError,'error');}
+      throw e;
+    }finally{if(pending===task){pending=null;changed();}}
+  }
+  function ensure(){
+    if(pending)return pending;
+    if(flow&&flow.owner===workspace())return Promise.resolve(true);
+    if(loadError)return Promise.resolve(false);
+    const saved=stored();
+    return apply(typeof saved?.file==='string'&&saved.file?makePath(workspace(),saved.file):'',saved?.target);
+  }
+  function refresh(){
+    const prior=flow||stored()||{};
+    return apply(flow?flow.builtin?'':makePath(flow.directory,flow.file):prior.file?makePath(workspace(),prior.file):'',prior.target);
+  }
+  async function load(path,preferred){
+    if(!path||!isMakefile(path))throw Error('请选择 Makefile、GNUmakefile、Makefile.*、.mk 或 .mak');
+    if(!inside(path)){
+      const dir=norm(path).slice(0,norm(path).lastIndexOf('/'));
+      if(!dir||!confirm('此 Makefile 位于当前工作区外。切换工作区到所选目录？\n\n'+dir))return false;
+      if(!await SF.appActions.switchWorkspace(SF.hdlFiles.native(dir)))return false;
+    }
+    const ok=await apply(path,preferred,true);
+    if(ok){SF.dock.revealPanel('hdl');SF.hdl.show('project');report('');}
+    return ok;
+  }
+  async function folder(dir,target){
+    const config=await invoke('hdl_info',{directory:SF.hdlFiles.native(norm(dir))});
+    const file=config.files.find(f=>f==='Makefile')||config.files[0];
+    if(!file)throw Error('此目录中没有 Makefile');
+    return load(makePath(config.directory,file),target);
   }
   async function create(){
-    const files=selected()||SF.hdl.getSources();
-    if(files.some(f=>!f.path))throw Error('示例或粘贴的源码请先生成 filelist 落盘，或选择工作区源文件');
-    const top=selected()?$('top').value:document.getElementById('hdl-top').value.trim();
-    const paths=files.map(f=>norm(f.path).slice(norm(workspace()).length+1));
-    await invoke('write_text_file',{path:norm(workspace())+'/Makefile',content:template(paths,top),createOnly:true});
-    await discover(workspace());
-    $('file').value='Makefile';await chooseFile();
+    const {files,top}=input();
+    if(files.some(f=>f.text!=null))throw Error('请先保存示例或粘贴的源码，再导出独立的 Makefile');
+    const path=makePath(workspace(),'Makefile');
+    await invoke('write_text_file',{path:SF.hdlFiles.native(path),content:template(files.map(f=>f.name),top),createOnly:true});
+    await load(path);
   }
-  async function run(){
-    if(buildId)return;
-    const target=$('target').value.trim(),file=$('file').value,directory=dir;
-    if(!file||!config)throw Error('请先选择 Makefile');
-    if(!/^[\w.][\w.+/@-]*$/.test(target))throw Error('请输入单个目标名称');
-    if(!confirm('运行本地工程命令？\n\n'+directory+'\nmake -f '+file+' -- '+target+'\n\n将执行 Makefile 中的任意命令，使用磁盘上已保存的文件。请先确认来源可信。'))return;
-    const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel();
+  async function run(target){
+    if(buildId)throw Error('已有构建在运行');
+    if(!await ensure()||!flow)throw Error(loadError||'请先选择 Makefile');
+    const active=flow,owner=workspace();
+    target=String(target||active.target).trim();
+    if(!validTarget(target))throw Error('请输入单个有效目标名称');
+    if(!active.config.make)throw Error('未检测到 GNU Make，请配置工具链');
+    const {file,directory,builtin}=active;
+    const preset=builtin?input():null;
+    if(builtin){
+      if(!active.rules.some(r=>r.name===target))throw Error('内置 Makefile 没有这个目标');
+      preview();
+      if(!preset.files.some(f=>/\.s?v$/i.test(f.name)))throw Error('请先加入 .sv 或 .v 文件');
+      if(!active.config.verilator)throw Error('未找到 Verilator，请检查 HDL 工具链');
+    }else{
+      const plan=await readPlan(directory,file,revision);
+      if(active!==flow||!plan||owner!==workspace())return;
+      if(stale||plan.parts.size!==active.parts.size||[...plan.parts].some(([name,text])=>active.parts.get(name)!==text)){await refresh();throw Error('流程文件已变更，请核对刷新后的配方再运行');}
+    }
+    const command='make -f '+(builtin?'-':JSON.stringify(file))+' -- '+target;
+    if(!confirm('运行 '+target+'？\n\n'+directory+'\n'+command+'\n\n'+(builtin?
+      '使用预装 Verilator 流程。示例临时展开，工程文件读取磁盘上已保存的内容。':
+      '将执行所选 Makefile 的命令，请确认它和包含的文件均可信。所有输入以磁盘内容为准。')))return false;
+    if(active!==flow||owner!==workspace()||buildId)return false;
+    setTarget(target,true);
+    const id=buildId=crypto.randomUUID(),log=new window.__TAURI__.core.Channel(),token=++runOwner;
     const stream=$('log');
-    let chunks='',frame=0;
-    stream.textContent='make -f '+file+' -- '+target+'\n';
-    $('output').open=true;$('run').disabled=true;$('stop').hidden=false;
-    $('issues').replaceChildren();
+    let chunks='',frame=0,code,keep=()=>runOwner===token&&owner===workspace();
+    stream.textContent=command+'\n';$('issues').replaceChildren();
     function flush(){
-      frame=0;
+      frame=0;if(!keep())return;
       const follow=stream.scrollTop+stream.clientHeight>=stream.scrollHeight-16;
-      stream.textContent=(stream.textContent+chunks).slice(-160000);
+      if(chunks)stream.append(document.createTextNode(chunks));
       chunks='';
+      while(stream.childNodes.length>1&&stream.firstChild.textContent.length<stream.__bytes-160000){
+        stream.__bytes-=stream.firstChild.textContent.length;stream.firstChild.remove();
+      }
       if(follow)stream.scrollTop=stream.scrollHeight;
     }
-    log.onmessage=msg=>{if(id===buildId){chunks+=msg;if(!frame)frame=requestAnimationFrame(flush);}};
-    const begin=performance.now(),owner=workspace();
-    note('正在执行 '+target);
-    const task=SF.jobs?.start({title:'工程构建',stage:target,session:id,independent:true,file,panel:'hdl',
-      cancel:()=>invoke('hdl_stop',{id}),locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('project');$('output').open=true;}});
-    let code;
+    stream.__bytes=stream.textContent.length;
+    log.onmessage=msg=>{if(id===buildId&&keep()){stream.__bytes+=msg.length;chunks+=msg;if(!frame)frame=requestAnimationFrame(flush);}};
+    const begin=performance.now();report('正在执行 '+target,'running');
+    const task=SF.jobs?.start({title:'工程构建',stage:target,session:id,independent:true,file:file||'内置 Makefile',panel:'hdl',
+      cancel:()=>invoke('hdl_stop',{id}),locate:()=>SF.projectDeck.output()});
     try{
-      code=await invoke('hdl_run',{directory,file,target,id,log});
+      code=await invoke('hdl_run',{directory:SF.hdlFiles.native(directory),file,preset,target,id,log});
     }catch(err){
-      if(task?.signal.aborted||String(err).includes('已停止')){task?.invalidate('已停止');note(target+' 已停止');}
-      else{task?.fail(err);throw err;}
+      if(!keep()||task?.signal.aborted||String(err).includes('已停止')){task?.invalidate('已停止');if(keep())report(target+' 已停止');}
+      else{task?.fail(err);report(err,'error');throw err;}
     }finally{
       if(frame)cancelAnimationFrame(frame);
-      flush();
-      buildId='';$('run').disabled=false;$('stop').hidden=true;
-      const {issues,vcsFatal}=diagnostics(stream.textContent);
-      if(code!=null){
-        const result=code?'失败，Make 退出码 '+code:vcsFatal?'Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus':'成功';
-        if(code||vcsFatal)task?.fail(result);else task?.done();
-        note(target+' · '+result+' · '+((performance.now()-begin)/1000).toFixed(2)+' s');
-        $('state').dataset.status=code?'error':vcsFatal?'warning':'ok';
+      if(buildId===id)buildId='';
+      if(!keep())task?.invalidate('工程已切换');
+      else{
+        flush();
+        const {issues,vcsFatal}=diagnostics(stream.textContent);
+        if(code!=null){
+          const result=code?'失败，Make 退出码 '+code:vcsFatal?'Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus':'成功';
+          if(code||vcsFatal)task?.fail(result);else task?.done();
+          report(target+' · '+result+' · '+((performance.now()-begin)/1000).toFixed(2)+' s',code?'error':vcsFatal?'warning':'ok');
+        }
+        const fragment=document.createDocumentFragment();
+        for(const {path,row,column} of issues){
+          const link=document.createElement('button');
+          link.type='button';link.textContent=path+':'+row;
+          link.title='跳转到 '+path+' 第 '+row+' 行，第 '+column+' 列';
+          link.onclick=guard(async()=>{
+            if(workspace()!==owner)throw Error('工作区已切换，请重新构建');
+            const full=SF.hdlFiles.native(makePath(directory,path));
+            const opened=await SF.appActions.withVisibleEditor(()=>SF.appActions.openDocAtLine(full,row-1,
+              {kind:'hdl',column:column-1,width:1}));
+            if(opened===false)SF.toast?.('无法定位到 '+link.textContent);
+          });
+          fragment.append(link);
+        }
+        $('issues').replaceChildren(fragment);
       }
-      const fragment=document.createDocumentFragment();
-      for(const {path,row,column} of issues){
-        const link=document.createElement('button');
-        link.type='button';
-        link.textContent=path+':'+row;
-        link.title='跳转到 '+path+' 第 '+row+' 行，第 '+column+' 列';
-        link.onclick=guard(async()=>{
-          if(workspace()!==owner)throw Error('工作区已切换，请重新构建');
-          const full=SF.hdlFiles.native(directory+'/'+path);
-          const opened=await SF.appActions.withVisibleEditor(()=>SF.appActions.openDocAtLine(full,row-1,
-            {kind:'hdl',column:column-1,width:1}));
-          if(opened===false)SF.toast?.('无法定位到 '+link.textContent);
-        });
-        fragment.append(link);
-      }
-      $('issues').replaceChildren(fragment);
+      changed();
     }
+    return code;
   }
+  function stop(){if(buildId)return invoke('hdl_stop',{id:buildId});}
   function reset(){
-    ++generation;++makeRevision;++selection;config=null;dir='';loose=null;
-    $('mode').value='project';$('build').open=false;$('scan').hidden=$('top').hidden=true;
-    $('scan-state').textContent='';document.getElementById('hdl-panel').classList.remove('flow-loose');
+    if(buildId)stop()?.catch(()=>{});
+    generation++;revision++;runOwner++;
+    loose=flow=pending=null;stale=false;loadError='';
+    $('top').replaceChildren();$('top').hidden=$('scan-state').hidden=true;
+    $('scan-state').textContent='';$('log').textContent='';$('issues').replaceChildren();report('');
+    document.getElementById('hdl-panel').classList.remove('flow-loose');
+    SF.projectDeck?.opened();
   }
-  let openingBuild=false;
-  async function selectBuild(folder,target){
-    if(buildId)throw Error('请等待或停止当前构建');
-    SF.hdl.show('project');
-    dir=norm(folder);
-    if(!$('build').open){
-      openingBuild=true;
-      $('build').open=true;
-    }
-    await discover(dir);
-    $('target').value=target;
-    $('target').focus();
-    $('run').scrollIntoView?.({block:'nearest'});
-  }
-  SF.hdlWorkflow={reset,selected,scan,roots,selectBuild,top:()=>selected()?$('top').value:null,recipes,template};
-  $('mode').onchange=()=>mode($('mode').value);
-  $('scan').onclick=scan;
-  $('top').onchange=()=>SF.hdlDesign.focusTop?.($('top').value);
-  $('build').ontoggle=guard(async()=>{
-    if(openingBuild){openingBuild=false;return;}
-    if($('build').open&&!buildId)await discover();
-  });
-  $('dir').onclick=guard(async()=>{const folder=await SF.api.pickFolder();if(folder)await discover(folder);});
-  $('file').onchange=guard(chooseFile);
-  $('refresh').onclick=guard(()=>discover());
-  $('create').onclick=guard(create);
-  $('run').onclick=guard(run);
-  $('stop').onclick=guard(()=>invoke('hdl_stop',{id:buildId}));
+  function saved(path){if(path&&flow?.paths.has(norm(path))){stale=true;changed();}}
+  SF.hdlWorkflow={reset,selected,mode,scan,roots,selectBuild:folder,top:()=>selected()?top():null,recipes,template,
+    state,ensure,load,folder,create,refresh,run,stop,preview,stored,isMakefile,saved,
+    builtin:async()=>{const ok=await apply('','lint',true);if(ok)report('');return ok;},
+    pickTarget:setTarget};
+  $('top').onchange=()=>{SF.hdlDesign.focusTop?.($('top').value);changed();};
 })(globalThis);

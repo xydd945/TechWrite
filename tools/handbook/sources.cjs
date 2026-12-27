@@ -54,7 +54,7 @@ const lessons = [
 
 const notices = [
   'LICENSE','ui/vendor/editor/LICENSES.txt','ui/vendor/editor/DOMPurify-LICENSE.txt',
-  'licenses/device-runtime.txt','licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
+  'licenses/pcap-runtime.txt','licenses/device-runtime.txt','licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
   'ui/vendor/ocr/LICENSE','ui/vendor/ocr/THIRD-PARTY.txt','ui/vendor/xterm/LICENSE',
   'ui/vendor/hdl/yosys2digitaljs.LICENSE.txt','ui/vendor/hdl/digitaljs/LICENSE',
   'ui/vendor/hdl/digitaljs/main.js.LICENSE.txt','ui/vendor/hdl/digitaljs/285.main.js.LICENSE.txt',
@@ -62,6 +62,7 @@ const notices = [
       'fmt-MIT','getrandom-MIT','portable-pty-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
 ];
 const samplePanel = [
+  'sdk/hdl/Makefile',
   'sdk/devices/README.md','sdk/devices/pcie_adapter.py',
   'sdk/trace/README.md','sdk/trace/reference.py','sdk/trace/atlas.json',
   'sdk/simulation/README.md','sdk/simulation/model.cpp','sdk/simulation/session.py','sdk/simulation/Makefile','sdk/simulation/debug_dut.sv',

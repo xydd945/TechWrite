@@ -377,11 +377,11 @@
     '',
     '**Rust + Tauri 本地 Markdown 工作区编辑器**',
     '',
-    '> 这是浏览器预览模式下的示例文档。通过 `cargo run --manifest-path desk/src-tauri/Cargo.toml` 启动桌面端后，可以打开任意文件夹作为工作区。',
+    '> 这是 DigWriter 的界面预览。可以从「工程」打开网络调试或 PCIe 调试，查看模拟数据，或从 HDL IDE 的波形图载入 Atlas。',
     '',
     '## 快速开始',
     '',
-    '1. 右侧控制面板「打开文件夹」选择工作区。',
+    '1. 按 Ctrl+Shift+P 搜索面板和命令。桌面版可用「文件 → 打开文件夹」选择工作区。',
     '2. 在左侧文件树中点击 `.md` 文件开始编辑。',
     '3. 在正文中另起一行输入 `/`，用上下键选择标题、表格、图片或代码块。',
     '',
@@ -1303,7 +1303,7 @@
     applyTableZooms();
   }
 
-  var appVersionLabel = 'v3.0.0';
+  var appVersionLabel = 'v3.1.0';
 
   function loadAppVersion() {
     if (!api.available) return;
@@ -14298,6 +14298,9 @@
     if (!row) return null;
     var path = row.getAttribute('data-path') || '';
     if (row.getAttribute('data-dir') === '1') return null;
+    if(SF.hdlWorkflow?.isMakefile(path))return ctxGroup('HDL IDE',[
+      ctxItem('用作 HDL 工程流程',()=>SF.projectDeck.openFile(path),{id:'hdl.project-flow',glyph:'hdl'})
+    ]);
     if (!/\.(v|sv|vh|svh)$/i.test(path)) return null;
     if (!window.SF || !SF.hdl) return null;
     var inProj = false;
@@ -14999,10 +15002,10 @@
     var session = SF.remote && SF.remote.sessionInfo ? SF.remote.sessionInfo() : null;
     var connected = !!(session && session.connected);
     return [ctxGroup('终端', [
-      ctxItem('新建本地终端（PowerShell）', function () {
+      ctxItem(/Linux/i.test(navigator.platform)?'新建本地终端（Bash）':'新建本地终端（PowerShell）', function () {
         if (SF.terminal && SF.terminal.openLocal) SF.terminal.openLocal('powershell');
-      }, { id: 'terminal.new-powershell', icon: '+', hint: '在本机开一个新的 PowerShell 终端' }),
-      ctxItem('新建本地终端（cmd）', function () {
+      }, { id: 'terminal.new-powershell', icon: '+', hint: '在本机新建默认终端' }),
+      ctxItem(/Linux/i.test(navigator.platform)?'新建本地终端（sh）':'新建本地终端（cmd）', function () {
         if (SF.terminal && SF.terminal.openLocal) SF.terminal.openLocal('cmd');
       }, { id: 'terminal.new-cmd', icon: '+', rank: 2 }),
       ctxItem('新建 SSH 终端', function () {

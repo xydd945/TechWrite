@@ -256,7 +256,7 @@ if ($Case -eq 'vcsflow') {
     $checkPoints=[BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-','')
   } finally { $hash.Dispose() }
 }
-if($Case -in 'guidehwmodel','guidehwattach'){
+if($Case -in 'guidehwmodel','guidehwattach','guidehwproject','guidehwprojectrestore'){
   $env:DIGWRITER_HDL_ROOT=Join-Path $env:LOCALAPPDATA 'DigWriterTools\msys64'
 }
 if($Case -eq 'guidehwattach'){
