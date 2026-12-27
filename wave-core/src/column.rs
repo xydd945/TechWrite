@@ -268,6 +268,7 @@ impl Page {
             events: self.events,
             lanes,
             disk: None,
+            preview: None,
         }
     }
 }
@@ -290,6 +291,8 @@ pub(crate) struct Summary {
     pub ticks: usize,
     pub events: usize,
     pub lanes: Vec<Brief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<crate::preview::Preview>,
     pub disk: Option<(u64, usize, u32)>,
 }
 impl Summary {

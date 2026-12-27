@@ -130,62 +130,6 @@ fn earlier(result: &mut Snapshot, net: u32, blocks: &[Arc<Summary>]) {
         }
     }
 }
-fn append(
-    out: &mut Snapshot,
-    lane: &crate::column::Column,
-    start: usize,
-    end: usize,
-    bin: u64,
-    base: u64,
-) {
-    if start == end {
-        return;
-    }
-    let n = stride(out.bits);
-    out.total += (end - start) as u64;
-    if bin <= 1 || (end - start) < 16 {
-        out.at.extend_from_slice(&lane.at[start..end]);
-        out.packed.extend_from_slice(&lane.data[start * n..end * n]);
-        return;
-    }
-    let mut i = start;
-    while i < end {
-        let tick = lane.at[i];
-        let until = tick.saturating_add(bin - 1 - (tick - base) % bin);
-        let mut j = i + 1;
-        if j < end && lane.at[j] <= until {
-            j += lane.at[j..end].partition_point(|t| *t <= until);
-        }
-        out.add(tick, lane.word(i, n));
-        if j > i + 2 {
-            if out.bits == 1 {
-                // Keep low, high, X and Z evidence even if the signal
-                // returns to its original level in the same physical pixel.
-                let mut seen = 1u8 << (lane.data[i] & 3);
-                for k in i + 1..j - 1 {
-                    let bit = 1 << (lane.data[k] & 3);
-                    if bit & seen == 0 {
-                        out.add(lane.at[k], lane.word(k, n));
-                        seen |= bit;
-                    }
-                    if seen == 15 {
-                        break;
-                    }
-                }
-            } else {
-                // Keep the first distinct intermediate vector (including
-                // glitches with equal endpoints), as well as both ends.
-                if let Some(k) = (i + 1..j - 1).find(|&k| lane.word(k, n) != lane.word(i, n)) {
-                    out.add(lane.at[k], lane.word(k, n));
-                }
-            }
-        }
-        if j > i + 1 {
-            out.add(lane.at[j - 1], lane.word(j - 1, n));
-        }
-        i = j;
-    }
-}
 impl Trace {
     pub fn supersede(&self, request: RequestId) {
         self.request.fetch_max(request.0 as u64, Ordering::AcqRel);
@@ -227,6 +171,13 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
     } else {
         1
     };
+    let shift = bin.ilog2();
+    let preview = shift > 0 && trace.preview_enabled.load(Ordering::Acquire);
+    let mut reducers: Vec<_> = q
+        .signals
+        .iter()
+        .map(|_| crate::preview::Reducer::default())
+        .collect();
     let cat = trace.catalog();
     let changes = trace.history.lock().unwrap().snapshot();
     let mut next_base = if changes.is_empty() {
@@ -265,7 +216,7 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
         let mut cached = None;
         let base = next_base;
         next_base += m.ticks as u64;
-        for (&net, out) in lanes.iter().zip(&mut results) {
+        for ((&net, out), reducer) in lanes.iter().zip(&mut results).zip(&mut reducers) {
             if !changes.is_empty() && crate::edits::relevant(&changes, net, base, m.ticks as u64) {
                 if cached.is_none() {
                     cached = Some(trace.page(i, m, &abort)?);
@@ -291,17 +242,18 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
                     if i == begin && start > 0 {
                         out.start(c.at[start - 1], c.word(start - 1, n));
                     }
-                    append(out, &c, start, end, bin, from);
+                    reducer.column(out, &c, start, end, shift);
                     bytes = bytes.saturating_add((end - start) * (n + 8));
                 }
                 continue;
             }
-            let Some(desc) = m.lane(net) else {
+            let Ok(ordinal) = m.lanes.binary_search_by_key(&net, |entry| entry.0) else {
                 if i == begin {
                     earlier(out, net, &blocks[..i]);
                 }
                 continue;
             };
+            let desc = &m.lanes[ordinal];
             if desc.3 < from {
                 out.start(desc.3, &desc.5);
                 continue;
@@ -320,21 +272,13 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
                 out.total = 1;
                 continue;
             }
-            if q.mode == ReadKind::View
+            if preview
                 && desc.2 >= from
                 && desc.3 <= to
-                && desc.3 - desc.2 < bin
-                && desc.1 > 4
-                && out.bits == 1
+                && m.preview
+                    .as_ref()
+                    .is_some_and(|p| p.emit(reducer, out, m, ordinal, shift))
             {
-                out.add(desc.2, &desc.4);
-                for level in 0..4u8 {
-                    if desc.6 & (1 << level) != 0 && desc.4[0] != level && desc.5[0] != level {
-                        out.add(desc.2, &[level]);
-                    }
-                }
-                out.add(desc.3, &desc.5);
-                out.total += desc.1 as u64;
                 continue;
             }
             if cached.is_none() {
@@ -362,7 +306,7 @@ pub(crate) fn fetch(trace: &Trace, q: &Fetch) -> Result<Batch> {
             if start > 0 && i == begin {
                 out.start(c.at[start - 1], c.word(start - 1, stride));
             }
-            append(out, c, start, end, bin, from);
+            reducer.column(out, c, start, end, shift);
             bytes = bytes.saturating_add((end - start) * (8 + stride));
         }
     }

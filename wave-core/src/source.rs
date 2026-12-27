@@ -118,6 +118,7 @@ pub struct Progress {
     pub reused: bool,
     pub disk_bytes: u64,
     pub resident_bytes: usize,
+    pub overview_bytes: usize,
     pub hits: u64,
     pub misses: u64,
     pub note: Option<String>,
@@ -143,6 +144,7 @@ pub struct Trace {
     disk: RwLock<Option<Arc<Disk>>>,
     hot: Mutex<Hot>,
     status: Mutex<Progress>,
+    pub(crate) preview_enabled: AtomicBool,
     started: AtomicBool,
     pub(crate) stop: Arc<AtomicBool>,
     pub(crate) request: AtomicU64,
@@ -161,7 +163,7 @@ impl TraceSource for Trace {
     fn progress(&self) -> Progress {
         let mut s = self.status.lock().unwrap().clone();
         let cache = self.hot.lock().unwrap();
-        s.resident_bytes = cache.used;
+        s.resident_bytes = cache.used + s.overview_bytes;
         s.hits = cache.hits;
         s.misses = cache.misses;
         s
@@ -217,6 +219,7 @@ impl Trace {
             pages: RwLock::new(vec![]),
             disk: RwLock::new(None),
             status: Mutex::new(state),
+            preview_enabled: AtomicBool::new(true),
             started: AtomicBool::new(false),
             stop: cancel,
             request: AtomicU64::new(0),
@@ -237,6 +240,10 @@ impl Trace {
     }
     pub fn cancel(&self) {
         self.stop.store(true, Ordering::Release);
+    }
+    /// Keep aligned rendering identical while bypassing the optional preview cache.
+    pub fn use_overview(&self, enabled: bool) {
+        self.preview_enabled.store(enabled, Ordering::Release);
     }
     pub fn purge_memory(&self) {
         self.hot.lock().unwrap().clear();
@@ -289,7 +296,17 @@ impl Trace {
             {
                 self.check()?;
 
+                let overview_bytes = metas
+                    .iter()
+                    .flat_map(|m| &m.preview)
+                    .map(|p| p.size())
+                    .sum();
+                self.hot
+                    .lock()
+                    .unwrap()
+                    .resize(self.policy.memory_bytes - overview_bytes);
                 let info = Progress {
+                    overview_bytes,
                     stage: Stage::Complete,
                     processed: self.stamp.size,
                     total: self.stamp.size,
@@ -317,6 +334,7 @@ impl Trace {
             };
         }
         let mut writer = None;
+        let mut overview_bytes = 0;
         let mut checkpoint = Instant::now();
         let cancel = || self.stop.load(Ordering::Acquire);
         let mut publish = |page: Page, start: u64, limit: u64| -> Result<()> {
@@ -325,6 +343,17 @@ impl Trace {
             }
             let mut meta = page.summary(start, limit, cat);
             let index = self.pages.read().unwrap().len();
+            if index > 0 {
+                let budget = (self.policy.memory_bytes / 2 - overview_bytes).min(8 << 20);
+                meta.preview = crate::preview::Preview::create(&page, &meta, cat, budget);
+                if let Some(preview) = &meta.preview {
+                    overview_bytes += preview.size();
+                    self.hot
+                        .lock()
+                        .unwrap()
+                        .resize(self.policy.memory_bytes - overview_bytes);
+                }
+            }
             let page = Arc::new(page);
             self.hot.lock().unwrap().insert(index, page.clone(), false);
             let report = |brief: &Summary| {
@@ -335,6 +364,7 @@ impl Trace {
                     Stage::Indexing
                 };
                 stats.pages = index + 1;
+                stats.overview_bytes = overview_bytes;
                 stats.events += brief.events as u64;
                 stats.ticks += brief.ticks as u64;
                 if index == 0 {
@@ -359,8 +389,9 @@ impl Trace {
                     self.status.lock().unwrap().disk_bytes = w.length;
                 } else {
                     writer = None;
-                    self.status.lock().unwrap().note =
-                        Some("磁盘缓存预算不足或写入失败，按需重读原文件".into());
+                    let mut state = self.status.lock().unwrap();
+                    state.disk_bytes = 0;
+                    state.note = Some("磁盘缓存预算不足或写入失败，按需重读原文件".into());
                 }
             } else if index == 0 && self.policy.mode == crate::CacheMode::Disk {
                 self.status.lock().unwrap().note =
@@ -414,10 +445,13 @@ impl Trace {
         self.check()?;
         if let Some(w) = writer {
             let meta = self.pages.read().unwrap().clone();
-            if let Some(disk) = w.finish(&meta) {
+            if let Some((disk, bytes)) = w.finish(&meta) {
+                self.status.lock().unwrap().disk_bytes = bytes;
                 *self.disk.write().unwrap() = Some(Arc::new(disk));
             } else {
-                self.status.lock().unwrap().note = Some("缓存未写入，后续查询按需读取".into());
+                let mut state = self.status.lock().unwrap();
+                state.disk_bytes = 0;
+                state.note = Some("缓存未写入，后续查询按需读取".into());
             }
         }
         self.check()?;

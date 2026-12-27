@@ -3,6 +3,7 @@ mod cache;
 mod column;
 mod edits;
 mod fst;
+mod preview;
 mod query;
 mod source;
 mod vcd;

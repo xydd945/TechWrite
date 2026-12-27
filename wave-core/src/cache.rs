@@ -175,6 +175,17 @@ impl Hot {
         self.pages.insert(key, page);
         self.order.push_back(key);
     }
+    pub fn resize(&mut self, bytes: usize) {
+        self.limit = bytes;
+        while self.used > self.limit {
+            let Some(first) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(p) = self.pages.remove(&first) {
+                self.used -= p.size();
+            }
+        }
+    }
     pub fn clear(&mut self) {
         self.pages.clear();
         self.order.clear();
@@ -340,7 +351,7 @@ impl Writer {
         summary.disk = Some((offset, bytes.len(), crc));
         Some(())
     }
-    pub fn finish(mut self, meta: &[Arc<Summary>]) -> Option<Disk> {
+    pub fn finish(mut self, meta: &[Arc<Summary>]) -> Option<(Disk, u64)> {
         let raw =
             serde_json::to_vec(&meta.iter().map(AsRef::as_ref).collect::<Vec<&Summary>>()).ok()?;
         if raw.len() > 256 * 1024 * 1024 {
@@ -368,11 +379,14 @@ impl Writer {
         fs::rename(&self.temp, &self.path).ok()?;
         self.temp.clear();
         let file = File::open(&self.path).ok()?;
-        Some(Disk {
-            file: std::sync::Mutex::new(file),
-            end,
-            path: self.path.clone(),
-        })
+        Some((
+            Disk {
+                file: std::sync::Mutex::new(file),
+                end,
+                path: self.path.clone(),
+            },
+            self.length,
+        ))
     }
 }
 pub(crate) struct Disk {
@@ -484,13 +498,14 @@ impl Disk {
             return None;
         }
         let raw = lz4_flex::block::decompress_size_prepended(&bytes).ok()?;
-        let meta: Vec<Summary> = serde_json::from_slice(&raw).ok()?;
+        let mut meta: Vec<Summary> = serde_json::from_slice(&raw).ok()?;
+        let mut remaining = policy.memory_bytes / 2;
         let mut last = None;
         let mut pos = HEADER;
         if meta.is_empty() {
             return None;
         }
-        for m in &meta {
+        for m in &mut meta {
             let (offset, n, _) = m.disk?;
             if offset != pos
                 || n > 128 * 1024 * 1024
@@ -518,6 +533,13 @@ impl Disk {
                     return None;
                 }
                 prior = Some(col.0);
+            }
+            if let Some(level) = &m.preview {
+                if level.size() > remaining || !level.validate(m, cat) {
+                    m.preview = None;
+                } else {
+                    remaining -= level.size();
+                }
             }
         }
         if pos != end {

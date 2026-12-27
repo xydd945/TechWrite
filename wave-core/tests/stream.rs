@@ -316,3 +316,89 @@ fn edits_cover_aliases_cross_pages_and_restore_sparse_values() {
     let seq = range(&src, "dut.clk_alias", 145000, 145002);
     assert_eq!(seq.last().unwrap(), &(145002, "0".into()));
 }
+
+#[test]
+fn overview_equals_uncached_cells_including_delta_cycles_edits_and_boundaries() {
+    let tmp = Temp::create();
+    let file = tmp.file();
+    let mut out = std::io::BufWriter::new(fs::File::create(&file).unwrap());
+    write!(out,"$timescale 1fs $end\n$scope module ico $end\n$var wire 1 a pulse $end\n$var wire 23 d val $end\n$upscope $end\n$enddefinitions $end\n").unwrap();
+    let origin = (1u64 << 53) + 5;
+    for n in 0..183777u64 {
+        writeln!(out, "#{}\n0a\nb{:023b} d", origin + n, n % 71).unwrap();
+        if n % 701 == 0 {
+            writeln!(out, "1a\nza\n0a\nxa\n0a\nbx d\nbz d\nb{:b} d", n % 71).unwrap();
+        }
+    }
+    out.flush().unwrap();
+    drop(out);
+    let disk = tmp.disk();
+    let slow = scan(
+        &file,
+        Policy {
+            memory_bytes: 0,
+            ..Default::default()
+        },
+    );
+    let fast = scan(&file, disk.clone());
+    assert_eq!(slow.progress().overview_bytes, 0);
+    assert!(fast.progress().overview_bytes > 0);
+    assert!(fast.progress().resident_bytes <= disk.memory_bytes);
+    let warm = scan(&file, disk);
+    assert!(warm.progress().reused);
+    assert!(warm.progress().overview_bytes > 0);
+    let equal = |a: &Trace, b: &Trace, f: u64, t: u64, pixels: u32, request: u32| {
+        let mut q = Fetch::exact(vec![SignalId(0), SignalId(1)], origin + f, origin + t);
+        q.mode = ReadKind::View;
+        q.request = RequestId(request);
+        q.pixels = pixels;
+        let r = a.query(&q).unwrap();
+        let b = b.query(&q).unwrap();
+        for (x, y) in r.signals.iter().zip(b.signals.iter()) {
+            assert_eq!(x.total, y.total);
+            assert_eq!(x.preceding, y.preceding);
+            assert_eq!(x.at, y.at, "cell t {f}:{t}");
+            assert_eq!(x.packed, y.packed);
+        }
+    };
+    for (i, (a, b, p)) in [
+        (0, 183776, 1),
+        (0, 183776, 12),
+        (344, 172003, 4),
+        (175, 183770, 5),
+        (0, 183776, 1024),
+        (876, 877, 4096),
+        (0, 183776, 10),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        equal(&slow, &fast, a, b, p, i as u32);
+        equal(&slow, &warm, a, b, p, i as u32);
+    }
+    for t in [&fast, &warm, &slow] {
+        t.edit(
+            0,
+            dw_wave::Action::Write(dw_wave::Edit {
+                signal: SignalId(1),
+                first: 6811,
+                last: 66239,
+                values: vec!["x".into(), "z".into(), "101".into()],
+            }),
+        )
+        .unwrap();
+    }
+    equal(&slow, &fast, 0, 183776, 4, 21);
+    equal(&slow, &warm, 3512, 182011, 6, 22);
+    let mut full = Fetch::exact(vec![SignalId(0)], origin, origin + 183776);
+    full.mode = ReadKind::View;
+    full.request = RequestId(99);
+    full.pixels = 1;
+    let wide = fast.query(&full).unwrap();
+    let col = &wide.signals[0];
+    for (i, word) in ["0", "1", "z", "x"].into_iter().enumerate() {
+        assert_eq!(col.at[i], origin);
+        assert_eq!(col.value(i).unwrap().text(1), word);
+    }
+    assert_eq!(col.at.last(), Some(&(origin + 183776)));
+}

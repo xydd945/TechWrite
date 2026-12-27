@@ -25,7 +25,13 @@ fn main() -> Result<(), String> {
         } else {
             CacheMode::Memory
         },
-        directory: root.join("lab-dw-index").join(&key),
+        directory: root
+            .join(if std::env::args().any(|a| a == "--wide") {
+                "lab-dw-index-preview"
+            } else {
+                "lab-dw-index"
+            })
+            .join(&key),
         ..Default::default()
     };
     let cancel = Arc::new(AtomicBool::new(false));
@@ -33,6 +39,8 @@ fn main() -> Result<(), String> {
     let elapsed = || now.elapsed().as_secs_f64() * 1000.;
     let trace = Trace::open(&path, policy, cancel)?;
     let header = elapsed();
+    let fast = !std::env::args().any(|a| a == "--raw-view");
+    trace.use_overview(fast);
     let ids = || (0..80).map(SignalId).collect::<Vec<_>>();
     let mut initial = 0.;
     let mut sample_bytes = 0;
@@ -68,10 +76,28 @@ fn main() -> Result<(), String> {
         queries.push(start.elapsed().as_secs_f64() * 1e3);
         wire += buffer.0.len();
     }
+    let mut overview = Vec::new();
+    if std::env::args().any(|a| a == "--wide") {
+        for i in 0..3 {
+            let mut q = Fetch::exact(ids(), 0, end);
+            q.mode = ReadKind::View;
+            q.pixels = 1280;
+            q.request = RequestId(101 + i);
+            let start = Instant::now();
+            let batch = trace.query(&q)?;
+            let visible: usize = batch.signals.iter().map(|s| s.at.len()).sum();
+            let total: u64 = batch.signals.iter().map(|s| s.total).sum();
+            let buffer = batch.encode(0);
+            overview.push(
+                json!({"ms":start.elapsed().as_secs_f64()*1e3, "points":visible,
+                "total":total,"bytes":buffer.0.len(),"crc":crc32fast::hash(&buffer.0)}),
+            );
+        }
+    }
     println!(
         "{}",
         json!({"scenario":key,"mode":mode,"headerMs":header,"first80AndValueMs":initial,"indexMs":complete,
-        "firstBytes":sample_bytes,"queriesMs":queries,"wireBytes":wire,"stats":trace.progress()})
+        "firstBytes":sample_bytes,"queriesMs":queries,"wireBytes":wire,"fast":fast,"overview":overview,"stats":trace.progress()})
     );
     Ok(())
 }
