@@ -477,6 +477,100 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     const end=jobs.stats();profile.status={updates:end.count-first.count,totalMs:+(end.totalMs-first.totalMs).toFixed(2),maxMs:+end.maxMs.toFixed(2)};
     return;
   }
+  if(f==='guidehwtrace'){
+    const n=SF.traceNative,wave=SF.scope,x=SF.screens;
+    await arrange([420,'files'],[1020,'hdl']);
+    h.show('wave');await stable(140);
+    const files=['capture.vcd','capture.fst'];
+    let vcd=null;
+    for(const file of files){
+      const path=cfg.root+'\\'+file;
+      const current=await n.open(path,{policy:{disk:false}});await n.waitComplete(current);
+      await n.settled();await stable(120);
+      ok(current.signals.length===102&&wave.info().to===405,'Atlas directory and range '+file);
+      const values=await n.values(['tb_capture.dut.csr_addr','tb_capture.dut.csr_wdata'],120);
+      ok(parseInt(values['tb_capture.dut.csr_wdata'],2)===5&&parseInt(values['tb_capture.dut.csr_addr'],2)===0,'CSR 120 '+file);
+      const names=['tb_capture.dut.csr_wr','tb_capture.dut.adc_clk'];
+      const raw=await n.range(names,110,150);
+      const out=raw.signals.map(sig=>Array.from(sig.net.at,(t,i)=>[t,SF.traceData.raw(sig,i)]));
+      ok(out.every(c=>c.length>1)&&out[1][0][0]<110,'predecessor and changes '+file);
+      if(vcd)ok(JSON.stringify(vcd)===JSON.stringify(out),'FST matches VCD intervals');else vcd=out;
+      for(let i=0;i<42;i++)h.setWaveView(i*3,i*3+10);
+      await n.settled();
+      ok(n.stats().peakPending<=2&&!n.stats().error&&h.waveView().a===123,'only last view committed '+file);
+    }
+    const state=n.active();
+    const name='tb_capture.dut.csr_wdata',cursor=await n.indexOf(120);
+    ok(await n.timeOf(cursor)===120n,'resolve sample index and exact timestamp');
+    const word=number=>number.toString(2).padStart(32,'0'),at=async t=>(await n.values([name],t))[name];
+    await n.write(name,cursor,cursor,[word(7)]);
+    ok(await at(120)===word(7)&&await at(125)===word(5),'one recorded sample override');
+    await n.timeline('undo');ok(await at(120)===word(5),'undo reads original');
+    await n.timeline('redo');ok(await at(120)===word(7),'redo consistent');
+    const mapping=SF.protocolMap.guess('csr',state.signals).find(g=>g.instance==='tb_capture.dut');
+    const spec=SF.protocolMap.template('csr',{lookup:state.byName},mapping,{registers:SF.samples.registers});
+    const lane=await SF.tracks.add(spec);
+    ok(!lane.error&&lane.rows.length===3&&lane.rows[0].fields.data===7,'protocol consumes edited event across full source '+lane.error);
+    await n.timeline('undo');
+    await wait(()=>lane.rows[0]?.fields.data===5,'CSR replay after undo');
+    await x.detach('hdl',{silent:true});await stable(180);
+    ok(n.active()===state&&x.document('hdl').querySelector('.hdl-wave-svg'),'popout shares original file session');
+    x.collect('hdl');await stable(150);
+    await n.close();
+    const edge=await n.open(cfg.root+'\\trace-edge.vcd',{policy:{disk:false}});
+    await n.waitComplete(edge);
+    const times=[9007199254740991n,9007199254740992n,9007199254740993n,9007199254740994n];
+    const levels=[];
+    for(const t of times)levels.push((await n.values(['dut.clk'],t))['dut.clk']);
+    ok(levels.join('')==='0101','distinct adjacent u64 timestamps');
+    await n.absoluteWindow(String(times[0]),String(times.at(-1)));await stable(90);
+    ok(wave.info().base===times[0]&&h.waveView().a===0,'exact time origin in detached-capable SVG');
+    const raw=await n.range(['dut.clk'],times[0],times.at(-1));
+    ok(Array.from(raw.signals[0].net.at).slice(-4).join(',')==='0,1,2,3','subtract BigInt origin before drawing');
+    await n.close();ok(!n.active()&&!wave.info().offline,'revert to simulation');
+    const cache=await SF.api.invoke('trace_cache',{action:'inspect'});
+    ok(cache.active===0&&cache.usage.files===0,'no active files, memory-only mode writes no index');
+    return;
+  }
+  if(f==='guidehwlink'){
+    const a=SF.appActions,w=SF.scope,t=SF.tracks,wb=SF.workbench;
+    await arrange([460,'editor'],[570,'hdl'],[410,'registers']);
+    await a.openDocAtLine(cfg.root+'\\rtl\\capture_lane.sv',6,{column:27,width:0});await stable(250);
+    w.open(SF.samples.atlas());h.show('wave');
+    const trace=w.snapshot();
+    const spec=SF.protocolMap.template('csr',trace,SF.protocolMap.guess('csr',trace.signals)[0],
+      {atlas:true,registers:SF.samples.registers,addressBase:'0x40000000'});
+    const lane=await t.add(spec);await stable(180);
+    ok(lane.rows.length===3&&lane.rows[0].fields.data===5,'three CSR transmissions');
+    const caret=()=>[a.codeState()?.path,SF.codeDesk.current()?.offset].join(':');
+    const map=()=>$('.space-selected strong')?.textContent;
+    const initial=caret(),view=JSON.stringify(h.waveView());
+    t.select(lane,0);await stable(150);
+    ok(caret()===initial&&JSON.stringify(h.waveView())===view,'preview preserves source and timeline');
+    wb.lock('editor',true);t.select(lane,0,'locate');
+    await wait(()=>map()==='CAP_CTRL','register at base',6000).catch(e=>{throw Error(e.message+' '+$('.space-status')?.textContent+' '+map()+' '+JSON.stringify(lane.rows[0]));});
+    await stable(130);
+    ok(caret()===initial&&h.waveView().a<=120&&h.waveView().b>=120,'locating respects source lock');
+    ok($('.space-observed').getBoundingClientRect().height>10&&$('.space-observed').textContent.includes('source=2')&&$('.space-details').textContent.includes('enable1')&&$('.space-details').textContent.includes('source2'),'bits in address space');
+    await shot('atlas-link');
+    wb.lock('editor',false);wb.lock('registers',true);t.select(lane,1,'locate');
+    await wait(()=>a.codeState()?.path?.endsWith('atlas_csr.sv'),'RTL follows transfer',6000);
+    await stable(200);
+    const state=SF.codeDesk.current();
+    ok(map()==='CAP_CTRL'&&state.value.slice(state.offset-15,state.offset+13).includes('IRQ_MASK'),'register lock and RTL changed');
+    wb.lock('registers',false);
+    pick('.space-transactions');await wait(()=>$$('.lab-modal[open] .scope-option').length===2,'two matching transfers',4000);
+    const choices=$$('.lab-modal[open] .scope-option');
+    ok(choices.every(e=>e.textContent.includes('CAP_CTRL')),'address results exclude unrelated write');
+    choices[1].click();await stable(280);
+    ok(t.chosen()?.i===2&&h.waveView().a<=220&&h.waveView().b>=220,'reverse locate second transfer');
+    await SF.debugLink.locateRtl('atlas_top.u_lane.enable');await stable(220);
+    ok(a.codeState()?.path.endsWith('capture_lane.sv'),'RTL instance symbol resolution');
+    await a.openDocAtLine(cfg.root+'\\rtl\\capture_lane.sv',6,{column:27,width:0});await stable(100);
+    await SF.debugLink.fromCode();await stable(130);
+    ok(w.info().signals.some(s=>s.name==='atlas_top.enable')&&w.names().includes('atlas_top.enable'),'RTL to waveform');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

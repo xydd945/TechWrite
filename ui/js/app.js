@@ -2796,6 +2796,10 @@
     if (workspaceChanging) return false;
     if (!api.available) { SF.toast('请通过桌面端打开文件'); return; }
     if (!path) return;
+    if(/\.(vcd|fst)$/i.test(path)&&SF.traceNative){
+      try{await SF.traceNative.open(path);workspace.setActive(path);return true;}
+      catch(e){if(e?.name!=='AbortError')SF.toast(String(e?.message||e));return false;}
+    }
     var kind = kindOf(path);
     if (kind === 'html') {
       try {
@@ -17376,6 +17380,7 @@
   window.SF.appActions = {
     withVisibleEditor: withVisibleEditor,
     engineeringDirty: engineeringDirty,
+    showRegisterSpace(){revealPanel('registers');setRegView('map');},
     // Iframes cannot retain browsing contexts across documents. Re-open a
     // saved diagram only after a checked save of the same logical file.
     editorWindowMove(){

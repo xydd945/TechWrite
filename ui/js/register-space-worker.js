@@ -135,6 +135,24 @@ async function receive(data) {
       postMessage({op:'ready',summary,skipped});
       break;
     }
+    case 'bound': {
+      const {name,absolute,path,peripheral,block}=data.ref;
+      const address=absolute==null?null:integer(absolute);
+      order=model.registers.filter(r=>
+        (!name||r.name===name)&&(absolute==null||address!=null&&r.lo===address)&&
+        (!path||path===r.path)&&(!peripheral||r.parent.parent.name===peripheral)&&(!block||r.parent.name===block));
+      if(order.length===1){
+        const n=order[0];
+        for(let p=n.parent;p;p=p.parent)expanded.add(p.id);
+        search({...data,view:{filter:'all',query:'',region:null},reveal:n.id});
+      }else{
+        select(null,data.request);
+        postMessage({op:'results',total:order.length,selected:null,request:data.request,index:-1,
+          reset:true,tree:false,choices:order.length});
+        rows({...data,start:0});
+      }
+      break;
+    }
     case 'view':search(data);break;
     case 'toggle':
       if(expanded.has(data.id)) expanded.delete(data.id);else expanded.add(data.id);

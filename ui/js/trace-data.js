@@ -29,6 +29,7 @@
   }
   function raw(sig,index){
     if(!sig||index<0)return 'x';
+    if(sig.net.packed)return globalThis.SF.traceWire.word(sig.net,index);
     const n=sig.net.values[index];
     if(typeof n==='number'&&sig.bits===1)return '01xz'[n]||'x';
     return n??'x';
@@ -91,7 +92,7 @@
     let first=data.from??data.times?.[0]??Infinity,last=data.to??data.times?.at(-1)??0;
     for(const sig of signals){
       if(!sig?.name||lookup.has(sig.name))throw Error('信号名缺失或重复 '+sig?.name);
-      if(sig.net?.at?.length!==sig.net?.values?.length||!sig.net||!Number.isSafeInteger(sig.bits)||sig.bits<1)throw Error('波形列无效 '+sig.name);
+      if(sig.net?.at?.length*(sig.net?.stride??1)!==sig.net?.values?.length||!sig.net||!Number.isSafeInteger(sig.bits)||sig.bits<1)throw Error('波形列无效 '+sig.name);
       first=Math.min(first,sig.net.at[0]??Infinity);
       last=Math.max(last,sig.net.at.at(-1)??0);
       lookup.set(sig.name,sig);

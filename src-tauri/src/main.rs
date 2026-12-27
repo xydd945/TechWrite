@@ -20,6 +20,7 @@ mod engine_assets;
 mod document_io;
 mod studio_tools;
 mod panel_windows;
+mod wave_service;
 mod file_import;
 mod git;
 mod hdl_tasks;
@@ -340,6 +341,7 @@ fn set_workspace(
     if *guard != dir {
         app.state::<file_import::Imports>().reset();
         app.state::<studio_tools::Services>().shutdown();
+        app.state::<wave_service::Waves>().clear();
     }
     *guard = dir.clone();
     Ok(display_path(&dir))
@@ -2724,6 +2726,7 @@ fn main() {
             log_line("setup ok");
             Ok(())
         })
+        .manage(wave_service::Waves::default())
         .manage(panel_windows::Pending::default())
         .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
@@ -2753,6 +2756,14 @@ fn main() {
             list_dir,
             read_doc,
             document_io::apply_code_edits,
+            wave_service::trace_cache,
+            wave_service::trace_pick,
+            wave_service::trace_open,
+            wave_service::trace_catalog,
+            wave_service::trace_timeline,
+            wave_service::trace_query,
+            wave_service::trace_status,
+            wave_service::trace_close,
             panel_windows::panel_window_reserve,
             panel_windows::panel_desktop,
             panel_windows::panel_window_action,
@@ -2881,6 +2892,7 @@ fn main() {
         .and_then(|app| {
             app.run(|app_handle, event| {
                 if let tauri::RunEvent::Exit = event {
+                    if let Some(waves) = app_handle.try_state::<wave_service::Waves>() { waves.clear(); }
                     if let Some(tools) = app_handle.try_state::<studio_tools::Services>() {
                         tools.shutdown();
                     }

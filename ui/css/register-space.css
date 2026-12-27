@@ -156,3 +156,10 @@
 
 .space-word{min-width:0;max-width:100%}
 .space-word .regmap-bit-inner{min-width:100%!important}
+
+.space-observed{display:flex;gap:6px 13px;max-width:100%;white-space:nowrap;overflow:auto;scrollbar-width:thin;
+  padding:7px 0 2px;font:12px/1.5 var(--font-mono);color:var(--ink)}
+.space-observed code{font:inherit;color:var(--accent);font-weight:650}
+.space-shell.is-large .space-observed{display:none}
+.space-shell:not(.is-large) .space-selected{flex-wrap:wrap}
+.space-shell:not(.is-large) .space-selected strong{min-width:min(100%,78px)}

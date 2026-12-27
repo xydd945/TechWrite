@@ -167,3 +167,8 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 ## 终端宿主
 
 桌面终端和远端服务使用 [portable-pty 0.9.0](https://github.com/wezterm/wezterm/tree/f8921727a11b9f8b073e8c24821d72fd41283500/pty)，Copyright (c) 2018 Wez Furlong。保留 [MIT 许可](licenses/portable-pty-MIT.txt)。`vendor/portable-pty/` 内的 Windows 实现调整了独立控制台的初始光标模式和结束返回值判断。源码出处、补丁范围和测试见该目录的 README。
+
+### 本地波形索引
+
+- [fst-reader 0.17.1](https://github.com/ekiwi/fst-reader) 采用 BSD-3-Clause。[lz4_flex 0.13.2](https://github.com/pseitz/lz4_flex)、[twox-hash 2.1.5](https://github.com/shepmaster/twox-hash)、[fs2 0.4.3](https://github.com/danburkert/fs2-rs) 与 [crc32fast 1.5.5](https://github.com/srijs/rust-crc32fast) 以 MIT 许可分发。参见[随附许可](licenses/wave-runtime.txt)。
+- [Wellen 0.25.7](https://github.com/ekiwi/wellen) 用于独立性能和正确性对照，未链接到桌面产品。

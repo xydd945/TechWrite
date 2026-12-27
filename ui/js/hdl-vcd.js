@@ -72,6 +72,7 @@
   const four='01xz';
   function raw(net,i){
     if(i<0)return 'x';
+    if(net.packed)return root.SF.traceWire.word(net,i);
     const value=net.values[i];
     return typeof value==='number'?four[value]:value||'x';
   }
@@ -108,6 +109,7 @@
     return s.slice(-sig.bits).padStart(sig.bits,/[xz]/.test(s[0])?s[0]:'0');
   }
   function atBit(net,i,bit){
+    if(net.packed)return root.SF.traceWire.bit(net,i,bit);
     const s=raw(net,i),p=s.length-1-bit;
     return p>=0?s[p]:/[xz]/.test(s[0])?s[0]:'0';
   }

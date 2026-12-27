@@ -1,0 +1,429 @@
+/* A document has exactly one native reader, even when its viewport lives
+   in another WebView. The browser File reader remains available independently. */
+(function(SF){
+  'use strict';
+  const {wb,el,btn,field,row,label,note,modal,project,read,save,handle,reason}=SF.lab;
+  const source=SF.hdl.traceSource,wire=SF.traceWire,td=SF.traceData;
+  const invoke=SF.api.invoke;
+  const MAX=9007199254740991n;
+  const status=()=>SF.surfaces.id('trace-state');
+  const report=message=>{if(status())status().textContent=message;};
+  const key=()=> 'wave-policy.'+project();
+  const settings=()=>({disk:true,memoryMib:128,diskMib:3072,reserveMib:28672,...read(key(),{})});
+  const cancelled=()=>new DOMException('波形已关闭或被另一份记录取代','AbortError');
+  const deferred=()=>{
+    let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});
+    promise.catch(()=>{});return {resolve,reject,promise};
+  };
+  let active=null,opening=null,autoClose=0;
+  const channel=window.chrome?.webview;
+  const waiters=new Map();
+  let ticket=0;
+  const canShare=typeof channel?.releaseBuffer==='function'&&/^https?:\/\/tauri\.localhost\//.test(location.href);
+  if(canShare)channel.addEventListener('sharedbufferreceived',event=>{
+    const id=event.additionalData?.traceTicket;
+    if(!Number.isInteger(id))return;
+    const recipient=waiters.get(id);
+    let buffer;
+    try{
+      buffer=event.getBuffer();
+      // Neither the DOM nor a background analysis keeps a native mapping.
+      // One owned copy, released in this same event, before any await.
+      if(recipient)recipient.resolve(buffer.slice(0));
+    }catch(error){recipient?.reject(error);}
+    finally{if(buffer)channel.releaseBuffer(buffer);}
+  });
+  async function transfer(s,args){
+    if(!canShare||s.transport==='binary'||args.query.mode==='value'||(s.transport==='auto'&&(!s.displays||args.query.mode!=='view')))return invoke('trace_query',args);
+    const share=ticket=(ticket+1)>>>0;
+    const d=deferred();let used=true;waiters.set(share,d);
+    let timeout;
+    try{
+      args.query.share=share;
+      invoke('trace_query',args).then(raw=>{
+        if(raw?.byteLength||raw?.length){used=false;d.resolve(raw);s.fallback++;}
+        else if(waiters.has(share))timeout=setTimeout(()=>d.reject(Error('共享缓冲区传输超时')),12000);
+      },d.reject);
+      const data=await d.promise;
+      if(used&&!s.closed)s.sharedBytes+=data.byteLength||0;
+      return data;
+    }finally{
+      waiters.delete(share);clearTimeout(timeout);
+    }
+  }
+
+  const alive=s=>s&&!s.closed&&(s===active||s===opening);
+  const safeMessage=e=>{if(e?.name!=='AbortError')SF.toast(reason(e));};
+  function mark(s,value){
+    if(!s||s.closed)return;
+    const summary=(value.reused?'已复用索引 · ':value.stage==='complete'?'已就绪 · ':'可浏览，后台索引中 · ')+
+      value.ticks.toLocaleString()+' 个时间点';
+    if(s===active)report(s.name+' · '+summary);
+    if(s.record){
+      s.record.to=Number(BigInt(value.last)-s.base);
+      s.record.available=value.ticks;s.record.indexing=value.stage!=='complete';
+      s.record.status=summary;
+      source.hint();
+    }
+  }
+  function finish(s){
+    if(!alive(s)||!s.record||!s.indexed)return;
+    if(s.previous?.native)release(s.previous.native);
+    s.previous=null;
+    s.task?.done();s.complete.resolve(s);
+    SF.scope.trigger('indexed',s.record);
+  }
+  async function release(s){
+    if(!s||s.closed)return;
+    s.closed=true;s.latest=null;
+    if(s.previous?.native)release(s.previous.native);
+    s.previous=null;
+    if(active===s)active=null;
+    if(opening===s)opening=null;
+    s.ready.reject(cancelled());s.complete.reject(cancelled());s.task?.invalidate('波形已关闭');
+    s.viewQueue++;s.pointer=0;
+    for(const fn of s.wait.splice(0))fn();
+    await invoke('trace_close',{session:s.id}).catch(()=>{});
+  }
+  async function close(){
+    const slots=[active,opening].filter(Boolean);
+    const shown=!!active;
+    await Promise.all(slots.map(release));
+    if(shown&&!active)source.live();
+  }
+  function rollback(s){
+    if(active!==s)return;
+    const back=s.previous;s.previous=null;
+    active=back?.native||null;
+    source.restore(back?.view);
+  }
+  function fail(s,error){
+    if(!alive(s))return;
+    const message=reason(error);
+    s.ready.reject(Error(message));s.complete.reject(Error(message));s.task?.fail(message);
+    if(active===s){s.failed=true;rollback(s);}
+    report(message);release(s);
+  }
+  function tick(s,n,ceil=false){
+    if(typeof n==='bigint')return n;
+    if(typeof n==='string')return BigInt(n);
+    return s.base+BigInt((ceil?Math.ceil:Math.floor)(Math.max(0,n)));
+  }
+  function stats(s=active){
+    if(!s)return {};
+    return {mode:s.type,transport:s.transport,sharedBytes:s.sharedBytes,fallback:s.fallback,indexedAt:s.indexedAt,progress:s.progress,received:s.bytes,roundtrips:s.requests,stale:s.stale,
+      peakPending:s.peak,latency:s.latencies.slice(),error:s.lastError||null,displayed:s.displays};
+  }
+  async function query(s,ids,from,to,pixels,mode,seq=0){
+    if(!alive(s))throw cancelled();
+    const begin=performance.now();
+    const revision=s.revision;
+    const info={session:s.id,query:{version:s.version,revision,signals:ids,from:from.toString(),to:to.toString(),pixels,request:seq,mode}};
+    const raw=await transfer(s,info);
+    if(!alive(s)||revision!==s.revision)throw cancelled();
+    const received=performance.now(),batch=wire.decode(raw,s.base);
+    if(batch.request!==seq||batch.from!==from)throw Error('波形响应与请求不匹配');
+    s.bytes+=batch.bytes;s.requests++;
+    if(s.latencies.length>=2048)s.latencies.splice(0,512);
+    s.latencies.push([mode,Math.round(batch.queryMs*1000),Math.round((received-begin)*1000),Math.round((performance.now()-received)*1000),batch.bytes]);
+    return batch;
+  }
+  function install(s,batch,pixels){
+    for(const id of s.visible)if(!batch.columns.has(id)){
+      const sig=s.signals[id];sig.net=wire.empty(sig.bits);
+    }
+    s.visible=new Set(batch.columns.keys());
+    for(const [id,net] of batch.columns)s.signals[id].net=net;
+    s.shown={from:batch.from,to:batch.to,pixels,exact:[...batch.columns.values()].every(l=>l.total<=BigInt(l.at.length-(l.preceding?1:0)))};
+    ++s.displays;
+  }
+  async function directory(s,msg){
+    s.version=msg.version;s.name=msg.name;s.type=msg.name.toLowerCase().endsWith('.fst')?'fst':'vcd';
+    s.unit=msg.unit;s.seconds=msg.seconds;
+    s.task.update({stage:'信号目录',processed:0,total:msg.count,unit:'路'});
+    let start=performance.now();
+    while(s.signals.length<msg.count){
+      const entries=await invoke('trace_catalog',{session:s.id,version:s.version,start:s.signals.length});
+      if(!alive(s))throw cancelled();
+      if(!entries.length)throw Error('信号目录不完整');
+      for(const item of entries){
+        const dot=item.name.lastIndexOf('.');
+        const signal={...item,dir:'trace',column:item.net,net:wire.empty(item.bits),
+          reference:item.name.slice(dot+1),scope:dot<0?'':item.name.slice(0,dot)};
+        s.byName.set(item.name,signal);s.signals.push(signal);
+      }
+      if(performance.now()-start>=4&&s.signals.length<msg.count){
+        await new Promise(r=>requestAnimationFrame(r));start=performance.now();
+      }
+    }
+  }
+  async function first(s,progress){
+    await s.catalog;
+    if(!alive(s))return;
+    s.first=BigInt(progress.first);s.base=s.first;
+    const end=BigInt(progress.last),last=end>s.base+8192n?s.base+8192n:end;
+    const lanes=s.signals.slice(0,s.initial).map(x=>x.id);
+    const draw=await query(s,lanes,s.base,last,3072,'view',++s.seq);
+    if(opening!==s||!alive(s))return;
+    install(s,draw,3072);
+    const total=Number(BigInt(s.progress.last)-s.base),extent=Number(last-s.base);
+    const data=s.record={signals:s.signals.slice(),times:Float64Array.of(0,Math.max(0,extent)),from:0,to:total,
+      initial:{a:0,b:Math.max(1,extent)},unit:s.unit,seconds:s.seconds,name:s.name,native:s.id,origin:s.type,base:s.base,
+      available:s.progress.ticks,indexing:!s.indexed};
+    const old=active;
+    s.previous={view:source.checkpoint(),native:old};
+    active=s;opening=null;
+    try{
+      if(!SF.dock.isPanelVisible('hdl'))wb.open('hdl');
+      if(!source.info().active)SF.hdl.show('wave');
+      source.open(data);
+    }catch(e){rollback(s);opening=s;throw e;}
+    mark(s,s.progress);
+    if(!s.indexed)s.task.update({ready:true,stage:'可浏览，后台索引中'},true);
+    s.ready.resolve(s);finish(s);
+  }
+  function receive(s,msg){
+    if(!alive(s))return;
+    if(msg.kind==='error'){fail(s,msg.message);return;}
+    if(msg.kind==='catalog'){
+      s.catalog=directory(s,msg);s.catalog.catch(e=>fail(s,e));return;
+    }
+    if(msg.kind!=='index')return;
+    const p=msg.progress;
+    if(p.stage==='failed'||p.stage==='cancelled'){fail(s,p.note||'波形索引失败');return;}
+    s.progress={...p,elapsedUs:msg.elapsedUs};
+    s.task.update({stage:s.record?'可浏览，后台索引中':'读取',
+      processed:p.total?p.processed:p.events,total:p.total||null,unit:p.total?'bytes':'次更新'});
+    if(p.stage==='complete'){s.indexedAt=performance.now();s.indexed=true;finish(s);}
+    if(!s.displaying){
+      s.displaying=true;
+      // Start from the first already published raw page, even if the
+      // directory was still being delivered while later blocks arrived.
+      first(s,p).catch(e=>fail(s,e));
+    }else mark(s,p);
+  }
+  async function open(path,options={}){
+    if(!window.__TAURI__?.core?.Channel)throw Error('需要桌面波形服务');
+    if(opening)await release(opening);
+    SF.jobs.release('hdl.vcd');
+    const s=opening={revision:0,id:crypto.randomUUID(),name:options.name||SF.basename(path),root:project(),
+      signals:[],byName:new Map(),base:0n,visible:new Set(),seq:0,viewQueue:0,ready:deferred(),complete:deferred(),
+      initial:Math.max(1,Math.min(512,options.visible||80)),transport:options.transport||settings().transport||'auto',sharedBytes:0,fallback:0,bytes:0,requests:0,stale:0,peak:0,displays:0,
+      latencies:[],wait:[],closed:false};
+    const events=s.events=new window.__TAURI__.core.Channel();
+    events.onmessage=msg=>receive(s,msg);
+    s.task=SF.jobs.start({owner:'native.trace',title:'波形索引',stage:'打开',panel:'hdl',file:s.name,session:s.id,
+      cancel:()=>{rollback(s);return release(s);},
+      retry:path?()=>open(path,options):pick,locate:()=>{SF.dock.revealPanel('hdl');SF.hdl.show('wave');}});
+    report('正在打开 '+s.name);
+    try{
+      await invoke('trace_open',{session:s.id,path:path||null,ticket:options.ticket||null,settings:{...settings(),...options.policy},events});
+      if(s.closed)await invoke('trace_close',{session:s.id}).catch(()=>{});
+    }catch(e){fail(s,e);}
+    return s.ready.promise;
+  }
+  function satisfied(s,r){
+    const shown=s.shown;
+    if(!shown||r.from<shown.from||r.to>shown.to||r.ids.some(id=>!s.visible.has(id)))return false;
+    return shown.exact||r.from===shown.from&&r.to===shown.to&&r.pixels<=shown.pixels;
+  }
+  function frame(wave,lanes,v,width){
+    const s=active;
+    if(!s||s.id!==wave.trace.native||s.closed||s.failed)return false;
+    const ids=[...new Set(lanes.map(r=>wave.signals[r.lane.sig]?.id).filter(Number.isInteger))];
+    if(!ids.length)return false;
+    const target=BigInt(s.progress.last);
+    const end=tick(s,v.b,true);
+    const request={ids,from:tick(s,v.a),to:end>target?target:end,
+      pixels:Math.min(65536,Math.max(1,Math.ceil(width*(SF.scope.host.ownerDocument.defaultView.devicePixelRatio||1))))};
+    if(request.from>request.to)return true;
+    if(satisfied(s,request)){
+      if(s.latest||s.fetching){s.latest=null;++s.viewQueue;}
+      return false;
+    }
+    const code=request.from+'/'+request.to+'/'+request.pixels+'/'+ids.join(',');
+    if(s.latest?.key===code||!s.latest&&s.fetching?.key===code&&s.fetching.rev===s.viewQueue)return true;
+    if(s.latest)++s.stale;
+    s.latest={...request,rev:++s.viewQueue,key:code};
+    s.peak=Math.max(s.peak,s.fetching?2:1);
+    if(!s.fetching)pump(s);
+    return true;
+  }
+  async function pump(s){
+    if(!alive(s)||!s.latest||s.fetching)return;
+    const frame=s.fetching=s.latest;s.latest=null;
+    try{
+      const batch=await query(s,frame.ids,frame.from,frame.to,frame.pixels,'view',++s.seq);
+      if(frame.rev!==s.viewQueue||active!==s){s.stale++;return;}
+      install(s,batch,frame.pixels);
+      s.lastError=null;
+      source.render();
+    }catch(e){
+      if(alive(s)&&frame.rev===s.viewQueue){
+        s.lastError=reason(e);report(s.lastError);wb.status(s.lastError);
+      }
+    }finally{
+      s.fetching=null;
+      if(s.latest&&alive(s))pump(s);
+      else for(const fn of s.wait.splice(0))fn();
+    }
+  }
+  function settled(s=active){
+    return s?.fetching||s?.latest?new Promise(r=>s.wait.push(r)):Promise.resolve();
+  }
+  function idsFor(s,names){
+    return [...new Set(names)].map(name=>{
+      const signal=s.byName.get(name);if(!signal)throw Error('当前波形中没有 '+name);
+      return signal.id;
+    });
+  }
+  async function values(names,time,s=active){
+    if(!alive(s))throw cancelled();
+    const t=tick(s,time);
+    const result=await query(s,idsFor(s,names),t,t,0,'value');
+    return Object.fromEntries([...result.columns].map(([id,net])=>[s.signals[id].name,
+      net.at.length?wire.word(net,net.at.length-1):'x'.repeat(net.width)]));
+  }
+  async function* raw(names,from,to,signal,s=active){
+    if(!alive(s))throw cancelled();
+    let cursor=tick(s,from??0);
+    const last=to==null?BigInt(s.progress.last):tick(s,to);
+    const ids=idsFor(s,names);
+    while(cursor<=last){
+      if(signal?.aborted||!alive(s))throw cancelled();
+      const batch=await query(s,ids,cursor,last,0,'raw');
+      if(signal?.aborted||!alive(s))throw cancelled();
+      yield {from:Number(batch.from-s.base),to:Number(batch.to-s.base),start:batch.from,end:batch.to,seconds:s.seconds,unit:s.unit,
+        signals:[...batch.columns].map(([id,net])=>({...s.signals[id],net}))};
+      if(batch.next==null)break;
+      if(batch.next<=cursor)throw Error('波形数据没有向前推进');
+      cursor=batch.next;
+    }
+  }
+  async function range(names,from,to,signal,s=active){
+    // This compatibility path is for analysis which explicitly requests
+    // selected columns. Streaming consumers use raw() to release each block.
+    let data;
+    const pages=[];
+    for await(const page of raw(names,from,to,signal,s)){
+      if(!data)data={seconds:page.seconds,unit:page.unit,from:page.from,signals:page.signals};
+      data.to=page.to;pages.push(page);
+    }
+    if(!data)throw Error('选择的时间范围为空');
+    if(pages.length===1)return data;
+    const signals=[];
+    for(const [i,sig] of data.signals.entries()){
+      const columns=pages.map(p=>p.signals[i].net);
+      const n=columns.reduce((n,c,j)=>n+c.at.length-Number(j>0&&c.preceding),0);
+      const net={...wire.empty(sig.bits),at:new Float64Array(n),ticks:new BigUint64Array(n),values:new Uint8Array(n*sig.net.stride)};
+      let written=0;
+      for(const [j,c] of columns.entries()){
+        const skip=Number(j>0&&c.preceding);
+        net.at.set(c.at.subarray(skip),written);net.ticks.set(c.ticks.subarray(skip),written);
+        net.values.set(c.values.subarray(skip*c.stride),written*c.stride);written+=c.at.length-skip;
+      }
+      signals.push({...sig,net});
+    }
+    return {...data,signals};
+  }
+  async function timeline(operation,fields={},s=active){
+    if(!alive(s))throw cancelled();
+    const revision=s.revision;
+    const result=await invoke('trace_timeline',{session:s.id,change:{version:s.version,revision,operation,...fields}});
+    if(!alive(s)||s.revision!==revision)throw cancelled();
+    if(operation==='time'||operation==='index')return BigInt(result);
+    s.revision=result;s.shown=null;++s.viewQueue;s.latest=null;
+    source.render();SF.scope.changed();
+    await settled(s);return s.revision;
+  }
+  const timeOf=(index,s=active)=>timeline('time',{at:String(index)},s);
+  const indexOf=(t,s=active)=>timeline('index',{at:tick(s,t).toString()},s).then(Number);
+  async function write(signal,first,last,values){
+    if(!active?.byName.has(signal))throw Error('仅原始信号可以直接编辑');
+    return timeline('write',{signal:active.byName.get(signal).id,at:String(first),last:String(last),values});
+  }
+  function updated(){if(active){active.shown=null;source.render();}}
+  function absoluteWindow(from,to){
+    const s=active;
+    if(!s)throw Error('没有活动的本地波形');
+    const a=BigInt(from),b=BigInt(to);
+    if(a<s.first||a>b||b>BigInt(s.progress.last))throw Error('此时间窗尚不可用');
+    if(b-a>MAX)throw Error('精确放大时请将时间跨度缩小至 2⁵³ 个刻度以内');
+    const origin=a-s.first>MAX||b-s.first>MAX?a:s.first;
+    if(s.base!==origin){
+      s.base=origin;s.record.base=origin;s.shown=null;
+      s.record.to=Number(BigInt(s.progress.last)-origin);s.record.from=0;
+    }
+    SF.hdl.setWaveView(Number(a-origin),Number(b-origin));
+    return settled(s);
+  }
+  function overview(){
+    const s=active;
+    if(!s||s.base===s.first)return;
+    s.base=s.first;s.record.base=s.base;s.shown=null;s.record.to=Number(BigInt(s.progress.last)-s.base);
+  }
+  async function pick(){
+    const input=await invoke('trace_pick');if(!input)return;
+    return open(null,input);
+  }
+  function go(){
+    const s=active;if(!s)return;
+    const v=SF.hdl.waveView();
+    const begin=field('起始绝对刻度',String(tick(s,v.a))),end=field('结束绝对刻度',String(tick(s,v.b)));
+    const dlg=modal('定位原始事件',{text:'单位 '+s.unit+' · 可用范围 '+s.first+' – '+s.progress.last,
+      submit:()=>absoluteWindow(begin.value,end.value)});
+    dlg.body.append(label(begin),label(end));dlg.show(begin);
+  }
+  async function configure(){
+    const prefs=settings(),scope=key();
+    const mode=field('缓存方式',prefs.disk?'disk':'memory',[['disk','本地磁盘与内存'],['memory','仅内存，不写波形索引']]);
+    const transport=field('视口传输',prefs.transport||'auto',[['auto','自动 · 浏览优先共享缓冲'],['binary','仅二进制 IPC']]);
+    const n=(title,value,min,max)=>field(title,value,null,{type:'number',min,max,step:1});
+    const ram=n('内存预算 MiB',prefs.memoryMib,1,4096),disk=n('磁盘上限 MiB',prefs.diskMib,0,1048576),
+      reserve=n('最低可用 MiB',prefs.reserveMib,512,1048576);
+    const path=note(''),size=note('');
+    const act=async action=>{
+      const data=await invoke('trace_cache',{action});
+      const fmt=n=>n==null?'未知':(n/1048576).toFixed(1)+' MiB';
+      path.textContent=data.path;
+      size.textContent=data.usage.files+' 个索引 · 使用 '+fmt(data.usage.bytes)+' · 可用 '+fmt(data.usage.free)+' · '+data.active+' 个会话';
+    };
+    const dlg=modal('当前工程 · 波形缓存',{wide:true,text:'设置对下一次打开生效。原文件保持只读。仅内存模式会在数据块被淘汰后按需重读原文件。',
+      submit(){
+        if(key()!==scope)throw Error('工程已更改');
+        if([ram,disk,reserve].some(x=>!x.value||!x.checkValidity()))throw Error('请检查容量范围');
+        return save(scope,{transport:transport.value,memoryMib:+ram.value,diskMib:+disk.value,reserveMib:+reserve.value,disk:mode.value==='disk'});
+      }});
+    const operation=(name,action)=>btn(name,null,handle(()=>act(action)));
+    dlg.body.append(row(label(mode),label(transport)),row(label(ram),label(disk),label(reserve)),path,size,
+      row(operation('选择目录…','choose'),operation('恢复系统目录','default'),operation('清理本工程索引','clear')));
+    await act('inspect');dlg.show(mode);
+  }
+  SF.scope.when('bind',()=>{
+    clearTimeout(autoClose);
+    if(active&&source.info().native!==active.id)release(active);
+  });
+  document.addEventListener('sf:workspace-changed',()=>{close().catch(()=>{});});
+  document.addEventListener('sf:panels-changed',()=>{
+    clearTimeout(autoClose);
+    if(!active&&!opening)return;
+    autoClose=setTimeout(()=>{
+      if(!['hdl','lab-transactions','lab-spectrum','lab-memory','lab-fsm','lab-measure'].some(id=>SF.dock?.isPanelOpen(id)))
+        close().catch(()=>{});
+    },150);
+  });
+  window.addEventListener('pagehide',()=>{if(active)release(active);if(opening)release(opening);});
+  if(SF.api.available){
+    const button=document.getElementById('scope-file');
+    button.onclick=handle(pick,safeMessage);button.title='从本机按需读取 VCD 或 FST';
+    wb.provide('hdl',()=>[
+      {id:'trace.native',label:'按需打开 VCD / FST…',glyph:'files',action:pick},
+      {id:'trace.legacy',label:'兼容读取 VCD 文件…',glyph:'files',action:()=>document.getElementById('trace-input').click()},
+      {id:'trace.goto',label:'定位绝对时间…',action:go,glyph:'zoom',disabled:!active,reason:'请先按需打开本机波形'},
+      {id:'trace.cache',label:'波形缓存与磁盘余量…',action:configure,glyph:'tune'},
+      {id:'trace.close',label:'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening,reason:'没有活动的文件会话'}
+    ]);
+  }
+  SF.traceNative={timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,range,raw,
+    frame,configure,absoluteWindow,overview,settled,settings};
+})(window.SF);

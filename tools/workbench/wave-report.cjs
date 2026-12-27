@@ -33,6 +33,17 @@ function run(label){
   for(const [k,v] of Object.entries(w.parse||{}))fields[k]=v;
   for(const k of roles)fields[k+'PeakMiB']=peak(k);
   fields.groupPeakMiB=peak();
+  if(w.backendAfter){
+    const a=w.backendAfter;
+    if(w.reused!=null)fields.cacheReused=Number(w.reused);
+    if(w.warmMs!=null)fields.warmMs=w.warmMs;
+    if(w.warmIndexMs!=null)fields.warmIndexMs=w.warmIndexMs;
+    fields.transferMiB=+(a.received/mib).toFixed(3);
+    fields.cacheMiB=+(a.progress.diskBytes/mib).toFixed(3);
+    fields.sharedBytes=a.sharedBytes||0;
+    fields.displayed=a.displayed;
+    fields.stale=a.stale;
+  }
   fields.inputCount=w.interactions.length;
   fields.longestTaskMs=Math.max(0,...w.longTasks.map(row=>row[1]));
   fields.longTasks=w.longTasks.length;
@@ -50,6 +61,8 @@ function aggregate(labels){
   const data=(key,col,filter=()=>true)=>distribution(valid.flatMap(r=>r.samples[key]?.filter(filter).map(m=>m[col])||[]));
   const median=Object.fromEntries(Object.keys(valid[0].fields).map(k=>[k,q(valid.map(r=>r.fields[k]).filter(Number.isFinite),.5)]));
   return {input:first.input,mode:first.mode,scene:first.modeName,display:first.display,median,
+    ...(!first.backendAfter?{}:Object.fromEntries([['queryMs',1],['requestAndIpcMs',2],['decodeMs',3]]
+      .map(([key,col])=>[key,distribution(valid.flatMap(r=>r.samples.backendAfter.latency.filter(x=>x[0]==='view').map(x=>x[col]/1000)))]))),
     frameMs:data('frames',3),syncMs:data('frames',1),pathsMs:data('render',0),svgSwapMs:data('render',1),
     requestFrameMs:data('frames',2),inputMs:data('interactions',1),inputToFrameMs:data('interactions',2),
     duringLoadInputMs:data('interactions',1,row=>row[3]===0),

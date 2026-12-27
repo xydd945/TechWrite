@@ -31,10 +31,12 @@
   function paintSoon(){
     if(!redraw)redraw=requestAnimationFrame(()=>{redraw=0;if(info().active)source.render();});
   }
-  function signalInfo(){
+  async function signalInfo(){
     const list=info().signals,choice=names(),g=list.find(s=>s.name===anchor)||list.find(s=>selected.has(s.name));
     if(!g)return;
-    const value=info().count?snapshot([g.name]).read(g.name,at):null;
+    const id=info().id,when=at;
+    const value=!info().count?null:info().native?(await SF.traceNative.values([g.name],at))[g.name]:snapshot([g.name]).read(g.name,at);
+    if(info().id!==id||when!==at)return;
     wb.inspect({source:'hdl',kind:'波形信号',title:g.name,time:at,signal:g.name,signals:choice,
       fields:{'选择':choice.length,'位宽':g.bits,'时刻':td.scaled(at,info().seconds),'值':td.format(value),'完整位串':value??'—'},
       actions:[{label:'查看协议映射',action:()=>SF.tracks?.configure()},
@@ -51,7 +53,7 @@
       if(mode==='toggle'&&selected.has(name))selected.delete(name);else selected.add(name);
       anchor=selected.has(name)?name:names().at(-1);
     }
-    if(inspect)signalInfo();
+    if(inspect)handle(signalInfo)();
     trigger('selection',names());paintSoon();wb.refresh();
   }
   function down(e,lane,signals){
@@ -119,7 +121,7 @@
     const dlg=modal('选择波形信号',{apply:'显示选择',submit(){
       selected.clear();for(const name of choices)selected.add(name);
       anchor=names().at(-1);source.showLanes(names());
-      trigger('selection',names());signalInfo();wb.refresh();v.dispose();
+      trigger('selection',names());handle(signalInfo)();wb.refresh();v.dispose();
     }});
     const choices=new Set(selected),lines=SF.lab.el('div','scope-picker');
     const total=note(''),counter=()=>{total.textContent=choices.size+' 个已选 · '+filtered.length+' 个匹配';};
@@ -142,7 +144,7 @@
   wb.provide('hdl',()=>{
     const s=info(),wave=s.active,valid=s.count>0;
     return [
-      {id:'wave.file',label:'打开波形记录…',glyph:'folder',action:()=>{SF.hdl.show('wave');document.getElementById('trace-input').click();},core:wave&&!valid?1:0},
+      {id:'wave.file',label:'打开波形记录…',glyph:'folder',action:()=>{SF.hdl.show('wave');document.getElementById('scope-file').click();},core:wave&&!valid?1:0},
       {id:'wave.example',label:'载入模拟波形…',glyph:'hdl',action:demo,core:wave&&!valid?2:0},
       {id:'wave.signals',label:'查找和选择信号…',glyph:'search',action:viaMenu,core:wave&&valid?2:0},
       {id:'wave.overview',label:'波形全览',glyph:'zoom',action:()=>SF.hdl.resetWaveView(),disabled:!valid,reason:'请先采集或打开波形',core:wave?4:0},

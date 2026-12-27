@@ -27,10 +27,17 @@ SF.registerSpace=(function(){
   function address(n) {return n.lo===n.hi?hex(n.lo):hex(n.lo)+' – '+hex(n.hi);}
   const fmt=n=>n.toLocaleString('en-US');
   let active;
+  function follow(ref){
+    if(!ref||(!ref.name&&ref.absolute==null)||SF.workbench?.locked('registers'))return false;
+    SF.appActions.showRegisterSpace();
+    if(!active)return false;
+    active.follow(ref);return true;
+  }
   function mount(host,options) {
-    if(active && active.same(host,options)) return;
+    if(active && (active.same(host,options)||active.pinned(host,options))) return;
     dispose();
-    let source=options.source,path=options.path;
+    let source=options.source,path=options.path,bound=null;
+    const project=SF.appActions?.getWorkspaceRoot?.();
     const root=el('div','space-shell');
     root.innerHTML=[
       '<header class="space-title"><strong>地址空间</strong><span class="space-stat"></span>',
@@ -270,9 +277,10 @@ SF.registerSpace=(function(){
             $('.space-kinds').appendChild(b);
             $('.space-menu').append(new Option(label+' '+fmt(summary.counts[key]),key));
           }
-          refresh();draw();break;
+          if(bound)refresh('bound',{ref:bound});else refresh();draw();break;
         }
         case 'results':
+          if(data.choices!=null)status(data.choices?'存在 '+fmt(data.choices)+' 处匹配，请确认所属的外设和地址块':'此工程未找到匹配的寄存器');
           total=data.total;flat=!data.tree;
           selection=data.selected;activeIndex=Math.max(0,data.index);pending=-1;
           root.classList.toggle('is-flat',flat);
@@ -339,6 +347,26 @@ async function jump(edit=false) {
       if(n.offset!=null && n.offset!=='') field('偏移',n.offset);
       if(n.kind!=='register' && n.lo!=null) field('跨度',bytes(n)+' B');
       if(n.register) {
+        if(SF.debugLink){
+          const ref={name:n.name,absolute:n.lo==null?null:hex(n.lo),path:n.target?.path};
+          heading.append(button('事务','查看关联传输',()=>SF.debugLink.fromRegister(ref),'space-transactions'));
+          if(bound?.data!=null && (!bound.name||bound.name===n.name)
+              && (bound.absolute==null||n.lo!=null&&SF.spaceModel.integer(bound.absolute)===n.lo)
+              && (!bound.path||n.target?.path===bound.path)
+              && (!bound.peripheral||bound.peripheral===n.parents[0]?.name)
+              && (!bound.block||bound.block===n.parents[1]?.name)){
+            const strip=el('div','space-observed');
+            strip.setAttribute('aria-label','总线读数');
+            strip.append(el('code','',String(bound.data)));
+            field('总线值',String(bound.data));
+            for(const [name,value] of Object.entries(bound.decoded||{})){
+              field(name,String(value));
+              strip.append(el('span','',name+'='+value));
+            }
+            strip.title=Array.from(strip.children,c=>c.textContent).join(' · ');
+            detail.append(strip);
+          }
+        }
         field('位宽',n.register.width+' bit');field('访问',n.register.access);field('复位值',n.register.reset||'—');
       }
       section.append(attributes);
@@ -467,7 +495,7 @@ async function jump(edit=false) {
     $('.space-reset').onclick=()=>zoom(null);
     $('.space-refresh').onclick=()=>start().catch(failed);
     $('.space-menu').onchange=e=>{filter=e.currentTarget.value;refresh();};
-    select.onchange=()=>{filter='all';input.value='';start().catch(failed);};
+    select.onchange=()=>{bound=null;filter='all';input.value='';start().catch(failed);};
     input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(),90);});
     input.addEventListener('keydown',e=>{
       if(e.key==='Enter'||e.key==='ArrowDown') {e.preventDefault();refresh();rows.focus();}
@@ -522,6 +550,13 @@ async function jump(edit=false) {
     observer.observe(rows);observer.observe(canvas);
     start().catch(failed);
     active={same:(node,opts)=>host===node && path===opts.path && source===opts.source,
+      pinned:(node,opts)=>node===host&&project===SF.appActions?.getWorkspaceRoot?.()&&
+        (SF.workbench?.locked('registers')||!!bound&&select.value==='workspace'&&opts.path!==path),
+      follow(ref){
+        bound=ref;filter='all';input.value='';range=null;
+        if(select.value!=='workspace'){select.value='workspace';start().catch(failed);}
+        else if(summary){status('');refresh('bound',{ref});draw();}
+      },
       dispose(){
         closed=true;
         cancelStep();stop();observer.disconnect();graphicObserver.disconnect();cancelAnimationFrame(graphicFrame);clearTimeout(timer);clearTimeout(idle);
@@ -530,5 +565,5 @@ async function jump(edit=false) {
       }};
   }
   function dispose(){active?.dispose();active=null;}
-  return {mount,dispose};
+  return {mount,dispose,follow};
 })();

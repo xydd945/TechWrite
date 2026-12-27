@@ -209,6 +209,7 @@
       }
       if(opts.atlas)opts.registers=SF.samples.registers;
       else if(controls.has('atlas'))delete opts.registers;
+      if(opts.addressBase){opts.addressBase=opts.addressBase.trim();if(!/^(0x[0-9a-f]+|[0-9]+)$/i.test(opts.addressBase))throw Error('基地址应当是十进制或 0x 十六进制');}
       const spec=roles.template(decoder,{lookup},{instance:alias.value,mapping},opts);
       if(next.value){
         const frame=footer.querySelector('.protocol-second-options input');
@@ -293,6 +294,7 @@
         }
       }
       if(['csr','apb','ahb','axi','axil','wishbone'].includes(id))check('atlas','Atlas 寄存器偏移',id==='csr'&&(info.origin==='synthetic'||all.some(s=>s.name.includes('atlas')||s.name.includes('u_csr'))));
+      if(['csr','apb','ahb','axi','axil','wishbone','tlp'].includes(id))opt('addressBase','地址基址（可选）','',null,{placeholder:'绝对地址留空'});
       if(!['uart','spi','qspi','onewire','i2c'].includes(id)&&!id.startsWith('plugin.'))opt('edge','采样沿','rising',[['rising','上升沿'],['falling','下降沿']]);
       updateSchemas(saved?.next?.options?.title);
       updateNext(saved?.next?.id||(id==='uart'&&info.origin==='synthetic'?'fields':''));

@@ -7,7 +7,18 @@
     if(!host)return null;
     const $=name=>host.querySelector('[data-lab="'+name+'"]');
     const undo=[],redo=[],derived=[];
-    let selected,worker,cache,indices,columns,markers=false;
+    let selected,worker,cache,indices,columns,markers=false,busy=false;
+    const anchorTimes=new Map();
+    const lastIndex=()=>Math.max(0,(wave.trace?.available??wave.samples.length)-1);
+    async function resolveMarker(index){
+      const owner=wave.trace;
+      if(!owner?.native||anchorTimes.has(index)||index<0||index>lastIndex())return;
+      anchorTimes.set(index,null);
+      try{
+        const tick=await SF.traceNative.timeOf(index);
+        if(owner===wave.trace){anchorTimes.set(index,tick);if(host.open&&markers)render();}
+      }catch{anchorTimes.delete(index);}
+    }
     function positions(){
       if(columns!==wave.signals||indices?.size!==wave.signals.length){
         columns=wave.signals;
@@ -23,7 +34,7 @@
       }
     }
     function range(){
-      const last=wave.samples.length-1;
+      const last=wave.samples.length?lastIndex():-1;
       const a=Number($('a').value||0),b=$('b').value===''?last:Number($('b').value);
       if(last<0||!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<a||b>last)
         throw Error('选区必须在 0 至 '+last+' 之间，且 A ≤ B');
@@ -41,12 +52,12 @@
       }
       if(!wave.signals.includes(selected))selected=wave.signals[0];
       if(selected)$('signal').value=selected.name;
-      $('b').placeholder=String(Math.max(0,wave.samples.length-1));
+      $('b').placeholder=String(Math.max(0,lastIndex()));
       $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
       $('delta').textContent='Δ '+(Number($('b').value||$('b').placeholder)-Number($('a').value||0))+' 点';
     }
     function reset(){
-      abort();undo.length=redo.length=derived.length=0;
+      abort();anchorTimes.clear();busy=false;undo.length=redo.length=derived.length=0;
       derived.push(...wave.signals.filter(s=>s.formula).sort((a,b)=>a.sequence-b.sequence));
       $('b').value='';$('a').value='0';markers=false;
       cache=columns=selected=null;info('');update();
@@ -57,7 +68,17 @@
     }
     function action(key,fn){
       $(key).onclick=()=>{
-        try{info('');fn();}catch(err){info(err.message||String(err));}
+        if(busy)return;
+        try{
+          info('');
+          const result=fn();
+          if(result?.then){
+            const record=wave.samples;
+            busy=true;
+            result.catch(err=>{if(wave.samples===record)info(err.message||String(err));})
+              .finally(()=>{if(wave.samples===record){busy=false;update();}});
+          }
+        }catch(err){info(err.message||String(err));}
       };
     }
     function commit(change){
@@ -66,6 +87,15 @@
     function edit(){
       const [a,b]=range();
       if(!selected||selected.formula)throw Error('请选中一条原始信号，派生值会自动更新');
+      if(wave.trace?.native){
+        const words=$('values').value.trim().split(/[\s,]+/).map(n=>math.literal(n,selected.bits).reverse().join(''));
+        const name=selected.name,owner=wave.trace;
+        return SF.traceNative.write(name,a,b,words).then(()=>{
+          if(owner!==wave.trace)return;
+          undo.push({native:true});redo.length=0;redraw();
+          info('已覆盖 '+(b-a+1)+' 个采样点，原文件未修改');
+        });
+      }
       const values=$('values').value.trim().split(/[\s,]+/).map(s=>
         math.literal(s,selected.bits).map(bit=>bit===0||bit===1?bit:null));
       const rows=wave.samples.slice(a,b+1),old=rows.map(r=>r.v?.[positions().get(selected.name)]);
@@ -155,8 +185,16 @@
       if(!markers||!host.open)return;
       const ns=svg.namespaceURI;
       for(const key of ['a','b']){
-        const index=key==='b'&&!$('b').value?wave.samples.length-1:Number($(key).value);
-        const location=wave.trace?wave.trace.times[index]:index;
+        const index=key==='b'&&!$('b').value?lastIndex():Number($(key).value);
+        let location;
+        if(wave.trace?.native){
+          if(key==='b'&&!$('b').value)location=wave.trace.to;
+          else{
+            const at=anchorTimes.get(index);
+            if(at==null){resolveMarker(index);continue;}
+            location=Number(at-wave.trace.base);
+          }
+        }else location=wave.trace?wave.trace.times[index]:index;
         if(!Number.isFinite(location)||location<view.a||location>view.b)continue;
         const px=x+(location-view.a)*dx;
         const line=document.createElementNS(ns,'line');
@@ -171,12 +209,29 @@
     for(const key of ['a','b'])$(key).onchange=()=>{markers=true;redraw();};
     action('insert',()=>{if(selected){const f=$('expr');f.setRangeText('"'+selected.name+'"',f.selectionStart,f.selectionEnd,'end');f.focus();}});
     action('edit',edit);action('derive',derive);action('fft',fft);
-    action('undo',()=>{const item=undo.pop();if(item){stop();item.undo();redo.push(item);redraw();SF.scope?.changed();}});
-    action('redo',()=>{const item=redo.pop();if(item){stop();item.apply();undo.push(item);redraw();SF.scope?.changed();}});
+    function history(op){
+      const [source,target]=op==='undo'?[undo,redo]:[redo,undo];
+      const item=source.at(-1),owner=wave.samples;if(!item)return;
+      const transfer=()=>{
+        if(wave.samples!==owner||source.at(-1)!==item)return;
+        source.pop();target.push(item);redraw();
+        if(!item.native)SF.scope?.changed();
+      };
+      if(item.native)return SF.traceNative.timeline(op).then(transfer);
+      stop();if(op==='undo')item.undo();else item.apply();
+      transfer();
+    }
+    action('undo',()=>history('undo'));action('redo',()=>history('redo'));
     host.ontoggle=()=>{update();render();};
     function rangeAt(a,b){
       $('a').value=String(a);$('b').value=String(b);markers=false;update();
     }
-    return {select,reset,update,calculate,annotate,cursor,rangeAt};
+    function saveState(){return {undo:undo.slice(),redo:redo.slice(),selected,markers,a:$('a').value,b:$('b').value};}
+    function restoreState(s){
+      if(!s)return;
+      undo.splice(0,undo.length,...s.undo);redo.splice(0,redo.length,...s.redo);
+      selected=s.selected;markers=s.markers;$('a').value=s.a;$('b').value=s.b;update();
+    }
+    return {select,reset,update,calculate,annotate,cursor,rangeAt,saveState,restoreState};
   };
 })(window.SF);

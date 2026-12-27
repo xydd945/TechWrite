@@ -9,7 +9,7 @@ param (
   [switch]$LiveUi,
   [switch]$Baseline,
   [ValidateSet('history','medium','board1g','board10g')][string]$WaveInput = 'history',
-  [ValidateSet('A','B','C','D')][string]$WavePath = 'A',
+  [ValidateSet('A','B','C','CS','D')][string]$WavePath = 'A',
   [ValidateRange(1,10000)][int]$WaveFrames = 360,
   [switch]$KeepProfile
 )
@@ -89,6 +89,12 @@ if($Case -like 'guidehwprofile*'){
     $null=New-Item -ItemType HardLink -Path "$workspace\benchmark.vcd" -Target $source
   }
 }
+if($Case -like 'guidehwtrace*'){
+  foreach($file in 'capture.vcd','capture.fst'){
+    Copy-Item -LiteralPath (Join-Path $root "docs\example\Protocols\$file") -Destination (Join-Path $workspace $file)
+  }
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trace-edge.vcd') -Destination (Join-Path $workspace 'trace-edge.vcd')
+}
 if($Case -eq 'guidehwtools'){
   $tools = Join-Path $work 'interop-venv\Scripts'
   $spec = [ordered]@{ jedi=(Join-Path $tools 'jedi-language-server.exe'); debugpy=(Join-Path $tools 'debugpy-adapter.exe'); python=(Join-Path $tools 'python.exe') }
@@ -157,7 +163,8 @@ if ($Case -like 'graphswitch*') {
   node "$PSScriptRoot\graph-switch.cjs" $workspace $Case
   if ($LASTEXITCODE) { throw 'Graph switch fixture failed' }
 }
-if ($Case -in 'hovergraph','sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
+if ($Case -like 'guidehwprofilemix*'){Copy-Item -LiteralPath (Join-Path $work 'fixtures\Routing.pdf') -Destination $workspace}
+if ($Case -like 'guidehwprofilemix*' -or $Case -in 'guidehwprofilecontrol','guidehwprofilestress','hovergraph','sashsweep','sashprofile','guidelargegraph','graphstress','graphwide','graphlite','graphui','graphlocation','graphmodes','graphdamage','graphdetail','graphphysics','graphmedium','graphtrace','gallery') {
   node "$PSScriptRoot\graph-fixture.cjs" $workspace $(if ($Case -in 'hovergraph','sashsweep','sashprofile','graphwide','graphtrace') { '--wide' } elseif ($Case -in 'graphui','graphlocation') { '--picker' } elseif ($Case -eq 'graphdamage') { '--damage' })
   if ($LASTEXITCODE) { throw 'Graph fixture failed' }
 }
@@ -166,7 +173,7 @@ if ($Case -like 'hdl*' -or $Case -eq 'gallery') {
   node "$PSScriptRoot\hdl-fixture.cjs" $workspace $(if ($Case -eq 'hdlscale') { '1400' } else { '240' }) $(if ($Case -eq 'hdlcompat') { 'oversize' } else { 'regular' })
   if ($LASTEXITCODE) { throw 'HDL fixture failed' }
 }
-if ($Case -in 'soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards','rootsteps','rootdiag') {
+if ($Case -in 'guidehwprofilecycle','guidehwprofilestress','guidehwprofiletrial','soak','soaktrial','retention','sessions','sessiontrial','sessionfill','sessionopen','sessionhorde','sessionmany','sessioncrash','switchrisk','projectguards','rootsteps','rootdiag') {
   $peer = Join-Path $data 'TestPeer'
   if (!(Test-Path -LiteralPath $peer)) {
     node -e "const fs=require('node:fs'),p=require('node:path');fs.cpSync(process.argv[1],process.argv[2],{recursive:true,filter:s=>!p.basename(s).startsWith('.')});fs.appendFileSync(p.join(process.argv[2],'Atlas.md'),'\n\nSecond workspace.\n')" $seed $peer
@@ -182,6 +189,12 @@ $env:DW_BENCH_RETAINERS = $null
 if ($Retainers) {
   if ($Case -ne 'retention' -or $Baseline) { throw 'Snapshot requires -Case retention and the current bench binary' }
   $env:DW_BENCH_RETAINERS = 'yes'
+}
+if($Case -in 'guidehwprofilecycle','guidehwprofiletrial','guidehwprofilestress'){
+  $peer=Join-Path $data 'TestPeer'
+  if(!(Test-Path -LiteralPath "$peer\benchmark.vcd")){
+    $null=New-Item -ItemType HardLink -Path "$peer\benchmark.vcd" -Target (Join-Path $work "wave-fixtures-v1\$WaveInput.vcd")
+  }
 }
 $env:DW_BENCH_OUT = $dir
 $env:DW_BENCH_DATA = $data

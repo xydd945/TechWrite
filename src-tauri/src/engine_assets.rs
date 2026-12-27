@@ -156,7 +156,7 @@ fn local_url(url: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn share(
+pub(crate) fn share(
     wv: tauri::webview::PlatformWebview,
     data: &[u8],
     metadata: &str,

@@ -53,7 +53,7 @@ const lessons = [
 
 const notices = [
   'LICENSE','ui/vendor/editor/LICENSES.txt','ui/vendor/editor/DOMPurify-LICENSE.txt',
-  'licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
+  'licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
   'ui/vendor/ocr/LICENSE','ui/vendor/ocr/THIRD-PARTY.txt','ui/vendor/xterm/LICENSE',
   'ui/vendor/hdl/yosys2digitaljs.LICENSE.txt','ui/vendor/hdl/digitaljs/LICENSE',
   'ui/vendor/hdl/digitaljs/main.js.LICENSE.txt','ui/vendor/hdl/digitaljs/285.main.js.LICENSE.txt',
@@ -65,7 +65,7 @@ const samplePanel = [
   'sdk/atlas-monitor/main.ts','sdk/atlas-monitor/panel.json','sdk/atlas-monitor/panel.html','sdk/atlas-monitor/panel.css',
   'tools/studio/pack.mjs','tools/studio/package.json','tools/studio/package-lock.json','ui/js/panel-package.js'
 ];
-const protocolFiles = ['tb_capture.sv','records.json','capture.vcd'].map(f=>'docs/example/Protocols/'+f);
+const protocolFiles = ['tb_capture.sv','records.json','capture.vcd','capture.fst'].map(f=>'docs/example/Protocols/'+f);
 const artwork = [
   brand,'site/digwriter.svg','src-tauri/icons/icon.png','src-tauri/icons/icon-source.png','src-tauri/icons/icon.ico'
 ];

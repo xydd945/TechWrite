@@ -67,11 +67,13 @@
     const controller=t.controller=new AbortController(),owner=session;
     t.busy=true;t.error='';state();
     const task=SF.jobs?.start({title:'协议解码',stage:t.title,file:t.spec.instance,owner:'track.'+t.uid,panel:'lab-transactions',
-      cancel:()=>{controller.abort();if(tracks.get(t.id)===t){t.busy=false;t.paused=true;refresh();}},
+      cancel:why=>{controller.abort();if(t.controller===controller&&tracks.get(t.id)===t){t.busy=false;t.paused=why==='已取消';refresh();}},
       retry:()=>{if(tracks.get(t.id)===t)return compute(t);}});
     t.paused=false;
     try{
-      const raw=source.snapshot(Object.values(t.spec.mapping));
+      const names=Object.values(t.spec.mapping),native=info().native;
+      const raw=native?await SF.traceNative.range(names,0,undefined,controller.signal):source.snapshot(names);
+      if(controller.signal.aborted||owner!==session)return;
       const rows=await api.decode(raw,t.spec,controller.signal);
       if(controller.signal.aborted||owner!==session||tracks.get(t.id)!==t)return;
       const times=new Float64Array(rows.length),ends=new Float64Array(rows.length);
@@ -141,7 +143,11 @@
       await add(spec,{hidden:prefs.hidden?.includes(api.idOf(spec)),reveal:false});
     }
   }
-  when('bind',restore);when('sample',schedule);when('change',schedule);
+  when('bind',restore);when('sample',schedule);when('change',()=>{
+    for(const t of tracks.values())if(t.busy){t.controller?.abort();t.busy=false;}
+    schedule();
+  });
+  when('indexed',schedule);
   document.addEventListener('sf:workspace-changed',()=>{clear();paintSoon();});
   function select(t,i,intent='preview',origin=panel){
     const r=t.rows[i];if(!r)return;

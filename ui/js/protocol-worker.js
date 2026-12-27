@@ -1,6 +1,6 @@
 /* Decode only explicitly selected columns. Closing the track terminates this worker. */
 'use strict';
-importScripts('trace-data.js','protocol-map.js','wire-formats.js','protocol-bus.js');
+importScripts('trace-wire.js','trace-data.js','protocol-map.js','wire-formats.js','protocol-bus.js');
 self.onmessage=({data:{raw,spec,range}})=>{
   try{
     const records=SF.bus.decode(raw,spec,range);

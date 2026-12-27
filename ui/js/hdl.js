@@ -567,7 +567,8 @@ window.SF.hdl = (function () {
   }
   function traceInfo(){
     return {id:traceSerial,signals:wave.signals,from:wave.trace?.from??0,to:wave.trace?.to??wave.samples.at(-1)?.t??0,
-      count:wave.samples.length,seconds:wave.trace?.seconds||0,unit:wave.trace?.unit||'tick',name:wave.trace?.name||'内置仿真',
+      count:wave.trace?.available??wave.samples.length,native:wave.trace?.native,base:wave.trace?.base||0n,
+      seconds:wave.trace?.seconds||0,unit:wave.trace?.unit||'tick',name:wave.trace?.name||'内置仿真',
       origin:wave.trace?.origin||'simulation',offline:!!wave.trace,running:!!simOn,active:cur==='wave',circuit:!!circuit};
   }
   function traceSnapshot(names){
@@ -618,7 +619,7 @@ window.SF.hdl = (function () {
       const label=waveLabelFont(el.wave);
       data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
     }
-    Object.assign(wave,{signals:data.signals,trace:data,opts,view:data.from>0?{a:data.from,b:data.to}:null,full:false,order:[],
+    Object.assign(wave,{signals:data.signals,trace:data,opts,view:data.initial??(data.from>0?{a:data.from,b:data.to}:null),full:false,order:[],
       samples:new SF.vcd.Timeline(data.times)});
     lab?.reset();
     if(el.waveFilter)el.waveFilter.value='';
@@ -630,7 +631,20 @@ window.SF.hdl = (function () {
     return traceSerial;
   }
   const traceSource={
-    info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,
+    info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
+    checkpoint(){
+      return wave.trace?{record:{...wave},editor:lab?.saveState(),scroll:el.wave?.scrollTop||0,filter:el.waveFilter?.value||''}:null;
+    },
+    restore(checkpoint){
+      if(!checkpoint){liveWave();return;}
+      Object.assign(wave,checkpoint.record);
+      lab?.reset();lab?.restoreState(checkpoint.editor);
+      if(el.waveFilter)el.waveFilter.value=checkpoint.filter;
+      if(el.wave)el.wave.scrollTop=checkpoint.scroll;
+      $('trace-live').hidden=false;
+      $('trace-state').textContent=wave.trace.name;
+      newRecording();updateSimButtons();renderWave();setWaveHint();
+    },
     timeAt(x){const v=waveWindow();return v.a+fracAt(x)*(v.b-v.a);},
     locate(time,end=time){
       const span=waveSpanN(),pad=Math.max((end-time)*.2,Math.min(span*.04,40),2);
@@ -649,7 +663,12 @@ window.SF.hdl = (function () {
       const i=wave.signals.findIndex(s=>s.name===name);
       if(i>=0)lab?.select(i);
     },
-    selectRange(a,b){lab?.rangeAt(toIndex(a),toIndex(b));},
+    async selectRange(a,b){
+      if(wave.trace?.native){
+        const [left,right]=await Promise.all([SF.traceNative.indexOf(a),SF.traceNative.indexOf(b)]);
+        lab?.rangeAt(left,right);
+      }else lab?.rangeAt(toIndex(a),toIndex(b));
+    },
     run:startSim,stop:stopSim,step:()=>stepOnce(true),reset:resetWave,
     zoom(factor,anchor=.5){wave.view=waveMath.zoom(waveSpanN(),wave.view,anchor,factor);renderWave();setWaveHint();}
   };
@@ -729,7 +748,7 @@ window.SF.hdl = (function () {
     if (settings.clock && clk.reason==='ambiguous') text+=' · 请在设置中选择时钟';
     if (settings.clock && settings.clockPort && clk.index<0) text+=' · 指定的时钟不在当前顶层';
     if (wavePorts.select(wave.signals,'reset',settings.resetPort).reason==='ambiguous') text+=' · 请在设置中选择复位';
-    if(wave.trace)text=wave.signals.length+' 个数字信号 · '+wave.samples.length+' 个时间点 · 单位 '+wave.trace.unit;
+    if(wave.trace)text=wave.signals.length+' 个数字信号 · '+(wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
     el.waveHint.textContent=text;
     el.waveHint.title=text;
   }
@@ -1057,13 +1076,14 @@ window.SF.hdl = (function () {
     }
   };
 
-  function waveSpanN() { return Math.max(1,wave.trace?wave.trace.times.at(-1):wave.samples.length-1); }
+  function waveSpanN() { return Math.max(1,wave.trace?(wave.trace.to??wave.trace.times.at(-1)):wave.samples.length-1); }
   function waveWindow() { return waveMath.windowOf(waveSpanN(), wave.view); }
   function waveZoomed() {
     var v = waveWindow();
     return v.a > 0.01 || v.b < waveSpanN() - 0.01;
   }
   function resetWaveView() {
+    if(wave.trace?.native)SF.traceNative?.overview();
     wave.view = null;
     renderWave();
     setWaveHint();
@@ -1276,7 +1296,7 @@ window.SF.hdl = (function () {
     /* 仿真在跑时每拍都会来重画；菜单开着就先记账，收起后补一次，
        否则右键菜单刚弹出就被下一拍冲掉，根本点不到。 */
     if (waveMenuEl) { wavePending = true; return; }
-    waveSvgEl = null;
+    if(!wave.trace?.native)waveSvgEl=null;
     lab?.update();
     var model=wave.model=measureLanes();
     wave.rows=[];
@@ -1301,6 +1321,7 @@ window.SF.hdl = (function () {
     var previousTop=host.scrollTop||0;
     var offset=Math.min(Math.max(0,previousTop),model.height-H);
     wave.rows=wavePorts.rows(model,offset+padTop,offset+H);
+    if(wave.trace?.native&&SF.traceNative?.frame(wave,wave.rows,waveWindow(),plotW))return;
     wave.offset=offset;
     var labelContext=dragging?null:waveLabelFont(host);
     var ns = 'http://www.w3.org/2000/svg';
@@ -1867,7 +1888,12 @@ window.SF.hdl = (function () {
     clearReadout();
     if (e.button !== 0 || !wave.samples.length) return;
     if(SF.scope?.down(e,laneAt(e.clientY),wave.signals))return;
-    if(e.altKey && lab){e.preventDefault();const v=waveWindow();lab.cursor(toIndex(v.a+fracAt(e.clientX)*(v.b-v.a)));return;}
+    if(e.altKey && lab){
+      e.preventDefault();const v=waveWindow(),at=v.a+fracAt(e.clientX)*(v.b-v.a);
+      if(wave.trace?.native)SF.traceNative.indexOf(at).then(i=>lab.cursor(i)).catch(()=>{});
+      else lab.cursor(toIndex(at));
+      return;
+    }
     /* 先看是不是按在分隔线上：拖它改标签列宽，不进框选也不进换位 */
     if (isSplitTarget(e.target)) {
       splitDrag = { x0: e.clientX, w0: waveLabelWidth(), id: e.pointerId };
@@ -1914,7 +1940,8 @@ window.SF.hdl = (function () {
       var v=waveWindow();
       var at=v.a+(pointer.x-plot.left)/plot.width*(v.b-v.a);
       var i=Math.max(0,Math.min(wave.samples.length-1,!wave.trace&&lane.kind==='analog'?Math.round(at):toIndex(at)));
-      var bits=valueAt(wave.samples.at(i),lane.sig);
+      var sig=wave.signals[lane.sig];
+      var bits=wave.trace?.native?SF.vcd.read(sig,at):valueAt(wave.samples.at(i),lane.sig);
       var raw=lane.kind==='bit' ? String(bits?.[Math.max(lane.bit,0)]??'x') : busText(bits,lane.radix);
       if (raw!=='x') raw=(lane.radix==='hex'?'0x':lane.kind!=='bit'&&lane.radix==='bin'?'0b':'')+raw;
       var cursor=host.querySelector('.hdl-wave-readout');
@@ -1932,7 +1959,19 @@ window.SF.hdl = (function () {
       var right=pointer.x-plot.left>plot.width/2;
       cursor.classList.toggle('is-right',right);
       cursor.firstChild.style.maxWidth=Math.max(50,(right?x:host.clientWidth-x)-12)+'px';
-      cursor.firstChild.textContent=(wave.trace?wave.samples.at(i).t+'×'+wave.trace.unit+' · #'+i:'#'+(i+1))+' · '+lane.name+'  '+raw;
+      const native=wave.trace?.native;
+      if(native){
+        const tick=Math.floor(at);
+        const prefix=String(wave.trace.base+BigInt(tick))+'×'+wave.trace.unit+' · '+lane.name+'  ';
+        cursor.firstChild.textContent=prefix+'…';
+        const probe=probePointer;
+        SF.traceNative.values([sig.name],tick).then(values=>{
+          if(probe!==probePointer||native!==wave.trace?.native)return;
+          const word=values[sig.name];
+          cursor.firstChild.textContent=prefix+(lane.kind==='bit'?word.at(-1-Math.max(0,lane.bit)):
+            SF.traceData.format(word,lane.radix));
+        }).catch(()=>{if(probe===probePointer)cursor.firstChild.textContent=prefix+'不可用';});
+      }else cursor.firstChild.textContent=(wave.trace?wave.samples.at(i).t+'×'+wave.trace.unit+' · #'+i:'#'+(i+1))+' · '+lane.name+'  '+raw;
     });
   }
 
