@@ -3,6 +3,7 @@
   用法（仓库根目录 TechWrite 下执行）：
     powershell -ExecutionPolicy Bypass -File tools\release.ps1
     powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 2.6.0 -Title "..." -Summary "..." -HighlightsFile notes.txt
+    powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Prebuilt -Version 3.1.0 -NoPruneOld # 发布已经编译并完整回归的当前版本
     powershell -ExecutionPolicy Bypass -File tools\release.ps1 -SkipPublish     # 只构建与生成待发布资料
   说明：
     - 不传 -Version 时自动把次版本 +1、修订号归零（并跳过已存在的本地 tag）。
@@ -24,6 +25,7 @@ param(
   [string]$TokenFile = '',
   [string]$PublisherThumbprint = '',
   [switch]$Resume,
+  [switch]$Prebuilt,
   [switch]$SkipTests,
   [switch]$SkipBuild,
   [switch]$SkipInno,
@@ -62,6 +64,8 @@ try {
   if ($PublisherThumbprint -and $PublisherThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
     throw 'PublisherThumbprint must be a 40-digit hexadecimal certificate identifier'
   }
+  if ($Prebuilt -and $Resume) { throw 'Choose either -Prebuilt or -Resume' }
+  if ($Prebuilt) { $Resume = $true }
   Step '0/9 解析版本与发布说明'
   $cargoPath = Join-Path $Root 'src-tauri\Cargo.toml'
   $cargoText = [System.IO.File]::ReadAllText($cargoPath)
@@ -180,6 +184,24 @@ try {
     $testsNote = "$($tests.Count) 个 Node 回归脚本、核心 JS 语法检查和安装向导 Rust 测试全部通过。"
   }
 
+  if ($Prebuilt) {
+    $qa = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $releaseWork 'qa\regression-summary.json') | ConvertFrom-Json
+    $suites = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'test-*.js' -File | ForEach-Object Name | Sort-Object)
+    $passed = @($qa.rows | Where-Object Status -eq 'PASS' | ForEach-Object Suite | Sort-Object)
+    if (!$suites.Count -or $qa.fail -or $qa.timeout -or $qa.pass -ne $suites.Count -or (Compare-Object $suites $passed)) {
+      throw 'Prebuilt release requires a complete passing regression summary'
+    }
+    foreach ($jf in 'ui\js\app.js','ui\js\project-deck.js','ui\js\hdl-workflow.js','ui\js\wave-deck.js','ui\js\device-session.js') {
+      & node --check $jf
+      Check-Last "node --check $jf"
+    }
+    & cargo test --release --locked --manifest-path (Join-Path $Root 'src-tauri\inno\launcher\Cargo.toml')
+    Check-Last 'cargo test digwriter-setup'
+    $testsNote = "$($qa.pass) 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+    $prior = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $Root 'site\releases.json') | ConvertFrom-Json
+    $OldVersion = $prior.releases[0].version
+  }
+
   Step '3/9 构建 Release 主程序与三卡片安装包'
   $exePath = Join-Path $Root 'src-tauri\target\release\dig-writer.exe'
   $setupPath = Join-Path $Root "dist\DigWriter_${Version}_x64-setup.exe"
@@ -217,6 +239,10 @@ try {
   }
   if (-not (Test-Path $zipPath)) { throw "便携包未生成: $zipPath" }
 
+  if ($Prebuilt) {
+    & node (Join-Path $PSScriptRoot 'handbook\portable.cjs') --verify
+    Check-Last 'portable archive contents'
+  }
   if ($Resume -or $PublisherThumbprint) {
     & node (Join-Path $PSScriptRoot 'handbook\portable.cjs') --verify-binary
     Check-Last 'portable executable verification'
@@ -241,7 +267,7 @@ try {
   Write-Host ("  sums    : {0}  {1} B" -f $sumsHash, $sumsSize)
 
   Step '5/9 生成发布说明 / CHANGELOG / README / site 数据'
-  $buildNote = "Tauri CLI 构建 release 可执行文件 dig-writer.exe（$('{0:N0}' -f $binSize) B）；Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（$('{0:N0}' -f $setupSize) B）；便携包包含图文手册，逐文件验证完成（$('{0:N0}' -f $portableSize) B）。"
+  $buildNote = "Tauri Release 主程序 dig-writer.exe（$('{0:N0}' -f $binSize) B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（$('{0:N0}' -f $setupSize) B）。便携包包含图文手册，逐文件验证完成（$('{0:N0}' -f $portableSize) B）。"
   $manifest = [ordered]@{
     version = $Version; oldVersion = $OldVersion; date = $Date; title = $Title; summary = $Summary; highlights = @($Highlights);
     tests = $testsNote; build = $buildNote; realVerify = $RealVerify;
@@ -255,7 +281,7 @@ try {
     }
   }
   Write-Utf8 $manifestPath ($manifest | ConvertTo-Json -Depth 8)
-  if (-not $Resume) {
+  if (-not $Resume -or $Prebuilt) {
     & node (Join-Path $Root 'tools\release-docs.mjs') apply $manifestPath
     Check-Last 'release-docs apply'
   } else {
@@ -316,20 +342,20 @@ try {
   $geId = [string]$geCreate.id
   if (-not $geId) { throw "Gitee release 创建返回异常: $createRaw" }
   Write-Host "  gitee release id=$geId"
-  $mirrorFiles = @($setupPath,$zipPath,$sumsPath)
-  $parts = $null
-  if ($setupSize -gt 100MB) {
-    # Keep the original desktop installer and published checksums immutable.
+  $mirrorFiles = @($sumsPath)
+  $volumes = [ordered]@{}
+  foreach ($kind in 'installer','portable') {
+    $file = $manifest.assets[$kind]
+    $assetPath = Join-Path $Root ("dist\" + $file.fileName)
+    if ($file.sizeBytes -le 100MB) { $mirrorFiles += $assetPath; continue }
     $volumeDir = Join-Path $Root "dist\gitee-v$Version"
-    $partInfo = (& node tools\split-installer.cjs $setupPath $volumeDir | Out-String).Trim()
-    Check-Last 'split installer for mirror'
-    $parts = $partInfo | ConvertFrom-Json
-    if ($parts.sha256 -ne $setupHash -or $parts.size -ne $setupSize) {throw 'Unexpected split input'}
-    $volumeReceipt = Join-Path $TmpDir 'volumes.json'
-    Write-Utf8 $volumeReceipt $partInfo
-    $localSizes.Remove((Split-Path $setupPath -Leaf))
-    $mirrorFiles = @($zipPath,$sumsPath)
-    foreach ($part in $parts.parts) {
+    $partInfo = (& node tools\split-installer.cjs $assetPath $volumeDir | Out-String).Trim()
+    Check-Last "split $kind for mirror"
+    $bundle = $partInfo | ConvertFrom-Json
+    if ($bundle.sha256 -ne $file.sha256 -or $bundle.size -ne $file.sizeBytes) {throw 'Unexpected split input'}
+    $volumes[$kind] = @($bundle.parts)
+    $localSizes.Remove($file.fileName)
+    foreach ($part in $bundle.parts) {
       $localSizes[$part.name]=[long]$part.size
       $mirrorFiles += Join-Path $volumeDir $part.name
     }
@@ -349,10 +375,12 @@ try {
     github = [ordered]@{ url = [string]$ghView.url; publishedAt = [string]$ghView.publishedAt; assets = @($ghAssets) };
     gitee = [ordered]@{ id = [long]$ge.id; createdAt = [string]$ge.created_at; url = [string]$ge.html_url; attachments = @($ge.assets | ForEach-Object { [ordered]@{ id = [long]$_.id; name = [string]$_.name; size = [long]$_.size } }) }
   }
-  if ($parts) {
+  if ($volumes.Count) {
+    $volumeReceipt = Join-Path $TmpDir 'volumes.json'
+    Write-Utf8 $volumeReceipt ($volumes | ConvertTo-Json -Depth 8)
     $actual = (& node tools\verify-gitee-downloads.cjs $manifestPath $volumeReceipt | Out-String).Trim()
     Check-Last 'Gitee public download verification'
-    $pub.gitee['installerParts'] = @($parts.parts)
+    foreach ($kind in $volumes.Keys) { $pub.gitee[$kind+'Parts'] = $volumes[$kind] }
     $pub.gitee['verified'] = $actual | ConvertFrom-Json
   }
   Write-Utf8 (Join-Path $TmpDir 'release-pub.json') ($pub | ConvertTo-Json -Depth 8)

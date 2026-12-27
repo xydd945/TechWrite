@@ -153,6 +153,7 @@ function prependChangelog(m) {
     ...m.highlights.map((h) => `- ${h}`), '', '',
   ].join('\n');
   if (!s.startsWith('# 变更记录')) throw new Error('CHANGELOG.md 缺少顶部标题');
+  s=s.replace(/^# 变更记录\n+## 开发版（未发布）(?=\n)/,'# 变更记录\n\n### 分项变更');
   const idx = s.indexOf('\n');
   const out = s.slice(0, idx + 1) + '\n' + entry + s.slice(idx + 1).replace(/^\n+/, '');
   writeText('CHANGELOG.md', hadCrlf ? out.replace(/\n/g, '\r\n') : out);
@@ -254,16 +255,16 @@ function updateInlineSnapshot() {
 }
 
 /* ---------- 命令 ---------- */
-function giteeFiles(m,ge) {
-  const parts=ge.installerParts;
-  if (parts===undefined) return [m.assets.installer];
-  const file=m.assets.installer;
+function giteeFiles(m,ge,kind) {
+  const parts=ge[kind+'Parts'];
+  const file=m.assets[kind];
+  if (parts===undefined) return [file];
   if(!Array.isArray(parts) || parts.length<2 || parts.length>999 ||
-     parts.reduce((sum,a)=>sum+a.size,0)!==file.sizeBytes)throw Error('安装分卷长度不符');
+     parts.reduce((sum,a)=>sum+a.size,0)!==file.sizeBytes)throw Error('分卷长度不符');
   return parts.map((p,i)=>{
     if(p.name!==file.fileName+'.'+String(i+1).padStart(3,'0') ||
        !Number.isSafeInteger(p.size) || p.size<=0 || !/^[a-f0-9]{64}$/.test(p.sha256))
-      throw Error('安装分卷清单无效');
+      throw Error('分卷清单无效');
     return {fileName:p.name,sizeBytes:p.size,sha256:p.sha256};
   });
 }
@@ -272,7 +273,7 @@ function validatePublication(m,pub) {
   if(gh?.url!==GH_TAG(m.version) || !gh.publishedAt || !ge?.id)
     throw Error('缺少本版本的发布记录');
   const common=[m.assets.portable,m.assets.checksums];
-  const githubFiles=[m.assets.installer,...common],mirrorFiles=[...giteeFiles(m,ge),...common];
+  const githubFiles=[m.assets.installer,...common],mirrorFiles=[...giteeFiles(m,ge,'installer'),...giteeFiles(m,ge,'portable'),m.assets.checksums];
   for (const [host,assets,artifacts] of [['GitHub',gh.assets,githubFiles],['Gitee',ge.attachments,mirrorFiles]]) {
     if(!Array.isArray(assets) || assets.length!==artifacts.length)throw Error(host+' 附件数量不符');
     for(const a of artifacts){
@@ -286,28 +287,22 @@ function validatePublication(m,pub) {
   }
   if(ge.installerParts && ge.verified?.merged!==m.assets.installer.sha256)
     throw Error('未核对合并后的安装程序');
+  if(ge.portableParts && ge.verified?.portableMerged!==m.assets.portable.sha256)
+    throw Error('未核对合并后的便携包');
 }
 
-function volumeNote(m,parts) {
-  const setup=m.assets.installer.fileName;
-  return [
-    '## Windows x64 下载',
-    '',
-    '[直接下载安装程序]('+GH_ASSET(m.version)+setup+') · [Gitee 便携版]('+GITEE_ASSET(m.version)+m.assets.portable.fileName+') · [SHA-256 校验清单]('+GH_ASSET(m.version)+m.assets.checksums.fileName+')',
-    '',
-    'GitHub 提供完整安装程序。Gitee 的安装版按顺序分卷，便携包无需合并。请将下面的分卷全部保存到同一个空文件夹。',
-    '',
-    ...parts.map(p=>'- ['+p.name+']('+GITEE_ASSET(m.version)+p.name+')　'+fmt(p.size)+' 字节，SHA-256 为 `'+p.sha256+'`'),
-    '',
-    '在该文件夹打开 Windows **命令提示符**（cmd.exe）执行以下命令。第一行只合并文件，第二行计算校验值。',
-    '',
-    '```bat',
-    'copy /b '+parts.map(p=>p.name).join('+')+' '+setup,
-    'certutil -hashfile '+setup+' SHA256',
-    '```',
-    '',
-    '核对结果与 `'+m.assets.installer.sha256+'` 一致后再运行合并出的安装程序。分卷不能单独运行。'
-  ].join('\n');
+function volumeNote(m,ge) {
+  const lines=['## Windows x64 下载','',
+    '[GitHub 完整安装版]('+GH_ASSET(m.version)+m.assets.installer.fileName+') · [GitHub 完整便携版]('+GH_ASSET(m.version)+m.assets.portable.fileName+') · [SHA-256 清单]('+GH_ASSET(m.version)+m.assets.checksums.fileName+')','',
+    '使用 Gitee 时，按需下载同一组的全部分卷。放到空文件夹中，用 Windows 命令提示符合并并核对 SHA-256。不要直接运行或解压单独的分卷。',''];
+  for(const [kind,label] of [['installer','安装版'],['portable','便携版']]){
+    const parts=ge[kind+'Parts'],file=m.assets[kind];
+    if(!parts){lines.push('[Gitee '+label+']('+GITEE_ASSET(m.version)+file.fileName+')','');continue;}
+    lines.push('### Gitee '+label,'',...parts.map(p=>'- ['+p.name+']('+GITEE_ASSET(m.version)+p.name+')　'+fmt(p.size)+' 字节，SHA-256 为 `'+p.sha256+'`'),
+      '','```bat','copy /b '+parts.map(p=>p.name).join('+')+' '+file.fileName,'certutil -hashfile '+file.fileName+' SHA256','```','',
+      '合并后的 SHA-256 应为 `'+file.sha256+'`。','');
+  }
+  return lines.join('\n');
 }
 
 
@@ -361,7 +356,7 @@ if (cmd === 'readme') {
   }
   // 1) 发布说明 §6
   let doc = releaseDocText(m,rel.knownIssues,pub);
-  if(pub.gitee.installerParts)doc=doc.replace('## 1. 本版主题',()=>volumeNote(m,pub.gitee.installerParts)+'\n\n## 1. 本版主题');
+  if(pub.gitee.installerParts||pub.gitee.portableParts)doc=doc.replace('## 1. 本版主题',()=>volumeNote(m,pub.gitee)+'\n\n## 1. 本版主题');
   writeText(docRel(m), doc);
   writeText(`dist/RELEASE_NOTES_v${m.version}.md`, doc);
   // 2) site 数据回填 gitee 信息
@@ -370,7 +365,7 @@ if (cmd === 'readme') {
   rel.published={github:GH_TAG(m.version),githubAssets:GH_ASSET(m.version),
     gitee:GITEE_TAG(m.version),giteeAssets:GITEE_ASSET(m.version),
     verifyMethod:'GitHub 核对名称、字节数和 SHA-256。Gitee 核对名称、字节数和附件编号。'};
-  rel.assetNote=pub.gitee.installerParts ? 'GitHub 提供完整安装程序。Gitee 提供安装分卷，下载全部分卷后在本页合并。便携包和校验清单可从任一平台直接下载。' : '安装版、便携包和校验清单可从 GitHub 或 Gitee 获取。主程序包含在便携包中。两端三个附件的大小已与本地文件逐项核对。';
+  rel.assetNote=(pub.gitee.installerParts||pub.gitee.portableParts) ? 'GitHub 提供完整安装包和便携包。Gitee 的大文件按顺序分卷，下载后选择同一组的全部分卷，在本页合并并校验。' : '安装版、便携包和校验清单可从 GitHub 或 Gitee 获取。主程序包含在便携包中。两端三个附件的大小已与本地文件逐项核对。';
   const ge = pub.gitee || {};
   const gh = pub.github || {};
   const atts = Array.isArray(ge.attachments) ? ge.attachments : [];
@@ -382,10 +377,11 @@ if (cmd === 'readme') {
   }
   for (const asset of rel.assets || []) {
     asset.url=GH_ASSET(m.version)+asset.fileName;
-    if(ge.installerParts && asset.kind==='installer'){
+    const volumes=ge[asset.kind+'Parts'];
+    if(volumes){
       asset.giteeUrl=null;
-      asset.giteeParts=ge.installerParts.map(p=>({...p,id:atts.find(a=>a.name===p.name).id,url:GITEE_ASSET(m.version)+p.name}));
-      asset.giteeNote='安装程序分卷已按文件名顺序合并并核对 SHA-256。';
+      asset.giteeParts=volumes.map(p=>({...p,id:atts.find(a=>a.name===p.name).id,url:GITEE_ASSET(m.version)+p.name}));
+      asset.giteeNote='已按文件名顺序合并分卷并核对 SHA-256。';
       continue;
     }
     delete asset.giteeParts;

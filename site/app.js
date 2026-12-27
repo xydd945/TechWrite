@@ -146,11 +146,11 @@
   }
 
   function volumeControls(asset) {
-    const volumes=asset.giteeParts;
+    const volumes=asset.giteeParts,kind=asset.kind==='portable'?'便携版':'安装版';
     const panel=el('section','volume-controls');
     const group=el('div','volume-links');
-    append(panel,el('h4',null,'从 Gitee 获取完整安装版'),
-      el('p',null,'下载所有分卷，一次选中这些文件。浏览器在本机按顺序合并，校验一致后即可保存安装包。文件不会上传。'));
+    append(panel,el('h4',null,'从 Gitee 获取完整'+kind),
+      el('p',null,'下载这一组的所有分卷，再一起选中它们。浏览器在本地合并和校验，文件不会上传。'));
     for (const p of volumes) {
       const code=p.name.slice(-3);
       const link=downloadLink(p.url,'分卷 '+code+' · '+(p.size/1048576).toFixed(2).replace(/\.00$/,'')+' MiB');
@@ -166,7 +166,7 @@
     input.accept=volumes.map(p=>'.'+p.name.slice(-3)).join(',');
     const status=el('p','volume-status');
     status.setAttribute('role','status');
-    const save=el('a','volume-save','保存完整安装版');
+    const save=el('a','volume-save','保存完整'+kind);
     save.hidden=true;
     save.download=asset.fileName;
     function release() {
@@ -200,7 +200,7 @@
         if(blob.size!==asset.sizeBytes || await fileHash(blob)!==asset.sha256)throw Error('merged');
         save.href=URL.createObjectURL(blob);
         save.hidden=false;
-        status.textContent='校验通过，合并后的 SHA-256 与完整安装包一致。';
+        status.textContent='校验通过，合并后的 SHA-256 与完整文件一致。';
       } catch {
         release();
         status.textContent='校验失败。请确认文件属于同一版本且下载完整，再重新选择。';
@@ -330,8 +330,7 @@
       if(asset.url)downloads.appendChild(downloadLink(asset.url,asset.kind==='installer'?'下载安装版 · Windows x64':KIND_LABEL[asset.kind]));
     }
     if(downloads.children.length)append(card,downloads);
-    const split=(release.assets||[]).find(a=>a.kind==='installer' && a.giteeParts);
-    if(split)append(card,volumeControls(split));
+    for(const asset of release.assets||[])if(asset.giteeParts)append(card,volumeControls(asset));
 
     if (release.highlights && release.highlights.length) {
       append(card, el('h4', null, '变更摘要'));

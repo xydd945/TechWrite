@@ -88,6 +88,21 @@ try{
   assert.equal(setup.giteeUrl,null);
   assert.equal(setup.giteeParts.length,2);
   assert.ok(read(doc).includes('copy /b '));
+  const zip=path.join(work,assets.portable.fileName);
+  fs.writeFileSync(zip,'test fixture portable');
+  const zipParts=split(zip,dir,12);
+  const both=structuredClone(mirror);
+  both.gitee.attachments=both.gitee.attachments.filter(a=>a.name!==assets.portable.fileName);
+  both.gitee.portableParts=zipParts.parts;
+  for(const [i,p] of zipParts.parts.entries()){
+    both.gitee.attachments.push({name:p.name,size:p.size,id:30+i});
+    both.gitee.verified.records[p.name]=p.sha256;
+  }
+  assert.throws(()=>publish(both));
+  both.gitee.verified.portableMerged=zipParts.sha256;
+  publish(both);check();
+  assert.equal(listing()[0].assets.find(a=>a.kind==='portable').giteeParts.length,2);
+  assert.equal((read(doc).match(/copy \/b /g)||[]).length,2);
   fs.writeFileSync(path.join(dir,splitFile.parts[0].name),'wrong file');
   assert.throws(()=>split(installer,dir,12));
   assert.equal(fs.readFileSync(path.join(dir,splitFile.parts[0].name),'utf8'),'wrong file');

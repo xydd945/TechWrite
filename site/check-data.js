@@ -157,13 +157,13 @@ if (data) {
           }
           if (asset.giteeParts !== undefined) {
           const parts=asset.giteeParts;
-          if (asset.kind!=='installer' || asset.giteeUrl!=null || !Array.isArray(parts) ||
+          if (!['installer','portable'].includes(asset.kind) || asset.giteeUrl!=null || !Array.isArray(parts) ||
               parts.length<2 || parts.length>999 || parts.some((p,i)=>
                 p.name!==asset.fileName+'.'+String(i+1).padStart(3,'0') ||
                 p.url!=='https://gitee.com/wymvelyaten/tech-writer/releases/download/v'+release.version+'/'+p.name ||
                 !Number.isSafeInteger(p.size) || p.size<1 || !p.id || !SHA256.test(p.sha256)) ||
               parts.reduce((sum,p)=>sum+p.size,0)!==asset.sizeBytes) {
-            fail(id+' Gitee 安装分卷清单错误',asset.fileName);
+            fail(id+' Gitee 分卷清单错误',asset.fileName);
           }
         }
         if (asset.giteeUrl !== null && asset.giteeUrl !== undefined) {

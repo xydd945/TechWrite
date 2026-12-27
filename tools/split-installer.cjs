@@ -7,7 +7,7 @@ const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const chunkBytes=64*1024*1024;
 function split(file,dest,limit=chunkBytes){
   const name=path.basename(file);
-  if(!/^DigWriter_\d+\.\d+\.\d+_x64-setup\.exe$/.test(name))throw Error('Unexpected installer name');
+  if(!/^DigWriter_\d+\.\d+\.\d+_x64-(?:setup\.exe|portable\.zip)$/.test(name))throw Error('Unexpected release artifact name');
   if(!fs.lstatSync(file).isFile() || !Number.isSafeInteger(limit) || limit<=0)throw Error('Invalid input');
   const stat=fs.statSync(file);
   if(stat.size<=limit || stat.size>limit*999)throw Error('Volume count must be 2–999');

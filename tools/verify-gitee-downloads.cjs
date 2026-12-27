@@ -7,9 +7,8 @@ const read=path=>JSON.parse(fs.readFileSync(path,'utf8').replace(/^\uFEFF/,''));
 async function verify(manifest,parts,get=fetch){
   const {version,assets}=manifest;
   if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid release version');
-  const installer=assets.installer;
   const path='https://gitee.com/wymvelyaten/tech-writer/releases/download/v'+version+'/';
-  const sha=crypto.createHash('sha256'),records={};
+  const records={};
   async function one(fileName,size,expected,join){
     if(!/^[A-Za-z0-9][\w.-]+$/.test(fileName)||!Number.isSafeInteger(size)||size<=0)
       throw Error('Invalid public attachment');
@@ -22,27 +21,35 @@ async function verify(manifest,parts,get=fetch){
       length+=data.length;
       if(length>size)throw Error('Excess bytes '+fileName);
       h.update(data);
-      if(join)sha.update(data);
+      if(join)join.update(data);
     }
     const value=h.digest('hex');
     if(length!==size || value!==expected)throw Error('Digest mismatch '+fileName);
     records[fileName]=value;
   }
-  if(!Array.isArray(parts)||parts.length<2)throw Error('Missing installer parts');
-  for(const [i,p] of parts.entries()){
-    if(p.name!==installer.fileName+'.'+String(i+1).padStart(3,'0'))throw Error('Wrong volume sequence');
-    await one(p.name,p.size,p.sha256,true);
+  const out={records};
+  for(const [kind,field] of [['installer','merged'],['portable','portableMerged']]){
+    const rows=Array.isArray(parts)?(kind==='installer'?parts:null):parts[kind];
+    const file=assets[kind];
+    if(!rows){await one(file.fileName,file.sizeBytes,file.sha256,null);continue;}
+    if(!Array.isArray(rows)||rows.length<2)throw Error('Missing volume list');
+    const sha=crypto.createHash('sha256');
+    for(const [index,p] of rows.entries()){
+      if(p.name!==file.fileName+'.'+String(index+1).padStart(3,'0'))throw Error('Wrong volume sequence');
+      await one(p.name,p.size,p.sha256,sha);
+    }
+    out[field]=sha.digest('hex');
+    if(out[field]!==file.sha256)throw Error('Wrong combined digest '+kind);
   }
-  const merged=sha.digest('hex');
-  if(merged!==installer.sha256)throw Error('Wrong full installer digest');
-  for(const a of [assets.portable,assets.checksums])await one(a.fileName,a.sizeBytes,a.sha256,false);
-  return {records,merged};
+  await one(assets.checksums.fileName,assets.checksums.sizeBytes,assets.checksums.sha256,null);
+  return out;
 }
 module.exports={verify};
 if(require.main===module){
   const [manifest,volumes]=process.argv.slice(2);
   if(!manifest||!volumes)throw Error('Expected release manifest and volume descriptor');
-  verify(read(manifest),read(volumes).parts)
+  const v=read(volumes);
+  verify(read(manifest),v.parts||v)
     .then(result=>console.log(JSON.stringify(result)))
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 }
