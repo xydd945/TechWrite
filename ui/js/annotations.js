@@ -747,6 +747,7 @@ window.SF.createAnnotations = function (options) {
     loadFromDom: loadFromDom,
     applyAll: applyAll,
     getList: getList,
+    getById: id=>list.find(item=>item.id===id),
     render: render,
     jump: jump,
     unwrapAllMarks: unwrapAllMarks,

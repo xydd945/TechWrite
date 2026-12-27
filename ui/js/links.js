@@ -257,6 +257,15 @@ window.SF.links = (function () {
     if (!id) return null;
     const direct=root.ownerDocument?.getElementById(id);
     if (direct && direct!==root && root.contains(direct)) return direct;
+    if (window.CSS?.escape && root.querySelector) {
+      const exact=root.querySelector('#'+CSS.escape(id));
+      if (exact) return exact;
+      try {
+        const raw=decodeURIComponent(id);
+        if(raw!==id)return root.querySelector('#'+CSS.escape(raw));
+      } catch {}
+      return null;
+    }
     var nodes = root.querySelectorAll('[id]');
     var i;
     for (i = 0; i < nodes.length; i++) {
@@ -317,15 +326,10 @@ window.SF.links = (function () {
     return true;
   }
 
-  /* ---------- editor hover / click ---------- */
+  /* Link activation. The same resolver is used by the preview surface. */
   function bindInteractions(options) {
     var opts = options || {};
     var roots = (opts.roots || []).filter(Boolean);
-    var tip = opts.tipEl;
-    var onInfo = opts.onInfo;
-    var onHide = opts.onInfoHide;
-    var timer = 0;
-
     function linkFrom(node) {
       if (!node || !node.closest) return null;
       var link = node.closest('a[href]');
@@ -341,51 +345,6 @@ window.SF.links = (function () {
       }
       return null;
     }
-    function hideTip() {
-      clearTimeout(timer);
-      if (onHide && !(SF.info && SF.info.hovered && SF.info.hovered())) onHide();
-      if (SF.tips) { SF.tips.hide('link'); return; }
-      if (tip) tip.classList.remove('show');
-    }
-    function placeTip(target) {
-      if (!tip) return;
-      if (SF.tips) SF.tips.place(tip, target);
-    }
-
-    document.addEventListener('mouseover', function (event) {
-      if (SF.tips && !SF.tips.enabled('link')) { hideTip(); return; }
-      var link = linkFrom(event.target);
-      if (!link) { hideTip(); return; }
-      if (link.classList.contains('sf-anchor')) { hideTip(); return; }
-      var href = link.getAttribute('href') || '';
-      if (!href) { hideTip(); return; }
-      var internal = href.charAt(0) === '#';
-      var root = internal ? rootOf(link) : null;
-      if (internal && !root) { hideTip(); return; }
-      var text = internal ? targetText(root, href.slice(1)) : (link.textContent || '').trim();
-      if (!text && internal) { hideTip(); return; }
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        if (onInfo) {
-          onInfo({ href: href, text: text, target: link, internal: internal });
-          return;
-        }
-        if (!tip || !internal) return;
-        tip.textContent = '链接到：' + text;
-        tip.classList.add('show');
-        placeTip(link);
-      }, 30);
-    });
-    document.addEventListener('mouseout', function (event) {
-      var link = linkFrom(event.target);
-      if (!link) return;
-      var related = event.relatedTarget;
-      if (related && link.contains(related)) return;
-      hideTip();
-    });
-    window.addEventListener('scroll', hideTip, true);
-    document.addEventListener('mousedown', hideTip, true);
-
     document.addEventListener('click', function (event) {
       var link = linkFrom(event.target);
       if (!link) return;
@@ -421,6 +380,7 @@ window.SF.links = (function () {
     insertAnchor: insertAnchor,
     removeAnchorDom: removeAnchorDom,
     removeAnchorMarkdown: removeAnchorMarkdown,
+    targetOf:targetOf,
     targetText: targetText,
     jumpToId: jumpToId,
     bindInteractions: bindInteractions

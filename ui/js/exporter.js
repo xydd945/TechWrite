@@ -134,18 +134,6 @@ window.SF.exporter = (function () {
     'article figure.sf-fig[data-fig-kind="table"] figcaption{font-size:12.5px}',
     '.link-flash{animation:linkFlash 1.2s ease;border-radius:2px}',
     '@keyframes linkFlash{0%,100%{background-color:transparent}25%,70%{background-color:var(--accent-bg)}}',
-    '#link-tip{position:fixed;left:0;top:0;z-index:60;max-width:360px;padding:8px 10px;',
-    '  background:var(--paper);border:1px solid var(--line);border-radius:4px;',
-    '  box-shadow:0 10px 28px var(--shadow);font:12px/1.65 var(--font-serif);color:var(--ink);',
-    '  white-space:pre-line;pointer-events:none;opacity:0;transform:translateY(3px);',
-    '  transition:opacity .08s ease,transform .08s ease}',
-    '#link-tip.show{opacity:1;transform:none}',
-    '#note-tip{position:fixed;left:0;top:0;z-index:61;max-width:320px;padding:8px 10px;',
-    '  background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--note-line);',
-    '  border-radius:4px;box-shadow:0 10px 28px var(--shadow);font:12px/1.65 var(--font-serif);',
-    '  color:var(--ink);white-space:pre-line;pointer-events:none;opacity:0;transform:translateY(3px);',
-    '  transition:opacity .08s ease,transform .08s ease}',
-    '#note-tip.show{opacity:1;transform:none}',
     '.sf-math[data-display="1"]{display:block;text-align:center;margin:.9em 0}',
     '.sf-math math{font-size:1.06em}',
     'article figure.sf-wavedrom{margin:.85em 0;overflow-x:auto;text-align:center}',
@@ -154,7 +142,7 @@ window.SF.exporter = (function () {
     'figure.sf-wavedrom-invalid .sf-wavedrom-error{color:#b42318;font-size:12.5px;margin-bottom:6px}',
     '.sf-wavedrom-source{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:4px;',
     '  font-size:12px;line-height:1.6;white-space:pre;overflow:auto}',
-    '@media print{#sidebar,#sb-toggle,.theme-switch,#ann-toolbar,#ann-editor,#link-tip,#note-tip{display:none!important}',
+    '@media print{#sidebar,#sb-toggle,.theme-switch,#ann-toolbar,#ann-editor,#hover-card{display:none!important}',
     '  main{margin:0!important}.doc-wrap{max-width:none;padding:0}}'
   ].join('\n');
 
@@ -385,6 +373,7 @@ window.SF.exporter = (function () {
   }
   function hideToolbar(){toolbar.classList.add('hidden');}
   function openEditor(ann){
+    info?.hide();
     editing=ann||null;
     if(ann&&ann.quote){
       quoteEl.textContent='“'+shorten(ann.quote,120)+'”';
@@ -411,7 +400,9 @@ window.SF.exporter = (function () {
 
   var seed=window.__SF_SEED_ANNOTS__||[];
   var stored=read();
-  if(!localStorage.getItem(SEEDED)&&seed.length){
+  var seeded=false;
+  try {seeded=!!localStorage.getItem(SEEDED);}catch{}
+  if(!seeded&&seed.length){
     var byId={};
     stored.forEach(function(a){byId[a.id]=a;});
     seed.forEach(function(a){if(!byId[a.id]) byId[a.id]=a;});
@@ -426,7 +417,7 @@ window.SF.exporter = (function () {
 
   document.addEventListener('mouseup',function(event){
     if(event.target&&event.target.closest&&
-      event.target.closest('#ann-toolbar,#ann-editor,#sidebar,#sb-toggle')) return;
+      event.target.closest('#ann-toolbar,#ann-editor,#sidebar,#sb-toggle,#hover-card')) return;
     var pointer={x:event.clientX,y:event.clientY};
     setTimeout(function(){
       var sel=window.getSelection();
@@ -565,58 +556,6 @@ window.SF.exporter = (function () {
     sel.addEventListener('change',function(){root.setAttribute('data-theme',sel.value);});
   }
 
-  var linkTip=document.getElementById('link-tip');
-  var noteTip=document.getElementById('note-tip');
-  var linkTimer=0;
-  var noteTimer=0;
-  var tipAnchor={x:0,y:0};
-  var tipOrder=[];
-  function layoutTips(){
-    var nodes=[];
-    if(linkTip&&linkTip.classList.contains('show')) nodes.push({k:'link',el:linkTip});
-    if(noteTip&&noteTip.classList.contains('show')) nodes.push({k:'note',el:noteTip});
-    if(!nodes.length) return;
-    nodes.sort(function(a,b){
-      return (tipOrder.indexOf(a.k)+1||0)-(tipOrder.indexOf(b.k)+1||0);
-    });
-    var maxWidth=0;
-    var heights=[];
-    for(var i=0;i<nodes.length;i++){
-      var r=nodes[i].el.getBoundingClientRect();
-      if((r.width||0)>maxWidth) maxWidth=r.width||0;
-      heights.push(r.height||0);
-    }
-    var left=Math.max(8,Math.min(tipAnchor.x+10,window.innerWidth-maxWidth-8));
-    var total=0;
-    for(var k=0;k<heights.length;k++) total+=heights[k];
-    total+=2*(nodes.length-1);
-    var upward=tipAnchor.y-10-total>=8;
-    var edge=upward?tipAnchor.y-10:tipAnchor.y+18;
-    for(var j=nodes.length-1;j>=0;j--){
-      var node=nodes[j].el;
-      var top=upward?edge-heights[j]:edge;
-      node.style.left=Math.round(left)+'px';
-      node.style.top=Math.round(top)+'px';
-      edge=upward?top-2:top+heights[j]+2;
-    }
-  }
-  function placeTip(el,x,y){
-    if(!el) return;
-    tipAnchor.x=x;
-    tipAnchor.y=y;
-    var kind=el.id==='link-tip'?'link':'note';
-    var at=tipOrder.indexOf(kind);
-    if(at>=0) tipOrder.splice(at,1);
-    tipOrder.push(kind);
-    layoutTips();
-  }
-  function hideLinkTip(){
-    clearTimeout(linkTimer);
-    if(linkTip) linkTip.classList.remove('show');
-    var at=tipOrder.indexOf('link');
-    if(at>=0) tipOrder.splice(at,1);
-    layoutTips();
-  }
   function findById(id){
     var el=document.getElementById(id);
     if(!el){try{el=document.getElementById(decodeURIComponent(id));}catch(e){}}
@@ -633,70 +572,70 @@ window.SF.exporter = (function () {
       :shorten(el.textContent,150);
     return {el:el,label:label||'锚点'};
   }
-  function placeLinkTip(x,y){
-    placeTip(linkTip,x,y);
+  // Embedded document reader. Only the fixed controller and glyphs travel
+  // with the article. Document content never enters the script source.
+  const createInfo=/*__HOVER_ENGINE__*/null;
+  const icons=/*__HOVER_GLYPHS__*/null;
+  function icon(name){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',icons[name]||icons.editor);
+    for(const [attr,value] of Object.entries({viewBox:'0 0 20 20',width:16,height:16,fill:'none',stroke:'currentColor',
+      'stroke-width':1.55,'stroke-linejoin':'round','stroke-linecap':'round','aria-hidden':'true'}))svg.setAttribute(attr,value);
+    svg.append(path);return svg;
   }
-  article.addEventListener('mouseover',function(event){
-    if(!linkTip) return;
-    var a=event.target.closest?event.target.closest('a[href]'):null;
-    if(!a){hideLinkTip();return;}
-    var target=linkTargetOf(a);
-    if(!target){hideLinkTip();return;}
-    var x=event.clientX,y=event.clientY;
-    clearTimeout(linkTimer);
-    linkTimer=setTimeout(function(){
-      linkTip.textContent='链接到：'+target.label;
-      linkTip.classList.add('show');
-      placeLinkTip(x,y);
-    },30);
-  });
-  article.addEventListener('mouseout',function(event){
-    var a=event.target.closest?event.target.closest('a[href]'):null;
-    if(!a) return;
-    var related=event.relatedTarget;
-    if(related&&a.contains(related)) return;
-    hideLinkTip();
-  });
-  window.addEventListener('scroll',hideLinkTip,true);
-  document.addEventListener('mousedown',hideLinkTip,true);
-
-  function hideNoteTip(){
-    clearTimeout(noteTimer);
-    if(noteTip) noteTip.classList.remove('show');
-    var at=tipOrder.indexOf('note');
-    if(at>=0) tipOrder.splice(at,1);
-    layoutTips();
+  async function copy(value,message,done){
+    try{await navigator.clipboard.writeText(value);done();}
+    catch{toast('复制不可用，请选中文字后复制');}
   }
-  function noteOf(id){
-    for(var i=0;i<list.length;i++){if(list[i].id===id) return list[i];}
-    return null;
+  const info=createInfo?.({services:{glyph:{icon},toast},copy});
+  function candidate(node){
+    const mark=node?.closest?.('a[href],mark.annot[data-annot-id],.term-mark[data-term-tip]');
+    if(!mark || !article.contains(mark))return null;
+    if(mark.matches('mark.annot'))return {mark,owner:'note'};
+    return {mark,owner:mark.matches('a')?'link':'term'};
   }
-  function placeNoteTip(x,y){
-    placeTip(noteTip,x,y);
+  function content(mark,owner){
+    if(owner==='term'){
+      const text=mark.dataset.termTip||'',name=mark.dataset.term||text.split('\n')[0];
+      return {title:name,kind:'术语',copyText:text,body:text===name?null:text.startsWith(name+'\n')?text.slice(name.length+1):text};
+    }
+    if(owner==='note'){
+      const item=list.find(n=>n.id===mark.dataset.annotId);
+      if(!item?.note)return;
+      return {kind:'笔记',title:item.quote,body:item.note,copyText:item.note,
+        actions:[{label:'编辑笔记',icon:'edit',primary:true,onClick:()=>openEditor(item)}]};
+    }
+    const href=mark.getAttribute('href')||'';
+    const target=linkTargetOf(mark);
+    if(target && article.contains(target.el)){
+      const title=mark.textContent.trim();
+      return {kind:'文内链接',title,copyText:href,body:title===target.label?href:target.label,
+        actions:[{label:'跳转到目标',icon:'open',primary:true,onClick:()=>mark.click()}]};
+    }
+    if(!/^(?:https?:\/\/|mailto:)/i.test(href))return;
+    return {kind:'外部链接',title:mark.textContent===href?'':mark.textContent,body:href,copyText:href,
+      actions:[{label:'打开链接',icon:'open',primary:true,onClick:()=>mark.click()}]};
   }
-  article.addEventListener('mouseover',function(event){
-    if(!noteTip) return;
-    var mark=event.target.closest?event.target.closest('mark.annot[data-annot-id]'):null;
-    if(!mark){hideNoteTip();return;}
-    var ann=noteOf(mark.getAttribute('data-annot-id'));
-    if(!ann||!ann.note){hideNoteTip();return;}
-    var x=event.clientX,y=event.clientY;
-    clearTimeout(noteTimer);
-    noteTimer=setTimeout(function(){
-      noteTip.textContent='笔记：'+ann.note;
-      noteTip.classList.add('show');
-      placeNoteTip(x,y);
-    },60);
-  });
-  article.addEventListener('mouseout',function(event){
-    var mark=event.target.closest?event.target.closest('mark.annot[data-annot-id]'):null;
-    if(!mark) return;
-    var related=event.relatedTarget;
-    if(related&&mark.contains(related)) return;
-    hideNoteTip();
-  });
-  window.addEventListener('scroll',hideNoteTip,true);
-  document.addEventListener('mousedown',hideNoteTip,true);
+  function enter(e){
+    if(!info||e.buttons)return;
+    const hit=candidate(e.target);
+    if(!hit||e.relatedTarget?.nodeType&&hit.mark.contains(e.relatedTarget))return;
+    const {mark,owner}=hit;
+    if(e.type==='focusin'&&!mark.matches(':focus-visible'))return;
+    info.preview(owner,mark,()=>content(mark,owner),{point:e.type==='mouseover'?{x:e.clientX,y:e.clientY}:null});
+  }
+  function leave(e){
+    const hit=candidate(e.target);
+    if(info && hit && !e.relatedTarget?.closest?.('#hover-card') && !(e.relatedTarget?.nodeType && hit.mark.contains(e.relatedTarget)))info.hideSoon(undefined,hit.owner,hit.mark);
+  }
+  if(info){
+    for(const mark of article.querySelectorAll('.term-mark[data-term-tip]'))mark.removeAttribute('title');
+    article.addEventListener('mouseover',enter);
+    article.addEventListener('mouseout',leave);
+    article.addEventListener('focusin',enter);
+    article.addEventListener('focusout',leave);
+  }
   article.addEventListener('click',function(event){
     var a=event.target.closest?event.target.closest('a[href]'):null;
     if(!a) return;
@@ -854,6 +793,16 @@ window.SF.exporter = (function () {
   }
 
   async function buildHtml(options) {
+    const hover=SF.exportHoverInfo?.();
+    const icons={};
+    if(hover){
+      for(const name of ['copy','pin','close','check','terms','annot','editor','link','open','edit']){
+        icons[name]=SF.glyph.icon(name).firstChild.getAttribute('d');
+      }
+    }
+    const runtime=EXPORT_SCRIPT
+      .replace('/*__HOVER_ENGINE__*/null',()=>hover?.controller||'null')
+      .replace('/*__HOVER_GLYPHS__*/null',()=>JSON.stringify(icons));
     var title = options.title || '未命名文档';
     var theme = options.theme || (window.SF && SF.DEFAULT_THEME) || 'dark-modern';
     var termStyle = options.termStyle || {};
@@ -892,8 +841,8 @@ window.SF.exporter = (function () {
       '<meta name="generator" content="DigWriter">\n' +
       '<!-- 图片已内联为 base64，本文件可独立分发，无需附带 assets 目录。 -->\n' +
       '<title>' + SF.escapeHtml(title) + '</title>\n' +
-      '<style>\n' + (options.docCss || '') + '\n' + EXPORT_CSS + '\n</style>\n</head>\n' +
-      '<body>\n<div id="progress"></div>\n' +
+      '<style>\n' + (options.docCss || '') + '\n' + EXPORT_CSS + '\n' + (options.hoverCss||'') + '\n</style>\n</head>\n' +
+      '<body>\n' + (hover?.shell||'') + '\n<div id="progress"></div>\n' +
       '<button id="sb-toggle" type="button" aria-label="收起或展开目录" title="收起或展开目录"></button>\n' +
       '<aside id="sidebar"><div class="side-head">' + SF.escapeHtml(title) +
       '<small>DigWriter · 可标注导出</small></div>' +
@@ -913,10 +862,8 @@ window.SF.exporter = (function () {
       '<button id="ann-cancel" type="button">取消</button>' +
       '<button id="ann-save" type="button">保存</button></div></div>\n' +
       '<div id="ann-toast"></div>\n' +
-      '<div id="link-tip" role="tooltip"></div>\n' +
-      '<div id="note-tip" role="tooltip"></div>\n' +
       '<script>window.__SF_SEED_ANNOTS__=' + seed + ';</' + 'script>\n' +
-      '<script>\n' + EXPORT_SCRIPT + '\n' +
+      '<script>\n' + runtime + '\n' +
       (SF.regmap && SF.regmap.hoverScript ? SF.regmap.hoverScript() : '') +
       '\n</' + 'script>\n</body>\n</html>\n';
   }

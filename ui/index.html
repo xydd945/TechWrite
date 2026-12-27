@@ -53,6 +53,7 @@
 <link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/surfaces.css">
 <link rel="stylesheet" href="css/studio.css">
+<link rel="stylesheet" href="css/hover-info.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -855,15 +856,24 @@
   <div id="editor-scrollbar-thumb"></div>
 </div>
 
-<div id="hover-card" class="hover-card" role="status" aria-live="polite" aria-hidden="true">
-  <div class="hover-card-head">
-    <span id="hover-card-kind" class="hover-card-kind"></span>
-    <span id="hover-card-title" class="hover-card-title"></span>
-    <span id="hover-card-meta" class="hover-card-meta"></span>
+<aside id="hover-card" class="hover-card" role="dialog" aria-labelledby="hover-card-kind hover-card-title"
+       aria-keyshortcuts="Alt+I" aria-hidden="true" inert hidden>
+  <div class="hover-card-head" id="hover-card-head">
+    <span id="hover-card-icon" aria-hidden="true"></span>
+    <strong id="hover-card-kind"></strong>
+    <span id="hover-card-meta" hidden></span>
+    <div class="hover-controls">
+      <button type="button" id="hover-card-copy" aria-label="复制内容" title="复制内容"></button>
+      <button type="button" id="hover-card-pin" aria-pressed="false" aria-label="固定信息窗" title="固定信息窗"></button>
+      <button type="button" id="hover-card-close" aria-label="关闭信息窗" title="关闭信息窗 (Esc)"></button>
+    </div>
   </div>
-  <div id="hover-card-body" class="hover-card-body"></div>
-  <div id="hover-card-actions" class="hover-card-actions"></div>
-</div>
+  <div class="hover-card-scroll" tabindex="0" role="region" aria-label="详情">
+    <h2 id="hover-card-title"></h2>
+    <div id="hover-card-body" class="hover-card-body"></div>
+  </div>
+  <div id="hover-card-actions" class="hover-card-actions" hidden></div>
+</aside>
 
 <div id="slash-menu" class="hidden" role="listbox" aria-label="斜杠命令">
   <div class="slash-head">插入块或样式</div>
@@ -1570,16 +1580,6 @@
           </select>
         </label>
         <p class="settings-hint">所有底部提示共用这个时长；提示右侧有 × 可以立即关闭。</p>
-        <label class="field-label">信息卡离开后收起
-          <select id="settings-hover-delay">
-            <option value="0">立即</option>
-            <option value="200">0.2 秒</option>
-            <option value="300" selected>0.3 秒</option>
-            <option value="500">0.5 秒</option>
-            <option value="1000">1 秒</option>
-          </select>
-        </label>
-        <p class="settings-hint">鼠标离开节点、笔记或卡片后，信息卡按这个延迟收起；移入卡片可以继续阅读。</p>
       </div>
     </section>
     <section class="settings-section" id="settings-panel-bg-section">
@@ -1636,11 +1636,33 @@
     <section class="settings-section">
       <h2 class="settings-section-title">悬浮提示</h2>
       <div class="settings-section-body">
+        <label class="field-label">悬停显示延迟
+          <select id="settings-hover-open">
+            <option value="0">立即</option>
+            <option value="100">0.1 秒</option>
+            <option value="160" selected>0.16 秒</option>
+            <option value="300">0.3 秒</option>
+            <option value="500">0.5 秒</option>
+            <option value="800">0.8 秒</option>
+          </select>
+        </label>
+        <label class="field-label">移开后收起延迟
+          <select id="settings-hover-delay">
+            <option value="0">立即</option>
+            <option value="200">0.2 秒</option>
+            <option value="300" selected>0.3 秒</option>
+            <option value="500">0.5 秒</option>
+            <option value="1000">1 秒</option>
+          </select>
+        </label>
+        <p class="settings-hint">将指针移入信息窗即可继续阅读。拖动标题栏可固定位置，按 Alt + I 进入信息窗，Esc 关闭。</p>
         <label class="settings-check"><input type="checkbox" id="settings-tip-term"> 术语释义</label>
-        <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 文内链接目标</label>
-        <label class="settings-check"><input type="checkbox" id="settings-tip-note"> 笔记内容</label>
-        <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用内容</label>
-        <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 链接、图表与寄存器预览</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-note"> 笔记与锚点</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-graph"> 图谱节点、节点组与连线</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-register"> 寄存器位域说明</label>
+        <label class="settings-check"><input type="checkbox" id="settings-tip-hdl"> HDL 标识符（按住 Ctrl 悬停）</label>
       </div>
     </section>
     <section class="settings-section">
@@ -1951,6 +1973,8 @@
       <tr><td><kbd class="help-kbd">Ctrl + V</kbd></td><td>粘贴截图，自动保存到 assets/ 并插入图片语法</td></tr>
       <tr><td><kbd class="help-kbd">Alt + Shift + F</kbd></td><td>对齐文档中的 Markdown 表格列宽</td></tr>
       <tr><td><kbd class="help-kbd">Alt + ←</kbd></td><td>导航返回上一处跳转位置</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + I</kbd></td><td>进入悬浮信息窗。在渲染正文也可查看光标处的术语、链接或笔记。</td></tr>
+      <tr><td><kbd class="help-kbd">Alt + 方向键</kbd></td><td>焦点位于固定的信息窗内时移动窗口。按住 Shift 加快移动。</td></tr>
       <tr><td><kbd class="help-kbd">Esc</kbd></td><td>关闭当前对话框 / 取消浮层</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + Alt + 1…6</kbd></td><td>停靠布局：聚焦第 1–6 组（导航 / 数据 / 编辑 / 终端 / 工具 / 资源）</td></tr>
       <tr><td><kbd class="help-kbd">Ctrl + Alt + ←/→</kbd></td><td>停靠布局：组内前后切换标签</td></tr>
@@ -2517,11 +2541,6 @@
   </div>
 </div>
 
-<div id="editor-node-popover" class="node-popover hidden" role="dialog" aria-label="节点连接"></div>
-<div id="term-tip" role="tooltip"></div>
-<div id="link-tip" role="tooltip"></div>
-<div id="note-tip" role="tooltip"></div>
-<div id="cite-tip" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
   <div class="drop-overlay-card">
@@ -2662,6 +2681,8 @@
 <script src="js/settings-store.js"></script>
 <script src="js/ctxmenu.js"></script>
 <script src="js/glyph.js"></script>
+<script src="js/hover-info.js"></script>
+<script src="js/hover-content.js"></script>
 <script src="js/action-menu.js"></script>
 <script src="js/panel-options.js"></script>
 <script src="js/api.js"></script>

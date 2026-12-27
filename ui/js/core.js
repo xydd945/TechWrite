@@ -273,100 +273,23 @@ window.SF = (function () {
   }
 
   /* ---------- 悬浮提示 ---------- */
-  var TIP_KINDS = { term: 'term-tip', link: 'link-tip', note: 'note-tip', cite: 'cite-tip' };
-  var tipAnchor = { left: 0, right: 0, top: 0, bottom: 0 };
-  var tipOrder = [];
-
+  // Visibility preferences are shared by all information cards. Existing
+  // per-kind settings keep the same storage keys.
+  var TIP_KINDS = ['term','link','note','cite','graph','register','hdl'];
   function tipEnabled(kind) {
-    if (!TIP_KINDS[kind]) return false;
+    if (!TIP_KINDS.includes(kind)) return false;
     try { return localStorage.getItem('sf-desk-tip-' + kind) !== '0'; } catch (e) { return true; }
   }
-  function setTipEnabled(kind, on) {
-    if (!TIP_KINDS[kind]) return;
-    try { localStorage.setItem('sf-desk-tip-' + kind, on ? '1' : '0'); } catch (e) {}
+  function setTipEnabled(kind,on) {
+    if (!TIP_KINDS.includes(kind)) return;
+    try { localStorage.setItem('sf-desk-tip-'+kind,on?'1':'0'); } catch {}
     if (!on) hideTip(kind);
   }
-  function tipKindOf(el) {
-    for (var k in TIP_KINDS) if (TIP_KINDS[k] === el.id) return k;
-    return '';
-  }
-  function visibleTipKinds() {
-    return Object.keys(TIP_KINDS).filter(function (k) {
-      var node = document.getElementById(TIP_KINDS[k]);
-      return node && node.classList.contains('show');
-    });
-  }
-  /* 所有可见提示共用同一锚点矩形，紧密堆叠；最后出现的提示离锚点最近。 */
-  function layoutTips() {
-    var kinds = visibleTipKinds();
-    if (!kinds.length) return;
-    kinds.sort(function (a, b) {
-      return (tipOrder.indexOf(a) + 1 || 0) - (tipOrder.indexOf(b) + 1 || 0);
-    });
-    var nodes = kinds.map(function (k) { return document.getElementById(TIP_KINDS[k]); });
-    var vp = layoutViewport();
-    var sx = vp.rectScaleX || 1;
-    var sy = vp.rectScaleY || 1;
-    var maxWidth = 0;
-    var heights = [];
-    nodes.forEach(function (node) {
-      var r = node.getBoundingClientRect();
-      var w = r.width / sx;
-      var h = (r.height || 0) / sy;
-      if (w > maxWidth) maxWidth = w;
-      heights.push(h);
-    });
-    var center = (tipAnchor.left + tipAnchor.right) / 2 / sx;
-    var left = clamp(center - maxWidth / 2, 8, Math.max(8, vp.width - maxWidth - 8));
-    var gap = 2;
-    var margin = 6;
-    var total = heights.reduce(function (sum, h) { return sum + h; }, 0) + gap * (nodes.length - 1);
-    var upEdge = tipAnchor.top / sy;
-    var downEdge = tipAnchor.bottom / sy;
-    var upward = upEdge - margin - total >= 8;
-    var edge = upward ? upEdge - margin : downEdge + margin;
-    for (var i = nodes.length - 1; i >= 0; i--) {
-      var node = nodes[i];
-      var top = upward ? edge - heights[i] : edge;
-      node.style.left = Math.round(left) + 'px';
-      node.style.top = Math.round(top) + 'px';
-      edge = upward ? top - gap : top + heights[i] + gap;
-    }
-  }
   function hideTip(kind) {
-    var el = document.getElementById(TIP_KINDS[kind] || kind);
-    if (el) el.classList.remove('show');
-    var at = tipOrder.indexOf(kind);
-    if (at >= 0) tipOrder.splice(at, 1);
-    layoutTips();
+    window.SF.info?.hide(kind);
+    if (kind==='note') window.SF.info?.hide('editor');
   }
-  function hideAllTips() {
-    Object.keys(TIP_KINDS).forEach(function (kind) { hideTip(kind); });
-  }
-  /* 定位：以被悬停元素（或任意已测量矩形）为锚点，贴在元素上方；
-     全程使用元素矩形坐标，不做鼠标坐标换算，任意缩放比例都稳定。 */
-  function placeTip(el, target) {
-    if (!el || !target) return;
-    var rect = null;
-    if (target.nodeType === 1 && target.getBoundingClientRect) {
-      var r = target.getBoundingClientRect();
-      if (r.width || r.height) rect = r;
-    } else if (typeof target.left === 'number' && typeof target.top === 'number') {
-      rect = target;
-    }
-    if (!rect) return;
-    tipAnchor.left = rect.left;
-    tipAnchor.right = typeof rect.right === 'number' ? rect.right : rect.left + (rect.width || 0);
-    tipAnchor.top = rect.top;
-    tipAnchor.bottom = typeof rect.bottom === 'number' ? rect.bottom : rect.top + (rect.height || 0);
-    var kind = tipKindOf(el);
-    if (kind) {
-      var at = tipOrder.indexOf(kind);
-      if (at >= 0) tipOrder.splice(at, 1);
-      tipOrder.push(kind);
-    }
-    layoutTips();
-  }
+  function hideAllTips() { window.SF.info?.hide(); }
 
   /* ---------- 代码语法高亮（Verilog / SystemVerilog / C / C++） ---------- */
   var HDL_KEYWORDS = Object.create(null);
@@ -660,8 +583,7 @@ window.SF = (function () {
       enabled: tipEnabled,
       setEnabled: setTipEnabled,
       hide: hideTip,
-      hideAll: hideAllTips,
-      place: placeTip
+      hideAll: hideAllTips
     }
   };
 })();

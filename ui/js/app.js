@@ -26,174 +26,8 @@
   var themeSelect = document.getElementById('theme-select');
   var imageInput = document.getElementById('image-input');
 
-  /* 底部固定信息卡：始终贴住视口底边；允许移入卡片继续阅读；离开触发源或卡片后按设置延迟收起。 */
-  var HOVER_CARD_DELAY_KEY = 'sf-desk-hover-delay';
-  var HOVER_CARD_DELAY_DEFAULT = 300;
-  var hoverCardEl = document.getElementById('hover-card');
-  var hoverCardKindEl = document.getElementById('hover-card-kind');
-  var hoverCardTitleEl = document.getElementById('hover-card-title');
-  var hoverCardMetaEl = document.getElementById('hover-card-meta');
-  var hoverCardBodyEl = document.getElementById('hover-card-body');
-  var hoverCardActionsEl = document.getElementById('hover-card-actions');
-  var hoverCardHideTimer = 0;
-  var hoverCardOwner = '';
-  var hoverCardToken = 0;
-  var hoverCardDelay = readHoverCardDelay();
-
-  function readHoverCardDelay() {
-    try {
-      var raw = parseInt(localStorage.getItem(HOVER_CARD_DELAY_KEY), 10);
-      if (isFinite(raw) && raw >= 0 && raw <= 5000) return raw;
-    } catch (e) {}
-    return HOVER_CARD_DELAY_DEFAULT;
-  }
-  function setHoverCardDelay(ms) {
-    ms = parseInt(ms, 10);
-    if (!isFinite(ms) || ms < 0) ms = HOVER_CARD_DELAY_DEFAULT;
-    if (ms > 5000) ms = 5000;
-    hoverCardDelay = ms;
-    try { localStorage.setItem(HOVER_CARD_DELAY_KEY, String(ms)); } catch (e) {}
-  }
-  if (hoverCardEl && hoverCardEl.parentNode !== document.body) {
-    document.body.appendChild(hoverCardEl);
-  }
-
-  function hoverCardFillBody(build) {
-    if (!hoverCardBodyEl) return;
-    hoverCardBodyEl.innerHTML = '';
-    if (build == null) return;
-    if (typeof build === 'string') hoverCardBodyEl.innerHTML = build;
-    else if (build.nodeType === 11) hoverCardBodyEl.appendChild(build);
-    else if (build.nodeType === 1) hoverCardBodyEl.appendChild(build);
-    else if (typeof build === 'function') {
-      var box = document.createElement('div');
-      build(box);
-      hoverCardBodyEl.appendChild(box);
-    }
-  }
-  function hoverCardPlace() {
-    if (!hoverCardEl) return;
-    /* 固定贴底：不跟随指针/锚点；清掉旧版本可能残留的内联定位。 */
-    hoverCardEl.style.left = '50%';
-    hoverCardEl.style.top = 'auto';
-    hoverCardEl.style.bottom = '16px';
-    hoverCardEl.style.transform = 'translateX(-50%)';
-  }
-  function hoverCardShow(payload) {
-    if (!hoverCardEl) return;
-    clearTimeout(hoverCardHideTimer);
-    hoverCardToken += 1;
-    payload = payload || {};
-    hoverCardOwner = payload.owner ? String(payload.owner) : '';
-    var kind = payload.kind ? String(payload.kind) : '';
-    if (hoverCardKindEl) hoverCardKindEl.textContent = kind;
-    if (hoverCardKindEl) hoverCardKindEl.style.display = kind ? '' : 'none';
-    if (hoverCardTitleEl) {
-      hoverCardTitleEl.textContent = payload.title ? String(payload.title) : '';
-      hoverCardTitleEl.style.display = payload.title ? '' : 'none';
-    }
-    if (hoverCardMetaEl) {
-      hoverCardMetaEl.textContent = payload.meta ? String(payload.meta) : '';
-      hoverCardMetaEl.style.display = payload.meta ? '' : 'none';
-      hoverCardMetaEl.title = payload.meta ? String(payload.meta) : '';
-    }
-    hoverCardFillBody(payload.body);
-    if (hoverCardActionsEl) {
-      hoverCardActionsEl.innerHTML = '';
-      hoverCardActionsEl.style.display = 'none';
-    }
-    hoverCardEl.classList.add('is-open');
-    hoverCardEl.setAttribute('aria-hidden', 'false');
-    hoverCardPlace();
-  }
-  function hoverCardHide(owner) {
-    if (!hoverCardEl) return;
-    /* 只有归属者能收起卡片：旧触发源的延迟收起不能把刚出现的另一张卡片带走。 */
-    if (owner && hoverCardOwner && String(owner) !== hoverCardOwner) return;
-    hoverCardToken += 1;
-    clearTimeout(hoverCardHideTimer);
-    hoverCardOwner = '';
-    hoverCardEl.classList.remove('is-open');
-    hoverCardEl.setAttribute('aria-hidden', 'true');
-  }
-  function hoverCardHideSoon(delay, owner) {
-    if (!hoverCardEl) return;
-    /* 指针已经在卡片里时不要再排隐藏：触发源离开和卡片进入的事件顺序并不总是固定。 */
-    if (hoverCardHovered()) return;
-    clearTimeout(hoverCardHideTimer);
-    var token = hoverCardToken;
-    var wait = typeof delay === 'number' ? delay : hoverCardDelay;
-    if (wait <= 0) {
-      hoverCardHide(owner);
-      return;
-    }
-    hoverCardHideTimer = setTimeout(function () {
-      if (token !== hoverCardToken) return;
-      if (hoverCardHovered()) return;
-      hoverCardHide(owner);
-    }, wait);
-  }
-  function hoverCardOwnedBy(owner) {
-    return !!owner && hoverCardOwner === String(owner);
-  }
-  function hoverCardHovered() {
-    return !!(hoverCardEl && hoverCardEl.matches && hoverCardEl.matches(':hover'));
-  }
-  if (hoverCardEl) {
-    /* 允许进入卡片继续阅读；离开卡片后才按设置延迟收起。 */
-    hoverCardEl.addEventListener('mouseenter', function () { clearTimeout(hoverCardHideTimer); });
-    hoverCardEl.addEventListener('mouseleave', function () { hoverCardHideSoon(hoverCardDelay, hoverCardOwner); });
-    hoverCardEl.addEventListener('mousedown', function (event) { event.stopPropagation(); });
-    hoverCardEl.addEventListener('pointerdown', function (event) { event.stopPropagation(); });
-  }
-  document.addEventListener('keydown', function (event) {
-      if (window.SF && SF.input && !SF.input.allowGlobal(event)) return;
-    if (event.key === 'Escape') hoverCardHide();
-  });
-
-  /* 兼容原有 SF.info 调用：内容写入跟随指针的信息卡。 */
-  function infoRender(kind, build, owner, anchor) {
-    hoverCardShow({ kind: kind, body: build, owner: owner, anchor: anchor });
-  }
-  function infoText(kind, text, meta, owner, anchor) {
-    var box = document.createElement('div');
-    box.textContent = String(text == null ? '' : text);
-    hoverCardShow({ kind: kind, meta: meta, body: box, owner: owner, anchor: anchor });
-  }
-  function infoHtml(kind, html, owner, anchor) { infoRender(kind, String(html || ''), owner, anchor); }
-  function infoNodes(kind, nodes, owner, anchor) { infoRender(kind, nodes, owner, anchor); }
-  function infoClear(owner) { hoverCardHide(owner); }
-  SF.info = {
-    text: infoText, html: infoHtml, nodes: infoNodes,
-    clear: infoClear, render: infoRender,
-    show: hoverCardShow, hide: hoverCardHide, hideSoon: hoverCardHideSoon,
-    hovered: hoverCardHovered, ownedBy: hoverCardOwnedBy,
-    delay: function () { return hoverCardDelay; },
-    setDelay: setHoverCardDelay
-  };
-
-  /* 离开触发源/图谱/窗口时安排收起；移入卡片会取消计时器。滚轮离开卡片、点击外部、切文档也收起。 */
-  var kbPanelEl = document.getElementById('kb-panel');
-  if (kbPanelEl) {
-    kbPanelEl.addEventListener('mouseleave', function (event) {
-      if (event.relatedTarget && kbPanelEl.contains(event.relatedTarget)) return;
-      hoverCardHideSoon(hoverCardDelay, 'graph');
-    });
-  }
-  document.addEventListener('pointerdown', function (event) {
-    if (hoverCardEl && hoverCardEl.classList.contains('is-open') && !hoverCardEl.contains(event.target)) {
-      hoverCardHide();
-    }
-  }, true);
-  document.addEventListener('scroll', function (event) {
-    if (hoverCardEl && hoverCardEl.contains(event.target)) return;
-    if (hoverCardEl && hoverCardEl.classList.contains('is-open')) hoverCardHide();
-  }, true);
-  document.documentElement.addEventListener('mouseleave', function () { hoverCardHide(); });
-  window.addEventListener('blur', function () { hoverCardHide(); });
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) hoverCardHide();
-  });
+  SF.info=SF.createHoverInfo({copy:copyText,context:()=>current});
+  let hoverContent=null;
 
   /* 在渲染视图里输入完 /ref{...} 的 } 后立即转成原子引用。
      源码视图不转换；转换前的 Markdown 快照支持 Ctrl+Z 还原 token。 */
@@ -342,52 +176,72 @@
   }, true);
 
 
-  function showLinkInfo(info) {
-    if (!info) return;
-    var figure = null;
-    if (info.internal && info.href && info.href.charAt(0) === '#') {
-      var figId = info.href.slice(1);
-      try { figId = decodeURIComponent(figId); } catch (e) {}
-      var root = info.target && info.target.closest ? (info.target.closest('#doc') || info.target.closest('#preview')) : doc;
-      if (root) {
-        var target = root.querySelector('[id="' + figId.replace(/"/g, '\\"') + '"]');
-        if (target && target.nodeName === 'FIGURE') figure = target;
+  function jumpPreviewLink(root,id) {
+    captureNavLocation();
+    if(!SF.links.jumpToId(root,id))SF.toast('未找到链接目标');
+  }
+  // A relative project file such as "capture.sv" is not a web host.
+  // Resolve only paths inside this workspace and never read them on hover.
+  function previewFile(href){
+    if(!current.dir || current.remote || !workspace?.getRoot())return null;
+    const hash=href.indexOf('#');
+    let rel=hash<0?href:href.slice(0,hash);
+    try{rel=decodeURIComponent(rel);}catch{return null;}
+    if(!rel || /[:?\x00-\x1f]/.test(rel) || /^[\\/]/.test(rel))return null;
+    const ext=SF.extname(rel);
+    if(!Object.hasOwn(TEXT_EXT,ext)&&!Object.hasOwn(CODE_EXT,ext)&&!Object.hasOwn(IMAGE_EXT,ext)&&
+       !['pdf','drawio','dio','cir'].includes(ext))return null;
+    const path=SF.resolvePath(current.dir,rel);
+    const canonical=p=>p.replace(/\\/g,'/').toLowerCase();
+    if(!canonical(path).startsWith(canonical(workspace.getRoot()).replace(/\/+$/,'')+'/'))return null;
+    return {path,ext,open:()=>withVisibleEditor(async()=>{
+      await openFile(path);
+      if(hash>=0 && path===current.path && isEditable()){
+        const id=href.slice(hash+1);
+        if(view==='source')jumpToSourceAnchor(id);else jumpPreviewLink(view==='split'?preview:doc,id);
       }
-    }
-    if (figure) {
-      var captionEl = figure.querySelector('figcaption');
-      var figTitle = captionEl ? String(captionEl.textContent || '').replace(/\s+/g, ' ').trim() : (info.text || '图表');
-      SF.info.render('图表', function (box) {
-        box.className = 'sf-link-fig-preview';
-        var clone = figure.cloneNode(true);
-        clone.removeAttribute('id');
-        Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
-        var cloneCaption = clone.querySelector('figcaption');
-        if (cloneCaption && cloneCaption.parentNode) cloneCaption.parentNode.removeChild(cloneCaption);
-        box.appendChild(clone);
-        if (figTitle) {
-          var title = document.createElement('div');
-          title.className = 'sf-link-fig-caption';
-          title.textContent = figTitle;
-          box.appendChild(title);
-        }
-      }, 'link', info.target);
-      return;
-    }
-    if (target && target.classList && (target.classList.contains('regmap-register') ||
-        target.classList.contains('regmap-table') || target.classList.contains('regmap'))) {
-      SF.info.render('寄存器', function (box) {
-        box.className = 'sf-link-fig-preview sf-link-reg-preview';
-        var clone = target.cloneNode(true);
-        clone.removeAttribute('id');
-        Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
-        box.appendChild(clone);
-      }, 'link', info.target);
-      return;
-    }
-    var label = info.text ? '链接到：' + info.text : (info.href.charAt(0) === '#' ? '文内链接' : '外部链接');
-    var meta = info.href || '';
-    infoText('链接', label, meta, 'link');
+    })};
+  }
+  function connectPreviews(){
+    return SF.bindHoverContent({
+      doc,preview,graph:kbMap,reveal:revealPanel,locate:locateNodeInGraph,
+      editable:()=>isEditable() && view==='wysiwyg',
+      url:normalizeUrl,external:openExternalUrl,file:previewFile,jumpLink:jumpPreviewLink,
+      jumpNode:id=>withVisibleEditor(()=>revealGraphNode(id)),
+      term:id=>terms.find(term=>String(term.id)===id),
+      usage:id=>termUsage[id]||0,editTerm,
+      showTerm:term=>{
+        revealPanel('terms');
+        requestAnimationFrame(()=>{
+          const find=()=>Array.from(document.querySelectorAll('#term-list .term-item')).find(el=>el.dataset.termId===String(term.id));
+          let row=find();
+          if(!row&&termFilter){
+            document.getElementById('term-filter').value=termFilter='';
+            renderTerms();row=find();
+          }
+          if(row){
+            row.scrollIntoView({block:'center',behavior:SF.motion.behavior()});
+            row.classList.add('term-flash');
+            setTimeout(()=>row.classList.remove('term-flash'),1200);
+          }
+        });
+      },
+      editReference:openRefItemEditor,
+      citeText:key=>{
+        const cached=refEntryText(key);
+        if(cached)return cached;
+        const refs=SF.markdown.parseReferences(isEditable()?markdownNow():'');
+        return refs.entries.find(item=>SF.citations.cleanKey(item.key)===key)?.text;
+      },
+      locateCite:key=>{
+        const refs=SF.markdown.parseReferences(isEditable()?markdownNow():'');
+        const entry=refs.entries.find(item=>SF.citations.cleanKey(item.key)===key);
+        revealPanel('refs');
+        if(entry)jumpToHeadingText('参考文献',entry.line);
+      },
+      annotation:id=>annotations?.getById(id),
+      editNote:ann=>annotations.openEditor(ann),anchor:noteAsAnchor,link:noteAsLink
+    });
   }
 
   var VIEWS = ['wysiwyg', 'source', 'split'];
@@ -1311,7 +1165,7 @@
   function relayoutFloatingUi() {
     if (annotations && annotations.reposition) annotations.reposition();
     if (slash && slash.reposition) slash.reposition();
-    if (SF.tips && SF.tips.hideAll) SF.tips.hideAll();
+    SF.info.layout();
     if (SF.mermaid && SF.mermaid.refitAll) SF.mermaid.refitAll();
     syncJumpOffset();
     /* 缩放/面板宽度变化后，标题的屏幕坐标缓存和粘性标题尺寸都要重算。 */
@@ -1569,14 +1423,7 @@
       deleteNode: deleteGraphNode,
       createNode: createGraphNode,
       onEdgeClick: function (edge, event) { showEdgeMenu(edge, event); },
-      onNodeHover: function (node) {
-        if (!node) { SF.info.hideSoon(SF.info.delay(), 'graph'); return; }
-        var details = null;
-        try { details = kbMap && kbMap.getNodeDetails ? kbMap.getNodeDetails(node.id) : null; } catch (e) { details = null; }
-        if (!details) { SF.info.hideSoon(SF.info.delay(), 'graph'); return; }
-        /* 图谱与编辑窗共用同一张详情卡：类型、标题、链接到/被链接自、操作按钮。 */
-        showNodeCard(details, 'graph');
-      }
+      onNodeHover:(node,spot)=>hoverContent?.graphHover(node,spot)
     });
 
     bindUI();
@@ -1585,19 +1432,15 @@
     if (SF.links) {
       SF.links.bindInteractions({
         roots: [doc, preview],
-        tipEl: document.getElementById('link-tip'),
-        onExternal: openExternalUrl,
-        onInternal: function (id, root) {
-          captureNavLocation();
-          if (!SF.links.jumpToId(root, id)) SF.toast('未找到链接目标');
+        onExternal:href=>{
+          const file=previewFile(href);
+          if(file)file.open();else openExternalUrl(href);
         },
-        onInfo: showLinkInfo,
-        onInfoHide: function () { SF.info.hideSoon(SF.info.delay(), 'link'); }
+        onInternal:(id,root)=>jumpPreviewLink(root,id)
       });
     }
     for (const input of [source,codeSource]) input.addEventListener('select',()=>SF.sessions?.schedule());
-    bindNoteTips();
-    bindCiteTips();
+    hoverContent=connectPreviews();
     bindCiteClick();
     applyViewChrome(view);
     syncJumpOffset();
@@ -1687,7 +1530,7 @@
   /* 导出的独立 HTML 需要两段样式：文档结构（doc-theme.css）+ 全部配色
      （vscode-themes.css，16 套 VS Code 主题逐主题切片，整段内联后导出页也能切主题）。 */
   async function ensureDocCss() {
-    await Promise.all([['doc', 'doc-theme'], ['themes','vscode-themes']].map(async function (entry) {
+    await Promise.all([['doc', 'doc-theme'], ['themes','vscode-themes'], ['previews','hover-info']].map(async function (entry) {
       var key = entry[0];
       if (cssStore[key]) return;
       try {
@@ -1939,6 +1782,7 @@
       applyViewChrome(mode);
       return;
     }
+    SF.info.hide();
     var seq = ++viewSeq;
     if (!opts.force && view === 'wysiwyg' && docLoaded && !doc.inert) {
       renderedMd = markdownNow();
@@ -2023,8 +1867,7 @@
     return html;
   }
 
-  /* 引用上标不再使用原生 title（避免与自定义悬浮窗重复弹出），
-     悬浮内容由 bindCiteTips 统一渲染。 */
+  /* 引用详情由统一的信息窗呈现，避免原生提示同时弹出。 */
   function attachRendered(root, rendered) {
     SF.regmap?.releaseViewport?.(root);
     if (typeof rendered === 'string') { root.innerHTML = rendered; return; }
@@ -2696,6 +2539,7 @@
   var showTabSeq = 0;
   async function showTab(tab) {
     if (workspaceChanging || !tab || tabs.indexOf(tab)<0) return false;
+    SF.info.hide();
     if (tab.suspended && !await resumeTab(tab)) return false;
     if (tab && tab.path !== current.path && !navHistoryRestoring) captureNavLocation();
     var previousPath = current.path;
@@ -3227,6 +3071,7 @@
   }
   var tabScopeSeq = 0;
   function resetDocUI() {
+    SF.info.hide();
     ++tabScopeSeq;
     sourceGraph=null;
     current = { path:'', dir:'', title:'', md:'', savedMd:'', kind:'md' };
@@ -3496,6 +3341,7 @@
   function switchWorkspace(target) {
     if (workspaceTask) return workspaceTask;
     if (workspaceChanging) return Promise.resolve(false);
+    SF.info.hide();
     workspaceTask=Promise.resolve().then(()=>changeRoot(target)).finally(()=>{workspaceTask=null;});
     return workspaceTask;
   }
@@ -5558,44 +5404,6 @@
     updateTermUsageLabels();
   }
 
-  var termTipEl = document.getElementById('term-tip');
-  var termTipTimer = 0;
-  function hideTermTip() {
-    clearTimeout(termTipTimer);
-    if (hoverCardHovered()) return;
-    infoClear('term');
-    if (SF.tips) { SF.tips.hide('term'); return; }
-    if (termTipEl) termTipEl.classList.remove('show');
-  }
-  function placeTermTip(target) {
-    if (!termTipEl) return;
-    if (SF.tips) SF.tips.place(termTipEl, target);
-  }
-  function bindTermTip() {
-    if (!termTipEl || termTipEl.__bound) return;
-    termTipEl.__bound = true;
-    document.addEventListener('mouseover', function (event) {
-      if (SF.tips && !SF.tips.enabled('term')) return;
-      if (event.target.closest && event.target.closest('a[href]')) return;
-      var mark = event.target.closest ? event.target.closest('.term-mark') : null;
-      if (!mark) return;
-      var text = mark.getAttribute('data-term-tip') || '';
-      if (!text) return;
-      clearTimeout(termTipTimer);
-      termTipTimer = setTimeout(function () {
-        infoText('术语', text, '', 'term');
-      }, 40);
-    });
-    document.addEventListener('mouseout', function (event) {
-      var mark = event.target.closest ? event.target.closest('.term-mark') : null;
-      if (!mark) return;
-      var related = event.relatedTarget;
-      if (related && mark.contains(related)) return;
-      hideTermTip();
-    });
-    window.addEventListener('scroll', hideTermTip, true);
-    document.addEventListener('mousedown', hideTermTip, true);
-  }
 
   /* ---------- term export ---------- */
   function termRows() {
@@ -6656,6 +6464,7 @@
     return value == null ? value : JSON.parse(JSON.stringify(value));
   }
   function showRegModal(id) {
+    SF.info.hide();
     var modal = document.getElementById(id);
     if (modal) modal.classList.remove('hidden');
   }
@@ -9118,7 +8927,7 @@
     if (numberingSelect) numberingSelect.value = normalizeHeadingNumbering(headingNumbering);
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     if (skipH1Box) skipH1Box.checked = headingSkipH1;
-    ['term', 'link', 'note', 'cite'].forEach(function (kind) {
+    SF.tips.kinds.forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box) box.checked = SF.tips ? SF.tips.enabled(kind) : true;
     });
@@ -9134,9 +8943,10 @@
       if ([3000, 5000, 10000, 30000, 0].indexOf(toastMs) < 0) toastMs = 5000;
       toastSelect.value = String(toastMs);
     }
-    var hoverDelaySelect = document.getElementById('settings-hover-delay');
-    if (hoverDelaySelect && SF.info && SF.info.delay) {
-      hoverDelaySelect.value = String(SF.info.delay());
+    for(const [name,value] of [['delay',SF.info.delay()],['open',SF.info.dwell()]]){
+      const select=document.getElementById('settings-hover-'+name);
+      if(!Array.from(select.options).some(o=>o.value===String(value)))select.add(new Option(value+' 毫秒',String(value)));
+      select.value=String(value);
     }
     if (SF.profile) SF.profile.fillSettings();
     var autoPull = document.getElementById('settings-git-autopull');
@@ -9182,7 +8992,7 @@
     var skipH1Box = document.getElementById('settings-heading-skip-h1');
     headingSkipH1 = !!(skipH1Box && skipH1Box.checked);
     store(HEADING_SKIP_H1_KEY, headingSkipH1 ? '1' : '0');
-    ['term', 'link', 'note', 'cite'].forEach(function (kind) {
+    SF.tips.kinds.forEach(function (kind) {
       var box = document.getElementById('settings-tip-' + kind);
       if (box && SF.tips) SF.tips.setEnabled(kind, box.checked);
     });
@@ -9195,10 +9005,8 @@
     if (autoTempBox) store(AUTO_ADD_TEMP_KEY, autoTempBox.checked ? '1' : '0');
     var toastSelect = document.getElementById('settings-toast-duration');
     if (toastSelect && SF.setToastDuration) SF.setToastDuration(parseInt(toastSelect.value, 10));
-    var hoverDelaySelect = document.getElementById('settings-hover-delay');
-    if (hoverDelaySelect && SF.info && SF.info.setDelay) {
-      SF.info.setDelay(parseInt(hoverDelaySelect.value, 10));
-    }
+    SF.info.setDelay(document.getElementById('settings-hover-delay').value);
+    SF.info.setDwell(document.getElementById('settings-hover-open').value);
     if (SF.profile) SF.profile.saveFromSettings();
     if (window.SF && SF.panelBg) SF.panelBg.saveFromSettings();
     var autoPullBox = document.getElementById('settings-git-autopull');
@@ -11138,118 +10946,6 @@
     if (!SF.links.jumpToId(doc, id)) SF.toast('未找到文内位置：' + id);
   }
 
-  /* 悬浮在引用上标上时显示该条文献内容，与术语/链接/笔记提示共用堆叠定位。 */
-  function bindCiteTips() {
-    var tipEl = document.getElementById('cite-tip');
-    if (!tipEl) return;
-    var roots = [doc, preview];
-    var timer = 0;
-    var active = null;
-
-    function targetFrom(node) {
-      if (!node || !node.closest) return null;
-      var target = node.closest('sup.sf-cite[data-cite-key], .sf-pandoc-cite[data-cite-raw]');
-      if (!target) return null;
-      for (var i = 0; i < roots.length; i++) if (roots[i].contains(target)) return target;
-      return null;
-    }
-    function pandocCites(target) {
-      if (!target || !SF.refs || !SF.refs.citationsInMarkdown) return [];
-      return SF.refs.citationsInMarkdown(target.getAttribute('data-cite-raw') || target.textContent || '');
-    }
-    function pandocDetailHtml(target) {
-      var cites = pandocCites(target);
-      if (!cites.length) return '<span class="cite-tip-body">未解析出引用条目</span>';
-      return cites.map(function (cite) {
-        var item = SF.refs.itemByKey(cite.key);
-        if (!item) {
-          return '<div class="cite-tip-entry"><div class="cite-tip-key">[@' + SF.escapeHtml(cite.key) + ']</div>' +
-            '<div class="cite-tip-body">文献库中未找到该条目</div></div>';
-        }
-        var title = SF.refs.itemTitle(item);
-        var authors = SF.refs.authorText(item);
-        var year = SF.refs.itemYear(item);
-        var container = item['container-title'] || item.container || '';
-        var publisher = item.publisher || '';
-        var doi = item.DOI || '';
-        var url = item.URL || '';
-        var lines = [];
-        if (authors) lines.push(SF.escapeHtml(authors));
-        if (year) lines.push(SF.escapeHtml(year));
-        if (container) lines.push(SF.escapeHtml(container));
-        if (publisher) lines.push(SF.escapeHtml(publisher));
-        if (doi) lines.push('DOI: ' + SF.escapeHtml(doi));
-        if (url) lines.push(SF.escapeHtml(url));
-        return '<div class="cite-tip-entry">' +
-          '<div class="cite-tip-key">[@' + SF.escapeHtml(cite.key) + ']</div>' +
-          '<div class="cite-tip-title">' + SF.escapeHtml(title || '(无标题)') + '</div>' +
-          (lines.length ? '<div class="cite-tip-meta">' + lines.join('<br>') + '</div>' : '') +
-          '</div>';
-      }).join('');
-    }
-    function entryOf(key) {
-      var target = SF.citations.cleanKey(key);
-      var text = refEntryText(target);
-      if (text) return { key: target, text: text };
-      var entries = SF.markdown.parseReferences(isEditable() ? markdownNow() : '').entries;
-      for (var i = 0; i < entries.length; i++) {
-        if (SF.citations.cleanKey(entries[i].key) === target) return entries[i];
-      }
-      return null;
-    }
-    function fill(entry, key) {
-      tipEl.innerHTML = '<span class="cite-tip-key">[' + SF.escapeHtml(key) + ']</span>' +
-        '<span class="cite-tip-body">' + SF.escapeHtml(entry ? entry.text : '未找到对应文献条目') + '</span>';
-    }
-    function hide() {
-      clearTimeout(timer);
-      active = null;
-      if (hoverCardHovered()) return;
-      infoClear('cite');
-      if (SF.tips) { SF.tips.hide('cite'); return; }
-      tipEl.classList.remove('show');
-    }
-    function place(target) {
-      if (SF.tips) SF.tips.place(tipEl, target);
-    }
-
-    document.addEventListener('mouseover', function (event) {
-      if (SF.tips && !SF.tips.enabled('cite')) { if (active) hide(); return; }
-      var target = targetFrom(event.target);
-      if (!target) { if (active) hide(); return; }
-      if (active === target) return;
-      active = target;
-      clearTimeout(timer);
-      var isPandoc = target.classList.contains('sf-pandoc-cite');
-      if (isPandoc) {
-        SF.refs.ensureLoaded().then(function () {
-          if (active !== target) return;
-          clearTimeout(timer);
-          timer = setTimeout(function () {
-            if (active !== target) return;
-            infoHtml('文献', pandocDetailHtml(target), 'cite');
-          }, 60);
-        }).catch(function () {});
-        return;
-      }
-      var key = SF.citations.cleanKey(target.getAttribute('data-cite-key'));
-      var entry = entryOf(key);
-      timer = setTimeout(function () {
-        var html = '<span class="cite-tip-key">[' + SF.escapeHtml(key) + ']</span>' +
-          '<span class="cite-tip-body">' + SF.escapeHtml(entry ? entry.text : '未找到对应文献条目') + '</span>';
-        infoHtml('文献', html, 'cite');
-      }, 60);
-    });
-    document.addEventListener('mouseout', function (event) {
-      var sup = targetFrom(event.target);
-      if (!sup) return;
-      var related = event.relatedTarget;
-      if (related && sup.contains(related)) return;
-      hide();
-    });
-    window.addEventListener('scroll', hide, true);
-    document.addEventListener('mousedown', hide, true);
-  }
 
   /* 单击引用上标：跳到文末对应的参考文献条目。 */
   function bindCiteClick() {
@@ -11270,174 +10966,52 @@
       if (entry) jumpToHeadingText('参考文献', entry.line);
     }, true);
   }
-  function bindNoteTips() {
-    var tipEl = document.getElementById('note-tip');
-    if (!tipEl) return;
-    var roots = [doc, preview];
-    var timer = 0;
-    var hideTimer = 0;
-    var active = null;
-    var overTip = false;
-
-    function annOf(id) {
-      var items = annotations ? annotations.getList() : [];
-      for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i];
-      return null;
+  /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接面板会同步收录。 */
+  function noteAsAnchor(mark, ann) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
+    var host = mark.parentNode;
+    if (!host) return;
+    if(!doc.contains(mark))return;
+    var label = SF.links.cleanLabel(ann.note, 60);
+    if(mark.previousSibling?.matches?.('.sf-anchor:not(.sf-static)') && mark.previousSibling.dataset.anchorLabel===label){
+      SF.toast('此处已经有同名锚点');return;
     }
-    function markFrom(node) {
-      if (!node || !node.closest) return null;
-      var mark = node.closest('mark.annot[data-annot-id]');
-      if (!mark) return null;
-      for (var i = 0; i < roots.length; i++) if (roots[i].contains(mark)) return mark;
-      return null;
-    }
-    function hide() {
-      clearTimeout(timer);
-      clearTimeout(hideTimer);
-      active = null;
-      if (hoverCardHovered()) return;
-      infoClear('note');
-      if (SF.tips) { SF.tips.hide('note'); return; }
-      tipEl.classList.remove('show');
-    }
-    function scheduleHide() {
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(function () {
-        if (!overTip) hide();
-      }, 180);
-    }
-    function place(target) {
-      if (SF.tips) SF.tips.place(tipEl, target);
-    }
-    function show(mark, ann) {
-      active = mark;
-      var actions = [];
-      if (isEditable() && view === 'wysiwyg') {
-        actions.push({ label: '设为锚点', title: '在笔记位置插入可跳转锚点', onClick: function () { noteAsAnchor(mark, ann); } });
-        actions.push({ label: '设为链接', title: '把笔记文字变成链接', onClick: function () { noteAsLink(mark, ann); } });
-      }
-      /* 图谱已打开时补上「链接到 / 被链接自」，与图谱里的节点卡保持同一格式。 */
-      var details = null;
-      try {
-        if (kbMap && kbMap.isVisible && kbMap.isVisible() && ann && ann.id) details = kbMap.getNodeDetails('note:' + ann.id);
-      } catch (e) { details = null; }
-      var body;
-      if (details) {
-        body = document.createElement('div');
-        body.className = 'hover-card-detail';
-        var noteLine = document.createElement('div');
-        noteLine.className = 'hover-card-note';
-        noteLine.textContent = String(ann.note || '');
-        body.appendChild(noteLine);
-        var linkBox = nodeCardBody(details, true);
-        while (linkBox.firstChild) body.appendChild(linkBox.firstChild);
-      } else {
-        body = document.createElement('div');
-        body.className = 'hover-card-detail';
-        var author = hoverAuthorLine(ann);
-        if (author) body.appendChild(author);
-        var plainNote = document.createElement('div');
-        plainNote.className = 'hover-card-note';
-        plainNote.textContent = String(ann.note || '');
-        body.appendChild(plainNote);
-      }
-      hoverCardShow({
-        kind: '笔记',
-        meta: details ? nodeCardMeta(details) : (ann.type === 'anchor' ? '锚点笔记' : '动态笔记'),
-        body: body,
-        owner: 'note'
-      });
-    }
-
-    /* 笔记 → 锚点：在笔记所在位置插入不可见锚点标记，链接面板会同步收录。 */
-    function noteAsAnchor(mark, ann) {
-      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
-      if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
-      var host = mark.parentNode;
-      if (!host) return;
-      var label = SF.links.cleanLabel(ann.note, 60);
-      var anchor = document.createElement('a');
-      anchor.className = 'sf-anchor';
-      anchor.setAttribute('contenteditable', 'false');
-      var id = SF.links.newAnchorId();
-      anchor.id = id;
-      anchor.setAttribute('data-anchor-id', id);
-      anchor.setAttribute('data-anchor-label', label);
-      host.insertBefore(anchor, mark);
-      markDirty();
-      refreshLinksPanel();
-      scheduleSave();
-      SF.toast('已把笔记设为锚点「' + label + '」');
-    }
-
-    /* 笔记 → 链接：选中笔记文字，复用现有链接编辑器选择文内位置或网址。 */
-    function noteAsLink(mark, ann) {
-      if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
-      if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
-      var range = document.createRange();
-      range.selectNodeContents(mark);
-      var sel = window.getSelection();
-      if (sel) {
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-      var text = range.toString();
-      openLinkFromSelection({
-        text: text,
-        quote: text || String(ann.note || ''),
-        range: range.cloneRange()
-      });
-    }
-
-    document.addEventListener('mouseover', function (event) {
-      if (tipEl.contains(event.target)) { clearTimeout(hideTimer); return; }
-      if (SF.tips && !SF.tips.enabled('note')) { if (active) hide(); return; }
-      if (event.target.closest && event.target.closest('a[href]')) return;
-      var mark = markFrom(event.target);
-      if (!mark) return;
-      var ann = annOf(mark.getAttribute('data-annot-id'));
-      if (!ann || !ann.note) return;
-      clearTimeout(hideTimer);
-      if (active === mark) return;
-      clearTimeout(timer);
-      timer = setTimeout(function () { show(mark, ann); }, 60);
-    });
-    document.addEventListener('mouseout', function (event) {
-      if (tipEl.contains(event.target)) return;
-      var mark = markFrom(event.target);
-      if (!mark) return;
-      var related = event.relatedTarget;
-      if (related && (mark.contains(related) || tipEl.contains(related))) return;
-      scheduleHide();
-    });
-    tipEl.addEventListener('mouseenter', function () {
-      overTip = true;
-      clearTimeout(hideTimer);
-    });
-    tipEl.addEventListener('mouseleave', function () {
-      overTip = false;
-      scheduleHide();
-    });
-    tipEl.addEventListener('mousedown', function (event) { event.stopPropagation(); });
-    tipEl.addEventListener('click', function (event) {
-      var button = event.target.closest ? event.target.closest('[data-note-act]') : null;
-      if (!button) return;
-      event.preventDefault();
-      event.stopPropagation();
-      var mark = active;
-      var ann = mark ? annOf(mark.getAttribute('data-annot-id')) : null;
-      var act = button.getAttribute('data-note-act');
-      hide();
-      if (!mark || !ann) return;
-      if (act === 'anchor') noteAsAnchor(mark, ann);
-      else if (act === 'link') noteAsLink(mark, ann);
-    });
-    window.addEventListener('scroll', hide, true);
-    document.addEventListener('mousedown', function (event) {
-      if (tipEl.contains(event.target)) return;
-      hide();
-    }, true);
+    captureAppUndo('从笔记创建锚点');
+    var anchor = document.createElement('a');
+    anchor.className = 'sf-anchor';
+    anchor.setAttribute('contenteditable', 'false');
+    var id = SF.links.newAnchorId();
+    anchor.id = id;
+    anchor.setAttribute('data-anchor-id', id);
+    anchor.setAttribute('data-anchor-label', label);
+    host.insertBefore(anchor, mark);
+    markDirty();
+    refreshLinksPanel();
+    scheduleSave();
+    if(kbMap)scheduleNodeGraph(40,true);
+    SF.toast('已把笔记设为锚点「' + label + '」');
   }
+
+  /* 笔记 → 链接：选中笔记文字，复用现有链接编辑器选择文内位置或网址。 */
+  function noteAsLink(mark, ann) {
+    if (!isEditable()) { SF.toast('请先打开一份 Markdown 文档'); return; }
+    if (view !== 'wysiwyg') { SF.toast('请在渲染视图中操作'); return; }
+    var range = document.createRange();
+    range.selectNodeContents(mark);
+    var sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    var text = range.toString();
+    openLinkFromSelection({
+      text: text,
+      quote: text || String(ann.note || ''),
+      range: range.cloneRange()
+    });
+  }
+
 
   function refreshLinksPanel() {
     renderLinks(isEditable() ? markdownNow() : null);
@@ -14131,11 +13705,7 @@
     }, { passive: false });
   }
 
-  /* ---------- formatting toolbar ---------- */
-  var editorPopoverTimer = 0;
-  var editorPopoverNodeId = '';
-  var editorPopoverAnchor = null;
-
+  /* ---------- editor context targets ---------- */
   function editorNodeFromTarget(target) {
     if (!target || !target.closest) return null;
     var el = target.closest('a.sf-anchor.sf-static');
@@ -14145,129 +13715,6 @@
     return null;
   }
 
-  function hideEditorNodePopover() {
-    clearTimeout(editorPopoverTimer);
-    var pop = document.getElementById('editor-node-popover');
-    if (pop) pop.classList.add('hidden');
-    editorPopoverNodeId = '';
-    editorPopoverAnchor = null;
-  }
-
-  function scheduleHideEditorNodePopover() {
-    clearTimeout(editorPopoverTimer);
-    editorPopoverTimer = setTimeout(hideEditorNodePopover, 220);
-  }
-
-  /* 节点详情卡：编辑窗悬浮和图谱悬浮共用同一套结构与内容，避免两处格式不一致。 */
-  var NODE_TYPE_LABEL = { doc: '文档', heading: '标题', note: '笔记', anchor: '锚点', cite: '引用', file: '文件', url: '链接', misc: '节点' };
-  function hoverAuthorLine(info) {
-    if (!info) return null;
-    var wrap = document.createElement('div');
-    wrap.className = 'hover-card-author';
-    if (SF.profile && SF.profile.avatarHtml && info.authorName) {
-      var holder = document.createElement('span');
-      holder.innerHTML = SF.profile.avatarHtml({
-        name: info.authorName,
-        initials: info.authorInitials,
-        color: info.authorColor
-      });
-      if (holder.firstChild) wrap.appendChild(holder.firstChild);
-    }
-    var text = document.createElement('span');
-    text.className = 'hover-card-author-text';
-    var creator = info.authorName || '未标注';
-    var editor = info.lastEditorName || '';
-    text.textContent = '创建：' + creator + (editor && editor !== creator ? ' · 最近编辑：' + editor : '');
-    wrap.appendChild(text);
-    return wrap;
-  }
-  function nodeCardBody(info, skipNote) {
-    var wrap = document.createElement('div');
-    wrap.className = 'hover-card-detail';
-    var author = hoverAuthorLine(info);
-    if (author) wrap.appendChild(author);
-    if (info && info.note && !skipNote) {
-      var note = document.createElement('div');
-      note.className = 'hover-card-note';
-      note.textContent = String(info.note);
-      wrap.appendChild(note);
-    }
-    var linked = (info && info.edges ? info.edges : []).filter(function (e) { return e.kind !== 'passive'; });
-    [['out', '链接到'], ['in', '被链接自']].forEach(function (pair) {
-      var rows = linked.filter(function (e) { return e.direction === pair[0]; });
-      var sec = document.createElement('div');
-      sec.className = 'hover-card-sec';
-      var title = document.createElement('div');
-      title.className = 'hover-card-sec-title';
-      title.textContent = pair[1] + '（' + rows.length + '）';
-      sec.appendChild(title);
-      if (!rows.length) {
-        var empty = document.createElement('div');
-        empty.className = 'hover-card-empty';
-        empty.textContent = '暂无';
-        sec.appendChild(empty);
-      } else {
-        rows.slice(0, 8).forEach(function (row) {
-          var line = document.createElement('div');
-          line.className = 'hover-card-link';
-          line.textContent = (pair[0] === 'out' ? '→ ' : '← ') + (row.otherTitle || row.otherId || '');
-          sec.appendChild(line);
-        });
-      }
-      wrap.appendChild(sec);
-    });
-    return wrap;
-  }
-  function nodeCardMeta(info) {
-    var parts = [NODE_TYPE_LABEL[info.displayType || info.type] || '节点'];
-    if (info.isXref) parts.push('来自 ' + (info.docLabel || '其他文档'));
-    var linked = (info.edges || []).filter(function (e) { return e.kind !== 'passive'; });
-    if (linked.length) parts.push('连接 ' + linked.length + ' 条');
-    return parts.join(' · ');
-  }
-  function showNodeCard(info, owner, anchor) {
-    if (!info) return;
-    SF.info.show({
-      kind: NODE_TYPE_LABEL[info.displayType || info.type] || '节点',
-      title: info.displayTitle || info.title || info.id,
-      meta: nodeCardMeta(info),
-      body: nodeCardBody(info),
-      owner: owner || 'node',
-      anchor: anchor || null
-    });
-  }
-
-  function showEditorNodePopover(id, anchorEl) {
-    if (!kbMap || !kbMap.getNodeDetails) return;
-    var info = kbMap.getNodeDetails(id);
-    if (!info) { hideEditorNodePopover(); return; }
-    editorPopoverNodeId = id;
-    editorPopoverAnchor = anchorEl;
-    showNodeCard(info, 'editor', anchorEl);
-  }
-
-  function bindEditorNodePopover() {
-    doc.addEventListener('mouseover', function (event) {
-      if (event.target.closest && event.target.closest('a[href]:not(.sf-anchor)')) return;
-      var found = editorNodeFromTarget(event.target);
-      if (!found) return;
-      if (found.id.indexOf('note:') === 0) return;
-      clearTimeout(editorPopoverTimer);
-      if (editorPopoverNodeId === found.id && editorPopoverAnchor === found.el) return;
-      editorPopoverTimer = setTimeout(function () { showEditorNodePopover(found.id, found.el); }, 60);
-    });
-    doc.addEventListener('mouseout', function (event) {
-      var found = editorNodeFromTarget(event.target);
-      if (!found) return;
-      var to = event.relatedTarget;
-      if (to && found.el.contains(to)) return;
-      if (editorPopoverNodeId === found.id) {
-        editorPopoverNodeId = '';
-        editorPopoverAnchor = null;
-        SF.info.hideSoon(SF.info.delay(), 'editor');
-      }
-    });
-  }
 
   /* ---------- context menu ---------- */
   var ctxMenuEl = document.getElementById('context-menu');
@@ -15099,7 +14546,7 @@
       }, { icon: '✎' }),
       ctxItem('删除链接（置空）', function () {
         if (kbMap && kbMap.clearNodeLinks) {
-          kbMap.clearNodeLinks(id).then(function () { hideEditorNodePopover(); });
+          kbMap.clearNodeLinks(id).then(()=>SF.info.hide());
         }
       }, { icon: '⌫', danger: true }),
       ctxItem('删除节点…', function () {
@@ -16345,7 +15792,6 @@
   function bindUI() {
     bindContextMenu();
     bindEditorScrollbar();
-    bindEditorNodePopover();
     bindDropImport();
     /* 「体检」按钮由 JS 运行时注入（不改 ui/index.html）：优先链接面板头
        （当前版本已取消「链接」面板，见变更记录），回退到「图表」面板头。
@@ -16783,7 +16229,6 @@
     bindTermEditor();
     bindTermStyle();
     bindTermTables();
-    bindTermTip();
     bindRegisters();
 
     document.addEventListener('keydown', function (event) {
@@ -17855,6 +17300,7 @@
       termTableName: table ? table.name : '',
       theme: read('sf-desk-theme') || (SF.DEFAULT_THEME || 'dark-modern'),
       docCss: docCss,
+      hoverCss: cssStore.previews,
       docPath: current.path
     });
     try {

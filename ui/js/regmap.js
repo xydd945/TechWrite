@@ -756,10 +756,25 @@ window.SF.regmap = (function () {
     box.appendChild(el('div', 'regmap-callout-label'));
     return box;
   }
+  // Keep field metadata out of serialized Markdown and the HTML export.
+  const registerForGraphic=new WeakMap();
+  function fieldDetails(segment){
+    const wrapper=segment.closest('.regmap-split-graphic')||segment.closest('.regmap-graphic');
+    const register=registerForGraphic.get(wrapper);
+    const field=register?.fields?.[Number(segment.dataset.regField)];
+    if(field)return {register:register.name,field};
+    // Restored and cloned DOM may lack the map entry.
+    const block=segment.closest('.regmap-register');
+    const cells=block?.querySelector('.regmap-fields tbody')?.rows[Number(segment.dataset.regField)]?.cells;
+    if(cells?.length>=5)return {register:block.querySelector('.regmap-reg-name')?.textContent,
+      field:{bits:cells[0].textContent,name:cells[1].textContent,access:cells[2].textContent,reset:cells[3].textContent,description:cells[4].textContent}};
+    return null;
+  }
   function splitRegisterGraphic(register, width, options) {
     var chunkBits = options.splitBits || getDefaultSplitBytes() * 8;
     if (chunkBits < 8 || chunkBits > 64) chunkBits = 32;
     var wrapper = el('div', 'regmap-graphic regmap-split-graphic');
+    registerForGraphic.set(wrapper,register);
     var head = el('div', 'regmap-graphic-head');
     head.appendChild(el('span', 'regmap-graphic-name', register.name || '未命名寄存器'));
     var position = register.range || register.offset || '';
@@ -823,6 +838,7 @@ window.SF.regmap = (function () {
     var segments = parsed.segments;
     var bitOffset = options.bitOffset || 0;
     var wrapper = el('div', 'regmap-graphic');
+    registerForGraphic.set(wrapper,register);
     if (!options.hideHead) {
       var head = el('div', 'regmap-graphic-head');
       head.appendChild(el('span', 'regmap-graphic-name', register.name || '未命名寄存器'));
@@ -2692,6 +2708,7 @@ window.SF.regmap = (function () {
     newRegister: newRegister,
     serializeGroup: serializeGroup,
     blockBase:blockBase,renderIn: renderIn,prepareFences:prepareFences,renderWindowed:renderWindowed,
+    previewRegister:slotBlock,fieldDetails:fieldDetails,
     slotText:slotText,bindViewport:bindViewport,releaseViewport:releaseViewport,revealSlot:revealSlot,exportContent:exportContent,
     enumValues:enumValues,enumText:enumText,parseEnums:parseEnums,
     renderFigure: renderFigure,

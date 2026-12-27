@@ -47,13 +47,8 @@
     word: null,
     autoTimer: 0,
     suppress: false,
-    hoverTimer: 0,
     hoverWord: '',
-    hoverX: 0,
-    hoverY: 0,
-    hoverKeep: false,
     hoverModifierDown: false,
-    pointerWord: '',
     pointerX: 0,
     pointerY: 0,
     pointerInSource: false,
@@ -269,7 +264,7 @@
   function clear() {
     clearTimeout(state.timer);
     clearTimeout(state.autoTimer);
-    clearTimeout(state.hoverTimer);
+    state.pointerInSource = false;
     state.seq++;
     state.path='';
     invalidateContext('');
@@ -609,7 +604,6 @@
   }
 
   /* ---------- 悬停提示（VS Code 风格） ---------- */
-  var HOVER_DELAY = 380;
   var KIND_COLOR = {
     Variable: '#5b9bd5', FormalArgument: '#5b9bd5',
     Parameter: '#c9973b', system: '#c9973b',
@@ -867,81 +861,62 @@
     return String(p || '').replace(/^.*[\\/]/, '');
   }
 
-  function ensureHover() {
-    var node = document.getElementById('slang-hover');
-    if (node) return node;
-    node = document.createElement('div');
-    node.id = 'slang-hover';
-    node.className = 'slang-hover hidden';
-    node.addEventListener('mouseenter', function () { state.hoverKeep = true; });
-    node.addEventListener('mouseleave', function () { state.hoverKeep = false; hideHover(); });
-    node.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('.slang-hover-go') : null;
-      if (!btn) return;
-      ev.preventDefault();
-      hideHover();
-      reveal(btn.getAttribute('data-path'), parseInt(btn.getAttribute('data-line'), 10),
-        parseInt(btn.getAttribute('data-col'), 10));
-    });
-    document.body.appendChild(node);
-    return node;
+  function showSymbol(source){
+    if(!SF.info || !SF.tips.enabled('hdl') || popupVisible())return;
+    const x=state.pointerX,y=state.pointerY;
+    const pos=posFromPoint(source,x,y);
+    const name=pos<0?'':wordAt(source.value,pos)||wordAt(source.value,pos-1);
+    if(!name){hideHover(true);return;}
+    showHoverAt(name,x,y);
   }
-
-  function placeHover(node, x, y) {
-    var pad = 14;
-    var w = node.offsetWidth || 260;
-    var h = node.offsetHeight || 70;
-    var left = x + pad;
-    var top = y + pad;
-    if (left + w > window.innerWidth - 10) left = x - w - pad;
-    if (top + h > window.innerHeight - 10) top = y - h - pad;
-    node.style.left = Math.max(8, left) + 'px';
-    node.style.top = Math.max(8, top) + 'px';
+  function showHoverAt(name,x,y){
+    const source=els().source;
+    if(!source || !state.hoverModifierDown || !SF.info || !SF.tips.enabled('hdl') || popupVisible())return;
+    const file=state.path;
+    if(name===state.hoverWord && SF.info.ownedBy('hdl'))return;
+    state.hoverWord=name;
+    const anchor=()=>({left:SF.clientToRectX(x-4),top:SF.clientToRectY(y-9),
+      right:SF.clientToRectX(x+4),bottom:SF.clientToRectY(y+9)});
+    SF.info.preview('hdl',anchor,()=>{
+      if(!state.hoverModifierDown || popupVisible())return;
+      const info=hoverInfo(name,source.value);
+      if(!info){hideHover();return;}
+      const node=document.createElement('div');
+      node.id='slang-hover';
+      node.className='slang-hover';
+      node.innerHTML=hoverHtml(info);
+      node.querySelector('.slang-hover-head')?.remove();
+      const go=node.querySelector('.slang-hover-go');
+      const actions=[];
+      if(go){
+        node.querySelector('.slang-hover-foot').remove();
+        actions.push({id:'go-definition',label:'跳转到定义',icon:'open',primary:true,title:'Alt + 点击标识符',
+          onClick:()=>reveal(info.def.path,info.def.line,info.def.col)});
+      }
+      const where=info.def?.line?basename(info.def.path||file)+':'+info.def.line:'';
+      return {kind:'HDL',meta:[info.kind,where].filter(Boolean).join(' · '),title:name,body:node,
+        size:'wide',actions,copyText:node.querySelector('.slang-hover-code').textContent,copyLabel:'复制声明',
+        onClose:()=>{node.classList.add('hidden');if(state.hoverWord===name)state.hoverWord='';}};
+    },{key:name,source,valid:()=>state.path===file});
   }
-
-  function showHoverAt(name, x, y) {
-    var e = els();
-    if (!e.source || langOf(state.path) !== 'hdl') return;
-    if (!state.hoverModifierDown) return;
-    if (popupVisible()) return;
-    var info = hoverInfo(name, e.source.value);
-    if (!info) { hideHover(); return; }
-    var node = ensureHover();
-    node.innerHTML = hoverHtml(info);
-    node.classList.remove('hidden');
-    placeHover(node, x, y);
+  function hideHover(grace=false) {
+    state.hoverWord='';
+    if(SF.info?.pinned())return;
+    if(grace===true)SF.info?.hideSoon(undefined,'hdl');
+    else SF.info?.hide('hdl');
   }
-
-  function hideHover() {
-    clearTimeout(state.hoverTimer);
-    state.hoverWord = '';
-    var node = document.getElementById('slang-hover');
-    if (node) node.classList.add('hidden');
-  }
-
   function onHoverMove(ev) {
-    var e = els();
-    if (!e.source || langOf(state.path) !== 'hdl') return;
-    state.pointerInSource = true;
-    state.pointerX = ev.clientX;
-    state.pointerY = ev.clientY;
-    if (popupVisible()) { hideHover(); return; }
-    var pos = posFromPoint(e.source, ev.clientX, ev.clientY);
-    if (pos < 0) { state.pointerWord = ''; hideHover(); return; }
-    var name = wordAt(e.source.value, pos) || wordAt(e.source.value, pos - 1);
-    state.pointerWord = name || '';
-    if (!name) { hideHover(); return; }
-    var withModifier = !!(ev.ctrlKey || ev.metaKey);
-    state.hoverModifierDown = withModifier;
-    if (!withModifier) { hideHover(); return; }
-    if (name === state.hoverWord) return;
-    clearTimeout(state.hoverTimer);
-    state.hoverWord = name;
-    state.hoverX = ev.clientX;
-    state.hoverY = ev.clientY;
-    state.hoverTimer = setTimeout(function () {
-      showHoverAt(state.hoverWord, state.hoverX, state.hoverY);
-    }, HOVER_DELAY);
+    const source=els().source;
+    if(!source || langOf(state.path)!=='hdl')return;
+    state.pointerInSource=true;
+    state.pointerX=ev.clientX;state.pointerY=ev.clientY;
+    state.hoverModifierDown=!!(ev.ctrlKey||ev.metaKey);
+    // A plain pointer move must never read/split the whole source buffer.
+    if(!state.hoverModifierDown || ev.buttons || popupVisible()){
+      if(state.hoverWord)hideHover();
+      return;
+    }
+    showSymbol(source);
   }
 
   /* ---------- 事件 ---------- */
@@ -949,27 +924,15 @@
     var e = els();
     if (!e.source) return;
     e.source.addEventListener('mousemove', onHoverMove);
-    /* 鼠标移向提示卡时不要立刻关掉，留一点余量让用户点到「跳转到定义」 */
-    e.source.addEventListener('mouseleave', function () {
-      state.pointerInSource = false;
-      state.pointerWord = '';
-      setTimeout(function () { if (!state.hoverKeep) hideHover(); }, 160);
+    e.source.addEventListener('mouseleave',()=>{
+      state.pointerInSource=false;
+      hideHover(true);
     });
     function isModifierKey(ev) { return ev.key === 'Control' || ev.key === 'Meta'; }
-    window.addEventListener('keydown', function (ev) {
-      if (!isModifierKey(ev)) return;
-      state.hoverModifierDown = true;
-      if (!state.pointerInSource || !state.pointerWord) return;
-      var e = els();
-      if (!e.source || langOf(state.path) !== 'hdl') return;
-      if (popupVisible() || state.hoverWord === state.pointerWord) return;
-      clearTimeout(state.hoverTimer);
-      state.hoverWord = state.pointerWord;
-      state.hoverX = state.pointerX;
-      state.hoverY = state.pointerY;
-      state.hoverTimer = setTimeout(function () {
-        if (state.hoverModifierDown) showHoverAt(state.hoverWord, state.hoverX, state.hoverY);
-      }, HOVER_DELAY);
+    window.addEventListener('keydown',function(ev){
+      if(!isModifierKey(ev)||ev.repeat)return;
+      state.hoverModifierDown=true;
+      if(state.pointerInSource && langOf(state.path)==='hdl')showSymbol(e.source);
     });
     window.addEventListener('keyup', function (ev) {
       if (!isModifierKey(ev)) return;

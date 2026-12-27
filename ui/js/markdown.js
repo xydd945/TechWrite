@@ -144,10 +144,11 @@ window.SF.markdown = (function () {
       atom.setAttribute('href', '#' + entry.id);
       atom.textContent = entry.text || (entry.prefix + ' ' + entry.number);
       atom.removeAttribute('title');
+      atom.removeAttribute('aria-label');
     } else {
       atom.removeAttribute('href');
       atom.textContent = /^tab:/.test(lookup) ? '表 ?' : '图 ?';
-      atom.title = '未找到图表引用：' + key;
+      atom.setAttribute('aria-label','未找到图表引用：' + key);
     }
     if (current && current !== atom) current.replaceWith(atom);
     return atom;

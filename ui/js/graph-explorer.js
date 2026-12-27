@@ -60,7 +60,14 @@
     let active=true, location=[], page=0, searchFrame=0;
     const pageSize=48;
     try { active=localStorage.getItem(choice)!=='full'; } catch {}
-    const lens = SF.graphLens(canvas, { visible:hooks.visible,select,open:hooks.open,zoom:text=>{ if (fit.textContent!==text) fit.textContent=text; } });
+    function previewCell(cell,spot) {
+      if(!cell){hooks.hover(null,true);return;}
+      const view=projection;
+      spot.valid=()=>active && view===projection;
+      if(cell.rows.length>1)spot.group={title:cell.title,rows:cell.rows,expand:()=>select(cell)};
+      hooks.hover(cell.rows.length>1?{id:cell.id}:cell.node,true,spot);
+    }
+    const lens = SF.graphLens(canvas, { visible:hooks.visible,select,hover:previewCell,open:hooks.open,zoom:text=>{ if (fit.textContent!==text) fit.textContent=text; } });
     function compact() { return root.clientWidth < 722; }
     function listOpen(open) {
       root.classList.toggle('ge-show',open);
@@ -186,6 +193,18 @@
       page=0;
       rows();
     }
+    function hoverRow(event){
+      const row=event.target.closest?.('.ge-row[data-id]');
+      if(!row || (event.relatedTarget?.nodeType&&row.contains(event.relatedTarget)))return;
+      if(event.relatedTarget?.closest?.('#hover-card') && (event.type==='mouseout'||event.type==='focusout'))return;
+      if(event.type==='mouseout'||event.type==='focusout'){hooks.hover(null,true);return;}
+      if(event.type==='focusin'&&!row.matches(':focus-visible'))return;
+      const node=network?.byId.get(row.dataset.id);
+      if(!node || event.buttons)return;
+      const view=projection;
+      hooks.hover(node,true,{source:row,rect:row,valid:()=>active&&view===projection});
+    }
+    for(const event of ['mouseover','mouseout','focusin','focusout'])list.addEventListener(event,hoverRow);
     function rows() {
       if (!data) return;
       list.replaceChildren();
@@ -194,7 +213,7 @@
         const n=item.arc?network.byId.get(item.id):item;
         const btn=document.createElement('button');
         btn.type='button'; btn.dataset.id=n.id;
-        btn.title=title(n);
+        btn.setAttribute('aria-label',title(n));
         btn.className='ge-row';
         if(n.id===chosen) btn.setAttribute('aria-current','true');
         const tag=document.createElement('span');

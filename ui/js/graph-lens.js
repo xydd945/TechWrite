@@ -90,6 +90,7 @@
     }
     function scene(next, keep) {
       const fitted = !saved || saved.fitted;
+      if (hovered) hooks.hover?.(null);
       graph = next;
       hovered = null;
       bounds = null;
@@ -300,6 +301,8 @@
     },{ passive:false });
     canvas.addEventListener('pointerdown', e => {
       if (e.button!==0) return;
+      if(hovered)hooks.hover?.(null);
+      hovered=null;
       canvas.focus({ preventScroll:true });
       canvas.setPointerCapture(e.pointerId);
       const rect=canvas.getBoundingClientRect();
@@ -320,11 +323,16 @@
         if (hovered===next) return;
         hovered=next;
         canvas.style.cursor=next?'pointer':'grab';
-        canvas.title=next ? next.title + (next.rows.length>1?' · 展开 '+next.rows.length+' 个节点':' · 双击定位') : '';
+        if(!next)hooks.hover?.(null);
+        else hooks.hover?.(next,{source:canvas,point:{x:e.clientX,y:e.clientY},rect:()=>{
+          const r=canvas.getBoundingClientRect(),sx=r.width/(w||1),sy=r.height/(h||1);
+          return {left:r.left+(next.sx-next.hw)*sx,top:r.top+(next.sy-next.hh)*sy,
+            width:next.hw*2*sx,height:next.hh*2*sy};
+        }});
         request();
       }
     });
-    canvas.addEventListener('pointerleave', () => { hovered=null; request(); });
+    canvas.addEventListener('pointerleave', () => { if(hovered)hooks.hover?.(null);hovered=null; request(); });
     canvas.addEventListener('pointerup', e => {
       if (!drag || e.pointerId!==drag.id) return;
       const hit=at(e), moved=drag.moved;

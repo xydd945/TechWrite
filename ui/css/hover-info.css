@@ -1,0 +1,127 @@
+/* The card shares workspace type, palette and scale, never the document's zoom. */
+#hover-card{
+  --signal:var(--accent);
+  --tint:color-mix(in srgb,var(--signal) 11%,var(--paper));
+  --hc-line:color-mix(in srgb,var(--ink) 14%,var(--paper));
+  --hc-border:color-mix(in srgb,var(--signal) 19%,var(--line));
+  --sheet:color-mix(in srgb,var(--paper) 86%,var(--paper-2));
+  position:fixed;inset:auto;z-index:9400;width:366px;height:auto;margin:0;padding:0;
+  display:flex;flex-direction:column;box-sizing:border-box;isolation:isolate;
+  color:var(--ink);background:var(--sheet);border:1px solid var(--hc-border);
+  border-radius:14px;overflow:visible;box-shadow:0 2px 5px rgb(0 10 24/.1),0 14px 44px -10px rgb(0 8 24/.28);
+  font:400 max(13px,var(--panel-font-size,13px))/1.58 var(--interface,system-ui);
+  text-align:left;white-space:normal;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;
+  opacity:0;pointer-events:none;transition:opacity .1s ease;
+}
+#hover-card[hidden],#hover-card [hidden]{display:none!important}
+#hover-card::backdrop{background:transparent;pointer-events:none}
+#hover-card[data-type=note]{--signal:var(--term-ochre)}
+#hover-card:is([data-type=link],[data-type=heading],[data-type=anchor],[data-type=figure]){--signal:var(--term-blue)}
+#hover-card:is([data-type=cite],[data-type=docs],[data-type=group]){--signal:var(--term-purple)}
+#hover-card[data-type=missing]{--signal:var(--term-red)}
+#hover-card[data-size=compact]{width:326px}
+#hover-card[data-size=wide]{width:436px}
+#hover-card[data-size=media]{width:506px}
+#hover-card.is-open{opacity:1;pointer-events:auto}
+#hover-card.is-pinned{border-color:color-mix(in srgb,var(--signal) 57%,var(--line))}
+#hover-card:not([data-side=free])::before{
+  content:"";position:absolute;box-sizing:border-box;width:12px;height:12px;background:var(--sheet);
+  transform:rotate(45deg);border:1px solid var(--hc-border);z-index:-1;pointer-events:none
+}
+#hover-card[data-side=below]::before{top:-6px;left:calc(var(--notch) - 6px);border-bottom:0;border-right:0}
+#hover-card[data-side=above]::before{bottom:-6px;left:calc(var(--notch) - 6px);border-left:0;border-top:0}
+#hover-card[data-side=right]::before{left:-6px;top:calc(var(--notch) - 6px);border-top:0;border-right:0}
+#hover-card[data-side=left]::before{right:-6px;top:calc(var(--notch) - 6px);border-left:0;border-bottom:0}
+/* A small pointer bridge at the caret, not a full-width invisible strip. */
+#hover-card:not([data-side=free])::after{content:"";position:absolute}
+#hover-card:is([data-side=above],[data-side=below])::after{height:11px;width:58px;left:clamp(0px,calc(var(--notch) - 29px),100% - 58px)}
+#hover-card[data-side=below]::after{bottom:100%}
+#hover-card[data-side=above]::after{top:100%}
+#hover-card:is([data-side=right],[data-side=left])::after{width:11px;height:58px;top:clamp(0px,calc(var(--notch) - 29px),100% - 58px)}
+#hover-card[data-side=right]::after{right:100%}
+#hover-card[data-side=left]::after{left:100%}
+#hover-card button{
+  appearance:none;border:1px solid transparent;background:none;cursor:pointer;box-sizing:border-box;
+  color:var(--ink-2);padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;
+  gap:6px;min-width:0;line-height:1.4;font-family:inherit;font-size:inherit;
+  border-radius:7px;user-select:none;transition:background-color .12s,color .12s,border-color .12s
+}
+#hover-card button:hover{color:var(--ink);background:var(--tint)}
+#hover-card button:active{background:color-mix(in srgb,var(--signal) 21%,var(--paper))}
+#hover-card :is(button,.hover-card-scroll):focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+#hover-card button svg{flex-shrink:0}
+#hover-card .hover-card-head{display:flex;align-items:center;gap:8px;flex:none;min-width:0;padding:10px 10px 7px 15px;cursor:grab;touch-action:none;user-select:none}
+#hover-card.is-dragging .hover-card-head{cursor:grabbing}
+#hover-card-icon{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:8px;background:var(--tint);color:var(--signal)}
+#hover-card-kind{font-size:12px;font-weight:650;letter-spacing:.018em;color:var(--signal);flex:none}
+#hover-card-meta{display:block;min-width:0;font-size:11.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink-3)}
+#hover-card-meta::before{content:"";display:inline-block;margin-right:8px;width:1px;height:.9em;vertical-align:-.04em;background:var(--hc-line)}
+#hover-card .hover-controls{margin-left:auto;display:flex;gap:1px;flex:none}
+#hover-card .hover-controls button{width:27px;height:27px;color:var(--ink-3)}
+#hover-card .hover-controls button:is([aria-pressed=true],:hover){background:var(--tint);color:var(--signal)}
+#hover-card .hover-controls #hover-card-close:hover{color:var(--term-red);background:color-mix(in srgb,var(--term-red) 12%,var(--paper))}
+#hover-card .hover-card-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;padding:2px 16px 15px;cursor:auto;border-radius:0 0 13px 13px}
+#hover-card-title{font-family:var(--interface,system-ui);font-size:1.22em;line-height:1.42;font-weight:650;color:var(--ink);margin:0;letter-spacing:-.014em;text-wrap:pretty}
+#hover-card-body{color:var(--ink-2);white-space:pre-line}
+#hover-card-title:not([hidden])+#hover-card-body:not([hidden]){margin-top:7px}
+#hover-card-body :where(p,dl,dt,dd){padding:0;margin:0}
+#hover-card-body>div{white-space:normal}
+#hover-card-body .hc-prose{white-space:pre-wrap;line-height:1.68;overflow-wrap:anywhere}
+#hover-card .hc-details{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;
+  padding-top:10px;margin-top:11px;border-top:1px solid var(--line-soft);font-size:12px}
+#hover-card .hc-details:first-child{margin:0;padding:0;border:0}
+#hover-card .hc-details dt{color:var(--ink-3)}
+#hover-card .hc-details dd{min-width:0;white-space:pre-line}
+#hover-card .hc-mono{font:12px/1.55 var(--font-mono);color:var(--ink-2);white-space:pre-wrap}
+#hover-card .hc-address{background:var(--paper);border:1px solid var(--line-soft);border-radius:7px;padding:7px 9px}
+#hover-card .hc-secondary{font-size:.93em;color:var(--ink-3);margin:4px 0}
+#hover-card .hc-byline{display:flex;gap:7px;align-items:center;margin-top:10px;color:var(--ink-3);font-size:12px}
+#hover-card .hc-byline .sf-avatar{width:19px;height:19px;font-size:9px;flex:none}
+#hover-card .hc-section{margin-top:11px;padding-top:9px;border-top:1px solid var(--line-soft)}
+#hover-card .hc-section:first-child{border:0;padding:0;margin:0}
+#hover-card .hc-section-title{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px;color:var(--ink-2);margin-bottom:3px}
+#hover-card .hc-count{padding:0 6px;border-radius:5px;background:var(--tint);font:600 11px/1.7 var(--font-mono);color:var(--signal)}
+#hover-card .hc-row{width:100%;height:31px;gap:8px;justify-content:flex-start;text-align:left;padding:0 6px}
+#hover-card .hc-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+#hover-card .hc-row svg{color:var(--ink-3);width:14px;height:14px}
+#hover-card .hc-row:hover svg{color:var(--signal)}
+#hover-card .hc-row small{font-size:11px;color:var(--ink-3);flex:none}
+#hover-card .hc-next{padding:5px 7px;font-size:12px;color:var(--accent-link)}
+#hover-card .hc-reference+.hc-reference{margin-top:11px;border-top:1px solid var(--line);padding-top:12px}
+#hover-card .hc-reference-key{font:600 12px/1.5 var(--font-mono);color:var(--signal)}
+#hover-card .hc-reference-title{font-weight:600;color:var(--ink);margin:4px 0}
+#hover-card .hc-reference-link{color:var(--accent-link);font-size:12px;text-align:left;overflow-wrap:anywhere;margin-top:4px}
+#hover-card .hc-preview{overflow:auto;max-height:280px;overscroll-behavior:contain;text-align:center;padding:8px;background:var(--paper);
+  border:1px solid var(--line-soft);border-radius:8px;scrollbar-width:thin}
+#hover-card .hc-preview figure{margin:0;padding:0}
+#hover-card .hc-preview :is(img,svg){display:block;max-width:100%;max-height:248px;width:auto;height:auto;margin:auto}
+#hover-card .hc-preview table{font-size:12px;text-align:left;border-collapse:collapse}
+#hover-card .hc-preview :is(th,td){padding:4px 8px;border:1px solid var(--line)}
+#hover-card .hc-preview .regmap{margin:0;text-align:left;background:transparent;border:0;box-shadow:none}
+#hover-card .hover-card-actions{flex:none;padding:9px 14px 11px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;border-top:1px solid var(--line-soft)}
+#hover-card .hover-card-actions button{border-color:var(--hc-line);font-size:12px;min-height:30px;padding:4px 10px;font-weight:550}
+#hover-card .hover-card-actions .primary{background:var(--accent-bg);color:var(--accent);border-color:transparent;margin-left:auto}
+#hover-card .hover-card-actions .primary:hover{color:var(--on-accent);background:var(--accent)}
+#hover-card .hover-card-actions svg{width:14px;height:14px}
+#hover-card.is-open .hover-card-scroll{animation:hc-enter .15s cubic-bezier(.21,.76,.22,1)}
+@keyframes hc-enter{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
+.reduce-motion #hover-card,.reduce-motion #hover-card *{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){#hover-card,#hover-card *{transition:none!important;animation:none!important}}
+@media(forced-colors:active){#hover-card{border:1px solid CanvasText}#hover-card button{border:1px solid ButtonText}}
+@media print{#hover-card{display:none!important}}
+
+#hover-card .hc-pages{display:flex;align-items:center;gap:9px;font-size:11px;justify-content:space-between;color:var(--ink-3)}
+#hover-card .hc-next:disabled{color:var(--ink-faint);cursor:default;background:transparent}
+#hover-card .hc-reg-tags{font:600 12px/1.65 var(--font-mono);color:var(--ink-2);white-space:pre-wrap;margin:4px 0 8px}
+#hover-card .hc-register{margin-top:10px;text-align:left}
+#hover-card .hc-register .regmap-fields{width:100%;margin:8px 0 0}
+#hover-card .hc-register .regmap-graphic{margin-top:4px}
+#hover-card .hc-register .regmap-graphic .regmap-callout{display:none}
+
+#hover-card.is-dragging{will-change:transform}
+#hover-card[data-type=field]{--signal:var(--term-green)}
+#hover-card[data-type=edge]{--signal:var(--term-blue)}
+#hover-card .hc-route .hc-row{height:auto;min-height:32px}
+#hover-card .hc-route .hc-row>span{white-space:normal}
+#hover-card .hc-route .hc-row+.hc-row{margin-top:2px}

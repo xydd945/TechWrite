@@ -433,7 +433,6 @@ window.SF.nodegraph = (function () {
         amber:token('term-ochre','#b46b25'),violet:token('term-purple','#8345bd')};
     }
     var moved = false;
-    var lastPointer = { x: 0, y: 0 };
     var docsCache = null;
     var sharedXrefs = [];
     var sharedLinks = [];
@@ -4694,12 +4693,12 @@ window.SF.nodegraph = (function () {
       function button(label, x, action, danger) {
         ctx.save();
         roundRect(x, by, 22, 22, 5);
-        ctx.fillStyle = danger ? '#9f1239' : '#fbfcfc';
+        ctx.fillStyle = surface.paper;
         ctx.fill();
-        ctx.strokeStyle = danger ? '#9f1239' : 'rgba(65,90,119,.45)';
+        ctx.strokeStyle = danger ? surface.red : surface.line;
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = danger ? '#fff' : '#243642';
+        ctx.fillStyle = danger ? surface.red : surface.ink;
         ctx.font = '600 14px "Segoe UI",sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -4724,59 +4723,6 @@ window.SF.nodegraph = (function () {
         x -= 24;
       }
       if (!isRoot) button('×', bx, 'delete', true);
-    }
-    function drawTooltip() {
-      if (!hover && !hoverEdge) return;
-      /* 鼠标已经移到 +/× 上时不要再用浮动层遮住按钮。 */
-      if (buttonAt(lastPointer)) return;
-      var lines;
-      if (hoverEdge) {
-        var ea = nodeById(hoverEdge.from);
-        var eb = nodeById(hoverEdge.to && hoverEdge.to.id);
-        var edgeKindText = edgeSemanticLabel(edgeSemanticKind(hoverEdge));
-        lines = [(hoverEdge.explicit ? '主动连接' : (hoverEdge.tree ? '层级连接' : '被动连接')) +
-          (edgeKindText ? ' · ' + edgeKindText : '') + ' · ' +
-          (ea ? ea.title : hoverEdge.from) + ' → ' + (eb ? eb.title : '')];
-        if (hoverEdge.explicit) lines.push('点击边可删除连接，节点保留');
-      } else {
-        lines = [TYPE_LABEL[hover.type] + ' · ' + hover.title];
-        var seen = Object.create(null);
-        edges.forEach(function (e) {
-          if (e.from !== hover.id && (!e.to || e.to.id !== hover.id)) return;
-          var other = nodeById(e.from === hover.id ? (e.to && e.to.id) : e.from);
-          if (!other || other === hover) return;
-          var key = other.id;
-          if (seen[key]) return;
-          seen[key] = true;
-          lines.push((e.from === hover.id ? '→ ' : '← ') + other.title);
-        });
-        if (hover.type === 'doc' && hover.path && !hover.root) lines.push(hover.path);
-        if (hover.type === 'file' && hover.path) lines.push(hover.path);
-        if (hover.type === 'url') lines.push(hover.url);
-      }
-      if (lines.length > 9) {
-        var rest = lines.length - 9;
-        lines = lines.slice(0, 9);
-        lines.push('… 另有 ' + rest + ' 个连接');
-      }
-      ctx.save();
-      ctx.font = '11px "Segoe UI","Microsoft YaHei",sans-serif';
-      var w = 0;
-      lines.forEach(function (line) { w = Math.max(w, ctx.measureText(shortText(line, 64)).width); });
-      w = Math.min(width - 16, w + 18);
-      var h = lines.length * 18 + 12;
-      var x = Math.min(width - w - 8, Math.max(8, lastPointer.x + 14));
-      var y = Math.min(height - h - 8, Math.max(8, lastPointer.y + 14));
-      roundRect(x, y, w, h, 5);
-      ctx.fillStyle = 'rgba(52,45,36,.94)';
-      ctx.fill();
-      ctx.fillStyle = '#f7f1e4';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      lines.forEach(function (line, i) {
-        ctx.fillText(shortText(line, 64), x + 9, y + 7 + i * 18);
-      });
-      ctx.restore();
     }
     function drawEmpty() {
       if (nodes.length > 1) return;
@@ -5043,20 +4989,39 @@ window.SF.nodegraph = (function () {
       return null;
     }
     var hoverNotifyId = '';
-    function notifyNodeHover(node, force) {
+    function notifyEdgeHover(edge,event){
+      const id='edge:'+edge.id;
+      if(hoverNotifyId===id || !options.onNodeHover)return;
+      const from=nodeById(edge.from),to=nodeById(edge.to?.id);
+      if(!from || !to){notifyNodeHover(null);return;}
+      const x=event.clientX,y=event.clientY;
+      const kind=edgeSemanticLabel(edgeSemanticKind(edge))||(edge.tree?'层级':edge.explicit?'手动':'自动');
+      notifyNodeHover({id},false,{source:canvas,preferred:'below',point:{x,y},
+        rect:()=>({left:SF.clientToRectX(x-4),top:SF.clientToRectY(y-5),
+          right:SF.clientToRectX(x+4),bottom:SF.clientToRectY(y+5)}),
+        edge:{from,to,kind},valid:()=>!explorer?.active && nodeById(from.id)===from && nodeById(to.id)===to});
+    }
+    function notifyNodeHover(node, force, spot) {
       if (typeof options.onNodeHover !== 'function') return;
-      var template = node ? {
-        id: node.id,
-        type: node.type,
-        title: node.title,
-        headingLevel: node.headingLevel,
-        path: node.path || '',
-        url: node.url || ''
-      } : null;
-      var nextId = template ? template.id : '';
-      if (!force && nextId === hoverNotifyId) return;
-      hoverNotifyId = nextId;
-      try { options.onNodeHover(template); } catch (e) {}
+      const id=node?.id||'';
+      if (!force && id===hoverNotifyId) return;
+      hoverNotifyId=id;
+      if(node && !spot && !(explorer?.active)){
+        spot={source:canvas,preferred:'below',valid:()=>nodeById(id)===node && !explorer?.active,
+          rect:()=>{
+            const r=canvas.getBoundingClientRect(),p=toScreen(node);
+            const sx=r.width/(width||1),sy=r.height/(height||1);
+            // Keep the expand, link and delete buttons accessible.
+            let left=p.x-p.w/2,right=p.x+p.w/2,top=p.y-p.h/2,bottom=p.y+p.h/2;
+            if(hover===node)for(const b of buttons){
+              left=Math.min(left,b.x);right=Math.max(right,b.x+b.w);
+              top=Math.min(top,b.y);bottom=Math.max(bottom,b.y+b.h);
+            }
+            return {left:r.left+left*sx,top:r.top+top*sy,right:r.left+right*sx,bottom:r.top+bottom*sy};
+          }};
+      }
+      options.onNodeHover(node?{id,type:node.type,title:node.title,headingLevel:node.headingLevel,
+        path:node.path||'',url:node.url||''}:null,spot);
     }
     function buttonAt(p) {
       for (var i = buttons.length - 1; i >= 0; i--) {
@@ -5921,7 +5886,6 @@ window.SF.nodegraph = (function () {
     function bindEvents() {
       canvas.addEventListener('mousemove', function (event) {
         var p = localPoint(event);
-        lastPointer = p;
         if (nodeDrag) {
           var ndx = p.x - drag.x, ndy = p.y - drag.y;
           if (Math.abs(p.x - nodeDrag.startX) + Math.abs(p.y - nodeDrag.startY) > 2) moved = true;
@@ -5972,7 +5936,8 @@ window.SF.nodegraph = (function () {
           return;
         }
         if (ed) {
-          hover = null; hoverEdge = ed; notifyNodeHover(null); scheduleDraw();
+          if(hoverEdge!==ed){hover=null;hoverEdge=ed;scheduleDraw();}
+          notifyEdgeHover(ed,event);
           return;
         }
         hoverEdge = null;
@@ -6950,7 +6915,7 @@ window.SF.nodegraph = (function () {
     function contextMenuAt(event) {
       var n = event ? nodeAt(localPoint(event)) : null;
       hover = n;
-      notifyNodeHover(n);
+      notifyNodeHover(null,true);
       draw();
       return n;
     }
@@ -7479,6 +7444,8 @@ window.SF.nodegraph = (function () {
       visible:panelShown,
       open:activate, link:openLinkEditor, hover:notifyNodeHover,
       switch:function (enabled) {
+        hoverNotifyId='';
+        SF.info?.hide('graph');
         if (enabled) {
           stopDragForceLoop();stopForceMotion(false);
           stopFreeSettle(false);stopInitialSettle(false);stopField(false);
@@ -7611,7 +7578,7 @@ window.SF.nodegraph = (function () {
         view.x = width / 2 - n.x * scale;
         view.y = height / 2 - n.y * scale;
         hover = n;
-        notifyNodeHover(n);
+        notifyNodeHover(null,true);
         draw();
         return true;
       });
@@ -8104,11 +8071,12 @@ window.SF.nodegraph = (function () {
         for (var lv = 1; lv <= 6; lv++) { if (headingLevels[lv] !== false) return true; }
         return false;
       },
-      getNodeDetails: function (id) {
+      getNodeDetails: function (id, query) {
         if (docPath !== (options.getCurrentPath() || '')) return null;
-        /* 图谱面板没打开时也要拿到最新的入边/出边，供编辑窗悬浮窗使用。 */
+        // Reading a tooltip cannot rebuild a hidden graph or start physics.
+        // Explicit navigation still refreshes the full model when needed.
         var n = nodeById(id);
-        if (!n || !api.isVisible()) build();
+        if (!query?.cached && (!n || !api.isVisible())) build();
         n = nodeById(id);
         if (!n) return null;
         var rows = [];
@@ -8127,9 +8095,9 @@ window.SF.nodegraph = (function () {
             deletable: !!e.explicit
           });
         });
-        rows.sort(function (a, b) { return a.direction === b.direction ? 0 : (a.direction === 'out' ? -1 : 1); });
+        if(!query?.cached)rows.sort(function (a, b) { return a.direction === b.direction ? 0 : (a.direction === 'out' ? -1 : 1); });
         return {
-          id: n.id, type: n.type, title: n.title,
+          id: n.id, type: n.type, title: n.title, url:n.url||'', headingLevel:n.headingLevel||0,
           displayType: displayNodeType(n),
           xrefTargetType: n.xrefTargetType || '',
           docLabel: n.docLabel || '',
