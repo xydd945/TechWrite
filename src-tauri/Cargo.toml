@@ -20,6 +20,7 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 remote-proto = { path = "../remote-proto" }
+dw-devices = { path = "../device-core" }
 dw-wave = { path = "../wave-core" }
 rust_xlsxwriter = "0.103"
 base64 = "0.22"

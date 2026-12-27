@@ -103,6 +103,9 @@ for (const dir of ['src-tauri/src','src-tauri/capabilities','src-tauri/icons','s
   'src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/build.rs','src-tauri/tauri.conf.json',
   'remote-proto/src','remote-proto/Cargo.toml']) mirror(dir);
 if(fs.existsSync(path.join(source,'sdk/simulation/session.py')))mirror('sdk/simulation');
+if (fs.existsSync(path.join(source,'device-core/Cargo.toml'))) {
+  for (const file of ['src','Cargo.toml']) mirror('device-core/'+file);
+}
 if (fs.existsSync(path.join(source,'wave-core/Cargo.toml'))) {
   for (const file of ['src','Cargo.toml']) mirror('wave-core/'+file);
 }
@@ -142,7 +145,11 @@ if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
   patch('src/panel_windows.rs', [['.disable_drag_drop_handler()', '.disable_drag_drop_handler()\n        .on_web_resource_request(crate::bench::live_resource)']]);
 }
 if(fs.existsSync(path.join(rust,'src/remote/traces.rs'))){
-  const test=fs.readFileSync(path.join(root,'tools/workbench/trace-transport.rs'),'utf8');
+  const hasDevices=fs.existsSync(path.join(rust,'src/remote/devices.rs'));
+  const fixture=fs.readFileSync(path.join(root,'tools/workbench/trace-transport.rs'),'utf8');
+  const test=hasDevices?fixture:fixture.split('pub(super) async fn device_transport_fixture')[0];
+  if(hasDevices)patch('src/remote/devices.rs',[['    if let Some(id) = session_id {',
+    '    if session_id.as_deref()==Some("bench-device"){return super::traces::device_transport_fixture(payload).await;}\n    if let Some(id) = session_id {']]);
   const sig='async fn transport(state: &RemoteState, id: &str) -> Result<Transport, String> {';
   patch('src/remote/traces.rs',[[sig,test+'\n'+sig+'\n    if matches!(id,"bench-wave"|"bench-wave-next"){return trace_transport_fixture(id).await;}']]);
 }

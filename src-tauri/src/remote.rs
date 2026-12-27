@@ -22,6 +22,7 @@
 //!    server」这一步无法在它上面跑；这一半需要真实 OpenSSH（本机 Windows OpenSSH
 //!    Server 或 Linux 主机），在应用里填 `127.0.0.1:22`（tester/密码）连接即可。
 
+pub mod devices;
 pub mod traces;
 use remote_proto::{
     encode_line, Empty, ErrorKind, ExecParams, ExecResult, FsListParams, FsListResult,
@@ -48,11 +49,11 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::ssh::{self, ExecCapture, SshConnectRequest, SshState};
 
-/// 与 `remote-server` 的包版本保持一致（设计契约 v1.27.0）。
+/// 与 `remote-server` 的包版本保持一致（设计契约 v1.28.0）。
 ///
 /// 同时用于两处：远端安装目录 `~/.digwriter-server/<version>/`，以及 hello 的
 /// `version` 校验。发布时随 `remote-server/Cargo.toml` 一起改。
-pub(crate) const SERVER_VERSION: &str = "1.27.0";
+pub(crate) const SERVER_VERSION: &str = "1.28.0";
 
 /// 普通 `fs.*` 请求超时。
 const RPC_TIMEOUT_SECS: u64 = 60;
@@ -1956,15 +1957,15 @@ mod tests {
     fn remote_paths_are_absolute_and_versioned() {
         assert_eq!(
             server_install_dir("/home/u", SERVER_VERSION),
-            "/home/u/.digwriter-server/1.27.0"
+            "/home/u/.digwriter-server/1.28.0"
         );
         assert_eq!(
             server_remote_path("/home/u/", "linux").expect("linux"),
-            "/home/u/.digwriter-server/1.27.0/digwriter-server-linux-x64"
+            "/home/u/.digwriter-server/1.28.0/digwriter-server-linux-x64"
         );
         assert_eq!(
             server_remote_path("C:/Users/u", "windows").expect("windows"),
-            "C:/Users/u/.digwriter-server/1.27.0/digwriter-server-windows-x64.exe"
+            "C:/Users/u/.digwriter-server/1.28.0/digwriter-server-windows-x64.exe"
         );
         assert_eq!(remote_join("C:\\Users\\u\\", &["docs", "a.md"]), "C:\\Users\\u/docs/a.md");
     }
@@ -1972,9 +1973,9 @@ mod tests {
     #[test]
     fn remote_start_command_quotes_path() {
         assert_eq!(
-            server_start_command("/home/u/.digwriter-server/1.27.0/digwriter-server", None)
+            server_start_command("/home/u/.digwriter-server/1.28.0/digwriter-server", None)
                 .expect("ok"),
-            "\"/home/u/.digwriter-server/1.27.0/digwriter-server\" --stdio"
+            "\"/home/u/.digwriter-server/1.28.0/digwriter-server\" --stdio"
         );
         assert!(server_start_command("/home/u/\"evil\" --stdio", None).is_err());
         assert!(server_start_command("/home/u/x\nrm -rf /", None).is_err());
@@ -2122,7 +2123,7 @@ mod tests {
         let hello_rx = client.arm_hello();
         // hello 通知
         client.dispatch_line(
-            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.27.0","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
+            r#"{"jsonrpc":"2.0","method":"server/hello","params":{"protocol":1,"version":"1.28.0","platform":"linux","arch":"x86_64","home":"/home/u"}}"#,
         );
         let hello = futures_lite_block_on(client.wait_hello(hello_rx)).expect("hello");
         assert_eq!(hello.version, SERVER_VERSION);

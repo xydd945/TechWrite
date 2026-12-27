@@ -53,7 +53,7 @@ const lessons = [
 
 const notices = [
   'LICENSE','ui/vendor/editor/LICENSES.txt','ui/vendor/editor/DOMPurify-LICENSE.txt',
-  'licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
+  'licenses/device-runtime.txt','licenses/wave-runtime.txt','licenses/ziroeda/LICENSE','licenses/ziroeda/NOTICE.md','licenses/ziroeda/kicad-libraries.md',
   'ui/vendor/ocr/LICENSE','ui/vendor/ocr/THIRD-PARTY.txt','ui/vendor/xterm/LICENSE',
   'ui/vendor/hdl/yosys2digitaljs.LICENSE.txt','ui/vendor/hdl/digitaljs/LICENSE',
   'ui/vendor/hdl/digitaljs/main.js.LICENSE.txt','ui/vendor/hdl/digitaljs/285.main.js.LICENSE.txt',

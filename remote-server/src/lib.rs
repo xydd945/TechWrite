@@ -6,6 +6,7 @@
 //!
 //! 入口见 [`run_stdio`]；协议类型在 `remote-proto`。
 
+pub mod devices;
 pub mod dispatch;
 pub mod exec;
 pub mod fs_ops;

@@ -1,0 +1,43 @@
+{
+  "linux": {
+    "serverVersion": "1.28.0",
+    "loopback": [
+      {
+        "bytes": 10,
+        "kind": "udp",
+        "ms": 1.6
+      },
+      {
+        "bytes": 10,
+        "kind": "server",
+        "ms": 16
+      },
+      {
+        "bytes": 10,
+        "kind": "loop",
+        "ms": 1.6
+      }
+    ],
+    "waves": [
+      {
+        "bytes": 67,
+        "format": "capture.vcd",
+        "openToReadMs": 5,
+        "queryMs": 1,
+        "valueAt120": 5
+      },
+      {
+        "bytes": 67,
+        "format": "capture.fst",
+        "openToReadMs": 4.3,
+        "queryMs": 0.9,
+        "valueAt120": 5
+      }
+    ],
+    "isolatedHome": true,
+    "cleanup": true,
+    "hostVerified": true,
+    "storedCredentials": false,
+    "scope": "Temporary SSH workspace agent. Ephemeral 127.0.0.1 TCP/UDP and simulated serial only, no interface capture or real hardware."
+  }
+}

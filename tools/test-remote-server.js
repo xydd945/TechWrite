@@ -3,7 +3,7 @@
  *
  * 直接启动 release 版 `digwriter-server --stdio`（Windows：target/release，
  * Linux：target/x86_64-unknown-linux-musl/release），用 NDJSON 逐项验证：
- *   - 首行 hello（协议 1 / 版本 1.27.0 / 平台架构 / home）、server/info；
+ *   - 首行 hello（协议 1 / 版本 1.28.0 / 平台架构 / home）、server/info；
  *   - fs.stat/list/read/write（含冲突、force、删除后基线冲突、8 MiB 读上限）、
  *     fs.mkdir/rename/remove 与错误映射；
  *   - exec：退出码、stdout/stderr、截断、空命令报错；
@@ -31,7 +31,7 @@ const { spawn } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const IS_WINDOWS = process.platform === 'win32';
-const SERVER_VERSION = '1.27.0';
+const SERVER_VERSION = '1.28.0';
 const PROTOCOL_VERSION = 1;
 
 function info(message) {
@@ -472,7 +472,7 @@ async function main() {
   try {
     const hello = peer.hello || (await peer.takeNotification((m) => m.method === 'server/hello', 20000));
 
-await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.27.0 / 平台架构正确', function () {
+await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.28.0 / 平台架构正确', function () {
       assert.strictEqual(hello.jsonrpc, '2.0');
       assert.strictEqual(hello.method, 'server/hello');
       assert.strictEqual(hello.id, undefined, 'hello 必须是通知（无 id）');
@@ -483,6 +483,20 @@ await test('A2/hello：首行 server/hello 通知，protocol=1 / version=1.27.0 
       assert.ok(path.isAbsolute(hello.params.home), 'home 应为绝对路径：' + hello.params.home);
     });
 
+    await test('A2/device：远端回环保留二进制数据，读回后释放', async function () {
+      const session='unit-loop';
+      const device=(op,extra={})=>peer.call('device',{op,session,...extra});
+      assert.equal((await device('features')).version,1);
+      const opened=await device('open',{options:{kind:'loop'}});
+      assert.equal(opened.virtual,true);
+      const data=Buffer.from([0,255,3,4]).toString('base64');
+      const tx=await device('send',{data});
+      assert.equal(tx.data,data);
+      const record=(await device('read')).items[0];
+      assert.equal(record.kind,'rx');assert.equal(record.data,data);
+      assert.ok(BigInt(record.time)>=BigInt(tx.time));
+      await device('close');
+    });
     await test('A2/server/info：与 hello 一致，响应回显字符串 id', async function () {
       const result = await peer.call('server/info', {});
       assert.strictEqual(result.protocol, PROTOCOL_VERSION);

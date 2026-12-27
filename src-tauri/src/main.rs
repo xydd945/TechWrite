@@ -342,6 +342,7 @@ fn set_workspace(
         app.state::<file_import::Imports>().reset();
         app.state::<studio_tools::Services>().shutdown();
         app.state::<wave_service::Waves>().clear();
+        app.state::<std::sync::Arc<dw_devices::Devices>>().clear();
     }
     *guard = dir.clone();
     Ok(display_path(&dir))
@@ -2727,6 +2728,7 @@ fn main() {
             Ok(())
         })
         .manage(wave_service::Waves::default())
+        .manage(std::sync::Arc::new(dw_devices::Devices::default()))
         .manage(panel_windows::Pending::default())
         .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
@@ -2816,6 +2818,7 @@ fn main() {
             ssh::ssh_upload,
             ssh::ssh_upload_bytes,
             remote::remote_connect,
+            remote::devices::device_request,
             remote::traces::remote_wave,
             slang::slang_lint,
             slang::slang_symbols,
@@ -2902,6 +2905,7 @@ fn main() {
         .and_then(|app| {
             app.run(|app_handle, event| {
                 if let tauri::RunEvent::Exit = event {
+                    if let Some(devices) = app_handle.try_state::<std::sync::Arc<dw_devices::Devices>>() { devices.clear(); }
                     if let Some(waves) = app_handle.try_state::<wave_service::Waves>() { waves.clear(); }
                     if let Some(tools) = app_handle.try_state::<studio_tools::Services>() {
                         tools.shutdown();

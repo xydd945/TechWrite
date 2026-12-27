@@ -55,9 +55,10 @@ pub(crate) async fn service_check(
         if info.protocol!=1{return Err("unexpected protocol".into());}
         let (write,read)=document(&client,root).await?;
         let traces=wave_check(&client,root).await?;
+        let loopback=device_loopback(&client).await?;
         let (open,echo,display)=terminal(&client,events).await?;
         Ok(json!({"serverVersion":SERVER_VERSION,"helloMs":ready,"writeMs":write,"readMs":read,
-            "waves":traces,"ptyOpenMs":open,"ptyEchoMs":echo,"displayMs":display,"conflictPreserved":true,"isolatedHome":true}))
+            "waves":traces,"loopback":loopback,"ptyOpenMs":open,"ptyEchoMs":echo,"displayMs":display,"conflictPreserved":true,"isolatedHome":true}))
     }.await;
     let stopped=Instant::now();
     client.close();
@@ -239,4 +240,40 @@ async fn wave_check(client:&RpcClient,root:&str)->Result<Vec<Value>,String>{
         wave(json!({"op":"close"})).await?;
     }
     Ok(proof)
+}
+
+// Exercise only ephemeral sockets inside the isolated workspace server.
+// This test never enumerates or captures from a physical interface.
+async fn device_loopback(client:&RpcClient)->Result<Value,String>{
+    let request=|p:Value|client.request::<Value>(remote_proto::METHOD_DEVICE,p,WAIT);
+    let packet=[0,1,2,3,0,5,0,255,13,10];
+    let mut proof=Vec::new();
+    for kind in ["udp","server","loop"]{
+        let a=uuid::Uuid::new_v4().to_string();
+        let b=uuid::Uuid::new_v4().to_string();
+        let first=request(json!({"op":"open","session":a,"options":{"kind":kind,"bind":"127.0.0.1:0"}})).await?;
+        let dest=if kind=="loop"{&a}else{
+            let target=first["local"].as_str().filter(|s|s.starts_with("127.0.0.1:")).ok_or("loopback bind")?;
+            request(json!({"op":"open","session":b,"options":{"kind":if kind=="server"{"client"}else{"udp"},
+                "bind":"127.0.0.1:0","target":target}})).await?;
+            &b
+        };
+        let start=Instant::now();
+        request(json!({"op":"send","session":dest,"data":b64_encode(&packet)})).await?;
+        let mut received=vec![];
+        while received.len()<packet.len()&&start.elapsed()<WAIT{
+            let r=request(json!({"op":"read","session":a})).await?;
+            for row in r["items"].as_array().ok_or("device items")?{
+                if row["kind"]=="rx"{
+                    received.extend_from_slice(&b64_decode(row["data"].as_str().ok_or("rx bytes")?).map_err(|_|"device encoding")?);
+                }
+            }
+            if received.len()<packet.len(){tokio::time::sleep(Duration::from_millis(5)).await;}
+        }
+        if received!=packet{return Err("device transfer".into());}
+        proof.push(json!({"kind":kind,"bytes":received.len(),"ms":millis(start)}));
+        request(json!({"op":"close","session":a})).await?;
+        if dest!=&a{request(json!({"op":"close","session":b})).await?;}
+    }
+    Ok(json!(proof))
 }

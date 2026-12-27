@@ -173,3 +173,9 @@ DigWriter 只使用其中的配色数值，不包含 VS Code 的程序代码。
 - [fst-reader 0.17.1](https://github.com/ekiwi/fst-reader) 采用 BSD-3-Clause。[base64 0.22.1](https://github.com/marshallpierce/rust-base64)、[lz4_flex 0.13.2](https://github.com/pseitz/lz4_flex)、[twox-hash 2.1.5](https://github.com/shepmaster/twox-hash)、[fs2 0.4.3](https://github.com/danburkert/fs2-rs) 与 [crc32fast 1.5.5](https://github.com/srijs/rust-crc32fast) 以 MIT 许可分发。参见[随附许可](licenses/wave-runtime.txt)。
 - [Wellen 0.25.7](https://github.com/ekiwi/wellen) 用于独立性能和正确性对照，未链接到桌面产品。
 - [RustFFT 6.4.1](https://github.com/ejmahler/RustFFT)、[num](https://github.com/rust-num) 各数值库、[primal-check](https://github.com/huonw/primal)、[strength_reduce](https://github.com/ejmahler/strength_reduce) 和 [transpose](https://github.com/ejmahler/transpose) 使用随包所附 [MIT 许可](licenses/wave-runtime.txt)。
+
+### 设备接口
+
+- 串口访问使用未修改的 [serialport 4.10.1](https://crates.io/crates/serialport/4.10.1)，按 MPL-2.0 分发。可下载与此版本对应的[完整源代码](https://crates.io/api/v1/crates/serialport/4.10.1/download)。MPL 覆盖部分保留其许可所赋予的全部权利。
+- 接口枚举使用 [if-addrs 0.16.0](https://crates.io/crates/if-addrs/0.16.0)，Linux 串口适配使用 [nix 0.26.4](https://crates.io/crates/nix/0.26.4) 和 [scopeguard 1.2.0](https://crates.io/crates/scopeguard/1.2.0)，均选择 MIT 许可。详见[随附许可与版权声明](licenses/device-runtime.txt)。
+- Wireshark dumpcap、tcpdump 和各厂商驱动由使用者独立安装及授权，没有打包分发。

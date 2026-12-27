@@ -38,3 +38,8 @@ async fn trace_transport_fixture(id:&str)->Result<Transport,String>{
     }).await?;
     Ok(Transport{rpc:rpc.clone(),peer:"Atlas loopback".into(),home:crate::display_path(&root)})
 }
+
+pub(super) async fn device_transport_fixture(payload:Value)->Result<Value,String>{
+    let t=trace_transport_fixture("bench-device").await?;
+    t.rpc.request(remote_proto::METHOD_DEVICE,payload,Duration::from_secs(12)).await
+}
