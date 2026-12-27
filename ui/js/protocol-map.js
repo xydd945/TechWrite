@@ -39,7 +39,12 @@
   add('jesd','JESD204B · 对齐样本',stream);
   add('can','CAN · 控制器记录',stream);
   add('canfd','CAN FD · 控制器记录',stream);
+  for(const [id,title] of Object.entries({ethernet:'Ethernet II / VLAN',arp:'ARP',ipv4:'IPv4',ipv6:'IPv6',
+    tcp:'TCP',udp:'UDP',icmp:'ICMP',icmp6:'ICMPv6',modbusRtu:'Modbus RTU',modbusTcp:'Modbus TCP'})){
+    add(id,title,stream,'时钟同步接口字节。串口线路请选择 UART 并在第二层选择报文协议。');
+  }
   add('bytes','自定义字节流',stream);
+  for(const d of catalog.values())d.byteStream=d.roles.some(r=>r.id==='valid'&&r.aliases.includes('rxvalid'));
   const identity=info=>typeof info==='string'?catalog.get(info):info;
   const compatible=(role,sig)=>!!sig&&(!role.width||sig.bits===role.width);
   function problems(info,mapping,signals){
@@ -117,7 +122,7 @@
     const keys={},widths={};
     for(const r of def.roles){
       const key=candidate.mapping[r.id];if(!key)continue;
-      keys[r.id]=key;widths[r.id]=trace.signal(key).bits;
+      keys[r.id]=key;widths[r.id]=trace.lookup.get(key).bits;
     }
     const instance=String(candidate.instance||'').trim();
     if(!instance)throw Error('请为总线实例命名');

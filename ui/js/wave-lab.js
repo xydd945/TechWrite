@@ -61,7 +61,7 @@
       };
     }
     function commit(change){
-      stop();change.apply();undo.push(change);redo.length=0;redraw();
+      stop();change.apply();undo.push(change);redo.length=0;redraw();SF.scope?.changed();
     }
     function edit(){
       const [a,b]=range();
@@ -169,9 +169,12 @@
     for(const key of ['a','b'])$(key).onchange=()=>{markers=true;redraw();};
     action('insert',()=>{if(selected){const f=$('expr');f.setRangeText('"'+selected.name+'"',f.selectionStart,f.selectionEnd,'end');f.focus();}});
     action('edit',edit);action('derive',derive);action('fft',fft);
-    action('undo',()=>{const item=undo.pop();if(item){stop();item.undo();redo.push(item);redraw();}});
-    action('redo',()=>{const item=redo.pop();if(item){stop();item.apply();undo.push(item);redraw();}});
+    action('undo',()=>{const item=undo.pop();if(item){stop();item.undo();redo.push(item);redraw();SF.scope?.changed();}});
+    action('redo',()=>{const item=redo.pop();if(item){stop();item.apply();undo.push(item);redraw();SF.scope?.changed();}});
     host.ontoggle=()=>{update();render();};
-    return {select,reset,update,calculate,annotate,cursor};
+    function rangeAt(a,b){
+      $('a').value=String(a);$('b').value=String(b);markers=false;update();
+    }
+    return {select,reset,update,calculate,annotate,cursor,rangeAt};
   };
 })(window.SF);

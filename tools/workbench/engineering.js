@@ -180,6 +180,83 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(result==='42','attached program survived disconnect and finished');
     return;
   }
+  if(f==='guidehwdecode'){
+    const wave=SF.scope,tracks=SF.tracks,api=SF.protocol;
+    await arrange([390,'editor'],[1050,'hdl']);
+    await openFiles('Registers.md');h.show('wave');await stable(140);
+    const setup='.protocol-modal[open]',recordPanel='#wb-view-lab-transactions';
+    const timeline=()=>JSON.stringify(h.waveView());
+    const stats=()=>tracks.list().filter(l=>!l.busy&&!l.error);
+    const actions=async (q,count)=>{
+      const b=$(q+' .wb-accent');ok(!b.disabled,'confirmation enabled');
+      b.click();await wait(()=>{
+        if(tracks.list().some(t=>t.error))throw Error('Track '+tracks.list().map(x=>x.error).join(','));
+        if($(q+' .wb-note[role=alert]')?.textContent)throw Error('Mapping '+$(q+' .wb-note[role=alert]').textContent);
+        return stats().length===count&&stats().every(t=>t.rows.length);
+      },'completed decoding',4500).catch(err=>{throw Error(err.message+' · '+$('#scope-status').textContent+' · '+JSON.stringify(tracks.list().map(t=>[t.error,t.spec,t.rows.length])));});
+      await stable(130);
+    };
+    pick('#scope-example');await wait(()=>$('.lab-modal[open]'),'example dialog');
+    pick('.lab-modal[open] .wb-accent');await wait(()=>$(setup),'CSR mapping');
+    ok(!tracks.list().length,'guesses require confirmation');
+    ok($(setup+' [data-role="addr"]').value==='atlas_top.csr_addr','CSR address mapping shown');
+    await actions(setup,1);
+    ok(stats()[0].rows[0].fields.source===2&&stats()[0].rows[0].fields.enable===1,'120 ns decomposed CSR fields');
+    ok($$('#hdl-wave [data-track-hit]').length===3,'waveform event chips');
+    pick('#scope-records');await wait(()=>$(recordPanel+' .scope-record'),'transaction list');await stable(180);
+    const view=timeline();pick(recordPanel+' .scope-record');
+    await stable(100);
+    ok(timeline()===view&&$(recordPanel+' .scope-detail').textContent.includes('source')&&$('#hdl-wave .scope-match'),'preview preserves zoom and highlights');
+    await shot('protocol-tracks');
+    $(recordPanel+' .scope-record').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));
+    await stable(100);
+    ok(view!==timeline()&&h.waveView().a<=120&&h.waveView().b>=120,'double-click zooms to transaction');
+    h.resetWaveView();await stable(100);
+    $('#hdl-wave [data-track-hit="1"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));await stable(100);
+    ok(tracks.chosen()?.i===1&&$(recordPanel+' .scope-record.is-active').textContent.includes('IRQ_MASK'),'track selects list record');
+    pick('#scope-visibility');await stable(90);
+    ok(!$('#hdl-wave [data-track-hit]')&&tracks.list()[0].rows.length===3,'global display off keeps results');
+    pick('#scope-visibility');await stable(90);
+    ok($$('#hdl-wave [data-track-hit]').length===3,'global display restored');
+    $('#hdl-wave [data-scope-command="hide"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));await stable(90);
+    ok(!$('#hdl-wave [data-track-hit]'),'hide single track');
+    tracks.hide(stats()[0].id,false);
+    pick('#scope-decode');await wait(()=>$(setup),'axis dialog');
+    const control=(q,v)=>{const c=$(setup+' [aria-label="'+q+'"]');c.value=v;c.dispatchEvent(new Event('change',{bubbles:true}));};
+    control('协议','axis');
+    const multi=$(setup+' [aria-label="同时添加完整实例"]');
+    ok(!multi.disabled,'two AXI streams suggested');
+    multi.checked=true;$(setup+' [aria-label="按工程保存"]').checked=true;
+    await shot('protocol-mapping');
+    await actions(setup,3);
+    const saved=api.templates().filter(s=>s.protocol==='axis');
+    ok(saved.length===2&&new Set(saved.map(s=>s.mapping.tdata)).size===2,'distinct instance templates saved');
+    const trace=SF.samples.atlas();wave.open(trace);await wait(()=>stats().length===2&&stats().every(s=>s.rows.length),'reopen mappings');await stable(200);
+    ok(stats().every(t=>t.spec.mapping.tdata===t.spec.instance+'.tdata'),'bindings restored per instance');
+    const first=stats()[0].id;tracks.remove(first);await stable(100);
+    ok(tracks.list().length===1&&api.templates().length===2,'close frees results without deleting template');
+    wave.open(SF.samples.uart());tracks.configure(null,'uart');await wait(()=>$(setup),'UART mapping');
+    await actions(setup,1);
+    const decoded=stats()[0].rows;
+    ok(decoded.length===2&&decoded[0].fields.sample===-128&&decoded[0].start===50&&decoded[1].errors.length===1,'UART to custom field layer and checksum');
+    pick(recordPanel+' [aria-label="仅异常"]');await stable(120);
+    ok($$(recordPanel+' .scope-record').length===1&&$(recordPanel+' .scope-record').dataset.state==='error','filter bad records');
+    pick(recordPanel+' .scope-record');await stable(120);
+    await shot('protocol-error');
+    return;
+  }
+  if(f==='guidehwrestore'){
+    const wave=SF.scope,tracks=SF.tracks,api=SF.protocol;
+    await stable(260);
+    ok(dock.isPanelOpen('hdl')&&dock.isPanelOpen('lab-transactions'),'wave and transaction docks restored from layout');
+    h.show('wave');await stable(150);
+    ok(api.templates().length===2,'templates survive full process restart');
+    wave.open(SF.samples.atlas());
+    await wait(()=>tracks.list().length===2&&tracks.list().every(t=>!t.busy&&t.rows.length),'restore after restart');
+    ok(tracks.list()[0].rows[0].fields.data===1&&tracks.list()[1].rows[0].fields.data===257,'instances restored without cross-binding');
+    tracks.visible(false);await stable(180);ok(!$('#hdl-wave [data-track-hit]'),'toggle off after restart');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

@@ -50,7 +50,7 @@
       ui.grid.root.data=columns.map(([width,...panes])=>panes.length===1
         ? leaf(panes[0],width)
         : {type:'branch',size:width,data:panes.map(([names,weight])=>leaf(names,Math.round(height*weight)))});
-      record.hidden=Object.keys(all).filter(name=>!included.has(name));
+      record.hidden=[...new Set([...(record.hidden||[]),...Object.keys(all)])].filter(name=>!included.has(name));
       for(const name of record.hidden) delete all[name];
       record.maximized=null;
       if(!dock.restoreWorkspaceLayout(record))throw Error('Custom layout could not be loaded');

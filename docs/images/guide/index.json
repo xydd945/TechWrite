@@ -313,5 +313,26 @@
     "height": 1097,
     "bytes": 42544,
     "sha256": "0d9e4b8b1d587d745cef0b127c73c5c55a9e81ddb20962a0b2f29236b29838e9"
+  },
+  {
+    "name": "protocol-tracks.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 74382,
+    "sha256": "7621e9299d3110dcfbcd538536f7805e91f4e1a7d4d30a60187fbdae59e34002"
+  },
+  {
+    "name": "protocol-mapping.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 71250,
+    "sha256": "64c8c9f7f68b2f68d840c95ebd4b7fe746d74bdfdaf490ab553295f033d49893"
+  },
+  {
+    "name": "protocol-error.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 60854,
+    "sha256": "aa52eac83a7f7e6ac597d03561c0afd8ae8c7fb915c24bf748235b765ea6e6ff"
   }
 ]

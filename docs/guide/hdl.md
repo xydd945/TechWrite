@@ -169,3 +169,24 @@ print(capture(7))
 4. 不同语言和适配器对断点、单步和变量的支持不同。当前示例验证了 Python。调试适配器的源码断点与 HDL 仿真时间控制属于各自的会话。
 
 ![独立 Python 示例实际停在第 4 行，可在调试面板中查看参数和局部变量](../images/guide/python-debug.webp)
+
+## 波形上显示或关闭协议
+
+在 **HDL IDE → 波形图** 点 **示例**，选择 Atlas，确认 CSR 的时钟、写使能、地址和数据。也可以打开 [Verilator 实际输出的 capture.vcd](../example/Protocols/capture.vcd)，选择 **协议解码**，找到 `tb_capture.dut`。这份记录来自 [测试平台](../example/Protocols/tb_capture.sv) 和 Atlas 示例 RTL。
+
+- 在波形上点选协议块，或在 **事务** 中单击记录。时间窗保持不变，相关信号和字段同步高亮。双击会放大到该次传输。试着选 120 ns 的 CAP_CTRL，检查 `enable=1` 和 `source=2`。
+- 点击 **协议已显示** 可以整体隐藏，再点 **协议已隐藏** 可以恢复。轨道标题旁的 × 只隐藏当前行。需要释放结果时在轨道上右键选 **关闭这条解码轨道**，也可以从事务面板关闭。模板单独管理。
+- 在示例中选择 AXI4-Stream，检查两个实例各自的 TVALID、TREADY 和 TDATA。勾选 **同时添加完整实例** 和 **按工程保存**。重新打开相同层级和位宽的波形时，内置解码映射会重新应用。含外部解析器的映射需要再次主动确认。根目录切换后使用各自的模板。
+- 选择 UART 示例，第二层选 **自定义字段**。ADC 示例使用帧头 A5、5 字节固定帧长、有符号大端样本和异或校验。第一帧结果为 −128。勾选 **仅异常** 后应当只剩第二帧。字段模板和安装的字节解码器也可以用于字节记录。
+
+![波形与写寄存器事务按时间同步](../images/guide/protocol-tracks.webp)
+
+![两组 AXI-Stream 映射确认和人工修正](../images/guide/protocol-mapping.webp)
+
+![模拟 UART 记录的第二帧校验失败](../images/guide/protocol-error.webp)
+
+### 仿真输入和证据边界
+
+[已知报文集](../example/Protocols/records.json) 提供预期值和错误样本。协议界面支持 CSR、AXI4 常规读写、AXI4-Lite、AXI4-Stream、AHB-Lite、APB、Wishbone Classic、UART、SPI、QSPI 数据阶段、7 位 I²C、I²S 和标准速率 1-Wire。只有地址，没有读握手的 Atlas 总线不会据此产生读完成事件。未知数据保留 X/Z 标记。脚本解析器通过面板 SDK 的受控接口运行。
+
+链路层以上的示例由接收端 `valid`、`ready`、`data`、`last` 信号提供字节。PCIe 使用传统非 FLIT TLP 包头或 4 / 6 字节 DLLP，USB 2.0 从 PID 开始，JESD204B 使用已对齐和重组的转换器样本。CAN 与 CAN FD 使用 SocketCAN 形式的控制器记录。网络层按实际包头逐层解析。以上输入未覆盖模拟电气波形、物理层恢复、设备驱动和实机收发，详细范围见[实测与验收](../engineering/验收.md)。

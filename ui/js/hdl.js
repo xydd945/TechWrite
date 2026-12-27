@@ -553,9 +553,104 @@ window.SF.hdl = (function () {
     if(!storedLive)return;
     Object.assign(wave,storedLive,{trace:null});storedLive=null;
     $('trace-live').hidden=true;
-    lab?.reset();
+    lab?.reset();newRecording();
     if(redraw){updateSimButtons();renderWave();setWaveHint();}
   }
+  // Analysis tools request only the lanes that they use. A VCD column
+  // stays sparse, including all four states, until that lane has been edited.
+  let traceSerial=0;
+  function newRecording() {
+    traceSerial++;
+    SF.scope?.bind(traceSerial);
+  }
+  function traceInfo(){
+    return {id:traceSerial,signals:wave.signals,from:wave.trace?.from??0,to:wave.trace?.to??wave.samples.at(-1)?.t??0,
+      count:wave.samples.length,seconds:wave.trace?.seconds||0,unit:wave.trace?.unit||'tick',name:wave.trace?.name||'内置仿真',
+      origin:wave.trace?.origin||'simulation',offline:!!wave.trace,running:!!simOn,active:cur==='wave',circuit:!!circuit};
+  }
+  function traceSnapshot(names){
+    const pick=names?new Set(names):null;
+    const record=traceInfo(),signals=[];
+    for(let i=0;i<wave.signals.length;i++){
+      const s=wave.signals[i];
+      if(pick&&!pick.has(s.name))continue;
+      const {name,bits,scope,reference,dimensions,dir}=s;
+      let net=s.net;
+      if(!net||s.patched){
+        const at=[],values=[];
+        for(const row of wave.samples){
+          let text;
+          if(s.net&&row.v?.[i]===undefined)text=SF.vcd.word(s,row.t);
+          else {
+            const value=valueAt(row,i);
+            text=value?Array.from(value,b=>b===1?'1':b===0?'0':b==='z'?'z':'x').reverse().join(''):'x';
+          }
+          if(values.at(-1)!==text){at.push(row.t);values.push(text);}
+        }
+        net={at,values};
+      }
+      signals.push({name,bits,scope,reference,dimensions,dir,net});
+    }
+    return {...record,signals};
+  }
+  function setRecording(data){
+    const td=SF.traceData;
+    if(!data?.signals?.length)throw Error('没有可用的波形信号');
+    if(!data.times?.length){
+      const times=Array.from(td.changes(data.signals));
+      if(!times.length||times[0]>(data.from??0))times.unshift(data.from??0);
+      if(data.to>times.at(-1))times.push(data.to);
+      data={...data,times:Float64Array.from(times)};
+    }
+    traceWorker?.terminate();traceWorker=null;
+    stopSim();closeWaveMenu();
+    if(!storedLive)storedLive={...wave};
+    const opts=Object.create(null);
+    let longest='';
+    for(const sig of data.signals){
+      opts[sig.name]={bus:sig.bits>1};
+      if(sig.name.length>longest.length)longest=sig.name;
+    }
+    if(settings.waveLabelW===WAVE_LABEL_W){
+      const label=waveLabelFont(el.wave);
+      data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
+    }
+    Object.assign(wave,{signals:data.signals,trace:data,opts,view:data.from>0?{a:data.from,b:data.to}:null,full:false,order:[],
+      samples:Array.from(data.times,t=>({t}))});
+    lab?.reset();
+    if(el.waveFilter)el.waveFilter.value='';
+    if(el.wave)el.wave.scrollTop=0;
+    $('trace-live').hidden=false;
+    $('trace-state').textContent=(data.name||'记录')+' · '+data.unit;
+    newRecording();
+    updateSimButtons();renderWave();setWaveHint();
+    return traceSerial;
+  }
+  const traceSource={
+    info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,
+    timeAt(x){const v=waveWindow();return v.a+fracAt(x)*(v.b-v.a);},
+    locate(time,end=time){
+      const span=waveSpanN(),pad=Math.max((end-time)*.2,Math.min(span*.04,40),2);
+      wave.view=waveMath.clamp(span,time-pad,end+pad);
+      renderWave();setWaveHint();
+    },
+    showLanes(names){
+      if(!names.length)return;
+      for(const name of names)laneOpts(name).hidden=false;
+      if(el.waveFilter)el.waveFilter.value='';
+      const model=measureLanes(),g=model.groups.find(g=>names.includes(g.signal.name));
+      if(g&&el.wave)el.wave.scrollTop=Math.max(0,g.top-wavePorts.TOP-36);
+      renderWave();
+    },
+    selectSignal(name){
+      const i=wave.signals.findIndex(s=>s.name===name);
+      if(i>=0)lab?.select(i);
+    },
+    selectRange(a,b){lab?.rangeAt(toIndex(a),toIndex(b));},
+    run:startSim,stop:stopSim,step:()=>stepOnce(true),reset:resetWave,
+    zoom(factor,anchor=.5){wave.view=waveMath.zoom(waveSpanN(),wave.view,anchor,factor);renderWave();setWaveHint();}
+  };
+
   function importVcd(file){
     if(!file)return;
     traceWorker?.terminate();
@@ -569,28 +664,8 @@ window.SF.hdl = (function () {
       const data=e.data;
       if(data.error){fail(data.error);return;}
       job.terminate();traceWorker=null;
-      stopSim();closeWaveMenu();
-      if(!storedLive)storedLive={...wave};
-      const opts=Object.create(null);
-      let longest='';
-      for(const sig of data.signals){
-        opts[sig.name]={bus:sig.bits>1};
-        if(sig.name.length>longest.length)longest=sig.name;
-      }
-      // Use the spare room for hierarchical VCD names. This suggestion
-      // belongs to this trace only and never overwrites the user's setting.
-      if(settings.waveLabelW===WAVE_LABEL_W){
-        const label=waveLabelFont(el.wave);
-        data.autoLabelWidth=Math.ceil((label?.measureText(longest).width??longest.length*7)+18);
-      }
-      Object.assign(wave,{signals:data.signals,trace:data,opts,view:null,full:false,order:[],
-        samples:Array.from(data.times,t=>({t}))});
-      lab?.reset();
-      if(el.waveFilter)el.waveFilter.value='';
-      if(el.wave)el.wave.scrollTop=0;
-      $('trace-live').hidden=false;
-      notice.textContent=file.name+' · '+data.unit;
-      updateSimButtons();renderWave();setWaveHint();
+      data.name=file.name;data.origin='vcd';
+      try{setRecording(data);}catch(err){notice.textContent=err.message||String(err);}
     };
     job.postMessage(file);
   }
@@ -614,6 +689,7 @@ window.SF.hdl = (function () {
     wave.devices=Object.keys(wave.netlist?.devices||{}).length;
     driver = buildDriverIndex(wave.netlist);
     syncPortControls();
+    newRecording();
     renderWave();
     setWaveHint();
   }
@@ -816,6 +892,7 @@ window.SF.hdl = (function () {
     }
     lab?.calculate(row);
     wave.samples.push({ t: wave.samples.length, v: row });
+    SF.scope?.sample(wave.samples.at(-1).t);
     if (cur === 'wave') {
       renderWave();
       if (probePointer) readAtPointer({clientX:probePointer.x,clientY:probePointer.y});
@@ -1064,7 +1141,9 @@ window.SF.hdl = (function () {
 
   var busText=wavePorts.busText, analogNorm=wavePorts.analogNorm;
   function measureLanes() {
-    return wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
+    const model=wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
+    SF.scope?.measure(model,wavePorts.TOP);
+    return model;
   }
   function laneModel() {
     return wavePorts.rows(measureLanes()).map(function (row) {return row.lane;});
@@ -1189,7 +1268,7 @@ window.SF.hdl = (function () {
     lab?.update();
     var model=wave.model=measureLanes();
     wave.rows=[];
-    if (!model.rows || !wave.samples.length) {
+    if ((!model.rows&&!model.protocolHeight) || !wave.samples.length) {
       var empty=document.createElement('div');
       empty.className='hdl-wave-empty';
       empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':
@@ -1307,6 +1386,8 @@ window.SF.hdl = (function () {
       plot.setAttribute('clip-path','url(#hdl-wave-plotclip)');
       svg.appendChild(plot);
     }
+    const frame={svg,plot,labelW,dx,v,H,W,top:padTop,offset,plotW,model,dragging};
+    SF.scope?.paint(frame);
     wave.rows.forEach(function (row) {
       var lane=row.lane;
       const traceSig=wave.signals[lane.sig];
@@ -1324,6 +1405,7 @@ window.SF.hdl = (function () {
       label.setAttribute('clip-path', 'url(#hdl-wave-labelclip)');
       label.textContent = lane.name;
       fitLabelText(label,labelContext,labelW-10);
+      SF.scope?.decorate(frame,row,traceSig,label);
       plot.appendChild(label);
 
       var base = document.createElementNS(ns, 'line');
@@ -1485,6 +1567,7 @@ window.SF.hdl = (function () {
     splitHit.setAttribute('height', String(H));
     svg.appendChild(splitHit);
     lab?.annotate(svg,v,labelW,dx,H);
+    SF.scope?.overlay(frame);
 
     // A sticky viewport keeps the raster surface independent of signal
     // count. Replacing just its children preserves scroll and pointer capture.
@@ -1621,6 +1704,7 @@ window.SF.hdl = (function () {
     head.className = 'hdl-wave-menu-head';
     head.textContent = lane ? lane.name : '波形';
     menu.appendChild(head);
+    SF.scope?.context(menu,lane&&wave.signals[lane.sig],e,waveMenuItem);
     if (lane && lab) {
       menu.appendChild(waveMenuItem('分析 · 编辑 · FFT',false,()=>lab.select(lane.sig)));
       menu.appendChild(waveMenuItem('恢复默认行高',false,()=>setLaneOpt(wave.signals[lane.sig].name,'height',null)));
@@ -1770,6 +1854,7 @@ window.SF.hdl = (function () {
   function onWaveDown(e) {
     clearReadout();
     if (e.button !== 0 || !wave.samples.length) return;
+    if(SF.scope?.down(e,laneAt(e.clientY),wave.signals))return;
     if(e.altKey && lab){e.preventDefault();const v=waveWindow();lab.cursor(toIndex(v.a+fracAt(e.clientX)*(v.b-v.a)));return;}
     /* 先看是不是按在分隔线上：拖它改标签列宽，不进框选也不进换位 */
     if (isSplitTarget(e.target)) {
@@ -1875,6 +1960,7 @@ window.SF.hdl = (function () {
         try { el.wave.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       }
       if (drag.moved && drag.to != null) applyVisibleMove(drag.from, drag.to);
+      else if(!drag.moved)SF.scope?.pick(wave.signals[drag.from]?.name);
       return;
     }
     if (!waveSel) return;
@@ -1885,7 +1971,7 @@ window.SF.hdl = (function () {
     if (e && e.pointerId != null) {
       try { el.wave.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     }
-    if (Math.abs(sel.x1 - sel.x0) < 6) return;         /* 当点击，不改视窗 */
+    if (Math.abs(sel.x1 - sel.x0) < 6) {SF.scope?.tap(e);return;}
     wave.view = waveMath.select(waveSpanN(), wave.view, fracAt(sel.x0), fracAt(sel.x1));
     renderWave();
     setWaveHint();
@@ -1924,6 +2010,7 @@ window.SF.hdl = (function () {
     host.addEventListener('pointerup', onWaveUp);
     host.addEventListener('pointercancel', onWaveUp);
     host.addEventListener('dblclick', function (e) {
+      if(e.target?.closest?.('[data-track-hit],[data-scope-command]'))return;
       /* 双击分隔线 = 标签列回到默认宽度；此时不要再顺手把视窗也重置了 */
       if (isSplitTarget(e.target)) {
         if (setWaveLabelWidth(WAVE_LABEL_W)) { renderWave(); setWaveHint(); }
@@ -1960,6 +2047,7 @@ window.SF.hdl = (function () {
     wave.lastTick = -1;
     wave.full = false;
     wave.view = null;
+    newRecording();
     renderWave();
     setWaveHint();
     return true;
@@ -2128,6 +2216,7 @@ window.SF.hdl = (function () {
   }
 
   function updateSimButtons() {
+    SF.scope?.state();
     /* circuit.running 要等 worker 回话才置真，按钮会先显示成「▶ 运行」再跳一下 ——
      * 自己记一份意图态，按下就翻转，引擎回话后以它为准。 */
     var running = !!(circuit && (simOn || circuit.running));
@@ -2521,6 +2610,7 @@ window.SF.hdl = (function () {
   function show(tab) {
     if (tab !== 'design' && tab !== 'project' && tab !== 'graph' && tab !== 'wave') tab = 'project';
     cur = tab;
+    SF.workbench?.refresh?.();
     writeStore(STORE_TAB, tab);
     var buttons = el.panel ? el.panel.querySelectorAll('[data-hdl-tab]') : [];
     for (var i = 0; i < buttons.length; i += 1) {
@@ -3805,7 +3895,7 @@ window.SF.hdl = (function () {
         return { name: wave.signals[r.lane.sig].name, sig: r.lane.sig, kind: r.lane.kind, top: r.top, bottom: r.bottom };
       });
     },
-    importVcd:importVcd,
+    importVcd:importVcd,traceSource,
     _waveCols: function () {
       var out=Object.create(null);
       wave.signals.forEach(function (sig, i) {

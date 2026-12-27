@@ -65,6 +65,7 @@ const samplePanel = [
   'sdk/atlas-monitor/main.ts','sdk/atlas-monitor/panel.json','sdk/atlas-monitor/panel.html','sdk/atlas-monitor/panel.css',
   'tools/studio/pack.mjs','tools/studio/package.json','tools/studio/package-lock.json','ui/js/panel-package.js'
 ];
+const protocolFiles = ['tb_capture.sv','records.json','capture.vcd'].map(f=>'docs/example/Protocols/'+f);
 const artwork = [
   brand,'site/digwriter.svg','src-tauri/icons/icon.png','src-tauri/icons/icon-source.png','src-tauri/icons/icon.ico'
 ];
@@ -118,7 +119,7 @@ function content() {
     files.set(file,Buffer.from(distributed));
     for(const m of distributed.matchAll(/\]\((?:[^()\s]*\/)?bench\/([a-z\d-]+\.json)\)/g)) results.add(evidence+m[1]);
   }
-  const assets = [media+'index.json',...manifest.map(m=>media+m.name),...artwork,...samplePanel,...notices,...lessons,...results];
+  const assets = [media+'index.json',...manifest.map(m=>media+m.name),...artwork,...samplePanel,...protocolFiles,...notices,...lessons,...results];
   for(const file of assets) files.set(file,read(file));
   return {documents,files,manifest};
 }

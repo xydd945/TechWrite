@@ -33,7 +33,8 @@ const captureSet={
   hwrename:['atlas-rename'],
   hwcommands:['workbench-actions'],
   hwsdk:['sdk-panel'],
-  hwtools:['python-debug']
+  hwtools:['python-debug'],
+  hwdecode:['protocol-tracks','protocol-mapping','protocol-error']
 };
 
 function dimensions(bytes) {

@@ -60,7 +60,7 @@ assert.deepEqual(fromWave.map(r=>[r.fields,r.errors]),fromRead.map(r=>[r.fields,
 assert.deepEqual(fromWave.map(r=>[r.start,r.end,r.fields.sample,r.errors.length]),[[50,590,-128,0],[600,1140,32,1]]);
 assert.deepEqual(fromRead.map(r=>r.start),[7,7]);
 assert(run('uart',samples.uart([0x77],0),{bitTicks:10})[0].errors.includes('停止位错误'));
-for(const item of vectors.filter(x=>['tlp','dllp','usb','jesd','can','canfd'].includes(x.protocol))){
+for(const item of vectors.filter(x=>map.catalog.get(x.protocol)?.byteStream)){
   const r=run(item.protocol,samples.packet(wire.unhex(item.hex)),item.options)[0];
   for(const [name,v] of Object.entries(item.fields||{}))assert.deepEqual(r.fields[name],v);
   assert.equal(!!item.error,!!r.errors.length);

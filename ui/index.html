@@ -56,6 +56,7 @@
 <link rel="stylesheet" href="css/hover-info.css">
 <link rel="stylesheet" href="css/remote.css">
 <link rel="stylesheet" href="css/engineering.css">
+  <link rel="stylesheet" href="css/scope.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -756,6 +757,16 @@
         </select>
       </label>
       <span id="hdl-wave-hint" class="hdl-hint">滚轮缩放、拖框放大、双击回全览 · 拖中间分隔线改名字列宽 · 右键设总线/进制/模拟</span>
+            </div>
+            <div class="scope-bar" role="toolbar" aria-label="波形工具">
+              <button type="button" id="scope-file" title="打开波形记录">打开</button>
+              <button type="button" id="scope-example" title="载入模拟协议波形，不访问硬件">示例</button>
+              <button type="button" id="scope-signals" title="选择或查找信号。按 Ctrl 多选，Shift 连选">信号</button>
+              <span class="scope-divider"></span>
+              <button type="button" id="scope-decode" title="选择协议，检查角色映射并添加解码轨道">＋ 协议解码</button>
+              <button type="button" id="scope-visibility" title="打开或隐藏所有协议轨道" aria-pressed="true">显示协议</button>
+              <button type="button" id="scope-records" title="查看协议事务和解码错误">事务</button>
+              <span id="scope-status" role="status"></span>
             </div>
             <details id="wave-lab" class="wave-lab">
               <summary>波形分析与编辑 <span>表达式 · FFT · 双游标</span></summary>
@@ -2867,6 +2878,15 @@
   <script src="js/code-navigation.js"></script>
   <script src="js/stdio-client.js"></script>
   <script src="js/language-tools.js"></script>
+  <script src="js/trace-data.js"></script>
+  <script src="js/protocol-map.js"></script>
+  <script src="js/wire-formats.js"></script>
+  <script src="js/protocol-bus.js"></script>
+  <script src="js/lab-samples.js"></script>
+  <script src="js/scope.js"></script>
+  <script src="js/protocol-host.js"></script>
+  <script src="js/protocol-tracks.js"></script>
+  <script src="js/protocol-setup.js"></script>
   <script src="js/menubar.js"></script>
 <script src="js/window-chrome.js"></script>
 <script src="js/font-size.js"></script>

@@ -154,5 +154,14 @@
     for(const t of [...changes.keys()].sort((a,b)=>a-b))text.push('#'+t,...changes.get(t));
     return text.join('\n')+'\n';
   }
-  return {clocked,atlas,uart,uartBytes,registers,adcSchema,bus,packet,vcd};
+  const records={
+    tlp:'400000011234560F40000008DEADBEEF',dllp:'00000ABC',usb:'C3313233343536373839C8B4',jesd:'1000FF007FF08000',
+    ethernet:'0200000000010200000000028100006408004500001C0001400040114E99C0000201C63364021234567800080000',
+    modbusRtu:'01030000000AC5CD',modbusTcp:'001100000006010600020005',
+    can:'23010000040000001122334400000000',canfd:'674523810C010000000102030405060708090A0B'
+  };
+  function example(id){
+    return Object.hasOwn(records,id)?packet(records[id].match(/../g).map(v=>parseInt(v,16)),id.toUpperCase()+' · 接口字节'):bus(id);
+  }
+  return {clocked,atlas,uart,uartBytes,registers,adcSchema,bus,packet,vcd,example};
 });

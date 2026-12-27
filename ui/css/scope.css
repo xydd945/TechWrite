@@ -1,0 +1,74 @@
+/* Analysis overlays share the signal viewBox, scale and clipping region. */
+.scope-bar{display:flex;align-items:center;gap:4px;flex:none;padding:5px 9px;border-top:1px solid var(--line-soft);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;font:12px/1.5 var(--interface);white-space:nowrap}
+.scope-bar button{flex:none;border:1px solid transparent;border-radius:5px;font:inherit;line-height:1.5;
+  color:var(--ink-2,var(--ink));background:none;cursor:pointer;padding:3px 7px}
+.scope-bar button:hover,.scope-bar button[aria-pressed=true]{background:var(--accent-bg);color:var(--accent)}
+.scope-bar button:disabled{opacity:.54;cursor:default}
+.scope-divider{height:14px;border-left:1px solid var(--line-soft);margin:0 2px}
+#scope-decode{border-color:var(--accent);color:var(--accent)}
+#scope-status{min-width:0;margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink-soft)}
+#scope-status[data-error=true]{color:var(--term-red)}
+.hdl-wave .scope-match,.hdl-wave .hdl-wave-label.is-selected{fill:var(--accent);font-weight:650}
+.scope-track-label,.scope-instance,.scope-event text,.scope-bad,.scope-x{
+  user-select:none;font:11px var(--font-mono);fill:var(--ink-soft);pointer-events:none}
+.scope-track-label{fill:var(--accent);font:600 11.5px var(--interface)}
+.scope-bad{fill:var(--term-red)}
+.scope-instance{font-size:10px}
+.scope-x{font:15px var(--interface)}
+.scope-link,.scope-event{cursor:pointer;outline:0}
+.scope-link:hover .scope-x,.scope-link:hover .scope-track-label{fill:var(--ink)}
+.scope-stripe{fill:color-mix(in srgb,var(--accent) 4%,transparent)}
+.scope-event{--trace-color:var(--accent)}
+.scope-event rect{fill:color-mix(in srgb,var(--trace-color) 15%,var(--paper));stroke:var(--trace-color);stroke-width:.85}
+.scope-event text{fill:var(--ink)}
+.scope-event path{stroke:var(--trace-color);stroke-width:2}
+.scope-event:hover rect,.scope-event.is-active rect{stroke-width:1.8;fill:color-mix(in srgb,var(--trace-color) 38%,var(--paper))}
+.scope-event.is-error{--trace-color:var(--term-red)}
+.scope-highlight{fill:var(--accent);opacity:.2}
+.scope-record-head{padding:8px 10px 3px}
+.scope-record-head select{flex-grow:1.3}
+.scope-actions{padding:4px 10px;gap:4px}
+.scope-actions button,.scope-detail button{font-size:11px;min-height:23px;padding:3px 7px}
+.scope-check{display:inline-flex;gap:5px;align-items:center;font-size:12px;cursor:pointer;color:var(--ink-soft)}
+.scope-check input{accent-color:var(--accent)}
+.scope-record-body{display:grid;flex:1;min-height:94px;grid-template-columns:minmax(0,1.4fr) minmax(185px,1fr);border-top:1px solid var(--line-soft)}
+.scope-record-list{min-height:0}
+.wb-surface button.scope-record{display:grid;grid-template-columns:6.8em minmax(0,1fr) minmax(0,auto);justify-content:stretch;
+  border:none;border-bottom:1px solid var(--line-soft);border-radius:0;gap:7px;align-items:center;color:var(--ink);
+  text-align:left;line-height:1.5;font:12px var(--font-mono)}
+.scope-record :is(span,small,time){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scope-record time{color:var(--accent)}
+.scope-record small{color:var(--ink-soft);font:11px var(--interface);max-width:100px}
+.scope-record[data-state=error] small{color:var(--term-red)}
+.scope-detail{overflow:auto;padding:10px 12px;border-left:1px solid var(--line);scrollbar-width:thin;font:12px/1.6 var(--interface)}
+.scope-detail .wb-props{margin:10px 0;gap:4px 11px}
+.scope-detail .wb-props dd{overflow-wrap:anywhere}
+.scope-detail code{color:var(--ink-soft)}
+.scope-detail .wb-note{margin:4px 0}
+.scope-picker{height:min(370px,53vh);margin-top:8px}
+.scope-option,.scope-row{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font:12px var(--font-mono)}
+.wb-settings button.scope-option{display:block;text-align:left}
+.scope-row{align-items:center;display:flex;gap:7px;cursor:pointer;border-bottom:1px solid var(--line-soft)}
+.scope-row small{margin-left:auto}
+.scope-row code{overflow:hidden;text-overflow:ellipsis}
+.protocol-modal .wb-note{margin:6px 0}
+.protocol-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:0 12px;
+  border-block:1px solid var(--line-soft);padding:8px 0}
+.protocol-input,.protocol-field{display:flex;gap:4px;align-items:end}
+.protocol-input .lab-field{flex:auto;margin:4px 0}
+.protocol-input button{margin-bottom:6px}
+.protocol-input button svg,.protocol-field button svg{width:16px;height:16px}
+.protocol-input .lab-control,.lab-control[type=search]{width:100%}
+.protocol-input .lab-invalid{border-color:var(--term-ochre)}
+.protocol-field .lab-field{width:15%;flex:1 1 80px}
+.protocol-field .lab-field:first-child{flex:2 1 110px}
+.protocol-field button{margin-bottom:10px}
+.protocol-follow{border-block:1px solid var(--line-soft);margin:5px 0 9px}
+.protocol-follow button{align-self:center;margin-top:16px}
+.protocol-follow .lab-field{margin:6px 0 12px}
+@container worktool (max-width:500px){
+  .scope-record-body{grid-template-columns:100%;grid-template-rows:minmax(98px,1fr) minmax(90px,.8fr);min-height:196px}
+  .scope-detail{border-left:0;border-top:1px solid var(--line)}
+}
+@media(max-width:600px){.protocol-field{flex-wrap:wrap}}
