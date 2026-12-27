@@ -1,4 +1,4 @@
-// Analysis shared by the HDL View inspector and the editor language service.
+// Analysis shared by the HDL IDE inspector and the editor language service.
 // Navigation and result identity always refer to the exact source snapshot.
 (function (SF) {
   'use strict';

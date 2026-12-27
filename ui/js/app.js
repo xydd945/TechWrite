@@ -8366,72 +8366,87 @@
       }
     }
   }
-  /* v1.42.0 C-小-2：原实现用 data-accordion-bound 做一次性锁，只认「打开设置那一刻就存在」的
-     <details>；v1.42.0 动态注入的「能力清单」「性能」两段永远拿不到互斥行为。改成逐段打标记 +
-     展开时现查 root 里的全部 settings-section，新注入的段自动纳入同一只手风琴。 */
-  var accordionGuard = false;
-  function settingsSections() {
-    var root = document.getElementById('settings-editor');
-    if (!root) return [];
-    return Array.prototype.slice.call(root.querySelectorAll('details.settings-section'));
-  }
-  /* 互斥手风琴：只留 keep 一段展开。 */
-  function openOnly(keep) {
-    if (accordionGuard) return;
-    accordionGuard = true;
-    try {
-      settingsSections().forEach(function (other) {
-        if (other !== keep && other.open) other.open = false;
-      });
-    } finally { accordionGuard = false; }
-  }
-  function bindSettingsSections() {
-    var root = document.getElementById('settings-editor');
-    if (!root) return;
-    root.setAttribute('data-accordion-bound', '1');
-    settingsSections().forEach(function (section) {
-      if (section.getAttribute('data-accordion-wired') === '1') return;
-      section.setAttribute('data-accordion-wired', '1');
-      section.addEventListener('toggle', function () {
-        if (!section.open) return;
-        openOnly(section);
-      });
-    });
-    /* 兜底：真实点击走 toggle，脚本直接改 .open / setAttribute('open') 走 MutationObserver，
-       两条路径都能收起其他段（jsdom 里也能观测到）。 */
-    if (typeof MutationObserver === 'function' && root.getAttribute('data-accordion-observed') !== '1') {
-      root.setAttribute('data-accordion-observed', '1');
-      var observer = new MutationObserver(function (records) {
-        if (accordionGuard) return;
-        var last = null;
-        records.forEach(function (rec) {
-          if (!rec || rec.type !== 'attributes' || rec.attributeName !== 'open') return;
-          var el = rec.target;
-          if (el && el.open) last = el;
-        });
-        if (last) openOnly(last);
-      });
-      observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  // Settings pages share one form. Navigation never recreates controls,
+  // so previews and unsaved values survive a search or a category change.
+  const preferences = (() => {
+    let current='',pages=[],ready=false;
+    const root=document.getElementById('settings-editor');
+    const host=document.getElementById('prefs-pages');
+    const search=document.getElementById('prefs-search');
+    const order=['界面','字体大小','工作区背景板','悬浮提示','文件','标题编号','知识图谱','寄存器图形','X Server（终端 X11）','用户与 Git'];
+    function select(page,focus=false){
+      const previous=root.querySelector('.prefs-hit');
+      previous?.classList.remove('prefs-hit');
+      for(const p of pages){
+        p.section.hidden=p!==page;
+        p.button.setAttribute('aria-current',String(p===page));
+      }
+      document.getElementById('prefs-none').hidden=!!page;
+      if(!page)return;
+      if(!search.value)current=page.title;
+      const body=root.querySelector('.settings-body');
+      body.scrollTop=0;
+      if(page.hit){
+        page.hit.classList.add('prefs-hit');
+        page.hit.scrollIntoView?.({block:'nearest'});
+      }
+      if(focus)page.button.focus({preventScroll:true});
     }
-  }
+    function filter(){
+      const query=search.value.toLowerCase().trim();
+      for(const page of pages){
+        page.hit=query && page.fields.find(f=>f.text.includes(query))?.el;
+        page.button.hidden=!!query && !page.hit && !page.title.toLowerCase().includes(query);
+      }
+      select(pages.find(p=>!p.button.hidden&&p.title===current)||pages.find(p=>!p.button.hidden));
+    }
+    function open(target){
+      if(!ready){
+        search.addEventListener('input',filter);
+        root.addEventListener('keydown',e=>{
+          if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){
+            e.preventDefault();e.stopPropagation();search.focus();search.select();return;
+          }
+          if(e.target!==search && !host.contains(e.target))return;
+          const choices=pages.filter(p=>!p.button.hidden);
+          if(!choices.length)return;
+          const i=choices.findIndex(p=>!p.section.hidden);
+          if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+            select(choices[(i+(e.key==='ArrowUp'?-1:1)+choices.length)%choices.length],e.target!==search);
+          }else if(e.key==='Enter'){
+            const page=choices[i];
+            (page?.hit?.querySelector('input,select,button,textarea')||page?.section.querySelector('input,select,button,textarea'))?.focus();
+          }else return;
+          e.preventDefault();e.stopPropagation();
+        });
+        ready=true;
+      }
+      search.value='';host.replaceChildren();
+      pages=Array.from(root.querySelectorAll('.settings-body > .settings-section'),section=>{
+        const title=section.querySelector('.settings-section-title').textContent.trim();
+        const button=document.createElement('button');button.type='button';button.textContent=title;
+        const fields=Array.from(section.querySelectorAll('label,legend,.settings-hint,.ability-row'),el=>({
+          el,text:(el.textContent+' '+(el.querySelector('[title]')?.title||'')).toLowerCase()}));
+        const page={section,button,title,fields};
+        button.onclick=()=>select(page);
+        return page;
+      }).sort((a,b)=>(order.includes(a.title)?order.indexOf(a.title):99)-(order.includes(b.title)?order.indexOf(b.title):99));
+      for(const p of pages)host.append(p.button);
+      select(pages.find(p=>p.title===(target||current))||pages[0]);
+    }
+    return {open};
+  })();
 
-  /* ---------- v1.42.0 D.1-C：设置里的「能力清单」段 ---------- */
-  /* 注入一段 <details class="settings-section" data-section="…">，结构与 index.html 里既有段一致
-     （本文件跑在 index.html 之后，所以不新增标签，只在运行时补节点）。已存在则原样返回，保证幂等。 */
   function injectSettingsSection(sectionId, title) {
     var root = document.getElementById('settings-editor');
     if (!root) return null;
-    var existed = root.querySelector('details.settings-section[data-section="' + sectionId + '"]');
+    var existed = root.querySelector('section.settings-section[data-section="' + sectionId + '"]');
     if (existed) return existed;
-    var details = document.createElement('details');
+    var details = document.createElement('section');
     details.className = 'settings-section';
     details.setAttribute('data-section', sectionId);
-    var summary = document.createElement('summary');
+    var summary = document.createElement('h2');
     summary.className = 'settings-section-title';
-    var caret = document.createElement('span');
-    caret.className = 'settings-section-caret';
-    caret.setAttribute('aria-hidden', 'true');
-    summary.appendChild(caret);
     summary.appendChild(document.createTextNode(title));
     var body = document.createElement('div');
     body.className = 'settings-section-body';
@@ -8439,7 +8454,6 @@
     details.appendChild(body);
     var host = root.querySelector('.settings-body') || root;
     host.appendChild(details);
-    bindSettingsSections();
     return details;
   }
 
@@ -8491,7 +8505,7 @@
   }
 
   function syncAbilityRows() {
-    var section = document.querySelector('#settings-editor details[data-section="abilities"]');
+    var section = document.querySelector('#settings-editor section[data-section="abilities"]');
     if (!section) return 0;
     var list = dockAbilityList();
     var boxes = section.querySelectorAll('.ability-row');
@@ -8609,7 +8623,7 @@
 
   /* 全页恰 1 个 .plugin-block：先移除旧块再追加，避免事件重渲染叠加。 */
   function renderPluginBlock() {
-    var section = document.querySelector('#settings-editor details[data-section="abilities"]');
+    var section = document.querySelector('#settings-editor section[data-section="abilities"]');
     if (!section) return 0;
     var body = section.querySelector('.settings-section-body');
     if (!body) return 0;
@@ -9090,8 +9104,7 @@
     applyPerfHud();
   }
 
-  function openSettings() {
-    bindSettingsSections();
+  function openSettings(target) {
     renderAbilitySection();
     renderPerfSection();
     syncGraphSettingsControls();
@@ -9128,6 +9141,7 @@
     if (SF.profile) SF.profile.fillSettings();
     var autoPull = document.getElementById('settings-git-autopull');
     if (autoPull && SF.git) autoPull.checked = SF.git.autoPullEnabled();
+    preferences.open(typeof target==='string'?target:'');
     showRegModal('settings-editor');
   }
   function closeSettings() {
@@ -14816,7 +14830,7 @@
       ctxItem('新建 drawio…', newDrawio, { id: 'files.new-drawio', icon: '◇', rank: 2 })
     ]);
   }
-  /* RTL 源文件专用一组：加入／移除 HDL View 工程，以及「直接综合」。
+  /* RTL 源文件专用一组：加入／移除 HDL IDE 工程，以及「直接综合」。
      单独成组是为了不掺进「打开／重命名／删除」那条通用文件链路 —— 对 .v 来说
      右键最想干的事就是把它塞进工程。 */
   function ctxHdlGroup(target) {
@@ -14830,24 +14844,24 @@
     try { inProj = SF.hdl.hasFile(path); } catch (e) { inProj = false; }
     var items = [];
     if (inProj) {
-      items.push(ctxItem('从 HDL View 工程移除', function () {
+      items.push(ctxItem('从 HDL IDE 工程移除', function () {
         var gone = SF.hdl.removeFile(path);
-        SF.toast(gone ? ('已从 HDL View 工程移除 ' + gone) : '这个文件不在工程里');
+        SF.toast(gone ? ('已从 HDL IDE 工程移除 ' + gone) : '这个文件不在工程里');
       }, { id: 'hdl.project-remove', icon: '⊖' }));
     } else {
-      items.push(ctxItem('加入 HDL View 工程', function () {
+      items.push(ctxItem('加入 HDL IDE 工程', function () {
         var r = SF.hdl.addFile(path);
-        SF.toast(r && r.added ? ('已加入 HDL View 工程：' + r.name) : ('没加入：' + ((r && r.reason) || '未知原因')));
+        SF.toast(r && r.added ? ('已加入 HDL IDE 工程：' + r.name) : ('没加入：' + ((r && r.reason) || '未知原因')));
       }, { id: 'hdl.project-add', icon: '⊕' }));
     }
-    items.push(ctxItem('在 HDL View 里综合', function () {
+    items.push(ctxItem('在 HDL IDE 里综合', function () {
       var r0 = SF.hdl.addFile(path);
       if (r0 && !r0.added && r0.reason && r0.reason !== '已经在工程里') { SF.toast('没加入：' + r0.reason); return; }
       revealPanel('hdl');
       SF.hdl.show('project');
       SF.hdl.synthNow(true, true);
     }, { id: 'hdl.project-synth', icon: '▶' }));
-    return ctxGroup('HDL View 工程', items);
+    return ctxGroup('HDL IDE 工程', items);
   }
 
   function ctxFileTreeGroups(target) {
@@ -15602,7 +15616,7 @@
     ])];
   }
 
-  /* HDL View：三个标签各自的常做动作（工程 / 电路图 / 波形图）。 */
+  /* HDL IDE：三个标签各自的常做动作（工程 / 电路图 / 波形图）。 */
   function ctxHdlContextGroups() {
     var h = window.SF && SF.hdl;
     if (!h) return [];
@@ -15610,7 +15624,7 @@
     var tab = st && st.tab ? st.tab : 'project';
     var files = h.projectFiles ? h.projectFiles() : [];
     var samples = st && st.wave ? st.wave.samples : 0;
-    var groups = [ctxGroup('HDL View', [
+    var groups = [ctxGroup('HDL IDE', [
       ctxItem('综合并仿真', function () { h.synthNow(true, true); },
         { id: 'hdl.synth', icon: '▶', disabled: !files.length }),
       ctxItem('生成 filelist', function () { h.writeFilelist(); },
@@ -16572,15 +16586,7 @@
     })();
     (function () {
       document.getElementById('btn-kb-settings')?.addEventListener('click',function () {
-        openSettings();
-        const section=document.getElementById('kb-static')?.closest('details');
-        if (!section) return;
-        section.open=true;
-        openOnly(section);
-        requestAnimationFrame(()=>{
-          section.querySelector('summary')?.focus({preventScroll:true});
-          section.scrollIntoView?.({block:'start'});
-        });
+        openSettings('知识图谱');
       });
       var rescan = document.getElementById('btn-kb-rescan');
       if (rescan) {

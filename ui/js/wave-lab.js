@@ -1,0 +1,176 @@
+/* Recorded waveform transformations. Neither edited samples nor derived
+   columns drive the circuit. Driving a pin remains an explicit action. */
+(function(SF){
+  'use strict';
+  SF.createWaveLab=function({wave,render,stop,valueAt}){
+    const math=SF.waveSignal,host=document.getElementById('wave-lab');
+    if(!host)return null;
+    const $=name=>host.querySelector('[data-lab="'+name+'"]');
+    const undo=[],redo=[],derived=[];
+    let selected,worker,cache,indices,columns,markers=false;
+    function positions(){
+      if(columns!==wave.signals||indices?.size!==wave.signals.length){
+        columns=wave.signals;
+        indices=new Map(columns.map((s,i)=>[s.name,i]));
+      }
+      return indices;
+    }
+    function calculate(row,record){
+      if(!derived.length)return;
+      const pos=positions();
+      for(const sig of derived){
+        row[pos.get(sig.name)]=sig.formula.get(name=>record?valueAt(record,pos.get(name)):row[pos.get(name)]).map(b=>b===0||b===1?b:null);
+      }
+    }
+    function range(){
+      const last=wave.samples.length-1;
+      const a=Number($('a').value||0),b=$('b').value===''?last:Number($('b').value);
+      if(last<0||!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<a||b>last)
+        throw Error('选区必须在 0 至 '+last+' 之间，且 A ≤ B');
+      return [a,b];
+    }
+    function info(text){$('status').textContent=text;}
+    function abort(){worker?.terminate();worker=null;$('spectrum').hidden=true;}
+    function update(){
+      if(!host.open)return;
+      if(cache!==wave.signals || $('signal').options.length!==wave.signals.length){
+        cache=wave.signals;
+        const list=document.createDocumentFragment();
+        for(const sig of wave.signals)list.append(new Option(sig.name+' · '+sig.bits+' b',sig.name));
+        $('signal').replaceChildren(list);
+      }
+      if(!wave.signals.includes(selected))selected=wave.signals[0];
+      if(selected)$('signal').value=selected.name;
+      $('b').placeholder=String(Math.max(0,wave.samples.length-1));
+      $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+      $('delta').textContent='Δ '+(Number($('b').value||$('b').placeholder)-Number($('a').value||0))+' 点';
+    }
+    function reset(){
+      abort();undo.length=redo.length=derived.length=0;
+      derived.push(...wave.signals.filter(s=>s.formula).sort((a,b)=>a.sequence-b.sequence));
+      $('b').value='';$('a').value='0';markers=false;
+      cache=columns=selected=null;info('');update();
+    }
+    function redraw(){abort();cache=null;update();render();}
+    function select(index){
+      selected=wave.signals[index];host.open=true;update();
+    }
+    function action(key,fn){
+      $(key).onclick=()=>{
+        try{info('');fn();}catch(err){info(err.message||String(err));}
+      };
+    }
+    function commit(change){
+      stop();change.apply();undo.push(change);redo.length=0;redraw();
+    }
+    function edit(){
+      const [a,b]=range();
+      if(!selected||selected.formula)throw Error('请选中一条原始信号，派生值会自动更新');
+      const values=$('values').value.trim().split(/[\s,]+/).map(s=>
+        math.literal(s,selected.bits).map(bit=>bit===0||bit===1?bit:null));
+      const rows=wave.samples.slice(a,b+1),old=rows.map(r=>r.v[positions().get(selected.name)]);
+      const sig=selected;
+      function write(seq){
+        const id=positions().get(sig.name);
+        rows.forEach((row,i)=>{row.v[id]=seq[i%seq.length];calculate(row.v,row);});
+      }
+      commit({apply:()=>write(values),undo:()=>write(old)});
+      info('已修改 '+rows.length+' 点，仅影响当前记录');
+    }
+    function derive(){
+      const name=$('name').value.trim(),expression=$('expr').value.trim();
+      if(!/^[A-Za-z_]\w*$/.test(name)||positions().has(name))throw Error('请使用不重复的信号名，例如 check_1');
+      const formula=math.compile(expression,wave.signals);
+      const sig={name,formula,bits:formula.bits,dir:'derived',expression,sequence:derived.length};
+      commit({apply(){
+        wave.signals.push(sig);derived.push(sig);
+        wave.opts[name]={bus:true};selected=sig;
+        for(const row of wave.samples)calculate(row.v,row);
+      },undo(){
+        const i=wave.signals.indexOf(sig);
+        wave.signals.splice(i,1);derived.pop();
+        for(const row of wave.samples)row.v.splice(i,1);
+        delete wave.opts[name];
+      }});
+      info(name+' = '+expression+' · '+formula.bits+' 位');
+    }
+    function spectrum({bins,step,peak}){
+      const canvas=$('spectrum');canvas.hidden=false;
+      const w=canvas.clientWidth||420,h=148,dpr=devicePixelRatio||1;
+      canvas.width=w*dpr;canvas.height=h*dpr;
+      const ctx=canvas.getContext('2d'),style=getComputedStyle(canvas);
+      ctx.scale(dpr,dpr);ctx.strokeStyle=style.getPropertyValue('--line');
+      for(let i=1;i<=4;i++){ctx.beginPath();ctx.moveTo(0,i*30);ctx.lineTo(w,i*30);ctx.stroke();}
+      const max=Math.max(1e-12,bins[peak],bins[0]),width=Math.ceil(w);
+      const columns=new Float64Array(width+1);
+      bins.forEach((v,i)=>{const x=Math.round(i*w/(bins.length-1));columns[x]=Math.max(v,columns[x]);});
+      ctx.fillStyle=style.getPropertyValue('--accent');
+      columns.forEach((v,x)=>{if(v)ctx.fillRect(Math.min(x,w-2),120,1.6,-112*v/max);});
+      ctx.fillStyle=style.getPropertyValue('--ink-2');ctx.font='11px monospace';
+      ctx.fillText('0 Hz',2,139);ctx.textAlign='right';ctx.fillText((step*(bins.length-1)).toPrecision(6)+' Hz',w-2,139);
+      const label=i=>(i*step).toPrecision(6)+' Hz · 幅值 '+bins[i].toPrecision(5);
+      const summary=bins[peak]<1e-12?'无交流分量':'非直流峰值 '+label(peak);
+      canvas.onpointermove=e=>info(label(Math.min(bins.length-1,Math.max(0,Math.round((bins.length-1)*e.offsetX/canvas.clientWidth)))));
+      canvas.onpointerleave=()=>info(summary);
+      info(summary);
+    }
+    function fft(){
+      const [a,b]=range(),rate=Number($('rate').value);
+      if(!selected)throw Error('请先选择信号');
+      const signed=$('signed').checked,index=positions().get(selected.name);
+      let actual=rate;
+      if(wave.trace && b>a){
+        const {times,seconds}=wave.trace;
+        const step=times[a+1]-times[a];
+        for(let i=a+2;i<=b;i++)if(times[i]-times[i-1]!==step)
+          throw Error('VCD 事件时间不均匀，请选等间隔区间再做 FFT');
+        if(seconds){actual=1/(step*seconds);$('rate').value=actual;}
+      }
+      const samples=new Float64Array(b-a+1);
+      for(let i=a;i<=b;i++){
+        const n=math.number(valueAt(wave.samples[i],index));
+        samples[i-a]=n===null?NaN:Number(signed?BigInt.asIntN(selected.bits,n):n);
+      }
+      abort();info('正在计算频谱…');
+      worker=new Worker('js/wave-signal.js');
+      worker.onerror=()=>{abort();info('频谱计算失败');};
+      worker.onmessage=event=>{
+        const r=event.data;abort();
+        if(r.error)info(r.error);else spectrum(r);
+      };
+      worker.postMessage({samples,rate:actual,hann:$('window').value==='hann'},[samples.buffer]);
+    }
+    function cursor(i){
+      host.open=true;markers=true;
+      const a=+$('a').value,b=+$('b').value;
+      if(!$('b').value&&i>=a)$('b').value=i;
+      else if(i<b){$('a').value=i;}
+      else{$('a').value=i;$('b').value='';}
+      redraw();
+    }
+    function annotate(svg,view,x,dx,height){
+      if(!markers||!host.open)return;
+      const ns=svg.namespaceURI;
+      for(const key of ['a','b']){
+        const index=key==='b'&&!$('b').value?wave.samples.length-1:Number($(key).value);
+        const location=wave.trace?wave.trace.times[index]:index;
+        if(!Number.isFinite(location)||location<view.a||location>view.b)continue;
+        const px=x+(location-view.a)*dx;
+        const line=document.createElementNS(ns,'line');
+        const color=key==='a'?'var(--term-ochre)':'var(--term-purple)';
+        for(const [k,v]of Object.entries({x1:px,x2:px,y1:0,y2:height,stroke:color,'stroke-width':1.5,'pointer-events':'none'}))line.setAttribute(k,v);
+        const label=document.createElementNS(ns,'text');label.setAttribute('x',px+3);label.setAttribute('y',14);
+        label.setAttribute('fill',color);label.textContent=key.toUpperCase();
+        svg.append(line,label);
+      }
+    }
+    $('signal').onchange=()=>{selected=wave.signals[$('signal').selectedIndex];abort();info(selected.expression||'');};
+    for(const key of ['a','b'])$(key).onchange=()=>{markers=true;redraw();};
+    action('insert',()=>{if(selected){const f=$('expr');f.setRangeText('"'+selected.name+'"',f.selectionStart,f.selectionEnd,'end');f.focus();}});
+    action('edit',edit);action('derive',derive);action('fft',fft);
+    action('undo',()=>{const item=undo.pop();if(item){stop();item.undo();redo.push(item);redraw();}});
+    action('redo',()=>{const item=redo.pop();if(item){stop();item.apply();undo.push(item);redraw();}});
+    host.ontoggle=()=>{update();render();};
+    return {select,reset,update,calculate,annotate,cursor};
+  };
+})(window.SF);

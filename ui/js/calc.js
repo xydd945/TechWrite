@@ -211,9 +211,8 @@ window.SF.calc = (function () {
     if (binEl) binEl.textContent = spaced(result.bin);
 
     if (fpgaBits) {
-      fpgaBits.innerHTML = '';
       for (var i = 63; i >= 0; i--) {
-        var bit = document.createElement('button');
+        var bit = fpgaBits.children[63-i] || document.createElement('button');
         bit.type = 'button';
         bit.className = 'win-bit';
         bit.textContent = '0';
@@ -221,13 +220,15 @@ window.SF.calc = (function () {
         bit.setAttribute('data-bit', String(i));
         var enabled = i < result.width;
         var on = enabled && (result.value & (1n << BigInt(i))) !== 0n;
+        bit.disabled=!enabled;
+        bit.setAttribute('aria-pressed',String(on));
         if (!enabled) {
           bit.disabled = true;
         } else {
           bit.textContent = on ? '1' : '0';
           if (on) bit.classList.add('on');
         }
-        fpgaBits.appendChild(bit);
+        if(!bit.isConnected)fpgaBits.appendChild(bit);
       }
     }
     updateKeyStates();
@@ -250,43 +251,75 @@ window.SF.calc = (function () {
       renderFpga(result);
       return result;
     } catch (err) {
+      lastFpga=null;
+      renderFpga(null);
+      if(fpgaResultEl)fpgaResultEl.textContent='—';
       if (showError) setFpgaError(err && err.message ? err.message : String(err));
       return null;
     }
   }
 
+  const tape=[];
+  function remember(){
+    if(!lastFpga)return;
+    const entry={expression:fpgaExpr.value,width:cpuWidth(),signed:isSigned(),base:displayBase,result:resultText()};
+    if(JSON.stringify(tape[0])!==JSON.stringify(entry))tape.unshift(entry);
+    if(tape.length>80)tape.pop();
+    drawTape();
+  }
+  function drawTape(){
+    const list=byId('calc-entries');if(!list)return;
+    list.replaceChildren();
+    if(!tape.length)list.textContent='按 Enter 或 = 记录整数计算。点击记录可恢复表达式和字长。';
+    for(const row of tape){
+      const b=document.createElement('button'),hint=document.createElement('small'),answer=document.createElement('code');
+      b.type='button';hint.textContent=row.width+' 位 · '+row.expression;answer.textContent=row.result;
+      b.append(hint,answer);
+      b.onclick=()=>{
+        fpgaWidth.value=String(row.width);fpgaSigned.checked=row.signed;
+        fpgaExpr.value=row.expression;setDisplayBase(row.base);setMode('int');
+        lastEvaluated=false;evaluateFpga(true);byId('calc-history').click();
+      };
+      list.append(b);
+    }
+  }
+  function replaceSelection(text,start=fpgaExpr.selectionStart,end=fpgaExpr.selectionEnd){
+    fpgaExpr.setRangeText(text,start,end,'end');
+    lastEvaluated=false;
+    evaluateFpga(false);
+    fpgaExpr.focus();
+  }
+  function useResult(){
+    if(!lastFpga)return;
+    const text=displayBase===10?lastFpga.dec:({2:'0b',8:'0o',16:'0x'})[displayBase]+lastFpga.value.toString(displayBase).toUpperCase();
+    replaceSelection(text,0,fpgaExpr.value.length);
+  }
   function appendDigit(ch) {
-    if (!fpgaExpr) return;
-    var value = fpgaExpr.value;
-    if (lastEvaluated) { value = ''; lastEvaluated = false; }
-    var prefix = displayBase === 16 ? '0x' : (displayBase === 8 ? '0o' : (displayBase === 2 ? '0b' : ''));
-    var tail = value.split(/[\s()+\-*/%&|^~<>,]+/).pop() || '';
-    if (!tail) value += prefix + ch;
-    else value += ch;
-    fpgaExpr.value = value;
-    evaluateFpga(false);
-    fpgaExpr.focus();
+    if(lastEvaluated)fpgaExpr.select();
+    const value=fpgaExpr.value.slice(0,fpgaExpr.selectionStart);
+    const prefix=({16:'0x',8:'0o',2:'0b'})[displayBase]||'';
+    const tail=value.split(/[\s()+\-*/%&|^~<>,]+/).pop();
+    replaceSelection((tail?'':prefix)+ch.toUpperCase());
   }
-
   function appendOperator(op) {
-    if (!fpgaExpr) return;
-    lastEvaluated = false;
-    var value = fpgaExpr.value.replace(/\s+$/, '');
-    if (op === '~') value += (value && !/[\s(]$/.test(value) ? ' ' : '') + '~';
-    else value += (value && !/[\s(]$/.test(value) ? ' ' : '') + op + ' ';
-    fpgaExpr.value = value;
-    evaluateFpga(false);
-    fpgaExpr.focus();
+    if(lastEvaluated)useResult();
+    const left=fpgaExpr.value.slice(0,fpgaExpr.selectionStart);
+    const pre=left&&!/[\s(]$/.test(left)?' ':'';
+    replaceSelection(op==='('||op===')'||op==='~'?op:pre+op+' ');
   }
-
   function handleKey(key) {
     if (!fpgaExpr) return;
     if (key === '=') {
-      evaluateFpga(true);
-      lastEvaluated = !!lastFpga;
+      lastEvaluated = !!evaluateFpga(true);
+      if(lastEvaluated)remember();
       return;
     }
-    if (key === 'clear' || key === 'ce') {
+    if(key==='ce'){
+      const a=fpgaExpr.selectionStart,b=fpgaExpr.selectionEnd;
+      const token=fpgaExpr.value.slice(0,a).match(/[a-zA-Z0-9_]+\s*$/);
+      replaceSelection('',a!==b?a:token?a-token[0].length:Math.max(0,a-1),b);return;
+    }
+    if (key === 'clear') {
       fpgaExpr.value = '';
       lastFpga = null;
       lastEvaluated = false;
@@ -296,11 +329,8 @@ window.SF.calc = (function () {
       return;
     }
     if (key === 'back') {
-      if (lastEvaluated) { fpgaExpr.value = ''; lastEvaluated = false; }
-      else fpgaExpr.value = fpgaExpr.value.slice(0, -1);
-      evaluateFpga(false);
-      fpgaExpr.focus();
-      return;
+      const a=fpgaExpr.selectionStart,b=fpgaExpr.selectionEnd;
+      replaceSelection('',a===b?Math.max(0,a-1):a,b);return;
     }
     if (key === 'neg') {
       var v = fpgaExpr.value;
@@ -327,6 +357,7 @@ window.SF.calc = (function () {
 
   function setDisplayBase(base) {
     displayBase = base;
+    if(byId('calc-radix'))byId('calc-radix').textContent=({2:'BIN',8:'OCT',10:'DEC',16:'HEX'})[base];
     updateBaseRows();
     updateKeyStates();
     renderFpga(lastFpga);
@@ -416,6 +447,7 @@ window.SF.calc = (function () {
       ]);
       renderFloatGrid(result);
     } catch (err) {
+      floatLast=null;
       setFloatError(err && err.message ? err.message : String(err));
     }
   }
@@ -551,6 +583,7 @@ window.SF.calc = (function () {
       if (result.note) setFixedError(result.note);
       renderFixedGrid(result);
     } catch (err) {
+      fixedLast=null;
       setFixedError(err && err.message ? err.message : String(err));
     }
   }
@@ -604,7 +637,11 @@ window.SF.calc = (function () {
     if (fpgaExpr) {
       fpgaExpr.addEventListener('input', function () { lastEvaluated = false; evaluateFpga(false); });
       fpgaExpr.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') { event.preventDefault(); evaluateFpga(true); lastEvaluated = !!lastFpga; }
+        if(event.isComposing)return;
+        if(event.key==='Enter'||event.key==='='){event.preventDefault();handleKey('=');return;}
+        if(lastEvaluated&&!event.ctrlKey&&!event.metaKey&&event.key.length===1){
+          if(/^[+*/%&|^-]$/.test(event.key))useResult();else fpgaExpr.select();
+        }
       });
     }
     if (fpgaKeys) {
@@ -674,6 +711,22 @@ window.SF.calc = (function () {
 
   function bind() {
     ensure();
+    byId('calc-bits-toggle')?.addEventListener('click',e=>{
+      fpgaBits.hidden=!fpgaBits.hidden;e.currentTarget.setAttribute('aria-expanded',String(!fpgaBits.hidden));
+    });
+    byId('calc-use')?.addEventListener('click',useResult);
+    byId('calc-invert')?.addEventListener('click',()=>{if(lastFpga)replaceSelection('~(0x'+lastFpga.value.toString(16)+')',0,fpgaExpr.value.length);});
+    byId('calc-history')?.addEventListener('click',e=>{
+      const pane=byId('calc-tape');pane.hidden=!pane.hidden;drawTape();
+      e.currentTarget.setAttribute('aria-expanded',String(!pane.hidden));
+    });
+    byId('calc-clear-tape')?.addEventListener('click',()=>{tape.length=0;drawTape();});
+    modal?.querySelector('.calc-modes')?.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      const modes=['int','float','fixed'];e.preventDefault();e.stopPropagation();
+      setMode(modes[(modes.indexOf(mode)+(e.key==='ArrowLeft'?2:1))%3]);
+      modal.querySelector('[data-calc-mode="'+mode+'"]').focus();
+    });
     var openBtn = byId('btn-calc');
     if (openBtn) openBtn.addEventListener('click', open);
     var closeBtn = byId('calc-close');

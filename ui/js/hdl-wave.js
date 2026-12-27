@@ -73,7 +73,7 @@
       if(o.hidden || (s.dir==='in'&&!withInputs) ||
           (needle && !s.name.toLowerCase().includes(needle))) continue;
       const kind=s.bits>1 && o.bus ? (o.analog?'analog':'bus') : 'bit';
-      const count=kind==='bit'?s.bits:1, step=HEIGHT[kind];
+      const count=kind==='bit'?s.bits:1, step=Number.isFinite(o.height)?Math.max(18,Math.min(240,o.height)):HEIGHT[kind];
       const bottom=y+count*step;
       groups.push({sig:i,signal:s,kind,count,step,radix:o.radix||'hex',top:y,bottom});
       rows+=count;

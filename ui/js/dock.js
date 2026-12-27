@@ -63,7 +63,7 @@ window.SF.dock = (function () {
     { id: 'agent', title: 'AI 助手', node: 'agent-panel', group: 'tools', floatable: true },
     { id: 'calc', title: '计算器', node: 'calc-modal', group: 'tools', floatable: true },
     { id: 'ziro', title: 'ZiroEDA', node: 'ziro-panel', group: 'tools', floatable: true },
-    { id: 'hdl', title: 'HDL View', node: 'hdl-panel', group: 'tools', floatable: true },
+    { id: 'hdl', title: 'HDL IDE', node: 'hdl-panel', group: 'tools', floatable: true },
     { id: 'kb', title: '图谱', node: 'kb-panel', group: 'assets' },
     { id: 'git', title: 'Git', node: 'git-panel', group: 'assets' }
   ];
@@ -153,7 +153,7 @@ window.SF.dock = (function () {
     var settingsRows = 0;
     try {
       if (window.SF && SF.ability && SF.ability.ensureSection) SF.ability.ensureSection();
-      settingsRows = document.querySelectorAll('#settings-editor details[data-section="abilities"] .ability-row').length;
+      settingsRows = document.querySelectorAll('#settings-editor section[data-section="abilities"] .ability-row').length;
     } catch (err) { settingsRows = -1; }
     return {
       ok: list.length === 17 && Object.keys(GROUPS).length === 6 && menuItems === 17 &&
@@ -201,14 +201,14 @@ window.SF.dock = (function () {
       moves: { agent: 'nav' },
       active: { nav: 'agent', data: 'refs', editor: 'editor', term: 'terminal', tools: 'ziro', assets: 'git' }
     },
-    /* RTL 设计：AI | 编辑区 | HDL View（工程 / 电路图 / 波形三页） + 图谱。
-       「电路仿真」就在 HDL View 里（电路图页与波形页），不再单开一个面板。 */
+    /* RTL 设计：AI | 编辑区 | HDL IDE（工程 / 电路图 / 波形三页） + 图谱。
+       「电路仿真」就在 HDL IDE 里（电路图页与波形页），不再单开一个面板。 */
     rtl: {
       label: 'RTL 设计', left: 360, right: 480, term: 200,
       moves: { agent: 'nav', outline: 'data' },
       active: { nav: 'agent', data: 'outline', editor: 'editor', term: 'terminal', tools: 'hdl', assets: 'kb' }
     },
-    /* 波形验证：右列放宽给 HDL View（波形页占地方），左列回到大纲，数据组给寄存器。 */
+    /* 波形验证：右列放宽给 HDL IDE（波形页占地方），左列回到大纲，数据组给寄存器。 */
     verif: {
       label: '波形验证', left: 320, right: 540, term: 220,
       moves: { agent: 'nav' },

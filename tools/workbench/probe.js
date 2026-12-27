@@ -2563,13 +2563,13 @@
       ok(cmd,'missing '+name+' '+buttons.map(b=>b.textContent).join(' '));
       cmd.click();await paint();
     };
-    await command(row('capture.sv'),'加入 HDL View 工程');
+    await command(row('capture.sv'),'加入 HDL IDE 工程');
     ok(h.hasFile(row('capture.sv').dataset.path),'tree add');
-    await command(row('capture.sv'),'从 HDL View 工程移除');
+    await command(row('capture.sv'),'从 HDL IDE 工程移除');
     ok(!h.hasFile(row('capture.sv').dataset.path),'tree remove');
-    await command(row('capture.sv'),'加入 HDL View 工程');
+    await command(row('capture.sv'),'加入 HDL IDE 工程');
     SF.dock.closePanel('hdl');await paint();
-    await command(row('capture_gate.sv'),'在 HDL View 里综合');
+    await command(row('capture_gate.sv'),'在 HDL IDE 里综合');
     await wait(()=>h._state().sim&&h._state().wave.samples>1,'tree simulation',12000);
     ok($('#hdl-paper').getBoundingClientRect().width>0&&h._state().tab==='graph','graph activated');
     h.stopSim();
@@ -4343,6 +4343,35 @@
     info.outputs=m.laneModel().length;
     toggle('#hdl-set-inputs',true);await paint();
     info.restored=state().wave.samples;
+    if(cfg.scenario==='wavelab'){
+      SF.dock.toggleGroupMax('hdl');await paint();await sleep(300);
+      const item=name=>$('#wave-lab [data-lab="'+name+'"]');
+      $('#wave-lab').open=true;await paint();
+      item('signal').value='frame';item('signal').dispatchEvent(new Event('change'));
+      item('values').value='0 0 1 1';item('a').value=0;item('b').value=15;item('edit').click();
+      ensure(trace('frame')[1]==='0' || BigInt('0x'+trace('frame')[1])===0n,'edit sample');
+      item('name').value='invertLSB';item('expr').value='~frame[0]';item('derive').click();
+      ensure(m._waveCols().invertLSB?.[0][0]===1,'derived bit');
+      item('undo').click();ensure(!m._waveCols().invertLSB,'undo');item('redo').click();
+      ensure(m._waveCols().invertLSB?.[2][0]===0,'redo');
+      item('rate').value='1024';item('fft').click();
+      await wait(()=>!item('spectrum').hidden,'spectrum',6000);
+      ensure(item('status').textContent.includes('256'),'FFT 256 Hz');
+      host.scrollTop=0;await paint();
+      const first=m._laneRects()[0],rect=host.getBoundingClientRect();
+      host.dispatchEvent(new WheelEvent('wheel',{shiftKey:true,deltaY:-100,clientY:rect.y+first.top+5,bubbles:true,cancelable:true}));
+      await paint();
+      ensure(m._laneRects()[0].bottom-m._laneRects()[0].top===first.bottom-first.top+6,'wheel height');
+      await capture('waves');
+      const file=new File(['$timescale 1ns $end\n$scope module top $end\n$var wire 1 ! clk $end\n$var wire 4 # bus [3:0] $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\nb0011 #\n#5\n1!\n#9\nb1010 #\n#21\n0!\n'],'trace.vcd');
+      m.importVcd(file);
+      await wait(()=>!$('#trace-live').hidden,'VCD import',7000);
+      ensure(m._waveCols()['top.clk'].map(b=>b[0]).join('')==='0110'&&m.waveView().b===21,'VCD time and values');
+      ensure(m._waveCols()['top.bus'][2].join('')==='0101','VCD bus');
+      $('#trace-live').click();await paint();
+      ensure(m._waveCols().invertLSB?.[0][0]===1,'restore capture after VCD');
+      return;
+    }
     if(cfg.scenario==='hdlwavestress'){
       const limit=$('#hdl-set-samples');
       limit.value='600';limit.dispatchEvent(new Event('change',{bubbles:true}));
@@ -6250,8 +6279,8 @@
           snap('settled');
           if($('#btn-kb-settings')) {
             $('#btn-kb-settings').click();await paint();
-            const section=$('#kb-static').closest('details');
-            if(!section.open || !section.offsetWidth) throw Error('Graph settings did not open');
+            const section=$('#kb-static').closest('.settings-section');
+            if(section.hidden || !section.offsetWidth) throw Error('Graph settings did not open');
             $('#settings-close').click();await paint();
             SF.dock.openPanel('git');await paint();await sleep(100);
             if(kb.isVisible() || kb.perfStats().field)throw Error('Hidden canvas still animates');
@@ -6722,8 +6751,7 @@
     $('#btn-settings')?.click();await paint();
     if(!$('#settings-editor.hidden')){
       const item=$('#settings-editor .ability-row[data-panel="remote"]');
-      const section=item?.closest('details');
-      if(section)section.open=true;
+      Array.from($('#prefs-pages button')).find(b=>b.textContent.includes('能力'))?.click();
       const was=dock.isPanelOpen('remote');
       item.querySelector('.ability-customize').click();await paint();
       ok($('#po-panel').value==='remote' && was===dock.isPanelOpen('remote'),'no toggle in settings');
@@ -6963,6 +6991,82 @@
     await capture('overview-light');
   }
 
+  async function ideBuild(){
+    SF.dock.openPanel('hdl');await paint();
+    SF.dock.toggleGroupMax('hdl');await sleep(350);
+    const result=out.ide={};
+    const original=SF.hdl.projectFiles();
+    $('#flow-mode').value='scan';$('#flow-mode').dispatchEvent(new Event('change'));
+    $('#flow-scan').click();
+    await wait(()=>SF.hdlDesign.status().phase==='ok','automatic hierarchy',35000);
+    const design=SF.hdlDesign.result();
+    result.top=$('#flow-top').value;
+    result.signals=design.nodes.filter(n=>n.kind==='instance').map(n=>[n.type,n.signals.map(s=>s.name)]);
+    if(result.top!=='capture'||result.signals.length!==2||!result.signals[0][1].includes('ready'))throw Error('Unresolved design');
+    await capture('hierarchy');
+    $('#flow-build').open=true;
+    await wait(()=>$('#flow-where').textContent,'tool discovery');
+    $('#flow-create').click();
+    await wait(()=>$('#flow-targets').children.length>=4,'make targets');
+    result.recipes=$$('#flow-targets button').map(b=>b.textContent);
+    if(result.recipes.join()!=='lint,model,build,sim')throw Error('default target list');
+    const previous=window.confirm;
+    try{
+      // Only run the generated fixture with known inputs and template.
+      const expected=SF.hdlWorkflow.template(SF.hdlWorkflow.selected().map(f=>f.rel),'capture');
+      if($('#flow-code').textContent!==expected||$('#flow-file').value!=='Makefile')throw Error('unexpected file');
+      window.confirm=()=>true;
+      for(const target of ['lint','build']){
+        $('#flow-target').value=target;$('#flow-run').click();
+        await wait(()=>!$('#flow-run').disabled,'make '+target,120000);
+        result[target]=$('#flow-state').textContent;
+        if(!result[target].includes('成功')){result.tail=$('#flow-log').textContent.slice(-900);throw Error(result[target]);}
+      }
+    }finally{window.confirm=previous;}
+    await capture('make');
+    $('#flow-mode').value='project';$('#flow-mode').dispatchEvent(new Event('change'));
+    if(JSON.stringify(SF.hdl.projectFiles())!==JSON.stringify(original))throw Error('project list changed');
+  }
+
+  async function studio(){
+    const pass=(ok,key)=>{if(!ok)throw Error(key);(out.passed||=[]).push(key);};
+    const type=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));};
+    $('#btn-settings-gear').click();await paint();
+    pass($$('#prefs-pages button').length>=12,'settings pages');
+    type($('#prefs-search'),'悬浮');await paint();
+    pass($$('#prefs-pages button:not([hidden])').length<6,'settings filter');
+    type($('#prefs-search'),'');
+    $$('#prefs-pages button').find(b=>b.textContent==='字体大小').click();await capture('prefs');
+    $('#settings-close').click();await paint();
+    $('#btn-kb-settings').click();await paint();
+    pass(!$('#kb-static').closest('.settings-section').hidden,'direct graph settings');
+    $('#settings-close').click();
+    let command=null;
+    SF.ctx.open({zone:'lab',groups:[{title:'检查',items:Array.from({length:17},(_,i)=>({label:'查找命令 '+i,id:'check.'+i,action:()=>command=i}))}]},120,130);
+    const finder=$('.command-filter');
+    type(finder,'查找命令 16');
+    pass($$('.dw-menu .ctx-item').length===1,'nested action filter');
+    $('.dw-menu .ctx-item').click();
+    pass(command===16,'correct action');
+    SF.dock.openPanel('calc');await paint();
+    type($('#fpga-expr'),'0x7F + 1');
+    $('#fpga-keys [data-key="="]').click();
+    pass($('#fpga-dec').textContent==='128','calculator result');
+    $('#calc-invert').click();$('#calc-history').click();$('#calc-entries button').click();
+    pass($('#fpga-dec').textContent==='128','restore integer expression');
+    await capture('calc');
+    SF.dock.openPanel('agent');await paint();
+    $('#agent-skills-open').click();
+    $$('.agent-skills-toolbar button').find(b=>b.textContent.includes('Git')).click();
+    const dlg=$('.skill-picker'),buttons=dlg.querySelectorAll('button');
+    type(dlg.querySelector('input'),cfg.root+'\\SkillTest');buttons[2].click();
+    await wait(()=>dlg.querySelector('summary input'),'git scan',12000);
+    dlg.querySelector('summary input').click();buttons[4].click();
+    await wait(()=>!dlg.open,'skill import',5200);
+    const skill=await SF.api.invoke('skill_read',{name:'workbench-probe'});
+    pass(skill.body.trim()==='Review test data.','review and import');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -7083,7 +7187,7 @@
       case 'hdlwavestress':
       case 'hdlwaveui':
       case 'hdlwavecheck':
-      case 'hdlwaves': return hdlWaves();
+      case 'wavelab': case 'hdlwaves': return hdlWaves();
       case 'hdldomains': return domains();
       case 'atlasflow': return atlasFlow();
       case 'ownershipcheck':
@@ -7128,6 +7232,8 @@
       case 'sashsweep': case 'sashprofile': return sashProfile();
       case 'panelflash': return panelFlash();
       case 'sashnative': return sashNative();
+      case 'ideflow': return ideBuild();
+      case 'studio': return studio();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

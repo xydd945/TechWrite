@@ -148,7 +148,7 @@ async function test(name, fn) {
     assert.notStrictEqual(ziroGroup.id, gitGroup.id, 'ZiroEDA 与 Git 挤在同一组');
   });
 
-  await test('RTL 设计：AI / 编辑区 / HDL View / 图谱都激活，HDL 与 ZiroEDA 不同屏抢位', async function () {
+  await test('RTL 设计：AI / 编辑区 / HDL IDE / 图谱都激活，HDL 与 ZiroEDA 不同屏抢位', async function () {
     apply('rtl');
     await app.sleep(400);
     const snap = dock.getLayoutSnapshot();
@@ -167,11 +167,11 @@ async function test(name, fn) {
     assert.ok(outlineGroup.panels.indexOf('outline') >= 0, '大纲不在自己那组里');
   });
 
-  await test('波形验证：HDL View 在右列、寄存器在数据组、右列比默认更宽', async function () {
+  await test('波形验证：HDL IDE 在右列、寄存器在数据组、右列比默认更宽', async function () {
     apply('verif');
     await app.sleep(400);
     const act = activeIds();
-    assert.ok(act.indexOf('hdl') >= 0, 'HDL View 没激活：' + act.join(','));
+    assert.ok(act.indexOf('hdl') >= 0, 'HDL IDE 没激活：' + act.join(','));
     assert.ok(act.indexOf('registers') >= 0, '寄存器没激活：' + act.join(','));
     const hdlGroup = groupOfActive('hdl');
     const regGroup = groupOfActive('registers');

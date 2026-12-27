@@ -251,7 +251,23 @@
     choice.focus();
     return true;
   }
-  SF.panelOptions={open,mount,decorate,syncTabs,prioritize,step};
+  function pinState(id,item){
+    if(!id||draft||!ids.test(id)||!canPin(item)||item.disabled||item.getGroups||item.childrenGroups)return null;
+    return config(id).pins.includes(item.id);
+  }
+  function togglePin(id,item){
+    const pinned=pinState(id,item);
+    if(pinned===null)return;
+    const next=Object.assign(Object.create(null),saved);
+    const value=normalized(config(id));
+    if(pinned)value.pins=value.pins.filter(p=>p!==item.id);
+    else value.pins.push(item.id);
+    if(isDefault(value))delete next[id];else next[id]=value;
+    try{localStorage.setItem(key,JSON.stringify(next));saved=next;}
+    catch{SF.toast?.('无法保存面板操作');return;}
+    SF.toast?.(pinned?'已取消固定':'已固定到此面板的右键菜单');
+  }
+  SF.panelOptions={open,mount,decorate,syncTabs,prioritize,step,pinState,togglePin};
   let pending=0;
   function schedule(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;syncTabs();});}
   document.addEventListener('sf:panels-changed',schedule);

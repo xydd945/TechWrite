@@ -43,7 +43,7 @@ const PROFILE_IDS = [
 test('设置弹窗包含全部设置分区（含「用户与 Git」）', function () {
   assert.ok(settings, '缺少 #settings-editor');
   const titles = Array.prototype.map.call(
-    settings.querySelectorAll('details.settings-section > summary.settings-section-title'),
+    settings.querySelectorAll('section.settings-section > h2.settings-section-title'),
     function (el) { return el.textContent.trim(); }
   );
   ['寄存器图形', '字体大小', '知识图谱', '文件', '界面', '标题编号', '悬浮提示', 'X Server（终端 X11）', '用户与 Git'].forEach(function (title) {
@@ -67,8 +67,8 @@ test('帮助弹窗不再残留设置控件或「用户与 Git」分区', functio
   assert.ok(help.textContent.indexOf('用户与 Git') < 0, '帮助弹窗仍有「用户与 Git」标题');
 });
 
-test('设置分区均为 details，且不再散落在设置弹窗之外', function () {
-  const outside = Array.prototype.filter.call(doc.querySelectorAll('details.settings-section'), function (el) {
+test('设置分区使用独立页面，且不再散落在设置弹窗之外', function () {
+  const outside = Array.prototype.filter.call(doc.querySelectorAll('section.settings-section'), function (el) {
     return !settings.contains(el);
   });
   assert.deepStrictEqual(outside.map(function (el) { return el.textContent.trim().slice(0, 20); }), []);

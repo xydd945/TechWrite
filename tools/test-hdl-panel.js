@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* HDL View 面板回归（v1.40.0 · 本地化版）
+/* HDL IDE 面板回归（v1.40.0 · 本地化版）
  *
  * 面板不再嵌别人的网站：Verilog 写在左栏，Yosys 以 WASM 在 worker 里综合，
  * DigitalJS 把网表画成电路图。所以这里钉的是四类事情：
@@ -1144,7 +1144,7 @@ function test(name, fn) {
     ['.hdl-paper', '.hdl-status', '.hdl-log', '.hdl-proj-row', '.hdl-proj-empty', '.hdl-menu', '.hdl-btn-primary',
       '.hdl-wave-path', '.hdl-wave-label', '.hdl-pop', '.hdl-check']
       .forEach((sel) => assert.ok(CSS.indexOf(sel) >= 0, 'app.css 缺 ' + sel));
-    const block = CSS.slice(CSS.indexOf('/* ---------- HDL View 面板'));
+    const block = CSS.slice(CSS.indexOf('/* ---------- HDL IDE 面板'));
     const hard = (block.match(/#[0-9a-fA-F]{3,6}/g) || []);
     assert.ok(hard.every((c) => /^#3fa34d$|^#d9534f$|^#141517$/i.test(c)), '出现了硬编码颜色：' + hard.join(','));
     assert.ok(block.indexOf('var(--font-mono)') >= 0, '代码区没用 --font-mono');

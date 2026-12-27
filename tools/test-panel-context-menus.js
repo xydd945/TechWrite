@@ -59,11 +59,11 @@ test('app.js：ctxBuildGroups 直接按面板 id 分流', function () {
   assert.ok(/ctxPanelContextGroups\(panelName, target\)/.test(APP_SRC), '未按面板构建菜单');
 });
 
-test('app.js：HDL View 菜单按当前标签分支，ZiroEDA 有独立构造器', function () {
+test('app.js：HDL IDE 菜单按当前标签分支，ZiroEDA 有独立构造器', function () {
   /* 认「分支」而不是认标签名：disabled: tab === 'wave' 那种地方也有 'wave'，
      只写 tab === 'wave' 的话把 else-if 分支删掉照样匹配（变异体逃逸过一次）。 */
   assert.ok(/if \(tab === 'graph'\) \{[\s\S]*?hdl\.copy-graph[\s\S]*?else if \(tab === 'wave'\) \{[\s\S]*?hdl\.copy-wave/.test(APP_SRC),
-    'HDL View 菜单没有按标签分支');
+    'HDL IDE 菜单没有按标签分支');
   assert.ok(/id: 'hdl\.synth'/.test(APP_SRC), '缺少「综合并仿真」');
   assert.ok(/id: 'hdl\.filelist'/.test(APP_SRC), '缺少「生成 filelist」');
   assert.ok(/id: 'hdl\.copy-graph'/.test(APP_SRC), '电路图标签缺少复制图片');
@@ -200,9 +200,9 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     assert.equal(menu.childElementCount,0,'关闭后应释放菜单引用');
   });
 
-  /* 文件树里的 RTL 文件：右键要给出「加入 HDL View 工程」，加入后再右键变成「移除」。
+  /* 文件树里的 RTL 文件：右键要给出「加入 HDL IDE 工程」，加入后再右键变成「移除」。
      菜单由 app.js 的 ctxHdlGroup 提供（工作区不再自己开菜单，否则会开出两个）。 */
-  test('文件树 .v 右键：HDL View 工程一组，加入后变「移除」', function () {
+  test('文件树 .v 右键：HDL IDE 工程一组，加入后变「移除」', function () {
     const tree = doc.getElementById('file-tree');
     const hdl = win.SF && win.SF.hdl;
     assert.ok(tree && hdl, '文件树或 SF.hdl 不可用');
@@ -220,24 +220,24 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     try {
       row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
       let labels = menuLabels();
-      assert.ok(labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }),
-        '没有「加入 HDL View 工程」；实际：' + labels.join(' / '));
-      assert.ok(labels.some(function (l) { return l.indexOf('在 HDL View 里综合') >= 0; }), '没有「在 HDL View 里综合」');
+      assert.ok(labels.some(function (l) { return l.indexOf('加入 HDL IDE 工程') >= 0; }),
+        '没有「加入 HDL IDE 工程」；实际：' + labels.join(' / '));
+      assert.ok(labels.some(function (l) { return l.indexOf('在 HDL IDE 里综合') >= 0; }), '没有「在 HDL IDE 里综合」');
       const clickMenu=label=>{
         const menu=Array.from(doc.querySelectorAll('.dock-menu-tab:not(.hidden) button,#context-menu .ctx-item'))
           .find(el=>el.textContent.includes(label));
         assert.ok(menu,'找不到菜单 '+label);
         menu.click();closeMenu();
       };
-      clickMenu('加入 HDL View 工程');
+      clickMenu('加入 HDL IDE 工程');
       assert.ok(hdl.hasFile(path),'加不进工程');
       assert.ok(hdl.projectFiles().includes('rtl/probe_rtl.v'));
       row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
       labels = menuLabels();
-      assert.ok(labels.some(function (l) { return l.indexOf('从 HDL View 工程移除') >= 0; }),
+      assert.ok(labels.some(function (l) { return l.indexOf('从 HDL IDE 工程移除') >= 0; }),
         '已在工程里却没给「移除」；实际：' + labels.join(' / '));
-      assert.ok(!labels.some(function (l) { return l.indexOf('加入 HDL View 工程') >= 0; }), '还在提示「加入」');
-      clickMenu('从 HDL View 工程移除');
+      assert.ok(!labels.some(function (l) { return l.indexOf('加入 HDL IDE 工程') >= 0; }), '还在提示「加入」');
+      clickMenu('从 HDL IDE 工程移除');
       assert.ok(!hdl.hasFile(path),'清单没有移除');
     } finally {
       hdl.removeFile(path);
@@ -246,7 +246,7 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
   });
 
   /* 非 RTL 文件不许出现这一组（不抢别人的右键） */
-  test('文件树 .md 右键：不出现 HDL View 一组', function () {
+  test('文件树 .md 右键：不出现 HDL IDE 一组', function () {
     const tree = doc.getElementById('file-tree');
     const row = doc.createElement('div');
     row.className = 'tree-row';
@@ -257,8 +257,8 @@ test('app.js：各面板有各自的分组构造器与唯一 item id 前缀', fu
     try {
       row.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }));
       const labels = menuLabels();
-      assert.ok(!labels.some(function (l) { return l.indexOf('HDL View') >= 0; }),
-        '.md 里混进了 HDL View；实际：' + labels.join(' / '));
+      assert.ok(!labels.some(function (l) { return l.indexOf('HDL IDE') >= 0; }),
+        '.md 里混进了 HDL IDE；实际：' + labels.join(' / '));
       closeMenu();
     } finally {
       row.remove();

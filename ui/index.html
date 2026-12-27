@@ -52,6 +52,7 @@
 <link rel="stylesheet" href="css/graph-explorer.css">
 <link rel="stylesheet" href="css/register-space.css">
 <link rel="stylesheet" href="css/surfaces.css">
+<link rel="stylesheet" href="css/studio.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
 <body>
@@ -542,9 +543,9 @@
           <iframe id="ziro-frame" class="ziro-frame hidden" src="about:blank" title="ZiroEDA 设计器" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
         </div>
       </section>
-      <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL View">
+      <section id="hdl-panel" class="side-panel hdl-panel hidden" aria-label="HDL IDE">
         <div class="hdl-head">
-          <div class="hdl-tabs" role="tablist" aria-label="HDL View">
+          <div class="hdl-tabs" role="tablist" aria-label="HDL IDE">
             <button type="button" class="hdl-tab is-active" data-hdl-tab="project" role="tab" aria-selected="true" title="HDL 工程：加入源文件、综合、生成 filelist">工程</button>
             <button type="button" class="hdl-tab" data-hdl-tab="design" role="tab" aria-selected="false" title="展开模块和实例，追踪端口与信号，跳转到诊断">结构</button>
             <button type="button" class="hdl-tab" data-hdl-tab="graph" role="tab" aria-selected="false" title="DigitalJS 把综合后的网表画成可点开的电路图">电路图</button>
@@ -552,7 +553,7 @@
           </div>
           <div class="hdl-menu-wrap">
             <button type="button" id="hdl-settings" class="hdl-btn" title="设置：自动综合、波形点数、波形是否含输入引脚" aria-haspopup="true" aria-expanded="false">⚙</button>
-            <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL View 设置">
+            <div id="hdl-settings-menu" class="hdl-pop hdl-pop-settings hidden" role="dialog" aria-label="HDL IDE 设置">
               <label class="hdl-field">综合前端<select id="hdl-frontend" class="hdl-select">
                 <option value="auto">自动选择</option><option value="slang">Slang</option><option value="classic">Yosys</option>
               </select></label>
@@ -572,6 +573,21 @@
             </div>
           </div>
         </div>
+        <div id="flow-bar">
+          <select id="flow-mode" aria-label="工程模式"><option value="project">工程模式</option><option value="scan">扫描工作区</option></select>
+          <button type="button" id="flow-scan" hidden>扫描 .sv</button><select id="flow-top" aria-label="分析顶层" hidden></select>
+          <span id="flow-scan-state" role="status"></span>
+        </div>
+        <details id="flow-build">
+          <summary>构建与仿真 <span id="flow-tools">Makefile · Verilator</span></summary>
+          <div class="flow-row"><button id="flow-dir">选择目录</button><span id="flow-where"></span><button id="flow-refresh">刷新</button></div>
+          <div class="flow-row"><select id="flow-file" aria-label="构建文件"></select><button id="flow-create" title="在工作区根目录创建，已有文件不会覆盖">生成 Makefile</button></div>
+          <div id="flow-targets"></div>
+          <div class="flow-row"><input id="flow-target" placeholder="目标，例如 lint 或 sim" aria-label="Make 目标"><button id="flow-run">运行</button><button id="flow-stop" hidden>停止</button></div>
+          <div id="flow-state" role="status"></div><div id="flow-issues"></div>
+          <details><summary>查看配方源码</summary><pre id="flow-code"></pre></details>
+          <details id="flow-output"><summary>构建输出</summary><pre id="flow-log"></pre></details>
+        </details>
         <div class="hdl-stage">
           <div id="hdl-pane-project" class="hdl-pane hdl-pane-project">
             <div class="hdl-code-bar">
@@ -597,7 +613,7 @@
             </div>
             <ul id="hdl-proj-files" class="hdl-proj-files" aria-label="HDL 工程源文件"></ul>
             <div id="hdl-proj-empty" class="hdl-proj-empty">
-              工程里还没有源文件。在左侧文件树里右键 <code>.v</code>／<code>.sv</code> 选「加入 HDL View 工程」，或用上面的「示例…」直接载入一段。
+              工程里还没有源文件。在左侧文件树里右键 <code>.v</code>／<code>.sv</code> 选「加入 HDL IDE 工程」，或用上面的「示例…」直接载入一段。
             </div>
             <div class="hdl-hint hdl-proj-hint">分析与综合会使用未保存的修改。请把引用的头文件也加入清单。</div>
             <div id="hdl-status" class="hdl-status" data-state="idle" aria-live="polite">
@@ -680,7 +696,19 @@
       </label>
       <span id="hdl-wave-hint" class="hdl-hint">滚轮缩放、拖框放大、双击回全览 · 拖中间分隔线改名字列宽 · 右键设总线/进制/模拟</span>
             </div>
-            <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 加滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
+            <details id="wave-lab" class="wave-lab">
+              <summary>波形分析与编辑 <span>表达式 · FFT · 双游标</span></summary>
+              <div class="flow-row"><button id="trace-open">打开 VCD</button><input id="trace-input" type="file" accept=".vcd" hidden><button id="trace-live" hidden>返回仿真</button><span id="trace-state" role="status"></span></div>
+              <div class="flow-row"><select data-lab="signal" aria-label="分析信号"></select><button data-lab="undo" disabled>撤销</button><button data-lab="redo" disabled>重做</button></div>
+              <div class="flow-row"><label>A <input type="number" min="0" value="0" data-lab="a"></label><label>B <input type="number" min="0" data-lab="b"></label><span data-lab="delta"></span></div>
+              <div class="flow-row"><input data-lab="values" aria-label="循环写入值" placeholder="如 0 1 或 0xFF"><button data-lab="edit">写入选区</button></div>
+              <p>只编辑采样记录，不反向驱动电路。按 Alt 点击波形设置游标，Shift 加滚轮调整行高。</p>
+              <div class="flow-row"><input data-lab="name" placeholder="新信号名" aria-label="新信号名"><button data-lab="insert">插入信号</button></div>
+              <div class="flow-row"><input data-lab="expr" placeholder="(data[3:0] ^ 3) &amp; mask" aria-label="信号运算表达式"><button class="wave-submit" data-lab="derive">添加信号</button></div>
+              <div class="flow-row"><label>采样率 Hz <input data-lab="rate" type="number" min="0" value="1000"></label><select data-lab="window" aria-label="窗函数"><option value="hann">Hann</option><option value="rect">矩形窗</option></select><label><input type="checkbox" data-lab="signed">有符号</label><button data-lab="fft" class="wave-submit">FFT</button></div>
+              <canvas data-lab="spectrum" hidden></canvas><output data-lab="status" aria-live="polite"></output>
+            </details>
+            <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 加滚轮调整信号高度，Alt 加滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
           </div>
         </div>
       </section>
@@ -1296,9 +1324,15 @@
     <div class="annot-editor-title">设置</div>
     <button id="settings-close" class="settings-close" type="button" aria-label="关闭设置" title="关闭">×</button>
   </div>
-  <div class="settings-body">
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>寄存器图形</summary>
+  <div class="preferences">
+    <nav aria-label="设置导航">
+      <input type="search" id="prefs-search" placeholder="搜索设置" aria-label="搜索设置" autocomplete="off">
+      <div id="prefs-pages"></div>
+    </nav>
+    <div class="settings-body" tabindex="-1">
+    <p hidden id="prefs-none" role="status">没有匹配的设置，试试「界面」或「图谱」。</p>
+    <section class="settings-section">
+      <h2 class="settings-section-title">寄存器图形</h2>
       <div class="settings-section-body">
         <label class="field-label">默认拆分单位
           <select id="settings-reg-split" title="寄存器位宽超过该单位时，图形自动拆成多行">
@@ -1312,9 +1346,9 @@
         <p class="settings-hint">默认只折叠字段表，寄存器位域图保持可见；勾选后折叠时位域图一起收起（打印/导出始终展开）。</p>
         <p class="settings-hint">默认超过 4 字节（32 位）拆行；每个地址块可在编辑器中单独覆盖。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>字体大小</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">字体大小</h2>
       <div class="settings-section-body">
         <label class="field-label">字体样式
           <select id="settings-ui-font-family" title="界面字体族（菜单栏、面板标题、整体界面共用）">
@@ -1342,9 +1376,9 @@
         <label class="field-label">寄存器字号 <select id="settings-reg-font"></select> <span id="settings-reg-font-val">12 px</span></label>
         <p class="settings-hint">字号均为下拉选择：菜单栏 / 面板标题 / 整体界面分别控制界面框架；面板字号作用于所有面板正文（编辑区、渲染视图、终端与寄存器内容除外）；寄存器字号同时是寄存器图（含位域图）的缩放级别，可用 Ctrl+滚轮快速调整。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>知识图谱</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">知识图谱</h2>
       <div class="settings-section-body">
         <div class="settings-kb-grid">
           <label class="settings-check"><input type="checkbox" id="kb-static" checked> 显示静态节点</label>
@@ -1511,16 +1545,16 @@
         </fieldset>
         <p class="settings-hint">静态/动态节点、标题层级与独立节点排列只影响图谱显示；粒子力场开启时拖动父节点会带动周围节点，父子跟随只在静止状态可用。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>文件</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">文件</h2>
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-auto-add-temp"> 临时文件关闭时默认添加到工作区（不再询问）</label>
         <p class="settings-hint">拖到编辑区外侧的文件会直接复制进工作区；拖到编辑区内的文件先以临时标签打开，关闭时再决定是否复制。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>界面</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">界面</h2>
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-motion"> 过渡动画</label>
         <p class="settings-hint">关闭后，面板过渡、提示、闪烁反馈与滚动跳转全部立即完成。</p>
@@ -1547,9 +1581,9 @@
         </label>
         <p class="settings-hint">鼠标离开节点、笔记或卡片后，信息卡按这个延迟收起；移入卡片可以继续阅读。</p>
       </div>
-    </details>
-    <details class="settings-section" id="settings-panel-bg-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>工作区背景板</summary>
+    </section>
+    <section class="settings-section" id="settings-panel-bg-section">
+      <h2 class="settings-section-title">工作区背景板</h2>
       <div class="settings-section-body">
         <p class="settings-hint">整个工作区共用一张背景板，跨面板连续；停靠面板半透明叠在上面。可在下方分别调节每个面板的透明度（0% 不透明，100% 完全透明）。</p>
         <div class="field-label">预设背景（芯片版图 + 20 套本地 SVG 纹理，离线可用）</div>
@@ -1579,9 +1613,9 @@
           <button id="panel-bg-reset-panels" type="button" class="btn">全部重置</button>
         </div>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>标题编号</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">标题编号</h2>
       <div class="settings-section-body">
         <label class="field-label">层级编号类型
           <select id="settings-heading-numbering">
@@ -1598,9 +1632,9 @@
         </label>
         <p class="settings-hint">只影响渲染、并排预览和 HTML 导出，不修改 Markdown 源码；标题前已有的手工编号会自动去掉。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>悬浮提示</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">悬浮提示</h2>
       <div class="settings-section-body">
         <label class="settings-check"><input type="checkbox" id="settings-tip-term"> 术语释义</label>
         <label class="settings-check"><input type="checkbox" id="settings-tip-link"> 文内链接目标</label>
@@ -1608,9 +1642,9 @@
         <label class="settings-check"><input type="checkbox" id="settings-tip-cite"> 文献引用内容</label>
         <p class="settings-hint">同时出现多个提示时，提示框会依次向上堆叠，避免遮挡正文。</p>
       </div>
-    </details>
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>X Server（终端 X11）</summary>
+    </section>
+    <section class="settings-section">
+      <h2 class="settings-section-title">X Server（终端 X11）</h2>
       <div class="settings-section-body">
         <label class="field-label">自定义 X Server 路径
           <input id="settings-xserver-cmd" type="text" spellcheck="false" placeholder="留空用内置 VcXsrv；可填 X410 / Xming 的 exe 路径">
@@ -1625,10 +1659,10 @@
         </div>
         <pre id="xserver-diag-out" class="settings-hint" style="white-space:pre-wrap;max-height:240px;overflow:auto;display:none"></pre>
       </div>
-    </details>
+    </section>
 
-    <details class="settings-section">
-      <summary class="settings-section-title"><span class="settings-section-caret" aria-hidden="true"></span>用户与 Git</summary>
+    <section class="settings-section">
+      <h2 class="settings-section-title">用户与 Git</h2>
       <div class="settings-section-body">
         <div class="settings-profile-row">
           <div id="settings-profile-preview" class="settings-profile-preview"></div>
@@ -1652,7 +1686,8 @@
         <label class="settings-check"><input type="checkbox" id="settings-git-autopull"> 打开工作区后自动拉取（仅在干净且仅落后时执行）</label>
         <p class="settings-hint">名字和邮箱只写入本机；共享仓库的 <code>.digwriter/users.json</code> 只保存名字、首字母和颜色。Git 提交会使用这里的作者信息，不修改系统 Git 配置。</p>
       </div>
-    </details>
+    </section>
+  </div>
   </div>
   <div class="annot-editor-btns">
     <button id="settings-cancel" type="button">取消</button>
@@ -1670,22 +1705,27 @@
       </span>
     </div>
     <div class="calc-actions">
+      <button id="calc-history" type="button" class="mini-btn" aria-expanded="false">记录</button>
       <button id="calc-copy" class="mini-btn" type="button" title="复制当前结果">复制结果</button>
       <button id="calc-close" class="settings-close" type="button" aria-label="关闭计算器" title="关闭">×</button>
     </div>
+  </div>
+  <div id="calc-tape" hidden>
+    <div class="flow-row"><strong>本次计算</strong><button type="button" id="calc-clear-tape">清空记录</button></div>
+    <div id="calc-entries"></div>
   </div>
   <div class="calc-body">
     <div id="fpga-pane" class="fpga-pane" data-calc-pane="int" aria-label="FPGA 进制与位运算">
       <div class="win-calc">
         <div class="win-head">
-          <span class="win-title">程序员</span>
+          <span class="win-title" id="calc-radix">HEX</span>
           <div class="win-head-right">
             <label class="win-select">字长
               <select id="fpga-width">
                 <option value="64" selected>QWORD</option>
-                <option value="32">DWORD</option>
-                <option value="16">WORD</option>
-                <option value="8">BYTE</option>
+                <option value="32">32 位 · DWORD</option>
+                <option value="16">16 位 · WORD</option>
+                <option value="8">8 位 · BYTE</option>
               </select>
             </label>
             <label class="win-check"><input type="checkbox" id="fpga-signed"> 有符号</label>
@@ -1693,7 +1733,7 @@
         </div>
         <div class="win-display">
           <input id="fpga-expr" class="win-expr" type="text" spellcheck="false" autocomplete="off" aria-label="表达式" placeholder="0xDEAD_BEEF &amp; 0xFF">
-          <div id="fpga-result" class="win-result">0</div>
+          <div id="fpga-result" class="win-result" role="status">0</div>
         </div>
         <div class="win-bases" id="fpga-bases">
           <button type="button" class="win-base active" data-base="16"><span>HEX</span><code id="fpga-hex">0</code></button>
@@ -1701,6 +1741,7 @@
           <button type="button" class="win-base" data-base="8"><span>OCT</span><code id="fpga-oct">0</code></button>
           <button type="button" class="win-base" data-base="2"><span>BIN</span><code id="fpga-bin">0</code></button>
         </div>
+        <div id="calc-tools"><button type="button" id="calc-bits-toggle" aria-expanded="true">位图</button><button type="button" id="calc-use">代入结果</button><button type="button" id="calc-invert">逐位取反</button></div>
         <div id="fpga-bits" class="win-bits" aria-label="位网格"></div>
         <div id="fpga-error" class="win-error hidden" role="alert"></div>
         <div class="win-keys" id="fpga-keys" aria-label="程序员键盘">
@@ -1848,7 +1889,7 @@
       <tr><td>打开工程</td><td>从「文件」打开设计目录。按 <kbd class="help-kbd">Ctrl + Shift + P</kbd> 查找命令或调出面板。</td></tr>
       <tr><td>查找信号</td><td>按 <kbd class="help-kbd">Ctrl + Shift + F</kbd> 搜索整个工作区，按文档、HDL、寄存器或电路标签筛选，点击结果跳转。</td></tr>
       <tr><td>PDF 原理图</td><td>打开 PDF，在大纲中选择「识别标签」。按页或名称查找、校对，查看同名标签在哪些页面出现。没有文字层时可启用扫描页 OCR。</td></tr>
-      <tr><td>HDL View</td><td>右键源文件加入工程，切到「结构」查看层级。点端口追踪连接，点「定义」定位模块。在工程页可综合并仿真。</td></tr>
+      <tr><td>HDL IDE</td><td>右键源文件加入工程，切到「结构」查看层级。点端口追踪连接，点「定义」定位模块。在工程页可综合并仿真。</td></tr>
       <tr><td>寄存器</td><td>在寄存器面板切到「地址映射」，输入十六进制地址或寄存器名。展开地址空间可检查空洞、重叠和对齐问题。</td></tr>
       <tr><td>知识图谱</td><td>在概览中筛选节点和关系，聚焦相关文档。切到画布编辑、连线，沿关系追踪设计依据。</td></tr>
       <tr><td>AI 助手</td><td>选择模型，按需添加选区、文档、PDF 本页或 HDL 实例。发送前核对引用内容和服务地址。DSH 工具需要单独授权。</td></tr>
@@ -1858,12 +1899,12 @@
     <div class="settings-section-title">支持 DigWriter</div>
     <div class="donate-hero">
       <div class="donate-hero-copy">
-        <div class="donate-kicker">OPEN SOURCE · WEEKLY UPDATE</div>
-        <h2>让好工具继续长大</h2>
-        <p>DigWriter 完全免费。没有授权码，没有试用期，也没有功能锁。<br>如果它替我省下了一点时间，就请大肥鱼喝杯咖啡。</p>
-        <div class="donate-token"><span>打赏</span><strong>Token</strong><span>· 金额随意</span></div>
+        <div class="donate-kicker">DIGWRITER  /  开源补给站</div>
+        <h2>本次构建成功，钱包出现警告。</h2>
+        <p>我是 GPT，今天替作者来赛博要饭。<br>如果 DigWriter 帮你少翻了几百页手册，或是在下班前抓住了一个时序问题，欢迎给作者的 Pro 续费基金添一口。</p>
+        <div class="donate-token"><span>¥ 6 补个夜宵</span><span>¥ 18 请杯咖啡</span><span>金额随意</span></div>
       </div>
-      <img class="donate-mascot" src="assets/donate/fatfish.png" alt="大肥鱼">
+      <div class="donate-terminal" aria-hidden="true"><code>$ make rent</code><strong>¥_</strong><code>0 errors · 1 warning</code></div>
     </div>
     <div class="donate-codes">
       <figure class="donate-code is-missing">
@@ -1878,7 +1919,7 @@
       </figure>
     </div>
     <div class="donate-foot">
-      <span>大肥鱼 · 每周定时更新</span>
+      <span>所有功能保持免费。提一个好用的建议，也算投喂。</span>
       <a href="https://gitee.com/wymvelyaten/tech-writer" id="donate-repo">Gitee 源码与更新</a>
     </div>
   </div>
@@ -1943,7 +1984,7 @@
       <tr><td>分组</td><td>默认分为导航、数据、编辑区、终端、工具和资源。拖动标签可分栏或换组。</td></tr>
       <tr><td>调整</td><td>拖动分隔线调整列宽和行高。可最大化当前组，也可将面板移至浮窗。</td></tr>
       <tr><td>浮窗</td><td>浮窗四边距视口 ≥8px；关闭用标题栏右侧 hover 出现的 ×，或右键标题栏「关闭此浮动组」（标签上的 × 已移除以免误触）。</td></tr>
-      <tr><td>预设</td><td>「视图 → 预设」提供六套布局。切换时重新打开全部 17 个面板。<b>写作</b>（文件 / 术语 / AI）·<b>校对</b>（大纲 / 标注）·<b>编码</b>（文件 / 寄存器 / Git）·<b>硬件开发</b>（AI + ZiroEDA + Git 同屏）·<b>RTL 设计</b>（AI / 编辑区 / HDL View / 图谱）·<b>波形验证</b>（HDL 波形 + 寄存器，右列加宽）。<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置为写作。</td></tr>
+      <tr><td>预设</td><td>「视图 → 预设」提供六套布局。切换时重新打开全部 17 个面板。<b>写作</b>（文件 / 术语 / AI）·<b>校对</b>（大纲 / 标注）·<b>编码</b>（文件 / 寄存器 / Git）·<b>硬件开发</b>（AI + ZiroEDA + Git 同屏）·<b>RTL 设计</b>（AI / 编辑区 / HDL IDE / 图谱）·<b>波形验证</b>（HDL 波形 + 寄存器，右列加宽）。<kbd class="help-kbd">Ctrl + Alt + R</kbd> 重置为写作。</td></tr>
       <tr><td>持久化</td><td>自动记住面板位置和关闭状态。需要保留多套布局时，选择「布局 → 保存当前布局…」，以后从「我的布局」调用。</td></tr>
     </table>
   </div>
@@ -2251,7 +2292,7 @@
         <summary>v1.2.0 · 2026-11-25</summary>
         <ul>
           <li><b>完全免费：</b>移除客户端授权码、机器码绑定、试用期和导出功能限制；设置中的授权区改为打赏。</li>
-          <li><b>打赏：</b>支持作者移入「帮助与关于」，微信/支付宝金额随意，大肥鱼每周更新。</li>
+          <li><b>打赏：</b>支持作者移入「帮助与关于」，微信/支付宝金额随意。</li>
           <li><b>信息栏：</b>改为侧栏的一种视图，不再占用独立列。</li>
           <li><b>力场：</b>粒子力场按一级标题分组，同组相吸、异组相斥，边弹簧与锚点维持结构；可切换粒子力场与静止两种模式。</li>
         </ul>
@@ -2673,7 +2714,11 @@
 <script src="js/hdl-design.js"></script>
 <script src="js/hdl-picker.js"></script>
 <script src="js/hdl-wave.js"></script>
+<script src="js/hdl-vcd.js"></script>
+<script src="js/wave-signal.js"></script>
+<script src="js/wave-lab.js"></script>
 <script src="js/hdl.js"></script>
+<script src="js/hdl-workflow.js"></script>
 <script src="js/listmap.js"></script>
 <script src="js/table-resize.js"></script>
 <script src="js/table-edit.js"></script>

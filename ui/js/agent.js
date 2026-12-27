@@ -413,6 +413,7 @@
     restoreButton.type = 'button';
     restoreButton.addEventListener('click', restoreBuiltinSkills);
     toolbar.appendChild(newButton);
+    toolbar.appendChild(gitSkillPicker());
     toolbar.appendChild(restoreButton);
     toolbar.appendChild(node('span', 'agent-hint', '内置技能可修改内容，但不能删除或改名'));
 
@@ -777,6 +778,82 @@
       el.saveButton.disabled = false;
       el.settingsError.textContent = '保存失败：' + errorText(err);
     });
+  }
+
+  function gitSkillPicker() {
+    const open=node('button','agent-btn','从 Git 导入');
+    open.type='button';
+    const dialog=node('dialog','dw-sheet skill-picker');
+    dialog.setAttribute('aria-label','从 Git 导入技能');
+    dialog.innerHTML='<header><strong>从 Git 导入技能</strong><button type="button" aria-label="关闭">×</button></header>'+
+      '<p>扫描任意层级的 SKILL.md。仅导入说明文字，请先审阅来源和内容。脚本、插件与外部文件不会执行或安装。</p>'+
+      '<label>仓库地址或本地仓库<input type="text" autocomplete="off" spellcheck="false" placeholder="https://…  或  git@host:team/repo.git"></label>'+
+      '<div class="flow-row"><input type="text" aria-label="分支或标签" placeholder="分支或标签，默认 HEAD"><button type="button">本地目录</button><button type="button">扫描</button></div>'+
+      '<p role="status"></p><section></section><footer><button type="button">全选</button><button class="primary" type="button" disabled>导入所选</button></footer>';
+    document.body.append(dialog);
+    const [close,browse,scan,all,save]=dialog.querySelectorAll('button');
+    const [source,ref]=dialog.querySelectorAll('input');
+    const status=dialog.querySelector('[role=status]'),list=dialog.querySelector('section');
+    let choices=[],ticket=0;
+    function count(){
+      const n=choices.filter(row=>row.box.checked).length;
+      save.disabled=!n;save.textContent='导入所选 · '+n;
+    }
+    function clear(){
+      ticket++;choices=[];list.replaceChildren();status.textContent='';count();scan.disabled=false;
+    }
+    source.oninput=ref.oninput=clear;
+    dialog.onclose=clear;
+    close.onclick=()=>dialog.close();
+    open.onclick=()=>{dialog.showModal();source.focus();};
+    browse.onclick=async()=>{try{const folder=await api.pickFolder();if(folder){clear();source.value=folder;scan.click();}}catch(e){status.textContent=errorText(e);}};
+    all.onclick=()=>{
+      const yes=choices.some(r=>!r.box.checked&&!r.box.disabled);
+      for(const row of choices)row.box.checked=yes&&!row.box.disabled;
+      count();
+    };
+    scan.onclick=async()=>{
+      clear();
+      if(!source.value.trim()){source.focus();return;}
+      const request=ticket;
+      scan.disabled=true;status.textContent='正在读取仓库快照…';
+      try{
+        const [rows,local]=await Promise.all([
+          api.invoke('skill_git_scan',{source:source.value.trim(),reference:ref.value.trim()}),api.invoke('skill_list')]);
+        if(request!==ticket)return;
+        const used=new Set(local.map(v=>v.name));
+        for(const skill of rows){
+          const card=node('details',''),head=node('summary',''),box=document.createElement('input');
+          box.type='checkbox';box.onchange=count;
+          let name=skill.name,copy=1;
+          while(used.has(name))name=skill.name+'-'+(++copy);
+          used.add(name);box.setAttribute('aria-label','导入 '+name);
+          head.append(box,node('strong','',name),node('small','',skill.path));
+          card.append(head,node('p','',skill.description),node('pre','',skill.body));
+          list.append(card);choices.push({box,name,skill});
+        }
+        status.textContent=rows.length?'快照 '+rows[0].revision.slice(0,10)+' · '+rows.length+' 个技能 · 同名项已加后缀':'未发现符合格式的技能';
+      }catch(e){if(request===ticket)status.textContent=errorText(e);}
+      finally{if(request===ticket)scan.disabled=false;}
+    };
+    save.onclick=async()=>{
+      const selected=choices.filter(r=>r.box.checked&&!r.box.disabled);
+      if(!selected.length)return;
+      save.disabled=scan.disabled=all.disabled=browse.disabled=source.disabled=ref.disabled=true;
+      let success=0,first='',messages=[];
+      try{
+        for(const {box,name,skill} of selected){
+          try{
+            await api.invoke('skill_save',{name,description:skill.description,body:skill.body,createOnly:true});
+            box.disabled=true;box.checked=false;first||=name;success++;
+          }catch(e){messages.push(name+' · '+errorText(e));}
+        }
+        if(success)refreshSkills(first);
+        status.textContent='已导入 '+success+' 个技能。'+messages.join(' / ');
+        if(!messages.length){dialog.close();SF.toast?.('已导入 '+success+' 个技能');}
+      }finally{scan.disabled=all.disabled=browse.disabled=source.disabled=ref.disabled=false;count();}
+    };
+    return open;
   }
 
   function openSkills() {

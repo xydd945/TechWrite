@@ -110,6 +110,16 @@ if ($Case -in 'regload','reglarge','regkeys','regui','space','regprofile') {
   else { node "$PSScriptRoot\register-fixture.cjs" $workspace }
   if ($LASTEXITCODE) { throw 'Register fixture failed' }
 }
+if ($Case -eq 'studio') {
+  $repo = Join-Path $workspace 'SkillTest'
+  $fixture = Join-Path $repo 'nested\calc'
+  New-Item -Type Directory -Force -Path $fixture | Out-Null
+  Set-Content -LiteralPath (Join-Path $fixture 'SKILL.md') -Encoding ascii -Value "---`nname: workbench-probe`ndescription: example`n---`nReview test data."
+  git -C $repo init -q
+  git -C $repo add nested
+  git -C $repo -c core.hooksPath=NUL -c user.name=Atlas -c user.email=qa@example.invalid -c commit.gpgsign=false commit -qm test
+  if ($LASTEXITCODE) { throw 'Unable to prepare isolated test skills' }
+}
 if ($Case -like 'graphswitch*') {
   node "$PSScriptRoot\graph-switch.cjs" $workspace $Case
   if ($LASTEXITCODE) { throw 'Graph switch fixture failed' }
@@ -156,6 +166,13 @@ if ($LiveUi) {
   node (Join-Path $PSScriptRoot 'prepare.cjs') --ui
   if ($LASTEXITCODE) { throw 'Unable to prepare UI' }
   $env:DW_BENCH_UI = Join-Path $work 'app\ui'
+}
+if ($Case -eq 'ideflow') {
+  $tools = Join-Path $env:LOCALAPPDATA 'DigWriterTools\msys64'
+  if (Test-Path -LiteralPath "$tools\usr\bin\make.exe") {
+    $env:Path = "$tools\ucrt64\bin;$tools\usr\bin;" + $env:Path
+    $env:MSYSTEM = 'UCRT64'
+  }
 }
 $env:LOCALAPPDATA = "$data\Local"
 $env:APPDATA = "$data\Roaming"

@@ -96,7 +96,8 @@
       if (name===previous) selected=id;
       if (expanded.has(name)||(!previous&&node.parent==null)) open.add(id);
     });
-    const top=$('hdl-top')?.value.trim();
+    SF.hdlWorkflow?.roots(result);
+    const top=SF.hdlWorkflow?.top() ?? $('hdl-top')?.value.trim();
     selected??=model.roots.find(id=>read(id).type===top)??model.roots.find(id=>read(id).kind==='instance')??model.roots[0]??null;
   }
 
@@ -320,6 +321,11 @@
     if (address(node.def)&&node.kind!=='missing') title.append(button('定义',location(node.def),()=>jump(node.def,node.type),'hdl-btn'));
     if (node.kind==='instance') {
       title.append(button('设顶层','设为综合顶层模块',()=>{
+        if(SF.hdlWorkflow?.selected()){
+          const select=$('flow-top');
+          if(![...select.options].some(o=>o.value===node.type))select.add(new Option(node.type,node.type));
+          select.value=node.type;return;
+        }
         const input=$('hdl-top');
         input.value=node.type;
         input.dispatchEvent(new Event('change'));
@@ -334,9 +340,13 @@
 
   // Explicitly selected, one-turn reference. Only the resolved interface,
   // local members and direct children. No source file bodies or disk paths.
+  design.focusTop=type=>{
+    const id=model?.roots.find(i=>read(i).type===type);
+    if(id!=null)inspect(id,null,true);
+  };
   design.reference=()=>{
     const n=read(selected);
-    if (!n || design.status().phase!=='ok') throw Error('先在 HDL View 的结构页完成分析，选中要引用的实例');
+    if (!n || design.status().phase!=='ok') throw Error('先在 HDL IDE 的结构页完成分析，选中要引用的实例');
     const f=address(n.def),lines=['实例 '+paths[selected]+' · 模块 '+n.type];
     for (const sig of n.signals) {
       const pieces=[sig.dir||sig.kind,sig.type,sig.name];

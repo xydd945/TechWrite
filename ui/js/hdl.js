@@ -1,4 +1,4 @@
-/* DigWriter · HDL View 面板（本地综合 + 本地电路图）
+/* DigWriter · HDL IDE 面板（本地综合 + 本地电路图）
  *
  * 这个面板不再嵌别人的网站：Verilog 代码写在左栏，Yosys 以 WASM 形式在 worker 里
  * 综合，DigitalJS 把网表画成可点开的电路图。改代码 → 自动综合 → 电路图自动更新，
@@ -131,6 +131,7 @@ window.SF.hdl = (function () {
     rows: [],          /* 上一帧每道信号占的纵向区间，右键靠它认出点了哪一道 */
     order: []          /* 信号名的手工顺序（拖拽得到），换电路后按名字恢复 */
   };
+  var lab=null;
   var waveCellCache=new Map();
   var waveSvgEl = null;            /* 当前那张波形 svg，复制时按它克隆 */
   var waveMenuEl = null;           /* 打开着的右键菜单，同一时刻只留一个 */
@@ -273,6 +274,7 @@ window.SF.hdl = (function () {
       if (!EXAMPLES[sample]) sample='blinker';
       settings.project=[{path:'',name:sample+'.v',text:EXAMPLES[sample].code,virtual:true,sample:true}];
     }
+    SF.hdlWorkflow?.reset();
     if (el.top) el.top.value=settings.top;
     traceOn=settings.trace;
     syncSettingsUi();
@@ -538,13 +540,58 @@ window.SF.hdl = (function () {
     }
   }
 
+  let storedLive=null,traceWorker=null;
+  function valueAt(row,i){
+    const sig=wave.signals[i];
+    return row.v[i]===undefined && sig?.net ? SF.vcd.read(sig,row.t) : row.v[i];
+  }
+  function toIndex(t){return wave.trace?Math.max(0,SF.vcd.index(wave.trace.times,t)):Math.floor(t);}
+  function liveWave(redraw=true){
+    traceWorker?.terminate();traceWorker=null;
+    if($('trace-state'))$('trace-state').textContent='';
+    if(!storedLive)return;
+    Object.assign(wave,storedLive,{trace:null});storedLive=null;
+    $('trace-live').hidden=true;
+    lab?.reset();
+    if(redraw){updateSimButtons();renderWave();setWaveHint();}
+  }
+  function importVcd(file){
+    if(!file)return;
+    traceWorker?.terminate();
+    const job=traceWorker=new Worker('js/hdl-vcd.js');
+    const notice=$('trace-state');
+    notice.textContent='正在读取 '+file.name;
+    function fail(message){job.terminate();if(job===traceWorker){traceWorker=null;notice.textContent=message;}}
+    job.onerror=()=>fail('无法读取 VCD');
+    job.onmessage=e=>{
+      if(traceWorker!==job)return;
+      const data=e.data;
+      if(data.error){fail(data.error);return;}
+      job.terminate();traceWorker=null;
+      stopSim();closeWaveMenu();
+      if(!storedLive)storedLive={...wave};
+      const opts=Object.create(null);
+      for(const sig of data.signals)opts[sig.name]={bus:sig.bits>1};
+      Object.assign(wave,{signals:data.signals,trace:data,opts,view:null,full:false,order:[],
+        samples:data.times.map(t=>({t,v:[]}))});
+      lab?.reset();
+      if(el.waveFilter)el.waveFilter.value='';
+      if(el.wave)el.wave.scrollTop=0;
+      $('trace-live').hidden=false;
+      notice.textContent=file.name+' · '+data.unit;
+      updateSimButtons();renderWave();setWaveHint();
+    };
+    job.postMessage(file);
+  }
   function resetWave(netlist) {
+    liveWave(false);
     waveCellCache.clear();
     wave.view=null;
     if (el.wave) el.wave.scrollTop=0;
     if (el.waveFilter) el.waveFilter.value='';
     closeWaveMenu();
     wave.signals = collectSignals(netlist || wave.netlist);
+    lab?.reset();
     wave.samples = [];
     wave.lastTick = -1;
     wave.full = false;
@@ -583,6 +630,7 @@ window.SF.hdl = (function () {
     if (settings.clock && clk.reason==='ambiguous') text+=' · 请在设置中选择时钟';
     if (settings.clock && settings.clockPort && clk.index<0) text+=' · 指定的时钟不在当前顶层';
     if (wavePorts.select(wave.signals,'reset',settings.resetPort).reason==='ambiguous') text+=' · 请在设置中选择复位';
+    if(wave.trace)text=wave.signals.length+' 个数字信号 · '+wave.samples.length+' 个时间点 · 单位 '+wave.trace.unit;
     el.waveHint.textContent=text;
     el.waveHint.title=text;
   }
@@ -734,6 +782,7 @@ window.SF.hdl = (function () {
 
   /* 记一行波形。到上限就停表，并把提示换成「波形已满」。 */
   function sampleWave() {
+    if(wave.trace)return false;
     if (!wave.signals.length) return false;
     if (wave.samples.length >= settings.samples) {
       if (!wave.full) {
@@ -746,7 +795,7 @@ window.SF.hdl = (function () {
     // Each row is immutable. Share unchanged columns across time so a
     // wide data bus doesn't allocate and format the same value per tick.
     for (var i=0;i<wave.signals.length;i++) {
-      var value=readSignal(wave.signals[i]), prior=prev?.[i];
+      var value=wave.signals[i].formula?null:readSignal(wave.signals[i]), prior=prev?.[i];
       if (value && prior && value.length===prior.length) {
         var j=0;
         while(j<value.length && value[j]===prior[j]) j++;
@@ -754,6 +803,7 @@ window.SF.hdl = (function () {
       }
       row.push(value);
     }
+    lab?.calculate(row);
     wave.samples.push({ t: wave.samples.length, v: row });
     if (cur === 'wave') {
       renderWave();
@@ -766,6 +816,7 @@ window.SF.hdl = (function () {
   /* 推进半拍：翻一次 clk，推完引擎，记一行。一个完整周期是两行 —— 波形里量的
    * 正是时序，一拍两行的 clk 才看得见高低电平。 */
   function stepOnce(record) {
+    if(wave.trace)return false;
     if (!circuit) return false;
     prepareInputs();
     // Inputs toggled in the schematic may still be propagating through
@@ -899,7 +950,7 @@ window.SF.hdl = (function () {
     }
   };
 
-  function waveSpanN() { return Math.max(1, wave.samples.length - 1); }
+  function waveSpanN() { return Math.max(1,wave.trace?wave.trace.times.at(-1):wave.samples.length-1); }
   function waveWindow() { return waveMath.windowOf(waveSpanN(), wave.view); }
   function waveZoomed() {
     var v = waveWindow();
@@ -1066,7 +1117,7 @@ window.SF.hdl = (function () {
       var oldV = s.v.slice();
       s.v = perm.map(function (i) { return oldV[i]; });
     });
-    if (persist) {
+    if (persist && !wave.trace) {
       wave.order = wave.signals.map(function (s) { return s.name; });
       settings.waveOrder=wave.order.slice();
       writeSettings();
@@ -1116,6 +1167,7 @@ window.SF.hdl = (function () {
        否则右键菜单刚弹出就被下一拍冲掉，根本点不到。 */
     if (waveMenuEl) { wavePending = true; return; }
     waveSvgEl = null;
+    lab?.update();
     var model=wave.model=measureLanes();
     wave.rows=[];
     if (!model.rows || !wave.samples.length) {
@@ -1172,10 +1224,10 @@ window.SF.hdl = (function () {
     var span = Math.max(1e-6, v.b - v.a);
     var dx = plotW / span;
     var last = wave.samples.length - 1;
-    var k0 = Math.max(0, Math.ceil(v.a) - 1);
-    var k1 = Math.min(last, Math.floor(v.b));
+    var k0 = wave.trace?toIndex(v.a):Math.max(0, Math.ceil(v.a) - 1);
+    var k1 = Math.min(last, toIndex(v.b));
     var unit = settings.waveUnit || 'cycle';
-    var axis = (unit === 'cycle' ? cycleTicks(v, plotW) : null)
+    var axis = wave.trace?SF.vcd.ticks(v,plotW):(unit === 'cycle' ? cycleTicks(v, plotW) : null)
       || rulerTicks(v, plotW, unit, settings.period);
 
     /* 刻度：格线压在波形下面，轴线与数值在最上层之前先铺好 */
@@ -1200,7 +1252,7 @@ window.SF.hdl = (function () {
     unitTag.setAttribute('class', 'hdl-wave-unit-tag');
     unitTag.setAttribute('x', '4');
     unitTag.setAttribute('y', String(padTop - 6));
-    unitTag.textContent = WAVE_UNITS[unit] || WAVE_UNITS.cycle;
+    unitTag.textContent = wave.trace?.unit || WAVE_UNITS[unit] || WAVE_UNITS.cycle;
     svg.appendChild(unitTag);
 
     axis.ticks.forEach(function (t) {
@@ -1259,7 +1311,7 @@ window.SF.hdl = (function () {
       plot.appendChild(base);
 
       var xOf = function (k) {
-        var x = labelW + (k - v.a) * dx;
+        var x = labelW + ((wave.trace?(wave.trace.times[k]??v.b):k) - v.a) * dx;
         if (x < labelW) return labelW;
         if (x > labelW + plotW) return labelW + plotW;
         return x;
@@ -1269,7 +1321,7 @@ window.SF.hdl = (function () {
         var dLine = '';
         var open = false;
         for (var ka = k0; ka <= k1; ka += 1) {
-          var norm = analogNorm(wave.samples[ka].v[lane.sig], lane.radix);
+          var norm = analogNorm(valueAt(wave.samples[ka],lane.sig), lane.radix);
           if (norm === null) { open = false; continue; }
           dLine += (open ? ' L' : 'M') + xOf(ka).toFixed(1) + ' ' + (yLow - norm * (yLow - yHigh)).toFixed(1);
           open = true;
@@ -1291,10 +1343,10 @@ window.SF.hdl = (function () {
         var yBot = yMid + 6;
         var busRuns = [];
         var busFrom = k0;
-        var busVal = busText(wave.samples[k0] ? wave.samples[k0].v[lane.sig] : null, lane.radix);
+        var busVal = busText(wave.samples[k0] ? valueAt(wave.samples[k0],lane.sig) : null, lane.radix);
         for (var m1 = k0 + 1; m1 <= k1 + 1; m1 += 1) {
-          var busNext = m1<=k1 ? (wave.samples[m1].v[lane.sig]===wave.samples[m1-1].v[lane.sig]
-            ? busVal : busText(wave.samples[m1].v[lane.sig],lane.radix)) : null;
+          var busNext = m1<=k1 ? (valueAt(wave.samples[m1],lane.sig)===valueAt(wave.samples[m1-1],lane.sig)
+            ? busVal : busText(valueAt(wave.samples[m1],lane.sig),lane.radix)) : null;
           var busLast = m1 > k1;
           if (!busLast && busNext === busVal) continue;
           busRuns.push({ x0: xOf(busFrom), x1: xOf(busLast ? k1 + 1 : m1), val: busVal });
@@ -1351,13 +1403,13 @@ window.SF.hdl = (function () {
       /* 位道：阶梯线，x/z 留缺口 */
       var d='',previousBit=null;
       for (var kb=k0;kb<=k1;kb++) {
-        var bitsOf=wave.samples[kb].v[lane.sig];
+        var bitsOf=valueAt(wave.samples[kb],lane.sig);
         var bit=lane.bit>=0 ? (bitsOf ? bitsOf[lane.bit] : null) : busValue(bitsOf);
         if (bit==null) { previousBit=null;continue; }
         // Only emit a vertex on transitions and the last point before a
         // gap. Repeated collinear H/V commands have no effect on the trace.
         if (previousBit===bit && kb<k1) {
-          var following=wave.samples[kb+1].v[lane.sig];
+          var following=valueAt(wave.samples[kb+1],lane.sig);
           if (following && following[Math.max(0,lane.bit)]!=null) continue;
         }
         var xb=xOf(kb).toFixed(1);
@@ -1365,6 +1417,7 @@ window.SF.hdl = (function () {
         d+=previousBit!==null ? ' H'+xb+' V'+y : 'M'+xb+' '+y;
         previousBit=bit;
       }
+      if (wave.trace && previousBit!==null && k1<last && wave.samples[k1].t<v.b) d+=' H'+(labelW+plotW).toFixed(1);
       var bitPath = document.createElementNS(ns, 'path');
       bitPath.setAttribute('class', 'hdl-wave-path');
       bitPath.setAttribute('d', d);
@@ -1387,6 +1440,7 @@ window.SF.hdl = (function () {
     splitHit.setAttribute('width', '9');
     splitHit.setAttribute('height', String(H));
     svg.appendChild(splitHit);
+    lab?.annotate(svg,v,labelW,dx,H);
 
     // A sticky viewport keeps the raster surface independent of signal
     // count. Replacing just its children preserves scroll and pointer capture.
@@ -1519,6 +1573,10 @@ window.SF.hdl = (function () {
     head.className = 'hdl-wave-menu-head';
     head.textContent = lane ? lane.name : '波形';
     menu.appendChild(head);
+    if (lane && lab) {
+      menu.appendChild(waveMenuItem('分析 · 编辑 · FFT',false,()=>lab.select(lane.sig)));
+      menu.appendChild(waveMenuItem('恢复默认行高',false,()=>setLaneOpt(wave.signals[lane.sig].name,'height',null)));
+    }
     if (lane && wave.signals[lane.sig].dir==='in') menu.appendChild(inputRow(wave.signals[lane.sig]));
 
     /* 位道也要能给整条信号设显示方式：看位的时候想折叠成总线是常事 */
@@ -1637,11 +1695,25 @@ window.SF.hdl = (function () {
   function onWaveWheel(e) {
     if (!wave.samples.length) return;
     clearReadout();
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && el.wave.scrollHeight>el.wave.clientHeight+1) return;
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      const lane=laneAt(e.clientY);
+      if(lane){
+        e.preventDefault();
+        const name=wave.signals[lane.sig].name,o=laneOpts(name);
+        const row=wave.rows.find(r=>r.lane.sig===lane.sig && r.lane.bit===lane.bit);
+        const old=o.height||wavePorts.HEIGHT[lane.kind], next=Math.max(18,Math.min(240,old+(e.deltaY>0?-6:6)));
+        o.height=next;
+        const anchor=row?el.wave.scrollTop+(next-old)*((row.lane.bit>0?row.lane.bit:0)+(e.clientY-el.wave.getBoundingClientRect().top+el.wave.scrollTop-row.top)/old):0;
+        renderWave();
+        if(row)el.wave.scrollTop=anchor;
+        return;
+      }
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && el.wave.scrollHeight>el.wave.clientHeight+1) return;
     e.preventDefault();
     var n = waveSpanN();
     var v = waveWindow();
-    if (e.shiftKey) wave.view = waveMath.pan(n, wave.view, (e.deltaY > 0 ? 1 : -1) * (v.b - v.a) * 0.15);
+    if (e.shiftKey||e.altKey) wave.view = waveMath.pan(n, wave.view, (e.deltaY > 0 ? 1 : -1) * (v.b - v.a) * 0.15);
     else wave.view = waveMath.zoom(n, wave.view, fracAt(e.clientX), e.deltaY < 0 ? 0.8 : 1.25);
     renderWave();
     setWaveHint();
@@ -1650,6 +1722,7 @@ window.SF.hdl = (function () {
   function onWaveDown(e) {
     clearReadout();
     if (e.button !== 0 || !wave.samples.length) return;
+    if(e.altKey && lab){e.preventDefault();const v=waveWindow();lab.cursor(toIndex(v.a+fracAt(e.clientX)*(v.b-v.a)));return;}
     /* 先看是不是按在分隔线上：拖它改标签列宽，不进框选也不进换位 */
     if (isSplitTarget(e.target)) {
       splitDrag = { x0: e.clientX, w0: waveLabelWidth(), id: e.pointerId };
@@ -1695,8 +1768,8 @@ window.SF.hdl = (function () {
       if(!lane || pointer.x<plot.left || pointer.x>plot.left+plot.width)return clearReadout();
       var v=waveWindow();
       var at=v.a+(pointer.x-plot.left)/plot.width*(v.b-v.a);
-      var i=Math.max(0,Math.min(wave.samples.length-1,lane.kind==='analog'?Math.round(at):Math.floor(at)));
-      var bits=wave.samples[i].v[lane.sig];
+      var i=Math.max(0,Math.min(wave.samples.length-1,!wave.trace&&lane.kind==='analog'?Math.round(at):toIndex(at)));
+      var bits=valueAt(wave.samples[i],lane.sig);
       var raw=lane.kind==='bit' ? String(bits?.[Math.max(lane.bit,0)]??'x') : busText(bits,lane.radix);
       if (raw!=='x') raw=(lane.radix==='hex'?'0x':lane.kind!=='bit'&&lane.radix==='bin'?'0b':'')+raw;
       var cursor=host.querySelector('.hdl-wave-readout');
@@ -1714,7 +1787,7 @@ window.SF.hdl = (function () {
       var right=pointer.x-plot.left>plot.width/2;
       cursor.classList.toggle('is-right',right);
       cursor.firstChild.style.maxWidth=Math.max(50,(right?x:host.clientWidth-x)-12)+'px';
-      cursor.firstChild.textContent='#'+(i+1)+' · '+lane.name+'  '+raw;
+      cursor.firstChild.textContent=(wave.trace?wave.samples[i].t+'×'+wave.trace.unit+' · #'+i:'#'+(i+1))+' · '+lane.name+'  '+raw;
     });
   }
 
@@ -1777,6 +1850,10 @@ window.SF.hdl = (function () {
     var host = el.wave;
     if (!host || host.dataset.waveBound) return;
     host.dataset.waveBound = '1';
+    $('trace-open')?.addEventListener('click',()=>$('trace-input').click());
+    $('trace-input')?.addEventListener('change',e=>{importVcd(e.target.files[0]);e.target.value='';});
+    $('trace-live')?.addEventListener('click',()=>liveWave());
+    lab=SF.createWaveLab?.({wave,valueAt,stop:stopSim,render:()=>{renderWave();setWaveHint();}});
     host.addEventListener('wheel', onWaveWheel, { passive: false });
     var frame=0;
     function redrawWave(){
@@ -1831,7 +1908,10 @@ window.SF.hdl = (function () {
   }
 
   function clearWave() {
+    if(wave.trace){liveWave();return true;}
     wave.samples = [];
+    wave.signals=wave.signals.filter(s=>!s.formula);
+    lab?.reset();
     wave.lastTick = -1;
     wave.full = false;
     wave.view = null;
@@ -2007,19 +2087,20 @@ window.SF.hdl = (function () {
      * 自己记一份意图态，按下就翻转，引擎回话后以它为准。 */
     var running = !!(circuit && (simOn || circuit.running));
     if (el.run) {
-      el.run.disabled = !circuit;
+      el.run.disabled = !circuit || !!wave.trace;
       el.run.textContent = running ? '⏸ 暂停' : '▶ 运行';
       el.run.title = running ? '暂停实时仿真' : '开始实时仿真（每拍翻一次 clk）';
       el.run.classList.toggle('is-on', running);
     }
-    if (el.step) el.step.disabled = !circuit;
+    if (el.step) el.step.disabled = !circuit || !!wave.trace;
     if (el.waveRun) {
       el.waveRun.textContent=running?'⏸ 暂停':'▶ 运行';
       el.waveRun.classList.toggle('is-on',running);
-      el.waveRun.disabled=!circuit;
+      el.waveRun.disabled=!circuit || !!wave.trace;
     }
-    if (el.waveStep) el.waveStep.disabled=!circuit;
-    if (el.waveReset) el.waveReset.disabled=!circuit || resetIndex()<0;
+    if (el.waveStep) el.waveStep.disabled=!circuit || !!wave.trace;
+    if (el.waveReset) el.waveReset.disabled=!circuit || !!wave.trace || resetIndex()<0;
+    if (el.waveUnit) el.waveUnit.disabled=!!wave.trace;
     if (el.fit) el.fit.disabled = !paper;
     if (el.graphCopy) el.graphCopy.disabled = !paper;
     if (el.waveCopy) el.waveCopy.disabled = !waveSvgEl;
@@ -2319,7 +2400,8 @@ window.SF.hdl = (function () {
 
   /* 综合：读工程里列出的源文件，一起交给 Yosys。force=false 时清单和内容都没变就跳过。 */
   function synthNow(force, autoSim) {
-    if (!settings.project.length) {
+    const activeFiles=SF.hdlWorkflow?.selected()||settings.project;
+    if (!activeFiles.length) {
       setStatus('idle', '工程里还没有源文件');
       destroyCircuit();
       return false;
@@ -2328,11 +2410,11 @@ window.SF.hdl = (function () {
     interruptDrawing();
     pending=requestId;
     pendingSig='';
-    var top0 = (el.top && el.top.value || '').trim();
-    var allInMemory = settings.project.every(function (f) { return typeof f.text === 'string'; });
+    var top0 = SF.hdlWorkflow?.top() ?? (el.top && el.top.value || '').trim();
+    var allInMemory = activeFiles.every(function (f) { return typeof f.text === 'string'; });
     if (allInMemory) {
       /* 工程里全是内存里的源码（示例/粘贴），同步发出去：点一下立刻有反应 */
-      return postSynth(settings.project.map(function (f) {
+      return postSynth(activeFiles.map(function (f) {
         var nm = f.name || baseName(f.path);
         return { name: nm, rel: f.path ? relPath(f.path) : nm, text: f.text };
       }), top0, force, autoSim);
@@ -2437,6 +2519,7 @@ window.SF.hdl = (function () {
    * 在窗口失焦时会被浏览器节流，波形就跟着停摆、读到的还是 x。这里把引擎当纯
    * DigCalulator用 —— 一拍手动 updateGates 到底，再读电平。 */
   function startSim() {
+    if(wave.trace){toast("请先返回实时仿真");return false;}
     if (!circuit) return false;
     try {
       if (typeof circuit.stop === 'function') circuit.stop();
@@ -2865,8 +2948,8 @@ window.SF.hdl = (function () {
   /* ---------- 给 AI 助手的上下文（面板可见时才给） ---------- */
   function panelContext() {
     if (!panelIsVisible()) return '';
-    if (!settings.project.length) return 'HDL View：面板已打开，工程里还没有源文件。';
-    var head = ['HDL View 工程（本地 Yosys 综合，DigitalJS 出图）源文件：' + settings.project.length + ' 个'];
+    if (!settings.project.length) return 'HDL IDE：面板已打开，工程里还没有源文件。';
+    var head = ['HDL IDE 工程（本地 Yosys 综合，DigitalJS 出图）源文件：' + settings.project.length + ' 个'];
     settings.project.forEach(function (f) {
       head.push('- ' + (f.path || f.name));
     });
@@ -3071,6 +3154,8 @@ window.SF.hdl = (function () {
 
   /* 综合要的源文件内容：磁盘条目读盘，虚拟条目用自带正文。 */
   function readSources() {
+    const scan=SF.hdlWorkflow?.selected();
+    if (scan) return SF.hdlFiles.snapshot(scan);
     var list = settings.project.slice();
     if (!list.length) return Promise.resolve([]);
     var api = window.SF && SF.api;
@@ -3103,7 +3188,7 @@ window.SF.hdl = (function () {
 
   /* virtual map：虚拟条目名 → 落盘后的绝对路径（生成 filelist 时才会有值） */
   function filelistText(virtualAbs) {
-    var lines = ['# HDL View 工程源文件清单（' + settings.project.length + ' 个）', '# 用法：slang -f hdl-filelist.f'];
+    var lines = ['# HDL IDE 工程源文件清单（' + settings.project.length + ' 个）', '# 用法：slang -f hdl-filelist.f'];
     settings.project.forEach(function (f) {
       if (f.path) lines.push(absPath(f.path));
       else if (f.name) lines.push((virtualAbs && virtualAbs[f.name]) || '# 虚拟条目 ' + f.name + '（还没落盘）');
@@ -3502,7 +3587,7 @@ window.SF.hdl = (function () {
     moved:moved,
     checker: function () {return settings.checker;},
     changed: function (path) {
-      if (!hasFile(path)) return;
+      if (!hasFile(path) && !SF.hdlWorkflow?.selected()?.some(f=>SF.hdlFiles.key(f.path)===SF.hdlFiles.key(path))) return;
       SF.hdlDesign?.dirty();
       if (settings.auto) scheduleSynth();
     },
@@ -3675,10 +3760,11 @@ window.SF.hdl = (function () {
         return { name: wave.signals[r.lane.sig].name, sig: r.lane.sig, kind: r.lane.kind, top: r.top, bottom: r.bottom };
       });
     },
+    importVcd:importVcd,
     _waveCols: function () {
       var out=Object.create(null);
       wave.signals.forEach(function (sig, i) {
-        out[sig.name] = wave.samples.map(function (s) { return s.v[i]; });
+        out[sig.name] = wave.samples.map(function (s) { return valueAt(s,i); });
       });
       return out;
     },

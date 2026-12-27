@@ -1,0 +1,150 @@
+/* Workspace, preferences, project workflows and command surfaces */
+#flow-bar,.flow-row,#flow-targets,#flow-issues{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#flow-bar,#flow-build{flex:none;border-bottom:1px solid var(--line-soft);padding:5px 9px;color:var(--ink-2);font-size:12px}
+#flow-bar:has(#flow-mode option:first-child:checked){padding:4px 9px}
+#flow-build{min-height:0;max-height:52%;overflow:auto;overscroll-behavior:contain;background:var(--paper-2)}
+#flow-build>summary{color:var(--ink);font-weight:600}
+#flow-build summary{padding:4px 0;cursor:pointer}
+#flow-build summary span{float:right;color:var(--ink-3);font:11px var(--font-mono)}
+.flow-row,#flow-targets:not(:empty),#flow-state{margin:6px 0}
+#flow-where,#flow-target,#flow-file{flex:1 1 100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flow-bar :is(button,select),#flow-build :is(button,input,select),.wave-lab :is(button,input,select){
+  color:var(--ink);font:inherit;min-width:0;max-width:100%;background:var(--paper);border:1px solid var(--line);padding:4px 8px;border-radius:6px}
+#flow-build button:hover,#flow-bar button:hover,.wave-lab button:hover{background:var(--accent-bg);border-color:var(--accent);cursor:pointer}
+#flow-build #flow-run,#flow-bar #flow-scan,.wave-lab .wave-submit{background:var(--accent);border-color:transparent;color:var(--on-accent);font-weight:600}
+#flow-targets button,#flow-issues button{color:var(--accent-link);font:12px var(--font-mono)}
+#flow-stop{color:var(--term-red)}
+#flow-code,#flow-log{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);padding:10px;font:12px/1.6 var(--font-mono);user-select:text}
+#flow-bar span,#flow-state{font-size:11px;color:var(--ink-3);overflow-wrap:anywhere}
+#flow-top{max-width:45%}
+#hdl-panel.flow-loose :is(.hdl-source-actions,.hdl-source-extra,#hdl-proj-files,#hdl-proj-empty,.hdl-proj-hint,#hdl-top,#hdl-filelist){display:none!important}
+#hdl-panel.flow-loose #hdl-pane-project::before{content:"扫描模式 · 从结构页选择实例查看端口和信号。切回工程模式可管理原清单。";font-size:12px;color:var(--ink-2);padding:10px}
+
+/* Common workbench surfaces. Use existing theme and per-panel tokens. */
+:root{--studio-radius:10px;--studio-inset:color-mix(in srgb,var(--paper-2) 68%,var(--paper));--studio-ring:color-mix(in srgb,var(--accent) 42%,transparent)}
+#dock-root .dv-tabs-and-actions-container{border-bottom:1px solid var(--line-soft);background:var(--paper-2)}
+#dock-root .dv-tab{border-radius:7px 7px 0 0;transition:color var(--motion-fast) ease,background-color var(--motion-fast) ease}
+#dock-root .dv-tab.dv-active-tab{background:color-mix(in srgb,var(--dw-tone,var(--accent)) 8%,var(--paper))}
+.dock-pane :is(.panel-head,.panel-head-row,.hdl-head,.ge-bar,.agent-head){border-bottom:1px solid var(--line-soft);padding-inline:10px}
+:is(.dock-pane,.reg-modal,.dw-sheet) :is(button,input,select,textarea):focus-visible,.command-filter:focus-visible{
+  outline:2px solid var(--studio-ring);outline-offset:1px}
+:is(.reg-modal,.dw-sheet){border-radius:14px;border:1px solid var(--line);box-shadow:var(--float-shadow);color:var(--ink);background:var(--paper)}
+.dw-sheet{padding:18px;max-height:80vh;width:min(640px,90vw);font:13px/1.6 var(--interface);overscroll-behavior:contain}
+.dw-sheet::backdrop{background:rgb(3 12 22/.44)}
+.dw-sheet :is(header,footer){display:flex;gap:8px;align-items:center;justify-content:space-between}
+.dw-sheet header{font-size:16px}
+.dw-sheet p{color:var(--ink-2)}
+.dw-sheet input:not([type=checkbox]),.dw-sheet select,#prefs-search{max-width:100%;width:100%;box-sizing:border-box;min-width:0;border-radius:7px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:8px}
+.dw-sheet button{border-radius:7px;border:1px solid var(--line);padding:6px 12px;background:var(--paper-2);color:var(--ink);font:inherit;cursor:pointer}
+.dw-sheet button:is(.primary,:hover){background:var(--accent);color:var(--on-accent)}
+.dw-sheet button:disabled{opacity:.5;cursor:default}
+.skill-picker section{max-height:38vh;overflow:auto;overflow-wrap:anywhere}
+.skill-picker summary{padding:8px;border-top:1px solid var(--line-soft);cursor:pointer}
+.skill-picker summary small{margin-left:8px;color:var(--ink-3)}
+.skill-picker pre{padding:10px;background:var(--bg);white-space:pre-wrap;user-select:text}
+.skill-picker footer{margin-top:12px}
+.skill-picker .flow-row input{flex:1}
+#settings-editor{width:min(940px,94vw);height:min(712px,89vh);max-height:92vh;max-width:96vw}
+#settings-editor .settings-head{padding:13px 18px;border:0;border-bottom:1px solid var(--line)}
+.preferences{display:grid;grid-template-columns:clamp(172px,21vw,216px) minmax(0,1fr);min-height:0;flex:1;overflow:hidden}
+.preferences nav{display:flex;flex-direction:column;padding:14px 10px;overflow:hidden;background:var(--studio-inset);border-right:1px solid var(--line-soft)}
+#prefs-pages{margin-top:12px;overflow:auto;scrollbar-width:thin}
+#prefs-pages button{width:100%;text-align:left;display:block;padding:9px 12px;color:var(--ink-2);border:0;border-radius:7px;background:none;cursor:pointer;line-height:1.5;font-size:13px}
+#prefs-pages button:hover{background:var(--paper)}
+#prefs-pages button[aria-current=true]{background:var(--accent-bg);color:var(--accent);font-weight:650;box-shadow:inset 3px 0 var(--accent)}
+#settings-editor [hidden]{display:none!important}
+#settings-editor .settings-body{padding:0 22px 18px;overflow:auto;min-width:0}
+#settings-editor .settings-section{border:0}
+#settings-editor .settings-section-title{position:sticky;top:0;z-index:2;padding:17px 0 14px;font:650 18px/1.35 var(--interface);color:var(--ink);background:var(--paper);cursor:default;border-bottom:1px solid var(--line-soft)}
+#settings-editor .settings-section-body{padding:12px 0;line-height:1.65;user-select:text}
+#settings-editor .settings-section-body>label{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:38px;margin:0;padding:7px 2px;border-bottom:1px solid var(--line-soft);font-size:13px;color:var(--ink)}
+#settings-editor .settings-section-body>label>select{margin-left:auto;width:min(56%,260px);min-width:90px}
+#settings-editor :is(label,legend,p,.ability-row){scroll-margin-top:64px}
+#settings-editor .prefs-hit{background:var(--accent-bg);border-radius:5px;outline:2px solid var(--studio-ring)}
+#settings-editor .annot-editor-btns{margin:0;border-top:1px solid var(--line-soft);padding:12px 18px}
+@media(max-width:660px){.preferences{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.preferences nav{padding:8px}#prefs-pages{display:flex;margin-top:4px}#prefs-pages button{white-space:nowrap}}
+.dw-menu,.dock-menu.dw-menu{border-radius:12px;box-shadow:0 10px 36px rgb(0 8 21/.2),0 2px 5px rgb(0 8 21/.12);border:1px solid var(--line);padding:6px}
+.dw-menu .command-filter{position:sticky;z-index:1;top:-6px;margin:0 0 4px;width:100%;min-width:196px;font:inherit;color:var(--ink);background:var(--paper-2);border:1px solid var(--line-soft);border-radius:7px;padding:7px 9px;box-sizing:border-box;outline-offset:-2px}
+.dw-menu .ctx-item,.dock-menu.dw-menu .ctx-item{border-radius:7px;min-height:max(29px,var(--dw-row));gap:10px;padding:5px 10px}
+.dw-menu .ctx-item.danger{color:var(--term-red)}
+.dw-menu .ctx-item.ctx-active:not(:disabled){box-shadow:inset 2px 0 0 var(--dw-tone)}
+.dw-menu .ctx-label{font-weight:600;color:var(--ink-3);padding:5px 10px 3px}
+.dw-menu .ctx-item kbd{border:1px solid var(--line);background:var(--paper-2);padding:1px 4px;border-radius:4px}
+#donate-editor .donate-hero{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:14px;padding:22px}
+#donate-editor .donate-hero h2{font:700 22px/1.4 var(--interface);margin:8px 0;color:var(--ink)}
+#donate-editor .donate-hero p{font-size:14px;line-height:1.85;color:var(--ink-2)}
+#donate-editor .donate-kicker,#donate-editor .donate-token{font:600 12px var(--font-mono);color:var(--accent);display:flex;flex-wrap:wrap;gap:10px}
+.donate-terminal{display:grid;min-width:145px;text-align:center;background:#0b1922;color:#57e8c8;padding:16px;border-radius:10px;font:12px var(--font-mono)}
+.donate-terminal strong{font-size:46px;padding:13px 0}
+@container (max-width:510px){.donate-terminal{display:none}}
+
+.wave-lab{flex:none;overflow:auto;max-height:54%;padding:6px 10px;background:var(--paper-2);border-block:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.wave-lab summary{font-weight:600;cursor:pointer;color:var(--ink)}
+.wave-lab summary span{color:var(--ink-3);font-weight:400;margin-left:8px}
+.wave-lab input:not([type=checkbox]),.wave-lab select{flex:1;min-width:80px}
+.wave-lab input[type=number]{width:84px}
+.wave-lab canvas{background:var(--bg);width:100%;height:148px}
+.wave-lab p{font-size:11px;line-height:1.55;color:var(--ink-3);margin:3px 0}
+.wave-lab output{display:block;overflow-wrap:anywhere;color:var(--accent);font:12px var(--font-mono)}
+.hdl-wave .hdl-wave-label{font-family:var(--font-mono)}
+.hdl-wave-menu{border-radius:var(--studio-radius);box-shadow:var(--float-shadow)}
+
+/* Engineering calculator */
+#calc-modal{container:calcbox/inline-size;--pad:clamp(8px,3cqi,16px)}
+#calc-modal [hidden]{display:none!important}
+#calc-modal .calc-head{padding:8px var(--pad);gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line-soft)}
+#calc-modal .calc-modes{display:flex;gap:2px;background:var(--bg);border-radius:9px;padding:3px}
+#calc-modal .calc-mode{padding:5px 11px;min-height:27px;border:0;border-radius:7px;background:transparent;color:var(--ink-3)}
+#calc-modal .calc-mode.active{background:var(--accent-bg);box-shadow:0 1px 3px rgb(0 0 0/.1);color:var(--accent)}
+#calc-modal .calc-actions{display:flex;gap:5px}
+#calc-modal .calc-body{overscroll-behavior:contain}
+#calc-modal .win-calc{padding:var(--pad);gap:8px}
+#calc-modal .win-title{font:650 12px var(--font-mono);color:var(--accent);letter-spacing:.06em}
+#calc-modal .win-head-right{flex-wrap:wrap}
+.dock-host-calc .dock-pane-body>#calc-modal .win-display{display:flex;flex:0 0 auto;min-height:78px;box-sizing:border-box;justify-content:center;gap:7px;
+  padding:10px 12px;background:var(--bg);border:1px solid var(--line-soft);border-radius:11px}
+#calc-modal .win-display:focus-within{box-shadow:inset 0 0 0 1px var(--studio-ring)}
+#calc-modal .win-display .win-expr{color:var(--ink-2);font:14px/1.5 var(--font-mono);background:none;outline:0;padding:0;text-align:left}
+#calc-modal .win-result{font:650 clamp(17px,5cqi,28px)/1.3 var(--font-mono);color:var(--ink);letter-spacing:-.035em;overflow-wrap:anywhere;white-space:normal}
+#calc-modal .win-bases{display:grid;gap:2px}
+#calc-modal .win-base{border:1px solid transparent;border-radius:7px}
+#calc-modal .win-base span{font:600 11px var(--font-mono)}
+#calc-modal .win-base.active{box-shadow:inset 2px 0 var(--accent);background:var(--accent-bg)}
+#calc-modal .win-base code{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#calc-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#calc-modal :is(.mini-btn,#calc-tools button,#calc-clear-tape){border:1px solid var(--line-soft);border-radius:6px;color:var(--ink-2);background:var(--paper-2);font-size:12px;padding:4px 8px;cursor:pointer}
+#calc-modal #calc-tools [aria-expanded=true],#calc-modal #calc-history[aria-expanded=true]{color:var(--accent);border-color:var(--studio-ring);background:var(--accent-bg)}
+#calc-modal .win-bits{gap:3px}
+#calc-modal .win-bit{min-width:0;border-radius:4px;min-height:18px;font-family:var(--font-mono)}
+#calc-modal .win-bit:nth-child(4n+1){margin-left:2px}
+#calc-modal .win-keys{gap:5px;padding-top:4px}
+#calc-modal .win-keys button{min-width:0;border-radius:8px;min-height:clamp(28px,7.8cqi,42px);font:600 14px var(--font-mono);border:1px solid var(--line-soft);background:var(--paper-2);color:var(--ink);transition:background-color var(--motion-fast),transform var(--motion-fast)}
+#calc-modal .win-keys button.fn{background:var(--studio-inset)}
+#calc-modal .win-keys :is(button.op,button.hex:not(:disabled)){color:var(--accent)}
+#calc-modal .win-keys [data-key="="]{background:var(--accent);color:var(--on-accent);border-color:transparent}
+#calc-modal .win-keys button:not(:disabled):hover{border-color:var(--accent);color:var(--ink);background:var(--accent-bg)}
+#calc-modal .win-keys button:active{transform:scale(.95)}
+#calc-modal :is(.calc-mode-head,.calc-inputs,.calc-detail){background:var(--studio-inset);padding:10px;border-radius:9px;gap:10px}
+#calc-tape{padding:10px 14px;background:var(--paper-2);max-height:32%;overflow:auto;font-size:12px}
+#calc-tape strong{flex:1}
+#calc-entries button{display:grid;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:7px 3px;gap:3px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+#calc-entries small{color:var(--ink-3)}
+#calc-entries button:hover{color:var(--accent)}
+@container calcbox (max-width:350px){#calc-modal .calc-mode{padding:4px 7px}#calc-modal .win-keys{gap:3px}#calc-modal .win-keys button{font-size:12px;padding:3px}#calc-modal .win-bits{gap:2px}}
+@container calcbox (min-width:650px){#calc-modal .win-calc{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto 1fr;align-content:start}#calc-modal .win-calc>*{grid-column:1}#calc-modal .win-keys{grid-column:2;grid-row:1/6;margin:0;align-self:stretch}}
+
+#hdl-panel:has(.hdl-tab.is-active:is([data-hdl-tab=wave],[data-hdl-tab=graph])) :is(#flow-bar,#flow-build){display:none}
+#hdl-panel .hdl-toolbar{gap:5px;padding:6px 9px}
+#hdl-panel .hdl-btn{border-radius:6px}
+#calc-modal .win-display .win-expr{min-width:0;width:100%;box-sizing:border-box}
+#calc-modal .win-bit:disabled{display:none}
+#calc-modal .win-keys{margin-top:6px}
+#settings-panel-font-val,#settings-reg-font-val{display:none}
+#calc-modal .win-bit:nth-child(4n){border-right-width:1px}
+#calc-modal .win-bit:nth-child(4n+1){margin-left:4px}
+
+.dw-menu button[data-pin=on] .ctx-ic{color:var(--accent)}
+.dw-menu button[data-pin=on] .ctx-text{font-weight:600}
+.dw-menu button[data-pin=off]:hover .ctx-ic{color:var(--dw-tone)}
+#trace-state{font:11px var(--font-mono);color:var(--ink-3);overflow-wrap:anywhere}
+#wave-lab [hidden]{display:none!important}

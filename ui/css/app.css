@@ -2551,7 +2551,7 @@ body.dock-mode .dock-pane-body>#workspace.mode-wysiwyg>#wysiwyg-pane{min-height:
 .dock-menu button[disabled]{opacity:.45;cursor:default}
 /* 命名布局方案：与内置预设并列的用户条目 */
 .dock-menu-sep{height:1px;margin:5px 4px;background:var(--line-soft)}
-/* 标签菜单里的分组小标题（面板专属项按组排，例如 HDL View / 波形图） */
+/* 标签菜单里的分组小标题（面板专属项按组排，例如 HDL IDE / 波形图） */
 .dock-menu-label{padding:5px 8px 2px;color:var(--ink-2);font-size:11px;letter-spacing:.02em}
 .dock-menu button.is-danger{color:#9f1239}
 .dock-menu button.is-danger:hover{background:#fff5f3;color:#9f1239}
@@ -2914,7 +2914,7 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 @keyframes ziro-spin{to{transform:rotate(360deg)}}
 
 
-/* ---------- HDL View 面板（本地 Yosys 综合 + DigitalJS 出图） ----------
+/* ---------- HDL IDE 面板（本地 Yosys 综合 + DigitalJS 出图） ----------
    面板里所有界面元素都取自主题 token：边框 --line、底色 --paper、文字 --ink/--ink-2、
    强调色 --accent、正文字体 --ui-font-family、等宽 --font-mono。面板自己只决定布局，
    颜色与字体一律不许写死 —— 否则换主题时这一块会跟别处不一样。 */
@@ -2947,7 +2947,7 @@ body.editor-pane-dragging .dv-tab,body.editor-pane-dragging .tab{cursor:grabbing
 .hdl-device{flex:0 0 auto;height:22px;padding:0 4px;border:1px solid var(--line);border-radius:5px;
   background:var(--paper);color:var(--ink);font:12px/1 var(--ui-font-family);cursor:pointer}
 .hdl-device:focus{outline:0;border-color:var(--accent)}
-/* 工程列表：文件名 + 路径 + 移除。没有编辑器了，这里就是 HDL View 的主页。 */
+/* 工程列表：文件名 + 路径 + 移除。没有编辑器了，这里就是 HDL IDE 的主页。 */
 .hdl-proj-files{flex:1 1 auto;min-height:0;margin:0;padding:4px 6px;list-style:none;overflow:auto}
 .hdl-proj-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px}
 .hdl-proj-row:hover{background:var(--paper-2,rgba(127,127,127,.1))}

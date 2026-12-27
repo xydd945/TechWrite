@@ -128,6 +128,11 @@
     } else if(item.label?.length>17)button.title=item.label;
     if(theme && item.checked)button.appendChild(SF.glyph.icon('check'));
     if(item.title)button.title=item.title;
+    const pin=current.zone==='menubar'?null:SF.panelOptions?.pinState?.(current.panel,item);
+    if(pin!=null){
+      button.title=[button.title,'Alt + 点击'+(pin?'取消固定':'固定到此面板')].filter(Boolean).join(' · ');
+      button.dataset.pin=pin?'on':'off';
+    }
     if(item.count>0){
       const badge=document.createElement('span');
       badge.className='mb-panel-count';badge.textContent=String(item.count);
@@ -155,6 +160,11 @@
       event.preventDefault();event.stopPropagation();
       if(button.disabled || current?.stack[entry.depth]!==entry)return;
       if(nested) {submenu(entry,button,item,!event.detail);return;}
+      if(event.altKey && pin!=null){
+        const panel=current.panel;
+        hide(true);
+        SF.panelOptions.togglePin(panel,item);return;
+      }
       const {zone}=current;
       if(item.id && zone!=='menubar' && SF.ctxmenu?.smartEnabled()) SF.ctxmenu.noteUse(zone,item.id);
       hide(true);
@@ -165,6 +175,59 @@
   function fail(error) {
     console.error('Menu action failed',error);
     SF.toast?.('操作失败，请检查当前面板的状态');
+  }
+  // Build the query index lazily and only from this invocation's context.
+  // Dynamic submenus stay lazy. Static overflow actions are searchable too.
+  function finder(entry,groups){
+    const menu=entry.menu;
+    const input=document.createElement('input');
+    input.type='search';input.className='command-filter';
+    input.placeholder='查找操作     /';input.autocomplete='off';input.spellcheck=false;
+    input.setAttribute('aria-label','查找操作，包含更多操作');
+    input.addEventListener('pointerdown',e=>e.stopPropagation());
+    const initial=Array.from(menu.childNodes);
+    menu.prepend(input);
+    entry.filter=input;
+    let index;
+    function collect(groups,trail='',depth=0) {
+      if(depth>8)return;
+      for(const group of groups){
+        const scope=[trail,group.title].filter(Boolean).join(' › ');
+        for(const item of group.items||[]){
+          if(!item)continue;
+          if(!item.disabled && (item.childrenGroups||item.children)){
+            collect(item.childrenGroups||[{items:item.children}],item.id==='__more'?scope:[scope,item.label].filter(Boolean).join(' › '),depth+1);
+          } else {
+            const caption=[scope,item.label,item.shortcut,item.title].filter(Boolean).join(' ').toLowerCase();
+            index.push({scope,item,caption});
+          }
+        }
+      }
+    }
+    input.oninput=()=>{
+      if(!current || current.stack[0]!==entry)return;
+      trim(1);entry.active?.classList.remove('ctx-active');entry.active=null;
+      menu.removeAttribute('aria-activedescendant');
+      const query=input.value.trim().toLowerCase();
+      while(menu.lastChild!==input)menu.lastChild.remove();
+      if(!query)menu.append(...initial);
+      else{
+        if(!index){index=[];collect(groups);}
+        const words=query.split(/\s+/);
+        const hits=index.filter(hit=>words.every(w=>hit.caption.includes(w)));
+        if(!hits.length){
+          const blank=document.createElement('div');blank.className='ctx-label';blank.textContent='未找到相关操作';menu.append(blank);
+        }
+        for(const hit of hits){
+          const btn=buttonFor(hit.item,entry);
+          if(hit.scope){btn.title=[hit.scope,btn.title].filter(Boolean).join(' · ');}
+          menu.append(btn);
+        }
+        focusItem(entry,enabled(entry).find(b=>!b.classList.contains('danger')),false);
+      }
+      menu.scrollTop=0;
+      position(menu,current.x,current.y);
+    };
   }
   function render(menu,groups,parent) {
     const entry={menu,parent,depth:current.stack.length,active:null};
@@ -199,6 +262,8 @@
       for(const item of group.items)if(item)section.appendChild(buttonFor(item,entry));
       menu.appendChild(section);
     }
+    if(!entry.depth && current.zone!=='menubar' &&
+      (menu.querySelectorAll('.ctx-item').length>=7 || menu.querySelector('[data-ctx-id="__more"]')))finder(entry,groups);
     menu.classList.remove('hidden');
     menu.scrollTop=0;
     // The native top layer keeps the popup above an open dialog and outside
@@ -219,7 +284,7 @@
     const modal=trigger?.closest('dialog[open]');
     const owner=root.parentElement;
     if(modal && owner!==modal) modal.appendChild(root);
-    current={root,owner,zone,panel,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
+    current={root,owner,zone,panel,x,y,origin,trigger,onClose,onCycle,alternates:new WeakMap(),stack:[],hover:0,text:'',time:0};
     const entry=render(root,groups);
     position(root,x,y);
     if(keyboard)focusItem(entry,enabled(entry)[0]);
@@ -241,6 +306,23 @@
       return;
     }
     const entry=current.stack.at(-1);
+    if(entry.filter && key==='/' && event.target!==entry.filter && !event.ctrlKey&&!event.altKey){
+      event.preventDefault();event.stopImmediatePropagation();entry.filter.focus();entry.filter.select();return;
+    }
+    if(event.target===entry.filter && entry.filter){
+      if(key==='Escape' && entry.filter.value){
+        event.preventDefault();event.stopImmediatePropagation();entry.filter.value='';entry.filter.oninput();return;
+      }
+      if(key==='Enter'){
+        event.preventDefault();event.stopImmediatePropagation();
+        if(entry.active && !entry.active.classList.contains('danger'))entry.active.click();
+        return;
+      }
+      if(key!=='ArrowDown' && key!=='ArrowUp' && key!=='Escape' && key!=='Tab'){event.stopPropagation();return;}
+      if(key==='ArrowDown' && entry.active) {
+        event.preventDefault();event.stopImmediatePropagation();focusItem(entry,entry.active);return;
+      }
+    }
     const items=enabled(entry);
     const i=items.indexOf(entry.active);
     let target;
