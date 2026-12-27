@@ -6,6 +6,8 @@ window.SF.exporter = (function () {
   var SF = window.SF;
 
   var EXPORT_CSS = [
+    '#progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100;transition:width .08s linear}',
+    '@media print{#progress{display:none!important}}',
     'body{margin:0;background:var(--paper)}',
     '.hidden{display:none!important}',
     '#sidebar{position:fixed;top:0;left:0;bottom:0;width:var(--sbw);z-index:10;display:flex;',

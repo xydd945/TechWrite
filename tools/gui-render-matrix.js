@@ -194,7 +194,6 @@ function connect(url) {
           targetTop: tr ? tr.top : null, targetInBand: tr ? (tr.top >= pr.top + 4 && tr.top <= pr.top + 120) : null,
           scrollTop: st, activeOutline: (function(){ var a=document.querySelector('#outline-panel a.active'); return a ? a.getAttribute('data-index') : null; })() };
       },
-      progressPct: function(){ var p=document.getElementById('progress'); if(!p) return null; return parseFloat(getComputedStyle(p).width) || 0; },
       tableCell: function(){ var td = document.querySelector('#doc td'); if(!td) return null; var r=td.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.width>0&&r.height>0}; },
       imageRect: function(){ var img = document.querySelector('#doc img'); if(!img) return null; var r=img.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.width>0&&r.height>0}; },
       openFixture: function(name){
@@ -362,9 +361,8 @@ function connect(url) {
   const midRect = await ev(`(function(){ var r=document.getElementById('workspace').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+Math.min(r.height/2,300)}; })()`);
   await wheel(midRect.x, midRect.y, 1200);
   await sleep(600);
-  const mid = await ev(`({ st: __qa.state(), head: __qa.headingInfo(), progress: __qa.progressPct() })`);
-  /* V-10：滚动后进度条 >0% */
-  rec('V-10', '停靠态渲染视图滚动后 #progress 宽度 >0%', mid.progress > 0 ? 'PASS' : 'FAIL', { progressPx: mid.progress, scrollTop: mid.head.scrollTop, heading: mid.head.topIndex });
+  const mid = await ev(`({ st: __qa.state(), head: __qa.headingInfo(), progress: !!document.getElementById('progress') })`);
+  rec('V-10', '滚动后无全局阅读进度条', !mid.progress && mid.head.scrollTop > 0 ? 'PASS' : 'FAIL', { scrollTop: mid.head.scrollTop, heading: mid.head.topIndex });
   /* 大纲联动：当前章节高亮应与顶部标题 index 一致（±1 容差） */
   const outlineOk = mid.head.activeOutline != null && mid.head.topIndex >= 0 &&
     Math.abs(Number(mid.head.activeOutline) - Number(mid.head.topIndex)) <= 1;

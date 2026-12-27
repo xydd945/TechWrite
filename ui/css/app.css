@@ -980,11 +980,9 @@ body.dock-mode #sticky-head{top:0}
   #doc .sf-collapse.sf-collapsed > .sf-collapse-body{display:block!important}
 }
 body.view-source .doc-foot,body.view-split .doc-foot{display:none}
-body.view-source #progress,body.view-split #progress{opacity:0}
 
 /* ---------- code editor (Verilog / SystemVerilog / C / C++) ---------- */
 body.kind-code .doc-foot{display:none}
-body.kind-code #progress{opacity:0}
 #workspace.mode-code #code-pane{flex:1;display:flex;flex-direction:column;overflow:hidden}
 #workspace.mode-code .source-wrap{flex:1;display:flex;min-height:0;background:var(--paper)}
 .code-host{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--paper)}
@@ -1462,7 +1460,7 @@ body.kind-code #editor-scrollbar,body.kind-media #editor-scrollbar{display:none}
 /* ---------- print ---------- */
 @media print{
   #appbar,#tabbar,.editor-tabstrip,#annot-toolbar,#annot-editor,
-  #term-editor,#viewer-pane,#toast,.doc-foot,#empty-state,#slash-menu,#context-menu,#progress,
+  #term-editor,#viewer-pane,#toast,.doc-foot,#empty-state,#slash-menu,#context-menu,
   #open-progress,#editor-scrollbar{display:none!important}
   #main{margin:0;padding-top:0}
   /* 贴边面板在纸面上回到普通流 */
@@ -2606,6 +2604,7 @@ body.dock-dragging .dv-tab{transition:none}
    继承的 pointer-events:none：body 加/去 sash-dragging 时 Blink 会为此重算整棵面板
    子树的样式，PDF 单页有几千个链接热区时一次就是 60~100ms 的长任务，拖动反而卡顿。
    这里只列真正带过渡的小部件，链接层交给 pdfview.js 的密集链接模式（不打几千个节点）。 */
+body.sash-dragging :is(.kb-canvas-wrap canvas,.ge-canvas){object-fit:contain}
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
 body.sash-dragging .dock-root .dv-sash{background:var(--accent);transition:none!important;animation:none!important}
 body.sash-dragging .dock-root .dv-tab,

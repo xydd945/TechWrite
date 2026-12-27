@@ -58,17 +58,21 @@
 #dock-root.sf-dock-bg .dv-view,
 #dock-root.sf-dock-bg .dv-groupview,
 #dock-root.sf-dock-bg .dv-grid-view,
-#dock-root.sf-dock-bg .dv-content-container,
 #dock-root.sf-dock-bg .dv-render-overlay,
 #dock-root.sf-dock-bg .dv-overlay-render-container {
   background: transparent !important;
 }
 
-/* 面板表面：按每面板透明度把 --paper 混成半透明 */
+/* The group owns the single translucent surface. Its tab overlays can
+   appear in either order without exposing or double-tinting the photo. */
+#dock-root.sf-dock-bg .dv-content-container,
 #dock-root.sf-dock-bg .dock-host.dock-pane.sf-panel-surface {
   background-color: var(--paper) !important;
   background-color: color-mix(in srgb, var(--paper) var(--sf-panel-surface-pct, 80%), transparent) !important;
   isolation: isolate;
+}
+#dock-root.sf-dock-bg .dv-render-overlay > .dock-host.dock-pane.sf-panel-surface {
+  background: transparent !important;
 }
 
 /* 面板内部根容器不再各自铺满 --paper，露出半透明的面板表面 */

@@ -1936,6 +1936,7 @@ window.SF.nodegraph = (function () {
     function initialSettleStep() {
       initialSettleRaf = 0;
       if (!initialSettleActive) return;
+      if (dragBusyNow()) { initialSettleRaf = requestAnimationFrame(initialSettleStep); return; }
       initialSettleTick++;
       var radius = Math.max(60, Math.min(repelRadius, 180));
       var maxSpeed = 0;
@@ -2426,6 +2427,7 @@ window.SF.nodegraph = (function () {
       freeSettleRaf = 0;
       var state = freeSettleState;
       if (!state) return;
+      if (dragBusyNow()) { freeSettleRaf = requestAnimationFrame(freeSettleStep); return; }
       state.frames += 1;
       forceFrameId += 1;
       if (repelEnabled) freeSettleRepulsion();
@@ -3671,6 +3673,9 @@ window.SF.nodegraph = (function () {
     function fieldFrame(now) {
       fieldRaf = 0;
       if (!fieldActive() || !fieldState || !panelShown()) return;
+      // Keep positions and velocities intact. resize() restarts the clock
+      // after the split settles, without integrating the whole drag interval.
+      if (deferResizeIfBusy()) return;
       if (!canvas.clientWidth || !canvas.clientHeight || document.hidden) {
         scheduleFieldRetry();
         return;
@@ -4944,7 +4949,7 @@ window.SF.nodegraph = (function () {
       return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
     }
     function draw() {
-      if (!panelShown()) return;
+      if (!panelShown() || deferResizeIfBusy()) return;
       if (explorer && explorer.active) { explorer.draw(); return; }
       if (!width || !height) return;
       var drawStarted = perfNow();
@@ -5958,6 +5963,7 @@ window.SF.nodegraph = (function () {
     function forceMotionFrame() {
       forceMotionRaf = 0;
       if (!forceMotion || !forceMotion.nodes) return;
+      if (dragBusyNow()) { forceMotionRaf = requestAnimationFrame(forceMotionFrame); return; }
       forceMotion.frames = (forceMotion.frames || 0) + 1;
       var moving = false;
       var list = forceMotion.nodes;
@@ -7503,7 +7509,8 @@ window.SF.nodegraph = (function () {
     var resizeRaf = 0;
     var resizeFitPending = false;
     function resize(forceFit) {
-      if (!panelShown()) return;
+      if (!panelShown() || deferResizeIfBusy()) return;
+      if (drawPending) { cancelAnimationFrame(drawPending); drawPending = 0; }
       if (citationsPending && sidecarDoc===docPath && options.getCurrentPath()===docPath) build(true);
       if (explorer && explorer.active) { explorer.resize(); explorer.draw(); return; }
       var oldW = width, oldH = height;
@@ -7608,6 +7615,12 @@ window.SF.nodegraph = (function () {
       return !!(cl && (cl.contains('sash-dragging') || cl.contains('dock-dragging') ||
         cl.contains('window-resizing')));
     }
+    function finishResize() {
+      if (!resizePending || dragBusyNow()) return;
+      if (resizeRetryTimer) { clearTimeout(resizeRetryTimer); resizeRetryTimer = 0; }
+      resizePending = false;
+      if (panelShown() && canvas.offsetParent !== null) scheduleResize(true);
+    }
     function deferResizeIfBusy() {
       if (!dragBusyNow()) return false;
       resizePending = true;
@@ -7615,18 +7628,12 @@ window.SF.nodegraph = (function () {
         resizeRetryTimer = window.setTimeout(function () {
           resizeRetryTimer = 0;
           if (dragBusyNow()) { deferResizeIfBusy(); return; }
-          if (!resizePending) return;
-          resizePending = false;
-          if (canvas.offsetParent !== null) scheduleResize(true);
+          finishResize();
         }, 140);
       }
       return true;
     }
-    document.addEventListener('sf:sash-drag-end', function () {
-      if (!resizePending) return;
-      resizePending = false;
-      scheduleResize(true);
-    });
+    document.addEventListener('sf:sash-drag-end', finishResize);
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
       if (canvas.offsetParent === null) return;
       if (deferResizeIfBusy()) return;

@@ -41,7 +41,7 @@ const appProbes=[
   'attachRendered','numberHeadings','rewriteImages','refreshTermHighlights','applyTermExclusions',
   'updateRegistersFor','renderFiguresPanel','renderSections','outline.buildFromMarkdown','outline.buildFromRoot',
   'decorateDocRegisters','updateCounts','viewChrome','syncOutlineContext','renderTabs',
-  'updateSelectionCount','captureCurrent','setDocLoaded','updateProgress','syncGraphCitations',
+  'updateSelectionCount','captureCurrent','setDocLoaded','syncGraphCitations',
   'updateNavHistoryUI','navSnapshot','updateTabMore','refreshOutline','setStatus',
   'syncEditorScrollbar','updateStickyHead','markdownNow','outline.updateActive','saveAnnotations',
   'captureViewAnchor','SF.listmap.enhance','SF.markdown.ensureHeadingIds','SF.tableResize.enhance','SF.previewCollapse.enhance',
@@ -60,7 +60,7 @@ const bridge=[
 patch('../ui/js/app.js', [[/\n  boot\(\);\s*\}\)\(\);/, '\n'+bridge]]);
 const graphProbes=['build','buildFileNodes','buildContentNodes','addAutoLinks','addExplicitLinks','addCitationNodes',
   'assignTreeParents','addTreeEdges','assignBranches','layout','layoutFileNodes','layoutTargetNodes','fieldRebuild',
-  'startField','draw','drawCanvas','drawPixi','drawMinimap','resize','fieldStep','pixiSpatialBuild'];
+  'startField','draw','drawCanvas','drawPixi','drawMinimap','resize','fieldStep','pixiSpatialBuild','paintCurveLayer','paintBatchedNodes','initialSettleStep'];
 patch('../ui/js/nodegraph.js', [['    bindMinimap();', [
   '    if (window.__graphBench) {',
   ...graphProbes.map(key=>'      if (typeof '+key+'==="function") '+key+'=window.__graphBench("graph.'+key+'",'+key+');'),

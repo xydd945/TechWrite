@@ -26,7 +26,7 @@
     };
     window.addEventListener('error',()=>{out.resizeTrace=recent.slice();out.atAction=out.actions?.at(-1);});
   }
-  if (['mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
+  if (['sashprofile','mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
     function wrap(name,fn) {
       if(typeof fn!=='function') return fn;
       return function() {
@@ -6811,6 +6811,105 @@
     await checkpoint('trusted');
   }
 
+  async function sashProfile() {
+    SF.panelBg.setPreset('graph');
+    SF.panelBg.saveFromSettings();
+    SF.panelBg.cancelDraft();
+    await SF.bench.setView('wysiwyg');
+    const stats=out.sash={};
+    out.profile=observed;
+    const drag=async key=>{
+      await sleep(750);
+      const bars=$$('#dock-root .dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled)')
+        .filter(el=>el.offsetHeight>160).sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x);
+      const bar=bars[0];
+      if(!bar)throw Error('Missing horizontal split');
+      const box=bar.getBoundingClientRect(), x=Math.round(box.x+2), y=Math.round(box.y+50);
+      const snap=stats[key]={x,bars:bars.length,changes:0,backs:0,panes:[]};
+      const sizes=()=>$$('.dock-pane').filter(el=>el.offsetWidth&&getComputedStyle(el).visibility==='visible')
+        .map(el=>[el.dataset.dockId||el.className,el.getBoundingClientRect().width]);
+      snap.panes=sizes();
+      snap.graph=SF.bench.kb.perfStats();
+      const mo=new MutationObserver(rows=>snap.backs+=rows.length);
+      for(const c of $$('#dock-root canvas'))mo.observe(c,{attributes:true,attributeFilter:['width','height']});
+      const ro=new ResizeObserver(()=>snap.changes++);ro.observe($('#workspace'));
+      const send=(type,dx)=>bar.dispatchEvent(new PointerEvent(type,{pointerId:33,pointerType:'mouse',
+        isPrimary:true,bubbles:true,cancelable:true,buttons:type==='pointerup'?0:1,button:0,clientX:x-dx,clientY:y}));
+      await next();
+      let last=await next();
+      snap.start=now();
+      send('pointerdown',0);
+      for(let i=1;i<=90;i++) {
+        const t=now();
+        send('pointermove',Math.round(170*Math.sin(i/108*Math.PI)));
+        record(key+'.sync',now()-t);
+        const ts=await next(); record(key+'.frame',ts-last);last=ts;
+      }
+      snap.end=now();
+      snap.after=bar.getBoundingClientRect().x;
+      send('pointerup',85);
+      mo.disconnect();ro.disconnect();
+      snap.release=(await next())-last;
+      await sleep(450);
+      snap.settled=sizes();
+      snap.during=observed.filter(([n,t])=>n.startsWith('graph.')&&t>snap.start+1&&t<snap.end-1).length;
+      if (snap.during || snap.backs) throw Error('Repeated graph work during '+key);
+      if(key==='canvas' && snap.graph.field && !observed.some(([n,t])=>n==='graph.fieldStep' && t>snap.end))
+        throw Error('Graph motion did not resume');
+      if(Math.abs(box.x-snap.after)<40 || document.body.classList.contains('sash-dragging')) throw Error('Split did not move/finish '+key);
+      await checkpoint(key);
+    };
+    await open('Design.md');
+    await drag('document');
+    SF.dock.openPanel('kb');await paint();
+    await open('Chassis.md');
+    await wait(()=>SF.bench.kb.perfStats().nodes>12000,'network');
+    const state=SF.bench.kb.debugState();
+    out.network={nodes:state.nodes.length,edges:state.edges.length};
+    await drag('overview');
+    $('.ge-tabs [data-mode="full"]').click();
+    await drag('canvas');
+    await capture('split');
+  }
+
+  async function panelFlash() {
+    const api=SF.dock._api(), bg=SF.panelBg;
+    const checks=out.surfaces={frames:0,gaps:0,fades:0,duplicates:0,remounts:0,wrong:0};
+    const hosts=new Map(), opacity={files:.13,outline:.41,terms:.32,annot:.22};
+    bg.applyConfig({preset:'fpga-die',opacity:.8,blur:4,panels:opacity});
+    await sleep(450);
+    for(let i=0;i<20;i++) {
+      const id=Object.keys(opacity)[i%4];
+      SF.dock.openPanel(id);
+      const host=$('.dock-host-'+id), group=api.getPanel(id).group;
+      const base=group.element.querySelector('.dv-content-container');
+      if(!base||!host) throw Error('Missing panel surface '+id);
+      if(hosts.has(id)&&hosts.get(id)!==host)checks.remounts++;
+      hosts.set(id,host);
+      for(let frame=0;frame<5;frame++) {
+        await next();
+        const alpha=el=>{
+          const color=getComputedStyle(el).backgroundColor;
+          if (color==='transparent') return 0;
+          return color.startsWith('rgba')||color.includes('/') ? Number(color.match(/([\d.]+)\)$/)[1]) : 1;
+        };
+        const visible=group.panels.map(p=>$('.dock-host-'+p.id)).filter(el=>el&&getComputedStyle(el).visibility==='visible'&&el.offsetWidth);
+        const surfaces=visible.filter(el=>alpha(el)>0).length+Number(alpha(base)>0);
+        checks.frames++;
+        if(!surfaces)checks.gaps++;
+        if(surfaces>1)checks.duplicates++;
+        if(visible.some(el=>Number(getComputedStyle(el.firstElementChild).opacity)<1))checks.fades++;
+        if(frame===4 && Math.abs((alpha(base)||alpha(host))-(1-opacity[id]))>.005)checks.wrong++;
+        if(!i&&!frame) checks.first=[getComputedStyle(base).backgroundColor,getComputedStyle(host).backgroundColor,group.element.className];
+      }
+    }
+    if (checks.gaps || checks.fades || checks.duplicates || checks.remounts || checks.wrong || $('#progress'))
+      throw Error('Unstable panel surfaces '+JSON.stringify(checks));
+    await capture('panel');
+    bg.applyConfig({});
+    if([...hosts.values()].some(el=>el.classList.contains('sf-panel-surface')))throw Error('stale panel backgrounds');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -6973,6 +7072,8 @@
       case 'paneltrace': case 'panelrestore': case 'panelcustom': return panelDetails();
       case 'panelactions': return surfaceActions();
       case 'panelnative': return nativeMenu();
+      case 'sashprofile': return sashProfile();
+      case 'panelflash': return panelFlash();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

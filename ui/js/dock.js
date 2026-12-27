@@ -864,11 +864,27 @@ window.SF.dock = (function () {
   var pendingShown = new Map();
   var lastShown = new WeakMap();
   var panelFrame = 0;
+  // Dockview swaps overlay visibility in rAF. The group underneath stays
+  // mounted across the swap, even when neither overlay is ready to paint.
+  function syncGroupSurface(group) {
+    const surface = group?.element?.querySelector('.dv-content-container');
+    if (!surface) return;
+    const host = state.hosts[group.activePanel?.id];
+    const key = '--sf-panel-surface-pct';
+    const value = host?.style.getPropertyValue(key) || '';
+    if (surface.style.getPropertyValue(key) === value) return;
+    if (value) surface.style.setProperty(key, value);
+    else surface.style.removeProperty(key);
+  }
+  function syncSurfaces() {
+    (state.api?.groups || []).forEach(syncGroupSurface);
+  }
   function notifyShown(id) {
     if (!id) return;
     var panel = panelOf(id);
     if (!panel) return;
     var group = panel.group || (panel.api && panel.api.group) || panel;
+    syncGroupSurface(group);
     pendingShown.set(group, id);
     if (panelFrame) return;
     panelFrame = window.requestAnimationFrame(function () {
@@ -883,6 +899,7 @@ window.SF.dock = (function () {
         var prev = lastShown.get(owner);
         lastShown.set(owner, host);
         if (prev !== host && !state.dragging && !state.sashDragging && shown !== 'editor' &&
+            !host.classList.contains('sf-panel-surface') &&
             !document.documentElement.classList.contains('reduce-motion')) {
           var body = host.firstElementChild;
           if (body && body.animate) {
@@ -1778,6 +1795,7 @@ window.SF.dock = (function () {
     var groups = state.api.groups || [];
     var hiddenId = '';
     groups.forEach(function (group) {
+      syncGroupSurface(group);
       var header = group && group.header;
       if (!header) return;                          /* 旧版/异常分组：不隐藏，保持可用 */
       var want = editorGroupTarget(group);
@@ -1953,6 +1971,10 @@ window.SF.dock = (function () {
     if (state.saveTimer) { window.clearTimeout(state.saveTimer); state.saveTimer = 0; }
     /* 兜底：pointerup 丢失（指针捕获异常/拖出窗口/被 Esc 打断）时，
        8s 后强制恢复，避免 pointer-events:none 一直生效、界面看着像卡死。 */
+    armSashTimeout();
+  }
+  function armSashTimeout() {
+    if (!state.sashDragging) return;
     if (state.sashTimer) window.clearTimeout(state.sashTimer);
     state.sashTimer = window.setTimeout(function () {
       state.sashTimer = 0;
@@ -2568,6 +2590,8 @@ window.SF.dock = (function () {
         document.body.classList.remove('window-resizing');
       }, 220);
     }, { passive: true });
+    window.addEventListener('pointermove', armSashTimeout, { capture:true, passive:true });
+    window.addEventListener('contextmenu', endSashDrag, true);
     window.addEventListener('pointerup', endSashDrag, true);
     window.addEventListener('mouseup', endSashDrag, true);
     window.addEventListener('pointercancel', endSashDrag, true);
@@ -2617,6 +2641,7 @@ window.SF.dock = (function () {
   return {
     revealPanel: revealPanel,
     isPanelVisible: isPanelVisible,
+    syncSurfaces: syncSurfaces,
     panelState: panelState,
     currentPanel: function () { return state.api?.activePanel?.id || 'editor'; },
     togglePanelFloat: function (id) { return toggleFloatOn(panelOf(id)); },

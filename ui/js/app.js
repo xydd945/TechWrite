@@ -12,7 +12,6 @@
   var source = document.getElementById('source');
   if (SF.sourceEditor) source = SF.sourceEditor.create(source);
   var lineNumbers = document.getElementById('line-numbers');
-  var progress = document.getElementById('progress');
   var openProgressEl = document.getElementById('open-progress');
   var openProgressLabel = document.getElementById('open-progress-label');
   var openProgressFill = document.getElementById('open-progress-fill');
@@ -1277,12 +1276,11 @@
   }
   function rebindDocScroll() {
     for (var i = 0; i < scrollRootBindings.length; i += 1) bindScrollRoot(scrollRootBindings[i].fn);
-    /* 换根后跳转偏移（--sf-jump-offset）与粘性/进度都要按新根重算 */
+    /* 换根后跳转偏移（--sf-jump-offset）与粘性标题都要按新根重算 */
     syncJumpOffset();
     if (view === 'wysiwyg') {
       invalidateStickyPositions();
       updateStickyHead();
-      updateProgress();
     }
     scheduleEditorScrollbar();
   }
@@ -1621,7 +1619,6 @@
         if (resizeBusy()) { resizeDeferrer.request(); return; }   /* 拖拽中只置 dirty */
         outline.updateActive();
         updateStickyHead();
-        updateProgress();
       });
     }
     /* 滚动监听绑「滚动根」而不是写死 window：停靠态 document 不可滚（见 scrollRoot 注释）；
@@ -1793,7 +1790,7 @@
       button.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     footLeft.textContent = VIEW_LABEL[mode];
-    if (mode !== 'wysiwyg') { progress.style.width = '0'; hideStickyHead(); }
+    if (mode !== 'wysiwyg') hideStickyHead();
     SF.dock?.syncViewButtons?.();
   }
 
@@ -1964,7 +1961,6 @@
       restoreViewAnchor(viewAnchor, mode);
       settleViewAnchor(viewAnchor, mode);
     }
-    if (mode === 'wysiwyg' && !opts.restoreScroll) updateProgress();
     if (!opts.restoreScroll && panelVisible('figures')) renderFiguresPanel();
     if (!opts.force && kbMap && isEditable()) scheduleNodeGraph(40,true);
   }
@@ -2458,7 +2454,6 @@
           if (pv) pv.scrollTop = tab.previewScroll || 0;
         }
       }
-      if (mode === 'wysiwyg') updateProgress();
       syncEditorScrollbar();
     });
   }
@@ -13172,7 +13167,6 @@
     scheduleListmap();
     if (view === 'wysiwyg') {
       slash.onInput();
-      scheduleProgress();
     }
   });
 
@@ -13876,22 +13870,6 @@
     codeSource.dispatchEvent(new Event('input'));
   });
 
-  var progressTicking = false;
-  function scheduleProgress() {
-    if (progressTicking) return;
-    progressTicking = true;
-    requestAnimationFrame(function () {
-      progressTicking = false;
-      updateProgress();
-    });
-  }
-  function updateProgress() {
-    if (view !== 'wysiwyg' || !isEditable()) { progress.style.width = '0'; return; }
-    var max = scrollMax();
-    var y = scrollTop();
-    progress.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0).toFixed(1) + '%';
-  }
-
   /* ---------- open progress ---------- */
   var openProgressSeq = 0;
   var openProgressTimer = 0;
@@ -14056,11 +14034,6 @@
     run: runResizeCatchUp
   });
 
-  /* 超大文档拉分隔条时冻结正文渲染（v1.32.3）：
-     拖拽期间面板宽度每帧变化；若正文仍参与 layout，337KB / 141 表的文档每帧重排整篇，
-     这是「拉面板依然卡顿」的主因。拖拽开始给正文记一个与当前高度相同的 min-height，
-     再 content-visibility:hidden（子内容不参与 layout），面板尺寸变化只动空壳；
-     松手移除并做一次收尾，恢复真实排版。阈值避免小文档拖动闪白。 */
   var sashFreezeOn = false;
   var sashFreezeEls = [];
   function shouldFreezeForSash() {
@@ -14081,7 +14054,7 @@
       marginLeft: el.style.marginLeft,
       marginRight: el.style.marginRight
     });
-    el.style.width = Math.round(rect.width) + 'px';
+    el.style.width = rect.width + 'px';
     el.style.maxWidth = 'none';
     el.style.flex = '0 0 auto';
     el.style.marginLeft = '0';

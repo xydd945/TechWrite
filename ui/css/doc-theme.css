@@ -16,8 +16,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-serif
   font-size:15.5px;line-height:1.85;-webkit-font-smoothing:antialiased}
 ::selection{background:var(--sel-bg);color:var(--sel-ink)}
 ::-moz-selection{background:var(--sel-bg);color:var(--sel-ink)}
-#progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:100;
-  transition:width .08s linear}
 
 /* ---------- article ---------- */
 /* 字号随编辑区缩放（Ctrl+滚轮 / Ctrl+= / Ctrl+-）等比变化：只缩正文内容，界面框架不缩放。 */
@@ -373,7 +371,7 @@ tr.acc-rsvd .regmap-field-bits{border-left-color:var(--reg-rsvd)!important}
   article h2{font-size:21px}
 }
 @media print{
-  #progress,#sidebar,#sb-toggle,.theme-switch,.annot-appendix{display:none!important}
+  #sidebar,#sb-toggle,.theme-switch,.annot-appendix{display:none!important}
   body{background:#fff}
   main{margin:0!important}
   .doc-wrap{max-width:none;padding:0}
@@ -442,16 +440,7 @@ article#doc .sf-math[data-display="1"], article#preview .sf-math[data-display="1
   }
 }
 
-/* ---------- 拉 sash / 窗口拉伸期间的正文降载 ----------
-   dock.js 在拖动分隔条时给 body 加 .sash-dragging（松手即移除），窗口边缘拉伸时加
-   .window-resizing。这两个瞬间每一帧都要重排整篇正文，阴影/过渡/动画会把每帧的
-   paint 再放大一档，这里在正文上统一关掉（含伪元素），松手立即恢复。
-   app.css 对 .dock-root 已有同策略，但 box-shadow 与非停靠布局不在其覆盖面；限定
-   article 也避免波及标签条/面板边框等界面框架。导出件不会出现这两个 body 类。 */
-body.sash-dragging article,
-body.sash-dragging article *,
-body.sash-dragging article *::before,
-body.sash-dragging article *::after,
+/* 拖动分隔条时正文宽度由编辑器锁定。避免切换整棵文档及伪元素的样式。 */
 body.window-resizing article,
 body.window-resizing article *,
 body.window-resizing article *::before,
@@ -461,9 +450,5 @@ body.window-resizing article *::after{
   box-shadow:none!important;
 }
 
-/* 拉 sash 时冻结当前视图（v1.32.6）：app.js 在拖动开始把正文固定为拖动前的像素宽度，
-   文字排版不参与每帧重排，面板变化只改变可见裁剪区域；松手恢复宽度并一次收尾。
-   不再使用 content-visibility:hidden（那会把正文变空白），只关掉 hover 命中。 */
-/* 拉伸期间由 app.js 固定正文像素宽度（冻结当前视图），不再隐藏内容；这里只关掉 hover 命中。 */
-body.sash-freeze article#doc,
-body.sash-freeze article#preview{pointer-events:none}
+/* Keep pointer hit testing off the document without an inherited change on every child. */
+body.sash-freeze #workspace::after{content:"";position:absolute;inset:0;z-index:100;pointer-events:auto}

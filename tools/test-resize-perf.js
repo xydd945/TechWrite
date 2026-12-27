@@ -126,7 +126,9 @@ test('dock.js：开始加 body.sash-dragging 并广播 start，结束移除并�
 
 test('dock.js：8s 兜底恢复路径同样走 endSashDrag（标记与事件不会残留）', function () {
   const begin = fnBody(DOCK_SRC, 'function beginSashDrag(event)');
-  assert.ok(/endSashDrag\(\)/.test(begin), '兜底定时器未调用 endSashDrag');
+  const timeout = fnBody(DOCK_SRC, 'function armSashTimeout()');
+  assert.ok(begin.includes('armSashTimeout()') && /pointermove', armSashTimeout/.test(DOCK_SRC), '按下及连续拖动必须刷新兜底时间');
+  assert.ok(/endSashDrag\(\)/.test(timeout) && timeout.includes('8000'), '兜底定时器未调用 endSashDrag');
 });
 
 /* ============================ B. 行为（真实 ui/ + jsdom） ============================ */

@@ -212,6 +212,7 @@
     mount(document.querySelector(ROOT_SEL));
     if (document.body) document.body.classList.toggle('sf-dock-bg-on', !!applied.kind);
     document.querySelectorAll(HOST_SEL).forEach(mount);
+    SF.dock?.syncSurfaces?.();
   }
 
   function toast(message) {

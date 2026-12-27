@@ -43,7 +43,27 @@
     function save() {
       saved = { scale:view.scale, dx:(view.x-w/2)/view.scale, dy:(view.y-h/2)/view.scale };
     }
+    // The backing store must not be reallocated on every split movement.
+    // Retain the same pixels and pick up the final CSS size on release.
+    let pending=false, retry=0;
+    function resume() {
+      if (!pending) return;
+      pending=false;
+      clearTimeout(retry); retry=0;
+      resize();
+      request();
+    }
+    function suspended() {
+      if (hooks.visible?.()===false) return true;
+      const cl=document.body.classList;
+      if (!cl.contains('sash-dragging') && !cl.contains('window-resizing') && !cl.contains('dock-dragging')) return false;
+      pending=true;
+      if (!retry) retry=setTimeout(resume,150);
+      return true;
+    }
+    document.addEventListener('sf:sash-drag-end',resume);
     function resize() {
+      if (suspended()) return;
       if (!canvas.offsetWidth || !canvas.offsetHeight) return;
       const ratio = window.devicePixelRatio || 1;
       if (w === canvas.clientWidth && h === canvas.clientHeight && ratio === dpr) return;
@@ -191,7 +211,7 @@
     }
     function paint() {
       handle=0;
-      if (!graph || !w || !h || hooks.visible?.()===false || !canvas.offsetWidth) return;
+      if (!graph || !w || !h || suspended() || !canvas.offsetWidth) return;
       const start=performance.now();
       if (!palette) palette = theme();
       ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -318,6 +338,7 @@
       mark(id, results) { current=id;marked=results?.length ? new Set(results.map(n=>graph.owner.get(n.id))) : null;request(); },
       clear() {
         if(handle) cancelAnimationFrame(handle);
+        pending=false;clearTimeout(retry);retry=0;
         handle=0;graph=hovered=marked=drag=bounds=saved=null;
         hits=[];w=h=0;canvas.width=canvas.height=1;
       },
