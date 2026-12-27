@@ -5,13 +5,19 @@ SF.pdfWorkers = (function () {
   'use strict';
   const lanes = new Set();
   const limit = (navigator.hardwareConcurrency || 4) >= 4 ? 2 : 1;
-  let serial=0;
+  let serial=0,compiled=null,reuses=0,compilations=0;
   function cancelled() {
     return Object.assign(new Error('PDF 操作已取消'), {name:'RenderingCancelledException'});
   }
   function createLane() {
     const worker = new Worker(new URL('js/pdf-worker.js',document.baseURI),{name:'DigWriter PDF'});
     SF.inputBridge?.attach(worker);
+    // A WebAssembly.Module is immutable compiled code. No instance, memory,
+    // file bytes, page handle or permission is shared between documents.
+    if(compiled){
+      try{worker.postMessage({op:'module',compiled});reuses++;}
+      catch{compiled=null;}
+    }
     const lane = {worker, clients:new Set(), queue:[], active:null, closed:false};
     lanes.add(lane);
     function fail(error) {
@@ -71,6 +77,7 @@ SF.pdfWorkers = (function () {
       request(key,'close',null,0).promise.catch(()=>{});
     }
     worker.onmessage=({data})=>{
+      if(data?.compiled instanceof WebAssembly.Module){compiled=data.compiled;compilations++;return;}
       const item=lane.active;
       if (!item || data.id!==item.id) return;
       lane.active=null;
@@ -171,7 +178,7 @@ SF.pdfWorkers = (function () {
   function stats() {
     let documents=0,queue=0;
     for (const lane of lanes) {documents+=lane.clients.size;queue+=lane.queue.length+(lane.active?1:0);}
-    return {workers:lanes.size,documents,queue};
+    return {workers:lanes.size,documents,queue,compilations,reuses};
   }
   return {open,stats};
 })();

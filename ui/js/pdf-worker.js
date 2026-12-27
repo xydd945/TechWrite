@@ -3,6 +3,24 @@
 'use strict';
 importScripts('pdfmupdf.js');
 const documents = new Map();
+let compiled=null,prepare;
+async function prepareEngine(){
+  if(typeof WebAssembly!=='object'||self.$libmupdf_wasm_Module)return;
+  if(!/^https?:\/\/tauri\.localhost\//.test(self.location.href))return;
+  if(!compiled){
+    try{
+      const loader=await import('./engine-assets.js');
+      const file=new URL('../vendor/mupdf/mupdf-wasm.wasm',self.location.href);
+      compiled=await WebAssembly.compileStreaming(loader.engineFetch(file));
+      try{self.postMessage({compiled});}catch{}
+    }catch{return;} // Older runtimes retain the vendor loader and its fallbacks.
+  }
+  self.$libmupdf_wasm_Module={instantiateWasm(imports,ready){
+    const instance=new WebAssembly.Instance(compiled,imports);
+    ready(instance,compiled);
+    return instance.exports;
+  }};
+}
 
 async function execute(op, record, data) {
   const { doc } = record;
@@ -48,24 +66,27 @@ async function execute(op, record, data) {
 
 self.onmessage = async function(event) {
   const {id,key,op,data} = event.data;
+  if(op==='module'){if(!prepare&&data===undefined&&event.data.compiled instanceof WebAssembly.Module)compiled=event.data.compiled;return;}
   let record = documents.get(key);
   if (op==='abort') {
-    if (record && !record.doc) record.task.destroy();
+    if (record && !record.doc) {record.aborted=true;record.task?.destroy();}
     return;
   }
   try {
     let value;
     if (op === 'open') {
-      const task = SF.pdfMuPdf.openLocal(data);
-      record = {task,doc:null};
+      record={task:null,doc:null,aborted:false};
       documents.set(key,record);
+      await (prepare??=prepareEngine());
+      if(record.aborted)throw Object.assign(Error('PDF 已取消'),{name:'RenderingCancelledException'});
+      const task = record.task = SF.pdfMuPdf.openLocal(data);
       const doc = await task.promise;
       if (documents.get(key) !== record) { doc.destroy(); return; }
       record.doc = doc;
       value = { numPages:doc.numPages, first:doc.numPages ? doc._baseSize(0) : null, bytes:doc.byteLength, cacheTag:doc.cacheTag };
     } else if (op === 'close') {
       documents.delete(key);
-      if (record) record.task.destroy();
+      if (record) record.task?.destroy();
       value = null;
     } else {
       if (!record || !record.doc) throw Error('PDF 文档已释放');
