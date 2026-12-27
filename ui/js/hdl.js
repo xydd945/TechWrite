@@ -699,6 +699,7 @@ window.SF.hdl = (function () {
     },
     showLanes(names){
       if(!names.length)return;
+      SF.collections?.reveal(names);
       for(const name of names)laneOpts(name).hidden=false;
       if(el.waveFilter)el.waveFilter.value='';
       const model=measureLanes(),g=model.groups.find(g=>names.includes(g.signal.name));
@@ -1232,6 +1233,7 @@ window.SF.hdl = (function () {
   var busText=wavePorts.busText, analogNorm=wavePorts.analogNorm;
   function measureLanes() {
     const model=wavePorts.layout(wave.signals,wave.opts,settings.withInputs,el.waveFilter?.value);
+    model.filtering=!!el.waveFilter?.value.trim();
     SF.scope?.measure(model,wavePorts.TOP);
     return model;
   }
@@ -1324,6 +1326,7 @@ window.SF.hdl = (function () {
     var k = Math.max(0, Math.min(typeof boundary === 'number' ? boundary : at, vis.length));
     if (k > at) k -= 1;                       /* 被拖的那组原本在上面，边界要左移一格 */
     seq.splice(Math.max(0, Math.min(k, seq.length)), 0, from);
+    if(SF.collections?.get().length&&SF.collections.move(wave.signals[from].name,seq.map(i=>wave.signals[i].name),k))return true;
     var perm = wave.signals.map(function (_, i) { return i; });
     for (var j = 0; j < vis.length; j += 1) perm[vis[j]] = seq[j];
     return applySignalPerm(perm, true);
@@ -1358,7 +1361,7 @@ window.SF.hdl = (function () {
     lab?.update();
     var model=wave.model=measureLanes();
     wave.rows=[];
-    if ((!model.rows&&!model.protocolHeight) || !wave.samples.length) {
+    if ((!model.rows&&!model.protocolHeight&&!model.headers?.length) || !wave.samples.length) {
       var empty=document.createElement('div');
       empty.className='hdl-wave-empty';
       empty.textContent=!wave.signals.length?'还没有电路：先点「综合并仿真」':

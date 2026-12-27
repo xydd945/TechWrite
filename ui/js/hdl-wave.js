@@ -111,7 +111,7 @@
   function hit(model,y) {
     return y<TOP?null:rows(model,y,y+1)[0]?.lane||null;
   }
-  const api={TOP,HEIGHT,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
+  const api={TOP,BOTTOM,HEIGHT,oneBit,select,activeLow,busText,analogNorm,parseDrive,layout,rows,hit};
   if(typeof module==='object' && module.exports) module.exports=api;
   else (root.SF=root.SF||{}).hdlWave=api;
 })(globalThis);

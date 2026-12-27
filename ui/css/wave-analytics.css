@@ -205,3 +205,8 @@
 .sim-pin:hover{background:var(--accent-bg)}
 .sim-pin code{max-width:35%;color:var(--accent);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wb-surface .sim-break,.wb-surface .sim-held{color:var(--term-ochre);font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis}
+
+.wave-section{cursor:pointer;outline:none}
+.wave-section text{font:600 12px var(--interface);pointer-events:none}
+.wave-section:hover>rect:first-child,.wave-section:focus-visible>rect:first-child{fill-opacity:.19}
+.wave-section:focus-visible>rect:first-child{stroke:var(--accent)}

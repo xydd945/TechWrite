@@ -56,6 +56,10 @@
     if(inspect)handle(signalInfo)();
     trigger('selection',names());paintSoon();wb.refresh();
   }
+  function selectMany(pins){
+    selected.clear();for(const name of pins)selected.add(name);
+    anchor=names().at(-1);trigger('selection',names());paintSoon();wb.refresh();
+  }
   function down(e,lane,signals){
     if(e.target?.closest?.('[data-track-hit],[data-scope-command]'))return true;
     if(SF.measures?.down(e))return true;
@@ -155,7 +159,7 @@
         disabled:s.stream?!SF.simSession?.capability(s.running?'pause':'resume'):s.offline||!s.circuit,reason:'需要可控制的仿真',core:wave&&!s.offline&&(s.stream||s.circuit)?1:0}
     ];
   });
-  SF.scope={source,host,td,info,when,trigger,svg,snapshot,bind,open,down,pick,context,decorate,tap,paintSoon,demo,viaMenu,names,
+  SF.scope={source,host,td,info,when,trigger,svg,snapshot,bind,open,down,pick,selectMany,context,decorate,tap,paintSoon,demo,viaMenu,names,
     cursor:()=>at,setTime,revision:()=>rev,
     state:()=>{trigger('state');wb.refresh();},
     sample:t=>{trigger('sample',t);},

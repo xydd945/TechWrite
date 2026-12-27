@@ -921,6 +921,41 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     sim.presentLocal();ok(w.info().to===target,'back to preserved live circuit');
     return;
   }
+  if(f==='guidehwgroups'){
+    const w=SF.scope,c=SF.collections,td=SF.traceData;
+    await arrange([1440,'hdl']);w.open(SF.samples.atlas());await stable(130);
+    const pins=['atlas_top.adc_clk','atlas_top.adc_valid','atlas_top.adc_data'];
+    const view=w.snapshot();
+    const spec=SF.protocolMap.template('csr',view,SF.protocolMap.guess('csr',view.signals)[0],{registers:SF.samples.registers});
+    const lane=await SF.tracks.add(spec);
+    w.selectMany(pins);
+    const group=c.create('ADC samples');
+    const remaining=w.info().signals.filter(s=>!pins.includes(s.name)).map(s=>s.name);
+    const other=c.create('Control',remaining);
+    await stable(100);
+    ok($$('.wave-section').length===2&&$$('.scope-event').length===3,'two user groups below event track');
+    ok(Number.isFinite(parseFloat($('#hdl-wave svg').getAttribute('height'))),'finite grouped viewport height');
+    await shot('groups');
+    ok(h.laneModel().slice(0,3).map(s=>s.name).join(',')===pins.join(','),'grouped non-contiguous pins');
+    const typed=()=>w.snapshot(pins).read(pins[2],120);
+    const raw=typed();
+    c.toggle(group);c.toggle(other);await stable(150);
+    ok(h.laneModel().length===0&&$$('.wave-section').length===2&&$$('.scope-event').length===3,'all collapsed headers still visible');
+    $('.wave-section').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    await stable(100);
+    ok(h.laneModel().length===3,'click expands group');
+    const input=$('#hdl-wave-filter');input.value='csr';input.dispatchEvent(new Event('input',{bubbles:true}));await stable(150);
+    ok(h.laneModel().some(s=>s.name.endsWith('csr_wr'))&&other.closed,'filter temporarily expands collapsed members');
+    input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+    w.source.showLanes(['atlas_top.csr_wr']);await stable(110);
+    ok(!other.closed&&typed()===raw,'show signal expands its section without shifting values');
+    c.select(group);ok(w.names().length===3,'multi select whole group');
+    w.open(SF.samples.atlas());await stable(140);
+    ok(c.get().length===2,'per-file groups restored');
+    w.open(SF.samples.uart());await stable(130);
+    ok(!c.get().length,'new source does not inherit old group');
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';
