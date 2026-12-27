@@ -237,12 +237,20 @@
     const request={ids,from:tick(s,v.a),to:end>target?target:end,
       pixels:Math.min(65536,Math.max(1,Math.ceil(width*(SF.scope.host.ownerDocument.defaultView.devicePixelRatio||1))))};
     if(request.from>request.to)return true;
+    const cancelSlowView=()=>{
+      const older=s.fetching;
+      if(!older||older.interrupted||!older.ids.some(id=>s.signals[id]?.dir==='derived'))return;
+      older.interrupted=true;
+      invoke('trace_supersede',{session:s.id,version:s.version,request:s.seq+1}).catch(()=>{});
+    };
     if(satisfied(s,request)){
+      cancelSlowView();
       if(s.latest||s.fetching){s.latest=null;++s.viewQueue;}
       return false;
     }
     const code=request.from+'/'+request.to+'/'+request.pixels+'/'+ids.join(',');
     if(s.latest?.key===code||!s.latest&&s.fetching?.key===code&&s.fetching.rev===s.viewQueue)return true;
+    cancelSlowView();
     if(s.latest)++s.stale;
     s.latest={...request,rev:++s.viewQueue,key:code};
     s.peak=Math.max(s.peak,s.fetching?2:1);
@@ -342,6 +350,22 @@
     if(!active?.byName.has(signal))throw Error('仅原始信号可以直接编辑');
     return timeline('write',{signal:active.byName.get(signal).id,at:String(first),last:String(last),values});
   }
+  async function define(sig){
+    const s=active;
+    if(!alive(s))throw cancelled();
+    const id=await invoke('trace_expression',{session:s.id,version:s.version,program:sig.formula.plan});
+    if(!alive(s)||s!==active)throw cancelled();
+    if(!Number.isInteger(id)||s.signals[id])throw Error('派生信号编号冲突');
+    sig.id=id;sig.net=wire.empty(sig.bits);
+    s.signals[id]=sig;
+    return enabled=>{
+      if(s.closed)return;
+      if(enabled)s.byName.set(sig.name,sig);
+      else if(s.byName.get(sig.name)===sig)s.byName.delete(sig.name);
+      s.shown=null;
+      ++s.viewQueue;s.latest=null;
+    };
+  }
   function updated(){if(active){active.shown=null;source.render();}}
   function absoluteWindow(from,to){
     const s=active;
@@ -424,6 +448,6 @@
       {id:'trace.close',label:'关闭文件并返回仿真',action:close,glyph:'close',disabled:!active&&!opening,reason:'没有活动的文件会话'}
     ]);
   }
-  SF.traceNative={timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,range,raw,
+  SF.traceNative={define,timeline,timeOf,indexOf,write,updated,open,pick,stats,close,active:()=>active,waitComplete:s=>s.complete.promise,values,range,raw,
     frame,configure,absoluteWindow,overview,settled,settings};
 })(window.SF);

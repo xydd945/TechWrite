@@ -104,7 +104,7 @@
       const sig=selected;
       function write(seq){
         const id=positions().get(sig.name);
-        if(sig.net)sig.patched=(sig.patched||0)+(seq===old?-1:1);
+        for(const s of [sig,...derived])if(s.net)s.patched=(s.patched||0)+(seq===old?-1:1);
         rows.forEach((row,i)=>{(row.v??=[])[id]=seq[i%seq.length];calculate(row.v,row);
           if(wave.samples.patches&&seq===old&&!row.v.some(value=>value!==undefined))row.v=undefined;
         });
@@ -112,22 +112,60 @@
       commit({apply:()=>write(values),undo:()=>write(old)});
       info('已修改 '+rows.length+' 点，仅影响当前记录');
     }
-    function derive(){
-      const name=$('name').value.trim(),expression=$('expr').value.trim();
-      if(!/^[A-Za-z_]\w*$/.test(name)||positions().has(name))throw Error('请使用不重复的信号名，例如 check_1');
-      const formula=math.compile(expression,wave.signals);
-      const sig={name,formula,bits:formula.bits,dir:'derived',expression,sequence:derived.length};
+    function background(formula){
+      const source=SF.hdl.traceSource.snapshot(formula.sources);
+      if(!window.Worker){
+        const td=SF.traceData,idx=td.index(source),at=[],values=[];
+        for(const t of new Set([idx.from,...td.changes(idx.signals)])){
+          const v=formula.read(name=>idx.read(name,t));
+          if(v!==values.at(-1)){at.push(t);values.push(v);}
+        }
+        return Promise.resolve({at,values});
+      }
+      return new Promise((resolve,reject)=>{
+        const worker=new Worker('js/logic-worker.js',{name:'Derived trace'});
+        const unbind=SF.scope.when('bind',cancel);
+        const job=SF.jobs.start({owner:'wave.derive',panel:'hdl',title:'计算虚拟信号',stage:'表达式',cancel});
+        function cancel(){finish(new DOMException('虚拟信号已取消','AbortError'));}
+        function finish(error,net){
+          unbind();worker.terminate();
+          if(error){if(error.name==='AbortError')job.invalidate('记录已关闭');else job.fail(error);reject(error);}
+          else{job.done();resolve(net);}
+        }
+        worker.onmessage=({data})=>{
+          if(data.done!=null){job.update({processed:data.done,total:data.total,unit:'刻度'});return;}
+          finish(data.error?Error(data.error):null,data.net);
+        };
+        worker.onerror=e=>finish(Error(e.message||'虚拟信号计算失败'));
+        try{worker.postMessage({source,plan:formula.plan});}catch(e){finish(e);}
+      });
+    }
+    async function derive(name=$('name').value.trim(),expression=$('expr').value.trim(),options={}){
+      if(!/^[A-Za-z_][\w$]*$/.test(name)||positions().has(name))throw Error('请使用不重复的信号名，例如 check_1');
+      const formula=SF.logicPlan.compile(expression,wave.signals,options);
+      const {bits,signed,fraction,encoding,dimensions}=formula;
+      const sig={name,bits,signed,fraction,encoding,dimensions,dir:'derived',expression,sequence:derived.length};
+      // Keep interpreter functions out of worker messages and IPC.
+      Object.defineProperty(sig,'formula',{value:formula});
+      const original=wave.samples,revision=SF.scope.revision();
+      let activate;
+      if(wave.trace?.native)activate=await SF.traceNative.define(sig);
+      else if(wave.trace)sig.net=await background(formula);
+      if(original!==wave.samples||revision!==SF.scope.revision()||positions().has(name))throw Error('波形已改变，请重新计算');
       commit({apply(){
-        wave.signals.push(sig);derived.push(sig);
-        wave.opts[name]={bus:true};selected=sig;
-        for(const row of wave.samples)calculate(row.v??=[],row);
+        activate?.(true);wave.signals.push(sig);derived.push(sig);columns=null;
+        wave.opts[name]={bus:true,radix:signed?'signed':'hex'};selected=sig;
+        if(!wave.trace)for(const row of wave.samples)calculate(row.v??=[],row);
       },undo(){
         const i=wave.signals.indexOf(sig);
-        wave.signals.splice(i,1);derived.pop();
-        for(const row of wave.samples)row.v?.splice(i,1);
-        delete wave.opts[name];
+        if(i<0)return;
+        wave.signals.splice(i,1);derived.pop();columns=null;
+        (wave.samples.visitEdits||wave.samples.forEach).call(wave.samples,row=>row.v?.splice(i,1));
+        activate?.(false);delete wave.opts[name];
       }});
       info(name+' = '+expression+' · '+formula.bits+' 位');
+      SF.hdl.traceSource.showLanes([name]);SF.scope.pick(name,'single',false);
+      return sig;
     }
     function spectrum({bins,step,peak}){
       const canvas=$('spectrum');canvas.hidden=false;
@@ -249,6 +287,6 @@
       undo.splice(0,undo.length,...s.undo);redo.splice(0,redo.length,...s.redo);
       selected=s.selected;markers=s.markers;$('a').value=s.a;$('b').value=s.b;update();
     }
-    return {select,reset,update,calculate,annotate,cursor,rangeAt,prepareRange,unlockRange,saveState,restoreState};
+    return {derive,history,select,reset,update,calculate,annotate,cursor,rangeAt,prepareRange,unlockRange,saveState,restoreState};
   };
 })(window.SF);

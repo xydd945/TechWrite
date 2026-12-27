@@ -1,7 +1,7 @@
 //! Real one-sided and complex baseband FFTs on uniformly spaced samples.
 //! Input rate belongs to the ADC stream. A ready/valid stall does not
 //! change the spacing between two samples of that stream.
-use crate::{Result, Sampling, SignalId, Tick, Trace, TraceSource, CANCELLED};
+use crate::{Result, Sampling, SignalId, Tick, Trace, CANCELLED};
 pub use rustfft::num_complex::Complex64;
 use rustfft::{Fft, FftPlanner};
 use serde::{Deserialize, Serialize};
@@ -72,12 +72,9 @@ pub struct Channel {
 }
 impl Channel {
     pub fn validate(&self, trace: &Trace) -> Result<()> {
-        let input = trace.catalog().get(self.id)?;
+        let input = trace.width(self.id)?;
         if self.width == 0
-            || self
-                .lsb
-                .checked_add(self.width)
-                .is_none_or(|n| n > input.bits)
+            || self.lsb.checked_add(self.width).is_none_or(|n| n > input)
             || self.fraction > self.width
         {
             return Err("频谱位段或小数位超出信号范围".into());

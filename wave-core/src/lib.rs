@@ -1,8 +1,10 @@
 //! Progressive read-only digital traces. No Tauri or UI runtime dependency.
 mod cache;
 mod column;
+mod derived;
 mod edits;
 mod fst;
+pub mod logic;
 mod preview;
 mod query;
 mod sampling;

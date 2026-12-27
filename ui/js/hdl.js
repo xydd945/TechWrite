@@ -631,6 +631,7 @@ window.SF.hdl = (function () {
     return traceSerial;
   }
   const traceSource={
+    derive:(...args)=>lab.derive(...args),history:op=>lab.history(op),
     info:traceInfo,snapshot:traceSnapshot,open:setRecording,live:liveWave,render:renderWave,hint:setWaveHint,
     checkpoint(){
       return wave.trace?{record:{...wave},editor:lab?.saveState(),measures:SF.measures?.book(),scroll:el.wave?.scrollTop||0,filter:el.waveFilter?.value||''}:null;

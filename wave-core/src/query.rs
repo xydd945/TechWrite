@@ -144,6 +144,10 @@ pub(crate) fn fetch_cancellable(
     interrupt: &dyn Fn() -> bool,
 ) -> Result<Batch> {
     trace.check()?;
+    let n = trace.catalog().signals.len();
+    if q.signals.iter().any(|id| id.0 as usize >= n) {
+        return crate::derived::fetch(trace, q, interrupt);
+    }
     let from = q.from.0;
     let to = if q.mode == ReadKind::Value {
         from

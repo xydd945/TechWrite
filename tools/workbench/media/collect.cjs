@@ -38,7 +38,8 @@ const captureSet={
   hwscreens:['detached-wave','screen-picker'],
   hwtracemeasure:['measurement'],
   hwtracefft:['spectral-analysis','spectral-setup'],
-  hwlink:['atlas-link']
+  hwlink:['atlas-link'],
+  hwtracelogic:['signal-expression']
 };
 
 function dimensions(bytes) {

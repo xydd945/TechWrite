@@ -500,3 +500,96 @@ fn sampled_directory_is_stable_across_chunks_and_rejects_stale_requests() {
     bad.clock = Some(data);
     assert!(bad.count(&t, Tick(0), Tick(1), &|| false).is_err());
 }
+
+#[test]
+fn virtual_signal_uses_source_events_for_display_cursor_and_clock_sampling() {
+    use dw_wave::{logic::Instruction, Action, Edit, Sampling};
+    let dir = Temp::create();
+    fixture(&dir.file(), 490000);
+    let t = scan(&dir.file(), Policy::default());
+    let data = id(&t, "dut.data");
+    let pin = |id: SignalId, bits: u32| Instruction {
+        pin: Some(id),
+        op: "pin".into(),
+        width: bits,
+        ..Default::default()
+    };
+    let low = t
+        .define(vec![
+            pin(data, 12),
+            Instruction {
+                op: "slice".into(),
+                width: 8,
+                args: vec![0],
+                indices: (0..8).rev().collect(),
+                ..Default::default()
+            },
+        ])
+        .unwrap();
+    let inv = t
+        .define(vec![
+            pin(low, 8),
+            Instruction {
+                op: "~".into(),
+                width: 8,
+                args: vec![0],
+                ..Default::default()
+            },
+        ])
+        .unwrap();
+    assert!(t.define(vec![pin(SignalId(999999), 1)]).is_err());
+    let reference = |at: u64| format!("{:08b}", 255 - (((at - at % 11) * 13) & 255));
+    let mut q = Fetch::exact(vec![inv, low], 0, 489999);
+    let mut next = Some(Tick(0));
+    let mut result = 0;
+    while let Some(from) = next {
+        q.from = from;
+        let batch = t.query(&q).unwrap();
+        let v = &batch.signals[0];
+        result += v.total;
+        for k in (0..v.at.len()).step_by(97) {
+            assert_eq!(v.value(k).unwrap().text(8), reference(v.at[k]));
+        }
+        next = batch.more;
+    }
+    assert_eq!(result, (489999 / 11) + 1);
+    let mut at = Fetch::exact(vec![inv], 123456, 123456);
+    at.mode = ReadKind::Value;
+    let exact = || t.query(&at).unwrap().signals[0].value(0).unwrap().text(8);
+    assert_eq!(exact(), reference(123456));
+    t.edit(
+        0,
+        Action::Write(Edit {
+            signal: data,
+            first: 123456,
+            last: 123456,
+            values: vec!["0101".into()],
+        }),
+    )
+    .unwrap();
+    assert_eq!(exact(), "11111010");
+    t.edit(1, Action::Undo).unwrap();
+    assert_eq!(exact(), reference(123456));
+    let series = Sampling {
+        clock: Some(id(&t, "dut.clk")),
+        ..Default::default()
+    };
+    let out = series
+        .sample(&t, Tick(8200), Tick(12900), &[inv], &|| false)
+        .unwrap();
+    for k in (0..out.signals[0].at.len()).step_by(51) {
+        assert_eq!(
+            out.signals[0].value(k).unwrap().text(8),
+            reference(out.signals[0].at[k])
+        );
+    }
+    q.mode = ReadKind::View;
+    q.from = Tick(0);
+    q.pixels = 1024;
+    q.request = RequestId(10);
+    let reduced = t.query(&q).unwrap();
+    assert_eq!(reduced.signals[0].total, result);
+    assert!(reduced.signals[0].at.len() < 6144);
+    t.supersede(RequestId(11));
+    assert_eq!(t.query(&q).unwrap_err(), dw_wave::STALE);
+}

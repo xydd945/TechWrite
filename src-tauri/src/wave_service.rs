@@ -670,3 +670,29 @@ pub async fn trace_sample(
     .await
     .map_err(|e| format!("采样任务中断 {e}"))?
 }
+
+#[tauri::command(async)]
+pub fn trace_expression(
+    window: WebviewWindow,
+    waves: State<Waves>,
+    session: String,
+    version: String,
+    program: Vec<dw_wave::logic::Instruction>,
+) -> Result<SignalId, String> {
+    owner(&window)?;
+    let slot = waves.get(&session)?;
+    let src = slot.source(&version)?;
+    src.define(program)
+}
+#[tauri::command]
+pub fn trace_supersede(
+    window: WebviewWindow,
+    waves: State<Waves>,
+    session: String,
+    version: String,
+    request: RequestId,
+) -> Result<(), String> {
+    owner(&window)?;
+    waves.get(&session)?.source(&version)?.supersede(request);
+    Ok(())
+}

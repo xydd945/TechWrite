@@ -670,6 +670,48 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     await SF.traceNative.close();
     return;
   }
+  if(f==='guidehwtracelogic'){
+    await arrange([1440,'hdl']);h.show('wave');
+    const w=SF.scope,expr=SF.waveFormula,n=SF.traceNative;
+    w.open(SF.samples.atlas());w.setTime(100);await stable(160);
+    const dlg=expr.configure('atlas_top.iq',true);
+    const set=(key,v)=>{const c=dlg.dialog.querySelector('[aria-label="'+key+'"]');c.value=v;c.dispatchEvent(new Event('input',{bubbles:true}));};
+    set('虚拟信号名','sample_i1');set('表达式','"atlas_top.iq"[1][0]');
+    dlg.dialog.querySelector('[aria-label="保存到工程模板"]').checked=true;
+    await wait(()=>dlg.dialog.querySelector('.logic-preview code').textContent.includes('48'),'precise expression preview',3500);
+    ok(dlg.dialog.querySelector('[aria-label="输入维度"]').value==='[3:0][1:0][15:0]','detected IQ dimensions');
+    await stable(140);await shot('signal-expression');
+    dlg.confirm.click();
+    await wait(()=>{const e=dlg.dialog.querySelector('.wb-note[role=alert]');if(!e.hidden)throw Error(e.textContent);return !dlg.dialog.open;},'worker calculation',6000);
+    ok(expr.templates().some(t=>t.name==='sample_i1'),'workspace recipe stored');
+    const value=(name,t)=>SF.traceData.integer(w.snapshot([name]).read(name,t));
+    ok(value('sample_i1',100)===48n&&value('sample_i1',200)===768n,'I1 is bits 47 to 32');
+    const sig=await w.source.derive('accum','sample_i1 + sample_i1',{policy:'grow'});
+    ok(sig.bits===17&&value('accum',100)===96n,'chain retains width');
+    w.source.history('undo');ok(!h._signalNames().includes('accum'),'formula undo');
+    w.source.history('redo');ok(value('accum',100)===96n,'formula redo');
+    for(const name of ['capture.vcd','capture.fst']){
+      const token=await n.open(cfg.root+'\\'+name,{policy:{disk:false}});await n.waitComplete(token);
+      const q='tb_capture.u_tlp.',raw='tb_capture.dut.csr_wdata';
+      await w.source.derive('rotate','{'+q+'data[3:0],'+q+'data[7:4]}');
+      await w.source.derive('second',"rotate + 8'd1",{policy:'grow'});
+      await w.source.derive('mirror',raw+"[7:0] ^ 8'hff");
+      await n.settled();await paint();
+      const exact=async(k,t)=>SF.traceData.integer((await n.values([k],t))[k]);
+      ok(await exact('rotate',10)===4n&&await exact('second',10)===5n,'native two-stage expression '+name);
+      const t=await n.indexOf(120);
+      ok(await exact('mirror',120)===250n,'original overlay operand '+name);
+      await n.write(raw,t,t,['111']);
+      ok(await exact('mirror',120)===248n,'expression reads current edit revision '+name);
+      await n.timeline('undo');ok(await exact('mirror',120)===250n,'undo reaches dependent trace '+name);
+      const spectrum=await SF.spectrum.run({channels:[SF.sampleData.channel(w.info().signals,'rotate')],from:'0',to:'405',
+        settings:{length:16,window:'hann',rate:125e6,removeDc:true,harmonics:5},
+        sampling:{clock:q+'clk',edge:'rising',tests:[[q+'valid',true],[q+'ready',true]]}});
+      ok(spectrum.info.count===16&&spectrum.timing.inputBytes===0,'native FFT on virtual signal '+name);
+    }
+    await n.close();
+    return;
+  }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){
     const wb=SF.workbench,sdk=SF.extensions,id='atlas-monitor',view='ext-'+id;
     const file=cfg.root+'\\atlas-monitor.dwpanel';

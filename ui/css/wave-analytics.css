@@ -76,3 +76,17 @@
 }
 @container frequency (width < 540px){.freq-summary{margin-inline-start:0}.freq-readings{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container frequency (width < 280px){.freq-readings{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.logic-dialog .lab-control:is(textarea,input:not([type=checkbox])){font-family:var(--font-mono)}
+.logic-dialog textarea{font-size:14px;min-height:54px}
+.logic-dialog .lab-row>.lab-field:has(datalist){flex:2}
+.logic-dialog .lab-snippets{margin:3px 0 10px}
+.logic-map{padding:7px 0;color:var(--ink)}
+.logic-map summary{cursor:pointer;font-size:12px;color:var(--ink-soft)}
+.logic-map[open] summary{color:var(--accent);margin-bottom:6px}
+.logic-preview{border:1px solid var(--line-soft);background:var(--paper-2);padding:10px 14px;border-radius:7px;display:grid;gap:4px}
+.logic-preview code{font:600 13px/1.6 var(--font-mono);color:var(--accent);overflow-wrap:anywhere;max-height:76px;overflow:auto}
+.logic-preview.has-error code{color:var(--term-red);font:inherit}
+.logic-dialog .lab-field:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;justify-content:flex-start}
+.logic-dialog .lab-field input[type=checkbox]{order:-1}
+.logic-dialog .wb-note{padding:2px 0;font-size:11px}

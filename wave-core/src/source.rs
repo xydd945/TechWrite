@@ -148,6 +148,7 @@ pub struct Trace {
     started: AtomicBool,
     pub(crate) stop: Arc<AtomicBool>,
     pub(crate) request: AtomicU64,
+    pub(crate) derived: RwLock<Vec<Arc<crate::logic::Program>>>,
     pub(crate) history: Mutex<crate::edits::History>,
 }
 impl TraceSource for Trace {
@@ -223,6 +224,7 @@ impl Trace {
             started: AtomicBool::new(false),
             stop: cancel,
             request: AtomicU64::new(0),
+            derived: RwLock::new(Vec::new()),
             history: Mutex::default(),
         }))
     }

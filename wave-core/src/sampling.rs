@@ -3,8 +3,7 @@
 //! ordinal count. No retained object or timestamp is needed for each beat.
 use crate::column::stride;
 use crate::{
-    Batch, Fetch, ReadKind, RequestId, Result, SignalId, Snapshot, Tick, Trace, TraceSource,
-    CANCELLED,
+    Batch, Fetch, ReadKind, RequestId, Result, SignalId, Snapshot, Tick, Trace, CANCELLED,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -53,7 +52,7 @@ fn record_width(trace: &Trace, signals: &[SignalId]) -> Result<usize> {
     }
     let mut result = 8;
     for &id in signals {
-        result += 8 + stride(trace.catalog().get(id)?.bits);
+        result += 8 + stride(trace.width(id)?);
     }
     Ok(result)
 }
@@ -93,7 +92,7 @@ impl Sampling {
             .collect();
         let values: Vec<_> = signals.iter().copied().map(column).collect();
         for id in self.clock.iter().chain(self.tests.iter().map(|t| &t.0)) {
-            if trace.catalog().get(*id)?.bits != 1 {
+            if trace.width(*id)? != 1 {
                 return Err("时钟与选通条件必须为一位".into());
             }
         }
@@ -259,7 +258,7 @@ impl Sampling {
             .map(|&id| -> Result<Snapshot> {
                 Ok(Snapshot {
                     id,
-                    bits: trace.catalog().get(id)?.bits,
+                    bits: trace.width(id)?,
                     at: Vec::new(),
                     packed: Vec::new(),
                     total: 0,

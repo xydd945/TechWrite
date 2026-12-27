@@ -109,8 +109,8 @@ async function main() {
     const local=/(?:[a-z]:[\\/]+Users[\\/]+(?!User[\\/]|Public[\\/])[^\s\\/]+|file:\/\/\/[A-Za-z]:|-----BEGIN (?:OPENSSH |RSA )?PRIVATE KEY-----|authorization:\s*bearer\s+\S{15,})/i;
     assert.ok(!local.test(bytes.toString('utf8')),'Review offline attachment '+file);
   }
-  assert.equal(manifest.length,54);
-  for(const name of ['code-settings','atlas-rename','workbench-actions','sdk-panel','python-debug','protocol-tracks','protocol-mapping','protocol-error','screen-picker','detached-wave','measurement','spectral-analysis','spectral-setup','atlas-link'])assert.ok(manifest.some(frame=>frame.name===name+'.webp'));
+  assert.equal(manifest.length,55);
+  for(const name of ['code-settings','atlas-rename','workbench-actions','sdk-panel','python-debug','protocol-tracks','protocol-mapping','protocol-error','screen-picker','detached-wave','measurement','spectral-analysis','spectral-setup','atlas-link','signal-expression'])assert.ok(manifest.some(frame=>frame.name===name+'.webp'));
   assert.ok(manifest.some(frame=>frame.name==='x11-menu.webp'));
   assert.ok(manifest.some(frame=>frame.name==='remote-connect.webp'));
   assert.ok(manifest.some(frame=>frame.name==='setup-reinstall.png'));

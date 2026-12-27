@@ -376,5 +376,12 @@
     "height": 1097,
     "bytes": 159614,
     "sha256": "a549dffa7a6ddcd3561c0da5b4fb0f05bf6a4ccc1c61f88c1579d905e572f9c2"
+  },
+  {
+    "name": "signal-expression.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 58722,
+    "sha256": "2b79f9d0fe19722a7027a5c1f0a93a7357f3b2f230de358ec838b1f7de9eb27b"
   }
 ]
