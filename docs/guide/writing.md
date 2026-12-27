@@ -43,7 +43,7 @@
 
 1. 在 **图表** 面板找到新加的时序图。点击条目跳转，改前面的章节顺序后核对引用编号。
 2. 打开 [采样通道](../example/Atlas/rtl/capture_lane.sv) 与 [控制寄存器](../example/Atlas/rtl/atlas_csr.sv)，检查使能寄存器的写入时机。`Alt+←` 返回上一处。
-3. WaveDrom 显示作者写下的预期。要检查实际 RTL 的行为，请在 [HDL View](hdl.md) 产生仿真波形，并把测试条件一起写入评审记录。
+3. WaveDrom 显示作者写下的预期。要检查实际 RTL 的行为，请在 [HDL IDE](hdl.md) 产生仿真波形，并把测试条件一起写入评审记录。
 
 ## 在清单和图纸间定位
 

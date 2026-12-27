@@ -15,7 +15,7 @@
 
 ### 把证据插入文档
 
-若已经安装可用的 Slang，在示例根目录的 PowerShell 中运行以下命令。没有命令行工具时可直接做 [HDL View 内置分析](hdl.md)，在文档中如实注明采用的方式。
+若已经安装可用的 Slang，在示例根目录的 PowerShell 中运行以下命令。没有命令行工具时可直接做 [HDL IDE 内置分析](hdl.md)，在文档中如实注明采用的方式。
 
 ```powershell
 slang --version

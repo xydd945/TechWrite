@@ -12,7 +12,7 @@
 |追踪一条跨页网络|[PDF 图纸、书签、标签、OCR 和校对](pdf.md)|在 [Board.pdf](../example/Atlas/Board.pdf) 找到 ADC_CLK 的 3 个图页|
 |把设计写成可复核的规格|[Markdown、表格、公式、图表、标注、术语和文献](writing.md)|打开 [图表索引](../example/Atlas/Figures.md)，从正文编号定位采样条件|
 |核对寄存器地址|[外设、地址块、寄存器、位域和导出](registers.md)|计算 [CAP_CTRL](../example/Atlas/Registers.md) 的固定码使能值|
-|定位采样错一拍的原因|[HDL View、源码导航、综合与仿真](hdl.md)|沿 [atlas_top.sv](../example/Atlas/rtl/atlas_top.sv) 找到采样实例并读波形|
+|定位采样错一拍的原因|[HDL IDE、源码导航、综合与仿真](hdl.md)|沿 [atlas_top.sv](../example/Atlas/rtl/atlas_top.sv) 找到采样实例并读波形|
 |从疑问找到证据|[知识图谱、关系追踪、布局和共享](graph.md)|从「接口约定」追到「数据路径」|
 |做数值或电路检查|[工程计算器、ZiroEDA、draw.io、CircuitJS](tools.md)|核对 IRQ_MASK 地址，画一张系统框图|
 |复核构建记录或访问远端|[终端、分屏、SSH、SFTP、Remote-SSH、X11](terminals.md)|在本机并排运行端口与地址检查|
@@ -28,12 +28,12 @@ flowchart LR
     A["Board.pdf<br/>ADC_CLK"] --> B["atlas_top.sv<br/>u_lane"]
     B --> C["capture_lane.sv<br/>enable 与 adc_valid"]
     D["Registers.md<br/>CAP_CTRL"] --> C
-    C --> E["HDL View<br/>检查 count 和 sample"]
+    C --> E["HDL IDE<br/>检查 count 和 sample"]
     E --> F["Review.md<br/>验证记录"]
     F --> G["Git 或 HTML<br/>交付与复核"]
 ```
 
-图纸提供网络名，RTL 定义采样行为，寄存器表解释软件怎样控制采样。用 HDL View 做一次输入激励，在终端运行独立检查，最后把命令、预期和实际观察写回评审记录。每一步都可以手动完成。AI 问答和远程服务按需配置。
+图纸提供网络名，RTL 定义采样行为，寄存器表解释软件怎样控制采样。用 HDL IDE 做一次输入激励，在终端运行独立检查，最后把命令、预期和实际观察写回评审记录。每一步都可以手动完成。AI 问答和远程服务按需配置。
 
 ## 使用范围
 

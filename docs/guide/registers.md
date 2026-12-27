@@ -60,4 +60,4 @@
 
 数据继续放在 Markdown 的 `regmap` 围栏内。旧文件中的组和表分别对应外设与地址块。旧 `size` 单值表示含末端的最后偏移，`byteLength` 则是字节数。旧文件没有标明偏移基准且两处基地址不同时，地址图和 C / Verilog 沿用块基址，UVM / SystemRDL 沿用外设基址。先保留一份原文与原导出，再在地址块编辑器选择明确基准，比较导出地址后提交。
 
-继续阅读 [HDL View](hdl.md) · [写作和导出](writing.md) · [开发与测试](development.md)
+继续阅读 [HDL IDE](hdl.md) · [写作和导出](writing.md) · [开发与测试](development.md)

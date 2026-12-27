@@ -65,8 +65,11 @@
 |HDL 源码或结构树|`F12`|跳到定义|
 |HDL 源码|`Ctrl+空格`|请求补全。上下移动，Enter 或 Tab 接受，Esc 取消。系统输入法可能占用此组合|
 |HDL 源码|`Ctrl+悬停` / `Alt+点击`|显示定义信息 / 跳到定义|
-|HDL View 面板|`Ctrl+Enter`|综合并仿真|
-|波形图|`滚轮` / `Shift+滚轮`|缩放 / 平移|
+|HDL IDE 面板|`Ctrl+Enter`|综合并仿真|
+|波形图|`Ctrl+滚轮` / `Alt+滚轮`|时间缩放 / 水平平移|
+|波形图|`Shift+滚轮` / `Alt+点击`|按信号调整高度 / 放置游标|
+|较长的右键菜单|`/` / `Alt+点击`|查找命令 / 固定可置顶的面板命令|
+|设置|`Ctrl+F` / `↑ ↓`|搜索设置 / 在匹配页间切换|
 |AI 输入框|`Enter` / `Shift+Enter`|发送 / 换行|
 
 [工作区](workspace.md) · [Markdown](writing.md) · [终端](terminals.md) · [HDL](hdl.md)

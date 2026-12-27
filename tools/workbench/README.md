@@ -533,3 +533,27 @@ node tools/workbench/panel-report.cjs panel-prior $run 3.0.0
 ```
 
 报告只保留预设面板 ID、越界几何、断言数、示例输入框的菜单文字和对比度统计。追加 `--write` 写入 `docs/engineering/bench/panel-actions.json`。
+
+## 面板与 HDL IDE 开发版验收
+
+在 Windows x64、WebView2 159、1440 × 940 逻辑尺寸、150% 缩放下，运行 `sashsweep`。在独立测试目录打开 823,531 字节的 Design.md，再依次打开 Chassis.md 的概览和画布。该图有 12,390 个节点、33,889 条边。每个场景向实际 Dockview 分隔条发送一圈正弦轨迹，每帧一次，共 120 次，振幅 122 逻辑像素。记录从按下到最后一次移动的 requestAnimationFrame 时间差，包含第一帧。另用 `sashnative` 发送 WebView2 受信任鼠标事件，独立检查横纵移动、缩放中心和恢复，未将该用例作为速度采样。
+
+旧桌面测试程序采用 3.0.0 内嵌前端，跑一轮。开发版采用相同数据及轨迹，跑三轮，合并 360 帧。帧率按帧数除以时间总和计算，分位数采用最近秩。WebView2 回调不等于 GPU 实际呈现，不能据此保证任意环境都达到 60 帧。
+
+|场景|平均帧/秒，前 → 后|P50 毫秒，前 → 后|P95 毫秒，前 → 后|开发版最大间隔|开发版超过 25 毫秒|
+|---|---:|---:|---:|---:|---:|
+|大文档|58.1 → 59.6|16.7 → 16.6|22.3 → 19.6|62.1|6/360|
+|多节点概览|58.8 → 59.6|16.6 → 16.6|21.4 → 20.1|33.3|3/360|
+|多节点动态画布|17.7 → 59.1|55.7 → 16.6|66.7 → 20.4|64.0|5/360|
+
+[原始帧间隔与行为检查](../../docs/engineering/bench/studio.json)保留了分隔条引起的实际面板尺寸变化、截图之外的背景层采样和真实鼠标坐标检查。画布旧版的 120 次移动窗口内记录到 239 次耗时至少 1 毫秒的图谱函数调用，开发版三轮均为 0。每轮概览的画布宽高属性变动从 230 次变为 0。图谱闲置模拟、文档首次加载、重新排版耗时没有计入拖动平均值。
+
+```powershell
+node tools/workbench/prepare.cjs
+foreach ($case in 'sashsweep','sashprofile','sashnative','panelflash','graphswitchscene','studio','wavelab','ideflow') {
+  $id = "$case-$(Get-Date -Format yyyyMMddHHmmss)"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/run.ps1 -Case $case -Label $id -Profile $id -LiveUi
+}
+```
+
+`studio` 创建一次性本地 Git 仓库。只有 `ideflow` 会对内置的两份测试源码生成 Makefile 并执行 lint 与 build。需要安装 Verilator、GNU Make 和 C++ 工具链。其余用例不需要商业仿真器。

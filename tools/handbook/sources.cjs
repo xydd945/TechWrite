@@ -23,7 +23,7 @@ const chapters = [
   ['pdf', 'PDF 电路图', '阅读与设计'],
   ['writing', 'Markdown 写作'],
   ['registers', '寄存器与地址空间'],
-  ['hdl', 'HDL View'],
+  ['hdl', 'HDL IDE'],
   ['graph', '知识图谱'],
   ['tools', '计算、绘图与电路'],
   ['terminals', '远程连接与终端', '联调与交付'],
