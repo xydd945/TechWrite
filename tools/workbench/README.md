@@ -406,7 +406,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/handbook/check.ps1
 node tools/workbench/media/collect.cjs $run
 ```
 
-逐张查看 `.tmp-workbench/results/handbook-<编号>-<场景>/shot-*`。核对界面内容、用户名、工程路径和连接细节。确认适合公开后用 `node tools/workbench/media/collect.cjs $run --write` 更新受版本控制的素材。脚本只读取批准清单里的图片和指定场景的状态，在任一场景未完成时拒绝写入。六帧 PDF 导航使用原始 PNG 帧生成 GIF。安装卡片另由 Cargo 编译的交互预览采集。采集前核对当前 SVG、CSS 与脚本，在三个静止位置和两次切换中检查透明背景。该检查不覆盖 Windows 原生窗口样式。截图保留无损 WebP，整图宽 1,680 像素，细节图按实际内容裁取。最终以 `node tools/workbench/media/collect.cjs --verify` 和 `node tools/test-handbook.js` 验证。
+逐张查看 `.tmp-workbench/results/handbook-<编号>-<场景>/shot-*`。核对界面内容、用户名、工程路径和连接细节。确认适合公开后用 `node tools/workbench/media/collect.cjs $run --write` 更新受版本控制的素材。脚本只读取批准清单里的图片和指定场景的状态，在任一场景未完成时拒绝写入。六帧 PDF 导航使用原始 PNG 帧生成 GIF。安装卡片另由 Cargo 编译的交互预览采集。采集前核对当前 SVG、CSS 与脚本，在三个静止位置、两次切换、旧版重装和取消授权七种状态检查透明边缘。重装使用演示路径与模拟宿主消息，不会请求 Windows 授权。该检查不覆盖 Windows 原生窗口样式。截图保留无损 WebP，整图宽 1,680 像素，细节图按实际内容裁取。最终以 `node tools/workbench/media/collect.cjs --verify` 和 `node tools/test-handbook.js` 验证。
 
 ### 安装与便携包
 
@@ -415,13 +415,15 @@ node tools/workbench/media/collect.cjs $run
 ```powershell
 node tools/test-installer.js
 cargo test --release --locked --manifest-path src-tauri/inno/launcher/Cargo.toml
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/workbench/installer-smoke.ps1
+pwsh.exe -NoProfile -File tools/workbench/installer-smoke.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/build-inno.ps1
 node tools/handbook/portable.cjs
 node tools/handbook/portable.cjs --verify
 ```
 
-`installer-smoke.ps1` 给测试版指定独立标识和目标，禁止创建快捷方式、登记卸载项、自动迁移旧安装。它只启动内嵌测试引擎的 `DigWriter.CardSmoke`，调用前检查生产包验证器拒绝该文件，并逐字节确认引擎确实嵌入。随后校验写入的文件、内容和退出状态，再清理本轮临时目录。若测试程序尚未退出，会报告并保留目录。该流程复用 Cargo 目标目录，完成后应按上面顺序另行构建正式包。可分发安装器必须通过 `tools/check-installer.ps1`。正式打包和测试不可同时运行。
+使用 PowerShell 7 运行 `installer-smoke.ps1`。脚本为测试版指定独立 AppId 和临时目标，禁用快捷方式、卸载登记和旧版本迁移。它先检查构建出的 `DigWriter.CardSmoke` 包含测试引擎，且生产包验证器拒绝这个测试身份。默认通过 Cargo 集成测试调用向导的真实安装代码和同一内嵌引擎。测试从只有 `sf-desk.log` 的目录开始，核对进度回调、只读卸载文件拦截、原地静默重装、卸载日志追加、逐文件 SHA-256 和卸载后的日志保留。完成后清理本轮临时目录。
+
+需要验证独立外壳时，加 `-Standalone` 单独运行一轮静默安装和文件核对。Windows 可能要求交互确认未签名测试包的发布者。此项不替代默认重装测试。两种方式都不在系统目录运行安装，也不会验证真正的 UAC 授权。测试和正式打包共用 Cargo 输出目录，按以上顺序分别执行。正式包必须通过 `tools/check-installer.ps1`。
 
 ### 可选的授权真机验证
 

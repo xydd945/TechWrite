@@ -72,6 +72,34 @@ module.exports=async function capture(browser,output,temp) {
   await wait("document.querySelector('.card[data-depth=\"0\"] #destination')!==null");
   await transparent();
   await take('setup-done',2);
+  // Render the actual page with an isolated IPC fixture. The fake host
+  // only records submissions and cannot launch a real installer or UAC.
+  const previous = 'C:\\Program Files (x86)\\DigWriter';
+  const config = {type:'config',version,installed:version,path:previous,installedPath:previous,
+    desktop:true,perUser:true,systemRoots:['C:\\Program Files','C:\\Program Files (x86)'],
+    personalDir:'C:\\Users\\User\\AppData\\Local\\DigWriter'};
+  await cmd('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.requests=[];window.ipc={postMessage(text){const m=JSON.parse(text);"+
+    "if(m.action==='ready')window.setupEvent("+JSON.stringify(config)+");"+
+    "else if(m.action==='install')window.requests.push(m)}};"});
+  await cmd('Page.reload',{ignoreCache:true});
+  await wait("document.getElementById('start')?.textContent==='授权并重新安装'");
+  assert.equal(await evaluate("document.getElementById('path').value"),previous);
+  const layout=await evaluate("(()=>{const rows=['path-title','path','access','desktop','start','steps'].map(id=>"+
+    "(id==='steps'?document.querySelector('ol'):document.getElementById(id)).getBoundingClientRect());"+
+    "return rows.every((r,i)=>!i||r.top>=rows[i-1].bottom)})()");
+  assert.equal(layout,true,'Installation controls must not overlap');
+  await take('setup-reinstall',0);
+  await evaluate("document.getElementById('start').click();document.getElementById('start').click()");
+  assert.deepEqual(await evaluate("window.requests"),[{action:'install',path:previous,desktop:true}]);
+  assert.equal(await evaluate("document.getElementById('start').disabled"),true);
+  await evaluate("window.setupEvent({type:'error',message:'已取消 Windows 授权，安装位置和选项已保留。'})");
+  await wait("document.activeElement.id==='path'&&!document.getElementById('start').disabled");
+  assert.equal(await evaluate("document.getElementById('path').value"),previous);
+  assert.equal(await evaluate("document.getElementById('desktop').checked"),true);
+  assert.equal(await evaluate("document.querySelector('.card[data-depth=\"0\"]').getAttribute('aria-labelledby')"),'path-title');
+  await transparent();
+  report.checkedConsentCancellation=true;
   assert.deepEqual(network,[]);
   assert.deepEqual(fail,[]);
   report.complete=true;

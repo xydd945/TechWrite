@@ -10,22 +10,29 @@
     "name": "setup-location.png",
     "width": 828,
     "height": 803,
-    "bytes": 296718,
-    "sha256": "45c2c48e62c9c34504f39731c5ccf6f29717cd299a40ab900abe52a1b84cf9c4"
+    "bytes": 298328,
+    "sha256": "1dff4632fa20064316813baf2a937ea87a8f9a37897ff89b303d3c5bb36b69aa"
   },
   {
     "name": "setup-progress.png",
     "width": 828,
     "height": 803,
-    "bytes": 308809,
-    "sha256": "55c32e6ae964a955688f0b8d9e8de43671a77df28c40b807ee9d0eb31fc00d58"
+    "bytes": 309145,
+    "sha256": "298b44771fc3d9c60ae2335ac984e55a3ee83053deaf6ec7734d61f8a25f7490"
   },
   {
     "name": "setup-done.png",
     "width": 828,
     "height": 803,
-    "bytes": 308617,
-    "sha256": "0cb7ec510d0e992df59d233cd9d5bef1d35bf5ce44bc7dad9457ecc8421c7759"
+    "bytes": 308445,
+    "sha256": "8bf06e53a45251563e80dc23a5f73b6a75f7d99b0baa881a12c365b747febc1e"
+  },
+  {
+    "name": "setup-reinstall.png",
+    "width": 828,
+    "height": 803,
+    "bytes": 302585,
+    "sha256": "76d97e10801837e20fb20526be7cdad0e40f209fa01bfdb24ad9d1869cfce4ba"
   },
   {
     "name": "panel-options.webp",

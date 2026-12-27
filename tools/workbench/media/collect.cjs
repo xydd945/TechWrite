@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'../../..');
 const target=path.join(root,'docs/images/guide');
 const captureSet={
   hero:['hero'],
-  wizard:['setup-location','setup-progress','setup-done'],
+  wizard:['setup-location','setup-progress','setup-done','setup-reinstall'],
   panels:['panel-options','panel-menu'],
   pdf:['pdf','pdf-correct'],
   animation:Array.from({length:6},(_,i)=>'scene-'+i),
@@ -80,7 +80,10 @@ function collect(run,write=false,selected=null) {
     assert.equal(data.label,label);
     assert.equal(data.complete,true,label);
     assert.equal(data.errors.length,0,label);
-    if(scene==='wizard')assert.equal(data.transparent,5,'transparent wizard outline');
+    if(scene==='wizard') {
+      assert.equal(data.transparent,7,'transparent wizard outline');
+      assert.equal(data.checkedConsentCancellation,true,'cancelled authorization keeps the path card');
+    }
     const frames=scene==='wizard'?data.frames:data.guide.frames;
     assert.deepEqual(frames.map(frame=>frame[0]),names,scene);
     for(const [name,box,width] of frames) {
