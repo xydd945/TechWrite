@@ -20,6 +20,10 @@ mod engine_assets;
 mod document_io;
 mod file_import;
 mod git;
+mod hdl_tasks;
+mod skill_git;
+#[cfg(windows)]
+mod process_group;
 mod local_term;
 mod term_flow;
 mod profile;
@@ -2604,6 +2608,7 @@ fn main() {
                     tauri::WebviewUrl::App("index.html".into()),
                 )
                 .title("DigWriter")
+                .icon(tauri::include_image!("./icons/window.png"))?
                 .inner_size(1440.0, 940.0)
                 .min_inner_size(940.0, 600.0)
                 .center()
@@ -2683,6 +2688,7 @@ fn main() {
             log_line("setup ok");
             Ok(())
         })
+        .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
         .manage(AppState {
             workspace: Mutex::new(cwd),
@@ -2784,6 +2790,10 @@ fn main() {
             agent::agent_approve,
             agent::agent_answer,
             agent::agent_workspace_context,
+            skill_git::skill_git_scan,
+            hdl_tasks::hdl_run,
+            hdl_tasks::hdl_stop,
+            hdl_tasks::hdl_info,
             agent::skill_list,
             agent::skill_read,
             agent::skill_save,

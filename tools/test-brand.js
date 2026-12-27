@@ -20,7 +20,7 @@ const shortcuts=wizard.split('[Icons]')[1].split('#endif')[0].split('\n').filter
 assert.equal(shortcuts.length,3);
 assert.equal(shortcuts.filter(line=>line.includes('Filename: "{app}\\{#MyAppExeName}"')).length,2);
 assert.equal(shortcuts.filter(line=>line.startsWith('Name: "{group}\\') && line.includes('Filename: "{app}\\DigWriter-Guide.html"')).length,1);
-for(const item of shortcuts)assert.ok(item.includes('IconFilename: "{app}\\icon.ico"'));
+for(const item of shortcuts)assert.ok(item.includes('IconFilename: "{app}\\digwriter-3.ico"'));
 for(const item of ['DigWriter-Guide.html','DigWriter-Licenses.zip'])
   assert.ok(wizard.includes('Source: "{#OutputDir}\\'+item+'"; DestDir: "{app}"'));
 const resources=read('src-tauri/inno/launcher/build.rs');
@@ -52,6 +52,9 @@ const frames=sizes.map((size,index)=>{
   png(data,size);
   return data;
 });
+assert.ok(frames[sizes.indexOf(64)].equals(bytes('src-tauri/icons/window.png')));
+assert.ok(read('src-tauri/src/main.rs').includes('tauri::include_image!("./icons/window.png")'));
+assert.ok(wizard.includes('DestName: "digwriter-3.ico"'));
 const source=bytes('src-tauri/icons/icon-source.png');
 png(source,1024);
 assert.ok(source.equals(bytes('src-tauri/icons/icon.png')));

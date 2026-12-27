@@ -103,6 +103,7 @@ Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Source: "{#SourceRoot}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 #include OutputDir + "\package-resources.iss"
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\icons\icon.ico"; DestDir: "{app}"; DestName: "digwriter-3.ico"; Flags: ignoreversion
 Source: "{#OutputDir}\DigWriter-Guide.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#OutputDir}\DigWriter-Licenses.zip"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -115,9 +116,9 @@ Type: files; Name: "{app}\techwriter-server.exe"
 Type: filesandordirs; Name: "{app}\techwriter-server"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
-Name: "{group}\{#MyAppName} 使用手册"; Filename: "{app}\DigWriter-Guide.html"; IconFilename: "{app}\icon.ico"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; Check: ShouldCreateDesktopShortcut
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\digwriter-3.ico"
+Name: "{group}\{#MyAppName} 使用手册"; Filename: "{app}\DigWriter-Guide.html"; IconFilename: "{app}\digwriter-3.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\digwriter-3.ico"; Check: ShouldCreateDesktopShortcut
 #endif
 
 [UninstallDelete]

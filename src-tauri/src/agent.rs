@@ -27,8 +27,7 @@ mod history;
 #[path = "ai_http.rs"]
 mod http;
 #[cfg(windows)]
-#[path = "process_group.rs"]
-mod process_group;
+use crate::process_group;
 #[path = "ai_config.rs"]
 mod settings;
 #[path = "ai_stream.rs"]
@@ -725,7 +724,7 @@ fn parse_frontmatter_value(value: &str) -> String {
     value.to_string()
 }
 
-fn parse_skill(text: &str) -> (String, String, String) {
+pub(crate) fn parse_skill(text: &str) -> (String, String, String) {
     let normalized = text.replace("\r\n", "\n");
     if let Some(rest) = normalized.strip_prefix("---\n") {
         if let Some(end) = rest.find("\n---") {
@@ -2173,6 +2172,7 @@ pub fn skill_save(
     name: String,
     description: String,
     body: String,
+    create_only: Option<bool>,
 ) -> Result<SkillDetail, String> {
     let name = name.trim().to_string();
     if !is_valid_skill_name(&name) {
@@ -2190,7 +2190,12 @@ pub fn skill_save(
         return Err("技能内容不能为空".to_string());
     }
     let dir = state.skills_dir.join(&name);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建技能目录失败: {e}"))?;
+    if create_only.unwrap_or(false) {
+        if is_builtin_skill(&name) {return Err("此名称已用于内置技能".into());}
+        std::fs::create_dir(&dir).map_err(|e| format!("同名技能已存在或目录不可写: {e}"))?;
+    } else {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("创建技能目录失败: {e}"))?;
+    }
     let text = format!(
         "---\nname: {}\ndescription: {}\n---\n\n{}\n",
         yaml_string(&name),

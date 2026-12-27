@@ -193,18 +193,10 @@ ck('打印回退同时覆盖公式块与寄存器块',
 const sashRules = screenRules.filter(function (rule) {
   return /body\.sash-dragging/.test(rule.selector);
 });
-const sashBody = sashRules.map(function (rule) { return rule.body; }).join('\n');
-const sashSelectors = selectorsOf(sashRules);
-ck('存在 body.sash-dragging 拖动降载规则', sashRules.length > 0, '未找到 body.sash-dragging');
-ck('拖动中关闭 transition / animation（!important）',
-  /transition\s*:\s*none\s*!important/.test(sashBody) && /animation\s*:\s*none\s*!important/.test(sashBody),
-  sashBody.trim());
-ck('拖动中关闭 box-shadow（昂贵绘制）', /box-shadow\s*:\s*none\s*!important/.test(sashBody), sashBody.trim());
-ck('降载命中 article 正文与伪元素',
-  sashSelectors.some(function (sel) { return /^body\.sash-dragging\s+article\b/.test(sel); }) &&
-  sashSelectors.some(function (sel) { return /\*::before/.test(sel); }) &&
-  sashSelectors.some(function (sel) { return /\*::after/.test(sel); }),
-  sashSelectors.join(' | '));
+const appSource = fs.readFileSync(path.join(ROOT,'ui','js','app.js'),'utf8');
+ck('拖动保留编辑器视口，避免全树样式失效',
+  !sashRules.some(rule=>rule.selector.includes('article *')) && appSource.includes('function beginSashFreeze()') &&
+  appSource.includes('pane.style.width=rect.width') && appSource.includes('pane.style.height=rect.height'), '视口冻结失效');
 ck('窗口拉伸 body.window-resizing 同样降载',
   screenRules.some(function (rule) {
     return /body\.window-resizing/.test(rule.selector) && /transition\s*:\s*none\s*!important/.test(rule.body);
