@@ -73,6 +73,40 @@ window.SF.dock = (function () {
 
   /* v1.32.3：面板菜单的唯一事实源。menubar 不再维护自己的 PANELS 副本，
      每次打开菜单都从这里读标题与显隐，避免勾选状态与停靠区不一致。 */
+  // Optional panels are registered lazily. Existing layouts and built-in
+  // presets retain their original set of open tools.
+  function registerView({id,title,node,group='tools',preserveFrame=false}){
+    if(!/^(?:lab|ext)-[a-z0-9-]{1,58}$/.test(id)||!Object.hasOwn(GROUPS,group)||
+       !node?.id||!node.isConnected||!title||title.length>80)return false;
+    const known=defOf(id);
+    if(known){
+      if(!known.optional||known.node!==node.id)return false;
+      known.title=title;syncPanelTitles();broadcastPanels();return true;
+    }
+    const def={id,title,node:node.id,group,optional:true,floatable:true};
+    PANELS.push(def);PANEL_ORDER.push(id);PANEL_MAP[id]=def;
+    GROUPS[group].panels.push(id);
+    if(preserveFrame)frameOwners[id]=[def.node];
+    state.hidden[id]=true;
+    remember(node,id);
+    broadcastPanels();
+    return true;
+  }
+
+  function unregisterView(id){
+    const def=defOf(id);
+    if(!def?.optional)return false;
+    if(panelOf(id)&&!closePanel(id))return false;
+    const node=$(def.node);
+    const drop=(list,value)=>{const i=list.indexOf(value);if(i>=0)list.splice(i,1);};
+    drop(PANELS,def);drop(PANEL_ORDER,id);drop(GROUPS[def.group].panels,id);
+    state.origins=state.origins.filter(rec=>rec.node!==node);
+    for(const rec of state.origins)if(rec.next===node)rec.next=null;
+    delete PANEL_MAP[id];delete state.hidden[id];delete frameOwners[id];
+    delete state.pending[id];delete state.attachFns[id];delete state.hosts[id];
+    node?.remove();broadcastPanels();scheduleSave(0);return true;
+  }
+
   function publicPanels() {
     return PANELS.filter(function (d) { return d.closable !== false; }).map(function (d) {
       return { id: d.id, title: d.title, hidden: !panelOf(d.id) || !!state.hidden[d.id] };
@@ -156,8 +190,8 @@ window.SF.dock = (function () {
       settingsRows = document.querySelectorAll('#settings-editor section[data-section="abilities"] .ability-row').length;
     } catch (err) { settingsRows = -1; }
     return {
-      ok: list.length === 17 && Object.keys(GROUPS).length === 6 && menuItems === 17 &&
-        settingsRows === 17 && !orphans.length && !missingMeta.length && !duplicates.length,
+      ok: list.length === PANELS.length && Object.keys(GROUPS).length === 6 && menuItems === list.length &&
+        settingsRows === list.length && !orphans.length && !missingMeta.length && !duplicates.length,
       panels: list.length,
       groups: Object.keys(GROUPS).length,
       menuItems: menuItems,
@@ -512,6 +546,7 @@ window.SF.dock = (function () {
     var lists = {};
     GROUP_ORDER.forEach(function (key) { lists[key] = []; });
     PANEL_ORDER.forEach(function (id) {
+      if (defOf(id)?.optional) return;
       var key = map[id];
       if (!lists[key]) lists[key] = [];
       lists[key].push(id);
@@ -694,11 +729,12 @@ window.SF.dock = (function () {
   function sanitizeGrid(grid, hidden) {
     if (!grid || typeof grid !== 'object' || !grid.grid || !grid.grid.root) return null;
     var panels = grid.panels || {};
+    for(const id of Object.keys(panels)) if(!defOf(id)) SF.workbench?.materialize(id);
     var known = 0;
     Object.keys(panels).forEach(function (id) { if (defOf(id)) known += 1; });
     // 允许用户刻意精简到 1–3 个面板；缺项没有相应关闭记录时按损坏快照处理。
     if (!known || (known < 4 && !PANEL_ORDER.every(function (id) {
-      return Object.hasOwn(panels,id) || hidden?.includes(id);
+      return defOf(id)?.optional || Object.hasOwn(panels,id) || hidden?.includes(id);
     }))) return null;
     /* t20 C.2#3：clamp 用停靠区矩形（与落点同口径）；不做数据迁移（见规格 E.2） */
     var area = dockArea();
@@ -778,7 +814,7 @@ window.SF.dock = (function () {
   function ensureAllPanels() {
     PANEL_ORDER.forEach(function (id) {
       if (panelOf(id)) return;
-      if (state.hidden[id]) return;                  /* 用户关闭的保持关闭 */
+      if (state.hidden[id] || defOf(id)?.optional) return;                  /* 用户关闭的保持关闭 */
       addPanelById(id);
     });
   }
@@ -918,7 +954,7 @@ window.SF.dock = (function () {
     try { panel.api.setActive(); } catch (err) { warn('激活 ' + id, err); return false; }
     return true;
   }
-  function openPanel(id) {
+  function openPanel(id, placement) {
     if (!state.active || !state.api) return false;
     var def = defOf(id);
     if (!def) return false;
@@ -931,7 +967,8 @@ window.SF.dock = (function () {
       activatePanel(id);
       return true;
     }
-    var created = addPanelById(id);
+    var pos=placement?.referencePanel?{referencePanel:panelOf(placement.referencePanel),direction:placement.direction}:null;
+    var created = addPanelById(id,pos?.referencePanel?pos:null);
     if (!created) return false;
     delete state.hidden[id];
     finishAttach();
@@ -2036,6 +2073,7 @@ window.SF.dock = (function () {
         var def = defOf(id);
         if (!state.building && !state.rebuilding && def && def.closable !== false) state.hidden[id] = true;
         if (state.building || state.rebuilding) return;
+        SF.workbench?.closed(id);
         finishAttach();
         updateToolbar();
         refreshMenus();
@@ -2255,6 +2293,7 @@ window.SF.dock = (function () {
   function createOptions() {
     var options = {
       createComponent: createComponent,
+      ...(SF.workbench ? {createRightHeaderActionComponent: SF.workbench.header} : {}),
       /* H5：常驻渲染，非活动面板内容不 detach（这是卡顿的根因修复） */
       defaultRenderer: 'always',
       floatingGroupBounds: 'boundedWithinViewport',
@@ -2639,6 +2678,7 @@ window.SF.dock = (function () {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
+    registerView, unregisterView,
     revealPanel: revealPanel,
     isPanelVisible: isPanelVisible,
     syncSurfaces: syncSurfaces,
@@ -2924,6 +2964,12 @@ window.SF.plugins = (function () {
   return {
     API_VERSION: API_VERSION,
     register: register,
+    unregister: function(id){
+      if (!registry[id])return false;
+      delete registry[id];
+      document.dispatchEvent(new CustomEvent('sf:plugins-changed',{detail:{id,removed:true}}));
+      return true;
+    },
     list: list,
     setEnabled: setEnabled,
     commands: commands,

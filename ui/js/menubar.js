@@ -61,6 +61,9 @@ window.SF = window.SF || {};
       ]
     },
     {
+      label: '工程', accel: 'W', tools:true, items:[]
+    },
+    {
       label: '帮助', accel: 'H',
       items: [
         { id: 'help', label: '帮助与关于', title: '快捷键 / 渲染语法 / 停靠 / 终端 / 导出 / 已知限制', run: function () { clickId('btn-help'); } }
@@ -183,7 +186,7 @@ window.SF = window.SF || {};
     for(const it of items){
       if(it.sep){end();continue;}
       const id=String(it.id||'');
-      const button={id:'menu.'+id,dataItem:id,label:it.label,title:it.title||'',
+      const button={id:'menu.'+id,dataItem:id,label:it.label,title:it.title||'',glyph:it.glyph,
         hint:it.title?.match(/^(?:Ctrl|Alt|Shift)(?:\+[A-Za-z0-9]+)+/)?.[0]||'',
         count:it.count,checked:it.check,action:it.run,del:it.del,
         disabled:(typeof it.enabled==='function'?it.enabled():it.enabled)===false};
@@ -386,6 +389,7 @@ window.SF = window.SF || {};
     var out = [];
     paletteSkipped = [];
     MENUS.forEach(function (menu) { flattenItems(menu.items, menu.label, [], out, paletteSkipped); });
+    if(SF.workbench&&SF.dock)out.push(...SF.workbench.palette());
     appendPluginCommands(out);
     return out;
   }
@@ -480,6 +484,7 @@ window.SF = window.SF || {};
     row.className = 'cp-item' + (idx === paletteIndex ? ' active' : '');
     row.setAttribute('role', 'option');
     row.setAttribute('data-cmd', cmd.id);
+    if(cmd.disabled){row.setAttribute('aria-disabled','true');row.title=cmd.reason||'当前不可用';}
     row.setAttribute('aria-selected', idx === paletteIndex ? 'true' : 'false');
     var label = document.createElement('span');
     label.className = 'cp-label';
@@ -494,7 +499,7 @@ window.SF = window.SF || {};
     }
     var path = document.createElement('span');
     path.className = 'cp-path';
-    path.textContent = [cmd.group].concat(cmd.path).join(' › ');
+    path.textContent = cmd.disabled?(cmd.reason||'当前不可用'):[cmd.group].concat(cmd.path).join(' › ');
     row.appendChild(path);
     var pinned = palettePins().indexOf(cmd.id) >= 0;
     var pinEl = document.createElement('span');
@@ -605,6 +610,7 @@ window.SF = window.SF || {};
 
   function runCommand(cmd) {
     if (!cmd) return false;
+    if(cmd.disabled){SF.toast?.(cmd.reason||'当前不可用');return false;}
     paletteLastRun = cmd.id;
     paletteRecordRecent(cmd.id);
     closePalette();
@@ -618,8 +624,7 @@ window.SF = window.SF || {};
     var hit = null;
     try { hit = commandById(id); } catch (e) { hit = null; }
     if (!hit) return false;
-    runCommand(hit);
-    return true;
+    return runCommand(hit);
   }
 
   function paletteKeydown(e) {
@@ -735,7 +740,7 @@ window.SF = window.SF || {};
     openIndex=i;
     SF.actionMenu.show({
       root:pop,trigger:button,zone:'menubar',keyboard,
-      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].items),
+      x:rect.left,y:rect.bottom+3,groups:actionGroups(MENUS[i].tools?(SF.workbench?.topItems()||[]):MENUS[i].items),
       onCycle:delta=>open((i+delta+MENUS.length)%MENUS.length,true),
       onClose(){
         pop.classList.remove('open');

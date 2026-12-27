@@ -267,7 +267,7 @@
     catch{SF.toast?.('无法保存面板操作');return;}
     SF.toast?.(pinned?'已取消固定':'已固定到此面板的右键菜单');
   }
-  SF.panelOptions={open,mount,decorate,syncTabs,prioritize,step,pinState,togglePin};
+  SF.panelOptions={open,mount,decorate,syncTabs,prioritize,step,pinState,togglePin,pinned:id=>config(id).pins.slice()};
   let pending=0;
   function schedule(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;syncTabs();});}
   document.addEventListener('sf:panels-changed',schedule);

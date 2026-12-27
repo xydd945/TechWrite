@@ -29,6 +29,35 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     }
     return new File(parts,['capture.vcd'],{type:'text/plain'});
   }
+  if(f==='guidehwcommands'){
+    const wb=SF.workbench;
+    await arrange([310,'files terms'],[710,'editor'],[420,'hdl kb']);
+    await openFiles('Timing.md');await stable();
+    const bar=id=>document.querySelector('.wb-actions[data-wb-panel="'+id+'"]:not([hidden])');
+    ok(bar('files')?.querySelector('[data-wb-action="files.refresh"]'),'files header refresh');
+    const test=wb.define({id:'ext-bench-demo',title:'Atlas 工具',group:'assets',
+      mount:node=>node.append(wb.el('h2','wb-object','Atlas')),
+      actions:()=>[{id:'atlas.run',label:'核对示例',action:()=>profile.runs=(profile.runs||0)+1,core:true}]});
+    wb.open('ext-bench-demo',{referencePanel:'editor',direction:'below'});await stable();
+    ok(dock.isPanelOpen('ext-bench-demo')&&$('#wb-view-ext-bench-demo').isConnected,'opened tool panel');
+    bar('ext-bench-demo').querySelector('[data-wb-action="atlas.run"]').click();
+    ok(SF.cmdPalette.run('workbench.ext-bench-demo.atlas.run')&&profile.runs===2,'palette and toolbar share a handler');
+    wb.inspect({source:'ext-bench-demo',kind:'寄存器写入',title:'CAP_CTRL',status:'120 ns · CAP_CTRL ← 0x00000005',
+      fields:{'地址':'0x0000','写入值':'0x00000005','enable':1,'source':2}});
+    wb.open('lab-properties',{referencePanel:'hdl',direction:'below'});await stable();
+    ok($('#wb-view-lab-properties').textContent.includes('CAP_CTRL'),'selected properties');
+    wb.lock('lab-properties',true);wb.inspect({source:'one',title:'Other'});
+    ok($('#wb-view-lab-properties').textContent.includes('CAP_CTRL'),'locked properties retained');
+    const saved=dock.captureWorkspaceLayout();
+    await shot('workbench-actions');
+    dock.closePanel('ext-bench-demo');
+    ok(!dock.isPanelOpen('ext-bench-demo'),'close external panel');
+    ok(dock.restoreWorkspaceLayout(saved),'restore recorded layout');await stable();
+    ok(dock.isPanelOpen('ext-bench-demo')&&$$('#wb-view-ext-bench-demo').length===1,'restored exactly once');
+    test();
+    ok(!dock.isPanelOpen('ext-bench-demo'),'removed tool');
+    return;
+  }
   if(f==='guidehwbase'){
     await arrange([375,'editor'],[1065,'hdl']);
     const begin=performance.now();

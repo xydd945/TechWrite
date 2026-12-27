@@ -14953,7 +14953,8 @@
       var entry = CTX_PANEL_IDS[i];
       if (target.closest && target.closest('#' + entry[0])) return entry[1];
     }
-    return '';
+    const id=target.closest?.('.dock-pane[data-panel-id]')?.dataset.panelId;
+    return /^(lab|ext)-/.test(id)?id:'';
   }
   function ctxClickId(id) {
     const run=()=>{
@@ -15197,6 +15198,7 @@
       : name === 'editor' ? ctxEditorPanelGroups()
       : []);
     groups = groups.slice();
+    if(SF.workbench)groups.push(...SF.workbench.context(name));
     if (name === 'registers') {
       groups.unshift(ctxGroup('寄存器视图', [
         ctxItem('列表视图', function () { setRegView('list'); }, { id: 'registers.view-list', icon: '☰' }),
@@ -17368,9 +17370,9 @@
     /* 停靠面板标签/内容区右键（dock.js 的 showTabMenu 调）：返回该面板的专属菜单组。
      * 空白组与面板页签使用面板级操作，正文中的右键操作使用实际命中的内容。 */
     dockPanelGroups: function (id) {
-      if (id==='editor') return ctxEditorPanelGroups();
+      if (id==='editor') return [...ctxEditorPanelGroups(),...(SF.workbench?.context(id)||[])];
       var name = DOCK_CTX_NAME[id] || '';
-      if (!name) return [];
+      if (!name) return SF.workbench?.context(id)||[];
       var panel = document.getElementById(DOCK_CTX_PANEL[id] || '');
       try {
         return ctxPanelCoreGroups(name, panel || document.body) || [];

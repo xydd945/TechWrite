@@ -1,0 +1,60 @@
+/* Command surfaces live in Dockview's header action slot, outside its
+   scrollable tabs. They must never change the document viewport height. */
+.wb-actions{display:flex;align-items:center;gap:1px;padding:0 3px;min-width:0;flex:none;white-space:nowrap;
+  color:var(--ink-soft);font-family:var(--interface)}
+.wb-actions[hidden],.wb-surface [hidden],.wb-status[hidden]{display:none!important}
+.wb-actions button,.wb-settings button,.wb-surface button,.wb-status {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;
+  background:none;border-radius:var(--dw-radius);cursor:pointer;padding:4px 8px;line-height:1.4;
+  font-family:var(--interface);font-size:var(--dw-chrome,12px);color:var(--ink-soft);
+  transition:background .12s ease,color .12s ease,border-color .12s ease
+}
+.wb-actions button{padding:0;width:23px;height:23px;border-radius:5px}
+.wb-actions .wb-all{color:var(--ink)}
+.wb-actions button svg{width:15px;height:15px}
+.wb-actions button:disabled,.wb-surface button:disabled,.wb-settings button:disabled{opacity:.43;cursor:default}
+:is(.wb-surface,.wb-actions,.wb-settings) button:enabled:hover,.wb-status:hover{
+  color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent)
+}
+:is(.wb-surface,.wb-actions,.wb-settings) :is(button,select,input):focus-visible{
+  outline:2px solid var(--dw-tone);outline-offset:-2px
+}
+:is(.wb-actions,.wb-surface) button[aria-pressed="true"]{color:var(--dw-ink,var(--accent));background:var(--dw-tinted,var(--accent-bg))}
+.wb-status{min-width:0;margin-inline:6px;display:block;max-width:min(27vw,500px);white-space:nowrap;
+  text-overflow:ellipsis;overflow:hidden;color:var(--ink-soft);padding:2px 6px;-webkit-app-region:no-drag}
+.wb-settings {background:var(--paper);color:var(--ink);border:1px solid var(--dw-edge);box-shadow:var(--dw-shadow);
+  border-radius:14px;width:min(440px,calc(100vw - 32px));padding:16px;
+  font:13px/1.55 var(--interface);overflow:hidden;max-height:calc(100dvh - 34px)}
+.wb-settings[open]{display:flex;flex-direction:column}
+.wb-settings::backdrop{background:#0a151d66}
+.wb-settings header,.wb-settings footer,.wb-choice,.wb-choice label{display:flex;align-items:center;gap:8px}
+.wb-settings header{justify-content:space-between;font-size:14px}
+.wb-settings p{margin:6px 0 14px;color:var(--ink-soft)}
+.wb-choice-list{max-height:52dvh;overflow:auto;scrollbar-width:thin}
+.wb-choice{padding:5px 2px;border-bottom:1px solid var(--line-soft)}
+.wb-choice label{flex:1;min-height:26px;min-width:0;cursor:pointer}
+.wb-choice label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb-choice input{accent-color:var(--accent)}
+.wb-choice button{width:26px;height:26px;padding:0}
+.wb-settings footer{margin-top:14px;justify-content:flex-end}
+.wb-settings footer button:first-child{margin-right:auto}
+:is(.wb-settings,.wb-surface) button.wb-accent{background:var(--dw-tone,var(--accent));color:var(--paper);padding-inline:15px;font-weight:600}
+:is(.wb-settings,.wb-surface) button.wb-accent:hover{background:color-mix(in srgb,var(--dw-tone) 81%,var(--ink));color:var(--paper)}
+.wb-surface{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:auto;
+  font:var(--panel-font-size,13px)/1.5 var(--interface);color:var(--ink);scrollbar-width:thin;container:worktool / inline-size}
+.wb-surface :is(input,select,textarea){font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);
+  border-radius:6px;min-width:0;padding:5px 7px}
+.wb-surface button{border-color:var(--line);min-height:var(--dw-control)}
+.wb-surface :is(input,select,textarea,code,dd,pre){user-select:text}
+.wb-surface button svg{flex:none}
+.wb-surface .wb-kicker{margin:16px 14px 0;font-size:var(--dw-chrome);color:var(--dw-tone)}
+.wb-object{font:600 1.19em/1.35 var(--interface);margin:6px 14px 12px;overflow-wrap:anywhere}
+.wb-props{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 14px;margin:4px 14px}
+.wb-props dd{margin:0;font: .95em/1.6 var(--font-mono);overflow-wrap:anywhere}
+.wb-props dd :is(input,select){width:100%}
+.wb-props dt{color:var(--ink-soft);max-width:9em;overflow-wrap:anywhere}
+.wb-inline{margin:8px 14px}
+.wb-placeholder{padding:12px;color:var(--ink-soft);font-size:var(--dw-chrome,12px);text-wrap:pretty}
+.cp-item[aria-disabled=true] :is(.cp-label,.cp-path){opacity:.58}
+@media(max-width:900px){.wb-status{max-width:12vw}.wb-actions{gap:0}}
+@media(prefers-reduced-motion:reduce){.wb-actions button,.wb-surface button{transition:none}}
