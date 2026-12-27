@@ -144,6 +144,9 @@ patch('src/main.rs', [
 if (fs.existsSync(path.join(rust,'src/panel_windows.rs'))) {
   patch('src/panel_windows.rs', [['.disable_drag_drop_handler()', '.disable_drag_drop_handler()\n        .on_web_resource_request(crate::bench::live_resource)']]);
 }
+if(fs.existsSync(path.join(rust,'src/device_archive.rs'))){
+  patch('src/device_archive.rs', [['let Some(path) = select(&window)', 'let Some(path) = Some(crate::bench::data().join("AtlasProject").join("wire-log.pcapng"))']]);
+}
 if(fs.existsSync(path.join(rust,'src/remote/traces.rs'))){
   const hasDevices=fs.existsSync(path.join(rust,'src/remote/devices.rs'));
   const fixture=fs.readFileSync(path.join(root,'tools/workbench/trace-transport.rs'),'utf8');

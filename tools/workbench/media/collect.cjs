@@ -44,7 +44,8 @@ const captureSet={
   hwtracefsm:['fsm'],
   hwmodel:['interactive-sim'],
   hwwavemenu:['wave-menu','wave-tools','wave-context'],
-  hwgroups:['groups']
+  hwgroups:['groups'],
+  hwinstruments:['network-lab','serial-lab','pcie-lab']
 };
 
 function dimensions(bytes) {

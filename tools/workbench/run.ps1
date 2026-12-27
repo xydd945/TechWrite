@@ -97,6 +97,12 @@ if($Case -like 'guidehwtrace*'){
   }
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'trace-edge.vcd') -Destination (Join-Path $workspace 'trace-edge.vcd')
 }
+if($Case -eq 'guidehwdeviceadapter'){
+  $py=Join-Path $work 'interop-venv\Scripts\python.exe'
+  if(!(Test-Path -LiteralPath $py)){throw 'Missing adapter test interpreter'}
+  Copy-Item -LiteralPath (Join-Path $root 'sdk\devices\pcie_adapter.py') -Destination $workspace
+  [IO.File]::WriteAllText((Join-Path $workspace 'adapter.json'),(@{python=$py}|ConvertTo-Json -Compress))
+}
 if($Case -eq 'guidehwtracereader'){
   $py=Join-Path $work 'interop-venv\Scripts\python.exe'
   if(!(Test-Path -LiteralPath $py)){throw 'Missing private test interpreter'}

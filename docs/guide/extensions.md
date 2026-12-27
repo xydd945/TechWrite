@@ -72,3 +72,7 @@ SF.plugins.register({
 4. 需要独立对照时，在开发副本用 `SF.perfHud.reset()` 重置采样，或按[桌面验收指南](../../tools/workbench/README.md)使用新的隔离配置。区别空配置启动、恢复工作区和已经加载引擎后的缓存命中。
 
 [开发与测试](development.md) · [性能实测](../engineering/工作台升级.md) · [故障处理](troubleshooting.md)
+
+## 插件访问设备数据
+
+在设备面板选择一条报文。已声明 `service:instruments` 的插件可以请求这条记录或提出一份发送草稿，需要在每次请求时核对并确认。插件没有设备句柄，也不会得到主机凭据。详见[调用例子和 PCIe 适配器协议](../../sdk/devices/README.md)。

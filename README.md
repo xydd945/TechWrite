@@ -182,6 +182,16 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 
 [连接与分屏操作](docs/guide/terminals.md) · [新建连接](docs/images/guide/remote-connect.webp) · [回环 SSH 演示](docs/images/guide/remote.webp) · [远程文件标识](docs/images/guide/remote-editor.webp) · [双会话大目录测试](docs/engineering/验收.md#远程面板与会话切换)
 
+## 网络、串口和 PCIe
+
+从 **工程** 打开调试面板。网络面板可以建立 TCP、UDP 会话或导入 PCAP、PCAPNG。打开双通道示例，点击序号缺口，核对 UDP 载荷字段与 HEX 字节，再把样本送到波形或 FFT。串口面板可并行运行指令组，分别判断正常应答、校验错误和超时。
+
+![同一帧的协议字段、原始数据与双通道 ADC](docs/images/guide/network-lab.webp)
+
+**联调范围**　Windows 与 Linux 回环已测试。PCIe 的 DMA、事务、链路和测试生成命令分别按适配器的能力启用。物理串口、网卡采集和 PCIe 板卡仍需配套驱动、授权和实机验收。商业 FSDB 通过外部读取器接口接入，当前用公开数字波形验证了读取器协议。
+
+[连接与记录操作](docs/guide/devices.md) · [串口测试](docs/images/guide/serial-lab.webp) · [PCIe 虚拟设备](docs/images/guide/pcie-lab.webp) · [分层验收表](docs/engineering/验收.md#设备分层验收)
+
 ## 工程计算和绘图
 
 |工具|在工作台中可以做什么|打开示例|
@@ -206,6 +216,8 @@ DigWriter 面向 FPGA、数字电路和嵌入式团队。可以先在 PDF 定位
 [数据位置、恢复与 Git 操作](docs/guide/collaboration.md) · [终端记录](docs/guide/terminals.md) · [文档体检](docs/guide/writing.md)
 
 ## 性能验证
+
+**1 GiB 波形何时能开始读值**　同一生成样本含 1,976,581 个时间点。此前整表读取的首次可用中位数是 6,528.9 ms。分段读取后，包含真实信号和游标读值的首窗中位数是 **94.3 ms**，完整索引中位数 1,377.4 ms，复用索引重开 69.8 ms。每组运行三次，未主动清除系统文件缓存。首窗数据可用时，后台仍在建立其他区间的索引。该阶段帧间隔 P95 为 21.1 ms，不能保证每台设备始终达到 60 帧。[不同读取路径与内存结果](docs/engineering/验收.md#自动传输策略与分析基准)
 
 在同一台 Windows x64 机器上，使用隔离版桌面程序对照相同的样本。时间单位为毫秒，顺序为 **P50 / P95**。启动以布局可用、启动层放开输入并经过两帧为准。新配置保留操作系统文件缓存。完整口径见[工作台验收](docs/engineering/验收.md)与[分阶段工程记录](docs/engineering/工作台升级.md)。
 

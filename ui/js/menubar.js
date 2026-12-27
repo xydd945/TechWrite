@@ -687,7 +687,7 @@ window.SF = window.SF || {};
 
     var foot = document.createElement('div');
     foot.className = 'cp-foot';
-    foot.textContent = '固定/最近优先 · 只镜像现有菜单命令（含 17 个面板开关）· Ctrl+Enter 固定';
+    foot.textContent = '搜索面板、工程工具和插件命令 · Ctrl+Enter 固定';
 
     el.appendChild(head);
     el.appendChild(list);

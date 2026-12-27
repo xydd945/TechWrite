@@ -2,6 +2,9 @@
 (function(SF){
   'use strict';
   const paths={
+    ethPort:'M2 4h16v11h-4v2H6v-2H2ZM5 8v3m3-3v3m4-3v3m3-3v3',
+    serialPort:'M2 5h16l-2 10H4ZM6 8h.1M10 8h.1M14 8h.1M8 12h.1M12 12h.1',
+    pciePort:'M2 3h2v12H2m2-10h14v8H4m2 0v3h4v-3m2 0v3h4v-3M8 7h4v4H8Z',
     scopeIn:'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM12 12l5.5 5.5M5.6 8h4.8M8 5.6v4.8',
     scopeOut:'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM12 12l5.5 5.5M5.6 8h4.8',
     scopeDecode:'M3 4h14M3 16h14M2 10l2.5-3h4L11 10l-2.5 3h-4L2 10Zm9 0 2.5-3h3l2 3-2 3h-3Z',
@@ -60,6 +63,8 @@
     split:'M2 4h16v12H2Zm8 0v12',
     locate:'M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM10 2v4m0 8v4m-8-8h4m8 0h4',
     run:'M6 3l11 7-11 7Z',
+    pause:'M5 4h3v12H5ZM12 4h3v12h-3Z',
+    add:'M10 3v14M3 10h14',
     back:'M8 4l-5 5 5 5M3 9h9q5 0 5 6',
     forward:'M12 4l5 5-5 5m5-5H8q-5 0-5 6',
     down:'M10 2v11l-4-4m4 4 4-4M3 14v3h14v-3',

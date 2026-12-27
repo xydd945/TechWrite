@@ -15,6 +15,7 @@
 |定位采样错一拍的原因|[HDL IDE、源码导航、综合与仿真](hdl.md)|沿 [atlas_top.sv](../example/Atlas/rtl/atlas_top.sv) 找到采样实例并读波形|
 |从疑问找到证据|[知识图谱、关系追踪、布局和共享](graph.md)|从「接口约定」追到「数据路径」|
 |做数值或电路检查|[工程计算器、ZiroEDA、draw.io、CircuitJS](tools.md)|核对 IRQ_MASK 地址，画一张系统框图|
+|采集、回放和分析测试数据|[网络、串口与 PCIe](devices.md)|查看 ADC 序号缺口，在两路虚拟串口分别核对 CRC 与超时|
 |复核构建记录或访问远端|[终端、分屏、SSH、SFTP、Remote-SSH、X11](terminals.md)|在本机并排运行端口与地址检查|
 |让模型解读指定资料|[AI 问答、上下文、历史与工作区助手](assistant.md)|核对服务和具体发送的行，再回到原始文件验证结论|
 |准备评审和交付|[备份、Git、冲突、协作数据与 HTML 导出](collaboration.md)|按 [联调清单](../example/Atlas/Review.md) 保留复现条件和验证记录|

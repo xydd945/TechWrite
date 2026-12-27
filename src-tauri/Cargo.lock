@@ -1079,6 +1079,7 @@ dependencies = [
  "base64 0.22.1",
  "dw-devices",
  "dw-wave",
+ "fs2",
  "getrandom 0.4.3",
  "lz4_flex",
  "portable-pty",

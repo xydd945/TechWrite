@@ -432,5 +432,26 @@
     "height": 1097,
     "bytes": 63680,
     "sha256": "ebd883670a3dc47eb867deccf58b04f13437faf7da648bf6cba20737b0a1d8f6"
+  },
+  {
+    "name": "network-lab.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 70044,
+    "sha256": "a60fa087232d55861881d70bc06a3dbf81410edc22d76ba98c95ebe4a359e943"
+  },
+  {
+    "name": "serial-lab.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 26636,
+    "sha256": "d733611efa542c69e3ed1608af51c2e94d3618cb0f81dd0c13a962dab86b6299"
+  },
+  {
+    "name": "pcie-lab.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 24274,
+    "sha256": "8d4a0d0c7f0ddd7ba1f51b160e1e712f583e5d3ecfc1ef59100a03a4402cfbdb"
   }
 ]

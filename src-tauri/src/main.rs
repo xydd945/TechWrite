@@ -22,6 +22,7 @@ mod studio_tools;
 mod panel_windows;
 mod wave_service;
 mod file_import;
+mod device_archive;
 mod git;
 mod hdl_tasks;
 mod skill_git;
@@ -340,6 +341,7 @@ fn set_workspace(
         .map_err(|_| "工作区状态不可用".to_string())?;
     if *guard != dir {
         app.state::<file_import::Imports>().reset();
+        app.state::<device_archive::Archives>().clear();
         app.state::<studio_tools::Services>().shutdown();
         app.state::<wave_service::Waves>().clear();
         app.state::<std::sync::Arc<dw_devices::Devices>>().clear();
@@ -2733,6 +2735,7 @@ fn main() {
         .manage(studio_tools::Services::default())
         .manage(hdl_tasks::Runs::default())
         .manage(file_import::Imports::default())
+        .manage(device_archive::Archives::default())
         .manage(AppState {
             workspace: Mutex::new(cwd),
         })
@@ -2819,6 +2822,7 @@ fn main() {
             ssh::ssh_upload_bytes,
             remote::remote_connect,
             remote::devices::device_request,
+            device_archive::device_archive,
             remote::traces::remote_wave,
             slang::slang_lint,
             slang::slang_symbols,
@@ -2905,6 +2909,7 @@ fn main() {
         .and_then(|app| {
             app.run(|app_handle, event| {
                 if let tauri::RunEvent::Exit = event {
+                    if let Some(records) = app_handle.try_state::<device_archive::Archives>() { records.clear(); }
                     if let Some(devices) = app_handle.try_state::<std::sync::Arc<dw_devices::Devices>>() { devices.clear(); }
                     if let Some(waves) = app_handle.try_state::<wave_service::Waves>() { waves.clear(); }
                     if let Some(tools) = app_handle.try_state::<studio_tools::Services>() {

@@ -27,6 +27,7 @@ const chapters = [
   ['graph', '知识图谱'],
   ['tools', '计算、绘图与电路'],
   ['terminals', '远程连接与终端', '联调与交付'],
+  ['devices', '网络、串口与 PCIe'],
   ['assistant', 'AI 助手'],
   ['collaboration', '版本、恢复与交付'],
   ['extensions', '工程数据与插件'],
@@ -61,6 +62,7 @@ const notices = [
       'fmt-MIT','getrandom-MIT','portable-pty-MIT','subtle-BSD-3-Clause','reqwest-MIT','slang-MIT','sv-elab-ISC','yosys-ISC'].map(name=>'licenses/'+name+'.txt')
 ];
 const samplePanel = [
+  'sdk/devices/README.md','sdk/devices/pcie_adapter.py',
   'sdk/trace/README.md','sdk/trace/reference.py','sdk/trace/atlas.json',
   'sdk/simulation/README.md','sdk/simulation/model.cpp','sdk/simulation/session.py','sdk/simulation/Makefile','sdk/simulation/debug_dut.sv',
   'sdk/README.md','sdk/digwriter.d.ts','sdk/atlas-monitor/atlas-monitor.dwpanel',

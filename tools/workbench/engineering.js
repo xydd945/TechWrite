@@ -897,7 +897,32 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(s.status.forced.includes(pin('debug_dut.held')),'force state survived reconnect');
     await sim.ctl('release','debug_dut.held');
     await sim.act('step');ok(s.status.time==='70'&&s.tape.after>cursor,'new events continue from preserved cursor');
-    await sim.disconnect(s,true);
+    await sim.disconnect(s);
+    // Instrument only the local forwarding boundary. The session transport,
+    // control key, VPI model and event history are still real processes.
+    const a=SF.api,r=SF.remote;
+    const original=[a.remoteForwardAdd,a.remoteForwardRemove,r.listSessions,r.sessionInfo];
+    let host={mode:'agent',label:'lab@fixture',connected:true,sessionId:'fixture-1',port:22,fingerprint:'fixture-A'};
+    let created=0,removed=0;
+    try{
+      r.listSessions=()=>[host];r.sessionInfo=()=>host;
+      a.remoteForwardAdd=async(id,local,address,remote)=>{
+        if(id!==host.sessionId||local!==0||address!=='127.0.0.1'||remote!==options.port)throw Error('Unexpected route');
+        return {ruleId:String(++created),localPort:options.port};
+      };
+      a.remoteForwardRemove=async(id,rule)=>{if(id!==host.sessionId||rule!==String(created))throw Error('Unexpected lease');removed++;};
+      s.options.remote={sessionId:host.sessionId};
+      await sim.reconnect(s);await sim.disconnect(s);
+      ok(created===1&&removed===1,'temporary route released');
+      host={...host,sessionId:'fixture-2',fingerprint:'fixture-X'};
+      let mismatch=false;try{await sim.reconnect(s);}catch(e){mismatch=String(e).includes('身份');}
+      ok(mismatch&&created===1,'host change rejected before forwarding');
+      host.fingerprint='fixture-A';
+      await sim.reconnect(s);
+      ok(created===2&&s.ctx.id===stamp&&s.status.time==='70','verified replacement route retains same model');
+      await sim.disconnect(s,true);
+      ok(removed===2,'route removed after task ended');
+    }finally{[a.remoteForwardAdd,a.remoteForwardRemove,r.listSessions,r.sessionInfo]=original;}
     ok(sim.sessions().length===0&&SF.scope.info().origin==='simulation','explicit shutdown ends temporary model');
     return;
   }
@@ -1112,6 +1137,241 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(changed,'changed source rejected');await n.close();
     ok(!SF.traceRemote.readers.size,'adapter session released');
     waveCommand('file','trace.adapter');ok(!!$('.lab-modal[open]'),'reader explicit confirmation');$('.lab-modal[open]').close();
+    return;
+  }
+  if(f==='guidehwdevices'){
+    const hub=SF.deviceHub,D=SF.deviceData;
+    await arrange([1440,'hdl']);h.show('wave');await stable(80);
+    const test=async(remote)=>{
+      const area=remote?'agent':'local';
+      const udp=new hub.Session('lab-network','UDP',{kind:'udp',bind:'127.0.0.1:0'},remote);
+      const sink=new hub.Session('lab-network','UDP record',{kind:'udp',bind:'127.0.0.1:0'},remote);
+      await udp.connect();await sink.connect();
+      for(const frame of D.udpDemo(16))await udp.transmit(frame.bytes.subarray(42),{peer:sink.endpoint.local});
+      await wait(()=>sink.raw.length===16,'udp read',5000);
+      ok(sink.raw.every((r,i)=>r.direction==='rx'&&r.bytes[1]===(i>7?i+1:i)),area+' UDP order and data');
+      await sink.change({parser:'raw',framing:{mode:'packet'},sequence:{offset:0,size:2}});
+      ok(sink.metrics.missing===1&&sink.metrics.gaps[0].index===8,area+' one sequence gap');
+      await sink.disconnect();await udp.disconnect();
+      const saved=await sink.exportFile();
+      const file=new hub.Session('lab-network','replay');await file.importFile(new File([saved],'loop.pcapng'));
+      await file.change(sink.spec);await file.replayLog(1000);
+      ok(file.metrics.missing===1&&file.raw.every((r,i)=>r.time===sink.raw[i].time&&r.direction==='rx'&&SF.wire.hex(r.bytes)===SF.wire.hex(sink.raw[i].bytes)),area+' PCAPNG replay, times and direction');
+      const server=new hub.Session('lab-network','TCP',{kind:'server',bind:'127.0.0.1:0'},remote);
+      await server.connect();
+      const client=new hub.Session('lab-network','TCP client',{kind:'client',target:server.endpoint.local},remote);
+      await client.connect();await client.transmit(Uint8Array.of(65,0,255));
+      await wait(()=>server.rxBytes===3&&server.peers.length===1,'TCP accepted',4000);
+      await server.transmit(Uint8Array.of(33,34),{peer:server.peers[0]});
+      await wait(()=>client.rxBytes===2,'TCP replied',4000);
+      ok(client.raw.at(-1).bytes[0]===33&&server.raw[0].bytes[2]===255,area+' TCP bidirectional');
+      await Promise.all([client,server,udp,sink,file].map(s=>s.dispose()));
+      const options={kind:'loop'},a=new hub.Session('lab-serial','A',options,remote),b=new hub.Session('lab-serial','B',options,remote);
+      const spec={parser:'modbusRtu',framing:{mode:'modbusRtu',crc:true}};
+      const bench=async s=>{
+        await s.change(spec);await s.connect();
+        return s.sequence(['ok','crc','timeout'].map(fault=>({send:'01 03 00 00 00 01 84 0A',fault,crc:true,expect:'01 03 02 00 00 B8 44',timeout:350})));
+      };
+      const results=await Promise.all([bench(a),bench(b)]);
+      ok(results.every(items=>items.map(row=>row.status).join('/')==='pass/crc/timeout'),area+' two independent simulated ports, normal, bad CRC, timeout');
+      await a.disconnect();await b.disconnect();
+      const snapshot=a.items.map(row=>[row.direction,SF.wire.hex(row.bytes),row.errors]);
+      await a.replayLog(1000);
+      ok(a.raw.length===5&&JSON.stringify(snapshot)===JSON.stringify(a.items.map(r=>[r.direction,SF.wire.hex(r.bytes),r.errors])),area+' RTU replay fidelity');
+      await a.dispose();await b.dispose();
+    };
+    await test('');await test('bench-device');
+    const p=SF.pcie,sim=await p.create(p.virtual('xdma'),'DMA');
+    await sim.transmit(Uint8Array.of(1,2,3,255));await wait(()=>sim.rxBytes===4,'DMA loop');
+    ok(!sim.bridge.can('tlp')&&!sim.bridge.can('generate')&&sim.bridge.can('dmaWrite'),'DMA only, no invented link capabilities');
+    await sim.dispose();
+    const bus=await p.create(p.virtual(),'PCIe');
+    await wait(()=>bus.items.length===2,'PCIe records');
+    ok(bus.inspect(0).fields.address==='0x40000008'&&bus.inspect(1).fields.sequence===0xabc,'TLP and DLLP');
+    await bus.bridge.generate(bus.items[0].bytes,'tlp');await wait(()=>bus.items.length===4,'simulated peer');
+    ok(bus.items[2].channel==='generator'&&bus.items[3].channel==='virtual-peer'&&bus.items[2].time<bus.items[3].time,'generated bytes verified at virtual peer');
+    await bus.dispose();
+    ok(!hub.sessions().length,'all connections released');
+    return;
+  }
+  if(f==='guidehwinstruments'){
+    const wb=SF.workbench,desk=SF.devicePanels,hub=SF.deviceHub;
+    const panels=['lab-network','lab-serial','lab-pcie'];
+    const q=(id,p)=>$('#wb-view-'+id+' '+p);
+    await arrange([260,'files'],[1180,'editor']);await stable(90);
+    function cmd(id,suffix){
+      ok(wb.invoke(id,id+'.'+suffix),id+' '+suffix);
+    }
+    for(const id of panels){
+      wb.open(id,{referencePanel:'editor',direction:'right'});
+      await stable(190);
+      dock.toggleGroupMax(id);await stable(190);
+      ok(q(id,'.io-empty .io-example')?.offsetWidth>0,'device welcome');
+      q(id,'.io-empty .io-example').click();
+      const s=desk.active(id);
+      await wait(()=>q(id,'.io-line')?.offsetWidth>10&&(!s.job||id!=='lab-serial'),'decoded packet list',5000);
+      await stable(210);
+      ok(!!s.raw.length&&q(id,'.io-stream').clientHeight>80,'record display '+id);
+      if(id==='lab-network'){
+        ok(s.metrics.missing===1&&s.raw.length===64,'UDP payload gap');
+        const cell=Array.from(q(id,'.io-fields').querySelectorAll('button')).find(el=>el.firstChild.textContent==='sequence');
+        cell.click();ok(q(id,'.io-bytes').querySelectorAll('.is-selected').length===2,'field to bytes');
+        q(id,'.io-byte[data-at="44"]').click();ok(q(id,'.io-field.is-selected').textContent.includes('I'),'bytes to field');
+        await shot('network-lab');
+        const mode=q(id,'[aria-label="显示格式"]'),first=SF.wire.hex(s.raw[0].bytes);
+        mode.value='ascii';mode.dispatchEvent(new Event('change'));await stable(100);
+        ok(SF.wire.hex(s.raw[0].bytes)===first,'display is lossless');
+        mode.value='hex';mode.dispatchEvent(new Event('change'));
+        input(q(id,'.io-header input'),'UDP');await stable(210);ok(s.matches.length===64,'filter by layer');
+        input(q(id,'.io-header input'),'not present');await stable(260);ok(!s.matches.length,'no match');
+        input(q(id,'.io-header input'),'');await stable(240);
+        cmd(id,'stats');ok($('.lab-modal[open]').textContent.includes('预期 8，收到 9'),'sequence statistics');$('.lab-modal[open]').close();
+        cmd(id,'decode');ok($('.lab-modal[open]').textContent.includes('解析器'),'mapping UI');$('.lab-modal[open]').close();
+        cmd(id,'wave');pick('.lab-modal[open] .wb-accent');await wait(()=>SF.scope.info().origin==='device','numeric wave input',3500);await stable(130);
+        ok(SF.scope.info().signals.length===2&&SF.scope.info().count===64,'two ADC lanes');
+        SF.scope.setTime(11);ok(s.active===11,'wave selection to record');
+        cmd(id,'fft');pick('.lab-modal[open] .wb-accent');await wait(()=>SF.spectrum.current()?.info?.count===64,'spectrum of packet data',6000);
+        const spec=SF.spectrum.current(),bins=await SF.spectralEngine.query(spec.id,0,spec.bins);
+        ok(bins.indexOf(Math.max(...bins))===8,'packet tone 1250 Hz');
+      }else if(id==='lab-serial'){
+        await wait(()=>s.report.length===3,'automation report');await stable(100);
+        ok(s.report.map(r=>r.status).join('/')==='pass/crc/timeout','visible serial test');
+        await shot('serial-lab');cmd(id,'report');await stable(110);
+        ok($('.device-report').textContent.includes('校验失败')&&$('.device-report').textContent.includes('超时'),'test report');
+        $('.lab-modal[open]').close();
+        cmd(id,'modbus');pick('.lab-modal[open] .wb-accent');await stable(110);
+        ok(q(id,'.io-editor textarea').value==='01 03 00 00 00 01 84 0A','Modbus read template');
+        const prior=s.raw.length;q(id,'.io-submit .wb-accent').click();await wait(()=>s.raw.length>=prior+2,'UI serial send');
+        cmd(id,'pause');const count=q(id,'.io-line')?.parentElement.childElementCount;
+        await s.transmit(Uint8Array.of(1,3,0,0,0,1,132,10));await wait(()=>s.raw.length===prior+4,'capture while paused');
+        ok(s.paused&&q(id,'.io-line')?.parentElement.childElementCount===count,'UI pause keeps acquisition');
+        cmd(id,'pause');
+      }else{
+        s.select(0);await stable(190);await shot('pcie-lab');
+        ok(q(id,'.io-fields').textContent.includes('0x40000008'),'TLP address');
+        cmd(id,'features');ok($('.lab-modal[open]').textContent.includes('虚拟设备'),'declared capabilities');$('.lab-modal[open]').close();
+        const dma=await SF.pcie.create(SF.pcie.virtual('qdma'),'QDMA');
+        await stable(130);
+        ok(wb.actions(id).get(id+'.generate').disabled&&wb.actions(id).get(id+'.only-tlp').disabled,'DMA only controls unavailable');
+        await dma.dispose();
+      }
+      if(SF.dock.panelState(id)?.maximized)dock.toggleGroupMax(id);
+      for(const session of hub.sessions(id))await session.dispose();
+      dock.closePanel(id);await stable(120);
+    }
+    ok(!hub.sessions().length,'device cleanup');
+    return;
+  }
+  if(f==='guidehwdeviceadapter'){
+    const id='lab-pcie',desk=SF.devicePanels,wb=SF.workbench;
+    await arrange([280,'files'],[1160,'editor']);wb.open(id,{referencePanel:'editor',direction:'right'});await stable(190);
+    const tools=JSON.parse(await SF.api.readDoc(cfg.root+'\\adapter.json'));
+    const api=SF.pcie;
+    for(const family of Object.keys(api.families)){
+      const s=await api.create(api.external({family,program:tools.python,args:['-I','-B',cfg.root+'\\pcie_adapter.py']}),'fixture '+family);
+      ok(s.bridge.info.family===family&&s.bridge.info.virtual,'negotiated simulated '+family);
+      if(family!=='analyzer'){
+        const payload=Uint8Array.of(0,255,23,3);
+        await s.transmit(payload);await wait(()=>s.rxBytes===4,'DMA reply',2000);
+        ok(!s.bridge.can('generate')&&!s.bridge.can('tlp')&&s.items.at(-1).protocol==='raw'&&s.raw[1].time>s.raw[0].time,'DMA capability isolation '+family);
+        try{await s.bridge.generate(payload,'tlp');throw Error('unsupported operation permitted');}catch(e){ok(String(e).includes('没有开放'),'reject generator '+family);}
+        await s.dispose();
+      }else{
+        await wait(()=>s.items.length>=2,'analyzer traffic',2000);
+        ok(s.inspect(0).fields.address==='0x40000008'&&s.inspect(1).fields.sequence===2748,'adapter TLP DLLP');
+        s.select(0);await s.bridge.generate(s.raw[0].bytes,'tlp');await wait(()=>s.items.length===4,'adapter generator',2000);
+        ok(s.items[2].direction==='tx'&&s.items[3].direction==='rx'&&s.items[3].time-s.items[2].time===100n,'adapter reported TX and virtual receiver');
+        const sdk=SF.extensions,plugin={format:'digwriter.panel/1',manifest:{id:'record-reader',version:'1.0.0',title:'Record inspector',permissions:['service:instruments'],commands:[{id:'read',title:'Inspect'}]},
+          html:'<main>Lab</main>',css:'',main:"DW.onCommand('read',()=>DW.service('instruments','selected',{panel:'lab-pcie'}));"};
+        await sdk.install(plugin,plugin.manifest.permissions);
+        const call=sdk.run('record-reader','read');
+        await wait(()=>$('.lab-modal[open] .wb-accent'),'approve single transfer',5000);
+        pick('.lab-modal[open] .wb-accent');const r=await call;
+        ok(r.bytes.length===16&&r.protocol==='tlp'&&r.time==='1700000000000000120'&&!('peer' in r),'plugin receives only selected record');
+        const denied=sdk.run('record-reader','read').then(()=>false,()=>true);
+        await wait(()=>$('.lab-modal[open]'),'cancel single transfer',3000);$('.lab-modal[open]').close();
+        ok(await denied,'new record request requires consent');
+        await sdk.remove('record-reader');
+        await s.disconnect();await s.connect();await wait(()=>s.items.length===6,'reattach virtual device');
+        ok(s.bridge.info.virtual&&s.inspect(4).fields.address==='0x40000008','reconnect preserves records');
+        await s.dispose();
+      }
+    }
+    ok(!SF.deviceHub.sessions().length,'no sessions left');
+    return;
+  }
+  if(f==='guidehwdevicewindow'){
+    const id='lab-serial',desk=SF.devicePanels,wb=SF.workbench,x=SF.screens;
+    await arrange([1000,'editor'],[440,'hdl']);wb.open(id,{referencePanel:'hdl',direction:'below'});await stable(180);
+    const node=$('#wb-view-lab-serial'),cmd=k=>wb.invoke(id,id+'.'+k);
+    cmd('connect');await stable(100);const dialog='.lab-modal[open]';
+    change(dialog+' [aria-label="连接方式"]','loop');input($(dialog+' [aria-label="会话别名"]'),'Atlas Loop A');
+    pick(dialog+' .wb-accent');await wait(()=>desk.active(id)?.streaming,'new virtual serial from dialog');
+    const a=desk.active(id),content=node.querySelector('textarea');
+    input(content,'00 FF 10 00');node.querySelector('.io-submit .wb-accent').click();
+    await wait(()=>a.rxBytes===4,'virtual read');
+    ok(a.raw[1].bytes[1]===255,'byte-exact echo');
+    const split=node.style.cssText;
+    for(const px of [385,322,243]){
+      node.style.width=px+'px';node.style.flex='none';await stable(100);
+      const bar=node.querySelector('.io-header'),el=node.querySelector('.io-entry');
+      ok(bar.scrollWidth<=bar.clientWidth+1&&el.scrollWidth<=el.clientWidth+1,'narrow header at '+px+' · '+bar.scrollWidth+'/'+bar.clientWidth+' · '+el.scrollWidth+'/'+el.clientWidth);
+    }
+    node.style.cssText=split;
+    await x.detach(id,{silent:true});await stable(260);
+    const child=x.document(id);
+    ok(node.ownerDocument===child&&a.streaming&&content.value==='00 FF 10 00','handoff live session and draft');
+    content.value='AF 00 02';content.dispatchEvent(new Event('input',{bubbles:true}));
+    child.querySelector('.io-submit .wb-accent').click();await wait(()=>a.rxBytes===7,'independent send');
+    ok(a.raw.length===4&&a.raw.at(-1).bytes[0]===175,'detached capture');
+    child.querySelector('.io-header [aria-label="解析与分帧"]').click();await stable(120);
+    ok(child.querySelector('.lab-modal[open]')&&!$('.lab-modal[open]'),'local dialog in detached window');
+    child.querySelector('.lab-modal[open]').close();
+    x.collect(id);await stable(240);
+    ok(a.streaming&&node.ownerDocument===document&&a.raw.length===4,'native dock back');
+    cmd('disconnect');await wait(()=>a.state==='offline','disconnect');
+    cmd('reconnect');await wait(()=>a.streaming,'reopen');
+    await a.transmit(Uint8Array.of(0,2,255));await wait(()=>a.rxBytes===10,'reopened echo');
+    ok(a.raw.length===6,'reconnect kept previous records');
+    cmd('connect');change(dialog+' [aria-label="连接方式"]','loop');input($(dialog+' [aria-label="会话别名"]'),'Atlas Loop B');
+    pick(dialog+' .wb-accent');await wait(()=>desk.active(id)!==a&&desk.active(id)?.streaming,'second virtual serial');
+    const b=desk.active(id);
+    await b.transmit(Uint8Array.of(23));await wait(()=>b.rxBytes===1,'second loop echo');
+    ok(a.rxBytes===10&&b.raw.length===2&&node.querySelectorAll('.io-tab').length===2,'independent streams');
+    desk.choose(a);ok(content.value==='AF 00 02','draft per session');
+    dock.closePanel(id);await wait(()=>!a.streaming&&!b.streaming,'release on panel close');
+    wb.open(id);await stable(180);ok(a.raw.length===6&&b.raw.length===2,'reopen panel retains stopped records');
+    await Promise.all([a.dispose(),b.dispose()]);
+    return;
+  }
+  if(f==='guidehwdevicearchive'){
+    const id='lab-serial',wb=SF.workbench;
+    await arrange([1440,'hdl']);wb.open(id);await stable(120);
+    const s=new SF.deviceHub.Session(id,'Archive verification',{kind:'loop'});await s.connect();
+    await s.transmit(Uint8Array.of(9,11,255));await wait(()=>s.raw.length===2,'initial rx');
+    wb.invoke(id,id+'.record');
+    const modal='.lab-modal[open]';
+    ok(!!$(modal),'archive is opt-in');
+    pick(modal+' .wb-accent');await wait(()=>s.writer?.saved===2,'initial records committed',6000);
+    const writer=s.writer;
+    ok(writer.file.bytes>100&&writer.file.path.endsWith('wire-log.pcapng'),'isolated file recording');
+    s.paused=true;
+    for(let i=0;i<22;i++)await s.transmit(Uint8Array.of(9,2,i));
+    await wait(()=>writer.saved===46,'disk is independent of list pause',6000);
+    ok(s.raw.length===46&&s.paused,'recorded all directions during pause');
+    writer.settings.segment=48;
+    await s.transmit(Uint8Array.of(5,6,7));
+    await wait(()=>writer.saved===48&&s.raw.length===0,'only persisted preview released');
+    ok(s.items.length===0&&s.rxBytes===0,'segmented preview');
+    const large=Uint8Array.from({length:65536},(_,i)=>i%252);
+    await s.transmit(large);await wait(()=>s.raw.length===2,'final data arrived');
+    await s.disconnect();
+    ok(writer.closed&&writer.saved===50&&!writer.error&&!s.writer&&s.raw.length===2,'close flushes pending data');
+    let refused=false;
+    try{await invoke('device_archive',{action:'create',limitMib:10,reserveMib:512});}catch(e){refused=String(e).includes('存在');}
+    ok(refused,'existing file protected');
+    profile.written={bytes:writer.file.bytes,records:writer.saved};
+    await s.dispose();
     return;
   }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){

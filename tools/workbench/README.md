@@ -662,3 +662,20 @@ foreach ($name in 'history','medium','board1g') {
 原始资源向量按进程数、私有字节、工作集字节、累计 CPU 毫秒、句柄数、读写 I/O 字节排列。native 是宿主，webview 不含 GPU 进程，gpuProcess 为 GPU 进程的系统内存，不能替代显存计数。gpu 数组为取样时间、3D 引擎最高占用百分比与逻辑处理器数。帧时间数组按请求起点、同步调用耗时、至下一次帧回调耗时和相邻帧回调间隔排列。帧回调不等于实际屏幕扫描输出。三轮合计满 1000 帧才汇报 P99。磁盘文件可受系统页缓存影响，未清除系统缓存。
 
 候选库独立跑法为 `cargo build --release --locked --manifest-path tools/workbench/wellen/Cargo.toml --target-dir .tmp-workbench/wellen-target`，随后用私有环境运行 `tools/workbench/compare-readers.py`。Wellen 在测试程序中读取固定只读样本，分别使用单线程和两个 Rayon 线程。工具输出只覆盖解析、索引及前 80 路信号加载，不能与完整 UI 时间直接相减。
+
+### 设备和波形命令
+
+构建隔离宿主后，使用下列场景在私有工作区重复验证。每次运行使用未占用的标签。适配器和读取器测试使用 `.tmp-workbench/interop-venv/Scripts/python.exe`，仅需 Python 标准库。独立抓包互读检查另需 dpkt 1.9.8。
+
+```powershell
+node tools/test-capture-file.js
+node tools/test-device-data.js
+node tools/test-trace-adapter.js
+cargo test --locked --manifest-path device-core/Cargo.toml
+foreach ($case in 'hwwavemenu','hwtracereader','hwdevices','hwinstruments','hwdeviceadapter','hwdevicewindow','hwdevicearchive') {
+  $id = 'review-' + [guid]::NewGuid().ToString('N').Substring(0,10)
+  ./tools/workbench/run.ps1 -Case ('guide' + $case) -Label $id -Profile $id -LiveUi
+}
+```
+
+模拟串口和虚拟 PCIe 无需外接硬件。TCP 和 UDP 测试只申请本机回环临时端口。工作区服务测试使用独立进程的标准输入输出，不能据此报告远端实机采集。录制和工作目录测试只替换私有宿主的文件选择器，正式程序仍须用户选择。结果中的 `guide.checks` 列出断言。出现错误、意外通信、未回收的进程或不匹配的原始字节时不应宣称通过。
