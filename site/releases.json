@@ -4,11 +4,11 @@
     "product": "DigWriter",
     "tagline": "面向 FPGA / 数字电路工程师的本地 Markdown 文档工作台",
     "generatedAt": "2026-12-27",
-    "latest": "3.0.0",
+    "latest": "3.1.0",
     "dataSources": [
       {
-        "name": "docs/reports/2026-12-27-3.0.0-发布说明.md",
-        "use": "v3.0.0 版本发布：17 个面板可单独调整外观和常用操作。图谱首开不再被文献扫描阻塞，PDF 高亮按器件位号和信号文字定位。"
+        "name": "docs/reports/2026-12-27-3.1.0-发布说明.md",
+        "use": "v3.1.0 版本发布：波形图改用分类菜单和可定制快捷工具条，支持按需读取本机和远端 VCD、FST。新增网络、串口和 PCIe 调试面板，支持多屏独立窗口。"
       }
     ],
     "conventions": {
@@ -20,6 +20,111 @@
     }
   },
   "releases": [
+    {
+      "version": "3.1.0",
+      "date": "2026-12-27",
+      "channel": "stable",
+      "status": "available",
+      "statusLabel": "已构建",
+      "gitTag": "v3.1.0",
+      "summary": "波形图改用分类菜单和可定制快捷工具条，支持按需读取本机和远端 VCD、FST。新增网络、串口和 PCIe 调试面板，支持多屏独立窗口。",
+      "highlights": [
+        "波形图以一行菜单和快捷工具条替代多排按钮。离线、运行和暂停状态可分别固定、隐藏和排序命令。支持信号分组、多游标、独立参考时钟和锁定编辑选区。",
+        "按需读取 VCD 与 FST，后台建立时间索引。可在工程间管理缓存、预留磁盘空间并单独清理。远端波形支持分段读取和版本核对。",
+        "HDL IDE 工程页改用源码、流程、运行、视图菜单。默认预装 Verilator Makefile，可载入已有工程的配方、选择目标和查看独立输出。支持工作区扫描、跨文件端口重命名和可控仿真。",
+        "新增协议轨道、信号重组、逻辑运算、FFT 频谱、存储器与状态机分析。单击事务预览，双击定位。",
+        "内置 PCAP 处理与网卡采集通道，支持 TCP、UDP、Modbus、PCAPNG 录制回放、通道采样和测试报告。Windows 网卡采集依赖系统权限，Linux 需要相应权限。",
+        "面板可移动到独立窗口，支持插件包、命令搜索与停靠属性。重构设置、右键菜单、悬浮信息窗、计算器和远程面板。",
+        "修复安装目录授权和 X11 图形终端的显示传递问题。内置 X11 工作目录可单独指定。离线手册更新为 28 章、68 张实拍与示意图。"
+      ],
+      "assets": [
+        {
+          "kind": "installer",
+          "label": "安装版（三卡片向导）",
+          "fileName": "DigWriter_3.1.0_x64-setup.exe",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "2204828f033bbfd6c823dc327c87990b782939dfbcceaad8deaf503b055988cb",
+          "sizeBytes": 117218304,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.1.0_x64-setup.exe",
+          "note": "Rust/WebView2 向导内嵌 Inno Setup 7 引擎，包含离线手册和许可证。程序版本 3.1.0。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "portable",
+          "label": "便携版（zip 压缩包）",
+          "fileName": "DigWriter_3.1.0_x64-portable.zip",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已构建",
+          "sha256": "7469691c0b8c438774ecb0b3c69f6d45e4cb226fb39f6bc30f6c8c1cd9a3a6c6",
+          "sizeBytes": 108704854,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/DigWriter_3.1.0_x64-portable.zip",
+          "note": "内含桌面程序、图标、离线图文手册、Atlas 工程、许可及三个运行资源目录。已逐项校验压缩包内容。需要随附 X Server 时请使用安装版。",
+          "giteeNote": "待发布回填"
+        },
+        {
+          "kind": "checksums",
+          "label": "校验值文件（SHA256SUMS）",
+          "fileName": "SHA256SUMS-v3.1.0.txt",
+          "fileNameConfidence": "confirmed",
+          "status": "available",
+          "statusLabel": "已生成",
+          "sha256": "30d903294ff15fed3543632ad461a52337b886b42518a074fd86b55e78160920",
+          "sizeBytes": 315,
+          "url": null,
+          "giteeUrl": null,
+          "localPath": "dist/SHA256SUMS-v3.1.0.txt",
+          "note": "3 行（安装版 / 便携版 / 独立可执行文件），格式 `sha256  name  size`，由 Get-FileHash / Get-Item 实测生成（UTF-8 BOM、CRLF），逐项与发布说明 §5 一致。",
+          "giteeNote": "待发布回填"
+        }
+      ],
+      "assetNote": "本地安装版、便携包和校验清单已生成。独立主程序 dig-writer.exe 随便携包分发。发布校验完成后提供下载链接。",
+      "published": null,
+      "verification": [
+        {
+          "label": "发布与校验",
+          "value": "使用同一批本机构建的文件生成校验清单。"
+        },
+        {
+          "label": "前端检查与回归",
+          "value": "121 个 Node 回归脚本、核心 JS 语法检查和安装向导默认 Rust 测试均通过。"
+        },
+        {
+          "label": "站点数据",
+          "value": "`node site/check-data.js` 全部检查通过（内嵌快照一致、离线检查、产物文件名 / 体积 / SHA256 与实测一致）"
+        },
+        {
+          "label": "构建与打包",
+          "value": "Tauri Release 主程序 dig-writer.exe（104,665,600 B）。Rust/WebView2 向导内嵌 Inno Setup 7（lzma2）安装引擎（117,218,304 B）。便携包包含图文手册，逐文件验证完成（108,704,854 B）。"
+        },
+        {
+          "label": "真机验证",
+          "value": "发布前在隔离的 Windows 桌面宿主验证了工程 Makefile、波形菜单、协议事务、独立窗口与虚拟设备。临时 Linux 工作区验证了 VCD、FST 和 TCP、UDP 回环，已清理。1 GiB 合成 VCD 的分阶段对照中，首窗可读中位数从 6,528.9 ms 降至 94.3 ms，完整索引中位数为 1,377.4 ms，热索引重开 69.8 ms。每组 3 次，未主动清除系统文件缓存。"
+        }
+      ],
+      "knownIssues": [
+        "支持 Windows 10 和 11 x64，需要 WebView2。程序尚未签名，请核对发布来源和 SHA-256。更新前保存工作、退出旧版并备份工程与 .digwriter 元数据。",
+        "便携版请完整解压。需要随附 X Server 时请选择安装版。远端 GUI 依赖 X11 转发、主机授权和应用自身的图形库。",
+        "FSDB 需用户提供经授权的外部读取器。物理串口、网卡采集、PCIe 板卡、USB 与 JESD204 硬件尚未实测。虚拟设备的结果仅用于复核协议和交互。",
+        "Verilator 模型和外部调试适配器需相应工具链。商业仿真器的交互式调试取决于工具开放的接口与许可。"
+      ],
+      "references": [
+        {
+          "label": "发布说明",
+          "path": "docs/reports/2026-12-27-3.1.0-发布说明.md"
+        },
+        {
+          "label": "变更记录",
+          "path": "CHANGELOG.md"
+        }
+      ]
+    },
     {
       "version": "3.0.0",
       "date": "2026-12-27",
