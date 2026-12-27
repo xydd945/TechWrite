@@ -40,7 +40,7 @@
     wb.inspect({source:'hdl',kind:'波形信号',title:g.name,time:at,signal:g.name,signals:choice,
       fields:{'选择':choice.length,'位宽':g.bits,'时刻':td.scaled(at,info().seconds),'值':td.format(value),'完整位串':value??'—'},
       actions:[{label:'查看协议映射',action:()=>SF.tracks?.configure()},
-        {label:'分析与编辑',action:()=>source.selectSignal(g.name)}]});
+        {label:'编辑采样记录…',action:()=>source.selectSignal(g.name)}]});
   }
   function pick(name,mode='single',inspect=true){
     if(!name)return;
@@ -73,7 +73,11 @@
   function context(menu,sig,event,item){
     if(sig&&!selected.has(sig.name))pick(sig.name,'single',false);
     const time=source.timeAt(event.clientX);
-    trigger('menu',{menu,item,sig,time,selected:names(),event});
+    const args={menu,item,sig,time,selected:names(),event};
+    trigger('menu',args);
+    for(const group of ['groups','source','analysis','decode','measure','control']){
+      trigger('menu:'+group,{...args,menu:menu.section?.(group)||menu});
+    }
   }
   function bind(serial){
     rev++;selected.clear();anchor=null;at=info().from;
@@ -150,11 +154,11 @@
   wb.provide('hdl',()=>{
     const s=info(),wave=s.active,valid=s.count>0;
     return [
-      {id:'wave.file',label:'打开波形记录…',glyph:'folder',action:()=>{SF.hdl.show('wave');document.getElementById('scope-file').click();},core:wave&&!valid?1:0},
+      {id:'wave.file',label:'打开波形记录…',glyph:'files',action:()=>{SF.hdl.show('wave');document.getElementById('scope-file').click();},core:wave&&!valid?1:0},
       {id:'wave.example',label:'载入模拟波形…',glyph:'hdl',action:demo,core:wave&&!valid?2:0},
-      {id:'wave.signals',label:'查找和选择信号…',glyph:'search',action:viaMenu,core:wave&&valid?2:0},
+      {id:'wave.signals',label:'查找和选择信号…',glyph:'scopeAdd',action:viaMenu,core:wave&&valid?2:0},
       {id:'wave.overview',label:'波形全览',glyph:'zoom',action:()=>SF.hdl.resetWaveView(),disabled:!valid,reason:'请先采集或打开波形',core:wave?4:0},
-      {id:'wave.zoom',label:'放大波形',glyph:'zoom',action:()=>source.zoom(.5),disabled:!valid,reason:'请先采集或打开波形'},
+      {id:'wave.zoom',label:'放大波形',glyph:'scopeIn',action:()=>source.zoom(.5),disabled:!valid,reason:'请先采集或打开波形'},
       {id:'wave.sim',label:s.running?'暂停仿真':'继续仿真',glyph:s.running?'pause':'run',action:s.stream?handle(()=>SF.simSession.act(s.running?'pause':'resume')):s.running?source.stop:source.run,
         disabled:s.stream?!SF.simSession?.capability(s.running?'pause':'resume'):s.offline||!s.circuit,reason:'需要可控制的仿真',core:wave&&!s.offline&&(s.stream||s.circuit)?1:0}
     ];

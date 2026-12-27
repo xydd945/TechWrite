@@ -3,6 +3,18 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
   const h=SF.hdl, dock=SF.dock;
   const ok=(value,why)=>{if(!value)throw Error(why);(profile.checks??=[]).push(why);};
   if(f.startsWith('guidehwprofile'))return waveProfile({f,arrange,openFiles,stable,profile,ok});
+  function waveCommand(category,id,doc=document){
+    const click=selector=>{
+      const control=doc.querySelector(selector);
+      if(!control||!control.offsetWidth||control.disabled)throw Error('Missing active command '+selector);
+      control.click();
+    };
+    if(doc.querySelector('.wave-menubar [data-cat=all]')){
+      click('.wave-menubar [data-cat=all]');
+      click('[data-ctx-id="wave.branch.'+category+'"]');
+    }else click('.wave-menubar [data-cat="'+category+'"]');
+    click('.dw-menu [data-ctx-id="'+id+'"]');
+  }
   function percentile(list) {
     const a=list.toSorted((a,b)=>a-b);
     return [a.length,...[.5,.95,1].map(q=>+a[Math.ceil(a.length*q)-1].toFixed(2))];
@@ -197,14 +209,14 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
       },'completed decoding',4500).catch(err=>{throw Error(err.message+' · '+$('#scope-status').textContent+' · '+JSON.stringify(tracks.list().map(t=>[t.error,t.spec,t.rows.length])));});
       await stable(130);
     };
-    pick('#scope-example');await wait(()=>$('.lab-modal[open]'),'example dialog');
+    waveCommand('file','wave.example');await wait(()=>$('.lab-modal[open]'),'example dialog');
     pick('.lab-modal[open] .wb-accent');await wait(()=>$(setup),'CSR mapping');
     ok(!tracks.list().length,'guesses require confirmation');
     ok($(setup+' [data-role="addr"]').value==='atlas_top.csr_addr','CSR address mapping shown');
     await actions(setup,1);
     ok(stats()[0].rows[0].fields.source===2&&stats()[0].rows[0].fields.enable===1,'120 ns decomposed CSR fields');
     ok($$('#hdl-wave [data-track-hit]').length===3,'waveform event chips');
-    pick('#scope-records');await wait(()=>$(recordPanel+' .scope-record'),'transaction list');await stable(180);
+    waveCommand('analysis','wave.transactions');await wait(()=>$(recordPanel+' .scope-record'),'transaction list');await stable(180);
     const view=timeline();pick(recordPanel+' .scope-record');
     await stable(100);
     ok(timeline()===view&&$(recordPanel+' .scope-detail').textContent.includes('source')&&$('#hdl-wave .scope-match'),'preview preserves zoom and highlights');
@@ -215,14 +227,14 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     h.resetWaveView();await stable(100);
     $('#hdl-wave [data-track-hit="1"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));await stable(100);
     ok(tracks.chosen()?.i===1&&$(recordPanel+' .scope-record.is-active').textContent.includes('IRQ_MASK'),'track selects list record');
-    pick('#scope-visibility');await stable(90);
+    waveCommand('view','protocol.visible');await stable(90);
     ok(!$('#hdl-wave [data-track-hit]')&&tracks.list()[0].rows.length===3,'global display off keeps results');
-    pick('#scope-visibility');await stable(90);
+    waveCommand('view','protocol.visible');await stable(90);
     ok($$('#hdl-wave [data-track-hit]').length===3,'global display restored');
     $('#hdl-wave [data-scope-command="hide"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));await stable(90);
     ok(!$('#hdl-wave [data-track-hit]'),'hide single track');
     tracks.hide(stats()[0].id,false);
-    pick('#scope-decode');await wait(()=>$(setup),'axis dialog');
+    waveCommand('analysis','wave.decode');await wait(()=>$(setup),'axis dialog');
     const control=(q,v)=>{const c=$(setup+' [aria-label="'+q+'"]');c.value=v;c.dispatchEvent(new Event('change',{bubbles:true}));};
     control('协议','axis');
     const multi=$(setup+' [aria-label="同时添加完整实例"]');
@@ -323,19 +335,19 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     ok(child.querySelectorAll('.scope-event').length===3&&wave.info().count===121,'waveform and records preserved');
     const plot=child.querySelector('#hdl-wave');
     ok(plot.offsetHeight>100&&plot.querySelector('svg').offsetWidth!==0,'waveform dimensions '+plot.clientWidth+'×'+plot.clientHeight);
-    child.querySelector('#scope-visibility').click();await stable(100);
+    waveCommand('view','protocol.visible',child);await stable(100);
     ok(!child.querySelector('.scope-event'),'child can hide protocol tracks');
-    child.querySelector('#scope-visibility').click();await stable(100);
+    waveCommand('view','protocol.visible',child);await stable(100);
     child.querySelector('.scope-event').dispatchEvent(new MouseEvent('click',{bubbles:true}));
     ok(tr.chosen().i===0&&h.waveView().a===old.a&&h.waveView().b===old.b,'child preview leaves range');
     await shot('detached-wave',{panel:'hdl',width:1440});
-    child.querySelector('#scope-decode').click();await stable(100);
+    waveCommand('analysis','wave.decode',child);await stable(100);
     ok(child.querySelector('.protocol-modal[open]'),'mapping opens in detached wave window');
     child.querySelector('.protocol-modal[open]').close();
     const line=plot.querySelector('.hdl-wave-label'),b=line.getBoundingClientRect();
     line.dispatchEvent(new MouseEvent('contextmenu',{clientX:b.left+13,clientY:b.top+4,bubbles:true,cancelable:true}));
     await stable(120);
-    ok(child.querySelector('.hdl-wave-menu')?.offsetWidth>50,'child right-click opens on correct screen');
+    ok(child.querySelector('.wave-context')?.offsetWidth>50,'child right-click opens on correct screen');
     h.closeWaveMenu();
     key(child.body,'o',{ctrlKey:true,altKey:true});await stable(200);
     ok(!x.has('hdl')&&h.waveView().b===old.b&&$('#hdl-wave .scope-event'),'shortcut returns live waveform');
@@ -1004,6 +1016,63 @@ async function engineering({f,arrange,openFiles,shot,area,stable,change,input,pi
     try{await remote.reconnect(next);}catch(e){changed=/版本/.test(String(e));}
     ok(changed&&remote.source().stale&&n.active()===vcd,'replacement cannot overwrite old trace');
     await n.close();ok(!remote.readers.size&&!(await invoke('trace_cache',{action:'inspect'})).active,'cache session freed');
+    return;
+  }
+  if(f==='guidehwwavemenu'){
+    await arrange([1440,'hdl']);h.show('wave');SF.scope.open(SF.samples.atlas());await stable(220);
+    const bar=$('#wave-deck'),label='.wave-quick [data-action]',settings='.wb-settings[open]';
+    const keys=()=> $$(label).map(b=>b.dataset.action);
+    const menu=name=>pick('.wave-menubar [data-cat="'+name+'"]');
+    const cmd=id=>pick('.dw-menu [data-ctx-id="'+id+'"]');
+    const width=()=>bar.scrollWidth<=bar.clientWidth+1;
+    ok(bar.offsetHeight<=40&&width()&&keys().length===5,'one row with five tools');
+    ok(!$('#wave-lab').open&&!$('#wave-lab').offsetHeight,'wave lab takes no space');
+    ok($$('.wave-menubar button').length===5,'file signals view analysis simulation');
+    menu('analysis');await stable(90);ok($('.wave-popup [data-ctx-id="wave.fft"]')?.offsetWidth>0,'FFT in analysis');
+    await shot('wave-menu');
+    SF.actionMenu.hide();let view=JSON.stringify(h.waveView());
+    pick('[data-action="wave.zoom"]');ok(JSON.stringify(h.waveView())!==view,'quick zoom');
+    pick('[data-action="wave.overview"]');ok(JSON.stringify(h.waveView())===view,'overview');
+    menu('signals');cmd('wave.edit');await stable(100);
+    ok($('#wave-lab').matches(':modal')&&$('[data-lab=values]').offsetHeight>0,'sample editing opens as dialog');
+    pick('[data-mode=derive]');ok($('[data-lab=expr]').offsetHeight>0&&!$('[data-lab=values]').offsetHeight,'quick formula');
+    pick('[data-mode=fft]');ok($('[data-lab=rate]').offsetHeight>0,'quick spectrum');pick('[data-lab=done]');
+    menu('view');cmd('wave.colors');cmd('wave.scheme.neon');ok($('#hdl-wave-scheme').value==='neon','palette from a nested menu');
+    menu('view');cmd('wave.colors');cmd('wave.scheme.classic');
+    pick('.wave-tune');const toggle=id=>pick('.wb-choice[data-key="'+id+'"] input');
+    toggle('wave.zoom');toggle('wave.fft');
+    pick('.wb-choice[data-key="wave.fft"] [aria-label="上移"]');
+    await shot('wave-tools');
+    pick(settings+' .wb-accent');await stable(120);
+    ok(keys()[3]==='wave.fft'&&!keys().includes('wave.zoom'),'pin hide reorder');
+    ok(JSON.parse(localStorage.getItem('sf-desk-toolbar-v1'))['wave.deck.offline'].order[3]==='wave.fft','offline preferences saved');
+    h.show('project');h.show('wave');await stable(85);ok(keys()[3]==='wave.fft','tab switch keeps order');
+    pick('.wave-tune');pick(settings+' footer button');pick(settings+' .wb-accent');await stable(100);
+    ok(keys()[1]==='wave.zoom'&&!keys().includes('wave.fft'),'restore defaults');
+    const field=$('#hdl-wave-filter');input(field,'csr');await stable(100);
+    ok($$('#hdl-wave .hdl-wave-label').length&&$$('#hdl-wave .hdl-wave-label').every(n=>n.textContent.includes('csr')),'filter only matching rows');
+    input(field,'');await stable(85);
+    const hit=$$('#hdl-wave .hdl-wave-label').find(el=>el.getAttribute('aria-label')?.includes('csr_wdata')||el.textContent.includes('csr_wdata'));
+    const rect=hit.getBoundingClientRect(),rightClick=()=>$('#hdl-wave').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:rect.left+10,clientY:rect.top+5}));
+    rightClick();await stable(70);
+    ok(!!$('.wave-context [data-ctx-id="lane.radix"]')&&$$('.wave-context .ctx-item').length<=15,'compact single bus menu');
+    cmd('lane.analysis');ok(!!$('.dw-menu [data-ctx-id="lane.edit"]'),'record editing available from bus');
+    SF.actionMenu.hide();SF.scope.selectMany(['atlas_top.csr_addr','atlas_top.csr_wdata']);
+    rightClick();await stable(70);
+    ok($('.wave-context')?.textContent.includes('分组所选信号')&&SF.scope.names().length===2,'multi-selection preserved');
+    cmd('lane.radix');ok(!!$('.dw-menu [data-ctx-id="lane.radix.hex"]'),'radix choices');
+    await shot('wave-context');SF.actionMenu.hide();
+    const original=bar.style.cssText;
+    for(const n of [770,655,490,374,238,179]){
+      bar.style.width=n+'px';await stable(80);
+      ok(width(),'no wrap at '+n+' px, content '+bar.scrollWidth);
+      if(n===238){
+        ok(!!$('.wave-overflow')&&!!$('.wave-menubar [data-cat=all]'),'narrow overflow');
+        menu('all');cmd('wave.branch.analysis');ok(!!$('.dw-menu [data-ctx-id="wave.fft"]'),'all menus in compact mode');SF.actionMenu.hide();
+        pick('.wave-overflow');ok(!!$('.wave-popup [data-ctx-id="wave.measures"]'),'overflow commands remain available');SF.actionMenu.hide();
+      }
+    }
+    bar.style.cssText=original;await stable(80);
     return;
   }
   if(f==='guidehwsdk'||f==='guidehwsdkrestore'){

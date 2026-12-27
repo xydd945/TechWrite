@@ -282,8 +282,8 @@
     ui={mode:modeField,grid,pins,readings,extra,clocks,empty};
     signal.addEventListener('abort',()=>{cancelCount();ui=null;},{once:true});refresh();
   }
-  w.when('menu',({menu,item,time,event})=>{
-    const id=event.target.closest?.('[data-cursor]')?.dataset.cursor;
+  w.when('menu:measure',({menu,item,time,event})=>{
+    const id=event.target?.closest?.('[data-cursor]')?.dataset.cursor;
     menu.append(item('在此添加测量游标   Alt + 单击',false,handle(()=>create(absolute(time)))),
       item('测量与区间…',false,show));
     if(id)menu.append(item('移除游标 '+id,false,()=>remove(id)));
@@ -299,7 +299,7 @@
     {id:'probe.clear',label:'清除游标',action:()=>{for(const id of [...book.points.keys()])book.remove(id);update();},disabled:!book.points.size,reason:'没有游标'}
   ];
   wb.define({id:panel,title:'波形测量',group:'data',glyph:'hdl',mount,actions});
-  wb.provide('hdl',()=>[{id:'wave.measures',label:'波形测量与游标',glyph:'hdl',action:show},...actions().slice(0,3).map(a=>({...a,id:'wave.'+a.id,core:0}))]);
+  wb.provide('hdl',()=>[{id:'wave.measures',label:'波形测量与游标',glyph:'scopeMeasure',action:show},...actions().slice(0,3).map(a=>({...a,id:'wave.'+a.id,core:0}))]);
   SF.measures={create,move,remove,mode,clock,count,interval,spectrum,clearSelection,show,bindDialog,down,restore:replace,
     book:()=>book,pair(a,b){book.pair(a,b);update();},cursor:()=>book.points.get(book.active)?.t??absolute(w.cursor()),ready:()=>before};
 })(window.SF);

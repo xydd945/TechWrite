@@ -312,7 +312,7 @@
     w.svg(ctx.svg,'line',{x1:x,x2:x,y1:ctx.top,y2:ctx.H,'pointer-events':'none',
       'stroke-dasharray':'3 4',stroke:'var(--term-ochre)','stroke-width':1.3,opacity:.85});
   });
-  w.when('menu',({menu,item,sig})=>{
+  w.when('menu:analysis',({menu,item,sig})=>{
     if(!sig)return;
     menu.append(item('添加状态映射…',false,safe(()=>configure(sig.name))));
   });

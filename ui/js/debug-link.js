@@ -155,7 +155,7 @@
     if(registerRefs(t,r).length)buttons.prepend(btn('查看寄存器',null,handle(()=>locateRegister(t,r))));
     node.append(buttons);
   });
-  wave.when('menu',({sig,menu,item})=>{
+  wave.when('menu:source',({sig,menu,item})=>{
     if(!sig)return;
     menu.append(item('转到 RTL 定义',false,handle(()=>locateRtl(sig.name))),
       item('查看驱动、使用和实例连接',false,handle(()=>locateRtl(sig.name,true))));

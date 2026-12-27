@@ -4346,17 +4346,20 @@
     if(cfg.scenario==='wavelab'){
       SF.dock.toggleGroupMax('hdl');await paint();await sleep(300);
       const item=name=>$('#wave-lab [data-lab="'+name+'"]');
-      $('#wave-lab').open=true;await paint();
+      SF.scope.source.selectSignal('frame');await paint();
       item('signal').value='frame';item('signal').dispatchEvent(new Event('change'));
       item('values').value='0 0 1 1';item('a').value=0;item('b').value=15;item('edit').click();
       ensure(trace('frame')[1]==='0' || BigInt('0x'+trace('frame')[1])===0n,'edit sample');
+      $('#wave-lab [data-mode=derive]').click();
       item('name').value='invertLSB';item('expr').value='~frame[0]';item('derive').click();
-      ensure(m._waveCols().invertLSB?.[0][0]===1,'derived bit');
+      await wait(()=>m._waveCols().invertLSB?.[0][0]===1,'derived bit',6000);await paint();
       item('undo').click();ensure(!m._waveCols().invertLSB,'undo');item('redo').click();
       ensure(m._waveCols().invertLSB?.[2][0]===0,'redo');
+      $('#wave-lab [data-mode=fft]').click();
       item('rate').value='1024';item('fft').click();
       await wait(()=>!item('spectrum').hidden,'spectrum',6000);
       ensure(item('status').textContent.includes('256'),'FFT 256 Hz');
+      item('done').click();await paint();
       host.scrollTop=0;await paint();
       const first=m._laneRects()[0],rect=host.getBoundingClientRect();
       host.dispatchEvent(new WheelEvent('wheel',{shiftKey:true,deltaY:-100,clientY:rect.y+first.top+5,bubbles:true,cancelable:true}));
@@ -4407,6 +4410,7 @@
       await filter('frame');
       await capture('bank');
       await select('frame');
+      $('[data-ctx-id="lane.drive"]').click();await paint();
       ensure($('.hdl-wave-drive input').value==='0x80000000000000a5','drive menu reads full input');
       const drive=value=>{$('.hdl-wave-drive input').value=value;$('.hdl-wave-drive button').click();};
       drive('0x10000000000000000');await paint();
@@ -4414,7 +4418,7 @@
       drive('0x0000000000000013');await paint();
       ensure(last('mirror')==='0000000000000013','drive through UI');
       await select('frame');
-      Array.from(document.querySelectorAll('.hdl-wave-menu-item')).find(el=>el.textContent==='折叠成总线').click();
+      const fold=$('[data-ctx-id="lane.bus"]');ensure(fold.textContent==='折叠成总线','fold available');fold.click();
       ensure(m.laneModel().length===1 && m.laneModel()[0].kind==='bus','folded filtered bus');
       await filter('');
       $('#hdl-settings').click();await paint();

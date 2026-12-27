@@ -434,11 +434,11 @@
   }
   wb.define({id:panel,title:'协议事务',group:'data',glyph:'hdl',mount,actions});
   wb.provide('hdl',()=>[
-    {id:'wave.decode',label:'波形协议解码…',glyph:'hdl',action:()=>{SF.hdl.show('wave');configure();},core:info().active?3:0},
+    {id:'wave.decode',label:'波形协议解码…',glyph:'scopeDecode',action:()=>{SF.hdl.show('wave');configure();},core:info().active?3:0},
     {id:'wave.transactions',label:'查看协议事务',glyph:'registers',action:()=>openList()},
     ...actions().filter(x=>x.id!=='protocol.add').map(x=>({...x,core:0}))
   ]);
-  when('menu',({menu,item,selected})=>{
+  when('menu:decode',({menu,item,selected})=>{
     menu.append(item('解码所选信号…'+(selected.length?' · '+selected.length:''),false,()=>configure()),
       item('协议事务',false,()=>openList()),item('显示协议轨道',enabled,()=>visible()));
   });

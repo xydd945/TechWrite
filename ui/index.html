@@ -58,6 +58,7 @@
 <link rel="stylesheet" href="css/engineering.css">
   <link rel="stylesheet" href="css/scope.css">
   <link rel="stylesheet" href="css/wave-analytics.css">
+  <link rel="stylesheet" href="css/wave-deck.css">
   <link rel="stylesheet" href="css/tasks.css">
 <link rel="stylesheet" href="css/vscode-themes.css">
 </head>
@@ -721,58 +722,55 @@
             <pre id="hdl-trace" class="hdl-trace" hidden aria-label="视图事件记录"></pre>
           </div>
           <div id="hdl-pane-wave" class="hdl-pane hdl-pane-wave hidden">
-          <div class="hdl-toolbar hdl-wave-controls">
-            <button type="button" id="hdl-wave-run" class="hdl-btn" disabled>▶ 运行</button>
-            <button type="button" id="hdl-wave-step" class="hdl-btn" title="自动模式翻转一次时钟，手动模式仅传播当前输入" disabled>单步</button>
-            <button type="button" id="hdl-wave-reset" class="hdl-btn" title="按所选复位电平驱动，使用自动时钟时包含有效边沿" disabled>复位</button>
-            <input type="search" id="hdl-wave-filter" aria-label="按端口名称筛选波形" placeholder="筛选端口" autocomplete="off" spellcheck="false">
-          </div>
-          <div class="hdl-toolbar">
-              <button type="button" id="hdl-wave-clear" class="hdl-btn" title="清空已记录的波形">清空</button>
-              <button type="button" id="hdl-wave-fit" class="hdl-btn" title="回到全览（双击波形也行）">全览</button>
-              <button type="button" id="hdl-wave-copy" class="hdl-btn" title="把当前视窗里的波形复制成图片（PNG，透明背景）">复制波形</button>
-              <label class="hdl-wave-unit-wrap" title="横轴单位：拍 = clk 上升沿计数，ms / s 按「设置 → 节拍」换算成时间">
-                <span class="hdl-wave-unit-label">刻度</span>
-                <select id="hdl-wave-unit" class="hdl-wave-unit">
-                  <option value="cycle">拍</option>
-                  <option value="ms">ms</option>
-                  <option value="s">s</option>
-                </select>
-              </label>
-              <label class="hdl-wave-unit-wrap" title="波形配色方案（也会记在设置里，下次打开还用它）">
-        <span class="hdl-wave-unit-label">配色</span>
-        <select id="hdl-wave-scheme" class="hdl-wave-unit">
-          <option value="classic">经典</option>
-          <option value="neon">霓虹</option>
-          <option value="forest">林间</option>
-          <option value="mono">单色</option>
-        </select>
-      </label>
-      <span id="hdl-wave-hint" class="hdl-hint">滚轮缩放、拖框放大、双击回全览 · 拖中间分隔线改名字列宽 · 右键设总线/进制/模拟</span>
+            <div id="wave-deck" aria-label="波形命令">
+              <div class="wave-menubar" role="menubar" aria-label="波形菜单"></div>
+              <div class="wave-quick" role="toolbar" aria-label="波形快捷工具"></div>
+              <label class="wave-filter"><input type="search" id="hdl-wave-filter" aria-label="筛选可见信号" placeholder="筛选信号" autocomplete="off" spellcheck="false"></label>
             </div>
-            <div class="scope-bar" role="toolbar" aria-label="波形工具">
-              <button type="button" id="scope-file" title="打开波形记录">打开</button>
-              <button type="button" id="scope-example" title="载入模拟协议波形，不访问硬件">示例</button>
-              <button type="button" id="scope-signals" title="选择或查找信号。按 Ctrl 多选，Shift 连选">信号</button>
-              <span class="scope-divider"></span>
-              <button type="button" id="scope-decode" title="选择协议，检查角色映射并添加解码轨道">＋ 协议解码</button>
-              <button type="button" id="scope-visibility" title="打开或隐藏所有协议轨道" aria-pressed="true">显示协议</button>
-              <button type="button" id="scope-records" title="查看协议事务和解码错误">事务</button>
-              <span id="scope-status" role="status"></span>
-            </div>
-            <details id="wave-lab" class="wave-lab">
-              <summary>波形分析与编辑 <span>表达式 · FFT · 双游标</span></summary>
-              <div class="flow-row"><button id="trace-open">打开 VCD</button><input id="trace-input" type="file" accept=".vcd" hidden><button id="trace-live" hidden>返回仿真</button><span id="trace-state" role="status"></span></div>
-              <div class="flow-row"><select data-lab="signal" aria-label="分析信号"></select><button data-lab="undo" disabled>撤销</button><button data-lab="redo" disabled>重做</button></div>
-              <div class="flow-row"><label>A <input type="number" min="0" value="0" data-lab="a"></label><label>B <input type="number" min="0" data-lab="b"></label><span data-lab="delta"></span></div>
-              <div class="flow-row"><input data-lab="values" aria-label="循环写入值" placeholder="如 0 1 或 0xFF"><button data-lab="edit">写入选区</button></div>
-              <p>只编辑采样记录，不反向驱动电路。按 Alt 点击波形设置游标，Shift 加滚轮调整行高。</p>
-              <div class="flow-row"><input data-lab="name" placeholder="新信号名" aria-label="新信号名"><button data-lab="insert">插入信号</button></div>
-              <div class="flow-row"><input data-lab="expr" placeholder="(data[3:0] ^ 3) &amp; mask" aria-label="信号运算表达式"><button class="wave-submit" data-lab="derive">添加信号</button></div>
-              <div class="flow-row"><label>采样率 Hz <input data-lab="rate" type="number" min="0" value="1000"></label><select data-lab="window" aria-label="窗函数"><option value="hann">Hann</option><option value="rect">矩形窗</option></select><label><input type="checkbox" data-lab="signed">有符号</label><button data-lab="fft" class="wave-submit">FFT</button></div>
-              <canvas data-lab="spectrum" hidden></canvas><output data-lab="status" aria-live="polite"></output>
-            </details>
             <div id="hdl-wave" class="hdl-wave" tabindex="0" aria-label="波形图" title="滚轮浏览信号，Ctrl 加滚轮缩放时间，Shift 加滚轮调整信号高度，Alt 加滚轮平移。右键可更改进制或驱动输入。" data-own-context-menu="1"></div>
+            <div id="wave-foot">
+              <span class="wave-mode"></span><span id="trace-state" role="status"></span>
+              <span id="hdl-wave-hint" class="hdl-hint"></span><span id="scope-status" role="status"></span>
+            </div>
+            <input id="trace-input" type="file" accept=".vcd" hidden>
+            <!-- Command endpoints for the embedded simulator and legacy integrations. -->
+            <div hidden id="wave-bindings">
+              <button id="hdl-wave-run" disabled></button><button id="hdl-wave-step" disabled></button><button id="hdl-wave-reset" disabled></button>
+              <button id="hdl-wave-clear"></button><button id="hdl-wave-fit"></button><button id="hdl-wave-copy"></button>
+              <select id="hdl-wave-unit" aria-label="刻度"><option value="cycle">拍</option><option value="ms">ms</option><option value="s">s</option></select>
+              <select id="hdl-wave-scheme" aria-label="配色"><option value="classic">经典</option><option value="neon">霓虹</option><option value="forest">林间</option><option value="mono">单色</option></select>
+              <button id="scope-file"></button><button id="scope-example"></button><button id="scope-signals"></button>
+              <button id="scope-decode"></button><button id="scope-visibility" aria-pressed="true"></button><button id="scope-records"></button>
+              <button id="trace-open"></button><button id="trace-live" hidden></button>
+            </div>
+            <dialog id="wave-lab" class="wb-settings wave-lab" aria-labelledby="wave-edit-caption">
+              <header><strong id="wave-edit-caption">采样记录</strong><button type="button" data-lab="close" aria-label="关闭">×</button></header>
+              <div class="wave-lab-body">
+                <div class="wave-lab-modes" role="group" aria-label="记录工具">
+                  <button data-mode="edit">编辑样本</button><button data-mode="derive">快速运算</button><button data-mode="fft">快速频谱</button>
+                </div>
+                <label class="wave-edit-field">信号<select data-lab="signal" aria-label="分析信号"></select></label>
+                <div class="flow-row" data-for="edit fft">
+                  <label>起点 A <input type="number" min="0" value="0" data-lab="a"></label>
+                  <label>终点 B <input type="number" min="0" data-lab="b"></label>
+                  <span data-lab="delta"></span>
+                </div>
+                <div data-for="edit">
+                  <div class="flow-row"><input data-lab="values" aria-label="循环写入值" placeholder="循环写入值，如 0 1 或 0xFF"><button class="wave-submit" data-lab="edit">写入选区</button></div>
+                  <p>起点和终点使用采样序号。编辑只影响当前记录，不会驱动电路或改写原文件。</p>
+                </div>
+                <div data-for="derive">
+                  <div class="flow-row"><input data-lab="name" placeholder="新信号名" aria-label="新信号名"><button data-lab="insert">插入信号</button></div>
+                  <div class="flow-row"><input data-lab="expr" placeholder="(data[3:0] ^ 3) &amp; mask" aria-label="信号运算表达式"><button class="wave-submit" data-lab="derive">添加信号</button></div>
+                </div>
+                <div data-for="fft">
+                  <div class="flow-row"><label>采样率 Hz <input data-lab="rate" type="number" min="0" value="1000"></label><select data-lab="window" aria-label="窗函数"><option value="hann">Hann</option><option value="rect">矩形窗</option></select><label><input type="checkbox" data-lab="signed">有符号</label><button data-lab="fft" class="wave-submit">FFT</button></div>
+                  <canvas data-lab="spectrum" hidden></canvas>
+                </div>
+                <output data-lab="status" aria-live="polite"></output>
+              </div>
+              <footer><button data-lab="undo" disabled>撤销</button><button data-lab="redo" disabled>重做</button><button data-lab="done">完成</button></footer>
+            </dialog>
           </div>
         </div>
       </section>
@@ -2910,6 +2908,7 @@
   <script src="js/signal-groups.js"></script>
   <script src="js/debug-link.js"></script>
   <script src="js/wave-formula.js"></script>
+  <script src="js/wave-deck.js"></script>
   <script src="js/menubar.js"></script>
 <script src="js/window-chrome.js"></script>
 <script src="js/font-size.js"></script>

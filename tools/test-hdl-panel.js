@@ -31,7 +31,7 @@ const HDL_SRC = read('ui/js/hdl.js');
 const NODEGRAPH_SRC = read('ui/js/nodegraph.js');
 const WORKER_SRC = read('ui/js/hdl-synth.worker.js');
 const RECIPE_SRC = read('ui/js/hdl-synth.script.js');
-const CSS = read('ui/css/app.css');
+const CSS = read('ui/css/app.css')+read('ui/css/wave-deck.css');
 
 const PANEL_HTML = (INDEX.match(/<section id="hdl-panel"[\s\S]*?id="hdl-wave"[\s\S]*?<\/section>/) || [''])[0];
 const EXTERNALS = ['https://8bitworkshop.com/', 'https://useotools.com/zh/online-verilog-compiler', 'https://digitaljs.tilk.eu/'];
@@ -1299,10 +1299,18 @@ function test(name, fn) {
     const o = hdl._opts();
     Object.keys(o).forEach(function (k) { delete o[k]; });
   };
-  const ctxMenu = function () { return w.document.body.querySelector('.hdl-wave-menu'); };
+  const ctxMenu = function () { return w.document.body.querySelector('.wave-context'); };
   const menuItems = function () {
     const m = ctxMenu();
-    return m ? Array.from(m.querySelectorAll('.hdl-wave-menu-item')) : [];
+    return m ? Array.from(m.querySelectorAll('.ctx-item')) : [];
+  };
+  const branchItems = function (id) {
+    const trigger=ctxMenu().querySelector('[data-ctx-id="lane.'+id+'"]');
+    assert.ok(trigger, 'Missing waveform menu '+id);
+    trigger.click();
+    const nested=w.document.getElementById(trigger.getAttribute('aria-controls'));
+    assert.ok(nested?.classList.contains('dw-menu'),id+' submenu');
+    return Array.from(nested.querySelectorAll('.ctx-item'));
   };
   const laneY = function (idx) {
     const rows = hdl._rows();
@@ -1408,9 +1416,9 @@ function test(name, fn) {
     const labels = menuItems().map(function (b) { return b.textContent; });
     assert.ok(ctxMenu(), '右键没出菜单');
     assert.ok(labels.some(function (t) { return t.indexOf('折叠成总线') === 0; }), '缺折叠项：' + labels.join(' / '));
-    assert.ok(labels.some(function (t) { return t.indexOf('进制：十六进制') === 0; }), '缺进制项：' + labels.join(' / '));
-    assert.ok(labels.some(function (t) { return t.indexOf('转模拟波形') === 0; }), '缺模拟项：' + labels.join(' / '));
-    const hexItem = menuItems().filter(function (b) { return b.textContent.indexOf('十六进制') >= 0; })[0];
+    assert.ok(labels.some(function (t) { return t.indexOf('显示进制') === 0; }), '缺进制项：' + labels.join(' / '));
+    assert.ok(labels.some(function (t) { return t.indexOf('信号显示') === 0; }), '缺模拟项：' + labels.join(' / '));
+    const hexItem = branchItems('radix').filter(function (b) { return b.textContent.indexOf('十六进制') >= 0; })[0];
     hexItem.click();
     assert.strictEqual(ctxMenu(), null, '点完菜单没收起');
     assert.strictEqual(hdl._opts().cnt.radix, 'hex', '进制没记下来');
@@ -1428,7 +1436,7 @@ function test(name, fn) {
     hdl.laneOpts('cnt').bus = true;
     hdl.resetWaveView();
     hdl.openWaveMenu({ clientX: 160, clientY: laneY(1) });
-    const item = menuItems().filter(function (b) { return b.textContent === '转模拟波形'; })[0];
+    const item = branchItems('style').filter(function (b) { return b.textContent === '转模拟波形'; })[0];
     assert.ok(item, '没有「转模拟波形」：' + menuItems().map(function (b) { return b.textContent; }).join(' / '));
     item.click();
     assert.strictEqual(hdl._opts().cnt.analog, true, '模拟开关没记下来');
@@ -1533,6 +1541,7 @@ function test(name, fn) {
     const before = hdl.laneModel().length;
     assert.ok(before >= 2, '车道太少，测不了隐藏：' + before);
     hdl.laneOpts('clk').hidden = true;
+    hdl.laneOpts('cnt').radix = 'binary';
     hdl.resetWaveView();
     assert.strictEqual(hdl.laneModel().length, before - 1, '隐藏没生效');
     const host = $('hdl-wave');
@@ -1544,32 +1553,32 @@ function test(name, fn) {
     assert.ok(item, '空白处右键没有「显示全部信号」：' + menuItems().map(function (b) { return b.textContent; }).join(' / '));
     item.click();
     assert.strictEqual(hdl.laneModel().length, before, '没恢复被隐藏的道');
-    assert.strictEqual(Object.keys(hdl._opts()).length, 0, '重启后选项没清空');
+    assert.strictEqual(hdl._opts().cnt.radix, 'binary', '显示全部信号时不应覆盖进制');
   });
 
-  await test('波形右键：仿真在跑时重画不会把菜单冲掉（收起后补画）', function () {
+  await test('波形右键：仿真在跑时菜单和绘图区独立更新', function () {
     resetLaneOpts();
     hdl.resetWaveView();
     hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
     assert.ok(ctxMenu(), '菜单没打开');
-    /* 每拍都会走 renderWave：菜单开着时应当只记账，不重画 */
+    /* 每拍都会走 renderWave，菜单应保持打开 */
     hdl.resetWaveView();
     hdl.resetWaveView();
     assert.ok(ctxMenu(), '每次重画都把菜单冲掉了（右键菜单在跑仿真时点不到）');
     hdl.closeWaveMenu();
     assert.strictEqual(ctxMenu(), null, '收起后菜单还在');
-    assert.ok($('hdl-wave').querySelector('.hdl-wave-svg'), '收起后没有补画一次');
+    assert.ok($('hdl-wave').querySelector('.hdl-wave-svg'), '收起菜单后波形消失');
   });
 
-  await test('波形右键：单根线也能隐藏（菜单里有「隐藏这道」）', function () {
+  await test('波形右键：单根线也能隐藏（菜单里有「隐藏此信号」）', function () {
     resetLaneOpts();
     hdl.resetWaveView();
     const before = hdl.laneModel().length;
     /* 第 0 道是单比特的 clk：这一档菜单不该只有「全览／复制」 */
     hdl.openWaveMenu({ clientX: 140, clientY: laneY(0) });
     const labels = menuItems().map(function (b) { return b.textContent; });
-    assert.ok(labels.indexOf('隐藏这道') >= 0, '单根线的菜单里没有「隐藏这道」：' + labels.join(' / '));
-    menuItems().filter(function (b) { return b.textContent === '隐藏这道'; })[0].click();
+    assert.ok(labels.indexOf('隐藏此信号') >= 0, '单根线的菜单里没有「隐藏此信号」：' + labels.join(' / '));
+    menuItems().filter(function (b) { return b.textContent === '隐藏此信号'; })[0].click();
     assert.strictEqual(hdl.laneModel().length, before - 1, '单根线隐藏没生效');
     hdl.closeWaveMenu();
   });
@@ -1590,7 +1599,7 @@ function test(name, fn) {
   await test('静态：刻度选择器、右键监听、菜单与总线样式都在', function () {
     assert.ok(/id="hdl-wave-unit"/.test(PANEL_HTML), '面板里没有刻度单位选择器');
     assert.ok(/addEventListener\('contextmenu', onWaveContextMenu\)/.test(HDL_SRC), '没绑 contextmenu');
-    ['.hdl-wave-menu', '.hdl-wave-busval', '.hdl-wave-analog', '.hdl-wave-tick-label', '.hdl-wave-unit']
+    ['.wave-context', '.hdl-wave-busval', '.hdl-wave-analog', '.hdl-wave-tick-label', '.hdl-wave-unit']
       .forEach(function (cls) { assert.ok(CSS.indexOf(cls) >= 0, 'app.css 缺 ' + cls); });
   });
 
@@ -1739,7 +1748,7 @@ function test(name, fn) {
     assert.strictEqual(hdl.wavePalette(), 'classic', '非法名字没回落');
   });
 
-  await test('配色：工具栏下拉能切，右键菜单里也有一组「配色：」并标出当前项', function () {
+  await test('配色：更改设置后右键配色子菜单标出当前项', function () {
     const sel = $('hdl-wave-scheme');
     sel.value = 'forest';
     sel.dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -1748,7 +1757,7 @@ function test(name, fn) {
 
     const host = $('hdl-wave');
     host.dispatchEvent(new w.MouseEvent('contextmenu', { clientX: 200, clientY: laneY(1), bubbles: true, cancelable: true }));
-    const paletteItems = menuItems().filter(function (b) { return /^配色：/.test(b.textContent); });
+    const paletteItems = branchItems('colors');
     assert.strictEqual(paletteItems.length, 4, '菜单里的配色项不是 4 个：' + paletteItems.map(function (b) { return b.textContent; }).join(','));
     const checked = paletteItems.filter(function (b) { return b.getAttribute('aria-checked') === 'true'; });
     assert.strictEqual(checked.length, 1, '没有恰好一项标为当前配色：' + checked.length);

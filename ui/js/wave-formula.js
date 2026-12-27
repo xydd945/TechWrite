@@ -203,7 +203,7 @@
     if(preset)apply(preset);else choose(seed);
     return dlg;
   }
-  w.when('menu',({menu,item,sig})=>{
+  w.when('menu:analysis',({menu,item,sig})=>{
     if(!sig)return;
     menu.append(item('创建虚拟信号…',false,handle(()=>configure(sig.name))),
       item('多维重组与字节序…',false,handle(()=>configure(sig.name,true))));

@@ -130,7 +130,7 @@
     } else if(item.label?.length>17)button.title=item.label;
     if(theme && item.checked)button.appendChild(SF.glyph.icon('check'));
     if(item.title)button.title=item.title;
-    const pin=current.zone==='menubar'?null:SF.panelOptions?.pinState?.(current.panel,item);
+    const pin=['menubar','wave','wave-lane'].includes(current.zone)?null:SF.panelOptions?.pinState?.(current.panel,item);
     if(pin!=null){
       button.title=[button.title,'Alt + 点击'+(pin?'取消固定':'固定到此面板')].filter(Boolean).join(' · ');
       button.dataset.pin=pin?'on':'off';
@@ -363,7 +363,7 @@
   SF.surfaces?.onWindow('blur',()=>hide());
   document.addEventListener('pointerdown',e=>{
     if(!current || contains(e.target))return;
-    if(current.zone==='menubar' && current.trigger?.contains(e.target))return;
+    if((current.zone==='menubar'||current.zone==='wave') && current.trigger?.contains(e.target))return;
     hide();
   },true);
   document.addEventListener('mousedown',e=>{if(current && contains(e.target))e.preventDefault();},true);

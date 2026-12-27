@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+'use strict';
+const assert=require('node:assert/strict');
+const boot=require('./lib-ui-boot');
+(async()=>{
+  const app=boot({dock:true}),win=app.window,d=win.document;
+  const $=s=>d.querySelector(s),$$=s=>Array.from(d.querySelectorAll(s));
+  try{
+    assert.ok(await app.waitFor(()=>win.SF?.dock?.isActive(),10000));
+    const {workbench:wb,scope:w,waveDeck:deck,samples,actionMenu}=win.SF;
+    const bar=$('#wave-deck');
+    let width=900;
+    Object.defineProperty(bar,'clientWidth',{get:()=>width});
+    const recording=samples.atlas();
+    const seed=recording.signals[0];
+    for(let i=0;i<4096;i++)recording.signals.push({...seed,name:'extra.pin_'+i});
+    w.open(recording);deck.paint();
+    assert.equal(deck.profile().key,'wave.deck.offline');
+    assert.equal($$('.wave-quick [data-action]').length,5);
+    assert.equal($$('.wave-menubar button').length,5);
+    $('.wave-menubar [data-cat=analysis]').click();
+    assert.ok($('.wave-popup [data-ctx-id="wave.fft"]'));
+    assert.ok($('.wave-popup [data-ctx-id="wave.probe.clock"]').disabled);
+    actionMenu.hide();
+    w.source.selectSignal('extra.pin_4095');
+    const pick=$('#wave-lab [data-lab=signal]');
+    assert.equal(pick.tagName,'INPUT');
+    assert.equal(pick.value,'extra.pin_4095');
+    pick.value='extra';pick.dispatchEvent(new win.Event('input'));
+    assert.ok(!pick.validity.valid);
+    assert.ok($$('#wave-lab datalist option').length<=96);
+    pick.value='extra.pin_2048';pick.dispatchEvent(new win.Event('input'));
+    assert.ok(pick.validity.valid);
+    $('#wave-lab [data-lab=done]').click();
+    width=220;deck.paint();
+    assert.ok($('.wave-overflow'));assert.ok($('.wave-menubar [data-cat=all]'));
+    wb.configure('hdl');
+    $('.wb-choice[data-key="wave.zoom"] input').click();
+    $('.wb-choice[data-key="wave.fft"] input').click();
+    $('.wb-settings[open] .wb-accent').click();
+    width=940;deck.paint();
+    assert.ok($('.wave-quick [data-action="wave.fft"]'));
+    assert.ok(!$('.wave-quick [data-action="wave.zoom"]'));
+    assert.equal(wb.invoke('hdl','wave.zoom'),true);
+    w.open(samples.atlas());w.source.selectSignal('atlas_top.csr_wdata');
+    assert.equal($('#wave-lab [data-lab=signal]').tagName,'SELECT');
+    assert.equal($('#wave-lab [data-lab=signal]').value,'atlas_top.csr_wdata');
+    assert.deepEqual(app.errors,[]);
+    console.log('PASS responsive command deck and bounded signal selector for 4,120 signals');
+  }finally{win.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

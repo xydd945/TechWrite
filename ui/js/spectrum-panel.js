@@ -255,14 +255,14 @@
   });
   w.when('bind',()=>{if(!wb.locked(id))clear();else stop();});
   document.addEventListener('sf:workspace-changed',clear);
-  w.when('menu',({sig,menu,item})=>{
+  w.when('menu:analysis',({sig,menu,item})=>{
     if(sig)menu.append(item('分析此信号的频谱…',false,handle(()=>setup.setup(sig.name))));
   });
   wb.define({id,title:'FFT 频谱',group:'data',glyph:'hdl',mount,actions,onClose(){
     setTimeout(()=>{if(!SF.screens?.has(id)&&!SF.dock.isPanelOpen(id))clear();},0);
   }});
   wb.provide('hdl',()=>[
-    {id:'wave.fft',label:'新建频谱分析…',action:handle(()=>showSource({name:w.names()[0]})),glyph:'hdl',
+    {id:'wave.fft',label:'FFT 频谱分析…',action:handle(()=>showSource({name:w.names()[0]})),glyph:'scopeSpectrum',
       disabled:!w.info().count,reason:'请先采集或打开波形'},
     {id:'wave.fft.demo',label:'载入 ADC 频谱示例',action:confirm,glyph:'hdl'}
   ]);

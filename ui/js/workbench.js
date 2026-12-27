@@ -201,6 +201,9 @@
     return list.filter(Boolean);
   }
   function context(id) {
+    if(id==='hdl'&&SF.waveDeck?.active())return [{items:[
+      {id:'wb.wave',label:'波形操作',glyph:'hdl',getGroups:()=>SF.waveDeck.combined()}
+    ]}];
     const items=extra(id);
     if(!items.length)return [];
     return [{title:'面板工具',items:items.map(item=>({...item,rank:item.rank||2,title:reason(item)}))}];
@@ -250,6 +253,7 @@
     return [...actions(panel).values()].map(a=>({...a,action:()=>invoke(panel,a.id),title:a.reason||a.hint||a.label}));
   }
   function menu(panel,trigger,keyboard=false){
+    if(panel==='hdl'&&SF.waveDeck?.active())return SF.waveDeck.all(trigger,keyboard);
     const box=trigger.getBoundingClientRect();
     const root=el('div','dw-menu wb-more');
     document.body.append(root);
@@ -263,6 +267,7 @@
     refreshFrame=requestAnimationFrame(()=>{
       refreshFrame=0;
       for(const host of headers)host.paint();
+      SF.waveDeck?.paint();
     });
   }
   function header(group,editor=false){
@@ -290,7 +295,7 @@
         const size=width||bar.parentElement?.clientWidth||300;
         const cap=editor?(size<520?1:size<770?2:4):(size<210?1:size<255?2:size<370?3:size<505?4:5);
         const items=actions(id);
-        const ids=preferred(id,items).slice(0,cap);
+        const ids=id==='hdl'&&SF.waveDeck?.active()?['wb.lock']:preferred(id,items).slice(0,cap);
         const signature=id+'|'+JSON.stringify(ids.map(k=>{const a=items.get(k);return [k,a.label,a.hint,a.reason,a.checked,!!a.disabled,a.glyph];}))+'|'+locks.has(id);
         if(signature===key)return;
         key=signature;bar.dataset.wbPanel=id;
@@ -320,17 +325,23 @@
     });
     return view;
   }
+  function profileItems(profile,list){
+    return (prefs[profile.key]?.order||profile.defaults).filter(k=>list.has(k));
+  }
   function configure(id,focusId) {
     if(!id)return;
+    const profile=id==='hdl'&&SF.waveDeck?.active()?SF.waveDeck.profile():null;
+    const key=profile?.key||id;
     const dialog=el('dialog','wb-settings');
     dialog.setAttribute('aria-label','自定义常用操作');
-    const list=actions(id);
-    const saved=prefs[id]||{};
-    let pinned=preferred(id,list),hidden=[...(saved.hidden||[])];
+    const list=profile?profile.items():actions(id);
+    const saved=prefs[key]||{};
+    let pinned=profile?profileItems(profile,list):preferred(id,list),hidden=[...(saved.hidden||[])];
     const header=el('header');
-    header.append(el('strong','',title(id)+' · 常用操作'),btn('取消','close',()=>dialog.close()));
+    header.append(el('strong','',profile?.title||title(id)+' · 常用操作'),btn('取消','close',()=>dialog.close()));
     const content=el('div','wb-choice-list'),footer=el('footer');
     const reset=btn('恢复默认',null,()=>{
+      if(profile){pinned=profile.defaults.filter(k=>list.has(k));hidden=[];filter.value='';render();return;}
       const old=prefs[id];delete prefs[id];
       pinned=preferred(id,list);hidden=[];
       if(old)prefs[id]=old;
@@ -338,14 +349,18 @@
     });
     const apply=btn('应用',null,()=>{
       const values={order:pinned,pinned,hidden};
-      const updated={...prefs,[id]:values};
+      const updated={...prefs,[key]:values};
       if(save(registryKey,updated)){prefs=updated;dialog.close();refresh();}
     },'wb-accent');
+    const filter=el('input','wb-choice-filter');
+    filter.type='search';filter.placeholder='查找命令';filter.setAttribute('aria-label',filter.placeholder);
+    filter.oninput=()=>render();
     function render(){
       const fragment=document.createDocumentFragment();
       const order=[...new Set([...pinned,...list.keys()])].filter(k=>list.has(k));
       for(const k of order){
         const item=list.get(k),row=el('div','wb-choice');
+        if(filter.value&&!item.label.toLowerCase().includes(filter.value.trim().toLowerCase()))continue;
         row.dataset.key=k;
         const at=pinned.indexOf(k),on=at>=0;
         const field=el('input');field.type='checkbox';field.checked=on;
@@ -373,7 +388,9 @@
     }
     function focus(key){Array.from(content.children).find(c=>c.dataset.key===key)?.querySelector('input')?.focus();}
     footer.append(reset,btn('取消',null,()=>dialog.close()),apply);
-    dialog.append(header,el('p','','勾选并排序标题栏按钮。空间不足的操作可在更多菜单中找到。'),content,footer);
+    dialog.append(header,el('p','',profile?'勾选并排序，放不下的操作会收入更多菜单。':'勾选并排序标题栏按钮。空间不足的操作可在更多菜单中找到。'));
+    if(list.size>12)dialog.append(filter);
+    dialog.append(content,footer);
     (SF.surfaces?.here()||document).body.append(dialog);render();
     const dismiss=()=>dialog.remove();
     dialog.addEventListener('close',dismiss,{once:true});
@@ -402,8 +419,18 @@
   function topItems(){
     const panels=SF.dock.abilityList();
     const focus=SF.dock.currentPanel();
-    const submenu=id=>menuItems(id).map(a=>({id:'op-'+id+'-'+a.id,label:a.label,glyph:a.glyph,
-      enabled:!a.disabled,run:a.action,title:a.disabled?a.reason:a.hint,check:a.checked}));
+    function convert(id,items){
+      return items.map(a=>{
+        const nested=a.childrenGroups||a.children&&[{items:a.children}];
+        return {id:'op-'+id+'-'+a.id,label:a.label,glyph:a.glyph,enabled:!a.disabled,run:a.action,
+          title:a.disabled?(a.reason||a.title):a.hint,check:a.checked,
+          sub:nested?()=>sections(id,nested):null};
+      });
+    }
+    function sections(id,groups){
+      return groups.filter(g=>g.items.length).flatMap((g,i)=>[...(i?[{sep:true}]:[]),...convert(id,g.items)]);
+    }
+    const submenu=id=>id==='hdl'&&SF.waveDeck?.active()?sections(id,SF.waveDeck.combined(true)):convert(id,menuItems(id));
     const tools=Array.from(views.values(),v=>({id:'open-'+v.id,label:v.title,glyph:v.glyph||'open',run:()=>open(v.id)}));
     return [
       {id:'current',label:title(focus)+' · 当前操作',sub:()=>submenu(focus)},
@@ -423,7 +450,7 @@
     }
     refresh();
   }
-  SF.workbench={define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,configure,menuItems,topItems,palette,
+  SF.workbench={define,retitle,materialize,open,closed,provide,extra,context,actions,invoke,preferred,profileItems,configure,menuItems,topItems,palette,
     header,refresh,status,inspect,follow,lock,locked:id=>locks.has(id),selection:()=>selection,
     views:()=>Array.from(views.values(),v=>({id:v.id,title:v.title,mounted:!!v.mounted})),
     el,btn};

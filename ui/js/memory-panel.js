@@ -442,7 +442,7 @@
     setTimeout(()=>{if(!SF.screens?.has(panel)&&!SF.dock.isPanelOpen(panel)){reset();}},0);
   }});
   wb.provide('hdl',()=>[{id:'wave.memory',label:'存储器快照与写入追踪',glyph:'hdl',action:show}]);
-  w.when('menu',({menu,item,sig})=>{
+  w.when('menu:analysis',({menu,item,sig})=>{
     if(!sig||!sig.name.endsWith(']'))return;
     const g=arraysForCurrent().find(g=>g.items.some(it=>it.name===sig.name));
     if(g)menu.append(item('查看整个存储数组',false,handle(()=>direct(g),warn)));

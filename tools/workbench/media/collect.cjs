@@ -42,7 +42,9 @@ const captureSet={
   hwtracelogic:['signal-expression'],
   hwtracememory:['memory-map'],
   hwtracefsm:['fsm'],
-  hwmodel:['interactive-sim']
+  hwmodel:['interactive-sim'],
+  hwwavemenu:['wave-menu','wave-tools','wave-context'],
+  hwgroups:['groups']
 };
 
 function dimensions(bytes) {

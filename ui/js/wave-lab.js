@@ -7,7 +7,32 @@
     if(!host)return null;
     const $=name=>host.querySelector('[data-lab="'+name+'"]');
     const undo=[],redo=[],derived=[];
-    let selected,worker,cache,indices,columns,markers=false,busy=false;
+    const picker=$('signal');
+    let pickerSearch=null;
+    function chooseSignal(){
+      const field=$('signal');
+      selected=field===picker?wave.signals[field.selectedIndex]:wave.signals[positions().get(field.value)];
+      field.setCustomValidity?.(selected?'':'请输入完整信号名');
+      abort();info(selected?.expression||(!selected?'没有匹配的信号':''));
+    }
+    function populate(){
+      if(wave.signals.length>256&&SF.lab?.signalField){
+        if(!pickerSearch){
+          pickerSearch=SF.lab.signalField('分析信号','',()=>wave.signals);
+          pickerSearch.input.dataset.lab='signal';
+          pickerSearch.input.addEventListener('input',chooseSignal);
+          pickerSearch.input.onchange=chooseSignal;
+          pickerSearch.control.className='wave-edit-field';
+        }
+        if(picker.closest('.wave-edit-field')?.parentElement)picker.closest('.wave-edit-field').replaceWith(pickerSearch.control);
+        return;
+      }
+      if(pickerSearch?.control.parentElement)pickerSearch.control.replaceWith(picker.closest('.wave-edit-field'));
+      const list=document.createDocumentFragment();
+      for(const sig of wave.signals)list.append(new Option(sig.name+' · '+sig.bits+' b',sig.name));
+      picker.replaceChildren(list);
+    }
+    let selected,worker,cache,cacheLength,indices,columns,markers=false,busy=false;
     const anchorTimes=new Map();
     const lastIndex=()=>Math.max(0,(wave.trace?.available??wave.samples.length)-1);
     async function resolveMarker(index){
@@ -16,7 +41,7 @@
       anchorTimes.set(index,null);
       try{
         const tick=await SF.traceNative.timeOf(index);
-        if(owner===wave.trace){anchorTimes.set(index,tick);if(host.open&&markers)render();}
+        if(owner===wave.trace){anchorTimes.set(index,tick);if(markers)render();}
       }catch{anchorTimes.delete(index);}
     }
     function positions(){
@@ -46,14 +71,13 @@
     function abort(){worker?.terminate();worker=null;$('spectrum').hidden=true;}
     function update(){
       if(!host.open)return;
-      if(cache!==wave.signals || $('signal').options.length!==wave.signals.length){
-        cache=wave.signals;
-        const list=document.createDocumentFragment();
-        for(const sig of wave.signals)list.append(new Option(sig.name+' · '+sig.bits+' b',sig.name));
-        $('signal').replaceChildren(list);
+      const replaced=cache!==wave.signals||cacheLength!==wave.signals.length;
+      if(replaced){
+        cache=wave.signals;cacheLength=wave.signals.length;populate();
+        if(!wave.signals.includes(selected))selected=wave.signals[0];
       }
-      if(!wave.signals.includes(selected))selected=wave.signals[0];
-      if(selected)$('signal').value=selected.name;
+      const field=$('signal');
+      if(selected&&field.value!==selected.name){field.value=selected.name;field.setCustomValidity?.('');}
       $('b').placeholder=String(Math.max(0,lastIndex()));
       $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
       $('delta').textContent='Δ '+(Number($('b').value||$('b').placeholder)-Number($('a').value||0))+' 点';
@@ -65,8 +89,20 @@
       cache=columns=selected=null;info('');update();
     }
     function redraw(){abort();cache=null;update();render();}
-    function select(index){
-      selected=wave.signals[index];host.open=true;update();
+    function mode(name){
+      for(const b of host.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===name));
+      for(const part of host.querySelectorAll('[data-for]'))part.hidden=!part.dataset.for.split(' ').includes(name);
+      info('');update();
+    }
+    for(const b of host.querySelectorAll('[data-mode]'))b.onclick=()=>mode(b.dataset.mode);
+    const close=()=>{if(host.close)host.close();else host.open=false;};
+    for(const key of ['close','done'])if($(key))$(key).onclick=close;
+    function select(index,tab='edit'){
+      selected=wave.signals[index]||selected||wave.signals[0];
+      mode(tab);
+      if(!host.open){if(host.showModal)host.showModal();else host.open=true;}
+      update();
+      $({edit:'values',derive:'expr',fft:'rate'}[tab])?.focus();
     }
     function action(key,fn){
       $(key).onclick=()=>{
@@ -199,7 +235,7 @@
           config.channels[0].encoding=$('signed').checked?'signed':config.channels[0].encoding;
           config.settings.window=$('window').value;
           if(rate>0&&$('rate').value!==$('rate').defaultValue)config.settings.rate=rate;
-          SF.spectralSetup.setup(null,config);
+          close();SF.spectralSetup.setup(null,config);
         });
       }
       const signed=$('signed').checked,index=positions().get(selected.name);
@@ -226,7 +262,7 @@
       worker.postMessage({samples,rate:actual,hann:$('window').value==='hann'},[samples.buffer]);
     }
     function cursor(i){
-      host.open=true;markers=true;
+      markers=true;
       const a=+$('a').value,b=+$('b').value;
       if(!$('b').value&&i>=a)$('b').value=i;
       else if(i<b){$('a').value=i;}
@@ -234,7 +270,7 @@
       redraw();
     }
     function annotate(svg,view,x,dx,height){
-      if(!markers||!host.open)return;
+      if(!markers)return;
       const ns=svg.namespaceURI;
       for(const key of ['a','b']){
         const index=key==='b'&&!$('b').value?lastIndex():Number($(key).value);
@@ -257,7 +293,7 @@
         svg.append(line,label);
       }
     }
-    $('signal').onchange=()=>{selected=wave.signals[$('signal').selectedIndex];abort();info(selected.expression||'');};
+    picker.onchange=chooseSignal;
     for(const key of ['a','b'])$(key).onchange=()=>{markers=true;redraw();};
     action('insert',()=>{if(selected){const f=$('expr');f.setRangeText('"'+selected.name+'"',f.selectionStart,f.selectionEnd,'end');f.focus();}});
     action('edit',edit);action('derive',derive);action('fft',fft);
@@ -287,6 +323,6 @@
       undo.splice(0,undo.length,...s.undo);redo.splice(0,redo.length,...s.redo);
       selected=s.selected;markers=s.markers;$('a').value=s.a;$('b').value=s.b;update();
     }
-    return {derive,history,select,reset,update,calculate,annotate,cursor,rangeAt,prepareRange,unlockRange,saveState,restoreState};
+    return {derive,history,can:op=>(op==='undo'?undo:redo).length>0,select,reset,update,calculate,annotate,cursor,rangeAt,prepareRange,unlockRange,saveState,restoreState};
   };
 })(window.SF);

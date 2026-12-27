@@ -2,6 +2,15 @@
 (function(SF){
   'use strict';
   const paths={
+    scopeIn:'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM12 12l5.5 5.5M5.6 8h4.8M8 5.6v4.8',
+    scopeOut:'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0ZM12 12l5.5 5.5M5.6 8h4.8',
+    scopeDecode:'M3 4h14M3 16h14M2 10l2.5-3h4L11 10l-2.5 3h-4L2 10Zm9 0 2.5-3h3l2 3-2 3h-3Z',
+    scopeMeasure:'M4 3v14M16 3v14M2 3h4m8 0h4M4 10h12M7 7l-3 3 3 3m6-6 3 3-3 3',
+    scopeStep:'M4 4l9 6-9 6ZM16 4v12',
+    scopeAdd:'M2 11h3V6h4v8h4v-3h5M14 4h4m-2-2v4',
+    scopeSpectrum:'M2 16h16M4 13v-2m3 2V5m3 8V2m3 11V9m3 4V7',
+    scopeFollow:'M3 14V6l6 4zM10 14V6l6 4zM18 4v12',
+    scopeFilter:'M2 4h16l-6.5 7.5v4L8 17v-5.5Z',
     window:'M3 3h9v3M3 3v9h3M8 8h10v9H8ZM8 11h10M14.5 2.5H18V6M17.8 2.7l-4.4 4.4',
     files:'M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1ZM2 8.5h16',
     outline:'M4 4h13M4 10h13M4 16h13M2 4h.1M2 10h.1M2 16h.1',

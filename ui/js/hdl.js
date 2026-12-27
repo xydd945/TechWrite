@@ -135,9 +135,6 @@ window.SF.hdl = (function () {
   var lab=null;
   var waveCellCache=new Map();
   var waveSvgEl = null;            /* 当前那张波形 svg，复制时按它克隆 */
-  var waveMenuEl = null;           /* 打开着的右键菜单，同一时刻只留一个 */
-  var menuClosersBound = false;    /* 「点别处/按 Esc 收菜单」的 window 监听只绑一次 */
-  var wavePending = false;         /* 菜单开着时来的重画请求，收起后补一次 */
   var driver = {};                /* 端口 → 驱动它的器件：见 buildDriverIndex */
   var stepTimer = null;           /* 自己在推节拍：见 startSim／stepOnce */
 
@@ -706,9 +703,20 @@ window.SF.hdl = (function () {
       if(g&&el.wave)el.wave.scrollTop=Math.max(0,g.top-wavePorts.TOP-36);
       renderWave();
     },
-    selectSignal(name){
+    driveSignal(sig){
+      const dlg=SF.lab.modal('驱动输入 · '+sig.name,{text:sig.bits+' 位输入，可用 0x、0b 或整数。只改变后续仿真。'});
+      const row=inputRow(sig,dlg.close);dlg.body.append(row);
+      dlg.show(row.querySelector('input'));
+    },
+    canChange:op=>!!lab?.can(op),
+    revealAll(){
+      for(const o of Object.values(wave.opts))o.hidden=false;
+      if(el.waveFilter)el.waveFilter.value='';
+      renderWave();setWaveHint();
+    },
+    selectSignal(name,mode){
       const i=wave.signals.findIndex(s=>s.name===name);
-      if(i>=0)lab?.select(i);
+      if(wave.signals.length)lab?.select(i,mode);
     },
     async selectRange(a,b,locked=true,current=()=>true){
       const id=traceSerial;
@@ -788,7 +796,7 @@ window.SF.hdl = (function () {
     var n = wave.samples.length;
     var text;
     if (!wave.signals.length) {
-      text = '还没有电路：先点「综合并仿真」';
+      text = '从文件菜单打开波形、载入示例，或综合电路后运行仿真';
     } else if (!n) {
       text = '已就绪，点击运行或单步开始记录';
     } else if (wave.full) {
@@ -809,6 +817,7 @@ window.SF.hdl = (function () {
     if(wave.trace)text=wave.signals.length+' 个数字信号 · '+(wave.trace.status||wave.samples.length+' 个时间点')+' · '+wave.trace.unit;
     el.waveHint.textContent=text;
     el.waveHint.title=text;
+    SF.waveDeck?.state();
   }
 
   function syncPortControls() {
@@ -1354,9 +1363,6 @@ window.SF.hdl = (function () {
     var host = el.wave;
     if (!host) return;
     var dragging = !!(opts && opts.dragging);
-    /* 仿真在跑时每拍都会来重画；菜单开着就先记账，收起后补一次，
-       否则右键菜单刚弹出就被下一拍冲掉，根本点不到。 */
-    if (waveMenuEl) { wavePending = true; return; }
     if(!wave.trace?.native)waveSvgEl=null;
     lab?.update();
     var model=wave.model=measureLanes();
@@ -1713,15 +1719,7 @@ window.SF.hdl = (function () {
   }
 
   /* ---------- 右键菜单：折叠/展开、进制、模拟波形 ---------- */
-  function closeWaveMenu() {
-    /* 同一时刻只该有一个菜单；按类名收，比只收手里那一个更抗遗漏 */
-    var live = document.querySelectorAll('.hdl-wave-menu');
-    for (var i = 0; i < live.length; i += 1) {
-      if (live[i].parentNode) live[i].parentNode.removeChild(live[i]);
-    }
-    waveMenuEl = null;
-    if (wavePending) { wavePending = false; renderWave(); }
-  }
+  function closeWaveMenu(){SF.waveDeck?.closeContext();}
 
   function laneAt(clientY) {
     var host = el.wave;
@@ -1737,24 +1735,7 @@ window.SF.hdl = (function () {
     return wave.opts[name];
   }
 
-  function setLaneOpt(name, key, value) {
-    laneOpts(name)[key] = value;
-    renderWave();
-    setWaveHint();
-  }
-
-  function waveMenuItem(label, checked, onPick) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'hdl-wave-menu-item' + (checked ? ' checked' : '');
-    b.setAttribute('role', 'menuitemradio');
-    b.setAttribute('aria-checked', checked ? 'true' : 'false');
-    b.textContent = label;
-    b.addEventListener('click', function () { closeWaveMenu(); onPick(); });
-    return b;
-  }
-
-  function inputRow(sig) {
+  function inputRow(sig,done=closeWaveMenu) {
     var group=document.createElement('form');
     group.className='hdl-wave-drive';
     var field=document.createElement('input');
@@ -1773,7 +1754,7 @@ window.SF.hdl = (function () {
       event.preventDefault();
       try {
         setPortValue(sig,field.value);
-        closeWaveMenu();
+        done();
       } catch (e) {
         error.textContent=e.message;
         field.focus();field.select();
@@ -1788,97 +1769,14 @@ window.SF.hdl = (function () {
     if (!host) return;
     closeWaveMenu();
     var lane = laneAt(e.clientY);
-    var menu = document.createElement('div');
-    menu.className = 'hdl-wave-menu';
-    menu.setAttribute('role', 'menu');
-
-    menu.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { ev.stopPropagation(); closeWaveMenu(); }
-    });
-    var head = document.createElement('div');
-    head.className = 'hdl-wave-menu-head';
-    head.textContent = lane ? lane.name : '波形';
-    menu.appendChild(head);
-    SF.scope?.context(menu,lane&&wave.signals[lane.sig],e,waveMenuItem);
-    if (lane && lab) {
-      menu.appendChild(waveMenuItem('分析 · 编辑 · FFT',false,()=>lab.select(lane.sig)));
-      menu.appendChild(waveMenuItem('恢复默认行高',false,()=>setLaneOpt(wave.signals[lane.sig].name,'height',null)));
-    }
-    if (lane && wave.signals[lane.sig].dir==='in') menu.appendChild(inputRow(wave.signals[lane.sig]));
-
-    /* 位道也要能给整条信号设显示方式：看位的时候想折叠成总线是常事 */
-    var sigBits = lane ? wave.signals[lane.sig].bits : 0;
-    if (lane && sigBits > 1) {
-      var sigName = wave.signals[lane.sig].name;
-      var o = laneOpts(sigName);
-      menu.appendChild(waveMenuItem(o.bus ? '展开各位' : '折叠成总线', !!o.bus, function () {
-        laneOpts(sigName).bus = !o.bus;
-        renderWave();
-        setWaveHint();
-      }));
-      RADIX_LABELS.forEach(function (pair) {
-        var cur = o.radix || 'hex';
-        menu.appendChild(waveMenuItem('进制：' + pair[1], cur === pair[0], function () {
-          var t = laneOpts(sigName);
-          t.radix = pair[0];
-          t.bus = true;                       /* 选进制就是要在这条总线道上读数 */
-          renderWave();
-          setWaveHint();
-        }));
+    if(SF.waveDeck&&SF.actionMenu){
+      const signal=lane&&wave.signals[lane.sig];
+      return SF.waveDeck.context(e,signal,lane?.name,signal&&laneOpts(signal.name),RADIX_LABELS,patch=>{
+        if(!signal||!wave.signals.includes(signal))return;
+        Object.assign(laneOpts(signal.name),patch);
+        renderWave();setWaveHint();
       });
-      menu.appendChild(waveMenuItem(o.analog ? '改回数字波形' : '转模拟波形', !!o.analog, function () {
-        var t = laneOpts(sigName);
-        t.analog = !o.analog;
-        t.bus = true;
-        renderWave();
-        setWaveHint();
-      }));
     }
-
-    if (lane) {
-      /* 单根线也能藏：看时序时把 clk 收起来是常事 */
-      var name1 = wave.signals[lane.sig].name;
-      menu.appendChild(waveMenuItem('隐藏这道', false, function () {
-        laneOpts(name1).hidden = true;
-        renderWave();
-        setWaveHint();
-      }));
-      menu.appendChild(waveMenuItem('全览', !waveZoomed(), resetWaveView));
-      menu.appendChild(waveMenuItem('复制波形成图片', false, function () { copyWaveImage(); }));
-    } else {
-      menu.appendChild(waveMenuItem('显示全部信号', false, function () {
-        wave.opts = Object.create(null);
-        renderWave();
-        setWaveHint();
-      }));
-      menu.appendChild(waveMenuItem('全览', !waveZoomed(), resetWaveView));
-    }
-
-    /* 配色方案：任何位置右键都能换，改完立刻重画 */
-    Object.keys(WAVE_PALETTES).forEach(function (key) {
-      menu.appendChild(waveMenuItem('配色：' + WAVE_PALETTES[key].title, wavePalette() === key, function () {
-        setWavePalette(key);
-        setWaveHint();
-      }));
-    });
-
-    host.ownerDocument.body.appendChild(menu);
-    waveMenuEl = menu;
-    /* 键盘也能用：焦点进菜单，Esc 收、Enter 选中，Tab 走项 */
-    SF.actionMenu?.hide();
-    SF.panelOptions?.decorate(menu,'hdl');
-    if (SF.actionMenu) SF.actionMenu.position(menu,e.clientX,e.clientY);
-    else {menu.style.left=e.clientX+'px';menu.style.top=e.clientY+'px';}
-    const entries=()=>Array.from(menu.querySelectorAll('button:not(:disabled)'));
-    entries()[0]?.focus({preventScroll:true});
-    menu.addEventListener('keydown',event=>{
-      if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.target.closest('input,select,textarea'))return;
-      event.preventDefault();event.stopPropagation();
-      const rows=entries(),pos=rows.indexOf(document.activeElement);
-      const k=event.key==='Home'?0:event.key==='End'?rows.length-1:
-        (pos+rows.length+(event.key==='ArrowUp'?-1:1))%rows.length;
-      rows[k]?.focus();
-    });
   }
 
   function onWaveContextMenu(e) {
@@ -1993,7 +1891,7 @@ window.SF.hdl = (function () {
     if (probeFrame) return;
     probeFrame=requestAnimationFrame(function(){
       probeFrame=0;
-      if (!wave.samples.length || !el.wave || !probePointer || waveMenuEl) return clearReadout();
+      if (!wave.samples.length || !el.wave || !probePointer || SF.waveDeck?.hasContext()) return clearReadout();
       var pointer=probePointer, host=el.wave;
       var plot=plotRect();
       var x=pointer.x-plot.hostLeft;
@@ -2133,23 +2031,6 @@ window.SF.hdl = (function () {
       if (waveZoomed()) resetWaveView();
     });
     host.addEventListener('contextmenu', onWaveContextMenu);
-    bindMenuClosers();
-  }
-
-  /* 菜单挂在 body 上，关闭条件挂在 window：点别处、按 Esc 都收。
-   * 挂 window 而不是 document，是因为面板可能在停靠容器里重建，
-   * window 级的监听只绑一次就够，也不会随节点搬动丢掉。 */
-  function bindMenuClosers() {
-    if (menuClosersBound) return;
-    menuClosersBound = true;
-    window.addEventListener('pointerdown', function (e) {
-      if (!waveMenuEl) return;
-      if (waveMenuEl.contains(e.target)) return;
-      closeWaveMenu();
-    }, true);
-    window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeWaveMenu();
-    }, true);
   }
 
   function clearWave() {

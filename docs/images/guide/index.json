@@ -122,29 +122,29 @@
     "name": "hdl.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 50688,
-    "sha256": "6db18ae56605d42d5ec3bb50abaafcd9b0f399ff825151712844972efa80b3ac"
+    "bytes": 55114,
+    "sha256": "298ae02a889d9ca05f8b511e27826d74c540e5594b340e8973bb4dca854d73da"
   },
   {
     "name": "hdl-design.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 58380,
-    "sha256": "9590d0bd813bdcdcf2d4d37fd70d3afa8a303f43eabeef682e3488bcc4b3616e"
+    "bytes": 61120,
+    "sha256": "c8073bbe3484df74415f7b1dd4956a2289898346a27257a5ac213c79f06f8a59"
   },
   {
     "name": "netlist.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 40036,
-    "sha256": "6da0d4a5bfff8182bed873ba17f72c6427c6a82bf2587d9628574b2d1ab30cf2"
+    "bytes": 41266,
+    "sha256": "0d2bedcd6212d65b8ed5eadee18734056ad59a617843d9f4b20d576080760c2a"
   },
   {
     "name": "hdl-wave.webp",
     "width": 1440,
-    "height": 739,
-    "bytes": 36404,
-    "sha256": "2aeb41c3c8f39a966eed68b9b4f61872d0eea5c942ff7604ed4b91a8a2be8500"
+    "height": 586,
+    "bytes": 29270,
+    "sha256": "ec5e847375f06caaeb8b407dcc0af4db4bb35888cc0d9aec07790dee8f62ae4e"
   },
   {
     "name": "graph.webp",
@@ -318,91 +318,119 @@
     "name": "protocol-tracks.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 74382,
-    "sha256": "7621e9299d3110dcfbcd538536f7805e91f4e1a7d4d30a60187fbdae59e34002"
+    "bytes": 76086,
+    "sha256": "6399aa446bd5e2453e333f66f7b23b71c0ecacc983247d9378a0b0a79f90445d"
   },
   {
     "name": "protocol-mapping.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 71250,
-    "sha256": "64c8c9f7f68b2f68d840c95ebd4b7fe746d74bdfdaf490ab553295f033d49893"
+    "bytes": 76514,
+    "sha256": "26b72ff3e376aa14b0435bb67928c64fb67c9f38386adf9c2cf98dcfe57ef053"
   },
   {
     "name": "protocol-error.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 60854,
-    "sha256": "aa52eac83a7f7e6ac597d03561c0afd8ae8c7fb915c24bf748235b765ea6e6ff"
+    "bytes": 63656,
+    "sha256": "803001df25a9547f8ba407a6b37f975ba2df16b23e80964769db9bfc5e0cf45b"
   },
   {
     "name": "detached-wave.webp",
     "width": 1440,
     "height": 930,
-    "bytes": 60904,
-    "sha256": "ea35d2cf4bb3509e100e4568f3dc7a2eabda7fea85d891db8cdafbede9997a7e"
+    "bytes": 64494,
+    "sha256": "cf0a9cdd27986302ef6574e0b107c79bdc8e30dfa5af300bb55f4fd2d774d3a6"
   },
   {
     "name": "screen-picker.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 53284,
-    "sha256": "92285b37858d652b050cf4145d0373c2ab12134b6dc984bfe0d5142053104ee7"
+    "bytes": 53120,
+    "sha256": "ac8df0270d891b389fe2a4b6d926658db4afaa90efbe49c2c62af08b8ecd16b4"
   },
   {
     "name": "measurement.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 60956,
-    "sha256": "e09717bf312cd998d785526bc7c8e425f67c8846f66b17c3f4f9f3a2ea47c5c8"
+    "bytes": 58874,
+    "sha256": "71d1fe0b9093f733615556af8dc434b4778c9253c14029371e224f06445e873f"
   },
   {
     "name": "spectral-analysis.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 86818,
-    "sha256": "4d8bf51312336ba6de518ede9c0893b3257caa76d940bd1dd2ef6cd5be46cf79"
+    "bytes": 84394,
+    "sha256": "170ee0f6de141ba4b1dbbb20128baa2f8b1bb1932c313eed99c539e50fbc2206"
   },
   {
     "name": "spectral-setup.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 80152,
-    "sha256": "aacf278780b53ccd2c4a8ec471b91078effa5f42b772e5b6449f07b525d39d59"
+    "bytes": 77756,
+    "sha256": "859bf26f0032a03835c290d2340eb2aa0a378b000ecef35109f652f918d923c9"
   },
   {
     "name": "atlas-link.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 159614,
-    "sha256": "a549dffa7a6ddcd3561c0da5b4fb0f05bf6a4ccc1c61f88c1579d905e572f9c2"
+    "bytes": 158018,
+    "sha256": "e57af54197a5ea10fdb7755dde0c1ba2c66cb04b322f990dd334e21d781623ee"
   },
   {
     "name": "signal-expression.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 58722,
-    "sha256": "2b79f9d0fe19722a7027a5c1f0a93a7357f3b2f230de358ec838b1f7de9eb27b"
+    "bytes": 55740,
+    "sha256": "bb97bdb19633c532d98382d5c485e9b49be84c67b769bc15190f0aadff3d1336"
   },
   {
     "name": "memory-map.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 58414,
-    "sha256": "71f3bb26c57257b9bb46bc0f1c4944f0a53788dbe34407a63dfe1766e289c475"
+    "bytes": 57396,
+    "sha256": "cde48f08736a11207427a53ef36e98a25c44949274bbab5e3f8828c7c8393a49"
   },
   {
     "name": "fsm.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 51076,
-    "sha256": "da7aa3aa37e14e27c086b716ec8067df74e36d12aa14fcc7df600f8a3b16aac5"
+    "bytes": 50910,
+    "sha256": "aacf1d57e75aabd74f56076d2e5f20b93336aaf3eaa19b0cfca1e5a7e066605e"
   },
   {
     "name": "interactive-sim.webp",
     "width": 1680,
     "height": 1097,
-    "bytes": 57518,
-    "sha256": "e8aca829c3f1e499f9373c8dc3e235b049fd711a14a2d94eda189a4a132bbc30"
+    "bytes": 57562,
+    "sha256": "2124dfc49c983053a5ddbb346b8b56246aa18ec09fd627606b20d5bbf11f299b"
+  },
+  {
+    "name": "wave-menu.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 62532,
+    "sha256": "7ed7487c34937dadb53870f419e54388e93197425970bcc41a500889320df2bf"
+  },
+  {
+    "name": "wave-tools.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 51880,
+    "sha256": "774819361b83d088012f85884eff88bc7f02b872f7d4400e9a3165220e695ac3"
+  },
+  {
+    "name": "wave-context.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 64132,
+    "sha256": "3d9a62093278dca742d4ae68e2cf4032dae578164de4e7b4076ad82a03e3273d"
+  },
+  {
+    "name": "groups.webp",
+    "width": 1680,
+    "height": 1097,
+    "bytes": 63680,
+    "sha256": "ebd883670a3dc47eb867deccf58b04f13437faf7da648bf6cba20737b0a1d8f6"
   }
 ]

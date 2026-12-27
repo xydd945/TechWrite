@@ -514,7 +514,7 @@
     const head=el('div','sim-summary');head.append(phase,time,count);
     const run=btn('切换运行状态',null,safe(()=>act(w.info().running?'pause':'resume')),'wb-accent');
     const step=btn('单步',null,safe(()=>act('step'))),until=btn('运行到…',null,safe(untilDialog));
-    const live=btn('跟随',null,()=>{const s=active();if(s){s.follow=!s.follow;if(s.follow)w.setTime(s.tape.record.to);refresh();}});
+    const live=btn('跟随',null,toggleFollow);
     const watch=btn('信号…',null,safe(watches)),clock=btn('时钟…',null,safe(clockDialog)),driveButton=btn('激励…',null,safe(()=>inputDialog('write')));
     const memory=btn('内存…',null,safe(()=>memoryDialog())),breaks=btn('断点…',null,safe(()=>inputDialog('breakpoint')));
     const tools=row(watch,clock,driveButton,memory,breaks);
@@ -543,7 +543,7 @@
       {id:'sim.attach',label:'附加到已有仿真…',action:()=>connect('attach'),glyph:'link'},
       {id:'sim.template',label:'创建 Verilator 调试示例…',action:safe(exampleDialog),glyph:'files',disabled:!project(),reason:'请先打开本地工程'},
       control('run',running?'暂停仿真':'继续仿真',()=>act(running?'pause':'resume'),running?'pause':'run',2,running?'pause':'resume'),
-      control('step','单步',()=>act('step'),'forward',running?0:3,'step',true),
+      control('step','单步',()=>act('step'),'scopeStep',running?0:3,'step',true),
       control('until','运行到指定时刻…',untilDialog,'hdl',running?0:4,'until',true),
       control('watch','实时采样信号…',watches,'tune',s?5:0),
       control('breakpoint','添加条件断点…',()=>inputDialog('breakpoint'),'pause'),
@@ -553,6 +553,12 @@
       {id:'sim.export',label:'导出仿真 VCD…',action:safe(()=>exportTape(s)),disabled:!s||running,reason:'需要暂停的仿真记录'}
     ];
   };
+  function toggleFollow(){
+    const s=active();if(!s)return;
+    s.follow=!s.follow;
+    if(s.follow)w.setTime(s.tape.record.to);
+    refresh();wb.refresh();
+  }
   function destroy(){
     inc++;errorText='';nextModel='';selection='';
     for(const s of services.values()){
@@ -569,7 +575,7 @@
     changed();
   });
   w.when('state',changed);w.when('sample',held);
-  w.when('menu',({sig,item,menu})=>{
+  w.when('menu:control',({sig,item,menu})=>{
     if(!sig||w.info().offline)return;
     const s=active(),pin=s?.ctx.names.get(sig.name);
     const forced=s?s.status.forced.includes(pin?.id):w.source.forced().includes(sig.name);
@@ -580,7 +586,7 @@
   });
   document.addEventListener('sf:workspace-changed',destroy);
   window.addEventListener('pagehide',destroy);
-  SF.simSession={start,show,active,reconnect,disconnect,capability,send,watch,act,ctl,breakOn,stateBreak,addWord,
+  SF.simSession={toggleFollow,start,show,active,reconnect,disconnect,capability,send,watch,act,ctl,breakOn,stateBreak,addWord,
     editMemory:memoryDialog,demo,connect,exportTape,present,presentLocal,exampleDialog,watches,untilDialog,inputDialog,
     sessions:()=>[...services.values()]};
 })(window.SF);

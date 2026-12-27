@@ -173,7 +173,7 @@
       else if(type==='click'&&e.detail!==2||type==='keydown')toggle(group);
     },true);
   }
-  w.when('menu',({sig,menu,item,selected})=>{
+  w.when('menu:groups',({sig,menu,item,selected})=>{
     if(!sig)return;
     const existing=members.get(sig.name);
     menu.prepend(item('分组所选信号…',false,handle(()=>edit(null,selected))));
