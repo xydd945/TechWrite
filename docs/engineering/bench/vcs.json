@@ -1,0 +1,163 @@
+{
+  "date": "2026-12-27",
+  "fixture": "tools/workbench/vcs",
+  "client": "Windows x64, Tauri / WebView2, GNU Make",
+  "remote": "Linux x86_64",
+  "transport": "Temporary SSH test adapter for vcs and simv. Only synthetic fixtures.",
+  "timing": "Single runs. ssh_s includes transport and VCD retrieval when applicable. ide_ms includes Make and the local relay.",
+  "before": {
+    "compileErrorLinks": [],
+    "runtimeErrorLinks": [],
+    "cleanup": true
+  },
+  "after": {
+    "version": "W-2024.09-SP1_Full64",
+    "top": "tb",
+    "hierarchy": [
+      "tb",
+      "capture",
+      "capture_gate"
+    ],
+    "events": [
+      {
+        "target": "vcs-build",
+        "remote_exit": 0,
+        "ssh_s": 8.094,
+        "ide_ms": 8358.2,
+        "status": "vcs-build · 成功 · 8.35 s",
+        "location": []
+      },
+      {
+        "target": "vcs-sim",
+        "remote_exit": 0,
+        "ssh_s": 2.641,
+        "ide_ms": 2854.8,
+        "status": "vcs-sim · 成功 · 2.85 s",
+        "location": []
+      },
+      {
+        "target": "vcs-compile-fail",
+        "remote_exit": 255,
+        "ssh_s": 4.437,
+        "ide_ms": 4689.1,
+        "status": "vcs-compile-fail · 失败，Make 退出码 2 · 4.68 s",
+        "location": [
+          "tb.sv:4"
+        ]
+      },
+      {
+        "target": "vcs-runtime-fail",
+        "remote_exit": 3,
+        "ssh_s": 2.281,
+        "ide_ms": 2547.9,
+        "status": "vcs-runtime-fail · 失败，Make 退出码 2 · 2.54 s",
+        "location": [
+          "tb.sv:40"
+        ]
+      },
+      {
+        "target": "vcs-status-probe",
+        "remote_exit": 0,
+        "ssh_s": 2.297,
+        "ide_ms": 2536,
+        "status": "vcs-status-probe · Make 返回 0，但 VCS 报告 Fatal。请检查 simv -exitstatus · 2.53 s",
+        "location": [
+          "tb.sv:40"
+        ]
+      },
+      {
+        "target": "vcs-sim",
+        "remote_exit": 0,
+        "ssh_s": 2.422,
+        "ide_ms": 2591,
+        "status": "vcs-sim · 成功 · 2.58 s",
+        "location": []
+      }
+    ],
+    "wave": {
+      "unit": "1ps",
+      "last": 120000,
+      "names": 19,
+      "times": 37,
+      "values": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          21930,
+          1
+        ],
+        [
+          42330,
+          1
+        ],
+        [
+          32768,
+          0
+        ],
+        [
+          57005,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          128,
+          0
+        ],
+        [
+          16385,
+          1
+        ],
+        [
+          65535,
+          1
+        ],
+        [
+          4660,
+          0
+        ]
+      ]
+    },
+    "cleanup": true,
+    "checks": [
+      "tb hierarchy resolved",
+      "only the known VCS fixture can run",
+      "selected vcs-build",
+      "selected vcs-sim",
+      "vcs-sim marker",
+      "12 clock checks",
+      "selected vcs-compile-fail",
+      "vcs-compile-fail marker",
+      "diagnostic tb.sv:4",
+      "editor selection 4",
+      "selected vcs-runtime-fail",
+      "vcs-runtime-fail marker",
+      "diagnostic tb.sv:40",
+      "editor selection 40",
+      "selected vcs-status-probe",
+      "fatal never marked successful",
+      "vcs-status-probe marker",
+      "selected vcs-sim",
+      "vcs-sim marker",
+      "stale diagnostic cleared",
+      "trace produced by VCS",
+      "VCD unit and end time",
+      "all recorded values and port aliases verified",
+      "full VCD instance names",
+      "VCD time labels inside viewport",
+      "closed VCS trace"
+    ]
+  }
+}

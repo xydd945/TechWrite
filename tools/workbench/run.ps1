@@ -167,7 +167,18 @@ if ($LiveUi) {
   if ($LASTEXITCODE) { throw 'Unable to prepare UI' }
   $env:DW_BENCH_UI = Join-Path $work 'app\ui'
 }
-if ($Case -eq 'ideflow') {
+if ($Case -eq 'vcsflow') {
+  if (!$env:DW_VCS_LAB -or !$env:VCS -or !$env:SIMV) {throw 'Run vcs-live.py to establish the isolated session.'}
+  foreach ($file in @('Makefile','rtl.f','tb.sv','capture.sv','capture_gate.sv')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "vcs\$file") -Destination (Join-Path $workspace $file) -Force
+  }
+  $hash=[System.Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes=[IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'vcs\Makefile'))
+    $checkPoints=[BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-','')
+  } finally { $hash.Dispose() }
+}
+if ($Case -in 'ideflow','vcsflow') {
   $tools = Join-Path $env:LOCALAPPDATA 'DigWriterTools\msys64'
   if (Test-Path -LiteralPath "$tools\usr\bin\make.exe") {
     $env:Path = "$tools\ucrt64\bin;$tools\usr\bin;" + $env:Path

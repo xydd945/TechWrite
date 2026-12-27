@@ -86,15 +86,9 @@ const overview = [
   'end','~~~','', '## 03　联调计划','', '参见 [采样控制器](capture.sv) 与 [板级互连](Atlas.pdf)。',
 ].join('\n').replace("\\u0027","'");
 out('Atlas.md', overview);
-out('capture.sv', [
-  'module capture #(parameter int WIDTH = 16) (',
-  '  input logic clk, rst_n, enable,', '  input logic [WIDTH-1:0] adc_data,',
-  '  output logic [WIDTH-1:0] sample,', '  output logic valid', ');',
-  '  logic ready;', '  capture_gate u_gate (.clk(clk), .rst_n(rst_n), .enable(enable), .ready(ready));',
-  '  always_ff @(posedge clk) begin', "    if (!rst_n) begin sample <= '0; valid <= 0; end",
-  '    else begin sample <= adc_data; valid <= ready; end', '  end', 'endmodule',''
-].join('\n'));
-out('capture_gate.sv', 'module capture_gate(input logic clk, rst_n, enable, output logic ready);\n  always_ff @(posedge clk) ready <= rst_n && enable;\nendmodule\n');
+for (const file of ['capture.sv','capture_gate.sv']) {
+  out(file,fs.readFileSync(path.join(__dirname,'vcs',file),'utf8').replaceAll('\r\n','\n'));
+}
 const sections = Array.from({length:1600}, (_,i)=>[
   '## 采集单元 '+pad(i),'',
   '通道 '+i+' 连接 **ADC_CLK**，采样周期为 8 ns。检查复位同步、边沿采样和 FIFO 水位。信号跨越多个时钟域时，在接收侧校验位宽与稳定性。','',

@@ -557,3 +557,25 @@ foreach ($case in 'sashsweep','sashprofile','sashnative','panelflash','graphswit
 ```
 
 `studio` 创建一次性本地 Git 仓库。只有 `ideflow` 会对内置的两份测试源码生成 Makefile 并执行 lint 与 build。需要安装 Verilator、GNU Make 和 C++ 工具链。其余用例不需要商业仿真器。
+
+## 远端 VCS 真机验证
+
+`vcs-live.py` 是可选的实验脚本。测试链路为 Windows 上的真实 HDL IDE、GNU Make、临时 SSH 适配器、Linux 上的 VCS 和 simv。适配器只识别测试用例列出的参数组合，随测试结束退出。不会创建系统服务或更改 SSH 配置。应用日常使用仍通过工程提供的配方访问远端。
+
+准备好前面的测试程序、合成工作区和 GNU Make。使用安装了 Paramiko 的 Python 3.10 以上版本，在交互终端运行。测试账号需要能在非交互式 Bash 登录环境中使用 VCS，机器指纹需事先核对并保存在用户的 OpenSSH known_hosts。只对允许使用许可证、创建临时文件、运行测试程序的主机执行。
+
+```powershell
+python tools/workbench/vcs-live.py --host lab.example.org --user labuser
+```
+
+登录口令由终端隐藏输入。脚本建立权限为 0700 的临时目录，上传 `tools/workbench/vcs` 下的 Makefile、文件清单、两份 RTL 和测试平台，读回核对，再从工作台运行六步测试。临时目录按本轮名称、类型、所有者和权限检查后清理。如果网络中断，先核对 `.tmp-workbench/vcs-*-pending.txt` 中的目录及进程状态。不要按前缀批量清理。
+
+|运行顺序|验证内容|
+|---|---|
+|vcs-build、vcs-sim|编译、链接、运行 12 周期自检，取回 capture.vcd|
+|vcs-compile-fail|使用编译宏注入语法错误，点击诊断检查第 4 行|
+|vcs-runtime-fail|故意触发 $fatal，检查非零退出及第 40 行跳转|
+|vcs-status-probe|省略 -exitstatus，验证退出码为 0 时仍提示 Fatal|
+|vcs-sim|恢复正常状态，确认旧诊断清空，检查波形别名、采样值、层级名和时间刻度|
+
+[测试记录](../../docs/engineering/bench/vcs.json)保留远端命令退出码和面板端用时。Make 对失败目标可能统一返回 2，与仿真程序原始退出码有别。时间含 SSH 与进程开销，只有单次样本，不代表大型工程的编译速度。

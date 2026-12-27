@@ -31,13 +31,23 @@ Windows 自动检查 `%LOCALAPPDATA%\DigWriterTools\msys64`，也可使用 PATH 
 pacman -S --needed make perl mingw-w64-ucrt-x86_64-verilator mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libatomic mingw-w64-ucrt-x86_64-python
 ```
 
-使用 VCS 等工具时，保留团队原有的编译器、文件列表、库与许可配置。例如本地 Makefile 可以定义下面的目标。若工具实际位于服务器，需由团队已有的构建脚本负责远端执行，应用不会自动上传工程。
+### VCS 编译、仿真和报错定位
+
+如果工程已有 Makefile，在「构建与仿真」选择目标，确认配方后再执行。下面的示例假设当前目录有 `rtl.f` 和名为 `tb` 的测试平台。VCS 位于远端时，需要由团队的构建脚本或 SSH 适配器转发命令和取回波形。应用不会自行上传工程或接管 SSH 凭据。
 
 ```makefile
-.PHONY: vcs-build
-vcs-build: ## 编译测试平台
-	vcs -full64 -sverilog -f rtl.f -top tb -o simv
+VCS ?= vcs
+SIMV ?= ./simv
+.PHONY: vcs-build vcs-sim
+vcs-build:
+	$(VCS) -full64 -sverilog -timescale=1ns/1ps -f rtl.f -top tb -o simv
+vcs-sim:
+	$(SIMV) -no_save -exitstatus
 ```
+
+先运行 `vcs-build` 再运行 `vcs-sim`。示例不用保存仿真现场，所以传入 `-no_save`。测试平台用 `$dumpfile` 和 `$dumpvars` 写出 VCD。下载后到 **波形图 → 波形分析与编辑 → 打开 VCD** 查看。
+
+**建议在自动化仿真中明确传入 `-exitstatus`。** 在测试机的 W-2024.09-SP1_Full64 上，相同的 `$fatal` 用例省略该参数时返回 0，加上后返回 3。HDL IDE 显示 Make 的退出码。若 Make 返回 0 且保留的日志中有 `Fatal: "tb.sv", 40` 这类 VCS 诊断，面板会显示警告。点击文件行号可打开本地对应的源码，远端与本地应使用相同的相对路径。[远端验证记录](../engineering/bench/vcs.json)
 
 ## 加入三个源文件
 

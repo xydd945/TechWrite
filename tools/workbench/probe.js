@@ -7067,6 +7067,100 @@
     pass(skill.body.trim()==='Review test data.','review and import');
   }
 
+  async function vcsFlow(){
+    const panel=SF.hdl, state=out.vcs={};
+    const check=(ok,name)=>{if(!ok)throw Error(name);(out.passed||=[]).push(name);};
+    SF.dock.openPanel('hdl');await paint();SF.dock.toggleGroupMax('hdl');await sleep(350);
+    $('#flow-mode').value='scan';$('#flow-mode').dispatchEvent(new Event('change'));
+    $('#flow-scan').click();
+    await wait(()=>SF.hdlDesign.status().phase==='ok','VCS fixture design analysis',35000);
+    state.top=$('#flow-top').value;
+    state.instances=SF.hdlDesign.result().nodes.filter(n=>n.kind==='instance').map(n=>n.type);
+    check(state.top==='tb' && state.instances.includes('capture') && state.instances.includes('capture_gate'),'tb hierarchy resolved');
+    $('#flow-build').open=true;
+    await wait(()=>$('#flow-targets').children.length===5,'VCS targets');
+    const file=$('#flow-code').textContent;
+    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(file))),
+      n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+    check(sha===cfg.points && $('#flow-file').value==='Makefile','only the known VCS fixture can run');
+    state.recipes=$$('#flow-targets button').map(b=>b.textContent);
+    const previous=window.confirm;
+    const execute=async (target,success,marker)=>{
+      const btn=$$('#flow-targets button').find(b=>b.textContent===target);
+      if(!btn)throw Error('missing recipe '+target);
+      btn.click();
+      check($('#flow-target').value===target,'selected '+target);
+      const t=now(),run=$('#flow-run');
+      run.click();
+      if(!run.disabled)throw Error('not started '+target);
+      await wait(()=>!run.disabled,'remote make '+target,210000);
+      record(target,now()-t);
+      const status=$('#flow-state').textContent,log=$('#flow-log').textContent;
+      const command={target,status,issues:$$('#flow-issues button').map(b=>b.textContent)};
+      (state.commands||=[]).push(command);
+      if(target==='vcs-status-probe'){
+        check(!status.includes('成功') && (status.includes('-exitstatus') || status.includes('失败')),'fatal never marked successful');
+      }else check(status.includes(success?'成功':'失败'),target+' status '+status);
+      if(marker)check(log.includes(marker),target+' marker');
+      return log;
+    };
+    try{
+      window.confirm=message=>message.includes('make -f Makefile -- vcs-');
+      await execute('vcs-build',true);
+      const good=await execute('vcs-sim',true,'DW_VCS_PASS checks=12');
+      check((good.match(/^DW_TICK /gm)||[]).length===12,'12 clock checks');
+      const jump=async row=>{
+        const button=$('#flow-issues button');
+        check(button?.textContent==='tb.sv:'+row,'diagnostic tb.sv:'+row);
+        button.click();
+        const code=$('#code-source');
+        await wait(()=>SF.dock.isPanelVisible('editor') && SF.bench.current.path.endsWith('tb.sv') &&
+          code.value.slice(0,code.selectionStart).split('\n').length===row,'editor at line '+row,5000);
+        check(code.value.split('\n')[row-1].includes(row===4?'logic broken':'DW_INTENTIONAL_FAILURE'),'editor selection '+row);
+      };
+      await execute('vcs-compile-fail',false,'Error-[SE]');await jump(4);
+      await execute('vcs-runtime-fail',false,'DW_INTENTIONAL_FAILURE');await jump(40);
+      await execute('vcs-status-probe',false,'DW_INTENTIONAL_FAILURE');
+      await execute('vcs-sim',true,'DW_VCS_PASS checks=12');
+      check(!$('#flow-issues button'),'stale diagnostic cleared');
+      if(SF.dock.isPanelVisible('editor'))SF.dock.toggleGroupMax('hdl');
+      await paint();await sleep(300);
+    }finally{window.confirm=previous;}
+    const data=await SF.api.readTextFile(cfg.root+'\\capture.vcd');
+    check(data.includes('Synopsys VCS'),'trace produced by VCS');
+    panel.show('wave');await paint();
+    panel.importVcd(new File([data],'capture.vcd'));
+    await wait(()=>!$('#trace-live').hidden,'VCS trace opened',8000);
+    const cols=panel._waveCols();
+    const times=[...data.matchAll(/^#(\d+)/gm)].map(m=>Number(m[1]));
+    state.trace={names:Object.keys(cols).length,times:times.length,last:panel.waveView().b,values:[]};
+    check(panel.waveView().b===120000 && /1ps/.test($('#trace-state').textContent),'VCD unit and end time');
+    const sample=[0,1,0x55aa,0xa55a,0x8000,0xdead,0,0,0x80,0x4001,0xffff,0x1234];
+    const valid=[0,0,1,1,0,0,0,0,0,1,1,0];
+    for(let i=0;i<sample.length;i++){
+      const k=times.indexOf(i*10000+6000);
+      const value=name=>{
+        const bits=SF.waveSignal.number(cols[name][k]);
+        if(bits===null)throw Error('Unknown value on '+name+' at cycle '+i);
+        return Number(bits);
+      };
+      if(k<0 || ['tb.sample','tb.dut.sample'].some(n=>value(n)!==sample[i])||
+        ['tb.valid','tb.dut.valid'].some(n=>value(n)!==valid[i]) ||
+        value('tb.dut.ready')!==value('tb.dut.u_gate.ready'))throw Error('VCD sample '+i);
+      state.trace.values.push([value('tb.sample'),value('tb.valid')]);
+    }
+    check(state.trace.values.length===12,'all recorded values and port aliases verified');
+    $('#wave-lab').open=false;
+    await paint();
+    const labels=$$('#hdl-wave .hdl-wave-label');
+    check(labels.some(l=>l.firstChild?.nodeValue==='tb.dut.u_gate.ready'),'full VCD instance names');
+    const right=$('#hdl-wave svg').getBoundingClientRect().right;
+    check($$('#hdl-wave .hdl-wave-tick-label').every(t=>t.getBoundingClientRect().right<=right+1),'VCD time labels inside viewport');
+    await capture('vcs-wave');
+    $('#trace-live').click();await paint();
+    check(!panel._signalNames().includes('tb.sample'),'closed VCS trace');
+  }
+
   async function run() {
     if(window.chrome?.webview?.addEventListener && SF.inputBridge) {
       const transfers=out.sharedReads={};
@@ -7234,6 +7328,7 @@
       case 'sashnative': return sashNative();
       case 'ideflow': return ideBuild();
       case 'studio': return studio();
+      case 'vcsflow': return vcsFlow();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();
