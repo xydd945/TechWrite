@@ -38,16 +38,17 @@ test('doc-theme.css：无 doc-selecting 规则，离屏降载保留', function (
   assert.ok(/contain-intrinsic-size:\s*auto/.test(CSS), '缺少 contain-intrinsic-size 记忆尺寸');
 });
 
-test('app.js：sash 冻结用固定宽度保留当前视图（不再隐藏内容）', function () {
-  const at = APP.indexOf('function freezeWidth(');
-  const body = APP.slice(at, APP.indexOf('\n  }', at));
-  assert.ok(body.indexOf('getBoundingClientRect') >= 0, '缺少宽度测量');
-  assert.ok(body.indexOf('style.width') >= 0, '缺少固定像素宽度');
-  assert.ok(body.indexOf('sashFreezeEls') >= 0, '缺少恢复记录');
-  const begin = APP.slice(APP.indexOf('function beginSashFreeze('), APP.indexOf('function endSashFreeze('));
-  assert.ok(begin.indexOf('freezeWidth(doc)') >= 0, 'beginSashFreeze 未冻结正文');
-  const css = CSS.slice(CSS.indexOf('body.sash-freeze'));
-  assert.ok(css.indexOf('content-visibility:hidden') < 0, '仍在用 content-visibility 隐藏内容');
+test('sash 固定编辑器视口，保留文档、选区和滚动容器', function () {
+  const begin=APP.slice(APP.indexOf('function beginSashFreeze('),APP.indexOf('function endSashFreeze('));
+  const end=APP.slice(APP.indexOf('function endSashFreeze('),APP.indexOf("document.addEventListener('sf:sash-drag-start', beginSashFreeze)"));
+  assert.match(begin,/\.dock-host-editor > \.dock-pane-body/);
+  assert.match(begin,/pane\.getBoundingClientRect/);
+  for(const size of ['width','height']){
+    assert.ok(begin.includes('pane.style.'+size+'=rect.'+size));
+    assert.ok(end.includes('pane.style.'+size+'='+size));
+  }
+  assert.doesNotMatch(begin,/hidden|\.remove\(|innerHTML/);
+  assert.doesNotMatch(CSS,/sash-dragging article \*/);
 });
 
 (async function main() {

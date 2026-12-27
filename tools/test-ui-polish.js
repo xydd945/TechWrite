@@ -92,10 +92,10 @@ const contrastRows = legends.map((row) => {
 ck('①.4', '三主题图例文字对比 ≥4.5:1，结构线段 ≥3:1（WCAG 计算）',
   contrastRows.every((r) => r.textContrast >= 4.5 && r.lineContrast >= 3),
   JSON.stringify(contrastRows));
-ck('①.5', '图例线段 structure 走 --ink-faint，cross-level/cross-doc 固定色保留',
+ck('①.5', '图例线段 structure 走 --ink-faint，跨级和跨文档跟随图谱主题',
   /\.kb-edge-swatch\.structure\{border-top-color:var\(--ink-faint\)/.test(CSS) &&
-  /\.kb-edge-swatch\.cross-level\{border-top-color:#b26a2c/.test(CSS) &&
-  /\.kb-edge-swatch\.cross-doc\{border-top-color:#2f7d8c/.test(CSS), 'swatch rules');
+  /\.kb-edge-swatch\.cross-level\{border-top-color:var\(--term-ochre/.test(CSS) &&
+  /\.kb-edge-swatch\.cross-doc\{border-top-color:var\(--term-blue/.test(CSS), 'swatch rules');
 ck('①.6', '图例 pointer-events:none（不遮挡 canvas 交互）', /pointer-events:\s*none/.test(legendRule), '');
 
 /* ---------- ② 浮动框 ---------- */

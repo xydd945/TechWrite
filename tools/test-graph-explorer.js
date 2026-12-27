@@ -166,3 +166,26 @@ for(let i=0;i<=1000;i++){
 }
 pen.arrow(1500,50,1.1);
 assert.ok(pen.data[(pen.count-1)*12+4]<0);
+
+const graphStyle=require('../ui/js/graph-style.js');
+// Independently check the implicit boundary at every degree, including
+// tiny overview nodes and pixels on the transitions into rounded corners.
+for(const shape of ['rect','circle','triangle','diamond']) {
+  for(const k of [.06,.18,.75,1,1.5,4.5]) {
+    const hw=(shape==='rect'?81:20)*k,hh=20*k,r=10*k;
+    for(let angle=0;angle<360;angle++){
+      const dx=Math.cos(angle*Math.PI/180),dy=Math.sin(angle*Math.PI/180);
+      const {x,y}=graphStyle.boundary(shape,hw,hh,r,dx,dy);
+      const a=Math.abs(x)/hw,b=y/hh;
+      const distance=shape==='triangle'?Math.max(2*a-b,b)-1:
+        shape==='circle'?a*a+b*b-1:shape==='diamond'?a+Math.abs(b)-1:
+        Math.hypot(Math.max(0,Math.abs(x)-hw+r),Math.max(0,Math.abs(y)-hh+r))-r;
+      assert.ok(Math.abs(distance)<1e-7,shape+' zoom '+k+' degrees '+angle);
+      assert.ok(x*dx+y*dy>0 && Math.abs(x*dy-y*dx)<1e-8);
+    }
+  }
+}
+pen.reset(800,600,1.5);
+graphStyle.arrow(pen,40,55,0,3);
+assert.equal(pen.data[2],37);
+assert.ok(pen.data[4]<0 && pen.data[4]>-1.3);

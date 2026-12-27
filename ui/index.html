@@ -378,7 +378,7 @@
         </div>
       </div>
       <div class="kb-tools">
-        <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">⚓</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
+        <span class="node-legend"><i class="lg-note">✎</i>动态 <i class="lg-anchor">#</i>静态 <i class="lg-heading">H</i>标题 <i class="lg-doc">▤</i>文档</span>
         <label class="kb-route-mode" title="同一章节内 8 条及以上指向相同文档的自动连接共用一段路径。悬停节点查看独立连线。"><input type="checkbox" id="kb-bundle" checked>合并同向连线</label>
       </div>
       <div id="kb-canvas-wrap" class="kb-canvas-wrap">
@@ -1441,7 +1441,7 @@
           <p class="settings-hint">行 = 起点节点类型，列 = 终点节点类型；每个格子直接是连线颜色。先选一套边色方案，再点选单元格用下方色板微调；改动后方案变为「自定义」，「恢复方案取色」回到所选方案的默认颜色。</p>
         </div>
         <label class="settings-check"><input type="checkbox" id="kb-edge-semantic" checked> 分级连线样式（结构 / 跨级 / 跨文档）</label>
-        <p class="settings-hint">结构边（父→直接子）灰细实线；同文档跨级边赭橙实线加箭头，跨 2 级以上更粗；跨文档/外链青蓝虚线。关闭后回到上方连线颜色矩阵。</p>
+        <p class="settings-hint">结构边（父→直接子）灰细实线；同文档跨级边赭橙实线加箭头，跨 2 级以上更粗；跨文档/外链蓝色虚线。关闭后回到上方连线颜色矩阵。</p>
         <label class="settings-check" id="settings-graph-children-follow-row"><input type="checkbox" id="settings-graph-children-follow"> 拖动父节点时子节点跟随</label>
         <fieldset class="settings-kb-force" id="settings-kb-field-block">
           <legend>粒子力场参数</legend>
@@ -2658,6 +2658,7 @@
 <script src="js/edge-kind.js"></script>
 <script src="js/graph-store.js"></script>
 <script src="js/graph-index.js"></script>
+<script src="js/graph-style.js"></script>
 <script src="js/graph-curves.js"></script>
 <script src="js/graph-lens.js"></script>
 <script src="js/graph-explorer.js"></script>

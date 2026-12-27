@@ -116,12 +116,6 @@
       float border=stroke.y*.5;
       float alpha=clamp(.5+(border-d)/pixel,0.,1.);
       float strength=border>0.?ink.a*clamp(.5+(d+border)/pixel,0.,1.):0.;
-      if(stroke.z>0.) {
-        float scale=halfSize.y/18.;
-        vec2 center=vec2(3.*scale-halfSize.x+.5*stroke.z,0.);
-        float bar=rounded(pt-center,vec2(.5*stroke.z,halfSize.y-4.*scale),min(1.5*scale,stroke.z*.5));
-        strength=max(strength,clamp(.5-bar/pixel,0.,1.));
-      }
       alpha*=bg.a;
       result=vec4(mix(bg.rgb,ink.rgb,strength)*alpha,alpha);
     }`;
@@ -150,7 +144,7 @@
     add(rect,style,shape,s,color,fill,opacity,border,dim){
       const i=this.count++*16,a=this.data;
       a[i]=rect.x;a[i+1]=rect.y;a[i+2]=rect.w*.5;a[i+3]=rect.h*.5;
-      a[i+4]=style.radius*s;a[i+5]=border;a[i+6]=shape==='rect'?style.bar*s:0;
+      a[i+4]=style.radius*s;a[i+5]=border;a[i+6]=0;
       a[i+7]=shape==='rect'?0:shape==='circle'?1:shape==='diamond'?2:3;
       a[i+8]=color[0];a[i+9]=color[1];a[i+10]=color[2];a[i+11]=opacity;
       a[i+12]=fill[0];a[i+13]=fill[1];a[i+14]=fill[2];a[i+15]=dim;
@@ -224,10 +218,9 @@
     save(){}
     restore(){}
     setLineDash(pattern) { this.dash=pattern[0]||0;this.gap=pattern[1]||0; }
-    arrow(x,y,a) {
+    arrow(x,y,a,length=7) {
       if(x< -10 || x>this.w+10 || y< -10 || y>this.h+10) return;
-      const length=8*Math.cos(.42);
-      this.segment(x,y,x-Math.cos(a)*length,y-Math.sin(a)*length,-8*Math.sin(.42),0,0,0,this.color(this.strokeStyle));
+      this.segment(x,y,x-Math.cos(a)*length,y-Math.sin(a)*length,-length*.42,0,0,0,this.color(this.strokeStyle));
     }
     curve(ax,ay,bx,by,cx,cy,dx,dy) {
       this.phase=0;
@@ -270,7 +263,7 @@
     constructor(canvas,parse,redraw) {
       super(parse);
       this.canvas=canvas;
-      this.gl=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,preserveDrawingBuffer:false});
+      this.gl=canvas.getContext('webgl2',{alpha:true,depth:false,stencil:false,antialias:false,preserveDrawingBuffer:false});
       if(!this.gl) throw Error('WebGL2 unavailable');
       this.init();
       canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;redraw();});
@@ -292,15 +285,14 @@
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     }
-    begin(w,h,dpr,background) {
+    begin(w,h,dpr) {
       this.reset(w,h,dpr);
       const gl=this.gl, cw=Math.round(w*dpr),ch=Math.round(h*dpr);
       if(this.canvas.width!==cw || this.canvas.height!==ch) {
         this.canvas.width=cw;this.canvas.height=ch;
       }
       gl.viewport(0,0,cw,ch);
-      const bg=this.color(background);
-      gl.clearColor(bg[0],bg[1],bg[2],1);
+      gl.clearColor(0,0,0,0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,1/dpr);
     }

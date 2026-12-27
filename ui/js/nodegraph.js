@@ -154,19 +154,12 @@ window.SF.nodegraph = (function () {
     if (n.type === 'doc' && n.xref) return paletteTypeColor(displayNodeType(n));
     return paletteTypeColor(n.type);
   }
-  function nodeFillColor(n, isDoc, isRoot) {
-    if (!n) return '#fbfcfc';
-    if (n.missing) return '#fbecef';
-    var base = nodeColor(n);
-    var custom = n.type === 'heading' && !!headingLevelColors[n.headingLevel];
-    /* 其他文档节点：透明纸色 + 虚线边框，与当前文档根节点明确区分。 */
-    if (isDoc) return isRoot ? base : mixHex(base, '#ffffff', 0.1);
-    if (n.type === 'heading') {
-      var headingTint = custom ? 0.45 : (Number(n.headingLevel) <= 2 ? 0.82 : 0.87);
-      return mixHex(base, '#fbf8f1', headingTint);
-    }
-    /* 非层级节点：更高饱和的类型色，和暖色标题一眼分开。 */
-    return mixHex(base, '#ffffff', 0.72);
+  // Theme colours are captured once per theme change. Never resolve CSS
+  // properties from the node/edge loops.
+  var surface = {paper:'#ffffff',ink:'#192432',accent:'#047768',blue:'#255ead',violet:'#6940ac',amber:'#a05c16',line:'#71849b',red:'#b02044',dark:false};
+  function nodeFillColor(n, isDoc, isRoot, tone) {
+    const base=tone||nodeColor(n);
+    return mixHex(surface.paper,base,n?.missing ? .13 : isRoot ? .19 : isDoc ? .095 : .055);
   }
 
   // A palette colour may be a good stroke on paper and almost disappear
@@ -211,6 +204,7 @@ window.SF.nodegraph = (function () {
     var nodes = [];
     var nodeMap = Object.create(null);
     var edges = [];
+    const edgeStyles=new WeakMap(), nodeMaterials=new WeakMap();
     var edgeKeys = new Set(), documentNodes = new Map(), knownDocuments = new Set();
     function docIdentity(path) { return canonicalRefPath(path).toLowerCase(); }
     var rootId = '';
@@ -426,6 +420,18 @@ window.SF.nodegraph = (function () {
       fieldEnabled = motionMode === 'field';
     } catch (e) {}
     applyPaletteVars();
+    refreshGraphTheme();
+    function refreshGraphTheme() {
+      function token(name,fallback) {
+        const hex=currentThemeColor('--'+name,fallback);
+        return /^#([a-f0-9]{3}|[a-f0-9]{6})$/i.test(hex)?normalizeHexColor(hex):fallback;
+      }
+      const paper=token('paper','#ffffff'),rgb=parseInt(paper.slice(1),16);
+      const dark=(rgb>>16)*.21+((rgb>>8)&255)*.72+(rgb&255)*.07<135;
+      surface={paper,dark,ink:token('ink',dark?'#e2ebf3':'#192432'),line:token('ink-faint','#7890a6'),
+        accent:token('accent','#117769'),red:token('term-red','#c02a56'),blue:token('term-blue','#287ad6'),
+        amber:token('term-ochre','#b46b25'),violet:token('term-purple','#8345bd')};
+    }
     var moved = false;
     var lastPointer = { x: 0, y: 0 };
     var docsCache = null;
@@ -1492,7 +1498,7 @@ window.SF.nodegraph = (function () {
       stopInitialSettle(false);
       stopField(false);
       pixiSpatial=null;pixiSpatialDirty=true;pixiSpatialSuspended=false;
-      visibleGraphNodes=[];visibleEdges=[];hover=null;hoverEdge=null;pixiOverlaySig='';
+      visibleGraphNodes=[];visibleEdges=[];hover=null;hoverEdge=null;
       const material=options.getDoc()?.firstElementChild;
       const input=options.getGraphInput?.();
       const cacheable=explorer?.active && material && input!=null;
@@ -1644,36 +1650,18 @@ window.SF.nodegraph = (function () {
         (type === 'heading' ? ('H' + (n.headingLevel || 1) + ' ') : (type === 'url' ? '↗ ' : '')));
     }
     function nodeStyle(n) {
-      var type = displayNodeType(n);
-      if (type === 'doc') {
-        /* 其他文档节点与本文档根节点保持同一形状/尺寸，只通过填充色区分类别。 */
-        return { font: 14, weight: 700, h: 48, radius: 9, border: 0, bar: 0 };
-      }
-      if (type === 'heading') {
-        var level = Math.max(1, Math.min(6, n.headingLevel || 1));
-        var fonts = [0, 13.5, 12.5, 11.8, 11.2, 10.8, 10.4];
-        var weights = [0, 700, 600, 600, 500, 500, 500];
-        var heights = [0, 40, 38, 36, 34, 33, 32];
-        /* 层级用左侧竖条表达：H1 最粗、H6 最细；H6 不再画外框。 */
-        var bars = [0, 6, 5, 4, 3, 2, 1.5];
-        var borders = [0, 2, 1.7, 1.4, 1.1, 0.9, 0];
-        return {
-          font: fonts[level], weight: weights[level], h: heights[level],
-          radius: level <= 2 ? 8 : 6,
-          border: borders[level],
-          bar: bars[level],
-          level: level
-        };
-      }
-      if (n.type === 'cite') {
-        return { font: 11, weight: 600, h: 34, radius: 8, border: 1.2, bar: 3, cite: true };
-      }
-      return { font: 11, weight: 600, h: 34, radius: 7, border: 1, bar: 3 };
+      const type=displayNodeType(n);
+      const level=type==='heading'?Math.max(1,Math.min(6,n.headingLevel||1)):0;
+      const major=type==='doc'||level===1;
+      const h=major?44:level>2?36:40;
+      return {level, h, radius:Math.round(h*.25), border:major?1.35:1,
+        font:major?14:level>2?12:13, weight:major?700:600, cite:n.type==='cite'};
     }
     function measureNode(n) {
       n.style = nodeStyle(n);
       n.style.shape = nodeShapeOf(n);
       n.icon = nodeIcon(n);
+      n.mark = n.missing?'!':displayNodeType(n)==='doc'?'doc':n.icon.trim()||'•';
       n.label = String(n.title || '').replace(/\s+/g, ' ');
       var shape = n.style.shape;
       if (shape !== 'rect') {
@@ -1685,7 +1673,7 @@ window.SF.nodegraph = (function () {
       }
       ctx.save();
       ctx.font = n.style.weight + ' ' + n.style.font + 'px "Segoe UI","Microsoft YaHei",sans-serif';
-      var labelWidth = ctx.measureText(n.icon + n.label).width + 30;
+      var labelWidth = ctx.measureText(n.label).width + 54;
       n.w = Math.max(74, labelWidth);
       n.h = n.style.h;
       ctx.restore();
@@ -1724,8 +1712,8 @@ window.SF.nodegraph = (function () {
         totalH += gap * (detached.length - 1);
         var cursorY = -totalH / 2;
         detached.forEach(function (n) {
-          if (fileLayout === 'left') n.x = minX - 42 - n.w / 2;
-          else n.x = maxX + 42 + n.w / 2;
+          if (fileLayout === 'left') n.x = minX - 72 - n.w / 2;
+          else n.x = maxX + 72 + n.w / 2;
           n.y = cursorY + n.h / 2;
           cursorY += n.h + gap;
         });
@@ -1828,7 +1816,7 @@ window.SF.nodegraph = (function () {
       if (!root) return;
       nodes.forEach(measureNode);
       buildChildren();
-      var rowGap = 46;
+      var rowGap = nodes.length<96?64:48;
       var maxW = [];
       function collectDepth(n, depth) {
         n.depth = depth;
@@ -1877,6 +1865,7 @@ window.SF.nodegraph = (function () {
       applyNodePositions();
       fit(true);
     }
+    var cameraMoved=false;
     function fit(silent) {
       if (explorer && explorer.active) { if(!silent) explorer.fit(); return; }
       width = wrap.clientWidth || canvas.clientWidth || 300;
@@ -1893,6 +1882,7 @@ window.SF.nodegraph = (function () {
       var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
       var scale = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh, 1.15) * 0.95;
       scale = Math.max(0.06, Math.min(1.6, scale));
+      cameraMoved=false;
       view.scale = scale;
       view.x = width / 2 - ((minX + maxX) / 2) * scale;
       view.y = height / 2 - ((minY + maxY) / 2) * scale;
@@ -3231,33 +3221,22 @@ window.SF.nodegraph = (function () {
       return SF.edgeKind.classify(e, semanticEndpoint(a), semanticEndpoint(b));
     }
     function edgeSemanticStyle(e, active) {
-      var kind = edgeSemanticKind(e);
-      if (!kind) return null;
-      var a = nodeById(e.from);
-      var b = e.to && e.to.id ? nodeById(e.to.id) : null;
-      var span = SF.edgeKind ? SF.edgeKind.levelSpan(semanticEndpoint(a), semanticEndpoint(b)) : 0;
-      var st = {
-        kind: kind, color: '#c9c2b8', width: 1.2, alpha: 0.55,
-        dash: 0, gap: 0, arrow: false
-      };
-      if (kind === 'cross-level') {
-        st.color = '#b26a2c';
-        st.width = span >= 2 ? 2.8 : 2.4;
-        st.alpha = 1;
-        st.arrow = true;
-      } else if (kind === 'cross-doc') {
-        st.color = '#2f7d8c';
-        st.width = 2.2;
-        st.alpha = 0.95;
-        st.dash = 6;
-        st.gap = 4;
-        st.arrow = true;
+      if (!edgeSemantic || !SF.edgeKind) return null;
+      // Endpoints keep their references when physics changes their positions.
+      const a=nodeById(e.from), b=nodeById(e.to?.id);
+      let record=edgeStyles.get(e);
+      if (!record || record.a!==a || record.b!==b || record.theme!==surface) {
+        const kind=edgeSemanticKind(e);
+        if (!kind) return null;
+        const span=kind==='cross-level'?SF.edgeKind.levelSpan(semanticEndpoint(a),semanticEndpoint(b)):0;
+        const cross=kind==='cross-doc', jump=kind==='cross-level';
+        const normal={kind,color:jump?surface.amber:cross?surface.blue:surface.line,
+          width:jump?(span>=2?2.1:1.75):cross?1.55:1.35, alpha:jump||cross ? .86:.74,
+          dash:cross?5:0,gap:cross?4:0,arrow:jump||cross};
+        record={a,b,theme:surface,normal,focus:{...normal,width:normal.width+1,alpha:1}};
+        edgeStyles.set(e,record);
       }
-      if (active) {
-        st.width = Math.max(st.width, 2.6) + 0.4;
-        st.alpha = 1;
-      }
-      return st;
+      return active?record.focus:record.normal;
     }
     function edgeSemanticLabel(kind) {
       if (kind === 'structure') return '结构边';
@@ -3670,6 +3649,7 @@ window.SF.nodegraph = (function () {
       }, 700);
     }
 
+    var lastPaintFrame=-1;
     function fieldFrame(now) {
       fieldRaf = 0;
       if (!fieldActive() || !fieldState || !panelShown()) return;
@@ -3682,7 +3662,9 @@ window.SF.nodegraph = (function () {
       }
       if (!fieldLastTime) fieldLastTime = now;
       var dtMs = now - fieldLastTime;
-      if (dtMs < FIELD_STEP_MS) {
+      // On costly scenes a queued render can itself consume a refresh.
+      // Let input run between that render and the next physics step.
+      if (dtMs < FIELD_STEP_MS || (lastPaintFrame===now && perfLastDrawMs>12)) {
         fieldRaf = requestAnimationFrame(fieldFrame);
         return;
       }
@@ -3812,17 +3794,6 @@ window.SF.nodegraph = (function () {
       }
       return pts;
     }
-    function nodeScreenBox(n) {
-      var hw = Math.max(6, n.w * view.scale / 2);
-      var hh = Math.max(6, n.h * view.scale / 2);
-      var radius = n.style && n.style.radius ? n.style.radius : 0;
-      return {
-        x: view.x + n.x * view.scale,
-        y: view.y + n.y * view.scale,
-        hw: hw, hh: hh,
-        r: Math.max(0, Math.min(radius, hw, hh))
-      };
-    }
     function roundedBoxSdf(px, py, hw, hh, r) {
       var qx = Math.abs(px) - (hw - r);
       var qy = Math.abs(py) - (hh - r);
@@ -3844,47 +3815,18 @@ window.SF.nodegraph = (function () {
       }
       return roundedBoxSdf(px, py, hw, hh, r);
     }
-    /* 以节点中心为起点朝对端作射线，二分找到形状边界，再沿法线外移 gap。 */
-    function shapeBoundaryPoint(shape, box, towardX, towardY, gap) {
-      var dx = towardX - box.x, dy = towardY - box.y;
-      var len = Math.sqrt(dx * dx + dy * dy);
-      var ux = len > 0.01 ? dx / len : 1;
-      var uy = len > 0.01 ? dy / len : 0;
-      var lo = 0;
-      var hi = Math.max(box.hw, box.hh) * 2 + 60;
-      for (var i = 0; i < 32; i++) {
-        var mid = (lo + hi) / 2;
-        if (shapeSdf(shape, ux * mid, uy * mid, box.hw, box.hh, box.r) < 0) lo = mid;
-        else hi = mid;
-      }
-      var bx = ux * (lo + hi) / 2, by = uy * (lo + hi) / 2;
-      var eps = Math.max(0.5, Math.sqrt(bx * bx + by * by) * 0.01);
-      var gx = shapeSdf(shape, bx + eps, by, box.hw, box.hh, box.r) -
-               shapeSdf(shape, bx - eps, by, box.hw, box.hh, box.r);
-      var gy = shapeSdf(shape, bx, by + eps, box.hw, box.hh, box.r) -
-               shapeSdf(shape, bx, by - eps, box.hw, box.hh, box.r);
-      var gl = Math.sqrt(gx * gx + gy * gy);
-      if (gl > 1e-6) { gx /= gl; gy /= gl; } else { gx = ux; gy = uy; }
-      return { x: box.x + bx + gx * gap, y: box.y + by + gy * gap };
-    }
     function nodeContainsPoint(shape, sx, sy, w, h, r, px, py) {
       return shapeSdf(shape, px - sx, py - sy, Math.max(4, w / 2), Math.max(4, h / 2), r) <= 0;
     }
-    /* 边端点贴着节点边框滑动：按节点形状求交，再沿法线外移 gap。 */
-    var EDGE_ANCHOR_GAP = 3;
-    function nodeAnchorPoint(n, towardX, towardY) {
-      var box = nodeScreenBox(n);
-      return shapeBoundaryPoint(nodeShapeOf(n), box, towardX, towardY, EDGE_ANCHOR_GAP);
+    function nodeAnchorPoint(n,dx,dy) {
+      const scale=view.scale;
+      const tip=SF.graphStyle.boundary(n.style.shape,n.w*scale/2,n.h*scale/2,n.style.radius*scale,dx,dy);
+      tip.x+=view.x+n.x*scale;
+      tip.y+=view.y+n.y*scale;
+      return tip;
     }
     function edgeBendSign(e) {
       return e && e.bend === -1 ? -1 : 1;
-    }
-    function cubicPoint(p0, p1, p2, p3, t) {
-      var u = 1 - t;
-      return {
-        x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
-        y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y
-      };
     }
     function splitCubic(p0, p1, p2, p3, t) {
       function lerp(a, b) {
@@ -3900,52 +3842,6 @@ window.SF.nodegraph = (function () {
         left: [p0, a, d, f],
         right: [f, e, c, p3]
       };
-    }
-    function insideNodeBox(box, p) {
-      /* 留 0.8px 余量，端点略在描边外，避免箭头/线条被节点填充盖住。 */
-      return roundedBoxSdf(p.x - box.x, p.y - box.y, box.hw, box.hh, box.r) <= 0.8;
-    }
-    /* 贝塞尔两端都从节点中心附近开始；先采样找到曲线第一次离开源节点、
-       最后一次进入目标节点的参数 t，再用 de Casteljau 裁出中间段。 */
-    function clipCubicToNodes(a, b, p0, p1, p2, p3) {
-      var boxA = nodeScreenBox(a);
-      var boxB = nodeScreenBox(b);
-      var steps = 24;
-      var t0 = null, t1 = null;
-      for (var i = 1; i <= steps; i++) {
-        var t = i / steps;
-        var p = cubicPoint(p0, p1, p2, p3, t);
-        if (!insideNodeBox(boxA, p)) {
-          var lo = (i - 1) / steps, hi = t;
-          for (var j = 0; j < 18; j++) {
-            var mid = (lo + hi) / 2;
-            if (insideNodeBox(boxA, cubicPoint(p0, p1, p2, p3, mid))) lo = mid;
-            else hi = mid;
-          }
-          t0 = hi;
-          break;
-        }
-      }
-      for (var k = steps - 1; k >= 0; k--) {
-        var u = k / steps;
-        var q = cubicPoint(p0, p1, p2, p3, u);
-        if (!insideNodeBox(boxB, q)) {
-          var lo2 = u, hi2 = (k + 1) / steps;
-          for (var m = 0; m < 18; m++) {
-            var mid2 = (lo2 + hi2) / 2;
-            if (insideNodeBox(boxB, cubicPoint(p0, p1, p2, p3, mid2))) hi2 = mid2;
-            else lo2 = mid2;
-          }
-          t1 = hi2;
-          break;
-        }
-      }
-      if (t0 === null || t1 === null || !(t0 < t1) || t1 <= 0.0001) return null;
-      var byEnd = splitCubic(p0, p1, p2, p3, t1);
-      var left = byEnd.left;
-      var ratio = t0 / t1;
-      var clipped = splitCubic(left[0], left[1], left[2], left[3], ratio).right;
-      return { p0: clipped[0], p1: clipped[1], p2: clipped[2], p3: clipped[3] };
     }
     function recordCurve(e,x0,y0,x1,y1,x2,y2,x3,y3) {
       const values=e._shape || (e._shape=new Float64Array(8));
@@ -4049,41 +3945,30 @@ window.SF.nodegraph = (function () {
       if (a === b) {
         /* 自环边：普通两节点曲线在 from === to 时退化到节点边框上，必须
            单独画一段从节点右侧绕出的回环，否则“指向自己的边”不可见。 */
-        var hw = Math.max(12, a.w * view.scale / 2);
-        var hh = Math.max(10, a.h * view.scale / 2);
-        var lane = (e._lane || 0) * 9;
-        var out = Math.max(34, Math.min(150, (hw + hh) * 0.72 + 28)) + Math.abs(lane) * 0.8;
-        var x0 = sx + hw + 1;
-        var yA = sy - hh * 0.34;
-        var yB = sy + hh * 0.34;
-        var c1x = x0 + out, c1y = sy - hh - out * 0.92;
-        var c2x = x0 + out, c2y = sy + hh + out * 0.92;
+        const upper=nodeAnchorPoint(a,a.w,-a.h*.38),lower=nodeAnchorPoint(a,a.w,a.h*.38);
+        const out=Math.min(150,(a.w+a.h)*view.scale*.36+26)+Math.abs(e._lane||0)*7;
+        const yA=upper.y,yB=lower.y;
+        var c1x=upper.x+out,c1y=yA-out;
+        var c2x=lower.x+out,c2y=yB+out;
         ctx.save();
         ctx.globalAlpha = dimmed ? 0.14 : (e.explicit ? 1 : 0.72);
         ctx.strokeStyle = edgeColorFor(e);
         ctx.lineWidth = active ? 2.6 : (e.explicit ? 1.9 : 1.1);
         ctx.setLineDash(e.explicit ? [] : [4, 4]);
-        if(!strokeCurve(ctx,x0,yA,c1x,c1y,c2x,c2y,x0,yB)) {ctx.restore();return;}
-        recordCurve(e,x0,yA,c1x,c1y,c2x,c2y,x0,yB);
-        ctx.setLineDash([]);
-        if (e.explicit || e.auto) {
-          var loopAngle = Math.atan2(yB - c2y, x0 - c2x);
-          if(ctx.arrow) {ctx.arrow(x0,yB,loopAngle);ctx.restore();return;}
-          ctx.fillStyle = edgeColorFor(e);
-          ctx.beginPath();
-          ctx.moveTo(x0, yB);
-          ctx.lineTo(x0 - Math.cos(loopAngle - 0.42) * 8, yB - Math.sin(loopAngle - 0.42) * 8);
-          ctx.lineTo(x0 - Math.cos(loopAngle + 0.42) * 8, yB - Math.sin(loopAngle + 0.42) * 8);
-          ctx.closePath();
-          ctx.fill();
+        if(strokeCurve(ctx,upper.x,yA,c1x,c1y,c2x,c2y,lower.x,yB)) {
+          recordCurve(e,upper.x,yA,c1x,c1y,c2x,c2y,lower.x,yB);
+          if(e.explicit || e.auto) SF.graphStyle.arrow(ctx,lower.x,yB,Math.atan2(yB-c2y,lower.x-c2x),7);
         }
         ctx.restore();
         return;
       }
-      /* 所有边都从节点边框出发，端点随两节点相对位置沿圆角边框滑动。 */
-      var isTreeEdge = !!e.tree;
-      var pa = start ? {x:sx,y:sy} : nodeAnchorPoint(a, tx, ty);
-      var pb = end ? {x:tx,y:ty} : nodeAnchorPoint(b, sx, sy);
+      // Structure links meet side ports at right angles. In narrow columns
+      // use top/bottom ports. Manual curves still follow the actual outline.
+      var isTreeEdge=!!e.tree;
+      const vertical=isTreeEdge && Math.abs(tx-sx)<(a.w+b.w)*view.scale*.5+4;
+      const px=vertical?0:tx-sx,py=isTreeEdge&&!vertical?0:ty-sy;
+      var pa=start?{x:sx,y:sy}:nodeAnchorPoint(a,px,py);
+      var pb=end?{x:tx,y:ty}:nodeAnchorPoint(b,-px,-py);
       var sx1 = pa.x, sy1 = pa.y, tx1 = pb.x, ty1 = pb.y;
       var dx = tx1 - sx1, dy = ty1 - sy1;
       var dist = Math.sqrt(dx * dx + dy * dy);
@@ -4092,10 +3977,8 @@ window.SF.nodegraph = (function () {
       var lane = (e._lane || 0) * 9;
       var c1x, c1y, c2x, c2y;
       if (isTreeEdge) {
-        /* 树边保留“中间竖直、两端水平”的 S 形走线。 */
-        var midx = (sx1 + tx1) / 2;
-        c1x = midx; c1y = sy1;
-        c2x = midx; c2y = ty1;
+        c1x=sx1+(vertical?0:dx*.52); c1y=sy1+(vertical?dy*.52:0);
+        c2x=tx1-(vertical?0:dx*.52); c2y=ty1-(vertical?dy*.52:0);
       } else {
         var bow = isFinite(e._bow) ? Number(e._bow) : 0;
         if (e.explicit) {
@@ -4107,6 +3990,21 @@ window.SF.nodegraph = (function () {
         }
         if(start || end) bow=0;
         else bow *= 1 - edgeElasticStraighten(e, a, b);
+        // Links returning to a detached document go around the root row.
+        // Leave explicit user bends, bundled trunks and parallel lanes alone.
+        if (!e.explicit && !start && !end && !lane && nodes.length<96 &&
+            isDetachedNode(b) && !isDetachedNode(a)) {
+          const root=nodeById(rootId);
+          if (root && root!==a && (root.x-a.x)*(root.x-b.x)<0) {
+            const u=(root.x-a.x)/(b.x-a.x);
+            const ry=view.y+root.y*view.scale,near=sy1+dy*u-ry;
+            const clearance=(root.h*.5+16)*view.scale;
+            if (Math.abs(near)<clearance && Math.abs(ux)>.6) {
+              const side=near===0?1:Math.sign(near);
+              bow=side*Math.min(150,(clearance-Math.abs(near))/Math.max(.22,3*u*(1-u)))/ux;
+            }
+          }
+        }
         var offset = lane + bow;
         var k = Math.max(12, Math.min(220, dist * 0.32));
         c1x = sx1 + ux * k - uy * offset;
@@ -4136,21 +4034,21 @@ window.SF.nodegraph = (function () {
           ctx.setLineDash(e.explicit ? [] : [4, 4]);
         }
       }
-      if(e._trunk) ctx.lineWidth*=1.35;
+      const zoom=Math.min(1.35,Math.max(.32,Math.sqrt(view.scale)));
+      ctx.lineWidth*=zoom*(e._trunk?1.35:1);
+      if(!active && zoom<.7) ctx.globalAlpha*=zoom;
       if(!strokeCurve(ctx,sx1,sy1,c1x,c1y,c2x,c2y,tx1,ty1)) {ctx.restore();return;}
       recordCurve(e,sx1,sy1,c1x,c1y,c2x,c2y,tx1,ty1);
       ctx.setLineDash([]);
       var drawArrow = sem ? sem.arrow : (!isTreeEdge && (e.explicit || e.auto));
       if (drawArrow && !end) {
-        var angle = Math.atan2(ty1 - c2y, tx1 - c2x);
-        if(ctx.arrow) {ctx.arrow(tx1,ty1,angle);ctx.restore();return;}
-        ctx.fillStyle = sem ? sem.color : edgeColorFor(e);
-        ctx.beginPath();
-        ctx.moveTo(tx1, ty1);
-        ctx.lineTo(tx1 - Math.cos(angle - 0.42) * 8, ty1 - Math.sin(angle - 0.42) * 8);
-        ctx.lineTo(tx1 - Math.cos(angle + 0.42) * 8, ty1 - Math.sin(angle + 0.42) * 8);
-        ctx.closePath();
-        ctx.fill();
+        const angle=Math.atan2(ty1-c2y,tx1-c2x);
+        const size=Math.min(dist*.45,(active?8.5:7.5)*zoom);
+        SF.graphStyle.arrow(ctx,tx1-Math.cos(angle)*zoom,ty1-Math.sin(angle)*zoom,angle,size);
+      }
+      if (!ctx.arrow && view.scale>.32 && isTreeEdge) {
+        if(!start) SF.graphStyle.port(ctx,sx1,sy1,2.8*zoom,ctx.strokeStyle,surface.paper);
+        if(!end && !drawArrow) SF.graphStyle.port(ctx,tx1,ty1,2.8*zoom,ctx.strokeStyle,surface.paper);
       }
       ctx.restore();
     }
@@ -4158,7 +4056,7 @@ window.SF.nodegraph = (function () {
     var pixiApp = null;
     var pixiWorld = null;
     var curveBatch=null,curveUnsupported=false;
-    var pixiOverlaySig='',sceneFrame=0,curveCanvas=null;
+    var sceneFrame=0,curveCanvas=null;
     var visibleGraphNodes=[],visibleEdges=[];
     var pixiNodeLayer = null;
     var pixiNodeViews = Object.create(null);
@@ -4394,19 +4292,30 @@ window.SF.nodegraph = (function () {
       return p;
     }
 
-    function pixiNodeStyle(n, p) {
-      var isRoot = n.id === rootId;
-      var isXref = !!n.xref;
-      var isDoc = displayNodeType(n) === 'doc';
-      var color = nodeColor(n);
-      var style = n.style || nodeStyle(n);
-      var fill = nodeFillColor(n, isDoc, isRoot);
-      var textColor = nodeInk(fill, isRoot && !n.missing ? '#fffaf0' : color);
-      var borderAlpha = n.type === 'heading' && style.level <= 2 ? 0.72 : (isDoc && !isRoot ? 0.62 : 0.5);
-      return {
-        isRoot: isRoot, isDoc: isDoc, isXref: isXref, color: color, fill: fill, textColor: textColor,
-        style: style, borderAlpha: borderAlpha
-      };
+    function pixiNodeStyle(n) {
+      const original=nodeColor(n),isRoot=n.id===rootId,isDoc=displayNodeType(n)==='doc';
+      const prior=nodeMaterials.get(n);
+      if (prior && prior.theme===surface && prior.original===original && prior.style===n.style &&
+          prior.palette===graphPalette && prior.isRoot===isRoot && prior.isXref===!!n.xref) return prior;
+      const style=n.style||nodeStyle(n);
+      let color=surface.dark?mixHex(original,'#ffffff',.48):original;
+      if (n.missing) color=surface.red;
+      else if (graphPalette==='paper') {
+        if(isDoc) color=isRoot?surface.accent:surface.violet;
+        else if(style.level && !headingLevelColors[n.headingLevel] && original===GRAPH_PALETTES.paper.branch[0])
+          color=style.level===1?surface.blue:surface.accent;
+      }
+      const fill=nodeFillColor(n,isDoc,isRoot,color);
+      const textColor=nodeInk(fill,surface.ink);
+      const value={theme:surface,original,palette:graphPalette,isRoot,isDoc,isXref:!!n.xref,
+        color,fill,textColor,style,markColor:nodeInk(fill,color),borderAlpha:isRoot ? .93:style.level===1 ? .68:.49};
+      nodeMaterials.set(n,value);
+      return value;
+    }
+    function drawMark(n,p,st) {
+      const k=view.scale;
+      if(st.style.shape!=='rect'||k<.28)return;
+      SF.graphStyle.mark(ctx,p.x-p.w*.5+20*k,p.y,Math.min(25,n.h-13)*k,n.mark,st.markColor);
     }
 
     function pixiShapePath(g, shape, w, h, r) {
@@ -4422,30 +4331,16 @@ window.SF.nodegraph = (function () {
       var shape = style.shape || nodeShapeOf(n);
       var color = pixiColor(st.color, 0x415a77, 1).color;
       g.clear();
-      if (!st.isDoc) {
-        g.beginFill(0x3c2d1e, 0.10);
-        pixiShapePath(g, shape, w, h, r);
-        g.endFill();
-      }
       g.beginFill(pixiColor(st.fill, 0xfbfcfc, 1).color, 1);
       pixiShapePath(g, shape, w, h, r);
       g.endFill();
-      if (!st.isDoc && style.border) {
-        g.lineStyle({ width: Math.max(0.4, style.border / Math.max(0.01, view.scale)), color: color, alpha: st.borderAlpha, join: 'round' });
-        pixiShapePath(g, shape, w, h, r);
-      } else if (st.isDoc && !st.isRoot) {
-        g.lineStyle({ width: Math.max(0.5, 1.2 / Math.max(0.01, view.scale)), color: color, alpha: 0.62 });
-        pixiShapePath(g, shape, w, h, r);
-      }
+      g.lineStyle({width:style.border/Math.max(.55,view.scale),color,alpha:st.borderAlpha,join:'round'});
+      pixiShapePath(g, shape, w, h, r);
+      g.lineStyle(0);
       if (st.isXref) {
         /* 来自其他文档的节点：右上角加一个小角标，弥补 Pixi 不能用虚线边框。 */
         g.beginFill(color, 0.82);
         g.drawCircle(w / 2 - 4 / Math.max(0.4, view.scale), -h / 2 + 4 / Math.max(0.4, view.scale), Math.max(1.6, 2.4 / Math.max(0.4, view.scale)));
-        g.endFill();
-      }
-      if (!st.isDoc && style.bar && shape === 'rect') {
-        g.beginFill(color, 1);
-        g.drawRoundedRect(-w / 2 + 3, -h / 2 + 4, style.bar, Math.max(2, h - 8), 1.5);
         g.endFill();
       }
       if (hover === n) {
@@ -4463,7 +4358,7 @@ window.SF.nodegraph = (function () {
       var shape = st.style.shape || nodeShapeOf(n);
       var sig = [
         n.id, n.title, n.icon, n.missing ? 1 : 0, n.w, n.h, shape,
-        st.style.font, st.style.weight, st.style.radius, st.style.border, st.style.bar,
+          st.style.font, st.style.weight, st.style.radius, st.style.border,
         st.color, st.fill, st.textColor, hover === n ? 1 : 0,
         Math.round(view.scale * 1000)
       ].join('|');
@@ -4473,6 +4368,7 @@ window.SF.nodegraph = (function () {
       }
       var labelSig = [n.icon, n.label, st.style.font, st.style.weight, st.textColor, shape, n.w, n.h].join('|');
       if (p.labelSig !== labelSig) {
+        p.label.x=shape==='rect'?13:0;
         if (shape !== 'rect') {
           /* 非矩形节点只保留类型图标，避免文字把图形撑变形。 */
           p.label.text = String(n.icon || '•').trim() || '•';
@@ -4480,7 +4376,7 @@ window.SF.nodegraph = (function () {
           p.label.style.fontWeight = '600';
           p.label.y = shape === 'triangle' ? n.h * 0.08 : 0;
         } else {
-          p.label.text = String(n.icon || '') + String(n.label || '');
+          p.label.text=n.label;
           p.label.style.fontSize = Math.max(1, st.style.font);
           p.label.style.fontWeight = String(st.style.weight);
           p.label.y = 0;
@@ -4540,7 +4436,7 @@ window.SF.nodegraph = (function () {
         if(curveBatch && !curveBatch.lost) {
           if(curveCanvas) curveCanvas.style.display='none';
           curveBatch.canvas.style.display='';
-          curveBatch.begin(width,height,pixiDpr(),currentThemeColor('--paper','#fbf8f1'));
+          curveBatch.begin(width,height,pixiDpr());
           paintEdges(curveBatch);
           curveBatch.end();
           return true;
@@ -4565,8 +4461,7 @@ window.SF.nodegraph = (function () {
       }
       const pen=curveCanvas.getContext('2d');
       pen.setTransform(ratio,0,0,ratio,0,0);
-      pen.fillStyle=currentThemeColor('--paper','#fbf8f1');
-      pen.fillRect(0,0,width,height);
+      pen.clearRect(0,0,width,height);
       paintEdges(pen);
     }
     function visibleNodes() {
@@ -4609,11 +4504,8 @@ window.SF.nodegraph = (function () {
 
     function pixiDrawOverlay() {
       dpr = pixiDpr();
-      var hs = hover ? (hover.id + ':' + hover.x + ',' + hover.y + ',' + hover.w + ',' + hover.h) : '';
-      var sig = [width, height, dpr, view.x, view.y, view.scale, hs,
-        nodes.length, document.body.className].join('|');
-      if (sig === pixiOverlaySig) return;
-      pixiOverlaySig = sig;
+      // Badge positions change with the physics simulation even when the
+      // viewport is still. They share the existing device-resolution overlay.
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -4624,6 +4516,11 @@ window.SF.nodegraph = (function () {
       ctx.setLineDash([]);
       buttons = [];
       if (!nodes.length) { drawEmpty(); return; }
+      for (const n of visibleGraphNodes) {
+        ctx.globalAlpha=hover && !focusNodes[n.id] ? .18 : 1;
+        drawMark(n,n._s,pixiNodeStyle(n));
+      }
+      ctx.globalAlpha=1;
       drawToolbar();
       drawEmpty();
     }
@@ -4651,7 +4548,7 @@ window.SF.nodegraph = (function () {
       for(const n of visibleGraphNodes) {
         const st=pixiNodeStyle(n),style=st.style,shape=style.shape||nodeShapeOf(n);
         const p=n._s=toScreen(n);
-        const border=st.isDoc?(st.isRoot?0:1.2):style.border;
+        const border=style.border*Math.min(1,Math.sqrt(s));
         const dim=hover && !focusNodes[n.id] ? .18 : 1;
         gpu.add(p,style,shape,s,curveBatch.color(st.color),curveBatch.color(st.fill),st.borderAlpha,border,dim);
         const fontSize=shape==='rect'?style.font:Math.min(n.w,n.h)*.4;
@@ -4664,7 +4561,8 @@ window.SF.nodegraph = (function () {
         if(font!==currentFont) ctx.font=currentFont=font;
         if(st.textColor!==currentColor) ctx.fillStyle=currentColor=st.textColor;
         if(dim!==currentAlpha) ctx.globalAlpha=currentAlpha=dim;
-        ctx.fillText(shape==='rect'?n.icon+n.label:(n.icon.trim()||'•'),p.x,p.y+(shape==='triangle'?p.h*.08:0));
+        drawMark(n,p,st);
+        ctx.fillText(shape==='rect'?n.label:(n.icon.trim()||'•'),p.x+(shape==='rect'?13*s:0),p.y+(shape==='triangle'?p.h*.08:0));
         if(st.isXref) {
           ctx.save();ctx.fillStyle=st.color;
           ctx.beginPath();ctx.arc(p.x+p.w/2-4*s,p.y-p.h/2+4*s,Math.max(1.6,2.4*s),0,2*Math.PI);ctx.fill();ctx.restore();
@@ -4677,7 +4575,7 @@ window.SF.nodegraph = (function () {
       }
       gpu.render(curveBatch,dpr);
       ctx.globalAlpha=1;
-      pixiOverlaySig='';
+
       drawToolbar();
       drawEmpty();
     }
@@ -4708,43 +4606,28 @@ window.SF.nodegraph = (function () {
 
     function drawNode(n) {
       var s = toScreen(n);
-      var color = nodeColor(n);
-      var isRoot = n.id === rootId;
-      var isXref = !!n.xref;
-      var isDoc = displayNodeType(n) === 'doc';
-      var style = n.style || nodeStyle(n);
-      var shape = nodeShapeOf(n);
+      const st=pixiNodeStyle(n);
+      const {color,fill,isXref,style}=st,shape=style.shape;
       var radius = Math.max(0, style.radius || 0) * view.scale;
       var nodeDimmed = hover && !focusNodes[n.id];
       var baseAlpha = nodeDimmed ? 0.18 : 1;
-      var fill = nodeFillColor(n, isDoc, isRoot);
       ctx.save();
       ctx.globalAlpha = baseAlpha;
-      ctx.shadowColor = 'rgba(60,45,30,.12)';
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetY = 2;
       shapePath(shape, s.x, s.y, s.w, s.h, radius);
       ctx.fillStyle = fill;
       ctx.fill();
-      ctx.shadowColor = 'transparent';
-      var border = isDoc ? (isRoot ? 0 : 1.2) : (style.border != null ? style.border : 1);
+      const border=style.border*Math.min(1,Math.sqrt(view.scale));
       ctx.lineWidth = border;
       ctx.strokeStyle = color;
-      ctx.globalAlpha = baseAlpha * (isDoc ? (isRoot ? 1 : 0.6) : (n.type === 'heading' && style.level <= 2 ? 0.72 : 0.5));
+      ctx.globalAlpha=baseAlpha*st.borderAlpha;
       if (border) {
-        var dashed = n.missing || isXref || (isDoc && !isRoot);
-        if (dashed) ctx.setLineDash(n.missing && !isDoc ? [5, 3] : [5, 4]);
+        if(n.missing || isXref) ctx.setLineDash([5,4]);
         shapePath(shape, s.x, s.y, s.w, s.h, radius);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       ctx.globalAlpha = baseAlpha;
-      if (!isDoc && style.bar && shape === 'rect') {
-        ctx.fillStyle = color;
-        const scale=view.scale;
-        roundRect(s.x - s.w / 2 + 3*scale, s.y - s.h / 2 + 4*scale, style.bar*scale, Math.max(.1,s.h - 8*scale), 1.5*scale);
-        ctx.fill();
-      }
+      drawMark(n,s,st);
       if (isXref) {
         /* 右上角小角标：提示这个节点来自其他文档。 */
         ctx.globalAlpha = baseAlpha * 0.82;
@@ -4762,12 +4645,15 @@ window.SF.nodegraph = (function () {
         ctx.stroke();
       }
       if (n.authorInitials) {
-        var badge = Math.max(7, 13 * view.scale);
+        var badge = Math.max(5, 10 * view.scale);
         var bx = s.x + s.w / 2;
         var by = s.y - s.h / 2;
         ctx.globalAlpha = baseAlpha;
         ctx.beginPath();
         ctx.arc(bx, by, badge, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = surface.paper;
+        ctx.stroke();
         ctx.fillStyle = n.authorColor || '#8b8b8b';
         ctx.fill();
         ctx.fillStyle = nodeInk(n.authorColor || '#8b8b8b','#ffffff');
@@ -4776,7 +4662,7 @@ window.SF.nodegraph = (function () {
         ctx.textBaseline = 'middle';
         ctx.fillText(String(n.authorInitials).slice(0, 2), bx, by + 0.5);
       }
-      ctx.fillStyle = nodeInk(fill, isRoot && !n.missing ? '#fffaf0' : color);
+      ctx.fillStyle=st.textColor;
       if (shape !== 'rect') {
         /* 非矩形节点只画类型图标，不放标题文字，保证图形比例稳定。 */
         var glyph = String(n.icon || '•').trim() || '•';
@@ -4794,7 +4680,7 @@ window.SF.nodegraph = (function () {
       ctx.font = style.weight + ' ' + fontSize + 'px "Segoe UI","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(n.icon + n.label, s.x, s.y);
+      ctx.fillText(n.label, s.x+13*view.scale, s.y);
       ctx.restore();
       n._s = s;
     }
@@ -5052,7 +4938,7 @@ window.SF.nodegraph = (function () {
       nodes.forEach(function (n) {
         var w = Math.max(2.4, (Number(n.w) || 74) * s);
         var h = Math.max(2, (Number(n.h) || 30) * s);
-        c.fillStyle = nodeColor(n);
+        c.fillStyle = pixiNodeStyle(n).color;
         c.globalAlpha = n.type === 'doc' ? 0.9 : 0.78;
         c.fillRect(n.x * s + ox - w / 2, n.y * s + oy - h / 2, w, h);
       });
@@ -5083,6 +4969,7 @@ window.SF.nodegraph = (function () {
       var my = (clientY - r.top) * (minimapMap.mh / (r.height || minimapMap.mh));
       var worldX = (mx - minimapMap.ox) / minimapMap.s;
       var worldY = (my - minimapMap.oy) / minimapMap.s;
+      cameraMoved=true;
       view.x = width / 2 - worldX * view.scale;
       view.y = height / 2 - worldY * view.scale;
       scheduleDraw();
@@ -5121,14 +5008,7 @@ window.SF.nodegraph = (function () {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      /* 取不到 --paper（主题还没套上、或 localStorage 里是旧主题 id）时不要退到固定的浅纸色，
-         否则暗色主题下整块画布会闪成白板；留透明让 .kb-canvas-wrap 的底色透出来。 */
-      var canvasPaper = currentThemeColor('--paper', '');
       computeFocus();
-      if (canvasPaper) {
-        ctx.fillStyle = canvasPaper;
-        ctx.fillRect(0, 0, width, height);
-      }
       if (!nodes.length) { drawEmpty(); return; }
       paintEdges(ctx);
       visibleGraphNodes=visibleNodes();
@@ -5138,7 +5018,7 @@ window.SF.nodegraph = (function () {
     }
     function scheduleDraw() {
       if (drawPending) return;
-      drawPending = requestAnimationFrame(function () { drawPending = 0; draw(); });
+      drawPending = requestAnimationFrame(function (stamp) { drawPending = 0; lastPaintFrame=stamp; draw(); });
     }
 
     /* ---------- geometry / events ---------- */
@@ -6072,6 +5952,7 @@ window.SF.nodegraph = (function () {
         if (drag) {
           var dx = p.x - drag.x, dy = p.y - drag.y;
           if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+          cameraMoved=true;
           view.x += dx; view.y += dy;
           drag = { x: p.x, y: p.y };
           scheduleDraw();
@@ -6237,6 +6118,7 @@ window.SF.nodegraph = (function () {
         var next = Math.max(0.06, Math.min(3, old * factor));
         view.x = p.x - (p.x - view.x) * (next / old);
         view.y = p.y - (p.y - view.y) * (next / old);
+        cameraMoved=true;
         view.scale = next;
         scheduleDraw();
       }, { passive: false });
@@ -7496,9 +7378,10 @@ window.SF.nodegraph = (function () {
     }
     function refreshPrepared(force, preserveView) {
       if (force) { docsCache = null; projections=new WeakMap(); }
-      var oldView = { scale: view.scale, x: view.x, y: view.y };
+      var oldView = { scale: view.scale, x: view.x, y: view.y, moved:cameraMoved };
       build();
       if (preserveView && oldView.scale) {
+        cameraMoved=oldView.moved;
         view.scale = oldView.scale;
         view.x = oldView.x;
         view.y = oldView.y;
@@ -7529,7 +7412,12 @@ window.SF.nodegraph = (function () {
       }
       if (pixiReady) pixiResize();
       if (!nodes.length) { draw(); return; }
-      if (forceFit || oldW !== width || oldH !== height) fit();
+      // A manually chosen viewport should survive resizes and theme changes.
+      if (cameraMoved && oldW && oldH) {
+        view.x+=(width-oldW)/2;
+        view.y+=(height-oldH)/2;
+        draw();
+      } else if (forceFit || oldW !== width || oldH !== height) fit();
       else draw();
       if (fieldActive()) startField();
     }
@@ -7647,6 +7535,7 @@ window.SF.nodegraph = (function () {
     });
     /* 切主题后重画一次，否则画布还留着上一套配色。 */
     document.addEventListener('sf-theme', function () {
+      refreshGraphTheme();
       if (canvas.offsetParent !== null) scheduleResize(true);
     });
     (function bindModal() {
@@ -7717,6 +7606,7 @@ window.SF.nodegraph = (function () {
         if (explorer && explorer.active) { explorer.focus(id); return true; }
         resize();
         var scale = Math.max(0.85, Math.min(1.2, view.scale || 1));
+        cameraMoved=true;
         view.scale = scale;
         view.x = width / 2 - n.x * scale;
         view.y = height / 2 - n.y * scale;

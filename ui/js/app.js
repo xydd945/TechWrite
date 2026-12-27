@@ -14034,52 +14034,26 @@
     run: runResizeCatchUp
   });
 
-  var sashFreezeOn = false;
-  var sashFreezeEls = [];
-  function shouldFreezeForSash() {
-    return !!(docLoaded && doc);
-  }
-  /* 冻结“当前渲染视图”而不是隐藏：把正文固定在拉伸前的像素宽度，文字排版不参与每帧重排，
-     面板宽度变化只改变可见裁剪区域，内容保持静态可见；松手恢复宽度并做一次收尾。 */
-  function freezeWidth(el) {
-    if (!el || !el.isConnected) return;
-    var rect = null;
-    try { rect = el.getBoundingClientRect(); } catch (err) { rect = null; }
-    if (!rect || !rect.width) return;
-    sashFreezeEls.push({
-      el: el,
-      width: el.style.width,
-      maxWidth: el.style.maxWidth,
-      flex: el.style.flex,
-      marginLeft: el.style.marginLeft,
-      marginRight: el.style.marginRight
-    });
-    el.style.width = rect.width + 'px';
-    el.style.maxWidth = 'none';
-    el.style.flex = '0 0 auto';
-    el.style.marginLeft = '0';
-    el.style.marginRight = '0';
-  }
+  // Freeze the editor viewport, including its scrollbars and layout observers.
+  // Keeping the original box avoids restyling thousands of article children
+  // and also covers source, split, PDF and other non-Markdown editors.
+  var sashViewport = null;
   function beginSashFreeze() {
-    if (sashFreezeOn || !shouldFreezeForSash()) return;
-    sashFreezeOn = true;
-    freezeWidth(doc);
-    if (preview && preview !== doc && preview.isConnected) freezeWidth(preview);
-    if (!sashFreezeEls.length) { sashFreezeOn = false; return; }
-    document.body.classList.add('sash-freeze');
+    if (sashViewport) return;
+    const pane = document.querySelector('#dock-root .dock-host-editor > .dock-pane-body');
+    if (!pane) return;
+    const rect=pane.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    sashViewport={pane,width:pane.style.width,height:pane.style.height};
+    pane.style.width=rect.width+'px';
+    pane.style.height=rect.height+'px';
   }
   function endSashFreeze() {
-    if (!sashFreezeOn) return;
-    sashFreezeOn = false;
-    sashFreezeEls.forEach(function (item) {
-      item.el.style.width = item.width;
-      item.el.style.maxWidth = item.maxWidth;
-      item.el.style.flex = item.flex;
-      item.el.style.marginLeft = item.marginLeft;
-      item.el.style.marginRight = item.marginRight;
-    });
-    sashFreezeEls = [];
-    document.body.classList.remove('sash-freeze');
+    if (!sashViewport) return;
+    const {pane,width,height}=sashViewport;
+    sashViewport=null;
+    pane.style.width=width;
+    pane.style.height=height;
     resizeDeferrer.flushNow();
   }
   document.addEventListener('sf:sash-drag-start', beginSashFreeze);

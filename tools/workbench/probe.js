@@ -26,7 +26,7 @@
     };
     window.addEventListener('error',()=>{out.resizeTrace=recent.slice();out.atAction=out.actions?.at(-1);});
   }
-  if (['sashprofile','mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
+  if (['sashsweep','sashprofile','mdprofile','graphprofile','graphtrace','graphphysics'].includes(cfg.scenario) || cfg.scenario.startsWith('graphswitch')) {
     function wrap(name,fn) {
       if(typeof fn!=='function') return fn;
       return function() {
@@ -6816,6 +6816,7 @@
     SF.panelBg.saveFromSettings();
     SF.panelBg.cancelDraft();
     await SF.bench.setView('wysiwyg');
+    const sweep=cfg.scenario==='sashsweep';
     const stats=out.sash={};
     out.profile=observed;
     const drag=async key=>{
@@ -6832,31 +6833,36 @@
       snap.graph=SF.bench.kb.perfStats();
       const mo=new MutationObserver(rows=>snap.backs+=rows.length);
       for(const c of $$('#dock-root canvas'))mo.observe(c,{attributes:true,attributeFilter:['width','height']});
-      const ro=new ResizeObserver(()=>snap.changes++);ro.observe($('#workspace'));
+      const ro=new ResizeObserver(()=>snap.changes++);ro.observe($('.dock-host-editor'));
+      const viewport=new ResizeObserver(()=>snap.reflows++);
+      snap.reflows=0;
+      viewport.observe($('#workspace'));
       const send=(type,dx)=>bar.dispatchEvent(new PointerEvent(type,{pointerId:33,pointerType:'mouse',
         isPrimary:true,bubbles:true,cancelable:true,buttons:type==='pointerup'?0:1,button:0,clientX:x-dx,clientY:y}));
       await next();
       let last=await next();
       snap.start=now();
       send('pointerdown',0);
-      for(let i=1;i<=90;i++) {
+      const frames=sweep?120:90;
+      const offset=i=>Math.round(sweep?122*Math.sin(i/frames*2*Math.PI):170*Math.sin(i/108*Math.PI));
+      for(let i=1;i<=frames;i++) {
         const t=now();
-        send('pointermove',Math.round(170*Math.sin(i/108*Math.PI)));
+        send('pointermove',offset(i));
         record(key+'.sync',now()-t);
         const ts=await next(); record(key+'.frame',ts-last);last=ts;
       }
       snap.end=now();
       snap.after=bar.getBoundingClientRect().x;
-      send('pointerup',85);
-      mo.disconnect();ro.disconnect();
+      send('pointerup',offset(frames));
+      mo.disconnect();ro.disconnect();viewport.disconnect();
       snap.release=(await next())-last;
       await sleep(450);
       snap.settled=sizes();
       snap.during=observed.filter(([n,t])=>n.startsWith('graph.')&&t>snap.start+1&&t<snap.end-1).length;
-      if (snap.during || snap.backs) throw Error('Repeated graph work during '+key);
+      if (!sweep && (snap.during || snap.backs)) throw Error('Repeated graph work during '+key);
       if(key==='canvas' && snap.graph.field && !observed.some(([n,t])=>n==='graph.fieldStep' && t>snap.end))
         throw Error('Graph motion did not resume');
-      if(Math.abs(box.x-snap.after)<40 || document.body.classList.contains('sash-dragging')) throw Error('Split did not move/finish '+key);
+      if((sweep?snap.changes<90:Math.abs(box.x-snap.after)<40) || document.body.classList.contains('sash-dragging')) throw Error('Split did not move/finish '+key);
       await checkpoint(key);
     };
     await open('Design.md');
@@ -6908,6 +6914,53 @@
     await capture('panel');
     bg.applyConfig({});
     if([...hosts.values()].some(el=>el.classList.contains('sf-panel-surface')))throw Error('stale panel backgrounds');
+  }
+
+  async function sashNative() {
+    const graph=SF.bench.kb;
+    const send=(name,x,y)=>invoke('bench_measure',{name,point:[x,y]});
+    const checks=out.trusted=[];
+    await SF.bench.setView('wysiwyg');
+    SF.dock.openPanel('kb');
+    await wait(()=>graph.perfStats().nodes>3,'visible network');
+    $('.ge-tabs [data-mode="full"]').click();
+    await sleep(600);
+    const canvas=$('#kb-canvas');
+    const camera=()=>{
+      const {x,y,scale}=graph.debugState().view;
+      return [scale,(canvas.clientWidth/2-x)/scale,(canvas.clientHeight/2-y)/scale];
+    };
+    const r=canvas.getBoundingClientRect(),scale=camera()[0];
+    canvas.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:r.x+40,clientY:r.y+40}));
+    await paint();
+    if(camera()[0]===scale)throw Error('no zoom');
+    for(const axis of ['horizontal','vertical']) {
+      const bars=$$('#dock-root .dv-'+axis+' > .dv-sash-container > .dv-sash:not(.dv-disabled)')
+        .map(el=>el.getBoundingClientRect()).filter(b=>b.width && b.height).sort((a,b)=>b.x-a.x);
+      const bar=bars[0],x=bar.x+bar.width/2,y=bar.y+bar.height/2;
+      const previous=camera(),old=canvas.getBoundingClientRect();
+      await send('mousePressed',x,y);
+      await wait(()=>document.body.classList.contains('sash-dragging'),'trusted down',1800);
+      const dx=axis==='horizontal'?-95:0,dy=axis==='vertical'?-65:0;
+      for(let i=1;i<=20;i++) {
+        await send('mouseMoved',x+dx*i/20,y+dy*i/20);
+        await next();
+      }
+      await send('mouseReleased',x+dx,y+dy);
+      await sleep(450);
+      const after=camera(),size=canvas.getBoundingClientRect();
+      const diff=[size.width-old.width,size.height-old.height];
+      checks.push({axis,diff,previous,after,field:graph.perfStats().field});
+      if(document.body.classList.contains('sash-dragging') || $('.dock-host-editor>.dock-pane-body').style.width ||
+        Math.max(...diff)<25 || previous.some((v,i)=>Math.abs(v-after[i])>.01)) throw Error('camera or drag regression '+axis);
+    }
+    SF.applyTheme('workbench-light');
+    await sleep(300);
+    SF.dock.toggleGroupMax('kb');await sleep(300);
+    $('#btn-kb-fit').click();
+    await capture('canvas-light');
+    $('.ge-tabs [data-mode="lens"]').click();
+    await capture('overview-light');
   }
 
   async function run() {
@@ -7072,8 +7125,9 @@
       case 'paneltrace': case 'panelrestore': case 'panelcustom': return panelDetails();
       case 'panelactions': return surfaceActions();
       case 'panelnative': return nativeMenu();
-      case 'sashprofile': return sashProfile();
+      case 'sashsweep': case 'sashprofile': return sashProfile();
       case 'panelflash': return panelFlash();
+      case 'sashnative': return sashNative();
       case 'features': return features();
       case 'panels': return panels();
       case 'pdflife': return pdfLife();

@@ -691,9 +691,7 @@ sup.sf-cite.cite-flash{animation:citeFlash 1.2s ease;border-radius:2px}
   background:var(--paper);color:var(--ink);font:11px/1.4 var(--font-serif);cursor:pointer}
 .kb-file-layout select:focus{outline:1px solid var(--accent);outline-offset:1px}
 .kb-canvas-wrap{position:relative;flex:1 1 auto;min-height:0;margin:0;height:auto;
-  border:0;border-radius:0;background-color:var(--paper);
-  background-image:radial-gradient(color-mix(in srgb,var(--ink) 24%,transparent) 1px,transparent 1px);
-  background-size:18px 18px;overflow:hidden}
+  border:0;border-radius:0;overflow:hidden}
 .kb-canvas-wrap canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
 #kb-webgl{z-index:0;pointer-events:none;background:transparent}
 #kb-canvas{z-index:1;background:transparent}
@@ -803,11 +801,12 @@ body.kind-media .doc-foot{display:none}
 #link-editor{width:470px}
 #node-link-editor{width:480px}
 .node-legend{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink-faint);white-space:nowrap}
-.node-legend i{font-style:normal;margin-left:7px}
-.node-legend .lg-note{color:#8a6a2f}
-.node-legend .lg-anchor{color:#2f6f6a}
-.node-legend .lg-image{color:#4f5f8a}
-.node-legend .lg-heading{color:#7a5b8a}
+.node-legend i{display:inline-grid;place-items:center;margin-left:6px;font:600 10px var(--font-mono);
+  width:17px;height:17px;border-radius:5px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.node-legend i:first-child{margin-left:0}
+.node-legend .lg-note{color:var(--term-ochre)}
+.node-legend .lg-anchor{color:var(--term-green)}
+.node-legend .lg-heading{color:var(--term-blue)}
 .node-legend .lg-doc{color:var(--accent)}
 .node-new-row{display:flex;gap:8px;margin:8px 0 4px}
 .node-new-row button{flex:1;font:600 11.5px/1 var(--font-serif);padding:7px 8px;border:1px solid var(--line-soft);
@@ -1742,8 +1741,8 @@ body.kind-drawio #drawio-pane,body.kind-circuit #circuit-pane{position:fixed;top
 .kb-edge-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .kb-edge-swatch{display:inline-block;width:18px;height:0;border-top:2px solid}
 .kb-edge-swatch.structure{border-top-color:var(--ink-faint);border-top-width:1.5px}
-.kb-edge-swatch.cross-level{border-top-color:#b26a2c;border-top-width:2.5px}
-.kb-edge-swatch.cross-doc{border-top-color:#2f7d8c;border-top-style:dashed}
+.kb-edge-swatch.cross-level{border-top-color:var(--term-ochre,#b26a2c);border-top-width:2.5px}
+.kb-edge-swatch.cross-doc{border-top-color:var(--term-blue,#2f7d8c);border-top-style:dashed}
 
 /* 工程计算器 */
 #calc-modal .calc-actions{display:flex;align-items:center;gap:8px}
@@ -2605,6 +2604,8 @@ body.dock-dragging .dv-tab{transition:none}
    子树的样式，PDF 单页有几千个链接热区时一次就是 60~100ms 的长任务，拖动反而卡顿。
    这里只列真正带过渡的小部件，链接层交给 pdfview.js 的密集链接模式（不打几千个节点）。 */
 body.sash-dragging :is(.kb-canvas-wrap canvas,.ge-canvas){object-fit:contain}
+body.sash-dragging .dock-host-editor > .dock-pane-body::after{
+  content:"";position:absolute;inset:0;z-index:100;pointer-events:auto}
 body.sash-dragging .dock-root iframe{pointer-events:none!important}
 body.sash-dragging .dock-root .dv-sash{background:var(--accent);transition:none!important;animation:none!important}
 body.sash-dragging .dock-root .dv-tab,

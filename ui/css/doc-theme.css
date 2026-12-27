@@ -449,6 +449,3 @@ body.window-resizing article *::after{
   animation:none!important;
   box-shadow:none!important;
 }
-
-/* Keep pointer hit testing off the document without an inherited change on every child. */
-body.sash-freeze #workspace::after{content:"";position:absolute;inset:0;z-index:100;pointer-events:auto}

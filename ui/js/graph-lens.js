@@ -5,7 +5,7 @@
     const ctx = canvas.getContext('2d');
     const view = { scale:1, x:0, y:0 };
     let graph, hovered, current, marked, drag, saved, handle, w=0, h=0, dpr=1;
-    let hits = [], palette, fitScale, bounds, duration = 0;
+    let hits = [], palette, fitScale, bounds, verticalMap=false, duration = 0;
     const type = SF.graphIndex.types;
     const limit = (x, min, max) => Math.max(min,Math.min(max,x));
     function theme() {
@@ -24,24 +24,32 @@
       const n = cell.node, p = palette;
       if (n.missing) return p.pink;
       if (n.root) return p.accent;
-      if (n.type === 'heading') return (n.headingLevel || n.level) <= 2 ? p.green : p.blue;
+      if (n.type === 'heading') return (n.headingLevel || n.level) === 1 ? p.blue : p.green;
       if (n.type === 'note' || n.type === 'anchor') return p.amber;
       if (n.type === 'cite' || n.type === 'url') return p.pink;
       return p.violet;
     }
+    // Project the same stable coordinates top-down in narrow, tall panels.
+    // A user-positioned camera keeps its orientation until the next fit.
+    function mapX(c) {return verticalMap?c.y*3:c.x;}
+    function mapY(c) {return verticalMap?c.x*.48:c.y;}
     function fit() {
       if (!bounds || !w || !h) return;
       const padX = w < 380 ? 16 : 34, padY = h < 200 ? 42 : 80;
-      const s = Math.min((w-padX) / (bounds.r-bounds.l), (h-padY) / (bounds.b-bounds.t));
-      fitScale = Math.max(.001, Math.min(s, 1.18));
-      view.scale = fitScale;
-      view.x = (w-(bounds.l+bounds.r)*view.scale)/2;
-      view.y = (h-(bounds.t+bounds.b)*view.scale)/2-(h < 200 ? 15 : 0);
-      save();
+      const dx=bounds.r-bounds.l,dy=bounds.b-bounds.t;
+      const across=Math.min((w-padX)/(dx+190),(h-padY)/(dy+52),1.18);
+      const down=Math.min((w-padX)/(dy*3+190),(h-padY)/(dx*.48+52),1.18);
+      verticalMap=down>1.18*across;
+      fitScale=Math.max(.001,verticalMap?down:across);
+      view.scale=fitScale;
+      const center={x:(bounds.l+bounds.r)*.5,y:(bounds.t+bounds.b)*.5};
+      view.x=w/2-mapX(center)*fitScale;
+      view.y=h/2-mapY(center)*fitScale-(h<200?15:0);
+      save(true);
       request();
     }
-    function save() {
-      saved = { scale:view.scale, dx:(view.x-w/2)/view.scale, dy:(view.y-h/2)/view.scale };
+    function save(fitted=false) {
+      saved = { fitted, scale:view.scale, dx:(view.x-w/2)/view.scale, dy:(view.y-h/2)/view.scale };
     }
     // The backing store must not be reallocated on every split movement.
     // Retain the same pixels and pick up the final CSS size on release.
@@ -70,9 +78,9 @@
       w = canvas.clientWidth; h = canvas.clientHeight; dpr = ratio;
       canvas.width = Math.round(w*dpr);
       canvas.height = Math.round(h*dpr);
-      const old = saved, fitted = Math.abs((old?.scale||0) - fitScale)<.0001;
-      fit();
-      if (old && !fitted && bounds) {
+      const old=saved;
+      if (!old || old.fitted) fit();
+      else if (bounds) {
         view.scale = old.scale;
         view.x = w/2 + old.dx * old.scale;
         view.y = h/2 + old.dy * old.scale;
@@ -81,16 +89,16 @@
       }
     }
     function scene(next, keep) {
-      const fitted = !saved || Math.abs(view.scale-fitScale)<.0001;
+      const fitted = !saved || saved.fitted;
       graph = next;
       hovered = null;
       bounds = null;
       for (const c of graph.cells) {
         if (!bounds) bounds = { l:Infinity, r:-Infinity, t:Infinity, b:-Infinity };
-        bounds.l = Math.min(bounds.l, c.x - 95);
-        bounds.r = Math.max(bounds.r, c.x + 95);
-        bounds.t = Math.min(bounds.t, c.y - 26);
-        bounds.b = Math.max(bounds.b, c.y + 26);
+        bounds.l = Math.min(bounds.l, c.x);
+        bounds.r = Math.max(bounds.r, c.x);
+        bounds.t = Math.min(bounds.t, c.y);
+        bounds.b = Math.max(bounds.b, c.y);
       }
       if (!keep) saved = null;
       resize();
@@ -100,8 +108,8 @@
     function focus(c) {
       if (!c) return;
       view.scale = Math.min(2.2,Math.max(view.scale,.97));
-      view.x = w/2 - c.x * view.scale;
-      view.y = h/2 - c.y * view.scale;
+      view.x = w/2 - mapX(c) * view.scale;
+      view.y = h/2 - mapY(c) * view.scale;
       save();
       request();
     }
@@ -133,79 +141,92 @@
       ctx.fillStyle = fill;
       ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
     }
-    function route(link, strong, dim, labels) {
-      const a = link.a, b = link.b;
-      const s = view.scale, dx = b.sx-a.sx, dy = b.sy-a.sy;
-      const forward = Math.sign(dx) || 1;
-      const vertical = Math.abs(dx) < 2;
-      const pad = a.hw + 2, sign = Math.sign(dy) || 1;
-      const ax = a.sx + (vertical ? 0 : forward*pad);
-      const bx = b.sx - (vertical ? 0 : forward*(b.hw+2));
-      const ay = a.sy + (vertical ? sign*(a.hh+2) : 0);
-      const by = b.sy - (vertical ? sign*(b.hh+2) : 0);
-      if (Math.max(ax,bx) < -90 || Math.min(ax,bx) > w+90 || Math.max(ay,by)<0 || Math.min(ay,by)>h) return;
-      const hop = Math.min(90, Math.abs(dy)*.15);
-      const r = vertical ? (Math.abs(dy) > 100*s ? hop : 0) : 0;
-      const ink = palette.edge[link.kind], thick = Math.log2(link.count)*.32;
+    function route(link,strong,dim,labels) {
+      const a=link.a,b=link.b,s=view.scale;
+      const dx=b.sx-a.sx,dy=b.sy-a.sy,vertical=verticalMap?Math.abs(dy)>2:Math.abs(dx)<2;
+      const sign=Math.sign(vertical?dy:dx)||1;
+      const ax=a.sx+(vertical?0:sign*a.hw),ay=a.sy+(vertical?sign*a.hh:0);
+      const bx=b.sx-(vertical?0:sign*b.hw),by=b.sy-(vertical?sign*b.hh:0);
+      if(Math.max(ax,bx)<-96 || Math.min(ax,bx)>w+96 || Math.max(ay,by)<-8 || Math.min(ay,by)>h+8) return;
+      const ink=palette.edge[link.kind]||palette.muted;
+      const turn=vertical && !verticalMap && Math.abs(dy)>100*s ? Math.min(96,Math.abs(dy)*.35) : 0;
+      const bend=vertical ? turn : (bx-ax)*.5;
+      const rise=vertical ? (by-ay)*.42 : 0;
+      const cx=vertical?bx+turn:bx-bend,cy=by-rise;
+      const k=limit(Math.sqrt(s),.6,1.45);
       ctx.save();
-      ctx.globalAlpha = strong ? .95 : dim ? .075 : graph.links.length > 60 ? .29 : .53;
-      ctx.lineWidth = limit((strong?2:1.15)*Math.sqrt(s)+thick,.75,4);
-      ctx.strokeStyle = ctx.fillStyle = ink;
-      if (link.kind !== 'tree') ctx.setLineDash(link.kind === 'cross' ? [6,4] : [2,3]);
-      ctx.beginPath(); ctx.moveTo(ax,ay);
-      if (vertical) ctx.bezierCurveTo(ax+r, ay+(by-ay)*.45,bx+r,by-(by-ay)*.45,bx,by);
-      else ctx.bezierCurveTo(ax+(bx-ax)*.54,ay,bx-(bx-ax)*.54,by,bx,by);
+      ctx.globalAlpha=strong?1:dim ? .12:graph.links.length>60 ? .36:.7;
+      ctx.lineWidth=limit((strong?2.1:1.35)*k+Math.log2(link.count)*.3,.8,4);
+      ctx.strokeStyle=ink;
+      if(link.kind!=='tree') ctx.setLineDash(link.kind==='cross'?[5*k,4*k]:[2*k,3*k]);
+      ctx.beginPath();ctx.moveTo(ax,ay);
+      // Keep long diagonal references in the gutter at intermediate levels.
+      if (verticalMap && Math.abs(dy)>210*s && Math.abs(dx)>180*s) {
+        const mid=(ax+bx)/2, shoulder=sign*48*s;
+        ctx.bezierCurveTo(ax,ay+shoulder*.65,mid,ay+shoulder*.35,mid,ay+shoulder);
+        ctx.lineTo(mid,by-shoulder);
+        ctx.bezierCurveTo(mid,by-shoulder*.35,bx,by-shoulder*.65,bx,by);
+      } else ctx.bezierCurveTo(ax+bend,ay+rise,cx,cy,bx,by);
       ctx.stroke();
-      if (s>.4 || strong) {
-        ctx.translate(bx,by);
-        ctx.rotate(vertical ? Math.atan2((by-ay)*.45,-r) : forward===1?0:Math.PI);
-        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-6,-3); ctx.lineTo(-6,3); ctx.fill();
+      ctx.setLineDash([]);
+      if(s>.3 || strong) {
+        const angle=Math.atan2(by-cy,bx-cx);
+        if(link.kind!=='tree' || graph.tracing || strong)
+          SF.graphStyle.arrow(ctx,bx-Math.cos(angle),by-Math.sin(angle),angle,7*k);
+        else SF.graphStyle.port(ctx,bx,by,2.7*k,ink,palette.bg);
+        SF.graphStyle.port(ctx,ax,ay,2.7*k,ink,palette.bg);
       }
       ctx.restore();
-      if (graph.tracing && s>.52) {
-        labels.push({x:(ax+bx)/2+r*.75,y:(ay+by)/2,text:SF.graphIndex.kinds[link.kind]||'连接',ink});
-      } else if (link.count>1 && (strong || (!dim && graph.links.length < 20)) && s>.57) {
-        labels.push({ x:(ax+bx)/2+r*.75, y:(ay+by)/2, text:'×'+link.count, ink });
-      }
+      const x=(ax+bx)/2+turn*.75,y=(ay+by)/2;
+      if(graph.tracing && s>.52) labels.push({x,y,text:SF.graphIndex.kinds[link.kind]||'连接',ink});
+      else if(link.count>1 && (strong || (!dim && graph.links.length<20)) && s>.57)
+        labels.push({x,y,text:'×'+link.count,ink});
     }
-    function paintCell(c, selected, direct, dim) {
-      const x=c.sx, y=c.sy, hw=c.hw, hh=c.hh;
-      if (x+hw < -1 || x-hw>w || y+hh<0 || y-hh>h) return;
-      const p=palette, tone=color(c), n=c.node;
+    function paintCell(c,selected,direct,dim) {
+      const x=c.sx,y=c.sy,hw=c.hw,hh=c.hh;
+      if(x+hw<-2 || x-hw>w+2 || y+hh<0 || y-hh>h) return;
+      const p=palette,tone=color(c),n=c.node;
+      const alpha=dim && !selected ? .52:1;
       ctx.save();
-      ctx.globalAlpha = dim && !selected ? .58 : 1;
-      if (hw<22) {
-        disk(x,y,Math.max(2,hh),tone);
-        ctx.restore(); return;
+      ctx.globalAlpha=alpha;
+      if(hw<22) {
+        const r=Math.max(2,hh);
+        disk(x,y,r,tone);
+        if(selected){ctx.strokeStyle=p.text;ctx.lineWidth=1.4;ctx.stroke();}
+        ctx.restore();return;
       }
-      const wide = hw>=76, size = limit(hw/7, 10, 18), r = limit(hh*.33,4,11);
+      const wide=hw>=76,size=limit(hw/6.9,10,20),r=limit(hh*.4,4,15);
+      if(selected) {
+        box(x-hw-4,y-hh-4,hw*2+8,hh*2+8,r+4);
+        ctx.fillStyle=tone;ctx.globalAlpha=.16;ctx.fill();
+        ctx.globalAlpha=alpha;
+      }
       box(x-hw,y-hh,hw*2,hh*2,r);
-      ctx.fillStyle=p.bg; ctx.fill();
-      ctx.save(); ctx.fillStyle=tone;
-      ctx.globalAlpha=selected ? .22 : direct ? .12 : .055;
-      ctx.fill(); ctx.restore();
-      ctx.strokeStyle=selected||direct ? tone:p.border;
-      ctx.lineWidth=selected ? 2:1;
-      ctx.stroke();
-      const inset = Math.min(12,hw*.15);
-      const left=x-hw+inset;
-      const top=wide?y-hh*.31:y;
-      disk(left+3,top,wide?3.6:2.8,tone);
+      ctx.fillStyle=p.bg;ctx.fill();
+      ctx.fillStyle=tone;ctx.globalAlpha=alpha*(selected ? .16:n.root ? .13:.05);ctx.fill();
+      ctx.strokeStyle=tone;ctx.lineWidth=selected?1.8:1;
+      ctx.globalAlpha=alpha*(selected?1:direct||n.root ? .78:.38);
+      if(n.missing)ctx.setLineDash([4,3]);
+      ctx.stroke();ctx.globalAlpha=alpha;
+      const inset=limit(hw*.1,4,14),left=x-hw+inset;
+      const grouped=c.rows.length>1;
+      const code=n.missing?'!':grouped?'stack':n.root||n.type==='doc'?'doc':
+        n.type==='heading'?'H'+(n.headingLevel||n.level||1):
+        ({note:'N',file:'F',url:'↗',anchor:'#',cite:'[ ]'})[n.type]||'•';
+      const badge=hw<38?0:Math.min(hh*1.35,wide?32:22);
+      if(badge) SF.graphStyle.mark(ctx,left+badge/2,y,badge,code,tone);
+      const offset=badge?badge+inset*.85:0;
+      const avail=hw*2-inset*2-offset;
       ctx.font='600 '+size+'px '+p.font;
       ctx.fillStyle=p.text;
-      const label = hw < 42 && c.rows.length>1 ? String(c.rows.length) : c.title;
-      ctx.fillText(crop(label,hw*2-inset*2-14),left+14,top);
-      if (wide) {
-        const tag = graph.tracing ? (c.step===0?'起点':c.step===graph.size-1?'终点':'第 '+c.step+' 跳') :
-          c.rows.length>1 ? c.rows.length+' 节点' : n.root ? '当前文档' :
-          n.type === 'heading' ? 'H'+(n.headingLevel||n.level||1) : type[n.type] || type.misc;
-        const sub = graph.tracing ? type[n.type]||type.misc : c.rows.length>1 ? c.internal+' 条内部关系' : (n.links?.length||0)+' 条关系';
-        ctx.fillStyle=tone;
-        ctx.font='500 '+limit(size*.82,10.5,14)+'px '+p.font;
-        ctx.fillText(tag,left+14,y+hh*.39);
+      ctx.fillText(crop(hw<42 && grouped?String(c.rows.length):c.title,avail),left+offset,wide?y-hh*.32:y);
+      if(wide) {
+        const tag=graph.tracing?(c.step===0?'起点':c.step===graph.size-1?'终点':'第 '+c.step+' 跳'):
+          grouped?c.rows.length+' 节点':n.root?'当前文档':type[n.type]||type.misc;
+        const sub=graph.tracing?type[n.type]||type.misc:grouped?c.internal+' 条内部关系':(n.links?.length||0)+' 条关系';
+        ctx.font='500 '+limit(size*.8,10.5,14)+'px '+p.font;
         ctx.fillStyle=p.muted;
-        ctx.textAlign='right';
-        if (ctx.measureText(tag+'  '+sub).width <= hw*2-inset*2-14) ctx.fillText(sub,x+hw-inset,y+hh*.39);
+        ctx.fillText(crop(ctx.measureText(tag+'  ·  '+sub).width<=avail?tag+'  ·  '+sub:tag,avail),left+offset,y+hh*.4);
       }
       ctx.restore();
     }
@@ -223,8 +244,8 @@
       const labels=[];
       hits=[];
       for (const c of graph.cells) {
-        c.sx=c.x*s+view.x;
-        c.sy=c.y*s+view.y;
+        c.sx=mapX(c)*s+view.x;
+        c.sy=mapY(c)*s+view.y;
         c.hw=94*s;
         c.hh=25*s;
         hits.push(c);
